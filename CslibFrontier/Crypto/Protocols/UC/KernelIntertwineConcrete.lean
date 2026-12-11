@@ -441,9 +441,8 @@ theorem emulatesDummyWithin_of_kernel_eq {π₁ π₂ : Protocol n In Out NetQ N
     (keep : ∀ κ C q (s₁ : (π₁ κ C).State), Inv κ C s₁ →
       ∀ y ∈ (Machine.closeEval (((π₁ κ C).handle q).run s₁)).support, Inv κ C y.2) :
     EmulatesDummyWithin π₁ π₂ 1 (fun _ _ => 0) :=
-  ⟨dummyAdversary n _ _, dummyAdversary_polyBounded n _ _, fun C Z _ _ κ z =>
-    kernel_ucDummy_exact_indistinguishableWithin Inv K init hinitInv step keep
-      (fun _ (_ : Unit) _ => True) κ () ⟨C, Z, z⟩ trivial⟩
+  emulatesDummyWithin_of_game (dummyAdversary_polyBounded n _ _)
+    (kernel_ucDummy_exact_indistinguishableWithin Inv K init hinitInv step keep ucWithinCalls)
 
 /-- **Concrete `ucWithinCalls` UC dummy-adversary kernel transfer:** protocols with `ε₀ κ`-close
 initial states and `δ κ`-close activations along invariant `Inv` and kernel `K` achieve
@@ -522,9 +521,8 @@ theorem emulatesDummyWithin_of_kernel_closeTo {π₁ π₂ : Protocol n In Out N
     (keep : ∀ κ C q (s₁ : (π₁ κ C).State), Inv κ C s₁ →
       ∀ y ∈ (Machine.closeEval (((π₁ κ C).handle q).run s₁)).support, Inv κ C y.2) :
     EmulatesDummyWithin π₁ π₂ 1 (fun pZ κ => ε₀ κ + pZ.eval κ * δ κ) :=
-  ⟨dummyAdversary n _ _, dummyAdversary_polyBounded n _ _, fun C Z pZ hZ κ z =>
-    kernel_ucDummy_indistinguishableWithin Inv K hinit hinitInv step keep κ (pZ.eval κ) ⟨C, Z, z⟩
-      (hZ κ z)⟩
+  emulatesDummyWithin_of_game (dummyAdversary_polyBounded n _ _)
+    (kernel_ucDummy_indistinguishableWithin Inv K hinit hinitInv step keep)
 
 end Protocols
 

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Languages.Probabilistic.QueryCount
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Languages.Probabilistic.Simulation
 
 /-!
 # Approximate stateful oracle simulation
