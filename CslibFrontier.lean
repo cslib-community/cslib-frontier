@@ -7828,6 +7828,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tid
 public import CslibFrontier.Foundations.Combinatorics.UniformCapacity
 public import CslibFrontier.Logics.Propositional.CNF.Majority
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AndreevWindowed
+public import CslibFrontier.Crypto.Protocols.FuzzyMapping
 public import CslibFrontier.Algorithms.Lean.GomoryHu.Existence
 public import CslibFrontier.Crypto.Computational.KeyDerivation
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Delete

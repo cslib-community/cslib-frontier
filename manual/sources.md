@@ -11070,6 +11070,14 @@ Bibliographic data from [Stanley's notes](#stanley13) (reference [1]), checked 2
 The paper was not inspected.
 Stanley (Chapter 10 notes, p. 198) attributes the BEST theorem to its Theorem 5a.
 
+<a id="vanbaarsenpu2024"></a>
+## vanbaarsenpu2024
+
+Aron van Baarsen and Sihang Pu.
+"Fuzzy Private Set Intersection with Large Hyperballs."
+*Advances in Cryptology -- EUROCRYPT 2024*, LNCS 14655, 340–369, Springer, 2024 (bibliography key `vanBaarsenPu2024`). https://doi.org/10.1007/978-3-031-58740-5_12 ; IACR ePrint 2024/330, https://eprint.iacr.org/2024/330 . Bibliographic metadata checked against Springer LNCS / IACR ePrint (`references.bib`); the full proceedings PDF was not directly inspected, so internal theorem or page locators are not claimed.
+Formalized in [FuzzyMapping.lean](../CslibFrontier/Crypto/Protocols/FuzzyMapping.lean) (black-box `FuzzyMapping`, `FuzzyOPRF`, `toFuzzyOPRF`, black-box Fuzzy PSI correctness/privacy compilers, and `dhOPRF2ExactFuzzyMapping`).
+
 <a id="vanderzanden2015"></a>
 ## vanderzanden2015
 
