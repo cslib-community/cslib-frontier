@@ -43,7 +43,7 @@ and extracts the exact base `2^{-d_max}`.
 ## Main results
 
 * `Cslib.BranchingPrograms.exists_padded_twoColoring_min_ge`: original padded-product hypergraph
-  two-coloring lemma establishing
+  two-coloring lemma for a nonempty vertex set, establishing
   `⌈|DisjPairs(V)| / (2 * |V| * 2 ^ d_max)⌉ ≤ min |A_U| |B_U|` with `Disjoint A_U B_U`.
 * `Cslib.BranchingPrograms.exists_balanced_disjoint_sets_of_bounded_freq_two_pow` and
   `Cslib.BranchingPrograms.NBP.exists_balancedRectangle_cover_of_isReadK_two_pow`: original
@@ -335,14 +335,14 @@ private theorem exists_padded_twoColoring_mul_le {ι : Type*} {L d_max : ℕ}
     le_min (le_trans (min_le_left _ _) hA_le) (le_trans (min_le_right _ _) hB_le)
   exact ⟨U, hAB_disj U, hM_bound.trans (Nat.mul_le_mul_left _ hmin_le)⟩
 
-/-- **Padded-product hypergraph two-coloring lemma** (original): given a finite vertex set `V`
-whose epoch sets `E i ⊆ Fin L` satisfy `1 ≤ #(E i) ≤ d_max` for all `i ∈ V`, there exists a
+/-- **Padded-product hypergraph two-coloring lemma** (original): given a nonempty finite vertex
+set `V` whose epoch sets `E i ⊆ Fin L` satisfy `1 ≤ #(E i) ≤ d_max` for all `i ∈ V`, there exists a
 two-coloring `U : Finset (Fin L)` whose monochromatic classes `A = {i ∈ V | E i ⊆ U}` and
 `B = {i ∈ V | Disjoint (E i) U}` are disjoint and satisfy
 `⌈#(DisjPairs(V)) / (2 * #V * 2 ^ d_max)⌉ ≤ min #A #B`
 (written in exact `ℕ` ceiling division `(a + d - 1) / d`). -/
 theorem exists_padded_twoColoring_min_ge {ι : Type*} {L d_max : ℕ}
-    (V : Finset ι) (E : ι → Finset (Fin L))
+    (V : Finset ι) (E : ι → Finset (Fin L)) (hV : V.Nonempty)
     (hpos : ∀ i ∈ V, 1 ≤ (E i).card) (hle : ∀ i ∈ V, (E i).card ≤ d_max) :
     ∃ U : Finset (Fin L),
       let A := V.filter fun i => E i ⊆ U
@@ -354,22 +354,10 @@ theorem exists_padded_twoColoring_min_ge {ι : Type*} {L d_max : ℕ}
   obtain ⟨U, hdisj, hmul⟩ := exists_padded_twoColoring_mul_le V E hpos hle
   refine ⟨U, hdisj, ?_⟩
   set D : ℕ := 2 * V.card * 2 ^ d_max
-  by_cases hD0 : D = 0
-  · simp [hD0]
-  · have hDpos : 0 < D := Nat.pos_of_ne_zero hD0
-    have hlt : ((V ×ˢ V).filter fun p => Disjoint (E p.1) (E p.2)).card + D - 1 <
-        D * (min (V.filter fun i => E i ⊆ U).card
-          (V.filter fun i => Disjoint (E i) U).card + 1) := by
-      have hmul' : D * (min (V.filter fun i => E i ⊆ U).card
-            (V.filter fun i => Disjoint (E i) U).card + 1) =
-          D * min (V.filter fun i => E i ⊆ U).card
-            (V.filter fun i => Disjoint (E i) U).card + D := by ring
-      omega
-    have hdiv_lt :
-        (((V ×ˢ V).filter fun p => Disjoint (E p.1) (E p.2)).card + D - 1) / D <
-          min (V.filter fun i => E i ⊆ U).card (V.filter fun i => Disjoint (E i) U).card + 1 :=
-      (Nat.div_lt_iff_lt_mul hDpos).mpr (by rw [mul_comm]; exact hlt)
-    omega
+  have hDpos : 0 < D :=
+    Nat.mul_pos (Nat.mul_pos (by decide) hV.card_pos) (pow_pos (by decide) _)
+  rw [Nat.div_le_iff_le_mul_add_pred hDpos, Nat.add_sub_assoc (Nat.succ_le_of_lt hDpos)]
+  exact Nat.add_le_add_right hmul _
 
 /-! ### Section 2: Base-optimal `4 ^ k → 2 ^ k` syntactic read-`k` rectangle cover and `K_L^{(k)}`
 optimality -/
