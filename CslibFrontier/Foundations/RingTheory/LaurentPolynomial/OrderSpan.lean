@@ -21,7 +21,7 @@ For a Laurent polynomial `P : E[T;T⁻¹]` over a commutative `A`-algebra `E`:
 * `LaurentPolynomial.OrderGE r P`: `P` has no terms below `T ^ r`;
 * `LaurentPolynomial.Span n P`: every exponent of `P` has absolute value at most `n`;
 * `LaurentPolynomial.Thin Δ P`: every power `P ^ k` has at most `2 k Δ + 1` terms;
-* `LaurentPolynomial.rescale A r`: the `A`-algebra map `T ↦ T ^ r`.
+* `Cslib.ForMathlib.LaurentPolynomial.rescale A r`: the `A`-algebra map `T ↦ T ^ r`.
 
 Orders add under products and survive sums, spans add under products and scale under powers and
 rescaling, and rescaling raises the order of a polynomial without terms below `T`. These are used
@@ -31,7 +31,7 @@ for approximate computation, where the constants are Laurent polynomials in `ε 
 ## Main definitions
 
 * `LaurentPolynomial.OrderGE`, `LaurentPolynomial.Span`, `LaurentPolynomial.Thin`,
-  `LaurentPolynomial.rescale`.
+  `Cslib.ForMathlib.LaurentPolynomial.rescale`.
 
 ## Main results
 
@@ -187,11 +187,25 @@ private theorem Span.card_support {n : ℕ} {P : E[T;T⁻¹]} (h : Span n P) : P
   · rw [Int.card_Icc]
     omega
 
+end LaurentPolynomial
+
+namespace Cslib.ForMathlib.LaurentPolynomial
+
+open _root_.LaurentPolynomial
+
 /-- ε ↦ ε^r. -/
 noncomputable def rescale (A : Type*)
     [CommRing A] {E : Type*} [CommRing E] [Algebra A E] (r : ℕ) :
     E[T;T⁻¹] →ₐ[A] E[T;T⁻¹] :=
   AddMonoidAlgebra.mapDomainAlgHom A E (AddMonoidHom.mulLeft (r : ℤ))
+
+end Cslib.ForMathlib.LaurentPolynomial
+
+namespace LaurentPolynomial
+
+open Cslib.ForMathlib.LaurentPolynomial
+
+variable {A : Type*} [CommRing A] {E : Type*} [CommRing E] [Algebra A E]
 
 private theorem coeff_rescale_ne_zero {r : ℕ} {P : E[T;T⁻¹]} {i : ℤ}
     (h : (rescale A r P).coeff i ≠ 0) :
