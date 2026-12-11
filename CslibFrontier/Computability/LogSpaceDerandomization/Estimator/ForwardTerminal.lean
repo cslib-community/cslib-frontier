@@ -18456,6 +18456,8 @@ inductive RawRowReadKind where
   | input
   /-- Read the unscaled update at the candidate. -/
   | update
+  /-- Read the unscaled update using the place of the waiting resolver. -/
+  | inheritUpdate
   /-- Read the guarded rank operand at the candidate. -/
   | rankOperand (threshold : Bool)
   /-- Read a retained ordinal without stepping back a group. -/
@@ -18856,6 +18858,21 @@ private theorem length_replay (K : ℕ) {route : Route K} {q : Request K}
       length_le_encPair_right (encFinite RawRowReadKind) encNat (index.kind, index.index)
     omega
 
+/-- The recovered place of a relative read. A rejected address carries the place
+that makes the arithmetic guard return zero. -/
+structure ReplayedPlace where
+  /-- Absolute digit place used by the arithmetic controller. -/
+  place : ℕ
+  /-- Whether the waiting requests supplied this place. -/
+  ready : Bool
+
+/-- Frame the binary place before the validity bit. -/
+enc_structure encReplayedPlace : ReplayedPlace where
+  place : encNat, ready : encBool
+
+private def ReplayedPlace.admitted (r : ReplayedPlace) : Option ℕ :=
+  if r.ready then some r.place else none
+
 /-- Reconstructed forward registers and the compact contribution coordinates. The active
 request distinguishes a contribution from its requested operand. -/
 structure Parameters (m K : ℕ) where
@@ -18865,13 +18882,13 @@ structure Parameters (m K : ℕ) where
   current : Route K
   /-- The coordinates of the active or immediately waiting contribution. -/
   call : Option Call
-  /-- Absolute digit place reconstructed for a relative clamp operand. -/
-  replayedPlace : Option ℕ
+  /-- The replay result for requests addressed relative to the waiting stack. -/
+  replayedPlace : Option ReplayedPlace
 
 /-- Frame the forward invocation, active request, optional contribution and replayed place. -/
 enc_structure encParameters (m : ℕ) (K : ℕ) : Parameters m K where
   forward : (encInvocation m K), current : (encRoute K), call : (encOption encCall),
-  replayedPlace : (encOption encNat)
+  replayedPlace : (encOption encReplayedPlace)
 
 /-- The active row scope of the contribution evaluator, including its selected group
 and any resolved comparison side. -/
@@ -18987,7 +19004,7 @@ private theorem rowRead_inSpace (K : ℕ) :
 /-- Read the active row request's signal and place, or zero when it has no row read. -/
 def Parameters.signalRead (i : Parameters m K) : RowSignalRead :=
   let original := (i.current.rowRead.getD (.inl .increment, ⟨0, 0⟩)).2
-  {original with place := i.replayedPlace.getD original.place}
+  {original with place := (i.replayedPlace.map ReplayedPlace.place).getD original.place}
 
 private def Parameters.readPosition (op : RowInputCall) (i : Parameters m K) : RowInputContext :=
   let q := i.row.query
@@ -19006,8 +19023,9 @@ private theorem budget_parameterRead (m K : ℕ) :
   let place := encRowSignalRead_place_budget read
   let replayed := encParameters_replayedPlace_budget m K (budget_id (enc := e) (.refl _))
   let choose := optionElimSnd
-    (budget_id (enc := encNat) (.refl _)) (snd encNat encNat)
-  have hp : ComputableInSpace (fun i => i.replayedPlace.getD
+    (budget_id (enc := encNat) (.refl _))
+    (encReplayedPlace_place_budget (snd encNat encReplayedPlace))
+  have hp : ComputableInSpace (fun i => (i.replayedPlace.map ReplayedPlace.place).getD
       (i.current.rowRead.getD (.inl .increment, ⟨0, 0⟩)).2.place)
       e encNat fun i => (e i).length :=
     (budget_comp_linear choose (budget_prod place replayed)).of_enc_eq fun i => by
@@ -19643,16 +19661,24 @@ private theorem previousController_saves (m l K N rate : ℕ) :
 def resolvedUpdateRoute (index : Option ℕ) (call : RowSignalRead) : Route K :=
   index.elim (.inl (.inr none)) (fun c => .inr (.inr (.inr (.inr ⟨.update, c⟩), call)))
 
+/-- Enter the update for the raw index using the waiting resolver's digit place. -/
+def inheritedUpdateRoute (index : Option ℕ) (signal : Fin 2) : Route K :=
+  index.elim (.inl (.inr none))
+    (fun c => .inr (.inr (.inr (.inr ⟨.inheritUpdate, c⟩), ⟨signal, 0⟩)))
+
 private noncomputable def resolvedUpdateProc (m K : ℕ) :
     Proc (encPair (encParameters m K) (encOption encNat)) (encRoute K) (encReply K) (encReply K) :=
   let e := encParameters m K
-  let hread := budget_comp_linear (budget_parameterRead m K) (fst e encNat)
-  let hindex := encRawRowAddress_mk_budget (budget_const RawRowReadKind.update) (snd e encNat)
+  let hsignal := encRowSignalRead_signal_budget
+    (budget_comp_linear (budget_parameterRead m K) (fst e encNat))
+  let hread := encRowSignalRead_mk_budget hsignal (budget_const 0)
+  let hindex :=
+    encRawRowAddress_mk_budget (budget_const RawRowReadKind.inheritUpdate) (snd e encNat)
   let ask := budget_sumInr (encB := encForwardOrOperand K)
     (budget_sumInr (encB := encCall)
       (budget_prod (budget_sumInr (encB := encFinite RowReadKind)
         (budget_sumInr (encB := encOption encNat) hindex)) hread))
-  Proc.ask (fun x => resolvedUpdateRoute x.2 x.1.signalRead) Prod.snd
+  Proc.ask (fun x => inheritedUpdateRoute x.2 x.1.signalRead.signal) Prod.snd
     ((optionElimSnd (budget_const (.inl (.inr none))) ask).of_enc_eq
       (fun ⟨_, index⟩ => by cases index <;> rfl)) (snd _ _)
 
@@ -20428,18 +20454,17 @@ private theorem clampOperandRoute_inj (defaultValue : Bool) (signal : Fin 2)
   rw [clampOffsetPlace_at, clampOffsetPlace_at] at eq
   exact Option.some.inj eq
 
-private def replayClampPlace (request parent : Route K) (invalid : ℕ) : Option ℕ :=
-  request.clampOffset.map fun (forward, distance) =>
-    match parent.clampedEntry with
-    | none => invalid
-    | some pre =>
-      if forward then pre.read.place + distance
-      else if distance ≤ pre.read.place then pre.read.place - distance else invalid
+private def replayClampPlace (request parent : Route K) : Option ℕ := do
+  let (forward, distance) ← request.clampOffset
+  let pre ← parent.clampedEntry
+  let origin := pre.read.place
+  if forward then some (origin + distance)
+  else if distance ≤ origin then some (origin - distance) else none
 
 private theorem replayClampPlace_at (ordinal : Option ℕ) (call : RowSignalRead)
-    (currentGroup : Bool) (j invalid : ℕ) :
+    (currentGroup : Bool) (j : ℕ) :
     replayClampPlace (clampOperandRoute (K := K) ordinal.isNone call.signal call.place j)
-      (clampedReadRoute ordinal call currentGroup) invalid = some j := by
+      (clampedReadRoute ordinal call currentGroup) = some j := by
   have source : (clampedReadRoute (K := K) ordinal call currentGroup).clampedEntry =
       some ⟨ordinal, call⟩ := by cases currentGroup <;> cases ordinal <;> rfl
   by_cases h : call.place ≤ j
@@ -20449,27 +20474,246 @@ private theorem replayClampPlace_at (ordinal : Option ℕ) (call : RowSignalRead
     omega
 
 private theorem budget_replayClampPlace {γ : Type} {e : γ ↪ List Bool} {V : γ → ℕ}
-    {q caller : γ → Route K} {invalid : γ → ℕ}
+    {q caller : γ → Route K}
     (hq : ComputableInSpace q e (encRoute K) V)
-    (hc : ComputableInSpace caller e (encRoute K) V)
-    (hb : ComputableInSpace invalid e encNat V) :
-    ComputableInSpace (fun x => replayClampPlace (q x) (caller x) (invalid x)) e
-      (encOption encNat) V := by
+    (hc : ComputableInSpace caller e (encRoute K) V) :
+    ComputableInSpace (fun x => replayClampPlace (q x) (caller x)) e (encOption encNat) V := by
   let offset := budget_comp_linear (clampOffset_space K) hq
   let pre := budget_comp_linear (routeClampedEntry_space K) hc
   let origin := encRowSignalRead_place_budget
     (encClampedRead_read_budget (budget_optionGetD ⟨none, ⟨0, 0⟩⟩ pre))
   let address := budget_optionGetD (false, 0) offset
   let d := address.snd'
-  let read := budget_ite address.fst' (budget_natAdd origin d)
-    (budget_ite (budget_natLe d origin) (budget_natSub origin d) hb)
-  refine (budget_ite (budget_optionIsSome offset)
-    (budget_optionSome (budget_ite (budget_optionIsSome pre) read hb))
-    (budget_const none)).of_enc_eq ?_
+  let read := budget_ite address.fst' (budget_optionSome (budget_natAdd origin d))
+    (budget_ite (budget_natLe d origin)
+      (budget_optionSome (budget_natSub origin d)) (budget_const none))
+  refine (budget_ite (budget_boolAnd (budget_optionIsSome offset) (budget_optionIsSome pre))
+    read (budget_const none)).of_enc_eq ?_
   intro x
   rcases h : (q x).clampOffset with _ | ⟨forward, distance⟩
   · simp [replayClampPlace, h]
   · cases hcaller : (caller x).clampedEntry <;> simp [replayClampPlace, h, hcaller]
+
+private def Route.inheritsPlace (q : Route K) : Bool :=
+  match q with
+  | .inr (.inr (.inr (.inr ⟨.inheritUpdate, _⟩), _)) => true
+  | _ => false
+
+private theorem inheritsPlace_space (K : ℕ) :
+    ComputableInSpace (Route.inheritsPlace (K := K)) (encRoute K) encBool
+      fun q => (encRoute K q).length := by
+  let pick := budget_finite (encC := encBool)
+    (fun k : RawRowReadKind => decide (k = .inheritUpdate))
+    (encRawRowAddress_kind_budget (fst encRawRowAddress encRowSignalRead))
+  let read := sumElimFst
+    (budget_const (encIn := encPair (encFinite RowReadKind) encRowSignalRead)
+      (encB := encBool) false)
+    (sumElimFst (budget_const (encIn := encPair (encOption encNat) encRowSignalRead) false) pick)
+  refine (budget_comp_linear (optionElim false read) (rowRead_inSpace K)).of_enc_eq ?_
+  rintro ((q | q) | (q | ⟨kind | (ordinal | ⟨kind, i⟩), address⟩)) <;> try rfl
+  cases kind <;> rfl
+
+-- The two resolver entries have different ownership. An ordinary resolver
+-- owns its absolute place, and a clamp operand owns only its recovered place.
+private def Route.resolverMode (q : Route K) : Option Bool :=
+  match q with
+  | .inr (.inr (.inl .resolveUpdate, _)) => some true
+  | .inr (.inr (.inl (.clampOperand false _), _)) => some false
+  | _ => none
+
+private theorem resolverMode_space (K : ℕ) :
+    ComputableInSpace (Route.resolverMode (K := K)) (encRoute K) (encOption encBool)
+      fun q => (encRoute K q).length := by
+  let mode := of_finite (encIn := encFinite RowReadKind) (encB := encOption encBool)
+    (fun kind : RowReadKind => match kind with
+      | .resolveUpdate => some true
+      | .clampOperand false _ => some false
+      | _ => none)
+  let pick := sumElimFst
+    (budget_comp_linear mode (fst (encFinite RowReadKind) encRowSignalRead))
+    (budget_const (encIn := encPair (encSum (encOption encNat) encRawRowAddress)
+      encRowSignalRead) (encB := encOption encBool) none)
+  refine (budget_comp_linear (optionElim none pick) (rowRead_inSpace K)).of_enc_eq ?_
+  rintro ((q | q) | (q | ⟨kind | kind, address⟩)) <;> try rfl
+  cases kind <;> first | rfl | rename_i b _; cases b <;> rfl
+
+private abbrev encRowPlaceState (K : ℕ) := encPair (encRoute K) (encOption encNat)
+
+private def replayRowPlace (q : Route K) (prev : Route K × Option ℕ) : Option ℕ :=
+  if q.inheritsPlace then
+    prev.1.resolverMode.bind fun absolute =>
+      if absolute then prev.1.rowRead.map (fun x => x.2.place) else prev.2
+  else replayClampPlace q prev.1
+
+private theorem budget_replayRowPlace {γ : Type} {e : γ ↪ List Bool} {V : γ → ℕ}
+    {q : γ → Route K} {prior : γ → Route K × Option ℕ}
+    (hq : ComputableInSpace q e (encRoute K) V)
+    (hp : ComputableInSpace prior e (encRowPlaceState K) V) :
+    ComputableInSpace (fun x => replayRowPlace (q x) (prior x)) e (encOption encNat) V := by
+  let route := hp.fst'
+  let mode := budget_comp_linear (resolverMode_space K) route
+  let read := budget_comp_linear (rowRead_inSpace K) route
+  let place := optionElim none
+    (budget_optionSome
+      (encRowSignalRead_place_budget (snd encRowReadTarget encRowSignalRead)))
+  let origin := budget_comp_linear place read
+  let inherit := budget_ite (budget_optionIsSome mode)
+    (budget_ite (budget_optionGetD false mode) origin hp.snd') (budget_const none)
+  refine (budget_ite (budget_comp_linear (inheritsPlace_space K) hq)
+    inherit (budget_replayClampPlace hq route)).of_enc_eq ?_
+  intro x
+  rcases h : (prior x).1.resolverMode with _ | (_ | _) <;>
+    cases hc : (prior x).1.rowRead <;> simp [replayRowPlace, h, hc, Option.bind_some]
+
+private theorem rowRead_place_length {r : Route K} {target : RowReadTarget} {call : RowSignalRead}
+    (h : r.rowRead = some (target, call)) :
+    (encNat call.place).length ≤ (encRoute K r).length := by
+  rcases r with (r | r) | (r | ⟨op, read⟩)
+  · cases h
+  · cases h
+  · cases h
+  · cases h
+    simp only [encRoute, encArithmeticCall, encRowReadCall, encSum_inr,
+      List.length_cons, length_encPair, encRowSignalRead_apply]
+    omega
+
+private theorem clampOffset_length {r : Route K} {forward : Bool} {distance : ℕ}
+    (h : r.clampOffset = some (forward, distance)) :
+    (encNat distance).length ≤ (encRoute K r).length := by
+  rcases r with (r | r) | (r | ⟨kind | raw, read⟩)
+  · cases h
+  · cases h
+  · cases h
+  · cases kind <;> cases h
+    exact rowRead_place_length rfl
+  · cases h
+
+private theorem clampedEntry_place_length {r : Route K} {pre : ClampedRead}
+    (h : r.clampedEntry = some pre) :
+    (encNat pre.read.place).length ≤ (encRoute K r).length := by
+  rcases r with (r | r) | (r | ⟨kind | (ordinal | ⟨mode, c⟩), read⟩)
+  all_goals try cases h
+  all_goals first
+    | exact rowRead_place_length rfl
+    | cases kind <;> cases h; exact rowRead_place_length rfl
+    | cases mode <;> cases h; exact rowRead_place_length rfl
+
+private theorem replayRowPlace_length (q : Route K) (prev : Route K × Option ℕ) :
+    (encOption encNat (replayRowPlace q prev)).length ≤
+      (encOption encNat prev.2).length + (encRoute K prev.1).length +
+        (encRoute K q).length + 2 := by
+  unfold replayRowPlace
+  split
+  · cases hmode : prev.1.resolverMode with
+    | none => exact Nat.zero_le _
+    | some absolute =>
+      cases absolute
+      · change (encOption encNat prev.2).length ≤ _
+        omega
+      · cases hread : prev.1.rowRead with
+        | none =>
+          simp only [Option.bind_some, ↓reduceIte, Option.map_none, encOption_none,
+            List.length_nil, Nat.zero_le]
+        | some t =>
+          obtain ⟨target, read⟩ := t
+          have hp := rowRead_place_length hread
+          simp only [Option.bind_some, ↓reduceIte, Option.map_some, encOption_some,
+            List.length_cons]
+          omega
+  · unfold replayClampPlace
+    rcases ho : q.clampOffset with _ | ⟨forward, distance⟩
+    · exact Nat.zero_le _
+    · rcases hp : prev.1.clampedEntry with _ | pre
+      · exact Nat.zero_le _
+      · have ho' := clampOffset_length ho
+        have hp' := clampedEntry_place_length hp
+        cases forward with
+        | true =>
+          change (encNat (pre.read.place + distance)).length + 1 ≤ _
+          have h := length_encNat_add_le_add pre.read.place distance
+          omega
+        | false =>
+          by_cases h : distance ≤ pre.read.place
+          · let origin := pre.read.place
+            change (encOption encNat
+              (if distance ≤ origin then some (origin - distance) else none)).length ≤ _
+            rw [ite_eq_left (show distance ≤ origin from h)]
+            change (encNat (pre.read.place - distance)).length + 1 ≤ _
+            have hi := Turing.MultiTapeTM.length_encNat_mono (Nat.sub_le pre.read.place distance)
+            omega
+          · simp [h]
+
+private def replayWaiting (l N rate : ℕ) (waiting : List (Frame P l N rate)) :
+    Route K × Option ℕ :=
+  waiting.foldr (fun frame prev => (frame.1, replayRowPlace frame.1 prev)) (.inl (.inr none), none)
+
+private theorem replayWaiting_space (l N rate : ℕ) :
+    ComputableInSpace (replayWaiting P l N rate) (encList (encFrame P l N rate))
+      (encRowPlaceState K) fun w => (encList (encFrame P l N rate) w).length := by
+  let _ := P.finite
+  let er := encRoute K
+  let ep := encRowPlaceState K
+  let ef := encFrame P l N rate
+  let ez :=
+    encOption (encSigma (encFinite (P.κ ⊕ ArithmeticKind)) fun k => (ctrl P l N rate k).enc)
+  let step (x : (Route K × Option ℕ) × Frame P l N rate) :=
+    (x.2.1, replayRowPlace x.2.1 x.1)
+  have read : ComputableInSpace (fun x => x.2.1) (encPair ep ef) er
+      fun x => (encPair ep ef x).length :=
+    budget_comp_linear (fst er ez) (snd ep ef)
+  have hs : ComputableInSpace step (encPair ep ef) ep fun x => (encPair ep ef x).length :=
+    budget_prod read (budget_replayRowPlace read (fst ep ef))
+  have hg (frame : Frame P l N rate) (prev : Route K × Option ℕ) :
+      (ep (step (prev, frame))).length ≤ (ep prev).length + 5 * ((ef frame).length + 1) := by
+    have h := replayRowPlace_length frame.1 prev
+    have hf : (encRoute K frame.1).length ≤ (ef frame).length :=
+      length_le_encPair_left er ez frame
+    simp only [ep, encRowPlaceState, step, length_encPair]
+    omega
+  exact budget_foldr hs hg (budget_id (.refl _))
+    (budget_const ((.inl (.inr none), none) : Route K × Option ℕ))
+
+private def packRowPlace (q : Route K) (place : Option ℕ) (invalid : ℕ) :
+    Option ReplayedPlace :=
+  if q.inheritsPlace || q.clampOffset.isSome then
+    some ⟨place.getD invalid, place.isSome⟩
+  else none
+
+private theorem packRowPlace_admitted (q : Route K) (prev : Route K × Option ℕ) (invalid : ℕ) :
+    (packRowPlace q (replayRowPlace q prev) invalid).bind ReplayedPlace.admitted =
+      replayRowPlace q prev := by
+  have relative (j : ℕ) (h : replayRowPlace q prev = some j) :
+      (q.inheritsPlace || q.clampOffset.isSome) = true := by
+    cases hi : q.inheritsPlace
+    · cases ho : q.clampOffset
+      · simp [replayRowPlace, replayClampPlace, hi, ho] at h
+      · rfl
+    · rfl
+  cases h : replayRowPlace q prev with
+  | none =>
+    simp only [packRowPlace]
+    split <;> rfl
+  | some j =>
+    simp only [packRowPlace, relative j h, ↓reduceIte, Option.bind_some,
+      ReplayedPlace.admitted, Option.isSome_some, Option.getD_some]
+
+private theorem budget_packRowPlace {γ : Type} {e : γ ↪ List Bool} {V : γ → ℕ}
+    {q : γ → Route K} {place : γ → Option ℕ} {invalid : γ → ℕ}
+    (hq : ComputableInSpace q e (encRoute K) V)
+    (hs : ComputableInSpace place e (encOption encNat) V)
+    (hb : ComputableInSpace invalid e encNat V) :
+    ComputableInSpace (fun x => packRowPlace (q x) (place x) (invalid x)) e
+      (encOption encReplayedPlace) V := by
+  let relative := budget_boolOr (budget_comp_linear (inheritsPlace_space K) hq)
+    (budget_optionIsSome (budget_comp_linear (clampOffset_space K) hq))
+  let choose := optionElimSnd
+    (budget_id (enc := encNat) (.refl _)) (snd encNat encNat)
+  let absPlace := budget_comp_linear choose (budget_prod hb hs)
+  refine (budget_ite relative
+    (budget_optionSome (encReplayedPlace_mk_budget absPlace (budget_optionIsSome hs)))
+    (budget_const none)).of_enc_eq ?_
+  intro x
+  cases h : place x <;> simp [packRowPlace]
 
 -- A fabricated relative call has a place beyond both update controllers' guards.
 private def invalidClampPlace (rate : ℕ) (f : Invocation m K) : ℕ :=
@@ -20489,7 +20733,9 @@ private def parameters (l N rate : ℕ) (x : Trace P l N rate × α) : Parameter
   let (q, waiting) := trace
   let parent := (waiting.headD (.inl (.inr none), none)).1
   let forward := P.par (project P l N rate trace, a)
-  ⟨forward, q, activeCall q parent, replayClampPlace q parent (invalidClampPlace rate forward)⟩
+  ⟨forward, q, activeCall q parent,
+    packRowPlace q (replayRowPlace q (replayWaiting P l N rate waiting))
+      (invalidClampPlace rate forward)⟩
 
 private theorem parameters_inSpace (l N rate : ℕ) :
     ComputableInSpace (parameters P l N rate) (encPair (encTrace P l N rate) encA)
@@ -20507,7 +20753,10 @@ private theorem parameters_inSpace (l N rate : ℕ) :
   have hparent := budget_headD (.inl (.inr none), none) regs.snd'
   have hc := budget_comp_linear (activeCall_inSpace K) (budget_prod regs.fst' hparent.fst')
   exact encParameters_mk_budget m K hf regs.fst' hc
-    (budget_replayClampPlace regs.fst' hparent.fst' (budget_invalidClampPlace rate hf))
+    (budget_packRowPlace regs.fst'
+      (budget_replayRowPlace regs.fst'
+        (budget_comp_linear (replayWaiting_space P l N rate) regs.snd'))
+      (budget_invalidClampPlace rate hf))
 
 private def kind :
     Route K → Option (P.κ ⊕ ArithmeticKind)
@@ -20532,7 +20781,8 @@ private def kind :
   | .inr (.inr (.inr (.inr address), call)) =>
     match address.kind with
     | .input => some (.inr (.row false))
-    | .update => some (.inr (.expression (RowExprProgram.root (.entry call.signal))))
+    | .update | .inheritUpdate =>
+      some (.inr (.expression (RowExprProgram.root (.entry call.signal))))
     | .rankOperand t => some (.inr (.rankOperand t))
     | .currentClamp => some (.inr .clamp)
 
@@ -20562,7 +20812,7 @@ private theorem kind_inSpace :
   have hraw := budget_finite (encC := e)
     (fun x : RawRowReadKind × Fin 2 => match x.1 with
       | .input => some (.inr (.row false))
-      | .update => some (.inr (.expression (RowExprProgram.root (.entry x.2))))
+      | .update | .inheritUpdate => some (.inr (.expression (RowExprProgram.root (.entry x.2))))
       | .rankOperand t => some (.inr (.rankOperand t))
       | .currentClamp => some (.inr .clamp))
     (budget_prod (encRawRowAddress_kind_budget (fst encRawRowAddress encRowSignalRead))
@@ -21321,7 +21571,7 @@ private def routeBand (m : ℕ) : Route K → Fin 64
   | .inr (.inr (.inr (.inr address), _)) =>
     match address.kind with
     | .input => 25
-    | .update => 11
+    | .update | .inheritUpdate => 11
     | .rankOperand _ => 23
     | .currentClamp => 9
 
@@ -21909,7 +22159,7 @@ private theorem resolveUpdate_runsTo (l N rate : ℕ) (route : Route K) (call : 
     (hreadDigit :
       let count := descriptorCandidateCount m l K N (groups r.query.budget) r.query.producingGroup
       ∀ c, nthCand count (fun c => retained c = true) r.query.ordinal = some c →
-        oracle (resolvedUpdateRoute (some c) call) state = (.inr (digit (some c)), state)) :
+        oracle (inheritedUpdateRoute (some c) call.signal) state = (.inr (digit (some c)), state)) :
     let sys := system P l N rate read hread
     let i := sys.par ((route, waiting), a)
     let proc := sys.proc (resolveUpdateKind P (hread := hread) l N rate)
@@ -21942,7 +22192,7 @@ private theorem resolveUpdate_runsTo (l N rate : ℕ) (route : Route K) (call : 
   have he : (proc.script i).run oracle state = (.inr (digit raw), state) := by
     simp only [proc, resolveUpdateController, Proc.run_guard, hg, ↓reduceIte]
     rw [Proc.script_seq, Proc.run_seqScript _ _ hscan (congrArg Prod.snd hidle)]
-    change oracle (resolvedUpdateRoute raw i.signalRead) state = _
+    change oracle (inheritedUpdateRoute raw i.signalRead.signal) state = _
     rw [hc]
     cases hj : raw with
     | none => exact hidle
@@ -23817,10 +24067,18 @@ private theorem system_clampOperand_read (rate : ℕ) (a : α) (ordinal : Option
   intro sys waiting ⟨parent, z⟩ hparent
   change parent = _ at hparent
   subst parent
-  change RowSignalRead.mk call.signal ((replayClampPlace
-    (clampOperandRoute ordinal.isNone call.signal call.place j)
-    (clampedReadRoute ordinal call currentGroup) _).getD _) = ⟨call.signal, j⟩
-  rw [replayClampPlace_at]
+  let q := clampOperandRoute (K := K) ordinal.isNone call.signal call.place j
+  have value : replayRowPlace q
+      (clampedReadRoute ordinal call currentGroup,
+        replayRowPlace (clampedReadRoute ordinal call currentGroup)
+          (replayWaiting (P) l N rate waiting)) = some j :=
+    replayClampPlace_at ordinal call currentGroup j
+  change RowSignalRead.mk call.signal (Option.getD
+    (Option.map ReplayedPlace.place (packRowPlace q (replayRowPlace q
+      (clampedReadRoute ordinal call currentGroup, replayRowPlace
+        (clampedReadRoute ordinal call currentGroup) (replayWaiting (P) l N rate waiting))) _))
+    _) = ⟨call.signal, j⟩
+  rw [value]
   rfl
 
 private theorem clampController_saves (m K rate : ℕ) :
@@ -24051,12 +24309,12 @@ private theorem resolveUpdateController_saves (m l K N rate : ℕ) :
           (groups r.query.budget) r.query.producingGroup
         (req = .inl (.inr none) ∨
           (∃ o, req = keepProbe o ∧ ∀ j, o = some j → j < count) ∨
-          ∃ c, req = resolvedUpdateRoute (some c) i.signalRead ∧
+          ∃ c, req = inheritedUpdateRoute (some c) i.signalRead.signal ∧
             c < count) := by
   obtain ⟨A, hA⟩ := descriptorKeptIndexProc_saves m l K N
   obtain ⟨B, hB⟩ := length_encNat_le_of_le_descriptorCandidateCount m l K N
   let tags := 4 * (Nat.card (Fin 2) + 2 * Nat.card RawRowReadKind) + 60
-  let C := 2 * A + 6 * (B + 1) + 2 * (rate + 3) + tags
+  let C := 2 * A + 6 * (B + 1) + tags
   refine ⟨C, fun {i z req} hvalid hs => ?_⟩
   let scan := keptIndexOnStack m l K N
   let next := resolvedUpdateProc m K
@@ -24069,13 +24327,10 @@ private theorem resolveUpdateController_saves (m l K N rate : ℕ) :
     have hr : i.row = r := by simp [Parameters.row, hrow]
     split at hs
     · rename_i hguard
-      have ht : i.signalRead.place ≤ (rate + 3) * r.slack + 11 := by
-        change i.signalRead.place ≤ (rate + 3) * r.query.slack + 11
-        simpa [Parameters.validUnscaledPlace, hrow, hr] using hguard
       have hg := hvalid r (Option.mem_def.mpr hrow)
       have hd : 0 < r.slack := r.query.slack_pos
       have hscale : C * r.slack = 2 * (A * r.slack) + 6 * ((B + 1) * r.slack) +
-          2 * ((rate + 3) * r.slack) + tags * r.slack := by
+          tags * r.slack := by
         simp only [C, Nat.add_mul, Nat.mul_assoc]
       have htags : 4 * (Nat.card (Fin 2) + 2 * Nat.card RawRowReadKind) + 60 ≤
           tags * r.slack :=
@@ -24117,7 +24372,7 @@ private theorem resolveUpdateController_saves (m l K N rate : ℕ) :
           rw [henc, hscale]
           change 2 * (encOption encNat o).length + 2 + 2 * 2 + 1 ≤ _
           omega
-        · change req = resolvedUpdateRoute o i.signalRead at hz
+        · change req = inheritedUpdateRoute o i.signalRead.signal at hz
           subst req
           change (controller.enc z).length = 2 * (encOption encNat o).length + 3 at henc
           cases o with
@@ -24131,18 +24386,19 @@ private theorem resolveUpdateController_saves (m l K N rate : ℕ) :
               (show (descriptorKeptIndexProc m l K N).Res i.row.query (some c) from hres)
             rw [hr] at hc
             refine ⟨?_, .inr (.inr ⟨c, rfl, hc⟩)⟩
-            have hlen : (encRoute K (resolvedUpdateRoute (some c) i.signalRead)).length ≤
+            have hlen : (encRoute K (inheritedUpdateRoute (some c) i.signalRead.signal)).length ≤
                 2 * (encOption encNat (some c)).length +
                   2 * (encFinite (Fin 2) i.signalRead.signal).length +
-                  (encNat i.signalRead.place).length + 8 + 4 * Nat.card RawRowReadKind := by
-              change (encRowReadCall (.inr (.inr ⟨.update, c⟩), i.signalRead)).length
-                + 1 + 1 ≤ _
+                  8 + 4 * Nat.card RawRowReadKind := by
+              change (encRowReadCall
+                (.inr (.inr ⟨.inheritUpdate, c⟩), ⟨i.signalRead.signal, 0⟩)).length
+                  + 1 + 1 ≤ _
               dsimp only [encRowReadCall]
               simp only [length_encPair, encRowSignalRead_apply, encRowReadTarget, encSum_inr,
                 encOption_some, List.length_cons, encRawRowAddress_apply]
-              have htag := (length_encFinite_lt RawRowReadKind.update).le
+              have htag := (length_encFinite_lt RawRowReadKind.inheritUpdate).le
+              have hzero : (encNat 0).length = 0 := rfl
               omega
-            have hp := (length_encNat_le_self _).trans ht
             have hn : (encFinite (Fin 2) i.signalRead.signal).length ≤ Nat.card (Fin 2) :=
               (length_encFinite_lt _).le
             rw [henc, hscale]
@@ -24341,6 +24597,90 @@ private theorem system_resolveUpdate_transition (rate : ℕ) :
       2 * (encRoute K q).length + C * parent.rank
   exact ⟨hchild.1, by omega, by omega⟩
 
+private theorem resolverMode_of_kind (q : Route K)
+    (h : kind (P) q = some (.inr .resolveUpdate)) :
+    q.resolverMode = some true ∨
+      ∃ (forward : Bool) (read : RowSignalRead),
+        q = .inr (.inr (.inl (.clampOperand false forward), read)) := by
+  rcases q with (q | q) | (q | ⟨mode | (ordinal | ⟨op, index⟩), read⟩)
+  · cases hk : (P).kind q <;> simp [kind, hk] at h
+  · cases h
+  · cases h
+  · cases mode with
+    | resolveUpdate => exact .inl rfl
+    | clampOperand defaultValue forward =>
+      cases defaultValue with
+      | false => exact .inr ⟨forward, read, rfl⟩
+      | true => cases h
+    | expression | groupRank | currentDefault | finalRank | input | increment | previousEntry
+    | zero => cases h
+    | thresholdInput floor => cases floor <;> cases h
+  · cases h
+  · cases op <;> cases h
+
+private theorem system_inherited_update_read (rate : ℕ) (q : Route K) (call : RowSignalRead)
+    (index : ℕ) (a : α) :
+    let sys := system (P) l N rate readOperand hoperand
+    let tag := resolveUpdateKind (P) (hread := hoperand) l N rate
+    ∀ (waiting : List sys.Frame) (z : (sys.proc tag).Z),
+      let operand : Route K := inheritedUpdateRoute (some index) call.signal
+      let parent := sys.par ((q, waiting), a)
+      let child := sys.par ((operand, (q, some ⟨tag, z⟩) :: waiting), a)
+      sys.kind q = some tag →
+      parent.signalRead = call →
+      (sys.proc tag).Saves parent z operand →
+      child.signalRead = call := by
+  intro sys tag waiting z operand parent child hk hcall hs
+  have source := resolverMode_of_kind F m l K N b ηBits rounds p widths hw hwidth init hinit
+    depth hN hdepth henv hgroup hkind read hread q hk
+  let prev := replayWaiting (P) l N rate waiting
+  have selected :
+      replayRowPlace operand (q, replayRowPlace q prev) = some call.place := by
+    rcases source with absolute | ⟨direction, request, eq⟩
+    · have hq : q = .inr (.inr (.inl .resolveUpdate, call)) := by
+        rcases q with (q | q) | (q | ⟨op | raw, read⟩)
+        · cases absolute
+        · cases absolute
+        · cases absolute
+        · cases op with
+          | resolveUpdate =>
+            change read = call at hcall
+            rw [hcall]
+          | clampOperand d f => cases d <;> cases absolute
+          | _ => cases absolute
+        · cases absolute
+      rw [hq]
+      rfl
+    · have hresolved : parent.replayedPlace = packRowPlace q (replayRowPlace q prev)
+          (invalidClampPlace rate parent.forward) := rfl
+      rcases place : replayRowPlace q prev with _ | digit
+      · have hplace : parent.signalRead.place = (rate + 3) * parent.row.query.slack + 12 := by
+          unfold Parameters.signalRead
+          rw [hresolved, place, eq]
+          rfl
+        have hsave : (if parent.validUnscaledPlace rate then
+            ((keptIndexOnStack m l K N).seq (resolvedUpdateProc m K)
+              (.inl (.inr none))).Saves parent z operand else False) := hs
+        split at hsave
+        · rename_i guard
+          have hg := of_decide_eq_true (Bool.and_eq_true_iff.mp guard).2
+          omega
+        · exact hsave.elim
+      · have hplace : parent.signalRead.place = digit := by
+          unfold Parameters.signalRead
+          rw [hresolved, place, eq]
+          rfl
+        rw [hcall] at hplace
+        rw [eq, hplace]
+        rfl
+  change RowSignalRead.mk call.signal
+    ((Option.map ReplayedPlace.place
+      (packRowPlace operand (replayRowPlace operand (q, replayRowPlace q prev)) _)).getD _) =
+    call
+  rw [selected]
+  cases call
+  rfl
+
 /-- A saved update request installs an in-range raw index in the same producing group and runs
 the entry expression for the requested signal. -/
 theorem system_resolved_update_replay (rate : ℕ) (q : Route K) (call : RowSignalRead)
@@ -24348,11 +24688,12 @@ theorem system_resolved_update_replay (rate : ℕ) (q : Route K) (call : RowSign
     let sys := system (P) l N rate readOperand hoperand
     let tag := resolveUpdateKind (P) (hread := hoperand) l N rate
     ∀ (waiting : List sys.Frame) (z : (sys.proc tag).Z),
-      let operand : Route K := resolvedUpdateRoute (some index) call
+      let operand : Route K := inheritedUpdateRoute (some index) call.signal
       let parent := sys.par ((q, waiting), a)
       let child := sys.par ((operand, (q, some ⟨tag, z⟩) :: waiting), a)
       ∀ {r : Row m}, parent.forward.context.row = some r →
       r.query.producingGroup < groups r.query.budget →
+      sys.kind q = some tag → parent.signalRead = call →
       (sys.proc tag).Saves parent z operand →
       let target := {r with query := {r.query with ordinal := index}}
       let program := RowExprProgram.entry call.signal
@@ -24360,21 +24701,26 @@ theorem system_resolved_update_replay (rate : ℕ) (q : Route K) (call : RowSign
         target.query.validCandidate m l K N = true ∧ child.signalRead = call ∧
         sys.kind operand = some (expressionKind (P) (hread := hoperand) l N rate
           program program.root.2) := by
-  intro sys tag waiting z operand parent child r hrow hgroup hs target program
-  have hvalid := (Context.validGroup_iff_of_row hrow).2 hgroup
+  intro sys tag waiting z operand parent child r hrow hgroupRow hk hcall hs target program
+  have hvalid := (Context.validGroup_iff_of_row hrow).2 hgroupRow
   have hs' : (resolveUpdateController m l K N rate).Saves parent z operand := hs
   obtain ⟨row, hr, _, hroute⟩ := (resolveUpdateController_saves m l K N rate).choose_spec
     hvalid hs'
   have e : row = r := Option.some.inj (hr.symm.trans hrow)
   subst row
   rcases hroute with h | ⟨o, h, _⟩ | ⟨c, h, hi⟩
-  · simp [operand, resolvedUpdateRoute] at h
-  · simp [operand, resolvedUpdateRoute, keepProbe] at h
-  · have eq : index = c ∧ call = parent.signalRead := by
-      simpa only [operand, resolvedUpdateRoute, Option.elim_some, Sum.inr.injEq, Prod.mk.injEq,
-        RawRowAddress.mk.injEq, true_and] using h
-    obtain ⟨rfl, _⟩ := eq
-    refine ⟨?_, (target.query.validCandidate_iff m l K N).mpr ⟨hgroup, hi⟩, rfl, rfl⟩
+  · simp [operand, inheritedUpdateRoute] at h
+  · simp [operand, inheritedUpdateRoute, keepProbe] at h
+  · rw [hcall] at h
+    have eq : index = c := by
+      simpa only [operand, inheritedUpdateRoute, Option.elim_some, Sum.inr.injEq,
+        Prod.mk.injEq, RawRowAddress.mk.injEq, true_and, and_true] using h
+    subst c
+    have readPlace := system_inherited_update_read F m l K N b ηBits rounds p widths hw hwidth
+      init hinit depth hN hdepth henv hgroup hkind read hread (hoperand := hoperand)
+      rate q call index a waiting z hk hcall hs
+    refine ⟨?_, (target.query.validCandidate_iff m l K N).mpr ⟨hgroupRow, hi⟩,
+      readPlace, rfl⟩
     have base : parent.forward.context = parent.forward.base := by
       change ((P).par (project (P) l N rate (q, waiting), a)).context =
         ((P).par (project (P) l N rate (q, waiting), a)).base
@@ -24701,8 +25047,11 @@ private theorem system_oldDefault_transition (rate : ℕ) :
 
 private def Parameters.stepAt (rate : ℕ) (a : α) (i : Parameters m K) (q : Route K) :
     Parameters m K :=
-  parameters (P) l N rate
-    ((q, (i.current, none) :: i.forward.waiting.map fun r => (.inl (.inl r), none)), a)
+  let waiting := (i.current, none) :: i.forward.waiting.map fun r => (.inl (.inl r), none)
+  let forward := (P).par (project (P) l N rate (q, waiting), a)
+  let inherited := i.replayedPlace.bind ReplayedPlace.admitted
+  ⟨forward, q, activeCall q i.current,
+    packRowPlace q (replayRowPlace q (i.current, inherited)) (invalidClampPlace rate forward)⟩
 
 private theorem parameters_cons (rate : ℕ) (a : α)
     (q : Route K) (f : Frame (P) l N rate) (waiting : List (Frame (P) l N rate)) :
@@ -24719,15 +25068,27 @@ private theorem parameters_cons (rate : ℕ) (a : α)
     funext frame
     simp only [projectFrame]
     cases frame.1.replay <;> rfl
-  change parameters base l N rate ((q, f :: waiting), a) =
-    parameters base l N rate ((q,
-      (f.1, none) :: (prior.map Prod.fst).map (fun r => (.inl (.inl r), none))), a)
-  simp only [List.map_map]
-  change parameters base l N rate ((q, f :: waiting), a) =
-    parameters base l N rate ((q, (f.1, none) :: prior.map embed), a)
-  simp only [parameters, project, List.filterMap_cons, he]
-  rfl
-
+  have hproj :
+      project base l N rate (q, f :: waiting) =
+        project base l N rate (q, (f.1, none) :: prior.map embed) := by
+    simp only [project, List.filterMap_cons, he]
+    rfl
+  simp only [parameters, Parameters.stepAt, packRowPlace_admitted, List.headD_cons]
+  have hw : (base.par (project base l N rate (f.1, waiting), a)).waiting =
+      prior.map Prod.fst := rfl
+  rw [hw, List.map_map]
+  change Parameters.mk (base.par (project base l N rate (q, f :: waiting), a)) q
+      (activeCall q f.1)
+      (packRowPlace q (replayRowPlace q (f.1,
+        replayRowPlace f.1 (replayWaiting base l N rate waiting)))
+        (invalidClampPlace rate (base.par (project base l N rate (q, f :: waiting), a)))) =
+    Parameters.mk (base.par (project base l N rate (q, (f.1, none) :: prior.map embed), a)) q
+      (activeCall q f.1)
+      (packRowPlace q (replayRowPlace q (f.1,
+        replayRowPlace f.1 (replayWaiting base l N rate waiting)))
+        (invalidClampPlace rate
+          (base.par (project base l N rate (q, (f.1, none) :: prior.map embed), a))))
+  rw [hproj]
 
 private theorem expression_child_context (rate : ℕ) (program : RowExprProgram)
     (route : Route K) (index : Option ℕ) (hq : route.replay = index.map rawInputStep)
@@ -27499,9 +27860,9 @@ private theorem resolveUpdate_value (rate : ℕ) {a : α} (route : Route K) (cal
         A.value child state = (.inl (.inr (.inr (retained c))), state)) →
       (∀ c, raw = some c → ∀ stack : List sys.Frame,
         let target := {r with query := {r.query with ordinal := c}}
-        let child := sys.par ((resolvedUpdateRoute (some c) call, stack), a)
+        let child := sys.par ((inheritedUpdateRoute (some c) call.signal, stack), a)
         A.Occurs child → child.forward.context.row = some target →
-        target.query.validCandidate m l K N = true →
+        target.query.validCandidate m l K N = true → child.signalRead = call →
         A.value child state = (.inr (digits c), state)) →
       A.value i state = (.inr (raw.elim zeroDig digits), state) := by
   intro sys count raw A waiting i hstate hi hrow hrouteKind hcall hrowGroup hplace hprobe hreadDigit
@@ -27523,7 +27884,7 @@ private theorem resolveUpdate_value (rate : ℕ) {a : α} (route : Route K) (cal
     (fun c _ => by simp [model, oracleWithRestoringAnswers, oracleWithAnswers, answer])
     (by simp [model, oracleWithRestoringAnswers, oracleWithAnswers, answer])
     (fun c hc => by
-      simp [model, oracleWithRestoringAnswers, oracleWithAnswers, answer, resolvedUpdateRoute,
+      simp [model, oracleWithRestoringAnswers, oracleWithAnswers, answer, inheritedUpdateRoute,
         show raw = some c from hc])
   refine value_eq_of_restoring_answers (m := m) (K := K) A answer hi hk hstate hrun ?_
   intro z req hs
@@ -27572,14 +27933,14 @@ private theorem resolveUpdate_value (rate : ℕ) {a : α} (route : Route K) (cal
   · rw [hcall] at hroute
     subst req
     by_cases hselected : raw = some c
-    · obtain ⟨htarget, hvalid, _, _⟩ :=
+    · obtain ⟨htarget, hvalid, hplace, _⟩ :=
         system_resolved_update_replay F m l K N b ηBits rounds p widths hw hwidth init hinit
           depth hN hdepth henv hgroup hkind read hread (hoperand := hoperand)
-          rate route call c a hreplay waiting z hrow hrowGroup hs
-      have hresult := hreadDigit c hselected _ hc htarget hvalid
-      simpa only [answer, resolvedUpdateRoute, Option.elim_some, ↓reduceIte, hselected]
+          rate route call c a hreplay waiting z hrow hrowGroup hrouteKind hcall hs
+      have hresult := hreadDigit c hselected _ hc htarget hvalid hplace
+      simpa only [answer, inheritedUpdateRoute, Option.elim_some, ↓reduceIte, hselected]
         using hresult
-    · simp only [answer, resolvedUpdateRoute, Option.elim_some, ↓reduceIte, hselected,
+    · simp only [answer, inheritedUpdateRoute, Option.elim_some, ↓reduceIte, hselected,
         Option.elim_none]
 
 
@@ -27704,7 +28065,7 @@ private theorem clampedValue (rate readRate : ℕ) {a : α} {ι : Type} {mask : 
   have hp : call.place ≤ rate * r.slack :=
     hplace.trans (Nat.mul_le_mul_right _ (by omega))
   let readDigit (q : Route K) : Dig :=
-    (replayClampPlace q route 0).elim zeroDig digits
+    (replayClampPlace q route).elim zeroDig digits
   let model (q : Route K) (s : ℕ × VertexMemory) : Reply K × ℕ × VertexMemory :=
     (.inr (readDigit q), s)
   have hdigit :
@@ -27799,7 +28160,7 @@ private theorem clampedValue (rate readRate : ℕ) {a : α} {ι : Type} {mask : 
         rate next ⟨call.signal, j⟩ rfl retained (fun c => entry c j) r state A
         ((route, some ⟨tag, z⟩) :: waiting) hstate hc hchild rfl hreadPlace
         hrowGroup hpad (probe rfl) ?_
-      intro c hraw stack target child hc hr hv
+      intro c hraw stack target child hc hr hv hchildRead
       have hretained : retained c = true := (nthCand_spec hraw).2
       have present : (positions c).isSome := by
         rw [Y.isSome_repPos]
@@ -27812,7 +28173,7 @@ private theorem clampedValue (rate readRate : ℕ) {a : α} {ι : Type} {mask : 
         rate inputs positions (coordinates (some c)) (selectedRow (some c)) state root A hstate
         (hatom (some c) root (fun h => by cases h) (fun _ h => (Option.some.inj h) ▸ hraw))
         root.root.2 ⟨call.signal, j⟩ (some c)
-        (resolvedUpdateRoute (some c) ⟨call.signal, j⟩) stack rfl rfl hc rfl hr
+        (inheritedUpdateRoute (some c) call.signal) stack rfl hchildRead hc rfl hr
         root.root_nonleaf (fun _ => hv) hroom
       rw [coordinate_eq hy] at value
       change A.value child state =
@@ -28305,12 +28666,14 @@ noncomputable def systemMeaning (rate : ℕ) :
             exact ⟨clampCharge.choose, clampFits, valid, drop, payment⟩
           | inr address =>
             rcases address with ⟨mode, index⟩
-            cases mode
-            · change some (Sum.inr (.row false)) = some k at hk
+            cases mode with
+            | input =>
+              change some (Sum.inr (.row false)) = some k at hk
               cases hk
               exact ⟨inputCharge.choose, inputFits,
                 inputCharge.choose_spec (index := some index) hvalid hs⟩
-            · let root := RowExprProgram.root (.entry call.signal)
+            | update | inheritUpdate =>
+              let root := RowExprProgram.root (.entry call.signal)
               change some (Sum.inr (.expression root)) = some k at hk
               cases hk
               let program := RowExprProgram.entry call.signal
@@ -28319,12 +28682,13 @@ noncomputable def systemMeaning (rate : ℕ) :
                 omega
               exact ⟨_, exprFits program, (exprCharge program).choose_spec
                 (index := some index) (node := root.2) rfl ht hvalid hs⟩
-            · rename_i threshold
+            | rankOperand threshold =>
               change some (Sum.inr (.rankOperand threshold)) = some k at hk
               cases hk
               exact ⟨_, (Nat.le_max_left ..).trans (Nat.le_max_right ..),
                 operandCharge.choose_spec hvalid hs⟩
-            · change some (Sum.inr .clamp) = some k at hk
+            | currentClamp =>
+              change some (Sum.inr .clamp) = some k at hk
               cases hk
               obtain ⟨valid, drop, payment, _⟩ := clampCharge.choose_spec
                 (ordinal := some index) (currentGroup := true) hvalid hs

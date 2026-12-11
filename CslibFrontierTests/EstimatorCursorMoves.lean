@@ -322,17 +322,18 @@ example :
     let badDefault := clampAsk (arg none 0) (some 7)
     let readExplicit : Parameters 3 1 :=
       ⟨inv, badExplicit, none,
-        replayClampPlace badExplicit (clampedReadRoute (some 7) ⟨0, 1⟩ true) invalid⟩
+        packRowPlace badExplicit
+          (replayClampPlace badExplicit (clampedReadRoute (some 7) ⟨0, 1⟩ true)) invalid⟩
     let readDefault : Parameters 3 1 :=
-      ⟨inv, badDefault, none, replayClampPlace badDefault (.inl (.inr none)) invalid⟩
+      ⟨inv, badDefault, none,
+        packRowPlace badDefault (replayClampPlace badDefault (.inl (.inr none))) invalid⟩
     let quarter := RowExprProgram.quarterDefault
     clampAsk (arg (some 7) 0) (some 1) =
       .inr (.inr (.inl (.clampOperand false false), ⟨0, 3⟩)) ∧
       clampAsk (arg none 0) (some 7) =
         .inr (.inr (.inl (.clampOperand true true), ⟨0, 3⟩)) ∧
-      replayClampPlace (clampAsk (arg (some 7) 0) (some 1)) (arg (some 7) 0).current 77 =
-        some 1 ∧
-      replayClampPlace (clampAsk (arg none 0) (some 7)) (arg none 0).current 77 = some 7 ∧
+      replayClampPlace badExplicit (arg (some 7) 0).current = some 1 ∧
+      replayClampPlace badDefault (arg none 0).current = some 7 ∧
       ((resolveUpdateController 3 0 1 1 4).script readExplicit).run oracle 5 = (.inr zeroDig, 5) ∧
       readDefault.expressionEnabled 0 1 4 quarter quarter.root.2 = false ∧
       (arg (some 7) 0).clampShift = (arg none 0).clampShift + 4 ∧
@@ -345,6 +346,23 @@ example :
     have room := of_decide_eq_true (Bool.and_eq_true_iff.mp h).2
     have place : readDefault.signalRead.place = 7 * readDefault.row.query.slack + 12 := rfl
     omega
+
+open ForwardTerminal ForwardTerminal.ContributionStack in
+-- A raw entry inherits the recovered resolver place while installing its own
+-- index. An unrelated waiting request cannot supply the place.
+example {enc : Unit ↪ List Bool}
+    (P : Turing.MultiTapeTM.ProcSystem enc (encInvocation 3 1)
+      (encRequest 1) (encReply 1) encState) :
+    let parent := clampedReadRoute (K := 1) (some 7) ⟨0, 42⟩ true
+    let resolver := clampOperandRoute (K := 1) false 0 42 40
+    let selected := inheritedUpdateRoute (K := 1) (some 9) 0
+    let ordinary : Route 1 := .inr (.inr (.inl .resolveUpdate, ⟨0, 41⟩))
+    (replayWaiting P 0 1 4 [(selected, none), (resolver, none), (parent, none)]).2 = some 40 ∧
+      (replayWaiting P 0 1 4 [(selected, none), (ordinary, none)]).2 = some 41 ∧
+      selected.replay = some (.kept (.inl (some 9))) ∧
+      (replayWaiting P 0 1 4 [(selected, none), (resolver, none)]).2 = none ∧
+      (replayWaiting P 0 1 4 [(selected, none), (parent, none)]).2 = none := by
+  exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 open ForwardTerminal ForwardTerminal.ContributionStack Turing.MultiTapeTM in
 -- A resolved update replaces the retained ordinal. Its input and quarter-default requests
