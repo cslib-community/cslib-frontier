@@ -15,14 +15,11 @@ public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Foundations.Data.BitString.Parity
 public import CslibFrontier.Foundations.Data.BitString.Threshold
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
-import CslibFrontier.Computability.Circuit.Boolean.AtLeast
 import CslibFrontier.Computability.Circuit.FanIn
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fin.Tuple.Sort
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -40,7 +37,7 @@ boosting of Barak, Hardt, and Kale (after [BarakHardtKale2009], Theorems 1.1 and
 
 Compared to Impagliazzo's `O(1 / (ε² δ²))`-round boosting in
 `CslibFrontier.Computability.Circuit.Boolean.HardCore`, maintaining distributions in the smooth
-polytope `{ p | 0 ≤ p x ≤ 1 / (δ' 2 ^ n) ∧ ∑ x, p x = 1 }` via exact capped-scaling KL
+polytope `{ p | (∀ x, 0 ≤ p x ∧ δ' 2 ^ n p x ≤ 1) ∧ ∑ x, p x = 1 }` via exact capped-scaling KL
 projections `bregmanProject δ' w x = min (1 / (δ' 2 ^ n)) (c * w x)` yields:
 
 1. **Exponentially fewer rounds (`O(log(1 / δ) / ε²)`):** `2 log(1 / (2 δ)) ≤ ε² T` suffices for
@@ -74,7 +71,7 @@ formalized here.
 
 ## Main definitions
 
-* `Cslib.Circuits.Boolean.IsSmoothDist`: distributions bounded above by `1 / (δ' 2 ^ n)`.
+* `Cslib.Circuits.Boolean.IsSmoothDist`: distributions satisfying `δ' 2 ^ n p x ≤ 1`.
 * `Cslib.Circuits.Boolean.klDiv`: Kullback–Leibler divergence on `BitString n`.
 * `Cslib.Circuits.Boolean.bregmanProject`: exact KL-Bregman projection onto `IsSmoothDist δ'`.
 * `Cslib.Circuits.Boolean.bregmanBoostDist`, `Cslib.Circuits.Boolean.bregmanBoostMeasure`,
@@ -119,20 +116,20 @@ variable {n : ℕ}
 
 /-! ### Smooth distributions and exact KL-Bregman projections -/
 
-/-- A probability distribution `p` on `BitString n` is `δ'`-smooth when every input carries mass
-at most `1 / (δ' 2 ^ n)`, matching a `δ'`-dense `[0, 1]`-valued measure `M = δ' 2 ^ n · p`
-[BarakHardtKale2009]. -/
+/-- A probability distribution `p` on `BitString n` is `δ'`-smooth when `δ' * 2 ^ n * p x ≤ 1`
+for every input `x`, matching a `δ'`-dense `[0, 1]`-valued measure `M = δ' 2 ^ n · p`
+[BarakHardtKale2009]. Stated without division so `δ' = 0` holds for every distribution rather than
+collapsing via `1 / 0 = 0`; for `0 < δ'` this is equivalent to `p x ≤ 1 / (δ' * 2 ^ n)`. -/
 @[expose] def IsSmoothDist (δ' : ℝ) (p : BitString n → ℝ) : Prop :=
-  (∀ x, 0 ≤ p x ∧ p x ≤ 1 / (δ' * 2 ^ n)) ∧ ∑ x, p x = 1
+  (∀ x, 0 ≤ p x ∧ δ' * 2 ^ n * p x ≤ 1) ∧ ∑ x, p x = 1
 
-/-- The uniform distribution on `BitString n` is `δ'`-smooth whenever `0 < δ' ≤ 1`. -/
-theorem isSmoothDist_uniform {δ' : ℝ} (hδ0 : 0 < δ') (hδ1 : δ' ≤ 1) :
+/-- The uniform distribution on `BitString n` is `δ'`-smooth whenever `δ' ≤ 1`. -/
+theorem isSmoothDist_uniform {δ' : ℝ} (hδ1 : δ' ≤ 1) :
     IsSmoothDist (n := n) δ' fun _ => 1 / (2 ^ n : ℝ) := by
   have hN : (0 : ℝ) < 2 ^ n := by positivity
   refine ⟨fun _ => ⟨by positivity, ?_⟩, ?_⟩
   · dsimp only
-    rw [one_div, one_div, inv_le_inv₀ hN (mul_pos hδ0 hN)]
-    exact mul_le_of_le_one_left hN.le hδ1
+    rwa [mul_assoc, mul_one_div_cancel hN.ne', mul_one]
   · simp only [sum_const, card_univ, BitString.card, nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat]
     field_simp [hN.ne']
 
@@ -144,9 +141,10 @@ theorem isSmoothDist_div_sum {δ' : ℝ} {M : BitString n → ℝ} (hδ0 : 0 < �
   have hN : (0 : ℝ) < 2 ^ n := by positivity
   have hS : 0 < ∑ y, M y := lt_of_lt_of_le (mul_pos hδ0 hN) hMmass
   refine ⟨fun x => ⟨div_nonneg (hM01 x).1 hS.le, ?_⟩, ?_⟩
-  · calc M x / ∑ y, M y
-        ≤ 1 / ∑ y, M y := div_le_div_of_nonneg_right (hM01 x).2 hS.le
-      _ ≤ 1 / (δ' * 2 ^ n) := one_div_le_one_div_of_le (mul_pos hδ0 hN) hMmass
+  · rw [mul_div_assoc', div_le_one hS]
+    calc δ' * 2 ^ n * M x ≤ δ' * 2 ^ n * 1 :=
+          mul_le_mul_of_nonneg_left (hM01 x).2 (by positivity)
+      _ ≤ ∑ y, M y := by rwa [mul_one]
   · rw [← sum_div, div_self hS.ne']
 
 /-- Kullback–Leibler divergence `KL(p ‖ q) = ∑ x, p x * log (p x / q x)` on `BitString n`,
@@ -192,10 +190,8 @@ theorem klDiv_uniform_le {δ' : ℝ} {p : BitString n → ℝ} (hδ0 : 0 < δ')
     · simp [hx]
     · have hpx : 0 < p x := lt_of_le_of_ne (hp.1 x).1 (Ne.symm hx)
       have hratio : p x / (1 / (2 ^ n : ℝ)) ≤ 1 / δ' := by
-        rw [div_eq_mul_inv, one_div, inv_inv]
-        calc p x * 2 ^ n ≤ (1 / (δ' * 2 ^ n)) * 2 ^ n :=
-              mul_le_mul_of_nonneg_right (hp.1 x).2 hN.le
-          _ = 1 / δ' := by field_simp [hN.ne', hδ0.ne']
+        rw [div_eq_mul_inv, one_div, inv_inv, le_div_iff₀' hδ0, mul_comm (p x), ← mul_assoc]
+        exact (hp.1 x).2
       exact mul_le_mul_of_nonneg_left
         (Real.log_le_log (div_pos hpx (by positivity)) hratio) hpx.le
   calc klDiv p (fun _ => 1 / (2 ^ n : ℝ))
@@ -290,9 +286,10 @@ theorem bregmanProject_pos {δ' : ℝ} (hδ0 : 0 < δ') (hδ1 : δ' ≤ 1)
 theorem bregmanProject_isSmoothDist {δ' : ℝ} (hδ0 : 0 < δ') (hδ1 : δ' ≤ 1)
     {w : BitString n → ℝ} (hw : ∀ x, 0 < w x) :
     IsSmoothDist δ' (bregmanProject δ' w) := by
+  have hN : (0 : ℝ) < δ' * 2 ^ n := by positivity
   refine ⟨fun x => ⟨(bregmanProject_pos hδ0 hδ1 hw x).le, ?_⟩, ?_⟩
   · rw [bregmanProject_eq hδ0 hδ1 hw]
-    exact min_le_left _ _
+    exact (mul_le_mul_of_nonneg_left (min_le_left _ _) hN.le).trans_eq (mul_one_div_cancel hN.ne')
   · simp_rw [bregmanProject_eq hδ0 hδ1 hw]
     exact bregmanScale_sum hδ0 hδ1 hw
 
@@ -334,8 +331,8 @@ theorem klDiv_pythagorean {δ' : ℝ} (hδ0 : 0 < δ') (hδ1 : δ' ≤ 1)
           field_simp [hZ.ne', (hq x).ne']
         rw [hratio, sub_self, mul_zero]
       · have hpx_eq : p x = 1 / (δ' * 2 ^ n) := hp_eq.trans (min_eq_left hge)
-        have hp_le : pStar x - p x ≤ 0 := by
-          linarith [(hpStar.1 x).2, hpx_eq]
+        have hp_le : pStar x - p x ≤ 0 :=
+          sub_nonpos.mpr <| hpx_eq ▸ (le_div_iff₀' (by positivity)).mpr (hpStar.1 x).2
         have hratio : p x / r x ≤ c * ∑ y, q y := by
           dsimp only [r]
           rw [hpx_eq, div_div_eq_mul_div, div_le_iff₀ (hq x)]
@@ -431,7 +428,7 @@ theorem bregmanBoostDist_pos (f : BooleanFunction n)
 theorem bregmanBoostDist_isSmoothDist (f : BooleanFunction n)
     (next : (BitString n → ℝ) → BooleanFunction n) {δ' : ℝ} (hδ0 : 0 < δ') (hδ1 : δ' ≤ 1)
     (η : ℝ) : ∀ t, IsSmoothDist δ' (bregmanBoostDist f next δ' η t)
-  | 0 => isSmoothDist_uniform hδ0 hδ1
+  | 0 => isSmoothDist_uniform hδ1
   | t + 1 => by
     refine bregmanProject_isSmoothDist hδ0 hδ1 fun y => ?_
     exact mul_pos (bregmanBoostDist_pos f next hδ0 hδ1 η t y) (Real.exp_pos _)
@@ -442,11 +439,7 @@ theorem bregmanBoostMeasure_mem_Icc (f : BooleanFunction n)
     (η : ℝ) (t : ℕ) (x : BitString n) :
     bregmanBoostMeasure f next δ' η t x ∈ Set.Icc (0 : ℝ) 1 := by
   have hp := (bregmanBoostDist_isSmoothDist f next hδ0 hδ1 η t).1 x
-  have hN : (0 : ℝ) < δ' * 2 ^ n := by positivity
-  refine ⟨mul_nonneg hN.le hp.1, ?_⟩
-  calc δ' * 2 ^ n * bregmanBoostDist f next δ' η t x
-      ≤ δ' * 2 ^ n * (1 / (δ' * 2 ^ n)) := mul_le_mul_of_nonneg_left hp.2 hN.le
-    _ = 1 := mul_one_div_cancel hN.ne'
+  exact ⟨mul_nonneg (by positivity) hp.1, hp.2⟩
 
 /-- Every round measure `bregmanBoostMeasure` has exact total mass `δ' * 2 ^ n`. -/
 theorem sum_bregmanBoostMeasure (f : BooleanFunction n)
@@ -1030,8 +1023,8 @@ theorem one_le_bregmanRounds (δ' ε : ℝ) : 1 ≤ bregmanRounds δ' ε :=
   Nat.le_add_left 1 _
 
 /-- `bregmanRounds δ' ε` satisfies the strict smooth-boosting round condition
-`2 log (1 / δ') < ε ^ 2 * T`. -/
-theorem two_mul_log_lt_sq_mul_bregmanRounds {δ' ε : ℝ} (hε : 0 < ε) :
+`2 log (1 / δ') < ε ^ 2 * T` for `0 < δ'` and `0 < ε`. -/
+theorem two_mul_log_lt_sq_mul_bregmanRounds {δ' ε : ℝ} (_hδ0 : 0 < δ') (hε : 0 < ε) :
     2 * Real.log (1 / δ') < ε ^ 2 * bregmanRounds δ' ε := by
   have hceil : 2 * Real.log (1 / δ') / ε ^ 2 ≤ Nat.ceil (2 * Real.log (1 / δ') / ε ^ 2) :=
     Nat.le_ceil _
@@ -1046,12 +1039,13 @@ theorem two_mul_log_lt_sq_mul_bregmanRounds {δ' ε : ℝ} (hε : 0 < ε) :
   rw [div_lt_iff₀ (sq_pos_of_pos hε)] at hlt
   linarith
 
-/-- Quantitative upper bound `bregmanRounds δ' ε ≤ 2 log (1 / δ') / ε ^ 2 + 2`. -/
-theorem bregmanRounds_le {δ' ε : ℝ} (hδ0 : 0 < δ') (hδ1 : δ' ≤ 1) :
+/-- Quantitative upper bound `bregmanRounds δ' ε ≤ 2 log (1 / δ') / ε ^ 2 + 2` for `0 < δ' ≤ 1`
+and `0 < ε`. -/
+theorem bregmanRounds_le {δ' ε : ℝ} (hδ0 : 0 < δ') (hδ1 : δ' ≤ 1) (hε : 0 < ε) :
     (bregmanRounds δ' ε : ℝ) ≤ 2 * Real.log (1 / δ') / ε ^ 2 + 2 := by
   have hlog0 : 0 ≤ 2 * Real.log (1 / δ') :=
     mul_nonneg zero_le_two (Real.log_nonneg ((one_le_div hδ0).mpr hδ1))
-  have hlt := Nat.ceil_lt_add_one (div_nonneg hlog0 (sq_nonneg ε))
+  have hlt := Nat.ceil_lt_add_one (div_nonneg hlog0 (sq_pos_of_pos hε).le)
   have hcast :
       (bregmanRounds δ' ε : ℝ) = (Nat.ceil (2 * Real.log (1 / δ') / ε ^ 2) : ℝ) + 1 := by
     dsimp only [bregmanRounds]
