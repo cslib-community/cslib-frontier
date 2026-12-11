@@ -12,7 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UC.ObliviousTransfer
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 
 /-!
-# Concrete Zero-Error Security and Sharpness for `fot`
+# Concrete Zero-Error Security Bounds for `fot`
 
 This module provides **original library characterizations** (no cited quantitative theorem) over
 `Game.IndistinguishableWithin` and `Game.SuccWithin` for the ideal two-party 1-out-of-2 oblivious
@@ -25,43 +25,39 @@ leaving running time out of scope, `#6043`, `#11047`):
   `fotSenderChallenge M c₀ b` wraps `fot M` with a left-or-right `.sendPair msgs₀ msgs₁` input
   (accepted when `s.senderMsgs.isNone` and `msgs₀.select c₀ = msgs₁.select c₀`) and restricts
   receiver choice inputs to `c₀`. Across arbitrary adversary `A`, environment `Z`, static
-  corruption set `C : Finset (Fin 2)` (including corrupted receiver `C = {1}`), `κ`, and `z`, both
-  challenge worlds produce identical execution distributions and `0`-error
-  `Game.IndistinguishableWithin` over arbitrary `{Resource : Type*}` and `Within`. (Permitting
-  `.choose (!c₀)` on `1 ∈ C` would leak the other branch; locking `.choose` to `c₀` models the
-  fixed extracted choice bit against corrupted receivers.)
+  corruption set `C : Finset (Fin 2)`, `κ`, and `z`, both challenge worlds produce identical
+  execution distributions and `0`-error `Game.IndistinguishableWithin` over arbitrary
+  `{Resource : Type*}` and `Within`. Boundary note: when `0 ∈ C`, `corruptRouter` discards party-`0`
+  calls (`none`) while adversary-port `.inl (0, .sendPair ...)` still operates and stays
+  identically distributed; when `1 ∈ C`, `.choose c` accepts only `c = c₀` (since unrestricted
+  `.choose (!c₀)` leaks the unselected message).
 * **Receiver privacy (`exec_fotReceiverChallenge_eq`,
   `fotReceiverChallenge_indistinguishableWithin`):** `fotReceiverChallenge M b` wraps `fot M` with
   a left-or-right `.choosePair c₀ c₁` input and masks delivered receiver poll payloads
   `.delivered _` to `.delivered ()` (otherwise the environment could read `b` directly from party
   `1`'s delivered message), preserving `.aborted` vs `.delivered ()`. Across arbitrary `A`, `Z`,
   `C : Finset (Fin 2)` (including corrupted sender `C = {0}`), `κ`, and `z`, both challenge worlds
-  induce identical executions and `0`-error `Game.IndistinguishableWithin`.
-* **Sharpness against leaky backdoors (`fotSenderLeakyChallenge`, `otSenderLeakAttack`,
-  `fotReceiverLeakyChallenge`, `otChoiceLeakAttack`):** exposing `senderMsgs` or `receiverChoice`
-  on backdoor `.query` yields explicit `2`-query distinguishers achieving exact advantage `1`,
-  refuting `Game.IndistinguishableWithin` below `1` via `Game.IndistinguishableWithin.not_of_lt`.
+  induce identical executions and `0`-error `Game.IndistinguishableWithin`. Boundary note: when
+  `1 ∈ C`, `corruptRouter` discards party-`1` inputs (`none`), while adversary-port `.inl (1, ...)`
+  still forwards masked outputs.
 * **State invariants and adaptive delivery soundness (`execMachine_fot_validState`,
   `execMachine_fot_monotone`, `fot_deliverySound_succWithin`):** `execMachine` executions over
   `fot M` preserve write-once monotonicity and never set both `delivered` and `aborted`; whenever
-  sender `0` is honest (`0 ∉ C`, allowing `1 ∈ C`), an honest receiver polling `otDeliveryGame`
-  never receives `.delivered m` with `m ≠ msgs.select b` (`0`-error `Game.SuccWithin` over
-  arbitrary `{Resource : Type*}`, `Within`, and multi-stage adaptive `OTDeliveryAdv`).
+  sender `0` is honest (`0 ∉ C`), an honest receiver polling `otDeliveryGame` never receives
+  `.delivered m` with `m ≠ msgs.select b` (`0`-error `Game.SuccWithin` over arbitrary
+  `{Resource : Type*}`, `Within`, and multi-stage adaptive `OTDeliveryAdv`). Boundary note: `0 ∉ C`
+  is required (when `0 ∈ C`, the adversary can submit a conflicting pair via `.inl (0, .send ...)`
+  and break soundness); when `1 ∈ C`, `corruptRouter` returns `none` on party-`1` `.query` so
+  `otDeliveryGame` returns `false` trivially (non-trivial delivery soundness occurs for `C = ∅`).
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.OTSenderChallengeInput`,
   `Cslib.Crypto.Protocols.UC.OTState.senderChallengeInput`,
   `Cslib.Crypto.Protocols.UC.fotSenderChallenge`: left-or-right sender-privacy wrapper around `fot`.
-* `Cslib.Crypto.Protocols.UC.OTSenderLeakReply`,
-  `Cslib.Crypto.Protocols.UC.fotSenderLeakyChallenge`,
-  `Cslib.Crypto.Protocols.UC.otSenderLeakAttack`: sender-leaking variant and `2`-query attack.
 * `Cslib.Crypto.Protocols.UC.OTReceiverChallengeInput`,
   `Cslib.Crypto.Protocols.UC.OTState.receiverChallengeInput`,
   `Cslib.Crypto.Protocols.UC.fotReceiverChallenge`: left-or-right receiver-privacy wrapper.
-* `Cslib.Crypto.Protocols.UC.OTChoiceLeakReply`,
-  `Cslib.Crypto.Protocols.UC.fotReceiverLeakyChallenge`,
-  `Cslib.Crypto.Protocols.UC.otChoiceLeakAttack`: choice-leaking variant and `2`-query attack.
 * `Cslib.Crypto.Protocols.UC.OTValidState`, `Cslib.Crypto.Protocols.UC.OTDeliveryAdv`,
   `Cslib.Crypto.Protocols.UC.otDeliveryProgram`, `Cslib.Crypto.Protocols.UC.otDeliveryGame`:
   validity invariant and adaptive OT delivery-soundness game.
@@ -71,17 +67,9 @@ leaving running time out of scope, `#6043`, `#11047`):
 * `Cslib.Crypto.Protocols.UC.exec_fotSenderChallenge_eq`,
   `Cslib.Crypto.Protocols.UC.fotSenderChallenge_indistinguishableWithin`: unconditional `0`-error
   sender privacy of `fotSenderChallenge` for every `C : Finset (Fin 2)`.
-* `Cslib.Crypto.Protocols.UC.otSenderLeakAttack_isQueryBounded`,
-  `Cslib.Crypto.Protocols.UC.eval_exec_otSenderLeakAttack_fotSenderLeaky`,
-  `Cslib.Crypto.Protocols.UC.advantage_otSenderLeakAttack_fotSenderLeaky`: `2`-query sender-leak
-  break with advantage `1` for any `C` with `0 ∉ C`.
 * `Cslib.Crypto.Protocols.UC.exec_fotReceiverChallenge_eq`,
   `Cslib.Crypto.Protocols.UC.fotReceiverChallenge_indistinguishableWithin`: unconditional `0`-error
   receiver privacy of `fotReceiverChallenge` for every `C : Finset (Fin 2)`.
-* `Cslib.Crypto.Protocols.UC.otChoiceLeakAttack_isQueryBounded`,
-  `Cslib.Crypto.Protocols.UC.eval_exec_otChoiceLeakAttack_fotReceiverLeaky`,
-  `Cslib.Crypto.Protocols.UC.advantage_otChoiceLeakAttack_fotReceiverLeaky`: `2`-query choice-leak
-  break with advantage `1` for any `C` with `1 ∉ C`.
 * `Cslib.Crypto.Protocols.UC.execMachine_fot_validState`,
   `Cslib.Crypto.Protocols.UC.execMachine_fot_monotone`,
   `Cslib.Crypto.Protocols.UC.fot_deliverySound_succWithin`: reachable state validity, write-once
@@ -137,13 +125,6 @@ private theorem fot_onBackdoor_eq_pure {M : Type} (q : OTBackdoor) (s : OTState 
     ((fot M).onBackdoor q).run s = pure (fotOnBackdoorPure q s) := by
   dsimp only [fot, fotOnBackdoorPure, StateT.run]
   cases q <;> simp [apply_ite pure]
-
-private theorem closeEval_runFrom_query_of_pure {ι α : Type} {E : ι → Type}
-    (M : Machine OracleSpec.empty E) {q : ι} {s : M.State} {v : E q × M.State}
-    (h : (M.handle q).run s = pure v) (cont : E q → ProbOracleComp E α) :
-    Machine.closeEval (M.runFrom (ProbOracleComp.query q >>= cont) s) =
-      Machine.closeEval (M.runFrom (cont v.1) v.2) :=
-  Machine.closeEval_runFrom_query_pure M q s v.1 v.2 cont (congrArg Machine.closeEval h)
 
 private theorem mem_support_closeEval_pure_fst {ι α : Type} {E : ι → Type}
     {M : Machine OracleSpec.empty E} {a a' : α} {s s' : M.State}
@@ -242,31 +223,6 @@ private theorem exec_fot_challenge_eq {M In Out AdvQ AdvR : Type}
         dsimp only [routedPure, routeNet]
         exact hb.2⟩
 
-private theorem eval_exec_dummy_party_backdoor {In Out BackR : Type}
-    (F : IdealFunctionality 2 In Out OTBackdoor BackR) (C : Finset (Fin 2)) (κ : ℕ) (z : List Bool)
-    {i : Fin 2} (hi : i ∉ C) (x : In)
-    {onIn : Fin 2 → In → F.State → Option Out × F.State}
-    {onBack : OTBackdoor → F.State → BackR × F.State}
-    (hIn : ∀ j y s, (F.onInput j y).run s = pure (onIn j y s))
-    (hBack : ∀ q s, (F.onBackdoor q).run s = pure (onBack q s))
-    (s₀ : F.State) (hinit : F.init κ C = pure s₀) (post : RoutedNetR Out BackR → Bool)
-    (Z : Environment 2 In Out (RoutedNetQ 2 In OTBackdoor) (RoutedNetR Out BackR))
-    (hZ : Z = (fun _ _ => do
-      let _ ← queryParty i x
-      let r ← queryAdv (.inr .query)
-      return post r)) :
-    (exec F.toProtocol (dummyAdversary 2 _ _) C Z κ z).eval =
-      PMF.pure (post (.inr (onBack .query (onIn i x s₀).2).1)) := by
-  rw [hZ, exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval]
-  dsimp only [corruptRouter, IdealFunctionality.toProtocol]
-  rw [hinit, ProbComp.eval_pure, PMF.pure_bind]
-  erw [closeEval_runFrom_query_of_pure _ (F.corruptRouter_handle_inl_run_pure κ C hIn i x s₀)]
-  simp only [hi, ↓reduceIte]
-  erw [closeEval_runFrom_query_of_pure _
-    (F.corruptRouter_handle_inr_run_pure κ C hIn hBack (.inr .query) (onIn i x s₀).2)]
-  simp only [routedPure_inr]
-  erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-
 /-! ### Sender privacy (`fotSenderChallenge`) -/
 
 /-- Party inputs of `fotSenderChallenge`: mirrors `OTInput M`, adding `sendPair msgs₀ msgs₁` so
@@ -305,7 +261,10 @@ only `c = c₀` so corrupted receivers cannot uncover the unselected branch. -/
     | .query => (s.receiverOutput, s)
     | .send _ | .sendPair _ _ => (none, s)
 
-/-- Left-or-right sender-privacy challenge functionality around `fot M` for choice bit `c₀`. -/
+/-- Left-or-right sender-privacy challenge functionality around `fot M` for choice bit `c₀`.
+Works for all static corruptions `C : Finset (Fin 2)`: when `0 ∈ C`, `corruptRouter` discards
+party-`0` calls while adversary-port `.inl (0, .sendPair ...)` remains identically distributed;
+when `1 ∈ C`, `.choose c` accepts only `c = c₀` so a corrupted receiver cannot query `!c₀`. -/
 @[expose] def fotSenderChallenge (M : Type) [DecidableEq M] (c₀ b : Bool) :
     IdealFunctionality 2 (OTSenderChallengeInput M) (OTOutput M) OTBackdoor OTBackdoorReply where
   State := OTState M
@@ -457,110 +416,7 @@ theorem fotSenderChallenge_indistinguishableWithin {M : Type} [DecidableEq M] {R
     dsimp only
     rw [exec_fotSenderChallenge_eq c₀ A C Z κ z, Game.advantage_self]
 
-/-! ### Sender-privacy sharpness (`fotSenderLeakyChallenge`, `otSenderLeakAttack`) -/
-
-/-- Leaky backdoor reply exposing `OTState.senderMsgs` alongside `OTStatus`. -/
-structure OTSenderLeakReply (M : Type) : Type where
-  /-- Standard public status flags. -/
-  status : OTStatus
-  /-- Leaked sender message pair, if submitted. -/
-  senderMsgs : Option (OTMessages M)
-  deriving DecidableEq, Repr
-
-private def fotLeakyBackdoorPure {M L R : Type} (mk : OTStatus → Option L → R)
-    (leak : OTState M → Option L) (q : OTBackdoor) (s : OTState M) : R × OTState M :=
-  match q with
-  | .query => (mk s.status (leak s), s)
-  | .deliver =>
-    if s.senderMsgs.isSome && s.receiverChoice.isSome && !s.aborted then
-      (mk s.status none, { s with delivered := true })
-    else (mk s.status none, s)
-  | .abort =>
-    if !s.delivered then (mk s.status none, { s with aborted := true })
-    else (mk s.status none, s)
-
-private theorem fotLeakyBackdoor_eq_pure {M L R : Type} (mk : OTStatus → Option L → R)
-    (leak : OTState M → Option L) (q : OTBackdoor) (s : OTState M) :
-    (match q with
-      | .query => (pure (mk s.status (leak s), s) : ProbComp (R × OTState M))
-      | .deliver =>
-        if s.senderMsgs.isSome && s.receiverChoice.isSome && !s.aborted then
-          pure (mk s.status none, { s with delivered := true })
-        else pure (mk s.status none, s)
-      | .abort =>
-        if !s.delivered then pure (mk s.status none, { s with aborted := true })
-        else pure (mk s.status none, s)) =
-      pure (fotLeakyBackdoorPure mk leak q s) := by
-  dsimp only [fotLeakyBackdoorPure]
-  cases q <;> simp [apply_ite pure]
-
-/-- Broken variant of `fotSenderChallenge` whose `.query` backdoor leaks `s.senderMsgs`. -/
-@[expose] def fotSenderLeakyChallenge (M : Type) [DecidableEq M] (c₀ b : Bool) :
-    IdealFunctionality 2 (OTSenderChallengeInput M) (OTOutput M) OTBackdoor
-      (OTSenderLeakReply M) where
-  State := OTState M
-  init := (fot M).init
-  onInput := (fotSenderChallenge M c₀ b).onInput
-  onBackdoor q s :=
-    match q with
-    | .query => pure (⟨s.status, s.senderMsgs⟩, s)
-    | .deliver =>
-      if s.senderMsgs.isSome && s.receiverChoice.isSome && !s.aborted then
-        pure (⟨s.status, none⟩, { s with delivered := true })
-      else pure (⟨s.status, none⟩, s)
-    | .abort =>
-      if !s.delivered then pure (⟨s.status, none⟩, { s with aborted := true })
-      else pure (⟨s.status, none⟩, s)
-
-/-- Explicit `2`-query distinguisher against `fotSenderLeakyChallenge Bool c₀`: sender `0` submits
-the challenge pair `(⟨false, false⟩, ⟨c₀, !c₀⟩)` agreeing at `c₀` and differing at `!c₀`, and
-the adversary reads `senderMsgs` on backdoor `.query`. -/
-@[expose] def otSenderLeakAttack (c₀ : Bool) :
-    Environment 2 (OTSenderChallengeInput Bool) (OTOutput Bool)
-      (RoutedNetQ 2 (OTSenderChallengeInput Bool) OTBackdoor)
-      (RoutedNetR (OTOutput Bool) (OTSenderLeakReply Bool)) := fun _ _ => do
-  let _ ← queryParty 0 (.sendPair ⟨false, false⟩ ⟨c₀, !c₀⟩)
-  let r ← queryAdv (.inr .query)
-  return match r with
-    | .inr rep => decide (rep.senderMsgs = some ⟨false, false⟩)
-    | _ => false
-
-/-- `otSenderLeakAttack c₀` makes at most `2` oracle queries. -/
-theorem otSenderLeakAttack_isQueryBounded (c₀ : Bool) (κ : ℕ) (z : List Bool) :
-    (otSenderLeakAttack c₀ κ z).IsQueryBounded 2 :=
-  (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
-    (ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0
-
-/-- Exact evaluation of `otSenderLeakAttack c₀` against `fotSenderLeakyChallenge Bool c₀ b` for
-any `C` with `0 ∉ C`: outputs `!b` with probability `1`. -/
-theorem eval_exec_otSenderLeakAttack_fotSenderLeaky (c₀ b : Bool) {C : Finset (Fin 2)}
-    (h0 : (0 : Fin 2) ∉ C) (κ : ℕ) (z : List Bool) :
-    (exec (fotSenderLeakyChallenge Bool c₀ b).toProtocol (dummyAdversary 2 _ _) C
-      (otSenderLeakAttack c₀) κ z).eval = PMF.pure (!b) := by
-  have hbk : ∀ q s, ((fotSenderLeakyChallenge Bool c₀ b).onBackdoor q).run s =
-      pure (fotLeakyBackdoorPure OTSenderLeakReply.mk (·.senderMsgs) q s) := fun q s => by
-    dsimp only [fotSenderLeakyChallenge, StateT.run]
-    exact fotLeakyBackdoor_eq_pure OTSenderLeakReply.mk (·.senderMsgs) q s
-  have hsel : (⟨false, false⟩ : OTMessages Bool).select c₀ =
-      (⟨c₀, !c₀⟩ : OTMessages Bool).select c₀ := by cases c₀ <;> rfl
-  refine (eval_exec_dummy_party_backdoor (fotSenderLeakyChallenge Bool c₀ b) C κ z h0
-    (.sendPair ⟨false, false⟩ ⟨c₀, !c₀⟩) (fun _ _ _ => rfl) hbk {} rfl
-    (fun r => match r with | .inr rep => decide (rep.senderMsgs = some ⟨false, false⟩) | _ => false)
-    (otSenderLeakAttack c₀) rfl).trans ?_
-  cases b <;> cases c₀ <;> simp [fotLeakyBackdoorPure, OTState.senderChallengeInput, hsel]
-
-/-- Against `fotSenderLeakyChallenge`, `otSenderLeakAttack c₀` achieves distinguishing advantage `1`
-for every `c₀`, `κ`, `z`, and `C` with `0 ∉ C` (including `C = {1}`). -/
-theorem advantage_otSenderLeakAttack_fotSenderLeaky (c₀ : Bool) {C : Finset (Fin 2)}
-    (h0 : (0 : Fin 2) ∉ C) (κ : ℕ) (z : List Bool) :
-    advantage (fotSenderLeakyChallenge Bool c₀ false).toProtocol
-      (fotSenderLeakyChallenge Bool c₀ true).toProtocol
-      (dummyAdversary 2 _ _) (dummyAdversary 2 _ _) C (otSenderLeakAttack c₀) κ z = 1 := by
-  rw [advantage, eval_exec_otSenderLeakAttack_fotSenderLeaky c₀ false h0,
-    eval_exec_otSenderLeakAttack_fotSenderLeaky c₀ true h0]
-  simp [Game.advantage, Game.succProbability]
-
-/-! ### Receiver privacy (`fotReceiverChallenge`) and sharpness (`fotReceiverLeakyChallenge`) -/
+/-! ### Receiver privacy (`fotReceiverChallenge`) -/
 
 /-- Party inputs of `fotReceiverChallenge`: adds `choosePair c₀ c₁` at receiver `1` so the
 challenge bit `b` selects between choice bits `c₀` and `c₁`. -/
@@ -598,7 +454,10 @@ while preserving `.aborted` vs `.delivered ()` vs `none`. -/
       (s.receiverOutput.map fun | .delivered _ => .delivered PUnit.unit | .aborted => .aborted, s)
     | .send _ => (none, s)
 
-/-- Left-or-right receiver-privacy challenge functionality around `fot M`. -/
+/-- Left-or-right receiver-privacy challenge functionality around `fot M`. Masks delivered
+outputs to `.delivered ()` on `query` while preserving `.aborted` vs `.delivered ()` vs `none`;
+works for all `C : Finset (Fin 2)` (when `1 ∈ C`, party-`1` inputs are ignored by `corruptRouter`
+while adversary-port `.inl (1, ...)` still forwards masked poll outputs). -/
 @[expose] def fotReceiverChallenge (M : Type) (b : Bool) :
     IdealFunctionality 2 (OTReceiverChallengeInput M) (OTOutput PUnit) OTBackdoor OTBackdoorReply
     where
@@ -711,77 +570,6 @@ theorem fotReceiverChallenge_indistinguishableWithin {M : Type} {Resource : Type
     dsimp only
     rw [exec_fotReceiverChallenge_eq A C Z κ z, Game.advantage_self]
 
-/-- Leaky backdoor reply exposing `OTState.receiverChoice` alongside `OTStatus`. -/
-structure OTChoiceLeakReply : Type where
-  /-- Standard public status flags. -/
-  status : OTStatus
-  /-- Leaked receiver choice bit, if submitted. -/
-  receiverChoice : Option Bool
-  deriving DecidableEq, Repr
-
-/-- Broken variant of `fotReceiverChallenge` whose `.query` backdoor leaks `s.receiverChoice`. -/
-@[expose] def fotReceiverLeakyChallenge (M : Type) (b : Bool) :
-    IdealFunctionality 2 (OTReceiverChallengeInput M) (OTOutput PUnit) OTBackdoor
-      OTChoiceLeakReply where
-  State := OTState M
-  init := (fot M).init
-  onInput := (fotReceiverChallenge M b).onInput
-  onBackdoor q s :=
-    match q with
-    | .query => pure (⟨s.status, s.receiverChoice⟩, s)
-    | .deliver =>
-      if s.senderMsgs.isSome && s.receiverChoice.isSome && !s.aborted then
-        pure (⟨s.status, none⟩, { s with delivered := true })
-      else pure (⟨s.status, none⟩, s)
-    | .abort =>
-      if !s.delivered then pure (⟨s.status, none⟩, { s with aborted := true })
-      else pure (⟨s.status, none⟩, s)
-
-/-- Explicit `2`-query distinguisher against `fotReceiverLeakyChallenge M`: receiver `1` submits
-`choosePair false true`, and the adversary reads `receiverChoice` on backdoor `.query`. -/
-@[expose] def otChoiceLeakAttack (M : Type) :
-    Environment 2 (OTReceiverChallengeInput M) (OTOutput PUnit)
-      (RoutedNetQ 2 (OTReceiverChallengeInput M) OTBackdoor)
-      (RoutedNetR (OTOutput PUnit) OTChoiceLeakReply) := fun _ _ => do
-  let _ ← queryParty 1 (.choosePair false true)
-  let r ← queryAdv (.inr .query)
-  return match r with
-    | .inr rep => decide (rep.receiverChoice = some false)
-    | _ => false
-
-/-- `otChoiceLeakAttack M` makes at most `2` oracle queries. -/
-theorem otChoiceLeakAttack_isQueryBounded (M : Type) (κ : ℕ) (z : List Bool) :
-    (otChoiceLeakAttack M κ z).IsQueryBounded 2 :=
-  (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
-    (ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0
-
-/-- Exact evaluation of `otChoiceLeakAttack M` against `fotReceiverLeakyChallenge M b` for any
-`C` with `1 ∉ C`: outputs `!b` with probability `1`. -/
-theorem eval_exec_otChoiceLeakAttack_fotReceiverLeaky (M : Type) (b : Bool) {C : Finset (Fin 2)}
-    (h1 : (1 : Fin 2) ∉ C) (κ : ℕ) (z : List Bool) :
-    (exec (fotReceiverLeakyChallenge M b).toProtocol (dummyAdversary 2 _ _) C
-      (otChoiceLeakAttack M) κ z).eval = PMF.pure (!b) := by
-  have hbk : ∀ q s, ((fotReceiverLeakyChallenge M b).onBackdoor q).run s =
-      pure (fotLeakyBackdoorPure OTChoiceLeakReply.mk (·.receiverChoice) q s) := fun q s => by
-    dsimp only [fotReceiverLeakyChallenge, StateT.run]
-    exact fotLeakyBackdoor_eq_pure OTChoiceLeakReply.mk (·.receiverChoice) q s
-  refine (eval_exec_dummy_party_backdoor (fotReceiverLeakyChallenge M b) C κ z h1
-    (.choosePair false true) (fun _ _ _ => rfl) hbk {} rfl
-    (fun r => match r with | .inr rep => decide (rep.receiverChoice = some false) | _ => false)
-    (otChoiceLeakAttack M) rfl).trans ?_
-  cases b <;> simp [fotLeakyBackdoorPure, OTState.receiverChallengeInput]
-
-/-- Against `fotReceiverLeakyChallenge`, `otChoiceLeakAttack M` achieves distinguishing advantage
-`1` for every `M`, `κ`, `z`, and `C` with `1 ∉ C` (including `C = {0}`). -/
-theorem advantage_otChoiceLeakAttack_fotReceiverLeaky (M : Type) {C : Finset (Fin 2)}
-    (h1 : (1 : Fin 2) ∉ C) (κ : ℕ) (z : List Bool) :
-    advantage (fotReceiverLeakyChallenge M false).toProtocol
-      (fotReceiverLeakyChallenge M true).toProtocol
-      (dummyAdversary 2 _ _) (dummyAdversary 2 _ _) C (otChoiceLeakAttack M) κ z = 1 := by
-  rw [advantage, eval_exec_otChoiceLeakAttack_fotReceiverLeaky M false h1,
-    eval_exec_otChoiceLeakAttack_fotReceiverLeaky M true h1]
-  simp [Game.advantage, Game.succProbability]
-
 /-! ### Reachable state invariants and adaptive delivery soundness for `fot` -/
 
 /-- Reachable state consistency invariant of `fot`: `delivered` and `aborted` never both hold,
@@ -848,31 +636,6 @@ theorem execMachine_fot_validState {M AdvQ AdvR α : Type}
     (fun _ h => h) (fun h₁ h₂ h => h₂ (h₁ h)) (fot_single_step_validState κ C) prog st₀ hx
     hvalid0
 
-private theorem fot_single_step_monotone {M : Type} (κ : ℕ) (C : Finset (Fin 2))
-    (q : (Fin 2 × OTInput M) ⊕ OTBackdoor) (s : OTState M)
-    (r : protocolSpec 2 (OTInput M) (OTOutput M) OTBackdoor OTBackdoorReply q × OTState M)
-    (hr : r ∈ (Machine.closeEval (((fot M).toProtocol κ C).handle q |>.run s)).support) :
-    OTState.Monotone s r.2 := by
-  rcases q with ⟨i, x⟩ | bq
-  · change r ∈ (Machine.closeEval (ProbOracleComp.sample (((fot M).onInput i x).run s))).support
-      at hr
-    erw [fot_onInput_eq_pure, ProbOracleComp.sample_pure,
-      Machine.closeEval_pure, PMF.mem_support_pure_iff] at hr
-    cases hr
-    by_cases hi : i = 0 <;> cases x <;> dsimp only [fotOnInputPure] <;>
-      simp only [hi, ↓reduceIte] <;> (try split_ifs with h) <;> try exact OTState.Monotone.refl s
-    · exact ⟨(fun _ hm => by rw [hm] at h; cases h), (fun _ hm => hm), id, id⟩
-    · exact ⟨(fun _ hm => hm), (fun _ hc => by rw [hc] at h; cases h), id, id⟩
-  · change r ∈ (Machine.closeEval (ProbOracleComp.sample (((fot M).onBackdoor bq).run s))).support
-      at hr
-    erw [fot_onBackdoor_eq_pure, ProbOracleComp.sample_pure,
-      Machine.closeEval_pure, PMF.mem_support_pure_iff] at hr
-    cases hr
-    cases bq <;> dsimp only [fotOnBackdoorPure] <;> (try split_ifs) <;>
-      try exact OTState.Monotone.refl s
-    · exact ⟨fun _ hm => hm, fun _ hc => hc, fun _ => rfl, id⟩
-    · exact ⟨fun _ hm => hm, fun _ hc => hc, id, fun _ => rfl⟩
-
 /-- **Write-once monotonicity across full `execMachine` executions:** across any `runFrom` run of
 `execMachine (fot M).toProtocol A κ C` and any static corruption set `C`, inputs are locked
 write-once and `delivered`/`aborted` are sticky. -/
@@ -884,10 +647,43 @@ theorem execMachine_fot_monotone {M AdvQ AdvR α : Type}
     {st₁ : (execMachine (fot M).toProtocol A κ C).State}
     (hx : (a, st₁) ∈
       (Machine.closeEval ((execMachine (fot M).toProtocol A κ C).runFrom prog st₀)).support) :
-    OTState.Monotone st₀.2 st₁.2 :=
-  execMachine_invariant_of_mem_support_runFrom (fot M).toProtocol A κ C
-    OTState.Monotone OTState.Monotone.refl (fun hab hbc => hab.trans hbc)
-    (fot_single_step_monotone κ C) prog st₀ hx
+    OTState.Monotone st₀.2 st₁.2 := by
+  refine execMachine_invariant_of_mem_support_runFrom (fot M).toProtocol A κ C
+    OTState.Monotone OTState.Monotone.refl (fun hab hbc => hab.trans hbc) ?_ prog st₀ hx
+  intro q s r hr
+  rcases q with ⟨i, x⟩ | bq
+  · let r' : Option (OTOutput M) × OTState M := r
+    let s' : OTState M := s
+    let p : ProbOracleComp
+        (protocolSpec 2 (OTInput M) (OTOutput M) (RoutedNetQ 2 (OTInput M) OTBackdoor)
+          (RoutedNetR (OTOutput M) OTBackdoorReply))
+        (RoutedNetR (OTOutput M) OTBackdoorReply) :=
+      ProbOracleComp.query (Sum.inr (Sum.inl (i, x)))
+    have hstep : ((Sum.inl r'.1 : RoutedNetR (OTOutput M) OTBackdoorReply), r'.2) ∈
+        (Machine.closeEval
+          ((corruptRouter Finset.univ ((fot M).toProtocol κ Finset.univ)).runFrom
+            p s')).support := by
+      dsimp only [p]
+      erw [Machine.runFrom_query,
+        corruptRouter_handle_inr_inl_of_mem Finset.univ _ (Finset.mem_univ i), StateT.run_map,
+        Machine.closeEval_map, PMF.mem_support_map_iff]
+      exact ⟨r', hr, rfl⟩
+    exact OTState.monotone_of_mem_support_runFrom κ Finset.univ p s' hstep
+  · let r' : OTBackdoorReply × OTState M := r
+    let s' : OTState M := s
+    let p : ProbOracleComp
+        (protocolSpec 2 (OTInput M) (OTOutput M) (RoutedNetQ 2 (OTInput M) OTBackdoor)
+          (RoutedNetR (OTOutput M) OTBackdoorReply))
+        (RoutedNetR (OTOutput M) OTBackdoorReply) :=
+      ProbOracleComp.query (Sum.inr (Sum.inr bq))
+    have hstep : ((Sum.inr r'.1 : RoutedNetR (OTOutput M) OTBackdoorReply), r'.2) ∈
+        (Machine.closeEval
+          ((corruptRouter C ((fot M).toProtocol κ C)).runFrom p s')).support := by
+      dsimp only [p]
+      erw [Machine.runFrom_query, corruptRouter_handle_inr_inr C _, StateT.run_map,
+        Machine.closeEval_map, PMF.mem_support_map_iff]
+      exact ⟨r', hr, rfl⟩
+    exact OTState.monotone_of_mem_support_runFrom κ C p s' hstep
 
 /-- Multi-stage adversary for the UC 1-out-of-2 OT delivery-soundness experiment, interacting
 solely on the adversary/network port `netSpec AdvQ AdvR`. -/
@@ -1073,9 +869,11 @@ private theorem otDeliveryProgram_support_false {M AdvQ AdvR : Type} [DecidableE
     exact mem_support_closeEval_pure_fst hret
 
 /-- **Concrete `0`-error adaptive delivery soundness for `fot`:** for every adversary `A`,
-static corruption set `C` with honest sender `0 ∉ C` (allowing corrupt receiver `1 ∈ C`),
-arbitrary `{Resource : Type*}`, `Within`, and multi-stage adaptive `OTDeliveryAdv`, `otDeliveryGame`
-against `fot M` fails with probability `0`. -/
+static corruption set `C` with honest sender `0 ∉ C`, arbitrary `{Resource : Type*}`, `Within`, and
+multi-stage adaptive `OTDeliveryAdv`, `otDeliveryGame` against `fot M` fails with probability `0`.
+Boundary note: `0 ∉ C` is required (`0 ∈ C` allows substituting `msgs'` on the network port);
+when `1 ∈ C`, `corruptRouter` discards honest party-`1` `.query` calls (`none`), so
+`otDeliveryGame` evaluates to `PMF.pure false` trivially. -/
 theorem fot_deliverySound_succWithin {M AdvQ AdvR : Type} [DecidableEq M] {Resource : Type*}
     (A : ExecAdversary 2 (OTInput M) (OTOutput M) OTBackdoor OTBackdoorReply AdvQ AdvR)
     {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∉ C) (z : List Bool)
