@@ -6,7 +6,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic
+public import CslibFrontier.Computability.Circuit.Arithmetic.Formula
 public import CslibFrontier.Computability.Circuit.Arithmetic.SPCircuit
 public import CslibFrontier.Foundations.Data.MvPolynomial.LastVariable
 public import CslibFrontier.Foundations.Data.MvPolynomial.TruncateTotalDegree
@@ -51,10 +51,8 @@ arbitrary-node Lagrange interpolation operators for unbounded-fan-in arithmetic 
   `Cslib.Circuits.Arithmetic.SPCircuit.hasseDerivLastNodes`,
   `Cslib.Circuits.Arithmetic.SPCircuit.subsetLowPartNodes`: general-node `SPCircuit` interpolation,
   Hasse differentiation, and variable-subset low-degree truncation.
-* `Cslib.Circuits.Arithmetic.arithFormulaPoly`,
-  `Cslib.Circuits.Arithmetic.arithFormulaToSPFormula`,
-  `Cslib.Circuits.Arithmetic.spFormulaToArithFormula`: binary-vs-unbounded formula semantics and
-  translations.
+* `Cslib.Circuits.Arithmetic.arithFormulaToSPFormula`,
+  `Cslib.Circuits.Arithmetic.spFormulaToArithFormula`: binary-vs-unbounded formula translations.
 
 ## Main results
 
@@ -655,29 +653,6 @@ section FormulaTranslation
 
 variable {K : Type*} {n : ℕ}
 
-/-- Formal polynomial computed by a binary-gate arithmetic formula over `arithSignature K`. -/
-@[expose] noncomputable def arithFormulaPoly [CommSemiring K] (F : Formula (arithSignature K) n) :
-    MvPolynomial (Fin n) K :=
-  F.eval (arithInterpretationWith K MvPolynomial.C) MvPolynomial.X
-
-@[simp] theorem arithFormulaPoly_input [CommSemiring K] (i : Fin n) :
-    arithFormulaPoly (.input i : Formula (arithSignature K) n) = X i :=
-  rfl
-
-@[simp] theorem arithFormulaPoly_add [CommSemiring K]
-    (A B : Formula (arithSignature K) n) :
-    arithFormulaPoly (.gate .add ![A, B]) = arithFormulaPoly A + arithFormulaPoly B := by
-  simp [arithFormulaPoly]
-
-@[simp] theorem arithFormulaPoly_mul [CommSemiring K]
-    (A B : Formula (arithSignature K) n) :
-    arithFormulaPoly (.gate .mul ![A, B]) = arithFormulaPoly A * arithFormulaPoly B := by
-  simp [arithFormulaPoly]
-
-@[simp] theorem arithFormulaPoly_const [CommSemiring K] (a : K) :
-    arithFormulaPoly (.gate (.const a) Fin.elim0 : Formula (arithSignature K) n) = C a := by
-  simp [arithFormulaPoly]
-
 /-- View a binary-gate arithmetic formula as an unbounded-fan-in `SPFormula` of the same node
 count. -/
 def arithFormulaToSPFormula [One K] : Formula (arithSignature K) n → SPFormula K n
@@ -687,15 +662,15 @@ def arithFormulaToSPFormula [One K] : Formula (arithSignature K) n → SPFormula
   | .gate (.const a) _ => SPFormula.const a
 
 theorem polynomial_arithFormulaToSPFormula [CommSemiring K] (F : Formula (arithSignature K) n) :
-    (arithFormulaToSPFormula F).polynomial = arithFormulaPoly F := by
+    (arithFormulaToSPFormula F).polynomial = F.arithPoly := by
   induction F with
   | input i => rfl
   | gate op args ih =>
     cases op with
     | add =>
-      simp [arithFormulaToSPFormula, arithFormulaPoly, Fin.sum_univ_two, ih]
+      simp [arithFormulaToSPFormula, Fin.sum_univ_two, ih]
     | mul =>
-      simp [arithFormulaToSPFormula, arithFormulaPoly, Fin.prod_univ_two, ih]
+      simp [arithFormulaToSPFormula, Fin.prod_univ_two, ih]
     | const a =>
       rfl
 
@@ -724,41 +699,41 @@ def spFormulaToArithFormula [Zero K] [One K] : SPFormula K n → Formula (arithS
 
 private theorem eval_foldl_add [CommSemiring K] (r : ℕ) (c : Fin r → K)
     (G : Fin r → Formula (arithSignature K) n) (init : Formula (arithSignature K) n) :
-    arithFormulaPoly
-      (Fin.foldl r
+    (Fin.foldl r
         (fun acc j => .gate .add ![acc, .gate .mul ![.gate (.const (c j)) Fin.elim0, G j]])
-        init) =
-      arithFormulaPoly init + ∑ j, C (c j) * arithFormulaPoly (G j) := by
+        init).arithPoly =
+      init.arithPoly + ∑ j, C (c j) * (G j).arithPoly := by
   induction r generalizing init with
   | zero => simp
   | succ r ih =>
-    rw [Fin.foldl_succ_last, Fin.sum_univ_castSucc, arithFormulaPoly_add, arithFormulaPoly_mul,
-      arithFormulaPoly_const, ih]
+    rw [Fin.foldl_succ_last, Fin.sum_univ_castSucc, Formula.arithPoly_add]
+    simp only [Matrix.cons_val_zero, Matrix.cons_val_one, Formula.arithPoly_mul,
+      Formula.arithPoly_const, ih]
     ring
 
 private theorem eval_foldl_mul [CommSemiring K] (r : ℕ)
     (G : Fin r → Formula (arithSignature K) n) (init : Formula (arithSignature K) n) :
-    arithFormulaPoly
-      (Fin.foldl r (fun acc j => .gate .mul ![acc, G j]) init) =
-      arithFormulaPoly init * ∏ j, arithFormulaPoly (G j) := by
+    (Fin.foldl r (fun acc j => .gate .mul ![acc, G j]) init).arithPoly =
+      init.arithPoly * ∏ j, (G j).arithPoly := by
   induction r generalizing init with
   | zero => simp
   | succ r ih =>
-    rw [Fin.foldl_succ_last, Fin.prod_univ_castSucc, arithFormulaPoly_mul, ih]
+    rw [Fin.foldl_succ_last, Fin.prod_univ_castSucc, Formula.arithPoly_mul]
+    simp only [Matrix.cons_val_zero, Matrix.cons_val_one, ih]
     ring
 
-theorem arithFormulaPoly_spFormulaToArithFormula [CommSemiring K] (F : SPFormula K n) :
-    arithFormulaPoly (spFormulaToArithFormula F) = F.polynomial := by
+theorem arithPoly_spFormulaToArithFormula [CommSemiring K] (F : SPFormula K n) :
+    (spFormulaToArithFormula F).arithPoly = F.polynomial := by
   induction F with
-  | input i => simp [spFormulaToArithFormula, arithFormulaPoly, SPFormula.polynomial]
+  | input i => simp [spFormulaToArithFormula, SPFormula.polynomial]
   | gate op args ih =>
     cases op with
-    | const a => simp [spFormulaToArithFormula, arithFormulaPoly, SPFormula.polynomial]
+    | const a => simp [spFormulaToArithFormula, SPFormula.polynomial]
     | add r c =>
-      rw [spFormulaToArithFormula, eval_foldl_add, arithFormulaPoly_const]
+      rw [spFormulaToArithFormula, eval_foldl_add, Formula.arithPoly_const]
       simp [SPFormula.polynomial, ih]
     | mul r =>
-      rw [spFormulaToArithFormula, eval_foldl_mul, arithFormulaPoly_const]
+      rw [spFormulaToArithFormula, eval_foldl_mul, Formula.arithPoly_const]
       simp [SPFormula.polynomial, ih]
 
 private theorem nodeCount_foldl_add (r : ℕ) (c : Fin r → K)

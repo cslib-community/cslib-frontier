@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.Determinant
+public import CslibFrontier.Computability.Circuit.Arithmetic.Formula
 public import CslibFrontier.Computability.Circuit.Arithmetic.SyntacticMultilinear
 public import CslibFrontier.Computability.Circuit.Arithmetic.SyntacticMultilinear.RazMatrix
 public import CslibFrontier.Computability.Circuit.DecomposableFormula
@@ -157,11 +158,6 @@ theorem Circuit.IsSyntacticallyMultilinear.toFormula {K : Type*}
     {c : Circuit (arithSignature K) N M} (hc : c.IsSyntacticallyMultilinear) (j : Fin M) :
     (c.toFormula j).IsSyntacticallyMultilinear :=
   hc.wireFormula (c.outputs j)
-
-/-- Formal polynomial in `MvPolynomial (Fin N) K` computed by an arithmetic formula. -/
-@[expose] noncomputable def Formula.arithPoly {K : Type*} [CommSemiring K]
-    (F : Formula (arithSignature K) N) : MvPolynomial (Fin N) K :=
-  F.eval (arithInterpretationWith K C) X
 
 /-- Compiling an arithmetic formula to a circuit preserves its formal polynomial. -/
 @[simp] theorem Formula.polynomial_toCircuit {K : Type*} [CommSemiring K]
