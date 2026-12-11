@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.PureState
+import CslibFrontier.Probability.PMF.EventBind
 
 /-!
 # Closed programs whose gates differ until a point
@@ -449,74 +450,52 @@ private theorem hybridBound_query (f : α → Bool) {c : ℝ} {q k : ℕ} (w : F
       (fun n => PFunctor.FreeM.liftBind (Sum.inr (Sum.inl ⟨k, w, .unitary (UA n)⟩)) (contA n))
       (fun n => PFunctor.FreeM.liftBind (Sum.inr (Sum.inl ⟨k, w, .unitary UB⟩)) (contB n)) := by
   intro a b
-  obtain ⟨TA, hTA⟩ : ∃ TA : N → EuclideanSpace ℂ ((Fin (Wires.card V) → Bool) × Ref) →ₗ[ℂ]
-      EuclideanSpace ℂ ((Fin (Wires.card V) → Bool) × Ref), TA = fun n =>
-        ((place (w.trans (Wires.equiv (W := V)).toEmbedding) (UA n) : Matrix _ _ ℂ) ⊗ₖ
-          (1 : Matrix Ref Ref ℂ)).toEuclideanLin := ⟨_, rfl⟩
-  obtain ⟨TB, hTB⟩ : ∃ TB : EuclideanSpace ℂ ((Fin (Wires.card V) → Bool) × Ref) →ₗ[ℂ]
-      EuclideanSpace ℂ ((Fin (Wires.card V) → Bool) × Ref), TB =
-        ((place (w.trans (Wires.equiv (W := V)).toEmbedding) UB : Matrix _ _ ℂ) ⊗ₖ
-          (1 : Matrix Ref Ref ℂ)).toEuclideanLin := ⟨_, rfl⟩
-  have hTAn : ∀ n v, ‖TA n v‖ = ‖v‖ := fun n v => by rw [hTA]; exact norm_unitary_apply w (UA n) v
-  have hTBn : ∀ v, ‖TB v‖ = ‖v‖ := fun v => by rw [hTB]; exact norm_unitary_apply w UB v
-  have hdiff : ∀ n, TA n b - TB b =
-      (((place (w.trans (Wires.equiv (W := V)).toEmbedding) (UA n) :
-          Matrix (Fin (Wires.card V) → Bool) (Fin (Wires.card V) → Bool) ℂ) -
-        (place (w.trans (Wires.equiv (W := V)).toEmbedding) UB :
-          Matrix (Fin (Wires.card V) → Bool) (Fin (Wires.card V) → Bool) ℂ)) ⊗ₖ
-          (1 : Matrix Ref Ref ℂ)).toEuclideanLin b := by
-    intro n
-    have hk : ((place (w.trans (Wires.equiv (W := V)).toEmbedding) (UA n) :
-          Matrix (Fin (Wires.card V) → Bool) (Fin (Wires.card V) → Bool) ℂ) -
-        (place (w.trans (Wires.equiv (W := V)).toEmbedding) UB :
-          Matrix (Fin (Wires.card V) → Bool) (Fin (Wires.card V) → Bool) ℂ)) ⊗ₖ
-          (1 : Matrix Ref Ref ℂ) =
-        (place (w.trans (Wires.equiv (W := V)).toEmbedding) (UA n) :
-          Matrix (Fin (Wires.card V) → Bool) (Fin (Wires.card V) → Bool) ℂ) ⊗ₖ
-          (1 : Matrix Ref Ref ℂ) -
-        (place (w.trans (Wires.equiv (W := V)).toEmbedding) UB :
-          Matrix (Fin (Wires.card V) → Bool) (Fin (Wires.card V) → Bool) ℂ) ⊗ₖ
-          (1 : Matrix Ref Ref ℂ) := by
-      ext i j
-      simp [Matrix.kroneckerMap_apply, sub_mul]
-    rw [hTA, hTB, hk, map_sub, LinearMap.sub_apply]
+  let T (U : Gate k) := ((place (w.trans (Wires.equiv (W := V)).toEmbedding) U :
+    Matrix (Fin (Wires.card V) → Bool) (Fin (Wires.card V) → Bool) ℂ) ⊗ₖ
+      (1 : Matrix Ref Ref ℂ)).toEuclideanLin
+  have hT (U : Gate k) (v) : ‖T U v‖ = ‖v‖ := norm_unitary_apply w U v
+  have sub_tensor (X Y : Matrix (Fin (Wires.card V) → Bool) (Fin (Wires.card V) → Bool) ℂ) :
+      (X - Y) ⊗ₖ (1 : Matrix Ref Ref ℂ) =
+        X ⊗ₖ (1 : Matrix Ref Ref ℂ) - Y ⊗ₖ (1 : Matrix Ref Ref ℂ) := by
+    ext i j
+    simp only [Matrix.kroneckerMap_apply, Matrix.sub_apply, sub_mul]
   have hgap : ∀ n, gap f
       (PFunctor.FreeM.liftBind (Sum.inr (Sum.inl ⟨k, w, .unitary (UA n)⟩)) (contA n) :
         ProbOracleComp (ClosedPorts V) α)
       (PFunctor.FreeM.liftBind (Sum.inr (Sum.inl ⟨k, w, .unitary UB⟩)) (contB n)) (a n) b =
-      gap f (contA n ()) (contB n ()) (TA n (a n)) (TB b) := by
+      gap f (contA n ()) (contB n ()) (T (UA n) (a n)) (T UB b) := by
     intro n
-    simp only [gap, partNormSq_unitary, hTA, hTB]
-  have hstep : ∀ n, ‖TA n (a n) - TB b‖ ≤ ‖a n - b‖ + ‖TA n b - TB b‖ := by
+    simp only [gap, partNormSq_unitary, T]
+  have hstep : ∀ n, ‖T (UA n) (a n) - T UB b‖ ≤ ‖a n - b‖ + ‖T (UA n) b - T UB b‖ := by
     intro n
-    calc ‖TA n (a n) - TB b‖ = ‖TA n (a n - b) + (TA n b - TB b)‖ := by
+    calc ‖T (UA n) (a n) - T UB b‖ = ‖T (UA n) (a n - b) + (T (UA n) b - T UB b)‖ := by
           rw [map_sub]
           abel_nf
-      _ ≤ ‖TA n (a n - b)‖ + ‖TA n b - TB b‖ := norm_add_le _ _
-      _ = ‖a n - b‖ + ‖TA n b - TB b‖ := by rw [hTAn]
-  have henergy : √(∑ n, ‖TA n b - TB b‖ ^ 2) ≤ |c| * ‖b‖ := by
-    calc √(∑ n, ‖TA n b - TB b‖ ^ 2) ≤ √(c ^ 2 * ‖b‖ ^ 2) := by
+      _ ≤ ‖T (UA n) (a n - b)‖ + ‖T (UA n) b - T UB b‖ := norm_add_le _ _
+      _ = ‖a n - b‖ + ‖T (UA n) b - T UB b‖ := by rw [hT]
+  have henergy : √(∑ n, ‖T (UA n) b - T UB b‖ ^ 2) ≤ |c| * ‖b‖ := by
+    calc √(∑ n, ‖T (UA n) b - T UB b‖ ^ 2) ≤ √(c ^ 2 * ‖b‖ ^ 2) := by
           refine Real.sqrt_le_sqrt ?_
-          simp only [hdiff]
-          exact hU b
+          simpa only [T, sub_tensor, map_sub, LinearMap.sub_apply] using hU b
       _ = |c| * ‖b‖ := by
           rw [Real.sqrt_mul (sq_nonneg _), Real.sqrt_sq_eq_abs, Real.sqrt_sq (norm_nonneg _)]
-  have hmink : √(∑ n, ‖TA n (a n) - TB b‖ ^ 2) ≤ √(∑ n, ‖a n - b‖ ^ 2) + |c| * ‖b‖ :=
-    calc √(∑ n, ‖TA n (a n) - TB b‖ ^ 2)
-        ≤ √(∑ n, 1 * (‖a n - b‖ + ‖TA n b - TB b‖) ^ 2) :=
+  have hmink : √(∑ n, ‖T (UA n) (a n) - T UB b‖ ^ 2) ≤ √(∑ n, ‖a n - b‖ ^ 2) + |c| * ‖b‖ :=
+    calc √(∑ n, ‖T (UA n) (a n) - T UB b‖ ^ 2)
+        ≤ √(∑ n, 1 * (‖a n - b‖ + ‖T (UA n) b - T UB b‖) ^ 2) :=
           Real.sqrt_le_sqrt (Finset.sum_le_sum fun n _ => by
             rw [one_mul]
             exact pow_le_pow_left₀ (norm_nonneg _) (hstep n) 2)
-      _ ≤ √(∑ n, 1 * ‖a n - b‖ ^ 2) + √(∑ n, 1 * ‖TA n b - TB b‖ ^ 2) :=
+      _ ≤ √(∑ n, 1 * ‖a n - b‖ ^ 2) + √(∑ n, 1 * ‖T (UA n) b - T UB b‖ ^ 2) :=
           sqrt_sum_mul_add_sq_le (fun _ => 1) _ _ fun _ => zero_le_one
       _ ≤ √(∑ n, ‖a n - b‖ ^ 2) + |c| * ‖b‖ := by
           simp only [one_mul]
           exact add_le_add le_rfl henergy
   simp only [hgap]
-  calc √(∑ n, gap f (contA n ()) (contB n ()) (TA n (a n)) (TB b))
-      ≤ √(∑ n, ‖TA n (a n) - TB b‖ ^ 2) + q * |c| * ‖TB b‖ := ih (fun n => TA n (a n)) (TB b)
+  calc √(∑ n, gap f (contA n ()) (contB n ()) (T (UA n) (a n)) (T UB b))
+      ≤ √(∑ n, ‖T (UA n) (a n) - T UB b‖ ^ 2) + q * |c| * ‖T UB b‖ :=
+        ih (fun n => T (UA n) (a n)) (T UB b)
     _ ≤ √(∑ n, ‖a n - b‖ ^ 2) + |c| * ‖b‖ + q * |c| * ‖b‖ := by
-        rw [hTBn]
+        rw [hT]
         exact add_le_add hmink le_rfl
     _ = √(∑ n, ‖a n - b‖ ^ 2) + ((q + 1 : ℕ) : ℝ) * |c| * ‖b‖ := by
         push_cast
@@ -645,16 +624,9 @@ theorem GatesDifferUntil.sum_sq_le {c : ℝ} {q : ℕ} {YA YB : N → ProbOracle
         ∑ i, (p i).toReal * (((ProbOracleComp.runWith (closedHandler V) Y
           (pureDeviceState (φ i) (hφ i))).map Prod.fst).toOuterMeasure E).toReal := by
     intro Y
-    rw [hY Y, PMF.toOuterMeasure_bind_apply, tsum_fintype, ENNReal.toReal_sum fun i _ =>
-      ENNReal.mul_ne_top (p.apply_ne_top i) (by
-        rw [PMF.toOuterMeasure_apply]
-        exact PMF.tsum_coe_indicator_ne_top _ _)]
-    simp only [ENNReal.toReal_mul]
+    rw [hY Y, Cslib.Probability.PMF.toOuterMeasure_bind_toReal]
   have hp0 : ∀ i, 0 ≤ (p i).toReal := fun _ => ENNReal.toReal_nonneg
-  have hp1 : ∑ i, (p i).toReal = 1 := by
-    have h1 := p.tsum_coe
-    rw [tsum_fintype] at h1
-    rw [← ENNReal.toReal_sum fun i _ => p.apply_ne_top i, h1, ENNReal.toReal_one]
+  have hp1 := Cslib.Probability.PMF.sum_toReal p
   simp only [hpr, ← Finset.sum_sub_distrib, ← mul_sub]
   calc ∑ n, (∑ i, (p i).toReal *
         ((((ProbOracleComp.runWith (closedHandler V) (YA n)
@@ -683,7 +655,7 @@ theorem GatesDifferUntil.sum_sq_le {c : ℝ} {q : ℕ} {YA YB : N → ProbOracle
 /-- **The mean gap over the nonce.** Under `GatesDifferUntil Ref c q YA YB` with `0 ≤ c`, from
 every initial state, the probabilities of every event `E` differ on average over `n : N` by at most
 `q c / √|N|`, by Cauchy–Schwarz from `GatesDifferUntil.sum_sq_le`. -/
-theorem GatesDifferUntil.abs_mean_le {c : ℝ} {q : ℕ}
+theorem GatesDifferUntil.abs_mean_le [Nonempty N] {c : ℝ} {q : ℕ}
     {YA YB : N → ProbOracleComp (ClosedPorts V) α} (h : GatesDifferUntil Ref c q YA YB)
     (hc : 0 ≤ c) (E : Set α) (s : DeviceState (Wires.card V) Ref Unit) :
     |(∑ n, (((ProbOracleComp.runWith (closedHandler V) (YA n) s).map Prod.fst).toOuterMeasure
