@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Logics.Propositional.Frege.Completeness
 public import Mathlib.Data.Nat.Log
+import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Data.Nat.Bitwise
 import Mathlib.Tactic.FinCases
@@ -18,30 +19,41 @@ import Mathlib.Tactic.Ring
 /-!
 # Sized Frege tautology compilation and binary carry-save arithmetic
 
-This module builds the propositional Frege toolkit used by Buss's (1987) polynomial-size
-non-extended Frege refutations of the pigeonhole principle [Cook and Reckhow][CookReckhow1979]:
+This module builds a propositional Frege binary-arithmetic toolkit in the Cook–Reckhow Hilbert
+calculus `Cslib.Logic.PL.Frege` [Cook and Reckhow][CookReckhow1979], following the carry-save
+addition framework of [Buss][Buss1987] and supporting downstream Frege arithmetic and
+proof-simulation developments such as polynomial-size Frege simulation of Cutting Planes
+[Goerdt][Goerdt1991]. (Unlike `CslibFrontier.Logics.Propositional.Frege.Counting`, which uses
+ripple-carry trees and decision-tree predicates specialized for `Frege.Pigeonhole`, this module
+provides general mod-`2^b` binary addition, 3-to-2 and 4-to-2 carry-save homomorphisms, and
+borrow-chain order laws over arbitrary binary formula vectors.)
 
 1. **Sized tautology compilation**
-   (`Cslib.Logic.PL.Frege.derivesIn_tautSubst`, using canonical `Cslib.Logic.PL.Proposition.subst`):
-   any propositional tautology `ψ : Formula (Fin k)` over `k` template atoms, instantiated with
-   arbitrary formulas `A : Fin k → Formula V` of size at most `M`, has a pure `Frege.IsProof`
-   (zero extension variables) of total symbol size `O_{k, |ψ|}(M + 1)` — strictly linear in `M`
-   for every fixed template `ψ`.
+   (`Cslib.Logic.PL.Frege.derivesIn_tautSubst`, derived from
+   `Cslib.Logic.PL.Frege.derivableInSizeAndWidth_of_valid` in `Frege.Completeness` using canonical
+   `Cslib.Logic.PL.Proposition.subst`): any propositional tautology `ψ : Formula (Fin k)` over `k`
+   template atoms, instantiated with arbitrary formulas `A : Fin k → Formula V` of size at most
+   `M`, has a pure `Frege.IsProof` (zero extension variables) of total symbol size
+   `O(2^k · (k + 1) · |ψ| · (k + |ψ|) · (M + 1))` — strictly linear in `M` for fixed `k` and `ψ`.
 2. **Polynomial-size carry-save binary trees and linear-in-`b` ripple-carry arithmetic**
    (`Cslib.Logic.PL.Frege.CarrySave`):
    * `csaS`, `csaC`, `csaPair`, `csaTree`, `csaTreePairs`: balanced binary carry-save trees
-     reducing `m` Boolean formulas to a pair of `b`-bit binary vectors in depth `⌈log₂ m⌉`,
-     keeping every bit formula of polynomial size `O(m^8)`.
+     reducing `m` Boolean formulas (or carry-save pairs) to a `BinPair` of two `b`-bit binary
+     vectors in depth `⌈log₂ m⌉`, keeping every bit formula of polynomial size `O(m^8 · M)` (and
+     `O(m^8)` for `O(1)`-size leaves), with exact modular sum and Hamming-weight semantics under
+     `Nat.ofBits` (`ofBits_eval_pairVal_csaTreePairs`, `ofBits_eval_pairVal_csaTree`).
    * `addBin`, `borrow`, `leBin`: ripple-carry addition and borrow-chain comparison in which the
      carried bit appears **once** per step (`maj3 u v c = (u ∧ v) ∨ (c ∧ (u ∨ v))`), so all
-     `b`-bit sums and comparisons have size `O(b · M)` (linear in `b`).
+     `b`-bit sums and comparisons have size `O(b · M)` (linear in `b`) and exact arithmetic
+     semantics (`ofBits_eval_addBin`, `eval_addCarryOut`, `eval_leBin`).
 3. **Frege proofs of binary arithmetic laws** (all via `GrowsSize`, appending reusable lines onto
    an existing `Frege.IsProof Γ L` with polynomial total symbol size):
-   * congruence, commutativity, associativity, and zero identities for `addBin` (mod `2^b`, no
-     overflow hypotheses needed);
+   * congruence, commutativity, associativity, four-way rearrangement, and zero identities for
+     `addBin` (mod `2^b`, no overflow hypotheses needed);
    * the 3-to-2 carry-save identity `addBin (csaS X Y Z) (csaC X Y Z) ≡ addBin (addBin X Y) Z` and
-     the 4-to-2 `csaPair` homomorphism `val (csaPair P Q) ≡ addBin (val P) (val Q)`;
-   * congruence, reflexivity, transitivity, and no-overflow additive monotonicity of `leBin`;
+     the 4-to-2 `csaPair` homomorphism `pairVal (csaPair P Q) ≡ addBin (pairVal P) (pairVal Q)`;
+   * congruence, reflexivity, zero lower bound, transitivity, and no-overflow additive monotonicity
+     of `leBin`;
    * exact constant arithmetic `constBin b k₁ + constBin b k₂ ≡ constBin b (k₁ + k₂)` and
      `¬(constBin b k₁ ≤ constBin b k₂)` for `k₂ < k₁ < 2^b`.
 
@@ -58,19 +70,28 @@ non-extended Frege refutations of the pigeonhole principle [Cook and Reckhow][Co
 
 * `Cslib.Logic.PL.Frege.derivesIn_tautSubst`: linear-in-`M` Frege compilation of fixed-atom
   propositional tautologies.
+* `Cslib.Logic.PL.Frege.CarrySave.pairSizeLe_csaTreePairs`,
+  `Cslib.Logic.PL.Frege.CarrySave.pairSizeLe_csaTree`,
+  `Cslib.Logic.PL.Frege.CarrySave.ofBits_eval_addBin`,
+  `Cslib.Logic.PL.Frege.CarrySave.eval_leBin`,
+  `Cslib.Logic.PL.Frege.CarrySave.ofBits_eval_pairVal_csaTreePairs`,
+  `Cslib.Logic.PL.Frege.CarrySave.ofBits_eval_pairVal_csaTree`: polynomial bit-size bounds and
+  exact modular arithmetic / Hamming-weight semantics for carry-save trees, addition, and order.
 * `Cslib.Logic.PL.Frege.CarrySave.grows_addBin_comm`,
   `Cslib.Logic.PL.Frege.CarrySave.grows_addBin_assoc`,
   `Cslib.Logic.PL.Frege.CarrySave.grows_csaPair_eq`,
   `Cslib.Logic.PL.Frege.CarrySave.grows_leBin_trans`,
   `Cslib.Logic.PL.Frege.CarrySave.grows_leBin_add`,
   `Cslib.Logic.PL.Frege.CarrySave.grows_constBin_add`,
-  `Cslib.Logic.PL.Frege.CarrySave.grows_not_leBin_constBin`.
+  `Cslib.Logic.PL.Frege.CarrySave.grows_not_leBin_constBin`: polynomial-size Frege derivations of
+  binary arithmetic laws.
 
 ## References
 
 * [S. R. Buss, *Polynomial size proofs of the propositional pigeonhole principle*][Buss1987]
 * [S. A. Cook, R. A. Reckhow, *The relative efficiency of propositional proof
   systems*][CookReckhow1979]
+* [A. Goerdt, *Cutting Plane versus Frege Proof Systems*][Goerdt1991]
 -/
 
 public section
@@ -188,32 +209,10 @@ theorem GrowsSize.cut {Γ Δ L : List (Formula V)} {φ : Formula V} {s : ℕ}
     (hL : Frege.IsProof Γ L) (hΔ : ∀ δ ∈ Δ, δ ∈ L) (hφ : DerivesIn (Γ ++ Δ) φ s) :
     ∃ L', GrowsSize Γ L L' s ∧ φ ∈ L' := by
   obtain ⟨M, hM, hφM, hsM⟩ := hφ
-  suffices h : ∀ (M : List (Formula V)), Frege.IsProof (Γ ++ Δ) M →
-      ∃ M', Frege.IsProof Γ (M' ++ L) ∧ proofSize M' ≤ proofSize M ∧
-        ∀ χ ∈ M, χ ∈ M' ++ L by
-    obtain ⟨M', hM', hs', hmem⟩ := h M hM
-    exact ⟨M' ++ L, ⟨M', rfl, hM', hs'.trans hsM⟩, hmem φ hφM⟩
-  intro M hM
-  induction hM with
-  | nil => exact ⟨[], hL, le_rfl, by simp⟩
-  | @hyp M₀ χ _ hχ ih =>
-    obtain ⟨M', hM', hs', hmem⟩ := ih
-    rcases List.mem_append.1 hχ with hΓ | hΔ'
-    · exact ⟨χ :: M', hM'.hyp hΓ, by simp only [proofSize_cons]; omega,
-        List.forall_mem_cons.2 ⟨List.mem_cons_self,
-          fun τ hτ => List.mem_cons_of_mem _ (hmem τ hτ)⟩⟩
-    · exact ⟨M', hM', hs'.trans (by simp only [proofSize_cons]; omega),
-        List.forall_mem_cons.2 ⟨List.mem_append_right _ (hΔ χ hΔ'), hmem⟩⟩
-  | @ax M₀ χ _ hax ih =>
-    obtain ⟨M', hM', hs', hmem⟩ := ih
-    exact ⟨χ :: M', hM'.ax hax, by simp only [proofSize_cons]; omega,
-      List.forall_mem_cons.2 ⟨List.mem_cons_self,
-        fun τ hτ => List.mem_cons_of_mem _ (hmem τ hτ)⟩⟩
-  | @mp M₀ χ τ _ h₁ h₂ ih =>
-    obtain ⟨M', hM', hs', hmem⟩ := ih
-    exact ⟨τ :: M', hM'.mp (hmem _ h₁) (hmem _ h₂), by simp only [proofSize_cons]; omega,
-      List.forall_mem_cons.2 ⟨List.mem_cons_self,
-        fun ξ hξ => List.mem_cons_of_mem _ (hmem ξ hξ)⟩⟩
+  obtain ⟨M', hM', hmem, hsub, -, -⟩ := (isProof_iff_lineProof.1 hM).comp
+    (isProof_iff_lineProof.1 hL) fun x hx => (List.mem_append.1 hx).imp_right (hΔ x)
+  exact ⟨M' ++ L, ⟨M', rfl, isProof_iff_lineProof.2 hM',
+    ((hsub.map Proposition.size).sum_le_sum fun _ _ => Nat.zero_le _).trans hsM⟩, hmem φ hφM⟩
 
 /-- Append a `DerivesIn Γ φ s` proof onto `L`. -/
 theorem GrowsSize.of_derivesIn {Γ L : List (Formula V)} (hL : Frege.IsProof Γ L)
@@ -227,415 +226,12 @@ theorem GrowsSize.mp {Γ L : List (Formula V)} (hL : Frege.IsProof Γ L) {φ ψ 
     (h₁ : imp φ ψ ∈ L) (h₂ : φ ∈ L) : GrowsSize Γ L (ψ :: L) ψ.size :=
   ⟨[ψ], rfl, hL.mp h₂ h₁, by simp⟩
 
-/-! ### Core sized Hilbert combinators -/
-
-private theorem dId {Γ : List (Formula V)} (φ : Formula V) :
-    DerivesIn Γ (imp φ φ) (25 * φ.size + 20) := by
-  refine (((DerivesIn.dAx (.s φ (imp φ φ) φ)).dMp (DerivesIn.dAx (.k φ (imp φ φ)))).dMp
-    (DerivesIn.dAx (.k φ φ))).mono ?_
-  simp only [Proposition.size]
-  omega
-
-private theorem dLift {Γ : List (Formula V)} (a : Formula V) {φ : Formula V} {s : ℕ}
-    (h : DerivesIn Γ φ s) : DerivesIn Γ (imp a φ) (s + 3 * φ.size + 2 * a.size + 4) := by
-  refine ((DerivesIn.dAx (.k φ a)).dMp h).mono ?_
-  simp only [Proposition.size]
-  omega
-
-private theorem dTrans {Γ : List (Formula V)} {A B C : Formula V} {s₁ s₂ : ℕ}
-    (h₁ : DerivesIn Γ (imp A B) s₁) (h₂ : DerivesIn Γ (imp B C) s₂) :
-    DerivesIn Γ (imp A C) (s₁ + s₂ + 15 * (A.size + B.size + C.size) + 25) := by
-  refine (((DerivesIn.dAx (.s A B C)).dMp (dLift A h₂)).dMp h₁).mono ?_
-  simp only [Proposition.size]
-  omega
-
-private theorem dFlip {Γ : List (Formula V)} {A B C : Formula V} {s : ℕ}
-    (h : DerivesIn Γ (imp A (imp B C)) s) :
-    DerivesIn Γ (imp B (imp A C)) (s + 50 * (A.size + B.size + C.size) + 80) := by
-  refine (dTrans (DerivesIn.dAx (.k B A)) ((DerivesIn.dAx (.s A B C)).dMp h)).mono ?_
-  simp only [Proposition.size]
-  omega
-
-private theorem dCompR {Γ : List (Formula V)} (A : Formula V) {B C : Formula V} {s : ℕ}
-    (h : DerivesIn Γ (imp B C) s) :
-    DerivesIn Γ (imp (imp A B) (imp A C)) (s + 15 * (A.size + B.size + C.size) + 25) := by
-  refine ((DerivesIn.dAx (.s A B C)).dMp (dLift A h)).mono ?_
-  simp only [Proposition.size]
-  omega
-
-private theorem dCompRScheme {Γ : List (Formula V)} (A B C : Formula V) :
-    DerivesIn Γ (imp (imp B C) (imp (imp A B) (imp A C)))
-      (100 * (A.size + B.size + C.size) + 150) := by
-  refine (dTrans (DerivesIn.dAx (.k (imp B C) A)) (DerivesIn.dAx (.s A B C))).mono ?_
-  simp only [Proposition.size]
-  omega
-
-private theorem dCompL {Γ : List (Formula V)} (C : Formula V) {A B : Formula V} {s : ℕ}
-    (h : DerivesIn Γ (imp A B) s) :
-    DerivesIn Γ (imp (imp B C) (imp A C)) (s + 310 * (A.size + B.size + C.size) + 470) := by
-  refine ((dFlip (dCompRScheme A B C)).dMp h).mono ?_
-  simp only [Proposition.size]
-  omega
-
-private theorem dExFalso {Γ : List (Formula V)} (φ : Formula V) :
-    DerivesIn Γ (imp ⊥ φ) (100 * φ.size + 120) := by
-  have hk := DerivesIn.dAx (Γ := Γ) (.k (⊥ : Formula V) (Proposition.neg φ))
-  have hd := DerivesIn.dAx (Γ := Γ) (.dne φ)
-  refine (dTrans hk hd).mono ?_
-  simp only [Proposition.size]
-  omega
-
-/-- Proof by cases on `A`: from `A → G` and `¬A → G`, derive `G`. -/
-private theorem dCaseSplit {Γ : List (Formula V)} {A G : Formula V} {s₁ s₂ : ℕ}
-    (h₁ : DerivesIn Γ (imp A G) s₁) (h₂ : DerivesIn Γ (imp (Proposition.neg A) G) s₂) :
-    DerivesIn Γ G (s₁ + s₂ + 2000 * (A.size + G.size) + 3000) := by
-  have h1' := dCompL (⊥ : Formula V) h₁
-  have h2' := dCompL (⊥ : Formula V) h₂
-  have hbot := ((DerivesIn.dAx (.s (Proposition.neg G) (Proposition.neg A) ⊥)).dMp h2').dMp h1'
-  refine ((DerivesIn.dAx (.dne G)).dMp hbot).mono ?_
-  simp only [Proposition.size]
-  omega
-
-private theorem size_imps_le {Δ : List (Formula V)} {R : Formula V} {B : ℕ}
-    (hΔ : ∀ δ ∈ Δ, δ.size ≤ B) : (imps Δ R).size ≤ Δ.length * (B + 1) + R.size := by
-  induction Δ with
-  | nil => simp
-  | cons a Δ ih =>
-    have ha := hΔ a List.mem_cons_self
-    have htail := ih fun δ hδ => hΔ δ (List.mem_cons_of_mem _ hδ)
-    simp only [imps_cons, Proposition.size, List.length_cons, Nat.succ_mul]
-    omega
-
-private theorem dImpsLift {Γ : List (Formula V)} {φ : Formula V} {s B : ℕ} (h : DerivesIn Γ φ s) :
-    ∀ (Δ : List (Formula V)), (∀ δ ∈ Δ, δ.size ≤ B) →
-      DerivesIn Γ (imps Δ φ)
-        (s + Δ.length * (4 * (Δ.length * (B + 1) + φ.size) + 2 * B + 4))
-  | [], _ => by simpa using h
-  | a :: Δ, hΔ => by
-    have ha := hΔ a List.mem_cons_self
-    have hΔ' : ∀ δ ∈ Δ, δ.size ≤ B := fun δ hδ => hΔ δ (List.mem_cons_of_mem _ hδ)
-    have ih := dImpsLift h Δ hΔ'
-    have hsz : (imps Δ φ).size ≤ Δ.length * (B + 1) + φ.size := size_imps_le hΔ'
-    refine (dLift a ih).mono ?_
-    simp only [List.length_cons]
-    nlinarith
-
-private theorem dImpsMem {Γ : List (Formula V)} {B : ℕ} :
-    ∀ {Δ : List (Formula V)} {a : Formula V}, a ∈ Δ → (∀ δ ∈ Δ, δ.size ≤ B) →
-      DerivesIn Γ (imps Δ a) (Δ.length * (50 * (Δ.length * (B + 1) + B) + 80) + 50 * B + 50)
-  | [], _, ha, _ => by simp at ha
-  | b :: Δ, a, ha, hΔ => by
-    have hb := hΔ b List.mem_cons_self
-    have hΔ' : ∀ δ ∈ Δ, δ.size ≤ B := fun δ hδ => hΔ δ (List.mem_cons_of_mem _ hδ)
-    rcases List.mem_cons.1 ha with rfl | hmem
-    · have hself : ∀ (Θ : List (Formula V)), (∀ δ ∈ Θ, δ.size ≤ B) →
-          DerivesIn Γ (imp a (imps Θ a))
-            (25 * a.size + 20 + Θ.length * (25 * (Θ.length * (B + 1) + a.size + B) + 40)) := by
-        intro Θ hΘ
-        induction Θ with
-        | nil => simpa using dId (Γ := Γ) a
-        | cons c Θ ihΘ =>
-          have hc := hΘ c List.mem_cons_self
-          have hΘ' : ∀ δ ∈ Θ, δ.size ≤ B := fun δ hδ => hΘ δ (List.mem_cons_of_mem _ hδ)
-          have hsz : (imps Θ a).size ≤ Θ.length * (B + 1) + a.size := size_imps_le hΘ'
-          have hstep := dTrans (ihΘ hΘ') (DerivesIn.dAx (.k (imps Θ a) c))
-          refine hstep.mono ?_
-          simp only [List.length_cons, Proposition.size]
-          nlinarith
-      refine (hself Δ hΔ').mono ?_
-      have hmul : Δ.length * a.size ≤ Δ.length * B := Nat.mul_le_mul_left _ hb
-      have hsq : Δ.length * (Δ.length * (B + 1)) ≤ (Δ.length + 1) * ((Δ.length + 1) * (B + 1)) :=
-        Nat.mul_le_mul (Nat.le_succ _) (Nat.mul_le_mul_right _ (Nat.le_succ _))
-      simp only [List.length_cons]
-      nlinarith
-    · have ih := dImpsMem (Γ := Γ) hmem hΔ'
-      have ha_sz : a.size ≤ B := hΔ' a hmem
-      have hsz : (imps Δ a).size ≤ Δ.length * (B + 1) + B :=
-        (size_imps_le hΔ').trans (by omega)
-      refine (dLift b ih).mono ?_
-      simp only [List.length_cons]
-      nlinarith
-
-private theorem dImpsDist {Γ : List (Formula V)} (q R : Formula V) {B : ℕ} :
-    ∀ (Δ : List (Formula V)), (∀ δ ∈ Δ, δ.size ≤ B) →
-      DerivesIn Γ (imp (imps Δ (imp q R)) (imp (imps Δ q) (imps Δ R)))
-        (25 * (q.size + R.size + 1) + 20 +
-          Δ.length * (250 * (q.size + Δ.length * (B + 1) + B + R.size + 1) + 200))
-  | [], _ => by simpa [imps_nil, Proposition.size] using dId (Γ := Γ) (imp q R)
-  | a :: Δ, hΔ => by
-    have ha := hΔ a List.mem_cons_self
-    have hΔ' : ∀ δ ∈ Δ, δ.size ≤ B := fun δ hδ => hΔ δ (List.mem_cons_of_mem _ hδ)
-    have ih := dImpsDist (Γ := Γ) q R Δ hΔ'
-    have hs1 := DerivesIn.dAx (Γ := Γ)
-      (.s a (imps Δ (imp q R)) (imp (imps Δ q) (imps Δ R)))
-    have hs2 := DerivesIn.dAx (Γ := Γ) (.s a (imps Δ q) (imps Δ R))
-    have hstep := dTrans (hs1.dMp (dLift a ih)) hs2
-    have hsz1 : (imps Δ (imp q R)).size ≤ Δ.length * (B + 1) + (q.size + R.size + 1) :=
-      size_imps_le hΔ'
-    have hsz2 : (imps Δ q).size ≤ Δ.length * (B + 1) + q.size := size_imps_le hΔ'
-    have hsz3 : (imps Δ R).size ≤ Δ.length * (B + 1) + R.size := size_imps_le hΔ'
-    refine hstep.mono ?_
-    simp only [List.length_cons, Proposition.size]
-    nlinarith
-
-private theorem dImpsMp {Γ : List (Formula V)} {Δ : List (Formula V)} {q R : Formula V}
-    {s₁ s₂ B : ℕ} (hΔ : ∀ δ ∈ Δ, δ.size ≤ B)
-    (h₁ : DerivesIn Γ (imps Δ (imp q R)) s₁) (h₂ : DerivesIn Γ (imps Δ q) s₂) :
-    DerivesIn Γ (imps Δ R)
-      (s₁ + s₂ + 60 * (q.size + R.size + 1) +
-        Δ.length * (350 * (q.size + Δ.length * (B + 1) + B + R.size + 1) + 300)) := by
-  have hdist := dImpsDist (Γ := Γ) q R Δ hΔ
-  have hsz2 : (imps Δ q).size ≤ Δ.length * (B + 1) + q.size := size_imps_le hΔ
-  have hsz3 : (imps Δ R).size ≤ Δ.length * (B + 1) + R.size := size_imps_le hΔ
-  refine ((hdist.dMp h₁).dMp h₂).mono ?_
-  simp only [Proposition.size]
-  nlinarith
-
 /-! ### Semantic-to-Frege tautology compilation (`derivesIn_tautSubst`) -/
 
-/-- Literal formula of `A` under Boolean polarity `b`: `A` if `b = true`, `¬A` if `b = false`. -/
-private def litForm (A : Formula V) (b : Bool) : Formula V :=
-  if b then A else Proposition.neg A
-
-private theorem size_litForm_le (A : Formula V) (b : Bool) : (litForm A b).size ≤ A.size + 2 := by
-  cases b <;> simp [litForm, Proposition.neg, Proposition.size]
-
-/-- Quadratic per-node size multiplier for `dEval` on a template of size `t` with `k` atoms. -/
-private def evalMult (k t : ℕ) : ℕ :=
-  6000 * (k + t + 3) ^ 2
-
-private theorem size_litForm_mul_le {P : Formula V} {s t M : ℕ} (hP : P.size ≤ s * (M + 1))
-    (hst : s ≤ t) (b : Bool) : (litForm P b).size ≤ (t + 2) * (M + 1) := by
-  have h1 := size_litForm_le P b
-  have h2 : s * (M + 1) ≤ t * (M + 1) := Nat.mul_le_mul_right _ hst
-  nlinarith
-
-private theorem evalMult_mono {k s t : ℕ} (hst : s ≤ t) : evalMult k s ≤ evalMult k t :=
-  Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega : k + s + 3 ≤ k + t + 3) 2)
-
-/-- Unary step helper for `dEval`: lift an IH derivation from `s` to `t ≥ s + 1` and apply an
-axiom `litForm P b → R` of size `≤ C * (M + 1)`. -/
-private theorem dEvalUnary {Γ : List (Formula V)} {Δ : List (Formula V)} {P R : Formula V}
-    {b : Bool} {k s t M C : ℕ} (hΔlen : Δ.length = k) (hΔsz : ∀ δ ∈ Δ, δ.size ≤ M + 2)
-    (hst : s + 1 ≤ t) (hP : P.size ≤ s * (M + 1)) (hR : R.size ≤ (t + 2) * (M + 1))
-    (hC : C ≤ 2000 * (k + t + 3) ^ 2)
-    (hax : DerivesIn Γ (imp (litForm P b) R) (C * (M + 1)))
-    (h₁ : DerivesIn Γ (imps Δ (litForm P b)) (s * evalMult k s * (M + 1))) :
-    DerivesIn Γ (imps Δ R) (t * evalMult k t * (M + 1)) := by
-  have hq : (litForm P b).size ≤ (t + 2) * (M + 1) := size_litForm_mul_le hP (by omega) b
-  have h₁' : DerivesIn Γ (imps Δ (litForm P b)) (s * evalMult k t * (M + 1)) :=
-    h₁.mono (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ (evalMult_mono (by omega))))
-  have hlift := dImpsLift hax Δ hΔsz
-  have hmp := dImpsMp hΔsz hlift h₁'
-  refine hmp.mono ?_
-  have h1 : (imp (litForm P b) R).size ≤ (2 * t + 5) * (M + 1) := by
-    simp only [Proposition.size]; nlinarith
-  have h2 : M + 2 ≤ 2 * (M + 1) := by omega
-  have h3 : Δ.length * (M + 2 + 1) ≤ 3 * k * (M + 1) := by rw [hΔlen]; nlinarith
-  have h4 : k * (k + t + 3) ≤ (k + t + 3) ^ 2 := by nlinarith
-  have h5 : (t + 3) ≤ (k + t + 3) ^ 2 := by nlinarith
-  have h6 : 1 ≤ (k + t + 3) ^ 2 := by nlinarith
-  have h7 : k * (4 * (3 * k + 2 * t + 5) + 6) + 60 * (2 * t + 5) +
-      k * (350 * (3 * k + 2 * t + 7) + 300) ≤ 4000 * (k + t + 3) ^ 2 := by nlinarith
-  have ht : (s + 1) * evalMult k t ≤ t * evalMult k t := Nat.mul_le_mul_right _ hst
-  rw [hΔlen] at h3 ⊢
-  rw [evalMult] at ht ⊢
-  nlinarith
-
-/-- Binary step helper for `dEval`: combine a binary axiom with two IH derivations at sizes
-`s₁` and `s₂` into a derivation at size `s₁ + s₂ + 1`. -/
-private theorem dEvalBinary {Γ : List (Formula V)} {Δ : List (Formula V)} {P₁ P₂ R : Formula V}
-    {b₁ b₂ : Bool} {k s₁ s₂ M C : ℕ} (hΔlen : Δ.length = k) (hΔsz : ∀ δ ∈ Δ, δ.size ≤ M + 2)
-    (hP₁ : P₁.size ≤ s₁ * (M + 1)) (hP₂ : P₂.size ≤ s₂ * (M + 1))
-    (hR : R.size ≤ (s₁ + s₂ + 1 + 2) * (M + 1))
-    (hC : C ≤ 2000 * (k + (s₁ + s₂ + 1) + 3) ^ 2)
-    (hax : DerivesIn Γ (imp (litForm P₁ b₁) (imp (litForm P₂ b₂) R)) (C * (M + 1)))
-    (h₁ : DerivesIn Γ (imps Δ (litForm P₁ b₁)) (s₁ * evalMult k s₁ * (M + 1)))
-    (h₂ : DerivesIn Γ (imps Δ (litForm P₂ b₂)) (s₂ * evalMult k s₂ * (M + 1))) :
-    DerivesIn Γ (imps Δ R) ((s₁ + s₂ + 1) * evalMult k (s₁ + s₂ + 1) * (M + 1)) := by
-  set t := s₁ + s₂ + 1
-  have ht : t = s₁ + s₂ + 1 := rfl
-  have hq₁ : (litForm P₁ b₁).size ≤ (t + 2) * (M + 1) := size_litForm_mul_le hP₁ (by omega) b₁
-  have hq₂ : (litForm P₂ b₂).size ≤ (t + 2) * (M + 1) := size_litForm_mul_le hP₂ (by omega) b₂
-  have h₁' : DerivesIn Γ (imps Δ (litForm P₁ b₁)) (s₁ * evalMult k t * (M + 1)) :=
-    h₁.mono (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ (evalMult_mono (by omega))))
-  have h₂' : DerivesIn Γ (imps Δ (litForm P₂ b₂)) (s₂ * evalMult k t * (M + 1)) :=
-    h₂.mono (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ (evalMult_mono (by omega))))
-  have hlift := dImpsLift hax Δ hΔsz
-  have hmp1 := dImpsMp hΔsz hlift h₁'
-  have hmp2 := dImpsMp hΔsz hmp1 h₂'
-  refine hmp2.mono ?_
-  have h1 : (imp (litForm P₁ b₁) (imp (litForm P₂ b₂) R)).size ≤ (3 * t + 8) * (M + 1) := by
-    simp only [Proposition.size]; nlinarith
-  have h2 : (imp (litForm P₂ b₂) R).size ≤ (2 * t + 5) * (M + 1) := by
-    simp only [Proposition.size]; nlinarith
-  have h3 : Δ.length * (M + 2 + 1) ≤ 3 * k * (M + 1) := by rw [hΔlen]; nlinarith
-  have h4 : k * (4 * (3 * k + 3 * t + 8) + 6) + 60 * (3 * t + 8) +
-      k * (350 * (3 * k + 3 * t + 10) + 300) + 60 * (2 * t + 5) +
-      k * (350 * (3 * k + 2 * t + 7) + 300) ≤ 4000 * (k + t + 3) ^ 2 := by nlinarith
-  have hsum : s₁ * evalMult k t + s₂ * evalMult k t + evalMult k t = t * evalMult k t := by
-    rw [ht]; ring
-  rw [hΔlen] at h3 ⊢
-  rw [evalMult] at hsum ⊢
-  nlinarith
-
-/-- Unified binary-connective step for `dEval`: any connective yielding `out` when `b₁ = d₁` or
-`b₂ = d₂` and `!out` otherwise (covering `and`, `or`, and `imp`). -/
-private theorem dEvalBin {Γ : List (Formula V)} {Δ : List (Formula V)} {k M s₁ s₂ : ℕ}
-    (hΔlen : Δ.length = k) (hΔsz : ∀ δ ∈ Δ, δ.size ≤ M + 2)
-    {P₁ P₂ R : Formula V} (hsz₁ : P₁.size ≤ s₁ * (M + 1)) (hsz₂ : P₂.size ≤ s₂ * (M + 1))
-    (hRsz : R.size ≤ (s₁ + s₂ + 1) * (M + 1))
-    (d₁ d₂ out : Bool) {b₁ b₂ res : Bool}
-    (hres : res = if b₁ == d₁ || b₂ == d₂ then out else !out)
-    (hax₁ : DerivesIn Γ (imp (litForm P₁ d₁) (litForm R out))
-      ((1000 * (s₁ + s₂ + 1) + 1500) * (M + 1)))
-    (hax₂ : DerivesIn Γ (imp (litForm P₂ d₂) (litForm R out))
-      ((1000 * (s₁ + s₂ + 1) + 1500) * (M + 1)))
-    (hax₁₂ : DerivesIn Γ (imp (litForm P₁ !d₁) (imp (litForm P₂ !d₂) (litForm R !out)))
-      ((1000 * (s₁ + s₂ + 1) + 1500) * (M + 1)))
-    (ih₁ : DerivesIn Γ (imps Δ (litForm P₁ b₁)) (s₁ * evalMult k s₁ * (M + 1)))
-    (ih₂ : DerivesIn Γ (imps Δ (litForm P₂ b₂)) (s₂ * evalMult k s₂ * (M + 1))) :
-    DerivesIn Γ (imps Δ (litForm R res))
-      ((s₁ + s₂ + 1) * evalMult k (s₁ + s₂ + 1) * (M + 1)) := by
-  subst hres
-  have hR : ∀ b, (litForm R b).size ≤ (s₁ + s₂ + 1 + 2) * (M + 1) :=
-    size_litForm_mul_le hRsz le_rfl
-  have hC : 1000 * (s₁ + s₂ + 1) + 1500 ≤ 2000 * (k + (s₁ + s₂ + 1) + 3) ^ 2 := by nlinarith
-  by_cases h1 : b₁ = d₁
-  · subst h1
-    simpa using dEvalUnary hΔlen hΔsz (by omega) hsz₁ (hR out) hC hax₁ ih₁
-  · by_cases h2 : b₂ = d₂
-    · subst h2
-      simpa [beq_iff_eq, h1] using dEvalUnary hΔlen hΔsz (by omega) hsz₂ (hR out) hC hax₂ ih₂
-    · have hb₁ : b₁ = !d₁ := by cases b₁ <;> cases d₁ <;> simp_all
-      have hb₂ : b₂ = !d₂ := by cases b₂ <;> cases d₂ <;> simp_all
-      subst hb₁; subst hb₂
-      simpa [beq_iff_eq] using dEvalBinary hΔlen hΔsz hsz₁ hsz₂ (hR !out) hC hax₁₂ ih₁ ih₂
-
-private theorem dEval {Γ : List (Formula V)} {k : ℕ} (A : Fin k → Formula V) {M : ℕ}
-    (hA : ∀ i, (A i).size ≤ M) (σ : Fin k → Bool) :
-    ∀ ψ : Formula (Fin k),
-      DerivesIn Γ (imps ((List.finRange k).map fun i => litForm (A i) (σ i))
-        (litForm (Proposition.subst A ψ) (ψ.eval σ)))
-        (ψ.size * evalMult k ψ.size * (M + 1)) := by
-  set Δ := (List.finRange k).map fun i => litForm (A i) (σ i)
-  have hΔlen : Δ.length = k := by simp [Δ]
-  have hΔsz : ∀ δ ∈ Δ, δ.size ≤ M + 2 := by
-    intro δ hδ
-    obtain ⟨i, -, rfl⟩ := List.mem_map.1 hδ
-    exact (size_litForm_le (A i) (σ i)).trans (by have := hA i; omega)
-  intro ψ
-  induction ψ with
-  | atom i =>
-    have hmem : litForm (A i) (σ i) ∈ Δ := List.mem_map.2 ⟨i, List.mem_finRange i, rfl⟩
-    refine (dImpsMem hmem hΔsz).mono ?_
-    have h1 : k * (50 * (3 * k + 2) + 80) + 100 + 50 ≤ 6000 * (k + 1 + 3) ^ 2 := by nlinarith
-    have h2 : Δ.length * (M + 2 + 1) ≤ 3 * k * (M + 1) := by rw [hΔlen]; nlinarith
-    simp only [hΔlen, Proposition.size, one_mul, evalMult] at h2 ⊢
-    nlinarith
-  | falsum =>
-    have hid : DerivesIn Γ (Proposition.neg (⊥ : Formula V)) 45 :=
-      (dId (Γ := Γ) ⊥).mono (by simp [Proposition.size])
-    refine (dImpsLift hid Δ hΔsz).mono ?_
-    have h1 : 45 + k * (4 * (3 * k + 3) + 6) ≤ 6000 * (k + 1 + 3) ^ 2 := by nlinarith
-    have h2 : Δ.length * (M + 2 + 1) ≤ 3 * k * (M + 1) := by rw [hΔlen]; nlinarith
-    simp only [hΔlen, Proposition.size, one_mul, evalMult] at h2 ⊢
-    nlinarith
-  | and ψ₁ ψ₂ ih₁ ih₂ =>
-    have h₁ := size_subst_le_succ hA ψ₁
-    have h₂ := size_subst_le_succ hA ψ₂
-    exact dEvalBin hΔlen hΔsz h₁ h₂ (by simp only [subst_and, Proposition.size]; nlinarith)
-      false false false
-      (by simp only [Proposition.eval_and_bool]; cases ψ₁.eval σ <;> cases ψ₂.eval σ <;> rfl)
-      ((dCompL (Γ := Γ) (⊥ : Formula V) (DerivesIn.dAx (.andElimL _ _))).mono
-        (by simp only [Proposition.size]; nlinarith))
-      ((dCompL (Γ := Γ) (⊥ : Formula V) (DerivesIn.dAx (.andElimR _ _))).mono
-        (by simp only [Proposition.size]; nlinarith))
-      ((DerivesIn.dAx (.andIntro _ _)).mono
-        (by simp only [litForm, Bool.not_false, ↓reduceIte, Proposition.size]; nlinarith)) ih₁ ih₂
-  | or ψ₁ ψ₂ ih₁ ih₂ =>
-    have h₁ := size_subst_le_succ hA ψ₁
-    have h₂ := size_subst_le_succ hA ψ₂
-    exact dEvalBin hΔlen hΔsz h₁ h₂ (by simp only [subst_or, Proposition.size]; nlinarith)
-      true true true
-      (by simp only [Proposition.eval_or_bool]; cases ψ₁.eval σ <;> cases ψ₂.eval σ <;> rfl)
-      ((DerivesIn.dAx (.orIntroL _ _)).mono
-        (by simp only [litForm, ↓reduceIte, Proposition.size]; nlinarith))
-      ((DerivesIn.dAx (.orIntroR _ _)).mono
-        (by simp only [litForm, ↓reduceIte, Proposition.size]; nlinarith))
-      ((DerivesIn.dAx (.orElim _ _ ⊥)).mono (by simp only [Proposition.size]; nlinarith)) ih₁ ih₂
-  | imp ψ₁ ψ₂ ih₁ ih₂ =>
-    have h₁ := size_subst_le_succ hA ψ₁
-    have h₂ := size_subst_le_succ hA ψ₂
-    let q := Proposition.subst A ψ₂
-    have hax₁₂ := dTrans (dFlip (dId (Γ := Γ) (imp (Proposition.subst A ψ₁) q)))
-      (dFlip (dCompRScheme (Γ := Γ) (imp (Proposition.subst A ψ₁) q) q ⊥))
-    exact dEvalBin hΔlen hΔsz h₁ h₂ (by simp only [subst_imp, Proposition.size]; nlinarith)
-      false true true
-      (by simp only [Proposition.eval_imp_bool]; cases ψ₁.eval σ <;> cases ψ₂.eval σ <;> rfl)
-      ((dCompR (Γ := Γ) _ (dExFalso _)).mono (by simp only [Proposition.size]; nlinarith))
-      ((DerivesIn.dAx (.k _ _)).mono
-        (by simp only [litForm, ↓reduceIte, Proposition.size]; nlinarith))
-      (hax₁₂.mono (by simp only [Proposition.size]; nlinarith)) ih₁ ih₂
-
-/-- Discharge a list of case-split formulas `As` from the outside via `dCaseSplit`, given
-derivations under every Boolean polarity assignment `σ : Fin As.length → Bool`. -/
-private theorem dDischargeAll {Γ : List (Formula V)} {G : Formula V} {M gsz : ℕ}
-    (hG : G.size ≤ gsz * (M + 1)) :
-    ∀ (As : List (Formula V)) (B : ℕ), (∀ a ∈ As, a.size ≤ M) →
-      (∀ σ : Fin As.length → Bool,
-        DerivesIn Γ (imps ((List.finRange As.length).map fun i => litForm As[i] (σ i)) G)
-          (B * (M + 1))) →
-      DerivesIn Γ G ((2 ^ As.length * (B + 10000 * (As.length + gsz + 2))) * (M + 1))
-  | [], B, _, hall => by
-    have h0 := hall Fin.elim0
-    simp only [List.length_nil, List.finRange_zero, List.map_nil, imps_nil] at h0
-    refine h0.mono ?_
-    simp only [List.length_nil, pow_zero, one_mul]
-    nlinarith
-  | a :: As, B, hAs, hall => by
-    have ha : a.size ≤ M := hAs a List.mem_cons_self
-    have hAs' : ∀ x ∈ As, x.size ≤ M := fun x hx => hAs x (List.mem_cons_of_mem _ hx)
-    have hstep : ∀ σ : Fin As.length → Bool,
-        DerivesIn Γ (imps ((List.finRange As.length).map fun i => litForm As[i] (σ i)) G)
-          ((2 * B + 10000 * (As.length + gsz + 2)) * (M + 1)) := by
-      intro σ
-      have hcons (b : Bool) :
-          DerivesIn Γ
-            (imp (litForm a b)
-              (imps ((List.finRange As.length).map fun i => litForm As[i] (σ i)) G))
-            (B * (M + 1)) := by
-        simpa [List.finRange_succ, List.map_map, Function.comp_def, imps_cons] using
-          hall (Fin.cons (α := fun _ => Bool) b σ)
-      have hT : DerivesIn Γ
-          (imp a (imps ((List.finRange As.length).map fun i => litForm As[i] (σ i)) G))
-          (B * (M + 1)) := hcons true
-      have hF : DerivesIn Γ
-          (imp (Proposition.neg a)
-            (imps ((List.finRange As.length).map fun i => litForm As[i] (σ i)) G))
-          (B * (M + 1)) := hcons false
-      have hszΔ : (imps ((List.finRange As.length).map fun i => litForm As[i] (σ i)) G).size ≤
-          As.length * (M + 3) + gsz * (M + 1) := by
-        refine (size_imps_le (B := M + 2) fun δ hδ => ?_).trans ?_
-        · obtain ⟨i, -, rfl⟩ := List.mem_map.1 hδ
-          exact (size_litForm_le As[i] (σ i)).trans
-            (by have := hAs' As[i] (List.getElem_mem _); omega)
-        · simp only [List.length_map, List.length_finRange]
-          nlinarith
-      refine (dCaseSplit hT hF).mono ?_
-      have h1 : As.length * (M + 3) ≤ 3 * As.length * (M + 1) := by nlinarith
-      nlinarith
-    have ih := dDischargeAll hG As (2 * B + 10000 * (As.length + gsz + 2)) hAs' hstep
-    refine ih.mono ?_
-    have hpow : 2 ^ (a :: As).length = 2 * 2 ^ As.length := by
-      simp [List.length_cons, pow_succ, mul_comm]
-    rw [hpow, List.length_cons]
-    have hpos : 1 ≤ 2 ^ As.length := Nat.one_le_two_pow
-    nlinarith
-
-/-- Explicit constant multiplier for compiling a `k`-atom tautology of template size `t`. -/
+/-- Explicit constant multiplier for compiling a `k`-atom tautology of template size `t`
+via `Cslib.Logic.PL.Frege.derivableInSizeAndWidth_of_valid`. -/
 @[expose] def tautBound (k t : ℕ) : ℕ :=
-  2 ^ k * (t * (6000 * (k + t + 3) ^ 2) + 10000 * (k + t + 2))
+  2 ^ k * (2020 * (k + 1) * t + 6702) * (3000 * (3 * k + t) + 8000)
 
 /-- **Sized Frege tautology compilation**: every propositional tautology `ψ : Formula (Fin k)`,
 instantiated with arbitrary formulas `A : Fin k → Formula V` of size at most `M`, has a pure Frege
@@ -644,30 +240,22 @@ theorem derivesIn_tautSubst {Γ : List (Formula V)} {k : ℕ} (ψ : Formula (Fin
     (hψ : ∀ σ : Fin k → Bool, ψ.eval σ = true)
     (A : Fin k → Formula V) {M : ℕ} (hA : ∀ i, (A i).size ≤ M) :
     DerivesIn Γ (Proposition.subst A ψ) (tautBound k ψ.size * (M + 1)) := by
-  let As : List (Formula V) := (List.finRange k).map A
-  have hAs_len : As.length = k := by simp [As]
-  have hAs_sz : ∀ a ∈ As, a.size ≤ M := by
-    intro a ha
-    obtain ⟨i, -, rfl⟩ := List.mem_map.1 ha
+  have hd := derivableInSizeAndWidth_of_valid (Γ := Γ) (List.finRange k) (List.nodup_finRange k)
+    A ψ (fun a _ => List.mem_finRange a) hψ
+  obtain ⟨L, hL, hmem, -, hsz⟩ := hd.exists_proofSize_le
+  refine ⟨L, hL, hmem, hsz.trans ?_⟩
+  have hmap : proofSize ((List.finRange k).map A) ≤ k * M := by
+    refine (proofSize_le_mul (w := M) fun φ hφ => ?_).trans (by simp)
+    obtain ⟨i, -, rfl⟩ := List.mem_map.1 hφ
     exact hA i
-  have hG : (Proposition.subst A ψ).size ≤ ψ.size * (M + 1) := size_subst_le_succ hA ψ
-  have hall : ∀ σ : Fin As.length → Bool,
-      DerivesIn Γ (imps ((List.finRange As.length).map fun i => litForm As[i] (σ i))
-        (Proposition.subst A ψ)) ((ψ.size * evalMult k ψ.size) * (M + 1)) := by
-    intro σ
-    let σ' : Fin k → Bool := fun i => σ ⟨i.val, hAs_len.symm ▸ i.isLt⟩
-    have hev := dEval (Γ := Γ) A hA σ' ψ
-    rw [hψ σ'] at hev
-    simp only [litForm, ↓reduceIte] at hev
-    have hlist : (List.finRange As.length).map (fun i => litForm As[i] (σ i)) =
-        (List.finRange k).map (fun i => litForm (A i) (σ' i)) := by
-      refine List.ext_getElem (by simp [hAs_len]) fun r hr₁ hr₂ => ?_
-      simp [As, σ', litForm]
-    rw [hlist]
-    exact hev
-  have hres := dDischargeAll hG As (ψ.size * evalMult k ψ.size) hAs_sz hall
-  rw [hAs_len] at hres
-  exact hres
+  have hsub : (Proposition.subst A ψ).size ≤ ψ.size * (M + 1) := size_subst_le_succ hA ψ
+  have hw : 3000 * (proofSize ((List.finRange k).map A) + 3 * (List.finRange k).length +
+      (Proposition.subst A ψ).size) + 8000 ≤ (3000 * (3 * k + ψ.size) + 8000) * (M + 1) := by
+    simp only [List.length_finRange]; nlinarith
+  calc _ ≤ (2 ^ k * (2020 * (k + 1) * ψ.size + 6702)) *
+        ((3000 * (3 * k + ψ.size) + 8000) * (M + 1)) := by
+          simpa only [List.length_finRange] using Nat.mul_le_mul_left _ hw
+    _ = tautBound k ψ.size * (M + 1) := by unfold tautBound; ring
 
 /-- Apply a propositional tautology `imps prems concl` to premises already present in a Frege proof
 `L`, extending `L` by total symbol size at most
@@ -756,7 +344,15 @@ variable {V : Type*}
 abbrev BinVec (V : Type*) (b : ℕ) := Fin b → Formula V
 
 /-- A carry-save pair of two `b`-bit binary vectors whose sum represents a number. -/
-abbrev BinPair (V : Type*) (b : ℕ) := BinVec V b × BinVec V b
+structure BinPair (V : Type*) (b : ℕ) where
+  /-- Sum vector of the carry-save pair. -/
+  sum : BinVec V b
+  /-- Carry vector of the carry-save pair. -/
+  carry : BinVec V b
+
+private theorem one_le_size : ∀ φ : Formula V, 1 ≤ φ.size
+  | .atom _ | .falsum => le_rfl
+  | .and _ _ | .or _ _ | .imp _ _ => by simp only [Proposition.size]; omega
 
 /-- Two-input XOR `(A ∨ B) ∧ ¬(A ∧ B)` (each input occurs twice). -/
 @[expose] def xor2 (A B : Formula V) : Formula V :=
@@ -841,9 +437,9 @@ theorem size_bitToBin_le (b : ℕ) (A : Formula V) (r : Fin b) :
 
 /-- 4-to-2 carry-save reduction combining two `BinPair`s into one `BinPair`. -/
 @[expose] def csaPair {b : ℕ} (P Q : BinPair V b) : BinPair V b :=
-  let S₁ := csaS P.1 P.2 Q.1
-  let C₁ := csaC P.1 P.2 Q.1
-  (csaS S₁ C₁ Q.2, csaC S₁ C₁ Q.2)
+  let S₁ := csaS P.sum P.carry Q.sum
+  let C₁ := csaC P.sum P.carry Q.sum
+  ⟨csaS S₁ C₁ Q.carry, csaC S₁ C₁ Q.carry⟩
 
 /-- Maximum bit size of a `BinVec`. -/
 @[expose] def VecSizeLe {b : ℕ} (X : BinVec V b) (M : ℕ) : Prop :=
@@ -851,7 +447,7 @@ theorem size_bitToBin_le (b : ℕ) (A : Formula V) (r : Fin b) :
 
 /-- Maximum bit size of both components of a `BinPair`. -/
 @[expose] def PairSizeLe {b : ℕ} (P : BinPair V b) (M : ℕ) : Prop :=
-  VecSizeLe P.1 M ∧ VecSizeLe P.2 M
+  VecSizeLe P.sum M ∧ VecSizeLe P.carry M
 
 theorem vecSizeLe_mono {b : ℕ} {X : BinVec V b} {M₁ M₂ : ℕ} (h : VecSizeLe X M₁) (hM : M₁ ≤ M₂) :
     VecSizeLe X M₂ := fun r => (h r).trans hM
@@ -881,35 +477,39 @@ theorem vecSizeLe_csaC {b : ℕ} {X Y Z : BinVec V b} {M : ℕ} (hX : VecSizeLe 
     omega
   · simp [Proposition.size]
 
-theorem pairSizeLe_csaPair {b : ℕ} {P Q : BinPair V b} {M : ℕ} (hM : 1 ≤ M) (hP : PairSizeLe P M)
+theorem pairSizeLe_csaPair {b : ℕ} {P Q : BinPair V b} {M : ℕ} (hP : PairSizeLe P M)
     (hQ : PairSizeLe Q M) : PairSizeLe (csaPair P Q) (256 * M) := by
   have hS₁ := vecSizeLe_csaS hP.1 hP.2 hQ.1
   have hC₁ := vecSizeLe_csaC hP.1 hP.2 hQ.1
   refine ⟨fun r => ?_, fun r => ?_⟩
-  · dsimp only [csaPair]
+  · have hM : 1 ≤ M := (one_le_size (P.sum r)).trans (hP.1 r)
+    dsimp only [csaPair]
     have := hS₁ r
     have := hC₁ r
     have := hQ.2 r
     rw [csaS, size_xor3]
     omega
-  · dsimp only [csaPair]
+  · have hM : 1 ≤ M := (one_le_size (P.sum r)).trans (hP.1 r)
+    dsimp only [csaPair]
     by_cases h : 0 < r.val
-    · change (if h : 0 < r.val then maj3 (csaS P.1 P.2 Q.1 ⟨r.val - 1, by omega⟩)
-        (csaC P.1 P.2 Q.1 ⟨r.val - 1, by omega⟩) (Q.2 ⟨r.val - 1, by omega⟩) else ⊥).size ≤ 256 * M
+    · change (if h : 0 < r.val then maj3 (csaS P.sum P.carry Q.sum ⟨r.val - 1, by omega⟩)
+          (csaC P.sum P.carry Q.sum ⟨r.val - 1, by omega⟩)
+          (Q.carry ⟨r.val - 1, by omega⟩) else ⊥).size ≤ 256 * M
       simp only [h, ↓reduceDIte, size_maj3]
       have h1 := hS₁ ⟨r.val - 1, by omega⟩
       have h2 := hC₁ ⟨r.val - 1, by omega⟩
       have h3 := hQ.2 ⟨r.val - 1, by omega⟩
       omega
-    · change (if h : 0 < r.val then maj3 (csaS P.1 P.2 Q.1 ⟨r.val - 1, by omega⟩)
-        (csaC P.1 P.2 Q.1 ⟨r.val - 1, by omega⟩) (Q.2 ⟨r.val - 1, by omega⟩) else ⊥).size ≤ 256 * M
+    · change (if h : 0 < r.val then maj3 (csaS P.sum P.carry Q.sum ⟨r.val - 1, by omega⟩)
+          (csaC P.sum P.carry Q.sum ⟨r.val - 1, by omega⟩)
+          (Q.carry ⟨r.val - 1, by omega⟩) else ⊥).size ≤ 256 * M
       simp only [h, ↓reduceDIte]
       change 1 ≤ 256 * M
       omega
 
 /-- Balanced binary carry-save tree combining a list of `BinPair`s in depth `⌈log₂ m⌉`. -/
 @[expose] def csaTreePairs (b : ℕ) : List (BinPair V b) → BinPair V b
-  | [] => (zeroBin b, zeroBin b)
+  | [] => ⟨zeroBin b, zeroBin b⟩
   | [P] => P
   | P :: Q :: Ps =>
     let all := P :: Q :: Ps
@@ -924,7 +524,7 @@ decreasing_by
 
 /-- Balanced binary carry-save tree counting a list of Boolean formulas as a `BinPair`. -/
 @[expose] def csaTree (b : ℕ) (As : List (Formula V)) : BinPair V b :=
-  csaTreePairs b (As.map fun a => (bitToBin b a, zeroBin b))
+  csaTreePairs b (As.map fun a => ⟨bitToBin b a, zeroBin b⟩)
 
 private theorem clog_two_add_one_le {a n : ℕ} (hn : 1 < n) (ha : a ≤ (n + 1) / 2) :
     Nat.clog 2 a + 1 ≤ Nat.clog 2 n := by
@@ -961,8 +561,7 @@ theorem pairSizeLe_csaTreePairs {b : ℕ} {M : ℕ} (hM : 1 ≤ M) :
       (Nat.pow_le_pow_right (by omega) (by omega : Nat.clog 2 (all.take h).length ≤ d)))
     have ih₂' := pairSizeLe_mono ih₂ (Nat.mul_le_mul_right M
       (Nat.pow_le_pow_right (by omega) (by omega : Nat.clog 2 (all.drop h).length ≤ d)))
-    have h1M : 1 ≤ 256 ^ d * M := Nat.mul_pos (Nat.pow_pos (by omega)) (by omega)
-    have hcomb := pairSizeLe_csaPair h1M ih₁' ih₂'
+    have hcomb := pairSizeLe_csaPair ih₁' ih₂'
     have hpow : 256 * (256 ^ d * M) = 256 ^ Nat.clog 2 all.length * M := by
       rw [← mul_assoc, ← pow_succ', hd]
     rw [hpow] at hcomb
@@ -971,6 +570,17 @@ termination_by Ps => Ps.length
 decreasing_by
   · exact hlt₁
   · exact hlt₂
+
+/-- Polynomial bit-size bound for `csaTree`: every bit formula in `csaTree b As` has size at most
+`256 ^ Nat.clog 2 As.length * (M + 1)` when every input formula has size at most `M`. -/
+theorem pairSizeLe_csaTree {b M : ℕ} {As : List (Formula V)} (hAs : ∀ a ∈ As, a.size ≤ M) :
+    PairSizeLe (csaTree b As) (256 ^ Nat.clog 2 As.length * (M + 1)) := by
+  have h := pairSizeLe_csaTreePairs (b := b) (M := M + 1) (by omega)
+    (As.map fun a => ⟨bitToBin b a, zeroBin b⟩) fun P hP => by
+      obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hP
+      exact ⟨fun r => (size_bitToBin_le b a r).trans (by have := hAs a ha; omega),
+        fun r => by rw [size_zeroBin]; omega⟩
+  simpa [csaTree] using h
 
 /-- Polynomial bit-size bound for `csaTreePairs`: `256 ^ (Nat.clog 2 m) ≤ 256 * (m + 1)^8`. -/
 theorem twoFiveSix_pow_clog_le (m : ℕ) : 256 ^ Nat.clog 2 m ≤ 256 * (m + 1) ^ 8 := by
@@ -1004,9 +614,9 @@ theorem twoFiveSix_pow_clog_le (m : ℕ) : 256 ^ Nat.clog 2 m ≤ 256 * (m + 1) 
 @[expose] def addCarryOut {b : ℕ} (X Y : BinVec V b) : Formula V :=
   addCarry X Y b
 
-/-- Value of a carry-save pair `(U, V)`: its ripple-carry sum `addBin U V`. -/
+/-- Value of a carry-save pair `P`: its ripple-carry sum `addBin P.sum P.carry`. -/
 @[expose] def pairVal {b : ℕ} (P : BinPair V b) : BinVec V b :=
-  addBin P.1 P.2
+  addBin P.sum P.carry
 
 /-- Borrow bit exiting position `r - 1` when comparing `X` against `Y`
 (`1` iff `X[..r) > Y[..r)`). -/
@@ -1079,8 +689,8 @@ theorem BinEqIn.mono {b : ℕ} {L L' : List (Formula V)} {X Y : BinVec V b}
   fun r => hsub _ (h r)
 
 /-- Uniform constant upper bound on `tautBound k t + t * p` for all bit-level templates used below
-(`k ≤ 7`, `t ≤ 400`, `p ≤ 4`). -/
-@[expose] def bitStepConst : ℕ := 10 ^ 15
+(`k ≤ 7`, `t ≤ 1000`, `p ≤ 4`). -/
+@[expose] def bitStepConst : ℕ := 10 ^ 16
 
 /-- Helper applying `GrowsSize.addTaut` with uniform per-step constant `C * (M + 1)`. -/
 theorem grows_step_of_bound (C : ℕ) {Γ L : List (Formula V)} (hL : Frege.IsProof Γ L)
@@ -1304,10 +914,6 @@ private theorem vecSizeLe_csaC_workSize {b M : ℕ} {X Y Z : BinVec V b}
     VecSizeLe (csaC X Y Z) (workSize b M) :=
   fun r => (vecSizeLe_csaC hX hY hZ r).trans (by unfold workSize; nlinarith)
 
-private theorem vecSizeLe_zeroBin (b : ℕ) {M : ℕ} (hM : 1 ≤ M) :
-    VecSizeLe (zeroBin (V := V) b) M :=
-  fun _ => by rw [size_zeroBin]; exact hM
-
 /-- Congruence of `addBin` and `addCarryOut` under `BinEqIn`. -/
 theorem grows_addBin_congr {Γ L : List (Formula V)} (hL : Frege.IsProof Γ L)
     {b M : ℕ} {X X' Y Y' : BinVec V b} (hX : VecSizeLe X M) (hX' : VecSizeLe X' M)
@@ -1364,15 +970,14 @@ theorem grows_addBin_comm {Γ L : List (Formula V)} (hL : Frege.IsProof Γ L)
 /-- Adding `zeroBin` on the right preserves `X` and has zero carry-out. -/
 theorem grows_addBin_zero_right {Γ L : List (Formula V)} (hL : Frege.IsProof Γ L)
     {b M : ℕ} (X : BinVec V b) (hX : VecSizeLe X M) :
-    ∃ L', GrowsSize Γ L L' ((2 * b + 1) * (bitStepConst * (workSize b (max M 1) + 1))) ∧
+    ∃ L', GrowsSize Γ L L' ((2 * b + 1) * (bitStepConst * (workSize b M + 1))) ∧
       BinEqIn L' (addBin X (zeroBin b)) X ∧
       Proposition.neg (addCarryOut X (zeroBin b)) ∈ L' := by
-  have hX' : VecSizeLe X (max M 1) := vecSizeLe_mono hX (le_max_left _ _)
-  have hZ : VecSizeLe (zeroBin (V := V) b) (max M 1) := vecSizeLe_zeroBin b (le_max_right _ _)
+  have hZ : VecSizeLe (zeroBin (V := V) b) M := fun r => (one_le_size (X r)).trans (hX r)
   exact grows_carry_bits
     (fun m => Proposition.neg (addCarry X (zeroBin b) m))
     (fun r => Formula.iff (addBin X (zeroBin b) r) (X r))
-    (grows_neg_bot hL (workSize b (max M 1)))
+    (grows_neg_bot hL (workSize b M))
     fun r L₀ hL₀ _ hc => by
       obtain ⟨L₁, g₁, hc', hs'⟩ := grows_step2 hL₀
         [Proposition.neg (var (1 : Fin 2))]
@@ -1380,8 +985,8 @@ theorem grows_addBin_zero_right {Γ L : List (Formula V)} (hL : Frege.IsProof Γ
         (Formula.iff (xor3 (var 0) ⊥ (var 1)) (var 0))
         (by decide) (by decide) (by decide) (by decide)
         ![X r, addCarry X (zeroBin b) r.val]
-        (vecCons_le ((hX' r).trans le_workSize) <|
-          vecCons_le (addCarry_le_workSize hX' hZ r.isLt.le) fun i => i.elim0)
+        (vecCons_le ((hX r).trans le_workSize) <|
+          vecCons_le (addCarry_le_workSize hX hZ r.isLt.le) fun i => i.elim0)
         (by simp [hc])
       exact ⟨L₁, g₁, by simpa [addCarry, zeroBin, r.isLt] using hc', hs'⟩
 
@@ -1537,34 +1142,34 @@ theorem grows_csaPair_eq {Γ L : List (Formula V)} (hL : Frege.IsProof Γ L)
     ∃ L', GrowsSize Γ L L'
       ((14 * b + 10) * (bitStepConst * (workSize b (workSize b (workSize b M)) + 1))) ∧
       BinEqIn L' (pairVal (csaPair P Q)) (addBin (pairVal P) (pairVal Q)) := by
-  let S₁ := csaS P.1 P.2 Q.1
-  let C₁ := csaC P.1 P.2 Q.1
+  let S₁ := csaS P.sum P.carry Q.sum
+  let C₁ := csaC P.sum P.carry Q.sum
   let M₁ := workSize b M
   let M₂ := workSize b M₁
   let M₃ := workSize b M₂
   have hS₁ : VecSizeLe S₁ M₁ := vecSizeLe_csaS_workSize hP.1 hP.2 hQ.1
   have hC₁ : VecSizeLe C₁ M₁ := vecSizeLe_csaC_workSize hP.1 hP.2 hQ.1
-  have hQ₁ : VecSizeLe Q.1 M₁ := vecSizeLe_mono hQ.1 le_workSize
-  have hQ₂ : VecSizeLe Q.2 M₁ := vecSizeLe_mono hQ.2 le_workSize
-  have hQ₂' : VecSizeLe Q.2 M₂ := vecSizeLe_mono hQ₂ le_workSize
+  have hQ₁ : VecSizeLe Q.sum M₁ := vecSizeLe_mono hQ.1 le_workSize
+  have hQ₂ : VecSizeLe Q.carry M₁ := vecSizeLe_mono hQ.2 le_workSize
+  have hQ₂' : VecSizeLe Q.carry M₂ := vecSizeLe_mono hQ₂ le_workSize
   have hSC₁ : VecSizeLe (addBin S₁ C₁) M₂ := vecSizeLe_addBin_workSize hS₁ hC₁
   have hPval : VecSizeLe (pairVal P) M₁ := vecSizeLe_pairVal_workSize hP
   have hQval : VecSizeLe (pairVal Q) M₁ := vecSizeLe_pairVal_workSize hQ
-  have hPQ₁ : VecSizeLe (addBin (pairVal P) Q.1) M₂ := vecSizeLe_addBin_workSize hPval hQ₁
+  have hPQ₁ : VecSizeLe (addBin (pairVal P) Q.sum) M₂ := vecSizeLe_addBin_workSize hPval hQ₁
   have hV1 : VecSizeLe (pairVal (csaPair P Q)) M₃ :=
     vecSizeLe_addBin_workSize (vecSizeLe_csaS_workSize hS₁ hC₁ hQ₂)
       (vecSizeLe_csaC_workSize hS₁ hC₁ hQ₂)
-  have hV2 : VecSizeLe (addBin (addBin S₁ C₁) Q.2) M₃ := vecSizeLe_addBin_workSize hSC₁ hQ₂'
-  have hV3 : VecSizeLe (addBin (addBin (pairVal P) Q.1) Q.2) M₃ :=
+  have hV2 : VecSizeLe (addBin (addBin S₁ C₁) Q.carry) M₃ := vecSizeLe_addBin_workSize hSC₁ hQ₂'
+  have hV3 : VecSizeLe (addBin (addBin (pairVal P) Q.sum) Q.carry) M₃ :=
     vecSizeLe_addBin_workSize hPQ₁ hQ₂'
   have hV4 : VecSizeLe (addBin (pairVal P) (pairVal Q)) M₃ :=
     vecSizeLe_addBin_workSize (vecSizeLe_mono hPval le_workSize) (vecSizeLe_mono hQval le_workSize)
-  obtain ⟨L₁, g₁, h₁⟩ := grows_csa3_eq hL S₁ C₁ Q.2 hS₁ hC₁ hQ₂
-  obtain ⟨L₂, g₂, h₂⟩ := grows_csa3_eq g₁.proof P.1 P.2 Q.1 hP.1 hP.2 hQ.1
-  obtain ⟨L₃, g₃, hQ₂r⟩ := grows_binEq_refl g₂.proof Q.2 hQ₂
+  obtain ⟨L₁, g₁, h₁⟩ := grows_csa3_eq hL S₁ C₁ Q.carry hS₁ hC₁ hQ₂
+  obtain ⟨L₂, g₂, h₂⟩ := grows_csa3_eq g₁.proof P.sum P.carry Q.sum hP.1 hP.2 hQ.1
+  obtain ⟨L₃, g₃, hQ₂r⟩ := grows_binEq_refl g₂.proof Q.carry hQ₂
   obtain ⟨L₄, g₄, h₄, -⟩ := grows_addBin_congr g₃.proof hSC₁ hPQ₁ hQ₂' hQ₂'
     (h₂.mono g₃.subset) hQ₂r
-  obtain ⟨L₅, g₅, h₅⟩ := grows_addBin_assoc g₄.proof (pairVal P) Q.1 Q.2 hPval hQ₁ hQ₂
+  obtain ⟨L₅, g₅, h₅⟩ := grows_addBin_assoc g₄.proof (pairVal P) Q.sum Q.carry hPval hQ₁ hQ₂
   obtain ⟨L₆, g₆, h₆⟩ := grows_binEq_trans g₅.proof hV1 hV2 hV3
     (h₁.mono fun _ h => g₅.subset _ (g₄.subset _ (g₃.subset _ (g₂.subset _ h))))
     (h₄.mono g₅.subset)
@@ -1639,7 +1244,7 @@ theorem grows_addBin_four_swap {Γ L : List (Formula V)} (hL : Frege.IsProof Γ 
 /-! ### Comparison laws (`congr`, `refl`, `zero_left`, `trans`, `add_left`, `add`) -/
 
 /-- One-bit borrow-step template formula `(x ∧ ¬y) ∨ (bPrev ∧ (x ↔ y))`. -/
-@[expose] def borrowStepF {U : Type*} (x y bPrev : Formula U) : Formula U :=
+private def borrowStepF {U : Type*} (x y bPrev : Formula U) : Formula U :=
   .or (.and x (Proposition.neg y)) (.and bPrev (Formula.iff x y))
 
 /-- Congruence of `leBin` under `BinEqIn`. -/
@@ -1691,18 +1296,17 @@ theorem grows_leBin_refl {Γ L : List (Formula V)} (hL : Frege.IsProof Γ L)
 /-- `zeroBin ≤ X` for every `X`. -/
 theorem grows_leBin_zero_left {Γ L : List (Formula V)} (hL : Frege.IsProof Γ L)
     {b M : ℕ} (X : BinVec V b) (hX : VecSizeLe X M) :
-    ∃ L', GrowsSize Γ L L' ((b + 1) * (bitStepConst * (workSize b (max M 1) + 1))) ∧
+    ∃ L', GrowsSize Γ L L' ((b + 1) * (bitStepConst * (workSize b M + 1))) ∧
       leBin (zeroBin b) X ∈ L' := by
-  have hX' : VecSizeLe X (max M 1) := vecSizeLe_mono hX (le_max_left _ _)
-  have hZ : VecSizeLe (zeroBin (V := V) b) (max M 1) := vecSizeLe_zeroBin b (le_max_right _ _)
+  have hZ : VecSizeLe (zeroBin (V := V) b) M := fun r => (one_le_size (X r)).trans (hX r)
   exact grows_inv_chain (fun m => Proposition.neg (borrow (zeroBin b) X m))
-    (grows_neg_bot hL (workSize b (max M 1)))
+    (grows_neg_bot hL (workSize b M))
     fun r L₀ hL₀ _ hb₁ => by
       obtain ⟨L₂, g₂, hb₂⟩ := grows_step hL₀ [Proposition.neg (var (1 : Fin 2))]
         (Proposition.neg (borrowStepF ⊥ (var 0) (var 1))) (by decide) (by decide)
         ![X r, borrow (zeroBin b) X r.val]
-        (vecCons_le ((hX' r).trans le_workSize) <|
-          vecCons_le (borrow_le_workSize hZ hX' r.isLt.le) fun i => i.elim0)
+        (vecCons_le ((hX r).trans le_workSize) <|
+          vecCons_le (borrow_le_workSize hZ hX r.isLt.le) fun i => i.elim0)
         (by simp [hb₁])
       exact ⟨L₂, g₂, by simpa [borrow, zeroBin, r.isLt, borrowStepF] using hb₂⟩
 
@@ -1850,19 +1454,37 @@ theorem grows_leBin_add {Γ L : List (Formula V)} (hL : Frege.IsProof Γ L)
     (g₅.mono (by rw [one_mul])) hM12) g₆ hM12) g₇ le_rfl) g₈ le_rfl) g₉ le_rfl
   exact ⟨L₉, g.mono (Nat.mul_le_mul_right _ (by omega)), hleXY_X'Y', g₉.subset _ hnoXY⟩
 
-/-! ### Exact constant arithmetic on `constBin` (compiled via 0-atom tautologies) -/
+/-! ### Boolean valuation semantics and exact constant arithmetic on `constBin` -/
 
-private theorem eval_constBin (b k : ℕ) (r : Fin b) (σ : Fin 0 → Bool) :
-    (constBin (V := Fin 0) b k r).eval σ = k.testBit r.val := by
+theorem ofBits_eval_zeroBin (b : ℕ) (σ : V → Bool) :
+    Nat.ofBits (fun r => (zeroBin (V := V) b r).eval σ) = 0 := by
+  refine Nat.eq_of_testBit_eq fun i => ?_
+  rw [Nat.testBit_ofBits]
+  split_ifs <;> simp [zeroBin]
+
+theorem eval_constBin (b k : ℕ) (r : Fin b) (σ : V → Bool) :
+    (constBin (V := V) b k r).eval σ = k.testBit r.val := by
   dsimp only [constBin]
   split_ifs with h
   · rw [h]; rfl
   · simp [h]
 
-private theorem subst_constBin {b k : ℕ} (r : Fin b) :
-    Proposition.subst (Atom' := V) Fin.elim0 (constBin (V := Fin 0) b k r) = constBin b k r := by
-  dsimp only [constBin]
-  split_ifs <;> rfl
+theorem ofBits_eval_constBin (b k : ℕ) (σ : V → Bool) :
+    Nat.ofBits (fun r => (constBin (V := V) b k r).eval σ) = k % 2 ^ b := by
+  refine Nat.eq_of_testBit_eq fun i => ?_
+  rw [Nat.testBit_ofBits, Nat.testBit_mod_two_pow]
+  by_cases hi : i < b
+  · simp [hi, eval_constBin]
+  · simp [hi]
+
+theorem ofBits_eval_bitToBin {b : ℕ} (hb : 0 < b) (A : Formula V) (σ : V → Bool) :
+    Nat.ofBits (fun r => (bitToBin b A r).eval σ) = (A.eval σ).toNat := by
+  refine Nat.eq_of_testBit_eq fun i => ?_
+  rw [Nat.testBit_ofBits]
+  cases i with
+  | zero => cases h : A.eval σ <;> simp [hb, bitToBin, h]
+  | succ n =>
+    cases A.eval σ <;> simp [bitToBin, Nat.testBit_succ]
 
 private theorem mod_two_pow_succ_eq (k m : ℕ) :
     k % 2 ^ (m + 1) = k % 2 ^ m + if k.testBit m then 2 ^ m else 0 := by
@@ -1887,38 +1509,22 @@ private theorem mod_two_pow_succ_eq (k m : ℕ) :
     conv_lhs => rw [hk]
     rw [Nat.mul_add_mod, Nat.mod_eq_of_lt (by omega)]
 
-private theorem subst_addCarry_constBin {b k₁ k₂ : ℕ} :
-    ∀ m, Proposition.subst (Atom' := V) Fin.elim0
-        (addCarry (constBin (V := Fin 0) b k₁) (constBin b k₂) m)
-      = addCarry (constBin b k₁) (constBin b k₂) m
-  | 0 => rfl
-  | m + 1 => by
-    dsimp only [addCarry]
-    split_ifs with h
-    · simp only [subst_maj3, subst_constBin, subst_addCarry_constBin m]
-    · rfl
-
-private theorem subst_borrow_constBin {b k₁ k₂ : ℕ} :
-    ∀ m, Proposition.subst (Atom' := V) Fin.elim0
-        (borrow (constBin (V := Fin 0) b k₁) (constBin b k₂) m)
-      = borrow (constBin b k₁) (constBin b k₂) m
-  | 0 => rfl
-  | m + 1 => by
-    dsimp only [borrow]
-    split_ifs with h
-    · simp only [subst_or, subst_and, subst_neg, subst_iff,
-        subst_constBin, subst_borrow_constBin m]
-    · rfl
-
-private theorem eval_addCarry_constBin (b k₁ k₂ : ℕ) (σ : Fin 0 → Bool) :
-    ∀ m ≤ b, (addCarry (constBin (V := Fin 0) b k₁) (constBin b k₂) m).eval σ =
-      decide (2 ^ m ≤ k₁ % 2 ^ m + k₂ % 2 ^ m)
+/-- Exact Boolean semantics of `addCarry X Y m`: carry into position `m` equals overflow of the
+low `m` bits of `X` and `Y`. -/
+theorem eval_addCarry {b : ℕ} (X Y : BinVec V b) (σ : V → Bool) :
+    ∀ m ≤ b, (addCarry X Y m).eval σ =
+      decide (2 ^ m ≤ Nat.ofBits (fun r => (X r).eval σ) % 2 ^ m +
+        Nat.ofBits (fun r => (Y r).eval σ) % 2 ^ m)
   | 0, _ => by simp [addCarry, Nat.mod_one]
   | m + 1, hm => by
-    have ih := eval_addCarry_constBin b k₁ k₂ σ m (by omega)
+    have ih := eval_addCarry X Y σ m (by omega)
     have hlt : m < b := by omega
+    set k₁ := Nat.ofBits fun r => (X r).eval σ
+    set k₂ := Nat.ofBits fun r => (Y r).eval σ
+    have hb₁ : (X ⟨m, hlt⟩).eval σ = k₁.testBit m := by simp [k₁, hlt]
+    have hb₂ : (Y ⟨m, hlt⟩).eval σ = k₂.testBit m := by simp [k₂, hlt]
     dsimp only [addCarry]
-    rw [dite_eq_left_of_eq_true (eq_true hlt), eval_maj3, eval_constBin, eval_constBin, ih]
+    rw [dite_eq_left_of_eq_true (eq_true hlt), eval_maj3, hb₁, hb₂, ih]
     have hm1 := mod_two_pow_succ_eq k₁ m
     have hm2 := mod_two_pow_succ_eq k₂ m
     have hpow : 2 ^ (m + 1) = 2 ^ m + 2 ^ m := by rw [pow_succ]; ring
@@ -1928,11 +1534,25 @@ private theorem eval_addCarry_constBin (b k₁ k₂ : ℕ) (σ : Fin 0 → Bool)
       by_cases hc : 2 ^ m ≤ k₁ % 2 ^ m + k₂ % 2 ^ m <;>
       simp_all <;> omega
 
-private theorem eval_addBin_constBin (b k₁ k₂ : ℕ) (r : Fin b) (σ : Fin 0 → Bool) :
-    (addBin (constBin (V := Fin 0) b k₁) (constBin b k₂) r).eval σ = (k₁ + k₂).testBit r.val := by
-  rw [addBin, eval_xor3, eval_constBin, eval_constBin,
-      eval_addCarry_constBin b k₁ k₂ σ r.val r.isLt.le]
-  rw [Nat.testBit_eq_decide_div_mod_eq, Nat.testBit_eq_decide_div_mod_eq,
+/-- Exact Boolean semantics of `addCarryOut X Y`: `true` iff the `b`-bit sum of `X` and `Y`
+reaches or exceeds `2 ^ b`. -/
+theorem eval_addCarryOut {b : ℕ} (X Y : BinVec V b) (σ : V → Bool) :
+    (addCarryOut X Y).eval σ =
+      decide (2 ^ b ≤ Nat.ofBits (fun r => (X r).eval σ) +
+        Nat.ofBits (fun r => (Y r).eval σ)) := by
+  rw [addCarryOut, eval_addCarry X Y σ b le_rfl,
+    Nat.mod_eq_of_lt (Nat.ofBits_lt_two_pow _), Nat.mod_eq_of_lt (Nat.ofBits_lt_two_pow _)]
+
+/-- Bitwise Boolean semantics of `addBin X Y`. -/
+theorem eval_addBin {b : ℕ} (X Y : BinVec V b) (r : Fin b) (σ : V → Bool) :
+    (addBin X Y r).eval σ =
+      (Nat.ofBits (fun i => (X i).eval σ) + Nat.ofBits (fun i => (Y i).eval σ)).testBit r.val := by
+  rw [addBin, eval_xor3, eval_addCarry X Y σ r.val r.isLt.le]
+  set k₁ := Nat.ofBits fun i => (X i).eval σ
+  set k₂ := Nat.ofBits fun i => (Y i).eval σ
+  have hb₁ : (X r).eval σ = k₁.testBit r.val := by simp [k₁]
+  have hb₂ : (Y r).eval σ = k₂.testBit r.val := by simp [k₂]
+  rw [hb₁, hb₂, Nat.testBit_eq_decide_div_mod_eq, Nat.testBit_eq_decide_div_mod_eq,
       Nat.testBit_eq_decide_div_mod_eq]
   have h1 := Nat.div_add_mod k₁ (2 ^ r.val)
   have h2 := Nat.div_add_mod k₂ (2 ^ r.val)
@@ -1961,17 +1581,34 @@ private theorem eval_addBin_constBin (b k₁ k₂ : ℕ) (r : Fin b) (σ : Fin 0
     rcases Nat.mod_two_eq_zero_or_one (k₂ / 2 ^ r.val) with hb | hb <;>
     simp [hc, ha, hb, Nat.add_mod]
 
-private theorem eval_borrow_constBin (b k₁ k₂ : ℕ) (σ : Fin 0 → Bool) :
-    ∀ m ≤ b, (borrow (constBin (V := Fin 0) b k₁) (constBin b k₂) m).eval σ =
-      decide (k₂ % 2 ^ m < k₁ % 2 ^ m)
+/-- Exact unsigned integer semantics of `addBin X Y` modulo `2 ^ b`. -/
+theorem ofBits_eval_addBin {b : ℕ} (X Y : BinVec V b) (σ : V → Bool) :
+    Nat.ofBits (fun r => (addBin X Y r).eval σ) =
+      (Nat.ofBits (fun r => (X r).eval σ) + Nat.ofBits (fun r => (Y r).eval σ)) % 2 ^ b := by
+  refine Nat.eq_of_testBit_eq fun i => ?_
+  rw [Nat.testBit_ofBits, Nat.testBit_mod_two_pow]
+  by_cases hi : i < b
+  · simp [hi, eval_addBin]
+  · simp [hi]
+
+/-- Exact Boolean semantics of `borrow X Y m`: `true` iff the low `m` bits of `Y` are strictly
+less than the low `m` bits of `X`. -/
+theorem eval_borrow {b : ℕ} (X Y : BinVec V b) (σ : V → Bool) :
+    ∀ m ≤ b, (borrow X Y m).eval σ =
+      decide (Nat.ofBits (fun r => (Y r).eval σ) % 2 ^ m <
+        Nat.ofBits (fun r => (X r).eval σ) % 2 ^ m)
   | 0, _ => by simp [borrow, Nat.mod_one]
   | m + 1, hm => by
-    have ih := eval_borrow_constBin b k₁ k₂ σ m (by omega)
+    have ih := eval_borrow X Y σ m (by omega)
     have hlt : m < b := by omega
+    set k₁ := Nat.ofBits fun r => (X r).eval σ
+    set k₂ := Nat.ofBits fun r => (Y r).eval σ
+    have hb₁ : (X ⟨m, hlt⟩).eval σ = k₁.testBit m := by simp [k₁, hlt]
+    have hb₂ : (Y ⟨m, hlt⟩).eval σ = k₂.testBit m := by simp [k₂, hlt]
     dsimp only [borrow]
     rw [dite_eq_left_of_eq_true (eq_true hlt)]
     simp only [Proposition.eval_or_bool, Proposition.eval_and_bool, Proposition.eval_imp_bool,
-      Proposition.eval_bot_bool, Formula.eval_iff, eval_constBin, ih]
+      Proposition.eval_bot_bool, Formula.eval_iff, hb₁, hb₂, ih]
     have hm1 := mod_two_pow_succ_eq k₁ m
     have hm2 := mod_two_pow_succ_eq k₂ m
     have hr1 : k₁ % 2 ^ m < 2 ^ m := Nat.mod_lt _ (Nat.two_pow_pos _)
@@ -1979,6 +1616,125 @@ private theorem eval_borrow_constBin (b k₁ k₂ : ℕ) (σ : Fin 0 → Bool) :
     cases h1 : k₁.testBit m <;> cases h2 : k₂.testBit m <;>
       by_cases hc : k₂ % 2 ^ m < k₁ % 2 ^ m <;>
       simp_all <;> omega
+
+/-- Exact Boolean semantics of `leBin X Y`: `true` iff the unsigned value of `X` is at most that
+of `Y`. -/
+theorem eval_leBin {b : ℕ} (X Y : BinVec V b) (σ : V → Bool) :
+    (leBin X Y).eval σ =
+      decide (Nat.ofBits (fun r => (X r).eval σ) ≤ Nat.ofBits (fun r => (Y r).eval σ)) := by
+  simp only [leBin, Proposition.eval_imp_bool, Proposition.eval_bot_bool, Bool.or_false,
+    eval_borrow X Y σ b le_rfl, Nat.mod_eq_of_lt (Nat.ofBits_lt_two_pow _)]
+  by_cases h : Nat.ofBits (fun r => (X r).eval σ) ≤ Nat.ofBits (fun r => (Y r).eval σ)
+  · simp [h, Nat.not_lt.2 h]
+  · simp [h, Nat.lt_of_not_ge h]
+
+private theorem exists_vecSizeLe {b : ℕ} (X : BinVec V b) : ∃ M, VecSizeLe X M :=
+  ⟨((List.finRange b).map fun r => (X r).size).sum, fun r =>
+    List.single_le_sum (fun _ _ => Nat.zero_le _) _
+      (List.mem_map.2 ⟨r, List.mem_finRange r, rfl⟩)⟩
+
+/-- Exact modular addition semantics of the 4-to-2 carry-save reducer `csaPair`. -/
+theorem ofBits_eval_pairVal_csaPair {b : ℕ} (P Q : BinPair V b) (σ : V → Bool) :
+    Nat.ofBits (fun r => (pairVal (csaPair P Q) r).eval σ) =
+      (Nat.ofBits (fun r => (pairVal P r).eval σ) +
+        Nat.ofBits (fun r => (pairVal Q r).eval σ)) % 2 ^ b := by
+  obtain ⟨M₁, hP1⟩ := exists_vecSizeLe P.sum
+  obtain ⟨M₂, hP2⟩ := exists_vecSizeLe P.carry
+  obtain ⟨M₃, hQ1⟩ := exists_vecSizeLe Q.sum
+  obtain ⟨M₄, hQ2⟩ := exists_vecSizeLe Q.carry
+  obtain ⟨L', g, hEq⟩ := grows_csaPair_eq (Γ := []) Frege.IsProof.nil P Q
+    ⟨vecSizeLe_mono hP1 (by omega : M₁ ≤ max (max M₁ M₂) (max M₃ M₄)),
+     vecSizeLe_mono hP2 (by omega : M₂ ≤ max (max M₁ M₂) (max M₃ M₄))⟩
+    ⟨vecSizeLe_mono hQ1 (by omega : M₃ ≤ max (max M₁ M₂) (max M₃ M₄)),
+     vecSizeLe_mono hQ2 (by omega : M₄ ≤ max (max M₁ M₂) (max M₃ M₄))⟩
+  have hbits : (fun r => (pairVal (csaPair P Q) r).eval σ) =
+      fun r => (addBin (pairVal P) (pairVal Q) r).eval σ := by
+    funext r
+    have hv := g.proof.eval (σ := σ) (by simp) _ (hEq r)
+    simpa [Formula.eval_iff] using hv
+  rw [hbits, ofBits_eval_addBin]
+
+/-- Exact modular sum semantics of a balanced carry-save tree `csaTreePairs`. -/
+theorem ofBits_eval_pairVal_csaTreePairs {b : ℕ} (σ : V → Bool) :
+    ∀ Ps : List (BinPair V b),
+      Nat.ofBits (fun r => (pairVal (csaTreePairs b Ps) r).eval σ) =
+        (Ps.map fun P => Nat.ofBits (fun r => (pairVal P r).eval σ)).sum % 2 ^ b
+  | [] => by
+    simp [csaTreePairs, pairVal, ofBits_eval_addBin, ofBits_eval_zeroBin]
+  | [P] => by
+    simp [csaTreePairs, Nat.mod_eq_of_lt (Nat.ofBits_lt_two_pow _)]
+  | P :: Q :: Ps => by
+    let all := P :: Q :: Ps
+    let h := all.length / 2
+    have hlt₁ : (all.take h).length < all.length := by
+      simp only [List.length_take, all, List.length_cons, h]; omega
+    have hlt₂ : (all.drop h).length < all.length := by
+      simp only [List.length_drop, all, List.length_cons, h]; omega
+    have ih₁ := ofBits_eval_pairVal_csaTreePairs σ (all.take h)
+    have ih₂ := ofBits_eval_pairVal_csaTreePairs σ (all.drop h)
+    have hsplit : (all.map fun X => Nat.ofBits (fun r => (pairVal X r).eval σ)).sum =
+        ((all.take h).map fun X => Nat.ofBits (fun r => (pairVal X r).eval σ)).sum +
+        ((all.drop h).map fun X => Nat.ofBits (fun r => (pairVal X r).eval σ)).sum := by
+      rw [← List.sum_append, ← List.map_append, List.take_append_drop]
+    conv_lhs => rw [csaTreePairs]
+    dsimp only
+    rw [ofBits_eval_pairVal_csaPair, ih₁, ih₂, ← Nat.add_mod, ← hsplit]
+termination_by Ps => Ps.length
+decreasing_by
+  · exact hlt₁
+  · exact hlt₂
+
+/-- Exact Hamming-weight counting semantics of `csaTree`: for `0 < b`, `pairVal (csaTree b As)`
+evaluates to the number of true formulas in `As` modulo `2 ^ b`. -/
+theorem ofBits_eval_pairVal_csaTree {b : ℕ} (hb : 0 < b) (As : List (Formula V)) (σ : V → Bool) :
+    Nat.ofBits (fun r => (pairVal (csaTree b As) r).eval σ) =
+      (As.countP fun a => a.eval σ) % 2 ^ b := by
+  rw [csaTree, ofBits_eval_pairVal_csaTreePairs, List.map_map]
+  have hleaf (a : Formula V) :
+      Nat.ofBits (fun r => (pairVal ⟨bitToBin b a, zeroBin b⟩ r).eval σ) = (a.eval σ).toNat := by
+    have hlt : (a.eval σ).toNat < 2 ^ b := by
+      have h2 : 2 ≤ 2 ^ b := by
+        calc 2 = 2 ^ 1 := by simp
+          _ ≤ 2 ^ b := Nat.pow_le_pow_right (by omega) hb
+      cases a.eval σ <;> simp
+      omega
+    rw [pairVal, ofBits_eval_addBin, ofBits_eval_bitToBin hb, ofBits_eval_zeroBin, add_zero,
+      Nat.mod_eq_of_lt hlt]
+  have hsum : (As.map fun a => (a.eval σ).toNat).sum = As.countP fun a => a.eval σ := by
+    induction As with
+    | nil => rfl
+    | cons a xs ih =>
+      simp only [List.map_cons, List.sum_cons, List.countP_cons, ih]
+      cases a.eval σ <;> simp [Nat.add_comm]
+  simp only [Function.comp_def, hleaf, hsum]
+
+private theorem subst_constBin {b k : ℕ} (r : Fin b) :
+    Proposition.subst (Atom' := V) Fin.elim0 (constBin (V := Fin 0) b k r) = constBin b k r := by
+  dsimp only [constBin]
+  split_ifs <;> rfl
+
+private theorem subst_addCarry_constBin {b k₁ k₂ : ℕ} :
+    ∀ m, Proposition.subst (Atom' := V) Fin.elim0
+        (addCarry (constBin (V := Fin 0) b k₁) (constBin b k₂) m)
+      = addCarry (constBin b k₁) (constBin b k₂) m
+  | 0 => rfl
+  | m + 1 => by
+    dsimp only [addCarry]
+    split_ifs with h
+    · simp only [subst_maj3, subst_constBin, subst_addCarry_constBin m]
+    · rfl
+
+private theorem subst_borrow_constBin {b k₁ k₂ : ℕ} :
+    ∀ m, Proposition.subst (Atom' := V) Fin.elim0
+        (borrow (constBin (V := Fin 0) b k₁) (constBin b k₂) m)
+      = borrow (constBin b k₁) (constBin b k₂) m
+  | 0 => rfl
+  | m + 1 => by
+    dsimp only [borrow]
+    split_ifs with h
+    · simp only [subst_or, subst_and, subst_neg, subst_iff,
+        subst_constBin, subst_borrow_constBin m]
+    · rfl
 
 private theorem grows_closed_taut {Γ L : List (Formula V)} (hL : Frege.IsProof Γ L)
     {S : ℕ} (φ : Formula (Fin 0)) (ψ : Formula V)
@@ -1989,10 +1745,7 @@ private theorem grows_closed_taut {Γ L : List (Formula V)} (hL : Frege.IsProof 
     (derivesIn_tautSubst φ heval (V := V) Fin.elim0 (M := 0) (fun i => i.elim0))
   have hmono : tautBound 0 φ.size ≤ tautBound 0 S := by
     unfold tautBound
-    have hsq : (0 + φ.size + 3) ^ 2 ≤ (0 + S + 3) ^ 2 := Nat.pow_le_pow_left (by omega) 2
-    have hm : φ.size * (6000 * (0 + φ.size + 3) ^ 2) ≤ S * (6000 * (0 + S + 3) ^ 2) :=
-      Nat.mul_le_mul hsz (Nat.mul_le_mul_left _ hsq)
-    omega
+    exact Nat.mul_le_mul (Nat.mul_le_mul_left _ (by omega)) (by omega)
   exact ⟨L', g'.mono (by simpa using hmono), hsubst ▸ h'⟩
 
 /-- Exact constant addition in Frege: for `k₁ + k₂ < 2^b`, derive
@@ -2006,7 +1759,7 @@ theorem grows_constBin_add {Γ L : List (Formula V)} (hL : Frege.IsProof Γ L)
     (Proposition.neg (addCarryOut (constBin (V := Fin 0) b k₁) (constBin b k₂)))
     (Proposition.neg (addCarryOut (constBin b k₁) (constBin b k₂)))
     (fun σ => by
-      simp [addCarryOut, eval_addCarry_constBin b k₁ k₂ σ b le_rfl,
+      simp [eval_addCarryOut, ofBits_eval_constBin,
         Nat.mod_eq_of_lt (by omega : k₁ < 2 ^ b), Nat.mod_eq_of_lt (by omega : k₂ < 2 ^ b),
         Nat.not_le.2 hsum])
     (by
@@ -2021,7 +1774,11 @@ theorem grows_constBin_add {Γ L : List (Formula V)} (hL : Frege.IsProof Γ L)
       (Formula.iff (addBin (constBin (V := Fin 0) b k₁) (constBin b k₂) r)
         (constBin b (k₁ + k₂) r))
       (Formula.iff (addBin (constBin b k₁) (constBin b k₂) r) (constBin b (k₁ + k₂) r))
-      (fun _ => by simp [eval_addBin_constBin, eval_constBin])
+      (fun σ => by
+        rw [Formula.eval_iff, eval_addBin, ofBits_eval_constBin, ofBits_eval_constBin,
+          eval_constBin, Nat.mod_eq_of_lt (by omega : k₁ < 2 ^ b),
+          Nat.mod_eq_of_lt (by omega : k₂ < 2 ^ b)]
+        simp)
       (by
         have ha := vecSizeLe_addBin (X := constBin (V := Fin 0) b k₁) (Y := constBin b k₂)
           (size_constBin_le b k₁) (size_constBin_le b k₂) r
@@ -2040,8 +1797,8 @@ theorem grows_not_leBin_constBin {Γ L : List (Formula V)} (hL : Frege.IsProof �
     (Proposition.neg (leBin (constBin (V := Fin 0) b k₁) (constBin b k₂)))
     (Proposition.neg (leBin (constBin b k₁) (constBin b k₂)))
     (fun σ => by
-      simp [leBin, eval_borrow_constBin b k₁ k₂ σ b le_rfl,
-        Nat.mod_eq_of_lt hk₁, Nat.mod_eq_of_lt (hlt.trans hk₁), hlt])
+      simp [eval_leBin, ofBits_eval_constBin, Nat.mod_eq_of_lt hk₁,
+        Nat.mod_eq_of_lt (hlt.trans hk₁), Nat.not_le.2 hlt])
     (by
       have hb := size_leBin_le (X := constBin (V := Fin 0) b k₁) (Y := constBin b k₂)
         (size_constBin_le b k₁) (size_constBin_le b k₂)
