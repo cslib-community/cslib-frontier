@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Bivariate
+import CslibFrontier.Crypto.Game.Eval
 
 /-!
 # Concrete Security Games and Attacks for Symmetric Bivariate Shamir Sharing
@@ -202,8 +203,7 @@ theorem advantage_symBivarReconstruct [∀ n, DecidableEq (F n)]
       (symBivarViewGame params T s₁ (symBivarReconstructDistinguisher params T s₀) n) = 1 := by
   rw [symBivarViewGame_reconstruct_eq_pure params T s₀ s₀ hT,
     symBivarViewGame_reconstruct_eq_pure params T s₀ s₁ hT,
-    decide_eq_true rfl, decide_eq_false hne.symm]
-  simp [Game.advantage, Game.succProbability]
+    decide_eq_true rfl, decide_eq_false hne.symm, Game.advantage_pure_of_ne Bool.false_ne_true.symm]
 
 end PrivacyGames
 
@@ -284,13 +284,10 @@ theorem bivarConsistency_succWithin {Resource : Type*}
       rw [hProw, _root_.Lagrange.eq_interpolate ((params n).point_injective.injOn) hg_lt]
       exact (_root_.Lagrange.interpolate_eq_of_values_eq_on _ _ hagree).symm
     exact hfail ⟨P, ⟨hP, hg_eq⟩, fun Q hQ => huniq Q hQ.1⟩
-  have hmap : bivarConsistencyGame params H A n = PMF.pure false := by
-    change PMF.map (bivarConsistencyWin (params n) (H n) true) (ProbComp.eval (A n)) =
-      PMF.pure false
-    rw [show bivarConsistencyWin (params n) (H n) true = Function.const _ false from funext hfalse,
-      PMF.map_const]
-  rw [hmap]
-  simp [Game.succProbability]
+  refine (Game.succProbability_eq_zero_iff.mpr ?_).le
+  change PMF.map (bivarConsistencyWin (params n) (H n) true) (ProbComp.eval (A n)) = PMF.pure false
+  rw [show bivarConsistencyWin (params n) (H n) true = Function.const _ false from funext hfalse,
+    PMF.map_const]
 
 /-- Consistency game with the degree-`≤ t` check on `attempt.claimedRow` omitted. -/
 @[expose] noncomputable def bivarUncheckedDegreeGame (params : ∀ n, Params (F n) (Party n))
@@ -326,12 +323,9 @@ theorem succProbability_bivarUncheckedDegree
       have hdeg := P.natDegree_rowPoly_le ((params n).point (k n))
       rw [hProw, _root_.Lagrange.natDegree_nodal] at hdeg
       omega
-  have hgame : bivarUncheckedDegreeGame params H (bivarUncheckedDegreeAttacker params H k) n =
-      PMF.pure true := by
-    dsimp only [bivarUncheckedDegreeGame, bivarUncheckedDegreeAttacker]
-    rw [ProbComp.eval_pure, PMF.pure_map, heval_true]
-  rw [hgame]
-  simp [Game.succProbability]
+  rw [Game.succProbability_eq_one_iff]
+  dsimp only [bivarUncheckedDegreeGame, bivarUncheckedDegreeAttacker]
+  rw [ProbComp.eval_pure, PMF.pure_map, heval_true]
 
 /-- Adversary outputting two symmetric bivariate polynomials to test global binding on `H`. -/
 abbrev BivarEquivocationAdversary (params : ∀ n, Params (F n) (Party n)) :=
@@ -376,12 +370,10 @@ theorem bivarGlobalBinding_succWithin {Resource : Type*}
     have h1 : P₁ = P := huniq P₁ fun _ _ => rfl
     have h2 : P₂ = P := huniq P₂ fun i hi => (hagree i hi).symm
     exact hne (by rw [h1, h2])
-  have hmap : bivarEquivocationGame params H A n = PMF.pure false := by
-    change PMF.map (bivarEquivocationWin (params n) (H n)) (ProbComp.eval (A n)) = PMF.pure false
-    rw [show bivarEquivocationWin (params n) (H n) = Function.const _ false from funext hfalse,
-      PMF.map_const]
-  rw [hmap]
-  simp [Game.succProbability]
+  refine (Game.succProbability_eq_zero_iff.mpr ?_).le
+  change PMF.map (bivarEquivocationWin (params n) (H n)) (ProbComp.eval (A n)) = PMF.pure false
+  rw [show bivarEquivocationWin (params n) (H n) = Function.const _ false from funext hfalse,
+    PMF.map_const]
 
 /-- Explicit small-set equivocation attacker returning `(0, vanishSym (params n) (H n))`. -/
 @[expose] noncomputable def bivarSmallSetEquivocationAttacker (params : ∀ n, Params (F n) (Party n))
@@ -405,13 +397,9 @@ theorem succProbability_bivarEquivocation_smallSet
     · rw [rowPoly_zero, rowPoly_vanishSym (params n) hH hi]
     · rw [secret_zero, secret_vanishSym]
       exact zero_ne_one
-  have hgame :
-      bivarEquivocationGame params H (bivarSmallSetEquivocationAttacker params H) n =
-        PMF.pure true := by
-    dsimp only [bivarEquivocationGame, bivarSmallSetEquivocationAttacker]
-    rw [ProbComp.eval_pure, PMF.pure_map, heval_true]
-  rw [hgame]
-  simp [Game.succProbability]
+  rw [Game.succProbability_eq_one_iff]
+  dsimp only [bivarEquivocationGame, bivarSmallSetEquivocationAttacker]
+  rw [ProbComp.eval_pure, PMF.pure_map, heval_true]
 
 end ConsistencyGames
 

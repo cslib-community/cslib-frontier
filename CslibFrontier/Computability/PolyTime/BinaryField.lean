@@ -11,12 +11,9 @@ public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryFieldTable
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ZModLinAlg
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
@@ -79,7 +76,7 @@ theorem computableInPolyTime_modMulBits :
       (encProd encBits (encProd encBits encBits)) (encProd encBits encBits) := by
     fun_prop
   have h := (foldlWith_spec (encA := encBool) (encL := encBits) (par := Prod.fst)
-    (list := fun p => p.2.2) (step := modStep) (fst _ _) (by fun_prop) hinit hstep
+    (list := fun p => p.2.2) (step := modStep) (by polytime) (by polytime) hinit hstep
     (fun p _ state => state.1.length ≤ max p.1.length p.2.1.length ∧
       state.2.length ≤ p.1.length - 1)
     (fun p => by simp) (fun p _ state value _ h => by
@@ -164,7 +161,8 @@ theorem computableInPolyTime_fieldMul' {α : Type} {input : α ↪ List Bool}
     (ha : ComputableInPolyTime a input encBits)
     (hb : ComputableInPolyTime b input encBits) :
     ComputableInPolyTime (fun x => fieldMul (tab x) (a x) (b x)) input encBits := by
-  simpa only [Function.comp_def] using computableInPolyTime_fieldMul.comp (htab.prod (ha.prod hb))
+  have _ := computableInPolyTime_fieldMul
+  polytime
 
 theorem length_fieldMul (tab : List (List (List Bool))) (a b : List Bool) :
     (fieldMul tab a b).length = tab.length := by
@@ -193,15 +191,14 @@ theorem computableInPolyTime_fieldTable {α : Type} {input : α ↪ List Bool} {
     (hk : ComputableInPolyTime k input encUnary)
     (hsize : PolyBounded (fun a => (input a).length) (fun a => 2 ^ k a)) :
     ComputableInPolyTime (fun a => fieldTable (k a)) input encTable := by
-  have hq : ComputableInPolyTime (fun a => 2 ^ k a) input encUnary := by
+  have _ : ComputableInPolyTime (fun a => 2 ^ k a) input encUnary := by
     simpa only [Function.comp_def, BitString.length_enumList] using
       (length_list encBits).comp (bitsEnumList_of_polyBounded hk hsize)
-  have hbound : ComputableInPolyTime (fun a => 2 ^ (k a + 1)) input encUnary := by
-    simpa only [pow_succ, Function.comp_def] using unary_mul.comp (hq.prod (const 2))
-  have hmod := computableInPolyTime_bits_unary.comp
-    (computableInPolyTime_leastIrreducibleCode.comp (hbound.prod hk))
-  simpa only [fieldTable, modulusBits, Function.comp_def] using
-    computableInPolyTime_powerMulTable.comp hmod
+  have _ : ComputableInPolyTime (fun a => 2 ^ (k a + 1)) input encUnary := by
+    simp only [pow_succ]
+    polytime
+  have _ := computableInPolyTime_bits_unary
+  polytime [fieldTable, modulusBits]
 
 /-- Coordinate powering is polynomial-time in the unary exponent, input word and table. -/
 theorem powerWord_polyTime {α : Type} {encIn : α ↪ List Bool}
@@ -211,11 +208,8 @@ theorem powerWord_polyTime {α : Type} {encIn : α ↪ List Bool}
     (hi : ComputableInPolyTime i encIn encUnary) :
     ComputableInPolyTime (fun a => powerWord (tab a) (x a) (i a)) encIn encBits := by
   unfold powerWord
-  refine iterateWithInput_of_bounded_growth hi (const [true]) ?_
-    ⟨((length_list (encList encBits)).comp htab).polyBounded, fun a z => ?_⟩
-  · exact computableInPolyTime_fieldMul' (htab.comp (fst _ _)) (snd _ _)
-      (hx.comp (fst _ _))
-  · simp [length_fieldMul]
+  refine iterateWithInput_of_bounded_growth hi (const [true]) (by polytime)
+    ⟨((length_list (encList encBits)).comp htab).polyBounded, fun a z => by simp [length_fieldMul]⟩
 
 /-- Square-and-multiply is polynomial time in the table, coordinate word, and binary exponent.
 The storage bound holds for arbitrary supplied tables and words. -/
@@ -227,15 +221,10 @@ theorem powerWordBinary_polyTime {α : Type} {encIn : α ↪ List Bool}
     (hi : ComputableInPolyTime i encIn encNat) :
     ComputableInPolyTime (fun a => powerWordBinary (tab a) (x a) (i a)) encIn encBits := by
   let encState := encProd encBits encBits
-  have hstate := fst (encProd encTable encState) encBool
-  have hpower := hstate.snd'.fst'
-  have hacc := hstate.snd'.snd'
-  have hsquare := computableInPolyTime_fieldMul' hstate.fst' hpower hpower
-  have hmul := computableInPolyTime_fieldMul' hstate.fst' hacc hpower
   have hstep : ComputableInPolyTime
       (fun p => BitString.powStep (fieldMul p.1.1) p.1.2 p.2)
-      (encProd (encProd encTable encState) encBool) encState :=
-    hsquare.prod ((snd _ _).ite' hmul hacc)
+      (encProd (encProd encTable encState) encBool) encState := by
+    polytime [BitString.powStep]
   have hrows := ((length_list (encList encBits)).comp htab).polyBounded
   have hfold := foldlWith_of_bounded_growth (step := fun t => BitString.powStep (fieldMul t))
     htab (natBits.comp hi) (hx.prod (const [true])) hstep

@@ -86,6 +86,20 @@ theorem isUniversalHash_pmac0MaskedBlock {p ℓ : ℕ} [Fact p.Prime] (hcap : �
   have h := (isUniversalHash_coeffPolyHash (F := ZMod p) 2).precompose hEncode
   simpa [hEval, ZMod.card] using h
 
+/-- With a positive query budget and a block cap greater than the positive modulus,
+the unordered-pair term for the affine mask is at least one. -/
+theorem one_le_pmac0MaskPairTerm_of_modulus_lt_cap {p ℓ Q : ℕ}
+    (hp : 0 < p) (hcap : p < ℓ) (hQ : 0 < Q) :
+    (1 : ℝ≥0∞) ≤ ((Q * ℓ).choose 2 : ℕ) / p := by
+  have hlarge : p + 1 ≤ Q * ℓ :=
+    (Nat.succ_le_of_lt hcap).trans (Nat.le_mul_of_pos_left ℓ hQ)
+  have hchoose : p ≤ (Q * ℓ).choose 2 := by
+    refine le_trans ?_ (Nat.choose_le_choose 2 hlarge)
+    rw [Nat.choose_succ_succ' p 1, Nat.choose_one_right]
+    exact Nat.le_add_right _ _
+  rw [ENNReal.le_div_iff_mul_le (Or.inl (by exact_mod_cast hp.ne')) (Or.inl (by simp)), one_mul]
+  exact_mod_cast hchoose
+
 /-- The PMAC0 construction of [BonehShoup2023], v0.6, §6.11 and Figure 6.9. The inner
 function evaluates each block plus its one-based mask, and the outer function receives the XOR
 of the resulting strings. -/

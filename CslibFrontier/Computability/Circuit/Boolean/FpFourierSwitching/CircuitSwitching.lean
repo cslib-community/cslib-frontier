@@ -60,7 +60,7 @@ public section
 
 namespace Cslib.Circuits.Boolean.FpFourierSwitching
 
-open Finset
+open Finset Cslib.Fourier
 
 variable {p n : ℕ}
 
@@ -600,7 +600,7 @@ theorem not_shallowFp_genParityZero [NeZero p] (hp : 2 ≤ p) {s : ℕ} (hs : 1 
   have hsupp : freqSupp β = J := by
     ext i
     by_cases hi : i ∈ J <;> simp [freqSupp, β, hi, hone]
-  have hzero : fpFourierCoeff t.eval β = 0 :=
+  have hzero : fourierCoeff t.eval (zmodPiChar β) = 0 :=
     fpFourierCoeff_eval_eq_zero_of_depth_lt t (by rw [hsupp]; omega)
   have hfill (x : Fin n → ZMod p) : fill ρ x = J.piecewise x z := by
     ext i
@@ -614,7 +614,7 @@ theorem not_shallowFp_genParityZero [NeZero p] (hp : 2 ≤ p) {s : ℕ} (hs : 1 
     funext x
     rw [ht x, hfill x]
     simp [genParityZero]
-  rw [heq_f, fpFourierCoeff_piecewise] at hzero
+  rw [heq_f, fourierCoeff_piecewise] at hzero
   have hn1 : 1 ≤ n := by
     have hpos : 0 < #J := by omega
     obtain ⟨i₀, _⟩ := card_pos.1 hpos
@@ -624,9 +624,9 @@ theorem not_shallowFp_genParityZero [NeZero p] (hp : 2 ≤ p) {s : ℕ} (hs : 1 
       univ.filter (fun α : Fin n → ZMod p => J.piecewise α 0 = β) := by
     refine mem_filter.2 ⟨mem_univ _, ?_⟩
     ext i; by_cases hi : i ∈ J <;> simp [β, hi]
-  have hsum : (∑ α with J.piecewise α 0 = β,
-      fpFourierCoeff (genParityZero p n) α * chiFp (Jᶜ.piecewise α 0) z) =
-      (p : ℂ)⁻¹ * chiFp (Jᶜ.piecewise (fun _ => 1) 0) z := by
+  have hsum : (∑ α : Fin n → ZMod p with J.piecewise α 0 = β,
+      fourierCoeff (genParityZero p n) (zmodPiChar α) * zmodPiChar (Jᶜ.piecewise α 0) z) =
+      (p : ℂ)⁻¹ * zmodPiChar (Jᶜ.piecewise (fun _ => 1) 0) z := by
     rw [sum_eq_single_of_mem (fun _ : Fin n => (1 : ZMod p)) hα1]
     · rw [fpFourierCoeff_genParityZero hn1, ite_eq_left_iff.2 fun h => absurd ⟨1, rfl⟩ h]
     · intro α hα hne
@@ -639,7 +639,7 @@ theorem not_shallowFp_genParityZero [NeZero p] (hp : 2 ≤ p) {s : ℕ} (hs : 1 
       · simp
   rw [hsum] at hzero
   have hnorm := congrArg norm hzero
-  rw [norm_mul, norm_inv, Complex.norm_natCast, norm_chiFp, mul_one, norm_zero] at hnorm
+  rw [norm_mul, norm_inv, Complex.norm_natCast, AddChar.norm_apply, mul_one, norm_zero] at hnorm
   have hp_pos : (0 : ℝ) < (p : ℝ) := by exact_mod_cast (by omega : 0 < p)
   exact (inv_pos.2 hp_pos).ne' hnorm
 
@@ -762,7 +762,7 @@ degree-`≥ k` `L₂` Fourier tail of `C`'s `{0, 1}`-indicator is at most `2 * C
 theorem fpCircuit_fpFourierTail_le [NeZero p] {s k : ℕ} (hn : 1 ≤ n) (hs : 2 ≤ s)
     (C : FpCircuit p n)
     (hk : max 8 (2 * s) * n ≤ k * (n / (4 * p ^ 2 * s + 1) ^ C.depth)) :
-    fpFourierTail (fun x => if C.eval x then (1 : ℂ) else 0) k ≤
+    fourierTail (fun x => if C.eval x then (1 : ℂ) else 0) k ≤
       2 * (C.size : ℝ) / (2 : ℝ) ^ s := by
   classical
   let f : (Fin n → ZMod p) → ℂ := fun x => if C.eval x then 1 else 0
@@ -772,36 +772,39 @@ theorem fpCircuit_fpFourierTail_le [NeZero p] {s k : ℕ} (hn : 1 ≤ n) (hs : 2
     if J ∈ (univ : Finset (Fin n)).powersetCard ℓ then (n.choose ℓ : ℝ)⁻¹ else 0
   have hμ : ∀ J, 0 ≤ μ J := fun J => by dsimp only [μ]; split_ifs <;> positivity
   have hpt (J : Finset (Fin n)) (z : Fin n → ZMod p) :
-      fpFourierTail (fun x => f (J.piecewise x z)) s ≤
+      fourierTail (fun x => f (J.piecewise x z)) s ≤
         if ¬ ShallowFp s (outside J z) C.eval then 1 else 0 := by
     by_cases hsh : ShallowFp s (outside J z) C.eval
     · simp only [hsh, not_true_eq_false, ↓reduceIte]
       rcases hsh with ⟨t, ht, hd⟩
       have heq : (fun x => f (J.piecewise x z)) = t.eval := funext fun x => by
         rw [ht x, fill_outside]
-      rw [heq, fpFourierTail]
+      rw [heq, fourierTail_eq_sum]
       refine (sum_eq_zero fun β hβ => ?_).le
       rw [fpFourierCoeff_eval_eq_zero_of_depth_lt t (lt_of_lt_of_le hd (mem_filter.1 hβ).2),
         norm_zero, sq, mul_zero]
     · simp only [hsh, not_false_eq_true, ↓reduceIte]
-      exact fpFourierTail_le_one (fun x => f (J.piecewise x z)) (fun x => hf1 _) s
-  have hhalf : (1 / 2 : ℝ) * fpFourierTail f k ≤ (C.size : ℝ) / (2 : ℝ) ^ s :=
-    calc (1 / 2 : ℝ) * fpFourierTail f k
-        = ∑ α with k ≤ #(freqSupp α), (1 / 2 : ℝ) * ‖fpFourierCoeff f α‖ ^ 2 := by
-          rw [fpFourierTail, mul_sum]
+      exact fourierTail_le_one (fun x => hf1 _) s
+  have hhalf : (1 / 2 : ℝ) * fourierTail f k ≤ (C.size : ℝ) / (2 : ℝ) ^ s :=
+    calc (1 / 2 : ℝ) * fourierTail f k
+        = ∑ α with k ≤ #(freqSupp α),
+            (1 / 2 : ℝ) * ‖fourierCoeff f (zmodPiChar α)‖ ^ 2 := by
+          rw [fourierTail_eq_sum, mul_sum]
       _ ≤ ∑ α with k ≤ #(freqSupp α), (∑ J with s ≤ #(freqSupp α ∩ J), μ J) *
-            ‖fpFourierCoeff f α‖ ^ 2 :=
+            ‖fourierCoeff f (zmodPiChar α)‖ ^ 2 :=
           sum_le_sum fun α hα => mul_le_mul_of_nonneg_right
             (powersetCard_hitting_ge_half hn (Nat.div_le_self _ _) hk (mem_filter.1 hα).2)
             (sq_nonneg _)
-      _ ≤ ∑ α, (∑ J with s ≤ #(freqSupp α ∩ J), μ J) * ‖fpFourierCoeff f α‖ ^ 2 :=
+      _ ≤ ∑ α, (∑ J with s ≤ #(freqSupp α ∩ J), μ J) *
+            ‖fourierCoeff f (zmodPiChar α)‖ ^ 2 :=
           sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun _ _ _ =>
             mul_nonneg (sum_nonneg fun J _ => hμ J) (sq_nonneg _)
-      _ = ∑ J, μ J * ∑ α with s ≤ #(freqSupp α ∩ J), ‖fpFourierCoeff f α‖ ^ 2 := by
+      _ = ∑ J, μ J * ∑ α with s ≤ #(freqSupp α ∩ J),
+            ‖fourierCoeff f (zmodPiChar α)‖ ^ 2 := by
           simp_rw [sum_filter, sum_mul, ite_mul, zero_mul]
           rw [sum_comm]
           simp_rw [mul_sum, mul_ite, mul_zero]
-      _ = ∑ J, μ J * (((p : ℝ) ^ n)⁻¹ * ∑ z, fpFourierTail (fun x => f (J.piecewise x z)) s) :=
+      _ = ∑ J, μ J * (((p : ℝ) ^ n)⁻¹ * ∑ z, fourierTail (fun x => f (J.piecewise x z)) s) :=
           sum_congr rfl fun J _ => by rw [avg_fpFourierTail_restrictFp]
       _ ≤ ∑ J, μ J * (((p : ℝ) ^ n)⁻¹ * (#(univ.filter fun z : Fin n → ZMod p =>
             ¬ ShallowFp s (outside J z) C.eval) : ℝ)) := by

@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DenseCase.Scan
 public import CslibFrontier.Foundations.Data.Nat.IterLog
+import CslibFrontier.Computability.WordRAM.Realization.ArrayFill
+import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
 import CslibFrontier.Tactic.Fits
@@ -16,7 +18,6 @@ import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.ValidProg
 import Mathlib.Data.List.MinMax
-import Mathlib.Tactic.Ring
 
 /-!
 # Fredman–Tarjan Bounded-Heap Phase Driver and Phase-Rank Decrease
@@ -110,24 +111,6 @@ private word_enc_structure encFTPhaseBodyArgs : FTPhaseBodyArgs where
 
 private instance : WordEncoding FTPhaseBodyArgs := ⟨10, encFTPhaseBodyArgs⟩
 
-private def ftInitTrStep (d : FTAuxEnv × ℕ) : Memory.Prog ℕ := do
-  Memory.write (d.1.auxBase + d.2) d.1.n
-  pure (d.2 + 1)
-
-private def ftInitTrStepSafe (w : ℕ) (d : FTAuxEnv × ℕ) (s : Memory.State) : Prop :=
-  Fits w 16 ∧ Fits w (d.1.auxBase + d.1.n) ∧ Fits w d.1.n ∧ Fits w (d.2 + 1) ∧
-    d.1.auxBase + d.2 < s.frontier
-
-private theorem realizes_ftInitTrStep : Realizes .exact
-    ftInitTrStep (appendWords encFTAuxEnv wordWords) wordWords ftInitTrStepSafe
-    (fun _ _ => 0) := by
-  unfold ftInitTrStep
-  realize
-  all_goals
-    rcases h with ⟨h16, haux, hn, hs1, hfr⟩
-    have hfront := hmem.frontier_fits
-    fits
-
 private def ftTreeStep (d : FTCtx × FTPhaseIterAcc) : Memory.Prog FTPhaseIterAcc := do
   let trS ← Memory.read (d.1.auxBase + d.2.sLim)
   if trS < d.1.n then
@@ -149,57 +132,48 @@ private theorem realizes_ftTreeStep : Realizes .exact
   realize [realizes_ftRunTree]
   all_goals
     rcases h with ⟨h16, haux, hs1, hs, haux_fr, hrun⟩
-    have hfront := hmem.frontier_fits
     first
     | exact hrun (by assumption)
     | fits
 
-private def ftWriteCompStep (d : FTAuxEnv × ℕ) : Memory.Prog ℕ := do
+private def ftWriteCompBody (d : FTAuxEnv × ℕ) : Memory.Prog Unit := do
   let trV ← Memory.read (d.1.auxBase + d.2)
   let supV ← Memory.read (d.1.auxBase + 2 * d.1.n + trV)
   Memory.write (d.1.auxBase + 3 * d.1.n + d.2) supV
-  pure (d.2 + 1)
 
-private def ftWriteCompStepSafe (w : ℕ) (d : FTAuxEnv × ℕ) (s : Memory.State) : Prop :=
-  Fits w 16 ∧ Fits w (d.1.auxBase + 4 * d.1.n) ∧ Fits w (d.2 + 1) ∧
-    d.2 < d.1.n ∧ d.1.auxBase + 4 * d.1.n ≤ s.frontier ∧ s.mem (d.1.auxBase + d.2) < d.1.n
-
-private theorem realizes_ftWriteCompStep : Realizes .exact
-    ftWriteCompStep (appendWords encFTAuxEnv wordWords) wordWords ftWriteCompStepSafe
-    (fun _ _ => 0) := by
-  unfold ftWriteCompStep
-  realize
-  all_goals
-    rcases h with ⟨h16, haux, hv1, hv, hfr, htr⟩
-    have hfront := hmem.frontier_fits
-    fits
+private theorem realizes_ftWriteCompLoop : Realizes .exact
+    (fun (env, n) => forRangeProg ftWriteCompBody env n)
+    WordEncoding.encode WordEncoding.encode (fun w _ _ => Fits w 16) (fun _ _ => 0) :=
+  realizes_forRangeProg_stateless (bodySafe := fun w _ _ => Fits w 16)
+    (by
+      unfold ftWriteCompBody
+      realize with hv
+      all_goals
+        rcases hv with ⟨h1, h2, ⟨h3, _⟩, _⟩
+        dsimp only [StateTransitionSpec.stepFn, Memory.step_read, Memory.valid] at h1 h2 h3
+        fits [hmem.frontier_fits])
+    (fun _ _ => by rw [ftWriteCompBody, memoryCost_bind']; exact Nat.le_add_right 1 _)
+    fun _ _ _ _ _ h16 _ _ _ => h16
 
 private def ftPhaseBody (d : FTPhaseBodyArgs) : Memory.Prog FTPhaseOut := do
-  let _ ← iterate ftInitTrStep ⟨d.ctx.auxBase, d.ctx.n⟩ d.ctx.n 0
+  let _ ← fillConstProg d.ctx.auxBase d.ctx.n d.ctx.n
   let res ← iterate ftTreeStep d.ctx d.ctx.n ⟨0, 0, d.selLen⟩
-  let _ ← iterate ftWriteCompStep ⟨d.ctx.auxBase, d.ctx.n⟩ d.ctx.n 0
+  forRangeProg ftWriteCompBody ⟨d.ctx.auxBase, d.ctx.n⟩ d.ctx.n
   pure ⟨res.nComp, d.ctx.auxBase + 3 * d.ctx.n, res.selLen⟩
 
 private def ftPhaseBodySafe (w : ℕ) (d : FTPhaseBodyArgs) (s : Memory.State) : Prop :=
   Fits w 16 ∧ Fits w (d.ctx.auxBase + 4 * d.ctx.n) ∧ Fits w (d.ctx.n + 1) ∧ Fits w d.selLen ∧
-    iterationSafe ftInitTrStep ftInitTrStepSafe w ⟨d.ctx.auxBase, d.ctx.n⟩ d.ctx.n 0 s ∧
-    let s₁ := (Memory.spec 0).clientState s
-      (iterate ftInitTrStep ⟨d.ctx.auxBase, d.ctx.n⟩ d.ctx.n 0)
-    iterationSafe ftTreeStep ftTreeStepSafe w d.ctx d.ctx.n ⟨0, 0, d.selLen⟩ s₁ ∧
-    let s₂ := (Memory.spec 0).clientState s₁
-      (iterate ftTreeStep d.ctx d.ctx.n ⟨0, 0, d.selLen⟩)
-    iterationSafe ftWriteCompStep ftWriteCompStepSafe w ⟨d.ctx.auxBase, d.ctx.n⟩ d.ctx.n 0 s₂
+    let s₁ := (Memory.spec 0).clientState s (fillConstProg d.ctx.auxBase d.ctx.n d.ctx.n)
+    iterationSafe ftTreeStep ftTreeStepSafe w d.ctx d.ctx.n ⟨0, 0, d.selLen⟩ s₁
 
 private theorem realizes_ftPhaseBody : Realizes .exact
     ftPhaseBody WordEncoding.encode WordEncoding.encode ftPhaseBodySafe (fun _ _ => 0) := by
   unfold ftPhaseBody
-  realize [realizes_ftInitTrStep, realizes_ftTreeStep, realizes_ftWriteCompStep]
+  realize [realizes_fillConstProg_of_fits, realizes_ftTreeStep, realizes_ftWriteCompLoop]
   all_goals
-    rcases h with ⟨h16, haux, hn1, hsl, hi1, hi2, hi3⟩
+    rcases h with ⟨h16, haux, hn1, hsl, hi2⟩
     first
-    | exact iterationSafe_imp hi1 (fun _ => rfl) (fun _ _ hs => hs)
     | exact iterationSafe_imp hi2 (fun _ => rfl) (fun _ _ hs => hs)
-    | exact iterationSafe_imp hi3 (fun _ => rfl) (fun _ _ hs => hs)
     | fits
 
 /-! ## Public Phase Program and Realization -/
@@ -388,30 +362,21 @@ private theorem ftPhaseBody_spec {w n K mRef selLen0 : ℕ} {ctx : FTCtx}
   have := hs.auxFr; have := hs.fitAux; have := hs.fhLtAux; have := hs.selFr
   have := hs.selDisjAux; have := hs.fitSel
   -- Stage 1: no vertex lies in a tree yet (`tr[v] = n`).
-  obtain ⟨hsafe₁, hft₁⟩ := FramedTriple.iterate (c := 1) (body := ftInitTrStep)
-    (safe := ftInitTrStepSafe) (d := (⟨ctx.auxBase, ctx.n⟩ : FTAuxEnv)) (n := ctx.n) (a₀ := 0)
-    (S := Set.Ico ctx.auxBase (ctx.auxBase + n))
-    (Q := fun _ t => t.frontier = s.frontier ∧ ∀ i < n, t.mem (ctx.auxBase + i) = n)
-    (fun k a t => a = k ∧ t.frontier = s.frontier ∧ ∀ i < k, t.mem (ctx.auxBase + i) = n)
-    ⟨rfl, rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩
-    (fun k hk a t ⟨ha, htfr, hdone⟩ _ => by
-      subst ha
-      refine ⟨⟨h16, by region_omega, by region_omega, by region_omega, by region_omega⟩, ?_⟩
-      unfold ftInitTrStep
-      framed_walk
-      exact ⟨rfl, htfr, Nat.forall_lt_succ_right.2
-        ⟨fun i hi => by update_simp; exact hdone i hi, by update_simp; exact hcn⟩⟩)
-    fun _ t ⟨_, hfr, h⟩ _ => ⟨hfr, hcn ▸ h⟩
-  obtain ⟨_, s₁, -, hs₁, h₁, hmod₁, ⟨hfr₁, htr₁⟩, hwf₁⟩ := (hft₁.wellFormed hwf).exists_eq
+  have hfit_cn : Fits w ctx.n := hcn ▸ by fits
+  have haux_cn : ctx.auxBase + ctx.n ≤ s.frontier := hcn ▸ by omega
+  have hft₁ := fillConstProg_spec (base := ctx.auxBase) (val := ctx.n) (count := ctx.n) hwf
+    hfit_cn hfit_cn haux_cn
+  obtain ⟨_, s₁, -, hs₁, h₁, hmod₁, hfr₁, hwf₁, htr₁⟩ := hft₁.exists_eq
   obtain ⟨hinv₁, habs₁, hpot₁⟩ := framed_preserved (s' := s₁) hfh_inv
     (fun a ha => by
       simp only [footprint, Finset.mem_Ico] at ha
-      exact hmod₁.2 a (by omega) (by region_omega))
+      exact hmod₁.2 a (by omega) (hcn ▸ by region_omega))
     hmod₁.1 (hfr₁ ▸ hwf.frontier_fits)
-  have hs₁' := hs.of_modifies (hmod₁.mono (by region_omega))
+  have hs₁' := hs.of_modifies (hmod₁.mono (hcn ▸ by region_omega))
   have hphase₀ : FTPhaseInv ctx es 0 0 selLen0 selLen0 [] s₁.mem := by
     have hvis0 : visitedSet ctx.auxBase n 0 s₁.mem = ∅ := by ext v; simp [mem_visitedSet]
-    refine ⟨fun v => Or.inr (htr₁ v.val v.isLt), fun _ hv => absurd hv (by omega),
+    refine ⟨fun v => Or.inr ((htr₁ v.val (hcn ▸ v.isLt)).trans hcn),
+      fun _ hv => absurd hv (by omega),
       le_rfl, rfl, by rw [hvis0]; simp, List.nodup_nil, fun _ h => by simp at h,
       by simp [isAcyclic_nil],
       exists_extend_isMinSpanningForest_of_subperm_msfEdges
@@ -434,31 +399,28 @@ private theorem ftPhaseBody_spec {w n K mRef selLen0 : ℕ} {ctx : FTCtx}
   have htr₂ : ∀ i < n, s₂.mem (ctx.auxBase + i) < n := fun i hi => by
     have := hphF.hprev_vis ⟨i, hi⟩ (by omega); dsimp only at this; omega
   -- Stage 3: write each vertex's supervertex label `comp[v] = sup[tr[v]]`.
-  obtain ⟨hsafe₃, hft₃⟩ := FramedTriple.iterate (c := 3) (body := ftWriteCompStep)
-    (safe := ftWriteCompStepSafe) (d := (⟨ctx.auxBase, ctx.n⟩ : FTAuxEnv)) (n := ctx.n) (a₀ := 0)
+  have hft₃ := forRangeProg_framed_triple (w := w) (c := 3) (body := ftWriteCompBody)
+    (env := (⟨ctx.auxBase, ctx.n⟩ : FTAuxEnv)) (n := ctx.n)
     (S := Set.Ico (ctx.auxBase + 3 * n) (ctx.auxBase + 4 * n))
-    (Q := fun _ t => t.frontier = s₂.frontier ∧ ∀ i < n, t.mem (ctx.auxBase + 3 * n + i) =
+    (Q := fun t => t.frontier = s₂.frontier ∧ ∀ i < n, t.mem (ctx.auxBase + 3 * n + i) =
       s₂.mem (ctx.auxBase + 2 * n + s₂.mem (ctx.auxBase + i)))
-    (fun k a t => a = k ∧ t.frontier = s₂.frontier ∧ ∀ i < k,
+    (fun k t => t.frontier = s₂.frontier ∧ ∀ i < k,
       t.mem (ctx.auxBase + 3 * n + i) = s₂.mem (ctx.auxBase + 2 * n + s₂.mem (ctx.auxBase + i)))
-    ⟨rfl, rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩
-    (fun k hk a t ⟨ha, htfr, hdone⟩ hm => by
-      subst ha
-      have htr : t.mem (ctx.auxBase + a) = s₂.mem (ctx.auxBase + a) :=
+    ⟨rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩
+    (fun k hk t ⟨htfr, hdone⟩ hm => by
+      have htr : t.mem (ctx.auxBase + k) = s₂.mem (ctx.auxBase + k) :=
         hm.2 _ (by omega) (by region_omega)
-      have htr_lt := htr₂ a (by omega)
-      have hsup : t.mem (ctx.auxBase + 2 * ctx.n + t.mem (ctx.auxBase + a)) =
-          s₂.mem (ctx.auxBase + 2 * n + s₂.mem (ctx.auxBase + a)) := by
+      have htr_lt := htr₂ k (by omega)
+      have hsup : t.mem (ctx.auxBase + 2 * ctx.n + t.mem (ctx.auxBase + k)) =
+          s₂.mem (ctx.auxBase + 2 * n + s₂.mem (ctx.auxBase + k)) := by
         rw [htr, hcn]; exact hm.2 _ (by omega) (by region_omega)
-      refine ⟨⟨h16, by region_omega, by region_omega, hk, by region_omega, by dsimp only; omega⟩,
-        ?_⟩
-      unfold ftWriteCompStep
+      unfold ftWriteCompBody
       framed_walk
       · rw [hsup]; exact hwf₂.mem_fits _
-      refine ⟨rfl, htfr, Nat.forall_lt_succ_right.2 ⟨fun i hi => ?_, ?_⟩⟩
+      refine ⟨htfr, Nat.forall_lt_succ_right.2 ⟨fun i hi => ?_, ?_⟩⟩
       · update_simp; exact hdone i hi
       · update_simp; exact hsup)
-    fun _ t ⟨_, hfr, h⟩ _ => ⟨hfr, hcn ▸ h⟩
+    fun t ⟨hfr, h⟩ _ => ⟨hfr, hcn ▸ h⟩
   obtain ⟨_, s₃, -, -, h₃, hmod₃, ⟨hfr₃, hcomp⟩, hwf₃⟩ := (hft₃.wellFormed hwf₂).exists_eq
   -- Compose the three stages.
   have hpot0 := phasePot_zero_le (mRef := mRef) hs₁'.hcsr
@@ -470,8 +432,8 @@ private theorem ftPhaseBody_spec {w n K mRef selLen0 : ℕ} {ctx : FTCtx}
     simp only [List.length_map] at this
     omega
   refine ⟨by
-    dsimp only [ftPhaseBodySafe]; rw [hs₁, hs₂]
-    exact ⟨h16, by region_omega, by region_omega, by region_omega, hsafe₁, hsafe₂, hsafe₃⟩, ?_⟩
+    dsimp only [ftPhaseBodySafe]; rw [hs₁]
+    exact ⟨h16, by region_omega, by region_omega, by region_omega, hsafe₂⟩, ?_⟩
   unfold ftPhaseBody
   framed_walk
   let selEs := sel.map (fun i => es[i.val])
@@ -575,12 +537,6 @@ theorem ftPhaseProg_spec {w n mRef : ℕ} {es : List (IndexedEdge n)}
       obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp he
       rw [← hweight, ← (hin i hi).2.2.1]
       exact hwf.mem_fits _
-  have hfit_2m : Fits w (2 * es.length + 1) := by
-    by_cases hm0 : es.length = 0
-    · rw [hm0]; exact h16.of_le (by omega)
-    · exact hwf.frontier_fits.of_le (by omega)
-  have hfit_sel : Fits w (selLen0 + n + 1) := hfit_fr.of_le (by omega)
-  have hn : Fits w n := hfit_fr.of_le (by omega)
   have hmul_div : n * ((2 * mRef) / n) ≤ 2 * mRef := Nat.mul_div_le (2 * mRef) n
   -- The heap block at `s.frontier`, then the auxiliary block, then the threshold.
   let s₁ : Memory.State := ⟨clear s.mem s.frontier (9 * n + 5), s.frontier + (9 * n + 5)⟩
@@ -591,23 +547,24 @@ theorem ftPhaseProg_spec {w n mRef : ℕ} {es : List (IndexedEdge n)}
     (clear_of_not_owns (by simp only [Block.Owns]; omega)).trans
       (clear_of_not_owns (by simp only [Block.Owns]; omega))
   have hwf₂ : Memory.WellFormed w s₂ := wellFormed_clientState (s := s₁)
-    (wellFormed_clientState hwf (validHistory_alloc (hfit_fr.of_le (by omega))))
-    (validHistory_alloc (hfit_fr.of_le (by omega)))
-  obtain ⟨hinv₁, hemp₁⟩ := framed_alloc hn hK s
+    (wellFormed_clientState hwf (validHistory_alloc (by fits)))
+    (validHistory_alloc (by fits))
+  obtain ⟨hinv₁, hemp₁⟩ := framed_alloc (n := n) (by fits) hK s
   have hpot₁ : potential n ((layout n s.frontier).abs s₁) = 0 := by
-    obtain ⟨-, -, -, -, -, -, -, h, -⟩ := allocProg_spec hwf hn hK (hfit_fr.of_le (by omega))
+    obtain ⟨-, -, -, -, -, -, -, h, -⟩ := allocProg_spec (n := n) hwf (by fits) hK (by fits)
     exact h
   obtain ⟨hinv₂, habs₂, hpot₂⟩ := framed_preserved (s' := s₂) hinv₁
     (fun a ha => clear_of_not_owns (by
       simp only [footprint, Finset.mem_Ico] at ha; simp only [Block.Owns]; omega))
-    (by dsimp only; omega) (hfit_fr.of_le (by omega))
+    (by dsimp only; omega) (by fits)
   obtain ⟨hsafe_ct, hv_ct, hs_ct, hthresh, -, -, hc_ct⟩ :=
-    computeThreshProg_spec (s := s₂) hfit_mRef (hfit_fr.of_le (by omega)) hn1
+    computeThreshProg_spec (s := s₂) hfit_mRef (by fits) hn1
   have hft_ct := FramedTriple.of_readOnly hv_ct hs_ct rfl hc_ct.le
   let ctx : FTCtx := ⟨n, es.length, edgeBase, offBase, adjBase, s.frontier, s₁.frontier,
     selBufBase, (Memory.spec 0).clientResult s₂ (computeThreshProg n mRef)⟩
   have hs_ctx : FTStatic w n K mRef selLen0 ctx es s₂ :=
-    { fit16 := h16, cn := rfl, cm := rfl, hn := hn, hK := hK, fit2m := hfit_2m, fitSel := hfit_sel
+    { fit16 := h16, cn := rfl, cm := rfl, hn := by fits, hK := hK
+      fit2m := by cases h : es.length <;> fits [hwf.frontier_fits], fitSel := by fits
       fitFh := by region_omega, fitAux := by region_omega, fitOff := by region_omega
       fitAdj := by region_omega, fitEdge := by region_omega
       offFr := by region_omega, adjFr := by region_omega, edgeFr := by region_omega

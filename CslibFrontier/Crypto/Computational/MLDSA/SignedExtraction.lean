@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.MLDSA.AmbientVerification
+import CslibFrontier.Crypto.Game.Linear
+import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Probability.PMF.Bind
 
 /-!
 # Extracting the corrected short witness after ML-DSA signing
@@ -73,13 +74,10 @@ theorem freshMask_freshDigest_le_openFullWitness (C : QuantumSigningForger) (s :
       Game.succProbability ((base.uniformPrefixes a b).bind fun H => H.fullPairExperiment s
         fun rho pk => (C.publicPairSigning s H rho pk).map fun r =>
           H.terminalRepresentativeMatch r.trial.publicKey r.writes) := by
-  refine (C.freshMask_freshDigest_le_ambient s base a b).trans
-    (add_le_add_left (ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_) _)
-  apply Cslib.Probability.PMF.bind_apply_mono_on_support
-  intro H _
+  refine (C.freshMask_freshDigest_le_ambient s base a b).trans (add_le_add_left ?_ _)
+  refine Game.succProbability_bind_mono_on_support _ fun H _ => ?_
   unfold Xofs.fullPairExperiment Xofs.keyExperiment
-  apply Cslib.Probability.PMF.bind_apply_mono_on_support
-  intro seed _
+  refine Game.succProbability_bind_mono_on_support _ fun seed _ => ?_
   cases h : H.keyGen s seed with
   | none => exact le_rfl
   | some keys =>
@@ -87,7 +85,7 @@ theorem freshMask_freshDigest_le_openFullWitness (C : QuantumSigningForger) (s :
     have seed_eq : (fun i : Fin 32 => rho.toList[i.val]!) = rho := funext fun i => by
       simp only [FixedBytes.toList, List.length_ofFn, getElem!_pos, i.isLt, List.getElem_ofFn]
     simpa only [hd, ha, Option.bind_eq_bind, Option.bind_some, Option.pure_def, Option.getD_some,
-      seed_eq] using C.ambient_le_witness s H rho sk.publicKey ha
+      seed_eq] using Game.succProbability_mono (C.ambient_le_witness s H rho sk.publicKey ha)
 
 end QuantumSigningForger
 

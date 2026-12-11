@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Compression
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Core
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # From cubic graphs to subcubic multigraphs
@@ -141,8 +141,6 @@ theorem LayoutBound.of_cubic {c : ℝ} (hc : 0 ≤ c) (h : CubicLayoutBound c) :
   obtain ⟨σ, hσ⟩ := hN₀ Q.blocks Q.external Q.quotient Q.quotient_loopless
     hQ.injective_ends_quotient (hQ.ncard_incidenceSet_quotient hG two) big
   refine ⟨σ, hσ.trans ?_⟩
-  have : (Nat.card Q.blocks : ℝ) ≤ 2 * G.cycleRank := by
-    exact_mod_cast hQ.card_blocks_le hG two
-  nlinarith [mul_le_mul_of_nonneg_left this (by positivity : (0 : ℝ) ≤ c + η / 2)]
+  cast_nlinarith [hQ.card_blocks_le hG two, (by positivity : (0 : ℝ) ≤ c + η / 2)]
 
 end Cslib.Circuits.Frontier

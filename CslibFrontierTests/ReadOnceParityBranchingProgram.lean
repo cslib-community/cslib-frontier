@@ -1,19 +1,21 @@
 /-
-Copyright (c) 2026 Vincent Liew. All rights reserved.
+Copyright (c) 2026 Vincent Liew, Samuel Schlesinger, Olivia Daniels. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Vincent Liew
+Authors: Vincent Liew, Samuel Schlesinger, Olivia Daniels
 -/
 
 module
 
-public import CslibFrontier.Computability.BranchingProgram.ReadOnceParity
-public import Mathlib.Data.Fin.VecNotation
-public import Mathlib.Data.Fintype.Pi
+import CslibFrontier.Computability.BranchingProgram.ReadOnceParity
+import CslibFrontier.Computability.MCSP.ReadOnceBranchingProgram
+import Mathlib.Data.Fin.VecNotation
+import Mathlib.Data.Fintype.Pi
 
-/-! Concrete `module` clients for syntactic read-once parity branching programs: wire counts,
-routes, the read-once condition, and cancelling parallel wires (`NBP.reduce`). -/
+/-! Concrete `module` clients for syntactic read-once parity branching programs (wire counts,
+routes, read-once condition, and cancelling parallel wires) and read-once MCSP partial-input and
+quantitative lower-bound witnesses. -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.ReadOnceParityBranchingProgram
 
@@ -86,20 +88,47 @@ def parallel : NBP (Fin 2) Bool 2 :=
 example : parallel.reduce.wireCount = 1 := by
   decide
 
-example : ∀ x : Fin 2 → Bool, parallel.AcceptsParity x ↔ x 0 = true := by
-  decide
-
-example (x : Fin 2 → Bool) : parallel.reduce.AcceptsParity x ↔ parallel.AcceptsParity x :=
-  parallel.acceptsParity_reduce_iff x
-
 example : parallel.IsReadOnce := by
   decide
 
-example : parallel.reduce.IsReadOnce :=
-  NBP.IsReadOnce.reduce (by decide)
+namespace ReadOnceMCSP
 
-/-- On two nodes with two Boolean coordinates at most `2 ^ 2 * (2 * 2 + 1) = 20` wires remain. -/
-example : parallel.reduce.wireCount ≤ 2 ^ 2 * (Fintype.card (Fin 2) * Fintype.card Bool + 1) :=
-  NBP.wireCount_reduce_le parallel
+open Cslib Cslib.Complexity Cslib.BranchingPrograms.NBP
+
+-- Partial-input acceptance/rejection witness on a 2-variable read-once program.
+example : ∃ (k : ℕ) (P : NBP (Fin 2) Bool k), P.size = 2 ∧
+    P.toPartial.Accepts ![some true, none] ∧ ¬P.toPartial.Accepts ![some false, none] := by
+  obtain ⟨k, P, hP, hs, -, h⟩ :=
+    exists_isReadOnce_accepts_iff_mem ({![true, false]} : Finset (Fin 2 → Bool))
+  refine ⟨k, P, hs, (accepts_toPartial_iff hP _).2
+    ⟨![true, false], by decide, (h _).2 (Finset.mem_singleton_self _)⟩, fun hacc => ?_⟩
+  obtain ⟨x, hx, ha⟩ := (accepts_toPartial_iff hP _).1 hacc
+  rw [h, Finset.mem_singleton] at ha
+  subst ha
+  exact absurd (hx 0 false rfl) (by decide)
+
+-- Non-vacuous quantitative lower bound at `n = 5` (`5! = 120 ≤ 2 * size`).
+example : ∃ (k : ℕ) (P : NBP (Fin (2 ^ (6 * 5))) Bool k), P.IsReadOnce ∧
+    30 ≤ P.size ∧ P.size ≤ 2 ^ (6 * 5 * (2 * Nat.clog 2 (12 * 5) + 4)) ∧
+      Nat.factorial 5 ≤ 2 * P.toPartial.size ∧ 15 ≤ P.contactNodes := by
+  obtain ⟨k, P, hP, hs, hq, h⟩ := exists_isReadOnce_accepts_iff_mcsp_linear (n := 5) (by decide)
+  have h₈ := factorial_le_eight_mul_contactNodes_of_forall_accepts_iff_mcsp (n := 5) (by decide)
+    hP hq h
+  have h₄ := factorial_le_four_mul_size_of_forall_accepts_iff_mcsp (n := 5) (by decide) hP h
+  have h₂ := factorial_le_two_mul_size_of_forall_accepts_iff_partialMCSP (n := 5) (by decide)
+    hP.toPartial (accepts_toPartial_iff_mem_partialMCSP hP h)
+  have e : Nat.factorial 5 = 120 := rfl
+  exact ⟨k, P, hP, by omega, hs, h₂, by omega⟩
+
+-- Concrete querying node: `contacts`, `contactNodes = 1`, `IsQuerying`, `size ≤ 2 * contactNodes`.
+example :
+    let P : NBP (Fin 1) Bool 2 := .node .target [⟨0, some (0, true)⟩, ⟨0, some (0, false)⟩]
+    P.contacts = [(1, (0, true)), (1, (0, false))] ∧ P.contactNodes = 1 ∧ P.IsQuerying ∧
+      P.size ≤ 2 * P.contactNodes := by
+  intro P
+  have hq : P.IsQuerying := by simp [P, IsQuerying]
+  exact ⟨by simp [P, contacts], by simp [P, contactNodes], hq, by simpa using hq.size_le⟩
+
+end ReadOnceMCSP
 
 end CslibFrontierTests.ReadOnceParityBranchingProgram

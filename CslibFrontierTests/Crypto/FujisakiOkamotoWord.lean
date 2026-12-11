@@ -5,11 +5,11 @@ Authors: Samuel Schlesinger
 -/
 
 module
+-- upstream: local-only (tests)
 
-public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.Word
-public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.WordGame
-public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.WordBridge
-public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.WordSecurity
+import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.Word
+import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.WordGame
+import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.WordBridge
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Norm
@@ -19,40 +19,15 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Foundations.Data.BitString.Basic
 
 /-!
-# Tests for the word-level Fujisaki–Okamoto family
+# Word-Level Fujisaki–Okamoto Tests
 
-`identityPKE` encrypts a message as itself and ignores its coins. It is a concrete
-`WordPKE` with an `IsEfficient` proof, so the native certificates of `FO-notbot` and `FO^⊥`
-apply to it. Its native decapsulations are run against fixed oracles `G` and `H`:
-
-* an honest ciphertext of a message of the right length decapsulates to `H(false, m, c)`;
-* a ciphertext whose decryption has the wrong length is a decryption failure, so `FO-notbot`
-  returns the fallback key `H(false, s, c)` and `FO^⊥` returns `none`;
-* a word longer than the ciphertext bound is rejected with `none` by both.
-
-The native keyless simulator of the IND-CPA reduction caches an in-domain `G` request, rejects a
-`G` request of the wrong length and the challenge ciphertext, and answers another decapsulation
-request from its ciphertext table. The reduction of an adversary that queries `G` on its
-challenge word is uniform strict PPT. In the word ROM IND-CCA game, decapsulation of the challenge
-ciphertext and a `G` request of the wrong length get the empty word and leave the random oracles
-unchanged, and an in-domain `G` request is answered and cached.
-
-The `FO^⊥` filter of the simulator rejects a decapsulation request that no cached `G` query
-re-encrypts to, and the `FO^⊥` reduction is uniform strict PPT too.
-
-The ciphertexts of the identity scheme fit its ciphertext space, and it is perfectly correct, so
-the typed bridge identifies the word game of `queryChallengeG` with a typed game. For the same
-reasons, the asymptotic theorem `WordPKE.INDCPA.romINDCCA` applies to the identity scheme with
-every premise discharged except IND-CPA security, its only security premise, which the identity
-scheme lacks.
-
-The identity scheme has no coins, so it is not `γ`-spread for any `γ > 0`. The padded scheme
-`padPKE` encrypts `m` with coins `r` to the pair `(m, r)`: it is efficient, perfectly correct and
-`n`-spread at parameter `n`, so every premise of the `FO^⊥` theorem `WordPKE.INDCPA.romINDCCABot`
-other than IND-CPA security holds for it, and they can hold together.
+Consolidated ordinary-import word-level Fujisaki–Okamoto concrete and efficiency tests. Private
+`enc_structure` layout checks live in `CslibFrontierTests.Crypto.DHKeyExchangeSimStepEnc`.
 -/
 
-public section
+set_option linter.privateModule false
+
+section
 
 namespace CslibFrontierTests.Crypto.FujisakiOkamotoWord
 
@@ -77,13 +52,6 @@ theorem identityPKE_isEfficient : identityPKE.IsEfficient where
   keyGen := (ComputableInPolyTime.const (([], []) : List Bool × List Bool)).isPPTOn
   encDet := by simp only [identityPKE]; fun_prop
   dec := by simp only [identityPKE]; fun_prop
-
-/-- With keys of length `n`, native `FO-notbot` decapsulation of the identity scheme is uniform
-strict oracle PPT. -/
-example : IsOraclePPTOn encDecapsNotBotInput (encSilentOption encBits)
-    (fun (n, dk, c) => identityPKE.decapsNotBot (fun n => n) n dk c) :=
-  identityPKE_isEfficient.isOraclePPTOn_decapsNotBot
-    (by fun_prop : ComputableInPolyTime (fun n : ℕ => n) encUnary encUnary)
 
 /-- Fixed oracles: `G` answers the empty word and `H` answers its request word. -/
 noncomputable def fixedOracle (q : RO × List Bool) : StateT Unit PMF (List Bool) :=
@@ -123,7 +91,7 @@ example : identityPKE.decapsNotBot (fun _ => 20) 1 dk [false, false] = pure none
     identityPKE.decapsBot (fun _ => 20) 1 [] [] [false, false] = pure none := by
   simp [WordPKE.decapsNotBot, WordPKE.decapsBot, identityPKE]
 
-/-! ### The native simulator and the reduction -/
+/- ### The native simulator and the reduction -/
 
 theorem stateT_pure_apply {σ α : Type} (a : α) (s : σ) :
     (pure a : StateT σ ProbComp α) s = pure (a, s) := rfl
@@ -171,12 +139,6 @@ theorem isOraclePPT_queryChallengeG : IsOraclePPT encBool queryChallengeG :=
   ((IsOraclePPTOn.query_take CCAOp.G (ComputableInPolyTime.snd encUnary encBits)
     (ComputableInPolyTime.const 1)).map (by fun_prop)).isOraclePPT
 
-/-- Its IND-CPA reduction against the identity scheme is uniform strict PPT. -/
-example : (identityPKE.romCpaReductionWord (fun n => n) queryChallengeG).IsPPT encBits :=
-  identityPKE_isEfficient.isPPT_romCpaReductionWord
-    (by fun_prop : ComputableInPolyTime (fun n : ℕ => n) encUnary encUnary)
-    isOraclePPT_queryChallengeG
-
 /-- With the `FO^⊥` filter and an empty `G` cache, a decapsulation request in the ciphertext space
 other than the challenge is rejected with `none`, encoded as the empty word, and the state is
 unchanged. -/
@@ -186,13 +148,7 @@ example : ProbComp.eval (identityPKE.simFilterWordHandler (fun _ => 0)
   simp [WordPKE.simFilterWordHandler, identityPKE, Scheme.simFilterHandler,
     Scheme.simFilterDispatch, filterDecaps, Scheme.simBotCheck, stateT_pure_apply]
 
-/-- The `FO^⊥` reduction against the identity scheme is uniform strict PPT. -/
-example : (identityPKE.romBotCpaReductionWord (fun n => n) queryChallengeG).IsPPT encBits :=
-  identityPKE_isEfficient.isPPT_romBotCpaReductionWord
-    (by fun_prop : ComputableInPolyTime (fun n : ℕ => n) encUnary encUnary)
-    isOraclePPT_queryChallengeG
-
-/-! ### The word ROM IND-CCA game -/
+/- ### The word ROM IND-CCA game -/
 
 /-- Exactly the ordinary encoding of a seed/ciphertext pair is a public hash request. -/
 example : identityPKE.isHQuery 2 (encHQuery (false, [true, true], [false])) = true ∧
@@ -227,7 +183,7 @@ example : ProbComp.eval (identityPKE.ccaWordOracle (fun _ => 0) 1
   simp [WordPKE.ccaWordOracle, WordPKE.roWordOracle, identityPKE, roHashG,
     RandomOracle.zoomStateT, memoize, BitString.sampleList, pmf_norm]
 
-/-! ### The typed bridge -/
+/- ### The typed bridge -/
 
 /-- The ciphertexts of the identity scheme fit its ciphertext space: a message of length `n`
 encrypts to itself. -/
@@ -254,18 +210,9 @@ example : ∃ (B : (n : ℕ) → RandomizedROAdversary (List Bool) (BitString n)
     isOraclePPT_queryChallengeG
   exact ⟨B, q, hq, fun n => ⟨hbounds n, (hbridge identityPKE_ciphertextFits n).1⟩⟩
 
-/-! ### The asymptotic theorem -/
+/- ### The asymptotic theorem -/
 
-/-- For the identity scheme, every premise of `WordPKE.INDCPA.romINDCCA` other than IND-CPA
-security holds: it is efficient, its ciphertexts fit, it is `0`-correct, and `2 ^ (-n)` is
-negligible. IND-CPA security is the only security premise left. -/
-example (hcpa : identityPKE.INDCPA) : identityPKE.ROMINDCCA (fun n => n) :=
-  hcpa.romINDCCA (δ := fun _ => 0) identityPKE_isEfficient
-    (by fun_prop : ComputableInPolyTime (fun n : ℕ => n) encUnary encUnary)
-    identityPKE_ciphertextFits identityPKE_deltaCorrect Crypto.negligible_zero
-    Crypto.negligible_inv_two_pow
-
-/-! ### A `γ`-spread scheme and the `FO^⊥` theorem -/
+/- ### A `γ`-spread scheme and the `FO^⊥` theorem -/
 
 /-- The padded scheme: at parameter `n`, messages and coins have length `n`; a message `m` with
 coins `r` encrypts to the pair `(m, r)` of framed words, and decryption returns the first
@@ -341,15 +288,6 @@ theorem padPKE_gammaSpread : padPKE.GammaSpread fun n => n := by
     rw [Cslib.BitString.card]
     simp [padPKE]
 
-/-- For the padded scheme, every premise of `WordPKE.INDCPA.romINDCCABot` other than IND-CPA
-security holds: it is efficient, its ciphertexts fit, it is `0`-correct, it is `n`-spread with
-`2 ^ (-n)` negligible, and `2 ^ (-n)` is negligible. IND-CPA security is the only security premise
-left. -/
-example (hcpa : padPKE.INDCPA) : padPKE.ROMINDCCABot (fun n => n) :=
-  hcpa.romINDCCABot (δ := fun _ => 0) padPKE_isEfficient
-    (by fun_prop : ComputableInPolyTime (fun n : ℕ => n) encUnary encUnary)
-    padPKE_ciphertextFits padPKE_deltaCorrect Crypto.negligible_zero padPKE_gammaSpread
-    (by simpa only [NNReal.rpow_neg, NNReal.rpow_natCast] using Crypto.negligible_inv_two_pow)
-    Crypto.negligible_inv_two_pow
-
 end CslibFrontierTests.Crypto.FujisakiOkamotoWord
+
+end

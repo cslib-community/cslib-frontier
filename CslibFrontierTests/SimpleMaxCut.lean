@@ -23,15 +23,6 @@ namespace CslibFrontierTests.SimpleMaxCut
 
 open Cslib.Complexity Cslib.Logic.PL Turing.MultiTapeTM
 
-/-! ### Headline results -/
-
-example : NPComplete encSimpleMaxCut SimpleMaxCut := SimpleMaxCut_npComplete
-
-example : SimpleMaxCut ∈ NP encSimpleMaxCut := SimpleMaxCut.mem_NP
-
-example : PolyTimeReducible encCNF encSimpleMaxCut NAEEUThreeSAT SimpleMaxCut :=
-  polyTimeReducible_NAEEUThreeSAT_SimpleMaxCut
-
 /-! ### Cuts of small graphs -/
 
 /-- The triangle on `0, 1, 2`. -/

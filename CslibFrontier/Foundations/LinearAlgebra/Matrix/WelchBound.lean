@@ -14,6 +14,7 @@ public import Mathlib.Data.Matrix.Mul
 
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.UniformGram
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Nat.Choose.Multinomial
 import Mathlib.Data.Sym.Card
 
@@ -131,28 +132,7 @@ private theorem frameOperator_frob_sq {𝕜 ι κ : Type*} [RCLike 𝕜] [Fintyp
           (∑ a : κ, (v i).ofLp a * star ((v j).ofLp a)) *
           (∑ b : κ, star ((v i).ofLp b) * (v j).ofLp b)) := by
           congr 1
-          have hL :
-              ∑ a : κ, ∑ b : κ, F b a * F a b =
-                ∑ p : κ × κ, ∑ q : ι × ι,
-                  ((v q.1).ofLp p.2 * star ((v q.1).ofLp p.1)) *
-                  ((v q.2).ofLp p.1 * star ((v q.2).ofLp p.2)) := by
-            simp only [F, Matrix.sum_apply, vecMulVec_apply, Pi.star_apply, Finset.sum_mul,
-              Finset.mul_sum, Fintype.sum_prod_type]
-            exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => Finset.sum_comm
-          have hR :
-              ∑ i : ι, ∑ j : ι,
-                  (∑ a : κ, (v i).ofLp a * star ((v j).ofLp a)) *
-                  (∑ b : κ, star ((v i).ofLp b) * (v j).ofLp b) =
-                ∑ q : ι × ι, ∑ p : κ × κ,
-                  ((v q.1).ofLp p.1 * star ((v q.2).ofLp p.1)) *
-                  (star ((v q.1).ofLp p.2) * (v q.2).ofLp p.2) := by
-            simp only [Finset.sum_mul, Finset.mul_sum, Fintype.sum_prod_type]
-            exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => Finset.sum_comm
-          rw [hL, hR, Finset.sum_comm]
-          refine Finset.sum_congr rfl fun q _ => ?_
-          refine Finset.sum_bij (fun p _ => (p.2, p.1)) (fun _ _ => mem_univ _)
-            (fun _ _ _ _ h => Prod.ext (congrArg Prod.snd h) (congrArg Prod.fst h))
-            (fun p _ => ⟨(p.2, p.1), mem_univ _, rfl⟩) (fun _ _ => by ring)
+          sum_ring [F, Matrix.sum_apply, vecMulVec_apply, Pi.star_apply]
     _ = ∑ i : ι, ∑ j : ι, ‖inner 𝕜 (v i) (v j)‖ ^ 2 := by
           simp only [map_sum, hinner]
 
@@ -206,65 +186,54 @@ private theorem frameOperator_defect_sq {𝕜 ι κ : Type*} [RCLike 𝕜] [Fint
   rw [hdiag]
 
 /-- **First-order Welch bound** ([Welch1974]): for any finite family of unit vectors
-`v : ι → EuclideanSpace 𝕜 κ`, `|ι| ^ 2 / |κ| ≤ ∑ i, ∑ j, ‖inner 𝕜 (v i) (v j)‖ ^ 2`. -/
-theorem welchBound_sq {𝕜 ι κ : Type*} [RCLike 𝕜] [Fintype ι] [Fintype κ]
+`v : ι → EuclideanSpace 𝕜 κ` in a nonempty finite-dimensional space `κ`,
+`|ι| ^ 2 / |κ| ≤ ∑ i, ∑ j, ‖inner 𝕜 (v i) (v j)‖ ^ 2`. -/
+theorem welchBound_sq {𝕜 ι κ : Type*} [RCLike 𝕜] [Fintype ι] [Fintype κ] [Nonempty κ]
     (v : ι → EuclideanSpace 𝕜 κ) (hv : ∀ i, ‖v i‖ = 1) :
     (Fintype.card ι : ℝ) ^ 2 / (Fintype.card κ : ℝ) ≤
       ∑ i : ι, ∑ j : ι, ‖inner 𝕜 (v i) (v j)‖ ^ 2 := by
   classical
-  rcases Nat.eq_zero_or_pos (Fintype.card κ) with hd0 | hd
-  · rw [hd0, Nat.cast_zero, div_zero]
-    exact Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun _ _ => sq_nonneg _
-  · have hdef := frameOperator_defect_sq v hv hd
-    have hnonneg :
-        0 ≤ ∑ a : κ, ∑ b : κ,
-          ‖((∑ i : ι, vecMulVec (v i).ofLp (star (v i).ofLp)) -
-            (((Fintype.card ι : ℝ) / (Fintype.card κ : ℝ) : ℝ) : 𝕜) •
-              (1 : Matrix κ κ 𝕜)) a b‖ ^ 2 :=
-      Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun _ _ => sq_nonneg _
-    linarith
+  have hdef := frameOperator_defect_sq v hv Fintype.card_pos
+  have hnonneg :
+      0 ≤ ∑ a : κ, ∑ b : κ,
+        ‖((∑ i : ι, vecMulVec (v i).ofLp (star (v i).ofLp)) -
+          (((Fintype.card ι : ℝ) / (Fintype.card κ : ℝ) : ℝ) : 𝕜) •
+            (1 : Matrix κ κ 𝕜)) a b‖ ^ 2 :=
+    Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun _ _ => sq_nonneg _
+  linarith
 
 /-- **Tight-frame equality characterization** (characterizing equality in the `k = 1` bound of
-[Welch1974] in modern frame terminology): equality holds in the first-order Welch bound iff the
-frame operator `∑ i, v_i v_iᴴ` equals `(|ι| / |κ|) • 1`. -/
+[Welch1974] in modern frame terminology): for a nonempty finite-dimensional space `κ`, equality
+holds in the first-order Welch bound iff the frame operator `∑ i, v_i v_iᴴ` equals
+`(|ι| / |κ|) • 1`. -/
 theorem welchBound_sq_eq_iff_tightFrame {𝕜 ι κ : Type*} [RCLike 𝕜] [Fintype ι]
-    [Fintype κ] [DecidableEq κ] (v : ι → EuclideanSpace 𝕜 κ) (hv : ∀ i, ‖v i‖ = 1) :
+    [Fintype κ] [Nonempty κ] [DecidableEq κ] (v : ι → EuclideanSpace 𝕜 κ) (hv : ∀ i, ‖v i‖ = 1) :
     ∑ i : ι, ∑ j : ι, ‖inner 𝕜 (v i) (v j)‖ ^ 2 =
         (Fintype.card ι : ℝ) ^ 2 / (Fintype.card κ : ℝ) ↔
       ∑ i : ι, vecMulVec (v i).ofLp (star (v i).ofLp) =
         (((Fintype.card ι : ℝ) / (Fintype.card κ : ℝ) : ℝ) : 𝕜) • (1 : Matrix κ κ 𝕜) := by
-  rcases Nat.eq_zero_or_pos (Fintype.card κ) with hd0 | hd
-  · have hκ : IsEmpty κ := Fintype.card_eq_zero_iff.mp hd0
-    have hι : IsEmpty ι := ⟨fun i => by
-      have h0 : ‖v i‖ = 0 := by simp [EuclideanSpace.norm_eq]
-      linarith [hv i]⟩
-    have hcard : Fintype.card ι = 0 := Fintype.card_eq_zero_iff.mpr hι
-    simp only [hd0, hcard, Nat.cast_zero, div_zero, Finset.univ_eq_empty, Finset.sum_empty]
-    refine ⟨fun _ => ?_, fun _ => trivial⟩
-    ext a
-    exact (hκ.false a).elim
-  · have hdef := frameOperator_defect_sq v hv hd
-    let D : Matrix κ κ 𝕜 :=
-      (∑ i : ι, vecMulVec (v i).ofLp (star (v i).ofLp)) -
-        (((Fintype.card ι : ℝ) / (Fintype.card κ : ℝ) : ℝ) : 𝕜) • (1 : Matrix κ κ 𝕜)
-    have hsub :
-        (∑ i : ι, ∑ j : ι, ‖inner 𝕜 (v i) (v j)‖ ^ 2 =
-          (Fintype.card ι : ℝ) ^ 2 / (Fintype.card κ : ℝ)) ↔
-        ∑ a : κ, ∑ b : κ, ‖D a b‖ ^ 2 = 0 := by
-      constructor <;> intro h <;> linarith
-    rw [hsub, Finset.sum_eq_zero_iff_of_nonneg
-      (fun _ _ => Finset.sum_nonneg fun _ _ => sq_nonneg _)]
-    constructor
-    · intro h
-      have hD : D = 0 := by
-        ext a b
-        have hb := h a (mem_univ a)
-        rw [Finset.sum_eq_zero_iff_of_nonneg (fun _ _ => sq_nonneg _)] at hb
-        exact norm_eq_zero.mp (sq_eq_zero_iff.mp (hb b (mem_univ b)))
-      exact sub_eq_zero.mp hD
-    · intro h a _
-      have hD : D = 0 := sub_eq_zero.mpr h
-      simp [hD]
+  have hdef := frameOperator_defect_sq v hv Fintype.card_pos
+  let D : Matrix κ κ 𝕜 :=
+    (∑ i : ι, vecMulVec (v i).ofLp (star (v i).ofLp)) -
+      (((Fintype.card ι : ℝ) / (Fintype.card κ : ℝ) : ℝ) : 𝕜) • (1 : Matrix κ κ 𝕜)
+  have hsub :
+      (∑ i : ι, ∑ j : ι, ‖inner 𝕜 (v i) (v j)‖ ^ 2 =
+        (Fintype.card ι : ℝ) ^ 2 / (Fintype.card κ : ℝ)) ↔
+      ∑ a : κ, ∑ b : κ, ‖D a b‖ ^ 2 = 0 := by
+    constructor <;> intro h <;> linarith
+  rw [hsub, Finset.sum_eq_zero_iff_of_nonneg
+    (fun _ _ => Finset.sum_nonneg fun _ _ => sq_nonneg _)]
+  constructor
+  · intro h
+    have hD : D = 0 := by
+      ext a b
+      have hb := h a (mem_univ a)
+      rw [Finset.sum_eq_zero_iff_of_nonneg (fun _ _ => sq_nonneg _)] at hb
+      exact norm_eq_zero.mp (sq_eq_zero_iff.mp (hb b (mem_univ b)))
+    exact sub_eq_zero.mp hD
+  · intro h a _
+    have hD : D = 0 := sub_eq_zero.mpr h
+    simp [hD]
 
 /-! ### 2. Welch coherence lower bound and equiangular tight frames -/
 
@@ -323,6 +292,7 @@ private theorem offDiag_welch_setup {𝕜 ι κ : Type*} [RCLike 𝕜] [Fintype 
   classical
   intro μ
   have hd : 0 < Fintype.card κ := card_pos_of_unit_exists v hv (Nat.zero_lt_of_lt hN)
+  have : Nonempty κ := Fintype.card_pos_iff.mp hd
   have hN2 : 2 ≤ Fintype.card ι := by omega
   have hd_pos : (0 : ℝ) < Fintype.card κ := Nat.cast_pos.mpr hd
   have hN1_pos : (0 : ℝ) < (Fintype.card ι : ℝ) - 1 := by cast_linarith
@@ -424,6 +394,8 @@ theorem welchBound_coherence_eq_iff_etf {𝕜 ι κ : Type*} [RCLike 𝕜] [Fint
     have htight :
         ∑ i : ι, vecMulVec (v i).ofLp (star (v i).ofLp) =
           (((Fintype.card ι : ℝ) / (Fintype.card κ : ℝ) : ℝ) : 𝕜) • (1 : Matrix κ κ 𝕜) := by
+      have : Nonempty κ :=
+        Fintype.card_pos_iff.mp (card_pos_of_unit_exists v hv (Nat.zero_lt_of_lt hN))
       rw [← welchBound_sq_eq_iff_tightFrame v hv, sum_inner_sq_eq_card_add_offDiag v hv, hsum_eq,
         hconst_val]
       ring
@@ -492,13 +464,14 @@ private theorem norm_symLift {𝕜 κ : Type*} [RCLike 𝕜] [Fintype κ] [Decid
   nlinarith [norm_nonneg (symLift k u)]
 
 /-- **General `k`-th moment Welch bound** ([Welch1974]): for every `k : ℕ` and finite family of
-unit vectors `v : ι → EuclideanSpace 𝕜 κ`,
+unit vectors `v : ι → EuclideanSpace 𝕜 κ` in a nonempty finite-dimensional space `κ`,
 `|ι| ^ 2 / Nat.choose (|κ| + k - 1) k ≤ ∑ i, ∑ j, ‖inner 𝕜 (v i) (v j)‖ ^ (2 * k)`. -/
-theorem welchBound_pow {𝕜 ι κ : Type*} [RCLike 𝕜] [Fintype ι] [Fintype κ]
+theorem welchBound_pow {𝕜 ι κ : Type*} [RCLike 𝕜] [Fintype ι] [Fintype κ] [Nonempty κ]
     (v : ι → EuclideanSpace 𝕜 κ) (hv : ∀ i, ‖v i‖ = 1) (k : ℕ) :
     (Fintype.card ι : ℝ) ^ 2 / (Nat.choose (Fintype.card κ + k - 1) k : ℝ) ≤
       ∑ i : ι, ∑ j : ι, ‖inner 𝕜 (v i) (v j)‖ ^ (2 * k) := by
   classical
+  have : Nonempty (Sym κ k) := ⟨Sym.replicate k (Classical.arbitrary κ)⟩
   have h := welchBound_sq (fun i => symLift k (v i)) (fun i => norm_symLift k (hv i))
   rw [Sym.card_sym_eq_choose] at h
   refine h.trans_eq ?_
@@ -680,9 +653,7 @@ private theorem complexHermitianEmbed_dotProduct {d : ℕ} (w₁ w₂ : Fin d �
   have hfact :
       ∑ a : Fin d, ∑ b : Fin d, z₁ a b * star (z₂ a b) =
         star (∑ a : Fin d, w₂ a * star (w₁ a)) * (∑ b : Fin d, w₂ b * star (w₁ b)) := by
-    simp only [z₁, z₂, star_sum, star_mul', star_star, Finset.sum_mul, Finset.mul_sum]
-    rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
+    sum_ring [z₁, z₂, star_sum, star_mul', star_star]
   rw [hfact, mul_comm, Complex.star_def, Complex.mul_conj, Complex.ofReal_re,
     Complex.normSq_eq_norm_sq]
 

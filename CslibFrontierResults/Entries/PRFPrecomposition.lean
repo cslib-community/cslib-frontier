@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger, Erik Demaine
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Crypto.Computational.CMAC
+import CslibFrontier.Crypto.Computational.CMAC.Cascade
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.Precomposition
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.RandomizedPrefixFree
 import CslibFrontier.Crypto.Primitives.PRF.RandPrefixFreeEncoding
@@ -93,3 +94,25 @@ register_result "independent-key-cmac-word-prf" where
     BonehShoup_0_6.pdf (v0.6, Jan. 2023), Section 6.10, printed pp. 242–243. \
     PDF SHA-256 67bc4507f7558c99f0ecc331651da224f0a73b2453fdd8ff5e67c8d4e56cc7dd. \
     Review: https://github.com/cslib-community/cslib-frontier/pull/12293#issuecomment-7496658285"
+
+register_result "cascade-cmac-word-prf" where
+  title := "The CMAC encoding extends cascade to bounded bit messages"
+  topic := "cryptography"
+  sources := [
+    { paper := BonehShoup2023, theorem := "Exercise 6.14(b)",
+      locator := "v0.6, printed p. 249 (PDF p. 265)" }
+  ]
+  theorems := [Cslib.Crypto.PseudorandomFunction.cascade_cmacRpfWord_indistinguishable]
+  scope := "Strict oracle-PPT word model with a length-preserving base PRF. The real game samples \
+    a cascade key and two encoding masks independently. At each positive level n it applies \
+    the CMAC encoding to messages of at most n * ℓ n bits, then evaluates cascade on the \
+    resulting nonempty sequence of at most ℓ n + 1 blocks. The cap schedule ℓ is polynomial-time \
+    on unary inputs. Replies have full n-bit width. Invalid queries receive an empty reply, \
+    and level zero has an empty domain."
+  review := .externalAgentReviewed
+  reviewNote := "Independent outside-fleet agent reviewer-jetski-a29a-13620-r1 checked the Lean \
+    statement and definitions at 6e0b2550a2a75eaea1b9c8c28e28eca5850eee9d against \
+    BonehShoup_0_6.pdf (v0.6, Jan. 2023), Exercise 6.14(b), printed p. 249, and the CMAC \
+    encoding and independent-key discussion in §6.10, printed pp. 241–243. The review also \
+    checked Theorems 6.4 and 6.9 and accepted the bounded word scope. \
+    https://github.com/cslib-community/cslib-frontier/pull/13620#issuecomment-7585479677"

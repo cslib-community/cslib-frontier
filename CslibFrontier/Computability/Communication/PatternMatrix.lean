@@ -18,8 +18,10 @@ public import CslibFrontier.Foundations.BooleanAnalysis.MinskyPapert
 public import CslibFrontier.Foundations.BooleanAnalysis.PolynomialThreshold
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.EuclideanOpNorm
 public import Mathlib.Analysis.CStarAlgebra.Matrix
+import CslibFrontier.Foundations.BooleanAnalysis.ThresholdDegree
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Convex.Basic
 import Mathlib.Analysis.LocallyConvex.Separation
 import Mathlib.Analysis.Normed.Module.FiniteDimension
@@ -28,7 +30,6 @@ import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 import Mathlib.Topology.Algebra.Group.Pointwise
 
 /-!
@@ -114,8 +115,11 @@ Paturi–Simon theorem (`PaturiSimon.lean`) lifts to sign-rank and unbounded-err
 * `Cslib.Communication.signMatrix_patternFun`, `Cslib.Communication.sum_patternProj`: sign-matrix
   and fiber-sum identities for pattern matrices.
 
-* `Cslib.Communication.abs_sum_mul_patternMatrix_le`: exact bilinear spectral bound for pattern
-  matrices.
+* `Cslib.Communication.abs_sum_mul_patternMatrix_le`,
+  `Cslib.Communication.abs_sum_rect_patternMatrix_le_of_pure_high_degree`,
+  `Cslib.Communication.exists_discrepancy_patternFun_le_of_signed_dual`,
+  `Cslib.Communication.exists_discrepancy_patternFun_le_of_not_isPTF`: exact bilinear spectral
+  bound, rectangle bound for pure-high-degree duals, and PTF discrepancy lifting.
 * `Cslib.Communication.l2_opNorm_patternMatrix_eq`: exact Euclidean operator norm of
   `patternMatrix n k φ` [Sherstov, Theorem 4.3][Sherstov2011PatternMatrix].
 * `Cslib.Communication.Protocol.generalized_discrepancy_bound`,
@@ -313,10 +317,7 @@ private theorem sum_sq_patternMatrix_mul_eq {n k : ℕ} (φ : (Fin n → Bool) �
       refine Finset.sum_congr rfl fun S _ => ?_
       rw [chi_patternProj]
       ring
-    simp_rw [hexp]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun S _ => ?_
-    rw [← Finset.sum_mul, ← Finset.mul_sum]
+    sum_ring [hexp]
   have hinner (V : Fin n → Fin k) :
       ∑ w : Fin n → Bool,
           (∑ x : Fin n → Fin k → Bool, patternMatrix n k φ x (V, w) * p x) ^ 2 =
@@ -338,11 +339,7 @@ private theorem sum_sq_patternMatrix_mul_eq {n k : ℕ} (φ : (Fin n → Bool) �
     rw [hcard, div_eq_iff (by positivity)] at hparseval
     linarith
   rw [Fintype.sum_prod_type]
-  simp_rw [hinner, ← Finset.mul_sum]
-  congr 1
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun S _ => ?_
-  simp_rw [mul_pow, ← Finset.mul_sum]
+  sum_ring [hinner]
 
 /-- Grouping the Fourier energy over `(S, V)` by distinct characters `T : Finset (Fin n × Fin k)`
 on `Fin n × Fin k → Bool`. -/
@@ -407,26 +404,7 @@ private theorem sum_sq_patternMatrix_mul_le {n k : ℕ} (hk : 1 ≤ k) (φ : (Fi
         · simp
         · intro T _ hT; simp [Ne.symm hT]
         · intro h; exact (h (mem_univ _)).elim
-      simp_rw [hre]
-      rw [Finset.sum_comm]
-      have hswap2 :
-          ∑ V : Fin n → Fin k, ∑ S : Finset (Fin n), ∑ T : Finset (Fin n × Fin k),
-              (if graphOf S V = T then fourierCoeff φ S ^ 2 else 0) *
-                ((2 : ℝ) ^ (n * k) * fourierCoeff p' T) ^ 2 =
-          ∑ T : Finset (Fin n × Fin k), ∑ S : Finset (Fin n), ∑ V : Fin n → Fin k,
-              (if graphOf S V = T then fourierCoeff φ S ^ 2 else 0) *
-                ((2 : ℝ) ^ (n * k) * fourierCoeff p' T) ^ 2 := by
-        calc _ = ∑ V : Fin n → Fin k, ∑ T : Finset (Fin n × Fin k), ∑ S : Finset (Fin n),
-                (if graphOf S V = T then fourierCoeff φ S ^ 2 else 0) *
-                  ((2 : ℝ) ^ (n * k) * fourierCoeff p' T) ^ 2 :=
-              Finset.sum_congr rfl fun V _ => Finset.sum_comm
-          _ = ∑ T : Finset (Fin n × Fin k), ∑ V : Fin n → Fin k, ∑ S : Finset (Fin n),
-                (if graphOf S V = T then fourierCoeff φ S ^ 2 else 0) *
-                  ((2 : ℝ) ^ (n * k) * fourierCoeff p' T) ^ 2 := Finset.sum_comm
-          _ = _ := Finset.sum_congr rfl fun T _ => Finset.sum_comm
-      rw [hswap2]
-      refine Finset.sum_congr rfl fun T _ => ?_
-      simp_rw [← Finset.sum_mul]
+      sum_ring [hre]
     rw [hfiber]
     have hcoeff_le (T : Finset (Fin n × Fin k)) :
         ∑ S : Finset (Fin n), ∑ V : Fin n → Fin k,
@@ -479,8 +457,7 @@ private theorem sum_sq_patternMatrix_mul_le {n k : ℕ} (hk : 1 ≤ k) (φ : (Fi
           Finset.sum_le_sum fun T _ => mul_le_mul_of_nonneg_right (hcoeff_le T) (sq_nonneg _)
       _ = (k : ℝ) ^ n * B * ((2 : ℝ) ^ (n * k)) ^ 2 *
             ∑ T : Finset (Fin n × Fin k), fourierCoeff p' T ^ 2 := by
-          simp_rw [mul_pow, ← Finset.mul_sum]
-          ring
+          sum_ring
   calc (2 : ℝ) ^ n * ∑ S : Finset (Fin n), fourierCoeff φ S ^ 2 *
           ∑ V : Fin n → Fin k,
             (∑ x : Fin n → Fin k → Bool, p x * chi ℝ (graphOf S V) (Function.uncurry x)) ^ 2
@@ -530,10 +507,7 @@ theorem abs_sum_mul_patternMatrix_le {n k : ℕ} (hk : 1 ≤ k) (φ : (Fin n →
     (fun y => |∑ x, patternMatrix n k φ x y * p x|) (fun y => |q y|)
   have hrew : ∑ x, ∑ y, p x * patternMatrix n k φ x y * q y =
       ∑ y, (∑ x, patternMatrix n k φ x y * p x) * q y := by
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun y _ => ?_
-    rw [Finset.sum_mul]
-    refine Finset.sum_congr rfl fun x _ => by ring
+    sum_ring
   have hstep1 : |∑ x, ∑ y, p x * patternMatrix n k φ x y * q y| ≤
       √(∑ y, (∑ x, patternMatrix n k φ x y * p x) ^ 2) * √(∑ y, q y ^ 2) := by
     rw [hrew]
@@ -584,9 +558,7 @@ theorem l2_opNorm_patternMatrix_eq {n k : ℕ} (hk : 1 ≤ k) (φ : (Fin n → B
     change |∑ x, ∑ y, (M *ᵥ v.ofLp) x * M x y * v.ofLp y| ≤
       lam * s * √(∑ y, v.ofLp y ^ 2) at hbil
     have heq : ∑ x, ∑ y, (M *ᵥ v.ofLp) x * M x y * v.ofLp y = ∑ x, (M *ᵥ v.ofLp) x ^ 2 := by
-      refine Finset.sum_congr rfl fun x _ => ?_
-      rw [sq, mulVec, dotProduct, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun y _ => by ring
+      sum_ring [mulVec, dotProduct]
     rw [heq, abs_of_nonneg (Finset.sum_nonneg fun _ _ => sq_nonneg _)] at hbil
     rcases (Real.sqrt_nonneg (∑ x, (M *ᵥ v.ofLp) x ^ 2)).eq_or_lt with h0 | hpos
     · change 0 = s at h0
@@ -666,11 +638,7 @@ theorem l2_opNorm_patternMatrix_eq {n k : ℕ} (hk : 1 ≤ k) (φ : (Fin n → B
         · intro h; exact (h (mem_univ S)).elim
       have hbil := Matrix.abs_sum_mul_le_l2_opNorm M p q
       have hsum_eq : ∑ x, ∑ y, p x * M x y * q y = ∑ y, q y ^ 2 := by
-        rw [Finset.sum_comm]
-        refine Finset.sum_congr rfl fun y _ => ?_
-        rw [sq, ← Finset.sum_mul]
-        congr 1
-        refine Finset.sum_congr rfl fun x _ => mul_comm _ _
+        sum_ring [q]
       rw [hsum_eq, abs_of_nonneg (Finset.sum_nonneg fun _ _ => sq_nonneg _), hp_sq] at hbil
       by_cases hφ : fourierCoeff φ S = 0
       · simp [hφ]
@@ -1002,6 +970,151 @@ private theorem patternSpectralMax_le_of_l1_eq_one {n k d : ℕ} (hk : 1 ≤ k)
     rw [Fintype.expect_eq_sum_div_card, hl1]; simp
   rwa [hexp] at h1
 
+/-- **Rectangle sum bound for a pure-high-degree pattern matrix**: if `ψ` is orthogonal to degree
+`< d` and `∑ z, |ψ z| = 1`, then every rectangle `A × B` of `patternMatrix n k ψ` (`1 ≤ k`) has
+signed sum bounded by `((2 : ℝ) ^ (n * k) * (k : ℝ) ^ n) / √(k ^ d)`. -/
+theorem abs_sum_rect_patternMatrix_le_of_pure_high_degree {n k d : ℕ} (hk : 1 ≤ k)
+    {ψ : (Fin n → Bool) → ℝ} (horth : ∀ S : Finset (Fin n), #S < d → fourierCoeff ψ S = 0)
+    (hl1 : ∑ z, |ψ z| = 1) (A : Finset (Fin n → Fin k → Bool))
+    (B : Finset ((Fin n → Fin k) × (Fin n → Bool))) :
+    |∑ x ∈ A, ∑ y ∈ B, patternMatrix n k ψ x y| ≤
+      (1 / √((k : ℝ) ^ d)) * ((2 : ℝ) ^ (n * k) * (k : ℝ) ^ n) := by
+  have hk_pos : (0 : ℝ) < k := Nat.cast_pos.mpr (by omega)
+  have hspec_max := patternSpectralMax_le_of_l1_eq_one hk horth hl1
+  have hbil := abs_sum_mul_patternMatrix_le hk ψ
+    (fun x => if x ∈ A then 1 else 0) (fun y => if y ∈ B then 1 else 0)
+  have hsum_AB :
+      ∑ x, ∑ y, (if x ∈ A then (1 : ℝ) else 0) * patternMatrix n k ψ x y *
+          (if y ∈ B then 1 else 0) =
+        ∑ x ∈ A, ∑ y ∈ B, patternMatrix n k ψ x y := by
+    simp only [ite_mul, one_mul, zero_mul, mul_ite, mul_one, mul_zero,
+      Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_ite_irrel, Finset.sum_const_zero]
+  have hA_le : √(∑ x : Fin n → Fin k → Bool, (if x ∈ A then (1 : ℝ) else 0) ^ 2) ≤
+      √((2 : ℝ) ^ (n * k)) := by
+    refine Real.sqrt_le_sqrt ?_
+    have hsum : (∑ x : Fin n → Fin k → Bool, (if x ∈ A then (1 : ℝ) else 0) ^ 2) = (#A : ℝ) := by
+      simp
+    rw [hsum]
+    have hcard : #A ≤ 2 ^ (n * k) :=
+      (card_le_univ A).trans_eq (by simp [pow_mul'])
+    exact_mod_cast hcard
+  have hB_le : √(∑ y : (Fin n → Fin k) × (Fin n → Bool),
+        (if y ∈ B then (1 : ℝ) else 0) ^ 2) ≤ √((2 * (k : ℝ)) ^ n) := by
+    refine Real.sqrt_le_sqrt ?_
+    have hsum : (∑ y : (Fin n → Fin k) × (Fin n → Bool),
+        (if y ∈ B then (1 : ℝ) else 0) ^ 2) = (#B : ℝ) := by
+      simp
+    rw [hsum]
+    have hcard : #B ≤ (2 * k) ^ n :=
+      (card_le_univ B).trans_eq (by simp [Fintype.card_prod, mul_pow, mul_comm])
+    exact_mod_cast hcard
+  rw [hsum_AB] at hbil
+  calc |∑ x ∈ A, ∑ y ∈ B, patternMatrix n k ψ x y|
+      ≤ (√((2 : ℝ) ^ (n * k) * (2 * (k : ℝ)) ^ n) * patternSpectralMax n k ψ) *
+          √(∑ x, (if x ∈ A then (1 : ℝ) else 0) ^ 2) *
+          √(∑ y, (if y ∈ B then (1 : ℝ) else 0) ^ 2) := hbil
+    _ ≤ (√((2 : ℝ) ^ (n * k) * (2 * (k : ℝ)) ^ n) *
+          ((1 / (2 : ℝ) ^ n) / √((k : ℝ) ^ d))) *
+          √((2 : ℝ) ^ (n * k)) * √((2 * (k : ℝ)) ^ n) :=
+        mul_le_mul (mul_le_mul (mul_le_mul_of_nonneg_left hspec_max (Real.sqrt_nonneg _))
+          hA_le (Real.sqrt_nonneg _) (by positivity)) hB_le (Real.sqrt_nonneg _) (by positivity)
+    _ = ((2 : ℝ) ^ (n * k) * (2 * (k : ℝ)) ^ n) * ((1 / (2 : ℝ) ^ n) / √((k : ℝ) ^ d)) := by
+        rw [Real.sqrt_mul (by positivity)]
+        calc √((2 : ℝ) ^ (n * k)) * √((2 * (k : ℝ)) ^ n) *
+              ((1 / (2 : ℝ) ^ n) / √((k : ℝ) ^ d)) *
+              √((2 : ℝ) ^ (n * k)) * √((2 * (k : ℝ)) ^ n)
+            = (√((2 : ℝ) ^ (n * k)) * √((2 : ℝ) ^ (n * k))) *
+                (√((2 * (k : ℝ)) ^ n) * √((2 * (k : ℝ)) ^ n)) *
+                ((1 / (2 : ℝ) ^ n) / √((k : ℝ) ^ d)) := by ring
+          _ = ((2 : ℝ) ^ (n * k) * (2 * (k : ℝ)) ^ n) *
+                ((1 / (2 : ℝ) ^ n) / √((k : ℝ) ^ d)) := by
+                rw [Real.mul_self_sqrt (by positivity), Real.mul_self_sqrt (by positivity)]
+    _ = (1 / √((k : ℝ) ^ d)) * ((2 : ℝ) ^ (n * k) * (k : ℝ) ^ n) := by
+        rw [mul_pow]
+        field_simp
+
+/-- **Pattern-matrix discrepancy lifting from a signed pure-high-degree dual**: if `ψ` is
+orthogonal to degree `≤ d`, `ℓ¹`-normalized (`∑ z, |ψ z| = 1`), and agrees in sign with `f`
+(`0 ≤ signVal (f z) * ψ z`), then under `ν = absPMF (patternMatrix n k ψ)` (`1 ≤ k`), the
+communication problem `patternFun n k f` has discrepancy at most `1 / √(k ^ (d + 1))`. -/
+theorem exists_discrepancy_patternFun_le_of_signed_dual {n k d : ℕ} (hk : 1 ≤ k)
+    {f : (Fin n → Bool) → Bool} {ψ : (Fin n → Bool) → ℝ}
+    (horth : ∀ S : Finset (Fin n), #S ≤ d → fourierCoeff ψ S = 0)
+    (hl1 : ∑ z, |ψ z| = 1) (hsign : ∀ z, 0 ≤ signVal (f z) * ψ z) :
+    ∃ ν : PMF ((Fin n → Fin k → Bool) × ((Fin n → Fin k) × (Fin n → Bool))),
+      discrepancy ν (patternFun n k f) ≤ 1 / √((k : ℝ) ^ (d + 1)) := by
+  let Ψ := patternMatrix n k ψ
+  have hk_pos : (0 : ℝ) < k := Nat.cast_pos.mpr (by omega)
+  have hnorm_eq : ∑ x, ∑ y, |Ψ x y| = (2 : ℝ) ^ (n * k) * (k : ℝ) ^ n := by
+    simpa only [Ψ, patternMatrix, Matrix.of_apply, hl1, mul_one] using
+      sum_patternProj (n := n) (k := k) (fun z => |ψ z|)
+  have hnorm_pos : 0 < ∑ x, ∑ y, |Ψ x y| := by rw [hnorm_eq]; positivity
+  let ν := absPMF Ψ hnorm_pos
+  refine ⟨ν, ?_⟩
+  obtain ⟨A, B, hAB⟩ := exists_abs_sum_eq_discrepancy ν (patternFun n k f)
+  rw [← hAB]
+  have hterm (x : Fin n → Fin k → Bool) (y : (Fin n → Fin k) × (Fin n → Bool)) :
+      (ν (x, y)).toReal * signVal (patternFun n k f x y) = Ψ x y / (∑ a, ∑ b, |Ψ a b|) := by
+    have hnu : (ν (x, y)).toReal = |Ψ x y| / (∑ a, ∑ b, |Ψ a b|) := by
+      simp only [ν, absPMF, PMF.ofFintype_apply]
+      exact ENNReal.toReal_ofReal (div_nonneg (abs_nonneg _) hnorm_pos.le)
+    rw [hnu, div_mul_eq_mul_div]
+    congr 1
+    have h1 : signVal (f (patternProj x y)) * ψ (patternProj x y) = |ψ (patternProj x y)| := by
+      rw [← abs_of_nonneg (hsign (patternProj x y)), abs_mul, abs_signVal, one_mul]
+    have h2 : |ψ (patternProj x y)| * signVal (f (patternProj x y)) = ψ (patternProj x y) := by
+      rw [← h1, mul_comm (signVal _), mul_assoc, signVal_mul_self, mul_one]
+    simpa [Ψ, patternMatrix, patternFun] using h2
+  simp_rw [hterm, ← Finset.sum_div, abs_div, abs_of_pos hnorm_pos, div_le_iff₀ hnorm_pos, hnorm_eq]
+  exact abs_sum_rect_patternMatrix_le_of_pure_high_degree hk
+    (fun S hS => horth S (Nat.lt_succ_iff.mp hS)) hl1 A B
+
+private theorem sqrt_four_pow (d : ℕ) : √(((4 : ℕ) : ℝ) ^ d) = (2 : ℝ) ^ d := by
+  rw [Nat.cast_ofNat, show (4 : ℝ) = (2 : ℝ) ^ 2 by norm_num, ← pow_mul, mul_comm 2 d, pow_mul,
+    Real.sqrt_sq (by positivity)]
+
+/-- `ℓ¹`-normalized Hahn–Banach PTF dual via
+`Cslib.BooleanAnalysis.exists_hasSignDual_of_not_isPTF`. -/
+private theorem exists_signed_ptf_dual_of_not_isPTF {N d : ℕ} {f : (Fin N → Bool) → Bool}
+    (hnot : ¬ IsPTF d f) :
+    ∃ ψ : (Fin N → Bool) → ℝ,
+      (∀ S : Finset (Fin N), #S ≤ d → fourierCoeff ψ S = 0) ∧
+      (∑ z, |ψ z| = 1) ∧
+      (∀ z, 0 ≤ signVal (f z) * ψ z) := by
+  obtain ⟨w, hw⟩ := Cslib.BooleanAnalysis.exists_hasSignDual_of_not_isPTF hnot
+  set Z := ∑ z, |w z|
+  have hZ_pos : 0 < Z := by
+    dsimp only [Z]
+    rw [hw.sum_abs_eq]
+    exact hw.sum_pos
+  refine ⟨fun z => Z⁻¹ * w z,
+    Cslib.BooleanAnalysis.hasPureHighDegree_iff.1 (hw.pureHighDegree.smul Z⁻¹), ?_, fun z => ?_⟩
+  · simp_rw [abs_mul, abs_of_pos (inv_pos.mpr hZ_pos), ← Finset.mul_sum]
+    exact inv_mul_cancel₀ hZ_pos.ne'
+  · rw [← mul_left_comm]
+    exact mul_nonneg (inv_nonneg.mpr hZ_pos.le) (hw.nonneg z)
+
+/-- **Exponential pattern-matrix discrepancy bound from threshold degree**
+[Sherstov2011PatternMatrix]: if `¬ IsPTF d f`, then there exists a distribution `ν` on the
+`(N, k)`-pattern matrix (`1 ≤ k`) under which `patternFun N k f` has discrepancy at most
+`1 / √(k ^ (d + 1))`. -/
+theorem exists_discrepancy_patternFun_le_of_not_isPTF {N k d : ℕ} (hk : 1 ≤ k)
+    {f : (Fin N → Bool) → Bool} (hnot : ¬ IsPTF d f) :
+    ∃ ν : PMF ((Fin N → Fin k → Bool) × ((Fin N → Fin k) × (Fin N → Bool))),
+      discrepancy ν (patternFun N k f) ≤ 1 / √((k : ℝ) ^ (d + 1)) := by
+  obtain ⟨ψ, horth, hl1, hsign⟩ := exists_signed_ptf_dual_of_not_isPTF hnot
+  exact exists_discrepancy_patternFun_le_of_signed_dual hk horth hl1 hsign
+
+/-- Specializes `exists_discrepancy_patternFun_le_of_not_isPTF` to `k = 4`, simplifying
+`√(4 ^ (d + 1))` to `2 ^ (d + 1)`. -/
+theorem exists_discrepancy_patternFun_four_le_of_not_isPTF {n d : ℕ}
+    {f : (Fin n → Bool) → Bool} (hnot : ¬ IsPTF d f) :
+    ∃ ν : PMF ((Fin n → Fin 4 → Bool) × ((Fin n → Fin 4) × (Fin n → Bool))),
+      discrepancy ν (patternFun n 4 f) ≤ 1 / (2 : ℝ) ^ (d + 1) := by
+  obtain ⟨ν, hν⟩ := exists_discrepancy_patternFun_le_of_not_isPTF (k := 4) (by omega) hnot
+  rw [sqrt_four_pow] at hν
+  exact ⟨ν, hν⟩
+
 /-- **Sherstov's pattern-matrix lifting theorem (dual-polynomial form, public-coin)**
 [Sherstov, Theorem 1.1 and Section 5][Sherstov2011PatternMatrix]: if `f : (Fin n → Bool) → Bool`
 admits a dual polynomial `ψ` orthogonal to degree `≤ d` with advantage `γ`, then every public-coin
@@ -1029,78 +1142,12 @@ theorem PublicCoin.patternFun_ecomplexity_lower_bound {n k d c : ℕ} (hk : 1 �
     rw [hrew]
     have hpos : (0 : ℝ) ≤ (2 : ℝ) ^ (n * k) * (k : ℝ) ^ n := by positivity
     nlinarith [hdual.corr_ge]
-  have hspec_max : patternSpectralMax n k ψ ≤ (1 / (2 : ℝ) ^ n) / √((k : ℝ) ^ (d + 1)) :=
-    patternSpectralMax_le_of_l1_eq_one hk (fun S hS => hdual.orth S (Nat.lt_succ_iff.mp hS))
-      hdual.l1_eq_one
   have hrect : ∀ (A : Finset (Fin n → Fin k → Bool))
       (B : Finset ((Fin n → Fin k) × (Fin n → Bool))),
-      |∑ x ∈ A, ∑ y ∈ B, Ψ x y| ≤ (1 / √((k : ℝ) ^ (d + 1))) * (∑ x, ∑ y, |Ψ x y|) := by
-    intro A B
-    have hbil := abs_sum_mul_patternMatrix_le hk ψ
-      (fun x => if x ∈ A then 1 else 0) (fun y => if y ∈ B then 1 else 0)
-    have hsum_AB :
-        ∑ x, ∑ y, (if x ∈ A then (1 : ℝ) else 0) * Ψ x y * (if y ∈ B then 1 else 0) =
-          ∑ x ∈ A, ∑ y ∈ B, Ψ x y := by
-      calc ∑ x, ∑ y, (if x ∈ A then (1 : ℝ) else 0) * Ψ x y * (if y ∈ B then 1 else 0)
-          = ∑ x, if x ∈ A then ∑ y, (if y ∈ B then Ψ x y else 0) else 0 := by
-            refine Finset.sum_congr rfl fun x _ => ?_
-            by_cases hx : x ∈ A
-            · simp only [hx, ↓reduceIte, one_mul]
-              refine Finset.sum_congr rfl fun y _ => by split_ifs <;> simp
-            · simp [hx]
-        _ = ∑ x ∈ A, ∑ y ∈ B, Ψ x y := by
-            simp only [Finset.sum_ite_mem, Finset.univ_inter]
-    have hA_le : √(∑ x : Fin n → Fin k → Bool, (if x ∈ A then (1 : ℝ) else 0) ^ 2) ≤
-        √((2 : ℝ) ^ (n * k)) := by
-      refine Real.sqrt_le_sqrt ?_
-      have : ∑ x : Fin n → Fin k → Bool, (if x ∈ A then (1 : ℝ) else 0) ^ 2 = (#A : ℝ) := by
-        simp
-      rw [this]
-      have hcard : #A ≤ 2 ^ (n * k) := by
-        have h1 := card_le_univ A
-        simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] at h1
-        rwa [← pow_mul, mul_comm k n] at h1
-      exact_mod_cast hcard
-    have hB_le : √(∑ y : (Fin n → Fin k) × (Fin n → Bool),
-          (if y ∈ B then (1 : ℝ) else 0) ^ 2) ≤ √((2 * (k : ℝ)) ^ n) := by
-      refine Real.sqrt_le_sqrt ?_
-      have : ∑ y : (Fin n → Fin k) × (Fin n → Bool),
-          (if y ∈ B then (1 : ℝ) else 0) ^ 2 = (#B : ℝ) := by
-        simp
-      rw [this]
-      have hcard : #B ≤ (2 * k) ^ n := by
-        have h1 : #B ≤ k ^ n * 2 ^ n := by
-          simpa [Fintype.card_prod, Fintype.card_fun] using card_le_univ B
-        rwa [mul_comm, ← mul_pow] at h1
-      exact_mod_cast hcard
-    rw [hsum_AB] at hbil
+      |∑ x ∈ A, ∑ y ∈ B, Ψ x y| ≤ (1 / √((k : ℝ) ^ (d + 1))) * (∑ x, ∑ y, |Ψ x y|) := fun A B => by
     rw [hnorm_eq]
-    calc |∑ x ∈ A, ∑ y ∈ B, Ψ x y|
-        ≤ (√((2 : ℝ) ^ (n * k) * (2 * (k : ℝ)) ^ n) * patternSpectralMax n k ψ) *
-            √(∑ x, (if x ∈ A then (1 : ℝ) else 0) ^ 2) *
-            √(∑ y, (if y ∈ B then (1 : ℝ) else 0) ^ 2) := hbil
-      _ ≤ (√((2 : ℝ) ^ (n * k) * (2 * (k : ℝ)) ^ n) *
-            ((1 / (2 : ℝ) ^ n) / √((k : ℝ) ^ (d + 1)))) *
-            √((2 : ℝ) ^ (n * k)) * √((2 * (k : ℝ)) ^ n) := by
-          have hnn1 : 0 ≤ √((2 : ℝ) ^ (n * k) * (2 * (k : ℝ)) ^ n) * patternSpectralMax n k ψ :=
-            mul_nonneg (Real.sqrt_nonneg _) (patternSpectralMax_nonneg n k ψ)
-          have h1 : (√((2 : ℝ) ^ (n * k) * (2 * (k : ℝ)) ^ n) * patternSpectralMax n k ψ) ≤
-              √((2 : ℝ) ^ (n * k) * (2 * (k : ℝ)) ^ n) *
-                ((1 / (2 : ℝ) ^ n) / √((k : ℝ) ^ (d + 1))) :=
-            mul_le_mul_of_nonneg_left hspec_max (Real.sqrt_nonneg _)
-          have h2 := mul_le_mul h1 hA_le (Real.sqrt_nonneg _) (by positivity)
-          exact mul_le_mul h2 hB_le (Real.sqrt_nonneg _) (by positivity)
-      _ = (√((2 : ℝ) ^ (n * k) * (2 * (k : ℝ)) ^ n) *
-            √((2 : ℝ) ^ (n * k) * (2 * (k : ℝ)) ^ n)) *
-            ((1 / (2 : ℝ) ^ n) / √((k : ℝ) ^ (d + 1))) := by
-          rw [Real.sqrt_mul (by positivity)]
-          ring
-      _ = ((2 : ℝ) ^ (n * k) * (2 * (k : ℝ)) ^ n) *
-            ((1 / (2 : ℝ) ^ n) / √((k : ℝ) ^ (d + 1))) := by
-          rw [Real.mul_self_sqrt (by positivity)]
-      _ = (1 / √((k : ℝ) ^ (d + 1))) * ((2 : ℝ) ^ (n * k) * (k : ℝ) ^ n) := by
-          rw [mul_pow]
-          field_simp
+    exact abs_sum_rect_patternMatrix_le_of_pure_high_degree hk
+      (fun S hS => hdual.orth S (Nat.lt_succ_iff.mp hS)) hdual.l1_eq_one A B
   have hgd := PublicCoin.generalized_discrepancy_bound Ψ hnorm_pos hcorr hrect hsol hdepth
   have hsqrt_pos : 0 < √((k : ℝ) ^ (d + 1)) := Real.sqrt_pos.mpr (by positivity)
   have hmul := mul_le_mul_of_nonneg_right hgd hsqrt_pos.le
@@ -1210,10 +1257,6 @@ theorem uppComplexityFun_patternFun_ge_of_smooth_dual {n k d : ℕ} (hk : 1 ≤ 
     (PrivateCoin.clog_signRank_le_uppComplexityFun (patternFun n k f))
 
 /-! ### Explicit separations: Minsky–Papert tribes (`AC⁰`) and parity -/
-
-private theorem sqrt_four_pow (d : ℕ) : √(((4 : ℕ) : ℝ) ^ d) = (2 : ℝ) ^ d := by
-  rw [Nat.cast_ofNat, show (4 : ℝ) = (2 : ℝ) ^ 2 by norm_num, ← pow_mul, mul_comm 2 d, pow_mul,
-    Real.sqrt_sq (by positivity)]
 
 private theorem patternFun_four_publicCoin_lower_bound_of_dual {n d s : ℕ} (hd : 1 ≤ d)
     {γ ε : ℝ} {f : (Fin n → Bool) → Bool} {ψ : (Fin n → Bool) → ℝ}

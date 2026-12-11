@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryD
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryWeightBounds
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.TruncatedBoundedDegree
 public import CslibFrontier.Computability.GenericRAM.Native.PolynomialOverhead
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Exact native contraction of large natural weights
@@ -55,21 +56,14 @@ abbrev encInput : ℕ × ExplicitTensorNetwork ℕ ↪ List Bool :=
 
 theorem input_polyTime :
     ComputableInPolyTime input encInput (encTrunc (encList encNat)) := by
-  have hG : ComputableInPolyTime (fun x : ℕ × ExplicitTensorNetwork ℕ => x.2)
-      encInput (DescribedNetwork.encDescribed (encList encNat)) := ComputableInPolyTime.snd _ _
-  have hB := binaryTableBound_polyTime.comp hG
-  have hM := DescribedNetwork.numEdges_polyTime.comp hG
-  have hV := (ComputableInPolyTime.length_list _).comp
-    (DescribedNetwork.vertices_polyTime.comp hG)
-  have hS := ComputableInPolyTime.binary_size.comp (ComputableInPolyTime.unary_to_binary.comp hB)
-  have hP := ComputableInPolyTime.unary_add'
-    (ComputableInPolyTime.unary_add' hM (ComputableInPolyTime.unary_mul' hV hS))
-    (ComputableInPolyTime.const 1)
-  have hL := ComputableInPolyTime.unary_add'
-    (ComputableInPolyTime.unary_mul'
-      (ComputableInPolyTime.unary_sub' hB (ComputableInPolyTime.const 1)) hV)
-    (ComputableInPolyTime.const 1)
-  exact hP.prod (hL.prod ComputableInPolyTime.id')
+  change ComputableInPolyTime input
+    (encProd encNat (DescribedNetwork.encDescribed (encList encNat))) _
+  have _ := binaryTableBound_polyTime
+  have _ : ComputableInPolyTime binaryTableBound
+      (DescribedNetwork.encDescribed (encList encNat)) encNat :=
+    ComputableInPolyTime.unary_to_binary.comp binaryTableBound_polyTime
+  polytime [input, encTrunc, ExplicitTensorNetwork.binaryPrecision,
+    ExplicitTensorNetwork.binaryDegreeBound]
 
 /-- The fixed polynomial-time binary-digit entry evaluator. -/
 @[expose] noncomputable def entryCertificate :

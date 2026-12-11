@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DenseCase.S
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Bounded-Heap DJP Tree Growth and Sparse Heap Reset (`ftRunTree`)
@@ -117,7 +118,6 @@ private theorem realizes_ftRecordSel : Realizes .exact
   realize
   all_goals
     rcases h with ⟨h16, haux, hedge, hy, haux_fr, hedge_fr, hsel_fr, he_lt⟩
-    have hfront := hmem.frontier_fits
     fits
 
 private def ftExtractAndAdvance (d : FTExtractArgs) : Memory.Prog FTGrowState := do
@@ -148,7 +148,6 @@ private theorem realizes_ftExtractAndAdvance : Realizes .exact
   realize [realizes_extractRawProg, realizes_ftRecordSel]
   all_goals
     rcases h with ⟨h16, haux, hsel, hn, ht, hex, hrec⟩
-    have hfront := hmem.frontier_fits
     first
     | exact hex
     | fits
@@ -223,7 +222,6 @@ private theorem realizes_ftFinishTree : Realizes .exact
   realize
   all_goals
     rcases h with ⟨h16, haux, hnc, hs, haux_fr⟩
-    have hfront := hmem.frontier_fits
     fits
 
 /-! ## Public Bounded-Heap Tree Runner (`ftRunTree`) -/
@@ -275,7 +273,6 @@ private theorem realizes_ftRunTree_work : Realizes .exact
   realize [realizes_ftGrowStep, realizes_resetProg, realizes_ftFinishTree]
   all_goals
     rcases h with ⟨h16, haux, hn, hs, haux_fr, hbw, hres, hfin⟩
-    have hfront := hmem.frontier_fits
     first
     | (intro _; exact hbw)
     | exact hres
@@ -295,8 +292,7 @@ theorem realizes_ftRunTree : Realizes .exact
       ftGrowStep ⟨d.ctx, d.root⟩ d.ctx.n ⟨1, d.root, 0, d.selLen, d.ctx.n⟩)
       ⟨Function.update s.mem (d.ctx.auxBase + d.root) d.root, s.frontier⟩ ≤
       memoryCost (ftRunTree d) s := by
-    rw [ftRunTree, memoryCost_bind', memoryCost_write, clientState_write, memoryCost_bind']
-    omega
+    prog_cost [ftRunTree, clientState_write]
   omega
 
 /-! ## Shared Frame Helpers and Post-Scan Invariant -/
@@ -832,12 +828,11 @@ private theorem ftFinishTree_spec {w : ℕ} {ctx : FTCtx} {t nComp selLen jn : �
         s' = ⟨Function.update s.mem (ctx.auxBase + 2 * ctx.n + t) v, s.frontier⟩ := by
     unfold ftFinishTree; dsimp only
     by_cases hjn : jn < t
-    · rw [ite_eq_left hjn]
-      exact .read_bind (by omega) (.write_bind_of_mem (by omega) (hwf.mem_fits _) trivial
-        (.pure ⟨by rw [ite_eq_left hjn], by simp only [v, ite_eq_left hjn]⟩))
-    · rw [ite_eq_right hjn]
-      exact .write_bind_of_mem (by omega) (hfit_nc.of_le (by omega)) trivial
-        (.pure ⟨by rw [ite_eq_right hjn], by simp only [v, ite_eq_right hjn]⟩)
+    · framed_triple [ite_eq_left hjn]
+      · exact hwf.mem_fits _
+      · simp [v, hjn]
+    · framed_triple [ite_eq_right hjn]
+      simp [v, hjn]
   obtain ⟨hv, hc, -, hres, hst⟩ := framedTriple_iff_realization.mp hft
   exact ⟨⟨h16, hfit_aux, hfit_nc, ht, haux_fr⟩, hv, by rw [hst], wellFormed_clientState hwf hv,
     fun a ha => by rw [hst]; exact Function.update_of_ne ha _ _, hres,

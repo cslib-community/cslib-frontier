@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Probability.MarkovChain.Spectral
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Factors of Markov chains
@@ -78,14 +79,10 @@ theorem sum_energy [Fintype α] [Fintype β] (h : Factor K Kv f) (μ : PMF α)
     (F : β → β → ℝ) :
     ∑ v, ∑ w, ((μ.map f) v).toReal * (Kv v w).toReal * F v w =
       ∑ x, ∑ y, (μ x).toReal * (K x y).toReal * F (f x) (f y) := by
-  have e1 : ∀ v, ∑ w, ((μ.map f) v).toReal * (Kv v w).toReal * F v w =
-      ((μ.map f) v).toReal * ∑ w, (Kv v w).toReal * F v w := fun v => by
-    rw [Finset.mul_sum]; exact Finset.sum_congr rfl fun w _ => by ring
-  simp only [e1]
-  rw [Cslib.Probability.PMF.sum_map_mul μ f fun v => ∑ w, (Kv v w).toReal * F v w]
-  refine Finset.sum_congr rfl fun x _ => ?_
-  rw [h x, Cslib.Probability.PMF.sum_map_mul (K x) f (F (f x)), Finset.mul_sum]
-  exact Finset.sum_congr rfl fun y _ => by ring
+  have e1 : ∑ v, ∑ w, ((μ.map f) v).toReal * (Kv v w).toReal * F v w =
+      ∑ v, ((μ.map f) v).toReal * ∑ w, (Kv v w).toReal * F v w := by sum_ring
+  rw [e1, Cslib.Probability.PMF.sum_map_mul μ f fun v => ∑ w, (Kv v w).toReal * F v w]
+  sum_ring [show ∀ a, Kv.step (f a) = (K a).map f from h, Cslib.Probability.PMF.sum_map_mul]
 
 end Factor
 

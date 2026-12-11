@@ -4,9 +4,14 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Hyperbolic
+import CslibFrontier.Privacy.DifferentialPrivacy.AboveThreshold
+import CslibFrontier.Privacy.DifferentialPrivacy.AdvancedComposition
 import CslibFrontier.Privacy.DifferentialPrivacy.Composition
 import CslibFrontier.Privacy.DifferentialPrivacy.DiscreteLaplace
+import CslibFrontier.Privacy.DifferentialPrivacy.ExponentialMechanism
 import CslibFrontier.Privacy.DifferentialPrivacy.RandomizedResponse
+import CslibFrontier.Privacy.DifferentialPrivacy.SmallUniverse
 import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-!
@@ -145,3 +150,451 @@ example :
   rw [show (0 : ℤ) = ((0 : ℕ) : ℤ) from rfl, twoSidedGeometric_toOuterMeasure_Ici]; norm_num
 
 end CslibFrontierTests.Privacy.DifferentialPrivacy
+
+/-!
+# Exponential mechanism, AboveThreshold and Sparse: instances and clients
+
+* The exponential mechanism on a count-valued utility is private, and in Dwork and Roth's
+  "best of two" example (Example 3.6) it returns the wrong condition with probability at most
+  `2 exp (-c ε / 2)`.
+* AboveThreshold and Sparse with discrete Laplace noise on count queries are `(ε, 0)`-private,
+  however many queries are asked, for Sparse also on an adaptively chosen stream.
+* AboveThreshold on no queries reports nothing; the accuracy condition holds and fails on concrete
+  answers.
+* The full accuracy statement of [DworkRoth2014, Theorem 3.24] for discrete noise, on two answers
+  with the first far below threshold.
+-/
+
+namespace CslibFrontierTests.Privacy.SparseVector
+
+open Cslib Cslib.Privacy CslibFrontierTests.Privacy.DifferentialPrivacy
+open scoped ENNReal
+
+/-! ### The exponential mechanism -/
+
+/-- Selecting a row value by a count utility: utility `#{i | x i = b}` has sensitivity one. -/
+noncomputable def countUtility {n : ℕ} (x : Fin n → Bool) (b : Bool) : ℝ :=
+  countTrue (fun i => x i == b)
+
+example {n : ℕ} {ε : ℝ} (hε : 0 ≤ ε) :
+    DifferentiallyPrivate HammingAdjacent (exponentialMechanism (countUtility (n := n)) 1 ε) ε 0 :=
+  differentiallyPrivate_exponentialMechanism one_pos hε fun x y h b => by
+    refine sensitivity_countTrue fun i hi j hj => h (fun hxy => hi ?_) (fun hxy => hj ?_)
+    · simp only [hxy]
+    · simp only [hxy]
+
+/-- Dwork and Roth's "best of two" (Example 3.6): with counts `0` for condition `A` (`false`) and
+`c` for `B` (`true`), utility the count and `Δ = 1`, the exponential mechanism outputs the wrong
+condition `A` with probability at most `2 exp (-c ε / 2)`. (Dwork and Roth take `c > 0`; the bound
+holds for every `c`.) -/
+example {c ε : ℝ} (hε : 0 < ε) :
+    (exponentialMechanism (fun (_ : Unit) (b : Bool) => if b then c else 0) 1 ε ()).toOuterMeasure
+        {false} ≤ ENNReal.ofReal (2 * Real.exp (-(c * ε / 2))) := by
+  set u : Unit → Bool → ℝ := fun _ b => if b then c else 0
+  have hopt : c ≤ optUtility u () := le_optUtility u () true
+  have h := exponentialMechanism_toOuterMeasure_utility_le_opt_sub_log_card (u := u) one_pos hε ()
+    (c * ε / 2 - Real.log 2)
+  have hcard : (Fintype.card Bool : ℝ) = 2 := by simp
+  rw [hcard] at h
+  have hexp : Real.exp (-(c * ε / 2 - Real.log 2)) = 2 * Real.exp (-(c * ε / 2)) := by
+    rw [neg_sub, sub_eq_add_neg, Real.exp_add, Real.exp_log two_pos]
+  rw [hexp] at h
+  refine le_trans (MeasureTheory.measure_mono fun b hb => ?_) h
+  rw [Set.mem_singleton_iff] at hb
+  subst hb
+  simp only [Set.mem_ofPred_eq, u, Bool.false_eq_true, ↓reduceIte]
+  have : 2 * 1 / ε * (Real.log 2 + (c * ε / 2 - Real.log 2)) = c := by field_simp; ring
+  linarith
+
+/-! ### AboveThreshold and Sparse on count queries -/
+
+/-- AboveThreshold with discrete Laplace noise on any list of count queries is `(ε, 0)`-private. -/
+example {n : ℕ} (qs : List ((Fin n → Bool) → ℝ))
+    (hqs : ∀ q ∈ qs, Sensitivity HammingAdjacent q 1) (T : ℝ) {ε : ℝ}
+    (hε : 0 < ε) :
+    DifferentiallyPrivate HammingAdjacent
+      (aboveThresholdMechanism (discreteLaplace (2 * (1 : ℕ) / ε) (by positivity))
+        (discreteLaplace (4 * (1 : ℕ) / ε) (by positivity)) T qs) ε 0 :=
+  differentiallyPrivate_aboveThreshold_discreteLaplace one_pos (by exact_mod_cast hqs) hε
+
+/-- Two copies of the count query: the privacy cost does not double. -/
+example {n : ℕ} (T : ℝ) {ε : ℝ} (hε : 0 < ε) :
+    DifferentiallyPrivate HammingAdjacent
+      (aboveThresholdMechanism (discreteLaplace (2 * (1 : ℕ) / ε) (by positivity))
+        (discreteLaplace (4 * (1 : ℕ) / ε) (by positivity)) T
+        [fun x => (countTrue (n := n) x : ℝ), fun x => (countTrue (n := n) x : ℝ)]) ε 0 :=
+  differentiallyPrivate_aboveThreshold_discreteLaplace one_pos
+    (fun q hq x y h => by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hq
+      rcases hq with rfl | rfl <;>
+        simpa only [Nat.cast_one] using sensitivity_countTrue h) hε
+
+/-- Sparse with cutoff `2` on a fixed stream of count queries is `(ε, 0)`-private. -/
+example {n : ℕ} (qs : List ((Fin n → Bool) → ℝ))
+    (hqs : ∀ q ∈ qs, Sensitivity HammingAdjacent q 1) (T : ℝ) {ε : ℝ}
+    (hε : 0 < ε) :
+    DifferentiallyPrivate HammingAdjacent
+      (sparse (discreteLaplace (2 * (2 : ℕ) * (1 : ℕ) / ε) (by positivity))
+        (discreteLaplace (4 * (2 : ℕ) * (1 : ℕ) / ε) (by positivity)) T (sparseStream qs) 2) ε 0 :=
+  differentiallyPrivate_sparse_sparseStream_discreteLaplace one_pos (by exact_mod_cast hqs)
+    two_pos hε
+
+/-- An adaptive analyst: each round of Sparse asks the count query shifted by the index that the
+previous round reported. The round's query depends on the transcript, and Sparse with cutoff `3`
+stays `(ε, 0)`-private. -/
+noncomputable def shiftedCount {n : ℕ} (history : List (Option ℕ)) :
+    List ((Fin n → Bool) → ℝ) :=
+  [fun x => (countTrue x : ℝ) + ((history.head?.bind id).getD 0 : ℕ)]
+
+example {n : ℕ} (T : ℝ) {ε : ℝ} (hε : 0 < ε) :
+    DifferentiallyPrivate HammingAdjacent
+      (sparse (discreteLaplace (2 * (3 : ℕ) * (1 : ℕ) / ε) (by positivity))
+        (discreteLaplace (4 * (3 : ℕ) * (1 : ℕ) / ε) (by positivity)) T (shiftedCount (n := n))
+        3) ε 0 :=
+  differentiallyPrivate_sparse_discreteLaplace one_pos
+    (fun history q hq x y h => by
+      simp only [shiftedCount, List.mem_singleton] at hq
+      subst hq
+      simpa only [add_sub_add_right_eq_sub, Nat.cast_one] using sensitivity_countTrue h)
+    (by norm_num) hε
+
+/-! ### Concrete behaviour and the accuracy condition -/
+
+/-- On no queries, AboveThreshold reports nothing. -/
+example (ρ ν : PMF ℤ) (T : ℝ) : aboveThreshold ρ ν T [] = PMF.pure none := by
+  simp [aboveThreshold, aboveThresholdAux]
+
+/-- Reporting the second of the answers `0, 7` against `T = 4` is `1`-accurate. -/
+example : ThresholdAccurate 4 1 [0, 7] (some 1) := by
+  simp only [ThresholdAccurate]; norm_num
+
+/-- Reporting the first answer `0` against `T = 4` is not `1`-accurate. -/
+example : ¬ ThresholdAccurate 4 1 [0, 7] (some 0) := by
+  simp only [ThresholdAccurate]; norm_num
+
+/-- Reporting nothing on the answers `0, 7` against `T = 4` is not `1`-accurate, since
+`7 > 4 + 1`. -/
+example : ¬ ThresholdAccurate 4 1 [0, 7] none := by
+  simp only [ThresholdAccurate]; norm_num
+
+/-- The accuracy theorem of [DworkRoth2014, Theorem 3.24] for discrete Laplace noise, on two
+answers with the first far below threshold: except with probability `β` the output is accurate
+and does not halt at the first answer. -/
+example {ε β : ℝ} (hε : 0 < ε) (hβ : 0 < β) (hβ1 : β ≤ 1) (T a : ℝ)
+    (ha : a < T - 8 * (Real.log (([a, T] : List ℝ).length + 1) + Real.log (2 / β)) / ε) :
+    (aboveThreshold (discreteLaplace (2 / ε) (by positivity))
+        (discreteLaplace (4 / ε) (by positivity)) T [a, T]).toOuterMeasure
+      {o | ¬ (ThresholdAccurate T
+          (8 * (Real.log (([a, T] : List ℝ).length + 1) + Real.log (2 / β)) / ε) [a, T] o ∧
+        ∀ i, o = some i → ([a, T] : List ℝ).length ≤ i + 1)} ≤ ENNReal.ofReal β :=
+  aboveThreshold_discreteLaplace_toOuterMeasure_not_accurate_le hε hβ hβ1 T [a, T]
+    fun j hj => by
+      have hj0 : j = 0 := by simp only [List.length_cons, List.length_nil] at hj; omega
+      subst hj0
+      exact ha
+
+end CslibFrontierTests.Privacy.SparseVector
+
+/-!
+# De's lower bound over a small universe: instances and edge cases
+
+* The histogram excess ignores the order of the rows: swapping the two rows of a dataset gives
+  excess `0` although the Hamming distance is `2`. Two datasets with different histograms have
+  positive excess.
+* The hypotheses of the Dwork–Roth form are satisfiable: `80` rows over a universe of `33` items,
+  `k = 2` and `ε = 1 / 40` (`min (k, d) / ε = 80`).
+* A mechanism ignoring its input is `(0, 0)`-private, so the theorem applies to it: for the query
+  it provides, some dataset sees noise at least `2 / (1024 ε) = 5 / 64` with probability more than
+  `1 / 2`.
+-/
+
+namespace CslibFrontierTests.Privacy.SmallUniverse
+
+open Cslib Cslib.Privacy
+open scoped ENNReal
+
+/-! ### The histogram excess -/
+
+/-- Swapping the two rows does not change the histogram, so the excess is `0`. -/
+example : countExcess (![0, 1] : Fin 2 → Fin 2) ![1, 0] = 0 := by
+  have h : (![1, 0] : Fin 2 → Fin 2) = ![0, 1] ∘ Equiv.swap 0 1 := by
+    funext i
+    fin_cases i <;> rfl
+  rw [h, countExcess_comp_equiv_right, countExcess_self]
+
+/-- The same two datasets are at Hamming distance `2`. -/
+example : hammingDist (![0, 1] : Fin 2 → Fin 2) ![1, 0] = 2 := by decide
+
+/-- One row of `![0, 0]` has no match in `![0, 1]`. -/
+example : countExcess (![0, 0] : Fin 2 → Fin 2) ![0, 1] = 1 := by
+  rw [countExcess_apply, Fin.sum_univ_two, rowCount_apply, rowCount_apply, rowCount_apply,
+    rowCount_apply]
+  decide
+
+/-! ### The Dwork–Roth form -/
+
+/-- The hypotheses of `exists_symmetric_query_forall_exists_half_lt` hold for `80` rows over a
+universe of `33` items, `k = 2` and `ε = 1 / 40`. -/
+example : min ((2 : ℕ) : ℝ) (Fintype.card (Fin 33)) / (1 / 40) ≤ Fintype.card (Fin 80) := by
+  simp only [Fintype.card_fin]
+  norm_num
+
+/-- For the query `F` provided by the theorem, the constant mechanism `fun _ => PMF.pure 0` sees
+noise at least `5 / 64` with probability more than `1 / 2` on some dataset. -/
+example : ∃ F : (Fin 80 → Fin 33) → Fin 2 → ℝ,
+    (∀ (x : Fin 80 → Fin 33) (σ : Equiv.Perm (Fin 80)), F (x ∘ σ) = F x) ∧
+    PointwiseSensitivity HammingAdjacent F 1 ∧
+    ∃ x, 2⁻¹ < (PMF.pure (0 : Fin 2 → ℝ)).toOuterMeasure {a | ∃ j, 5 / 64 ≤ |a j - F x j|} := by
+  obtain ⟨F, hsymm, hsens, hF⟩ := exists_symmetric_query_forall_exists_half_lt
+    (ι := Fin 80) (X := Fin 33) (k := 2) le_rfl (by simp) (ε := 1 / 40) (by norm_num)
+    (by norm_num) (by simp only [Fintype.card_fin]; norm_num)
+  have hdp : DifferentiallyPrivate HammingAdjacent
+      (fun _ : Fin 80 → Fin 33 => PMF.pure (0 : Fin 2 → ℝ)) (1 / 40) 0 :=
+    DifferentiallyPrivate.of_apply_le fun _ _ _ r => by
+      have : (1 : ℝ≥0∞) ≤ ENNReal.ofReal (Real.exp (1 / 40)) := by
+        rw [← ENNReal.ofReal_one]
+        exact ENNReal.ofReal_le_ofReal (Real.one_le_exp (by norm_num))
+      calc (PMF.pure (0 : Fin 2 → ℝ)) r = 1 * (PMF.pure (0 : Fin 2 → ℝ)) r := (one_mul _).symm
+        _ ≤ _ := by gcongr
+  obtain ⟨x, hx⟩ := hF _ hdp
+  refine ⟨F, hsymm, hsens, x, hx.trans_le ((PMF.pure _).toOuterMeasure.mono fun a ha => ?_)⟩
+  obtain ⟨j, hj⟩ := ha
+  refine ⟨j, le_of_eq_of_le ?_ hj⟩
+  norm_num
+
+/-- The largest admissible `ε = 1 / 18` needs only `36` rows over `33` items for `k = 2`, and the
+noise bound is `2 / (1024 / 18) = 9 / 256`. -/
+example : ∃ F : (Fin 36 → Fin 33) → Fin 2 → ℝ,
+    (∀ (x : Fin 36 → Fin 33) (σ : Equiv.Perm (Fin 36)), F (x ∘ σ) = F x) ∧
+    PointwiseSensitivity HammingAdjacent F 1 ∧
+    ∀ M : (Fin 36 → Fin 33) → PMF (Fin 2 → ℝ), DifferentiallyPrivate HammingAdjacent M (1 / 18) 0 →
+      ∃ x, 2⁻¹ < (M x).toOuterMeasure {a | ∃ j, 9 / 256 ≤ |a j - F x j|} := by
+  obtain ⟨F, hsymm, hsens, hF⟩ := exists_symmetric_query_forall_exists_half_lt
+    (ι := Fin 36) (X := Fin 33) (k := 2) le_rfl (by simp) (ε := 1 / 18) (by norm_num) le_rfl
+    (by simp only [Fintype.card_fin]; norm_num)
+  refine ⟨F, hsymm, hsens, fun M hM => ?_⟩
+  obtain ⟨x, hx⟩ := hF M hM
+  refine ⟨x, hx.trans_le ((M x).toOuterMeasure.mono fun a ha => ?_)⟩
+  obtain ⟨j, hj⟩ := ha
+  refine ⟨j, le_of_eq_of_le ?_ hj⟩
+  norm_num
+
+end CslibFrontierTests.Privacy.SmallUniverse
+
+/-!
+# Advanced composition: instances
+
+* `k` adaptive rounds of randomized response, in the form of [DworkRoth2014, Theorem 3.20] and in
+  the `tanh` form. Since `tanh (ln 3 / 2) = 1 / 2`, the linear term drops from `2 k ln 3` to
+  `k ln 3 / 2`.
+* A genuinely approximate round: randomized response together with a leak that releases a `true`
+  input with probability `δ`. It is `(ln 3, δ)`-private but `(ε, 0)`-private for no `ε` when
+  `δ > 0`, and `k` adaptive rounds add `k δ` to the failure probability.
+* [DworkRoth2014, Corollary 3.21] with `k = 10000`, `δ' = e^{-32}`, `ε₀ = 1`: per-round privacy
+  `1 / 1600` gives `(1, 10000 δ + e^{-32})`. Basic composition of the same rounds only gives
+  `ε = 10000 / 1600 = 25 / 4`.
+* The composition experiment against a randomized adaptive adversary, whose coin decides how it
+  maps the challenge bit to a respondent's datum and whose next question depends on the previous
+  answer.
+-/
+
+namespace CslibFrontierTests.Privacy.AdvancedComposition
+
+open Cslib Cslib.Privacy
+open scoped ENNReal
+
+/-- Randomized response as a mechanism on one bit. -/
+noncomputable abbrev rr : Bool → PMF Bool := fun truth => ProbComp.eval (randomizedResponse truth)
+
+theorem tanh_log_three_div_two : Real.tanh (Real.log 3 / 2) = 1 / 2 := by
+  rw [Real.tanh_half_eq_exp_sub_one_div, Real.exp_log (by norm_num)]
+  norm_num
+
+/-! ### Randomized response -/
+
+/-- [DworkRoth2014, Theorem 3.20] for `k` rounds of randomized response (`e^{ln 3} - 1 = 2`). -/
+example (k : ℕ) {δ' : ℝ} (hδ' : 0 < δ') (hδ'1 : δ' ≤ 1) :
+    DifferentiallyPrivate (fun _ _ => True) (adaptiveComposition (fun _ : List Bool => rr) k)
+      (Real.sqrt (2 * k * Real.log (1 / δ')) * Real.log 3 + k * Real.log 3 * 2)
+      (k * 0 + ENNReal.ofReal δ') := by
+  have := DifferentiallyPrivate.advancedComposition (fun _ _ _ => trivial)
+    (M := fun _ : List Bool => rr) (Real.log_nonneg (by norm_num))
+    (fun _ => differentiallyPrivate_randomizedResponse) k hδ' hδ'1
+  rw [Real.exp_log (by norm_num)] at this
+  exact this.mono (le_of_eq (by ring)) le_rfl
+
+/-- The `tanh` form for randomized response: the linear term is `k ln 3 / 2`. -/
+example (k : ℕ) {δ' : ℝ} (hδ' : 0 < δ') (hδ'1 : δ' ≤ 1) :
+    DifferentiallyPrivate (fun _ _ => True) (adaptiveComposition (fun _ : List Bool => rr) k)
+      (Real.sqrt (2 * k * Real.log (1 / δ')) * Real.log 3 + k * Real.log 3 / 2)
+      (k * 0 + ENNReal.ofReal δ') := by
+  have := DifferentiallyPrivate.advancedComposition_sqrt (fun _ _ _ => trivial)
+    (M := fun _ : List Bool => rr) (Real.log_nonneg (by norm_num))
+    (fun _ => differentiallyPrivate_randomizedResponse) k hδ' hδ'1
+  rw [tanh_log_three_div_two] at this
+  exact this.mono (le_of_eq (by ring)) le_rfl
+
+/-! ### A genuinely approximate round -/
+
+/-- A coin showing `true` with probability `δ`. -/
+noncomputable def coin (δ : ℝ≥0∞) (hδ : δ ≤ 1) : PMF Bool :=
+  PMF.ofFintype (fun r => if r then δ else 1 - δ) (by
+    simp only [Fintype.sum_bool, ite_true, Bool.false_eq_true, ite_false]
+    exact add_tsub_cancel_of_le hδ)
+
+/-- Releases a `true` input with probability `δ`, and `false` otherwise. -/
+noncomputable def leak (δ : ℝ≥0∞) (hδ : δ ≤ 1) (b : Bool) : PMF Bool :=
+  if b then coin δ hδ else PMF.pure false
+
+theorem differentiallyPrivate_leak (δ : ℝ≥0∞) (hδ : δ ≤ 1) :
+    DifferentiallyPrivate (fun _ _ => True) (leak δ hδ) 0 δ := by
+  rw [DifferentiallyPrivate.iff_hockeyStick_le]
+  intro x y _
+  rw [Probability.PMF.hockeyStick_eq_sum]
+  cases x <;> cases y <;>
+    simp only [leak, coin, Fintype.sum_bool, PMF.ofFintype_apply, PMF.pure_apply, Real.exp_zero,
+      ENNReal.ofReal_one, one_mul, ite_true, ite_false, Bool.false_eq_true, Bool.true_eq_false,
+      tsub_self, add_zero, tsub_zero, zero_tsub, zero_le]
+  · rw [ENNReal.sub_sub_cancel ENNReal.one_ne_top hδ, zero_add]
+  · rw [tsub_eq_zero_of_le tsub_le_self, add_zero]
+
+/-- Randomized response released together with the `δ`-leak of the same bit. -/
+noncomputable def leakyRR (δ : ℝ≥0∞) (hδ : δ ≤ 1) (b : Bool) : PMF (Bool × Bool) := do
+  let r₁ ← rr b
+  let r₂ ← leak δ hδ b
+  return (r₁, r₂)
+
+theorem differentiallyPrivate_leakyRR (δ : ℝ≥0∞) (hδ : δ ≤ 1) :
+    DifferentiallyPrivate (fun _ _ => True) (leakyRR δ hδ) (Real.log 3) δ := by
+  have := differentiallyPrivate_randomizedResponse.prod (differentiallyPrivate_leak δ hδ)
+  rw [add_zero, zero_add] at this
+  exact this
+
+theorem leakyRR_apply_true_true (δ : ℝ≥0∞) (hδ : δ ≤ 1) (b : Bool) :
+    leakyRR δ hδ b (true, true) = rr b true * leak δ hδ b true := by
+  simp only [leakyRR, Probability.PMF.monad_bind_eq_bind, Probability.PMF.monad_pure_eq_pure,
+    PMF.bind_apply, PMF.pure_apply, tsum_bool, Prod.mk.injEq, Bool.true_eq_false, and_false,
+    and_true, ite_false, ite_true, mul_zero, zero_add, mul_one]
+
+/-- For `δ > 0` the leaky mechanism is `(ε, 0)`-private for no `ε`. -/
+example (δ : ℝ≥0∞) (hδ : δ ≤ 1) (hδ0 : δ ≠ 0) (ε : ℝ) :
+    ¬ DifferentiallyPrivate (fun _ _ => True) (leakyRR δ hδ) ε 0 := by
+  rw [DifferentiallyPrivate.iff_apply_le]
+  intro h
+  have := h (x := true) (y := false) trivial (true, true)
+  simp only [leakyRR_apply_true_true, leak, coin, ite_true, Bool.false_eq_true, ite_false,
+    PMF.pure_apply, Bool.true_eq_false, mul_zero, PMF.ofFintype_apply, nonpos_iff_eq_zero,
+    mul_eq_zero] at this
+  rw [rr, eval_randomizedResponse_apply] at this
+  simp only [ite_true] at this
+  exact this.elim (by norm_num) hδ0
+
+/-- `k` adaptive rounds of the leaky mechanism add `k δ` to the failure probability. -/
+example (δ : ℝ≥0∞) (hδ : δ ≤ 1) (k : ℕ) {δ' : ℝ} (hδ' : 0 < δ') (hδ'1 : δ' ≤ 1) :
+    DifferentiallyPrivate (fun _ _ => True)
+      (adaptiveComposition (fun _ : List (Bool × Bool) => leakyRR δ hδ) k)
+      (Real.sqrt (2 * k * Real.log (1 / δ')) * Real.log 3 + k * Real.log 3 / 2)
+      (k * δ + ENNReal.ofReal δ') := by
+  have := DifferentiallyPrivate.advancedComposition_sqrt (fun _ _ _ => trivial)
+    (M := fun _ : List (Bool × Bool) => leakyRR δ hδ) (Real.log_nonneg (by norm_num))
+    (fun _ => differentiallyPrivate_leakyRR δ hδ) k hδ' hδ'1
+  rw [tanh_log_three_div_two] at this
+  exact this.mono (le_of_eq (by ring)) le_rfl
+
+/-! ### Corollary 3.21 with concrete parameters -/
+
+theorem log_one_div_exp_neg_32 : Real.log (1 / Real.exp (-32)) = 32 := by
+  rw [one_div, ← Real.exp_neg, neg_neg, Real.log_exp]
+
+theorem sqrt_eq_800 : Real.sqrt (2 * (10000 : ℕ) * Real.log (1 / Real.exp (-32))) = 800 := by
+  rw [log_one_div_exp_neg_32, Real.sqrt_eq_iff_mul_self_eq] <;> norm_num
+
+/-- Per-round privacy `1 / 1600` makes `10000` adaptive rounds `(1, 10000 δ + e^{-32})`-private. -/
+example {D R : Type} {Adj : D → D → Prop} (hAdj : ∀ ⦃x y⦄, Adj x y → Adj y x)
+    {M : List R → D → PMF R} {δ : ℝ≥0∞}
+    (h : ∀ history, DifferentiallyPrivate Adj (M history) (1 / 1600) δ) :
+    DifferentiallyPrivate Adj (adaptiveComposition M 10000) 1
+      (10000 * δ + ENNReal.ofReal (Real.exp (-32))) := by
+  have := DifferentiallyPrivate.advancedComposition_of_target hAdj (M := M) (ε₀ := 1) (δ := δ)
+    10000 (by decide) (δ' := Real.exp (-32)) zero_le_one (Real.exp_pos _)
+    (Real.exp_lt_one_iff.2 (by norm_num)) (by rw [log_one_div_exp_neg_32]; norm_num)
+    (fun history => by
+      rw [sqrt_eq_800, show (1 : ℝ) / (2 * 800) = 1 / 1600 by norm_num]
+      exact h history)
+  simpa only [Nat.cast_ofNat] using this
+
+/-- Basic composition of the same rounds gives only `ε = 25 / 4`. -/
+example {D R : Type} {Adj : D → D → Prop} {M : List R → D → PMF R} {δ : ℝ≥0∞}
+    (h : ∀ history, DifferentiallyPrivate Adj (M history) (1 / 1600) δ) :
+    DifferentiallyPrivate Adj (adaptiveComposition M 10000) (25 / 4) (10000 * δ) := by
+  have := DifferentiallyPrivate.adaptiveComposition (ε := fun _ => 1 / 1600) (δ := fun _ => δ)
+    (fun history => h history) 10000
+  simp only [Finset.sum_const, Finset.card_range, nsmul_eq_mul] at this
+  exact this.mono (le_of_eq (by norm_num)) le_rfl
+
+/-! ### The composition experiment -/
+
+/-- A randomized adaptive adversary: its coin `ω` decides whether the respondent's datum is the
+challenge bit or its negation, and after a `true` answer it negates once more. Every round runs
+randomized response, so the adversary's view is private in the challenge bit. -/
+example (k : ℕ) {δ' : ℝ} (hδ' : 0 < δ') (hδ'1 : δ' ≤ 1) :
+    DifferentiallyPrivate (fun _ _ => True)
+      (fun b : Bool => do
+        let ω ← Probability.PMF.uniformOfFintype Bool
+        let view ← adaptiveComposition
+          (fun history b => rr (if ω = (history.head? == some true) then b else !b)) k b
+        return (ω, view))
+      (Real.sqrt (2 * k * Real.log (1 / δ')) * Real.log 3 +
+        k * Real.log 3 * (Real.exp (Real.log 3) - 1))
+      (k * 0 + ENNReal.ofReal δ') :=
+  DifferentiallyPrivate.advancedComposition_experiment (Probability.PMF.uniformOfFintype Bool)
+    (fun ω history b => if ω = (history.head? == some true) then b else !b) (fun _ _ => rr)
+    (Real.log_nonneg (by norm_num)) (fun _ _ => differentiallyPrivate_randomizedResponse)
+    (fun _ _ => ⟨trivial, trivial⟩) k hδ' hδ'1
+
+/-! ### Domain-guard boundary checks -/
+
+/-- Boundary check for `advancedComposition_tanh` at `k = 1`, `a = 1`: `exp (-1 / 2) < 1` and
+`0 < k` holds directly. -/
+example :
+    DifferentiallyPrivate (fun _ _ => True) (adaptiveComposition (fun _ : List Bool => rr) 1)
+      ((1 : ℕ) * Real.log 3 * Real.tanh (Real.log 3 / 2) + 1 * Real.log 3)
+      (ENNReal.ofReal (Real.exp (-(1 ^ 2 / (2 * (1 : ℕ))))) + (1 : ℕ) * 0) :=
+  DifferentiallyPrivate.advancedComposition_tanh (fun _ _ _ => trivial)
+    (M := fun _ : List Bool => rr) (Real.log_nonneg (by norm_num))
+    (fun _ => differentiallyPrivate_randomizedResponse) 1 Nat.one_pos zero_le_one
+
+/-- Boundary check at `δ' = 1`: `Real.log (1 / 1) = 0` and `Real.sqrt 0 = 0`, so
+`advancedComposition_sqrt` applies cleanly at the upper endpoint `δ' = 1` for both `k = 0` and
+`k = 1`. -/
+example :
+    DifferentiallyPrivate (fun _ _ => True) (adaptiveComposition (fun _ : List Bool => rr) 0)
+      0 1 ∧
+      DifferentiallyPrivate (fun _ _ => True) (adaptiveComposition (fun _ : List Bool => rr) 1)
+        (Real.log 3 / 2) 1 := by
+  have h0 := DifferentiallyPrivate.advancedComposition_sqrt (fun _ _ _ => trivial)
+    (M := fun _ : List Bool => rr) (Real.log_nonneg (by norm_num))
+    (fun _ => differentiallyPrivate_randomizedResponse) 0 zero_lt_one le_rfl
+  have h1 := DifferentiallyPrivate.advancedComposition_sqrt (fun _ _ _ => trivial)
+    (M := fun _ : List Bool => rr) (Real.log_nonneg (by norm_num))
+    (fun _ => differentiallyPrivate_randomizedResponse) 1 zero_lt_one le_rfl
+  rw [tanh_log_three_div_two] at h1
+  refine ⟨?_, ?_⟩
+  · simpa using h0
+  · simpa [div_eq_mul_inv, mul_comm] using h1
+
+/-- Boundary check for `advancedComposition_of_target` at `k = 1`, `ε₀ = 0`, and
+`δ' = e^{-1} < 1`: the denominator `2 √(2 · 1 · 1)` is strictly positive. -/
+example :
+    DifferentiallyPrivate (fun _ _ => True)
+      (adaptiveComposition (fun _ : List Unit => fun _ : Bool => PMF.pure ()) 1) 0
+      ((1 : ℕ) * 0 + ENNReal.ofReal (Real.exp (-1))) := by
+  have hlog : Real.log (1 / Real.exp (-1)) = 1 := by
+    rw [one_div, ← Real.exp_neg, neg_neg, Real.log_exp]
+  refine DifferentiallyPrivate.advancedComposition_of_target (fun _ _ _ => trivial) 1 Nat.one_pos
+    (δ' := Real.exp (-1)) le_rfl (Real.exp_pos _) (Real.exp_lt_one_iff.2 (by norm_num))
+    (by rw [hlog]; norm_num) fun _ =>
+      DifferentiallyPrivate.of_apply_le fun _ _ _ _ => by
+        simp only [zero_div, Real.exp_zero, ENNReal.ofReal_one, one_mul, le_rfl]
+
+end CslibFrontierTests.Privacy.AdvancedComposition
