@@ -2755,6 +2755,7 @@ public import CslibFrontier.Probability.MinEntropy.ChainRule
 public import CslibFrontier.Computability.Circuit.Boolean.OracleFormula
 public import CslibFrontier.Foundations.Analysis.ODE.PositiveReal
 public import CslibFrontier.DataStructure.Rope.Balance
+public import CslibFrontier.Foundations.Combinatorics.Discrepancy.BalancedColoring
 public import CslibFrontier.GameTheory.Strategic.Symmetric
 public import CslibFrontier.Foundations.BooleanAnalysis.CondorcetElection
 public import CslibFrontier.Algorithms.WordRAM.Hungarian.Argmin
