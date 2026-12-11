@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Primitives.PRG.ModReduction
+import CslibFrontier.Crypto.Primitives.PRG.Game
 import CslibFrontier.Probability.StatisticalDistance.Event
 import CslibFrontier.Probability.StatisticalDistance.UniformMod
 
@@ -25,16 +26,17 @@ recovery, exact divisibility and `m = 1` regimes, and tight `0`-coin distinguish
 * **Resource-polymorphic transfers:** Sections 1–2 quantify over caller-supplied adversary
   resource predicates `SourceWithin` and `TargetWithin` with a caller-supplied budget map
   `mapRes` and reduction-admissibility hypothesis `hwithin`. As documented in
-  `CslibFrontier/Crypto/Game/Concrete.lean` (`#5285`), statistical and query-only bounds do not
-  depend on machine description sizes, whereas computational instantiations must instantiate
-  `SourceWithin` and `TargetWithin` with machine-size-aware predicates.
+  `CslibFrontier/Crypto/Game/Concrete.lean`, statistical and query-only bounds do not depend on
+  machine description sizes, whereas computational instantiations must instantiate `SourceWithin`
+  and `TargetWithin` with machine-size-aware predicates.
 * **Tight modular bias:** `gameAdvantage_modNat_le_mod` sharpens `Generator.advantage_modNat_le`'s
   `m / N` error term to `(N % m : ℝ≥0) / N` using
   `Cslib.Probability.PMF.dist_map_natCast_uniformOfFintype_le`. For the `0`-advantage uniform
   generator `idGenerator`, `modRemainderDistinguisher` achieves exact advantage
-  `(N % m * (m - N % m) : ℝ≥0) / (m * N)` against `idealExperiment`, showing that zero-error
-  modular reduction holds iff `m ∣ N` (`not_modNat_indistinguishableWithin_of_not_dvd`).
-  Conversely, `constZeroGenerator` separates base PRG security from divisibility even when `m ∣ N`.
+  `(N % m * (m - N % m) : ℝ≥0) / (m * N)` against `idealExperiment`, combining directly with
+  `Game.IndistinguishableWithin.not_of_lt` to rule out zero-error modular reduction whenever
+  `¬ m ∣ N`. Conversely, `constZeroGenerator` separates base PRG security from divisibility even
+  when `m ∣ N`.
 
 ## Main definitions
 
@@ -47,9 +49,8 @@ recovery, exact divisibility and `m = 1` regimes, and tight `0`-coin distinguish
 
 * `Cslib.Crypto.PRG.Generator.gameAdvantage_modNat_le_mod`:
   `Game.advantage` version of Example 3.3 with remainder-tight error `(N % m : ℝ≥0) / N`.
-* `Cslib.Crypto.PRG.Generator.advantage_modNat_one`,
-  `Cslib.Crypto.PRG.Generator.modNat_one_indistinguishableWithin`: degenerate modulus `m = 1`
-  always yields `0` advantage.
+* `Cslib.Crypto.PRG.Generator.modNat_one_indistinguishableWithin`: degenerate modulus `m = 1`
+  always yields `0`-indistinguishability without any assumption on `G`.
 * `Cslib.Crypto.PRG.Generator.modNat_indistinguishableWithin_mod`,
   `Cslib.Crypto.PRG.Generator.modNat_indistinguishableWithin`,
   `Cslib.Crypto.PRG.Generator.modNat_indistinguishableWithin_of_dvd`,
@@ -57,12 +58,9 @@ recovery, exact divisibility and `m = 1` regimes, and tight `0`-coin distinguish
   transfers and asymptotic `Game.Indistinguishable` recovery.
 * `Cslib.Crypto.PRG.Generator.idGenerator_indistinguishableWithin`,
   `Cslib.Crypto.PRG.Generator.advantage_idGenerator_modNat_modRemainderDistinguisher`,
-  `Cslib.Crypto.PRG.Generator.not_modNat_indistinguishableWithin_of_not_dvd`,
-  `Cslib.Crypto.PRG.Generator.not_modNat_indistinguishableWithin_zero_of_not_dvd`: exact
-  modular-residue bias and pointwise impossibility whenever `¬ m ∣ N`.
-* `Cslib.Crypto.PRG.Generator.advantage_constZeroGenerator_modNat`,
-  `Cslib.Crypto.PRG.Generator.not_modNat_indistinguishableWithin_constZero`: necessity of base
-  PRG security even when `m ∣ N`.
+  `Cslib.Crypto.PRG.Generator.advantage_constZeroGenerator_modNat`: exact modular-residue and
+  constant-generator advantage formulas for tightness and base-PRG necessity separations via
+  `Game.IndistinguishableWithin.not_of_lt`.
 
 ## References
 
@@ -104,27 +102,6 @@ theorem gameAdvantage_modNat_le_mod {N : ℕ} [NeZero N] (G : Generator Seed (Fi
   refine (abs_sub_le _ ((idealExperiment fun y : Fin N => adversary (y.val : ZMod m)) true).toReal
     _).trans (add_le_add le_rfl ?_)
   exact hmid.trans (PMF.dist_map_natCast_uniformOfFintype_le N m)
-
-/-- For the degenerate modulus `m = 1`, `ZMod 1` has a single element, so `G.modNat 1` has
-distinguishing advantage `0` against every adversary without any assumption on `G`. -/
-theorem advantage_modNat_one {N : ℕ} (G : Generator Seed (Fin N)) (adversary : Adversary (ZMod 1)) :
-    (G.modNat 1).advantage adversary = 0 := by
-  have hreal : (G.modNat 1).realExperiment adversary = adversary 0 := by
-    have hcard : (Fintype.card Seed : ℝ≥0∞) * (Fintype.card Seed : ℝ≥0∞)⁻¹ = 1 :=
-      ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
-        (ENNReal.natCast_ne_top _)
-    have hout : (G.modNat 1).outputDist = PMF.pure 0 := by
-      ext x
-      rw [Subsingleton.elim x 0]
-      simp [outputDist, PMF.map_apply, Subsingleton.elim _ (0 : ZMod 1), hcard]
-    simp [realExperiment, hout]
-  have hideal : idealExperiment adversary = adversary 0 := by
-    have hu : PMF.uniformOfFintype (ZMod 1) = PMF.pure 0 := by
-      ext x
-      rw [Subsingleton.elim x 0]
-      simp [PMF.uniformOfFintype_apply]
-    simp [idealExperiment, hu]
-  simp [advantage, hreal, hideal]
 
 end AdvantageBounds
 
@@ -222,11 +199,10 @@ theorem modNat_one_indistinguishableWithin
       (fun A n => idealExperiment (Output := ZMod 1) (A n))
       Within (fun _ _ => 0) := by
   intro n _ A _
-  have heq : Game.advantage (((G n).modNat 1).realExperiment (A n))
-      (idealExperiment (Output := ZMod 1) (A n)) = 0 := by
-    rw [← NNReal.coe_inj, Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability]
-    exact advantage_modNat_one (G n) (A n)
-  exact heq.le
+  have hA : A n = fun _ => A n 0 := funext fun y => congrArg (A n) (Subsingleton.elim y 0)
+  have h0 : ((G n).modNat 1).advantage (A n) = 0 := by rw [hA, Generator.advantage_const]
+  rw [← NNReal.coe_le_coe, ← Generator.advantage_eq_game, h0]
+  exact NNReal.coe_nonneg _
 
 /-- Concrete-to-asymptotic recovery ([BonehShoup2023], Example 3.3) along any polynomial resource
 schedule class `PolyResource` where both base PRG error and `m n / N n` are negligible. -/
@@ -362,50 +338,6 @@ theorem advantage_idGenerator_modNat_modRemainderDistinguisher
   rw [abs_of_nonneg (by positivity), NNReal.coe_div, NNReal.coe_mul, NNReal.coe_natCast,
     NNReal.coe_natCast, NNReal.coe_natCast]
 
-/-- Whenever `Within n₀ r₀` admits `modRemainderDistinguisher` at some parameter `n₀`, no
-`Game.IndistinguishableWithin` bound strictly below
-`(N n₀ % m n₀ * (m n₀ - N n₀ % m n₀)) / (m n₀ * N n₀)` can hold for `idGenerator` reduced modulo
-`m` (showing that the `m / N` modular bias term cannot be removed in general). -/
-theorem not_modNat_indistinguishableWithin_of_not_dvd
-    {N m : ℕ → ℕ} [∀ n, NeZero (N n)] [∀ n, NeZero (m n)]
-    {Resource : Type*}
-    {Within : ℕ → Resource → (∀ n, Adversary (ZMod (m n))) → Prop}
-    {ε : ℕ → Resource → ℝ≥0}
-    (n₀ : ℕ) (r₀ : Resource)
-    (hw : Within n₀ r₀ fun k => modRemainderDistinguisher (N k) (m k))
-    (hlt : ε n₀ r₀ <
-      ((N n₀ % m n₀ * (m n₀ - N n₀ % m n₀) : ℕ) : ℝ≥0) / (m n₀ * N n₀)) :
-    ¬ Game.IndistinguishableWithin
-        (fun A n => ((idGenerator (N n)).modNat (m n)).realExperiment (A n))
-        (fun A n => idealExperiment (Output := ZMod (m n)) (A n))
-        Within ε := by
-  refine Game.IndistinguishableWithin.not_of_lt n₀ r₀
-    (fun k => modRemainderDistinguisher (N k) (m k)) hw ?_
-  simpa [advantage_idGenerator_modNat_modRemainderDistinguisher] using hlt
-
-/-- Exact threshold separation: whenever `¬ m n₀ ∣ N n₀` at some parameter `n₀`, `idGenerator`
-reduced modulo `m` cannot be `0`-indistinguishable from uniform under any `(Within, n₀, r₀)`
-admitting `modRemainderDistinguisher`. -/
-theorem not_modNat_indistinguishableWithin_zero_of_not_dvd
-    {N m : ℕ → ℕ} [∀ n, NeZero (N n)] [∀ n, NeZero (m n)]
-    {Resource : Type*}
-    {Within : ℕ → Resource → (∀ n, Adversary (ZMod (m n))) → Prop}
-    (n₀ : ℕ) (r₀ : Resource)
-    (hndvd : ¬ m n₀ ∣ N n₀)
-    (hw : Within n₀ r₀ fun k => modRemainderDistinguisher (N k) (m k)) :
-    ¬ Game.IndistinguishableWithin
-        (fun A n => ((idGenerator (N n)).modNat (m n)).realExperiment (A n))
-        (fun A n => idealExperiment (Output := ZMod (m n)) (A n))
-        Within (fun _ _ => 0) := by
-  refine not_modNat_indistinguishableWithin_of_not_dvd n₀ r₀ hw ?_
-  have hmodpos : 0 < N n₀ % m n₀ := Nat.pos_of_ne_zero (mt Nat.dvd_of_mod_eq_zero hndvd)
-  have hsubpos : 0 < m n₀ - N n₀ % m n₀ := Nat.sub_pos_of_lt (Nat.mod_lt _ (NeZero.pos (m n₀)))
-  have hnumpos : (0 : ℝ≥0) < (N n₀ % m n₀ * (m n₀ - N n₀ % m n₀) : ℕ) :=
-    Nat.cast_pos.mpr (Nat.mul_pos hmodpos hsubpos)
-  have hdenpos : (0 : ℝ≥0) < (m n₀ : ℝ≥0) * N n₀ :=
-    mul_pos (Nat.cast_pos.mpr (NeZero.pos _)) (Nat.cast_pos.mpr (NeZero.pos _))
-  exact div_pos hnumpos hdenpos
-
 /-- Exact advantage `(m - 1) / m` of `constZeroGenerator N` reduced modulo `m` against
 `modRemainderDistinguisher 1 m` (which tests `r = 0` whenever `2 ≤ m`, and gives `0` when
 `m = 1`). -/
@@ -416,13 +348,17 @@ theorem advantage_constZeroGenerator_modNat (N m : ℕ) [NeZero N] [NeZero m] :
       ((m - 1 : ℕ) : ℝ≥0) / m := by
   have hmpos : 0 < m := NeZero.pos m
   have hm0 : (0 : ℝ) < m := by exact_mod_cast hmpos
-  rw [← NNReal.coe_inj, Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability]
+  rw [← NNReal.coe_inj]
   by_cases hm1 : m = 1
   · subst hm1
-    have h0 := advantage_modNat_one (constZeroGenerator N) (modRemainderDistinguisher 1 1)
-    simp only [Nat.sub_self, Nat.cast_zero, zero_div, NNReal.coe_zero]
-    exact h0
-  · have h1lt : 1 < m := lt_of_le_of_ne hmpos (Ne.symm hm1)
+    have h0 : ((constZeroGenerator N).modNat 1).advantage (modRemainderDistinguisher 1 1) = 0 := by
+      have hA : modRemainderDistinguisher 1 1 = fun _ => modRemainderDistinguisher 1 1 0 :=
+        funext fun y => congrArg _ (Subsingleton.elim y 0)
+      rw [hA, Generator.advantage_const]
+    rw [← Generator.advantage_eq_game, h0]
+    simp
+  · rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability]
+    have h1lt : 1 < m := lt_of_le_of_ne hmpos (Ne.symm hm1)
     have hreal :
         (((constZeroGenerator N).modNat m).realExperiment
           (modRemainderDistinguisher 1 m) true).toReal = 1 := by
@@ -450,24 +386,6 @@ theorem advantage_constZeroGenerator_modNat (N m : ℕ) [NeZero N] [NeZero m] :
     rw [abs_of_nonneg hnn, NNReal.coe_div, NNReal.coe_natCast, NNReal.coe_natCast,
       Nat.cast_sub hmpos, Nat.cast_one]
     field_simp
-
-/-- Pointwise separation showing necessity of the base PRG security assumption `hG` even when
-`m ∣ N` (so the modular-reduction statistical error term is `0`). -/
-theorem not_modNat_indistinguishableWithin_constZero
-    {N m : ℕ → ℕ} [∀ n, NeZero (N n)] [∀ n, NeZero (m n)]
-    {Resource : Type*}
-    {Within : ℕ → Resource → (∀ n, Adversary (ZMod (m n))) → Prop}
-    {ε : ℕ → Resource → ℝ≥0}
-    (n₀ : ℕ) (r₀ : Resource)
-    (hw : Within n₀ r₀ fun k => modRemainderDistinguisher 1 (m k))
-    (hlt : ε n₀ r₀ < ((m n₀ - 1 : ℕ) : ℝ≥0) / m n₀) :
-    ¬ Game.IndistinguishableWithin
-        (fun A n => ((constZeroGenerator (N n)).modNat (m n)).realExperiment (A n))
-        (fun A n => idealExperiment (Output := ZMod (m n)) (A n))
-        Within ε := by
-  refine Game.IndistinguishableWithin.not_of_lt n₀ r₀
-    (fun k => modRemainderDistinguisher 1 (m k)) hw ?_
-  simpa [advantage_constZeroGenerator_modNat] using hlt
 
 end Separations
 
