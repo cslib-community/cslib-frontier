@@ -1067,7 +1067,8 @@ private theorem exists_exitPartialSum_bound {P : ℝ → MarkovChain S} {cost : 
             _ = ENNReal.ofReal (((1 - c₀) * Mk + (K₁ : ℝ) * stepC) * ε ^ k) := by
                 rw [← ENNReal.ofReal_mul (sub_nonneg.2 hc₀_le),
                   ← ENNReal.ofReal_add
-                    (mul_nonneg (sub_nonneg.2 hc₀_le) (mul_nonneg hMk_pos.le (pow_nonneg hε.1.le k)))
+                    (mul_nonneg (sub_nonneg.2 hc₀_le)
+                      (mul_nonneg hMk_pos.le (pow_nonneg hε.1.le k)))
                     (mul_nonneg (mul_nonneg (Nat.cast_nonneg K₁) hstepC_nonneg)
                       (pow_nonneg hε.1.le k))]
                 congr 1; ring

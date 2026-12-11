@@ -1062,7 +1062,8 @@ theorem exists_unique_stationary_vegaRedondo (G : CournotOligopoly) {qW : ℝ}
     else PMF.pure (G.monomorphic ⟨qW, hW.1⟩)
   have hstat_Ioo : ∀ ε ∈ Set.Ioo 0 1, (G.perturbedChain inertia h0 h1 ε).IsStationary (π ε) := by
     intro ε hε
-    simp only [π, dif_pos hε]
+    dsimp only [π]
+    split_ifs
     exact (G.exists_unique_isStationary_perturbedChain inertia h0 h1 hε).choose_spec.1
   have hstat_ev : ∀ᶠ ε in 𝓝[>] 0, (G.perturbedChain inertia h0 h1 ε).IsStationary (π ε) := by
     filter_upwards [Ioo_mem_nhdsGT zero_lt_one] with ε hε
