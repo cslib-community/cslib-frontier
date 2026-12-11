@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Analysis.Fourier.ZMod
+import CslibFrontier.Foundations.Analysis.Fourier.ZModMultiples
 
 /-!
 # The discrete Fourier transform of a periodic function on `ZMod N`
@@ -46,18 +47,11 @@ private theorem dft_comp_add (Φ : ZMod N → ℂ) (a k : ZMod N) :
   congr 2
   ring
 
-/-- For `d ∣ N`, the character `j ↦ stdAddChar ((N / d) * j)` is trivial at `k` iff `d ∣ k.val`. -/
+/-- For `d ∣ N`, the character `j ↦ stdAddChar ((N / d) * j)` is trivial at `k` iff `d ∣ k.val`
+(`ZMod.stdAddChar_natCast_mul_eq_one_iff` for the divisor `N / d`). -/
 private theorem stdAddChar_mul_eq_one_iff {d : ℕ} (hd : d ∣ N) (k : ZMod N) :
     stdAddChar (((N / d : ℕ) : ZMod N) * k) = 1 ↔ d ∣ k.val := by
-  have hN := NeZero.ne N
-  have hq : 0 < N / d := Nat.div_pos (Nat.le_of_dvd (Nat.pos_of_ne_zero hN) hd)
-    (Nat.pos_of_dvd_of_pos hd (Nat.pos_of_ne_zero hN))
-  have e : ((N / d : ℕ) : ZMod N) * k = ((N / d * k.val : ℕ) : ZMod N) := by
-    rw [Nat.cast_mul, natCast_zmod_val]
-  rw [← AddChar.map_zero_eq_one (stdAddChar (N := N)), injective_stdAddChar.eq_iff, e,
-    natCast_eq_zero_iff]
-  calc N ∣ N / d * k.val ↔ N / d * d ∣ N / d * k.val := by rw [Nat.div_mul_cancel hd]
-    _ ↔ d ∣ k.val := Nat.mul_dvd_mul_iff_left hq
+  rw [stdAddChar_natCast_mul_eq_one_iff (Nat.div_dvd_of_dvd hd), Nat.div_div_self hd (NeZero.ne N)]
 
 /-- **A function is `N / d`-periodic iff its transform lives on the multiples of `d`.** For
 `d ∣ N` and `Φ : ZMod N → ℂ`, `Φ` is invariant under translation by `N / d` iff `𝓕 Φ k = 0` for
@@ -68,10 +62,7 @@ theorem add_eq_iff_dft_eq_zero {d : ℕ} (hd : d ∣ N) (Φ : ZMod N → ℂ) :
   · intro h k hk
     have e := dft_comp_add Φ (N / d : ℕ) k
     simp only [h] at e
-    have h1 := (stdAddChar_mul_eq_one_iff hd k).not.2 hk
-    have : (1 - stdAddChar (((N / d : ℕ) : ZMod N) * k)) * 𝓕 Φ k = 0 := by
-      rw [sub_mul, one_mul, ← e, sub_self]
-    exact (mul_eq_zero.1 this).resolve_left (sub_ne_zero.2 (Ne.symm h1))
+    exact eq_zero_of_mul_eq_self_left ((stdAddChar_mul_eq_one_iff hd k).not.2 hk) e.symm
   · intro h j
     have hΦ : ∀ i, Φ i = 𝓕⁻ (𝓕 Φ) i := fun i ↦ by rw [LinearEquiv.symm_apply_apply]
     rw [hΦ, hΦ j, invDFT_apply, invDFT_apply]
@@ -85,7 +76,7 @@ theorem add_eq_iff_dft_eq_zero {d : ℕ} (hd : d ∣ N) (Φ : ZMod N → ℂ) :
 /-- **Lines of a periodic sequence lie on the multiples of the inverse period.** If `z : ℕ → ℂ`
 has period `P` and the window holds `L` periods (`N = L · P`), the transform of the window
 `j ↦ z j.val` vanishes at every bin `k` with `¬ L ∣ k.val`. At sampling rate `f_s`, bin `k` is the
-frequency `f_s · k / N`, so the nonzero bins are the frequencies `f_s · j / P`. -/
+frequency `f_s · k / N`, so the nonzero bins can only lie at the frequencies `f_s · j / P`. -/
 theorem dft_window_eq_zero {L P : ℕ} {z : ℕ → ℂ} (hz : Function.Periodic z P) (hN : N = L * P)
     (k : ZMod N) (hk : ¬ L ∣ k.val) : 𝓕 (fun j : ZMod N ↦ z j.val) k = 0 := by
   have hLN : L ∣ N := ⟨P, hN⟩

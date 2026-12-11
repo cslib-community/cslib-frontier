@@ -8,7 +8,6 @@ module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Languages.Electrical.DeltaSigma
-import CslibFrontier.Languages.Electrical.DeltaSigmaSpur
 
 /-!
 # Delta-sigma modulators for fractional-N synthesis
@@ -74,24 +73,3 @@ register_result "mash-period" where
     terms (period_eq spells those out); the theorem covers every order and every F. The output \
     has the same period (output_add_period) but its minimal period may be smaller and is not \
     determined here."
-
-register_result "mash-subfractional-spurs" where
-  title := "Sub-fractional spurs of the MASH 1-1-…-1 modulator (Banerjee's Table 21.2)"
-  topic := "circuit theory"
-  sources := [
-    { paper := Banerjee2017, theorem := "Table 21.2", locator := "Ch. 21, pp. 170–171" }
-  ]
-  theorems := [
-    Cslib.Electrical.DeltaSigma.MASH.dft_output_eq_zero_table
-  ]
-  scope := "For orders 1 to 4, a fraction F / M in lowest terms (M > 0) and the MASH 1-1-…-1 \
-    modulator from the reset state, let x be the table's entry: 2 (orders 2 and 3) or 4 (order \
-    4) if M is even, times 3 (orders 3 and 4) if 3 divides M. The discrete Fourier transform \
-    (ZMod.dft) of any window of N = L · M · x consecutive outputs vanishes at every bin that is \
-    not a multiple of L; with the outputs sampled at f_PFD, the lines lie on the multiples of \
-    f_PFD / (M · x), and for x = 1 there are no sub-fractional spurs. The table reports where \
-    sub-fractional spurs can occur; the theorem gives the offsets that can carry a line, not \
-    that every such line is nonzero, and no amplitudes. The general form for every order is \
-    Cslib.Electrical.DeltaSigma.MASH.dft_output_eq_zero."
-  reviewNote := "Not yet checked against the source by a non-author. The authoring agent read \
-    Table 21.2 and the text of pp. 170–171 in the TI PDF (text layer)."

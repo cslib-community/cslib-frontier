@@ -7,8 +7,9 @@ Authors: Matthew Doty
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Analysis.Fourier.ZModPeriodic
 public import CslibFrontier.Languages.Electrical.DeltaSigma
+public import Mathlib.Analysis.Fourier.ZMod
+import CslibFrontier.Foundations.Analysis.Fourier.ZModPeriodic
 
 /-!
 # Offsets of the fractional and sub-fractional spurs of a MASH modulator
@@ -42,8 +43,8 @@ offsets only; line amplitudes, and what the loop does with them, are outside thi
 
 That the sub-fractional lines do occur is a property of a particular output: by
 `ZMod.add_eq_iff_dft_eq_zero`, a window of one period has a nonzero line at a bin off the
-multiples of `x` iff the output is not periodic with period `M`. The test file checks this for
-Banerjee's third-order `3/10` example (p. 170).
+multiples of `x` iff the output is not periodic with period `M`. The example at the end of this
+file checks this for Banerjee's third-order `3/10` example (p. 170).
 
 ## References
 
@@ -88,5 +89,20 @@ theorem dft_output_eq_zero_table {M F k : ℕ} (hM : 0 < M) (hF : Nat.Coprime F 
       ((runOutput (step M) (fun _ ↦ F) (reset k) (n₀ + i.val) : ℤ) : ℂ)) j = 0 := by
   refine dft_output_eq_zero hM F hk1 ?_ n₀ j hj
   rw [hN, Nat.Coprime.gcd_eq_one hF, Nat.div_one, period_eq hk1 hk4, mul_assoc]
+
+/-- p. 170, `3/10` at third order (a repeat length of 20, not 10): the window of the first 20
+outputs, one period, has a nonzero line at an odd bin, an odd multiple of `f_PFD / 20`, because
+`y 10 = −2 ≠ 0 = y 0` (`ZMod.add_eq_iff_dft_eq_zero` with `d = 2`). -/
+example : ∃ j : ZMod 20, ¬ 2 ∣ j.val ∧
+    𝓕 (fun i : ZMod 20 ↦ ((runOutput (step 10) (fun _ ↦ 3) (reset 3) i.val : ℤ) : ℂ)) j ≠ 0 := by
+  by_contra h
+  push Not at h
+  have h10 := (add_eq_iff_dft_eq_zero (N := 20) (d := 2) (by norm_num) _).2 h 0
+  have e : runOutput (step 10) (fun _ ↦ 3) (reset 3) 10 = -2 ∧
+      runOutput (step 10) (fun _ ↦ 3) (reset 3) 0 = 0 := by
+    decide +kernel
+  simp only [zero_add, show (((20 / 2 : ℕ) : ZMod 20)).val = 10 from rfl, val_zero, e.1,
+    e.2] at h10
+  norm_num at h10
 
 end Cslib.Electrical.DeltaSigma.MASH
