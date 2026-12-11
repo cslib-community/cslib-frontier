@@ -70,7 +70,7 @@ theorem bucketWeight_nonneg (F : (ι → Bool) → ℝ) (J S : Finset ι) : 0 �
 /-- For `J` the set of all coordinates, the bucket of `S` is `S` alone. -/
 @[simp] theorem bucketWeight_univ (F : (ι → Bool) → ℝ) (S : Finset ι) :
     bucketWeight F univ S = fourierCoeff F S ^ 2 := by
-  simp [bucketWeight, inter_univ, filter_eq']
+  simp [bucketWeight, filter_eq']
 
 /-- The bucket of `U ∩ J` holds at least the weight of `U`. -/
 theorem sq_fourierCoeff_le_bucketWeight (F : (ι → Bool) → ℝ) (J U : Finset ι) :
@@ -104,7 +104,8 @@ the coordinates in `J` from `x` and the others from `z`, as in the proof of
 [O'Donnell, Proposition 3.40][ODonnell2014]. -/
 theorem bucketWeight_eq_expect_sample (F : (ι → Bool) → ℝ) (J S : Finset ι) :
     bucketWeight F J S = 𝔼 p : (ι → Bool) × (ι → Bool) × (ι → Bool),
-      F (J.piecewise p.1 p.2.2) * chi ℝ S p.1 * (F (J.piecewise p.2.1 p.2.2) * chi ℝ S p.2.1) := by
+      let (x, y, z) := p
+      F (J.piecewise x z) * chi ℝ S x * (F (J.piecewise y z) * chi ℝ S y) := by
   rw [bucketWeight_eq_expect, ← univ_product_univ, expect_product]
   simp only [← univ_product_univ, expect_product, fourierCoeff, sq, expect_mul_expect]
   conv_rhs => enter [2, x]; rw [expect_comm]

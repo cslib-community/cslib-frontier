@@ -111,7 +111,7 @@ theorem exists_count_sharp_certificate :
   let cc := Cslib.GenericRAM.NativeCertificate.ofPolyTime compile_polytime
   have hcc := Cslib.GenericRAM.NativeCertificate.ofPolyTime_isPolynomial compile_polytime
   let cs := ce.comp cc
-  have hcsS := SparseCNFLeafCounter.polyBounded_comp_space ce cc heS hcc.2
+  have hcsS := NativeCertificate.polyBounded_comp_space ce cc heS hcc.2
   let out := compile
   let qf (x : Input) := TwoBoundary.BinaryFrontend.first (out x)
   let qt (x : Input) := TwoBoundary.BinaryFrontend.second (out x)

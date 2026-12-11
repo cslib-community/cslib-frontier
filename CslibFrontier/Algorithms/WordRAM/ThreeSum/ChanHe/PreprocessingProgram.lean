@@ -181,10 +181,10 @@ theorem not_readsWidth (κ : ℕ) : ¬(program κ).ReadsWidth :=
 /-- The finite controller adds a fixed code suffix to the exponent-dependent frontend. -/
 theorem size_program (κ : ℕ) :
     (program κ).size = κ + 71 + Frontend.construct.size + afterFrontend.size := by
-  rw [program, Code.size, Frontend.size_program]
+  exact congrArg (· + afterFrontend.size) (Frontend.size_program κ)
 
 /-- Only the current index and address scratch among registers 109–127 change during a root. -/
 theorem body_preserves : ∀ i : Fin 128,
-    109 ≤ i.val → i ≠ current → i ≠ address → body.Preserves i := by decide
+    109 ≤ i.val → i ≠ current → i ≠ address → body.Preserves i := by decide +kernel
 
 end Cslib.Algorithms.WordRAM.ThreeSum.ChanHe.Preprocessing

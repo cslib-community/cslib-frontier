@@ -100,26 +100,26 @@ rows. The accumulator stores only original unary indices, growing by one index p
 input row; determinant intermediate sizes are covered by `detRows_polytime`. -/
 @[fun_prop] theorem gramRowBasis_polytime :
     ComputableInPolyTime (fun p : ℕ × List (List ℤ) => gramRowBasis p.1 p.2)
-      (encPair encUnary encIntTable) (encList encUnary) := by
+      (encProd encUnary encIntTable) (encList encUnary) := by
   unfold gramRowBasis
   refine ComputableInPolyTime.foldlWith_of_bounded_growth
     (par := fun p : ℕ × List (List ℤ) => p)
-    (encP := encPair encUnary encIntTable)
+    (encP := encProd encUnary encIntTable)
     (encA := encUnary) (by fun_prop) (by fun_prop) (by fun_prop)
     (step := fun p ids i => gramRowStep p.1 p.2 ids i) (by fun_prop)
     (growth := fun p => 2 * p.2.length + 1) (by
       have hl : PolyBounded (fun p : ℕ × List (List ℤ) =>
-          ((encPair encUnary encIntTable) p).length)
+          ((encProd encUnary encIntTable) p).length)
           (fun p => p.2.length) :=
         (show ComputableInPolyTime (fun p : ℕ × List (List ℤ) => p.2.length)
-          (encPair encUnary encIntTable) encUnary from by fun_prop).polyBounded
+          (encProd encUnary encIntTable) encUnary from by fun_prop).polyBounded
       exact ((PolyBounded.const 2).mul hl).add (PolyBounded.const 1)) ?_
   intro p ids i hi
   have hi' : i < p.2.length := List.mem_range.mp hi
   unfold gramRowStep
   split_ifs
   · omega
-  · simp only [encList_cons, List.length_append, length_frame, encUnary_apply,
+  · simp only [encList_cons, List.length_append, length_delimit, encUnary_apply,
       List.length_replicate]
     omega
 

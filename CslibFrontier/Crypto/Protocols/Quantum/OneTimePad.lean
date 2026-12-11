@@ -34,9 +34,9 @@ This product form (full decoupling) is a standard strengthening of the remark in
 Theorem 4.1 that the twirled qubit is maximally mixed "no matter if it is entangled with other
 qubits".
 
-Only the sufficiency of `2n` key bits is formalized; the matching lower bound (`2n` bits of key
-entropy are necessary, [Ambainis, Mosca, Tapp, de Wolf][AmbainisMoscaTappdeWolf2000],
-Corollary 5.4) is not.
+This file proves the sufficiency of `2n` key bits; the matching `2n`-bit key-entropy lower bound
+([Ambainis, Mosca, Tapp, de Wolf][AmbainisMoscaTappdeWolf2000], Corollary 5.4) is proved in
+`CslibFrontier.Crypto.Protocols.Quantum.KeyLowerBound`.
 
 ## Main definitions
 
@@ -51,12 +51,18 @@ Corollary 5.4) is not.
 
 * `Cslib.Crypto.Protocols.Quantum.OneTimePad.decrypt_encrypt`: decryption is exact.
 * `Cslib.Crypto.Protocols.Quantum.OneTimePad.isDensityMatrix_encrypt`: ciphertexts are states.
+* `Cslib.Crypto.Protocols.Quantum.OneTimePad.encrypt_pureState_ket`: encrypting a basis state
+  `|z⟩` shifts the bit label to `|z + a⟩`.
 * `Cslib.Crypto.Protocols.Quantum.OneTimePad.averageCiphertext_eq`: the average ciphertext of a
   state is maximally mixed.
+* `Cslib.Crypto.Protocols.Quantum.OneTimePad.isDensityMatrix_averageCiphertext`: key-averaged
+  ciphertexts are density matrices.
 * `Cslib.Crypto.Protocols.Quantum.OneTimePad.averageCiphertext_eq_averageCiphertext`: perfect
   secrecy.
 * `Cslib.Crypto.Protocols.Quantum.OneTimePad.averageCiphertextWith_eq`: secrecy against an
   eavesdropper holding a reference system.
+* `Cslib.Crypto.Protocols.Quantum.OneTimePad.isDensityMatrix_averageCiphertextWith`: key-averaged
+  joint ciphertexts are density matrices.
 
 ## References
 
@@ -77,26 +83,27 @@ variable {ι κ : Type*} [Fintype ι] [DecidableEq ι]
 abbrev Op (ι : Type*) := Matrix (ι → Bool) (ι → Bool) ℂ
 
 /-- **Encryption** with the key `(a, b)`: `ρ ↦ X^a Z^b ρ (X^a Z^b)ᴴ`. -/
-noncomputable def encrypt (k : (ι → Bool) × (ι → Bool)) (ρ : Op ι) : Op ι :=
-  pauliString k.1 k.2 * ρ * (pauliString k.1 k.2)ᴴ
+noncomputable def encrypt : (ι → Bool) × (ι → Bool) → Op ι → Op ι
+  | (a, b), ρ => pauliString a b * ρ * (pauliString a b)ᴴ
 
 /-- **Decryption** with the key `(a, b)`: `σ ↦ (X^a Z^b)ᴴ σ X^a Z^b`. -/
-noncomputable def decrypt (k : (ι → Bool) × (ι → Bool)) (σ : Op ι) : Op ι :=
-  (pauliString k.1 k.2)ᴴ * σ * pauliString k.1 k.2
+noncomputable def decrypt : (ι → Bool) × (ι → Bool) → Op ι → Op ι
+  | (a, b), σ => (pauliString a b)ᴴ * σ * pauliString a b
 
-theorem encrypt_def (k : (ι → Bool) × (ι → Bool)) (ρ : Op ι) :
-    encrypt k ρ = pauliString k.1 k.2 * ρ * (pauliString k.1 k.2)ᴴ := by
+theorem encrypt_def (a b : ι → Bool) (ρ : Op ι) :
+    encrypt (a, b) ρ = pauliString a b * ρ * (pauliString a b)ᴴ := by
   rfl
 
-theorem decrypt_def (k : (ι → Bool) × (ι → Bool)) (σ : Op ι) :
-    decrypt k σ = (pauliString k.1 k.2)ᴴ * σ * pauliString k.1 k.2 := by
+theorem decrypt_def (a b : ι → Bool) (σ : Op ι) :
+    decrypt (a, b) σ = (pauliString a b)ᴴ * σ * pauliString a b := by
   rfl
 
 /-- **Correctness**: decryption with the same key recovers the plaintext. -/
 theorem decrypt_encrypt (k : (ι → Bool) × (ι → Bool)) (ρ : Op ι) :
     decrypt k (encrypt k ρ) = ρ := by
-  have hU := pauliString_mem_unitaryGroup k.1 k.2
-  have h1 : (pauliString k.1 k.2)ᴴ * pauliString k.1 k.2 = 1 := by
+  obtain ⟨a, b⟩ := k
+  have hU := pauliString_mem_unitaryGroup a b
+  have h1 : (pauliString a b)ᴴ * pauliString a b = 1 := by
     rw [← star_eq_conjTranspose]; exact mem_unitaryGroup_iff'.mp hU
   simp only [decrypt, encrypt, ← Matrix.mul_assoc, h1, Matrix.one_mul]
   rw [Matrix.mul_assoc, h1, Matrix.mul_one]
@@ -104,12 +111,35 @@ theorem decrypt_encrypt (k : (ι → Bool) × (ι → Bool)) (ρ : Op ι) :
 /-- Ciphertexts of states are states. -/
 theorem isDensityMatrix_encrypt {ρ : Op ι} (hρ : IsDensityMatrix ρ)
     (k : (ι → Bool) × (ι → Bool)) : IsDensityMatrix (encrypt k ρ) :=
-  hρ.conj_unitary (pauliString_mem_unitaryGroup k.1 k.2)
+  let (a, b) := k
+  hρ.conj_unitary (pauliString_mem_unitaryGroup a b)
+
+/-- Encrypting a basis state `|z⟩` with the key `(a, b)` gives the basis state `|z + a⟩`: the
+phase flip only contributes a global sign. -/
+theorem encrypt_pureState_ket (a b z : ι → Bool) :
+    encrypt (a, b) (pureState (ket z)) = pureState (ket (z + a)) := by
+  ext y y'
+  simp only [encrypt, pauliString_mul_mul_conjTranspose_apply, pureState_apply, ket_apply]
+  have hz (w : ι → Bool) : (w + a = z) ↔ (w = z + a) := by
+    constructor <;> rintro rfl <;> simp
+  simp only [hz]
+  by_cases hy : y = z + a
+  · by_cases hy' : y' = z + a
+    · subst hy hy'
+      simp only [ite_true, Cslib.BitString.add_cancel_right, star_one, mul_one]
+      rw [← Complex.ofReal_mul, Cslib.BitString.signVal_mul_self, Complex.ofReal_one]
+    · simp [hy, hy']
+  · simp [hy]
 
 /-- The ciphertext averaged over a uniformly random key of `2n` bits: the state of an
 eavesdropper who does not know the key. -/
 noncomputable def averageCiphertext (ρ : Op ι) : Op ι :=
   (Fintype.card ((ι → Bool) × (ι → Bool)) : ℂ)⁻¹ • ∑ k, encrypt k ρ
+
+theorem averageCiphertext_def (ρ : Op ι) :
+    averageCiphertext ρ =
+      (Fintype.card ((ι → Bool) × (ι → Bool)) : ℂ)⁻¹ • ∑ k, encrypt k ρ := by
+  rfl
 
 theorem card_key : Fintype.card ((ι → Bool) × (ι → Bool)) = 4 ^ Fintype.card ι := by
   rw [Fintype.card_prod, Fintype.card_fun, Fintype.card_bool, ← mul_pow]
@@ -141,23 +171,23 @@ theorem averageCiphertext_eq_averageCiphertext {ρ ρ' : Op ι} (hρ : IsDensity
 
 /-- Encryption of the first register of a joint state with a reference system `κ`:
 `ρ ↦ (X^a Z^b ⊗ 1) ρ (X^a Z^b ⊗ 1)ᴴ`. -/
-noncomputable def encryptWith [Fintype κ] [DecidableEq κ] (k : (ι → Bool) × (ι → Bool))
-    (ρ : Matrix ((ι → Bool) × κ) ((ι → Bool) × κ) ℂ) :
-    Matrix ((ι → Bool) × κ) ((ι → Bool) × κ) ℂ :=
-  (pauliString k.1 k.2 ⊗ₖ (1 : Matrix κ κ ℂ)) * ρ * (pauliString k.1 k.2 ⊗ₖ (1 : Matrix κ κ ℂ))ᴴ
+noncomputable def encryptWith [Fintype κ] [DecidableEq κ] :
+    (ι → Bool) × (ι → Bool) → Matrix ((ι → Bool) × κ) ((ι → Bool) × κ) ℂ →
+      Matrix ((ι → Bool) × κ) ((ι → Bool) × κ) ℂ
+  | (a, b), ρ => (pauliString a b ⊗ₖ (1 : Matrix κ κ ℂ)) * ρ * (pauliString a b ⊗ₖ 1)ᴴ
 
-theorem encryptWith_def [Fintype κ] [DecidableEq κ] (k : (ι → Bool) × (ι → Bool))
+theorem encryptWith_def [Fintype κ] [DecidableEq κ] (a b : ι → Bool)
     (ρ : Matrix ((ι → Bool) × κ) ((ι → Bool) × κ) ℂ) :
-    encryptWith k ρ =
-      (pauliString k.1 k.2 ⊗ₖ (1 : Matrix κ κ ℂ)) * ρ *
-        (pauliString k.1 k.2 ⊗ₖ (1 : Matrix κ κ ℂ))ᴴ := by
+    encryptWith (a, b) ρ =
+      (pauliString a b ⊗ₖ (1 : Matrix κ κ ℂ)) * ρ * (pauliString a b ⊗ₖ (1 : Matrix κ κ ℂ))ᴴ := by
   rfl
 
 /-- Joint ciphertexts of joint states are states. -/
 theorem isDensityMatrix_encryptWith [Fintype κ] [DecidableEq κ]
     {ρ : Matrix ((ι → Bool) × κ) ((ι → Bool) × κ) ℂ} (hρ : IsDensityMatrix ρ)
     (k : (ι → Bool) × (ι → Bool)) : IsDensityMatrix (encryptWith k ρ) :=
-  hρ.conj_unitary (kronecker_mem_unitary (pauliString_mem_unitaryGroup k.1 k.2) (one_mem _))
+  let (a, b) := k
+  hρ.conj_unitary (kronecker_mem_unitary (pauliString_mem_unitaryGroup a b) (one_mem _))
 
 /-- The key-averaged joint state of the ciphertext and the reference system. -/
 noncomputable def averageCiphertextWith [Fintype κ] [DecidableEq κ]
@@ -188,5 +218,23 @@ theorem averageCiphertextWith_eq_of_partialTraceLeft_eq [Fintype κ] [DecidableE
     (h : partialTraceLeft ρ = partialTraceLeft ρ') :
     averageCiphertextWith ρ = averageCiphertextWith ρ' := by
   rw [averageCiphertextWith_eq, averageCiphertextWith_eq, h]
+
+private theorem isDensityMatrix_halfPow_one (ι : Type*) [Fintype ι] [DecidableEq ι] :
+    IsDensityMatrix ((2 ^ Fintype.card ι : ℂ)⁻¹ • (1 : Op ι)) := by
+  simpa [Fintype.card_fun, Fintype.card_bool] using
+    isDensityMatrix_invCard_smul_one (ι := ι → Bool)
+
+/-- The key-averaged ciphertext of any density matrix is a density matrix. -/
+theorem isDensityMatrix_averageCiphertext {ρ : Op ι} (hρ : IsDensityMatrix ρ) :
+    IsDensityMatrix (averageCiphertext ρ) := by
+  rw [averageCiphertext_eq hρ]
+  exact isDensityMatrix_halfPow_one ι
+
+/-- The key-averaged joint ciphertext of any joint density matrix is a density matrix. -/
+theorem isDensityMatrix_averageCiphertextWith [Fintype κ] [DecidableEq κ]
+    {ρ : Matrix ((ι → Bool) × κ) ((ι → Bool) × κ) ℂ} (hρ : IsDensityMatrix ρ) :
+    IsDensityMatrix (averageCiphertextWith ρ) := by
+  rw [averageCiphertextWith_eq ρ]
+  exact (isDensityMatrix_halfPow_one ι).kronecker hρ.partialTraceLeft
 
 end Cslib.Crypto.Protocols.Quantum.OneTimePad

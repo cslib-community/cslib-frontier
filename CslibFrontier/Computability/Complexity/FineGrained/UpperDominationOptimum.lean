@@ -99,7 +99,7 @@ theorem exists_optimum_sharp_certificate :
   have hq := NativeCertificate.ofPolyTime_isPolynomial query_polytime
   have hy := NativeCertificate.ofPolyTime_isPolynomial yes_polytime
   have hz := NativeCertificate.ofPolyTime_isPolynomial no_polytime
-  have hctS := SparseCNFLeafCounter.polyBounded_comp_space cp cq
+  have hctS := NativeCertificate.polyBounded_comp_space cp cq
     (PolyBounded.of_forall_le D f hs) hq.2
   have hcbS : PolyBounded (fun s => (encState s).length) cb.space :=
     ((hctS.add hy.2).add hz.2).mono fun s => by

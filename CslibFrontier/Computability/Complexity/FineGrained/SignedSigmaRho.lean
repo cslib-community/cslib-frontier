@@ -77,7 +77,7 @@ theorem exists_count_sharp_certificate (D : ℕ) (hD : 1 ≤ D)
   let pre := NativeCertificate.ofPolyTime normalize_polytime
   have hp := NativeCertificate.ofPolyTime_isPolynomial normalize_polytime
   let cs := cp.comp pre
-  have hcsS := SparseCNFLeafCounter.polyBounded_comp_space cp pre
+  have hcsS := NativeCertificate.polyBounded_comp_space cp pre
     (PolyBounded.of_forall_le C e hs) hp.2
   let W (x : Input) := pre.time x +
     C * ((SigmaRho.BinaryFrontend.encInput (normalize x)).length + 1) ^ e + cs.space x
@@ -152,7 +152,7 @@ theorem exists_optimal_sharp_certificate (σ ρ : Set ℕ)
   let pre := NativeCertificate.ofPolyTime normalize_polytime
   have hp := NativeCertificate.ofPolyTime_isPolynomial normalize_polytime
   let cs := cp.comp pre
-  have hcsS := SparseCNFLeafCounter.polyBounded_comp_space cp pre
+  have hcsS := NativeCertificate.polyBounded_comp_space cp pre
     (PolyBounded.of_forall_le C e hs) hp.2
   let W (x : Input) := pre.time x +
     C * ((SigmaRho.BinaryFrontend.encInput (normalize x)).length + 1) ^ e + cs.space x

@@ -218,17 +218,17 @@ for declared but unused coordinates; column numbers are binary and Boolean rows
 are literal bit strings. Nested lists and products use the library framing. -/
 @[expose] def encTablePayload :
     (ℕ × List (ℕ × List (List Bool) × List ℕ)) ↪ List Bool :=
-  encPair encUnary (encList (encPair encUnary
-    (encPair (encList encBits) (encList encNat))))
+  encProd encUnary (encList (encProd encUnary
+    (encProd (encList encBits) (encList encNat))))
 
 /-- Binary signed literals, framed clauses and framed CNFs. -/
 @[expose] def encSignedCNF : CNF ℕ ↪ List Bool :=
-  encList (encList (encPair encNat encBool))
+  encList (encList (encProd encNat encBool))
 
 /-- Tagged direct/two-query output encoding. A direct answer is binary; query
 variable declarations are unary and every literal column is binary. -/
 @[expose] def encPlanPayload : (ℕ ⊕ (ℕ × CNF ℕ × CNF ℕ)) ↪ List Bool :=
-  encSum encNat (encPair encUnary (encPair encSignedCNF encSignedCNF))
+  encSum encNat (encProd encUnary (encProd encSignedCNF encSignedCNF))
 
 /-- Concrete bit output of the actual table compiler. Encoding is injective on
 payloads by construction, but a polynomial machine realizing this composition
@@ -268,7 +268,7 @@ are tested explicitly; canonical equation rows contain each column at most once.
 zero columns. Width is unary and literal column numbers are binary. -/
 @[fun_prop] theorem payloadRows_polytime :
     ComputableInPolyTime (fun p : ℕ × List (List (ℕ × Bool)) => payloadRows p.1 p.2)
-      (encPair encUnary encSignedCNF) (encList (encList encIntBin)) := by
+      (encProd encUnary encSignedCNF) (encList (encList encIntBin)) := by
   unfold payloadRows encSignedCNF
   apply ComputableInPolyTime.mapWithInput (by fun_prop)
   apply ComputableInPolyTime.mapWithInput (by fun_prop)
@@ -356,10 +356,10 @@ This stage accepts no basis, candidate or resource advice. -/
 The table-to-equation and solver-to-query stages remain separate obligations. -/
 theorem payloadConsistent_polytime :
     ComputableInPolyTime (fun p : ℕ × List (List (ℕ × Bool)) =>
-      payloadConsistent p.1 p.2) (encPair encUnary encSignedCNF) encBool := by
+      payloadConsistent p.1 p.2) (encProd encUnary encSignedCNF) encBool := by
   unfold payloadConsistent
   have hn : ComputableInPolyTime (fun p : ℕ × List (List (ℕ × Bool)) => p.1)
-      (encPair encUnary encSignedCNF) encUnary := by fun_prop
+      (encProd encUnary encSignedCNF) encUnary := by fun_prop
   exact Cslib.LinearSystem.rectangularConsistent_polytime.comp
     ((hn.prod payloadRows_polytime).prod
       (payloadRhs_polytime.comp (by fun_prop)))

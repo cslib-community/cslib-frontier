@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Combinatorics.WeightedCut
+public import Mathlib.Algebra.Order.Monoid.Defs
+public import Mathlib.Data.ENat.Lattice
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
@@ -15,8 +17,9 @@ import Mathlib.Algebra.Order.BigOperators.Group.Finset
 # Minimum cuts between two vertices of a weighted multigraph
 
 For a weighted multigraph `W : V → V → ℕ` (`Cslib.WeightedCut.IsMultigraph`) and vertices `s` and
-`t`, the minimum `s`–`t` cut weight `λ(s, t) = Cslib.WeightedCut.minCutBetween W s t` is the least
-weight `cutWeight W X` of a vertex set `X` containing `s` and missing `t` (and `0` when `s = t`).
+`t`, the minimum `s`–`t` cut weight `λ(s, t) = Cslib.WeightedCut.minCutBetween W s t : ℕ∞` is the
+least weight `cutWeight W X` of a vertex set `X` containing `s` and missing `t` (and `⊤` when
+`s = t`, since no cut separates a vertex from itself).
 By max-flow min-cut it is the value of a maximum `s`–`t` flow; see
 `CslibFrontier.Algorithms.Lean.GomoryHu.WeightedCut`.
 
@@ -33,12 +36,15 @@ The cut function `X ↦ cutWeight W X` is submodular, and posimodular for a mult
 
 * `Cslib.WeightedCut.exists_cutWeight_eq_minCutBetween`: for `s ≠ t`, some set containing `s` and
   missing `t` has weight `λ(s, t)`.
-* `Cslib.WeightedCut.le_minCutBetween_iff`: for `s ≠ t`, `m ≤ λ(s, t)` exactly when every set
-  containing `s` and missing `t` weighs at least `m`.
+* `Cslib.WeightedCut.le_minCutBetween_iff`: `m ≤ λ(s, t)` exactly when every set containing `s`
+  and missing `t` weighs at least `m`.
 * `Cslib.WeightedCut.minCutBetween_comm`: `λ(s, t) = λ(t, s)` for a multigraph.
-* `Cslib.WeightedCut.cutWeight_union_add_cutWeight_inter_le`: submodularity of the cut function.
-* `Cslib.WeightedCut.cutWeight_sdiff_add_cutWeight_sdiff_le`: posimodularity of the cut function of
-  a multigraph.
+* `Cslib.WeightedCut.cutWeight_union_add_cutWeight_inter_le_of_nonneg`: submodularity of the cut
+  function of non-negative weights in an ordered additive monoid (`ℕ`, `ℝ`, ...), and its `ℕ` case
+  `Cslib.WeightedCut.cutWeight_union_add_cutWeight_inter_le`.
+* `Cslib.WeightedCut.cutWeight_sdiff_add_cutWeight_sdiff_le_of_symm`: posimodularity of the cut
+  function of symmetric non-negative weights, and its multigraph case
+  `Cslib.WeightedCut.cutWeight_sdiff_add_cutWeight_sdiff_le`.
 * `Cslib.WeightedCut.min_le_minCutBetween`: the triangle inequality
   `min (λ(u, v)) (λ(v, w)) ≤ λ(u, w)`.
 
@@ -54,14 +60,21 @@ namespace Cslib.WeightedCut
 
 variable {V : Type*} [Fintype V] [DecidableEq V]
 
-/-- The weight of the complement `Xᶜ` of a cut of a multigraph is the weight of `X`. -/
-theorem cutWeight_compl' {W : V → V → ℕ} (hW : IsMultigraph W) (X : Finset V) :
-    cutWeight W Xᶜ = cutWeight W X := by
-  rw [Finset.compl_eq_univ_sdiff, cutWeight_compl hW]
+section Ordered
 
-/-- The cut function is submodular: `w(δ(A ∪ B)) + w(δ(A ∩ B)) ≤ w(δ(A)) + w(δ(B))`. Symmetry of
-`W` is not needed. -/
-theorem cutWeight_union_add_cutWeight_inter_le (W : V → V → ℕ) (A B : Finset V) :
+variable {M : Type*} [AddCommMonoid M]
+
+/-- For symmetric weights, the complement `Xᶜ` of a cut weighs as much as `X`. -/
+theorem cutWeight_compl_of_symm {W : V → V → M} (hW : ∀ u v, W u v = W v u) (X : Finset V) :
+    cutWeight W Xᶜ = cutWeight W X := by
+  rw [Finset.compl_eq_univ_sdiff, cutWeight_univ_sdiff_of_symm hW]
+
+variable [PartialOrder M] [IsOrderedAddMonoid M]
+
+/-- The cut function of non-negative weights is submodular:
+`w(δ(A ∪ B)) + w(δ(A ∩ B)) ≤ w(δ(A)) + w(δ(B))`. Symmetry of `W` is not needed. -/
+theorem cutWeight_union_add_cutWeight_inter_le_of_nonneg (W : V → V → M) (hW : ∀ u v, 0 ≤ W u v)
+    (A B : Finset V) :
     cutWeight W (A ∪ B) + cutWeight W (A ∩ B) ≤ cutWeight W A + cutWeight W B := by
   have key : ∀ C : Finset V, cutWeight W C =
       ∑ u, ∑ v, if u ∈ C ∧ v ∉ C then W u v else 0 := by
@@ -83,101 +96,115 @@ theorem cutWeight_union_add_cutWeight_inter_le (W : V → V → ℕ) (A B : Fins
   rw [← Finset.sum_add_distrib, ← Finset.sum_add_distrib]
   refine Finset.sum_le_sum fun v _ => ?_
   by_cases huA : u ∈ A <;> by_cases huB : u ∈ B <;> by_cases hvA : v ∈ A <;>
-    by_cases hvB : v ∈ B <;> simp [huA, huB, hvA, hvB]
+    by_cases hvB : v ∈ B <;> simp [huA, huB, hvA, hvB, hW]
+
+/-- The cut function of symmetric non-negative weights is posimodular:
+`w(δ(A \ B)) + w(δ(B \ A)) ≤ w(δ(A)) + w(δ(B))`. -/
+theorem cutWeight_sdiff_add_cutWeight_sdiff_le_of_symm {W : V → V → M}
+    (hWs : ∀ u v, W u v = W v u) (hWn : ∀ u v, 0 ≤ W u v) (A B : Finset V) :
+    cutWeight W (A \ B) + cutWeight W (B \ A) ≤ cutWeight W A + cutWeight W B := by
+  have h := cutWeight_union_add_cutWeight_inter_le_of_nonneg W hWn A Bᶜ
+  have hu : A ∪ Bᶜ = (B \ A)ᶜ := Finset.ext fun _ => by simp; tauto
+  rw [cutWeight_compl_of_symm hWs B, ← Finset.sdiff_eq_inter_compl, hu,
+    cutWeight_compl_of_symm hWs] at h
+  rwa [add_comm (cutWeight W (A \ B))]
+
+end Ordered
+
+/-- The weight of the complement `Xᶜ` of a cut of a multigraph is the weight of `X`. -/
+theorem cutWeight_compl' {W : V → V → ℕ} (hW : IsMultigraph W) (X : Finset V) :
+    cutWeight W Xᶜ = cutWeight W X :=
+  cutWeight_compl_of_symm hW.1 X
+
+/-- The cut function is submodular: `w(δ(A ∪ B)) + w(δ(A ∩ B)) ≤ w(δ(A)) + w(δ(B))`. Symmetry of
+`W` is not needed. -/
+theorem cutWeight_union_add_cutWeight_inter_le (W : V → V → ℕ) (A B : Finset V) :
+    cutWeight W (A ∪ B) + cutWeight W (A ∩ B) ≤ cutWeight W A + cutWeight W B :=
+  cutWeight_union_add_cutWeight_inter_le_of_nonneg W (fun _ _ => Nat.zero_le _) A B
 
 /-- The cut function of a multigraph is posimodular:
 `w(δ(A \ B)) + w(δ(B \ A)) ≤ w(δ(A)) + w(δ(B))`. -/
 theorem cutWeight_sdiff_add_cutWeight_sdiff_le {W : V → V → ℕ} (hW : IsMultigraph W)
     (A B : Finset V) :
-    cutWeight W (A \ B) + cutWeight W (B \ A) ≤ cutWeight W A + cutWeight W B := by
-  have h := cutWeight_union_add_cutWeight_inter_le W A Bᶜ
-  rw [cutWeight_compl' hW B, ← Finset.sdiff_eq_inter_compl] at h
-  have hu : A ∪ Bᶜ = (B \ A)ᶜ := by
-    ext x
-    simp only [Finset.mem_union, Finset.mem_compl, Finset.mem_sdiff]
-    tauto
-  rw [hu, cutWeight_compl' hW] at h
-  omega
+    cutWeight W (A \ B) + cutWeight W (B \ A) ≤ cutWeight W A + cutWeight W B :=
+  cutWeight_sdiff_add_cutWeight_sdiff_le_of_symm hW.1 (fun _ _ => Nat.zero_le _) A B
 
 /-- The minimum `s`–`t` cut weight `λ(s, t)` of a weighted multigraph `W`: the least weight of a
-vertex set containing `s` and missing `t`, and `0` when `s = t`. -/
-noncomputable def minCutBetween (W : V → V → ℕ) (s t : V) : ℕ :=
-  sInf {k | ∃ X : Finset V, s ∈ X ∧ t ∉ X ∧ cutWeight W X = k}
+vertex set containing `s` and missing `t`, and `⊤` when `s = t` (no separating cut exists). -/
+noncomputable def minCutBetween (W : V → V → ℕ) (s t : V) : ℕ∞ :=
+  ⨅ (X : Finset V) (_ : s ∈ X) (_ : t ∉ X), ((cutWeight W X : ℕ) : ℕ∞)
 
 theorem minCutBetween_le_cutWeight (W : V → V → ℕ) {s t : V} {X : Finset V} (hs : s ∈ X)
     (ht : t ∉ X) : minCutBetween W s t ≤ cutWeight W X :=
-  Nat.sInf_le ⟨X, hs, ht, rfl⟩
+  iInf_le_of_le X (iInf_le_of_le hs (iInf_le _ ht))
 
 @[simp]
-theorem minCutBetween_self (W : V → V → ℕ) (s : V) : minCutBetween W s s = 0 := by
-  have : {k | ∃ X : Finset V, s ∈ X ∧ s ∉ X ∧ cutWeight W X = k} = ∅ :=
-    Set.eq_empty_of_forall_notMem fun _ ⟨_, h1, h2, _⟩ => h2 h1
-  rw [minCutBetween, this, Nat.sInf_empty]
+theorem minCutBetween_self (W : V → V → ℕ) (s : V) : minCutBetween W s s = ⊤ := by
+  simp only [minCutBetween, iInf_eq_top]
+  exact fun _ hs hns => absurd hs hns
 
 /-- For distinct `s` and `t`, the minimum `s`–`t` cut weight is attained. -/
 theorem exists_cutWeight_eq_minCutBetween (W : V → V → ℕ) {s t : V} (hst : s ≠ t) :
-    ∃ X : Finset V, s ∈ X ∧ t ∉ X ∧ cutWeight W X = minCutBetween W s t :=
-  Nat.sInf_mem (s := {k | ∃ X : Finset V, s ∈ X ∧ t ∉ X ∧ cutWeight W X = k})
+    ∃ X : Finset V, s ∈ X ∧ t ∉ X ∧ ↑(cutWeight W X) = minCutBetween W s t := by
+  obtain ⟨X, hs, ht, hX⟩ := Nat.sInf_mem
+    (s := {k | ∃ X : Finset V, s ∈ X ∧ t ∉ X ∧ cutWeight W X = k})
     ⟨_, {s}, Finset.mem_singleton_self s, fun h => hst (Finset.mem_singleton.mp h).symm, rfl⟩
+  refine ⟨X, hs, ht, le_antisymm ?_ (minCutBetween_le_cutWeight W hs ht)⟩
+  simp only [minCutBetween, le_iInf_iff]
+  exact fun Y hsY htY => ENat.natCast_le_natCast.mpr (hX ▸ Nat.sInf_le ⟨Y, hsY, htY, rfl⟩)
 
-theorem le_minCutBetween_iff (W : V → V → ℕ) {s t : V} (hst : s ≠ t) (m : ℕ) :
+/-- `minCutBetween W s t` is `⊤` if and only if `s = t`. -/
+theorem minCutBetween_eq_top_iff (W : V → V → ℕ) {s t : V} :
+    minCutBetween W s t = ⊤ ↔ s = t := by
+  refine ⟨fun h => by_contra fun hst => ?_, fun h => h ▸ minCutBetween_self W s⟩
+  obtain ⟨X, _, _, hX⟩ := exists_cutWeight_eq_minCutBetween W hst
+  exact ENat.natCast_ne_top (cutWeight W X) (hX.trans h)
+
+theorem le_minCutBetween_iff (W : V → V → ℕ) {s t : V} (m : ℕ∞) :
     m ≤ minCutBetween W s t ↔ ∀ X : Finset V, s ∈ X → t ∉ X → m ≤ cutWeight W X := by
-  constructor
-  · intro hm X hs ht
-    exact hm.trans (minCutBetween_le_cutWeight W hs ht)
-  · intro h
-    obtain ⟨X, hs, ht, hX⟩ := exists_cutWeight_eq_minCutBetween W hst
-    exact hX ▸ h X hs ht
+  simp only [minCutBetween, le_iInf_iff]
 
 /-- A set containing `s` and missing `t` is a minimum `s`–`t` cut exactly when its weight is at
 most that of every such set. -/
 theorem cutWeight_eq_minCutBetween_iff (W : V → V → ℕ) {s t : V} {X : Finset V} (hs : s ∈ X)
     (ht : t ∉ X) :
-    cutWeight W X = minCutBetween W s t ↔
-      ∀ Y : Finset V, s ∈ Y → t ∉ Y → cutWeight W X ≤ cutWeight W Y := by
-  have hst : s ≠ t := fun h => ht (h ▸ hs)
-  constructor
-  · intro hX Y hsY htY
-    exact hX ▸ minCutBetween_le_cutWeight W hsY htY
-  · intro h
-    exact le_antisymm ((le_minCutBetween_iff W hst _).mpr h) (minCutBetween_le_cutWeight W hs ht)
+    ↑(cutWeight W X) = minCutBetween W s t ↔
+      ∀ Y : Finset V, s ∈ Y → t ∉ Y → cutWeight W X ≤ cutWeight W Y :=
+  ⟨fun hX _ hsY htY => ENat.natCast_le_natCast.mp (hX ▸ minCutBetween_le_cutWeight W hsY htY),
+    fun h =>
+      le_antisymm
+        ((le_minCutBetween_iff W _).mpr fun Y hsY htY => ENat.natCast_le_natCast.mpr (h Y hsY htY))
+        (minCutBetween_le_cutWeight W hs ht)⟩
 
 /-- The minimum cut weight between two vertices of a multigraph is symmetric. -/
 theorem minCutBetween_comm {W : V → V → ℕ} (hW : IsMultigraph W) (s t : V) :
     minCutBetween W s t = minCutBetween W t s := by
-  have key : ∀ a b : V, minCutBetween W b a ≤ minCutBetween W a b := by
-    intro a b
-    by_cases hab : a = b
-    · rw [hab]
-    obtain ⟨X, ha, hb, hX⟩ := exists_cutWeight_eq_minCutBetween W hab
-    rw [← hX, ← cutWeight_compl' hW]
-    exact minCutBetween_le_cutWeight W (Finset.mem_compl.mpr hb) (fun h => Finset.mem_compl.mp h ha)
+  have key : ∀ a b : V, minCutBetween W b a ≤ minCutBetween W a b := fun a b =>
+    (le_minCutBetween_iff W _).mpr fun X ha hb => by
+      rw [← cutWeight_compl' hW]
+      exact minCutBetween_le_cutWeight W (Finset.mem_compl.mpr hb)
+        (fun h => Finset.mem_compl.mp h ha)
   exact le_antisymm (key t s) (key s t)
 
-/-- **Triangle inequality** for minimum cuts ([GomoryHu1961]): for distinct `u` and `w` and any
-`v`, `min (λ(u, v)) (λ(v, w)) ≤ λ(u, w)`. A minimum `u`–`w` cut separates `v` from `u` or from
-`w`. Symmetry of `W` is not needed. -/
-theorem min_le_minCutBetween (W : V → V → ℕ) {u w : V} (huw : u ≠ w) (v : V) :
+/-- **Triangle inequality** for minimum cuts ([GomoryHu1961]): for any `u`, `v`, `w`,
+`min (λ(u, v)) (λ(v, w)) ≤ λ(u, w)`. A cut separating `u` from `w` separates `v` from `u` or
+from `w`. Symmetry of `W` is not needed. -/
+theorem min_le_minCutBetween (W : V → V → ℕ) (u v w : V) :
     min (minCutBetween W u v) (minCutBetween W v w) ≤ minCutBetween W u w := by
-  obtain ⟨X, hu, hw, hX⟩ := exists_cutWeight_eq_minCutBetween W huw
-  rw [← hX]
+  refine (le_minCutBetween_iff W _).mpr fun X hu hw => ?_
   by_cases hv : v ∈ X
   · exact (min_le_right _ _).trans (minCutBetween_le_cutWeight W hv hw)
   · exact (min_le_left _ _).trans (minCutBetween_le_cutWeight W hu hv)
 
 /-- Among the three values `λ(u, v)`, `λ(v, w)`, `λ(u, w)` of a multigraph, the minimum is
 attained at least twice: if `λ(u, v) < λ(v, w)` then `λ(u, w) = λ(u, v)`. -/
-theorem minCutBetween_eq_of_lt {W : V → V → ℕ} (hW : IsMultigraph W) {u v w : V} (huv : u ≠ v)
+theorem minCutBetween_eq_of_lt {W : V → V → ℕ} (hW : IsMultigraph W) {u v w : V}
     (h : minCutBetween W u v < minCutBetween W v w) :
     minCutBetween W u w = minCutBetween W u v := by
-  have huw : u ≠ w := by
-    rintro rfl
-    rw [minCutBetween_comm hW v u] at h
-    exact lt_irrefl _ h
-  have h1 := min_le_minCutBetween W huw v
-  have h2 := min_le_minCutBetween W huv w
-  rw [minCutBetween_comm hW w v] at h2
-  rw [min_le_iff] at h1 h2
-  omega
+  have h1 : minCutBetween W u v ≤ minCutBetween W u w :=
+    (min_eq_left h.le) ▸ min_le_minCutBetween W u v w
+  have h2 : min (minCutBetween W u w) (minCutBetween W v w) ≤ minCutBetween W u v :=
+    minCutBetween_comm hW w v ▸ min_le_minCutBetween W u w v
+  exact le_antisymm ((min_le_iff.mp h2).resolve_right (not_le_of_gt h)) h1
 
 end Cslib.WeightedCut

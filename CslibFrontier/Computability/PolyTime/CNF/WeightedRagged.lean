@@ -35,14 +35,14 @@ open BinaryNormalization
 abbrev Input := ℕ × List BinaryNormalization.Input
 
 /-- Binary variable index, polarity, and signed binary coefficient. -/
-@[expose] def encEntry : Entry ↪ List Bool := encPair encNat (encPair encBool encIntBin)
+@[expose] def encEntry : Entry ↪ List Bool := encProd encNat (encProd encBool encIntBin)
 /-- A variable-length row and its signed binary target. -/
 @[expose] def encRow : BinaryNormalization.Input ↪ List Bool :=
-  encPair (encList encEntry) encIntBin
+  encProd (encList encEntry) encIntBin
 /-- Unary declaration, framed ragged lists and complete binary indices/integers. -/
-@[expose] def encInput : Input ↪ List Bool := encPair encUnary (encList encRow)
+@[expose] def encInput : Input ↪ List Bool := encProd encUnary (encList encRow)
 /-- The existing writer's encoding, after safe unary-index conversion. -/
-abbrev encLegacy := encPair encUnary (encList BinaryNormalization.encInput)
+abbrev encLegacy := encProd encUnary (encList BinaryNormalization.encInput)
 
 /-- Signed binary coefficient of an occurrence, independent of its variable and polarity. -/
 abbrev coefficient : Entry → ℤ | (_, (_, weight)) => weight
@@ -65,26 +65,26 @@ theorem shape_iff (x : Input) : shape x = true ↔ WellFormed x := by
     decide_eq_true_eq]
 
 private theorem entryOK_polytime : ComputableInPolyTime entryOK
-    (encPair encUnary encEntry) encBool := by
+    (encProd encUnary encEntry) encBool := by
   have hn := unary_to_binary.comp (fst encUnary encEntry)
   have hi : ComputableInPolyTime (fun q : ℕ × Entry => q.2.1)
-      (encPair encUnary encEntry) encNat := by unfold encEntry; fun_prop
+      (encProd encUnary encEntry) encNat := by unfold encEntry; fun_prop
   have hw : ComputableInPolyTime (fun q : ℕ × Entry => q.2.2.2)
-      (encPair encUnary encEntry) encIntBin := by unfold encEntry; fun_prop
+      (encProd encUnary encEntry) encIntBin := by unfold encEntry; fun_prop
   exact bool_and' (binary_lt.comp (hi.prod hn))
     ((of_tidy ComputableTidilyInPolyTime.intBin_lt).comp ((const (0 : ℤ)).prod hw))
 
 private theorem rowOK_polytime : ComputableInPolyTime rowOK
-    (encPair encUnary encRow) encBool := by
+    (encProd encUnary encRow) encBool := by
   have hctx : ComputableInPolyTime (fun p : (ℕ × BinaryNormalization.Input) × Entry =>
-      (p.1.1, p.2)) (encPair (encPair encUnary encRow) encEntry)
-      (encPair encUnary encEntry) := by fun_prop
+      (p.1.1, p.2)) (encProd (encProd encUnary encRow) encEntry)
+      (encProd encUnary encEntry) := by fun_prop
   exact allWithInput (by unfold encRow; fun_prop) (entryOK_polytime.comp hctx)
 
 /-- Validation includes every binary index and positive coefficient. -/
 @[fun_prop] theorem shape_polytime : ComputableInPolyTime shape encInput encBool := by
   have hctx : ComputableInPolyTime (fun p : Input × BinaryNormalization.Input => (p.1.1, p.2))
-      (encPair encInput encRow) (encPair encUnary encRow) := by unfold encInput; fun_prop
+      (encProd encInput encRow) (encProd encUnary encRow) := by unfold encInput; fun_prop
   exact allWithInput (by unfold encInput; fun_prop) (rowOK_polytime.comp hctx)
 
 /-- Saturate before unary conversion, so even a huge invalid binary index has polynomial cost. -/
@@ -97,15 +97,15 @@ private theorem rowOK_polytime : ComputableInPolyTime rowOK
 @[expose] def recode (x : Input) : Input := (x.1, x.2.map fun row => recodeRow (x.1, row))
 
 private theorem recodeEntry_polytime : ComputableInPolyTime recodeEntry
-    (encPair encUnary encEntry) BinaryNormalization.encEntry := by
+    (encProd encUnary encEntry) BinaryNormalization.encEntry := by
   unfold recodeEntry encEntry BinaryNormalization.encEntry
   exact (binary_min_unary' (by fun_prop) (by fun_prop)).prod (by fun_prop)
 
 private theorem recodeRow_polytime : ComputableInPolyTime recodeRow
-    (encPair encUnary encRow) BinaryNormalization.encInput := by
+    (encProd encUnary encRow) BinaryNormalization.encInput := by
   have hctx : ComputableInPolyTime (fun p : (ℕ × BinaryNormalization.Input) × Entry =>
-      (p.1.1, p.2)) (encPair (encPair encUnary encRow) encEntry)
-      (encPair encUnary encEntry) := by fun_prop
+      (p.1.1, p.2)) (encProd (encProd encUnary encRow) encEntry)
+      (encProd encUnary encEntry) := by fun_prop
   unfold recodeRow BinaryNormalization.encInput
   exact (mapWithInput (by unfold encRow; fun_prop) (recodeEntry_polytime.comp hctx)).prod
     (by unfold encRow; fun_prop)
@@ -113,7 +113,7 @@ private theorem recodeRow_polytime : ComputableInPolyTime recodeRow
 /-- Actual binary-to-unary admission-path conversion has polynomial time and output storage. -/
 @[fun_prop] theorem recode_polytime : ComputableInPolyTime recode encInput encLegacy := by
   have hctx : ComputableInPolyTime (fun p : Input × BinaryNormalization.Input => (p.1.1, p.2))
-      (encPair encInput encRow) (encPair encUnary encRow) := by unfold encInput; fun_prop
+      (encProd encInput encRow) (encProd encUnary encRow) := by unfold encInput; fun_prop
   unfold recode encLegacy
   exact (show ComputableInPolyTime (fun x : Input => x.1) encInput encUnary from
     by unfold encInput; fun_prop).prod
@@ -142,9 +142,9 @@ existing compiler. Invalid intervals have truncated demand zero. -/
 @[fun_prop] theorem bounded_polytime (d : ℕ) :
     ComputableInPolyTime (bounded d) encLegacy encBool := by
   have hn : ComputableInPolyTime (fun p : Input × BinaryNormalization.Input => p.1.1)
-      (encPair encLegacy BinaryNormalization.encInput) encUnary := by unfold encLegacy; fun_prop
+      (encProd encLegacy BinaryNormalization.encInput) encUnary := by unfold encLegacy; fun_prop
   have hr : ComputableInPolyTime (fun p : Input × BinaryNormalization.Input => p.2)
-      (encPair encLegacy BinaryNormalization.encInput) BinaryNormalization.encInput := by fun_prop
+      (encProd encLegacy BinaryNormalization.encInput) BinaryNormalization.encInput := by fun_prop
   unfold bounded
   exact allWithInput (by unfold encLegacy; fun_prop)
     (binary_le.comp (((ComputableInPolyTime.intBin_toNat).comp

@@ -65,11 +65,11 @@ example : ∃ N₀ : ℕ, ∃ (cs : NativeCertificate (uniformSparseCount 1 6 N�
 
 /-- Actual greedy-search certificates have global workspace bounds, without a counter oracle. -/
 example : ∃ N₀ : ℕ, ∃ cs : NativeCertificate (countParity 1 0 N₀)
-    (Turing.MultiTapeTM.encPair Turing.MultiTapeTM.encUnary encCNF)
+    (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encUnary encCNF)
       Turing.MultiTapeTM.encNat,
     ∃ poly : ℕ → ℕ, Cslib.PolynomiallyBounded poly ∧ ∀ x,
       cs.space x ≤
-        poly (Turing.MultiTapeTM.encPair Turing.MultiTapeTM.encUnary encCNF x).length := by
+        poly (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encUnary encCNF x).length := by
   obtain ⟨N₀, _, cs, poly, _, _, hp, _, _, h⟩ := exists_countParity_certificate 1 0 (by decide)
   exact ⟨N₀, cs, poly, hp, fun x => (h x).1⟩
 

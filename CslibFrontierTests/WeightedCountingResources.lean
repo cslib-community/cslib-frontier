@@ -49,9 +49,9 @@ def largeRow : Occurrences 2 1 where
 a large binary weight and an 81-bit direct answer, preserving unused variables. -/
 example : ∃ count : ℕ × List BinaryNormalization.Input → ℕ,
     ∃ cs : NativeCertificate count
-      (encPair encUnary (encList BinaryNormalization.encInput)) encNat, ∃ C e A : ℕ,
+      (encProd encUnary (encList BinaryNormalization.encInput)) encNat, ∃ C e A : ℕ,
       (∀ x, cs.space x ≤ C *
-        ((encPair encUnary (encList BinaryNormalization.encInput) x).length + 1) ^ e) ∧
+        ((encProd encUnary (encList BinaryNormalization.encInput) x).length + 1) ^ e) ∧
       count (3, (List.finRange 1).map fun _ =>
         BinaryNormalization.ofOccurrences repeatedRow) = 4 ∧
       count (2, (List.finRange 2).map fun j =>
@@ -60,7 +60,7 @@ example : ∃ count : ℕ × List BinaryNormalization.Input → ℕ,
       count (80, []) = 2 ^ 80 ∧
       let x := (3, (List.finRange 1).map fun _ =>
         BinaryNormalization.ofOccurrences repeatedRow)
-      cs.time x ≤ C * ((encPair encUnary (encList BinaryNormalization.encInput) x).length + 1) ^ e *
+      cs.time x ≤ C * ((encProd encUnary (encList BinaryNormalization.encInput) x).length + 1) ^ e *
         2 ^ (A * Nat.logLogSqrtLogScale 3) := by
   obtain ⟨count, cs, C, e, A, hs, h⟩ := exists_count_sharp_certificate 1
   refine ⟨count, cs, C, e, A, hs, ?_, ?_, ?_, ?_, ?_⟩
@@ -79,10 +79,10 @@ example : ∃ count : ℕ × List BinaryNormalization.Input → ℕ,
 written in binary; no assignment enumeration is used by the direct tag. -/
 example : ∃ count : ℕ × List BinaryNormalization.Input → ℕ,
     ∃ cs : NativeCertificate count
-      (encPair encUnary (encList BinaryNormalization.encInput)) encNat, ∃ C e A : ℕ,
+      (encProd encUnary (encList BinaryNormalization.encInput)) encNat, ∃ C e A : ℕ,
       ∀ n, 16 ≤ n → count (n, []) = 2 ^ n ∧
         (cs.time (n, []) : ℝ) ≤ (C : ℝ) *
-          ((encPair encUnary (encList BinaryNormalization.encInput) (n, [])).length + 1 : ℕ) ^ e *
+          ((encProd encUnary (encList BinaryNormalization.encInput) (n, [])).length + 1 : ℕ) ^ e *
           (2 : ℝ) ^ ((A : ℝ) * Real.logLogSqrtLogScale n) := by
   obtain ⟨count, cs, C, e, A, _hs, h⟩ := exists_count_real_sharp_certificate 1
   refine ⟨count, cs, C, e, A, fun n hn => ?_⟩

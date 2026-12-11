@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.Multiplicity
 import CslibFrontier.Computability.Circuit.Simulation
+import CslibFrontier.Computability.Circuit.Boolean.Simps
 
 /-!
 # `MOD_q` gates from majority gates: ACⁱ[q] ⊆ TCⁱ
@@ -36,6 +37,9 @@ arguments (`Unbounded.modMultCircuit`). Replacing every gate of a polynomial-siz
 
 ## Main results
 
+* `Cslib.Circuits.Boolean.Unbounded.exists_simulation_modGate`: replacing every gate of a circuit
+  with `MOD_q` gates by circuits over another basis, with size and depth bounds monotone in the
+  fan-in.
 * `Cslib.Circuits.Boolean.Unbounded.exists_majority_simulation_modGate`: a circuit with `MOD_q`
   gates of `n` inputs, `s` gates and depth `d` has an equivalent circuit with majority gates of at
   most `s (9 + 8 max q 1 · (n + s))` gates and depth at most `5 d`.
@@ -78,6 +82,13 @@ theorem modMult_le (q k : ℕ) : modMult q k ≤ max q 1 := by
   · exact (min_le_right _ _).trans (le_max_right _ _)
   · exact (Nat.mod_lt _ (Nat.pos_of_ne_zero hq)).le.trans (le_max_left _ _)
 
+/-- The number of wires that a `MOD_q` simulation reads, `∑ i, modMult q (mult i)`, is at most
+`max q 1` times the number of arguments. -/
+theorem sum_modMult_le (q : ℕ) {N : ℕ} (mult : Fin N → ℕ) :
+    ∑ i, modMult q (mult i) ≤ max q 1 * N := by
+  simpa [mul_comm] using Finset.sum_le_card_nsmul (univ : Finset (Fin N))
+    (fun i => modMult q (mult i)) (max q 1) fun i _ => modMult_le q _
+
 /-- Reducing multiplicities with `modMult` keeps divisibility of the weighted count by `q`. -/
 theorem multWeight_modMult_mod_ne_zero_iff {N : ℕ} (q : ℕ) (mult : Fin N → ℕ) (x : Fin N → Bool) :
     multWeight (fun i => modMult q (mult i)) x % q ≠ 0 ↔ multWeight mult x % q ≠ 0 := by
@@ -104,7 +115,22 @@ theorem weight_comp_expandIndex {N : ℕ} (r : Fin N → ℕ) (x : Fin N → Boo
   rw [BitString.weight_eq_sum_toNat, multWeight]
   simp only [Function.comp_apply, expandIndex]
   rw [Equiv.sum_comp finSigmaFinEquiv.symm (fun p => (x p.1).toNat), Fintype.sum_sigma]
-  simp [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
+  simp [Finset.sum_const, Finset.card_univ, Fintype.card_fin]
+
+/-- Composing a circuit computing `modCount q` on `∑ i, modMult q (mult i)` wires with
+`expandIndex` computes a `MOD_q` gate with multiplicities `mult`. -/
+theorem computes_comp_wiring_expandIndex_modMult {τ : Signature} {J : Interpretation τ Bool}
+    (q : ℕ) {N : ℕ} (mult : Fin N → ℕ)
+    {C : Circuit τ (∑ i, modMult q (mult i)) 1}
+    (hC : C.Computes J (single (modCount q (∑ i, modMult q (mult i)) ∘ BitString.weight))) :
+    (C.comp (Circuit.wiring τ (expandIndex fun i => modMult q (mult i)))).Computes J
+      (single (multInterpretation (modCount q) (.gate N mult))) := by
+  intro x
+  funext o
+  rw [Circuit.eval_comp, Circuit.eval_wiring, hC]
+  simp only [single, Function.comp_apply, multInterpretation_gate, modCount]
+  rw [weight_comp_expandIndex, decide_eq_decide]
+  exact multWeight_modMult_mod_ne_zero_iff q mult x
 
 /-- A circuit with majority gates for each operation of the basis with `MOD_q` gates and
 multiplicities: an operation of the unbounded fan-in basis is one gate, and a `MOD_q` gate is
@@ -126,19 +152,8 @@ theorem computes_modMultCircuit (q : ℕ) (op : MultOp) :
     rw [Subsingleton.elim o 0]
     rfl
   | gate N mult =>
-    intro x
-    set K := ∑ i, modMult q (mult i)
-    have hM : (Circuit.oneGate (σ := extSignature) (.gate (K + (K + 2))) id).Computes
-        (extInterpretation majority) (single (majority (K + (K + 2)))) := fun y => by
-      funext o
-      rw [Subsingleton.elim o 0]
-      rfl
-    rw [modMultCircuit, Circuit.eval_comp, Circuit.eval_wiring,
-      computes_modCircuitOfMajority hM q]
-    funext o
-    simp only [single, multInterpretation_gate, modGate_eq_modCount, modCount]
-    rw [weight_comp_expandIndex, decide_eq_decide]
-    exact multWeight_modMult_mod_ne_zero_iff q mult x
+    exact computes_comp_wiring_expandIndex_modMult q mult <|
+      computes_modCircuitOfMajority (fun _ => by funext o; rw [Subsingleton.elim o 0]; rfl) q
 
 /-- The circuit of an operation reading `N` wires has at most `9 + 8 max q 1 · N` gates. -/
 theorem size_modMultCircuit_le (q : ℕ) (op : MultOp) :
@@ -150,9 +165,7 @@ theorem size_modMultCircuit_le (q : ℕ) (op : MultOp) :
   | gate N mult =>
     rw [modMultCircuit, Circuit.size_comp, Circuit.size_wiring, zero_add]
     refine (size_modCircuitOfMajority_le q).trans ?_
-    have hK : ∑ i : Fin N, modMult q (mult i) ≤ max q 1 * N := by
-      simpa [mul_comm] using Finset.sum_le_card_nsmul (univ : Finset (Fin N))
-        (fun i => modMult q (mult i)) (max q 1) fun i _ => modMult_le q _
+    have hK := sum_modMult_le q mult
     simp only [Circuit.size_oneGate]
     change 1 + (∑ i, modMult q (mult i) + 1) * (2 * (2 + 1) + 2) ≤ 9 + 8 * max q 1 * N
     nlinarith
@@ -161,32 +174,47 @@ theorem size_modMultCircuit_le (q : ℕ) (op : MultOp) :
 theorem depth_modMultCircuit_le (q : ℕ) (op : MultOp) : (modMultCircuit q op).depth ≤ 5 := by
   cases op with
   | ac op => simp [modMultCircuit]
-  | gate N mult =>
-    refine (Circuit.depth_comp_le _ _).trans ?_
-    rw [Circuit.depth_wiring, add_zero]
-    exact (depth_modCircuitOfMajority_le q).trans (by simp)
+  | gate N mult => circuit_bound [modMultCircuit]
+
+/-- **Gate-by-gate simulation of `MOD_q` circuits**: suppose every operation of the basis with
+`MOD_q` gates and multiplicities that reads `a` wires has a circuit over `τ` computing it with at
+most `S a` gates and depth at most `D a`, for monotone `S` and `D`. Then a circuit with `MOD_q`
+gates of `n` inputs, `s` gates and depth `d` has an equivalent circuit over `τ` with at most
+`s · S (n + s)` gates and depth at most `D (n + s) · d`. Its gates are first made to read their
+distinct wires with multiplicities (`multCircuit`), and then replaced. -/
+theorem exists_simulation_modGate {τ : Signature} {J : Interpretation τ Bool} (q : ℕ)
+    (impl : ∀ op : MultOp, Circuit τ (multSignature.Arity op) 1)
+    (himpl : ∀ op, (impl op).Computes J (single (multInterpretation (modCount q) op)))
+    {S D : ℕ → ℕ} (hS : Monotone S) (hD : Monotone D)
+    (hs : ∀ op, (impl op).size ≤ S (multSignature.Arity op))
+    (hd : ∀ op, (impl op).depth ≤ D (multSignature.Arity op)) {n m : ℕ}
+    (C : Circuit extSignature n m) :
+    ∃ E : Circuit τ n m, E.eval J = C.eval (extInterpretation (modGate q)) ∧
+      E.size ≤ C.size * S (n + C.size) ∧ E.depth ≤ D (n + C.size) * C.depth := by
+  refine ⟨(multCircuit C).simulate impl, ?_, ?_, ?_⟩
+  · rw [Circuit.eval_simulate _ _ himpl,
+      eval_multCircuit (G := modCount q) (modGate_eq_modCount q)]
+  · rw [Circuit.size_simulate, Program.cost_eq_sum]
+    refine (Finset.sum_le_card_nsmul _ _ (S (n + C.size)) fun (k : Fin (multCircuit C).size) _ =>
+      (hs _).trans (hS (arity_lines_multCircuit_le C k))).trans_eq ?_
+    rw [Finset.card_univ, Fintype.card_fin, smul_eq_mul, size_multCircuit]
+  · exact (Circuit.depth_simulate_le _ _).trans
+      (((multCircuit C).depthWith_le_mul_depth fun k =>
+        (hd _).trans (hD (arity_lines_multCircuit_le C k))).trans
+        (Nat.mul_le_mul_left _ (depth_multCircuit_le C)))
 
 /-- **Majority gates simulate `MOD_q` gates** [Vollmer, Chapter 4][Vollmer1999]: a circuit with
 `MOD_q` gates of `n` inputs, `s` gates and depth `d` has an equivalent circuit with majority gates
-of at most `s (9 + 8 max q 1 · (n + s))` gates and depth at most `5 d`. Its gates are first made to
-read their distinct wires with multiplicities (`multCircuit`), and then replaced by
-`modMultCircuit`. -/
+of at most `s (9 + 8 max q 1 · (n + s))` gates and depth at most `5 d`, replacing the gates of
+`multCircuit C` by `modMultCircuit`. -/
 theorem exists_majority_simulation_modGate {n m : ℕ} (q : ℕ) (C : Circuit extSignature n m) :
     ∃ D : Circuit extSignature n m,
       D.eval (extInterpretation majority) = C.eval (extInterpretation (modGate q)) ∧
       D.size ≤ C.size * (9 + 8 * max q 1 * (n + C.size)) ∧
-      D.depth ≤ 5 * C.depth := by
-  refine ⟨(multCircuit C).simulate (modMultCircuit q), ?_, ?_, ?_⟩
-  · rw [Circuit.eval_simulate _ _ (computes_modMultCircuit q),
-      eval_multCircuit (G := modCount q) (modGate_eq_modCount q)]
-  · rw [Circuit.size_simulate, Program.cost_eq_sum]
-    refine (Finset.sum_le_sum (g := fun _ => 9 + 8 * max q 1 * (n + C.size)) fun k _ =>
-      (size_modMultCircuit_le q _).trans ?_).trans_eq
-      (by rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, size_multCircuit])
-    exact Nat.add_le_add_left (Nat.mul_le_mul_left _ (arity_lines_multCircuit_le C k)) _
-  · exact (Circuit.depth_simulate_le _ _).trans
-      (((multCircuit C).depthWith_le_mul_depth fun k => depth_modMultCircuit_le q _).trans
-        (Nat.mul_le_mul_left 5 (depth_multCircuit_le C)))
+      D.depth ≤ 5 * C.depth :=
+  exists_simulation_modGate q (modMultCircuit q) (computes_modMultCircuit q)
+    (S := fun a => 9 + 8 * max q 1 * a) (D := fun _ => 5) (fun _ _ h => by dsimp only; gcongr)
+    monotone_const (size_modMultCircuit_le q) (depth_modMultCircuit_le q) C
 
 end Unbounded
 

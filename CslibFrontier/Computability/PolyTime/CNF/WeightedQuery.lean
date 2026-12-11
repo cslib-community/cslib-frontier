@@ -35,7 +35,7 @@ abbrev RowData := BinaryNormalization.Input
 /-- Framed encoding of normalized row data. -/
 @[expose] def encRow : RowData ↪ List Bool := BinaryNormalization.encInput
 /-- Unary variable / polarity literal encoding. -/
-@[expose] def encLiteral : Literal ℕ ↪ List Bool := encPair encUnary encBool
+@[expose] def encLiteral : Literal ℕ ↪ List Bool := encProd encUnary encBool
 /-- Ordinary CNF as actual framed lists of framed clauses. -/
 @[expose] def encCNF : CNF ℕ ↪ List Bool := encList (encList encLiteral)
 
@@ -64,10 +64,10 @@ theorem boundedAt_eq {α : Type} (l : List α) (D b : ℕ) (hb : b ≤ D) :
 /-- Fixed-cap binary dispatch and every selected sublist traversal are certified. -/
 theorem boundedAt_polytime {α : Type} (enc : α ↪ List Bool) (fallback : α) (D : ℕ) :
     ComputableInPolyTime (fun p : ℤ × List α => boundedAt D p.1 p.2)
-      (encPair encIntBin (encList enc)) (encList (encList enc)) := by
+      (encProd encIntBin (encList enc)) (encList (encList enc)) := by
   have hbound (k : ℕ) : ComputableInPolyTime
       (fun p : ℤ × List α => boundedLists p.2 k)
-      (encPair encIntBin (encList enc)) (encList (encList enc)) := by
+      (encProd encIntBin (encList enc)) (encList (encList enc)) := by
     unfold boundedLists
     apply ComputableInPolyTime.flatMapConst
     intro j _
@@ -77,7 +77,7 @@ theorem boundedAt_polytime {α : Type} (enc : α ↪ List Bool) (fallback : α) 
   | succ D ih =>
     unfold boundedAt
     have he : ComputableInPolyTime (fun p : ℤ × List α => decide (p.1 = (D + 1 : ℕ)))
-        (encPair encIntBin (encList enc)) encBool := by fun_prop
+        (encProd encIntBin (encList enc)) encBool := by fun_prop
     simpa only [decide_eq_true_eq] using he.ite' (hbound (D + 1)) ih
 
 /-- Sum binary coefficients of a candidate subset. -/
@@ -140,7 +140,7 @@ private theorem literalMap_polytime (neg : Bool) :
     (ha.prod ht)
   have htest : ComputableInPolyTime
       (fun p : RowData × List BinaryNormalization.Entry => decide (p.1.2 < weightSum p.2))
-      (encPair encRow (encList BinaryNormalization.encEntry)) encBool :=
+      (encProd encRow (encList BinaryNormalization.encEntry)) encBool :=
     (ComputableInPolyTime.of_tidy ComputableTidilyInPolyTime.intBin_lt).comp
       ((hb.comp (ComputableInPolyTime.fst _ _)).prod
         (weightSum_polytime.comp (ComputableInPolyTime.snd _ _)))
@@ -158,7 +158,7 @@ private theorem literalMap_polytime (neg : Bool) :
     ((ComputableInPolyTime.const (d : ℤ)).prod ht)
   have htest : ComputableInPolyTime
       (fun p : RowData × List BinaryNormalization.Entry => decide (weightSum p.2 = p.1.2))
-      (encPair encRow (encList BinaryNormalization.encEntry)) encBool := by
+      (encProd encRow (encList BinaryNormalization.encEntry)) encBool := by
     fun_prop
   have hf := ComputableInPolyTime.filterWithInput
     (test := fun p t => decide (weightSum t = p.2)) he htest
@@ -205,8 +205,8 @@ private theorem literalMap_polytime (neg : Bool) :
     ComputableInPolyTime (fun p : (ℕ × List RowData) × Bool =>
       let ((n, rows), β) := p
       query d n rows β)
-      (encPair (encPair encUnary (encList encRow)) encBool) encCNF := by
-  let encI := encPair (encPair encUnary (encList encRow)) encBool
+      (encProd (encProd encUnary (encList encRow)) encBool) encCNF := by
+  let encI := encProd (encProd encUnary (encList encRow)) encBool
   have hn : ComputableInPolyTime (fun p : (ℕ × List RowData) × Bool => p.1.1)
       encI encUnary := by fun_prop
   have hr : ComputableInPolyTime (fun p : (ℕ × List RowData) × Bool => p.1.2)
@@ -217,17 +217,17 @@ private theorem literalMap_polytime (neg : Bool) :
       encI encUnary := by fun_prop
   have ht : ComputableInPolyTime
       (fun p : ((ℕ × List RowData) × Bool) × ℕ => attainment d (p.1.1.2.getD p.2 ([], 0)))
-      (encPair encI encUnary) encCNF := by
+      (encProd encI encUnary) encCNF := by
     apply (attainment_polytime d).comp
     exact ComputableInPolyTime.listGetDWithInput (hr.comp (ComputableInPolyTime.fst _ _))
       (by fun_prop) ([], 0)
   have hm : ComputableInPolyTime
       (fun p : (ℕ × List RowData) × Bool => p.1.2.length - 1) encI encUnary := by fun_prop
-  have hpar := ComputableInPolyTime.fst (encPair encI encUnary) (encList encLiteral)
+  have hpar := ComputableInPolyTime.fst (encProd encI encUnary) (encList encLiteral)
   have hctx := (ComputableInPolyTime.fst encI encUnary).comp hpar
   have hw := termClauses_polytime (hn.comp hctx) (hm.comp hctx)
     ((ComputableInPolyTime.snd encI encUnary).comp hpar) (hb.comp hctx)
-    (ComputableInPolyTime.snd (encPair encI encUnary) (encList encLiteral))
+    (ComputableInPolyTime.snd (encProd encI encUnary) (encList encLiteral))
   have h : ComputableInPolyTime
       (fun p : (ℕ × List RowData) × Bool => query d p.1.1 p.1.2 p.2) encI encCNF := by
     unfold query
@@ -364,7 +364,7 @@ theorem query_ofRows {n d h : ℕ} (R : Fin (h + 1) → Row (Fin n) d) (β : Boo
     ComputableInPolyTime (fun x => normalizedData (n x) (p x)) enc encRow := by
   have hpos : ComputableInPolyTime
       (fun z : α × ℕ => decide (0 < BinaryNormalization.difference (p z.1) z.2))
-      (encPair enc encUnary) encBool :=
+      (encProd enc encUnary) encBool :=
     (ComputableInPolyTime.of_tidy ComputableTidilyInPolyTime.intBin_isPos).comp
       (BinaryNormalization.difference_polytime (hp.comp (ComputableInPolyTime.fst _ _))
         (by fun_prop))
@@ -401,12 +401,12 @@ bounded subset enumeration, global deduplication and all ordinary query writes. 
     ComputableInPolyTime (fun p : (ℕ × List BinaryNormalization.Input) × Bool =>
       let ((n, rows), β) := p
       selectedQuery d n rows β)
-      (encPair BinaryNormalization.encSystem encBool) encCNF := by
+      (encProd BinaryNormalization.encSystem encBool) encCNF := by
   have hrows := selectedRows_polytime.comp
     (ComputableInPolyTime.fst BinaryNormalization.encSystem encBool)
   have hn : ComputableInPolyTime
       (fun p : (ℕ × List BinaryNormalization.Input) × Bool => p.1.1)
-      (encPair BinaryNormalization.encSystem encBool) encUnary := by
+      (encProd BinaryNormalization.encSystem encBool) encUnary := by
     fun_prop
   exact (query_polytime d).comp ((hn.prod hrows).prod (by fun_prop))
 
@@ -423,8 +423,8 @@ including peak workspace and output writes, with no supplied resource advice. -/
     ComputableInPolyTime (fun p : ℕ × List BinaryNormalization.Input =>
       originalQueryStage d p.1 p.2)
       BinaryNormalization.encSystem
-      (encPair (encPair encBool (encPair (encList encUnary) (encPair encBool encBool)))
-        (encPair encCNF encCNF)) := by
+      (encProd (encProd encBool (encProd (encList encUnary) (encProd encBool encBool)))
+        (encProd encCNF encCNF)) := by
   have hf := (selectedQuery_polytime d).comp
     ((ComputableInPolyTime.id').prod (ComputableInPolyTime.const false))
   have ht := (selectedQuery_polytime d).comp
@@ -604,7 +604,7 @@ theorem upper_candidate_bound {n d : ℕ} (R : Row (Fin n) d) :
 theorem selectedQuery_output_polyBounded (d : ℕ) :
     PolyBounded
       (fun p : (ℕ × List BinaryNormalization.Input) × Bool =>
-        (encPair BinaryNormalization.encSystem encBool p).length)
+        (encProd BinaryNormalization.encSystem encBool p).length)
       (fun p => let ((n, rows), β) := p; (encCNF (selectedQuery d n rows β)).length) :=
   ((ComputableInPolyTime.encoding_length _).comp (selectedQuery_polytime d)).polyBounded
 

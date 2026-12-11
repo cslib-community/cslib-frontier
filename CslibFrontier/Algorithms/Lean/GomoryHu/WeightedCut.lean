@@ -35,7 +35,8 @@ tree also encodes all pairwise maximum flow values.
 The results are existence statements for natural-number weights. Gusfield's construction of the
 tree with `|V| - 1` maximum flow computations, without the contractions of Gomory and Hu
 ([Gusfield1990]), is in `CslibFrontier.Algorithms.Lean.GomoryHu.Gusfield` (abstract cut oracle) and
-`CslibFrontier.Algorithms.Lean.GomoryHu.Construction` (Edmonds–Karp, with running time).
+`CslibFrontier.Algorithms.Lean.GomoryHu.Construction` (Edmonds–Karp; its Word-RAM running time is
+`CslibFrontier.Algorithms.WordRAM.GomoryHu`).
 
 ## Main results
 
@@ -66,15 +67,21 @@ open Cslib.Algorithms.Lean.Submodular Cslib.Algorithms.Lean.GomoryHu
 
 variable {V : Type*} [Fintype V] [DecidableEq V]
 
+/-- The cut function of a non-negative weight matrix over an ordered additive monoid is
+submodular. -/
+theorem isSubmodular_cutWeight_of_nonneg {M : Type*} [AddCommMonoid M] [PartialOrder M]
+    [IsOrderedAddMonoid M] (W : V → V → M) (hW : ∀ u v, 0 ≤ W u v) : IsSubmodular (cutWeight W) :=
+  cutWeight_union_add_cutWeight_inter_le_of_nonneg W hW
+
 /-- The cut function of a weight matrix is submodular. -/
 theorem isSubmodular_cutWeight (W : V → V → ℕ) : IsSubmodular (cutWeight W) :=
-  cutWeight_union_add_cutWeight_inter_le W
+  isSubmodular_cutWeight_of_nonneg W fun _ _ => Nat.zero_le _
 
 /-- The minimum `s`–`t` cuts of the cut function are the sets containing `s` and missing `t`
 whose weight is `λ(s, t)`. -/
 theorem isMinCutBetween_cutWeight_iff (W : V → V → ℕ) {s t : V} {X : Finset V} :
     IsMinCutBetween (cutWeight W) s t X ↔
-      s ∈ X ∧ t ∉ X ∧ cutWeight W X = minCutBetween W s t := by
+      s ∈ X ∧ t ∉ X ∧ ↑(cutWeight W X) = minCutBetween W s t := by
   constructor
   · intro h
     exact ⟨h.left_mem, h.right_notMem,
@@ -87,7 +94,6 @@ end Cslib.WeightedCut
 namespace Cslib.Algorithms.Lean.GomoryHu
 
 open Cslib.WeightedCut
-open SimpleGraph (edgeSide mem_edgeSide_of_mem_darts)
 
 variable {V : Type*} [Fintype V] [DecidableEq V]
 
@@ -99,6 +105,19 @@ theorem exists_isGomoryHuTree_cutWeight [Nonempty V] {W : V → V → ℕ} (hW :
     ∃ T : SimpleGraph V, IsGomoryHuTree (cutWeight W) T :=
   exists_isGomoryHuTree (cutWeight_compl' hW) (isSubmodular_cutWeight W)
 
+private theorem isGomoryHuTree_coe {W : V → V → ℕ} {T : SimpleGraph V}
+    (hT : IsGomoryHuTree (cutWeight W) T) :
+    IsGomoryHuTree (fun X => ((cutWeight W X : ℕ) : ℕ∞)) T :=
+  ⟨hT.isTree, fun _ _ huv =>
+    let h := hT.isMinCutBetween_edgeSide huv
+    ⟨h.left_mem, h.right_notMem, fun _ hs ht => Nat.cast_le.mpr (h.le hs ht)⟩⟩
+
+private theorem coe_cutWeight_eq_minCutBetween {W : V → V → ℕ} {s t : V} {X : Finset V}
+    (h : IsMinCutBetween (fun Y => ((cutWeight W Y : ℕ) : ℕ∞)) s t X) :
+    ↑(cutWeight W X) = minCutBetween W s t :=
+  ((isMinCutBetween_cutWeight_iff W).mp
+    ⟨h.left_mem, h.right_notMem, fun _ hs ht => Nat.cast_le.mp (h.le hs ht)⟩).2.2
+
 /-- **Flow-equivalence of a Gomory–Hu tree** ([GomoryHu1961]): with each tree edge `uv` weighted
 by `λ(u, v)`, the minimum `s`–`t` cut weight `λ(s, t)` is the least weight of an edge on the
 `s`–`t` path of the tree. -/
@@ -106,38 +125,19 @@ theorem IsGomoryHuTree.isLeast_minCutBetween {W : V → V → ℕ} {T : SimpleGr
     (hT : IsGomoryHuTree (cutWeight W) T) {s t : V} (hst : s ≠ t) {p : T.Walk s t}
     (hp : p.IsPath) :
     IsLeast ((fun d : T.Dart => minCutBetween W d.fst d.snd) '' {d | d ∈ p.darts})
-      (minCutBetween W s t) := by
-  have hside : ∀ d : T.Dart, cutWeight W (edgeSide T d.fst d.snd) = minCutBetween W d.fst d.snd :=
-    fun d => ((isMinCutBetween_cutWeight_iff W).mp (hT.isMinCutBetween_edgeSide d.adj)).2.2
-  constructor
-  · obtain ⟨d, hd, hmin⟩ := hT.exists_isMinCutBetween_of_isPath hst hp
-    exact ⟨d, hd, (hside d).symm.trans ((isMinCutBetween_cutWeight_iff W).mp hmin).2.2⟩
-  · rintro _ ⟨d, hd, rfl⟩
-    obtain ⟨hs, ht⟩ := mem_edgeSide_of_mem_darts hT.isTree.isAcyclic hp hd
-    exact (minCutBetween_le_cutWeight W hs ht).trans_eq (hside d)
+      (minCutBetween W s t) :=
+  (isGomoryHuTree_coe hT).isLeast_of_isMinCutBetween coe_cutWeight_eq_minCutBetween hst hp
 
 /-- An undirected weighted graph on `n` vertices has at most `n - 1` distinct minimum cut values
 `λ(s, t)` over pairs of distinct vertices ([GomoryHu1961]). -/
 theorem card_image_minCutBetween_le {W : V → V → ℕ} (hW : IsMultigraph W) :
     ((Finset.univ.offDiag : Finset (V × V)).image fun p => minCutBetween W p.1 p.2).card ≤
       Fintype.card V - 1 := by
-  classical
   rcases isEmpty_or_nonempty V with hV | hV
   · simp
   obtain ⟨T, hT⟩ := exists_isGomoryHuTree_cutWeight hW
-  let g : Sym2 V → ℕ := Sym2.lift ⟨fun a b => minCutBetween W a b,
-    fun a b => minCutBetween_comm hW a b⟩
-  have hsub : ((Finset.univ.offDiag : Finset (V × V)).image fun p => minCutBetween W p.1 p.2) ⊆
-      T.edgeFinset.image g := by
-    intro k hk
-    obtain ⟨⟨s, t⟩, hst, rfl⟩ := Finset.mem_image.mp hk
-    obtain ⟨p, hp⟩ := (hT.isTree.connected.preconnected s t).exists_isPath
-    obtain ⟨⟨d, hd, hdeq⟩, -⟩ := hT.isLeast_minCutBetween (Finset.mem_offDiag.mp hst).2.2 hp
-    exact Finset.mem_image.mpr ⟨d.edge, SimpleGraph.mem_edgeFinset.mpr d.edge_mem, hdeq⟩
-  have hcard := hT.isTree.card_edgeFinset
-  calc _ ≤ (T.edgeFinset.image g).card := Finset.card_le_card hsub
-    _ ≤ T.edgeFinset.card := Finset.card_image_le
-    _ = Fintype.card V - 1 := by omega
+  exact (isGomoryHuTree_coe hT).card_image_le coe_cutWeight_eq_minCutBetween
+    (minCutBetween_comm hW)
 
 end Cslib.Algorithms.Lean.GomoryHu
 
@@ -153,13 +153,14 @@ theorem Network.IsMinCut.isMinCutBetween {V : Type*} [Fintype V] [DecidableEq V]
   ⟨hS.1.1, hS.1.2, fun Y hs ht => hS.2 Y ⟨hs, ht⟩⟩
 
 /-- **Max-flow min-cut for `λ`.** In the network with capacities `W`, source `s` and sink `t ≠ s`,
-a maximum flow has value `λ(s, t)`, the minimum `s`–`t` cut weight of `W`. -/
+a maximum flow has non-negative value equal to `λ(s, t)`, the minimum `s`–`t` cut weight of `W`. -/
 theorem Network.Flow.IsMaxFlow.value_eq_minCutBetween {V : Type*} [Fintype V] [DecidableEq V]
     {W : V → V → ℕ} {s t : V} (hst : s ≠ t) {f : (Network.mk W s t).Flow} (hf : f.IsMaxFlow) :
-    f.value = (minCutBetween W s t : ℤ) := by
+    0 ≤ f.value ∧ (f.value.toNat : ℕ∞) = minCutBetween W s t := by
   obtain ⟨g, S, hg, hS, hval⟩ := Network.exists_maxFlow_eq_minCut (Network.mk W s t) hst
-  rw [le_antisymm (hg f) (hf g), hval]
-  congr 1
-  exact ((isMinCutBetween_cutWeight_iff W).mp hS.isMinCutBetween).2.2
+  have hfval : f.value = ((cutWeight W S : ℕ) : ℤ) := (le_antisymm (hg f) (hf g)).trans hval
+  exact ⟨hfval ▸ Int.natCast_nonneg _, by
+    rw [hfval, Int.toNat_natCast]
+    exact ((isMinCutBetween_cutWeight_iff W).mp hS.isMinCutBetween).2.2⟩
 
 end Cslib.Algorithms.Lean.MaxFlow

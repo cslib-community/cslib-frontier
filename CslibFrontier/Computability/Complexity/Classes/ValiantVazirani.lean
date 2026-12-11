@@ -8,14 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle
+public import CslibFrontier.Computability.Complexity.Classes.Oracle.QueryBit
 public import CslibFrontier.Computability.Complexity.Classes.RP
 public import CslibFrontier.Computability.Complexity.Classes.ValiantVazirani.Reduction
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
-import CslibFrontier.Tactic.EncLen
 
 /-!
 # The Valiant–Vazirani theorem
@@ -80,12 +80,12 @@ polynomially long random strings: `Cslib.Complexity.RP` with `ComputableInPolyTi
 `ComputableInPolyTimeWithOracle A`, as `PWithOracle` relativizes `P`. -/
 def RPWithOracle (A : Set (List Bool)) (enc : α ↪ List Bool) : Set (Set α) :=
   {L | ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-    ComputableInPolyTimeWithOracle A V (encPair enc encBits) encBool ∧
+    ComputableInPolyTimeWithOracle A V (encProd enc encBits) encBool ∧
       DecidesWithOneSidedError enc p V L}
 
 theorem mem_RPWithOracle {A : Set (List Bool)} {enc : α ↪ List Bool} {L : Set α} :
     L ∈ RPWithOracle A enc ↔ ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-      ComputableInPolyTimeWithOracle A V (encPair enc encBits) encBool ∧
+      ComputableInPolyTimeWithOracle A V (encProd enc encBits) encBool ∧
         DecidesWithOneSidedError enc p V L :=
   Iff.rfl
 
@@ -98,7 +98,7 @@ theorem RP_subset_RPWithOracle (A : Set (List Bool)) (enc : α ↪ List Bool) :
 string is a certificate. -/
 theorem RPWithOracle_subset_NPWithOracle (A : Set (List Bool)) (enc : α ↪ List Bool) :
     RPWithOracle A enc ⊆ NPWithOracle A enc := fun _ ⟨p, V, hV, h⟩ =>
-  ⟨p, V, hV, h.isVerifier⟩
+  mem_NPWithOracle.2 ⟨p, V, hV, h.isVerifier⟩
 
 open Classical in
 /-- The problems decided with one-sided error by a single polynomial-time oracle algorithm
@@ -108,7 +108,7 @@ answers outside the promise are arbitrary. -/
 def RPWithPromiseOracle (Q : PromiseProblem β) (encQ : β ↪ List Bool) (enc : α ↪ List Bool) :
     Set (Set α) :=
   {L | ∃ p : Polynomial ℕ,
-    PolyTimeOracleProgram (encPair enc encBits) encBool
+    PolyTimeOracleProgram (encProd enc encBits) encBool
       (fun A => Q.SolvedBy (fun b => decide (encQ b ∈ A)))
       (fun V => DecidesWithOneSidedError enc p V L)}
 
@@ -130,85 +130,33 @@ theorem RPWithPromiseOracle_subset_RPWithOracle {Q : PromiseProblem β} {encQ : 
 
 /-! ### Asking every word of a list -/
 
-/-- One step of `queryAny`: ask the first remaining word, and record whether its reply begins with
-`true`. -/
-def queryAnyStep (s : List (List Bool) × Bool) : WordQueryComp Unit (List (List Bool) × Bool) :=
-  if s.1.isEmpty then pure s else
-    (fun reply => (s.1.tail, s.2 || reply == [true])) <$>
-      (List.take 1 <$> OracleComp.query ((), s.1.headD []))
-
 /-- Ask the oracle every word of the list, in order, and accept when some reply begins with
 `true`. -/
 def queryAny (words : List (List Bool)) : WordQueryComp Unit Bool :=
-  Prod.snd <$> OracleComp.iterate words.length queryAnyStep (words, false)
-
-private theorem interpret_queryAnyStep (s : List (List Bool) × Bool) :
-    OracleComp.interpret ProbOracleComp.query (queryAnyStep s) =
-      if s.1.isEmpty then pure s else
-        (fun reply => (s.1.tail, s.2 || reply == [true])) <$>
-          (List.take 1 <$> ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-            ((), s.1.headD [])) := by
-  unfold queryAnyStep
-  split <;> simp [OracleComp.interpret_map, OracleComp.interpret_query]
+  (·.any id) <$> readBitsProgram (fun ws i => ws.getD i []) List.length words
 
 /-- **Asking every word is strict oracle PPT**: each step copies one word onto the query buffer
-and reads one reply bit, and the list shrinks. -/
+and reads one reply bit. -/
 private theorem isOraclePPTOn_queryAny :
     IsOraclePPTOn (encList encBits) encBool
       (fun words => OracleComp.interpret ProbOracleComp.query (queryAny words)) := by
-  simp only [queryAny, OracleComp.interpret_map, OracleComp.interpret_iterate]
-  refine IsOraclePPTOn.map' (IsOraclePPTOn.iterate_of_bounded_growth'
-    (stateEncoding := encPair (encList encBits) encBool) (by fun_prop) (by fun_prop) ?_
-    (growth := 0) ?_) (by fun_prop)
-  · simp only [interpret_queryAnyStep]
-    refine IsOraclePPTOn.cond' (by fun_prop) (ComputableInPolyTime.id'.isOraclePPTOn) ?_
-    exact IsOraclePPTOn.map_with' (IsOraclePPTOn.query_take' () (by fun_prop) (by fun_prop))
-      (by fun_prop)
-  · intro state next hnext
-    rw [interpret_queryAnyStep] at hnext
-    obtain ⟨words, acc⟩ := state
-    cases words with
-    | nil => rw [OracleComp.eq_of_mem_supportWith_pure hnext]; simp
-    | cons word words =>
-      obtain ⟨reply, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
-      enc_len [List.length_singleton, List.tail_cons, length_encList, List.map_cons, List.sum_cons]
-
-open Classical in
-private theorem interpret_id_queryAnyStep (A : Set (List Bool)) (word : List Bool)
-    (words : List (List Bool)) (acc : Bool) :
-    OracleComp.interpret (m := Id) (languageOracle A) (queryAnyStep (word :: words, acc)) =
-      (words, acc || decide (word ∈ A)) := by
-  simp only [queryAnyStep, List.isEmpty_cons, Bool.false_eq_true, ite_false]
-  change (fun reply : List Bool => (words, acc || reply == [true]))
-    (List.take 1 (languageOracle A ((), word))) = _
-  rw [languageOracle_apply]
-  cases decide (word ∈ A) <;> rfl
+  simp only [queryAny, OracleComp.interpret_map]
+  exact (isOraclePPTOn_readBitsProgram (encA := encList encBits)
+    (req := fun ws i => ws.getD i []) (count := List.length)
+    (by fun_prop) (by fun_prop)).map (by fun_prop)
 
 open Classical in
 /-- Against a language oracle, `queryAny` accepts exactly when some word is in the language. -/
 theorem interpret_queryAny (A : Set (List Bool)) (words : List (List Bool)) :
     OracleComp.interpret (m := Id) (languageOracle A) (queryAny words) =
       words.any fun word => decide (word ∈ A) := by
-  have key : ∀ (words : List (List Bool)) (acc : Bool),
-      OracleComp.interpret (m := Id) (languageOracle A)
-        (OracleComp.iterate words.length queryAnyStep (words, acc)) =
-        ([], acc || words.any fun word => decide (word ∈ A)) := by
-    intro words
-    induction words with
-    | nil => intro acc; simp only [List.length_nil, List.any_nil, Bool.or_false]; rfl
-    | cons word words ih =>
-      intro acc
-      rw [List.length_cons, OracleComp.iterate_succ_bind, OracleComp.interpret_bind]
-      change OracleComp.interpret (m := Id) (languageOracle A)
-        (OracleComp.iterate words.length queryAnyStep
-          (OracleComp.interpret (m := Id) (languageOracle A)
-            (queryAnyStep (word :: words, acc)))) = _
-      rw [interpret_id_queryAnyStep, ih]
-      simp [Bool.or_assoc]
-  unfold queryAny
-  rw [OracleComp.interpret_map, key]
-  simp only [Bool.false_or]
-  rfl
+  have h : (List.ofFn fun i : Fin words.length => decide (words.getD i [] ∈ A)) =
+      words.map fun word => decide (word ∈ A) := by
+    apply List.ext_getElem (by simp)
+    intro i _ _
+    simp [List.getD]
+  rw [queryAny, OracleComp.interpret_map, interpret_readBitsProgram, h]
+  exact List.any_map
 
 open Classical in
 /-- Whether some word of a list is in `A` is computable in polynomial time relative to `A`. -/
@@ -231,44 +179,39 @@ theorem NP_subset_RPWithPromiseOracle_PromiseUSAT (enc : α ↪ List Bool) :
     NP enc ⊆ RPWithPromiseOracle PromiseUSAT encCNF enc := by
   classical
   intro L hL
-  obtain ⟨g, hg, hgL⟩ := (CookLevin.SAT_npHard enc L hL)
+  obtain ⟨g, hg, hgL⟩ := CookLevin.SAT_npHard enc L hL
   obtain ⟨c, d, hlen⟩ := hg.polyBounded_length.exists_le
   let queries : α × List Bool → List (List Bool) := fun x =>
     (BitString.listRows (11 * (c * ((enc x.1).length + 1) ^ d + 3))
       ((c * ((enc x.1).length + 1) ^ d + 2) ^ 2) x.2).map
         fun b => encCNF (reduce (g x.1, b))
-  have hqueries : ComputableInPolyTime queries (encPair enc encBits) (encList encBits) := by
-    have hreduce := computableInPolyTime_reduce
-    fun_prop
+  have hreduce := computableInPolyTime_reduce
   refine ⟨Polynomial.C 11 * (Polynomial.C c * (Polynomial.X + 1) ^ d + 3) *
       (Polynomial.C c * (Polynomial.X + 1) ^ d + 2) ^ 2,
-    fun x => queryAny (queries x), isOraclePPTOn_queryAny.preprocess' hqueries,
+    fun x => queryAny (queries x),
+    isOraclePPTOn_queryAny.preprocess (show ComputableInPolyTime queries _ _ by fun_prop),
     fun A hA a => ⟨fun ha => ?_, fun ha r => ?_⟩⟩
   · set N := c * ((enc a).length + 1) ^ d with hN
-    have heval : (Polynomial.C 11 * (Polynomial.C c * (Polynomial.X + 1) ^ d + 3) *
-        (Polynomial.C c * (Polynomial.X + 1) ^ d + 2) ^ 2).eval (enc a).length =
-        11 * (N + 3) * (N + 2) ^ 2 := by
-      simp [hN]
+    have heval : ((Polynomial.C 11 * (Polynomial.C c * (Polynomial.X + 1) ^ d + 3) *
+        (Polynomial.C c * (Polynomial.X + 1) ^ d + 2) ^ 2 : Polynomial ℕ)).eval (enc a).length =
+        11 * (N + 3) * (N + 2) ^ 2 := by simp [hN]
     rw [heval]
-    have hsat : g a ∈ SAT := (hgL a).1 ha
     have hvars : (g a).vars.length ≤ N := (SAT.length_vars_le _).trans (hlen a)
-    have hW : randomBits (g a) ≤ (N + 2) ^ 2 :=
-      (randomBits_le _).trans (Nat.pow_le_pow_left (by omega) 2)
     refine (two_pow_le_two_mul_card_exists_row (M := N + 3) (by omega)
       (fun b => reduce (g a, b) ∈ USAT)
-      ((three_mul_two_pow_le_card_reduce_mem_USAT hsat hW).trans ?_)).trans ?_
-    · exact Nat.mul_le_mul_right _ (by omega)
-    · refine Nat.mul_le_mul_left _ (Finset.card_le_card fun r hr => ?_)
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hr ⊢
-      obtain ⟨b, hb, hgood⟩ := hr
-      rw [interpret_queryAny, List.any_eq_true]
-      exact ⟨_, List.mem_map.2 ⟨b, hb, rfl⟩, hA.1 _ hgood⟩
+      ((three_mul_two_pow_le_card_reduce_mem_USAT ((hgL a).1 ha)
+        ((randomBits_le _).trans (Nat.pow_le_pow_left (by omega) 2))).trans
+          (Nat.mul_le_mul_right _ (by omega)))).trans
+      (Nat.mul_le_mul_left _ (Finset.card_le_card fun r hr => ?_))
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hr ⊢
+    obtain ⟨b, hb, hgood⟩ := hr
+    rw [interpret_queryAny, List.any_eq_true]
+    exact ⟨_, List.mem_map.2 ⟨b, hb, rfl⟩, hA.1 _ hgood⟩
   · dsimp only
     rw [interpret_queryAny, List.any_eq_false]
     intro w hw
     obtain ⟨b, -, rfl⟩ := List.mem_map.1 hw
-    have := hA.2 _ (reduce_mem_UNSAT (fun h => ha ((hgL a).2 h)) b)
-    simpa using this
+    simpa using hA.2 _ (reduce_mem_UNSAT (ha ∘ (hgL a).2) b)
 
 open Classical in
 /-- **`NP ⊆ RP^A` for every language `A` solving `PromiseUSAT`.** -/
@@ -286,7 +229,7 @@ formulas. -/
 theorem NP_subset_RPWithOracle_USAT (enc : α ↪ List Bool) :
     NP enc ⊆ RPWithOracle (encCNF '' USAT) enc := by
   classical
-  refine NP_subset_RPWithOracle_of_solvedBy ?_ enc
-  simpa only [encCNF.injective.mem_set_image] using solvedBy_USAT
+  exact NP_subset_RPWithOracle_of_solvedBy
+    (by simpa only [encCNF.injective.mem_set_image] using solvedBy_USAT) enc
 
 end Cslib.Complexity

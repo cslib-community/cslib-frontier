@@ -49,8 +49,8 @@ abbrev Input := TwoBoundary.BinaryFrontend.Input × List (List (ℕ × Bool))
 /-- Shared original variable declaration, including unused/zero-weight bits. -/
 @[expose] def declared (x : Input) := TwoBoundary.BinaryFrontend.declared (original x)
 /-- Full original binary frame with the original unary declaration. -/
-abbrev encInput := encPair TwoBoundary.BinaryFrontend.encInput
-  (encList (encList (encPair encNat encBool)))
+abbrev encInput := encProd TwoBoundary.BinaryFrontend.encInput
+  (encList (encList (encProd encNat encBool)))
 /-- Actual coefficient upper bound for every original assignment under the source promise. -/
 @[expose] def upper (c : ℕ) (x : Input) : ℕ := declared x ^ (c + 1)
 /-- Actual complete fixed-dimensional grid, first coordinate slowest, with zeros retained. -/
@@ -62,14 +62,14 @@ abbrev Case := Input × List ℕ
 /-- Actual vector, with no claimed feasibility or supplied count. -/
 @[expose] def vector (p : Case) := p.2
 /-- Original frame paired with the framed binary weight vector. -/
-abbrev encCase := encPair encInput (encList encNat)
+abbrev encCase := encProd encInput (encList encNat)
 /-- Actual exact-target input, with targets derived from the generated vector. -/
 @[expose] def request (p : Case) : WithBase.Input :=
   (original (data p), (rows (data p), (vector p).map (fun k : ℕ => (k : ℤ))))
 /-- A tagged vector/coefficient entry; vector order retains original comparison labels. -/
 abbrev Entry := List ℕ × ℕ
 /-- Framed binary vector tag followed by binary original-assignment count. -/
-abbrev encEntry := encPair (encList encNat) encNat
+abbrev encEntry := encProd (encList encNat) encNat
 /-- Actual output-tag writing after the coefficient call. -/
 @[expose] def attach (p : Case × ℕ) : Entry := let (q, answer) := p; (vector q, answer)
 /-- Actual original-input coefficient request and tagged output. -/
@@ -106,7 +106,7 @@ private theorem request_polytime :
   fun_prop
 
 private theorem attach_polytime :
-    ComputableInPolyTime attach (encPair encCase encNat) encEntry := by
+    ComputableInPolyTime attach (encProd encCase encNat) encEntry := by
   unfold attach vector encEntry encCase
   fun_prop
 
@@ -161,20 +161,20 @@ theorem exists_distribution_sharp_certificate (r b d c : ℕ) :
   let cq := NativeCertificate.ofPolyTime request_polytime
   have hq := NativeCertificate.ofPolyTime_isPolynomial request_polytime
   let cn := cp.comp cq
-  have hnS := SparseCNFLeafCounter.polyBounded_comp_space cp cq
+  have hnS := NativeCertificate.polyBounded_comp_space cp cq
     (PolyBounded.of_forall_le pC f hs) hq.2
   let ci : NativeCertificate (fun p : Case => p) encCase encCase :=
     NativeCertificate.linear (ComputableInO.of_eq fun _ => rfl)
   let pair := ci.prod cn
   have hpairS : PolyBounded (fun p => (encCase p).length) pair.space :=
     PolyBounded.self.add hnS
-  have hpairL := SparseCNFLeafCounter.polyBounded_output_of_space pair hpairS
+  have hpairL := NativeCertificate.polyBounded_length_of_space (c := pair) hpairS
   let tag := NativeCertificate.ofPolyTime attach_polytime
   have htag := NativeCertificate.ofPolyTime_isPolynomial attach_polytime
   let cc : NativeCertificate (coefficient counter) encCase encEntry :=
     (tag.comp pair).congr fun _ => rfl
-  have hccS := SparseCNFLeafCounter.polyBounded_comp_space tag pair htag.2 hpairS
-  have hccL := SparseCNFLeafCounter.polyBounded_output_of_space cc hccS
+  have hccS := NativeCertificate.polyBounded_comp_space tag pair htag.2 hpairS
+  have hccL := NativeCertificate.polyBounded_length_of_space (c := cc) hccS
   let identity : NativeCertificate (fun x : Input => x) encInput encInput :=
     NativeCertificate.linear (ComputableInO.of_eq fun _ => rfl)
   let cg := NativeCertificate.ofPolyTime (grid_polytime r c)
@@ -192,7 +192,7 @@ theorem exists_distribution_sharp_certificate (r b d c : ℕ) :
       (encCase (x, v)).length ≤ U x := by
     have h := length_le_encList_of_mem (encList encNat) hv
     have he : (encCase (x, v)).length =
-        2 * (encInput x).length + 1 + (encList encNat v).length := length_encPair (x, v)
+        2 * (encInput x).length + 1 + (encList encNat v).length := length_encProd (x, v)
     rw [he]
     dsimp only [U, L, G]
     omega
@@ -325,7 +325,7 @@ theorem output_bits_le {n r : ℕ} (c : ℕ) (B : CNF (Fin n)) (P : List (DNF (F
       have hb : (encNat (countForVector B P weights positive v)).length ≤ n + 1 := by
         have hs := Nat.size_le_size (coefficient_le_two_pow B P weights positive v)
         simpa only [encNat_apply, Nat.size_eq_bits_len, Nat.size_pow] using hs
-      simp only [encEntry, length_encPair]
+      simp only [encEntry, length_encProd]
       nlinarith)
   simpa only [List.length_map, SizeVectors.length_vectors] using h
 

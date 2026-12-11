@@ -7,21 +7,23 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Boolean.CountingBound
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.Poly
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.Restriction
 public import CslibFrontier.Computability.Languages.Slice
 public import CslibFrontier.Computability.MCSP.Partial
 public import CslibFrontier.Computability.MCSP.SuccinctNP
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Foundations.Combinatorics.FiniteCover.Basic
+import CslibFrontier.Foundations.Combinatorics.FiniteCover
 import CslibFrontier.Foundations.Combinatorics.MajorityVote
+import CslibFrontier.Foundations.Data.Fintype.AgreeOn
+import CslibFrontier.Foundations.Data.List.SumBounds
 import Cslib.Computability.Circuit.Boolean.Counting
 import Mathlib.Algebra.Order.Archimedean.Real.Basic
 import Mathlib.Algebra.Order.Floor.Semiring
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Pi
-import Mathlib.Data.Nat.Choose.Sum
 
 /-!
 # Formula Magnification for Succinct, Partial, and Approximate MCSP
@@ -42,7 +44,9 @@ Santhanam [OliveiraSanthanam2018]:
 * **Lemma 26 and one-sided Theorem 27** ([OliveiraSanthanam2018, Section 3.3, Lemma 26 and
   Theorem 27, p. 21]; compare [OliveiraSanthanam2018, Section 1.2, Theorem 5, p. 8]): deterministic
   counting form of Lemma 26 and one-sided zero-error average-case De Morgan formula magnification
-  from `MCSP[s]` to `SuccinctMCSP` and `NP ⊄ FormulaPolyOn`.
+  from `MCSP[s]` to `SuccinctMCSP` and `NP ⊄ FormulaPolyOn`. Theorem 5 itself, with its threshold
+  and ternary devices, is stated in
+  `CslibFrontier.Computability.MCSP.FormulaMagnification.SublinearAverageCase`.
 
 ## Source Statements (ECCC TR18-139)
 
@@ -140,9 +144,10 @@ yes-instance fraction is at most `1/2`, modulo the formula encoding of three-val
 5. **Circuit Model and Counting Bound (`s^{O(s)}` vs. `computableFunctionsLogBound`)**: ECCC Lemma
    16 and Lemma 26 count fan-in-two Boolean circuits of size at most `s(n)`. Here small functions
    are `computableFunctions n s` (defined via `Cslib.Circuits.complexity interpretation`), and
-   `card_computableFunctions_le_two_pow` bounds `(computableFunctions n s).card ≤ 2 ^ M` with
+   `card_computableFunctions_le_two_pow` bounds `(computableFunctions n s).ncard ≤ 2 ^ M` with
    `M = computableFunctionsLogBound n s = (s + 1) * (2 * Nat.clog 2 (n + s + 1) + 3)` from
-   `Cslib.Circuits.Boolean.card_computableFunctions_mul_factorial_le`.
+   `Cslib.Circuits.Boolean.card_computableFunctions_mul_factorial_le`; both are in
+   `CslibFrontier.Computability.Circuit.Boolean.CountingBound`.
 6. **Conclusion (`FormulaPolyOn` and `NP ⊄ FormulaPolyOn` in Theorem 1/17 and Theorem 5/27)**:
    Generalizing the word-level formula projection
    (`exists_formula_ofFunction_SuccinctMCSP_of_agrees`) to any language `L : Language Bool`
@@ -164,8 +169,6 @@ yes-instance fraction is at most `1/2`, modulo the formula encoding of three-val
   projections for `SuccinctMCSP.enc`.
 * `Cslib.ApproxMCSP.noSet`, `Cslib.ApproxMCSP`: the approximate `(1, 1 - 1 / k)-MCSP` promise
   problem [OliveiraSanthanam2018, Appendix A, Definition 41, p. 34].
-* `Cslib.Circuits.Boolean.computableFunctionsLogBound`: explicit `s log(n + s)` exponent bound
-  `(s + 1) * (2 * Nat.clog 2 (n + s + 1) + 3)` for `(computableFunctions n s).card`.
 * `Cslib.Circuits.Boolean.approxMCSPQueryEncLength`,
   `Cslib.Circuits.Boolean.avgCaseMCSPQueryEncLength`: encoded query lengths for the worst-case
   (Lemma 16 / Theorem 17) and zero-error average-case (Lemma 26 / Theorem 27) reductions.
@@ -183,18 +186,16 @@ yes-instance fraction is at most `1/2`, modulo the formula encoding of three-val
   `Cslib.Circuits.Boolean.exists_mem_lt_formulaSize_succinctMCSP_of_queryList`: deterministic
   multi-query formula projection (building block for
   [OliveiraSanthanam2018, Section 3.1, Lemma 16, p. 14]).
-* `Cslib.Circuits.Boolean.two_pow_mul_pred_pow_lt`,
-  `Cslib.Circuits.Boolean.exists_seed_tuple_of_one_sided_error`,
+* `Cslib.Circuits.Boolean.exists_seed_tuple_of_one_sided_error`,
   `Cslib.Circuits.Boolean.exists_seed_tuple_of_one_sided_error_real`: finite-probability Adleman
-  derandomization lemma from `Cslib.exists_cover_of_scaled_card_lt`.
+  derandomization lemma from `Cslib.exists_cover_of_density`.
 * `Cslib.Circuits.Boolean.exists_formula_separating_gapMCSP_of_succinctMCSP`,
   `Cslib.Circuits.Boolean.exists_formula_separating_gapMCSP_of_succinctMCSP_real`,
   `Cslib.Circuits.Boolean.exists_lt_formulaSize_succinctMCSP_of_gapMCSP`,
   `Cslib.Circuits.Boolean.exists_formula_separating_gapMCSP_of_partialMCSP`: Stage 2 derandomization
   of an assumed one-sided sample projection
   ([OliveiraSanthanam2018, Section 3.1, Lemma 16, p. 14]).
-* `Cslib.Circuits.Boolean.card_computableFunctions_le_two_pow`,
-  `Cslib.Circuits.Boolean.card_le_two_mul_filter_notMem_succinctMCSP`,
+* `Cslib.Circuits.Boolean.card_le_two_mul_filter_notMem_succinctMCSP`,
   `Cslib.Circuits.Boolean.exists_formula_separating_approxMCSP_of_succinctMCSP`,
   `Cslib.Circuits.Boolean.exists_lt_formulaSize_succinctMCSP_of_approxMCSP`,
   `Cslib.Circuits.Boolean.exists_formula_separating_approxMCSP_of_succinctMCSP_inst`,
@@ -270,26 +271,26 @@ def constWord (N : ℕ) (w : List Bool) : List (Formula signature N) :=
     evalWord (constWord N w) T = w := by
   simp only [evalWord, constWord, List.map_map, Function.comp_def, Formula.eval_const, List.map_id']
 
-/-- Lift `Turing.MultiTapeTM.frame` to a list of De Morgan formulas: each formula `F` becomes
+/-- Lift `Cslib.Encoding.delimit` to a list of De Morgan formulas: each formula `F` becomes
 `[Formula.const true, F]`, terminated by `[Formula.const false]`. -/
 def frameWord {N : ℕ} (fs : List (Formula signature N)) : List (Formula signature N) :=
   fs.flatMap (fun F => [Formula.const true, F]) ++ [Formula.const false]
 
 @[simp] theorem evalWord_frameWord {N : ℕ} (fs : List (Formula signature N)) (T : BitString N) :
-    evalWord (frameWord fs) T = frame (evalWord fs T) := by
+    evalWord (frameWord fs) T = delimit (evalWord fs T) := by
   induction fs with
   | nil => rfl
   | cons F fs ih =>
     have hcons : frameWord (F :: fs) = Formula.const true :: F :: frameWord fs := rfl
-    rw [hcons, evalWord_cons, evalWord_cons, Formula.eval_const, ih, evalWord_cons, frame_cons]
+    rw [hcons, evalWord_cons, evalWord_cons, Formula.eval_const, ih, evalWord_cons, delimit_cons]
 
-/-- Lift `Turing.MultiTapeTM.encPair` to two lists of De Morgan formulas. -/
+/-- Lift `Cslib.Encoding.encProd` to two lists of De Morgan formulas. -/
 def pairWord {N : ℕ} (fs₁ fs₂ : List (Formula signature N)) : List (Formula signature N) :=
   frameWord fs₁ ++ fs₂
 
 @[simp] theorem evalWord_pairWord {N : ℕ} (fs₁ fs₂ : List (Formula signature N))
     (T : BitString N) :
-    evalWord (pairWord fs₁ fs₂) T = frame (evalWord fs₁ T) ++ evalWord fs₂ T := by
+    evalWord (pairWord fs₁ fs₂) T = delimit (evalWord fs₁ T) ++ evalWord fs₂ T := by
   simp only [pairWord, evalWord_append, evalWord_frameWord]
 
 /-- The formula word on `2 ^ n` variables encoding a single sample `(List.ofFn y, f y)` where
@@ -300,9 +301,9 @@ def sampleWord (n : ℕ) (y : BitString n) : List (Formula signature (2 ^ n)) :=
 
 @[simp] theorem evalWord_sampleWord (n : ℕ) (y : BitString n) (T : BitString (2 ^ n)) :
     evalWord (sampleWord n y) T =
-      encPair encBits encBool (List.ofFn y, ((MCSP.truthTable n).symm T) y) := by
+      encProd encBits encBool (List.ofFn y, ((MCSP.truthTable n).symm T) y) := by
   simp only [sampleWord, evalWord_pairWord, evalWord_constWord, evalWord_cons, evalWord_nil,
-    Formula.eval_input, encPair_apply, encBits_apply, encBool_apply, MCSP.truthTable_symm_apply]
+    Formula.eval_input, encProd_apply, encBits_apply, encBool_apply, MCSP.truthTable_symm_apply]
 
 /-- The formula word on `2 ^ n` variables whose evaluation on a truth table `T` equals
 `SuccinctMCSP.enc (SuccinctMCSP.Instance.ofFunction ((MCSP.truthTable n).symm T) S s)`. -/
@@ -315,7 +316,7 @@ def succinctWord (n : ℕ) (S : Finset (BitString n)) (s : ℕ) : List (Formula 
 private theorem evalWord_flatMap_sampleWord (n : ℕ) (l : List (BitString n))
     (T : BitString (2 ^ n)) :
     evalWord (l.flatMap fun y => frameWord (sampleWord n y)) T =
-      encList (encPair encBits encBool)
+      encList (encProd encBits encBool)
         (l.map fun y => (List.ofFn y, ((MCSP.truthTable n).symm T) y)) := by
   induction l with
   | nil => rfl
@@ -332,7 +333,7 @@ encoding `SuccinctMCSP.enc (SuccinctMCSP.Instance.ofFunction ((MCSP.truthTable n
         (SuccinctMCSP.Instance.ofFunction ((MCSP.truthTable n).symm T) S s) := by
   rw [SuccinctMCSP.enc_apply, SuccinctMCSP.toRaw_apply, SuccinctMCSP.rawSamples_ofFunction]
   simp only [succinctWord, evalWord_pairWord, evalWord_constWord, evalWord_flatMap_sampleWord,
-    encPair_apply, SuccinctMCSP.Instance.ofFunction]
+    encProd_apply, SuccinctMCSP.Instance.ofFunction]
 
 private theorem leafSize_le_one_of_mem_constWord {N : ℕ} {w : List Bool}
     {F : Formula signature N} (hF : F ∈ constWord N w) : F.leafSize ≤ 1 := by
@@ -396,7 +397,7 @@ theorem exists_formula_of_evalWord {N : ℕ} (fs : List (Formula signature N))
       (∀ T : BitString N, F.eval interpretation T = decide (evalWord fs T ∈ L)) ∧
       F.leafSize ≤ formulaSize (Language.slice L fs.length) := by
   obtain ⟨G, hG, hGleaf⟩ := exists_computes_leafSize_eq (Language.slice L fs.length)
-  let sub : Fin fs.length → Formula signature N := fun i => fs[i.1]'i.2
+  let sub : Fin fs.length → Formula signature N := fun i => fs[i.val]'i.isLt
   refine ⟨G.bind sub, fun T => ?_, ?_⟩
   · rw [Formula.eval_bind, hG]
     have heq : (List.ofFn fun i : Fin fs.length => (sub i).eval interpretation T) =
@@ -409,7 +410,7 @@ theorem exists_formula_of_evalWord {N : ℕ} (fs : List (Formula signature N))
         _ = evalWord fs T := rfl
     change decide ((List.ofFn fun i : Fin fs.length => (sub i).eval interpretation T) ∈ L) = _
     rw [heq]
-  · exact (G.leafSize_bind_le fun i => hfs (sub i) (List.getElem_mem i.2)).trans hGleaf.le
+  · exact (G.leafSize_bind_le fun i => hfs (sub i) (List.getElem_mem i.isLt)).trans hGleaf.le
 
 open Classical in
 /-- **Single-query `SuccinctMCSP` formula projection for any agreeing language.** If
@@ -530,14 +531,8 @@ theorem exists_formula_separating_gapMCSP_of_queryList {s₁ s₂ : ℕ → ℕ}
   obtain ⟨F, hFeval, hFleaf⟩ := exists_formula_all_ofFunction_SuccinctMCSP n qs
   have hsum : (qs.map fun p =>
       formulaSize (Language.slice (SuccinctMCSP.enc '' SuccinctMCSP)
-        (SuccinctMCSP.ofFunctionEncLength n p.1.card p.2))).sum ≤ qs.length * L := by
-    have hmap := List.sum_le_length_nsmul
-      (qs.map fun p => formulaSize (Language.slice (SuccinctMCSP.enc '' SuccinctMCSP)
-        (SuccinctMCSP.ofFunctionEncLength n p.1.card p.2))) L (by
-      intro x hx
-      obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hx
-      exact hL p hp)
-    simpa only [List.length_map, smul_eq_mul] using hmap
+        (SuccinctMCSP.ofFunctionEncLength n p.1.card p.2))).sum ≤ qs.length * L :=
+    List.sum_map_le_length_mul hL
   refine ⟨F, hFleaf.trans hsum, fun T hyes => ?_, fun T hnoT => ?_⟩
   · rw [hFeval T, decide_eq_true_eq]
     intro p hp
@@ -593,71 +588,21 @@ theorem formulaSize_slice_yesSet_le (s : ℕ → ℕ) (n : ℕ) :
 
 /-! ### Stage 2: Finite-probability Adleman derandomization of a one-sided sample projection -/
 
-private theorem two_mul_pow_le_succ_pow (m : ℕ) :
-    2 * m ^ (m + 1) ≤ (m + 1) ^ (m + 1) := by
-  rw [add_pow, Finset.sum_range_succ, Finset.sum_range_succ]
-  simp only [Nat.cast_id]
-  have h1 : m ^ (m + 1) * 1 ^ (m + 1 - (m + 1)) * (m + 1).choose (m + 1) = m ^ (m + 1) := by
-    simp
-  have h2 : m ^ m * 1 ^ (m + 1 - m) * (m + 1).choose m = m ^ (m + 1) + m ^ m := by grind
-  rw [h1, h2]
-  omega
-
-/-- **Elementary exponential inequality for Adleman amplification:** for every `k ≥ 1` and `N : ℕ`,
-`2 ^ N * (k - 1) ^ (k * (N + 1)) < k ^ (k * (N + 1))`, corresponding to the real inequality
-`2 ^ N * (1 - 1 / k) ^ (k * (N + 1)) < 1`. -/
-theorem two_pow_mul_pred_pow_lt {N k : ℕ} (hk : 1 ≤ k) :
-    2 ^ N * (k - 1) ^ (k * (N + 1)) < k ^ (k * (N + 1)) := by
-  set m := k - 1
-  have hm : m + 1 = k := Nat.sub_add_cancel hk
-  have hbase : 2 * m ^ k ≤ k ^ k := by
-    simpa only [hm] using two_mul_pow_le_succ_pow m
-  have hpow : (2 * m ^ k) ^ (N + 1) ≤ (k ^ k) ^ (N + 1) :=
-    Nat.pow_le_pow_left hbase (N + 1)
-  rw [mul_pow, ← pow_mul, ← pow_mul] at hpow
-  rcases eq_or_ne m 0 with hm0 | hm0
-  · have hkt : k * (N + 1) ≠ 0 := Nat.mul_ne_zero (by omega) (Nat.succ_ne_zero N)
-    rw [hm0, zero_pow hkt, mul_zero]
-    exact Nat.pos_of_ne_zero (pow_ne_zero _ (by omega))
-  · have hmpos : 0 < m ^ (k * (N + 1)) := Nat.pos_of_ne_zero (pow_ne_zero _ hm0)
-    have h2pos : 0 < 2 ^ N := by positivity
-    have hlt : 2 ^ N * m ^ (k * (N + 1)) < 2 ^ (N + 1) * m ^ (k * (N + 1)) := by
-      rw [pow_succ]
-      nlinarith
-    exact hlt.trans_le hpow
-
 /-- **Finite-probability Adleman amplification lemma.** If `no ⊆ BitString N` is a set of negative
 inputs and, for every `T ∈ no`, at least a `1 / k`-fraction of the seeds `ω : Ω` satisfy
 `Good T ω` (`Fintype.card Ω ≤ k * (Finset.univ.filter (Good T)).card`), then there exists a tuple
 `ωs : Fin (k * (N + 1)) → Ω` of `k * (N + 1)` seeds such that every `T ∈ no` is witnessed by at
-least one `ωs j`. Derived from `Cslib.exists_cover_of_scaled_card_lt`. -/
+least one `ωs j`. This is `Cslib.exists_cover_of_density` for the obligations `no`. -/
 theorem exists_seed_tuple_of_one_sided_error {Ω : Type*} [Fintype Ω] [Nonempty Ω]
     {N k : ℕ} (hk : 1 ≤ k) (no : Finset (BitString N))
     (Good : BitString N → Ω → Prop) [∀ T ω, Decidable (Good T ω)]
     (hgood : ∀ T ∈ no, Fintype.card Ω ≤ k * (Finset.univ.filter (Good T)).card) :
     ∃ ωs : Fin (k * (N + 1)) → Ω, ∀ T ∈ no, ∃ j : Fin (k * (N + 1)), Good T (ωs j) := by
   classical
-  have hcover : ∃ ωs : Fin (k * (N + 1)) → Ω, ∀ T : no, ∃ j, Good T.1 (ωs j) := by
-    apply exists_cover_of_scaled_card_lt (fun ω (T : no) => Good T.1 ω) (k - 1) k (k * (N + 1))
-    · intro ⟨T, hT⟩
-      rw [Fintype.card_subtype_compl, Fintype.card_subtype]
-      dsimp only
-      have hg := hgood T hT
-      have hle : (Finset.univ.filter (Good T)).card ≤ Fintype.card Ω :=
-        Finset.card_le_univ _
-      have hk1 : k * Fintype.card Ω = (k - 1) * Fintype.card Ω + Fintype.card Ω := by
-        conv_lhs => rw [← Nat.sub_add_cancel hk, add_mul, one_mul]
-      have hsub : k * (Fintype.card Ω - (Finset.univ.filter (Good T)).card) +
-          k * (Finset.univ.filter (Good T)).card = k * Fintype.card Ω := by
-        rw [← mul_add, Nat.sub_add_cancel hle]
-      change k * (Fintype.card Ω - (Finset.univ.filter (Good T)).card) ≤ (k - 1) * Fintype.card Ω
-      omega
-    · have hno_card : Fintype.card no ≤ 2 ^ N := by
-        rw [Fintype.card_coe]
-        exact (Finset.card_le_univ no).trans (by simp [BitString])
-      exact (Nat.mul_le_mul_right _ hno_card).trans_lt (two_pow_mul_pred_pow_lt hk)
-  obtain ⟨ωs, hωs⟩ := hcover
-  exact ⟨ωs, fun T hT => hωs ⟨T, hT⟩⟩
+  obtain ⟨ωs, h⟩ := exists_cover_of_density (fun ω (T : no) => Good T.val ω) k N hk
+    (by rw [Fintype.card_coe]; exact (Finset.card_le_univ no).trans (by simp [BitString]))
+    (fun T => by simpa [Fintype.card_subtype] using hgood T.val T.property)
+  exact ⟨ωs, fun T hT => h ⟨T, hT⟩⟩
 
 /-- `⌈1 / δ⌉₊` is a positive integer when `0 < δ`. -/
 private theorem one_le_natCeil_one_div {δ : ℝ} (hδ : 0 < δ) : 1 ≤ ⌈1 / δ⌉₊ :=
@@ -908,57 +853,17 @@ end ApproxMCSP
 
 namespace Circuits.Boolean
 
-/-- An explicit `s log(n + s)` upper bound on `log₂ (computableFunctions n s).card`, derived from
-`card_computableFunctions_mul_factorial_le`. -/
-def computableFunctionsLogBound (n s : ℕ) : ℕ :=
-  (s + 1) * (2 * Nat.clog 2 (n + s + 1) + 3)
-
-/-- The number of `n`-input Boolean functions of De Morgan circuit complexity at most `s` is at most
-`2 ^ computableFunctionsLogBound n s`. -/
-theorem card_computableFunctions_le_two_pow (n s : ℕ) :
-    (computableFunctions n s).card ≤ 2 ^ computableFunctionsLogBound n s := by
-  set L := Nat.clog 2 (n + s + 1)
-  have hns : n + s + 1 ≤ 2 ^ L := Nat.le_pow_clog (by decide) (n + s + 1)
-  have hs1 : s + 1 ≤ 2 ^ L := (by omega : s + 1 ≤ n + s + 1).trans hns
-  have hns0 : n + s ≤ 2 ^ L := (by omega : n + s ≤ n + s + 1).trans hns
-  have hbase : 5 * (n + s + 1) ^ 2 ≤ 2 ^ (2 * L + 3) := by
-    calc 5 * (n + s + 1) ^ 2
-        ≤ 8 * (2 ^ L) ^ 2 := Nat.mul_le_mul (by decide) (Nat.pow_le_pow_left hns 2)
-      _ = 2 ^ (2 * L + 3) := by
-        rw [← pow_mul, pow_add]
-        ring
-  have hpow : (5 * (n + s + 1) ^ 2) ^ s ≤ 2 ^ (s * (2 * L + 3)) := by
-    calc (5 * (n + s + 1) ^ 2) ^ s
-        ≤ (2 ^ (2 * L + 3)) ^ s := Nat.pow_le_pow_left hbase s
-      _ = 2 ^ (s * (2 * L + 3)) := by rw [← pow_mul, mul_comm]
-  have hends : (s + 1) * (n + s) ≤ 2 ^ (2 * L + 3) := by
-    calc (s + 1) * (n + s)
-        ≤ 2 ^ L * 2 ^ L := Nat.mul_le_mul hs1 hns0
-      _ = 2 ^ (2 * L) := by rw [← pow_add, two_mul]
-      _ ≤ 2 ^ (2 * L + 3) := Nat.pow_le_pow_right (by decide) (by omega)
-  calc (computableFunctions n s).card
-      ≤ (computableFunctions n s).card * s.factorial :=
-        Nat.le_mul_of_pos_right _ (Nat.factorial_pos s)
-    _ ≤ (s + 1) * (5 * (n + s + 1) ^ 2) ^ s * (n + s) :=
-        card_computableFunctions_mul_factorial_le n s
-    _ = ((s + 1) * (n + s)) * (5 * (n + s + 1) ^ 2) ^ s := by ring
-    _ ≤ 2 ^ (2 * L + 3) * 2 ^ (s * (2 * L + 3)) := Nat.mul_le_mul hends hpow
-    _ = 2 ^ computableFunctionsLogBound n s := by
-        rw [← pow_add, computableFunctionsLogBound]
-        congr 1
-        ring
-
 open Classical in
 /-- **Oliveira–Santhanam Stage 1: random-sampling union bound over `computableFunctions n s`
 [OliveiraSanthanam2018, Section 3.1, Lemma 16, p. 14].**
-Suppose `1 ≤ k`, `(computableFunctions n s).card ≤ 2 ^ M`, and `q = k * (M + 2)`. If every function
+Suppose `1 ≤ k`, `(computableFunctions n s).ncard ≤ 2 ^ M`, and `q = k * (M + 2)`. If every function
 `g ∈ computableFunctions n s` agrees with `f : BooleanFunction n` on at most a
 `(1 - 1 / k)`-fraction of inputs
 (`k * (Finset.univ.filter fun x => g x = f x).card ≤ (k - 1) * 2 ^ n`), then at least half of all
 `q`-tuples `ω : Fin q → BitString n` yield a no-instance
 `SuccinctMCSP.Instance.ofFunction f (Finset.univ.image ω) s ∉ SuccinctMCSP`. -/
 theorem card_le_two_mul_filter_notMem_succinctMCSP {n s k M : ℕ} (hk : 1 ≤ k)
-    (hcard : (computableFunctions n s).card ≤ 2 ^ M)
+    (hcard : (computableFunctions n s).ncard ≤ 2 ^ M)
     {f : BooleanFunction n}
     (hf : ∀ g ∈ computableFunctions n s,
       k * (Finset.univ.filter fun x => g x = f x).card ≤ (k - 1) * 2 ^ n) :
@@ -966,6 +871,7 @@ theorem card_le_two_mul_filter_notMem_succinctMCSP {n s k M : ℕ} (hk : 1 ≤ k
       2 * (Finset.univ.filter fun ω : Fin (k * (M + 2)) → BitString n =>
         SuccinctMCSP.Instance.ofFunction f (Finset.univ.image ω) s ∉ SuccinctMCSP).card := by
   classical
+  have hfin := (computableFunctions n s).toFinite
   set q := k * (M + 2)
   let Agree (g : BooleanFunction n) : Finset (BitString n) :=
     Finset.univ.filter fun x => g x = f x
@@ -977,13 +883,14 @@ theorem card_le_two_mul_filter_notMem_succinctMCSP {n s k M : ℕ} (hk : 1 ≤ k
   let Good : Finset (Fin q → BitString n) :=
     Finset.univ.filter fun ω : Fin q → BitString n =>
       SuccinctMCSP.Instance.ofFunction f (Finset.univ.image ω) s ∉ SuccinctMCSP
-  have hsub : Bad ⊆ (computableFunctions n s).biUnion BadFor := by
+  have hsub : Bad ⊆ hfin.toFinset.biUnion BadFor := by
     intro ω hω
     have hmem : SuccinctMCSP.Instance.ofFunction f (Finset.univ.image ω) s ∈ SuccinctMCSP :=
       (Finset.mem_filter.mp hω).2
     obtain ⟨g, hg, hag⟩ :=
       SuccinctMCSP.ofFunction_mem_iff_exists_mem_computableFunctions.mp hmem
-    refine Finset.mem_biUnion.mpr ⟨g, hg, Fintype.mem_piFinset.mpr fun i => ?_⟩
+    refine Finset.mem_biUnion.mpr
+      ⟨g, hfin.mem_toFinset.mpr hg, Fintype.mem_piFinset.mpr fun i => ?_⟩
     exact Finset.mem_filter.mpr
       ⟨Finset.mem_univ _, hag (ω i) (Finset.mem_image_of_mem ω (Finset.mem_univ i))⟩
   have hBadFor_le (g : BooleanFunction n) (hg : g ∈ computableFunctions n s) :
@@ -994,16 +901,16 @@ theorem card_le_two_mul_filter_notMem_succinctMCSP {n s k M : ℕ} (hk : 1 ≤ k
     exact Nat.pow_le_pow_left (hf g hg) q
   have hBad_le : k ^ q * Bad.card ≤ 2 ^ M * (k - 1) ^ q * (2 ^ n) ^ q := by
     calc k ^ q * Bad.card
-        ≤ k ^ q * ((computableFunctions n s).biUnion BadFor).card :=
+        ≤ k ^ q * (hfin.toFinset.biUnion BadFor).card :=
           Nat.mul_le_mul_left _ (Finset.card_le_card hsub)
-      _ ≤ k ^ q * ∑ g ∈ computableFunctions n s, (BadFor g).card :=
+      _ ≤ k ^ q * ∑ g ∈ hfin.toFinset, (BadFor g).card :=
           Nat.mul_le_mul_left _ Finset.card_biUnion_le
-      _ = ∑ g ∈ computableFunctions n s, k ^ q * (BadFor g).card := Finset.mul_sum _ _ _
-      _ ≤ ∑ _g ∈ computableFunctions n s, (k - 1) ^ q * (2 ^ n) ^ q :=
-          Finset.sum_le_sum fun g hg => hBadFor_le g hg
-      _ = (computableFunctions n s).card * ((k - 1) ^ q * (2 ^ n) ^ q) := by
-          rw [Finset.sum_const, smul_eq_mul]
-      _ = (computableFunctions n s).card * (k - 1) ^ q * (2 ^ n) ^ q := by ring
+      _ = ∑ g ∈ hfin.toFinset, k ^ q * (BadFor g).card := Finset.mul_sum _ _ _
+      _ ≤ ∑ _g ∈ hfin.toFinset, (k - 1) ^ q * (2 ^ n) ^ q :=
+          Finset.sum_le_sum fun g hg => hBadFor_le g (hfin.mem_toFinset.mp hg)
+      _ = (computableFunctions n s).ncard * ((k - 1) ^ q * (2 ^ n) ^ q) := by
+          rw [Finset.sum_const, smul_eq_mul, Set.ncard_eq_toFinset_card _ hfin]
+      _ = (computableFunctions n s).ncard * (k - 1) ^ q * (2 ^ n) ^ q := by ring
       _ ≤ 2 ^ M * (k - 1) ^ q * (2 ^ n) ^ q :=
           Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ hcard)
   have hΩpos : 0 < (2 ^ n) ^ q := by positivity
@@ -1015,7 +922,7 @@ theorem card_le_two_mul_filter_notMem_succinctMCSP {n s k M : ℕ} (hk : 1 ≤ k
           rw [pow_succ']
           ring
       _ < k ^ (k * ((M + 1) + 1)) * (2 ^ n) ^ q :=
-          Nat.mul_lt_mul_of_pos_right (two_pow_mul_pred_pow_lt (N := M + 1) hk) hΩpos
+          Nat.mul_lt_mul_of_pos_right (Nat.two_pow_mul_pred_pow_mul_succ_lt hk (M + 1)) hΩpos
       _ = k ^ q * (2 ^ n) ^ q := rfl
   have h2Bad : 2 * Bad.card < Fintype.card (Fin q → BitString n) := by
     have hlt' : 2 * Bad.card < (2 ^ n) ^ q := lt_of_mul_lt_mul_left hlt (Nat.zero_le _)
@@ -1028,6 +935,72 @@ theorem card_le_two_mul_filter_notMem_succinctMCSP {n s k M : ℕ} (hk : 1 ≤ k
   change Fintype.card (Fin q → BitString n) ≤ 2 * Good.card
   omega
 
+open Classical in
+/-- **Seed selection for the Oliveira–Santhanam reduction**
+[OliveiraSanthanam2018, Section 3.1, proof of Lemma 16, p. 14]. If `1 ≤ k n`, `s₁ n ≤ s₂ n` and
+`(computableFunctions n (s₂ n)).ncard ≤ 2 ^ M`, there are `2 ^ n` tuples of `k n * (M + 2)` inputs
+such that the sampled `SuccinctMCSP` queries at threshold `s₂ n` all accept every truth table in
+`GapMCSP.yesSet s₁`, and some query rejects every truth table in `ApproxMCSP.noSet s₂ k`. For
+`1 ≤ n` a coordinate projection is not a no-instance, so the union bound runs over fewer than
+`2 ^ (2 ^ n)` no-instances and `2 ^ n` tuples suffice; for `n = 0` there is only one tuple. -/
+theorem exists_seeds_approxMCSP {s₁ s₂ k : ℕ → ℕ} {n M : ℕ} (hk : 1 ≤ k n)
+    (hs : s₁ n ≤ s₂ n) (hcard : (computableFunctions n (s₂ n)).ncard ≤ 2 ^ M) :
+    ∃ ωs : Fin (2 ^ n) → Fin (k n * (M + 2)) → BitString n,
+      (∀ T : BitString (2 ^ n), List.ofFn T ∈ GapMCSP.yesSet s₁ → ∀ j,
+        SuccinctMCSP.Instance.ofFunction ((MCSP.truthTable n).symm T)
+          (Finset.univ.image (ωs j)) (s₂ n) ∈ SuccinctMCSP) ∧
+      (∀ T : BitString (2 ^ n), List.ofFn T ∈ ApproxMCSP.noSet s₂ k → ∃ j,
+        SuccinctMCSP.Instance.ofFunction ((MCSP.truthTable n).symm T)
+          (Finset.univ.image (ωs j)) (s₂ n) ∉ SuccinctMCSP) := by
+  classical
+  set q := k n * (M + 2)
+  let good : BitString (2 ^ n) → Finset (Fin q → BitString n) := fun T =>
+    Finset.univ.filter fun ω => SuccinctMCSP.Instance.ofFunction
+      ((MCSP.truthTable n).symm T) (Finset.univ.image ω) (s₂ n) ∉ SuccinctMCSP
+  have hgood : ∀ T : BitString (2 ^ n), List.ofFn T ∈ ApproxMCSP.noSet s₂ k →
+      Fintype.card (Fin q → BitString n) ≤ 2 * (good T).card := fun T hT =>
+    card_le_two_mul_filter_notMem_succinctMCSP hk hcard (ApproxMCSP.ofFn_mem_noSet_iff.mp hT)
+  have hyes : ∀ (ωs : Fin (2 ^ n) → Fin q → BitString n) (T : BitString (2 ^ n)),
+      List.ofFn T ∈ GapMCSP.yesSet s₁ → ∀ j,
+        SuccinctMCSP.Instance.ofFunction ((MCSP.truthTable n).symm T)
+          (Finset.univ.image (ωs j)) (s₂ n) ∈ SuccinctMCSP := fun _ T hT _ =>
+    SuccinctMCSP.ofFunction_mem_of_complexity_le ((GapMCSP.ofFn_mem_yesSet_iff.mp hT).trans hs) _
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · -- There is only one tuple of inputs, and it is good for every no-instance.
+    let ω₀ : Fin q → BitString 0 := fun _ => Fin.elim0
+    refine ⟨fun _ => ω₀, hyes _, fun T hT => ⟨⟨0, Nat.one_pos⟩, ?_⟩⟩
+    obtain ⟨ω, hω⟩ : (good T).Nonempty := by
+      rw [← Finset.card_pos]
+      have h1 := hgood T hT
+      have h2 : 0 < Fintype.card (Fin q → BitString 0) := Fintype.card_pos
+      omega
+    rw [Subsingleton.elim ω₀ ω]
+    exact (Finset.mem_filter.mp hω).2
+  · -- A coordinate projection is not a no-instance, so there are fewer than `2 ^ (2 ^ n)`.
+    have hproj : List.ofFn (MCSP.truthTable n fun x : BitString n => x ⟨0, hn⟩) ∉
+        ApproxMCSP.noSet s₂ k := fun h => by
+      have h' := GapMCSP.ofFn_mem_noSet_iff.mp (ApproxMCSP.ofFn_mem_gapMCSP_noSet_of_mem_noSet hk h)
+      rw [Equiv.symm_apply_apply, complexity_single_proj] at h'
+      exact Nat.not_lt_zero _ h'
+    let noFinset : Finset (BitString (2 ^ n)) :=
+      Finset.univ.filter fun T => List.ofFn T ∈ ApproxMCSP.noSet s₂ k
+    have hno_card : Fintype.card noFinset < 2 ^ (2 ^ n) := by
+      rw [Fintype.card_coe]
+      calc noFinset.card < (Finset.univ : Finset (BitString (2 ^ n))).card :=
+            Finset.card_lt_card (Finset.filter_ssubset.mpr ⟨_, Finset.mem_univ _, hproj⟩)
+        _ = 2 ^ (2 ^ n) := by simp [BitString]
+    obtain ⟨ωs, hωs⟩ := exists_cover_of_scaled_card_lt (S := Fin q → BitString n) (W := noFinset)
+      (fun ω T => ω ∈ good T.val) 1 2 (2 ^ n)
+      (fun T => by
+        have h := hgood T.val (Finset.mem_filter.mp T.property).2
+        have hle := Finset.card_le_univ (good T.val)
+        rw [Fintype.card_subtype_compl, Fintype.card_coe]
+        omega)
+      (by simpa only [one_pow, mul_one] using hno_card)
+    refine ⟨ωs, hyes ωs, fun T hT => ?_⟩
+    obtain ⟨j, hj⟩ := hωs ⟨T, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hT⟩⟩
+    exact ⟨j, (Finset.mem_filter.mp hj).2⟩
+
 /-- **End-to-end Oliveira–Santhanam formula construction for any language agreeing with
 `SuccinctMCSP` [OliveiraSanthanam2018, Section 3.1, Lemma 16, p. 14].**
 If `L : Language Bool` agrees with `SuccinctMCSP` along `SuccinctMCSP.enc` and every
@@ -1038,7 +1011,7 @@ truth tables. -/
 theorem exists_formula_separating_approxMCSP_of_agrees
     {L : Language Bool} (hag : ∀ x, x ∈ SuccinctMCSP ↔ SuccinctMCSP.enc x ∈ L)
     {s₁ s₂ k : ℕ → ℕ} {n M B : ℕ} (hk : 1 ≤ k n) (hs : s₁ n ≤ s₂ n)
-    (hcard : (computableFunctions n (s₂ n)).card ≤ 2 ^ M)
+    (hcard : (computableFunctions n (s₂ n)).ncard ≤ 2 ^ M)
     (hB : ∀ m ≤ k n * (M + 2),
       formulaSize (L.slice (SuccinctMCSP.ofFunctionEncLength n m (s₂ n))) ≤ B) :
     ∃ F : Formula signature (2 ^ n),
@@ -1048,60 +1021,36 @@ theorem exists_formula_separating_approxMCSP_of_agrees
       (∀ T : BitString (2 ^ n), List.ofFn T ∈ ApproxMCSP.noSet s₂ k →
         F.eval interpretation T = false) := by
   classical
-  set q := k n * (M + 2)
-  let noFinset : Finset (BitString (2 ^ n)) :=
-    Finset.univ.filter fun T => List.ofFn T ∈ ApproxMCSP.noSet s₂ k
-  have hno_card : Fintype.card noFinset ≤ 2 ^ (2 ^ n) := by
-    rw [Fintype.card_coe]
-    exact (Finset.card_le_univ noFinset).trans (by simp [BitString])
-  obtain ⟨ωs, hωs⟩ := exists_forall_exists_apply_mem (Ω := Fin q → BitString n) hno_card
-    (fun T : noFinset => Finset.univ.filter fun ω : Fin q → BitString n =>
-      SuccinctMCSP.Instance.ofFunction
-        ((MCSP.truthTable n).symm T.1) (Finset.univ.image ω) (s₂ n) ∉ SuccinctMCSP)
-    (fun ⟨T, hT⟩ => card_le_two_mul_filter_notMem_succinctMCSP hk hcard
-      (ApproxMCSP.ofFn_mem_noSet_iff.mp (Finset.mem_filter.mp hT).2))
+  obtain ⟨ωs, hyes, hno⟩ := exists_seeds_approxMCSP (s₁ := s₁) hk hs hcard
   let qs : List (Finset (BitString n) × ℕ) :=
     List.ofFn fun j => (Finset.univ.image (ωs j), s₂ n)
   obtain ⟨F, hFeval, hFleaf⟩ := exists_formula_all_ofFunction_SuccinctMCSP_of_agrees hag n qs
   have hsum : (qs.map fun p =>
       formulaSize (L.slice (SuccinctMCSP.ofFunctionEncLength n p.1.card p.2))).sum ≤
         (2 ^ n + 1) * B := by
-    have hmap := List.sum_le_length_nsmul
-      (qs.map fun p => formulaSize (L.slice (SuccinctMCSP.ofFunctionEncLength n p.1.card p.2))) B
-      (by
-        intro x hx
-        obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hx
-        obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hp
-        refine hB (Finset.univ.image (ωs j)).card ?_
-        calc (Finset.univ.image (ωs j)).card
-            ≤ (Finset.univ : Finset (Fin q)).card := Finset.card_image_le
-          _ = q := by simp)
-    simpa only [qs, List.length_map, List.length_ofFn, smul_eq_mul] using hmap
-  refine ⟨F, hFleaf.trans hsum, fun T hyes => ?_, fun T hnoT => ?_⟩
+    refine (List.sum_map_le_length_mul (c := B) fun p hp => ?_).trans ?_
+    · obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hp
+      exact hB _ (Finset.card_image_le.trans (by simp))
+    · simpa only [qs, List.length_ofFn, Nat.cast_id] using Nat.mul_le_mul_right B (Nat.le_succ _)
+  refine ⟨F, hFleaf.trans hsum, fun T hT => ?_, fun T hT => ?_⟩
   · rw [hFeval T, decide_eq_true_eq]
     intro p hp
     obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hp
-    have hcomp : complexity interpretation (single ((MCSP.truthTable n).symm T)) ≤ s₂ n :=
-      (GapMCSP.ofFn_mem_yesSet_iff.mp hyes).trans hs
-    exact SuccinctMCSP.ofFunction_mem_of_complexity_le hcomp _
+    exact hyes T hT j
   · rw [hFeval T, decide_eq_false_iff_not, not_forall]
-    have hmem : T ∈ noFinset := Finset.mem_filter.mpr ⟨Finset.mem_univ T, hnoT⟩
-    obtain ⟨j, hj⟩ := hωs ⟨T, hmem⟩
-    have hj' : SuccinctMCSP.Instance.ofFunction
-        ((MCSP.truthTable n).symm T) (Finset.univ.image (ωs j)) (s₂ n) ∉ SuccinctMCSP :=
-      (Finset.mem_filter.mp hj).2
-    exact ⟨(Finset.univ.image (ωs j), s₂ n), fun h => hj' (h (List.mem_ofFn.mpr ⟨j, rfl⟩))⟩
+    obtain ⟨j, hj⟩ := hno T hT
+    exact ⟨_, fun h => hj (h (List.mem_ofFn.mpr ⟨j, rfl⟩))⟩
 
 /-- **End-to-end Oliveira–Santhanam formula construction for approximate `(1, 1 - 1 / k)-MCSP`
 [OliveiraSanthanam2018, Section 3.1, Lemma 16, p. 14].**
-Suppose `1 ≤ k n`, `s₁ n ≤ s₂ n`, `(computableFunctions n (s₂ n)).card ≤ 2 ^ M`, and every
+Suppose `1 ≤ k n`, `s₁ n ≤ s₂ n`, `(computableFunctions n (s₂ n)).ncard ≤ 2 ^ M`, and every
 `(ofFunctionEncLength n m (s₂ n))`-bit slice of `SuccinctMCSP.enc '' SuccinctMCSP` with
 `m ≤ k n * (M + 2)` has De Morgan formula size at most `L`. Then there exists a De Morgan formula
 `F` on `2 ^ n` variables of leaf size at most `(2 ^ n + 1) * L` that separates
 `GapMCSP.yesSet s₁` from `ApproxMCSP.noSet s₂ k` on `2 ^ n`-bit truth tables. -/
 theorem exists_formula_separating_approxMCSP_of_succinctMCSP
     {s₁ s₂ k : ℕ → ℕ} {n M L : ℕ} (hk : 1 ≤ k n) (hs : s₁ n ≤ s₂ n)
-    (hcard : (computableFunctions n (s₂ n)).card ≤ 2 ^ M)
+    (hcard : (computableFunctions n (s₂ n)).ncard ≤ 2 ^ M)
     (hL : ∀ m ≤ k n * (M + 2),
       formulaSize (Language.slice (SuccinctMCSP.enc '' SuccinctMCSP)
         (SuccinctMCSP.ofFunctionEncLength n m (s₂ n))) ≤ L) :
@@ -1116,14 +1065,14 @@ theorem exists_formula_separating_approxMCSP_of_succinctMCSP
 
 /-- **Contrapositive end-to-end formula hardness magnification for approximate `(1, 1 - 1 / k)-MCSP`
 [OliveiraSanthanam2018, Section 3.1, Lemma 16, p. 14].**
-If `1 ≤ k n`, `s₁ n ≤ s₂ n`, `(computableFunctions n (s₂ n)).card ≤ 2 ^ M`, and every De Morgan
+If `1 ≤ k n`, `s₁ n ≤ s₂ n`, `(computableFunctions n (s₂ n)).ncard ≤ 2 ^ M`, and every De Morgan
 formula separating `GapMCSP.yesSet s₁` and `ApproxMCSP.noSet s₂ k` on `2 ^ n`-bit truth tables has
 leaf size strictly greater than `(2 ^ n + 1) * L`, then there exists `m ≤ k n * (M + 2)` such
 that the `(ofFunctionEncLength n m (s₂ n))`-bit slice of `SuccinctMCSP.enc '' SuccinctMCSP` has
 De Morgan formula size strictly greater than `L`. -/
 theorem exists_lt_formulaSize_succinctMCSP_of_approxMCSP
     {s₁ s₂ k : ℕ → ℕ} {n M L : ℕ} (hk : 1 ≤ k n) (hs : s₁ n ≤ s₂ n)
-    (hcard : (computableFunctions n (s₂ n)).card ≤ 2 ^ M)
+    (hcard : (computableFunctions n (s₂ n)).ncard ≤ 2 ^ M)
     (hged : ∀ F : Formula signature (2 ^ n),
       (∀ T : BitString (2 ^ n), List.ofFn T ∈ GapMCSP.yesSet s₁ →
         F.eval interpretation T = true) →
@@ -1258,17 +1207,6 @@ theorem not_NP_subset_FormulaPolyOn_of_approxMCSP_hard
     not_succinctMCSP_mem_FormulaPolyOn_of_approxMCSP_hard hs hk hhard
       (hsub SuccinctMCSP.mem_NP)
 
-/-- Elementary polynomial upper bound on `computableFunctionsLogBound n s`: since
-`Nat.clog 2 (n + s + 1) ≤ n + s + 1`, we have
-`computableFunctionsLogBound n s ≤ (s + 1) * (2 * (n + s + 1) + 3)`. -/
-theorem computableFunctionsLogBound_le_poly (n s : ℕ) :
-    computableFunctionsLogBound n s ≤ (s + 1) * (2 * (n + s + 1) + 3) := by
-  have hclog : Nat.clog 2 (n + s + 1) ≤ n + s + 1 :=
-    (Nat.clog_le_iff_le_pow (by decide)).mpr (Nat.lt_two_pow_self).le
-  dsimp only [computableFunctionsLogBound]
-  exact Nat.mul_le_mul_left (s + 1)
-    (Nat.add_le_add_right (Nat.mul_le_mul_left 2 hclog) 3)
-
 /-- When `s` is polynomially bounded, `fun n => computableFunctionsLogBound n (s n)` is polynomially
 bounded. -/
 theorem polynomiallyBounded_computableFunctionsLogBound {s : ℕ → ℕ}
@@ -1388,29 +1326,9 @@ theorem card_filter_agreesOn_eq_two_pow (n : ℕ) (S : Finset (BitString n))
   have hbij : (Finset.univ.filter fun T : BitString (2 ^ n) =>
         ∀ y ∈ S, (MCSP.truthTable n).symm T y = g y).card =
       (Finset.univ.filter fun f : BooleanFunction n => ∀ y ∈ S, f y = g y).card := by
-    refine Finset.card_bij (fun T _ => (MCSP.truthTable n).symm T)
-      (fun T hT => ?_) (fun T₁ _ T₂ _ h => (MCSP.truthTable n).symm.injective h)
-      (fun f hf => ⟨MCSP.truthTable n f, ?_, by simp⟩)
-    · exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_filter.mp hT).2⟩
-    · refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩
-      simpa using (Finset.mem_filter.mp hf).2
-  have hpi : (Finset.univ.filter fun f : BooleanFunction n => ∀ y ∈ S, f y = g y) =
-      Fintype.piFinset (fun y : BitString n =>
-        if y ∈ S then ({g y} : Finset Bool) else Finset.univ) := by
-    ext f
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Fintype.mem_piFinset]
-    refine ⟨fun hf y => ?_, fun hf y hy => ?_⟩
-    · split_ifs with hy
-      · exact Finset.mem_singleton.mpr (hf y hy)
-      · exact Finset.mem_univ (f y)
-    · have hfy := hf y
-      simp only [hy, ↓reduceIte, Finset.mem_singleton] at hfy
-      exact hfy
-  rw [hbij, hpi, Fintype.card_piFinset]
-  simp only [apply_ite Finset.card, Finset.prod_ite, Finset.prod_const,
-    Finset.card_singleton, one_pow, one_mul, Finset.filter_not, Finset.filter_mem_eq_inter,
-    Finset.univ_inter, Finset.card_sdiff_of_subset (Finset.subset_univ S), Finset.card_univ,
-    Fintype.card_bool]
+    refine Finset.card_equiv (MCSP.truthTable n).symm fun T => ?_
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+  rw [hbij, Fintype.card_filter_forall_mem_eq, Fintype.card_bool, Finset.card_compl]
   simp [BitString]
 
 open Classical in
@@ -1420,38 +1338,39 @@ open Classical in
 of truth tables `T : BitString (2 ^ n)` whose restriction to `S` is consistent with a circuit of
 size at most `s`
 (`SuccinctMCSP.Instance.ofFunction ((MCSP.truthTable n).symm T) S s ∈ SuccinctMCSP`) is at most
-`(computableFunctions n s).card * 2 ^ (2 ^ n - S.card)`. -/
+`(computableFunctions n s).ncard * 2 ^ (2 ^ n - S.card)`. -/
 theorem card_filter_ofFunction_mem_succinctMCSP_le (n : ℕ) (S : Finset (BitString n)) (s : ℕ) :
     (Finset.univ.filter fun T : BitString (2 ^ n) =>
       SuccinctMCSP.Instance.ofFunction
         ((MCSP.truthTable n).symm T) S s ∈ SuccinctMCSP).card ≤
-    (computableFunctions n s).card * 2 ^ (2 ^ n - S.card) := by
+    (computableFunctions n s).ncard * 2 ^ (2 ^ n - S.card) := by
+  have hfin := (computableFunctions n s).toFinite
   let AgreeOn (g : BooleanFunction n) : Finset (BitString (2 ^ n)) :=
     Finset.univ.filter fun T : BitString (2 ^ n) =>
       ∀ y ∈ S, (MCSP.truthTable n).symm T y = g y
   have hsub : (Finset.univ.filter fun T : BitString (2 ^ n) =>
       SuccinctMCSP.Instance.ofFunction
         ((MCSP.truthTable n).symm T) S s ∈ SuccinctMCSP) ⊆
-      (computableFunctions n s).biUnion AgreeOn := by
+      hfin.toFinset.biUnion AgreeOn := by
     intro T hT
     obtain ⟨g, hg, hag⟩ :=
       SuccinctMCSP.ofFunction_mem_iff_exists_mem_computableFunctions.mp
         (Finset.mem_filter.mp hT).2
-    exact Finset.mem_biUnion.mpr ⟨g, hg,
+    exact Finset.mem_biUnion.mpr ⟨g, hfin.mem_toFinset.mpr hg,
       Finset.mem_filter.mpr ⟨Finset.mem_univ T, fun y hy => (hag y hy).symm⟩⟩
   calc (Finset.univ.filter fun T : BitString (2 ^ n) =>
         SuccinctMCSP.Instance.ofFunction
           ((MCSP.truthTable n).symm T) S s ∈ SuccinctMCSP).card
-      ≤ ((computableFunctions n s).biUnion AgreeOn).card := Finset.card_le_card hsub
-    _ ≤ ∑ g ∈ computableFunctions n s, (AgreeOn g).card := Finset.card_biUnion_le
-    _ = ∑ _g ∈ computableFunctions n s, 2 ^ (2 ^ n - S.card) :=
+      ≤ (hfin.toFinset.biUnion AgreeOn).card := Finset.card_le_card hsub
+    _ ≤ ∑ g ∈ hfin.toFinset, (AgreeOn g).card := Finset.card_biUnion_le
+    _ = ∑ _g ∈ hfin.toFinset, 2 ^ (2 ^ n - S.card) :=
         Finset.sum_congr rfl fun g _ => card_filter_agreesOn_eq_two_pow n S g
-    _ = (computableFunctions n s).card * 2 ^ (2 ^ n - S.card) := by
-        rw [Finset.sum_const, smul_eq_mul]
+    _ = (computableFunctions n s).ncard * 2 ^ (2 ^ n - S.card) := by
+        rw [Finset.sum_const, smul_eq_mul, Set.ncard_eq_toFinset_card _ hfin]
 
 open Classical in
 /-- **Oliveira–Santhanam Lemma 26 (exponential-tail form)**
-[OliveiraSanthanam2018, Section 3.3, Lemma 26, p. 21]: if `(computableFunctions n s).card ≤ 2 ^ M`
+[OliveiraSanthanam2018, Section 3.3, Lemma 26, p. 21]: if `(computableFunctions n s).ncard ≤ 2 ^ M`
 (in particular for `M = computableFunctionsLogBound n s`) and `M + r ≤ S.card`, then at most
 `2 ^ (2 ^ n - r)` truth tables `T : BitString (2 ^ n)` satisfy
 `SuccinctMCSP.Instance.ofFunction ((MCSP.truthTable n).symm T) S s ∈ SuccinctMCSP`
@@ -1459,7 +1378,7 @@ open Classical in
 with a circuit of size at most `s` on `S`). -/
 theorem card_filter_ofFunction_mem_succinctMCSP_le_two_pow
     {n s M r : ℕ} {S : Finset (BitString n)}
-    (hcard : (computableFunctions n s).card ≤ 2 ^ M) (hS : M + r ≤ S.card) :
+    (hcard : (computableFunctions n s).ncard ≤ 2 ^ M) (hS : M + r ≤ S.card) :
     (Finset.univ.filter fun T : BitString (2 ^ n) =>
       SuccinctMCSP.Instance.ofFunction
         ((MCSP.truthTable n).symm T) S s ∈ SuccinctMCSP).card ≤
@@ -1470,7 +1389,7 @@ theorem card_filter_ofFunction_mem_succinctMCSP_le_two_pow
   calc (Finset.univ.filter fun T : BitString (2 ^ n) =>
         SuccinctMCSP.Instance.ofFunction
           ((MCSP.truthTable n).symm T) S s ∈ SuccinctMCSP).card
-      ≤ (computableFunctions n s).card * 2 ^ (2 ^ n - S.card) :=
+      ≤ (computableFunctions n s).ncard * 2 ^ (2 ^ n - S.card) :=
         card_filter_ofFunction_mem_succinctMCSP_le n S s
     _ ≤ 2 ^ M * 2 ^ (2 ^ n - S.card) := Nat.mul_le_mul_right _ hcard
     _ = 2 ^ (M + (2 ^ n - S.card)) := (pow_add 2 M (2 ^ n - S.card)).symm

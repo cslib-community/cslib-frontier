@@ -6,13 +6,14 @@ Authors: Samuel Schlesinger
 
 module
 
+import CslibFrontier.Computability.Complexity.Classes.Padding.BPTIME
 import CslibFrontier.Computability.Complexity.Classes.Padding.Polynomial
 import CslibFrontier.Computability.Complexity.Classes.Padding.Translation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolynomialPadding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 
-/-! Concrete padding, decoding, acceptance/rejection by the padding guard, the improved
+/-! Concrete padding, decoding, acceptance/rejection by the padding guard, the linear
 binary-to-unary resource bound, and instances of the translation lemma. -/
 
 public section
@@ -21,27 +22,31 @@ namespace CslibFrontierTests.PolynomialPadding
 
 open Turing.MultiTapeTM
 
+-- Zero exponent is valid for the guard, but is not a writer's k ≥ 1 hypothesis.
+example : decide (((undelimit ([] : List Bool)).length + 1) ^ 0 ≤ 0) = false ∧
+    ¬ (1 ≤ (0 : ℕ)) := by decide
+
 private def cubePad (x : List Bool) : List Bool :=
-  frame x ++ List.replicate ((x.length + 1) ^ 3) true
+  delimit x ++ List.replicate ((x.length + 1) ^ 3) true
 
 private def roundedSquarePad (x : List Bool) : List Bool :=
-  frame x ++ List.replicate (2 ^ (2 * Nat.size (x.length + 1))) true
+  delimit x ++ List.replicate (2 ^ (2 * Nat.size (x.length + 1))) true
 
 /-- The certified cubic writer keeps its exact output length and decodes without reading padding. -/
 example :
     ComputableInO cubePad encBits encBits (fun x => (x.length + 1) ^ 6)
       (fun x => (x.length + 1) ^ 3) ∧
     (cubePad [true, false]).length = 32 ∧
-    unframe (cubePad [true, false]) = [true, false] :=
+    undelimit (cubePad [true, false]) = [true, false] :=
   ⟨computableInO_polynomialPadding (k := 3) (by decide), by decide, by decide⟩
 
 /-- Sufficient padding passes the guard; a bare nonempty frame fails it. The empty word still
 has a delimiter and one padding bit. -/
 example :
-    decide (((unframe (cubePad [true, false])).length + 1) ^ 3 ≤
+    decide (((undelimit (cubePad [true, false])).length + 1) ^ 3 ≤
       (cubePad [true, false]).length) = true ∧
-    decide (((unframe (frame [true, false])).length + 1) ^ 3 ≤
-      (frame [true, false]).length) = false ∧
+    decide (((undelimit (delimit [true, false])).length + 1) ^ 3 ≤
+      (delimit [true, false]).length) = false ∧
     cubePad [] = [false, true] := by decide
 
 /-- The rounded quadratic padding writer has a cubic runtime, and its concrete output still
@@ -50,8 +55,8 @@ example :
     ComputableInO roundedSquarePad encBits encBits (fun x => (x.length + 1) ^ 3)
       (fun x => (x.length + 1) ^ 2) ∧
     (roundedSquarePad [true, false]).length = 21 ∧
-    unframe (roundedSquarePad [true, false]) = [true, false] ∧
-    decide (((unframe (roundedSquarePad [true, false])).length + 1) ^ 2 ≤
+    undelimit (roundedSquarePad [true, false]) = [true, false] ∧
+    decide (((undelimit (roundedSquarePad [true, false])).length + 1) ^ 2 ≤
       (roundedSquarePad [true, false]).length) = true :=
   ⟨computableInO_roundedPolynomialPadding (k := 2) (by decide),
     by decide, by decide, by decide⟩
@@ -73,9 +78,23 @@ example (h : DTIME encBits (fun n => (n + 1) ^ 2) ⊆ DTIME encBits (fun n => n 
     (fun n => by nlinarith) (fun n => by omega) (by fun_prop) (fun n => by omega) h
 
 open Cslib.Complexity in
-/-- Polynomial padding now also transfers collapses to the linear degree. -/
+/-- Polynomial padding transfers collapses whose smaller degree is linear. -/
 example (h : DTIME encBits (fun n => (n + 1) ^ 2) ⊆ DTIME encBits (fun n => (n + 1) ^ 1)) :
     DTIME encBits (fun n => (n + 1) ^ (2 * 3)) ⊆ DTIME encBits (fun n => (n + 1) ^ (1 * 3)) :=
   DTIME_pow_mul_subset_of_subset le_rfl (by omega) (by omega) h
+
+open Cslib.Complexity in
+/-- Bounded-error probabilistic translation along `2 * n + 1`, plus shared prefix padding laws. -/
+example (h : BPTIME encBits (fun n => (n + 1) ^ 2) ⊆ BPTIME encBits (fun n => n + 1)) :
+    BPTIME encBits ((fun n => (n + 1) ^ 2) ∘ fun n => 2 * n + 1) ⊆
+      BPTIME encBits ((fun n => n + 1) ∘ fun n => 2 * n + 1) :=
+  BPTIME_comp_subset_of_subset (fun _ _ hmn => Nat.pow_le_pow_left (by omega) 2)
+    (fun n => by nlinarith) (fun n => by omega) (by fun_prop) (fun n => by omega) h
+
+open Cslib.Complexity in
+example (x : List Bool) :
+    Translation.unpad (Translation.pad (2 * x.length + 1) x) = x ∧
+    (Translation.pad (2 * x.length + 1) x).length = 2 * x.length + 1 :=
+  ⟨Translation.unpad_pad _ x, Translation.length_pad (by omega)⟩
 
 end CslibFrontierTests.PolynomialPadding

@@ -41,13 +41,13 @@ abbrev Input := ℕ × CNF ℕ × List (DNF ℕ)
 @[expose] def conditions : Input → List (DNF ℕ) | (_, _, P) => P
 /-- Literal labels are binary; list framing is explicit and the declaration is unary. -/
 @[expose] def encInput : Input ↪ List Bool :=
-  encPair encUnary (encPair encSignedCNF (encList encSignedCNF))
+  encProd encUnary (encProd encSignedCNF (encList encSignedCNF))
 /-- One ordinary declared query or two ordinary queries sharing their declared variables. -/
 abbrev Output := (ℕ × CNF ℕ) ⊕ (ℕ × CNF ℕ × CNF ℕ)
 /-- Binary clauses and sum tags, with unary output declarations. -/
 @[expose] def encOutput : Output ↪ List Bool :=
-  encSum (encPair encUnary encSignedCNF)
-    (encPair encUnary (encPair encSignedCNF encSignedCNF))
+  encSum (encProd encUnary encSignedCNF)
+    (encProd encUnary (encProd encSignedCNF encSignedCNF))
 
 /-- Actual endpoint-substituted writing from the original term lists. Repeated/contradictory
 literals and empty terms/conditions are preserved; there is no cube or powerset enumeration. -/
@@ -65,7 +65,7 @@ private theorem term_polytime {α : Type} {enc : α ↪ List Bool}
     {n h j : α → ℕ} {β : α → Bool} {t : α → Term ℕ}
     (hn : ComputableInPolyTime n enc encUnary) (hh : ComputableInPolyTime h enc encUnary)
     (hj : ComputableInPolyTime j enc encUnary) (hβ : ComputableInPolyTime β enc encBool)
-    (ht : ComputableInPolyTime t enc (encList (encPair encNat encBool))) :
+    (ht : ComputableInPolyTime t enc (encList (encProd encNat encBool))) :
     ComputableInPolyTime (fun x => BinaryQuery.termClauses
       (n x) (h x) (β x) (j x) (t x)) enc encSignedCNF := by
   have hnB := ComputableInPolyTime.unary_to_binary.comp hn
@@ -75,7 +75,7 @@ private theorem term_polytime {α : Type} {enc : α ↪ List Bool}
     ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
   have hneg : ComputableInPolyTime
       (fun x => (t x).map fun (i, s) => (i, !s)) enc
-      (encList (encPair encNat encBool)) := by fun_prop
+      (encList (encProd encNat encBool)) := by fun_prop
   have hz : ComputableInPolyTime (fun x => decide (j x = 0)) enc encBool := by fun_prop
   have hh0 : ComputableInPolyTime (fun x => decide (h x = 0)) enc encBool := by fun_prop
   have heq : ComputableInPolyTime (fun x => decide (j x = h x)) enc encBool := by fun_prop
@@ -106,16 +106,16 @@ private theorem term_polytime {α : Type} {enc : α ↪ List Bool}
     unfold conditions encInput; fun_prop
   have hl := (ComputableInPolyTime.length_list encSignedCNF).comp hP
   have hm := ComputableInPolyTime.unary_sub.comp (hl.prod (.const 1))
-  let ei := encPair encInput encUnary
+  let ei := encProd encInput encUnary
   have hp := ComputableInPolyTime.fst encInput encUnary
   have hj := ComputableInPolyTime.snd encInput encUnary
   have ht : ComputableInPolyTime
       (fun p : Input × ℕ => (conditions p.1).getD p.2 []) ei encSignedCNF :=
     ComputableInPolyTime.listGetDWithInput (hP.comp hp) hj []
-  have hpar := ComputableInPolyTime.fst ei (encList (encPair encNat encBool))
+  have hpar := ComputableInPolyTime.fst ei (encList (encProd encNat encBool))
   have hctx := hp.comp hpar
   have hw := term_polytime (hn.comp hctx) (hm.comp hctx) (hj.comp hpar) (.const β)
-    (ComputableInPolyTime.snd ei (encList (encPair encNat encBool)))
+    (ComputableInPolyTime.snd ei (encList (encProd encNat encBool)))
   unfold query
   exact ComputableInPolyTime.listAppend' hB
     (ComputableInPolyTime.flatMapWithInput (ComputableInPolyTime.range.comp hl)
@@ -132,10 +132,10 @@ private theorem term_polytime {α : Type} {enc : α ↪ List Bool}
   have hlen := (ComputableInPolyTime.length_list encSignedCNF).comp hP
   have hN := ComputableInPolyTime.unary_sub.comp
     ((ComputableInPolyTime.unary_add.comp (hn.prod hlen)).prod (.const 1))
-  have hs := (ComputableInPolyTime.sumInl (encPair encUnary encSignedCNF)
-    (encPair encUnary (encPair encSignedCNF encSignedCNF))).comp (hn.prod hB)
-  have hq := (ComputableInPolyTime.sumInr (encPair encUnary encSignedCNF)
-    (encPair encUnary (encPair encSignedCNF encSignedCNF))).comp
+  have hs := (ComputableInPolyTime.sumInl (encProd encUnary encSignedCNF)
+    (encProd encUnary (encProd encSignedCNF encSignedCNF))).comp (hn.prod hB)
+  have hq := (ComputableInPolyTime.sumInr (encProd encUnary encSignedCNF)
+    (encProd encUnary (encProd encSignedCNF encSignedCNF))).comp
       (hN.prod ((query_polytime false).prod (query_polytime true)))
   have hz : ComputableInPolyTime (fun x => (conditions x).isEmpty) encInput encBool := by
     unfold conditions encInput; fun_prop

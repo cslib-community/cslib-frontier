@@ -35,11 +35,11 @@ variable {α β : Type} [Preorder β] [DecidableLT β]
 /-- The actual first-tie maximum scan is polynomial-time, including its optional output. -/
 theorem argmax (hs : ComputableInPolyTime score encA encB)
     (hc : ComputableInPolyTime (fun p : β × β => decide (p.1 < p.2))
-      (encPair encB encB) encBool) :
+      (encProd encB encB) encBool) :
     ComputableInPolyTime (List.argmax score) (encList encA) (encOption encA) := by
   have hstep : ComputableInPolyTime
       (fun p : Option α × α => List.argAux (fun b c => score c < score b) p.1 p.2)
-      (encPair (encOption encA) encA) (encOption encA) := by
+      (encProd (encOption encA) encA) (encOption encA) := by
     have he (p : Option α × α) :
         List.argAux (fun b c => score c < score b) p.1 p.2 =
           p.1.elim (some p.2) (fun c => if score c < score p.2 then some p.2 else some c) := by
@@ -67,7 +67,7 @@ theorem argmax (hs : ComputableInPolyTime score encA encB)
 /-- Reversing the same encoded comparison charges the actual minimum scan and its output. -/
 theorem argmin (hs : ComputableInPolyTime score encA encB)
     (hc : ComputableInPolyTime (fun p : β × β => decide (p.1 < p.2))
-      (encPair encB encB) encBool) :
+      (encProd encB encB) encBool) :
     ComputableInPolyTime (List.argmin score) (encList encA) (encOption encA) :=
   argmax (β := OrderDual β) hs (hc.comp ((snd _ _).prod (fst _ _)))
 

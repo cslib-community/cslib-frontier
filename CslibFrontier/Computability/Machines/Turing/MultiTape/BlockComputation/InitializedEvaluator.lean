@@ -9,8 +9,11 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.Initializer
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ConcreteEvaluator
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Sum
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleSearch
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.RootDecision
+public import CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerOutput
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BitList
+import CslibFrontier.Tactic.Space
 
 /-!
 # A native evaluator with streamed runtime initialization
@@ -20,6 +23,14 @@ evaluator on the same original read-only input. Actual binary arguments enter th
 the fixed template contains neither runtime parameters nor an input word. Native component
 certificates cover both phases and their handoff. This construction does not assert a complexity
 class inclusion or initialize an outer schedule/time search.
+
+`outcome` classifies the root of a returned bank, and `scheduleEvaluator` packages the machine
+as the schedule-search evaluator of Williams's simulation.
+
+## Main definitions
+
+* `InitializedEvaluator.machine`: the fixed initialize-then-evaluate machine.
+* `InitializedEvaluator.scheduleEvaluator`: the machine as a `ScheduleSearch.Evaluator`.
 -/
 
 public section
@@ -34,7 +45,7 @@ variable {k s : ℕ} {Q : Type}
 abbrev State (k : ℕ) (Q : Type) := Initializer.State ⊕ ConcreteEvaluator.State k Q
 
 /-- Runtime arguments enter a fresh streamed initializer. -/
-@[expose] def start (k s : ℕ) (args : Initializer.Args) : State k Q :=
+@[expose] def start (k s : ℕ) (args : ScheduleSearch.StartArgs) : State k Q :=
   .inl (Initializer.prepare k s args)
 
 /-- Enter the concrete evaluator using only the actual completed initializer state. -/
@@ -63,57 +74,60 @@ variable [Finite Q]
 /-- The handoff charges the actual selected header and constructed bank. -/
 theorem resume_inSpace : ComputableInSpace (resume (k := k) (Q := Q)) Initializer.encState
     ConcreteEvaluator.encState (fun a => (Initializer.encState a).length) := by
-  have hinl := of_inO (ComputableInO.inl
-    (Cslib.TreeEval.Ary.Packed.RawController.Query.encContext ConcreteSupplier.encContext)
-    (encPair
-      (Cslib.TreeEval.Ary.Packed.RawController.Query.encContext ConcreteSupplier.encContext)
-      (QueryReplay.GateReply.encState (k := k) (Q := Q))))
-  exact (budget_comp_linear hinl (Initializer.result_inSpace k)).of_enc_eq fun _ => rfl
+  have := Initializer.result_inSpace k
+  unfold ConcreteEvaluator.encState
+  space [resume]
 
 /-- Native entry computes selected metadata from actual binary arguments. -/
 theorem start_inSpace : ComputableInSpace (start (Q := Q) k s)
-    Initializer.encArgs encState (fun a => (Initializer.encArgs a).length) := by
-  have hinl := of_inO (ComputableInO.inl Initializer.encState
-    (ConcreteEvaluator.encState (k := k) (Q := Q)))
-  exact (budget_comp_linear hinl (Initializer.prepare_inSpace k s)).of_enc_eq fun _ => rfl
+    ScheduleSearch.encStartArgs encState (fun a => (ScheduleSearch.encStartArgs a).length) := by
+  have := Initializer.prepare_inSpace k s
+  unfold encState
+  space [start]
 
-/-- Initializer clocks need no input; evaluator clocks preserve the original-input queries. -/
-theorem machine_query_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).query encState encNat (fun a => (encState a).length) :=
-  sumElim (budget_const (encIn := Initializer.encState) (encB := encNat) 0 (.refl _))
-    (ConcreteEvaluator.machine_query_inSpace M e)
+/-- Native linear-space certificates for both phases and their handoff. -/
+theorem machine_linearSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
+    (machine M e).LinearSpace encState :=
+  have hinit := Initializer.machine_linearSpace k
+  have heval := ConcreteEvaluator.machine_linearSpace M e
+  .sumHandoff _ hinit.query hinit.next hinit.halted heval.query heval.next heval.halted
+    resume_inSpace (budget_const [])
 
-/-- Native transitions cover streamed growth, handoff and concrete evaluator execution. -/
-theorem machine_next_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).next (encPair encState (encOption encBool)) encState
-      (fun a => (encPair encState (encOption encBool) a).length) := by
-  have hs := fst Initializer.encState (encOption encBool)
-  have hinl := of_inO (ComputableInO.inl Initializer.encState
-    (ConcreteEvaluator.encState (k := k) (Q := Q)))
-  have hinr := of_inO (ComputableInO.inr Initializer.encState
-    (ConcreteEvaluator.encState (k := k) (Q := Q)))
-  have hrun := budget_comp_linear hinl (budget_comp_linear (Initializer.step_inSpace k) hs)
-  have hresume := budget_comp_linear hinr (budget_comp_linear resume_inSpace hs)
-  have hhalt := budget_comp_linear (Initializer.machine_halted_inSpace k) hs
-  have hleft := budget_ite hhalt hresume hrun
-  have hright := budget_comp_linear hinr (ConcreteEvaluator.machine_next_inSpace M e)
-  exact sumElimFst hleft hright
+omit [Finite Q] in
+/-- Decode only returned active evaluator banks; incomplete or suspended states give no decision. -/
+@[expose] def outcome (e : Q ≃ Fin s) : ScheduleSearch.Args × State k Q → Option Bool
+  | (args, .inr (.inl q)) =>
+    RootDecision.classify k e (args.blockWidth,
+      Cslib.TreeEval.Ary.Packed.RawController.Output.decode
+        ⟨⟨Encoding.width k s args.blockWidth, q.reader.chunkWidth, q.params.modulus,
+          q.params.width, 0⟩, q.state.bank⟩)
+  | _ => none
 
-/-- Both phases keep their result in state and emit no intermediate word. -/
-theorem machine_emit_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).emit (encPair encState (encOption encBool)) encBits
-      (fun a => (encPair encState (encOption encBool) a).length) :=
-  budget_const [] (.refl _)
+open Cslib.TreeEval.Ary.Packed in
+open scoped ScheduleSearch ConcreteSupplier RawController RawController.Query
+  RawController.Output in
+/-- Returned-bank extraction and header-only root classification are native. -/
+theorem outcome_inSpace (e : Q ≃ Fin s) : ComputableInSpace (outcome (k := k) e)
+    (encProd ScheduleSearch.encArgs encState) (encSilentOption encBool)
+    (fun a => (encProd ScheduleSearch.encArgs encState a).length) := by
+  have := Encoding.width_inSpace k s
+  have := budget_comp_linear listToBits RawController.Output.decode_inSpace
+  have := RootDecision.classify_inSpace (k := k) e
+  space [outcome, encState, ConcreteEvaluator.encState, RawController.Query.encMachineState]
 
-/-- Initialization remains live until handoff; concrete evaluation decides final completion. -/
-theorem machine_halted_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).halted encState encBool (fun a => (encState a).length) :=
-  sumElim (budget_const (encIn := Initializer.encState) (encB := encBool) false (.refl _))
-    (ConcreteEvaluator.machine_halted_inSpace M e)
-
-/-- The final bank is read from the actual returned state. -/
-theorem machine_finish_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).finish encState encBits (fun a => (encState a).length) :=
-  budget_const [] (.refl _)
+/-- The initialized concrete evaluator as a schedule-search evaluator: schedule `σ` enters
+through `start`, and a returned bank's root is classified by `outcome`. -/
+@[expose] noncomputable def scheduleEvaluator (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
+    ScheduleSearch.Evaluator where
+  State := State k Q
+  encState := encState
+  machine := machine M e
+  start := start k s
+  outcome := outcome e
+  machine_query_inSpace := (machine_linearSpace M e).query
+  machine_next_inSpace := (machine_linearSpace M e).next
+  machine_halted_inSpace := (machine_linearSpace M e).halted
+  start_inSpace := start_inSpace
+  outcome_inSpace := outcome_inSpace e
 
 end Turing.MultiTapePTM.BlockComputation.InitializedEvaluator

@@ -1,0 +1,219 @@
+/-
+Copyright (c) 2026 OpenAI. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: OpenAI
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Ancestry
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
+
+/-!
+# Native chronological ancestry compiler certificates
+
+The backwards scan stores one actual parent pair and one unary copy timestamp per selected
+expansion. A native-computable envelope of all possible parent records bounds full framed
+storage on every raw log, including huge binary positions and names. This bookkeeping is
+original and assumes no forest invariant or externally supplied resource certificate.
+-/
+
+public section
+
+namespace Cslib.Complexity.CSP.EdgeSolver.NativeForest
+
+open Cslib.Logic.PL Cslib.Logic.PL.CSP Turing.MultiTapeTM
+open EdgeAugmenting (WalkCode encWalkCode)
+open EdgeForest (ExpansionCode encExpansionCode MeetingCode encMeetingCode)
+open scoped Cslib.Complexity.CSP.EdgeForest
+
+attribute [local fun_prop] NativeWalk.computableInPolyTime_portWith
+  NativeWalk.computableInPolyTime_start NativeWalk.computableInPolyTime_steps
+  NativeWalk.computableInPolyTime_mk
+
+/-- Body and log are framed, followed by an arbitrary initial backwards-scan suffix. -/
+abbrev encTraceArgs := encProd (encCSP encTable encNat)
+  (encProd (encList encExpansionCode) encTraceCode)
+
+private abbrev TimedExpansion := ExpansionCode × ℕ
+/-- Binary expansion positions, framed, followed by its unary actual timestamp. -/
+private abbrev encTimedExpansion := encProd encExpansionCode encUnary
+
+private def timed (es : List ExpansionCode) : List TimedExpansion :=
+  es.zip (List.range es.length).reverse
+
+private def atom (F : CSP Table ℕ) (e : TimedExpansion) (o : ℕ) : TraceCode :=
+  ⟨(EdgeAugmenting.recordAt F e.1.input).var, [(e.1.input, o)], [e.2]⟩
+
+private def atoms (F : CSP Table ℕ) (es : List ExpansionCode) : List TraceCode :=
+  (timed es).flatMap fun e => e.1.outputs.map (atom F e)
+
+private theorem poly_timedWith {α : Type} {e : α ↪ List Bool} {es : α → List ExpansionCode}
+    (h : ComputableInPolyTime es e (encList encExpansionCode)) :
+    ComputableInPolyTime (fun a => timed (es a)) e (encList encTimedExpansion) := by
+  polytime [timed]
+
+attribute [local fun_prop] poly_timedWith
+
+private theorem poly_atoms : ComputableInPolyTime
+    (fun p : CSP Table ℕ × List ExpansionCode × TraceCode => atoms p.1 p.2.1)
+    encTraceArgs (encList encTraceCode) := by
+  unfold atoms atom
+  fun_prop
+
+private theorem poly_traceStep : ComputableInPolyTime
+    (fun p : ((CSP Table ℕ × List ExpansionCode × TraceCode) × TraceCode) × TimedExpansion =>
+      traceStep p.1.1.1 p.1.2 p.2)
+    (encProd (encProd encTraceArgs encTraceCode) encTimedExpansion) encTraceCode := by
+  unfold traceStep
+  fun_prop
+
+private theorem traceStep_growth (F : CSP Table ℕ) (es : List ExpansionCode)
+    (s : TraceCode) (e : TimedExpansion) (he : e ∈ timed es) :
+    (encTraceCode (traceStep F s e)).length ≤ (encTraceCode s).length +
+      (encList encTraceCode (atoms F es)).length := by
+  -- Normalize the named-component body before splitting its scan result.
+  change (encTraceCode
+    ((e.1.outputs.find? fun o => (EdgeAugmenting.recordAt F o).var == s.start).elim s fun o =>
+      ⟨(EdgeAugmenting.recordAt F e.1.input).var, (e.1.input, o) :: s.steps,
+        e.2 :: s.times⟩)).length ≤
+      (encTraceCode s).length + (encList encTraceCode (atoms F es)).length
+  cases ho : e.1.outputs.find? (fun o => (EdgeAugmenting.recordAt F o).var == s.start) with
+  | none => simp
+  | some o =>
+    have hm : atom F e o ∈ atoms F es :=
+      List.mem_flatMap.mpr ⟨e, he, List.mem_map.mpr ⟨o, List.mem_of_find?_eq_some ho, rfl⟩⟩
+    have hb := length_le_encList_of_mem encTraceCode hm
+    simp only [Option.elim_some]
+    enc_len [atom, encTraceCode_apply, encTraceCodeFields] at hb ⊢
+
+/-- A backwards chronological scan is native polynomial-time on all raw logs and suffixes.
+Every intermediate code is bounded by the full encoded parent-record envelope. -/
+theorem computableInPolyTime_trace : ComputableInPolyTime
+    (fun p : CSP Table ℕ × List ExpansionCode × TraceCode => trace p.1 p.2.1 p.2.2)
+    encTraceArgs encTraceCode := by
+  unfold trace
+  apply ComputableInPolyTime.foldlWithInput_of_bounded_growth
+    (encA := encTimedExpansion) (encL := encList encTimedExpansion)
+    (growth := fun p => (encList encTraceCode (atoms p.1 p.2.1)).length)
+    (init := fun p : CSP Table ℕ × List ExpansionCode × TraceCode => p.2.2) (by polytime)
+  · exact ⟨by polytime, poly_traceStep, inferInstance, inferInstance⟩
+  · exact ⟨poly_atoms.polyBounded_length, fun p s e he => traceStep_growth p.1 p.2.1 s e he⟩
+
+/-- Body and expansion log are framed, followed by the queried binary original name. -/
+abbrev encAncestryArgs := encProd (encCSP encTable encNat)
+  (encProd (encList encExpansionCode) encNat)
+
+/-- Native root-path reconstruction on every raw expansion log. -/
+theorem computableInPolyTime_ancestry : ComputableInPolyTime
+    (fun p : CSP Table ℕ × List ExpansionCode × ℕ => ancestry p.1 p.2.1 p.2.2)
+    encAncestryArgs encTraceCode := by
+  have := computableInPolyTime_trace
+  polytime [ancestry, encAncestryArgs]
+
+private theorem poly_ancestryWith {α : Type} {e : α ↪ List Bool}
+    {F : α → CSP Table ℕ} {es : α → List ExpansionCode} {v : α → ℕ}
+    (hF : ComputableInPolyTime F e (encCSP encTable encNat))
+    (he : ComputableInPolyTime es e (encList encExpansionCode))
+    (hv : ComputableInPolyTime v e encNat) :
+    ComputableInPolyTime (fun a => ancestry (F a) (es a) (v a)) e encTraceCode := by
+  simpa only [Function.comp_def] using computableInPolyTime_ancestry.comp (hF.prod (he.prod hv))
+
+private theorem poly_nodesWith {α : Type} {e : α ↪ List Bool}
+    {F : α → CSP Table ℕ} {p : α → TraceCode}
+    (hF : ComputableInPolyTime F e (encCSP encTable encNat))
+    (hp : ComputableInPolyTime p e encTraceCode) :
+    ComputableInPolyTime (fun a => nodes (F a) (p a)) e (encList encNodeCode) := by
+  polytime [nodes]
+
+attribute [local fun_prop] poly_ancestryWith poly_nodesWith
+
+private theorem poly_commonWith {α : Type} {e : α ↪ List Bool}
+    {F : α → CSP Table ℕ} {left right : α → TraceCode}
+    (hF : ComputableInPolyTime F e (encCSP encTable encNat))
+    (hl : ComputableInPolyTime left e encTraceCode)
+    (hr : ComputableInPolyTime right e encTraceCode) :
+    ComputableInPolyTime (fun a => common (F a) (left a) (right a)) e
+      (encList encNodeCode) := by
+  polytime [common]
+
+private theorem poly_walk : ComputableInPolyTime walk encTraceCode encWalkCode := by
+  unfold walk
+  fun_prop
+
+private theorem poly_appendWith {α : Type} {e : α ↪ List Bool} {p q : α → WalkCode}
+    (hp : ComputableInPolyTime p e encWalkCode)
+    (hq : ComputableInPolyTime q e encWalkCode) :
+    ComputableInPolyTime (fun a => append (p a) (q a)) e encWalkCode := by
+  unfold append
+  fun_prop
+
+attribute [local fun_prop] poly_commonWith poly_walk poly_appendWith
+  NativeWalk.computableInPolyTime_takeWith NativeWalk.computableInPolyTime_reverseWith
+  NativeWalk.computableInPolyTime_snocWith
+
+/-- The original body is framed, followed by the complete binary-position meeting code. -/
+abbrev encMeetingArgs := encProd (encCSP encTable encNat) encMeetingCode
+
+/-- Candidate augmentation compilation is native polynomial-time on all raw meetings. -/
+theorem computableInPolyTime_meetingWalk : ComputableInPolyTime
+    (fun p : CSP Table ℕ × MeetingCode => meetingWalk p.1 p.2) encMeetingArgs encWalkCode := by
+  unfold meetingWalk
+  fun_prop
+
+/-- Both timestamped LCA cases are native polynomial-time on every raw meeting. In particular,
+copy times are not original constraint names and binary labels never fund a unary traversal. -/
+theorem computableInPolyTime_blossom : ComputableInPolyTime
+    (fun p : CSP Table ℕ × MeetingCode => blossom p.1 p.2)
+    encMeetingArgs (encSilentOption encBlossomCode) := by
+  let left (p : CSP Table ℕ × MeetingCode) :=
+    ancestry p.1 p.2.older (EdgeAugmenting.recordAt p.1 p.2.current.input).var
+  let right (p : CSP Table ℕ × MeetingCode) :=
+    ancestry p.1 p.2.older (EdgeAugmenting.recordAt p.1 p.2.output).var
+  let shared (p : CSP Table ℕ × MeetingCode) := common p.1 (left p) (right p)
+  let k (p : CSP Table ℕ × MeetingCode) := ((shared p).length - 1) / 2
+  let lb (p : CSP Table ℕ × MeetingCode) (base : ℕ) : Option BlossomCode :=
+    let a : WalkCode := ⟨base, (left p).steps.drop (k p)⟩
+    let b : WalkCode := ⟨base, (right p).steps.drop (k p)⟩
+    some ⟨NativeWalk.take (walk (left p)) (k p),
+      append (NativeWalk.snoc a p.2.current.input p.2.output) (NativeWalk.reverse p.1 b)⟩
+  let rb (p : CSP Table ℕ × MeetingCode) (_ : ℕ × ℕ) : Option BlossomCode :=
+    ((left p).steps[k p]?).elim none fun pair =>
+      ((right p).steps[k p]?).map fun other =>
+        let a : WalkCode :=
+          ⟨(EdgeAugmenting.recordAt p.1 pair.2).var, (left p).steps.drop (k p + 1)⟩
+        let b : WalkCode :=
+          ⟨(EdgeAugmenting.recordAt p.1 other.2).var, (right p).steps.drop (k p + 1)⟩
+        ⟨NativeWalk.take (walk (left p)) (k p + 1),
+          NativeWalk.snoc
+            (append (NativeWalk.snoc a p.2.current.input p.2.output)
+              (NativeWalk.reverse p.1 b)) other.2 pair.2⟩
+  have hlb : ComputableInPolyTime (fun p : (CSP Table ℕ × MeetingCode) × ℕ => lb p.1 p.2)
+      (encProd encMeetingArgs encNat) (encSilentOption encBlossomCode) := by
+    dsimp only [lb, left, right, shared, k]
+    polytime
+  have hrb : ComputableInPolyTime (fun p : (CSP Table ℕ × MeetingCode) × (ℕ × ℕ) => rb p.1 p.2)
+      (encProd encMeetingArgs (encProd encUnary encUnary)) (encSilentOption encBlossomCode) := by
+    dsimp only [rb, left, right, shared, k]
+    polytime
+  have hcase := ComputableInPolyTime.sumElimSnd (left := lb) (right := rb) hlb hrb
+  have hh : ComputableInPolyTime (fun p => (shared p).reverse.head?) encMeetingArgs
+      (encSilentOption encNodeCode) := by
+    dsimp only [shared, left, right]
+    polytime
+  have h := ComputableInPolyTime.optionElimWithInput
+    (body := fun p a => a.elim (lb p) (rb p)) hh (ComputableInPolyTime.const none) hcase
+  apply h.of_enc_eq
+  intro p
+  dsimp only [blossom, left, right, shared, k]
+  cases he : (common p.1
+      (ancestry p.1 p.2.older (EdgeAugmenting.recordAt p.1 p.2.current.input).var)
+      (ancestry p.1 p.2.older (EdgeAugmenting.recordAt p.1 p.2.output).var)).reverse.head? with
+  | none => rfl
+  | some a => cases a <;> rfl
+
+end Cslib.Complexity.CSP.EdgeSolver.NativeForest

@@ -74,7 +74,7 @@ theorem uniformSparseCount_eq_rootCount {k c N₀ n : ℕ} {sys : List (List (Li
     unary_mul' (const c) hn
   have hmono : ComputableInPolyTime (fun q : ArrayInput × List (List ℕ) =>
       decide (q.2.length ≤ Nat.clog 2 q.1.1 ^ c))
-      (encPair encArrayInput (encList (encList encNat))) encBool :=
+      (encProd encArrayInput (encList (encList encNat))) encBool :=
     unary_le' ((length_list (encList encNat)).comp (snd _ _)) (hpow.comp (fst _ _))
   exact bool_and' (bool_and' (validSystem_polytime k) (unary_le' hlen hcap))
     (allWithInput hs hmono)

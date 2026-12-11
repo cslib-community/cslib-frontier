@@ -8,14 +8,17 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Privacy.DifferentialPrivacy.Basic
+public import CslibFrontier.Privacy.DifferentialPrivacy.Sensitivity
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Order.ConditionallyCompleteLattice.Finset
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # The exponential mechanism
 
 Fix a finite nonempty range `R` and a utility score `u : D → R → ℝ` whose sensitivity in the
-dataset argument is at most `Δ > 0`: `|u x r - u y r| ≤ Δ` for adjacent `x`, `y` and every `r`.
+dataset argument is at most `Δ > 0`: `|u x r - u y r| ≤ Δ` for adjacent `x`, `y` and every `r`
+(`PointwiseSensitivity Adj u Δ`).
 The exponential mechanism outputs `r` with probability proportional to `exp (ε u(x, r) / (2 Δ))`
 [DworkRoth2014, Definition 3.4] (`exponentialMechanism`). It is `(ε, 0)`-differentially private
 [DworkRoth2014, Theorem 3.10] (`differentiallyPrivate_exponentialMechanism`).
@@ -78,14 +81,12 @@ theorem exponentialMechanism_apply (u : D → R → ℝ) (Δ ε : ℝ) (x : D) (
 private theorem exp_le_exp_half_mul_exp {Δ ε a b : ℝ} (hΔ : 0 < Δ) (hε : 0 ≤ ε)
     (hab : a - b ≤ Δ) :
     Real.exp (ε * a / (2 * Δ)) ≤ Real.exp (ε / 2) * Real.exp (ε * b / (2 * Δ)) := by
-  rw [← Real.exp_add, Real.exp_le_exp, div_add_div _ _ (by norm_num) (by positivity),
-    div_le_div_iff₀ (by positivity) (by positivity)]
-  nlinarith [mul_le_mul_of_nonneg_left hab hε]
+  real_log [hab]
 
 /-- The exponential mechanism is `(ε, 0)`-differentially private for every `ε ≥ 0` when the
 utility score has sensitivity at most `Δ > 0` [DworkRoth2014, Theorem 3.10]. -/
 theorem differentiallyPrivate_exponentialMechanism {Adj : D → D → Prop} {u : D → R → ℝ}
-    {Δ ε : ℝ} (hΔ : 0 < Δ) (hε : 0 ≤ ε) (hu : ∀ ⦃x y⦄, Adj x y → ∀ r, |u x r - u y r| ≤ Δ) :
+    {Δ ε : ℝ} (hΔ : 0 < Δ) (hε : 0 ≤ ε) (hu : PointwiseSensitivity Adj u Δ) :
     DifferentiallyPrivate Adj (exponentialMechanism u Δ ε) ε 0 := by
   refine DifferentiallyPrivate.of_apply_le fun x y hxy r => ?_
   rw [exponentialMechanism_apply, exponentialMechanism_apply,
@@ -103,13 +104,7 @@ theorem differentiallyPrivate_exponentialMechanism {Adj : D → D → Prop} {u :
     have := hu hxy r'
     rw [abs_le] at this
     linarith
-  have hεsplit : Real.exp ε = Real.exp (ε / 2) * Real.exp (ε / 2) := by
-    rw [← Real.exp_add, add_halves]
-  rw [div_le_iff₀ hZx, mul_div_assoc', div_mul_eq_mul_div, le_div_iff₀ hZy, hεsplit]
-  calc Real.exp (ε * u x r / (2 * Δ)) * Zy
-      ≤ (Real.exp (ε / 2) * Real.exp (ε * u y r / (2 * Δ))) * (Real.exp (ε / 2) * Zx) :=
-        mul_le_mul hw hZ hZy.le (by positivity)
-    _ = Real.exp (ε / 2) * Real.exp (ε / 2) * Real.exp (ε * u y r / (2 * Δ)) * Zx := by ring
+  real_log [hw, hZ]
 
 /-- The optimal utility `OPT_u(x) = max_r u(x, r)`. -/
 noncomputable def optUtility (u : D → R → ℝ) (x : D) : ℝ :=
@@ -165,14 +160,8 @@ theorem exponentialMechanism_toOuterMeasure_utility_le {u : D → R → ℝ} {Δ
       _ ≤ Z := Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _)
           fun _ _ _ => (Real.exp_pos _).le
   have hcard : (0 : ℝ) < (optSet u x).card := by exact_mod_cast card_optSet_pos u x
-  have hsplit : Real.exp (ε * (c - optUtility u x) / (2 * Δ)) =
-      Real.exp (ε * c / (2 * Δ)) / Real.exp (ε * optUtility u x / (2 * Δ)) := by
-    rw [← Real.exp_sub]
-    ring_nf
-  rw [hsplit, mul_div_assoc', div_mul_div_comm]
-  refine div_le_div_of_nonneg_left (by positivity) (by positivity) ?_
-  rw [mul_comm]
-  linarith
+  have hR : (0 : ℝ) < Fintype.card R := by exact_mod_cast Fintype.card_pos
+  real_log [hopt]
 
 /-- Utility of the exponential mechanism [DworkRoth2014, Theorem 3.11]: the output has utility at
 most `OPT - (2 Δ / ε) (ln (|R| / |R_OPT|) + t)` with probability at most `exp (-t)`. -/
@@ -186,12 +175,7 @@ theorem exponentialMechanism_toOuterMeasure_utility_le_opt_sub {u : D → R → 
   congr 1
   have hcard : (0 : ℝ) < (optSet u x).card := by exact_mod_cast card_optSet_pos u x
   have hR : (0 : ℝ) < Fintype.card R := by exact_mod_cast Fintype.card_pos
-  have hexp : ε * (optUtility u x - 2 * Δ / ε * (Real.log (Fintype.card R / (optSet u x).card) +
-      t) - optUtility u x) / (2 * Δ) = -Real.log (Fintype.card R / (optSet u x).card) + -t := by
-    field_simp
-    ring
-  rw [hexp, Real.exp_add, Real.exp_neg, Real.exp_log (by positivity), ← mul_assoc,
-    mul_inv_cancel₀ (by positivity), one_mul]
+  real_log
 
 /-- Utility of the exponential mechanism [DworkRoth2014, Corollary 3.12]: the output has utility
 at most `OPT - (2 Δ / ε) (ln |R| + t)` with probability at most `exp (-t)`. -/
@@ -200,9 +184,9 @@ theorem exponentialMechanism_toOuterMeasure_utility_le_opt_sub_log_card {u : D �
     (exponentialMechanism u Δ ε x).toOuterMeasure
         {r | u x r ≤ optUtility u x - 2 * Δ / ε * (Real.log (Fintype.card R) + t)} ≤
       ENNReal.ofReal (Real.exp (-t)) := by
-  refine le_trans (MeasureTheory.measure_mono fun r hr => ?_)
+  refine (MeasureTheory.measure_mono fun r hr => ?_).trans
     (exponentialMechanism_toOuterMeasure_utility_le_opt_sub hΔ hε x t)
-  simp only [Set.mem_ofPred_eq] at hr ⊢
+  change u x r ≤ _ at hr ⊢
   refine hr.trans (sub_le_sub_left (mul_le_mul_of_nonneg_left ?_ (by positivity)) _)
   have hcard : (1 : ℝ) ≤ (optSet u x).card := by exact_mod_cast card_optSet_pos u x
   have hR : (0 : ℝ) < Fintype.card R := by exact_mod_cast Fintype.card_pos

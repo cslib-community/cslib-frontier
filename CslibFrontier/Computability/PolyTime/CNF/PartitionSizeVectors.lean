@@ -100,7 +100,7 @@ may depend on q; no uniform polynomial claim for growing label count is made. -/
     apply ComputableInPolyTime.mapWithInput ht
     have hh := ComputableInPolyTime.unary_to_binary.comp
       ((ComputableInPolyTime.snd encUnary encUnary).comp
-        (ComputableInPolyTime.fst (encPair encUnary encUnary) (encList encNat)))
+        (ComputableInPolyTime.fst (encProd encUnary encUnary) (encList encNat)))
     exact ComputableInPolyTime.cons' hh (ComputableInPolyTime.snd _ _)
 
 end Cslib.Logic.PL.DegreePartition.SizeVectors

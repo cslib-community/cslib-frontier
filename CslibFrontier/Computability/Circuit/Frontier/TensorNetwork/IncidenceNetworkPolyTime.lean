@@ -48,7 +48,7 @@ namespace Cslib.Circuits.Frontier.IncidenceNetwork
 open Cslib.Complexity Turing.MultiTapeTM ComputableInPolyTime
 
 private abbrev encSys := encList (encList (encList encNat))
-private abbrev encInc := encList (encPair encNat encNat)
+private abbrev encInc := encList (encProd encNat encNat)
 
 private theorem sumUnary_polytime :
     ComputableInPolyTime List.sum (encList encUnary) encUnary := by
@@ -61,7 +61,7 @@ private theorem sumUnary_polytime :
   induction l with
   | nil => simp
   | cons n l ih =>
-    simp only [List.sum_cons, encList_cons, List.length_append, length_frame, encUnary_apply,
+    simp only [List.sum_cons, encList_cons, List.length_append, length_delimit, encUnary_apply,
       List.length_replicate]
     omega
 
@@ -84,16 +84,16 @@ private theorem pairInc_polytime {α : Type} {enc : α ↪ List Bool}
   apply flatMapWithInput hz
   have hv : ComputableInPolyTime
       (fun q : α × (ℕ × ℕ) => equationVars ((sys q.1).getD q.2.1 []))
-      (encPair enc (encPair encUnary encUnary)) (encList encNat) := by
+      (encProd enc (encProd encUnary encUnary)) (encList encNat) := by
     exact computableInPolyTime_equationVars.comp
-      (listGetDWithInput (hsys.comp (fst enc (encPair encUnary encUnary)))
+      (listGetDWithInput (hsys.comp (fst enc (encProd encUnary encUnary)))
         (by fun_prop) [])
   apply mapWithInput (filterWithInput hv ?_)
   · have hpos : ComputableInPolyTime (fun q : (α × (ℕ × ℕ)) × ℕ => q.1.2.2)
-        (encPair (encPair enc (encPair encUnary encUnary)) encNat) encUnary := by fun_prop
+        (encProd (encProd enc (encProd encUnary encUnary)) encNat) encUnary := by fun_prop
     exact (unary_to_binary.comp hpos).prod (by fun_prop)
-  · have hJb := unary_to_binary.comp (hJ.comp (fst enc (encPair encUnary encUnary)))
-    have hhb := unary_to_binary.comp (hh.comp (fst enc (encPair encUnary encUnary)))
+  · have hJb := unary_to_binary.comp (hJ.comp (fst enc (encProd encUnary encUnary)))
+    have hhb := unary_to_binary.comp (hh.comp (fst enc (encProd encUnary encUnary)))
     have hm := binary_mod.comp ((snd _ encNat).prod (hJb.comp (fst _ encNat)))
     exact decide_eq' hm (hhb.comp (fst _ encNat))
 
@@ -117,7 +117,7 @@ private theorem blockWidth_polytime {α : Type} {enc : α ↪ List Bool}
   width_polytime hJ hsys hd (unary_div.comp (hb.prod hJ)) (unary_mod.comp (hb.prod hJ))
 
 private theorem start_polytime {α : Type} {enc : α ↪ List Bool} {w : α → ℕ → ℕ} {b : α → ℕ}
-    (hw : ComputableInPolyTime (fun p : α × ℕ => w p.1 p.2) (encPair enc encUnary) encUnary)
+    (hw : ComputableInPolyTime (fun p : α × ℕ => w p.1 p.2) (encProd enc encUnary) encUnary)
     (hb : ComputableInPolyTime b enc encUnary) :
     ComputableInPolyTime (fun x => List.blockStart (w x) (b x)) enc encUnary :=
   sumUnary_polytime.comp (mapWithInput (unary_range' hb) hw)
@@ -127,7 +127,7 @@ private theorem rangeFrom_polytime {α : Type} {enc : α ↪ List Bool} {a n : �
     ComputableInPolyTime (fun x => List.range' (a x) (n x)) enc (encList encNat) := by
   have h := mapWithInput (f := fun x b => a x + b) (unary_range' hn) (unary_to_binary.comp
     (show ComputableInPolyTime (fun p : α × ℕ => a p.1 + p.2)
-      (encPair enc encUnary) encUnary by fun_prop))
+      (encProd enc encUnary) encUnary by fun_prop))
   apply h.of_enc_eq
   intro x
   simp only [List.range_eq_range', List.map_add_range', Nat.add_zero]
@@ -200,7 +200,7 @@ private theorem colBlocks_polytime {α : Type} {enc : α ↪ List Bool}
     (snd enc encUnary) (hh.comp (fst enc encUnary))).prod
       (listGetDWithInput (hd.comp (fst enc encUnary)) (by fun_prop) 0)
 
-private abbrev encVertex := encPair (encList encNat) encDesc
+private abbrev encVertex := encProd (encList encNat) encDesc
 
 private theorem rowVertex_polytime {α : Type} {enc : α ↪ List Bool}
     {P ℓ J g : α → ℕ} {sys : α → List (List (List ℕ))} {d : α → List ℕ}
@@ -267,7 +267,7 @@ private theorem rows_polytime {α : Type} {enc : α ↪ List Bool}
       (hsys.comp (fst enc encUnary)) (hd.comp (fst enc encUnary)) (snd enc encUnary))
   have hpad : ComputableInPolyTime
       (fun q : α × ℕ => padRow (mainWires (J q.1) (K q.1) (sys q.1) (d q.1) + q.2))
-      (encPair enc encUnary) encVertex := by
+      (encProd enc encUnary) encVertex := by
     have he := unary_to_binary.comp
       (unary_add' (hm.comp (fst enc encUnary)) (snd enc encUnary))
     exact (cons' he (const [])).prod (const (.inr (.inr [1, 0]) : Desc))
@@ -289,7 +289,7 @@ private theorem cols_polytime {α : Type} {enc : α ↪ List Bool}
       (hsys.comp (fst enc encUnary)) (hd.comp (fst enc encUnary)) (snd enc encUnary))
   have hpad : ComputableInPolyTime
       (fun q : α × ℕ => padCol (mainWires (J q.1) (K q.1) (sys q.1) (d q.1) + q.2))
-      (encPair enc encUnary) encVertex := by
+      (encProd enc encUnary) encVertex := by
     have he := unary_to_binary.comp
       (unary_add' (hm.comp (fst enc encUnary)) (snd enc encUnary))
     exact (cons' he (const [])).prod (const (.inr (.inr [1, 1]) : Desc))
@@ -308,7 +308,7 @@ theorem network_polytime {α : Type} {enc : α ↪ List Bool}
     (hsys : ComputableInPolyTime sys enc (encList (encList (encList encNat))))
     (hd : ComputableInPolyTime d enc (encList encUnary)) :
     ComputableInPolyTime (fun x => network (P x) (ℓ x) (J x) (K x) (s x) (n x) (sys x) (d x))
-      enc (encPair encNat (DescribedNetwork.encDescribed encDesc)) := by
+      enc (encProd encNat (DescribedNetwork.encDescribed encDesc)) := by
   have hr := rows_polytime hP hℓ hJ hK hs hsys hd
   have hc := cols_polytime hP hJ hK hs hn hsys hd
   have hm := mainWires_polytime hJ hK hsys hd

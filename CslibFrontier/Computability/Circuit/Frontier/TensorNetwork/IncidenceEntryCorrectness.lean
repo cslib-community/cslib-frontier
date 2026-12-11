@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceSelections
 public import CslibFrontier.Foundations.BooleanAnalysis.SparseIncidence
-public import CslibFrontier.Foundations.BooleanAnalysis.MobiusInsert
+public import CslibFrontier.Foundations.BooleanAnalysis.Mobius
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TruncatedRing
 import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 import Mathlib.Algebra.BigOperators.Group.Finset.Powerset
@@ -128,7 +128,7 @@ theorem sum_enumList_chosenBy {M : Type*} [AddCommGroup M]
       rw [List.sum_neg, List.map_map]
       rfl
     rw [hp, List.sum_map_add, hneg, ih hn f, ih hn (fun T => f (insert a T))]
-    rw [List.toFinset_cons, subsetMobius_insert f (by simpa using ha)]
+    rw [List.toFinset_cons, subsetMobius_insert f (by simpa using ha), subsetMobius_sub]
     abel
 
 /-- The product of the source parity factors on an indicator assignment to incidence variables.
@@ -165,7 +165,7 @@ theorem val_rowTerm (P ℓ : ℕ) (tests : List (List (List ℕ))) (sel : List (
 private theorem val_rowFold (P ℓ : ℕ) (tests : List (List (List ℕ)))
     (sel : List (ℕ × ℕ)) (ws : List (List Bool)) (acc : List ℕ) :
     val P (truncFl ℓ) ((ws.foldl (fun st w => rowBody ((sel.length, w), st))
-      ((P, ℓ, tests, sel), acc)).2) = val P (truncFl ℓ) acc +
+      (⟨P, ℓ, tests, sel⟩, acc)).2) = val P (truncFl ℓ) acc +
         (ws.map fun w => (-1 : ℤ) ^ (sel.length - w.count true) •
           val P (truncFl ℓ) (rowTerm P ℓ tests (chosenBy sel w))).sum := by
   induction ws generalizing acc with
@@ -173,13 +173,13 @@ private theorem val_rowFold (P ℓ : ℕ) (tests : List (List (List ℕ)))
   | cons w ws ih =>
     rw [List.foldl_cons]
     by_cases he : (sel.length - w.count true) % 2 = 0
-    · have hstep : rowBody ((sel.length, w), ((P, ℓ, tests, sel), acc)) =
-          ((P, ℓ, tests, sel), add P (truncFl ℓ) acc
+    · have hstep : rowBody ((sel.length, w), (⟨P, ℓ, tests, sel⟩, acc)) =
+          (⟨P, ℓ, tests, sel⟩, add P (truncFl ℓ) acc
             (rowTerm P ℓ tests (chosenBy sel w))) := by simp [rowBody, he]
       rw [hstep, ih, val_add]
       simp [neg_one_pow_eq_ite, Nat.even_iff, he, List.map_cons, List.sum_cons, add_assoc]
-    · have hstep : rowBody ((sel.length, w), ((P, ℓ, tests, sel), acc)) =
-          ((P, ℓ, tests, sel), sub P (truncFl ℓ) acc
+    · have hstep : rowBody ((sel.length, w), (⟨P, ℓ, tests, sel⟩, acc)) =
+          (⟨P, ℓ, tests, sel⟩, sub P (truncFl ℓ) acc
             (rowTerm P ℓ tests (chosenBy sel w))) := by simp [rowBody, he]
       rw [hstep, ih, val_sub]
       simp [neg_one_pow_eq_ite, Nat.even_iff, he, List.map_cons, List.sum_cons, sub_eq_add_neg,
@@ -190,7 +190,7 @@ product, in the actual truncated coefficient ring. This verifies the signs
 and modular reductions. -/
 theorem val_rowSum (P ℓ : ℕ) (tests : List (List (List ℕ))) (sel : List (ℕ × ℕ))
     (hsel : sel.Nodup) :
-    val P (truncFl ℓ) (rowSum (P, ℓ, tests, sel)) =
+    val P (truncFl ℓ) (rowSum ⟨P, ℓ, tests, sel⟩) =
       truncRingHom P ℓ (subsetMobius (rowPolynomial ℓ tests) sel.toFinset) := by
   rw [rowSum, val_rowFold, val_zero, zero_add]
   simp only [val_rowTerm]
@@ -201,14 +201,15 @@ theorem val_rowSum (P ℓ : ℕ) (tests : List (List (List ℕ))) (sel : List (�
 /-- Generic entry correctness for disjoint incidence blocks, including zero at invalid indices. -/
 theorem val_rowEntry (P ℓ : ℕ) (tests : List (List (List ℕ))) (blocks : List Block)
     (hblocks : (blocks.flatMap Prod.fst).Nodup) (bs : List Bool) :
-    val P (truncFl ℓ) (rowEntry (P, ℓ, tests, blocks) bs) =
+    val P (truncFl ℓ) (rowEntry ⟨P, ℓ, tests, blocks⟩ bs) =
       if validIndices blocks (blockIndices blocks bs) then
         truncRingHom P ℓ (subsetMobius (rowPolynomial ℓ tests)
           (selected blocks (blockIndices blocks bs)).toFinset) else 0 := by
   rw [rowEntry]
   split_ifs
   · exact val_rowSum P ℓ tests _ (hblocks.sublist (selected_sublist _ _))
-  · simp [val]
+  · rw [← truncNatHom_ofCoeffList]
+    simp
 
 /-- The actual constructed row extracts the source multilinear coefficient. Its incidence
 selection is proved distinct by construction; no selected-set or entry-correctness
@@ -226,7 +227,7 @@ theorem val_rowVertex (P ℓ J : ℕ) (sys : List (List (List ℕ))) (d : List �
 /-- The actual column entry leaves exactly the unselected declared variables free, with its
 binary power interpreted in the same truncated ring as the row coefficients. -/
 theorem val_colEntry (P ℓ : ℕ) (vars : List ℕ) (blocks : List Block) (bs : List Bool) :
-    val P (truncFl ℓ) (colEntry (P, vars, blocks) bs) =
+    val P (truncFl ℓ) (colEntry ⟨P, vars, blocks⟩ bs) =
       (2 : Ring P (truncFl ℓ)) ^
         unselectedCount vars (selected blocks (blockIndices blocks bs)) := by
   rw [colEntry, ← truncNatHom_ofCoeffList]

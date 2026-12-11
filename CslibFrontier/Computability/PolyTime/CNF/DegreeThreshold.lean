@@ -35,7 +35,7 @@ abbrev Core := IndependentDomination.Input × ℕ
 /-- First threshold wire, computed by the original-input constructor. -/
 @[expose] def offset (x : Core) : ℕ := x.2
 /-- Explicit matrix and unary computed wire offset. -/
-@[expose] def encCore : Core ↪ List Bool := encPair IndependentDomination.encInput encUnary
+@[expose] def encCore : Core ↪ List Bool := encProd IndependentDomination.encInput encUnary
 /-- Actual list of original open neighbors, retaining canonical original indices. -/
 @[expose] def neighbors (g : IndependentDomination.Input) (u : ℕ) : List ℕ :=
   (List.range (IndependentDomination.order g)).filter (IndependentDomination.adjacent g u)
@@ -174,24 +174,24 @@ theorem functional {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
 
 private theorem neighbors_polytime : ComputableInPolyTime
     (fun p : IndependentDomination.Input × ℕ => neighbors p.1 p.2)
-    (encPair IndependentDomination.encInput encUnary) (encList encUnary) := by
+    (encProd IndependentDomination.encInput encUnary) (encList encUnary) := by
   have hn : ComputableInPolyTime
       (fun p : IndependentDomination.Input × ℕ => IndependentDomination.order p.1)
-      (encPair IndependentDomination.encInput encUnary) encUnary := by
+      (encProd IndependentDomination.encInput encUnary) encUnary := by
     unfold IndependentDomination.order IndependentDomination.encInput; fun_prop
   have ha := IndependentDomination.adjacent_polytime.comp (show ComputableInPolyTime
     (fun p : (IndependentDomination.Input × ℕ) × ℕ => (p.1.1, p.1.2, p.2))
-    (encPair (encPair IndependentDomination.encInput encUnary) encUnary)
-    (encPair IndependentDomination.encInput (encPair encUnary encUnary)) from by fun_prop)
+    (encProd (encProd IndependentDomination.encInput encUnary) encUnary)
+    (encProd IndependentDomination.encInput (encProd encUnary encUnary)) from by fun_prop)
   unfold neighbors
   exact ComputableInPolyTime.filterWithInput (ComputableInPolyTime.range.comp hn) ha
 
-private abbrev encRow := encPair encCore encUnary
+private abbrev encRow := encProd encCore encUnary
 
 private theorem rowNeighbors_polytime : ComputableInPolyTime
     (fun p : Core × ℕ => neighbors (graph p.1) p.2) encRow (encList encUnary) := by
   have hp : ComputableInPolyTime (fun p : Core × ℕ => (graph p.1, p.2)) encRow
-      (encPair IndependentDomination.encInput encUnary) := by
+      (encProd IndependentDomination.encInput encUnary) := by
     unfold graph encRow encCore; fun_prop
   exact neighbors_polytime.comp hp
 
@@ -203,9 +203,9 @@ private theorem index_polytime (j : ℕ) : ComputableInPolyTime
 
 private theorem signedTerm_polytime (b : Bool) : ComputableInPolyTime
     (fun t : List ℕ => t.map fun v => (v, b)) (encList encUnary)
-    (encList (encPair encNat encBool)) := by
+    (encList (encProd encNat encBool)) := by
   have hl : ComputableInPolyTime (fun v : ℕ => (v, b)) encUnary
-      (encPair encNat encBool) := ComputableInPolyTime.unary_to_binary.prod (.const b)
+      (encProd encNat encBool) := ComputableInPolyTime.unary_to_binary.prod (.const b)
   apply ComputableInPolyTime.mapWithInput
     (show ComputableInPolyTime (fun t : List ℕ => t) (encList encUnary) (encList encUnary)
       from by fun_prop)

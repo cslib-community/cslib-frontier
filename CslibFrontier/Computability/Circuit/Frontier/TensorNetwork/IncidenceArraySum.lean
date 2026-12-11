@@ -58,7 +58,7 @@ abbrev ArrayInput := ℕ × List (List (List ℕ))
 
 /-- Unary declared size and binary monomial variable indices. -/
 @[expose] def encArrayInput : ArrayInput ↪ List Bool :=
-  encPair encUnary (encList (encList (encList encNat)))
+  encProd encUnary (encList (encList (encList encNat)))
 
 /-- The source degree cap `k(a+2n)`, computed from the equation list. -/
 @[expose] def degreeCap (k : ℕ) (p : ArrayInput) : ℕ := k * (p.2.length + 2 * p.1)
@@ -104,7 +104,7 @@ private theorem sizeParam_polytime : ComputableInPolyTime sizeParam encUnary enc
 /-- One complete actual network, including its decoded array and every output write, is
 polynomial-time in the original encoded input and binary index. -/
 @[fun_prop] theorem buildArray_polytime (k : ℕ) :
-    ComputableInPolyTime (buildArray k) (encPair encArrayInput encNat) (encTrunc encDesc) := by
+    ComputableInPolyTime (buildArray k) (encProd encArrayInput encNat) (encTrunc encDesc) := by
   have hp := fst encArrayInput encNat
   have hn := (fst encUnary (encList (encList (encList encNat)))).comp hp
   have hsys := (snd encUnary (encList (encList (encList encNat)))).comp hp
@@ -112,7 +112,7 @@ polynomial-time in the original encoded input and binary index. -/
   have hJ := ceilQuarter_polytime.comp hn
   have hd := arrayAt_polytime.comp ((hK.prod hJ).prod (snd encArrayInput encNat))
   have hP : ComputableInPolyTime (fun q : ArrayInput × ℕ => q.1.1 + 1)
-      (encPair encArrayInput encNat) encUnary := by fun_prop
+      (encProd encArrayInput encNat) encUnary := by fun_prop
   exact hP.prod (hP.prod (network_polytime hP hP hJ hK (sizeParam_polytime.comp hn) hn hsys hd))
 
 private theorem modulus_polytime :

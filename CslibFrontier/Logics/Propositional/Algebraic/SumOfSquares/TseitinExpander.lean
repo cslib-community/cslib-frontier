@@ -15,7 +15,8 @@ import CslibFrontier.Foundations.Combinatorics.Expander.MultigraphExistence
 # Tseitin parity systems on expanders need linear sum-of-squares degree
 
 A rotation map `G` (`Cslib.RotationMap`) with edge expansion `h(G) > 0` is a connected multigraph
-with `h(G) |V| / 3 ≤ e(G)` (`Cslib.RotationMap.edgeExpansion_mul_card_div_three_le_minBalancedCut`),
+with `h(G) |V| / 3 ≤ e(G)`
+(`Cslib.RotationMap.edgeExpansion_mul_card_div_three_le_of_minBalancedCut_le`),
 so by Grigoriev's theorem (`Cslib.Logic.PL.Tseitin.minBalancedCut_le_of_sos_refutableInDegree`)
 sum-of-squares refutations of its Tseitin parity systems have degree at least `h(G) |V| / 3`
 (`Cslib.Logic.PL.Tseitin.edgeExpansion_mul_card_div_three_le_of_sos_refutableInDegree`).
@@ -68,10 +69,10 @@ theorem edgeExpansion_mul_card_div_three_le_of_sos_refutableInDegree {R : Type*}
     [LinearOrder R] [IsStrictOrderedRing R] (hG : 0 < G.edgeExpansion) {χ : V → Bool} {d : ℕ}
     (h : SOS.RefutableInDegree ((ParitySystem.tseitin G.edgeEnds χ).toPolys R) d) :
     G.edgeExpansion * Fintype.card V / 3 ≤ d := by
-  have hc := G.connected_toSimpleGraph_of_edgeExpansion_pos hG
-  rw [← G.toSimpleGraph_edgeEnds] at hc
-  exact G.edgeExpansion_mul_card_div_three_le_minBalancedCut.trans
-    (by exact_mod_cast minBalancedCut_le_of_sos_refutableInDegree hc h)
+  exact G.edgeExpansion_mul_card_div_three_le_of_minBalancedCut_le <|
+    minBalancedCut_le_of_sos_refutableInDegree
+      (G.toSimpleGraph_edgeEnds ▸ G.connected_toSimpleGraph_of_edgeExpansion_pos hG)
+      (G.two_le_card_of_edgeExpansion_pos hG) h
 
 end Tseitin
 
@@ -91,21 +92,19 @@ which have `120` labels and edge expansion at least `1 / 6000`
 (`Cslib.RotationMap.le_edgeExpansion_expander`), together with `h(G) |V| / 3 ≤ e(G)`. -/
 theorem exists_forall_sos_refutableInDegree_le :
     ∀ n ≥ 2, ∃ m ≤ 120 * n, ∃ P : ParitySystem (Fin m),
-      P.length = n ∧ (∀ e ∈ P, #e.1 ≤ 120) ∧ (∀ a, ¬ P.Holds a) ∧
+      P.length = n ∧ (∀ e ∈ P, #e.vars ≤ 120) ∧ (∀ a, ¬ P.Holds a) ∧
       ∀ (R : Type u) [CommRing R] [LinearOrder R] [IsStrictOrderedRing R] (d : ℕ),
         SOS.RefutableInDegree (P.toPolys R) d → n ≤ 18000 * d := by
   intro n hn
   have : NeZero n := ⟨by omega⟩
   obtain ⟨m, hm, ends, hdeg, hG, hcut⟩ := Multigraph.exists_expander n hn
-  let χ : Fin n → Bool := fun v => decide (v = 0)
-  refine ⟨m, hm, tseitin ends χ, by simp, fun e he => ?_,
-    not_holds_tseitin (by simp [χ, parityOn, filter_eq']), fun R _ _ _ d hd => ?_⟩
-  · obtain ⟨v, rfl⟩ := mem_tseitin.1 he
-    exact hdeg v
-  have h' : (Multigraph.minBalancedCut ends : ℝ) ≤ d := by
-    exact_mod_cast Tseitin.minBalancedCut_le_of_sos_refutableInDegree hG hd
-  have : (n : ℝ) ≤ 18000 * d := by linarith
-  exact_mod_cast this
+  refine ⟨m, hm, tseitin ends fun v : Fin n => decide (v = 0), by simp,
+    fun e he => (mem_tseitin.1 he).elim fun v hv => hv ▸ hdeg v,
+    not_holds_tseitin (by simp [parityOn, filter_eq']), fun R _ _ _ d hd => ?_⟩
+  have hle := Tseitin.minBalancedCut_le_of_sos_refutableInDegree hG (by simpa using hn) hd
+  have hbound : (n : ℕ∞) ≤ ((18000 * d : ℕ) : ℕ∞) := by
+    simpa only [Nat.cast_mul, Nat.cast_ofNat] using hcut.trans (by gcongr)
+  exact Nat.cast_le.1 hbound
 
 end ParitySystem
 

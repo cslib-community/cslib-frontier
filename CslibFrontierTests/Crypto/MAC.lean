@@ -1,22 +1,22 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Erik Demaine. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Erik Demaine
 -/
 
 import CslibFrontier.Crypto.Computational.MAC
+import CslibFrontier.Crypto.Game.Forgery.VerificationQueries
+import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 
 /-!
-# Tests for uniform symmetric MAC schemes and the PRF-to-MAC construction
+# Uniform Symmetric MAC and Fresh-Message Verification Tests
 
-Provides concrete instantiations of `MACScheme` (both a trivial scheme and `prfMAC` applied to the
-identity-keyed evaluator `fun _ m => m`), verifies that `OneTimeEUFCMA` and `EUFCMA` reject the
-trivial scheme via an explicit zero-query PPT forger, and checks `prfMAC` tagging/verification
-and `macToPrfDistinguisher` on concrete inputs.
-
-`OneTimeSUFCMA` rejects the trivial scheme, and rejects the randomized-tag scheme through one
-signing query and a flipped tag bit; the same forger always loses the fresh-message one-time game.
+Consolidated ordinary-import tests for uniform symmetric MAC schemes, PRF-to-MAC, EUF/SUF-CMA
+separations, and fresh-message vs pair-freshness verification games. Private `enc_structure`
+layout checks for `MAC.MultiKey` live in `CslibFrontierTests.Crypto.DHKeyExchangeSimStepEnc`.
 -/
+
+section
 
 namespace CslibFrontierTests.Crypto.MAC
 
@@ -55,14 +55,43 @@ example : echoPrfMAC.verify [true, false] [false, true] [true, true] = false := 
 example : echoPrfMAC.verify [true, false] [false] [false] = false := by
   rfl
 
--- A wrong-length query to `echoPrfMAC.oneTimeSigningOracle` returns `[]` and consumes the single
--- query slot.
-example : echoPrfMAC.oneTimeSigningOracle [true, false] ((), [true]) [] =
-    pure ([], [[true]]) := by
+/-- A scheduled MAC with three-bit keys, two-bit messages and one-bit tags at level three. -/
+private noncomputable def scheduledMAC : MACScheme :=
+  prfMACOver (fun _ => 2) (by polytime)
+    (fun _ msg => msg.take 1) (by polytime)
+
+example : scheduledMAC.sign [true, false, true] [false, true] = pure [false] := by
   rfl
 
-example : echoPrfMAC.oneTimeSigningOracle [true, false] ((), [false, true]) [[true]] =
-    pure ([], [[true]]) := by
+example : scheduledMAC.verify [true, false, true] [false, true] [false] = true := by
+  rfl
+
+example : scheduledMAC.verify [true, false, true] [false, true, false] [false] = false := by
+  rfl
+
+-- The one-bit tag check ignores the extra bit returned by the external oracle.
+example : (macToPrfOnDistinguisher (fun _ msg => msg.length == 2) (fun _ => 1)
+      (fun _ _ => pure ([false, true], [false])) 3 []).run (fun _ => pure [false, true]) =
+    pure true := by
+  simp [macToPrfOnDistinguisher, ProbOracleComp.run, ProbOracleComp.interpret_query]
+
+-- A wrong-length query to `echoPrfMAC.oneTimeSigningOracle 2` returns `[]` and leaves the log
+-- empty, so the single answer is still available to a 2-bit query.
+example : echoPrfMAC.oneTimeSigningOracle 2 [true, false] ((), [true]) [] = pure ([], []) := by
+  rfl
+
+example : echoPrfMAC.oneTimeSigningOracle 2 [true, false] ((), [false, true]) [] =
+    pure ([false, true], [[false, true]]) := by
+  rfl
+
+-- After one answered query, every further query is refused.
+example : echoPrfMAC.oneTimeSigningOracle 2 [true, false] ((), [false, true]) [[true, true]] =
+    pure ([], [[true, true]]) := by
+  rfl
+
+-- The full tagging oracle refuses a wrong-length query without recording it.
+example : echoPrfMAC.signingOracle 2 [true, false] ((), [true]) [[true, true]] =
+    pure ([], [[true, true]]) := by
   rfl
 
 -- Even an always-accepting verifier cannot bypass the game's n-bit message check.
@@ -74,7 +103,7 @@ example (n : ℕ) : trivialMACScheme.eufOneTimeGame
 -- verification query.
 example (n : ℕ) : macToPrfDistinguisher
       (fun _ _ => ProbOracleComp.sample (pure ([], []))) (n + 1) [] = pure false := by
-  simp [macToPrfDistinguisher]
+  simp [macToPrfDistinguisher, macToPrfOnDistinguisher]
 
 /-- The trivial MAC scheme is not one-time EUF-CMA secure: a zero-query PPT forger that outputs
 `(0^n, [])` succeeds with probability `1`. -/
@@ -83,14 +112,14 @@ theorem not_oneTimeEUFCMA_trivialMACScheme :
   intro hsec
   let forger : Forger := fun n _ =>
     ProbOracleComp.sample (pure (List.replicate n false, []))
-  have hforgerBody : IsPPTOn (encPair encUnary encBits) (encPair encBits encBits)
+  have hforgerBody : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
       (fun p : ℕ × List Bool => (pure (List.replicate p.1 false, []) :
         ProbComp (List Bool × List Bool))) := by
     have hpair : ComputableInPolyTime
         (fun p : ℕ × List Bool => (List.replicate p.1 false, ([] : List Bool)))
-        (encPair encUnary encBits) (encPair encBits encBits) := by polytime
+        (encProd encUnary encBits) (encProd encBits encBits) := by polytime
     exact hpair.isPPTOn
-  have hforger : IsOraclePPT (encPair encBits encBits) forger :=
+  have hforger : IsOraclePPT (encProd encBits encBits) forger :=
     hforgerBody.isOraclePPTOn.isOraclePPT
   have hneg := hsec.negligible forger hforger
   have heval (n : ℕ) :
@@ -110,7 +139,7 @@ theorem not_sufCMA_trivialMACScheme :
     ¬ trivialMACScheme.SUFCMA :=
   fun h => not_eufCMA_trivialMACScheme h.eufCma
 
-/-! ### Separating fresh-message (`EUFCMA`) and fresh-pair (`SUFCMA`) freshness -/
+/- ### Separating fresh-message (`EUFCMA`) and fresh-pair (`SUFCMA`) freshness -/
 
 /-- Randomized MAC scheme whose `sign` algorithm samples a uniform 1-bit tag and whose `verify`
 algorithm accepts any 1-bit tag. Because each message has two distinct valid tags `[false]` and
@@ -137,13 +166,13 @@ def sameMessageNewTagForger : Forger :=
 
 /-- `sameMessageNewTagForger` is uniformly strict oracle-PPT. -/
 theorem isOraclePPT_sameMessageNewTagForger :
-    IsOraclePPT (encPair encBits encBits) sameMessageNewTagForger := by
-  have hq : IsOraclePPTOn (encPair encUnary encBits) encBits
+    IsOraclePPT (encProd encBits encBits) sameMessageNewTagForger := by
+  have hq : IsOraclePPTOn (encProd encUnary encBits) encBits
       (fun p : ℕ × List Bool =>
         List.take 1 <$> ProbOracleComp.query ((), List.replicate p.1 false)) :=
-    IsOraclePPTOn.query_take' () (by polytime) (by polytime)
+    IsOraclePPTOn.query_take () (by polytime) (by polytime)
   unfold sameMessageNewTagForger
-  exact (hq.map_with' (by polytime)).isOraclePPT
+  exact (hq.map_with (by polytime)).isOraclePPT
 
 /-- In the fresh-message `eufCmaGame`, `sameMessageNewTagForger` always loses (`PMF.pure false`)
 because its forgery message `0^n` was previously queried to the signing oracle. -/
@@ -154,11 +183,12 @@ theorem eval_eufCmaGame_randomizedTagMACScheme_sameMessageNewTagForger (n : ℕ)
     Functor.map_map, OracleComp.interpret_map, StateT.run_map, ProbOracleComp.interpret_query,
     ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_bind, PMF.bind_map,
     Function.comp_def]
-  dsimp only [StateT.run, MACScheme.signingOracle]
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+  dsimp only [StateT.run, MACScheme.signingOracle, SignatureScheme.signingOracleOn]
+  simp only [List.length_replicate, beq_self_eq_true, ↓reduceIte, ProbComp.eval_bind,
+    ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
   have hcongr : PMF.bind (ProbComp.eval (BitString.sampleList 1))
       (fun tag : List Bool =>
-        PMF.pure (((List.replicate n false).length == n) &&
+        PMF.pure (true &&
           !([List.replicate n false].contains (List.replicate n false)) &&
           ([!(tag.take 1).headD false].length == 1))) =
       PMF.bind (ProbComp.eval (BitString.sampleList 1)) (fun _ => PMF.pure false) := by
@@ -176,11 +206,12 @@ theorem eval_sufCmaGame_randomizedTagMACScheme_sameMessageNewTagForger (n : ℕ)
     Functor.map_map, OracleComp.interpret_map, StateT.run_map, ProbOracleComp.interpret_query,
     ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_bind, PMF.bind_map,
     Function.comp_def]
-  dsimp only [StateT.run, MACScheme.signingPairOracle]
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+  dsimp only [StateT.run, MACScheme.signingPairOracle, MACScheme.signingPairOracleOn]
+  simp only [List.length_replicate, beq_self_eq_true, ↓reduceIte, ProbComp.eval_bind,
+    ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
   have hcongr : PMF.bind (ProbComp.eval (BitString.sampleList 1))
       (fun tag : List Bool =>
-        PMF.pure (((List.replicate n false).length == n) &&
+        PMF.pure (true &&
           !([(List.replicate n false, tag)].contains
             (List.replicate n false, [!(tag.take 1).headD false])) &&
           ([!(tag.take 1).headD false].length == 1))) =
@@ -203,61 +234,47 @@ theorem succProbability_eufCma_lt_sufCma_sameMessageNewTagForger (n : ℕ) :
     eval_sufCmaGame_randomizedTagMACScheme_sameMessageNewTagForger]
   simp [Game.succProbability]
 
-/-! ### Strong one-time unforgeability (`OneTimeSUFCMA`) -/
+/- ### Strong one-time unforgeability (`OneTimeSUFCMA`) -/
 
 /-- The trivial MAC scheme is not strongly one-time unforgeable. -/
 theorem not_oneTimeSUFCMA_trivialMACScheme :
     ¬ trivialMACScheme.OneTimeSUFCMA :=
   fun h => not_oneTimeEUFCMA_trivialMACScheme h.oneTimeEUFCMA
 
-/-- The one-time oracle answers the first query of `sameMessageNewTagForger`, so in the strong
-one-time game the forger always wins: its pair `(0^n, [!b])` is valid and differs from the recorded
-pair `(0^n, [b])`. -/
+/-- The one-time oracle answers the first query of `sameMessageNewTagForger`, so its one-time
+forgery experiment coincides definitionally with the full-query experiment and the forger always
+wins `sufOneTimeGame`. -/
 theorem eval_sufOneTimeGame_randomizedTagMACScheme_sameMessageNewTagForger (n : ℕ) :
     ProbComp.eval (randomizedTagMACScheme.sufOneTimeGame sameMessageNewTagForger n) =
       PMF.pure true := by
-  simp only [MACScheme.sufOneTimeGame, randomizedTagMACScheme, sameMessageNewTagForger,
-    Functor.map_map, OracleComp.interpret_map, StateT.run_map, ProbOracleComp.interpret_query,
-    ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_bind, PMF.bind_map,
-    Function.comp_def]
-  dsimp only [StateT.run, MACScheme.oneTimeSigningPairOracle]
-  simp only [List.isEmpty_nil, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind,
-    PMF.pure_bind]
-  have hcongr : PMF.bind (ProbComp.eval (BitString.sampleList 1))
-      (fun tag : List Bool =>
-        PMF.pure (((List.replicate n false).length == n) &&
-          !([(List.replicate n false, tag)].contains
-            (List.replicate n false, [!(tag.take 1).headD false])) &&
-          ([!(tag.take 1).headD false].length == 1))) =
-      PMF.bind (ProbComp.eval (BitString.sampleList 1)) (fun _ => PMF.pure true) := by
-    refine PMF.bind_congr_on_support _ _ _ fun tag htag => ?_
-    rw [BitString.eval_sampleList] at htag
-    have hlen : tag.length = 1 := BitString.length_of_mem_support_uniformList htag
-    obtain ⟨b, rfl⟩ := List.length_eq_one_iff.mp hlen
-    cases b <;> simp
-  rw [hcongr, PMF.bind_const]
+  rw [MACScheme.sufOneTimeGame_eq_forgeExperiment,
+    show randomizedTagMACScheme.toForgeExperiment
+        ((Signer.ofSign randomizedTagMACScheme.sign).restrict
+          (·.length == randomizedTagMACScheme.msgLen n)).oneTime freshPair
+        sameMessageNewTagForger n =
+      randomizedTagMACScheme.toForgeExperiment
+        ((Signer.ofSign randomizedTagMACScheme.sign).restrict
+          (·.length == randomizedTagMACScheme.msgLen n)) freshPair sameMessageNewTagForger n
+      from rfl,
+    ← MACScheme.sufCmaGame_eq_forgeExperiment,
+    eval_sufCmaGame_randomizedTagMACScheme_sameMessageNewTagForger]
 
-/-- In the fresh-message one-time game the same forger always loses, because it forges on the
-message it queried. -/
+/-- In the fresh-message one-time game the same single-query forger always loses, by the same
+definitional agreement of its one-time and full-query forgery experiments. -/
 theorem eval_eufOneTimeGame_randomizedTagMACScheme_sameMessageNewTagForger (n : ℕ) :
     ProbComp.eval (randomizedTagMACScheme.eufOneTimeGame sameMessageNewTagForger n) =
       PMF.pure false := by
-  simp only [MACScheme.eufOneTimeGame, randomizedTagMACScheme, sameMessageNewTagForger,
-    Functor.map_map, OracleComp.interpret_map, StateT.run_map, ProbOracleComp.interpret_query,
-    ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_bind, PMF.bind_map,
-    Function.comp_def]
-  dsimp only [StateT.run, MACScheme.oneTimeSigningOracle]
-  simp only [List.isEmpty_nil, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind,
-    PMF.pure_bind]
-  have hcongr : PMF.bind (ProbComp.eval (BitString.sampleList 1))
-      (fun tag : List Bool =>
-        PMF.pure (((List.replicate n false).length == n) &&
-          !([List.replicate n false].contains (List.replicate n false)) &&
-          ([!(tag.take 1).headD false].length == 1))) =
-      PMF.bind (ProbComp.eval (BitString.sampleList 1)) (fun _ => PMF.pure false) := by
-    refine PMF.bind_congr_on_support _ _ _ fun tag _ => ?_
-    simp
-  rw [hcongr, PMF.bind_const]
+  rw [MACScheme.eufOneTimeGame_eq_forgeExperiment,
+    show randomizedTagMACScheme.toForgeExperiment
+        ((Signer.ofSign randomizedTagMACScheme.sign).restrict
+          (·.length == randomizedTagMACScheme.msgLen n)).oneTime freshMessage
+        sameMessageNewTagForger n =
+      randomizedTagMACScheme.toForgeExperiment
+        ((Signer.ofSign randomizedTagMACScheme.sign).restrict
+          (·.length == randomizedTagMACScheme.msgLen n)) freshMessage sameMessageNewTagForger n
+      from rfl,
+    ← MACScheme.eufCmaGame_eq_forgeExperiment,
+    eval_eufCmaGame_randomizedTagMACScheme_sameMessageNewTagForger]
 
 /-- **The randomized-tag scheme is not strongly one-time unforgeable**: one signing query and a
 flipped tag bit forge with probability `1`. -/
@@ -269,7 +286,7 @@ theorem not_oneTimeSUFCMA_randomizedTagMACScheme :
     Game.succProbability, PMF.pure_apply, ite_true, ENNReal.toNNReal_one] at hneg
   exact not_negligible_const one_ne_zero hneg
 
-/-! ### Schedule reindexing (`MACScheme.reindex`) -/
+/- ### Schedule reindexing (`MACScheme.reindex`) -/
 
 /-- Doubling schedule `2 * n` is computable in plain polynomial time in unary. -/
 theorem computableInPolyTime_double :
@@ -292,8 +309,202 @@ example : doubleEchoPrfMAC.verify [false, true] [true, false] [true, false] = tr
 example : GeneratorReindex.parameter (fun k => 2 * k) 10 = 5 := by
   simpa using GeneratorReindex.parameter_apply_of_strictMono strictMono_double 5
 
-example {family : List Bool → List Bool → List Bool} (hprf : PseudorandomFunction family) :
-    ((prfMAC family hprf.polyTime).reindex (fun n => 2 * n) computableInPolyTime_double).SUFCMA :=
-  hprf.sufCma_prfMAC.reindex computableInPolyTime_double strictMono_double
+/- ### Two-channel logging and signing oracle (`macChannelLogHandlerOn`) -/
+
+private def twoChannelValid : ℕ → List Bool → Bool :=
+  fun n msg => msg.length == n
+
+private def twoChannelClient :
+    ℕ → List Bool → WordOracleComp Bool (List (List Bool)) :=
+  fun n _ => do
+    let t0 ← List.take n <$> ProbOracleComp.query (false, List.replicate n true)
+    let bad ← List.take n <$> ProbOracleComp.query (true, [false])
+    let t1 ← List.take n <$> ProbOracleComp.query (true, List.replicate n false)
+    pure [t0, bad, t1]
+
+private def twoChannelOracle : Bool × List Bool → List Bool :=
+  fun ⟨ch, msg⟩ => List.replicate msg.length ch
+
+private theorem isQueryBounded_twoChannelClient (n : ℕ) (aux : List Bool) :
+    (twoChannelClient n aux).IsQueryBounded 3 := by
+  have hq (req : Bool × List Bool) :
+      ((List.take n <$> ProbOracleComp.query req : WordOracleComp Bool (List Bool))).IsQueryBounded
+        1 :=
+    (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query req)
+  unfold twoChannelClient
+  rw [show (3 : ℕ) = 1 + (1 + (1 + 0)) from rfl]
+  exact (hq _).bind fun _ => (hq _).bind fun _ => (hq _).bind fun _ =>
+    OracleComp.IsCostBounded.pure _ 0
+
+theorem isQueryBounded_run_twoChannelClient (n : ℕ) (aux : List Bool) :
+    ((OracleComp.interpret
+      (OracleComp.sumHandler
+        (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+        (macChannelLogHandlerOn twoChannelValid id id n))
+      (twoChannelClient n aux)).run []).IsQueryBounded 3 :=
+  ProbOracleComp.IsCostBounded.run_interpret
+    (isQueryBounded_macChannelLogHandlerOn twoChannelValid id id n)
+    (isQueryBounded_twoChannelClient n aux) []
+
+theorem isQueryBounded_run_twoChannelRejected :
+    ((OracleComp.interpret
+      (OracleComp.sumHandler
+        (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+        (macChannelLogHandlerOn twoChannelValid id id 2))
+      (ProbOracleComp.query (true, [false]) : WordOracleComp Bool (List Bool))).run
+      []).IsQueryBounded 0 := by
+  simp only [ProbOracleComp.interpret_query, StateT.run, macChannelLogHandlerOn, twoChannelValid]
+  exact OracleComp.IsCostBounded.pure _ 0
+
+theorem isQueryBounded_run_twoChannelClient_two :
+    ((OracleComp.interpret
+      (OracleComp.sumHandler
+        (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+        (macChannelLogHandlerOn twoChannelValid id id 2))
+      (twoChannelClient 2 [])).run []).IsQueryBounded 2 := by
+  have h1 : ∀ req s,
+      ((macChannelLogHandlerOn twoChannelValid id id 2 req).run s :
+        WordOracleComp Bool (List Bool × List (Bool × List Bool))).IsQueryBounded 1 :=
+    isQueryBounded_macChannelLogHandlerOn twoChannelValid id id 2
+  have hrej : ∀ s,
+      ((macChannelLogHandlerOn twoChannelValid id id 2 (true, [false])).run s :
+        WordOracleComp Bool (List Bool × List (Bool × List Bool))).IsQueryBounded 0 := fun s => by
+    dsimp only [StateT.run, macChannelLogHandlerOn]
+    rw [ite_eq_right (by decide : twoChannelValid 2 [false] ≠ true)]
+    exact OracleComp.IsCostBounded.pure _ 0
+  simp only [twoChannelClient, bind_assoc, map_eq_bind_pure_comp, Function.comp_def, pure_bind,
+    OracleComp.interpret_bind, OracleComp.interpret_pure, ProbOracleComp.interpret_query,
+    StateT.run_bind, StateT.run_pure]
+  rw [show (2 : ℕ) = 1 + (0 + (1 + 0)) from rfl]
+  refine (h1 (false, [true, true]) []).bind fun _ => ?_
+  refine (hrej _).bind fun _ => ?_
+  refine (h1 (true, [false, false]) _).bind fun _ => ?_
+  exact OracleComp.IsCostBounded.pure _ 0
+
+private theorem isOraclePPT_twoChannelClient :
+    IsOraclePPT (encList encBits) twoChannelClient := by
+  ppt [twoChannelClient]
+
+theorem isOraclePPTOn_run_twoChannelClient :
+    IsOraclePPTOn (encProd encUnary encBits)
+      (encProd (encList encBits) (encList (encProd encBool encBits)))
+      (fun caller : ℕ × List Bool =>
+        (OracleComp.interpret
+          (OracleComp.sumHandler
+            (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+            (macChannelLogHandlerOn twoChannelValid id id caller.1))
+          (twoChannelClient caller.1 caller.2)).run []) := by
+  refine isOraclePPTOn_run_macChannelLogHandlerOn (by polytime [twoChannelValid])
+    ComputableInPolyTime.id' encBool ComputableInPolyTime.id'
+    isOraclePPT_twoChannelClient ComputableInPolyTime.id'
+
+theorem eval_run_twoChannelClient_two :
+    ProbComp.eval (OracleComp.interpret
+      (OracleComp.sumHandler ProbComp.unifFin (fun request => pure (twoChannelOracle request)))
+      ((OracleComp.interpret
+        (OracleComp.sumHandler
+          (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+          (macChannelLogHandlerOn twoChannelValid id id 2))
+        (twoChannelClient 2 [])).run [])) =
+    PMF.pure ([[false, false], [], [true, true]],
+      [(true, [false, false]), (false, [true, true])]) := by
+  rw [eval_run_macChannelLogHandlerOn id 2 twoChannelOracle
+    (fun request hv => by
+      simp only [twoChannelOracle, List.length_replicate]
+      simp only [twoChannelValid, beq_iff_eq] at hv
+      exact hv.le)
+    (twoChannelClient 2 []) []]
+  unfold twoChannelClient
+  simp only [List.reduceReplicate, bind_pure_comp, Functor.map_map, bind_map_left,
+    OracleComp.interpret_bind, ProbOracleComp.interpret_query, OracleComp.interpret_map,
+    StateT.run_bind, StateT.run_map, ProbComp.eval_bind, ProbComp.eval_map]
+  dsimp [StateT.run, Bind.bind, StateT.bind, Functor.map, StateT.map,
+    macChannelSigningOracleOn, twoChannelValid, twoChannelOracle]
+  simp [pmf_norm]
 
 end CslibFrontierTests.Crypto.MAC
+
+end
+
+section
+
+/-
+# Fresh-message verification-game tests
+
+Check the distinction between the verifier's reply and win credit in the finite game of
+Boneh–Shoup Exercise 6.7. The fixture signs with tag `0`, also accepts tag `1`, and rejects tag `2`.
+-/
+
+namespace CslibFrontierTests.Crypto.MACFreshMessage
+
+open Cslib Cslib.Crypto
+
+private def signer : Signer Unit Bool (Fin 3) :=
+  Signer.ofSign fun () _ => pure 0
+
+private def verify : Unit → Unit → Bool → Fin 3 → Bool :=
+  fun () () _ tag => tag != 2
+
+theorem alternateTagOnSignedMessage :
+    vqOracleWithFreshness signer verify freshMessage () () (.inr (false, 1))
+      ⟨[(false, 0)], false⟩ = pure (true, ⟨[(false, 0)], false⟩) := by
+  rfl
+
+private def signThenVerify (msg : Bool) (tag : Fin 3) :
+    Unit → ProbOracleComp (forgeVqSpec Bool (Fin 3)) Unit := fun () => do
+  let _ ← ProbOracleComp.query (.inl false)
+  let _ ← ProbOracleComp.query (.inr (msg, tag))
+  return ()
+
+theorem alternateTagCountsOnlyWithPairFreshness :
+    (vqForgeExperimentWithFreshness (pure ((), ())) signer verify freshMessage
+      (signThenVerify false 1)).eval = PMF.pure false ∧
+    (vqForgeExperiment (pure ((), ())) signer verify (signThenVerify false 1)).eval =
+      PMF.pure true := by
+  simp only [vqForgeExperimentWithFreshness, pmf_norm, ProbOracleComp.eval_runState]
+  simp [signThenVerify, signer, verify, vqOracleWithFreshness, Signer.ofSign, freshMessage,
+    freshPair, runWith_norm, pmf_norm]
+
+theorem freshMessageNeedsValidTag :
+    (vqForgeExperimentWithFreshness (pure ((), ())) signer verify freshMessage
+      (signThenVerify true 1)).eval = PMF.pure true ∧
+    (vqForgeExperimentWithFreshness (pure ((), ())) signer verify freshMessage
+      (signThenVerify true 2)).eval = PMF.pure false := by
+  simp only [vqForgeExperimentWithFreshness, pmf_norm, ProbOracleComp.eval_runState]
+  simp [signThenVerify, signer, verify, vqOracleWithFreshness, Signer.ofSign, freshMessage,
+    runWith_norm, pmf_norm]
+
+theorem freshnessUsesLogAtVerification :
+    (vqForgeExperimentWithFreshness (pure ((), ())) signer verify freshMessage (fun () => do
+      let _ ← ProbOracleComp.query (.inr (true, 1))
+      let _ ← ProbOracleComp.query (.inl true)
+      return ())).eval = PMF.pure true := by
+  simp only [vqForgeExperimentWithFreshness, pmf_norm, ProbOracleComp.eval_runState]
+  simp [signer, verify, vqOracleWithFreshness, Signer.ofSign, freshMessage, runWith_norm, pmf_norm]
+
+theorem uniqueTagWinLawsAgree (A : Unit → ProbOracleComp (forgeVqSpec Bool Bool) Unit) :
+    (vqForgeExperiment (pure ((), ())) (Signer.ofSign fun () m => pure m)
+      (fun () () m tag => m == tag) A).eval =
+    (vqForgeExperimentWithFreshness (pure ((), ())) (Signer.ofSign fun () m => pure m)
+      (fun () () m tag => m == tag) freshMessage A).eval := by
+  apply eval_vqForgeExperiment_eq_freshMessage_of_unique
+  intro keys _ msg tag hvalid log program hprogram reply hreply
+  simp only [Signer.ofSign, Option.some.injEq] at hprogram
+  subst program
+  simp_all [pmf_norm]
+
+/-- There can be several valid tags on refused messages and invalid replies on other messages.
+Neither affects agreement between the freshness policies. -/
+theorem refusedValidMessageWinLawsAgree
+    (A : Unit → ProbOracleComp (forgeVqSpec Bool Bool) Unit) :
+    let policy : Signer Unit Bool Bool := fun () _ msg => if msg then none else some (pure false)
+    let verifier : Unit → Unit → Bool → Bool → Bool := fun () () msg _ => msg
+    (vqForgeExperiment (pure ((), ())) policy verifier A).eval =
+      (vqForgeExperimentWithFreshness (pure ((), ())) policy verifier freshMessage A).eval := by
+  apply eval_vqForgeExperiment_eq_freshMessage_of_unique
+  intro keys _ msg tag hvalid log program hprogram reply hreply
+  cases msg <;> simp_all
+
+end CslibFrontierTests.Crypto.MACFreshMessage
+
+end

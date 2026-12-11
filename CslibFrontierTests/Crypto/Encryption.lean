@@ -36,11 +36,11 @@ def adversary : Adversary where
   choose _ pk := pure ((pk.headD false, !(pk.headD false)), pk)
   guess _ state ciphertext := pure (ciphertext.headD false ^^ state.headD false)
 
-theorem keyGen_ppt : IsPPTOn encUnary (encPair encBits encBits) keyGen := by
+theorem keyGen_ppt : IsPPTOn encUnary (encProd encBits encBits) keyGen := by
   unfold keyGen
   ppt
 
-theorem encrypt_ppt : IsPPTOn (encPair encUnary (encPair encBits encBool)) encBits
+theorem encrypt_ppt : IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
     (fun p => encrypt p.1 p.2.1 p.2.2) := by
   unfold encrypt
   ppt
@@ -49,7 +49,7 @@ theorem adversary_ppt : adversary.IsPPT := by
   constructor <;> dsimp only [adversary] <;> ppt
 
 -- Both stages, all saved state, and both possible experiment selectors are charged.
-example : IsPPTOn (encPair encUnary encBool) encBool
+example : IsPPTOn (encProd encUnary encBool) encBool
     (fun p => game keyGen encrypt adversary p.2 p.1) :=
   isPPTOn_game keyGen_ppt encrypt_ppt adversary_ppt (by fun_prop) (by fun_prop)
 

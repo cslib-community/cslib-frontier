@@ -36,8 +36,12 @@ are translated likewise (`Formula.mapOp`), keeping their function, size, leaves 
   computes the same function along a meaning-preserving map.
 * `Cslib.Circuits.Circuit.size_mapOp`, `Cslib.Circuits.Circuit.depth_mapOp`: size and depth are
   kept.
+* `Cslib.Circuits.Program.wireSupport_mapOp`: translating operation symbols keeps wire supports.
 * `Cslib.Circuits.Circuit.mapOp_id`, `Cslib.Circuits.Circuit.mapOp_comp`: translation is
   functorial.
+* `Cslib.Circuits.Program.lines_mapOp`: the lines of a translated program are the translated lines.
+* `Cslib.Circuits.Program.cost_mapOp`, `Cslib.Circuits.Circuit.depthWith_mapOp`: under weights
+  `cost`, the translation costs and is as deep as the original under `cost ∘ φ`.
 * `Cslib.Circuits.Formula.eval_mapOp`, `Cslib.Circuits.Formula.depthWith_mapOp`: a translated
   formula computes the same function, with depth measured by the costs of the images.
 -/
@@ -92,6 +96,20 @@ variable {φ}
 @[simp] theorem Circuit.mapOp_outputs (c : Circuit σ n m) : (c.mapOp φ).outputs = c.outputs :=
   rfl
 
+/-- The line of a translated program at a gate is the translation of the program's line there. -/
+@[simp] theorem Program.lines_mapOp (p : Program σ n g) (k : Fin g) :
+    (p.mapOp φ).lines k = (p.lines k).mapOp φ := by
+  induction p with
+  | empty => exact k.elim0
+  | gate p line ih =>
+    induction k using Fin.lastCases with
+    | last =>
+      rw [mapOp_gate, lines_gate_last, lines_gate_last]
+      rfl
+    | cast k =>
+      rw [mapOp_gate, lines_gate_castSucc, lines_gate_castSucc, ih]
+      rfl
+
 /-- Translating operation symbols preserves every fan-in bound. -/
 @[simp] theorem Program.fanInAtMost_mapOp (p : Program σ n g) (r : ℕ) :
     (p.mapOp φ).FanInAtMost r ↔ p.FanInAtMost r := by
@@ -145,14 +163,18 @@ theorem Circuit.mapOp_comp (ψ : τ.Hom υ) (c : Circuit σ n m) :
 @[simp] theorem Circuit.size_mapOp (c : Circuit σ n m) : (c.mapOp φ).size = c.size :=
   rfl
 
+/-- Reindexing along `Fin.cast` keeps a supremum. -/
+private theorem sup_cast {α : Type*} [SemilatticeSup α] [OrderBot α] {k l : ℕ}
+    (h : k = l) (f : Fin l → α) :
+    (Finset.univ.sup fun a : Fin k => f (Fin.cast h a)) = Finset.univ.sup f := by
+  subst h
+  rfl
+
 /-- A translated line has the same depth. -/
 theorem Line.depth_mapOp (line : Line σ n g) (depths : Wire n g → ℕ) :
-    (line.mapOp φ).depth depths = line.depth depths :=
-  le_antisymm
-    ((Line.depth_le_add_one_iff _ _).2 fun _ => (line.depth_le_add_one_iff depths).1 le_rfl _)
-    ((Line.depth_le_add_one_iff _ _).2 fun a => by
-      simpa using ((line.mapOp φ).depth_le_add_one_iff depths).1 le_rfl
-        (Fin.cast (φ.arity_eq line.op).symm a))
+    (line.mapOp φ).depth depths = line.depth depths := by
+  simp only [Line.depth, Fin.foldl_max_eq_max_sup, Nat.zero_max, Line.mapOp_op, Line.mapOp_wires]
+  exact congrArg Nat.succ (sup_cast (φ.arity_eq line.op) fun a => depths (line.wires a))
 
 /-- The translated program has the same gate depths. -/
 theorem Program.depths_mapOp (p : Program σ n g) : (p.mapOp φ).depths = p.depths :=
@@ -181,6 +203,54 @@ theorem Circuit.Computes.mapOp [φ.Preserves I J] {c : Circuit σ n m}
     {f : (Fin n → U) → Fin m → U} (hc : c.Computes I f) : (c.mapOp φ).Computes J f :=
   fun x => (Circuit.eval_mapOp c x).trans (hc x)
 
+/-- The support interpretation depends only on the arities of the operations. -/
+private instance Signature.Hom.preserves_supportInterpretation (φ : σ.Hom τ) (n : ℕ) :
+    φ.Preserves (supportInterpretation σ n) (supportInterpretation τ n) where
+  interpret_eq op x := by
+    simp only [supportInterpretation, ← Finset.sup_eq_biUnion]
+    exact sup_cast (φ.arity_eq op) x
+
+/-- Relabeling operations leaves the original inputs supporting each wire unchanged. -/
+theorem Program.wireSupport_mapOp (p : Program σ n g) (w : Wire n g) :
+    (p.mapOp φ).wireSupport w = p.wireSupport w := by
+  cases w with
+  | input => rfl
+  | gate k => exact congrFun (p.eval_mapOp (φ := φ) (I := supportInterpretation σ n)
+      (J := supportInterpretation τ n) (fun i => {i})) k
+
+/-! ### Costs and weighted depths -/
+
+/-- Reindexing along `Fin.cast` keeps a sum. -/
+private theorem sum_cast {k l : ℕ} (h : k = l) (f : Fin l → ℕ) :
+    ∑ a : Fin k, f (Fin.cast h a) = ∑ j, f j := by
+  subst h
+  rfl
+
+/-- The translated program costs, under `cost`, what the program costs under `cost ∘ φ`. -/
+theorem Program.cost_mapOp (p : Program σ n g) (cost : τ.Op → ℕ) :
+    (p.mapOp φ).cost cost = p.cost (cost ∘ φ) :=
+  p.cost_mapLines (f := Line.mapOp φ) (cost := cost ∘ φ) (cost' := cost) fun _ => rfl
+
+/-- The depth interpretation of `cost` is preserved along `φ` from that of `cost ∘ φ`. -/
+instance Signature.Hom.preserves_depthInterpretation (cost : τ.Op → ℕ) :
+    φ.Preserves (depthInterpretation (cost ∘ φ)) (depthInterpretation cost) where
+  interpret_eq op x := by
+    simp only [depthInterpretation, Fin.foldl_max_eq_max_sup, Function.comp_apply]
+    congr 2
+    exact sup_cast (φ.arity_eq op) x
+
+/-- The translated program has, under `cost`, the gate depths of the program under `cost ∘ φ`. -/
+theorem Program.depthsWith_mapOp (p : Program σ n g) (cost : τ.Op → ℕ) :
+    (p.mapOp φ).depthsWith cost = p.depthsWith (cost ∘ φ) :=
+  by unfold Program.depthsWith; exact p.eval_mapOp (fun _ => 0)
+
+/-- The translated circuit has, under `cost`, the depth of the circuit under `cost ∘ φ`. -/
+@[simp] theorem Circuit.depthWith_mapOp (c : Circuit σ n m) (cost : τ.Op → ℕ) :
+    (c.mapOp φ).depthWith cost = c.depthWith (cost ∘ φ) :=
+  congrArg (fun d =>
+      Fin.foldl m (fun depth k => max depth (Wire.elim (fun _ => 0) d (c.outputs k))) 0)
+    (c.program.depthsWith_mapOp cost)
+
 /-! ### Formulas -/
 
 variable (φ) in
@@ -199,18 +269,6 @@ arguments. -/
 @[simp] theorem Formula.mapOp_gate (op : σ.Op) (args : Fin (σ.Arity op) → Formula σ n) :
     (Formula.gate op args).mapOp φ =
       .gate (φ op) fun a => (args (Fin.cast (φ.arity_eq op) a)).mapOp φ :=
-  rfl
-
-/-- Reindexing along `Fin.cast` keeps a sum. -/
-private theorem sum_cast {k l : ℕ} (h : k = l) (f : Fin l → ℕ) :
-    ∑ a : Fin k, f (Fin.cast h a) = ∑ j, f j := by
-  subst h
-  rfl
-
-/-- Reindexing along `Fin.cast` keeps a supremum. -/
-private theorem sup_cast {k l : ℕ} (h : k = l) (f : Fin l → ℕ) :
-    (Finset.univ.sup fun a : Fin k => f (Fin.cast h a)) = Finset.univ.sup f := by
-  subst h
   rfl
 
 /-- The translated formula has the same depth when `φ op` costs what `op` does. -/

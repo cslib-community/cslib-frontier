@@ -12,8 +12,10 @@ public import Mathlib.Algebra.BigOperators.Expect
 public import Mathlib.Analysis.SpecialFunctions.Exp
 import CslibFrontier.Probability.BoundedDifferences
 import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.EventCalculus
+import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Probability.PMF.UniformBridge
+import CslibFrontier.Probability.PMF.Union
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -32,10 +34,18 @@ statements.
 * `Cslib.Probability.PMF.pi_sum_le_mean_sub`: lower-tail concentration of bounded scores.
 * `Cslib.Probability.PMF.pi_sum_ge_mean_add`: the corresponding upper-tail bound.
 * `Cslib.Probability.PMF.pi_sum_abs_sub_mean_ge`: the two-sided bound.
+* `Cslib.Probability.PMF.pi_sum_le_mean_sub_card_mul`,
+  `Cslib.Probability.PMF.pi_sum_ge_mean_add_card_mul` and
+  `Cslib.Probability.PMF.pi_sum_abs_sub_mean_ge_card_mul`: the three bounds for `[0, 1]`-valued
+  scores at deviation `card ι * γ`, with the exponent `-2 card ι γ²` already normalized.
 * `Cslib.Probability.PMF.pi_abs_sum_div_sub_sum_mul_ge_le`: the two-sided bound for the
   empirical average of a `[-1, 1]`-valued function at independent samples of any distribution.
 * `Cslib.Probability.PMF.uniform_abs_sum_div_sub_expect_ge_le`: its special case at independent
   uniform points.
+* `Cslib.Probability.PMF.iid_bool_count_far_le`: two-sided finite Hoeffding bound for the count of
+  `true` draws in `N` i.i.d. Boolean trials.
+* `Cslib.Probability.PMF.pi_iid_freq_hoeffding_union`: simultaneous two-sided finite Hoeffding
+  union bound for empirical frequencies across a finite family of independent i.i.d. trials.
 
 ## References
 
@@ -50,7 +60,7 @@ Adapted from Probability/Concentration.lean on the cslib `crypto` branch at
 
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Probability.PMF
 
@@ -92,22 +102,8 @@ private theorem sum_pi_mul_sum_clampScore_eq [DecidableEq ι]
     ∑ y, (pi p y).toReal * ∑ i, clampScore p score i (y i) =
       ∑ i, ∑ a, (p i a).toReal * score i a := by
   rw [sum_pi_mul_sum]
-  refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun a _ => ?_
-  dsimp only [clampScore]
-  split_ifs with ha
-  · rfl
-  · rw [((p i).apply_eq_zero_iff a).mpr ha, ENNReal.toReal_zero, zero_mul, zero_mul]
-
-omit [Fintype ι] [∀ i, Fintype (α i)] in
-private theorem toOuterMeasure_congr_on_support {β : Type*} (q : PMF β) {s t : Set β}
-    (h : ∀ outcome ∈ q.support, outcome ∈ s ↔ outcome ∈ t) :
-    q.toOuterMeasure s = q.toOuterMeasure t := by
-  classical
-  rw [PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply]
-  refine tsum_congr fun outcome => ?_
-  by_cases ho : outcome ∈ q.support
-  · simp only [Set.indicator_apply, h outcome ho]
-  · simp [Set.indicator_apply, (q.apply_eq_zero_iff outcome).mpr ho]
+  exact Finset.sum_congr rfl fun i _ =>
+    sum_toReal_mul_congr_support (p i) fun a ha => ite_eq_left ha
 
 private theorem toOuterMeasure_pi_clampScore_eq [DecidableEq ι]
     (p : ∀ i, PMF (α i)) (score : ∀ i, α i → ℝ) (P : ℝ → ℝ → Prop) :
@@ -125,33 +121,43 @@ private theorem sum_const_sq_eq (bound : ℝ) :
     (∑ _i : ι, bound ^ 2) = Fintype.card ι * bound ^ 2 := by
   rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
 
-/-- The sum of independent bounded scores falls below its mean only with exponentially small
-probability. The scores and their means are finite sums; all probabilities are ordinary PMFs. -/
-theorem pi_sum_le_mean_sub (p : ∀ i, PMF (α i)) (score : ∀ i, α i → ℝ)
-    {bound ε : ℝ} (hbound : 0 ≤ bound)
+omit [∀ i, Fintype (α i)] in
+private theorem sum_const_sq_pos [Nonempty ι] {bound : ℝ} (hbound : 0 < bound) :
+    0 < ∑ _i : ι, bound ^ 2 := by
+  rw [sum_const_sq_eq]
+  positivity
+
+/-- The sum of independent bounded scores over a nonempty index type falls below its mean only with
+exponentially small probability. The scores and their means are finite sums; all probabilities are
+ordinary PMFs, and `0 < bound` ensures the Hoeffding denominator is strictly positive. -/
+theorem pi_sum_le_mean_sub [Nonempty ι] (p : ∀ i, PMF (α i)) (score : ∀ i, α i → ℝ)
+    {bound ε : ℝ} (hbound : 0 < bound)
     (hscore : ∀ i a, a ∈ (p i).support → score i a ∈ Set.Icc 0 bound) (hε : 0 ≤ ε) :
     ((pi p).toOuterMeasure {outcome |
       ∑ i, score i (outcome i) ≤ (∑ i, ∑ a, (p i a).toReal * score i a) - ε}).toReal ≤
         Real.exp (-2 * ε ^ 2 / (Fintype.card ι * bound ^ 2)) := by
   classical
   rw [toOuterMeasure_pi_clampScore_eq p score (fun s m => s ≤ m - ε), ← sum_const_sq_eq]
-  exact (hasBoundedDifferences_clampScore p score hbound hscore).pi_le_mean_sub p hε
+  exact (hasBoundedDifferences_clampScore p score hbound.le hscore).pi_le_mean_sub p
+    (sum_const_sq_pos hbound) hε
 
 /-- The upper-tail counterpart of `pi_sum_le_mean_sub`, obtained by clamping scores outside the
 support and applying `HasBoundedDifferences.pi_ge_mean_add`. -/
-theorem pi_sum_ge_mean_add (p : ∀ i, PMF (α i)) (score : ∀ i, α i → ℝ)
-    {bound ε : ℝ} (hbound : 0 ≤ bound)
+theorem pi_sum_ge_mean_add [Nonempty ι] (p : ∀ i, PMF (α i)) (score : ∀ i, α i → ℝ)
+    {bound ε : ℝ} (hbound : 0 < bound)
     (hscore : ∀ i a, a ∈ (p i).support → score i a ∈ Set.Icc 0 bound) (hε : 0 ≤ ε) :
     ((pi p).toOuterMeasure {outcome |
       (∑ i, ∑ a, (p i a).toReal * score i a) + ε ≤ ∑ i, score i (outcome i)}).toReal ≤
         Real.exp (-2 * ε ^ 2 / (Fintype.card ι * bound ^ 2)) := by
   classical
   rw [toOuterMeasure_pi_clampScore_eq p score (fun s m => m + ε ≤ s), ← sum_const_sq_eq]
-  exact (hasBoundedDifferences_clampScore p score hbound hscore).pi_ge_mean_add p hε
+  exact (hasBoundedDifferences_clampScore p score hbound.le hscore).pi_ge_mean_add p
+    (sum_const_sq_pos hbound) hε
 
-/-- The two-sided finite Hoeffding bound, with an explicit factor of two for the two tails. -/
-theorem pi_sum_abs_sub_mean_ge (p : ∀ i, PMF (α i)) (score : ∀ i, α i → ℝ)
-    {bound ε : ℝ} (hbound : 0 ≤ bound)
+/-- The two-sided finite Hoeffding bound on a nonempty index set `[Nonempty ι]` with positive score
+bound `0 < bound`, with an explicit factor of two for the two tails. -/
+theorem pi_sum_abs_sub_mean_ge [Nonempty ι] (p : ∀ i, PMF (α i)) (score : ∀ i, α i → ℝ)
+    {bound ε : ℝ} (hbound : 0 < bound)
     (hscore : ∀ i a, a ∈ (p i).support → score i a ∈ Set.Icc 0 bound) (hε : 0 ≤ ε) :
     ((pi p).toOuterMeasure {outcome |
       ε ≤ |(∑ i, score i (outcome i)) - ∑ i, ∑ a, (p i a).toReal * score i a|}).toReal ≤
@@ -160,28 +166,73 @@ theorem pi_sum_abs_sub_mean_ge (p : ∀ i, PMF (α i)) (score : ∀ i, α i → 
     (fun outcome => ∑ i, score i (outcome i)) (∑ i, ∑ a, (p i a).toReal * score i a) ε,
     pi_sum_ge_mean_add p score hbound hscore hε, pi_sum_le_mean_sub p score hbound hscore hε]
 
+omit [∀ i, Fintype (α i)] in
+/-- The Hoeffding exponent at `bound = 1` and deviation `card ι * γ`, in normalized form. -/
+private theorem hoeffding_exponent_card_mul [Nonempty ι] (γ : ℝ) :
+    -2 * ((Fintype.card ι : ℝ) * γ) ^ 2 / (Fintype.card ι * 1 ^ 2) =
+      -2 * Fintype.card ι * γ ^ 2 := by
+  have h : (Fintype.card ι : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+  field_simp
+
+/-- `pi_sum_le_mean_sub` for `[0, 1]`-valued scores and deviation `card ι * γ`, with the exponent
+in normalized form: the sum falls `card ι * γ` below its mean with probability at most
+`exp (-2 card ι γ²)`. -/
+theorem pi_sum_le_mean_sub_card_mul (p : ∀ i, PMF (α i)) (score : ∀ i, α i → ℝ)
+    (hscore : ∀ i a, a ∈ (p i).support → score i a ∈ Set.Icc 0 1) {γ : ℝ} (hγ : 0 ≤ γ) :
+    ((pi p).toOuterMeasure {outcome | ∑ i, score i (outcome i) ≤
+      (∑ i, ∑ a, (p i a).toReal * score i a) - Fintype.card ι * γ}).toReal ≤
+        Real.exp (-2 * Fintype.card ι * γ ^ 2) := by
+  rcases isEmpty_or_nonempty ι with hι | hι
+  · simp only [Fintype.card_eq_zero, Nat.cast_zero, mul_zero, zero_mul, Real.exp_zero]
+    exact (ENNReal.toReal_mono ENNReal.one_ne_top (toOuterMeasure_le_one _ _)).trans_eq
+      ENNReal.toReal_one
+  rw [← hoeffding_exponent_card_mul]
+  exact pi_sum_le_mean_sub p score zero_lt_one hscore (by positivity)
+
+/-- `pi_sum_ge_mean_add` for `[0, 1]`-valued scores and deviation `card ι * γ`, with the exponent
+in normalized form. -/
+theorem pi_sum_ge_mean_add_card_mul (p : ∀ i, PMF (α i)) (score : ∀ i, α i → ℝ)
+    (hscore : ∀ i a, a ∈ (p i).support → score i a ∈ Set.Icc 0 1) {γ : ℝ} (hγ : 0 ≤ γ) :
+    ((pi p).toOuterMeasure {outcome | (∑ i, ∑ a, (p i a).toReal * score i a) +
+      Fintype.card ι * γ ≤ ∑ i, score i (outcome i)}).toReal ≤
+        Real.exp (-2 * Fintype.card ι * γ ^ 2) := by
+  rcases isEmpty_or_nonempty ι with hι | hι
+  · simp only [Fintype.card_eq_zero, Nat.cast_zero, mul_zero, zero_mul, Real.exp_zero]
+    exact (ENNReal.toReal_mono ENNReal.one_ne_top (toOuterMeasure_le_one _ _)).trans_eq
+      ENNReal.toReal_one
+  rw [← hoeffding_exponent_card_mul]
+  exact pi_sum_ge_mean_add p score zero_lt_one hscore (by positivity)
+
+/-- `pi_sum_abs_sub_mean_ge` for `[0, 1]`-valued scores and deviation `card ι * γ`, with the
+exponent in normalized form: the sum is `card ι * γ` away from its mean with probability at most
+`2 exp (-2 card ι γ²)`. -/
+theorem pi_sum_abs_sub_mean_ge_card_mul (p : ∀ i, PMF (α i)) (score : ∀ i, α i → ℝ)
+    (hscore : ∀ i a, a ∈ (p i).support → score i a ∈ Set.Icc 0 1) {γ : ℝ} (hγ : 0 ≤ γ) :
+    ((pi p).toOuterMeasure {outcome | Fintype.card ι * γ ≤
+      |(∑ i, score i (outcome i)) - ∑ i, ∑ a, (p i a).toReal * score i a|}).toReal ≤
+        2 * Real.exp (-2 * Fintype.card ι * γ ^ 2) := by
+  rcases isEmpty_or_nonempty ι with hι | hι
+  · simp only [Fintype.card_eq_zero, Nat.cast_zero, mul_zero, zero_mul, Real.exp_zero, mul_one]
+    exact (ENNReal.toReal_mono ENNReal.one_ne_top (toOuterMeasure_le_one _ _)).trans (by norm_num)
+  rw [← hoeffding_exponent_card_mul]
+  exact pi_sum_abs_sub_mean_ge p score zero_lt_one hscore (by positivity)
+
 section Average
 
 open Finset
 open scoped BigOperators
 
 /-- **Hoeffding's inequality for an empirical average** under any distribution: the average of a
-function with values in `[-1, 1]` at `m` independent samples of `p` is off from its mean by at
+function with values in `[-1, 1]` at `m > 0` independent samples of `p` is off from its mean by at
 least `γ` with probability at most `2 exp (-m γ² / 2)`. -/
-theorem pi_abs_sum_div_sub_sum_mul_ge_le {m : ℕ} {α : Type*} [Fintype α] (p : PMF α)
+theorem pi_abs_sum_div_sub_sum_mul_ge_le {m : ℕ} (hm : 0 < m) {α : Type*} [Fintype α] (p : PMF α)
     (s : α → ℝ) (hs : ∀ a, |s a| ≤ 1) {γ : ℝ} (hγ : 0 ≤ γ) :
     (pi fun _ : Fin m => p).toOuterMeasure
       {ω | γ ≤ |(∑ j, s (ω j)) / m - ∑ a, (p a).toReal * s a|} ≤
         ENNReal.ofReal (2 * Real.exp (-(m * γ ^ 2) / 2)) := by
-  rcases Nat.eq_zero_or_pos m with rfl | hm
-  · -- without samples, the bound is at least one
-    refine (PMF.toOuterMeasure_le_one _ _).trans ?_
-    rw [← ENNReal.ofReal_one]
-    refine ENNReal.ofReal_le_ofReal ?_
-    simp only [CharP.cast_eq_zero, zero_mul, neg_zero, zero_div, Real.exp_zero, mul_one]
-    norm_num
   rw [ENNReal.le_ofReal_iff_toReal_le (toOuterMeasure_ne_top _ _) (by positivity)]
   set μ := ∑ a, (p a).toReal * s a
+  have : Nonempty (Fin m) := Fin.pos_iff_nonempty.mp hm
   have h := pi_sum_abs_sub_mean_ge (fun _ : Fin m => p)
     (fun _ a => 1 + s a) (bound := 2) (ε := m * γ) (by norm_num)
     (fun _ a _ => ⟨by linarith [(abs_le.1 (hs a)).1], by linarith [(abs_le.1 (hs a)).2]⟩)
@@ -205,19 +256,80 @@ theorem pi_abs_sum_div_sub_sum_mul_ge_le {m : ℕ} {α : Type*} [Fintype α] (p 
   field_simp
 
 /-- **Hoeffding's inequality for an empirical average**: the average of a function with values in
-`[-1, 1]` at `m` independent uniform points is off from its mean by at least `γ` with
+`[-1, 1]` at `m > 0` independent uniform points is off from its mean by at least `γ` with
 probability at most `2 exp (-m γ² / 2)`. This is `pi_abs_sum_div_sub_sum_mul_ge_le` for the
 uniform distribution. -/
-theorem uniform_abs_sum_div_sub_expect_ge_le {m : ℕ} {α : Type*} [Fintype α] [Nonempty α]
-    (s : α → ℝ) (hs : ∀ a, |s a| ≤ 1) {γ : ℝ} (hγ : 0 ≤ γ) :
+theorem uniform_abs_sum_div_sub_expect_ge_le {m : ℕ} (hm : 0 < m) {α : Type*} [Fintype α]
+    [Nonempty α] (s : α → ℝ) (hs : ∀ a, |s a| ≤ 1) {γ : ℝ} (hγ : 0 ≤ γ) :
     (PMF.uniformOfFintype (Fin m → α)).toOuterMeasure
       {ω | γ ≤ |(∑ j, s (ω j)) / m - 𝔼 a, s a|} ≤
         ENNReal.ofReal (2 * Real.exp (-(m * γ ^ 2) / 2)) := by
-  have h := pi_abs_sum_div_sub_sum_mul_ge_le (m := m) (PMF.uniformOfFintype α) s hs hγ
-  have hmean : ∑ a, ((PMF.uniformOfFintype α) a).toReal * s a = 𝔼 a, s a := by
-    simp only [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
-      expect_eq_sum_div_card, card_univ, inv_mul_eq_div, ← sum_div]
-  rwa [pi_uniformOfFintype, hmean] at h
+  have h := pi_abs_sum_div_sub_sum_mul_ge_le (m := m) hm (PMF.uniformOfFintype α) s hs hγ
+  rwa [pi_uniformOfFintype, sum_uniformOfFintype_toReal_mul] at h
+
+/-- Two-sided finite Hoeffding bound on the `true` count under `N > 0` i.i.d. Boolean trials,
+stated directly with `PMF.pi (fun _ : Fin N => μ)` (so this module does not import `PMF.iid`). -/
+theorem iid_bool_count_far_le {N : ℕ} (hN : 0 < N) (μ : PMF Bool) {ε : ℝ} (hε : 0 ≤ ε) :
+    ((pi fun _ : Fin N => μ).toOuterMeasure
+      {x | ε ≤
+        |((Finset.univ.filter fun t => x t = true).card : ℝ) - N * (μ true).toReal|}).toReal ≤
+        2 * Real.exp (-2 * ε ^ 2 / N) := by
+  have : Nonempty (Fin N) := Fin.pos_iff_nonempty.mp hN
+  simpa [Finset.sum_boole] using
+    pi_sum_abs_sub_mean_ge (fun _ : Fin N => μ) (fun _ b => if b then (1 : ℝ) else 0)
+      (bound := 1) zero_lt_one (fun _ b _ => by cases b <;> simp) hε
+
+/-- Simultaneous two-sided finite Hoeffding bound for empirical frequencies across a finite family
+of independent i.i.d. trials: if each coordinate `i : ι` draws `m > 0` independent samples from
+`q i`, the probability that any empirical frequency of `target i` deviates from
+`(q i (target i)).toReal` by at least `γ` is at most `2 * card ι * exp (-2 * m * γ ^ 2)`. -/
+theorem pi_iid_freq_hoeffding_union {ι α : Type*} [Fintype ι] [Finite α] [DecidableEq α]
+    {m : ℕ} (hm : 0 < m) (q : ι → PMF α) (target : ι → α) {γ : ℝ} (hγ : 0 ≤ γ) :
+    ((pi fun i : ι => pi fun _ : Fin m => q i).toOuterMeasure
+      {ω | ∃ i : ι, γ ≤ |(∑ j : Fin m, if ω i j = target i then (1 : ℝ) else 0) / (m : ℝ) -
+        (q i (target i)).toReal|}).toReal ≤
+      2 * (Fintype.card ι : ℝ) * Real.exp (-2 * (m : ℝ) * γ ^ 2) := by
+  let P : PMF (ι → Fin m → α) := pi fun i : ι => pi fun _ : Fin m => q i
+  let bad (i : ι) : Set (ι → Fin m → α) :=
+    {ω | γ ≤ |(∑ j : Fin m, if ω i j = target i then (1 : ℝ) else 0) / (m : ℝ) -
+      (q i (target i)).toReal|}
+  have hcoord (i : ι) :
+      (P.toOuterMeasure (bad i)).toReal ≤ 2 * Real.exp (-2 * (m : ℝ) * γ ^ 2) := by
+    have hmpos : (0 : ℝ) < m := Nat.cast_pos.mpr hm
+    let μ : PMF Bool := (q i).map (fun a => decide (a = target i))
+    have hμ_true : μ true = q i (target i) := by
+      rw [PMF.map_apply, tsum_eq_single (target i)]
+      · simp
+      · intro a ha
+        simp [ha]
+    have hmarg : P.toOuterMeasure (bad i) =
+        (pi fun _ : Fin m => μ).toOuterMeasure
+          {x | (m : ℝ) * γ ≤
+            |((Finset.univ.filter fun j => x j = true).card : ℝ) - (m : ℝ) * (μ true).toReal|} := by
+      rw [pi_map (fun _ : Fin m => q i) (fun _ a => decide (a = target i)),
+        PMF.toOuterMeasure_map_apply, ← pi_map_eval (fun i' : ι => pi fun _ : Fin m => q i') i,
+        PMF.toOuterMeasure_map_apply]
+      congr 1
+      ext ω
+      have hmul :
+          ((Finset.univ.filter fun j => decide (ω i j = target i) = true).card : ℝ) -
+              (m : ℝ) * (μ true).toReal =
+            (m : ℝ) * ((∑ j : Fin m, if ω i j = target i then (1 : ℝ) else 0) / (m : ℝ) -
+              (q i (target i)).toReal) := by
+        rw [hμ_true, show (∑ j : Fin m, if ω i j = target i then (1 : ℝ) else 0) =
+          ((Finset.univ.filter fun j => decide (ω i j = target i) = true).card : ℝ) by
+            simp [Finset.sum_boole]]
+        field_simp [hmpos.ne']
+      simp only [bad, Set.mem_preimage, Set.mem_ofPred_eq, hmul, abs_mul, abs_of_pos hmpos]
+      exact (mul_le_mul_iff_right₀ hmpos).symm
+    rw [hmarg]
+    refine (iid_bool_count_far_le hm μ (by positivity : 0 ≤ (m : ℝ) * γ)).trans_eq ?_
+    congr 2
+    field_simp [hmpos.ne']
+  refine (toOuterMeasure_toReal_le_card_mul P Finset.univ bad (E := {ω | ∃ i : ι, ω ∈ bad i})
+    (fun _ ⟨i, hi⟩ => ⟨i, Finset.mem_univ i, hi⟩) fun i _ => hcoord i).trans_eq ?_
+  rw [Finset.card_univ]
+  ring
 
 end Average
 

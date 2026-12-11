@@ -40,7 +40,7 @@ namespace Cslib.Logic.PL.VCOne.BinaryFrontend
 open Turing.MultiTapeTM
 
 /-- Local clauses store unary local positions, rather than arbitrary global indices. -/
-@[expose] def encLocalCNF : CNF ℕ ↪ List Bool := encList (encList (encPair encUnary encBool))
+@[expose] def encLocalCNF : CNF ℕ ↪ List Bool := encList (encList (encProd encUnary encBool))
 
 /-- Exactly the local literal clauseUniverse, generated from the unary declared width. -/
 @[expose] def literals (n : ℕ) : List (Literal ℕ) :=
@@ -57,7 +57,7 @@ open Turing.MultiTapeTM
     c.any fun l => x.getD l.1 false == l.2).dedup
 
 private theorem literals_polytime : ComputableInPolyTime literals encUnary
-    (encList (encPair encUnary encBool)) := by
+    (encList (encProd encUnary encBool)) := by
   unfold literals
   apply ComputableInPolyTime.flatMapWithInput (by fun_prop)
   fun_prop
@@ -75,7 +75,7 @@ private theorem universe_polytime : ComputableInPolyTime clauseUniverse encUnary
 @[fun_prop] theorem side_polytime :
     ComputableInPolyTime side BinaryClosure.encInput encLocalCNF := by
   unfold side encLocalCNF
-  apply (Cslib.dedup_polytime (encList (encPair encUnary encBool)) []).comp
+  apply (Cslib.dedup_polytime (encList (encProd encUnary encBool)) []).comp
   apply ComputableInPolyTime.filterWithInput
     (universe_polytime.comp (by unfold BinaryClosure.encInput; fun_prop))
   apply ComputableInPolyTime.allWithInput (by unfold BinaryClosure.encInput; fun_prop)
@@ -164,7 +164,7 @@ abbrev Table := ℕ × List (List Bool) × List ℕ
 
 /-- The existing table payload encoding, restricted to one actual table. -/
 @[expose] def encTable : Table ↪ List Bool :=
-  encPair encUnary (encPair (encList encBits) (encList encNat))
+  encProd encUnary (encProd (encList encBits) (encList encNat))
 
 /-- Align local positions to global columns without adding variables or changing polarities. -/
 @[expose] def scopeClause (columns : List ℕ) (c : Clause ℕ) : Clause ℕ :=
@@ -178,8 +178,8 @@ abbrev Table := ℕ × List (List Bool) × List ℕ
 
 private theorem scopeClause_polytime : ComputableInPolyTime
     (fun p : List ℕ × Clause ℕ => scopeClause p.1 p.2)
-    (encPair (encList encNat) (encList (encPair encUnary encBool)))
-    (encList (encPair encNat encBool)) := by
+    (encProd (encList encNat) (encList (encProd encUnary encBool)))
+    (encList (encProd encNat encBool)) := by
   unfold scopeClause Clause.relabel
   apply ComputableInPolyTime.mapWithInput (by fun_prop)
   change ComputableInPolyTime
@@ -187,13 +187,13 @@ private theorem scopeClause_polytime : ComputableInPolyTime
   fun_prop
 
 private theorem local_polytime : ComputableInPolyTime compileTable encTable
-    (encPair encSignedCNF encSignedCNF) := by
+    (encProd encSignedCNF encSignedCNF) := by
   have ht : ComputableInPolyTime (fun t : Table => (t.1, t.2.1))
       encTable BinaryClosure.encInput := by unfold encTable BinaryClosure.encInput; fun_prop
   have hctx : ComputableInPolyTime
       (fun p : Table × Clause ℕ => (p.1.2.2, p.2))
-      (encPair encTable (encList (encPair encUnary encBool)))
-      (encPair (encList encNat) (encList (encPair encUnary encBool))) := by
+      (encProd encTable (encList (encProd encUnary encBool)))
+      (encProd (encList encNat) (encList (encProd encUnary encBool))) := by
     unfold encTable; fun_prop
   unfold compileTable
   exact (ComputableInPolyTime.mapWithInput (side_polytime.comp ht)
@@ -208,7 +208,7 @@ side formula globally. Distinct separating equations keep their table origins an
 
 /-- Actual polynomial resources for the complete table-to-side-and-equations constructor. -/
 @[fun_prop] theorem payload_polytime : ComputableInPolyTime payload encTablePayload
-    (encPair encSignedCNF encSignedCNF) := by
+    (encProd encSignedCNF encSignedCNF) := by
   have hl : ComputableInPolyTime (fun x : ℕ × List Table => x.2)
       encTablePayload (encList encTable) := by unfold encTablePayload encTable; fun_prop
   have hcs := (ComputableInPolyTime.fst encSignedCNF encSignedCNF).comp local_polytime
@@ -226,7 +226,7 @@ side formula globally. Distinct separating equations keep their table origins an
     exact ComputableInPolyTime.flatMapWithInput hl
       (hce.comp (ComputableInPolyTime.snd encTablePayload encTable))
   unfold payload
-  exact ((Cslib.dedup_polytime (encList (encPair encNat encBool)) []).comp hs).prod he
+  exact ((Cslib.dedup_polytime (encList (encProd encNat encBool)) []).comp hs).prod he
 
 /-- Local shared-column writing preserves the original local-table predicate pointwise. -/
 theorem local_rows {r w : ℕ} (R : Finset (Fin w → Bool)) (hR : DimensionOne R)

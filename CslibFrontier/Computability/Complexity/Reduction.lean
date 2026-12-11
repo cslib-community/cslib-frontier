@@ -80,6 +80,7 @@ problem to SAT. These are navigation tables, not an exhaustive list of reduction
 | Partition | `Partition_npComplete` |
 | Knapsack | `Knapsack_npComplete` |
 | Weighted maximum cut | `MaxCut_npComplete` |
+| Unweighted maximum cut on simple graphs | `SimpleMaxCut_npComplete` |
 | Sequencing with deadlines and penalties | `JobSequencing_npComplete` |
 | Zero-one integer programming | `ZeroOneIP_npComplete` |
 | Traveling salesperson | `TSP_npComplete` |
@@ -110,6 +111,7 @@ problem to SAT. These are navigation tables, not an exhaustive list of reduction
 | SubsetSum → Knapsack | `polyTimeReducible_SubsetSum_Knapsack` |
 | SubsetSum → JobSequencing | `polyTimeReducible_SubsetSum_JobSequencing` |
 | Partition → MaxCut | `polyTimeReducible_Partition_MaxCut` |
+| NAEEUThreeSAT → SimpleMaxCut | `polyTimeReducible_NAEEUThreeSAT_SimpleMaxCut` |
 | SubsetSum → ZeroOneIP | `polyTimeReducible_SubsetSum_ZeroOneIP` |
 | ThreeSAT → ZeroOneIP | `polyTimeReducible_ThreeSAT_ZeroOneIP` |
 | HamCycle → TSP | `polyTimeReducible_HamCycle_TSP` |
@@ -325,7 +327,8 @@ theorem coNPComplete.compl {β : Type} {encB : β ↪ List Bool} {B : Set β}
 
 /-- **`P ⊆ NP`**: a decider is a verifier ignoring its certificate. -/
 theorem P_subset_NP {α : Type} {enc : α ↪ List Bool} : P enc ⊆ NP enc :=
-  fun _ ⟨f, hf, hA⟩ => ⟨0, fun x => f x.1, hf.comp (ComputableInPolyTime.fst enc encBits),
+  fun _ ⟨f, hf, hA⟩ => mem_NP.2
+    ⟨0, fun x => f x.1, hf.comp (ComputableInPolyTime.fst enc encBits),
     fun a => (hA a).trans ⟨fun h => ⟨[], by simp, h⟩, fun ⟨_, _, h⟩ => h⟩⟩
 
 /-- **`P ⊆ coNP`**: `P` is closed under complement. -/

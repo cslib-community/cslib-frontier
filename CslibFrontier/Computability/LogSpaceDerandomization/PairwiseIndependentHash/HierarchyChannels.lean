@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.DetectedHierar
 public import CslibFrontier.Computability.LogSpaceDerandomization.PairwiseIndependentHash.DetectorChannels
 public import Mathlib.Algebra.Order.Floor.Div
 public import Mathlib.Data.Nat.Size
-import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.Nat.Prime.Infinite
 import Mathlib.NumberTheory.Bertrand
 
@@ -99,25 +99,22 @@ theorem stageModulus_le_two_mul (l : ℕ) : stageModulus M l ≤ 2 * max (2 ^ l)
 /-- The base-two logarithm costs at most one above the larger input logarithm. -/
 theorem log2_stageModulus_le (l : ℕ) :
     (stageModulus M l).log2 ≤ max l (M l).log2 + 1 := by
-  have hbound : 0 < max (2 ^ l) (M l) := (pow_pos (by norm_num) l).trans_le (le_max_left _ _)
-  simp only [Nat.log2_eq_log_two]
-  calc Nat.log 2 (stageModulus M l) ≤ Nat.log 2 (2 * max (2 ^ l) (M l)) :=
-      Nat.log_monotone (stageModulus_le_two_mul M l)
-    _ = Nat.log 2 (max (2 ^ l) (M l)) + 1 := by
-      rw [Nat.mul_comm, Nat.log_mul_base (by norm_num) hbound.ne']
-    _ = max l (Nat.log 2 (M l)) + 1 := by
-      rw [(Nat.log_monotone (b := 2)).map_max, Nat.log_pow (by norm_num)]
+  have h := stageModulus_le_two_mul M l
+  rcases max_choice (2 ^ l) (M l) with h' | h'
+  · rw [h'] at h
+    nat_log
+  · rw [h'] at h
+    nat_log
 
 /-- The binary length is at most one more than the larger input length. -/
 theorem size_stageModulus_le (l : ℕ) :
     (stageModulus M l).size ≤ max (l + 1) (M l).size + 1 := by
-  have hbound : 0 < max (2 ^ l) (M l) := (pow_pos (by norm_num) l).trans_le (le_max_left _ _)
-  have hsize : Monotone Nat.size := fun _ _ h => Nat.size_le_size h
-  calc (stageModulus M l).size ≤ (2 * max (2 ^ l) (M l)).size :=
-      Nat.size_le_size (stageModulus_le_two_mul M l)
-    _ = (max (2 ^ l) (M l) <<< 1).size := by rw [Nat.shiftLeft_eq]; norm_num [Nat.mul_comm]
-    _ = (max (2 ^ l) (M l)).size + 1 := Nat.size_shiftLeft hbound.ne' 1
-    _ = max (l + 1) (M l).size + 1 := by rw [hsize.map_max, Nat.size_pow]
+  have h := stageModulus_le_two_mul M l
+  rcases max_choice (2 ^ l) (M l) with h' | h'
+  · rw [h'] at h
+    nat_log
+  · rw [h'] at h
+    nat_log
 
 /-- The stage modulus is prime, so its finite-field and seed instances are available to
 importers. -/
@@ -170,25 +167,20 @@ theorem retentionChannels_stageChannel {V : ℕ → Type*} {ident : ∀ l, V l �
       (2 ^ H) 4 := by
   set P := stageModulus M l
   have hP : max (2 ^ l) (M l) ≤ P := le_stageModulus M l
-  have hinj : Function.Injective fun v => ((ident l v : ℕ) : ZMod P) := by
-    intro a b hab
+  have hinj : Function.Injective fun v => ((ident l v : ℕ) : ZMod P) := fun a b hab => by
     have h := congrArg ZMod.val hab
-    simp only at h
-    rw [ZMod.val_cast_of_lt ((hM l a).trans_le ((le_max_right _ _).trans hP)),
-      ZMod.val_cast_of_lt ((hM l b).trans_le ((le_max_right _ _).trans hP))] at h
-    exact hident l h
+    rwa [ZMod.val_cast_of_lt ((hM l a).trans_le ((le_max_right _ _).trans hP)),
+      ZMod.val_cast_of_lt ((hM l b).trans_le ((le_max_right _ _).trans hP)),
+      (hident l).eq_iff] at h
   have hPa : 1 ≤ (P : ℝ) * (2⁻¹ : ℝ) ^ l := by
-    have h2 : ((2 : ℝ) ^ l) ≤ P := by exact_mod_cast (le_max_left _ _).trans hP
     calc (1 : ℝ) = 2 ^ l * (2⁻¹ : ℝ) ^ l := by rw [← mul_pow]; norm_num
-      _ ≤ P * (2⁻¹ : ℝ) ^ l := mul_le_mul_of_nonneg_right h2 (by positivity)
-  have h := retentionChannels_affineRetains (P := P) (H := H) hinj hPa
-    (pow_le_one₀ (by norm_num) (by norm_num))
-  have hrate : ((2⁻¹ : ℝ) ^ l) ^ H = ((2 : ℝ) ^ H)⁻¹ ^ l := by
+      _ ≤ P * (2⁻¹ : ℝ) ^ l := mul_le_mul_of_nonneg_right
+        (by exact_mod_cast (le_max_left _ _).trans hP) (by positivity)
+  have hrate : ((2 : ℝ) ^ H)⁻¹ ^ l = ((2⁻¹ : ℝ) ^ l) ^ H := by
     rw [← pow_mul, ← inv_pow, ← pow_mul, mul_comm]
-  rw [hrate] at h
   unfold stageChannel
-  rw [stageSide_eq_ceil]
-  exact h
+  rw [stageSide_eq_ceil, hrate]
+  exact retentionChannels_affineRetains hinj hPa (pow_le_one₀ (by norm_num) (by norm_num))
 
 end Cslib.Probability
 
@@ -216,8 +208,8 @@ theorem sub_hierarchyReward_le_affine {c : ℕ}
         (stageChannel (c + 1) M ident) S) (hierarchyCorrection P e (stageChannel (c + 1) M ident)
           (stageChannel (c + 1) M ident) S) l *ᵥ e₀) (primaryCopy P e x l) ≤
         Fintype.card (V 0) * ((2 : ℝ) ^ c)⁻¹ ^ l :=
-  sub_hierarchyReward_le he rfl (retentionChannels_stageChannel hident hM) (by positivity) hS
-    hS0 hS1 hp hp0 hp1 x l
+  sub_hierarchyReward_le he (fun l' _ => retentionChannels_stageChannel hident hM l')
+    (by positivity) hS hS0 hS1 hp hp0 hp1 rfl x
 
 /-- **The stage bound on radix identifiers**: a fully concrete hierarchy. Stage `l` is
 `Fin (n (m + 1) ^ l)` with radix identifiers, the channels are the affine stage channels on the

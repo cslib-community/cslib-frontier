@@ -67,6 +67,14 @@ theorem lowBits_two_pow (width : ℕ) : lowBits width (2 ^ width) = lowBits widt
   simp only [lowBits]; refine List.map_congr_left fun i hi => ?_
   rw [Nat.testBit_two_pow_of_ne (ne_of_gt (List.mem_range.mp hi)), Nat.zero_testBit]
 
+/-- Only the low `width` digits are read, so reducing modulo `2 ^ width` does not change
+`lowBits`. -/
+theorem lowBits_mod_two_pow (width value : ℕ) :
+    lowBits width (value % 2 ^ width) = lowBits width value := by
+  simp only [lowBits]
+  refine List.map_congr_left fun i hi => ?_
+  simp [Nat.testBit_mod_two_pow, List.mem_range.mp hi]
+
 /-- The natural number represented by a word, most significant bit first. -/
 def binaryValue (word : List Bool) : ℕ :=
   word.foldl (fun value bit => 2 * value + bit.toNat) 0
@@ -173,5 +181,16 @@ theorem binaryValue_injective_of_length_eq {u v : List Bool} (hlen : u.length = 
         first | rfl | lia
     subst hb
     rw [ih hlen (by lia)]
+
+/-- A value that fits in the word has the same fixed-width digits in either representation,
+with the order reversed. -/
+theorem binaryWord_reverse_eq_lowBits {w a : ℕ} (ha : a < 2 ^ w) :
+    (binaryWord w a).reverse = lowBits w a := by
+  have h : binaryWord w a = (lowBits w a).reverse := by
+    apply binaryValue_injective_of_length_eq (by simp [length_binaryWord ha])
+    rw [binaryValue_binaryWord, binaryValue, List.foldl_reverse]
+    simpa only [lowBits, ← Nat.bit_val] using
+      (Nat.foldr_bit_testBit (Nat.size_le.mpr ha)).symm
+  rw [h, List.reverse_reverse]
 
 end Cslib.BitString

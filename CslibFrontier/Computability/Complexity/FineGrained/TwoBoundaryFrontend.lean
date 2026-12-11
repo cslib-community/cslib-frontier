@@ -56,8 +56,8 @@ open VCOne
 private theorem selectors_polytime :
     ComputableInPolyTime first encOutput encCounter ∧
       ComputableInPolyTime second encOutput encCounter := by
-  let el := encPair encUnary encSignedCNF
-  let er := encPair encUnary (encPair encSignedCNF encSignedCNF)
+  let el := encProd encUnary encSignedCNF
+  let er := encProd encUnary (encProd encSignedCNF encSignedCNF)
   have hgetL := (ComputableInO.getLeft?_deg el er).computableInPolyTime
   have hl := (ComputableInDegree.getD (enc₁ := el) (0, [])).computableInPolyTime.comp hgetL
   have hgetR := (ComputableInO.getRight?_deg el er).computableInPolyTime
@@ -125,16 +125,16 @@ theorem exists_execute_overhead {counter : ℕ × CNF ℕ → ℕ}
   have hst := NativeCertificate.ofPolyTime_isPolynomial ht
   let cf := cp.comp sf
   let ct := cp.comp st
-  have hsF := SparseCNFLeafCounter.polyBounded_comp_space cp sf hcpS hsf.2
-  have hsT := SparseCNFLeafCounter.polyBounded_comp_space cp st hcpS hst.2
+  have hsF := NativeCertificate.polyBounded_comp_space cp sf hcpS hsf.2
+  have hsT := NativeCertificate.polyBounded_comp_space cp st hcpS hst.2
   let both := cf.prod ct
   have hsBoth := SparseCNFLeafCounter.polyBounded_prod_space cf ct hsF hsT
   let sub := NativeCertificate.ofPolyTime ComputableInPolyTime.binary_sub
   have hsub := NativeCertificate.ofPolyTime_isPolynomial ComputableInPolyTime.binary_sub
   let reconstruct := sub.comp both
-  have hsRec := SparseCNFLeafCounter.polyBounded_comp_space sub both hsub.2 hsBoth
-  let htag := (ComputableInO.isLeft_deg (encPair encUnary encSignedCNF)
-    (encPair encUnary (encPair encSignedCNF encSignedCNF))).computableInPolyTime
+  have hsRec := NativeCertificate.polyBounded_comp_space sub both hsub.2 hsBoth
+  let htag := (ComputableInO.isLeft_deg (encProd encUnary encSignedCNF)
+    (encProd encUnary (encProd encSignedCNF encSignedCNF))).computableInPolyTime
   let tag := NativeCertificate.ofPolyTime htag
   have htagP := NativeCertificate.ofPolyTime_isPolynomial htag
   let ce : NativeCertificate (execute counter) encOutput encNat :=
@@ -146,7 +146,7 @@ theorem exists_execute_overhead {counter : ℕ × CNF ℕ → ℕ}
       split_ifs <;> omega
   let O (p : Output) := tag.time p + sf.time p + st.time p +
     sub.time (counter (first p), counter (second p))
-  have hpost := hsub.1.comp (SparseCNFLeafCounter.polyBounded_output_of_space both hsBoth)
+  have hpost := hsub.1.comp (NativeCertificate.polyBounded_length_of_space (c := both) hsBoth)
   have hO : PolyBounded (fun p => (encOutput p).length) O :=
     ((htagP.1.add hsf.1).add hst.1).add hpost
   refine ⟨ce, heS, O, hO, fun p => ?_⟩
@@ -177,7 +177,7 @@ theorem exists_count_sharp_certificate (b d : ℕ) :
   let cc := NativeCertificate.ofPolyTime compile_polytime
   have hcc := NativeCertificate.ofPolyTime_isPolynomial compile_polytime
   let cs := ce.comp cc
-  have hcsS := SparseCNFLeafCounter.polyBounded_comp_space ce cc heS hcc.2
+  have hcsS := NativeCertificate.polyBounded_comp_space ce cc heS hcc.2
   let out := compile
   let qf (x : Input) := first (out x)
   let qt (x : Input) := second (out x)

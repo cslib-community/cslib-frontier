@@ -36,7 +36,7 @@ open Turing.MultiTapeTM Cslib.GenericRAM Cslib.Complexity
   let (n, result) := p
   result.map (fun bits => bits.take n)
 /-- Unary original count, framed, followed by the standard optional raw-word encoding. -/
-abbrev encPrefix : (ℕ × Output) ↪ List Bool := encPair encUnary encOutput
+abbrev encPrefix : (ℕ × Output) ↪ List Bool := encProd encUnary encOutput
 
 private theorem prefix_polytime : ComputableInPolyTime keepPrefix encPrefix encOutput := by
   unfold keepPrefix encPrefix encOutput
@@ -72,11 +72,11 @@ theorem exists_source_solver_sharp_certificate {α : Type} (enc : α ↪ List Bo
   have hcg := NativeCertificate.ofPolyTime_isPolynomial hg
   have hcn := NativeCertificate.ofPolyTime_isPolynomial hn
   let raw := cp.comp cg
-  have hrawS := SparseCNFLeafCounter.polyBounded_comp_space cp cg
+  have hrawS := NativeCertificate.polyBounded_comp_space cp cg
     (PolyBounded.of_forall_le D f hs) hcg.2
   let pair := cn.prod raw
   have hpairS : PolyBounded (fun x => (enc x).length) pair.space := hcn.2.add hrawS
-  have hpairL := SparseCNFLeafCounter.polyBounded_output_of_space pair hpairS
+  have hpairL := NativeCertificate.polyBounded_length_of_space (c := pair) hpairS
   let cf := NativeCertificate.ofPolyTime prefix_polytime
   have hcf := NativeCertificate.ofPolyTime_isPolynomial prefix_polytime
   let cs := cf.comp pair

@@ -52,11 +52,11 @@ abbrev Input := ℕ × List (List ℕ)
 abbrev size (x : Input) : ℕ := (candidates x).length
 /-- Pair encoding: frame the unary universe declaration, then concatenate framed candidate
 lists, each of which concatenates framed binary natural element indices. -/
-abbrev encInput : Input ↪ List Bool := encPair encUnary (encList (encList encNat))
+abbrev encInput : Input ↪ List Bool := encProd encUnary (encList (encList encNat))
 /-- One transpose request: candidate lists followed by one binary universe element. -/
 abbrev RowRequest := List (List ℕ) × ℕ
 /-- Frame the concatenation of framed binary candidate lists, followed by the binary element. -/
-abbrev encRowRequest : RowRequest ↪ List Bool := encPair (encList (encList encNat)) encNat
+abbrev encRowRequest : RowRequest ↪ List Bool := encProd (encList (encList encNat)) encNat
 /-- Actually test incidence by scanning the original candidate at index i. -/
 @[expose] def member (p : RowRequest × ℕ) : Bool :=
   let ((sets, element), i) := p
@@ -79,33 +79,33 @@ abbrev encRowRequest : RowRequest ↪ List Bool := encPair (encList (encList enc
   ExactOne.BinaryPlan.compile (backend x)
 
 private theorem member_polytime :
-    ComputableInPolyTime member (encPair encRowRequest encUnary) encBool := by
+    ComputableInPolyTime member (encProd encRowRequest encUnary) encBool := by
   have hget : ComputableInPolyTime
       (fun p : RowRequest × ℕ => p.1.1.getD p.2 [])
-      (encPair encRowRequest encUnary) (encList encNat) := by
+      (encProd encRowRequest encUnary) (encList encNat) := by
     unfold encRowRequest
     fun_prop
   have he : ComputableInPolyTime
       (fun p : (RowRequest × ℕ) × ℕ => decide (p.2 = p.1.1.2))
-      (encPair (encPair encRowRequest encUnary) encNat) encBool := by
+      (encProd (encProd encRowRequest encUnary) encNat) encBool := by
     have hleft : ComputableTidilyInPolyTime (fun p : (RowRequest × ℕ) × ℕ => p.2)
-        (encPair (encPair encRowRequest encUnary) encNat) encNat := by fun_prop
+        (encProd (encProd encRowRequest encUnary) encNat) encNat := by fun_prop
     have hright : ComputableTidilyInPolyTime (fun p : (RowRequest × ℕ) × ℕ => p.1.1.2)
-        (encPair (encPair encRowRequest encUnary) encNat) encNat := by
+        (encProd (encProd encRowRequest encUnary) encNat) encNat := by
       unfold encRowRequest
       fun_prop
     exact .of_tidy ((ComputableTidilyInPolyTime.decide_eq encNat).comp (hleft.prod hright))
   exact ComputableInPolyTime.anyWithInput hget he
 
 private theorem row_polytime :
-    ComputableInPolyTime row encRowRequest (encList (encPair encNat encBool)) := by
+    ComputableInPolyTime row encRowRequest (encList (encProd encNat encBool)) := by
   have hr : ComputableInPolyTime (fun p : RowRequest => List.range p.1.length)
       encRowRequest (encList encUnary) := by
     unfold encRowRequest
     fun_prop
   have hf := ComputableInPolyTime.filterWithInput
     (test := fun q i => member (q, i)) hr member_polytime
-  have hm : ComputableInPolyTime (fun i : ℕ => (i, true)) encUnary (encPair encNat encBool) := by
+  have hm : ComputableInPolyTime (fun i : ℕ => (i, true)) encUnary (encProd encNat encBool) := by
     fun_prop
   exact hm.map.comp hf
 
@@ -138,12 +138,12 @@ query writing; its resource proof composes implementations, not output-volume bo
   apply ComputableInPolyTime.allWithInput (by fun_prop)
   apply ComputableInPolyTime.allWithInput (by fun_prop)
   have hu : ComputableInPolyTime (fun p : (Input × List ℕ) × ℕ => p.1.1.1)
-      (encPair (encPair encInput (encList encNat)) encNat) encNat := by
+      (encProd (encProd encInput (encList encNat)) encNat) encNat := by
     apply ComputableInPolyTime.unary_to_binary.comp
     unfold encInput
     fun_prop
   exact .of_tidy (ComputableTidilyInPolyTime.binary_lt.comp
-    ((ComputableTidilyInPolyTime.snd (encPair encInput (encList encNat)) encNat).prod hu.tidy))
+    ((ComputableTidilyInPolyTime.snd (encProd encInput (encList encNat)) encNat).prod hu.tidy))
 
 /-- Exact checked source-admission condition. Out-of-universe labels are not silently claimed
 as an admitted source instance, even though the total constructor has intersection semantics. -/

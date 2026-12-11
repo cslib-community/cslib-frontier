@@ -11,17 +11,14 @@ public import CslibFrontier.Computability.Complexity.AverageCase
 public import CslibFrontier.Computability.Kolmogorov.AverageCase
 public import CslibFrontier.Crypto.Computational.OneWay.Amplification
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
+import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Search
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Probabilistic.CoinTape
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.UniformNat
+import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Converse of Liu–Pass: Average-Case Hardness of $K^t$ Implies One-Way Functions
@@ -94,12 +91,16 @@ convention.
   length-prefix width, and total input length at parameter $n$.
 * `Cslib.Crypto.LiuPassConverse.liuPassCore`: the Section 4 parameter-indexed candidate one-way
   function family $(i, \Pi') \mapsto (i, U(\Pi.\mathrm{take}\ i, 1^{t(n)}))$.
+* `Cslib.Crypto.LiuPassConverse.heuristicCand`: shared-coin search heuristic recovering $K^t(y)$
+  from a seeded evaluator for `liuPassCore`.
 
 ## Main results
 
 * `Cslib.Crypto.LiuPassConverse.timeBoundedNat_le_of_liuPassCore_eq_targetImage`,
-  `Cslib.Crypto.LiuPassConverse.exists_liuPassCore_eq_targetImage_timeBoundedNat`:
-  preimage soundness and canonical preimage existence for `liuPassCore`.
+  `Cslib.Crypto.LiuPassConverse.exists_liuPassCore_eq_targetImage_timeBoundedNat`,
+  `Cslib.Crypto.LiuPassConverse.heuristic_fail_mul_le_family_fail`:
+  preimage soundness, canonical preimage existence, and pointwise seeded-coin reduction
+  inequality for `liuPassCore`.
 * `Cslib.Crypto.weakOneWay_reindex_liuPassCore`,
   `Cslib.Crypto.exists_weakOneWay_of_mildlyHardOnAverage_timeBoundedNat`,
   `Cslib.Crypto.exists_weakOneWay_of_mildlyHardOnAverageENat_timeBounded`:
@@ -177,92 +178,44 @@ parse $x$ into a length $i := \mathrm{decodeLen}\ n\ x \le n + \mathrm{copyOverh
 $\Pi := \mathrm{decodeProg}\ n\ x$ of length at most $i$, run the universal multi-tape Turing
 machine on $\Pi$ for $t(n)$ steps, and output the framed pair `(i, universalTMRunFor Π (t n))`. -/
 noncomputable def liuPassCore (t : ℕ → ℕ) (n : ℕ) (x : List Bool) : List Bool :=
-  encPair encUnary (encOption encBits)
+  encProd encUnary (encSilentOption encBits)
     (decodeLen n x, DescriptionMethod.universalTMRunFor (decodeProg n x) (t n))
 
 /-- Framed target output corresponding to program length `i` and halting output `some y`. -/
 def targetImage (i : ℕ) (y : List Bool) : List Bool :=
-  encPair encUnary (encOption encBits) (i, some y)
+  encProd encUnary (encSilentOption encBits) (i, some y)
 
 @[simp]
 theorem targetImage_inj {i₁ i₂ : ℕ} {y₁ y₂ : List Bool} :
     targetImage i₁ y₁ = targetImage i₂ y₂ ↔ i₁ = i₂ ∧ y₁ = y₂ := by
-  rw [targetImage, targetImage, (encPair encUnary (encOption encBits)).injective.eq_iff,
+  rw [targetImage, targetImage, (encProd encUnary (encSilentOption encBits)).injective.eq_iff,
     Prod.mk.injEq, Option.some.injEq]
 
 theorem liuPassCore_eq_targetImage_iff {t : ℕ → ℕ} {n i : ℕ} {x y : List Bool} :
     liuPassCore t n x = targetImage i y ↔
       decodeLen n x = i ∧
         DescriptionMethod.universalTMRunFor (decodeProg n x) (t n) = some y := by
-  rw [liuPassCore, targetImage, (encPair encUnary (encOption encBits)).injective.eq_iff,
+  rw [liuPassCore, targetImage, (encProd encUnary (encSilentOption encBits)).injective.eq_iff,
     Prod.mk.injEq]
 
 /-! ### Polynomial-time computability of schedule and core -/
 
-private theorem computableTidily_maxComplexity :
-    ComputableTidilyInPolyTime maxComplexity encUnary encUnary :=
-  ComputableTidilyInPolyTime.unary_add.comp
-    (ComputableTidilyInPolyTime.id'.prod (ComputableTidilyInPolyTime.const _))
-
-private theorem computableTidily_lenWidth :
-    ComputableTidilyInPolyTime lenWidth encUnary encUnary :=
-  ComputableTidilyInPolyTime.unary_add.comp
-    ((ComputableTidilyInPolyTime.unary_log_two.comp computableTidily_maxComplexity).prod
-      (ComputableTidilyInPolyTime.const 1))
-
-private theorem computableTidily_inputSchedule :
-    ComputableTidilyInPolyTime inputSchedule encUnary encUnary :=
-  ComputableTidilyInPolyTime.unary_add.comp
-    (computableTidily_lenWidth.prod computableTidily_maxComplexity)
-
 theorem computableInPolyTime_inputSchedule :
-    ComputableInPolyTime inputSchedule encUnary encUnary :=
-  .of_tidy computableTidily_inputSchedule
-
-private theorem computableTidily_decodeLen {α : Type} {input : α ↪ List Bool}
-    {n : α → ℕ} {x : α → List Bool}
-    (hn : ComputableTidilyInPolyTime n input encUnary)
-    (hx : ComputableTidilyInPolyTime x input encBits) :
-    ComputableTidilyInPolyTime (fun a => decodeLen (n a) (x a)) input encUnary := by
-  unfold decodeLen
-  exact ComputableTidilyInPolyTime.bitsBoundedBinaryValueWithInput
-    (computableTidily_maxComplexity.comp hn)
-    (ComputableTidilyInPolyTime.bitsTakeWithInput hx (computableTidily_lenWidth.comp hn))
-
-private theorem computableTidily_decodeProg {α : Type} {input : α ↪ List Bool}
-    {n : α → ℕ} {x : α → List Bool}
-    (hn : ComputableTidilyInPolyTime n input encUnary)
-    (hx : ComputableTidilyInPolyTime x input encBits) :
-    ComputableTidilyInPolyTime (fun a => decodeProg (n a) (x a)) input encBits := by
-  unfold decodeProg
-  exact ComputableTidilyInPolyTime.bitsTakeWithInput
-    (ComputableTidilyInPolyTime.bitsDropWithInput hx (computableTidily_lenWidth.comp hn))
-    (computableTidily_decodeLen hn hx)
-
-private theorem computableTidily_liuPassCore {α : Type} {input : α ↪ List Bool}
-    {t : ℕ → ℕ} {n : α → ℕ} {x : α → List Bool}
-    (ht : ComputableTidilyInPolyTime t encUnary encUnary)
-    (hn : ComputableTidilyInPolyTime n input encUnary)
-    (hx : ComputableTidilyInPolyTime x input encBits) :
-    ComputableTidilyInPolyTime (fun a => liuPassCore t (n a) (x a)) input encBits := by
-  have hrun := DescriptionMethod.computableInPolyTime_universalTMRunFor.tidy.comp
-    ((computableTidily_decodeProg hn hx).prod (ht.comp hn))
-  exact ((computableTidily_decodeLen hn hx).prod hrun).of_enc_eq fun _ => rfl
-
-private theorem computableTidily_targetImage {α : Type} {input : α ↪ List Bool}
-    {i : α → ℕ} {y : α → List Bool}
-    (hi : ComputableTidilyInPolyTime i input encUnary)
-    (hy : ComputableTidilyInPolyTime y input encBits) :
-    ComputableTidilyInPolyTime (fun a => targetImage (i a) (y a)) input encBits :=
-  (hi.prod ((ComputableTidilyInPolyTime.optionSome encBits).comp hy)).of_enc_eq fun _ => rfl
+    ComputableInPolyTime inputSchedule encUnary encUnary := by
+  realize_ppt [inputSchedule, lenWidth, maxComplexity]
 
 theorem computableInPolyTime_liuPassCore {t : ℕ → ℕ}
     (ht : ComputableInPolyTime t encUnary encUnary) :
     ComputableInPolyTime (fun p : ℕ × List Bool => liuPassCore t p.1 p.2)
-      (encPair encUnary encBits) encBits :=
-  .of_tidy (computableTidily_liuPassCore ht.tidy
-    (ComputableTidilyInPolyTime.fst encUnary encBits)
-    (ComputableTidilyInPolyTime.snd encUnary encBits))
+      (encProd encUnary encBits) encBits := by
+  have _ : ComputableInPolyTime lenWidth encUnary encUnary := by
+    realize_ppt [lenWidth, maxComplexity]
+  have _ := DescriptionMethod.computableInPolyTime_universalTMRunFor
+  exact (by realize_ppt [decodeProg, decodeLen, maxComplexity] :
+    ComputableInPolyTime
+      (fun p : ℕ × List Bool =>
+        (decodeLen p.1 p.2, DescriptionMethod.universalTMRunFor (decodeProg p.1 p.2) (t p.1)))
+      (encProd encUnary encBits) (encProd encUnary (encSilentOption encBits))).encoding_comp
 
 /-! ### Preimage soundness and canonical planting -/
 
@@ -289,52 +242,48 @@ private theorem length_binaryWord_timeBoundedNat {t : ℕ → ℕ} {n : ℕ} {y 
   BitString.length_binaryWord
     (lt_of_le_of_lt (timeBoundedNat_le_maxComplexity hy ht) (maxComplexity_lt_two_pow_lenWidth n))
 
-private noncomputable def plant (t : ℕ → ℕ) (ht : ∀ n, n + 1 ≤ t n) (n : ℕ)
+private noncomputable def plant (t : ℕ → ℕ) (n : ℕ) (ht : n + 1 ≤ t n)
     (y : List Bool) : List Bool :=
   if hy : y.length = n then
     let i := timeBoundedNat t y
-    let prog := (exists_length_eq_timeBoundedNat (timeBounded_ne_top (hy ▸ ht n))).choose
+    let prog := (exists_length_eq_timeBoundedNat (timeBounded_ne_top (hy ▸ ht))).choose
     BitString.binaryWord (lenWidth n) i ++ prog ++ List.replicate (maxComplexity n - i) false
   else
     List.replicate (inputSchedule n + 1) false ++ y
 
-private theorem length_plant {t : ℕ → ℕ} (ht : ∀ n, n + 1 ≤ t n) {n : ℕ} {y : List Bool}
+private theorem length_plant {t : ℕ → ℕ} {n : ℕ} (ht : n + 1 ≤ t n) {y : List Bool}
     (hy : y.length = n) :
-    (plant t ht n y).length = inputSchedule n := by
+    (plant t n ht y).length = inputSchedule n := by
   subst hy
-  have hi_le := timeBoundedNat_le_maxComplexity rfl (ht y.length)
-  have hbw_len := length_binaryWord_timeBoundedNat rfl (ht y.length)
-  have hprog_len :=
-    (exists_length_eq_timeBoundedNat (timeBounded_ne_top (ht y.length))).choose_spec.2
+  have hi_le := timeBoundedNat_le_maxComplexity rfl ht
+  have hbw_len := length_binaryWord_timeBoundedNat rfl ht
+  have hprog_len := (exists_length_eq_timeBoundedNat (timeBounded_ne_top ht)).choose_spec.2
   simp only [plant, ↓reduceDIte, List.length_append, hbw_len, hprog_len, List.length_replicate,
     inputSchedule]
   omega
 
-private theorem liuPassCore_plant {t : ℕ → ℕ} (ht : ∀ n, n + 1 ≤ t n) {n : ℕ} {y : List Bool}
+private theorem liuPassCore_plant {t : ℕ → ℕ} {n : ℕ} (ht : n + 1 ≤ t n) {y : List Bool}
     (hy : y.length = n) :
-    liuPassCore t n (plant t ht n y) = targetImage (timeBoundedNat t y) y := by
+    liuPassCore t n (plant t n ht y) = targetImage (timeBoundedNat t y) y := by
   subst hy
   rw [liuPassCore_eq_targetImage_iff]
   set i := timeBoundedNat t y
-  set prog := (exists_length_eq_timeBoundedNat (timeBounded_ne_top (ht y.length))).choose
-  have hprog_spec :=
-    (exists_length_eq_timeBoundedNat (timeBounded_ne_top (ht y.length))).choose_spec
-  have hi_le : i ≤ maxComplexity y.length := timeBoundedNat_le_maxComplexity rfl (ht y.length)
+  set prog := (exists_length_eq_timeBoundedNat (timeBounded_ne_top ht)).choose
+  have hprog_spec := (exists_length_eq_timeBoundedNat (timeBounded_ne_top ht)).choose_spec
+  have hi_le : i ≤ maxComplexity y.length := timeBoundedNat_le_maxComplexity rfl ht
   have hbw_len : (BitString.binaryWord (lenWidth y.length) i).length = lenWidth y.length :=
-    length_binaryWord_timeBoundedNat rfl (ht y.length)
-  have hplant_eq : plant t ht y.length y =
+    length_binaryWord_timeBoundedNat rfl ht
+  have hplant_eq : plant t y.length ht y =
       BitString.binaryWord (lenWidth y.length) i ++
         (prog ++ List.replicate (maxComplexity y.length - i) false) := by
     simp only [plant, ↓reduceDIte, i, prog, List.append_assoc]
-  have hdec : decodeLen y.length (plant t ht y.length y) = i := by
+  have hdec : decodeLen y.length (plant t y.length ht y) = i := by
     rw [decodeLen, hplant_eq, List.take_left' hbw_len, BitString.boundedBinaryValue_eq,
       BitString.binaryValue_binaryWord, Nat.min_eq_right hi_le]
-  have hprog : decodeProg y.length (plant t ht y.length y) = prog := by
-    rw [decodeProg, hdec, hplant_eq, List.drop_left' hbw_len, List.take_left' hprog_spec.2]
   refine ⟨hdec, ?_⟩
-  rw [hprog]
-  have hmem := hprog_spec.1
-  rwa [DescriptionMethod.universalTM_runFor, Option.mem_def] at hmem
+  rw [decodeProg, hdec, hplant_eq, List.drop_left' hbw_len, List.take_left' hprog_spec.2,
+    ← Option.mem_def, ← DescriptionMethod.universalTM_runFor]
+  exact hprog_spec.1
 
 /-- Every $n$-bit string $y$ has a canonical `inputSchedule n`-bit preimage under `liuPassCore t n`
 for the framed output `targetImage (timeBoundedNat t y) y` whenever $t(n) \ge n + 1$. -/
@@ -342,11 +291,11 @@ theorem exists_liuPassCore_eq_targetImage_timeBoundedNat {t : ℕ → ℕ} (ht :
     {n : ℕ} {y : List Bool} (hy : y.length = n) :
     ∃ x : List Bool, x.length = inputSchedule n ∧
       liuPassCore t n x = targetImage (timeBoundedNat t y) y :=
-  ⟨plant t ht n y, length_plant ht hy, liuPassCore_plant ht hy⟩
+  ⟨plant t n (ht n) y, length_plant (ht n) hy, liuPassCore_plant (ht n) hy⟩
 
-private theorem plant_injective (t : ℕ → ℕ) (ht : ∀ n, n + 1 ≤ t n) (n : ℕ) :
-    Function.Injective (plant t ht n) := by
-  have hlen_iff (y : List Bool) : (plant t ht n y).length = inputSchedule n ↔ y.length = n :=
+private theorem plant_injective (t : ℕ → ℕ) (n : ℕ) (ht : n + 1 ≤ t n) :
+    Function.Injective (plant t n ht) := by
+  have hlen_iff (y : List Bool) : (plant t n ht y).length = inputSchedule n ↔ y.length = n :=
     ⟨fun h => by by_contra hne; simp only [plant, hne, ↓reduceDIte, List.length_append,
       List.length_replicate] at h; omega, length_plant ht⟩
   intro y₁ y₂ h
@@ -374,10 +323,16 @@ private noncomputable def bestSlack (t : ℕ → ℕ)
     (fun k => tryComplexity t evalA n y coins (maxComplexity n - k) = true)
     (maxComplexity n)
 
-private noncomputable def heuristicCand (t : ℕ → ℕ)
+/-- Deterministic candidate complexity recovered by evaluating seeded inverter evaluator `evalA`
+across framed challenges `targetImage (maxComplexity y.length - k) y` with shared random tape
+`coins`, taking the smallest complexity `i ≤ maxComplexity y.length` that `liuPassCore` accepts. -/
+noncomputable def heuristicCand (t : ℕ → ℕ)
     (evalA : (ℕ × List Bool) → List Bool → List Bool)
     (y coins : List Bool) : ℕ :=
-  maxComplexity y.length - bestSlack t evalA y.length y coins
+  maxComplexity y.length - Nat.findGreatest (fun k =>
+    liuPassCore t y.length ((evalA (y.length, targetImage (maxComplexity y.length - k) y)
+      coins).take (inputSchedule y.length)) ==
+      targetImage (maxComplexity y.length - k) y) (maxComplexity y.length)
 
 private theorem heuristicCand_eq_of_tryComplexity {t : ℕ → ℕ}
     {evalA : (ℕ × List Bool) → List Bool → List Bool} {n : ℕ} {y coins : List Bool}
@@ -388,140 +343,107 @@ private theorem heuristicCand_eq_of_tryComplexity {t : ℕ → ℕ}
   set k₀ := maxComplexity n - timeBoundedNat t y
   have hk₀_le : k₀ ≤ maxComplexity n := Nat.sub_le _ _
   have hsub_k₀ : maxComplexity n - k₀ = timeBoundedNat t y := Nat.sub_sub_self hi_le
-  have hk₀_try : tryComplexity t evalA n y coins (maxComplexity n - k₀) = true := by
-    simpa [hsub_k₀] using htry
-  have hk₀_best : k₀ ≤ bestSlack t evalA n y coins :=
-    Nat.le_findGreatest hk₀_le hk₀_try
-  have hbest_le : bestSlack t evalA n y coins ≤ k₀ := by
-    have hprop :
-        tryComplexity t evalA n y coins
-          (maxComplexity n - bestSlack t evalA n y coins) = true :=
-      Nat.findGreatest_spec
-        (P := fun k => tryComplexity t evalA n y coins (maxComplexity n - k) = true)
-        hk₀_le hk₀_try
-    have heq :
-        liuPassCore t n
-          ((evalA (n, targetImage (maxComplexity n - bestSlack t evalA n y coins) y) coins).take
-            (inputSchedule n)) =
-          targetImage (maxComplexity n - bestSlack t evalA n y coins) y :=
-      beq_iff_eq.mp hprop
-    have hle := timeBoundedNat_le_of_liuPassCore_eq_targetImage hy ht heq
-    have hbest_max : bestSlack t evalA n y coins ≤ maxComplexity n :=
-      Nat.findGreatest_le (maxComplexity n)
-    omega
-  have hbest_eq : bestSlack t evalA n y coins = k₀ := le_antisymm hbest_le hk₀_best
-  rw [heuristicCand, hy, hbest_eq, hsub_k₀]
+  have hk₀_try : tryComplexity t evalA n y coins (maxComplexity n - k₀) = true :=
+    hsub_k₀.symm ▸ htry
+  have hprop : tryComplexity t evalA n y coins
+      (maxComplexity n - bestSlack t evalA n y coins) = true :=
+    Nat.findGreatest_spec
+      (P := fun k => tryComplexity t evalA n y coins (maxComplexity n - k) = true) hk₀_le hk₀_try
+  have hle := timeBoundedNat_le_of_liuPassCore_eq_targetImage hy ht (beq_iff_eq.mp hprop)
+  have hk₀_best : k₀ ≤ bestSlack t evalA n y coins := Nat.le_findGreatest hk₀_le hk₀_try
+  have hbest_max : bestSlack t evalA n y coins ≤ maxComplexity n :=
+    Nat.findGreatest_le (maxComplexity n)
+  have hbest_eq : bestSlack t evalA n y coins = k₀ := by omega
+  unfold heuristicCand
+  rw [hy]
+  change maxComplexity n - bestSlack t evalA n y coins = timeBoundedNat t y
+  rw [hbest_eq, hsub_k₀]
 
 private noncomputable def coinBudget (cA dA n : ℕ) : ℕ :=
   cA * (3 * n + 2 * maxComplexity n + 5) ^ dA
 
 private theorem le_coinBudget (cA dA : ℕ) {n i : ℕ} {y : List Bool}
     (hy : y.length = n) (hi : i ≤ maxComplexity n) :
-    cA * ((encPair encUnary encBits (n, targetImage i y)).length + 1) ^ dA ≤
+    cA * ((encProd encUnary encBits (n, targetImage i y)).length + 1) ^ dA ≤
       coinBudget cA dA n := by
-  rw [coinBudget, targetImage, length_encPair, encBits_apply, length_encPair]
-  simp only [encUnary_apply, List.length_replicate, encOption_some, List.length_cons,
+  rw [coinBudget, targetImage, length_encProd, encBits_apply, length_encProd]
+  simp only [encUnary_apply, List.length_replicate, encSilentOption_some, List.length_cons,
     encBits_apply, hy]
   exact Nat.mul_le_mul_left cA (Nat.pow_le_pow_left (by omega) dA)
 
 private theorem isPPTOn_heuristic {t : ℕ → ℕ}
-    (ht : ComputableTidilyInPolyTime t encUnary encUnary)
+    (ht : ComputableInPolyTime t encUnary encUnary)
     {cA dA : ℕ} {evalA : (ℕ × List Bool) → List Bool → List Bool}
-    (hevalA : ComputableTidilyInPolyTime (fun p : (ℕ × List Bool) × List Bool => evalA p.1 p.2)
-      (encPair (encPair encUnary encBits) encBits) encBits) :
+    (hevalA : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool => evalA p.1 p.2)
+      (encProd (encProd encUnary encBits) encBits) encBits) :
     IsPPTOn encBits encNat
       (fun y : List Bool =>
         heuristicCand t evalA y <$> BitString.sampleList (coinBudget cA dA y.length)) := by
-  let E2 := encPair encBits encBits
-  let E3 := encPair E2 encUnary
-  have hlen_y : ComputableTidilyInPolyTime (fun y : List Bool => y.length) encBits encUnary :=
-    ComputableTidilyInPolyTime.encoding_length encBits
-  have hmax_y : ComputableTidilyInPolyTime
-      (fun y : List Bool => maxComplexity y.length) encBits encUnary :=
-    computableTidily_maxComplexity.comp hlen_y
-  have hlen_c := hlen_y.computableInPolyTime
-  have hmax_c := hmax_y.computableInPolyTime
-  have hbudget : ComputableInPolyTime
-      (fun y : List Bool => coinBudget cA dA y.length) encBits encUnary :=
-    ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const cA)
-      ((ComputableInPolyTime.unary_pow dA).comp
-        (ComputableInPolyTime.unary_add'
-          (ComputableInPolyTime.unary_add'
-            (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const 3) hlen_c)
-            (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const 2) hmax_c))
-          (ComputableInPolyTime.const 5)))
-  have hsched := computableTidily_inputSchedule
-  have hmax := computableTidily_maxComplexity
-  have htry : ComputableTidilyInPolyTime
-      (fun q : (List Bool × List Bool) × ℕ =>
-        decide (tryComplexity t evalA q.1.1.length q.1.1 q.1.2
-          (maxComplexity q.1.1.length - q.2) = true))
-      E3 encBool := by
-    have hsimp_eq : (fun q : (List Bool × List Bool) × ℕ =>
-        decide (tryComplexity t evalA q.1.1.length q.1.1 q.1.2
-          (maxComplexity q.1.1.length - q.2) = true)) =
-      (fun q : (List Bool × List Bool) × ℕ =>
-        liuPassCore t q.1.1.length
-          ((evalA (q.1.1.length, targetImage (maxComplexity q.1.1.length - q.2) q.1.1) q.1.2).take
-            (inputSchedule q.1.1.length)) ==
-          targetImage (maxComplexity q.1.1.length - q.2) q.1.1) := by
-      funext q
-      have hdecide (b : Bool) : decide (b = true) = b := by cases b <;> rfl
-      exact hdecide _
-    rw [hsimp_eq]
-    have hy : ComputableTidilyInPolyTime (fun q : (List Bool × List Bool) × ℕ => q.1.1)
-        E3 encBits := (ComputableTidilyInPolyTime.fst _ _).fst'
-    have hcoins : ComputableTidilyInPolyTime (fun q : (List Bool × List Bool) × ℕ => q.1.2)
-        E3 encBits := (ComputableTidilyInPolyTime.fst _ _).snd'
-    have hk : ComputableTidilyInPolyTime (fun q : (List Bool × List Bool) × ℕ => q.2)
-        E3 encUnary := ComputableTidilyInPolyTime.snd _ _
-    have hn : ComputableTidilyInPolyTime (fun q : (List Bool × List Bool) × ℕ => q.1.1.length)
-        E3 encUnary := hlen_y.comp hy
-    have hi : ComputableTidilyInPolyTime
-        (fun q : (List Bool × List Bool) × ℕ => maxComplexity q.1.1.length - q.2)
-        E3 encUnary := ComputableTidilyInPolyTime.unary_sub.comp ((hmax.comp hn).prod hk)
-    have htarget := computableTidily_targetImage hi hy
-    have hev : ComputableTidilyInPolyTime
-        (fun q : (List Bool × List Bool) × ℕ =>
-          evalA (q.1.1.length, targetImage (maxComplexity q.1.1.length - q.2) q.1.1) q.1.2)
-        E3 encBits := hevalA.comp ((hn.prod htarget).prod hcoins)
-    have htk := ComputableTidilyInPolyTime.bitsTakeWithInput hev (hsched.comp hn)
-    have hcr := computableTidily_liuPassCore ht hn htk
-    exact hcr.beq htarget
-  have hbest : ComputableTidilyInPolyTime
-      (fun p : List Bool × List Bool => bestSlack t evalA p.1.length p.1 p.2)
-      E2 encUnary :=
-    (ComputableInPolyTime.findGreatest
-      (hmax_y.comp (ComputableTidilyInPolyTime.fst _ _)).computableInPolyTime
-      htry.computableInPolyTime).tidy
-  have hcand_unary : ComputableTidilyInPolyTime
-      (fun p : List Bool × List Bool => heuristicCand t evalA p.1 p.2)
-      E2 encUnary := by
-    unfold heuristicCand
-    exact ComputableTidilyInPolyTime.unary_sub.comp
-      ((hmax_y.comp (ComputableTidilyInPolyTime.fst _ _)).prod hbest)
-  have hcand : ComputableTidilyInPolyTime
-      (fun p : List Bool × List Bool => heuristicCand t evalA p.1 p.2)
-      E2 encNat :=
-    ComputableTidilyInPolyTime.unary_to_binary.comp hcand_unary
-  exact IsPPTOn.map_with (ComputableInPolyTime.sampleList hbudget) (.of_tidy hcand)
+  have _ := computableInPolyTime_liuPassCore ht
+  have _ := computableInPolyTime_inputSchedule
+  have htarget : ComputableInPolyTime (fun p : ℕ × List Bool => targetImage p.1 p.2)
+      (encProd encUnary encBits) encBits :=
+    (by realize_ppt : ComputableInPolyTime (fun p : ℕ × List Bool => (p.1, some p.2))
+      (encProd encUnary encBits) (encProd encUnary (encSilentOption encBits))).encoding_comp
+  have _ : ComputableInPolyTime
+      (fun p : List Bool × List Bool =>
+        Nat.findGreatest (fun k =>
+          liuPassCore t p.1.length
+            ((evalA (p.1.length, targetImage (maxComplexity p.1.length - k) p.1) p.2).take
+              (inputSchedule p.1.length)) ==
+            targetImage (maxComplexity p.1.length - k) p.1)
+          (maxComplexity p.1.length))
+      (encProd encBits encBits) encUnary :=
+    ComputableInPolyTime.findGreatest (by realize_ppt [maxComplexity]) (by
+      simp only [Bool.decide_eq_true]
+      realize_ppt [maxComplexity])
+  realize_ppt [heuristicCand, coinBudget, maxComplexity]
 
 /-! ### Uniform distribution and failure probability bounds -/
 
-private theorem heuristic_fail_mul_le_family_fail {t : ℕ → ℕ} (ht : ∀ n, n + 1 ≤ t n)
-    {A : Inverter} {cA dA : ℕ} {evalA : (ℕ × List Bool) → List Bool → List Bool}
-    (hlawA : ∀ (a : ℕ × List Bool) (length : ℕ),
-      cA * ((encPair encUnary encBits a).length + 1) ^ dA ≤ length →
-        ProbComp.eval (A a.1 a.2) = (BitString.uniformList length).map (evalA a))
-    (n : ℕ) :
+private theorem fail_term_le {t : ℕ → ℕ} {n : ℕ} (ht : n + 1 ≤ t n)
+    {A : Inverter} {B : ℕ} {evalA : (ℕ × List Bool) → List Bool → List Bool}
+    (hlawA : ∀ i ≤ maxComplexity n, ∀ y : List Bool, y.length = n →
+      ProbComp.eval (A n (targetImage i y)) =
+        (BitString.uniformList B).map (evalA (n, targetImage i y)))
+    (y : BitString n) :
+    ((BitString.uniformList B).map fun coins =>
+        decide (heuristicCand t evalA (List.ofFn y) coins =
+          timeBoundedNat t (List.ofFn y))) false ≤
+      ((ProbComp.eval (A n (liuPassCore t n (plant t n ht (List.ofFn y))))).map
+        fun candidate => liuPassCore t n (candidate.take (inputSchedule n)) ==
+          liuPassCore t n (plant t n ht (List.ofFn y))) false := by
+  have hy : (List.ofFn y).length = n := List.length_ofFn
+  have hi_le : timeBoundedNat t (List.ofFn y) ≤ maxComplexity n :=
+    timeBoundedNat_le_maxComplexity hy ht
+  rw [liuPassCore_plant ht hy, hlawA _ hi_le _ hy, PMF.map_comp, PMF.map_apply, PMF.map_apply]
+  refine tsum_le_tsum fun coins => ?_
+  dsimp only [Function.comp_def]
+  split_ifs with h1 h2
+  · rfl
+  · cases hb : tryComplexity t evalA n (List.ofFn y) coins (timeBoundedNat t (List.ofFn y))
+    · exact absurd hb.symm h2
+    · exact absurd (heuristicCand_eq_of_tryComplexity hy ht hb) (by simpa using h1)
+  · exact zero_le
+  · rfl
+
+/-- Pointwise concrete Liu–Pass Theorem 4.1 failure-probability bound: whenever `n + 1 ≤ t n` and
+inverter `A` at parameter `n` is realized on all framed preimage challenges `targetImage i y`
+(`i ≤ maxComplexity n`, `y.length = n`) by deterministic evaluator `evalA` using `B` uniform
+random bits, `A`'s inversion failure probability on `liuPassCore t n` is at least
+`2 ^ (-(lenWidth n + copyOverhead))` times `heuristicCand t evalA`'s failure probability. -/
+theorem heuristic_fail_mul_le_family_fail {t : ℕ → ℕ} {n : ℕ} (ht : n + 1 ≤ t n)
+    {A : Inverter} {B : ℕ} {evalA : (ℕ × List Bool) → List Bool → List Bool}
+    (hlawA : ∀ i ≤ maxComplexity n, ∀ y : List Bool, y.length = n →
+      ProbComp.eval (A n (targetImage i y)) =
+        (BitString.uniformList B).map (evalA (n, targetImage i y))) :
     (2 ^ (lenWidth n + Kolmogorov.copyOverhead) : ENNReal)⁻¹ *
       (((BitString.uniformList n).bind fun y =>
-        (BitString.uniformList (coinBudget cA dA n)).map fun coins =>
+        (BitString.uniformList B).map fun coins =>
           decide (heuristicCand t evalA y coins = timeBoundedNat t y)) false) ≤
       (ProbComp.eval
         (OneWayReindex.familyInversionGame inputSchedule (liuPassCore t) A n)) false := by
   classical
-  let B := coinBudget cA dA n
   let failH (y : List Bool) : ENNReal :=
     ((BitString.uniformList B).map fun coins =>
       decide (heuristicCand t evalA y coins = timeBoundedNat t y)) false
@@ -529,15 +451,16 @@ private theorem heuristic_fail_mul_le_family_fail {t : ℕ → ℕ} (ht : ∀ n,
     ((ProbComp.eval (A n (liuPassCore t n x))).map fun candidate =>
       liuPassCore t n (candidate.take (inputSchedule n)) == liuPassCore t n x) false
   let plantBS (y : BitString n) : BitString (inputSchedule n) :=
-    BitString.ofList (inputSchedule n) (plant t ht n (List.ofFn y))
+    BitString.ofList (inputSchedule n) (plant t n ht (List.ofFn y))
   have hplantBS_ofFn (y : BitString n) :
-      List.ofFn (plantBS y) = plant t ht n (List.ofFn y) :=
+      List.ofFn (plantBS y) = plant t n ht (List.ofFn y) :=
     BitString.ofFn_ofList (length_plant ht List.length_ofFn)
   have hplantBS_inj : Function.Injective plantBS := by
     intro y₁ y₂ h
-    have h1 := congrArg List.ofFn h
-    rw [hplantBS_ofFn, hplantBS_ofFn] at h1
-    exact List.ofFn_inj.mp (plant_injective t ht n h1)
+    have h1 := BitString.ofList_injOn (inputSchedule n)
+      (length_plant ht (y := List.ofFn y₁) List.length_ofFn)
+      (length_plant ht (y := List.ofFn y₂) List.length_ofFn) h
+    exact List.ofFn_inj.mp (plant_injective t n ht h1)
   have hunif_bind_apply {α : Type} (m : ℕ) (P : List Bool → PMF α) (a : α) :
       ((BitString.uniformList m).bind P) a =
         ∑ x : BitString m, (2 ^ m : ENNReal)⁻¹ * P (List.ofFn x) a := by
@@ -561,65 +484,20 @@ private theorem heuristic_fail_mul_le_family_fail {t : ℕ → ℕ} (ht : ∀ n,
     rw [h1, hunif_bind_apply]
   rw [hgame, hunif_bind_apply, Finset.mul_sum]
   have hsched_eq : inputSchedule n = (lenWidth n + Kolmogorov.copyOverhead) + n := by
-    dsimp [inputSchedule, maxComplexity]
-    omega
+    dsimp [inputSchedule, maxComplexity]; omega
   have hpow_inv :
       (2 ^ (lenWidth n + Kolmogorov.copyOverhead) : ENNReal)⁻¹ * (2 ^ n : ENNReal)⁻¹ =
         (2 ^ inputSchedule n : ENNReal)⁻¹ := by
     rw [hsched_eq, pow_add (2 : ENNReal) (lenWidth n + Kolmogorov.copyOverhead) n,
       ENNReal.mul_inv (Or.inl (by positivity))
         (Or.inl (ENNReal.pow_ne_top ENNReal.ofNat_ne_top))]
-  have hterm (y : BitString n) :
-      (2 ^ (lenWidth n + Kolmogorov.copyOverhead) : ENNReal)⁻¹ *
-          ((2 ^ n : ENNReal)⁻¹ * failH (List.ofFn y)) ≤
-        (2 ^ inputSchedule n : ENNReal)⁻¹ * failA (List.ofFn (plantBS y)) := by
-    rw [← mul_assoc, hpow_inv]
-    gcongr
-    have hy : (List.ofFn y).length = n := List.length_ofFn
-    have hi_le : timeBoundedNat t (List.ofFn y) ≤ maxComplexity n :=
-      timeBoundedNat_le_maxComplexity hy (ht n)
-    have hcore_p :
-        liuPassCore t n (List.ofFn (plantBS y)) =
-          targetImage (timeBoundedNat t (List.ofFn y)) (List.ofFn y) := by
-      rw [hplantBS_ofFn]
-      exact liuPassCore_plant ht hy
-    have hbudget :
-        cA * ((encPair encUnary encBits
-            (n, targetImage (timeBoundedNat t (List.ofFn y)) (List.ofFn y))).length + 1) ^ dA ≤
-          B :=
-      le_coinBudget cA dA hy hi_le
-    have hfailA_eq :
-        failA (List.ofFn (plantBS y)) =
-          ((BitString.uniformList B).map fun coins =>
-            tryComplexity t evalA n (List.ofFn y) coins
-              (timeBoundedNat t (List.ofFn y))) false := by
-      dsimp only [failA, tryComplexity]
-      rw [hcore_p, hlawA (n, targetImage (timeBoundedNat t (List.ofFn y)) (List.ofFn y)) B hbudget,
-        PMF.map_comp]
-      rfl
-    rw [hfailA_eq]
-    dsimp only [failH]
-    rw [PMF.map_apply, PMF.map_apply]
-    refine tsum_le_tsum fun coins => ?_
-    split_ifs with h1 h2
-    · rfl
-    · exfalso
-      have h2' :
-          tryComplexity t evalA n (List.ofFn y) coins (timeBoundedNat t (List.ofFn y)) = true := by
-        cases hb : tryComplexity t evalA n (List.ofFn y) coins (timeBoundedNat t (List.ofFn y))
-        · exact False.elim (h2 hb.symm)
-        · rfl
-      have hcand := heuristicCand_eq_of_tryComplexity hy (ht n) h2'
-      simp [hcand] at h1
-    · exact zero_le
-    · rfl
-  calc
-    ∑ y : BitString n,
-        (2 ^ (lenWidth n + Kolmogorov.copyOverhead) : ENNReal)⁻¹ *
-          ((2 ^ n : ENNReal)⁻¹ * failH (List.ofFn y)) ≤
-      ∑ y : BitString n,
-        (2 ^ inputSchedule n : ENNReal)⁻¹ * failA (List.ofFn (plantBS y)) :=
-      Finset.sum_le_sum fun y _ => hterm y
+  calc ∑ y : BitString n, (2 ^ (lenWidth n + Kolmogorov.copyOverhead) : ENNReal)⁻¹ *
+          ((2 ^ n : ENNReal)⁻¹ * failH (List.ofFn y))
+      ≤ ∑ y : BitString n, (2 ^ inputSchedule n : ENNReal)⁻¹ * failA (List.ofFn (plantBS y)) := by
+        refine Finset.sum_le_sum fun y _ => ?_
+        rw [← mul_assoc, hpow_inv]
+        exact mul_le_mul_of_nonneg_left
+          ((fail_term_le ht hlawA y).trans_eq (by simp [failA, hplantBS_ofFn])) zero_le
     _ = ∑ x ∈ Finset.univ.image plantBS,
         (2 ^ inputSchedule n : ENNReal)⁻¹ * failA (List.ofFn x) :=
       (Finset.sum_image (f := fun x => (2 ^ inputSchedule n : ENNReal)⁻¹ * failA (List.ofFn x))
@@ -665,7 +543,7 @@ theorem weakOneWay_reindex_liuPassCore
   obtain ⟨cA, dA, evalA, hevalA, _, hlawA⟩ := hA.on.exists_total_seeded_evaluator
   let H (y : List Bool) : ProbComp ℕ :=
     heuristicCand t evalA y <$> BitString.sampleList (coinBudget cA dA y.length)
-  have hH_ppt : IsPPTOn encBits encNat H := isPPTOn_heuristic ht_comp.tidy hevalA.tidy
+  have hH_ppt : IsPPTOn encBits encNat H := isPPTOn_heuristic ht_comp hevalA
   filter_upwards [hK_hard H hH_ppt] with n hn_H
   let B := coinBudget cA dA n
   let distH : PMF Bool :=
@@ -687,32 +565,18 @@ theorem weakOneWay_reindex_liuPassCore
   have hsumH := PMF.toReal_true_add_toReal_false distH
   have hsumA := PMF.toReal_true_add_toReal_false distA
   have hfailH_ge : 1 / ((p.eval n : ℕ) : ℝ) ≤ (distH false).toReal := by linarith
-  have hpow_ne_zero : (2 ^ (lenWidth n + Kolmogorov.copyOverhead) : ENNReal) ≠ 0 := by positivity
-  have hpow_ne_top : (2 ^ (lenWidth n + Kolmogorov.copyOverhead) : ENNReal) ≠ ⊤ :=
-    ENNReal.pow_ne_top ENNReal.ofNat_ne_top
-  have hinv_ne_top : (2 ^ (lenWidth n + Kolmogorov.copyOverhead) : ENNReal)⁻¹ ≠ ⊤ :=
-    ENNReal.inv_ne_top.mpr hpow_ne_zero
-  have hfail_le := heuristic_fail_mul_le_family_fail ht hlawA n
-  have hfail_real := ENNReal.toReal_mono (PMF.apply_ne_top distA false) hfail_le
-  rw [ENNReal.toReal_mul, ENNReal.toReal_inv, ENNReal.toReal_pow,
-    ENNReal.toReal_ofNat] at hfail_real
-  have hpow_le :
-      (2 : ℝ) ^ (lenWidth n + Kolmogorov.copyOverhead) ≤
-        (C : ℝ) * ((n + (Kolmogorov.copyOverhead + 1) : ℕ) : ℝ) := by
-    have h1 : 2 ^ (lenWidth n + Kolmogorov.copyOverhead) =
-        2 ^ lenWidth n * 2 ^ Kolmogorov.copyOverhead := pow_add 2 _ _
-    have h2 : 2 ^ lenWidth n ≤ 2 * (maxComplexity n + 1) := two_pow_lenWidth_le n
-    have h3 : 2 ^ (lenWidth n + Kolmogorov.copyOverhead) ≤
-        C * (n + (Kolmogorov.copyOverhead + 1)) := by
-      have hmul := Nat.mul_le_mul_right (2 ^ Kolmogorov.copyOverhead) h2
-      have heq : 2 * (maxComplexity n + 1) * 2 ^ Kolmogorov.copyOverhead =
-          C * (n + (Kolmogorov.copyOverhead + 1)) := by
-        dsimp [C, maxComplexity]
-        rw [pow_succ']
-        ring
-      rw [h1, ← heq]
-      exact hmul
-    exact_mod_cast h3
+  have hfail_real := heuristic_fail_mul_le_family_fail (ht n) (B := coinBudget cA dA n)
+    (fun i hi y hy => hlawA (n, targetImage i y) _ (le_coinBudget cA dA hy hi))
+  ennreal_to_real at hfail_real
+  have hpow_nat : 2 ^ (lenWidth n + Kolmogorov.copyOverhead) ≤
+      C * (n + (Kolmogorov.copyOverhead + 1)) := by
+    rw [pow_add]
+    refine (Nat.mul_le_mul_right _ (two_pow_lenWidth_le n)).trans_eq ?_
+    dsimp [C, maxComplexity]
+    rw [pow_succ']
+    ring
+  have hpow_le : (2 : ℝ) ^ (lenWidth n + Kolmogorov.copyOverhead) ≤
+      (C : ℝ) * ((n + (Kolmogorov.copyOverhead + 1) : ℕ) : ℝ) := by exact_mod_cast hpow_nat
   have hinv_ge :
       1 / ((C : ℝ) * ((n + (Kolmogorov.copyOverhead + 1) : ℕ) : ℝ)) ≤
         ((2 : ℝ) ^ (lenWidth n + Kolmogorov.copyOverhead))⁻¹ := by
@@ -726,11 +590,7 @@ theorem weakOneWay_reindex_liuPassCore
       ring
     rw [hq_cast, ← one_div_mul_one_div]
     exact (mul_le_mul hinv_ge hfailH_ge (by positivity) (by positivity)).trans hfail_real
-  have htrueA :
-      (Game.succProbability
-        (ProbComp.eval
-          (OneWayReindex.familyInversionGame inputSchedule (liuPassCore t) A n)) : ℝ) =
-        (distA true).toReal := rfl
+  change (distA true).toReal ≤ _
   linarith
 
 /-- **[Liu and Pass, Theorem 4.1, §4, p. 10 of `arXiv:2009.11514v1`][LiuPass2020]
@@ -802,7 +662,7 @@ theorem exists_oneWay_of_exists_mildlyHardOnAverage_timeBoundedNat
     ∃ F : List Bool → List Bool, OneWay F :=
   let ⟨t, ht, hK⟩ := h
   exists_oneWay_of_mildlyHardOnAverage_timeBoundedNat
-    (.of_tidy (ComputableTidilyInPolyTime.unary_eval t)) ht hK
+    (ComputableInPolyTime.unary_eval t) ht hK
 
 /-- **`ℕ∞`-valued `Kolmogorov.timeBounded` existential form of Theorem 3.1 (b) $\Rightarrow$
 (a).** -/
@@ -812,6 +672,6 @@ theorem exists_oneWay_of_exists_mildlyHardOnAverageENat_timeBounded
     ∃ F : List Bool → List Bool, OneWay F :=
   let ⟨t, ht, hK⟩ := h
   exists_oneWay_of_mildlyHardOnAverageENat_timeBounded
-    (.of_tidy (ComputableTidilyInPolyTime.unary_eval t)) ht hK
+    (ComputableInPolyTime.unary_eval t) ht hK
 
 end Cslib.Crypto

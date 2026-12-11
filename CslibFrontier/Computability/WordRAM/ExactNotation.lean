@@ -83,6 +83,7 @@ scoped macro_rules
   | `(ram_exact_stmt% $d:ident ← *$a:ident) => `(Cslib.WordRAM.Code.op (.load $d $a))
   | `(ram_exact_stmt% *$a:ident ← $s:ident) => `(Cslib.WordRAM.Code.op (.store $a $s))
   | `(ram_exact_stmt% $d:ident ← width%) => `(Cslib.WordRAM.Code.op (.exactWidth $d))
+  | `(ram_exact_stmt% $d:ident ← rand $s:ident) => `(Cslib.WordRAM.Code.rand $d $s)
   | `(ram_exact_stmt% if $i:ident = $j:ident then $p:wramBlock else $n:wramBlock) =>
     `(Cslib.WordRAM.Code.branch (.eq $i $j) (ram_exact_block% $p) (ram_exact_block% $n))
   | `(ram_exact_stmt% if $i:ident < $j:ident then $p:wramBlock else $n:wramBlock) =>
@@ -111,10 +112,12 @@ scoped macro_rules
   | `(tactic| ram_exact_eval [$args,*]) => `(tactic| ram_exact_eval 0 [$args,*])
   | `(tactic| ram_exact_eval $n:num) => `(tactic| ram_exact_eval $n [])
   | `(tactic| ram_exact_eval $n:num [$args,*]) => `(tactic|
-      ram_eval_core "ram_exact_eval" $n
-        [Cslib.WordRAM.Op.eval_exactBin, Cslib.WordRAM.Op.eval_exactWidth,
-          Cslib.WordRAM.Basis.exact_interp_bin, Cslib.WordRAM.Basis.exact_interp_width,
-          Cslib.WordRAM.BinOp.evalExact] [$args,*])
+      ram_eval_core "ram_exact_eval" $n ram_exact_eval_simps [$args,*])
+
+ram_eval_simp_set_for ram_exact_eval_simps
+  [Cslib.WordRAM.Op.eval_exactBin, Cslib.WordRAM.Op.eval_exactWidth,
+    Cslib.WordRAM.Basis.exact_interp_bin, Cslib.WordRAM.Basis.exact_interp_width,
+    Cslib.WordRAM.BinOp.evalExact]
 
 end Cslib.WordRAM
 

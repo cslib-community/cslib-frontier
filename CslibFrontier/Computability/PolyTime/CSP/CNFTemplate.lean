@@ -37,33 +37,33 @@ variable {Rel : Type}
 private theorem computable_clause (encRel : Rel ↪ List Bool) :
     ComputableInPolyTime
       (fun p : Constraint Rel ℕ × Clause ℕ =>
-        p.2.relabel (fun i => p.1.2.getD i 0))
-      (encPair (encConstraint encRel encNat) (encList (encPair encUnary encBool)))
-      (encList (encPair encNat encBool)) := by
+        p.2.relabel (fun i => p.1.scope.getD i 0))
+      (encProd (encConstraint encRel encNat) (encList (encProd encUnary encBool)))
+      (encList (encProd encNat encBool)) := by
   unfold Clause.relabel
   refine mapWithInput (snd _ _) ?_
   change ComputableInPolyTime
     (fun p : (Constraint Rel ℕ × Clause ℕ) × Literal ℕ =>
-      (p.1.1.2.getD p.2.1 0, p.2.2))
-    (encPair (encPair (encConstraint encRel encNat) (encList (encPair encUnary encBool)))
-      (encPair encUnary encBool)) (encPair encNat encBool)
+      (p.1.1.scope.getD p.2.1 0, p.2.2))
+    (encProd (encProd (encConstraint encRel encNat) (encList (encProd encUnary encBool)))
+      (encProd encUnary encBool)) (encProd encNat encBool)
   fun_prop
 
 private theorem computable_constraint [Finite Rel] (encRel : Rel ↪ List Bool)
     (template : Rel → CNF ℕ) :
     ComputableInPolyTime (Constraint.instantiateCNF 0 template)
-      (encConstraint encRel encNat) (encList (encList (encPair encNat encBool))) := by
+      (encConstraint encRel encNat) (encList (encList (encProd encNat encBool))) := by
   have ht : ComputableInPolyTime template encRel
-      (encList (encList (encPair encUnary encBool))) := of_finite _
+      (encList (encList (encProd encUnary encBool))) := of_finite _
   unfold Constraint.instantiateCNF CNF.relabel
-  exact mapWithInput (ht.comp (fst _ _)) (computable_clause encRel)
+  exact mapWithInput (ht.comp (encConstraint_rel_polyTime id')) (computable_clause encRel)
 
 /-- Fixed CNF templates over a finite relation alphabet can be instantiated in polynomial time,
 with binary variable labels and unary local positions. -/
 theorem computableInPolyTime_instantiateCNF [Finite Rel] (encRel : Rel ↪ List Bool)
     (template : Rel → CNF ℕ) :
     ComputableInPolyTime (Cslib.Logic.PL.CSP.instantiateCNF 0 template)
-      (encCSP encRel encNat) (encList (encList (encPair encNat encBool))) := by
+      (encCSP encRel encNat) (encList (encList (encProd encNat encBool))) := by
   exact flatMapWithInput id' ((computable_constraint encRel template).comp (snd _ _))
 
 end Cslib.Complexity.CSP

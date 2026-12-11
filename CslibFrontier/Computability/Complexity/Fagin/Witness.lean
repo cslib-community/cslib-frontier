@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Foundations.ModelTheory.Basic
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Materializing existential relation witnesses
@@ -67,12 +68,12 @@ def witnessTable (a : EncodedStructure) (w : List Bool) (i : Φ.Var) : List Bool
 its enumeration are fixed parameters, not parts of the machine input. -/
 @[expose]
 def witnessInput (p : EncodedStructure × List Bool) : EncodedStructure :=
-  (p.1.1, p.1.2 ++ List.ofFn fun j : Fin m => ℓ.witnessTable p.1 p.2 (e j))
+  (p.1.card, p.1.tables ++ List.ofFn fun j : Fin m => ℓ.witnessTable p.1 p.2 (e j))
 
 /-- Materialization does not change the universe. -/
 @[simp]
 theorem witnessInput_card (p : EncodedStructure × List Bool) :
-    (ℓ.witnessInput e p).1 = p.1.1 :=
+    (ℓ.witnessInput e p).1 = p.1.card :=
   rfl
 
 /-- A materialized relation table has one entry for each tuple, including one for arity zero. -/
@@ -94,14 +95,10 @@ Short certificates supply false bits to the missing positions. -/
 theorem wellFormed_witnessTables (a : EncodedStructure) (w : List Bool) :
     (varLanguage.vocabulary Φ.arity e).WellFormed
       (a.1, List.ofFn fun j : Fin m => ℓ.witnessTable a w (e j)) := by
-  constructor
-  · exact List.length_ofFn
-  · intro j
-    change Fin m at j
-    change ((List.ofFn fun j : Fin m => ℓ.witnessTable a w (e j)).getD j []).length =
-      a.1 ^ Φ.arity (e j)
-    rw [List.getD_eq_getElem _ _ (by simp)]
-    simp only [List.getElem_ofFn, length_witnessTable]
+  refine ⟨List.length_ofFn, fun (j : Fin m) => ?_⟩
+  change ((List.ofFn fun j : Fin m => ℓ.witnessTable a w (e j)).getD j []).length =
+    a.1 ^ Φ.arity (e j)
+  simp
 
 variable {K : Language.{u', v'}} (v : Vocabulary K)
 
@@ -140,13 +137,7 @@ theorem decode_witnessInput [K.IsRelational] (a : EncodedStructure) (w : List Bo
         a.1 a.2 _ ha.1 ⟨Φ.arity i, ⟨i, rfl⟩⟩]
       change ((List.ofFn fun j : Fin m => ℓ.witnessTable a w (e j)).getD
         (e.symm i : ℕ) []).getD (tupleIndex x) false = true ↔ _
-      rw [List.getD_eq_getElem
-        (List.ofFn fun j : Fin m => ℓ.witnessTable a w (e j)) []
-        (by simp)]
-      simp only [List.getElem_ofFn]
-      change (ℓ.witnessTable a w (e (e.symm i))).getD (tupleIndex x) false = true ↔
-        x ∈ ℓ.certRel a.1 (encStructure a).length w i
-      rw [Equiv.apply_symm_apply]
+      rw [List.getD_eq_getElem _ [] (by simp), List.getElem_ofFn, Equiv.apply_symm_apply]
       erw [getD_witnessTable ℓ a w i x]
       rfl
 
@@ -162,8 +153,7 @@ theorem length_encStructure_witnessInput_le (a : EncodedStructure) (w : List Boo
     (encStructure (ℓ.witnessInput e (a, w))).length ≤ (encStructure a).length +
       m * (2 * (encStructure a).length ^ ℓ.degree + 1) := by
   have hN : 0 < (encStructure a).length := by
-    simp only [encStructure, length_encPair]
-    omega
+    enc_len [encStructure]
   have hp (j : Fin m) : a.1 ^ Φ.arity (e j) ≤ (encStructure a).length ^ ℓ.degree :=
     (Nat.pow_le_pow_left (card_le_length_encStructure a) _).trans
       (Nat.pow_le_pow_right hN (ℓ.arity_le (e j)))
@@ -178,23 +168,23 @@ open ComputableInPolyTime
 @[fun_prop]
 theorem computableInPolyTime_witnessTable (i : Φ.Var) :
     ComputableInPolyTime (fun p : EncodedStructure × List Bool => ℓ.witnessTable p.1 p.2 i)
-      (encPair encStructure encBits) encBits := by
+      (encProd encStructure encBits) encBits := by
   unfold witnessTable
   refine mapToBitsWithInput (range.comp ((unary_pow _).comp
     ((fst encUnary (encList encBits)).comp (fst encStructure encBits)))) ?_
   refine bitsGetDWithInput
-    ((snd encStructure encBits).comp (fst (encPair encStructure encBits) encUnary)) ?_ false
+    ((snd encStructure encBits).comp (fst (encProd encStructure encBits) encUnary)) ?_ false
   unfold position
   exact unary_add' (unary_mul' (const (ℓ.block i : ℕ))
     ((unary_pow ℓ.degree).comp ((encoding_length encStructure).comp
-      ((fst encStructure encBits).comp (fst (encPair encStructure encBits) encUnary)))))
-    (snd (encPair encStructure encBits) encUnary)
+      ((fst encStructure encBits).comp (fst (encProd encStructure encBits) encUnary)))))
+    (snd (encProd encStructure encBits) encUnary)
 
 /-- The entire witness expansion is computed by an actual polynomial-time machine on the input
 and certificate. No well-formedness or certificate-length premise is needed for its running time. -/
 @[fun_prop]
 theorem computableInPolyTime_witnessInput :
-    ComputableInPolyTime (ℓ.witnessInput e) (encPair encStructure encBits) encStructure := by
+    ComputableInPolyTime (ℓ.witnessInput e) (encProd encStructure encBits) encStructure := by
   unfold witnessInput
   refine ((fst encUnary (encList encBits)).comp (fst encStructure encBits)).prod
     (listAppend' ((snd encUnary (encList encBits)).comp (fst encStructure encBits)) ?_)

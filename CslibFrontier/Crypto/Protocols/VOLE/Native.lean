@@ -7,12 +7,17 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.VOLE.AdaptiveMulCheck
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+public import CslibFrontier.Computability.Probabilistic.PPT
+public import CslibFrontier.Crypto.Protocols.VOLE.MaskedMulCheck
 public import CslibFrontier.Languages.Probabilistic.Repeat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Probability.Product
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# List programs for masked VOLE receiver simulation
+# List programs and strict PPT realization for masked VOLE receiver simulation
 
 The ring is fixed. A layout map extracts the wire count and gate list from the full runtime input.
 Receiver callbacks retain that input and explicit state through initialization, challenge selection,
@@ -26,40 +31,89 @@ The exact law retains the raw correction-based `View` and concerns the resulting
 It does not assert that an arbitrary transformed message is sender-realizable. A protocol that
 sends a richer first message needs its own reconstruction law before expanding this raw view.
 
+For strict PPT realization (`Native.isPPTOn_simulate`), the scalar ring and its encoding are fixed
+before the input, while the public-input encoding is supplied and charged in every callback along
+with polynomial-time layout extraction and first-message preprocessing. Extracted wire counts use
+unary encoding; gate lists use binary wire indices, with bounded list lookups even on malformed
+inputs. Lists, callback state and the full raw view are charged explicitly. The exact-uniform
+sampler law is used by `Native.receiverView_eq_eval_simulate`; runtime alone does not imply that
+law, and conversely finite uniformity alone does not certify a strict fair-coin sampler.
+
 ## Main definitions
 
-* `Native.Receiver`: the four stateful probabilistic callbacks.
-* `Native.Receiver.strategy`: their role-local interactive realization.
-* `Native.Receiver.mapFirst`: preprocessing the first-message callback without changing state flow.
-* `Native.simulate`: the witness-free list program.
-* `Native.checkValue`: total list implementation of the receiver's weighted equation.
+* `Native.Gate`, `Native.Input`, `Native.Share`, `Native.View`: native circuit, share, and
+  receiver view records.
+* `Native.Receiver`, `Native.Receiver.strategy`, `Native.Receiver.mapFirst`: stateful probabilistic
+  callbacks, their role-local interactive realization, and first-message preprocessing.
+* `Native.simulate`, `Native.checkValue`: witness-free list simulator and total list verifier check.
+* `Native.encGate`, `Native.encInput`, `Native.encShare`, `Native.encView`: full data encodings.
 
 ## Main results
 
 * `Native.checkValue_ofFn`: agreement with the finite-vector algebraic check.
 * `Native.eval_simulate`: exact realization of the existing typed simulator.
 * `Native.receiverView_eq_eval_simulate`: exact native simulation of the actual receiver view.
+* `Native.computableInPolyTime_checkValue`: total polynomial-time list arithmetic.
+* `Native.isPPTOn_simulate`: one uniform strict-PPT simulator for all runtime inputs.
 
 The realization results here are original; the ideal algebra and source mapping are in
-`VOLE.AdaptiveMulCheck` and `VOLE.MaskedMulCheck`.
+`VOLE.MaskedMulCheck`. This is a runtime realization of the bounded ideal program, not a
+certificate for arbitrary higher-order receivers or for a growing family of extension fields.
 -/
 
 @[expose] public section
 
 namespace Cslib.Crypto.Protocols.VOLE.Native
 
+section NativeSimulator
+
 open Probability Interactive Interactive.Spec
 open scoped BigOperators
 
-/-- Runtime wire count and ordered gate triples. -/
-abbrev Input := ℕ × List (ℕ × ℕ × ℕ)
+/-- One multiplication gate of a native circuit, with left, right, and output wire indices. -/
+@[ext]
+structure Gate where
+  /-- Left input wire index. -/
+  left : ℕ
+  /-- Right input wire index. -/
+  right : ℕ
+  /-- Output product wire index. -/
+  output : ℕ
+  deriving DecidableEq, Repr, Inhabited
+
+/-- Runtime wire count and ordered multiplication gates. -/
+@[ext]
+structure Input where
+  /-- Number of witness wires before the fresh mask wire. -/
+  wires : ℕ
+  /-- Ordered multiplication gates. -/
+  gates : List Gate
+  deriving DecidableEq, Repr, Inhabited
 
 /-- Receiver key and tags, including the final fresh-mask tag. -/
-abbrev Share (F : Type) := F × List F
+@[ext]
+structure Share (F : Type) where
+  /-- Global VOLE key held by the receiver. -/
+  key : F
+  /-- Receiver tags for each witness wire and the trailing fresh mask. -/
+  tags : List F
+  deriving DecidableEq, Repr, Inhabited
 
 /-- Receiver share, raw corrections, normalized weights, affine reply and terminal private
 result. -/
-abbrev View (F Result : Type) := Share F × List F × List F × (F × F) × Result
+@[ext]
+structure View (F Result : Type) where
+  /-- Receiver's sampled VOLE key and tags. -/
+  share : Share F
+  /-- Raw commitment corrections for each witness wire. -/
+  corrections : List F
+  /-- Normalized challenge weight per gate. -/
+  weights : List F
+  /-- Blinded affine reply `(a, b)`. -/
+  reply : F × F
+  /-- Terminal private output of the receiver callback. -/
+  result : Result
+  deriving DecidableEq, Repr, Inhabited
 
 variable {F I First State Result : Type}
 
@@ -100,10 +154,10 @@ def weights (count : ℕ) (r : List F) : List F :=
 /-- Total list evaluation. Gate indices are looked up in the existing lists; their numeric values
 never determine an allocation or loop bound. The wire count selects the fresh mask's tag. -/
 def checkValue (input : Input) (share : Share F) (d r : List F) : F :=
-  let adjusted := fun i => share.2.getD i 0 + d.getD i 0 * share.1
-  ((input.2.zip (weights input.2.length r)).map fun (gate, weight) =>
-    weight * (adjusted gate.1 * adjusted gate.2.1 - adjusted gate.2.2 * share.1)).sum +
-      share.2.getD input.1 0
+  let adjusted := fun i => share.tags.getD i 0 + d.getD i 0 * share.key
+  ((input.gates.zip (weights input.gates.length r)).map fun (gate, weight) =>
+    weight * (adjusted gate.left * adjusted gate.right - adjusted gate.output * share.key)).sum +
+      share.tags.getD input.wires 0
 
 /-- The supplied sampler is called independently for the key, each tag/correction, and the final
 affine coefficient. Exactness and efficient realization are separate sampler hypotheses. The first
@@ -113,17 +167,17 @@ def simulate (sample : ProbComp F) (receiver : Receiver F I First State Result)
     ProbComp (View F Result) := do
   let shape := layout input
   let delta ← sample
-  let q ← OracleComp.replicate (shape.1 + 1) sample
-  let share := (delta, q)
+  let q ← OracleComp.replicate (shape.wires + 1) sample
+  let share : Share F := ⟨delta, q⟩
   let s ← receiver.init input share
-  let d ← OracleComp.replicate shape.1 sample
+  let d ← OracleComp.replicate shape.wires sample
   let (r, s) ← receiver.challenge input share s (first input share d)
-  let r := weights shape.2.length r
+  let r := weights shape.gates.length r
   let a ← sample
   let reply := (a, checkValue shape share d r - a * delta)
   let s ← receiver.receive input share s reply
   let result ← receiver.terminal input share s
-  return (share, d, r, reply, result)
+  return ⟨share, d, r, reply, result⟩
 
 /-- The adapter reads the actual cached share at every phase, rather than passing setup state
 through the prover interface. The returned strategies retain the sampled callback state. The
@@ -133,74 +187,63 @@ def Receiver.strategy {Message Index : Type} (receiver : Receiver F I First Stat
     (n : ℕ) (encodeFirst : Message → First) (index : Index → ℕ) (input : I) :
     ProbOracleComp (voleReceiverSpec F (n + 1))
       (VerifierStrategy (ProbOracleComp (voleReceiverSpec F (n + 1)))
-        (Cslib.Crypto.Protocols.SigmaProtocol.sigmaSpec Message (Index → F) (F × F)) Result) := do
+        (threeMoveSpec Message (Index → F) (F × F)) Result) := do
   let share ← ProbOracleComp.query ()
-  let state ← ProbOracleComp.sample (receiver.init input (share.1, List.ofFn share.2))
+  let state ← ProbOracleComp.sample (receiver.init input ⟨share.1, List.ofFn share.2⟩)
   return fun message => do
     let share ← ProbOracleComp.query ()
     let (r, state) ← ProbOracleComp.sample
-      (receiver.challenge input (share.1, List.ofFn share.2) state (encodeFirst message))
+      (receiver.challenge input ⟨share.1, List.ofFn share.2⟩ state (encodeFirst message))
     return (show ProbOracleComp (voleReceiverSpec F (n + 1))
       ((Index → F) × ((F × F) → ProbOracleComp (voleReceiverSpec F (n + 1))
         (ProbOracleComp (voleReceiverSpec F (n + 1)) Result))) from
       pure ((fun i => r.getD (index i) 0), fun reply => do
       let share ← ProbOracleComp.query ()
       let state ← ProbOracleComp.sample
-        (receiver.receive input (share.1, List.ofFn share.2) state reply)
+        (receiver.receive input ⟨share.1, List.ofFn share.2⟩ state reply)
       return (do
         let share ← ProbOracleComp.query ()
-        ProbOracleComp.sample (receiver.terminal input (share.1, List.ofFn share.2) state))))
+        ProbOracleComp.sample (receiver.terminal input ⟨share.1, List.ofFn share.2⟩ state))))
 
 /-- Public input representing finite wire maps; binary indices retain repeated wires. -/
 def inputOfMaps {n m : ℕ} (left right output : Fin m → Fin n) : Input :=
-  (n, List.ofFn (fun i => ((left i).val, (right i).val, (output i).val)))
+  ⟨n, List.ofFn (fun i => ⟨(left i).val, (right i).val, (output i).val⟩)⟩
 
 /-- List representation of the full typed receiver view, including its private share. -/
 def viewToLists {n m : ℕ} :
     ((F × (Fin (n + 1) → F)) × Transcript (maskedMulCheckSpec F (Fin m) n) × Result) →
       View F Result :=
   fun (share, (d, r, reply, ()), result) =>
-    ((share.1, List.ofFn share.2), List.ofFn d, List.ofFn r, reply, result)
+    ⟨⟨share.1, List.ofFn share.2⟩, List.ofFn d, List.ofFn r, reply, result⟩
 
 /-- The transmitted list is precisely the adapter's finite weight vector. -/
 theorem weights_eq_ofFn (count : ℕ) (r : List F) :
-    weights count r = List.ofFn (fun i : Fin count => r.getD i.val 0) := by
-  apply List.ext_getElem (by simp [weights])
-  intro i hi hi'
-  simp [weights]
+    weights count r = List.ofFn (fun i : Fin count => r.getD i.val 0) :=
+  List.ext_getElem (by simp [weights]) fun _ _ _ => by simp [weights]
 
 /-- Normalization leaves an already correctly sized vector unchanged. -/
 theorem weights_ofFn {m : ℕ} (r : Fin m → F) : weights m (List.ofFn r) = List.ofFn r := by
-  rw [weights_eq_ofFn]
-  congr 1 with i : 1
-  simp
+  simp [weights_eq_ofFn]
 
 /-- The total list algorithm agrees with the existing algebraic check on valid wire maps. -/
 theorem checkValue_ofFn {n m : ℕ} (left right output : Fin m → Fin n)
     (delta : F) (q : Fin (n + 1) → F) (d : Fin n → F) (r : Fin m → F) :
-    checkValue (inputOfMaps left right output) (delta, List.ofFn q)
+    checkValue (inputOfMaps left right output) ⟨delta, List.ofFn q⟩
       (List.ofFn d) (List.ofFn r) = maskedMulCheckValue left right output delta q d r := by
   simp only [checkValue, inputOfMaps, List.length_ofFn, weights_ofFn]
   have hzip :
-      (List.ofFn (fun i => ((left i).val, (right i).val, (output i).val))).zip
+      (List.ofFn (fun i => (⟨(left i).val, (right i).val, (output i).val⟩ : Gate))).zip
         (List.ofFn r) = List.ofFn (fun i =>
-          (((left i).val, (right i).val, (output i).val), r i)) := by
-    apply List.ext_getElem (by simp)
-    intro i hi hi'
-    simp
+          ((⟨(left i).val, (right i).val, (output i).val⟩ : Gate), r i)) :=
+    List.ext_getElem (by simp) fun _ _ _ => by simp
   rw [hzip, List.map_ofFn, List.sum_ofFn]
-  simp only [maskedMulCheckValue, voleAdjustReceiver, Fin.init]
-  congr 1
-  · apply Finset.sum_congr rfl
-    intro i _
-    simp only [Function.comp_def, List.getD_eq_getElem?_getD, List.getElem?_ofFn,
-      (left i).isLt, (right i).isLt, (output i).isLt,
-      Nat.lt_succ_of_lt (left i).isLt, Nat.lt_succ_of_lt (right i).isLt,
-      Nat.lt_succ_of_lt (output i).isLt, ↓reduceDIte, Option.getD_some]
-    rfl
-  · simp only [List.getD_eq_getElem?_getD, List.getElem?_ofFn,
-      Nat.lt_succ_self, ↓reduceDIte, Option.getD_some]
-    rfl
+  simp only [maskedMulCheckValue, voleAdjustReceiver, Fin.init, List.getD_eq_getElem?_getD,
+    List.getElem?_ofFn, Nat.lt_succ_self, ↓reduceDIte, Option.getD_some]
+  refine congrArg (· + q (Fin.last n)) (Finset.sum_congr rfl fun i _ => ?_)
+  simp only [Function.comp_def, (left i).isLt, (right i).isLt, (output i).isLt,
+    Nat.lt_succ_of_lt (left i).isLt, Nat.lt_succ_of_lt (right i).isLt,
+    Nat.lt_succ_of_lt (output i).isLt, ↓reduceDIte, Option.getD_some]
+  rfl
 
 variable [Fintype F] [DecidableEq F]
 
@@ -224,14 +267,11 @@ theorem eval_simulate {n m : ℕ} (left right output : Fin m → Fin n)
       (ProbComp.eval (maskedMulCheckReceiverSimulate left right output
         ((receiver.mapFirst first).strategy n List.ofFn (Fin.val (n := m))) input)).map
           viewToLists := by
-  simp only [simulate, hlayout, maskedMulCheckReceiverSimulate, Receiver.strategy,
-    Receiver.mapFirst, OracleComp.interpret_bind, OracleComp.interpret_pure, ProbOracleComp.query,
-    OracleComp.interpret_query, OracleComp.sumHandler, ProbOracleComp.interpret_sample,
-    OracleComp.interpret_query_eq_self, pure_bind, bind_assoc, ProbComp.eval_bind,
-    ProbComp.eval_pure,
-    ProbComp.eval_uniform, hsample, eval_replicate_sample sample hsample,
-    PMF.bind_map, PMF.map_bind, PMF.pure_map, inputOfMaps, List.length_ofFn]
-  simp only [Function.comp_def, weights_eq_ofFn, viewToLists]
+  rw [maskedMulCheckReceiverSimulate_eval_eq]
+  simp only [simulate, hlayout, Receiver.strategy, Receiver.mapFirst, interp_norm, pmf_norm,
+    ProbOracleComp.query, hsample, eval_replicate_sample sample hsample, inputOfMaps,
+    List.length_ofFn]
+  simp only [weights_eq_ofFn, viewToLists]
   have hv (delta : F) (q : Fin (n + 1) → F) (d : Fin n → F) (r : Fin m → F) :=
     checkValue_ofFn left right output delta q d r
   simp only [inputOfMaps] at hv
@@ -251,5 +291,120 @@ theorem receiverView_eq_eval_simulate {n m : ℕ} (left right output : Fin m →
         ProbComp.eval (simulate sample receiver layout first input) := by
   rw [maskedMulCheckReceiverView_eq_simulate left right output _ w _ hw,
     eval_simulate left right output sample hsample receiver layout first input hlayout]
+
+end NativeSimulator
+
+section NativePPT
+
+open Probability Turing.MultiTapeTM
+
+/-- Binary wire indices of a single multiplication gate (`left`, then `right` and `output`). -/
+enc_structure encGate : Gate where
+  left : encNat, right : encNat, output : encNat
+
+attribute [fun_prop] encGate_left_polyTime encGate_right_polyTime encGate_output_polyTime
+  encGate_mk_polyTime
+
+/-- Gate indices are binary; the wire count is unary and every listed gate is charged. -/
+enc_structure encInput : Input where
+  wires : encUnary, gates : (encList encGate)
+
+attribute [fun_prop] encInput_wires_polyTime encInput_gates_polyTime encInput_mk_polyTime
+
+section Encodings
+
+variable {F Result : Type}
+
+/-- The key and every receiver tag are explicitly encoded. -/
+enc_structure encShare (eF : F ↪ List Bool) : Share F where
+  key : eF, tags : (encList eF)
+
+attribute [fun_prop] encShare_key_polyTime encShare_tags_polyTime encShare_mk_polyTime
+
+/-- The complete receiver output, including every correction and transmitted weight. -/
+enc_structure encView (eF : F ↪ List Bool) (eResult : Result ↪ List Bool) : View F Result where
+  share : (encShare eF), corrections : (encList eF), weights : (encList eF),
+  reply : (encProd eF eF), result : eResult
+
+attribute [fun_prop] encView_share_polyTime encView_corrections_polyTime
+  encView_weights_polyTime encView_reply_polyTime encView_result_polyTime encView_mk_polyTime
+
+end Encodings
+
+variable {F α : Type} [CommRing F] [Finite F]
+  {eF : F ↪ List Bool} {input : α ↪ List Bool}
+
+omit [Finite F] in
+/-- Weight normalization runs in polynomial time in the unary count and actual list length. -/
+@[local fun_prop]
+theorem computableInPolyTime_weights {count : α → ℕ} {r : α → List F}
+    (hcount : ComputableInPolyTime count input encUnary)
+    (hr : ComputableInPolyTime r input (encList eF)) :
+    ComputableInPolyTime (fun a => weights (count a) (r a)) input (encList eF) := by
+  realize_ppt [weights]
+
+/-- List summation has fixed-size scalar accumulators. -/
+private theorem polyTime_sum
+    (hadd : ComputableInPolyTime (fun p : F × F => p.1 + p.2) (encProd eF eF) eF) :
+    ComputableInPolyTime (List.sum : List F → F) (encList eF) eF := by
+  let _ := Fintype.ofFinite F
+  have h := ComputableInPolyTime.foldl' (encA := eF) (encL := encList eF)
+    (encB := eF) (.id') (.const 0) hadd
+    (B := fun _ => Finset.univ.sup (fun x : F => (eF x).length)) (.const _)
+    (fun _ _ _ => Finset.le_sup (f := fun x : F => (eF x).length) (Finset.mem_univ _))
+  change ComputableInPolyTime (fun xs : List F => xs.sum) (encList eF) eF
+  simpa only [List.sum_eq_foldl] using h
+
+attribute [local fun_prop] ComputableInPolyTime.listGetD_binary
+
+/-- All lookups are polynomial in their binary index's encoded length, including indices beyond
+the actual lists. Only the semantic bridge imposes valid gate indices. -/
+theorem computableInPolyTime_checkValue
+    (hadd : ComputableInPolyTime (fun p : F × F => p.1 + p.2) (encProd eF eF) eF)
+    (hsub : ComputableInPolyTime (fun p : F × F => p.1 - p.2) (encProd eF eF) eF)
+    (hmul : ComputableInPolyTime (fun p : F × F => p.1 * p.2) (encProd eF eF) eF) :
+    ComputableInPolyTime (fun p : Input × Share F × List F × List F =>
+      checkValue p.1 p.2.1 p.2.2.1 p.2.2.2)
+      (encProd encInput (encProd (encShare eF) (encProd (encList eF) (encList eF)))) eF := by
+  have _ := polyTime_sum hadd
+  simp only [checkValue]
+  realize_ppt
+
+variable {I First State Result : Type}
+
+/-- A fixed ring's certified sampler and four certified callbacks give one strict fair-coin
+machine over the complete encoded input. Layout extraction and first-message preprocessing are
+charged, including their output growth; a runtime circuit cannot be hidden in a fixed callback
+when invoking this theorem for a varying circuit input. The certificate is total even on malformed
+layouts. It assumes no efficient realization of arbitrary strategy trees. -/
+theorem isPPTOn_simulate (sample : ProbComp F) (receiver : Receiver F I First State Result)
+    (layout : I → Input) (first : I → Share F → List F → First)
+    (eInput : I ↪ List Bool) (eFirst : First ↪ List Bool)
+    (eState : State ↪ List Bool) (eResult : Result ↪ List Bool)
+    (hsample : IsPPTOn encUnit eF (fun _ : Unit => sample))
+    (hadd : ComputableInPolyTime (fun p : F × F => p.1 + p.2) (encProd eF eF) eF)
+    (hsub : ComputableInPolyTime (fun p : F × F => p.1 - p.2) (encProd eF eF) eF)
+    (hmul : ComputableInPolyTime (fun p : F × F => p.1 * p.2) (encProd eF eF) eF)
+    (hlayout : ComputableInPolyTime layout eInput encInput)
+    (hfirst : ComputableInPolyTime (fun p : I × Share F × List F => first p.1 p.2.1 p.2.2)
+      (encProd eInput (encProd (encShare eF) (encList eF))) eFirst)
+    (hinit : IsPPTOn (encProd eInput (encShare eF)) eState
+      (fun p : I × Share F => receiver.init p.1 p.2))
+    (hchallenge : IsPPTOn
+      (encProd eInput (encProd (encShare eF) (encProd eState eFirst)))
+      (encProd (encList eF) eState)
+      (fun p : I × Share F × State × First =>
+        receiver.challenge p.1 p.2.1 p.2.2.1 p.2.2.2))
+    (hreceive : IsPPTOn
+      (encProd eInput (encProd (encShare eF) (encProd eState (encProd eF eF)))) eState
+      (fun p : I × Share F × State × (F × F) =>
+        receiver.receive p.1 p.2.1 p.2.2.1 p.2.2.2))
+    (hterminal : IsPPTOn (encProd eInput (encProd (encShare eF) eState)) eResult
+      (fun p : I × Share F × State => receiver.terminal p.1 p.2.1 p.2.2)) :
+    IsPPTOn eInput (encView eF eResult) (simulate sample receiver layout first) := by
+  have _ := computableInPolyTime_checkValue hadd hsub hmul
+  realize_ppt [simulate]
+
+end NativePPT
 
 end Cslib.Crypto.Protocols.VOLE.Native

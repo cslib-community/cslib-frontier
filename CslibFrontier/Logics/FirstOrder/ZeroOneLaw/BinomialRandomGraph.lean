@@ -85,12 +85,20 @@ noncomputable def binomialRandomStructure (p : I) (n : ℕ) :
     PMF (Language.graph.Structure (Fin n)) :=
   (G(Fin n, p)).toPMF.map SimpleGraph.structure
 
+/-- The probability that `G(n, p)` satisfies a property of its structure equals the structure
+probability under the pushforward distribution `binomialRandomStructure p n`. -/
+theorem binomialRandom_real_structure_eq (p : I) (n : ℕ)
+    (P : Language.graph.Structure (Fin n) → Prop) :
+    G(Fin n, p).real {G | P G.structure} = structProb (binomialRandomStructure p n) P := by
+  rw [structProb_def, binomialRandomStructure, PMF.toOuterMeasure_map_apply,
+    ← PMF.toMeasure_apply_eq_toOuterMeasure, Measure.toPMF_toMeasure, measureReal_def]
+  rfl
+
 /-- The probability that `G(n, p)` satisfies a sentence is its sentence probability under
 `binomialRandomStructure`. -/
 theorem binomialRandom_real_satisfies_eq (p : I) (n : ℕ) (φ : Language.graph.Sentence) :
     G(Fin n, p).real {G | Satisfies G φ} = sentenceProb (binomialRandomStructure p n) φ := by
-  rw [sentenceProb_def, structProb_def, binomialRandomStructure, PMF.toOuterMeasure_map_apply,
-    ← PMF.toMeasure_apply_eq_toOuterMeasure, Measure.toPMF_toMeasure, measureReal_def]
+  rw [sentenceProb_def, ← binomialRandom_real_structure_eq]
   rfl
 
 /-- Every sentence of the theory of the random graph holds in `G(n, p)` with probability tending
@@ -151,22 +159,17 @@ in the Rado graph. -/
 theorem tendsto_binomialRandom_real_one_iff_radoGraph {p : I} (hp0 : 0 < (p : ℝ))
     (hp1 : (p : ℝ) < 1) (φ : Language.graph.Sentence) :
     Tendsto (fun n => G(Fin n, p).real {G | Satisfies G φ}) atTop (nhds 1) ↔
-      Satisfies SimpleGraph.radoGraph φ := by
-  let := SimpleGraph.radoGraph.structure
-  have := model_radoGraph
-  rw [tendsto_binomialRandom_real_one_iff hp0 hp1]
-  exact (isComplete_randomGraphTheory.realize_sentence_iff φ ℕ).symm
+      Satisfies SimpleGraph.radoGraph φ :=
+  (tendsto_binomialRandom_real_one_iff hp0 hp1 φ).trans (models_iff_satisfies_radoGraph φ)
 
 /-- For constant `0 < p < 1`, a sentence holds in `G(n, p)` with probability tending to `0`
 exactly when it fails in the Rado graph. -/
 theorem tendsto_binomialRandom_real_zero_iff_radoGraph {p : I} (hp0 : 0 < (p : ℝ))
     (hp1 : (p : ℝ) < 1) (φ : Language.graph.Sentence) :
     Tendsto (fun n => G(Fin n, p).real {G | Satisfies G φ}) atTop (nhds 0) ↔
-      ¬Satisfies SimpleGraph.radoGraph φ := by
-  let := SimpleGraph.radoGraph.structure
-  have := model_radoGraph
-  rw [tendsto_binomialRandom_real_zero_iff hp0 hp1, ← satisfies_not]
-  exact (isComplete_randomGraphTheory.realize_sentence_iff φ.not ℕ).symm
+      ¬Satisfies SimpleGraph.radoGraph φ :=
+  (tendsto_binomialRandom_real_zero_iff hp0 hp1 φ).trans <|
+    (models_iff_satisfies_radoGraph φ.not).trans (satisfies_not _ φ)
 
 /-- **The almost-sure theory does not depend on `p`.** For constant `0 < p < 1`, a sentence holds
 almost surely in `G(n, p)` exactly when it holds almost surely in the uniform random graph

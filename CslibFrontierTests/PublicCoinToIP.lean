@@ -21,6 +21,8 @@ that rejects malformed bit strings (`length ≠ 1`), proving:
 3. Explicit adversarial decoding rejection when a cheating word prover sends a malformed bit string
    whose length exceeds 1, even when `c.default = true`.
 4. Full `IP` membership (`Reduction.mem_IP`).
+5. Exact transcript transfer when a prover codec round-trips only the message the honest prover
+   sends.
 -/
 
 namespace CslibFrontierTests.PublicCoinToIP
@@ -77,8 +79,8 @@ theorem bitCoinReduction_complete :
   have hempty :
       ((fun r : Transcript bitCoinSpec × Unit × Unit =>
         (r.1, bitCoinReduction.verifier.outputOn true r.1, r.2)) ⁻¹'
-          {r : Transcript bitCoinSpec × Option Unit × (Unit × Unit) |
-            ¬(r.2.1 = some r.2.2.1 ∧ Accept r.2.2.1 r.2.2.2)}) =
+          {r : Execution bitCoinSpec Unit (Unit × Unit) |
+            ¬(r.output = some r.result.1 ∧ Accept r.result.1 r.result.2)}) =
       {r : Transcript bitCoinSpec × Unit × Unit | r.1.1 = false} := by
     ext ⟨⟨m, ch, ⟨⟩⟩, ⟨⟩, ⟨⟩⟩
     cases m
@@ -100,8 +102,8 @@ theorem bitCoinReduction_sound :
   have hempty :
       ((fun r : Transcript bitCoinSpec × α =>
         (r.1, bitCoinReduction.verifier.outputOn false r.1, r.2)) ⁻¹'
-          {r : Transcript bitCoinSpec × Option Unit × α |
-            ∃ x' ∈ (Set.univ : Set Unit), r.2.1 = some x'}) = ∅ := by
+          {r : Execution bitCoinSpec Unit α |
+            ∃ x' ∈ (Set.univ : Set Unit), r.output = some x'}) = ∅ := by
     ext r
     exact iff_of_false (fun ⟨_, _, h⟩ => by cases h) id
   rw [hempty]
@@ -114,6 +116,33 @@ theorem bitCoinReduction_isInteractiveProof :
       (language bitRel) 1 0 := by
   simpa using bitCoinReduction.isInteractiveProof_wordVerifier
     bitCoinReduction_complete bitCoinReduction_sound bitCoinCodecs_lawful
+
+-- A codec that fails on `false` preserves the honest transcript when the prover sends `true`.
+example :
+    ∃ codecs : RoundCodecs bitCoinSpec, ¬ codecs.Lawful ∧
+      let P := bitCoinReduction.prover true true
+      (ProbOracleComp.runWith (HonestWordState.respond bitCoinSpec codecs)
+        (runWordRounds bitCoinSpec codecs bitCoinReduction.verifier.samplers)
+        (HonestWordState.init bitCoinSpec P)).map Prod.fst =
+        (plainLaw (P >>= runStrategy bitCoinSpec bitCoinReduction.verifier.samplers)).map
+          (fun r => (true, r.1)) := by
+  let codec : ProverCodec Bool :=
+    { strictBoolProverCodec with encode := fun b => if b then [true] else [] }
+  let codecs : RoundCodecs bitCoinSpec := (codec, (ChallengeCodec.bool, ()))
+  have hNotLawful : ¬ codecs.Lawful := by
+    intro h
+    have hfalse : (none : Option Bool) = some false := h.1 false
+    cases hfalse
+  refine ⟨codecs, hNotLawful, ?_⟩
+  refine runWith_honestWordState_runWordRounds_embed_of_valid (Q := fun _ => True)
+    bitCoinSpec codecs ⟨ChallengeCodec.lawful_bool, trivial⟩ _ _ _ id
+    (fun _ _ => by simp [Prod.map_id, PMF.map_id]) ?_
+  intro st hst
+  dsimp only [bitCoinReduction] at hst
+  obtain rfl := OracleComp.eq_of_mem_supportWith_pure hst
+  intro m next hm
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hm)
+  exact ⟨rfl, fun _ _ _ => trivial⟩
 
 /-- A cheating word-level prover that always replies with a malformed 2-bit message `[true, true]`
 is rejected with acceptance probability `0` even on a true statement `x = true` and even though
@@ -156,8 +185,8 @@ theorem zeroRoundReduction_complete :
   have hempty :
       ((fun r : Transcript [] × Unit × Unit =>
         (r.1, zeroRoundReduction.verifier.outputOn true r.1, r.2)) ⁻¹'
-          {r : Transcript [] × Option Unit × (Unit × Unit) |
-            ¬(r.2.1 = some r.2.2.1 ∧ Accept r.2.2.1 r.2.2.2)}) = ∅ := by
+          {r : Execution [] Unit (Unit × Unit) |
+            ¬(r.output = some r.result.1 ∧ Accept r.result.1 r.result.2)}) = ∅ := by
     ext ⟨⟨⟩, ⟨⟩, ⟨⟩⟩
     exact iff_of_false (fun h => h ⟨rfl, trivial⟩) id
   rw [hempty]
@@ -176,8 +205,7 @@ theorem zeroRoundReduction_sound :
   have hempty :
       ((fun r : Transcript [] × α =>
         (r.1, zeroRoundReduction.verifier.outputOn false r.1, r.2)) ⁻¹'
-          {r : Transcript [] × Option Unit × α |
-            ∃ x' ∈ (Set.univ : Set Unit), r.2.1 = some x'}) = ∅ := by
+          {r : Execution [] Unit α | ∃ x' ∈ (Set.univ : Set Unit), r.output = some x'}) = ∅ := by
     ext r
     exact iff_of_false (fun ⟨_, _, h⟩ => by cases h) id
   rw [hempty]
@@ -191,9 +219,9 @@ theorem bitRel_mem_IP : language bitRel ∈ IP encBool := by
     cases b <;> rfl
   have hDecide : ComputableInPolyTime
       (fun p : Bool × Transcript [] => (zeroRoundReduction.verifier.outputOn p.1 p.2).isSome)
-      (encPair encBool (RoundEncodings.transcript (s := []) ())) encBool := by
+      (encProd encBool (RoundEncodings.transcript (s := []) ())) encBool := by
     rw [heq]
-    exact .of_tidy (by fun_prop)
+    exact by fun_prop
   exact zeroRoundReduction.mem_IP
     (encs := ()) (codecs := ()) trivial trivial hDecide
     zeroRoundReduction_complete zeroRoundReduction_sound (by norm_num) (by norm_num)

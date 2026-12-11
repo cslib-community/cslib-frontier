@@ -41,7 +41,7 @@ abbrev Input := ℕ × (List (List (ℕ × Bool)) × List ℤ)
 @[expose] def targets (x : Input) : List ℤ := let (_, (_, ts)) := x; ts
 /-- Full binary frame; labels/family size are fixed problem parameters. -/
 abbrev encInput : Input ↪ List Bool :=
-  encPair encUnary (encPair (encList (encList (encPair encNat encBool))) (encList encIntBin))
+  encProd encUnary (encProd (encList (encList (encProd encNat encBool))) (encList encIntBin))
 /-- Read an actual original comparison frame; missing rows/targets use zero defaults. -/
 @[expose] def frame (i : ℕ) (x : Input) : BinaryFrontend.Input :=
   (declared x, ((rows x).getD i [], (targets x).getD i 0))
@@ -80,7 +80,7 @@ private theorem frame_polytime (i : ℕ) :
 /-- Polynomial binary time for the complete simultaneous-test CNF, including all output framing. -/
 @[fun_prop] theorem build_polytime {r : ℕ} (op : Fin r → Comparison) (c : ℕ) :
     ComputableInPolyTime (build op c) encInput
-      (encList (encList (encPair encNat encBool))) := by
+      (encList (encList (encProd encNat encBool))) := by
   have hn : ComputableInPolyTime declared encInput encUnary := by
     unfold declared encInput
     fun_prop

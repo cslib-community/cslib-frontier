@@ -40,7 +40,7 @@ abbrev Input := ℕ × List (List Bool)
   ((matrix x).getD u []).getD v false
 /-- All framing and cells are charged, and the vertex declaration is unary. -/
 @[expose] def encInput : Input ↪ List Bool :=
-  encPair encUnary (encList (encList encBool))
+  encProd encUnary (encList (encList encBool))
 
 /-- Actual edge exclusions in the original vertex columns. -/
 @[expose] def exclusions (x : Input) : CNF ℕ :=
@@ -57,8 +57,8 @@ abbrev Input := ℕ × List (List Bool)
 
 private theorem adjacent_polytime : ComputableInPolyTime
     (fun p : Input × ℕ × ℕ => let (x, u, v) := p; adjacent x u v)
-    (encPair encInput (encPair encUnary encUnary)) encBool := by
-  let ei := encPair encInput (encPair encUnary encUnary)
+    (encProd encInput (encProd encUnary encUnary)) encBool := by
+  let ei := encProd encInput (encProd encUnary encUnary)
   have hM : ComputableInPolyTime (fun p : Input × ℕ × ℕ => matrix p.1)
       ei (encList (encList encBool)) := by unfold matrix ei encInput; fun_prop
   have hu : ComputableInPolyTime (fun p : Input × ℕ × ℕ => p.2.1)
@@ -77,17 +77,17 @@ private theorem exclusions_polytime : ComputableInPolyTime exclusions encInput
     (ComputableInPolyTime.range.comp (hn.comp (ComputableInPolyTime.fst _ _)))
   have ha := adjacent_polytime.comp (show ComputableInPolyTime
     (fun p : (Input × ℕ) × ℕ => (p.1.1, p.1.2, p.2))
-      (encPair (encPair encInput encUnary) encUnary)
-      (encPair encInput (encPair encUnary encUnary)) from by fun_prop)
+      (encProd (encProd encInput encUnary) encUnary)
+      (encProd encInput (encProd encUnary encUnary)) from by fun_prop)
   have hbody : ComputableInPolyTime (fun p : (Input × ℕ) × ℕ =>
       [[(p.1.2, false), (p.2, false)]])
-      (encPair (encPair encInput encUnary) encUnary)
-      (encList (encList (encPair encNat encBool))) := by
+      (encProd (encProd encInput encUnary) encUnary)
+      (encList (encList (encProd encNat encBool))) := by
     have hu : ComputableInPolyTime (fun p : (Input × ℕ) × ℕ => p.1.2)
-        (encPair (encPair encInput encUnary) encUnary) encNat :=
+        (encProd (encProd encInput encUnary) encUnary) encNat :=
       ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
     have hv : ComputableInPolyTime (fun p : (Input × ℕ) × ℕ => p.2)
-        (encPair (encPair encInput encUnary) encUnary) encNat :=
+        (encProd (encProd encInput encUnary) encUnary) encNat :=
       ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
     fun_prop
   exact (ha.ite' hbody (.const [])).of_enc_eq fun _ => rfl
@@ -101,13 +101,13 @@ private theorem coverage_polytime : ComputableInPolyTime coverage encInput
     (ComputableInPolyTime.filterWithInput
       (ComputableInPolyTime.range.comp (hn.comp (ComputableInPolyTime.fst _ _))) ?_)
   · have hv : ComputableInPolyTime (fun p : (Input × ℕ) × ℕ => p.2)
-        (encPair (encPair encInput encUnary) encUnary) encNat :=
+        (encProd (encProd encInput encUnary) encUnary) encNat :=
       ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
     fun_prop
   · have ha := adjacent_polytime.comp (show ComputableInPolyTime
       (fun p : (Input × ℕ) × ℕ => (p.1.1, p.1.2, p.2))
-      (encPair (encPair encInput encUnary) encUnary)
-      (encPair encInput (encPair encUnary encUnary)) from by fun_prop)
+      (encProd (encProd encInput encUnary) encUnary)
+      (encProd encInput (encProd encUnary encUnary)) from by fun_prop)
     fun_prop
 
 /-- Complete polynomial binary construction, including every actual edge/coverage literal write. -/

@@ -59,7 +59,7 @@ theorem exists_count_sharp_certificate (d : ℕ) :
     NativeCertificate.branch ca cc cz
   have hcp : PolyBounded (fun x => (encLegacy x).length) cp.space :=
     PolyBounded.of_forall_le D f hspace
-  have hcc := SparseCNFLeafCounter.polyBounded_comp_space cp cr hcp hcr.2
+  have hcc := NativeCertificate.polyBounded_comp_space cp cr hcp hcr.2
   have hs : PolyBounded (fun x => (encInput x).length) cs.space :=
     ((hca.2.add hcc).add hcz.2).mono fun x => by
       change ca.space x + (if admit d x then cc.space x else cz.space x) ≤
@@ -141,7 +141,7 @@ theorem exists_countWords_sharp_certificate (d : ℕ) :
     NativeCertificate.branch ca cc cz
   have hcp : PolyBounded (fun x => (encInput x).length) cp.space :=
     PolyBounded.of_forall_le D f hspace
-  have hcc := SparseCNFLeafCounter.polyBounded_comp_space cp cr hcp hcr.2
+  have hcc := NativeCertificate.polyBounded_comp_space cp cr hcp hcr.2
   have hs : PolyBounded (fun w : List Bool => w.length) cs.space :=
     ((hca.2.add hcc).add hcz.2).mono fun w => by
       change ca.space w + (if canonical w then cc.space w else cz.space w) ≤

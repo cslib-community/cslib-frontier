@@ -1,0 +1,65 @@
+/-
+Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Init
+public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+public import Mathlib.Data.Fintype.Fin
+import Mathlib.Algebra.BigOperators.Fin
+import Mathlib.Data.List.GetD
+
+/-!
+# Sums over zipped lists
+
+Rewrite `((la.zip lb).map f).sum` as a `Finset.range` or `Fin` sum using defaulted lookups
+(`List.sum_map_zip_eq_sum_range`, `List.sum_map_zip_eq_sum_fin`), and simplify sums over zipped
+`List.ofFn` arrays directly to `Fin` sums (`List.sum_map_zip_ofFn`).
+
+## Main results
+
+* `List.sum_map_zip_eq_sum_range`: `((la.zip lb).map f).sum` as a `Finset.range` sum over
+  `min la.length lb.length`.
+* `List.sum_map_zip_eq_sum_fin`: `((la.zip lb).map f).sum` as a `Fin k` sum when both lists have
+  length `k`.
+* `List.sum_map_zip_ofFn`: `(((List.ofFn fa).zip (List.ofFn fb)).map f).sum = ∑ i, f (fa i, fb i)`.
+-/
+
+public section
+
+namespace List
+
+/-- A sum over `la.zip lb` is a `Finset.range` sum over `min la.length lb.length` using
+defaulted lookups. -/
+theorem sum_map_zip_eq_sum_range {α β M : Type*} [AddCommMonoid M] (da : α) (db : β)
+    (la : List α) (lb : List β) (f : α × β → M) :
+    ((la.zip lb).map f).sum =
+      ∑ i ∈ Finset.range (min la.length lb.length), f (la.getD i da, lb.getD i db) := by
+  rw [← Fin.sum_univ_eq_sum_range, ← List.sum_ofFn]
+  congr 1
+  refine List.ext_getElem (by simp) fun i hi _ => ?_
+  have ⟨ha, hb⟩ := Nat.lt_min.mp (by simpa using hi : i < min la.length lb.length)
+  simp only [List.getElem_map, List.getElem_zip, List.getElem_ofFn,
+    List.getD_eq_getElem _ _ ha, List.getD_eq_getElem _ _ hb]
+
+/-- A sum over `la.zip lb` for two lists of length `k` is a `Fin k` sum using defaulted lookups. -/
+theorem sum_map_zip_eq_sum_fin {α β M : Type*} [AddCommMonoid M] {k : ℕ} (da : α) (db : β)
+    {la : List α} {lb : List β} (ha : la.length = k) (hb : lb.length = k) (f : α × β → M) :
+    ((la.zip lb).map f).sum =
+      ∑ i : Fin k, f (la.getD i.val da, lb.getD i.val db) := by
+  rw [sum_map_zip_eq_sum_range da db la lb f, ha, hb, min_self, ← Fin.sum_univ_eq_sum_range]
+
+/-- A sum over `(List.ofFn fa).zip (List.ofFn fb)` is the `Fin n` sum of `f (fa i, fb i)`. -/
+theorem sum_map_zip_ofFn {α β M : Type*} [AddCommMonoid M] {n : ℕ}
+    (fa : Fin n → α) (fb : Fin n → β) (f : α × β → M) :
+    (((List.ofFn fa).zip (List.ofFn fb)).map f).sum = ∑ i : Fin n, f (fa i, fb i) := by
+  rw [← List.sum_ofFn]
+  congr 1
+  refine List.ext_getElem (by simp) fun i _ _ => ?_
+  simp only [List.getElem_map, List.getElem_zip, List.getElem_ofFn]
+
+end List

@@ -52,10 +52,10 @@ private abbrev Context := Unit × ℕ
 private abbrev FullInput := Unit × ℕ × CNF ℕ
 private abbrev LeafInput := Context × CNF ℕ
 /-- Shared counter input: framed unary declaration followed by the binary signed CNF. -/
-abbrev encCounter : (ℕ × CNF ℕ) ↪ List Bool := encPair encUnary encCNF
-private abbrev encContext := encPair encUnit encUnary
-private abbrev encFull := encPair encUnit encCounter
-private abbrev encLeaf := encPair encContext encCNF
+abbrev encCounter : (ℕ × CNF ℕ) ↪ List Bool := encProd encUnary encCNF
+private abbrev encContext := encProd encUnit encUnary
+private abbrev encFull := encProd encUnit encCounter
+private abbrev encLeaf := encProd encContext encCNF
 
 private def dropLeaf (x : LeafInput) : Input := (x.1.2, x.2)
 private def prepare (x : Input) : FullInput := ((), x)
@@ -86,8 +86,8 @@ private theorem leaf_certificate (k β : ℕ) (hk : 1 ≤ k) :
       (by fun_prop)).mono (fun x => (hcp x).2)
   let raw := cp.comp cd
   have hraw : PolyBounded (fun x : LeafInput => (encLeaf x).length) raw.space :=
-    SparseCNFLeafCounter.polyBounded_comp_space cp cd hcpS hd.2
-  have hout := SparseCNFLeafCounter.polyBounded_output_of_space raw hraw
+    NativeCertificate.polyBounded_comp_space cp cd hcpS hd.2
+  have hout := NativeCertificate.polyBounded_length_of_space (c := raw) hraw
   obtain ⟨b, hnorm⟩ := exists_computableInO_normalizeDeclaredLeaf
     (ComputableInPolyTime.snd encUnit encUnary) raw.computes
   let post (x : LeafInput) :=
@@ -127,7 +127,7 @@ private theorem size_bounds (k : ℕ) (hk : 2 ≤ k) :
   have hp' : Cslib.PolynomiallyBounded (fun n => p (Nat.clog 2 n)) := by fun_prop
   obtain ⟨C, d, hCd⟩ := Cslib.polynomiallyBounded_iff_le.mp hp'
   have hN (x : Input) : x.1 ≤ (encCounter x).length := by
-    simp only [encCounter, length_encPair, encUnary_apply, List.length_replicate]
+    simp only [encCounter, length_encProd, encUnary_apply, List.length_replicate]
     omega
   have hDI : PolyBounded (fun x : Input => (encCounter x).length) (fun x => depth k x.1) :=
     PolyBounded.of_forall_le C d fun x => ((hb x.1).1.trans (hCd x.1)).trans
@@ -154,7 +154,7 @@ private theorem prefix_bounds (k : ℕ) (hk : 1 ≤ k) (g : LeafInput → ℕ) (
     (two_le_countingThresholdBase k (sharpSearchDivisor x.2.1)) (le_refl k)
     (sharp_countingTreeBound hk x.2.1) (fun ψ => g ((x.1, x.2.1), ψ)) x.2.2 i).2.2.2 ha
   refine ⟨hb.2.1.trans (validDeclaredInput_eq_true_iff.mp hx).2, ?_⟩
-  simp only [encLeaf, encContext, length_encPair, encUnit_apply, List.length_nil,
+  simp only [encLeaf, encContext, length_encProd, encUnit_apply, List.length_nil,
     encUnary_apply, List.length_replicate, leafSize, depth, threshold]
   dsimp only [threshold, depth] at hb
   have := hb.2.2.2.2
@@ -196,7 +196,7 @@ private theorem search_certificate (k β : ℕ) (hk : 2 ≤ k) :
   have hM := (computableInPolyTime_countingThresholdBase k).comp hB
   have hθ : ComputableInPolyTime
       (fun x : Context × ℕ × ℕ => decide (countingThreshold (threshold k x.1) x.2.1 ≤ x.2.2))
-      (encPair encContext (encPair encUnary encUnary)) encBool :=
+      (encProd encContext (encProd encUnary encUnary)) encBool :=
     computableInPolyTime_countingThreshold_le_binary.comp
       ((hM.comp (ComputableInPolyTime.fst _ _)).prod (ComputableInPolyTime.snd _ _))
   let R (x : FullInput) := C * (leafSize k x + 1) ^ d *

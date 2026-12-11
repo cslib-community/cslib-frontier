@@ -51,7 +51,7 @@ theorem exists_count_sharp_certificate :
   have hcpS : PolyBounded
       (fun x => (TwoBoundary.BinaryFrontend.encInput x).length) cp.space :=
     PolyBounded.of_forall_le D f hs
-  have hrawS := SparseCNFLeafCounter.polyBounded_comp_space cp cc hcpS hcc.2
+  have hrawS := NativeCertificate.polyBounded_comp_space cp cc hcpS hcc.2
   let tag := NativeCertificate.ofPolyTime isEmpty_polytime
   have htag := NativeCertificate.ofPolyTime_isPolynomial isEmpty_polytime
   have hzero : ComputableInPolyTime (fun _ : Input => 0) encInput encNat := .const 0

@@ -40,7 +40,7 @@ abbrev Case := IndependentDomination.Input × ℕ
 /-- Actual grid index, with no supplied output vector. -/
 @[expose] def index (p : Case) : ℕ := p.2
 /-- Binary coefficient requests retain a unary bounded traversal index internally. -/
-@[expose] def encCase : Case ↪ List Bool := encPair IndependentDomination.encInput encUnary
+@[expose] def encCase : Case ↪ List Bool := encProd IndependentDomination.encInput encUnary
 /-- Compute the actual grid and select its vector; raw out-of-range requests fall back to zeros. -/
 @[expose] def vectorAt (q : ℕ) (p : Case) : List ℕ :=
   (SizeVectors.vectors q (IndependentDomination.order (graph p))).getD
@@ -51,7 +51,7 @@ abbrev Case := IndependentDomination.Input × ℕ
 /-- An output entry includes every original class label's size, followed by its binary count. -/
 abbrev Entry := List ℕ × ℕ
 /-- Full framing of an explicit size vector and coefficient. -/
-@[expose] def encEntry : Entry ↪ List Bool := encPair (encList encNat) encNat
+@[expose] def encEntry : Entry ↪ List Bool := encProd (encList encNat) encNat
 /-- Actually construct the vector tag, rather than merely promising a coefficient order. -/
 @[expose] def attach (q : ℕ) (p : Case × ℕ) : Entry := (vectorAt q p.1, p.2)
 /-- Actual complete coefficient request/output, using the original-input bounded counter. -/
@@ -74,9 +74,9 @@ private theorem caseInput_polytime (q : ℕ) : ComputableInPolyTime (caseInput q
     unfold graph encCase; fun_prop
   unfold caseInput Bounded.BinaryFrontend.encInput
   exact hg.prod ((ComputableInPolyTime.map (show ComputableInPolyTime
-    (fun k : ℕ => (k, k)) encNat (encPair encNat encNat) from by fun_prop)).comp hv)
+    (fun k : ℕ => (k, k)) encNat (encProd encNat encNat) from by fun_prop)).comp hv)
 
-private theorem attach_polytime (q : ℕ) : ComputableInPolyTime (attach q) (encPair encCase encNat)
+private theorem attach_polytime (q : ℕ) : ComputableInPolyTime (attach q) (encProd encCase encNat)
     encEntry := by
   unfold attach encEntry
   exact ((vectorAt_polytime q).comp (ComputableInPolyTime.fst _ _)).prod
@@ -171,7 +171,7 @@ theorem entry_bits_le {n q : ℕ} (G : SimpleGraph (Fin n))
     have h := Nat.size_le_size (coefficient_le_two_pow G M v)
     simpa only [encNat_apply, Nat.size_eq_bits_len, Nat.size_pow] using h
   have hvB := vector_bits_le v hv
-  simp only [encEntry, length_encPair]
+  simp only [encEntry, length_encProd]
   nlinarith
 
 /-- Original matrix, unary next index and reverse-ordered explicit output entries. -/
@@ -184,7 +184,7 @@ abbrev State := IndependentDomination.Input × ℕ × List Entry
 @[expose] def stored : State → List Entry | (_, _, xs) => xs
 /-- Full live-state framing includes the actual output vector tags. -/
 @[expose] def encState : State ↪ List Bool :=
-  encPair IndependentDomination.encInput (encPair encUnary (encList encEntry))
+  encProd IndependentDomination.encInput (encProd encUnary (encList encEntry))
 /-- One original-input coefficient request, excluding the accumulated output. -/
 @[expose] def request (s : State) : Case := (original s, next s)
 /-- Retain the actual vector/count pair and advance. -/
@@ -225,7 +225,7 @@ theorem run_eq_map (q : ℕ) (counter : Bounded.BinaryFrontend.Input → ℕ)
 private theorem request_polytime : ComputableInPolyTime request encState encCase := by
   unfold request original next encState encCase; fun_prop
 
-private theorem finish_polytime : ComputableInPolyTime finish (encPair encState encEntry)
+private theorem finish_polytime : ComputableInPolyTime finish (encProd encState encEntry)
     encState := by unfold finish original next stored encState; fun_prop
 
 private theorem initial_polytime : ComputableInPolyTime initial IndependentDomination.encInput
@@ -250,7 +250,7 @@ private theorem output_polytime : ComputableInPolyTime output encState (encList 
 private theorem case_length_le (q : ℕ) (g : IndependentDomination.Input) {j : ℕ}
     (hj : j ≤ rounds q g) : (encCase (g, j)).length ≤
       2 * (IndependentDomination.encInput g).length + rounds q g + 1 := by
-  simp only [encCase, length_encPair, encUnary_apply, List.length_replicate]
+  simp only [encCase, length_encProd, encUnary_apply, List.length_replicate]
   omega
 
 private theorem trajectory_length (q : ℕ) (counter : Bounded.BinaryFrontend.Input → ℕ)
@@ -260,7 +260,7 @@ private theorem trajectory_length (q : ℕ) (counter : Bounded.BinaryFrontend.In
       2 * (IndependentDomination.encInput g).length + 2 * rounds q g + 2 +
         rounds q g * (2 * V + 1) := by
   rw [trajectory]
-  simp only [encState, length_encPair, encUnary_apply, List.length_replicate,
+  simp only [encState, length_encProd, encUnary_apply, List.length_replicate,
     length_encList_reverse]
   have hl := length_encList_le encEntry
     ((List.range j).map fun k => coefficient q counter (g, k)) (b := V) (by
@@ -307,20 +307,20 @@ theorem exists_distribution_sharp_certificate (q D : ℕ) (hD : 1 ≤ D)
   let cq := NativeCertificate.ofPolyTime (caseInput_polytime q)
   have hq := NativeCertificate.ofPolyTime_isPolynomial (caseInput_polytime q)
   let ccount := cp.comp cq
-  have hcountS := SparseCNFLeafCounter.polyBounded_comp_space cp cq
+  have hcountS := NativeCertificate.polyBounded_comp_space cp cq
     (PolyBounded.of_forall_le pC f hs) hq.2
   let caseId : NativeCertificate (fun p : Case => p) encCase encCase :=
     NativeCertificate.linear (ComputableInO.of_eq fun _ => rfl)
   let casePair := caseId.prod ccount
   have hcasePairS : PolyBounded (fun p => (encCase p).length) casePair.space :=
     PolyBounded.self.add hcountS
-  have hcasePairL := SparseCNFLeafCounter.polyBounded_output_of_space casePair hcasePairS
+  have hcasePairL := NativeCertificate.polyBounded_length_of_space (c := casePair) hcasePairS
   let tag := NativeCertificate.ofPolyTime (attach_polytime q)
   have htag := NativeCertificate.ofPolyTime_isPolynomial (attach_polytime q)
   let cc : NativeCertificate (coefficient q counter) encCase encEntry :=
     (tag.comp casePair).congr fun _ => rfl
-  have hccS := SparseCNFLeafCounter.polyBounded_comp_space tag casePair htag.2 hcasePairS
-  have hccL := SparseCNFLeafCounter.polyBounded_output_of_space cc hccS
+  have hccS := NativeCertificate.polyBounded_comp_space tag casePair htag.2 hcasePairS
+  have hccL := NativeCertificate.polyBounded_length_of_space (c := cc) hccS
   have hN : PolyBounded (fun g => (IndependentDomination.encInput g).length) (rounds q) := by
     simpa only [encUnary_apply, List.length_replicate] using
       (rounds_unary_polytime q).polyBounded_length
@@ -339,18 +339,18 @@ theorem exists_distribution_sharp_certificate (q D : ℕ) (hD : 1 ≤ D)
   let cproj := NativeCertificate.ofPolyTime request_polytime
   have hproj := NativeCertificate.ofPolyTime_isPolynomial request_polytime
   let cf := cc.comp cproj
-  have hcfS := SparseCNFLeafCounter.polyBounded_comp_space cc cproj hccS hproj.2
+  have hcfS := NativeCertificate.polyBounded_comp_space cc cproj hccS hproj.2
   let cid : NativeCertificate (fun s : State => s) encState encState :=
     NativeCertificate.linear (ComputableInO.of_eq fun _ => rfl)
   let pair := cid.prod cf
   have hpairS : PolyBounded (fun s => (encState s).length) pair.space :=
     PolyBounded.self.add hcfS
-  have hpairL := SparseCNFLeafCounter.polyBounded_output_of_space pair hpairS
+  have hpairL := NativeCertificate.polyBounded_length_of_space (c := pair) hpairS
   let finishC := NativeCertificate.ofPolyTime finish_polytime
   have hfinish := NativeCertificate.ofPolyTime_isPolynomial finish_polytime
   let cb : NativeCertificate (step q counter) encState encState :=
     (finishC.comp pair).congr fun _ => rfl
-  have hcbS := SparseCNFLeafCounter.polyBounded_comp_space finishC pair hfinish.2 hpairS
+  have hcbS := NativeCertificate.polyBounded_comp_space finishC pair hfinish.2 hpairS
   let H (s : State) := (encState s).length + cproj.time s +
     finishC.time (s, coefficient q counter (request s))
   have hH : PolyBounded (fun s => (encState s).length) H :=
@@ -529,7 +529,7 @@ theorem rounds_le_input_power (q : ℕ) (g : IndependentDomination.Input) :
   apply Nat.pow_le_pow_left
   rcases g with ⟨n, rows⟩
   simp only [IndependentDomination.order, IndependentDomination.encInput,
-    length_encPair, encUnary_apply, List.length_replicate]
+    length_encProd, encUnary_apply, List.length_replicate]
   omega
 
 open Classical in

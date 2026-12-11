@@ -205,11 +205,11 @@ theorem extensions_cancel (B : CNF V)
   classical
   apply Fintype.card_congr
   exact
-    { toFun := fun z => ⟨flip j z.1, by
-        simpa only [Bool.not_not] using (query_flip B P x z.1 (!β) j hj).mpr z.2⟩
-      invFun := fun z => ⟨flip j z.1, (query_flip B P x z.1 β j hj).mpr z.2⟩
-      left_inv := fun z => Subtype.ext (flip_flip j z.1)
-      right_inv := fun z => Subtype.ext (flip_flip j z.1) }
+    { toFun := fun z => ⟨flip j z.val, by
+        simpa only [Bool.not_not] using (query_flip B P x z.val (!β) j hj).mpr z.property⟩
+      invFun := fun z => ⟨flip j z.val, (query_flip B P x z.val β j hj).mpr z.property⟩
+      left_inv := fun z => Subtype.ext (flip_flip j z.val)
+      right_inv := fun z => Subtype.ext (flip_flip j z.val) }
 
 /-- When every predicate holds, the path is forced to its left boundary. -/
 theorem query_all (B : CNF V) (P : Fin (r + 1) → DNF V)
@@ -280,10 +280,10 @@ theorem query_count [Fintype V] [DecidableEq V] (B : CNF V)
   let e : {σ : V ⊕ Fin r → Bool // (query B r P β).eval σ = true} ≃
       (Σ x : V → Bool,
         {z : Fin r → Bool // (query B r P β).eval (Sum.elim x z) = true}) :=
-    { toFun := fun σ => ⟨fun v => σ.1 (.inl v),
-        ⟨fun i => σ.1 (.inr i), by simpa only [heta] using σ.2⟩⟩
-      invFun := fun x => ⟨Sum.elim x.1 x.2.1, x.2.2⟩
-      left_inv := fun σ => Subtype.ext (heta σ.1)
+    { toFun := fun σ => ⟨fun v => σ.val (.inl v),
+        ⟨fun i => σ.val (.inr i), by simpa only [heta] using σ.property⟩⟩
+      invFun := fun x => ⟨Sum.elim x.fst x.snd.val, x.snd.property⟩
+      left_inv := fun σ => Subtype.ext (heta σ.val)
       right_inv := fun x => by cases x; rfl }
   simpa only [Fintype.card_sigma, extensions] using Fintype.card_congr e
 

@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Polynomial.Coeff
+public import Mathlib.Algebra.Polynomial.Degree.Defs
+import Mathlib.Algebra.Polynomial.BigOperators
 import Mathlib.Tactic.Ring
 
 /-!
@@ -26,6 +28,8 @@ This is the counting step behind the bound (D.1) in the proof of Lemma D.2 of [O
 ## Main results
 
 * `Polynomial.coeff_prod_eq_zero_of_lt`: the graded vanishing of the coefficients of a product.
+* `Polynomial.coeff_prod_sum_of_natDegree_le`: the top-degree-bound coefficient of a finite product
+  of polynomials factors as the product of the corresponding factor coefficients.
 
 ## References
 
@@ -51,17 +55,29 @@ theorem coeff_prod_eq_zero_of_lt (s : Finset κ) (Q : κ → A[X]) (d : κ → �
   | empty => simp only [card_empty, zero_add, sum_empty, Nat.not_lt_zero] at ht
   | insert a s ha ih =>
     rw [prod_insert ha, coeff_mul]
-    rw [sum_insert ha, card_insert_of_notMem ha] at ht
-    refine sum_eq_zero fun uw huw => ?_
-    rw [mem_antidiagonal] at huw
-    by_cases hu : k * (1 + 2 * uw.1) < d a
-    · rw [hQ a (mem_insert_self a s) uw.1 hu, zero_mul]
+    refine sum_eq_zero fun p hp => ?_
+    rw [mem_antidiagonal] at hp
+    rw [sum_insert ha, card_insert_of_notMem ha, ← hp] at ht
+    by_cases hu : k * (1 + 2 * p.1) < d a
+    · rw [hQ a (mem_insert_self a s) p.1 hu, zero_mul]
     · refine mul_eq_zero_of_right _ (ih (fun i hi => hQ i (mem_insert_of_mem hi)) ?_)
-      have e₁ : k * (#s + 1 + 2 * t) = k * #s + k + 2 * (k * uw.1) + 2 * (k * uw.2) := by
-        rw [← huw]
-        ring
-      have e₂ : k * (1 + 2 * uw.1) = k + 2 * (k * uw.1) := by ring
-      have e₃ : k * (#s + 2 * uw.2) = k * #s + 2 * (k * uw.2) := by ring
+      have h : k * (#s + 1 + 2 * (p.1 + p.2)) = k * (1 + 2 * p.1) + k * (#s + 2 * p.2) := by ring
       omega
+
+/-- If every factor `f i` in a finite product of polynomials has `natDegree ≤ d i`, then the
+coefficient of `∏ i ∈ s, f i` at degree `∑ i ∈ s, d i` equals the product of the coefficients
+`(f i).coeff (d i)`. -/
+theorem coeff_prod_sum_of_natDegree_le (s : Finset κ) (f : κ → A[X]) (d : κ → ℕ)
+    (hf : ∀ i ∈ s, (f i).natDegree ≤ d i) :
+    (∏ i ∈ s, f i).coeff (∑ i ∈ s, d i) = ∏ i ∈ s, (f i).coeff (d i) := by
+  classical
+  induction s using Finset.induction_on with
+  | empty => simp
+  | insert a s ha ih =>
+    rw [prod_insert ha, sum_insert ha, prod_insert ha]
+    have hdeg_s : (∏ i ∈ s, f i).natDegree ≤ ∑ i ∈ s, d i :=
+      (natDegree_prod_le s f).trans (sum_le_sum fun i hi => hf i (mem_insert_of_mem hi))
+    rw [coeff_mul_add_eq_of_natDegree_le (hf a (mem_insert_self a s)) hdeg_s,
+      ih fun i hi => hf i (mem_insert_of_mem hi)]
 
 end Polynomial

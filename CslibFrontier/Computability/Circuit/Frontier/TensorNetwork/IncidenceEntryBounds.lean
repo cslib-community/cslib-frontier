@@ -173,21 +173,21 @@ theorem exists_entry_admissible (c : ℕ) : ∃ C n₀ : ℕ, ∀ n, n₀ ≤ n 
   change v ∈ G.vertices at hv
   let B := sizeParam n + (DescribedNetwork.encDescribed encDesc G).length + 1
   have hB1 : 1 ≤ B := by dsimp only [B]; omega
-  have hq : (encPair encDesc encBits (v.2, bs)).length + 1 ≤ 3 * B := by
-    have h1 := length_le_encList_of_mem (encPair (encList encNat) encDesc) hv
-    have h2 : (encList (encPair (encList encNat) encDesc) G.vertices).length ≤
+  have hq : (encProd encDesc encBits (v.2, bs)).length + 1 ≤ 3 * B := by
+    have h1 := length_le_encList_of_mem (encProd (encList encNat) encDesc) hv
+    have h2 : (encList (encProd (encList encNat) encDesc) G.vertices).length ≤
         (DescribedNetwork.encDescribed encDesc G).length := by
-      change _ ≤ (encPair encUnary (encList (encPair (encList encNat) encDesc))
+      change _ ≤ (encProd encUnary (encList (encProd (encList encNat) encDesc))
         (G.numEdges, G.vertices)).length
-      rw [length_encPair]
+      rw [length_encProd]
       dsimp only
       omega
     have h3 := length_le_length_encList encNat v.1
-    rw [length_encPair] at h1 ⊢
+    rw [length_encProd] at h1 ⊢
     change 2 * (encDesc v.2).length + 1 + bs.length + 1 ≤ 3 * B
     dsimp only [B]
     omega
-  have hpoly : b * ((encPair encDesc encBits (v.2, bs)).length + 1) ^ b ≤ C * B ^ C := by
+  have hpoly : b * ((encProd encDesc encBits (v.2, bs)).length + 1) ^ b ≤ C * B ^ C := by
     calc _ ≤ b * (3 * B) ^ b := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hq _)
       _ = b * 3 ^ b * B ^ b := by rw [mul_pow]; ring
       _ ≤ C * B ^ C := Nat.mul_le_mul (by dsimp only [C]; omega)

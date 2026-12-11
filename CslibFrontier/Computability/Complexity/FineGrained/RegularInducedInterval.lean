@@ -58,7 +58,7 @@ theorem exists_count_sharp_certificate (d : ℕ) (hd : 1 ≤ d) :
   have hcpS : PolyBounded
       (fun x => (TwoBoundary.BinaryFrontend.encInput x).length) cp.space :=
     PolyBounded.of_forall_le D f hs
-  have hcsS := SparseCNFLeafCounter.polyBounded_comp_space cp cc hcpS hcc.2
+  have hcsS := NativeCertificate.polyBounded_comp_space cp cc hcpS hcc.2
   let W (x : Input) := cc.time x +
     D * ((TwoBoundary.BinaryFrontend.encInput ((build d) x)).length + 1) ^ f + cs.space x
   have hW : PolyBounded (fun x => (encInput x).length) W :=
@@ -165,7 +165,7 @@ theorem exists_count_sharp_certificate (d : ℕ) (hd : 1 ≤ d) :
   let cn := cp.comp norm
   have hcpS : PolyBounded (fun x => (IndependentDominationInterval.encInput x).length) cp.space :=
     PolyBounded.of_forall_le D f hs
-  have hcnS := SparseCNFLeafCounter.polyBounded_comp_space cp norm hcpS hnorm.2
+  have hcnS := NativeCertificate.polyBounded_comp_space cp norm hcpS hnorm.2
   let tag := NativeCertificate.ofPolyTime isEmpty_polytime
   let direct := NativeCertificate.ofPolyTime emptyAnswer_polytime
   have htag := NativeCertificate.ofPolyTime_isPolynomial isEmpty_polytime
@@ -262,9 +262,9 @@ theorem exists_decide_sharp_certificate (d : ℕ) (hd : 1 ≤ d) :
   have hp := NativeCertificate.ofPolyTime_isPolynomial hpos
   let cs := post.comp cp
   have hspace := PolyBounded.of_forall_le C e hs
-  have hlength := SparseCNFLeafCounter.polyBounded_output_of_space cp hspace
+  have hlength := NativeCertificate.polyBounded_length_of_space (c := cp) hspace
   have hpostT := hp.1.comp hlength
-  have hcsS := SparseCNFLeafCounter.polyBounded_comp_space post cp hp.2 hspace
+  have hcsS := NativeCertificate.polyBounded_comp_space post cp hp.2 hspace
   let W (x : Input) := C * ((encInput x).length + 1) ^ e + post.time (count x) + cs.space x
   have hW : PolyBounded (fun x => (encInput x).length) W :=
     (((PolyBounded.const C).mul ((PolyBounded.self.add (.const 1)).pow e)).add hpostT).add hcsS

@@ -12,14 +12,18 @@ public import CslibFrontier.Computability.Complexity.FineGrained.CountingScale
 public import CslibFrontier.Foundations.Combinatorics.BinomialTail
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Order.Interval.Finset.Nat
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Foundations.Data.Nat.LogTwoRpow
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.Order.Floor.Ring
 import Mathlib.Algebra.Order.Floor.Semiring
 import Mathlib.Analysis.Asymptotics.Lemmas
 import Mathlib.Data.Nat.Sqrt
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -166,10 +170,8 @@ theorem clog_lt_succ_sq_mul_pow_four {n : ℕ} (hnu : 1 ≤ Nat.clog 2 (Nat.clog
     Nat.clog 2 n < (numGroups n + 1) ^ 2 * Nat.clog 2 (Nat.clog 2 n) ^ 4 := by
   set lam := Nat.clog 2 n
   set nu := Nat.clog 2 lam
-  have hdiv : lam.sqrt + 1 ≤ (numGroups n + 1) * nu ^ 2 := by
-    have hlt := Nat.lt_mul_div_succ lam.sqrt (pow_pos hnu 2)
-    rw [mul_comm] at hlt
-    exact hlt
+  have hdiv : lam.sqrt + 1 ≤ (numGroups n + 1) * nu ^ 2 :=
+    (Nat.lt_mul_div_succ lam.sqrt (pow_pos hnu 2)).trans_eq (mul_comm _ _)
   calc lam < (lam.sqrt + 1) ^ 2 := Nat.lt_succ_sqrt' lam
     _ ≤ ((numGroups n + 1) * nu ^ 2) ^ 2 := Nat.pow_le_pow_left hdiv 2
     _ = (numGroups n + 1) ^ 2 * nu ^ 4 := by ring
@@ -214,19 +216,7 @@ theorem numNodes_eq_floor (n : ℕ) :
 /-- `rowBound β n` agrees with `(β + 3) * ⌈√λ⌉₊` for every `β` and `n`. -/
 theorem rowBound_eq_mul_ceil (β n : ℕ) :
     rowBound β n = (β + 3) * ⌈Real.sqrt (Nat.clog 2 n)⌉₊ := by
-  unfold rowBound; congr 1
-  set m := Nat.clog 2 n
-  rcases Nat.eq_zero_or_pos m with hm | hm
-  · simp only [hm, ↓reduceIte, Nat.cast_zero, Real.sqrt_zero, Nat.ceil_zero]
-  simp only [hm.ne', ↓reduceIte]
-  symm
-  rw [Nat.ceil_eq_iff (Nat.succ_ne_zero _), Nat.succ_sub_one,
-    Real.lt_sqrt (Nat.cast_nonneg _), Real.sqrt_le_iff]
-  have hlt : m - 1 < ((m - 1).sqrt + 1) ^ 2 := by
-    have h := Nat.lt_succ_sqrt (m - 1)
-    rwa [← sq] at h
-  exact ⟨by exact_mod_cast (Nat.sqrt_le' (m - 1)).trans_lt (Nat.sub_lt hm one_pos),
-    ⟨by positivity, by exact_mod_cast (by omega : m ≤ ((m - 1).sqrt + 1) ^ 2)⟩⟩
+  rw [rowBound, Real.natCeil_sqrt_eq]
 
 /-- Once `1 ≤ λ`, the interval length is at most `2 (β + 3) √λ`: `⌈√λ⌉₊ ≤ √λ + 1 ≤ 2 √λ`. -/
 private theorem rowBound_le_two_mul_sqrt {β n : ℕ} (hlam : 1 ≤ Nat.clog 2 n) :
@@ -251,21 +241,16 @@ theorem auxDim_le_two_pow (n : ℕ) : auxDim n ≤ 2 ^ (Nat.clog 2 n / 128) := b
       ((Nat.sqrt_le' lam).trans (Nat.le_pow_clog one_lt_two lam))
   have hnuQ : nu * (lam / (128 * nu)) ≤ lam / 128 := by
     rw [← Nat.div_div_eq_div_mul]; exact Nat.mul_div_le (lam / 128) nu
-  calc (lam.sqrt / nu ^ 2) ^ (2 * (lam / (128 * nu)))
-      = ((lam.sqrt / nu ^ 2) ^ 2) ^ (lam / (128 * nu)) := pow_mul _ 2 _
-    _ ≤ (2 ^ nu) ^ (lam / (128 * nu)) := Nat.pow_le_pow_left hr2 _
-    _ = 2 ^ (nu * (lam / (128 * nu))) := (pow_mul 2 _ _).symm
-    _ ≤ 2 ^ (lam / 128) := Nat.pow_le_pow_right two_pos hnuQ
+  rw [pow_mul]
+  nat_log
 
 /-- Real-exponent form `D ≤ 2 ^ ((λ : ℝ) / 128)` of Lemma 4.8. -/
 theorem auxDim_le_rpow (n : ℕ) :
     (auxDim n : ℝ) ≤ (2 : ℝ) ^ ((Nat.clog 2 n : ℝ) / 128) := by
-  calc (auxDim n : ℝ)
-      ≤ ((2 ^ (Nat.clog 2 n / 128) : ℕ) : ℝ) := by exact_mod_cast auxDim_le_two_pow n
-    _ = (2 : ℝ) ^ ((Nat.clog 2 n / 128 : ℕ) : ℝ) := by
-        rw [Nat.cast_pow, Nat.cast_ofNat, Real.rpow_natCast]
-    _ ≤ (2 : ℝ) ^ ((Nat.clog 2 n : ℝ) / 128) :=
-        Real.rpow_le_rpow_of_exponent_le (by norm_num) Nat.cast_div_le
+  exact (by exact_mod_cast auxDim_le_two_pow n :
+      (auxDim n : ℝ) ≤ (2 : ℝ) ^ (Nat.clog 2 n / 128)).trans
+    (by real_log [show ((Nat.clog 2 n / 128 : ℕ) : ℝ) ≤ (Nat.clog 2 n : ℝ) / 128 from
+      Nat.cast_div_le])
 
 /-! ### Deterministic interval, Binomial tail, and row-cost bounds -/
 
@@ -299,12 +284,10 @@ private theorem intervalStart_bounds {β n : ℕ} (hr : 2 ≤ numGroups n) (hR :
         Nat.cast_sub hR, Nat.cast_one]
     rw [hnum_cast]
     field_simp
-  have hlt_r : (num : ℝ) < 2 * (r : ℝ) * ((q : ℝ) + 1) := by
-    exact_mod_cast Nat.lt_mul_div_succ num (by omega : 0 < 2 * r)
-  have hle_r : 2 * (r : ℝ) * (q : ℝ) ≤ num := by exact_mod_cast Nat.mul_div_le num (2 * r)
   rw [hmean_eq]
-  exact ⟨by rw [sub_lt_iff_lt_add, div_lt_iff₀ h2r_rpos]; linarith,
-    by rw [le_div_iff₀ h2r_rpos]; linarith⟩
+  exact ⟨sub_lt_iff_lt_add.mpr ((div_lt_iff₀ h2r_rpos).mpr
+      (by cast_linarith [Nat.lt_mul_div_succ num (by omega : 0 < 2 * r)])),
+    (le_div_iff₀ h2r_rpos).mpr (by cast_linarith [Nat.mul_div_le num (2 * r)])⟩
 
 /-- `intervalStart β n` equals the `ℕ`-floor `⌊μ - (R - 1) / 2⌋₊` once `2 ≤ r`, `1 ≤ R`, and
 `2 R ≤ Q`. -/
@@ -314,9 +297,7 @@ theorem intervalStart_eq_natFloor {β n : ℕ} (hr : 2 ≤ numGroups n) (hR : 1 
   obtain ⟨hlt, hle⟩ := intervalStart_bounds hr hR hRQ
   have hnonneg : 0 ≤ mean n - ((rowBound β n : ℝ) - 1) / 2 :=
     (Nat.cast_nonneg (intervalStart β n)).trans hle
-  symm
-  rw [Nat.floor_eq_iff hnonneg]
-  exact ⟨hle, by linarith⟩
+  exact ((Nat.floor_eq_iff hnonneg).2 ⟨hle, by linarith⟩).symm
 
 /-- `(intervalStart β n : ℤ)` equals the integer floor `⌊μ - (R - 1) / 2⌋` once `2 ≤ r`, `1 ≤ R`,
 and `2 R ≤ Q`. -/
@@ -324,9 +305,7 @@ theorem intervalStart_eq_intFloor {β n : ℕ} (hr : 2 ≤ numGroups n) (hR : 1 
     (hRQ : 2 * rowBound β n ≤ numNodes n) :
     (intervalStart β n : ℤ) = ⌊mean n - ((rowBound β n : ℝ) - 1) / 2⌋ := by
   obtain ⟨hlt, hle⟩ := intervalStart_bounds hr hR hRQ
-  symm
-  rw [Int.floor_eq_iff]
-  exact ⟨by exact_mod_cast hle, by push_cast; linarith⟩
+  exact (Int.floor_eq_iff.2 ⟨by exact_mod_cast hle, by cast_linarith⟩).symm
 
 /-- The interval `I = {A₀, …, A₀ + R - 1}` has exact cardinality `R` whenever `1 ≤ R`. -/
 theorem card_interval {β n : ℕ} (hR : 1 ≤ rowBound β n) :
@@ -365,12 +344,10 @@ theorem mem_interval_of_abs_sub_le {β n k : ℕ} (hr : 2 ≤ numGroups n) (hR :
   have hR1 : 1 ≤ rowBound β n := by omega
   obtain ⟨hlt, hle⟩ := intervalStart_bounds hr hR1 hRQ
   obtain ⟨hkl, hku⟩ := abs_sub_le_iff.mp hk
-  have hR_real : (32 : ℝ) ≤ rowBound β n := by exact_mod_cast hR
-  have hk_low : (intervalStart β n : ℝ) ≤ k := by linarith
+  have hk_low : (intervalStart β n : ℝ) ≤ k := by cast_linarith
   have hk_high : (k : ℝ) ≤ ((intervalStart β n + rowBound β n - 1 : ℕ) : ℝ) := by
-    rw [show intervalStart β n + rowBound β n - 1 = intervalStart β n + (rowBound β n - 1) by omega,
-      Nat.cast_add, Nat.cast_sub hR1, Nat.cast_one]
-    linarith
+    rw [Nat.cast_sub (by omega)]
+    cast_linarith
   simp only [interval, mem_Icc]
   exact ⟨Nat.cast_le.mp hk_low, Nat.cast_le.mp hk_high⟩
 
@@ -379,16 +356,6 @@ private theorem one_le_iter_clog_of_numNodes_pos {n : ℕ} (hQ : 0 < numNodes n)
   by_contra h
   simp only [not_le, Nat.lt_one_iff] at h
   simp only [numNodes, h, mul_zero, Nat.div_zero, lt_self_iff_false] at hQ
-
-private theorem log_le_of_le_two_pow {x : ℝ} {k : ℕ} (hx : 0 < x) (hxk : x ≤ (2 : ℝ) ^ k) :
-    Real.log x ≤ k := by
-  have hlog2 : Real.log 2 ≤ 1 := by
-    linarith [Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 2)]
-  calc Real.log x
-      ≤ Real.log ((2 : ℝ) ^ k) := Real.log_le_log hx hxk
-    _ = (k : ℝ) * Real.log 2 := Real.log_pow 2 k
-    _ ≤ (k : ℝ) * 1 := mul_le_mul_of_nonneg_left hlog2 (Nat.cast_nonneg k)
-    _ = k := mul_one _
 
 /-- **Deterministic Binomial tail bound of Lemma 4.8**: once `1 ≤ β`, `2 ≤ r`, `32 ≤ R`, and
 `6 R ≤ Q`, for every `1 ≤ b ≤ λ ^ β` the Binomial tail outside `interval β n` is strictly less than
@@ -407,13 +374,13 @@ theorem binomTail_lt_tailBudget {β n b : ℕ} (hβ : 1 ≤ β) (hr : 2 ≤ numG
   have hlam_pos : 1 < lam := (Nat.lt_clog_iff_pow_lt one_lt_two).mp hnu_pos
   have hp₀ : 0 ≤ binomProb n := by
     unfold binomProb
-    exact div_nonneg (by linarith [show (2 : ℝ) ≤ r from by exact_mod_cast hr]) (by positivity)
+    exact div_nonneg (by cast_linarith) (by positivity)
   have hp₁ : binomProb n ≤ 1 := by
     unfold binomProb
     rw [div_le_one (by positivity)]
-    linarith [show (2 : ℝ) ≤ r from by exact_mod_cast hr]
+    cast_linarith
   have hhoeff : binomTail β n ≤ 2 * Real.exp (-2 * ((R : ℝ) / 4) ^ 2 / Q) :=
-    sum_filter_notMem_choose_mul_pow_le Q (interval β n) hp₀ hp₁ (by positivity)
+    sum_filter_notMem_choose_mul_pow_le Q hQ_pos (interval β n) hp₀ hp₁ (by positivity)
       fun k _ hk => mem_interval_of_abs_sub_le hr hR (by omega) hk
   have hR_sq : ((β : ℝ) + 3) ^ 2 * lam ≤ (R : ℝ) ^ 2 := by
     have hR_eq : R = (β + 3) * ⌈Real.sqrt lam⌉₊ := rowBound_eq_mul_ceil β n
@@ -428,14 +395,8 @@ theorem binomTail_lt_tailBudget {β n b : ℕ} (hβ : 1 ≤ β) (hr : 2 ≤ numG
         = ((β : ℝ) + 3) ^ 2 * (128 * (nu : ℝ) * Q) := by ring
       _ ≤ ((β : ℝ) + 3) ^ 2 * lam := mul_le_mul_of_nonneg_left hQ_le (by positivity)
       _ ≤ (R : ℝ) ^ 2 := hR_sq
-  have hexp_step : 2 * Real.exp (-2 * ((R : ℝ) / 4) ^ 2 / Q) ≤
-      2 * Real.exp (-(16 * ((β : ℝ) + 3) ^ 2 * nu)) := by
-    refine mul_le_mul_of_nonneg_left (Real.exp_le_exp.mpr ?_) zero_le_two
-    rw [neg_mul, neg_div]
-    exact neg_le_neg hexp_arg
   set m := (β + 2) * nu
-  have hpow_lt : 2 * (2 : ℝ) ^ m < Real.exp (16 * ((β : ℝ) + 3) ^ 2 * nu) := by
-    have hnu_r : (1 : ℝ) ≤ nu := by exact_mod_cast hnu_pos
+  have hexp_lt_pow : 2 * Real.exp (-2 * ((R : ℝ) / 4) ^ 2 / Q) < 1 / (2 : ℝ) ^ m := by
     have hsq : (β : ℝ) + 3 ≤ ((β : ℝ) + 3) ^ 2 :=
       le_self_pow₀ (by linarith [Nat.cast_nonneg (α := ℝ) β]) two_ne_zero
     have hmul : 16 * ((β : ℝ) + 3) * (nu : ℝ) ≤ 16 * ((β : ℝ) + 3) ^ 2 * nu := by gcongr
@@ -444,26 +405,20 @@ theorem binomTail_lt_tailBudget {β n b : ℕ} (hβ : 1 ≤ β) (hr : 2 ≤ numG
         simp only [m, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_one]
         ring
       have hpos : (0 : ℝ) < ((β : ℝ) + 3) * nu := by positivity
-      linarith
-    calc 2 * (2 : ℝ) ^ m = (2 : ℝ) ^ (m + 1) := by rw [pow_succ']
-      _ ≤ Real.exp 1 ^ (m + 1) :=
-          pow_le_pow_left₀ zero_le_two (by linarith [Real.add_one_le_exp (1 : ℝ)]) (m + 1)
-      _ = Real.exp ((m + 1 : ℕ) : ℝ) := by rw [← Real.exp_nat_mul, mul_one]
-      _ < Real.exp (16 * ((β : ℝ) + 3) ^ 2 * nu) := Real.exp_lt_exp.mpr harg_lt
-  have hexp_lt_pow : 2 * Real.exp (-(16 * ((β : ℝ) + 3) ^ 2 * nu)) < 1 / (2 : ℝ) ^ m := by
-    rw [Real.exp_neg, ← div_eq_mul_inv, div_lt_div_iff₀ (Real.exp_pos _) (by positivity), one_mul]
-    exact hpow_lt
+      cast_linarith
+    have hm_lt : (m : ℝ) + 1 < 2 * ((R : ℝ) / 4) ^ 2 / Q := by cast_linarith
+    have hm1_nn : (0 : ℝ) ≤ m + 1 := by positivity
+    rw [show -2 * ((R : ℝ) / 4) ^ 2 / Q = -(2 * ((R : ℝ) / 4) ^ 2 / Q) by ring]
+    generalize 2 * ((R : ℝ) / 4) ^ 2 / Q = X at hm_lt ⊢
+    real_log [show (2 : ℝ) ≤ Real.exp 1 by linarith [Real.add_one_le_exp (1 : ℝ)]]
   have hdenom_nat : b * r ^ 2 * lam ≤ 2 ^ m := by
     have hr2_lam : r ^ 2 ≤ lam :=
       (Nat.pow_le_pow_left (Nat.div_le_self _ _) 2).trans (Nat.sqrt_le' lam)
-    calc b * r ^ 2 * lam
-        ≤ lam ^ β * lam * lam := Nat.mul_le_mul (Nat.mul_le_mul hb₂ hr2_lam) le_rfl
-      _ = lam ^ (β + 2) := by ring
-      _ ≤ (2 ^ nu) ^ (β + 2) := Nat.pow_le_pow_left (Nat.le_pow_clog one_lt_two lam) (β + 2)
-      _ = 2 ^ m := by rw [← pow_mul, mul_comm]
+    have hm : m = nu * β + 2 * nu := by dsimp only [m]; ring
+    nat_log
   have hpow_le_budget : 1 / (2 : ℝ) ^ m ≤ tailBudget b n :=
     one_div_le_one_div_of_le (by positivity) (by exact_mod_cast hdenom_nat)
-  exact (hhoeff.trans hexp_step).trans_lt (hexp_lt_pow.trans_le hpow_le_budget)
+  exact hhoeff.trans_lt (hexp_lt_pow.trans_le hpow_le_budget)
 
 /-- **Deterministic row-cost bound (equation 4.18)**: whenever `2 ≤ r`, `32 ≤ R`, and `6 R ≤ Q`,
 `rowCost β n` is bounded by `1028 (β + 3) ν² / √λ`. -/
@@ -503,12 +458,9 @@ theorem rowCost_le {β n : ℕ} (hr : 2 ≤ numGroups n) (hR : 32 ≤ rowBound �
   have htau_term : tau n * Real.log (2 * (D : ℝ) + 1) ≤ 2 * (nu : ℝ) ^ 2 / Real.sqrt lam := by
     have h2D_nat : 2 * D + 1 ≤ 2 ^ lam := by
       have hD : D ≤ 2 ^ (lam / 128) := auxDim_le_two_pow n
-      have h1 : 1 ≤ 2 ^ (lam / 128) := Nat.one_le_two_pow
-      calc 2 * D + 1 ≤ 2 ^ 2 * 2 ^ (lam / 128) := by omega
-        _ = 2 ^ (lam / 128 + 2) := by rw [← pow_add, add_comm]
-        _ ≤ 2 ^ lam := Nat.pow_le_pow_right two_pos (by omega)
+      nat_log
     have hlog_D : Real.log (2 * (D : ℝ) + 1) ≤ lam :=
-      log_le_of_le_two_pow (by positivity) (by exact_mod_cast h2D_nat)
+      Real.log_le_of_le_two_pow (by positivity) (by exact_mod_cast h2D_nat)
     have hr_pos : (0 : ℝ) < r := by positivity
     have hlam_pos : (0 : ℝ) < lam := by positivity
     calc tau n * Real.log (2 * (D : ℝ) + 1)
@@ -537,22 +489,20 @@ theorem rowCost_le {β n : ℕ} (hr : 2 ≤ numGroups n) (hR : 32 ≤ rowBound �
         _ = 512 * ((β : ℝ) + 3) * (nu : ℝ) * Q := by ring
     have hlog_Q : Real.log (2 * (Q : ℝ) / R) ≤ 2 * nu := by
       have h2Q_nat : 2 * Q ≤ 2 ^ (2 * nu) := by
-        calc 2 * Q ≤ 2 * 2 ^ nu :=
-              Nat.mul_le_mul_left 2 ((Nat.div_le_self _ _).trans (Nat.le_pow_clog one_lt_two lam))
-          _ = 2 ^ (nu + 1) := (pow_succ' 2 nu).symm
-          _ ≤ 2 ^ (2 * nu) := Nat.pow_le_pow_right two_pos (by omega)
+        have hQ : Q ≤ lam := Nat.div_le_self _ _
+        nat_log
       have hQR_le : 2 * (Q : ℝ) / R ≤ (2 : ℝ) ^ (2 * nu) := by
         have hR1 : (1 : ℝ) ≤ R := by exact_mod_cast (by omega : 1 ≤ R)
         calc 2 * (Q : ℝ) / R ≤ 2 * (Q : ℝ) / 1 := by gcongr
           _ = ((2 * Q : ℕ) : ℝ) := by push_cast; ring
           _ ≤ (2 : ℝ) ^ (2 * nu) := by exact_mod_cast h2Q_nat
-      simpa only [Nat.cast_mul, Nat.cast_ofNat] using log_le_of_le_two_pow (by positivity) hQR_le
+      simpa only [Nat.cast_mul, Nat.cast_ofNat] using
+        Real.log_le_of_le_two_pow (by positivity) hQR_le
     have hlog_nonneg : 0 ≤ Real.log (2 * (Q : ℝ) / R) := by
       refine Real.log_nonneg ((one_le_div (by positivity)).mpr ?_)
       exact_mod_cast (by omega : R ≤ 2 * Q)
     calc (R : ℝ) / Q * Real.log (2 * (Q : ℝ) / R)
-        ≤ (512 * ((β : ℝ) + 3) * nu / Real.sqrt lam) * (2 * nu) :=
-          mul_le_mul hratio hlog_Q hlog_nonneg (by positivity)
+        ≤ (512 * ((β : ℝ) + 3) * nu / Real.sqrt lam) * (2 * nu) := by gcongr
       _ = 1024 * ((β : ℝ) + 3) * (nu : ℝ) ^ 2 / Real.sqrt lam := by ring
   calc (R : ℝ) / Q * Real.log (2 * (Q : ℝ) / R) + tau n * Real.log (2 * (D : ℝ) + 1) + 1 / r
       ≤ 1024 * ((β : ℝ) + 3) * (nu : ℝ) ^ 2 / Real.sqrt lam +
@@ -647,9 +597,8 @@ private theorem eventually_thresholds {β : ℕ} :
   have hr : 2 ≤ numGroups n := by
     have h4nu : 4 * (nu : ℝ) ^ 2 < Real.sqrt lam := by rw [div_lt_iff₀ hsqrt_pos] at h2; linarith
     have h3sq : ((3 * nu ^ 2 : ℕ) : ℝ) ^ 2 ≤ lam := by
-      calc ((3 * nu ^ 2 : ℕ) : ℝ) ^ 2 ≤ Real.sqrt lam ^ 2 :=
-            pow_le_pow_left₀ (by positivity) (by push_cast; linarith [sq_nonneg (nu : ℝ)]) 2
-        _ = lam := Real.sq_sqrt (Nat.cast_nonneg lam)
+      have h3le : ((3 * nu ^ 2 : ℕ) : ℝ) ≤ Real.sqrt lam := by cast_linarith [sq_nonneg (nu : ℝ)]
+      real_log [h3le]
     have hle3 : 3 * nu ^ 2 ≤ lam.sqrt := Nat.le_sqrt'.mpr (by exact_mod_cast h3sq)
     exact (by omega : 2 ≤ 3).trans ((Nat.le_div_iff_mul_le (by positivity : 0 < nu ^ 2)).mpr hle3)
   have hR : 32 ≤ rowBound β n := by
@@ -681,7 +630,7 @@ private theorem eventually_thresholds {β : ℕ} :
             linarith
         _ ≤ lam := hnu_sqrt.le
     exact_mod_cast hprod_r
-  have h2pow_n : 2 ^ (lam - 1) ≤ n := (Nat.pow_pred_clog_lt_self one_lt_two (by omega)).le
+  have h2pow_n : 2 ^ (lam - 1) ≤ n := (Nat.pow_pred_clog_lt_self 2 (by omega)).le
   have h16 : (16 : ℝ) ≤ Real.sqrt lam :=
     (Real.le_sqrt (by norm_num) (Nat.cast_nonneg _)).mpr (by exact_mod_cast hlam)
   have hβnu_le : β * nu + nu ≤ lam / 4 := by
@@ -690,24 +639,12 @@ private theorem eventually_thresholds {β : ℕ} :
         _ ≤ 2048 * ((β : ℝ) + 3) * (nu : ℝ) * Real.sqrt lam := by gcongr <;> linarith
         _ ≤ lam := hnu_sqrt.le
     exact (Nat.le_div_iff_mul_le (by norm_num)).mpr (by exact_mod_cast h4)
-  have hlam_pow : lam ≤ 2 ^ nu := Nat.le_pow_clog one_lt_two lam
-  have hbal1 : 4 * lam ^ β * 2 ^ (2 * (lam / 128)) ≤ n := by
-    calc 4 * lam ^ β * 2 ^ (2 * (lam / 128))
-        ≤ 2 ^ 2 * (2 ^ nu) ^ β * 2 ^ (2 * (lam / 128)) :=
-          Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 4 (Nat.pow_le_pow_left hlam_pow β))
-      _ = 2 ^ (2 + nu * β + 2 * (lam / 128)) := by rw [← pow_mul, ← pow_add, ← pow_add]
-      _ ≤ 2 ^ (lam - 1) := Nat.pow_le_pow_right two_pos (by rw [mul_comm nu β]; omega)
-      _ ≤ n := h2pow_n
+  have hbal1 : 4 * lam ^ β * 2 ^ (2 * (lam / 128)) ≤ n := by nat_log
   have hbal2 : 2 * numNodes n * numGroups n ^ 2 ≤ n := by
     have hQ_lam : numNodes n ≤ lam := Nat.div_le_self _ _
     have hr2_lam : numGroups n ^ 2 ≤ lam :=
       (Nat.pow_le_pow_left (Nat.div_le_self _ _) 2).trans (Nat.sqrt_le' lam)
-    calc 2 * numNodes n * numGroups n ^ 2
-        ≤ 2 ^ 1 * 2 ^ nu * 2 ^ nu :=
-          Nat.mul_le_mul (Nat.mul_le_mul_left 2 (hQ_lam.trans hlam_pow)) (hr2_lam.trans hlam_pow)
-      _ = 2 ^ (1 + nu + nu) := by rw [← pow_add, ← pow_add]
-      _ ≤ 2 ^ (lam - 1) := Nat.pow_le_pow_right two_pos (by omega)
-      _ ≤ n := h2pow_n
+    nat_log
   exact ⟨hn20, hr, hR, hRQ, hbal1, hbal2⟩
 
 /-- **Lemma 4.8 of `[OpenAI2026ETH]`**: for every integer `1 ≤ β`, there exists `n₀ ≥ 20` such that
@@ -730,9 +667,8 @@ theorem exists_feasible {β : ℕ} (hβ : 1 ≤ β) :
   have haux_bal : 2 * (b + w) * auxDim n ^ 2 ≤ M := by
     have hbw : 2 * (b + w) ≤ 4 * Nat.clog 2 n ^ β := by omega
     have hD2 : auxDim n ^ 2 ≤ 2 ^ (2 * (Nat.clog 2 n / 128)) := by
-      calc auxDim n ^ 2 ≤ (2 ^ (Nat.clog 2 n / 128)) ^ 2 :=
-            Nat.pow_le_pow_left (auxDim_le_two_pow n) 2
-        _ = 2 ^ (2 * (Nat.clog 2 n / 128)) := by rw [← pow_mul, mul_comm]
+      have := auxDim_le_two_pow n
+      nat_log
     exact (Nat.mul_le_mul hbw hD2).trans (hbal1.trans hnM)
   have hsub := interval_subset_range (β := β) hr (by omega) (by omega)
   exact
@@ -760,9 +696,7 @@ theorem exists_feasible_of_le_const {β : ℕ} (hβ : 1 ≤ β) :
       n ≤ M → M ≤ b * n → Feasible β n b w M := by
   obtain ⟨n₀, hn₀20, hfeas⟩ := exists_feasible hβ
   refine ⟨n₀, hn₀20, fun {n b w M} hn hb₁ hb₂ hw₁ hw₂ hnM hMbn => ?_⟩
-  have h2_le_lam : 2 ≤ Nat.clog 2 n :=
-    (show 2 = Nat.clog 2 (2 ^ 2) from (Nat.clog_pow 2 2 one_lt_two).symm).trans_le
-      (Nat.clog_mono_right 2 (by omega))
+  have h2_le_lam : 2 ≤ Nat.clog 2 n := by nat_log
   have hβ_le_pow : β ≤ Nat.clog 2 n ^ β :=
     Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_left h2_le_lam β)
   exact hfeas hn hb₁ (hb₂.trans hβ_le_pow) hw₁ (hw₂.trans hβ_le_pow) hnM hMbn
@@ -823,7 +757,8 @@ theorem isBigO_mul_rowCost_interpolationScale {β : ℕ} :
             _ ≤ (2 ^ lam) ^ 2 := Nat.pow_le_pow_left (Nat.le_pow_clog one_lt_two n) 2
             _ = 2 ^ (2 * lam) := by rw [← pow_mul, mul_comm]
         exact_mod_cast hnat
-      simpa only [Nat.cast_mul, Nat.cast_ofNat] using log_le_of_le_two_pow (by positivity) hn_pow
+      simpa only [Nat.cast_mul, Nat.cast_ofNat] using
+        Real.log_le_of_le_two_pow (by positivity) hn_pow
     have hnu_le : (nu : ℝ) ≤ K * LL := by
       have hlam_le_L : (lam : ℝ) ≤ 2 / Real.log 2 * L :=
         (clog_two_le_mul_log (by omega)).trans <|
@@ -832,20 +767,11 @@ theorem isBigO_mul_rowCost_interpolationScale {β : ℕ} :
         have hpos_c : 0 ≤ Real.log (2 / Real.log 2) :=
           Real.log_nonneg ((one_le_div hlog2).mpr
             (by linarith [Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 2)]))
-        calc Real.log (lam : ℝ)
-            ≤ Real.log (2 / Real.log 2 * L) := Real.log_le_log (by positivity) hlam_le_L
-          _ = Real.log (2 / Real.log 2) + LL := Real.log_mul (by positivity) hL_pos.ne'
-          _ ≤ Real.log (2 / Real.log 2) * LL + LL := by
-              have := le_mul_of_one_le_right hpos_c hLL_ge
-              linarith
-          _ = (Real.log (2 / Real.log 2) + 1) * LL := by ring
+        real_log [LL, hlam_le_L, hpos_c]
       calc (nu : ℝ) ≤ 2 / Real.log 2 * Real.log lam := clog_two_le_mul_log hlam3
         _ ≤ 2 / Real.log 2 * ((Real.log (2 / Real.log 2) + 1) * LL) := by gcongr
         _ = K * LL := by ring
-    have hsqrt_inv : 1 / Real.sqrt lam ≤ Real.sqrt 2 / Real.sqrt L := by
-      rw [div_le_div_iff₀ (Real.sqrt_pos.mpr (by positivity)) (Real.sqrt_pos.mpr hL_pos), one_mul,
-        ← Real.sqrt_mul zero_le_two]
-      exact Real.sqrt_le_sqrt hL_le_2lam
+    have hsqrt_inv : 1 / Real.sqrt lam ≤ Real.sqrt 2 / Real.sqrt L := by real_log [hL_le_2lam]
     rw [Real.norm_of_nonneg (by positivity), Real.norm_of_nonneg (by positivity)]
     calc (nu : ℝ) ^ 2 / Real.sqrt lam
         = (nu : ℝ) ^ 2 * (1 / Real.sqrt lam) := div_eq_mul_one_div _ _

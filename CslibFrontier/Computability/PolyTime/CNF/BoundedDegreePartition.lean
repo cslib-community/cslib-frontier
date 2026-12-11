@@ -47,7 +47,7 @@ abbrev Input := IndependentDomination.Input × List (ℕ × ℕ)
 @[expose] def upper (i : ℕ) (x : Input) : ℕ := (entry i x).2
 /-- Canonical explicit input framing; bounds are binary, never unary padding in the input. -/
 @[expose] def encInput : Input ↪ List Bool :=
-  encPair IndependentDomination.encInput (encList (encPair encNat encNat))
+  encProd IndependentDomination.encInput (encList (encProd encNat encNat))
 /-- Actual cardinality generator request for a fixed class. -/
 @[expose] def interval (i : ℕ) (x : Input) : CardinalityInterval.Input :=
   (IndependentDomination.order (original x), lower i x, upper i x)
@@ -88,7 +88,7 @@ private theorem interval_polytime (i : ℕ) : ComputableInPolyTime (interval i) 
     CardinalityInterval.encInput := by
   unfold interval lower upper entry intervals encInput CardinalityInterval.encInput
   have he : ComputableInPolyTime (fun x : Input => x.2.getD i (0, 0)) encInput
-      (encPair encNat encNat) := by unfold encInput; fun_prop
+      (encProd encNat encNat) := by unfold encInput; fun_prop
   have hn := order_polytime
   fun_prop
 
@@ -98,8 +98,8 @@ private theorem block_polytime (D : ℕ) : ComputableInPolyTime (block D) encInp
   fun_prop
 
 private theorem relocate_polytime (D : ℕ) : ComputableInPolyTime
-    (fun p : Input × ℕ => relocate D p.1 p.2) (encPair encInput encNat) encNat := by
-  let ei := encPair encInput encNat
+    (fun p : Input × ℕ => relocate D p.1 p.2) (encProd encInput encNat) encNat := by
+  let ei := encProd encInput encNat
   have ho := order_polytime.comp (ComputableInPolyTime.fst encInput encNat)
   have hn := ComputableInPolyTime.unary_to_binary.comp ho
   have hb := ComputableInPolyTime.unary_to_binary.comp
@@ -121,19 +121,19 @@ private theorem relocate_polytime (D : ℕ) : ComputableInPolyTime
 
 private theorem relabel_polytime (D : ℕ) : ComputableInPolyTime
     (fun p : Input × CNF ℕ => p.2.relabel (relocate D p.1))
-    (encPair encInput VCOne.encSignedCNF) VCOne.encSignedCNF := by
+    (encProd encInput VCOne.encSignedCNF) VCOne.encSignedCNF := by
   have hterm : ComputableInPolyTime
       (fun p : Input × Clause ℕ => Clause.relabel (relocate D p.1) p.2)
-      (encPair encInput (encList (encPair encNat encBool)))
-      (encList (encPair encNat encBool)) := by
-    let eLit := encPair encNat encBool
+      (encProd encInput (encList (encProd encNat encBool)))
+      (encList (encProd encNat encBool)) := by
+    let eLit := encProd encNat encBool
     let eTerm := encList eLit
     have hr := (relocate_polytime D).comp (show ComputableInPolyTime
       (fun p : (Input × Clause ℕ) × Literal ℕ => (p.1.1, p.2.1))
-        (encPair (encPair encInput eTerm) eLit) (encPair encInput encNat) from by
+        (encProd (encProd encInput eTerm) eLit) (encProd encInput encNat) from by
           unfold eTerm eLit; fun_prop)
     have hb : ComputableInPolyTime (fun p : (Input × Clause ℕ) × Literal ℕ => p.2.2)
-        (encPair (encPair encInput eTerm) eLit) encBool := by unfold eTerm eLit; fun_prop
+        (encProd (encProd encInput eTerm) eLit) encBool := by unfold eTerm eLit; fun_prop
     have hm := ComputableInPolyTime.mapWithInput
       (f := fun (p : Input × Clause ℕ) (l : Literal ℕ) => (relocate D p.1 l.1, l.2))
       (ComputableInPolyTime.snd encInput eTerm) (hr.prod hb)
@@ -142,8 +142,8 @@ private theorem relabel_polytime (D : ℕ) : ComputableInPolyTime
     simpa only [Function.comp_def] using hm
   have ht := hterm.comp (show ComputableInPolyTime
     (fun p : (Input × CNF ℕ) × Clause ℕ => (p.1.1, p.2))
-      (encPair (encPair encInput VCOne.encSignedCNF) (encList (encPair encNat encBool)))
-      (encPair encInput (encList (encPair encNat encBool))) from by
+      (encProd (encProd encInput VCOne.encSignedCNF) (encList (encProd encNat encBool)))
+      (encProd encInput (encList (encProd encNat encBool))) from by
         unfold VCOne.encSignedCNF; fun_prop)
   have hm := ComputableInPolyTime.mapWithInput
     (f := fun (p : Input × CNF ℕ) (c : Clause ℕ) => Clause.relabel (relocate D p.1) c)

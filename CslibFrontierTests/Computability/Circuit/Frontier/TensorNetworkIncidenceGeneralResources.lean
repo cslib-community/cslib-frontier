@@ -54,7 +54,7 @@ private theorem dense_count {n : ℕ} (hn : 1 ≤ n) :
 /-- Unbounded clause-to-declared-variable density, repeated clauses and n-1 unused bits share
 one actual machine and one source time/space bound. This is not an assumed leaf budget. -/
 example : ∃ β N₀ Ncut : ℕ, ∃ cs : NativeCertificate (countGeneralParity 2 β N₀ Ncut)
-    (encPair encUnary encCNF) encNat, ∃ C e A : ℕ, ∀ n, 20 ≤ n →
+    (encProd encUnary encCNF) encNat, ∃ C e A : ℕ, ∀ n, 20 ≤ n →
     countGeneralParity 2 β N₀ Ncut (n, dense n) = 2 ^ (n - 1) ∧
     (cs.time (n, dense n) : ℝ) ≤ (C : ℝ) * (n + n * n + 1 : ℕ) ^ e *
       (2 : ℝ) ^ ((A : ℝ) * Real.logLogSqrtLogScale n) ∧
@@ -83,9 +83,9 @@ example : ∃ β N₀ Ncut : ℕ,
 /-- Unbounded invalid support at declared size zero is rejected with polynomial charged time.
 The selected guard prevents charging its exponentially large occurring-support search clock. -/
 example : ∃ β N₀ Ncut : ℕ, ∃ (cs : NativeCertificate (countGeneralParity 2 β N₀ Ncut)
-    (encPair encUnary encCNF) encNat) (D : ℕ), ∀ m, 1 ≤ m →
+    (encProd encUnary encCNF) encNat) (D : ℕ), ∀ m, 1 ≤ m →
     let φ : CNF ℕ := (List.range m).map fun v => [(v, true)]
-    let L := (encPair encUnary encCNF (0, φ)).length
+    let L := (encProd encUnary encCNF (0, φ)).length
     countGeneralParity 2 β N₀ Ncut (0, φ) = 0 ∧
       cs.time (0, φ) ≤ D * (L + 1) ^ D ∧ cs.space (0, φ) ≤ D * (L + 1) ^ D := by
   obtain ⟨β, N₀, Ncut, cs, D, hresource, hcorrect⟩ :=

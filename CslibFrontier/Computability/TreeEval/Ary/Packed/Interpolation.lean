@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Computability.TreeEval.Reader.Arith
 public import Mathlib.LinearAlgebra.Lagrange
+import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
 import CslibFrontier.Foundations.FieldTheory.Finite.Basic
+import CslibFrontier.Foundations.Logic.Function.Iterate
 
 /-!
 # Modular Lagrange basis evaluation
@@ -20,6 +22,7 @@ does not materialize a list of alphabet symbols or polynomial coefficients.
 
 ## Main definitions
 
+* `Cslib.TreeEval.Ary.Packed.BasisState`: counter-loop state for modular Lagrange basis evaluation.
 * `Cslib.TreeEval.Ary.Packed.basisFactor`: one factor, omitting the diagonal symbol.
 * `Cslib.TreeEval.Ary.Packed.basisStep`: one counter step.
 * `Cslib.TreeEval.Ary.Packed.basisWeight`: the complete basis weight.
@@ -49,26 +52,47 @@ def basisFactor (p a j x : ℕ) : ℕ :=
     mulMod p (addMod p x (negMod p j))
       (unitInv p (addMod p a (negMod p j) - 1))
 
-/-- The parameter `(p,a,x)`, counter and accumulator used by basis evaluation. The zero-modulus
-branch makes every noninitial accumulator bounded even on malformed parameters. -/
-def basisStep (s : (ℕ × ℕ × ℕ) × ℕ × ℕ) : (ℕ × ℕ × ℕ) × ℕ × ℕ :=
-  (s.1, s.2.1 + 1,
-    if s.1.1 = 0 then 0 else mulMod s.1.1 s.2.2
-      (basisFactor s.1.1 s.1.2.1 s.2.1 s.1.2.2))
+/-- State of the counter loop evaluating a modular Lagrange basis weight. -/
+@[ext]
+structure BasisState where
+  /-- Field modulus `p`. -/
+  modulus : ℕ
+  /-- Target alphabet symbol `a`. -/
+  symbol : ℕ
+  /-- Evaluation point `x`. -/
+  point : ℕ
+  /-- Current alphabet symbol index `j`. -/
+  counter : ℕ
+  /-- Running modular product accumulator. -/
+  acc : ℕ
+  deriving Inhabited
+
+/-- One counter step of Lagrange basis evaluation. The zero-modulus branch makes every
+noninitial accumulator bounded even on malformed parameters. -/
+def basisStep (s : BasisState) : BasisState :=
+  { s with
+    counter := s.counter + 1
+    acc := if s.modulus = 0 then 0 else
+      mulMod s.modulus s.acc (basisFactor s.modulus s.symbol s.counter s.point) }
 
 /-- Evaluate the basis weight by exactly `s` counter steps. -/
 def basisWeight (p s a x : ℕ) : ℕ :=
-  (basisStep^[s] ((p, a, x), 0, 1 % p)).2.2
+  (basisStep^[s] ⟨p, a, x, 0, 1 % p⟩).acc
 
-/-- The counter enumerates the alphabet without storing its elements. -/
+/-- The counter enumerates the alphabet without storing its elements, while preserving the fixed
+basis parameters. -/
 theorem iterate_basisStep_counter (p a x : ℕ) (n : ℕ) :
-    (basisStep^[n] ((p, a, x), 0, 1 % p)).1 = (p, a, x) ∧
-      (basisStep^[n] ((p, a, x), 0, 1 % p)).2.1 = n := by
-  induction n with
-  | zero => exact ⟨rfl, rfl⟩
-  | succ n ih =>
-    rw [Function.iterate_succ_apply']
-    simp [basisStep, ih.1, ih.2]
+    (basisStep^[n] ⟨p, a, x, 0, 1 % p⟩).modulus = p ∧
+      (basisStep^[n] ⟨p, a, x, 0, 1 % p⟩).symbol = a ∧
+      (basisStep^[n] ⟨p, a, x, 0, 1 % p⟩).point = x ∧
+      (basisStep^[n] ⟨p, a, x, 0, 1 % p⟩).counter = n := by
+  let init : BasisState := ⟨p, a, x, 0, 1 % p⟩
+  have hcounter : Function.Semiconj BasisState.counter basisStep (· + 1) := fun _ => rfl
+  refine ⟨congrFun (Function.iterate_invariant (f := basisStep) (g := BasisState.modulus) rfl n)
+      init,
+    congrFun (Function.iterate_invariant (f := basisStep) (g := BasisState.symbol) rfl n) init,
+    congrFun (Function.iterate_invariant (f := basisStep) (g := BasisState.point) rfl n) init, ?_⟩
+  simpa only [Nat.zero_add, init] using hcounter.iterate_right_add_one n init
 
 /-- Every intermediate accumulator fits within the modulus plus one, including malformed
 zero-modulus inputs and the initial accumulator. -/
@@ -89,85 +113,86 @@ theorem basisWeight_lt {p : ℕ} (hp : 0 < p) (n a x : ℕ) : basisWeight p n a 
   | zero => exact Nat.mod_lt _ hp
   | succ n =>
     rw [basisWeight, Function.iterate_succ_apply']
-    have hpar := (iterate_basisStep_counter p a x n).1
-    simp only [basisStep, hpar, hp.ne', ↓reduceIte]
+    simp only [basisStep, (iterate_basisStep_counter p a x n).1, hp.ne', ↓reduceIte]
     exact Nat.mod_lt _ hp
 
 variable {p : ℕ} [Fact p.Prime]
 
 private theorem cast_unitInv_residue {v : ℕ} (hv : 0 < v) (hvp : v < p) :
     ((unitInv p (v - 1) : ℕ) : ZMod p) = (v : ZMod p)⁻¹ := by
-  have hne : (v : ZMod p) ≠ 0 := by
-    intro h
-    have := congrArg ZMod.val h
-    simp only [ZMod.val_natCast, Nat.mod_eq_of_lt hvp, ZMod.val_zero] at this
-    omega
   rw [unitInv, cast_powMod, Nat.sub_add_cancel hv]
-  exact ZMod.pow_card_sub_two_eq_inv hne
+  refine ZMod.pow_card_sub_two_eq_inv fun h => ?_
+  have := congrArg ZMod.val h
+  simp only [ZMod.val_natCast, Nat.mod_eq_of_lt hvp, ZMod.val_zero] at this
+  omega
 
-/-- A scalar factor agrees with the corresponding field quotient on the alphabet. -/
-theorem cast_basisFactor {a j : ℕ} (ha : a < p) (hj : j < p) (x : ℕ) :
+/-- A scalar factor agrees with the corresponding field quotient, unless `j` is another symbol
+with the residue of `a`. -/
+theorem cast_basisFactor {a j : ℕ} (h : j ≠ a → (a : ZMod p) ≠ (j : ZMod p)) (x : ℕ) :
     ((basisFactor p a j x : ℕ) : ZMod p) =
       if j = a then 1 else ((x : ZMod p) - j) * ((a : ZMod p) - j)⁻¹ := by
   by_cases hja : j = a
   · simp [basisFactor, hja]
-  · have hne : (a : ZMod p) ≠ (j : ZMod p) := by
-      intro heq
-      have heq' := congrArg ZMod.val heq
-      simp only [ZMod.val_natCast, Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hj] at heq'
-      exact hja heq'.symm
-    have hdlt : addMod p a (negMod p j) < p := Nat.mod_lt _ (Fact.out : p.Prime).pos
-    have hdpos : 0 < addMod p a (negMod p j) := by
-      by_contra hn
-      have hz : addMod p a (negMod p j) = 0 := by omega
-      have hcast := congrArg (fun n : ℕ => (n : ZMod p)) hz
-      simp only [cast_addMod, cast_negMod, Nat.cast_zero] at hcast
-      exact hne (eq_of_sub_eq_zero (by simpa only [sub_eq_add_neg] using hcast))
+  · have hdlt : addMod p a (negMod p j) < p := Nat.mod_lt _ (Fact.out : p.Prime).pos
+    have hdpos : 0 < addMod p a (negMod p j) := Nat.pos_of_ne_zero fun hz => h hja <|
+      eq_of_sub_eq_zero <| by
+        simpa only [sub_eq_add_neg, cast_addMod, cast_negMod, Nat.cast_zero] using
+          congrArg (fun n : ℕ => (n : ZMod p)) hz
     rw [basisFactor, ite_eq_right hja, cast_mulMod, cast_addMod, cast_negMod,
       cast_unitInv_residue hdpos hdlt, cast_addMod, cast_negMod, ite_eq_right hja]
     simp only [sub_eq_add_neg]
 
-private theorem cast_basisWeight_prod {s a : ℕ} (ha : a < p) (hs : s ≤ p) (x : ℕ) :
+private theorem cast_basisFactor_eq_zero {a j x : ℕ} (hja : j ≠ a)
+    (hxj : (x : ZMod p) = (j : ZMod p)) :
+    ((basisFactor p a j x : ℕ) : ZMod p) = 0 := by
+  rw [basisFactor, ite_eq_right hja, cast_mulMod, cast_addMod, cast_negMod, hxj, add_neg_cancel,
+    zero_mul]
+
+private theorem cast_basisWeight_eq_prod (s a x : ℕ) :
     ((basisWeight p s a x : ℕ) : ZMod p) =
-      ∏ j ∈ Finset.range s,
-        if j = a then 1 else ((x : ZMod p) - j) * ((a : ZMod p) - j)⁻¹ := by
+      ∏ j ∈ Finset.range s, ((basisFactor p a j x : ℕ) : ZMod p) := by
   induction s with
   | zero => simp [basisWeight]
   | succ s ih =>
-    have hpar := (iterate_basisStep_counter p a x s).1
-    have hcounter := (iterate_basisStep_counter p a x s).2
     rw [basisWeight, Function.iterate_succ_apply']
-    simp only [basisStep, hpar, hcounter, (Fact.out : p.Prime).ne_zero, ↓reduceIte,
-      cast_mulMod, Finset.prod_range_succ]
-    change ((basisWeight p s a x : ℕ) : ZMod p) * _ = _
-    rw [ih (by omega), cast_basisFactor ha (by omega)]
+    have hc := iterate_basisStep_counter p a x s
+    simp only [basisStep, hc.1, hc.2.1, hc.2.2.1, hc.2.2.2, (Fact.out : p.Prime).ne_zero,
+      ↓reduceIte, cast_mulMod, Finset.prod_range_succ, ← ih]
+    rfl
 
-/-- The counter procedure evaluates the finite-grid Lagrange basis polynomial. Correctness
-requires the whole alphabet to embed in the prime field, not merely the chosen symbol. -/
-theorem cast_basisWeight {s : ℕ} (hs : s ≤ p) (a : Fin s) (x : ℕ) :
+private theorem cast_basisWeight_prod {s a : ℕ} (ha : a < s) (x : ℕ) :
+    ((basisWeight p s a x : ℕ) : ZMod p) =
+      ∏ j ∈ Finset.range s,
+        if j = a then 1 else ((x : ZMod p) - j) * ((a : ZMod p) - j)⁻¹ := by
+  rw [cast_basisWeight_eq_prod]
+  by_cases h : ∃ j ∈ Finset.range s, j ≠ a ∧ (a : ZMod p) = (j : ZMod p)
+  · obtain ⟨j₁, hj₁, hja₁, heq₁⟩ := h
+    have hps : p < s := by
+      by_contra! hle
+      exact hja₁ (Nat.ModEq.eq_of_lt_of_lt ((ZMod.natCast_eq_natCast_iff a j₁ p).mp heq₁)
+        (ha.trans_le hle) ((Finset.mem_range.mp hj₁).trans_le hle)).symm
+    obtain ⟨j₂, hj₂, hja₂, hxj₂⟩ :
+        ∃ j₂ ∈ Finset.range s, j₂ ≠ a ∧ (x : ZMod p) = (j₂ : ZMod p) := by
+      by_cases hxa : x % p = a
+      · exact ⟨j₁, hj₁, hja₁, by rw [← heq₁, ← hxa, ZMod.natCast_mod]⟩
+      · exact ⟨x % p, Finset.mem_range.mpr ((Nat.mod_lt x (Fact.out : p.Prime).pos).trans hps),
+          hxa, (ZMod.natCast_mod x p).symm⟩
+    exact (Finset.prod_eq_zero hj₂ (cast_basisFactor_eq_zero hja₂ hxj₂)).trans
+      (Finset.prod_eq_zero hj₁ (by simp [hja₁, heq₁])).symm
+  · exact Finset.prod_congr rfl fun j hj =>
+      cast_basisFactor (fun hja heq => h ⟨j, hj, hja, heq⟩) x
+
+/-- The counter procedure evaluates the finite-grid Lagrange basis polynomial for any alphabet size
+`s`: when another symbol in `0, …, s - 1` collides with `a` modulo `p`, both the basis polynomial
+and the product of modular factors vanish. -/
+theorem cast_basisWeight {s : ℕ} (a : Fin s) (x : ℕ) :
     ((basisWeight p s a x : ℕ) : ZMod p) =
       (Lagrange.basis Finset.univ (fun j : Fin s => (j.val : ZMod p)) a).eval (x : ZMod p) := by
-  rw [cast_basisWeight_prod (a.isLt.trans_le hs) hs]
-  rw [Lagrange.basis, Polynomial.eval_prod]
-  rw [Finset.prod_range]
-  calc
-    (∏ j : Fin s, if (j : ℕ) = a.val then (1 : ZMod p)
-      else ((x : ZMod p) - j.val) * ((a.val : ZMod p) - j.val)⁻¹) =
-        ∏ j ∈ Finset.univ.erase a,
-          if (j : ℕ) = a.val then (1 : ZMod p)
-          else ((x : ZMod p) - j.val) * ((a.val : ZMod p) - j.val)⁻¹ := by
-      symm
-      apply Finset.prod_subset (Finset.erase_subset a Finset.univ)
-      intro j _ hj
-      have heq : j = a := by simpa only [Finset.mem_erase, Finset.mem_univ,
-        and_true, not_not] using hj
-      subst j
-      simp
-    _ = _ := by
-      apply Finset.prod_congr rfl
-      intro j hj
-      have hne : (j : ℕ) ≠ a.val := fun heq =>
-        (Finset.mem_erase.mp hj).1 (Fin.ext heq)
-      simp [hne, Lagrange.basisDivisor, mul_comm]
+  rw [cast_basisWeight_prod a.isLt, Lagrange.eval_basis, Finset.prod_range,
+    ← Finset.mul_prod_erase _ _ (Finset.mem_univ a)]
+  simp only [↓reduceIte, one_mul]
+  refine Finset.prod_congr rfl fun j hj => ?_
+  have hne : (j : ℕ) ≠ a.val := fun heq => (Finset.mem_erase.mp hj).1 (Fin.ext heq)
+  simp [hne, div_eq_mul_inv]
 
 end Cslib.TreeEval.Ary.Packed

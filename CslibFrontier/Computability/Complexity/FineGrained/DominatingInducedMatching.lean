@@ -52,7 +52,7 @@ theorem exists_count_sharp_certificate :
   have hcpS : PolyBounded
       (fun x => (TwoBoundary.BinaryFrontend.encInput x).length) cp.space :=
     PolyBounded.of_forall_le D f hs
-  have hcsS := SparseCNFLeafCounter.polyBounded_comp_space cp cc hcpS hcc.2
+  have hcsS := NativeCertificate.polyBounded_comp_space cp cc hcpS hcc.2
   let W (x : Input) := cc.time x +
     D * ((TwoBoundary.BinaryFrontend.encInput (build x)).length + 1) ^ f + cs.space x
   have hW : PolyBounded (fun x => (encInput x).length) W :=

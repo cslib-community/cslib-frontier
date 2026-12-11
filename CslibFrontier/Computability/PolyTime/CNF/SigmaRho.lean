@@ -203,7 +203,7 @@ theorem count_relabel {n D a : ℕ} (B : CNF (Vars n D a)) (P : List (DNF (Vars 
       (if (List.ofFn σ).getD s false then [] else [Term.negate ((u, true) :: state D x s u)]) ++
       (if (List.ofFn ρ).getD s false then [] else [Term.negate ((u, false) :: state D x s u)])
 
-private abbrev encClause := encList (encPair encNat encBool)
+private abbrev encClause := encList (encProd encNat encBool)
 
 private theorem state_polytime (D s : ℕ) : ComputableInPolyTime
     (fun p : Core × ℕ => state D p.1 s p.2) encRow encClause := by

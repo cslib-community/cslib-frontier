@@ -38,14 +38,14 @@ namespace Cslib.Logic.PL.IndependentDominationInterval.Signed.Witness.Minimum
 open Turing.MultiTapeTM Cslib.GenericRAM Cslib.Complexity
 
 /-- Binary minimum value, framed before the original raw vertex word. -/
-abbrev encValue : (ℕ × List Bool) ↪ List Bool := encPair encNat encBits
+abbrev encValue : (ℕ × List Bool) ↪ List Bool := encProd encNat encBits
 /-- Standard option tag, then the framed binary value and raw original vertex word. -/
 abbrev encOutput : Option (ℕ × List Bool) ↪ List Bool := encOption encValue
 /-- Original graph, unary next size, and retained first successful value/word. -/
 abbrev State := IndependentDomination.Input × ℕ × Option (ℕ × List Bool)
 /-- Frame the original graph, then the unary next size, followed by tagged binary output. -/
 abbrev encState : State ↪ List Bool :=
-  encPair IndependentDomination.encInput (encPair encUnary encOutput)
+  encProd IndependentDomination.encInput (encProd encUnary encOutput)
 /-- Original graph retained by every round. -/
 @[expose] def original (s : State) : IndependentDomination.Input := s.1
 /-- Next exact cardinality to test. -/
@@ -56,7 +56,7 @@ abbrev encState : State ↪ List Bool :=
 @[expose] def request (s : State) : Signed.Input := (original s, next s, next s)
 /-- Frame the full retained state, followed by the actual optional solver word. -/
 abbrev encFinish : (State × TwoBoundary.BinaryFrontend.Witness.Output) ↪ List Bool :=
-  encPair encState TwoBoundary.BinaryFrontend.Witness.encOutput
+  encProd encState TwoBoundary.BinaryFrontend.Witness.encOutput
 /-- Retain the first success and advance the unary size. The solver is still charged on later
 rounds; these extra polynomially many calls change neither the returned minimum nor word. -/
 @[expose] def finish (p : State × TwoBoundary.BinaryFrontend.Witness.Output) : State :=
@@ -108,7 +108,7 @@ private theorem finish_polytime : ComputableInPolyTime finish encFinish encState
     apply ComputableInPolyTime.optionMapWithInput (by fun_prop)
     have hn : ComputableInPolyTime (fun p : (State ×
         TwoBoundary.BinaryFrontend.Witness.Output) × List Bool => next p.1.1)
-        (encPair encFinish encBits) encUnary := by unfold next encFinish encState; fun_prop
+        (encProd encFinish encBits) encUnary := by unfold next encFinish encState; fun_prop
     exact (ComputableInPolyTime.unary_to_binary.comp hn).prod (by fun_prop)
   unfold finish
   have hs : ComputableInPolyTime (fun p : State × TwoBoundary.BinaryFrontend.Witness.Output =>
@@ -157,7 +157,7 @@ noncomputable def certificate
 
 /-- Original graph and unary exact-size index, with the graph framed first. -/
 abbrev encCase : (IndependentDomination.Input × ℕ) ↪ List Bool :=
-  encPair IndependentDomination.encInput encUnary
+  encProd IndependentDomination.encInput encUnary
 
 private theorem case_polytime : ComputableInPolyTime
     (fun p : IndependentDomination.Input × ℕ => (p.1, (p.2 : ℤ), (p.2 : ℤ)))
@@ -200,10 +200,10 @@ theorem exists_trajectory_bound
     apply (hq (g, k)).trans
     apply Nat.mul_le_mul_left
     apply Nat.pow_le_pow_left
-    simp only [encCase, length_encPair, encUnary_apply, List.length_replicate]
+    simp only [encCase, length_encProd, encUnary_apply, List.length_replicate]
     dsimp only [F, L]
     omega
-  obtain ⟨co, eo, ho⟩ := (SparseCNFLeafCounter.polyBounded_output_of_space cs hs).exists_le
+  obtain ⟨co, eo, ho⟩ := (NativeCertificate.polyBounded_length_of_space (c := cs) hs).exists_le
   let V (g : IndependentDomination.Input) := co * (U g + 1) ^ eo
   have hV : PolyBounded L V := (PolyBounded.const co).mul ((hU.add (.const 1)).pow eo)
   obtain ⟨cb, eb, hb⟩ := ComputableInPolyTime.unary_to_binary.polyBounded_length.exists_le
@@ -226,14 +226,14 @@ theorem exists_trajectory_bound
   cases j with
   | zero =>
     simp only [Function.iterate_zero_apply, initial, encState, encOutput, encOption_none,
-      length_encPair, encUnary_apply, List.length_replicate, List.length_nil]
+      length_encProd, encUnary_apply, List.length_replicate, List.length_nil]
     dsimp only [B, L]; omega
   | succ j =>
     rw [trajectory]
     have hj' : j + 1 ≤ IndependentDomination.order g + 1 := hj
     cases ht : seek solver g j with
     | none =>
-      simp only [encState, encOutput, encOption_none, length_encPair,
+      simp only [encState, encOutput, encOption_none, length_encProd,
         encUnary_apply, List.length_replicate, List.length_nil]
       dsimp only [B, L]; omega
     | some out =>
@@ -244,7 +244,7 @@ theorem exists_trajectory_bound
           (Nat.add_le_add_right (hquery g k (by omega)) 1) eo))
       rw [hw] at hlen
       have hi := hindex g k (by omega)
-      simp only [encOutput, encValue, encState, encOption_some, length_encPair,
+      simp only [encOutput, encValue, encState, encOption_some, length_encProd,
         List.length_cons, encUnary_apply, List.length_replicate, encBits_apply] at *
       change bits.length + 1 ≤ V g at hlen
       dsimp only [B, L]
@@ -264,8 +264,8 @@ theorem certificate_space_polyBounded
   let pair := ci.prod (cs.comp cq)
   have hq := NativeCertificate.ofPolyTime_isPolynomial request_polytime
   have hpair : PolyBounded (fun s => (encState s).length) pair.space :=
-    PolyBounded.self.add (SparseCNFLeafCounter.polyBounded_comp_space cs cq hs hq.2)
-  have hlen := SparseCNFLeafCounter.polyBounded_output_of_space pair hpair
+    PolyBounded.self.add (NativeCertificate.polyBounded_comp_space cs cq hs hq.2)
+  have hlen := NativeCertificate.polyBounded_length_of_space (c := pair) hpair
   have hf := NativeCertificate.ofPolyTime_isPolynomial finish_polytime
   have hstep : PolyBounded (fun s => (encState s).length) (roundCertificate solver cs).space :=
     hpair.add (hf.2.comp hlen)
@@ -328,8 +328,8 @@ theorem exists_optimal_sharp_certificate :
   have hq := NativeCertificate.ofPolyTime_isPolynomial request_polytime
   have hf := NativeCertificate.ofPolyTime_isPolynomial finish_polytime
   have hpair : PolyBounded (fun s => (encState s).length) pair.space :=
-    PolyBounded.self.add (SparseCNFLeafCounter.polyBounded_comp_space cp cq hcp hq.2)
-  have hpairL := SparseCNFLeafCounter.polyBounded_output_of_space pair hpair
+    PolyBounded.self.add (NativeCertificate.polyBounded_comp_space cp cq hcp hq.2)
+  have hpairL := NativeCertificate.polyBounded_length_of_space (c := pair) hpair
   let H (s : State) := ci.time s + cq.time s + cf.time (s, solver (request s)) +
     D * ((Signed.encInput (request s)).length + 1) ^ f
   have hH : PolyBounded (fun s => (encState s).length) H :=

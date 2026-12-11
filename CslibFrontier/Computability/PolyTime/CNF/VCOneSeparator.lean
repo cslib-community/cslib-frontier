@@ -51,11 +51,11 @@ open Turing.MultiTapeTM
   trim p.2 y (List.range p.1) (List.range p.1)
 
 /-- Framed local table together with the unwanted candidate bit string. -/
-@[expose] def encInput := encPair BinaryClosure.encInput encBits
+@[expose] def encInput := encProd BinaryClosure.encInput encBits
 
 private theorem agrees_polytime : ComputableInPolyTime
     (fun p : (List (List Bool) × List Bool) × List ℕ => agrees p.1.1 p.1.2 p.2)
-    (encPair (encPair (encList encBits) encBits) (encList encUnary)) encBool := by
+    (encProd (encProd (encList encBits) encBits) (encList encUnary)) encBool := by
   unfold agrees
   apply ComputableInPolyTime.anyWithInput (by fun_prop)
   apply ComputableInPolyTime.allWithInput (by fun_prop)
@@ -64,11 +64,11 @@ private theorem agrees_polytime : ComputableInPolyTime
 private theorem delete_polytime : ComputableInPolyTime
     (fun p : ((BinaryClosure.Input × List Bool) × List ℕ) × ℕ =>
       delete p.1.1.1.2 p.1.1.2 p.1.2 p.2)
-    (encPair (encPair encInput (encList encUnary)) encUnary) (encList encUnary) := by
+    (encProd (encProd encInput (encList encUnary)) encUnary) (encList encUnary) := by
   have hr : ComputableInPolyTime
       (fun p : ((BinaryClosure.Input × List Bool) × List ℕ) × ℕ =>
         p.1.2.filter fun j => j != p.2)
-      (encPair (encPair encInput (encList encUnary)) encUnary) (encList encUnary) := by
+      (encProd (encProd encInput (encList encUnary)) encUnary) (encList encUnary) := by
     apply ComputableInPolyTime.filterWithInput (by fun_prop)
     fun_prop
   have ht := agrees_polytime.comp (show ComputableInPolyTime
@@ -170,7 +170,7 @@ theorem greedy_sublist (p : BinaryClosure.Input) (y : List Bool) :
 /-- Each actual equation is written with unary local columns and literal signs. -/
 @[fun_prop] theorem equation_polytime : ComputableInPolyTime
     (fun p : BinaryClosure.Input × List Bool => equation p.1 p.2) encInput
-    (encList (encPair encUnary encBool)) := by
+    (encList (encProd encUnary encBool)) := by
   unfold equation
   apply ComputableInPolyTime.mapWithInput greedy_polytime
   unfold encInput
@@ -182,7 +182,7 @@ theorem greedy_sublist (p : BinaryClosure.Input) (y : List Bool) :
 
 /-- The complete closure-to-separator list computation has uniform polynomial binary resources. -/
 @[fun_prop] theorem equations_polytime : ComputableInPolyTime equations BinaryClosure.encInput
-    (encList (encList (encPair encUnary encBool))) := by
+    (encList (encList (encProd encUnary encBool))) := by
   unfold equations
   exact ComputableInPolyTime.mapWithInput BinaryClosure.missing_polytime equation_polytime
 

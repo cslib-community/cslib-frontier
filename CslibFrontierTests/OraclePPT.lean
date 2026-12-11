@@ -9,6 +9,7 @@ import CslibFrontier.Computability.Probabilistic.OracleSimulation
 import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 import CslibFrontier.Computability.Probabilistic.Presample
 import CslibFrontier.Computability.Probabilistic.Memoize
+import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Tactic.PPT
@@ -123,7 +124,7 @@ example :
 example (result : Bool × Bool × Bool) (cache : List (Bool × Bool))
     (h : (result, cache) ∈ (ProbOracleComp.runWith
         (memoize (fun _ : Bool => PMF.uniformOfFintype Bool)) randomized []).support) :
-    (encList (encPair encBool encBool) cache).length ≤ 18 := by
+    (encList (encProd encBool encBool) cache).length ≤ 18 := by
   exact memoize_cache_size_le encBool encBool _ randomized 2 1 1 randomized_queryBounds
     (ProbOracleComp.QueriesSatisfy.of_forall (by simp) _)
     (by simp only [encBool_apply, List.length_singleton, le_refl, implies_true]) [] cache
@@ -163,7 +164,7 @@ private theorem requestHead_isOraclePPTOn : IsOraclePPTOn encBits encBits reques
 
 -- Parameterization retains the concrete client's external call and its entire private-state law.
 private theorem requestHead_isOraclePPT : IsOraclePPT encBits (fun _ word => requestHead word) :=
-  IsOraclePPTOn.isOraclePPT (IsOraclePPTOn.query_take' () (.const []) (.const 1))
+  IsOraclePPTOn.isOraclePPT (IsOraclePPTOn.query_take () (.const []) (.const 1))
 
 -- The resource contracts derive uniform query budgets for `requestHead` on the empty input.
 example :
@@ -184,7 +185,7 @@ private noncomputable def respond (caller : List Bool) (_ : Unit × List Bool)
 
 -- A functional oracle client becomes closed PPT with correlated output and accumulated state.
 -- Reply size is unbounded in the caller, and the local invariant survives every sampled bit.
-example : IsPPTOn encBits (encPair encBits encBits) (fun word =>
+example : IsPPTOn encBits (encProd encBits encBits) (fun word =>
     (OracleComp.interpret
       (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifFin n)) (respond word))
         (requestHead word)).run word) := by
@@ -212,17 +213,17 @@ example (word : List Bool) :
   simp [respond, PMF.map_comp, Function.comp_def]
 
 -- The API accepts a different caller encoding and preprocessing without any machine annotation.
-example : IsPPTOn (encList encBool) (encPair encBits encBits) (fun word =>
+example : IsPPTOn (encList encBool) (encProd encBits encBits) (fun word =>
     (OracleComp.interpret
       (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifFin n)) (respond word))
         (requestHead word.reverse)).run word) := by
   apply requestHead_isOraclePPTOn.run_interpret_preprocess (operationEncoding := encFinEnum Unit)
     (resources := fun caller _ => caller.length + 1)
-    (ComputableTidilyInPolyTime.bitsReverse.comp ComputableTidilyInPolyTime.listToBits)
+    (ComputableInPolyTime.bitsReverse.comp ComputableInPolyTime.listToBits)
     (by
       have h : IsPPTOn
-          (encPair encBits (encPair (encPair (encFinEnum Unit) encBits) encBits))
-          (encPair encBits encBits) (fun pair => respond pair.1 pair.2.1 pair.2.2) := by
+          (encProd encBits (encProd (encProd (encFinEnum Unit) encBits) encBits))
+          (encProd encBits encBits) (fun pair => respond pair.1 pair.2.1 pair.2.2) := by
         unfold respond
         fun_prop
       exact h.preprocess
@@ -249,7 +250,7 @@ example (allowance : ℕ) : ¬ ∀ state : List Bool,
 -- The local cache invariant and one-entry growth bound hide the interpreter's storage arithmetic.
 example {β : Type} {output : β ↪ List Bool} {program : List Bool → WordOracleComp Unit β}
     (hprogram : IsOraclePPTOn encBits output program) :
-    IsPPTOn encBits (encPair output (encList (encPair encBits encBits))) (fun word =>
+    IsPPTOn encBits (encProd output (encList (encProd encBits encBits))) (fun word =>
       (OracleComp.interpret
         (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifFin n))
           (fun request => memoize (fun _ => BitString.sampleList word.length) request.2))
@@ -292,8 +293,8 @@ example : ¬ IsOraclePPTOn encBits encBits
 
 -- The saved-list certificate has an actual querying machine witness and arbitrary challenges.
 -- Truncation bounds each reply and added ordinary state; the unused list is retained in full.
-example : IsPPTOn (encPair encBits (encList encBits))
-    (encPair encBits (encPair encBits (encList encBits))) (fun pair =>
+example : IsPPTOn (encProd encBits (encList encBits))
+    (encProd encBits (encProd encBits (encList encBits))) (fun pair =>
       (OracleComp.interpret
         (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifFin n))
           (OracleComp.withSampleList [] (fun value _ state =>
@@ -310,5 +311,26 @@ example : IsPPTOn (encPair encBits (encList encBits))
   refine ⟨trivial, List.length_take_le _ _, ?_⟩
   simp only [encBits_apply, List.length_append, List.length_take]
   lia
+
+-- `optionElim`, `sumElimSnd`, and `sumElim` handle empty payload types without dummy defaults.
+example (eE : Empty ↪ List Bool) :
+    IsOraclePPTOn (Operation := Unit) encBool encBool
+      (fun b : Bool => (none : Option Empty).elim (pure b) fun x => pure x.elim) ∧
+    IsOraclePPTOn (Operation := Unit) (encProd encBool (encSum eE eE)) encBool
+      (fun z : Bool × (Empty ⊕ Empty) =>
+        z.2.elim (fun x => pure x.elim) (fun x => pure x.elim)) ∧
+    IsOraclePPTOn (Operation := Unit) (encProd encBool (encSum eE encBool)) encBool
+      (fun z : Bool × (Empty ⊕ Bool) =>
+        z.2.elim (fun x => pure x.elim) (fun b => pure (z.1 && b))) := by
+  refine ⟨IsOraclePPTOn.optionElim (payload := eE) (.const none)
+      ComputableInPolyTime.id'.isOraclePPTOn
+      (ComputableInPolyTime.of_finite (fun p : Bool × Empty => p.2.elim)).isOraclePPTOn,
+    IsOraclePPTOn.sumElimSnd
+      (ComputableInPolyTime.of_finite (fun p : Bool × Empty => p.2.elim)).isOraclePPTOn
+      (ComputableInPolyTime.of_finite (fun p : Bool × Empty => p.2.elim)).isOraclePPTOn,
+    IsOraclePPTOn.sumElimSnd
+      (ComputableInPolyTime.of_finite (fun p : Bool × Empty => p.2.elim)).isOraclePPTOn
+      (ComputableInPolyTime.bool_and' (ComputableInPolyTime.fst encBool encBool)
+        (ComputableInPolyTime.snd encBool encBool)).isOraclePPTOn⟩
 
 end CslibFrontierTests.OraclePPT

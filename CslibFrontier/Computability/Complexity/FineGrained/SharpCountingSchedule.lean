@@ -72,7 +72,7 @@ theorem sharp_countingTreeBound {K : ℕ} (hK : 1 ≤ K) (n : ℕ) :
 This is computation of the clock, not a claim that exponentially many steps take polynomial time. -/
 theorem sharp_rounds_polytime :
     ComputableInPolyTime (fun x : ℕ × CNF ℕ => rounds (sharpSearchDivisor x.1) x.2)
-      (encPair encUnary encCNF) encNat :=
+      (encProd encUnary encCNF) encNat :=
   computableInPolyTime_roundsWith sharpSearchDivisor_polytime
 
 /-- The computed first-success threshold, depth coefficient and leaf occurrence bound are

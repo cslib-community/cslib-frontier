@@ -8,7 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctProg
-import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.UpdateSimp
+import CslibFrontier.Tactic.ValidProg
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Tail Pool Allocation and Compaction Operations
@@ -26,6 +30,11 @@ realized to Word-RAM code via `realize`) that allocate and compact tail items wh
   removing the last tail item of bucket `b` and compacting the tail pool.
 * `Cslib.DataStructure.Dictionary.WordRAM.Succinct.appendTailItemProg`: `Memory.Prog` subroutine
   realizing `gmAppendTail`.
+* `Cslib.DataStructure.Dictionary.WordRAM.Succinct.GmTailRemoveInfo`,
+  `Cslib.DataStructure.Dictionary.WordRAM.Succinct.gmRemoveTailReadProg`,
+  `Cslib.DataStructure.Dictionary.WordRAM.Succinct.gmRemoveTailWriteProg`,
+  `Cslib.DataStructure.Dictionary.WordRAM.Succinct.gmRemoveTailOnlyProg`: slice-polymorphic
+  `GlobalMeta`-only tail-removal read, write, and combined subroutines over `GmParams`.
 * `Cslib.DataStructure.Dictionary.WordRAM.Succinct.removeLastTailItemProg`: `Memory.Prog`
   subroutine realizing `gmRemoveTail` and relocating the compacted payload.
 
@@ -40,6 +49,10 @@ realized to Word-RAM code via `realize`) that allocate and compact tail items wh
 * `Cslib.DataStructure.Dictionary.WordRAM.Succinct.appendTailItemProg_effect`,
   `Cslib.DataStructure.Dictionary.WordRAM.Succinct.realizes_appendTailItemGen`: effect and
   `Realizes` certificate for `appendTailItemProg`.
+* `Cslib.DataStructure.Dictionary.WordRAM.Succinct.gmRemoveTailOnlyProg_effect`,
+  `Cslib.DataStructure.Dictionary.WordRAM.Succinct.realizesBounded_gmRemoveTailOnly`,
+  `Cslib.DataStructure.Dictionary.WordRAM.Succinct.validProg_gmRemoveTailOnly`: effect,
+  `RealizesBounded`, and `ValidProg` certificates for metadata-only tail removal.
 * `Cslib.DataStructure.Dictionary.WordRAM.Succinct.removeLastTailItemProg_effect`,
   `Cslib.DataStructure.Dictionary.WordRAM.Succinct.realizes_removeLastTailItemGen`: effect and
   `Realizes` certificate for `removeLastTailItemProg`.
@@ -96,21 +109,14 @@ def gmRemoveTail (n_max : ℕ) (gm : ℕ → ℕ) (b : ℕ) : ℕ → ℕ :=
 
 /-- Quotient and remainder of a flat two-dimensional index `b * c + r` when `r < c`. -/
 theorem mul_add_div_mod_of_lt {b c r : ℕ} (hr : r < c) :
-    (b * c + r) / c = b ∧ (b * c + r) % c = r := by
-  have hpos : 0 < c := by omega
-  refine ⟨?_, ?_⟩
-  · rw [Nat.mul_comm, Nat.mul_add_div hpos, Nat.div_eq_of_lt hr, Nat.add_zero]
-  · rw [Nat.mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt hr]
+    (b * c + r) / c = b ∧ (b * c + r) % c = r :=
+  ⟨by stride_omega, by stride_omega⟩
 
 theorem flat_descriptor_inj {n_max b₁ r₁ b₂ r₂ : ℕ}
     (hr₁ : r₁ < tailCapPerBucket n_max) (hr₂ : r₂ < tailCapPerBucket n_max)
     (heq : b₁ * tailCapPerBucket n_max + r₁ = b₂ * tailCapPerBucket n_max + r₂) :
-    b₁ = b₂ ∧ r₁ = r₂ := by
-  have h1 := mul_add_div_mod_of_lt (b := b₁) hr₁
-  have h2 := mul_add_div_mod_of_lt (b := b₂) hr₂
-  refine ⟨?_, ?_⟩
-  · rw [← h1.1, heq, h2.1]
-  · rw [← h1.2, heq, h2.2]
+    b₁ = b₂ ∧ r₁ = r₂ :=
+  ⟨by stride_omega, by stride_omega⟩
 
 /-- The four-cell `GlobalMeta` write shared by `gmAppendTail` and `gmRemoveTail`: point descriptor
 `d` at physical tail `t`, record `d` as the owner of `t`, set bucket `b`'s tail count to `r` and the
@@ -141,30 +147,10 @@ private theorem gmTailWrite_preserves_nonTail {n_max : ℕ} (gm : ℕ → ℕ) {
     (∀ idx, gmSlabMetaBase n_max ≤ idx → gmTailWrite n_max gm b d t r nt idx = gm idx) := by
   unfold gmTailWrite gmQIdx gmRIdx gmSlabTopIdx gmSlabDirIdx gmTailPtrFlatIdx gmTailOwnerIdx
     gmSlabMetaBase gmTailOwnerBase gmTailPtrBase gmSlabDirBase
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-      Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
-  · rw [Function.update_self]
-  · rw [Function.update_of_ne (by omega), Function.update_self]
-  · intro b' hb' hne
-    rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-      Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
-  · intro b' hb'
-    rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-      Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
-  · intro b' hb'
-    rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-      Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
-  · intro b' hb' s hs
-    have hmul : b' * dirSlabsPerBucket n_max + s < numBuckets n_max * dirSlabsPerBucket n_max := by
-      have h1 : (b' + 1) * dirSlabsPerBucket n_max ≤
-          numBuckets n_max * dirSlabsPerBucket n_max := Nat.mul_le_mul_right _ hb'
-      nlinarith
-    rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-      Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
-  · intro idx hidx
-    rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-      Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
+  exact ⟨by update_simp, by update_simp, by update_simp,
+    fun b' hb' hne => by update_simp, fun b' hb' => by update_simp,
+    fun b' hb' => by update_simp, fun b' hb' s hs => by update_simp,
+    fun idx hidx => by update_simp⟩
 
 /-- `gmTailWrite` points descriptor `d` at `t` and makes `d` the owner of `t`, leaving the other
 tail pointers and owners unchanged. -/
@@ -178,18 +164,7 @@ private theorem gmTailWrite_tail {n_max : ℕ} (gm : ℕ → ℕ) {b d : ℕ} (t
         if t' = t then d else gm (gmTailOwnerIdx n_max t')) := by
   unfold gmTailWrite gmRIdx gmTailPtrFlatIdx gmTailOwnerIdx gmTailOwnerBase gmTailPtrBase
     gmSlabDirBase
-  refine ⟨?_, ?_⟩
-  · intro d' hd'
-    rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-      Function.update_of_ne (by omega)]
-    split_ifs with heq
-    · rw [heq, Function.update_self]
-    · rw [Function.update_of_ne (by omega)]
-  · intro t' ht'
-    rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
-    split_ifs with heq
-    · rw [heq, Function.update_self]
-    · rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
+  exact ⟨fun d' hd' => by split_ifs <;> update_simp, fun t' ht' => by split_ifs <;> update_simp⟩
 
 theorem gmAppendTail_preserves_nonTail {n_max : ℕ} (gm : ℕ → ℕ) {b : ℕ}
     (hb : b < numBuckets n_max) (hr : gm (gmRIdx b) < tailCapPerBucket n_max)
@@ -202,10 +177,9 @@ theorem gmAppendTail_preserves_nonTail {n_max : ℕ} (gm : ℕ → ℕ) {b : ℕ
     (∀ b' < numBuckets n_max, gmAppendTail n_max gm b (gmSlabTopIdx b') = gm (gmSlabTopIdx b')) ∧
     (∀ b' < numBuckets n_max, ∀ s < dirSlabsPerBucket n_max,
       gmAppendTail n_max gm b (gmSlabDirIdx n_max b' s) = gm (gmSlabDirIdx n_max b' s)) ∧
-    (∀ idx, gmSlabMetaBase n_max ≤ idx → gmAppendTail n_max gm b idx = gm idx) := by
-  have hd_lt : b * tailCapPerBucket n_max + gm (gmRIdx b) < maxTailItems n_max :=
-    mul_tailCapPerBucket_add_lt_maxTailItems hb hr
-  exact gmTailWrite_preserves_nonTail gm (gm (gmRIdx b) + 1) (gm 1 + 1) hb hd_lt ht
+    (∀ idx, gmSlabMetaBase n_max ≤ idx → gmAppendTail n_max gm b idx = gm idx) :=
+  gmTailWrite_preserves_nonTail gm (gm (gmRIdx b) + 1) (gm 1 + 1) hb
+    (mul_tailCapPerBucket_add_lt_maxTailItems hb hr) ht
 
 theorem gmAppendTail_tail {n_max : ℕ} (gm : ℕ → ℕ) {b : ℕ}
     (hb : b < numBuckets n_max) (hr : gm (gmRIdx b) < tailCapPerBucket n_max)
@@ -217,10 +191,9 @@ theorem gmAppendTail_tail {n_max : ℕ} (gm : ℕ → ℕ) {b : ℕ}
     (∀ t < maxTailItems n_max,
       gmAppendTail n_max gm b (gmTailOwnerIdx n_max t) =
         if t = gm 1 then b * tailCapPerBucket n_max + gm (gmRIdx b)
-        else gm (gmTailOwnerIdx n_max t)) := by
-  have hd_lt : b * tailCapPerBucket n_max + gm (gmRIdx b) < maxTailItems n_max :=
-    mul_tailCapPerBucket_add_lt_maxTailItems hb hr
-  exact gmTailWrite_tail gm (gm 1) (gm (gmRIdx b) + 1) (gm 1 + 1) hb hd_lt
+        else gm (gmTailOwnerIdx n_max t)) :=
+  gmTailWrite_tail gm (gm 1) (gm (gmRIdx b) + 1) (gm 1 + 1) hb
+    (mul_tailCapPerBucket_add_lt_maxTailItems hb hr)
 
 theorem tailBijection_gmAppendTail {n_max : ℕ} {gm : ℕ → ℕ} {b : ℕ}
     (hb : b < numBuckets n_max)
@@ -231,95 +204,60 @@ theorem tailBijection_gmAppendTail {n_max : ℕ} {gm : ℕ → ℕ} {b : ℕ}
       (fun b' => gmAppendTail n_max gm b (gmRIdx b')) (gmAppendTail n_max gm b 1) := by
   have hpres := gmAppendTail_preserves_nonTail gm hb hr ht
   obtain ⟨hptr_val, hown_val⟩ := gmAppendTail_tail gm hb hr ht
-  have hd_lt : b * tailCapPerBucket n_max + gm (gmRIdx b) < maxTailItems n_max :=
-    mul_tailCapPerBucket_add_lt_maxTailItems hb hr
-  have hr_fn : ∀ b' < numBuckets n_max,
+  set d_new := b * tailCapPerBucket n_max + gm (gmRIdx b)
+  have hd_lt : d_new < maxTailItems n_max := mul_tailCapPerBucket_add_lt_maxTailItems hb hr
+  have hr_fn (b' : ℕ) (hb' : b' < numBuckets n_max) :
       gmAppendTail n_max gm b (gmRIdx b') =
         if b' = b then gm (gmRIdx b) + 1 else gm (gmRIdx b') := by
-    intro b' hb'
     split_ifs with heq
-    · rw [heq]; exact hpres.2.2.1
-    · exact hpres.2.2.2.1 b' hb' heq
-  refine ⟨rfl, by rw [hpres.2.1]; omega, ?_, ?_, ?_, ?_⟩
-  · intro b' hb'
-    rw [hr_fn b' hb']
-    split_ifs with heq
-    · omega
-    · exact htail.r_le b' hb'
-  · intro b' hb' r' hr'
+    exacts [heq ▸ hpres.2.2.1, hpres.2.2.2.1 b' hb' heq]
+  have hslot_info (b' : ℕ) (hb' : b' < numBuckets n_max) (r' : ℕ)
+      (hr' : r' < gmAppendTail n_max gm b (gmRIdx b')) :
+      b' * tailCapPerBucket n_max + r' < maxTailItems n_max ∧
+      (b' * tailCapPerBucket n_max + r' ≠ d_new → r' < gm (gmRIdx b')) := by
     rw [hr_fn b' hb'] at hr'
-    have hr'_cap : r' < tailCapPerBucket n_max := by
-      split_ifs at hr' with heq
-      · omega
-      · exact lt_of_lt_of_le hr' (htail.r_le b' hb')
-    have hd'_lt : b' * tailCapPerBucket n_max + r' < maxTailItems n_max :=
-      mul_tailCapPerBucket_add_lt_maxTailItems hb' hr'_cap
+    split_ifs at hr' with heq
+    · subst heq
+      refine ⟨mul_tailCapPerBucket_add_lt_maxTailItems hb' (by omega), fun hne => ?_⟩
+      exact Nat.lt_of_le_of_ne (by omega) fun h => hne (by simp [d_new, h])
+    · exact ⟨mul_tailCapPerBucket_add_lt_maxTailItems hb' (hr'.trans_le (htail.r_le b' hb')),
+        fun _ => hr'⟩
+  refine ⟨rfl, by rw [hpres.2.1]; omega,
+    fun b' hb' => by
+      rw [hr_fn b' hb']
+      split_ifs
+      exacts [by omega, htail.r_le b' hb'],
+    fun b' hb' r' hr' => ?_, fun b' hb' r' hr' => ?_, fun t ht' => ?_⟩
+  · obtain ⟨hd'_lt, hold⟩ := hslot_info b' hb' r' hr'
     rw [gmTailPtrIdx, hptr_val _ hd'_lt, hpres.2.1]
     split_ifs with hdeq
-    · omega
-    · have hr'_old : r' < gm (gmRIdx b') := by
-        split_ifs at hr' with heq
-        · rw [heq]
-          have : r' ≠ gm (gmRIdx b) := fun h => hdeq (by rw [heq, h])
-          omega
-        · exact hr'
-      have hlt := htail.ptr_lt b' hb' r' hr'_old
-      unfold gmTailPtrIdx at hlt
-      omega
-  · intro b' hb' r' hr'
-    rw [hr_fn b' hb'] at hr'
-    have hr'_cap : r' < tailCapPerBucket n_max := by
-      split_ifs at hr' with heq
-      · omega
-      · exact lt_of_lt_of_le hr' (htail.r_le b' hb')
-    have hd'_lt : b' * tailCapPerBucket n_max + r' < maxTailItems n_max :=
-      mul_tailCapPerBucket_add_lt_maxTailItems hb' hr'_cap
+    exacts [Nat.lt_succ_self _, Nat.lt_succ_of_lt (htail.ptr_lt b' hb' r' (hold hdeq))]
+  · obtain ⟨hd'_lt, hold⟩ := hslot_info b' hb' r' hr'
     rw [gmTailPtrIdx, hptr_val _ hd'_lt]
     split_ifs with hdeq
-    · rw [hown_val (gm 1) ht]
-      simp only [↓reduceIte, hdeq]
-    · have hr'_old : r' < gm (gmRIdx b') := by
-        split_ifs at hr' with heq
-        · rw [heq]
-          have : r' ≠ gm (gmRIdx b) := fun h => hdeq (by rw [heq, h])
-          omega
-        · exact hr'
-      have ht'_lt : gm (gmTailPtrIdx n_max b' r') < gm 1 := htail.ptr_lt b' hb' r' hr'_old
-      unfold gmTailPtrIdx at ht'_lt
-      rw [hown_val _ (lt_trans ht'_lt ht), ite_eq_right (by omega)]
-      exact htail.owner_ptr b' hb' r' hr'_old
-  · intro t ht'
-    dsimp only
+    · simp [hown_val (gm 1) ht, hdeq]
+    · have ht'_lt := htail.ptr_lt b' hb' r' (hold hdeq)
+      rw [← gmTailPtrIdx, hown_val _ (lt_trans ht'_lt ht), ite_eq_right (by omega)]
+      exact htail.owner_ptr b' hb' r' (hold hdeq)
+  · dsimp only
     rw [hpres.2.1] at ht'
     rw [hown_val t (by omega)]
     split_ifs with hteq
-    · have hdm := mul_add_div_mod_of_lt (b := b) hr
-      rw [hdm.1, hdm.2, hr_fn b hb, hptr_val _ hd_lt]
-      simp only [↓reduceIte]
-      exact ⟨hb, by omega, hteq.symm⟩
+    · have ⟨hd, hm⟩ := mul_add_div_mod_of_lt (b := b) hr
+      rw [hd, hm, hr_fn b hb, hptr_val _ hd_lt]
+      simp [hb, hteq.symm]
     · have ht_old : t < gm 1 := by omega
-      have hvalid := htail.owner_valid t ht_old
-      dsimp only at hvalid
-      rcases hvalid with ⟨hb_d, hr_d, hptr_d⟩
+      obtain ⟨hb_d, hr_d, hptr_d⟩ := htail.owner_valid t ht_old
       set d := gm (gmTailOwnerIdx n_max t)
-      have hr_cap : d % tailCapPerBucket n_max < tailCapPerBucket n_max :=
-        lt_of_lt_of_le hr_d (htail.r_le _ hb_d)
-      have hd_eq : (d / tailCapPerBucket n_max) * tailCapPerBucket n_max +
-          d % tailCapPerBucket n_max = d := by
-        rw [Nat.mul_comm, Nat.div_add_mod]
-      have hd_max : d < maxTailItems n_max := htail.owner_lt_maxTailItems ht_old
-      have hd_ne : d ≠ b * tailCapPerBucket n_max + gm (gmRIdx b) := by
-        intro heq
-        rw [← hd_eq] at heq
-        obtain ⟨hb_eq, hr_eq⟩ := flat_descriptor_inj hr_cap hr heq
-        rw [hb_eq, hr_eq] at hr_d
-        omega
-      refine ⟨hb_d, ?_, ?_⟩
-      · rw [hr_fn _ hb_d]
-        split_ifs with hbeq
-        · rw [hbeq] at hr_d; omega
-        · exact hr_d
-      · rw [hptr_val d hd_max, ite_eq_right hd_ne, hptr_d]
+      have hd_ne : d ≠ d_new := fun heq => by
+        obtain ⟨hb_eq, hr_eq⟩ := flat_descriptor_inj
+          (hr_d.trans_le (htail.r_le _ hb_d)) hr ((Nat.div_add_mod' d _).trans heq)
+        exact (hb_eq ▸ hr_d).ne hr_eq
+      refine ⟨hb_d, ?_, by
+        rw [hptr_val d (htail.owner_lt_maxTailItems ht_old), ite_eq_right hd_ne, hptr_d]⟩
+      rw [hr_fn _ hb_d]
+      split_ifs with hbeq
+      exacts [Nat.lt_succ_of_lt (hbeq ▸ hr_d), hr_d]
 
 theorem slabBijection_gmAppendTail {n_max : ℕ} {gm : ℕ → ℕ} {b : ℕ}
     (hb : b < numBuckets n_max)
@@ -347,35 +285,23 @@ theorem slotOf_gmAppendTail {n_max : ℕ} {gm : ℕ → ℕ} {b : ℕ}
   have hpres := gmAppendTail_preserves_nonTail gm hb hr ht
   obtain ⟨hptr_val, _⟩ := gmAppendTail_tail gm hb hr ht
   have ⟨hptr, _⟩ := slabBijection_gmAppendTail hb hr ht hslab
-  have hd_lt : b * tailCapPerBucket n_max + gm (gmRIdx b) < maxTailItems n_max :=
-    mul_tailCapPerBucket_add_lt_maxTailItems hb hr
-  refine ⟨?_, ?_⟩
+  refine ⟨?_, fun b' hb' j hj => ?_⟩
   · unfold slotOf
-    rw [ite_eq_right hb0, hpres.2.2.2.2.1 b hb]
-    have hnot : ¬(gm (gmQIdx b) * slabSize n_max + gm (gmRIdx b) <
-        gm (gmQIdx b) * slabSize n_max) := by omega
-    rw [ite_eq_right hnot, Nat.add_sub_cancel_left, gmTailPtrIdx, hptr_val _ hd_lt]
-    simp only [↓reduceIte]
-  · intro b' hb' j hj
-    unfold bCount at hj
-    simp only [hb0, ↓reduceIte, hb'] at hj
-    unfold slotOf
-    rw [ite_eq_right hb0, ite_eq_right hb0, hpres.2.2.2.2.1 b' hb']
+    rw [ite_eq_right hb0, hpres.2.2.2.2.1 b hb, ite_eq_right (by omega),
+      Nat.add_sub_cancel_left, gmTailPtrIdx,
+      hptr_val _ (mul_tailCapPerBucket_add_lt_maxTailItems hb hr), ite_eq_left rfl]
+  · simp only [bCount, hb0, ↓reduceIte, hb'] at hj
+    simp only [slotOf, hb0, ↓reduceIte, hpres.2.2.2.2.1 b' hb']
     split_ifs with hj_slab
     · rw [hptr]
-    · have hr'_lt : j - gm (gmQIdx b') * slabSize n_max < gm (gmRIdx b') := by omega
-      have hr'_cap : j - gm (gmQIdx b') * slabSize n_max < tailCapPerBucket n_max :=
-        lt_of_lt_of_le hr'_lt (htail.r_le b' hb')
-      have hd'_lt :
-          b' * tailCapPerBucket n_max + (j - gm (gmQIdx b') * slabSize n_max) <
-            maxTailItems n_max :=
-        mul_tailCapPerBucket_add_lt_maxTailItems hb' hr'_cap
+    · have hr'_cap : j - gm (gmQIdx b') * slabSize n_max < tailCapPerBucket n_max :=
+        lt_of_lt_of_le (by omega) (htail.r_le b' hb')
       have hne : b' * tailCapPerBucket n_max + (j - gm (gmQIdx b') * slabSize n_max) ≠
-          b * tailCapPerBucket n_max + gm (gmRIdx b) := by
-        intro heq
-        obtain ⟨rfl, hr_eq⟩ := flat_descriptor_inj hr'_cap hr heq
+          b * tailCapPerBucket n_max + gm (gmRIdx b) := fun heq => by
+        obtain ⟨rfl, _⟩ := flat_descriptor_inj hr'_cap hr heq
         omega
-      rw [gmTailPtrIdx, hptr_val _ hd'_lt, ite_eq_right hne]
+      rw [gmTailPtrIdx, hptr_val _ (mul_tailCapPerBucket_add_lt_maxTailItems hb' hr'_cap),
+        ite_eq_right hne]
 
 /-- The relocated tail `t_del` and the relinked descriptor `d_last` of `gmRemoveTail` are in
 range. -/
@@ -384,10 +310,8 @@ private theorem gmRemoveTail_indices_lt {n_max : ℕ} {gm : ℕ → ℕ} {b : �
     (htail : TailBijection n_max gm (fun b' => gm (gmRIdx b')) (gm 1)) :
     gm (gmTailPtrIdx n_max b (gm (gmRIdx b) - 1)) < maxTailItems n_max ∧
     gm (gmTailOwnerIdx n_max (gm 1 - 1)) < maxTailItems n_max := by
-  have hr_del_lt : gm (gmRIdx b) - 1 < gm (gmRIdx b) := by omega
-  have ht_del_lt : gm (gmTailPtrIdx n_max b (gm (gmRIdx b) - 1)) < gm 1 :=
-    htail.ptr_lt b hb _ hr_del_lt
-  exact ⟨lt_of_lt_of_le ht_del_lt htail.ntails_le, htail.owner_lt_maxTailItems (by omega)⟩
+  have ht_del_lt := htail.ptr_lt b hb _ (by omega : gm (gmRIdx b) - 1 < gm (gmRIdx b))
+  exact ⟨ht_del_lt.trans_le htail.ntails_le, htail.owner_lt_maxTailItems (by omega)⟩
 
 theorem gmRemoveTail_preserves_nonTail {n_max : ℕ} {gm : ℕ → ℕ} {b : ℕ}
     (hb : b < numBuckets n_max) (hr_pos : 1 ≤ gm (gmRIdx b))
@@ -416,10 +340,9 @@ theorem gmRemoveTail_tail {n_max : ℕ} {gm : ℕ → ℕ} {b : ℕ}
       gmRemoveTail n_max gm b (gmTailOwnerIdx n_max t) =
         if t = gm (gmTailPtrIdx n_max b (gm (gmRIdx b) - 1)) then
           gm (gmTailOwnerIdx n_max (gm 1 - 1))
-        else gm (gmTailOwnerIdx n_max t)) := by
-  obtain ⟨ht_del_max, hd_last_max⟩ := gmRemoveTail_indices_lt hb hr_pos htail
-  exact gmTailWrite_tail gm (gm (gmTailPtrIdx n_max b (gm (gmRIdx b) - 1))) (gm (gmRIdx b) - 1)
-    (gm 1 - 1) hb hd_last_max
+        else gm (gmTailOwnerIdx n_max t)) :=
+  gmTailWrite_tail gm (gm (gmTailPtrIdx n_max b (gm (gmRIdx b) - 1))) (gm (gmRIdx b) - 1)
+    (gm 1 - 1) hb (gmRemoveTail_indices_lt hb hr_pos htail).2
 
 theorem tailBijection_gmRemoveTail {n_max : ℕ} {gm : ℕ → ℕ} {b : ℕ}
     (hb : b < numBuckets n_max) (hr_pos : 1 ≤ gm (gmRIdx b))
@@ -433,144 +356,75 @@ theorem tailBijection_gmRemoveTail {n_max : ℕ} {gm : ℕ → ℕ} {b : ℕ}
   set t_del := gm (gmTailPtrIdx n_max b r_del)
   set t_last := gm 1 - 1
   set d_last := gm (gmTailOwnerIdx n_max t_last)
-  have hr_del_lt : r_del < gm (gmRIdx b) := by omega
-  have hr_del_cap : r_del < tailCapPerBucket n_max :=
-    lt_of_lt_of_le hr_del_lt (htail.r_le b hb)
-  have ht_del_lt : t_del < gm 1 := htail.ptr_lt b hb r_del hr_del_lt
-  have ht_del_max : t_del < maxTailItems n_max := lt_of_lt_of_le ht_del_lt htail.ntails_le
+  have hr_del_cap : r_del < tailCapPerBucket n_max := lt_of_lt_of_le (by omega) (htail.r_le b hb)
+  have ht_del_lt : t_del < gm 1 := htail.ptr_lt b hb r_del (by omega)
   have ht_last_lt : t_last < gm 1 := by omega
-  have hvalid_last := htail.owner_valid t_last ht_last_lt
-  dsimp only at hvalid_last
-  change d_last / tailCapPerBucket n_max < numBuckets n_max ∧
-    d_last % tailCapPerBucket n_max < gm (gmRIdx (d_last / tailCapPerBucket n_max)) ∧
-    gm (gmTailPtrFlatIdx n_max d_last) = t_last at hvalid_last
-  rcases hvalid_last with ⟨hb_last, hr_last, hptr_last⟩
-  have hd_last_eq : (d_last / tailCapPerBucket n_max) * tailCapPerBucket n_max +
-      d_last % tailCapPerBucket n_max = d_last := by
-    rw [Nat.mul_comm, Nat.div_add_mod]
-  have hd_last_max : d_last < maxTailItems n_max := htail.owner_lt_maxTailItems ht_last_lt
-  have hown_del : gm (gmTailOwnerIdx n_max t_del) = d_del :=
-    htail.owner_ptr b hb r_del hr_del_lt
-  have hr_fn : ∀ b' < numBuckets n_max,
+  obtain ⟨hb_last, hr_last, hptr_last⟩ := htail.owner_valid t_last ht_last_lt
+  have hown_del : gm (gmTailOwnerIdx n_max t_del) = d_del := htail.owner_ptr b hb r_del (by omega)
+  have hr_fn (b' : ℕ) (hb' : b' < numBuckets n_max) :
       gmRemoveTail n_max gm b (gmRIdx b') = if b' = b then r_del else gm (gmRIdx b') := by
-    intro b' hb'
     split_ifs with heq
-    · rw [heq]; exact hpres.2.2.1
-    · exact hpres.2.2.2.1 b' hb' heq
-  refine ⟨rfl, by rw [hpres.2.1]; have := htail.ntails_le; omega, ?_, ?_, ?_, ?_⟩
-  · intro b' hb'
-    rw [hr_fn b' hb']
-    split_ifs with heq
-    · have := htail.r_le b hb
-      omega
-    · exact htail.r_le b' hb'
-  · intro b' hb' r' hr'
+    exacts [heq ▸ hpres.2.2.1, hpres.2.2.2.1 b' hb' heq]
+  have hslot_info {b' r' : ℕ} (hb' : b' < numBuckets n_max)
+      (hr' : r' < gmRemoveTail n_max gm b (gmRIdx b')) :
+      r' < gm (gmRIdx b') ∧ b' * tailCapPerBucket n_max + r' < maxTailItems n_max ∧
+      b' * tailCapPerBucket n_max + r' ≠ d_del := by
     rw [hr_fn b' hb'] at hr'
-    have hr'_old : r' < gm (gmRIdx b') := by
-      split_ifs at hr' with heq
-      · rw [heq]; omega
-      · exact hr'
-    have hr'_cap : r' < tailCapPerBucket n_max := lt_of_lt_of_le hr'_old (htail.r_le b' hb')
-    have hd'_lt : b' * tailCapPerBucket n_max + r' < maxTailItems n_max :=
-      mul_tailCapPerBucket_add_lt_maxTailItems hb' hr'_cap
-    have hd'_ne_del : b' * tailCapPerBucket n_max + r' ≠ d_del := by
-      intro heq
-      obtain ⟨rfl, hr_eq⟩ := flat_descriptor_inj hr'_cap hr_del_cap heq
-      simp only [↓reduceIte] at hr'
-      omega
+    split_ifs at hr' with heq
+    · subst heq
+      exact ⟨by omega, mul_tailCapPerBucket_add_lt_maxTailItems hb' (by omega), fun h => by omega⟩
+    · have hr'_cap := hr'.trans_le (htail.r_le b' hb')
+      exact ⟨hr', mul_tailCapPerBucket_add_lt_maxTailItems hb' hr'_cap,
+        fun h => heq (flat_descriptor_inj hr'_cap hr_del_cap h).1⟩
+  have howner_r (d : ℕ) (hbd : d / tailCapPerBucket n_max < numBuckets n_max)
+      (hrd : d % tailCapPerBucket n_max < gm (gmRIdx (d / tailCapPerBucket n_max)))
+      (hne : d ≠ d_del) :
+      d % tailCapPerBucket n_max <
+        gmRemoveTail n_max gm b (gmRIdx (d / tailCapPerBucket n_max)) := by
+    rw [hr_fn _ hbd]
+    split_ifs with hbeq
+    · exact Nat.lt_of_le_of_ne (by rw [hbeq] at hrd; omega) fun h =>
+        hne (by rw [← Nat.div_add_mod' d (tailCapPerBucket n_max), hbeq, h])
+    · exact hrd
+  refine ⟨rfl, by rw [hpres.2.1]; have := htail.ntails_le; omega,
+    fun b' hb' => by
+      rw [hr_fn b' hb']
+      split_ifs
+      exacts [by have := htail.r_le b hb; omega, htail.r_le b' hb'],
+    fun b' hb' r' hr' => ?_, fun b' hb' r' hr' => ?_, fun t ht' => ?_⟩
+  · obtain ⟨hr'_old, hd'_lt, hne_del⟩ := hslot_info hb' hr'
     rw [gmTailPtrIdx, hptr_val _ hd'_lt, hpres.2.1]
     split_ifs with hdeq
-    · have ht_ne_last : t_del ≠ t_last := by
-        intro hteq
-        apply hd'_ne_del
-        rw [hdeq, ← hown_del, hteq]
-      omega
-    · have ht'_lt : gm (gmTailPtrIdx n_max b' r') < gm 1 := htail.ptr_lt b' hb' r' hr'_old
-      have ht'_ne_last : gm (gmTailPtrIdx n_max b' r') ≠ t_last := by
-        intro hteq
-        apply hdeq
-        rw [← htail.owner_ptr b' hb' r' hr'_old, hteq]
-      unfold gmTailPtrIdx at ht'_lt ht'_ne_last
-      omega
-  · intro b' hb' r' hr'
-    rw [hr_fn b' hb'] at hr'
-    have hr'_old : r' < gm (gmRIdx b') := by
-      split_ifs at hr' with heq
-      · rw [heq]; omega
-      · exact hr'
-    have hr'_cap : r' < tailCapPerBucket n_max := lt_of_lt_of_le hr'_old (htail.r_le b' hb')
-    have hd'_lt : b' * tailCapPerBucket n_max + r' < maxTailItems n_max :=
-      mul_tailCapPerBucket_add_lt_maxTailItems hb' hr'_cap
-    have hd'_ne_del : b' * tailCapPerBucket n_max + r' ≠ d_del := by
-      intro heq
-      obtain ⟨rfl, hr_eq⟩ := flat_descriptor_inj hr'_cap hr_del_cap heq
-      simp only [↓reduceIte] at hr'
-      omega
+    · exact Nat.lt_of_le_of_ne (Nat.le_sub_one_of_lt ht_del_lt) fun (h : t_del = t_last) =>
+        hne_del (by rw [hdeq, ← hown_del, h])
+    · exact Nat.lt_of_le_of_ne (Nat.le_sub_one_of_lt (htail.ptr_lt b' hb' r' hr'_old))
+        fun (h : gm (gmTailPtrIdx n_max b' r') = t_last) =>
+          hdeq (by rw [← htail.owner_ptr b' hb' r' hr'_old, h])
+  · obtain ⟨hr'_old, hd'_lt, hne_del⟩ := hslot_info hb' hr'
     rw [gmTailPtrIdx, hptr_val _ hd'_lt]
     split_ifs with hdeq
-    · rw [hown_val t_del ht_del_max]
-      simp only [↓reduceIte, hdeq]
-    · have ht'_lt : gm (gmTailPtrIdx n_max b' r') < gm 1 := htail.ptr_lt b' hb' r' hr'_old
-      have ht'_ne_del : gm (gmTailPtrIdx n_max b' r') ≠ t_del := by
-        intro hteq
-        apply hd'_ne_del
-        rw [← htail.owner_ptr b' hb' r' hr'_old, hteq, hown_del]
-      unfold gmTailPtrIdx at ht'_lt ht'_ne_del
-      rw [hown_val _ (lt_of_lt_of_le ht'_lt htail.ntails_le), ite_eq_right ht'_ne_del]
+    · simp [hown_val t_del (ht_del_lt.trans_le htail.ntails_le), hdeq]
+    · have ht'_lt := htail.ptr_lt b' hb' r' hr'_old
+      have ht'_ne : gm (gmTailPtrIdx n_max b' r') ≠ t_del := fun h =>
+        hne_del (by rw [← htail.owner_ptr b' hb' r' hr'_old, h, hown_del])
+      rw [← gmTailPtrIdx, hown_val _ (ht'_lt.trans_le htail.ntails_le), ite_eq_right ht'_ne]
       exact htail.owner_ptr b' hb' r' hr'_old
-  · intro t ht'
-    dsimp only
+  · dsimp only
     rw [hpres.2.1] at ht'
     have ht_old : t < gm 1 := by omega
-    rw [hown_val t (lt_of_lt_of_le ht_old htail.ntails_le)]
+    rw [hown_val t (ht_old.trans_le htail.ntails_le)]
     split_ifs with hteq
-    · have hne_del : d_last ≠ d_del := by
-        intro heq
-        have : t_last = t_del := by rw [← hptr_last, heq, ← gmTailPtrIdx]
-        omega
-      refine ⟨hb_last, ?_, ?_⟩
-      · rw [hr_fn _ hb_last]
-        split_ifs with hbeq
-        · rw [hbeq] at hr_last hd_last_eq
-          have hne_r : d_last % tailCapPerBucket n_max ≠ r_del := by
-            intro hreq
-            apply hne_del
-            rw [← hd_last_eq, hreq]
-          omega
-        · exact hr_last
-      · rw [hptr_val d_last hd_last_max]
-        simp only [↓reduceIte]
-        exact hteq.symm
-    · have hvalid_t := htail.owner_valid t ht_old
-      dsimp only at hvalid_t
+    · have hne : d_last ≠ d_del := fun heq =>
+        (hteq ▸ ht').ne' (hptr_last.symm.trans (congrArg (gm ∘ gmTailPtrFlatIdx n_max) heq))
+      exact ⟨hb_last, howner_r d_last hb_last hr_last hne,
+        by rw [hptr_val d_last (htail.owner_lt_maxTailItems ht_last_lt)]; simp [hteq.symm]⟩
+    · obtain ⟨hb_t, hr_t, hptr_t⟩ := htail.owner_valid t ht_old
       set d_t := gm (gmTailOwnerIdx n_max t)
-      change d_t / tailCapPerBucket n_max < numBuckets n_max ∧
-        d_t % tailCapPerBucket n_max < gm (gmRIdx (d_t / tailCapPerBucket n_max)) ∧
-        gm (gmTailPtrFlatIdx n_max d_t) = t at hvalid_t
-      rcases hvalid_t with ⟨hb_t, hr_t, hptr_t⟩
-      have hd_t_eq : (d_t / tailCapPerBucket n_max) * tailCapPerBucket n_max +
-          d_t % tailCapPerBucket n_max = d_t := by
-        rw [Nat.mul_comm, Nat.div_add_mod]
-      have hd_t_max : d_t < maxTailItems n_max := htail.owner_lt_maxTailItems ht_old
-      have hd_t_ne_del : d_t ≠ d_del := by
-        intro heq
-        apply hteq
-        rw [← hptr_t, heq, ← gmTailPtrIdx]
-      have hd_t_ne_last : d_t ≠ d_last := by
-        intro heq
-        have : t = t_last := by rw [← hptr_t, heq, hptr_last]
-        omega
-      refine ⟨hb_t, ?_, ?_⟩
-      · rw [hr_fn _ hb_t]
-        split_ifs with hbeq
-        · rw [hbeq] at hr_t hd_t_eq
-          have hne_r : d_t % tailCapPerBucket n_max ≠ r_del := by
-            intro hreq
-            apply hd_t_ne_del
-            rw [← hd_t_eq, hreq]
-          omega
-        · exact hr_t
-      · rw [hptr_val d_t hd_t_max, ite_eq_right hd_t_ne_last, hptr_t]
+      have hne_del : d_t ≠ d_del := fun heq =>
+        hteq (hptr_t.symm.trans (congrArg (fun x => gm (gmTailPtrFlatIdx n_max x)) heq))
+      have hne_last : d_t ≠ d_last := fun heq => ht'.ne (by rw [← hptr_t, heq, hptr_last])
+      exact ⟨hb_t, howner_r d_t hb_t hr_t hne_del,
+        by rw [hptr_val d_t (htail.owner_lt_maxTailItems ht_old), ite_eq_right hne_last, hptr_t]⟩
 
 theorem slabBijection_gmRemoveTail {n_max : ℕ} {gm : ℕ → ℕ} {b : ℕ}
     (hb : b < numBuckets n_max) (hr_pos : 1 ≤ gm (gmRIdx b))
@@ -602,74 +456,43 @@ theorem update_slotOf_gmRemoveTail {α : Type*} (arr : ℕ → α) {n_max : ℕ}
   set r_del := gm (gmRIdx b) - 1
   set t_del := gm (gmTailPtrIdx n_max b r_del)
   set t_last := gm 1 - 1
-  set d_del := b * tailCapPerBucket n_max + r_del
-  set d_last := gm (gmTailOwnerIdx n_max t_last)
-  have hr_del_lt : r_del < gm (gmRIdx b) := by omega
-  have hr_del_cap : r_del < tailCapPerBucket n_max := lt_of_lt_of_le hr_del_lt (htail.r_le b hb)
-  have ht_del_lt : t_del < gm 1 := htail.ptr_lt b hb r_del hr_del_lt
-  have hown_del : gm (gmTailOwnerIdx n_max t_del) = d_del :=
-    htail.owner_ptr b hb r_del hr_del_lt
-  have ht_last_lt : t_last < gm 1 := by omega
-  have hvalid_last := htail.owner_valid t_last ht_last_lt
-  dsimp only at hvalid_last
-  change d_last / tailCapPerBucket n_max < numBuckets n_max ∧
-    d_last % tailCapPerBucket n_max < gm (gmRIdx (d_last / tailCapPerBucket n_max)) ∧
-    gm (gmTailPtrFlatIdx n_max d_last) = t_last at hvalid_last
-  rcases hvalid_last with ⟨hb_last, hr_last, hptr_last⟩
-  refine ⟨?_, ?_⟩
-  · intro b' hb' j hj
-    unfold bCount at hj
-    simp only [hb0, ↓reduceIte, hb'] at hj
-    rw [hpres.2.2.2.2.1 b' hb'] at hj
-    unfold slotOf
-    rw [ite_eq_right hb0, ite_eq_right hb0, hpres.2.2.2.2.1 b' hb']
-    split_ifs with hj_slab
-    · rw [hptr]
-      have hs_lt : j / slabSize n_max < gm (gmQIdx b') :=
-        Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm])
-      have hp_lt : slabPtrOf n_max gm b' (j / slabSize n_max) < gm 0 :=
-        hslab.ptr_lt b' hb' _ hs_lt
-      have hK_pos : 0 < slabSize n_max := slabSize_pos n_max
-      have hmod_lt : j % slabSize n_max < slabSize n_max := Nat.mod_lt j hK_pos
-      have h1 : (slabPtrOf n_max gm b' (j / slabSize n_max) + 1) * slabSize n_max ≤
-          gm 0 * slabSize n_max := Nat.mul_le_mul_right _ hp_lt
-      rw [Nat.add_one_mul] at h1
-      rw [Function.update_of_ne (by omega)]
-    · set r' := j - gm (gmQIdx b') * slabSize n_max
-      have hr'_new : r' < gmRemoveTail n_max gm b (gmRIdx b') := by omega
-      have hr'_old : r' < gm (gmRIdx b') := by
-        by_cases hbeq : b' = b
-        · rw [hbeq] at hr'_new ⊢; rw [hpres.2.2.1] at hr'_new; omega
-        · rw [hpres.2.2.2.1 b' hb' hbeq] at hr'_new; exact hr'_new
-      have hr'_cap : r' < tailCapPerBucket n_max := lt_of_lt_of_le hr'_old (htail.r_le b' hb')
-      have hd'_lt : b' * tailCapPerBucket n_max + r' < maxTailItems n_max :=
-        mul_tailCapPerBucket_add_lt_maxTailItems hb' hr'_cap
-      have hd'_ne_del : b' * tailCapPerBucket n_max + r' ≠ d_del := by
-        intro heq
-        obtain ⟨rfl, hr_eq⟩ := flat_descriptor_inj hr'_cap hr_del_cap heq
-        rw [hpres.2.2.1] at hr'_new
-        omega
-      rw [gmTailPtrIdx, hptr_val _ hd'_lt]
-      split_ifs with hdeq
-      · rw [Function.update_self, ← hptr_last, ← hdeq, ← gmTailPtrIdx]
-      · have ht'_lt : gm (gmTailPtrIdx n_max b' r') < gm 1 := htail.ptr_lt b' hb' r' hr'_old
-        have ht'_ne_del : gm (gmTailPtrIdx n_max b' r') ≠ t_del := by
-          intro hteq
-          apply hd'_ne_del
-          rw [← htail.owner_ptr b' hb' r' hr'_old, hteq, hown_del]
-        unfold gmTailPtrIdx at ht'_lt ht'_ne_del
-        rw [Function.update_of_ne (by omega)]
-  · intro g hg
-    rw [Function.update_of_ne (by omega)]
+  have hr_del_cap : r_del < tailCapPerBucket n_max := lt_of_lt_of_le (by omega) (htail.r_le b hb)
+  have ht_del_lt : t_del < gm 1 := htail.ptr_lt b hb r_del (by omega)
+  have hown_del : gm (gmTailOwnerIdx n_max t_del) = b * tailCapPerBucket n_max + r_del :=
+    htail.owner_ptr b hb r_del (by omega)
+  have hptr_last := (htail.owner_valid t_last (by omega)).2.2
+  refine ⟨fun b' hb' j hj => ?_, fun g hg => Function.update_of_ne (by omega) ..⟩
+  unfold bCount at hj; simp only [hb0, ↓reduceIte, hb', hpres.2.2.2.2.1 b' hb'] at hj
+  unfold slotOf; rw [ite_eq_right hb0, ite_eq_right hb0, hpres.2.2.2.2.1 b' hb']
+  split_ifs with hj_slab
+  · rw [hptr]
+    have hp_lt : slabPtrOf n_max gm b' (j / slabSize n_max) < gm 0 :=
+      hslab.ptr_lt b' hb' _ (Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm]))
+    exact Function.update_of_ne (by stride_omega [slabSize_pos n_max]) ..
+  · set r' := j - gm (gmQIdx b') * slabSize n_max
+    have hr'_new : r' < gmRemoveTail n_max gm b (gmRIdx b') := by omega
+    have hr'_old : r' < gm (gmRIdx b') := by
+      rcases eq_or_ne b' b with rfl | hne
+      · rw [hpres.2.2.1] at hr'_new; omega
+      · rwa [hpres.2.2.2.1 b' hb' hne] at hr'_new
+    have hr'_cap := lt_of_lt_of_le hr'_old (htail.r_le b' hb')
+    have hd'_lt := mul_tailCapPerBucket_add_lt_maxTailItems hb' hr'_cap
+    rw [gmTailPtrIdx, hptr_val _ hd'_lt]
+    split_ifs with hdeq
+    · rw [Function.update_self, ← hptr_last, ← hdeq, ← gmTailPtrIdx]
+    · have ht'_lt := htail.ptr_lt b' hb' r' hr'_old
+      have hne_del : b' * tailCapPerBucket n_max + r' ≠ b * tailCapPerBucket n_max + r_del := by
+        intro heq; obtain ⟨rfl, _⟩ := flat_descriptor_inj hr'_cap hr_del_cap heq
+        rw [hpres.2.2.1] at hr'_new; omega
+      have ht'_ne : gm (gmTailPtrIdx n_max b' r') ≠ t_del := fun heq =>
+        hne_del (by rw [← htail.owner_ptr b' hb' r' hr'_old, heq, hown_del])
+      exact Function.update_of_ne (by unfold gmTailPtrIdx at ht'_lt ht'_ne; omega) ..
 
 /-! ## Section 2: `Memory.Prog` tail allocation and compaction operations (`realize`) -/
 
 theorem lt_two_pow_globalPtrBits_of_le_n_max {n_max x : ℕ} (hx : x ≤ n_max) :
-    x < 2 ^ globalPtrBits n_max := by
-  unfold globalPtrBits
-  have hpow : n_max + 1 ≤ 2 ^ Nat.clog 2 (n_max + 1) :=
-    Nat.le_pow_clog (by decide : 1 < 2) (n_max + 1)
-  omega
+    x < 2 ^ globalPtrBits n_max :=
+  hx.trans_lt (lt_two_pow_globalPtrBits n_max)
 
 theorem lt_two_pow_globalPtrBits_of_le_globalMetaLen {n_max x : ℕ}
     (hb_pos : 0 < bucketBits n_max) (hx : x ≤ globalMetaLen n_max) :
@@ -683,65 +506,80 @@ theorem ntails_lt_maxTailItems_of_r_lt {n_max : ℕ} {gm : ℕ → ℕ} {b : ℕ
     gm 1 < maxTailItems n_max := by
   classical
   let d_new := b * tailCapPerBucket n_max + gm (gmRIdx b)
-  have hd_new_lt : d_new < maxTailItems n_max := mul_tailCapPerBucket_add_lt_maxTailItems hb hr_lt
-  have hinj : Set.InjOn (fun t => gm (gmTailOwnerIdx n_max t)) (Finset.range (gm 1)) := by
-    intro t₁ ht₁ t₂ ht₂ heq
-    rw [Finset.mem_coe, Finset.mem_range] at ht₁ ht₂
-    have hv1 := (htail.owner_valid t₁ ht₁).2.2
-    have hv2 := (htail.owner_valid t₂ ht₂).2.2
-    dsimp only at hv1 hv2 heq
-    rw [← hv1, ← hv2, heq]
+  have hd_new_lt := mul_tailCapPerBucket_add_lt_maxTailItems hb hr_lt
+  have hinj : Set.InjOn (fun t => gm (gmTailOwnerIdx n_max t)) (Finset.range (gm 1)) :=
+    fun t₁ ht₁ t₂ ht₂ heq =>
+      (htail.owner_valid t₁ (Finset.mem_range.mp ht₁)).2.2.symm.trans
+        ((congrArg (fun x => gm (gmTailPtrFlatIdx n_max x)) heq).trans
+          (htail.owner_valid t₂ (Finset.mem_range.mp ht₂)).2.2)
   have hsub : (Finset.range (gm 1)).image (fun t => gm (gmTailOwnerIdx n_max t)) ⊆
-      (Finset.range (maxTailItems n_max)).erase d_new := by
-    intro d hd
+      (Finset.range (maxTailItems n_max)).erase d_new := fun d hd => by
     rcases Finset.mem_image.mp hd with ⟨t, ht, rfl⟩
     rw [Finset.mem_range] at ht
-    obtain ⟨-, hr_t, -⟩ := htail.owner_valid t ht
-    refine Finset.mem_erase.mpr ⟨?_, Finset.mem_range.mpr (htail.owner_lt_maxTailItems ht)⟩
-    intro heq
-    rw [heq] at hr_t
-    have hdm := mul_add_div_mod_of_lt (b := b) hr_lt
-    change d_new / tailCapPerBucket n_max = b ∧
-      d_new % tailCapPerBucket n_max = gm (gmRIdx b) at hdm
-    rw [hdm.1, hdm.2] at hr_t
-    exact Nat.lt_irrefl _ hr_t
-  have hcard := Finset.card_le_card hsub
-  rw [Finset.card_image_of_injOn hinj, Finset.card_range,
-    Finset.card_erase_of_mem (Finset.mem_range.mpr hd_new_lt), Finset.card_range] at hcard
-  omega
+    refine Finset.mem_erase.mpr ⟨fun heq => (htail.owner_valid t ht).2.1.ne ?_,
+      Finset.mem_range.mpr (htail.owner_lt_maxTailItems ht)⟩
+    rw [heq, (mul_add_div_mod_of_lt hr_lt).1, (mul_add_div_mod_of_lt hr_lt).2]
+  finset_card [Finset.card_image_of_injOn hinj, Finset.card_range (gm 1),
+    Finset.card_range (maxTailItems n_max), (Finset.mem_range.mpr hd_new_lt : d_new ∈ _)]
 
-/-- Parameter-free `Memory.Prog` operation appending one tail item to bucket `b = d.2.2` at
-`base = d.2.1`. -/
+/-- Parameter-free `Memory.Prog` operation appending one tail item to bucket `b = dictReadIdx d`
+at `base = dictReadBase d`. -/
+@[expose]
 def appendTailItemGenProg (d : DictParams × (ℕ × ℕ)) : Memory.Prog ℕ := do
-  let r_b ← readGMGenProg (d.1, (d.2.1, 4 + 3 * d.2.2 + 1))
-  let t_new ← readGMGenProg (d.1, (d.2.1, 1))
-  let d_new := d.2.2 * dpTailCap d.1 + r_b
-  writeGMGenProg (d.1, ((d.2.1, dpGmTailPtrBase d.1 + d_new), t_new))
-  writeGMGenProg (d.1, ((d.2.1, dpGmTailOwnerBase d.1 + t_new), d_new))
-  writeGMGenProg (d.1, ((d.2.1, 4 + 3 * d.2.2 + 1), r_b + 1))
-  let _ ← writeGMGenProg (d.1, ((d.2.1, 1), t_new + 1))
+  let r_b ← readGMGenProg (d.1, (dictReadBase d, 4 + 3 * dictReadIdx d + 1))
+  let t_new ← readGMGenProg (d.1, (dictReadBase d, 1))
+  let d_new := dictReadIdx d * dpTailCap d.1 + r_b
+  writeGMGenProg (d.1, ((dictReadBase d, dpGmTailPtrBase d.1 + d_new), t_new))
+  writeGMGenProg (d.1, ((dictReadBase d, dpGmTailOwnerBase d.1 + t_new), d_new))
+  writeGMGenProg (d.1, ((dictReadBase d, 4 + 3 * dictReadIdx d + 1), r_b + 1))
+  let _ ← writeGMGenProg (d.1, ((dictReadBase d, 1), t_new + 1))
   pure t_new
 
 /-- `Memory.Prog` operation appending one tail item to bucket `b = d.2` at `base = d.1`
 (`0 < bucketBits n_max`) and returning the newly allocated physical tail offset `t_new = gm 1`. -/
-def appendTailItemProg (U V w n_max h_space : ℕ) (d : ℕ × ℕ) : Memory.Prog ℕ := do
-  let r_b ← readGMProg U V w n_max h_space (d.1, 4 + 3 * d.2 + 1)
-  let t_new ← readGMProg U V w n_max h_space (d.1, 1)
-  let d_new := d.2 * tailCapPerBucket n_max + r_b
-  writeGMProg U V w n_max h_space ((d.1, gmTailPtrBase n_max + d_new), t_new)
-  writeGMProg U V w n_max h_space ((d.1, gmTailOwnerBase n_max + t_new), d_new)
-  writeGMProg U V w n_max h_space ((d.1, 4 + 3 * d.2 + 1), r_b + 1)
-  let _ ← writeGMProg U V w n_max h_space ((d.1, 1), t_new + 1)
-  pure t_new
+@[expose]
+def appendTailItemProg (U V w n_max h_space : ℕ) (d : ℕ × ℕ) : Memory.Prog ℕ :=
+  appendTailItemGenProg (mkDictParams U V w n_max h_space, d)
 
 @[simp] theorem appendTailItemGenProg_mk (U V w n_max h_space : ℕ) (d : ℕ × ℕ) :
     appendTailItemGenProg (mkDictParams U V w n_max h_space, d) =
-      appendTailItemProg U V w n_max h_space d := by rfl
+      appendTailItemProg U V w n_max h_space d := by   rfl
 
 @[simp]
 theorem memoryCost_appendTailItemProg (U V w n_max h_space : ℕ) (d : ℕ × ℕ) (s : Memory.State) :
     memoryCost (appendTailItemProg U V w n_max h_space d) s = 20 := by
-  simp [appendTailItemProg, -bind_pure_comp, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
+  simp [appendTailItemProg, -bind_pure_comp, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind,
+    appendTailItemGenProg]
+
+/-- Effect of the four consecutive `writeGMProg` writes corresponding to `gmTailWrite`. -/
+private theorem writeGM_tailWrite_effect {U V w n_max h_space base b d t r nt : ℕ}
+    (hw : 0 < w) (s : Memory.State)
+    (hptr : gmTailPtrBase n_max + d < globalMetaLen n_max) (ht : t < 2 ^ globalPtrBits n_max)
+    (hown : gmTailOwnerBase n_max + t < globalMetaLen n_max) (hd : d < 2 ^ globalPtrBits n_max)
+    (hri : 4 + 3 * b + 1 < globalMetaLen n_max) (hr : r < 2 ^ globalPtrBits n_max)
+    (h1 : 1 < globalMetaLen n_max) (hnt : nt < 2 ^ globalPtrBits n_max) :
+    let s₁ := (Memory.spec 0).clientState s
+      (writeGMProg U V w n_max h_space ((base, gmTailPtrBase n_max + d), t))
+    let s₂ := (Memory.spec 0).clientState s₁
+      (writeGMProg U V w n_max h_space ((base, gmTailOwnerBase n_max + t), d))
+    let s₃ := (Memory.spec 0).clientState s₂
+      (writeGMProg U V w n_max h_space ((base, 4 + 3 * b + 1), r))
+    let s₄ := (Memory.spec 0).clientState s₃
+      (writeGMProg U V w n_max h_space ((base, 1), nt))
+    s₄.frontier = s.frontier ∧
+    (∀ a, ¬(base + offGM U V w n_max h_space ≤ a ∧
+        a < base + totalSpace U V w n_max h_space) → s₄.mem a = s.mem a) ∧
+    quotAt base U w n_max h_space s₄.mem = quotAt base U w n_max h_space s.mem ∧
+    valAt base U V w n_max h_space s₄.mem = valAt base U V w n_max h_space s.mem ∧
+    lmAt base U V w n_max h_space s₄.mem = lmAt base U V w n_max h_space s.mem ∧
+    gmAt base U V w n_max h_space s₄.mem =
+      gmTailWrite n_max (gmAt base U V w n_max h_space s.mem) b d t r nt := by
+  intro s₁ s₂ s₃ s₄
+  refine ((gmFrame_writeGMProg hw hptr s).trans ((gmFrame_writeGMProg hw hown s₁).trans
+    ((gmFrame_writeGMProg hw hri s₂).trans (gmFrame_writeGMProg hw h1 s₃)))).effect hw ?_
+  rw [gmAt_writeGMProg hw h1 hnt s₃, gmAt_writeGMProg hw hri hr s₂,
+    gmAt_writeGMProg hw hown hd s₁, gmAt_writeGMProg hw hptr ht s]
+  rfl
 
 /-- Pure state effect and return value of `appendTailItemProg`. -/
 theorem appendTailItemProg_effect {U V w n_max h_space base b : ℕ}
@@ -764,69 +602,27 @@ theorem appendTailItemProg_effect {U V w n_max h_space base b : ℕ}
       gmAppendTail n_max (gmAt base U V w n_max h_space s.mem) b := by
   intro s'
   set gm := gmAt base U V w n_max h_space s.mem
-  have hr_idx_lt : 4 + 3 * b + 1 < globalMetaLen n_max := gmRIdx_lt hb_pos hb
-  have h1_lt : 1 < globalMetaLen n_max := by unfold globalMetaLen; omega
-  have hptr_idx_lt : gmTailPtrBase n_max + (b * tailCapPerBucket n_max + gm (gmRIdx b)) <
-      globalMetaLen n_max := gmTailPtrIdx_lt hb_pos hb hr_lt
-  have ht_cap : gm 1 < maxTailItems n_max :=
-    ntails_lt_maxTailItems_of_r_lt hb hr_lt htail
-  have hmax_tail_le : maxTailItems n_max ≤ n_max := maxTailItems_le n_max
-  have hown_idx_lt : gmTailOwnerBase n_max + gm 1 < globalMetaLen n_max :=
-    gmTailOwnerIdx_lt hb_pos ht_cap
-  have ht_val_lt : gm 1 < 2 ^ globalPtrBits n_max :=
-    lt_two_pow_globalPtrBits_of_le_n_max (by omega)
-  have hd_val_lt : b * tailCapPerBucket n_max + gm (gmRIdx b) < 2 ^ globalPtrBits n_max :=
-    lt_two_pow_globalPtrBits_of_le_globalMetaLen hb_pos
-      (by unfold gmTailPtrBase at hptr_idx_lt; omega)
-  have hr1_val_lt : gm (gmRIdx b) + 1 < 2 ^ globalPtrBits n_max :=
-    lt_two_pow_globalPtrBits_of_le_globalMetaLen hb_pos
-      (by unfold gmTailPtrBase gmSlabDirBase at hptr_idx_lt; omega)
-  have ht1_val_lt : gm 1 + 1 < 2 ^ globalPtrBits n_max :=
-    lt_two_pow_globalPtrBits_of_le_n_max (by omega)
-  unfold appendTailItemProg
-  dsimp only at s' ⊢
-  rw [StateTransitionSpec.clientResult_bind, clientState_readGMProg,
-    clientResult_readGMProg s hr_idx_lt,
-    StateTransitionSpec.clientResult_bind, clientState_readGMProg,
-    clientResult_readGMProg s h1_lt]
-  simp only [StateTransitionSpec.clientResult_bind]
-  have hst : s' = (Memory.spec 0).clientState
-      ((Memory.spec 0).clientState
-        ((Memory.spec 0).clientState
-          ((Memory.spec 0).clientState s
-            (writeGMProg U V w n_max h_space
-              ((base, gmTailPtrBase n_max + (b * tailCapPerBucket n_max + gm (gmRIdx b))), gm 1)))
-          (writeGMProg U V w n_max h_space
-            ((base, gmTailOwnerBase n_max + gm 1), b * tailCapPerBucket n_max + gm (gmRIdx b))))
-        (writeGMProg U V w n_max h_space ((base, 4 + 3 * b + 1), gm (gmRIdx b) + 1)))
-      (writeGMProg U V w n_max h_space ((base, 1), gm 1 + 1)) := by
-    change (Memory.spec 0).clientState s (appendTailItemProg U V w n_max h_space (base, b)) = _
-    unfold appendTailItemProg
-    dsimp only
-    rw [StateTransitionSpec.clientState_bind, clientState_readGMProg,
-      clientResult_readGMProg s hr_idx_lt,
-      StateTransitionSpec.clientState_bind, clientState_readGMProg,
-      clientResult_readGMProg s h1_lt]
-    repeat rw [StateTransitionSpec.clientState_bind]
-    rfl
-  obtain ⟨hf1, hout1, hq1, hv1, hl1, hg1⟩ := writeGMProg_effect (V := V) hw hptr_idx_lt ht_val_lt s
-  set s₁ := (Memory.spec 0).clientState s
-    (writeGMProg U V w n_max h_space
-      ((base, gmTailPtrBase n_max + (b * tailCapPerBucket n_max + gm (gmRIdx b))), gm 1))
-  obtain ⟨hf2, hout2, hq2, hv2, hl2, hg2⟩ := writeGMProg_effect (V := V) hw hown_idx_lt hd_val_lt s₁
-  set s₂ := (Memory.spec 0).clientState s₁
-    (writeGMProg U V w n_max h_space
-      ((base, gmTailOwnerBase n_max + gm 1), b * tailCapPerBucket n_max + gm (gmRIdx b)))
-  obtain ⟨hf3, hout3, hq3, hv3, hl3, hg3⟩ := writeGMProg_effect (V := V) hw hr_idx_lt hr1_val_lt s₂
-  set s₃ := (Memory.spec 0).clientState s₂
-    (writeGMProg U V w n_max h_space ((base, 4 + 3 * b + 1), gm (gmRIdx b) + 1))
-  obtain ⟨hf4, hout4, hq4, hv4, hl4, hg4⟩ := writeGMProg_effect (V := V) hw h1_lt ht1_val_lt s₃
-  rw [hst]
-  refine ⟨rfl, by rw [hf4, hf3, hf2, hf1],
-    fun a ha => by rw [hout4 a ha, hout3 a ha, hout2 a ha, hout1 a ha],
-    by rw [hq4, hq3, hq2, hq1], by rw [hv4, hv3, hv2, hv1], by rw [hl4, hl3, hl2, hl1], ?_⟩
-  rw [hg4, hg3, hg2, hg1]
-  rfl
+  have hr_idx : 4 + 3 * b + 1 < globalMetaLen n_max := gmRIdx_lt hb_pos hb
+  have h1_lt : 1 < globalMetaLen n_max := by wram_omega
+  have hptr_lt := gmTailPtrIdx_lt hb_pos hb hr_lt
+  have ht_cap := ntails_lt_maxTailItems_of_r_lt hb hr_lt htail
+  have hmax_le := maxTailItems_le n_max
+  have hown_lt := gmTailOwnerIdx_lt hb_pos ht_cap
+  have eff := writeGM_tailWrite_effect (U := U) (V := V) (w := w) (h_space := h_space)
+    (base := base) (b := b) (d := b * tailCapPerBucket n_max + gm (gmRIdx b)) (t := gm 1)
+    (r := gm (gmRIdx b) + 1) (nt := gm 1 + 1) hw s hptr_lt
+    (lt_two_pow_globalPtrBits_of_le_n_max (by omega)) hown_lt
+    (lt_two_pow_globalPtrBits_of_le_globalMetaLen hb_pos (by wram_omega [hptr_lt]))
+    hr_idx (lt_two_pow_globalPtrBits_of_le_globalMetaLen hb_pos (by wram_omega [hptr_lt]))
+    h1_lt (lt_two_pow_globalPtrBits_of_le_n_max (by omega))
+  simp only [s', appendTailItemProg, appendTailItemGenProg, readGMGenProg_mk, writeGMGenProg_mk,
+    succinct_param_simps]
+  rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientState_bind,
+    clientState_readGMProg, clientResult_readGMProg s hr_idx,
+    StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientState_bind,
+    clientState_readGMProg, clientResult_readGMProg s h1_lt]
+  simp only [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_pure]
+  exact ⟨rfl, eff⟩
 
 /-- Precondition for `appendTailItemProg`. -/
 @[expose]
@@ -842,15 +638,13 @@ def AppendTailItemPre (U V w₀ n_max h_space w base b : ℕ) (s : Memory.State)
 /-- Parameter-free precondition for `appendTailItemGenProg`. -/
 @[expose]
 def AppendTailItemGenPre (w : ℕ) (d : DictParams × (ℕ × ℕ)) (s : Memory.State) : Prop :=
-  DictEnvGen w d.1 d.2.1 ∧
-  TailBijection (dpNMax d.1)
-    (gmAt d.2.1 (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) s.mem)
-    (fun b' => gmAt d.2.1 (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1)
-      s.mem (gmRIdx b'))
-    (gmAt d.2.1 (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) s.mem 1) ∧
-  d.2.2 < numBuckets (dpNMax d.1) ∧
-  gmAt d.2.1 (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) s.mem (gmRIdx d.2.2) <
-    tailCapPerBucket (dpNMax d.1) ∧
+  let base := dictReadBase d
+  let b := dictReadIdx d
+  let gm := gmAt base (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) s.mem
+  DictEnvGen w d.1 base ∧
+  TailBijection (dpNMax d.1) gm (fun b' => gm (gmRIdx b')) (gm 1) ∧
+  b < numBuckets (dpNMax d.1) ∧
+  gm (gmRIdx b) < tailCapPerBucket (dpNMax d.1) ∧
   0 < bucketBits (dpNMax d.1)
 
 @[simp] theorem appendTailItemGenPre_mk (U V w₀ n_max h_space w : ℕ) (d : ℕ × ℕ)
@@ -860,7 +654,7 @@ def AppendTailItemGenPre (w : ℕ) (d : DictParams × (ℕ × ℕ)) (s : Memory.
 
 /-- Bounds for the reads and writes of `appendTailItemProg`, stated on the results of its reads;
 shared by `realizes_appendTailItemGen` and `validProg_appendTailItem`. -/
-private theorem appendTailItem_bounds {U V w₀ n_max h_space : ℕ} {d : ℕ × ℕ} {s : Memory.State}
+theorem appendTailItem_bounds {U V w₀ n_max h_space : ℕ} {d : ℕ × ℕ} {s : Memory.State}
     (h : TailBijection n_max (gmAt d.1 U V w₀ n_max h_space s.mem)
         (fun b' => gmAt d.1 U V w₀ n_max h_space s.mem (gmRIdx b'))
         (gmAt d.1 U V w₀ n_max h_space s.mem 1) ∧
@@ -880,127 +674,353 @@ private theorem appendTailItem_bounds {U V w₀ n_max h_space : ℕ} {d : ℕ ×
     t_new + 1 ≤ max n_max 1 := by
   rcases h with ⟨htail, hb, hr_lt, hb_pos⟩
   have hr_idx : 4 + 3 * d.2 + 1 < globalMetaLen n_max := gmRIdx_lt hb_pos hb
-  have h1_idx : 1 < globalMetaLen n_max := by unfold globalMetaLen; omega
-  have hrb_eq : (Memory.spec 0).clientResult s
-      (readGMProg U V w₀ n_max h_space (d.1, 4 + 3 * d.2 + 1)) =
-      gmAt d.1 U V w₀ n_max h_space s.mem (gmRIdx d.2) :=
-    clientResult_readGMProg s hr_idx
-  have htnew_eq : (Memory.spec 0).clientResult
-      ((Memory.spec 0).clientState s (readGMProg U V w₀ n_max h_space (d.1, 4 + 3 * d.2 + 1)))
-      (readGMProg U V w₀ n_max h_space (d.1, 1)) =
-      gmAt d.1 U V w₀ n_max h_space s.mem 1 := by
-    rw [clientState_readGMProg]
-    exact clientResult_readGMProg s h1_idx
-  have hptr_lt : gmTailPtrBase n_max +
-      (d.2 * tailCapPerBucket n_max + gmAt d.1 U V w₀ n_max h_space s.mem (gmRIdx d.2)) <
-      globalMetaLen n_max := gmTailPtrIdx_lt hb_pos hb hr_lt
-  have ht_cap : gmAt d.1 U V w₀ n_max h_space s.mem 1 < maxTailItems n_max :=
-    ntails_lt_maxTailItems_of_r_lt hb hr_lt htail
-  have hmax_tail_le : maxTailItems n_max ≤ n_max := maxTailItems_le n_max
-  have hown_lt : gmTailOwnerBase n_max + gmAt d.1 U V w₀ n_max h_space s.mem 1 <
-      globalMetaLen n_max := gmTailOwnerIdx_lt hb_pos ht_cap
-  refine ⟨hr_idx, h1_idx, ?_, ?_, ?_, ?_⟩
-  · rw [hrb_eq]; exact hptr_lt
-  · rw [htnew_eq]; exact hown_lt
-  · rw [hrb_eq]; have := tailCapPerBucket_le_globalMetaLen hb_pos; omega
-  · rw [htnew_eq]; omega
+  have h1_idx : 1 < globalMetaLen n_max := by wram_omega
+  have ht_cap := ntails_lt_maxTailItems_of_r_lt hb hr_lt htail
+  have hmax_le := maxTailItems_le n_max
+  have hcap_le := tailCapPerBucket_le_globalMetaLen hb_pos
+  intro r_b t_new; dsimp only [r_b, t_new]
+  rw [clientState_readGMProg, clientResult_readGMProg s hr_idx, clientResult_readGMProg s h1_idx]
+  exact ⟨hr_idx, h1_idx, gmTailPtrIdx_lt hb_pos hb hr_lt, gmTailOwnerIdx_lt hb_pos ht_cap,
+    by change gmAt d.1 U V w₀ n_max h_space s.mem (gmRIdx d.2) + 1 ≤ _; omega, by omega⟩
 
 theorem realizes_appendTailItemGen :
     Realizes .exact appendTailItemGenProg
       (WordEncoding.encode (α := DictParams × (ℕ × ℕ))) (WordEncoding.encode (α := ℕ))
       AppendTailItemGenPre
       (fun _ _ => 0) := by
-  have hrg := realizes_readGMGen
-  have hwg := realizes_writeGMGen
-  refine Realizes.congr (p := fun d : DictParams × (ℕ × ℕ) => do
-      let r_idx ← pure (4 + 3 * d.2.2 + 1)
-      let r_b ← readGMGenProg (d.1, (d.2.1, r_idx))
-      let i1 ← pure 1
-      let t_new ← readGMGenProg (d.1, (d.2.1, i1))
-      let d_new ← pure (d.2.2 * dpTailCap d.1 + r_b)
-      let ptr_idx ← pure (dpGmTailPtrBase d.1 + d_new)
-      writeGMGenProg (d.1, ((d.2.1, ptr_idx), t_new))
-      let own_idx ← pure (dpGmTailOwnerBase d.1 + t_new)
-      writeGMGenProg (d.1, ((d.2.1, own_idx), d_new))
-      let r_b1 ← pure (r_b + 1)
-      writeGMGenProg (d.1, ((d.2.1, r_idx), r_b1))
-      let t_new1 ← pure (t_new + 1)
-      writeGMGenProg (d.1, ((d.2.1, i1), t_new1))
-      pure t_new) ?_
-    (fun d => by simp [appendTailItemGenProg, ← PFunctor.FreeM.bind_eq_bind])
-  realizeDictWith [appendTailItemGenPre_mk]
-  · exact fits_of_le_globalMetaLen h.1 h.2.2.2.2 hw hnU hU
-      (le_of_lt (appendTailItem_bounds h.2).1)
-  · exact fits_const_of_dictEnv h.1 (by omega)
-  · exact h.1
-  · exact (appendTailItem_bounds h.2).1
-  · exact fits_const_of_dictEnv h.1 (by omega)
-  · exact (appendTailItem_bounds h.2).2.1
-  · have hbnd := (appendTailItem_bounds h.2).2.2.1
-    exact fits_of_le_globalMetaLen h.1 h.2.2.2.2 hw hnU hU (by omega)
-  · exact fits_of_le_globalMetaLen h.1 h.2.2.2.2 hw hnU hU
-      (le_of_lt (appendTailItem_bounds h.2).2.2.1)
-  · exact (appendTailItem_bounds h.2).2.2.1
-  · exact fits_of_le_globalMetaLen h.1 h.2.2.2.2 hw hnU hU
-      (le_of_lt (appendTailItem_bounds h.2).2.2.2.1)
-  · exact (appendTailItem_bounds h.2).2.2.2.1
-  · exact fits_of_le_globalMetaLen h.1 h.2.2.2.2 hw hnU hU
-      (appendTailItem_bounds h.2).2.2.2.2.1
-  · exact fits_of_le_max_n_one h.1 hw hnU hU (appendTailItem_bounds h.2).2.2.2.2.2
+  realizeDictWith [appendTailItemGenPre_mk] using
+    [realizes_readGMGen, realizes_writeGMGen]
+  all_goals
+    obtain ⟨hdict, h2⟩ := h
+    have hb_pos := h2.2.2.2
+    rcases appendTailItem_bounds h2 with ⟨hr_i, h1_i, hptr_i, hown_i, hr1_le, ht1_le⟩
+    first
+    | dictSide
+    | exact fits_of_le_globalMetaLen hdict hb_pos hw hnU hU (by omega)
 
-/-- Parameter-free `Memory.Prog` operation removing the last tail item of bucket `b = d.2.2` at
-`base = d.2.1`. -/
+/-! ## Section 4: Slice-polymorphic `GlobalMeta` tail removal (`GmParams`) -/
+
+attribute [local valid_prog] validProg_pure validProg_bind validProg_readGmSlice
+  validProg_writeGmSlice clientState_readGmSliceProg
+
+/-- Descriptor quadruple read from `GlobalMeta` before tail removal and compaction. -/
+structure GmTailRemoveInfo where
+  /-- Decremented bucket tail count `gm (gmRIdx b) - 1`. -/
+  rDel : ℕ
+  /-- Tail slot index being removed `gm (gmTailPtrIdx N b rDel)`. -/
+  tDel : ℕ
+  /-- Decremented global tail count `gm 1 - 1` (slot index of the compacted last tail item). -/
+  tLast : ℕ
+  /-- Flattened owner address `gm (gmTailOwnerIdx N tLast)` of the compacted last tail item. -/
+  dLast : ℕ
+
+/-- Faithful 4-word register encoding of `GmTailRemoveInfo` in field declaration order. -/
+private word_enc_structure encGmTailRemoveInfo : GmTailRemoveInfo where
+  rDel : wordWords, tDel : wordWords, tLast : wordWords, dLast : wordWords
+
+private instance : WordEncoding GmTailRemoveInfo := ⟨4, encGmTailRemoveInfo⟩
+
+/-- Shared index-range facts for `gmRemoveTail`. -/
+theorem gmRemoveTail_idxBounds {n_max : ℕ} {gm : ℕ → ℕ} {b : ℕ}
+    (hb_pos : 0 < bucketBits n_max) (hb : b < numBuckets n_max) (hr_pos : 1 ≤ gm (gmRIdx b))
+    (htail : TailBijection n_max gm (fun b' => gm (gmRIdx b')) (gm 1)) :
+    let r_del := gm (gmRIdx b) - 1
+    let t_del := gm (gmTailPtrIdx n_max b r_del)
+    let t_last := gm 1 - 1
+    let d_last := gm (gmTailOwnerIdx n_max t_last)
+    4 + 3 * b + 1 < globalMetaLen n_max ∧
+    gmTailPtrBase n_max + (b * tailCapPerBucket n_max + r_del) < globalMetaLen n_max ∧
+    1 < globalMetaLen n_max ∧
+    1 ≤ gm 1 ∧ gm 1 ≤ n_max ∧ t_del < gm 1 ∧
+    gmTailOwnerBase n_max + t_last < globalMetaLen n_max ∧
+    gmTailPtrBase n_max + d_last < globalMetaLen n_max ∧
+    gmTailOwnerBase n_max + t_del < globalMetaLen n_max := by
+  have ht_del_lt : gm (gmTailPtrIdx n_max b (gm (gmRIdx b) - 1)) < gm 1 :=
+    htail.ptr_lt b hb _ (by omega)
+  exact ⟨gmRIdx_lt hb_pos hb,
+    gmTailPtrIdx_lt hb_pos hb (lt_of_lt_of_le (by omega) (htail.r_le b hb)),
+    by wram_omega, by omega, htail.ntails_le.trans (maxTailItems_le n_max), ht_del_lt,
+    gmTailOwnerIdx_lt hb_pos (lt_of_lt_of_le (by omega) htail.ntails_le),
+    gmTailPtrFlatIdx_lt hb_pos (htail.owner_lt_maxTailItems (by omega)),
+    gmTailOwnerIdx_lt hb_pos (lt_of_lt_of_le ht_del_lt htail.ntails_le)⟩
+
+/-- Read phase of tail removal on a `GlobalMeta` slice `(gp, base)`: reads `(r_del, t_del, t_last,
+d_last)` without modifying memory. -/
+@[expose] def gmRemoveTailReadProg : (GmParams × ℕ) × ℕ → Memory.Prog GmTailRemoveInfo
+  | ((gp, base), b) => do
+    let r_b ← readGmSliceProg ((gp, base), 4 + 3 * b + 1)
+    let r_del := r_b - 1
+    let t_del ← readGmSliceProg ((gp, base), gp.gmTailPtrBase + (b * gp.tailCap + r_del))
+    let n_tails ← readGmSliceProg ((gp, base), 1)
+    let t_last := n_tails - 1
+    let d_last ← readGmSliceProg ((gp, base), gp.gmTailOwnerBase + t_last)
+    pure ⟨r_del, t_del, t_last, d_last⟩
+
+theorem clientState_gmRemoveTailReadProg (d : (GmParams × ℕ) × ℕ) (s : Memory.State) :
+    (Memory.spec 0).clientState s (gmRemoveTailReadProg d) = s := by
+  rcases d with ⟨⟨gp, base⟩, b⟩; rfl
+
+@[simp] theorem memoryCost_gmRemoveTailReadProg (d : (GmParams × ℕ) × ℕ) (s : Memory.State) :
+    memoryCost (gmRemoveTailReadProg d) s = 8 := by
+  rcases d with ⟨⟨gp, base⟩, b⟩
+  simp [gmRemoveTailReadProg, -bind_pure_comp, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
+
+theorem clientResult_gmRemoveTailReadProg {w N off base b : ℕ} (s : Memory.State)
+    (hb_pos : 0 < bucketBits N) (hb : b < numBuckets N)
+    (htail : TailBijection N (gmSliceAt (base + off) N w s.mem)
+      (fun b' => gmSliceAt (base + off) N w s.mem (gmRIdx b'))
+      (gmSliceAt (base + off) N w s.mem 1))
+    (hr_pos : 1 ≤ gmSliceAt (base + off) N w s.mem (gmRIdx b)) :
+    let gm := gmSliceAt (base + off) N w s.mem
+    (Memory.spec 0).clientResult s (gmRemoveTailReadProg ((mkGmParams w N off, base), b)) =
+      ⟨gm (gmRIdx b) - 1, gm (gmTailPtrIdx N b (gm (gmRIdx b) - 1)),
+        gm 1 - 1, gm (gmTailOwnerIdx N (gm 1 - 1))⟩ := by
+  have ⟨hr_idx, hptr_del, h1_lt, _, _, _, hown_last, _, _⟩ :=
+    gmRemoveTail_idxBounds hb_pos hb hr_pos htail
+  dsimp only [gmRIdx] at hptr_del
+  dsimp only [gmRemoveTailReadProg, succinct_param_simps]
+  rw [StateTransitionSpec.clientResult_bind, clientState_readGmSliceProg,
+    clientResult_readGmSliceProg s hr_idx, StateTransitionSpec.clientResult_bind,
+    clientState_readGmSliceProg, clientResult_readGmSliceProg s hptr_del,
+    StateTransitionSpec.clientResult_bind, clientState_readGmSliceProg,
+    clientResult_readGmSliceProg s h1_lt, StateTransitionSpec.clientResult_bind,
+    clientState_readGmSliceProg, clientResult_readGmSliceProg s hown_last]
+  rfl
+
+/-- Precondition for slice-level tail removal (`gmRemoveTailReadProg` / `gmRemoveTailOnlyProg`). -/
+@[expose] def GmRemoveTailPre (w : ℕ) : (GmParams × ℕ) × ℕ → Memory.State → Prop
+  | ((gp, base), b), s =>
+    let gm := gmSliceAt (base + gp.offGM) gp.nMax gp.w s.mem
+    GmEnv w gp base ∧
+    TailBijection gp.nMax gm (fun b' => gm (gmRIdx b')) (gm 1) ∧
+    b < numBuckets gp.nMax ∧
+    1 ≤ gm (gmRIdx b) ∧
+    0 < bucketBits gp.nMax
+
+private theorem realizesBounded_gmRemoveTailRead :
+    RealizesBounded .exact gmRemoveTailReadProg
+      (WordEncoding.encode (α := (GmParams × ℕ) × ℕ))
+      (WordEncoding.encode (α := GmTailRemoveInfo))
+      GmRemoveTailPre (fun _ _ => 0) := by
+  have hrgm := realizesBounded_readGmSlice
+  unfold gmRemoveTailReadProg
+  realize
+  all_goals
+    rcases d with ⟨⟨gp, base⟩, b⟩
+    obtain ⟨⟨N, off, hw, hN, rfl, hfit⟩, htail, hb, hr_pos, hb_pos⟩ := h
+    have henv' : GmEnv w (mkGmParams w N off) base := ⟨N, off, hw, hN, rfl, hfit⟩
+    have ⟨hr_idx, hptr_del, h1_lt, hgm1_pos, _, _, hown_last, _, _⟩ :=
+      gmRemoveTail_idxBounds hb_pos hb hr_pos htail
+    dsimp only [gmRIdx] at hr_pos hptr_del
+    simp only [succinct_param_simps] at *
+    repeat rw [clientState_readGmSliceProg] at *
+    try rw [clientResult_readGmSliceProg s hr_idx] at *
+    try rw [clientResult_readGmSliceProg s h1_lt] at *
+    gmSide
+
+theorem validProg_gmRemoveTailRead {w N off base b : ℕ} {s : Memory.State}
+    (hw : 0 < w) (hb_pos : 0 < bucketBits N) (hb : b < numBuckets N)
+    (htail : TailBijection N (gmSliceAt (base + off) N w s.mem)
+      (fun b' => gmSliceAt (base + off) N w s.mem (gmRIdx b'))
+      (gmSliceAt (base + off) N w s.mem 1))
+    (hr_pos : 1 ≤ gmSliceAt (base + off) N w s.mem (gmRIdx b)) :
+    ValidProg w (gmFrontier base off N w) s
+      (gmRemoveTailReadProg ((mkGmParams w N off, base), b)) := by
+  have ⟨hr_idx, hptr_del, h1_lt, _, _, _, hown_last, _, _⟩ :=
+    gmRemoveTail_idxBounds hb_pos hb hr_pos htail
+  dsimp only [gmRIdx] at hptr_del
+  dsimp only [gmRemoveTailReadProg, succinct_param_simps]
+  valid_prog with [clientState_readGmSliceProg, clientResult_readGmSliceProg]
+
+/-- Write phase of tail removal on a `GlobalMeta` slice `(gp, base)`: applies the four descriptor
+updates of `gmTailWrite` from `info`. -/
+@[expose] def gmRemoveTailWriteProg :
+    ((GmParams × ℕ) × ℕ) × GmTailRemoveInfo → Memory.Prog Unit
+  | (((gp, base), b), info) => do
+    writeGmSliceProg (((gp, base), gp.gmTailPtrBase + info.dLast), info.tDel)
+    writeGmSliceProg (((gp, base), gp.gmTailOwnerBase + info.tDel), info.dLast)
+    writeGmSliceProg (((gp, base), 4 + 3 * b + 1), info.rDel)
+    writeGmSliceProg (((gp, base), 1), info.tLast)
+
+@[simp] theorem memoryCost_gmRemoveTailWriteProg
+    (d : ((GmParams × ℕ) × ℕ) × GmTailRemoveInfo) (s : Memory.State) :
+    memoryCost (gmRemoveTailWriteProg d) s = 16 := by
+  rcases d with ⟨⟨⟨gp, base⟩, b⟩, info⟩
+  simp [gmRemoveTailWriteProg, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
+
+/-- Pure `GmSliceFrame` and `gmTailWrite` effect of `gmRemoveTailWriteProg`. -/
+private theorem gmRemoveTailWriteProg_effect {w N off base b : ℕ} {info : GmTailRemoveInfo}
+    (hw : 0 < w) (s : Memory.State)
+    (hptr : gmTailPtrBase N + info.dLast < globalMetaLen N)
+    (ht : info.tDel < 2 ^ globalPtrBits N)
+    (hown : gmTailOwnerBase N + info.tDel < globalMetaLen N)
+    (hd : info.dLast < 2 ^ globalPtrBits N)
+    (hri : 4 + 3 * b + 1 < globalMetaLen N)
+    (hr : info.rDel < 2 ^ globalPtrBits N)
+    (h1 : 1 < globalMetaLen N)
+    (hnt : info.tLast < 2 ^ globalPtrBits N) :
+    let s' := (Memory.spec 0).clientState s
+      (gmRemoveTailWriteProg (((mkGmParams w N off, base), b), info))
+    GmSliceFrame (base + off) N w s s' ∧
+    gmSliceAt (base + off) N w s'.mem =
+      gmTailWrite N (gmSliceAt (base + off) N w s.mem) b
+        info.dLast info.tDel info.rDel info.tLast := by
+  dsimp only [gmRemoveTailWriteProg, succinct_param_simps]
+  repeat rw [StateTransitionSpec.clientState_bind]
+  refine ⟨(gmSliceFrame_writeGmSliceProg hw hptr s).trans
+    ((gmSliceFrame_writeGmSliceProg hw hown _).trans
+      ((gmSliceFrame_writeGmSliceProg hw hri _).trans
+        (gmSliceFrame_writeGmSliceProg hw h1 _))), ?_⟩
+  rw [gmSliceAt_writeGmSliceProg hw h1 hnt, gmSliceAt_writeGmSliceProg hw hri hr,
+    gmSliceAt_writeGmSliceProg hw hown hd, gmSliceAt_writeGmSliceProg hw hptr ht]
+  rfl
+
+/-- Precondition for `gmRemoveTailWriteProg`. -/
+private def GmRemoveTailWritePre (w : ℕ) :
+    ((GmParams × ℕ) × ℕ) × GmTailRemoveInfo → Memory.State → Prop
+  | (((gp, base), b), info), _ =>
+    GmEnv w gp base ∧
+    0 < bucketBits gp.nMax ∧
+    b < numBuckets gp.nMax ∧
+    gmTailPtrBase gp.nMax + info.dLast < globalMetaLen gp.nMax ∧
+    gmTailOwnerBase gp.nMax + info.tDel < globalMetaLen gp.nMax
+
+private theorem realizesBounded_gmRemoveTailWrite :
+    RealizesBounded .exact gmRemoveTailWriteProg
+      (WordEncoding.encode (α := ((GmParams × ℕ) × ℕ) × GmTailRemoveInfo))
+      (WordEncoding.encode (α := Unit))
+      GmRemoveTailWritePre (fun _ _ => 0) := by
+  have hwgm := realizesBounded_writeGmSlice
+  unfold gmRemoveTailWriteProg
+  realize
+  all_goals
+    rcases d with ⟨⟨⟨gp, base⟩, b⟩, info⟩
+    obtain ⟨⟨N, off, hw, hN, rfl, hfit⟩, hb_pos, hb, hptr_last, hown_del⟩ := h
+    have henv' : GmEnv w (mkGmParams w N off) base := ⟨N, off, hw, hN, rfl, hfit⟩
+    have hr_idx : 4 + 3 * b + 1 < globalMetaLen N := gmRIdx_lt hb_pos hb
+    have h1_lt : 1 < globalMetaLen N := by wram_omega
+    simp only [succinct_param_simps] at *
+    gmSide
+
+theorem validProg_gmRemoveTailWrite {w N off base b : ℕ} {info : GmTailRemoveInfo}
+    {s : Memory.State} (hw : 0 < w) (hN : N < 2 ^ w) (hb_pos : 0 < bucketBits N)
+    (hb : b < numBuckets N)
+    (hptr : gmTailPtrBase N + info.dLast < globalMetaLen N)
+    (hown : gmTailOwnerBase N + info.tDel < globalMetaLen N) :
+    ValidProg w (gmFrontier base off N w) s
+      (gmRemoveTailWriteProg (((mkGmParams w N off, base), b), info)) := by
+  have hr_idx : 4 + 3 * b + 1 < globalMetaLen N := gmRIdx_lt hb_pos hb
+  have h1_lt : 1 < globalMetaLen N := by wram_omega
+  dsimp only [gmRemoveTailWriteProg, succinct_param_simps]
+  valid_prog
+
+/-- Metadata-only tail removal on a `GlobalMeta` slice `(gp, base)` (`gmRemoveTail` without
+touching item arrays). -/
+@[expose] def gmRemoveTailOnlyProg : (GmParams × ℕ) × ℕ → Memory.Prog Unit
+  | ((gp, base), b) => do
+    let info ← gmRemoveTailReadProg ((gp, base), b)
+    gmRemoveTailWriteProg (((gp, base), b), info)
+
+@[simp] theorem memoryCost_gmRemoveTailOnlyProg (d : (GmParams × ℕ) × ℕ) (s : Memory.State) :
+    memoryCost (gmRemoveTailOnlyProg d) s = 24 := by
+  rcases d with ⟨⟨gp, base⟩, b⟩
+  simp [gmRemoveTailOnlyProg, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
+
+/-- Pure `GmSliceFrame` and `gmRemoveTail` effect of `gmRemoveTailOnlyProg`. -/
+theorem gmRemoveTailOnlyProg_effect {w N off base b : ℕ}
+    (hw : 0 < w) (hb_pos : 0 < bucketBits N) (hb : b < numBuckets N) (s : Memory.State)
+    (htail : TailBijection N (gmSliceAt (base + off) N w s.mem)
+      (fun b' => gmSliceAt (base + off) N w s.mem (gmRIdx b'))
+      (gmSliceAt (base + off) N w s.mem 1))
+    (hr_pos : 1 ≤ gmSliceAt (base + off) N w s.mem (gmRIdx b)) :
+    let s' := (Memory.spec 0).clientState s (gmRemoveTailOnlyProg ((mkGmParams w N off, base), b))
+    GmSliceFrame (base + off) N w s s' ∧
+    gmSliceAt (base + off) N w s'.mem =
+      gmRemoveTail N (gmSliceAt (base + off) N w s.mem) b := by
+  have ⟨hr_idx, hptr_del, h1_lt, _, hnt_le, ht_del_lt, _, hptr_last, hown_del⟩ :=
+    gmRemoveTail_idxBounds hb_pos hb hr_pos htail
+  dsimp only [gmRemoveTailOnlyProg]
+  rw [StateTransitionSpec.clientState_bind, clientState_gmRemoveTailReadProg,
+    clientResult_gmRemoveTailReadProg s hb_pos hb htail hr_pos]
+  exact gmRemoveTailWriteProg_effect
+    (info := ⟨gmSliceAt (base + off) N w s.mem (gmRIdx b) - 1,
+      gmSliceAt (base + off) N w s.mem
+        (gmTailPtrIdx N b (gmSliceAt (base + off) N w s.mem (gmRIdx b) - 1)),
+      gmSliceAt (base + off) N w s.mem 1 - 1,
+      gmSliceAt (base + off) N w s.mem
+        (gmTailOwnerIdx N (gmSliceAt (base + off) N w s.mem 1 - 1))⟩)
+    hw s hptr_last
+    (lt_two_pow_globalPtrBits_of_le_n_max (ht_del_lt.le.trans hnt_le)) hown_del
+    (lt_two_pow_globalPtrBits_of_le_globalMetaLen hb_pos (by wram_omega [hptr_last])) hr_idx
+    (lt_two_pow_globalPtrBits_of_le_globalMetaLen hb_pos (by wram_omega [hptr_del])) h1_lt
+    (lt_two_pow_globalPtrBits_of_le_n_max ((Nat.sub_le _ _).trans hnt_le))
+
+theorem realizesBounded_gmRemoveTailOnly :
+    RealizesBounded .exact gmRemoveTailOnlyProg
+      (WordEncoding.encode (α := (GmParams × ℕ) × ℕ)) (WordEncoding.encode (α := Unit))
+      GmRemoveTailPre (fun _ _ => 0) := by
+  have hrd := realizesBounded_gmRemoveTailRead
+  have hwr := realizesBounded_gmRemoveTailWrite
+  unfold gmRemoveTailOnlyProg
+  realize
+  · exact h
+  · rcases d with ⟨⟨gp, base⟩, b⟩
+    obtain ⟨⟨N, off, hw, hN, rfl, hfit⟩, htail, hb, hr_pos, hb_pos⟩ := h
+    have ⟨_, _, _, _, _, _, _, hptr_last, hown_del⟩ :=
+      gmRemoveTail_idxBounds hb_pos hb hr_pos htail
+    simp only [succinct_param_simps] at *
+    rw [clientState_gmRemoveTailReadProg,
+      clientResult_gmRemoveTailReadProg s hb_pos hb htail hr_pos]
+    exact ⟨⟨N, off, hw, hN, rfl, hfit⟩, hb_pos, hb, hptr_last, hown_del⟩
+
+theorem validProg_gmRemoveTailOnly {w N off base b : ℕ} {s : Memory.State}
+    (hw : 0 < w) (hN : N < 2 ^ w) (hb_pos : 0 < bucketBits N) (hb : b < numBuckets N)
+    (htail : TailBijection N (gmSliceAt (base + off) N w s.mem)
+      (fun b' => gmSliceAt (base + off) N w s.mem (gmRIdx b'))
+      (gmSliceAt (base + off) N w s.mem 1))
+    (hr_pos : 1 ≤ gmSliceAt (base + off) N w s.mem (gmRIdx b)) :
+    ValidProg w (gmFrontier base off N w) s
+      (gmRemoveTailOnlyProg ((mkGmParams w N off, base), b)) := by
+  have ⟨_, _, _, _, _, _, _, hptr_last, hown_del⟩ :=
+    gmRemoveTail_idxBounds hb_pos hb hr_pos htail
+  dsimp only [gmRemoveTailOnlyProg]
+  refine validProg_bind (validProg_gmRemoveTailRead hw hb_pos hb htail hr_pos) ?_
+  rw [clientState_gmRemoveTailReadProg, clientResult_gmRemoveTailReadProg s hb_pos hb htail hr_pos]
+  exact validProg_gmRemoveTailWrite hw hN hb_pos hb hptr_last hown_del
+
+/-! ## Section 5: Fixed-dictionary `removeLastTailItemProg` -/
+
+/-- Parameter-free `Memory.Prog` operation removing the last tail item of bucket
+`b = dictReadIdx d` at `base = dictReadBase d`. -/
+@[expose]
 def removeLastTailItemGenProg (d : DictParams × (ℕ × ℕ)) : Memory.Prog Unit := do
-  let r_b ← readGMGenProg (d.1, (d.2.1, 4 + 3 * d.2.2 + 1))
-  let r_del := r_b - 1
-  let t_del ← readGMGenProg (d.1,
-    (d.2.1, dpGmTailPtrBase d.1 + (d.2.2 * dpTailCap d.1 + r_del)))
-  let n_tails ← readGMGenProg (d.1, (d.2.1, 1))
-  let t_last := n_tails - 1
-  let d_last ← readGMGenProg (d.1, (d.2.1, dpGmTailOwnerBase d.1 + t_last))
-  let g_last := dpNMaxSubOne d.1 - t_last
-  let g_del := dpNMaxSubOne d.1 - t_del
-  let q_move ← readQuotGenProg (d.1, (d.2.1, g_last))
-  writeQuotGenProg (d.1, ((d.2.1, g_del), q_move))
-  let v_move ← readValGenProg (d.1, (d.2.1, g_last))
-  writeValGenProg (d.1, ((d.2.1, g_del), v_move))
-  writeGMGenProg (d.1, ((d.2.1, dpGmTailPtrBase d.1 + d_last), t_del))
-  writeGMGenProg (d.1, ((d.2.1, dpGmTailOwnerBase d.1 + t_del), d_last))
-  writeGMGenProg (d.1, ((d.2.1, 4 + 3 * d.2.2 + 1), r_del))
-  writeGMGenProg (d.1, ((d.2.1, 1), t_last))
+  let info ← gmRemoveTailReadProg ((dpToGmParams d.1, dictReadBase d), dictReadIdx d)
+  let g_last := dpNMaxSubOne d.1 - info.tLast
+  let g_del := dpNMaxSubOne d.1 - info.tDel
+  let q_move ← readQuotGenProg (d.1, (dictReadBase d, g_last))
+  writeQuotGenProg (d.1, ((dictReadBase d, g_del), q_move))
+  let v_move ← readValGenProg (d.1, (dictReadBase d, g_last))
+  writeValGenProg (d.1, ((dictReadBase d, g_del), v_move))
+  gmRemoveTailWriteProg (((dpToGmParams d.1, dictReadBase d), dictReadIdx d), info)
 
 /-- `Memory.Prog` operation removing the last tail item of bucket `b = d.2` at `base = d.1`
 (`0 < bucketBits n_max`, `1 ≤ gm (gmRIdx b)`), compacting the tail pool by moving the payload at
 physical slot `(n_max - 1) - (gm 1 - 1)` into `(n_max - 1) - t_del` and updating `GlobalMeta` via
 `gmRemoveTail`. -/
-def removeLastTailItemProg (U V w n_max h_space : ℕ) (d : ℕ × ℕ) : Memory.Prog Unit := do
-  let r_b ← readGMProg U V w n_max h_space (d.1, 4 + 3 * d.2 + 1)
-  let r_del := r_b - 1
-  let t_del ← readGMProg U V w n_max h_space
-    (d.1, gmTailPtrBase n_max + (d.2 * tailCapPerBucket n_max + r_del))
-  let n_tails ← readGMProg U V w n_max h_space (d.1, 1)
-  let t_last := n_tails - 1
-  let d_last ← readGMProg U V w n_max h_space (d.1, gmTailOwnerBase n_max + t_last)
-  let g_last := (n_max - 1) - t_last
-  let g_del := (n_max - 1) - t_del
-  let q_move ← readQuotProg U w n_max h_space (d.1, g_last)
-  writeQuotProg U w n_max h_space ((d.1, g_del), q_move)
-  let v_move ← readValProg U V w n_max h_space (d.1, g_last)
-  writeValProg U V w n_max h_space ((d.1, g_del), v_move)
-  writeGMProg U V w n_max h_space ((d.1, gmTailPtrBase n_max + d_last), t_del)
-  writeGMProg U V w n_max h_space ((d.1, gmTailOwnerBase n_max + t_del), d_last)
-  writeGMProg U V w n_max h_space ((d.1, 4 + 3 * d.2 + 1), r_del)
-  writeGMProg U V w n_max h_space ((d.1, 1), t_last)
+@[expose]
+def removeLastTailItemProg (U V w n_max h_space : ℕ) (d : ℕ × ℕ) : Memory.Prog Unit :=
+  removeLastTailItemGenProg (mkDictParams U V w n_max h_space, d)
 
 @[simp] theorem removeLastTailItemGenProg_mk (U V w n_max h_space : ℕ) (d : ℕ × ℕ) :
     removeLastTailItemGenProg (mkDictParams U V w n_max h_space, d) =
-      removeLastTailItemProg U V w n_max h_space d := by rfl
+      removeLastTailItemProg U V w n_max h_space d := rfl
 
 @[simp]
 theorem memoryCost_removeLastTailItemProg (U V w n_max h_space : ℕ) (d : ℕ × ℕ)
     (s : Memory.State) :
     memoryCost (removeLastTailItemProg U V w n_max h_space d) s = 36 := by
-  simp [removeLastTailItemProg, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
+  simp [removeLastTailItemProg, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind,
+    removeLastTailItemGenProg]
 
 /-- Pure state effect of `removeLastTailItemProg`. -/
 theorem removeLastTailItemProg_effect {U V w n_max h_space base b : ℕ}
@@ -1026,108 +1046,56 @@ theorem removeLastTailItemProg_effect {U V w n_max h_space base b : ℕ}
     lmAt base U V w n_max h_space s'.mem = lmAt base U V w n_max h_space s.mem ∧
     gmAt base U V w n_max h_space s'.mem = gmRemoveTail n_max gm b := by
   intro gm s'
-  change 1 ≤ gm (gmRIdx b) at hr_pos
-  have hnt_le : gm 1 ≤ n_max := htail.ntails_le.trans (maxTailItems_le n_max)
-  set r_del := gm (gmRIdx b) - 1
-  set t_del := gm (gmTailPtrIdx n_max b r_del)
-  set t_last := gm 1 - 1
-  set d_last := gm (gmTailOwnerIdx n_max t_last)
-  set g_last := n_max - 1 - t_last
-  set g_del := n_max - 1 - t_del
-  have hr_del_lt : r_del < gm (gmRIdx b) := by omega
-  have hr_del_cap : r_del < tailCapPerBucket n_max := lt_of_lt_of_le hr_del_lt (htail.r_le b hb)
-  have ht_del_lt : t_del < gm 1 := htail.ptr_lt b hb r_del hr_del_lt
-  have hgm1_pos : 1 ≤ gm 1 := by omega
-  have ht_last_lt : t_last < gm 1 := by omega
-  have hd_last_lt : d_last < maxTailItems n_max := htail.owner_lt_maxTailItems ht_last_lt
-  have hr_idx_lt : 4 + 3 * b + 1 < globalMetaLen n_max := gmRIdx_lt hb_pos hb
-  have hptr_del_lt : gmTailPtrBase n_max + (b * tailCapPerBucket n_max + r_del) <
-      globalMetaLen n_max := gmTailPtrIdx_lt hb_pos hb hr_del_cap
-  have h1_lt : 1 < globalMetaLen n_max := by unfold globalMetaLen; omega
-  have ht_last_cap : t_last < maxTailItems n_max := lt_of_lt_of_le ht_last_lt htail.ntails_le
-  have hown_last_lt : gmTailOwnerBase n_max + t_last < globalMetaLen n_max :=
-    gmTailOwnerIdx_lt hb_pos ht_last_cap
-  have hg_last_lt : g_last < n_max := by omega
-  have hg_del_lt : g_del < n_max := by omega
-  have hptr_last_lt : gmTailPtrBase n_max + d_last < globalMetaLen n_max :=
-    gmTailPtrFlatIdx_lt hb_pos hd_last_lt
-  have ht_del_cap : t_del < maxTailItems n_max := lt_of_lt_of_le ht_del_lt htail.ntails_le
-  have hown_del_lt : gmTailOwnerBase n_max + t_del < globalMetaLen n_max :=
-    gmTailOwnerIdx_lt hb_pos ht_del_cap
-  have hq_val_lt : quotAt base U w n_max h_space s.mem g_last < 2 ^ quotientBits U n_max :=
-    quotAt_lt _ _ _ _ _ _ _
-  have hv_val_lt : valAt base U V w n_max h_space s.mem g_last < 2 ^ valBits V :=
-    valAt_lt _ _ _ _ _ _ _ _
-  have ht_del_val_lt : t_del < 2 ^ globalPtrBits n_max :=
-    lt_two_pow_globalPtrBits_of_le_n_max (by omega)
-  have hd_last_val_lt : d_last < 2 ^ globalPtrBits n_max :=
-    lt_two_pow_globalPtrBits_of_le_globalMetaLen hb_pos
-      (by unfold gmTailPtrBase at hptr_last_lt; omega)
-  have hr_del_val_lt : r_del < 2 ^ globalPtrBits n_max :=
-    lt_two_pow_globalPtrBits_of_le_globalMetaLen hb_pos
-      (by unfold gmTailPtrBase gmSlabDirBase at hptr_del_lt; omega)
-  have ht_last_val_lt : t_last < 2 ^ globalPtrBits n_max :=
-    lt_two_pow_globalPtrBits_of_le_n_max (by omega)
-  let s₁ := (Memory.spec 0).clientState s
-    (writeQuotProg U w n_max h_space ((base, g_del), quotAt base U w n_max h_space s.mem g_last))
+  have ⟨hr_idx, hptr_del, h1_lt, hgm1_pos, hnt_le, ht_del_lt, _, hptr_last, hown_del⟩ :=
+    gmRemoveTail_idxBounds hb_pos hb hr_pos htail
+  set info : GmTailRemoveInfo :=
+    ⟨gm (gmRIdx b) - 1, gm (gmTailPtrIdx n_max b (gm (gmRIdx b) - 1)),
+      gm 1 - 1, gm (gmTailOwnerIdx n_max (gm 1 - 1))⟩
+  have hg_last : n_max - 1 - info.tLast < n_max := by omega
+  have hg_del : n_max - 1 - info.tDel < n_max := by omega
   obtain ⟨hf1, hout1, hq1, hv1, hl1, hg1⟩ :=
-    writeQuotProg_effect (base := base) (V := V) (h_space := h_space) hw hg_del_lt hq_val_lt s
-  let s₂ := (Memory.spec 0).clientState s₁
-    (writeValProg U V w n_max h_space ((base, g_del), valAt base U V w n_max h_space s.mem g_last))
+    writeQuotProg_effect (V := V) hw hg_del (quotAt_lt ..) s
+  generalize hs₁ : (Memory.spec 0).clientState s
+    (writeQuotProg U w n_max h_space
+      ((base, n_max - 1 - info.tDel),
+        quotAt base U w n_max h_space s.mem (n_max - 1 - info.tLast))) = s₁ at *
   obtain ⟨hf2, hout2, hq2, hv2, hl2, hg2⟩ :=
-    writeValProg_effect (base := base) (h_space := h_space) hw hg_del_lt hv_val_lt s₁
-  let s₃ := (Memory.spec 0).clientState s₂
-    (writeGMProg U V w n_max h_space ((base, gmTailPtrBase n_max + d_last), t_del))
-  obtain ⟨hf3, hout3, hq3, hv3, hl3, hg3⟩ :=
-    writeGMProg_effect (base := base) (V := V) (h_space := h_space) hw hptr_last_lt ht_del_val_lt s₂
-  let s₄ := (Memory.spec 0).clientState s₃
-    (writeGMProg U V w n_max h_space ((base, gmTailOwnerBase n_max + t_del), d_last))
-  obtain ⟨hf4, hout4, hq4, hv4, hl4, hg4⟩ :=
-    writeGMProg_effect (base := base) (V := V) (h_space := h_space) hw hown_del_lt hd_last_val_lt s₃
-  let s₅ := (Memory.spec 0).clientState s₄
-    (writeGMProg U V w n_max h_space ((base, 4 + 3 * b + 1), r_del))
-  obtain ⟨hf5, hout5, hq5, hv5, hl5, hg5⟩ :=
-    writeGMProg_effect (base := base) (V := V) (h_space := h_space) hw hr_idx_lt hr_del_val_lt s₄
-  let s₆ := (Memory.spec 0).clientState s₅
-    (writeGMProg U V w n_max h_space ((base, 1), t_last))
-  obtain ⟨hf6, hout6, hq6, hv6, hl6, hg6⟩ :=
-    writeGMProg_effect (base := base) (V := V) (h_space := h_space) hw h1_lt ht_last_val_lt s₅
-  have hst : s' = s₆ := by
-    have hv1_at : valAt base U V w n_max h_space s₁.mem g_last =
-        valAt base U V w n_max h_space s.mem g_last := congrFun hv1 g_last
-    dsimp only [s₁, g_del, g_last, t_del, t_last, r_del, gm,
-      gmTailPtrIdx, gmTailPtrFlatIdx, gmRIdx] at hv1_at
-    change (Memory.spec 0).clientState s (removeLastTailItemProg U V w n_max h_space (base, b)) = s₆
-    unfold removeLastTailItemProg
-    dsimp only
-    rw [StateTransitionSpec.clientState_bind, clientState_readGMProg,
-      clientResult_readGMProg s (by exact hr_idx_lt),
-      StateTransitionSpec.clientState_bind, clientState_readGMProg,
-      clientResult_readGMProg s (by exact hptr_del_lt),
-      StateTransitionSpec.clientState_bind, clientState_readGMProg,
-      clientResult_readGMProg s (by exact h1_lt),
-      StateTransitionSpec.clientState_bind, clientState_readGMProg,
-      clientResult_readGMProg s (by exact hown_last_lt),
+    writeValProg_effect (U := U) hw hg_del
+      (valAt_lt (mem := s₁.mem) (idx := n_max - 1 - info.tLast) ..) s₁
+  generalize hs₂ : (Memory.spec 0).clientState s₁
+    (writeValProg U V w n_max h_space
+      ((base, n_max - 1 - info.tDel),
+        valAt base U V w n_max h_space s₁.mem (n_max - 1 - info.tLast))) = s₂ at *
+  obtain ⟨hfr3, hgm3⟩ := gmRemoveTailWriteProg_effect (off := offGM U V w n_max h_space)
+    (info := info) hw s₂
+    hptr_last (lt_two_pow_globalPtrBits_of_le_n_max (ht_del_lt.le.trans hnt_le)) hown_del
+    (lt_two_pow_globalPtrBits_of_le_globalMetaLen hb_pos
+      (by dsimp only [info]; wram_omega [hptr_last]))
+    hr_idx
+    (lt_two_pow_globalPtrBits_of_le_globalMetaLen hb_pos
+      (by dsimp only [info]; wram_omega [hptr_del]))
+    h1_lt (lt_two_pow_globalPtrBits_of_le_n_max ((Nat.sub_le _ _).trans hnt_le))
+  rw [gmSliceAt_dict_eq, gmSliceAt_dict_eq] at hgm3
+  obtain ⟨hf3, hout3, hq3, hv3, hl3, hg3⟩ := hfr3.toGmFrame.effect hw hgm3
+  have hread : (Memory.spec 0).clientResult s
+      (gmRemoveTailReadProg ((mkGmParams w n_max (offGM U V w n_max h_space), base), b)) = info :=
+    clientResult_gmRemoveTailReadProg s hb_pos hb htail hr_pos
+  have hst : s' = (Memory.spec 0).clientState s₂
+      (gmRemoveTailWriteProg
+        (((mkGmParams w n_max (offGM U V w n_max h_space), base), b), info)) := by
+    simp only [s', removeLastTailItemProg, removeLastTailItemGenProg, readQuotGenProg_mk,
+      writeQuotGenProg_mk, readValGenProg_mk, writeValGenProg_mk, succinct_param_simps]
+    rw [StateTransitionSpec.clientState_bind, clientState_gmRemoveTailReadProg, hread,
       StateTransitionSpec.clientState_bind, clientState_readQuotProg,
-      clientResult_readQuotProg s (by exact hg_last_lt),
-      StateTransitionSpec.clientState_bind,
+      clientResult_readQuotProg s hg_last, StateTransitionSpec.clientState_bind, hs₁,
       StateTransitionSpec.clientState_bind, clientState_readValProg,
-      clientResult_readValProg _ (by exact hg_last_lt), hv1_at]
-    repeat rw [StateTransitionSpec.clientState_bind]
-    rfl
+      clientResult_readValProg s₁ hg_last, StateTransitionSpec.clientState_bind, hs₂]
   rw [hst]
-  refine ⟨by rw [hf6, hf5, hf4, hf3, hf2, hf1], ?_,
-    by rw [hq6, hq5, hq4, hq3, hq2, hq1],
-    by rw [hv6, hv5, hv4, hv3, hv2, hv1],
-    by rw [hl6, hl5, hl4, hl3, hl2, hl1],
-    by rw [hg6, hg5, hg4, hg3, hg2, hg1]; rfl⟩
-  intro a ha
-  rw [hout6 a (by dsimp only [totalSpace, offGM, offLM, offVal, offQuot] at ha ⊢; omega),
-    hout5 a (by dsimp only [totalSpace, offGM, offLM, offVal, offQuot] at ha ⊢; omega),
-    hout4 a (by dsimp only [totalSpace, offGM, offLM, offVal, offQuot] at ha ⊢; omega),
-    hout3 a (by dsimp only [totalSpace, offGM, offLM, offVal, offQuot] at ha ⊢; omega),
-    hout2 a (by dsimp only [totalSpace, offGM, offLM, offVal, offQuot] at ha ⊢; omega),
-    hout1 a (by dsimp only [totalSpace, offGM, offLM, offVal, offQuot] at ha ⊢; omega)]
+  exact ⟨by rw [hf3, hf2, hf1],
+    fun a ha => by
+      rw [hout3 a (by wram_omega [ha]), hout2 a (by wram_omega [ha]), hout1 a (by wram_omega [ha])],
+    by rw [hq3, hq2, hq1], by rw [hv3, hv2, hv1], by rw [hl3, hl2, hl1],
+    by rw [hg3, hg2, hg1]; rfl⟩
 
 /-- Precondition for `removeLastTailItemProg`. -/
 @[expose]
@@ -1143,14 +1111,13 @@ def RemoveLastTailItemPre (U V w₀ n_max h_space w base b : ℕ) (s : Memory.St
 /-- Parameter-free precondition for `removeLastTailItemGenProg`. -/
 @[expose]
 def RemoveLastTailItemGenPre (w : ℕ) (d : DictParams × (ℕ × ℕ)) (s : Memory.State) : Prop :=
-  DictEnvGen w d.1 d.2.1 ∧
-  TailBijection (dpNMax d.1)
-    (gmAt d.2.1 (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) s.mem)
-    (fun b' => gmAt d.2.1 (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1)
-      s.mem (gmRIdx b'))
-    (gmAt d.2.1 (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) s.mem 1) ∧
-  d.2.2 < numBuckets (dpNMax d.1) ∧
-  1 ≤ gmAt d.2.1 (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) s.mem (gmRIdx d.2.2) ∧
+  let base := dictReadBase d
+  let b := dictReadIdx d
+  let gm := gmAt base (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) s.mem
+  DictEnvGen w d.1 base ∧
+  TailBijection (dpNMax d.1) gm (fun b' => gm (gmRIdx b')) (gm 1) ∧
+  b < numBuckets (dpNMax d.1) ∧
+  1 ≤ gm (gmRIdx b) ∧
   0 < bucketBits (dpNMax d.1)
 
 @[simp] theorem removeLastTailItemGenPre_mk (U V w₀ n_max h_space w : ℕ) (d : ℕ × ℕ)
@@ -1158,151 +1125,25 @@ def RemoveLastTailItemGenPre (w : ℕ) (d : DictParams × (ℕ × ℕ)) (s : Mem
     RemoveLastTailItemGenPre w (mkDictParams U V w₀ n_max h_space, d) s ↔
       RemoveLastTailItemPre U V w₀ n_max h_space w d.1 d.2 s := Iff.rfl
 
-/-- Bounds for the reads and writes of `removeLastTailItemProg`, stated on the results of its
-reads; shared by `realizes_removeLastTailItemGen` and `validProg_removeLastTailItem`. -/
-private theorem removeLastTailItem_bounds {U V w₀ n_max h_space : ℕ} {d : ℕ × ℕ}
-    {s : Memory.State}
-    (h : TailBijection n_max (gmAt d.1 U V w₀ n_max h_space s.mem)
-        (fun b' => gmAt d.1 U V w₀ n_max h_space s.mem (gmRIdx b'))
-        (gmAt d.1 U V w₀ n_max h_space s.mem 1) ∧
-      d.2 < numBuckets n_max ∧
-      1 ≤ gmAt d.1 U V w₀ n_max h_space s.mem (gmRIdx d.2) ∧
-      0 < bucketBits n_max) :
-    let e_rb := (Memory.spec 0).clientResult s
-      (readGMProg U V w₀ n_max h_space (d.1, 4 + 3 * d.2 + 1))
-    let s1 := (Memory.spec 0).clientState s
-      (readGMProg U V w₀ n_max h_space (d.1, 4 + 3 * d.2 + 1))
-    let e_ptr_del_idx := gmTailPtrBase n_max + (d.2 * tailCapPerBucket n_max + (e_rb - 1))
-    let e_tdel := (Memory.spec 0).clientResult s1
-      (readGMProg U V w₀ n_max h_space (d.1, e_ptr_del_idx))
-    let s2 := (Memory.spec 0).clientState s1
-      (readGMProg U V w₀ n_max h_space (d.1, e_ptr_del_idx))
-    let e_ntails := (Memory.spec 0).clientResult s2
-      (readGMProg U V w₀ n_max h_space (d.1, 1))
-    let s3 := (Memory.spec 0).clientState s2
-      (readGMProg U V w₀ n_max h_space (d.1, 1))
-    let e_own_last_idx := gmTailOwnerBase n_max + (e_ntails - 1)
-    let e_dlast := (Memory.spec 0).clientResult s3
-      (readGMProg U V w₀ n_max h_space (d.1, e_own_last_idx))
-    4 + 3 * d.2 + 1 < globalMetaLen n_max ∧
-    1 ≤ e_rb ∧
-    e_ptr_del_idx < globalMetaLen n_max ∧
-    1 < globalMetaLen n_max ∧
-    1 ≤ e_ntails ∧
-    e_own_last_idx < globalMetaLen n_max ∧
-    e_ntails - 1 ≤ n_max - 1 ∧
-    e_tdel ≤ n_max - 1 ∧
-    n_max - 1 - (e_ntails - 1) < n_max ∧
-    n_max - 1 - e_tdel < n_max ∧
-    gmTailPtrBase n_max + e_dlast < globalMetaLen n_max ∧
-    gmTailOwnerBase n_max + e_tdel < globalMetaLen n_max := by
-  rcases h with ⟨htail, hb, hr_pos, hb_pos⟩
-  set gm := gmAt d.1 U V w₀ n_max h_space s.mem
-  change 1 ≤ gm (gmRIdx d.2) at hr_pos
-  have hnt_le : gm 1 ≤ n_max := htail.ntails_le.trans (maxTailItems_le n_max)
-  set r_del := gm (gmRIdx d.2) - 1
-  set t_del := gm (gmTailPtrIdx n_max d.2 r_del)
-  set t_last := gm 1 - 1
-  set d_last := gm (gmTailOwnerIdx n_max t_last)
-  have hr_del_lt : r_del < gm (gmRIdx d.2) := by omega
-  have hr_del_cap : r_del < tailCapPerBucket n_max := lt_of_lt_of_le hr_del_lt (htail.r_le d.2 hb)
-  have ht_del_lt : t_del < gm 1 := htail.ptr_lt d.2 hb r_del hr_del_lt
-  have hgm1_pos : 1 ≤ gm 1 := by omega
-  have ht_last_lt : t_last < gm 1 := by omega
-  have hd_last_lt : d_last < maxTailItems n_max := htail.owner_lt_maxTailItems ht_last_lt
-  have hr_idx_lt : 4 + 3 * d.2 + 1 < globalMetaLen n_max := gmRIdx_lt hb_pos hb
-  have hptr_del_lt : gmTailPtrBase n_max + (d.2 * tailCapPerBucket n_max + r_del) <
-      globalMetaLen n_max := gmTailPtrIdx_lt hb_pos hb hr_del_cap
-  have h1_lt : 1 < globalMetaLen n_max := by unfold globalMetaLen; omega
-  have ht_last_cap : t_last < maxTailItems n_max := lt_of_lt_of_le ht_last_lt htail.ntails_le
-  have hown_last_lt : gmTailOwnerBase n_max + t_last < globalMetaLen n_max :=
-    gmTailOwnerIdx_lt hb_pos ht_last_cap
-  have hptr_last_lt : gmTailPtrBase n_max + d_last < globalMetaLen n_max :=
-    gmTailPtrFlatIdx_lt hb_pos hd_last_lt
-  have ht_del_cap : t_del < maxTailItems n_max := lt_of_lt_of_le ht_del_lt htail.ntails_le
-  have hown_del_lt : gmTailOwnerBase n_max + t_del < globalMetaLen n_max :=
-    gmTailOwnerIdx_lt hb_pos ht_del_cap
-  intro e_rb s1 e_ptr_del_idx e_tdel s2 e_ntails s3 e_own_last_idx e_dlast
-  have herb : e_rb = gm (gmRIdx d.2) := clientResult_readGMProg s hr_idx_lt
-  have hs1 : s1 = s := rfl
-  have heptr : e_ptr_del_idx = gmTailPtrBase n_max + (d.2 * tailCapPerBucket n_max + r_del) := by
-    dsimp only [e_ptr_del_idx]; rw [herb]
-  have hetdel : e_tdel = t_del := by
-    dsimp only [e_tdel]; rw [hs1, heptr]; exact clientResult_readGMProg s hptr_del_lt
-  have hs2 : s2 = s := rfl
-  have hentails : e_ntails = gm 1 := by
-    dsimp only [e_ntails]; rw [hs2]; exact clientResult_readGMProg s h1_lt
-  have hs3 : s3 = s := rfl
-  have heown : e_own_last_idx = gmTailOwnerBase n_max + t_last := by
-    dsimp only [e_own_last_idx]; rw [hentails]
-  have hedlast : e_dlast = d_last := by
-    dsimp only [e_dlast]; rw [hs3, heown]; exact clientResult_readGMProg s hown_last_lt
-  refine ⟨hr_idx_lt, by rw [herb]; exact hr_pos, by rw [heptr]; exact hptr_del_lt, h1_lt,
-    by rw [hentails]; exact hgm1_pos, by rw [heown]; exact hown_last_lt,
-    by rw [hentails]; omega, by rw [hetdel]; omega,
-    by rw [hentails]; omega, by rw [hetdel]; omega,
-    by rw [hedlast]; exact hptr_last_lt, by rw [hetdel]; exact hown_del_lt⟩
-
 theorem realizes_removeLastTailItemGen :
     Realizes .exact removeLastTailItemGenProg
       (WordEncoding.encode (α := DictParams × (ℕ × ℕ))) (WordEncoding.encode (α := Unit))
       RemoveLastTailItemGenPre
       (fun _ _ => 0) := by
-  have hrg := realizes_readGMGen
-  have hwg := realizes_writeGMGen
-  have hrq := realizes_readQuotGen
-  have hwq := realizes_writeQuotGen
-  have hrv := realizes_readValGen
-  have hwv := realizes_writeValGen
-  refine Realizes.congr (p := fun d : DictParams × (ℕ × ℕ) => do
-      let r_idx ← pure (4 + 3 * d.2.2 + 1)
-      let r_b ← readGMGenProg (d.1, (d.2.1, r_idx))
-      let r_del ← pure (r_b - 1)
-      let ptr_del_idx ← pure (dpGmTailPtrBase d.1 + (d.2.2 * dpTailCap d.1 + r_del))
-      let t_del ← readGMGenProg (d.1, (d.2.1, ptr_del_idx))
-      let i1 ← pure 1
-      let n_tails ← readGMGenProg (d.1, (d.2.1, i1))
-      let t_last ← pure (n_tails - 1)
-      let own_last_idx ← pure (dpGmTailOwnerBase d.1 + t_last)
-      let d_last ← readGMGenProg (d.1, (d.2.1, own_last_idx))
-      let g_last ← pure (dpNMaxSubOne d.1 - t_last)
-      let g_del ← pure (dpNMaxSubOne d.1 - t_del)
-      let q_move ← readQuotGenProg (d.1, (d.2.1, g_last))
-      writeQuotGenProg (d.1, ((d.2.1, g_del), q_move))
-      let v_move ← readValGenProg (d.1, (d.2.1, g_last))
-      writeValGenProg (d.1, ((d.2.1, g_del), v_move))
-      let ptr_last_idx ← pure (dpGmTailPtrBase d.1 + d_last)
-      writeGMGenProg (d.1, ((d.2.1, ptr_last_idx), t_del))
-      let own_del_idx ← pure (dpGmTailOwnerBase d.1 + t_del)
-      writeGMGenProg (d.1, ((d.2.1, own_del_idx), d_last))
-      writeGMGenProg (d.1, ((d.2.1, r_idx), r_del))
-      writeGMGenProg (d.1, ((d.2.1, i1), t_last))) ?_
-    (fun d => by simp [removeLastTailItemGenProg, ← PFunctor.FreeM.bind_eq_bind])
-  realizeDictWith [removeLastTailItemGenPre_mk]
-  · exact fits_of_le_globalMetaLen h.1 h.2.2.2.2 hw hnU hU
-      (le_of_lt (removeLastTailItem_bounds h.2).1)
-  · exact fits_const_of_dictEnv h.1 (by omega)
-  · exact h.1
-  · exact (removeLastTailItem_bounds h.2).1
-  · exact (removeLastTailItem_bounds h.2).2.1
-  · exact fits_of_le_globalMetaLen h.1 h.2.2.2.2 hw hnU hU
-      (le_of_lt (removeLastTailItem_bounds h.2).2.2.1)
-  · exact (removeLastTailItem_bounds h.2).2.2.1
-  · exact fits_const_of_dictEnv h.1 (by omega)
-  · exact (removeLastTailItem_bounds h.2).2.2.2.1
-  · exact (removeLastTailItem_bounds h.2).2.2.2.2.1
-  · exact fits_of_le_globalMetaLen h.1 h.2.2.2.2 hw hnU hU
-      (le_of_lt (removeLastTailItem_bounds h.2).2.2.2.2.2.1)
-  · exact (removeLastTailItem_bounds h.2).2.2.2.2.2.1
-  · exact (removeLastTailItem_bounds h.2).2.2.2.2.2.2.1
-  · exact (removeLastTailItem_bounds h.2).2.2.2.2.2.2.2.1
-  · exact (removeLastTailItem_bounds h.2).2.2.2.2.2.2.2.2.1
-  · exact (removeLastTailItem_bounds h.2).2.2.2.2.2.2.2.2.2.1
-  · exact fits_of_le_globalMetaLen h.1 h.2.2.2.2 hw hnU hU
-      (le_of_lt (removeLastTailItem_bounds h.2).2.2.2.2.2.2.2.2.2.2.1)
-  · exact (removeLastTailItem_bounds h.2).2.2.2.2.2.2.2.2.2.2.1
-  · exact fits_of_le_globalMetaLen h.1 h.2.2.2.2 hw hnU hU
-      (le_of_lt (removeLastTailItem_bounds h.2).2.2.2.2.2.2.2.2.2.2.2)
-  · exact (removeLastTailItem_bounds h.2).2.2.2.2.2.2.2.2.2.2.2
+  realizeDictWith [removeLastTailItemGenPre_mk] using
+    [realizesBounded_gmRemoveTailRead.toRealizes, realizesBounded_gmRemoveTailWrite.toRealizes,
+      realizes_readQuotGen, realizes_writeQuotGen, realizes_readValGen, realizes_writeValGen]
+  all_goals
+    obtain ⟨hdict, htail, hb, hr_pos, hb_pos⟩ := h
+    have ⟨_, _, _, hgm1_pos, hnt_le, ht_del_lt, _, hptr_last, hown_del⟩ :=
+      gmRemoveTail_idxBounds hb_pos hb hr_pos htail
+    repeat rw [clientState_gmRemoveTailReadProg] at *
+    try rw [clientResult_gmRemoveTailReadProg s hb_pos hb htail hr_pos] at *
+    try simp only [gmSliceAt_dict_eq] at *
+  all_goals first
+    | exact hdict
+    | exact ⟨hdict.toGmEnv, htail, hb, hr_pos, hb_pos⟩
+    | exact ⟨hdict.toGmEnv, hb_pos, hb, hptr_last, hown_del⟩
+    | omega
 
 end Cslib.DataStructure.Dictionary.WordRAM.Succinct

@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Computability.TreeEval.Reader.Cert.Step
 public import CslibFrontier.Computability.Machines.ReadMachine.Tidy
+import CslibFrontier.Tactic.Space
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # The Tree Evaluation read machine within its space budget
@@ -46,10 +48,9 @@ theorem pairFalse_inSpace :
     ComputableInSpace (fun x : Tuple => (x, false)) encTuple encStepInT
       fun x => stepBudget (x, false) :=
   (budget_prod (of_inO (ComputableInO.of_eq (f := id) fun _ => rfl))
-    (budget_const (encB := encBool) false (.refl _))).weaken
+    (budget_const (encB := encBool) false)).weaken
     (.of_le fun x => by
-      simp only [stepBudget, encStepInT, length_encPair, encBool_apply, List.length_singleton]
-      omega)
+      enc_len [stepBudget, encStepInT, List.length_singleton])
 
 /-- A function of the tuple with the bit `false` within the budget of the step. -/
 private theorem onTuple {β : Type} {encB : β ↪ List Bool} {f : Tuple × Bool → β}
@@ -77,18 +78,11 @@ private theorem offsetT_inSpace {st : Tuple × Bool → List Frame}
 
 /-- **The address** on tuples. -/
 private theorem addrT_inSpace :
-    ComputableInSpace addrT encTuple (encOption encNat) fun x => stepBudget (x, false) := by
-  have ht (k : Fin 7) :=
-    budget_finite (encC := encBool) (fun t : Fin 7 => decide (t = k)) tag_inSpace
-  have h := budget_ite (ht 0) (budget_optionSome n₁_inSpace)
-    (budget_ite (ht 1) (budget_optionSome (budget_natAdd (succ_inSpace ell_inSpace) n₁_inSpace))
-    (budget_ite (ht 4)
-      (budget_optionSome (budget_natAdd (offsetT_inSpace stack_inSpace) n₁_inSpace))
-      (budget_ite (ht 5)
-        (budget_optionSome (budget_natAdd (offsetT_inSpace rest_inSpace) n₁_inSpace))
-        (budget_const (encB := encOption encNat) none len_le_stepBudget))))
-  refine (onTuple h).of_enc_eq fun x => ?_
-  simp only [addrT, decide_eq_true_eq]
+    ComputableInSpace addrT encTuple (encSilentOption encNat) fun x => stepBudget (x, false) := by
+  refine onTuple (f := fun y => addrT y.1) ?_
+  have := len_le_stepBudget
+  have := @offsetT_inSpace
+  space [addrT]
 
 /-! ### On states -/
 
@@ -103,24 +97,24 @@ private theorem halt_inSpace : ComputableInSpace machine.halt encState encBool s
   (haltT_inSpace.of_encIn_eq State.toTuple fun _ => rfl).of_enc_eq fun s => by
     rw [haltT_toTuple]
 
-private theorem addr_inSpace : ComputableInSpace machine.addr encState (encOption encNat)
+private theorem addr_inSpace : ComputableInSpace machine.addr encState (encSilentOption encNat)
     stateBudget :=
   (addrT_inSpace.of_encIn_eq State.toTuple fun _ => rfl).of_enc_eq fun s => by
     rw [addrT_toTuple]; rfl
 
 private theorem step_inSpace :
     ComputableInSpace (fun p : State × Bool => machine.step p.1 p.2)
-      (encPair encState encBool) (encPair encState encBits) fun p => stateBudget p.1 := by
+      (encProd encState encBool) (encProd encState encBits) fun p => stateBudget p.1 := by
   have h := stepT_inSpace.of_encIn_eq (fun p : State × Bool => (p.1.toTuple, p.2)) fun p => by
-    rw [encPair_apply, encPair_apply, encState_apply]
+    rw [encProd_apply, encProd_apply, encState_apply]
   refine (h.mono_le fun p => ?_).of_enc_eq fun p => ?_
   · simp only [stateBudget, stepBudget_bool]; exact le_rfl
-  · rw [stepT_toTuple, encPair_apply, encPair_apply, encState_apply]
+  · rw [stepT_toTuple, encProd_apply, encProd_apply, encState_apply]
 
 /-- **The simulating step machine has a resource certificate**, within the space of its states
 together with the position of its head. -/
 theorem machine_resourceCertificate :
-    ∃ T, machine.toStepMachine.ResourceCertificate (encPair encState encNat)
+    ∃ T, machine.toStepMachine.ResourceCertificate (encProd encState encNat)
     (ReadMachine.stateT encState T stateBudget) (ReadMachine.stateS encState stateBudget) :=
   ReadMachine.exists_toStepMachine_resourceCertificate halt_inSpace addr_inSpace step_inSpace
 

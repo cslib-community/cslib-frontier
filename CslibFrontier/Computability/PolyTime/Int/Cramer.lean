@@ -105,8 +105,8 @@ integers. The dimension is the row count of `A`, not a fixed external parameter.
 The determinant certificate already controls all Bird-stage intermediate bit lengths. -/
 @[fun_prop] theorem cramerCertificate_polytime :
     ComputableInPolyTime (fun p : List (List ℤ) × List ℤ => cramerCertificate p.1 p.2)
-      (encPair encIntTable (encList encIntBin))
-      (encPair encIntBin (encList encIntBin)) := by
+      (encProd encIntTable (encList encIntBin))
+      (encProd encIntBin (encList encIntBin)) := by
   unfold cramerCertificate
   apply ComputableInPolyTime.prod
   · fun_prop
@@ -161,7 +161,7 @@ inputs are rejected; they need the rectangular selection/consistency algorithm. 
 /-- Booleanity testing includes the cost of constructing every numerator. -/
 @[fun_prop] theorem cramerBoolean_polytime :
     ComputableInPolyTime (fun p : List (List ℤ) × List ℤ => cramerBoolean p.1 p.2)
-      (encPair encIntTable (encList encIntBin)) encBool := by
+      (encProd encIntTable (encList encIntBin)) encBool := by
   unfold cramerBoolean
   fun_prop
 

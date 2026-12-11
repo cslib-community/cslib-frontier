@@ -42,7 +42,7 @@ open Turing.MultiTapeTM
 /-- Unary width and explicit variable-length rows; malformed rows are also processed totally. -/
 abbrev Input := ℕ × List (List Bool)
 /-- Every listed row is stored literally, and the width includes unused coordinates. -/
-@[expose] def encInput : Input ↪ List Bool := encPair encUnary (encList encBits)
+@[expose] def encInput : Input ↪ List Bool := encProd encUnary (encList encBits)
 
 /-- Scan the original rows for every ordered pair of processed coordinates, including diagonals. -/
 @[expose] def compatible (rows : List (List Bool)) (todo : List ℕ) (y : List Bool) : Bool :=
@@ -75,11 +75,11 @@ abbrev Input := ℕ × List (List Bool)
 @[expose] def enumerate (p : Input) : List (List Bool) :=
   ((List.range p.1).reverse.foldl (step p) ([], initial p)).2
 
-private abbrev encState := encPair (encList encUnary) (encList encBits)
+private abbrev encState := encProd (encList encUnary) (encList encBits)
 
 private theorem compatible_polytime : ComputableInPolyTime
     (fun p : (List (List Bool) × List ℕ) × List Bool => compatible p.1.1 p.1.2 p.2)
-    (encPair (encPair (encList encBits) (encList encUnary)) encBits) encBool := by
+    (encProd (encProd (encList encBits) (encList encUnary)) encBits) encBool := by
   unfold compatible
   apply ComputableInPolyTime.bool_and' (by fun_prop)
   apply ComputableInPolyTime.allWithInput (by fun_prop)
@@ -89,10 +89,10 @@ private theorem compatible_polytime : ComputableInPolyTime
 
 private theorem update_polytime : ComputableInPolyTime
     (fun p : (ℕ × ℕ) × (Bool × List Bool) => update p.1.1 p.1.2 p.2.1 p.2.2)
-    (encPair (encPair encUnary encUnary) (encPair encBool encBits)) encBits := by
+    (encProd (encProd encUnary encUnary) (encProd encBool encBits)) encBits := by
   have hm : ComputableInPolyTime
       (fun p : (ℕ × ℕ) × (Bool × List Bool) => update p.1.1 p.1.2 p.2.1 p.2.2)
-      (encPair (encPair encUnary encUnary) (encPair encBool encBits)) (encList encBool) := by
+      (encProd (encProd encUnary encUnary) (encProd encBool encBits)) (encList encBool) := by
     unfold update
     apply ComputableInPolyTime.mapWithInput (by fun_prop)
     fun_prop
@@ -100,11 +100,11 @@ private theorem update_polytime : ComputableInPolyTime
 
 private theorem candidates_polytime : ComputableInPolyTime
     (fun q : (Input × List ℕ) × List (List Bool) => candidates q.1.1 q.1.2 q.2)
-    (encPair (encPair encInput (encList encUnary)) (encList encBits)) (encList encBits) := by
+    (encProd (encProd encInput (encList encUnary)) (encList encBits)) (encList encBits) := by
   have hu (b : Bool) : ComputableInPolyTime
       (fun q : (Input × List ℕ) × List (List Bool) =>
         q.2.map (update q.1.1.1 (q.1.2.headD 0) b))
-      (encPair (encPair encInput (encList encUnary)) (encList encBits)) (encList encBits) := by
+      (encProd (encProd encInput (encList encUnary)) (encList encBits)) (encList encBits) := by
     apply ComputableInPolyTime.mapWithInput (by fun_prop)
     exact update_polytime.comp (show ComputableInPolyTime
       (fun p : ((Input × List ℕ) × List (List Bool)) × List Bool =>
@@ -113,7 +113,7 @@ private theorem candidates_polytime : ComputableInPolyTime
   have hc : ComputableInPolyTime
       (fun q : ((Input × List ℕ) × List (List Bool)) × List Bool =>
         compatible q.1.1.1.2 q.1.1.2 q.2)
-      (encPair (encPair (encPair encInput (encList encUnary)) (encList encBits)) encBits)
+      (encProd (encProd (encProd encInput (encList encUnary)) (encList encBits)) encBits)
       encBool := by
     exact compatible_polytime.comp (show ComputableInPolyTime
       (fun q : ((Input × List ℕ) × List (List Bool)) × List Bool =>
@@ -125,12 +125,12 @@ private theorem candidates_polytime : ComputableInPolyTime
 
 private theorem step_polytime : ComputableInPolyTime
     (fun q : (Input × (List ℕ × List (List Bool))) × ℕ => step q.1.1 q.1.2 q.2)
-    (encPair (encPair encInput encState) encUnary) encState := by
+    (encProd (encProd encInput encState) encUnary) encState := by
   have hc := candidates_polytime.comp (show ComputableInPolyTime
     (fun q : (Input × (List ℕ × List (List Bool))) × ℕ =>
       ((q.1.1, q.2 :: q.1.2.1), q.1.2.2))
-    (encPair (encPair encInput encState) encUnary)
-    (encPair (encPair encInput (encList encUnary)) (encList encBits)) from by
+    (encProd (encProd encInput encState) encUnary)
+    (encProd (encProd encInput (encList encUnary)) (encList encBits)) from by
       unfold encState; fun_prop)
   unfold step next encState
   exact (show ComputableInPolyTime
@@ -185,8 +185,8 @@ all explicit inputs. The proof charges every projection scan, comparison, copy a
       intro p state i hi
       have hn := List.mem_range.mp (List.mem_reverse.mp hi)
       have hf := hnext p (i :: state.1) state.2
-      simp only [step, id_eq, encState, length_encPair, encList_cons, List.length_append,
-        length_frame, encUnary_apply, List.length_replicate]
+      simp only [step, id_eq, encState, length_encProd, encList_cons, List.length_append,
+        length_delimit, encUnary_apply, List.length_replicate]
       omega)
   exact ComputableInPolyTime.of_tidy
     ((ComputableTidilyInPolyTime.snd _ _).comp hfold)

@@ -129,10 +129,10 @@ private theorem complete_polytime : ComputableInPolyTime complete encCore
   unfold complete
   apply ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp hn)
   have hmark : ComputableInPolyTime (fun p : CoreInput × ℕ => markBase p.1 + p.2)
-      (encPair encCore encUnary) encNat :=
+      (encProd encCore encUnary) encNat :=
     ComputableInPolyTime.unary_to_binary.comp (by unfold markBase encCore; fun_prop)
   have hfirst : ComputableInPolyTime (fun p : CoreInput × ℕ => [[(markBase p.1 + p.2, true)]])
-      (encPair encCore encUnary) VCOne.encSignedCNF := by
+      (encProd encCore encUnary) VCOne.encSignedCNF := by
     unfold VCOne.encSignedCNF; fun_prop
   apply ComputableInPolyTime.listAppend' hfirst
   apply ComputableInPolyTime.flatMapWithInput
@@ -140,14 +140,14 @@ private theorem complete_polytime : ComputableInPolyTime complete encCore
   apply ComputableInPolyTime.flatMapWithInput
     (ComputableInPolyTime.range.comp (hn.comp ((ComputableInPolyTime.fst _ _).comp
       (ComputableInPolyTime.fst _ _))))
-  let ei := encPair (encPair (encPair encCore encUnary) encUnary) encUnary
+  let ei := encProd (encProd (encProd encCore encUnary) encUnary) encUnary
   have hwu := closed_polytime.comp (show ComputableInPolyTime
     (fun p : ((CoreInput × ℕ) × ℕ) × ℕ => (coreGraph p.1.1.1, p.1.1.2, p.1.2)) ei
-      (encPair IndependentDomination.encInput (encPair encUnary encUnary)) from by
+      (encProd IndependentDomination.encInput (encProd encUnary encUnary)) from by
         unfold coreGraph ei encCore; fun_prop)
   have hwv := closed_polytime.comp (show ComputableInPolyTime
     (fun p : ((CoreInput × ℕ) × ℕ) × ℕ => (coreGraph p.1.1.1, p.1.1.2, p.2)) ei
-      (encPair IndependentDomination.encInput (encPair encUnary encUnary)) from by
+      (encProd IndependentDomination.encInput (encProd encUnary encUnary)) from by
         unfold coreGraph ei encCore; fun_prop)
   have hne : ComputableInPolyTime (fun p : ((CoreInput × ℕ) × ℕ) × ℕ => decide (p.1.2 ≠ p.2))
       ei encBool := by unfold ei; fun_prop
@@ -160,7 +160,7 @@ private theorem complete_polytime : ComputableInPolyTime complete encCore
         closed (coreGraph p.1.1.1) p.1.1.2 p.2) ei encBool := by fun_prop
   have hbody : ComputableInPolyTime (fun p : ((CoreInput × ℕ) × ℕ) × ℕ =>
       [[(p.1.2, true), (p.2, true)]])
-      ei (encList (encList (encPair encNat encBool))) := by fun_prop
+      ei (encList (encList (encProd encNat encBool))) := by fun_prop
   exact (htest.ite' hbody (.const [])).of_enc_eq fun _ => rfl
 
 /-- Actual augmented predicate writing and original normalization/gate construction are binary

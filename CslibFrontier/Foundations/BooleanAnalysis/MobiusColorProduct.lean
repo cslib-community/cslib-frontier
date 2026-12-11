@@ -7,7 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.BooleanAnalysis.MobiusInsert
+public import CslibFrontier.Foundations.BooleanAnalysis.Mobius
 import Mathlib.Algebra.BigOperators.Ring.Finset
 
 /-!
@@ -47,7 +47,7 @@ theorem subsetMobius_color_product {α κ R : Type*} [DecidableEq κ]
       by_cases hi : i = color a
       · simp [g, hi, filter_insert]
       · simp [g, hi, Ne.symm hi, filter_insert]
-    rw [subsetMobius_insert _ ha, he, ih g ht, ih f ht]
+    rw [subsetMobius_insert _ ha, subsetMobius_sub, he, ih g ht, ih f ht]
     rw [← mul_prod_erase I (fun i => subsetMobius (g i) (S.filter fun b => color b = i)) hj,
       ← mul_prod_erase I (fun i => subsetMobius (f i) (S.filter fun b => color b = i)) hj,
       ← mul_prod_erase I
@@ -66,7 +66,7 @@ theorem subsetMobius_color_product {α κ R : Type*} [DecidableEq κ]
     rw [hg, hs]
     have haf : a ∉ S.filter (fun b => color b = color a) := fun h => ha (mem_filter.mp h).1
     simp only [filter_insert, ↓reduceIte]
-    rw [subsetMobius_insert _ haf, sub_mul]
+    rw [subsetMobius_insert _ haf, subsetMobius_sub, sub_mul]
     simp [g]
 
 end Cslib.BitString

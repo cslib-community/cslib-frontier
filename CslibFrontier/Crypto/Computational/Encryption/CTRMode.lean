@@ -1,0 +1,544 @@
+/-
+Copyright (c) 2026 Karn Seth, Samuel Schlesinger. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Karn Seth, Samuel Schlesinger
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Crypto.Computational.Encryption.RandomFunctionHybrid
+public import CslibFrontier.Crypto.Primitives.BlockCipher.Modes
+public import CslibFrontier.Crypto.Primitives.PRF.Finite
+public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
+public import CslibFrontier.Languages.Probabilistic.QueryCount
+import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
+import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.UniformPoint
+
+/-!
+# Counter (CTR) mode with a random IV: typed random-function and keyed bounds
+
+Counter mode ([KatzLindell2020], Section 3.6.3, Figure 3.9) encrypts a message of `k` blocks under
+a block function `f`, a counter schedule `counter : BitString n → ℕ → BitString n`, and a uniform
+initialization vector `iv` by XORing the keystream `f (counter iv 0), f (counter iv 1), …` with
+the plaintext blocks. [KatzLindell2020] (Section 3.6.3, Theorem 3.33, p. 93) and [BonehShoup2023]
+(Section 5.4.2, Theorem 5.3, p. 191) state that CTR mode is CPA-secure whenever `f` is a
+pseudorandom function.
+
+This file proves the concrete finite-instance typed steps toward Theorem 3.33, not the asymptotic
+theorem: the real-PRF correspondence and oracle-call bound for `ctrReduction`, the random-function
+idealization bound `K ^ 2 / 2 ^ n` (`advantage_idealExperiment_ctrReduction_le`), and the concrete
+keyed PRF bounds (`advantage_ctrCpaGame_le` and `advantage_ctrCpaGame_ctrModCounter_le`). The
+reductions here are typed `ProbOracleComp` programs that bound oracle queries without a
+running-time certificate (tracked in #5293 section 2). The word-level cipher, the certified
+oracle-PPT distinguisher `ctrToPrfDistinguisher`, and the asymptotic theorem
+`Cslib.Crypto.PseudorandomFunction.indcpa_ctrWordEncrypt` are in
+`CslibFrontier/Crypto/Computational/Encryption/CTRMode/Uniform.lean`, which reuses
+`advantage_idealExperiment_ctrReduction_le`.
+
+The security notion is the left-or-right multiple-encryption experiment of [KatzLindell2020],
+Definition 3.22, using the shared block-mode query/cost/ideal-experiment interface
+(`BlockModeQuery`, `BlockModeAdversary`, `blockModeSelect`, `blockModeBlocks`, `blockModeCost`,
+`blockModeIdealExperiment`) from `RandomFunctionHybrid.lean`, with the concrete finite-type PRF
+experiments of `Cslib.Crypto.PRF` ([BonehShoup2023], Chapter 4).
+
+The proof works for any counter schedule `counter : BitString n → ℕ → BitString n` satisfying
+within-query distinctness (`∀ iv i j, i < ℓ → j < ℓ → i ≠ j → counter iv i ≠ counter iv j`) and
+per-offset injectivity in the IV (`∀ i < ℓ, Function.Injective (fun iv => counter iv i)`), and is
+instantiated on the canonical modular counter schedule `ctrModCounter` when `ℓ ≤ 2 ^ n`:
+1. The CTR experiment is the real PRF experiment for a reduction encrypting with its oracle
+   (`ctrCpaGame_eq_realExperiment`), making at most `K` oracle calls
+   (`isQueryBounded_ctrReduction`).
+2. Against a lazily sampled uniform random function, the reduction's view differs from fresh
+   uniform ciphertexts only when some `counter iv i` hits an earlier queried input. Within-query
+   distinctness rules out intra-query collisions, and per-offset injectivity bounds inter-query
+   collisions by `K ^ 2 / 2 ^ n` (`advantage_idealExperiment_ctrReduction_le`).
+3. Combining the ideal hybrids with the two PRF advantages yields the concrete keyed bounds
+   (`advantage_ctrCpaGame_le`, and `advantage_ctrCpaGame_ctrModCounter_le` for `ctrModCounter`).
+
+## Main definitions
+
+* `Cslib.Crypto.ctrOracle`, `Cslib.Crypto.ctrCpaGame`: real CTR left-or-right oracle and
+  experiment.
+* `Cslib.Crypto.ctrMaskQueriesFrom`, `Cslib.Crypto.ctrQueryProgram`, `Cslib.Crypto.ctrReduction`:
+  the PRF distinguisher built from a `BlockModeAdversary`.
+* `Cslib.Crypto.ctrModCounter`: canonical modular-addition counter `iv + i mod 2 ^ n`.
+
+## Main results
+
+* `Cslib.Crypto.ctrCpaGame_eq_realExperiment`, `Cslib.Crypto.isQueryBounded_ctrReduction`: exact
+  real-PRF equivalence and oracle-call bound.
+* `Cslib.Crypto.advantage_idealExperiment_ctrReduction_le`: random-function idealization bound
+  `K ^ 2 / 2 ^ n` against `blockModeIdealExperiment`.
+* `Cslib.Crypto.advantage_ctrCpaGame_randomFunction_le`: CTR mode with a uniform random function
+  has left-or-right advantage at most `2 * K ^ 2 / 2 ^ n`.
+* `Cslib.Crypto.ctrModCounter_injective_left`, `Cslib.Crypto.ctrModCounter_injOn`,
+  `Cslib.Crypto.advantage_ctrCpaGame_ctrModCounter_randomFunction_le`: modular counter injectivity
+  and uniform random-function specialization for `ℓ ≤ 2 ^ n`.
+
+## Steps toward Theorem 3.33
+
+* `Cslib.Crypto.advantage_ctrCpaGame_le`: concrete finite-instance keyed PRF bound for a general
+  counter schedule.
+* `Cslib.Crypto.advantage_ctrCpaGame_ctrModCounter_le`: specialization of the concrete keyed PRF
+  bound to `ctrModCounter` for `ℓ ≤ 2 ^ n`.
+
+## References
+
+* [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*, 3rd ed.][KatzLindell2020],
+  Section 3.6.3 (Figure 3.9, p. 92), Definition 3.22 (p. 74), Theorem 3.23 (p. 75), and
+  Theorem 3.33 (p. 93).
+* [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
+  Chapter 4 and Section 5.4.2 (Theorem 5.3, p. 191).
+-/
+
+public section
+
+namespace Cslib.Crypto
+
+open Cslib.Probability
+open OracleComp (sumHandler)
+open scoped ENNReal NNReal
+
+variable {n : ℕ}
+
+/-! ### Section 1: The CTR Left-or-Right Experiment -/
+
+/-- The CTR left-or-right oracle for counter schedule `counter`, block function `f`, and challenge
+bit `b` ([KatzLindell2020], Section 3.6.3, Figure 3.9). -/
+@[expose]
+noncomputable def ctrOracle (counter : BitString n → ℕ → BitString n) (ℓ : ℕ)
+    (f : BitString n → BitString n) (b : Bool) (q : BlockModeQuery n) :
+    ProbComp (BitString n × List (BitString n)) :=
+  blockModeOracle (ctrEncryptBlocks f counter) ℓ b q
+
+/-- The CTR left-or-right experiment for keyed block function `F` and challenge bit `b`
+([KatzLindell2020], Definition 3.22). -/
+@[expose]
+noncomputable def ctrCpaGame {Key : Type} (counter : BitString n → ℕ → BitString n)
+    [Fintype Key] [Nonempty Key] (F : Key → BitString n → BitString n) (ℓ : ℕ) (b : Bool)
+    (adversary : BlockModeAdversary n) : Game :=
+  ProbComp.eval (blockModeCpaExperiment (fun key => ctrEncryptBlocks (F key) counter) ℓ b adversary)
+
+/-! ### Section 2: The Reduction to a Pseudorandom Function -/
+
+/-- Query the function oracle on `counter iv i, counter iv (i + 1), …, counter iv (i + k - 1)`. -/
+@[expose]
+def ctrMaskQueriesFrom (counter : BitString n → ℕ → BitString n) (iv : BitString n) :
+    ℕ → ℕ → ProbOracleComp (fun _ : BitString n => BitString n) (List (BitString n))
+  | _, 0 => pure []
+  | i, k + 1 => do
+    let y ← ProbOracleComp.query (counter iv i)
+    let ys ← ctrMaskQueriesFrom counter iv (i + 1) k
+    return y :: ys
+
+/-- One CTR encryption computed with a function oracle: sample a uniform IV, evaluate the keystream
+masks via oracle queries starting at offset `0`, and XOR with the selected plaintext. -/
+@[expose]
+noncomputable def ctrQueryProgram (counter : BitString n → ℕ → BitString n) (ℓ : ℕ) (b : Bool)
+    (q : BlockModeQuery n) :
+    ProbOracleComp (fun _ : BitString n => BitString n) (BitString n × List (BitString n)) :=
+  blockModeQueryProgram (fun iv k => ctrMaskQueriesFrom counter iv 0 k) ℓ b q
+
+/-- The PRF distinguisher built from a CTR left-or-right adversary ([KatzLindell2020], proof of
+Theorem 3.33). -/
+@[expose]
+noncomputable def ctrReduction (counter : BitString n → ℕ → BitString n) (ℓ : ℕ) (b : Bool)
+    (adversary : BlockModeAdversary n) : PRF.Adversary (BitString n) (BitString n) :=
+  blockModeReduction (fun iv k => ctrMaskQueriesFrom counter iv 0 k) ℓ b adversary
+
+private theorem range'_map_eq (i k : ℕ) (g : ℕ → BitString n) :
+    (List.range' i k).map g = (List.range k).map (fun j => g (i + j)) := by
+  induction k generalizing i with
+  | zero => rfl
+  | succ k ih =>
+    simp only [List.range'_succ, List.map_cons, ih (i + 1), List.range_succ_eq_map,
+      List.map_map, Function.comp_def]
+    refine congrArg (g i :: ·) (List.map_congr_left fun j _ => congrArg g ?_)
+    omega
+
+/-- Answering `ctrMaskQueriesFrom counter iv i k` with a fixed function `f` evaluates
+`(List.range' i k).map (fun j => f (counter iv j))`. -/
+theorem run_ctrMaskQueriesFrom (f : BitString n → BitString n)
+    (counter : BitString n → ℕ → BitString n) (iv : BitString n) (i k : ℕ) :
+    (ctrMaskQueriesFrom counter iv i k).run (fun y => pure (f y)) =
+      pure ((List.range' i k).map (fun j => f (counter iv j))) := by
+  induction k generalizing i with
+  | zero => rfl
+  | succ k ih =>
+    simp only [ctrMaskQueriesFrom, ProbOracleComp.run_bind, ProbOracleComp.run_query, ih,
+      pure_bind, ProbOracleComp.run_pure, List.range'_succ, List.map_cons]
+
+/-- Answering `ctrMaskQueriesFrom counter iv 0 k` with `f` computes `ctrMaskBlocks f counter iv k`.
+-/
+theorem run_ctrMaskQueriesFrom_zero (f : BitString n → BitString n)
+    (counter : BitString n → ℕ → BitString n) (iv : BitString n) (k : ℕ) :
+    (ctrMaskQueriesFrom counter iv 0 k).run (fun y => pure (f y)) =
+      pure (ctrMaskBlocks f counter iv k) := by
+  rw [run_ctrMaskQueriesFrom, ctrMaskBlocks, range'_map_eq]
+  simp
+
+/-- The CTR experiment for keyed function `F` equals the real PRF experiment for `F` and
+`ctrReduction counter ℓ b adversary`. -/
+theorem ctrCpaGame_eq_realExperiment {Key : Type} (counter : BitString n → ℕ → BitString n)
+    [Fintype Key] [Nonempty Key] (F : Key → BitString n → BitString n) (ℓ : ℕ) (b : Bool)
+    (adversary : BlockModeAdversary n) :
+    ctrCpaGame counter F ℓ b adversary =
+      ProbComp.eval (PRF.realExperiment F (ctrReduction counter ℓ b adversary)) :=
+  congrArg ProbComp.eval <| blockModeCpaExperiment_eq_realExperiment
+    (fun key => ctrEncryptBlocks (F key) counter)
+    (fun iv k => ctrMaskQueriesFrom counter iv 0 k) F ℓ b adversary fun key iv ms =>
+      ⟨ctrMaskBlocks (F key) counter iv ms.length,
+        run_ctrMaskQueriesFrom_zero (F key) counter iv ms.length, rfl⟩
+
+/-- `ctrMaskQueriesFrom counter iv i k` makes at most `k` oracle queries. -/
+theorem isQueryBounded_ctrMaskQueriesFrom (counter : BitString n → ℕ → BitString n)
+    (iv : BitString n) (i k : ℕ) :
+    ProbOracleComp.IsQueryBounded (ctrMaskQueriesFrom counter iv i k) k := by
+  induction k generalizing i with
+  | zero => exact OracleComp.IsCostBounded.pure _ _
+  | succ k ih =>
+    exact ((OracleComp.IsCostBounded.query (Sum.inr (counter iv i))).bind fun y =>
+      (ih (i + 1)).bind fun ys => .pure (y :: ys) 0).mono (by simp only [Sum.elim_inr]; omega)
+
+/-- If `adversary` asks at most `K` blocks in total, `ctrReduction counter ℓ b adversary` makes at
+most `K` oracle calls. -/
+theorem isQueryBounded_ctrReduction (counter : BitString n → ℕ → BitString n) (ℓ : ℕ) (b : Bool)
+    {adversary : BlockModeAdversary n} {K : ℕ}
+    (h : OracleComp.IsCostBounded (blockModeCost ℓ) adversary K) :
+    ProbOracleComp.IsQueryBounded (ctrReduction counter ℓ b adversary) K :=
+  isQueryBounded_blockModeReduction (fun iv k => ctrMaskQueriesFrom counter iv 0 k) ℓ b
+    (fun iv k _ => isQueryBounded_ctrMaskQueriesFrom counter iv 0 k) h
+
+/-! ### Section 3: Inter-Query Collision Bound for Fresh CTR Sampling -/
+
+private def ctrCache (c : List (BitString n × BitString n))
+    (counter : BitString n → ℕ → BitString n) (iv : BitString n) :
+    ℕ → List (BitString n) → List (BitString n × BitString n)
+  | _, [] => c
+  | i, u :: us => ctrCache ((counter iv i, u) :: c) counter iv (i + 1) us
+
+private def ctrAnyHit (c : List (BitString n × BitString n))
+    (counter : BitString n → ℕ → BitString n) (iv : BitString n) : ℕ → ℕ → Bool
+  | _, 0 => false
+  | i, k + 1 => (c.lookup (counter iv i)).isSome || ctrAnyHit c counter iv (i + 1) k
+
+private theorem length_ctrCache (c : List (BitString n × BitString n))
+    (counter : BitString n → ℕ → BitString n) (iv : BitString n) (i : ℕ)
+    (us : List (BitString n)) :
+    (ctrCache c counter iv i us).length = c.length + us.length := by
+  induction us generalizing c i with
+  | nil => simp [ctrCache]
+  | cons u us ih => simp only [ctrCache, ih, List.length_cons]; omega
+
+private theorem ctrAnyHit_cons_eq (c : List (BitString n × BitString n))
+    (counter : BitString n → ℕ → BitString n) (iv : BitString n) (u : BitString n)
+    (i₀ i k : ℕ) (hdistinct : ∀ j < k, counter iv (i + j) ≠ counter iv i₀) :
+    ctrAnyHit ((counter iv i₀, u) :: c) counter iv i k = ctrAnyHit c counter iv i k := by
+  induction k generalizing i with
+  | zero => rfl
+  | succ k ih =>
+    have hbeq : (counter iv i == counter iv i₀) = false :=
+      beq_eq_false_iff_ne.mpr (by simpa using hdistinct 0 (Nat.zero_lt_succ k))
+    have htail := ih (i + 1) fun j hj => by
+      simpa [Nat.add_assoc, Nat.add_comm 1 j] using hdistinct (j + 1) (Nat.add_lt_add_right hj 1)
+    simp [ctrAnyHit, List.lookup, hbeq, htail]
+
+private theorem ctrAnyHit_eq_true_iff (c : List (BitString n × BitString n))
+    (counter : BitString n → ℕ → BitString n) (iv : BitString n) (i k : ℕ) :
+    ctrAnyHit c counter iv i k = true ↔ ∃ j < k, counter iv (i + j) ∈ c.map Prod.fst := by
+  induction k generalizing i with
+  | zero => simp [ctrAnyHit]
+  | succ k ih =>
+    simp only [ctrAnyHit, Bool.or_eq_true, List.lookup_isSome_iff, ih]
+    constructor
+    · rintro (⟨p, hp, hpe⟩ | ⟨j, hj, hmem⟩)
+      · exact ⟨0, Nat.zero_lt_succ k,
+          by simpa using List.mem_map.2 ⟨p, hp, (beq_iff_eq.1 hpe).symm⟩⟩
+      · exact ⟨j + 1, Nat.add_lt_add_right hj 1,
+          by simpa [Nat.add_assoc, Nat.add_comm 1 j] using hmem⟩
+    · rintro ⟨_ | j, hj, hmem⟩
+      · obtain ⟨v, hv⟩ : ∃ v, (counter iv i, v) ∈ c := by simpa using hmem
+        exact Or.inl ⟨(counter iv i, v), hv, beq_self_eq_true _⟩
+      · exact Or.inr ⟨j, Nat.lt_of_add_lt_add_right hj,
+          by simpa [Nat.add_assoc, Nat.add_comm 1 j] using hmem⟩
+
+private theorem runWith_freshStep_ctrMaskQueriesFrom
+    (counter : BitString n → ℕ → BitString n) (iv : BitString n) (i k : ℕ) (s : FlagState n)
+    (hinj : ∀ a b, i ≤ a → a < i + k → i ≤ b → b < i + k → a ≠ b →
+      counter iv a ≠ counter iv b) :
+    ProbOracleComp.runWith freshStep (ctrMaskQueriesFrom counter iv i k) s =
+      (uniformBlocks k).map fun us =>
+        (us, (ctrCache s.1 counter iv i us, s.2 || ctrAnyHit s.1 counter iv i k)) := by
+  induction k generalizing i s with
+  | zero => simp [ctrMaskQueriesFrom, ctrCache, ctrAnyHit]
+  | succ k ih =>
+    have hdistinct : ∀ j < k, counter iv (i + 1 + j) ≠ counter iv i := fun j hj =>
+      hinj (i + 1 + j) i (by omega) (by omega) le_rfl (by omega) (by omega)
+    simp only [ctrMaskQueriesFrom, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+      ProbOracleComp.runWith_pure]
+    change ((freshStep (counter iv i) s).bind fun p =>
+      (ProbOracleComp.runWith freshStep (ctrMaskQueriesFrom counter iv (i + 1) k) p.2).map
+        fun q => (p.1 :: q.1, q.2)) = _
+    simp only [freshStep, Function.comp_def, ← PMF.bind_pure_comp, PMF.bind_bind, PMF.pure_bind]
+    simp_rw [ih (i + 1) _ fun a b ha₀ ha₁ hb₀ hb₁ =>
+        hinj a b (by omega) (by omega) (by omega) (by omega),
+      ctrAnyHit_cons_eq s.1 counter iv _ i (i + 1) k hdistinct, Bool.or_assoc]
+    simp only [uniformBlocks_succ, Function.comp_def, ← PMF.bind_pure_comp, PMF.bind_bind,
+      PMF.pure_bind, ctrCache, ctrAnyHit]
+
+private theorem runWith_freshStep_ctrMaskQueriesFrom_blocks
+    (counter : BitString n → ℕ → BitString n) (ℓ : ℕ) (q : BlockModeQuery n)
+    (iv : BitString n) (s : FlagState n)
+    (hintra : ∀ iv i j, i < ℓ → j < ℓ → i ≠ j → counter iv i ≠ counter iv j) :
+    ProbOracleComp.runWith freshStep (ctrMaskQueriesFrom counter iv 0 (blockModeBlocks ℓ q)) s =
+      (uniformBlocks (blockModeBlocks ℓ q)).map fun us =>
+        (us, (ctrCache s.1 counter iv 0 us,
+          s.2 || ctrAnyHit s.1 counter iv 0 (blockModeBlocks ℓ q))) :=
+  runWith_freshStep_ctrMaskQueriesFrom counter iv 0 (blockModeBlocks ℓ q) s
+    fun a b' _ ha _ hb hab =>
+      hintra iv a b' (lt_of_lt_of_le (by omega) (blockModeBlocks_le ℓ q))
+        (lt_of_lt_of_le (by omega) (blockModeBlocks_le ℓ q)) hab
+
+private theorem runWith_freshStep_ctrQueryProgram
+    (counter : BitString n → ℕ → BitString n) (ℓ : ℕ) (b : Bool) (q : BlockModeQuery n)
+    (s : FlagState n)
+    (hintra : ∀ iv i j, i < ℓ → j < ℓ → i ≠ j → counter iv i ≠ counter iv j) :
+    ProbOracleComp.runWith freshStep (ctrQueryProgram counter ℓ b q) s =
+      ((PMF.uniformOfFintype (BitString n)).bind fun iv =>
+        (uniformBlocks (blockModeBlocks ℓ q)).map (iv, ·)).map fun p =>
+          ((p.1, List.zipWith (· + ·) p.2 (blockModeSelect ℓ b q)),
+            (ctrCache s.1 counter p.1 0 p.2,
+              s.2 || ctrAnyHit s.1 counter p.1 0 (blockModeBlocks ℓ q))) := by
+  simp only [ctrQueryProgram, blockModeQueryProgram, ProbOracleComp.runWith_bind,
+    ProbOracleComp.runWith_sample, ProbComp.eval_uniform, length_blockModeSelect, Function.comp_def,
+    ← PMF.bind_pure_comp, PMF.bind_bind, PMF.pure_bind]
+  refine PMF.bind_congr_on_support _ _ _ fun iv _ => ?_
+  rw [runWith_freshStep_ctrMaskQueriesFrom_blocks counter ℓ q iv s hintra]
+  simp only [ProbOracleComp.runWith_pure, Function.comp_def, ← PMF.bind_pure_comp, PMF.bind_bind,
+    PMF.pure_bind]
+
+private theorem length_of_mem_support_freshQuery
+    (counter : BitString n → ℕ → BitString n) (ℓ : ℕ) (b : Bool) (q : BlockModeQuery n)
+    (s : FlagState n)
+    (hintra : ∀ iv i j, i < ℓ → j < ℓ → i ≠ j → counter iv i ≠ counter iv j)
+    {x : (BitString n × List (BitString n)) × FlagState n}
+    (hx : x ∈ (ProbOracleComp.runWith freshStep (ctrQueryProgram counter ℓ b q) s).support) :
+    x.2.1.length = s.1.length + blockModeBlocks ℓ q := by
+  rw [runWith_freshStep_ctrQueryProgram counter ℓ b q s hintra, PMF.support_map] at hx
+  obtain ⟨⟨iv, us⟩, hp, rfl⟩ := hx
+  rw [length_ctrCache, length_snd_of_mem_support_uniformDraws hp]
+
+private theorem toOuterMeasure_exists_ctr_mem_le
+    (counter : BitString n → ℕ → BitString n) (ks : List (BitString n)) (k : ℕ)
+    (hiv : ∀ i < k, Function.Injective (fun iv => counter iv i)) :
+    (PMF.uniformOfFintype (BitString n)).toOuterMeasure
+        {iv | ∃ j < k, counter iv j ∈ ks} ≤
+      ((k * ks.length : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ n)⁻¹ := by
+  classical
+  have hsub : {iv : BitString n | ∃ j < k, counter iv j ∈ ks} ⊆
+      ⋃ j ∈ Finset.range k, ⋃ y ∈ ks.toFinset, {iv | counter iv j = y} :=
+    fun _ ⟨_, hj, hmem⟩ =>
+      Set.mem_biUnion (Finset.mem_range.2 hj) (Set.mem_biUnion (List.mem_toFinset.2 hmem) rfl)
+  calc (PMF.uniformOfFintype (BitString n)).toOuterMeasure
+          {iv | ∃ j < k, counter iv j ∈ ks}
+      ≤ (PMF.uniformOfFintype (BitString n)).toOuterMeasure
+          (⋃ j ∈ Finset.range k, ⋃ y ∈ ks.toFinset, {iv | counter iv j = y}) :=
+        MeasureTheory.measure_mono hsub
+    _ ≤ ∑ j ∈ Finset.range k, (PMF.uniformOfFintype (BitString n)).toOuterMeasure
+          (⋃ y ∈ ks.toFinset, {iv | counter iv j = y}) :=
+        MeasureTheory.measure_biUnion_finset_le _ _
+    _ ≤ ∑ j ∈ Finset.range k, ∑ y ∈ ks.toFinset,
+          (PMF.uniformOfFintype (BitString n)).toOuterMeasure {iv | counter iv j = y} :=
+        Finset.sum_le_sum fun _ _ => MeasureTheory.measure_biUnion_finset_le _ _
+    _ ≤ ∑ _j ∈ Finset.range k, ∑ _y ∈ ks.toFinset, ((2 : ℝ≥0∞) ^ n)⁻¹ := by
+        refine Finset.sum_le_sum fun j hj => Finset.sum_le_sum fun y _ => ?_
+        refine (PMF.toOuterMeasure_uniformOfFintype_le_of_subsingleton
+          (Set.subsingleton_singleton.preimage (hiv j (Finset.mem_range.1 hj)))).trans_eq ?_
+        simp
+    _ = (k : ℝ≥0∞) * ((ks.toFinset.card : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ n)⁻¹) := by
+        simp [Finset.sum_const, nsmul_eq_mul]
+    _ ≤ (k : ℝ≥0∞) * ((ks.length : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ n)⁻¹) := by
+        gcongr
+        exact_mod_cast List.toFinset_card_le ks
+    _ = ((k * ks.length : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ n)⁻¹ := by
+        push_cast
+        ring
+
+private theorem toOuterMeasure_bad_freshQuery_le
+    (counter : BitString n → ℕ → BitString n) (ℓ : ℕ) (b : Bool) (q : BlockModeQuery n)
+    (s : FlagState n) (hs : ¬s.2 = true)
+    (hintra : ∀ iv i j, i < ℓ → j < ℓ → i ≠ j → counter iv i ≠ counter iv j)
+    (hiv : ∀ i < ℓ, Function.Injective (fun iv => counter iv i)) :
+    (ProbOracleComp.runWith freshStep (ctrQueryProgram counter ℓ b q) s).toOuterMeasure
+        {x | x.2.2 = true} ≤
+      ((blockModeBlocks ℓ q * s.1.length : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ n)⁻¹ := by
+  rw [runWith_freshStep_ctrQueryProgram counter ℓ b q s hintra, PMF.toOuterMeasure_map_apply]
+  have hpre :
+      ((fun p : BitString n × List (BitString n) =>
+          ((p.1, List.zipWith (· + ·) p.2 (blockModeSelect ℓ b q)),
+            (ctrCache s.1 counter p.1 0 p.2,
+              s.2 || ctrAnyHit s.1 counter p.1 0 (blockModeBlocks ℓ q)))) ⁻¹'
+        {x | x.2.2 = true}) =
+      {p | ctrAnyHit s.1 counter p.1 0 (blockModeBlocks ℓ q) = true} := by
+    ext p
+    simp [Bool.eq_false_iff.2 hs]
+  rw [hpre, PMF.toOuterMeasure_bind_apply]
+  calc ∑' iv, (PMF.uniformOfFintype (BitString n)) iv *
+        ((uniformBlocks (n := n) (blockModeBlocks ℓ q)).map (iv, ·)).toOuterMeasure
+          {p | ctrAnyHit s.1 counter p.1 0 (blockModeBlocks ℓ q) = true}
+      ≤ ∑' iv, (PMF.uniformOfFintype (BitString n)) iv *
+          ({iv' | ∃ j < blockModeBlocks ℓ q, counter iv' j ∈ s.1.map Prod.fst}.indicator 1 iv) := by
+        refine tsum_le_tsum fun iv => mul_le_mul_of_nonneg_left ?_ zero_le
+        rw [PMF.toOuterMeasure_map_apply]
+        by_cases hhit : ctrAnyHit s.1 counter iv 0 (blockModeBlocks ℓ q) = true
+        · rw [Set.indicator_of_mem (by
+            simpa using (ctrAnyHit_eq_true_iff s.1 counter iv 0 _).1 hhit), Pi.one_apply]
+          exact PMF.toOuterMeasure_le_one _ _
+        · simp [Set.preimage, hhit]
+    _ = (PMF.uniformOfFintype (BitString n)).toOuterMeasure
+          {iv' | ∃ j < blockModeBlocks ℓ q, counter iv' j ∈ s.1.map Prod.fst} := by
+        rw [← PMF.toOuterMeasure_eq_tsum_mul_indicator]
+    _ ≤ ((blockModeBlocks ℓ q * (s.1.map Prod.fst).length : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ n)⁻¹ :=
+        toOuterMeasure_exists_ctr_mem_le counter (s.1.map Prod.fst) (blockModeBlocks ℓ q)
+          fun i hi => hiv i (lt_of_lt_of_le hi (blockModeBlocks_le ℓ q))
+    _ = ((blockModeBlocks ℓ q * s.1.length : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ n)⁻¹ := by
+        simp
+
+/-! ### Section 4: Concrete CTR Mode Bounds and Modular Counter Instantiation -/
+
+/-- **The CTR reduction against a uniform random function.** If the queries of `adversary` ask at
+most `K` blocks in total, and `counter` has no intra-query collisions below `ℓ` and is injective in
+`iv` at every offset below `ℓ`, then the reduction's output is within `K ^ 2 / 2 ^ n` of
+`blockModeIdealExperiment` for each challenge bit `b`. -/
+theorem advantage_idealExperiment_ctrReduction_le
+    (counter : BitString n → ℕ → BitString n) (ℓ : ℕ) (b : Bool)
+    {adversary : BlockModeAdversary n} {K : ℕ}
+    (h : OracleComp.IsCostBounded (blockModeCost ℓ) adversary K)
+    (hintra : ∀ iv i j, i < ℓ → j < ℓ → i ≠ j → counter iv i ≠ counter iv j)
+    (hiv : ∀ i < ℓ, Function.Injective (fun iv => counter iv i)) :
+    (Game.advantage (ProbComp.eval (PRF.idealExperiment (ctrReduction counter ℓ b adversary)))
+        (ProbComp.eval (blockModeIdealExperiment ℓ adversary)) : ℝ) ≤
+      (K : ℝ) ^ 2 / 2 ^ n := by
+  have hle := advantage_idealExperiment_blockModeReduction_le
+    (fun iv k => ctrMaskQueriesFrom counter iv 0 k) ℓ b
+    (fun q iv s => by
+      rw [runWith_freshStep_ctrMaskQueriesFrom_blocks counter ℓ q iv s hintra, PMF.map_comp]
+      exact PMF.map_id _)
+    (fun q s hs => (toOuterMeasure_bad_freshQuery_le counter ℓ b q s hs hintra hiv).trans <|
+      mul_le_mul_of_nonneg_right (Nat.cast_le.2 (Nat.le_add_right _ _)) zero_le)
+    (fun q s a t f hx =>
+      (length_of_mem_support_freshQuery counter ℓ b q s hintra (x := (a, t, f)) hx).le) h
+  refine hle.trans (div_le_div_of_nonneg_right ?_ (by positivity))
+  have hch : K.choose 2 ≤ K * K := by
+    rw [Nat.choose_two_right]
+    exact (Nat.div_le_self _ _).trans (Nat.mul_le_mul_left K (Nat.sub_le K 1))
+  exact_mod_cast hch.trans_eq (sq K).symm
+
+/-- **CTR mode with a uniform random function** ([KatzLindell2020], Section 3.6.3): when
+`adversary` asks at most `K` blocks in total and at most `ℓ` blocks per query, its left-or-right
+advantage is at most `2 * K ^ 2 / 2 ^ n`. -/
+theorem advantage_ctrCpaGame_randomFunction_le
+    (counter : BitString n → ℕ → BitString n) (ℓ : ℕ) {adversary : BlockModeAdversary n} {K : ℕ}
+    (h : OracleComp.IsCostBounded (blockModeCost ℓ) adversary K)
+    (hintra : ∀ iv i j, i < ℓ → j < ℓ → i ≠ j → counter iv i ≠ counter iv j)
+    (hiv : ∀ i < ℓ, Function.Injective (fun iv => counter iv i)) :
+    (Game.advantage
+        (ctrCpaGame counter (fun f : BitString n → BitString n => f) ℓ false adversary)
+        (ctrCpaGame counter (fun f : BitString n → BitString n => f) ℓ true adversary) : ℝ) ≤
+      2 * ((K : ℝ) ^ 2 / 2 ^ n) := by
+  rw [ctrCpaGame_eq_realExperiment, ctrCpaGame_eq_realExperiment]
+  change (Game.advantage (ProbComp.eval (PRF.idealExperiment _))
+    (ProbComp.eval (PRF.idealExperiment _)) : ℝ) ≤ _
+  refine (advantage_le_two _ (ProbComp.eval (blockModeIdealExperiment ℓ adversary)) _).trans ?_
+  linarith [advantage_idealExperiment_ctrReduction_le counter ℓ false h hintra hiv,
+    advantage_idealExperiment_ctrReduction_le counter ℓ true h hintra hiv]
+
+/-- **Concrete finite-instance keyed PRF step toward [KatzLindell2020], Theorem 3.33 (p. 93), not
+the asymptotic theorem** (typed reduction bounding oracle queries without a running-time
+certificate, tracked in #5293 section 2; see
+`Cslib.Crypto.PseudorandomFunction.indcpa_ctrWordEncrypt` in
+`CslibFrontier/Crypto/Computational/Encryption/CTRMode/Uniform.lean` for the certified uniform
+theorem). If `adversary` asks at most `K` blocks in total and at most `ℓ` blocks per query, its
+left-or-right advantage against CTR mode with keyed function `F` is at most the PRF advantages of
+`ctrReduction counter ℓ false adversary` and `ctrReduction counter ℓ true adversary` (each making
+at most `K` queries by `isQueryBounded_ctrReduction`) plus `2 * K ^ 2 / 2 ^ n`. -/
+theorem advantage_ctrCpaGame_le {Key : Type} (counter : BitString n → ℕ → BitString n)
+    [Fintype Key] [Nonempty Key] (F : Key → BitString n → BitString n) (ℓ : ℕ)
+    {adversary : BlockModeAdversary n} {K : ℕ}
+    (h : OracleComp.IsCostBounded (blockModeCost ℓ) adversary K)
+    (hintra : ∀ iv i j, i < ℓ → j < ℓ → i ≠ j → counter iv i ≠ counter iv j)
+    (hiv : ∀ i < ℓ, Function.Injective (fun iv => counter iv i)) :
+    (Game.advantage (ctrCpaGame counter F ℓ false adversary)
+        (ctrCpaGame counter F ℓ true adversary) : ℝ) ≤
+      PRF.advantage F (ctrReduction counter ℓ false adversary) +
+        PRF.advantage F (ctrReduction counter ℓ true adversary) + 2 * ((K : ℝ) ^ 2 / 2 ^ n) := by
+  rw [ctrCpaGame_eq_realExperiment, ctrCpaGame_eq_realExperiment]
+  refine (advantage_le_four _
+    (ProbComp.eval (PRF.idealExperiment (ctrReduction counter ℓ false adversary)))
+    (ProbComp.eval (blockModeIdealExperiment ℓ adversary))
+    (ProbComp.eval (PRF.idealExperiment (ctrReduction counter ℓ true adversary))) _).trans ?_
+  linarith [advantage_idealExperiment_ctrReduction_le counter ℓ false h hintra hiv,
+    advantage_idealExperiment_ctrReduction_le counter ℓ true h hintra hiv]
+
+/-- Canonical modular-addition counter schedule `iv + i mod 2 ^ n` ([KatzLindell2020], Figure 3.9),
+via `BitString.equivFin`. -/
+@[expose]
+def ctrModCounter (iv : BitString n) (i : ℕ) : BitString n :=
+  (BitString.equivFin n).symm ⟨((BitString.equivFin n iv).val + i) % 2 ^ n,
+    Nat.mod_lt _ (pow_pos (by decide) n)⟩
+
+/-- For every offset `i`, `ctrModCounter · i` is injective on the initialization vector `iv`. -/
+theorem ctrModCounter_injective_left (i : ℕ) :
+    Function.Injective (fun iv : BitString n => ctrModCounter iv i) := by
+  intro iv₁ iv₂ h
+  refine (BitString.equivFin n).injective (Fin.ext ?_)
+  rw [← Nat.mod_eq_of_lt (BitString.equivFin n iv₁).isLt,
+    ← Nat.mod_eq_of_lt (BitString.equivFin n iv₂).isLt]
+  exact Nat.ModEq.add_right_cancel' i (congrArg Fin.val ((BitString.equivFin n).symm.injective h))
+
+/-- Whenever `ℓ ≤ 2 ^ n`, distinct offsets below `ℓ` yield distinct `ctrModCounter iv i` blocks. -/
+theorem ctrModCounter_injOn {ℓ : ℕ} (hℓ : ℓ ≤ 2 ^ n) (iv : BitString n)
+    {i j : ℕ} (hi : i < ℓ) (hj : j < ℓ) (hij : i ≠ j) :
+    ctrModCounter iv i ≠ ctrModCounter iv j := by
+  intro h
+  rw [← Nat.mod_eq_of_lt (hi.trans_le hℓ), ← Nat.mod_eq_of_lt (hj.trans_le hℓ)] at hij
+  exact hij (Nat.ModEq.add_left_cancel' (BitString.equivFin n iv).val
+    (congrArg Fin.val ((BitString.equivFin n).symm.injective h)))
+
+/-- Modular CTR mode with a uniform random function when `ℓ ≤ 2 ^ n`. -/
+theorem advantage_ctrCpaGame_ctrModCounter_randomFunction_le {ℓ : ℕ} (hℓ : ℓ ≤ 2 ^ n)
+    {adversary : BlockModeAdversary n} {K : ℕ}
+    (h : OracleComp.IsCostBounded (blockModeCost ℓ) adversary K) :
+    (Game.advantage
+        (ctrCpaGame ctrModCounter (fun f : BitString n → BitString n => f) ℓ false adversary)
+        (ctrCpaGame ctrModCounter (fun f : BitString n → BitString n => f) ℓ true adversary) :
+        ℝ) ≤
+      2 * ((K : ℝ) ^ 2 / 2 ^ n) :=
+  advantage_ctrCpaGame_randomFunction_le ctrModCounter ℓ h
+    (fun iv _ _ hi hj hij => ctrModCounter_injOn hℓ iv hi hj hij)
+    (fun i _ => ctrModCounter_injective_left i)
+
+/-- **Concrete finite-instance keyed PRF step for `ctrModCounter` toward [KatzLindell2020],
+Theorem 3.33 (p. 93), not the asymptotic theorem** (typed reduction bounding oracle queries
+without a running-time certificate, tracked in #5293 section 2; see
+`Cslib.Crypto.PseudorandomFunction.indcpa_ctrWordEncrypt` in
+`CslibFrontier/Crypto/Computational/Encryption/CTRMode/Uniform.lean` for the certified uniform
+theorem). Specializes `advantage_ctrCpaGame_le` to the modular counter schedule `ctrModCounter`
+whenever `ℓ ≤ 2 ^ n`. -/
+theorem advantage_ctrCpaGame_ctrModCounter_le {Key : Type} [Fintype Key] [Nonempty Key]
+    (F : Key → BitString n → BitString n) {ℓ : ℕ} (hℓ : ℓ ≤ 2 ^ n)
+    {adversary : BlockModeAdversary n} {K : ℕ}
+    (h : OracleComp.IsCostBounded (blockModeCost ℓ) adversary K) :
+    (Game.advantage (ctrCpaGame ctrModCounter F ℓ false adversary)
+        (ctrCpaGame ctrModCounter F ℓ true adversary) : ℝ) ≤
+      PRF.advantage F (ctrReduction ctrModCounter ℓ false adversary) +
+        PRF.advantage F (ctrReduction ctrModCounter ℓ true adversary) + 2 * ((K : ℝ) ^ 2 / 2 ^ n) :=
+  advantage_ctrCpaGame_le ctrModCounter F ℓ h
+    (fun iv _ _ hi hj hij => ctrModCounter_injOn hℓ iv hi hj hij)
+    (fun i _ => ctrModCounter_injective_left i)
+
+end Cslib.Crypto

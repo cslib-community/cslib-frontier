@@ -55,7 +55,7 @@ open Matrix Circuits.Rational Turing.MultiTapeTM
 /-- Rectangular system: framed (framed unary width, binary integer row table), followed
 by the framed-list binary integer right-hand side. Missing entries default to zero. -/
 abbrev encRectangularSystem : ((ℕ × List (List ℤ)) × List ℤ) ↪ List Bool :=
-  encPair (encPair encUnary encIntTable) (encList encIntBin)
+  encProd (encProd encUnary encIntTable) (encList encIntBin)
 
 /-- Multiply a selected-row vector by the transpose of its original coefficient
 matrix, materializing exactly the declared number of columns. -/
@@ -97,7 +97,7 @@ unary, all matrix and RHS integers are binary, and no rank/basis advice is input
     ComputableInPolyTime (fun p : (ℕ × List (List ℤ)) × List ℤ =>
       rectangularCertificate p.1.1 p.1.2 p.2)
       encRectangularSystem
-      (encPair encIntBin (encList encIntBin)) := by
+      (encProd encIntBin (encList encIntBin)) := by
   unfold rectangularCertificate
   have hi : ComputableInPolyTime (fun p : (ℕ × List (List ℤ)) × List ℤ =>
       gramRowBasis p.1.1 p.1.2)
@@ -343,7 +343,7 @@ solution may exist, so this test alone is not a feasibility decision procedure. 
   unfold rectangularBoolean
   have hbool : ComputableInPolyTime (fun cert : ℤ × List ℤ =>
       cert.2.all (fun z => z == 0 || z == cert.1))
-      (encPair encIntBin (encList encIntBin)) encBool := by fun_prop
+      (encProd encIntBin (encList encIntBin)) encBool := by fun_prop
   exact rectangularConsistent_polytime.bool_and' (hbool.comp rectangularCertificate_polytime)
 
 /-- Exact Boolean feasibility for arbitrary rectangular full-column-rank inputs.

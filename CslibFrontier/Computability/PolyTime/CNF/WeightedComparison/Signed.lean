@@ -40,7 +40,7 @@ abbrev Input := ℕ × (List ℤ × ℤ)
 /-- Actual signed binary target. -/
 @[expose] def target (x : Input) : ℤ := let (_, (_, t)) := x; t
 /-- Complete original binary frame. -/
-abbrev encInput := encPair encUnary (encPair (encList encIntBin) encIntBin)
+abbrev encInput := encProd encUnary (encProd (encList encIntBin) encIntBin)
 /-- Compute the indispensable constant caused by negative-coefficient literal flips. -/
 @[expose] def offset (x : Input) : ℤ := ((coefficients x).map (fun a => if a < 0 then a else 0)).sum
 /-- Actual binary normalization; no magnitude expansion, target truncation or cancellation loss. -/
@@ -81,7 +81,7 @@ abbrev encInput := encPair encUnary (encPair (encList encIntBin) encIntBin)
 /-- Complete actual binary signed-normalization/comparison/gate/CNF generation. -/
 @[fun_prop] theorem build_polytime (op : Comparison) (c : ℕ) :
     ComputableInPolyTime (build op c) encInput
-      (encList (encList (encPair encNat encBool))) :=
+      (encList (encList (encProd encNat encBool))) :=
   (BinaryFrontend.build_polytime op c).comp normalize_polytime
 
 /-- Canonical original signed data. -/

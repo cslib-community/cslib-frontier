@@ -117,14 +117,14 @@ The bound charges the initial search and every candidate evaluation; it assumes 
 resource conclusion. Its remaining parity overhead is not asserted to be absorbed into eta. -/
 theorem exists_countParity_certificate (k β : ℕ) (hk : 1 ≤ k) :
     ∃ N₀ D : ℕ, ∃ cs : NativeCertificate (countParity k β N₀)
-      (encPair encUnary encCNF) encNat,
+      (encProd encUnary encCNF) encNat,
     ∃ poly qInit polySys : ℕ → ℕ,
       Cslib.PolynomiallyBounded poly ∧ Cslib.PolynomiallyBounded qInit ∧
       Cslib.PolynomiallyBounded polySys ∧ ∀ x : ℕ × CNF ℕ,
-        cs.space x ≤ poly (encPair encUnary encCNF x).length ∧
+        cs.space x ≤ poly (encProd encUnary encCNF x).length ∧
         cs.time x ≤ 2 * (sparseCNFTimeBound encUnary id (fun n => Nat.clog 2 n ^ β)
           k (parityCutoff k β) poly qInit
-          (fun y => D * (polySys (encPair encUnary encCNF y).length + 1) ^ D *
+          (fun y => D * (polySys (encProd encUnary encCNF y).length + 1) ^ D *
             2 ^ (D * Nat.logLogSqrtLogScale y.1)) x + 1) := by
   obtain ⟨N₀, cp, D, hp⟩ := exists_uniformSparseCount_certificate k (paritySparsity β) hk
   have hspace : PolyBounded (fun p : ArrayInput => (encArrayInput p).length) cp.space :=

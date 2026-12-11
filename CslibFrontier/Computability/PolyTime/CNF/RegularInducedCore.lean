@@ -138,16 +138,16 @@ private theorem upper_polytime (d : ℕ) :
     DegreeThreshold.neighbors_polytime
   have hpos := DegreeThreshold.signedTerm_polytime true
   have hu : ComputableInPolyTime (fun p : Input × ℕ => p.2)
-      (encPair encInput encUnary) encNat := ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
+      (encProd encInput encUnary) encNat := ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
   unfold upper
   apply ComputableInPolyTime.flatMapWithInput (ComputableInPolyTime.range.comp hn)
   apply ComputableInPolyTime.mapWithInput ht
   have hhead := hu.comp (ComputableInPolyTime.fst _ (encList encUnary))
-  have htail := hpos.comp (ComputableInPolyTime.snd (encPair encInput encUnary) (encList encUnary))
+  have htail := hpos.comp (ComputableInPolyTime.snd (encProd encInput encUnary) (encList encUnary))
   have hterm : ComputableInPolyTime
       (fun p : (Input × ℕ) × List ℕ => (p.1.2, true) :: p.2.map fun v => (v, true))
-      (encPair (encPair encInput encUnary) (encList encUnary))
-      (encList (encPair encNat encBool)) := by fun_prop
+      (encProd (encProd encInput encUnary) (encList encUnary))
+      (encList (encProd encNat encBool)) := by fun_prop
   exact ((Literal.computableInPolyTime_negate encNat).map.comp hterm).of_enc_eq fun _ => rfl
 
 private theorem conditions_polytime (d : ℕ) :
@@ -156,13 +156,13 @@ private theorem conditions_polytime (d : ℕ) :
   have ht := (Cslib.sublistsLen_polytime encUnary 0 d).comp DegreeThreshold.neighbors_polytime
   have hp : ComputableInPolyTime
       (fun p : Input × ℕ => ((DegreeThreshold.neighbors p.1 p.2).sublistsLen d).map
-        fun t => t.map fun v => (v, true)) (encPair encInput encUnary) VCOne.encSignedCNF :=
+        fun t => t.map fun v => (v, true)) (encProd encInput encUnary) VCOne.encSignedCNF :=
     ComputableInPolyTime.mapWithInput ht
       ((DegreeThreshold.signedTerm_polytime true).comp (ComputableInPolyTime.snd _ _))
   have hu : ComputableInPolyTime (fun p : Input × ℕ => p.2)
-      (encPair encInput encUnary) encNat := ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
+      (encProd encInput encUnary) encNat := ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
   have hf : ComputableInPolyTime (fun p : Input × ℕ => [[(p.2, false)]])
-      (encPair encInput encUnary) VCOne.encSignedCNF := by unfold VCOne.encSignedCNF; fun_prop
+      (encProd encInput encUnary) VCOne.encSignedCNF := by unfold VCOne.encSignedCNF; fun_prop
   unfold conditions
   exact ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp hn)
     (ComputableInPolyTime.listAppend' hf hp)

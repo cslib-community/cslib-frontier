@@ -27,6 +27,10 @@ the input are stored in logarithmic space.
   digits.
 * `Turing.MultiTapeTM.length_encNat_le_log2`: numbers at most `N` have at most `log₂ N + 1`
   digits.
+* `Turing.MultiTapeTM.log2_succ_le_length_encNat`: conversely, `m + 1` has at least `log₂ m + 1`
+  digits.
+* `Turing.MultiTapeTM.log2_add_two_le_length_encNat`: `log₂ (m + 2)` exceeds the binary length of
+  `m` by at most one.
 * `Turing.MultiTapeTM.length_encNat_le_log2_add_two`: numbers at most `N + 1` have at most
   `log₂ N + 2` digits.
 * `Turing.MultiTapeTM.length_encNat_le_of_le_pow`: numbers at most `(N + 1) ^ d` have at most
@@ -54,6 +58,22 @@ theorem length_encNat_le_of_lt_two_pow {a p : ℕ} (h : a < 2 ^ p) : (encNat a).
 theorem length_encNat_le_log2 {j N : ℕ} (h : j ≤ N) : (encNat j).length ≤ Nat.log2 N + 1 := by
   rw [encNat_apply, Nat.size_eq_bits_len, Nat.size_le]
   exact lt_of_le_of_lt h Nat.lt_log2_self
+
+/-- The binary length of `m + 1` is at least `log₂ m + 1`. -/
+theorem log2_succ_le_length_encNat (m : ℕ) : Nat.log2 m + 1 ≤ (encNat (m + 1)).length := by
+  rw [encNat_apply, Nat.size_eq_bits_len, Nat.succ_le_iff, Nat.lt_size]
+  rcases Nat.eq_zero_or_pos m with rfl | hm
+  · simp
+  · exact (Nat.log2_self_le hm.ne').trans (Nat.le_succ m)
+
+/-- `log₂ (m + 2)` exceeds the binary length of `m` by at most one. -/
+theorem log2_add_two_le_length_encNat (m : ℕ) : Nat.log2 (m + 2) ≤ (encNat m).length + 1 := by
+  rw [encNat_apply, Nat.size_eq_bits_len]
+  rcases Nat.eq_zero_or_pos m with rfl | hm
+  · decide
+  · have hlt : m < 2 ^ m.size := Nat.lt_size_self m
+    have hpow : m + 2 < 2 ^ (m.size + 1) := by rw [pow_succ]; omega
+    exact ((Nat.log2_lt (by omega)).mpr hpow).le
 
 /-- The binary length of a number at most `N + 1` is at most `log₂ N + 2`. -/
 theorem length_encNat_le_log2_add_two {j N : ℕ} (h : j ≤ N + 1) :

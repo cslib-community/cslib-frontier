@@ -37,7 +37,7 @@ open VCOne WeightedRow
 abbrev Input := ℕ × (CNF ℕ × CNF ℕ)
 /-- Unary declaration and binary literal labels in both explicit formulas. -/
 @[expose] def encInput : Input ↪ List Bool :=
-  encPair encUnary (encPair encSignedCNF encSignedCNF)
+  encProd encUnary (encProd encSignedCNF encSignedCNF)
 /-- Reuse the tagged direct/two-query output type. -/
 abbrev Output := WeightedRow.BinaryPlan.Output
 /-- Output tags/declarations/counts and both queries are actually written, with binary labels. -/
@@ -103,14 +103,14 @@ theorem pairs_eq (c : Clause ℕ) : pairs c = c.atMostOneOccurrences := by
     else .inl 0
 
 private theorem read_polytime : ComputableInPolyTime
-    (fun p : List Bool × ℕ => p.1.getD p.2 false) (encPair encBits encNat) encBool :=
+    (fun p : List Bool × ℕ => p.1.getD p.2 false) (encProd encBits encNat) encBool :=
   .of_tidy (ComputableTidilyInPolyTime.listGetD_binary false (by fun_prop) (by fun_prop))
 
 attribute [local fun_prop] read_polytime
 
 private theorem eval_polytime : ComputableInPolyTime
     (fun p : CNF ℕ × List Bool => eval p.1 p.2)
-    (encPair encSignedCNF encBits) encBool := by
+    (encProd encSignedCNF encBits) encBool := by
   unfold eval encSignedCNF
   apply ComputableInPolyTime.allWithInput (by fun_prop)
   apply ComputableInPolyTime.anyWithInput (by fun_prop)
@@ -118,11 +118,11 @@ private theorem eval_polytime : ComputableInPolyTime
 
 private theorem test_polytime : ComputableInPolyTime
     (fun p : (CNF ℕ × CNF ℕ) × List Bool => test p.1.1 p.1.2 p.2)
-    (encPair (encPair encSignedCNF encSignedCNF) encBits) encBool := by
+    (encProd (encProd encSignedCNF encSignedCNF) encBits) encBool := by
   have he := eval_polytime.comp (show ComputableInPolyTime
     (fun p : (CNF ℕ × CNF ℕ) × List Bool => (p.1.1, p.2))
-    (encPair (encPair encSignedCNF encSignedCNF) encBits)
-    (encPair encSignedCNF encBits) from by fun_prop)
+    (encProd (encProd encSignedCNF encSignedCNF) encBits)
+    (encProd encSignedCNF encBits) from by fun_prop)
   unfold test encSignedCNF
   apply ComputableInPolyTime.bool_and' he
   apply ComputableInPolyTime.allWithInput (by fun_prop)
@@ -132,7 +132,7 @@ private theorem small_polytime : ComputableInPolyTime
     (fun x : Input => small x.1 x.2.1 x.2.2) encInput encNat := by
   have ht (b : Bool) := test_polytime.comp (show ComputableInPolyTime
     (fun x : Input => (x.2, List.replicate x.1 b)) encInput
-    (encPair (encPair encSignedCNF encSignedCNF) encBits) from by
+    (encProd (encProd encSignedCNF encSignedCNF) encBits) from by
       have hn : ComputableTidilyInPolyTime (fun x : Input => x.1) encInput encUnary := by
         unfold encInput; fun_prop
       have hb := (ComputableTidilyInPolyTime.listToBits.comp
@@ -150,20 +150,20 @@ private theorem small_polytime : ComputableInPolyTime
 
 private theorem candidate_polytime : ComputableInPolyTime
     (fun p : ℕ × CNF ℕ => candidate p.1 p.2)
-    (encPair encUnary encSignedCNF) encBits := by
+    (encProd encUnary encSignedCNF) encBits := by
   have hn : ComputableInPolyTime (fun p : ℕ × CNF ℕ => p.1)
-      (encPair encUnary encSignedCNF) encUnary := by fun_prop
+      (encProd encUnary encSignedCNF) encUnary := by fun_prop
   have hb := payloadRhs_polytime.comp (ComputableInPolyTime.snd encUnary encSignedCNF)
   have hc := rectangularCertificate_polytime.comp ((hn.prod payloadRows_polytime).prod hb)
   have hm : ComputableInPolyTime (fun p : ℤ × List ℤ => p.2.map fun z => z == p.1)
-      (encPair encIntBin (encList encIntBin)) (encList encBool) := by
+      (encProd encIntBin (encList encIntBin)) (encList encBool) := by
     apply ComputableInPolyTime.mapWithInput (by fun_prop)
     fun_prop
   exact ((ComputableInPolyTime.of_tidy ComputableTidilyInPolyTime.listToBits).comp
     (hm.comp hc)).of_enc_eq fun _ => rfl
 
 private theorem pairs_polytime : ComputableInPolyTime pairs
-    (encList (encPair encNat encBool)) encSignedCNF := by
+    (encList (encProd encNat encBool)) encSignedCNF := by
   unfold pairs encSignedCNF
   apply ComputableInPolyTime.flatMapWithInput (by fun_prop)
   apply ComputableInPolyTime.mapWithInput (by fun_prop)
@@ -173,7 +173,7 @@ private theorem term_polytime {α : Type} {enc : α ↪ List Bool}
     {n h j : α → ℕ} {β : α → Bool} {l : α → Literal ℕ}
     (hn : ComputableInPolyTime n enc encUnary) (hh : ComputableInPolyTime h enc encUnary)
     (hj : ComputableInPolyTime j enc encUnary) (hb : ComputableInPolyTime β enc encBool)
-    (hl : ComputableInPolyTime l enc (encPair encNat encBool)) :
+    (hl : ComputableInPolyTime l enc (encProd encNat encBool)) :
     ComputableInPolyTime
       (fun x => BinaryQuery.termClauses (n x) (h x) (β x) (j x) [l x]) enc encSignedCNF := by
   have hnB := ComputableInPolyTime.unary_to_binary.comp hn
@@ -205,8 +205,8 @@ private theorem term_polytime {α : Type} {enc : α ↪ List Bool}
 /-- Actual exclusion/coverage/path writing, including global side/exclusion deduplication. -/
 @[fun_prop] theorem query_polytime : ComputableInPolyTime
     (fun p : (Input × CNF ℕ) × Bool => query p.1.1.1 p.1.1.2.1 p.1.2 p.2)
-    (encPair (encPair encInput encSignedCNF) encBool) encSignedCNF := by
-  let ei := encPair (encPair encInput encSignedCNF) encBool
+    (encProd (encProd encInput encSignedCNF) encBool) encSignedCNF := by
+  let ei := encProd (encProd encInput encSignedCNF) encBool
   have hn : ComputableInPolyTime (fun p : (Input × CNF ℕ) × Bool => p.1.1.1)
       ei encUnary := by unfold ei encInput; fun_prop
   have hB : ComputableInPolyTime (fun p : (Input × CNF ℕ) × Bool => p.1.1.2.1)
@@ -218,13 +218,13 @@ private theorem term_polytime {α : Type} {enc : α ↪ List Bool}
     unfold encSignedCNF at hE ⊢
     apply ComputableInPolyTime.flatMapWithInput hE
     exact (pairs_polytime.comp
-      (ComputableInPolyTime.snd ei (encList (encPair encNat encBool)))).of_enc_eq fun _ => rfl
-  have hbase := (Cslib.dedup_polytime (encList (encPair encNat encBool)) []).comp
+      (ComputableInPolyTime.snd ei (encList (encProd encNat encBool)))).of_enc_eq fun _ => rfl
+  have hbase := (Cslib.dedup_polytime (encList (encProd encNat encBool)) []).comp
     (ComputableInPolyTime.listAppend' hB hpairs)
   have hp : ComputableInPolyTime (fun p : ((Input × CNF ℕ) × Bool) × ℕ =>
-      p.1.1.2.getD p.2 []) (encPair ei encUnary) (encList (encPair encNat encBool)) := by
+      p.1.1.2.getD p.2 []) (encProd ei encUnary) (encList (encProd encNat encBool)) := by
     unfold ei encSignedCNF; fun_prop
-  have hlen := (ComputableInPolyTime.length_list (encList (encPair encNat encBool))).comp hE
+  have hlen := (ComputableInPolyTime.length_list (encList (encProd encNat encBool))).comp hE
   have hH := ComputableInPolyTime.unary_sub.comp (hlen.prod (ComputableInPolyTime.const 1))
   have hβ : ComputableInPolyTime (fun p : (Input × CNF ℕ) × Bool => p.2) ei encBool :=
     ComputableInPolyTime.snd _ _
@@ -235,7 +235,7 @@ private theorem term_polytime {α : Type} {enc : α ↪ List Bool}
     unfold encSignedCNF
     apply ComputableInPolyTime.flatMapWithInput (by unfold ei; fun_prop)
     apply ComputableInPolyTime.flatMapWithInput hp
-    let outer := ComputableInPolyTime.fst (encPair ei encUnary) (encPair encNat encBool)
+    let outer := ComputableInPolyTime.fst (encProd ei encUnary) (encProd encNat encBool)
     let parent := (ComputableInPolyTime.fst ei encUnary).comp outer
     exact (term_polytime (hn.comp parent) (hH.comp parent)
       ((ComputableInPolyTime.snd ei encUnary).comp outer) (hβ.comp parent)
@@ -267,22 +267,22 @@ payload. Semantic correctness below restricts rows to the declared signed-scope 
       (fun x : Input => x.1 + (gramRowBasis x.1 (payloadRows x.1 x.2.2)).length - 1)
       encInput encUnary := by fun_prop
   have htag := ComputableInPolyTime.sumInr encNat
-    (encPair encUnary (encPair encSignedCNF encSignedCNF))
+    (encProd encUnary (encProd encSignedCNF encSignedCNF))
   have hquery := htag.comp (hN.prod ((hq false).prod (hq true)))
   have hnone := htag.comp
-    (hn.prod (((Cslib.dedup_polytime (encList (encPair encNat encBool)) []).comp hB).prod
+    (hn.prod (((Cslib.dedup_polytime (encList (encProd encNat encBool)) []).comp hB).prod
       (ComputableInPolyTime.const ([[]] : CNF ℕ))))
   have hbits := candidate_polytime.comp (hn.prod hE)
   have ht := test_polytime.comp ((hB.prod hE).prod hbits)
   have hdir := (ComputableInPolyTime.sumInl encNat
-    (encPair encUnary (encPair encSignedCNF encSignedCNF))).comp
+    (encProd encUnary (encProd encSignedCNF encSignedCNF))).comp
       (ht.ite' (.const 1) (.const 0))
   have hsmall := (ComputableInPolyTime.sumInl encNat
-    (encPair encUnary (encPair encSignedCNF encSignedCNF))).comp small_polytime
+    (encProd encUnary (encProd encSignedCNF encSignedCNF))).comp small_polytime
   have hbare : ComputableInPolyTime (fun x : Input => x.2.1.isEmpty && x.2.2.isEmpty)
       encInput encBool := by unfold encInput encSignedCNF; fun_prop
   have hpow := (ComputableInPolyTime.sumInl encNat
-    (encPair encUnary (encPair encSignedCNF encSignedCNF))).comp
+    (encProd encUnary (encProd encSignedCNF encSignedCNF))).comp
       ((ComputableInPolyTime.of_tidy ComputableTidilyInPolyTime.binary_pow).comp
         ((ComputableInPolyTime.const 2).prod hn))
   have hzero : ComputableInPolyTime (fun _ : Input => (Sum.inl 0 : Output)) encInput encOutput :=

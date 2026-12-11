@@ -303,7 +303,7 @@ abbrev Input := IndependentDomination.Input × ℤ
 /-- Inclusive lower bound on the number of matching edges. -/
 @[expose] def threshold (x : Input) := x.2
 /-- Unary vertex declaration, framed adjacency cells and signed binary threshold. -/
-@[expose] def encInput : Input ↪ List Bool := encPair IndependentDomination.encInput encIntBin
+@[expose] def encInput : Input ↪ List Bool := encProd IndependentDomination.encInput encIntBin
 /-- Compute the endpoint-size interval. Negative thresholds accept all matching sizes;
 oversized binary thresholds are capped by the actual cardinality generator before unary work. -/
 @[expose] def prepare (x : Input) : IndependentDominationInterval.Input :=

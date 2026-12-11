@@ -11,8 +11,12 @@ public import CslibFrontier.DataStructure.HashFamily.WordRAM.Basic
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.KWise
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.Tabulation
 public import CslibFrontier.Probability.KWiseIndependent.DoubleTabulation
+import CslibFrontier.Computability.WordRAM.Randomized.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Tactic.Fits
+import CslibFrontier.Tactic.NatLog
+import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Self-Contained Word-RAM Double Tabulation and High-Independence Hashing (`[Thorup2013]`)
@@ -110,6 +114,7 @@ namespace Cslib.DataStructure.HashFamily.WordRAM.DoubleTabulation
 
 open Cslib.WordRAM Cslib.Probability
 open Cslib.DataStructure Cslib.DataStructure.WordRAM.Randomized
+open Cslib.DataStructure.SeedCoupled (LatentState)
 open Cslib.WordRAM.ExactLog
 open scoped ENNReal BigOperators
 
@@ -140,6 +145,8 @@ theorem topWords_add_botWords (c d b : ℕ) :
 /-- Memory address `base + c * d * 2 ^ b + j.val * 2 ^ b + y.val` of bottom-table entry `T₂ j y`. -/
 @[expose] def botAddr (base c d b : ℕ) (j : Fin d) (y : Fin (2 ^ b)) : ℕ :=
   base + c * d * 2 ^ b + j.val * 2 ^ b + y.val
+
+attribute [local wram_arith] topWords botWords space topAddr botAddr
 
 theorem topAddr_lt_base_add_topWords (base c d b : ℕ) (i : Fin c) (j : Fin d) (ch : Fin (2 ^ b)) :
     topAddr base c b i j ch < base + topWords c d b := by
@@ -223,17 +230,17 @@ theorem val_topIndexEquiv (c d b : ℕ) (i : Fin c) (j : Fin d) (ch : Fin (2 ^ b
 theorem extractTop_apply (base c d b : ℕ) (mem : ℕ → ℕ)
     (i : Fin c) (j : Fin d) (ch : Fin (2 ^ b)) :
     extractTop base c d b mem i j ch =
-      Tabulation.extractWord b (mem (topAddr base c b i j ch)) := by
-  change Tabulation.extractWord b (mem (base + (topIndexEquiv c d b (i, j, ch)).val)) =
-    Tabulation.extractWord b (mem (topAddr base c b i j ch))
+      Cslib.WordRAM.wordOfNat b (mem (topAddr base c b i j ch)) := by
+  change Cslib.WordRAM.wordOfNat b (mem (base + (topIndexEquiv c d b (i, j, ch)).val)) =
+    Cslib.WordRAM.wordOfNat b (mem (topAddr base c b i j ch))
   rw [val_topIndexEquiv, topAddr, Nat.add_assoc]
 
 theorem extractBot_apply (base c d b M : ℕ) (mem : ℕ → ℕ)
     (j : Fin d) (y : Fin (2 ^ b)) :
     extractBot base c d b M mem j y =
-      Tabulation.extractWord M (mem (botAddr base c d b j y)) := by
-  change Tabulation.extractWord M (mem ((base + c * d * 2 ^ b) + (finProdFinEquiv (j, y)).val)) =
-    Tabulation.extractWord M (mem (botAddr base c d b j y))
+      Cslib.WordRAM.wordOfNat M (mem (botAddr base c d b j y)) := by
+  change Cslib.WordRAM.wordOfNat M (mem ((base + c * d * 2 ^ b) + (finProdFinEquiv (j, y)).val)) =
+    Cslib.WordRAM.wordOfNat M (mem (botAddr base c d b j y))
   rw [finProdFinEquiv_apply_val, botAddr]
   congr 2
   ring
@@ -250,10 +257,10 @@ theorem extractSeed_eq_of_seedRep {base c d b M : ℕ}
   congr 1
   · funext i j ch
     ext
-    rw [extractTop_apply, h1 i j ch, Tabulation.extractWord_val_of_lt (T₁ i j ch).isLt]
+    rw [extractTop_apply, h1 i j ch, Cslib.WordRAM.wordOfNat_val_of_lt (T₁ i j ch).isLt]
   · funext j y
     ext
-    rw [extractBot_apply, h2 j y, Tabulation.extractWord_val_of_lt (T₂ j y).isLt]
+    rw [extractBot_apply, h2 j y, Cslib.WordRAM.wordOfNat_val_of_lt (T₂ j y).isLt]
 
 theorem SeedRep.congr_mem {base c d b M : ℕ}
     {θ : DoubleTabTopSeed c d b × DoubleTabBotSeed d b M} {mem mem' : ℕ → ℕ}
@@ -263,11 +270,11 @@ theorem SeedRep.congr_mem {base c d b M : ℕ}
   have hsp := topWords_add_botWords c d b
   refine ⟨fun i j ch => ?_, fun j y => ?_⟩
   · have hlt := topAddr_lt_base_add_topWords base c d b i j ch
-    have hge : base ≤ topAddr base c b i j ch := by dsimp only [topAddr]; omega
-    rw [heq _ hge (by dsimp only [topWords, botWords] at hsp hlt; omega)]
+    have hge : base ≤ topAddr base c b i j ch := by wram_omega
+    rw [heq _ hge (by wram_omega)]
     exact hrep.1 i j ch
   · have hlt := botAddr_lt_base_add_space base c d b j y
-    have hge : base ≤ botAddr base c d b j y := by dsimp only [botAddr]; omega
+    have hge : base ≤ botAddr base c d b j y := by wram_omega
     rw [heq _ hge hlt]
     exact hrep.2 j y
 
@@ -280,12 +287,12 @@ theorem extractSeed_congr_mem {base c d b M : ℕ} {mem mem' : ℕ → ℕ}
   · funext i j ch
     rw [extractTop_apply, extractTop_apply]
     have hlt := topAddr_lt_base_add_topWords base c d b i j ch
-    have hge : base ≤ topAddr base c b i j ch := by dsimp only [topAddr]; omega
-    rw [heq _ hge (by dsimp only [topWords, botWords] at hsp hlt; omega)]
+    have hge : base ≤ topAddr base c b i j ch := by wram_omega
+    rw [heq _ hge (by wram_omega)]
   · funext j y
     rw [extractBot_apply, extractBot_apply]
     have hlt := botAddr_lt_base_add_space base c d b j y
-    have hge : base ≤ botAddr base c d b j y := by dsimp only [botAddr]; omega
+    have hge : base ≤ botAddr base c d b j y := by wram_omega
     rw [heq _ hge hlt]
 
 /-! ## Section 2: Register layout and randomized seed resampling (`resampleCode`) -/
@@ -387,23 +394,6 @@ theorem injective_fillMap12 : Function.Injective fillMap12 := by
   let z2 ← Tabulation.randFillComp M (base + c * d * 2 ^ b) (d * 2 ^ b) (x2.comap fillMap12)
   pure (z2.1.extend fillMap12 x2, 5 + (z1.2 + (4 + z2.2)))
 
-private theorem resampleSetup1Code_exec {w base c d b : ℕ} {x : Data 12}
-    (hbase : x.regs 0 = base)
-    (hfit_top : Fits w (base + c * d * 2 ^ b))
-    (hfit_mask_b : Fits w (2 ^ b - 1))
-    (hfit_1 : Fits w 1) :
-    Exec w (resampleSetup1Code c d b) x (resampleSetup1Data base c d b x) 5 := by
-  unfold resampleSetup1Code resampleSetup1Data
-  wram_exec [hbase]
-
-private theorem resampleSetup2Code_exec {w base c d b M : ℕ} {x : Data 12}
-    (h4 : x.regs 4 = base + c * d * 2 ^ b)
-    (hfit_end : Fits w (base + c * d * 2 ^ b + d * 2 ^ b))
-    (hfit_mask_M : Fits w (2 ^ M - 1)) :
-    Exec w (resampleSetup2Code d b M) x (resampleSetup2Data base c d b M x) 4 := by
-  unfold resampleSetup2Code resampleSetup2Data
-  wram_exec [h4]
-
 /-- **Exact `ExecRand` execution of `resampleCode c d b M`**. -/
 theorem resampleCode_execRand {w base c d b M : ℕ} {x : Data 12}
     (hbase : x.regs 0 = base)
@@ -413,74 +403,36 @@ theorem resampleCode_execRand {w base c d b M : ℕ} {x : Data 12}
     (hfit_1 : Fits w 1) :
     ExecRand w (resampleCode c d b M) x (resampleComp base c d b M x) := by
   have hsp := topWords_add_botWords c d b
-  have hfit_end : Fits w (base + c * d * 2 ^ b + d * 2 ^ b) :=
-    hfit_space.of_le (by dsimp only [topWords, botWords] at hsp; omega)
+  have hfit_end : Fits w (base + c * d * 2 ^ b + d * 2 ^ b) := by wram_omega
   have hfit_top : Fits w (base + c * d * 2 ^ b) := by fits
-  set x1 := resampleSetup1Data base c d b x
-  have h1 := (resampleSetup1Code_exec hbase hfit_top hfit_mask_b hfit_1).execRand
-  have hloop1_inner := Tabulation.randFillLoop_execRand (w := w) (bits := b) (arrBase := base)
-    (c * d * 2 ^ b) (x := x1.comap fillMap12)
-    (by simp +decide [x1, resampleSetup1Data, fillMap12, Data.comap])
-    (by simp +decide [x1, resampleSetup1Data, fillMap12, Data.comap])
-    (by simp +decide [x1, resampleSetup1Data, fillMap12, Data.comap])
-    (by simp +decide [x1, resampleSetup1Data, fillMap12, Data.comap])
-    hfit_top hfit_mask_b
-  have hloop1 := hloop1_inner.rename injective_fillMap12
-  have hrest : ∀ z1 ∈ (Tabulation.randFillComp b base (c * d * 2 ^ b)
-      (x1.comap fillMap12)).support,
-      ExecRand w (.seq (resampleSetup2Code d b M) (Tabulation.randFillLoop.rename fillMap12))
-        (z1.1.extend fillMap12 x1) (do
-          let x2 := resampleSetup2Data base c d b M (z1.1.extend fillMap12 x1)
-          let z2 ← Tabulation.randFillComp M (base + c * d * 2 ^ b) (d * 2 ^ b) (x2.comap fillMap12)
-          pure (z2.1.extend fillMap12 x2, 4 + z2.2)) := by
-    intro z1 hz1
+  have hfit_bot : Fits w (d * 2 ^ b) := by fits
+  unfold resampleCode resampleSetup1Code resampleSetup2Code
+  wram_rand_exec [hbase]
+  wram_rand_call (Tabulation.randFillLoop_execRand (bits := b) (arrBase := base)
+    (c * d * 2 ^ b) (by simp +decide [fillMap12, Data.comap])
+    (by simp +decide [fillMap12, Data.comap]) (by simp +decide [fillMap12, Data.comap])
+    (by simp +decide [fillMap12, Data.comap]) hfit_top hfit_mask_b)
+    renamed injective_fillMap12 with y1 n1 hz1
+  · set x1 := ((((x.set 3 base).set 4 (c * d * 2 ^ b)).set 4
+      (base + c * d * 2 ^ b)).set 5 (2 ^ b - 1)).set 6 1
     obtain ⟨_, _, hend1, _, hone1, _, _, _⟩ := Tabulation.mem_support_randFillComp hz1
-    set y1 := z1.1.extend fillMap12 x1
-    have hy1_4 : y1.regs 4 = base + c * d * 2 ^ b := by
-      change (y1.comap fillMap12).regs Tabulation.regEnd = base + c * d * 2 ^ b
+    have hy1_4 : (y1.extend fillMap12 x1).regs 4 = base + c * d * 2 ^ b := by
+      change ((y1.extend fillMap12 x1).comap fillMap12).regs Tabulation.regEnd = _
       rw [Data.comap_extend injective_fillMap12, hend1]
-      simp +decide [x1, resampleSetup1Data, fillMap12, Data.comap]
-    have hy1_6 : y1.regs 6 = 1 := by
-      change (y1.comap fillMap12).regs Tabulation.regOne = 1
+      simp +decide [x1, fillMap12, Data.comap]
+    have hy1_6 : (y1.extend fillMap12 x1).regs 6 = 1 := by
+      change ((y1.extend fillMap12 x1).comap fillMap12).regs Tabulation.regOne = 1
       rw [Data.comap_extend injective_fillMap12, hone1]
-      simp +decide [x1, resampleSetup1Data, fillMap12, Data.comap]
-    set x2 := resampleSetup2Data base c d b M y1
-    have h2 := (resampleSetup2Code_exec hy1_4 hfit_end hfit_mask_M).execRand
-    have hloop2_inner := Tabulation.randFillLoop_execRand (w := w) (bits := M)
-      (arrBase := base + c * d * 2 ^ b) (d * 2 ^ b) (x := x2.comap fillMap12)
-      (by simp +decide [x2, resampleSetup2Data, fillMap12, Data.comap])
-      (by simp +decide [x2, resampleSetup2Data, fillMap12, Data.comap])
-      (by simp +decide [x2, resampleSetup2Data, fillMap12, Data.comap])
-      (by simp +decide [x2, resampleSetup2Data, fillMap12, Data.comap, hy1_6])
-      hfit_end hfit_mask_M
-    have hloop2 := hloop2_inner.rename injective_fillMap12
-    have hseq2 := ExecRand.seq
-      (m₂ := fun z : Data 12 =>
-        (fun z2 : Data 6 × ℕ => (z2.1.extend fillMap12 z, z2.2)) <$>
-          Tabulation.randFillComp M (base + c * d * 2 ^ b) (d * 2 ^ b) (z.comap fillMap12))
-      h2 (fun z hz => by
-        cases OracleComp.eq_of_mem_supportWith_pure hz
-        exact hloop2)
-    simpa only [bind_assoc, pure_bind, map_eq_bind_pure_comp, Function.comp_def] using hseq2
-  have hseq12 := ExecRand.seq
-    (m₂ := fun z : Data 12 => do
-      let x2 := resampleSetup2Data base c d b M z
-      let z2 ← Tabulation.randFillComp M (base + c * d * 2 ^ b) (d * 2 ^ b) (x2.comap fillMap12)
-      pure (z2.1.extend fillMap12 x2, 4 + z2.2))
-    hloop1 (fun z hz => by
-      obtain ⟨z1, hz1, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hz
-      exact hrest z1 hz1)
-  have hall := ExecRand.seq
-    (m₂ := fun z : Data 12 => do
-      let z1 ← Tabulation.randFillComp b base (c * d * 2 ^ b) (z.comap fillMap12)
-      let x2 := resampleSetup2Data base c d b M (z1.1.extend fillMap12 z)
-      let z2 ← Tabulation.randFillComp M (base + c * d * 2 ^ b) (d * 2 ^ b) (x2.comap fillMap12)
-      pure (z2.1.extend fillMap12 x2, z1.2 + (4 + z2.2)))
-    h1 (fun z hz => by
-      cases OracleComp.eq_of_mem_supportWith_pure hz
-      simpa only [bind_assoc, pure_bind, map_eq_bind_pure_comp, Function.comp_def] using hseq12)
-  simpa only [resampleCode, resampleComp, bind_assoc, pure_bind, map_eq_bind_pure_comp,
-    Function.comp_def] using hall
+      simp +decide [x1, fillMap12, Data.comap]
+    wram_rand_exec [hy1_4]
+    wram_rand_call (Tabulation.randFillLoop_execRand (bits := M)
+      (arrBase := base + c * d * 2 ^ b) (d * 2 ^ b)
+      (by simp +decide [fillMap12, Data.comap]) (by simp +decide [fillMap12, Data.comap])
+      (by simp +decide [fillMap12, Data.comap]) (by simp +decide [fillMap12, Data.comap, hy1_6])
+      hfit_end hfit_mask_M) renamed injective_fillMap12
+  · simp only [resampleComp, resampleSetup1Data, resampleSetup2Data, ← bind_pure_comp,
+      bind_assoc, pure_bind]
+    congr 1; funext z1; congr 1; funext z2; congr 2; omega
 
 /-- Pathwise postcondition of `resampleComp`: executes in `resampleSteps c d b` instructions,
 preserves `reg 0 = base`, establishes `SeedRep base c d b M (extractSeed base c d b M z.1.mem)`,
@@ -494,9 +446,7 @@ theorem mem_support_resampleComp {base c d b M : ℕ} {x : Data 12}
     z.2 = resampleSteps c d b := by
   have hsp := topWords_add_botWords c d b
   dsimp only [resampleComp] at hz
-  obtain ⟨z1, hz1, hrest⟩ := OracleComp.mem_supportWith_bind_iff.mp hz
-  obtain ⟨z2, hz2, hpure⟩ := OracleComp.mem_supportWith_bind_iff.mp hrest
-  cases OracleComp.eq_of_mem_supportWith_pure hpure
+  supp_cases hz with ⟨z1, hz1, z2, hz2, rfl⟩
   obtain ⟨hsteps1, _, _, _, _, hextra1, hlt1, hframe1⟩ := Tabulation.mem_support_randFillComp hz1
   obtain ⟨hsteps2, _, _, _, _, hextra2, hlt2, hframe2⟩ := Tabulation.mem_support_randFillComp hz2
   set x1 := resampleSetup1Data base c d b x
@@ -517,9 +467,7 @@ theorem mem_support_resampleComp {base c d b M : ℕ} {x : Data 12}
   refine ⟨hy2_0, ⟨?_, ?_⟩, ?_, ?_⟩
   · intro i j ch
     have hidx_lt : (j.val * c + i.val) * 2 ^ b + ch.val < c * d * 2 ^ b := by
-      have h := topAddr_lt_base_add_topWords base c d b i j ch
-      dsimp only [topAddr, topWords] at h
-      omega
+      wram_omega [topAddr_lt_base_add_topWords base c d b i j ch]
     have hm_eq : z2.1.mem (topAddr base c b i j ch) = z1.1.mem (topAddr base c b i j ch) := by
       dsimp only [topAddr]
       rw [Nat.add_assoc]
@@ -529,7 +477,7 @@ theorem mem_support_resampleComp {base c d b M : ℕ} {x : Data 12}
       rw [Nat.add_assoc]
       exact hlt1 _ hidx_lt
     change z2.1.mem (topAddr base c b i j ch) = (extractTop base c d b z2.1.mem i j ch).val
-    rw [extractTop_apply, hm_eq, Tabulation.extractWord_val_of_lt hlt_val]
+    rw [extractTop_apply, hm_eq, Cslib.WordRAM.wordOfNat_val_of_lt hlt_val]
   · intro j y
     have hidx_lt : j.val * 2 ^ b + y.val < d * 2 ^ b := by
       calc j.val * 2 ^ b + y.val < j.val * 2 ^ b + 2 ^ b := Nat.add_lt_add_left y.isLt _
@@ -540,14 +488,10 @@ theorem mem_support_resampleComp {base c d b M : ℕ} {x : Data 12}
       rw [Nat.add_assoc (base + c * d * 2 ^ b)]
       exact hlt2 _ hidx_lt
     change z2.1.mem (botAddr base c d b j y) = (extractBot base c d b M z2.1.mem j y).val
-    rw [extractBot_apply, Tabulation.extractWord_val_of_lt hlt_val]
+    rw [extractBot_apply, Cslib.WordRAM.wordOfNat_val_of_lt hlt_val]
   · intro a ha
-    have ha2 : a < base + c * d * 2 ^ b ∨ base + c * d * 2 ^ b + d * 2 ^ b ≤ a := by
-      dsimp only [topWords, botWords] at hsp
-      omega
-    have ha1 : a < base ∨ base + c * d * 2 ^ b ≤ a := by
-      dsimp only [topWords, botWords] at hsp
-      omega
+    have ha2 : a < base + c * d * 2 ^ b ∨ base + c * d * 2 ^ b + d * 2 ^ b ≤ a := by wram_omega
+    have ha1 : a < base ∨ base + c * d * 2 ^ b ≤ a := by wram_omega
     change z2.1.mem a = x.mem a
     rw [hframe2 a ha2]
     exact hframe1 a ha1
@@ -589,16 +533,12 @@ theorem map_extractSeed_eval_resampleComp (base c d b M : ℕ) (x : Data 12) :
         (fun z2 : Data 6 × ℕ => (z2.1.extend fillMap12 x2, 5 + (z1.2 + (4 + z2.2)))) <$> m2 :=
       bind_pure_comp _ _
     rw [hd, ProbComp.eval_map, PMF.map_comp]
-    have hcongr :
-        m2.eval.map
-          ((fun z : Data 12 × ℕ => extractSeed base c d b M z.1.mem) ∘
-            fun z2 : Data 6 × ℕ => (z2.1.extend fillMap12 x2, 5 + (z1.2 + (4 + z2.2)))) =
-        m2.eval.map
-          ((fun T₂ => (extractTop base c d b z1.1.mem, T₂)) ∘
-            botSliceEquiv d b M ∘
-            fun z2 : Data 6 × ℕ =>
-              Tabulation.extractSlice (base + c * d * 2 ^ b) M (d * 2 ^ b) z2.1.mem) := by
-      refine Cslib.Probability.PMF.map_congr_on_support _ _ _ fun z2 hz2 => ?_
+    trans m2.eval.map
+      ((fun T₂ => (extractTop base c d b z1.1.mem, T₂)) ∘
+        botSliceEquiv d b M ∘
+        fun z2 : Data 6 × ℕ =>
+          Tabulation.extractSlice (base + c * d * 2 ^ b) M (d * 2 ^ b) z2.1.mem)
+    · refine Cslib.Probability.PMF.map_congr_on_support _ _ _ fun z2 hz2 => ?_
       rw [ProbComp.support_eval] at hz2
       obtain ⟨_, _, _, _, _, _, _, hframe2⟩ := Tabulation.mem_support_randFillComp hz2
       have htop_eq : extractTop base c d b z2.1.mem = extractTop base c d b z1.1.mem := by
@@ -610,36 +550,15 @@ theorem map_extractSeed_eval_resampleComp (base c d b M : ℕ) (x : Data 12) :
         rfl
       dsimp only [Function.comp_apply, extractSeed, extractBot, Data.extend]
       rw [htop_eq]
-    rw [hcongr, ← PMF.map_comp, ← PMF.map_comp, Tabulation.map_extractSlice_eval_randFillComp,
-      PMF.uniformOfFintype_map_equiv]
+    · rw [← PMF.map_comp, ← PMF.map_comp, Tabulation.map_extractSlice_eval_randFillComp,
+        PMF.uniformOfFintype_map_equiv]
   dsimp only [resampleComp]
-  rw [ProbComp.eval_bind, PMF.map_bind]
-  have hbind : m1.eval.bind
-      (fun z1 =>
-        (let x2 := resampleSetup2Data base c d b M (z1.1.extend fillMap12 x1)
-         (do
-           let z2 ←
-             Tabulation.randFillComp M (base + c * d * 2 ^ b) (d * 2 ^ b) (x2.comap fillMap12)
-           pure (z2.1.extend fillMap12 x2, 5 + (z1.2 + (4 + z2.2)))).eval).map
-          (fun z : Data 12 × ℕ => extractSeed base c d b M z.1.mem)) =
-      m1.eval.bind
-        (fun z1 =>
-          (PMF.uniformOfFintype (DoubleTabBotSeed d b M)).map
-            (fun T₂ => (extractTop base c d b z1.1.mem, T₂))) := by
-    congr 1
-    funext z1
-    exact hinner z1
-  rw [hbind]
-  have hmap_bind :
-      m1.eval.bind
-        (fun z1 =>
-          (PMF.uniformOfFintype (DoubleTabBotSeed d b M)).map
-            (fun T₂ => (extractTop base c d b z1.1.mem, T₂))) =
-      (m1.eval.map (fun z1 => extractTop base c d b z1.1.mem)).bind
-        (fun T₁ => (PMF.uniformOfFintype (DoubleTabBotSeed d b M)).map (T₁, ·)) := by
-    rw [PMF.bind_map]
+  rw [ProbComp.eval_bind, PMF.map_bind, congrArg m1.eval.bind (funext hinner)]
+  trans (m1.eval.map fun z1 => extractTop base c d b z1.1.mem).bind
+    fun T₁ => (PMF.uniformOfFintype (DoubleTabBotSeed d b M)).map (T₁, ·)
+  · rw [PMF.bind_map]
     rfl
-  rw [hmap_bind, hm1_unif, PMF.uniformOfFintype_prod]
+  · rw [hm1_unif, PMF.uniformOfFintype_prod]
 
 /-! ## Section 3: Register-by-register deterministic query evaluation (`evalCode`) -/
 
@@ -769,8 +688,7 @@ private theorem evalSetupCode_exec {w base c d b : ℕ} {x : Data 12}
     (hfit_pow_b : Fits w (2 ^ b)) :
     Exec w (evalSetupCode c d b) x (evalSetupData base c d b x) 8 := by
   have hsp := topWords_add_botWords c d b
-  have hfit_end : Fits w (base + c * d * 2 ^ b + d * 2 ^ b) :=
-    hfit_space.of_le (by dsimp only [topWords, botWords] at hsp; omega)
+  have hfit_end : Fits w (base + c * d * 2 ^ b + d * 2 ^ b) := by wram_omega
   unfold evalSetupCode evalSetupData
   wram_exec [hbase]
 
@@ -853,19 +771,14 @@ private theorem innerLoop_exec {w base c d b U r2 r4 r5 : ℕ} {x_init : Data 12
         _ ≤ base + (d * c) * 2 ^ b := Nat.add_le_add_left (Nat.mul_le_mul_right _ h1) base
         _ ≤ base + (c + 1) * d * 2 ^ b :=
           Nat.add_le_add_left (Nat.mul_le_mul_right _ hdc_le) base
-    have hfit_rem : Fits w rem :=
-      hfit_space.of_le (by
-        have hd_pos : 1 ≤ d := by have := j.isLt; omega
-        have hb_pos : 1 ≤ 2 ^ b := Nat.one_le_two_pow
-        have hc_le : c ≤ (c + 1) * d * 2 ^ b :=
-          calc c ≤ c + 1 := Nat.le_succ c
-            _ ≤ (c + 1) * d := Nat.le_mul_of_pos_right _ hd_pos
-            _ ≤ (c + 1) * d * 2 ^ b := Nat.le_mul_of_pos_right _ hb_pos
-        dsimp only [space]
-        omega)
+    have hfit_rem : Fits w rem := by
+      have hc_le : c ≤ (c + 1) * d * 2 ^ b :=
+        ((Nat.le_succ c).trans (Nat.le_mul_of_pos_right _ (by have := j.isLt; omega))).trans
+          (Nat.le_mul_of_pos_right _ Nat.one_le_two_pow)
+      dsimp only [space] at hfit_space
+      fits
     refine WP.Exact.exists_exec (WP.Exact.loop_iter hc ?_)
-    unfold innerBody
-    wram_exec [h3, h6, h7, h8, h10, hch_eq, hmem_at, hxor_eq, hshift_eq,
+    wram_exec [innerBody, h3, h6, h7, h8, h10, hch_eq, hmem_at, hxor_eq, hshift_eq,
       show base + (j.val * c + i) * 2 ^ b + ch.val = topAddr base c b ⟨i, hi_lt⟩ j ch from rfl]
     wram_call (ih (i + 1) _ (by omega) (by exact hmem) (by wram_simp [h0]) (by wram_simp [h1])
       (by wram_simp [h2]) (by wram_simp; ring) (by wram_simp [h4]) (by wram_simp [h5])
@@ -914,16 +827,12 @@ private theorem outerLoop_exec {w base c d b U M : ℕ} {x_init : Data 12}
     have hpow_pos : 0 < 2 ^ b := Nat.two_pow_pos b
     have hlt_mul : j * 2 ^ b < d * 2 ^ b := Nat.mul_lt_mul_of_pos_right hj_lt hpow_pos
     have hc : (Cond.lt 4 5).Holds x := by simp [Cond.Holds, h4, h5, hlt_mul]
-    have hfit_c : Fits w c :=
-      hfit_space.of_le (by
-        have hd_pos : 1 ≤ d := by omega
-        have hb_pos : 1 ≤ 2 ^ b := Nat.one_le_two_pow
-        have hc_le : c ≤ (c + 1) * d * 2 ^ b :=
-          calc c ≤ c + 1 := Nat.le_succ c
-            _ ≤ (c + 1) * d := Nat.le_mul_of_pos_right _ hd_pos
-            _ ≤ (c + 1) * d * 2 ^ b := Nat.le_mul_of_pos_right _ hb_pos
-        dsimp only [space]
-        omega)
+    have hfit_c : Fits w c := by
+      have hc_le : c ≤ (c + 1) * d * 2 ^ b :=
+        ((Nat.le_succ c).trans (Nat.le_mul_of_pos_right _ (by omega))).trans
+          (Nat.le_mul_of_pos_right _ Nat.one_le_two_pow)
+      dsimp only [space] at hfit_space
+      fits
     obtain ⟨yj, hyj⟩ : ∃ v, simpleTabTuple T₁ (charDigits c b u) ⟨j, hj_lt⟩ = v := ⟨_, rfl⟩
     have hmem_bot : x_init.mem (botAddr base c d b ⟨j, hj_lt⟩ yj) = (T₂ ⟨j, hj_lt⟩ yj).val :=
       hbot ⟨j, hj_lt⟩ yj
@@ -940,8 +849,7 @@ private theorem outerLoop_exec {w base c d b U M : ℕ} {x_init : Data 12}
             Nat.add_le_add_left (Nat.mul_le_mul_right _ hj_succ) _
         _ = base + (c + 1) * d * 2 ^ b := by ring
     refine WP.Exact.exists_exec (WP.Exact.loop_iter hc ?_)
-    unfold outerBody
-    wram_exec [h1]
+    wram_exec [outerBody, h1]
     wram_call (innerLoop_exec (r2 := (outerPrefixXor T₁ T₂ u j (by omega)).val)
       (r4 := base + c * d * 2 ^ b + j * 2 ^ b) (r5 := base + c * d * 2 ^ b + d * 2 ^ b)
       htop u ⟨j, hj_lt⟩ hfit_space hfit_pow_b hfit_u c 0 _ (by omega) (by exact hmem)
@@ -1050,9 +958,7 @@ over `Basis.exact` with `0` initialization parameters. -/
   evalCode := evalCode c d b
   evalSteps := evalSteps c d
   initTable_exec {x} _ hbase _ _ := by
-    refine ⟨x.set 0 (x.regs 0),
-      (Exec.copy (B := .exact) (w := w) (d := 0) (s := 0) (x := x)).within,
-      by simp [hbase], trivial, Modifies.refl _ _⟩
+    exact ⟨x, ExecWithin.copy_self, by simp [hbase], trivial, Modifies.refl _ _⟩
   resample_exec {x} _ hbase _ := by
     refine Impl.resample_exec_of_execRand
       (base := base) (space := space c d b) (baseReg := 0)
@@ -1108,24 +1014,18 @@ theorem doubleTabFailureProb_eight_mul_le {c b k : ℕ} (hc : 1 ≤ c)
         ((2 ^ (6 * b) : ℕ) : ℝ≥0∞) := by
   dsimp only [doubleTabFailureProb]
   rw [sdiff_doubleTabGoodTop]
-  have hcard := card_not_isKUnique_eight_mul_le hc hbound
   have hcast : ((2 ^ (6 * b) : ℕ) : ℝ≥0∞) *
       (((Finset.univ.filter fun T₁ : DoubleTabTopSeed c (8 * c) b =>
         ¬ IsKUnique k (simpleTabTuple T₁)).card : ℕ) : ℝ≥0∞) ≤
       ((2 * (doubleTabCodeBound c (8 * c) 4 k) ^ 2 : ℕ) : ℝ≥0∞) *
         (Fintype.card (DoubleTabTopSeed c (8 * c) b) : ℝ≥0∞) := by
-    exact_mod_cast hcard
-  have hN_ne_zero : (Fintype.card (DoubleTabTopSeed c (8 * c) b) : ℝ≥0∞) ≠ 0 :=
-    Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  have hN_ne_top : (Fintype.card (DoubleTabTopSeed c (8 * c) b) : ℝ≥0∞) ≠ ⊤ :=
-    ENNReal.natCast_ne_top _
-  have hW_ne_zero : ((2 ^ (6 * b) : ℕ) : ℝ≥0∞) ≠ 0 :=
-    Nat.cast_ne_zero.mpr (Nat.pos_iff_ne_zero.mp (Nat.two_pow_pos (6 * b)))
-  have hW_ne_top : ((2 ^ (6 * b) : ℕ) : ℝ≥0∞) ≠ ⊤ :=
-    ENNReal.natCast_ne_top _
-  rw [ENNReal.div_le_iff_le_mul (Or.inl hN_ne_zero) (Or.inl hN_ne_top),
+    exact_mod_cast card_not_isKUnique_eight_mul_le hc hbound
+  rw [ENNReal.div_le_iff_le_mul (Or.inl (Nat.cast_ne_zero.mpr Fintype.card_ne_zero))
+      (Or.inl (ENNReal.natCast_ne_top _)),
     div_eq_mul_inv, mul_right_comm, ← div_eq_mul_inv,
-    ENNReal.le_div_iff_mul_le (Or.inl hW_ne_zero) (Or.inl hW_ne_top),
+    ENNReal.le_div_iff_mul_le
+      (Or.inl (Nat.cast_ne_zero.mpr (Nat.two_pow_pos (6 * b)).ne'))
+      (Or.inl (ENNReal.natCast_ne_top _)),
     mul_comm]
   exact hcast
 
@@ -1176,61 +1076,45 @@ abbrev provableD (c_exp : ℕ) : ℕ :=
 abbrev provableB (n_max : ℕ) : ℕ :=
   (1 + Nat.clog 2 (max n_max 4)) / 2
 
-theorem one_le_provableC (c_exp : ℕ) : 1 ≤ provableC c_exp := by
-  dsimp only [provableC]
-  omega
+attribute [local wram_arith] provableC provableD provableB
+
+theorem one_le_provableC (c_exp : ℕ) : 1 ≤ provableC c_exp := by wram_omega
 
 theorem one_le_provableB (n_max : ℕ) : 1 ≤ provableB n_max := by
-  dsimp only [provableB]
-  have h2 : 2 = Nat.clog 2 4 := by decide
-  have hclog : 2 ≤ Nat.clog 2 (max n_max 4) := by
-    rw [h2]
-    exact Nat.clog_mono_right 2 (le_max_right n_max 4)
-  omega
+  have hclog : 2 ≤ Nat.clog 2 (max n_max 4) := by nat_log
+  wram_omega
 
 /-- `2 ^ provableB n_max ≤ 4 * max n_max 4` for every `n_max : ℕ`. -/
 theorem two_pow_provableB_le (n_max : ℕ) : 2 ^ provableB n_max ≤ 4 * max n_max 4 := by
   have hb_le : provableB n_max ≤ Nat.log 2 (max n_max 4) + 2 := by
-    dsimp only [provableB]
-    have hclog : Nat.clog 2 (max n_max 4) ≤ Nat.log 2 (max n_max 4) + 1 :=
-      Nat.clog_le_of_le_pow (le_of_lt (Nat.lt_pow_succ_log_self (by decide) _))
-    omega
-  calc 2 ^ provableB n_max
-      ≤ 2 ^ (Nat.log 2 (max n_max 4) + 2) := Nat.pow_le_pow_right (by decide) hb_le
-    _ = 4 * 2 ^ Nat.log 2 (max n_max 4) := by ring
-    _ ≤ 4 * max n_max 4 := Nat.mul_le_mul_left 4 (Nat.pow_log_le_self 2 (by omega))
+    have : Nat.clog 2 (max n_max 4) ≤ Nat.log 2 (max n_max 4) + 1 := by nat_log
+    wram_omega
+  nat_log
 
 /-- The `2 ^ provableB n_max` cells of one character table fit in the whole Double Tabulation
 footprint `space (provableC c_exp) (provableD c_exp) (provableB n_max)`. -/
 theorem two_pow_provableB_le_space (c_exp n_max : ℕ) :
     2 ^ provableB n_max ≤ space (provableC c_exp) (provableD c_exp) (provableB n_max) := by
   have hc : 1 ≤ provableC c_exp := one_le_provableC c_exp
-  have hd : 1 ≤ provableD c_exp := by dsimp only [provableD]; omega
+  have hd : 1 ≤ provableD c_exp := by wram_omega
   have hle : 1 * 2 ^ provableB n_max ≤
       ((provableC c_exp + 1) * provableD c_exp) * 2 ^ provableB n_max :=
     Nat.mul_le_mul_right _ (by nlinarith)
-  dsimp only [space]
-  omega
+  wram_omega
 
 /-- Whenever `U ≤ max n_max 4 ^ c_exp`, `U ≤ 2 ^ (provableC c_exp * provableB n_max)`. -/
 theorem le_two_pow_provableC_mul_provableB {c_exp n_max U : ℕ}
     (hU : U ≤ max n_max 4 ^ c_exp) :
     U ≤ 2 ^ (provableC c_exp * provableB n_max) := by
-  have hclog_le : Nat.clog 2 (max n_max 4) ≤ 2 * provableB n_max := by
-    dsimp only [provableB]
-    omega
-  have hn_le : max n_max 4 ≤ 2 ^ (2 * provableB n_max) :=
-    (Nat.le_pow_clog (by decide) (max n_max 4)).trans (Nat.pow_le_pow_right (by decide) hclog_le)
-  calc U ≤ max n_max 4 ^ c_exp := hU
-    _ ≤ max n_max 4 ^ max c_exp 1 :=
-      Nat.pow_le_pow_right (by omega) (le_max_left c_exp 1)
-    _ ≤ (2 ^ (2 * provableB n_max)) ^ max c_exp 1 :=
-      Nat.pow_le_pow_left hn_le (max c_exp 1)
-    _ = 2 ^ (provableC c_exp * provableB n_max) := by
-      rw [← Nat.pow_mul]
-      congr 1
-      dsimp only [provableC]
-      ring
+  have hclog_le : Nat.clog 2 (max n_max 4) ≤ 2 * provableB n_max := by wram_omega
+  have hU' : U ≤ max n_max 4 ^ max c_exp 1 := hU.trans (by nat_log)
+  have hmul : max c_exp 1 * Nat.clog 2 (max n_max 4) ≤ max c_exp 1 * (2 * provableB n_max) :=
+    Nat.mul_le_mul_left _ hclog_le
+  have heq : provableC c_exp * provableB n_max = max c_exp 1 * (2 * provableB n_max) := by
+    dsimp only [provableC]
+    ring
+  rw [heq]
+  nat_log
 
 /-- Package `KWise` (`CslibFrontier/DataStructure/HashFamily/WordRAM/KWise.lean`) into an `Impl` on
 `Data 18` with `3` initialization parameters `![n_max, U, M]`. -/
@@ -1252,8 +1136,8 @@ theorem le_two_pow_provableC_mul_provableB {c_exp n_max U : ℕ}
   key_ne_base := by decide
   params_ne_base j := by fin_cases j <;> decide
   fits_space := hfit_space
-  fits_tag := hfit_U.of_le (by omega)
-  fits_key u := hfit_U.of_le (by have := u.isLt; omega)
+  fits_tag := by fits
+  fits_key u := by fits [u.isLt]
   addReg := Op.exactBin .add
   addReg_eval _ _ _ hfit := Data.put_of_fits hfit
   initTableCode := KWise.initTableCode k
@@ -1274,10 +1158,9 @@ theorem le_two_pow_provableC_mul_provableB {c_exp n_max U : ℕ}
   resample_exec {x} _ hbase htab := by
     have hfit_q := KWise.fits_two_pow_trinomialDeg hw
     have hpow : 0 < 2 ^ (2 * KWise.chunkBits n_max) := by positivity
-    have hfit_end : Fits w (base + 8 + k) :=
-      hfit_space.of_le (by
-        change base + 8 + k ≤ base + (8 + k + 2 ^ (2 * KWise.chunkBits n_max))
-        omega)
+    have hfit_end : Fits w (base + 8 + k) := by
+      dsimp only [KWise.space, KWise.spaceFromB] at hfit_space
+      fits
     refine Impl.resample_exec_of_execRand
       (fun m => KWise.extractSeeds base U M k m)
       (KWise.resampleCode_execRand htab hbase hfit_end hfit_q)
@@ -1301,6 +1184,69 @@ theorem le_two_pow_provableC_mul_provableB {c_exp n_max U : ℕ}
 
 theorem injective_cast12To18 : Function.Injective cast12To18 :=
   Fin.castLE_injective _
+
+private theorem impl18_resample_exec {w base c d b M : ℕ}
+    (hfit_space : Fits w (base + space c d b))
+    (hfit_pow_b : Fits w (2 ^ b)) (hfit_pow_M : Fits w (2 ^ M))
+    {x : Data 18} (hbase : x.regs 0 = base) :
+    ∃ ν : PMF (LatentState (DoubleTabTopSeed c d b × DoubleTabBotSeed d b M) (Data 18)),
+      ExecCodeDist w ((resampleCode c d b M).rename cast12To18) x
+        (ν.map LatentState.data) (resampleSteps c d b : ℝ≥0∞) ∧
+      ν.map LatentState.latent =
+        PMF.uniformOfFintype (DoubleTabTopSeed c d b × DoubleTabBotSeed d b M) ∧
+      ∀ p ∈ ν.support,
+        p.data.regs 0 = base ∧ True ∧ SeedRep base c d b M p.latent p.data.mem ∧
+        Modifies (Block.mk base (space c d b)).footprint x.mem p.data.mem := by
+  have hfit_mask_M : Fits w (2 ^ M - 1) := by fits
+  have hfit_1 : Fits w 1 := by fits
+  have hbase12 : (x.comap cast12To18).regs 0 = base := hbase
+  have hex18 := (resampleCode_execRand hbase12 hfit_space (by fits) hfit_mask_M hfit_1).rename
+    injective_cast12To18
+  have hunif18 :
+      (((fun z : Data 12 × ℕ => (z.1.extend cast12To18 x, z.2)) <$>
+          resampleComp base c d b M (x.comap cast12To18)).eval).map
+        (fun z => extractSeed base c d b M z.1.mem) =
+      PMF.uniformOfFintype (DoubleTabTopSeed c d b × DoubleTabBotSeed d b M) := by
+    rw [ProbComp.eval_map, PMF.map_comp]
+    exact map_extractSeed_eval_resampleComp base c d b M (x.comap cast12To18)
+  refine Impl.resample_exec_of_execRand
+    (base := base) (space := space c d b) (baseReg := 0)
+    (tableRep := fun _ => True) (seedRep := SeedRep base c d b M)
+    (resampleSteps := resampleSteps c d b)
+    (extractSeed base c d b M) hex18 hunif18 ?_
+  intro z hz
+  supp_cases hz with ⟨z12, hz12, rfl⟩
+  obtain ⟨hz0, hseed, hframe, hsteps⟩ := mem_support_resampleComp hbase12 hz12
+  have hreg0 : (z12.1.extend cast12To18 x).regs 0 = base := by
+    change ((z12.1.extend cast12To18 x).comap cast12To18).regs 0 = base
+    rw [Data.comap_extend injective_cast12To18]
+    exact hz0
+  refine ⟨hreg0, trivial, hseed, ?_, le_of_eq hsteps⟩
+  intro a ha
+  rw [Block.mem_footprint, Block.Owns, not_and_or, not_le, not_lt] at ha
+  exact hframe a ha
+
+private theorem impl18_eval_exec {w base c d b U M : ℕ}
+    (hfit_space : Fits w (base + space c d b))
+    (hfit_pow_b : Fits w (2 ^ b)) (hfit_pow_M : Fits w (2 ^ M))
+    (hfit_keys : ∀ u : Fin U, Fits w u.val)
+    (θ : DoubleTabTopSeed c d b × DoubleTabBotSeed d b M) (u : Fin U) {x : Data 18}
+    (hbase : x.regs 0 = base) (hkey : x.regs 1 = u.val)
+    (hseed : SeedRep base c d b M θ x.mem) :
+    ∃ y : Data 18,
+      ExecWithin w ((evalCode c d b).rename cast12To18) x y (evalSteps c d) ∧
+      y.mem = x.mem ∧ y.regs 0 = base ∧ y.regs 2 = (doubleTabHash c d b U M θ.1 θ.2 u).val := by
+  obtain ⟨y12, he12, hymem, hy0, _, hy2, _⟩ :=
+    evalCode_execWithin u (x := x.comap cast12To18) hbase hkey hseed
+      hfit_space hfit_pow_b hfit_pow_M (hfit_keys u)
+  refine ⟨y12.extend cast12To18 x, he12.rename injective_cast12To18, hymem, ?_, ?_⟩
+  · change ((y12.extend cast12To18 x).comap cast12To18).regs 0 = base
+    rw [Data.comap_extend injective_cast12To18]
+    exact hy0
+  · change ((y12.extend cast12To18 x).comap cast12To18).regs 2 =
+      (doubleTabHash c d b U M θ.1 θ.2 u).val
+    rw [Data.comap_extend injective_cast12To18]
+    exact hy2
 
 /-- Lift `impl` from `Data 12` to `Data 18` with `3` initialization parameters `params` so it
 shares the exact register signature of `kWiseImpl`. -/
@@ -1333,51 +1279,12 @@ shares the exact register signature of `kWiseImpl`. -/
   resampleSteps := resampleSteps c d b
   evalCode := (evalCode c d b).rename cast12To18
   evalSteps := evalSteps c d
-  initTable_exec {x} _ hbase _ _ := by
-    refine ⟨x.set 0 (x.regs 0),
-      (Exec.copy (B := .exact) (w := w) (d := 0) (s := 0) (x := x)).within,
-      by simp [hbase], trivial, Modifies.refl _ _⟩
+  initTable_exec {x} _ hbase _ _ :=
+    ⟨x, ExecWithin.copy_self, by simp [hbase], trivial, Modifies.refl _ _⟩
   resample_exec {x} _ hbase _ := by
-    have hfit_mask_M : Fits w (2 ^ M - 1) := by fits
-    have hfit_1 : Fits w 1 := by fits
-    have hbase12 : (x.comap cast12To18).regs 0 = base := hbase
-    have hex18 := (resampleCode_execRand hbase12 hfit_space (by fits) hfit_mask_M hfit_1).rename
-      injective_cast12To18
-    have hunif18 :
-        (((fun z : Data 12 × ℕ => (z.1.extend cast12To18 x, z.2)) <$>
-            resampleComp base c d b M (x.comap cast12To18)).eval).map
-          (fun z => extractSeed base c d b M z.1.mem) =
-        PMF.uniformOfFintype (DoubleTabTopSeed c d b × DoubleTabBotSeed d b M) := by
-      rw [ProbComp.eval_map, PMF.map_comp]
-      exact map_extractSeed_eval_resampleComp base c d b M (x.comap cast12To18)
-    refine Impl.resample_exec_of_execRand
-      (base := base) (space := space c d b) (baseReg := 0)
-      (tableRep := fun _ => True) (seedRep := SeedRep base c d b M)
-      (resampleSteps := resampleSteps c d b)
-      (extractSeed base c d b M) hex18 hunif18 ?_
-    intro z hz
-    obtain ⟨z12, hz12, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hz
-    obtain ⟨hz0, hseed, hframe, hsteps⟩ := mem_support_resampleComp hbase12 hz12
-    have hreg0 : (z12.1.extend cast12To18 x).regs 0 = base := by
-      change ((z12.1.extend cast12To18 x).comap cast12To18).regs 0 = base
-      rw [Data.comap_extend injective_cast12To18]
-      exact hz0
-    refine ⟨hreg0, trivial, hseed, ?_, le_of_eq hsteps⟩
-    intro a ha
-    rw [Block.mem_footprint, Block.Owns, not_and_or, not_le, not_lt] at ha
-    exact hframe a ha
+    exact impl18_resample_exec hfit_space hfit_pow_b hfit_pow_M hbase
   eval_exec θ u {x} _ hbase hkey _ hseed := by
-    obtain ⟨y12, he12, hymem, hy0, _, hy2, _⟩ :=
-      evalCode_execWithin u (x := x.comap cast12To18) hbase hkey hseed
-        hfit_space hfit_pow_b hfit_pow_M (hfit_keys u)
-    refine ⟨y12.extend cast12To18 x, he12.rename injective_cast12To18, hymem, ?_, ?_⟩
-    · change ((y12.extend cast12To18 x).comap cast12To18).regs 0 = base
-      rw [Data.comap_extend injective_cast12To18]
-      exact hy0
-    · change ((y12.extend cast12To18 x).comap cast12To18).regs 2 =
-        (doubleTabHash c d b U M θ.1 θ.2 u).val
-      rw [Data.comap_extend injective_cast12To18]
-      exact hy2
+    exact impl18_eval_exec hfit_space hfit_pow_b hfit_pow_M hfit_keys θ u hbase hkey hseed
 
 /-- Footprint size of `provableImpl c_exp k n_max U M`:
 `KWise.space n_max k` when `n_max < doubleTabThreshold c_exp`, and
@@ -1434,8 +1341,7 @@ with `c = provableC c_exp`, `d = provableD c_exp`, `b = provableB n_max` for
     have hpow_M : Fits w (2 ^ M) :=
       (KWise.fits_two_pow_trinomialDeg hw).of_le
         (Nat.pow_le_pow_right (by decide) (le_trinomialDeg U M))
-    have hkeys : ∀ u : Fin U, Fits w u.val :=
-      fun u => hfit_U.of_le (by have := u.isLt; omega)
+    have hkeys : ∀ u : Fin U, Fits w u.val := fun u => by fits [u.isLt]
     impl18 ![n_max, U, M] hsp hpow_b hpow_M hkeys
 
 /-- Standard-basis lifting of `provableImpl`. -/
@@ -1493,25 +1399,36 @@ whenever `U ≤ max n_max 4 ^ c_exp`. -/
     ObliviousSequenceImpl
       (provableImpl c_exp k n_max U M hw hfit_space hfit_n hfit_U).subroutineCode
       (HashFamily.whpKWiseSpec k U (2 ^ M) (provableFailureProb c_exp k n_max))
-      w base ![n_max, U, M] := by
-  dsimp only [provableImpl, provableFailureProb]
-  split_ifs with h
-  · letI : DecidableEq (Fin k → Fin (2 ^ trinomialDeg U M)) := inferInstance
+      w base ![n_max, U, M] :=
+  if h : n_max < doubleTabThreshold c_exp then
+    letI : DecidableEq (Fin k → Fin (2 ^ trinomialDeg U M)) := inferInstance
     have hsp : Fits w (base + KWise.space n_max k) := by
       simpa only [provableSpace, h, ↓reduceIte] using hfit_space
-    exact (kWiseImpl (k := k) hw hsp hfit_n hfit_U).toWhpKWiseObliviousSequenceImpl
-      (Equiv.punitProd (Fin k → Fin (2 ^ trinomialDeg U M))).symm
-      ({()} : Finset Unit)
-      (fun _ _ =>
-        isKWiseIndependentHash_trinomialPolyHash
-          (le_two_pow_trinomialDeg U M) (le_trinomialDeg U M))
-  · exact (impl18 ![n_max, U, M] _ _ _ _).toWhpKWiseObliviousSequenceImpl
-      (Equiv.refl _)
-      (doubleTabGoodTop (provableC c_exp) (provableD c_exp) (provableB n_max) k)
-      (fun _ hT₁ =>
-        isKWiseIndependentHash_doubleTabHash_of_isKUnique
-          (le_two_pow_provableC_mul_provableB hU)
-          (Finset.mem_filter.mp hT₁).2)
+    cast (by simp only [provableImpl, provableFailureProb, h, ↓reduceDIte, ↓reduceIte]) <|
+      (kWiseImpl (k := k) hw hsp hfit_n hfit_U).toWhpKWiseObliviousSequenceImpl
+        (Equiv.punitProd (Fin k → Fin (2 ^ trinomialDeg U M))).symm
+        ({()} : Finset Unit)
+        (fun _ _ =>
+          isKWiseIndependentHash_trinomialPolyHash
+            (le_two_pow_trinomialDeg U M) (le_trinomialDeg U M))
+  else
+    have hsp : Fits w (base + space (provableC c_exp) (provableD c_exp) (provableB n_max)) := by
+      simpa only [provableSpace, h, ↓reduceIte] using hfit_space
+    have hpow_b : Fits w (2 ^ provableB n_max) :=
+      hsp.of_le ((two_pow_provableB_le_space c_exp n_max).trans (Nat.le_add_left _ _))
+    have hpow_M : Fits w (2 ^ M) :=
+      (KWise.fits_two_pow_trinomialDeg hw).of_le
+        (Nat.pow_le_pow_right (by decide) (le_trinomialDeg U M))
+    have hkeys : ∀ u : Fin U, Fits w u.val := fun u => by fits [u.isLt]
+    cast (by simp only [provableImpl, provableFailureProb, doubleTabFailureProb,
+        h, ↓reduceDIte, ↓reduceIte]) <|
+      (impl18 ![n_max, U, M] hsp hpow_b hpow_M hkeys).toWhpKWiseObliviousSequenceImpl
+        (Equiv.refl _)
+        (doubleTabGoodTop (provableC c_exp) (provableD c_exp) (provableB n_max) k)
+        (fun _ hT₁ =>
+          isKWiseIndependentHash_doubleTabHash_of_isKUnique
+            (le_two_pow_provableC_mul_provableB hU)
+            (Finset.mem_filter.mp hT₁).2)
 
 /-- Standard-basis lifting of `provableObliviousSequenceImpl`. -/
 @[expose] noncomputable def provableObliviousSequenceImplStandard
@@ -1543,16 +1460,12 @@ theorem provableSpace_le (c_exp k n_max : ℕ) :
   split_ifs
   · dsimp only [KWise.space, KWise.spaceFromB]
     have hpow : 2 ^ (2 * KWise.chunkBits n_max) ≤ 4 * (n_max + 1) := by
-      have hlog_ge : 1 ≤ Nat.log 2 (max n_max 2) :=
-        Nat.le_log_of_pow_le (by decide) (by omega)
       have hle : 2 * KWise.chunkBits n_max ≤ Nat.log 2 (max n_max 2) + 1 := by
         dsimp only [KWise.chunkBits]
+        have : 1 ≤ Nat.log 2 (max n_max 2) := by nat_log
         omega
-      calc 2 ^ (2 * KWise.chunkBits n_max)
-          ≤ 2 ^ (Nat.log 2 (max n_max 2) + 1) := Nat.pow_le_pow_right (by decide) hle
-        _ = 2 * 2 ^ Nat.log 2 (max n_max 2) := by ring
-        _ ≤ 2 * max n_max 2 := Nat.mul_le_mul_left 2 (Nat.pow_log_le_self 2 (by omega))
-        _ ≤ 4 * (n_max + 1) := by omega
+      have : 2 ^ (2 * KWise.chunkBits n_max) ≤ 2 * max n_max 2 := by nat_log
+      omega
     have hk : k ≤ k * (n_max + 1) := Nat.le_mul_of_pos_right k (by omega)
     calc 8 + k + 2 ^ (2 * KWise.chunkBits n_max)
         ≤ 8 * (n_max + 1) + k * (n_max + 1) + 4 * (n_max + 1) := by omega
@@ -1563,11 +1476,9 @@ theorem provableSpace_le (c_exp k n_max : ℕ) :
     have hpow := two_pow_provableB_le n_max
     have hpow' : 2 ^ provableB n_max ≤ 16 * (n_max + 1) := by omega
     calc (provableC c_exp + 1) * provableD c_exp * 2 ^ provableB n_max
-        ≤ (provableC c_exp + 1) * provableD c_exp * (16 * (n_max + 1)) :=
-          Nat.mul_le_mul_left _ hpow'
+        ≤ (provableC c_exp + 1) * provableD c_exp * (16 * (n_max + 1)) := by gcongr
       _ = 16 * (provableC c_exp + 1) * provableD c_exp * (n_max + 1) := by ring
-      _ ≤ (16 + k + 16 * (provableC c_exp + 1) * provableD c_exp) * (n_max + 1) :=
-          Nat.mul_le_mul_right _ (by omega)
+      _ ≤ (16 + k + 16 * (provableC c_exp + 1) * provableD c_exp) * (n_max + 1) := by gcongr; omega
 
 /-- Uniform `O(c_exp)` upper bound `21 * max c_exp 1 + 16` on `KWise.limbCount n_max U M` when
 `U ≤ max n_max 4 ^ c_exp` and `M ≤ max c_exp 1 * Nat.clog 2 (max n_max 4) + 5`. -/
@@ -1578,21 +1489,11 @@ theorem limbCount_le_provableLimbBound {c_exp n_max U M : ℕ}
     (hU : U ≤ max n_max 4 ^ c_exp)
     (hM : M ≤ max c_exp 1 * Nat.clog 2 (max n_max 4) + 5) :
     KWise.limbCount n_max U M ≤ provableLimbBound c_exp := by
-  have hmaxU : max U 2 ≤ (2 ^ Nat.clog 2 (max n_max 4)) ^ max c_exp 1 := by
-    have h2 : 2 ≤ max n_max 4 ^ max c_exp 1 :=
-      calc 2 ≤ 4 ^ 1 := by decide
-        _ ≤ max n_max 4 ^ 1 := by
-          rw [Nat.pow_one, Nat.pow_one]
-          exact le_max_right n_max 4
-        _ ≤ max n_max 4 ^ max c_exp 1 :=
-          Nat.pow_le_pow_right (by omega) (le_max_right c_exp 1)
-    have hU' : U ≤ max n_max 4 ^ max c_exp 1 :=
-      hU.trans (Nat.pow_le_pow_right (by omega) (le_max_left c_exp 1))
-    exact (max_le hU' h2).trans
-      (Nat.pow_le_pow_left (Nat.le_pow_clog (by decide) _) _)
   have hclogU : Nat.clog 2 (max U 2) ≤ max c_exp 1 * Nat.clog 2 (max n_max 4) := by
-    rw [← Nat.pow_mul, Nat.mul_comm] at hmaxU
-    exact Nat.clog_le_of_le_pow hmaxU
+    have hmaxU : max U 2 ≤ max n_max 4 ^ max c_exp 1 :=
+      max_le (hU.trans (by nat_log))
+        ((by omega : 2 ≤ max n_max 4).trans (Nat.le_self_pow (by omega) _))
+    nat_log
   have htb : trinomialTargetBits U M ≤ max c_exp 1 * Nat.clog 2 (max n_max 4) + 5 := by
     dsimp only [trinomialTargetBits]
     omega
@@ -1600,13 +1501,9 @@ theorem limbCount_le_provableLimbBound {c_exp n_max U M : ℕ}
     have h3 := trinomialDeg_le_three_mul U M
     omega
   have hclog_chunk : Nat.clog 2 (max n_max 4) ≤ 7 * KWise.chunkBits n_max := by
-    have hn4 : max n_max 4 ≤ 2 ^ (Nat.log 2 (max n_max 2) + 2) := by
-      have hlt := Nat.lt_pow_succ_log_self (by decide : 1 < 2) (max n_max 2)
-      have h2 : max n_max 4 ≤ 2 * max n_max 2 := by omega
-      have hpow : 2 ^ (Nat.log 2 (max n_max 2) + 2) = 2 * 2 ^ (Nat.log 2 (max n_max 2) + 1) := by
-        ring
-      omega
-    have hclog_le := Nat.clog_le_of_le_pow hn4
+    have hclog_le : Nat.clog 2 (max n_max 4) ≤ Nat.log 2 (max n_max 2) + 2 := by
+      have : max n_max 4 ≤ 2 * max n_max 2 := by omega
+      nat_log
     dsimp only [KWise.chunkBits]
     omega
   have hdeg_chunk : trinomialDeg U M ≤

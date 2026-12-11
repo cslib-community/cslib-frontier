@@ -30,7 +30,7 @@ open Cslib.Complexity Cslib.GenericRAM Turing.MultiTapeTM
 open Cslib.Circuits.Frontier.IncidenceNetwork
 
 private abbrev Input := ℕ × List BinaryNormalization.Input
-private abbrev encInput := encPair encUnary (encList BinaryNormalization.encInput)
+private abbrev encInput := encProd encUnary (encList BinaryNormalization.encInput)
 
 private theorem dimension_le {n d : ℕ} {p : Output} (hp : WithinBudget n d p) (b : Bool) :
     (counterInput b p).1 ≤ 2 * n := by
@@ -46,16 +46,16 @@ dependent occurrence-family inputs, and sharp rounded time at every declared siz
 witnesses are derived, rather than supplied as a counting-oracle contract. -/
 theorem exists_count_sharp_certificate (d : ℕ) :
     ∃ count : ℕ × List BinaryNormalization.Input → ℕ,
-    ∃ cs : NativeCertificate count (encPair encUnary (encList BinaryNormalization.encInput)) encNat,
+    ∃ cs : NativeCertificate count (encProd encUnary (encList BinaryNormalization.encInput)) encNat,
     ∃ C e A : ℕ,
       (∀ x, cs.space x ≤ C *
-        ((encPair encUnary (encList BinaryNormalization.encInput) x).length + 1) ^ e) ∧
+        ((encProd encUnary (encList BinaryNormalization.encInput) x).length + 1) ^ e) ∧
       ∀ {n t : ℕ} {m : Fin t → ℕ}
     (R : (j : Fin t) → Occurrences n (m j)) (_hd : ∀ j, (R j).demand ≤ d),
         let x := (n, (List.finRange t).map fun j => BinaryNormalization.ofOccurrences (R j))
         count x = Fintype.card {σ : Fin n → Bool // ∀ j, ((R j).value σ : ℤ) = (R j).target} ∧
         cs.time x ≤ C *
-          ((encPair encUnary (encList BinaryNormalization.encInput) x).length + 1) ^ e *
+          ((encProd encUnary (encList BinaryNormalization.encInput) x).length + 1) ^ e *
           2 ^ (A * Nat.logLogSqrtLogScale n) := by
   obtain ⟨β, N₀, Ncut, cp, D, hcp, hcorrect⟩ :=
     exists_countGeneralParity_sharp_certificate (d + 2) (by omega)
@@ -70,18 +70,18 @@ theorem exists_count_sharp_certificate (d : ℕ) :
   have hst := NativeCertificate.ofPolyTime_isPolynomial ht
   let cf := cp.comp sf
   let ct := cp.comp st
-  have hsF := SparseCNFLeafCounter.polyBounded_comp_space cp sf hcpS hsf.2
-  have hsT := SparseCNFLeafCounter.polyBounded_comp_space cp st hcpS hst.2
+  have hsF := NativeCertificate.polyBounded_comp_space cp sf hcpS hsf.2
+  have hsT := NativeCertificate.polyBounded_comp_space cp st hcpS hst.2
   let both := cf.prod ct
   have hsBoth := SparseCNFLeafCounter.polyBounded_prod_space cf ct hsF hsT
   let sub := NativeCertificate.ofPolyTime ComputableInPolyTime.binary_sub
   have hsub := NativeCertificate.ofPolyTime_isPolynomial ComputableInPolyTime.binary_sub
   let reconstruct := sub.comp both
-  have hsRec := SparseCNFLeafCounter.polyBounded_comp_space sub both hsub.2 hsBoth
+  have hsRec := NativeCertificate.polyBounded_comp_space sub both hsub.2 hsBoth
   have htag := (ComputableInO.isLeft_deg encNat
-    (encPair encUnary (encPair BinaryQuery.encCNF BinaryQuery.encCNF))).computableInPolyTime
+    (encProd encUnary (encProd BinaryQuery.encCNF BinaryQuery.encCNF))).computableInPolyTime
   have hget := (ComputableInO.getLeft?_deg encNat
-    (encPair encUnary (encPair BinaryQuery.encCNF BinaryQuery.encCNF))).computableInPolyTime
+    (encProd encUnary (encProd BinaryQuery.encCNF BinaryQuery.encCNF))).computableInPolyTime
   have hdir := (ComputableInDegree.getD (enc₁ := encNat) 0).computableInPolyTime.comp hget
   let tag := NativeCertificate.ofPolyTime htag
   let dir := NativeCertificate.ofPolyTime hdir
@@ -98,7 +98,7 @@ theorem exists_count_sharp_certificate (d : ℕ) :
   let cc := NativeCertificate.ofPolyTime hcompile
   have hcc := NativeCertificate.ofPolyTime_isPolynomial hcompile
   let cs := ce.comp cc
-  have hcsS := SparseCNFLeafCounter.polyBounded_comp_space ce cc heS hcc.2
+  have hcsS := NativeCertificate.polyBounded_comp_space ce cc heS hcc.2
   let out (x : Input) := compile d x.1 x.2
   let qf (x : Input) := counterInput false (out x)
   let qt (x : Input) := counterInput true (out x)
@@ -108,7 +108,7 @@ theorem exists_count_sharp_certificate (d : ℕ) :
   let Bt (x : Input) := D * ((encCounter (qt x)).length + 1) ^ D
   let W (x : Input) := O x + Bf x + Bt x
   have hlen := hcompile.polyBounded_length
-  have hpost := hsub.1.comp (SparseCNFLeafCounter.polyBounded_output_of_space both hsBoth)
+  have hpost := hsub.1.comp (NativeCertificate.polyBounded_length_of_space (c := both) hsBoth)
   have hO : PolyBounded (fun x : Input => (encInput x).length) O :=
     ((((hcc.1.add (htagP.1.comp hlen)).add (hdirP.1.comp hlen)).add
       (hsf.1.comp hlen)).add (hst.1.comp hlen)).add (hpost.comp hlen)
@@ -175,17 +175,17 @@ theorem exists_count_sharp_certificate (d : ℕ) :
 uses dependent occurrence families; `WeightedRaggedResources` supplies the raw binary adapter. -/
 theorem exists_count_real_sharp_certificate (d : ℕ) :
     ∃ count : ℕ × List BinaryNormalization.Input → ℕ,
-    ∃ cs : NativeCertificate count (encPair encUnary (encList BinaryNormalization.encInput)) encNat,
+    ∃ cs : NativeCertificate count (encProd encUnary (encList BinaryNormalization.encInput)) encNat,
     ∃ C e A : ℕ,
       (∀ x, cs.space x ≤ C *
-        ((encPair encUnary (encList BinaryNormalization.encInput) x).length + 1) ^ e) ∧
+        ((encProd encUnary (encList BinaryNormalization.encInput) x).length + 1) ^ e) ∧
       ∀ {n t : ℕ} {m : Fin t → ℕ}
     (R : (j : Fin t) → Occurrences n (m j)) (_hd : ∀ j, (R j).demand ≤ d),
         count (n, (List.finRange t).map fun j => BinaryNormalization.ofOccurrences (R j)) =
           Fintype.card {σ : Fin n → Bool // ∀ j, ((R j).value σ : ℤ) = (R j).target} ∧
         (16 ≤ n →
           let x := (n, (List.finRange t).map fun j => BinaryNormalization.ofOccurrences (R j))
-          (cs.time x : ℝ) ≤ (C : ℝ) * ((encPair encUnary
+          (cs.time x : ℝ) ≤ (C : ℝ) * ((encProd encUnary
             (encList BinaryNormalization.encInput) x).length + 1 : ℕ) ^ e *
             (2 : ℝ) ^ ((A : ℝ) * Real.logLogSqrtLogScale n)) := by
   obtain ⟨count, cs, C, e, A, hs, h⟩ := exists_count_sharp_certificate d

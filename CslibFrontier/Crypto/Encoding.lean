@@ -30,13 +30,13 @@ combines with the same spelling.
 
 * `Cslib.Crypto.encKeyedInput`: the input `(1ⁿ, key, x)` of a keyed algorithm.
 * `Cslib.Crypto.encKeyPairInput`: the input `(1ⁿ, pk, sk)` of an experiment after key generation.
-* `Cslib.Crypto.encInstanceAuxInput`: the input `(1ⁿ, a, z)` of a malicious verifier and of its
-  simulator.
+* `Cslib.Crypto.encInstanceAuxInput`: the input `(1ⁿ, a, z)` with an instance and an auxiliary
+  input word.
 * `Cslib.Crypto.encInstanceWitnessAuxInput`: the input `(1ⁿ, a, w, z)` of a zero-knowledge
   experiment that also runs the honest prover.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto
 
@@ -46,23 +46,23 @@ open Turing.MultiTapeTM
 keyed hash: the security parameter `n` in unary, the key as a bit word, and `x` encoded by
 `encX`. The parameter and the key are framed; `x` is not. -/
 abbrev encKeyedInput {α : Type} (encX : α ↪ List Bool) : ℕ × List Bool × α ↪ List Bool :=
-  encPair encUnary (encPair encBits encX)
+  encProd encUnary (encProd encBits encX)
 
 /-- Input `(1ⁿ, pk, sk)` of an experiment after key generation, such as a run of the adversary
 against a signing or decryption oracle: the security parameter `n` in unary, then the public key
 and the secret key as bit words. The parameter and the public key are framed. The layout is that
 of `encKeyedInput encBits`; the name records the role. -/
 abbrev encKeyPairInput : ℕ × List Bool × List Bool ↪ List Bool :=
-  encPair encUnary (encPair encBits encBits)
+  encProd encUnary (encProd encBits encBits)
 
-/-- Input `(1ⁿ, a, z)` of a malicious verifier: the security parameter `n` in unary, the instance
-`a` encoded by `enc`, and an auxiliary input `z` as a bit word. The parameter and the instance are
-framed; `z` is not. A zero-knowledge simulator takes the same input. A distinguisher takes it
-paired with a view, as `encPair (encInstanceAuxInput enc) encBits`, with its own auxiliary input
-`z′` in the last slot. The layout is that of `Cslib.Probability.encAuxTriple encUnary enc`; the
-name records the role. -/
+/-- Input `(1ⁿ, a, z)` of an algorithm taking a unary security parameter `n`, an instance `a`
+encoded by `enc`, and an auxiliary input word `z`, such as a malicious verifier or a
+zero-knowledge simulator. The parameter and the instance are framed; `z` is not. A distinguisher
+takes the same triple paired with a view, as `encProd (encInstanceAuxInput enc) encBits`, with an
+auxiliary input word in the `z` slot. The layout is that of
+`Cslib.Probability.encAuxTriple encUnary enc`; the name records the role. -/
 abbrev encInstanceAuxInput {α : Type} (enc : α ↪ List Bool) : ℕ × α × List Bool ↪ List Bool :=
-  encPair encUnary (encPair enc encBits)
+  encProd encUnary (encProd enc encBits)
 
 /-- Input `(1ⁿ, a, w, z)` of a zero-knowledge experiment that runs the honest prover with witness
 `w` against a malicious verifier with auxiliary input `z`, such as the honest interaction or a
@@ -71,6 +71,6 @@ witness and the auxiliary input as bit words. The parameter, the instance and th
 framed; `z` is not. It is `encInstanceAuxInput enc` with the witness inserted before `z`. -/
 abbrev encInstanceWitnessAuxInput {α : Type} (enc : α ↪ List Bool) :
     ℕ × α × List Bool × List Bool ↪ List Bool :=
-  encPair encUnary (encPair enc (encPair encBits encBits))
+  encProd encUnary (encProd enc (encProd encBits encBits))
 
 end Cslib.Crypto

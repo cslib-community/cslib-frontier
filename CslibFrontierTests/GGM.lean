@@ -5,6 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Crypto.Computational.GGM.Security
+import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Tactic.PPT
 
 /-! GGM's evaluator, adaptive games, uniform reduction and conditional security theorem. Concrete
@@ -23,26 +24,26 @@ example (query : List Bool) : GGM.eval (fun _ => [true]) [] query = [] := by
 -- Duplicating the seed is a concrete efficient generator, though it is not pseudorandom.
 example : ComputableInPolyTime
     (fun p : List Bool × List Bool => GGM.eval (fun seed => seed ++ seed) p.1 p.2)
-    (encPair encBits encBits) encBits := by fun_prop
+    (encProd encBits encBits) encBits := by fun_prop
 
 -- A shrinking expansion is allowed: efficiency does not require a PRG or a length hypothesis.
 example : ComputableInPolyTime
     (fun p : List Bool × List Bool => GGM.eval List.tail p.1 p.2)
-    (encPair encBits encBits) encBits := by fun_prop
+    (encProd encBits encBits) encBits := by fun_prop
 
 example (generator : List Bool → List Bool)
     (hgenerator : ComputableInPolyTime generator encBits encBits) :
     ComputableInPolyTime
       (fun p : List Bool × List Bool => GGM.eval generator p.1 (p.2 ++ p.2))
-      (encPair encBits encBits) encBits := by fun_prop
+      (encProd encBits encBits) encBits := by fun_prop
 
 -- Computed inputs and a nonempty cache use the same registered handler rule.
-example : IsPPTOn (encPair encUnary encBits) (encPair encBits GGM.cacheEncoding)
+example : IsPPTOn (encProd encUnary encBits) (encProd encBits GGM.cacheEncoding)
     (fun pair => GGM.frontierOracle (fun seed => seed ++ seed) pair.1 (pair.1 + 1)
       pair.2.reverse [(pair.2, pair.2)]) := by fun_prop
 
 -- The ordinary monadic spelling exposes no machine or tape-layout details.
-example : IsPPTOn (encPair encUnary encBits) (encPair encBits GGM.cacheEncoding)
+example : IsPPTOn (encProd encUnary encBits) (encProd encBits GGM.cacheEncoding)
     (fun pair => if pair.2.length = pair.1 then do
       let (seed, cache) ← memoize (fun _ => BitString.sampleList pair.1)
         (pair.2.take (pair.1 + 1)) []
@@ -52,7 +53,7 @@ example : IsPPTOn (encPair encUnary encBits) (encPair encBits GGM.cacheEncoding)
   ppt
 
 -- The full-game certificate has concrete inhabitants without a cryptographic assumption.
-example : IsPPTOn (encPair encUnary encUnary) encBool
+example : IsPPTOn (encProd encUnary encUnary) encBool
     (fun pair => GGM.hybridGame (fun seed => seed ++ seed)
       (fun n input => pure (decide (input.length ≤ n))) pair.1 pair.2) :=
   GGM.isPPTOn_hybridGame (by fun_prop) (by fun_prop)
@@ -60,18 +61,18 @@ example : IsPPTOn (encPair encUnary encUnary) encBool
 -- An empty seed and query still create exactly one empty root entry.
 example (generator : List Bool → List Bool) :
     GGM.frontierOracle generator 0 0 [] [] = pure ([], [([], [])]) := by
-  simp [GGM.frontierOracle, memoize, BitString.sampleList]
+  simp [GGM.frontierOracle, prefixHybridOracle, memoize, BitString.sampleList]
 
 -- Rejection does not touch arbitrary preassigned private state.
 example (generator : List Bool → List Bool) (depth : ℕ) (cache : GGM.Cache) :
     GGM.frontierOracle generator 1 depth [] cache = pure ([], cache) := by
-  simp [GGM.frontierOracle]
+  simp [GGM.frontierOracle, prefixHybridOracle]
 
 -- Repeated keys use the first entry; depths past the query length are also well defined.
 example (generator : List Bool → List Bool) :
     GGM.frontierOracle generator 1 3 [false] [([false], [true]), ([false], [false])] =
       pure ([true], [([false], [true]), ([false], [false])]) := by
-  simp [GGM.frontierOracle, memoize]
+  simp [GGM.frontierOracle, prefixHybridOracle, memoize]
 
 -- When the client makes no queries, lazily deferring the root draw preserves its private coin.
 example (generator : List Bool → List Bool) (n : ℕ) :
@@ -79,13 +80,12 @@ example (generator : List Bool → List Bool) (n : ℕ) :
       (fun _ _ => ProbOracleComp.sample (ProbComp.uniform Bool)) n 0) =
         PMF.uniformOfFintype Bool := by
   rw [GGM.hybridGame_zero]
-  simp only [prfRealGame, ProbComp.eval_bind, ProbOracleComp.eval_interpret]
-  simpa [ProbOracleComp.interpret_sample] using
-    (show OracleComp.interpret ProbComp.unifOracle (ProbComp.uniform Bool) =
-      PMF.uniformOfFintype Bool from ProbComp.eval_uniform Bool)
+  simp only [prfRealGame, id_eq, ProbOracleComp.run, ProbComp.eval_bind,
+    ProbOracleComp.eval_interpret]
+  simp [interp_norm]
 
 -- Captured samplers and computed indices use ordinary list and option operations.
-example : IsPPTOn (encPair encUnary encBits) (encPair encBits GGM.cacheEncoding)
+example : IsPPTOn (encProd encUnary encBits) (encProd encBits GGM.cacheEncoding)
     (fun pair => GGM.expansionOracle List.tail
       ((fun bits => bits ++ pair.2) <$> BitString.sampleList (pair.1 + 1))
         pair.1 (pair.1 + 1) pair.2.reverse [(pair.2, pair.2)]) := by fun_prop
@@ -120,7 +120,7 @@ private noncomputable def siblings (_ : ℕ) (_ : List Bool) : WordOracleComp Un
   return first.headD false == second.headD false
 
 example : ProbComp.eval (GGM.expansionGame List.tail (BitString.sampleList 2) siblings 1 0) =
-    ProbComp.eval (prfIdealGame siblings 1) := by
+    ProbComp.eval (prfIdealGame id id siblings 1) := by
   rw [GGM.expansionGame_uniform List.tail siblings 1 0 (by decide), GGM.hybridGame_self]
 
 -- Every certified sampler and adaptive adversary compose through the complete-game contract.
@@ -133,7 +133,7 @@ example {generator : List Bool → List Bool} {sample : ℕ → ProbComp (List B
 
 -- Saved challenges may be short, oversized or absent, and the requested depth may exceed width.
 example {adversary : OracleDistinguisher} (ha : IsOraclePPT encBool adversary) :
-    IsPPTOn (encPair encUnary (encList encBits)) encBool (fun pair =>
+    IsPPTOn (encProd encUnary (encList encBits)) encBool (fun pair =>
       GGM.sampleGame List.tail adversary pair.1 (pair.1 + 1) pair.2) :=
   GGM.isPPTOn_sampleGame (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) ha
 
@@ -151,8 +151,8 @@ private theorem siblings_queryBounds (n : ℕ) : (siblings n []).IsQueryBounded 
 
 -- The exact reduction loss applies to this randomized two-query client without a PPT premise.
 example (generator : List Bool → List Bool) :
-    Game.advantage (ProbComp.eval (prfRealGame (GGM.eval generator) siblings 1))
-        (ProbComp.eval (prfIdealGame siblings 1)) =
+    Game.advantage (ProbComp.eval (prfRealGame id (GGM.eval generator) siblings 1))
+        (ProbComp.eval (prfIdealGame id id siblings 1)) =
       dyadicSize 1 * dyadicSize 2 *
         Game.advantage
           (ProbComp.eval ((generator <$> BitString.sampleList 1) >>=
@@ -168,7 +168,7 @@ example {generator : List Bool → List Bool} {length : ℕ → ℕ}
     ∃ family : List Bool → List Bool → List Bool,
       PseudorandomFunction family ∧
         ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
-          (encPair encBits encBits) encBits := by
+          (encProd encBits encBits) encBits := by
   obtain ⟨family, hprf⟩ := h.exists_pseudorandomFunction
   exact ⟨family, hprf, hprf.polyTime⟩
 

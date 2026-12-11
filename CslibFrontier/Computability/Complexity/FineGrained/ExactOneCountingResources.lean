@@ -40,9 +40,9 @@ open WeightedRow.BinaryPlan
 private theorem counterInput_binary_polytime (β : Bool) :
     ComputableInPolyTime (counterInput β) encOutput encCounter := by
   have hget := (ComputableInO.getRight?_deg encNat
-    (encPair encUnary (encPair VCOne.encSignedCNF VCOne.encSignedCNF))).computableInPolyTime
-  have hq := (ComputableInDegree.getD (enc₁ := encPair encUnary
-    (encPair VCOne.encSignedCNF VCOne.encSignedCNF)) (0, ([], []))).computableInPolyTime.comp hget
+    (encProd encUnary (encProd VCOne.encSignedCNF VCOne.encSignedCNF))).computableInPolyTime
+  have hq := (ComputableInDegree.getD (enc₁ := encProd encUnary
+    (encProd VCOne.encSignedCNF VCOne.encSignedCNF)) (0, ([], []))).computableInPolyTime.comp hget
   unfold counterInput
   cases β
   · exact hq.fst'.prod hq.snd'.fst'
@@ -84,18 +84,18 @@ theorem exists_count_sharp_certificate :
   have hst := NativeCertificate.ofPolyTime_isPolynomial ht
   let cf := cp.comp sf
   let ct := cp.comp st
-  have hsF := SparseCNFLeafCounter.polyBounded_comp_space cp sf hcpS hsf.2
-  have hsT := SparseCNFLeafCounter.polyBounded_comp_space cp st hcpS hst.2
+  have hsF := NativeCertificate.polyBounded_comp_space cp sf hcpS hsf.2
+  have hsT := NativeCertificate.polyBounded_comp_space cp st hcpS hst.2
   let both := cf.prod ct
   have hsBoth := SparseCNFLeafCounter.polyBounded_prod_space cf ct hsF hsT
   let sub := NativeCertificate.ofPolyTime ComputableInPolyTime.binary_sub
   have hsub := NativeCertificate.ofPolyTime_isPolynomial ComputableInPolyTime.binary_sub
   let reconstruct := sub.comp both
-  have hsRec := SparseCNFLeafCounter.polyBounded_comp_space sub both hsub.2 hsBoth
+  have hsRec := NativeCertificate.polyBounded_comp_space sub both hsub.2 hsBoth
   have htag := (ComputableInO.isLeft_deg encNat
-    (encPair encUnary (encPair VCOne.encSignedCNF VCOne.encSignedCNF))).computableInPolyTime
+    (encProd encUnary (encProd VCOne.encSignedCNF VCOne.encSignedCNF))).computableInPolyTime
   have hget := (ComputableInO.getLeft?_deg encNat
-    (encPair encUnary (encPair VCOne.encSignedCNF VCOne.encSignedCNF))).computableInPolyTime
+    (encProd encUnary (encProd VCOne.encSignedCNF VCOne.encSignedCNF))).computableInPolyTime
   have hdir := (ComputableInDegree.getD (enc₁ := encNat) 0).computableInPolyTime.comp hget
   let tag := NativeCertificate.ofPolyTime htag
   let dir := NativeCertificate.ofPolyTime hdir
@@ -112,7 +112,7 @@ theorem exists_count_sharp_certificate :
   let cc := NativeCertificate.ofPolyTime hcompile
   have hcc := NativeCertificate.ofPolyTime_isPolynomial hcompile
   let cs := ce.comp cc
-  have hcsS := SparseCNFLeafCounter.polyBounded_comp_space ce cc heS hcc.2
+  have hcsS := NativeCertificate.polyBounded_comp_space ce cc heS hcc.2
   let out (x : Input) := compile x
   let qf (x : Input) := counterInput false (out x)
   let qt (x : Input) := counterInput true (out x)
@@ -122,7 +122,7 @@ theorem exists_count_sharp_certificate :
   let Bt (x : Input) := D * ((encCounter (qt x)).length + 1) ^ D
   let W (x : Input) := O x + Bf x + Bt x
   have hlen := hcompile.polyBounded_length
-  have hpost := hsub.1.comp (SparseCNFLeafCounter.polyBounded_output_of_space both hsBoth)
+  have hpost := hsub.1.comp (NativeCertificate.polyBounded_length_of_space (c := both) hsBoth)
   have hO : PolyBounded (fun x : Input => (encInput x).length) O :=
     ((((hcc.1.add (htagP.1.comp hlen)).add (hdirP.1.comp hlen)).add
       (hsf.1.comp hlen)).add (hst.1.comp hlen)).add (hpost.comp hlen)

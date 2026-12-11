@@ -80,6 +80,8 @@ algorithm; there is no separate definition of quantum query complexity.
 
 public section
 
+open scoped NNReal
+
 namespace Cslib
 
 namespace BitString
@@ -121,6 +123,40 @@ theorem re_mem_lowDegree {f : (ι → Bool) → ℂ} (hf : f ∈ lowDegree ℂ �
 theorem im_mem_lowDegree {f : (ι → Bool) → ℂ} (hf : f ∈ lowDegree ℂ ι D) :
     (fun x => (f x).im) ∈ lowDegree ℝ ι D :=
   (re_im_mem_lowDegree hf).2
+
+/-- **Complex conjugation preserves `lowDegree`**: if `f` has degree at most `D`, then its
+pointwise complex conjugate `x ↦ star (f x)` also has degree at most `D`. -/
+theorem conj_mem_lowDegree {f : (ι → Bool) → ℂ} (hf : f ∈ lowDegree ℂ ι D) :
+    (fun x => star (f x)) ∈ lowDegree ℂ ι D := by
+  induction hf using Submodule.span_induction with
+  | mem g hg =>
+    obtain ⟨S, hS, rfl⟩ := hg
+    rw [show (fun x => star (monomial ℂ S x)) = monomial ℂ S from funext fun x => by
+      rw [monomial_apply]; split_ifs <;> simp]
+    exact monomial_mem_lowDegree hS
+  | zero =>
+    rw [show (fun x : ι → Bool => star ((0 : (ι → Bool) → ℂ) x)) = fun _ => 0 from
+      funext fun _ => star_zero ℂ]
+    exact const_mem_lowDegree D 0
+  | add g h _ _ hg hh =>
+    rw [show (fun x => star ((g + h) x)) = (fun x => star (g x)) + (fun x => star (h x)) from
+      funext fun x => star_add (g x) (h x)]
+    exact Submodule.add_mem _ hg hh
+  | smul c g _ hg =>
+    rw [show (fun x => star ((c • g) x)) = star c • (fun x => star (g x)) from
+      funext fun x => by simp only [Pi.smul_apply, smul_eq_mul, star_mul']]
+    exact Submodule.smul_mem _ (star c) hg
+
+/-- The squared modulus of a complex function of degree at most `D` is a real function of degree
+at most `2 * D`. -/
+theorem norm_sq_mem_lowDegree {f : (ι → Bool) → ℂ} (hf : f ∈ lowDegree ℂ ι D) :
+    (fun x => ‖f x‖ ^ 2) ∈ lowDegree ℝ ι (2 * D) := by
+  have hEq : (fun x => ‖f x‖ ^ 2) = (fun x => (f x).re) ^ 2 + (fun x => (f x).im) ^ 2 :=
+    funext fun x => by
+      simp only [Pi.add_apply, Pi.pow_apply, Complex.sq_norm, Complex.normSq_apply]; ring
+  rw [hEq]
+  exact Submodule.add_mem _
+    (pow_mem_lowDegree (re_mem_lowDegree hf) 2) (pow_mem_lowDegree (im_mem_lowDegree hf) 2)
 
 end BitString
 
@@ -180,16 +216,12 @@ theorem measureProb_run_mem_lowDegree (U : ℕ → State N W →ₗᵢ[ℂ] Stat
     (T : ℕ) (S : Finset (Fin N × Bool × W)) :
     (fun x => measureProb (run U ψ₀ x T) S) ∈ lowDegree ℝ (Fin N) (2 * T) := by
   have h : (fun x => measureProb (run U ψ₀ x T) S) = ∑ p ∈ S,
-      ((fun x => ((run U ψ₀ x T).ofLp p).re) ^ 2 + (fun x => ((run U ψ₀ x T).ofLp p).im) ^ 2) := by
+      fun x => ‖(run U ψ₀ x T).ofLp p‖ ^ 2 := by
     funext x
-    simp only [measureProb, Finset.sum_apply, Pi.add_apply, Pi.pow_apply, Complex.sq_norm,
-      Complex.normSq_apply]
-    refine sum_congr rfl fun p _ => ?_
-    ring
+    simp only [measureProb, Finset.sum_apply]
   rw [h]
-  exact sum_mem_lowDegree _ fun p _ => Submodule.add_mem _
-    (pow_mem_lowDegree (re_mem_lowDegree (amplitude_mem_lowDegree U ψ₀ T p)) 2)
-    (pow_mem_lowDegree (im_mem_lowDegree (amplitude_mem_lowDegree U ψ₀ T p)) 2)
+  exact sum_mem_lowDegree _ fun p _ =>
+    norm_sq_mem_lowDegree (amplitude_mem_lowDegree U ψ₀ T p)
 
 /-- For a unit initial state, the probability of an outcome set lies in `[0, 1]`. -/
 private theorem measureProb_run_mem_Icc (U : ℕ → State N W →ₗᵢ[ℂ] State N W) {ψ₀ : State N W}
@@ -203,7 +235,7 @@ private theorem measureProb_run_mem_Icc (U : ℕ → State N W →ₗᵢ[ℂ] St
 /-- **Approximate degree bounds quantum queries** [Beals, Buhrman, Cleve, Mosca, de
 Wolf][BealsBuhrmanCleveMoscaDeWolf2001]: if a `T`-query algorithm accepts every input `x`, by an
 outcome in `S`, with probability within `ε` of `f(x)`, then `adeg_ε(f) ≤ 2T`. -/
-theorem approxDegree_le_two_mul {f : BooleanFunction N} {ε : ℝ}
+theorem approxDegree_le_two_mul {f : BooleanFunction N} {ε : ℝ≥0}
     (U : ℕ → State N W →ₗᵢ[ℂ] State N W) (ψ₀ : State N W) (T : ℕ)
     (S : Finset (Fin N × Bool × W))
     (h : ∀ x, |measureProb (run U ψ₀ x T) S - bitVal ℝ (f x)| ≤ ε) :

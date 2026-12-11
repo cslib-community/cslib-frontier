@@ -40,8 +40,8 @@ abbrev Input := TwoBoundary.BinaryFrontend.Input × (List (List (ℕ × Bool)) �
 @[expose] def frame (x : Input) : Family.Input :=
   (TwoBoundary.BinaryFrontend.declared (original x), x.2)
 /-- Complete original binary frame, with no supplied gate count, normalized circuit or output. -/
-abbrev encInput := encPair TwoBoundary.BinaryFrontend.encInput
-  (encPair (encList (encList (encPair encNat encBool))) (encList encIntBin))
+abbrev encInput := encProd TwoBoundary.BinaryFrontend.encInput
+  (encProd (encList (encList (encProd encNat encBool))) (encList encIntBin))
 /-- Actual computed gate count, charged by the original-input generator. -/
 @[expose] def auxiliary {r : ℕ} (op : Fin r → Comparison) (c : ℕ) (x : Input) : ℕ :=
   (Family.code op c (frame x)).1.length
@@ -85,12 +85,12 @@ private theorem frame_polytime : ComputableInPolyTime frame encInput Family.encI
     fun_prop
   have hb : ComputableInPolyTime
       (fun x : Input => TwoBoundary.BinaryFrontend.side (original x)) encInput
-      (encList (encList (encPair encNat encBool))) := by
+      (encList (encList (encProd encNat encBool))) := by
     unfold original encInput TwoBoundary.BinaryFrontend.encInput TwoBoundary.BinaryFrontend.side
     fun_prop
   have hp : ComputableInPolyTime
       (fun x : Input => TwoBoundary.BinaryFrontend.conditions (original x)) encInput
-      (encList (encList (encList (encPair encNat encBool)))) := by
+      (encList (encList (encList (encProd encNat encBool)))) := by
     unfold original encInput TwoBoundary.BinaryFrontend.encInput
       TwoBoundary.BinaryFrontend.conditions
     fun_prop

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Interactive.Security
 public import CslibFrontier.Computability.Probabilistic.PPT
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 
 /-!
 # Efficient extractors and simulators for interactive reductions
@@ -111,7 +112,7 @@ structure Verifier.EfficientKnowledgeSound
   knowledgeSound : ∀ i, (V i).KnowledgeSound (relIn i) (relOut i) (E i) (ε i)
   /-- One polynomial-time word function computes the extractor family. -/
   polyTime : ∃ f, ComputableInPolyTime f
-    (encPair enc.index (encPair encBits (encPair encBits encBits))) encBits ∧
+    (encProd enc.index (encProd encBits (encProd encBits encBits))) encBits ∧
     ExtractorRealizedBy enc encOut encIn E f
 
 /-- **Efficient honest-verifier zero knowledge**, with simulation error `ε` and realization error
@@ -126,7 +127,7 @@ structure Reduction.EfficientHVZK
   /-- `Sim i` is an `ε i`-HVZK simulator at every index. -/
   hvzk : ∀ i, (R i).HVZK (rel i) (Sim i) (ε i)
   /-- One uniform strict PPT program realizes the simulator family up to `δ`. -/
-  realized : ∃ program, IsPPTOn (encPair enc.index encBits) encBits program ∧
+  realized : ∃ program, IsPPTOn (encProd enc.index encBits) encBits program ∧
     SimulatorRealizedBy enc Sim program δ
 
 /-- A program realizing an `ε`-HVZK simulator up to `δ` is `ε i + δ i`-close to the honest encoded

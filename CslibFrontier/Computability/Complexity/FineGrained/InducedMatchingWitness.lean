@@ -145,7 +145,7 @@ abbrev Input := IndependentDomination.Input × ℕ
 /-- Requested minimum edge count. -/
 @[expose] def target (x : Input) : ℕ := x.2
 /-- Explicit graph and binary natural threshold. -/
-@[expose] def encInput : Input ↪ List Bool := encPair IndependentDomination.encInput encNat
+@[expose] def encInput : Input ↪ List Bool := encProd IndependentDomination.encInput encNat
 /-- Retained problem, unary next vertex, and original-vertex allowed bits. -/
 abbrev State := Input × ℕ × List Bool
 /-- Retained original graph and threshold. -/
@@ -155,7 +155,7 @@ abbrev State := Input × ℕ × List Bool
 /-- Current allowed original vertices. -/
 @[expose] def allowed : State → List Bool | (_, _, bs) => bs
 /-- Full framed live state. -/
-@[expose] def encState : State ↪ List Bool := encPair encInput (encPair encUnary encBits)
+@[expose] def encState : State ↪ List Bool := encProd encInput (encProd encUnary encBits)
 /-- Fix one original bit to false, retaining all declared positions. -/
 @[expose] def clear (bs : List Bool) (j : ℕ) : List Bool := bs.set j false
 /-- Test the actual vertex-restricted graph at the unchanged target edge count. -/
@@ -335,13 +335,13 @@ theorem run_recovers {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
 
 private theorem restrict_polytime : ComputableInPolyTime
     (fun p : IndependentDomination.Input × List Bool => restrict p.1 p.2)
-      (encPair IndependentDomination.encInput encBits) IndependentDomination.encInput := by
-  let ei := encPair IndependentDomination.encInput encBits
+      (encProd IndependentDomination.encInput encBits) IndependentDomination.encInput := by
+  let ei := encProd IndependentDomination.encInput encBits
   have hn : ComputableInPolyTime (fun p : IndependentDomination.Input × List Bool =>
       IndependentDomination.order p.1) ei encUnary := by
     unfold IndependentDomination.order ei IndependentDomination.encInput; fun_prop
-  let er := encPair ei encUnary
-  let ec := encPair er encUnary
+  let er := encProd ei encUnary
+  let ec := encProd er encUnary
   have hbs : ComputableInPolyTime
       (fun p : ((IndependentDomination.Input × List Bool) × ℕ) × ℕ => p.1.1.2) ec encBits := by
     unfold ec er ei; fun_prop
@@ -355,7 +355,7 @@ private theorem restrict_polytime : ComputableInPolyTime
   have hav := ComputableInPolyTime.bitsGetDWithInput hbs hv false
   have hadj := IndependentDomination.adjacent_polytime.comp (show ComputableInPolyTime
     (fun p : ((IndependentDomination.Input × List Bool) × ℕ) × ℕ => (p.1.1.1, p.1.2, p.2))
-      ec (encPair IndependentDomination.encInput (encPair encUnary encUnary)) from by
+      ec (encProd IndependentDomination.encInput (encProd encUnary encUnary)) from by
         unfold ec er ei; fun_prop)
   have hcell : ComputableInPolyTime
       (fun p : ((IndependentDomination.Input × List Bool) × ℕ) × ℕ =>
@@ -372,15 +372,15 @@ private theorem restrict_polytime : ComputableInPolyTime
     (ComputableInPolyTime.range.comp hn) hrow)).of_enc_eq fun _ => rfl
 
 private theorem clear_polytime : ComputableInPolyTime
-    (fun p : List Bool × ℕ => clear p.1 p.2) (encPair encBits encUnary) encBits := by
+    (fun p : List Bool × ℕ => clear p.1 p.2) (encProd encBits encUnary) encBits := by
   have hbs := ComputableInPolyTime.fst encBits encUnary
   have hj := ComputableInPolyTime.snd encBits encUnary
   have hlen := (ComputableInPolyTime.length_bits).comp hbs
   have hlt : ComputableInPolyTime (fun p : List Bool × ℕ => decide (p.2 < p.1.length))
-      (encPair encBits encUnary) encBool := by fun_prop
+      (encProd encBits encUnary) encBool := by fun_prop
   have htake := ComputableInPolyTime.bitsTakeWithInput hbs hj
   have hsucc : ComputableInPolyTime (fun p : List Bool × ℕ => p.2 + 1)
-      (encPair encBits encUnary) encUnary := by fun_prop
+      (encProd encBits encUnary) encUnary := by fun_prop
   have hdrop := ComputableInPolyTime.bitsDropWithInput hbs hsucc
   have hyes := ComputableInPolyTime.bitsAppend htake
     (ComputableInPolyTime.bitsAppend (ComputableInPolyTime.const [false]) hdrop)
@@ -401,7 +401,7 @@ private theorem query_polytime : ComputableInPolyTime query encState Maximum.enc
 
 private theorem yes_polytime : ComputableInPolyTime yes encState encState := by
   have hc := clear_polytime.comp (show ComputableInPolyTime (fun s => (allowed s, index s))
-    encState (encPair encBits encUnary) from by unfold allowed index encState; fun_prop)
+    encState (encProd encBits encUnary) from by unfold allowed index encState; fun_prop)
   unfold yes problem index encState
   fun_prop
 
@@ -424,14 +424,14 @@ private theorem output_polytime : ComputableInPolyTime allowed encState encBits 
 private theorem state_length (s : State) : (encState s).length =
     2 * (encInput (problem s)).length + 2 * index s + (allowed s).length + 2 := by
   rcases s with ⟨x, j, bs⟩
-  simp only [encState, problem, index, allowed, length_encPair, encUnary_apply,
+  simp only [encState, problem, index, allowed, length_encProd, encUnary_apply,
     List.length_replicate, encBits_apply]
   omega
 
 private theorem rounds_le_length (x : Input) : rounds x ≤ (encInput x).length := by
   rcases x with ⟨⟨n, rows⟩, k⟩
   simp only [rounds, graph, IndependentDomination.order, encInput,
-    IndependentDomination.encInput, length_encPair, encUnary_apply, List.length_replicate]
+    IndependentDomination.encInput, length_encProd, encUnary_apply, List.length_replicate]
   omega
 
 private theorem trajectory_length (test : Maximum.Input → Bool) (x : Input)
@@ -467,7 +467,7 @@ theorem exists_recovery_sharp_certificate :
   have hq := NativeCertificate.ofPolyTime_isPolynomial query_polytime
   have hy := NativeCertificate.ofPolyTime_isPolynomial yes_polytime
   have hz := NativeCertificate.ofPolyTime_isPolynomial no_polytime
-  have hctS := SparseCNFLeafCounter.polyBounded_comp_space cp cq
+  have hctS := NativeCertificate.polyBounded_comp_space cp cq
     (PolyBounded.of_forall_le D f hs) hq.2
   have hcbS : PolyBounded (fun s => (encState s).length) cb.space :=
     ((hctS.add hy.2).add hz.2).mono fun s => by
@@ -599,7 +599,7 @@ abbrev Output := ℕ × List Bool
 /-- Original-vertex matching support, in declared vertex order. -/
 @[expose] def vertices (out : Output) : List Bool := out.2
 /-- Binary optimum and raw original-vertex output word. -/
-@[expose] def encOutput : Output ↪ List Bool := encPair encNat encBits
+@[expose] def encOutput : Output ↪ List Bool := encProd encNat encBits
 /-- Compute the attained optimum, then recover its actual original matching support. Both functions
 are instantiated by proved native machines in `exists_optimalWitness_sharp_certificate`. -/
 @[expose] def solve (optimum : IndependentDomination.Input → ℕ)
@@ -644,7 +644,7 @@ theorem exists_optimalWitness_sharp_certificate :
     PolyBounded.self.add (PolyBounded.of_forall_le C1 e1 hsw)
   let cs : NativeCertificate (solve optimum recover) IndependentDomination.encInput encOutput :=
     (cr.comp cc).congr fun _ => rfl
-  have hcsS := SparseCNFLeafCounter.polyBounded_comp_space cr cc hcrS hccS
+  have hcsS := NativeCertificate.polyBounded_comp_space cr cc hcrS hccS
   let W (g : IndependentDomination.Input) := (IndependentDomination.encInput g).length +
     C0 * ((IndependentDomination.encInput g).length + 1) ^ e0 +
     (encInput (g, optimum g)).length + C1 * ((encInput (g, optimum g)).length + 1) ^ e1 + cs.space g

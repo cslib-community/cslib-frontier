@@ -48,10 +48,11 @@ a centered Gaussian of variance `‖WithLp.toLp 2 a‖ ^ 2`, the squared Euclide
   window and tail bounds for a projection.
 * `ProbabilityTheory.measurePreserving_toLp_pi_gaussianReal`: independent standard Gaussian
   coordinates form a standard Gaussian vector of `EuclideanSpace ℝ ι`.
-* `ProbabilityTheory.pi_gaussianReal_map_dotProduct`: the law of a projection of independent
-  standard Gaussian coordinates.
-* `ProbabilityTheory.memLp_dotProduct_pi_gaussianReal`,
-  `ProbabilityTheory.integrable_dotProduct_pi_gaussianReal`: its moments.
+* `ProbabilityTheory.pi_gaussianReal_map_dotProduct`,
+  `ProbabilityTheory.pi_gaussianReal_map_dotProduct_eq_map_const_mul`: the law of a projection of
+  independent standard Gaussian coordinates.
+* `ProbabilityTheory.sqrt_dotProduct_self_eq_norm`, `ProbabilityTheory.sqrt_dotProduct_self_pos`:
+  `√(a ⬝ᵥ a)` is the Euclidean norm of `a`, positive for `a ≠ 0`.
 * `ProbabilityTheory.measureReal_pi_gaussianReal_eq`: the product measure of standard Gaussians
   carries events to the standard Gaussian measure on `EuclideanSpace ℝ ι`.
 -/
@@ -59,7 +60,7 @@ a centered Gaussian of variance `‖WithLp.toLp 2 a‖ ^ 2`, the squared Euclide
 public section
 
 open MeasureTheory
-open scoped ENNReal NNReal RealInnerProductSpace
+open scoped NNReal RealInnerProductSpace
 
 namespace ProbabilityTheory
 
@@ -74,6 +75,12 @@ theorem stdGaussian_map_inner (u : E) :
   rw [integral_strongDual_stdGaussian, variance_dual_stdGaussian, innerSL_apply_norm,
     Real.toNNReal_pow (norm_nonneg u), norm_toNNReal] at h
   exact h
+
+/-- Under `stdGaussian E`, a unit vector projects to `gaussianReal 0 1`. -/
+theorem stdGaussian_map_inner_unit {u : E} (hu : ‖u‖ = 1) :
+    (stdGaussian E).map (fun x => ⟪u, x⟫) = gaussianReal 0 1 := by
+  have hn : ‖u‖₊ = 1 := NNReal.eq hu
+  simp [stdGaussian_map_inner, hn]
 
 /-- **Orthogonal projections are independent.** Under the standard Gaussian measure, `⟪u, ·⟫`
 and `⟪v, ·⟫` are jointly Gaussian with covariance `⟪u, v⟫`, so they are independent when `u` and
@@ -100,9 +107,9 @@ theorem stdGaussian_map_inner_prod {u v : E} (huv : ⟪u, v⟫ = 0) :
 in a measurable set `s` with probability at most `volume s / (√(2π) ‖u‖)`. -/
 theorem stdGaussian_inner_mem_le {u : E} (hu : u ≠ 0) {s : Set ℝ} (hs : MeasurableSet s) :
     stdGaussian E {x | ⟪u, x⟫ ∈ s} ≤ ENNReal.ofReal (√(2 * Real.pi) * ‖u‖)⁻¹ * volume s := by
-  have hv : ‖u‖₊ ^ 2 ≠ 0 := pow_ne_zero 2 (nnnorm_ne_zero_iff.2 hu)
+  have hv : ‖u‖₊ ^ 2 ≠ 0 := pow_ne_zero 2 (nnNorm_ne_zero_iff.2 hu)
   have h := gaussianReal_le_ofReal_mul_volume 0 hv s
-  rw [← stdGaussian_map_inner, Measure.map_apply (by fun_prop) hs, NNReal.coe_pow, coe_nnnorm,
+  rw [← stdGaussian_map_inner, Measure.map_apply (by fun_prop) hs, NNReal.coe_pow, coe_nnNorm,
     Real.sqrt_mul (by positivity), Real.sqrt_sq (norm_nonneg u)] at h
   exact h
 
@@ -112,7 +119,7 @@ theorem stdGaussian_le_abs_inner_le (u : E) {c : ℝ} (hc : 0 < c) :
     stdGaussian E {x | c ≤ |⟪u, x⟫|} ≤ ENNReal.ofReal (‖u‖ ^ 2 / c ^ 2) := by
   have h := gaussianReal_meas_ge_le 0 (‖u‖₊ ^ 2) hc
   rw [← stdGaussian_map_inner, Measure.map_apply (by fun_prop)
-    (measurableSet_le measurable_const (by fun_prop)), NNReal.coe_pow, coe_nnnorm] at h
+    (measurableSet_le measurable_const (by fun_prop)), NNReal.coe_pow, coe_nnNorm] at h
   simp only [sub_zero] at h
   exact h
 
@@ -122,6 +129,15 @@ theorem measurePreserving_toLp_pi_gaussianReal (ι : Type*) [Fintype ι] :
     MeasurePreserving (WithLp.toLp 2) (Measure.pi fun _ : ι => gaussianReal 0 1)
       (stdGaussian (EuclideanSpace ℝ ι)) :=
   ⟨by fun_prop, map_pi_eq_stdGaussian⟩
+
+/-- Projection of independent standard Gaussian coordinates along a unit vector preserves the
+standard Gaussian law. -/
+theorem measurePreserving_inner_toLp_pi_gaussianReal_of_norm_eq_one {ι : Type*} [Fintype ι]
+    {u : EuclideanSpace ℝ ι} (hu : ‖u‖ = 1) :
+    MeasurePreserving (fun ω : ι → ℝ => ⟪u, WithLp.toLp 2 ω⟫)
+      (Measure.pi fun _ : ι => gaussianReal 0 1) (gaussianReal 0 1) :=
+  MeasurePreserving.comp ⟨by fun_prop, stdGaussian_map_inner_unit hu⟩
+    (measurePreserving_toLp_pi_gaussianReal ι)
 
 /-- Under independent standard Gaussian coordinates, the projection `a ⬝ᵥ ·` is a centered
 Gaussian of variance `‖WithLp.toLp 2 a‖ ^ 2`, the squared Euclidean norm of `a` (the plain
@@ -136,19 +152,25 @@ theorem pi_gaussianReal_map_dotProduct {ι : Type*} [Fintype ι] (a : ι → ℝ
   rw [h, ← Measure.map_map (by fun_prop) (by fun_prop),
     (measurePreserving_toLp_pi_gaussianReal ι).map_eq, stdGaussian_map_inner]
 
-/-- Under independent standard Gaussian coordinates, the projection `a ⬝ᵥ ·` has finite moments
-of every finite order. -/
-theorem memLp_dotProduct_pi_gaussianReal {ι : Type*} [Fintype ι] (a : ι → ℝ) {p : ℝ≥0∞}
-    (hp : p ≠ ∞) :
-    MemLp (fun x => a ⬝ᵥ x) p (Measure.pi fun _ : ι => gaussianReal 0 1) := by
-  have hD : Measurable fun x : ι → ℝ => a ⬝ᵥ x := by fun_prop
-  exact (memLp_id_gaussianReal' p hp).comp_measurePreserving
-    ⟨hD, pi_gaussianReal_map_dotProduct a⟩
+/-- The square root of `a ⬝ᵥ a` is the Euclidean norm of `a` (the plain `‖a‖` on `ι → ℝ` is the
+sup norm). -/
+theorem sqrt_dotProduct_self_eq_norm {ι : Type*} [Fintype ι] (a : ι → ℝ) :
+    √(a ⬝ᵥ a) = ‖WithLp.toLp 2 a‖ := by
+  rw [norm_eq_sqrt_real_inner, EuclideanSpace.inner_toLp_toLp, star_trivial]
 
-/-- Under independent standard Gaussian coordinates, the projection `a ⬝ᵥ ·` is integrable. -/
-theorem integrable_dotProduct_pi_gaussianReal {ι : Type*} [Fintype ι] (a : ι → ℝ) :
-    Integrable (fun x => a ⬝ᵥ x) (Measure.pi fun _ : ι => gaussianReal 0 1) :=
-  memLp_one_iff_integrable.1 (memLp_dotProduct_pi_gaussianReal a ENNReal.one_ne_top)
+/-- The Euclidean norm `√(a ⬝ᵥ a)` of a nonzero `a` is positive. -/
+theorem sqrt_dotProduct_self_pos {ι : Type*} [Fintype ι] {a : ι → ℝ} (ha : a ≠ 0) :
+    0 < √(a ⬝ᵥ a) :=
+  Real.sqrt_pos.2 (by simpa using Matrix.dotProduct_self_star_pos_iff.2 ha)
+
+/-- Under independent standard Gaussian coordinates, the projection `a ⬝ᵥ ·` is a standard
+Gaussian scaled by the Euclidean norm `√(a ⬝ᵥ a)`. -/
+theorem pi_gaussianReal_map_dotProduct_eq_map_const_mul {ι : Type*} [Fintype ι] (a : ι → ℝ) :
+    (Measure.pi fun _ : ι => gaussianReal 0 1).map (a ⬝ᵥ ·) =
+      (gaussianReal 0 1).map (√(a ⬝ᵥ a) * ·) := by
+  rw [pi_gaussianReal_map_dotProduct, gaussianReal_map_const_mul, mul_zero, mul_one,
+    sqrt_dotProduct_self_eq_norm]
+  congr 1
 
 /-- The product of standard Gaussians on `ι → ℝ` carries an event to the same event under the
 standard Gaussian measure of `EuclideanSpace ℝ ι`. -/

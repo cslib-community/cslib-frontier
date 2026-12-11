@@ -59,8 +59,7 @@ theorem sublistsLen_polytime {α : Type} (enc : α ↪ List Bool) (fallback : α
         (encList enc) (encList (encList enc)) := by
       apply ComputableInPolyTime.flatMapWithInput (by fun_prop)
       have hd : ComputableInPolyTime (fun p : List α × ℕ => p.1.drop (p.2 + 1))
-          (encPair (encList enc) encUnary) (encList enc) :=
-          ComputableInPolyTime.of_tidy (by fun_prop)
+          (encProd (encList enc) encUnary) (encList enc) := by fun_prop
       exact ComputableInPolyTime.mapWithInput (ih.comp hd) (by fun_prop)
     exact h.of_enc_eq fun l => congrArg _ (sublistsLen_indexed fallback k l)
 
@@ -83,10 +82,9 @@ theorem dedup_polytime {α : Type} [DecidableEq α] (enc : α ↪ List Bool) (fa
       ((List.range l.length).filter fun i => decide (l.getD i fallback ∉ l.drop (i + 1))).map
         fun i => l.getD i fallback) (encList enc) (encList enc) := by
     have hd : ComputableInPolyTime (fun p : List α × ℕ => p.1.drop (p.2 + 1))
-        (encPair (encList enc) encUnary) (encList enc) :=
-          ComputableInPolyTime.of_tidy (by fun_prop)
+        (encProd (encList enc) encUnary) (encList enc) := by fun_prop
     have hg : ComputableInPolyTime (fun p : List α × ℕ => p.1.getD p.2 fallback)
-        (encPair (encList enc) encUnary) enc := by fun_prop
+        (encProd (encList enc) encUnary) enc := by fun_prop
     have ht := ComputableInPolyTime.decide_not (ComputableInPolyTime.decide_mem hd hg)
     exact ComputableInPolyTime.mapWithInput
       (ComputableInPolyTime.filterWithInput (by fun_prop) ht) hg

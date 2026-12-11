@@ -33,7 +33,7 @@ example : queryCount 3 [[(0, true)]] = CNF.modelCountOn [[(0, true)]]
 /-- The existential native machine has a checked nonzero original-input instance. -/
 example : ∃ count : ℕ × List BinaryNormalization.Input → ℕ,
     ComputableInPolySpace count
-      (encPair encUnary (encList BinaryNormalization.encInput)) encNat ∧
+      (encProd encUnary (encList BinaryNormalization.encInput)) encNat ∧
     count (3, (List.finRange 2).map fun j =>
       BinaryNormalization.ofOccurrences (WeightedBinaryPlanTests.source j)) = 2 := by
   obtain ⟨count, hc, hs⟩ := exists_count_polySpace 0

@@ -59,7 +59,7 @@ abbrev Input := ℕ × (List (ℕ × Bool) × ℤ)
 @[expose] def positive (x : Input) (i : Fin (declared x)) : Bool := (entry x i.val).2
 /-- Explicit framed encoding; no numeric coefficient is converted to unary. -/
 @[expose] def encInput : Input ↪ List Bool :=
-  encPair encUnary (encPair (encList (encPair encNat encBool)) encIntBin)
+  encProd encUnary (encProd (encList (encProd encNat encBool)) encIntBin)
 
 /-- Actual admission test for the original record length and all polynomially bounded weights. -/
 @[expose] def admit (c : ℕ) (x : Input) : Bool :=
@@ -79,16 +79,16 @@ abbrev Input := ℕ × (List (ℕ × Bool) × ℤ)
     ComputableInPolyTime (admit c) encInput encBool := by
   have hn : ComputableInPolyTime declared encInput encUnary := by
     unfold declared encInput; fun_prop
-  have he : ComputableInPolyTime entries encInput (encList (encPair encNat encBool)) := by
+  have he : ComputableInPolyTime entries encInput (encList (encProd encNat encBool)) := by
     unfold entries encInput; fun_prop
   have hp := ComputableInPolyTime.unary_to_binary.comp
     ((ComputableInPolyTime.unary_pow c).comp hn)
   have ht : ComputableInPolyTime
       (fun p : Input × (ℕ × Bool) => decide (p.2.1 ≤ declared p.1 ^ c))
-      (encPair encInput (encPair encNat encBool)) encBool := by
-    have hw := (ComputableInPolyTime.snd encInput (encPair encNat encBool)).fst'
+      (encProd encInput (encProd encNat encBool)) encBool := by
+    have hw := (ComputableInPolyTime.snd encInput (encProd encNat encBool)).fst'
     exact ComputableInPolyTime.binary_le.comp
-      (hw.prod (hp.comp (ComputableInPolyTime.fst encInput (encPair encNat encBool))))
+      (hw.prod (hp.comp (ComputableInPolyTime.fst encInput (encProd encNat encBool))))
   have ha := ComputableInPolyTime.allWithInput
     (test := fun x row => decide (row.1 ≤ declared x ^ c)) he ht
   have hl : ComputableInPolyTime

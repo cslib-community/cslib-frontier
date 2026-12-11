@@ -65,7 +65,7 @@ abbrev Request := Input × (ℕ × ℕ)
 /-- Actual digit value. -/
 @[expose] def digitValue (r : Request) : ℕ := let (_, (_, q)) := r; q
 /-- Original binary frame plus unary loop positions. -/
-abbrev encRequest := encPair encInput (encPair encUnary encUnary)
+abbrev encRequest := encProd encInput (encProd encUnary encUnary)
 
 /-- Actual natural-index traversal of a radix group, without a finite-subset oracle. -/
 @[expose] def indices (r : Request) : List ℕ :=
@@ -97,13 +97,13 @@ private theorem indices_eq (r : Request) : indices r =
   have hpow := binary_pow' hp ha
   have he : ComputableInPolyTime
       (fun p : Request × ℕ => entry (original p.1) p.2)
-      (encPair encRequest encUnary) (encPair encNat encBool) := by
+      (encProd encRequest encUnary) (encProd encNat encBool) := by
     unfold entry entries original encRequest encInput
     fun_prop
   have htest : ComputableInPolyTime
       (fun p : Request × ℕ => decide (digit (radix (declared (original p.1)))
         (position p.1) (entry (original p.1) p.2).1 = digitValue p.1))
-      (encPair encRequest encUnary) encBool := by
+      (encProd encRequest encUnary) encBool := by
     have hget := he.fst'
     have hpp := hpow.comp (fst encRequest encUnary)
     have hp' := hp.comp (fst encRequest encUnary)
@@ -131,13 +131,13 @@ private theorem groupLiterals_eq (r : Request) : groupLiterals r =
     unfold declared original encRequest encInput; fun_prop
   have he : ComputableInPolyTime
       (fun p : Request × ℕ => (entry (original p.1) p.2).2)
-      (encPair encRequest encUnary) encBool := by
+      (encProd encRequest encUnary) encBool := by
     unfold entry entries original encRequest encInput
     fun_prop
   have hb : ComputableInPolyTime
       (fun p : Request × ℕ => literalCode (declared (original p.1)) p.2
         (entry (original p.1) p.2).2)
-      (encPair encRequest encUnary) encCode := by
+      (encProd encRequest encUnary) encCode := by
     have hn' := hn.comp (fst encRequest encUnary)
     have hi := unary_to_binary.comp (snd encRequest encUnary)
     unfold literalCode
@@ -227,8 +227,8 @@ private theorem countCode_eq (c : ℕ) (r : Request) : countCode c r =
     unfold encInput
     fun_prop
   have hw := width_polytime c
-  let eA := encPair encInput encUnary
-  let eQ := encPair eA encUnary
+  let eA := encProd encInput encUnary
+  let eQ := encProd eA encUnary
   have hm : ComputableInPolyTime
       (fun p : (Input × ℕ) × ℕ => (p.1.1, (p.1.2, p.2))) eQ encRequest := by
     unfold eQ eA encRequest
@@ -333,7 +333,7 @@ in polynomial binary time from its actual original frame. -/
 This is a machine-time proof, not an inference from the independent linear gate/output bounds. -/
 @[fun_prop] theorem build_polytime (op : Comparison) (c : ℕ) :
     ComputableInPolyTime (build op c) encInput
-      (encList (encList (encPair encNat encBool))) := by
+      (encList (encList (encProd encNat encBool))) := by
   have hn : ComputableInPolyTime declared encInput encUnary := by
     unfold declared encInput; fun_prop
   have hf : ComputableInPolyTime

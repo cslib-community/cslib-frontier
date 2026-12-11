@@ -10,7 +10,8 @@ module
 public import CslibFrontier.Computability.PropertyTesting.Distribution.ClosenessCollision
 public import CslibFrontier.Probability.Split
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import CslibFrontier.Probability.PMF
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # The closeness tester by flattening
@@ -157,10 +158,9 @@ theorem acceptProb₂_closenessFlatteningTester (m k : ℕ) (ε : ℝ) (p q : PM
         acceptProb₂ (closenessTester k (flatteningProximity α m ε))
           (split p (flatteningCount x₁ y₁)) (split q (flatteningCount x₁ y₁)) := by
   rw [acceptProb₂_append]
-  refine sum_congr rfl fun x₁ _ => ?_
-  refine sum_congr rfl fun y₁ _ => ?_
-  rw [← acceptProb₂_splitClosenessTester]
-  simp only [closenessFlatteningTester_apply, Fin.append_left, Fin.append_right]
+  refine sum_congr rfl fun x₁ _ => sum_congr rfl fun y₁ _ => ?_
+  simp only [← acceptProb₂_splitClosenessTester, closenessFlatteningTester_apply,
+    Fin.append_left, Fin.append_right]
 
 section Averaging
 
@@ -172,24 +172,17 @@ private theorem sum_sum_iid_mul_add (R S : (Fin m → α) → ℝ) :
       ∑ x, (iid p m x).toReal * R x + ∑ y, (iid q m y).toReal * S y := by
   simp only [mul_add, sum_add_distrib]
   congr 1
-  · refine sum_congr rfl fun x _ => ?_
-    rw [← sum_mul, ← mul_sum, sum_toReal, mul_one]
+  · exact sum_congr rfl fun x _ => by rw [← sum_mul, ← mul_sum, sum_toReal, mul_one]
   · rw [sum_comm]
-    refine sum_congr rfl fun y _ => ?_
-    rw [← sum_mul, ← sum_mul, sum_toReal, one_mul]
+    exact sum_congr rfl fun y _ => by rw [← sum_mul, ← sum_mul, sum_toReal, one_mul]
 
 omit [DecidableEq α] in
 private theorem sum_sum_iid_mul_sub_div (a b : ℝ) (T : (Fin m → α) → (Fin m → α) → ℝ) :
     ∑ x, ∑ y, (iid p m x).toReal * (iid q m y).toReal * (a - T x y / b) =
       a - (∑ x, ∑ y, (iid p m x).toReal * (iid q m y).toReal * T x y) / b := by
-  have h1 : ∑ x, ∑ y, (iid p m x).toReal * (iid q m y).toReal * a = a := by
-    simp only [← sum_mul, ← mul_sum, sum_toReal, mul_one, one_mul]
-  conv_rhs => rw [← h1]
-  rw [sum_div, ← sum_sub_distrib]
-  refine sum_congr rfl fun x _ => ?_
-  rw [sum_div, ← sum_sub_distrib]
-  refine sum_congr rfl fun y _ => ?_
-  ring
+  simp only [mul_sub, mul_div_assoc', sum_sub_distrib, ← sum_div]
+  congr 1
+  simp only [← sum_mul, ← mul_sum, sum_toReal, mul_one, one_mul]
 
 omit [DecidableEq α] in
 /-- Markov's inequality for a pointwise lower bound `a - (R x + S y) / b`. -/
@@ -235,19 +228,14 @@ private theorem le_acceptProb₂_split {m k : ℕ} {ε δ b : ℝ} (hδ : 0 < δ
   have hx0 := collisionProbability_pos (split p (occurrenceCount x))
   have hy0 := collisionProbability_pos (split p (occurrenceCount y))
   by_cases h : collisionProbability (split p (flatteningCount x y)) ≤ b
-  · have h1 := le_acceptProb₂_closenessTester hδ h h hk
-      (by simp only [sub_self, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow,
-        sum_const_zero]; positivity)
-    have h2 : 0 ≤ (collisionProbability (split p (occurrenceCount x)) +
-        collisionProbability (split p (occurrenceCount y))) / b := by positivity
-    linarith
+  · linarith [le_acceptProb₂_closenessTester hδ h h hk
+      (by simp only [sub_self, zero_pow two_ne_zero, sum_const_zero]; positivity),
+      div_nonneg (add_nonneg hx0.le hy0.le) hb.le]
   · have h1 : 1 < (collisionProbability (split p (occurrenceCount x)) +
-        collisionProbability (split p (occurrenceCount y))) / b := by
-      rw [lt_div_iff₀ hb]
-      linarith [not_le.mp h]
-    have := acceptProb₂_nonneg (closenessTester k (flatteningProximity α m ε))
-      (split p (flatteningCount x y)) (split p (flatteningCount x y))
-    linarith
+        collisionProbability (split p (occurrenceCount y))) / b :=
+      (lt_div_iff₀ hb).mpr (by linarith [not_le.mp h])
+    linarith [acceptProb₂_nonneg (closenessTester k (flatteningProximity α m ε))
+      (split p (flatteningCount x y)) (split p (flatteningCount x y))]
 
 /-- Soundness after flattening, pointwise in the flattening samples: for `p, q` at statistical
 distance at least `ε`, the `ℓ₂` tester accepts the split distributions with probability at most
@@ -277,28 +265,23 @@ private theorem acceptProb₂_split_le {m k : ℕ} {ε δ b : ℝ} (hε : 0 ≤ 
     have hcs := four_mul_dist_sq_le_card_mul_sum_sq (split p (flatteningCount x y))
       (split q (flatteningCount x y))
     rw [dist_split, card_sigma_split, sum_flatteningCount] at hcs
-    push_cast at hcs
     have h1 := acceptProb₂_closenessTester_le hδ h.1 h.2 hk (by
       rw [flatteningProximity_eq, div_pow, Real.sq_sqrt hN.le, div_le_iff₀ hN]
       have : ε ^ 2 ≤ dist p q ^ 2 := pow_le_pow_left₀ hε hpq 2
-      nlinarith)
-    have h2 : 0 ≤ (collisionProbability (split p (occurrenceCount x)) +
-        collisionProbability (split q (occurrenceCount y))) / b := by positivity
-    linarith
+      cast_nlinarith)
+    linarith [div_nonneg (add_nonneg hx0.le hy0.le) hb.le]
   · have h1 : 1 < (collisionProbability (split p (occurrenceCount x)) +
-        collisionProbability (split q (occurrenceCount y))) / b := by
-      rw [lt_div_iff₀ hb]
-      rcases not_and_or.mp h with h | h <;> linarith [not_le.mp h]
-    have := acceptProb₂_le_one (closenessTester k (flatteningProximity α m ε))
-      (split p (flatteningCount x y)) (split q (flatteningCount x y))
-    linarith
+        collisionProbability (split q (occurrenceCount y))) / b :=
+      (lt_div_iff₀ hb).mpr (by rcases not_and_or.mp h with h | h <;> linarith [not_le.mp h])
+    linarith [acceptProb₂_le_one (closenessTester k (flatteningProximity α m ε))
+      (split p (flatteningCount x y)) (split q (flatteningCount x y))]
 
 /-- **The closeness tester by flattening**, a fixed-sample, two-sided variant of
-[Diakonikolas–Kane, Proposition 2.10][DiakonikolasKane2016]: on a domain of size `n`, with `m`
-flattening samples and `k` testing samples of each distribution, `closenessFlatteningTester m k ε`
-is a closeness tester with proximity `ε` whenever `0 < ε` and
+[Diakonikolas–Kane, Proposition 2.10][DiakonikolasKane2016]: on a nonempty domain of size `n`,
+with `m` flattening samples and `k` testing samples of each distribution,
+`closenessFlatteningTester m k ε` is a closeness tester with proximity `ε` whenever `0 < ε` and
 `864 (n + 2m) ≤ 5 (k - 1) ε² √(m + 1)`. -/
-theorem isClosenessTester_closenessFlatteningTester {m k : ℕ} {ε : ℝ} (hε : 0 < ε)
+theorem isClosenessTester_closenessFlatteningTester [Nonempty α] {m k : ℕ} {ε : ℝ} (hε : 0 < ε)
     (hk : 864 * ((Fintype.card α : ℝ) + 2 * m) ≤ 5 * (k - 1) * ε ^ 2 * Real.sqrt (m + 1)) :
     IsClosenessTester (closenessFlatteningTester (α := α) m k ε) ε := by
   have hm : (0 : ℝ) < m + 1 := by positivity
@@ -307,37 +290,25 @@ theorem isClosenessTester_closenessFlatteningTester {m k : ℕ} {ε : ℝ} (hε 
     field_simp
     norm_num
   -- The `ℓ₂` tester's hypothesis with `b = 16 / (m + 1)` and `δ = 5 / 24`.
-  have hk' (p : PMF α) : 36 * Real.sqrt (16 / (m + 1)) ≤
+  have hk' : 36 * Real.sqrt (16 / (m + 1)) ≤
       (k - 1) * flatteningProximity α m ε ^ 2 * (5 / 24) := by
-    have : Nonempty α := ⟨p.support_nonempty.some⟩
-    have hN : (0 : ℝ) < Fintype.card α + 2 * m := by
-      have := Fintype.card_pos (α := α)
-      positivity
+    have := Fintype.card_pos (α := α)
+    have hN : (0 : ℝ) < Fintype.card α + 2 * m := by positivity
     have hs : 0 < Real.sqrt (m + 1) := Real.sqrt_pos.mpr hm
-    rw [flatteningProximity_eq, div_pow, Real.sq_sqrt hN.le, Real.sqrt_div' _ hm.le,
-      show (16 : ℝ) = 4 ^ 2 by norm_num, Real.sqrt_sq (by norm_num),
-      show (36 : ℝ) * (4 / Real.sqrt (m + 1)) = 144 / Real.sqrt (m + 1) by ring, div_le_iff₀ hs,
-      show ((k : ℝ) - 1) * ((2 * ε) ^ 2 / (Fintype.card α + 2 * m)) * (5 / 24) *
-        Real.sqrt (m + 1) =
-          5 * (k - 1) * ε ^ 2 * Real.sqrt (m + 1) / (6 * (Fintype.card α + 2 * m)) by
-        field_simp; ring,
-      le_div_iff₀ (by positivity)]
+    have h4 : (4 : ℝ) ^ 2 = 16 := by norm_num
+    rw [flatteningProximity_eq, div_pow, Real.sq_sqrt hN.le, Real.sqrt_div' _ hm.le, ← h4,
+      Real.sqrt_sq (by norm_num)]
+    field_simp
     linarith
-  constructor
-  · intro p
-    rw [acceptProb₂_closenessFlatteningTester]
-    have h := le_sum_sum p p _ _ _ hb (sum_iid_mul_collisionProbability_split_le p m)
+  refine ⟨fun p => ?_, fun p q hpq => ?_⟩
+  · rw [acceptProb₂_closenessFlatteningTester]
+    linarith [hrs, le_sum_sum p p _ _ _ hb (sum_iid_mul_collisionProbability_split_le p m)
       (sum_iid_mul_collisionProbability_split_le p m)
-      (le_acceptProb₂_split (by norm_num) hb (hk' p) p)
-    rw [hrs] at h
-    linarith
-  · intro p q hpq
-    rw [acceptProb₂_closenessFlatteningTester]
-    have h := sum_sum_le p q _ _ _ hb (sum_iid_mul_collisionProbability_split_le p m)
+      (le_acceptProb₂_split (by norm_num) hb hk' p)]
+  · rw [acceptProb₂_closenessFlatteningTester]
+    linarith [hrs, sum_sum_le p q _ _ _ hb (sum_iid_mul_collisionProbability_split_le p m)
       (sum_iid_mul_collisionProbability_split_le q m)
-      (acceptProb₂_split_le hε.le (by norm_num) hb (hk' p) hpq)
-    rw [hrs] at h
-    linarith
+      (acceptProb₂_split_le hε.le (by norm_num) hb hk' hpq)]
 
 /-- **Choosing the parameters.** For any real flattening budget `0 < t ≤ n`, the flattening tester
 with `m = ⌈t⌉` and `k = ⌈2592 n / (5 ε² √t)⌉ + 1` is a closeness tester with proximity `ε`. -/
@@ -345,17 +316,16 @@ theorem isClosenessTester_closenessFlatteningTester_ceil {t ε : ℝ} (ht : 0 < 
     (htn : t ≤ Fintype.card α) (hε : 0 < ε) :
     IsClosenessTester (closenessFlatteningTester (α := α) ⌈t⌉₊
       (⌈2592 * Fintype.card α / (5 * ε ^ 2 * Real.sqrt t)⌉₊ + 1) ε) ε := by
+  have : Nonempty α := Fintype.card_pos_iff.mp (by exact_mod_cast ht.trans_le htn)
   refine isClosenessTester_closenessFlatteningTester hε ?_
-  have hm : (⌈t⌉₊ : ℝ) ≤ Fintype.card α := by exact_mod_cast Nat.ceil_le.mpr htn
   have hs : 0 < Real.sqrt t := Real.sqrt_pos.mpr ht
   have hst : Real.sqrt t ≤ Real.sqrt (⌈t⌉₊ + 1) :=
     Real.sqrt_le_sqrt ((Nat.le_ceil t).trans (le_add_of_nonneg_right zero_le_one))
   have hX := Nat.le_ceil (2592 * Fintype.card α / (5 * ε ^ 2 * Real.sqrt t))
   rw [div_le_iff₀ (by positivity)] at hX
-  push_cast
   have h1 : 0 ≤ (⌈2592 * Fintype.card α / (5 * ε ^ 2 * Real.sqrt t)⌉₊ : ℝ) * (5 * ε ^ 2) := by
     positivity
-  nlinarith [mul_le_mul_of_nonneg_left hst h1]
+  cast_nlinarith [Nat.ceil_le.mpr htn, mul_le_mul_of_nonneg_left hst h1]
 
 /-- **Sample complexity of closeness testing** [Chan–Diakonikolas–Valiant–Valiant]
 [ChanDiakonikolasValiantValiant2014]: on a nonempty domain of size `n`, for every `0 < ε` there is
@@ -377,33 +347,10 @@ theorem exists_isClosenessTester_closenessFlatteningTester [Nonempty α] {ε : �
   -- `n / (ε² √t)` is `√n / ε²` when `t = n` and `n^{2/3} ε^{-4/3}` when `t = n^{2/3} ε^{-4/3}`.
   have key : n / (ε ^ 2 * Real.sqrt t) ≤ M := by
     rcases min_choice n a with h | h
-    · rw [ht_def.trans h]
-      have hsn : 0 < Real.sqrt n := Real.sqrt_pos.mpr hn
-      calc n / (ε ^ 2 * Real.sqrt n) = Real.sqrt n / ε ^ 2 := by
-            rw [div_eq_div_iff (by positivity) (by positivity)]
-            nth_rewrite 1 [← Real.sq_sqrt hn.le]
-            ring
-        _ ≤ M := le_max_right _ _
-    · rw [ht_def.trans h]
-      set u := n ^ (1 / 3 : ℝ)
-      set v := ε ^ (2 / 3 : ℝ)
-      have hu : 0 < u := by positivity
-      have hv : 0 < v := by positivity
-      have hu2 : n ^ (2 / 3 : ℝ) = u ^ 2 := by
-        rw [← Real.rpow_natCast, ← Real.rpow_mul hn.le]; norm_num
-      have hu3 : n = u ^ 3 := by
-        rw [← Real.rpow_natCast, ← Real.rpow_mul hn.le]; norm_num
-      have hv2 : ε ^ (4 / 3 : ℝ) = v ^ 2 := by
-        rw [← Real.rpow_natCast, ← Real.rpow_mul hε.le]; norm_num
-      have hv3 : ε ^ 2 = v ^ 3 := by
-        refine Eq.symm ?_
-        rw [← Real.rpow_natCast, ← Real.rpow_mul hε.le]; norm_num
-      have haa : a = (u / v) ^ 2 := by rw [ha_def, hu2, hv2, div_pow]
-      calc n / (ε ^ 2 * Real.sqrt a) = a := by
-            rw [haa, Real.sqrt_sq (by positivity), hv3]
-            nth_rewrite 1 [hu3]
-            field_simp
-        _ ≤ M := le_max_left _ _
+    · exact (show n / (ε ^ 2 * Real.sqrt t) = Real.sqrt n / ε ^ 2 by real_log [t, h]).trans_le
+        (le_max_right _ _)
+    · exact (show n / (ε ^ 2 * Real.sqrt t) = a by real_log [t, h, a]).trans_le
+        (le_max_left _ _)
   refine ⟨⌈t⌉₊, ⌈2592 * n / (5 * ε ^ 2 * Real.sqrt t)⌉₊ + 1, ?_,
     isClosenessTester_closenessFlatteningTester_ceil ht (min_le_left _ _) hε⟩
   have h1 : (⌈t⌉₊ : ℝ) < t + 1 := Nat.ceil_lt_add_one ht.le
@@ -413,7 +360,6 @@ theorem exists_isClosenessTester_closenessFlatteningTester [Nonempty α] {ε : �
   have h4 : 2592 * n / (5 * ε ^ 2 * Real.sqrt t) = 2592 / 5 * (n / (ε ^ 2 * Real.sqrt t)) := by
     field_simp
   have hM0 : 0 ≤ M := h3.trans' ht.le
-  push_cast
-  linarith
+  cast_linarith
 
 end Cslib.DistributionTesting

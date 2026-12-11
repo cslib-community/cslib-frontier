@@ -52,7 +52,7 @@ abbrev Input := IndependentDomination.Input × ℕ × ℕ
 @[expose] def upper : Input → ℕ | (_, _, hi) => hi
 /-- Explicit matrix and binary size-bound framing. -/
 @[expose] def encInput : Input ↪ List Bool :=
-  encPair IndependentDomination.encInput (encPair encNat encNat)
+  encProd IndependentDomination.encInput (encProd encNat encNat)
 /-- Compute the original declaration and input bounds for the actual size-test generator. -/
 @[expose] def cardinalityInput (x : Input) : CardinalityInterval.Input :=
   (IndependentDomination.order (graph x), lower x, upper x)
@@ -322,7 +322,7 @@ abbrev Input := IndependentDomination.Input × ℤ × ℤ
 @[expose] def upper : Input → ℤ | (_, _, hi) => hi
 /-- Signed binary bounds retain their signs and full bit lengths in the original input. -/
 @[expose] def encInput : Input ↪ List Bool :=
-  encPair IndependentDomination.encInput (encPair encIntBin encIntBin)
+  encProd IndependentDomination.encInput (encProd encIntBin encIntBin)
 /-- Normalize a negative upper bound to an impossible natural interval. -/
 @[expose] def lowerNat (lo hi : ℤ) : ℕ := if hi < 0 then 1 else lo.toNat
 /-- Natural upper bound; a negative upper bound is paired with lower bound one. -/

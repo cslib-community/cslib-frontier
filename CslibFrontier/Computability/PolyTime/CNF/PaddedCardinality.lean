@@ -54,29 +54,29 @@ private theorem used_polytime : ComputableInPolyTime used CardinalityInterval.en
 
 /-- Binary writing of the actual circuit and every padding unit. -/
 @[fun_prop] theorem formula_polytime : ComputableInPolyTime formula CardinalityInterval.encInput
-    (encList (encList (encPair encNat encBool))) := by
+    (encList (encList (encProd encNat encBool))) := by
   have hn : ComputableInPolyTime CardinalityInterval.declared CardinalityInterval.encInput
       encUnary := by unfold CardinalityInterval.declared CardinalityInterval.encInput; fun_prop
   have ha : ComputableInPolyTime (fun x => capacity (CardinalityInterval.declared x))
       CardinalityInterval.encInput encUnary := by unfold capacity; fun_prop
   have hpad : ComputableInPolyTime padding CardinalityInterval.encInput
-      (encList (encList (encPair encNat encBool))) := by
+      (encList (encList (encProd encNat encBool))) := by
     unfold padding
     have ht : ComputableInPolyTime (fun p : CardinalityInterval.Input × ℕ =>
-        decide (used p.1 ≤ p.2)) (encPair CardinalityInterval.encInput encUnary) encBool := by
+        decide (used p.1 ≤ p.2)) (encProd CardinalityInterval.encInput encUnary) encBool := by
       have hl := used_polytime.comp (ComputableInPolyTime.fst CardinalityInterval.encInput encUnary)
       exact ComputableInPolyTime.of_tidy (ComputableTidilyInPolyTime.unary_le.comp
         (hl.prod (ComputableInPolyTime.snd _ _)).tidy)
     have hf := ComputableInPolyTime.filterWithInput
       (test := fun x j => decide (used x ≤ j)) (ComputableInPolyTime.range.comp ha) ht
     have hu : ComputableInPolyTime (fun p : CardinalityInterval.Input × ℕ =>
-        CardinalityInterval.declared p.1 + p.2) (encPair CardinalityInterval.encInput encUnary)
+        CardinalityInterval.declared p.1 + p.2) (encProd CardinalityInterval.encInput encUnary)
         encNat := ComputableInPolyTime.unary_to_binary.comp (by
       have h := hn.comp (ComputableInPolyTime.fst CardinalityInterval.encInput encUnary)
       fun_prop)
     have hw : ComputableInPolyTime (fun p : CardinalityInterval.Input × ℕ =>
         [(CardinalityInterval.declared p.1 + p.2, false)])
-        (encPair CardinalityInterval.encInput encUnary) (encList (encPair encNat encBool)) :=
+        (encProd CardinalityInterval.encInput encUnary) (encList (encProd encNat encBool)) :=
       ComputableInPolyTime.cons' (hu.prod (.const false)) (.const [])
     have hm := ComputableInPolyTime.mapWithInput
       (f := fun x j => [(CardinalityInterval.declared x + j, false)]) hf hw

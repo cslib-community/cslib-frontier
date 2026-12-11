@@ -58,7 +58,7 @@ theorem exists_count_sharp_certificate :
   let cg := NativeCertificate.ofPolyTime backend_polytime
   have hg := NativeCertificate.ofPolyTime_isPolynomial backend_polytime
   let cs := cp.comp cg
-  have hcsS := SparseCNFLeafCounter.polyBounded_comp_space cp cg
+  have hcsS := NativeCertificate.polyBounded_comp_space cp cg
     (PolyBounded.of_forall_le pC f hs) hg.2
   let W (x : Input) := cg.time x +
     pC * ((ExactOne.BinaryPlan.encInput (backend x)).length + 1) ^ f + cs.space x
@@ -141,7 +141,7 @@ theorem exists_decision_sharp_certificate :
   let cs := cz.comp cp
   have hcpS : PolyBounded (fun x => (encInput x).length) cp.space :=
     PolyBounded.of_forall_le pC f hs
-  have hlen := SparseCNFLeafCounter.polyBounded_output_of_space cp hcpS
+  have hlen := NativeCertificate.polyBounded_length_of_space (c := cp) hcpS
   have hcsS : PolyBounded (fun x => (encInput x).length) cs.space :=
     hcpS.add (hz.2.comp hlen)
   let W (x : Input) := pC * ((encInput x).length + 1) ^ f + cz.time (counter x) + cs.space x

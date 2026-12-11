@@ -7,8 +7,10 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Adapter
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Simulation
 public import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.OutputToTape
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
 
 /-!
 # Buffering an effectful machine's output
@@ -60,11 +62,6 @@ def action (a : Turing.Action k Symbol State) : Turing.Action (k + 1) Symbol Sta
   output := none
   state := a.state
 
-/-- Redirect ordinary output writes while retaining communication instructions. -/
-def instruction : Action k Symbol State Oracle → Action (k + 1) Symbol State Oracle
-  | .step a symbol move => .step (action a) symbol move
-  | .query oracle next => .query oracle next
-
 /-- Upstream's output-buffered configuration, with every communication channel retained. -/
 def config (cfg : Config k Symbol State Oracle input) : Config (k + 1) Symbol State Oracle input :=
   { cfg with tapes := MultiTapeTM.outCfg cfg.tapes }
@@ -89,13 +86,7 @@ def config (cfg : Config k Symbol State Oracle input) : Config (k + 1) Symbol St
 theorem step_config (cfg : Config k Symbol State Oracle input) (a : Turing.Action k Symbol State)
     (symbol : Oracle → Option Symbol) (move : Oracle → SignType) :
     (config cfg).step (action a) symbol move = config (cfg.step a symbol move) := by
-  refine Config.ext ?_ rfl
-  refine Cfg.ext rfl rfl ?_ ?_ rfl <;> funext i <;> induction i using Fin.lastCases with
-  | cast i => simp [config, action, Config.step, Turing.Action.apply, MultiTapeTM.outCfg]
-  | last =>
-    cases h : a.output <;>
-      simp [config, action, Config.step, Turing.Action.apply, MultiTapeTM.outCfg, h,
-        tapeOfList_append_single, SignType.cast]
+  tm_step [config, action, Config.step, MultiTapeTM.outCfg, tapeOfList_append_single]
 
 theorem receive_config [DecidableEq Oracle] (cfg : Config k Symbol State Oracle input)
     (oracle : Oracle) (next : State) (answer : List Symbol) :
@@ -106,17 +97,10 @@ end OutputToTape
 /-- Buffer output on a fresh work tape, retaining the source's oracle interactions. -/
 @[simps! initial] def outputToTape [Functor Choose]
     (machine : MultiTapeMachine k Symbol State Oracle Choose) :
-    MultiTapeMachine (k + 1) Symbol State Oracle Choose where
-  initial := machine.initial
-  tr state symbol work answer :=
-    OutputToTape.instruction <$> machine.tr state symbol (fun i => work i.castSucc) answer
-
-/-- Unfold a single redirected transition without unfolding its machine in continuations. -/
-theorem outputToTape_tr [Functor Choose] (machine : MultiTapeMachine k Symbol State Oracle Choose)
-    (state : State) (symbol : Option Symbol) (work : Fin (k + 1) → Option Symbol)
-    (answer : Oracle → Option Symbol) :
-    machine.outputToTape.tr state symbol work answer =
-      OutputToTape.instruction <$> machine.tr state symbol (fun i => work i.castSucc) answer := rfl
+    MultiTapeMachine (k + 1) Symbol State Oracle Choose :=
+  machine.adapt
+    { read := fun heads => ⟨heads.inputSymbol, fun i => heads.workTapeSymbols i.castSucc⟩
+      action := fun _ => OutputToTape.action }
 
 variable [Functor Choose] [DecidableEq Oracle]
   (machine : MultiTapeMachine k Symbol State Oracle Choose)
@@ -137,10 +121,10 @@ theorem runConfigFrom_outputToTape (fuel : ℕ) (cfg : Config k Symbol State Ora
   | none => simp [runConfigFrom, hs]
   | some state =>
     simp only [runConfigFrom, OutputToTape.config_state, hs, OutputToTape.config_inputSymbol,
-      OutputToTape.config_workTapeSymbols, OutputToTape.config_answerSymbols, outputToTape_tr,
+      OutputToTape.config_workTapeSymbols, OutputToTape.config_answerSymbols, outputToTape, adapt,
       hchoose, bind_map_left, map_bind]
     congr 1 with a : 1
-    cases a <;> simp [OutputToTape.instruction, OutputToTape.step_config,
+    cases a <;> simp [Action.mapStep, OutputToTape.step_config,
       OutputToTape.receive_config]
 
 omit hchoose [DecidableEq Oracle] in
@@ -148,18 +132,12 @@ omit hchoose [DecidableEq Oracle] in
 theorem initialConfig_outputToTape (input : List Symbol) :
     machine.outputToTape.initialConfig input =
       OutputToTape.config (machine.initialConfig input) := by
-  refine Config.ext ?_ rfl
-  refine Cfg.ext rfl rfl ?_ ?_ rfl <;> funext i <;> induction i using Fin.lastCases <;>
-    simp [initialConfig, OutputToTape.config, MultiTapeTM.outCfg, Cfg.init]
+  tm_step [initialConfig, OutputToTape.config, MultiTapeTM.outCfg]
 
 omit hchoose in
 /-- Effect-free deterministic output redirection is exactly upstream's compiler. -/
 theorem toTM_outputToTape (machine : MultiTapeMachine k Symbol State Empty Id) :
-    machine.outputToTape.toTM = machine.toTM.outputToTape := by
-  simp only [toTM, MultiTapeTM.outputToTape, MultiTapeTM.tr_ofTr, outputToTape]
-  congr 1 with state symbol work : 3
-  cases machine.tr state symbol (fun i => work i.castSucc) Empty.elim with
-  | step a symbol move => rfl
-  | query oracle next => exact oracle.elim
+    machine.outputToTape.toTM = machine.toTM.outputToTape :=
+  toTM_adapt machine _
 
 end Turing.MultiTapeMachine

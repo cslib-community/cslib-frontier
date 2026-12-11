@@ -129,7 +129,7 @@ theorem exists_recovery_sharp_certificate :
   have hcpS : PolyBounded
       (fun x => (TwoBoundary.BinaryFrontend.encInput x).length) cp.space :=
     PolyBounded.of_forall_le D f hs
-  have hcsS := SparseCNFLeafCounter.polyBounded_comp_space cp cc hcpS hcc.2
+  have hcsS := NativeCertificate.polyBounded_comp_space cp cc hcpS hcc.2
   let W (x : Input) := cc.time x +
     D * ((TwoBoundary.BinaryFrontend.encInput (build x)).length + 1) ^ f + cs.space x
   have hW : PolyBounded (fun x => (encInput x).length) W :=
@@ -225,9 +225,9 @@ abbrev Output := ℕ × List Bool
 /-- Original-vertex selection bits, in declared order. -/
 @[expose] def vertices (out : Output) : List Bool := out.2
 /-- Full framed binary output, including every selected/unselected original vertex. -/
-@[expose] def encOutput : Output ↪ List Bool := encPair encNat encBits
+@[expose] def encOutput : Output ↪ List Bool := encProd encNat encBits
 
-private abbrev encNatural := encPair IndependentDomination.encInput encNat
+private abbrev encNatural := encProd IndependentDomination.encInput encNat
 
 /-- Prepare the computed optimum as a signed binary recovery threshold. -/
 @[expose] def prepare (x : IndependentDomination.Input × ℕ) : UpperDomination.Input :=
@@ -249,17 +249,17 @@ private theorem prepare_polytime : ComputableInPolyTime prepare encNatural
   fun_prop
 
 private theorem finish_polytime : ComputableInPolyTime finish
-    (encPair UpperDomination.encInput encBits) encOutput := by
+    (encProd UpperDomination.encInput encBits) encOutput := by
   have hn : ComputableInPolyTime
       (fun x : UpperDomination.Input × List Bool => IndependentDomination.order (graph x.1))
-      (encPair UpperDomination.encInput encBits) encUnary := by
+      (encProd UpperDomination.encInput encBits) encUnary := by
     unfold graph UpperDomination.encInput IndependentDomination.order IndependentDomination.encInput
     fun_prop
   have ht := ComputableInPolyTime.bitsTakeWithInput
     (ComputableInPolyTime.snd UpperDomination.encInput encBits) hn
   have hk := ComputableInPolyTime.intBin_toNat.comp
     (show ComputableInPolyTime (fun x : UpperDomination.Input × List Bool => threshold x.1)
-      (encPair UpperDomination.encInput encBits) encIntBin from by
+      (encProd UpperDomination.encInput encBits) encIntBin from by
         unfold threshold UpperDomination.encInput; fun_prop)
   exact hk.prod ht
 
@@ -294,7 +294,7 @@ theorem exists_optimalWitness_sharp_certificate :
   let cq := NativeCertificate.ofPolyTime prepare_polytime
   have hq := NativeCertificate.ofPolyTime_isPolynomial prepare_polytime
   let cc := cq.comp cn
-  have hccS := SparseCNFLeafCounter.polyBounded_comp_space cq cn hq.2 hcnS
+  have hccS := NativeCertificate.polyBounded_comp_space cq cn hq.2 hcnS
   obtain ⟨kc, _, hlenC⟩ := cc.computes
   have hlength : PolyBounded (fun g => (IndependentDomination.encInput g).length)
       (fun g => (UpperDomination.encInput (prepare (g, optimum g))).length) :=
@@ -306,17 +306,17 @@ theorem exists_optimalWitness_sharp_certificate :
   have hcrS : PolyBounded (fun x => (UpperDomination.encInput x).length) cr.space :=
     PolyBounded.self.add (PolyBounded.of_forall_le C1 e1 hsw)
   let pre := cr.comp cc
-  have hpreS := SparseCNFLeafCounter.polyBounded_comp_space cr cc hcrS hccS
+  have hpreS := NativeCertificate.polyBounded_comp_space cr cc hcrS hccS
   obtain ⟨kp, _, hlenP⟩ := pre.computes
   have hlengthP : PolyBounded (fun g => (IndependentDomination.encInput g).length)
-      (fun g => ((encPair UpperDomination.encInput encBits)
+      (fun g => ((encProd UpperDomination.encInput encBits)
         (prepare (g, optimum g), recover (prepare (g, optimum g)))).length) :=
     ((PolyBounded.const kp).mul (hpreS.add (.const 1))).mono hlenP
   let post := NativeCertificate.ofPolyTime finish_polytime
   have hp := NativeCertificate.ofPolyTime_isPolynomial finish_polytime
   let cs : NativeCertificate (solve optimum recover) IndependentDomination.encInput encOutput :=
     (post.comp pre).congr fun _ => rfl
-  have hcsS := SparseCNFLeafCounter.polyBounded_comp_space post pre hp.2 hpreS
+  have hcsS := NativeCertificate.polyBounded_comp_space post pre hp.2 hpreS
   let W (g : IndependentDomination.Input) := (IndependentDomination.encInput g).length +
     C0 * ((IndependentDomination.encInput g).length + 1) ^ e0 +
     cq.time (g, optimum g) + (UpperDomination.encInput (prepare (g, optimum g))).length +

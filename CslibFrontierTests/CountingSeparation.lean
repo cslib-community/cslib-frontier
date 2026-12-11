@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.CountingClasses
 import CslibFrontier.Computability.Complexity.Classes.Constructible.Log
 import CslibFrontier.Computability.Complexity.Classes.FunctionTime.Bounds
-import CslibFrontier.Foundations.Data.Nat.SqrtLog.Factor
+import CslibFrontier.Foundations.Data.Nat.SqrtLog.LowerBound
 
 /-! # Counting classes and strict containments in `DTIME[2 ^ T]`: checked instances
 

@@ -21,8 +21,6 @@ structural hypothesis for coefficient extraction in [OpenAI2026ETH], Lemma D.2 (
 
 ## Main results
 
-* `Cslib.Circuits.Frontier.IncidenceNetwork.selected_sublist`: block decoding only removes
-  occurrences from the actual concatenated incidence list.
 * `Cslib.Circuits.Frontier.IncidenceNetwork.nodup_selected_rowBlocks`: constructed-row
   selections have no duplicates, on valid and invalid indices alike.
 -/
@@ -49,18 +47,6 @@ theorem chosenBy_sublist (sel : List (ℕ × ℕ)) (w : List Bool) :
 /-- Block unranking and selection only remove entries of the actual block. -/
 theorem selectBlock_sublist (b : Block) (i : ℕ) : List.Sublist (selectBlock b i) b.1 :=
   chosenBy_sublist b.1 (Cslib.BitString.unrankCombination b.1.length b.2 i)
-
-/-- Multi-block selection is a sublist of the concatenation, including truncated index lists. -/
-theorem selected_sublist (blocks : List Block) (idx : List ℕ) :
-    List.Sublist (selected blocks idx) (blocks.flatMap Prod.fst) := by
-  induction blocks generalizing idx with
-  | nil => simp [selected]
-  | cons b blocks ih =>
-    cases idx with
-    | nil => simp [selected]
-    | cons i idx =>
-      simp only [selected, List.zip_cons_cons, List.flatMap_cons]
-      exact (selectBlock_sublist b i).append (ih idx)
 
 /-- A pair of groups has no repeated incidence: scope deduplication and local test positions
 separate the entries, even when the original test list has repeated rows or variables. -/

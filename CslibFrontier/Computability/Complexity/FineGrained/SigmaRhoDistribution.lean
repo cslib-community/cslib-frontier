@@ -31,7 +31,7 @@ abbrev Case := IndependentDomination.Input × ℕ
 /-- Number of selected vertices required in this coefficient. -/
 @[expose] def index (p : Case) : ℕ := p.2
 /-- Complete coefficient request, including retained original input. -/
-@[expose] def encCase : Case ↪ List Bool := encPair IndependentDomination.encInput encUnary
+@[expose] def encCase : Case ↪ List Bool := encProd IndependentDomination.encInput encUnary
 /-- Use the actual vertex-size index as both binary bounds, computing its circuit internally. -/
 @[expose] def caseInput (p : Case) : IndependentDominationInterval.Input :=
   (graph p, index p, index p)
@@ -81,7 +81,7 @@ abbrev State := IndependentDomination.Input × ℕ × List ℕ
 @[expose] def stored : State → List ℕ | (_, _, xs) => xs
 /-- Full live-state framing includes every stored coefficient bit. -/
 @[expose] def encState : State ↪ List Bool :=
-  encPair IndependentDomination.encInput (encPair encUnary (encList encNat))
+  encProd IndependentDomination.encInput (encProd encUnary (encList encNat))
 /-- One coefficient case, excluding previously accumulated coefficients. -/
 @[expose] def request (s : State) : Case := (original s, next s)
 /-- Retain the computed coefficient and advance one position. -/
@@ -122,7 +122,7 @@ theorem run_eq_map (counter : IndependentDominationInterval.Input → ℕ)
 private theorem request_polytime : ComputableInPolyTime request encState encCase := by
   unfold request original next encState encCase; fun_prop
 
-private theorem finish_polytime : ComputableInPolyTime finish (encPair encState encNat)
+private theorem finish_polytime : ComputableInPolyTime finish (encProd encState encNat)
     encState := by
   unfold finish original next stored encState
   fun_prop
@@ -156,13 +156,13 @@ private theorem rounds_le_length (g : IndependentDomination.Input) :
     rounds g ≤ (IndependentDomination.encInput g).length + 1 := by
   rcases g with ⟨n, rows⟩
   simp only [rounds, IndependentDomination.order, IndependentDomination.encInput,
-    length_encPair, encUnary_apply, List.length_replicate]
+    length_encProd, encUnary_apply, List.length_replicate]
   omega
 
 private theorem case_length_le (g : IndependentDomination.Input) {j : ℕ} (hj : j ≤ rounds g) :
     (encCase (g, j)).length ≤ 3 * ((IndependentDomination.encInput g).length + 1) := by
   have hn := rounds_le_length g
-  simp only [encCase, length_encPair, encUnary_apply, List.length_replicate]
+  simp only [encCase, length_encProd, encUnary_apply, List.length_replicate]
   omega
 
 private theorem trajectory_length (counter : IndependentDominationInterval.Input → ℕ)
@@ -172,7 +172,7 @@ private theorem trajectory_length (counter : IndependentDominationInterval.Input
       2 * (IndependentDomination.encInput g).length + 2 * rounds g + 2 +
         rounds g * (2 * V + 1) := by
   rw [trajectory]
-  simp only [encState, length_encPair, encUnary_apply, List.length_replicate,
+  simp only [encState, length_encProd, encUnary_apply, List.length_replicate,
     length_encList_reverse]
   have hl := length_encList_le encNat
     ((List.range j).map fun k => counter (caseInput (g, k))) (b := V) (by
@@ -205,9 +205,9 @@ theorem exists_distribution_sharp_certificate (cutoff : ℕ) (hcut : 1 ≤ cutof
   let cq := NativeCertificate.ofPolyTime caseInput_polytime
   have hq := NativeCertificate.ofPolyTime_isPolynomial caseInput_polytime
   let cc := cp.comp cq
-  have hccS := SparseCNFLeafCounter.polyBounded_comp_space cp cq
+  have hccS := NativeCertificate.polyBounded_comp_space cp cq
     (PolyBounded.of_forall_le D f hs) hq.2
-  have hccL := SparseCNFLeafCounter.polyBounded_output_of_space cc hccS
+  have hccL := NativeCertificate.polyBounded_length_of_space (c := cc) hccS
   obtain ⟨cL, eL, hL⟩ := hccL.exists_le
   let J (g : IndependentDomination.Input) := 3 * ((IndependentDomination.encInput g).length + 1)
   let V (g : IndependentDomination.Input) := cL * (J g + 1) ^ eL
@@ -222,18 +222,18 @@ theorem exists_distribution_sharp_certificate (cutoff : ℕ) (hcut : 1 ≤ cutof
   let cproj := NativeCertificate.ofPolyTime request_polytime
   have hproj := NativeCertificate.ofPolyTime_isPolynomial request_polytime
   let cf := cc.comp cproj
-  have hcfS := SparseCNFLeafCounter.polyBounded_comp_space cc cproj hccS hproj.2
+  have hcfS := NativeCertificate.polyBounded_comp_space cc cproj hccS hproj.2
   let cid : NativeCertificate (fun s : State => s) encState encState :=
     NativeCertificate.linear (ComputableInO.of_eq fun _ => rfl)
   let pair := cid.prod cf
   have hpairS : PolyBounded (fun s => (encState s).length) pair.space :=
     PolyBounded.self.add hcfS
-  have hpairL := SparseCNFLeafCounter.polyBounded_output_of_space pair hpairS
+  have hpairL := NativeCertificate.polyBounded_length_of_space (c := pair) hpairS
   let finishC := NativeCertificate.ofPolyTime finish_polytime
   have hfinish := NativeCertificate.ofPolyTime_isPolynomial finish_polytime
   let cb : NativeCertificate (step counter) encState encState :=
     (finishC.comp pair).congr fun _ => rfl
-  have hcbS := SparseCNFLeafCounter.polyBounded_comp_space finishC pair hfinish.2 hpairS
+  have hcbS := NativeCertificate.polyBounded_comp_space finishC pair hfinish.2 hpairS
   let H (s : State) := (encState s).length + cproj.time s +
     finishC.time (s, counter (caseInput (request s)))
   have hH : PolyBounded (fun s => (encState s).length) H :=

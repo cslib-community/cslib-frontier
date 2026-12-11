@@ -1,0 +1,103 @@
+/-
+Copyright (c) 2026 Richard Dodson. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Richard Dodson
+-/
+
+module
+-- upstream: local-only (tests)
+
+import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient
+import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Regular
+import CslibFrontier.MachineLearning.SingularLearning.ModularAddition.Problem
+import Mathlib.Analysis.SpecialFunctions.Pow.Continuity
+import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
+import Mathlib.Analysis.Calculus.Deriv.Add
+import Mathlib.Analysis.Calculus.Deriv.Pow
+import Mathlib.Analysis.Calculus.Deriv.Mul
+
+/-!
+# Tests for the local learning coefficient and regular minima
+
+Boundary witnesses for `LearningCoefficient` and `LearningCoefficient.Regular`:
+* a function bounded below by a positive constant has coefficient `⊤`;
+* the zero function on `ℝ` has volume exponent at most `0` in the unit ball;
+* `x ^ 2 + x ^ 3` has coefficient `1 / 2` at its zero critical point `0`.
+-/
+
+set_option linter.privateModule false
+
+namespace CslibFrontierTests.LearningCoefficient
+
+open Cslib.MachineLearning Filter MeasureTheory Module
+open scoped Topology
+
+example {E : Type*} [PseudoMetricSpace E] [MeasureSpace E] (K : E → ℝ) {δ : ℝ} (hδ : 0 < δ)
+    (hK : ∀ x, δ ≤ K x) (w : E) : learningCoeff K w = ⊤ := by
+  refine top_le_iff.1 (le_trans ?_ (volumeExponent_le_learningCoeff K w one_pos))
+  refine top_le_iff.2 ((EReal.eq_top_iff_forall_lt _).2 fun a => ?_)
+  refine (EReal.coe_lt_coe_iff.2 (lt_add_one a)).trans_le (le_volumeExponent_of_eventually_le ?_)
+  filter_upwards [nhdsWithin_le_nhds (Iio_mem_nhds hδ)] with ε hε
+  have hempty : Metric.ball w 1 ∩ {x | K x ≤ ε} = ∅ :=
+    Set.eq_empty_of_forall_notMem fun x hx => absurd (hK x) (not_le.2 (lt_of_le_of_lt hx.2 hε))
+  rw [sublevelVolume, hempty, measure_empty]
+  exact zero_le
+
+example : volumeExponent (fun _ : ℝ => (0 : ℝ)) 0 1 ≤ 0 := by
+  refine not_lt.1 fun h => ?_
+  obtain ⟨b, hb, hev⟩ := lt_volumeExponent_iff.1 (by exact_mod_cast h)
+  have hsmall : ∀ᶠ ε in 𝓝[>] (0 : ℝ), ε ^ b < 2 := by
+    have h0 := ((Real.continuousAt_rpow_const 0 b (Or.inr hb.le)).tendsto).mono_left
+      (nhdsWithin_le_nhds (s := Set.Ioi 0))
+    rw [Real.zero_rpow hb.ne'] at h0
+    exact h0.eventually (Iio_mem_nhds zero_lt_two)
+  obtain ⟨ε, hε, hε2, hpos⟩ := (hev.and (hsmall.and self_mem_nhdsWithin)).exists
+  have hball : Metric.ball (0 : ℝ) 1 ∩ {x | (0 : ℝ) ≤ ε} = Metric.ball 0 1 :=
+    Set.inter_eq_left.2 fun _ _ => le_of_lt hpos
+  rw [sublevelVolume, hball, Real.volume_ball] at hε
+  have : ENNReal.ofReal (2 * 1) < ENNReal.ofReal 2 := hε.trans ((ENNReal.ofReal_lt_ofReal_iff
+    zero_lt_two).2 hε2)
+  simp at this
+
+example : learningCoeff (fun x : ℝ => x ^ 2 + x ^ 3) 0 = ((1 / 2 : ℝ) : EReal) := by
+  have hK (x : ℝ) : HasFDerivAt (fun x : ℝ => x ^ 2 + x ^ 3)
+      ((2 * x + 3 * x ^ 2) • (1 : ℝ →L[ℝ] ℝ)) x := by
+    have h : HasDerivAt (fun x : ℝ => x ^ 2 + x ^ 3) (2 * x + 3 * x ^ 2) x := by
+      convert HasDerivAt.add (hasDerivAt_pow 2 x) (hasDerivAt_pow 3 x) using 1
+      norm_num
+    refine HasFDerivAt.congr_fderiv h ?_
+    ext
+    simp
+  have hg : HasDerivAt (fun x : ℝ => 2 * x + 3 * x ^ 2) 2 0 := by
+    convert HasDerivAt.add (HasDerivAt.const_mul 2 (hasDerivAt_id' (0 : ℝ)))
+      (HasDerivAt.const_mul 3 (hasDerivAt_pow 2 (0 : ℝ))) using 1
+    norm_num
+  rw [learningCoeff_eq_of_hasFDerivAt (Eventually.of_forall hK)
+    (HasDerivAt.smul_const hg (1 : ℝ →L[ℝ] ℝ))
+    (by norm_num) (by simp) ?_, finrank_self]
+  · norm_num
+  · intro v hv
+    have hv2 := mul_self_pos.2 hv
+    simp
+    nlinarith
+
+end CslibFrontierTests.LearningCoefficient
+
+/-! ## ModularAddition.lean (non-vacuity and active-neuron witnesses) -/
+
+namespace CslibFrontierTests.ModularAddition
+
+open Cslib.MachineLearning Cslib.MachineLearning.ModularAddition
+
+example : ∃ w ∈ exactFitsInBall 5 9 (fourierRadius 5),
+    IsMinOn (learningCoeff loss) (exactFitsInBall 5 9 (fourierRadius 5)) w :=
+  exists_isMinOn_exactFitsInBall (by decide) (by norm_num)
+
+example (l r : Fin 2 → ZMod 5 → ℝ) (j : Fin 2) : ¬ IsActive (Params.mk l r 0) j :=
+  (not_isActive_iff _ j).2 (Or.inl rfl)
+
+example : IsActive (Params.mk (fun (_ : Fin 1) (_ : ZMod 5) => (1 : ℝ)) (fun _ _ => 1)
+    (fun _ _ => 1)) 0 :=
+  ⟨0, 0, 0, by norm_num [contribution]⟩
+
+end CslibFrontierTests.ModularAddition

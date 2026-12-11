@@ -60,8 +60,8 @@ open Turing.MultiTapeTM IndependentDomination
 
 private theorem shiftTerm_polytime : ComputableInPolyTime
     (fun p : ℕ × Term ℕ => Clause.relabel (p.1 + ·) p.2)
-    (encPair encNat (encList (encPair encNat encBool)))
-    (encList (encPair encNat encBool)) := by
+    (encProd encNat (encList (encProd encNat encBool)))
+    (encList (encProd encNat encBool)) := by
   unfold Clause.relabel
   apply ComputableInPolyTime.mapWithInput (ComputableInPolyTime.snd _ _)
   change ComputableInPolyTime (fun p : (ℕ × Term ℕ) × Literal ℕ =>
@@ -70,7 +70,7 @@ private theorem shiftTerm_polytime : ComputableInPolyTime
 
 private theorem shift_polytime : ComputableInPolyTime
     (fun p : ℕ × CNF ℕ => p.2.relabel (p.1 + ·))
-    (encPair encNat VCOne.encSignedCNF) VCOne.encSignedCNF := by
+    (encProd encNat VCOne.encSignedCNF) VCOne.encSignedCNF := by
   unfold CNF.relabel VCOne.encSignedCNF
   apply ComputableInPolyTime.mapWithInput (ComputableInPolyTime.snd _ _)
   exact shiftTerm_polytime.comp (show ComputableInPolyTime
@@ -117,17 +117,17 @@ private theorem rules_polytime {q D : ℕ} (M : Fin q → Fin q → SimpleGraph.
   intro s _
   split_ifs
   · exact .const []
-  · let ei := encPair encInput encUnary
+  · let ei := encProd encInput encUnary
     have hc : ComputableInPolyTime (fun p : Input × ℕ => (localInput p.1, p.2)) ei
-        (encPair DegreeThreshold.encCore encUnary) :=
+        (encProd DegreeThreshold.encCore encUnary) :=
       (local_polytime.comp (ComputableInPolyTime.fst _ _)).prod (ComputableInPolyTime.snd _ _)
     have ht : ComputableInPolyTime (fun p : Input × ℕ =>
         SigmaRho.state D (localInput p.1) s.val p.2) ei
-        (encList (encPair encNat encBool)) := (SigmaRho.state_polytime D s.val).comp hc
+        (encList (encProd encNat encBool)) := (SigmaRho.state_polytime D s.val).comp hc
     have ho := (offset_polytime D j.val).comp (ComputableInPolyTime.fst encInput encUnary)
     have hs : ComputableInPolyTime (fun p : Input × ℕ =>
         Clause.relabel (wire D p.1 j.val) (SigmaRho.state D (localInput p.1) s.val p.2)) ei
-        (encList (encPair encNat encBool)) := shiftTerm_polytime.comp (ho.prod ht)
+        (encList (encProd encNat encBool)) := shiftTerm_polytime.comp (ho.prod ht)
     have hi := (offset_polytime D i.val).comp (ComputableInPolyTime.fst encInput encUnary)
     have hu := ComputableInPolyTime.unary_to_binary.comp
       (ComputableInPolyTime.snd encInput encUnary)
@@ -137,12 +137,12 @@ private theorem rules_polytime {q D : ℕ} (M : Fin q → Fin q → SimpleGraph.
     have hprepend : ComputableInPolyTime (fun p : Input × ℕ =>
         (wire D p.1 i.val p.2, true) :: Clause.relabel (wire D p.1 j.val)
           (SigmaRho.state D (localInput p.1) s.val p.2)) ei
-        (encList (encPair encNat encBool)) :=
+        (encList (encProd encNat encBool)) :=
       ComputableInPolyTime.cons' (hw.prod (.const true)) hs
     have hneg : ComputableInPolyTime (fun p : Input × ℕ => Term.negate
         ((wire D p.1 i.val p.2, true) :: Clause.relabel (wire D p.1 j.val)
           (SigmaRho.state D (localInput p.1) s.val p.2))) ei
-        (encList (encPair encNat encBool)) := SigmaRho.negate_polytime.comp hprepend
+        (encList (encProd encNat encBool)) := SigmaRho.negate_polytime.comp hprepend
     exact ComputableInPolyTime.cons' hneg (.const [])
 
 /-- Actual fixed-matrix binary construction costs, including all original literal writes. -/

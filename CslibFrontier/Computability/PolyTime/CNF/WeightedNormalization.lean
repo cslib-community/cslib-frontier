@@ -37,13 +37,13 @@ abbrev Entry := ℕ × (Bool × ℤ)
 abbrev Input := List Entry × ℤ
 
 /-- Framed unary-index / sign / binary-weight encoding. -/
-@[expose] def encEntry : Entry ↪ List Bool := encPair encUnary (encPair encBool encIntBin)
+@[expose] def encEntry : Entry ↪ List Bool := encProd encUnary (encProd encBool encIntBin)
 /-- Framed row encoding, with binary weights and target. -/
-@[expose] def encInput : Input ↪ List Bool := encPair (encList encEntry) encIntBin
+@[expose] def encInput : Input ↪ List Bool := encProd (encList encEntry) encIntBin
 
 /-- Original system: the pair of a unary variable declaration and the concatenation of the
 framed occurrence rows. Each row retains unary indices and signed binary weights and target. -/
-abbrev encSystem : (ℕ × List Input) ↪ List Bool := encPair encUnary (encList encInput)
+abbrev encSystem : (ℕ × List Input) ↪ List Bool := encProd encUnary (encList encInput)
 
 /-- Sum exactly the occurrences of one variable and polarity. -/
 @[expose] def aggregate (p : Input) (i : ℕ) (s : Bool) : ℤ :=
@@ -221,7 +221,7 @@ attribute [local fun_prop] le_polytime lt_polytime
 @[fun_prop] theorem materialize_polytime :
     ComputableInPolyTime (fun p : ℕ × List Input => materialize p.1 p.2)
       encSystem
-      (encPair encIntTable (encList encIntBin)) := by
+      (encProd encIntTable (encList encIntBin)) := by
   unfold materialize
   fun_prop
 
@@ -373,7 +373,7 @@ selection, consistency and the full-rank candidate test. No desired bound is sup
 @[fun_prop] theorem analyze_polytime :
     ComputableInPolyTime (fun p : ℕ × List Input => analyze p.1 p.2)
       encSystem
-      (encPair encBool (encPair (encList encUnary) (encPair encBool encBool))) := by
+      (encProd encBool (encProd (encList encUnary) (encProd encBool encBool))) := by
   have hn : ComputableInPolyTime (fun p : ℕ × List Input => p.1)
       encSystem encUnary := by fun_prop
   have hA := materialize_polytime.fst'
@@ -461,9 +461,9 @@ theorem entry_bits_le_input (p : Input) (j : ℕ) (s : Bool) (w : ℤ)
     (he : (j, s, w) ∈ p.1) : w.natAbs.size ≤ (encInput p).length := by
   have h := SizedListEncoding.length_elem_le (encA := encEntry) (encL := encList encEntry)
     p.1 (j, s, w) he
-  have hp := length_le_encPair_left (encList encEntry) encIntBin p
+  have hp := length_le_encProd_left (encList encEntry) encIntBin p
   have hw : w.natAbs.size ≤ (encEntry (j, s, w)).length := by
-    simp only [encEntry, length_encPair, length_encIntBin]
+    simp only [encEntry, length_encProd, length_encIntBin]
     omega
   exact hw.trans (h.trans hp)
 
@@ -587,7 +587,7 @@ theorem original_certificate_bits {n t d : ℕ} {m : Fin t → ℕ}
 /-- Output storage is polynomial as a consequence of the proved machine-time certificate. -/
 theorem materialize_output_polyBounded :
     PolyBounded (fun p : ℕ × List Input => (encSystem p).length)
-      (fun p => (encPair encIntTable (encList encIntBin)
+      (fun p => (encProd encIntTable (encList encIntBin)
         (materialize p.1 p.2)).length) :=
   ((ComputableInPolyTime.encoding_length _).comp materialize_polytime).polyBounded
 

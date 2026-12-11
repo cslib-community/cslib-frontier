@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 
-public import Cslib.Computability.Machines.Turing.MultiTape.Configuration
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Configuration
 
 /-!
 # Multi-tape machines with optional oracle channels
@@ -121,6 +121,14 @@ def Config.step (cfg : Config k Symbol State Oracle input)
     queryBuffer := (cfg.channels oracle).queryBuffer ++ (symbol oracle).toList
     answer := (cfg.channels oracle).answer
     answerPos := (cfg.channels oracle).answerPos + move oracle }
+
+/-- A stationary step with no channel writes or moves changes only the control state. -/
+theorem Config.step_idle (cfg : Config k Symbol State Oracle input) (next : Option State) :
+    cfg.step (Turing.Action.idle next) (fun _ => none) (fun _ => 0) =
+      { cfg with tapes := cfg.tapes.withState next } := by
+  refine Config.ext (Turing.Action.apply_idle next cfg.tapes) ?_
+  funext op
+  simp [Config.step]
 
 /-- Install a reply on the selected channel, clear its query buffer, and reset its answer head.
 All other communication channels and all ordinary tapes are preserved. -/

@@ -51,6 +51,7 @@ Adapted from MultiTape/Oracle/Sequential.lean on the cslib `crypto` branch at
 namespace Turing.MultiTapeMachine
 
 open Cslib
+open MultiTapeTM (handOver)
 
 universe u v
 
@@ -118,19 +119,33 @@ include hchoose
 
 namespace Sequential
 
+/-- A table that uses `leftAction next` in its left states executes one instruction of the first
+machine with the same tape and channel effects, transferring a halt to `next`. -/
+theorem runConfigFrom_one_of_leftAction
+    (machine : MultiTapeMachine k Symbol (State₀ ⊕ State₁) Oracle Choose) (next : State₁)
+    (htr : ∀ q symbol work answer,
+      machine.tr (.inl q) symbol work answer = leftAction next <$> first.tr q symbol work answer)
+    (cfg : Config k Symbol State₀ Oracle input) (h : cfg.tapes.state ≠ none) :
+    let embed (c : Config k Symbol State₀ Oracle input) :
+        Config k Symbol (State₀ ⊕ State₁) Oracle input :=
+      { c with tapes := c.tapes.mapState (handOver next) }
+    machine.runConfigFrom choose query 1 (embed cfg) =
+      embed <$> first.runConfigFrom choose query 1 cfg := by
+  cases hs : cfg.tapes.state with
+  | none => exact (h hs).elim
+  | some state =>
+    simp only [runConfigFrom, Cfg.mapState, hs, handOver, Option.elim_some,
+      Cfg.inputSymbol, htr, hchoose, bind_map_left, map_bind]
+    congr 1 with action : 1
+    cases action <;> simp [leftAction, Config.step, Config.receive, Turing.Action.apply]
+
 /-- While the first phase is active, one instruction mirrors its complete program. -/
 theorem runConfigFrom_one (cfg : Config k Symbol State₀ Oracle input)
     (h : cfg.tapes.state ≠ none) :
     (first.seq second).runConfigFrom choose query 1 (left second cfg) =
-      left second <$> first.runConfigFrom choose query 1 cfg := by
-  cases hs : cfg.tapes.state with
-  | none => exact (h hs).elim
-  | some state =>
-    simp only [runConfigFrom, left, Cfg.mapState, hs, Option.elim_some,
-      Cfg.inputSymbol, seq, hchoose, bind_map_left, map_bind]
-    congr 1 with action : 1
-    cases action <;> simp [leftAction, left, Config.step, Config.receive, Turing.Action.apply,
-      Cfg.mapState]
+      left second <$> first.runConfigFrom choose query 1 cfg :=
+  runConfigFrom_one_of_leftAction first choose hchoose query (first.seq second)
+    second.initial (fun _ _ _ _ => rfl) cfg h
 
 /-- After handoff, the continuation runs its unchanged program in right states. -/
 theorem runConfigFrom_right (fuel : ℕ) (cfg : Config k Symbol State₁ Oracle input) :
@@ -146,16 +161,18 @@ omit hchoose in
 theorem toTM_seq (first : MultiTapeMachine k Symbol State₀ Empty Id)
     (second : MultiTapeMachine k Symbol State₁ Empty Id) :
     (first.seq second).toTM = first.toTM.seq second.toTM := by
-  simp only [toTM, MultiTapeTM.seq, MultiTapeTM.tr_ofTr, MultiTapeMachine.seq]
+  simp only [toTM, MultiTapeTM.seq, MultiTapeTM.combine, MultiTapeMachine.seq]
   congr 1 with state symbol work : 3
   cases state with
   | inl state =>
-    dsimp only
+    simp only [Sum.elim_inl, MultiTapeTM.adaptedTr, MultiTapeNTM.Adapter.mapState, id_eq,
+      MultiTapeTM.tr_ofTr]
     cases first.tr state symbol work Empty.elim with
     | step action symbol move => rfl
     | query oracle next => exact oracle.elim
   | inr state =>
-    dsimp only
+    simp only [Sum.elim_inr, MultiTapeTM.adaptedTr, MultiTapeNTM.Adapter.mapState, id_eq,
+      MultiTapeTM.tr_ofTr]
     cases second.tr state symbol work Empty.elim with
     | step action symbol move => rfl
     | query oracle next => exact oracle.elim

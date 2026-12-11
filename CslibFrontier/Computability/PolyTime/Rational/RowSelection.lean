@@ -59,7 +59,7 @@ open Turing.MultiTapeTM Matrix Circuits.Rational
 /-- Signed numerator followed by nonzero signed denominator on admitted inputs. -/
 abbrev Fraction := ℤ × ℤ
 /-- Framed binary signed numerator, then binary signed denominator. -/
-abbrev encFraction : Fraction ↪ List Bool := encPair encIntBin encIntBin
+abbrev encFraction : Fraction ↪ List Bool := encProd encIntBin encIntBin
 /-- A framed list of explicit rational entries. -/
 abbrev encRow : List Fraction ↪ List Bool := encList encFraction
 /-- A framed list of framed rational rows. -/
@@ -67,7 +67,7 @@ abbrev encTable : List (List Fraction) ↪ List Bool := encList encRow
 /-- Unary declared coefficient width and original augmented rows, RHS at column width. -/
 abbrev Input := ℕ × List (List Fraction)
 /-- Framed unary width followed by the doubly framed binary fraction table. -/
-abbrev encInput : Input ↪ List Bool := encPair encUnary encTable
+abbrev encInput : Input ↪ List Bool := encProd encUnary encTable
 /-- An absence tag rejects an invalid frame; present original indices are unary and list-framed. -/
 abbrev encSelection : Option (List ℕ) ↪ List Bool := encOption (encList encUnary)
 /-- Original coefficient width, retaining unused variables. -/

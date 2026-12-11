@@ -42,7 +42,7 @@ abbrev State := Input × List Bool
 /-- Actual fixed assignment prefix. -/
 @[expose] def fixedBits (s : State) : List Bool := s.2
 /-- Charge the complete original formula and live Boolean prefix. -/
-@[expose] def encState : State ↪ List Bool := encPair encInput encBits
+@[expose] def encState : State ↪ List Bool := encProd encInput encBits
 /-- Actual unit clauses fixing the prefix at its original declared indices. -/
 @[expose] def units (p : List Bool) : CNF ℕ :=
   (List.range p.length).map fun j => [(j, p.getD j false)]
@@ -230,7 +230,7 @@ private theorem units_polytime : ComputableInPolyTime units encBits VCOne.encSig
     (ComputableInPolyTime.fst encBits encUnary) hj false
   have hi := ComputableInPolyTime.unary_to_binary.comp hj
   have hc : ComputableInPolyTime (fun p : List Bool × ℕ => [(p.2, p.1.getD p.2 false)])
-      (encPair encBits encUnary) (encList (encPair encNat encBool)) := by fun_prop
+      (encProd encBits encUnary) (encList (encProd encNat encBool)) := by fun_prop
   unfold units VCOne.encSignedCNF
   exact ComputableInPolyTime.mapWithInput
     (ComputableInPolyTime.range.comp ComputableInPolyTime.length_bits) hc
@@ -271,7 +271,7 @@ private theorem output_polytime : ComputableInPolyTime fixedBits encState encBit
 
 private theorem declared_le_length (x : Input) : declared x ≤ (encInput x).length := by
   rcases x with ⟨n, B, P⟩
-  simp only [declared, encInput, length_encPair, encUnary_apply, List.length_replicate]
+  simp only [declared, encInput, length_encProd, encUnary_apply, List.length_replicate]
   omega
 
 private theorem trajectory_length (test : Input → Bool) (x : Input) {j : ℕ}
@@ -280,7 +280,7 @@ private theorem trajectory_length (test : Input → Bool) (x : Input) {j : ℕ}
   have ho := (trajectory test x j).1
   have hl := (trajectory test x j).2
   have h := declared_le_length x
-  simp only [encState, length_encPair, encBits_apply]
+  simp only [encState, length_encProd, encBits_apply]
   change 2 * (encInput (original ((step test)^[j] (initial x)))).length + 1 +
     (fixedBits ((step test)^[j] (initial x))).length ≤ _
   rw [ho, hl]
@@ -319,7 +319,7 @@ theorem exists_recovery_sharp_certificate (b d : ℕ) (hb0 : 1 ≤ b) :
   have hq := NativeCertificate.ofPolyTime_isPolynomial query_polytime
   have hy := NativeCertificate.ofPolyTime_isPolynomial (advance_polytime false)
   have hz := NativeCertificate.ofPolyTime_isPolynomial (advance_polytime true)
-  have hctS := SparseCNFLeafCounter.polyBounded_comp_space cp cq
+  have hctS := NativeCertificate.polyBounded_comp_space cp cq
     (PolyBounded.of_forall_le D f hs) hq.2
   have hcbS : PolyBounded (fun s => (encState s).length) cb.space :=
     ((hctS.add hy.2).add hz.2).mono fun s => by

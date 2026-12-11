@@ -55,7 +55,7 @@ theorem exists_count_sharp_certificate :
   let cs := cp.comp cc
   have hcpS : PolyBounded (fun x => (ExactOne.BinaryPlan.encInput x).length) cp.space :=
     PolyBounded.of_forall_le D f hspace
-  have hcsS := SparseCNFLeafCounter.polyBounded_comp_space cp cc hcpS hcc.2
+  have hcsS := NativeCertificate.polyBounded_comp_space cp cc hcpS hcc.2
   let W (x : ℕ × List Table) := cc.time x +
     D * ((ExactOne.BinaryPlan.encInput (arg x)).length + 1) ^ f + cs.space x
   have hW : PolyBounded (fun x => (encTablePayload x).length) W :=

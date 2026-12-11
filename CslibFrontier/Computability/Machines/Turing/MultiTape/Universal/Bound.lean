@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Complexity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
-import Mathlib.Data.Nat.Size
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -54,16 +53,15 @@ public abbrev descLen : ℕ := (eDesc d).length
 /-- An action of a transition of a description is encoded within its length. -/
 public lemma length_act_le {d : Desc} {e : Key × Act} (he : e ∈ d.table) :
     (eAct e.2).length ≤ descLen d := by
-  have := length_le_encList_of_mem (encPair eKey eAct) he
-  simp only [descLen, eDesc_apply, length_encPair] at this ⊢
-  omega
+  exact (length_le_encProd_right eKey eAct e).trans <|
+    (length_le_encList_of_mem (encProd eKey eAct) he).trans (eDesc_table_length_le d)
 
 /-- The next state of a transition of a description is within its length. -/
 public lemma state_le {d : Desc} {e : Key × Act} (he : e ∈ d.table) :
     e.2.state.getD 0 ≤ descLen d := by
   have := length_act_le he
   have := getD_le_length_eSym e.2.state
-  simp only [eAct_apply, length_encPair] at *
+  simp only [eAct_apply, length_encProd] at *
   omega
 
 /-- The output symbol of a transition of a description is within its length. -/
@@ -71,7 +69,7 @@ public lemma output_le {d : Desc} {e : Key × Act} (he : e ∈ d.table) :
     e.2.output.getD 0 ≤ descLen d := by
   have := length_act_le he
   have := getD_le_length_eSym e.2.output
-  simp only [eAct_apply, length_encPair] at *
+  simp only [eAct_apply, length_encProd] at *
   omega
 
 /-- A symbol written by a transition of a description is within its length. -/
@@ -80,24 +78,22 @@ public lemma write_le {d : Desc} {e : Key × Act} (he : e ∈ d.table) {ta : Tap
   have h₁ := length_act_le he
   have h₂ := length_le_encList_of_mem eTA hta
   have h₃ := getD_le_length_eSym (ta.1.getD none)
-  have h₄ : (eSym (ta.1.getD none)).length ≤ (encOption eSym ta.1).length := by
+  have h₄ : (eSym (ta.1.getD none)).length ≤ (encSilentOption eSym ta.1).length := by
     cases ta.1 <;> simp
-  simp only [eAct_apply, length_encPair] at *
+  simp only [eAct_apply, length_encProd] at *
   omega
 
 /-- The initial state of a description is within its length. -/
 public lemma q₀_le : d.q₀ ≤ descLen d := by
-  simp only [descLen, eDesc_apply, length_encPair, encUnary_apply, List.length_replicate]; omega
+  simp only [descLen, eDesc_apply, length_encProd, encUnary_apply, List.length_replicate]; omega
 
 /-- The number of work tapes of a description is within its length. -/
 public lemma tapes_le : d.tapes ≤ descLen d := by
-  simp only [descLen, eDesc_apply, length_encPair, encUnary_apply, List.length_replicate]; omega
+  simp only [descLen, eDesc_apply, length_encProd, encUnary_apply, List.length_replicate]; omega
 
 /-- The number of transitions of a description is within its length. -/
-public lemma table_le : d.table.length ≤ descLen d := by
-  have := length_le_length_encList (encPair eKey eAct) d.table
-  simp only [descLen, eDesc_apply, length_encPair] at this ⊢
-  omega
+public lemma table_le : d.table.length ≤ descLen d :=
+  (length_le_length_encList (encProd eKey eAct) d.table).trans (eDesc_table_length_le d)
 
 /-! ### The invariant -/
 
@@ -173,6 +169,14 @@ public lemma length_applyTapes_eq (ts : List Tape) (as : List TapeAct) :
   | nil => rfl
   | cons t ts ih => cases as <;> simp [applyTapes, ih]
 
+-- vendored: public, shared by `Universal/Space.lean` and `Halting/Hardwire.lean`
+/-- A step keeps the number of work tapes. -/
+public lemma length_workTapes_step {d : Desc} {x : List ℕ} {c : SCfg} :
+    (step d x c).1.workTapes.length = c.workTapes.length := by
+  rw [step_eq_stepWith, stepWith]
+  repeat' split
+  all_goals first | rfl | exact length_applyTapes_eq _ _
+
 lemma mem_applyTapes {ts : List Tape} {as : List TapeAct} {t' : Tape}
     (h : t' ∈ applyTapes ts as) : ∃ t ∈ ts, t' = t ∨ ∃ a ∈ as, t' = t.apply a := by
   induction ts generalizing as with
@@ -182,11 +186,25 @@ lemma mem_applyTapes {ts : List Tape} {as : List TapeAct} {t' : Tape}
 lemma Inv.mono {D X j j' : ℕ} {c : SCfg} (h : Inv D X j c) (hj : j ≤ j') : Inv D X j' c :=
   ⟨h.state, h.inputPos, h.tapes, fun t ht => (h.workTapes t ht).mono hj⟩
 
+-- vendored: public for the descriptions of nondeterministic machines
+-- (`Universal/Nondeterministic.lean`)
 /-- The initial configuration satisfies the invariant. -/
-lemma inv_init (x : List ℕ) : Inv (descLen d) x.length 0 (init d) := by
+public lemma inv_init (x : List ℕ) : Inv (descLen d) x.length 0 (init d) := by
   refine ⟨q₀_le d, by simp [init], by simpa [init] using tapes_le d, fun t ht => ?_⟩
   obtain ⟨-, rfl⟩ := List.mem_replicate.mp ht
   exact ⟨by simp, by simp, by simp⟩
+
+-- vendored: extracted from `Inv.step` for the descriptions of nondeterministic machines
+-- (`Universal/Nondeterministic.lean`)
+/-- Firing an entry of the description preserves the invariant, with one more step. -/
+public lemma Inv.apply {d : Desc} {x : List ℕ} {j : ℕ} {c : SCfg}
+    (h : Inv (descLen d) x.length j c) {e : Key × Act} (he : e ∈ d.table) :
+    Inv (descLen d) x.length (j + 1) (e.2.apply x c) := by
+  refine ⟨state_le he, moveInput_le h.inputPos _, ?_, fun t' ht' => ?_⟩
+  · simpa [Act.apply, length_applyTapes_eq] using h.tapes
+  · obtain ⟨t, ht, h' | ⟨ta, hta, h'⟩⟩ := mem_applyTapes ht'
+    · exact h' ▸ (h.workTapes t ht).mono (Nat.le_succ _)
+    · exact h' ▸ (h.workTapes t ht).apply (write_le he hta)
 
 /-- Every step preserves the invariant, with one more step, and emits a number from the
 description. -/
@@ -202,11 +220,7 @@ lemma Inv.step {x : List ℕ} {j : ℕ} {c : SCfg} (h : Inv (descLen d) x.length
       by simp⟩
   rw [show Universal.step d x c = (a.apply x c, a.output) by simp [Universal.step, hs, hf]]
   have he := List.mem_of_find?_eq_some hf
-  refine ⟨⟨state_le he, moveInput_le h.inputPos _, ?_, fun t' ht' => ?_⟩, output_le he⟩
-  · simpa [Act.apply, length_applyTapes_eq] using h.tapes
-  · obtain ⟨t, ht, h' | ⟨ta, hta, h'⟩⟩ := mem_applyTapes ht'
-    · exact h' ▸ (h.workTapes t ht).mono (Nat.le_succ _)
-    · exact h' ▸ (h.workTapes t ht).apply (write_le he hta)
+  exact ⟨h.apply he, output_le he⟩
 
 /-- The configuration and the output after `j` steps. -/
 public lemma inv_iterate (x : List ℕ) (j : ℕ) :
@@ -232,9 +246,8 @@ public lemma inv_iterate (x : List ℕ) (j : ℕ) :
 public lemma length_encIntUnary_le (z : ℤ) : (encIntUnary z).length ≤ z.natAbs + 1 := by
   rw [length_encIntUnary]; split_ifs <;> omega
 
-public lemma length_encNat_le (n : ℕ) : (encNat n).length ≤ n := by
-  simpa [Nat.size_eq_bits_len] using Nat.size_le.mpr (Nat.lt_two_pow_self (n := n))
-
+-- vendored: `length_encNat_le` is `Turing.MultiTapeTM.length_encNat_le_self`
+-- (`Internal/BinarySizeFacts`)
 public lemma length_cells_le {D : ℕ} {l : List (Option ℕ)} (h : ∀ o ∈ l, o.getD 0 ≤ D) :
     (encList eSym l).length ≤ l.length * (2 * D + 3) :=
   (length_encList_le eSym l (b := D + 1) fun o ho => length_eSym_le (h o ho)).trans
@@ -250,7 +263,7 @@ lemma length_eTape_le {D j : ℕ} {t : Tape} (h : TapeInv D j t) :
   have h₃ := length_cells_le fun o ho => h.val o (List.mem_append_right t.left ho)
   have h₄ := Nat.mul_le_mul_right (2 * D + 3) h.length
   have := h.head
-  simp only [eTape_apply, length_encPair, tapeBound]
+  simp only [eTape_apply, length_encProd, tapeBound]
   nlinarith
 
 /-- The bound on the encoded configurations, after `j` steps. -/
@@ -260,10 +273,10 @@ public abbrev cfgBound (D X j : ℕ) : ℕ :=
 lemma length_eCfg_le {D X j : ℕ} {c : SCfg} (h : Inv D X j c) :
     (eCfg c).length ≤ cfgBound D X j := by
   have h₁ := length_eSym_le h.state
-  have h₂ := (length_encNat_le c.inputPos).trans h.inputPos
+  have h₂ := (length_encNat_le_self c.inputPos).trans h.inputPos
   have h₃ := (length_encList_le eTape c.workTapes (b := tapeBound D j) fun t ht =>
     length_eTape_le (h.workTapes t ht)).trans (Nat.mul_le_mul_right _ h.tapes)
-  simp only [eCfg_apply, length_encPair, cfgBound]
+  simp only [eCfg_apply, length_encProd, cfgBound]
   omega
 
 /-- **The size of the simulated configurations** after `j` steps. -/
@@ -298,7 +311,7 @@ public lemma length_eCtx_le (x : List ℕ) {j : ℕ} {c : SCfg} (h : Inv (descLe
     have := length_le_length_encList encUnary x
     unfold cfgBound
     omega
-  simp only [eCtx, length_encPair, descLen, ctxBound] at h₁ h₂ ⊢
+  simp only [eCtx, length_encProd, descLen, ctxBound] at h₁ h₂ ⊢
   omega
 
 /-- **The time of a step** after `j` steps, in the length of the description, the length of the
@@ -317,8 +330,6 @@ public theorem stepTime_iterate_le (x : List ℕ) (j : ℕ) :
     (show cfg.inputPos ≤ (encList encUnary x).length + 1 by omega)
   unfold stepTime stepBound
   dsimp only [Ctx.desc, Ctx.input, Ctx.cfg]
-  exact Nat.add_le_add
-    (Nat.mul_le_mul (Nat.mul_le_mul_right _ (by omega)) (by omega))
-    (Nat.mul_le_mul (by omega) (by gcongr))
+  gcongr; omega
 
 end Turing.MultiTapeTM.Universal

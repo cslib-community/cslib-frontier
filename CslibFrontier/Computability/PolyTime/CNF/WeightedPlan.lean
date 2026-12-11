@@ -37,7 +37,7 @@ abbrev Output := ℕ ⊕ (ℕ × (CNF ℕ × CNF ℕ))
 
 /-- The tag and every declared variable/literal/count bit are included in the encoding. -/
 @[expose] def encOutput : Output ↪ List Bool :=
-  encSum encNat (encPair encUnary (encPair encCNF encCNF))
+  encSum encNat (encProd encUnary (encProd encCNF encCNF))
 
 /-- Test one constant assignment directly on the original binary occurrences. -/
 @[expose] def constantTest (rows : List BinaryNormalization.Input) (b : Bool) : Bool :=
@@ -72,7 +72,7 @@ answer or resource conclusion is supplied. No assignment enumeration occurs at l
 /-- The small-input scan includes every binary addition and comparison. -/
 @[fun_prop] theorem constantTest_polytime :
     ComputableInPolyTime (fun p : List BinaryNormalization.Input × Bool => constantTest p.1 p.2)
-      (encPair (encList BinaryNormalization.encInput) encBool) encBool := by
+      (encProd (encList BinaryNormalization.encInput) encBool) encBool := by
   unfold constantTest
   fun_prop
 
@@ -102,13 +102,13 @@ private theorem largeOutput_polytime (d : ℕ) {α : Type} {enc : α ↪ List Bo
   have ht := (selectedQuery_polytime d).comp ((hn.prod hr).prod (ComputableInPolyTime.const true))
   have hv : ComputableInPolyTime (fun x => n x + (ids x).length - 1) enc encUnary := by fun_prop
   have hquery := (ComputableInPolyTime.sumInr encNat
-    (encPair encUnary (encPair encCNF encCNF))).comp (hv.prod (hf.prod ht))
+    (encProd encUnary (encProd encCNF encCNF))).comp (hv.prod (hf.prod ht))
   have hpow := (ComputableInPolyTime.sumInl encNat
-    (encPair encUnary (encPair encCNF encCNF))).comp hp
+    (encProd encUnary (encProd encCNF encCNF))).comp hp
   have hbool : ComputableInPolyTime (fun x => if boolean x then (1 : ℕ) else 0) enc encNat :=
     hb.ite' (ComputableInPolyTime.const 1) (ComputableInPolyTime.const 0)
   have hbtag := (ComputableInPolyTime.sumInl encNat
-    (encPair encUnary (encPair encCNF encCNF))).comp hbool
+    (encProd encUnary (encProd encCNF encCNF))).comp hbool
   have hzero : ComputableInPolyTime (fun _ : α => (Sum.inl 0 : Output)) enc encOutput :=
     ComputableInPolyTime.const _
   have hm := BinaryNormalization.materialize_polytime.comp (hn.prod hr)
@@ -134,7 +134,7 @@ space for fixed d, including direct count bits, both query lists and declared-va
   have hd := BinaryNormalization.analyze_polytime
   have hl := largeOutput_polytime d hn hr hd.fst' hd.snd'.fst' hd.snd'.snd'.fst' hd.snd'.snd'.snd'
   have hs := (ComputableInPolyTime.sumInl encNat
-    (encPair encUnary (encPair encCNF encCNF))).comp smallAnswer_polytime
+    (encProd encUnary (encProd encCNF encCNF))).comp smallAnswer_polytime
   have hg : ComputableInPolyTime (fun p : ℕ × List BinaryNormalization.Input => decide (p.1 ≤ 1))
       encI encBool := by fun_prop
   apply (hg.ite' hs hl).of_enc_eq

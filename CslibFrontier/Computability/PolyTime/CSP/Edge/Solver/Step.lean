@@ -1,0 +1,158 @@
+/-
+Copyright (c) 2026 OpenAI. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: OpenAI
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Program
+import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.AncestryPolyTime
+import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.LiftingPolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
+import CslibFrontier.Tactic.PolyTime
+
+/-!
+# Native machine certificate for one solver stack step
+
+Compile the existing finite stack operation to the native machine calculus. The intermediate
+case-analysis expression is proved equal on every raw state; no model, width or runtime
+certificate is supplied as an input. This representation bookkeeping is original.
+-/
+
+public section
+
+namespace Cslib.Complexity.CSP.EdgeSolver.Program
+
+open Cslib.Logic.PL Cslib.Logic.PL.CSP Turing.MultiTapeTM
+open EdgeAugmenting (WalkCode encWalkCode)
+open EdgeForest (MeetingCode encMeetingCode)
+open scoped Cslib.Complexity.CSP.EdgeForest Cslib.Complexity.CSP.EdgeSolver.NativeForest
+
+attribute [local fun_prop] NativeWalk.computableInPolyTime_flipWith
+  NativeWalk.computableInPolyTime_edgesWith NativeWalk.computableInPolyTime_internalWith
+  Contraction.computableInPolyTime_contractWith Contraction.computableInPolyTime_referenceRowsWith
+
+/-- Complete original input is framed, followed by the native meeting code. -/
+abbrev encEventArgs := encProd EdgeForest.encInput encMeetingCode
+
+/-- Native preparation, honest whole-instance contraction and reference construction, on every
+raw meeting and finite buffer. No hidden contraction or preparation provider is assumed. -/
+theorem computableInPolyTime_push : ComputableInPolyTime
+    (fun p : EdgeForest.Input × MeetingCode => push p.1 p.2)
+    encEventArgs (encSilentOption (encProd encFrame EdgeForest.encInput)) := by
+  have hb := NativeForest.computableInPolyTime_blossom.comp
+    (g := fun p : EdgeForest.Input × MeetingCode => (p.1.body, p.2)) (by polytime)
+  unfold push
+  exact ComputableInPolyTime.optionMapWithInput hb (by fun_prop)
+
+/-- Native construction and flip of the actual chronological augmenting walk. -/
+theorem computableInPolyTime_augment : ComputableInPolyTime
+    (fun p : EdgeForest.Input × MeetingCode => augment p.1 p.2)
+    encEventArgs (encSilentOption (encList encBool)) := by
+  have hw := NativeForest.computableInPolyTime_meetingWalk.comp
+    (g := fun p : EdgeForest.Input × MeetingCode => (p.1.body, p.2)) (by polytime)
+  unfold augment
+  simp only [Option.pure_def]
+  fun_prop
+
+/-- Native arbitrary-comparison lifting from a stored prepared parent frame. -/
+theorem computableInPolyTime_lift : ComputableInPolyTime
+    (fun p : Frame × List Bool => lift p.1 p.2)
+    (encProd encFrame (encList encBool)) (encSilentOption (encList encBool)) :=
+  NativeLifting.computableInPolyTime_liftComparison.comp
+    (g := fun p : Frame × List Bool => (p.1.parent, p.1.cycle, p.2)) (by polytime)
+
+private theorem poly_pushWith {α : Type} {e : α ↪ List Bool}
+    {input : α → EdgeForest.Input} {event : α → MeetingCode}
+    (hi : ComputableInPolyTime input e EdgeForest.encInput)
+    (he : ComputableInPolyTime event e encMeetingCode) :
+    ComputableInPolyTime (fun a => push (input a) (event a)) e
+      (encSilentOption (encProd encFrame EdgeForest.encInput)) := by
+  simpa only [Function.comp_def] using computableInPolyTime_push.comp (hi.prod he)
+private theorem poly_augmentWith {α : Type} {e : α ↪ List Bool}
+    {input : α → EdgeForest.Input} {event : α → MeetingCode}
+    (hi : ComputableInPolyTime input e EdgeForest.encInput)
+    (he : ComputableInPolyTime event e encMeetingCode) :
+    ComputableInPolyTime (fun a => augment (input a) (event a)) e
+      (encSilentOption (encList encBool)) := by
+  simpa only [Function.comp_def] using computableInPolyTime_augment.comp (hi.prod he)
+private theorem poly_liftWith {α : Type} {e : α ↪ List Bool}
+    {frame : α → Frame} {bits : α → List Bool}
+    (hf : ComputableInPolyTime frame e encFrame)
+    (hb : ComputableInPolyTime bits e (encList encBool)) :
+    ComputableInPolyTime (fun a => lift (frame a) (bits a)) e
+      (encSilentOption (encList encBool)) := by
+  simpa only [Function.comp_def] using computableInPolyTime_lift.comp (hf.prod hb)
+
+private def stopped (state : State) (budget : ℕ) : State :=
+  ⟨state.current, [], budget, some none⟩
+
+attribute [local fun_prop] poly_pushWith poly_augmentWith poly_liftWith
+
+private def eventStep (state : State) (result : EdgeForest.ResultCode) : State :=
+  result.elim (fun _ => stopped state (state.budget - 1)) fun event =>
+    event.elim
+      (fun meeting => ⟨state.current, state.frames, state.budget - 1,
+        some (augment state.current meeting)⟩)
+      (fun meeting => (push state.current meeting).elim (stopped state (state.budget - 1))
+        fun (frame, child) => ⟨child, frame :: state.frames, state.budget - 1, none⟩)
+
+private theorem poly_eventStep : ComputableInPolyTime
+    (fun p : State × EdgeForest.ResultCode => eventStep p.1 p.2)
+    (encProd encState EdgeForest.encResultCode) encState := by
+  unfold eventStep stopped
+  fun_prop
+
+private theorem poly_eventWith {α : Type} {e : α ↪ List Bool}
+    {state : α → State} {result : α → EdgeForest.ResultCode}
+    (hs : ComputableInPolyTime state e encState)
+    (hr : ComputableInPolyTime result e EdgeForest.encResultCode) :
+    ComputableInPolyTime (fun a => eventStep (state a) (result a)) e encState := by
+  simpa only [Function.comp_def] using poly_eventStep.comp (hs.prod hr)
+attribute [local fun_prop] poly_eventWith
+
+private def next (state : State) : State :=
+  state.status.elim
+    (if state.budget = 0 then stopped state 0 else
+      (EdgeForest.run state.current).elim (stopped state (state.budget - 1)) (eventStep state))
+    (fun result => result.elim (stopped state state.budget) fun bits =>
+      state.frames.head?.elim state fun frame =>
+        ⟨frame.parent, state.frames.tail, state.budget, some (lift frame bits)⟩)
+
+private theorem poly_next : ComputableInPolyTime next encState encState := by
+  unfold next stopped
+  refine ComputableInPolyTime.optionElimWithInput (encB := encSilentOption (encList encBool))
+    (by fun_prop) (by fun_prop) ?_
+  refine ComputableInPolyTime.optionElimWithInput (encB := encList encBool)
+    (by fun_prop) (by fun_prop) ?_
+  exact ComputableInPolyTime.optionElimWithInput (encB := encFrame)
+    (by fun_prop) (by fun_prop) (by fun_prop)
+
+private theorem next_eq (state : State) : next state = step state := by
+  rcases state with ⟨input, frames, budget, status⟩
+  cases status with
+  | some result => cases result <;> cases frames <;> rfl
+  | none =>
+    cases budget with
+    | zero => rfl
+    | succ budget =>
+      simp only [next, Option.elim_none, Nat.add_one_ne_zero, ↓reduceIte,
+        Nat.add_sub_cancel_right]
+      cases hr : EdgeForest.run input with
+      | none => simp [step, hr, stopped]
+      | some result =>
+        rcases result with log | (event | event)
+        · simp [step, hr, eventStep, stopped]
+        · simp [step, hr, eventStep]
+        · cases hp : push input event <;> simp [step, hr, eventStep, stopped, hp]
+
+/-- One complete finite stack step is ordinary native polynomial-time on every encoded state,
+including malformed widths, huge binary names, arbitrary stacks and invalid meeting buffers. -/
+theorem computableInPolyTime_step : ComputableInPolyTime step encState encState := by
+  apply poly_next.of_enc_eq
+  intro state
+  rw [next_eq]
+
+end Cslib.Complexity.CSP.EdgeSolver.Program

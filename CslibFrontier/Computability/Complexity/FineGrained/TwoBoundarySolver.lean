@@ -41,7 +41,7 @@ abbrev Candidate := Input × List Bool
 /-- Formula and raw assignment word used by both CNF and DNF evaluation. -/
 abbrev Evaluation := CNF ℕ × List Bool
 /-- Frame the signed formula, then append its actual raw assignment word. -/
-abbrev encEvaluation : Evaluation ↪ List Bool := encPair VCOne.encSignedCNF encBits
+abbrev encEvaluation : Evaluation ↪ List Bool := encProd VCOne.encSignedCNF encBits
 /-- Optional full assignment word, including the standard option tag. -/
 abbrev Output := Option (List Bool)
 /-- Standard option tag followed by the encoded raw Boolean word in the some case. -/
@@ -79,7 +79,7 @@ private theorem check_polytime : ComputableInPolyTime check encState encBool := 
     apply ComputableInPolyTime.allWithInput (by unfold encState conditions encInput; fun_prop)
     exact dnf_eval_polytime.comp
       (show ComputableInPolyTime (fun p : Candidate × DNF ℕ => (p.2, p.1.2))
-        (encPair encState VCOne.encSignedCNF) encEvaluation from by
+        (encProd encState VCOne.encSignedCNF) encEvaluation from by
           unfold encState encEvaluation
           fun_prop)
   exact he.bool_and' hp
@@ -120,7 +120,7 @@ theorem exists_solver_sharp_certificate (b d : ℕ) (hb0 : 1 ≤ b) :
   let pair := ci.prod cp
   have hpS : PolyBounded (fun x => (encInput x).length) pair.space :=
     PolyBounded.self.add (PolyBounded.of_forall_le D f hs)
-  have hpL := SparseCNFLeafCounter.polyBounded_output_of_space pair hpS
+  have hpL := NativeCertificate.polyBounded_length_of_space (c := pair) hpS
   let cf := NativeCertificate.ofPolyTime finish_polytime
   have hf := NativeCertificate.ofPolyTime_isPolynomial finish_polytime
   let cs := cf.comp pair

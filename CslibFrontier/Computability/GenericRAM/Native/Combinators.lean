@@ -40,6 +40,8 @@ combinators preserve `NativeCertificate.IsPolynomial`.
 
 ## Main results
 
+* `NativeCertificate.polyBounded_optionElim`: `PolyBounded` transfer across retained-input
+  `Option.elim` from an encoded-option length bound.
 * `NativeCertificate.linear_isPolynomial`..`NativeCertificate.iterate_isPolynomial`: polynomiality
   preservation across all certificate combinators.
 
@@ -91,7 +93,7 @@ def const (b : β) : NativeCertificate (fun _ : α => b) ei em :=
 
 /-- Construct a framed pair, adding the two producer bounds. -/
 def prod (c : NativeCertificate f ei em) (d : NativeCertificate g ei eo) :
-    NativeCertificate (fun a => (f a, g a)) ei (encPair em eo) :=
+    NativeCertificate (fun a => (f a, g a)) ei (encProd em eo) :=
   ⟨fun a => c.time a + d.time a, fun a => c.space a + d.space a,
     c.computes.prod d.computes⟩
 
@@ -141,9 +143,9 @@ def branch {condition : α → Bool} {f g : α → β}
 
 /-- Retain the original input across option elimination; charge duplication and selected branch. -/
 def option {value : α → Option β} {fallback : α → γ} {body : α × β → γ}
-    (c : NativeCertificate value ei (encOption em))
+    (c : NativeCertificate value ei (encSilentOption em))
     (no : NativeCertificate fallback ei eo)
-    (yes : NativeCertificate body (encPair ei em) eo) :
+    (yes : NativeCertificate body (encProd ei em) eo) :
     NativeCertificate (fun a => (value a).elim (fallback a) (fun b => body (a, b))) ei eo :=
   ⟨fun a => 2 * c.time a + (ei a).length +
       (value a).elim (no.time a) (fun b => yes.time (a, b)),
@@ -153,44 +155,44 @@ def option {value : α → Option β} {fallback : α → γ} {body : α × β �
       yes.computes⟩
 
 @[simp] theorem option_time {value : α → Option β} {fallback : α → γ} {body : α × β → γ}
-    (c : NativeCertificate value ei (encOption em))
+    (c : NativeCertificate value ei (encSilentOption em))
     (no : NativeCertificate fallback ei eo)
-    (yes : NativeCertificate body (encPair ei em) eo) (a : α) :
+    (yes : NativeCertificate body (encProd ei em) eo) (a : α) :
     (option c no yes).time a = 2 * c.time a + (ei a).length +
       (value a).elim (no.time a) (fun b => yes.time (a, b)) := rfl
 
 @[simp] theorem option_space {value : α → Option β} {fallback : α → γ} {body : α × β → γ}
-    (c : NativeCertificate value ei (encOption em))
+    (c : NativeCertificate value ei (encSilentOption em))
     (no : NativeCertificate fallback ei eo)
-    (yes : NativeCertificate body (encPair ei em) eo) (a : α) :
+    (yes : NativeCertificate body (encProd ei em) eo) (a : α) :
     (option c no yes).space a = 2 * c.space a + (ei a).length +
       (value a).elim (no.space a) (fun b => yes.space (a, b)) := rfl
 
 /-- Project the first field, absorbing linear work in the producer bounds. -/
-def fst {f : α → β × γ} (c : NativeCertificate f ei (encPair em eo)) :
+def fst {f : α → β × γ} (c : NativeCertificate f ei (encProd em eo)) :
     NativeCertificate (fun a => (f a).1) ei em :=
   post c (ComputableInO.fst em eo)
 
-@[simp] theorem fst_time {f : α → β × γ} (c : NativeCertificate f ei (encPair em eo)) :
+@[simp] theorem fst_time {f : α → β × γ} (c : NativeCertificate f ei (encProd em eo)) :
     (fst c).time = c.time := rfl
 
-@[simp] theorem fst_space {f : α → β × γ} (c : NativeCertificate f ei (encPair em eo)) :
+@[simp] theorem fst_space {f : α → β × γ} (c : NativeCertificate f ei (encProd em eo)) :
     (fst c).space = c.space := rfl
 
 /-- Project the second field, absorbing linear work in the producer bounds. -/
-def snd {f : α → β × γ} (c : NativeCertificate f ei (encPair em eo)) :
+def snd {f : α → β × γ} (c : NativeCertificate f ei (encProd em eo)) :
     NativeCertificate (fun a => (f a).2) ei eo :=
   post c (ComputableInO.snd em eo)
 
-@[simp] theorem snd_time {f : α → β × γ} (c : NativeCertificate f ei (encPair em eo)) :
+@[simp] theorem snd_time {f : α → β × γ} (c : NativeCertificate f ei (encProd em eo)) :
     (snd c).time = c.time := rfl
 
-@[simp] theorem snd_space {f : α → β × γ} (c : NativeCertificate f ei (encPair em eo)) :
+@[simp] theorem snd_space {f : α → β × γ} (c : NativeCertificate f ei (encProd em eo)) :
     (snd c).space = c.space := rfl
 
 /-- Add an option tag, absorbing linear work in the producer bounds. -/
 def some (c : NativeCertificate f ei em) :
-    NativeCertificate (fun a => Option.some (f a)) ei (encOption em) :=
+    NativeCertificate (fun a => Option.some (f a)) ei (encSilentOption em) :=
   post c ComputableInDegree.optionSome.inO_one
 
 @[simp] theorem some_time (c : NativeCertificate f ei em) :
@@ -242,25 +244,25 @@ def congr {g : α → β} (c : NativeCertificate f ei em) (h : ∀ a, f a = g a)
 
 /-- Retain a producer on the first component of an extended input. -/
 def pull (c : NativeCertificate f ei em) (other : δ ↪ List Bool) :
-    NativeCertificate (fun a : α × δ => f a.1) (encPair ei other) em :=
+    NativeCertificate (fun a : α × δ => f a.1) (encProd ei other) em :=
   c.comp (linear (ComputableInO.fst ei other))
 
 @[simp] theorem pull_time (c : NativeCertificate f ei em) (other : δ ↪ List Bool) (a : α × δ) :
-    (pull c other).time a = (encPair ei other a).length + c.time a.1 := rfl
+    (pull c other).time a = (encProd ei other a).length + c.time a.1 := rfl
 
 @[simp] theorem pull_space (c : NativeCertificate f ei em) (other : δ ↪ List Bool) (a : α × δ) :
-    (pull c other).space a = (encPair ei other a).length + c.space a.1 := rfl
+    (pull c other).space a = (encProd ei other a).length + c.space a.1 := rfl
 
 /-- Extract a retained-input continuation payload in linear time and space. -/
 def payload (input : α ↪ List Bool) (out : β ↪ List Bool) :
-    NativeCertificate (fun a : α × β => a.2) (encPair input out) out :=
+    NativeCertificate (fun a : α × β => a.2) (encProd input out) out :=
   linear (ComputableInO.snd input out)
 
 @[simp] theorem payload_time (input : α ↪ List Bool) (out : β ↪ List Bool) (a : α × β) :
-    (payload input out).time a = (encPair input out a).length := rfl
+    (payload input out).time a = (encProd input out a).length := rfl
 
 @[simp] theorem payload_space (input : α ↪ List Bool) (out : β ↪ List Bool) (a : α × β) :
-    (payload input out).space a = (encPair input out a).length := rfl
+    (payload input out).space a = (encProd input out a).length := rfl
 
 /-! ## Clocked iteration and polynomiality combinators for `NativeCertificate` -/
 
@@ -354,6 +356,27 @@ def iterate {n : α → ℕ} {init : α → β} {step : β → β}
 theorem polyBounded_pow_of_polyBounded {size u : α → ℕ} (hu : PolyBounded size u) (c d : ℕ) :
     PolyBounded size (fun a => c * (u a + 1) ^ d) := by growth_poly
 
+/-- Eliminating an option whose encoded length is polynomially bounded preserves polynomial bounds
+across the `none` branch and the input-retaining `some` branch. -/
+theorem polyBounded_optionElim {value : α → Option β} {u : α → ℕ} {v : α × β → ℕ}
+    (hval : PolyBounded (fun a => (ei a).length) (fun a => (encSilentOption eb (value a)).length))
+    (hu : PolyBounded (fun a => (ei a).length) u)
+    (hv : PolyBounded (fun p => (encProd ei eb p).length) v) :
+    PolyBounded (fun a => (ei a).length)
+      (fun a => (value a).elim (u a) (fun b => v (a, b))) := by
+  obtain ⟨c, d, hcd⟩ := hv.exists_le
+  refine (hu.add (by growth_poly : PolyBounded _
+    fun a => c * (2 * (ei a).length + (encSilentOption eb (value a)).length + 1) ^ d)).mono fun a =>
+      ?_
+  cases value a with
+  | none => exact Nat.le_add_right _ _
+  | some b =>
+    have hb := hcd (a, b)
+    simp only [length_encProd, encSilentOption_some, List.length_cons, Option.elim_some] at hb ⊢
+    rw [show 2 * (ei a).length + 1 + (eb b).length =
+      2 * (ei a).length + ((eb b).length + 1) by omega] at hb
+    omega
+
 theorem linear_isPolynomial {f : α → β}
     (h : ComputableInO f ei eb (fun a => (ei a).length) (fun a => (ei a).length)) :
     (linear h).IsPolynomial :=
@@ -375,11 +398,11 @@ theorem post_isPolynomial {f : α → β} {g : β → γ}
     (post c h).IsPolynomial := hc
 
 theorem fst_isPolynomial {f : α → β × γ}
-    (c : NativeCertificate f ei (encPair eb eo)) (hc : c.IsPolynomial) :
+    (c : NativeCertificate f ei (encProd eb eo)) (hc : c.IsPolynomial) :
     (fst c).IsPolynomial := hc
 
 theorem snd_isPolynomial {f : α → β × γ}
-    (c : NativeCertificate f ei (encPair eb eo)) (hc : c.IsPolynomial) :
+    (c : NativeCertificate f ei (encProd eb eo)) (hc : c.IsPolynomial) :
     (snd c).IsPolynomial := hc
 
 theorem some_isPolynomial {f : α → β}
@@ -411,48 +434,32 @@ theorem branch_isPolynomial {condition : α → Bool} {f g : α → β}
     (test : NativeCertificate condition ei encBool)
     (yes : NativeCertificate f ei eb) (no : NativeCertificate g ei eb)
     (ht : test.IsPolynomial) (hy : yes.IsPolynomial) (hn : no.IsPolynomial) :
-    (branch test yes no).IsPolynomial := by
-  refine ⟨(ht.1.add (hy.1.add hn.1)).mono fun a => ?_,
-    (ht.2.add (hy.2.add hn.2)).mono fun a => ?_⟩ <;>
-    (simp only [branch_time, branch_space]; split <;> omega)
+    (branch test yes no).IsPolynomial :=
+  ⟨by growth_poly, by growth_poly⟩
 
 theorem option_isPolynomial {value : α → Option β} {fallback : α → γ} {body : α × β → γ}
-    (c : NativeCertificate value ei (encOption eb))
+    (c : NativeCertificate value ei (encSilentOption eb))
     (no : NativeCertificate fallback ei eo)
-    (yes : NativeCertificate body (encPair ei eb) eo)
+    (yes : NativeCertificate body (encProd ei eb) eo)
     (hc : c.IsPolynomial) (hno : no.IsPolynomial) (hyes : yes.IsPolynomial) :
     (option c no yes).IsPolynomial := by
-  obtain ⟨ct, dt, hyt⟩ := hyes.1.exists_le
-  obtain ⟨cs, ds, hys⟩ := hyes.2.exists_le
-  have hlen : PolyBounded (fun a => (ei a).length)
-      (fun a => 2 * (ei a).length + (encOption eb (value a)).length) := by growth_poly
-  have hbodyT : PolyBounded (fun a => (ei a).length)
-      (fun a => ct * (2 * (ei a).length + (encOption eb (value a)).length + 1) ^ dt) :=
-    polyBounded_pow_of_polyBounded hlen ct dt
-  have hbodyS : PolyBounded (fun a => (ei a).length)
-      (fun a => cs * (2 * (ei a).length + (encOption eb (value a)).length + 1) ^ ds) :=
-    polyBounded_pow_of_polyBounded hlen cs ds
-  have hpair (a : α) (b : β) : (encPair ei eb (a, b)).length =
-      2 * (ei a).length + (encOption eb (Option.some b)).length := by
-    simp; omega
-  refine ⟨((((PolyBounded.const 2).mul hc.1).add .self).add (hno.1.add hbodyT)).mono fun a => ?_,
-    ((((PolyBounded.const 2).mul hc.2).add .self).add (hno.2.add hbodyS)).mono fun a => ?_⟩
-  · simp only [option_time]
-    cases hv : value a with
-    | none => simp
-    | some b =>
-      have hb := hyt (a, b)
-      rw [hpair] at hb
-      simp only [Option.elim_some]
-      omega
-  · simp only [option_space]
-    cases hv : value a with
-    | none => simp
-    | some b =>
-      have hb := hys (a, b)
-      rw [hpair] at hb
-      simp only [Option.elim_some]
-      omega
+  have hlen := (c.polyTime hc).polyBounded_length
+  exact ⟨by growth_poly [polyBounded_optionElim hlen hno.1 hyes.1],
+    by growth_poly [polyBounded_optionElim hlen hno.2 hyes.2]⟩
+
+private theorem polyBounded_listMax_iterate {n : α → ℕ} {init : α → β} {step : β → β}
+    {cost : β → ℕ} {B : α → ℕ}
+    (hcost : PolyBounded (fun b => (eb b).length) cost)
+    (hB : PolyBounded (fun a => (ei a).length) B)
+    (hstate : ∀ a, ∀ j ≤ n a, (eb (step^[j] (init a))).length ≤ B a) :
+    PolyBounded (fun a => (ei a).length)
+      (fun a => listMax (fun j => cost (step^[j] (init a))) (List.range (n a + 1))) := by
+  obtain ⟨c, d, hc⟩ := hcost.exists_le
+  refine (by growth_poly : PolyBounded _ fun a => c * (B a + 1) ^ d).mono fun a =>
+    listMax_le fun j hj =>
+      (hc _).trans (Nat.mul_le_mul_left c
+        (Nat.pow_le_pow_left
+          (Nat.add_le_add_right (hstate a j (by have := List.mem_range.mp hj; omega)) 1) d))
 
 /-- Clocked iteration preserves polynomiality when the step count and reachable state lengths are
 polynomially bounded in the encoded input length. -/
@@ -465,42 +472,13 @@ theorem iterate_isPolynomial {n : α → ℕ} {init : α → β} {step : β → 
     {B : α → ℕ} (hB : PolyBounded (fun a => (ei a).length) B)
     (hstate : ∀ a, ∀ j ≤ n a, (eb (step^[j] (init a))).length ≤ B a) :
     (iterate cn cinit cstep).IsPolynomial := by
-  obtain ⟨ct, dt, hst⟩ := hcstep.1.exists_le
-  obtain ⟨cs, ds, hss⟩ := hcstep.2.exists_le
-  have hlenN : PolyBounded (fun a => (ei a).length) (fun a => (encNat (n a)).length) :=
-    (cn.polyTime hcn).polyBounded_length
-  have hlenN2 : PolyBounded (fun a => (ei a).length)
-      (fun a => 1 * ((encNat (n a)).length + 1) ^ 2) :=
-    polyBounded_pow_of_polyBounded hlenN 1 2
-  have hRT : PolyBounded (fun a => (ei a).length) (fun a => ct * (B a + 1) ^ dt) :=
-    polyBounded_pow_of_polyBounded hB ct dt
-  have hRS : PolyBounded (fun a => (ei a).length) (fun a => cs * (B a + 1) ^ ds) :=
-    polyBounded_pow_of_polyBounded hB cs ds
-  have hmaxB : ∀ a, maxStateLength eb step (n a) (init a) ≤ B a :=
-    fun a => maxStateLength_le eb step (n a) (init a) (hstate a)
-  have hmaxT : ∀ a, maxRoundTime cstep (n a) (init a) ≤ ct * (B a + 1) ^ dt :=
-    fun a => maxRoundTime_le cstep (n a) (init a) fun j hj =>
-      (hst _).trans (Nat.mul_le_mul_left ct
-        (Nat.pow_le_pow_left (Nat.add_le_add_right (hstate a j hj) 1) dt))
-  have hmaxS : ∀ a, maxRoundSpace cstep (n a) (init a) ≤ cs * (B a + 1) ^ ds :=
-    fun a => maxRoundSpace_le cstep (n a) (init a) fun j hj =>
-      (hss _).trans (Nat.mul_le_mul_left cs
-        (Nat.pow_le_pow_left (Nat.add_le_add_right (hstate a j hj) 1) ds))
-  refine ⟨((hcn.1.add hcinit.1).add
-      ((hn.add (.const 1)).mul ((hRT.add hB).add hlenN2))).mono fun a => ?_,
-    ((((hcn.2.add hcinit.2).add hRS).add hB).add hlenN).mono fun a => ?_⟩
-  · simp only [iterate_time, one_mul]
-    have h1 := hmaxT a
-    have h2 := hmaxB a
-    have h3 : maxRoundTime cstep (n a) (init a) + maxStateLength eb step (n a) (init a) +
-        ((encNat (n a)).length + 1) ^ 2 ≤
-        ct * (B a + 1) ^ dt + B a + ((encNat (n a)).length + 1) ^ 2 := by omega
-    have h4 := Nat.mul_le_mul_left (n a + 1) h3
-    omega
-  · simp only [iterate_space]
-    have h1 := hmaxS a
-    have h2 := hmaxB a
-    omega
+  have hmaxB : PolyBounded _ fun a => maxStateLength eb step (n a) (init a) :=
+    polyBounded_listMax_iterate .self hB hstate
+  have hmaxT : PolyBounded _ fun a => maxRoundTime cstep (n a) (init a) :=
+    polyBounded_listMax_iterate hcstep.1 hB hstate
+  have hmaxS : PolyBounded _ fun a => maxRoundSpace cstep (n a) (init a) :=
+    polyBounded_listMax_iterate hcstep.2 hB hstate
+  exact ⟨by growth_poly, by growth_poly⟩
 
 end
 

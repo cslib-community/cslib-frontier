@@ -14,10 +14,10 @@ namespace CslibFrontierTests.BooleanHierarchyPH
 open Cslib.Complexity Turing.MultiTapeTM
 
 private theorem head_mem_NP : {w : List Bool | w.headD false = true} ∈ NP encBits :=
-  ⟨0, fun x => x.1.headD false, by fun_prop, fun _ => by simp⟩
+  mem_NP.2 ⟨0, fun x => x.1.headD false, by fun_prop, fun _ => by simp⟩
 
 private theorem tail_mem_NP : {w : List Bool | w.tail.headD false = true} ∈ NP encBits :=
-  ⟨0, fun x => x.1.tail.headD false, by fun_prop, fun _ => by simp⟩
+  mem_NP.2 ⟨0, fun x => x.1.tail.headD false, by fun_prop, fun _ => by simp⟩
 
 private theorem head_not_tail_mem_DP :
     {w : List Bool | w.headD false = true} \ {w | w.tail.headD false = true} ∈ DP encBits :=
@@ -33,8 +33,7 @@ example :
     {w : List Bool | w.headD false = true} ∈ BooleanHierarchy encBits ∧
     {w : List Bool | w.headD false = true} \ {w | w.tail.headD false = true} ∈ PH encBits :=
   ⟨DP_subset_SigmaP_two_inter_PiP_two head_not_tail_mem_DP,
-    coDP_subset_SigmaP_two_inter_PiP_two (by simpa only [coDP, Set.mem_ofPred_eq, compl_compl]
-      using head_not_tail_mem_DP),
+    coDP_subset_SigmaP_two_inter_PiP_two (compl_mem_coDP_iff.mpr head_not_tail_mem_DP),
     NP_subset_BooleanHierarchy head_mem_NP,
     BooleanHierarchy_subset NP_subset_PH (fun _ hA _ hB => diff_mem_PH hA hB)
       (Set.mem_iUnion.mpr ⟨2, BH_two ▸ head_not_tail_mem_DP⟩)⟩

@@ -57,7 +57,7 @@ theorem exists_countDecoded_sharp_certificate (d : ℕ) :
   let pre := NativeCertificate.ofPolyTime decoder.computableInPolyTime
   have hp := NativeCertificate.ofPolyTime_isPolynomial decoder.computableInPolyTime
   let cs := cp.comp pre
-  have hcsS := SparseCNFLeafCounter.polyBounded_comp_space cp pre
+  have hcsS := NativeCertificate.polyBounded_comp_space cp pre
     (PolyBounded.of_forall_le C e hs) hp.2
   let W (w : List Bool) := pre.time w +
     C * ((encInput (decoder.decode w)).length + 1) ^ e + cs.space w

@@ -15,12 +15,14 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TidyNor
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelOnWords
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimePrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
+import CslibFrontier.Tactic.NatLog
+import CslibFrontier.Tactic.Space
 import Mathlib.Data.Set.Finite.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Foundations.Data.Fin.Embedding
 
 /-!
 # Word games in `APSPACE`, and `APSPACE = EXP`
@@ -107,8 +109,9 @@ theorem mem_APSPACE_of_wins_polySpace {π : Type} {encPos : π ↪ List Bool} {A
   have hNO : N ≠ O := by simp [N, O]
   have hNM : N ≠ M := by simp [N, M]
   have hOM : O ≠ M := by simp [O, M]
-  obtain ⟨eI, heI⟩ := exists_embedding_eq (show kI + 1 ≤ K by omega) (Fin.last kI) N
-  obtain ⟨eU, heUi, heUo⟩ := exists_embedding_eq₂ (show kU + 1 + 2 ≤ K by omega)
+  obtain ⟨eI, heI⟩ := Fin.exists_embedding_eq (show kI + 1 ≤ K by omega) (Fin.last kI) N
+  obtain ⟨eU, heUi, heUo⟩ := Fin.exists_embedding_eq₂
+    (show kU + 1 + 2 ≤ K by omega)
     (i := Fin.natAdd (kU + 1) 0) (o := (Fin.last kU).castAdd 2) (by simp [Fin.ext_iff]) hNO
   -- the machines
   let Pm := TI.outputToWord.extendTapes eI
@@ -120,24 +123,18 @@ theorem mem_APSPACE_of_wins_polySpace {π : Type} {encPos : π ↪ List Bool} {A
       (fun _ _ ws' em => ws' = Function.update (fun _ => []) N (F p) ∧ em = []) t
       (cU * ((encPos p).length + 1) ^ dU + 3 * (encPos p).length + 7 * (F p).length + 5 * K +
         3 * kU + 40) := by
-    have hE := (transformsTapes_nop K Bool).imp
-      (P' := fun _ ws => ws = Function.update (fun _ => []) N (encPos p))
-      (Q' := fun _ ws ws' em => ws' = ws ∧ em = []) (fun _ _ _ => trivial)
-      (fun _ _ _ _ _ h => h) le_rfl le_rfl
     have hNm := (hTU p).onWords_extendTapes true heUi heUo
     simp only [encBits_apply] at hNm
-    exact ⟨_, (transformsTapes_frozenRound hNO hNM hOM hE hNm).mono le_rfl (by omega)⟩
+    exact ⟨_, (transformsTapes_frozenRound hNO hNM hOM
+      (fun inp ws out _ => transformsTapes_nop _ Bool inp ws out trivial) hNm).mono le_rfl
+        (by omega)⟩
   choose tp htp using hround
   -- a common time bound for the rounds of an instance, over the finitely many short words
-  let tRw : List Bool → ℕ := fun w => if h : ∃ p, encPos p = w then tp h.choose else 0
+  let tRw : List Bool → ℕ := Function.extend encPos tp 0
   let tR : α → ℕ := fun a => (List.finite_length_le Bool (ℓ a)).toFinset.sup tRw
   have htR (a : α) (p : π) (hp : (encPos p).length ≤ ℓ a) : tp p ≤ tR a := by
     have hmem : encPos p ∈ (List.finite_length_le Bool (ℓ a)).toFinset := by simpa using hp
-    have h1 : tRw (encPos p) = tp p := by
-      have hex : ∃ q, encPos q = encPos p := ⟨p, rfl⟩
-      simp only [tRw, hex, ↓reduceDIte]
-      exact congrArg tp (encPos.injective hex.choose_spec)
-    exact h1 ▸ Finset.le_sup (f := tRw) hmem
+    exact encPos.injective.extend_apply tp 0 p ▸ Finset.le_sup (f := tRw) hmem
   -- the specifications
   let tP : α → ℕ := fun a => tI a + (I a).length + 2
   let sP : α → ℕ := fun a =>
@@ -201,13 +198,9 @@ open ComputableInSpace
 /-- The time bound `c₁ * 2 ^ m + c₂` is at most `2 ^ (m + c₁ + c₂ + n)`. -/
 private theorem two_pow_bound (c₁ c₂ m n : ℕ) :
     c₁ * 2 ^ m + c₂ ≤ 2 ^ (m + c₁ + c₂ + n) := by
-  have h₁ : c₁ < 2 ^ c₁ := Nat.lt_two_pow_self
-  have h₂ : c₂ < 2 ^ c₂ := Nat.lt_two_pow_self
-  have hX : 1 ≤ 2 ^ m := Nat.one_le_two_pow
-  have hR : 1 ≤ 2 ^ n := Nat.one_le_two_pow
-  rw [pow_add, pow_add, pow_add]
-  have hPQ : 2 ^ c₁ + 2 ^ c₂ ≤ 2 ^ c₁ * 2 ^ c₂ + 1 := by nlinarith
-  nlinarith [Nat.mul_le_mul_left (2 ^ m * 2 ^ c₁ * 2 ^ c₂) hR]
+  have : c₁ * 2 ^ m + c₂ ≤ 2 ^ (c₁ + c₂) * 2 ^ m := by
+    nlinarith [Nat.one_le_two_pow (n := m), Nat.lt_two_pow_self (n := c₁ + c₂)]
+  nat_log
 
 /-- **`EXP ⊆ APSPACE`**: the circuit-value game on the tableau of an exponential-time decider is
 played in alternating polynomial space. -/
@@ -228,27 +221,18 @@ theorem EXP_subset_APSPACE : EXP enc ⊆ APSPACE enc := by
       ((of_inO ComputableInDegree.id'.inO_one).of_enc_eq
         (encB := encBits) (g := fun a => enc a) fun _ => rfl)).weaken hin)
   have hn : ComputableInSpace n enc encNat Bs := budget_length hx
-  have hE : ComputableInSpace E enc encNat Bs :=
-    budget_natAdd (budget_natAdd (budget_natAdd (budget_natPow hn hin d) (budget_const c₁ hin))
-      (budget_const c₂ hin)) hn
-  have hT : ComputableInSpace T enc encNat Bs := by
-    refine budget_natPow_variable (budget_const 2 hin) hE (.of_le_linear 3 3 fun a => ?_)
-    have h2 : (encNat 2).length = 2 := rfl
-    have hEl : (encNat (E a)).length ≤ E a :=
-      length_encNat_le_of_lt_two_pow Nat.lt_two_pow_self
-    simp only [h2, Bs]
-    nlinarith
+  have hE : ComputableInSpace E enc encNat Bs := by space
+  have hT : ComputableInSpace T enc encNat Bs :=
+    budget_natPow_constBase 2 hE (.of_le fun a => by simp [Bs])
   have hN : ComputableInSpace N enc encNat Bs :=
-    outWire_inSpace (k := k) (State := State) hT hin hn
-  have hM : ComputableInSpace M enc encNat Bs :=
-    budget_natAdd hn (budget_natAdd (budget_const 2 hin)
-      (budget_natMul (budget_natAdd hT (budget_const 1 hin))
-        (blockSize_inSpace (k := k) (State := State) hT hin)))
+    outWire_inSpace (k := k) (State := State) hT hn
+  have hM : ComputableInSpace M enc encNat Bs := by
+    have := blockSize_inSpace (k := k) (State := State) hT
+    dsimp only [M, numGates]
+    fun_prop
   have hBs : PolyBounded (fun a => (enc a).length) Bs := by growth_poly
-  have hJ := budget_prod hx (budget_prod hT
-    (budget_prod hN (budget_const (encB := encBool) true hin)))
-  have hJM := budget_prod hx (budget_prod hT
-    (budget_prod hM (budget_const (encB := encBool) true hin)))
+  have hJ := encClaim_mk_budget hx hT hN (budget_const (encB := encBool) true)
+  have hJM := encClaim_mk_budget hx hT hM (budget_const (encB := encBool) true)
   have hI := ComputableInPolySpace.of_inSpace hBs
     (budget_comp_linear (position_inSpace tm) hJ)
   have hℓ := (ComputableInPolySpace.of_inSpace hBs hJM).polyBounded_length.add
@@ -260,26 +244,19 @@ theorem EXP_subset_APSPACE : EXP enc ⊆ APSPACE enc := by
   · intro a u x r b hr
     obtain ⟨w', v, -, he⟩ := reach_position (tm := tm) encClaim (hNM a) hr
     obtain ⟨-, rfl⟩ := position_eq_cons he.symm
-    exact ⟨pos u b (enc a, T a, w', v), encPos_pos _ _ _, by rw [step_pos, update_position_cons]⟩
+    exact ⟨pos u b ⟨enc a, T a, w', v⟩, encPos_pos _ _ _, by rw [step_pos, update_position_cons]⟩
   · intro a w hr
     obtain ⟨w', v, hw', rfl⟩ := reach_position (tm := tm) encClaim (hNM a) hr
-    refine (length_position_le _).trans ?_
-    simp only [encPair_apply, Nat.add_le_add_iff_right]
-    exact length_encClaim_mono hw'.le
+    exact (length_position_le _).trans (Nat.add_le_add_right (length_encClaim_mono hw'.le) 2)
   · exact fun a => ⟨N a, ends_position (tm := tm) encClaim (enc a) (T a) (N a) (hNM a) true⟩
   · intro a
-    rw [wins_position_iff (enc a) (T a) (N a) (hNM a) true]
     have hnT : (enc a).length < 2 * T a := by
-      have : n a < 2 ^ n a := Nat.lt_two_pow_self
-      have : 2 ^ n a ≤ T a := Nat.pow_le_pow_right (by norm_num) (by simp only [E]; omega)
-      simp only [n] at *
-      omega
-    have hval : val tm (T a) (enc a) (N a) =
-        decide (OutView.ofList (tm.runFrom (tm.initCfg (enc a)) (T a)).output = .one true) :=
-      evalOutput_gates tm hnT
+      dsimp only [T, E, n]
+      nat_log
     have hle : c₁ * 2 ^ (enc a).length ^ d + c₂ ≤ T a := two_pow_bound _ _ _ _
     obtain ⟨-, hout⟩ := (htm a).runFrom_of_le hle
-    rw [hval, hout]
+    refine Iff.trans ?_ (wins_position_outWire_iff (tm := tm) encClaim hnT).symm
+    rw [hout]
     by_cases h : a ∈ A <;> simp [h, indicator, OutView.ofList]
 
 end EXP

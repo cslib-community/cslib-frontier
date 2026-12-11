@@ -53,8 +53,8 @@ example : materialize 3 [ofOccurrences original] =
     materialize_ofOccurrences (fun _ : Fin 1 => original) (d := 1) (by decide)
 
 example : ComputableInPolyTime (fun p : ℕ × List Input => analyze p.1 p.2)
-    (encPair encUnary (encList encInput))
-    (encPair encBool (encPair (encList encUnary) (encPair encBool encBool))) := analyze_polytime
+    (encProd encUnary (encList encInput))
+    (encProd encBool (encProd (encList encUnary) (encProd encBool encBool))) := analyze_polytime
 
 example (k : ℕ) :
     (((mixed.1.map fun (j, (s, w)) =>

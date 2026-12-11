@@ -1,0 +1,1508 @@
+/-
+Copyright (c) 2026 Renfei Zhou. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Renfei Zhou
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Computability.WordRAM.Realization.Absorb
+public import CslibFrontier.Computability.WordRAM.Realization.Branch
+public import CslibFrontier.Computability.WordRAM.Realization.Loop
+public import CslibFrontier.Computability.WordRAM.Realization.Primitive
+public import CslibFrontier.Computability.WordRAM.Realization.Witness
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArray
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
+public import CslibFrontier.DataStructure.HashFamily.WordRAM.DoubleTabulation
+public import CslibFrontier.DataStructure.HashFamily.WordRAM.Tabulation
+public import CslibFrontier.Probability.KWiseIndependent.DoubleTabulation
+public import CslibFrontier.Probability.KWiseIndependent.ReducedLimbs
+import CslibFrontier.Computability.WordRAM.Randomized.SymbolicExec
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.Width
+import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.WramOmega
+
+/-!
+# Universe-Reduced Salted General-`q` Bit-Packed Double Tabulation (`[Thorup2013]`)
+
+This module provides a Word-RAM implementation of universe-reduced salted general-`q` double
+tabulation hashing with bit-packed lookup tables:
+
+1. **Stage 1 (`multiplyShiftReduced` via `oddMulModWord`)**: maps any key `u : Fin U`
+   (`U ≤ 2 ^ w₀`, `0 < w₀ ≤ w`) to a reduced key `rKey ∈ Fin (2 ^ min w₀ R)` without `2 * w₀ ≤ w`
+   overflow, failing injectivity on a window `W_set : Finset (Fin U)` with probability at most
+   `(#W_set * (#W_set - 1)) / 2 ^ R`.
+2. **Stage 2 (salted general-`q` `doubleTabHash` with bit-packed tables)**: appends a salt character
+   `s : Fin s_max` (`s_max ≤ 2 ^ b_char`) to the `c_tab` base-`2 ^ b_char` characters of `rKey`
+   (`min w₀ R ≤ c_tab * b_char`) and evaluates `(c_tab + 1, d, b_char, M_out)` double tabulation
+   with `d = 2 * q * (c_tab + 1)`. Both `T₁` (`(c_tab + 1) * d * 2 ^ b_char` entries of `b_char`
+   bits) and `T₂` (`d * 2 ^ b_char` entries of `M_out` bits) are stored in `BitPackedArray`s so the
+   total footprint is `≤ (((c_tab + 1) * d * b_char + d * M_out) * 2 ^ b_char + w - 1) / w + 6`
+   words for every word width `w > 0` (including `w ≫ n_max`).
+3. **Exact uniform resampling (`resampleCode`) and `Memory.Prog` evaluation (`evalGenProg`)**:
+   `resampleCode` populates `(α, T₁, T₂)` from the exact uniform distribution in
+   `O((topWords + botWords) + 1)` instructions via `Tabulation.randFillLoop`. `evalGenProg`
+   evaluates the hash using exactly `1 + 2 * d * (c_tab + 2)` memory operations. Its native
+   certificate uses a single `Code .exact` (`¬ReadsWidth`) for all parameter values.
+
+## Main definitions
+
+* `Cslib.DataStructure.HashFamily.WordRAM.BitPackedDoubleTabulation.space`,
+  `topWords`, `botWords`, `Seed`, `saltedChars`, `evalSalted`, `evalSaltedZero`, `GoodTop`.
+* `Cslib.DataStructure.HashFamily.WordRAM.BitPackedDoubleTabulation.extractSeed`, `SeedRep`,
+  `resampleCode`, `resampleSteps`.
+* `Cslib.DataStructure.HashFamily.WordRAM.BitPackedDoubleTabulation.HashParams`, `mkHashParams`,
+  `stage1RedGenProg`, `evalGenProg`, `evalProg`.
+
+## Main results
+
+* `space_le`: bit-packed word-space bound valid for all `w > 0`.
+* `isKWiseIndependentHash_evalSalted_of_goodTop`: conditional exact `k`-wise independence on
+  `Fin s_max × W_set` whenever `GoodTop` holds.
+* `toOuterMeasure_not_goodTop_le`: explicit union bound on `¬ GoodTop` combining
+  `toOuterMeasure_not_injOn_multiplyShiftReduced_le` and `card_not_isKUnique_le`.
+* `resampleCode_execRand`, `not_readsWidth_resampleCode`, `map_extractSeed_eval_resampleComp`:
+  exact `ExecRand` semantics, width independence (`¬ReadsWidth`), and product uniformity of
+  bit-packed seed resampling.
+* `realizesBounded_stage1RedGen`: frontier-bounded exact Word-RAM certificate for the key reduction.
+* `realizesBounded_evalGen`, `clientState_evalGenProg`, `memoryCost_evalGenProg`, `evalProg_spec`,
+  `validHistory_evalGenProg`: frontier-bounded `RealizesBounded .exact` certificate, read-only state
+  preservation, functional correctness, admissibility, and cost of `evalGenProg` / `evalProg`.
+
+## References
+
+* [M. Dietzfelbinger, T. Hagerup, J. Katajainen, M. Penttonen, *A Reliable Randomized Algorithm for
+  the Closest-Pair Problem*][DietzfelbingerHagerupKatajainenPenttonen1997]
+* [M. Thorup, *Simple Tabulation, Fast Expanders, Double Tabulation,
+  and High Independence*][Thorup2013]
+-/
+
+public section
+
+namespace Cslib.DataStructure.HashFamily.WordRAM.BitPackedDoubleTabulation
+
+open Cslib.WordRAM Cslib.WordRAM.ExactLog Cslib.WordRAM.Realization
+open Cslib.DataStructure Cslib.DataStructure.Memory
+open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
+open Cslib.DataStructure.HashFamily.WordRAM
+open Cslib.Probability Cslib.Probability.PMF
+open Finset
+open scoped BigOperators ENNReal Cslib.Probability.PMF
+
+/-! ## Section 1: Salted double-tabulation model, conditional `k`-wise independence, and layout -/
+
+/-- Number of entries `(c_tab + 1) * d * 2 ^ b_char` in the top-level bit-packed table `T₁`. -/
+abbrev topEntries (c_tab d b_char : ℕ) : ℕ :=
+  (c_tab + 1) * d * 2 ^ b_char
+
+/-- Number of entries `d * 2 ^ b_char` in the bottom-level bit-packed table `T₂`. -/
+abbrev botEntries (d b_char : ℕ) : ℕ :=
+  d * 2 ^ b_char
+
+/-- Number of `w`-bit words storing `T₁` as a `BitPackedArray` of `b_char`-bit entries. -/
+@[expose] def topWords (w c_tab d b_char : ℕ) : ℕ :=
+  packedWords (topEntries c_tab d b_char) b_char w
+
+/-- Number of `w`-bit words storing `T₂` as a `BitPackedArray` of `M_out`-bit entries. -/
+@[expose] def botWords (w d b_char M_out : ℕ) : ℕ :=
+  packedWords (botEntries d b_char) M_out w
+
+/-- Word offset `1 + topWords w c_tab d b_char` of the bottom-level bit-packed table `T₂`. -/
+@[expose] def offBot (w c_tab d b_char : ℕ) : ℕ :=
+  1 + topWords w c_tab d b_char
+
+/-- Total footprint `1 + topWords + botWords` in `w`-bit machine words. -/
+@[expose] def space (w c_tab d b_char M_out : ℕ) : ℕ :=
+  1 + topWords w c_tab d b_char + botWords w d b_char M_out
+
+attribute [local wram_arith] topWords botWords offBot space
+
+theorem space_pos (w c_tab d b_char M_out : ℕ) : 0 < space w c_tab d b_char M_out := by
+  wram_omega
+
+/-- Bit-packed word bound valid for every word width `w`:
+`space w c_tab d b_char M_out ≤ (topEntries * b_char + botEntries * M_out + w - 1) / w + 6`. -/
+theorem space_le (w c_tab d b_char M_out : ℕ) :
+    space w c_tab d b_char M_out ≤
+      (topEntries c_tab d b_char * b_char + botEntries d b_char * M_out + w - 1) / w + 6 := by
+  wram_omega [packedWords_add_le (topEntries c_tab d b_char) b_char (botEntries d b_char) M_out w]
+
+/-- Combined seed type `(α, T₁, T₂)` for universe-reduced salted double tabulation. -/
+abbrev Seed (w₀ c_tab d b_char M_out : ℕ) : Type :=
+  Fin (2 ^ (w₀ - 1)) × DoubleTabTopSeed (c_tab + 1) d b_char × DoubleTabBotSeed d b_char M_out
+
+/-- Extract Stage 1 multiplier `α` from seed. -/
+abbrev Seed.alpha {w₀ c_tab d b_char M_out : ℕ}
+    (θ : Seed w₀ c_tab d b_char M_out) : Fin (2 ^ (w₀ - 1)) := θ.1
+
+/-- Extract Stage 2 top table `T₁` from seed. -/
+abbrev Seed.top {w₀ c_tab d b_char M_out : ℕ}
+    (θ : Seed w₀ c_tab d b_char M_out) : DoubleTabTopSeed (c_tab + 1) d b_char := θ.2.1
+
+/-- Extract Stage 2 bottom table `T₂` from seed. -/
+abbrev Seed.bot {w₀ c_tab d b_char M_out : ℕ}
+    (θ : Seed w₀ c_tab d b_char M_out) : DoubleTabBotSeed d b_char M_out := θ.2.2
+
+/-- Salted `(c_tab + 1)`-character tuple: the first `c_tab` characters extract base-`2 ^ b_char`
+digits of the reduced key `rKey`, and the final character at index `c_tab` encodes the salt `s`. -/
+@[expose] def saltedChars (c_tab b_char : ℕ) {R' s_max : ℕ} (s : Fin s_max) (rKey : Fin R') :
+    Fin (c_tab + 1) → Fin (2 ^ b_char) :=
+  Fin.snoc (charDigits c_tab b_char rKey) ⟨s.val % 2 ^ b_char, Nat.mod_lt _ (Nat.two_pow_pos _)⟩
+
+/-- Injectivity of `saltedChars` when `s_max ≤ 2 ^ b_char` and `R' ≤ 2 ^ (c_tab * b_char)`. -/
+theorem saltedChars_injective {c_tab b_char R' s_max : ℕ}
+    (hs : s_max ≤ 2 ^ b_char) (hR' : R' ≤ 2 ^ (c_tab * b_char)) :
+    Function.Injective (fun p : Fin s_max × Fin R' => saltedChars c_tab b_char p.1 p.2) := by
+  rintro ⟨s₁, r₁⟩ ⟨s₂, r₂⟩ heq
+  have hlast := congrFun heq (Fin.last c_tab)
+  simp only [saltedChars, Fin.snoc_last, Fin.mk.injEq] at hlast
+  rw [Nat.mod_eq_of_lt (s₁.isLt.trans_le hs), Nat.mod_eq_of_lt (s₂.isLt.trans_le hs)] at hlast
+  have hinit : charDigits c_tab b_char r₁ = charDigits c_tab b_char r₂ := by
+    funext i
+    have hi := congrFun heq i.castSucc
+    simpa only [saltedChars, Fin.snoc_castSucc] using hi
+  exact Prod.ext (Fin.ext hlast) (charDigits_injective hR' hinit)
+
+/-- Universe-reduced salted double tabulation hash mapping `(s, u) : Fin s_max × Fin U` to
+`Fin (2 ^ M_out)`. -/
+@[expose] def evalSalted (U w₀ R c_tab d b_char M_out s_max : ℕ)
+    (θ : Seed w₀ c_tab d b_char M_out) (p : Fin s_max × Fin U) : Fin (2 ^ M_out) :=
+  simpleTabEval θ.bot
+    (simpleTabTuple θ.top (saltedChars c_tab b_char p.1 (multiplyShiftReduced U w₀ R θ.alpha p.2)))
+
+/-- Guarded salt-`0` hash evaluation returning `0` outside `Fin U`. -/
+abbrev evalSaltedZero (U w₀ R c_tab d b_char M_out : ℕ)
+    (θ : Seed w₀ c_tab d b_char M_out) (q : ℕ) : ℕ :=
+  if hq : q < U then
+    (evalSalted U w₀ R c_tab d b_char M_out 1 θ (⟨0, Nat.zero_lt_one⟩, ⟨q, hq⟩)).val
+  else 0
+
+/-- Good top-seed event on a key window `W_set : Finset (Fin U)`: Stage 1 `multiplyShiftReduced` is
+injective on `W_set` and Stage 2 `simpleTabTuple T₁` is `k`-unique. -/
+@[expose] def GoodTop (U w₀ R c_tab d b_char k : ℕ) (W_set : Finset (Fin U))
+    (α : Fin (2 ^ (w₀ - 1))) (T₁ : DoubleTabTopSeed (c_tab + 1) d b_char) : Prop :=
+  Set.InjOn (multiplyShiftReduced U w₀ R α) (W_set : Set (Fin U)) ∧
+  IsKUnique k (simpleTabTuple T₁)
+
+/-- **Conditional exact `k`-wise independence on `Fin s_max × W_set`**:
+whenever `s_max ≤ 2 ^ b_char`, `min w₀ R ≤ c_tab * b_char`, and `GoodTop` holds for `(α, T₁)`,
+the bottom-table family `T₂ ↦ evalSalted ... (α, T₁, T₂)` restricted to `Fin s_max × W_set` is
+exact `k`-wise independent. -/
+theorem isKWiseIndependentHash_evalSalted_of_goodTop
+    {U w₀ R c_tab d b_char M_out s_max k : ℕ} {W_set : Finset (Fin U)}
+    {α : Fin (2 ^ (w₀ - 1))} {T₁ : DoubleTabTopSeed (c_tab + 1) d b_char}
+    (hs : s_max ≤ 2 ^ b_char) (hcov : min w₀ R ≤ c_tab * b_char)
+    (hgood : GoodTop U w₀ R c_tab d b_char k W_set α T₁) :
+    IsKWiseIndependentHash k (fun (T₂ : DoubleTabBotSeed d b_char M_out) (p : Fin s_max × W_set) =>
+      evalSalted U w₀ R c_tab d b_char M_out s_max (α, T₁, T₂) (p.1, p.2.val)) := by
+  refine isKWiseIndependentHash_of_isKUnique
+    (f := fun p : Fin s_max × W_set =>
+      simpleTabTuple T₁ (saltedChars c_tab b_char p.1 (multiplyShiftReduced U w₀ R α p.2.val)))
+    (hgood.2.comp_injective ?_)
+  rintro ⟨s₁, ⟨u₁, hu₁⟩⟩ ⟨s₂, ⟨u₂, hu₂⟩⟩ heq
+  obtain ⟨rfl, hr⟩ := Prod.mk.inj (saltedChars_injective hs (Nat.pow_le_pow_right two_pos hcov) heq)
+  exact Prod.ext rfl (Subtype.ext (hgood.1 hu₁ hu₂ hr))
+
+/-- Probability bound on `¬ IsKUnique k (simpleTabTuple T₁)` under `PMF.uniformOfFintype`, lifted
+from `Cslib.Probability.card_not_isKUnique_le`. -/
+theorem toOuterMeasure_not_isKUnique_le {c d b q k : ℕ} (hc : 1 ≤ c) (hq : 1 ≤ q)
+    (hd : d = 2 * q * c) (hbound : 2 * doubleTabCodeBound c d q k ≤ 2 ^ ((q - 1) * b)) :
+    (PMF.uniformOfFintype (DoubleTabTopSeed c d b)).toOuterMeasure
+      {T₁ | ¬ IsKUnique k (simpleTabTuple T₁)} ≤
+      (2 * (doubleTabCodeBound c d q k : ℝ≥0∞) ^ 2) /
+        ((2 : ℝ≥0∞) ^ ((q - 1) * b)) ^ 2 := by
+  classical
+  rw [toOuterMeasure_uniformOfFintype, ← div_eq_mul_inv,
+    ENNReal.div_le_iff_le_mul (Or.inl (Nat.cast_ne_zero.mpr Fintype.card_pos.ne'))
+      (Or.inl (ENNReal.natCast_ne_top _)),
+    div_eq_mul_inv, mul_right_comm _ _⁻¹, ← div_eq_mul_inv]
+  rw [ENNReal.le_div_iff_mul_le
+    (Or.inl (pow_ne_zero _ (pow_ne_zero _ (by norm_num : (2 : ℝ≥0∞) ≠ 0))))
+    (Or.inl (ENNReal.pow_ne_top (ENNReal.pow_ne_top (by norm_num : (2 : ℝ≥0∞) ≠ ⊤))))]
+  have hle := Nat.cast_le (α := ℝ≥0∞).mpr (card_not_isKUnique_le hc hq hd hbound)
+  push_cast at hle
+  simpa [mul_comm, mul_left_comm, mul_assoc] using hle
+
+/-- **Explicit failure-probability bound on `¬ GoodTop`**:
+for a uniform seed `θ : Seed w₀ c_tab d b_char M_out`, when `0 < w₀`, `U ≤ 2 ^ w₀`, `1 ≤ q`,
+`d = 2 * q * (c_tab + 1)`, and `2 * doubleTabCodeBound (c_tab + 1) d q k ≤ 2 ^ ((q - 1) * b_char)`,
+the probability that `GoodTop U w₀ R c_tab d b_char k W_set θ.1 θ.2.1` fails is at most
+`(#W_set * (#W_set - 1)) / 2 ^ R + 2 * (doubleTabCodeBound (c_tab + 1) d q k) ^ 2 /
+(2 ^ ((q - 1) * b_char)) ^ 2`. -/
+theorem toOuterMeasure_not_goodTop_le
+    {U w₀ R c_tab d b_char M_out q k : ℕ} (hw₀ : 0 < w₀) (hU : U ≤ 2 ^ w₀)
+    (hq : 1 ≤ q) (hd : d = 2 * q * (c_tab + 1))
+    (hbound : 2 * doubleTabCodeBound (c_tab + 1) d q k ≤ 2 ^ ((q - 1) * b_char))
+    (W_set : Finset (Fin U)) :
+    (PMF.uniformOfFintype (Seed w₀ c_tab d b_char M_out)).toOuterMeasure
+      {θ | ¬ GoodTop U w₀ R c_tab d b_char k W_set θ.1 θ.top} ≤
+      ((#W_set * (#W_set - 1) : ℕ) : ℝ≥0∞) / (2 : ℝ≥0∞) ^ R +
+        (2 * (doubleTabCodeBound (c_tab + 1) d q k : ℝ≥0∞) ^ 2) /
+          ((2 : ℝ≥0∞) ^ ((q - 1) * b_char)) ^ 2 := by
+  let μ := (PMF.uniformOfFintype (Seed w₀ c_tab d b_char M_out)).toOuterMeasure
+  let A : Set (Fin (2 ^ (w₀ - 1))) :=
+    {α | ¬ Set.InjOn (multiplyShiftReduced U w₀ R α) (W_set : Set (Fin U))}
+  let B : Set (DoubleTabTopSeed (c_tab + 1) d b_char) :=
+    {T₁ | ¬ IsKUnique k (simpleTabTuple T₁)}
+  have hm₁ : μ (Prod.fst ⁻¹' A) = (PMF.uniformOfFintype _).toOuterMeasure A := by
+    rw [← uniformOfFintype_prod_map_fst (α := Fin (2 ^ (w₀ - 1)))
+      (β := DoubleTabTopSeed (c_tab + 1) d b_char × DoubleTabBotSeed d b_char M_out),
+      PMF.toOuterMeasure_map_apply]
+  have hm₂ : μ ((Prod.fst ∘ Prod.snd) ⁻¹' B) = (PMF.uniformOfFintype _).toOuterMeasure B := by
+    rw [← uniformOfFintype_prod_map_fst (α := DoubleTabTopSeed (c_tab + 1) d b_char)
+        (β := DoubleTabBotSeed d b_char M_out),
+      ← uniformOfFintype_prod_map_snd (α := Fin (2 ^ (w₀ - 1))),
+      PMF.map_comp, PMF.toOuterMeasure_map_apply]
+  calc μ {θ | ¬ GoodTop U w₀ R c_tab d b_char k W_set θ.1 θ.top}
+      ≤ μ (Prod.fst ⁻¹' A ∪ (Prod.fst ∘ Prod.snd) ⁻¹' B) :=
+        μ.mono fun _ h => not_and_or.mp h
+    _ ≤ μ (Prod.fst ⁻¹' A) + μ ((Prod.fst ∘ Prod.snd) ⁻¹' B) :=
+        MeasureTheory.measure_union_le _ _
+    _ ≤ _ := by
+        rw [hm₁, hm₂]
+        exact add_le_add (toOuterMeasure_not_injOn_multiplyShiftReduced_le hw₀ hU W_set)
+          (toOuterMeasure_not_isKUnique_le (by omega) hq hd hbound)
+
+/-! ## Section 2: Bit-packed slice uniformity, `SeedRep`, and `resampleCode` -/
+
+/-- Top-table row index bound: `j * (c_tab + 1) + i < topEntries c_tab d b_char`. -/
+private theorem topRow_lt_topEntries {c_tab d b_char i j : ℕ}
+    (hi : i < c_tab + 1) (hj : j < d) :
+    j * (c_tab + 1) + i < topEntries c_tab d b_char := by
+  have hrow : j * (c_tab + 1) + i < (c_tab + 1) * d := by
+    simpa only [Nat.mul_comm] using Nat.mul_add_lt_mul_of_lt_of_lt hj hi
+  exact Nat.lt_of_lt_of_le hrow (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos b_char))
+
+/-- Top-table flat index bound: `(j * (c_tab + 1) + i) * 2 ^ b_char + ch < topEntries`. -/
+private theorem topIdx_lt_topEntries {c_tab d b_char i j ch : ℕ}
+    (hi : i < c_tab + 1) (hj : j < d) (hch : ch < 2 ^ b_char) :
+    (j * (c_tab + 1) + i) * 2 ^ b_char + ch < topEntries c_tab d b_char := by
+  have hrow : j * (c_tab + 1) + i < (c_tab + 1) * d := by
+    simpa only [Nat.mul_comm] using Nat.mul_add_lt_mul_of_lt_of_lt hj hi
+  simpa only [Nat.mul_comm (2 ^ b_char)] using Nat.mul_add_lt_mul_of_lt_of_lt hrow hch
+
+/-- For `0 < w` and `idx < N`, every bit index `idx * k + j` (`j < k`) lies in word
+`(idx * k + j) / w < packedWords N k w`. -/
+theorem mul_add_div_lt_packedWords {N k w idx j : ℕ} (hw : 0 < w) (hidx : idx < N) (hj : j < k) :
+    (idx * k + j) / w < packedWords N k w := by
+  have hle : idx * k + j < N * k := by
+    simpa only [Nat.mul_comm] using Nat.mul_add_lt_mul_of_lt_of_lt hidx hj
+  have hdiv : (idx * k + j) / w ≤ (N * k + w - 1) / w := Nat.div_le_div_right (by omega)
+  unfold packedWords
+  omega
+
+/-- Exact bit-level characterization of `readPacked`: for `0 < w`, `k ≤ w`, and `j < k`, bit `j` of
+`readPacked arrBase k w mem idx` equals bit `(idx * k + j) % w` of word
+`mem (arrBase + (idx * k + j) / w)`. -/
+theorem testBit_readPacked {arrBase k w : ℕ} (hw : 0 < w) (hkw : k ≤ w) (mem : ℕ → ℕ)
+    (idx : ℕ) {j : ℕ} (hj : j < k) :
+    (readPacked arrBase k w mem idx).testBit j =
+      (mem (arrBase + (idx * k + j) / w)).testBit ((idx * k + j) % w) := by
+  have hdecomp : wordOffset k w idx * w + bitOffset k w idx = idx * k := by
+    rw [wordOffset_eq_mul_div hw, bitOffset_eq_mul_mod, Nat.mul_comm, Nat.div_add_mod]
+  have h := testBit_readBitSlice (base := arrBase) (wOff := wordOffset k w idx)
+    (bitOffset_lt (k := k) (idx := idx) hw) hkw mem hj
+  rwa [hdecomp] at h
+
+/-- Extract `N` bit-packed `k`-bit entries from `mem` starting at `arrBase`. -/
+@[expose] def extractPackedSlice (arrBase N k w : ℕ) (mem : ℕ → ℕ) : Fin N → Fin (2 ^ k) :=
+  fun i => ⟨readPacked arrBase k w mem i.val, readPacked_lt arrBase k w mem i.val⟩
+
+/-- Additive homomorphism projecting `packedWords N k w` `w`-bit strings onto `N` `k`-bit strings
+by reading bits `[idx * k, (idx + 1) * k)`. -/
+@[expose] def bitPackedProjHom (N k w : ℕ) (hw : 0 < w) :
+    (Fin (packedWords N k w) → BitString w) →+ (Fin N → BitString k) where
+  toFun words i j :=
+    words ⟨(i.val * k + j.val) / w, mul_add_div_lt_packedWords hw i.isLt j.isLt⟩
+      ⟨(i.val * k + j.val) % w, Nat.mod_lt _ hw⟩
+  map_zero' := rfl
+  map_add' _ _ := rfl
+
+private theorem surjective_bitPackedProjHom {N k w : ℕ} (hw : 0 < w) :
+    Function.Surjective (bitPackedProjHom N k w hw) := by
+  intro target
+  refine ⟨fun q r =>
+    if hm : q.val * w + r.val < N * k then
+      let hk : 0 < k := Nat.pos_of_ne_zero fun hk0 => by simp [hk0] at hm
+      target ⟨(q.val * w + r.val) / k, by stride_omega⟩
+        ⟨(q.val * w + r.val) % k, Nat.mod_lt _ hk⟩
+    else false, funext fun i => funext fun j => ?_⟩
+  dsimp only [bitPackedProjHom, AddMonoidHom.coe_mk, ZeroHom.coe_mk]
+  have hm_eq : (i.val * k + j.val) / w * w + (i.val * k + j.val) % w = i.val * k + j.val := by
+    rw [Nat.mul_comm _ w]; exact Nat.div_add_mod _ w
+  have hm_lt : (i.val * k + j.val) / w * w + (i.val * k + j.val) % w < N * k := by
+    stride_omega [i.isLt, j.isLt]
+  rw [dite_eq_left hm_lt]
+  obtain ⟨hdiv, hmod⟩ : (i.val * k + j.val) / k = i.val ∧ (i.val * k + j.val) % k = j.val := by
+    stride_omega [j.isLt, Nat.mul_comm k ((i.val * k + j.val) / k)]
+  congr 1
+  · exact Fin.ext (by dsimp only; rwa [hm_eq])
+  · exact Fin.ext (by dsimp only; rwa [hm_eq])
+
+/-- Map from a raw `w`-bit word slice `Fin (packedWords N k w) → Fin (2 ^ w)` to
+`Fin N → Fin (2 ^ k)` matching `extractPackedSlice`. -/
+@[expose] def packedSliceOfWords (N k w : ℕ) (hw : 0 < w)
+    (words : Fin (packedWords N k w) → Fin (2 ^ w)) : Fin N → Fin (2 ^ k) :=
+  (Equiv.piCongrRight fun _ : Fin N => BitString.equivFin k)
+    (bitPackedProjHom N k w hw
+      ((Equiv.piCongrRight fun _ : Fin (packedWords N k w) => (BitString.equivFin w).symm) words))
+
+private theorem extractPackedSlice_eq_packedSliceOfWords {arrBase N k w : ℕ} (hw : 0 < w)
+    (hkw : k ≤ w)
+    {mem : ℕ → ℕ} (hmem : ∀ q < packedWords N k w, mem (arrBase + q) < 2 ^ w) :
+    extractPackedSlice arrBase N k w mem =
+      packedSliceOfWords N k w hw (Tabulation.extractSlice arrBase w (packedWords N k w) mem) := by
+  funext i
+  apply (BitString.equivFin k).symm.injective
+  funext j
+  rw [BitString.equivFin_symm_apply]
+  change (readPacked arrBase k w mem i.val).testBit j.val =
+    ((BitString.equivFin k).symm (BitString.equivFin k _)) j
+  rw [Equiv.symm_apply_apply, testBit_readPacked hw hkw mem i.val j.isLt]
+  change _ = ((BitString.equivFin w).symm
+    (wordOfNat w (mem (arrBase + (i.val * k + j.val) / w)))) ⟨(i.val * k + j.val) % w, _⟩
+  rw [BitString.equivFin_symm_apply,
+    wordOfNat_val_of_lt (hmem _ (mul_add_div_lt_packedWords hw i.isLt j.isLt))]
+
+/-- Pushforward of `PMF.uniformOfFintype (Fin (packedWords N k w) → Fin (2 ^ w))` along
+`packedSliceOfWords` is `PMF.uniformOfFintype (Fin N → Fin (2 ^ k))`. -/
+theorem uniformOfFintype_map_packedSliceOfWords (N k w : ℕ) (hw : 0 < w) :
+    (PMF.uniformOfFintype (Fin (packedWords N k w) → Fin (2 ^ w))).map
+      (packedSliceOfWords N k w hw) =
+      PMF.uniformOfFintype (Fin N → Fin (2 ^ k)) := by
+  let e_in : (Fin (packedWords N k w) → Fin (2 ^ w)) ≃ (Fin (packedWords N k w) → BitString w) :=
+    Equiv.piCongrRight fun _ => (BitString.equivFin w).symm
+  let e_out : (Fin N → BitString k) ≃ (Fin N → Fin (2 ^ k)) :=
+    Equiv.piCongrRight fun _ => BitString.equivFin k
+  have hfn : packedSliceOfWords N k w hw = e_out ∘ bitPackedProjHom N k w hw ∘ e_in := rfl
+  rw [hfn, ← PMF.map_comp, ← PMF.map_comp, PMF.uniformOfFintype_map_equiv e_in,
+    PMF.uniformOfFintype_map_addHom (bitPackedProjHom N k w hw) (surjective_bitPackedProjHom hw),
+    PMF.uniformOfFintype_map_equiv e_out]
+
+/-- Extract the full seed `(α, T₁, T₂)` from `[base, base + space w c_tab d b_char M_out)`. -/
+@[expose] def extractSeed (base w w₀ c_tab d b_char M_out : ℕ) (mem : ℕ → ℕ) :
+    Seed w₀ c_tab d b_char M_out :=
+  (wordOfNat (w₀ - 1) (mem base),
+    DoubleTabulation.topSliceEquiv (c_tab + 1) d b_char
+      (extractPackedSlice (base + 1) (topEntries c_tab d b_char) b_char w mem),
+    DoubleTabulation.botSliceEquiv d b_char M_out
+      (extractPackedSlice (base + offBot w c_tab d b_char) (botEntries d b_char) M_out w mem))
+
+/-- Representation predicate for `(α, T₁, T₂)` in `[base, base + space w c_tab d b_char M_out)`. -/
+@[expose] def SeedRep (base w w₀ c_tab d b_char M_out : ℕ)
+    (θ : Seed w₀ c_tab d b_char M_out) (mem : ℕ → ℕ) : Prop :=
+  mem base = θ.1.val ∧
+  (∀ (i : Fin (c_tab + 1)) (j : Fin d) (ch : Fin (2 ^ b_char)),
+    readPacked (base + 1) b_char w mem ((j.val * (c_tab + 1) + i.val) * 2 ^ b_char + ch.val) =
+      (θ.top i j ch).val) ∧
+  (∀ (j : Fin d) (y : Fin (2 ^ b_char)),
+    readPacked (base + offBot w c_tab d b_char) M_out w mem (j.val * 2 ^ b_char + y.val) =
+      (θ.bot j y).val)
+
+theorem seedRep_extractSeed {base w w₀ c_tab d b_char M_out : ℕ} {mem : ℕ → ℕ}
+    (hα : mem base < 2 ^ (w₀ - 1)) :
+    SeedRep base w w₀ c_tab d b_char M_out
+      (extractSeed base w w₀ c_tab d b_char M_out mem) mem := by
+  refine ⟨(wordOfNat_val_of_lt hα).symm, fun i j ch => ?_, fun j y => ?_⟩
+  · change readPacked (base + 1) b_char w mem _ =
+      readPacked (base + 1) b_char w mem
+        (DoubleTabulation.topIndexEquiv (c_tab + 1) d b_char (i, j, ch)).val
+    rw [DoubleTabulation.val_topIndexEquiv]
+  · change readPacked (base + offBot w c_tab d b_char) M_out w mem _ =
+      readPacked (base + offBot w c_tab d b_char) M_out w mem (finProdFinEquiv (j, y)).val
+    rw [finProdFinEquiv_apply_val]
+    congr 1; dsimp only; ring
+
+theorem extractSeed_eq_of_seedRep {base w w₀ c_tab d b_char M_out : ℕ}
+    {θ : Seed w₀ c_tab d b_char M_out} {mem : ℕ → ℕ}
+    (hrep : SeedRep base w w₀ c_tab d b_char M_out θ mem) :
+    extractSeed base w w₀ c_tab d b_char M_out mem = θ := by
+  rcases θ with ⟨α, T₁, T₂⟩
+  rcases hrep with ⟨hα, hT₁, hT₂⟩
+  refine Prod.ext (Fin.ext (by dsimp only [extractSeed]; rw [hα, wordOfNat_val_of_lt α.isLt]))
+    (Prod.ext (funext fun i => funext fun j => funext fun ch => Fin.ext ?_)
+      (funext fun j => funext fun y => Fin.ext ?_))
+  · change readPacked _ _ _ _ (DoubleTabulation.topIndexEquiv _ _ _ (i, j, ch)).val = _
+    rw [DoubleTabulation.val_topIndexEquiv]; exact hT₁ i j ch
+  · change readPacked _ _ _ _ (finProdFinEquiv (j, y)).val = _
+    rw [finProdFinEquiv_apply_val, show (j, y).2.val + 2 ^ b_char * (j, y).1.val =
+      j.val * 2 ^ b_char + y.val by dsimp only; ring]
+    exact hT₂ j y
+
+theorem seedRep_congr_mem {base w w₀ c_tab d b_char M_out : ℕ}
+    {θ : Seed w₀ c_tab d b_char M_out} {mem mem' : ℕ → ℕ} (hw : 0 < w)
+    (hrep : SeedRep base w w₀ c_tab d b_char M_out θ mem)
+    (heq : ∀ a, base ≤ a → a < base + space w c_tab d b_char M_out → mem' a = mem a) :
+    SeedRep base w w₀ c_tab d b_char M_out θ mem' := by
+  refine ⟨(heq base le_rfl (by wram_omega)).trans hrep.1, fun i j ch => ?_, fun j y => ?_⟩
+  · rw [readPacked_congr hw (fun a ⟨ha1, ha2⟩ => heq a (by omega) (by wram_omega))
+      (topIdx_lt_topEntries i.isLt j.isLt ch.isLt)]
+    exact hrep.2.1 i j ch
+  · have hidx : j.val * 2 ^ b_char + y.val < botEntries d b_char := by
+      simpa only [Nat.mul_comm] using Nat.mul_add_lt_mul_of_lt_of_lt j.isLt y.isLt
+    rw [readPacked_congr hw (fun a ⟨ha1, ha2⟩ => heq a (by omega) (by wram_omega)) hidx]
+    exact hrep.2.2 j y
+
+/-- Congruence of `SeedRep` under memory updates preserving `[base, base + space)`. -/
+theorem SeedRep.congr_on {base w w₀ c_tab d b_char M_out : ℕ}
+    {θ : Seed w₀ c_tab d b_char M_out} {mem mem' : ℕ → ℕ}
+    (hrep : SeedRep base w w₀ c_tab d b_char M_out θ mem) (hw : 0 < w)
+    (heq : ∀ a, base ≤ a → a < base + space w c_tab d b_char M_out → mem' a = mem a) :
+    SeedRep base w w₀ c_tab d b_char M_out θ mem' :=
+  seedRep_congr_mem hw hrep heq
+
+/-! ### Single-pass `randFillLoop` seed resampling (`resampleCode`) -/
+
+/-- Combined additive homomorphism projecting `topWords + botWords` `w`-bit strings onto the pair of
+bit-packed slices `(Fin topEntries → BitString b_char) × (Fin botEntries → BitString M_out)`. -/
+private def bothPackedProjHom (w c_tab d b_char M_out : ℕ) (hw : 0 < w) :
+    (Fin (topWords w c_tab d b_char + botWords w d b_char M_out) → BitString w) →+
+      (Fin (topEntries c_tab d b_char) → BitString b_char) ×
+        (Fin (botEntries d b_char) → BitString M_out) where
+  toFun words :=
+    (bitPackedProjHom (topEntries c_tab d b_char) b_char w hw
+        (fun q => words (Fin.castAdd (botWords w d b_char M_out) q)),
+      bitPackedProjHom (botEntries d b_char) M_out w hw
+        (fun q => words (Fin.natAdd (topWords w c_tab d b_char) q)))
+  map_zero' := rfl
+  map_add' _ _ := rfl
+
+private theorem surjective_bothPackedProjHom {w c_tab d b_char M_out : ℕ} (hw : 0 < w) :
+    Function.Surjective (bothPackedProjHom w c_tab d b_char M_out hw) := by
+  rintro ⟨t₁, t₂⟩
+  obtain ⟨w₁, hw₁⟩ := surjective_bitPackedProjHom hw t₁
+  obtain ⟨w₂, hw₂⟩ := surjective_bitPackedProjHom hw t₂
+  refine ⟨Fin.addCases w₁ w₂, ?_⟩
+  have hl : (fun q => Fin.addCases w₁ w₂ (Fin.castAdd (botWords w d b_char M_out) q)) = w₁ :=
+    funext Fin.addCases_left
+  have hr : (fun q => Fin.addCases w₁ w₂ (Fin.natAdd (topWords w c_tab d b_char) q)) = w₂ :=
+    funext Fin.addCases_right
+  exact Prod.ext
+    ((congrArg (bitPackedProjHom (topEntries c_tab d b_char) b_char w hw) hl).trans hw₁)
+    ((congrArg (bitPackedProjHom (botEntries d b_char) M_out w hw) hr).trans hw₂)
+
+/-- Extract `(T₁, T₂)` from a combined `(topWords + botWords)`-word slice of `< 2 ^ w` words. -/
+private def tablesOfWords (w c_tab d b_char M_out : ℕ) (hw : 0 < w)
+    (words : Fin (topWords w c_tab d b_char + botWords w d b_char M_out) → Fin (2 ^ w)) :
+    DoubleTabTopSeed (c_tab + 1) d b_char × DoubleTabBotSeed d b_char M_out :=
+  let pair := bothPackedProjHom w c_tab d b_char M_out hw
+    ((Equiv.piCongrRight fun _ => (BitString.equivFin w).symm) words)
+  (DoubleTabulation.topSliceEquiv (c_tab + 1) d b_char
+      ((Equiv.piCongrRight fun _ => BitString.equivFin b_char) pair.1),
+    DoubleTabulation.botSliceEquiv d b_char M_out
+      ((Equiv.piCongrRight fun _ => BitString.equivFin M_out) pair.2))
+
+private theorem uniformOfFintype_map_tablesOfWords (w c_tab d b_char M_out : ℕ) (hw : 0 < w) :
+    (PMF.uniformOfFintype
+      (Fin (topWords w c_tab d b_char + botWords w d b_char M_out) → Fin (2 ^ w))).map
+        (tablesOfWords w c_tab d b_char M_out hw) =
+      PMF.uniformOfFintype
+        (DoubleTabTopSeed (c_tab + 1) d b_char × DoubleTabBotSeed d b_char M_out) := by
+  let e_in :
+      (Fin (topWords w c_tab d b_char + botWords w d b_char M_out) → Fin (2 ^ w)) ≃
+        (Fin (topWords w c_tab d b_char + botWords w d b_char M_out) → BitString w) :=
+    Equiv.piCongrRight fun _ => (BitString.equivFin w).symm
+  let e_out :
+      ((Fin (topEntries c_tab d b_char) → BitString b_char) ×
+        (Fin (botEntries d b_char) → BitString M_out)) ≃
+        (DoubleTabTopSeed (c_tab + 1) d b_char × DoubleTabBotSeed d b_char M_out) :=
+    Equiv.prodCongr
+      ((Equiv.piCongrRight fun _ => BitString.equivFin b_char).trans
+        (DoubleTabulation.topSliceEquiv (c_tab + 1) d b_char))
+      ((Equiv.piCongrRight fun _ => BitString.equivFin M_out).trans
+        (DoubleTabulation.botSliceEquiv d b_char M_out))
+  have hfn : tablesOfWords w c_tab d b_char M_out hw =
+      e_out ∘ bothPackedProjHom w c_tab d b_char M_out hw ∘ e_in := rfl
+  rw [hfn, ← PMF.map_comp, ← PMF.map_comp, PMF.uniformOfFintype_map_equiv e_in,
+    PMF.uniformOfFintype_map_addHom _ (surjective_bothPackedProjHom hw),
+    PMF.uniformOfFintype_map_equiv e_out]
+
+/-- Structured Word-RAM program on `Data 12` (keeping `reg 0 = base`) that samples `(α, T₁, T₂)`
+into `[base, base + space w c_tab d b_char M_out)`. -/
+@[expose] def resampleCode (w w₀ c_tab d b_char M_out : ℕ) : Code .exact 12 :=
+  .seq (.seq (.op (.const 5 (2 ^ (w₀ - 1) - 1))) (.rand 7 5))
+    (.seq
+      (.seq (.op (.store 0 7))
+      (.seq (.op (.const 6 1))
+      (.seq (.op (.exactBin .add 3 0 6))
+      (.seq (.op (.const 4 (space w c_tab d b_char M_out)))
+      (.seq (.op (.exactBin .add 4 0 4))
+            (.op (.const 5 (2 ^ w - 1))))))))
+      (Tabulation.randFillLoop.rename DoubleTabulation.fillMap12))
+
+/-- Instruction count `5 * (topWords + botWords) + 10` of `resampleCode`. -/
+@[expose] def resampleSteps (w c_tab d b_char M_out : ℕ) : ℕ :=
+  5 * (topWords w c_tab d b_char + botWords w d b_char M_out) + 10
+
+/-- `resampleCode` does not inspect the ambient word width `w`. -/
+theorem not_readsWidth_resampleCode (w w₀ c_tab d b_char M_out : ℕ) :
+    ¬(resampleCode w w₀ c_tab d b_char M_out).ReadsWidth := by
+  simp [resampleCode, Tabulation.randFillLoop, Tabulation.randFillBody,
+    Code.readsWidth_rename, Code.ReadsWidth, Op.ReadsWidth, Op.exactBin]
+
+attribute [local wram_arith] resampleSteps
+
+/-- Explicit `ProbComp (Data 12 × ℕ)` induced by `resampleCode`. -/
+@[expose] noncomputable def resampleComp (base w w₀ c_tab d b_char M_out : ℕ) (x : Data 12) :
+    ProbComp (Data 12 × ℕ) := do
+  let kα ← ProbComp.unifFin (2 ^ (w₀ - 1) - 1)
+  let x1 := (((((((x.set 5 (2 ^ (w₀ - 1) - 1)).set 7 kα.val).write base kα.val).set 6 1).set 3
+    (base + 1)).set 4 (base + space w c_tab d b_char M_out)).set 5 (2 ^ w - 1))
+  let z ← Tabulation.randFillComp w (base + 1)
+    (topWords w c_tab d b_char + botWords w d b_char M_out)
+    (x1.comap DoubleTabulation.fillMap12)
+  pure (z.1.extend DoubleTabulation.fillMap12 x1, 2 + (6 + z.2))
+
+theorem resampleCode_execRand {w w₀ base c_tab d b_char M_out : ℕ} {x : Data 12}
+    (hw : 0 < w) (hw₀_le : w₀ ≤ w) (hbase : x.regs 0 = base)
+    (hfit_end : Fits w (base + space w c_tab d b_char M_out)) :
+    ExecRand w (resampleCode w w₀ c_tab d b_char M_out) x
+      (resampleComp base w w₀ c_tab d b_char M_out x) := by
+  have hfit_mask_α : Fits w (2 ^ (w₀ - 1) - 1) :=
+    (Nat.sub_lt (Nat.two_pow_pos _) one_pos).trans_le (Nat.pow_le_pow_right two_pos (by omega))
+  have hfit_mask_w : Fits w (2 ^ w - 1) := Nat.sub_lt (Nat.two_pow_pos w) one_pos
+  have hfit_one : Fits w 1 := Nat.one_lt_two_pow hw.ne'
+  have hsp_eq : (base + 1) + (topWords w c_tab d b_char + botWords w d b_char M_out) =
+      base + space w c_tab d b_char M_out := by wram_omega
+  unfold resampleCode
+  wram_rand_exec (disch := first | fits | omega | wram_omega) [hbase]
+  · wram_rand_call (Tabulation.randFillLoop_execRand (bits := w) (arrBase := base + 1)
+      (topWords w c_tab d b_char + botWords w d b_char M_out)
+      (by simp +decide [DoubleTabulation.fillMap12, Data.comap, Data.write])
+      (by simp +decide [DoubleTabulation.fillMap12, Data.comap, Data.write, hsp_eq])
+      (by simp +decide [DoubleTabulation.fillMap12, Data.comap, Data.write])
+      (by simp +decide [DoubleTabulation.fillMap12, Data.comap, Data.write])
+      (hsp_eq.symm ▸ hfit_end) hfit_mask_w) renamed DoubleTabulation.injective_fillMap12
+  · have hset : ∀ (d : Data 12) (a b : ℕ), (d.set 4 a).set 4 b = d.set 4 b := fun _ _ _ => by
+      simp [Data.set]
+    simp only [resampleComp, ← bind_pure_comp, bind_assoc, pure_bind, hset]
+    congr 1; funext kα; congr 1; funext z; congr 2; omega
+
+theorem isQueryBounded_resampleComp (base w w₀ c_tab d b_char M_out : ℕ) (x : Data 12) :
+    (resampleComp base w w₀ c_tab d b_char M_out x).IsQueryBounded
+      (1 + (topWords w c_tab d b_char + botWords w d b_char M_out)) := by
+  dsimp only [resampleComp]
+  refine (ProbComp.isQueryBounded_unifFin _).bind fun kα => ?_
+  simpa only [Nat.add_zero] using
+    (Tabulation.isQueryBounded_randFillComp w (base + 1)
+      (topWords w c_tab d b_char + botWords w d b_char M_out) _).bind fun _ => .pure _ 0
+
+/-- Pathwise postcondition of `resampleComp`: executes in `resampleSteps` instructions, preserves
+`reg 0 = base`, establishes `SeedRep`, preserves `Bounded w`, and modifies only
+`[base, base + space)`. -/
+theorem mem_support_resampleComp {base w w₀ c_tab d b_char M_out : ℕ} {x : Data 12}
+    (hw : 0 < w) (hw₀_le : w₀ ≤ w) (hbase : x.regs 0 = base)
+    (hfit_end : Fits w (base + space w c_tab d b_char M_out))
+    (hx_bdd : x.Bounded w) {z : Data 12 × ℕ}
+    (hz : z ∈ (resampleComp base w w₀ c_tab d b_char M_out x).support) :
+    z.1.regs 0 = base ∧
+    SeedRep base w w₀ c_tab d b_char M_out
+      (extractSeed base w w₀ c_tab d b_char M_out z.1.mem) z.1.mem ∧
+    (∀ q < topWords w c_tab d b_char + botWords w d b_char M_out, z.1.mem (base + 1 + q) < 2 ^ w) ∧
+    (∀ a, (a < base ∨ base + space w c_tab d b_char M_out ≤ a) → z.1.mem a = x.mem a) ∧
+    z.1.Bounded w ∧
+    z.2 = resampleSteps w c_tab d b_char M_out := by
+  have hbdd := (resampleCode_execRand hw hw₀_le hbase hfit_end).bounded hx_bdd hz
+  dsimp only [resampleComp] at hz
+  supp_cases hz with ⟨kα, zf, hzf, rfl⟩
+  obtain ⟨hsteps, _, _, _, _, hextra, hlt, hframe⟩ := Tabulation.mem_support_randFillComp hzf
+  have hmem_base : zf.1.mem base = kα.val := by
+    rw [hframe base (Or.inl (by omega))]
+    simp [Data.write]
+  refine ⟨?_, seedRep_extractSeed (by
+    change zf.1.mem base < 2 ^ (w₀ - 1)
+    rw [hmem_base]
+    have := kα.isLt; have : 1 ≤ 2 ^ (w₀ - 1) := Nat.one_le_two_pow; omega),
+    hlt, fun a ha => ?_, hbdd, by wram_omega [hsteps]⟩
+  · change ((zf.1.extend DoubleTabulation.fillMap12 _).comap DoubleTabulation.fillMap12).regs
+      Tabulation.regExtra = base
+    rw [Data.comap_extend DoubleTabulation.injective_fillMap12, hextra]
+    simp +decide [DoubleTabulation.fillMap12, Data.comap, Data.write, hbase]
+  · rw [show (zf.1.extend DoubleTabulation.fillMap12 _).mem a = zf.1.mem a from rfl,
+      hframe a (by wram_omega)]
+    simp [Data.write, Function.update_of_ne (by wram_omega : a ≠ base)]
+
+private theorem extractSeed_eq_tablesOfWords {base w w₀ c_tab d b_char M_out : ℕ}
+    (hw : 0 < w) (hb_le : b_char ≤ w) (hM_le : M_out ≤ w) {mem : ℕ → ℕ}
+    (hlt : ∀ q < topWords w c_tab d b_char + botWords w d b_char M_out,
+      mem (base + 1 + q) < 2 ^ w) :
+    extractSeed base w w₀ c_tab d b_char M_out mem =
+      (wordOfNat (w₀ - 1) (mem base),
+        tablesOfWords w c_tab d b_char M_out hw
+          (Tabulation.extractSlice (base + 1) w
+            (topWords w c_tab d b_char + botWords w d b_char M_out) mem)) := by
+  have htop := extractPackedSlice_eq_packedSliceOfWords (arrBase := base + 1)
+    (N := topEntries c_tab d b_char) (k := b_char) hw hb_le
+    fun q hq => hlt q (by wram_omega)
+  have hbot := extractPackedSlice_eq_packedSliceOfWords
+    (arrBase := base + offBot w c_tab d b_char) (N := botEntries d b_char) (k := M_out) hw hM_le
+    fun q hq => by
+      have := hlt (topWords w c_tab d b_char + q) (by wram_omega)
+      rwa [show base + 1 + (topWords w c_tab d b_char + q) =
+        base + offBot w c_tab d b_char + q by wram_omega] at this
+  refine Prod.ext rfl (Prod.ext ?_ ?_)
+  · dsimp only [extractSeed, tablesOfWords]; rw [htop]; rfl
+  · dsimp only [extractSeed, tablesOfWords]; rw [hbot]
+    dsimp only [packedSliceOfWords, bothPackedProjHom, AddMonoidHom.coe_mk, ZeroHom.coe_mk]
+    congr 3; funext q
+    change (BitString.equivFin w).symm (wordOfNat w (mem (base + offBot _ _ _ _ + q.val))) =
+      (BitString.equivFin w).symm (wordOfNat w (mem (base + 1 + (topWords _ _ _ _ + q.val))))
+    rw [show base + offBot w c_tab d b_char + q.val =
+      base + 1 + (topWords w c_tab d b_char + q.val) by wram_omega]
+
+/-- **Exact product uniformity of `resampleComp`**: when `0 < w`, `b_char ≤ w`, and `M_out ≤ w`,
+the extracted seed `extractSeed base w w₀ c_tab d b_char M_out z.1.mem` under `resampleComp` has
+exact uniform distribution `PMF.uniformOfFintype (Seed w₀ c_tab d b_char M_out)`. -/
+theorem map_extractSeed_eval_resampleComp {base w w₀ c_tab d b_char M_out : ℕ}
+    (hw : 0 < w) (hb_le : b_char ≤ w) (hM_le : M_out ≤ w) (x : Data 12) :
+    ((resampleComp base w w₀ c_tab d b_char M_out x).eval).map
+      (fun z => extractSeed base w w₀ c_tab d b_char M_out z.1.mem) =
+      PMF.uniformOfFintype (Seed w₀ c_tab d b_char M_out) := by
+  let eα : Fin (2 ^ (w₀ - 1) - 1 + 1) ≃ Fin (2 ^ (w₀ - 1)) :=
+    finCongr (Nat.sub_add_cancel Nat.one_le_two_pow)
+  let W_tot := topWords w c_tab d b_char + botWords w d b_char M_out
+  dsimp only [resampleComp]
+  rw [ProbComp.eval_bind, ProbComp.eval_unifFin, PMF.map_bind]
+  have hinner (kα : Fin (2 ^ (w₀ - 1) - 1 + 1)) :
+      (let x1 := (((((((x.set 5 (2 ^ (w₀ - 1) - 1)).set 7 kα.val).write base kα.val).set 6 1).set 3
+        (base + 1)).set 4 (base + space w c_tab d b_char M_out)).set 5 (2 ^ w - 1))
+       (do let z ← Tabulation.randFillComp w (base + 1) W_tot (x1.comap DoubleTabulation.fillMap12)
+           pure (z.1.extend DoubleTabulation.fillMap12 x1, 2 + (6 + z.2))).eval).map
+        (fun z : Data 12 × ℕ => extractSeed base w w₀ c_tab d b_char M_out z.1.mem) =
+      (PMF.uniformOfFintype
+        (DoubleTabTopSeed (c_tab + 1) d b_char × DoubleTabBotSeed d b_char M_out)).map
+          (fun T => (eα kα, T)) := by
+    dsimp only
+    set x1 := (((((((x.set 5 (2 ^ (w₀ - 1) - 1)).set 7 kα.val).write base kα.val).set 6 1).set 3
+      (base + 1)).set 4 (base + space w c_tab d b_char M_out)).set 5 (2 ^ w - 1))
+    rw [bind_pure_comp, ProbComp.eval_map, PMF.map_comp]
+    trans ((Tabulation.randFillComp w (base + 1) W_tot
+        (x1.comap DoubleTabulation.fillMap12)).eval.map
+      ((fun T => (eα kα, T)) ∘ tablesOfWords w c_tab d b_char M_out hw ∘
+        fun zf : Data 6 × ℕ => Tabulation.extractSlice (base + 1) w W_tot zf.1.mem))
+    · refine Cslib.Probability.PMF.map_congr_on_support _ _ _ fun zf hzf => ?_
+      rw [ProbComp.support_eval] at hzf
+      obtain ⟨_, _, _, _, _, _, hlt, hframe⟩ := Tabulation.mem_support_randFillComp hzf
+      have hbase : zf.1.mem base = kα.val := by
+        rw [hframe base (Or.inl (by omega))]; simp [x1, Data.write]
+      dsimp only [Function.comp_apply, Data.extend]
+      rw [extractSeed_eq_tablesOfWords hw hb_le hM_le hlt, hbase, wordOfNat_unifFin]
+    · rw [← PMF.map_comp, ← PMF.map_comp, Tabulation.map_extractSlice_eval_randFillComp,
+        uniformOfFintype_map_tablesOfWords]
+  have hbind : _ = (PMF.uniformOfFintype _).bind
+      (fun kα => (PMF.uniformOfFintype _).map fun T => (eα kα, T)) :=
+    congrArg (PMF.uniformOfFintype _).bind (funext hinner)
+  rw [hbind]
+  have hprod : ((PMF.uniformOfFintype (Fin (2 ^ (w₀ - 1) - 1 + 1))).map eα).bind
+      (fun α => (PMF.uniformOfFintype _).map fun T => (α, T)) =
+      PMF.uniformOfFintype (Seed w₀ c_tab d b_char M_out) := by
+    rw [PMF.uniformOfFintype_map_equiv eα]; exact uniformOfFintype_prod _ _
+  rwa [PMF.bind_map] at hprod
+
+
+/-! ## Section 3: Frontier-bounded deterministic evaluation -/
+
+/-- Runtime register block of 16 precomputed hash parameters for parameter-free `Realizes`. -/
+@[expose] def HashParams : Type := Fin 16 → ℕ
+
+instance : WordEncoding HashParams := ⟨16, Function.Embedding.refl (Fin 16 → ℕ)⟩
+
+/-- Named fields of the sixteen-word bit-packed hash parameter block. -/
+structure HashParamsRec where
+  /-- Machine word width `w`. -/
+  w : ℕ
+  /-- Shift count `w₀ - rBits`. -/
+  shiftR : ℕ
+  /-- Half-chunk bit-width `⌊(w₀ - 1) / 2⌋`. -/
+  halfM : ℕ
+  /-- Double half-chunk bit-width `2 * ⌊(w₀ - 1) / 2⌋`. -/
+  twoHalfM : ℕ
+  /-- Low `(w₀ - 1)`-bit mask `2 ^ (w₀ - 1) - 1`. -/
+  maskM : ℕ
+  /-- Half-chunk mask `2 ^ halfM - 1`. -/
+  maskHalf : ℕ
+  /-- Upper-half remainder mask `2 ^ ((w₀ - 1) - halfM) - 1`. -/
+  maskRem : ℕ
+  /-- Top odd-bit mask `2 ^ ((w₀ - 1) - twoHalfM) - 1`. -/
+  maskTop : ℕ
+  /-- Character bit-width `bChar`. -/
+  bChar : ℕ
+  /-- Character mask `2 ^ bChar - 1`. -/
+  maskB : ℕ
+  /-- Character radix `2 ^ bChar`. -/
+  powB : ℕ
+  /-- Output bit-width `bBits`. -/
+  mOut : ℕ
+  /-- Bottom-table word offset `offBot`. -/
+  offBot : ℕ
+  /-- Chunk count plus one `cTab + 1`. -/
+  cPlusOne : ℕ
+  /-- Chunk count `cTab`. -/
+  cTab : ℕ
+  /-- Outer dimension `dTab`. -/
+  dTab : ℕ
+
+/-- Sixteen register words in field order, from the word width to the outer dimension. -/
+@[expose] def encHashParamsRec : HashParamsRec ↪ (Fin 16 → ℕ) where
+  toFun r i := match i.val with
+    | 0 => r.w | 1 => r.shiftR | 2 => r.halfM | 3 => r.twoHalfM
+    | 4 => r.maskM | 5 => r.maskHalf | 6 => r.maskRem | 7 => r.maskTop
+    | 8 => r.bChar | 9 => r.maskB | 10 => r.powB | 11 => r.mOut
+    | 12 => r.offBot | 13 => r.cPlusOne | 14 => r.cTab | _ => r.dTab
+  inj' a b h := by
+    cases a
+    cases b
+    congr 1
+    · exact congrFun h 0
+    · exact congrFun h 1
+    · exact congrFun h 2
+    · exact congrFun h 3
+    · exact congrFun h 4
+    · exact congrFun h 5
+    · exact congrFun h 6
+    · exact congrFun h 7
+    · exact congrFun h 8
+    · exact congrFun h 9
+    · exact congrFun h 10
+    · exact congrFun h 11
+    · exact congrFun h 12
+    · exact congrFun h 13
+    · exact congrFun h 14
+    · exact congrFun h 15
+
+instance : WordEncoding HashParamsRec := ⟨16, encHashParamsRec⟩
+
+/-- Construct the 16-word parameter vector for `(w, w₀, R, c_tab, d, b_char, M_out)`. -/
+@[expose] def mkHashParams (w w₀ R c_tab d b_char M_out : ℕ) : HashParams :=
+  let m := w₀ - 1
+  let halfM := m / 2
+  let twoHalfM := 2 * halfM
+  let powB := 2 ^ b_char
+  encHashParamsRec {
+    w, shiftR := w₀ - R, halfM, twoHalfM,
+    maskM := 2 ^ m - 1, maskHalf := 2 ^ halfM - 1,
+    maskRem := 2 ^ (m - halfM) - 1, maskTop := 2 ^ (m - twoHalfM) - 1,
+    bChar := b_char, maskB := powB - 1, powB, mOut := M_out,
+    offBot := offBot w c_tab d b_char, cPlusOne := c_tab + 1, cTab := c_tab, dTab := d }
+
+/-- Word width $w$ in the hash parameter vector. -/
+@[expose] def hpW (hp : HashParams) : ℕ := hp 0
+/-- Shift count $w₀ - R$ in the hash parameter vector. -/
+@[expose] def hpShiftR (hp : HashParams) : ℕ := hp 1
+/-- Half-chunk bitwidth $\lfloor(w₀ - 1) / 2\rfloor$ in the hash parameter vector. -/
+@[expose] def hpHalfM (hp : HashParams) : ℕ := hp 2
+/-- Double half-chunk bitwidth $2 \lfloor(w₀ - 1) / 2\rfloor$ in the hash parameter vector. -/
+@[expose] def hpTwoHalfM (hp : HashParams) : ℕ := hp 3
+/-- Low chunk mask $2^{w₀ - 1} - 1$ in the hash parameter vector. -/
+@[expose] def hpMaskM (hp : HashParams) : ℕ := hp 4
+/-- First half-chunk mask in the hash parameter vector. -/
+@[expose] def hpMaskHalf (hp : HashParams) : ℕ := hp 5
+/-- Second half-chunk mask in the hash parameter vector. -/
+@[expose] def hpMaskRem (hp : HashParams) : ℕ := hp 6
+/-- Top remainder bit mask in the hash parameter vector. -/
+@[expose] def hpMaskTop (hp : HashParams) : ℕ := hp 7
+/-- Character bitwidth $b$ in the hash parameter vector. -/
+@[expose] def hpBChar (hp : HashParams) : ℕ := hp 8
+/-- Character mask $2^b - 1$ in the hash parameter vector. -/
+@[expose] def hpMaskB (hp : HashParams) : ℕ := hp 9
+/-- Character radix $2^b$ in the hash parameter vector. -/
+@[expose] def hpPowB (hp : HashParams) : ℕ := hp 10
+/-- Output word count $M_{\mathrm{out}}$ in the hash parameter vector. -/
+@[expose] def hpMOut (hp : HashParams) : ℕ := hp 11
+/-- Memory word offset of bottom table in the hash parameter vector. -/
+@[expose] def hpOffBot (hp : HashParams) : ℕ := hp 12
+/-- Chunk count plus one ($c_{\mathrm{tab}} + 1$) in the hash parameter vector. -/
+@[expose] def hpCPlusOne (hp : HashParams) : ℕ := hp 13
+/-- Chunk count $c_{\mathrm{tab}}$ in the hash parameter vector. -/
+@[expose] def hpCTab (hp : HashParams) : ℕ := hp 14
+/-- Dimension $d$ in the hash parameter vector. -/
+@[expose] def hpD (hp : HashParams) : ℕ := hp 15
+
+@[simp] theorem hpW_mk (w w₀ R c_tab d b_char M_out : ℕ) :
+    hpW (mkHashParams w w₀ R c_tab d b_char M_out) = w := rfl
+@[simp] theorem hpShiftR_mk (w w₀ R c_tab d b_char M_out : ℕ) :
+    hpShiftR (mkHashParams w w₀ R c_tab d b_char M_out) = w₀ - R := rfl
+@[simp] theorem hpHalfM_mk (w w₀ R c_tab d b_char M_out : ℕ) :
+    hpHalfM (mkHashParams w w₀ R c_tab d b_char M_out) = (w₀ - 1) / 2 := rfl
+@[simp] theorem hpTwoHalfM_mk (w w₀ R c_tab d b_char M_out : ℕ) :
+    hpTwoHalfM (mkHashParams w w₀ R c_tab d b_char M_out) = 2 * ((w₀ - 1) / 2) := rfl
+@[simp] theorem hpMaskM_mk (w w₀ R c_tab d b_char M_out : ℕ) :
+    hpMaskM (mkHashParams w w₀ R c_tab d b_char M_out) = 2 ^ (w₀ - 1) - 1 := rfl
+@[simp] theorem hpMaskHalf_mk (w w₀ R c_tab d b_char M_out : ℕ) :
+    hpMaskHalf (mkHashParams w w₀ R c_tab d b_char M_out) = 2 ^ ((w₀ - 1) / 2) - 1 := rfl
+@[simp] theorem hpMaskRem_mk (w w₀ R c_tab d b_char M_out : ℕ) :
+    hpMaskRem (mkHashParams w w₀ R c_tab d b_char M_out) = 2 ^ ((w₀ - 1) - (w₀ - 1) / 2) - 1 := rfl
+@[simp] theorem hpMaskTop_mk (w w₀ R c_tab d b_char M_out : ℕ) :
+    hpMaskTop (mkHashParams w w₀ R c_tab d b_char M_out) =
+      2 ^ ((w₀ - 1) - 2 * ((w₀ - 1) / 2)) - 1 := rfl
+@[simp] theorem hpBChar_mk (w w₀ R c_tab d b_char M_out : ℕ) :
+    hpBChar (mkHashParams w w₀ R c_tab d b_char M_out) = b_char := rfl
+@[simp] theorem hpMaskB_mk (w w₀ R c_tab d b_char M_out : ℕ) :
+    hpMaskB (mkHashParams w w₀ R c_tab d b_char M_out) = 2 ^ b_char - 1 := rfl
+@[simp] theorem hpPowB_mk (w w₀ R c_tab d b_char M_out : ℕ) :
+    hpPowB (mkHashParams w w₀ R c_tab d b_char M_out) = 2 ^ b_char := rfl
+@[simp] theorem hpMOut_mk (w w₀ R c_tab d b_char M_out : ℕ) :
+    hpMOut (mkHashParams w w₀ R c_tab d b_char M_out) = M_out := rfl
+@[simp] theorem hpOffBot_mk (w w₀ R c_tab d b_char M_out : ℕ) :
+    hpOffBot (mkHashParams w w₀ R c_tab d b_char M_out) = offBot w c_tab d b_char := rfl
+@[simp] theorem hpCPlusOne_mk (w w₀ R c_tab d b_char M_out : ℕ) :
+    hpCPlusOne (mkHashParams w w₀ R c_tab d b_char M_out) = c_tab + 1 := rfl
+@[simp] theorem hpCTab_mk (w w₀ R c_tab d b_char M_out : ℕ) :
+    hpCTab (mkHashParams w w₀ R c_tab d b_char M_out) = c_tab := rfl
+@[simp] theorem hpD_mk (w w₀ R c_tab d b_char M_out : ℕ) :
+    hpD (mkHashParams w w₀ R c_tab d b_char M_out) = d := rfl
+
+/-- Well-formedness envelope for `HashParams` at `base` on a `w`-bit machine. -/
+@[expose] def HashEnv (w : ℕ) (hp : HashParams) (base : ℕ) : Prop :=
+  ∃ w₀ R c_tab d b_char M_out,
+    0 < w ∧ 0 < w₀ ∧ w₀ ≤ w ∧ b_char < w ∧ M_out ≤ w ∧
+    topEntries c_tab d b_char < 2 ^ w ∧
+    botEntries d b_char < 2 ^ w ∧
+    c_tab + 1 < 2 ^ w ∧ d < 2 ^ w ∧
+    Fits w (base + space w c_tab d b_char M_out) ∧
+    hp = mkHashParams w w₀ R c_tab d b_char M_out
+
+/-- Fit of all 16 words in `mkHashParams` under `HashEnv`. -/
+theorem fits_mkHashParams {w base : ℕ} {hp : HashParams} (henv : HashEnv w hp base) (i : Fin 16) :
+    Fits w (hp i) := by
+  obtain ⟨w₀, R, c_tab, d, b_char, M_out, hw, hw₀, hw₀_le, hb, hM, _, _, hc1, hd_lt, hfit_sp,
+    rfl⟩ := henv
+  have hw_lt : w < 2 ^ w := Nat.lt_two_pow_self
+  have mask_lt {k : ℕ} (hk : k ≤ w) : 2 ^ k - 1 < 2 ^ w :=
+    (Nat.sub_lt (Nat.two_pow_pos k) one_pos).trans_le (Nat.pow_le_pow_right two_pos hk)
+  fin_cases i <;> dsimp only [mkHashParams, Fits]
+  · exact hw_lt
+  · exact (Nat.sub_le w₀ R).trans_lt (hw₀_le.trans_lt hw_lt)
+  · exact (Nat.div_le_self _ 2).trans_lt ((Nat.sub_le w₀ 1).trans_lt (hw₀_le.trans_lt hw_lt))
+  · exact (Nat.mul_div_le (w₀ - 1) 2).trans_lt ((Nat.sub_le w₀ 1).trans_lt (hw₀_le.trans_lt hw_lt))
+  · exact mask_lt (by omega)
+  · exact mask_lt (by omega)
+  · exact mask_lt (by omega)
+  · exact mask_lt (by omega)
+  · exact hb.trans hw_lt
+  · exact mask_lt hb.le
+  · exact Nat.pow_lt_pow_right (by decide) hb
+  · exact hM.trans_lt hw_lt
+  · exact hfit_sp.of_le (show offBot w c_tab d b_char ≤ base + space w c_tab d b_char M_out by
+      wram_omega)
+  · exact hc1
+  · exact (Nat.lt_succ_self c_tab).trans hc1
+  · exact hd_lt
+
+/-- Inner-loop body (`p = ((hp, (base, j)), ((i, y_acc), r_cur))`): extracts character `i` from
+`r_cur`, reads `T₁[i, j, ch]`, XORs into `y_acc`, and shifts `r_cur` right by `b_char`. -/
+@[expose] def innerStepGenProg :
+    (HashParams × (ℕ × ℕ)) × ((ℕ × ℕ) × ℕ) → Memory.Prog ((ℕ × ℕ) × ℕ)
+  | ((hp, (base, j)), ((i, y_acc), r_cur)) => do
+    let ch ← pure (r_cur &&& hpMaskB hp)
+    let row ← pure (j * hpCPlusOne hp + i)
+    let idx₁ ← pure (row * hpPowB hp + ch)
+    let one_off ← pure 1
+    let t_val ← readPackedGenProg (((base, one_off), (hpBChar hp, hpW hp)), idx₁)
+    let i_next ← pure (i + 1)
+    let y_next ← pure (y_acc ^^^ t_val)
+    let r_next ← pure (r_cur >>> hpBChar hp)
+    pure ((i_next, y_next), r_next)
+
+@[simp]
+theorem memoryCost_innerStepGenProg (p : (HashParams × (ℕ × ℕ)) × ((ℕ × ℕ) × ℕ))
+    (s : Memory.State) :
+    memoryCost (innerStepGenProg p) s = 2 := by
+  rcases p with ⟨⟨hp, base, j⟩, ⟨i, y_acc⟩, r_cur⟩
+  rfl
+
+/-- Precondition for `innerStepGenProg`. -/
+private def InnerStepGenPre (w : ℕ) :
+    (HashParams × (ℕ × ℕ)) × ((ℕ × ℕ) × ℕ) → Memory.State → Prop
+  | ((hp, (base, j)), ((i, y_acc), _r_cur)), _s =>
+    HashEnv w hp base ∧
+    j < hpD hp ∧
+    i < hpCTab hp ∧
+    y_acc < hpPowB hp
+
+private theorem clientResult_innerStepGenProg (hp : HashParams) (base j i y r : ℕ)
+    (s : Memory.State) :
+    (Memory.spec 0).clientResult s (innerStepGenProg ((hp, (base, j)), ((i, y), r))) =
+      ((i + 1, y ^^^ readPacked (base + 1) (hpBChar hp) (hpW hp) s.mem
+        ((j * hpCPlusOne hp + i) * hpPowB hp + (r &&& hpMaskB hp))), r >>> hpBChar hp) := rfl
+
+private theorem clientState_iterate_innerStep (ctx : HashParams × (ℕ × ℕ)) (n : ℕ)
+    (st : (ℕ × ℕ) × ℕ) (s : Memory.State) :
+    (Memory.spec 0).clientState s (iterate innerStepGenProg ctx n st) = s :=
+  clientState_iterate_eq_of innerStepGenProg ctx (fun _ _ => rfl) n st s
+
+private theorem memoryCost_iterate_innerStep (ctx : HashParams × (ℕ × ℕ)) (n : ℕ)
+    (st : (ℕ × ℕ) × ℕ) (s : Memory.State) :
+    memoryCost (iterate innerStepGenProg ctx n st) s = 2 * n :=
+  memoryCost_iterate_eq_of innerStepGenProg 2 ctx
+    (fun a t => memoryCost_innerStepGenProg (ctx, a) t) n st s
+
+/-- Shared side-condition pack for a top-table `readPackedGenProg` lookup in `realize`. -/
+private theorem topRead_realizeObligs {w c_tab d_par b_char M_out base i j ch : ℕ}
+    (hw : 0 < w) (hb : b_char ≤ w) (htop_lt : topEntries c_tab d_par b_char < 2 ^ w)
+    (hfit_sp : Fits w (base + space w c_tab d_par b_char M_out))
+    (hi : i < c_tab + 1) (hj : j < d_par) (hch : ch < 2 ^ b_char) :
+    Fits w (j * (c_tab + 1) + i) ∧
+    Fits w ((j * (c_tab + 1) + i) * 2 ^ b_char + ch) ∧
+    Fits w 1 ∧
+    ∃ N, True ∧ 0 < w ∧ b_char ≤ w ∧
+      (j * (c_tab + 1) + i) * 2 ^ b_char + ch < N ∧
+      Fits w (base + 1 + packedWords N b_char w) :=
+  ⟨(topRow_lt_topEntries hi hj).trans htop_lt,
+    (topIdx_lt_topEntries hi hj hch).trans htop_lt,
+    Nat.one_lt_two_pow hw.ne',
+    topEntries c_tab d_par b_char, trivial, hw, hb, topIdx_lt_topEntries hi hj hch, by wram_omega⟩
+
+private theorem realizesBounded_innerStepGen :
+    RealizesBounded .exact innerStepGenProg
+      (WordEncoding.encode (α := (HashParams × (ℕ × ℕ)) × ((ℕ × ℕ) × ℕ)))
+      (WordEncoding.encode (α := (ℕ × ℕ) × ℕ))
+      InnerStepGenPre
+      (fun _ _ => 0) := by
+  realize [realizesBounded_readPackedGen]
+  all_goals (
+    rcases d with ⟨⟨hp, base, j⟩, ⟨i, y⟩, r⟩
+    obtain ⟨⟨w₀, R, c_tab, d_par, b_char, M_out, hw, _, _, hb, _, htop_lt, _, hc1, _,
+      hfit_sp, rfl⟩, hj_lt, hi_lt, hy_lt⟩ := h
+    simp only [hpW_mk, hpBChar_mk, hpMaskB_mk, hpPowB_mk, hpCPlusOne_mk, hpCTab_mk, hpD_mk] at *
+    have htop := topRead_realizeObligs (i := i) hw hb.le htop_lt hfit_sp (by omega) hj_lt
+      (Nat.and_lt_two_pow r (Nat.sub_lt (Nat.two_pow_pos _) one_pos))
+  )
+  · exact htop.1
+  · exact htop.2.1
+  · exact htop.2.2.1
+  · exact htop.2.2.2
+  · exact (by omega : i + 1 < c_tab + 1).trans hc1
+  · exact (Nat.xor_lt_two_pow hy_lt (readPacked_lt _ _ _ _ _)).trans
+      (Nat.pow_lt_pow_right (by decide) hb)
+
+/-- Parameter-free wrapper for `iterate innerStepGenProg`. -/
+@[expose] def innerLoopGenProg :
+    ((HashParams × (ℕ × ℕ)) × ((ℕ × ℕ) × ℕ)) × ℕ → Memory.Prog ((ℕ × ℕ) × ℕ)
+  | ((ctx, st), n) => iterate innerStepGenProg ctx n st
+
+/-- Outer-loop body (`p = ((hp, (base, (s_val, rKey))), (j, out_acc))`): computes `y_j` across all
+`c_tab + 1` characters, reads `T₂[j, y_j]`, and XORs into `out_acc`. -/
+@[expose] def outerStepGenProg :
+    (HashParams × (ℕ × (ℕ × ℕ))) × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)
+  | ((hp, (base, (s_val, rKey))), (j, out_acc)) => do
+    let zero_v ← pure 0
+    let inner_res ← innerLoopGenProg
+      (((hp, (base, j)), ((zero_v, zero_v), rKey)), hpCTab hp)
+    let ((_i_fin, y_acc), _r_rem) := inner_res
+    let row_s ← pure (j * hpCPlusOne hp + hpCTab hp)
+    let idx_s ← pure (row_s * hpPowB hp + s_val)
+    let one_off ← pure 1
+    let t_salt ← readPackedGenProg
+      (((base, one_off), (hpBChar hp, hpW hp)), idx_s)
+    let y_j ← pure (y_acc ^^^ t_salt)
+    let idx₂ ← pure (j * hpPowB hp + y_j)
+    let z_j ← readPackedGenProg
+      (((base, hpOffBot hp), (hpMOut hp, hpW hp)), idx₂)
+    let j_next ← pure (j + 1)
+    let out_next ← pure (out_acc ^^^ z_j)
+    pure (j_next, out_next)
+
+/-- Extract the XOR accumulator `y` from the inner-loop state `((i, y), r)`. -/
+private abbrev innerAcc (st : (ℕ × ℕ) × ℕ) : ℕ := st.1.2
+
+private theorem clientState_outerStepGenProg
+    (p : (HashParams × (ℕ × (ℕ × ℕ))) × (ℕ × ℕ)) (s : Memory.State) :
+    (Memory.spec 0).clientState s (outerStepGenProg p) = s := by
+  rcases p with ⟨⟨hp, base, s_val, rKey⟩, j, out_acc⟩
+  unfold outerStepGenProg innerLoopGenProg readPackedGenProg
+  simp only [pure_bind]
+  rw [StateTransitionSpec.clientState_bind, clientState_iterate_innerStep,
+    StateTransitionSpec.clientState_bind, clientState_readPackedProg,
+    StateTransitionSpec.clientState_bind, clientState_readPackedProg]
+  rfl
+
+private theorem clientResult_outerStepGenProg
+    (hp : HashParams) (base s_val rKey j out_acc : ℕ) (s : Memory.State) :
+    let y_acc := innerAcc ((Memory.spec 0).clientResult s
+      (iterate innerStepGenProg (hp, (base, j)) (hpCTab hp) ((0, 0), rKey)))
+    let t_salt := readPacked (base + 1) (hpBChar hp) (hpW hp) s.mem
+      ((j * hpCPlusOne hp + hpCTab hp) * hpPowB hp + s_val)
+    let z_j := readPacked (base + hpOffBot hp) (hpMOut hp) (hpW hp) s.mem
+      (j * hpPowB hp + (y_acc ^^^ t_salt))
+    (Memory.spec 0).clientResult s
+      (outerStepGenProg ((hp, (base, (s_val, rKey))), (j, out_acc))) =
+      (j + 1, out_acc ^^^ z_j) := by
+  unfold outerStepGenProg innerLoopGenProg readPackedGenProg
+  simp only [pure_bind]
+  rw [StateTransitionSpec.clientResult_bind, clientState_iterate_innerStep,
+    StateTransitionSpec.clientResult_bind, clientState_readPackedProg, clientResult_readPackedProg,
+    StateTransitionSpec.clientResult_bind, clientState_readPackedProg, clientResult_readPackedProg,
+    StateTransitionSpec.clientResult_pure]
+
+private theorem memoryCost_outerStepGenProg
+    (hp : HashParams) (base s_val rKey j out_acc : ℕ) (s : Memory.State) :
+    memoryCost (outerStepGenProg ((hp, (base, (s_val, rKey))), (j, out_acc))) s =
+      2 * (hpCTab hp + 2) := by
+  unfold outerStepGenProg innerLoopGenProg readPackedGenProg
+  simp only [pure_bind, memoryCost_bind', memoryCost_pure, memoryCost_iterate_innerStep,
+    memoryCost_readPackedProg]
+  ring
+
+/-- Loop safety and the accumulator range of `innerStepGenProg`. -/
+private theorem innerLoop_invariant {w : ℕ} {hp : HashParams} {base j : ℕ} {s : Memory.State}
+    (henv : HashEnv w hp base) (hj : j < hpD hp) :
+    ∀ m i y r, i + m ≤ hpCTab hp → y < hpPowB hp →
+      iterationSafe innerStepGenProg InnerStepGenPre w (hp, (base, j)) m ((i, y), r) s ∧
+      innerAcc ((Memory.spec 0).clientResult s
+        (iterate innerStepGenProg (hp, (base, j)) m ((i, y), r))) < hpPowB hp := by
+  have henv₀ := henv
+  obtain ⟨_, _, c_tab, _, b_char, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := henv
+  intro m i y r him hy
+  simp only [hpCTab_mk, hpPowB_mk] at him hy ⊢
+  exact ⟨iterationSafe_of_stepInv innerStepGenProg InnerStepGenPre w (_, (base, j))
+    (fun rem st _ => st.1.1 + rem ≤ c_tab ∧ st.1.2 < 2 ^ b_char)
+    (fun _ ⟨⟨i', y'⟩, _⟩ _ ⟨hi', hy'⟩ => by
+      dsimp only at hi' hy'
+      refine ⟨⟨henv₀, hj, by simp only [hpCTab_mk]; omega, hy'⟩, ?_⟩
+      rw [clientResult_innerStepGenProg]
+      simp only [hpBChar_mk]
+      exact ⟨by omega, Nat.xor_lt_two_pow hy' (readPacked_lt ..)⟩)
+    ⟨him, hy⟩,
+    iterate_invariant_of innerStepGenProg (_, (base, j)) (fun _ st _ => st.1.2 < 2 ^ b_char)
+      (fun _ ⟨⟨_, _⟩, _⟩ _ h => Nat.xor_lt_two_pow h (readPacked_lt ..)) hy⟩
+
+/-- Precondition for `outerStepGenProg`. -/
+private def OuterStepGenPre (w : ℕ) :
+    (HashParams × (ℕ × (ℕ × ℕ))) × (ℕ × ℕ) → Memory.State → Prop
+  | ((hp, (base, (s_val, _rKey))), (j, out_acc)), _s =>
+    HashEnv w hp base ∧
+    s_val < hpPowB hp ∧
+    j < hpD hp ∧
+    out_acc < 2 ^ hpMOut hp
+
+private theorem mul_add_xor_lt_botEntries {j d_par y t b_char : ℕ}
+    (hj : j < d_par) (hy : y < 2 ^ b_char) (ht : t < 2 ^ b_char) :
+    j * 2 ^ b_char + (y ^^^ t) < botEntries d_par b_char := by
+  simpa only [Nat.mul_comm] using Nat.mul_add_lt_mul_of_lt_of_lt hj (Nat.xor_lt_two_pow hy ht)
+
+private theorem realizesBounded_outerStepGen :
+    RealizesBounded .exact outerStepGenProg
+      (WordEncoding.encode (α := (HashParams × (ℕ × (ℕ × ℕ))) × (ℕ × ℕ)))
+      (WordEncoding.encode (α := ℕ × ℕ))
+      OuterStepGenPre
+      (fun _ _ => 0) := by
+  have hcost : ∀ p s, 1 ≤ memoryCost (innerStepGenProg p) s := fun _ _ => by
+    rw [memoryCost_innerStepGenProg]
+    omega
+  realize [realizesBounded_innerStepGen, realizesBounded_readPackedGen, hcost]
+  all_goals (
+    rcases d with ⟨⟨hp, base, s_val, rKey⟩, j, out⟩
+    obtain ⟨henv, hs_lt, hj_lt, hout_lt⟩ := h
+    have henv' := henv
+    obtain ⟨w₀, R, c_tab, d_par, b_char, M_out, hw, _, _, hb, hM, htop_lt, hbot_lt,
+      _, hd_lt, hfit_sp, rfl⟩ := henv
+    have hinv := innerLoop_invariant (s := s) henv' hj_lt c_tab 0 0 rKey
+      (by simp only [hpCTab_mk]; omega) (Nat.two_pow_pos b_char)
+    simp only [hpW_mk, hpBChar_mk, hpPowB_mk, hpMOut_mk, hpOffBot_mk, hpCPlusOne_mk, hpCTab_mk,
+      hpD_mk, innerLoopGenProg, readPackedGenProg, clientResult_readPackedProg] at *
+    have htop := topRead_realizeObligs (i := c_tab) hw hb.le htop_lt hfit_sp (by omega) hj_lt hs_lt
+  )
+  · exact iterationSafe_imp hinv.1 (fun _ => rfl) (fun _ _ hs => hs)
+  · exact htop.1
+  · exact htop.2.1
+  · exact htop.2.2.1
+  · exact htop.2.2.2
+  · exact (Nat.xor_lt_two_pow hinv.2 (readPacked_lt _ _ _ _ _)).trans
+      (Nat.pow_lt_pow_right (by decide) hb)
+  · exact (mul_add_xor_lt_botEntries hj_lt hinv.2 (readPacked_lt _ _ _ _ _)).trans hbot_lt
+  · exact ⟨botEntries d_par b_char, trivial, hw, hM,
+      mul_add_xor_lt_botEntries hj_lt hinv.2 (readPacked_lt _ _ _ _ _), by wram_omega⟩
+  · exact (by omega : j + 1 ≤ d_par).trans_lt hd_lt
+  · exact (Nat.xor_lt_two_pow hout_lt (readPacked_lt _ _ _ _ _)).trans_le
+      (Nat.pow_le_pow_right two_pos hM)
+
+/-- Parameter-free wrapper for `iterate outerStepGenProg`. -/
+@[expose] def outerLoopGenProg :
+    ((HashParams × (ℕ × (ℕ × ℕ))) × (ℕ × ℕ)) × ℕ → Memory.Prog (ℕ × ℕ)
+  | ((ctx, st), n) => iterate outerStepGenProg ctx n st
+
+private theorem outerLoop_invariant {w : ℕ} {hp : HashParams} {base s_val rKey : ℕ}
+    {s : Memory.State}
+    (henv : HashEnv w hp base) (hs_lt : s_val < hpPowB hp) :
+    ∀ m j out, j + m ≤ hpD hp → out < 2 ^ hpMOut hp →
+      iterationSafe outerStepGenProg OuterStepGenPre w
+        (hp, (base, (s_val, rKey))) m (j, out) s := fun _ _ _ hjm hout =>
+  iterationSafe_of_stepInv outerStepGenProg OuterStepGenPre w (hp, (base, (s_val, rKey)))
+    (fun rem st _ => st.1 + rem ≤ hpD hp ∧ st.2 < 2 ^ hpMOut hp)
+    (fun _ ⟨_, out'⟩ _ ⟨hj', hout'⟩ =>
+      ⟨⟨henv, hs_lt, by omega, hout'⟩, by
+        rw [clientResult_outerStepGenProg]
+        exact ⟨by omega, Nat.xor_lt_two_pow hout' (readPacked_lt ..)⟩⟩)
+    ⟨hjm, hout⟩
+
+/-- The multiplier and key fit their stage-one bit widths, and the half-chunk shifts and
+multiplication masks match that key width. The final right shift and table fields are arbitrary
+encoded words. The realization's admissible-history premise supplies frontier access. -/
+@[expose] def Stage1RedPre (w : ℕ) : HashParams × (ℕ × ℕ) → Memory.State → Prop
+  | (hp, (base, uVal)), s =>
+    ∃ w₀, 0 < w₀ ∧ w₀ ≤ w ∧
+      hpHalfM hp = (w₀ - 1) / 2 ∧ hpTwoHalfM hp = 2 * ((w₀ - 1) / 2) ∧
+      hpMaskM hp = 2 ^ (w₀ - 1) - 1 ∧ hpMaskHalf hp = 2 ^ ((w₀ - 1) / 2) - 1 ∧
+      hpMaskRem hp = 2 ^ ((w₀ - 1) - (w₀ - 1) / 2) - 1 ∧
+      hpMaskTop hp = 2 ^ ((w₀ - 1) - 2 * ((w₀ - 1) / 2)) - 1 ∧
+      s.mem base < 2 ^ (w₀ - 1) ∧ uVal < 2 ^ w₀
+
+/-- Canonical hash parameters supply the stage-one shifts and masks from the key width. -/
+theorem stage1RedPre_mk {w w₀ R cTab dTab bChar mOut base uVal : ℕ} {s : Memory.State}
+    (hw₀ : 0 < w₀) (hw₀_le : w₀ ≤ w) (hα : s.mem base < 2 ^ (w₀ - 1)) (hu : uVal < 2 ^ w₀) :
+    Stage1RedPre w (mkHashParams w w₀ R cTab dTab bChar mOut, (base, uVal)) s :=
+  ⟨w₀, hw₀, hw₀_le, rfl, rfl, rfl, rfl, rfl, rfl, hα, hu⟩
+
+/-- Four-limb `oddMulModWord` universe reduction using the multiplier at `base`. -/
+@[expose] def stage1RedGenProg : HashParams × (ℕ × ℕ) → Memory.Prog ℕ
+  | (hp, (base, uVal)) => do
+    let α_val ← Memory.read base
+    let x' ← pure (uVal &&& hpMaskM hp)
+    let α₀ ← pure (α_val &&& hpMaskHalf hp)
+    let α₁ ← pure (α_val >>> hpHalfM hp)
+    let x₀ ← pure (x' &&& hpMaskHalf hp)
+    let x₁ ← pure (x' >>> hpHalfM hp)
+    let p₀ ← pure ((α₀ * x₀) &&& hpMaskM hp)
+    let p₁ ← pure (((α₀ * x₁) &&& hpMaskRem hp) <<< hpHalfM hp)
+    let p₂ ← pure (((α₁ * x₀) &&& hpMaskRem hp) <<< hpHalfM hp)
+    let p₃ ← pure (((α₁ &&& hpMaskTop hp) * (x₁ &&& hpMaskTop hp)) <<< hpTwoHalfM hp)
+    let s₁ ← pure ((p₀ + p₁) &&& hpMaskM hp)
+    let s₂ ← pure ((s₁ + p₂) &&& hpMaskM hp)
+    let hm ← pure ((s₂ + p₃) &&& hpMaskM hp)
+    let one_v ← pure 1
+    pure (((uVal &&& one_v) +
+      ((((uVal >>> one_v) + hm) &&& hpMaskM hp) <<< one_v)) >>> hpShiftR hp)
+
+/-- Stage-one reduction leaves the memory state unchanged. -/
+theorem clientState_stage1RedGenProg (p : HashParams × (ℕ × ℕ)) (s : Memory.State) :
+    (Memory.spec 0).clientState s (stage1RedGenProg p) = s := by
+  rcases p with ⟨hp, base, uVal⟩
+  rfl
+
+/-- Stage-one reduction reads exactly one word. -/
+theorem memoryCost_stage1RedGenProg (p : HashParams × (ℕ × ℕ)) (s : Memory.State) :
+    memoryCost (stage1RedGenProg p) s = 1 := by
+  rcases p with ⟨hp, base, uVal⟩
+  rfl
+
+/-- With canonical parameters and the encoded multiplier at `base`, stage one returns
+the reduced key. -/
+theorem clientResult_stage1RedGenProg {U w w₀ R c_tab d b_char M_out base : ℕ}
+    {α : Fin (2 ^ (w₀ - 1))} {s : Memory.State} (hw₀ : 0 < w₀)
+    (hα : s.mem base = α.val) (u : Fin U) :
+    (Memory.spec 0).clientResult s
+      (stage1RedGenProg (mkHashParams w w₀ R c_tab d b_char M_out, (base, u.val))) =
+      (multiplyShiftReduced U w₀ R α u).val := by
+  simp only [stage1RedGenProg, pure_bind, hpMaskM_mk, hpMaskHalf_mk, hpHalfM_mk, hpMaskRem_mk,
+    hpMaskTop_mk, hpTwoHalfM_mk, hpShiftR_mk]
+  exact (congrArg (oddMulModWord w₀ · u.val >>> (w₀ - R)) hα).trans
+    (oddMulModWord_shiftRight_eq_multiplyShiftReduced hw₀ α u)
+
+/-- Frontier-bounded exact Word-RAM realization of the stage-one key reduction. -/
+theorem realizesBounded_stage1RedGen :
+    RealizesBounded .exact stage1RedGenProg
+      (WordEncoding.encode (α := HashParams × (ℕ × ℕ)))
+      (WordEncoding.encode (α := ℕ))
+      Stage1RedPre
+      (fun _ _ => 0) := by
+  unfold stage1RedGenProg
+  realize
+  all_goals (
+    rcases d with ⟨hp, hBase, u_val⟩
+    obtain ⟨w₀, hw₀, hw₀_le, hhalf, htwoHalf, hmask, hmaskHalf, hmaskRem, hmaskTop, hα, hu⟩ := h
+    simp only [hhalf, htwoHalf, hmask, hmaskHalf, hmaskRem, hmaskTop] at *
+    have hpow : 2 ^ w₀ ≤ 2 ^ w := Nat.pow_le_pow_right two_pos hw₀_le
+    obtain ⟨h1, h2, h3, h4, h5, _, h7, h8, h9, h10, h11, _, h13⟩ :=
+      oddMulModWord_parts_lt hw₀ hα hu
+    change _ < 2 ^ w
+    first
+    | exact h1.trans_le hpow | exact h2.trans_le hpow | exact h3.trans_le hpow
+    | exact h4.trans_le hpow | exact h5.trans_le hpow | exact h7.trans_le hpow
+    | exact h8.trans_le hpow | exact h9.trans_le hpow | exact h10.trans_le hpow
+    | exact h11.trans_le hpow | exact h13.trans_le hpow
+    | exact Nat.one_lt_two_pow (hw₀.trans_le hw₀_le).ne'
+  )
+
+/-- Parameter-free `Memory.Prog` hash evaluation (`p = (hp, ((base, s_val), u_val))`):
+computes `rKey = oddMulModWord w₀ (s.mem base) u_val >>> (w₀ - R)` and evaluates `(c_tab + 1, d)`
+bit-packed double tabulation. Its exact memory-operation count is
+`1 + 2 * d * (c_tab + 2)` for these parameters. -/
+@[expose] def evalGenProg : HashParams × ((ℕ × ℕ) × ℕ) → Memory.Prog ℕ
+  | (hp, ((base, s_val), u_val)) => do
+    let rKey ← stage1RedGenProg (hp, (base, u_val))
+    let zero_v ← pure 0
+    let out ← outerLoopGenProg
+      (((hp, (base, (s_val, rKey))), (zero_v, zero_v)), hpD hp)
+    pure out.2
+
+/-- Specialized `Memory.Prog` hash evaluation at concrete `(w, w₀, R, c_tab, d, b_char, M_out)`. -/
+@[expose] def evalProg (w w₀ R c_tab d b_char M_out : ℕ) (d_in : (ℕ × ℕ) × ℕ) : Memory.Prog ℕ :=
+  evalGenProg (mkHashParams w w₀ R c_tab d b_char M_out, d_in)
+
+/-- Precondition for `evalGenProg`. -/
+@[expose] def EvalGenPre (w : ℕ) : HashParams × ((ℕ × ℕ) × ℕ) → Memory.State → Prop
+  | (hp, ((base, s_val), u_val)), s =>
+    HashEnv w hp base ∧
+    s.mem base ≤ hpMaskM hp ∧
+    s_val < hpPowB hp ∧
+    u_val ≤ (hpMaskM hp <<< 1) + 1
+
+/-- **Parameter-free frontier-bounded `RealizesBounded .exact` certificate for `evalGenProg`
+(`¬ReadsWidth`, single compiled `Code .exact`)**. -/
+theorem realizesBounded_evalGen :
+    RealizesBounded .exact evalGenProg
+      (WordEncoding.encode (α := HashParams × ((ℕ × ℕ) × ℕ)))
+      (WordEncoding.encode (α := ℕ))
+      EvalGenPre
+      (fun _ _ => 0) := by
+  have hcost : ∀ p s, 1 ≤ memoryCost (outerStepGenProg p) s := fun ⟨⟨_, _, _, _⟩, _, _⟩ s => by
+    rw [memoryCost_outerStepGenProg]; omega
+  unfold evalGenProg
+  realize [realizesBounded_stage1RedGen, realizesBounded_outerStepGen, hcost]
+  all_goals
+    rcases d with ⟨hp, ⟨base, s_val⟩, u_val⟩
+    obtain ⟨henv, hα_le, hs_lt, hu_le⟩ := h
+  · obtain ⟨w₀, R, c_tab, d_par, b_char, M_out, _, hw₀, hw₀_le, _, _, _, _, _, _, _, rfl⟩ := henv
+    simp only [hpMaskM_mk] at hα_le hu_le
+    have hα_lt : s.mem base < 2 ^ (w₀ - 1) := by wram_omega
+    have hu_lt : u_val < 2 ^ w₀ := by
+      rw [Nat.shiftLeft_eq, pow_one] at hu_le
+      have : 2 * 2 ^ (w₀ - 1) = 2 ^ w₀ := by rw [← pow_succ', Nat.sub_add_cancel hw₀]
+      wram_omega
+    exact stage1RedPre_mk hw₀ hw₀_le hα_lt hu_lt
+  · exact iterationSafe_imp (outerLoop_invariant henv hs_lt (hpD hp) 0 0
+      (by simp) (Nat.two_pow_pos _))
+      (fun _ => rfl) (fun _ _ hs => hs)
+
+/-! ### Functional correctness, `ValidHistory`, and `memoryCost` of `evalProg` -/
+
+private theorem iterate_innerStep_eq {base w w₀ R c_tab d b_char M_out s_max : ℕ}
+    {θ : Seed w₀ c_tab d b_char M_out} {s : Memory.State}
+    (hrep : SeedRep base w w₀ c_tab d b_char M_out θ s.mem)
+    (salt : Fin s_max) (rKey : Fin (2 ^ min w₀ R)) (j : Fin d) :
+    let f : Fin (c_tab + 1) → Fin (2 ^ b_char) :=
+      fun i => θ.top i j (saltedChars c_tab b_char salt rKey i)
+    ∀ m i (him : i + m ≤ c_tab),
+      (Memory.spec 0).clientResult s
+        (iterate innerStepGenProg
+          (mkHashParams w w₀ R c_tab d b_char M_out, (base, j.val)) m
+          ((i, (finXorPrefix f i (by omega)).val), rKey.val >>> (i * b_char))) =
+        ((i + m, (finXorPrefix f (i + m) (by omega)).val), rKey.val >>> ((i + m) * b_char)) := by
+  intro f m
+  induction m with
+  | zero => intro i _; rfl
+  | succ m ih =>
+    intro i him
+    have hch : (rKey.val >>> (i * b_char)) &&& (2 ^ b_char - 1) =
+        (saltedChars c_tab b_char salt rKey ⟨i, by omega⟩).val := by
+      change _ = (saltedChars c_tab b_char salt rKey (⟨i, by omega⟩ : Fin c_tab).castSucc).val
+      rw [saltedChars, Fin.snoc_castSucc]; rfl
+    have hstep : (Memory.spec 0).clientResult s
+        (innerStepGenProg ((mkHashParams w w₀ R c_tab d b_char M_out, (base, j.val)),
+          ((i, (finXorPrefix f i (by omega)).val), rKey.val >>> (i * b_char)))) =
+        ((i + 1, (finXorPrefix f (i + 1) (by omega)).val),
+          rKey.val >>> ((i + 1) * b_char)) := by
+      rw [clientResult_innerStepGenProg]
+      simp only [hpMaskB_mk, hpCPlusOne_mk, hpPowB_mk, hpBChar_mk, hpW_mk]
+      rw [hch, hrep.2.1 ⟨i, by omega⟩ j _, ← val_finXorPrefix_succ f (by omega),
+        ← Nat.shiftRight_add, Nat.add_mul, Nat.one_mul]
+    rw [iterate, StateTransitionSpec.clientResult_bind,
+      show (Memory.spec 0).clientState s (innerStepGenProg _) = s from rfl, hstep]
+    simpa only [Nat.add_assoc, Nat.add_comm 1 m] using ih (i + 1) (by omega)
+
+private theorem iterate_outerStep_eq {base w w₀ R c_tab d b_char M_out s_max : ℕ}
+    {θ : Seed w₀ c_tab d b_char M_out} {s : Memory.State}
+    (hs_max : s_max ≤ 2 ^ b_char)
+    (hrep : SeedRep base w w₀ c_tab d b_char M_out θ s.mem)
+    (salt : Fin s_max) (rKey : Fin (2 ^ min w₀ R)) :
+    let chars := saltedChars c_tab b_char salt rKey
+    let g : Fin d → Fin (2 ^ M_out) := fun j => θ.bot j (simpleTabTuple θ.top chars j)
+    ∀ m j (hjm : j + m ≤ d),
+      (Memory.spec 0).clientResult s
+        (iterate outerStepGenProg
+          (mkHashParams w w₀ R c_tab d b_char M_out, (base, (salt.val, rKey.val))) m
+          (j, (finXorPrefix g j (by omega)).val)) =
+        (j + m, (finXorPrefix g (j + m) (by omega)).val) := by
+  intro chars g m
+  induction m with
+  | zero => intro j _; rfl
+  | succ m ih =>
+    intro j hjm
+    have hj_lt : j < d := by omega
+    let jF : Fin d := ⟨j, hj_lt⟩
+    let f : Fin (c_tab + 1) → Fin (2 ^ b_char) := fun i => θ.top i jF (chars i)
+    have hin := iterate_innerStep_eq hrep salt rKey jF c_tab 0 (by omega)
+    simp only [zero_add, zero_mul, Nat.shiftRight_zero, val_finXorPrefix_zero] at hin
+    have hsalt : salt.val = (chars (Fin.last c_tab)).val := by
+      dsimp only [chars, saltedChars]; rw [Fin.snoc_last]
+      exact (Nat.mod_eq_of_lt (salt.isLt.trans_le hs_max)).symm
+    have hstep : (Memory.spec 0).clientResult s
+        (outerStepGenProg ((mkHashParams w w₀ R c_tab d b_char M_out,
+          (base, (salt.val, rKey.val))), (j, (finXorPrefix g j (by omega)).val))) =
+        (j + 1, (finXorPrefix g (j + 1) (by omega)).val) := by
+      rw [clientResult_outerStepGenProg]
+      dsimp only [hpCTab_mk, hpCPlusOne_mk, hpPowB_mk, hpBChar_mk, hpW_mk, hpOffBot_mk, hpMOut_mk]
+      rw [hin, hsalt]
+      change (j + 1, (finXorPrefix g j _).val ^^^
+        readPacked (base + offBot w c_tab d b_char) M_out w s.mem
+          (jF.val * 2 ^ b_char + ((finXorPrefix f c_tab (by omega)).val ^^^
+            readPacked (base + 1) b_char w s.mem
+              ((jF.val * (c_tab + 1) + (Fin.last c_tab).val) * 2 ^ b_char +
+                (chars (Fin.last c_tab)).val)))) = _
+      rw [hrep.2.1 (Fin.last c_tab) jF _,
+        show (finXorPrefix f c_tab (by omega)).val ^^^
+          (θ.top (Fin.last c_tab) jF (chars (Fin.last c_tab))).val =
+          (simpleTabTuple θ.top chars jF).val from (val_finXorPrefix_succ f le_rfl).symm,
+        hrep.2.2 jF _, ← val_finXorPrefix_succ g (by omega)]
+    rw [iterate, StateTransitionSpec.clientResult_bind, clientState_outerStepGenProg, hstep]
+    simpa only [Nat.add_assoc, Nat.add_comm 1 m] using ih (j + 1) (by omega)
+
+/-- `evalGenProg` is read-only and leaves any memory state `s` unchanged. -/
+theorem clientState_evalGenProg (d : HashParams × ((ℕ × ℕ) × ℕ)) (s : Memory.State) :
+    (Memory.spec 0).clientState s (evalGenProg d) = s := by
+  rcases d with ⟨hp, ⟨base, s_val⟩, u_val⟩
+  simp only [evalGenProg, outerLoopGenProg, pure_bind]
+  rw [StateTransitionSpec.clientState_bind, clientState_stage1RedGenProg,
+    StateTransitionSpec.clientState_bind,
+    clientState_iterate_eq_of outerStepGenProg _
+      (fun _ t => clientState_outerStepGenProg _ t) _ _ s]
+  rfl
+
+/-- **Exact functional correctness and state preservation of `evalProg`**:
+under `SeedRep`, `evalProg` leaves `s` unchanged and returns `(evalSalted ... θ (salt, u)).val`. -/
+theorem evalProg_spec {U w w₀ R c_tab d b_char M_out s_max base : ℕ}
+    {θ : Seed w₀ c_tab d b_char M_out} {s : Memory.State}
+    (hw₀ : 0 < w₀) (hs_max : s_max ≤ 2 ^ b_char)
+    (hrep : SeedRep base w w₀ c_tab d b_char M_out θ s.mem)
+    (salt : Fin s_max) (u : Fin U) :
+    (Memory.spec 0).clientResult s
+      (evalProg w w₀ R c_tab d b_char M_out ((base, salt.val), u.val)) =
+      (evalSalted U w₀ R c_tab d b_char M_out s_max θ (salt, u)).val ∧
+    (Memory.spec 0).clientState s
+      (evalProg w w₀ R c_tab d b_char M_out ((base, salt.val), u.val)) = s := by
+  refine ⟨?_, clientState_evalGenProg _ s⟩
+  have hout := iterate_outerStep_eq hs_max hrep salt (multiplyShiftReduced U w₀ R θ.1 u) d 0
+    (by omega)
+  simp only [zero_add, val_finXorPrefix_zero] at hout
+  simp only [evalProg, evalGenProg, outerLoopGenProg, pure_bind, hpD_mk]
+  rw [StateTransitionSpec.clientResult_bind, clientState_stage1RedGenProg,
+    clientResult_stage1RedGenProg hw₀ hrep.1 u, StateTransitionSpec.clientResult_bind,
+    StateTransitionSpec.clientResult_pure]
+  rw [hout]
+  rfl
+
+/-- Exact `memoryCost` of `evalGenProg`: `1 + 2 * hpD d.1 * (hpCTab d.1 + 2)` for any `HashParams`
+and memory state `s`. -/
+theorem memoryCost_evalGenProg (d : HashParams × ((ℕ × ℕ) × ℕ)) (s : Memory.State) :
+    memoryCost (evalGenProg d) s = 1 + 2 * hpD d.1 * (hpCTab d.1 + 2) := by
+  rcases d with ⟨hp, ⟨base, s_val⟩, u_val⟩
+  simp only [evalGenProg, outerLoopGenProg, pure_bind, memoryCost_bind', memoryCost_pure]
+  rw [memoryCost_stage1RedGenProg, clientState_stage1RedGenProg,
+    memoryCost_iterate_eq_of outerStepGenProg (2 * (hpCTab hp + 2)) _
+      (fun a t => memoryCost_outerStepGenProg _ _ _ _ a.1 a.2 t)]
+  ring
+
+private theorem framedTriple_stage1RedGenProg {w : ℕ} {p : HashParams × (ℕ × ℕ)}
+    {s : Memory.State} (hb : p.2.1 < s.frontier) :
+    Memory.FramedTriple w s (stage1RedGenProg p) 1 ∅ fun _ t => t = s := by
+  rcases p with ⟨hp, base, uVal⟩
+  exact Memory.FramedTriple.read_bind hb (Memory.FramedTriple.pure (c := 0) rfl)
+
+private theorem framedTriple_innerLoop {w w₀ R c_tab d_par b_char M_out base j m i y r : ℕ}
+    {s : Memory.State} (hw : 0 < w) (hj : j < d_par)
+    (hfr : base + space w c_tab d_par b_char M_out ≤ s.frontier)
+    (him : i + m ≤ c_tab) (hy : y < 2 ^ b_char) :
+    Memory.FramedTriple w s
+      (iterate innerStepGenProg (mkHashParams w w₀ R c_tab d_par b_char M_out, (base, j))
+        m ((i, y), r))
+      (2 * m) ∅ fun st t => t = s ∧ st.1.2 < 2 ^ b_char := by
+  refine (Memory.FramedTriple.iterate (safe := fun _ _ _ => True)
+    (fun k st t => t = s ∧ st.1.1 = i + k ∧ st.1.2 < 2 ^ b_char)
+    ⟨rfl, (Nat.add_zero i).symm, hy⟩
+    (fun k hk ⟨⟨i', y'⟩, r'⟩ t ⟨ht, hi', hy'⟩ _ => ⟨trivial, ?_⟩)
+    fun _ _ ⟨ht, _, hy'⟩ _ => ⟨ht, hy'⟩).2
+  dsimp only at hi' hy'
+  subst t; subst i'
+  have hrd := framedTriple_readPackedGen (w := w) (base := base) (offset := 1)
+    (N := topEntries c_tab d_par b_char) (k := b_char)
+    (idx := (j * (c_tab + 1) + (i + k)) * 2 ^ b_char + (r' &&& (2 ^ b_char - 1))) (s := s)
+    hw (topIdx_lt_topEntries (by omega) hj
+      (Nat.and_lt_two_pow r' (Nat.sub_lt (Nat.two_pow_pos _) one_pos))) (by wram_omega)
+  unfold innerStepGenProg
+  dsimp only [hpMaskB_mk, hpCPlusOne_mk, hpPowB_mk, hpBChar_mk, hpW_mk]
+  simp only [pure_bind]
+  framed_triple
+  dsimp only
+  exact ⟨rfl, by omega, Nat.xor_lt_two_pow hy' (readPacked_lt ..)⟩
+
+private theorem framedTriple_evalGenProg {w w₀ R c_tab d b_char M_out base s_val u_val : ℕ}
+    {hp : HashParams} {s : Memory.State}
+    (hhp : hp = mkHashParams w w₀ R c_tab d b_char M_out)
+    (hw : 0 < w) (hs_lt : s_val < 2 ^ b_char)
+    (hfr : base + space w c_tab d b_char M_out ≤ s.frontier) :
+    Memory.FramedTriple w s (evalGenProg (hp, ((base, s_val), u_val)))
+      (1 + 2 * d * (c_tab + 2)) ∅ fun _ t => t = s := by
+  subst hhp
+  have hs1 := framedTriple_stage1RedGenProg (w := w)
+    (p := (mkHashParams w w₀ R c_tab d b_char M_out, (base, u_val))) (s := s)
+    (show base < s.frontier by wram_omega)
+  have hout : ∀ rKey : ℕ, Memory.FramedTriple w s
+      (iterate outerStepGenProg (mkHashParams w w₀ R c_tab d b_char M_out, (base, (s_val, rKey)))
+        d (0, 0))
+      (2 * (c_tab + 2) * d) ∅ fun _ t => t = s := fun rKey => by
+    refine (Memory.FramedTriple.iterate (safe := fun _ _ _ => True)
+      (fun k st t => t = s ∧ st.1 = k) ⟨rfl, rfl⟩
+      (fun k hk ⟨j, _⟩ t ⟨ht, hj⟩ _ => ⟨trivial, ?_⟩)
+      fun _ _ ⟨ht, _⟩ _ => ht).2
+    dsimp only at hj
+    subst t; subst j
+    obtain ⟨res_in, _, _, _, hft_in, _, ht_eq, hy_lt⟩ :=
+      (framedTriple_innerLoop (w₀ := w₀) (R := R) (d_par := d) (M_out := M_out)
+        (m := c_tab) (i := 0) (y := 0) (r := rKey)
+        hw hk hfr (by omega) (Nat.two_pow_pos b_char)).exists_eq
+    rw [ht_eq] at hft_in
+    have hrd₁ := framedTriple_readPackedGen (w := w) (base := base) (offset := 1)
+      (N := topEntries c_tab d b_char) (k := b_char)
+      (idx := (k * (c_tab + 1) + c_tab) * 2 ^ b_char + s_val) (s := s)
+      hw (topIdx_lt_topEntries (by omega) hk hs_lt) (by wram_omega)
+    have hrd₂ := framedTriple_readPackedGen (w := w) (base := base)
+      (offset := offBot w c_tab d b_char) (N := botEntries d b_char) (k := M_out)
+      (idx := k * 2 ^ b_char + (res_in.1.2 ^^^ readPacked (base + 1) b_char w s.mem
+        ((k * (c_tab + 1) + c_tab) * 2 ^ b_char + s_val))) (s := s)
+      hw (mul_add_xor_lt_botEntries hk hy_lt (readPacked_lt ..)) (by wram_omega)
+    unfold outerStepGenProg innerLoopGenProg
+    dsimp only [hpCTab_mk, hpCPlusOne_mk, hpPowB_mk, hpBChar_mk, hpW_mk, hpOffBot_mk, hpMOut_mk]
+    simp only [pure_bind]
+    framed_triple
+  unfold evalGenProg outerLoopGenProg
+  dsimp only [hpD_mk]
+  simp only [pure_bind]
+  refine (hs1.call (c₂ := 2 * (c_tab + 2) * d) subset_rfl fun rKey t ht _ => ?_).mono
+    (by ring_nf; exact le_rfl) fun _ _ => id
+  subst t
+  exact ((hout rKey).call (c₂ := 0) subset_rfl fun _ t ht _ => by
+    subst t; exact Memory.FramedTriple.pure (c := 0) rfl).mono (by omega) fun _ _ => id
+
+/-- Memory history admissibility (`ValidHistory`) for `evalGenProg` requiring only
+`hp = mkHashParams w w₀ R c_tab d b_char M_out`, `0 < w`, `s_val < 2 ^ b_char`, and
+`base + space w c_tab d b_char M_out ≤ s.frontier`. -/
+theorem validHistory_evalGenProg {w w₀ R c_tab d b_char M_out base s_val u_val : ℕ}
+    {hp : HashParams} {s : Memory.State}
+    (hhp : hp = mkHashParams w w₀ R c_tab d b_char M_out)
+    (hw : 0 < w) (hs_lt : s_val < 2 ^ b_char)
+    (hfr : base + space w c_tab d b_char M_out ≤ s.frontier) :
+    (Memory.spec w).ValidHistory s
+      ((Memory.spec w).clientHistory s (evalGenProg (hp, ((base, s_val), u_val)))) :=
+  (framedTriple_evalGenProg hhp hw hs_lt hfr).validHistory
+
+end Cslib.DataStructure.HashFamily.WordRAM.BitPackedDoubleTabulation
+
+end

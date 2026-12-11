@@ -49,7 +49,7 @@ set_option linter.hashCommand false
   intervalTestCount 2 (2 ^ 512) (2 ^ 1024))
 
 example : ComputableInPolyTime CardinalityInterval.formula CardinalityInterval.encInput
-    (encList (encList (encPair encNat encBool))) := CardinalityInterval.formula_polytime
+    (encList (encList (encProd encNat encBool))) := CardinalityInterval.formula_polytime
 
 example (n lo hi : ℕ) : (CardinalityInterval.circuit n lo hi).size ≤ 952 * (n + 1) :=
   CardinalityInterval.size_circuit n lo hi

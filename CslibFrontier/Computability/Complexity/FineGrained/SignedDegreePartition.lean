@@ -33,7 +33,7 @@ open Turing.MultiTapeTM Cslib.GenericRAM Cslib.Complexity
 abbrev Input := IndependentDomination.Input × List (ℤ × ℤ)
 /-- Graph framed before the framed list of signed binary lower/upper pairs. -/
 abbrev encInput : Input ↪ List Bool :=
-  encPair IndependentDomination.encInput SignedClassBounds.encInput
+  encProd IndependentDomination.encInput SignedClassBounds.encInput
 /-- Actual original graph and normalized interval list, without relabeling or unary expansion. -/
 @[expose] def normalize (x : Input) : Bounded.BinaryFrontend.Input :=
   (x.1, SignedClassBounds.normalize x.2)
@@ -73,7 +73,7 @@ theorem exists_count_sharp_certificate (q D : ℕ) (hD : 1 ≤ D)
   let pre := NativeCertificate.ofPolyTime normalize_polytime
   have hp := NativeCertificate.ofPolyTime_isPolynomial normalize_polytime
   let cs := cp.comp pre
-  have hcsS := SparseCNFLeafCounter.polyBounded_comp_space cp pre
+  have hcsS := NativeCertificate.polyBounded_comp_space cp pre
     (PolyBounded.of_forall_le C e hs) hp.2
   let W (x : Input) := pre.time x +
     C * ((Bounded.BinaryFrontend.encInput (normalize x)).length + 1) ^ e + cs.space x

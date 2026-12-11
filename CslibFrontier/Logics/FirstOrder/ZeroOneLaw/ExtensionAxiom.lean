@@ -7,12 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.ModelTheory.Graph
 public import CslibFrontier.Logics.FirstOrder.Basic
-public import Mathlib.ModelTheory.Graph
 public import Mathlib.ModelTheory.PartialEquiv
 public import Mathlib.ModelTheory.Satisfiability
+import CslibFrontier.Logics.FirstOrder.ZeroOneLaw.Relational.ExtensionAxiom
 import Mathlib.ModelTheory.FinitelyGenerated
-import Mathlib.Tactic.FinCases
 
 /-!
 # Extension axioms and the theory of the random graph
@@ -65,19 +65,6 @@ open FirstOrder Language Structure BoundedFormula Cardinal
 
 namespace Cslib.Logic.FO.graph
 
-/-- The graph language has no nullary relation symbols. Mathlib has the analogous instance for
-`Language.order` in `Mathlib/ModelTheory/Order.lean` but not this one, so this instance is an
-upstream candidate for `Mathlib/ModelTheory/Graph.lean`. -/
-instance isEmpty_relations_zero : IsEmpty (Language.graph.Relations 0) :=
-  ⟨fun r => nomatch r⟩
-
-/-- The graph language has finitely many relation symbols, so Fagin's 0-1 law for finite
-relational vocabularies (`CslibFrontier.Logics.FirstOrder.ZeroOneLaw.Relational`) applies to it. An
-upstream candidate for `Mathlib/ModelTheory/Graph.lean`. -/
-instance finite_relations : Finite (Σ l, Language.graph.Relations l) :=
-  Finite.of_surjective (fun _ : Unit => (⟨2, .adj⟩ : Σ l, Language.graph.Relations l))
-    (fun ⟨_, r⟩ => by cases r; exact ⟨(), rfl⟩)
-
 variable {M : Type*} [Language.graph.Structure M]
 
 /-- `z` witnesses the extension of the tuple `x` by the adjacency pattern `s`: it differs from
@@ -96,7 +83,7 @@ def HasExtension (M : Type*) [Language.graph.Structure M] (k : ℕ) (s : Fin k �
 witnesses the extension by `s`. -/
 private noncomputable def extensionBody {k : ℕ} (s : Fin k → Bool) :
     Language.graph.Formula (Fin k) :=
-  (Formula.iInf fun p : {p : Fin k × Fin k // p.1 ≠ p.2} => ∼(varEq p.1.1 p.1.2)) ⟹
+  (Formula.iInf fun p : {p : Fin k × Fin k // p.1 ≠ p.2} => ∼(varEq p.val.1 p.val.2)) ⟹
     Formula.iExs (Fin 1)
       (Formula.iInf fun i : Fin k =>
         ∼(varEq (Sum.inr 0) (Sum.inl i)) ⊓
@@ -117,7 +104,7 @@ theorem realize_extensionAxiom {k : ℕ} (s : Fin k → Bool) :
     realize_varEq, Formula.realize_iExs, Formula.realize_inf]
   constructor
   · intro h hx
-    obtain ⟨z, hz⟩ := h fun p hp => p.2 (hx hp)
+    obtain ⟨z, hz⟩ := h fun p hp => p.property (hx hp)
     refine ⟨z 0, fun i => (hz i).1, fun i => ?_⟩
     have := (hz i).2
     cases hs : s i <;> simp only [hs, Bool.false_eq_true, iff_false, ↓reduceIte,
@@ -180,35 +167,16 @@ private theorem relMap_adj_symm [M ⊨ Theory.simpleGraph] {a b : M} (h : RelMap
     RelMap adj ![b, a] :=
   (Theory.simpleGraph_model_iff.1 ‹_›).2.symm a b h
 
-/-- An injective map preserving and reflecting adjacency is an embedding. -/
-private def embeddingOfAdj {N : Type*} [Language.graph.Structure N] (f : M → N)
-    (hf : Function.Injective f) (hadj : ∀ a b, RelMap adj ![f a, f b] ↔ RelMap adj ![a, b]) :
-    M ↪[Language.graph] N where
-  toFun := f
-  inj' := hf
-  map_fun' := fun g => isEmptyElim g
-  map_rel' := fun {n} r x => by
-    match n, r with
-    | 2, .adj =>
-      have hx : x = ![x 0, x 1] := by
-        funext i; fin_cases i <;> rfl
-      have hfx : f ∘ x = ![f (x 0), f (x 1)] := by
-        funext i; fin_cases i <;> rfl
-      rw [hfx, hx]
-      exact hadj (x 0) (x 1)
-
 private theorem substructure_relMap_adj {S : Language.graph.Substructure M} (a b : S) :
     RelMap adj ![a, b] ↔ RelMap adj ![(a : M), (b : M)] := by
   change RelMap adj (Subtype.val ∘ ![a, b]) ↔ _
-  refine iff_of_eq (congrArg _ ?_)
-  funext i; fin_cases i <;> rfl
+  exact iff_of_eq (congrArg _ (funext (Fin.forall_fin_two.2 ⟨rfl, rfl⟩)))
 
 private theorem embedding_relMap_adj {N P : Type*} [Language.graph.Structure N]
     [Language.graph.Structure P] (f : P ↪[Language.graph] N) (a b : P) :
     RelMap adj ![f a, f b] ↔ RelMap adj ![a, b] := by
-  rw [← f.map_rel adj ![a, b] ]
-  refine iff_of_eq (congrArg _ ?_)
-  funext i; fin_cases i <;> rfl
+  convert f.map_rel adj ![a, b] using 2
+  exact funext (Fin.forall_fin_two.2 ⟨rfl, rfl⟩)
 
 /-- **Forth step.** If `N` is a simple graph with every extension property, then every embedding
 of a finitely generated (that is, finite) substructure of a simple graph `M` into `N` extends to
@@ -219,11 +187,6 @@ theorem isExtensionPair_of_hasExtension {N : Type*} [Language.graph.Structure N]
   classical
   rw [isExtensionPair_iff_exists_embedding_closure_singleton_sup]
   intro S S_fg f m
-  have hU : ∀ u : M, u ∈ (Substructure.closure Language.graph {m} ⊔ S) ↔ u = m ∨ u ∈ S := by
-    intro u
-    rw [← Substructure.closure_eq S, ← Substructure.closure_union,
-      Substructure.mem_closure_iff_of_isRelational, Substructure.closure_eq]
-    simp only [Set.mem_union, Set.mem_singleton_iff, SetLike.mem_coe]
   have : Finite S := Substructure.fg_iff_finite.1 S_fg
   have := Fintype.ofFinite S
   -- Enumerate the finite domain `S` and ask for a witness of the adjacency pattern of `m`.
@@ -233,47 +196,31 @@ theorem isExtensionPair_of_hasExtension {N : Type*} [Language.graph.Structure N]
   let s : Fin (Fintype.card S) → Bool := fun i => decide (RelMap adj ![m, ((e i : S) : M)])
   obtain ⟨z, hzne, hzadj⟩ := hN _ s x hx
   have hzf : ∀ a : S, f a ≠ z := fun a h => hzne (e.symm a) (by simp [x, ← h])
-  have hzadj' : ∀ a : S, RelMap adj ![z, f a] ↔ RelMap adj ![m, (a : M)] := by
-    intro a
-    have := hzadj (e.symm a)
-    simpa [x, s] using this
-  -- Send `m` to `z` and every element of `S` to its image under `f`.
-  let g : (Substructure.closure Language.graph {m} ⊔ S : Language.graph.Substructure M) → N :=
-    fun u => if h : (u : M) ∈ S then f ⟨u, h⟩ else z
-  have hg_of_mem : ∀ u : (Substructure.closure Language.graph {m} ⊔ S :
-      Language.graph.Substructure M), ∀ h : (u : M) ∈ S, g u = f ⟨u, h⟩ :=
-    fun u h => dite_eq_left h
-  have hg_of_not_mem : ∀ u : (Substructure.closure Language.graph {m} ⊔ S :
-      Language.graph.Substructure M), (u : M) ∉ S → g u = z := fun u h => dite_eq_right h
-  have hm_of_not_mem : ∀ u : (Substructure.closure Language.graph {m} ⊔ S :
-      Language.graph.Substructure M), (u : M) ∉ S → (u : M) = m := fun u h =>
-    ((hU u).1 u.2).resolve_right h
-  refine ⟨embeddingOfAdj g ?_ ?_, ?_⟩
-  · intro u v huv
-    apply Subtype.ext
-    by_cases hu : (u : M) ∈ S <;> by_cases hv : (v : M) ∈ S
-    · rw [hg_of_mem u hu, hg_of_mem v hv] at huv
-      exact Subtype.mk.inj (f.injective huv)
-    · rw [hg_of_mem u hu, hg_of_not_mem v hv] at huv
-      exact absurd huv (hzf _)
-    · rw [hg_of_not_mem u hu, hg_of_mem v hv] at huv
-      exact absurd huv.symm (hzf _)
-    · rw [hm_of_not_mem u hu, hm_of_not_mem v hv]
-  · intro u v
-    rw [substructure_relMap_adj]
-    by_cases hu : (u : M) ∈ S <;> by_cases hv : (v : M) ∈ S
-    · rw [hg_of_mem u hu, hg_of_mem v hv, embedding_relMap_adj, substructure_relMap_adj]
-    · rw [hg_of_mem u hu, hg_of_not_mem v hv, hm_of_not_mem v hv]
-      exact ⟨fun h => relMap_adj_symm ((hzadj' _).1 (relMap_adj_symm h)),
-        fun h => relMap_adj_symm ((hzadj' ⟨u, hu⟩).2 (relMap_adj_symm h))⟩
-    · rw [hg_of_not_mem u hu, hg_of_mem v hv, hm_of_not_mem u hu]
-      exact hzadj' _
-    · rw [hg_of_not_mem u hu, hg_of_not_mem v hv, hm_of_not_mem u hu, hm_of_not_mem v hv]
-      exact iff_of_false (relMap_adj_irrefl z) (relMap_adj_irrefl m)
-  · ext a
-    simp only [Embedding.comp_apply, Substructure.coe_inclusion]
-    change f a = g _
-    rw [hg_of_mem _ a.2]
+  have hzadj' : ∀ a : S, RelMap adj ![z, f a] ↔ RelMap adj ![m, (a : M)] := fun a => by
+    simpa [x, s] using hzadj (e.symm a)
+  refine Relational.exists_embedding_closure_singleton_sup_of_map_rel S f m z hzf
+    fun {l} R t hm_of_not_mem => ?_
+  cases R
+  have h1 : RelMap (L := Language.graph) adj
+      (fun j => if h : ((t j : _) : M) ∈ S then f ⟨t j, h⟩ else z) =
+      RelMap (L := Language.graph) adj
+        ![if h : ((t 0 : _) : M) ∈ S then f ⟨t 0, h⟩ else z,
+          if h : ((t 1 : _) : M) ∈ S then f ⟨t 1, h⟩ else z] :=
+    congrArg _ (funext (Fin.forall_fin_two.2 ⟨rfl, rfl⟩))
+  have h2 : RelMap (L := Language.graph) adj (fun j => ((t j : _) : M)) =
+      RelMap (L := Language.graph) adj ![((t 0 : _) : M), ((t 1 : _) : M)] :=
+    congrArg _ (funext (Fin.forall_fin_two.2 ⟨rfl, rfl⟩))
+  refine (iff_of_eq h1).trans (Iff.trans ?_ (iff_of_eq h2).symm)
+  by_cases hu : ((t 0 : _) : M) ∈ S <;> by_cases hv : ((t 1 : _) : M) ∈ S <;>
+    simp only [hu, hv, ↓reduceDIte]
+  · rw [embedding_relMap_adj, substructure_relMap_adj]
+  · rw [hm_of_not_mem (t 1) hv]
+    exact ⟨fun h => relMap_adj_symm ((hzadj' _).1 (relMap_adj_symm h)),
+      fun h => relMap_adj_symm ((hzadj' ⟨t 0, hu⟩).2 (relMap_adj_symm h))⟩
+  · rw [hm_of_not_mem (t 0) hu]
+    exact hzadj' _
+  · rw [hm_of_not_mem (t 0) hu, hm_of_not_mem (t 1) hv]
+    exact iff_of_false (relMap_adj_irrefl z) (relMap_adj_irrefl m)
 
 /-- The theory of the random graph is `ℵ₀`-categorical: any two countable models are isomorphic,
 by a back-and-forth argument [Libkin2004, Chapter 12]. -/

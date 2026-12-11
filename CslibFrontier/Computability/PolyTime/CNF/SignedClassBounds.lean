@@ -35,11 +35,11 @@ namespace Cslib.Logic.PL.SignedClassBounds
 open Turing.MultiTapeTM
 
 /-- A signed binary lower/upper pair, with the lower integer framed. -/
-abbrev encInterval : (ℤ × ℤ) ↪ List Bool := encPair encIntBin encIntBin
+abbrev encInterval : (ℤ × ℤ) ↪ List Bool := encProd encIntBin encIntBin
 /-- Original ordered list of signed binary class-bound pairs. -/
 abbrev encInput : List (ℤ × ℤ) ↪ List Bool := encList encInterval
 /-- Ordered list of natural binary lower/upper pairs, each pair and list element framed. -/
-abbrev encOutput : List (ℕ × ℕ) ↪ List Bool := encList (encPair encNat encNat)
+abbrev encOutput : List (ℕ × ℕ) ↪ List Bool := encList (encProd encNat encNat)
 /-- Normalize one actual signed interval without assuming either bound is nonnegative. -/
 @[expose] def pair (p : ℤ × ℤ) : ℕ × ℕ :=
   (IndependentDominationInterval.Signed.lowerNat p.1 p.2,
@@ -48,7 +48,7 @@ abbrev encOutput : List (ℕ × ℕ) ↪ List Bool := encList (encPair encNat en
 @[expose] def normalize (xs : List (ℤ × ℤ)) : List (ℕ × ℕ) := xs.map pair
 
 /-- Reuse the actual scalar signed normalizer, including its sign tests and binary conversions. -/
-theorem pair_polytime : ComputableInPolyTime pair encInterval (encPair encNat encNat) := by
+theorem pair_polytime : ComputableInPolyTime pair encInterval (encProd encNat encNat) := by
   have hprep : ComputableInPolyTime
       (fun p : ℤ × ℤ => ((0, []), p.1, p.2)) encInterval
       IndependentDominationInterval.Signed.encInput := by

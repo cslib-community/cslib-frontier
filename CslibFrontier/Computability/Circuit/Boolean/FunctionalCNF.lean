@@ -56,7 +56,7 @@ abbrev Input := ℕ × Code × List Bool
 @[expose] def wanted : Input → List Bool | (_, _, bs) => bs
 /-- Unary declaration, binary gate/output references and framed output bits. -/
 @[expose] def encInput : Input ↪ List Bool :=
-  encPair encUnary (encPair encCode (encList encBool))
+  encProd encUnary (encProd encCode (encList encBool))
 
 /-- Three actual clauses for one gate, preserving the reviewed Tseitin ordering. -/
 @[expose] def gate (op : Op) (w a b : ℕ) : CNF ℕ :=
@@ -102,18 +102,18 @@ theorem write_eq (x : Input) : write x =
 
 private theorem gate_polytime : ComputableInPolyTime
     (fun p : Op × ℕ × ℕ × ℕ => let (op, w, a, b) := p; gate op w a b)
-    (encPair encOp (encPair encNat (encPair encNat encNat)))
-    (encList (encList (encPair encNat encBool))) := by
+    (encProd encOp (encProd encNat (encProd encNat encNat)))
+    (encList (encList (encProd encNat encBool))) := by
   unfold gate unitClause
   have hrep (v : Bool) : ComputableInPolyTime
       (fun p : Op × ℕ × ℕ × ℕ => List.replicate 3 [(p.2.1, v), (p.2.1, v), (p.2.1, v)])
-      (encPair encOp (encPair encNat (encPair encNat encNat)))
-      (encList (encList (encPair encNat encBool))) := by fun_prop
+      (encProd encOp (encProd encNat (encProd encNat encNat)))
+      (encList (encList (encProd encNat encBool))) := by fun_prop
   fun_prop
 
 /-- Every binary gate, index lookup and literal write has a polynomial-time machine certificate. -/
 @[fun_prop] theorem write_polytime : ComputableInPolyTime write encInput
-    (encList (encList (encPair encNat encBool))) := by
+    (encList (encList (encProd encNat encBool))) := by
   have hn : ComputableInPolyTime inputs encInput encUnary := by unfold inputs encInput; fun_prop
   have hg : ComputableInPolyTime gates encInput (encList encGate) := by
     unfold gates encInput encCode Circuit.encCode; fun_prop
@@ -122,12 +122,12 @@ private theorem gate_polytime : ComputableInPolyTime
   have hw : ComputableInPolyTime wanted encInput (encList encBool) := by
     unfold wanted encInput; fun_prop
   have hu : ComputableInPolyTime
-      (fun p : ℕ × Bool => unitClause p) (encPair encNat encBool)
-      (encList (encPair encNat encBool)) := by unfold unitClause; fun_prop
+      (fun p : ℕ × Bool => unitClause p) (encProd encNat encBool)
+      (encList (encProd encNat encBool)) := by unfold unitClause; fun_prop
   have hz := (ComputableInPolyTime.zip encNat encBool).comp (ho.prod hw)
   have hout := hu.map.comp hz
   have hl := (ComputableInPolyTime.length_list encGate).comp hg
-  let ei := encPair encInput encUnary
+  let ei := encProd encInput encUnary
   have hp := ComputableInPolyTime.fst encInput encUnary
   have hj := ComputableInPolyTime.snd encInput encUnary
   have hget := ComputableInPolyTime.listGetDWithInput (hg.comp hp) hj (.const false, [])

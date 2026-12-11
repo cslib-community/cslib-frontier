@@ -11,10 +11,10 @@ public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Diamon
 public import CslibFrontier.Computability.Complexity.Problems.ThreeSAT
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Complexity.Reduction.Guard
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
+import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Directed Hamiltonian paths and cycles are NP-hard
@@ -84,7 +84,7 @@ namespace SAT
 clause `j` across slot `j` of the row of the first occurrence of its variable, left to right when
 `l` is positive. -/
 def diamondDetours (φ : CNF ℕ) : List Diamond.Detour :=
-  φ.zipIdx.flatMap fun c => c.1.map fun l => (c.2, φ.vars.idxOf l.1, c.2, l.2)
+  φ.zipIdx.flatMap fun c => c.1.map fun l => ⟨c.2, φ.vars.idxOf l.1, c.2, l.2⟩
 
 /-- The diamond graph of `φ` (`Cslib.Complexity.Diamond.graph`): a diamond for each variable
 occurrence, in order of occurrence, a slot for each clause in every row, and the detours of the
@@ -94,8 +94,8 @@ def diamondGraph (φ : CNF ℕ) : Graph :=
 
 /-- The reduction from `SAT` to `DirHamPath` [Sipser, Theorem 7.46][Sipser2013]: the diamond
 graph of `φ`, from the top of the first diamond to the bottom of the last. -/
-def toDirHamPath (φ : CNF ℕ) : Graph × ℕ × ℕ :=
-  (diamondGraph φ, Diamond.topNode 0, Diamond.topNode φ.vars.length)
+def toDirHamPath (φ : CNF ℕ) : PathInstance :=
+  ⟨diamondGraph φ, Diamond.topNode 0, Diamond.topNode φ.vars.length⟩
 
 /-- The reduction from `SAT` to `DirHamCycle`: the diamond graph of `φ` with an arc from the
 bottom of the last diamond back to the top of the first. -/
@@ -104,8 +104,8 @@ def toDirHamCycle (φ : CNF ℕ) : Graph :=
 
 /-- The diamond graph of `φ` as a diamond graph with a slot for each clause in every row. -/
 theorem toDirHamPath_eq (φ : CNF ℕ) : toDirHamPath φ =
-    (Diamond.graph φ.vars.length (fun _ => φ.length) φ.length (diamondDetours φ),
-      Diamond.topNode 0, Diamond.topNode φ.vars.length) := rfl
+    ⟨Diamond.graph φ.vars.length (fun _ => φ.length) φ.length (diamondDetours φ),
+      Diamond.topNode 0, Diamond.topNode φ.vars.length⟩ := rfl
 
 /-! ### Correctness -/
 
@@ -115,7 +115,7 @@ private theorem fst_mem_vars {φ : CNF ℕ} {j : ℕ} {l : Literal ℕ} (hj : j 
 
 private theorem mem_diamondDetours {φ : CNF ℕ} {d : Diamond.Detour} :
     d ∈ diamondDetours φ ↔ ∃ (j : ℕ) (hj : j < φ.length), ∃ l ∈ φ[j],
-      d = (j, φ.vars.idxOf l.1, j, l.2) := by
+      d = ⟨j, φ.vars.idxOf l.1, j, l.2⟩ := by
   simp only [diamondDetours, List.mem_flatMap, List.mem_map]
   constructor
   · rintro ⟨⟨c, j⟩, hc, l, hl, rfl⟩
@@ -157,12 +157,8 @@ theorem satisfiable_diamondDetours_iff (φ : CNF ℕ) :
     refine ⟨fun i => σ (φ.vars.getD i 0), fun j hj => ?_⟩
     obtain ⟨l, hl, hσl⟩ := (Clause.eval_eq_true_iff _ _).1
       ((CNF.eval_eq_true_iff _ _).1 hσ φ[j] (List.getElem_mem hj))
-    have hlt := List.idxOf_lt_length_iff.2 (fst_mem_vars hj hl)
     refine ⟨_, mem_diamondDetours.2 ⟨j, hj, l, hl, rfl⟩, rfl, ?_⟩
-    simp only
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt, Option.getD_some,
-      List.getElem_idxOf hlt]
-    exact hσl
+    simpa only [List.getD_idxOf (fst_mem_vars hj hl)] using hσl
 
 /-- **Correctness of the diamond construction.** A formula is satisfiable exactly when its
 diamond graph has a Hamiltonian path from the top of the first diamond to the bottom of the last.
@@ -186,29 +182,21 @@ namespace SAT
 /-- The detours of the diamond graph are computable in polynomial time. -/
 private theorem computableInPolyTime_diamondDetours :
     ComputableInPolyTime diamondDetours encCNF (encList Diamond.encDetour) := by
-  have hvars := computableInPolyTime_vars
-  unfold diamondDetours encCNF
-  fun_prop
+  fun_prop [diamondDetours]
 
 /-- The diamond graph is computable in polynomial time: node labels are computed in unary from
 diamond, row, clause and first-occurrence indices, then converted to binary. -/
 @[fun_prop]
 theorem computableInPolyTime_diamondGraph :
     ComputableInPolyTime diamondGraph encCNF encGraph :=
-  Diamond.computableInPolyTime_graph
-    ((length_list encNat).comp computableInPolyTime_vars)
-    ((length_list _).comp (fst _ _)) (length_list _)
+  Diamond.computableInPolyTime_graph (by polytime) (by polytime) (by polytime)
     computableInPolyTime_diamondDetours
 
 /-- The reduction `toDirHamPath` is computable in polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_toDirHamPath :
     ComputableInPolyTime toDirHamPath encCNF encPathInstance := by
-  have hvars := computableInPolyTime_vars
-  have hlen : ComputableInPolyTime (fun φ : CNF ℕ => φ.vars.length) encCNF encUnary :=
-    (length_list encNat).comp hvars
-  unfold toDirHamPath
-  fun_prop
+  fun_prop [toDirHamPath]
 
 /-- **Correctness of the cycle construction.** A formula is satisfiable exactly when its closed
 diamond graph has a Hamiltonian cycle. -/
@@ -220,9 +208,7 @@ theorem toDirHamCycle_mem_iff (φ : CNF ℕ) : toDirHamCycle φ ∈ DirHamCycle 
 @[fun_prop]
 theorem computableInPolyTime_toDirHamCycle :
     ComputableInPolyTime toDirHamCycle encCNF encGraph :=
-  Diamond.computableInPolyTime_cycleGraph
-    ((length_list encNat).comp computableInPolyTime_vars)
-    ((length_list _).comp (fst _ _)) (length_list _)
+  Diamond.computableInPolyTime_cycleGraph (by polytime) (by polytime) (by polytime)
     computableInPolyTime_diamondDetours
 
 end SAT
@@ -237,18 +223,11 @@ theorem polyTimeReducible_SAT_DirHamPath :
 three literals is mapped to the diamond graph of the empty clause, which has no Hamiltonian
 path. -/
 theorem polyTimeReducible_ThreeSAT_DirHamPath :
-    PolyTimeReducible encCNF encPathInstance ThreeSAT DirHamPath := by
-  refine ⟨fun φ => if φ.all (fun c => decide (c.length ≤ 3)) then SAT.toDirHamPath φ
-    else SAT.toDirHamPath [[]], by fun_prop, fun φ => ?_⟩
-  simp only [ThreeSAT, Set.mem_ofPred_eq]
-  split_ifs with h
-  · rw [SAT.toDirHamPath_mem_iff, mem_SAT]
-    simp only [List.all_eq_true, decide_eq_true_eq] at h
-    exact ⟨fun h' => h'.2, fun h' => ⟨h, h'⟩⟩
-  · rw [SAT.toDirHamPath_mem_iff, mem_SAT]
-    simp only [List.all_eq_true, decide_eq_true_eq] at h
-    refine ⟨fun h' => (h h'.1).elim, fun ⟨σ, hσ⟩ => ?_⟩
-    simp at hσ
+    PolyTimeReducible encCNF encPathInstance ThreeSAT DirHamPath :=
+  .of_guard (g := fun φ => φ.all fun c => decide (c.length ≤ 3)) (SAT.toDirHamPath [[]])
+    (by fun_prop) SAT.computableInPolyTime_toDirHamPath
+    (by simp [SAT.toDirHamPath_mem_iff, mem_SAT, CNF.Satisfiable, CNF.eval, Clause.eval])
+    fun φ => by simp [ThreeSAT, SAT.toDirHamPath_mem_iff, mem_SAT]
 
 /-- `DirHamPath` is `NP`-hard. -/
 theorem DirHamPath_npHard : NPHard encPathInstance DirHamPath :=

@@ -10,10 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.Principles
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.Polynomial.BigOperators
 import Mathlib.Data.List.GetD
 
@@ -43,7 +40,7 @@ combinatorial principle that witnesses totality on the hypercube `{0, 1} ^ (n a)
 Each class is defined via *uniform polynomial-time families* on the instance type `α`: the vertex
 bit-length `n : α → ℕ` is computable in polynomial time in unary (`encUnary`), and the
 neighbor, successor, predecessor or cost maps are computable in polynomial time on pairs
-`encPair enc encBits` (with costs in binary `encNat`), in the sense of
+`encProd enc encBits` (with costs in binary `encNat`), in the sense of
 `Turing.MultiTapeTM.ComputableInPolyTime`. By pulling a family back along the instance map of a
 search reduction, each class is closed under `SearchReducible` across arbitrary encoded instance
   types
@@ -63,9 +60,9 @@ local search, the numerical cost values through fixed-width binary words with le
 ## Main definitions
 
 * `Cslib.Complexity.PLS`, `Cslib.Complexity.PPP`, `Cslib.Complexity.PPAD`, `Cslib.Complexity.PPA`.
-* `Cslib.Complexity.padBits`, `Cslib.Complexity.evalCircuitOutputs`,
-  `Cslib.Complexity.evalCircuitCode`: circuit-code evaluation normalized to `n`-bit strings.
-* `Cslib.Complexity.CircuitCode`, `Cslib.Complexity.encPigeon`, `Cslib.Complexity.encLocalOpt`,
+* `Cslib.Complexity.padBits`, `Cslib.Complexity.evalCircuitCode`: shared circuit-code evaluation
+  normalized to `n`-bit strings.
+* `Cslib.Complexity.encPigeon`, `Cslib.Complexity.encLocalOpt`,
   `Cslib.Complexity.encEndOfLine`, `Cslib.Complexity.encLeaf`.
 * `Cslib.Complexity.LocalOpt`, `Cslib.Complexity.Pigeon`, `Cslib.Complexity.EndOfLine`,
   `Cslib.Complexity.Leaf`: the canonical circuit-presented total search problems.
@@ -74,8 +71,9 @@ local search, the numerical cost values through fixed-width binary words with le
 
 * `Cslib.Complexity.PLS_subset_TFNP`, `Cslib.Complexity.PPP_subset_TFNP`,
   `Cslib.Complexity.PPAD_subset_TFNP`, `Cslib.Complexity.PPA_subset_TFNP`.
-* `Cslib.Complexity.PPAD_subset_PPP`, `Cslib.Complexity.PPAD_subset_PPA`: `PPAD` is contained in
-  both `PPP` and `PPA` [Papadimitriou1994PPAD], [BeameEtAl1998].
+* `Cslib.Complexity.PPAD_subset_PPA`: `PPAD` is contained in `PPA` [Papadimitriou1994PPAD].
+  The inclusion `PPAD ⊆ PPP` is derived through `PPADS` in
+  `CslibFrontier/Computability/Complexity/Classes/TFNP/Subclasses/PPADS.lean`.
 * `Cslib.Complexity.LocalOpt_mem_PLS`, `Cslib.Complexity.Pigeon_mem_PPP`,
   `Cslib.Complexity.EndOfLine_mem_PPAD`, `Cslib.Complexity.Leaf_mem_PPA`.
 * `Cslib.Complexity.LocalOpt_mem_TFNP`, `Cslib.Complexity.Pigeon_mem_TFNP`,
@@ -102,16 +100,7 @@ variable {α β : Type}
 
 /-! ### Polynomial-time bit-string and binary-number primitives -/
 
-private theorem cond_pt {encA : α ↪ List Bool} {encB : β ↪ List Bool}
-    {c : α → Bool} {yes no : α → β}
-    (hc : ComputableInPolyTime c encA encBool)
-    (hyes : ComputableInPolyTime yes encA encB)
-    (hno : ComputableInPolyTime no encA encB) :
-    ComputableInPolyTime (fun a => if c a then yes a else no a) encA encB :=
-  hc.ite hyes hno
-
-attribute [local fun_prop] ComputableInPolyTime.bool_and' ComputableInPolyTime.bool_or' cond_pt
-  binary_le'
+attribute [local fun_prop] length_bits
 
 @[fun_prop]
 theorem computableInPolyTime_zeroVertex_comp {encIn : α ↪ List Bool} {n : α → ℕ}
@@ -129,69 +118,65 @@ theorem computableInPolyTime_binaryValue_comp {encIn : α ↪ List Bool} {w : α
 theorem computableInPolyTime_binaryValue_le :
     ComputableInPolyTime
       (fun p : List Bool × List Bool => decide (binaryValue p.1 ≤ binaryValue p.2))
-      (encPair encBits encBits) encBool :=
-  ComputableInPolyTime.binary_le.comp
-    ((ComputableInPolyTime.bitsBinaryValue.comp (.fst encBits encBits)).prod
-      (ComputableInPolyTime.bitsBinaryValue.comp (.snd encBits encBits)))
+      (encProd encBits encBits) encBool := by
+  polytime
 
 /-- A polynomial-time number-valued function `C` on a family of cubes `{0, 1} ^ (n a)` has a
 polynomial-time width: some `m`, computed in unary, bounds the binary length of `C (a, u)` for
 every `u` of length `n a`. -/
 theorem exists_length_bits_le {enc : α ↪ List Bool} {n : α → ℕ} {C : α × List Bool → ℕ}
     (hn : ComputableInPolyTime n enc encUnary)
-    (hC : ComputableInPolyTime C (encPair enc encBits) encNat) :
+    (hC : ComputableInPolyTime C (encProd enc encBits) encNat) :
     ∃ m : α → ℕ, ComputableInPolyTime m enc encUnary ∧
       ∀ a u, u.length = n a → (C (a, u)).bits.length ≤ m a := by
   obtain ⟨c, d, hbound⟩ := hC.polyBounded_length.exists_le
-  refine ⟨fun a => c * (2 * (enc a).length + n a + 2) ^ d, ?_, fun a u hu => ?_⟩
-  · exact unary_mul' (const c) ((unary_pow d).comp
-      (unary_add' (unary_add' (unary_mul' (const 2) (encoding_length enc)) hn) (const 2)))
-  · have hb := hbound (a, u)
-    simp only [encNat_apply, length_encPair, encBits_apply, hu] at hb
-    grind
+  refine ⟨fun a => c * (2 * (enc a).length + n a + 2) ^ d, by polytime, fun a u hu => ?_⟩
+  have hb := hbound (a, u)
+  simp only [encNat_apply, length_encProd, encBits_apply, hu] at hb
+  grind
 
 /-! ### `FNP` and `TFNP` membership of the family relations -/
 
 @[fun_prop]
 theorem computableInPolyTime_hasOut {enc : α ↪ List Bool} {n : α → ℕ}
     {P S : α × List Bool → List Bool} (hn : ComputableInPolyTime n enc encUnary)
-    (hP : ComputableInPolyTime P (encPair enc encBits) encBits)
-    (hS : ComputableInPolyTime S (encPair enc encBits) encBits) :
+    (hP : ComputableInPolyTime P (encProd enc encBits) encBits)
+    (hS : ComputableInPolyTime S (encProd enc encBits) encBits) :
     ComputableInPolyTime (fun x : α × List Bool => hasOut n P S x.1 x.2)
-      (encPair enc encBits) encBool := by
+      (encProd enc encBits) encBool := by
   unfold hasOut
   fun_prop
 
 @[fun_prop]
 theorem computableInPolyTime_hasIn {enc : α ↪ List Bool} {n : α → ℕ}
     {P S : α × List Bool → List Bool} (hn : ComputableInPolyTime n enc encUnary)
-    (hP : ComputableInPolyTime P (encPair enc encBits) encBits)
-    (hS : ComputableInPolyTime S (encPair enc encBits) encBits) :
+    (hP : ComputableInPolyTime P (encProd enc encBits) encBits)
+    (hS : ComputableInPolyTime S (encProd enc encBits) encBits) :
     ComputableInPolyTime (fun x : α × List Bool => hasIn n P S x.1 x.2)
-      (encPair enc encBits) encBool := by
+      (encProd enc encBits) encBool := by
   unfold hasIn
   fun_prop
 
 @[fun_prop]
 theorem computableInPolyTime_undirectedEdge {enc : α ↪ List Bool}
     {N₁ N₂ : α × List Bool → List Bool}
-    (hN₁ : ComputableInPolyTime N₁ (encPair enc encBits) encBits)
-    (hN₂ : ComputableInPolyTime N₂ (encPair enc encBits) encBits)
+    (hN₁ : ComputableInPolyTime N₁ (encProd enc encBits) encBits)
+    (hN₂ : ComputableInPolyTime N₂ (encProd enc encBits) encBits)
     {u v : α × List Bool → List Bool}
-    (hu : ComputableInPolyTime u (encPair enc encBits) encBits)
-    (hv : ComputableInPolyTime v (encPair enc encBits) encBits) :
+    (hu : ComputableInPolyTime u (encProd enc encBits) encBits)
+    (hv : ComputableInPolyTime v (encProd enc encBits) encBits) :
     ComputableInPolyTime (fun x : α × List Bool => undirectedEdge N₁ N₂ x.1 (u x) (v x))
-      (encPair enc encBits) encBool := by
+      (encProd enc encBits) encBool := by
   unfold undirectedEdge
   fun_prop
 
 @[fun_prop]
 theorem computableInPolyTime_hasOddDegree {enc : α ↪ List Bool}
     {N₁ N₂ : α × List Bool → List Bool}
-    (hN₁ : ComputableInPolyTime N₁ (encPair enc encBits) encBits)
-    (hN₂ : ComputableInPolyTime N₂ (encPair enc encBits) encBits) :
+    (hN₁ : ComputableInPolyTime N₁ (encProd enc encBits) encBits)
+    (hN₂ : ComputableInPolyTime N₂ (encProd enc encBits) encBits) :
     ComputableInPolyTime (fun x : α × List Bool => hasOddDegree N₁ N₂ x.1 x.2)
-      (encPair enc encBits) encBool := by
+      (encProd enc encBits) encBool := by
   unfold hasOddDegree
   fun_prop
 
@@ -199,11 +184,11 @@ theorem computableInPolyTime_hasOddDegree {enc : α ↪ List Bool}
 theorem localOptRel_mem_FNP {enc : α ↪ List Bool} {n : α → ℕ}
     {N : α × List Bool → List Bool} {C : α × List Bool → ℕ}
     (hn : ComputableInPolyTime n enc encUnary)
-    (hN : ComputableInPolyTime N (encPair enc encBits) encBits)
-    (hC : ComputableInPolyTime C (encPair enc encBits) encNat) :
+    (hN : ComputableInPolyTime N (encProd enc encBits) encBits)
+    (hC : ComputableInPolyTime C (encProd enc encBits) encNat) :
     localOptRel n N C ∈ FNP enc := by
   obtain ⟨p, hp⟩ := (polyBounded hn).exists_polynomial
-  refine ⟨⟨p, fun a u h => h.1 ▸ hp a⟩,
+  refine mem_FNP.2 ⟨⟨p, fun a u h => h.1 ▸ hp a⟩,
     fun x => decide (x.2.length = n x.1) && decide (C x ≤ C (x.1, N x)), ?_, fun a u => ?_⟩
   · fun_prop
   · simp [localOptRel]
@@ -212,16 +197,15 @@ theorem localOptRel_mem_FNP {enc : α ↪ List Bool} {n : α → ℕ}
 theorem localOptRel_mem_TFNP {enc : α ↪ List Bool} {n : α → ℕ}
     {N : α × List Bool → List Bool} {C : α × List Bool → ℕ}
     (hn : ComputableInPolyTime n enc encUnary)
-    (hN : ComputableInPolyTime N (encPair enc encBits) encBits)
-    (hC : ComputableInPolyTime C (encPair enc encBits) encNat)
-    (hlen : ∀ a u, u.length = n a → (N (a, u)).length = n a) :
-    localOptRel n N C ∈ TFNP enc :=
+    (hN : ComputableInPolyTime N (encProd enc encBits) encBits)
+    (hC : ComputableInPolyTime C (encProd enc encBits) encNat)
+    (hlen : PreservesWidth n N) : localOptRel n N C ∈ TFNP enc :=
   ⟨localOptRel_mem_FNP hn hN hC, isTotalSearch_localOptRel hlen⟩
 
 /-- A polynomial-time pigeonhole family defines an `FNP` relation. -/
 theorem pigeonRel_mem_FNP {enc : α ↪ List Bool} {n : α → ℕ} {F : α × List Bool → List Bool}
     (hn : ComputableInPolyTime n enc encUnary)
-    (hF : ComputableInPolyTime F (encPair enc encBits) encBits) :
+    (hF : ComputableInPolyTime F (encProd enc encBits) encBits) :
     pigeonRel n F ∈ FNP enc := by
   obtain ⟨p, hp⟩ := (polyBounded hn).exists_polynomial
   refine mem_FNP.mpr ⟨⟨2 * p, fun a w h => by
@@ -232,30 +216,25 @@ theorem pigeonRel_mem_FNP {enc : α ↪ List Bool} {n : α → ℕ} {F : α × L
         (decide (x.2.take (n x.1) ≠ x.2.drop (n x.1)) &&
           decide (F (x.1, x.2.take (n x.1)) = F (x.1, x.2.drop (n x.1))))),
     ?_, fun a w => ?_⟩
-  · have h2 : ComputableInPolyTime (fun x : α × List Bool => 2 * n x.1)
-        (encPair enc encBits) encUnary :=
-      unary_mul.comp ((const 2).prod (hn.comp (fst enc encBits)))
-    refine bool_and' (decide_eq' (length_bits.comp (snd enc encBits)) h2) ?_
-    fun_prop
+  · polytime
   · simp [pigeonRel]
 
 /-- A polynomial-time length-preserving pigeonhole family defines a `TFNP` relation. -/
 theorem pigeonRel_mem_TFNP {enc : α ↪ List Bool} {n : α → ℕ} {F : α × List Bool → List Bool}
     (hn : ComputableInPolyTime n enc encUnary)
-    (hF : ComputableInPolyTime F (encPair enc encBits) encBits)
-    (hlen : ∀ a u, u.length = n a → (F (a, u)).length = n a) :
-    pigeonRel n F ∈ TFNP enc :=
+    (hF : ComputableInPolyTime F (encProd enc encBits) encBits)
+    (hlen : PreservesWidth n F) : pigeonRel n F ∈ TFNP enc :=
   ⟨pigeonRel_mem_FNP hn hF, isTotalSearch_pigeonRel hlen⟩
 
 /-- A polynomial-time directed end-of-line family defines an `FNP` relation. -/
 theorem endOfLineRel_mem_FNP {enc : α ↪ List Bool} {n : α → ℕ}
     {P S : α × List Bool → List Bool}
     (hn : ComputableInPolyTime n enc encUnary)
-    (hP : ComputableInPolyTime P (encPair enc encBits) encBits)
-    (hS : ComputableInPolyTime S (encPair enc encBits) encBits) :
+    (hP : ComputableInPolyTime P (encProd enc encBits) encBits)
+    (hS : ComputableInPolyTime S (encProd enc encBits) encBits) :
     endOfLineRel n P S ∈ FNP enc := by
   obtain ⟨p, hp⟩ := (polyBounded hn).exists_polynomial
-  refine ⟨⟨p, fun a u h => h.1 ▸ hp a⟩,
+  refine mem_FNP.2 ⟨⟨p, fun a u h => h.1 ▸ hp a⟩,
     fun x => decide (x.2.length = n x.1) &&
       ((hasIn n P S x.1 x.2 != hasOut n P S x.1 x.2) == decide (x.2 ≠ zeroVertex (n x.1))),
     ?_, fun a u => ?_⟩
@@ -266,21 +245,20 @@ theorem endOfLineRel_mem_FNP {enc : α ↪ List Bool} {n : α → ℕ}
 theorem endOfLineRel_mem_TFNP {enc : α ↪ List Bool} {n : α → ℕ}
     {P S : α × List Bool → List Bool}
     (hn : ComputableInPolyTime n enc encUnary)
-    (hP : ComputableInPolyTime P (encPair enc encBits) encBits)
-    (hS : ComputableInPolyTime S (encPair enc encBits) encBits)
-    (hS_len : ∀ a u, u.length = n a → (S (a, u)).length = n a) :
-    endOfLineRel n P S ∈ TFNP enc :=
+    (hP : ComputableInPolyTime P (encProd enc encBits) encBits)
+    (hS : ComputableInPolyTime S (encProd enc encBits) encBits)
+    (hS_len : PreservesWidth n S) : endOfLineRel n P S ∈ TFNP enc :=
   ⟨endOfLineRel_mem_FNP hn hP hS, isTotalSearch_endOfLineRel hS_len⟩
 
 /-- A polynomial-time undirected parity family defines an `FNP` relation. -/
 theorem leafRel_mem_FNP {enc : α ↪ List Bool} {n : α → ℕ}
     {N₁ N₂ : α × List Bool → List Bool}
     (hn : ComputableInPolyTime n enc encUnary)
-    (hN₁ : ComputableInPolyTime N₁ (encPair enc encBits) encBits)
-    (hN₂ : ComputableInPolyTime N₂ (encPair enc encBits) encBits) :
+    (hN₁ : ComputableInPolyTime N₁ (encProd enc encBits) encBits)
+    (hN₂ : ComputableInPolyTime N₂ (encProd enc encBits) encBits) :
     leafRel n N₁ N₂ ∈ FNP enc := by
   obtain ⟨p, hp⟩ := (polyBounded hn).exists_polynomial
-  refine ⟨⟨p, fun a u h => h.1 ▸ hp a⟩,
+  refine mem_FNP.2 ⟨⟨p, fun a u h => h.1 ▸ hp a⟩,
     fun x => decide (x.2.length = n x.1) &&
       (hasOddDegree N₁ N₂ x.1 x.2 == decide (x.2 ≠ zeroVertex (n x.1))),
     ?_, fun a u => ?_⟩
@@ -291,11 +269,9 @@ theorem leafRel_mem_FNP {enc : α ↪ List Bool} {n : α → ℕ}
 theorem leafRel_mem_TFNP {enc : α ↪ List Bool} {n : α → ℕ}
     {N₁ N₂ : α × List Bool → List Bool}
     (hn : ComputableInPolyTime n enc encUnary)
-    (hN₁ : ComputableInPolyTime N₁ (encPair enc encBits) encBits)
-    (hN₂ : ComputableInPolyTime N₂ (encPair enc encBits) encBits)
-    (hN₁_len : ∀ a u, u.length = n a → (N₁ (a, u)).length = n a)
-    (hN₂_len : ∀ a u, u.length = n a → (N₂ (a, u)).length = n a) :
-    leafRel n N₁ N₂ ∈ TFNP enc :=
+    (hN₁ : ComputableInPolyTime N₁ (encProd enc encBits) encBits)
+    (hN₂ : ComputableInPolyTime N₂ (encProd enc encBits) encBits)
+    (hN₁_len : PreservesWidth n N₁) (hN₂_len : PreservesWidth n N₂) : leafRel n N₁ N₂ ∈ TFNP enc :=
   ⟨leafRel_mem_FNP hn hN₁ hN₂, isTotalSearch_leafRel hN₁_len hN₂_len⟩
 
 /-! ### The subclasses `PLS`, `PPP`, `PPAD` and `PPA` -/
@@ -306,9 +282,9 @@ a local minimum of a uniform polynomial-time local-search family `localOptRel n 
 def PLS (enc : α ↪ List Bool) : Set (α → List Bool → Prop) :=
   {R | R ∈ FNP enc ∧ ∃ (n : α → ℕ) (N : α × List Bool → List Bool) (C : α × List Bool → ℕ),
     ComputableInPolyTime n enc encUnary ∧
-    ComputableInPolyTime N (encPair enc encBits) encBits ∧
-    ComputableInPolyTime C (encPair enc encBits) encNat ∧
-    (∀ a u, u.length = n a → (N (a, u)).length = n a) ∧
+    ComputableInPolyTime N (encProd enc encBits) encBits ∧
+    ComputableInPolyTime C (encProd enc encBits) encNat ∧
+    PreservesWidth n N ∧
     SearchReducible enc enc R (localOptRel n N C)}
 
 /-- **Polynomial Pigeonhole Principle (`PPP`)** [Papadimitriou][Papadimitriou1994PPAD]: `FNP`
@@ -317,8 +293,8 @@ polynomial-time pigeonhole family `pigeonRel n F`. -/
 def PPP (enc : α ↪ List Bool) : Set (α → List Bool → Prop) :=
   {R | R ∈ FNP enc ∧ ∃ (n : α → ℕ) (F : α × List Bool → List Bool),
     ComputableInPolyTime n enc encUnary ∧
-    ComputableInPolyTime F (encPair enc encBits) encBits ∧
-    (∀ a u, u.length = n a → (F (a, u)).length = n a) ∧
+    ComputableInPolyTime F (encProd enc encBits) encBits ∧
+    PreservesWidth n F ∧
     SearchReducible enc enc R (pigeonRel n F)}
 
 /-- **Polynomial Parity Argument on Directed graphs (`PPAD`)**
@@ -327,10 +303,9 @@ end-of-line vertex of a uniform polynomial-time directed path family `endOfLineR
 def PPAD (enc : α ↪ List Bool) : Set (α → List Bool → Prop) :=
   {R | R ∈ FNP enc ∧ ∃ (n : α → ℕ) (P S : α × List Bool → List Bool),
     ComputableInPolyTime n enc encUnary ∧
-    ComputableInPolyTime P (encPair enc encBits) encBits ∧
-    ComputableInPolyTime S (encPair enc encBits) encBits ∧
-    (∀ a u, u.length = n a → (P (a, u)).length = n a) ∧
-    (∀ a u, u.length = n a → (S (a, u)).length = n a) ∧
+    ComputableInPolyTime P (encProd enc encBits) encBits ∧
+    ComputableInPolyTime S (encProd enc encBits) encBits ∧
+    PreservesWidth n P ∧ PreservesWidth n S ∧
     SearchReducible enc enc R (endOfLineRel n P S)}
 
 /-- **Polynomial Parity Argument (`PPA`)** [Papadimitriou][Papadimitriou1994PPAD]: `FNP` search
@@ -339,10 +314,9 @@ graph family `leafRel n N₁ N₂`. -/
 def PPA (enc : α ↪ List Bool) : Set (α → List Bool → Prop) :=
   {R | R ∈ FNP enc ∧ ∃ (n : α → ℕ) (N₁ N₂ : α × List Bool → List Bool),
     ComputableInPolyTime n enc encUnary ∧
-    ComputableInPolyTime N₁ (encPair enc encBits) encBits ∧
-    ComputableInPolyTime N₂ (encPair enc encBits) encBits ∧
-    (∀ a u, u.length = n a → (N₁ (a, u)).length = n a) ∧
-    (∀ a u, u.length = n a → (N₂ (a, u)).length = n a) ∧
+    ComputableInPolyTime N₁ (encProd enc encBits) encBits ∧
+    ComputableInPolyTime N₂ (encProd enc encBits) encBits ∧
+    PreservesWidth n N₁ ∧ PreservesWidth n N₂ ∧
     SearchReducible enc enc R (leafRel n N₁ N₂)}
 
 variable {enc : α ↪ List Bool} {encB : β ↪ List Bool} {R : α → List Bool → Prop}
@@ -351,64 +325,59 @@ variable {enc : α ↪ List Bool} {encB : β ↪ List Bool} {R : α → List Boo
 theorem mem_PLS : R ∈ PLS enc ↔ R ∈ FNP enc ∧
     ∃ (n : α → ℕ) (N : α × List Bool → List Bool) (C : α × List Bool → ℕ),
       ComputableInPolyTime n enc encUnary ∧
-      ComputableInPolyTime N (encPair enc encBits) encBits ∧
-      ComputableInPolyTime C (encPair enc encBits) encNat ∧
-      (∀ a u, u.length = n a → (N (a, u)).length = n a) ∧
+      ComputableInPolyTime N (encProd enc encBits) encBits ∧
+      ComputableInPolyTime C (encProd enc encBits) encNat ∧
+      PreservesWidth n N ∧
       SearchReducible enc enc R (localOptRel n N C) :=
   Iff.rfl
 
 theorem mem_PPP : R ∈ PPP enc ↔ R ∈ FNP enc ∧
     ∃ (n : α → ℕ) (F : α × List Bool → List Bool),
       ComputableInPolyTime n enc encUnary ∧
-      ComputableInPolyTime F (encPair enc encBits) encBits ∧
-      (∀ a u, u.length = n a → (F (a, u)).length = n a) ∧
+      ComputableInPolyTime F (encProd enc encBits) encBits ∧
+      PreservesWidth n F ∧
       SearchReducible enc enc R (pigeonRel n F) :=
   Iff.rfl
 
 theorem mem_PPAD : R ∈ PPAD enc ↔ R ∈ FNP enc ∧
     ∃ (n : α → ℕ) (P S : α × List Bool → List Bool),
       ComputableInPolyTime n enc encUnary ∧
-      ComputableInPolyTime P (encPair enc encBits) encBits ∧
-      ComputableInPolyTime S (encPair enc encBits) encBits ∧
-      (∀ a u, u.length = n a → (P (a, u)).length = n a) ∧
-      (∀ a u, u.length = n a → (S (a, u)).length = n a) ∧
+      ComputableInPolyTime P (encProd enc encBits) encBits ∧
+      ComputableInPolyTime S (encProd enc encBits) encBits ∧
+      PreservesWidth n P ∧ PreservesWidth n S ∧
       SearchReducible enc enc R (endOfLineRel n P S) :=
   Iff.rfl
 
 theorem mem_PPA : R ∈ PPA enc ↔ R ∈ FNP enc ∧
     ∃ (n : α → ℕ) (N₁ N₂ : α × List Bool → List Bool),
       ComputableInPolyTime n enc encUnary ∧
-      ComputableInPolyTime N₁ (encPair enc encBits) encBits ∧
-      ComputableInPolyTime N₂ (encPair enc encBits) encBits ∧
-      (∀ a u, u.length = n a → (N₁ (a, u)).length = n a) ∧
-      (∀ a u, u.length = n a → (N₂ (a, u)).length = n a) ∧
+      ComputableInPolyTime N₁ (encProd enc encBits) encBits ∧
+      ComputableInPolyTime N₂ (encProd enc encBits) encBits ∧
+      PreservesWidth n N₁ ∧ PreservesWidth n N₂ ∧
       SearchReducible enc enc R (leafRel n N₁ N₂) :=
   Iff.rfl
 
 /-- Every uniform polynomial-time local-search family is in `PLS`. -/
 theorem localOptRel_mem_PLS {n : α → ℕ} {N : α × List Bool → List Bool} {C : α × List Bool → ℕ}
     (hn : ComputableInPolyTime n enc encUnary)
-    (hN : ComputableInPolyTime N (encPair enc encBits) encBits)
-    (hC : ComputableInPolyTime C (encPair enc encBits) encNat)
-    (hlen : ∀ a u, u.length = n a → (N (a, u)).length = n a) :
-    localOptRel n N C ∈ PLS enc := by
+    (hN : ComputableInPolyTime N (encProd enc encBits) encBits)
+    (hC : ComputableInPolyTime C (encProd enc encBits) encNat)
+    (hlen : PreservesWidth n N) : localOptRel n N C ∈ PLS enc := by
   exact mem_PLS.mpr ⟨localOptRel_mem_FNP hn hN hC, n, N, C, hn, hN, hC, hlen, .refl _ _⟩
 
 /-- Every uniform polynomial-time pigeonhole family is in `PPP`. -/
 theorem pigeonRel_mem_PPP {n : α → ℕ} {F : α × List Bool → List Bool}
     (hn : ComputableInPolyTime n enc encUnary)
-    (hF : ComputableInPolyTime F (encPair enc encBits) encBits)
-    (hlen : ∀ a u, u.length = n a → (F (a, u)).length = n a) :
-    pigeonRel n F ∈ PPP enc := by
+    (hF : ComputableInPolyTime F (encProd enc encBits) encBits)
+    (hlen : PreservesWidth n F) : pigeonRel n F ∈ PPP enc := by
   exact mem_PPP.mpr ⟨pigeonRel_mem_FNP hn hF, n, F, hn, hF, hlen, .refl _ _⟩
 
 /-- Every uniform polynomial-time directed end-of-line family is in `PPAD`. -/
 theorem endOfLineRel_mem_PPAD {n : α → ℕ} {P S : α × List Bool → List Bool}
     (hn : ComputableInPolyTime n enc encUnary)
-    (hP : ComputableInPolyTime P (encPair enc encBits) encBits)
-    (hS : ComputableInPolyTime S (encPair enc encBits) encBits)
-    (hP_len : ∀ a u, u.length = n a → (P (a, u)).length = n a)
-    (hS_len : ∀ a u, u.length = n a → (S (a, u)).length = n a) :
+    (hP : ComputableInPolyTime P (encProd enc encBits) encBits)
+    (hS : ComputableInPolyTime S (encProd enc encBits) encBits)
+    (hP_len : PreservesWidth n P) (hS_len : PreservesWidth n S) :
     endOfLineRel n P S ∈ PPAD enc := by
   exact mem_PPAD.mpr
     ⟨endOfLineRel_mem_FNP hn hP hS, n, P, S, hn, hP, hS, hP_len, hS_len, .refl _ _⟩
@@ -416,10 +385,9 @@ theorem endOfLineRel_mem_PPAD {n : α → ℕ} {P S : α × List Bool → List B
 /-- Every uniform polynomial-time undirected parity family is in `PPA`. -/
 theorem leafRel_mem_PPA {n : α → ℕ} {N₁ N₂ : α × List Bool → List Bool}
     (hn : ComputableInPolyTime n enc encUnary)
-    (hN₁ : ComputableInPolyTime N₁ (encPair enc encBits) encBits)
-    (hN₂ : ComputableInPolyTime N₂ (encPair enc encBits) encBits)
-    (hN₁_len : ∀ a u, u.length = n a → (N₁ (a, u)).length = n a)
-    (hN₂_len : ∀ a u, u.length = n a → (N₂ (a, u)).length = n a) :
+    (hN₁ : ComputableInPolyTime N₁ (encProd enc encBits) encBits)
+    (hN₂ : ComputableInPolyTime N₂ (encProd enc encBits) encBits)
+    (hN₁_len : PreservesWidth n N₁) (hN₂_len : PreservesWidth n N₂) :
     leafRel n N₁ N₂ ∈ PPA enc := by
   exact mem_PPA.mpr
     ⟨leafRel_mem_FNP hn hN₁ hN₂, n, N₁, N₂, hn, hN₁, hN₂, hN₁_len, hN₂_len, .refl _ _⟩
@@ -429,50 +397,34 @@ theorem leafRel_mem_PPA {n : α → ℕ} {N₁ N₂ : α × List Bool → List B
 /-- `PLS` is closed under polynomial-time search reductions across arbitrary instance types. -/
 theorem SearchReducible.mem_PLS (h : SearchReducible enc encB R T) (hR : R ∈ FNP enc)
     (hT : T ∈ PLS encB) : R ∈ PLS enc := by
-  obtain ⟨-, n, N, C, hn, hN, hC, hlen, hT_red⟩ := Complexity.mem_PLS.mp hT
-  obtain ⟨f, g, hf, hg, -, hsol⟩ := (h.trans hT_red)
-  refine Complexity.mem_PLS.mpr ⟨hR, n ∘ f, fun p => N (f p.1, p.2), fun p => C (f p.1, p.2),
-    hn.comp hf, hN.comp ((hf.comp (.fst enc encBits)).prod (.snd enc encBits)),
-    hC.comp ((hf.comp (.fst enc encBits)).prod (.snd enc encBits)),
-    fun a u hu => hlen (f a) u hu,
-    .of_isTotalSearch (isTotalSearch_localOptRel fun a u hu => hlen (f a) u hu)
-      ComputableInPolyTime.id' hg fun a w hw => hsol a w hw⟩
+  obtain ⟨-, n, N, C, hn, hN, hC, hlen, hT⟩ := Complexity.mem_PLS.mp hT
+  obtain ⟨f, hf, h⟩ := (h.trans hT).exists_reindex
+  exact Complexity.mem_PLS.mpr ⟨hR, n ∘ f, fun p => N (f p.1, p.2), fun p => C (f p.1, p.2),
+    hn.comp hf, by fun_prop, by fun_prop, fun a => hlen (f a), h⟩
 
 /-- `PPP` is closed under polynomial-time search reductions across arbitrary instance types. -/
 theorem SearchReducible.mem_PPP (h : SearchReducible enc encB R T) (hR : R ∈ FNP enc)
     (hT : T ∈ PPP encB) : R ∈ PPP enc := by
-  obtain ⟨-, n, F, hn, hF, hlen, hT_red⟩ := Complexity.mem_PPP.mp hT
-  obtain ⟨f, g, hf, hg, -, hsol⟩ := (h.trans hT_red)
-  refine Complexity.mem_PPP.mpr ⟨hR, n ∘ f, fun p => F (f p.1, p.2),
-    hn.comp hf, hF.comp ((hf.comp (.fst enc encBits)).prod (.snd enc encBits)),
-    fun a u hu => hlen (f a) u hu,
-    .of_isTotalSearch (isTotalSearch_pigeonRel fun a u hu => hlen (f a) u hu)
-      ComputableInPolyTime.id' hg fun a w hw => hsol a w hw⟩
+  obtain ⟨-, n, F, hn, hF, hlen, hT⟩ := Complexity.mem_PPP.mp hT
+  obtain ⟨f, hf, h⟩ := (h.trans hT).exists_reindex
+  exact Complexity.mem_PPP.mpr ⟨hR, n ∘ f, fun p => F (f p.1, p.2), hn.comp hf, by fun_prop,
+    fun a => hlen (f a), h⟩
 
 /-- `PPAD` is closed under polynomial-time search reductions across arbitrary instance types. -/
 theorem SearchReducible.mem_PPAD (h : SearchReducible enc encB R T) (hR : R ∈ FNP enc)
     (hT : T ∈ PPAD encB) : R ∈ PPAD enc := by
-  obtain ⟨-, n, P, S, hn, hP, hS, hP_len, hS_len, hT_red⟩ := Complexity.mem_PPAD.mp hT
-  obtain ⟨f, g, hf, hg, -, hsol⟩ := (h.trans hT_red)
-  refine Complexity.mem_PPAD.mpr ⟨hR, n ∘ f, fun p => P (f p.1, p.2), fun p => S (f p.1, p.2),
-    hn.comp hf, hP.comp ((hf.comp (.fst enc encBits)).prod (.snd enc encBits)),
-    hS.comp ((hf.comp (.fst enc encBits)).prod (.snd enc encBits)),
-    fun a u hu => hP_len (f a) u hu, fun a u hu => hS_len (f a) u hu,
-    .of_isTotalSearch (isTotalSearch_endOfLineRel fun a u hu => hS_len (f a) u hu)
-      ComputableInPolyTime.id' hg fun a w hw => hsol a w hw⟩
+  obtain ⟨-, n, P, S, hn, hP, hS, hP_len, hS_len, hT⟩ := Complexity.mem_PPAD.mp hT
+  obtain ⟨f, hf, h⟩ := (h.trans hT).exists_reindex
+  exact Complexity.mem_PPAD.mpr ⟨hR, n ∘ f, fun p => P (f p.1, p.2), fun p => S (f p.1, p.2),
+    hn.comp hf, by fun_prop, by fun_prop, fun a => hP_len (f a), fun a => hS_len (f a), h⟩
 
 /-- `PPA` is closed under polynomial-time search reductions across arbitrary instance types. -/
 theorem SearchReducible.mem_PPA (h : SearchReducible enc encB R T) (hR : R ∈ FNP enc)
     (hT : T ∈ PPA encB) : R ∈ PPA enc := by
-  obtain ⟨-, n, N₁, N₂, hn, hN₁, hN₂, hN₁_len, hN₂_len, hT_red⟩ := Complexity.mem_PPA.mp hT
-  obtain ⟨f, g, hf, hg, -, hsol⟩ := (h.trans hT_red)
-  refine Complexity.mem_PPA.mpr ⟨hR, n ∘ f, fun p => N₁ (f p.1, p.2), fun p => N₂ (f p.1, p.2),
-    hn.comp hf, hN₁.comp ((hf.comp (.fst enc encBits)).prod (.snd enc encBits)),
-    hN₂.comp ((hf.comp (.fst enc encBits)).prod (.snd enc encBits)),
-    fun a u hu => hN₁_len (f a) u hu, fun a u hu => hN₂_len (f a) u hu,
-    .of_isTotalSearch
-      (isTotalSearch_leafRel (fun a u hu => hN₁_len (f a) u hu) (fun a u hu => hN₂_len (f a) u hu))
-      ComputableInPolyTime.id' hg fun a w hw => hsol a w hw⟩
+  obtain ⟨-, n, N₁, N₂, hn, hN₁, hN₂, hN₁_len, hN₂_len, hT⟩ := Complexity.mem_PPA.mp hT
+  obtain ⟨f, hf, h⟩ := (h.trans hT).exists_reindex
+  exact Complexity.mem_PPA.mpr ⟨hR, n ∘ f, fun p => N₁ (f p.1, p.2), fun p => N₂ (f p.1, p.2),
+    hn.comp hf, by fun_prop, by fun_prop, fun a => hN₁_len (f a), fun a => hN₂_len (f a), h⟩
 
 /-! ### Inclusions in `TFNP` and between subclasses -/
 
@@ -496,35 +448,10 @@ theorem PPA_subset_TFNP : PPA enc ⊆ TFNP enc := by
   rintro R ⟨hR, n, N₁, N₂, -, -, -, hN₁_len, hN₂_len, hred⟩
   exact ⟨hR, hred.isTotalSearch (isTotalSearch_leafRel hN₁_len hN₂_len)⟩
 
-/-- Every directed end-of-line family search-reduces to its associated pigeonhole family. -/
-private theorem endOfLineRel_searchReducible_pigeonRel {n : α → ℕ} {P S : α × List Bool → List Bool}
-    (hn : ComputableInPolyTime n enc encUnary)
-    (hP : ComputableInPolyTime P (encPair enc encBits) encBits)
-    (hS : ComputableInPolyTime S (encPair enc encBits) encBits)
-    (hS_len : ∀ a u, u.length = n a → (S (a, u)).length = n a) :
-    SearchReducible enc enc (endOfLineRel n P S) (pigeonRel n (ppadToPppMap n P S)) := by
-  refine .of_isTotalSearch (isTotalSearch_pigeonRel fun a u hu => length_ppadToPppMap (hS_len a) hu)
-    ComputableInPolyTime.id' (g := fun p => if !hasOut n P S p.1 (p.2.take (n p.1))
-      then p.2.take (n p.1) else p.2.drop (n p.1)) ?_ fun a w hw => endOfLineRel_of_pigeonRel hw
-  fun_prop
-
-/-- **`PPAD ⊆ PPP`** [Papadimitriou][Papadimitriou1994PPAD], [Beame et al.][BeameEtAl1998]: every
-problem in `PPAD` is in `PPP`. -/
-theorem PPAD_subset_PPP : PPAD enc ⊆ PPP enc := by
-  intro R hR'
-  obtain ⟨hR, n, P, S, hn, hP, hS, -, hS_len, hred⟩ := mem_PPAD.mp hR'
-  have hF : ComputableInPolyTime (ppadToPppMap n P S) (encPair enc encBits) encBits := by
-    unfold ppadToPppMap
-    fun_prop
-  exact mem_PPP.mpr ⟨hR, n, ppadToPppMap n P S, hn, hF,
-    fun a u hu => length_ppadToPppMap (hS_len a) hu,
-    hred.trans (endOfLineRel_searchReducible_pigeonRel hn hP hS hS_len)⟩
-
 /-- Every directed end-of-line family search-reduces to its associated bipartite undirected parity
 family. -/
 theorem endOfLineRel_searchReducible_leafRel {n : α → ℕ} {P S : α × List Bool → List Bool}
-    (hP_len : ∀ a u, u.length = n a → (P (a, u)).length = n a)
-    (hS_len : ∀ a u, u.length = n a → (S (a, u)).length = n a) :
+    (hP_len : PreservesWidth n P) (hS_len : PreservesWidth n S) :
     SearchReducible enc enc (endOfLineRel n P S)
       (leafRel (fun a => n a + 1) (ppadToPpaN₁ n P S) (ppadToPpaN₂ n P S)) :=
   .of_isTotalSearch
@@ -540,10 +467,10 @@ theorem PPAD_subset_PPA : PPAD enc ⊆ PPA enc := by
   intro R hR'
   obtain ⟨hR, n, P, S, hn, hP, hS, hP_len, hS_len, hred⟩ := mem_PPAD.mp hR'
   have hn' : ComputableInPolyTime (fun a => n a + 1) enc encUnary := by fun_prop
-  have hN₁ : ComputableInPolyTime (ppadToPpaN₁ n P S) (encPair enc encBits) encBits := by
+  have hN₁ : ComputableInPolyTime (ppadToPpaN₁ n P S) (encProd enc encBits) encBits := by
     unfold ppadToPpaN₁
     fun_prop
-  have hN₂ : ComputableInPolyTime (ppadToPpaN₂ n P S) (encPair enc encBits) encBits := by
+  have hN₂ : ComputableInPolyTime (ppadToPpaN₂ n P S) (encProd enc encBits) encBits := by
     unfold ppadToPpaN₂ isActiveNonZero
     fun_prop
   exact mem_PPA.mpr
@@ -575,39 +502,6 @@ theorem computableInPolyTime_padBits {encIn : α ↪ List Bool} {n : α → ℕ}
   unfold padBits
   fun_prop
 
-/-- The raw code of a De Morgan circuit: its gate list and output wire numbers. -/
-abbrev CircuitCode : Type := List (Op × List ℕ) × List ℕ
-
-/-- Evaluate all output wires listed in `code.2` after running the gate list `code.1` on `u`. -/
-def evalCircuitOutputs (code : CircuitCode) (u : List Bool) : List Bool :=
-  let vals := evalCode interpretation false u code.1
-  code.2.map (fun o => vals.getD o false)
-
-private theorem evalCircuitOutputs_eq_map (code : CircuitCode) (u : List Bool) :
-    evalCircuitOutputs code u =
-      code.2.map fun o => (evalCode interpretation false u code.1).getD o false :=
-  rfl
-
-/-- On the code of a De Morgan circuit, `evalCircuitOutputs` computes the list of output bits. -/
-theorem evalCircuitOutputs_code {n m : ℕ} (c : Circuit signature n m) (x : Fin n → Bool) :
-    evalCircuitOutputs c.code (List.ofFn x) = List.ofFn (c.eval interpretation x) := by
-  rw [evalCircuitOutputs_eq_map]
-  refine List.ext_getElem (by simp [Circuit.code]) fun j hj₁ hj₂ => ?_
-  simp only [List.getElem_map, Circuit.code, List.getElem_ofFn]
-  exact (c.eval_eq_getD interpretation false x ⟨j, by simpa using hj₂⟩).symm
-
-@[fun_prop]
-theorem computableInPolyTime_evalCircuitOutputs {encIn : α ↪ List Bool}
-    {code : α → CircuitCode} {u : α → List Bool}
-    (hcode : ComputableInPolyTime code encIn encCode)
-    (hu : ComputableInPolyTime u encIn encBits) :
-    ComputableInPolyTime (fun a => evalCircuitOutputs (code a) (u a)) encIn encBits := by
-  have hvals : ComputableInPolyTime
-      (fun a => evalCode interpretation false (u a) (code a).1) encIn encBits :=
-    computableInPolyTime_evalCode hu hcode.fst'
-  exact listToBits.comp (mapWithInput hcode.snd'
-    (listGetD_binary false (hvals.comp (fst encIn encNat)) (snd encIn encNat)))
-
 /-- Evaluate a circuit code on `u` and normalize the output to `n` bits. -/
 def evalCircuitCode (n : ℕ) (code : CircuitCode) (u : List Bool) : List Bool :=
   padBits n (evalCircuitOutputs code u)
@@ -617,10 +511,10 @@ theorem length_evalCircuitCode (n : ℕ) (code : CircuitCode) (u : List Bool) :
     (evalCircuitCode n code u).length = n :=
   length_padBits n _
 
-/-- On the code of a De Morgan circuit with `n` inputs and `n` outputs, `evalCircuitCode` computes
-the `n`-bit output of the circuit. -/
-theorem evalCircuitCode_code {n : ℕ} (c : Circuit signature n n) (x : Fin n → Bool) :
-    evalCircuitCode n c.code (List.ofFn x) = List.ofFn (c.eval interpretation x) := by
+/-- On the code of a De Morgan circuit with `n` inputs and `m` outputs, `evalCircuitCode m`
+computes the `m`-bit output of the circuit. -/
+theorem evalCircuitCode_code {n m : ℕ} (c : Circuit signature n m) (x : Fin n → Bool) :
+    evalCircuitCode m c.code (List.ofFn x) = List.ofFn (c.eval interpretation x) := by
   rw [evalCircuitCode, evalCircuitOutputs_code, padBits_of_length_eq (List.length_ofFn)]
 
 @[fun_prop]
@@ -637,46 +531,46 @@ theorem computableInPolyTime_evalCircuitCode {encIn : α ↪ List Bool}
 
 /-- Encoding of `Pigeon` instances `(n, cF)`: the bit-length `n` in unary and the circuit code
 `cF`. -/
-abbrev encPigeon : (ℕ × CircuitCode) ↪ List Bool := encPair encUnary encCode
+abbrev encPigeon : (ℕ × CircuitCode) ↪ List Bool := encProd encUnary encCode
 
 /-- Encoding of `LocalOpt` instances `(n, cN, cC)`: `n` in unary, neighbor circuit `cN`, and cost
 circuit `cC`. -/
 abbrev encLocalOpt : (ℕ × CircuitCode × CircuitCode) ↪ List Bool :=
-  encPair encUnary (encPair encCode encCode)
+  encProd encUnary (encProd encCode encCode)
 
 /-- Encoding of `EndOfLine` instances `(n, cP, cS)`: `n` in unary, predecessor circuit `cP`, and
 successor circuit `cS`. -/
 abbrev encEndOfLine : (ℕ × CircuitCode × CircuitCode) ↪ List Bool :=
-  encPair encUnary (encPair encCode encCode)
+  encProd encUnary (encProd encCode encCode)
 
 /-- Encoding of `Leaf` instances `(n, cN₁, cN₂)`: `n` in unary and the two neighbor circuits
 `cN₁, cN₂`. -/
 abbrev encLeaf : (ℕ × CircuitCode × CircuitCode) ↪ List Bool :=
-  encPair encUnary (encPair encCode encCode)
+  encProd encUnary (encProd encCode encCode)
 
 /-- **Circuit `LocalOpt` (`PLS`)**: given `(n, cN, cC)`, find an `n`-bit string `u` whose neighbor
 `evalCircuitCode n cN u` does not have strictly smaller cost
 `binaryValue (evalCircuitOutputs cC ·)`. -/
 def LocalOpt : (ℕ × CircuitCode × CircuitCode) → List Bool → Prop :=
-  localOptRel Prod.fst (fun p => evalCircuitCode p.1.1 p.1.2.1 p.2)
-    (fun p => binaryValue (evalCircuitOutputs p.1.2.2 p.2))
+  localOptRel Prod.fst (fun p => let ⟨⟨n, cN, _⟩, u⟩ := p; evalCircuitCode n cN u)
+    (fun p => let ⟨⟨_, _, cC⟩, u⟩ := p; binaryValue (evalCircuitOutputs cC u))
 
 /-- **Circuit `Pigeon` (`PPP`)**: given `(n, cF)`, find a `2n`-bit string encoding a preimage of
 `0 ^ n` or a collision of `evalCircuitCode n cF`. -/
 def Pigeon : (ℕ × CircuitCode) → List Bool → Prop :=
-  pigeonRel Prod.fst (fun p => evalCircuitCode p.1.1 p.1.2 p.2)
+  pigeonRel Prod.fst (fun p => let ⟨⟨n, cF⟩, u⟩ := p; evalCircuitCode n cF u)
 
 /-- **Circuit `EndOfLine` (`PPAD`)**: given `(n, cP, cS)`, find an `n`-bit end-of-line vertex of
 the directed graph presented by `evalCircuitCode n cP` and `evalCircuitCode n cS`. -/
 def EndOfLine : (ℕ × CircuitCode × CircuitCode) → List Bool → Prop :=
-  endOfLineRel Prod.fst (fun p => evalCircuitCode p.1.1 p.1.2.1 p.2)
-    (fun p => evalCircuitCode p.1.1 p.1.2.2 p.2)
+  endOfLineRel Prod.fst (fun p => let ⟨⟨n, cP, _⟩, u⟩ := p; evalCircuitCode n cP u)
+    (fun p => let ⟨⟨n, _, cS⟩, u⟩ := p; evalCircuitCode n cS u)
 
 /-- **Circuit `Leaf` (`PPA`)**: given `(n, cN₁, cN₂)`, find an `n`-bit leaf vertex of the
 degree-`≤ 2` undirected graph presented by `evalCircuitCode n cN₁` and `evalCircuitCode n cN₂`. -/
 def Leaf : (ℕ × CircuitCode × CircuitCode) → List Bool → Prop :=
-  leafRel Prod.fst (fun p => evalCircuitCode p.1.1 p.1.2.1 p.2)
-    (fun p => evalCircuitCode p.1.1 p.1.2.2 p.2)
+  leafRel Prod.fst (fun p => let ⟨⟨n, cN₁, _⟩, u⟩ := p; evalCircuitCode n cN₁ u)
+    (fun p => let ⟨⟨n, _, cN₂⟩, u⟩ := p; evalCircuitCode n cN₂ u)
 
 theorem isTotalSearch_LocalOpt : IsTotalSearch LocalOpt :=
   isTotalSearch_localOptRel fun _ _ _ => length_evalCircuitCode _ _ _
@@ -726,10 +620,6 @@ theorem EndOfLine_mem_TFNP : EndOfLine ∈ TFNP encEndOfLine :=
 /-- `Leaf` is in `TFNP`. -/
 theorem Leaf_mem_TFNP : Leaf ∈ TFNP encLeaf :=
   PPA_subset_TFNP Leaf_mem_PPA
-
-/-- `EndOfLine` is in `PPP`. -/
-theorem EndOfLine_mem_PPP : EndOfLine ∈ PPP encEndOfLine :=
-  PPAD_subset_PPP EndOfLine_mem_PPAD
 
 /-- `EndOfLine` is in `PPA`. -/
 theorem EndOfLine_mem_PPA : EndOfLine ∈ PPA encEndOfLine :=

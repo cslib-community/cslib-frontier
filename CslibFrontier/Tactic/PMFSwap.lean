@@ -7,8 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
-public import Mathlib.Probability.ProbabilityMassFunction.Constructions
+public import CslibFrontier.Tactic.BindChain
 public meta import Lean.Elab.Tactic.Location
 
 /-!
@@ -20,26 +19,34 @@ swap (`conv_lhs => enter [2, a, 2, b]`) and stripping the common samples one at 
 (`congr 1 with x : 1`), and `simp [PMF.bind_comm]` loops on two samples of the same distribution.
 The tactics here match samples by their distributions instead of their positions.
 
-`pmf_swap` proves an equation `lhs = rhs` of distributions whose sides are chains of `PMF.bind`,
-ending in `PMF.pure`, `PMF.map` or another distribution, the normal form of `simp only [pmf_norm]`.
+`pmf_swap` proves an equation `lhs = rhs` of distributions whose sides are sampling chains.
+It normalizes visible monadic notation, nested binds, maps, `ProbComp.eval`, and single-branch
+structure matchers (`fun ⟨a, b⟩ => ...`) as it matches draws, and drops unmatched dead binds
+(`PMF.bind_const`) and identity binds (`PMF.bind_pure`) when closing the equation. An unpeeled
+continuation keeps its original form.
 It brings a sample of the right side that the left side draws independently of its earlier samples
 to the front of both sides, by `PMF.bind_comm`, strips it, and continues with the continuations.
 Samples of the same distribution may be matched in any order: the tactic searches for an order in
 which the two sides become equal up to reducible unfolding, and then closes the goal. The search
 has a budget, renewed after stripping each sample with a single possible partner, and the tactic
 fails when it runs out. If no order works, it strips common samples and leaves the equation of the
-remaining continuations, with the stripped samples as variables. It first strips samples whose
-distribution occurs once on each side, which have only one possible partner, and then the first
-matches of the others. `pmf_swap with x y` skips the search and strips exactly two samples, naming
-them; plain `pmf_swap` strips every sample it can. It fails when it can strip no sample, listing
-the samples of both sides and marking those that depend on earlier ones, which cannot move.
+remaining continuations, with the stripped samples as variables, unless `rfl` proves it. It first
+strips samples whose distribution occurs once on each side, which have only one possible partner,
+and then the first matches of the others. `pmf_swap with x y` skips the search and strips exactly
+two samples, naming them in the order they occur in the right side; plain `pmf_swap` strips every
+sample it can. It fails when it can strip no sample, listing the samples of both sides and marking
+those that depend on earlier ones, which cannot move. `pmf_swap [h]` also moves samples past a
+sampler `F`, a function of a continuation, given a commutation lemma
+`h : μ.bind (fun b => F (k b)) = F (fun a => μ.bind fun b => k b a)`.
 
 `pmf_hoist q` moves every sample of the distribution `q` in the goal, or in a hypothesis with
 `at h`, as far toward the front of its chain as its independence allows. It works anywhere in the
 goal, for instance inside a probability or an inequality, where `pmf_swap` does not apply.
+`pmf_hoist (occ := n) q` moves only the `n`th sample of `q`, for chains that draw `q` more than
+once. `pmf_hoist [h] F` also moves a custom sampler `F` using the same commutation rule as
+`pmf_swap [h]`.
 
-Distributions are compared up to reducible unfolding, so a sample is found when it is written as
-in the other side, possibly after `simp only [pmf_norm]`. A sample of a distribution that depends
+Distributions are compared up to reducible unfolding. A sample of a distribution that depends
 on an earlier sample never moves past that sample.
 
 ## Main definitions
@@ -54,137 +61,53 @@ namespace Cslib.Tactic.PMFSwap
 
 open Lean Meta Elab Tactic
 
-/-- A step of a chain of samples: the distribution `head` and the continuation `cont`, so that the
-chain is `head.bind cont`. -/
-private structure Sample where
-  /-- The distribution sampled. -/
-  head : Expr
-  /-- The rest of the chain, as a function of the sample. -/
-  cont : Expr
+open BindChain
 
-/-- The first sample of `e`: `p.bind f` samples `p` and continues with `f`, and `p.map g`, which
-is `p.bind (pure ∘ g)`, samples `p` and returns `g` of the sample. -/
-private def sample? (e : Expr) : MetaM (Option Sample) := do
-  match_expr e with
-  | PMF.bind _ _ p f => return some { head := p, cont := f }
-  | PMF.map α _ g p =>
-    let n := if let .lam m .. := g then m else `x
-    let cont ← withLocalDeclD n α fun x => do
-      mkLambdaFVars #[x] (← mkAppM ``PMF.pure #[g.beta #[x]])
-    return some { head := p, cont }
-  | _ => return none
-
-/-- Run `k x b` with a new variable `x` for the argument of the function `f`, where `b` is `f x`
-reduced. -/
-private def withBody {α : Type} (f : Expr) (k : Expr → Expr → MetaM α) : MetaM α := do
-  let .forallE n dom _ _ ← whnf (← inferType f)
-    | throwError "pmf_swap: expected a continuation, got{indentExpr f}"
-  let n := if let .lam m .. := f then m else n
-  withLocalDeclD n dom fun x => k x (f.beta #[x])
-
-/-- The type of outcomes `α` of a distribution `p : PMF α`. -/
-private def outcomeType (p : Expr) : MetaM Expr := do
-  let ty ← instantiateMVars (← inferType p)
-  let .app (.const ``PMF _) α := ty
-    | throwError "pmf_swap: expected a distribution `PMF α`, got{indentExpr p}\n\
-        of type{indentExpr ty}"
-  return α
-
-/-- `p.bind f = p.bind g` from `h : f = g`. -/
-private def bindCongr (p f h : Expr) : MetaM Expr := do
-  let F ← withLocalDeclD `k (← inferType f) fun k => do
-    mkLambdaFVars #[k] (← mkAppM ``PMF.bind #[p, k])
-  mkCongrArg F h
-
-/-- The depths at which the chain `e` samples a distribution reducibly equal to `q`. A sample
-whose distribution mentions an earlier sample is not equal to `q`, which is closed. -/
-private partial def findDepths (q e : Expr) (depth : Nat := 0) : MetaM (Array Nat) := do
-  let some s ← sample? e | return #[]
-  let here ← withNewMCtxDepth <| withReducible <| isDefEq s.head q
-  let rest ← withBody s.cont fun _ body => findDepths q body (depth + 1)
-  return if here then #[depth] ++ rest else rest
-
-/-- The first depth at which the chain `e` samples a distribution reducibly equal to `q`, assigning
-the metavariables of `q`. -/
-private partial def firstDepth? (q e : Expr) (depth : Nat := 0) : MetaM (Option Nat) := do
-  let some s ← sample? e | return none
-  if ← withReducible <| isDefEq s.head q then return some depth
-  withBody s.cont fun _ body => firstDepth? q body (depth + 1)
-
-/-- Move the sample at depth `k` of the chain `e`, whose distribution is reducibly equal to `q`
-and independent of the earlier samples, to the front. Returns `q.bind g` and a proof of
-`e = q.bind g`. -/
-private partial def hoistAt (q e : Expr) : Nat → MetaM (Expr × Expr)
-  | 0 => do
-    let some s ← sample? e | throwError "pmf_swap: internal error: no sample to move"
-    let e' ← mkAppM ``PMF.bind #[q, s.cont]
-    return (e', ← mkExpectedTypeHint (← mkEqRefl e) (← mkEq e e'))
-  | k + 1 => do
-    let some s ← sample? e | throwError "pmf_swap: internal error: no sample to move"
-    let p := s.head
-    -- Inside the continuation, `fun x => q.bind (G x)`.
-    let (hcont, G) ← withBody s.cont fun x body => do
-      let (inner, h) ← hoistAt q body k
-      return (← mkLambdaFVars #[x] h, ← mkLambdaFVars #[x] inner.appArg!)
-    let h₁ ← bindCongr p s.cont (← mkFunExt hcont)
-    -- `p.bind (fun x => q.bind (G x)) = q.bind (fun y => p.bind (fun x => G x y))`.
-    let h₂ ← mkAppM ``PMF.bind_comm #[p, q, G]
-    let .forallE xName xTy _ _ ← whnf (← inferType s.cont)
-      | throwError "pmf_swap: internal error: continuation is not a function"
-    let xName := if let .lam m .. := s.cont then m else xName
-    let yName ← withBody s.cont fun x _ => do
-      return if let .lam n .. := G.beta #[x] then n else `y
-    let e' ← withLocalDeclD yName (← outcomeType q) fun y => do
-      let pCont ← withLocalDeclD xName xTy fun x => do
-        mkLambdaFVars #[x] (G.beta #[x, y])
-      mkLambdaFVars #[y] (← mkAppM ``PMF.bind #[p, pCont])
-    let e' ← mkAppM ``PMF.bind #[q, e']
-    return (e', ← mkExpectedTypeHint (← mkEqTrans h₁ h₂) (← mkEq e e'))
-
-/-- An alignment of `lhs = rhs`: a distribution `q` sampled independently at depth `kl` of `lhs`
-and at depth `kr` of `rhs`. -/
-private abbrev Alignment := Expr × Nat × Nat
+/-- An alignment of `lhs = rhs`: a sample `q` drawn independently at depth `kl` of `lhs` and at
+depth `kr` of `rhs`. -/
+private abbrev Alignment := Pat × Nat × Nat
 
 /-- The ways to bring one sample to the front of both sides of `lhs = rhs`: the first sample of
 `rhs` matched with each of its occurrences in `lhs`, and failing that the first sample of `lhs`
 matched with each of its occurrences in `rhs`. Every proof by reordering matches the first sample
 of `rhs` with some sample of `lhs`, so `search` loses nothing by trying only these. -/
-private def alignments (lhs rhs : Expr) : MetaM (Array Alignment) := do
-  if let some s ← sample? rhs then
-    let ks ← findDepths s.head lhs
-    unless ks.isEmpty do return ks.map ((s.head, ·, 0))
-  if let some s ← sample? lhs then
-    return (← findDepths s.head rhs).map ((s.head, 0, ·))
+private def alignments (ctx : BindChain.Context) (lhs rhs : Expr) : MetaM (Array Alignment) := do
+  if let some s ← sample? ctx rhs then
+    let ks ← findDepths ctx s.toPat lhs
+    unless ks.isEmpty do return ks.map ((s.toPat, ·, 0))
+  if let some s ← sample? ctx lhs then
+    return (← findDepths ctx s.toPat rhs).map ((s.toPat, 0, ·))
   return #[]
 
-/-- The distributions of the samples of the chain `e` that do not depend on earlier samples. -/
-private partial def independentHeads (e : Expr) (earlier : Array Expr := #[]) :
-    MetaM (Array Expr) := do
-  let some s ← sample? e | return #[]
+/-- The samples of the chain `e` that do not depend on earlier samples. -/
+private partial def independentHeads (ctx : BindChain.Context) (e : Expr)
+    (earlier : Array Expr := #[]) : MetaM (Array Pat) := do
+  let some s ← sample? ctx e | return #[]
   let dep := earlier.any fun x => s.head.containsFVar x.fvarId!
-  let rest ← withBody s.cont fun x body => independentHeads body (earlier.push x)
-  return if dep then rest else #[s.head] ++ rest
+  let rest ← withBody s.cont fun x body => independentHeads ctx body (earlier.push x)
+  return if dep then rest else #[s.toPat] ++ rest
 
 /-- A forced alignment of `lhs = rhs`: a sample of `rhs` whose distribution occurs exactly once on
 each side, so that it has a single possible partner. -/
-private def forced? (lhs rhs : Expr) : MetaM (Option Alignment) := do
-  for q in ← independentHeads rhs do
-    let kls ← findDepths q lhs
-    let krs ← findDepths q rhs
+private def forced? (ctx : BindChain.Context) (lhs rhs : Expr) : MetaM (Option Alignment) := do
+  for q in ← independentHeads ctx rhs do
+    let kls ← findDepths ctx q lhs
+    let krs ← findDepths ctx q rhs
     if let (#[kl], #[kr]) := (kls, krs) then return some (q, kl, kr)
   return none
 
 /-- Carry out an alignment `(q, kl, kr)` of `lhs = rhs`: the continuations `f` and `g` and proofs
-of `lhs = q.bind f` and `rhs = q.bind g`. -/
-private def realize (lhs rhs : Expr) : Alignment → MetaM (Expr × Expr × Expr × Expr × Expr)
+of `lhs = q.front f` and `rhs = q.front g`. -/
+private def realize (ctx : BindChain.Context) (lhs rhs : Expr) :
+    Alignment → MetaM (Pat × Expr × Expr × Expr × Expr)
   | (q, kl, kr) => do
-    let (lhs', hl) ← hoistAt q lhs kl
-    let (rhs', hr) ← hoistAt q rhs kr
+    let (lhs', hl) ← hoistAt ctx q lhs kl
+    let (rhs', hr) ← hoistAt ctx q rhs kr
     return (q, lhs'.appArg!, rhs'.appArg!, hl, hr)
 
-/-- A proof of `lhs = rhs` from `hl : lhs = q.bind f`, `hr : rhs = q.bind g` and `h : f = g`. -/
-private def combine (lhs rhs q f hl hr h : Expr) : MetaM Expr := do
-  let hmid ← bindCongr q f h
+/-- A proof of `lhs = rhs` from `hl : lhs = q.front f`, `hr : rhs = q.front g` and `h : f = g`. -/
+private def combine (lhs rhs : Expr) (q : Pat) (f hl hr h : Expr) : MetaM Expr := do
+  let hmid ← stepCongr q f h
   let pf ← mkEqTrans (← mkEqTrans hl hmid) (← mkEqSymm hr)
   mkExpectedTypeHint pf (← mkEq lhs rhs)
 
@@ -192,44 +115,90 @@ private def combine (lhs rhs q f hl hr h : Expr) : MetaM Expr := do
 private def searchBudget : Nat := 256
 
 /-- Search for a proof of `lhs = rhs` that aligns the samples of the two sides until the remaining
-continuations are reducibly equal, trying every matching sample of the other side. Each call
-spends one unit of `fuel`; when `fuel` reaches zero the search gives up, so `none` with no fuel
-left means that the budget ran out, not that no matching exists. -/
-private partial def search (fuel : IO.Ref Nat) (lhs rhs : Expr) : MetaM (Option Expr) := do
+continuations are equal, trying every matching sample of the other side and dropping dead
+unmatched binds via `PMF.bind_const`. Each call spends one unit of `fuel`; when `fuel` reaches zero
+the search gives up, so `none` with no fuel left means that the budget ran out, not that no
+matching exists. An alignment that a commutation lemma does not prove is skipped. -/
+private partial def search (ctx : BindChain.Context) (fuel : IO.Ref Nat) (lhs rhs : Expr)
+    (allowDropLeft := true) : MetaM (Option Expr) := do
   if (← fuel.get) == 0 then return none
   fuel.modify (· - 1)
-  if ← withNewMCtxDepth <| withReducible <| isDefEq lhs rhs then
-    return some (← mkExpectedTypeHint (← mkEqRefl lhs) (← mkEq lhs rhs))
-  for a in ← alignments lhs rhs do
-    let (q, f, g, hl, hr) ← realize lhs rhs a
+  let ctx := { ctx with dropConstBind := true }
+  let (l, hl?) ← normalizeBindHead lhs (dropConstBind := true)
+  let (r, hr?) ← normalizeBindHead rhs (dropConstBind := true)
+  let finishEq (hMid : Expr) : MetaM Expr := do
+    let hl ← hl?.elim (mkEqRefl l) pure
+    let hr ← hr?.elim (mkEqRefl r) pure
+    castEqProof lhs rhs (← mkEqTrans (← mkEqTrans hl hMid) (← mkEqSymm hr))
+  if ← withNewMCtxDepth <| withReducible <| isDefEq l r then
+    return some (← finishEq (← mkEqRefl l))
+  for a in ← alignments ctx l r do
+    let some (q, f, g, hl, hr) ←
+        if ctx.comms.isEmpty && ctx.swapSamplers?.isNone then some <$> realize ctx lhs rhs a
+        else observing? (realize ctx lhs rhs a) | continue
     let h? ← withBody f fun x fx => do
-      let some h ← search fuel fx (g.beta #[x]) | return none
+      let some h ← search ctx fuel fx (g.beta #[x]) | return none
       return some (← mkLambdaFVars #[x] h)
     if let some h := h? then
       return some (← combine lhs rhs q f hl hr (← mkFunExt h))
+  -- Identity-bind (`PMF.bind_pure`) and dead-bind (`PMF.bind_const`) fallbacks when direct
+  -- sample alignment fails (e.g. a dead sample inside a projection or a duplicate sampler).
+  let tryPureBind (side target : Expr) : MetaM (Option Expr) := do
+    let some (_, _, p, f) := side.app4? ``PMF.bind | return none
+    unless ← withNewMCtxDepth <| withReducible <| isDefEq p target do return none
+    let h? ← withBody f fun x fx => do
+      let some h ← search ctx fuel fx (← mkAppM ``PMF.pure #[x]) | return none
+      return some (← mkLambdaFVars #[x] h)
+    let some h := h? | return none
+    let hCongr ← stepCongr { head := p } f (← mkFunExt h)
+    return some (← mkEqTrans hCongr (← mkAppM ``PMF.bind_pure #[p]))
+  -- Enforce canonical left-before-right dead-bind order (`allowDropLeft`) until a sample aligns,
+  -- avoiding `C(k + m, k)` interleaving blowup on disjoint chains.
+  let tryDeadBind (fromLeft : Bool) : MetaM (Option Expr) := do
+    let (side, target) := if fromLeft then (l, r) else (r, l)
+    let some (_, _, p, f) := side.app4? ``PMF.bind | return none
+    let nTarget := (← findDepths ctx { head := p } target).size
+    unless nTarget < (← findDepths ctx { head := p } side).size do return none
+    let h? ← withBody f fun x fx => do
+      let some h ←
+          if fromLeft then search ctx fuel fx target (allowDropLeft := true)
+          else search ctx fuel target fx (allowDropLeft := false) | return none
+      let h ← if fromLeft then pure h else mkEqSymm h
+      return some (← mkLambdaFVars #[x] h)
+    let some h := h? | return none
+    let hCongr ← stepCongr { head := p } f (← mkFunExt h)
+    return some (← mkEqTrans hCongr (← mkAppM ``PMF.bind_const #[p, target]))
+  if let some h ← tryPureBind l r then return some (← finishEq h)
+  if let some h ← tryPureBind r l then return some (← finishEq (← mkEqSymm h))
+  if allowDropLeft then
+    if let some h ← tryDeadBind true then return some (← finishEq h)
+  if let some h ← tryDeadBind false then return some (← finishEq (← mkEqSymm h))
+  -- At a `PMF.pure` leaf, allow default-transparency definitional equality on the payload without
+  -- unfolding arbitrary named `PMF`-returning definitions during backtracking.
+  if l.isAppOfArity ``PMF.pure 2 && r.isAppOfArity ``PMF.pure 2 then
+    if ← withNewMCtxDepth <| isDefEq l r then
+      return some (← finishEq (← mkEqRefl l))
   return none
 
-/-- Strip one common sample from both sides of the goal `lhs = rhs` and introduce it as a variable
-named `name?`, or an inaccessible one. A forced alignment comes first; otherwise, unless
-`forcedOnly`, the first sample of `rhs` that `lhs` also draws. Returns the new goal, or `none` when
-no sample can be aligned. -/
-private def peel? (goal : MVarId) (name? : Option Name) (forcedOnly := false) :
-    MetaM (Option MVarId) :=
+/-- Strip one common sample from both sides of the goal `lhs = rhs` and introduce it as an
+inaccessible variable. A forced alignment comes first; otherwise, unless `forcedOnly`, the first
+sample of `rhs` that `lhs` also draws. Returns the variable, its depth in `rhs` and the new goal,
+or `none` when no sample can be aligned. -/
+private def peel? (ctx : BindChain.Context) (goal : MVarId) (forcedOnly := false) :
+    MetaM (Option (FVarId × Nat × MVarId)) :=
   goal.withContext do
     let some (_, lhs, rhs) := (← instantiateMVars (← goal.getType)).cleanupAnnotations.eq?
       | return none
     let some a ← (do
-        if let some a ← forced? lhs rhs then return some a
+        if let some a ← forced? ctx lhs rhs then return some a
         if forcedOnly then return none
-        return (← alignments lhs rhs)[0]?) | return none
-    let (q, f, g, hl, hr) ← realize lhs rhs a
+        return (← alignments ctx lhs rhs)[0]?) | return none
+    let (q, f, g, hl, hr) ← realize ctx lhs rhs a
     let ty ← withBody f fun x fx => do mkForallFVars #[x] (← mkEq fx (g.beta #[x]))
     let m ← mkFreshExprSyntheticOpaqueMVar ty (← goal.getTag)
     goal.assign (← combine lhs rhs q f hl hr (← mkFunExt m))
-    let (_, goal') ← match name? with
-      | some n => m.mvarId!.intro n
-      | none => m.mvarId!.intro1
-    return some goal'
+    let (x, goal') ← m.mvarId!.intro1
+    return some (x, a.2.2, goal')
 
 /-- The outcome of trying to close a goal by `search`. -/
 private inductive Closed where
@@ -242,50 +211,64 @@ private inductive Closed where
 
 /-- Close the goal `g` by `search`. When the budget runs out, strip a sample with a single possible
 partner, which every matching aligns the same way, and search the rest with a fresh budget. -/
-private partial def closeGo (g : MVarId) : MetaM Closed := g.withContext do
+private partial def closeGo (ctx : BindChain.Context) (g : MVarId) :
+    MetaM Closed := g.withContext do
   let some (_, lhs, rhs) := (← instantiateMVars (← g.getType)).cleanupAnnotations.eq?
     | return .noMatching
   let fuel ← IO.mkRef searchBudget
-  if let some pf ← search fuel lhs rhs then
+  if let some pf ← search ctx fuel lhs rhs then
     g.assign pf
     return .closed
   if (← fuel.get) != 0 then return .noMatching
-  let some g' ← peel? g none (forcedOnly := true) | return .outOfBudget
-  closeGo g'
+  let some (_, _, g') ← peel? ctx g (forcedOnly := true) | return .outOfBudget
+  closeGo ctx g'
 
 /-- Close the goal by `search`, as `closeGo`, assigning it only when it is closed. -/
-private def close (goal : MVarId) : MetaM Closed := do
+private def close (ctx : BindChain.Context) (goal : MVarId) : MetaM Closed := do
   let s ← saveState
-  let r ← closeGo goal
+  let r ← closeGo ctx goal
   unless r matches .closed do s.restore
   return r
 
-/-- The distributions sampled by the chain `e`, each marked when it depends on an earlier sample. -/
-private partial def chainMsgs (e : Expr) (earlier : Array Expr := #[]) :
+/-- The samples of the chain `e`, each marked when it depends on an earlier sample. -/
+private partial def chainMsgs (ctx : BindChain.Context) (e : Expr) (earlier : Array Expr := #[]) :
     MetaM (Array MessageData) := do
-  let some s ← sample? e | return #[]
+  let some s ← sample? ctx e | return #[]
   let dep := earlier.any fun x => s.head.containsFVar x.fvarId!
   let msg ← addMessageContext
     m!"{s.head}{if dep then " (depends on an earlier sample)" else ""}"
-  let rest ← withBody s.cont fun x body => chainMsgs body (earlier.push x)
+  let rest ← withBody s.cont fun x body => chainMsgs ctx body (earlier.push x)
   return #[msg] ++ rest
 
 /-- The error when `pmf_swap` can strip no sample from `lhs = rhs`. -/
-private def noCommonSample (lhs rhs : Expr) : MetaM MessageData := do
-  let ls ← chainMsgs lhs
-  let rs ← chainMsgs rhs
+private def noCommonSample (ctx : BindChain.Context) (lhs rhs : Expr) : MetaM MessageData := do
+  let ls ← chainMsgs ctx lhs
+  let rs ← chainMsgs ctx rhs
   if ls.isEmpty || rs.isEmpty then
-    return m!"pmf_swap: both sides must be chains of `PMF.bind`; normalize them with \
-      `simp only [pmf_norm]` first.\nLeft side:{indentExpr lhs}\nRight side:{indentExpr rhs}"
+    return m!"pmf_swap: both sides must expose sampling chains; unfold named programs or provide \
+      sampler commutation lemmas.\nLeft side:{indentExpr lhs}\nRight side:{indentExpr rhs}"
   let list (ms : Array MessageData) := indentD (MessageData.joinSep ms.toList Format.line)
   return m!"pmf_swap: the two sides have no independent sample in common.\n\
     Left side samples:{list ls}\nRight side samples:{list rs}\n\
     A sample can move to the front only when its distribution does not depend on earlier samples."
 
+/-- The position in the original right side of the sample at depth `k` of the right side after
+the samples at the positions `stripped` have been removed. -/
+private def origPos (stripped : Array Nat) (k : Nat) : Nat := Id.run do
+  let mut seen := 0
+  for i in [0:k + stripped.size + 1] do
+    if stripped.contains i then continue
+    if seen == k then return i
+    seen := seen + 1
+  return k + stripped.size
+
 /-- `pmf_swap` proves an equation `lhs = rhs` of distributions whose sides draw the same
-independent samples in different orders. Both sides are chains of `PMF.bind`, as produced by
-`simp only [pmf_norm]`. The tactic brings a sample that both sides draw independently of their
-earlier samples to the front of both, by `PMF.bind_comm`, strips it, and continues. Samples are
+independent samples in different orders. Visible monadic notation, nested binds, maps,
+`ProbComp.eval`, and single-branch structure matchers (`fun ⟨a, b⟩ => ...`) are normalized
+automatically, without unfolding named programs; when closing the equation, unmatched dead binds
+(`PMF.bind_const`) and identity binds (`PMF.bind_pure`) are also eliminated. The tactic brings
+a sample that both sides draw independently of their earlier samples to the front of both, by
+`PMF.bind_comm`, strips it, and continues. Samples are
 matched by their distributions, up to reducible unfolding, not by position.
 
 If the samples can be matched so that the two sides become equal, up to reducible unfolding, the
@@ -294,14 +277,27 @@ of 256 steps, renewed after stripping each sample whose distribution occurs once
 the tactic fails when the budget runs out with no such sample left. If no order makes the sides
 equal, `pmf_swap` strips common samples and leaves the equation of what remains, with the
 stripped samples as variables: first the samples whose distribution occurs once on each side, then
-the first match of each remaining sample of the right side, and fails when it can strip none.
-`pmf_swap with x y` skips the search and strips exactly two samples in the same way, named in the
-order they are stripped, and fails if it cannot. -/
-syntax (name := pmfSwap) "pmf_swap" (" with" (ppSpace colGt binderIdent)+)? : tactic
+the first match of each remaining sample of the right side, and fails when it can strip none. It
+closes the remaining equation when `rfl` proves it.
+
+`pmf_swap with x y` skips the search and strips exactly two samples in the same way, and fails if
+it cannot. The names follow the order of the samples in the right side, whatever order they are
+stripped in: on `(p.bind fun a => q.bind fun b => f a b) = q.bind fun b => p.bind fun a => g a b`,
+`pmf_swap with y x` leaves `f x y = g x y`. The remaining equation is left as it is.
+
+`pmf_swap [h₁, h₂]` also moves samples past a sampler `F`, a function of a continuation such as
+`Game.runStatelessOracle o prog`, given commutation lemmas of the form
+`h : μ.bind (fun b => F (k b)) = F (fun a => μ.bind fun b => k b a)` for every distribution `μ`.
+An application `F k` is then a sample of `F` with continuation `k`. Two samplers do not move past
+each other. -/
+syntax (name := pmfSwap) "pmf_swap" (" [" term,* "]")? (" with" (ppSpace colGt binderIdent)+)? :
+  tactic
 
 @[inherit_doc pmfSwap]
 elab_rules : tactic
-  | `(tactic| pmf_swap $[with $xs*]?) => do
+  | `(tactic| pmf_swap $[[$hs,*]]? $[with $xs*]?) => do
+    let ctx : BindChain.Context :=
+      { comms := ← ((hs.map (·.getElems)).getD #[]).mapM fun h => elabComm h }
     let names : Array (Option Name) := (xs.getD #[]).map fun
       | `(binderIdent| $n:ident) => some n.getId
       | _ => none
@@ -314,51 +310,106 @@ elab_rules : tactic
         throwError "pmf_swap: the goal is an equation in{indentExpr ty}\n\
           not an equation of distributions `PMF α`"
       if names.isEmpty then
-        match ← close goal with
+        match ← close ctx goal with
         | .closed => replaceMainGoal []; return
         | .outOfBudget => throwError "pmf_swap: the search for an order of the samples ran out \
             of its budget of {searchBudget} steps.\nStrip samples with `pmf_swap with x …`, or \
             reorder them with `pmf_hoist` or `PMF.bind_comm`, to leave fewer samples to match."
         | .noMatching => pure ()
       let mut g := goal
-      let mut i := 0
+      -- The stripped samples and their positions in the original right side.
+      let mut stripped : Array (FVarId × Nat) := #[]
       repeat
-        if !names.isEmpty && i == names.size then break
-        let some g' ← peel? g (names[i]?).join | break
+        if !names.isEmpty && stripped.size == names.size then break
+        let some (x, kr, g') ← peel? ctx g | break
+        stripped := stripped.push (x, origPos (stripped.map (·.2)) kr)
         g := g'
-        i := i + 1
-      if i == 0 then throwError (← noCommonSample lhs rhs)
-      if i < names.size then
+      if stripped.isEmpty then throwError (← noCommonSample ctx lhs rhs)
+      for (x, _) in stripped.qsort (·.2 < ·.2), n? in names do
+        if let some n := n? then g ← g.rename x n
+      if stripped.size < names.size then
         g.withContext do
-          throwError "pmf_swap: only {i} of the {names.size} named samples can be stripped; \
-            what remains is{indentExpr (← instantiateMVars (← g.getType))}"
+          throwError "pmf_swap: only {stripped.size} of the {names.size} named samples can be \
+            stripped; what remains is{indentExpr (← instantiateMVars (← g.getType))}"
+      if names.isEmpty then
+        let s ← saveState
+        try
+          g.refl
+          replaceMainGoal []
+          return
+        catch _ => s.restore
       replaceMainGoal [g]
+
+/-- An occurrence `(occ := n)` of a distribution, counted from 1. -/
+syntax pmfHoistOcc := atomic("(" &"occ") " := " num ")"
 
 /-- `pmf_hoist q` moves every sample of the distribution `q`, in every chain of `PMF.bind` in the
 goal, as far toward the front of its chain as possible, by `PMF.bind_comm`: past every earlier
 sample, which `q` cannot depend on. `q` may contain holes `_`, which are filled by its first match.
 Like `rw`, it then closes a goal that has become reflexive. `pmf_hoist q at h` works on the
-hypothesis `h` instead. It fails when no sample of `q` moves. -/
-syntax (name := pmfHoist) "pmf_hoist " term (Lean.Parser.Tactic.location)? : tactic
+hypothesis `h` instead. It fails when no sample of `q` moves.
+
+`pmf_hoist (occ := n) q` moves only the `n`th independent sample of `q`, counting from the front of
+each chain and through the chains in the order they occur, the left side of an equation before the
+right. When a chain draws `q` twice, it chooses which of the two `pmf_swap` or `congr 1 with x : 1`
+then pairs with the first sample of the other side. It fails when that sample is already at the
+front of its chain or there are fewer than `n` independent samples of `q`.
+
+`pmf_hoist [h] F` also moves a custom sampler `F`, such as `Game.runStatelessOracle o prog`,
+given a commutation rule of the form accepted by `pmf_swap [h]`. The same rule lets a distribution
+move past `F`; two custom samplers do not move past each other. Visible monadic notation is
+normalized along the path to the moved sample; the rest of each chain keeps its form. -/
+syntax (name := pmfHoist) "pmf_hoist " ("[" term,* "]" ppSpace)? (pmfHoistOcc ppSpace)? term
+  (Lean.Parser.Tactic.location)? : tactic
 
 @[inherit_doc pmfHoist]
 elab_rules : tactic
-  | `(tactic| pmf_hoist $qStx $[$loc]?) => withMainContext do
+  | `(tactic| pmf_hoist $[[$hs,*]]? $[(occ := $n?)]? $qStx $[$loc]?) => withMainContext do
+    let ctx : BindChain.Context :=
+      { comms := ← ((hs.map (·.getElems)).getD #[]).mapM fun h => elabComm h }
+    let occ? := n?.map (·.getNat)
+    if occ? == some 0 then throwError "pmf_hoist: occurrences are counted from 1"
     let q ← instantiateMVars (← elabTerm qStx none (mayPostpone := true))
-    discard <| outcomeType q
+    let q ← if let some p ← samplerPat? ctx q then pure p else do
+        discard <| outcomeType q
+        pure { head := q }
     let hoisted ← IO.mkRef false
+    -- With `occ`, the number of independent samples of `q` in the chains visited so far.
+    let seen ← IO.mkRef 0
     let methods : Simp.Methods := {
       pre := fun e => do
-        let some k ← firstDepth? q e | return .continue
+        if occ?.isSome && (← hoisted.get) then return .done { expr := e }
+        let some k ← firstDepth? ctx q e | return .continue
+        let q := { q with head := ← instantiateMVars q.head }
+        let mut k := k
+        if let some n := occ? then
+          -- Count the samples of the whole chain here, and do not visit its subchains again.
+          let ks ← findDepths ctx q e
+          if ks.isEmpty then return .continue
+          let before ← seen.get
+          seen.set (before + ks.size)
+          if before + ks.size < n then return .done { expr := e }
+          k := ks[n - 1 - before]!
+          if k == 0 then
+            throwError "pmf_hoist: sample {n} of{indentExpr q.head}\nis already at the front \
+              of its chain"
         if k == 0 then return .continue
-        let (e', pf) ← hoistAt (← instantiateMVars q) e k
+        let (e', pf) ← hoistAt ctx q e k
         hoisted.set true
-        return .visit { expr := e', proof? := some pf } }
-    let ctx ← Simp.mkContext { zeta := false, iota := false, proj := false }
+        let r : Simp.Result := { expr := e', proof? := some pf }
+        return if occ?.isSome then .done r else .visit r }
+    -- With `occ`, equal subterms are distinct occurrences, so simp must not memoize.
+    let simpc ← Simp.mkContext
+      { zeta := false, iota := false, proj := false, memoize := occ?.isNone }
     let run (e : Expr) : MetaM Simp.Result := do
       hoisted.set false
-      let (r, _) ← Simp.main e ctx (methods := methods)
+      seen.set 0
+      let (r, _) ← Simp.main e simpc (methods := methods)
       unless ← hoisted.get do
+        let q ← instantiateMVars q.head
+        if let some n := occ? then
+          throwError "pmf_hoist: there is no sample {n} of{indentExpr q}\n\
+            the chains draw it independently {← seen.get} times"
         throwError "pmf_hoist: no sample of{indentExpr q}\ncan move toward the front of its chain"
       return r
     withLocation (expandOptLocation (mkOptionalNode loc))
@@ -375,6 +426,6 @@ elab_rules : tactic
         -- Like `rw`, close a goal that has become reflexive.
         try withReducible goal.refl; replaceMainGoal []
         catch _ => replaceMainGoal [goal])
-      (failed := fun _ => throwError "pmf_hoist: no sample of{indentExpr q}\ncan move")
+      (failed := fun _ => throwError "pmf_hoist: no sample of{indentExpr q.head}\ncan move")
 
 end Cslib.Tactic.PMFSwap

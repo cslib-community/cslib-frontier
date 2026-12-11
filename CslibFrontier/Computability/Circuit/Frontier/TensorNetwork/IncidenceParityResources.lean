@@ -92,8 +92,8 @@ Correctness is the density-restricted original-count theorem `countParity_eq_mod
 outside that domain the resource bounds still hold, but no counting claim is made. -/
 theorem exists_countParity_sharp_certificate (k β : ℕ) (hk : 1 ≤ k) :
     ∃ N₀ : ℕ, ∃ (cs : NativeCertificate (countParity k β N₀)
-      (encPair encUnary encCNF) encNat) (A : ℕ), ∀ x : ℕ × CNF ℕ,
-      let L := (encPair encUnary encCNF x).length
+      (encProd encUnary encCNF) encNat) (A : ℕ), ∀ x : ℕ × CNF ℕ,
+      let L := (encProd encUnary encCNF x).length
       cs.time x ≤ A * (L + 1) ^ A * 2 ^ (A * Nat.logLogSqrtLogScale x.1) ∧
       cs.space x ≤ A * (L + 1) ^ A := by
   obtain ⟨N₀, D, cs, poly, qInit, polySys, hpoly, hq, hsys, hc⟩ :=
@@ -108,7 +108,7 @@ theorem exists_countParity_sharp_certificate (k β : ℕ) (hk : 1 ≤ k) :
   obtain ⟨C, d, hCd⟩ := Cslib.polynomiallyBounded_iff_le.mp hsum
   let A := C + d + D + 2
   refine ⟨N₀, cs, A, fun x => ?_⟩
-  let L := (encPair encUnary encCNF x).length
+  let L := (encProd encUnary encCNF x).length
   let E := Nat.logLogSqrtLogScale x.1
   have he1 : 1 ≤ 2 ^ E := Nat.one_le_pow _ 2 (by decide)
   have heD : 1 ≤ 2 ^ (D * E) := Nat.one_le_pow _ 2 (by decide)
@@ -170,8 +170,8 @@ theorem exists_countParity_sharp_certificate (k β : ℕ) (hk : 1 ≤ k) :
 The certificate and constants are fixed before the declared size and formula. -/
 theorem exists_countParity_real_sharp_certificate (k β : ℕ) (hk : 1 ≤ k) :
     ∃ N₀ : ℕ, ∃ (cs : NativeCertificate (countParity k β N₀)
-      (encPair encUnary encCNF) encNat) (A : ℕ), ∀ n, 16 ≤ n → ∀ ψ : CNF ℕ,
-      let L := (encPair encUnary encCNF (n, ψ)).length
+      (encProd encUnary encCNF) encNat) (A : ℕ), ∀ n, 16 ≤ n → ∀ ψ : CNF ℕ,
+      let L := (encProd encUnary encCNF (n, ψ)).length
       (cs.time (n, ψ) : ℝ) ≤ (A : ℝ) * (L + 1 : ℕ) ^ A *
         (2 : ℝ) ^ (((6 * A : ℕ) : ℝ) * Real.logLogSqrtLogScale n) ∧
       cs.space (n, ψ) ≤ A * (L + 1) ^ A := by
@@ -180,7 +180,7 @@ theorem exists_countParity_real_sharp_certificate (k β : ℕ) (hk : 1 ≤ k) :
   obtain ⟨ht, hs⟩ := h (n, ψ)
   refine ⟨?_, hs⟩
   have htR : (cs.time (n, ψ) : ℝ) ≤ (A : ℝ) *
-      ((encPair encUnary encCNF (n, ψ)).length + 1 : ℕ) ^ A *
+      ((encProd encUnary encCNF (n, ψ)).length + 1 : ℕ) ^ A *
       (2 : ℝ) ^ (A * Nat.logLogSqrtLogScale n) := by exact_mod_cast ht
   exact htR.trans (mul_le_mul_of_nonneg_left
     (Nat.two_pow_mul_logLogSqrtLogScale_le A hn) (by positivity))

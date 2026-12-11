@@ -44,7 +44,7 @@ open Turing.MultiTapeTM Cslib.GenericRAM Cslib.Complexity BinaryFrontend
 /-- Optional minimum vertex cardinality followed by optional maximum cardinality. -/
 abbrev Result := Option ℕ × Option ℕ
 /-- Both optional binary values retain independent absence tags, the first option is framed. -/
-abbrev encResult : Result ↪ List Bool := encPair (encOption encNat) (encOption encNat)
+abbrev encResult : Result ↪ List Bool := encProd (encOption encNat) (encOption encNat)
 /-- Actual original graph and selected interval, with computed unrestricted complement bounds. -/
 @[expose] def prepare (x : Input) : DegreePartition.Bounded.BinaryFrontend.Input :=
   (original x, [(lower x, upper x), (0, IndependentDomination.order (original x))])
@@ -185,13 +185,13 @@ theorem exists_optimal_sharp_certificate (σ ρ : Set ℕ)
   let pre := NativeCertificate.ofPolyTime prepare_polytime
   have hp := NativeCertificate.ofPolyTime_isPolynomial prepare_polytime
   let base := cp.comp pre
-  have hbS := SparseCNFLeafCounter.polyBounded_comp_space cp pre
+  have hbS := NativeCertificate.polyBounded_comp_space cp pre
     (PolyBounded.of_forall_le C e hs) hp.2
-  have hlen := SparseCNFLeafCounter.polyBounded_output_of_space base hbS
+  have hlen := NativeCertificate.polyBounded_length_of_space (c := base) hbS
   let post := NativeCertificate.ofPolyTime values_polytime
   have hpost := NativeCertificate.ofPolyTime_isPolynomial values_polytime
   let cs := post.comp base
-  have hcsS := SparseCNFLeafCounter.polyBounded_comp_space post base hpost.2 hbS
+  have hcsS := NativeCertificate.polyBounded_comp_space post base hpost.2 hbS
   let W (x : Input) := pre.time x +
     C * ((DegreePartition.Bounded.BinaryFrontend.encInput (prepare x)).length + 1) ^ e +
     post.time (opt (prepare x)) + cs.space x

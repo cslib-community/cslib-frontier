@@ -51,10 +51,10 @@ example : ∃ A : ℕ, ∀ n,
 /-- One actual machine counts original sparse assignments and has the sharp real bound.
 This combines semantic correctness with the certificate, rather than supplying desired runtime. -/
 example : ∃ N₀ : ℕ, ∃ (cs : NativeCertificate (countParity 1 0 N₀)
-    (encPair encUnary encCNF) encNat) (A : ℕ), ∀ n, 16 ≤ n → ∀ ψ : CNF ℕ,
+    (encProd encUnary encCNF) encNat) (A : ℕ), ∀ n, 16 ≤ n → ∀ ψ : CNF ℕ,
     (∀ clause ∈ ψ, clause.length ≤ 1) → ψ.vars.toFinset ⊆ Finset.range n → ψ.length ≤ n →
     countParity 1 0 N₀ (n, ψ) = ψ.modelCountOn (Finset.range n) ∧
-    let L := (encPair encUnary encCNF (n, ψ)).length
+    let L := (encProd encUnary encCNF (n, ψ)).length
     (cs.time (n, ψ) : ℝ) ≤ (A : ℝ) * (L + 1 : ℕ) ^ A *
       (2 : ℝ) ^ (((6 * A : ℕ) : ℝ) * Real.logLogSqrtLogScale n) ∧
     cs.space (n, ψ) ≤ A * (L + 1) ^ A := by

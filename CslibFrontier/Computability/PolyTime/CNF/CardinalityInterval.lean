@@ -49,7 +49,7 @@ abbrev Input := ℕ × ℕ × ℕ
 /-- Inclusive input upper bound. -/
 @[expose] def upper : Input → ℕ | (_, _, hi) => hi
 /-- Framed unary declaration and binary bounds. -/
-@[expose] def encInput : Input ↪ List Bool := encPair encUnary (encPair encNat encNat)
+@[expose] def encInput : Input ↪ List Bool := encProd encUnary (encProd encNat encNat)
 
 /-- Actual safe generator: the cutoff is capped at one more than the unary declaration. -/
 @[expose] def thresholdCode (n q : ℕ) : FunctionalCNF.Code :=
@@ -67,13 +67,13 @@ theorem thresholdCode_eq (n q : ℕ) : thresholdCode n q = (linearThresholdCircu
   rw [thresholdCode, threshold_cap]
 
 private theorem thresholdCode_polytime : ComputableInPolyTime
-    (fun p : ℕ × ℕ => thresholdCode p.1 p.2) (encPair encUnary encNat) encCode := by
+    (fun p : ℕ × ℕ => thresholdCode p.1 p.2) (encProd encUnary encNat) encCode := by
   have hn := ComputableInPolyTime.fst encUnary encNat
   have hq := ComputableInPolyTime.snd encUnary encNat
   have hbound : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 + 1)
-      (encPair encUnary encNat) encUnary := by fun_prop
+      (encProd encUnary encNat) encUnary := by fun_prop
   have hcap : ComputableInPolyTime (fun p : ℕ × ℕ => min p.2 (p.1 + 1))
-      (encPair encUnary encNat) encUnary :=
+      (encProd encUnary encNat) encUnary :=
     (ComputableInPolyTime.binary_min_unary' hbound hq).of_enc_eq fun _ => by rw [Nat.min_comm]
   have h := computableInPolyTime_linearThresholdCircuit.comp (hn.prod hcap)
   exact h.of_enc_eq fun _ => rfl
@@ -112,7 +112,7 @@ theorem generate_eq (n lo hi : ℕ) : generate (n, lo, hi) = (circuit n lo hi).c
 
 /-- The whole original-bound-to-CNF computation has binary polynomial resources. -/
 @[fun_prop] theorem formula_polytime : ComputableInPolyTime formula encInput
-    (encList (encList (encPair encNat encBool))) := by
+    (encList (encList (encProd encNat encBool))) := by
   have hn : ComputableInPolyTime declared encInput encUnary := by unfold declared encInput; fun_prop
   exact FunctionalCNF.write_polytime.comp (hn.prod (generate_polytime.prod (.const [true, false])))
 

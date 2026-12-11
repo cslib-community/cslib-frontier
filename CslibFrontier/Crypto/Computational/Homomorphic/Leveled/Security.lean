@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Security
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Reduction.Game
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Reduction.PolyTime
 public import CslibFrontier.Crypto.Computational.Basic
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # IND-CPA security of the acyclic leveled construction
@@ -24,13 +25,16 @@ Two public-artifact hybrids replace secret encryptions by zero encryptions in th
 worlds, and `zeroLinkAdversary` simulates the intervening zero-link experiment. The unified
 two-stage reduction `leveledAdversary` combines all three hops into a single base IND-CPA
 adversary with concrete loss `4 * dyadicSize (2 * budget n) * dyadicSize (capacity n) ≤
-16 * (2 * budget n + 1) * (capacity n + 1)`, matching Gentry's Theorem 4 ([Gentry2009], Section 2,
-p. 171) up to a constant factor from power-of-two coin sampling and NAND-compiled depth `2 * d`,
-with asymptotic `IsPPT` rather than a multiplicative runtime bound relative to the adversary
-(see `CslibFrontier.Crypto.Computational.Homomorphic.Leveled.ExactSecurity` for the exact
-`(2 * budget n) * capacity n` uniform-index loss, its strict-PPT `sampleModNat` counterpart with
-`O(1 / 2 ^ n)` statistical tail, and explicit polynomial public-key, saved-state, and coin-budget
-overhead bounds).
+16 * (2 * budget n + 1) * (capacity n + 1)` when every supported base secret key has the same
+length `width ≤ capacity n`, matching Gentry's Theorem 4 ([Gentry2009], Section 2, p. 171) up
+to a constant factor from power-of-two coin sampling and NAND-compiled depth `2 * d`, with
+asymptotic `IsPPT` rather than a multiplicative runtime bound relative to the adversary (see
+`CslibFrontier.Crypto.Computational.Homomorphic.Leveled.ExactSecurity` for the exact
+`3 * (2 * budget n) * capacity n` uniform-index loss when also `0 < budget n` and
+`0 < capacity n`, its strict-PPT `sampleModNat` counterpart whose statistical tail with `2 * n`
+coins per sample is at most `2 / 2 ^ n` once `3 + 2 * budget n + capacity n ≤ 2 ^ n`, explicit
+polynomial public-key and saved-state length bounds, and polynomially bounded coin-count
+formulas).
 Correctness, evaluation efficiency, compactness, a concrete base cryptosystem and fixed-key
 unbounded-depth bootstrapping are separate results or obligations.
 
@@ -52,7 +56,7 @@ unbounded-depth bootstrapping are separate results or obligations.
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Section 11.2][BonehShoup2023]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.Homomorphic.Leveled
 
@@ -60,9 +64,10 @@ open Probability Turing.MultiTapeTM
 open scoped NNReal
 
 /-- Exact chosen-message advantage of the depth-budgeted scheme `scheme D budget` in terms of
-the unified two-stage base reduction `leveledAdversary` ([Gentry2009], Section 2, Theorem 4,
+the unified two-stage base reduction `leveledAdversary`, when every base secret key in the support
+of `E.keyGen n` has the same length `width ≤ capacity n` ([Gentry2009], Section 2, Theorem 4,
 p. 171, up to a constant factor in the loss; see `ExactSecurity.lean` for the exact
-`(2 * budget n) * capacity n` factor and explicit polynomial overhead bounds). -/
+`3 * (2 * budget n) * capacity n` factor and explicit polynomial overhead bounds). -/
 theorem advantage_scheme_eq_leveledAdversary {E : Scheme}
     {secretWidth ciphertextWidth : ℕ → ℕ}
     (D : DecryptionCircuits E secretWidth ciphertextWidth)
@@ -77,9 +82,10 @@ theorem advantage_scheme_eq_leveledAdversary {E : Scheme}
   advantage_game_eq_leveledAdversary E budget capacity adversary n width hwidth hcapacity
 
 /-- Polynomial concrete-security bound for the depth-budgeted scheme `scheme D budget` with
-explicit factor `16 * (2 * budget n + 1) * (capacity n + 1)` ([Gentry2009], Section 2,
+explicit factor `16 * (2 * budget n + 1) * (capacity n + 1)`, when every base secret key in the
+support of `E.keyGen n` has the same length `width ≤ capacity n` ([Gentry2009], Section 2,
 Theorem 4, p. 171, up to a constant factor in the loss; see `ExactSecurity.lean` for the exact
-`(2 * budget n) * capacity n` factor and explicit polynomial overhead bounds). -/
+`3 * (2 * budget n) * capacity n` factor and explicit polynomial overhead bounds). -/
 theorem advantage_scheme_le_mul_leveledAdversary {E : Scheme}
     {secretWidth ciphertextWidth : ℕ → ℕ}
     (D : DecryptionCircuits E secretWidth ciphertextWidth)
@@ -95,8 +101,8 @@ theorem advantage_scheme_le_mul_leveledAdversary {E : Scheme}
 
 variable {E : Scheme}
   (hsecure : Encryption.INDCPA E.keyGen E.encrypt)
-  (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) E.keyGen)
-  (hencrypt : IsPPTOn (encPair encUnary (encPair encBits encBool)) encBits
+  (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) E.keyGen)
+  (hencrypt : IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
     (fun p => E.encrypt p.1 p.2.1 p.2.2))
   {width budget : ℕ → ℕ}
   (hwidth : ∀ n keys, keys ∈ (ProbComp.eval (E.keyGen n)).support → keys.2.length = width n)
@@ -111,26 +117,18 @@ theorem publicKey_indistinguishable_zero :
       (fun n => (ProbComp.eval (keyGen E n (budget n))).map Prod.fst)
       (fun n => (ProbComp.eval (E.publicKeyChainHybrid n (2 * budget n) 0)).map encPublicKey) := by
   intro adversary hadversary
-  have hpublic := (ComputableInPolyTime.snd encUnary encPublicKey).of_enc_eq fun _ => rfl
-  have htest : IsPPTOn (encPair encUnary encPublicKey) encBool
-      (fun p => adversary p.1 (encPublicKey p.2)) :=
-    hadversary.on.preprocess ((ComputableInPolyTime.fst encUnary encPublicKey).prod hpublic)
-  have hdepth : ComputableInPolyTime (fun n => 2 * budget n) encUnary encUnary := by
-    fun_prop
-  have h := Scheme.negligible_publicKeyChainHybrid hsecure hkeyGen hencrypt hwidth hdepth
-    (test := fun n artifact => adversary n (encPublicKey artifact)) htest
-  simpa only [eval_keyGen_public, distinguishingGame, PMF.monad_bind_eq_bind, PMF.bind_map,
-    Function.comp_def,
-    ProbComp.eval_bind] using h
+  have h := Scheme.negligible_publicKeyChainHybrid hsecure hkeyGen hencrypt hwidth
+    (depth := fun n => 2 * budget n) (by realize_ppt)
+    (test := fun n artifact => adversary n (encPublicKey artifact)) (by realize_ppt)
+  simpa only [eval_keyGen_public, distinguishingGame_eq_bind, PMF.monad_bind_eq_bind, PMF.bind_map,
+    Function.comp_def, ProbComp.eval_bind] using h
 
 /-- The actual serialized acyclic public key and fresh tagged encryption preserve IND-CPA.
 Both adversary stages are uniform strict PPT, with arbitrary polynomial saved state. -/
 theorem indCPA_keyGen :
     Encryption.INDCPA (fun n => keyGen E n (budget n)) (encrypt E) := by
   let depth := fun n => 2 * budget n
-  have hdepth : ComputableInPolyTime depth encUnary encUnary := by
-    dsimp only [depth]
-    fun_prop
+  have hdepth : ComputableInPolyTime depth encUnary encUnary := by realize_ppt [depth]
   let zero (bit : Bool) (adversary : Encryption.Adversary) (n : ℕ) : Game :=
     ProbComp.eval (do
       let artifact ← E.publicKeyChainHybrid n (depth n) 0

@@ -66,7 +66,7 @@ example : ComputableInPolyTime (List.sublistsLen 2 : List ℕ → List (List ℕ
 example : ComputableInPolyTime (fun p : (ℕ × List BinaryNormalization.Input) × Bool =>
     let ((n, rows), β) := p
     selectedQuery 1 n rows β)
-    (encPair (encPair encUnary (encList BinaryNormalization.encInput)) encBool) encCNF :=
+    (encProd (encProd encUnary (encList BinaryNormalization.encInput)) encBool) encCNF :=
   selectedQuery_polytime 1
 
 /-- The same two equations in the reviewed original occurrence representation. -/

@@ -44,11 +44,11 @@ open Distribution Bounded.BinaryFrontend
 /-- Optional minimum entry followed by optional maximum entry, retaining original label tags. -/
 abbrev Result := Option Entry × Option Entry
 /-- Framed pair of optional vector/count pairs; each option has its own tag, all numbers binary. -/
-abbrev encResult : Result ↪ List Bool := encPair (encOption encEntry) (encOption encEntry)
+abbrev encResult : Result ↪ List Bool := encProd (encOption encEntry) (encOption encEntry)
 /-- A postprocessing request retains the complete bounded original input and tagged distribution. -/
 abbrev Request := Input × List Entry
 /-- The bounded graph/binary intervals are framed before the complete framed tagged-entry list. -/
-abbrev encRequest : Request ↪ List Bool := encPair encInput (encList encEntry)
+abbrev encRequest : Request ↪ List Bool := encProd encInput (encList encEntry)
 
 /-- Check every original class interval, preserving empty classes and contradictory bounds. -/
 @[expose] def within (q : ℕ) (x : Input) (v : List ℕ) : Bool :=
@@ -65,23 +65,23 @@ abbrev encRequest : Request ↪ List Bool := encPair encInput (encList encEntry)
   (ys.argmin (coordinate i), ys.argmax (coordinate i))
 
 private theorem within_polytime (q : ℕ) : ComputableInPolyTime
-    (fun p : Input × List ℕ => within q p.1 p.2) (encPair encInput (encList encNat)) encBool := by
+    (fun p : Input × List ℕ => within q p.1 p.2) (encProd encInput (encList encNat)) encBool := by
   unfold within
   apply ComputableInPolyTime.allConst
   intro i _
   have he : ComputableInPolyTime (fun p : Input × List ℕ => entry i.val p.1)
-      (encPair encInput (encList encNat)) (encPair encNat encNat) := by
+      (encProd encInput (encList encNat)) (encProd encNat encNat) := by
     unfold entry intervals encInput
     fun_prop
   have hv : ComputableInPolyTime (fun p : Input × List ℕ => p.2.getD i.val 0)
-      (encPair encInput (encList encNat)) encNat := by fun_prop
+      (encProd encInput (encList encNat)) encNat := by fun_prop
   unfold lower upper
   fun_prop
 
 /-- The actual support filtering and two attained scans have polynomial binary time and space. -/
 theorem select_polytime (q i : ℕ) : ComputableInPolyTime (select q i) encRequest encResult := by
   have htest : ComputableInPolyTime (fun p : Request × Entry =>
-      decide (0 < p.2.2) && within q p.1.1 p.2.1) (encPair encRequest encEntry) encBool := by
+      decide (0 < p.2.2) && within q p.1.1 p.2.1) (encProd encRequest encEntry) encBool := by
     have he := ComputableInPolyTime.snd encRequest encEntry
     have hx := ComputableInPolyTime.fst encRequest encEntry
     have hw := (within_polytime q).comp (hx.fst'.prod he.fst')
@@ -93,7 +93,7 @@ theorem select_polytime (q i : ℕ) : ComputableInPolyTime (select q i) encReque
     unfold coordinate encEntry
     fun_prop
   have ht : ComputableInPolyTime (fun p : ℕ × ℕ => decide (p.1 < p.2))
-      (encPair encNat encNat) encBool := by fun_prop
+      (encProd encNat encNat) encBool := by fun_prop
   exact ((ComputableInPolyTime.argmin hc ht).comp hy).prod
     ((ComputableInPolyTime.argmax hc ht).comp hy)
 
@@ -235,12 +235,12 @@ theorem exists_optimal_sharp_certificate (q D : ℕ) (hD : 1 ≤ D)
   let retained := ident.prod (cp.comp pre)
   have hcpS := PolyBounded.of_forall_le C e hs
   have hrS : PolyBounded (fun x => (encInput x).length) retained.space :=
-    hid.2.add (SparseCNFLeafCounter.polyBounded_comp_space cp pre hcpS hp.2)
-  have hlen := SparseCNFLeafCounter.polyBounded_output_of_space retained hrS
+    hid.2.add (NativeCertificate.polyBounded_comp_space cp pre hcpS hp.2)
+  have hlen := NativeCertificate.polyBounded_length_of_space (c := retained) hrS
   let post := NativeCertificate.ofPolyTime (select_polytime q i.val)
   have hpost := NativeCertificate.ofPolyTime_isPolynomial (select_polytime q i.val)
   let cs := post.comp retained
-  have hcsS := SparseCNFLeafCounter.polyBounded_comp_space post retained hpost.2 hrS
+  have hcsS := NativeCertificate.polyBounded_comp_space post retained hpost.2 hrS
   let W (x : Input) := ident.time x + pre.time x +
     C * ((IndependentDomination.encInput (Bounded.BinaryFrontend.original x)).length + 1) ^ e +
     post.time (x, dist (Bounded.BinaryFrontend.original x)) + cs.space x

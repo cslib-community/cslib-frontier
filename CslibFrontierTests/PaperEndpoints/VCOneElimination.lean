@@ -122,5 +122,5 @@ example : payloadConsistent 3 [] = true := by decide
 
 open Turing.MultiTapeTM in
 example : ComputableInPolyTime (fun p : ℕ × List (List (ℕ × Bool)) =>
-    payloadConsistent p.1 p.2) (encPair encUnary encSignedCNF) encBool :=
+    payloadConsistent p.1 p.2) (encProd encUnary encSignedCNF) encBool :=
   payloadConsistent_polytime

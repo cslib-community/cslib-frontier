@@ -65,13 +65,13 @@ calls followed by binary subtraction. The existence theorem instantiates the nat
 
 /-- Query selection reads the actual encoded tag and framed payload in polynomial time. -/
 @[fun_prop] theorem counterInput_polytime (beta : Bool) :
-    ComputableInPolyTime (counterInput beta) encOutput (encPair encUnary encCNF) := by
+    ComputableInPolyTime (counterInput beta) encOutput (encProd encUnary encCNF) := by
   have hget := (ComputableInO.getRight?_deg encNat
-    (encPair encUnary (encPair BinaryQuery.encCNF BinaryQuery.encCNF))).computableInPolyTime
-  have hq := (ComputableInDegree.getD (enc₁ := encPair encUnary
-    (encPair BinaryQuery.encCNF BinaryQuery.encCNF)) (0, ([], []))).computableInPolyTime.comp hget
+    (encProd encUnary (encProd BinaryQuery.encCNF BinaryQuery.encCNF))).computableInPolyTime
+  have hq := (ComputableInDegree.getD (enc₁ := encProd encUnary
+    (encProd BinaryQuery.encCNF BinaryQuery.encCNF)) (0, ([], []))).computableInPolyTime.comp hget
   have hl : ComputableTidilyInPolyTime (fun l : Literal ℕ => l)
-      BinaryQuery.encLiteral (encPair encNat encBool) := by
+      BinaryQuery.encLiteral (encProd encNat encBool) := by
     have h := (ComputableTidilyInPolyTime.unary_to_binary.comp
       (ComputableTidilyInPolyTime.fst encUnary encBool)).prod
         (ComputableTidilyInPolyTime.snd encUnary encBool)
@@ -143,12 +143,12 @@ theorem execute_correct {d : ℕ} {counter : ℕ × CNF ℕ → ℕ}
 /-- Sequential native counting and binary reconstruction retain polynomial workspace.
 Both answers, query storage and the output are charged by the plain machine calculus. -/
 theorem execute_polySpace {counter : ℕ × CNF ℕ → ℕ}
-    (hc : ComputableInPolySpace counter (encPair encUnary encCNF) encNat) :
+    (hc : ComputableInPolySpace counter (encProd encUnary encCNF) encNat) :
     ComputableInPolySpace (execute counter) encOutput encNat := by
   have htag := (ComputableInO.isLeft_deg encNat
-    (encPair encUnary (encPair BinaryQuery.encCNF BinaryQuery.encCNF))).computableInPolyTime
+    (encProd encUnary (encProd BinaryQuery.encCNF BinaryQuery.encCNF))).computableInPolyTime
   have hget := (ComputableInO.getLeft?_deg encNat
-    (encPair encUnary (encPair BinaryQuery.encCNF BinaryQuery.encCNF))).computableInPolyTime
+    (encProd encUnary (encProd BinaryQuery.encCNF BinaryQuery.encCNF))).computableInPolyTime
   have hdir := (ComputableInDegree.getD (enc₁ := encNat) 0).computableInPolyTime.comp hget
   have hf := hc.comp (.of_polyTime (counterInput_polytime false))
   have ht := hc.comp (.of_polyTime (counterInput_polytime true))
@@ -162,7 +162,7 @@ counting-time bound is deliberately not part of this theorem. -/
 theorem exists_count_polySpace (d : ℕ) :
     ∃ count : ℕ × List BinaryNormalization.Input → ℕ,
       ComputableInPolySpace count
-        (encPair encUnary (encList BinaryNormalization.encInput)) encNat ∧
+        (encProd encUnary (encList BinaryNormalization.encInput)) encNat ∧
       ∀ {n t : ℕ} {m : Fin t → ℕ}
     (R : (j : Fin t) → Occurrences n (m j)) (_hd : ∀ j, (R j).demand ≤ d),
         count (n, (List.finRange t).map fun j => BinaryNormalization.ofOccurrences (R j)) =
@@ -171,7 +171,7 @@ theorem exists_count_polySpace (d : ℕ) :
     Cslib.Circuits.Frontier.IncidenceNetwork.exists_countGeneralParity_sharp_certificate
       (d + 2) (by omega)
   let counter := Cslib.Circuits.Frontier.IncidenceNetwork.countGeneralParity (d + 2) β N₀ Ncut
-  have hs : PolyBounded (fun x => (encPair encUnary encCNF x).length) cs.space :=
+  have hs : PolyBounded (fun x => (encProd encUnary encCNF x).length) cs.space :=
     PolyBounded.of_forall_le D D fun x => (hresource x).2
   have hcounter := ComputableInPolySpace.of_inSpace hs (ComputableInSpace.of_inO cs.computes)
   refine ⟨fun p => execute counter (compile d p.1 p.2),

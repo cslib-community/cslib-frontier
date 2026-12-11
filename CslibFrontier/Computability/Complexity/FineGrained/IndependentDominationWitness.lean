@@ -412,7 +412,7 @@ theorem exists_decide_sharp_certificate :
   let cs := post.comp cp
   have hp := NativeCertificate.ofPolyTime_isPolynomial htag
   have hcp := PolyBounded.of_forall_le D f hs
-  have hlen := SparseCNFLeafCounter.polyBounded_output_of_space cp hcp
+  have hlen := NativeCertificate.polyBounded_length_of_space (c := cp) hcp
   have hspace := hcp.add (hp.2.comp hlen)
   let W (x : Input) := D * ((encInput x).length + 1) ^ f + post.time (solver x) + cs.space x
   have hW : PolyBounded (fun x => (encInput x).length) W :=

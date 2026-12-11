@@ -109,7 +109,7 @@ theorem oldDeclaration_polytime : ComputableInPolyTime oldDeclaration encInput e
     ((ComputableInPolyTime.unary_add.comp (hn.prod hl)).prod (.const 1))
 
 /-- Framed original input and a unary suffix position; literal/port fields remain binary. -/
-abbrev encPosition := encPair encInput encUnary
+abbrev encPosition := encProd encInput encUnary
 
 private theorem context_polytime (β : Bool) : ComputableInPolyTime
     (fun p : UpperDomination.Input × ℕ => context p.1 β p.2) encPosition encContext := by
@@ -155,11 +155,11 @@ private theorem prefix_polytime (β : Bool) : ComputableInPolyTime
   have hp := ComputableInPolyTime.fst encInput encUnary
   have hj := ComputableInPolyTime.snd encInput encUnary
   have ht := ComputableInPolyTime.listGetDWithInput (base_conditions_polytime.comp hp) hj []
-  have hc := ComputableInPolyTime.fst encPosition (encList (encPair encNat encBool))
+  have hc := ComputableInPolyTime.fst encPosition (encList (encProd encNat encBool))
   have hx := hp.comp hc
   have hw := TwoBoundary.BinaryFrontend.term_polytime (base_declared_polytime.comp hx)
     (path_length_polytime.comp hx) (hj.comp hc) (.const β)
-    (ComputableInPolyTime.snd encPosition (encList (encPair encNat encBool)))
+    (ComputableInPolyTime.snd encPosition (encList (encProd encNat encBool)))
   unfold prefixClauses
   exact ComputableInPolyTime.flatMapWithInput (ComputableInPolyTime.range.comp hl)
     (ComputableInPolyTime.flatMapWithInput ht hw)
@@ -259,8 +259,8 @@ theorem compile_polytime : ComputableInPolyTime compile encInput
     have hn := order_polytime
     fun_prop
   have hn := ComputableInPolyTime.unary_add.comp (oldDeclaration_polytime.prod order_polytime)
-  have hq := (ComputableInPolyTime.sumInr (encPair encUnary VCOne.encSignedCNF)
-    (encPair encUnary (encPair VCOne.encSignedCNF VCOne.encSignedCNF))).comp
+  have hq := (ComputableInPolyTime.sumInr (encProd encUnary VCOne.encSignedCNF)
+    (encProd encUnary (encProd VCOne.encSignedCNF VCOne.encSignedCNF))).comp
       (hn.prod ((query_polytime false).prod (query_polytime true)))
   have hd := TwoBoundary.BinaryFrontend.compile_polytime.comp Unique.build_polytime
   unfold compile

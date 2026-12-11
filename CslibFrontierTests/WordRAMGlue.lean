@@ -19,6 +19,10 @@ namespace CslibFrontierTests.WordRAMGlue
 
 open Cslib.WordRAM
 
+-- The empty program is finite register glue, while an until-loop lies outside this fragment.
+example : (Code.skip : Code .exact 0).IsGlue := trivial
+example : ¬(Code.loopUntil (.eq 0 0) (.skip : Code .exact 1)).IsGlue := id
+
 -- The property must be indexed by the scalar function, not the admissibility predicate.
 run_cmd Lean.Elab.Command.liftTermElabM do
   let goal ← Lean.Elab.Term.elabTerm (← `(GlueComputable .exact
@@ -227,7 +231,7 @@ example : GlueComputes .exact (fun v : Fin 1 → ℕ => 2 * v 0 ≤ 100)
     · intros; rfl
     all_goals intros; (try dsimp [BinOp.eval, Function.comp_def] at *); omega
   exact h.reindex (fun _ => 0)
-    (by intros; (try dsimp [BinOp.eval, Function.comp_def] at *); omega) (by intros; rfl)
+    (by intros; (dsimp [BinOp.eval, Function.comp_def] at *); omega) (by intros; rfl)
 
 -- This function's body is opaque in this importing module. Composition reuses its certificate.
 example : GlueComputable .exact (fun v => WordRAMGlueNamed.twice (v 0 + v 1))

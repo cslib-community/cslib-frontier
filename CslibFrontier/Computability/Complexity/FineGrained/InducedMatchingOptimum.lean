@@ -48,7 +48,7 @@ abbrev State := IndependentDomination.Input × ℕ × ℕ
 @[expose] def best : State → ℕ | (_, _, k) => k
 /-- Full live-state encoding, including the retained original matrix. -/
 @[expose] def encState : State ↪ List Bool :=
-  encPair IndependentDomination.encInput (encPair encUnary encUnary)
+  encProd IndependentDomination.encInput (encProd encUnary encUnary)
 /-- Prepare the actual signed binary threshold query. -/
 @[expose] def query (s : State) : Maximum.Input := (original s, (next s : ℤ))
 /-- Advance after a successful threshold test. -/
@@ -167,14 +167,14 @@ private theorem output_polytime : ComputableInPolyTime best encState encNat := b
 private theorem state_length (s : State) : (encState s).length =
     2 * (IndependentDomination.encInput (original s)).length + 2 * next s + best s + 2 := by
   rcases s with ⟨g, j, b⟩
-  simp only [encState, original, next, best, length_encPair, encUnary_apply,
+  simp only [encState, original, next, best, length_encProd, encUnary_apply,
     List.length_replicate]
   omega
 
 private theorem order_le_length (g : IndependentDomination.Input) :
     IndependentDomination.order g ≤ (IndependentDomination.encInput g).length := by
   rcases g with ⟨n, rows⟩
-  simp only [IndependentDomination.order, IndependentDomination.encInput, length_encPair,
+  simp only [IndependentDomination.order, IndependentDomination.encInput, length_encProd,
     encUnary_apply, List.length_replicate]
   omega
 
@@ -215,7 +215,7 @@ theorem exists_optimum_sharp_certificate :
   have hq := NativeCertificate.ofPolyTime_isPolynomial query_polytime
   have hy := NativeCertificate.ofPolyTime_isPolynomial yes_polytime
   have hz := NativeCertificate.ofPolyTime_isPolynomial no_polytime
-  have hctS := SparseCNFLeafCounter.polyBounded_comp_space cp cq
+  have hctS := NativeCertificate.polyBounded_comp_space cp cq
     (PolyBounded.of_forall_le D f hs) hq.2
   have hcbS : PolyBounded (fun s => (encState s).length) cb.space :=
     ((hctS.add hy.2).add hz.2).mono fun s => by

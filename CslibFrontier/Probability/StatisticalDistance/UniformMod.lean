@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.StatisticalDistance
+public import Mathlib.Data.ZMod.Basic
 public import Mathlib.Data.ZMod.Defs
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.Int.CardIntervalMod
-import Mathlib.Data.ZMod.Basic
 
 /-!
 # Reducing a uniform value modulo `q`
@@ -25,6 +25,9 @@ a power of two.
 
 ## Main results
 
+* `Cslib.Probability.PMF.uniformOfFintype_fin_bind`: for nonzero `M`, uniform draws from `Fin M`
+  and `ZMod M` agree.
+* `Cslib.Probability.PMF.toReal_map_natCast_apply`: real probability mass of each residue mod `q`.
 * `Cslib.Probability.PMF.dist_map_natCast_uniformOfFintype_le`: distance at most `(N mod q) / N`.
 * `Cslib.Probability.PMF.dist_map_natCast_uniformOfFintype_le_div`: distance at most `q / N`.
 
@@ -38,8 +41,15 @@ public section
 
 namespace Cslib.Probability.PMF
 
+/-- A uniform draw from `Fin M` is a uniform draw from `ZMod M`, read through `val`. -/
+theorem uniformOfFintype_fin_bind {α : Type*} (M : ℕ) [NeZero M] (f : ℕ → PMF α) :
+    ((PMF.uniformOfFintype (Fin M)).bind fun i => f i.val) =
+      (PMF.uniformOfFintype (ZMod M)).bind fun r => f r.val := by
+  rcases Nat.exists_eq_succ_of_ne_zero (NeZero.ne M) with ⟨m, rfl⟩
+  rfl
+
 /-- The mass of a residue: `⌊N / q⌋` preimages, plus one for the residues below `N mod q`. -/
-private theorem toReal_map_natCast_apply (N q : ℕ) [NeZero N] [NeZero q] (r : ZMod q) :
+theorem toReal_map_natCast_apply (N q : ℕ) [NeZero N] [NeZero q] (r : ZMod q) :
     (((PMF.uniformOfFintype (Fin N)).map fun x => (x.val : ZMod q)) r).toReal =
       ((N / q + if r.val < N % q then 1 else 0 : ℕ) : ℝ) / N := by
   classical

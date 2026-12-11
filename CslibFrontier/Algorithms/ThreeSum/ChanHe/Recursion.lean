@@ -213,7 +213,7 @@ theorem height_pos (n : ℕ) : 1 ≤ height n :=
 /-- `2^(height n) ≤ 2⌊log₂ n⌋ + 2`. -/
 private theorem two_pow_height_le (n : ℕ) : 2 ^ height n ≤ 2 * Nat.log 2 n + 2 := by
   have hlt : 2 ^ (height n - 1) < Nat.log 2 n + 2 :=
-    Nat.pow_pred_clog_lt_self (b := 2) (x := Nat.log 2 n + 2) (by norm_num) (by omega)
+    Nat.pow_pred_clog_lt_self 2 (x := Nat.log 2 n + 2) (by omega)
   rw [← Nat.sub_add_cancel (height_pos n), pow_succ]
   omega
 
@@ -247,7 +247,7 @@ theorem heavy (h : Replaced n U j T) (hn : 1 ≤ n) {M : ℕ}
 /-- After `height n` replacements a set is empty. -/
 theorem eq_empty (h : Replaced n U j T) (hj : height n ≤ j) : T = ∅ := by
   by_contra hne
-  have hcard : 1 ≤ #T := card_pos.mpr (nonempty_iff_ne_empty.mpr hne)
+  have hcard : 1 ≤ #T := card_pos.mpr (ne_empty_iff_nonempty.mp hne)
   -- `n < d_{height n} ≤ d_j ≤ |T| d_j ≤ n`
   have := lt_dSeq_height n
   have := dSeq_mono hj
@@ -361,7 +361,7 @@ theorem nodes_correct {n U N m : ℕ} (hn : 1 ≤ n) {Q : Finset ℕ} (hQ : Cand
     split_ifs with he
     · simp [not_hasSol_of_empty he]
     obtain ⟨hM1, hMm⟩ := modulus_bounds (nonempty_of_le_card_sq hQ.card hn) hQ.prime hQ.le
-      r₁.bdd r₂.bdd r₃.bdd
+      (labelBits U) T₁ T₂ T₃
     have hheavy := card_heavy_modulus_le hQ.prime hQ.card hn r₁.bdd r₂.bdd r₃.bdd
     generalize modulus Q (labelBits U) T₁ T₂ T₃ = M at hM1 hMm hheavy ⊢
     -- the node itself treats the light elements, and its three children the heavy ones
@@ -392,12 +392,18 @@ structure Admissible (n U : ℕ) (S₁ S₂ S₃ : Finset ℤ) : Prop where
   /-- The elements of the third set have absolute value at most `U`. -/
   bdd₃ : Bdd U S₃
 
+/-- Subset monotonicity of `Admissible`. -/
+theorem Admissible.mono {n U : ℕ} {S₁ S₂ S₃ T₁ T₂ T₃ : Finset ℤ}
+    (h : Admissible n U S₁ S₂ S₃) (h₁ : T₁ ⊆ S₁) (h₂ : T₂ ⊆ S₂) (h₃ : T₃ ⊆ S₃) :
+    Admissible n U T₁ T₂ T₃ :=
+  ⟨(card_le_card h₁).trans h.card₁, (card_le_card h₂).trans h.card₂,
+    (card_le_card h₃).trans h.card₃, h.bdd₁.mono h₁, h.bdd₂.mono h₂, h.bdd₃.mono h₃⟩
+
 /-- The sets of a node satisfy the hypotheses that the sets at the root satisfy. -/
 theorem Admissible.of_mem {n U : ℕ} {S₁ S₂ S₃ : Finset ℤ} (h : Admissible n U S₁ S₂ S₃) {ν : Node}
     (hν : ν ∈ reduction n U S₁ S₂ S₃) : Admissible n U ν.S₁ ν.S₂ ν.S₃ :=
   let ⟨s₁, s₂, s₃⟩ := nodes_subset _ _ _ _ _ _ ν hν
-  ⟨(card_le_card s₁).trans h.card₁, (card_le_card s₂).trans h.card₂,
-    (card_le_card s₃).trans h.card₃, h.bdd₁.mono s₁, h.bdd₂.mono s₂, h.bdd₃.mono s₃⟩
+  h.mono s₁ s₂ s₃
 
 /-- **Correctness of the reduction for three sets.**  Let the three sets have at most `n ≥ 1`
 elements each, all of absolute value at most `U`, and let `N ≥ 2 * mPar n U ^ 2`.  Then 3SUM has a

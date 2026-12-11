@@ -69,6 +69,6 @@ example : WithinBudget 3 0 (compile 0 3 ((List.finRange 2).map fun j =>
     BinaryNormalization.ofOccurrences (source j))) := compile_withinBudget source (by decide)
 
 example : ComputableInPolyTime (fun p : ℕ × List BinaryNormalization.Input => compile 1 p.1 p.2)
-    (encPair encUnary (encList BinaryNormalization.encInput)) encOutput := compile_polytime 1
+    (encProd encUnary (encList BinaryNormalization.encInput)) encOutput := compile_polytime 1
 
 end WeightedBinaryPlanTests

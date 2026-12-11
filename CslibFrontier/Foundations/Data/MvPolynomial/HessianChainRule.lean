@@ -8,8 +8,10 @@ module
 -- upstream: candidate (Mathlib, chain rule for formal partial derivatives and Hessians)
 
 public import CslibFrontier.Foundations.Data.MvPolynomial.Hessian
+public import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.LinearAlgebra.Matrix.Rank
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.MvPolynomial.Monad
 import Mathlib.Data.Finsupp.Weight
 
@@ -17,15 +19,14 @@ import Mathlib.Data.Finsupp.Weight
 # The chain rule for formal Hessians
 
 Substituting polynomials `L k` for the variables of `p` transforms partial derivatives by the
-chain rule `∂ᵢ (p ∘ L) = ∑ₖ (∂ₖ p ∘ L) · ∂ᵢ Lₖ`. At a point `x`, the Hessian of `p ∘ L` is
-`Jᵀ · Hess p (L x) · J` plus the Hessians of the `L k` weighted by the gradient of `p`, where `J`
-is the Jacobian of `L` at `x`. An affine substitution (each `L k` of total degree at most one)
-has vanishing Hessians, so it can only lower the rank of the Hessian. No assumption on the
-characteristic is needed; the rank statement is over a field.
+chain rule `∂ᵢ (p ∘ L) = ∑ₖ (∂ₖ p ∘ L) · ∂ᵢ Lₖ` (`MvPolynomial.pderiv_aeval`). At a point `x`, the
+Hessian of `p ∘ L` is `Jᵀ · Hess p (L x) · J` plus the Hessians of the `L k` weighted by the
+gradient of `p`, where `J` is the Jacobian of `L` at `x`. An affine substitution (each `L k` of
+total degree at most one) has vanishing Hessians, so it can only lower the rank of the Hessian. No
+assumption on the characteristic is needed; the rank statement is over a field.
 
 ## Main results
 
-* `MvPolynomial.pderiv_aeval`: the chain rule for formal partial derivatives.
 * `MvPolynomial.hessian_aeval`: the chain rule for Hessians at a point.
 * `MvPolynomial.hessian_eq_zero_of_totalDegree_le_one`: affine polynomials have zero Hessian.
 * `MvPolynomial.rank_hessian_aeval_le`: an affine substitution does not increase Hessian rank.
@@ -44,31 +45,11 @@ namespace MvPolynomial
 
 variable {σ τ R : Type*} [CommSemiring R]
 
-/-- **Chain rule** for formal partial derivatives under polynomial substitution. -/
-theorem pderiv_aeval [Fintype τ] (L : τ → MvPolynomial σ R) (p : MvPolynomial τ R) (i : σ) :
-    pderiv i (aeval L p) = ∑ k, aeval L (pderiv k p) * pderiv i (L k) := by
-  classical
-  induction p using MvPolynomial.induction_on with
-  | C a => simp
-  | add p q hp hq =>
-    simp only [map_add, hp, hq, add_mul, Finset.sum_add_distrib]
-  | mul_X p k hp =>
-    have hk : ∑ l, aeval L (pderiv l (X k : MvPolynomial τ R)) * pderiv i (L l) =
-        pderiv i (L k) := by
-      simp [pderiv_X, Pi.single_apply]
-    rw [map_mul, aeval_X, pderiv_mul, hp]
-    simp only [pderiv_mul, map_add, map_mul, aeval_X, add_mul, Finset.sum_add_distrib,
-      Finset.sum_mul]
-    rw [← hk, Finset.mul_sum]
-    refine congrArg₂ (· + ·) (Finset.sum_congr rfl fun l _ => by ring)
-      (Finset.sum_congr rfl fun l _ => by ring)
-
 /-- Evaluating a substitution at `x` evaluates the substituted polynomial at the values of the
 substituted polynomials. -/
 theorem eval_aeval (x : σ → R) (L : τ → MvPolynomial σ R) (q : MvPolynomial τ R) :
-    eval x (aeval L q) = eval (fun k => eval x (L k)) q := by
-  rw [aeval_eq_bind₁]
-  exact eval₂Hom_bind₁ _ _ _ _
+    eval x (aeval L q) = eval (fun k => eval x (L k)) q :=
+  comp_aeval_apply L (aeval x) q
 
 /-- **Chain rule for Hessians**: at `x`, the Hessian of `p ∘ L` is `Jᵀ · Hess p (L x) · J` plus
 the Hessians of the `L k` weighted by the gradient of `p` at `L x`, where `J` is the Jacobian of
@@ -82,11 +63,7 @@ theorem hessian_aeval [Fintype τ] (x : σ → R) (L : τ → MvPolynomial σ R)
   ext i j
   simp only [hessian, gradient, Matrix.add_apply, Matrix.mul_apply, Matrix.transpose_apply,
     Matrix.of_apply, Matrix.sum_apply, Matrix.smul_apply, smul_eq_mul]
-  simp only [pderiv_aeval, pderiv_mul, map_add, map_mul, map_sum, eval_aeval,
-    Finset.sum_add_distrib, Finset.sum_mul]
-  refine congrArg₂ (· + ·)
-    (Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun b _ => ?_) rfl
-  ring
+  sum_ring [pderiv_aeval, pderiv_mul, map_add, map_mul, map_sum, eval_aeval]
 
 /-- A polynomial of total degree at most one has zero Hessian at every point. -/
 theorem hessian_eq_zero_of_totalDegree_le_one (x : σ → R) {p : MvPolynomial σ R}
@@ -111,9 +88,10 @@ theorem hessian_mul_C (x : σ → R) (p : MvPolynomial σ R) (c : R) :
 
 /-- An affine substitution does not increase the rank of the Hessian: the Hessian of `p ∘ L` at
 `x` has rank at most that of the Hessian of `p` at `L x`. -/
-theorem rank_hessian_aeval_le {K : Type*} [Field K] [Fintype σ] [Fintype τ] (x : σ → K)
+theorem rank_hessian_aeval_le {K : Type*} [Field K] [Finite σ] [Finite τ] (x : σ → K)
     (L : τ → MvPolynomial σ K) (hL : ∀ k, (L k).totalDegree ≤ 1) (p : MvPolynomial τ K) :
     (hessian x (aeval L p)).rank ≤ (hessian (fun k => eval x (L k)) p).rank := by
+  have := Fintype.ofFinite τ
   rw [hessian_aeval, Finset.sum_eq_zero fun k _ => by
     rw [hessian_eq_zero_of_totalDegree_le_one x (hL k), smul_zero], add_zero]
   exact (Matrix.rank_mul_le_left _ _).trans (Matrix.rank_mul_le_right _ _)

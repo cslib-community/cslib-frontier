@@ -4,172 +4,190 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
+import CslibFrontier.Crypto.Computational.LWE.Module
+import CslibFrontier.Crypto.Computational.SIS.Ajtai
+import CslibFrontier.Crypto.Computational.SIS.Ell2
 import CslibFrontier.Crypto.Computational.SIS.Module
+import CslibFrontier.Crypto.Computational.SIS.Native
+import CslibFrontier.Crypto.Computational.SIS.Polynomial
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PPT
 
 /-!
-# Tests for General-Modulus SIS, Negacyclic Rings, Module-SIS and Module-LWE
+# Tests for SIS, Negacyclic Rings, Module-SIS, and Module-LWE
 
-Concrete evaluations and nonvacuity checks for:
-1. General-modulus `GeneralSIS.isSISChallenge`, `GeneralSIS.decodeVec`, and Ajtai collision
-   extraction `GeneralSIS.extractSISVector` over composite (`ZMod 6`) and prime (`ZMod 7`)
-   moduli, plus nonvacuity of `GeneralSIS.Hard`.
-2. Negacyclic convolution `negacyclicMul` and `rotMatrix` in `R[X] / (X^n + 1)`.
-3. `ModuleSIS.IsSolution`, `expandModuleMatrix`, `flattenPolyVec`,
-   `ModuleSIS.isSolution_expandModuleMatrix_iff`, `ModuleLWE.flattenPolyVec_sample`, and
-   nonvacuity of `ModuleSIS.Hard`.
+Concrete evaluations, boundary checks, and non-vacuity witnesses for:
+1. `SIS`, `SISEll2`, and Ajtai word-hash collisions (including out-of-domain rejection and
+   zero-row non-vacuity witnesses).
+2. Negacyclic convolution, `rotMatrix`, native `negacyclicMulResidues` total/edge behavior, and
+   the `AdjoinRoot (X^n + 1)` quotient interpretation over `ℤ`, `ZMod 6`, and `ZMod 2`.
+3. `ModuleSIS`, `RingSIS`, and `DecisionModuleLWE` non-vacuity witnesses.
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.ModuleSIS
 
-open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
+open Cslib Cslib.Crypto Cslib.Probability Negacyclic Polynomial Turing.MultiTapeTM
 open scoped NNReal ENNReal _root_.Matrix
 
-/-! ### 1. General-modulus SIS and Ajtai collision extraction -/
+/-! ### 1. SIS, `SISEll2`, and Ajtai collisions -/
 
-/-- Over composite modulus `q = 6`, `(1, 2, -1)` is a short solution for `[1, 2, 5]` with
-`β = 2`, and its residue image satisfies `GeneralSIS.isSISChallenge`. -/
-example : GeneralSIS.isSISChallenge !![(1 : ZMod 6), 2, 5] 2 ![1, 2, -1] := by decide
+example : SIS.IsResidueSolution !![(1 : ZMod 6), 2, 5] 2 ![1, 2, -1] := by decide
 
-example : SIS.IsSolution !![(1 : ZMod 6), 2, 5] 2
-    (GeneralSIS.liftCentered (![1, 2, -1] : Fin 3 → ZMod 6)) :=
-  (GeneralSIS.isSISChallenge_iff_isSolution !![(1 : ZMod 6), 2, 5] 2 ![1, 2, -1]).mp (by decide)
+private abbrev ajtaiMat : Matrix (Fin 1) (Fin 3) (ZMod 6) := !![2, 4, 0]
 
-/-- Framed signed-integer vector encoding and total decoding round-trip on negative, zero and
-positive coordinates, while missing coordinates default to `0`. -/
-example : GeneralSIS.decodeVec 3 (GeneralSIS.encodeVec ![1, -2, 0]) = ![1, -2, 0] :=
-  GeneralSIS.decodeVec_encodeVec ![1, -2, 0]
+example : IsAjtaiCollision ajtaiMat 1 ![1, 1, 0] ![0, 0, 1] := by decide
 
-example : GeneralSIS.decodeVec 2 [] = 0 := GeneralSIS.decodeVec_nil 2
+private def ajtaiToySIS : SISParams where
+  n _ := 1; m _ := 3; q _ := 6; β _ := 1; hq _ := inferInstance
 
-/-- Over `ZMod 6`, the binary vectors `x = (1, 1, 0)` and `y = (0, 0, 1)` in `[0, 1]³` collide
-under `ajtaiHashEval !![2, 4, 0]`, and `extractSISVector x y = (1, 1, -1)` is a short integer
-solution with bound `1`. -/
-abbrev ajtaiMat : Matrix (Fin 1) (Fin 3) (ZMod 6) := !![2, 4, 0]
+-- Valid collision in `{0,1}^3` vs out-of-domain 4-bit word with matching hash.
+example : isCollisionFor (ajtaiWordHash ajtaiToySIS)
+    (fun _ d s => s.length == ajtaiToySIS.m d.secParam) 0 ⟨0, ajtaiMat⟩
+    [true, true, false] [false, false, true] = true ∧
+    isCollisionFor (ajtaiWordHash ajtaiToySIS)
+    (fun _ d s => s.length == ajtaiToySIS.m d.secParam) 0 ⟨0, ajtaiMat⟩
+    [true, true, false, false] [false, false, true] = false := by decide
 
-example : GeneralSIS.isAjtaiCollision ajtaiMat 1 ![1, 1, 0] ![0, 0, 1] := by decide
+private def zeroRowSIS : SISParams where
+  n _ := 0; m _ := 1; q _ := 3; β _ := 1; hq _ := inferInstance
 
-example : GeneralSIS.extractSISVector (![1, 1, 0] : Fin 3 → ℤ) ![0, 0, 1] = ![1, 1, -1] := by
-  decide
+private def onesSolver : zeroRowSIS.Solver := fun _ _ => pure 1
 
-example : SIS.IsSolution ajtaiMat 1 (GeneralSIS.extractSISVector ![1, 1, 0] ![0, 0, 1]) :=
-  GeneralSIS.isSolution_of_isAjtaiCollision (A := ajtaiMat) (β := 1) (by decide)
-
-/-- Degenerate `GeneralSISParams` with `0` rows, `1` column, modulus `3` and bound `1`. -/
-def zeroRowGeneralSIS : GeneralSISParams where
-  n _ := 0
-  m _ := 1
-  q _ := 3
-  β _ := 1
-  hq _ := inferInstance
-
-/-- With zero rows, outputting the encoded unit vector `![1]` always wins `GeneralSIS.sisGame`,
-so `GeneralSIS.Hard` is not vacuous. -/
-theorem not_hard_zeroRowGeneralSIS : ¬GeneralSIS.Hard zeroRowGeneralSIS := fun h => by
-  let word := GeneralSIS.encodeVec (![1] : Fin 1 → ℤ)
-  have hwin (security : ℕ) :
-      GeneralSIS.sisGame zeroRowGeneralSIS (fun _ _ => pure word) security = PMF.pure true := by
-    have hsol (A : Matrix (Fin 0) (Fin 1) (ZMod 3)) :
-        SIS.IsSolution A 1 (GeneralSIS.decodeVec 1 word) := by
-      rw [GeneralSIS.decodeVec_encodeVec]
-      refine ⟨by decide, by decide, ?_⟩
-      funext i
-      exact i.elim0
-    unfold GeneralSIS.sisGame zeroRowGeneralSIS
+private theorem not_sis_zeroRowSIS : ¬SIS zeroRowSIS := fun h => by
+  have hwin (κ : ℕ) : sisAdvantage (zeroRowSIS.q κ) (zeroRowSIS.β κ) (onesSolver κ) = 1 := by
+    have hsol (A : Matrix (Fin 0) (Fin 1) (ZMod 3)) : SIS.IsSolution A 1 1 :=
+      ⟨by decide, by decide, funext fun i => i.elim0⟩
+    unfold sisAdvantage sisExperiment onesSolver zeroRowSIS
     dsimp only
-    simp only [ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind,
-      hsol, decide_true, PMF.bind_const]
-  refine not_negligible_const one_ne_zero ?_
-  simpa only [hwin, Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one] using
-    h (fun _ _ => pure word) (ComputableInPolyTime.const word).isPPTOn
+    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, hsol, decide_true,
+      PMF.bind_const, Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one]
+  refine not_negligible_const one_ne_zero ((h onesSolver ?_).congr hwin)
+  exact (ComputableInPolyTime.const (SIS.encodeVec (1 : Fin 1 → ℤ))).isPPTOn.congr fun _ => rfl
 
-/-! ### 2. Negacyclic polynomial arithmetic in `R[X] / (X^n + 1)` -/
+private theorem not_sisEll2_zeroRowSIS : ¬SISEll2 zeroRowSIS := fun h =>
+  not_sis_zeroRowSIS <| h.toSIS (β₁ := zeroRowSIS.β) fun _ => by simp [zeroRowSIS]
 
-/-- In `ℤ[X] / (X² + 1)`, `X · X = -1`. -/
-example : negacyclicMul (![0, 1] : Fin 2 → ℤ) ![0, 1] = ![-1, 0] := by decide
+private def zeroRowFinder : CollisionFinderFor zeroRowSIS.Input := fun _ _ => pure ([false], [true])
 
-/-- In `ℤ[X] / (X⁴ + 1)`, `(1 + X)(1 + X³) = 1 + X + X³ + X⁴ ≡ X + X³`. -/
-example : negacyclicMul (![1, 1, 0, 0] : Fin 4 → ℤ) ![1, 0, 0, 1] = ![0, 1, 0, 1] := by
-  decide
+private theorem not_collisionResistantForOn_ajtaiWordHash_zeroRow :
+    ¬CollisionResistantForOn zeroRowSIS.encInput (ajtaiSetup zeroRowSIS)
+      (ajtaiWordHash zeroRowSIS) (fun _ d s => s.length == zeroRowSIS.m d.secParam) := by
+  refine not_collisionResistantForOn_of_le_succProbability one_ne_zero zeroRowFinder
+    (ComputableInPolyTime.const ([false], [true])).isPPTOn fun κ => le_of_eq ?_
+  have hcol (A : Matrix (Fin (zeroRowSIS.n κ)) (Fin (zeroRowSIS.m κ)) (ZMod (zeroRowSIS.q κ))) :
+      isCollisionFor (ajtaiWordHash zeroRowSIS)
+        (fun _ d s => s.length == zeroRowSIS.m d.secParam) κ ⟨κ, A⟩ [false] [true] = true :=
+    isCollisionFor_eq_true_iff.mpr ⟨rfl, rfl, by decide, funext fun i => i.elim0⟩
+  simp only [Game.succProbability, collisionGameFor, Game.withSetup, collisionExperiment,
+    ajtaiSetup, zeroRowFinder, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_map,
+    PMF.pure_bind, Function.comp_def, hcol, PMF.bind_const, PMF.pure_apply, ↓reduceIte,
+    ENNReal.toNNReal_one]
 
-/-- The `2 × 2` negacyclic rotation matrix of `a₀ + a₁ X = 2 + 3 X` over `ℤ` is
-`[[2, -3], [3, 2]]`. -/
-example : rotMatrix (![2, 3] : Fin 2 → ℤ) = !![2, -3; 3, 2] := by decide
+/-! ### 2. Negacyclic arithmetic, native residues, and quotient-ring interpretation -/
 
-/-! ### 3. Module-SIS, block expansion and Module-LWE -/
+example : negacyclicMul (![0, 1] : Fin 2 → ℤ) ![0, 1] = ![-1, 0] ∧
+    negacyclicMul (![1, 1, 0, 0] : Fin 4 → ℤ) ![1, 0, 0, 1] = ![0, 1, 0, 1] ∧
+    rotMatrix (![2, 3] : Fin 2 → ℤ) = !![2, -3; 3, 2] := by decide
 
-/-- A `1 × 2` module matrix over `ℤ₅[X] / (X² + 1)` with entries `1 + 2 X` and `4 + 3 X = -1 - 2 X`,
-for which `z = (1, 1)` is a short kernel vector with `β = 1`. -/
-abbrev modMat : Matrix (Fin 1) (Fin 2) (Fin 2 → ZMod 5) :=
-  !![![1, 2], ![4, 3]]
+-- Native total/edge behavior: deg 0, truncation, composite wrap, mod 1/0, zero-padding, 128-bit.
+example : negacyclicMulResidues 0 6 [1, 2] [3] = [] ∧
+    negacyclicMulResidues 1 7 [2, 99] [3] = [6] ∧
+    negacyclicMulResidues 2 6 [0, 1] [0, 1] = [5, 0] ∧
+    negacyclicMulResidues 2 1 [0, 1] [0, 1] = [0, 0] ∧
+    negacyclicMulResidues 2 0 [0, 1] [0, 1] = [0, 0] ∧
+    negacyclicMulResidues 1 0 [2] [3] = [6] ∧
+    negacyclicMulResidues 3 7 [9] [3, 4] = [6, 1, 0] ∧
+    negacyclicMulResidues 1 (2 ^ 128 + 1) [2 ^ 64] [2 ^ 64] = [2 ^ 128] := by decide
 
-abbrev modSol : Fin 2 → Fin 2 → ℤ :=
-  ![![1, 0], ![1, 0]]
+local instance : Fact (1 < 6) := ⟨by decide⟩
 
-example : ModuleSIS.IsSolution modMat 1 modSol := by decide
-
-example : SIS.IsSolution (expandModuleMatrix modMat) 1 (flattenPolyVec modSol) :=
-  (ModuleSIS.isSolution_expandModuleMatrix_iff modMat modSol).mpr (by decide)
-
-/-- Flattening a Module-LWE sample agrees with the expanded matrix-vector product. -/
+-- Quotient sign wraparound over `ℤ`, composite `ZMod 6`, non-cyclic separation, and char 2.
 example :
-    let s : Fin 2 → Fin 2 → ZMod 5 := ![![1, 2], ![0, 1]]
-    let e : Fin 1 → Fin 2 → ZMod 5 := ![![3, 4]]
-    flattenPolyVec (ModuleLWE.sample modMat s e) =
-      expandModuleMatrix modMat *ᵥ flattenPolyVec s + flattenPolyVec e :=
-  ModuleLWE.flattenPolyVec_sample modMat ![![1, 2], ![0, 1]] ![![3, 4]]
+    negacyclicEquiv (by decide : 2 ≠ 0) (ofCoeffs ![0, 1] : Negacyclic (ZMod 6) 2) *
+      negacyclicEquiv (by decide : 2 ≠ 0) (ofCoeffs ![0, 1]) =
+    negacyclicEquiv (by decide : 2 ≠ 0) (ofCoeffs ![5, 0]) := by
+  rw [← map_mul]; congr 1; decide
 
-/-- Degenerate `ModuleSISParams` with `d = 0, k = 1, n = 1, q = 5, β = 1`. -/
-def zeroRankModuleSIS : ModuleSISParams where
-  n _ := 1
-  d _ := 0
-  k _ := 1
-  q _ := 5
-  β _ := 1
-  hq _ := inferInstance
+example :
+    negacyclicEquiv (by decide : 2 ≠ 0) (ofCoeffs ![-1, 0] : Negacyclic (ZMod 6) 2) ≠
+      negacyclicEquiv (by decide : 2 ≠ 0) (ofCoeffs ![1, 0]) := by
+  rw [Ne, (negacyclicEquiv _).injective.eq_iff]; decide
 
-/-- With rank `d = 0`, a constant PPT adversary outputting the encoded unit polynomial vector
-wins `ModuleSIS.moduleSISGame` with probability `1`, so `ModuleSIS.Hard` is not vacuous. -/
-theorem not_hard_zeroRankModuleSIS : ¬ModuleSIS.Hard zeroRankModuleSIS := fun h => by
-  let z0 : Fin 1 → Fin 1 → ℤ := fun _ _ => 1
-  let word := ModuleSIS.encodeVec z0
-  have hwin (security : ℕ) :
-      ModuleSIS.moduleSISGame zeroRankModuleSIS (fun _ _ => pure word) security =
-        PMF.pure true := by
-    have hsol (A : Matrix (Fin 0) (Fin 1) (Fin 1 → ZMod 5)) :
-        ModuleSIS.IsSolution A 1 (ModuleSIS.decodeVec 1 1 word) := by
-      rw [ModuleSIS.decodeVec_encodeVec]
-      refine ⟨by decide, by decide, ?_⟩
-      funext i
-      exact i.elim0
-    unfold ModuleSIS.moduleSISGame zeroRankModuleSIS
+example :
+    negacyclicEquiv (by decide : 2 ≠ 0) (ofCoeffs ![0, 1] : Negacyclic (ZMod 2) 2) *
+      negacyclicEquiv (by decide : 2 ≠ 0) (ofCoeffs ![0, 1]) =
+    negacyclicEquiv (by decide : 2 ≠ 0) (ofCoeffs ![1, 0]) := by
+  rw [← map_mul]; congr 1; decide
+
+/-! ### 3. Module-SIS, Ring-SIS, and Decision Module-LWE non-vacuity witnesses -/
+
+example : ModuleSIS.IsSolution (!![![1, 2], ![4, 3]] : Matrix (Fin 1) (Fin 2) (Fin 2 → ZMod 5))
+    1 ![![1, 0], ![1, 0]] := by decide
+
+private def zeroRankModuleSIS : ModuleSISParams where
+  n _ := 1; d _ := 0; k _ := 1; q _ := 5; β _ := 1; hq _ := inferInstance
+
+private def onesModuleSolver : zeroRankModuleSIS.Solver := fun _ _ => pure 1
+
+private theorem not_moduleSIS_zeroRankModuleSIS : ¬ModuleSIS zeroRankModuleSIS := fun h => by
+  have hwin (κ : ℕ) :
+      moduleSISAdvantage (zeroRankModuleSIS.q κ) (zeroRankModuleSIS.β κ) (onesModuleSolver κ) =
+        1 := by
+    have hsol (A : Matrix (Fin 0) (Fin 1) (Fin 1 → ZMod 5)) : ModuleSIS.IsSolution A 1 1 :=
+      ⟨by decide, by decide, funext fun i => i.elim0⟩
+    unfold moduleSISAdvantage moduleSISExperiment onesModuleSolver zeroRankModuleSIS
     dsimp only
-    simp only [ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind,
-      hsol, decide_true, PMF.bind_const]
-  refine not_negligible_const one_ne_zero ?_
-  simpa only [hwin, Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one] using
-    h (fun _ _ => pure word) (ComputableInPolyTime.const word).isPPTOn
+    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, hsol, decide_true,
+      PMF.bind_const, Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one]
+  refine not_negligible_const one_ne_zero ((h onesModuleSolver ?_).congr hwin)
+  exact (ComputableInPolyTime.const
+    (ModuleSIS.encodeVec (1 : Fin 1 → Fin 1 → ℤ))).isPPTOn.congr fun _ => rfl
 
-/-- Zero polynomial noise for `n = 1`, `q = 2`. -/
-noncomputable def moduleZeroNoise :
+private def boundAtModulusRingSIS : RingSISParams where
+  n _ := 1; k _ := 1; q _ := 2; β _ := 2; hq _ := inferInstance
+
+private theorem not_ringSIS_boundAtModulus : ¬RingSIS boundAtModulusRingSIS := fun h => by
+  let S : boundAtModulusRingSIS.toModuleSISParams.Solver := fun _ _ => pure 2
+  have hwin (κ : ℕ) :
+      moduleSISAdvantage (boundAtModulusRingSIS.q κ) (boundAtModulusRingSIS.β κ) (S κ) = 1 := by
+    have hsol (A : Matrix (Fin 1) (Fin 1) (Fin 1 → ZMod 2)) : ModuleSIS.IsSolution A 2 2 := by
+      refine ⟨by decide, by decide, ?_⟩
+      rw [show (fun j s => ((2 : Fin 1 → Fin 1 → ℤ) j s : ZMod 2)) = 0 by decide]
+      exact moduleSISMap_zero A
+    change Game.succProbability (ProbComp.eval (do
+      let A ← ProbComp.uniform (Matrix (Fin 1) (Fin 1) (Fin 1 → ZMod 2))
+      let z ← pure (2 : Fin 1 → Fin 1 → ℤ)
+      return decide (ModuleSIS.IsSolution A 2 z))) = 1
+    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, hsol, decide_true,
+      PMF.bind_const, Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one]
+  refine not_negligible_const one_ne_zero ((h S ?_).congr hwin)
+  exact (ComputableInPolyTime.const
+    (ModuleSIS.encodeVec (2 : Fin 1 → Fin 1 → ℤ))).isPPTOn.congr fun _ => rfl
+
+private noncomputable def moduleZeroNoise :
     (security : ℕ) → PMF (Fin ((fun _ : ℕ => 1) security) → ZMod ((fun _ : ℕ => 2) security)) :=
   fun _ => PMF.pure 0
 
-/-- Test whether the fourth bit of the encoded Module-LWE sample is `false`. -/
-def fourthBitFalse : Distinguisher :=
+private noncomputable abbrev moduleZeroNoiseReal : ℕ → PMF (List Bool) :=
+  ModuleLWE.realEnsemble (fun _ => 1) (fun _ => 0) (fun _ => 1) (fun _ => 2)
+    (fun _ => PMF.uniformOfFintype _) fun security => PMF.pi fun _ => moduleZeroNoise security
+
+private def fourthBitFalse : Distinguisher :=
   fun _ word => pure (!(word.tail.tail.tail.headD true))
 
-theorem fourthBitFalse_ppt : IsPPT encBool fourthBitFalse := by
+private theorem fourthBitFalse_ppt : IsPPT encBool fourthBitFalse := by
   unfold fourthBitFalse
   ppt
 
-/-- With `d = 0` and zero noise, every real Module-LWE sample encodes `(0, 0)` as
-`[true, false, false, false]`. -/
-theorem eq_of_mem_support_moduleLWEReal {security : ℕ} {word : List Bool}
-    (h : word ∈ (ModuleLWE.realEnsemble (fun _ => 1) (fun _ => 0) (fun _ => 1) (fun _ => 2)
-      moduleZeroNoise security).support) :
+private theorem eq_of_mem_support_moduleLWEReal {security : ℕ} {word : List Bool}
+    (h : word ∈ (moduleZeroNoiseReal security).support) :
     word = [true, false, false, false] := by
   obtain ⟨pair, hpair, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp h
   simp only [ModuleLWE.sampleLaw, moduleZeroNoise, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
@@ -186,29 +204,21 @@ theorem eq_of_mem_support_moduleLWEReal {security : ℕ} {word : List Bool}
       [true, false, false, false]
   decide
 
-/-- The real `DecisionModuleLWE` experiment with `d = 0` and zero noise accepts with probability
-`1`. -/
-theorem distinguishingGame_moduleLWEReal (security : ℕ) :
-    distinguishingGame
-      (ModuleLWE.realEnsemble (fun _ => 1) (fun _ => 0) (fun _ => 1) (fun _ => 2)
-        moduleZeroNoise security)
-      (fourthBitFalse security) = PMF.pure true := by
-  unfold distinguishingGame
-  rw [PMF.monad_bind_eq_bind]
-  trans (ModuleLWE.realEnsemble (fun _ => 1) (fun _ => 0) (fun _ => 1) (fun _ => 2)
-    moduleZeroNoise security).bind fun _ => PMF.pure true
+private theorem distinguishingGame_moduleLWEReal (security : ℕ) :
+    distinguishingGame (moduleZeroNoiseReal security) (fourthBitFalse security) =
+      PMF.pure true := by
+  rw [distinguishingGame_eq_bind, PMF.monad_bind_eq_bind]
+  trans (moduleZeroNoiseReal security).bind fun _ => PMF.pure true
   · refine PMF.bind_congr_on_support _ _ _ fun word hword => ?_
     rw [eq_of_mem_support_moduleLWEReal hword]
     simp [fourthBitFalse]
   · exact PMF.bind_const _ _
 
-/-- The uniform `DecisionModuleLWE` experiment with `m = 1, d = 0, n = 1, q = 2` accepts with
-probability `1 / 2`. -/
-theorem distinguishingGame_moduleLWEUniform_apply (security : ℕ) :
+private theorem distinguishingGame_moduleLWEUniform_apply (security : ℕ) :
     distinguishingGame
       (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 0) (fun _ => 1) (fun _ => 2) security)
       (fourthBitFalse security) true = 2⁻¹ := by
-  simp only [distinguishingGame, ModuleLWE.uniformEnsemble, fourthBitFalse,
+  simp only [distinguishingGame_eq_bind, ModuleLWE.uniformEnsemble, fourthBitFalse,
     PMF.monad_bind_eq_bind, PMF.bind_map, Function.comp_def, ProbComp.eval_pure, PMF.bind_apply,
     tsum_fintype, PMF.uniformOfFintype_apply, PMF.pure_apply]
   rw [← Finset.mul_sum]
@@ -226,17 +236,12 @@ theorem distinguishingGame_moduleLWEUniform_apply (security : ℕ) :
   rw [hfilter]
   simp
 
-/-- **Decision Module-LWE fails without secret coordinates and noise**: `fourthBitFalse`
-distinguishes the real and uniform ensembles with constant advantage `1 / 2`. -/
-theorem not_decisionModuleLWE_zeroNoise :
+private theorem not_decisionModuleLWE_zeroNoise :
     ¬DecisionModuleLWE (fun _ => 1) (fun _ => 0) (fun _ => 1) (fun _ => 2) moduleZeroNoise := by
   intro h
-  have hneg := h fourthBitFalse fourthBitFalse_ppt
+  have hneg := h.encoded fourthBitFalse fourthBitFalse_ppt
   have hadv (security : ℕ) : Game.advantage
-      (distinguishingGame
-        (ModuleLWE.realEnsemble (fun _ => 1) (fun _ => 0) (fun _ => 1) (fun _ => 2)
-          moduleZeroNoise security)
-        (fourthBitFalse security))
+      (distinguishingGame (moduleZeroNoiseReal security) (fourthBitFalse security))
       (distinguishingGame
         (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 0) (fun _ => 1) (fun _ => 2) security)
         (fourthBitFalse security)) = 2⁻¹ := by
@@ -244,7 +249,7 @@ theorem not_decisionModuleLWE_zeroNoise :
       Game.succProbability, distinguishingGame_moduleLWEUniform_apply]
     rw [PMF.pure_apply_self, ENNReal.toNNReal_one, ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat]
     apply NNReal.eq
-    rw [coe_nndist, NNReal.dist_eq]
+    rw [coe_nnDist, NNReal.dist_eq]
     norm_num
   have hc : Negligible (fun _ : ℕ => (2⁻¹ : ℝ≥0)) := hneg.congr hadv
   exact not_negligible_const (by norm_num) hc

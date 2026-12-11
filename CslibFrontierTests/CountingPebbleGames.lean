@@ -28,8 +28,8 @@ import CslibFrontier.Foundations.Data.Fintype.FiberEquiv
   adjacency to `x` correspond to equality with and adjacency to `y`, since both graphs are
   `2`-regular on six vertices. So the two graphs satisfy the same two-variable counting sentences,
   a positive instance of the bijective game that is not an isomorphism. By the Immerman–Lander
-  theorem, still to be formalized, this matches the failure of color refinement to separate
-  them. -/
+  theorem (`CslibFrontier.Logics.FirstOrder.FiniteVariable.ColorRefinement`), this matches the
+  failure of color refinement to separate them. -/
 
 @[expose] public section
 
@@ -51,20 +51,20 @@ theorem card_eq_of_bijPebbleWins {k n : ℕ} {S : Set (Fin k)} {a : Fin k → M}
 
 /-- Exactly `m` elements: a one-variable counting sentence of quantifier rank `1`. -/
 def hasCard (L : Language) (m : ℕ) : FiniteVariable.CountingFormula L 1 :=
-  .exactly m 0 ⊤
+  FiniteVariable.CountingFormula.exactly m 0 ⊤
 
 theorem realize_hasCard [Finite M] (m : ℕ) (a : Fin 1 → M) :
     (hasCard L m).Realize a ↔ Nat.card M = m := by
   rw [hasCard, FiniteVariable.CountingFormula.realize_exactly_iff_ncard]
-  simp only [FiniteVariable.CountingFormula.realize_top, Set.ofPred_true, Set.ncard_univ]
+  simp only [FiniteVariable.GenFormula.realize_top, Set.ofPred_true, Set.ncard_univ]
 
 theorem quantifierRank_hasCard (m : ℕ) : (hasCard L m).quantifierRank = 1 := by
   rw [hasCard, FiniteVariable.CountingFormula.quantifierRank_exactly,
-    FiniteVariable.CountingFormula.quantifierRank_top]
+    FiniteVariable.GenFormula.quantifierRank_top]
 
 theorem freeVars_hasCard (m : ℕ) : (hasCard L m).freeVars = ∅ := by
   rw [hasCard, FiniteVariable.CountingFormula.freeVars_exactly,
-    FiniteVariable.CountingFormula.freeVars_top, Finset.erase_empty]
+    FiniteVariable.GenFormula.freeVars_top, Finset.erase_empty]
 
 /-- The same conclusion through the counting logic: a won one-round bijective `1`-pebble game
 makes the two finite structures agree on `hasCard (Nat.card M)`. -/
@@ -96,9 +96,9 @@ theorem partialIsoOn_empty_one {V W : Type*} [Language.empty.Structure V]
 /-- **Duplicator wins the infinite `1`-pebble game on `Fin 3` and `Fin 2`.** -/
 theorem pebbleWinsForever_fin_three_two (S : Set (Fin 1)) (a : Fin 1 → Fin 3) (b : Fin 1 → Fin 2) :
     PebbleWinsForever Language.empty S a b :=
-  IsPebbleBackAndForth.pebbleWinsForever (I := fun _ _ _ => True)
-    ⟨fun {S a b} _ => partialIsoOn_empty_one S a b, fun _ _ _ => ⟨0, trivial⟩,
-      fun _ _ _ => ⟨0, trivial⟩⟩ trivial
+  (show IsPebbleBackAndForth Language.empty (fun _ _ _ => True) from
+    ⟨fun {S a b} _ => partialIsoOn_empty_one S a b,
+      fun _ _ => ⟨fun _ => ⟨0, trivial⟩, fun _ => ⟨0, trivial⟩⟩⟩).genPebbleWinsForever trivial
 
 /-- Hence `Fin 3` and `Fin 2` satisfy the same one-variable first-order sentences. -/
 theorem realize_iff_fin_three_two {φ : FiniteVariable.Formula Language.empty 1}
@@ -134,10 +134,9 @@ example (a : Fin 1 → Fin 3) (b : Fin 1 → Fin 2) :
 /-- The embedding of `FO^k` into `C^k` in action: the first-order sentence "some element exists"
 becomes a counting sentence with the same truth value, rank and free variables. -/
 example (a : Fin 1 → Fin 3) :
-    ((FiniteVariable.Formula.ex 0 ⊤ : FiniteVariable.Formula Language.empty 1).toCounting).Realize
-      a := by
-  rw [FiniteVariable.Formula.realize_toCounting, FiniteVariable.Formula.realize_ex]
-  exact ⟨0, (FiniteVariable.Formula.realize_top _).2 trivial⟩
+    ((show FiniteVariable.Formula Language.empty 1 from .ex 0 ⊤).toCounting).Realize a := by
+  rw [FiniteVariable.Formula.realize_toCounting, FiniteVariable.GenFormula.realize_ex]
+  exact ⟨0, (FiniteVariable.GenFormula.realize_top _).2 trivial⟩
 
 /-! ### `C₆` and two triangles agree on `C²` -/
 
@@ -156,17 +155,18 @@ with no pebbles placed: being a partial isomorphism on the placed pebbles is a b
 invariant of the bijective game. -/
 theorem bijPebbleWinsForever_fin_twoTriangles (a : Fin 2 → Fin 6) (b : Fin 2 → Bool × Fin 3) :
     BijPebbleWinsForever Language.graph ∅ a b := by
-  refine IsBijPebbleBackAndForth.bijPebbleWinsForever
-    (I := fun S a b => PartialIsoOn Language.graph S a b)
-    ⟨id, fun {S a b} h i => ?_⟩ (partialIsoOn_empty a b)
-  obtain ⟨f, hf⟩ := Equiv.exists_apply_eq_iff_map_univ_eq.2
-    (exists_equiv_fin_twoTriangles (a (i + 1)) (b (i + 1)))
-  refine ⟨f, fun c => partialIsoOn_update_graph irrefl_fin irrefl_twoTriangles symm_fin
-    symm_twoTriangles h i c (f c) ?_ ?_⟩
-  · simpa only [Prod.mk.injEq, decide_eq_decide] using (congrArg Prod.fst (hf c)).symm
-  · have := (congrArg Prod.snd (hf c)).symm
-    rw [decide_eq_decide] at this
-    exact relMap_adj_fin.trans (this.trans relMap_adj_twoTriangles.symm)
+  have hbf : IsBijPebbleBackAndForth Language.graph
+      (PartialIsoOn Language.graph (M := Fin 6) (N := Bool × Fin 3) (k := 2)) := by
+    refine ⟨id, fun {S a b} h i => ?_⟩
+    obtain ⟨f, hf⟩ := Equiv.exists_apply_eq_iff_map_univ_eq.2
+      (exists_equiv_fin_twoTriangles (a (i + 1)) (b (i + 1)))
+    refine ⟨f, fun c => partialIsoOn_update_graph irrefl_fin irrefl_twoTriangles symm_fin
+      symm_twoTriangles h i c (f c) ?_ ?_⟩
+    · simpa only [Prod.mk.injEq, decide_eq_decide] using (congrArg Prod.fst (hf c)).symm
+    · have := (congrArg Prod.snd (hf c)).symm
+      rw [decide_eq_decide] at this
+      exact relMap_adj_fin.trans (this.trans relMap_adj_twoTriangles.symm)
+  exact hbf.genPebbleWinsForever (partialIsoOn_empty a b)
 
 /-- Hence `C₆` and `2C₃` satisfy the same two-variable counting sentences. -/
 theorem realize_iff_fin_twoTriangles {φ : FiniteVariable.CountingFormula Language.graph 2}

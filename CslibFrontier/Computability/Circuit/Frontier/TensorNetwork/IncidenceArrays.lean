@@ -111,11 +111,11 @@ theorem selected_degrees_coverage (K J : ℕ) (parts : List (List (ℕ × ℕ)))
 /-- The actual loop count is computed in binary in polynomial time from unary K and J. -/
 @[fun_prop] theorem arrayCount_polytime :
     ComputableInPolyTime (fun p : ℕ × ℕ => arrayCount p.1 p.2)
-      (encPair encUnary encUnary) encNat := by
+      (encProd encUnary encUnary) encNat := by
   have hb : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 + 1)
-      (encPair encUnary encUnary) encUnary := by fun_prop
+      (encProd encUnary encUnary) encUnary := by fun_prop
   have he : ComputableInPolyTime (fun p : ℕ × ℕ => p.2 * p.2)
-      (encPair encUnary encUnary) encUnary := by fun_prop
+      (encProd encUnary encUnary) encUnary := by fun_prop
   exact (ComputableInPolyTime.of_tidy ComputableTidilyInPolyTime.binary_pow).comp
     ((ComputableInPolyTime.unary_to_binary.comp hb).prod he)
 
@@ -123,14 +123,14 @@ theorem selected_degrees_coverage (K J : ℕ) (parts : List (List (ℕ × ℕ)))
 position traversal and unary output write is charged; no array-sized advice is supplied. -/
 @[fun_prop] theorem arrayAt_polytime :
     ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => arrayAt p.1.1 p.1.2 p.2)
-      (encPair (encPair encUnary encUnary) encNat) (encList encUnary) := by
-  let enc := encPair (encPair encUnary encUnary) encNat
+      (encProd (encProd encUnary encUnary) encNat) (encList encUnary) := by
+  let enc := encProd (encProd encUnary encUnary) encNat
   have hK : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => p.1.1) enc encUnary := by fun_prop
   have hJ : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => p.1.2) enc encUnary := by fun_prop
   have hi : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => p.2) enc encNat := by fun_prop
   have hd : ComputableInPolyTime
       (fun p : ((ℕ × ℕ) × ℕ) × ℕ => Cslib.Radix.digit (p.1.1.1 + 1) p.1.2 p.2)
-      (encPair enc encUnary) encUnary := by
+      (encProd enc encUnary) encUnary := by
     apply ComputableInPolyTime.binary_to_unary_bounded
       (bound := fun p => p.1.1.1)
     · exact ComputableInPolyTime.radix_digit.comp

@@ -69,13 +69,13 @@ private theorem upper_polytime : ComputableInPolyTime upper encInput VCOne.encSi
   apply ComputableInPolyTime.flatMapWithInput
     (ComputableInPolyTime.range.comp (hn.comp ((ComputableInPolyTime.fst _ _).comp
       (ComputableInPolyTime.fst _ _))))
-  let ei := encPair (encPair (encPair encInput encUnary) encUnary) encUnary
+  let ei := encProd (encProd (encProd encInput encUnary) encUnary) encUnary
   have hau := IndependentDomination.adjacent_polytime.comp (show ComputableInPolyTime
     (fun p : ((Input × ℕ) × ℕ) × ℕ => (p.1.1.1, p.1.1.2, p.1.2)) ei
-    (encPair encInput (encPair encUnary encUnary)) from by unfold ei; fun_prop)
+    (encProd encInput (encProd encUnary encUnary)) from by unfold ei; fun_prop)
   have hbu := IndependentDomination.adjacent_polytime.comp (show ComputableInPolyTime
     (fun p : ((Input × ℕ) × ℕ) × ℕ => (p.1.1.1, p.1.1.2, p.2)) ei
-    (encPair encInput (encPair encUnary encUnary)) from by unfold ei; fun_prop)
+    (encProd encInput (encProd encUnary encUnary)) from by unfold ei; fun_prop)
   have hne : ComputableInPolyTime (fun p : ((Input × ℕ) × ℕ) × ℕ => decide (p.1.2 ≠ p.2))
       ei encBool := by unfold ei; fun_prop
   have hu : ComputableInPolyTime (fun p : ((Input × ℕ) × ℕ) × ℕ => p.1.1.2) ei encNat :=
@@ -89,7 +89,7 @@ private theorem upper_polytime : ComputableInPolyTime upper encInput VCOne.encSi
         adjacent p.1.1.1 p.1.1.2 p.1.2 && adjacent p.1.1.1 p.1.1.2 p.2) ei encBool := by fun_prop
   have hbody : ComputableInPolyTime (fun p : ((Input × ℕ) × ℕ) × ℕ =>
       [[(p.1.1.2, false), (p.1.2, false), (p.2, false)]]) ei
-      (encList (encList (encPair encNat encBool))) := by fun_prop
+      (encList (encList (encProd encNat encBool))) := by fun_prop
   exact (htest.ite' hbody (.const [])).of_enc_eq fun _ => rfl
 
 private theorem cover_polytime : ComputableInPolyTime cover encInput VCOne.encSignedCNF :=
@@ -99,23 +99,23 @@ private theorem cover_polytime : ComputableInPolyTime cover encInput VCOne.encSi
 private theorem conditions_polytime : ComputableInPolyTime conditions encInput
     (encList VCOne.encSignedCNF) := by
   have hn : ComputableInPolyTime order encInput encUnary := by unfold order encInput; fun_prop
-  let ei := encPair encInput encUnary
+  let ei := encProd encInput encUnary
   have hns : ComputableInPolyTime (fun p : Input × ℕ =>
       (List.range (order p.1)).filter (adjacent p.1 p.2)) ei (encList encUnary) := by
     apply ComputableInPolyTime.filterWithInput
       (ComputableInPolyTime.range.comp (hn.comp (ComputableInPolyTime.fst _ _)))
     exact IndependentDomination.adjacent_polytime.comp (show ComputableInPolyTime
       (fun p : (Input × ℕ) × ℕ => (p.1.1, p.1.2, p.2))
-        (encPair ei encUnary) (encPair encInput (encPair encUnary encUnary)) from by
+        (encProd ei encUnary) (encProd encInput (encProd encUnary encUnary)) from by
           unfold ei; fun_prop)
   have hlit : ComputableInPolyTime (fun v : ℕ => [(v, true)]) encUnary
-      (encList (encPair encNat encBool)) := by
+      (encList (encProd encNat encBool)) := by
     have h := ComputableInPolyTime.unary_to_binary
     fun_prop
   have hu : ComputableInPolyTime (fun p : Input × ℕ => p.2) ei encNat :=
     ComputableInPolyTime.unary_to_binary.comp (by unfold ei; fun_prop)
   have hself : ComputableInPolyTime (fun p : Input × ℕ => [[(p.2, false)]]) ei
-      (encList (encList (encPair encNat encBool))) := by fun_prop
+      (encList (encList (encProd encNat encBool))) := by fun_prop
   have hbody := ComputableInPolyTime.listAppend' hself (hlit.map.comp hns)
   exact ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp hn) hbody
 
