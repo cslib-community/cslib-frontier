@@ -444,6 +444,7 @@ import CslibFrontierResults.Entries.MinCCInNP
 import CslibFrontierResults.Entries.MarketEquilibria
 import CslibFrontierResults.Entries.HashingUnionFindDynamicGraph
 import CslibFrontierResults.Entries.ExtensiveSequenceLP
+import CslibFrontierResults.Entries.SumOfSquaresSizeDegree
 import CslibFrontierResults.Entries.LiebRobinson
 import CslibFrontierResults.Entries.BranchAndBound
 import CslibFrontierResults.Entries.SumOfSquaresDuality
