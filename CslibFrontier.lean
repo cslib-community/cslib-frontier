@@ -12442,6 +12442,7 @@ public import CslibFrontier.Crypto.Computational.SIS.Module
 public import CslibFrontier.GameTheory.FairDivision.Indivisible.EnvyCycle
 public import CslibFrontier.DataStructure.VanEmdeBoas.WordRAM.Init
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Li.AltExt
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.SmithNormalFormFrobeniusAndGerstenhaber
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Size
 public import CslibFrontier.Computability.Interactive.Debate.Attack
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Closed
