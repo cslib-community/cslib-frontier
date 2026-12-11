@@ -32,8 +32,7 @@ import Mathlib.Tactic.Ring
 This module formalizes the Four-Russians sub-quadratic edit-distance algorithm of
 [Masek and Paterson][MasekPaterson1980] on the canonical standard-basis
 Word RAM (`Cslib.WordRAM`, `Basis.standard`), computing the exact canonical unit-cost Levenshtein
-distance `Cslib.Algorithms.Lean.EditDistance.editDist Costs.unit` over a finite alphabet `Fin σ`
-(`σ ≥ 1`).
+distance `Cslib.Algorithms.Lean.EditDistance.editDist Costs.unit` over a finite alphabet `Fin σ`.
 
 ## Mathematical structure
 
@@ -57,7 +56,7 @@ distance `Cslib.Algorithms.Lean.EditDistance.editDist Costs.unit` over a finite 
    instructions, packs source and padded target blocks, evaluates the `⌊m / t⌋ × ⌈n / t⌉` block
    grid at `O(1)` table lookups per block, processes the `< t` remainder rows, and places
    `editDist Costs.unit x y` in register `R[0]`.
-4. **Sub-quadratic running time:** For any fixed finite alphabet `σ ≥ 1`, all addresses and register
+4. **Sub-quadratic running time:** For any fixed finite alphabet `Fin σ`, all addresses and register
    values fit in logarithmic word width `w = O(log (m + n))`, and the end-to-end instruction bound
    `subquadraticEditDistSteps σ n n` satisfies `O(n² / (log n)²)` (hence `O(n² / log n)` and
    `o(n²)`, strictly below `n²` for all sufficiently large `n`).
@@ -67,7 +66,7 @@ distance `Cslib.Algorithms.Lean.EditDistance.editDist Costs.unit` over a finite 
 * The algorithm operates on the uniform deterministic standard-basis Word RAM (`Basis.standard`)
   at logarithmic word width `w = Ω(log (m + n + σ))`, rather than the multi-tape Turing machine
   model with rational edit weights of [Masek and Paterson][MasekPaterson1980].
-* The `O(n² / (log n)²)` asymptotic speedup holds for any fixed finite alphabet `σ ≥ 1` (with
+* The `O(n² / (log n)²)` asymptotic speedup holds for any fixed finite alphabet `Fin σ` (with
   constant depending polynomially on `σ` and `(log(3σ))²`).
 * Paper-level citation: the full text of [MasekPaterson1980] was not locally inspected, so no
   internal theorem or page locators are claimed.
@@ -279,6 +278,8 @@ private theorem vertDiff_zero_right {α : Type*} [DecidableEq α] {x y : List α
   rw [editDistTable_zero_right (by omega), editDistTable_zero_right (by omega)]
   omega
 
+namespace FourRussiansTiling
+
 /-- Single-cell diagonal increment `D(i + 1, j + 1) - D(i, j) ∈ {0, 1}` as a function of letter
 equality and shifted incoming differences `hIn, vIn ∈ {0, 1, 2}`. -/
 @[expose] def cellDiag (eq : Bool) (hIn vIn : ℕ) : ℕ :=
@@ -291,6 +292,10 @@ equality and shifted incoming differences `hIn, vIn ∈ {0, 1, 2}`. -/
 /-- Single-cell output right shifted vertical difference `D(i + 1, j + 1) - D(i, j + 1) + 1`. -/
 @[expose] def cellVOut (eq : Bool) (hIn vIn : ℕ) : ℕ :=
   cellDiag eq hIn vIn + 2 - hIn
+
+end FourRussiansTiling
+
+open FourRussiansTiling
 
 /-- `cellHOut` always lies in `{0, 1, 2}`. -/
 private theorem cellHOut_le_two (eq : Bool) (hIn vIn : ℕ) :
@@ -386,6 +391,8 @@ private theorem editDist_eq_sum_horizDiff {α : Type*} [DecidableEq α] (x y : L
 
 /-! ## Section 2: Exact `t × t` Block Transition Function and Tiling Equivalence -/
 
+namespace FourRussiansTiling
+
 /-- Output of advancing one differential row of width `t`. -/
 structure RowStepResult (t : ℕ) where
   /-- Updated shifted horizontal differences across the `t` columns. -/
@@ -428,6 +435,8 @@ structure BlockOutput (t : ℕ) where
 @[expose] def blockTransition {α : Type*} [DecidableEq α] {t : ℕ} (u v : Fin t → α)
     (hIn vIn : Fin t → ℕ) : BlockOutput t :=
   blockTransitionPrefix u v hIn vIn t le_rfl
+
+end FourRussiansTiling
 
 private theorem rowStepPrefix_hRow_le_two {α : Type*} [DecidableEq α] {t : ℕ} (a : α)
     (v : Fin t → α) (hIn : Fin t → ℕ) (vLeft : ℕ) :
@@ -564,6 +573,8 @@ private theorem blockTransition_eq_diffs {α : Type*} [DecidableEq α] {x y : Li
   obtain ⟨hH, hV⟩ := blockTransitionPrefix_eq_diffs hi hj u v hu hv hIn vIn hh hvi t le_rfl
   exact ⟨hH, fun r => hV r r.isLt⟩
 
+namespace FourRussiansTiling
+
 /-- Number of `t`-column blocks `⌈n / t⌉ = (n + t - 1) / t` (equals `0` when `n = 0`, `t ≥ 1`). -/
 @[expose] def colBlocks (t n : ℕ) : ℕ :=
   (n + t - 1) / t
@@ -576,13 +587,15 @@ theorem le_colBlocks_mul {t n : ℕ} (ht : 1 ≤ t) : n ≤ colBlocks t n * t :=
   · rw [Nat.mul_comm]
     stride_omega
 
-private theorem colBlocks_mul_le {t n : ℕ} : colBlocks t n * t ≤ n + t := by
-  unfold colBlocks
-  stride_omega
-
 /-- Target string padded on the right with `0` to exact block multiple `colBlocks t |y| * t`. -/
 @[expose] def padTarget (σ : ℕ) (hσ : 1 ≤ σ) (t : ℕ) (y : List (Fin σ)) : List (Fin σ) :=
   y ++ List.replicate (colBlocks t y.length * t - y.length) ⟨0, hσ⟩
+
+end FourRussiansTiling
+
+private theorem colBlocks_mul_le {t n : ℕ} : colBlocks t n * t ≤ n + t := by
+  unfold colBlocks
+  stride_omega
 
 private theorem length_padTarget {σ t : ℕ} (hσ : 1 ≤ σ) (ht : 1 ≤ t) (y : List (Fin σ)) :
     (padTarget σ hσ t y).length = colBlocks t y.length * t := by
@@ -615,6 +628,8 @@ private theorem horizDiff_padTarget {σ t : ℕ} (hσ : 1 ≤ σ) (x y : List (F
     horizDiff x (padTarget σ hσ t y) i j = horizDiff x y i j := by
   unfold horizDiff
   rw [editDistTable_padTarget hσ x y (by omega), editDistTable_padTarget hσ x y (by omega)]
+
+namespace FourRussiansTiling
 
 /-- State after sweeping a prefix of `t × t` blocks along one block row. -/
 structure TileRowResult (Q t : ℕ) where
@@ -653,6 +668,8 @@ of horizontal block vectors and threading the vertical boundary vector across bl
     let a := x[i₀ + r]'(by omega)
     let v : Fin y.length → α := fun j => y[j.val]
     (rowStepPrefix a v prev 2 y.length le_rfl).hRow
+
+end FourRussiansTiling
 
 /-- Pure Four-Russians `t × t` block-tiled edit-distance evaluator for any `t ≥ 1` and alphabet
 `Fin σ` (`σ ≥ 1`). -/
@@ -1010,7 +1027,7 @@ namespace FinAlphabetPair
 @[expose] def toInstance {σ : ℕ} (hσ : 1 ≤ σ) (I : FinAlphabetPair σ) : FinAlphabetInstance :=
   ⟨σ, hσ, I.src, I.tgt⟩
 
-/-- Logarithmic word width depending only on `|src| + |tgt|` (for fixed `σ ≥ 1`). -/
+/-- Logarithmic word width depending only on `|src| + |tgt|` for fixed alphabet size `σ`. -/
 @[expose] def fixedLogWidth (σ m n : ℕ) : ℕ :=
   logWidth (σ + 4) (m + n + 2)
 
@@ -3375,29 +3392,67 @@ theorem uniformComputableInTime_fourRussiansEditDist :
   ⟨38, fourRussiansEditDistProgram, computesInTime_fourRussiansEditDist,
     FinAlphabetInstance.inputAdmissible⟩
 
-/-- **Fixed-alphabet Word-RAM correctness and step bound:** For any fixed alphabet size `σ ≥ 1`,
+/-- **Fixed-alphabet Word-RAM correctness and step bound:** For any fixed alphabet size `σ : ℕ`,
 `fourRussiansEditDistProgram` computes `editDist Costs.unit I.src I.tgt` on `FinAlphabetPair σ`
 at logarithmic word width `fixedLogWidth σ |x| |y| = O(log(|x| + |y|))` within
 `subquadraticEditDistSteps σ |x| |y|` instructions. -/
-theorem computesInTime_fourRussiansEditDist_fixed (σ : ℕ) (hσ : 1 ≤ σ) :
+theorem computesInTime_fourRussiansEditDist_fixed (σ : ℕ) :
     fourRussiansEditDistProgram.ComputesInTime
       (fun _ (I : FinAlphabetPair σ) => I.encode)
       (fun I _ => subquadraticEditDistSteps σ I.src.length I.tgt.length)
       (fun I w => FinAlphabetPair.fixedLogWidth σ I.src.length I.tgt.length ≤ w)
-      (fun I => editDist Costs.unit I.src I.tgt) :=
-  computesInTime_fourRussiansEditDist.recode (FinAlphabetPair.toInstance hσ)
-    (fun _ _ => rfl) (fun _ => rfl) (fun _ _ => le_rfl)
-    (fun I _ hw => FinAlphabetPair.fitsWidth_of_fixedLogWidth hσ I hw)
+      (fun I => editDist Costs.unit I.src I.tgt) := by
+  rcases Nat.eq_zero_or_pos σ with rfl | hσ
+  · refine (fourRussiansEditDistCode.computesInTime_program regAns
+      (time := fun I _ => subquadraticEditDistSteps 0 I.src.length I.tgt.length - 1) ?_).mono
+      (fun _ _ => le_rfl) (fun _ _ h => h)
+    rintro ⟨src, tgt⟩ w hw _
+    cases src with
+    | cons a _ => exact Fin.elim0 a
+    | nil =>
+      cases tgt with
+      | cons b _ => exact Fin.elim0 b
+      | nil =>
+        have hfit5 : Fits w 5 :=
+          (fits_of_lt_pow (by decide : 5 < (0 + 0 + 2 + 1) ^ (0 + 4))).mono hw
+        have hm1 : (Data.init (FinAlphabetPair.encode (⟨[], []⟩ : FinAlphabetPair 0)) :
+            Data 38).mem 1 = 0 := by simp [FinAlphabetPair.encode]
+        have hm2 : (Data.init (FinAlphabetPair.encode (⟨[], []⟩ : FinAlphabetPair 0)) :
+            Data 38).mem 2 = 0 := by simp [FinAlphabetPair.encode]
+        have hm3 : (Data.init (FinAlphabetPair.encode (⟨[], []⟩ : FinAlphabetPair 0)) :
+            Data 38).mem 3 = 0 := by simp [FinAlphabetPair.encode]
+        refine WP.exists_execWithin ?_
+        wram_exec * [fourRussiansEditDistCode, setupCode, setupPart1Code, log2LoopCode,
+          hm1, hm2, hm3]
+        refine WP.loop_iter (by wram_simp [Cond.holds_lt]) ?_
+        wram_exec *
+        refine WP.loop_exit (by wram_simp [Cond.holds_lt]) ?_
+        wram_exec * [log2LoopCode]
+        refine WP.loop_exit (by wram_simp [Cond.holds_lt]) ?_
+        wram_exec * [setupPart2Code, powLoopCode]
+        refine WP.loop_iter (by wram_simp [Cond.holds_lt]) ?_
+        wram_exec *
+        refine WP.loop_exit (by wram_simp [Cond.holds_lt]) ?_
+        wram_exec * [buildTablesCode]
+        repeat
+          refine WP.loop_exit (by wram_simp [Cond.holds_lt]) ?_
+          wram_exec * [packUCode, packVCode, initHCode, tileBlocksCode, unpackHCode,
+            remainderAndSumCode]
+        wram_simp
+        rfl
+  · exact computesInTime_fourRussiansEditDist.recode (FinAlphabetPair.toInstance hσ)
+      (fun _ _ => rfl) (fun _ => rfl) (fun _ _ => le_rfl)
+      (fun I _ hw => FinAlphabetPair.fitsWidth_of_fixedLogWidth hσ I hw)
 
-/-- Uniform Word-RAM computability for fixed finite alphabet `Fin σ` (`σ ≥ 1`) at logarithmic word
+/-- Uniform Word-RAM computability for any fixed finite alphabet `Fin σ` at logarithmic word
 width `O(log(|x| + |y|))`. -/
-theorem uniformComputableInTime_fourRussiansEditDist_fixed (σ : ℕ) (hσ : 1 ≤ σ) :
+theorem uniformComputableInTime_fourRussiansEditDist_fixed (σ : ℕ) :
     UniformComputableInTime .standard
       (fun I : FinAlphabetPair σ => editDist Costs.unit I.src I.tgt)
       (fun _ => FinAlphabetPair.encode)
       (fun I _ => subquadraticEditDistSteps σ I.src.length I.tgt.length)
       (fun I w => FinAlphabetPair.fixedLogWidth σ I.src.length I.tgt.length ≤ w) :=
-  ⟨38, fourRussiansEditDistProgram, computesInTime_fourRussiansEditDist_fixed σ hσ,
+  ⟨38, fourRussiansEditDistProgram, computesInTime_fourRussiansEditDist_fixed σ,
     FinAlphabetPair.inputAdmissible_fixed⟩
 
 /-! ## Section 5: Sub-Quadratic `O(n² / (log n)²)` Asymptotics and Headline Theorems -/
@@ -3635,10 +3690,10 @@ theorem exists_subquadraticEditDistSteps_lt_sq {σ : ℕ} :
   exact_mod_cast hlt
 
 /-- **Uniform `O(N² / (log N)²)` Word-RAM computability (`UniformComputableInO`):** For every
-fixed finite alphabet `Fin σ` (`σ ≥ 1`), unit-cost Levenshtein edit distance is uniformly
+fixed finite alphabet `Fin σ`, unit-cost Levenshtein edit distance is uniformly
 computable on the standard Word RAM in `O(⌈(max |x| |y|)² / max 1 (log (max |x| |y|))²⌉₊)`
 instructions at logarithmic word width `O(log(|x| + |y|))`. -/
-theorem uniformComputableInO_fourRussiansEditDist_div_log_sq (σ : ℕ) (hσ : 1 ≤ σ) :
+theorem uniformComputableInO_fourRussiansEditDist_div_log_sq (σ : ℕ) :
     UniformComputableInO .standard
       (fun I : FinAlphabetPair σ => editDist Costs.unit I.src I.tgt)
       (fun _ => FinAlphabetPair.encode)
@@ -3647,7 +3702,7 @@ theorem uniformComputableInO_fourRussiansEditDist_div_log_sq (σ : ℕ) (hσ : 1
       (fun I w => FinAlphabetPair.fixedLogWidth σ I.src.length I.tgt.length ≤ w) := by
   obtain ⟨C, hC, hbound⟩ := subquadraticEditDistSteps_rect_le_div_log_sq (σ := σ)
   refine ⟨fun I _ => subquadraticEditDistSteps σ I.src.length I.tgt.length,
-    uniformComputableInTime_fourRussiansEditDist_fixed σ hσ,
+    uniformComputableInTime_fourRussiansEditDist_fixed σ,
     ⌈C⌉₊, max 4 ⌈Real.exp 1⌉₊, Nat.ceil_pos.mpr hC, ?_⟩
   intro I w hN _
   set N := max I.src.length I.tgt.length
@@ -3670,12 +3725,12 @@ theorem uniformComputableInO_fourRussiansEditDist_div_log_sq (σ : ℕ) (hσ : 1
         gcongr <;> exact Nat.le_ceil _
 
 /-- **Headline Masek–Paterson Four-Russians Sub-Quadratic Edit Distance on Canonical Word RAM:**
-For every fixed finite alphabet `Fin σ` (`σ ≥ 1`), there exists a single fixed, width-oblivious,
+For every fixed finite alphabet `Fin σ`, there exists a single fixed, width-oblivious,
 deterministic (`rand`-free) standard-basis Word-RAM program computing canonical unit-cost
 Levenshtein distance `editDist Costs.unit I.src I.tgt` at logarithmic word width
 `O(log(|x| + |y|))` in `O((max |x| |y|)² / (log (max |x| |y|))²)` instructions (strictly `o(n²)`
 and strictly below `n²` for all sufficiently large equal-length strings). -/
-theorem exists_subquadratic_editDistance_wordRAM (σ : ℕ) (hσ : 1 ≤ σ) :
+theorem exists_subquadratic_editDistance_wordRAM (σ : ℕ) :
     ∃ (k : ℕ) (prog : Program .standard k),
       ¬prog.ReadsWidth ∧ prog.IsRandFree ∧
       prog.ComputesInTime (fun _ (I : FinAlphabetPair σ) => I.encode)
@@ -3691,7 +3746,7 @@ theorem exists_subquadratic_editDistance_wordRAM (σ : ℕ) (hσ : 1 ≤ σ) :
   ⟨38, fourRussiansEditDistProgram,
     not_readsWidth_fourRussiansEditDistProgram,
     isRandFree_fourRussiansEditDistProgram,
-    computesInTime_fourRussiansEditDist_fixed σ hσ,
+    computesInTime_fourRussiansEditDist_fixed σ,
     FinAlphabetPair.inputAdmissible_fixed,
     subquadraticEditDistSteps_rect_le_div_log_sq,
     exists_subquadraticEditDistSteps_lt_sq⟩
