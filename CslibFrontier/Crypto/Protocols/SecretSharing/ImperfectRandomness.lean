@@ -356,14 +356,11 @@ theorem card_paddedKeys [Fintype V] [DecidableEq V] (T : Finset V) :
     (paddedKeys T).card = 2 * Fintype.card V - T.card := by
   rw [paddedKeys, Finset.card_image_of_injective _ pad_injective, card_keys]
 
-open scoped Classical in
 /-- The padded source is uniform on precisely its allowed keys. -/
-theorem paddedSource_apply [Fintype V] [DecidableEq V] [Nonempty V]
-    (T : Finset V) (k : PaddedKey V) :
-    paddedSource T k = if k ∈ paddedKeys T then (↑(paddedKeys T).card : ENNReal)⁻¹ else 0 := by
-  have h := PMF.uniformOfFinset_apply (paddedKeys T) ((keys_nonempty T).image pad) k
-  by_cases hk : k ∈ paddedKeys T <;>
-    simpa only [paddedSource, hk, ite_true, ite_false] using h
+theorem paddedSource_eq_uniform [Fintype V] [DecidableEq V] [Nonempty V]
+    (T : Finset V) :
+    paddedSource T = PMF.uniformOfFinset (paddedKeys T) (paddedKeys_nonempty T) := by
+  rw [paddedSource]
 
 /-- Padding is an injective re-encoding of the actual uniform source. -/
 theorem paddedSource_eq_map [Fintype V] [DecidableEq V] [Nonempty V]

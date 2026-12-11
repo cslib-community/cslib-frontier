@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomness.O
 public import CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomness.ZeroSumPads
 public import Mathlib.FieldTheory.Finite.GaloisField
 public import CslibFrontier.Probability.MinEntropy
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.UniformImage
 import CslibFrontier.Probability.StatisticalDistance.Event
 import Mathlib.Tactic.Linarith

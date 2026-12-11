@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Basic
 public import CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomness
 public import CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomness.OddSources
 public import Mathlib.FieldTheory.Finite.GaloisField
+import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.SingletonView
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import Mathlib.Tactic.Linarith
@@ -269,16 +270,10 @@ theorem unauthorized_privacy {n : ℕ} (hn : 2 ≤ n) {V : Type*} [Field V] [Fin
     (J : Finset (Fin n)) (hJ : J.card < 2) (T : Finset V) (m m' : V) :
     (source hn T).map (view α J m) = (source hn T).map (view α J m') := by
   classical
-  have he : ∃ j : Fin n, ∀ p ∈ J, p = j := by
-    by_cases h : J.Nonempty
-    · obtain ⟨j, hj⟩ := h
-      exact ⟨j, fun p hp => (Finset.card_le_one.mp (by omega : J.card ≤ 1)) p hp j hj⟩
-    · exact ⟨⟨0, by omega⟩, fun p hp => False.elim (h ⟨p, hp⟩)⟩
-  obtain ⟨j, hj⟩ := he
-  have hv (m : V) : view α J m = (fun s : Share V => fun _ : J => s) ∘ share α j m := by
-    funext k p
-    simp only [view, Function.comp_apply, hj p.val p.property]
-  rw [hv, hv, ← PMF.map_comp, ← PMF.map_comp, singleton_privacy hn α hα j T m m']
+  let : Nonempty (Fin n) := ⟨⟨0, by omega⟩⟩
+  apply AccessStructure.viewDistOf_eq_of_card_le_one
+    (source hn T) (fun k s j => share α j s k) J (by omega)
+  exact fun j => singleton_privacy hn α hα j T m m'
 
 /-- The exact single-share mass formula of Lemma 4.3, expressed as normalized scores.
 In particular, untagged values have multiplicity `n - 1`; tagged indices outside `T` have one. -/

@@ -18,7 +18,7 @@ import CslibFrontier.GameTheory.FairDivision.Indivisible.NashWelfare
 import Mathlib.Algebra.Order.Group.Int
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Algebra.Order.Ring.Int
-import CslibFrontier.GameTheory.FairDivision.EFX
+import CslibFrontier.GameTheory.FairDivision.EFX.PositiveCounterexample
 import CslibFrontier.GameTheory.FairDivision.EFXApproximation
 import Mathlib.Algebra.BigOperators.Fin
 import Lean.Elab.Tactic.Omega

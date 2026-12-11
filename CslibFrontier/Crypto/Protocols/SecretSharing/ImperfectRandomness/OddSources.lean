@@ -133,7 +133,10 @@ theorem source_expect [Nonempty I] (A : Finset B) (hA : A.Nonempty)
 /-- Complementary sources partition the entire key alphabet. -/
 theorem card_keys_add_compl (A : Finset B) (T : Finset I) :
     (keys A T).card + (keys A (univ \ T)).card = Fintype.card B * Fintype.card I := by
-  have hu : keys A T ∪ keys A (univ \ T) = univ := by ext; simp; tauto
+  have hu : keys A T ∪ keys A (univ \ T) = univ := by
+    ext k
+    simp
+    tauto
   have hd : Disjoint (keys A T) (keys A (univ \ T)) := by
     apply disjoint_left.mpr
     intro k hk hk'
@@ -366,7 +369,8 @@ theorem exists_tight_index_extractor [Nonempty I] (A : Finset B) (hA : A.Nonempt
         (PMF.uniformOfFintype Bool) = (1 : ℝ) / (2 * Fintype.card B)) := by
   obtain ⟨h, hh⟩ := heven
   obtain ⟨S, _, hcard⟩ := exists_subset_card_eq (s := (univ : Finset I)) (n := h) (by
-    rw [card_univ, hh]; omega)
+    rw [card_univ, hh]
+    omega)
   have hS : S.card = (univ \ S).card := by
     rw [card_sdiff_of_subset (subset_univ S), card_univ, hcard, hh]
     omega

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.FairDivision.EFX
-import all CslibFrontier.GameTheory.FairDivision.EFX
+import CslibFrontier.Tactic.CheckNatIntervals
 public import Mathlib.Algebra.Order.Archimedean.Real.Basic
 import Mathlib.Algebra.Order.Archimedean.Basic
 import Mathlib.Tactic.FinCases
@@ -140,14 +140,23 @@ private theorem utility_eq (v : Fin 4 → Fin 9 → ℕ) (a : Allocation) (i j :
     utility v a i j = bundleValue v a i j := by
   simp [utility, bundleValue, Fin.sum_univ_succ, Nat.add_assoc]
 
-private def violation (a : Allocation) : Prop :=
-  ∃ i, ∃ g ∈ ([8, 7, 2, 3, 4, 5, 6, 0, 1] : List (Fin 9)),
+private def violates (a : Allocation) (i : Fin 4) (g : Fin 9) : Prop :=
     let j := a g
     let u := utility (values 6) a i i
     let t := utility slope a i i
     let r := utility (values 6) a i j - values 6 i g
     let s := utility slope a i j - slope i g
     i ≠ j ∧ 0 < r ∧ 18*u ≤ 15*r ∧ 3*u+18*t ≤ 2*r+15*s ∧ 3*t ≤ 2*s
+
+-- Try low-value goods first, since their removal leaves more value in the envied bundle.
+private def violationOrder : List (Fin 9) := [8, 7, 2, 3, 4, 5, 6, 0, 1]
+
+private def violation (a : Allocation) : Prop :=
+  ∃ i, ∃ g ∈ violationOrder, violates a i g
+
+private instance (a : Allocation) (i : Fin 4) (g : Fin 9) : Decidable (violates a i g) := by
+  unfold violates
+  infer_instance
 
 private def improves (b a : Allocation) : Prop :=
   (∀ i, utility (values 6) a i i ≤ utility (values 6) b i i ∧
@@ -171,9 +180,11 @@ private def verified (n : ℕ) : Prop :=
   let a := allocation n
   violation a ∨ improves (swapLarge a) a ∨ ∃ b ∈ witnesses, improves b a
 
-private instance (a : Allocation) : Decidable (violation a) := by
-  unfold violation
-  infer_instance
+private instance (a : Allocation) : Decidable (violation a) :=
+  decidable_of_iff
+    ((List.finRange 4).any (fun i => violationOrder.any (fun g => decide (violates a i g))) =
+      true)
+    (by simp [violation, List.any_eq_true])
 
 private instance (b a : Allocation) : Decidable (improves b a) := by
   unfold improves
@@ -186,7 +197,7 @@ private instance (n : ℕ) : Decidable (verified n) := by
 private theorem violation_not_approximateEFX {K : ℕ} (hK : 6 ≤ K)
     {α : ℝ} (hα : 2 / 3 + 1 / (K : ℝ) < α) (a : Allocation)
     (hv : violation a) : ¬ ApproximateEFX α (values K) a := by
-  simp only [violation, utility_eq] at hv
+  simp only [violation, violates, utility_eq] at hv
   obtain ⟨i, g, _, hij, hr, h0, h1, h2⟩ := hv
   intro ha
   have hfair := ha i (a g) g hij rfl
@@ -235,154 +246,7 @@ private theorem improves_dominates {K : ℕ} (hK : 6 ≤ K) (b a : Allocation)
     rw [bundle_affine hK, bundle_affine hK]
     exact Nat.add_lt_add_of_lt_of_le hi (Nat.mul_le_mul_left _ (h.1 i).2)
 
-
-
-private def checked (offset : ℕ) : Bool :=
-  checkInterval (fun i => decide (verified i)) 12 offset
-
-section Certificate
-
-private theorem block0 : checked (0 * 4096) = true := by decide +kernel
-private theorem block1 : checked (1 * 4096) = true := by decide +kernel
-private theorem block2 : checked (2 * 4096) = true := by decide +kernel
-private theorem block3 : checked (3 * 4096) = true := by decide +kernel
-private theorem block4 : checked (4 * 4096) = true := by decide +kernel
-private theorem block5 : checked (5 * 4096) = true := by decide +kernel
-private theorem block6 : checked (6 * 4096) = true := by decide +kernel
-private theorem block7 : checked (7 * 4096) = true := by decide +kernel
-private theorem block8 : checked (8 * 4096) = true := by decide +kernel
-private theorem block9 : checked (9 * 4096) = true := by decide +kernel
-private theorem block10 : checked (10 * 4096) = true := by decide +kernel
-private theorem block11 : checked (11 * 4096) = true := by decide +kernel
-private theorem block12 : checked (12 * 4096) = true := by decide +kernel
-private theorem block13 : checked (13 * 4096) = true := by decide +kernel
-private theorem block14 : checked (14 * 4096) = true := by decide +kernel
-private theorem block15 : checked (15 * 4096) = true := by decide +kernel
-private theorem block16 : checked (16 * 4096) = true := by decide +kernel
-private theorem block17 : checked (17 * 4096) = true := by decide +kernel
-private theorem block18 : checked (18 * 4096) = true := by decide +kernel
-private theorem block19 : checked (19 * 4096) = true := by decide +kernel
-private theorem block20 : checked (20 * 4096) = true := by decide +kernel
-private theorem block21 : checked (21 * 4096) = true := by decide +kernel
-private theorem block22 : checked (22 * 4096) = true := by decide +kernel
-private theorem block23 : checked (23 * 4096) = true := by decide +kernel
-private theorem block24 : checked (24 * 4096) = true := by decide +kernel
-private theorem block25 : checked (25 * 4096) = true := by decide +kernel
-private theorem block26 : checked (26 * 4096) = true := by decide +kernel
-private theorem block27 : checked (27 * 4096) = true := by decide +kernel
-private theorem block28 : checked (28 * 4096) = true := by decide +kernel
-private theorem block29 : checked (29 * 4096) = true := by decide +kernel
-private theorem block30 : checked (30 * 4096) = true := by decide +kernel
-private theorem block31 : checked (31 * 4096) = true := by decide +kernel
-private theorem block32 : checked (32 * 4096) = true := by decide +kernel
-private theorem block33 : checked (33 * 4096) = true := by decide +kernel
-private theorem block34 : checked (34 * 4096) = true := by decide +kernel
-private theorem block35 : checked (35 * 4096) = true := by decide +kernel
-private theorem block36 : checked (36 * 4096) = true := by decide +kernel
-private theorem block37 : checked (37 * 4096) = true := by decide +kernel
-private theorem block38 : checked (38 * 4096) = true := by decide +kernel
-private theorem block39 : checked (39 * 4096) = true := by decide +kernel
-private theorem block40 : checked (40 * 4096) = true := by decide +kernel
-private theorem block41 : checked (41 * 4096) = true := by decide +kernel
-private theorem block42 : checked (42 * 4096) = true := by decide +kernel
-private theorem block43 : checked (43 * 4096) = true := by decide +kernel
-private theorem block44 : checked (44 * 4096) = true := by decide +kernel
-private theorem block45 : checked (45 * 4096) = true := by decide +kernel
-private theorem block46 : checked (46 * 4096) = true := by decide +kernel
-private theorem block47 : checked (47 * 4096) = true := by decide +kernel
-private theorem block48 : checked (48 * 4096) = true := by decide +kernel
-private theorem block49 : checked (49 * 4096) = true := by decide +kernel
-private theorem block50 : checked (50 * 4096) = true := by decide +kernel
-private theorem block51 : checked (51 * 4096) = true := by decide +kernel
-private theorem block52 : checked (52 * 4096) = true := by decide +kernel
-private theorem block53 : checked (53 * 4096) = true := by decide +kernel
-private theorem block54 : checked (54 * 4096) = true := by decide +kernel
-private theorem block55 : checked (55 * 4096) = true := by decide +kernel
-private theorem block56 : checked (56 * 4096) = true := by decide +kernel
-private theorem block57 : checked (57 * 4096) = true := by decide +kernel
-private theorem block58 : checked (58 * 4096) = true := by decide +kernel
-private theorem block59 : checked (59 * 4096) = true := by decide +kernel
-private theorem block60 : checked (60 * 4096) = true := by decide +kernel
-private theorem block61 : checked (61 * 4096) = true := by decide +kernel
-private theorem block62 : checked (62 * 4096) = true := by decide +kernel
-private theorem block63 : checked (63 * 4096) = true := by decide +kernel
-
-end Certificate
-
-private theorem verified_all (n : Fin 262144) : verified n.val := by
-  have h : ∀ b : Fin 64, checked (b.val * 4096) = true := by
-    intro b
-    fin_cases b
-    · exact block0
-    · exact block1
-    · exact block2
-    · exact block3
-    · exact block4
-    · exact block5
-    · exact block6
-    · exact block7
-    · exact block8
-    · exact block9
-    · exact block10
-    · exact block11
-    · exact block12
-    · exact block13
-    · exact block14
-    · exact block15
-    · exact block16
-    · exact block17
-    · exact block18
-    · exact block19
-    · exact block20
-    · exact block21
-    · exact block22
-    · exact block23
-    · exact block24
-    · exact block25
-    · exact block26
-    · exact block27
-    · exact block28
-    · exact block29
-    · exact block30
-    · exact block31
-    · exact block32
-    · exact block33
-    · exact block34
-    · exact block35
-    · exact block36
-    · exact block37
-    · exact block38
-    · exact block39
-    · exact block40
-    · exact block41
-    · exact block42
-    · exact block43
-    · exact block44
-    · exact block45
-    · exact block46
-    · exact block47
-    · exact block48
-    · exact block49
-    · exact block50
-    · exact block51
-    · exact block52
-    · exact block53
-    · exact block54
-    · exact block55
-    · exact block56
-    · exact block57
-    · exact block58
-    · exact block59
-    · exact block60
-    · exact block61
-    · exact block62
-    · exact block63
-  have hc := h ⟨n.val / 4096, by omega⟩
-  have hv := of_decide_eq_true (checkInterval_sound (fun i => decide (verified i)) 12
-    (n.val / 4096 * 4096) (n.val % 4096) (Nat.mod_lt _ (by decide)) hc)
-  change verified (n.val / 4096 * 4096 + n.val % 4096) at hv
-  have heq : n.val / 4096 * 4096 + n.val % 4096 = n.val := by omega
-  rwa [heq] at hv
+check_nat_intervals verified_all for verified with 64 blocks of depth 12
 
 /-- For every integer `K ≥ 6`, every `α`-EFX allocation of Theorem 2's table, with
 `α > 2/3 + 1/K`, has an actual strict Pareto improvement. Source: §4, PDF pp. 9–11

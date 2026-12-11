@@ -8,10 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.BooleanAnalysis.Bernoulli
-public import CslibFrontier.Probability.PMF
 public import CslibFrontier.Probability.PMF.Coin
 public import CslibFrontier.Probability.Product
-import CslibFrontier.Probability.PMF.Map
 
 /-!
 # The Bernoulli product law on bit strings

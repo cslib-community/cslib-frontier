@@ -7,7 +7,6 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.Languages.Probabilistic.Sharing
 public import Mathlib.Algebra.CharP.Two
 public import Mathlib.Algebra.Field.Defs

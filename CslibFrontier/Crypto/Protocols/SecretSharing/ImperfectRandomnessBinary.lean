@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Basic
 public import CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomness
 public import Mathlib.FieldTheory.Finite.GaloisField
+import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.SingletonView
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.UniformImage
 
@@ -71,25 +72,11 @@ private noncomputable def paddedScheme {V : Type*} [Field V] [Fintype V] [Decida
       have hlt := card_lt_card (ssubset_univ_iff.mpr hne)
       simp only [card_univ, Fintype.card_bool] at hlt
       omega
-    obtain ⟨j, hj⟩ : ∃ j : Bool, ∀ i ∈ J, i = j := by
-      by_cases h : J.Nonempty
-      · obtain ⟨j, hj⟩ := h
-        exact ⟨j, fun i hi => (card_le_one.mp hcard) i hi j hj⟩
-      · exact ⟨false, fun i hi => (h ⟨i, hi⟩).elim⟩
-    have hv (m : V) : AccessStructure.viewDistOf (paddedSource T)
-        (fun k m i => if i then paddedSecond α m k else paddedFirst m k) J m =
-        ((paddedSource T).map (if j then paddedSecond α m else paddedFirst m)).map
-          (fun x (_ : J) => x) := by
-      rw [AccessStructure.viewDistOf, PMF.map_comp]
-      congr 1
-      funext k i
-      rw [hj i.val i.property]
-      cases j <;> rfl
-    change AccessStructure.viewDistOf _ _ _ _ = _
-    rw [hv m, hv m']
+    apply AccessStructure.viewDistOf_eq_of_card_le_one _ _ J hcard
+    intro j
     cases j
-    · exact congrArg (PMF.map _) (hprivacy T m m').1
-    · exact congrArg (PMF.map _) (hprivacy T m m').2
+    · exact (hprivacy T m m').1
+    · exact (hprivacy T m m').2
 
 /-- Statistical component of [Aggarwal2026STOC], Theorem 1.1, on literal bit-string alphabets.
 The theorem gives the flat support sizes and covers every positive extractor output length.
@@ -131,13 +118,8 @@ theorem binary_string_separation (b : ℕ) (hb : 2 ≤ b) :
     let K := (paddedKeys T).image ek
     have hK : K.Nonempty := (paddedKeys_nonempty T).image ek
     refine ⟨K, hK, ?_, ?_, ?_⟩
-    · have hsource : paddedSource T = PMF.uniformOfFinset (paddedKeys T)
-          (paddedKeys_nonempty T) := by
-        ext w
-        rw [paddedSource_apply, PMF.uniformOfFinset_apply]
-        split_ifs <;> rfl
-      exact (congrArg (PMF.map ek) hsource).trans
-        (PMF.map_uniformOfFinset_of_injOn _ _ ek.injective.injOn)
+    · rw [show sources T = (paddedSource T).map ek from rfl, paddedSource_eq_uniform]
+      exact PMF.map_uniformOfFinset_of_injOn _ _ ek.injective.injOn
     · change 2 ^ b ≤ ((paddedKeys T).image ek).card
       rw [Finset.card_image_of_injective _ ek.injective, card_paddedKeys, hcard]
       have ht := Finset.card_le_univ T

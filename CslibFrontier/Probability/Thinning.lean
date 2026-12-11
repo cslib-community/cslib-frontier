@@ -8,11 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.BooleanAnalysis.BernoulliPMF
-public import CslibFrontier.Probability.PMF
-public import CslibFrontier.Probability.PMF.MonotoneCoupling
 public import CslibFrontier.Probability.Spread.Talagrand
+public import Mathlib.Order.UpperLower.Basic
 import CslibFrontier.Foundations.BooleanAnalysis.BiasedFourier
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.MonotoneCoupling
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
