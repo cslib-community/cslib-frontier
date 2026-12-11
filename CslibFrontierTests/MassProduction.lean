@@ -141,7 +141,7 @@ private theorem unaryImpl_spec (f : (Fin 1 → Bool) → Bool) :
 
 -- A concrete positive-length instance exercises the quantified bound contract.
 example : MassProductionBound 0 1 1 1 := by
-  intro f k hk hbound
+  refine ⟨by decide, fun f k hk hbound => ?_⟩
   have hk' : k = 1 := by
     change k ≤ 1 at hbound
     lia
@@ -152,12 +152,17 @@ example : MassProductionBound 0 1 1 1 := by
   have h := (unaryImpl_spec f).2
   simpa using h.trans (by decide : 1 ≤ 1 * (2 ^ 1 / 1))
 
+-- Denominator zero is rejected rather than collapsing `rationalCopyBudget` via `x / 0 = 0`.
+example : ¬ MassProductionBound 1 0 1 1 ∧ ¬ MassProducesAt 1 0 ∧ ¬ MassProducesAtAllLengths 1 0 :=
+  ⟨fun h => Nat.not_lt_zero 0 h.1, fun h => Nat.not_lt_zero 0 h.1, fun h => Nat.not_lt_zero 0 h.1⟩
+
 -- The all-length conversion keeps the exponent and quantifies the constant before the functions.
 example (h : MassProducesAt 1 3) : ∃ c, ∀ n, 0 < n →
     ∀ (f : (Fin n → Bool) → Bool) k, 0 < k → k ≤ 2 ^ (n / 3) →
       massComplexity f k ≤ (c * (2 ^ n / n) : ℕ) := by
-  simpa only [MassProducesAtAllLengths, MassProductionBound, rationalCopyBudget, one_mul] using
-    h.allLengths
+  obtain ⟨-, c, hc⟩ := h.allLengths
+  exact ⟨c, fun n hn => by
+    simpa only [MassProductionBound, rationalCopyBudget, one_mul] using (hc n hn).2⟩
 
 end CslibFrontierTests.MassProduction
 
@@ -276,6 +281,17 @@ example :
 -- Zero copies: the core budget always allows at least two copies, the floor budget one.
 example (n : ℕ) : 2 ≤ 2 ^ (0 * n / 1 + 1) ∧ rationalCopyBudget 0 1 n = 1 := by
   simp [rationalCopyBudget]
+
+-- Non-vacuous positive witnesses for the guarded fine predicates.
+example : FineMassProducesThrough 1 2 ∧ FineMassProducesAt 1 2 :=
+  ⟨fineMassProducesThrough (by decide), fineMassProducesAt (by decide)⟩
+
+-- Boundary rejection: improper rates (`den ≤ num`) and zero denominator cannot hold vacuously via
+-- truncated `ℕ` subtraction `den - num = 0` or `x / 0 = 0`.
+example : ¬ FineMassProducesThrough 1 1 ∧ ¬ FineMassProducesAt 1 1 ∧
+    ¬ FineMassProducesAt 2 1 ∧ ¬ FineMassProducesAt 1 0 :=
+  ⟨fun h => Nat.lt_irrefl 1 h.1, fun h => Nat.lt_irrefl 1 h.1,
+    fun h => absurd h.1 (by decide), fun h => Nat.not_lt_zero 1 h.1⟩
 
 end CslibFrontierTests.MassProduction.Fine
 

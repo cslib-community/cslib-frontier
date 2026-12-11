@@ -59,6 +59,17 @@ private theorem multiQueryGame_guardBlockWidth {width ℓ : ℕ → ℕ}
   subst d
   simp [PRF.positiveBlockDomain, hPositive] at hu
 
+private theorem collisionGame_guardBlockWidth {width ℓ : ℕ → ℕ}
+    (PF : List Bool → List Bool → List Bool)
+    (guess : ℕ × ℕ → ProbComp (UHF.CollisionGuess (List Bool))) (n : ℕ) :
+    UHF.collisionGame pure (fun _ d => PRF.boundedBlockWordValid width ℓ d)
+      (fun _ d (key : BitString d) => PF (List.ofFn key)) guess n =
+    UHF.collisionGame pure (fun _ d => PRF.positiveBlockDomain width
+      (PRF.boundedBlockWordValid width ℓ) d)
+      (fun _ d (key : BitString d) => PF (List.ofFn key)) guess n := by
+  rw [← UHF.multiQueryGame_collisionPairToBatch, ← UHF.multiQueryGame_collisionPairToBatch]
+  exact multiQueryGame_guardBlockWidth PF _ n
+
 /-- Theorem 6.5 of [BonehShoup2023], v0.6, §6.5, printed p. 232, for uniform strict oracle-PPT
 word tests. The first PRF is prefix-free secure on nonempty inputs through the one-extra-block
 domain and extendable on the smaller domain. Its empty-word digest also has the declared width.
@@ -96,16 +107,10 @@ theorem PrefixFreePseudorandomFunctionOn.encrypted_indistinguishable
       intro key left right block hl hr hb he
       exact hExtend (PRF.positiveBlockDomain_spec hl).2 (PRF.positiveBlockDomain_spec hr).2 hb he)
     hDigestSpace
-  have hPair (guess : ℕ × ℕ → ProbComp (UHF.CollisionGuess (List Bool))) (n : ℕ) :
-      UHF.collisionGame pure (fun _ d => valid d)
-        (fun _ d (key : BitString d) => PF (List.ofFn key)) guess n =
-      UHF.collisionGame pure (fun _ d => guarded d)
-        (fun _ d (key : BitString d) => PF (List.ofFn key)) guess n := by
-    rw [← UHF.multiQueryGame_collisionPairToBatch, ← UHF.multiQueryGame_collisionPairToBatch]
-    exact multiQueryGame_guardBlockWidth PF _ n
   have hRaw : UHF.IsComputationalUHF encUnary encBits pure (fun _ d => valid d)
         (fun _ d (key : BitString d) => PF (List.ofFn key)) := by
-    simpa only [UHF.IsComputationalUHF, funext₂ hPair] using hGuardUHF
+    simpa only [valid, guarded, UHF.IsComputationalUHF,
+      funext₂ (collisionGame_guardBlockWidth (width := width) (ℓ := ℓ) PF)] using hGuardUHF
   have hIn : ComputableInPolyTime inLen encUnary encUnary := by
     refine prfOutLen_polyTime_of_query hPF.polyTime (.const []) fun n => ?_
     simpa only [List.length_replicate] using hEmpty (List.replicate n false)
@@ -262,23 +267,20 @@ theorem PRF.advantage_encrypted_le_of_pairSampling
     UHF.isPrefixFreeOraclePPT_prefixFreeCollisionReduction hWidth hInPPT
       (PRF.computableInPolyTime_positiveBlockDomain hWidth hValid) hAligned hGuess,
     UHF.isQueryBounded_prefixFreeCollisionReduction _ _ _ _ _ _, ?_⟩
-  refine (PRF.advantage_hashThenPRFWord_le_add_multiQuery (keyLen := id)
+  refine (PRF.advantage_hashThenPRFWord_le_add_collision (keyLen := id)
     valid (fun _ => PF) F n hInner
-    (fun key hashKey msg hk hh hv => hOuter key _ hk (hInner hashKey msg hh hv)) A).trans
-    (add_le_add le_rfl ?_)
-  rw [PRF.multiQueryGame_hashThenPRFWordHash_eq _ n hInner]
-  change Game.succProbability (UHF.multiQueryGame pure
+    (fun key hashKey msg hk hh hv => hOuter key _ hk (hInner hashKey msg hh hv)) A Q hQ).trans
+    (add_le_add le_rfl (mul_le_mul_of_nonneg_left ?_ zero_le))
+  rw [← UHF.multiQueryGame_collisionPairToBatch,
+    PRF.multiQueryGame_hashThenPRFWordHash_eq _ n hInner,
+    UHF.multiQueryGame_collisionPairToBatch]
+  change Game.succProbability (UHF.collisionGame pure
     (fun _ d => PRF.boundedBlockWordValid width ℓ d)
-    (fun _ d (key : BitString d) => PF (List.ofFn key)) collect n) ≤ _
-  rw [multiQueryGame_guardBlockWidth PF collect n]
-  refine (UHF.succProbability_multiQueryGame_le_collisionPairReduction
-    (fun k => pure k) (fun _ d => guarded d)
-    (fun _ d (key : BitString d) => PF (List.ofFn key)) [] collect n
-    (fun _ _ _ => PRF.length_le_of_mem_support_hashThenPRFWordIdealQueries hQ)).trans ?_
-  refine mul_le_mul_of_nonneg_left
-    (UHF.succProbability_collisionGame_le_prefixFreeCollisionReduction
-      (width := width) (outLen := inLen) (valid := guarded) (oracleValid := extended)
-      PF guess n ?_ ?_) zero_le
+    (fun _ d (key : BitString d) => PF (List.ofFn key)) guess n) ≤ _
+  rw [collisionGame_guardBlockWidth (width := width) (ℓ := ℓ) PF guess n]
+  refine UHF.succProbability_collisionGame_le_prefixFreeCollisionReduction
+    (width := width) (outLen := inLen) (valid := guarded) (oracleValid := extended)
+    PF guess n ?_ ?_
   · intro msg block hm hb
     exact PRF.nonemptyBlockWordValid_append (hAligned n msg hm).1
       (PRF.positiveBlockDomain_spec hm).2 hb

@@ -77,10 +77,11 @@ theorem loop_geometric (I Q : Data r → Prop) {μ_body : Data r → PMF (Data r
     (hp_pos : 0 < p_exit) (hp_top : p_exit ≠ ⊤)
     (hb : ∀ z, I z → cond.Holds z → ExecCodeDistBounded w L body z (μ_body z) (T_body z))
     (hB : ∀ z, I z → cond.Holds z → T_body z ≤ B_body)
-    (hinv : ∀ z, I z → cond.Holds z → ∀ y ∈ (μ_body z).support, LoopStateInv cond I Q y)
+    (hinv : ∀ z, I z → cond.Holds z →
+      ∀ y ∈ (μ_body z).support, Probability.PMF.LoopStateInv cond.Holds I Q y)
     (hp_exit : ∀ z, I z → cond.Holds z → p_exit ≤ (μ_body z).toOuterMeasure {y | ¬cond.Holds y})
-    (hx : LoopStateInv cond I Q x) :
-    ExecCodeDistBounded w L (.loop cond body) x (loopExitPMF cond μ_body x)
+    (hx : Probability.PMF.LoopStateInv cond.Holds I Q x) :
+    ExecCodeDistBounded w L (.loop cond body) x (Probability.PMF.loopExit cond.Holds μ_body x)
       ((B_body + 2) / p_exit + 2) :=
   ExecCodeDistBy.loop_geometric I Q hp_pos hp_top hb hB hinv hp_exit hx
 
@@ -183,16 +184,16 @@ theorem of_inv (Inv : Data r → Prop)
     obtain ⟨y, hy, hzy⟩ := (PMF.mem_support_bind_iff ..).mp hz
     exact (ih2 y hy (hi1 y hy)).2 z hzy
   | @loop_geometric t _ I Q μ_body _ _ _ a hp hpt _ hB hinv hpx ha ihb =>
-    have liftS {z} (hs : LoopStateInv t I Q z) (hi : Inv z) :
-        LoopStateInv t (fun u => I u ∧ Inv u) (fun u => Q u ∧ Inv u) z :=
+    have liftS {z} (hs : Probability.PMF.LoopStateInv t.Holds I Q z) (hi : Inv z) :
+        Probability.PMF.LoopStateInv t.Holds (fun u => I u ∧ Inv u) (fun u => Q u ∧ Inv u) z :=
       hs.elim (fun ⟨h1, h2⟩ => Or.inl ⟨h1, h2, hi⟩) (fun ⟨h1, h2⟩ => Or.inr ⟨h1, h2, hi⟩)
     have hinv' : ∀ z, I z ∧ Inv z → t.Holds z → ∀ y ∈ (μ_body z).support,
-        LoopStateInv t (fun u => I u ∧ Inv u) (fun u => Q u ∧ Inv u) y :=
+        Probability.PMF.LoopStateInv t.Holds (fun u => I u ∧ Inv u) (fun u => Q u ∧ Inv u) y :=
       fun z ⟨hzI, hzInv⟩ hc y hy => liftS (hinv z hzI hc y hy) ((ihb z hzI hc hzInv).2 y hy)
     exact ⟨.loop_geometric (fun u => I u ∧ Inv u) (fun u => Q u ∧ Inv u) hp hpt
       (fun z ⟨hzI, hzInv⟩ hc => (ihb z hzI hc hzInv).1) (fun z ⟨hzI, _⟩ => hB z hzI)
       hinv' (fun z ⟨hzI, _⟩ => hpx z hzI) (liftS ha hx),
-      fun y hy => (mem_support_loopExitPMF hp hpt hinv' (fun z ⟨hzI, _⟩ => hpx z hzI)
+      fun y hy => (Probability.PMF.mem_support_loopExit hp hinv' (fun z ⟨hzI, _⟩ => hpx z hzI)
         (liftS ha hx) hy).1.2.2⟩
 
 end ExecCodeDistBounded
