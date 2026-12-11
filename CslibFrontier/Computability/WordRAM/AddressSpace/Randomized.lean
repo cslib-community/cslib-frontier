@@ -18,11 +18,10 @@ import CslibFrontier.Probability.PMF.Event
 This module adds clocked randomized operational semantics, syntactic `rand`-freeness predicates,
 extended-nonnegative-real expected running time, and CPU-independent randomized solving contracts
 for `Cslib.WordRAM.AddressSpace.Program`, reusing `Cslib.WordRAM.AddressSpace.Outcome` directly with
-absorbing `.halt` and `.fault` outcomes. The syntactic predicates, `Adv`, `Adv.shift`,
-`Outcome.Bounded`, and `Outcome.haltedSet` are universe-polymorphic over `ι : Type*`. While
-`Cslib.ProbComp` itself is universe-polymorphic, the homogeneous `Monad` bind with
-`ProbComp.unifFin` in `stepRand` and `OracleComp.IsQueryBounded` pin `ι` to `Type` in the execution
-definitions and theorems.
+absorbing `.halt` and `.fault` outcomes. All definitions and theorems are universe-polymorphic over
+`ι : Type*` via heterogeneous `PFunctor.FreeM.bind` in `stepRand`, except
+`Cslib.WordRAM.AddressSpace.runRand_isQueryBounded_zero_of_isRandFree`, where
+`OracleComp.IsQueryBounded` pins `ι` to `Type`.
 
 On `Instr.rand dst src`, when the bound stored in `src` fits the CPU word width, `stepRand` draws
 uniformly from the inclusive integer range `[0, regs src]` via `ProbComp.unifFin`, writes the sample
@@ -88,7 +87,7 @@ This module is original infrastructure for tracking issue `#13293` and stays ind
   `Cslib.WordRAM.AddressSpace.Program.SolvesRandAt.weaken`,
   `Cslib.WordRAM.AddressSpace.CPUModel.SolvesRand.weaken`,
   `Cslib.WordRAM.AddressSpace.UniformSolvesRand.weaken`: zero-overhead transport of randomized
-  solutions along `Basis.Hom` and `AddressSpaceSig.Le`.
+  solutions along `Basis.Hom` and pointwise `≤` on `AddressSpaceSig`.
 -/
 
 public section
@@ -99,9 +98,7 @@ namespace Cslib.WordRAM.AddressSpace
 
 /-! ## Syntactic `rand`-freeness, adversaries, and outcome predicates -/
 
-section Poly
-
-variable {ι : Type*} {σ : AddressSpaceSig ι} {B : Basis} {r : ℕ}
+variable {ι : Type*} {σ σ₁ σ₂ : AddressSpaceSig ι} {B B' : Basis} {r : ℕ}
 
 /-- An instruction is `rand`-free when it is not `Instr.rand`. -/
 @[expose] def Instr.IsRandFree : Instr σ B r → Prop
@@ -140,11 +137,7 @@ abbrev Adv (ι : Type*) (r : ℕ) := ℕ → State ι r → ι → ℕ
 @[expose] def Outcome.haltedSet (ι : Type*) (r : ℕ) : Set (Outcome ι r) :=
   {cfg | ∃ addressSpaces, cfg = .halt addressSpaces}
 
-end Poly
-
 /-! ## Clocked randomized execution -/
-
-variable {ι : Type} {σ σ₁ σ₂ : AddressSpaceSig ι} {B B' : Basis} {r : ℕ}
 
 /-- Execute one randomized step of `p` at CPU width `w` with growth fill selector `fill`.
 When `p[s.pc]? = some (.rand dst src)` and `Fits w (s.data.regs src)`, samples uniformly from the
@@ -157,9 +150,9 @@ absorbing. -/
   | .next s =>
     match p[s.pc]? with
     | some (.rand dst src) =>
-      if Fits w (s.data.regs src) then do
-        let k ← ProbComp.unifFin (s.data.regs src)
-        pure (.next ⟨s.pc + 1, s.data.set dst k.val⟩)
+      if Fits w (s.data.regs src) then
+        PFunctor.FreeM.bind (ProbComp.unifFin (s.data.regs src)) fun k =>
+          pure (.next ⟨s.pc + 1, s.data.set dst k.val⟩)
       else
         pure .fault
     | _ => pure (stepWith w (fill s) p s)
@@ -234,7 +227,7 @@ theorem stepRand_bounded [DecidableEq ι] {w : ℕ} {fill : State ι r → ι �
     · obtain ⟨dst, src, hpc⟩ := hr
       by_cases hfit : Fits w (s.data.regs src)
       · simp only [stepRand, hpc, hfit, ↓reduceIte] at hmem
-        obtain ⟨k, -, hk⟩ := OracleComp.mem_supportWith_bind_iff.mp hmem
+        obtain ⟨k, -, hk⟩ := OracleComp.mem_supportWith_freeMBind_iff.mp hmem
         cases OracleComp.eq_of_mem_supportWith_pure hk
         refine ⟨fun j => ?_, hcfg.2⟩
         rcases eq_or_ne j dst with rfl | hne
@@ -370,13 +363,15 @@ theorem runRand_eq_pure_halted_iff [DecidableEq ι] {w bound : ℕ}
       | rand dst src =>
         obtain ⟨_, _, heq⟩ := h (fun _ _ _ => 0)
         by_cases hfit : Fits w (s.data.regs src)
-        · simp only [runRand, stepRand, hpc, hfit, ↓reduceIte, bind_assoc] at heq
+        · simp only [runRand, stepRand, hpc, hfit, ↓reduceIte, ← PFunctor.FreeM.bind_eq_bind,
+            PFunctor.FreeM.bind_assoc] at heq
           cases heq
         · simp only [runRand, stepRand, hpc, hfit, ↓reduceIte, pure_bind, runRand_faulted] at heq
           cases (PFunctor.FreeM.pure_inj _ _).mp heq
 
 /-- On a `rand`-free program, clocked execution issues zero oracle queries. -/
-theorem runRand_isQueryBounded_zero_of_isRandFree [DecidableEq ι] {w T : ℕ}
+theorem runRand_isQueryBounded_zero_of_isRandFree {ι : Type} [DecidableEq ι]
+    {σ : AddressSpaceSig ι} {w T : ℕ}
     (adv : Adv ι r) {p : Program σ B r} (hr : p.IsRandFree) (cfg : Outcome ι r) :
     (runRand w adv p T cfg).IsQueryBounded 0 := by
   induction T generalizing adv cfg with
@@ -427,7 +422,7 @@ private theorem runRand_mapInstr [DecidableEq ι] {w : ℕ} {p : Program σ₁ B
     exact congrArg (stepRand w (adv 0) p cfg >>= ·) (funext (ih _))
 
 /-- Weakening a program's address space capability signature leaves `runRand` unchanged. -/
-@[simp] theorem runRand_weaken [DecidableEq ι] (hσ : σ₁.Le σ₂) (w : ℕ) (adv : Adv ι r)
+@[simp] theorem runRand_weaken [DecidableEq ι] (hσ : σ₁ ≤ σ₂) (w : ℕ) (adv : Adv ι r)
     (p : Program σ₁ B r) (T : ℕ) (cfg : Outcome ι r) :
     runRand w adv (p.weaken hσ) T cfg = runRand w adv p T cfg :=
   runRand_mapInstr (Instr.weaken hσ)
@@ -674,7 +669,7 @@ theorem UniformSolvesRand.mapOp [DecidableEq ι] {allowed : ℕ → AddressSpace
 or `post`. -/
 theorem Program.SolvesRandAt.weaken [DecidableEq ι] {w : ℕ} {p : Program σ₁ B r}
     {spec : ProblemSpec σ₁} {time : AddressSpaceStore ι → ℝ≥0∞}
-    (h : p.SolvesRandAt w spec time) (hσ : σ₁.Le σ₂) :
+    (h : p.SolvesRandAt w spec time) (hσ : σ₁ ≤ σ₂) :
     (p.weaken hσ).SolvesRandAt w ⟨spec.pre, spec.post⟩ time := by
   simpa only [Program.SolvesRandAt, expectedTime, evalRand, runRand_weaken] using h
 
@@ -682,7 +677,7 @@ theorem Program.SolvesRandAt.weaken [DecidableEq ι] {w : ℕ} {p : Program σ�
 or `post`. -/
 theorem CPUModel.SolvesRand.weaken [DecidableEq ι] {M : CPUModel}
     {spec : ProblemSpec σ₁} {time : AddressSpaceStore ι → ℝ≥0∞}
-    (h : M.SolvesRand spec time) (hσ : σ₁.Le σ₂) :
+    (h : M.SolvesRand spec time) (hσ : σ₁ ≤ σ₂) :
     M.SolvesRand (⟨spec.pre, spec.post⟩ : ProblemSpec σ₂) time :=
   match h with
   | ⟨p, hp⟩ => ⟨p.weaken hσ, hp.weaken hσ⟩
@@ -691,7 +686,7 @@ theorem CPUModel.SolvesRand.weaken [DecidableEq ι] {M : CPUModel}
 `post`. -/
 theorem UniformSolvesRand.weaken [DecidableEq ι] {allowed : ℕ → AddressSpaceStore ι → Prop}
     {spec : ProblemSpec σ₁} {time : ℕ → AddressSpaceStore ι → ℝ≥0∞}
-    (h : UniformSolvesRand B r allowed spec time) (hσ : σ₁.Le σ₂) :
+    (h : UniformSolvesRand B r allowed spec time) (hσ : σ₁ ≤ σ₂) :
     UniformSolvesRand B r allowed (⟨spec.pre, spec.post⟩ : ProblemSpec σ₂) time :=
   match h with
   | ⟨hadm, p, hp⟩ => ⟨hadm, p.weaken hσ, fun w => (hp w).weaken hσ⟩

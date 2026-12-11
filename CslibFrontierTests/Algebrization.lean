@@ -161,7 +161,7 @@ example (E : ExtensionOracle {[true]} 1) (ν : FieldNaming) :
 /-- When the word function answers one bit of an oracle language, polynomial time with that word
 oracle is polynomial time relative to the language. -/
 example (A : Set (List Bool)) :
-    PWithWordOracle (fun w => languageOracle (Operation := Unit) A ((), w)) encBits =
+    PWithFunctionOracle (fun w => languageOracle (Operation := Unit) A ((), w)) encBits =
       PWithOracle A encBits := by
   ext L
   constructor
@@ -172,7 +172,7 @@ example (A : Set (List Bool)) :
 
 /-- The same for nondeterministic polynomial time. -/
 example (A : Set (List Bool)) :
-    NPWithWordOracle (fun w => languageOracle (Operation := Unit) A ((), w)) encBits =
+    NPWithFunctionOracle (fun w => languageOracle (Operation := Unit) A ((), w)) encBits =
       NPWithOracle A encBits := by
   ext L
   constructor
@@ -312,12 +312,12 @@ example : ∃ A : Set (List Bool), ∀ ν : FieldNaming, ¬NPWithOracle A encBit
 with whole values is a verifier relative to the language of the extension. -/
 example : ∃ A : Set (List Bool), ∀ ν : FieldNaming, ¬NPWithOracle A encBits ⊆
     {L | ∃ (p : Polynomial ℕ) (v : List Bool × List Bool → Bool),
-      {x | v x = true} ∈ PWithWordOracle ((ExtensionOracle.multilinear A).valueOracle ν)
+      {x | v x = true} ∈ PWithFunctionOracle ((ExtensionOracle.multilinear A).valueOracle ν)
         (encProd encBits encBits) ∧ DecidesWithBoundedError encBits p v L} := by
   obtain ⟨A, h⟩ := exists_not_NPWithOracle_subset_BPPWithOracle_multilinear
   refine ⟨A, fun ν hsub => h ν (hsub.trans ?_)⟩
   rintro L ⟨p, v, hv, hL⟩
-  obtain ⟨f, hf, hfv⟩ := (ExtensionOracle.multilinear A).PWithWordOracle_valueOracle_subset ν
+  obtain ⟨f, hf, hfv⟩ := (ExtensionOracle.multilinear A).PWithFunctionOracle_valueOracle_subset ν
     (encProd encBits encBits) hv
   have e : f = v := funext fun x => Bool.eq_iff_iff.mpr (hfv x).symm
   exact ⟨p, v, e ▸ hf, hL⟩
