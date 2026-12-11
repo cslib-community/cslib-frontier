@@ -819,6 +819,7 @@ public import CslibFrontier.Probability.StatisticalDistance.CouplingBind
 public import CslibFrontier.Algorithms.Lean.CombinatorialAuction.DynamicProgramming
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.FiniteEnvelopePayment
 public import CslibFrontier.Crypto.Primitives.PRG.Parallel
+public import CslibFrontier.Crypto.Protocols.BCS.ROM.StateRestoration.Reduction
 public import CslibFrontier.Foundations.Analysis.ODE.Descriptor
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Separation
 public import CslibFrontier.Foundations.Combinatorics.Packing.Bins
@@ -6781,6 +6782,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
 public import CslibFrontier.Computability.PCP.ReedSolomonEncodedStep
 public import CslibFrontier.Computability.Complexity.Problems.CSP.IncidenceAppendIndex
+public import CslibFrontier.Crypto.Protocols.BCS.ROM.StateRestoration.Coupling
 public import CslibFrontier.Probability.MutualInformation
 public import CslibFrontier.Foundations.Probability.Gaussian.CenteredTail
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.UniversalMap
@@ -14137,6 +14139,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposit
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.MigrateSetupParams
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.SelfImprovementSDP
 public import CslibFrontier.Foundations.Quantum.Fourier
+public import CslibFrontier.Crypto.Protocols.BCS.ROM.StateRestoration.Basic
 public import CslibFrontier.DataStructure.Stack.Memory
 public import CslibFrontier.Crypto.Protocols.MPC.RabinOT
 public import CslibFrontier.Foundations.Algebra.Covering.Duality
