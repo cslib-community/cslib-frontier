@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.Defs
 public import Mathlib.Data.Nat.Choose.Basic
 import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.CoreEngine
+import CslibFrontier.Foundations.Data.Polynomial.InterpolationCoeff
+import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
@@ -373,10 +375,10 @@ private lemma rsPerp_min_support_witness {F : Type} [Field F] [Fintype F] [Decid
     have hXj_deg : (Polynomial.X ^ (j : ℕ) : Polynomial F).degree < R₀.card := by
       rw [hR₀_card]
       exact lt_of_le_of_lt (Polynomial.degree_X_pow_le _) (WithBot.coe_lt_coe.mpr j.isLt)
-    have hev := congr_arg (fun Q : Polynomial F => Q.eval αstar)
-      (Lagrange.eq_interpolate (s := R₀) (v := id) (Set.injOn_id _) hXj_deg)
-    rw [Polynomial.eval_pow, Polynomial.eval_X, Lagrange.interpolate_apply,
-      poly_eval_finset_sum] at hev
+    have hRsum : ∑ α ∈ R₀, (Lagrange.basis R₀ id α).eval αstar * α ^ (j : ℕ) = αstar ^ (j : ℕ) := by
+      simpa only [Polynomial.eval_pow, Polynomial.eval_X, id_eq] using
+        (Lagrange.eval_eq_sum_eval_basis_mul_eval (s := R₀) (v := id) (Set.injOn_id _) hXj_deg
+          αstar).symm
     have hsum_eq : ∑ α : F, μ₀ α * α ^ (j : ℕ) =
         -(αstar ^ (j : ℕ)) + ∑ α ∈ R₀, (Lagrange.basis R₀ id α).eval αstar * α ^ (j : ℕ) := by
       rw [← Finset.sum_subset (Finset.subset_univ S₀)]
@@ -388,13 +390,7 @@ private lemma rsPerp_min_support_witness {F : Type} [Field F] [Fintype F] [Decid
         have hne : α ≠ αstar := fun h => hαS (h ▸ hαstar)
         have hnotR : α ∉ R₀ := fun h => hαS (Finset.mem_of_mem_erase h)
         simp only [μ₀, ite_eq_right hne, ite_eq_right hnotR, zero_mul]
-    rw [hsum_eq]
-    have hRsum : ∑ α ∈ R₀, (Lagrange.basis R₀ id α).eval αstar * α ^ (j : ℕ) = αstar ^ (j : ℕ) := by
-      rw [hev]
-      refine Finset.sum_congr rfl (fun _ _ => ?_)
-      simp only [Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_pow, Polynomial.eval_X,
-        id_eq, mul_comm]
-    rw [hRsum, neg_add_cancel]
+    rw [hsum_eq, hRsum, neg_add_cancel]
   refine ⟨μ₀, hμ₀_mem, ?_⟩
   ext α
   simp only [Finset.mem_filter, Finset.mem_univ, true_and, μ₀]
@@ -405,16 +401,8 @@ private lemma rsPerp_min_support_witness {F : Type} [Field F] [Fintype F] [Decid
   · by_cases h2 : α ∈ R₀
     · rw [ite_eq_right h1, ite_eq_left h2]
       refine iff_of_true ?_ (Finset.mem_of_mem_erase h2)
-      simp only [Lagrange.basis, Lagrange.basisDivisor, Polynomial.eval_prod]
-      rw [Finset.prod_ne_zero_iff]
-      intro β hβ
-      have hβα : β ≠ α := Finset.ne_of_mem_erase hβ
-      have hβne_star : αstar ≠ β := fun h => by
-        subst h
-        exact Finset.notMem_erase αstar S₀ (Finset.mem_of_mem_erase hβ)
-      simp only [Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_sub, Polynomial.eval_X,
-        id_eq]
-      exact mul_ne_zero (inv_ne_zero (sub_ne_zero.mpr hβα.symm)) (sub_ne_zero.mpr hβne_star)
+      exact Lagrange.eval_basis_ne_zero (Set.injOn_id _) h2 (fun _ hβ _ =>
+        (Finset.ne_of_mem_erase hβ).symm)
     · rw [ite_eq_right h1, ite_eq_right h2]
       exact iff_of_false (not_not.mpr rfl) (fun hS => h2 (Finset.mem_erase.mpr ⟨h1, hS⟩))
 
@@ -668,10 +656,13 @@ theorem sharpness_incidenceCode_phaseTransition
   have hw_orth : ∀ s j : Fin (r + 1), ∑ α : F, w_u s α * α ^ (j : ℕ) = if s = j then 1 else 0 := by
     intro s j
     rw [← Finset.sum_subset (Finset.subset_univ R₀)]
-    · calc ∑ α ∈ R₀, w_u s α * α ^ (j : ℕ)
-          = ∑ α ∈ R₀, (Lagrange.basis R₀ id α).coeff (s : ℕ) * α ^ (j : ℕ) :=
-            Finset.sum_congr rfl (fun α hα => by simp only [w_u, ite_eq_left hα])
-        _ = if s = j then 1 else 0 := lagrange_biorthog_basis hR₀_card (Set.injOn_id _) s j
+    · have h := Lagrange.coeff_eq_sum_coeff_basis_smul_eval (R := F) (s := R₀) (v := id)
+        (Set.injOn_id _) (q := Polynomial.X ^ (j : ℕ))
+        (lt_of_le_of_lt (Polynomial.natDegree_X_pow_le _) (hR₀_card.symm ▸ j.isLt)) (s : ℕ)
+      trans ∑ α ∈ R₀, (Lagrange.basis R₀ id α).coeff (s : ℕ) * α ^ (j : ℕ)
+      · exact Finset.sum_congr rfl (fun α hα => by simp only [w_u, ite_eq_left hα])
+      · simpa only [Polynomial.coeff_X_pow, Polynomial.eval_pow, Polynomial.eval_X,
+          Algebra.algebraMap_self, RingHom.id_apply, id_eq, smul_eq_mul, Fin.ext_iff] using h.symm
     · intro α _ hα
       simp only [w_u, ite_eq_right hα, zero_mul]
   refine ⟨IncidenceDom F t, inferInstance, inferInstance, (rsPerp F r).map (incidenceMap F t),

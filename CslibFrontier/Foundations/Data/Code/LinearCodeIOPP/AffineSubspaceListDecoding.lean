@@ -338,7 +338,6 @@ private lemma puncture_unexplained_lift
     (u₀ : ι → F) (u : Fin (k + 2) → ι → F)
     (w0 v_bar : ι → F) (hw0C : w0 ∈ C) (hv_bar_mem : v_bar ∈ C)
     (xbar : Fin (k + 1) → F) (α : F)
-    (hE0_le : (Finset.univ.filter (fun i : ι => u (Fin.last (k + 1)) i ≠ w0 i)).card ≤ e)
     (hE0_lt_d : (Finset.univ.filter (fun i : ι => u (Fin.last (k + 1)) i ≠ w0 i)).card < d)
     (hbar_dis : (Finset.univ.filter (fun i : ι =>
       affineEval u₀ (fun j => u j.castSucc) xbar i ≠ v_bar i ∨
@@ -381,9 +380,7 @@ private lemma puncture_unexplained_lift
     rw [Finset.card_union_of_disjoint
       (Finset.disjoint_left.mpr (fun _ hiE hi2 => (Finset.mem_filter.mp hi2).2.1 hiE)),
       ← hcard_eq] at hle_tot
-    have hbar_dis' : (Finset.univ.filter (fun i : ι =>
-        affineEval u₀ u_pre xbar i ≠ v_bar i ∨ u (Fin.last (k + 1)) i ≠ w0 i)).card ≤ e := hbar_dis
-    omega
+    exact Nat.le_sub_of_add_le' (hle_tot.trans hbar_dis)
   · intro v₀' v' hv' hceq'
     rcases mem_punctureLinear.mp hv'.1 with ⟨v₀_lift, hv₀C, rfl⟩
     choose v_pre_lift hv_preC hv_pre_eq using fun j => mem_punctureLinear.mp (hv'.2.1 j)
@@ -418,7 +415,9 @@ private lemma puncture_unexplained_lift
         _ ≤ E0.card + (D'.image Subtype.val).card := Finset.card_union_le _ _
         _ ≤ E0.card + D'.card := Nat.add_le_add_left Finset.card_image_le _
         _ ≤ E0.card + (e - E0.card) := Nat.add_le_add_left hv'.2.2 _
-        _ = e := Nat.add_sub_of_le hE0_le
+        _ = e := Nat.add_sub_of_le ((Finset.card_le_card (fun i hi =>
+            Finset.mem_filter.mpr ⟨Finset.mem_univ _, Or.inr (Finset.mem_filter.mp hi).2⟩)).trans
+            hbar_dis)
     have hvbar_eq : v_bar = affineEval v₀_lift v_pre_lift xbar := by
       refine punctureLinear_injOn E0 hmin hE0_lt_d hv_bar_mem
         (affineEval_mem_of_mem hv₀C hv_preC xbar) ?_
@@ -593,7 +592,7 @@ theorem affineSubspace_mca_listDecoding
       have hxH : xbar ∈ Heavy := (Finset.mem_filter.mp hxbar).1
       rcases (Finset.mem_filter.mp hxbar).2 with ⟨_, hw_eq⟩
       exact puncture_unexplained_lift hmin u₀ u w0 (v_bar xbar hxH) (hw_bar_mem x₀ hx₀)
-        (hv_bar_mem xbar hxH) xbar (α_wit xbar hxH) hE0_le (lt_of_le_of_lt hE0_le hed)
+        (hv_bar_mem xbar hxH) xbar (α_wit xbar hxH) (lt_of_le_of_lt hE0_le hed)
         (hw_eq ▸ hbar_dis xbar hxH)
         (fun v₀ v hv => by
           rw [← hw_eq, ← hc_eq xbar hxH]

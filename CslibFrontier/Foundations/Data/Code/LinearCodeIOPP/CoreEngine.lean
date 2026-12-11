@@ -32,15 +32,14 @@ import Mathlib.Tactic.Ring
 
 Provides the shared algebraic-combinatorial core driving both the positive weighted Mutual
 Correlated Agreement theorems and the universal relaxed correlated-agreement ceiling, together
-with shared Lagrange biorthogonality and polynomial evaluation-moment helpers:
+with shared polynomial evaluation-moment and curve-agreement helpers:
 
 1. Global convexity of the truncated falling factorial `fallingMax k x = ∏_{j < k} max 0 (x - j)`
    and the discrete Jensen inequality `jensen_choose_sum` for coordinatewise binomial counts
    `∑_i C(g i, k)`.
 2. Double-counting of shared curve-agreement counts (`sum_sharedAgree_powersetCard`).
-3. Coordinatewise Lagrange codeword-tuple interpolation (`lagrangeCodeTuple`), biorthogonal
-   Lagrange basis identities (`lagrange_biorthog_basis`), polynomial moment expansion
-   (`sum_mul_poly_eval_eq_sum_coeff`), the `(r + 2)`-point Lagrange collinearity criterion
+3. Coordinatewise Lagrange codeword-tuple interpolation (`lagrangeCodeTuple`), polynomial moment
+   expansion (`sum_mul_poly_eval_eq_sum_coeff`), the `(r + 2)`-point Lagrange collinearity criterion
    (`collinear_of_shared_agree_gt`), and the weighted double-counting upgrade to weighted
    correlated agreement (`corrAgreeWt_of_collinear_subset`).
 
@@ -57,9 +56,8 @@ with shared Lagrange biorthogonality and polynomial evaluation-moment helpers:
   and discrete Jensen averaging for binomial counts.
 * `Cslib.Code.LinearCodeIOPP.sum_sharedAgree_powersetCard`: double-counting identity for shared
   curve-agreement sets across `k`-subsets of challenges.
-* `Cslib.Code.LinearCodeIOPP.lagrange_biorthog_basis`,
-  `Cslib.Code.LinearCodeIOPP.sum_mul_poly_eval_eq_sum_coeff`: shared Lagrange biorthogonality and
-  polynomial evaluation-moment identities.
+* `Cslib.Code.LinearCodeIOPP.sum_mul_poly_eval_eq_sum_coeff`: polynomial evaluation-moment
+  expansion identity.
 * `Cslib.Code.LinearCodeIOPP.collinear_of_shared_agree_gt`,
   `Cslib.Code.LinearCodeIOPP.corrAgreeWt_of_collinear_subset`: `(r + 2)`-tuple Lagrange
   collinearity and weighted correlated agreement upgrade.
@@ -99,32 +97,6 @@ theorem curveEval_mem_of_mem {F ι : Type*} [Field F] {C : Submodule F (ι → F
     simp only [curveEval, Finset.sum_apply, Pi.smul_apply, smul_eq_mul]
   rw [heq]
   exact C.sum_mem (fun j _ => C.smul_mem _ (hv j))
-
-/-- Biorthogonality of Lagrange basis polynomial coefficients against monomial powers on an
-injective `k`-point node set `R`. -/
-theorem lagrange_biorthog_basis {F ι : Type*} [Field F] [DecidableEq ι]
-    {k : ℕ} {R : Finset ι} (hR : R.card = k) {α : ι → F} (hα : Set.InjOn α R)
-    (s m : Fin k) :
-    ∑ i ∈ R, (Lagrange.basis R α i).coeff (s : ℕ) * (α i) ^ (m : ℕ) =
-      if s = m then 1 else 0 := by
-  have hXm_deg : (Polynomial.X ^ (m : ℕ) : Polynomial F).degree < R.card := by
-    rw [hR]
-    exact lt_of_le_of_lt (Polynomial.degree_X_pow_le _) (WithBot.coe_lt_coe.mpr m.isLt)
-  have hinterp := Lagrange.eq_interpolate (s := R) (v := α) hα hXm_deg
-  have hcoeff := congr_arg (fun Q : Polynomial F => Q.coeff (s : ℕ)) hinterp
-  rw [Polynomial.coeff_X_pow, Lagrange.interpolate_apply, poly_finset_sum_coeff] at hcoeff
-  have hsum_eq :
-      ∑ i ∈ R, (Lagrange.basis R α i).coeff (s : ℕ) * (α i) ^ (m : ℕ) =
-        ∑ i ∈ R, (Polynomial.C ((Polynomial.X ^ (m : ℕ) : Polynomial F).eval (α i)) *
-          Lagrange.basis R α i).coeff (s : ℕ) := by
-    refine Finset.sum_congr rfl (fun i _ => ?_)
-    rw [Polynomial.eval_pow, Polynomial.eval_X, Polynomial.coeff_C_mul, mul_comm]
-  rw [hsum_eq, ← hcoeff]
-  by_cases hsm : s = m
-  · subst hsm
-    rw [ite_eq_left rfl, ite_eq_left rfl]
-  · have hne : (s : ℕ) ≠ (m : ℕ) := Fin.val_ne_of_ne hsm
-    rw [ite_eq_right hne, ite_eq_right hsm]
 
 /-- Expanding a weighted polynomial evaluation sum `∑ i, μ i * P.eval (α i)` in terms of the
 weighted power moments `∑ i, μ i * (α i)^m` for `P.natDegree < k`. -/

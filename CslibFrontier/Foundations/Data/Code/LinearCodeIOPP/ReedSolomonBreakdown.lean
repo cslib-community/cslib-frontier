@@ -18,6 +18,7 @@ import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.CountingHelpers
 import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.EisensteinCollision
 import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.ReedSolomonDual
 import CslibFrontier.Foundations.Data.Finset.OffDiag
+import CslibFrontier.Foundations.Data.Polynomial.InterpolationCoeff
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.Chebyshev
@@ -175,7 +176,12 @@ private lemma rs_syndrome_basis_exists {F : Type*} [Field F] {N : ℕ} (hN : 5 �
           simp only [hi, ↓reduceIte]
           have hw0 := hw i
           field_simp [hw0]
-      _ = if s = m then 1 else 0 := lagrange_biorthog_basis hR5_card hα.injOn s m
+      _ = if s = m then 1 else 0 := by
+          have h := Lagrange.coeff_eq_sum_coeff_basis_smul_eval (R := F) (s := R5) (v := α)
+            hα.injOn (q := Polynomial.X ^ (m : ℕ))
+            (lt_of_le_of_lt (Polynomial.natDegree_X_pow_le _) (hR5_card.symm ▸ m.isLt)) (s : ℕ)
+          simpa only [Polynomial.coeff_X_pow, Polynomial.eval_pow, Polynomial.eval_X,
+            Algebra.algebraMap_self, RingHom.id_apply, smul_eq_mul, Fin.ext_iff] using h.symm
   · intro i _ hi
     simp only [hi, ↓reduceIte, zero_mul]
 

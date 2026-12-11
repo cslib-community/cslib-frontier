@@ -347,7 +347,6 @@ private lemma char2QuadFiberEquiv {F : Type} [Field F] [Finite F]
     ∃ (rep : V' → V) (feq : V ≃ V' × Fin 2),
       Module.finrank (ZMod 2) V' = d ∧
       (∀ p : V' × Fin 2, feq.symm p = if p.snd = 0 then rep p.fst else rep p.fst + γ_sub) ∧
-      (∀ y : V', char2QuadMap γ_sub.val (rep y).val = y.val) ∧
       (∀ p : V' × Fin 2, char2QuadMap γ_sub.val (feq.symm p).val = p.fst.val) := by
   classical
   intro V'
@@ -429,8 +428,7 @@ private lemma char2QuadFiberEquiv {F : Type} [Field F] [Finite F]
         rw [one_smul] at ha
         exact (sub_eq_iff_eq_add'.mp ha.symm).symm
   let feq : V ≃ V' × Fin 2 := (Equiv.ofBijective toV htoV_bij).symm
-  exact ⟨rep, feq, hfin_V', fun _ => rfl, fun y => congr_arg Subtype.val (hrep y),
-    fun p => congr_arg Subtype.val (hqV_toV p)⟩
+  exact ⟨rep, feq, hfin_V', fun _ => rfl, fun p => congr_arg Subtype.val (hqV_toV p)⟩
 
 /-- Unfolding a pair of Reed–Solomon codewords on `V'` of degree `< D` through `char2Butterfly`
 produces a Reed–Solomon codeword on `V` of degree `< 2 * D`. -/
@@ -571,7 +569,7 @@ private lemma char2_additive_fold_step {F : Type} [Field F] [Finite F]
     Module.nontrivial_of_finrank_pos (by omega : 0 < Module.finrank (ZMod 2) V)
   obtain ⟨γ_sub, hγ_sub_ne⟩ := exists_ne (0 : V)
   have hγ_ne : γ_sub.val ≠ 0 := fun h0 => hγ_sub_ne (Subtype.ext h0)
-  obtain ⟨rep, feq, hfin_V', hfeq, _, hq⟩ := char2QuadFiberEquiv V hfin γ_sub hγ_sub_ne
+  obtain ⟨rep, feq, hfin_V', hfeq, hq⟩ := char2QuadFiberEquiv V hfin γ_sub hγ_sub_ne
   exact ⟨V.map (char2QuadMap γ_sub.val), feq, fun y => char2Butterfly (rep y).val hγ_ne, hfin_V',
     reedSolomon_unfold_char2 hγ_ne rep feq hfeq hq,
     reedSolomon_fold_char2 hγ_ne rep feq hfeq hq⟩

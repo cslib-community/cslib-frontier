@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.Code.ReedSolomon
-import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.CoreEngine
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Polynomial.BigOperators
 import Mathlib.Algebra.Polynomial.Coeff
@@ -81,7 +80,7 @@ private lemma poly_topCoeff_eq_sum_eval_weight {F : Type*} [Field F] {N : ℕ}
   have hinterp :=
     Lagrange.eq_interpolate (s := (Finset.univ : Finset (Fin N))) (v := α) hα.injOn hQ'
   conv_lhs => rw [hinterp, Lagrange.interpolate_apply]
-  rw [poly_finset_sum_coeff]
+  rw [Polynomial.finsetSum_coeff]
   refine Finset.sum_congr rfl (fun i _ => ?_)
   rw [Polynomial.coeff_C_mul, lagrange_basis_topCoeff α i]
 
