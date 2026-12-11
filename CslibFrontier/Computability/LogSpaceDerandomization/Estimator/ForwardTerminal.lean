@@ -22867,8 +22867,78 @@ private theorem resolveUpdate_runsTo (l N rate : ℕ) (route : Route K) (call : 
   rw [← he]
   exact proc.runsTo_raw i oracle state
 
+private noncomputable def finalRankLocalOverhead (K : ℕ) : ℕ :=
+  (20 * (encNat (NormalizedMoments.compatibleCapacity K 1 0)).length +
+    (4 * Nat.card Cslib.StreamArithmetic.Cmp + 2 * Nat.card Dig + 285)) +
+      (NumNode.main finalRankExpr).slack + 1380
+
+private noncomputable def finalRankRouteOverhead : ℕ :=
+  4 * Nat.card RawRowReadKind + 2 * Nat.card RowReadKind + 2 * Nat.card (Fin 2) + 10
+
+private theorem finalRankAsk_length (K : ℕ) (statistic : Bool) (t : ℕ)
+    (q : Option IndexedDigitOffset)
+    (hq : q = IndexedDigitOffset.ofRequest t (IndexedDigitOffset.decodeRequest t q)) :
+    (encRoute K (finalRankAsk statistic t q)).length ≤
+      (encOption encIndexedDigitOffset q).length + finalRankRouteOverhead := by
+  let addr := IndexedDigitOffset.decodeRequest t q
+  have he : q = IndexedDigitOffset.ofRequest t addr := hq
+  change (encRoute K (addr.elim (.inl (.inr none)) fun (i, j) =>
+    if statistic then relativeClampedReadRoute (some i) t j
+    else if i = 0 then relativeClampedReadRoute none t j
+    else relativeStatisticRoute t j)).length ≤ _
+  rw [he]
+  rcases addr with _ | ⟨i, j⟩
+  · change 2 ≤ _ + (4 * Nat.card RawRowReadKind + 2 * Nat.card RowReadKind +
+      2 * Nat.card (Fin 2) + 10)
+    omega
+  · let d := j - t + (t - j)
+    let f := decide (t ≤ j)
+    let payload := (encOption encIndexedDigitOffset
+      (IndexedDigitOffset.ofRequest t (some (i, j)))).length
+    have hlen : 2 * (encNat i).length + (encNat d).length ≤ payload := by
+      by_cases h : t ≤ j
+      · simp only [payload, IndexedDigitOffset.ofRequest, Option.map_some, h, ↓reduceIte,
+          encOption_some, List.length_cons, Cslib.StreamArithmetic.encIndexedDigitOffset_apply,
+          length_encPair, d, Nat.sub_eq_zero_of_le h, Nat.add_zero]
+        omega
+      · have hj : j ≤ t := Nat.le_of_not_ge h
+        simp only [payload, IndexedDigitOffset.ofRequest, Option.map_some, h, ↓reduceIte,
+          encOption_some, List.length_cons, Cslib.StreamArithmetic.encIndexedDigitOffset_apply,
+          length_encPair, d, Nat.sub_eq_zero_of_le hj, Nat.zero_add]
+        omega
+    have hsignal := (length_encFinite_lt (0 : Fin 2)).le
+    have short (mode : RowReadKind) :
+        (encRowReadCall (.inl mode, ⟨0, d⟩)).length + 1 + 1 ≤
+          payload + finalRankRouteOverhead := by
+      have hmode := (length_encFinite_lt mode).le
+      dsimp only [encRowReadCall, finalRankRouteOverhead]
+      simp only [length_encPair, encRowSignalRead_apply, encRowReadTarget, encSum_inl,
+        List.length_cons]
+      omega
+    cases statistic with
+    | false =>
+      change (encRoute K (if i = 0 then relativeClampedReadRoute none t j
+        else relativeStatisticRoute t j)).length ≤ payload + finalRankRouteOverhead
+      by_cases hi : i = 0
+      · rw [ite_eq_left hi]
+        exact short (.relativeDefault f)
+      · rw [ite_eq_right hi]
+        exact short (.relativeStatistic f)
+    | true =>
+      let dir := RawRowReadKind.relativeClamp f
+      have hdir := (length_encFinite_lt dir).le
+      change (encRowReadCall
+        (.inr (.inr ⟨dir, i⟩), ⟨0, d⟩)).length + 1 + 1 ≤ payload + finalRankRouteOverhead
+      dsimp only [encRowReadCall, finalRankRouteOverhead]
+      simp only [length_encPair, encRowSignalRead_apply, encRawRowAddress_apply, encRowReadTarget,
+        encSum_inr, List.length_cons]
+      omega
+
+private noncomputable def finalRankPrecisionOverhead (K : ℕ) : ℕ :=
+  finalRankLocalOverhead K + 2 * finalRankRouteOverhead
+
 private theorem finalRankLocal_saves (m K rate : ℕ) :
-    ∃ B : ℕ, ∀ {statistic : Bool} {i : Parameters m K}
+    ∀ {statistic : Bool} {i : Parameters m K}
       {z : (finalRankLocal m K rate statistic).Z} {q : Option IndexedDigitOffset},
       i.signalRead.place ≤ rate * i.row.query.slack →
       (finalRankLocal m K rate statistic).Saves i z q →
@@ -22876,12 +22946,12 @@ private theorem finalRankLocal_saves (m K rate : ℕ) :
       let decoded := IndexedDigitOffset.decodeRequest t q
       ((finalRankLocal m K rate statistic).enc z).length +
         2 * (encOption encIndexedDigitOffset q).length + 1 +
-        66 * (decoded.map Prod.snd).getD 0 ≤ 66 * t + B ∧
+        66 * (decoded.map Prod.snd).getD 0 ≤ 66 * t + finalRankLocalOverhead K ∧
       q = IndexedDigitOffset.ofRequest t decoded := by
   let rank := 20 * (encNat (NormalizedMoments.compatibleCapacity K 1 0)).length +
     (4 * Nat.card Cslib.StreamArithmetic.Cmp + 2 * Nat.card Dig + 285)
   let maxCost := (NumNode.main finalRankExpr).slack
-  refine ⟨rank + maxCost + 1380, fun {statistic i z q} ht h => ?_⟩
+  intro statistic i z q ht h
   let t := i.signalRead.place
   let decoded := IndexedDigitOffset.decodeRequest t q
   let j := (decoded.map Prod.snd).getD 0
@@ -22933,14 +23003,11 @@ private theorem finalRankController_saves (m K rate : ℕ) :
           req = finalRankAsk statistic i.signalRead.place q ∧
           let j := ((IndexedDigitOffset.decodeRequest i.signalRead.place q).map Prod.snd).getD 0
           ((finalRankController m K rate statistic).enc z).length +
-            2 * (encRoute K req).length + 1 + 66 * j ≤ C * r.slack + 66 * i.signalRead.place := by
-  obtain ⟨B, hB⟩ := finalRankLocal_saves m K rate
-  obtain ⟨D₀, hD₀⟩ := (finalRankAsk_space K false).length_le
-  obtain ⟨D₁, hD₁⟩ := (finalRankAsk_space K true).length_le
-  let D := max D₀ D₁
-  let C₀ := 66 * rate + B
-  let C₁ := 2 * rate + C₀ + 2
-  refine ⟨C₀ + 2 * (D * C₁), fun {statistic i z req} hs => ?_⟩
+            2 * (encRoute K req).length + 1 + 66 * j ≤
+              finalRankPrecisionOverhead K * r.slack + 66 * i.signalRead.place := by
+  let D := finalRankPrecisionOverhead K
+  let C := 66 * rate + D
+  refine ⟨C, fun {statistic i z req} hs => ?_⟩
   change ∃ q, (if i.finalRankReady rate statistic then
     (finalRankLocal m K rate statistic).Saves i z q else False) ∧
     req = finalRankAsk statistic i.signalRead.place q at hs
@@ -22952,49 +23019,21 @@ private theorem finalRankController_saves (m K rate : ℕ) :
     have hb := of_decide_eq_true (Bool.and_eq_true_iff.mp hready).2
     rw [he] at hb
     have ht : i.signalRead.place ≤ rate * r.slack := (Nat.le_add_right ..).trans hb
-    obtain ⟨hbase, _⟩ := hB (z := z) (by rwa [he]) hs
-    have hd : 0 < r.slack := r.query.slack_pos
-    have hcost : ((finalRankLocal m K rate statistic).enc z).length +
-        2 * (encOption encIndexedDigitOffset q).length + 1 ≤ C₀ * r.slack := calc
-      _ ≤ 66 * i.signalRead.place + B := (Nat.le_add_right ..).trans hbase
-      _ ≤ 66 * (rate * r.slack) + B * r.slack := Nat.add_le_add (Nat.mul_le_mul_left 66 ht)
-        (Nat.le_mul_of_pos_right B hd)
-      _ = _ := by simp only [C₀, Nat.add_mul, Nat.mul_assoc]
-    let e := encOption encIndexedDigitOffset
-    let arg := (i.signalRead.place, q)
-    have htLen := (length_encNat_le_self _).trans ht
-    have hinput : (encPair encNat e arg).length + 1 ≤ C₁ * r.slack := by
-      rw [length_encPair]
-      change 2 * (encNat i.signalRead.place).length + 1 +
-        (encOption encIndexedDigitOffset q).length + 1 ≤ _
-      calc
-        _ ≤ 2 * (rate * r.slack) + C₀ * r.slack + 2 * r.slack := by
-          have hc := Nat.le_mul_of_pos_right 2 hd
-          omega
-        _ = _ := by simp only [C₁, Nat.add_mul, Nat.mul_assoc]
-    have hroute : (encRoute K (finalRankAsk statistic arg.1 arg.2)).length ≤
-        D * ((encPair encNat e arg).length + 1) := by
-      cases statistic
-      · exact (hD₀ arg).trans (Nat.mul_le_mul_right _ (Nat.le_max_left ..))
-      · exact (hD₁ arg).trans (Nat.mul_le_mul_right _ (Nat.le_max_right ..))
-    have hreq := hroute.trans (Nat.mul_le_mul_left D hinput)
+    obtain ⟨hbase, hcanonical⟩ := finalRankLocal_saves m K rate (z := z) (by rwa [he]) hs
     let j := ((IndexedDigitOffset.decodeRequest i.signalRead.place q).map Prod.snd).getD 0
-    have hbase' : ((finalRankLocal m K rate statistic).enc z).length +
-        2 * (encOption encIndexedDigitOffset q).length + 1 + 66 * j ≤
-          66 * i.signalRead.place + B := hbase
-    have hBslack : B ≤ C₀ * r.slack :=
-      (Nat.le_mul_of_pos_right B hd).trans
-        (Nat.mul_le_mul_right _ (Nat.le_add_left _ _))
     let bits := ((finalRankLocal m K rate statistic).enc z).length +
-      2 * (encRoute K (finalRankAsk statistic arg.1 arg.2)).length + 1
-    have hcoarse : bits ≤ (C₀ + 2 * (D * C₁)) * r.slack := by
-      dsimp only [bits]
-      simp only [Nat.add_mul, Nat.mul_assoc]
+      2 * (encRoute K (finalRankAsk statistic i.signalRead.place q)).length + 1
+    have hlen := finalRankAsk_length K statistic i.signalRead.place q hcanonical
+    have hpayment : bits + 66 * j ≤ 66 * i.signalRead.place + D := by
+      dsimp only [bits, D, finalRankPrecisionOverhead]
       omega
+    have hslack : D ≤ D * r.slack := Nat.le_mul_of_pos_right D r.query.slack_pos
+    have hcoarse : bits ≤ C * r.slack := calc
+      _ ≤ 66 * i.signalRead.place + D := (Nat.le_add_right ..).trans hpayment
+      _ ≤ 66 * (rate * r.slack) + D * r.slack := Nat.add_le_add (Nat.mul_le_mul_left 66 ht) hslack
+      _ = _ := by simp only [C, Nat.add_mul, Nat.mul_assoc]
     refine ⟨r, hr, ht, hcoarse, q, hs, rfl, ?_⟩
-    change bits + 66 * j ≤ (C₀ + 2 * (D * C₁)) * r.slack + 66 * i.signalRead.place
-    dsimp only [bits]
-    simp only [Nat.add_mul, Nat.mul_assoc]
+    change bits + 66 * j ≤ D * r.slack + 66 * i.signalRead.place
     omega
   · exact hs.elim
 
@@ -25487,6 +25526,8 @@ private theorem Parameters.sameGroup_kept_step (p : EstimatorParams) (rounds N :
 
 private theorem system_finalRank_transition (rate : ℕ) :
     let sys := system (P) l N rate readOperand hoperand
+    let _ := sys.finite
+    let credit := finalRankPrecisionOverhead K + (2 * Nat.card sys.κ + 3)
     ∃ C : ℕ, ∀ {statistic : Bool} {q : Route K} {waiting : List sys.Frame} {a : α}
       {z : (finalRankController m K rate statistic).Z} {req : Route K},
       let tag : sys.κ := .inr (.finalRank statistic)
@@ -25503,13 +25544,14 @@ private theorem system_finalRank_transition (rate : ℕ) :
         (sys.encFrame saved).length + 1 + (2 * (encRoute K req).length + C * child.rank) ≤
           2 * (encRoute K q).length + C * parent.rank ∧
         (sys.encFrame saved).length + 1 + 2 * (encRoute K req).length +
-          C * child.rank + 66 * child.signalRead.place ≤
-            2 * (encRoute K q).length + C * parent.rank + 66 * parent.signalRead.place := by
+          credit * child.rank + 66 * child.signalRead.place ≤
+            2 * (encRoute K q).length + credit * parent.rank + 66 * parent.signalRead.place := by
   let sys := system (P) l N rate readOperand hoperand
   let _ := sys.finite
   obtain ⟨D, hD⟩ := finalRankController_saves m K rate
   let tags := 2 * Nat.card sys.κ + 3
   let C := D + tags
+  let credit := finalRankPrecisionOverhead K + tags
   refine ⟨C, fun {statistic q waiting a z req} hreplay htier hmode howner hv hs => ?_⟩
   let tag : sys.κ := .inr (.finalRank statistic)
   let parent := sys.par ((q, waiting), a)
@@ -25612,16 +25654,18 @@ private theorem system_finalRank_transition (rate : ℕ) :
     (sys.encFrame saved).length + 1 + (2 * (encRoute K req).length + C * child.rank) ≤
       2 * (encRoute K q).length + C * parent.rank
     ∧ (sys.encFrame saved).length + 1 + 2 * (encRoute K req).length +
-      C * child.rank + 66 * child.signalRead.place ≤
-        2 * (encRoute K q).length + C * parent.rank + 66 * parent.signalRead.place
+      credit * child.rank + 66 * child.signalRead.place ≤
+        2 * (encRoute K q).length + credit * parent.rank + 66 * parent.signalRead.place
   have hdrop := hchild.2.1
   refine ⟨hchild.1, by omega, by omega, ?_⟩
   change ((finalRankController m K rate statistic).enc z).length +
-    2 * (encRoute K req).length + 1 + 66 * j ≤ D * r.slack + 66 * parent.signalRead.place
+    2 * (encRoute K req).length + 1 + 66 * j ≤
+      finalRankPrecisionOverhead K * r.slack + 66 * parent.signalRead.place
     at hprecision
   rw [hf, hchild.2.2]
-  dsimp only [C] at hpay ⊢
-  simp only [Nat.add_mul] at hpay ⊢
+  have hcredit := Nat.mul_le_mul_left credit hchild.2.1
+  dsimp only [credit] at hcredit ⊢
+  simp only [Nat.mul_add, Nat.add_mul] at hcredit ⊢
   omega
 
 private theorem system_resolveUpdate_transition (rate : ℕ) :
