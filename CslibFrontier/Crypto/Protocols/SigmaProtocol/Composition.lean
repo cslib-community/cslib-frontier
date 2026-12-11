@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Basic
 public import CslibFrontier.Probability.IID
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.Uniform.Translate
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # AND, OR, and parallel composition of Sigma protocols
@@ -322,11 +322,10 @@ theorem orProof_specialHVZK [Fintype C] (hs₀ : P₀.SpecialHVZK R₀ simulate�
     exact orProofWith_accepts_iff.mpr ⟨hs₀.accepts _ _ a ha, hs₁.accepts _ _ b hb⟩
   transcript_eq
     | .inl x, y, hxy, c => by
-      rw [orProofWith_transcript_inl, orSimulate]
-      simp only [← hs₀.transcript_eq x y.1 hxy, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-      conv_lhs => rw [← PMF.uniformOfFintype_map_sub_left c, PMF.bind_map]
-      simp only [Function.comp_def, sub_sub_cancel]
-      exact congrArg _ (funext fun _ => PMF.bind_comm _ _ _)
+      simp only [orProofWith_transcript_inl, orSimulate, ← hs₀.transcript_eq x y.1 hxy, pmf_norm]
+      conv_lhs => rw [← PMF.uniformOfFintype_bind_sub_left c]
+      simp only [sub_sub_cancel]
+      pmf_swap
     | .inr x, y, hxy, c => by
       rw [orProofWith_transcript_inr, orSimulate]
       simp only [hs₁.transcript_eq x y.2 hxy]

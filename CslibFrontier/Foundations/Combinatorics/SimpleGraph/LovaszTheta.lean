@@ -11,8 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.ShannonCapacity
 public import Mathlib.Analysis.InnerProductSpace.PiL2
 public import Mathlib.Analysis.InnerProductSpace.TensorProduct
+public import Mathlib.Combinatorics.SimpleGraph.Clique
 public import Mathlib.Combinatorics.SimpleGraph.Coloring.Vertex
-import CslibFrontier.Foundations.Combinatorics.SimpleGraph.CliqueCover
 
 /-!
 # The Lovász theta function
@@ -54,6 +54,8 @@ programming or the ellipsoid method [Knuth1994]; that algorithmic statement is n
 
 ## Main results
 
+* `SimpleGraph.exists_cliqueCover_iff_colorable_compl`: a cover of the vertices by at most `l`
+  cliques exists exactly when the complement is `l`-colorable [Karp1972].
 * `SimpleGraph.indepNum_le_lovaszTheta`, `SimpleGraph.lovaszTheta_le_chromaticNumber_compl`: the
   sandwich theorem; `SimpleGraph.lovaszTheta_le_of_cliqueCover` states the upper half for a
   cover by cliques, as in [Knuth1994, §4, (4.9)].
@@ -65,6 +67,7 @@ programming or the ellipsoid method [Knuth1994]; that algorithmic statement is n
 
 ## References
 
+* [R. M. Karp, *Reducibility among combinatorial problems*][Karp1972]
 * [D. E. Knuth, *The sandwich theorem*][Knuth1994]
 * [L. Lovász, *On the Shannon capacity of a graph*][Lovasz1979Shannon]
 -/
@@ -233,6 +236,30 @@ theorem lovaszTheta_le_of_colorable_compl [Finite V] {k : ℕ} (hc : Gᶜ.Colora
 theorem lovaszTheta_le_chromaticNumber_compl [Finite V] :
     G.lovaszTheta ≤ (Gᶜ.chromaticNumber.toNat : ℝ) :=
   lovaszTheta_le_of_colorable_compl Gᶜ.colorable_chromaticNumber_of_fintype
+
+/-- **Clique covers are colorings of the complement.** The vertices of a finite graph are the
+union of at most `l` cliques exactly when its complement is `l`-colorable [Karp1972]. -/
+theorem exists_cliqueCover_iff_colorable_compl [Finite V] {l : ℕ} :
+    (∃ S : Finset (Finset V), S.card ≤ l ∧ (∀ s ∈ S, G.IsClique (s : Set V)) ∧
+      ∀ v, ∃ s ∈ S, v ∈ s) ↔ Gᶜ.Colorable l := by
+  classical
+  have := Fintype.ofFinite V
+  constructor
+  · rintro ⟨S, hcard, hclique, hcover⟩
+    choose f hfS hfv using hcover
+    refine Colorable.mono hcard
+      ⟨Coloring.mk (fun v => S.equivFin ⟨f v, hfS v⟩) fun {u v} huv heq => ?_⟩
+    have hf : f u = f v := congrArg Subtype.val (S.equivFin.injective heq)
+    rw [compl_adj] at huv
+    exact huv.2 (hclique (f v) (hfS v) (hf ▸ hfv u) (hfv v) huv.1)
+  · rintro ⟨C⟩
+    refine ⟨(Finset.univ : Finset (Fin l)).image fun i => Finset.univ.filter fun v => C v = i,
+      Finset.card_image_le.trans (by simp), fun s hs u hu v hv huv => ?_, fun v =>
+        ⟨_, Finset.mem_image.2 ⟨C v, Finset.mem_univ _, rfl⟩, by simp⟩⟩
+    obtain ⟨i, -, rfl⟩ := Finset.mem_image.1 hs
+    simp only [Finset.coe_filter, Finset.mem_univ, true_and, Set.mem_ofPred_eq] at hu hv
+    by_contra h
+    exact C.valid ((compl_adj G u v).2 ⟨huv, h⟩) (hu.trans hv.symm)
 
 /-- **Sandwich theorem, upper half, clique-cover form**: if the vertices are covered by the cliques
 of `G` in `S`, then `ϑ(G) ≤ #S`. The colour classes of a colouring of `Gᶜ` are such cliques

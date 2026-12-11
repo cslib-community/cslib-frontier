@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.Tseitin
 import CslibFrontier.Foundations.Data.Nat.Div
-import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.Nat.Size
 
 /-!
@@ -377,9 +377,7 @@ theorem fieldVal_chain (idx : ℕ) {k i : ℕ} (hk : k < 14) (hi : i < s + cb + 
 theorem fieldVal_tree (idx : ℕ) {ℓ q : ℕ} (hℓ : ℓ ≤ Nat.size x.length) (hq : q < 2 ^ ℓ) :
     fieldVal s cb tb x n T idx (treeBase (4 + (s + cb + tb)) (s + cb + tb) + (2 ^ ℓ - 1) + q) =
       decide (idx / 16 % 2 ^ ℓ = q) := by
-  have hpow : 2 ^ ℓ + q < 2 ^ (Nat.size x.length + 1) :=
-    calc 2 ^ ℓ + q < 2 ^ (ℓ + 1) := by rw [Nat.pow_succ]; omega
-      _ ≤ 2 ^ (Nat.size x.length + 1) := Nat.pow_le_pow_right (by norm_num) (by omega)
+  have hpow : 2 ^ ℓ + q < 2 ^ (Nat.size x.length + 1) := by nat_log
   have h1 := Nat.one_le_two_pow (n := ℓ)
   rw [fieldVal]
   repeat rw [ite_eq_right (by simp only [treeBase, chainBase]; omega)]

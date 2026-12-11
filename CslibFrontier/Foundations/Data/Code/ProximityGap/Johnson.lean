@@ -18,8 +18,8 @@ import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.DegZ
 import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.DoubleCount
 import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.FactorPigeonhole
 import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.Lift
-import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.Separable
 import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.ShiftAndFactor
+import CslibFrontier.Foundations.Data.Code.ProximityGap.Unique
 import CslibFrontier.Foundations.Data.Hamming
 import Mathlib.Algebra.Polynomial.Expand
 import Mathlib.Tactic.Positivity
@@ -44,9 +44,14 @@ July 2020 ePrint 2020/654 version concerns FRI soundness).
   `Cslib.Code.exists_weighted_correlatedAgreement_line_johnson`,
   `Cslib.Code.exists_correlatedAgreement_line_johnson`) are **explicit-parameter Guruswami–Sudan
   steps** parameterized directly by `(m, D)` (and integer weights `W : ι → ℕ` with `M`, `W_tot`,
-  `B_W`) with explicit scalar threshold `Cslib.Code.ProximityGap.johnsonCurveBound`. Deriving the
-  paper's displayed finite thresholds directly from the source hypotheses, as well as
-  normalized/rational-valued weights and affine-space extensions, are left open outside this file.
+  `B_W`) with explicit scalar threshold `Cslib.Code.ProximityGap.johnsonCurveBound`. Normalized /
+  rational-valued (`ℚ`-weighted) curve and line extensions and affine-space correlated-agreement /
+  proximity-gap extensions are formalized downstream in
+  `CslibFrontier.Foundations.Data.Code.ProximityGap.Curve.JohnsonCurve`,
+  `CslibFrontier.Foundations.Data.Code.ProximityGap.Curve.JohnsonAffine`, and
+  `CslibFrontier.Foundations.Data.Code.ProximityGap.Curve.Dichotomy` (re-exported by
+  `CslibFrontier.Foundations.Data.Code.ProximityGap.Curve`). Deriving the paper's displayed
+  finite thresholds directly from the source hypotheses remains tracked in `#5968`.
 * `Cslib.Code.proximityGap_line_johnson` and `Cslib.Code.proximityGap_line_johnson_of_eta` are
   **original explicit-constant variants** in the setting of
   [BenSassonCarmonIshaiKoppartySaraf2020, Theorem 1.4] (accepted JACM 2023 manuscript) with
@@ -57,7 +62,7 @@ July 2020 ePrint 2020/654 version concerns FRI soundness).
   Theorem 1.4 instead references Theorem 1.2's `η`-dependent expression), the bound is not
   uniformly smaller at small finite `m` (e.g., at `m = 3`, `ρ = 1 / 4`, the coefficients are
   `29,491,200` vs. approximately `17,157`), so these bounds do not imply the paper's displayed
-  finite constant for all finite `m`.
+  finite constant for all finite `m` (tracked in `#5968`).
 
 The formalization is organized into focused submodules under
 `CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson` (all internal step modules are imported
@@ -160,23 +165,6 @@ namespace Cslib.Code
 
 open Cslib.Code.ProximityGap Finset Polynomial
 
-section JohnsonHelpers
-
-private theorem hammingDist_add_smul_le_of_eq_on {F ι : Type*} [Field F] [Fintype ι]
-    [DecidableEq F] {u₀ u₁ v₀ v₁ : ι → F} {D' : Finset ι} {e : ℕ}
-    (hD' : Fintype.card ι - e ≤ #D')
-    (hagree : ∀ i ∈ D', u₀ i = v₀ i ∧ u₁ i = v₁ i) (z : F) :
-    hammingDist (u₀ + z • u₁) (v₀ + z • v₁) ≤ e := by
-  have hsub : D' ⊆ Finset.univ.filter fun i => (u₀ + z • u₁) i = (v₀ + z • v₁) i := by
-    intro i hi
-    obtain ⟨h0, h1⟩ := hagree i hi
-    exact mem_filter.2 ⟨mem_univ i, by simp only [Pi.add_apply, Pi.smul_apply, h0, h1]⟩
-  have hcard := card_le_card hsub
-  have htot := card_filter_eq_add_hammingDist (u₀ + z • u₁) (v₀ + z • v₁)
-  omega
-
-end JohnsonHelpers
-
 public section
 
 /-- **Explicit-parameter integer-weighted correlated-agreement step on degree-`r` curves**
@@ -196,8 +184,11 @@ any `r + 1` words `u : Fin (r + 1) → (ι → F)` and finite set `T : Finset F`
 with `u` on `D'`.
 
 This theorem is parameterized directly by `(m, D, M, W_tot, B_W)` and integer weights `W : ι → ℕ`;
-deriving the paper's displayed finite thresholds or normalized/rational-valued weight statements
-is left open as separate work. -/
+rational-valued (`ℚ`-weighted) statements and affine-space extensions are formalized downstream in
+`CslibFrontier.Foundations.Data.Code.ProximityGap.Curve.JohnsonCurve`,
+`CslibFrontier.Foundations.Data.Code.ProximityGap.Curve.JohnsonAffine`, and
+`CslibFrontier.Foundations.Data.Code.ProximityGap.Curve.Dichotomy`, while deriving the paper's
+displayed finite thresholds remains tracked in `#5968`. -/
 theorem exists_weighted_correlatedAgreement_curve_johnson {F ι : Type*} [Field F] [Fintype ι]
     [DecidableEq F] {α : ι → F} (hα : Function.Injective α)
     {k r m D M W_tot B_W : ℕ}
@@ -297,7 +288,9 @@ manuscript; Theorem 7.2 of the July 2020 ePrint 2020/654 version concerns FRI so
 
 Line (`r = 1`) specialization of `Cslib.Code.exists_weighted_correlatedAgreement_curve_johnson` over
 an arbitrary field `F` of any characteristic, with explicit `(m, D)` and integer weights
-`W : ι → ℕ` (normalized/rational-valued weights are outside this theorem's scope). -/
+`W : ι → ℕ` (for rational-valued weights see
+`Cslib.Code.exists_ratWeighted_correlatedAgreement_line_johnson` in
+`CslibFrontier.Foundations.Data.Code.ProximityGap.Curve.JohnsonCurve`). -/
 theorem exists_weighted_correlatedAgreement_line_johnson {F ι : Type*} [Field F] [Fintype ι]
     [DecidableEq F] {α : ι → F} (hα : Function.Injective α)
     {k m D M W_tot B_W : ℕ}
@@ -364,7 +357,7 @@ Theorem 1.4 instead references Theorem 1.2's `η`-dependent expression), this va
 asymptotic exponents in `m` and `1 / ρ` (`(m + 1) ^ 6 / ρ`) but is **not** uniformly smaller at
 small finite `m` (for example, at `m = 3` and `ρ = 1 / 4`, the coefficients are `29,491,200`
 versus approximately `17,157`). Thus it does not imply the paper's displayed finite constant for
-all finite `m`; matching that exact finite constant remains open. -/
+all finite `m`; matching that exact finite constant remains open (tracked in `#5968`). -/
 theorem proximityGap_line_johnson {F ι : Type*} [Field F] [Fintype F] [Fintype ι] [DecidableEq F]
     {α : ι → F} {e k m : ℕ}
     (hα : Function.Injective α) (hk : 1 ≤ k) (hkn : k ≤ Fintype.card ι) (hm : 1 ≤ m)

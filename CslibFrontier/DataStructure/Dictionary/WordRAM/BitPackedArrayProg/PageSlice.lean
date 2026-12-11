@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.Structure
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArray
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Overflow-Free Paged Bit-Slice Addressing
@@ -19,7 +20,7 @@ This module provides overflow-free Word-RAM bit-slice addressing (`PageSliceAddr
 `pageSliceWordOff`, `pageSliceBitOff`, `pageSliceAddrProg`) for paged bit arenas whose total bit
 capacity `pageIdx * pageBits + bitInPage` may exceed `2 ^ w` while total word capacity fits in
 `w` bits, feeding `(a.base, (a.wordOff, a.bitOff))` directly into
-`ResizableSuccinct.readBitSliceGenProg` and `ResizableSuccinct.writeBitSliceGenProg`.
+`BitPackedArray.readBitSliceGenProg` and `BitPackedArray.writeBitSliceGenProg`.
 
 ## Main definitions
 
@@ -153,17 +154,15 @@ theorem pageSliceWordOff_mul_add_bitOff (w pageBits pageIdx bitInPage : ℕ) :
 theorem pageSliceWordOff_eq_div {w : ℕ} (hw : 0 < w)
     (pageBits pageIdx bitInPage : ℕ) :
     pageSliceWordOff w pageBits pageIdx bitInPage = (pageIdx * pageBits + bitInPage) / w := by
-  have hmul := pageSliceWordOff_mul_add_bitOff w pageBits pageIdx bitInPage
-  have hlt : pageSliceBitOff w pageBits pageIdx bitInPage < w := Nat.mod_lt _ hw
-  rw [← hmul, Nat.mul_comm _ w, Nat.mul_add_div hw, Nat.div_eq_of_lt hlt, Nat.add_zero]
+  rw [← pageSliceWordOff_mul_add_bitOff w]
+  stride_omega [show pageSliceBitOff w pageBits pageIdx bitInPage < w from Nat.mod_lt _ hw]
 
 /-- `pageSliceBitOff` equals `(pageIdx * pageBits + bitInPage) % w`. -/
 theorem pageSliceBitOff_eq_mod {w : ℕ} (hw : 0 < w)
     (pageBits pageIdx bitInPage : ℕ) :
     pageSliceBitOff w pageBits pageIdx bitInPage = (pageIdx * pageBits + bitInPage) % w := by
-  have hmul := pageSliceWordOff_mul_add_bitOff w pageBits pageIdx bitInPage
-  have hlt : pageSliceBitOff w pageBits pageIdx bitInPage < w := Nat.mod_lt _ hw
-  rw [← hmul, Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt hlt]
+  rw [← pageSliceWordOff_mul_add_bitOff w]
+  stride_omega [show pageSliceBitOff w pageBits pageIdx bitInPage < w from Nat.mod_lt _ hw]
 
 /-- Overflow-free Word-RAM program computing `PageSliceAddr` from
 `((base, (pageBits, pageIdx)), (bitInPage, (width, w)))`. -/
@@ -215,10 +214,7 @@ private theorem pageSliceCoord_arith {w : ℕ} (hw2 : 2 ≤ w) {pageBits pageIdx
   have h1 : (pageIdx % w) * (pageBits % w) < 2 ^ w :=
     mod_mul_lt_two_pow hw (Nat.mod_lt _ hw).le pageIdx
   have h2w : 2 * w ≤ 2 ^ w := Nat.mul_le_pow (a := 2) (by decide) w
-  have h2 : ((pageIdx % w) * (pageBits % w)) % w + bitInPage % w < 2 ^ w := by
-    have := Nat.mod_lt ((pageIdx % w) * (pageBits % w)) hw
-    have := Nat.mod_lt bitInPage hw
-    omega
+  have h2 : ((pageIdx % w) * (pageBits % w)) % w + bitInPage % w < 2 ^ w := by stride_omega
   have hwo : pageSliceWordOff w pageBits pageIdx bitInPage < 2 ^ w := hfit
   unfold pageSliceWordOff at hwo
   dsimp only at hwo

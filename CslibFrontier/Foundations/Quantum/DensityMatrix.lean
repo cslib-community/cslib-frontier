@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Christian Reitwiessner. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Christian Reitwiessner
 -/
 
 module
@@ -40,6 +40,9 @@ pure state") from unitaries on pure states to Kraus families on mixed states.
 * `Cslib.Quantum.pureState`: the projector `|ψ⟩⟨ψ|`.
 * `Cslib.Quantum.partialTraceLeft`, `Cslib.Quantum.partialTraceRight`: the partial traces over
   the first and the second system.
+* `Cslib.Quantum.partialTraceLeftLinearMap`: the partial trace over the first system bundled as a
+  complex-linear map.
+* `Cslib.Quantum.productDensity`: the tensor product of a finite tuple of density matrices.
 
 ## Main results
 
@@ -48,6 +51,9 @@ pure state") from unitaries on pure states to Kraus families on mixed states.
   nonempty finite register.
 * `Cslib.Quantum.IsDensityMatrix.conj_isometry`, `.conj_unitary`: rectangular isometries and
   unitary evolution preserve density matrices.
+* `Cslib.Quantum.IsDensityMatrix.submatrix_equiv`, `.kronecker`,
+  `Cslib.Quantum.isDensityMatrix_productDensity`: basis relabeling, Kronecker products, and finite
+  tensor products preserve density matrices.
 * `Cslib.Quantum.IsDensityMatrix.partialTraceLeft`,
   `Cslib.Quantum.IsDensityMatrix.partialTraceRight`: reduced states are density matrices.
 * `Cslib.Quantum.partialTraceLeft_kronecker`, `Cslib.Quantum.partialTraceRight_kronecker`: the
@@ -320,5 +326,74 @@ theorem partialTraceLeft_measure [Fintype ι] [Fintype κ] [DecidableEq ι] [Dec
       (single i i (1 : ℂ) ⊗ₖ (1 : Matrix κ κ ℂ))ᴴ) = partialTraceLeft ρ := by
   refine partialTraceLeft_kraus univ (fun i => single i i (1 : ℂ)) ?_ ρ
   simp only [conjTranspose_single, star_one, single_mul_single_same, mul_one, sum_single_one]
+
+end Cslib.Quantum
+
+namespace Cslib.Quantum
+
+open scoped Kronecker ComplexOrder
+
+/-! ### Linear partial trace -/
+
+/-- The existing partial trace over the first factor, bundled with its established linearity. -/
+noncomputable def partialTraceLeftLinearMap (ι κ : Type*) [Fintype ι] :
+    Matrix (ι × κ) (ι × κ) ℂ →ₗ[ℂ] Matrix κ κ ℂ where
+  toFun := partialTraceLeft
+  map_add' := partialTraceLeft_add
+  map_smul' := partialTraceLeft_smul
+
+/-- Bundling changes no partial-trace entries. -/
+@[simp] theorem partialTraceLeftLinearMap_apply (ι κ : Type*) [Fintype ι]
+    (ρ : Matrix (ι × κ) (ι × κ) ℂ) :
+    partialTraceLeftLinearMap ι κ ρ = partialTraceLeft ρ := by rfl
+
+/-! ### Tensor products of density matrices -/
+
+/-- Relabeling both indices by the same equivalence preserves a density matrix. -/
+theorem IsDensityMatrix.submatrix_equiv {ι κ : Type*} [Fintype ι] [Fintype κ]
+    {ρ : Matrix ι ι ℂ} (hρ : IsDensityMatrix ρ) (e : κ ≃ ι) :
+    IsDensityMatrix (ρ.submatrix e e) := by
+  refine ⟨hρ.posSemidef.submatrix e, ?_⟩
+  change (∑ i, ρ (e i) (e i)) = 1
+  exact (e.sum_comp fun i => ρ i i).trans hρ.trace_eq_one
+
+/-- The Kronecker product represents two independent quantum states. -/
+theorem IsDensityMatrix.kronecker {ι κ : Type*} [Fintype ι] [Fintype κ]
+    {ρ : Matrix ι ι ℂ} {σ : Matrix κ κ ℂ} (hρ : IsDensityMatrix ρ) (hσ : IsDensityMatrix σ) :
+    IsDensityMatrix (ρ ⊗ₖ σ) :=
+  ⟨hρ.posSemidef.kronecker hσ.posSemidef, by rw [Matrix.trace_kronecker, hρ.trace_eq_one,
+    hσ.trace_eq_one, one_mul]⟩
+
+/-- The density-matrix tensor product over independent registers with the same basis type. -/
+def productDensity {ι : Type*} {k : ℕ} (ρ : Fin k → Matrix ι ι ℂ) :
+    Matrix (Fin k → ι) (Fin k → ι) ℂ :=
+  Matrix.of fun x y => ∏ i, ρ i (x i) (y i)
+
+@[simp] theorem productDensity_apply {ι : Type*} {k : ℕ} (ρ : Fin k → Matrix ι ι ℂ)
+    (x y : Fin k → ι) :
+    productDensity ρ x y = ∏ i, ρ i (x i) (y i) := by
+  rfl
+
+/-- Tensor products of finite tuples of density matrices are density matrices. -/
+theorem isDensityMatrix_productDensity {ι : Type*} [Fintype ι] {k : ℕ}
+    (ρ : Fin k → Matrix ι ι ℂ) (hρ : ∀ i, IsDensityMatrix (ρ i)) :
+    IsDensityMatrix (productDensity ρ) := by
+  induction k with
+  | zero =>
+    classical
+    let zeroTuple : Fin 0 → ι := Fin.elim0
+    have hz (z : Fin 0 → ι) : z = zeroTuple := funext fun i => i.elim0
+    have heq : productDensity ρ = pureState (ket zeroTuple) := by
+      ext x y
+      rw [hz x, hz y]
+      simp [productDensity, ket_apply]
+    rw [heq]
+    exact isDensityMatrix_pureState (norm_ket _)
+  | succ k ih =>
+    let e := (Fin.consEquiv (fun _ : Fin (k + 1) => ι)).symm
+    have ht := ((hρ 0).kronecker (ih (fun i => ρ i.succ) (fun i => hρ i.succ))).submatrix_equiv e
+    convert ht using 1
+    ext x y
+    simp [productDensity, Fin.prod_univ_succ, Fin.tail, e]
 
 end Cslib.Quantum

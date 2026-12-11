@@ -14,8 +14,10 @@ import CslibFrontier.Computability.DecisionTree.Composition
 import CslibFrontier.Computability.DecisionTree.Prune
 import CslibFrontier.Computability.DecisionTree.Restrict
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Union
+import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -33,7 +35,7 @@ tree reads one new coordinate at a time, and a free coordinate can be answered i
 
 Hence **an arbitrary function of shallow decision trees is shallow under such a restriction**
 [Chen, Hirahara, Oliveira, Pich, Rajgopal and Santhanam, Lemma 56, p. 70:35]
-[ChenHiraharaOliveiraPichRajgopalSanthanam2020]: for `T` trees of depth at most `k` and a
+[ChenHiraharaOliveiraPichRajgopalSanthanam2020]: for `T` trees of depth at most `k > 0` and a
 `k (s + 1)`-wise independent restriction leaving each variable free with probability at most
 `1 / (T k²)`, any function of their outputs has decision tree complexity above `s` under the
 restriction with probability at most `(2 e² / (k (s + 1))) ^ (s + 1)`
@@ -117,9 +119,8 @@ private theorem sum_toReal_apply_eq (μ : PMF (PartialAssignment ι)) (i : ι) :
   have hu : (⋃ o ∈ (univ : Finset (Option Bool)), {ρ : PartialAssignment ι | ρ i = o}) =
       Set.univ := Set.eq_univ_of_forall fun ρ => Set.mem_iUnion₂.2 ⟨ρ i, mem_univ _, rfl⟩
   rw [hu, (μ.toOuterMeasure_apply_eq_one_iff _).2 (Set.subset_univ _)] at h
-  have := congrArg ENNReal.toReal h.symm
-  rw [ENNReal.toReal_sum fun o _ => PMF.toOuterMeasure_ne_top _ _, ENNReal.toReal_one] at this
-  simpa [Fintype.sum_option] using this
+  ennreal_to_real at h
+  simpa [Fintype.sum_option] using h.symm
 
 /-- A restriction on which a run of `node i t₀ t₁` meets `r + 1` free coordinates outside `A`
 either fixes `i`, and the run of the corresponding subtree meets `r + 1`, or leaves `i` free, and
@@ -135,13 +136,11 @@ private theorem exists_mem_meets_subtree {i : ι} {t₀ t₁ : DecisionTree ι �
   have hcyl : ρ ∈ cylinder (insert i A) (Function.update v i (ρ i)) := fun j hj => by
     rcases eq_or_ne j i with rfl | hji
     · rw [Function.update_self]
-    · rw [Function.update_of_ne hji]
-      exact hv j ((mem_insert.1 hj).resolve_left hji)
+    · update_simp using hv j ((mem_insert.1 hj).resolve_left hji)
   have hagree : ∀ j ∈ insert i A, y j = Function.update a i (y i) j := fun j hj => by
     rcases eq_or_ne j i with rfl | hji
     · rw [Function.update_self]
-    · rw [Function.update_of_ne hji]
-      exact hya j ((mem_insert.1 hj).resolve_left hji)
+    · update_simp using hya j ((mem_insert.1 hj).resolve_left hji)
   have hq : (node i t₀ t₁).queries y = insert i ((bif y i then t₁ else t₀).queries y) := by
     rw [queries_node]
     cases y i <;> rfl
@@ -183,8 +182,7 @@ private theorem toReal_cylinder_inter_meets_node_le {p : ℝ}
   let F : Set (PartialAssignment ι) := if r = 0 then C none else E none false r ∪ E none true r
   have hC (o : Option Bool) : (μ.toOuterMeasure (C o)).toReal =
       (μ.toOuterMeasure {ρ | ρ i = o}).toReal * (μ.toOuterMeasure (cylinder A v)).toReal := by
-    rw [← ENNReal.toReal_mul]
-    exact congrArg _ (hμ.toOuterMeasure_insert hi hA v o)
+    ennreal_to_real using hμ.toOuterMeasure_insert hi hA v o
   have hcover : ∀ ρ ∈ cylinder A v ∩ meets (node i t₀ t₁) A a (r + 1),
       ρ ∈ (E (some false) false (r + 1) ∪ E (some true) true (r + 1)) ∨ ρ ∈ F := by
     intro ρ hρ
@@ -230,8 +228,7 @@ private theorem toReal_cylinder_inter_meets_le {p : ℝ} (hμ : PMF.IsKWiseIndep
   cases r with
   | zero =>
     rw [runBound, ite_eq_left rfl, mul_one]
-    exact ENNReal.toReal_mono (PMF.toOuterMeasure_ne_top _ _)
-      (μ.toOuterMeasure.mono Set.inter_subset_left)
+    exact PMF.toOuterMeasure_toReal_mono μ Set.inter_subset_left
   | succ r =>
     induction t generalizing A v a r with
     | leaf b =>
@@ -257,8 +254,7 @@ private theorem toReal_cylinder_inter_meets_le {p : ℝ} (hμ : PMF.IsKWiseIndep
         cases r' with
         | zero =>
           rw [runBound, ite_eq_left rfl, mul_one]
-          exact ENNReal.toReal_mono (PMF.toOuterMeasure_ne_top _ _)
-            (μ.toOuterMeasure.mono Set.inter_subset_left)
+          exact PMF.toOuterMeasure_toReal_mono μ Set.inter_subset_left
         | succ r' =>
           cases b
           exacts [ih₀ B w c hd r', ih₁ B w c hd r']
@@ -274,8 +270,7 @@ private theorem toReal_cylinder_inter_meets_le {p : ℝ} (hμ : PMF.IsKWiseIndep
           simp only [mem_sdiff, mem_inter, mem_insert] at hj ⊢
           rcases hj with ⟨⟨rfl | hj, hf⟩, hjA⟩
           exacts [absurd hi hjA, ⟨⟨hj, hf⟩, hjA⟩]
-        refine (ENNReal.toReal_mono (PMF.toOuterMeasure_ne_top _ _)
-          (μ.toOuterMeasure.mono hmeets)).trans ((ih _ A v a (by omega) _).trans ?_)
+        refine (PMF.toOuterMeasure_toReal_mono μ hmeets).trans ((ih _ A v a (by omega) _).trans ?_)
         exact mul_le_mul_of_nonneg_left (runBound_mono hp0 (Nat.le_succ _) _) ENNReal.toReal_nonneg
       · refine toReal_cylinder_inter_meets_node_le hμ hp hi (by omega) v a r _
           fun b o r' => ih b _ _ _ ?_ r'
@@ -302,8 +297,7 @@ theorem toReal_toOuterMeasure_exists_lt_card_queries_inter_free_le
       meets t ∅ (fun _ => false) (s + 1) := fun ρ ⟨x, hx⟩ =>
     ⟨ρ.fill x, PartialAssignment.agrees_fill ρ x, fun j hj => absurd hj (notMem_empty j),
       by rwa [sdiff_empty]⟩
-  exact (ENNReal.toReal_mono (PMF.toOuterMeasure_ne_top _ _)
-    (μ.toOuterMeasure.mono hsub)).trans h
+  exact (PMF.toOuterMeasure_toReal_mono μ hsub).trans h
 
 /-- The counting in Lemma 56: the choices of `min T (s + 1)` of the `T` trees, of the answers, and
 of `s + 1` free queries among those of the chosen trees. -/
@@ -381,11 +375,11 @@ omit [Fintype ι] [DecidableEq ι] in
 /-- **An arbitrary function of shallow decision trees is shallow under a random restriction of
 bounded independence** [Chen, Hirahara, Oliveira, Pich, Rajgopal and Santhanam, Lemma 56, p. 70:35]
 [ChenHiraharaOliveiraPichRajgopalSanthanam2020]. Let `D` be `T` decision trees of depth at most
-`k` and `O` any function of their outputs. If the coordinates of a random restriction are
+`k > 0` and `O` any function of their outputs. If the coordinates of a random restriction are
 `k (s + 1)`-wise independent and each is free with probability at most `1 / (T k²)` (stated as a
-product, which is no condition when `T k = 0`), then `O ∘ D` has decision tree complexity above `s`
+product, which is no condition when `T = 0`), then `O ∘ D` has decision tree complexity above `s`
 under the restriction with probability at most `(2 e² / (k (s + 1))) ^ (s + 1)`. -/
-theorem toReal_toOuterMeasure_lt_complexity_comp_fill_le [Finite ι] {T s : ℕ}
+theorem toReal_toOuterMeasure_lt_complexity_comp_fill_le [Finite ι] {T s : ℕ} (hk : 0 < k)
     (hμ : PMF.IsKWiseIndependentCoords (k * (s + 1)) μ) (D : Fin T → DecisionTree ι β)
     (hD : ∀ j, (D j).depth ≤ k) (O : (Fin T → β) → γ)
     (hfree : ∀ i, (μ.toOuterMeasure {ρ | ρ i = none}).toReal * ((T : ℝ) * k ^ 2) ≤ 1) :
@@ -394,22 +388,15 @@ theorem toReal_toOuterMeasure_lt_complexity_comp_fill_le [Finite ι] {T s : ℕ}
       (2 * Real.exp 1 ^ 2 / (k * (s + 1))) ^ (s + 1) := by
   classical
   have := Fintype.ofFinite ι
-  rcases Nat.eq_zero_or_pos (T * k) with h0 | h0
+  rcases Nat.eq_zero_or_pos T with rfl | hT
   · have hconst (ρ : PartialAssignment ι) :
-        complexity (fun x => O fun j => (D j).eval (ρ.fill x)) = 0 := by
-      refine complexity_eq_zero_iff.2 fun x y => congrArg O (funext fun j => ?_)
-      rcases Nat.mul_eq_zero.1 h0 with rfl | rfl
-      · exact j.elim0
-      · cases h : D j with
-        | leaf b => rfl
-        | node i t₀ t₁ => simpa [h] using hD j
+        complexity (fun x => O fun j => (D j).eval (ρ.fill x)) = 0 :=
+      complexity_eq_zero_iff.2 fun _ _ => congrArg O (funext fun j => j.elim0)
     have hempty : {ρ : PartialAssignment ι | s < complexity fun x => O fun j =>
         (D j).eval (ρ.fill x)} = ∅ :=
       Set.eq_empty_of_forall_notMem fun ρ h => by simp [hconst ρ] at h
     rw [hempty, MeasureTheory.measure_empty, ENNReal.toReal_zero]
     positivity
-  have hT : 0 < T := Nat.pos_of_mul_pos_right h0
-  have hk : 0 < k := Nat.pos_of_mul_pos_left h0
   have hTk : (0 : ℝ) < T * k ^ 2 := mul_pos (Nat.cast_pos.2 hT) (pow_pos (Nat.cast_pos.2 hk) 2)
   set m := min T (s + 1) with hm
   -- the trees of `U` run one after another

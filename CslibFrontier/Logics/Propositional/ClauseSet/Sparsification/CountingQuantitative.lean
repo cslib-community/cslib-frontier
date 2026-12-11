@@ -12,6 +12,8 @@ public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.Counti
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 /-!
@@ -72,20 +74,11 @@ private theorem countingPowerBudget_bounds {d : ℕ} (hd : 1 ≤ d) (n : ℕ) :
     change n + 1 ≤ (2 * 2 ^ q) ^ d
     rw [← pow_succ', ← pow_mul]
     exact (Nat.le_pow_clog (by decide) _).trans (Nat.pow_le_pow_right (by decide) hq₂)
+  have hB : (0 : ℝ) < countingPowerBudget d n := mod_cast one_le_countingPowerBudget d n
+  have hd1 : (1 : ℝ) ≤ d := mod_cast hd
   constructor
-  · apply (Real.rpow_inv_le_iff_of_pos (by positivity) (by positivity) hd').mpr
-    rw [Real.rpow_natCast]
-    exact_mod_cast hlower
-  · calc
-      (countingPowerBudget d n : ℝ) ≤ (2 * (n + 1 : ℝ)) ^ (d : ℝ)⁻¹ := by
-        apply (Real.le_rpow_inv_iff_of_pos (by positivity) (by positivity) hd').mpr
-        rw [Real.rpow_natCast]
-        exact_mod_cast hupper
-      _ ≤ 2 * (n + 1 : ℝ) ^ (d : ℝ)⁻¹ := by
-        rw [Real.mul_rpow (by positivity) (by positivity)]
-        gcongr
-        exact (Real.rpow_le_rpow_of_exponent_le one_le_two
-          (inv_le_one_of_one_le₀ (by exact_mod_cast hd))).trans_eq (Real.rpow_one _)
+  · real_log [show (n + 1 : ℝ) ≤ (2 * (countingPowerBudget d n : ℝ)) ^ d by exact_mod_cast hlower]
+  · real_log [show (countingPowerBudget d n : ℝ) ^ d ≤ 2 * (n + 1 : ℝ) by exact_mod_cast hupper]
 
 /-- The binary enumeration exponent saves a fixed power, uniformly in the variable count. -/
 theorem countingPowerBudget_quotient_le {d : ℕ} (hd : 1 ≤ d) (n : ℕ) :
@@ -96,15 +89,12 @@ theorem countingPowerBudget_quotient_le {d : ℕ} (hd : 1 ≤ d) (n : ℕ) :
     (le_div_iff₀ hB).mpr (mod_cast Nat.div_mul_le_self n (countingPowerBudget d n))
   have hq' : n / (countingPowerBudget d n : ℝ) ≤
       2 * (n + 1 : ℝ) ^ (1 - (d : ℝ)⁻¹) := by
-    rw [Real.rpow_sub (by positivity), Real.rpow_one, ← mul_div_assoc]
-    apply (le_div_iff₀ (by positivity : 0 < (n + 1 : ℝ) ^ (d : ℝ)⁻¹)).mpr
-    calc
-      n / (countingPowerBudget d n : ℝ) * (n + 1 : ℝ) ^ (d : ℝ)⁻¹ ≤
-          n / (countingPowerBudget d n : ℝ) * (2 * countingPowerBudget d n) :=
-        mul_le_mul_of_nonneg_left (countingPowerBudget_bounds hd n).1 (by positivity)
-      _ ≤ 2 * (n + 1 : ℝ) := by field_simp; linarith
-  push_cast
-  linarith [Real.one_le_rpow (x := (n + 1 : ℝ)) (le_add_of_nonneg_left (Nat.cast_nonneg n))
+    have hbd := (countingPowerBudget_bounds hd n).1
+    rcases Nat.eq_zero_or_pos n with rfl | hn
+    · simp only [Nat.cast_zero, zero_div]
+      positivity
+    · real_log [hbd, show (n : ℝ) ≤ n + 1 by linarith]
+  cast_linarith [Real.one_le_rpow (x := (n + 1 : ℝ)) (le_add_of_nonneg_left (Nat.cast_nonneg n))
     (sub_nonneg.mpr (inv_le_one_of_one_le₀ (Nat.one_le_cast.mpr hd)))]
 
 private theorem countingThresholdBase_powerBudget_le {k : ℕ} (hk : 2 ≤ k) :
@@ -149,19 +139,15 @@ theorem exists_countingPowerBudget_clauseBound_le {k : ℕ} (hk : 2 ≤ k) :
         (Nat.le_of_lt (mem_range.mp hj)) :
         ∑ j ∈ range k, M ^ j ≤ ∑ _ ∈ range k, M ^ k)
   have hMpow : (M : ℝ) ^ k ≤ (C : ℝ) ^ k * x ^ ((2 * k : ℝ) / d) := by
+    have hMpos : (0 : ℝ) < M := by
+      have := two_le_countingThresholdBase k (countingPowerBudget d n)
+      exact_mod_cast (by omega : 0 < M)
+    have hCpos : (0 : ℝ) < C := pos_of_mul_pos_left (hMpos.trans_le (hC hd n)) (by positivity)
     calc
       (M : ℝ) ^ k ≤ (C * (x ^ (d : ℝ)⁻¹) ^ 2) ^ k :=
         pow_le_pow_left₀ (by positivity) (hC hd n) k
-      _ = _ := by
-        have hexp : (d : ℝ)⁻¹ * ((2 * k : ℕ) : ℝ) = (2 * k : ℝ) / d := by
-          push_cast
-          exact (div_eq_inv_mul _ _).symm
-        rw [mul_pow, ← pow_mul, ← Real.rpow_natCast (x ^ (d : ℝ)⁻¹) (2 * k),
-          ← Real.rpow_mul hx.le, hexp]
-  have hxpow : 1 ≤ x * x ^ ((2 * k : ℝ) / d) := by
-    simpa only [Real.rpow_add hx, Real.rpow_one] using
-      Real.one_le_rpow (x := x) (le_add_of_nonneg_left (Nat.cast_nonneg n))
-        (by positivity : (0 : ℝ) ≤ 1 + (2 * k : ℝ) / d)
+      _ = _ := by real_log
+  have hxpow : 1 ≤ x * x ^ ((2 * k : ℝ) / d) := by real_log [x, Nat.cast_nonneg (α := ℝ) n]
   change ((2 * (∑ j ∈ range k, M ^ j) * n + 1 : ℕ) : ℝ) ≤ _
   calc
     _ ≤ ((2 * (k * M ^ k) * n + 1 : ℕ) : ℝ) := by exact_mod_cast (by gcongr)
@@ -175,8 +161,7 @@ theorem exists_countingPowerBudget_clauseBound_le {k : ℕ} (hk : 2 ≤ k) :
         _ = _ := by ring
     _ ≤ _ := by
       rw [Real.rpow_add hx, Real.rpow_one]
-      push_cast
-      linarith
+      cast_linarith
 
 /-- The normalized disjoint leaf list simultaneously has a power-saving count bound and a
 polynomial clause bound. Exact model counts use the original declared variable set. -/

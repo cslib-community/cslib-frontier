@@ -30,8 +30,9 @@ of qubits `o, …, o + m - 1` (`Cslib.Quantum.GateCode.toPlacedGate?_relabel`,
 * `Cslib.Quantum.glue`: a basis string with part of it replaced.
 * `Cslib.Quantum.PlacedGate.mapWires`, `Cslib.Quantum.Circuit.mapWires`: running on a part of a
   larger register.
-* `Cslib.Quantum.GateCode.relabel`, `Cslib.Quantum.GateCode.shift`, `Cslib.Quantum.blockEmb`:
-  relabelled and shifted gate codes and blocks of qubits.
+* `Cslib.Quantum.GateCode.relabel`, `Cslib.Quantum.GateCode.shift`, `Cslib.Quantum.blockEmb`,
+  `Cslib.Quantum.wire1`, `Cslib.Quantum.wire2`:
+  relabelled and shifted gate codes, blocks of qubits, and one- and two-qubit wire embeddings.
 
 ## Main results
 
@@ -340,6 +341,27 @@ def blockEmb (o : ℕ) (h : o + m ≤ N) : Fin m ↪ Fin N :=
 
 @[simp] theorem blockEmb_apply_val (o : ℕ) (h : o + m ≤ N) (i : Fin m) :
     (blockEmb o h i : ℕ) = i + o := rfl
+
+/-- Single-qubit wire embedding selecting qubit `a` inside an `n`-qubit register. -/
+def wire1 {n : ℕ} (a : Fin n) : Fin 1 ↪ Fin n :=
+  ⟨fun _ => a, fun i j _ => Subsingleton.elim i j⟩
+
+@[simp] theorem wire1_apply {n : ℕ} (a : Fin n) (i : Fin 1) : wire1 a i = a := rfl
+
+/-- Two-qubit wire embedding selecting distinct qubits `a` and `b` inside an `n`-qubit register. -/
+def wire2 {n : ℕ} (a b : Fin n) (hab : a ≠ b) : Fin 2 ↪ Fin n :=
+  ⟨fun i => if i = 0 then a else b, fun i j h => by
+    by_cases hi : i = 0 <;> by_cases hj : j = 0
+    · exact hi.trans hj.symm
+    · simp only [hi, hj, ↓reduceIte] at h
+      exact absurd h hab
+    · simp only [hi, hj, ↓reduceIte] at h
+      exact absurd h.symm hab
+    · exact Fin.ext (by omega)⟩
+
+@[simp] theorem wire2_zero {n : ℕ} (a b : Fin n) (hab : a ≠ b) : wire2 a b hab 0 = a := rfl
+
+@[simp] theorem wire2_one {n : ℕ} (a b : Fin n) (hab : a ≠ b) : wire2 a b hab 1 = b := rfl
 
 /-- The bits of `glue (blockEmb o h) r X`: those of `r` on the block `o, …, o + m - 1` and those
 of `X` elsewhere. -/

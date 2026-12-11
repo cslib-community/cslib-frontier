@@ -4,6 +4,9 @@
 By default the candidates are ancestors of `HEAD` and the origins are the configured ones
 (`origins`). `COMPLEXITYLIB_CACHE_EXTRA_URLS` puts further origins in front of that list; Lean CI
 sets it to the `bump/next` bucket for runs on that branch and pull requests into it.
+`COMPLEXITYLIB_CACHE_BASE_FIRST=true` marks a pull request build whose base branch is `main`; the
+first-parent chain of the merge commit's base parent is asked before the other ancestors
+(`base_revisions`).
 
 `--origin URL --from-branch NAME` asks the given origins instead for the newest first-parent
 commits of `origin/NAME` that have exactly this checkout's pins (`same_pins`). The first build of
@@ -38,11 +41,17 @@ STALLED_FALLBACK_REVISIONS = 20
 MAPPING_VERSION = b'"2026-03-17"'
 INPUT_HASH = re.compile(r"[0-9a-f]{16}")
 ARCHIVE_NAME = re.compile(r"[0-9a-f]{16}\.ltar")
+DEP_HASH_RE = re.compile(r'"depHash": *"([0-9a-f]+)"')
+TOOLCHAIN_SCOPE = re.compile(r"\A[A-Za-z0-9_.+-]+\Z")
 # Exit status of an origin attempt that found no ancestor worth asking any origin for.
 NO_COMPATIBLE_ANCESTOR = 3
 # The files that fix the toolchain and every dependency revision.
 PIN_FILES = ("lean-toolchain", "lake-manifest.json")
-BRANCH_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*(?:/[A-Za-z0-9][A-Za-z0-9._-]*)*")
+_BRANCH_SEGMENT = (
+    r"(?![A-Za-z0-9_.-]*\.lock(?:/|\Z))"
+    r"[A-Za-z0-9](?:[A-Za-z0-9_-]|\.(?=[A-Za-z0-9_-]))*"
+)
+BRANCH_NAME = re.compile(rf"\A{_BRANCH_SEGMENT}(?:/{_BRANCH_SEGMENT})*\Z")
 # How many first-parent commits of `--from-branch` are fetched and asked for.
 BRANCH_DEPTH = 5
 
@@ -83,6 +92,8 @@ def candidate_revisions(root, limit=MAX_REVISIONS, stalled_limit=STALLED_FALLBAC
     - If a long (>limit) side branch still stalls an earlier merge base, append up to
       stalled_limit nearest stalled ancestors after the topological window.
     """
+    if limit <= 0:
+        return []
     raw = subprocess.check_output(
         ["git", "rev-list", "--parents", "--timestamp", "HEAD"],
         cwd=root, text=True,
@@ -160,6 +171,33 @@ def candidate_revisions(root, limit=MAX_REVISIONS, stalled_limit=STALLED_FALLBAC
     return ordered
 
 
+def base_revisions(root, limit=MAX_REVISIONS):
+    """The first-parent chain of the base of a pull request merge commit, newest first.
+
+    Only pushes to `main` publish, so the nearest published commit on this chain is the best
+    candidate for a pull request into `main`. `candidate_revisions` finds it only while the
+    branch's fork point is inside the fetched history: past that, the two parents of the merge
+    commit have disconnected histories in the shallow clone, and the walk can reach an older
+    published commit on the branch's side first (#13693).
+
+    The chain starts at the first parent of `HEAD`, the tip of the base branch that the merge
+    commit was built on. The base commit recorded in the event can be an older tip, so it is not
+    used. A `HEAD` that is not a two-parent merge gives no revisions.
+    """
+    if limit <= 0:
+        return []
+
+    def rev_list(*args):
+        listed = subprocess.run(["git", "rev-list", *args, "--"], cwd=root, text=True,
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        return listed.stdout.split() if listed.returncode == 0 else []
+
+    parents = rev_list("--parents", "--max-count=1", "HEAD")[1:]
+    if len(parents) != 2:
+        return []
+    return rev_list("--first-parent", f"--max-count={limit}", parents[0])
+
+
 def mathlib_revision(manifest):
     """The Mathlib commit pinned by a `lake-manifest.json` text, or None if it cannot be read."""
     try:
@@ -232,7 +270,19 @@ def same_pins(root, revisions):
 
 
 def branch_ref(branch):
+    if not isinstance(branch, str) or not BRANCH_NAME.fullmatch(branch):
+        raise ValueError(f"invalid branch name: {branch!r}")
     return f"refs/cache-candidates/{branch}"
+
+
+def read_toolchain_scope(root):
+    """Read and validate the encoded `lean-toolchain` cache path segment."""
+    raw = (root / "lean-toolchain").read_text(encoding="utf-8").strip()
+    toolchain = raw.replace("/", "--").replace(":", "---")
+    if (not TOOLCHAIN_SCOPE.fullmatch(toolchain) or ".." in toolchain
+            or toolchain == "." or toolchain.startswith("-")):
+        raise ValueError("Unsupported toolchain scope")
+    return toolchain
 
 
 def branch_revisions(root, branch):
@@ -269,11 +319,22 @@ def read_output_mapping(path):
 
 def one_origin(root, origin, work, missing, branch=None):
     """This worker and all curl/Lake children share the parent's supervised group."""
+    if work is None:
+        raise ValueError("work directory is required")
     env = {**os.environ, "LAKE_CACHE_ARTIFACT_ENDPOINT": origin + "/a0",
            "LAKE_CACHE_REVISION_ENDPOINT": origin + "/r0"}
-    toolchain = (root / "lean-toolchain").read_text().strip().replace("/", "--").replace(":", "---")
     try:
-        ancestors = branch_revisions(root, branch) if branch else candidate_revisions(root)
+        toolchain = read_toolchain_scope(root)
+    except (OSError, UnicodeError, ValueError) as error:
+        print(f"Unsupported or unreadable lean-toolchain for {origin}: {error}", flush=True)
+        return 1
+    try:
+        if branch:
+            ancestors = branch_revisions(root, branch)
+        else:
+            base_first = os.environ.get("COMPLEXITYLIB_CACHE_BASE_FIRST", "").strip() == "true"
+            ancestors = list(dict.fromkeys(
+                (base_revisions(root) if base_first else []) + candidate_revisions(root)))
     except subprocess.CalledProcessError as error:
         print(f"Could not list candidate revisions for {origin}: {error}", flush=True)
         return 1
@@ -331,14 +392,16 @@ def one_origin(root, origin, work, missing, branch=None):
         current = set()
         for trace in (root / ".lake/build").rglob("*.trace"):
             try:
-                current.update(re.findall(r'"depHash": *"([0-9a-f]+)"', trace.read_text()))
+                current.update(DEP_HASH_RE.findall(trace.read_text()))
             except (OSError, UnicodeError):
                 pass
         needed = [line for input_hash, line in entries.items() if input_hash not in current]
-        mapping = work / "missing.jsonl"
-        mapping.write_bytes(header + b"".join(needed))
         print(f"Remote cache: {revision} (candidate {back + 1}/{len(revisions)}) has outputs for "
               f"{total} modules; {len(needed)} of them are not current in .lake.", flush=True)
+        if not needed:
+            return 0
+        mapping = work / "missing.jsonl"
+        mapping.write_bytes(header + b"".join(needed))
     else:
         print(f"Remote cache: {revision} (candidate {back + 1}/{len(revisions)}) has outputs for "
               f"{total} modules.", flush=True)
@@ -425,6 +488,8 @@ def main():
     if args.from_branch is not None and not BRANCH_NAME.fullmatch(args.from_branch):
         parser.error("--from-branch must be a plain branch name")
     if args.one is not None:
+        if args.work is None:
+            parser.error("--one requires --work")
         return one_origin(args.checkout, args.one, args.work, args.missing, args.from_branch)
     if args.from_branch is not None and not args.origin:
         # Another branch's outputs come only from the origin the caller names for them.

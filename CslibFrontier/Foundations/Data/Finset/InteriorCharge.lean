@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Data.Finset.Card
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Tactic.Choose
 
 /-!
@@ -107,11 +108,6 @@ theorem card_le_of_interior_charge {A B C R : Type*} [LinearOrder R]
       obtain ⟨heE, hpre, hpost⟩ := Finset.mem_filter.mp he
       exact hcharge e heE hpre hpost)
     hunambig
-  calc
-    events.card ≤ (I ∪ (L ∪ H)).card := Finset.card_le_card hsub
-    _ ≤ I.card + (L ∪ H).card := Finset.card_union_le _ _
-    _ ≤ I.card + (L.card + H.card) := Nat.add_le_add_left (Finset.card_union_le _ _) _
-    _ ≤ points.card + 2 * labels.card :=
-      Nat.add_le_add hI (by rw [Nat.two_mul]; exact Nat.add_le_add hL hH)
+  finset_card [events, I, L, H]
 
 end Finset

@@ -14,13 +14,11 @@ public import CslibFrontier.Crypto.Game
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.QueryBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.Substitution
 import CslibFrontier.Crypto.Game.Forgery
-import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Native word forgers in the typed random-oracle signature world
@@ -276,14 +274,13 @@ theorem succProbability_wordEufCmaGame_le_wordSufCmaGame {SK : Type}
     (forger : List Bool → WordOracleComp Bool (List Bool × List Bool)) :
     Game.succProbability (wordEufCmaGame digestEncoding scheme forger) ≤
       Game.succProbability (wordSufCmaGame digestEncoding scheme forger) := by
-  apply Game.succProbability_mono
   simp only [wordEufCmaGame, wordSufCmaGame, worldGame, PMF.monad_bind_eq_bind]
-  refine PMF.bind_apply_mono_on_support _ true fun keys _ => ?_
+  refine Game.succProbability_bind_mono_on_support _ fun keys _ => ?_
   simp only [eval_world_worldRealize, PMF.monad_bind_eq_bind]
-  refine PMF.bind_apply_mono_on_support _ true fun ⟨⟨msig, pairs⟩, _⟩ _ =>
-    PMF.bind_apply_mono_on_support _ true fun verified _ => ?_
+  refine Game.succProbability_bind_mono_on_support _ fun ⟨⟨msig, pairs⟩, _⟩ _ =>
+    Game.succProbability_bind_mono_on_support _ fun verified _ => ?_
   by_cases hmem : msig.1 ∈ pairs.map Prod.fst
-  · simp [hmem]
+  · simp [Game.succProbability, hmem]
   · have hnotPair : msig ∉ pairs := fun h => hmem (List.mem_map_of_mem h)
     simp [hmem, hnotPair]
 
@@ -325,18 +322,9 @@ including the security parameter, public key, and arbitrary saved tape. -/
     (machine : MultiTapePTM k Bool Control Bool) (c d keyC keyD : ℕ) :
     IsOraclePPTOn encReplayInput (encProd encBits encBits)
       (savedWordReplay machine (fun op word => ProbOracleComp.query (op, word)) c d keyC keyD) := by
-  change IsOraclePPTOn encReplayInput (encProd encBits encBits) fun p : ℕ × List Bool × List Bool =>
-    savedWordReplay machine (fun op word => ProbOracleComp.query (op, word)) c d keyC keyD
-      (p.1, p.2.1, p.2.2)
-  simp only [savedWordReplay]
-  refine IsOraclePPTOn.ite (by fun_prop)
-    (IsOraclePPTOn.map ?_ (Decoder.bits.pair Decoder.bits).computableInPolyTime) (by fun_prop)
-  refine machine.isOraclePPTOn_runCoins.preprocess
-    (prepare := fun p : ℕ × List Bool × List Bool =>
-      (p.2.2.take (c * ((encProd encUnary encBits (p.1, p.2.1)).length + 1) ^ d),
-        encProd encUnary encBits (p.1, p.2.1))) ?_
-  exact (ComputableInPolyTime.bitsTakeWithInput (by fun_prop) (by fun_prop)).prod
-    (ComputableInPolyTime.encoding_comp (by fun_prop))
+  have _ := machine.isOraclePPTOn_runCoins
+  have _ := (Decoder.bits.pair Decoder.bits).computableInPolyTime
+  realize_ppt [savedWordReplay]
 
 /-- The raw calls of a native word forger: a channel bit and a request word, answered by a word. -/
 abbrev RawWordSpec : OracleSpec (Bool × List Bool) := fun _ => List Bool

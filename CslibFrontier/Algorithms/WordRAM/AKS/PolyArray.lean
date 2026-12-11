@@ -102,9 +102,8 @@ theorem exec {w : ℕ} (x : Data 10) {b r n e a : ℕ} (hb : x.regs base = b) (h
       rintro v m hI; rw [hr]; omega
     case step =>
       rintro _ as v m hI
-      have hfit' (u : ℕ) (hu : u ≤ b + r) : Fits w u := hfb.of_le hu
       refine ⟨by rw [hr]; omega, ?_⟩
-      wram_exec [clearBody, hb, hfit']
+      wram_exec * [clearBody, hb]
       refine ⟨by wram_simp; omega, fun a' => ?_⟩
       by_cases ha' : a' = b + v i
       · subst ha'; wram_simp; exact (ite_eq_left (by omega)).symm
@@ -118,10 +117,9 @@ theorem exec {w : ℕ} (x : Data 10) {b r n e a : ℕ} (hb : x.regs base = b) (h
   have hamod : a % n < n := Nat.mod_lt _ hn0
   set c := if e % r = 0 then a % n else 0 with hc
   have hcn : c < n := by rw [hc]; split_ifs <;> omega
-  have hfc1 : Fits w (c + 1) := hfn.of_le (by omega)
   have hcm : (c + 1) % n < n := Nat.mod_lt _ hn0
   unfold program finish storeConst addMonomial
-  wram_exec
+  wram_exec *
   wram_call hclear framed with v₁ m₁ rfl
   have hcell : (((Data.havoc (.loop (.lt i rr) clearBody) (((x.set one 1).set zero 0).set i 0) v₁
       fun a' => if b ≤ a' ∧ a' < b + r then 0 else x.mem a').set t (a % n)).write b (a % n)).mem
@@ -130,7 +128,7 @@ theorem exec {w : ℕ} (x : Data 10) {b r n e a : ℕ} (hb : x.regs base = b) (h
     · wram_simp [h]; simp [hc, h]
     · refine Eq.trans (by mem_frame : _ = _) ?_
       simp [hc, h, her']
-  wram_exec [hb, hr, hn, her, ha, hcell, hfc1]
+  wram_exec * [hb, hr, hn, her, ha, hcell]
   refine ⟨?_, ?_, by wram_simp [hb], by wram_simp [hr], by wram_simp [hn]⟩
   · intro k hk
     by_cases hke : k = e % r
@@ -193,7 +191,7 @@ theorem exec {w : ℕ} (x : Data 9) {a b r : ℕ} (ha : x.regs p = a) (hb : x.re
     ∃ y, ExecWithin w program x y (11 * r + 5) ∧ y.regs flag ≤ 1 ∧
       (y.regs flag = 1 ↔ ∀ k' < r, x.mem (a + k') = x.mem (b + k')) ∧ y.mem = x.mem := by
   classical
-  wram_exec [program]
+  wram_exec * [program]
   wram_fold (fun rest y => y.regs k + rest.length = r ∧ y.mem = x.mem ∧
       y.regs flag = if ∀ k' < y.regs k, x.mem (a + k') = x.mem (b + k') then 1 else 0)
     over (List.replicate r ()) cost (fun _ => 9)
@@ -203,14 +201,12 @@ theorem exec {w : ℕ} (x : Data 9) {a b r : ℕ} (ha : x.regs p = a) (hb : x.re
     rintro v m hI; rw [hr]; omega
   case step =>
     rintro _ as v m ⟨hk, rfl, hfl⟩
-    have hf1 (t : ℕ) (ht : t ≤ a + r) : Fits w t := hfa.of_le ht
-    have hf2 (t : ℕ) (ht : t ≤ b + r) : Fits w t := hfb.of_le ht
     have hiff : (∀ k' < v k + 1, x.mem (a + k') = x.mem (b + k')) ↔
         (∀ k' < v k, x.mem (a + k') = x.mem (b + k')) ∧ x.mem (a + v k) = x.mem (b + v k) :=
       ⟨fun h => ⟨fun k' hk' => h k' (by omega), h (v k) (by omega)⟩,
         fun ⟨h, hK⟩ k' hk' => (Nat.lt_succ_iff_lt_or_eq.mp hk').elim (h k') (· ▸ hK)⟩
     refine ⟨by rw [hr]; omega, ?_⟩
-    wram_exec [body, ha, hb, hf1, hf2] <;>
+    wram_exec * [body, ha, hb] <;>
       exact ⟨by wram_simp; omega, by wram_simp, by wram_simp [hfl, hiff]; simp [hc]⟩
   case post =>
     rintro v m ⟨hk, rfl, hfl⟩

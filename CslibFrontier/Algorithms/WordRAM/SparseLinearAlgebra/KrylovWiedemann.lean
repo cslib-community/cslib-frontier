@@ -14,19 +14,16 @@ public import CslibFrontier.Computability.WordRAM.Function
 public import CslibFrontier.Computability.WordRAM.Heap
 public import CslibFrontier.Computability.WordRAM.ListOutput
 public import Mathlib.Algebra.Field.ZMod
-public import Mathlib.Data.ZMod.Basic
 public import Mathlib.LinearAlgebra.Matrix.Charpoly.Minpoly
 public import Mathlib.RingTheory.Polynomial.Basic
 
-import CslibFrontier.Computability.WordRAM.Call
-import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.MemoryView
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.Subroutine
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Foundations.Algebra.Polynomial.LinearRecurringSequence
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Data.List.GetD
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.LinearAlgebra.Dimension.Finrank
@@ -36,17 +33,32 @@ import Mathlib.RingTheory.PrincipalIdealDomain
 import Mathlib.Tactic.Ring
 
 /-!
-# Sparse Linear Algebra on Word-RAM: Krylov Subspaces and Wiedemann Solvers
+# Sparse Linear Algebra on Word-RAM: Projected-Krylov Step and Adaptive Solver
 
 This module develops finite-field sparse linear algebra on the canonical `Cslib.WordRAM` machine
 model (`Basis.standard`) using compressed-sparse-row (`Cslib.Algorithms.WordRAM.CSR`) matrix
-encodings and `O(n + m)` scratch memory (breaking the `Θ(n^2)` dense elimination fill-in barrier
-across all prime characteristics `p ≥ 2`, including `p = 2`).
+encodings and `O(n + m)` scratch memory across all prime characteristics `p ≥ 2` (including
+`p = 2`). It provides:
+
+1. Exact algebraic Krylov minimal-polynomial theorems over arbitrary fields `K`
+   (`krylov_solvable_iff`, `exists_isKrylovSeparating`,
+   `exists_invertible_krylov_blind_of_card_lt`).
+2. A **deterministic single-projection step** (`projectedKrylovStepCode`,
+   `projectedKrylovStepProgram`) modeled after the scalar coordinate-recurrence pass of
+   [Wiedemann1986], using Berlekamp–Massey recurrence synthesis ([Massey1969]; [Berlekamp1968]).
+   This is a deterministic step taking a caller-supplied projection vector `u` and certifying
+   solution or kernel recovery only when `u` satisfies `IsKrylovSeparating` — it is **not**
+   Wiedemann's randomized sparse linear solver (random projection sampling, probabilistic success
+   analysis over general `GF(q)`, and singular/nonsquare preconditioners are not formalized here;
+   tracked in #13029).
+3. An unconditional deterministic coordinate-adaptive Krylov solver (`adaptiveKrylovCode`,
+   `adaptiveKrylovProgram`) over prime fields `ZMod p` in `O(n + m)` scratch space and
+   `O((d + 1) n (n + m) + (d + 1) log p)` time, where `d = (minpolyVec A b).natDegree ≤ n`.
 
 ## Calling Convention and Word-Width Preconditions
 
-Both solvers start from standard `Cslib.WordRAM.State.init` / `Data.init` (all registers initially
-`0`, `mem 0 = input.length`) on contiguous `List ℕ` encodings (`encodeWiedemannInput` and
+Both programs start from standard `Cslib.WordRAM.State.init` / `Data.init` (all registers initially
+`0`, `mem 0 = input.length`) on contiguous `List ℕ` encodings (`encodeProjectedKrylovInput` and
 `encodeAdaptiveInput`) with canonical `< p` entries (`SparseModPSystem.IsCanonical`), decode `n`,
 `p`, and CSR offsets directly from initial memory, pack length-prefixed canonical `< p` outputs
 into scratch memory, and compile via `Code.program` to halting, width-independent (`¬ReadsWidth`),
@@ -56,10 +68,11 @@ deterministic (`IsRandFree`) `Program .standard 32` machines certified via `Exec
 Word-width preconditions (`Fits w`):
 * Field arithmetic: `Fits w (p^2 + p + 4)` so every single-step modular product and accumulator
   `a + b * c` (with `a, b, c < p`) fits in a machine word.
-* Addressing & scratch arrays: `Fits w (CSR.dbase n rows + 10 * n + 24)` for streaming Wiedemann
-  and `Fits w (CSR.dbase n rows + 10 * n + 32)` for coordinate-adaptive Krylov.
+* Addressing & scratch arrays: `Fits w (CSR.dbase n rows + 10 * n + 24)` for the deterministic
+  single-projection step and `Fits w (CSR.dbase n rows + 10 * n + 32)` for coordinate-adaptive
+  Krylov.
 
-## Asymptotic Complexity and Baseline Comparison
+## Asymptotic Complexity and Scope Comparison
 
 Let `n = S.dim`, `m = CSR.m S.dim S.rows` (number of stored CSR entries), `p = S.modulus`, and
 `d = (minpolyVec S.toMatrix S.toRhs).natDegree ≤ n`:
@@ -67,41 +80,44 @@ Let `n = S.dim`, `m = CSR.m S.dim S.rows` (number of stored CSR entries), `p = S
 | Algorithm | Word-RAM Time | Space | Scope |
 |---|---|---|---|
 | Dense Gaussian elim. | `Θ(n^3)` | `Θ(n^2)` (fill-in) | Unconditional, all `p` |
-| Wiedemann / Massey | `O(n(n+m) + n^2)` ops/trial | `O(n+m)` | Randomized / multi-proj |
-| `wiedemannStreamProgram` | `O((n+1)(n+m)+(n+1) log p)` | `10n+24` | 1-proj, self-verifying |
-| `adaptiveKrylovProgram` | `O((d+1)n(n+m)+(d+1) log p)` | `10n+32` | Deterministic, `p ≥ 2` |
+| Wiedemann (1986) | `O(n(n+m) + n^2)` ops/trial | `O(n+m)` | Randomized (not formalized; #13029) |
+| `projectedKrylovStepProgram` | `O((n+1)(n+m)+(n+1) log p)` | `10n+24` | Det. step (caller `u`) |
+| `adaptiveKrylovProgram` | `O((d+1)n(n+m)+(d+1) log p)` | `10n+32` | Deterministic, all `p ≥ 2` |
 
-In particular, `wiedemannStreamProgram` formalizes a single-projection two-pass streaming Wiedemann
-solver: it always verifies its candidate solution or kernel witness before setting `status = 1` or
-`2` (so it never returns a false positive), and is guaranteed to return `status = 1` whenever
-`IsUnit S.toMatrix.det` and `IsKrylovSeparating S.toMatrix S.toRhs u` (which is universally
-non-vacuous over every field by `exists_isKrylovSeparating`). By contrast, `adaptiveKrylovProgram`
-eliminates the separating-projection requirement completely across all prime characteristics
-(including `p = 2`), trading `O((n + 1) n (n + m) + (n + 1) log p)` worst-case time for `O(n + m)`
-space and sensitivity to small minimal-polynomial degree `d`.
+In particular, `projectedKrylovStepProgram` is a deterministic single-projection step taking a
+caller-supplied projection vector `u`: it always verifies its candidate solution or kernel witness
+before setting `status = 1` or `2` (so it never returns a false positive), returns `status = 0`
+when the projection fails to separate, and is guaranteed to return `status = 1` only when
+`IsUnit S.toMatrix.det` and the caller supplies `IsKrylovSeparating S.toMatrix S.toRhs u` (which
+exists over every field by `exists_isKrylovSeparating`, but is not sampled by the program). By
+contrast, `adaptiveKrylovProgram` eliminates the caller-supplied projection completely across all
+prime characteristics (including `p = 2`), trading `O((n + 1) n (n + m) + (n + 1) log p)` worst-case
+time for `O(n + m)` space and sensitivity to small minimal-polynomial degree `d`.
 
 ## Main definitions
 
 * `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.SparseModPSystem`,
-  `SparseModPSystem.IsCanonical`, `PrimeSparseSystem`, `WiedemannInstance`: CSR sparse square
-  linear system `A *ᵥ x = b` modulo `p`, with decoded `toMatrix` and `toRhs`.
+  `SparseModPSystem.IsCanonical`, `PrimeSparseSystem`, `ProjectedSparseSystem`: CSR sparse square
+  linear system `A *ᵥ x = b` modulo `p`, with decoded `toMatrix` and `toRhs` (and an explicit
+  caller-supplied projection vector `proj` in `ProjectedSparseSystem`).
 * `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.minpolyVec`,
   `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.krylovSubspace`,
   `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.IsKrylovSeparating`: monic vector minimal
   polynomial, Krylov subspace, and scalar projection separation predicate.
-* `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.encodeWiedemannInput`,
+* `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.encodeProjectedKrylovInput`,
   `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.encodeAdaptiveInput`: contiguous `List ℕ` input
   encodings for `State.init`.
-* `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.wiedemannStreamOutput`,
-  `decodeWiedemannStatus`, `decodeWiedemannVec`,
+* `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.projectedKrylovStepOutput`,
+  `decodeProjectedKrylovStatus`, `decodeProjectedKrylovVec`,
   `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.adaptiveKrylovOutput`,
   `decodeAdaptiveStatus`, `decodeAdaptiveDeg`, `decodeAdaptiveVec`, `decodeAdaptivePoly`:
   canonical `< p` output word-list specifications and decoders.
-* `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.spmvTime`, `wiedemannStreamTime`,
+* `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.spmvTime`, `projectedKrylovStepTime`,
   `adaptiveKrylovTime`: closed-form upper `WordRAM` instruction bounds.
-* `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.wiedemannStreamProgram`,
+* `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.projectedKrylovStepProgram`,
   `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.adaptiveKrylovProgram`: compiled
-  `Program .standard 32` solvers.
+  `Program .standard 32` machines (deterministic single-projection step and unconditional
+  coordinate-adaptive Krylov solver).
 
 ## Main results
 
@@ -113,32 +129,34 @@ space and sensitivity to small minimal-polynomial degree `d`.
 * `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.exists_invertible_krylov_blind_of_card_lt`:
   all-field oblivious projection lower bound showing that fewer than `n` fixed functionals cannot
   separate degree-2 sparse invertible systems over any field (including `ZMod 2`).
-* `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.wiedemannStreamOutput_length`,
-  `wiedemannStreamOutput_sol_of_status_eq_one`, `wiedemannStreamOutput_kernel_of_status_eq_two`,
-  `wiedemannStreamOutput_status_eq_one_of_isUnit_det`: public output-list length and decoding
-  specifications for `wiedemannStreamOutput`.
-* `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.adaptiveKrylovOutput_length`,
-  `decodeAdaptiveDeg_adaptiveKrylovOutput`, `decodeAdaptivePoly_adaptiveKrylovOutput`,
+* `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.decodeAdaptiveDeg_adaptiveKrylovOutput`,
+  `decodeAdaptivePoly_adaptiveKrylovOutput`,
   `decodeAdaptiveStatus_adaptiveKrylovOutput_eq_one_iff`,
   `decodeAdaptiveStatus_adaptiveKrylovOutput_eq_two_iff`,
   `adaptiveKrylovOutput_sol_of_status_eq_one`, `adaptiveKrylovOutput_kernel_of_status_eq_two`:
-  public output-list length, exact `minpolyVec` recovery, and solvability dichotomy for
-  `adaptiveKrylovOutput`.
-* `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.wiedemannStreamCode_exec`,
-  `wiedemannStreamProgram_executesList`, `wiedemannStreamProgram_computesListInTime`:
-  single-projection two-pass `O(n + m)`-space streaming Wiedemann solver from `State.init` in
-  `O((n + 1)(n + m) + (n + 1) log p)` instructions, realizing the square coordinate-recurrence core
-  of [Wiedemann1986], with Berlekamp–Massey recurrence synthesis ([Massey1969];
-  [Berlekamp1968]). Wiedemann's randomized projection-sampling analysis and
-  singular/nonsquare preconditioners are outside the scope of this module.
+  exact `minpolyVec` recovery and solvability dichotomy for `adaptiveKrylovOutput`.
 * `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.adaptiveKrylovCode_exec`,
   `adaptiveKrylovProgram_executesList`, `adaptiveKrylovProgram_computesListInTime`: unconditional
   deterministic coordinate-adaptive Krylov solver from `State.init` computing `minpolyVec` and
   solving every nonsingular system (or certifying a nonzero kernel vector) in `O(n + m)` space and
   `O((d + 1) n (n + m) + (d + 1) log p)` instructions.
-* `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.not_readsWidth_wiedemannStreamProgram`,
-  `isRandFree_wiedemannStreamProgram`, `not_readsWidth_adaptiveKrylovProgram`,
-  `isRandFree_adaptiveKrylovProgram`: width-independence and determinism certificates.
+* `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.not_readsWidth_adaptiveKrylovProgram`,
+  `isRandFree_adaptiveKrylovProgram`, `not_readsWidth_projectedKrylovStepProgram`,
+  `isRandFree_projectedKrylovStepProgram`: width-independence and determinism certificates.
+
+## Intermediate deterministic step (not a Wiedemann headline; #13029)
+
+* `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.projectedKrylovStepOutput_sol_of_status_eq_one`,
+  `projectedKrylovStepOutput_kernel_of_status_eq_two`,
+  `projectedKrylovStepOutput_status_eq_one_of_isKrylovSeparating`,
+  `projectedKrylovStepOutput_status_eq_two_of_isKrylovSeparating`,
+  `projectedKrylovStepCode_exec`, `projectedKrylovStepProgram_executesList`,
+  `projectedKrylovStepProgram_computesListInTime`: deterministic single-projection step (modeled
+  after the scalar-recurrence pass of [Wiedemann1986], not Wiedemann's randomized solver;
+  randomized projection sampling is tracked in #13029) running from `State.init` in
+  `O((n + 1)(n + m) + (n + 1) log p)` instructions and `O(n + m)` scratch space, taking a
+  caller-supplied projection vector `u` and certifying recovery only when `IsKrylovSeparating`
+  holds.
 
 ## References
 
@@ -181,10 +199,10 @@ structure PrimeSparseSystem where
   /-- Primality certificate for `system.modulus`. -/
   modulusPrime : system.modulus.Prime
 
-/-- Bundled single-projection Wiedemann instance: a prime-field sparse linear system together with
-a scalar projection vector `proj : Fin system.dim → ℕ`. -/
-structure WiedemannInstance extends PrimeSparseSystem where
-  /-- Scalar projection vector `u : Fin system.dim → ℕ`. -/
+/-- Bundled input for the deterministic single-projection Krylov step: a prime-field sparse linear
+system paired with a caller-supplied scalar projection vector `proj : Fin system.dim → ℕ`. -/
+structure ProjectedSparseSystem extends PrimeSparseSystem where
+  /-- Caller-supplied scalar projection vector `u : Fin system.dim → ℕ`. -/
   proj : Fin system.dim → ℕ
 
 /-- Decoded mathematical matrix `Matrix (Fin S.dim) (Fin S.dim) (ZMod S.modulus)` of `S`. -/
@@ -449,9 +467,9 @@ theorem annihilatesSeq_of_mul_vec {K : Type*} [Field K] {n : ℕ} (A : Matrix (F
 
 /-- **Universal Existence of a Krylov-Separating Functional.** Over every field `K` (including
 `ZMod 2`) and for every `A` and `b`, there exists a linear functional `u : Fin n → K` such that
-`IsKrylovSeparating A b u`. In particular, the separation precondition in single-projection
-streaming Wiedemann (`wiedemannStreamCode_exec` / `wiedemannStreamProgram_executesList`) is
-universally non-vacuous. -/
+`IsKrylovSeparating A b u`. In particular, the caller-supplied separation precondition of the
+deterministic single-projection step (`projectedKrylovStepCode_exec` /
+`projectedKrylovStepProgram_executesList`) is universally non-vacuous. -/
 theorem exists_isKrylovSeparating {K : Type*} [Field K] {n : ℕ}
     (A : Matrix (Fin n) (Fin n) K) (b : Fin n → K) :
     ∃ u : Fin n → K, IsKrylovSeparating A b u := by
@@ -754,13 +772,6 @@ private theorem bmDisc_sub_shift {s : ℕ → K} {P Q : K[X]} {c : K} {sh L degQ
       rw [Polynomial.coeff_eq_zero_of_natDegree_lt (lt_of_le_of_lt hQ hgt), mul_zero, zero_mul]
     · simp only [hle, ↓reduceIte, zero_mul]
 
-private theorem natDegree_sub_shift_le {P Q : K[X]} {c : K} {sh L degQ : ℕ}
-    (hP : P.natDegree ≤ L) (hQ : Q.natDegree ≤ degQ) (hsh : sh + degQ ≤ L) :
-    (P - C c * X ^ sh * Q).natDegree ≤ L :=
-  (Polynomial.natDegree_sub_le P _).trans <| max_le hP <|
-    Polynomial.natDegree_mul_le.trans <| (Nat.add_le_add_right Polynomial.natDegree_mul_le _).trans
-      (by simp only [Polynomial.natDegree_C, Polynomial.natDegree_X_pow]; omega)
-
 private theorem bmInv_init (s : ℕ → K) : BMInv s 0 (bmInit K) :=
   ⟨⟨by simp [bmInit], by simp [bmInit], fun _ _ hlt => absurd hlt (Nat.not_lt_zero _)⟩,
    one_ne_zero, by simp [bmInit], by simp [bmInit], le_rfl, Or.inl ⟨rfl, rfl, rfl, rfl, rfl⟩,
@@ -812,8 +823,9 @@ private theorem bmInv_step [DecidableEq K] {s : ℕ → K} {N : ℕ} {st : BMSta
         GeneratesPrefix s (N + 1) Lnew C' := fun Lnew hLnew => by
       have hL_le : st.L ≤ Lnew := by omega
       have hsh_le : st.shift + st.degB ≤ Lnew := by omega
-      refine ⟨hC'_c0, natDegree_sub_shift_le (h.gen.deg_le.trans hL_le) h.B_deg hsh_le,
-        fun k hLk hk => ?_⟩
+      have _ := h.gen.deg_le
+      have _ := h.B_deg
+      refine ⟨hC'_c0, by nat_degree, fun k hLk hk => ?_⟩
       rw [bmDisc_sub_shift h.B_deg hsh_le, bmDisc_eq_of_deg_le h.gen.deg_le hL_le]
       rcases h.prev with ⟨hL0, -, hdegB0, hsh0, -⟩ | ⟨hLpos, hshN, hLeq, h2, hgenB, hdiscB⟩
       · omega
@@ -964,11 +976,11 @@ modulo `p`. -/
 @[expose]
 def spmvTime (n m : ℕ) : ℕ := 19 * m + 14 * n + 12
 
-/-- Closed-form upper instruction bound (`O((n + 1)(n + m) + (n + 1) log p)`) for
-single-projection two-pass `O(n + m)`-space streaming Wiedemann (including header decoding and
-output-list packing). -/
+/-- Closed-form upper instruction bound (`O((n + 1)(n + m) + (n + 1) log p)`) for the
+deterministic single-projection two-pass `O(n + m)`-space Krylov step (including header decoding
+and output-list packing). -/
 @[expose]
-def wiedemannStreamTime (n m p : ℕ) : ℕ :=
+def projectedKrylovStepTime (n m p : ℕ) : ℕ :=
   (3 * n + 2) * spmvTime n m + 92 * n ^ 2 + (n + 1) * (18 * Nat.log 2 p + 29) + 120
 
 /-- Closed-form upper instruction bound (`O((d + 1) n (n + m) + (d + 1) log p)`, worst-case
@@ -1093,22 +1105,9 @@ private theorem zmod_val_add_mod_mul {p : ℕ} [Fact p.Prime] (a : ZMod p) (b : 
   have hb : (b % p) = ((b : ZMod p)).val := by rw [ZMod.val_natCast]
   rw [hb]; exact zmod_val_add_mul a (b : ZMod p) c
 
-private theorem fits_mul_of_lt {w p a b : ℕ} (hmod : Fits w (p * p + p + 4))
-    (ha : a < p) (hb : b < p) : Fits w (a * b) :=
-  hmod.of_le ((Nat.mul_le_mul (le_of_lt ha) (le_of_lt hb)).trans (by omega))
-
-private theorem fits_add_mul_of_lt {w p a b c : ℕ} (hmod : Fits w (p * p + p + 4))
-    (ha : a < p) (hb : b < p) (hc : c < p) : Fits w (a + b * c) :=
-  hmod.of_le ((Nat.add_le_add (le_of_lt ha) (Nat.mul_le_mul (le_of_lt hb) (le_of_lt hc))).trans
-    (by omega))
-
-private theorem fits_of_le_p {w p a : ℕ} (hmod : Fits w (p * p + p + 4)) (ha : a ≤ p) :
-    Fits w a :=
-  hmod.of_le (by omega)
-
 private theorem fits_mod_p_basics {w p : ℕ} [Fact p.Prime] (hmod : Fits w (p * p + p + 4)) :
     0 < p ∧ Fits w p ∧ Fits w 1 :=
-  ⟨(Fact.out : p.Prime).pos, hmod.of_le (by nlinarith), hmod.of_le (by nlinarith)⟩
+  ⟨(Fact.out : p.Prime).pos, hmod.of_le (by omega), hmod.of_le (by omega)⟩
 
 private theorem zmod_sub_val_eq_neg_val {p : ℕ} [Fact p.Prime] {a : ZMod p} (ha : a ≠ 0) :
     p - a.val = (-a).val := by
@@ -1123,8 +1122,7 @@ private theorem zmod_sub_val_eq_neg_val {p : ℕ} [Fact p.Prime] {a : ZMod p} (h
 private theorem zmod_neg_fits {w p : ℕ} [Fact p.Prime] {a : ZMod p} (ha : a ≠ 0)
     (hmod : Fits w (p * p + p + 4)) :
     p - a.val = (-a).val ∧ Fits w (p - a.val) ∧ -a ≠ 0 :=
-  ⟨zmod_sub_val_eq_neg_val ha, (fits_of_le_p hmod le_rfl).of_le (Nat.sub_le _ _),
-    neg_ne_zero.mpr ha⟩
+  ⟨zmod_sub_val_eq_neg_val ha, hmod.of_le (by omega), neg_ne_zero.mpr ha⟩
 
 private theorem csr_dbase_layout {w : ℕ} (S : SparseModPSystem)
     {mem : ℕ → ℕ} (hcsr : HoldsCSR S mem)
@@ -1136,8 +1134,9 @@ private theorem csr_dbase_layout {w : ℕ} (S : SparseModPSystem)
     CSR.m S.dim S.rows + CSR.m S.dim S.rows + S.dim + 4 = dbase ∧
     Fits w (S.dim + 3) ∧ Fits w (CSR.m S.dim S.rows + CSR.m S.dim S.rows) ∧
     Fits w (CSR.m S.dim S.rows + CSR.m S.dim S.rows + S.dim) ∧ Fits w dbase := by
-  refine ⟨hmod.of_le (by nlinarith), hmod.of_le (by nlinarith), hmod.of_le (by nlinarith),
-    hmod.of_le (by nlinarith), hcsr.1, by rw [hcsr.2.1 S.dim le_rfl, CSR.offset_n],
+  refine ⟨hmod.of_le (by omega), hmod.of_le (by omega), hmod.of_le (by omega),
+    hmod.of_le (by omega),
+    hcsr.1, by rw [hcsr.2.1 S.dim le_rfl, CSR.offset_n],
     by unfold CSR.dbase; omega, hspace.of_le (by unfold CSR.dbase; omega),
     hspace.of_le (by unfold CSR.dbase; omega), hspace.of_le (by unfold CSR.dbase; omega),
     hspace.of_le (by omega)⟩
@@ -1191,38 +1190,27 @@ private theorem modInvCode_exec {w p : ℕ} [Fact p.Prime] {a : ZMod p} (ha : a 
   have hp2 : 2 ≤ p := hp.two_le
   obtain ⟨hp_pos, hfit_p, hfit_1⟩ := fits_mod_p_basics hmod
   have ha_lt : a.val < p := ZMod.val_lt a
-  have hfit_2 : Fits w 2 := hmod.of_le (by nlinarith)
   have hinv_pow : a ^ (p - 2) = a⁻¹ := eq_inv_of_mul_eq_one_right <| by
     rw [← pow_succ', show p - 2 + 1 = p - 1 by omega]
     exact ZMod.pow_card_sub_one_eq_one ha
   wram_exec [modInvCode, hp_reg]
   let I (y : Data 7) : Prop :=
-    y.regs 1 = p ∧ y.regs 4 = 1 ∧ y.regs 5 = 0 ∧ y.regs 0 < p ∧ y.regs 2 < p ∧ y.regs 3 ≤ p ∧
+    y.regs 0 < p ∧ y.regs 2 < p ∧ y.regs 3 ≤ p ∧
     (y.regs 2 : ZMod p) * (y.regs 0 : ZMod p) ^ (y.regs 3) = a ^ (p - 2) ∧ y.mem = x.mem
   let μ (y : Data 7) : ℕ := if y.regs 3 = 0 then 0 else Nat.log 2 (y.regs 3) + 1
-  refine WP.of_spec (ExecWithin.loop_invariant (T := 7) I μ ?_ ?_) ?_
-  · rintro y ⟨hyp, hy4, hy5, hy0, hy2, hy3, hyinv, hym⟩ hc
-    have hexp_pos : 0 < y.regs 3 := by simpa only [Cond.holds_lt, hy5] using hc
-    have hmul_rb : Fits w (y.regs 2 * y.regs 0) := hmod.of_le (by nlinarith)
-    have hmul_bb : Fits w (y.regs 0 * y.regs 0) := hmod.of_le (by nlinarith)
-    have hmod_rb : Fits w (y.regs 2 * y.regs 0 % p) := hfit_p.of_le (le_of_lt (Nat.mod_lt _ hp_pos))
-    have hmod_bb : Fits w (y.regs 0 * y.regs 0 % p) := hfit_p.of_le (le_of_lt (Nat.mod_lt _ hp_pos))
-    have hband_eq : (y.regs 3 &&& 1) = y.regs 3 % 2 := Nat.and_one_is_mod (y.regs 3)
-    have hband_fit : Fits w (y.regs 3 &&& 1) := by
-      rw [hband_eq]
-      exact hfit_2.of_le (by omega)
-    have hshr_eq : (y.regs 3 >>> 1) = y.regs 3 / 2 := by simp [Nat.shiftRight_eq_div_pow]
-    have hshr_fit : Fits w (y.regs 3 >>> 1) := by
+  wram_loop_invariant I measure μ cost 7 [ha_reg, hp_reg]
+  · exact ⟨ha_lt, by omega, by omega, by simp⟩
+  · rintro v m ⟨hy0, hy2, hy3, hyinv, hym⟩ hc
+    have hband_eq : (v 3 &&& 1) = v 3 % 2 := Nat.and_one_is_mod (v 3)
+    have hshr_eq : (v 3 >>> 1) = v 3 / 2 := by simp [Nat.shiftRight_eq_div_pow]
+    have hdec : (if v 3 >>> 1 = 0 then 0 else Nat.log 2 (v 3 >>> 1) + 1) <
+        (if v 3 = 0 then 0 else Nat.log 2 (v 3) + 1) := by
       rw [hshr_eq]
-      exact hfit_p.of_le (by omega)
-    have hdec : (if y.regs 3 >>> 1 = 0 then 0 else Nat.log 2 (y.regs 3 >>> 1) + 1) <
-        (if y.regs 3 = 0 then 0 else Nat.log 2 (y.regs 3) + 1) := by
-      rw [hshr_eq]
-      simp only [show y.regs 3 ≠ 0 by omega, ↓reduceIte]
-      by_cases hdiv : y.regs 3 / 2 = 0
+      simp only [show v 3 ≠ 0 by omega, ↓reduceIte]
+      by_cases hdiv : v 3 / 2 = 0
       · simp [hdiv]
       · simp only [hdiv, ↓reduceIte]
-        rw [Nat.log_of_one_lt_of_le (by decide : 1 < 2) (show 2 ≤ y.regs 3 by omega)]
+        rw [Nat.log_of_one_lt_of_le (by decide : 1 < 2) (show 2 ≤ v 3 by omega)]
         omega
     have hpow_step : ∀ (r b : ZMod p) (e : ℕ),
         (if e % 2 = 1 then r * b else r) * (b * b) ^ (e / 2) = r * b ^ e := fun r b e => by
@@ -1230,38 +1218,29 @@ private theorem modInvCode_exec {w p : ℕ} [Fact p.Prime] {a : ZMod p} (ha : a 
       split_ifs with hodd
       · rw [mul_assoc, ← pow_succ', show 2 * (e / 2) + 1 = e by omega]
       · rw [show 2 * (e / 2) = e by omega]
-    have hcast_mul : ∀ u v : ℕ, ((u * v % p : ℕ) : ZMod p) = (u : ZMod p) * (v : ZMod p) :=
-      fun u v => by rw [ZMod.natCast_mod, Nat.cast_mul]
-    wram_exec [modInvBody, hyp, hy4]
+    have hcast_mul : ∀ u w : ℕ, ((u * w % p : ℕ) : ZMod p) = (u : ZMod p) * (w : ZMod p) :=
+      fun u w => by rw [ZMod.natCast_mod, Nat.cast_mul]
+    wram_exec [modInvBody, hp_reg] <;>
     · dsimp only [I, μ]
-      wram_simp [hyp, hy4, hy5, hym]
-      refine ⟨⟨Nat.mod_lt _ hp_pos, Nat.mod_lt _ hp_pos, by omega, ?_⟩, hdec⟩
-      rw [hcast_mul, hcast_mul, hshr_eq]
-      have hst := hpow_step (y.regs 2 : ZMod p) (y.regs 0 : ZMod p) (y.regs 3)
-      simp only [show y.regs 3 % 2 = 1 by omega, ↓reduceIte] at hst
-      rw [hst, hyinv]
-    · dsimp only [I, μ]
-      wram_simp [hyp, hy4, hy5, hym]
-      refine ⟨⟨Nat.mod_lt _ hp_pos, hy2, by omega, ?_⟩, hdec⟩
-      rw [hcast_mul, hshr_eq]
-      have hst := hpow_step (y.regs 2 : ZMod p) (y.regs 0 : ZMod p) (y.regs 3)
-      simp only [show y.regs 3 % 2 ≠ 1 by omega, ↓reduceIte] at hst
-      rw [hst, hyinv]
-  · dsimp only [I]
-    wram_simp [ha_reg, hp_reg]
-    exact ⟨ha_lt, by omega, by omega, by simp⟩
-  · rintro y ⟨⟨hyp, -, hy5, -, hy2, -, hyinv, hym⟩, hstop⟩
-    have he0 : y.regs 3 = 0 := by
-      simp only [Cond.holds_lt, hy5] at hstop
-      omega
+      wram_simp [hym]
+      refine ⟨⟨Nat.mod_lt _ hp_pos, ?_, by omega, ?_⟩, hdec⟩
+      · first | exact Nat.mod_lt _ hp_pos | exact hy2
+      · repeat rw [hcast_mul]
+        rw [hshr_eq]
+        have hst := hpow_step (v 2 : ZMod p) (v 0 : ZMod p) (v 3)
+        first
+        | simp only [show v 3 % 2 = 1 by omega, ↓reduceIte] at hst
+        | simp only [show v 3 % 2 ≠ 1 by omega, ↓reduceIte] at hst
+        rw [hst, hyinv]
+  · rintro v m ⟨-, hy2, -, hyinv, hym⟩ hstop
+    have he0 : v 3 = 0 := by omega
     have hμ0 : μ (((((x.set 2 1).set 4 1).set 5 0).set 6 2).set 3 (p - 2)) ≤ Nat.log 2 p + 1 := by
       dsimp only [μ]
       wram_simp
-      split_ifs with h0
+      split_ifs
       · omega
-      · have hle := Nat.log_mono_right (b := 2) (show p - 2 ≤ p by omega)
-        omega
-    refine ⟨by wram_simp; nlinarith, ?_, hyp, hym⟩
+      · exact Nat.add_le_add_right (Nat.log_mono_right (by omega)) 1
+    refine ⟨by omega, ?_, hym⟩
     rw [he0, pow_zero, mul_one, hinv_pow] at hyinv
     rw [← hyinv, ZMod.val_natCast, Nat.mod_eq_of_lt hy2]
 
@@ -1323,71 +1302,48 @@ private theorem spmvOuterBody_exec {w : ℕ} (S : SparseModPSystem) [Fact S.modu
   have hoff_succ := CSR.offset_succ S.dim S.rows hrow_lt
   have hoff_le_m : CSR.offset S.dim S.rows (row + 1) ≤ CSR.m S.dim S.rows :=
     CSR.offset_n S.dim S.rows ▸ CSR.offset_mono S.dim S.rows (by omega)
-  have hfit_offPtr : Fits w (row + 4) := hdbase.of_le (by unfold CSR.dbase; omega)
-  have hfit_outAddr : Fits w (outBase + row) := hout_fit.of_le (by omega)
-  have hfit_row1 : Fits w (row + 1) := hdbase.of_le (by unfold CSR.dbase; omega)
+  unfold CSR.dbase at hdbase
   wram_exec [spmvOuterBody, h4, h7, hoff_next]
   let P (cur : ℕ) (z : Data 14) : Prop :=
-    CSR.offset S.dim S.rows row ≤ cur ∧ cur ≤ CSR.offset S.dim S.rows (row + 1) ∧
-    z.regs 0 = S.dim ∧ z.regs 1 = S.modulus ∧ z.regs 2 = inBase ∧ z.regs 3 = outBase ∧
-    z.regs 4 = 1 ∧ z.regs 5 = S.dim + 4 ∧ z.regs 6 = row ∧ z.regs 7 = row + 4 ∧
-    z.regs 9 = CSR.offset S.dim S.rows (row + 1) ∧
+    CSR.offset S.dim S.rows row ≤ cur ∧
     z.regs 10 = (((S.rows u).take (cur - CSR.offset S.dim S.rows row)).map
       fun e => (e.snd : ZMod S.modulus) * v e.fst).sum.val ∧
     z.mem = y.mem
-  refine WP.of_spec (ExecWithin.loop_count (N := CSR.offset S.dim S.rows (row + 1)) (T := 11)
-    P (fun _ hz => hz.2.2.2.2.2.2.2.2.2.2.1) ?_ ?_ ?_) ?_
-  · rintro z ⟨hcur_lo, hcur_hi, hz0, hz1, hz2, hz3, hz4, hz5, hz6, hz7, hz9, hz10, hzm⟩ hcur_lt
-    set k := z.regs 8 - CSR.offset S.dim S.rows row
+  wram_loop_count P limit (CSR.offset S.dim S.rows (row + 1)) cost 11 [h8]
+  · exact ⟨le_rfl, by simp⟩
+  · intro cur hcur_lt r m hcur_r ⟨hcur_lo, hz10, hzm⟩
+    set k := cur - CSR.offset S.dim S.rows row
     have hk_lt : k < (S.rows u).length := by dsimp only [u]; omega
-    have hcur_eq : CSR.offset S.dim S.rows u.val + k = z.regs 8 := by dsimp only [u]; omega
-    have hltm : z.regs 8 < CSR.m S.dim S.rows := by omega
+    have hcur_eq : CSR.offset S.dim S.rows u.val + k = cur := by dsimp only [u]; omega
+    have hltm : cur < CSR.m S.dim S.rows := by omega
     have htarget := (hycsr.2.2 u k hk_lt).1
     have hweight := (hycsr.2.2 u k hk_lt).2
     rw [hcur_eq] at htarget hweight
-    have haddr_eq1 : z.regs 8 + z.regs 8 + (S.dim + 4) = 2 * z.regs 8 + S.dim + 4 := by omega
-    have haddr_eq2 : 2 * z.regs 8 + S.dim + 4 + 1 = 2 * z.regs 8 + S.dim + 5 := by omega
-    have hfit_2c : Fits w (z.regs 8 + z.regs 8) := hdbase.of_le (by unfold CSR.dbase; omega)
-    have hfit_a1 : Fits w (z.regs 8 + z.regs 8 + (S.dim + 4)) :=
-      hdbase.of_le (by unfold CSR.dbase; omega)
-    have hfit_a2 : Fits w (2 * z.regs 8 + S.dim + 4 + 1) :=
-      hdbase.of_le (by unfold CSR.dbase; omega)
-    have hfit_c1 : Fits w (z.regs 8 + 1) := hdbase.of_le (by unfold CSR.dbase; omega)
+    have haddr_eq1 : cur + cur + (S.dim + 4) = 2 * cur + S.dim + 4 := by omega
+    have haddr_eq2 : 2 * cur + S.dim + 4 + 1 = 2 * cur + S.dim + 5 := by omega
     have hcol_lt : ((S.rows u)[k].fst : ℕ) < S.dim := (S.rows u)[k].fst.isLt
-    have hfit_inCol : Fits w (inBase + ((S.rows u)[k].fst : ℕ)) := hin_fit.of_le (by omega)
     have hv_col : y.mem (inBase + ((S.rows u)[k].fst : ℕ)) = (v (S.rows u)[k].fst).val :=
       hyv (S.rows u)[k].fst
-    have hacc_lt : z.regs 10 < S.modulus := by rw [hz10]; exact ZMod.val_lt _
+    have hacc_lt : r 10 < S.modulus := by rw [hz10]; exact ZMod.val_lt _
     have hw_lt : (S.rows u)[k].snd % S.modulus < S.modulus := Nat.mod_lt _ hp_pos
     have hv_lt : (v (S.rows u)[k].fst).val < S.modulus := ZMod.val_lt _
-    have hfit_prod := fits_mul_of_lt hmod hw_lt hv_lt
-    have hfit_sum := fits_add_mul_of_lt hmod hacc_lt hw_lt hv_lt
-    have hfit_mod : Fits w ((z.regs 10 + ((S.rows u)[k].snd % S.modulus) *
-        (v (S.rows u)[k].fst).val) % S.modulus) :=
-      hfit_p.of_le (Nat.le_of_lt (Nat.mod_lt _ hp_pos))
-    wram_exec [spmvInnerBody, hz1, hz2, hz4, hz5, hzm, haddr_eq1, htarget, haddr_eq2, hweight,
+    wram_exec [spmvInnerBody, h1, h2, h4, h5, hcur_r, hzm, haddr_eq1, htarget, haddr_eq2, hweight,
       hv_col]
-    dsimp only [P]
-    wram_simp [hz0, hz1, hz2, hz3, hz4, hz5, hz6, hz7, hz9, hzm]
-    refine ⟨by omega, by omega, ?_⟩
-    rw [show z.regs 8 + 1 - CSR.offset S.dim S.rows row = k + 1 by omega,
+    wram_simp [hcur_r, hzm]
+    refine ⟨by omega, ?_⟩
+    rw [show cur + 1 - CSR.offset S.dim S.rows row = k + 1 by omega,
       List.take_succ_eq_append_getElem hk_lt, List.map_append, List.map_singleton,
       List.sum_append, List.sum_singleton, hz10]
     exact zmod_val_add_mod_mul _ _ _
-  · wram_simp [h8]
-    omega
-  · dsimp only [P]
-    wram_simp [h0, h1, h2, h3, h4, h5, h6, h8]
-    exact ⟨le_rfl, by omega, by simp⟩
-  · rintro z ⟨⟨-, -, hz0, hz1, hz2, hz3, hz4, hz5, hz6, hz7, -, hz10, hzm⟩, hz8⟩
-    wram_exec [hz3, hz4, hz6]
-    have hz10_eq : z.regs 10 = ((S.toMatrix *ᵥ v) u).val := by
+  · rintro r m hz8 ⟨-, hz10, hzm⟩
+    wram_exec [h3, h4, h6]
+    have hz10_eq : r 10 = ((S.toMatrix *ᵥ v) u).val := by
       rw [hz10, show CSR.offset S.dim S.rows (row + 1) - CSR.offset S.dim S.rows row =
         (S.rows u).length by dsimp only [u]; omega, List.take_length, S.toMatrix_mulVec]
     have hw : Modifies (Block.mk outBase S.dim).footprint y.mem
-        (Function.update y.mem (outBase + row) (z.regs 10)) :=
+        (Function.update y.mem (outBase + row) (r 10)) :=
       Modifies.write_of_owns ⟨by omega, by omega⟩ _
-    wram_simp [hz0, hz1, hz2, hz3, hz4, hz5, hz6, hz7, hz8, hzm]
+    wram_simp [h0, h1, h2, h3, h4, h5, h6, h7, hz8, hzm]
     exact ⟨holdsCSR_frame hycsr (Block.le_of_mem_footprint hdisj_csr) hw,
       holdsVec_frame hyv (hdisj_in.elim Block.disj_left Block.disj_right) hw, hz10_eq,
       fun a ha => by wram_simp [hzm, Function.update_of_ne ha], hw⟩
@@ -1406,10 +1362,8 @@ private theorem spmvCode_exec {w : ℕ} (S : SparseModPSystem) [Fact S.modulus.P
       HoldsVec outBase S.dim S.modulus y.mem (S.toMatrix *ᵥ v) ∧
       Modifies (Block.mk outBase S.dim).footprint x.mem y.mem ∧
       y.regs 0 = S.dim ∧ y.regs 1 = S.modulus ∧ y.regs 2 = inBase ∧ y.regs 3 = outBase := by
-  have hfit_4 : Fits w 4 := hmod.of_le (by nlinarith)
-  have hfit_3 : Fits w 3 := hmod.of_le (by nlinarith)
-  have hfit_1 : Fits w 1 := hmod.of_le (by nlinarith)
-  have hfit_edgeBase : Fits w (S.dim + 4) := hdbase.of_le (by unfold CSR.dbase; omega)
+  have hdb_u := hdbase
+  unfold CSR.dbase at hdb_u
   have hmem3 : x.mem 3 = 0 := by
     simpa [CSR.offset] using hcsr.2.1 0 (Nat.zero_le _)
   wram_exec [spmvCode, hn, hmem3]
@@ -1485,33 +1439,25 @@ private theorem dotProdCode_exec {w n p uBase vBase : ℕ} [Fact p.Prime]
   obtain ⟨hp_pos, hfit_p, hfit_1⟩ := fits_mod_p_basics hmod
   wram_exec [dotProdCode, hn, hu_reg]
   let P (pos : ℕ) (z : Data 9) : Prop :=
-    uBase ≤ pos ∧ pos ≤ uBase + n ∧
-    z.regs 1 = p ∧ z.regs 3 = vBase + (pos - uBase) ∧ z.regs 5 = uBase + n ∧ z.regs 6 = 1 ∧
+    uBase ≤ pos ∧ z.regs 3 = vBase + (pos - uBase) ∧
     z.regs 4 = (∑ i : Fin n, if i.val < pos - uBase then u i * v i else 0).val ∧
     z.mem = x.mem
-  refine WP.of_spec (ExecWithin.loop_count (N := uBase + n) (T := 7) P
-    (fun _ hz => hz.2.2.2.2.1) ?_ ?_ ?_) ?_
-  · rintro z ⟨hlo, hhi, hz1, hz3, hz5, hz6, hz4, hzm⟩ hlt
-    set k := z.regs 2 - uBase
+  wram_loop_count P limit (uBase + n) cost 7 [hu_reg, hv_reg]
+  · exact ⟨le_rfl, by simp⟩
+  · intro pos hlt r m hpos ⟨hlo, hz3, hz4, hzm⟩
+    set k := pos - uBase
     have hk_lt : k < n := by omega
     let ki : Fin n := ⟨k, hk_lt⟩
-    have hpos_eq : uBase + k = z.regs 2 := by omega
-    have hu_val : x.mem (z.regs 2) = (u ki).val := hpos_eq ▸ hu ki
+    have hpos_eq : uBase + k = pos := by omega
+    have hu_val : x.mem pos = (u ki).val := hpos_eq ▸ hu ki
     have hv_val : x.mem (vBase + k) = (v ki).val := hv ki
-    have hacc_lt : z.regs 4 < p := hz4 ▸ ZMod.val_lt _
+    have hacc_lt : r 4 < p := hz4 ▸ ZMod.val_lt _
     have hu_lt : (u ki).val < p := ZMod.val_lt _
     have hv_lt : (v ki).val < p := ZMod.val_lt _
-    have hfit_prod : Fits w ((u ki).val * (v ki).val) := hmod.of_le (by nlinarith)
-    have hfit_sum : Fits w (z.regs 4 + (u ki).val * (v ki).val) := hmod.of_le (by nlinarith)
-    have hfit_mod : Fits w ((z.regs 4 + (u ki).val * (v ki).val) % p) :=
-      hfit_p.of_le (Nat.le_of_lt (Nat.mod_lt _ hp_pos))
-    have hfit_u1 : Fits w (z.regs 2 + 1) := hu_fit.of_le (by omega)
-    have hfit_v1 : Fits w (vBase + k + 1) := hv_fit.of_le (by omega)
-    wram_exec [dotProdBody, hz1, hz3, hz6, hzm, hu_val, hv_val]
-    dsimp only [P]
-    wram_simp [hz1, hz5, hz6, hzm]
-    refine ⟨by omega, by omega, by omega, ?_⟩
-    rw [hz4, zmod_val_add_mul, show z.regs 2 + 1 - uBase = k + 1 by omega]
+    wram_exec [dotProdBody, hp, hpos, hz3, hzm, hu_val, hv_val]
+    wram_simp [hpos, hzm]
+    refine ⟨by omega, by omega, ?_⟩
+    rw [hz4, zmod_val_add_mul, show pos + 1 - uBase = k + 1 by omega]
     congr 1
     have hpt : ∀ i : Fin n, (if i.val < k + 1 then u i * v i else 0) =
         (if i.val < k then u i * v i else 0) + (if i = ki then u i * v i else 0) := fun i => by
@@ -1524,13 +1470,9 @@ private theorem dotProdCode_exec {w n p uBase vBase : ℕ} [Fact p.Prime]
         · have hnot : ¬ i.val < k + 1 := fun hlt' => h2 (Fin.ext (by dsimp only [ki]; omega))
           simp [h1, h2, hnot]
     simp only [hpt, Finset.sum_add_distrib, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
-  · wram_simp [hu_reg]; omega
-  · dsimp only [P]
-    wram_simp [hp, hu_reg, hv_reg]
-    exact ⟨le_rfl, by omega, by simp⟩
-  · rintro z ⟨⟨-, -, -, -, -, -, hz4, hzm⟩, -⟩
-    refine ⟨by wram_simp [hu_reg]; omega, ?_, hzm⟩
-    rw [hz4, Nat.add_sub_cancel_left]
+  · rintro r m - ⟨-, -, hz4, hzm⟩
+    refine ⟨by omega, ?_, hzm⟩
+    rw [hz4]
     congr 1
     exact Finset.sum_congr rfl fun i _ => by simp [i.isLt]
 
@@ -1555,37 +1497,29 @@ private theorem vecCopyCode_exec {w len srcBase dstBase : ℕ}
       Modifies (Block.mk dstBase len).footprint x.mem y.mem := by
   wram_exec [vecCopyCode, hlen, hsrc]
   let P (pos : ℕ) (z : Data 6) : Prop :=
-    srcBase ≤ pos ∧ pos ≤ srcBase + len ∧
-    z.regs 2 = dstBase + (pos - srcBase) ∧ z.regs 3 = srcBase + len ∧ z.regs 4 = 1 ∧
+    srcBase ≤ pos ∧ z.regs 2 = dstBase + (pos - srcBase) ∧
     (∀ i < pos - srcBase, z.mem (dstBase + i) = x.mem (srcBase + i)) ∧
     Modifies (Block.mk dstBase len).footprint x.mem z.mem
-  refine WP.of_spec (ExecWithin.loop_count (N := srcBase + len) (T := 4) P
-    (fun _ hz => hz.2.2.2.1) ?_ ?_ ?_) ?_
-  · rintro z ⟨hlo, hhi, hz2, hz3, hz4, hcopied, hzmod⟩ hlt
-    let k := z.regs 1 - srcBase
+  wram_loop_count P limit (srcBase + len) cost 4 [hsrc, hdst]
+  · exact ⟨le_rfl, Modifies.refl _ _⟩
+  · intro pos hlt r m hpos ⟨hlo, hz2, hcopied, hzmod⟩
+    let k := pos - srcBase
     have hk_lt : k < len := by omega
-    have hsrc_not : z.regs 1 ∉ (Block.mk dstBase len).footprint := Block.notMem_footprint (by omega)
-    have hsrc_val : z.mem (z.regs 1) = x.mem (srcBase + k) := by
-      rw [hzmod _ hsrc_not, show srcBase + k = z.regs 1 by omega]
-    have hfit_s1 : Fits w (z.regs 1 + 1) := hsrc_fit.of_le (by omega)
-    have hfit_d1 : Fits w (dstBase + k + 1) := hdst_fit.of_le (by omega)
-    wram_exec [hz2, hz4, hsrc_val]
-    dsimp only [P]
-    wram_simp [hz3, hz4]
-    refine ⟨by omega, by omega, by omega, fun i hi => ?_,
+    have hsrc_not : pos ∉ (Block.mk dstBase len).footprint := Block.notMem_footprint (by omega)
+    have hsrc_val : m pos = x.mem (srcBase + k) := by
+      rw [hzmod _ hsrc_not, show srcBase + k = pos by omega]
+    wram_exec [hpos, hz2, hsrc_val]
+    wram_simp [hpos]
+    refine ⟨by omega, by omega, fun i hi => ?_,
       Modifies.trans_self hzmod (Modifies.write_of_owns ⟨by omega, by omega⟩ _)⟩
-    dsimp only [Data.write, Data.set]
+    simp only [Data.write_mem, Data.set_mem, Data.havoc_mem]
     by_cases hik : i = k
     · subst hik
       exact Function.update_self _ _ _
     · rw [Function.update_of_ne (by omega)]
       exact hcopied i (by omega)
-  · wram_simp [hsrc]; omega
-  · dsimp only [P]
-    wram_simp [hsrc, hdst]
-    exact ⟨le_rfl, by omega, fun _ h => False.elim h, Modifies.refl _ _⟩
-  · rintro z ⟨⟨-, -, -, -, -, hcopied, hzmod⟩, -⟩
-    refine ⟨by wram_simp [hsrc]; omega, fun i hi => hcopied i (by omega), hzmod⟩
+  · rintro r m - ⟨-, -, hcopied, hzmod⟩
+    refine ⟨by omega, fun i hi => hcopied i (by omega), hzmod⟩
 
 private def vecZeroCode : Code .standard 5 :=
   let rLen : Fin 5 := 0; let rDst : Fin 5 := 1; let rEnd : Fin 5 := 2; let rZero : Fin 5 := 3
@@ -1605,25 +1539,20 @@ private theorem vecZeroCode_exec {w len dstBase : ℕ}
       Modifies (Block.mk dstBase len).footprint x.mem y.mem := by
   wram_exec [vecZeroCode, hlen, hdst]
   let P (pos : ℕ) (z : Data 5) : Prop :=
-    dstBase ≤ pos ∧ pos ≤ dstBase + len ∧ z.regs 2 = dstBase + len ∧ z.regs 3 = 0 ∧ z.regs 4 = 1 ∧
-    (∀ i < pos - dstBase, z.mem (dstBase + i) = 0) ∧
+    dstBase ≤ pos ∧ (∀ i < pos - dstBase, z.mem (dstBase + i) = 0) ∧
     Modifies (Block.mk dstBase len).footprint x.mem z.mem
-  refine WP.of_spec (ExecWithin.loop_count (N := dstBase + len) (T := 2) P
-    (fun _ hz => hz.2.2.1) ?_ ?_ ?_) ?_
-  · rintro z ⟨hlo, hhi, hz2, hz3, hz4, hzero, hzmod⟩ hlt
-    have hfit_d1 : Fits w (z.regs 1 + 1) := hdst_fit.of_le (by omega)
-    wram_exec [hz3, hz4]; dsimp only [P]; wram_simp [hz2, hz3, hz4]
-    refine ⟨by omega, by omega, fun i hi => ?_,
+  wram_loop_count P limit (dstBase + len) cost 2 [hdst]
+  · exact ⟨le_rfl, Modifies.refl _ _⟩
+  · intro pos hlt r m hpos ⟨hlo, hzero, hzmod⟩
+    wram_exec [hpos]; wram_simp [hpos]
+    refine ⟨by omega, fun i hi => ?_,
       Modifies.trans_self hzmod (Modifies.write_of_owns ⟨by omega, by omega⟩ _)⟩
-    dsimp only [Data.write, Data.set]
-    by_cases hik : dstBase + i = z.regs 1
+    simp only [Data.write_mem, Data.havoc_mem]
+    by_cases hik : dstBase + i = pos
     · rw [hik]; exact Function.update_self _ _ _
     · rw [Function.update_of_ne hik]; exact hzero i (by omega)
-  · wram_simp [hdst]; omega
-  · dsimp only [P]; wram_simp [hdst]
-    exact ⟨le_rfl, by omega, fun _ h => False.elim h, Modifies.refl _ _⟩
-  · rintro z ⟨⟨-, -, -, -, -, hzero, hzmod⟩, -⟩
-    refine ⟨by wram_simp [hdst]; omega, fun i hi => hzero i (by omega), hzmod⟩
+  · rintro r m - ⟨-, hzero, hzmod⟩
+    refine ⟨by omega, fun i hi => hzero i (by omega), hzmod⟩
 
 private def vecAxpyCode : Code .standard 10 :=
   let rLen : Fin 10 := 0; let rP : Fin 10 := 1; let rScalar : Fin 10 := 2; let rSrc : Fin 10 := 3
@@ -1653,55 +1582,39 @@ private theorem vecAxpyCode_exec {w len p srcBase bBase dstBase : ℕ} [Fact p.P
   obtain ⟨hp_pos, hfit_p, hfit_1⟩ := fits_mod_p_basics hmod
   wram_exec [vecAxpyCode, hlen, hsrc]
   let P (pos : ℕ) (z : Data 10) : Prop :=
-    srcBase ≤ pos ∧ pos ≤ srcBase + len ∧ z.regs 1 = p ∧ z.regs 2 = c.val ∧
-    z.regs 4 = bBase + (pos - srcBase) ∧ z.regs 5 = dstBase + (pos - srcBase) ∧
-    z.regs 6 = srcBase + len ∧ z.regs 7 = 1 ∧
+    srcBase ≤ pos ∧ z.regs 4 = bBase + (pos - srcBase) ∧ z.regs 5 = dstBase + (pos - srcBase) ∧
     (∀ i < pos - srcBase, z.mem (dstBase + i) = (srcVals i + c * bVals i).val) ∧
     Modifies (Block.mk dstBase (pos - srcBase)).footprint x.mem z.mem
-  refine WP.of_spec (ExecWithin.loop_count (N := srcBase + len) (T := 9) P
-    (fun _ hz => hz.2.2.2.2.2.2.1) ?_ ?_ ?_) ?_
-  · rintro z ⟨hlo, hhi, hz1, hz2, hz4, hz5, hz6, hz7, hdone, hzmod⟩ hlt
-    set k := z.regs 3 - srcBase
+  wram_loop_count P limit (srcBase + len) cost 9 [hsrc, hb, hdst]
+  · exact ⟨le_rfl, Modifies.refl _ _⟩
+  · intro pos hlt r m hpos ⟨hlo, hz4, hz5, hdone, hzmod⟩
+    set k := pos - srcBase
     have hk_lt : k < len := by omega
     have hb_not : bBase + k ∉ (Block.mk dstBase k).footprint := Block.notMem_footprint (by omega)
-    have hsrc_not : z.regs 3 ∉ (Block.mk dstBase k).footprint := by
+    have hsrc_not : pos ∉ (Block.mk dstBase k).footprint := by
       rw [Block.mem_footprint]
       dsimp only [Block.Owns]
       rcases hdisj_src with rfl | h1 | h2 <;> omega
-    have hb_val : z.mem (bBase + k) = (bVals k).val := by rw [hzmod _ hb_not, hb_mem k hk_lt]
-    have hsrc_val : z.mem (z.regs 3) = (srcVals k).val := by
-      rw [hzmod _ hsrc_not, show z.regs 3 = srcBase + k by omega, hsrc_mem k hk_lt]
+    have hb_val : m (bBase + k) = (bVals k).val := by rw [hzmod _ hb_not, hb_mem k hk_lt]
+    have hsrc_val : m pos = (srcVals k).val := by
+      rw [hzmod _ hsrc_not, show pos = srcBase + k by omega, hsrc_mem k hk_lt]
     have hsrc_lt : (srcVals k).val < p := ZMod.val_lt _
     have hb_lt : (bVals k).val < p := ZMod.val_lt _
     have hc_lt : c.val < p := ZMod.val_lt _
-    have hfit_prod : Fits w ((bVals k).val * c.val) := hmod.of_le (by nlinarith)
-    have hfit_sum : Fits w ((srcVals k).val + (bVals k).val * c.val) := hmod.of_le (by nlinarith)
-    have hfit_mod : Fits w (((srcVals k).val + (bVals k).val * c.val) % p) :=
-      hfit_p.of_le (Nat.le_of_lt (Nat.mod_lt _ hp_pos))
-    have hfit_s1 : Fits w (z.regs 3 + 1) := hsrc_fit.of_le (by omega)
-    have hfit_b1 : Fits w (bBase + k + 1) := hb_fit.of_le (by omega)
-    have hfit_d1 : Fits w (dstBase + k + 1) := hdst_fit.of_le (by omega)
-    wram_exec [hz1, hz2, hz4, hz5, hz7, hb_val, hsrc_val]
-    dsimp only [P]
-    wram_simp [hz1, hz2, hz6, hz7]
-    refine ⟨by omega, by omega, by omega, by omega, fun i hi => ?_,
+    wram_exec [hp, hc, hpos, hz4, hz5, hb_val, hsrc_val]
+    wram_simp [hpos]
+    refine ⟨by omega, by omega, by omega, fun i hi => ?_,
       Modifies.trans_self (Modifies.of_block_subset le_rfl (by omega) hzmod)
         (Modifies.write_of_owns ⟨by omega, by omega⟩ _)⟩
-    dsimp only [Data.write, Data.set]
+    simp only [Data.write_mem, Data.set_mem, Data.havoc_mem]
     by_cases hik : i = k
     · subst hik
       rw [Function.update_self, Nat.mul_comm (bVals k).val c.val]
       exact zmod_val_add_mul (srcVals k) c (bVals k)
     · rw [Function.update_of_ne (by omega)]
       exact hdone i (by omega)
-  · wram_simp [hsrc]; omega
-  · dsimp only [P]
-    wram_simp [hp, hc, hsrc, hb, hdst]
-    exact ⟨le_rfl, by omega, fun _ h => False.elim h, Modifies.refl _ _⟩
-  · rintro z ⟨⟨-, -, -, -, -, -, -, -, hdone, hzmod⟩, -⟩
-    have hsub : srcBase + len - srcBase = len := Nat.add_sub_cancel_left _ _
-    rw [hsub] at hdone hzmod
-    exact ⟨by wram_simp [hsrc]; omega, hdone, hzmod⟩
+  · rintro r m - ⟨-, -, -, hdone, hzmod⟩
+    exact ⟨by omega, hdone, hzmod⟩
 
 private def vecScaleCode : Code .standard 8 :=
   let rLen : Fin 8 := 0; let rP : Fin 8 := 1; let rScalar : Fin 8 := 2; let rDst : Fin 8 := 3
@@ -1724,49 +1637,37 @@ private theorem vecScaleCode_exec {w len p dstBase : ℕ} [Fact p.Prime]
   obtain ⟨hp_pos, hfit_p, hfit_1⟩ := fits_mod_p_basics hmod
   wram_exec [vecScaleCode, hlen, hdst]
   let P (pos : ℕ) (z : Data 8) : Prop :=
-    dstBase ≤ pos ∧ pos ≤ dstBase + len ∧
-    z.regs 1 = p ∧ z.regs 2 = c.val ∧ z.regs 4 = dstBase + len ∧ z.regs 5 = 1 ∧
+    dstBase ≤ pos ∧
     (∀ i : Fin len, i.val < pos - dstBase → z.mem (dstBase + i.val) = ((c • v) i).val) ∧
     Modifies (Block.mk dstBase (pos - dstBase)).footprint x.mem z.mem
-  refine WP.of_spec (ExecWithin.loop_count (N := dstBase + len) (T := 5) P
-    (fun _ hz => hz.2.2.2.2.1) ?_ ?_ ?_) ?_
-  · rintro z ⟨hlo, hhi, hz1, hz2, hz4, hz5, hdone, hzmod⟩ hlt
-    set k := z.regs 3 - dstBase
+  wram_loop_count P limit (dstBase + len) cost 5 [hdst]
+  · exact ⟨le_rfl, Modifies.refl _ _⟩
+  · intro pos hlt r m hpos ⟨hlo, hdone, hzmod⟩
+    set k := pos - dstBase
     have hk_lt : k < len := by omega
     let ki : Fin len := ⟨k, hk_lt⟩
-    have hnot : z.regs 3 ∉ (Block.mk dstBase k).footprint := Block.notMem_footprint (by omega)
-    have hval : z.mem (z.regs 3) = (v ki).val := by
-      rw [hzmod _ hnot, show z.regs 3 = dstBase + k by omega]
+    have hnot : pos ∉ (Block.mk dstBase k).footprint := Block.notMem_footprint (by omega)
+    have hval : m pos = (v ki).val := by
+      rw [hzmod _ hnot, show pos = dstBase + k by omega]
       exact hv ki
     have hv_lt : (v ki).val < p := ZMod.val_lt _
     have hc_lt : c.val < p := ZMod.val_lt _
-    have hfit_prod : Fits w ((v ki).val * c.val) := hmod.of_le (by nlinarith)
-    have hfit_mod : Fits w (((v ki).val * c.val) % p) :=
-      hfit_p.of_le (Nat.le_of_lt (Nat.mod_lt _ hp_pos))
-    have hfit_d1 : Fits w (z.regs 3 + 1) := hdst_fit.of_le (by omega)
-    wram_exec [hz1, hz2, hz5, hval]
-    dsimp only [P]
-    wram_simp [hz1, hz2, hz4, hz5]
-    refine ⟨by omega, by omega, fun i hi => ?_,
+    wram_exec [hp, hc, hpos, hval]
+    wram_simp [hpos]
+    refine ⟨by omega, fun i hi => ?_,
       Modifies.trans_self (Modifies.of_block_subset le_rfl (by omega) hzmod)
         (Modifies.write_of_owns ⟨by omega, by omega⟩ _)⟩
-    dsimp only [Data.write, Data.set]
+    simp only [Data.write_mem, Data.set_mem, Data.havoc_mem]
     by_cases hik : i = ki
     · subst hik
-      rw [show dstBase + ki.val = z.regs 3 by dsimp only [ki]; omega, Function.update_self,
+      rw [show dstBase + ki.val = pos by dsimp only [ki]; omega, Function.update_self,
         Nat.mul_comm (v ki).val c.val]
       exact zmod_val_mul c (v ki)
     · have hne_val : i.val ≠ k := fun h => hik (Fin.ext h)
       rw [Function.update_of_ne (by omega)]
       exact hdone i (by omega)
-  · wram_simp [hdst]; omega
-  · dsimp only [P]
-    wram_simp [hp, hc, hdst]
-    exact ⟨le_rfl, by omega, fun _ h => False.elim h, Modifies.refl _ _⟩
-  · rintro z ⟨⟨-, -, -, -, -, -, hdone, hzmod⟩, -⟩
-    have hsub : dstBase + len - dstBase = len := Nat.add_sub_cancel_left _ _
-    rw [hsub] at hdone hzmod
-    exact ⟨by wram_simp [hdst]; omega, fun i => hdone i i.isLt, hzmod⟩
+  · rintro r m - ⟨-, hdone, hzmod⟩
+    exact ⟨by omega, fun i => hdone i i.isLt, hzmod⟩
 
 private def vecEqCode : Code .standard 9 :=
   let rN : Fin 9 := 0; let rA : Fin 9 := 1; let rB : Fin 9 := 2; let rRes : Fin 9 := 3
@@ -1789,41 +1690,29 @@ private theorem vecEqCode_exec {w n aBase bBase : ℕ}
       y.regs 3 ≤ 1 ∧ y.mem = x.mem := by
   wram_exec [vecEqCode, hn, ha]
   let P (pos : ℕ) (z : Data 9) : Prop :=
-    aBase ≤ pos ∧ pos ≤ aBase + n ∧
-    z.regs 2 = bBase + (pos - aBase) ∧ z.regs 4 = aBase + n ∧ z.regs 5 = 1 ∧
+    aBase ≤ pos ∧ z.regs 2 = bBase + (pos - aBase) ∧
     (z.regs 3 = 1 ↔ ∀ i < pos - aBase, x.mem (aBase + i) = x.mem (bBase + i)) ∧
     z.regs 3 ≤ 1 ∧ z.mem = x.mem
-  refine WP.of_spec (ExecWithin.loop_count (N := aBase + n) (T := 7) P
-    (fun _ hz => hz.2.2.2.1) ?_ ?_ ?_) ?_
-  · rintro z ⟨hlo, hhi, hz2, hz4, hz5, hres, hle1, hzm⟩ hlt
-    let k := z.regs 1 - aBase
-    have hfit_a1 : Fits w (z.regs 1 + 1) := ha_fit.of_le (by omega)
-    have hfit_b1 : Fits w (bBase + k + 1) := hb_fit.of_le (by omega)
-    wram_exec [hz2, hz5, hzm]
-    · dsimp only [P]
-      wram_simp [hz4, hz5, hzm]
-      refine ⟨by omega, by omega, by omega, ?_, hle1⟩
+  wram_loop_count P limit (aBase + n) cost 7 [ha, hb]
+  · intro pos hlt r m hpos ⟨hlo, hz2, hres, hle1, hzm⟩
+    let k := pos - aBase
+    wram_exec [hpos, hz2, hzm]
+    · wram_simp [hpos, hzm]
+      refine ⟨by omega, by omega, ?_, hle1⟩
       rw [hres]
       constructor
       · intro hall i hi
         by_cases hik : i = k
         · subst hik
-          simpa only [show aBase + k = z.regs 1 by omega] using hc
+          simpa only [show aBase + k = pos by omega] using hc
         · exact hall i (by omega)
       · intro hall i hi
         exact hall i (by omega)
-    · dsimp only [P]
-      wram_simp [hz4, hz5, hzm]
-      refine ⟨by omega, by omega, by omega, False.elim, fun hall => hc ?_⟩
-      simpa only [show aBase + k = z.regs 1 by omega] using hall k (by omega)
-  · wram_simp [ha]; omega
-  · dsimp only [P]
-    wram_simp [ha, hb]
-    exact ⟨le_rfl, by omega, by simp⟩
-  · rintro z ⟨⟨-, -, -, -, -, hres, hle1, hzm⟩, -⟩
-    have hsub : aBase + n - aBase = n := Nat.add_sub_cancel_left _ _
-    rw [hsub] at hres
-    exact ⟨by wram_simp [ha]; omega, hres, hle1, hzm⟩
+    · wram_simp [hpos, hzm]
+      refine ⟨by omega, by omega, False.elim, fun hall => hc ?_⟩
+      simpa only [show aBase + k = pos by omega] using hall k (by omega)
+  · rintro r m - ⟨-, -, hres, hle1, hzm⟩
+    exact ⟨by omega, hres, hle1, hzm⟩
 
 private def findNonzeroCode : Code .standard 8 :=
   let rN : Fin 8 := 0; let rBase : Fin 8 := 1; let rIdx : Fin 8 := 2; let rLim : Fin 8 := 3
@@ -1846,29 +1735,23 @@ private theorem findNonzeroCode_exec {w n aBase : ℕ}
       y.mem = x.mem := by
   wram_exec [findNonzeroCode, hn]
   let I (y : Data 8) : Prop :=
-    y.regs 1 = aBase ∧ y.regs 6 = 0 ∧ y.regs 7 = 1 ∧ y.regs 2 ≤ y.regs 3 ∧ y.regs 3 ≤ n ∧
+    y.regs 2 ≤ y.regs 3 ∧ y.regs 3 ≤ n ∧
     (∀ j < y.regs 2, x.mem (aBase + j) = 0) ∧
     (y.regs 3 < n → y.regs 2 = y.regs 3 ∧ x.mem (aBase + y.regs 2) ≠ 0) ∧
     y.mem = x.mem
-  refine WP.of_spec (ExecWithin.loop_invariant (T := 5) I (fun y => y.regs 3 - y.regs 2) ?_ ?_) ?_
-  · rintro y ⟨hy1, hy6, hy7, hle, hlim, hzeros, hfound, hym⟩ hc
-    have hlt : y.regs 2 < y.regs 3 := (by simpa only [Cond.holds_lt] using hc)
-    have hfit_addr : Fits w (aBase + y.regs 2) := ha_fit.of_le (by omega)
-    have hfit_i1 : Fits w (y.regs 2 + 1) := ha_fit.of_le (by omega)
-    wram_exec [hy1, hy6, hy7, hym]
-    · dsimp only [I]; wram_simp [hy1, hy6, hy7, hym]
+  wram_loop_invariant I measure (fun y => y.regs 3 - y.regs 2) cost 5
+  · rintro r m ⟨hle, hlim, hzeros, hfound, hym⟩ hlt
+    wram_exec [hbase, hym]
+    · wram_simp [hym]
       refine ⟨⟨by omega, hlim, fun j hj => ?_, fun hlim_lt => ?_⟩, by omega⟩
-      · by_cases hj2 : j = y.regs 2
+      · by_cases hj2 : j = r 2
         · subst hj2; exact hc
         · exact hzeros j (by omega)
       · exact absurd (hfound hlim_lt).1 (by omega)
-    · dsimp only [I]; wram_simp [hy1, hy6, hy7, hym]
+    · wram_simp [hym]
       exact ⟨⟨le_rfl, by omega, hzeros, fun _ => hc⟩, by omega⟩
-  · dsimp only [I]; wram_simp [hbase]
-    exact ⟨Nat.zero_le _, le_rfl, fun _ h => False.elim h, fun hlt => False.elim hlt⟩
-  · rintro y ⟨⟨-, -, -, hle, hlim, hzeros, hfound, hym⟩, hstop⟩
-    have heq : y.regs 2 = y.regs 3 := (by simp only [Cond.holds_lt] at hstop; omega)
-    refine ⟨by wram_simp; omega, by omega, hzeros, fun hlt => (hfound (by omega)).2, hym⟩
+  · rintro r m ⟨hle, hlim, hzeros, hfound, hym⟩ hstop
+    refine ⟨by omega, by omega, hzeros, fun hlt => (hfound (by omega)).2, hym⟩
 
 /-! ### 5. Monic Polynomial Multiplication `F ← F * revPoly r C` -/
 
@@ -1940,32 +1823,24 @@ private theorem polyMulOuterBody_exec {w p dF r j fBase cBase tBase : ℕ} [Fact
         ((G + Polynomial.C (C.coeff (r - j)) * X ^ j * F).coeff k).val) ∧
       Modifies (Block.mk tBase (dF + r + 1)).footprint z.mem z'.mem := by
   obtain ⟨hp_pos, hfit_p, _⟩ := fits_mod_p_basics hmod
-  have hfit_rj : Fits w (r - j) := hc_fit.of_le (by omega)
-  have hfit_crj : Fits w (cBase + (r - j)) := hc_fit.of_le (by omega)
-  have hfit_tj : Fits w (tBase + j) := ht_fit.of_le (by omega)
-  have hfit_j1 : Fits w (j + 1) := hc_fit.of_le (by omega)
   have hc_val : z.mem (cBase + (r - j)) = (C.coeff (r - j)).val := hC.2 (r - j) (by omega)
   wram_exec [polyMulOuterBody, hz2, hz3, hz4, hz5, hz7, hc_val]
   let Pin (pos : ℕ) (u : Data 15) : Prop :=
-    fBase ≤ pos ∧ pos ≤ fBase + dF + 1 ∧
-    u.regs 0 = p ∧ u.regs 1 = dF ∧ u.regs 2 = r ∧ u.regs 3 = fBase ∧ u.regs 4 = cBase ∧
-    u.regs 5 = tBase ∧ u.regs 6 = 1 ∧ u.regs 7 = j ∧
-    u.regs 8 = (C.coeff (r - j)).val ∧ u.regs 10 = tBase + j + (pos - fBase) ∧
-    u.regs 11 = fBase + dF + 1 ∧
+    fBase ≤ pos ∧ u.regs 10 = tBase + j + (pos - fBase) ∧
     (∀ k ≤ dF + r, u.mem (tBase + k) =
       (G.coeff k +
         if j ≤ k ∧ k - j < pos - fBase then C.coeff (r - j) * F.coeff (k - j) else 0).val) ∧
     Modifies (Block.mk tBase (dF + r + 1)).footprint z.mem u.mem
-  refine WP.of_spec (ExecWithin.loop_count (N := fBase + dF + 1) (T := 8) Pin
-    (fun _ hu => hu.2.2.2.2.2.2.2.2.2.2.2.2.1) ?_ ?_ ?_) ?_
-  · rintro u ⟨hlo, hhi, hu0, hu1, hu2, hu3, hu4, hu5, hu6, hu7, hu8, hu10, hu11, hupoly, hum⟩ hult
-    set i := u.regs 9 - fBase
+  wram_loop_count Pin limit (fBase + dF + 1) cost 8 [hz11]
+  · exact ⟨le_rfl, fun k hk => by simpa using hG k hk, Modifies.refl _ _⟩
+  · intro pos hult vr m hpos ⟨hlo, hu10, hupoly, hum⟩
+    set i := pos - fBase
     have hi_le : i ≤ dF := by omega
-    have hf_not : u.regs 9 ∉ (Block.mk tBase (dF + r + 1)).footprint :=
+    have hf_not : pos ∉ (Block.mk tBase (dF + r + 1)).footprint :=
       Block.notMem_footprint (by omega)
-    have hf_val : u.mem (u.regs 9) = (F.coeff i).val := by
-      rw [hum _ hf_not, show u.regs 9 = fBase + i by omega, hF.2 i hi_le]
-    have ht_val : u.mem (tBase + j + i) = (G.coeff (j + i)).val := by
+    have hf_val : m pos = (F.coeff i).val := by
+      rw [hum _ hf_not, show pos = fBase + i by omega, hF.2 i hi_le]
+    have ht_val : m (tBase + j + i) = (G.coeff (j + i)).val := by
       have h1 := hupoly (j + i) (by omega)
       have hnot : ¬ (j ≤ j + i ∧ j + i - j < i) := by omega
       rw [Nat.add_assoc]
@@ -1973,36 +1848,23 @@ private theorem polyMulOuterBody_exec {w p dF r j fBase cBase tBase : ℕ} [Fact
     have hfi_lt : (F.coeff i).val < p := ZMod.val_lt _
     have hcj_lt : (C.coeff (r - j)).val < p := ZMod.val_lt _
     have hti_lt : (G.coeff (j + i)).val < p := ZMod.val_lt _
-    have hfit_prod := fits_mul_of_lt hmod hfi_lt hcj_lt
-    have hfit_sum := fits_add_mul_of_lt hmod hti_lt hfi_lt hcj_lt
-    have hfit_mod : Fits w (((G.coeff (j + i)).val +
-        (F.coeff i).val * (C.coeff (r - j)).val) % p) :=
-      hfit_p.of_le (le_of_lt (Nat.mod_lt _ hp_pos))
-    have hfit_f1 : Fits w (u.regs 9 + 1) := hf_fit.of_le (by omega)
-    have hfit_t1 : Fits w (tBase + j + i + 1) := ht_fit.of_le (by omega)
-    wram_exec [polyMulInnerBody, hu0, hu6, hu8, hu10, hf_val, ht_val]
-    dsimp only [Pin]
-    wram_simp [hu0, hu1, hu2, hu3, hu4, hu5, hu6, hu7, hu8, hu11]
-    refine ⟨by omega, by omega, by omega, fun k hk => ?_,
+    wram_exec [polyMulInnerBody, hz0, hz6, hpos, hu10, hf_val, ht_val]
+    wram_simp [hpos]
+    refine ⟨by omega, by omega, fun k hk => ?_,
       Modifies.trans_self hum (Modifies.write_of_owns ⟨by omega, by omega⟩ _)⟩
-    dsimp only [Data.write, Data.set]
+    simp only [Data.write_mem, Data.set_mem, Data.havoc_mem]
     by_cases hkji : k = j + i
     · subst hkji
       rw [show tBase + (j + i) = tBase + j + i by omega, Function.update_self,
         Nat.mul_comm (F.coeff i).val (C.coeff (r - j)).val, zmod_val_add_mul]
       simp only [Nat.le_add_right, Nat.add_sub_cancel_left, true_and,
-        show i < u.regs 9 + 1 - fBase by omega, ↓reduceIte]
+        show i < pos + 1 - fBase by omega, ↓reduceIte]
     · rw [Function.update_of_ne (by omega)]
-      simpa only [show (j ≤ k ∧ k - j < u.regs 9 + 1 - fBase) ↔ (j ≤ k ∧ k - j < i) by omega]
+      simpa only [show (j ≤ k ∧ k - j < pos + 1 - fBase) ↔ (j ≤ k ∧ k - j < i) by omega]
         using hupoly k hk
-  · wram_simp; omega
-  · dsimp only [Pin]
-    wram_simp [hz0, hz1, hz2, hz3, hz4, hz5, hz6, hz7, hz11]
-    exact ⟨le_rfl, by omega, fun k hk => by simpa using hG k hk, Modifies.refl _ _⟩
-  · rintro u ⟨⟨-, -, hu0, hu1, hu2, hu3, hu4, hu5, hu6, hu7, -, -, hu11, hupoly, hum⟩, -⟩
-    wram_exec [hu6, hu7]
-    refine ⟨by wram_simp; omega, ?_⟩
-    wram_simp [hu0, hu1, hu2, hu3, hu4, hu5, hu6, hu11]
+  · rintro vr m - ⟨-, -, hupoly, hum⟩
+    wram_exec [hz6, hz7]
+    wram_simp [hz0, hz1, hz2, hz3, hz4, hz5, hz6, hz11]
     refine ⟨fun k hk => ?_, hum⟩
     have hu_k := hupoly k hk
     rw [show fBase + dF + 1 - fBase = dF + 1 by omega] at hu_k
@@ -2034,13 +1896,8 @@ private theorem polyMulCode_exec {w p dF r fBase cBase tBase : ℕ} [Fact p.Prim
       HoldsPoly fBase (dF + r) p y.mem (F * revPoly r C) ∧
       Modifies ((Block.mk fBase (dF + r + 1)).footprint ∪
         (Block.mk tBase (dF + r + 1)).footprint) x.mem y.mem := by
-  have hfit_1 : Fits w 1 := hmod.of_le (by nlinarith)
-  have hfit_dF1 : Fits w (dF + 1) := hf_fit.of_le (by omega)
+  have hfit_1 : Fits w 1 := hmod.of_le (by omega)
   have hfit_tr : Fits w (tBase + r) := ht_fit.of_le (by omega)
-  have hfit_fd : Fits w (fBase + dF) := hf_fit.of_le (by omega)
-  have hfit_fd1 : Fits w (fBase + dF + 1) := hf_fit.of_le (by omega)
-  have hfit_dr : Fits w (dF + r) := hf_fit.of_le (by omega)
-  have hfit_dr1 : Fits w (dF + r + 1) := hf_fit.of_le (by omega)
   have hdeg_prod : (F * revPoly r C).natDegree ≤ dF + r :=
     Polynomial.natDegree_mul_le.trans <| by
       rw [(revPoly_monic (L := r) hC0).2]
@@ -2073,27 +1930,10 @@ private theorem polyMulCode_exec {w p dF r fBase cBase tBase : ℕ} [Fact p.Prim
       (Modifies.mono (Block.footprint_subset (by omega) (by omega)) hz2m)
   wram_exec *
   let P3 (j : ℕ) (z : Data 15) : Prop :=
-    j ≤ r ∧ z.regs 0 = p ∧ z.regs 1 = dF ∧ z.regs 2 = r ∧ z.regs 3 = fBase ∧ z.regs 4 = cBase ∧
-    z.regs 5 = tBase ∧ z.regs 6 = 1 ∧ z.regs 11 = fBase + dF + 1 ∧
     (∀ k ≤ dF + r, z.mem (tBase + k) = ((targetPoly j).coeff k).val) ∧
     Modifies (Block.mk tBase (dF + r + 1)).footprint x.mem z.mem
-  refine WP.of_spec (ExecWithin.loop_count (N := r) (T := 10 * (dF + 1) + 8) P3
-    (fun _ hz => hz.2.2.2.1) ?_ ?_ ?_) ?_
-  · rintro z ⟨hj_le, hz0, hz1, hz2, hz3, hz4, hz5, hz6, hz11, hpoly, hzm⟩ hj_lt
-    have hFz := holdsPoly_frame hF (hdisj_ft.elim (fun h => Block.disj_left (by omega))
-      (fun h => Block.disj_right (by omega))) hzm
-    have hCz := holdsPoly_frame hC (hdisj_ct.elim (fun h => Block.disj_left (by omega))
-      (fun h => Block.disj_right (by omega))) hzm
-    obtain ⟨z', he', hr0, hr1, hr2, hr3, hr4, hr5, hr6, hr7, hr11, hpoly', hzm'⟩ :=
-      polyMulOuterBody_exec hj_lt hmod hf_fit hc_fit ht_fit hdisj_ft hdisj_ct hFz hCz hpoly
-        hz0 hz1 hz2 hz3 hz4 hz5 hz6 rfl hz11
-    exact ⟨z', he', ⟨by omega, hr0, hr1, hr2, hr3, hr4, hr5, hr6, hr11,
-      fun k hk => by rw [hpoly' k hk, ← htarget_succ], Modifies.trans_self hzm hzm'⟩, hr7⟩
-  · wram_simp
-    omega
-  · dsimp only [P3]
-    wram_simp *
-    refine ⟨Nat.zero_le _, fun k hk => ?_, hz12m⟩
+  wram_loop_count P3 limit r cost (10 * (dF + 1) + 8)
+  · refine ⟨fun k hk => ?_, hz12m⟩
     dsimp only [targetPoly]
     simp only [Finset.range_zero, Finset.sum_empty, add_zero, Polynomial.coeff_mul_X_pow']
     by_cases hkr : r ≤ k
@@ -2103,7 +1943,20 @@ private theorem polyMulCode_exec {w p dF r fBase cBase tBase : ℕ} [Fact p.Prim
       rw [hc, hz1m _ (Block.notMem_footprint (by omega)), hF.2 (k - r) (by omega)]
     · simp only [hkr, ↓reduceIte, ZMod.val_zero]
       rw [hz2m _ (Block.notMem_footprint (by omega)), hzero k (by omega)]
-  · rintro z3 ⟨⟨-, -, h1, h2, h3, -, h5, h6, -, hpoly3, hz3m⟩, -⟩
+  · intro j hj_lt v m hj ⟨hpoly, hzm⟩
+    have hFz := holdsPoly_frame hF (hdisj_ft.elim (fun h => Block.disj_left (by omega))
+      (fun h => Block.disj_right (by omega))) hzm
+    have hCz := holdsPoly_frame hC (hdisj_ct.elim (fun h => Block.disj_left (by omega))
+      (fun h => Block.disj_right (by omega))) hzm
+    wram_call (polyMulOuterBody_exec (dF := dF) hj_lt)
+      [hmod, hf_fit, hc_fit, ht_fit, hdisj_ft, hdisj_ct, hFz, hCz, hpoly,
+        hp, hdF, hr, hf_reg, hc_reg, ht_reg, hj]
+      with z' ⟨-, -, -, -, -, -, -, hr7, -, hpoly', hzm'⟩
+    · wram_simp at hzm'
+      exact ⟨le_rfl, hr7, fun k hk => by rw [hpoly' k hk, ← htarget_succ],
+        Modifies.trans_self hzm hzm'⟩
+    · simpa only [Data.havoc_mem] using hpoly
+  · rintro v m - ⟨hpoly3, hz3m⟩
     wram_exec *
     wram_call (callPM (by decide : 6 ≤ 6) (vecCopyCode_exec (len := dF + r + 1)
       (srcBase := tBase) (dstBase := fBase) hfit_1 (ht_fit.of_le (by omega))
@@ -2115,7 +1968,6 @@ private theorem polyMulCode_exec {w p dF r fBase cBase tBase : ℕ} [Fact p.Prim
         rw [hdone k (by omega), hpoly3 k hk, htarget_full]⟩,
       Modifies.trans_self (Modifies.mono Finset.subset_union_right hz3m)
         (Modifies.mono Finset.subset_union_left hz4m)⟩
-    wram_simp
     have h1' : r * (10 * (dF + 1) + 8 + 2) = 10 * r * (dF + 1) + 10 * r := by ring
     omega
 
@@ -2272,12 +2124,15 @@ private theorem bmStepCost_sum_le {p M : ℕ} [Fact p.Prime] {s : ℕ → ZMod p
           have hpow : b ^ 2 = a ^ 2 + 2 * a * (b - a) + (b - a) ^ 2 := by
             conv_lhs => rw [show b = a + (b - a) by omega]
             ring
-          have hsub : b ^ 2 - a ^ 2 = 2 * a * (b - a) + (b - a) ^ 2 := by omega
-          have hd1 : 1 ≤ b - a := by omega
-          nlinarith
-        have hlog : 9 * Nat.log 2 p + 37 ≤ (b - a) * (9 * Nat.log 2 p + 37) :=
-          Nat.le_mul_of_pos_left _ (by omega)
-        nlinarith
+          have h1 : 2 * a ≤ 2 * a * (b - a) := Nat.le_mul_of_pos_right _ (by omega)
+          have h2 : 1 ≤ (b - a) ^ 2 := Nat.one_le_pow 2 _ (by omega)
+          omega
+        have hlog : 3 * (b - a) + (9 * Nat.log 2 p + 34) ≤ (b - a) * (9 * Nat.log 2 p + 37) := by
+          obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_le (show 1 ≤ b - a by omega)
+          have := Nat.mul_le_mul_left k (show 3 ≤ 9 * Nat.log 2 p + 37 by omega)
+          rw [show b - a = 1 + k by omega, Nat.add_mul, one_mul]
+          omega
+        omega
       · simp only [hjump, ↓reduceIte]
         omega
   have hsum_le : (∑ N ∈ Finset.range (2 * M), bmStepCost s N) ≤
@@ -2294,30 +2149,25 @@ private theorem bmStepCost_sum_le {p M : ℕ} [Fact p.Prime] {s : ℕ → ZMod p
   have hnj_le : (∑ N ∈ Finset.range (2 * M), nonJumpExtra N) ≤ 10 * d * d + 34 * d := by
     rw [← Finset.sum_subset (Finset.range_mono (show 2 * d ≤ 2 * M by omega)) (fun N _ hnot => by
       simp [nonJumpExtra, show ¬ N < 2 * d by simp only [Finset.mem_range] at hnot; omega])]
-    calc (∑ N ∈ Finset.range (2 * d), nonJumpExtra N)
-        ≤ ∑ N ∈ Finset.range (2 * d), (10 * (N / 2) + 22) := Finset.sum_le_sum fun N hN => by
-          have hNlt := Finset.mem_range.mp hN
-          dsimp only [nonJumpExtra]
-          simp only [hNlt, ↓reduceIte]
-          rcases (bmInv_run s N).prev with ⟨-, -, h0, -, -⟩ | ⟨-, -, -, h2, -, -⟩ <;> omega
-      _ = 10 * (d * (d - 1)) + 2 * d * 22 := by
-          rw [Finset.sum_add_distrib, ← Finset.mul_sum, sum_half_range]
-          simp
-      _ ≤ 10 * d * d + 34 * d := by
-          cases d with
-          | zero => simp
-          | succ d' => simp only [Nat.add_sub_cancel]; nlinarith
+    refine (Finset.sum_le_sum fun N hN => show nonJumpExtra N ≤ 10 * (N / 2) + 22 by
+      have hNlt := Finset.mem_range.mp hN
+      dsimp only [nonJumpExtra]
+      simp only [hNlt, ↓reduceIte]
+      rcases (bmInv_run s N).prev with ⟨-, -, h0, -, -⟩ | ⟨-, -, -, h2, -, -⟩ <;> omega).trans ?_
+    rw [Finset.sum_add_distrib, ← Finset.mul_sum, sum_half_range]
+    simp only [Finset.sum_const, Finset.card_range, smul_eq_mul]
+    cases d with
+    | zero => simp
+    | succ d' =>
+      rw [Nat.add_sub_cancel]
+      exact le_of_eq (by ring)
   have htele : ∀ (f : ℕ → ℕ), (∀ N, f N ≤ f (N + 1)) → ∀ K,
       (∑ N ∈ Finset.range K, (f (N + 1) - f N)) = f K - f 0 := fun f hf K => by
     induction K with
     | zero => simp
     | succ K ih =>
       rw [Finset.sum_range_succ, ih]
-      have h0K : f 0 ≤ f K := by
-        clear ih
-        induction K with
-        | zero => exact le_rfl
-        | succ k ihk => exact ihk.trans (hf k)
+      have := monotone_nat_of_le_succ hf (Nat.zero_le K)
       have := hf K
       omega
   have hj_le : (∑ N ∈ Finset.range (2 * M), jumpExtra N) ≤
@@ -2327,19 +2177,11 @@ private theorem bmStepCost_sum_le {p M : ℕ} [Fact p.Prime] {s : ℕ → ZMod p
       htele (fun N => (bmRun s N).L ^ 2) (fun N => Nat.pow_le_pow_left (hL_mono N) 2) (2 * M),
       htele (fun N => (bmRun s N).L) hL_mono (2 * M), hrec.1, show (bmRun s 0).L = 0 from rfl,
       show (0 : ℕ) ^ 2 = 0 from rfl, Nat.sub_zero, Nat.sub_zero, sq, Nat.mul_assoc]
-  have hp_log : 1 ≤ Nat.log 2 p :=
-    Nat.le_log_of_pow_le (by decide : 1 < 2) (by simpa using (Fact.out : p.Prime).two_le)
-  nlinarith
-
-private theorem natDegree_add_C_X_pow_mul_le {p M degB shift : ℕ} [Fact p.Prime]
-    {C B : Polynomial (ZMod p)} {c : ZMod p}
-    (hC : C.natDegree ≤ M) (hB : B.natDegree ≤ degB) (hsh : shift + degB ≤ M) :
-    (C + Polynomial.C c * X ^ shift * B).natDegree ≤ M := by
-  have hq : (Polynomial.C c * X ^ shift * B).natDegree ≤ M :=
-    Polynomial.natDegree_mul_le.trans <|
-      (Nat.add_le_add_right Polynomial.natDegree_mul_le _).trans <| by
-        simp only [Polynomial.natDegree_C, Polynomial.natDegree_X_pow]; omega
-  exact (Polynomial.natDegree_add_le C _).trans (max_le hC hq)
+  have hdd : d * d ≤ d * M := Nat.mul_le_mul_left d hdegM
+  have h10 : 10 * d * d + 3 * d * d = 13 * (d * d) := by ring
+  have hdm : (18 * d + 20) * M + 13 * (d * M) + 4 * M = (31 * d + 24) * M := by ring
+  have hdp : d * (9 * Nat.log 2 p + 37) + 34 * d = d * (9 * Nat.log 2 p + 71) := by ring
+  omega
 
 private theorem bmDiscLoop_exec {w M p N seqBase cBase : ℕ} [Fact p.Prime]
     {s : ℕ → ZMod p} {C : Polynomial (ZMod p)} {L : ℕ}
@@ -2357,60 +2199,39 @@ private theorem bmDiscLoop_exec {w M p N seqBase cBase : ℕ} [Fact p.Prime]
   unfold bmDiscLoop
   refine WP.exists_execWithin ?_
   let P (pos : ℕ) (u : Data 21) : Prop :=
-    cBase + 1 ≤ pos ∧ pos ≤ cBase + L + 1 ∧
-    u.regs 1 = p ∧ u.regs 12 = 1 ∧ u.regs 20 = cBase + L + 1 ∧
-    u.regs 16 = seqBase + N - (pos - (cBase + 1)) ∧
+    cBase + 1 ≤ pos ∧ u.regs 16 = seqBase + N - (pos - (cBase + 1)) ∧
     u.regs 14 = (∑ j ∈ Finset.range (pos - cBase), C.coeff j * s (N - j)).val ∧
-    u.mem = z.mem ∧ (∀ i : Fin 21, i.val < 14 ∨ i = 20 → u.regs i = z.regs i)
-  refine WP.of_spec (ExecWithin.loop_count (N := cBase + L + 1) (T := 7) P
-    (fun _ hu => hu.2.2.2.2.1) ?_ ?_ ?_) ?_
-  · rintro u ⟨hlo, hhi, hu1, hu12, hu20, hu16, hu14, hum, hpres⟩ hlt
-    set j := u.regs 15 - cBase
+    u.mem = z.mem
+  wram_loop_count P limit (cBase + L + 1) cost 7 [h15, h16, h20]
+  · exact ⟨le_rfl, by simp [hC0, h14]⟩
+  · intro pos hlt r m hpos ⟨hlo, hu16, hu14, hum⟩
+    set j := pos - cBase
     have hj_pos : 1 ≤ j := by omega
     have hj_le : j ≤ L := by omega
-    have hptr2_sub : u.regs 16 - 1 = seqBase + (N - j) := by omega
-    have hfit_ptr2 : Fits w (u.regs 16 - 1) := hseq_fit.of_le (by omega)
-    have hfit_ptr1 : Fits w (u.regs 15 + 1) := hc_fit.of_le (by omega)
-    have hc_val : z.mem (u.regs 15) = (C.coeff j).val := by
-      rw [show u.regs 15 = cBase + j by omega]
+    have hptr2_sub : r 16 - 1 = seqBase + (N - j) := by omega
+    have hc_val : z.mem pos = (C.coeff j).val := by
+      rw [show pos = cBase + j by omega]
       exact hC.2 j (by omega)
-    have hs_val : z.mem (u.regs 16 - 1) = (s (N - j)).val := by
+    have hs_val : z.mem (r 16 - 1) = (s (N - j)).val := by
       rw [hptr2_sub]
       exact hseq (N - j) (by omega)
-    have hacc_lt : u.regs 14 < p := hu14 ▸ ZMod.val_lt _
+    have hacc_lt : r 14 < p := hu14 ▸ ZMod.val_lt _
     have hcj_lt : (C.coeff j).val < p := ZMod.val_lt _
     have hsj_lt : (s (N - j)).val < p := ZMod.val_lt _
-    have hfit_prod := fits_mul_of_lt hmod hcj_lt hsj_lt
-    have hfit_sum := fits_add_mul_of_lt hmod hacc_lt hcj_lt hsj_lt
-    have hfit_mod : Fits w ((u.regs 14 + (C.coeff j).val * (s (N - j)).val) % p) :=
-      hfit_p.of_le (Nat.le_of_lt (Nat.mod_lt _ hp_pos))
-    wram_exec [hu1, hu12, hum, hc_val, hs_val]
-    dsimp only [P]
-    wram_simp [hu1, hu12, hu20, hum]
-    refine ⟨by omega, by omega, by omega, ?_, fun i hi => ?_⟩
-    · rw [show u.regs 15 + 1 - cBase = j + 1 by omega, Finset.sum_range_succ, hu14]
-      exact zmod_val_add_mul _ _ _
-    · have hne : ∀ k : Fin 21, 14 ≤ k.val → k.val ≤ 19 → i ≠ k := fun k hk1 hk2 heq => by
-        subst heq
-        rcases hi with hi | rfl <;> omega
-      rw [Data.set_regs_of_ne (hne 15 (by decide) (by decide)),
-        Data.set_regs_of_ne (hne 14 (by decide) (by decide)),
-        Data.set_regs_of_ne (hne 14 (by decide) (by decide)),
-        Data.set_regs_of_ne (hne 18 (by decide) (by decide)),
-        Data.set_regs_of_ne (hne 19 (by decide) (by decide)),
-        Data.set_regs_of_ne (hne 18 (by decide) (by decide)),
-        Data.set_regs_of_ne (hne 16 (by decide) (by decide))]
-      exact hpres i hi
-  · omega
-  · dsimp only [P]
-    rw [h15]
-    refine ⟨le_rfl, by omega, h1, h12, h20, by simp [h16], ?_, rfl, fun _ _ => rfl⟩
-    rw [show cBase + 1 - cBase = 1 by omega]
-    simp [hC0, h14]
-  · rintro u ⟨⟨-, -, -, -, -, -, hu14, hum, hpres⟩, -⟩
-    refine ⟨by rw [h15]; omega, ?_, hum, hpres⟩
-    rw [hu14, show cBase + L + 1 - cBase = L + 1 by omega]
-    rfl
+    wram_exec [h1, h12, hpos, hum, hc_val, hs_val]
+    wram_simp [hpos, hum]
+    refine ⟨by omega, by omega, ?_⟩
+    rw [show pos + 1 - cBase = j + 1 by omega, Finset.sum_range_succ, hu14]
+    exact zmod_val_add_mul _ _ _
+  · rintro r m - ⟨-, -, hu14, hum⟩
+    refine ⟨by omega, ?_, hum, fun i hi => Data.havoc_regs_of_preserves ?_ z r m⟩
+    · rw [hu14, show cBase + L + 1 - cBase = L + 1 by omega]
+      rfl
+    · have hne : 14 ≠ i.val ∧ 15 ≠ i.val ∧ 16 ≠ i.val ∧ 18 ≠ i.val ∧ 19 ≠ i.val := by
+        rcases hi with h | rfl
+        · omega
+        · decide
+      simp [Code.Preserves, Op.dest, Op.bin, Fin.ext_iff, hne]
 
 private theorem bmAxpyCode_exec {w M p cBase bBase degB shift : ℕ} [Fact p.Prime]
     {rScr : Fin 21} (hScr : rScr = 13 ∨ rScr = 14)
@@ -2427,33 +2248,27 @@ private theorem bmAxpyCode_exec {w M p cBase bBase degB shift : ℕ} [Fact p.Pri
       Modifies (Block.mk cBase (M + 1)).footprint z.mem u.mem ∧
       (∀ i : Fin 21, i ≠ rScr → i ≠ 15 → i ≠ 16 → i ≠ 17 → i ≠ 19 → u.regs i = z.regs i) := by
   obtain ⟨hp_pos, hfit_p, _⟩ := fits_mod_p_basics hmod
-  have hfit_bdeg : Fits w (bBase + degB) := hb_fit.of_le (by omega)
-  have hfit_bdeg1 : Fits w (bBase + degB + 1) := hb_fit.of_le (by omega)
-  have hfit_csh : Fits w (cBase + shift) := hc_fit.of_le (by omega)
-  have hC'_deg := natDegree_add_C_X_pow_mul_le (c := negCoef) hC.1 hB_deg hsh_deg
-  have hScr_ne : ∀ k : Fin 21, k = 1 ∨ k = 12 ∨ k = 15 ∨ k = 16 ∨ k = 17 ∨ k = 18 ∨ k = 19 →
-      k ≠ rScr := fun k hk => by
-    rcases hScr with rfl | rfl <;> rcases hk with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
+  have hC'_deg : (C + Polynomial.C negCoef * X ^ shift * B).natDegree ≤ M := by
+    have _ := hC.1
+    nat_degree
   wram_exec [bmAxpyCode, h3, h4, h7, h8, h12]
   let P (pos : ℕ) (v : Data 21) : Prop :=
-    bBase ≤ pos ∧ pos ≤ bBase + degB + 1 ∧
-    v.regs 1 = p ∧ v.regs 12 = 1 ∧ v.regs 18 = negCoef.val ∧
-    v.regs 16 = cBase + shift + (pos - bBase) ∧ v.regs 17 = bBase + degB + 1 ∧
+    bBase ≤ pos ∧ v.regs 16 = cBase + shift + (pos - bBase) ∧
     (∀ j ≤ M, v.mem (cBase + j) =
       (C.coeff j + if shift ≤ j ∧ j - shift < pos - bBase then
         negCoef * B.coeff (j - shift) else 0).val) ∧
-    Modifies (Block.mk cBase (M + 1)).footprint z.mem v.mem ∧
-    (∀ i : Fin 21, i ≠ rScr → i ≠ 15 → i ≠ 16 → i ≠ 17 → i ≠ 19 → v.regs i = z.regs i)
-  refine WP.of_spec (ExecWithin.loop_count (N := bBase + degB + 1) (T := 8) P
-    (fun _ hv => hv.2.2.2.2.2.2.1) ?_ ?_ ?_) ?_
-  · rintro v ⟨hlo, hhi, hv1, hv12, hv18, hv16, hv17, hCv, hvm, hpres⟩ hlt
-    set k := v.regs 15 - bBase
+    Modifies (Block.mk cBase (M + 1)).footprint z.mem v.mem
+  wram_loop_count P limit (bBase + degB + 1) cost 8
+  · rcases hScr with rfl | rfl <;> decide
+  · exact ⟨le_rfl, fun j hj => by simpa using hC.2 j hj, Modifies.refl _ _⟩
+  · intro pos hlt r m hpos ⟨hlo, hv16, hCv, hvm⟩
+    set k := pos - bBase
     have hk_le : k ≤ degB := by omega
-    have hb_not := Block.notMem_footprint (a := v.regs 15) (b := cBase) (l := M + 1) (by omega)
-    have hbv : v.mem (v.regs 15) = (B.coeff k).val := by
-      rw [hvm _ hb_not, show v.regs 15 = bBase + k by omega]
+    have hb_not := Block.notMem_footprint (a := pos) (b := cBase) (l := M + 1) (by omega)
+    have hbv : m pos = (B.coeff k).val := by
+      rw [hvm _ hb_not, show pos = bBase + k by omega]
       exact hB.2 k hk_le
-    have hcv : v.mem (cBase + shift + k) = (C.coeff (shift + k)).val := by
+    have hcv : m (cBase + shift + k) = (C.coeff (shift + k)).val := by
       have h1 := hCv (shift + k) (by omega)
       have hnot : ¬ (shift ≤ shift + k ∧ shift + k - shift < k) := by omega
       rw [Nat.add_assoc]
@@ -2461,60 +2276,40 @@ private theorem bmAxpyCode_exec {w M p cBase bBase degB shift : ℕ} [Fact p.Pri
     have hb_lt : (B.coeff k).val < p := ZMod.val_lt _
     have hc_lt : (C.coeff (shift + k)).val < p := ZMod.val_lt _
     have hnc_lt : negCoef.val < p := ZMod.val_lt _
-    have hfit_p1 := fits_mul_of_lt hmod hb_lt hnc_lt
-    have hfit_s1 := fits_add_mul_of_lt hmod hc_lt hb_lt hnc_lt
-    have hfit_m1 : Fits w (((C.coeff (shift + k)).val + (B.coeff k).val * negCoef.val) % p) :=
-      hfit_p.of_le (Nat.le_of_lt (Nat.mod_lt _ hp_pos))
-    have hfit_b1 : Fits w (v.regs 15 + 1) := hb_fit.of_le (by omega)
-    have hfit_c1 : Fits w (cBase + shift + k + 1) := hc_fit.of_le (by omega)
-    wram_exec [hv1, hv12, hv16, hv18, hbv, hcv, hScr_ne 1 (by simp), hScr_ne 12 (by simp),
-      hScr_ne 15 (by simp), hScr_ne 16 (by simp), hScr_ne 17 (by simp), hScr_ne 18 (by simp),
-      hScr_ne 19 (by simp)]
-    dsimp only [P]
-    wram_simp [hv1, hv12, hv17, hv18, hScr_ne 1 (by simp), hScr_ne 12 (by simp),
-      hScr_ne 15 (by simp), hScr_ne 16 (by simp), hScr_ne 17 (by simp), hScr_ne 18 (by simp),
-      hScr_ne 19 (by simp)]
-    have hw_c : Modifies (Block.mk cBase (M + 1)).footprint v.mem
-        (Function.update v.mem (cBase + shift + k)
-          (((C.coeff (shift + k)).val + (B.coeff k).val * negCoef.val) % p)) :=
-      Modifies.write_of_owns ⟨by omega, by omega⟩ _
-    refine ⟨by omega, by omega, by omega, fun j hj => ?_, Modifies.trans_self hvm hw_c,
-      fun i hiS hi15 hi16 hi17 hi19 => ?_⟩
-    · dsimp only [Data.write, Data.set]
+    rcases hScr with rfl | rfl <;> (
+      wram_exec [h1, h12, h18, hpos, hv16, hbv, hcv]
+      wram_simp [hpos, hv16]
+      refine ⟨by omega, by omega, fun j hj => ?_,
+        Modifies.trans_self hvm (Modifies.write_of_owns ⟨by omega, by omega⟩ _)⟩
+      simp only [Data.write_mem, Data.set_mem, Data.havoc_mem]
       by_cases hjeq : j = shift + k
       · subst hjeq
         rw [show cBase + (shift + k) = cBase + shift + k by omega, Function.update_self,
           Nat.mul_comm (B.coeff k).val negCoef.val, zmod_val_add_mul]
         simp only [Nat.le_add_right, Nat.add_sub_cancel_left, true_and,
-          show k < v.regs 15 + 1 - bBase by omega, ↓reduceIte]
+          show k < pos + 1 - bBase by omega, ↓reduceIte]
       · rw [Function.update_of_ne (by omega)]
-        simpa only [show (shift ≤ j ∧ j - shift < v.regs 15 + 1 - bBase) ↔
-          (shift ≤ j ∧ j - shift < k) by omega] using hCv j hj
-    · rw [Data.set_regs_of_ne hi16, Data.set_regs_of_ne hi15, Data.write_regs_apply,
-        Data.set_regs_of_ne hiS, Data.set_regs_of_ne hiS, Data.set_regs_of_ne hiS,
-        Data.set_regs_of_ne hi19, Data.set_regs_of_ne hi19]
-      exact hpres i hiS hi15 hi16 hi17 hi19
-  · wram_simp; omega
-  · dsimp only [P]
-    wram_simp [h1, h12, h18]
-    refine ⟨le_rfl, by omega, fun j hj => by simpa using hC.2 j hj, Modifies.refl _ _,
-      fun i _ hi15 hi16 hi17 _ => ?_⟩
-    rw [Data.set_regs_of_ne hi16, Data.set_regs_of_ne hi17, Data.set_regs_of_ne hi17,
-      Data.set_regs_of_ne hi15]
-  · rintro v1 ⟨⟨-, -, -, -, -, -, -, hCv, hv1m, hpres⟩, -⟩
-    refine ⟨by wram_simp; omega, ⟨hC'_deg, fun j hj => ?_⟩, hv1m, hpres⟩
-    have hCj := hCv j hj
-    rw [show bBase + degB + 1 - bBase = degB + 1 by omega] at hCj
-    rw [hCj]
-    congr 1
-    simp only [Polynomial.coeff_add, mul_assoc, Polynomial.coeff_C_mul, Polynomial.coeff_X_pow_mul']
-    congr 1
-    by_cases h1' : shift ≤ j
-    · by_cases h2' : j - shift < degB + 1
-      · simp [h1', h2']
-      · simp only [h1', h2', and_false, ↓reduceIte]
-        rw [Polynomial.coeff_eq_zero_of_natDegree_lt (by omega), mul_zero]
-    · simp [h1']
+        simpa only [show (shift ≤ j ∧ j - shift < pos + 1 - bBase) ↔
+          (shift ≤ j ∧ j - shift < k) by omega] using hCv j hj)
+  · rintro r m - ⟨-, -, hCv, hv1m⟩
+    refine ⟨by omega, ⟨hC'_deg, fun j hj => ?_⟩, hv1m, fun i hiS hi15 hi16 hi17 hi19 => ?_⟩
+    · have hCj := hCv j hj
+      rw [show bBase + degB + 1 - bBase = degB + 1 by omega] at hCj
+      rw [hCj]
+      congr 1
+      simp only [Polynomial.coeff_add, mul_assoc, Polynomial.coeff_C_mul,
+        Polynomial.coeff_X_pow_mul']
+      congr 1
+      by_cases h1' : shift ≤ j
+      · by_cases h2' : j - shift < degB + 1
+        · simp [h1', h2']
+        · simp only [h1', h2', and_false, ↓reduceIte]
+          rw [Polynomial.coeff_eq_zero_of_natDegree_lt (by omega), mul_zero]
+      · simp [h1']
+    · rw [Data.havoc_regs_of_preserves (by
+        simp [Code.Preserves, Op.dest, Op.bin, hi15.symm, hi16.symm, hi19.symm, hiS.symm])]
+      rw [Data.set_regs_of_ne hi16, Data.set_regs_of_ne hi17, Data.set_regs_of_ne hi17,
+        Data.set_regs_of_ne hi15]
 
 private theorem bmUpdateNonJump_exec {w M p cBase bBase degB shift : ℕ} [Fact p.Prime]
     {C B : Polynomial (ZMod p)} {negCoef : ZMod p}
@@ -2549,7 +2344,7 @@ private theorem bmUpdateNonJump_exec {w M p cBase bBase degB shift : ℕ} [Fact 
 private theorem bmUpdateJump_exec {w M p N L degB shift cBase bBase tBase : ℕ} [Fact p.Prime]
     {C B : Polynomial (ZMod p)} {Δ negCoef : ZMod p}
     (hΔ_ne : Δ ≠ 0) (hC_deg : C.natDegree ≤ L) (hB_deg : B.natDegree ≤ degB)
-    (hL_le_M : L ≤ M) (hL_le_N : L ≤ N) (hLnew_le_M : N + 1 - L ≤ M) (hsh_deg : shift + degB ≤ M)
+    (hL_le_M : L ≤ M) (hLnew_le_M : N + 1 - L ≤ M) (hsh_deg : shift + degB ≤ M)
     (hmod : Fits w (p * p + p + 4)) (hseq_fit : Fits w (N + 2))
     (hc_fit : Fits w (cBase + M + 2)) (hb_fit : Fits w (bBase + M + 2))
     (ht_fit : Fits w (tBase + M + 2)) (hdisj_cb : cBase + M + 1 ≤ bBase ∨ bBase + M + 1 ≤ cBase)
@@ -2570,51 +2365,32 @@ private theorem bmUpdateJump_exec {w M p N L degB shift cBase bBase tBase : ℕ}
         (Block.mk tBase (M + 1)).footprint) z.mem u.mem ∧
       (∀ i : Fin 21, i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 10 ∨ i = 11 ∨ i = 12 →
         u.regs i = z.regs i) := by
-  have hfit_1 : Fits w 1 := hmod.of_le (by nlinarith)
-  have hfit_N1 : Fits w (N + 1) := hseq_fit.of_le (by omega)
-  have hfit_Lnew : Fits w (N + 1 - L) := hseq_fit.of_le (by omega)
-  have hfit_cLnew : Fits w (cBase + (N + 1 - L)) := hc_fit.of_le (by omega)
-  have hfit_cLnew1 : Fits w (cBase + (N + 1 - L) + 1) := hc_fit.of_le (by omega)
   wram_exec * [bmUpdateJump]
   let Pcopy (pos : ℕ) (v : Data 21) : Prop :=
-    cBase ≤ pos ∧ pos ≤ cBase + L + 1 ∧ v.regs 16 = tBase + (pos - cBase) ∧
+    cBase ≤ pos ∧ v.regs 16 = tBase + (pos - cBase) ∧
     (∀ k < pos - cBase, v.mem (tBase + k) = (C.coeff k).val) ∧
-    Modifies (Block.mk tBase (M + 1)).footprint z.mem v.mem ∧
-    (∀ i : Fin 21, i ≠ 15 → i ≠ 16 → i ≠ 19 → v.regs i = z.regs i)
-  refine WP.of_spec (ExecWithin.loop_count (N := cBase + L + 1) (T := 4) Pcopy
-    (fun _ hv => (hv.2.2.2.2.2 20 (by decide) (by decide) (by decide)).trans h20) ?_ ?_ ?_) ?_
-  · rintro v ⟨hlo, hhi, hv16, hcop, hvm, hpres⟩ hlt
-    set k := v.regs 15 - cBase
-    have hcv : v.mem (v.regs 15) = (C.coeff k).val := by
-      rw [hvm _ (Block.notMem_footprint (by omega)), show v.regs 15 = cBase + k by omega]
+    Modifies (Block.mk tBase (M + 1)).footprint z.mem v.mem
+  wram_loop_count Pcopy limit (cBase + L + 1) cost 4 [h20]
+  · exact ⟨le_rfl, Modifies.refl _ _⟩
+  · intro pos hlt r m hpos ⟨hlo, hv16, hcop, hvm⟩
+    set k := pos - cBase
+    have hcv : m pos = (C.coeff k).val := by
+      rw [hvm _ (Block.notMem_footprint (by omega)), show pos = cBase + k by omega]
       exact hC.2 k (by omega)
-    have hfit_c1 : Fits w (v.regs 15 + 1) := hc_fit.of_le (by omega)
-    have hfit_t1 : Fits w (tBase + k + 1) := ht_fit.of_le (by omega)
-    wram_exec * [hcv]
-    dsimp only [Pcopy]
-    wram_simp *
-    have hw_t : Modifies (Block.mk tBase (M + 1)).footprint v.mem
-        (Function.update v.mem (tBase + k) (C.coeff k).val) :=
+    wram_exec * [hpos, hv16, hcv]
+    wram_simp * [hpos, hv16]
+    have hw_t : Modifies (Block.mk tBase (M + 1)).footprint m
+        (Function.update m (tBase + k) (C.coeff k).val) :=
       Modifies.write_of_owns ⟨by omega, by omega⟩ _
-    refine ⟨by omega, by omega, by omega, fun i hi => ?_, Modifies.trans_self hvm hw_t,
-      fun i hi15 hi16 hi19 => ?_⟩
-    · dsimp only [Data.write, Data.set]
-      by_cases hik : i = k
-      · subst hik
-        exact Function.update_self _ _ _
-      · rw [Function.update_of_ne (by omega)]
-        exact hcop i (by omega)
-    · rw [Data.set_regs_of_ne hi16, Data.set_regs_of_ne hi15, Data.write_regs_apply,
-        Data.set_regs_of_ne hi19]
-      exact hpres i hi15 hi16 hi19
-  · wram_simp
-    omega
-  · dsimp only [Pcopy]
-    wram_simp
-    refine ⟨le_rfl, by omega, fun _ h => False.elim h, Modifies.refl _ _,
-      fun i hi15 hi16 _ => by rw [Data.set_regs_of_ne hi16, Data.set_regs_of_ne hi15]⟩
-  · rintro v1 ⟨⟨-, -, -, hcop, hv1m, hpres1⟩, -⟩
-    have hT_holds : HoldsPoly tBase L p v1.mem C := ⟨hC_deg, fun k hk => hcop k (by omega)⟩
+    refine ⟨by omega, by omega, fun i hi => ?_, Modifies.trans_self hvm hw_t⟩
+    simp only [Data.write_mem, Data.set_mem, Data.havoc_mem]
+    by_cases hik : i = k
+    · subst hik
+      exact Function.update_self _ _ _
+    · rw [Function.update_of_ne (by omega)]
+      exact hcop i (by omega)
+  · rintro r m - ⟨-, -, hcop, hv1m⟩
+    have hT_holds : HoldsPoly tBase L p m C := ⟨hC_deg, fun k hk => hcop k (by omega)⟩
     have hC1 := holdsPoly_frame hC
       (hdisj_ct.elim (fun h => Block.disj_right (by omega))
         (fun h => Block.disj_left (by omega))) hv1m
@@ -2622,9 +2398,9 @@ private theorem bmUpdateJump_exec {w M p N L degB shift cBase bBase tBase : ℕ}
       (hdisj_bt.elim (fun h => Block.disj_right (by omega))
         (fun h => Block.disj_left (by omega))) hv1m
     wram_exec *
-    wram_call (bmAxpyCode_exec (Or.inl rfl) hB_deg hsh_deg hmod hc_fit hb_fit hdisj_cb hC1 hB1
-      (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
-      (by regs_frame) (by regs_frame)) with v2 ⟨hC2, hv2m, hpres2⟩
+    wram_call (bmAxpyCode_exec (Or.inl rfl) hB_deg hsh_deg hmod hc_fit hb_fit hdisj_cb)
+      [hC1, hB1, h1, h3, h4, h7, h8, h12, h18] with v2 ⟨hC2, hv2m, hpres2⟩
+    wram_simp at hv2m
     wram_exec *
     wram_call (ExecWithin.rename_post bmInvEmbed_injective (modInvCode_exec hΔ_ne hmod _
       (by simp only [Data.comap, bmInvEmbed, Function.comp_apply, Matrix.cons_val_zero]; wram_simp)
@@ -2633,7 +2409,7 @@ private theorem bmUpdateJump_exec {w M p N L degB shift cBase bBase tBase : ℕ}
     simp only [bmInvEmbed, Matrix.cons_val_two, Matrix.cons_val_one, Matrix.head_cons,
       Matrix.tail_cons] at hv3_inv hv3_p hv3_mem
     wram_simp at hv3_mem
-    refine ⟨by wram_simp; rw [show cBase + L + 1 - cBase = L + 1 by omega]; omega,
+    refine ⟨by rw [show cBase + L + 1 - cBase = L + 1 by omega]; omega,
       by regs_frame, by regs_frame, by regs_frame, by regs_frame, by regs_frame, hv3_inv,
       by regs_frame, by regs_frame, hv3_mem.symm ▸ hC2,
       hv3_mem.symm ▸ holdsPoly_frame hT_holds
@@ -2692,8 +2468,6 @@ private theorem bmOuterBody_exec {w M p seqBase cBase bBase tBase N : ℕ} [Fact
       ((Block.mk bBase (M + 1)).footprint ∪ (Block.mk tBase (M + 1)).footprint) :=
     hbt.elim (fun ⟨_, b⟩ => b ▸ Finset.subset_union_right.trans' Finset.subset_union_right)
       (fun ⟨_, b⟩ => b ▸ Finset.subset_union_right.trans' Finset.subset_union_left)
-  have hfit_seqN : Fits w (seqBase + N) := hseq_fit.of_le (by omega)
-  have hfit_c1 : Fits w (cBase + 1) := hc_fit.of_le (by omega)
   have hsN : z.mem (seqBase + N) = (s N).val := hseq_z N hN_lt
   suffices hwp : WP w bmOuterBody z (fun z' t =>
       t + 2 ≤ bmStepCost s N ∧ BMStateInv M seqBase cBase bBase tBase s xmem (N + 1) z') by
@@ -2704,7 +2478,6 @@ private theorem bmOuterBody_exec {w M p seqBase cBase bBase tBase N : ℕ} [Fact
     hseq_z (by regs_frame) (by regs_frame) (by wram_simp) (by wram_simp) (by wram_simp)
     (by regs_frame)) with u1 ⟨hu14, hu1m, hpres1⟩
   set Δ := bmDisc s st.C st.L N
-  have hfit_N1 : Fits w (N + 1) := hseq_fit.of_le (by omega)
   have hfit_sh1 : Fits w (st.shift + 1) := hseq_fit.of_le (by omega)
   by_cases hΔ0 : Δ = 0
   · have h14_zero : u1.regs 14 = 0 := by rw [hu14, hΔ0, ZMod.val_zero]
@@ -2718,11 +2491,9 @@ private theorem bmOuterBody_exec {w M p seqBase cBase bBase tBase N : ℕ} [Fact
     set coef : ZMod p := Δ * st.bPrev⁻¹
     have hcoef_ne : coef ≠ 0 := mul_ne_zero hΔ0 (inv_ne_zero hinv.bPrev_ne)
     obtain ⟨hneg_val, hfit_neg, -⟩ := zmod_neg_fits hcoef_ne hmod
-    have hfit_di := fits_mul_of_lt hmod (ZMod.val_lt Δ) (ZMod.val_lt st.bPrev⁻¹)
-    have hfit_dim : Fits w (Δ.val * st.bPrev⁻¹.val % p) :=
-      hfit_p.of_le (Nat.le_of_lt (Nat.mod_lt _ hp_pos))
+    have _ := ZMod.val_lt Δ
+    have _ := ZMod.val_lt st.bPrev⁻¹
     have hdim_eq : Δ.val * st.bPrev⁻¹.val % p = coef.val := zmod_val_mul Δ st.bPrev⁻¹
-    have hfit_2L : Fits w (st.L + st.L) := hseq_fit.of_le (by omega)
     have hsh_degB_eq : st.shift + st.degB = N + 1 - st.L := by
       have := hinv.shift_pos
       rcases hinv.prev with ⟨_, -, _, _, -⟩ | ⟨-, _, _, _, -, -⟩ <;> omega
@@ -2736,7 +2507,7 @@ private theorem bmOuterBody_exec {w M p seqBase cBase bBase tBase N : ℕ} [Fact
           ↓reduceIte] using hinv'
       wram_exec * [hu14, h14_ne, hdim_eq, hneg_val, show ¬ N < st.L + st.L by omega]
       wram_call (bmUpdateJump_exec (shift := st.shift) (negCoef := -coef) hΔ0 hinv.gen.deg_le
-        hinv.B_deg hstL_le_M hstL_le_N hLnext_le (by omega) hmod (hseq_fit.of_le (by omega))
+        hinv.B_deg hstL_le_M hLnext_le (by omega) hmod (hseq_fit.of_le (by omega))
         hc_fit hbt_fit.1 hbt_fit.2 hbt_disj.1 hbt_disj.2.1 hbt_disj.2.2 (hu1m.symm ▸ hC)
         (hu1m.symm ▸ hB) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
         (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
@@ -2791,9 +2562,6 @@ private theorem berlekampMasseyCode_exec {w M p seqBase cBase bBase tBase : ℕ}
       Modifies ((Block.mk cBase (M + 1)).footprint ∪
         ((Block.mk bBase (M + 1)).footprint ∪ (Block.mk tBase (M + 1)).footprint)) x.mem y.mem := by
   obtain ⟨_, _, hfit_1⟩ := fits_mod_p_basics hmod
-  have hfit_2M : Fits w (2 * M) := hseq_fit.of_le (by omega)
-  have hfit_cM : Fits w (cBase + M) := hc_fit.of_le (by omega)
-  have hfit_cM1 : Fits w (cBase + M + 1) := hc_fit.of_le (by omega)
   have hrec := bmRun_recovers_minpoly hmon hmin hdegM
   let F : Finset ℕ := (Block.mk cBase (M + 1)).footprint ∪
     ((Block.mk bBase (M + 1)).footprint ∪ (Block.mk tBase (M + 1)).footprint)
@@ -2802,34 +2570,22 @@ private theorem berlekampMasseyCode_exec {w M p seqBase cBase bBase tBase : ℕ}
     rcases ha with h1 | h2 | h3 <;> omega
   wram_exec [berlekampMasseyCode, hM, hc_reg]
   let P0 (pos : ℕ) (z : Data 21) : Prop :=
-    cBase ≤ pos ∧ pos ≤ cBase + M + 1 ∧
-    z.regs 0 = M ∧ z.regs 1 = p ∧ z.regs 2 = seqBase ∧ z.regs 3 = cBase ∧
-    z.regs 4 = bBase ∧ z.regs 5 = tBase ∧ z.regs 11 = 2 * M ∧ z.regs 12 = 1 ∧ z.regs 13 = 0 ∧
-    z.regs 17 = cBase + M + 1 ∧
-    (∀ k < pos - cBase, z.mem (cBase + k) = 0) ∧ Modifies F x.mem z.mem
-  refine WP.of_spec (ExecWithin.loop_count (N := cBase + M + 1) (T := 2) P0
-    (fun _ hz => hz.2.2.2.2.2.2.2.2.2.2.2.1) ?_ ?_ ?_) ?_
-  · rintro z ⟨hlo, hhi, h0, h1, h2, h3, h4, h5, h11, h12, h13, h17, hzero, hzm⟩ hlt
-    have hfit_p1 : Fits w (z.regs 15 + 1) := hc_fit.of_le (by omega)
-    wram_exec [h12, h13]
-    dsimp only [P0]
-    wram_simp [h0, h1, h2, h3, h4, h5, h11, h12, h13, h17]
-    refine ⟨by omega, by omega, fun k hk => ?_, Modifies.trans_self hzm
+    cBase ≤ pos ∧ (∀ k < pos - cBase, z.mem (cBase + k) = 0) ∧ Modifies F x.mem z.mem
+  wram_loop_count P0 limit (cBase + M + 1) cost 2 [hc_reg]
+  · exact ⟨le_rfl, Modifies.refl _ _⟩
+  · intro pos hlt r m hpos ⟨hlo, hzero, hzm⟩
+    wram_exec [hpos]
+    wram_simp [hpos]
+    refine ⟨by omega, fun k hk => ?_, Modifies.trans_self hzm
       (Modifies.mono Finset.subset_union_left (Modifies.write_of_owns ⟨by omega, by omega⟩ _))⟩
-    dsimp only [Data.write, Data.set]
-    by_cases hkeq : cBase + k = z.regs 15
+    simp only [Data.write_mem, Data.havoc_mem]
+    by_cases hkeq : cBase + k = pos
     · rw [hkeq]
       exact Function.update_self _ _ _
     · rw [Function.update_of_ne hkeq]
       exact hzero k (by omega)
-  · wram_simp [hc_reg]
-    omega
-  · dsimp only [P0]
-    wram_simp [hM, hp, hseq_reg, hc_reg, hb_reg, ht_reg]
-    exact ⟨le_rfl, by omega, by omega, fun _ h => False.elim h, Modifies.refl _ _⟩
-  · rintro z0 ⟨⟨-, -, h0, h1, h2, h3, h4, h5, h11, h12, h13, -, hzero0, hz0m⟩, -⟩
-    have hfit_c1 : Fits w (cBase + 1) := hc_fit.of_le (by omega)
-    wram_exec [h3, h4, h12]
+  · rintro r m - ⟨-, hzero0, hz0m⟩
+    wram_exec [hc_reg, hb_reg]
     let μ (N : ℕ) : ℕ := ∑ k ∈ Finset.Ico N (2 * M), bmStepCost s k
     refine WP.of_loop_potential_state (BMStateInv M seqBase cBase bBase tBase s x.mem) μ ?_
       (s := 0) ?_ ?_
@@ -2845,13 +2601,13 @@ private theorem berlekampMasseyCode_exec {w M p seqBase cBase bBase tBase : ℕ}
       omega
     · dsimp only [BMStateInv]
       have h1val : (1 : ZMod p).val = 1 := ZMod.val_one p
-      have hmod0 : Modifies F x.mem (Function.update (Function.update z0.mem cBase 1) bBase 1) :=
+      have hmod0 : Modifies F x.mem (Function.update (Function.update m cBase 1) bBase 1) :=
         Modifies.trans_self (Modifies.trans_self hz0m (Modifies.mono Finset.subset_union_left
           (Modifies.write_of_owns ⟨by omega, by omega⟩ _)))
           (Modifies.mono (Finset.subset_union_right.trans' Finset.subset_union_left)
             (Modifies.write_of_owns ⟨by omega, by omega⟩ _))
       wram_simp * [bmRun, bmInit, inv_one, h1val]
-      refine ⟨Nat.zero_le _, Or.inl trivial, ⟨by simp, fun j hj => ?_⟩,
+      refine ⟨Nat.zero_le _, Or.inl trivial, by omega, ⟨by simp, fun j hj => ?_⟩,
         ⟨by simp, fun j hj => by
           obtain rfl : j = 0 := Nat.eq_zero_of_le_zero hj
           simp [h1val]⟩, hmod0⟩
@@ -2874,7 +2630,6 @@ private theorem berlekampMasseyCode_exec {w M p seqBase cBase bBase tBase : ℕ}
       refine ⟨?_, h6.trans hrec.1,
         ⟨hC_eq ▸ hrec.1 ▸ (bmInv_run s (2 * M)).gen.deg_le,
          fun j hj => hC_eq ▸ hC.2 j (hj.trans hdegM)⟩, hym⟩
-      wram_simp [h3]
       dsimp only [μ]
       rw [Nat.Ico_zero_eq_range]
       omega
@@ -2891,7 +2646,7 @@ abbrev rDeg : Fin 32 := 1
 
 private abbrev rMod : Fin 32 := 2
 
-/-- Output-list base address register returned by `wiedemannStreamProgram` and
+/-- Output-list base address register returned by `projectedKrylovStepProgram` and
 `adaptiveKrylovProgram` under the `Cslib.WordRAM.ExecutesList` convention. -/
 abbrev rOut : Fin 32 := 3
 
@@ -2914,7 +2669,7 @@ def encodeAdaptiveInput (S : SparseModPSystem) : List ℕ :=
 /-- Contiguous CSR + RHS + projection word-list encoding of `(S, u)` for `State.init` / `Data.init`:
 `encodeAdaptiveInput S ++ [u_0, …, u_{n-1}]`. -/
 @[expose]
-def encodeWiedemannInput (S : SparseModPSystem) (u : Fin S.dim → ℕ) : List ℕ :=
+def encodeProjectedKrylovInput (S : SparseModPSystem) (u : Fin S.dim → ℕ) : List ℕ :=
   encodeAdaptiveInput S ++ (List.finRange S.dim).map u
 
 private theorem encodeAdaptiveInput_eq_append (S : SparseModPSystem) :
@@ -2937,17 +2692,17 @@ theorem encodeAdaptiveInput_length (S : SparseModPSystem) :
   rw [encodeAdaptiveInput_eq_append, List.length_append, length_csrPrefix, List.length_map,
     List.length_finRange]; omega
 
-/-- `encodeWiedemannInput S u` has length `3 * S.dim + 2 * CSR.m S.dim S.rows + 3`. -/
-theorem encodeWiedemannInput_length (S : SparseModPSystem) (u : Fin S.dim → ℕ) :
-    (encodeWiedemannInput S u).length = 3 * S.dim + 2 * CSR.m S.dim S.rows + 3 := by
-  rw [encodeWiedemannInput, List.length_append, encodeAdaptiveInput_length, List.length_map,
+/-- `encodeProjectedKrylovInput S u` has length `3 * S.dim + 2 * CSR.m S.dim S.rows + 3`. -/
+theorem encodeProjectedKrylovInput_length (S : SparseModPSystem) (u : Fin S.dim → ℕ) :
+    (encodeProjectedKrylovInput S u).length = 3 * S.dim + 2 * CSR.m S.dim S.rows + 3 := by
+  rw [encodeProjectedKrylovInput, List.length_append, encodeAdaptiveInput_length, List.length_map,
     List.length_finRange]; omega
 
 private theorem mem_encodeAdaptiveInput_fits {w : ℕ} (S : SparseModPSystem) (hcan : S.IsCanonical)
     (hmod : Fits w (S.modulus * S.modulus + S.modulus + 4))
     (hspace : Fits w (CSR.dbase S.dim S.rows + 10 * S.dim + 24)) :
     ∀ x ∈ encodeAdaptiveInput S, Fits w x := by
-  have hfit_p : Fits w S.modulus := fits_of_le_p hmod le_rfl
+  have hfit_p : Fits w S.modulus := hmod.of_le (by omega)
   intro x hx; rw [encodeAdaptiveInput_eq_append, List.mem_append] at hx
   rcases hx with hx | hx
   · simp only [csrPrefix, List.mem_cons, List.mem_append, List.mem_map, List.mem_range,
@@ -2974,20 +2729,25 @@ theorem inputFits_encodeAdaptiveInput {w : ℕ} (S : SparseModPSystem) (hcan : S
   ⟨by rw [encodeAdaptiveInput_length]; exact hspace.of_le (by unfold CSR.dbase; omega),
    mem_encodeAdaptiveInput_fits S hcan hmod (hspace.of_le (by omega))⟩
 
-/-- `encodeWiedemannInput S u` fits in word width `w` whenever `S.IsCanonical`, `u` has canonical
-entries `< S.modulus`, and the standard modulus and scratch-space word-width bounds hold. -/
-theorem inputFits_encodeWiedemannInput {w : ℕ} (S : SparseModPSystem) (u : Fin S.dim → ℕ)
+/-- `encodeProjectedKrylovInput S u` fits in word width `w` whenever `S.IsCanonical`, `u` has
+canonical entries `< S.modulus`, and the standard modulus and scratch-space word-width bounds
+hold. -/
+theorem inputFits_encodeProjectedKrylovInput {w : ℕ} (S : SparseModPSystem) (u : Fin S.dim → ℕ)
     (hcan : S.IsCanonical) (hu_lt : ∀ i : Fin S.dim, u i < S.modulus)
     (hmod : Fits w (S.modulus * S.modulus + S.modulus + 4))
     (hspace : Fits w (CSR.dbase S.dim S.rows + 10 * S.dim + 24)) :
-    InputFits w (encodeWiedemannInput S u) := by
-  refine ⟨by rw [encodeWiedemannInput_length]; exact hspace.of_le (by unfold CSR.dbase; omega),
-    fun x hx => ?_⟩
-  rw [encodeWiedemannInput, List.mem_append] at hx
+    InputFits w (encodeProjectedKrylovInput S u) := by
+  refine ⟨by
+    rw [encodeProjectedKrylovInput_length]
+    exact hspace.of_le (by unfold CSR.dbase; omega), fun x hx => ?_⟩
+  rw [encodeProjectedKrylovInput, List.mem_append] at hx
   rcases hx with hx | hx
   · exact mem_encodeAdaptiveInput_fits S hcan hmod hspace x hx
   · simp only [List.mem_map, List.mem_finRange, true_and] at hx
-    rcases hx with ⟨i, rfl⟩; exact (fits_of_le_p hmod le_rfl).of_le (le_of_lt (hu_lt i))
+    rcases hx with ⟨i, rfl⟩
+    exact hmod.of_le (by
+      have := hu_lt i
+      omega)
 
 private noncomputable def wiedemannStreamVec (S : SparseModPSystem) [Fact S.modulus.Prime]
     (u : Fin S.dim → ℕ) : Fin S.dim → ZMod S.modulus :=
@@ -3006,50 +2766,51 @@ private noncomputable def wiedemannStreamStatus (S : SparseModPSystem) [Fact S.m
   else
     if S.toMatrix *ᵥ x = S.toRhs then 1 else 0
 
-/-- Canonical output word list `[status, x_0, …, x_{n-1}]` returned by `wiedemannStreamProgram`
+/-- Canonical output word list `[status, x_0, …, x_{n-1}]` returned by `projectedKrylovStepProgram`
 under `Cslib.WordRAM.ExecutesList`, with every vector entry `< S.modulus`. -/
-noncomputable def wiedemannStreamOutput (S : SparseModPSystem) [Fact S.modulus.Prime]
+noncomputable def projectedKrylovStepOutput (S : SparseModPSystem) [Fact S.modulus.Prime]
     (u : Fin S.dim → ℕ) : List ℕ :=
   wiedemannStreamStatus S u :: (List.finRange S.dim).map fun i => (wiedemannStreamVec S u i).val
 
-/-- Every vector entry of `wiedemannStreamOutput S u` is a canonical residue `< S.modulus`. -/
-theorem wiedemannStreamOutput_entries_lt (S : SparseModPSystem) [Fact S.modulus.Prime]
+/-- Every vector entry of `projectedKrylovStepOutput S u` is a canonical residue `< S.modulus`. -/
+theorem projectedKrylovStepOutput_entries_lt (S : SparseModPSystem) [Fact S.modulus.Prime]
     (u : Fin S.dim → ℕ) (i : Fin S.dim) :
-    (wiedemannStreamOutput S u)[i.val + 1]'(by simp [wiedemannStreamOutput]) < S.modulus := by
-  simp only [wiedemannStreamOutput, List.getElem_cons_succ, List.getElem_map,
+    (projectedKrylovStepOutput S u)[i.val + 1]'(by simp [projectedKrylovStepOutput]) <
+      S.modulus := by
+  simp only [projectedKrylovStepOutput, List.getElem_cons_succ, List.getElem_map,
     List.getElem_finRange]
   exact ZMod.val_lt _
 
-/-- The output word list `wiedemannStreamOutput S u` has exact length `S.dim + 1`. -/
-theorem wiedemannStreamOutput_length (S : SparseModPSystem) [Fact S.modulus.Prime]
+/-- The output word list `projectedKrylovStepOutput S u` has exact length `S.dim + 1`. -/
+theorem projectedKrylovStepOutput_length (S : SparseModPSystem) [Fact S.modulus.Prime]
     (u : Fin S.dim → ℕ) :
-    (wiedemannStreamOutput S u).length = S.dim + 1 := by
-  simp [wiedemannStreamOutput]
+    (projectedKrylovStepOutput S u).length = S.dim + 1 := by
+  simp [projectedKrylovStepOutput]
 
 /-- Decodes the status word (`1` = verified solution, `2` = verified nonzero kernel witness,
-`0` = separating failure) from a `wiedemannStreamProgram` output list `[status, x_0, …, x_{n-1}]`.
--/
+`0` = separating failure) from a `projectedKrylovStepProgram` output list
+`[status, x_0, …, x_{n-1}]`. -/
 @[expose]
-def decodeWiedemannStatus (ws : List ℕ) : ℕ :=
+def decodeProjectedKrylovStatus (ws : List ℕ) : ℕ :=
   ws.getD 0 0
 
 /-- Decodes the candidate solution or kernel vector `Fin S.dim → ZMod S.modulus` from a
-`wiedemannStreamProgram` output list `[status, x_0, …, x_{n-1}]`. -/
+`projectedKrylovStepProgram` output list `[status, x_0, …, x_{n-1}]`. -/
 @[expose]
-def decodeWiedemannVec (S : SparseModPSystem) (ws : List ℕ) : Fin S.dim → ZMod S.modulus :=
+def decodeProjectedKrylovVec (S : SparseModPSystem) (ws : List ℕ) : Fin S.dim → ZMod S.modulus :=
   fun i => (ws.getD (i.val + 1) 0 : ZMod S.modulus)
 
-private theorem decodeWiedemannStatus_wiedemannStreamOutput (S : SparseModPSystem)
+private theorem decodeProjectedKrylovStatus_projectedKrylovStepOutput (S : SparseModPSystem)
     [Fact S.modulus.Prime] (u : Fin S.dim → ℕ) :
-    decodeWiedemannStatus (wiedemannStreamOutput S u) = wiedemannStreamStatus S u := by
-  simp [decodeWiedemannStatus, wiedemannStreamOutput]
+    decodeProjectedKrylovStatus (projectedKrylovStepOutput S u) = wiedemannStreamStatus S u := by
+  simp [decodeProjectedKrylovStatus, projectedKrylovStepOutput]
 
-private theorem decodeWiedemannVec_wiedemannStreamOutput (S : SparseModPSystem)
+private theorem decodeProjectedKrylovVec_projectedKrylovStepOutput (S : SparseModPSystem)
     [Fact S.modulus.Prime] (u : Fin S.dim → ℕ) :
-    decodeWiedemannVec S (wiedemannStreamOutput S u) = wiedemannStreamVec S u := by
+    decodeProjectedKrylovVec S (projectedKrylovStepOutput S u) = wiedemannStreamVec S u := by
   funext i
   have hi : i.val < (List.finRange S.dim).length := by simp
-  simp only [decodeWiedemannVec, wiedemannStreamOutput, List.getD_eq_getElem?_getD,
+  simp only [decodeProjectedKrylovVec, projectedKrylovStepOutput, List.getD_eq_getElem?_getD,
     List.getElem?_cons_succ, List.getElem?_map, List.getElem?_eq_getElem hi,
     List.getElem_finRange, Option.map_some, Option.getD_some, ZMod.natCast_zmod_val]
   rfl
@@ -3084,47 +2845,47 @@ private theorem aeval_divX_sol {K : Type*} [Field K] {n : ℕ}
   rw [mulVec_smul, hAz, smul_neg, smul_smul, inv_neg, neg_mul, neg_smul, neg_neg,
     inv_mul_cancel₀ hc0, one_smul]
 
-/-- The decoded status word of `wiedemannStreamOutput S u` is one of `0` (separating failure),
+/-- The decoded status word of `projectedKrylovStepOutput S u` is one of `0` (separating failure),
 `1` (verified solution), or `2` (verified nonzero kernel witness). -/
-theorem decodeWiedemannStatus_wiedemannStreamOutput_cases (S : SparseModPSystem)
+theorem decodeProjectedKrylovStatus_projectedKrylovStepOutput_cases (S : SparseModPSystem)
     [Fact S.modulus.Prime] (u : Fin S.dim → ℕ) :
-    decodeWiedemannStatus (wiedemannStreamOutput S u) = 0 ∨
-      decodeWiedemannStatus (wiedemannStreamOutput S u) = 1 ∨
-      decodeWiedemannStatus (wiedemannStreamOutput S u) = 2 := by
-  rw [decodeWiedemannStatus_wiedemannStreamOutput]
+    decodeProjectedKrylovStatus (projectedKrylovStepOutput S u) = 0 ∨
+      decodeProjectedKrylovStatus (projectedKrylovStepOutput S u) = 1 ∨
+      decodeProjectedKrylovStatus (projectedKrylovStepOutput S u) = 2 := by
+  rw [decodeProjectedKrylovStatus_projectedKrylovStepOutput]
   unfold wiedemannStreamStatus; dsimp only; split_ifs <;> simp
 
-/-- Whenever `wiedemannStreamOutput S u` reports status `1`, its decoded vector solves
+/-- Whenever `projectedKrylovStepOutput S u` reports status `1`, its decoded vector solves
 `S.toMatrix *ᵥ x = S.toRhs`. -/
-theorem wiedemannStreamOutput_sol_of_status_eq_one (S : SparseModPSystem)
+theorem projectedKrylovStepOutput_sol_of_status_eq_one (S : SparseModPSystem)
     [Fact S.modulus.Prime] (u : Fin S.dim → ℕ)
-    (h1 : decodeWiedemannStatus (wiedemannStreamOutput S u) = 1) :
-    S.toMatrix *ᵥ decodeWiedemannVec S (wiedemannStreamOutput S u) = S.toRhs := by
-  rw [decodeWiedemannStatus_wiedemannStreamOutput] at h1
-  rw [decodeWiedemannVec_wiedemannStreamOutput]
+    (h1 : decodeProjectedKrylovStatus (projectedKrylovStepOutput S u) = 1) :
+    S.toMatrix *ᵥ decodeProjectedKrylovVec S (projectedKrylovStepOutput S u) = S.toRhs := by
+  rw [decodeProjectedKrylovStatus_projectedKrylovStepOutput] at h1
+  rw [decodeProjectedKrylovVec_projectedKrylovStepOutput]
   unfold wiedemannStreamStatus at h1; dsimp only at h1
   split_ifs at h1 with hc0 hker hsol <;> first | exact hsol | omega
 
-/-- Whenever `wiedemannStreamOutput S u` reports status `2`, its decoded vector is a nonzero
+/-- Whenever `projectedKrylovStepOutput S u` reports status `2`, its decoded vector is a nonzero
 kernel witness of `S.toMatrix`. -/
-theorem wiedemannStreamOutput_kernel_of_status_eq_two (S : SparseModPSystem)
+theorem projectedKrylovStepOutput_kernel_of_status_eq_two (S : SparseModPSystem)
     [Fact S.modulus.Prime] (u : Fin S.dim → ℕ)
-    (h2 : decodeWiedemannStatus (wiedemannStreamOutput S u) = 2) :
-    decodeWiedemannVec S (wiedemannStreamOutput S u) ≠ 0 ∧
-      S.toMatrix *ᵥ decodeWiedemannVec S (wiedemannStreamOutput S u) = 0 := by
-  rw [decodeWiedemannStatus_wiedemannStreamOutput] at h2
-  rw [decodeWiedemannVec_wiedemannStreamOutput]
+    (h2 : decodeProjectedKrylovStatus (projectedKrylovStepOutput S u) = 2) :
+    decodeProjectedKrylovVec S (projectedKrylovStepOutput S u) ≠ 0 ∧
+      S.toMatrix *ᵥ decodeProjectedKrylovVec S (projectedKrylovStepOutput S u) = 0 := by
+  rw [decodeProjectedKrylovStatus_projectedKrylovStepOutput] at h2
+  rw [decodeProjectedKrylovVec_projectedKrylovStepOutput]
   unfold wiedemannStreamStatus at h2; dsimp only at h2
   split_ifs at h2 with hc0 hker hsol <;> first | exact hker | omega
 
 /-- Whenever `S.toMatrix` is invertible and `u` is Krylov-separating for `(S.toMatrix, S.toRhs)`,
-`wiedemannStreamOutput S u` reports status `1`. -/
-theorem wiedemannStreamOutput_status_eq_one_of_isUnit_det (S : SparseModPSystem)
+`projectedKrylovStepOutput S u` reports status `1`. -/
+theorem projectedKrylovStepOutput_status_eq_one_of_isKrylovSeparating (S : SparseModPSystem)
     [Fact S.modulus.Prime] (u : Fin S.dim → ℕ)
     (hdet : IsUnit S.toMatrix.det)
     (hsep : IsKrylovSeparating S.toMatrix S.toRhs (fun i => (u i : ZMod S.modulus))) :
-    decodeWiedemannStatus (wiedemannStreamOutput S u) = 1 := by
-  rw [decodeWiedemannStatus_wiedemannStreamOutput]
+    decodeProjectedKrylovStatus (projectedKrylovStepOutput S u) = 1 := by
+  rw [decodeProjectedKrylovStatus_projectedKrylovStepOutput]
   unfold wiedemannStreamStatus wiedemannStreamVec; dsimp only
   rw [minpolySeq_eq_minpolyVec_of_isKrylovSeparating S u hsep]
   have hc0 : (minpolyVec S.toMatrix S.toRhs).coeff 0 ≠ 0 :=
@@ -3133,13 +2894,14 @@ theorem wiedemannStreamOutput_status_eq_one_of_isUnit_det (S : SparseModPSystem)
   simp only [hc0, ↓reduceIte, hsol]
 
 /-- Whenever `u` is Krylov-separating for `(S.toMatrix, S.toRhs)` and
-`(minpolyVec S.toMatrix S.toRhs).coeff 0 = 0`, `wiedemannStreamOutput S u` reports status `2`. -/
-theorem wiedemannStreamOutput_status_eq_two_of_isKrylovSeparating (S : SparseModPSystem)
+`(minpolyVec S.toMatrix S.toRhs).coeff 0 = 0`, `projectedKrylovStepOutput S u` reports
+status `2`. -/
+theorem projectedKrylovStepOutput_status_eq_two_of_isKrylovSeparating (S : SparseModPSystem)
     [Fact S.modulus.Prime] (u : Fin S.dim → ℕ)
     (hc0 : (minpolyVec S.toMatrix S.toRhs).coeff 0 = 0)
     (hsep : IsKrylovSeparating S.toMatrix S.toRhs (fun i => (u i : ZMod S.modulus))) :
-    decodeWiedemannStatus (wiedemannStreamOutput S u) = 2 := by
-  rw [decodeWiedemannStatus_wiedemannStreamOutput]
+    decodeProjectedKrylovStatus (projectedKrylovStepOutput S u) = 2 := by
+  rw [decodeProjectedKrylovStatus_projectedKrylovStepOutput]
   unfold wiedemannStreamStatus wiedemannStreamVec; dsimp only
   rw [minpolySeq_eq_minpolyVec_of_isKrylovSeparating S u hsep]
   have hker := (krylov_solvable_iff S.toMatrix S.toRhs).2 hc0
@@ -3405,15 +3167,15 @@ private theorem holdsCSR_init_adaptive (S : SparseModPSystem) (hcan : S.IsCanoni
 
 private theorem holdsCSR_init_wiedemann (S : SparseModPSystem) (u : Fin S.dim → ℕ)
     (hcan : S.IsCanonical) :
-    HoldsCSR S (Data.init (encodeWiedemannInput S u) : Data 32).mem := by
-  rw [encodeWiedemannInput, encodeAdaptiveInput_eq_append, List.append_assoc]
+    HoldsCSR S (Data.init (encodeProjectedKrylovInput S u) : Data 32).mem := by
+  rw [encodeProjectedKrylovInput, encodeAdaptiveInput_eq_append, List.append_assoc]
   exact holdsCSR_init_csrPrefix S hcan _
 
 private theorem mem_two_init_adaptive (S : SparseModPSystem) :
     (Data.init (encodeAdaptiveInput S) : Data 32).mem 2 = S.modulus := rfl
 
 private theorem mem_two_init_wiedemann (S : SparseModPSystem) (u : Fin S.dim → ℕ) :
-    (Data.init (encodeWiedemannInput S u) : Data 32).mem 2 = S.modulus := rfl
+    (Data.init (encodeProjectedKrylovInput S u) : Data 32).mem 2 = S.modulus := rfl
 
 private theorem holdsVec_rhs_init_adaptive (S : SparseModPSystem) (hcan : S.IsCanonical) :
     HoldsVec (CSR.dbase S.dim S.rows) S.dim S.modulus
@@ -3431,9 +3193,9 @@ private theorem holdsVec_rhs_init_adaptive (S : SparseModPSystem) (hcan : S.IsCa
 private theorem holdsVec_rhs_init_wiedemann (S : SparseModPSystem) (u : Fin S.dim → ℕ)
     (hcan : S.IsCanonical) :
     HoldsVec (CSR.dbase S.dim S.rows) S.dim S.modulus
-      (Data.init (encodeWiedemannInput S u) : Data 32).mem S.toRhs := by
+      (Data.init (encodeProjectedKrylovInput S u) : Data 32).mem S.toRhs := by
   intro i
-  rw [encodeWiedemannInput,
+  rw [encodeProjectedKrylovInput,
     show CSR.dbase S.dim S.rows + i.val = (S.dim + 2 * CSR.m S.dim S.rows + 3 + i.val) + 1 by
       unfold CSR.dbase; omega,
     Data.init_mem_succ, List.getD_append _ _ _ _ (by rw [encodeAdaptiveInput_length]; omega)]
@@ -3445,9 +3207,10 @@ private theorem holdsVec_rhs_init_wiedemann (S : SparseModPSystem) (u : Fin S.di
 private theorem holdsVec_u_init_wiedemann (S : SparseModPSystem) (u : Fin S.dim → ℕ)
     (hu_lt : ∀ i : Fin S.dim, u i < S.modulus) :
     HoldsVec (CSR.dbase S.dim S.rows + S.dim) S.dim S.modulus
-      (Data.init (encodeWiedemannInput S u) : Data 32).mem (fun i => (u i : ZMod S.modulus)) := by
+      (Data.init (encodeProjectedKrylovInput S u) : Data 32).mem
+      (fun i => (u i : ZMod S.modulus)) := by
   intro i
-  rw [encodeWiedemannInput,
+  rw [encodeProjectedKrylovInput,
     show CSR.dbase S.dim S.rows + S.dim + i.val =
       (2 * S.dim + 2 * CSR.m S.dim S.rows + 3 + i.val) + 1 by unfold CSR.dbase; omega,
     Data.init_mem_succ, List.getD_append_right _ _ _ _ (by rw [encodeAdaptiveInput_length]; omega),
@@ -3701,7 +3464,7 @@ private theorem hornerRevCode_exec {w : ℕ} (S : SparseModPSystem) [Fact S.modu
         (Block.mk tmpBase S.dim).footprint) x.mem y.mem ∧
       y.regs 0 = x.regs 0 ∧ y.regs 1 = x.regs 1 ∧ y.regs 2 = S.modulus ∧
       y.regs 3 = S.dim ∧ y.regs 4 = inBase := by
-  have hfit_1 : Fits w 1 := hmod.of_le (by nlinarith)
+  have hfit_1 : Fits w 1 := hmod.of_le (by omega)
   let F : Finset ℕ := (Block.mk outBase S.dim).footprint ∪ (Block.mk tmpBase S.dim).footprint
   have hF_csr : ∀ a ∈ F, CSR.dbase S.dim S.rows ≤ a := fun a ha =>
     (Finset.mem_union.mp ha).elim (Block.le_of_mem_footprint hdisj_out_csr a)
@@ -3719,32 +3482,33 @@ private theorem hornerRevCode_exec {w : ℕ} (S : SparseModPSystem) [Fact S.modu
   wram_simp at hcop hmod0
   wram_exec *
   let P (j : ℕ) (z : Data 32) : Prop :=
-    1 ≤ j ∧ j ≤ K + 1 ∧
-    z.regs 0 = x.regs 0 ∧ z.regs 1 = x.regs 1 ∧ z.regs 2 = S.modulus ∧ z.regs 3 = S.dim ∧
-    z.regs 4 = inBase ∧ z.regs 5 = outBase ∧ z.regs 6 = tmpBase ∧ z.regs 7 = cBase ∧
-    z.regs 8 = K + 1 ∧ z.regs 10 = 1 ∧
-    HoldsVec outBase S.dim S.modulus z.mem
+    1 ≤ j ∧ HoldsVec outBase S.dim S.modulus z.mem
       ((Polynomial.aeval S.toMatrix (revPoly (j - 1) C)).mulVec v₀) ∧
     Modifies F x.mem z.mem
-  refine WP.of_spec (ExecWithin.loop_count (N := K + 1)
-    (T := 13 * CSR.m S.dim S.rows + 21 * S.dim + 25) P
-    (fun _ hz => hz.2.2.2.2.2.2.2.2.2.2.1) ?_ ?_ ?_) ?_
-  · rintro z ⟨hj_lo, hj_hi, h0, h1, h2, h3, h4, h5, h6, h7, h8, h10, hv_out, hzm⟩ hj_lt
-    set j := z.regs 9 with hj
+  wram_loop_count P limit (K + 1) cost (13 * CSR.m S.dim S.rows + 21 * S.dim + 25)
+  · refine ⟨fun i => ?_, Modifies.mono Finset.subset_union_left hmod0⟩
+    rw [hcop i.val i.isLt, hv₀ i]
+    have hr0 : revPoly 0 C = 1 := by
+      ext k
+      cases k with
+      | zero => simp [revPoly_coeff, hC0]
+      | succ _ => simp [revPoly_coeff, Polynomial.coeff_one]
+    simp [hr0]
+  · intro j hj_lt r m hj ⟨hj_lo, hv_out, hzm⟩
     have hj_le_K : j ≤ K := by omega
-    have hcsr_z : HoldsCSR S z.mem := holdsCSR_frame hcsr hF_csr hzm
-    have hvin_z : HoldsVec inBase S.dim S.modulus z.mem v₀ := holdsVec_frame hv₀ hF_in hzm
+    have hcsr_z : HoldsCSR S m := holdsCSR_frame hcsr hF_csr hzm
+    have hvin_z : HoldsVec inBase S.dim S.modulus m v₀ := holdsVec_frame hv₀ hF_in hzm
     wram_exec * [hornerRevBody]
     wram_call (callSpmv S hmod hdbase hout_fit htmp_fit hdisj_tmp_csr hdisj_out_tmp.symm
-      hcsr_z hv_out (by wram_simp) (by wram_simp) (by wram_simp) (by wram_simp))
+      (by wram_simp; exact hcsr_z) (by wram_simp; exact hv_out)
+      (by wram_simp) (by wram_simp) (by wram_simp) (by wram_simp))
       with z1 ⟨hv_tmp, hmod1, hfr1⟩
     wram_simp at hv_tmp hmod1
-    have hfit_cj : Fits w (cBase + j) := hc_fit.of_le (by omega)
     have hcj_val : z1.mem (cBase + j) = (C.coeff j).val := by
       rw [hmod1 _ (Block.notMem_footprint (by omega)),
         hzm _ (fun hm => by have := hF_c _ hm; omega), hC j hj_le_K]
     have hvin_z1 := holdsVec_frame hvin_z (hdisj_in_tmp.elim Block.disj_left Block.disj_right) hmod1
-    wram_exec * [hj.symm, hcj_val]
+    wram_exec * [hj, hcj_val]
     let tmpV : ℕ → ZMod S.modulus := fun i =>
       if hi : i < S.dim then
         (S.toMatrix *ᵥ ((Polynomial.aeval S.toMatrix (revPoly (j - 1) C)).mulVec v₀)) ⟨i, hi⟩
@@ -3752,22 +3516,18 @@ private theorem hornerRevCode_exec {w : ℕ} (S : SparseModPSystem) [Fact S.modu
     let inV : ℕ → ZMod S.modulus := fun i => if hi : i < S.dim then v₀ ⟨i, hi⟩ else 0
     wram_call (call11 (by decide : 10 ≤ 21) (vecAxpyCode_exec (c := C.coeff j)
       (srcVals := tmpV) (bVals := inV) hmod htmp_fit hin_fit hout_fit (Or.inr hdisj_out_tmp)
-      hdisj_in_out _ (c11 11 (by wram_simp)) (c11 12 (by wram_simp)) (c11 13 (by wram_simp))
-      (c11 14 (by wram_simp)) (c11 15 (by wram_simp)) (c11 16 (by wram_simp))
+      hdisj_in_out _ (c11 11 (by regs_frame)) (c11 12 (by regs_frame)) (c11 13 (by regs_frame))
+      (c11 14 (by regs_frame)) (c11 15 (by regs_frame)) (c11 16 (by regs_frame))
       (fun i hi => by simpa [Data.comap, tmpV, hi] using hv_tmp ⟨i, hi⟩)
       (fun i hi => by simpa [Data.comap, inV, hi] using hvin_z1 ⟨i, hi⟩)))
       with z2 ⟨⟨haxpy, hmod2⟩, hfr2⟩
     wram_simp at haxpy hmod2
-    have hfit_j1 : Fits w (j + 1) := hK_fit.of_le (by omega)
-    wram_exec *
-    refine ⟨?_, by wram_simp [hj]⟩
-    dsimp only [P]
-    wram_simp *
-    refine ⟨by omega, fun i => ?_,
+    wram_exec * [hj]
+    refine ⟨by wram_simp [hj], fun i => ?_,
       Modifies.trans_self (Modifies.trans_self hzm
         (Modifies.mono Finset.subset_union_right hmod1))
         (Modifies.mono Finset.subset_union_left hmod2)⟩
-    rw [haxpy i.val i.isLt]
+    rw [Data.set_mem, haxpy i.val i.isLt]
     dsimp only [tmpV, inV]
     simp only [i.isLt, ↓reduceDIte, Fin.eta]
     have hj' : j = (j - 1) + 1 := by omega
@@ -3776,26 +3536,14 @@ private theorem hornerRevCode_exec {w : ℕ} (S : SparseModPSystem) [Fact S.modu
     rw [map_add, map_mul, Polynomial.aeval_X, Polynomial.aeval_C, add_mulVec, ← mulVec_mulVec,
       Algebra.algebraMap_eq_smul_one, smul_mulVec, one_mulVec]
     rfl
-  · wram_simp
-  · dsimp only [P]
-    wram_simp *
-    refine ⟨fun i => ?_, Modifies.mono Finset.subset_union_left hmod0⟩
-    rw [hcop i.val i.isLt, hv₀ i]
-    have hr0 : revPoly 0 C = 1 := by
-      ext k
-      cases k with
-      | zero => simp [revPoly_coeff, hC0]
-      | succ _ => simp [revPoly_coeff, Polynomial.coeff_one]
-    simp [hr0]
-  · rintro z ⟨⟨-, -, h0, h1, h2, h3, h4, -, -, -, -, -, hv_out, hzm⟩, -⟩
-    rw [show K + 1 - 1 = K by omega] at hv_out
-    refine ⟨?_, hv_out, hzm, h0, h1, h2, h3, h4⟩
-    wram_simp
+  · rintro r m - ⟨hv_out, hzm⟩
+    refine ⟨?_, hv_out, hzm, by regs_frame, by regs_frame, by regs_frame, by regs_frame,
+      by regs_frame⟩
     rw [show 13 * CSR.m S.dim S.rows + 21 * S.dim + 25 + 2 =
       13 * CSR.m S.dim S.rows + 21 * S.dim + 27 by omega]
     omega
 
-/-! ## Headline 3: Two-Pass Streaming Wiedemann (`O(n + m)` Space) -/
+/-! ## Deterministic Single-Projection Step (After Wiedemann, `O(n + m)` Space) -/
 
 private def wiedemannPass1Body : Code .standard 32 :=
   let rP : Fin 32 := 2; let rN : Fin 32 := 3; let rU : Fin 32 := 5
@@ -3901,16 +3649,20 @@ private def wiedemannStreamCore : Code .standard 32 :=
     ]
   ]
 
-/-- Full single-projection two-pass streaming Wiedemann solver on `WordRAM` (`Basis.standard`),
-decoding `n`, `p`, CSR, `rhs`, and `u` from `Data.init (encodeWiedemannInput S u)` and packing the
-length-prefixed output list `[status, x_0, …, x_{n-1}]` at `rOut`. -/
-def wiedemannStreamCode : Code .standard 32 :=
+/-- Deterministic single-projection two-pass Krylov step on `WordRAM` (`Basis.standard`),
+modeled after the scalar-recurrence pass of [Wiedemann1986] (not Wiedemann's randomized solver;
+tracked in #13029): decodes `n`, `p`, CSR, `rhs`, and the caller-supplied projection `u` from
+`Data.init (encodeProjectedKrylovInput S u)` and packs the length-prefixed output list
+`[status, x_0, …, x_{n-1}]` at `rOut`. -/
+def projectedKrylovStepCode : Code .standard 32 :=
   Code.seq wiedemannStreamCore packWiedemannOutput
 
-/-- Compiled flat `WordRAM` program for single-projection two-pass streaming Wiedemann, halting
-with the base address of the length-prefixed canonical output list in `rOut`. -/
-def wiedemannStreamProgram : Program .standard 32 :=
-  wiedemannStreamCode.program rOut
+/-- Compiled deterministic flat `WordRAM` program for the single-projection two-pass Krylov step
+(after [Wiedemann1986], taking a caller-supplied projection vector rather than sampling random
+projections; randomized Wiedemann is tracked in #13029), halting with the base address of the
+length-prefixed canonical output list in `rOut`. -/
+def projectedKrylovStepProgram : Program .standard 32 :=
+  projectedKrylovStepCode.program rOut
 
 private theorem mulVec_aeval_divX_eq {K : Type*} [Field K] {n : ℕ}
     (A : Matrix (Fin n) (Fin n) K) (b : Fin n → K) {f : K[X]}
@@ -3932,9 +3684,9 @@ private theorem wiedemann_time_arith {n m d p : ℕ} (hn : 1 ≤ n) (hd : d ≤ 
       ((2 * n - 1) * (13 * m + 19 * n + 31) + 2) +
       1 + 1 + 1 + 1 + (9 * n + 5) + 1 + 1 + 1 + 1 + (6 * n + 4) +
       1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 2 + 1 + 1 + 1 + 1 + 1 + 1 ≤
-      wiedemannStreamTime n m p - (6 * n + 24) := by
+      projectedKrylovStepTime n m p - (6 * n + 24) := by
   apply Nat.le_sub_of_add_le
-  unfold wiedemannStreamTime spmvTime
+  unfold projectedKrylovStepTime spmvTime
   generalize Nat.log 2 p = lg at *
   have hbm_le : (31 * d + 24) * n + d * (9 * lg + 71) + 24 ≤
       (31 * n + 24) * n + n * (9 * lg + 71) + 24 := by
@@ -4060,31 +3812,34 @@ private theorem wiedemannPass1_exec {w : ℕ} (S : SparseModPSystem) [Fact S.mod
       y.regs 6 = CSR.dbase S.dim S.rows + 5 * S.dim := by
   set dbase := CSR.dbase S.dim S.rows
   let F := (Block.mk (dbase + 3 * S.dim) (4 * S.dim)).footprint
-  have hfit_1 : Fits w 1 := hmod.of_le (by nlinarith)
   have hdb_f : Fits w dbase := hspace.of_le (by omega)
   have hu_f : Fits w (dbase + S.dim + S.dim) := hspace.of_le (by omega)
   have hv_f : Fits w (dbase + 3 * S.dim + S.dim) := hspace.of_le (by omega)
   have hw_f : Fits w (dbase + 3 * S.dim + S.dim + S.dim) := hspace.of_le (by omega)
   let P (k : ℕ) (z : Data 32) : Prop :=
-    1 ≤ k ∧ k ≤ 2 * S.dim ∧ z.regs 2 = S.modulus ∧ z.regs 3 = S.dim ∧ z.regs 4 = dbase ∧
-    z.regs 5 = dbase + S.dim ∧ z.regs 6 = dbase + 5 * S.dim ∧ z.regs 10 = 2 * S.dim ∧
+    1 ≤ k ∧
     ((z.regs 7 = dbase + 3 * S.dim ∧ z.regs 8 = dbase + 3 * S.dim + S.dim) ∨
      (z.regs 7 = dbase + 3 * S.dim + S.dim ∧ z.regs 8 = dbase + 3 * S.dim)) ∧
     HoldsVec (z.regs 7) S.dim S.modulus z.mem ((S.toMatrix ^ (k - 1)) *ᵥ S.toRhs) ∧
     HoldsSeq (dbase + 5 * S.dim) k S.modulus z.mem
       (fun j => uVec ⬝ᵥ ((S.toMatrix ^ j) *ᵥ S.toRhs)) ∧
     Modifies F x.mem z.mem
-  refine WP.exists_execWithin (WP.of_spec (ExecWithin.loop_count (N := 2 * S.dim)
-    (T := 13 * CSR.m S.dim S.rows + 19 * S.dim + 29) P
-    (fun _ hz => hz.2.2.2.2.2.2.2.1) ?_ ?_ ?_) ?_)
-  · rintro z ⟨hk_lo, hk_hi, hz2, hz3, hz4, hz5, hz6, hz10, hvw, hv_cur, hseq_cur, hzm⟩ hk_lt
-    set k := z.regs 9 with hk
+  wram_loop_count P limit (2 * S.dim) cost (13 * CSR.m S.dim S.rows + 19 * S.dim + 29) [h9, h10]
+  · refine ⟨Or.inl ⟨h7, by rw [h8]; omega⟩, ?_, ?_, Modifies.refl _ _⟩
+    · rw [h7]
+      simpa using hv0
+    · intro j hj
+      have hj0 : j = 0 := by omega
+      subst hj0
+      simpa using hs0
+  · intro k hk_lt r m hk ⟨hk_lo, hvw, hv_cur, hseq_cur, hzm⟩
     have hcsr_z := holdsCSR_frame hcsr (Block.le_of_mem_footprint (by omega)) hzm
     have hu_z := holdsVec_frame hu (Block.disj_right (by omega)) hzm
     obtain ⟨hf7, hf8, hvw_d, hw_ge, hw_sub, hvw_swap⟩ :=
       pingPong_bounds (bF := dbase + 3 * S.dim) (lF := 4 * S.dim) hvw hv_f hw_f le_rfl (by omega)
     wram_exec * [wiedemannPass1Body]
-    wram_call (callSpmv S hmod hdb_f hf7 hf8 (by omega) hvw_d hcsr_z hv_cur
+    wram_call (callSpmv S hmod hdb_f hf7 hf8 (by omega) hvw_d
+      (by wram_simp; exact hcsr_z) (by wram_simp; exact hv_cur)
       (by wram_simp) (by wram_simp) (by wram_simp) (by wram_simp))
       with z1 ⟨hv_next, hmod1, hfr1⟩
     wram_simp at hv_next hmod1
@@ -4094,19 +3849,17 @@ private theorem wiedemannPass1_exec {w : ℕ} (S : SparseModPSystem) [Fact S.mod
       (Block.disj_left (by rcases hvw with ⟨-, b⟩ | ⟨-, b⟩ <;> omega)) hmod1
     wram_exec *
     wram_call (callDotProd hmod hu_f hf8 hu_z1 hv_next
-      (by wram_simp) (by wram_simp) (by wram_simp) (by wram_simp))
+      (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame))
       with z2 ⟨hdot, hmem2, hfr2⟩
     wram_simp at hmem2
     have hfit_seqk : Fits w (dbase + 5 * S.dim + k) := hspace.of_le (by omega)
     have hfit_k1 : Fits w (k + 1) := hspace.of_le (by omega)
-    wram_exec * [hdot]
-    refine ⟨?_, by wram_simp [hk]⟩
-    dsimp only [P]
-    wram_simp * [hmem2]
+    wram_exec * [hk, hdot]
+    wram_simp * [hk, hmem2]
     have hw_seq : Modifies F z1.mem (Function.update z1.mem (dbase + 5 * S.dim + k)
         (uVec ⬝ᵥ ((S.toMatrix ^ k) *ᵥ S.toRhs)).val) :=
       Modifies.write_of_owns ⟨by omega, by omega⟩ _
-    refine ⟨by omega, hvw_swap, fun i => ?_, fun j hj => ?_,
+    refine ⟨hvw_swap, fun i => ?_, fun j hj => ?_,
       Modifies.trans_self (Modifies.trans_self hzm (Modifies.mono hw_sub hmod1)) hw_seq⟩
     · rw [Function.update_of_ne (by rcases hvw with ⟨-, b⟩ | ⟨-, b⟩ <;> omega)]
       exact hv_next i
@@ -4115,19 +3868,9 @@ private theorem wiedemannPass1_exec {w : ℕ} (S : SparseModPSystem) [Fact S.mod
         exact Function.update_self _ _ _
       · rw [Function.update_of_ne (by omega)]
         exact hseq_z1 j (by omega)
-  · omega
-  · dsimp only [P]
-    rw [h9]
-    refine ⟨le_rfl, by omega, h2, h3, h4, h5, h6, h10,
-      Or.inl ⟨h7, by rw [h8]; omega⟩, ?_, ?_, Modifies.refl _ _⟩
-    · rw [h7]
-      simpa using hv0
-    · intro j hj
-      have hj0 : j = 0 := by omega
-      subst hj0
-      simpa using hs0
-  · rintro y ⟨⟨-, -, hy2, hy3, hy4, hy5, hy6, -, -, -, hyseq, hym⟩, -⟩
-    exact ⟨by rw [h9], hyseq, hym, hy2, hy3, hy4, hy5, hy6⟩
+  · rintro r m - ⟨-, -, -, hyseq, hym⟩
+    exact ⟨le_rfl, hyseq, hym, by wram_simp [h2], by wram_simp [h3], by wram_simp [h4],
+      by wram_simp [h5], by wram_simp [h6]⟩
 
 private theorem wiedemannPostBMScale_exec {w : ℕ} (S : SparseModPSystem) [Fact S.modulus.Prime]
     {c0 : ZMod S.modulus} {zVec : Fin S.dim → ZMod S.modulus} (hc0 : c0 ≠ 0)
@@ -4179,7 +3922,7 @@ private theorem wiedemannPostBMVerify_exec {w : ℕ} (S : SparseModPSystem) [Fac
       (y.regs rStatus = 2 → decodeVec S y ≠ 0 ∧ S.toMatrix *ᵥ decodeVec S y = 0) ∧
       (S.toMatrix *ᵥ xSol = S.toRhs → y.regs rStatus = 1) := by
   set dbase := CSR.dbase S.dim S.rows
-  have hfit_1 : Fits w 1 := hmod.of_le (by nlinarith)
+  have hfit_1 : Fits w 1 := hmod.of_le (by omega)
   wram_exec * [wiedemannPostBMVerify]
   wram_call (callSpmv S (outBase := dbase + 3 * S.dim) hmod (hspace.of_le (by omega))
     (hspace.of_le (by omega)) (hspace.of_le (by omega)) (by omega) (Or.inr (by omega)) hcsr hx
@@ -4217,7 +3960,7 @@ private theorem wiedemannPostBMKernelVerify_exec {w : ℕ} (S : SparseModPSystem
       HoldsVec (CSR.dbase S.dim S.rows + 2 * S.dim) S.dim S.modulus y.mem zVec ∧
       y.regs rStatus = (if zVec ≠ 0 ∧ S.toMatrix *ᵥ zVec = 0 then 2 else 0) := by
   set dbase := CSR.dbase S.dim S.rows
-  have hfit_1 : Fits w 1 := hmod.of_le (by nlinarith)
+  have hfit_1 : Fits w 1 := hmod.of_le (by omega)
   have hx_f : Fits w (dbase + 2 * S.dim + S.dim) := hspace.of_le (by omega)
   have hv_f : Fits w (dbase + 3 * S.dim + S.dim) := hspace.of_le (by omega)
   wram_exec * [wiedemannPostBMKernelVerify]
@@ -4326,7 +4069,7 @@ private theorem wiedemannPostBM_exec {w : ℕ} (S : SparseModPSystem) [Fact S.mo
         y.regs rStatus = 1) := by
   set dbase := CSR.dbase S.dim S.rows
   let F := (Block.mk (dbase + 2 * S.dim) (2 * S.dim)).footprint
-  have hfit_1 : Fits w 1 := hmod.of_le (by nlinarith)
+  have hfit_1 : Fits w 1 := hmod.of_le (by omega)
   have hb_f : Fits w (dbase + S.dim) := hspace.of_le (by omega)
   have hx_f : Fits w (dbase + 2 * S.dim + S.dim) := hspace.of_le (by omega)
   have hsep_eq := eq_minpolyVec_of_isKrylovSeparating hmon hmin
@@ -4378,9 +4121,6 @@ private theorem wiedemannPostBM_exec {w : ℕ} (S : SparseModPSystem) [Fact S.mo
     have hcL_val : z1.mem (dbase + 7 * S.dim + h.natDegree) = (h.coeff 0).val := by
       simpa [revPoly_coeff] using
         (hmod1_F _ (Block.notMem_footprint (by omega))).trans (hC.2 h.natDegree le_rfl)
-    have hf_2N : Fits w (S.dim + S.dim) := hspace.of_le (by omega)
-    have hf_2n : Fits w (dbase + 2 * S.dim) := hspace.of_le (by omega)
-    have hf_cL : Fits w (dbase + 7 * S.dim + h.natDegree) := hspace.of_le (by omega)
     have h2N_eq : S.dim + S.dim = 2 * S.dim := by omega
     have h3n_eq : dbase + 2 * S.dim + S.dim = dbase + 3 * S.dim := by omega
     have hmul_le := Nat.mul_le_mul_right (13 * CSR.m S.dim S.rows + 21 * S.dim + 27)
@@ -4434,9 +4174,6 @@ private theorem packWiedemannOutput_exec {w status : ℕ} (S : SparseModPSystem)
   set outBase := dbase + 3 * S.dim
   obtain ⟨hfit_1n, hfit_2n, hfit_3n, -, -, -, -, -, -, -, -, -, h2n_eq, h3n_eq, -, -, -, -, -⟩ :=
     layout_fits_10n dbase S.dim hspace
-  have hfit_n1 : Fits w (S.dim + 1) := hspace.of_le (by omega)
-  have hfit_o1 : Fits w (outBase + 1) := hspace.of_le (by dsimp only [outBase]; omega)
-  have hfit_o2 : Fits w (outBase + 1 + 1) := hspace.of_le (by dsimp only [outBase]; omega)
   wram_exec * [packWiedemannOutput, hmem1, hmem_m, hdbase_eq, h2n_eq, h3n_eq]
   have hw01 : Modifies (Block.mk outBase (S.dim + 2)).footprint x.mem
       (Function.update (Function.update x.mem outBase (S.dim + 1)) (outBase + 1) status) :=
@@ -4454,8 +4191,8 @@ private theorem packWiedemannOutput_exec {w status : ℕ} (S : SparseModPSystem)
     holdsVec_frame hx (Block.disj_right (by dsimp only [outBase]; omega)) hmod_all, ?_⟩
   rw [hy_out, outputList_eq_iff]
   refine ⟨?_, fun ⟨k, hk⟩ => ?_⟩
-  · rw [hmod_c _ (Block.notMem_footprint (by omega)),
-      Function.update_of_ne (show outBase ≠ outBase + 1 by omega), Function.update_self]
+  · rw [hmod_c _ (Block.notMem_footprint (by omega)), Function.update_of_ne (by omega),
+      Function.update_self]
     simp
   · cases k with
     | zero =>
@@ -4478,9 +4215,9 @@ private theorem wiedemannStreamCore_exec {w : ℕ} (S : SparseModPSystem) [Fact 
     (hmod : Fits w (S.modulus * S.modulus + S.modulus + 4))
     (hspace : Fits w (CSR.dbase S.dim S.rows + 10 * S.dim + 24)) :
     let dbase := CSR.dbase S.dim S.rows
-    let x₀ : Data 32 := Data.init (encodeWiedemannInput S u)
+    let x₀ : Data 32 := Data.init (encodeProjectedKrylovInput S u)
     ∃ y, ExecWithin w wiedemannStreamCore x₀ y
-      (wiedemannStreamTime S.dim (CSR.m S.dim S.rows) S.modulus - (6 * S.dim + 24)) ∧
+      (projectedKrylovStepTime S.dim (CSR.m S.dim S.rows) S.modulus - (6 * S.dim + 24)) ∧
       Modifies (Block.mk dbase (10 * S.dim + 24)).footprint x₀.mem y.mem ∧
       HoldsCSR S y.mem ∧
       HoldsVec (dbase + 2 * S.dim) S.dim S.modulus y.mem (wiedemannStreamVec S u) ∧
@@ -4497,11 +4234,11 @@ private theorem wiedemannStreamCore_exec {w : ℕ} (S : SparseModPSystem) [Fact 
   obtain ⟨hfit_1, hfit_2, hfit_3, hfit_4, hmem1, hmem_m, hdbase_eq, hfit_n3, hfit_2m, hfit_2mn,
     hfit_db⟩ := csr_dbase_layout S hcsr0 hmod hspace
   set dbase := CSR.dbase S.dim S.rows
-  set x₀ : Data 32 := Data.init (encodeWiedemannInput S u)
+  set x₀ : Data 32 := Data.init (encodeProjectedKrylovInput S u)
   let uVec : Fin S.dim → ZMod S.modulus := fun i => (u i : ZMod S.modulus)
   by_cases hn0 : S.dim = 0
   · wram_exec * [wiedemannStreamCore, mem_two_init_wiedemann S u, hmem1, hn0]
-    exact ⟨by unfold wiedemannStreamTime spmvTime; omega, by wram_simp [Modifies.refl],
+    exact ⟨by unfold projectedKrylovStepTime spmvTime; omega, by wram_simp [Modifies.refl],
       hcsr0, fun i => Fin.elim0 (hn0 ▸ i),
       by simp [wiedemannStreamStatus, Cslib.LinearRecurringSeq.minpoly_eq_one_iff.mpr
           (funext fun _ => by simp [dotProduct, hn0] :
@@ -4526,7 +4263,6 @@ private theorem wiedemannStreamCore_exec {w : ℕ} (S : SparseModPSystem) [Fact 
       (by wram_simp) (by wram_simp [x₀, mem_two_init_wiedemann S u]) (by wram_simp) (by wram_simp))
       with z2 ⟨hdot0, hz2_mem, hfr2⟩
     wram_simp at hz2_mem
-    have hfit_2N : Fits w (S.dim + S.dim) := hspace.of_le (by omega)
     wram_exec * [show dbase + 4 * S.dim + S.dim = dbase + 5 * S.dim by omega,
       show S.dim + S.dim = 2 * S.dim by omega, hdot0]
     have hw_s0 := Modifies.write_of_owns (base := dbase + 5 * S.dim) (n := 1)
@@ -4585,25 +4321,27 @@ private theorem wiedemannStreamCore_exec {w : ℕ} (S : SparseModPSystem) [Fact 
     by_cases hc0 : h.coeff 0 = 0 <;>
       simpa [wiedemannStreamStatus, wiedemannStreamVec, uVec, h, hc0] using hy_st
 
-/-- **Single-Projection Two-Pass Streaming Wiedemann Execution (`O(n + m)` Space,
-`O((n + 1)(n + m) + (n + 1) log p)` Time).** Starts from standard
-`Data.init (encodeWiedemannInput S u)` (all registers initially `0`, `mem 0 = input.length`) under
-word-width bounds `Fits w (p^2 + p + 4)` and `Fits w (CSR.dbase n rows + 10 * n + 24)`, preserves
-CSR input `[0, dbase)`, touches at most `10 * S.dim + 24` scratch words, packs the canonical `< p`
-length-prefixed output list `wiedemannStreamOutput S u` at `rOut`, unconditionally certifies
-`A *ᵥ x = b` on `status = 1` and `z ≠ 0 ∧ A *ᵥ z = 0` on `status = 2`, and succeeds with
-`status = 1` whenever `IsUnit S.toMatrix.det` and `IsKrylovSeparating S.toMatrix S.toRhs u`
-(universally non-vacuous by `exists_isKrylovSeparating`). -/
-theorem wiedemannStreamCode_exec {w : ℕ} (S : SparseModPSystem) [Fact S.modulus.Prime]
+/-- **Deterministic Single-Projection Krylov Step (`O(n + m)` Space,
+`O((n + 1)(n + m) + (n + 1) log p)` Time).** This is a deterministic step modeled after the
+scalar-recurrence pass of [Wiedemann1986], not Wiedemann's randomized sparse linear solver
+(randomized projection sampling is tracked in #13029): it takes a caller-supplied projection vector
+`u` and certifies recovery (`status = 1`) only when `IsUnit S.toMatrix.det` and
+`IsKrylovSeparating S.toMatrix S.toRhs u` hold (universally non-vacuous by
+`exists_isKrylovSeparating`). Starts from standard `Data.init (encodeProjectedKrylovInput S u)`
+under word-width bounds `Fits w (p^2 + p + 4)` and `Fits w (CSR.dbase n rows + 10 * n + 24)`,
+preserves CSR input `[0, dbase)`, touches at most `10 * S.dim + 24` scratch words, packs the
+canonical `< p` length-prefixed output list `projectedKrylovStepOutput S u` at `rOut`, and
+unconditionally verifies `A *ᵥ x = b` on `status = 1` and `z ≠ 0 ∧ A *ᵥ z = 0` on `status = 2`. -/
+theorem projectedKrylovStepCode_exec {w : ℕ} (S : SparseModPSystem) [Fact S.modulus.Prime]
     (u : Fin S.dim → ℕ) (hcan : S.IsCanonical) (hu_lt : ∀ i : Fin S.dim, u i < S.modulus)
     (hmod : Fits w (S.modulus * S.modulus + S.modulus + 4))
     (hspace : Fits w (CSR.dbase S.dim S.rows + 10 * S.dim + 24)) :
-    ∃ y, ExecWithin w wiedemannStreamCode (Data.init (encodeWiedemannInput S u)) y
-      (wiedemannStreamTime S.dim (CSR.m S.dim S.rows) S.modulus) ∧
+    ∃ y, ExecWithin w projectedKrylovStepCode (Data.init (encodeProjectedKrylovInput S u)) y
+      (projectedKrylovStepTime S.dim (CSR.m S.dim S.rows) S.modulus) ∧
       Modifies (Block.mk (CSR.dbase S.dim S.rows) (10 * S.dim + 24)).footprint
-        (Data.init (encodeWiedemannInput S u) : Data 32).mem y.mem ∧
+        (Data.init (encodeProjectedKrylovInput S u) : Data 32).mem y.mem ∧
       y.regs rOut = CSR.dbase S.dim S.rows + 3 * S.dim ∧
-      outputList y.mem (y.regs rOut) = wiedemannStreamOutput S u ∧
+      outputList y.mem (y.regs rOut) = projectedKrylovStepOutput S u ∧
       (∀ i : Fin S.dim, y.mem (CSR.dbase S.dim S.rows + 2 * S.dim + i.val) < S.modulus) ∧
       (y.regs rStatus = 1 → S.toMatrix *ᵥ decodeVec S y = S.toRhs) ∧
       (y.regs rStatus = 2 → decodeVec S y ≠ 0 ∧ S.toMatrix *ᵥ decodeVec S y = 0) ∧
@@ -4616,11 +4354,11 @@ theorem wiedemannStreamCode_exec {w : ℕ} (S : SparseModPSystem) [Fact S.modulu
     wiedemannStreamCore_exec S u hcan hu_lt hmod hspace
   obtain ⟨y, he2, hmod2, hy_st, hy_out, hy_x, hy_list⟩ :=
     packWiedemannOutput_exec S hmod hspace hcsr1 hx1 hst1 hst_le
-  have hge : 6 * S.dim + 24 ≤ wiedemannStreamTime S.dim (CSR.m S.dim S.rows) S.modulus := by
-    unfold wiedemannStreamTime spmvTime
+  have hge : 6 * S.dim + 24 ≤ projectedKrylovStepTime S.dim (CSR.m S.dim S.rows) S.modulus := by
+    unfold projectedKrylovStepTime spmvTime
     have h1 : 6 * S.dim + 24 ≤
-        (3 * S.dim + 2) * (19 * CSR.m S.dim S.rows + 14 * S.dim + 12) + 120 := by
-      nlinarith
+        (3 * S.dim + 2) * (19 * CSR.m S.dim S.rows + 14 * S.dim + 12) :=
+      Nat.le_trans (by omega) (Nat.mul_le_mul_left _ (by omega : 12 ≤ _))
     omega
   have hdec_eq : decodeVec S y = decodeVec S z := by
     rw [decodeVec_eq_of_holdsVec hy_x, decodeVec_eq_of_holdsVec hx1]
@@ -4631,34 +4369,40 @@ theorem wiedemannStreamCode_exec {w : ℕ} (S : SparseModPSystem) [Fact S.modulu
     fun h2 => hdec_eq ▸ hok2 (by omega),
     fun hdet hsep => by rw [hy_st, ← hst1]; exact hdet_ok hdet hsep⟩
 
-/-- **Compiled Single-Projection Streaming Wiedemann (`ExecutesList` from `State.init`).**
-Halts within `wiedemannStreamTime n m p + 1 = O((n + 1)(n + m) + (n + 1) log p)` instructions
-(including the final `halt`) returning `wiedemannStreamOutput S u` as a length-prefixed canonical
-`< p` array. -/
-theorem wiedemannStreamProgram_executesList {w : ℕ} (S : SparseModPSystem) [Fact S.modulus.Prime]
-    (u : Fin S.dim → ℕ) (hcan : S.IsCanonical) (hu_lt : ∀ i : Fin S.dim, u i < S.modulus)
+/-- **Compiled Deterministic Single-Projection Krylov Step (`ExecutesList` from `State.init`).**
+Deterministic step after [Wiedemann1986] (not Wiedemann's randomized solver; tracked in #13029):
+halts within `projectedKrylovStepTime n m p + 1 = O((n + 1)(n + m) + (n + 1) log p)` instructions
+(including the final `halt`) returning `projectedKrylovStepOutput S u` for the caller-supplied
+projection `u` as a length-prefixed canonical `< p` array. -/
+theorem projectedKrylovStepProgram_executesList {w : ℕ} (S : SparseModPSystem)
+    [Fact S.modulus.Prime] (u : Fin S.dim → ℕ) (hcan : S.IsCanonical)
+    (hu_lt : ∀ i : Fin S.dim, u i < S.modulus)
     (hmod : Fits w (S.modulus * S.modulus + S.modulus + 4))
     (hspace : Fits w (CSR.dbase S.dim S.rows + 10 * S.dim + 24)) :
-    ∃ steps ≤ wiedemannStreamTime S.dim (CSR.m S.dim S.rows) S.modulus + 1,
-      ExecutesList w wiedemannStreamProgram (State.init (encodeWiedemannInput S u))
-        (wiedemannStreamOutput S u) steps := by
+    ∃ steps ≤ projectedKrylovStepTime S.dim (CSR.m S.dim S.rows) S.modulus + 1,
+      ExecutesList w projectedKrylovStepProgram (State.init (encodeProjectedKrylovInput S u))
+        (projectedKrylovStepOutput S u) steps := by
   obtain ⟨y, ⟨steps, hsteps, hexec⟩, -, hy_out, hy_list, -, -, -, -⟩ :=
-    wiedemannStreamCode_exec S u hcan hu_lt hmod hspace
+    projectedKrylovStepCode_exec S u hcan hu_lt hmod hspace
   have hfit_out : Fits w (y.regs rOut + (outputList y.mem (y.regs rOut)).length) := by
     rw [hy_list, hy_out]
-    simp only [wiedemannStreamOutput, List.length_cons, List.length_map, List.length_finRange]
+    simp only [projectedKrylovStepOutput, List.length_cons, List.length_map, List.length_finRange]
     exact hspace.of_le (by omega)
   refine ⟨steps + 1, Nat.add_le_add_right hsteps 1, ?_⟩
   have hex := hexec.executesList rOut hfit_out
   rwa [hy_list] at hex
 
-/-- Fixed-program `Program.ComputesListInTime` certificate for single-projection streaming
-Wiedemann (`O((n + 1)(n + m) + (n + 1) log p)` time, `O(n + m)` space). -/
-theorem wiedemannStreamProgram_computesListInTime :
-    wiedemannStreamProgram.ComputesListInTime
-      (fun _ (inst : WiedemannInstance) => encodeWiedemannInput inst.system inst.proj)
+/-- Deterministic step (not Wiedemann's randomized solver; tracked in #13029): fixed-program
+`Program.ComputesListInTime` certificate for `projectedKrylovStepProgram` on caller-supplied
+`ProjectedSparseSystem` inputs (`O((n + 1)(n + m) + (n + 1) log p)` time, `O(n + m)` space).
+Recovery (`status = 1` or `2`) is certified only when the caller-supplied projection `inst.proj`
+satisfies `IsKrylovSeparating` (`projectedKrylovStepOutput_status_eq_one_of_isKrylovSeparating`,
+`projectedKrylovStepOutput_status_eq_two_of_isKrylovSeparating`). -/
+theorem projectedKrylovStepProgram_computesListInTime :
+    projectedKrylovStepProgram.ComputesListInTime
+      (fun _ (inst : ProjectedSparseSystem) => encodeProjectedKrylovInput inst.system inst.proj)
       (fun inst _ =>
-        wiedemannStreamTime inst.system.dim (CSR.m inst.system.dim inst.system.rows)
+        projectedKrylovStepTime inst.system.dim (CSR.m inst.system.dim inst.system.rows)
           inst.system.modulus + 1)
       (fun inst w =>
         inst.system.IsCanonical ∧
@@ -4667,24 +4411,24 @@ theorem wiedemannStreamProgram_computesListInTime :
         Fits w (CSR.dbase inst.system.dim inst.system.rows + 10 * inst.system.dim + 24))
       (fun inst =>
         haveI : Fact inst.system.modulus.Prime := ⟨inst.modulusPrime⟩
-        wiedemannStreamOutput inst.system inst.proj) := by
+        projectedKrylovStepOutput inst.system inst.proj) := by
   rintro inst w ⟨hcan, hu_lt, hmod, hspace⟩ _
   have : Fact inst.system.modulus.Prime := ⟨inst.modulusPrime⟩
   obtain ⟨steps, hle, hex⟩ :=
-    wiedemannStreamProgram_executesList inst.system inst.proj hcan hu_lt hmod hspace
+    projectedKrylovStepProgram_executesList inst.system inst.proj hcan hu_lt hmod hspace
   exact ⟨steps, hex, hle⟩
 
-/-- `wiedemannStreamProgram` does not read the machine word width (`width%`). -/
-theorem not_readsWidth_wiedemannStreamProgram : ¬ wiedemannStreamProgram.ReadsWidth := by
+/-- `projectedKrylovStepProgram` does not read the machine word width (`width%`). -/
+theorem not_readsWidth_projectedKrylovStepProgram : ¬ projectedKrylovStepProgram.ReadsWidth := by
   apply Code.not_readsWidth_program
   decide +kernel
 
-/-- `wiedemannStreamProgram` is deterministic (`rand`-free). -/
-theorem isRandFree_wiedemannStreamProgram : wiedemannStreamProgram.IsRandFree := by
-  rw [wiedemannStreamProgram, Code.isRandFree_program]
+/-- `projectedKrylovStepProgram` is deterministic (`rand`-free). -/
+theorem isRandFree_projectedKrylovStepProgram : projectedKrylovStepProgram.IsRandFree := by
+  rw [projectedKrylovStepProgram, Code.isRandFree_program]
   decide +kernel
 
-/-! ## Headline 4: Unconditional Coordinate-Adaptive Krylov Solver (`O(n + m)` Space) -/
+/-! ## Headline 3: Unconditional Coordinate-Adaptive Krylov Solver (`O(n + m)` Space) -/
 
 private theorem minpolyVec_mulVec_aeval {K : Type*} [Field K] {n : ℕ}
     (A : Matrix (Fin n) (Fin n) K) (b : Fin n → K) {f : K[X]}
@@ -4719,43 +4463,31 @@ private theorem revCopyCode_exec {w p d srcBase dstBase : ℕ} [Fact p.Prime]
     ∃ y, ExecWithin w revCopyCode x y (8 * d + 13) ∧
       (∀ j ≤ d, y.mem (dstBase + j) = ((revPoly d f).coeff j).val) ∧
       Modifies (Block.mk dstBase (d + 1)).footprint x.mem y.mem := by
-  have hfit_d1 : Fits w (d + 1) := hs.of_le (by omega)
   wram_exec * [revCopyCode]
   let P (j : ℕ) (z : Data 7) : Prop :=
-    j ≤ d + 1 ∧ z.regs 0 = d ∧ z.regs 1 = srcBase ∧ z.regs 2 = dstBase + j ∧
-    z.regs 4 = d + 1 ∧ z.regs 6 = 1 ∧
+    z.regs 2 = dstBase + j ∧
     (∀ k < j, z.mem (dstBase + k) = (f.coeff (d - k)).val) ∧
     Modifies (Block.mk dstBase (d + 1)).footprint x.mem z.mem
-  refine WP.of_spec (ExecWithin.loop_count (N := d + 1) (T := 6) P
-    (fun _ hz => hz.2.2.2.2.1) ?_ ?_ ?_) ?_
-  · rintro z ⟨hj_le, hz0, hz1, hz2, hz4, hz6, hcop, hzm⟩ hj_lt
-    set j := z.regs 3
-    have hs_val : z.mem (srcBase + (d - z.regs 3)) = (f.coeff (d - j)).val := by
+  wram_loop_count P limit (d + 1) cost 6 [r2]
+  · exact Modifies.refl _ _
+  · intro j hj_lt r m hj ⟨hz2, hcop, hzm⟩
+    have hs_val : m (srcBase + (d - j)) = (f.coeff (d - j)).val := by
       rw [hzm _ (Block.notMem_footprint (by omega))]
       exact hf.2 (d - j) (by omega)
-    have hf_dj : Fits w (d - j) := hs.of_le (by omega)
-    have hf_sdj : Fits w (srcBase + (d - j)) := hs.of_le (by omega)
-    have hf_dst1 : Fits w (dstBase + j + 1) := hd.of_le (by omega)
-    have hf_j1 : Fits w (j + 1) := hs.of_le (by omega)
-    wram_exec * [hs_val]
-    dsimp only [P]
-    wram_simp *
-    have hw : Modifies (Block.mk dstBase (d + 1)).footprint z.mem
-        (Function.update z.mem (dstBase + j) (f.coeff (d - j)).val) :=
+    wram_exec * [hj, hz2, hs_val]
+    wram_simp * [hj, hz2]
+    have hw : Modifies (Block.mk dstBase (d + 1)).footprint m
+        (Function.update m (dstBase + j) (f.coeff (d - j)).val) :=
       Modifies.write_of_owns ⟨by omega, by omega⟩ _
-    refine ⟨⟨by omega, by omega, fun k hk => ?_, Modifies.trans_self hzm hw⟩, rfl⟩
-    dsimp only [Data.write, Data.set]
+    refine ⟨by omega, fun k hk => ?_, Modifies.trans_self hzm hw⟩
+    simp only [Data.write_mem, Data.set_mem, Data.havoc_mem]
     by_cases hkj : k = j
     · subst hkj
       exact Function.update_self _ _ _
     · rw [Function.update_of_ne (by omega)]
       exact hcop k (by omega)
-  · wram_simp
-  · dsimp only [P]
-    wram_simp *
-    exact ⟨fun _ h => False.elim h, Modifies.refl _ _⟩
-  · rintro y ⟨⟨-, -, -, -, -, -, hcop, hym⟩, -⟩
-    refine ⟨by wram_simp; omega, fun j hj => ?_, hym⟩
+  · rintro r m - ⟨-, hcop, hym⟩
+    refine ⟨by omega, fun j hj => ?_, hym⟩
     rw [hcop j (by omega), revPoly_coeff]
     simp [hj]
 
@@ -4789,50 +4521,41 @@ private theorem adaptiveSeqLoop_exec {w M : ℕ} (S : SparseModPSystem) [Fact S.
       y.regs 3 = S.dim ∧ y.regs 5 = CSR.dbase S.dim S.rows + 4 * S.dim := by
   set dbase := CSR.dbase S.dim S.rows
   let F := (Block.mk (dbase + 2 * S.dim) (4 * S.dim)).footprint
-  have hfit_1 : Fits w 1 := hmod.of_le (by nlinarith)
   have hx_f : Fits w (dbase + 2 * S.dim + S.dim) := hspace.of_le (by omega)
   have hv_f : Fits w (dbase + 2 * S.dim + S.dim + S.dim) := hspace.of_le (by omega)
   let P (k : ℕ) (z : Data 32) : Prop :=
-    z.regs 9 = 2 * M ∧ k ≤ 2 * M ∧ z.regs 0 = x.regs 0 ∧ z.regs 1 = x.regs 1 ∧
-    z.regs 2 = S.modulus ∧ z.regs 3 = S.dim ∧ z.regs 4 = i₀.val ∧
-    z.regs 5 = dbase + 4 * S.dim ∧
     ((z.regs 6 = dbase + 2 * S.dim ∧ z.regs 7 = dbase + 2 * S.dim + S.dim) ∨
      (z.regs 6 = dbase + 2 * S.dim + S.dim ∧ z.regs 7 = dbase + 2 * S.dim)) ∧
     HoldsVec (z.regs 6) S.dim S.modulus z.mem ((S.toMatrix ^ k) *ᵥ yVec) ∧
     HoldsSeq (dbase + 4 * S.dim) k S.modulus z.mem
       (fun j => ((S.toMatrix ^ j) *ᵥ yVec) i₀) ∧
     Modifies F x.mem z.mem
-  refine WP.exists_execWithin (WP.of_spec (ExecWithin.loop_count (N := 2 * M)
-    (T := 13 * CSR.m S.dim S.rows + 10 * S.dim + 22) P (fun _ hz => hz.1) ?_ (by rw [h8]; omega) ?_)
-    ?_)
-  · rintro z ⟨hz9, hk_le, h0, h1, hz2, hz3, hz4, hz5, hxv, hv_cur, hseq_cur, hzm⟩ hk_lt
-    set k := z.regs 8 with hk
+  wram_loop_count P limit (2 * M) cost (13 * CSR.m S.dim S.rows + 10 * S.dim + 22) [h8, h9]
+  · refine ⟨Or.inl ⟨h6, by rw [h7]; omega⟩, ?_, fun _ h => absurd h (Nat.not_lt_zero _),
+      Modifies.refl _ _⟩
+    rw [h6]
+    simpa using hx0
+  · intro k hk_lt r m hk ⟨hxv, hv_cur, hseq_cur, hzm⟩
     obtain ⟨hf6, hf7, hxv_d, hv_ge, hv_sub, hxv_swap⟩ :=
       pingPong_bounds (bF := dbase + 2 * S.dim) (lF := 4 * S.dim) hxv hx_f hv_f le_rfl (by omega)
-    have hf_xi0 : Fits w (z.regs 6 + i₀.val) := hf6.of_le (by omega)
-    have hf_sqk : Fits w (dbase + 4 * S.dim + k) := hspace.of_le (by omega)
-    have hxi0_val : z.mem (z.regs 6 + i₀.val) = (((S.toMatrix ^ k) *ᵥ yVec) i₀).val := hv_cur i₀
-    have hw_sq : Modifies (Block.mk (dbase + 4 * S.dim + k) 1).footprint z.mem
-        (Function.update z.mem (dbase + 4 * S.dim + k) (((S.toMatrix ^ k) *ᵥ yVec) i₀).val) :=
+    have hxi0_val : m (r 6 + i₀.val) = (((S.toMatrix ^ k) *ᵥ yVec) i₀).val := hv_cur i₀
+    have hw_sq : Modifies (Block.mk (dbase + 4 * S.dim + k) 1).footprint m
+        (Function.update m (dbase + 4 * S.dim + k) (((S.toMatrix ^ k) *ᵥ yVec) i₀).val) :=
       Modifies.write_of_owns ⟨by omega, by omega⟩ _
     have hcsr_w := holdsCSR_frame (holdsCSR_frame hcsr (Block.le_of_mem_footprint (by omega)) hzm)
       (Block.le_of_mem_footprint (by omega)) hw_sq
     have hv_w := holdsVec_frame hv_cur
       (Block.disj_right (by rcases hxv with ⟨a', -⟩ | ⟨a', -⟩ <;> omega)) hw_sq
-    refine WP.exists_execWithin ?_
-    wram_exec * [adaptiveSeqBody, hxi0_val]
+    wram_exec * [adaptiveSeqBody, hk, hxi0_val]
     wram_call (callSpmv S hmod (hspace.of_le (by omega)) hf6 hf7 (by omega) hxv_d
-      (by simpa using hcsr_w) (by simpa using hv_w)
+      (by wram_simp; exact hcsr_w) (by wram_simp; exact hv_w)
       (by wram_simp) (by wram_simp) (by wram_simp) (by wram_simp))
       with z1 ⟨hv_next, hmod1, hfr1⟩
     wram_simp at hv_next hmod1
-    have hf_k1 : Fits w (k + 1) := hspace.of_le (by omega)
-    wram_exec *
-    refine ⟨?_, by wram_simp [hk]⟩
-    dsimp only [P]
+    wram_exec * [hk]
     rw [mulVec_mulVec, ← pow_succ'] at hv_next
-    wram_simp *
-    refine ⟨by omega, hxv_swap, hv_next, fun j hj => ?_,
+    wram_simp * [hk]
+    refine ⟨hxv_swap, hv_next, fun j hj => ?_,
       Modifies.trans_self
         (Modifies.trans_self hzm (Modifies.of_block_subset (by omega) (by omega) hw_sq))
         (Modifies.mono hv_sub hmod1)⟩
@@ -4842,17 +4565,11 @@ private theorem adaptiveSeqLoop_exec {w M : ℕ} (S : SparseModPSystem) [Fact S.
       exact Function.update_self _ _ _
     · rw [Function.update_of_ne (by omega)]
       exact hseq_cur j (by omega)
-  · dsimp only [P]
-    rw [h8]
-    refine ⟨h9, Nat.zero_le _, rfl, rfl, h2, h3, h4, h5, Or.inl ⟨h6, by rw [h7]; omega⟩, ?_,
-      fun _ h => absurd h (Nat.not_lt_zero _), Modifies.refl _ _⟩
-    rw [h6]
-    simpa using hx0
-  · rintro y ⟨⟨-, -, hy0, hy1, hy2, hy3, -, hy5, -, -, hyseq, hym⟩, -⟩
+  · rintro r m - ⟨-, -, hyseq, hym⟩
     have h24 : 13 * CSR.m S.dim S.rows + 10 * S.dim + 22 + 2 =
         13 * CSR.m S.dim S.rows + 10 * S.dim + 24 := by omega
-    exact ⟨by simp only [h8, Nat.sub_zero, h24]; exact le_rfl,
-      hyseq, hym, hy0, hy1, hy2, hy3, hy5⟩
+    exact ⟨by simp only [h24]; exact le_rfl, hyseq, hym,
+      by wram_simp [h2], by wram_simp [h3], by wram_simp [h5]⟩
 
 private def adaptiveRoundSeq : Code .standard 32 :=
   let rN : Fin 32 := 3; let rDbase : Fin 32 := 4; let rY : Fin 32 := 5; let rX : Fin 32 := 6
@@ -5014,15 +4731,13 @@ private theorem adaptiveRoundSeq_exec {w : ℕ} (S : SparseModPSystem) [Fact S.m
   dsimp only
   set dbase := CSR.dbase S.dim S.rows
   set M := S.dim - f.natDegree
-  have hfit_1 : Fits w 1 := hmod.of_le (by nlinarith)
+  have hfit_1 : Fits w 1 := hmod.of_le (by omega)
   set yVec := (Polynomial.aeval S.toMatrix f).mulVec S.toRhs
   wram_exec * [adaptiveRoundSeq]
   wram_call (callVecCopy (len := S.dim) (srcBase := dbase + S.dim) (dstBase := dbase + 2 * S.dim)
     hfit_1 (hspace.of_le (by omega)) (hspace.of_le (by omega)) (Or.inr (by omega))
     (by wram_simp) (by wram_simp) (by wram_simp)) with z1 ⟨hcop1, hmod1, hfr1⟩
   wram_simp at hcop1 hmod1
-  have hf_M : Fits w M := hspace.of_le (by omega)
-  have hf_2M : Fits w (M + M) := hspace.of_le (by omega)
   have h2M_eq : M + M = 2 * M := by omega
   wram_exec * [h2M_eq]
   wram_call (adaptiveSeqLoop_exec S (M := M) (i₀ := i₀) (yVec := yVec) (by omega) hmod hspace
@@ -5059,8 +4774,6 @@ private theorem adaptiveRoundOnlyBM_exec {w : ℕ} (S : SparseModPSystem) [Fact 
   dsimp only
   set dbase := CSR.dbase S.dim S.rows
   set M := S.dim - f.natDegree
-  have hfit_1 : Fits w 1 := hmod.of_le (by nlinarith)
-  have hf_M : Fits w M := hspace.of_le (by omega)
   obtain ⟨hf_1n, hf_2n, hf_3n, hf_4n, hf_5n, hf_6n, hf_7n, hf_7n1, hf_8n1, hf_8n2, hf_9n2, hf_9n3,
     h2n_eq, h3n_eq, h4n_eq, h6n_eq, h7n1_eq, h8n2_eq, h9n3_eq⟩ :=
     layout_fits_10n dbase S.dim (hspace.of_le (by omega))
@@ -5102,7 +4815,7 @@ private theorem adaptiveRoundHorner_exec {w : ℕ} (S : SparseModPSystem) [Fact 
       z.regs 8 = dbase + 4 * S.dim ∧ z.regs 10 = dbase + 6 * S.dim := by
   dsimp only
   set dbase := CSR.dbase S.dim S.rows
-  have hfit_1 : Fits w 1 := hmod.of_le (by nlinarith)
+  have hfit_1 : Fits w 1 := hmod.of_le (by omega)
   have hdb_f : Fits w dbase := hspace.of_le (by omega)
   obtain ⟨hf_1n, hf_2n, hf_3n, hf_4n, hf_5n, hf_6n, hf_7n, hf_7n1, -, -, -, -,
     h2n_eq, h3n_eq, h4n_eq, h6n_eq, h7n1_eq, -, -⟩ :=
@@ -5174,7 +4887,7 @@ private theorem adaptiveRoundUpdate_exec {w : ℕ} (S : SparseModPSystem) [Fact 
       AdaptiveState S (f * h).natDegree z := by
   dsimp only
   set dbase := CSR.dbase S.dim S.rows
-  have hfit_1 : Fits w 1 := hmod.of_le (by nlinarith)
+  have hfit_1 : Fits w 1 := hmod.of_le (by omega)
   have hfh_deg : (f * h).natDegree = f.natDegree + h.natDegree :=
     Polynomial.natDegree_mul hf_mon.ne_zero hh_mon.ne_zero
   have hC0 : (revPoly h.natDegree h).coeff 0 = 1 := by
@@ -5192,7 +4905,6 @@ private theorem adaptiveRoundUpdate_exec {w : ℕ} (S : SparseModPSystem) [Fact 
     with z6 ⟨⟨h6_F, hmod6⟩, hfr6⟩
   wram_simp at h6_F hmod6
   rw [revPoly_revPoly le_rfl, ← hfh_deg] at h6_F
-  have hf_dr : Fits w (f.natDegree + h.natDegree) := hspace.of_le (by omega)
   wram_exec *
   wram_call (callFindNonzero (n := S.dim) (aBase := dbase + S.dim) hfit_1
     (hspace.of_le (by omega)) (by wram_simp) (by wram_simp))
@@ -5374,7 +5086,7 @@ private theorem adaptivePostLoop_exec {w : ℕ} (S : SparseModPSystem) [Fact S.m
       simpa only [show minpolyVec S.toMatrix S.toRhs = 1 from hf1, map_one, one_mulVec] using
         aeval_minpolyVec_mulVec S.toMatrix S.toRhs
     wram_exec * [adaptivePostLoop, h1.trans hd0]
-    wram_call (callVecZero (len := S.dim) (dstBase := dbase + 2 * S.dim) (hmod.of_le (by nlinarith))
+    wram_call (callVecZero (len := S.dim) (dstBase := dbase + 2 * S.dim) (hmod.of_le (by omega))
       (hspace.of_le (by omega)) (by wram_simp) (by wram_simp)) with z1 ⟨hz1_z, hmod1, hfr1⟩
     wram_simp at hz1_z hmod1
     wram_exec *
@@ -5399,13 +5111,12 @@ private theorem adaptivePostLoop_exec {w : ℕ} (S : SparseModPSystem) [Fact S.m
       layout_fits_6n_chain dbase S.dim (hspace.of_le (by omega))
     wram_exec * [adaptivePostLoop, show x.regs 1 ≠ 0 by rw [h1]; exact hd0, h7n1_eq]
     wram_call (call11 (by decide : 7 ≤ 21) (revCopyCode_exec (d := f.natDegree)
-      (srcBase := dbase + 6 * S.dim) (dstBase := dbase + 7 * S.dim + 1) (hmod.of_le (by nlinarith))
+      (srcBase := dbase + 6 * S.dim) (dstBase := dbase + 7 * S.dim + 1) (hmod.of_le (by omega))
       (hspace.of_le (by omega)) (hspace.of_le (by omega)) (Or.inr (by omega)) hF
       (c11 11 (by wram_simp)) (c11 12 (by wram_simp)) (c11 13 (by wram_simp))))
       with z1 ⟨⟨h1_C, hmod1⟩, hfr1⟩
     wram_simp at h1_C hmod1
     have hF_z1 := holdsPoly_frame hF (Block.disj_right (by omega)) hmod1
-    have hf_dm1 : Fits w (f.natDegree - 1) := hspace.of_le (by omega)
     wram_exec * [h7n1_eq]
     wram_call (hornerRevCode_exec S (inBase := dbase) (outBase := dbase + 2 * S.dim)
       (tmpBase := dbase + 3 * S.dim) (cBase := dbase + 7 * S.dim + 1) (K := f.natDegree - 1)
@@ -5490,13 +5201,6 @@ private theorem packAdaptiveOutput_exec {w status : ℕ} (S : SparseModPSystem)
     layout_fits_10n dbase S.dim (hspace.of_le (by omega))
   obtain ⟨hfit_6n_3, hfit_6n_4, hfit_6n_5, hfit_6n_6, h6n_chain⟩ :=
     layout_fits_6n_chain dbase S.dim (hspace.of_le (by omega))
-  have hfit_nd : Fits w (S.dim + f.natDegree) := hspace.of_le (by omega)
-  have hfit_nd3 : Fits w (S.dim + f.natDegree + 3) := hspace.of_le (by omega)
-  have hfit_o1 : Fits w (outBase + 1) := hspace.of_le (by dsimp only [outBase]; omega)
-  have hfit_o2 : Fits w (outBase + 1 + 1) := hspace.of_le (by dsimp only [outBase]; omega)
-  have hfit_o3 : Fits w (outBase + 2 + 1) := hspace.of_le (by dsimp only [outBase]; omega)
-  have hfit_d1 : Fits w (f.natDegree + 1) := hspace.of_le (by omega)
-  have hfit_o3n : Fits w (outBase + 3 + S.dim) := hspace.of_le (by dsimp only [outBase]; omega)
   wram_exec * [packAdaptiveOutput, hmem1, hmem_m, hdbase_eq, h2n_eq, h6n_chain, h7n1_eq,
     show dbase + 7 * S.dim + 1 = outBase from rfl, show outBase + 1 + 1 = outBase + 2 by omega,
     show outBase + 2 + 1 = outBase + 3 by omega]
@@ -5529,8 +5233,7 @@ private theorem packAdaptiveOutput_exec {w status : ℕ} (S : SparseModPSystem)
   rw [hy_out, outputList_eq_iff]
   refine ⟨?_, fun ⟨idx, hidx⟩ => ?_⟩
   · rw [hmod2 _ (Block.notMem_footprint (by omega)), hmod1 _ (Block.notMem_footprint (by omega)),
-      Function.update_of_ne (by dsimp only [outBase]; omega),
-      Function.update_of_ne (by dsimp only [outBase]; omega), Function.update_self]
+      Function.update_of_ne (by omega), Function.update_of_ne (by omega), Function.update_self]
     simp only [List.length_cons, List.length_append, List.length_map,
       List.length_finRange, List.length_range]
     dsimp only [f]
@@ -5538,17 +5241,16 @@ private theorem packAdaptiveOutput_exec {w status : ℕ} (S : SparseModPSystem)
   · cases idx with
     | zero =>
       dsimp only [Block.read]
-      rw [show outBase + 1 + 0 = outBase + 1 by omega,
-        hmod2 _ (Block.notMem_footprint (by omega)), hmod1 _ (Block.notMem_footprint (by omega)),
-        Function.update_of_ne (by dsimp only [outBase]; omega), Function.update_self]
+      rw [hmod2 _ (Block.notMem_footprint (by omega)), hmod1 _ (Block.notMem_footprint (by omega)),
+        Nat.add_zero, Function.update_of_ne (by omega), Function.update_self]
       rfl
     | succ i1 =>
       cases i1 with
       | zero =>
         dsimp only [Block.read]
-        rw [show outBase + 1 + 1 = outBase + 2 by omega,
-          hmod2 _ (Block.notMem_footprint (by omega)), hmod1 _ (Block.notMem_footprint (by omega)),
-          Function.update_self]
+        rw [hmod2 _ (Block.notMem_footprint (by omega)),
+          hmod1 _ (Block.notMem_footprint (by omega)),
+          Nat.add_assoc outBase 1 1, Function.update_self]
         rfl
       | succ k =>
         have hk_lt : k < S.dim + (f.natDegree + 1) := by

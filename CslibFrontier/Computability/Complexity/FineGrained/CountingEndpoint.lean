@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # From sublinear interpolation-scale counting to `satExponent k = 0`, `¬ETH`, and `¬SETH`
@@ -184,10 +185,8 @@ theorem DecidableInSubexpTime.KSAT_of_dense_modelCount_interpolationScale {k : �
         _ = (M : ℝ) ^ dpos * XP ^ dpos := mul_pow _ _ _
     have hXP_eq : XP ^ (dpos + 1) =
         (2 : ℝ) ^ (A₁ * interpolationScale ψ.numVars) * (L + 1) ^ E := by
-      rw [mul_pow, ← pow_mul]
-      congr 1
-      rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num)]
-      congr 1; push_cast; ring
+      have : (0 : ℝ) < (L : ℝ) + 1 := by positivity
+      real_log [XP, X₀, P₀, A₁, E]
     have hXP_one : XP ≤ XP ^ (dpos + 1) := le_self_pow₀ hXP1 (Nat.succ_ne_zero dpos)
     have hXP_dpos : XP ^ dpos ≤ XP ^ (dpos + 1) := pow_le_pow_right₀ hXP1 (Nat.le_succ dpos)
     calc ((t ψ + ((encNat (count ψ)).length + 1) ^ dpos : ℕ) : ℝ)

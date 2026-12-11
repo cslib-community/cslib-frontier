@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+import CslibFrontier.MachineLearning.PACLearning.FundamentalTheorem
 import CslibFrontier.MachineLearning.PACLearning.MDL
 import CslibFrontier.MachineLearning.PACLearning.Nonuniform
 import CslibFrontierTests.RealizablePAC
@@ -212,5 +213,68 @@ distributions, although their VC dimension is infinite. -/
 example : IsNonuniformLearnable finsetIndicators Set.univ :=
   isNonuniformLearnable_of_countable (Set.countable_range _)
     fun h _ => measurableSet_misclassified_nat h
+
+/-- **Strictness of nonuniform vs. PAC learnability** (§7.1): `finsetIndicators` is nonuniformly
+learnable over all distributions, yet not PAC learnable because its VC dimension is infinite. -/
+example : ¬ IsPACLearnable finsetIndicators Set.univ :=
+  fun h => not_hasFiniteVCDim_finsetIndicators h.hasFiniteVCDim_of_univ
+
+/-- **Nonuniform no-free-lunch** (Exercise 7.5.3): the class of all Boolean functions on `ℕ` is
+not nonuniformly learnable over all distributions. -/
+example : ¬ IsNonuniformLearnable (Set.univ : ConceptClass ℕ Bool) Set.univ :=
+  not_isNonuniformLearnable_univ (Set.subset_univ _)
+
+/-! ### Consistency and Memorize -/
+
+/-- `memorize` outputs the majority label `true` at `0` on a sample with two `(0, true)` examples
+and one `(0, false)` example. -/
+example : memorize 3 ![(0, true), (0, true), (0, false)] 0 = true := by
+  have hle := card_filter_le_memorize ![(0, true), (0, true), (0, false)] 0 true
+  cases h : memorize 3 ![(0, true), (0, true), (0, false)] 0
+  · rw [h] at hle
+    exact absurd hle (by decide)
+  · rfl
+
+/-- **Universal consistency of Memorize** (Example 7.4, Exercise 7.6): on `(ℕ, Bool)`, `memorize`
+is statistically consistent with respect to all Boolean functions and all distributions, even
+though `Set.univ : ConceptClass ℕ Bool` is not nonuniformly learnable. -/
+example : IsConsistentRule (memorize (α := ℕ) (β := Bool)) Set.univ Set.univ :=
+  isConsistentRule_memorize
+
+/-- **Positive witness for `IsNonuniformLearnerFor`**: every ERM rule for `thresholds` is a
+rule-level nonuniform learner (and hence statistically consistent) over all distributions. -/
+example : ∃ A : (m : ℕ) → Learner ℕ Bool m,
+    IsNonuniformLearnerFor A thresholds Set.univ ∧ IsConsistentRule A thresholds Set.univ := by
+  have hERM : IsERMLearnable thresholds Set.univ :=
+    ((tfae_hasFiniteVCDim (C := thresholds)).out 2 6).mpr
+      CslibFrontierTests.RealizablePAC.hasFiniteVCDim_thresholds
+  have hne : thresholds.Nonempty := ⟨threshold 0, thresholds_eq_range ▸ ⟨0, rfl⟩⟩
+  choose A hA using fun m => exists_isERM (m := m) hne
+  exact ⟨A, hERM.isNonuniformLearnerFor hA, (hERM.isNonuniformLearnerFor hA).isConsistentRule⟩
+
+/-- **Negative witness for statistical consistency**: the constant-`false` rule is not consistent
+for `thresholds` over `Set.univ`, failing under `Measure.dirac (0, true)` against `threshold 0`. -/
+example : ¬ IsConsistentRule (fun _ _ _ => false) thresholds Set.univ := by
+  intro hcon
+  let half : Set.Ioo (0 : ℝ≥0) 1 := ⟨1 / 2, by norm_num, by norm_num⟩
+  have h0 : threshold 0 ∈ thresholds := thresholds_eq_range ▸ ⟨0, rfl⟩
+  obtain ⟨m₀, hm₀⟩ := hcon half half (threshold 0) h0 (Measure.dirac (0, true)) (Set.mem_univ _)
+  have hbound := hm₀ m₀ le_rfl
+  have herr0 : error (Measure.dirac (0, true)) (threshold 0) = 0 := by
+    simp [error, threshold]
+  have herrF : error (Measure.dirac (0, true)) (fun _ : ℕ => false) = 1 := by
+    simp [error]
+  have hall : {S : LabeledSample ℕ Bool m₀ |
+      error (Measure.dirac (0, true)) (threshold 0) + ↑half.val <
+        error (Measure.dirac (0, true)) (fun _ : ℕ => false)} = Set.univ := by
+    ext S
+    simp only [Set.mem_ofPred_eq, Set.mem_univ, iff_true, herr0, herrF, zero_add]
+    have : (half.val : ℝ≥0∞) < 1 := by
+      simpa only [ENNReal.coe_one] using ENNReal.coe_lt_coe.mpr half.property.2
+    exact this
+  rw [hall, measure_univ] at hbound
+  have hlt : (half.val : ℝ≥0∞) < 1 := by
+    simpa only [ENNReal.coe_one] using ENNReal.coe_lt_coe.mpr half.property.2
+  exact not_le_of_gt hlt hbound
 
 end CslibFrontierTests.NonuniformPAC

@@ -7,10 +7,12 @@ Authors: Aviv Bar Natan, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.FormulaOps
-public import CslibFrontier.Foundations.Data.MvPolynomial.PartialEval
-public import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
-public import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
+public import CslibFrontier.Computability.Circuit.Arithmetic.SigmaPi
+import CslibFrontier.Computability.Circuit.Arithmetic.FormulaOps
+import CslibFrontier.Foundations.Data.MvPolynomial.PartialEval
+import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
+import CslibFrontier.Tactic.TotalDegree
 
 /-!
 # The Nisan–Wigderson generator for formulas
@@ -167,15 +169,13 @@ private theorem hybrid_input_spec [CommSemiring K] [DecidableEq L]
     have hg : G = aeval (fun k => ψ (.inl (S j k))) f := by
       simp [G, hybridInput, hj, aeval_rename, Function.comp_def, hψ]
     have hdeg1 : G.totalDegree ≤ f.totalDegree + 1 := by
-      rw [hg]
-      refine (totalDegree_aeval_le (fun k => ?_) f).trans (Nat.le_succ _)
-      by_cases hk : k ∈ A
-      · obtain ⟨x, hx⟩ := hAX k hk
-        rw [hx]
-        exact totalDegree_X_le x
-      · obtain ⟨c, hc⟩ := hAC k hk
-        rw [hc, totalDegree_C]
-        exact Nat.zero_le 1
+      have hψk (k : Fin m) : (ψ (.inl (S j k))).totalDegree ≤ 1 := by
+        by_cases hk : k ∈ A
+        · obtain ⟨x, hx⟩ := hAX k hk
+          total_degree [hx]
+        · obtain ⟨c, hc⟩ := hAC k hk
+          total_degree [hc]
+      total_degree [hg]
     refine ⟨hdeg1, .inl ?_⟩
     rw [hg]
     exact ⟨(card_support_aeval_le_of_degreeOf_le_one hmul hAX hAC).trans
@@ -217,10 +217,8 @@ theorem exists_hybrid_of_generator_vanishing [Field K] [Infinite K] [DecidableEq
     have hn : hybridInput f S n = fun j => rename Sum.inl (nwGenerator f S j) :=
       funext fun j => by simp [hybridInput]
     simp only [hH, hn, ← comp_aeval_apply, hvan, map_zero]
-  obtain ⟨i, hi, hHi, hHi1⟩ : ∃ i < n, H i ≠ 0 ∧ H (i + 1) = 0 := by
-    by_contra! h
-    exact Nat.rec (motive := fun k => k ≤ n → H k ≠ 0) (fun _ => H0)
-      (fun k ih hk => h k (by omega) (ih (by omega))) n le_rfl Hn
+  obtain ⟨i, -, hi, hHi, hHi1⟩ :=
+    Nat.exists_and_not_succ (P := fun k => H k ≠ 0) (Nat.zero_le n) H0 (not_not.mpr Hn)
   set i' : Fin n := ⟨i, hi⟩ with hi'
   obtain ⟨v, hv⟩ := exists_aeval_sumElim_ne_zero
     ((map_ne_zero_iff _ (rename_injective _ (injective_freeVar S i'))).2 hHi)
@@ -243,7 +241,7 @@ theorem exists_hybrid_of_generator_vanishing [Field K] [Infinite K] [DecidableEq
   have hsub (k : ℕ) : aeval (Fin.lastCases f X) (aeval ψ (H k)) = aeval
       (fun j => aeval (Fin.lastCases f X) (aeval ψ (hybridInput f S k j))) P := by
     simp only [hH, comp_aeval_apply]
-  rw [hQ, hsub, funext key, ← hsub, hHi1, map_zero, map_zero]
+  rw [hQ, hsub, funext key, ← hsub, not_not.mp hHi1, map_zero, map_zero]
 
 /-- The root-producing step of the hybrid argument in the proof of
 [ChouKumarSolomon2019, Lemma 7.1], using [KabanetsImpagliazzo2004]. If
@@ -294,8 +292,7 @@ theorem exists_eval_nwGenerator_ne_zero_of_totalDegree_le [Field K] [CharZero K]
   set grid := (range (d * e + 1)).image (Nat.cast : ℕ → K)
   have hdeg : (aeval (nwGenerator f S) P).totalDegree < #grid := by
     rw [card_image_of_injective _ Nat.cast_injective, card_range, Nat.lt_succ_iff]
-    exact (totalDegree_aeval_le_mul (fun i => (totalDegree_rename_le _ f).trans he) _).trans
-      (Nat.mul_le_mul_right e hd)
+    total_degree [show nwGenerator f S = fun i => rename (S i) f from rfl]
   obtain ⟨z, hz, hne⟩ := exists_eval_ne_zero_of_totalDegree_lt_card hP hdeg
   refine ⟨z, fun l => ?_, ?_⟩
   · obtain ⟨k, hk, hzk⟩ := mem_image.1 (hz l)
