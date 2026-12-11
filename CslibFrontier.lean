@@ -12176,6 +12176,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Word
 public import CslibFrontier.Algorithms.Reachability.WorklistBFS
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Planarize
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingPre
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.TrilinearSliceAnalyticRank
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Exponential
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.ReedMullerBias
 public import CslibFrontier.Computability.Circuit.Boolean.BitBlast
