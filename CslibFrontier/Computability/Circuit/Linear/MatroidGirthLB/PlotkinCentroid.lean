@@ -227,17 +227,15 @@ private lemma exists_centroid_subtree_aux {α : Type*} [Fintype α] [DecidableEq
     intro t hvalid hmeas
     cases t with
     | leaf a =>
-      have hcard : Fintype.card α = 1 := by
-        have h := congrArg Finset.card hvalid.2
-        change (BranchTree.leaf a).leaves.card = (Finset.univ : Finset α).card at h
-        rw [BranchTree.leaves_leaf, Finset.card_singleton, Finset.card_univ] at h
-        exact h.symm
+      have hcard : (BranchTree.leaf a).leaves.card = Fintype.card α := by
+        simpa only [BranchTree.leaves, Finset.card_univ] using congrArg Finset.card hvalid.2
+      rw [BranchTree.leaves_leaf, Finset.card_singleton] at hcard
       omega
     | node l r =>
       have hcard_sum := branchTree_valid_card_sum hvalid
       have hl_nodup := ((branchTree_nodup_node_iff l r).mp hvalid.1).1
       by_cases hbal : max l.leaves.card r.leaves.card ≤ Fintype.card α / 2
-      · exact ⟨l, hl_nodup, by simp only [BranchTree.width]; omega, by omega, by omega⟩
+      · exact ⟨l, hl_nodup, le_trans (le_max_left _ _) (le_max_right _ _), by omega, by omega⟩
       · have hstep : ∀ (L R : BranchTree α), (BranchTree.node L R).IsValid →
             (BranchTree.node L R).width conn = (BranchTree.node l r).width conn →
             max L.leaves.card R.leaves.card ≤ k → Fintype.card α / 2 < L.leaves.card →
@@ -249,28 +247,23 @@ private lemma exists_centroid_subtree_aux {α : Type*} [Fintype α] [DecidableEq
           have hLR_nd := (branchTree_nodup_node_iff L R).mp hLR_valid.1
           cases L with
           | leaf a =>
-            have hc : (BranchTree.leaf a).leaves.card = 1 := by
-              simp only [BranchTree.leaves_leaf, Finset.card_singleton]
+            simp only [BranchTree.leaves_leaf, Finset.card_singleton] at hL_big
             omega
           | node l₁ l₂ =>
             have hl_sum := (branchTree_card_node_of_nodup hLR_nd.1).symm
             have hnd_l := (branchTree_nodup_node_iff l₁ l₂).mp hLR_nd.1
             by_cases hsub :
                 l₁.leaves.card ≤ Fintype.card α / 2 ∧ l₂.leaves.card ≤ Fintype.card α / 2
-            · by_cases h1 : (Fintype.card α + 2) / 3 ≤ l₁.leaves.card
-              · exact ⟨l₁, hnd_l.1, by
-                  rw [← hLR_w]
-                  simp only [BranchTree.width]
-                  omega, h1, hsub.1⟩
+            · have hL_w : (BranchTree.node l₁ l₂).width conn ≤ (BranchTree.node l r).width conn :=
+                hLR_w ▸ le_trans (le_max_left _ _) (le_max_right _ _)
+              by_cases h1 : (Fintype.card α + 2) / 3 ≤ l₁.leaves.card
+              · exact ⟨l₁, hnd_l.1,
+                  le_trans (le_trans (le_max_left _ _) (le_max_right _ _)) hL_w, h1, hsub.1⟩
               · by_cases h2 : (Fintype.card α + 2) / 3 ≤ l₂.leaves.card
-                · exact ⟨l₂, hnd_l.2.1, by
-                    rw [← hLR_w]
-                    simp only [BranchTree.width]
-                    omega, h2, hsub.2⟩
-                · exact ⟨R, hLR_nd.2.1, by
-                    rw [← hLR_w]
-                    simp only [BranchTree.width]
-                    omega, by omega, by omega⟩
+                · exact ⟨l₂, hnd_l.2.1,
+                    le_trans (le_trans (le_max_right _ _) (le_max_right _ _)) hL_w, h2, hsub.2⟩
+                · exact ⟨R, hLR_nd.2.1,
+                    hLR_w ▸ le_trans (le_max_right _ _) (le_max_right _ _), by omega, by omega⟩
             · have hrot : ∀ (A B : BranchTree α),
                   (BranchTree.node (BranchTree.node A B) R).IsValid →
                   (BranchTree.node (BranchTree.node A B) R).width conn =
@@ -340,9 +333,9 @@ private lemma exists_bounded_subtree {α : Type*} [DecidableEq α]
       have hnd' := (branchTree_nodup_node_iff l r).mp hnd
       by_cases hl : d - 1 ≤ l.leaves.card
       · rcases ihl hnd'.1 hl with ⟨Se, h1, h2, h3, h4⟩
-        exact ⟨Se, h1, le_trans h2 (by simp only [BranchTree.width]; omega), h3, h4⟩
+        exact ⟨Se, h1, le_trans h2 (le_trans (le_max_left _ _) (le_max_right _ _)), h3, h4⟩
       · rcases ihr hnd'.2.1 (by omega) with ⟨Se, h1, h2, h3, h4⟩
-        exact ⟨Se, h1, le_trans h2 (by simp only [BranchTree.width]; omega), h3, h4⟩
+        exact ⟨Se, h1, le_trans h2 (le_trans (le_max_right _ _) (le_max_right _ _)), h3, h4⟩
 
 /-! ## Code Weights, Orthogonality, and Linear Plotkin Bound Over `ZMod 2` -/
 
@@ -615,47 +608,23 @@ private lemma two_mul_lt_two_pow {k : ℕ} (hk : 3 ≤ k) : 2 * k < 2 ^ k := by
 private lemma plotkin_nat_arith (d L k : ℕ) (hd : 3 ≤ d) (hL1 : d + 1 ≤ L) (hL2 : L ≤ 2 * d - 2)
     (hk : 2 ^ k * (2 * d - L) ≤ 2 * d) :
     2 * k + (d - 2 + d % 2) ≤ L := by
-  set t := 2 * d - L
-  have ht1 : 2 ≤ t := by omega
-  have ht2 : t ≤ d - 1 := by omega
-  have hL_eq : L + t = 2 * d := by omega
-  by_cases hd5 : 5 ≤ d
-  · suffices hstrong : 2 * k + t ≤ d + 1 by omega
+  match k with
+  | 0 | 1 => omega
+  | 2 =>
+    norm_num at hk
+    omega
+  | k' + 3 =>
+    set t := 2 * d - L
+    have hpow : 2 * (k' + 3) < 2 ^ (k' + 3) := two_mul_lt_two_pow (by omega)
     by_contra hbad
-    push Not at hbad
-    match k with
-    | 0 | 1 => omega
-    | 2 =>
-      norm_num at hk
+    by_cases h2k : d ≤ 2 * (k' + 3)
+    · have := Nat.mul_le_mul_left (2 ^ (k' + 3)) (show 2 ≤ t by omega)
       omega
-    | k' + 3 =>
-      have hpow : 2 * (k' + 3) < 2 ^ (k' + 3) := two_mul_lt_two_pow (by omega)
-      by_cases h2k : d ≤ 2 * (k' + 3)
-      · have h1 : 2 ^ (k' + 3) * 2 ≤ 2 ^ (k' + 3) * t := Nat.mul_le_mul_left _ ht1
-        omega
-      · set x := d - 2 * (k' + 3)
-        have h1 : 2 ^ (k' + 3) * (x + 2) ≤ 2 ^ (k' + 3) * t :=
-          Nat.mul_le_mul_left _ (by omega)
-        have h2 : 2 * x ≤ 2 ^ (k' + 3) * x := Nat.mul_le_mul_right x (by omega)
-        have h3 : 2 ^ (k' + 3) * (x + 2) = 2 ^ (k' + 3) * x + 2 * 2 ^ (k' + 3) := by ring
-        omega
-  · have hlt_of_pow : ∀ {b t' : ℕ}, 2 ^ k * t' ≤ 2 * d → 2 * d < 2 ^ b * t' → k < b := by
-      intro b t' hle hlt
-      by_contra hge
-      have hmul := Nat.mul_le_mul_right t'
-        (Nat.pow_le_pow_right (by norm_num : 0 < 2) (by omega : b ≤ k))
+    · set x := d - 2 * (k' + 3)
+      have h1 := Nat.mul_le_mul_left (2 ^ (k' + 3)) (show x + 2 ≤ t by omega)
+      have h2 := Nat.mul_le_mul_right x (show 2 ≤ 2 ^ (k' + 3) by omega)
+      have h3 : 2 ^ (k' + 3) * (x + 2) = 2 ^ (k' + 3) * x + 2 * 2 ^ (k' + 3) := by ring
       omega
-    have hd34 : d = 3 ∨ d = 4 := by omega
-    rcases hd34 with rfl | rfl
-    · have hL4 : L = 4 := by omega
-      subst hL4
-      have := hlt_of_pow hk (by norm_num : 2 * 3 < 2 ^ 2 * (2 * 3 - 4))
-      omega
-    · rcases (by omega : L = 5 ∨ L = 6) with rfl | rfl
-      · have := hlt_of_pow hk (by norm_num : 2 * 4 < 2 ^ 2 * (2 * 4 - 5))
-        omega
-      · have := hlt_of_pow hk (by norm_num : 2 * 4 < 2 ^ 3 * (2 * 4 - 6))
-        omega
 
 /-! ## Main Theorem -/
 

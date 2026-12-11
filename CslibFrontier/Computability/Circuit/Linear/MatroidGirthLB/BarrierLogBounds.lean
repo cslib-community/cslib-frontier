@@ -413,11 +413,7 @@ theorem sum_choose_le_256e_pow {n : ℕ} :
             · intro _ _ _
               positivity
       _ = (1 + (1 / 256 : ℝ)) ^ n := by
-            rw [show (1 + (1 / 256 : ℝ)) = (1 / 256 : ℝ) + 1 by ring, add_pow]
-            apply Finset.sum_congr rfl
-            intro _ _
-            simp only [one_pow]
-            ring
+            simpa [add_comm, mul_comm] using (add_pow (1 / 256 : ℝ) 1 n).symm
       _ ≤ Real.exp ((n : ℝ) / 256) := by
             have h1e : (1 : ℝ) + 1 / 256 ≤ Real.exp (1 / 256) := by
               linarith [Real.add_one_le_exp (1 / 256 : ℝ)]
@@ -434,12 +430,7 @@ theorem sum_choose_le_256e_pow {n : ℕ} :
 
 /-- Elementary bound `(m : ℝ) ≤ 2 ^ m` for every `m : ℕ`. -/
 theorem d3_nat_le_two_pow (m : ℕ) : (m : ℝ) ≤ (2 : ℝ) ^ m := by
-  induction m with
-  | zero => norm_num
-  | succ m ih =>
-    rw [Nat.cast_succ, pow_succ]
-    have h1 : (1 : ℝ) ≤ (2 : ℝ) ^ m := one_le_pow₀ (by norm_num)
-    linarith
+  exact_mod_cast m.lt_two_pow_self.le
 
 /-- Upper bound `e^(10 / 3) < 28.1`. -/
 theorem d3_exp_ten_thirds_lt : Real.exp (10 / 3 : ℝ) < 28.1 := by
