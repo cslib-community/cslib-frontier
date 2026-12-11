@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.Extractor.Basic
-public import CslibFrontier.Probability.StatisticalDistance.BoolBias
+import CslibFrontier.Probability.StatisticalDistance.BoolBias
 public import CslibFrontier.Foundations.Data.BitString.Sign
 public import Mathlib.Algebra.Ring.BooleanRing
 public import Mathlib.Data.Matrix.Mul
