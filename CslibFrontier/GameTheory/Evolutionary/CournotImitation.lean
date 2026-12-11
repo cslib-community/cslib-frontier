@@ -200,7 +200,7 @@ theorem isSymmetricCournotNash_iff (G : CournotOligopoly) (qCN : ℝ) :
     G.IsSymmetricCournotNash qCN ↔ qCN ∈ G.grid ∧ ∀ q ∈ G.grid,
       G.demand (((G.numFirms : ℝ) - 1) * qCN + q) * q - G.cost q ≤
         G.demand ((G.numFirms : ℝ) * qCN) * qCN - G.cost qCN := by
-  haveI := G.neZero_numFirms
+  have := G.neZero_numFirms
   constructor
   · rintro ⟨hq, hnash⟩
     refine ⟨hq, fun q hqg => ?_⟩
@@ -406,12 +406,12 @@ theorem mem_bestFirms_iff (G : CournotOligopoly) (s : G.State) (i : Fin G.numFir
 
 theorem profit_le_maxProfit (G : CournotOligopoly) (s : G.State) (i : Fin G.numFirms) :
     G.profit s i ≤ G.maxProfit s := by
-  haveI := G.neZero_numFirms
+  have := G.neZero_numFirms
   exact Finset.le_sup' (fun j => G.profit s j) (Finset.mem_univ i)
 
 theorem bestFirms_nonempty (G : CournotOligopoly) (s : G.State) : (G.bestFirms s).Nonempty := by
   classical
-  haveI := G.neZero_numFirms
+  have := G.neZero_numFirms
   obtain ⟨i, _, hi⟩ := Finset.exists_mem_eq_sup' Finset.univ_nonempty (fun j => G.profit s j)
   exact ⟨i, (G.mem_bestFirms_iff s i).2 hi.symm⟩
 
@@ -727,7 +727,7 @@ private theorem mutCount_eq_zero_to_walrasian_of_mem_basin (G : CournotOligopoly
     (hs : G.numFirms - 1 ≤ (Finset.univ.filter fun i : Fin G.numFirms => (s i : ℝ) = qW).card) :
     G.mutCount s (G.monomorphic ⟨qW, hW.1⟩) = 0 := by
   classical
-  haveI := G.neZero_numFirms
+  have := G.neZero_numFirms
   let SW := Finset.univ.filter fun i : Fin G.numFirms => (s i : ℝ) = qW
   have hSW_nonempty : SW.Nonempty := by
     rw [← Finset.card_pos]
@@ -833,7 +833,7 @@ private theorem one_le_mutCount_of_basin_exit (G : CournotOligopoly) {qW : ℝ}
 theorem coradius_monomorphic_le_one (G : CournotOligopoly) {qW : ℝ} (hW : G.IsWalrasianOutput qW) :
     coradius G.mutCost (G.monomorphic ⟨qW, hW.1⟩) ≤ 1 := by
   classical
-  haveI := G.neZero_numFirms
+  have := G.neZero_numFirms
   rw [coradius_le_iff]
   intro s
   let w := G.monomorphic ⟨qW, hW.1⟩
@@ -1055,7 +1055,7 @@ theorem exists_unique_stationary_vegaRedondo (G : CournotOligopoly) {qW : ℝ}
       Tendsto (fun ε => (π ε (G.monomorphic ⟨qW, hW.1⟩)).toReal) (𝓝[>] 0) (𝓝 1) ∧
       ∀ s : G.State, IsStochasticallyStable π s ↔ s = G.monomorphic ⟨qW, hW.1⟩ := by
   classical
-  haveI := G.neZero_numFirms
+  have := G.neZero_numFirms
   let π : ℝ → PMF G.State := fun ε =>
     if hε : ε ∈ Set.Ioo 0 1 then
       (G.exists_unique_isStationary_perturbedChain inertia h0 h1 hε).choose
