@@ -36,6 +36,8 @@ static-corruption, pull-only UC port model (#6043, #11047).
   overhead `qA + 1 + qZ * (qA + 2)` matching `eval_absorbPoly`.
 * `Cslib.Crypto.Protocols.UC.ucCompSimBound`: explicit non-polynomial black-box simulator call
   overhead `qA * (qD + 1) + qD` matching `compSim_polyBounded`.
+* `Cslib.Crypto.Protocols.UC.ucSessionUnitBound`: explicit non-polynomial per-session call budget
+  `qπ + ((qD + 1) * (qφ + 1) + qφ)` dominating a real and a simulated ideal session.
 
 ## Main results
 
@@ -44,6 +46,9 @@ static-corruption, pull-only UC port model (#6043, #11047).
   dummy-to-general compilers for plain UC under `ucWithinCalls`.
 * `Cslib.Crypto.Protocols.UC.compose_dummy_indistinguishableWithin`: concrete single-session
   dummy-adversary UC composition under `ucWithinCalls`.
+* `Cslib.Crypto.Protocols.UC.emulatesDummyWithin_to_game`,
+  `Cslib.Crypto.Protocols.UC.emulatesDummyWithin_of_game`: general single-session bridges between
+  `EmulatesDummyWithin` and dummy-adversary `Game.IndistinguishableWithin` under `ucWithinCalls`.
 -/
 
 public section
@@ -189,5 +194,45 @@ theorem compose_dummy_indistinguishableWithin {n : ℕ}
   (le_of_eq (advantage_compose ρ π φ S_D test.corrupted test.env κ test.aux)).trans
     (hReal κ (ucAbsorbBound qZ (qρ κ)) (ucAbsorbHybridTest ρ test)
       (ucAbsorbHybrid_withinCalls_at (hρ κ) hZ))
+
+/-! ### Per-session budget and bridges with `EmulatesDummyWithin` -/
+
+/-- Concrete per-session call budget `qπ + ((qD + 1) * (qφ + 1) + qφ)` dominating both a real
+session (`qπ`) and a simulated ideal session (`(qD + 1) * (qφ + 1) + qφ`) of multi-session UC
+hybrid arguments. -/
+@[expose] def ucSessionUnitBound (qπ qφ qD : ℕ) : ℕ :=
+  qπ + ((qD + 1) * (qφ + 1) + qφ)
+
+/-- Every polynomial `EmulatesDummyWithin` witness yields a concrete `Game.IndistinguishableWithin`
+dummy-adversary statement under `ucWithinCalls`. -/
+theorem emulatesDummyWithin_to_game {n : ℕ} {In Out NetQ₁ NetR₁ NetQ₂ NetR₂ : Type}
+    {π : Protocol n In Out NetQ₁ NetR₁} {φ : Protocol n In Out NetQ₂ NetR₂}
+    {pD : Polynomial ℕ} {ε : Polynomial ℕ → ℕ → ℝ≥0}
+    (h : EmulatesDummyWithin π φ pD ε) :
+    ∃ S_D : Adversary n (RoutedNetQ n In NetQ₁) (RoutedNetR Out NetR₁)
+        (RoutedNetQ n In NetQ₂) (RoutedNetR Out NetR₂),
+      (∀ κ C, (S_D κ C).IsBounded (pD.eval κ)) ∧
+        Game.IndistinguishableWithin (ucDummyGame π) (ucGame φ S_D) ucWithinCalls
+          (fun κ qZ => ε (Polynomial.C qZ) κ) := by
+  obtain ⟨S_D, hSD, hadv⟩ := h
+  refine ⟨S_D, hSD, fun κ qZ test hZ => ?_⟩
+  let Z_fix : Environment n In Out (RoutedNetQ n In NetQ₁) (RoutedNetR Out NetR₁) :=
+    fun _ _ => test.env κ test.aux
+  have hZ_fix : Z_fix.PolyBounded (Polynomial.C qZ) := fun _ _ => by
+    rw [Polynomial.eval_C]
+    exact hZ
+  exact hadv test.corrupted Z_fix (Polynomial.C qZ) hZ_fix κ test.aux
+
+/-- Lifting a concrete `Game.IndistinguishableWithin` dummy-adversary witness with polynomial
+simulator budget `pD` back to `EmulatesDummyWithin`. -/
+theorem emulatesDummyWithin_of_game {n : ℕ} {In Out NetQ₁ NetR₁ NetQ₂ NetR₂ : Type}
+    {π : Protocol n In Out NetQ₁ NetR₁} {φ : Protocol n In Out NetQ₂ NetR₂}
+    {S_D : Adversary n (RoutedNetQ n In NetQ₁) (RoutedNetR Out NetR₁)
+      (RoutedNetQ n In NetQ₂) (RoutedNetR Out NetR₂)}
+    {pD : Polynomial ℕ} {ε : ℕ → ℕ → ℝ≥0}
+    (hS : S_D.PolyBounded pD)
+    (hInd : Game.IndistinguishableWithin (ucDummyGame π) (ucGame φ S_D) ucWithinCalls ε) :
+    EmulatesDummyWithin π φ pD (fun pZ κ => ε κ (pZ.eval κ)) :=
+  ⟨S_D, hS, fun C Z pZ hZ κ z => hInd κ (pZ.eval κ) ⟨C, Z, z⟩ (by exact hZ κ z)⟩
 
 end Cslib.Crypto.Protocols.UC

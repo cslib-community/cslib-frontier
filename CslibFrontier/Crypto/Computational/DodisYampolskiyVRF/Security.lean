@@ -20,14 +20,15 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Probabilistic.Oracle.RunState
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-import CslibFrontier.Crypto.Game.Mixture
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
@@ -929,10 +930,9 @@ private lemma eval_dyVrfExperimentAt_eq_sampleExp_mid (P : PairingGroupFamily) (
   simp only [dyVrfExperimentAt, dyVrfRealExperiment, dyVrfIdealExperiment, dyWordKeyGen,
     apply_ite ProbComp.eval, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind,
     ite_bind]
-  refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun δRaw hδ =>
-    Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun sRaw hs => ?_
-  have hδlt := P.G₀.lt_order_of_mem_support_sampleExp hδ
-  have hslt := P.G₀.lt_order_of_mem_support_sampleExp hs
+  peel_binds δRaw sRaw
+  have hδlt := P.G₀.lt_order_of_mem_support_sampleExp δRaw_mem
+  have hslt := P.G₀.lt_order_of_mem_support_sampleExp sRaw_mem
   have hδz : ((if δRaw = 0 then 1 else δRaw : ℕ) : ZMod (P.G₀.order d)) =
       if (δRaw : ZMod (P.G₀.order d)) = 0 then 1 else (δRaw : ZMod (P.G₀.order d)) := by
     by_cases h0 : δRaw = 0
@@ -1018,12 +1018,8 @@ private lemma dyVrfInner_core_advantage_le (P : PairingGroupFamily) (B : ℕ →
           dyVrfCoreGame P B A n d isReal δ₀ s) ≤
       2 / 2 ^ n + (B n : ℝ≥0) / P.G₀.order d := by
   rw [eval_dyVrfExperimentAt_eq_sampleExp_mid]
-  game_trans
-    [((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun δ₀ =>
-      (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun s =>
-        dyVrfCoreMid P B A n d isReal δ₀ s)]
-    using [P.G₀.advantage_bind_sampleExp_pair_le n d (dyVrfCoreMid P B A n d isReal),
-      dyVrfMid_core_advantage_le P B A n d isReal]
+  game_trans using [P.G₀.advantage_bind_sampleExp_pair_le n d (dyVrfCoreMid P B A n d isReal),
+    dyVrfMid_core_advantage_le P B A n d isReal]
 
 private lemma shiftedLinearPoly_const_ne_zero {q : ℕ} [Fact q.Prime] {bound xGuess : ℕ}
     (hbound : bound ≤ q) (hx : xGuess < bound) :
@@ -1548,11 +1544,11 @@ private lemma qDbdhiSlice_advantage_le (P : PairingGroupFamily) {B degree : ℕ 
             ((if r₀ = 0 then (1 : ZMod q) else r₀) *
               Polynomial.evalCoeffList (s + (xGuess : ZMod q))
                 ((shiftedLinearPoly q (B n) xGuess none).map Nat.cast)) s := by
-    rw [PMF.bind_comm,
-      ← Cslib.Probability.PMF.uniformOfFintype_bind_equiv (Equiv.addRight (xGuess : ZMod q))]
-    congr 1; funext s; congr 1; funext r₀
-    rw [show (Equiv.addRight (xGuess : ZMod q)) s = s + (xGuess : ZMod q) from rfl,
-      qDbdhiCore_eq_dyVrfCoreUnifAtGuess P A n d isReal hBq hdeg hx s r₀, natCast_ite_val_eq_ite]
+    rw [PMF.bind_comm]
+    symm
+    relabel_uniform (fun s : ZMod q => s + (xGuess : ZMod q)) with s
+    peel_binds r₀
+    rw [qDbdhiCore_eq_dyVrfCoreUnifAtGuess P A n d isReal hBq hdeg hx s r₀, natCast_ite_val_eq_ite]
   rw [hshift, PMF.bind_comm (PMF.uniformOfFintype (ZMod q)) (PMF.uniformOfFintype (ZMod q))
     (dyVrfCoreUnifAtGuess P B A n d isReal xGuess)]
   peel_binds s
@@ -1628,8 +1624,8 @@ private lemma qDbdhiAtDesc_sampleExp_slice (P : PairingGroupFamily) (degree B : 
       (ProbComp.eval (P.G₀.sampleExp n d)).bind fun rRaw =>
         qDbdhiCore P degree B A n d isReal xGuess
           (if (rRaw : ZMod q).val = 0 then 1 else (rRaw : ZMod q).val) α β := by
-    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun rRaw hr => ?_
-    rw [ZMod.val_natCast, Nat.mod_eq_of_lt (P.G₀.lt_order_of_mem_support_sampleExp hr)]
+    peel_binds rRaw
+    rw [ZMod.val_natCast, Nat.mod_eq_of_lt (P.G₀.lt_order_of_mem_support_sampleExp rRaw_mem)]
   rw [heqL]
   exact P.G₀.advantage_bind_sampleExp_le n d fun r₀ =>
     qDbdhiCore P degree B A n d isReal xGuess (if r₀.val = 0 then 1 else r₀.val) α β
@@ -1702,8 +1698,7 @@ private lemma dyVrfGuessDesc_qDbdhiAtDesc_advantage_le (P : PairingGroupFamily) 
     · have hcf : (0 < B n && B n ≤ P.G₀.order d) = false := by
         rw [Bool.and_eq_false_iff]; simpa [decide_eq_false_iff_not] using not_and_or.mp hcond
       simp [hcf]
-  game_trans [qDbdhiAtDescUnifR P degree B A n d isReal]
-    using [h1, qDbdhiAtDesc_sampleExp_advantage_le P degree B A n d isReal]
+  game_trans using [h1, qDbdhiAtDesc_sampleExp_advantage_le P degree B A n d isReal]
 
 private noncomputable def dyVrfCoreUnifDesc (P : PairingGroupFamily) (B : ℕ → ℕ)
     (A : VRFAdversary P) (n : ℕ) (d : P.G₀.Desc) (isReal : Bool) : Game :=
@@ -1763,19 +1758,16 @@ private lemma dyVrfCoreUnifDesc_eq_pure_false (P : PairingGroupFamily) (B : ℕ 
     (A : VRFAdversary P) (n : ℕ) (d : P.G₀.Desc) (isReal : Bool)
     (hcond : ¬ (0 < B n ∧ B n ≤ P.G₀.order d)) :
     dyVrfCoreUnifDesc P B A n d isReal = PMF.pure false := by
-  let q := P.G₀.order d
   dsimp only [dyVrfCoreUnifDesc]
-  conv_rhs => rw [← PMF.bind_const (PMF.uniformOfFintype (ZMod q)) (PMF.pure false)]
-  congr 1; funext δ
-  conv_rhs => rw [← PMF.bind_const (PMF.uniformOfFintype (ZMod q)) (PMF.pure false)]
-  congr 1; funext s
+  drop_uniform with δ
+  drop_uniform with s
   rcases Nat.eq_zero_or_pos (B n) with h0 | hpos
   · dsimp only [dyVrfCoreUnif, dyVrfCoreBody]
     cases !(B n ≤ P.G₀.order d) || decide (δ = 0) ||
         decide (∃ j ∈ Finset.range (B n), s + (j : ZMod (P.G₀.order d)) = 0)
     · simp only [Bool.false_eq_true, ↓reduceIte]
-      refine (congrArg (PMF.bind _) ?_).trans (PMF.bind_const _ _)
-      funext ⟨_, _⟩; simp [h0]
+      drop_uniform with p
+      simp [h0]
     · rfl
   · have hnot : ¬ (B n ≤ P.G₀.order d) := fun h => hcond ⟨hpos, h⟩
     simp [dyVrfCoreUnif, dyVrfCoreBody, hnot]
@@ -1848,8 +1840,7 @@ private lemma qDbdhiGame_eq_bind_qDbdhiAtDesc (P : PairingGroupFamily) (degree B
       dyVrfSimWithGuess]
     congr 1; funext d
     congr 1; funext α
-    refine (PMF.bind_const (PMF.uniformOfFintype (ZMod (P.G₀.order d))) _).symm.trans ?_
-    congr 1; funext β
+    drop_uniform with β
     simp only [apply_ite ProbComp.eval, ProbComp.eval_bind, ProbComp.eval_pure, ↓reduceIte]
 
 private lemma dyVrfCoreUnif_advantage_le_scaled (P : PairingGroupFamily) (B : ℕ → ℕ)
@@ -1869,16 +1860,11 @@ private lemma dyVrfCoreUnif_advantage_le_scaled (P : PairingGroupFamily) (B : �
     rw [PMF.bind_apply, PMF.bind_apply, ← ENNReal.tsum_mul_left]
     refine tsum_congr fun d => ?_
     rw [dyVrfGuessDesc_apply_true_eq, ← mul_assoc, mul_comm (setup n d) _, mul_assoc]
-  have hreal (isReal : Bool) :
-      (Game.succProbability ((setup n).bind fun d => dyVrfGuessDesc P B A n d isReal) : ℝ) =
-        (M : ℝ)⁻¹ *
-          (Game.succProbability ((setup n).bind fun d => dyVrfCoreUnifDesc P B A n d isReal) :
-            ℝ) := by
-    simp only [Game.coe_succProbability, hrel isReal, ENNReal.toReal_mul, ENNReal.toReal_inv,
-      ENNReal.toReal_natCast]
-  apply NNReal.eq
-  rw [NNReal.coe_mul, NNReal.coe_natCast, Game.coe_advantage, Game.coe_advantage,
-    hreal true, hreal false, ← mul_sub, abs_mul, abs_inv, abs_of_pos hMpos, ← mul_assoc,
+  have h1 := hrel true
+  have h0 := hrel false
+  ennreal_to_real at h1 h0
+  refine Game.advantage_eq_mul_of_sub_eq (c := (M : ℝ≥0)) ?_
+  simp only [Game.coe_succProbability, h1, h0, NNReal.coe_natCast, ← mul_sub, ← mul_assoc,
     mul_inv_cancel₀ hMpos.ne', one_mul]
 
 private lemma dyVrfGame_eq_pure_false_of_zero (P : PairingGroupFamily) (B : ℕ → ℕ)
@@ -1892,9 +1878,9 @@ private lemma dyVrfGame_eq_pure_false_of_zero (P : PairingGroupFamily) (B : ℕ 
         Bool.false_eq_true, hB0, Nat.not_lt_zero, decide_false, Bool.not_false, Bool.true_or,
         ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_const]
   cases isReal <;>
-    simpa only [↓reduceIte, Bool.false_eq_true, dyVrfRealGame, dyVrfIdealGame, Game.withSetup,
-      dyVrfExperimentAt] using
-      (congrArg (PMF.bind (setup n)) (funext hexp)).trans (PMF.bind_const _ _)
+    · simp only [↓reduceIte, Bool.false_eq_true, dyVrfRealGame, dyVrfIdealGame, Game.withSetup]
+      drop_uniform with d
+      exact hexp d
 
 private lemma dyVrfInner_coreUnif_per_desc (P : PairingGroupFamily) (B : ℕ → ℕ)
     (A : VRFAdversary P) (n : ℕ) (d : P.G₀.Desc) (hpos : 0 < B n) (isReal : Bool) :
@@ -1902,15 +1888,10 @@ private lemma dyVrfInner_coreUnif_per_desc (P : PairingGroupFamily) (B : ℕ →
       (ProbComp.eval (dyVrfExperimentAt P (B n) n A isReal d))
       (dyVrfCoreUnifDesc P B A n d isReal) ≤
       2 / 2 ^ n + 2 * (B n : ℝ≥0) * (P.G₀.order d : ℝ≥0)⁻¹ := by
-  refine (Game.advantage_triangle _
-    ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun δ₀ =>
-      (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun s =>
-        dyVrfCoreGame P B A n d isReal δ₀ s) _).trans ?_
-  calc _ ≤ (2 / 2 ^ n + (B n : ℝ≥0) / P.G₀.order d) + (B n : ℝ≥0) / P.G₀.order d :=
-        add_le_add (dyVrfInner_core_advantage_le P B A n d isReal)
-          (dyVrfCore_unif_advantage_le P B A n d isReal hpos)
-    _ = 2 / 2 ^ n + 2 * (B n : ℝ≥0) * (P.G₀.order d : ℝ≥0)⁻¹ := by
-        rw [div_eq_mul_inv]; ring
+  unfold dyVrfCoreUnifDesc
+  rw [← div_eq_mul_inv]
+  game_trans using [dyVrfInner_core_advantage_le P B A n d isReal,
+    dyVrfCore_unif_advantage_le P B A n d isReal hpos]
 
 private lemma advantage_bind_le_add_mul_expected_inv_order (P : PairingGroupFamily)
     (setup : PMF P.G₀.Desc) (f g : P.G₀.Desc → Game) (a b : ℝ≥0)
@@ -1927,26 +1908,11 @@ private lemma advantage_bind_le_add_mul_expected_inv_order (P : PairingGroupFami
   have hE_top : E ≠ ⊤ :=
     ne_top_of_le_ne_top ENNReal.one_ne_top ((tsum_le_tsum hinv_le).trans_eq setup.tsum_coe)
   have hstep : (Game.advantage (setup.bind f) (setup.bind g) : ℝ≥0∞) ≤
-      (a : ℝ≥0∞) + (b : ℝ≥0∞) * E := by
-    calc (Game.advantage (setup.bind f) (setup.bind g) : ℝ≥0∞)
-        ≤ ∑' d, setup d * (Game.advantage (f d) (g d) : ℝ≥0∞) :=
-          Game.coe_advantage_bind_le_tsum setup f g
-      _ ≤ ∑' d, setup d * ((a : ℝ≥0∞) + (b : ℝ≥0∞) * (P.G₀.order d : ℝ≥0∞)⁻¹) := by
-          refine tsum_le_tsum fun d => mul_le_mul_of_nonneg_left ?_ zero_le
-          have hd := ENNReal.coe_le_coe.mpr (h d)
-          have hne0 : (P.G₀.order d : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (P.G₀.prime_order d).ne_zero
-          simpa only [ENNReal.coe_add, ENNReal.coe_mul, ENNReal.coe_inv hne0,
-            ENNReal.coe_natCast] using hd
-      _ = ∑' d, (setup d * (a : ℝ≥0∞) + setup d * ((b : ℝ≥0∞) * (P.G₀.order d : ℝ≥0∞)⁻¹)) :=
-          tsum_congr fun _ => mul_add _ _ _
-      _ = (a : ℝ≥0∞) + (b : ℝ≥0∞) * E := by
-          rw [tsum_add, ENNReal.tsum_mul_right, setup.tsum_coe, one_mul, hE]
-          congr 1; rw [← ENNReal.tsum_mul_left]; exact tsum_congr fun _ => by ring
-  simpa only [ENNReal.toNNReal_coe, ENNReal.toNNReal_add ENNReal.coe_ne_top
-    (ENNReal.mul_ne_top ENNReal.coe_ne_top hE_top), ENNReal.toNNReal_mul] using
-    ENNReal.toNNReal_mono
-      (ENNReal.add_ne_top.mpr ⟨ENNReal.coe_ne_top, ENNReal.mul_ne_top ENNReal.coe_ne_top hE_top⟩)
-      hstep
+      (a : ℝ≥0∞) + (b : ℝ≥0∞) * E :=
+    Game.coe_advantage_bind_le_affine_tsum setup f g fun d _ => by
+      have := (P.G₀.prime_order d).ne_zero
+      ennreal_to_nnreal using h d
+  ennreal_to_nnreal using hstep
 
 private lemma dyVrfGame_coreUnif_advantage_le (P : PairingGroupFamily) (B : ℕ → ℕ)
     (setup : ℕ → PMF P.G₀.Desc) (A : VRFAdversary P) (n : ℕ) (hpos : 0 < B n) (isReal : Bool) :
@@ -1985,10 +1951,7 @@ private lemma dyVrfGuess_advantage_le (P : PairingGroupFamily) {B degree : ℕ �
   have hI := qDbdhiGame_eq_bind_qDbdhiAtDesc P degree B setup A n false
   simp only [↓reduceIte, Bool.false_eq_true] at hR hI
   rw [hR, hI]
-  game_trans
-    [((setup n).bind fun d => qDbdhiAtDesc P degree B A n d true),
-     ((setup n).bind fun d => qDbdhiAtDesc P degree B A n d false)]
-    using [hG true, le_rfl, hG false]
+  game_trans using [hG true, le_rfl, hG false]
 
 /-- Explicit single-parameter security bound reducing the distinguishing advantage between
 `dyVrfRealGame` and `dyVrfIdealGame` (no post-challenge oracle queries) to the `q`-DBDHI
@@ -2035,10 +1998,7 @@ theorem dyVrf_advantage_le (P : PairingGroupFamily) {B degree : ℕ → ℕ}
               (P.qDbdhiRandomGame degree setup (dyVrfToQDBDHIDistinguisher P B A) n)) := by
       rw [dyVrfCoreUnif_advantage_le_scaled]
       exact mul_le_mul_of_nonneg_left (dyVrfGuess_advantage_le P setup A n hdeg) zero_le
-    game_trans
-      [((setup n).bind fun d => dyVrfCoreUnifDesc P B A n d true),
-       ((setup n).bind fun d => dyVrfCoreUnifDesc P B A n d false)]
-      using [hRle, hMid, hIle]
+    game_trans using [hRle, hMid, hIle]
 
 end Cslib.Crypto.DodisYampolskiyVRF
 

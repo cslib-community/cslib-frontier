@@ -10,6 +10,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffList.DivMod
 public import CslibFrontier.Languages.Probabilistic.Basic
 public import CslibFrontier.Languages.Probabilistic.QueryCount
+import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
@@ -549,22 +550,19 @@ private theorem card_cz_not_split_le [Fintype F] {r₁ r₂ : F} (hr : r₁ ≠ 
       exact Finset.sum_congr rfl fun j _ => by simp
     have hcard_eq : (Finset.univ.filter same).card =
         (Finset.univ.filter fun a : F => ¬ same a).card := by
-      have hne : ∀ x : ZMod 2, x ≠ 0 ↔ x = 1 := by decide
-      have hiff_tr (a : F) : same a ↔ tr (a * (r₁ - r₂)) = 0 := by
+      let φ : F →ₗ[ZMod 2] ZMod 2 := tr.comp (LinearMap.mulRight (ZMod 2) (r₁ - r₂))
+      have hiff_tr (a : F) : same a ↔ φ a = 0 := by
         have h : ∀ x y : ZMod 2, (x = 0 ↔ y = 0) ↔ x - y = 0 := by decide
-        simp only [same, hev_tr a r₁ hr₁, hev_tr a r₂ hr₂, map_eq_zero, h, mul_sub, map_sub]
-      let δ : F := x₀ * (r₁ - r₂)⁻¹
-      have hδ_tr : tr (δ * (r₁ - r₂)) = 1 := by
-        rw [inv_mul_cancel_right₀ (sub_ne_zero.mpr hr), hx₀]
-      refine Finset.card_bij (fun a _ => a + δ) ?_ (fun _ _ _ _ h => add_right_cancel h) ?_
-      · intro a ha
-        simp only [Finset.mem_filter_univ, hiff_tr] at ha ⊢
-        simp [add_mul, ha, hδ_tr]
-      · intro b hb
-        refine ⟨b + δ, ?_, by rw [add_assoc, CharTwo.add_self_eq_zero, add_zero]⟩
-        simp only [Finset.mem_filter_univ, hiff_tr, hne] at hb ⊢
-        rw [add_mul, map_add, hb, hδ_tr]
-        decide
+        simp only [same, φ, LinearMap.comp_apply, LinearMap.mulRight_apply, hev_tr a r₁ hr₁,
+          hev_tr a r₂ hr₂, map_eq_zero, h, mul_sub, map_sub]
+      have hsurj : Function.Surjective φ := fun z =>
+        ⟨z • (x₀ * (r₁ - r₂)⁻¹), by
+          simp [φ, inv_mul_cancel_right₀ (sub_ne_zero.mpr hr), hx₀]⟩
+      have hmul := AddMonoidHom.card_filter_eq_mul_card_of_surjective φ hsurj 0
+      have hsplit := Finset.card_filter_add_card_filter_not (s := (Finset.univ : Finset F)) same
+      rw [ZMod.card, Finset.filter_congr fun a _ => (hiff_tr a).symm] at hmul
+      rw [Finset.card_univ] at hsplit
+      omega
     omega
 
 /-- Completeness of `findRootsCZ`: if `ofCoeffList p ≠ 0` has degree at most `d`, then the

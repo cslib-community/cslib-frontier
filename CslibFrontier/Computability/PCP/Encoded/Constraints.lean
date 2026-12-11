@@ -164,9 +164,7 @@ theorem length_encoding_mapConstraints_le (g : Graph C) (f : C → C') (bound : 
           (Edge.encoding enc e).length + bound := by
         have := hf e.constraint
         enc_len [Edge.encoding_apply, Edge.encodingFields]
-      simp only [List.map_cons, encList_cons, List.length_append, length_delimit, List.length_cons,
-        Nat.mul_add, Nat.mul_one, Nat.add_mul]
-      omega
+      enc_len [List.map_cons, Nat.mul_add, Nat.mul_one, Nat.add_mul]
   enc_len [mapConstraints, encoding_apply, encodingFields]
 
 /-- Normalization to fixed-alphabet tables adds at most a constant number of bits per edge. -/

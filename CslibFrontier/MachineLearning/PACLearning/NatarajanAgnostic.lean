@@ -11,6 +11,8 @@ public import CslibFrontier.MachineLearning.PACLearning.NatarajanUpperBound
 public import CslibFrontier.MachineLearning.PACLearning.UniformConvergenceProperty
 import CslibFrontier.MachineLearning.PACLearning.AgnosticVCSharp
 import CslibFrontier.MachineLearning.PACLearning.GrowthFunction
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-!
@@ -94,20 +96,14 @@ theorem card_le_of_setShatters_lossClass_of_natarajan [Fintype β] [DecidableEq 
     _ ≤ natarajanSum n k d := mod_cast growthFunction_lossClass_le_natarajanSum hC n
     _ ≤ (k : ℝ) ^ (2 * d) * (Real.exp (n / 3) * 3 ^ d) :=
       natarajanSum_le_pow_mul_exp_mul_pow n d hk (by norm_num)
-  have hlog := Real.log_le_log (by positivity) hpow
-  rw [Real.log_mul (by positivity) (by positivity), Real.log_mul (by positivity) (by positivity),
-    Real.log_exp, Real.log_pow, Real.log_pow, Real.log_pow] at hlog
+  have hlog : (n : ℝ) * Real.log 2 ≤
+      (2 * d : ℕ) * Real.log k + (n : ℝ) / 3 + (d : ℝ) * Real.log 3 := by real_log [hpow]
   have hlog2 : (2 : ℝ) / 3 < Real.log 2 := lt_trans (by norm_num) Real.log_two_gt_d9
   have hlog3 : Real.log 3 ≤ 2 := by
-    rw [Real.log_le_iff_le_exp (by norm_num)]
-    calc (3 : ℝ) ≤ Real.exp 1 * Real.exp 1 := by nlinarith [Real.exp_one_gt_d9]
-      _ = Real.exp 2 := by
-        rw [← Real.exp_add]
-        norm_num
+    have : (3 : ℝ) ≤ Real.exp 1 * Real.exp 1 := by nlinarith [Real.exp_one_gt_d9]
+    real_log [this]
   have hlogk : 0 ≤ Real.log k := Real.log_nonneg (mod_cast hk)
-  push_cast at hlog
-  nlinarith [mul_le_mul_of_nonneg_left hlog2.le (Nat.cast_nonneg n),
-    mul_le_mul_of_nonneg_left hlog3 (Nat.cast_nonneg d)]
+  cast_nlinarith [hlog2, hlog3]
 
 /-- The chaining sample size `(98304 d (log k + 1) + 32 log (4 / δ)) / ε²` for `ε`-representative
 multiclass samples (`98304 = 16384 · 6`). -/

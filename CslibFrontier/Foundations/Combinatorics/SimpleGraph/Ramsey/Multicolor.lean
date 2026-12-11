@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Ramsey.Basic
 public import Mathlib.Combinatorics.SimpleGraph.Clique
 public import Mathlib.Combinatorics.SimpleGraph.Coloring.EdgeLabeling
 
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.FinCases
 
@@ -134,19 +135,12 @@ private lemma exists_isNClique_aux {c : ℕ} (hc : 2 ≤ c) :
         (s.erase v).filter fun w ↦ (C.labelGraph i).Adj v w
       have hsum_part : (∑ i : Fin c, #(part i)) = #s - 1 :=
         sum_card_colorFilter_eq_card_erase C hv
-      have hex_color : ∃ i : Fin c, c ^ M ≤ #(part i) := by
-        by_contra hall
-        push Not at hall
-        have hle_each : ∀ i ∈ (univ : Finset (Fin c)), #(part i) ≤ c ^ M - 1 :=
-          fun i _ ↦ Nat.le_sub_one_of_lt (hall i)
-        have hsum_le : (∑ i : Fin c, #(part i)) ≤ c * (c ^ M - 1) := by
-          simpa using Finset.sum_le_card_nsmul univ (fun i ↦ #(part i)) (c ^ M - 1) hle_each
-        have hcle : c ≤ c ^ (M + 1) := Nat.le_self_pow (by omega) c
-        have hmul : c * (c ^ M - 1) = c ^ (M + 1) - c := by
-          rw [Nat.mul_sub_one, pow_succ']
-        rw [hsum_part, hmul] at hsum_le
-        omega
-      obtain ⟨i₀, hi₀⟩ := hex_color
+      obtain ⟨i₀, -, hi₀'⟩ := Finset.exists_lt_of_card_mul_lt_sum (s := (univ : Finset (Fin c)))
+        (f := fun i ↦ #(part i)) (c := c ^ M - 1) <| by
+          have hcle : c ≤ c ^ (M + 1) := Nat.le_self_pow (by omega) c
+          rw [hsum_part, card_univ, Fintype.card_fin, Nat.cast_id, Nat.mul_sub_one, ← pow_succ']
+          omega
+      have hi₀ : c ^ M ≤ #(part i₀) := by omega
       let t' : Fin c → ℕ := Function.update t i₀ (t i₀ - 1)
       have ht'_sum : (∑ j : Fin c, (t' j - 1)) = M := by
         have h2 : 2 ≤ t i₀ := hle1 i₀

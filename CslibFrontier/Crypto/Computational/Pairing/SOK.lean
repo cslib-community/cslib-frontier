@@ -11,10 +11,10 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.KeyExchange
 public import CslibFrontier.Crypto.Computational.Pairing.Assumptions
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-import CslibFrontier.Crypto.Game.FourHop
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -245,11 +245,9 @@ open scoped KeyExchange in
 /-- The DBDH reduction `sokEavToDBDH` preserves uniform strict PPT. -/
 theorem isPPT_sokEavToDBDH {adversary : Eavesdropper P.SOKTranscript P.SOKKey}
     (hA : adversary.IsPPT P.encSOKTranscript P.encSOKKey) :
-    (P.sokEavToDBDH adversary).IsPPT :=
-  IsPPTOn.preprocess hA (prepare := fun x : P.DBDHInput =>
-    (x.secParam, (⟨⟨x.groupParameters, x.leftZero, x.leftOne, x.rightZero, x.thirdOne⟩,
-      x.candidateTarget⟩ : View P.SOKTranscript P.SOKKey)))
-    (by fun_prop)
+    (P.sokEavToDBDH adversary).IsPPT := by
+  dsimp only [Eavesdropper.IsPPT] at hA
+  realize_ppt [DBDHDistinguisher.IsPPT, sokEavToDBDH]
 
 /-- Ideal-sampling step toward passive single-session SOK eavesdropper security under
 `DecisionBDH`. -/
@@ -296,13 +294,7 @@ theorem isPPTOn_sokExecutionProb {γ : Type} {encIn : γ ↪ List Bool}
     (hd : ComputableInPolyTime d encIn P.G₀.encDesc) :
     IsPPTOn encIn (KeyExchange.encOutcome P.encSOKTranscript P.encSOKKey)
       (fun a => P.sokExecutionProb (n a) (d a)) := by
-  have hfst : ComputableInPolyTime Prod.fst (encProd encIn encNat) encIn := .fst _ _
-  have hfst₂ : ComputableInPolyTime (fun p : (γ × ℕ) × ℕ => p.fst.fst)
-      (encProd (encProd encIn encNat) encNat) encIn := hfst.comp (.fst _ _)
-  exact (P.G₀.isPPTOn_sampleExp hn hd).bind_with
-    ((P.G₀.isPPTOn_sampleExp (hn.comp hfst) (hd.comp hfst)).bind_with
-      ((P.G₀.isPPTOn_sampleExp (hn.comp hfst₂) (hd.comp hfst₂)).bind_with
-        (ComputableInPolyTime.isPPTOn (by fun_prop))))
+  realize_ppt [sokExecutionProb]
 
 /-- **Fair-coin SOK correctness**: Alice and Bob output equal shared keys on every execution. -/
 theorem sokKeyExchangeProb_correct (setup : ℕ → PMF P.G₀.Desc) :
@@ -320,7 +312,7 @@ theorem advantage_bind_sokKeyExchangeProb_le (setup : ℕ → PMF P.G₀.Desc) (
         (((P.sokKeyExchange setup).execute n).bind k) ≤
       3 / 2 ^ n := by
   simp only [sokKeyExchangeProb, sokKeyExchange, PMF.bind_bind]
-  refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d => ?_
+  peel_binds d
   simpa only [sokExecutionProb, sokExecution, ProbComp.eval_bind, ProbComp.eval_pure,
     PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind] using
     P.G₀.advantage_bind_sampleExp_triple_le n d fun α β γ => k
@@ -355,11 +347,7 @@ theorem advantage_eavGame_sokKeyExchangeProb_le (setup : ℕ → PMF P.G₀.Desc
       P.advantage_bind_sokKeyExchangeProb_le setup n
         (fun outcome => (P.sokIdealKey outcome.transcript).bind
           fun key => ProbComp.eval (adversary n ⟨outcome.transcript, key⟩))
-  have h4 := Game.advantage_four_hop_le hreal hideal
-  rw [P.realGame_sokKeyExchange, P.idealGame_sokKeyExchange] at h4
-  refine h4.trans_eq (NNReal.eq ?_)
-  push_cast
-  ring
+  game_trans using [hreal, by rw [P.realGame_sokKeyExchange, P.idealGame_sokKeyExchange], hideal]
 
 /-- **A single-session passive step toward SOK-NIKE under `DecisionBDH`** (after
 [BonehShoup2023], Chapter 15 Exercises, Exercise 15.20, printed p. 679 / PDF p. 695; **not** the

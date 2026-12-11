@@ -15,6 +15,7 @@ import CslibFrontier.Foundations.LinearAlgebra.Matrix.Farkas
 import CslibFrontier.Probability.Fooling.OneSided
 import CslibFrontier.Probability.KWiseIndependent.Polynomial
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.Archimedean.Real.Basic
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Data.Nat.Choose.Sum
@@ -229,9 +230,7 @@ theorem isUpperSandwiched_iff_forall_expect_sub_le : IsUpperSandwiched k ε F �
           sum_singleton, A, Pi.zero_apply, mul_neg, sum_neg_distrib] at hS
         split_ifs at hS ⊢ <;> linarith
       have hdot : y ⬝ᵥ b = y (Sum.inr ()) * ((𝔼 x, F x) + ε) - ∑ x, y (Sum.inl x) * F x := by
-        simp only [dotProduct, Fintype.sum_sum_type, Fintype.univ_punit, sum_singleton, b,
-          mul_neg, sum_neg_distrib]
-        ring
+        sum_ring [dotProduct, Fintype.sum_sum_type, Fintype.univ_punit, sum_singleton, b]
       rw [hdot]
       exact farkas_upper_dual_nonneg h (fun x => hy (Sum.inl x)) (hy (Sum.inr ())) hcol
     refine isUpperSandwiched_of_fourier_coeffs c (fun x => ?_) ?_
@@ -405,9 +404,7 @@ private theorem expect_monomial_mul_chi_eq_zero {A B : Finset ι} (hdisj : Disjo
   have hexp_fn (x : ι → Bool) :
       monomial ℝ A x * chi ℝ B x =
         (1 / (2 : ℝ) ^ #A) * ∑ T ∈ A.powerset, (-1 : ℝ) ^ #T * (chi ℝ T x * chi ℝ B x) := by
-    rw [monomial_eq_sum_powerset_chi A x, mul_assoc, sum_mul]
-    congr 1
-    exact sum_congr rfl fun T _ => mul_assoc _ _ _
+    sum_ring [monomial_eq_sum_powerset_chi]
   simp only [hexp_fn, ← mul_expect]
   rw [expect_sum_comm]
   simp only [← mul_expect, expect_chi_mul_chi]
@@ -504,12 +501,7 @@ private theorem isKWiseIndependent_chiBiasedPMF {n : ℕ} (B : Finset (Fin n)) (
     omega
   have hbias : bias (chiBiasedPMF B hB s hs) T =
       (𝔼 x : BitString n, chi ℝ T x) + s * 𝔼 x : BitString n, chi ℝ B x * chi ℝ T x := by
-    simp only [bias, chiBiasedPMF_toReal, Fintype.expect_eq_sum_div_card, hcard_cube]
-    have hterm (x : BitString n) :
-        (1 + s * chi ℝ B x) / 2 ^ n * chi ℝ T x =
-          (chi ℝ T x + s * (chi ℝ B x * chi ℝ T x)) / 2 ^ n := by ring
-    simp only [hterm, ← sum_div]
-    rw [sum_add_distrib, ← mul_sum, mul_div_assoc', ← add_div]
+    sum_ring [bias, chiBiasedPMF_toReal, Fintype.expect_eq_sum_div_card, hcard_cube]
   rw [hbias, expect_chi, ite_eq_right hTne.ne_empty, expect_chi_mul_chi, ite_eq_right hBT,
     mul_zero, add_zero, abs_zero]
 

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Data.Nat.Log
+public import Mathlib.Data.Nat.Size
 
 /-!
 # Ceiling logarithms of powers
@@ -20,6 +21,8 @@ is at most `m · ⌈log_b n⌉` (`Nat.clog_pow_le_mul`), the cost of encoding ea
 
 * `Nat.clog_pow_le_mul`: `⌈log_b (n ^ m)⌉ ≤ m · ⌈log_b n⌉`.
 * `Nat.clog_le_self`: `⌈log_b n⌉ ≤ n`.
+* `Nat.clog_add_one_le_of_le_div`: `⌈log_b t⌉ + 1 ≤ ⌈log_b n⌉` when `t ≤ (n + b - 1) / b`.
+* `Nat.clog_two_eq_size_pred`: `⌈log₂ n⌉ = (n - 1).size`.
 -/
 
 public section
@@ -41,5 +44,27 @@ theorem clog_le_self (b n : ℕ) : clog b n ≤ n := by
     exact Nat.zero_le n
   · refine (clog_le_iff_le_pow hb).mpr ?_
     exact n.lt_two_pow_self.le.trans (Nat.pow_le_pow_left hb n)
+
+/-- One-step ceiling-logarithm division bound: for `1 < b` and `1 < n`, if
+`t ≤ (n + b - 1) / b`, then `⌈log_b t⌉ + 1 ≤ ⌈log_b n⌉`. -/
+theorem clog_add_one_le_of_le_div {b n t : ℕ} (hb : 1 < b) (hn : 1 < n)
+    (ht : t ≤ (n + b - 1) / b) : clog b t + 1 ≤ clog b n := by
+  rw [clog_of_one_lt hb hn]
+  exact Nat.add_le_add_right (clog_mono_right b ht) 1
+
+/-- Binary ceiling logarithm equals the binary length of the predecessor:
+`⌈log₂ n⌉ = (n - 1).size`. -/
+theorem clog_two_eq_size_pred (n : ℕ) : clog 2 n = (n - 1).size := by
+  match n with
+  | 0 => rfl
+  | 1 => rfl
+  | n + 2 =>
+    apply le_antisymm
+    · rw [clog_le_iff_le_pow (by decide)]
+      have h := Nat.lt_size_self (n + 1)
+      change n + 2 ≤ 2 ^ (n + 1).size
+      omega
+    · rw [Nat.size_le]
+      exact Nat.lt_of_lt_of_le (Nat.lt_succ_self _) (le_pow_clog (by decide) (n + 2))
 
 end Nat

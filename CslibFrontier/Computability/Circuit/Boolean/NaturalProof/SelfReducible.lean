@@ -21,8 +21,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
+import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
-import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Algebra.Order.Ring.Pow
 
@@ -154,55 +155,25 @@ end NaturalProof
 
 /-! ### Disjunction complexity and exponential-weights one-sided game -/
 
-/-- Bernoulli bound `2 * (8 * b - 1) ^ (8 * b) ≤ (8 * b) ^ (8 * b)` for `1 ≤ b`. -/
-private theorem two_mul_pred_pow_le {b : ℕ} (hb : 1 ≤ b) :
-    2 * (8 * b - 1) ^ (8 * b) ≤ (8 * b) ^ (8 * b) := by
-  set d := 8 * b - 1
-  have hd : 1 ≤ d := by omega
-  have hd0 : (0 : ℚ) < d := Nat.cast_pos.2 (by omega)
-  have hbern : (2 : ℚ) ≤ (1 + (1 : ℚ) / d) ^ (d + 1) := by
-    have ha : (-2 : ℚ) ≤ (1 : ℚ) / d := by linarith [show (0 : ℚ) ≤ (1 : ℚ) / d by positivity]
-    have h1 := one_add_mul_le_pow ha (d + 1)
-    have h2 : (2 : ℚ) ≤ 1 + (d + 1 : ℕ) * ((1 : ℚ) / d) := by
-      have hdiv : (1 : ℚ) ≤ (d + 1 : ℚ) / d := (one_le_div hd0).2 (by linarith)
-      cast_linarith [mul_one_div (d + 1 : ℚ) (d : ℚ)]
-    exact h2.trans h1
-  have hsum : (1 + (1 : ℚ) / d) = (d + 1 : ℚ) / d := by field_simp
-  rw [hsum, div_pow, le_div_iff₀ (pow_pos hd0 _)] at hbern
-  have hnat : 2 * d ^ (d + 1) ≤ (d + 1) ^ (d + 1) := by exact_mod_cast hbern
-  simpa only [show d + 1 = 8 * b by omega] using hnat
-
 /-- Exponential bound `(8 * b + 1) ^ (16 * b) ≤ 8 * (8 * b) ^ (16 * b)` for `1 ≤ b`, using
 `(1 + 1 / (8 b)) ^ (16 b) ≤ e ^ 2 < 8`. -/
 private theorem succ_pow_sixteen_le {b : ℕ} (hb : 1 ≤ b) :
     (8 * b + 1) ^ (16 * b) ≤ 8 * (8 * b) ^ (16 * b) := by
-  have hb0 : (0 : ℝ) < 8 * b := by positivity
-  have hstep : ((8 * b + 1 : ℝ) / (8 * b)) ^ (16 * b) ≤ Real.exp 2 := by
-    have h1 : (8 * b + 1 : ℝ) / (8 * b) ≤ Real.exp (1 / (8 * b : ℝ)) := by
-      have hrewrite : (8 * b + 1 : ℝ) / (8 * b) = 1 / (8 * b : ℝ) + 1 := by
-        field_simp
-        ring
-      rw [hrewrite]
-      exact Real.add_one_le_exp _
-    calc ((8 * b + 1 : ℝ) / (8 * b)) ^ (16 * b)
-        ≤ (Real.exp (1 / (8 * b : ℝ))) ^ (16 * b) :=
-          pow_le_pow_left₀ (by positivity) h1 _
-      _ = Real.exp ((16 * b : ℕ) * (1 / (8 * b : ℝ))) := (Real.exp_natCast_mul _ _).symm
-      _ = Real.exp 2 := by
-          congr 1
-          push_cast
-          field_simp
-          ring
-  have hexp2 : Real.exp 2 ≤ (8 : ℝ) := by
-    have he := Real.exp_one_lt_d9
-    have he0 := Real.exp_pos 1
-    have hsq : Real.exp 2 = Real.exp 1 * Real.exp 1 := by
-      rw [← Real.exp_add]
-      norm_num
-    nlinarith
-  have hdiv : ((8 * b + 1 : ℝ) / (8 * b)) ^ (16 * b) ≤ 8 := hstep.trans hexp2
-  rw [div_pow, div_le_iff₀ (pow_pos hb0 _)] at hdiv
-  exact_mod_cast hdiv
+  have hb0 : (0 : ℝ) < b := Nat.cast_pos.2 hb
+  have h1 : (8 * b + 1 : ℝ) / (8 * b) ≤ Real.exp (1 / (8 * b : ℝ)) := by
+    have : (8 * b + 1 : ℝ) / (8 * b) = 1 / (8 * b : ℝ) + 1 := by
+      field_simp
+      ring
+    rw [this]
+    exact Real.add_one_le_exp _
+  have h16 := pow_le_pow_left₀ (by positivity) h1 (16 * b)
+  have h2 : Real.exp 1 ^ 2 ≤ (8 : ℝ) := by nlinarith [Real.exp_one_lt_d9, Real.exp_pos 1]
+  have hmul : ((16 * b : ℕ) : ℝ) * (1 / (8 * (b : ℝ))) = 2 := by
+    push_cast
+    field_simp
+    ring
+  suffices ((8 * b + 1 : ℝ)) ^ (16 * b) ≤ 8 * (8 * b : ℝ) ^ (16 * b) by exact_mod_cast this
+  real_log [h16, h2]
 
 private theorem exists_missed_positive_input {n m : ℕ} {f : BooleanFunction n}
     {F : Finset (BooleanFunction n)} (hF_le : ∀ g ∈ F, ∀ x, g x = true → f x = true)
@@ -296,7 +267,7 @@ private theorem exists_low_weight_input {n b : ℕ} (hb : 1 ≤ b) {f : BooleanF
   have hcard : #Pos ≤ 2 ^ n :=
     (card_filter_le _ _).trans_eq (by simp only [card_univ, BitString.card])
   have hpow : 2 ^ n * (8 * b - 1) ^ m ≤ (8 * b) ^ m := by
-    have hstep := Nat.pow_le_pow_left (two_mul_pred_pow_le hb) (n + 1)
+    have hstep := Nat.pow_le_pow_left (Nat.two_mul_pred_pow_le (by omega : 1 ≤ 8 * b)) (n + 1)
     rw [mul_pow, ← pow_mul, ← pow_mul] at hstep
     exact le_trans (Nat.mul_le_mul_right _ (Nat.pow_le_pow_right two_pos (Nat.le_succ n))) hstep
   have hcontra : #Pos * ((8 * b - 1) ^ m * Φ ^ m) ≤ (8 * b) ^ m * Φ ^ m :=

@@ -23,9 +23,7 @@ calls instead of a `refine Reaches.assign h hB ?_` and a `simp only [eval_add, �
 instruction.
 
 The rules are those of running configurations (`Turing.CounterProgram.Reaches.assign`, `.lt`,
-`.read`), of oblivious configurations (`.oassign`, `.olt`, `.oread`) and of shifted instructions
-(`.sassign`, `.slt`). A rule is tried only when the module proving it is imported, so this module
-imports neither `CounterProgram.AllBranches` nor `CounterProgram.Block`.
+`.read`).
 
 ## Main definitions
 
@@ -51,13 +49,10 @@ namespace Turing.CounterProgram.StepTactic
 
 open Lean Meta Elab Tactic
 
-/-- The stepping rules `cp_step` tries, in order. The names are resolved when the tactic runs, so
-that a rule is available exactly when its module is imported. -/
+/-- The stepping rules `cp_step` tries, in order. -/
 private def rules : List Name :=
   [`Turing.CounterProgram.Reaches.assign, `Turing.CounterProgram.Reaches.lt,
-    `Turing.CounterProgram.Reaches.read, `Turing.CounterProgram.Reaches.sassign,
-    `Turing.CounterProgram.Reaches.slt, `Turing.CounterProgram.Reaches.oassign,
-    `Turing.CounterProgram.Reaches.olt, `Turing.CounterProgram.Reaches.oread]
+    `Turing.CounterProgram.Reaches.read]
 
 /-- Run `x`, keeping its effect when it returns `true` and restoring the state otherwise, also
 when it throws. -/
@@ -114,20 +109,13 @@ private partial def closeBound (g : MVarId) : TacticM Bool := do
   else
     return false
 
-/-- Prove a side condition of a stepping rule: a bound on the registers, `c ≤ B` or `i ≠ 0` by a
-hypothesis, `Nat.zero_le` or `omega`, or `e.readsChoice = false` by evaluation, with `r ≠ 0` for
-each register `r` of `e` that is not a numeral by `omega`. -/
+/-- Prove a side condition of a stepping rule: a bound on the registers, or a numeric side
+condition by a hypothesis, `Nat.zero_le`, `decide` or `omega`. -/
 private def closeSide (g : MVarId) : TacticM Bool := do
   if ← g.isAssigned then return true
   if (boundList? (← instantiateMVars (← g.getType))).isSome then return ← closeBound g
   if ← byAssumption g then return true
-  let readsChoice := mkCIdent `Turing.CounterProgram.Expr.readsChoice
-  closesWith (← `(tactic| first
-    | exact Nat.zero_le _
-    | decide
-    | omega
-    | (simp only [$readsChoice:ident, Bool.or_eq_false_iff,
-        beq_eq_false_iff_ne, ne_eq, and_true, true_and] <;> omega))) g
+  closesWith (← `(tactic| first | exact Nat.zero_le _ | decide | omega)) g
 
 /-- Apply the rule `rule` to `g` if the instruction at the label of `g` is that of the rule: by a
 hypothesis, or, when `eval` is set, by evaluation. Returns the side conditions and the goal after
@@ -273,14 +261,10 @@ the step, and after the step that of either configuration when the label of the 
 
 The side conditions of the rule must be proved automatically: a bound `∀ r ∈ regs, r ≤ B` on the
 registers by a hypothesis, or entry by entry for `regs'.set i x` (from a bound on `regs'`) and for
-a list written out, with the bounds on the entries by a hypothesis or `omega`; `c ≤ B` and `i ≠ 0`
-by a hypothesis, `decide` or `omega`; and `e.readsChoice = false` by evaluation, where a register
-`r` of `e` that is not a numeral needs `r ≠ 0` to follow from the hypotheses by `omega`. Otherwise
+a list written out, with the bounds on the entries by a hypothesis or `omega`. Otherwise
 `cp_step` fails and names the rule and the condition. The rules are those of running
-configurations (`Reaches.assign`, `Reaches.lt`, `Reaches.read`), and, when their modules are
-imported, of oblivious configurations (`Reaches.oassign`, `Reaches.olt`, `Reaches.oread`) and of
-shifted instructions (`Reaches.sassign`, `Reaches.slt`). A label left undecided, or as a `match`
-on the bit read, stops `cp_step` with a diagnostic: split into cases first. -/
+configurations (`Reaches.assign`, `Reaches.lt`, `Reaches.read`). A label left undecided, or as a
+`match` on the bit read, stops `cp_step` with a diagnostic: split into cases first. -/
 syntax (name := cpStep) "cp_step"
   (" [" (Lean.Parser.Tactic.simpStar <|> Lean.Parser.Tactic.simpErase <|>
     Lean.Parser.Tactic.simpLemma),* "]")? : tactic

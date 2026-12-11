@@ -10,9 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.Problem
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.RewriteEquivalence
 public import CslibFrontier.Computability.Complexity.Reduction
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial-time reduction from fixed source rewriting to fixed H-words
@@ -118,19 +116,12 @@ theorem toHWord_mem_iff (rules : Fin r → Rule q) (x : Instance q) :
 theorem computableInPolyTime_wordList :
     ComputableInPolyTime (wordList (q := q) (r := r)) (encWord q)
       (encWord (Fintype.card (Symbol q r))) := by
-  have hs : ComputableInPolyTime (List.map (some : Fin q → Option (Fin q))) (encWord q)
-      (encList (encSilentOption (encFinEnum (Fin q)))) :=
-    (ComputableInPolyTime.of_finite _).map
-  have hp : ComputableInPolyTime
+  have _ : ComputableInPolyTime
       (fun p : Option (Fin q) × Option (Fin q) => (code (.pair p.1 p.2) :
         Fin (Fintype.card (Symbol q r))))
       (encProd (encSilentOption (encFinEnum (Fin q))) (encSilentOption (encFinEnum (Fin q))))
       (encFinEnum (Fin (Fintype.card (Symbol q r)))) := .of_finite _
-  have hz := (ComputableInPolyTime.zip _ _).comp
-    (((ComputableInPolyTime.const none).cons' hs).prod
-      (hs.listAppend' (ComputableInPolyTime.const [none])))
-  exact ((ComputableInPolyTime.const (code .start)).cons' (hp.map.comp hz)).listAppend'
-    (ComputableInPolyTime.const [code .finish])
+  polytime [wordList, encWord]
 
 /-- The total instance compiler is polynomial-time under the standard two-list encodings. -/
 @[fun_prop]

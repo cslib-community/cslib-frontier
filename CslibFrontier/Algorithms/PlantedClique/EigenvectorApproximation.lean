@@ -14,8 +14,8 @@ import CslibFrontier.Algorithms.PlantedClique.PowerSearch
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.AdjMatrix
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.Analysis.BernoulliInequality
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -63,10 +63,7 @@ private theorem filter_spectrum_bounds {ι : Type*} (μ : ι → ℝ) (j : ι)
   let K : ℝ := 16 * ((n : ℝ) + k + 1) ^ 2
   let f : ι → ℝ := fun i => K - (2 * μ i - k) ^ 2
   change 0 < f j ∧ 0 ≤ K - (k : ℝ) ^ 2 / 9 ∧ _ ∧ _
-  have hnR : (1 : ℝ) ≤ n := by exact_mod_cast hn
-  have hkR : (1 : ℝ) ≤ k := by exact_mod_cast hk
-  have hknR : (k : ℝ) ≤ n := by exact_mod_cast hkn
-  have hnpos : (0 : ℝ) < n := by linarith
+  have hnpos : (0 : ℝ) < n := by cast_linarith only [hn]
   have hKlow : (k : ℝ) ^ 2 ≤ K := by
     have hsq := (sq_le_sq₀ (by positivity : (0 : ℝ) ≤ k)
       (by positivity : (0 : ℝ) ≤ (n : ℝ) + k + 1)).mpr
@@ -74,7 +71,7 @@ private theorem filter_spectrum_bounds {ι : Type*} (μ : ι → ℝ) (j : ι)
     dsimp only [K]
     nlinarith only [hsq, sq_nonneg ((n : ℝ) + k + 1)]
   have hKup : K ≤ 144 * (n : ℝ) ^ 2 := by
-    have hsum : (n : ℝ) + k + 1 ≤ 3 * n := by linarith
+    have hsum : (n : ℝ) + k + 1 ≤ 3 * n := by cast_linarith only [hn, hkn]
     have hsq := (sq_le_sq₀ (by positivity : (0 : ℝ) ≤ (n : ℝ) + k + 1)
       (by positivity : (0 : ℝ) ≤ 3 * n)).mpr hsum
     dsimp only [K]
@@ -86,7 +83,7 @@ private theorem filter_spectrum_bounds {ι : Type*} (μ : ι → ℝ) (j : ι)
     nlinarith only [hsq]
   have hpositive : 0 < f j := by
     dsimp only [f]
-    nlinarith [sq_nonneg ((k : ℝ) - 1)]
+    cast_nlinarith only [hk, hKlow, hselected, sq_nonneg ((k : ℝ) - 1)]
   have hbeta : 0 ≤ K - (k : ℝ) ^ 2 / 9 := by
     nlinarith [sq_nonneg (k : ℝ)]
   have hnonneg (i : ι) : 0 ≤ f i := by
@@ -101,7 +98,7 @@ private theorem filter_spectrum_bounds {ι : Type*} (μ : ι → ℝ) (j : ι)
     rw [sq_abs] at hsq
     have hlarge := (sq_le_sq₀ (by positivity : (0 : ℝ) ≤ 2 * (n : ℝ) + k)
       (by positivity : (0 : ℝ) ≤ 4 * ((n : ℝ) + k + 1))).mpr
-        (show 2 * (n : ℝ) + k ≤ 4 * ((n : ℝ) + k + 1) by linarith)
+        (show 2 * (n : ℝ) + k ≤ 4 * ((n : ℝ) + k + 1) by cast_linarith only [hk, hnpos])
     dsimp only [f, K]
     nlinarith only [hsq, hlarge]
   have hother (i : ι) (hij : i ≠ j) : |f i| ≤ K - (k : ℝ) ^ 2 / 9 := by
@@ -120,7 +117,7 @@ private theorem filter_spectrum_bounds {ι : Type*} (μ : ι → ℝ) (j : ι)
     nlinarith only [halphaup]
   have hgap : K - (k : ℝ) ^ 2 / 9 ≤ f j - 3 / 64 := by
     dsimp only [f]
-    nlinarith [sq_nonneg ((k : ℝ) - 1)]
+    cast_nlinarith only [hk, hselected, sq_nonneg ((k : ℝ) - 1)]
   calc
     K - (k : ℝ) ^ 2 / 9 ≤ f j - 3 / 64 := hgap
     _ ≤ f j - f j / (3072 * (n : ℝ) ^ 2) := sub_le_sub_left hfrac _
@@ -129,8 +126,7 @@ private theorem filter_spectrum_bounds {ι : Type*} (μ : ι → ℝ) (j : ι)
 private theorem power_error_le {n : ℕ} (hn : 1 ≤ n) {q : ℝ} (hq : 0 ≤ q)
     (hcontract : q ≤ 1 - 1 / (3072 * (n : ℝ) ^ 2)) :
     2 * (n : ℝ) * q ^ (2 * eigenvectorIterations n) ≤ (1 / 128 : ℝ) ^ 2 := by
-  have hnR : (1 : ℝ) ≤ n := by exact_mod_cast hn
-  have hnpos : (0 : ℝ) < n := by linarith
+  have hnpos : (0 : ℝ) < n := by cast_linarith only [hn]
   have hdecay := (pow_le_pow_left₀ hq hcontract (eigenvectorIterations n)).trans
     (Real.one_sub_pow_le_one_div_one_add_mul (by positivity) (by linarith)
       (eigenvectorIterations n))
@@ -151,7 +147,7 @@ private theorem power_error_le {n : ℕ} (hn : 1 ≤ n) {q : ℝ} (hq : 0 ≤ q)
         2 * (n : ℝ) * (1 / (256 * (n : ℝ))) ^ 2 :=
       mul_le_mul_of_nonneg_left hsq (by positivity)
     _ = 1 / (32768 * (n : ℝ)) := by field_simp; ring
-    _ ≤ 1 / 32768 := one_div_le_one_div_of_le (by norm_num) (by linarith)
+    _ ≤ 1 / 32768 := one_div_le_one_div_of_le (by norm_num) (by cast_linarith only [hn])
     _ ≤ _ := by norm_num
 
 private theorem secondEigenvectorFilter_cast {n : ℕ} (G : SimpleGraph (Fin n))
