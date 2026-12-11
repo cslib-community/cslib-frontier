@@ -6708,6 +6708,7 @@ public import CslibFrontier.Foundations.Combinatorics.Subsets.Geometric
 public import CslibFrontier.Foundations.Geometry.CAT0.Cone
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.FourPath
 public import CslibFrontier.Foundations.Combinatorics.DyadicCover
+public import CslibFrontier.GameTheory.Market.ProductionExistence
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Capacity
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.DescribedLift
 public import CslibFrontier.Computability.Automata.NA.Map
