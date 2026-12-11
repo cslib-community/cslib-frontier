@@ -8,10 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.Defs
-public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.BarrierLogBounds
+public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.BarrierLogBounds
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Algebra.Order.Floor.Ring
 import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-!

@@ -339,10 +339,10 @@ private lemma exists_bounded_subtree {α : Type*} [DecidableEq α]
 
 /-! ## Code Weights, Orthogonality, and Linear Plotkin Bound Over `ZMod 2` -/
 
+open scoped Classical in
 private noncomputable def codeWeight {α : Type*} [Fintype α] {F : Type*} [Zero F]
-    (v : α → F) : ℕ := by
-  classical
-  exact (Finset.univ.filter (fun i => v i ≠ 0)).card
+    (v : α → F) : ℕ :=
+  (Finset.univ.filter (fun i => v i ≠ 0)).card
 
 private lemma codeWeight_sum_elim {m n : ℕ} {F : Type*} [Zero F]
     (u : Fin m → F) (x : Fin n → F) :

@@ -13,13 +13,13 @@ public import CslibFrontier.Foundations.Probability.FinDist
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Finset.Powerset
 import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.BernoulliMatrix
+import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Foundations.Data.Nat.Choose.Entropy
+import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Ring.GeomSum
-import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Order.Interval.Finset.Nat
 
 /-!
@@ -66,26 +66,6 @@ theorem one_sub_exp_neg_ge {y : ℝ} (hy : 0 ≤ y) :
     have he : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.add_one_le_exp (1 : ℝ)]
     have hle : Real.exp (-y) ≤ 1 / 2 := by real_log [he]
     linarith
-
-private theorem choose_le_exp_pow {a b : ℕ} (hb : 1 ≤ b) (hba : b ≤ a) :
-    (Nat.choose a b : ℝ) ≤ (Real.exp 1 * (a : ℝ) / (b : ℝ)) ^ b := by
-  have hbpos : (0 : ℝ) < b := Nat.cast_pos.mpr (by omega)
-  have hapos : (0 : ℝ) < a := Nat.cast_pos.mpr (by omega)
-  let x : ℝ := (b : ℝ) / (a : ℝ)
-  have hx : 0 < x := div_pos hbpos hapos
-  have hterm : (Nat.choose a b : ℝ) * x ^ b ≤ (1 + x) ^ a := by
-    rw [add_comm, add_pow]
-    have hmem : b ∈ Finset.range (a + 1) := Finset.mem_range.mpr (by omega)
-    calc (Nat.choose a b : ℝ) * x ^ b
-        = x ^ b * (1 : ℝ) ^ (a - b) * (Nat.choose a b : ℝ) := by
-          simp only [one_pow, mul_one, mul_comm]
-      _ ≤ ∑ m ∈ Finset.range (a + 1), x ^ m * (1 : ℝ) ^ (a - m) * (Nat.choose a m : ℝ) :=
-          Finset.single_le_sum
-            (f := fun m => x ^ m * (1 : ℝ) ^ (a - m) * (Nat.choose a m : ℝ))
-            (fun _ _ => by positivity) hmem
-  have hch_pos : (0 : ℝ) < Nat.choose a b := Nat.cast_pos.2 (Nat.choose_pos hba)
-  have h1x : 1 + x ≤ Real.exp x := by linarith [Real.add_one_le_exp x]
-  real_log [x, hterm, h1x]
 
 /-- Standard binomial tail entropy bound: for `0 < α ≤ 1/2` and `kmax ≤ α M`,
 `∑_{k ≤ kmax} C(M, k) ≤ 2^{M H₂(α)}`. -/
@@ -144,13 +124,13 @@ theorem choose_mul_inv_exp_div_sq_pow_le {n sw : ℕ} (hsw1 : 1 ≤ sw) (hsw_le 
   calc
     _ ≤ (Real.exp 1 * (n : ℝ) / (sw : ℝ)) ^ sw *
           ((Real.exp 1 * (n : ℝ) / (sw : ℝ))⁻¹) ^ (2 * sw) :=
-          mul_le_mul_of_nonneg_right (choose_le_exp_pow hsw1 hsw_le) (by positivity)
+          mul_le_mul_of_nonneg_right (Nat.choose_le_exp_mul_div_pow n sw) (by positivity)
     _ = ((Real.exp 1 * (n : ℝ) / (sw : ℝ))⁻¹) ^ sw := by
           rw [two_mul, pow_add, ← mul_assoc, ← mul_pow, mul_inv_cancel₀ hpos.ne', one_pow, one_mul]
 
 /-- Bucket binomial sum bound `∑_{s=s_lo}^{s_hi} C(n, s) ≤ s_hi * (e n / s_hi)^{s_hi}`. -/
 theorem sum_Icc_choose_le_mul_exp_pow {n s_lo s_hi : ℕ}
-    (hlo1 : 1 ≤ s_lo) (hhi1 : 1 ≤ s_hi) (hhi_le : s_hi ≤ n)
+    (hlo1 : 1 ≤ s_lo) (hhi1 : 1 ≤ s_hi) (_hhi_le : s_hi ≤ n)
     (hle_each : ∀ sw ∈ Finset.Icc s_lo s_hi, Nat.choose n sw ≤ Nat.choose n s_hi) :
     ∑ sw ∈ Finset.Icc s_lo s_hi, (Nat.choose n sw : ℝ) ≤
       (s_hi : ℝ) * (Real.exp 1 * (n : ℝ) / (s_hi : ℝ)) ^ s_hi := by
@@ -163,7 +143,8 @@ theorem sum_Icc_choose_le_mul_exp_pow {n s_lo s_hi : ℕ}
     _ = ((Finset.Icc s_lo s_hi).card : ℝ) * (Nat.choose n s_hi : ℝ) := by
         rw [Finset.sum_const, nsmul_eq_mul]
     _ ≤ (s_hi : ℝ) * (Real.exp 1 * (n : ℝ) / (s_hi : ℝ)) ^ s_hi :=
-        mul_le_mul hcard (choose_le_exp_pow hhi1 hhi_le) (Nat.cast_nonneg _) (Nat.cast_nonneg _)
+        mul_le_mul hcard (Nat.choose_le_exp_mul_div_pow n s_hi)
+          (Nat.cast_nonneg _) (Nat.cast_nonneg _)
 
 /-! ## Uniform Column-Support Matrix Distribution and Primitive 3 -/
 
@@ -208,39 +189,6 @@ theorem colSupport_nonempty {k c : ℕ} (hck : c ≤ k) : Nonempty (ColSupport k
     FinDist ℝ (Fin n → ColSupport k c) :=
   have : Nonempty (ColSupport k c) := colSupport_nonempty hck
   FinDist.pi (fun _ : Fin n => FinDist.uniform ℝ (ColSupport k c))
-
-theorem choose_div_choose_le_pow {m k c : ℕ} (hcm : c ≤ m) (hmk : m ≤ k) :
-    (Nat.choose m c : ℝ) / (Nat.choose k c : ℝ) ≤ ((m : ℝ) / (k : ℝ)) ^ c := by
-  induction c with
-  | zero => simp only [Nat.choose_zero_right, Nat.cast_one, div_one, pow_zero, le_refl]
-  | succ c ih =>
-    have hcm' : c ≤ m := by omega
-    have hih := ih hcm'
-    have hstep : ∀ a : ℕ, (Nat.choose a (c + 1) : ℝ) * ((c + 1 : ℕ) : ℝ) =
-        (Nat.choose a c : ℝ) * ((a - c : ℕ) : ℝ) := fun a => by
-      exact_mod_cast (Nat.choose_succ_right_eq a c)
-    have hck_pos : (0 : ℝ) < Nat.choose k (c + 1) :=
-      Nat.cast_pos.mpr (Nat.choose_pos (by omega))
-    have hck'_pos : (0 : ℝ) < Nat.choose k c :=
-      Nat.cast_pos.mpr (Nat.choose_pos (by omega))
-    have hkc_pos : (0 : ℝ) < (k - c : ℕ) := Nat.cast_pos.mpr (by omega)
-    have hratio_eq :
-        (Nat.choose m (c + 1) : ℝ) / (Nat.choose k (c + 1) : ℝ) =
-          (((m - c : ℕ) : ℝ) / ((k - c : ℕ) : ℝ)) *
-            ((Nat.choose m c : ℝ) / (Nat.choose k c : ℝ)) := by
-      have hm := hstep m
-      have hk := hstep k
-      field_simp [hck_pos.ne', hck'_pos.ne', hkc_pos.ne']
-      nlinarith
-    have hfrac : ((m - c : ℕ) : ℝ) / ((k - c : ℕ) : ℝ) ≤ (m : ℝ) / (k : ℝ) := by
-      have hk_pos : (0 : ℝ) < k := Nat.cast_pos.mpr (by omega)
-      rw [div_le_div_iff₀ hkc_pos hk_pos, Nat.cast_sub (by omega : c ≤ m),
-        Nat.cast_sub (by omega : c ≤ k)]
-      have hmkR : (m : ℝ) ≤ (k : ℝ) := Nat.cast_le.mpr hmk
-      have hcR : (0 : ℝ) ≤ (c : ℝ) := Nat.cast_nonneg c
-      nlinarith
-    rw [hratio_eq, pow_succ']
-    exact mul_le_mul hfrac hih (div_nonneg (Nat.cast_nonneg _) hck'_pos.le) (by positivity)
 
 theorem colSupportMatrix_weight_one {k n c : ℕ} (f : Fin n → ColSupport k c)
     {x : Fin n → ZMod 2} (hx : hammingWeight x = 1) :
@@ -425,7 +373,7 @@ theorem uniformColDist_subset_prob {k n c : ℕ} (hck : c ≤ k)
   rw [hcard]
 
 private lemma primitive3_union_bound {k n c s : ℕ}
-    (hck : c ≤ k) (hms_ge_c : c ≤ (3 * c * s) / 4) (hms_le_k : (3 * c * s) / 4 ≤ k) :
+    (hck : c ≤ k) (hk : 0 < k) (hms_le_k : (3 * c * s) / 4 ≤ k) :
     let ms : ℕ := (3 * c * s) / 4
     (uniformColDist k n c hck).prob
         (fun f => ∃ x : Fin n → ZMod 2,
@@ -475,7 +423,7 @@ private lemma primitive3_union_bound {k n c s : ℕ}
           have hSc : S.card = s := (Finset.mem_powersetCard.mp hS).2
           have hTc : T.card = ms := (Finset.mem_powersetCard.mp hT).2
           rw [hSc, hTc, pow_mul]
-          exact pow_le_pow_left₀ (by positivity) (choose_div_choose_le_pow hms_ge_c hms_le_k) s
+          exact pow_le_pow_left₀ (by positivity) (Nat.choose_div_choose_le_pow hms_le_k hk c hck) s
     _ = (Nat.choose n s : ℝ) * (Nat.choose k ms : ℝ) * ((ms : ℝ) / (k : ℝ)) ^ (c * s) := by
           simp only [Finset.sum_const, Finset.card_powersetCard, Finset.card_univ,
             Fintype.card_fin, nsmul_eq_mul, mul_assoc]
@@ -494,7 +442,7 @@ private lemma primitive3_stirling_bound {k c s ms : ℕ}
     have : (0 : ℝ) < s := Nat.cast_pos.mpr (by omega)
     positivity
   have hchoose_kms : (Nat.choose k ms : ℝ) ≤ (Real.exp 1 * (k : ℝ) / (ms : ℝ)) ^ ms :=
-    choose_le_exp_pow hms_pos hms_le_k
+    Nat.choose_le_exp_mul_div_pow k ms
   have hch_pos : (0 : ℝ) < Nat.choose k ms := Nat.cast_pos.2 (Nat.choose_pos hms_le_k)
   have hcs_ge : (ms : ℝ) ≤ (c : ℝ) * s := by exact_mod_cast hcs_ge_ms
   real_log [M, hchoose_kms, hms_le_M, hmk]
@@ -502,7 +450,7 @@ private lemma primitive3_stirling_bound {k c s ms : ℕ}
 /-- **Primitive 3 (Single-Weight Master Bound):** Works directly for both general `c` and `c = 12`
 without requiring a lower bound on `u`. -/
 theorem primitive3_single_weight_bound {k n c s : ℕ}
-    (hc : 2 ≤ c) (hs : 2 ≤ s) (hsn : s ≤ n)
+    (hc : 2 ≤ c) (hs : 2 ≤ s) (_hsn : s ≤ n)
     (hmk : (3 / 4 : ℝ) * (c : ℝ) * (s : ℝ) ≤ (k : ℝ)) :
     let hck : c ≤ k := Nat.cast_le.mp (show (c : ℝ) ≤ (k : ℝ) by
       have : (2 : ℝ) ≤ c := Nat.cast_le.mpr hc
@@ -515,11 +463,10 @@ theorem primitive3_single_weight_bound {k n c s : ℕ}
         (((3 / 4 : ℝ) * Real.exp 3 * (c : ℝ) * (s : ℝ) / (k : ℝ)) ^ ((c : ℝ) / 4))) ^ s := by
   intro hck
   set ms : ℕ := (3 * c * s) / 4 with hms_def
-  have hms_ge_c : c ≤ ms := by
+  have hms_pos : 1 ≤ ms := by
     rw [hms_def]
-    have : 4 * c ≤ 3 * c * s := by nlinarith
+    have : 4 ≤ 3 * c * s := by nlinarith
     omega
-  have hms_pos : 1 ≤ ms := by omega
   have hms_le_M : (ms : ℝ) ≤ (3 / 4 : ℝ) * (c : ℝ) * (s : ℝ) := by
     have h4R : (4 : ℝ) * (ms : ℝ) ≤ 3 * (c : ℝ) * (s : ℝ) := by
       exact_mod_cast (show 4 * ms ≤ 3 * c * s by omega)
@@ -528,8 +475,8 @@ theorem primitive3_single_weight_bound {k n c s : ℕ}
   have hcs_ge_ms : ms ≤ c * s := by
     have : 3 * c * s ≤ 4 * (c * s) := by nlinarith
     omega
-  have hprob_step1 := primitive3_union_bound (n := n) hck hms_ge_c hms_le_k
-  have hchoose_ns := choose_le_exp_pow (by omega) hsn
+  have hprob_step1 := primitive3_union_bound (n := n) hck (by omega) hms_le_k
+  have hchoose_ns := Nat.choose_le_exp_mul_div_pow n s
   have hmid := primitive3_stirling_bound hc hs hms_pos hms_le_k hms_le_M hmk hcs_ge_ms
   calc (uniformColDist k n c hck).prob
           (fun f => ∃ x : Fin n → ZMod 2,

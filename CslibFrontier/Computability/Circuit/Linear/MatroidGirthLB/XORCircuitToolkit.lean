@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.Defs
-import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.PlotkinCentroid
 import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.SpielmanConstants
 import CslibFrontier.Foundations.Data.ZMod.Two
 import Mathlib.Data.Finset.Card
@@ -42,7 +41,7 @@ namespace Cslib.Circuits.Linear.MatroidGirthLB
 /-- Every vector over `ZMod 2` satisfies `v + v = 0`. -/
 theorem zmod2_vec_add_self {n : ℕ} (v : Fin n → ZMod 2) : v + v = 0 := by
   ext j
-  exact zmod2_add_self (v j)
+  exact CharTwo.add_self_eq_zero (v j)
 
 /-- An input wire `w < n` computes the `w`-th standard basis vector. -/
 theorem wireVec_input {n : ℕ} (C : XORCircuit n) (w : Fin (n + C.size)) (h : w.val < n) :
