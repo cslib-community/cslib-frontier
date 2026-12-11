@@ -2359,6 +2359,7 @@ public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder
 public import CslibFrontier.Computability.LogSpaceDerandomization.CorrectionHierarchy
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.SyncSig
 public import CslibFrontier.Algorithms.Lean.Dijkstra.Native.Common
+public import CslibFrontier.Computability.Circuit.Arithmetic.SPCircuitOps
 public import CslibFrontier.Foundations.Data.Nat.ClogPow
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.AdditiveApproximation
 public import CslibFrontier.Foundations.Algebra.Order.Star.Pi
@@ -2620,7 +2621,6 @@ public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Separate
 public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.LambdaCube
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedDispatchCode
 public import CslibFrontier.Computability.Complexity.Problems.QuantifiedSAT.Completeness
-public import CslibFrontier.Computability.Circuit.Arithmetic.Factorization.SigmaPiCombinators
 public import CslibFrontier.Foundations.Data.MvPolynomial.Bihomogeneous
 public import CslibFrontier.Logics.Propositional.Algebraic.IPS.ExtendedFrege
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.One9992
@@ -6211,6 +6211,7 @@ public import CslibFrontier.Algorithms.PlantedClique.EigenvectorPolyTime
 public import CslibFrontier.Crypto.Quantum.Microcrypt.DistToWeakCore
 public import CslibFrontier.Crypto.Computational.RainbowTable.RunCost
 public import CslibFrontier.Computability.Circuit.Boolean.ACC0.EvalTable
+public import CslibFrontier.Foundations.Algebra.LargeChar
 public import CslibFrontier.Computability.Distributed.OrientedCycle.LCL.Linear
 public import CslibFrontier.Computability.Complexity.Fagin.Layout
 public import CslibFrontier.Computability.WordRAM.AddressSpace
