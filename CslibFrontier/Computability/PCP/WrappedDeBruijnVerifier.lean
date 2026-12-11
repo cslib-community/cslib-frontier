@@ -29,6 +29,8 @@ Reed–Solomon checks on a shared random tape.
   a quantitative rejection bound for the compiled wrapped coloring instance.
 * `Cslib.PCP.isOraclePPTOn_wrappedDeBruijnCompiledAffineVerifier_selectedClock` certifies strict
   oracle time from a unary layer request and a polynomial bound on the requested vertex count.
+* `Cslib.PCP.isCostBounded_wrappedDeBruijnCompiledAffineVerifier` bounds the shared tape and
+  the external word queries.
 -/
 
 public section
@@ -37,6 +39,27 @@ namespace Cslib.PCP
 
 open BinaryField Polynomial Probability
 open scoped ENNReal
+
+/-- The wrapped coloring verifier uses one Reed–Solomon tape at the selected modulus width
+and at most 277 external word queries, including all four subchecks and the comparisons.
+The query bound holds for arbitrary replies. -/
+theorem isCostBounded_wrappedDeBruijnCompiledAffineVerifier {A : Type}
+    (clockTail : A → List Bool) (k order : A → ℕ) (alphabet : A → List (List Bool))
+    (accepts : A → ℕ → List Bool → (Fin 3 → ℕ) → Bool) (a : A)
+    (labelingWidth quotientWidth : ℕ) (coinCost : ℕ → ℕ) (queryCost : ℕ) :
+    let prepare x := wrappedDeBruijnCompiledAffineInput (clockTail x) (k x) (order x)
+      (alphabet x) (accepts x) labelingWidth quotientWidth
+    OracleComp.IsCostBounded (Sum.elim coinCost (fun _ => queryCost))
+      (binaryAffineCanonicalPairedReedSolomonRandomCheck prepare (fun x => (alphabet x).length) a)
+      (reedSolomonTapeBudget (prepare a).modulusTail.length * coinCost 1 + 277 * queryCost) := by
+  intro prepare
+  have hslots : (prepare a).slots.length = 18 := by
+    dsimp only [prepare]
+    rw [wrappedDeBruijnCompiledAffineInput_eq_affineInput, wrappedDeBruijnAffineInput,
+      List.length_ofFn]
+  simpa only [hslots, Nat.reduceAdd] using
+    isCostBounded_binaryAffineCanonicalPairedReedSolomonRandomCheck
+      prepare (fun x => (alphabet x).length) a coinCost queryCost
 
 open Turing.MultiTapeTM ComputableInPolyTime in
 /-- The compiled wrapped coloring verifier is strict oracle PPT when the instance parameters

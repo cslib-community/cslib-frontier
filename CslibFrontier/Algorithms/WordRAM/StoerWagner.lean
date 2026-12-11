@@ -132,17 +132,19 @@ theorem StoerWagnerInput.expectedOutput_spec (I : StoerWagnerInput) (hn : 2 ≤ 
     let out := I.expectedOutput
     let side : Finset (Fin I.n) := Finset.univ.filter fun v : Fin I.n => out[v.val + 1]? = some 1
     out.length = I.n + 1 ∧
-      out.head? = some (minCut I.W) ∧
+      out.head? = some (cutWeight I.W side) ∧
       IsNonTrivialCut side ∧
-      cutWeight I.W side = minCut I.W := by
+      ↑(cutWeight I.W side) = minCut I.W := by
   obtain ⟨hnt, hcw, hw⟩ := stoerWagner_spec hn I.isMultigraph
   have hside :
       (Finset.univ.filter fun v : Fin I.n => I.expectedOutput[v.val + 1]? = some 1) =
         (stoerWagner I.W).side := by
     ext v
     simp [StoerWagnerInput.expectedOutput]
-  refine ⟨by simp [StoerWagnerInput.expectedOutput], by simp [StoerWagnerInput.expectedOutput, hw],
-    hside ▸ hnt, hside ▸ hcw⟩
+  refine ⟨by simp [StoerWagnerInput.expectedOutput], ?_, hside ▸ hnt, hside ▸ hcw⟩
+  rw [hside]
+  simp only [StoerWagnerInput.expectedOutput, List.head?_cons]
+  exact congrArg some (ENat.natCast_inj.mp (hw.trans hcw.symm))
 
 end
 

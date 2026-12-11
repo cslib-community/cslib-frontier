@@ -167,17 +167,9 @@ theorem computableInLogSpace_of_entryExprs {F : UGraphInstance → USTCONInstanc
   -- the unary header `1^N` of the output
   have hcode : (ustconWriter numV within position endpoint).CodeAt 2 (forCode 2 1 numV 5 6) :=
     codeAt_of_prefix ⟨_, rfl⟩
-  obtain ⟨_, hones, rfl, -⟩ := reachesOut_forCode (w := G.encode) (N := (F G).n)
-    (o := fun _ => [true]) hcode (fun u regs => regs = [G.n, u, 0] ∧ u ≤ (F G).n) hB
-    (by
-      rintro u _ ⟨rfl, hu⟩
-      exact ⟨rfl, hN G u 0, by simp, hreg hu⟩)
-    (by
-      rintro u hu _ ⟨rfl, -⟩
-      exact ⟨_, ReachesOut.emit rfl (hreg hu.le) (.refl _), rfl, hreg hu.le, by simp, by omega⟩)
-    [G.n, 0, 0] (hreg (Nat.zero_le _)) ⟨by simp, Nat.zero_le _⟩
-  rw [List.flatMap_def, List.map_const', List.length_range,
-    List.flatten_replicate_singleton] at hones
+  have hones := reachesOut_forCode_emit (w := G.encode) (N := (F G).n) (bit := true)
+    (fun u => [G.n, u, 0]) hcode rfl (fun _ => rfl) (fun _ _ => rfl)
+    (fun u => hN G u 0) (fun hu => hreg hu) (hreg (Nat.zero_le _))
   obtain ⟨regs, hrows, hregs⟩ := reachesOut_rows G (hN G) hn hB (i₀ := (F G).n) hB
   have hr := hreg le_rfl
   refine ⟨(21, regs), _, [], hcount.trans (hones.trans

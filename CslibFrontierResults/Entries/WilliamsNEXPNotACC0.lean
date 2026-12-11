@@ -9,8 +9,34 @@ module
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.NEXPNotACC0
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.EasyWitnessLemma
+import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.CircuitFact31
 
-/-! # Williams' lower bound against `ACC⁰` and the easy-witness lemma -/
+/-! # Williams' lower bound against `ACC⁰`, Fact 3.1, and the easy-witness lemma -/
+
+register_result "williams-fact-3-1-succinct-3sat" where
+  title := "Williams: circuit-output quasilinear succinct 3-CNF reduction for NTIME(2^n) with \
+    universal constant"
+  topic := "circuit complexity"
+  sources := [
+    { paper := Williams2014, theorem := "Fact 3.1",
+      locator := "Section 3, p. 8 (July 31, 2012 version)" }
+  ]
+  theorems := [Cslib.Complexity.CookLevin.Quasilinear.exists_circuitSuccinctReduction]
+  review := .agentReviewed
+  reviewNote := "Non-author agent primary-source check (not human review) by \
+    reviewer-jetski-a29a-14129-r1 at \
+    https://github.com/cslib-community/cslib-frontier/pull/14129#issuecomment-7612347294 \
+    and re-verified by reviewer-jetski-a29a-14129-r2 at ce4cbab4d8c1 on PR #14129 against \
+    Williams, version of July 31, 2012, Section 3, Fact 3.1, p. 8."
+  scope := "There is a universal constant c > 0 independent of L such that every language L in \
+    NTIME(2^n) reduces in polynomial time to succinct 3-SAT via a uniform family of De Morgan \
+    circuits C_x with q(x) inputs and 3(r(x)+1) outputs, where q(x), r(x) <= |x| + c log_2(|x|+2), \
+    size(C_x) <= c(|x|+1)^c + c, and x in L iff SuccinctVerifier.toCNF(C_x) is satisfiable. \
+    Accepted representation deviations: Williams p. 8 defines SUCCINCT 3SAT via a single-output \
+    truth-table circuit on n + c log n inputs of size c n^c + c, whereas this theorem outputs the \
+    equivalent multi-output clause-decoder circuit for SuccinctVerifier.toCNF (matching Williams \
+    p. 9's usage of O(n) copies outputting three r(x)-bit variable indices and three sign bits), \
+    using log_2(|x|+2) and (|x|+1)^c to handle |x| <= 1 without boundary degeneracies."
 
 register_result "williams-nexp-not-in-acc0" where
   title := "Williams: NTIME(2^n) has no polynomial-size ACC⁰ circuits, so NEXP is not in ACC⁰"
