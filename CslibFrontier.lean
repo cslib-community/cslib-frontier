@@ -7686,6 +7686,7 @@ public import CslibFrontier.Algorithms.Lean.LempelZiv.LZ78Bits
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.ConstructedSeed
 public import CslibFrontier.Computability.Complexity.Problems.SelfClosingDoor.NCLProgram
 public import CslibFrontier.Computability.Communication.Partition
+public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.CNL
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.BinomialPrice
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Bits
 public import CslibFrontier.Algorithms.Lean.Euler.Circuit
@@ -11186,6 +11187,7 @@ public import CslibFrontier.DataStructure.Dictionary.PerfectHashing.WordRAM.Layo
 public import CslibFrontier.Computability.WordRAM.Randomized.Turing
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.CopyFilter
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInit.Layout
+public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.CBPL
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Dealing.Tables
 public import CslibFrontier.Computability.Complexity.Problems.Graph.Matching.Algorithm
 public import CslibFrontier.Foundations.Algebra.Homological.HilbertBurch
