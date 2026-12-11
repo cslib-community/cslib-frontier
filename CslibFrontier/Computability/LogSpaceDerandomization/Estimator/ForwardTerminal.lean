@@ -161,8 +161,8 @@ in its producing group. The comparison requests validity and individual catalyti
   `SourceTour.PairedStack.budget_replayContext` replays nested source requests with
   one row context and at most one pending product query.
 * `ContributionStack.system_previous_value` resolves the previous ordinal or default
-  on the shared stack. `ContributionStack.systemWithNativeOperands_clampedGroup_values`
-  certifies retention and clamped reads from the native candidate and arithmetic procedures.
+  on the shared stack. `ContributionStack.systemWithNativeOperands_clampedRows_values`
+  certifies the retention and clamped reads of every group by induction.
 * `ContributionStack.system_forward_transition` and
   `ContributionStack.system_contribution_transition` charge the saved frames and child requests
   to decreases in the combined stack rank.
@@ -28206,7 +28206,7 @@ open Classical in
 /-- The native estimator computes one group's retention bits and clamped digits from
 its numbered descriptor streams. Only the earlier clamped row, earlier retention
 bits, and recursive descriptor visits and values remain as call hypotheses. -/
-theorem systemWithNativeOperands_clampedGroup_values (rate readRate ζBits margin scale : ℕ)
+private theorem nativeClampedGroupValues (rate readRate ζBits margin scale : ℕ)
     {limit : α → ℕ}
     (hlimit : ComputableInSpace limit encA encNat fun a => Nat.log2 (encA a).length)
     (hlimitSize : limit ≼ fun a => Nat.log2 (encA a).length)
@@ -28351,6 +28351,121 @@ theorem systemWithNativeOperands_clampedGroup_values (rate readRate ζBits margi
       call a state stack (r := row group c) hrow room
   · intro t positive stack target child occurs hrow room
     exact hprior positive none (fun _ h => by cases h) ⟨0, t⟩ stack occurs hrow room
+
+open Classical in
+/-- Evaluate every compressed group of a fixed row. The same induction covers
+retention tests with an admissible catalytic state and both kinds of clamped reads.
+Earlier groups use their previously certified replies. A preceding-group digit
+fits the read budget because its caller bounds twice the requested place. The
+remaining opaque calls supply the lower-budget descriptor visits and digits. -/
+theorem systemWithNativeOperands_clampedRows_values (rate readRate ζBits margin scale : ℕ)
+    {limit : α → ℕ}
+    (hlimit : ComputableInSpace limit encA encNat fun a => Nat.log2 (encA a).length)
+    (hlimitSize : limit ≼ fun a => Nat.log2 (encA a).length)
+    {readValue :
+      (Parameters concreteParams.m K × ℕ × VertexMemory) × α → Dig × ℕ × VertexMemory}
+    (hvalue : ComputableInSpace readValue (encPair (encOperandRegisters concreteParams.m K) encA)
+      (encPair encDig encState)
+      fun x => (encOperandRegisters concreteParams.m K x.1).length + Nat.log2 (encA x.2).length)
+    {a : α} {B digitBits : ℕ} {ι : Type} {mask : Finset ι} {Δ : ℕ → ι → Fin 2 → ℝ}
+    (X : CandidateRow mask Δ) (increment : ℕ → ι → Fin 2 → ℕ → Dig)
+    (vertex : ι ↪ ℕ) (r : Row concreteParams.m)
+    (cursor : ℕ)
+    (hwidths : widths a = vertexWidths B digitBits)
+    (hvertex : ∀ z, vertex z < 2 ^ digitBits)
+    (hfield : F.dim a ≤ (init a).modulus) (hroof : (init a).roof = p.roof)
+    (model : DescriptorRead concreteParams.m)
+    (hrate : readRate + clampedUpdateOverhead concreteParams.m l N ≤ rate)
+    (hbackRate : rate ≤ 2 * readRate)
+    (hretentionRate : retentionExpressionRate concreteParams.m l N b ηBits ≤ rate)
+    (hexponent : r.task.frame.a ≤ limit a) :
+    let sys := systemWithNativeOperands (P) F l N rate p.walk ζBits margin scale b ηBits
+      limit hlimit hlimitSize readValue hvalue
+    let M := r.query.budget
+    let n := NormalizedMoments.compatibleCapacity K (groups M)
+    let Y := ClampedRowDigits.candidateRow X K b ηBits M increment
+    let modulus := (init a).modulus
+    let countAt := descriptorCandidateCount concreteParams.m l K N (groups M)
+    let row (g i : ℕ) : Row concreteParams.m := {r with query := ⟨M, g, i⟩}
+    let slack g := dyadicSlack (groups M) g
+    let DAt g j := Desc.ofNat concreteParams.m N (slack g) j
+    let count g := descCount concreteParams.m l N (slack g)
+    let old := CandidateRow.oldLen n
+    let term (g : ℕ) (y : ι) (signal : Fin 2) (j : ℕ) :=
+      (DAt g j).contributionDigits F a p r.task N M (slack g) modulus ζBits scale margin
+        r.environment cursor (vertex y) signal model
+    (∀ g < groups M, Y.count n g = countAt g) →
+    (∀ g < groups M, ∀ j < count g,
+      (DAt g j).encodedEndpoint F a p r.task N M (slack g) modulus
+        r.environment cursor model.position = (Y.cand n g (old g + j)).map vertex) →
+    (∀ g < groups M, ∀ y signal, increment g y signal =
+      descriptorIncrementDigit concreteParams.m l N (slack g) (term g y signal)) →
+    (∀ g < groups M, ∀ y signal,
+      |∑ j ∈ Finset.range (count g), streamVal (fun t => (term g y signal j t).val)| ≤ 1) →
+    ∀ (A : sys.Meaning a),
+      (∀ live : ℕ × VertexMemory, A.Inv live → live.1 = cursor →
+        ∃ memory : VertexCatState B digitBits, live.2 = VertexMemory.ofState memory) →
+      (∀ g < groups M, ∀ j < count g, (DAt g j).kind ≠ .exact →
+        ∀ (action : CandidateEndpointAction) (stack : List sys.Frame) (live : ℕ × VertexMemory),
+          let child := sys.par ((.inl (.inl (.visit (.inr j))), stack), a)
+          A.Inv live → live.1 = cursor →
+          A.Occurs child → child.forward.context.row = some (row g j) →
+          child.forward.action = action →
+          (∀ v < modulus, child.forward.resolveEndpoint (init a) p rounds N v = some v) →
+          let out := (Y.cand n g (old g + j)).elim ((false, 0), live.2)
+            (fun z => action.runNative (widths a) (vertex z) live.2)
+          A.value child live = (comparisonReply out.1, live.1, out.2)) →
+      (∀ g < groups M, ∀ c (signal : Fin 2) (y : ι) j, j < count g →
+        (DAt g j).kind ≠ .exact → signal = (DAt g j).kind.signal →
+        Y.cand n g (old g + j) = some y → ∀ t ≤ rate * slack g, ∀ u ≤ t + 20,
+        ∀ (stack : List sys.Frame) (live : ℕ × VertexMemory),
+          let operand := sys.par ((.inl (.inr (some (true, u))), stack), a)
+          A.Inv live → live.1 = cursor →
+          A.Occurs operand → operand.forward.context.row = some (row g c) →
+          operand.call = some ⟨signal, j, t⟩ →
+          readValue ((operand, live), a) = ((DAt g j).portDigits F a scale p r.task N M
+            (slack g) modulus r.environment cursor model u, live)) →
+      ∀ g < groups M, ∀ live : ℕ × VertexMemory, A.Inv live → live.1 = cursor →
+        let OnRow (c : ℕ) (route : Route K) (reply : Reply K) := ∀ stack : List sys.Frame,
+          let i := sys.par ((route, stack), a)
+          A.Occurs i → i.forward.context.row = some (row g c) → A.value i live = (reply, live)
+        (∀ c < countAt g, OnRow c (.inl (.inl (.kept (.inl (some c)))))
+          (.inl (.inr (.inr (Y.keep g c))))) ∧
+        ∀ c ordinal (call : RowSignalRead) currentGroup, call.place ≤ readRate * slack g →
+          OnRow c (clampedReadRoute ordinal call currentGroup) (.inr
+            ((ClampedRowDigits.iterate X K b ηBits M increment (g + 1)).read
+              ordinal call.signal call.place)) := by
+  intro sys M n Y modulus countAt row slack DAt count old term counts endpoints increments norms
+    A typedMemory visits digits g
+  induction g using Nat.strong_induction_on with
+  | _ g ih =>
+    intro hg live hInv hcursor
+    obtain ⟨memory, hmem⟩ := typedMemory live hInv hcursor
+    have hlive : live = (cursor, VertexMemory.ofState memory) := Prod.ext hcursor hmem
+    subst live
+    refine nativeClampedGroupValues F l K N b ηBits rounds p widths hw
+      hwidth init hinit depth hN hdepth henv hgroup hkind read hread
+      rate readRate ζBits margin scale hlimit hlimitSize (hvalue := hvalue)
+      X increment vertex (row g 0) cursor memory hwidths hvertex hfield hroof model
+      hg hrate hretentionRate hexponent
+      (fun j hj => counts j (hj.trans_lt hg))
+      (fun j hj => endpoints j (hj.trans_lt hg)) (increments g hg) (norms g hg) A hInv ?_
+      (fun j hj => visits j (hj.trans_lt hg)) ?_ ?_
+    · intro j hj k hk stack current child hCurrent hSource occurs target
+      exact (ih j hj (hj.trans hg) current hCurrent hSource).1 k hk stack occurs target
+    · intro hpos ordinal _ call stack target child occurs hrow placeFits
+      have previous : g - 1 < g := Nat.sub_lt hpos Nat.one_pos
+      have hcap : call.place ≤ readRate * slack (g - 1) := by
+        change 2 * call.place ≤ rate * slack (g - 1) at placeFits
+        have rateFits := Nat.mul_le_mul_right (slack (g - 1)) hbackRate
+        rw [Nat.mul_assoc] at rateFits
+        omega
+      have value := (ih (g - 1) previous (previous.trans hg) _ hInv rfl).2
+        (ordinal.getD 0) ordinal call false hcap stack occurs hrow
+      rw [Nat.sub_add_cancel hpos] at value
+      exact value
+    · intro c signal y j hj hk hsignal hend t ht u hu stack operand occurs hrow hcall
+      exact digits g hg c signal y j hj hk hsignal hend t ht u hu stack _ hInv rfl occurs hrow hcall
 
 end CanonicalContributions
 
