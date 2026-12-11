@@ -397,7 +397,6 @@ private theorem exists_seq_of_relatesInSteps {L : Type*} {R : L → L → Prop} 
 private theorem IsFlexible.exists_walks {L : Type*} {R : L → L → Prop} {q : L} {K : ℕ}
     (h : IsFlexible R q K) : ∃ W : ℕ → ℕ → L, ∀ m, K ≤ m →
       W m 0 = q ∧ W m m = q ∧ ∀ i < m, R (W m i) (W m (i + 1)) := by
-  classical
   refine ⟨fun m => if hm : K ≤ m then (exists_seq_of_relatesInSteps (h m hm)).choose
     else fun _ => q, fun m hm => ?_⟩
   simp only [dite_eq_left hm]

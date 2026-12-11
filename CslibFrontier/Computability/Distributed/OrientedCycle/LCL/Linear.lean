@@ -210,18 +210,23 @@ namespace Cslib.Distributed.OrientedCycle.LCL
 
 /-! ### The upper bound -/
 
-/-- Some index `i < m` with `f i = 0`, chosen if one exists. -/
-private noncomputable def zeroIndex {m : ℕ} (f : Fin m → ℕ) : ℕ :=
-  if h : ∃ i : Fin m, f i = 0 then (h.choose : ℕ) else 0
+/-- The least index `i < m` with `f i = 0`, or `m` if there is none. -/
+private def zeroIndex {m : ℕ} (f : Fin m → ℕ) : ℕ :=
+  (List.finRange m).findIdx fun i => decide (f i = 0)
 
 private theorem zeroIndex_spec {m : ℕ} {f : Fin m → ℕ} (h : ∃ i : Fin m, f i = 0) :
-    ∃ i : Fin m, (i : ℕ) = zeroIndex f ∧ f i = 0 :=
-  ⟨h.choose, by simp only [zeroIndex, dite_eq_left h], h.choose_spec⟩
+    ∃ i : Fin m, (i : ℕ) = zeroIndex f ∧ f i = 0 := by
+  obtain ⟨j, hj⟩ := h
+  have hlt : zeroIndex f < (List.finRange m).length :=
+    List.findIdx_lt_length_of_exists ⟨j, List.mem_finRange j, decide_eq_true hj⟩
+  have hspec := List.findIdx_getElem (xs := List.finRange m) (p := fun i => decide (f i = 0))
+    (w := hlt)
+  exact ⟨(List.finRange m)[zeroIndex f]'hlt, by simp, decide_eq_true_eq.mp hspec⟩
 
 /-- **Gathering.** A node sees the identifiers at offsets `-r, …, r`, finds the offset `j` of the
 node with identifier `0` and outputs `ℓ₀ (-j)`: the label of `ℓ₀` at its own position relative to
 that node. -/
-noncomputable def gatherRule {L : Type*} {n : ℕ} (ℓ₀ : ZMod n → L) (r : ℕ) : LocalRule ℕ L r where
+def gatherRule {L : Type*} {n : ℕ} (ℓ₀ : ZMod n → L) (r : ℕ) : LocalRule ℕ L r where
   toFun w := ℓ₀ ((((r : ℤ) - zeroIndex fun i : Fin (2 * r + 1) => w (((i : ℕ) : ℤ) - r)) : ℤ) :
     ZMod n)
   dependsOn w w' h := by

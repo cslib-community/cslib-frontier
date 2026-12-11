@@ -7,8 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Distributed.OrientedCycle.Linial
+public import CslibFrontier.Computability.Distributed.OrientedCycle.Basic
+public import CslibFrontier.Foundations.Data.Nat.LogStar
 public import Cslib.Foundations.Relation.RelatesInSteps
+public import Mathlib.Data.Fintype.Card
+import CslibFrontier.Computability.Distributed.OrientedCycle.Linial
 
 /-!
 # Locally checkable labellings on oriented cycles

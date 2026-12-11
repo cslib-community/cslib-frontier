@@ -7,9 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Distributed.Paxos.Basic
+public import CslibFrontier.Computability.Distributed.Paxos.Defs
 import CslibFrontier.Computability.Distributed.Paxos.Liveness.StepFacts
-import Mathlib.Data.Finset.Sort
 
 /-!
 # Internal fair message-delivery sweep helpers for sole-leader witness
