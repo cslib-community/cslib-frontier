@@ -13,7 +13,7 @@ not yet registered). Their bibliography keys come from the library modules' cita
 theorem numbers and locators are left `unverified`. The bibliography remains
 [references.bib](../references.bib); it is not copied into another authored manifest.
 
-The [Open Data Structures audit](morin-2019.md) maps Pat Morin’s 75 numbered results,
+The [Open Data Structures audit](morin-2019.md) maps Pat Morin’s 75 numbered results alongside the
 algorithms, definitions and unnumbered claims to Frontier and its pinned dependencies.
 Its [exercise companion](morin-2019-exercises.md) indexes all 170 exercises across the
 source editions and explains the numbering differences.
