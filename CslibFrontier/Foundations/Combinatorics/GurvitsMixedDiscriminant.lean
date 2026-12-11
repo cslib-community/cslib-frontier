@@ -60,9 +60,10 @@ Alexandrov–Fenchel inequalities:
 1. **Mixed discriminants, Panov–Bapat positivity, and Borcea–Brändén determinantal `H`-stability:**
    Defines `Matrix.detLinearForm` and `Matrix.mixedDiscriminant` over any commutative ring, proves
    the column-permutation expansion, `S_n`-symmetry, congruence covariance, and diagonal permanent
-   specialization, and for positive semidefinite real tuples establishes `IsNonnegPoly`, the rank
-   degree bound `degreeOf i ≤ (Q i).rank`, Borcea–Brändén `H`-stability when `(∑ j, Q j).PosDef`,
-   and the Panov–Bapat linear-independence positivity characterization.
+   specialization, proves the rank degree bound `degreeOf i ≤ (Q i).rank` over any integral domain,
+   and for positive semidefinite real tuples establishes `IsNonnegPoly`, Borcea–Brändén
+   `H`-stability when `(∑ j, Q j).PosDef`, and the Panov–Bapat linear-independence positivity
+   characterization.
 2. **POVM capacity inequality, Bapat's conjecture ([Gurvits2006]), and Friedland's `e^{-n}`
    bound ([Friedland1979]):**
    Proves the Parseval and weighted AM-GM determinant inequality
@@ -510,47 +511,35 @@ theorem detLinearForm_isNonnegPoly {m n : ℕ} {Q : Fin m → Matrix (Fin n) (Fi
     · exact le_refl 0
   exact nonneg_of_mul_nonneg_right hsum_nn hfac
 
-/-- Individual variable degree bound: the degree of `X i` in `detLinearForm Q` is at most
-`(Q i).rank`. -/
-theorem detLinearForm_degreeOf_le_rank {m n : ℕ} {Q : Fin m → Matrix (Fin n) (Fin n) ℝ}
-    (hQ : ∀ j, (Q j).PosSemidef) (i : Fin m) :
+/-- Individual variable degree bound: over any integral domain `R`, the degree of `X i` in
+`detLinearForm Q` is at most `(Q i).rank`. -/
+theorem detLinearForm_degreeOf_le_rank {R : Type*} [CommRing R] [IsDomain R] {m n : ℕ}
+    (Q : Fin m → Matrix (Fin n) (Fin n) R) (i : Fin m) :
     MvPolynomial.degreeOf i (detLinearForm Q) ≤ (Q i).rank := by
   rw [MvPolynomial.degreeOf_eq_sup]
   refine Finset.sup_le fun d hd => ?_
   have hd_ne : (detLinearForm Q).coeff d ≠ 0 := MvPolynomial.mem_support_iff.mp hd
-  have hfac_ne : (n.factorial : ℝ) * (detLinearForm Q).coeff d ≠ 0 :=
-    mul_ne_zero (by exact_mod_cast (Nat.factorial_pos n).ne') hd_ne
-  have hcoeff := congrArg (fun q : MvPolynomial (Fin m) ℝ => q.coeff d)
-    (factorial_mul_detLinearForm_eq_sum_sq hQ)
-  rw [MvPolynomial.coeff_C_mul, MvPolynomial.coeff_sum] at hcoeff
-  rw [hcoeff] at hfac_ne
-  obtain ⟨p, _, hp⟩ := Finset.exists_ne_zero_of_sum_ne_zero hfac_ne
-  rw [MvPolynomial.coeff_monomial] at hp
-  split_ifs at hp with hpd
-  · have hdet_ne : (Matrix.of fun r k : Fin n => psdFactor (hQ (p k).fst) (p k).snd r).det ≠ 0 :=
-      fun h0 => hp (by rw [h0, zero_pow (by decide)])
-    have hp_inj : Function.Injective p := by
-      intro k₁ k₂ hk
-      by_contra hne
-      refine hdet_ne (Matrix.det_zero_of_column_eq hne fun r => ?_)
-      simp only [Matrix.of_apply, hk]
-    have heig_ne : ∀ k : Fin n, (hQ (p k).fst).isHermitian.eigenvalues (p k).snd ≠ 0 := by
-      intro k he0
-      refine hdet_ne (Matrix.det_eq_zero_of_column_eq_zero k fun r => ?_)
-      simp only [Matrix.of_apply, psdFactor, he0, Real.sqrt_zero, zero_mul]
-    have hdi : d i = (Finset.univ.filter fun k : Fin n => (p k).fst = i).card := by
-      have := congrArg (fun g : Fin m →₀ ℕ => g i) hpd.symm
+  rw [detLinearForm_eq_sum_monomial, MvPolynomial.coeff_sum] at hd_ne
+  obtain ⟨f, _, hf⟩ := Finset.exists_ne_zero_of_sum_ne_zero hd_ne
+  rw [MvPolynomial.coeff_monomial] at hf
+  split_ifs at hf with hfd
+  · have hcol := Matrix.linearIndependent_cols_of_det_ne_zero hf
+    let S : Finset (Fin n) := Finset.univ.filter fun k : Fin n => f k = i
+    have hdi : d i = S.card := by
+      have := congrArg (fun g : Fin m →₀ ℕ => g i) hfd.symm
       rwa [sum_single_apply_eq_card] at this
-    rw [hdi, (hQ i).isHermitian.rank_eq_card_non_zero_eigs, Fintype.card_subtype]
-    refine Finset.card_le_card_of_injOn (fun k => (p k).snd) ?_ ?_
-    · intro k hk
-      have hki : (p k).fst = i := (Finset.mem_filter.mp (Finset.mem_coe.mp hk)).right
-      exact Finset.mem_coe.mpr (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hki ▸ heig_ne k⟩)
-    · intro k₁ hk₁ k₂ hk₂ hsnd
-      have hk₁i : (p k₁).fst = i := (Finset.mem_filter.mp (Finset.mem_coe.mp hk₁)).right
-      have hk₂i : (p k₂).fst = i := (Finset.mem_filter.mp (Finset.mem_coe.mp hk₂)).right
-      exact hp_inj (Prod.ext (hk₁i.trans hk₂i.symm) hsnd)
-  · exact absurd rfl hp
+    rw [hdi, ← Matrix.finrank_span_range_col (Q i), ← Fintype.card_coe S]
+    let V := Submodule.span R (Set.range (Q i).col)
+    have : Module.Finite R V := Module.Finite.span_of_finite R (Set.finite_range _)
+    let b : S → V := fun k =>
+      ⟨(Matrix.of fun r c : Fin n => Q (f c) r c).col k.val, by
+        have hk : f k.val = i := (Finset.mem_filter.mp k.property).2
+        refine Submodule.subset_span ⟨k.val, funext fun r => ?_⟩
+        simp [Matrix.col_apply, hk]⟩
+    have hb : LinearIndependent R b :=
+      (hcol.comp (Subtype.val : S → Fin n) Subtype.val_injective).of_comp V.subtype
+    exact hb.fintype_card_le_finrank
+  · exact absurd rfl hf
 
 private theorem star_dotProduct_map_ofReal_mulVec {n : ℕ} {S : Matrix (Fin n) (Fin n) ℝ}
     (hS : S.IsSymm) (w : Fin n → ℂ) :
@@ -852,7 +841,7 @@ theorem gurvits_rank_mixedDiscriminant_lower_bound {n : ℕ} {Q : Fin n → Matr
     detLinearForm_isHStable hpsd (hsum.symm ▸ Matrix.PosDef.one)
   have hdeg : ∀ j d, (detLinearForm Q).coeff d ≠ 0 → d j ≤ (Q j).rank := fun j d hd =>
     (MvPolynomial.le_degreeOf_of_mem_support j (MvPolynomial.mem_support_iff.mpr hd)).trans
-      (detLinearForm_degreeOf_le_rank hpsd j)
+      (detLinearForm_degreeOf_le_rank Q j)
   have hmaster := gurvits_capacity_lower_bound (detLinearForm Q) (fun j => (Q j).rank)
     (detLinearForm_isHomogeneous Q) (detLinearForm_isNonnegPoly hpsd) hst hdeg
   have hprod_nn : 0 ≤ ∏ j : Fin n, gurvitsFactor (min (Q j).rank (n - j.val)) :=
