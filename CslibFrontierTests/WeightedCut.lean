@@ -40,7 +40,10 @@ example : minCut (weightMatrix ends) = 2 := by
   · exact (minCut_weightMatrix_le_card_edgeCut ends (isNonTrivialCut_singleton hV false)).trans
       (ENat.natCast_le_natCast.mpr (by decide : (edgeCut ends {false}).card ≤ 2))
   · rw [cutWeight_weightMatrix]
-    exact ENat.natCast_le_natCast.mpr (by revert C; unfold IsNonTrivialCut; decide)
+    refine ENat.natCast_le_natCast.mpr ?_
+    revert C
+    unfold IsNonTrivialCut
+    decide
 
 -- Boundary witnesses: empty and singleton vertex sets yield `⊤`, distinct from a zero-weight
 -- two-vertex graph whose global minimum cut weight is `0`.

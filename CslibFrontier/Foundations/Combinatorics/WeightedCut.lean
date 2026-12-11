@@ -21,8 +21,9 @@ An undirected weighted multigraph without self-loops on a finite vertex type `V`
 its symmetric weight matrix `W : V → V → ℕ` with zero diagonal (`Cslib.WeightedCut.IsMultigraph`):
 `W u v` is the total weight, or the number of parallel edges, joining distinct `u` and `v`. A set
 `C` of vertices with `C` and its complement both nonempty is a non-trivial cut, its weight is the
-total weight of the edges between `C` and its complement, and the global minimum cut weight is the
-least weight of a non-trivial cut.
+total weight of the edges between `C` and its complement, and the global minimum cut weight
+`Cslib.WeightedCut.minCut W : ℕ∞` is the infimum over all non-trivial cuts (returning `⊤` when
+`Fintype.card V ≤ 1`, where no non-trivial cut exists).
 
 Contracting a multigraph along a surjective map `part : V → U` of the vertices onto supervertices
 sums the weights between the vertices sent to distinct supervertices
@@ -51,8 +52,9 @@ weights; see `CslibFrontier.Foundations.Combinatorics.WeightedCut.Multigraph`.
 * `Cslib.WeightedCut.cutWeight_singleton`: a singleton cut weighs the degree of its vertex.
 * `Cslib.WeightedCut.cutWeight_fin_two`, `Cslib.WeightedCut.totalDoubledWeight_fin_two`: on two
   vertices, every non-trivial cut weighs the weight of the edge, and the degrees sum to twice it.
-* `Cslib.WeightedCut.le_minCut_iff`: with at least two vertices, `m ≤ minCut W` exactly when every
-  non-trivial cut weighs at least `m`.
+* `Cslib.WeightedCut.minCut_eq_top_iff`: `minCut W = ⊤` exactly when `Fintype.card V ≤ 1`.
+* `Cslib.WeightedCut.le_minCut_iff`: `m ≤ minCut W` exactly when every non-trivial cut weighs at
+  least `m`.
 * `Cslib.WeightedCut.mul_minCut_le_totalDoubledWeight`: `|V| * minCut W` is at most the sum of the
   degrees.
 * `Cslib.WeightedCut.cutWeight_pullbackCut`: pulling a cut back along a contraction preserves its
@@ -224,18 +226,10 @@ theorem le_minCut_iff (W : V → V → ℕ) (m : ℕ∞) :
 
 theorem minCut_pos_iff (W : V → V → ℕ) :
     0 < minCut W ↔ ∀ C : Finset V, IsNonTrivialCut C → 0 < cutWeight W C := by
-  have h1 (x : ℕ∞) : (0 : ℕ∞) < x ↔ 1 ≤ x := by
-    cases x with
-    | top => simp
-    | coe k =>
-      change ((0 : ℕ) : ℕ∞) < k ↔ ((1 : ℕ) : ℕ∞) ≤ k
-      rw [ENat.natCast_lt_natCast, ENat.natCast_le_natCast]
-      omega
-  rw [h1, le_minCut_iff]
+  rw [← Order.one_le_iff_pos, le_minCut_iff]
   refine forall₂_congr fun C _ => ?_
-  rw [← h1]
-  change ((0 : ℕ) : ℕ∞) < ↑(cutWeight W C) ↔ 0 < cutWeight W C
-  exact ENat.natCast_lt_natCast
+  change ((1 : ℕ) : ℕ∞) ≤ ↑(cutWeight W C) ↔ 0 < cutWeight W C
+  rw [ENat.natCast_le_natCast, Order.one_le_iff_pos]
 
 theorem minCut_le_rowDeg (hV : 2 ≤ Fintype.card V) {W : V → V → ℕ} (hW : IsMultigraph W)
     (a : V) :
@@ -254,13 +248,10 @@ theorem mul_minCut_le_totalDoubledWeight (hV : 2 ≤ Fintype.card V) {W : V → 
 theorem totalDoubledWeight_pos_of_minCut_pos (hV : 2 ≤ Fintype.card V) {W : V → V → ℕ}
     (hW : IsMultigraph W) (hpos : 0 < minCut W) :
     0 < totalDoubledWeight W := by
-  have h1 : (1 : ℕ∞) ≤ minCut W :=
-    (le_minCut_iff W 1).mpr fun C hC => by
-      have h := (minCut_pos_iff W).mp hpos C hC
-      exact_mod_cast h
   have hle : (Fintype.card V : ℕ∞) ≤ totalDoubledWeight W :=
     (mul_one _).symm.trans_le
-      ((mul_le_mul_right h1 _).trans (mul_minCut_le_totalDoubledWeight hV hW))
+      ((mul_le_mul_right (Order.one_le_iff_pos.mpr hpos) _).trans
+        (mul_minCut_le_totalDoubledWeight hV hW))
   exact (by omega : 0 < Fintype.card V).trans_le (ENat.natCast_le_natCast.mp hle)
 
 end Cut
