@@ -8601,6 +8601,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.FunctionalPigeonhole.
 public import CslibFrontier.Computability.Interactive.GKR.TableEvaluation
 public import CslibFrontier.Crypto.Protocols.DHPSI
 public import CslibFrontier.Computability.Complexity.Fagin.Tableau.Semantics
+public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.DenseRect
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.GapL
 public import CslibFrontier.Probability.NonShannon
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Reduction.PolyTime
