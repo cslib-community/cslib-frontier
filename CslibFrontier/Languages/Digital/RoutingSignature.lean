@@ -7,6 +7,7 @@ Authors: Matthew Doty
 module
 -- upstream: candidate
 
+public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.BigOperators.Group.List
 public import Mathlib.Basic.Real.Basic
 import Mathlib.Algebra.BigOperators.Group.List.Basic
