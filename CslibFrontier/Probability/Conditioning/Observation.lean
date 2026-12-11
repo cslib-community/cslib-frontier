@@ -13,9 +13,10 @@ public import CslibFrontier.Probability.Conditioning
 # Conditioning on a deterministic observation
 
 Observe `f ω` for an outcome drawn from a discrete law `ν`. For an observation of positive
-probability, `mem_support_conditionalSnd_map_iff` identifies the surviving outcomes,
-`conditionalSnd_map_prodMk_apply` gives their renormalized weights, and
-`bind_pure_eq_bind_conditionalSnd_map` resamples from the conditional law.
+probability, `mem_support_conditionalSnd_map_iff` identifies the surviving outcomes and
+`conditionalSnd_map_prodMk_apply` gives their renormalized weights. For all observations
+(including null events via the conditional fallback), `bind_pure_eq_bind_conditionalSnd_map`
+resamples `ω` from the conditional law.
 -/
 
 public section

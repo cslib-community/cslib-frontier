@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.FDivergence
-public import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.SupportTsum
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 public import Mathlib.Analysis.SpecialFunctions.Exp
@@ -163,7 +163,7 @@ theorem hockeyStick_anti {c₁ c₂ : ℝ≥0∞} (hc : c₁ ≤ c₂) (p q : PM
   tsum_le_tsum fun a => tsub_le_tsub_left (mul_le_mul_of_nonneg_right hc zero_le) (p a)
 
 /-- At `c = 1`, the hockey-stick divergence characterizes statistical closeness (`CloseTo`). -/
-theorem hockeyStick_one_le_iff_closeTo {α : Type} (p q : PMF α) (δ : ℝ≥0∞) :
+theorem hockeyStick_one_le_iff_closeTo {α : Type*} (p q : PMF α) (δ : ℝ≥0∞) :
     hockeyStick 1 p q ≤ δ ↔ CloseTo p q δ := by
   simpa [hockeyStick] using closeTo_iff_tsum_tsub_le.symm
 
@@ -189,10 +189,8 @@ theorem tsum_mul_le_mul_tsum_mul_add_hockeyStick (c : ℝ≥0∞) (p q : PMF α)
 theorem tsum_mul_le_add_of_closeTo {p q : PMF α} {δ : ℝ≥0∞} (hδ : CloseTo p q δ)
     {g : α → ℝ≥0∞} (hg : ∀ a, g a ≤ 1) :
     ∑' a, p a * g a ≤ ∑' a, q a * g a + δ := by
-  have hhs : hockeyStick 1 p q ≤ δ :=
-    (forall_toOuterMeasure_le_iff_hockeyStick_le ENNReal.one_ne_top p q δ).mp
-      (fun S => by simpa using hδ S)
-  simpa using (tsum_mul_le_mul_tsum_mul_add_hockeyStick 1 p q hg).trans (add_le_add le_rfl hhs)
+  simpa only [one_mul] using (tsum_mul_le_mul_tsum_mul_add_hockeyStick 1 p q hg).trans
+    (add_le_add le_rfl ((hockeyStick_one_le_iff_closeTo p q δ).mpr hδ))
 
 /-- Identification of finite-factor hockey-stick divergence as a Csiszár `f`-divergence with
 generator `hockeyStickGen c.toReal` and recession slope `1`. -/
