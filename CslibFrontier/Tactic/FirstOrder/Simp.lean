@@ -76,7 +76,8 @@ theorem sentence_realize_all (θ : L.BoundedFormula Empty 1) :
 
 end RealizeBridges
 
-private meta def evalNatLit? (e : Expr) : MetaM (Option Nat) := do
+/-- Evaluate an expression to a natural number literal if it reduces to one. -/
+protected meta def evalNatLit? (e : Expr) : MetaM (Option Nat) := do
   let e ← withDefault <| whnfD e
   if let some k := e.rawNatLit? then return some k
   if let some k := e.nat? then return some k
@@ -88,11 +89,11 @@ unfolding `Fin.snoc` generally. -/
 dsimproc [fo_realize] reduceFinSnoc (@Fin.snoc _ _ _ _ _) := fun e => do
   unless e.isAppOfArity ``Fin.snoc 5 do return .continue
   let args := e.getAppArgs
-  let some n ← evalNatLit? args[0]! | return .continue
+  let some n ← FirstOrder.evalNatLit? args[0]! | return .continue
   let p := args[2]!
   let x := args[3]!
   unless args[4]!.isAppOfArity ``OfNat.ofNat 3 do return .continue
-  let some k ← evalNatLit? (args[4]!.getArg! 1) | return .continue
+  let some k ← FirstOrder.evalNatLit? (args[4]!.getArg! 1) | return .continue
   let k' := k % (n + 1)
   if k' == n then
     unless ← withDefault <| isDefEq e x do return .continue

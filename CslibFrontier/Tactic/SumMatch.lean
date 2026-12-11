@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public meta import Lean.Elab.Tactic
+public meta import CslibFrontier.Tactic.OptionMatch
 
 /-!
 # Sum matches as eliminators
@@ -39,39 +40,23 @@ namespace Cslib.Tactic
 
 open Lean Meta Elab Tactic
 
-/-- Close `lhs = rhs` by `rfl` after splitting generalized `Sum` (and nested `Sum`/`Unit`)
-discriminants. -/
-private partial def closeBySumCases (depth : Nat) (goal : MVarId) : List FVarId → MetaM Unit
-  | [] => goal.refl
-  | fv :: rest => do
-    try
-      goal.refl
-    catch _ =>
-      if depth == 0 then goal.refl
-      else
-        for sub in ← goal.cases fv do
-          let rest' := rest.filterMap fun id =>
-            match sub.subst.get id with
-            | .fvar id' => some id'
-            | _ => none
-          let extra ← sub.mvarId.withContext do
-            let mut acc := []
-            for f in sub.fields do
-              if let .fvar fid := f then
-                let fty ← whnfR (← fid.getType)
-                if fty.isAppOfArity ``Sum 2 || fty.isConstOf ``Unit || fty.isConstOf ``PUnit then
-                  acc := fid :: acc
-            pure acc
-          closeBySumCases (depth - 1) sub.mvarId (extra ++ rest')
+/-- Collect nested `Sum`, `Unit`, and `PUnit` field variables from a `cases` subgoal. -/
+private def sumExtraFields (sub : CasesSubgoal) : MetaM (List FVarId) :=
+  sub.mvarId.withContext do
+    let mut acc := []
+    for f in sub.fields do
+      if let .fvar fid := f then
+        let fty ← whnfR (← fid.getType)
+        if fty.isAppOfArity ``Sum 2 || fty.isConstOf ``Unit || fty.isConstOf ``PUnit then
+          acc := fid :: acc
+    pure acc
 
-/-- Prove `lhs = rhs` by case analysis on the `Sum` discriminants. This runs inside `simp`,
-whose reducible transparency would not unfold `Sum.elim`. -/
-private def eqBySumCases (lhs rhs : Expr) (discrs : Array Expr) : MetaM Expr := withDefault do
-  let sumDiscrs ← discrs.filterM fun d => return (← whnfR (← inferType d)).isAppOfArity ``Sum 2
-  let goal ← mkFreshExprMVar (← mkEq lhs rhs)
-  let (fvars, generalized) ← goal.mvarId!.generalize (sumDiscrs.map fun d => { expr := d })
-  closeBySumCases 6 generalized fvars.toList
-  instantiateMVars goal
+/-- Prove `lhs = rhs` by case analysis on the `Sum` discriminants (and nested `Sum`/`Unit` fields
+up to depth 6). -/
+private def eqBySumCases (lhs rhs : Expr) (discrs : Array Expr) : MetaM Expr :=
+  Cslib.Tactic.eqByDiscrCases
+    (fun d => return (← whnfR (← inferType d)).isAppOfArity ``Sum 2)
+    lhs rhs discrs (extraFields := sumExtraFields) (depth? := some 6)
 
 mutual
 /-- Convert a non-dependent `MatcherApp` on `Sum` discriminants into nested `Sum.elim`
@@ -139,9 +124,7 @@ private def sumMatch? (e : Expr) : MetaM (Option Simp.Result) := do
     let leftFn := args[4]!
     let rightFn := args[5]!
     let remaining := args.extract 6 args.size
-    let dep ← lambdaTelescope motive fun xs body =>
-      pure (xs.any fun x => body.containsFVar x.fvarId!)
-    if dep then return none
+    if ← Cslib.Tactic.isDependentMotive motive then return none
     try
       let outTy ← inferType (mkAppN e.getAppFn (args.extract 0 6))
       let elim ← mkAppOptM ``Sum.elim #[α, β, outTy, leftFn, rightFn, discr]
@@ -151,11 +134,7 @@ private def sumMatch? (e : Expr) : MetaM (Option Simp.Result) := do
   let some m ← matchMatcherApp? e | return none
   unless m.discrs.size ≥ 1 && m.alts.size ≥ 2 do return none
   unless (← whnfR (← inferType m.discrs[0]!)).isAppOfArity ``Sum 2 do return none
-  let dependent ← lambdaTelescope m.motive fun xs body =>
-    xs.anyM fun x => do
-      return body.containsFVar x.fvarId! ||
-        (← xs.anyM fun y => return (← inferType y).containsFVar x.fvarId!)
-  if dependent then return none
+  if ← Cslib.Tactic.isDependentMotive m.motive then return none
   try
     let some elim ← withDefault (evalSumMatcher? { m with remaining := #[] } 0 #[])
       | return none
@@ -168,23 +147,8 @@ private def sumMatch? (e : Expr) : MetaM (Option Simp.Result) := do
 syntax (name := sumMatchToElim) "sum_match_to_elim" : tactic
 
 @[inherit_doc sumMatchToElim]
-elab_rules : tactic | `(tactic| sum_match_to_elim) => do
-  let goal ← getMainGoal
-  goal.withContext do
-    let target ← instantiateMVars (← goal.getType)
-    let didRewrite ← IO.mkRef false
-    let methods : Simp.Methods := {
-      pre := fun e => do
-        match ← sumMatch? e with
-        | some r =>
-          didRewrite.set true
-          return .visit r
-        | none => return .continue }
-    let cfg : Simp.Config :=
-      { Simp.neutralConfig with dsimp := false, zetaHave := false, letToHave := true }
-    let (result, _) ← Simp.main target (← Simp.mkContext (config := cfg)) (methods := methods)
-    if !(← didRewrite.get) then
-      throwError "sum_match_to_elim: no sum match in the goal"
-    replaceMainGoal [← applySimpResultToTarget goal target result]
+elab_rules : tactic
+  | `(tactic| sum_match_to_elim) =>
+    Cslib.Tactic.runMatchToElim sumMatch? m!"sum_match_to_elim: no sum match in the goal"
 
 end Cslib.Tactic

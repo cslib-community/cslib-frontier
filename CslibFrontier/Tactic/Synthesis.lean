@@ -106,7 +106,7 @@ private meta structure LocalWireHyps where
 private meta def collectLocalWireHyps : MetaM LocalWireHyps := do
   let mut hyps : LocalWireHyps := {}
   for d in ← getLCtx do
-    if d.isAuxDecl then continue
+    if d.isImplementationDetail then continue
     let ty ← instantiateMVars d.type
     if let some (_, _, lhs, rhs) := matchSetSubset? ty then
       hyps := { hyps with subsets := hyps.subsets.push (d.toExpr, lhs, rhs) }
@@ -150,7 +150,17 @@ private meta def proveSubset (u : Level) (α X S : Expr) (hyps : LocalWireHyps)
     if ← isDefEqMode reducible X lhs then matching := matching.push (h, rhs)
   proveSubsetGo u α X S matching reducible
 
-/-- Match `f ∈ Set.range g` directly, trying a pair index `(a, b)` when the domain is a product. -/
+/-- Check whether `e` mentions any expression metavariable created strictly deeper than
+`outerDepth`. -/
+private meta def hasInnerMVar (outerDepth : Nat) (e : Expr) : MetaM Bool := do
+  let mctx ← getMCtx
+  return (e.findMVar? fun m =>
+    match mctx.findDecl? m with
+    | some decl => decl.depth > outerDepth
+    | none => false).isSome
+
+/-- Match `f ∈ Set.range g` directly, trying a pair index `(a, b)` when the domain is a product.
+Runs at a new metavariable depth so outer metavariables in `f` and `g` stay rigid. -/
 private meta def proveRangeMem? (u : Level) (α S f : Expr) (reducible : Bool) :
     MetaM (Option Expr) := do
   let S := S.consumeMData
@@ -159,23 +169,34 @@ private meta def proveRangeMem? (u : Level) (α S f : Expr) (reducible : Bool) :
   let a := S.getAppArgs
   let (ι, g) := (a[1]!, a[2]!)
   let mode := if reducible then TransparencyMode.reducible else TransparencyMode.default
+  let outerDepth := (← getMCtx).depth
   let ιWhnf ← whnfR ι
   if ιWhnf.isAppOfArity ``Prod 2 then
     if let .const _ [v₁, v₂] := ιWhnf.getAppFn then
       let st ← saveState
-      let p := ιWhnf.getAppArgs
-      let x ← mkFreshExprMVar p[0]!
-      let y ← mkFreshExprMVar p[1]!
-      let pair := mkApp4 (mkConst ``Prod.mk [v₁, v₂]) p[0]! p[1]! x y
-      if ← withTransparency mode <| isDefEq (mkApp g pair).headBeta f then
-        if (← x.mvarId!.isAssigned) && (← y.mvarId!.isAssigned) then
-          return some (mkApp4 (mkConst ``Set.mem_range_self [u, v]) α ι g (← instantiateMVars pair))
+      let res? ← withNewMCtxDepth do
+        let p := ιWhnf.getAppArgs
+        let x ← mkFreshExprMVar p[0]!
+        let y ← mkFreshExprMVar p[1]!
+        let pair := mkApp4 (mkConst ``Prod.mk [v₁, v₂]) p[0]! p[1]! x y
+        if ← withTransparency mode <| isDefEq (mkApp g pair).headBeta f then
+          if (← x.mvarId!.isAssigned) && (← y.mvarId!.isAssigned) then
+            let pair ← instantiateMVars pair
+            if !(← hasInnerMVar outerDepth pair) then
+              return some (mkApp4 (mkConst ``Set.mem_range_self [u, v]) α ι g pair)
+        return none
+      if res?.isSome then return res?
       restoreState st
   let st ← saveState
-  let i ← mkFreshExprMVar ι
-  if ← withTransparency mode <| isDefEq (mkApp g i).headBeta f then
-    if ← i.mvarId!.isAssigned then
-      return some (mkApp4 (mkConst ``Set.mem_range_self [u, v]) α ι g (← instantiateMVars i))
+  let res? ← withNewMCtxDepth do
+    let i ← mkFreshExprMVar ι
+    if ← withTransparency mode <| isDefEq (mkApp g i).headBeta f then
+      if ← i.mvarId!.isAssigned then
+        let i ← instantiateMVars i
+        if !(← hasInnerMVar outerDepth i) then
+          return some (mkApp4 (mkConst ``Set.mem_range_self [u, v]) α ι g i)
+    return none
+  if res?.isSome then return res?
   restoreState st
   return none
 

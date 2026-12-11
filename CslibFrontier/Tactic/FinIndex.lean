@@ -67,7 +67,7 @@ public section
 
 /- The members of `fin_index_simps`. Each one is needed: without it a call in the library fails.
 `Fin.val ⟨a, h⟩` needs no lemma, since `simp` reduces the projection. `Fin.ite_val` is the lemma
-for a dependent `if` and `Fin.dite_val` the one for a plain `if`. -/
+for a plain `if` and `Fin.dite_val` the one for a dependent `if`. -/
 attribute [fin_index_simps] ne_eq Fin.append_left Fin.append_right Fin.val_castAdd Fin.val_natAdd
   Fin.val_addNat Fin.val_castSucc Fin.coe_castPred Fin.val_succ Fin.val_pred Fin.val_last
   Fin.val_cast Fin.val_castLE Fin.val_rev Fin.val_zero Fin.val_one Fin.ite_val Fin.dite_val
@@ -156,6 +156,18 @@ private def unusedListEntries : Linter where
 
 initialize addLinter unusedListEntries
 
+/-- Copy every dependent `Prop` hypothesis of `g` into a fresh non-dependent local hypothesis so
+`simp … at *` can rewrite it without being blocked by downstream dependencies. -/
+protected def copyDepPropHyps (g : MVarId) : MetaM MVarId := do
+  let free ← g.getNondepPropHyps
+  let copies ← g.withContext do
+    (← getLCtx).foldlM (init := #[]) fun acc d => do
+      if d.isImplementationDetail || free.contains d.fvarId || !(← isProp d.type) then
+        return acc
+      return acc.push { userName := d.userName, type := d.type, value := d.toExpr }
+  let (_, g) ← g.assertHypotheses copies
+  return g
+
 end
 
 elab_rules : tactic
@@ -169,14 +181,7 @@ elab_rules : tactic
     -- `simp … at *` skips a hypothesis that the goal or another hypothesis depends on, such as
     -- `h` when the proof in a later `⟨e, by omega⟩` mentions it. Give each of these a copy that
     -- can be rewritten.
-    let g ← getMainGoal
-    let free ← g.getNondepPropHyps
-    let copies ← g.withContext do
-      (← getLCtx).foldlM (init := #[]) fun acc d => do
-        if d.isImplementationDetail || free.contains d.fvarId || !(← isProp d.type) then
-          return acc
-        return acc.push { userName := d.userName, type := d.type, value := d.toExpr }
-    let (_, g) ← g.assertHypotheses copies
+    let g ← FinIndex.copyDepPropHyps (← getMainGoal)
     replaceMainGoal [g]
     withoutRecover <| evalTactic
       (← `(tactic| simp -failIfUnchanged only [fin_index_simps, $args,*] at *))
