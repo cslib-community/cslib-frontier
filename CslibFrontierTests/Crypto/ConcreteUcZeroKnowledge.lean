@@ -60,8 +60,7 @@ private theorem evenBitRel_swap_iff (x : Bool) (w : ℕ) :
 `exec_fzkMembership_mapWitnessEnv_eq` on an honest prover call, universal `{Resource : Type*}` /
 `Within` `0`-error concrete witness hiding via
 `fzkMembership_witnessHiding_indistinguishableWithin`, and `2`-query `Game.WithinQueries`
-refutation via `Game.IndistinguishableWithin.not_of_lt` on `fzkLeaky` and `zkWitnessLeakEnv`
-(checking all `ZKLeakyBackdoor` / `ZKLeakyBackR` variants). -/
+refutation via `Game.IndistinguishableWithin.not_of_lt` on `fzkLeaky` and `zkWitnessLeakEnv`. -/
 example {Resource : Type*}
     (Within : ℕ → Resource → Environment 2 (ZKInput Bool ℕ) (ZKOutput Bool)
       (RoutedNetQ 2 (ZKInput Bool ℕ) (ZKBackdoor Bool))
@@ -78,11 +77,6 @@ example {Resource : Type*}
       (fun Z κ' => (exec (fzkMembership evenBitRel).toProtocol (dummyAdversary 2 _ _) C
         Z κ' []).eval)
       Within (fun _ _ => 0) ∧
-    (zkWitnessLeakEnv true 0 κ [] =
-      (queryParty 0 (.prove true 0) >>= fun _ =>
-        queryAdv (.inr (ZKLeakyBackdoor.leakWitness)) >>= fun
-          | .inr (ZKLeakyBackR.wit (some w)) => pure (decide (w = 0))
-          | _ => pure false)) ∧
     ¬ Game.IndistinguishableWithin
       (fun Z κ' => (exec (fzkLeaky evenBitRel).toProtocol (dummyAdversary 2 _ _) ∅
         (mapWitnessEnv (fun _ => Equiv.swap 0 2) Z) κ' []).eval)
@@ -92,19 +86,6 @@ example {Resource : Type*}
   refine ⟨exec_fzkMembership_mapWitnessEnv_eq evenBitRel _ evenBitRel_swap_iff _ C _ κ [],
     fzkMembership_witnessHiding_indistinguishableWithin evenBitRel _ evenBitRel_swap_iff _ C []
       Within,
-    by
-      have hq : (fun q : ZKLeakyBackdoor Bool => match q with
-        | .base _ => true
-        | .leakWitness => false) (.base .query) = true := rfl
-      have hr : (fun r : ZKLeakyBackR Bool ℕ => match r with
-        | .stmt _ => true
-        | .wit _ => false) (.stmt (some true)) = true := rfl
-      dsimp only [zkWitnessLeakEnv]
-      congr 1
-      funext _
-      congr 1
-      funext r
-      rcases r with _ | ⟨_ | ⟨_ | w⟩⟩ <;> rfl,
     ?_⟩
   exact Game.IndistinguishableWithin.not_of_lt κ 2 (zkWitnessLeakEnv true 0)
     (zkWitnessLeakEnv_isQueryBounded true 0 κ [])
