@@ -195,6 +195,14 @@ Alfred V. Aho, Margaret J. Corasick.
 "Efficient String Matching: An Aid to Bibliographic Search."
 *Communications of the ACM* 18(6), 333–340, 1975. https://doi.org/10.1145/360825.360855 . Scanned copy in D. J. Bernstein's bibliography archive, https://cr.yp.to/bib/1975/aho.pdf , checked 2026-11-08 for Algorithms 1 and 3, Lemmas 1–3, Theorems 1, 2 and 4, and Figures 1 and 2.
 
+<a id="ahu2019"></a>
+## ahu2019
+
+Andris Ambainis, Mike Hamburg, and Dominique Unruh.
+"Quantum Security Proofs Using Semi-classical Oracles."
+*Advances in Cryptology — CRYPTO 2019, Part II*, LNCS 11693, 269–295, Springer, 2019 (bibliography key `AHU2019`). https://doi.org/10.1007/978-3-030-26951-7_10 ; IACR Cryptology ePrint Archive, Paper 2018/904, https://eprint.iacr.org/2018/904 . Bibliographic metadata only (`references.bib`); the raw PDF of ePrint 2018/904 / LNCS 11693 was not inspected locally and no internal theorem numbers or page locators are attributed here.
+Cited in [QuantumOracle.lean](../CslibFrontier/Crypto/Quantum/QROM/QuantumOracle.lean), [O2HCore.lean](../CslibFrontier/Crypto/Quantum/QROM/O2HCore.lean), and [O2H.lean](../CslibFrontier/Crypto/Quantum/QROM/O2H.lean) for the standard and semi-classical One-Way to Hiding (O2H) lemmas in the sequential unitary oracle model.
+
 <a id="aik11"></a>
 ## aik11
 
@@ -2784,6 +2792,15 @@ DOI: [10.1145/375827.375847](https://doi.org/10.1145/375827.375847).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
 Cited in [SpanningForestAndPRAM.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/SpanningForestAndPRAM.lean) as context for the intermediate `O(log n)`-round parallel pointer-jumping forest-flattening step (Chong–Han–Lam's `O(log n)`-time `EREW` PRAM optimal MST algorithm is not formalized there).
 
+<a id="choukumarsolomon2019"></a>
+## choukumarsolomon2019
+
+Chi-Ning Chou, Mrinal Kumar and Noam Solomon.
+"Closure Results for Polynomial Factorization."
+*Theory of Computing* 15(13), 1–34, 2019; preliminary version arXiv:1803.05933 (bibliography key `ChouKumarSolomon2019`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or page locators are claimed.
+Cited in [SPCircuitOps.lean](../CslibFrontier/Computability/Circuit/Arithmetic/SPCircuitOps.lean) and [FormulaInterpolation.lean](../CslibFrontier/Computability/Circuit/Arithmetic/FormulaInterpolation.lean) as background for constant-depth `ΣΠ` interpolation, homogenization, and Hasse-derivative combinators supporting polynomial factorization closure.
+
 <a id="christensensinclair1987"></a>
 ## christensensinclair1987
 
@@ -5002,7 +5019,7 @@ Cited in [HallSubgroupsAndPSL2Dichotomy.lean](../CslibFrontier/Foundations/Group
 
 Brian C. Hall.
 "An Elementary Introduction to Groups and Representations." arXiv:math-ph/0005032v1, 2000 (bibliography key `Hall2000`).
-Checked firsthand on 2026-12-07 against the open-access arXiv PDF (128 pp., SHA-256 prefix `2be9f80ed20b18b3`): Chapter 3, Section 6 Proposition 3.15 and Theorem 3.16 (printed p. 40 / PDF p. 46) for real-subspace, conjugation, and commutator closure of the Lie algebra of a matrix Lie group, and Chapter 3, Section 7 Theorem 3.23 (printed pp. 44–45 / PDF pp. 50–51) for local surjectivity and homeomorphism of `exp` onto a neighborhood of the identity.
+Checked firsthand on 2026-12-07 and re-checked on 2026-12-11 against the open-access arXiv PDF (128 pp., SHA-256 prefix `2be9f80ed20b18b3`): Chapter 3, Section 6 Proposition 3.14, Proposition 3.15, and Theorem 3.16 (printed pp. 40–41 / PDF pp. 46–47) for identity-component membership and real-subspace, conjugation, and commutator closure of the Lie algebra of a matrix Lie group, and Chapter 3, Section 7 Theorem 3.23 and Corollary 3.26 (printed pp. 44–46 / PDF pp. 50–52) for the local homeomorphism of `exp` onto a neighborhood of the identity and exponential generation of the identity component.
 Cited in [LieAlgebra.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/ClosedSubgroup/LieAlgebra.lean) and [ClosedSubgroup.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/ClosedSubgroup.lean) for Lie algebra closure and Cartan's closed-subgroup theorem for `U(n)`.
 
 <a id="hall2015"></a>

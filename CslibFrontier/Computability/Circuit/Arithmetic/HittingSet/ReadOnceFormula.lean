@@ -232,23 +232,6 @@ private theorem Formula.gate_mul_eq_gate₂ {F : Type*} {n : ℕ}
   dsimp only [Formula.gate₂]
   congr 1; funext a; fin_cases a <;> rfl
 
-private theorem Formula.arithPoly_input {F : Type*} [CommSemiring F] {n : ℕ} (i : Fin n) :
-    (Formula.input i : Formula (arithSignature F) n).arithPoly = X i := rfl
-
-private theorem Formula.arithPoly_const {F : Type*} [CommSemiring F] {n : ℕ} (c : F)
-    (args : Fin 0 → Formula (arithSignature F) n) :
-    (Formula.gate (ArithOp.const c) args).arithPoly = C c := rfl
-
-private theorem Formula.arithPoly_add {F : Type*} [CommSemiring F] {n : ℕ}
-    (args : Fin 2 → Formula (arithSignature F) n) :
-    (Formula.gate (ArithOp.add : ArithOp F) args).arithPoly =
-      (args 0).arithPoly + (args 1).arithPoly := rfl
-
-private theorem Formula.arithPoly_mul {F : Type*} [CommSemiring F] {n : ℕ}
-    (args : Fin 2 → Formula (arithSignature F) n) :
-    (Formula.gate (ArithOp.mul : ArithOp F) args).arithPoly =
-      (args 0).arithPoly * (args 1).arithPoly := rfl
-
 private theorem Formula.arithPoly_gate₂_add {F : Type*} [CommSemiring F] {n : ℕ}
     (Φ₁ Φ₂ : Formula (arithSignature F) n) :
     (Formula.gate₂ (σ := arithSignature F) .add rfl Φ₁ Φ₂).arithPoly =

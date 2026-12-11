@@ -25,7 +25,7 @@ generate a Schnorr signature lets an adversary recover the long-term signing key
 signing equation `z = r + c * α` ([BonehShoup2023], Section 19.2, pp. 762–763).
 
 This module specializes `schnorrRelatedNonceExtractWord` (`a = 0`, `b = r`) to give the word-level
-recovery theorem on honest signatures, an explicit one-query `WordOracleComp` adversary with a
+recovery theorem on honest signatures, an explicit one-query `FunctionOracleComp` adversary with a
 uniform strict oracle-PPT certificate `IsOraclePPTOn`, and the concrete random-oracle key-recovery
 game and bound.
 
@@ -47,8 +47,8 @@ game and bound.
 
 * `schnorrLeakedNonceWordAdversary`: one-query word-level random-oracle adversary recovering the
   secret-key word from a signature and leaked nonce word.
-* `schnorrLeakedNonceWordGame`: native `WordOracleComp` leaked-randomness key-recovery game over an
-  `m`-bit stateful random oracle.
+* `schnorrLeakedNonceWordGame`: native `FunctionOracleComp` leaked-randomness key-recovery game over
+  an `m`-bit stateful random oracle.
 
 ## Main results
 
@@ -101,7 +101,7 @@ theorem schnorrRelatedNonceExtractWord_schnorrSignCoins (F : PrimeOrderGroupFami
 /-- One-query word-level ROM adversary taking `(d, m, msg, sig, rBits)` and recovering the
 secret-key word from `sig` and the leaked reduced randomness word `rBits`. -/
 def schnorrLeakedNonceWordAdversary (F : PrimeOrderGroupFamily) :
-    F.Desc × ℕ × List Bool × List Bool × List Bool → WordOracleComp Unit (List Bool)
+    F.Desc × ℕ × List Bool × List Bool × List Bool → FunctionOracleComp Unit (List Bool)
   | (d, m, msg, sig, rBits) =>
     let sigPair := (Decoder.bits.pair Decoder.bits).decode sig
     (fun roOut => F.schnorrRelatedNonceExtractWord (d, [], rBits, [], [], roOut, sigPair.2)) <$>
@@ -124,7 +124,7 @@ theorem isOraclePPTOn_schnorrLeakedNonceWordAdversary (F : PrimeOrderGroupFamily
   have _ := F.computableInPolyTime_schnorrRelatedNonceExtractWord
   realize_ppt [schnorrLeakedNonceWordAdversary]
 
-/-- Native `WordOracleComp` leaked-randomness key-recovery game: `schnorrSigKeyGen` draws
+/-- Native `FunctionOracleComp` leaked-randomness key-recovery game: `schnorrSigKeyGen` draws
 `(pk, sk)`, `sampleExp` draws signing randomness `r`, signing executes the exact steps of
 `schnorrROMSign` (`CslibFrontier/Crypto/Computational/SchnorrSignature/NativeROM.lean`) against an
 `m`-bit stateful random oracle using the reduced nonce word `rBits := (r % F.order d).bits`, and
@@ -132,7 +132,7 @@ theorem isOraclePPTOn_schnorrLeakedNonceWordAdversary (F : PrimeOrderGroupFamily
 noncomputable def schnorrLeakedNonceWordGame (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
     (m : ℕ) (msg : List Bool)
     (adversary : F.Desc × ℕ × List Bool × List Bool × List Bool →
-      WordOracleComp Unit (List Bool)) : Game := do
+      FunctionOracleComp Unit (List Bool)) : Game := do
   let keys ← ProbComp.eval (F.schnorrSigKeyGen n d)
   let r ← ProbComp.eval (F.sampleExp n d)
   let rBits := (r % F.order d).bits

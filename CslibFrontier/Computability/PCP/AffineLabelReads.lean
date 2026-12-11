@@ -92,7 +92,7 @@ end AffineLabelSlot
 
 /-- Query the labeling channel in slot order, retaining the modulus-degree prefix of each reply. -/
 def readAffineLabels {Op : Type} (channel : Op) (slots : List AffineLabelSlot)
-    (modulusTail point : List Bool) : WordOracleComp Op (List (List Bool)) :=
+    (modulusTail point : List Bool) : FunctionOracleComp Op (List (List Bool)) :=
   (slots.map fun slot => slot.address modulusTail point).mapM fun address =>
     List.take modulusTail.length <$> ProbOracleComp.query (channel, address)
 

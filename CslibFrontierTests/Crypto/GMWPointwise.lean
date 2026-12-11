@@ -45,7 +45,7 @@ example : GMW.totalLen satFormula = 36 := by decide
 /-- Keep one private coin and one commitment bit, derive the challenge from both, and retain
 the coin, commitment prefix, challenge, opening prefix and auxiliary input in the output. -/
 noncomputable def adaptiveVerifier (_n : ℕ) (_φ : CNF ℕ) (z : List Bool) :
-    WordOracleComp Unit (List Bool) := do
+    FunctionOracleComp Unit (List Bool) := do
   let coins ← ProbOracleComp.sample (BitString.sampleList 1)
   let first ← List.take 1 <$> ProbOracleComp.query ((), z)
   let ch := List.take 3 (first ++ coins ++ [false, false, false])
