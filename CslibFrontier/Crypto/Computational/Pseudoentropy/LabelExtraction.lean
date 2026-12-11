@@ -194,13 +194,14 @@ theorem maskedSample_weight_mass_ge_eventually {α β : ℕ → Type}
   exact hn _ (fun _ _ => inv_dyadicSize_le_eval_sampleDyadicCoin (bound n) _)
 
 
-/-- Any sufficiently dense mask supplies the repeated-label extractor. Every randomized
-finite-output test receives all observations, the seed and the extracted value. The finite
-latent draw supplies the information bound; the public observation type may be infinite. -/
+/-- Any sufficiently dense mask supplies the repeated-label extractor for `count > 0` samples and
+`informationBits > 0`. Every randomized finite-output test receives all observations, the seed and
+the extracted value. The finite latent draw supplies the information bound; the public observation
+type may be infinite. -/
 theorem maskedSample_extract_dist_bind_le {α β Seed Output : Type} [Finite α]
     [Finite Seed] [Fintype Output] [Nonempty Output]
     (source : ProbComp α) (observe : α → β) (truth : α → Bool) (mask : α → ProbComp Bool)
-    (count informationBits : ℕ)
+    (count informationBits : ℕ) (hcount : 0 < count) (hinfo : 0 < informationBits)
     (hmass : ∀ pair ∈ (ProbComp.eval (maskedSample source id truth mask)).support,
       (2 : ℝ) ^ (-(informationBits : ℝ)) ≤
         (ProbComp.eval (maskedSample source id truth mask) pair).toReal)
@@ -218,7 +219,7 @@ theorem maskedSample_extract_dist_bind_le {α β Seed Output : Type} [Finite α]
   have hentropy := maskedSample_entropy_ge source id truth mask
   rw [ProbComp.eval_bind, bind_apply_toReal] at hdensity
   have hfull := extractLabels_dist_bind_le (maskedSample source id truth mask)
-    count informationBits hmass seed hash hhash (hdensity.trans hentropy) hslack
+    count informationBits hcount hinfo hmass seed hash hhash (hdensity.trans hentropy) hslack
     (fun result : List α × Seed × Output => test (result.1.map observe, result.2))
   have hmasked : maskedSample source observe truth mask =
       (fun sample => (observe sample.1, sample.2)) <$> maskedSample source id truth mask := by
@@ -231,13 +232,13 @@ theorem maskedSample_extract_dist_bind_le {α β Seed Output : Type} [Finite α]
   simpa only [pmf_norm, extractLabelsIdeal, ProbComp.eval_replicate, maskedSample_map_fst,
     PMF.map_id, List.map_ofFn, List.map_id] using hfull
 
-/-- Independent vote-masked labels provide at least their soft density per sample for
+/-- Independent vote-masked labels (`count > 0`) provide at least their soft density per sample for
 extraction. The bound is uniform over all vote lists and thresholds of that density; the test
 retains every public observation and the complete independent hash seed. -/
 theorem maskedSample_weight_extract_dist_bind_le {α β Seed Output : Type} [Fintype α]
     [Finite Seed] [Fintype Output] [Nonempty Output]
     (source : ProbComp α) (observe : α → β) (truth : α → Bool) (votes : α → List Bool)
-    (count sourceBits bound numerator threshold : ℕ)
+    (count sourceBits bound numerator threshold : ℕ) (hcount : 0 < count)
     (hsource : ∀ value ∈ (ProbComp.eval source).support,
       (2 : ℝ) ^ (-(sourceBits : ℝ)) ≤ (ProbComp.eval source value).toReal)
     (seed : ProbComp Seed) (hash : Seed → List Bool → Output)
@@ -254,7 +255,7 @@ theorem maskedSample_weight_extract_dist_bind_le {α β Seed Output : Type} [Fin
       2 * Real.exp (-2 * slack ^ 2 / (count * (sourceBits + Nat.log 2 bound + 2 : ℕ) ^ 2)) +
         Real.sqrt (Fintype.card Output * (2 * (2 : ℝ) ^ (-(count * δ - slack)))) / 2 := by
   apply maskedSample_extract_dist_bind_le source observe truth _ count
-    (sourceBits + Nat.log 2 bound + 2)
+    (sourceBits + Nat.log 2 bound + 2) hcount (by omega)
     (maskedSample_weight_mass_ge source id truth votes sourceBits bound numerator threshold hsource)
     seed hash hhash _ hslack test
   simpa only [ProbComp.eval_bind, Boosting.sampleWeight_density] using hdensity
@@ -270,6 +271,18 @@ namespace Cslib.Crypto.Pseudoentropy.SamplablePair
 open Probability Probability.PMF BitString Filter Turing.MultiTapeTM
 
 open scoped NNReal
+
+private theorem count_pos_of_extraction_error_le_one {n degree count : ℕ} {slack denom rest : ℝ}
+    (hn1 : 1 ≤ n) (hrest : 0 ≤ rest)
+    (hsmall : (n : ℝ) ^ degree * (2 * Real.exp (-2 * slack ^ 2 / (count * denom)) + rest) ≤ 1) :
+    0 < count := by
+  by_contra h0
+  have hc0 : count = 0 := Nat.eq_zero_of_not_pos h0
+  have hpow1 : (1 : ℝ) ≤ (n : ℝ) ^ degree := one_le_pow₀ (by exact_mod_cast hn1)
+  have herr2 : (2 : ℝ) ≤ 2 * Real.exp (-2 * slack ^ 2 / (count * denom)) + rest := by
+    rw [hc0, Nat.cast_zero, zero_mul, div_zero, Real.exp_zero, mul_one]
+    linarith
+  nlinarith
 
 /-- Label extraction is computationally uniform relative to fixed advice along any valid choices
 from an efficient polynomial-size family. The choices need not be computable: the reduction handles
@@ -344,13 +357,14 @@ theorem HasGapWithAdvice.indexed_extracted_advantage_negligible_of_isPPTOn {pair
     realization.length (fun n => 2 * inverseGap n * dyadicSize (densityBound n)) hbound
     (by simpa only [pair.eval_latentSample] using realization.mass_ge)
   refine ⟨2, Filter.eventually_map.mpr ?_⟩
-  filter_upwards [hmasks, hmass, hchoose, hvalid,
+  filter_upwards [hmasks, hmass, hchoose, hvalid, Filter.eventually_ge_atTop 1,
     (herror' degree).eventually_le_const (by norm_num : (0 : ℝ) < 1)] with
-    n hmask hmass hindex ⟨hnumPos, hnumLe, hnumRatio⟩ hsmall
+    n hmask hmass hindex ⟨hnumPos, hnumLe, hnumRatio⟩ hn1 hsmall
   obtain ⟨mask, hdense, hpositive, hdistinguish⟩ :=
     hmask (choose n) hindex hnumPos hnumLe hnumRatio
   have hclose := maskedSample_extract_dist_bind_le (pair.latentSample n)
     (fun value => pair.encode n value.1) Prod.snd mask (count n) (realization.length n + n + 2)
+    (count_pos_of_extraction_error_le_one hn1 (by positivity) hsmall) (by omega)
     (hmass mask (fun value _ => hpositive value)) (seed n (choose n)) (hash n (choose n))
     (hhash n (choose n)) hdense (hslack n)
     (fun output => ProbComp.eval (test (n, advice n) (choose n) output))

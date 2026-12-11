@@ -1029,7 +1029,10 @@ private theorem searchGame_exact_false_le {n m q : ℕ} [Fact (Nat.Prime q)]
     · by_cases hg : g = s j <;> simpa [p, estimatorLaw, hg] using hnot (some (j, g))
   have hE (o : Option (Fin n × ZMod q)) :
       (μ.toOuterMeasure (E o)).toReal ≤ 2 * Real.exp (-(N * |pR - pU| ^ 2) / 8) := by
-    have h := Probability.PMF.iid_bool_count_far_le (N := N) (estimatorLaw noise D s o)
+    rcases Nat.eq_zero_or_pos N with rfl | hN
+    · simp only [Nat.cast_zero, zero_mul, neg_zero, zero_div, Real.exp_zero, mul_one]
+      linarith [PMF.toOuterMeasure_toReal_le_one μ (E o)]
+    have h := Probability.PMF.iid_bool_count_far_le (N := N) hN (estimatorLaw noise D s o)
       (ε := N * |pR - pU| / 4) (by positivity)
     change ((PMF.pi fun _ : Fin N => estimatorLaw noise D s o).toOuterMeasure
       {x | N * |pR - pU| / 4 ≤ |(trueCount x : ℝ) - N * p o|}).toReal ≤ _ at h
@@ -1038,9 +1041,8 @@ private theorem searchGame_exact_false_le {n m q : ℕ} [Fact (Nat.Prime q)]
       PMF.toOuterMeasure_map_apply] at h
     refine h.trans_eq ?_
     congr 2
-    rcases eq_or_ne (N : ℝ) 0 with hN | hN
-    · simp [hN]
-    · field_simp; ring
+    have hN0 : (N : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hN.ne'
+    field_simp; ring
   calc (μ.toOuterMeasure _).toReal
       ≤ (μ.toOuterMeasure (⋃ o ∈ Finset.univ, E o)).toReal := PMF.toOuterMeasure_toReal_mono μ hpre
     _ ≤ ∑ o, (μ.toOuterMeasure (E o)).toReal :=
