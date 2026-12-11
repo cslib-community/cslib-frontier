@@ -103,7 +103,7 @@ private theorem guardedDifference_guard {s z : ℕ} (hz : z < 2 ^ s) (i : Fin s)
     calc
       _ ≤ 2 ^ s + z := Nat.sub_le _ _
       _ < 2 ^ (s + 1) := by rw [pow_succ]; omega
-  have hf := packRadix_field (Nat.two_pow_pos (s + 1))
+  have hf := packRadix_field
     (fun i => 2 ^ s + z - 2 ^ i) (fun j _ => hbound j) i.isLt
   rw [guardedDifference_eq]
   have he := congrArg (fun x : ℕ => x.testBit s) hf
@@ -235,7 +235,7 @@ private theorem packed_testBit {e n i j : ℕ} (a : ℕ → ℕ)
     (ha : ∀ k < n, a k < 2 ^ e) (hi : i < n) (hj : j < e) :
     (packRadix (2 ^ e) n a).testBit (j + e * i) = (a i).testBit j := by
   have he := congrArg (fun x : ℕ => x.testBit j)
-    (packRadix_field (Nat.two_pow_pos e) a ha hi)
+    (packRadix_field a ha hi)
   simpa only [← pow_mul, Nat.testBit_mod_two_pow, Nat.testBit_div_two_pow,
     decide_eq_true hj, Bool.true_and] using he
 

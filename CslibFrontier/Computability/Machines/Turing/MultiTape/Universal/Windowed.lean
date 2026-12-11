@@ -64,13 +64,18 @@ public section
 namespace Turing.MultiTapeTM.Universal.Windowed
 
 /-- A windowed configuration: the state, then the input window followed by the work windows. -/
-abbrev Win := Option ℕ × List Tape
+structure Win where
+  /-- The state of the windowed configuration, `none` once the machine has halted. -/
+  state : Option ℕ
+  /-- The windows of the windowed configuration: the input window followed by the work windows. -/
+  tapes : List Tape
 
-/-- The state of a windowed configuration, `none` once the machine has halted. -/
-abbrev Win.state (w : Win) : Option ℕ := w.1
-
-/-- The windows of a windowed configuration: the input window followed by the work windows. -/
-abbrev Win.tapes (w : Win) : List Tape := w.2
+/-- The result of a windowed simulation: the updated windows and the emitted output symbols. -/
+structure Sol where
+  /-- The windows after the simulated steps. -/
+  win : Win
+  /-- The output symbols emitted during the simulated steps. -/
+  out : List ℕ
 
 /-- The cells of `t` within distance `r` of its head, as a zipper with head field `0`. -/
 @[expose] def cut (r : ℕ) (t : Tape) : Tape := ⟨0, t.left.take r, t.right.take (r + 1)⟩
@@ -81,11 +86,11 @@ beyond distance `r` of its head put back around it. -/
   ⟨0, inner.left ++ outer.left.drop r, inner.right ++ outer.right.drop (r + 1)⟩
 
 /-- The windows of radius `r`. -/
-@[expose] def extract (r : ℕ) (w : Win) : Win := (w.1, w.2.map (cut r))
+@[expose] def extract (r : ℕ) (w : Win) : Win := ⟨w.state, w.tapes.map (cut r)⟩
 
 /-- The windows `inner`, extracted from `outer` with radius `r` and then run, pasted back. -/
 @[expose] def restore (r : ℕ) (outer inner : Win) : Win :=
-  (inner.1, List.zipWith (paste r) outer.2 inner.2)
+  ⟨inner.state, List.zipWith (paste r) outer.tapes inner.tapes⟩
 
 /-- The input symbol of a coded input cell. -/
 @[expose] def inSym (c : Option ℕ) : Option ℕ :=
@@ -101,33 +106,33 @@ beyond distance `r` of its head put back around it. -/
 
 /-- One step on a windowed configuration, and the symbol it emits. -/
 @[expose] def wstep (d : Desc) (w : Win) : Win × Option ℕ :=
-  match w.2 with
+  match w.tapes with
   | [] => (w, none)
   | i :: ts =>
-    (((stepWith d ⟨w.1, inPos i.read, ts⟩ (inSym i.read)).1.state,
-      moveIn i (inPos i.read) (stepWith d ⟨w.1, inPos i.read, ts⟩ (inSym i.read)).1.inputPos ::
-        (stepWith d ⟨w.1, inPos i.read, ts⟩ (inSym i.read)).1.workTapes),
-      (stepWith d ⟨w.1, inPos i.read, ts⟩ (inSym i.read)).2)
+    (⟨(stepWith d ⟨w.state, inPos i.read, ts⟩ (inSym i.read)).1.state,
+      moveIn i (inPos i.read) (stepWith d ⟨w.state, inPos i.read, ts⟩ (inSym i.read)).1.inputPos ::
+        (stepWith d ⟨w.state, inPos i.read, ts⟩ (inSym i.read)).1.workTapes⟩,
+      (stepWith d ⟨w.state, inPos i.read, ts⟩ (inSym i.read)).2)
 
 /-- The number of steps of the first half of a block of `n` steps. -/
 @[expose] def firstHalf (n : ℕ) : ℕ := n - n / 2
 
 /-- The windowed simulation of `n` steps, and the symbols emitted. -/
-@[expose] def sim (d : Desc) : ℕ → Win → Win × List ℕ
-  | 0, w => (w, [])
-  | 1, w => ((wstep d w).1, (wstep d w).2.toList)
+@[expose] def sim (d : Desc) : ℕ → Win → Sol
+  | 0, w => ⟨w, []⟩
+  | 1, w => ⟨(wstep d w).1, (wstep d w).2.toList⟩
   | n + 2, w =>
     let r₁ := sim d (firstHalf (n + 2)) (extract (firstHalf (n + 2)) w)
-    let w₁ := restore (firstHalf (n + 2)) w r₁.1
+    let w₁ := restore (firstHalf (n + 2)) w r₁.win
     let r₂ := sim d ((n + 2) / 2) (extract ((n + 2) / 2) w₁)
-    (restore ((n + 2) / 2) w₁ r₂.1, r₁.2 ++ r₂.2)
+    ⟨restore ((n + 2) / 2) w₁ r₂.win, r₁.out ++ r₂.out⟩
 termination_by n => n
 decreasing_by all_goals first | omega | (simp only [firstHalf]; omega)
 
 /-- The windows of the initial configuration on the input `x`: the input head on the first input
 symbol, after the left end, and blank work tapes. -/
 @[expose] def initWin (d : Desc) (x : List ℕ) : Win :=
-  (some d.q₀, ⟨0, [some 0], x.map fun a => some (a + 1)⟩ :: List.replicate d.tapes ⟨0, [], []⟩)
+  ⟨some d.q₀, ⟨0, [some 0], x.map fun a => some (a + 1)⟩ :: List.replicate d.tapes ⟨0, [], []⟩⟩
 
 /-! ### Cells of zippers -/
 
@@ -268,11 +273,11 @@ private lemma stepWith_eq (d : Desc) (c : SCfg) (a : Option ℕ) :
     split <;> (rename_i h; simp [h, moveInput, applyTapes_nil_right])
 
 private lemma wstep_eq (d : Desc) (q : Option ℕ) (i : Tape) (ts : List Tape) :
-    wstep d (q, i :: ts) =
-      (((act d q (inSym i.read) (ts.map Tape.read)).state,
+    wstep d ⟨q, i :: ts⟩ =
+      (⟨(act d q (inSym i.read) (ts.map Tape.read)).state,
         moveIn i (inPos i.read) (moveInput (inPos i.read) (inSym i.read)
           (act d q (inSym i.read) (ts.map Tape.read)).inputTape) ::
-          applyTapes ts (act d q (inSym i.read) (ts.map Tape.read)).workTapes),
+          applyTapes ts (act d q (inSym i.read) (ts.map Tape.read)).workTapes⟩,
         (act d q (inSym i.read) (ts.map Tape.read)).output) := by
   simp only [wstep, stepWith_eq]
 
@@ -430,13 +435,13 @@ private lemma tr_comp {n r s : ℕ} (hn : r + s = n) {W I J : Tape} {F F₁ F₂
 second half. -/
 theorem sim_add_two (d : Desc) (n : ℕ) (w : Win) :
     sim d (n + 2) w =
-      (restore ((n + 2) / 2) (restore (firstHalf (n + 2)) w
-          (sim d (firstHalf (n + 2)) (extract (firstHalf (n + 2)) w)).1)
+      ⟨restore ((n + 2) / 2) (restore (firstHalf (n + 2)) w
+          (sim d (firstHalf (n + 2)) (extract (firstHalf (n + 2)) w)).win)
         (sim d ((n + 2) / 2) (extract ((n + 2) / 2) (restore (firstHalf (n + 2)) w
-          (sim d (firstHalf (n + 2)) (extract (firstHalf (n + 2)) w)).1))).1,
-      (sim d (firstHalf (n + 2)) (extract (firstHalf (n + 2)) w)).2 ++
+          (sim d (firstHalf (n + 2)) (extract (firstHalf (n + 2)) w)).win))).win,
+      (sim d (firstHalf (n + 2)) (extract (firstHalf (n + 2)) w)).out ++
         (sim d ((n + 2) / 2) (extract ((n + 2) / 2) (restore (firstHalf (n + 2)) w
-          (sim d (firstHalf (n + 2)) (extract (firstHalf (n + 2)) w)).1))).2) := by
+          (sim d (firstHalf (n + 2)) (extract (firstHalf (n + 2)) w)).win))).out⟩ := by
   rw [sim]
 
 private lemma exists_getElem?_of_length {α β : Type} {l : List α} {l' : List β} {k : ℕ} {a : α}
@@ -445,15 +450,15 @@ private lemma exists_getElem?_of_length {α β : Type} {l : List α} {l' : List 
   exact ⟨l'[k], List.getElem?_eq_getElem (by omega)⟩
 
 lemma length_restore (r : ℕ) (o i : Win) :
-    (restore r o i).2.length = min o.2.length i.2.length :=
+    (restore r o i).tapes.length = min o.tapes.length i.tapes.length :=
   List.length_zipWith
 
-lemma getElem?_extract {r k : ℕ} {w : Win} {W : Tape} (h : w.2[k]? = some W) :
-    (extract r w).2[k]? = some (cut r W) := by
+lemma getElem?_extract {r k : ℕ} {w : Win} {W : Tape} (h : w.tapes[k]? = some W) :
+    (extract r w).tapes[k]? = some (cut r W) := by
   simp [extract, h]
 
-private lemma getElem?_restore {r k : ℕ} {o i : Win} {W I : Tape} (hW : o.2[k]? = some W)
-    (hI : i.2[k]? = some I) : (restore r o i).2[k]? = some (paste r W I) := by
+private lemma getElem?_restore {r k : ℕ} {o i : Win} {W I : Tape} (hW : o.tapes[k]? = some W)
+    (hI : i.tapes[k]? = some I) : (restore r o i).tapes[k]? = some (paste r W I) := by
   simp [restore, List.getElem?_zipWith, hW, hI]
 
 /-- `n` steps from `c`, collecting the emitted symbols. -/
@@ -496,16 +501,15 @@ lemma length_view_run (d : Desc) (x : List ℕ) (n : ℕ) (c : SCfg) :
 distance `n` of the head, then `n` windowed steps emit the symbols and reach the state of `n`
 steps, and the windows keep agreeing with the tapes. -/
 theorem sim_spec (d : Desc) (x : List ℕ) (n : ℕ) : ∀ (c : SCfg) (w : Win),
-    w.1 = c.state → w.2.length = (view x c).length →
-    (∀ (k : ℕ) W F, w.2[k]? = some W → (view x c)[k]? = some F → Agr n W F) →
-    (sim d n w).2 = (run d x n c).2 ∧ (sim d n w).1.state = (run d x n c).1.state ∧
-    (sim d n w).1.tapes.length = w.2.length ∧
-    ∀ (k : ℕ) W F W' F', w.2[k]? = some W → (view x c)[k]? = some F →
-      (sim d n w).1.tapes[k]? = some W' →
+    w.state = c.state → w.tapes.length = (view x c).length →
+    (∀ (k : ℕ) W F, w.tapes[k]? = some W → (view x c)[k]? = some F → Agr n W F) →
+    (sim d n w).out = (run d x n c).2 ∧ (sim d n w).win.state = (run d x n c).1.state ∧
+    (sim d n w).win.tapes.length = w.tapes.length ∧
+    ∀ (k : ℕ) W F W' F', w.tapes[k]? = some W → (view x c)[k]? = some F →
+      (sim d n w).win.tapes[k]? = some W' →
       (view x (run d x n c).1)[k]? = some F' → Tr n W F W' F' := by
   intro c w
   revert c
-  simp only [Win.state, Win.tapes]
   fun_induction sim d n w with
   | case1 w => -- 0 steps
     intro c hq _ hagr
@@ -533,9 +537,9 @@ theorem sim_spec (d : Desc) (x : List ℕ) (n : ℕ) : ∀ (c : SCfg) (w : Win),
     obtain ⟨m, hm₁, hm₂⟩ := moveIn_eq i (P := inPos i.read) (p := p)
       (by unfold inPos; split_ifs <;> simp) (by rw [hread, inPos_inCell]) (inputSymbol x p)
       (act d st (inputSymbol x p) (ts.map Tape.read)).inputTape
-    have hw : wstep d (st, i :: ws) =
-        (((act d st (inputSymbol x p) (ts.map Tape.read)).state,
-          i.move m :: applyTapes ws (act d st (inputSymbol x p) (ts.map Tape.read)).workTapes),
+    have hw : wstep d ⟨st, i :: ws⟩ =
+        (⟨(act d st (inputSymbol x p) (ts.map Tape.read)).state,
+          i.move m :: applyTapes ws (act d st (inputSymbol x p) (ts.map Tape.read)).workTapes⟩,
           (act d st (inputSymbol x p) (ts.map Tape.read)).output) := by
       rw [wstep_eq, hreads, hread, inSym_inCell, ← hm₁, hread]
     simp only [hw, run, Function.iterate_one, stepOut, step_eq_stepWith, stepWith_eq]
@@ -561,8 +565,8 @@ theorem sim_spec (d : Desc) (x : List ℕ) (n : ℕ) : ∀ (c : SCfg) (w : Win),
       (fun k W F hW hF => by
         obtain ⟨W₀, hW₀, rfl⟩ := Option.map_eq_some_iff.1 (by simpa [extract] using hW)
         exact ((hagr k W₀ F hW₀ hF).mono (by omega)).cut)
-    have hle : ∀ r w, (extract r w).2.length = w.2.length := by simp [extract]
-    have hlen₁ : (extract s (restore r w (sim d r (extract r w)).1)).2.length =
+    have hle : ∀ r w, (extract r w).tapes.length = w.tapes.length := by simp [extract]
+    have hlen₁ : (extract s (restore r w (sim d r (extract r w)).win)).tapes.length =
         (view x (run d x r c).1).length := by
       simp only [hle, restore, List.length_zipWith, l₁, length_view_run]; omega
     obtain ⟨o₂, q₂, l₂, t₂⟩ := ih₂ (run d x r c).1 q₁ hlen₁ (fun k W F₁ hW hF₁ => by
@@ -601,9 +605,9 @@ lemma cellAt_initWin_input (x : List ℕ) (z : ℤ) :
 windows of the initial configuration, `t` windowed steps give the output and the halting status
 after `t` steps. -/
 theorem universal_eq_sim (d : Desc) (x : List ℕ) (t : ℕ) :
-    universal (d, x, t) = ((sim d t (extract t (initWin d x))).2,
-      (sim d t (extract t (initWin d x))).1.state.isNone) := by
-  have hagr (k : ℕ) (W : Tape) (F : ATape) (hW : (extract t (initWin d x)).2[k]? = some W)
+    universal (d, x, t) = ((sim d t (extract t (initWin d x))).out,
+      (sim d t (extract t (initWin d x))).win.state.isNone) := by
+  have hagr (k : ℕ) (W : Tape) (F : ATape) (hW : (extract t (initWin d x)).tapes[k]? = some W)
       (hF : (view x (init d))[k]? = some F) : Agr t W F := by
     rcases k with _ | k
     · simp only [extract, initWin, view, List.map_cons, List.getElem?_cons_zero,
@@ -625,8 +629,8 @@ Facts about the shapes of the windows, the cells they hold, the state and the em
 the cost analysis of the windowed simulation. -/
 
 private lemma getElem?_restore_eq_some {r k : ℕ} {o i : Win} {W' : Tape} :
-    (restore r o i).2[k]? = some W' ↔
-      ∃ W I, o.2[k]? = some W ∧ i.2[k]? = some I ∧ paste r W I = W' :=
+    (restore r o i).tapes[k]? = some W' ↔
+      ∃ W I, o.tapes[k]? = some W ∧ i.tapes[k]? = some I ∧ paste r W I = W' :=
   List.getElem?_zipWith_eq_some
 
 private lemma act_cases (d : Desc) (q a : Option ℕ) (rs : List (Option ℕ)) :
@@ -640,8 +644,7 @@ private lemma act_cases (d : Desc) (q a : Option ℕ) (rs : List (Option ℕ)) :
 
 /-- The windowed simulation keeps the number of windows. -/
 theorem length_sim (d : Desc) (n : ℕ) (w : Win) :
-    (sim d n w).1.tapes.length = w.tapes.length := by
-  simp only [Win.tapes]
+    (sim d n w).win.tapes.length = w.tapes.length := by
   fun_induction sim d n w with
   | case1 => rfl -- 0 steps
   | case2 w => -- 1 step: `wstep`
@@ -649,7 +652,7 @@ theorem length_sim (d : Desc) (n : ℕ) (w : Win) :
     · rfl
     · simp [wstep_eq, length_applyTapes_eq]
   | case3 n w r₁ w₁ r₂ ih₁ ih₂ => -- n + 2 steps: first half, then second half
-    have hle : ∀ r w, (extract r w).2.length = w.2.length := by simp [extract]
+    have hle : ∀ r w, (extract r w).tapes.length = w.tapes.length := by simp [extract]
     simp only [r₂, w₁, r₁, length_restore, ih₁, ih₂, hle]; omega
 
 private lemma length_apply_le (t : Tape) (a : Option (Option ℕ) × SignType) :
@@ -660,9 +663,8 @@ private lemma length_apply_le (t : Tape) (a : Option (Option ℕ) × SignType) :
 /-- In `n` windowed steps, each window grows by at most `n` cells on each side, where the right
 list, which holds the cell under the head, counts as at least one cell. -/
 theorem length_sim_le (d : Desc) (n : ℕ) (w : Win) {k : ℕ} {W W' : Tape}
-    (hW : w.tapes[k]? = some W) (hW' : (sim d n w).1.tapes[k]? = some W') :
+    (hW : w.tapes[k]? = some W) (hW' : (sim d n w).win.tapes[k]? = some W') :
     W'.left.length ≤ W.left.length + n ∧ W'.right.length ≤ max W.right.length 1 + n := by
-  simp only [Win.tapes] at hW hW'
   fun_induction sim d n w generalizing k W W' with
   | case1 w => -- 0 steps
     obtain rfl := Option.some.inj (hW.symm.trans hW')
@@ -754,9 +756,9 @@ written by a transition and for all cells of the windows before, holds for all c
 theorem sim_cells (d : Desc) (S : Option ℕ → Prop) (h0 : S none)
     (htable : ∀ e ∈ d.table, ∀ a ∈ e.2.workTapes, ∀ o, a.1 = some o → S o) (n : ℕ) (w : Win)
     (hw : ∀ W ∈ w.tapes, ∀ o ∈ W.left ++ W.right, S o) :
-    ∀ W ∈ (sim d n w).1.tapes, ∀ o ∈ W.left ++ W.right, S o := by
-  change ∀ W ∈ (sim d n w).1.2, Cells S W
-  change ∀ W ∈ w.2, Cells S W at hw
+    ∀ W ∈ (sim d n w).win.tapes, ∀ o ∈ W.left ++ W.right, S o := by
+  change ∀ W ∈ (sim d n w).win.tapes, Cells S W
+  change ∀ W ∈ w.tapes, Cells S W at hw
   fun_induction sim d n w with
   | case1 => exact hw -- 0 steps
   | case2 w => -- 1 step: `wstep`
@@ -771,21 +773,21 @@ theorem sim_cells (d : Desc) (S : Option ℕ → Prop) (h0 : S none)
       · simp
       · exact htable e he
   | case3 n w r₁ w₁ r₂ ih₁ ih₂ => -- n + 2 steps: first half, then second half
-    have hr : ∀ r w, (∀ W ∈ w.2, Cells S W) → ∀ W ∈ (extract r w).2, Cells S W :=
+    have hr : ∀ r w, (∀ W ∈ w.tapes, Cells S W) → ∀ W ∈ (extract r w).tapes, Cells S W :=
       fun r w hw => List.forall_mem_map.2 fun W hW => cells_cut (hw W hW) r
-    have hp : ∀ r o i, (∀ W ∈ o.2, Cells S W) → (∀ W ∈ i.2, Cells S W) →
-        ∀ W ∈ (restore r o i).2, Cells S W := fun r o i ho hi W hW => by
+    have hp : ∀ r o i, (∀ W ∈ o.tapes, Cells S W) → (∀ W ∈ i.tapes, Cells S W) →
+        ∀ W ∈ (restore r o i).tapes, Cells S W := fun r o i ho hi W hW => by
       obtain ⟨k, hk⟩ := List.mem_iff_getElem?.1 hW
       obtain ⟨O, I, hO, hI, rfl⟩ := getElem?_restore_eq_some.1 hk
       exact cells_paste (ho O (List.mem_of_getElem? hO)) (hi I (List.mem_of_getElem? hI)) r
-    have h₁ : ∀ W ∈ w₁.2, Cells S W := hp _ w _ hw (ih₁ (hr _ w hw))
+    have h₁ : ∀ W ∈ w₁.tapes, Cells S W := hp _ w _ hw (ih₁ (hr _ w hw))
     exact hp _ _ _ h₁ (ih₂ (hr _ _ h₁))
 
 /-- The state after the windowed simulation is the state before it, the halting state, or the next
 state of a transition. -/
 theorem sim_state (d : Desc) (T : Option ℕ → Prop) (h0 : T none)
     (htable : ∀ e ∈ d.table, T e.2.state) (n : ℕ) (w : Win) (hw : T w.state) :
-    T (sim d n w).1.state := by
+    T (sim d n w).win.state := by
   fun_induction sim d n w with
   | case1 => exact hw -- 0 steps
   | case2 w => -- 1 step: `wstep`
@@ -799,7 +801,7 @@ theorem sim_state (d : Desc) (T : Option ℕ → Prop) (h0 : T none)
 
 /-- Every symbol emitted by the windowed simulation is the output of a transition. -/
 theorem sim_output (d : Desc) (n : ℕ) (w : Win) :
-    ∀ o ∈ (sim d n w).2, ∃ e ∈ d.table, e.2.output = some o := by
+    ∀ o ∈ (sim d n w).out, ∃ e ∈ d.table, e.2.output = some o := by
   fun_induction sim d n w with
   | case1 => simp -- 0 steps
   | case2 w => -- 1 step: `wstep`

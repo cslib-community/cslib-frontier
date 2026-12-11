@@ -8,15 +8,14 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Init
-import CslibFrontier.Computability.WordRAM.WordSize.Compile
-import CslibFrontier.Computability.WordRAM.WordSize.Standalone
-import CslibFrontier.Computability.WordRAM.MapOp
+import CslibFrontier.Computability.WordRAM.WordSize.RandomizedResizable
 
 /-!
 # Plain-import regression witnesses for Word-RAM word-size simulation
 
-Exercises the public surface of `CslibFrontier.Computability.WordRAM.WordSize.Compile` and
-`CslibFrontier.Computability.WordRAM.WordSize.Standalone` without `import all`: growing
+Exercises the public surface of `CslibFrontier.Computability.WordRAM.WordSize.Compile`,
+`CslibFrontier.Computability.WordRAM.WordSize.Standalone`, and
+`CslibFrontier.Computability.WordRAM.WordSize.RandomizedResizable` without `import all`: growing
 (`w₁ = 3 → w₂ = 4`), equal (`w₁ = w₂`), zero-width (`w₁ = 0`), and shrinking (`w₁ = 5 → w₂ = 3`)
 compilation; `load`/`store` on both single-register and multi-limb paths; `Op.width` returning `w₁`
 instead of `w₂`; `Basis.standard` truncating subtraction underflow and division by zero; flat
@@ -24,6 +23,10 @@ instead of `w₂`; `Basis.standard` truncating subtraction underflow and divisio
 `programMapSimulates` transport, and output saturation (`v = 20 ≥ 8`); resizable `compileRCode`
 growing and shrinking; `compileRCodeSingle` native `RCode.rand` with a nonzero bound (`regs 0 = 5`);
 `standalonePackedCode` and `compileBakeWidthCode` decode; `extractOutputCode`; `packInputCode`;
+flat randomized `compileCodeRand_program` (including shrinking `Code.loopUntil` where
+`¬IsLoopUntilFree`, `a = 0` exact halting-fiber equality, and growing `compileCodeRandExpected`);
+adaptive-adversary resizable `compileRCodeRand_program` / `compileRCodeRandExpected` on a
+`grow`–`rand`–`shrink` program in shrinking (`a = 0`) and growing (`a = 1`) regimes;
 and negative `NextBounded`, `ExecutesBounded`, and `RCode.IsRandFree` boundaries.
 -/
 
@@ -31,6 +34,7 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.WordRAMWordSizeCompile
 
+open Cslib (ProbComp)
 open Cslib.WordRAM
 open Cslib.WordRAM.Multiword
 open Cslib.WordRAM.Resizable
@@ -474,5 +478,240 @@ example :
     cases h0 with
     | refl => simpa [Op.BoundedAccess, zeroData] using h1.2 _ rfl
     | tail _ _ => omega
+
+/-! ## Flat and resizable randomized word-size lifting (`RandomizedResizable`) -/
+
+private def initRandRBidir (r C a base w₁ : ℕ) : RData (rRandBidirRegs r C a) :=
+  let baseT := initBidir r (oversampleCap C a) base w₁
+  ⟨fun k => if hk : k.val < bidirRegs r (oversampleCap C a) then baseT.regs ⟨k.val, hk⟩ else 0,
+    fun _ => 0, base⟩
+
+private theorem zero_randRBidir {r C a base w₁ w₂ : ℕ} (hw₂ : 0 < w₂) (hb : base < 2 ^ w₂)
+    (hw : w₁ < 2 ^ w₂) :
+    let src0 : RData r := ⟨fun _ => 0, fun _ => 0, 0⟩
+    let tgt0 := initRandRBidir r C a base w₁
+    tgt0.Bounded w₂ ∧
+      RMultiRel r (3 * oversampleCap C a) base w₁ w₂ src0
+        (tgt0.comap (rBidirMultiMap r (oversampleCap C a))) := by
+  have htb : (initRandRBidir r C a base w₁).Bounded w₂ := by
+    refine ⟨⟨fun i => ?_, fun _ => Nat.two_pow_pos _⟩, hb, fun _ _ => rfl⟩
+    change Fits w₂ (if h : i.val < bidirRegs r (oversampleCap C a) then
+      (initBidir r (oversampleCap C a) base w₁).regs ⟨i.val, h⟩ else 0)
+    split_ifs with h
+    · exact (zero_bidirBounded hb hw).1 ⟨i.val, h⟩
+    · exact Nat.two_pow_pos _
+  have hcm : ((initRandRBidir r C a base w₁).comap
+      (rBidirMultiMap r (oversampleCap C a))).toData.comap (Fin.castAdd 1) =
+      (initBidir r (oversampleCap C a) base w₁).comap (Fin.castAdd r) := by
+    apply Data.ext
+    · funext k
+      have hk1 : k.val < multiRegs r (3 * oversampleCap C a) := k.isLt
+      have hk2 : k.val < bidirRegs r (oversampleCap C a) :=
+        lt_of_lt_of_le hk1 (Nat.le_add_right _ _)
+      change (if h : _ < bidirRegs r (oversampleCap C a) then _ else _) = _
+      simp only [rBidirMultiMap, hk1, hk2, ↓reduceDIte, Data.comap_regs, Fin.val_castAdd]
+      rfl
+    · rfl
+  refine ⟨htb, ⟨⟨⟨fun _ => Nat.two_pow_pos _, fun _ => Nat.two_pow_pos _⟩, Nat.two_pow_pos _,
+    fun _ _ => rfl⟩, htb.comap _, hcm ▸ zero_bidirRel hw₂ hb hw,
+    by simp [initRandRBidir, packedWords, Nat.div_eq_of_lt (show w₂ - 1 < w₂ by omega)],
+    by
+      change (if h : _ < bidirRegs r (oversampleCap C a) then _ else _) = 0
+      simp [rBidirMultiMap, rMultiSizeReg, rMultiRegs]⟩⟩
+
+private def constRandCode (isExact : Bool) (b : ℕ) : Code (wordBasis isExact) 2 :=
+  .seq (.op (.const 0 b)) (.rand 0 0)
+
+private theorem exec_constRand (isExact : Bool) {w₁ S b : ℕ} (hbf : b < 2 ^ w₁) :
+    let x₁ := (zeroData 2).set 0 b
+    let m : ProbComp (Data 2 × ℕ) :=
+      ProbComp.unifFin b >>= fun k => pure (x₁.set 0 k.val, 2)
+    ExecRandBounded w₁ S (constRandCode isExact b) (zeroData 2) m := by
+  intro x₁ m
+  have hop : ExecRandBounded w₁ S (Code.op (.const 0 b) : Code (wordBasis isExact) 2)
+      (zeroData 2) (pure (x₁, 1)) :=
+    .op trivial (by simp [Op.eval, Data.put, Fits, hbf, x₁])
+  simpa [m, constRandCode] using ExecRandBounded.seq
+    (m₂ := fun _ => ProbComp.unifFin b >>= fun k => pure (x₁.set 0 k.val, 1)) hop fun z hz => by
+      obtain rfl : z = (x₁, 1) := by simpa using hz
+      exact ExecRandBounded.rand (dst := 0) (src := 0) (by simp [x₁, Fits, hbf])
+
+private def constLoopUntilRandCode : Code (wordBasis false) 2 :=
+  .seq (.op (.const 0 2)) (.loopUntil (.eq 0 1) (.seq (.rand 0 0) (.op (.const 0 0))))
+
+example (out : Fin (randBidirRegs 2 2 1)) :
+    let c := constLoopUntilRandCode
+    let tgt := initBidir 2 (oversampleCap 2 1) 1 5
+    ¬IsLoopUntilFree c ∧
+      AlmostSurelyHalts 3 ((compileCodeRand false 2 1 c).program out) ⟨0, tgt⟩ ∧
+      PeakFrontierLe 3 5 ((RCode.ofCode (compileCodeRand false 2 1 c)).program out)
+        ⟨0, ⟨tgt.regs, tgt.mem, 5⟩⟩ := by
+  let x₁ := (zeroData 2).set 0 2
+  have hop : ExecRandBounded (B := wordBasis false) 5 2 (.op (.const 0 2)) (zeroData 2)
+      (pure (x₁, 1)) := .op trivial (by simp [Op.eval, Data.put, Fits, x₁])
+  have hbody : ExecRandBounded (B := wordBasis false) 5 2 (.seq (.rand 0 0) (.op (.const 0 0))) x₁
+      (ProbComp.unifFin 2 >>= fun _ => pure (zeroData 2, 2)) := by
+    have hr : ExecRandBounded (B := wordBasis false) 5 2 (.rand 0 0) x₁
+        (ProbComp.unifFin 2 >>= fun k => pure (x₁.set 0 k.val, 1)) :=
+      ExecRandBounded.rand (dst := 0) (src := 0) (by simp [x₁, Fits])
+    simpa [bind_assoc] using ExecRandBounded.seq (m₂ := fun _ => pure (zeroData 2, 1)) hr
+      fun z hz => by
+      obtain ⟨k, -, rfl⟩ := Cslib.OracleComp.mem_supportWith_bind_iff.mp hz
+      have hset : (x₁.set 0 k.val).set 0 0 = zeroData 2 := by
+        ext i
+        · fin_cases i <;> simp [x₁, zeroData]
+        · rfl
+      exact ExecRandBounded.op (B := wordBasis false) (w := 5) (L := 2) (o := .const 0 0)
+        (y := zeroData 2) trivial (by rw [← hset]; simp [Op.eval, Data.put, Fits])
+  have hloop : ExecRandBounded (B := wordBasis false) 5 2
+      (.loopUntil (.eq 0 1) (.seq (.rand 0 0) (.op (.const 0 0)))) x₁
+      (ProbComp.unifFin 2 >>= fun _ => pure (zeroData 2, 5)) := by
+    simpa [bind_assoc] using hbody.loopUntil_iter (by simp [Cond.Holds, x₁, zeroData])
+      (m₂ := fun _ => pure (zeroData 2, 1)) fun z hz => by
+        obtain ⟨_, -, rfl⟩ := Cslib.OracleComp.mem_supportWith_bind_iff.mp hz
+        exact .loopUntil_exit (by simp [Cond.Holds, zeroData])
+  have h : ExecRandBounded (B := wordBasis false) 5 2 constLoopUntilRandCode (zeroData 2)
+      (ProbComp.unifFin 2 >>= fun _ => pure (zeroData 2, 6)) := by
+    simpa [bind_assoc, constLoopUntilRandCode] using ExecRandBounded.seq
+      (m₂ := fun _ => ProbComp.unifFin 2 >>= fun _ => pure (zeroData 2, 5)) hop fun z hz => by
+        obtain rfl : z = (x₁, 1) := by simpa using hz
+        exact hloop
+  obtain ⟨-, hhalt, -, hfr, -, -, -⟩ := compileCodeRand_program (C := 2) (a := 1) (base := 1)
+    (w₂ := 3) (by omega) (by omega) (by decide) out
+    (zero_bidirBounded (by decide) (by decide)) (zero_bidirRel (by omega) (by decide) (by decide)) h
+  exact ⟨fun hfree => hfree.2, hhalt, hfr⟩
+
+example (out : Fin (randBidirRegs 2 2 0)) (y : Data 2) :
+    let c := constRandCode false 2
+    let tgt := initBidir 2 (oversampleCap 2 0) 1 5
+    let x₁ := (zeroData 2).set 0 2
+    let m : ProbComp (Data 2 × ℕ) := ProbComp.unifFin 2 >>= fun k => pure (x₁.set 0 k.val, 2)
+    (⨆ t : ℕ, (evalRand 3 ((compileCodeRand false 2 0 c).program out) t ⟨0, tgt⟩).toOuterMeasure
+      (bidirHaltedFiber 2 2 0 1 2 5 3 (fun _ => 0) (fun _ => 0) y)) =
+      (Prod.fst <$> m).eval y := by
+  obtain ⟨-, -, -, -, -, -, hfib⟩ :=
+    compileCodeRand_program (C := 2) (a := 0) (base := 1) (w₂ := 3) (by omega) (by omega)
+      (by decide) out (zero_bidirBounded (by decide) (by decide))
+      (zero_bidirRel (by omega) (by decide) (by decide))
+      (exec_constRand false (w₁ := 5) (S := 2) (b := 2) (by decide))
+  exact hfib y
+
+example (out : Fin (randBidirRegs 2 1 1)) :
+    let tgt := initBidir 2 (oversampleCap 1 1) 1 2
+    RandFaultFree 4 ((compileCodeRandExpected false 1 (constRandCode false 2)).program out)
+      ⟨0, tgt⟩ :=
+  (compileCodeRand_program (C := 1) (a := 1) (base := 1) (w₂ := 4) (by omega) (by omega)
+    (by decide) out (zero_bidirBounded (by decide) (by decide))
+    (zero_bidirRel (by omega) (by decide) (by decide))
+    (exec_constRand false (w₁ := 2) (S := 2) (b := 2) (by decide))).1
+
+private def growRandShrinkCode (isExact : Bool) : RCode (wordBasis isExact) 1 :=
+  .seq (.seq (.grow 0) (.op (.store 0 0))) (.seq (.op (.const 0 2)) (.seq (.rand 0 0) (.shrink)))
+
+private theorem exec_growRandShrink (isExact : Bool) {w₁ : ℕ} (hw : 3 ≤ w₁) :
+    let src0 : RData 1 := ⟨fun _ => 0, fun _ => 0, 0⟩
+    let μ : PMF (RData 1) :=
+      (ProbComp.unifFin 2).eval.map fun k => ⟨fun _ => k.val, fun _ => 0, 0⟩
+    ExecRCodeDist w₁ (growRandShrinkCode isExact) src0 μ 5 1 := by
+  intro src0 μ
+  have h2 : (2 : ℕ) < 2 ^ w₁ :=
+    lt_of_lt_of_le (by decide) (Nat.pow_le_pow_right (by omega) hw)
+  let s1 : RData 1 := ⟨fun _ => 0, fun _ => 0, 1⟩
+  let s2 : RData 1 := ⟨fun _ => 2, fun _ => 0, 1⟩
+  have hgrow : ExecRCodeDist w₁
+      (.seq (.grow 0) (.op (.store 0 0)) : RCode (wordBasis isExact) 1) src0 (PMF.pure s1) 2 1 :=
+    .of_demonicExec ((RDemonicExec.grow (B := wordBasis isExact) (w := w₁) (L_peak := 1)
+      (dst := 0) (x := src0) le_rfl (by change 1 < 2 ^ w₁; omega)
+      (P := fun y => y.frontier = 1 ∧ y.regs 0 = 0 ∧ ∀ i ≠ 0, y.mem i = 0)
+      fun _ hm => ⟨rfl, rfl, fun i hi => hm.2.2 i (by dsimp [src0]; omega)⟩).seq
+      fun y ⟨hf, hr0, hm0⟩ => RDemonicExec.op (B := wordBasis isExact) (L_peak := 1)
+        (o := .store 0 0) (y := s1) (P := fun x => x = s1) (by omega) (by
+          simp only [evalResizable, hf, hr0, Nat.zero_lt_one, ↓reduceIte, Option.some.injEq]
+          ext i
+          · fin_cases i
+            exact hr0
+          · by_cases hi : i = 0
+            · subst hi
+              simp [s1]
+            · simp [s1, hi, hm0 i hi]
+          · exact hf) rfl)
+  have hconst : ExecRCodeDist w₁ (.op (.const 0 2) : RCode (wordBasis isExact) 1) s1
+      (PMF.pure s2) ((1 : ℕ) : ENNReal) 1 :=
+    .of_demonicExec (.op le_rfl (by
+      simp only [evalResizable, RData.put, Fits, h2, ↓reduceIte, Option.some.injEq]
+      ext i
+      · fin_cases i
+        rfl
+      · rfl
+      · rfl) rfl)
+  have hrand : ExecRCodeDist w₁ (.rand 0 0 : RCode (wordBasis isExact) 1) s2
+      ((ProbComp.unifFin 2).eval.map fun k => s2.set 0 k.val) 1 1 :=
+    .rand le_rfl (by simp [s2, Fits, h2])
+  have hrs : ExecRCodeDist w₁ (.seq (.rand 0 0) .shrink : RCode (wordBasis isExact) 1)
+      s2 μ 2 1 := by
+    have h := hrand.seq
+      (μ₂ := fun y : RData 1 => PMF.pure ⟨y.regs, fun _ => 0, 0⟩)
+      (T₂ := fun _ => ((1 : ℕ) : ENNReal)) fun y hy => by
+      rw [PMF.support_map] at hy
+      obtain ⟨k, -, rfl⟩ := hy
+      exact ExecRCodeDist.of_demonicExec (RDemonicExec.shrink (w := w₁) (L_peak := 1)
+        (x := s2.set 0 k.val)
+        (P := fun z => z = ⟨(s2.set 0 k.val).regs, fun _ => 0, 0⟩) le_rfl le_rfl
+        (by ext <;> simp [s2, clear]))
+    have hμ : ((ProbComp.unifFin 2).eval.map fun k => s2.set 0 k.val).bind
+        (fun y => PMF.pure ⟨y.regs, fun _ => 0, 0⟩) = μ := by
+      rw [PMF.bind_map]
+      refine congrArg _ (funext fun k => congrArg PMF.pure ?_)
+      ext i <;> first | fin_cases i; rfl | rfl
+    have ht : (1 : ENNReal) + ∑' y, ((ProbComp.unifFin 2).eval.map fun k => s2.set 0 k.val) y *
+        ((1 : ℕ) : ENNReal) = 2 := by
+      rw [Nat.cast_one, ENNReal.tsum_mul_right, PMF.tsum_coe]
+      norm_num
+    rwa [hμ, ht] at h
+  have htail : ExecRCodeDist w₁ (.seq (.op (.const 0 2)) (.seq (.rand 0 0) .shrink) :
+      RCode (wordBasis isExact) 1) s1 μ 3 1 := by
+    simpa [PMF.pure_bind] using (hconst.seq (μ₂ := fun _ => μ) (T₂ := fun _ => 2) fun _ hy => by
+      obtain rfl : _ = s2 := by simpa using hy
+      exact hrs).mono (T' := 3) (by
+        simp
+        norm_num)
+  simpa [growRandShrinkCode, PMF.pure_bind] using
+    (hgrow.seq (μ₂ := fun _ => μ) (T₂ := fun _ => 3) fun _ hy => by
+      obtain rfl : _ = s1 := by simpa using hy
+      exact htail).mono (T' := 5) (by
+        simp
+        norm_num)
+
+example (out : Fin (rRandBidirRegs 1 2 0)) :
+    let tgt := initRandRBidir 1 2 0 1 5
+    let p := (compileRCodeRand false 2 0 (growRandShrinkCode false)).program out
+    let μ : PMF (RData 1) :=
+      (ProbComp.unifFin 2).eval.map fun k => ⟨fun _ => k.val, fun _ => 0, 0⟩
+    RDemonicFaultFree 3 p ⟨0, tgt⟩ ∧
+      PeakFrontierLe 3 (1 + packedWords 1 5 3) p ⟨0, tgt⟩ ∧
+      AlmostSurelyHaltsDemonic 3 p ⟨0, tgt⟩ ∧
+      ∀ adv y, (⨆ t, (evalRandDemonic 3 adv p t ⟨0, tgt⟩).toOuterMeasure
+        (rBidirHaltedFiber 1 2 0 1 5 3 (fun _ => 0) y)) = μ y := by
+  obtain ⟨htb, hrel⟩ := zero_randRBidir (r := 1) (C := 2) (a := 0) (base := 1) (w₁ := 5) (w₂ := 3)
+    (by omega) (by decide) (by decide)
+  obtain ⟨hff, hpeak, hhalt, -, hfib⟩ := compileRCodeRand_program (hw₂ := by omega) (hC := by omega)
+    (hfitEnd := by decide) out htb hrel (exec_growRandShrink false (by omega))
+  exact ⟨hff, hpeak, hhalt, hfib⟩
+
+example (out : Fin (rRandBidirRegs 1 1 1)) :
+    let tgt := initRandRBidir 1 1 1 1 3
+    let p := (compileRCodeRandExpected true 1 (growRandShrinkCode true)).program out
+    let μ : PMF (RData 1) :=
+      (ProbComp.unifFin 2).eval.map fun k => ⟨fun _ => k.val, fun _ => 0, 0⟩
+    RDemonicFaultFree 4 p ⟨0, tgt⟩ ∧
+      PeakFrontierLe 4 (1 + packedWords 1 3 4) p ⟨0, tgt⟩ ∧
+      AlmostSurelyHaltsDemonic 4 p ⟨0, tgt⟩ ∧
+      ∀ adv y, (⨆ t, (evalRandDemonic 4 adv p t ⟨0, tgt⟩).toOuterMeasure
+        (rBidirHaltedFiber 1 1 1 1 3 4 (fun _ => 0) y)) = μ y := by
+  obtain ⟨htb, hrel⟩ := zero_randRBidir (r := 1) (C := 1) (a := 1) (base := 1) (w₁ := 3) (w₂ := 4)
+    (by omega) (by decide) (by decide)
+  obtain ⟨hff, hpeak, hhalt, -, hfib⟩ := compileRCodeRand_program (hw₂ := by omega) (hC := by omega)
+    (hfitEnd := by decide) out htb hrel (exec_growRandShrink true le_rfl)
+  exact ⟨hff, hpeak, hhalt, hfib⟩
 
 end CslibFrontierTests.WordRAMWordSizeCompile

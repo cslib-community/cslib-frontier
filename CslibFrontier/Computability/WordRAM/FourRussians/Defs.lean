@@ -24,9 +24,10 @@ predicates or implicit `w = O(log n)` assumptions.
   `BitOp` basis extension and runtime input-width cap morphism.
 * `Cslib.WordRAM.FourRussians.CompatibleAt`, `Cslib.WordRAM.FourRussians.LookupTableCompatible`:
   `n`-free single-exponent compatibility predicate.
-* `Cslib.WordRAM.FourRussians.LookupTableFriendly`,
-  `Cslib.WordRAM.FourRussians.NonAdaptiveFriendly`: adaptive and 1-round parallel fixed-family
-  sub-table reducibility predicates.
+* `Cslib.WordRAM.FourRussians.FriendlyAt`, `Cslib.WordRAM.FourRussians.LookupTableFriendly`,
+  `Cslib.WordRAM.FourRussians.FullWordFriendly`,
+  `Cslib.WordRAM.FourRussians.NonAdaptiveFriendly`: adaptive, width-1, and 1-round parallel
+  fixed-family sub-table reducibility predicates.
 
 ## Main results
 
@@ -217,11 +218,10 @@ theorem LookupTableCompatible.of_exact {f : BitOp} {c r : ℕ} (p : Code .exact 
 
 /-! ## Adaptive and non-adaptive lookup-table friendliness -/
 
-/-- Adaptive `O_r(1)` reduction of `g` to one fixed finite family `ops : Fin q → BitOp` of
-compatible operations, independent of the split parameter `r` (`1 ≤ a` existential multiplier
-with word-width guard `max (a * L) w₀ ≤ w`). -/
-@[expose] def LookupTableFriendly (g : BitOp) : Prop :=
-  ∃ (a q : ℕ) (ops : Fin q → BitOp), 1 ≤ a ∧ (∀ i, LookupTableCompatible (ops i)) ∧
+/-- `g` is adaptively `O_r(1)`-reducible at width multiplier `a` (`max (a * L) w₀ ≤ w`) to one
+fixed finite family `ops : Fin q → BitOp` of compatible operations, independent of `r`. -/
+@[expose] def FriendlyAt (a : ℕ) (g : BitOp) : Prop :=
+  ∃ (q : ℕ) (ops : Fin q → BitOp), (∀ i, LookupTableCompatible (ops i)) ∧
     ∀ r, 1 ≤ r →
       ∃ (s T w₀ nReg : ℕ) (srcL srcX dst : Fin nReg)
         (code : Code (extendBitOps .standard ops (fun _ => none)) nReg),
@@ -229,6 +229,21 @@ with word-width guard `max (a * L) w₀ ≤ w`). -/
         ∀ L w (x : Fin (2 ^ L)) (d : Data nReg),
           max (a * L) w₀ ≤ w → d.Bounded w → d.regs srcL = L → d.regs srcX = x.val →
           ∃ y, ExecWithin w (capBitOps (L / r + s) code) d y T ∧ y.regs dst = g L x
+
+/-- Adaptive `O_r(1)` reduction of `g` to one fixed finite family `ops : Fin q → BitOp` of
+compatible operations, independent of the split parameter `r` (`1 ≤ a` existential multiplier
+with word-width guard `max (a * L) w₀ ≤ w`). -/
+@[expose] def LookupTableFriendly (g : BitOp) : Prop :=
+  ∃ a, 1 ≤ a ∧ FriendlyAt a g
+
+/-- Width-1 specialization of `FriendlyAt` (`a = 1`), permitting exact full-word width `L = w`. -/
+abbrev FullWordFriendly (g : BitOp) : Prop :=
+  FriendlyAt 1 g
+
+/-- Every width-1 `FullWordFriendly` operation is `LookupTableFriendly`. -/
+theorem FullWordFriendly.toLookupTableFriendly {g : BitOp} (h : FullWordFriendly g) :
+    LookupTableFriendly g :=
+  ⟨1, le_rfl, h⟩
 
 /-- 1-round parallel subclass of `LookupTableFriendly` (`qAns` injective and disjoint from `qK`
 and `qX`). -/
@@ -375,7 +390,7 @@ private theorem isRegOnly_mapOp {B₁ B₂ : Basis} {r : ℕ} (h : B₁.Hom B₂
 theorem NonAdaptiveFriendly.toLookupTableFriendly {g : BitOp} :
     NonAdaptiveFriendly g → LookupTableFriendly g := by
   rintro ⟨a, q, ops, ha, hops, hr⟩
-  refine ⟨a, q, ops, ha, hops, fun r hr1 => ?_⟩
+  refine ⟨a, ha, q, ops, hops, fun r hr1 => ?_⟩
   obtain ⟨m, s, T₁, T₂, w₀, nReg, which, srcL, srcX, dst, qK, qX, qAns, splitCode, combineCode,
     hsrc, hinj, hdisjQ, hsReg, hsNW, hcReg, hcNW, hrun⟩ := hr r hr1
   let h0 := baseHomExtendBitOps .standard ops (fun _ => none)

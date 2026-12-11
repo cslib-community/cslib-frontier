@@ -170,22 +170,24 @@ theorem runWith_adapt {State : Type} (oracle : (q : Q) → StateT State PMF (spe
   rw [ProbOracleComp.runWith_eq_run_interpret, ProbOracleComp.runWith_eq_run_interpret]
   exact congrArg (fun p : StateT State PMF α => p.run s) (c.interpret_adapt _ _ _)
 
-/-- Adapting keeps a cost budget when each query costs at most its request. -/
-theorem isCostBounded_adapt {wordCost : Op × List Bool → ℕ} {cost : Q → ℕ}
+/-- Adapting preserves cost budgets when private samples keep `coinCost` and each mapped query
+costs at most its word request. -/
+theorem isCostBounded_adapt {coinCost : ℕ → ℕ} {wordCost : Op × List Bool → ℕ} {cost : Q → ℕ}
     (hcost : ∀ q, cost q ≤ wordCost (c.encodeQuery q))
     {program : ProbOracleComp (fun _ : Op × List Bool => List Bool) α} {n : ℕ}
-    (h : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) wordCost) program n) :
-    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) cost) (c.adapt program) n := by
+    (h : OracleComp.IsCostBounded (Sum.elim coinCost wordCost) program n) :
+    OracleComp.IsCostBounded (Sum.elim coinCost cost) (c.adapt program) n := by
   refine ProbOracleComp.isCostBounded_simulate (fun request => ?_) h
   unfold wordOracle
   split
   · next q hq =>
     rw [← (c.decodeQuery_eq_some_iff _ _).mp hq]
     exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      ((ProbOracleComp.isCostBounded_query cost q).mono (hcost q))
+      ((OracleComp.IsCostBounded.query (cost := Sum.elim coinCost cost)
+        (Sum.inr q)).mono (hcost q))
   · exact .pure [] _
 
-/-- Adapting keeps a query budget. -/
+/-- Adapting keeps an external query budget. -/
 theorem isQueryBounded_adapt {program : ProbOracleComp (fun _ : Op × List Bool => List Bool) α}
     {n : ℕ} (h : program.IsQueryBounded n) : (c.adapt program).IsQueryBounded n :=
   c.isCostBounded_adapt (fun _ => le_rfl) h
