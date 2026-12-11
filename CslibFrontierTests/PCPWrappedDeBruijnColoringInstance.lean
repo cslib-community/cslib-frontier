@@ -7,7 +7,7 @@ Authors: Erik Demaine, Daniel M. Borkhus
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.PCP.WrappedDeBruijnAffineInput
+import CslibFrontier.Computability.PCP.WrappedDeBruijnVerifier
 
 /-! Checked clients for wrapped de Bruijn coloring instances and their unique walks. -/
 
@@ -255,5 +255,77 @@ private theorem compiled_affine_typed_constraint_degrees :
   change constraint.degreeOf (Fin.last input.slots.length) ≤ input.roots.length - 1 at haddress
   rw [hroots] at haddress
   exact ⟨constraint, hrename, haddress, hanswer⟩
+
+-- The eight-root, eighteen-slot setup gives distinct labeling and quotient cutoffs.
+example :
+    let p := wrappedDeBruijnAffineInput [true] 0 1 [] 8 9
+    let fieldSize := Nat.card (AdjoinRoot (polyOfBits (p.modulusTail ++ [true])))
+    p.modulusTail ++ [true] = BinaryField.modulusBits p.modulusTail.length ∧
+      13300 < fieldSize ∧ 8 ≤ fieldSize / 8 ∧ 126 ≤ fieldSize / 8 := by
+  simpa only [wrappedDeBruijnAffineInput, List.length_ofFn, BitString.length_enumList,
+    List.length_cons, List.length_nil, Nat.reduceAdd, Nat.reducePow, Nat.reduceSub,
+    Nat.reduceMul] using
+    (wrappedDeBruijnAffineInput_verifierField [true] 0 1 [] 8 9).2
+
+-- The slopes still have nonzero residues modulo the reducible polynomial X².
+example (i : Fin 18) :
+    AdjoinRoot.mk (polyOfBits [false, false, true])
+      (polyOfBits (wrappedDeBruijnAffineSlot [true] 0 i).scale) ≠ 0 :=
+  mk_polyOfBits_wrappedDeBruijnAffineSlot_scale_ne_zero [true] [false, false] 0 i (by decide)
+
+private def threeLayerRequestInput (accept : Bool) : BinaryAffineVerifierInput :=
+  wrappedDeBruijnCompiledAffineInput (wrappedDeBruijnClockTail 3) 0 (wrappedDeBruijnClockOrder 3)
+    [[true]] (fun _ _ _ => accept) 8 9
+
+private noncomputable def threeLayerRequestVerifier :=
+  binaryAffineCanonicalPairedReedSolomonRandomCheck threeLayerRequestInput (fun _ => 1)
+
+open Turing.MultiTapeTM ComputableInPolyTime Cslib.Probability in
+private theorem threeLayerRequestVerifier_oraclePPT :
+    IsOraclePPTOn encBool encBool threeLayerRequestVerifier := by
+  unfold threeLayerRequestVerifier threeLayerRequestInput
+  apply isOraclePPTOn_wrappedDeBruijnCompiledAffineVerifier_selectedClock
+    (layers := fun _ => 3) (const _) (const _) (const _) (PolyBounded.const 6)
+  exact ((fst encBool encUnary).comp (fst (encProd encBool encUnary) encBits)).comp
+    (fst (encProd (encProd encBool encUnary) encBits) (encPi encUnary))
+
+open Cslib.Probability in
+open scoped ENNReal in
+-- Three requested layers use a four-layer clock. The same indexed verifier has an
+-- accepting oracle for the true input and positive rejection for the false input.
+private theorem compiled_affine_verifier_constant_predicate (accept : Bool) :
+    let verifier := threeLayerRequestVerifier accept
+    let Reply := AffineProximityWordOp Bool Bool × List Bool → List Bool
+    wrappedDeBruijnClockOrder 3 + 1 = 4 ∧
+      (accept = true → ∃ reply : Reply,
+        ProbComp.eval (verifier.run (fun x => pure (reply x))) = PMF.pure true) ∧
+      (accept = false → ∀ reply : Reply,
+        0 < (ProbComp.eval (verifier.run (fun x => pure (reply x)))) false) := by
+  intro verifier Reply
+  let clockTail := wrappedDeBruijnClockTail 3
+  let alphabet := [[true]]
+  obtain ⟨hlen, _, g, hg, hfull, horder, _, _⟩ := wrappedDeBruijnClockTail_spec 3
+  let input := wrappedDeBruijnCompiledAffineInput clockTail 0 (orderOf g) alphabet
+    (fun _ _ _ => accept) 8 9
+  have hprepare : threeLayerRequestInput accept = input := by
+    simp only [threeLayerRequestInput, input, clockTail, alphabet, horder]
+  have hinj : Function.Injective (fun j : Fin alphabet.length =>
+      BinaryField.fieldOfBits (BinaryField.modulusBasis input.modulusTail) (alphabet.getD j [])) :=
+    fun a b _ => @Subsingleton.elim (Fin 1) _ a b
+  have h := wrappedDeBruijnCompiledAffineVerifier_correct threeLayerRequestInput (fun _ => 1)
+    accept g hg hfull (k := 0) alphabet (fun _ _ _ => accept) hprepare rfl hinj
+  refine ⟨?_, ?_, ?_⟩
+  · rw [← horder, hfull, hlen]
+    decide
+  · intro haccept
+    exact h.1 ⟨fun _ => 0, fun _ => haccept⟩
+  · intro hreject reply
+    refine lt_of_lt_of_le ?_ (h.2 ?_ reply)
+    · exact ENNReal.div_pos one_ne_zero (ENNReal.mul_ne_top
+        (ENNReal.natCast_ne_top _) (ENNReal.pow_ne_top ENNReal.ofNat_ne_top))
+    · rintro ⟨color, hcolor⟩
+      have haccept : accept = true := (hcolor (fun _ => 0, 0))
+      rw [hreject] at haccept
+      contradiction
 
 end CslibFrontierTests.PCPWrappedDeBruijnColoringInstance
