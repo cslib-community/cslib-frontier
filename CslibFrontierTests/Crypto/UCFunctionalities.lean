@@ -766,21 +766,24 @@ example (S : ExecAdversary 1 Unit Bool (Unit ⊕ NQ₁) (Unit ⊕ NR₁) NQ₂ N
 
 /-- `thresholdProto 2` has error `0` against `falseCountProto` for one call
 (`if qZ < 2 then 0 else 1` at `qZ = 1`). Composed with `orRepeatHybrid 2`, that error function
-used without absorbing the hybrid fails for every simulator `S`, while the absorbed error
-function of `compose_dummy_indistinguishableWithin`, at budget `ucAbsorbBound qZ 2`, holds. -/
+used without absorbing the hybrid fails for every simulator `S`. By contrast, for
+`thresholdProto 8` (above the absorbed budget `ucAbsorbBound 1 2 = 7`),
+`compose_dummy_indistinguishableWithin` certifies error `0 < 1` at one outer call. -/
 example (S : ExecAdversary 1 Unit Bool (Unit ⊕ NQ₁) (Unit ⊕ NR₁) NQ₂ NR₂) :
     (¬ Game.IndistinguishableWithin
         (ucDummyGame (compose (orRepeatHybrid 2) (thresholdProto 2)))
         (ucGame (compose (orRepeatHybrid 2) falseCountProto) S)
         ucWithinCalls (fun _ qZ => if qZ < 2 then 0 else 1)) ∧
-      Game.IndistinguishableWithin
-        (ucDummyGame (compose (orRepeatHybrid 2) (thresholdProto 2)))
-        (ucGame (compose (orRepeatHybrid 2) falseCountProto)
-          (hybridSim (dummyAdversary 1 NQ₁ NR₁)))
-        ucWithinCalls (fun _ qZ => if ucAbsorbBound qZ 2 < 2 then 0 else 1) :=
+      ((if ucAbsorbBound 1 2 < 8 then (0 : ℝ≥0) else 1) < 1 ∧
+        Game.IndistinguishableWithin
+          (ucDummyGame (compose (orRepeatHybrid 2) (thresholdProto 8)))
+          (ucGame (compose (orRepeatHybrid 2) falseCountProto)
+            (hybridSim (dummyAdversary 1 NQ₁ NR₁)))
+          ucWithinCalls (fun _ qZ => if ucAbsorbBound qZ 2 < 8 then 0 else 1)) :=
   ⟨not_compose_threshold_of_budget_lt (qSub := fun qZ _ => qZ) (by decide) S,
-    compose_dummy_indistinguishableWithin (orRepeatHybrid_isBounded 2)
-      (thresholdProto_dummy_indistinguishableWithin 2)⟩
+    ⟨by norm_num [ucAbsorbBound],
+      compose_dummy_indistinguishableWithin (orRepeatHybrid_isBounded 2)
+        (thresholdProto_dummy_indistinguishableWithin 8)⟩⟩
 
 end ConcreteComposition
 

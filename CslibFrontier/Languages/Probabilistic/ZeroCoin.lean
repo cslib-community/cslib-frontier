@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Probabilistic.QueryCount
-public import CslibFrontier.Languages.Probabilistic.UniformNat
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Languages.Probabilistic.QueryCount.BitString
+import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Probability.PMF.Bool
 
 /-!
