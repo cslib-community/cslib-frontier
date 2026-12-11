@@ -57,10 +57,17 @@ structure Args where
     else 0
 
 /-- Binary schedule and horizon, followed by an explicitly stored sequence of child numbers. -/
-abbrev WalkArgs := ℕ × ℕ × List ℕ
+structure WalkArgs where
+  /-- Binary schedule number. -/
+  schedule : ℕ
+  /-- Interval horizon (initial interval cursor). -/
+  horizon : ℕ
+  /-- Explicitly stored sequence of child numbers to follow from the root. -/
+  path : List ℕ
+  deriving @[expose] DecidableEq
 
 /-- Fold a path from the root index, retaining one current interval. -/
-@[expose] def walk (k : ℕ) : WalkArgs → ℕ := fun (σ, q, path) =>
-  path.foldl (fun index j => child k ⟨σ, q, index, j⟩) q
+@[expose] def walk (k : ℕ) (a : WalkArgs) : ℕ :=
+  a.path.foldl (fun index j => child k ⟨a.schedule, a.horizon, index, j⟩) a.horizon
 
 end Turing.MultiTapePTM.BlockComputation.ImplicitPath

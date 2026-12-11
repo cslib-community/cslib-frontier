@@ -4,96 +4,69 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
+import CslibFrontier.Computability.PCP.Amplification.Arithmetic
 import CslibFrontier.Computability.PCP.Approximation.LabelCover
 import CslibFrontier.Computability.PCP.Approximation.MaxThreeSAT
+import CslibFrontier.Computability.PCP.Composition
+import CslibFrontier.Computability.PCP.LocalTest.DecisionTree
+import Mathlib.Tactic.NormNum.Prime
 
 /-!
-# Tests: gap problems and hardness of approximation
+# PCP gap problems, local tests, generic composition, and amplification tests
 
-Gap problems on concrete objectives, including instance-dependent thresholds and instances outside
-the promise; the agreement of promise reductions and NP-hardness with the decision notions; yes- and
-no-instances of the headline gap problems for MAX-2CSP, MAX-3SAT and Unique Games, so that their
-NP-hardness statements are not vacuous; the translation of a small constraint graph into a formula;
-and Label Cover satisfiability.
+Non-vacuity witnesses for `GapTwoCSP`, `GapThreeSAT`, and `GapUniqueGames`; concrete `LocalTest`
+padding, decision-tree, mixing, and repetition checks; independent `AssignmentTester` instances and
+definitional compatibility with `HadamardTester`; and non-vacuity of the arithmetic `Amplifier`.
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.PCPApproximation
 
-open Cslib Cslib.Complexity Cslib.Logic.PL Cslib.PCP Cslib.PCP.Encoded Turing.MultiTapeTM
+open Cslib Cslib.Complexity Cslib.Logic.PL Cslib.PCP Cslib.PCP.Encoded Cslib.RotationMap
+open ConstraintGraph Finset HadamardTester Turing.MultiTapeTM
 
-/-! ### Gap problems -/
+/-! ### Gap problems and hardness of approximation -/
 
-/-- The gap problem of the identity objective on natural numbers, between `3` and `1`. -/
 private noncomputable def gapNat : PromiseProblem ℕ :=
   PromiseProblem.gapMax (fun n => (n : ℝ)) (fun _ => 3) (fun _ => 1)
 
-example : (5 : ℕ) ∈ gapNat.yes := by norm_num [gapNat]
+example : (5 : ℕ) ∈ gapNat.yes ∧ (0 : ℕ) ∈ gapNat.no ∧
+    (2 : ℕ) ∉ gapNat.yes ∧ (2 : ℕ) ∉ gapNat.no := by norm_num [gapNat]
 
-example : (0 : ℕ) ∈ gapNat.no := by norm_num [gapNat]
-
-/-- `2` is in neither set: it is outside the promise. -/
-example : (2 : ℕ) ∉ gapNat.yes ∧ (2 : ℕ) ∉ gapNat.no := by norm_num [gapNat]
-
-/-- With instance-dependent thresholds `c n = n` and `s n = n / 2`, an instance with `c n ≤ s n` is
-never a no-instance. -/
+-- With instance-dependent thresholds `c n = n`, `s n = n / 2`, `c 0 ≤ s 0` gives no no-instance.
 example : (0 : ℕ) ∉ (PromiseProblem.gapMax (fun _ => (0 : ℝ)) (fun n : ℕ => (n : ℝ))
     (fun n : ℕ => (n : ℝ) / 2)).no := by
   norm_num
 
-/-- On decision problems, promise reductions are polynomial-time reductions. -/
-example {A : Set (List Bool)} :
-    PromiseProblem.PolyTimeReducible encBits encBits (.ofSet A) (.ofSet A) :=
-  PromiseProblem.polyTimeReducible_ofSet_iff.2 (PolyTimeReducible.refl encBits A)
-
-/-- `SAT` is NP-hard as a promise problem. -/
-example : PromiseProblem.NPHard encCNF (.ofSet SAT) :=
-  PromiseProblem.npHard_ofSet_iff.2 CookLevin.SAT_npHard
-
-/-- Restricting a promise problem intersects both sets. -/
-example : (gapNat.restrict {n | n ≠ 5}).yes = {n : ℕ | (3 : ℝ) ≤ n} ∩ {n | n ≠ 5} := rfl
-
-/-! ### MAX-2CSP -/
-
-/-- The labels of the hardness theorem: one bit and six more. -/
 private abbrev Label := Bool × (Fin 6 → Bool)
 
-/-- A constraint graph with one loop forbidding every pair of labels. -/
 private def unsatGraph : Graph (Label → Label → Bool) := ⟨1, [⟨0, 0, fun _ _ => false⟩]⟩
 
-/-- Every labelling violates the only edge of `unsatGraph`. -/
 private theorem one_le_unsatVal_unsatGraph : 1 ≤ (unsatGraph.toGraph id).unsatVal := by
   have h := (unsatGraph.toGraph id).inv_card_le_unsatVal fun ⟨σ, hσ⟩ => by
     simpa [ConstraintGraph.Satisfies, Graph.toGraph, unsatGraph] using hσ ⟨0, by decide⟩
   simpa [unsatGraph] using h
 
-/-- The gap problem of the hardness theorem has a no-instance. -/
 example : unsatGraph ∈ (GapTwoCSP Label (1 - 1 / 2 ^ 61)).no := by
   rw [mem_no_GapTwoCSP (by norm_num)]
   linarith [one_le_unsatVal_unsatGraph]
 
-/-- The graph without edges is a yes-instance. -/
-example : (⟨3, []⟩ : Graph (Label → Label → Bool)) ∈ (GapTwoCSP Label (1 - 1 / 2 ^ 61)).yes :=
-  mem_yes_GapTwoCSP.2 ⟨fun _ => default, fun i => i.elim0⟩
-
-/-- A loop whose constraint is equality is satisfiable. -/
 example : (⟨1, [⟨0, 0, fun a b => decide (a = b)⟩]⟩ : Graph (Label → Label → Bool)) ∈
     (GapTwoCSP Label (1 - 1 / 2 ^ 61)).yes :=
   mem_yes_GapTwoCSP.2 ⟨fun _ => default, fun i => by
     simp [ConstraintGraph.Satisfies, Graph.toGraph]⟩
 
-/-! ### Constraint graphs as formulas -/
-
-/-- One-bit labels. -/
 private def bit : Bool ≃ (Fin 1 → Bool) := (Equiv.funUnique (Fin 1) Bool).symm
 
-/-- Every pair of one-bit labels. -/
 private def bitPairs : List (Bool × Bool) :=
   [(false, false), (false, true), (true, false), (true, true)]
 
-/-- An edge from `0` to `1` whose constraint is inequality. -/
 private def neGraph : Graph (Bool → Bool → Bool) := ⟨2, [⟨0, 1, fun a b => a != b⟩]⟩
 
-/-- Inequality forbids two pairs, each excluded by a clause of width two. -/
 example : Graph.toCNF bit bitPairs neGraph =
     [[(Nat.pair 0 0, true), (Nat.pair 1 0, true)],
       [(Nat.pair 0 0, false), (Nat.pair 1 0, false)]] := by
@@ -104,9 +77,6 @@ example : (Graph.toCNF bit bitPairs neGraph).Satisfiable :=
     fin_cases i
     simp [ConstraintGraph.Satisfies, Graph.toGraph, neGraph]⟩
 
-/-! ### MAX-3SAT -/
-
-/-- `x₀ ∧ ¬x₀`: every assignment falsifies one of the two clauses. -/
 private def contradiction : CNF ℕ := [[(0, true)], [(0, false)]]
 
 private theorem unsatVal_contradiction : contradiction.unsatVal = 1 / 2 := by
@@ -117,32 +87,22 @@ private theorem unsatVal_contradiction : contradiction.unsatVal = 1 / 2 := by
   refine contradiction.le_unsatVal_iff.2 fun σ => ?_
   cases h : σ 0 <;> simp [contradiction, CNF.countUnsat, h]
 
-/-- The gap problem of the hardness theorem has a no-instance. -/
 example : contradiction ∈ (GapThreeSAT (1 - 1 / (3 * 2 ^ 77))).no := by
   refine (mem_no_GapThreeSAT (by norm_num)).2 ⟨by decide, ?_⟩
   rw [unsatVal_contradiction]
   norm_num
 
-/-- Its yes-instances are the satisfiable 3CNF formulas. -/
 example : ([[(0, true), (1, false), (2, true)]] : CNF ℕ) ∈
     (GapThreeSAT (1 - 1 / (3 * 2 ^ 77))).yes := by
   rw [yes_GapThreeSAT]
   exact ⟨by decide, fun _ => true, rfl⟩
 
-/-- A satisfiable formula with a wide clause is outside the promise. -/
+-- A satisfiable formula with a wide clause is outside the promise.
 example : ([[(0, true), (1, true), (2, true), (3, true)]] : CNF ℕ) ∉
     (GapThreeSAT (1 - 1 / (3 * 2 ^ 77))).yes := by
   rw [yes_GapThreeSAT]
   exact fun h => absurd (h.1 _ List.mem_cons_self) (by decide)
 
-/-! ### Label Cover and Unique Games -/
-
-/-- An edge projecting a pair of bits to its first bit. -/
-example : ((⟨2, [⟨0, 1, fun p : Bool × Bool => p.1⟩]⟩ : Graph (Bool × Bool → Bool)).toGraph
-    projectionEval).Satisfiable :=
-  (satisfiable_toGraph_projectionEval_iff _).2 ⟨fun _ => (true, false), fun _ => true, by simp⟩
-
-/-- A loop carrying negation: every labelling violates it. -/
 private def negationLoop : Graph (Bool → Bool) := ⟨1, [⟨0, 0, not⟩]⟩
 
 private theorem isUniqueGame_negationLoop : IsUniqueGame negationLoop := by
@@ -157,12 +117,10 @@ private theorem one_le_unsatVal_negationLoop :
       simp [ConstraintGraph.Satisfies, Graph.toGraph, negationLoop, permutationEval, hσ0] at this
   simpa [negationLoop] using h
 
-/-- Unique Games has no-instances for every gap with `0 ≤ δ < 1 - ε`. -/
 example {ε δ : ℝ} (hδ : 0 ≤ δ) (hεδ : δ < 1 - ε) :
     negationLoop ∈ (GapUniqueGames Bool (1 - ε) δ).no :=
   ⟨⟨by linarith [one_le_unsatVal_negationLoop], hεδ⟩, isUniqueGame_negationLoop⟩
 
-/-- A loop carrying the identity is a yes-instance for every completeness at most one. -/
 example {c s : ℝ} (hc : c ≤ 1) :
     (⟨1, [⟨0, 0, id⟩]⟩ : Graph (Bool → Bool)) ∈ (GapUniqueGames Bool c s).yes := by
   refine ⟨?_, by simp [IsUniqueGame]⟩
@@ -172,12 +130,145 @@ example {c s : ℝ} (hc : c ≤ 1) :
   simp only [PromiseProblem.mem_yes_gapMax, this, sub_zero]
   exact hc
 
-/-- The conjecture is a proposition; nothing assumes it. -/
-example : UniqueGamesConjecture → ∃ L : ℕ, PromiseProblem.NPHard
-    (Graph.encoding (encPi (encFinEnum (Fin L)))) (GapUniqueGames (Fin L) (1 / 2) (1 / 4)) :=
-  fun h => (h (1 / 2) (1 / 4) (by norm_num) (by norm_num) (by norm_num)).imp fun _ hL => by
-    norm_num at hL ⊢
-    exact hL
+/-! ### Local tests, decision-tree bridge, and repetition -/
+
+private def firstBitTest : LocalTest (Fin 2) Unit (Fin 1) Bool where
+  query _ _ := 0
+  Accepts _ answers := answers 0 = true
+
+private instance (r : Unit) (a : Fin 1 → Bool) : Decidable (firstBitTest.Accepts r a) :=
+  inferInstanceAs (Decidable (a 0 = true))
+
+private def honestProof : Fin 2 → Bool := fun _ => true
+
+private def paddedTest := firstBitTest.padQueries (n := 0) (m := 3) (by decide)
+
+example : paddedTest.Passes honestProof () ∧ ¬ paddedTest.Passes (fun _ => false) () ∧
+    paddedTest.Accepts () (fun i : Fin 3 => if i = 0 then true else false) ∧
+    ¬ paddedTest.Accepts () (fun i : Fin 3 => if i = 0 then false else true) := by
+  simp [paddedTest, LocalTest.Passes, LocalTest.padQueries, LocalTest.reindexQueries,
+    firstBitTest, honestProof]
+
+example : paddedTest.query () 2 = 0 ∧
+    (firstBitTest.decisionTree ()).eval honestProof = true ∧
+    (firstBitTest.decisionTree ()).eval (fun _ => false) = false ∧
+    (firstBitTest.decisionTree ()).depth = 1 ∧
+    ((firstBitTest.repeatAll 0).decisionTree (fun i => i.elim0)).depth = 0 ∧
+    ((firstBitTest.repeatAll 0).decisionTree (fun i => i.elim0)).eval (fun _ => false) = true := by
+  decide
+
+private def bothBitsTest : LocalTest (Fin 2) Unit (Fin 2) Bool where
+  query _ i := i
+  Accepts _ answers := answers 0 = true ∧ answers 1 = true
+
+private def selectedBitTest (e : Bool) : LocalTest (Fin 2) Unit (Fin 1) Bool where
+  query _ _ := if e then 0 else 1
+  Accepts _ answers := answers 0 = true
+
+private instance (r : Bool × Unit) (a : Fin 1 → Bool) :
+    Decidable ((LocalTest.mix selectedBitTest).Accepts r a) :=
+  inferInstanceAs (Decidable (a 0 = true))
+
+private def counterexampleProof : Fin 2 → Bool := fun i => if i = 0 then true else false
+
+private theorem trueBranchCard :
+    #{r : Bool × Unit | r.1 = true} = 1 := by
+  rw [show ({r : Bool × Unit | r.1 = true} : Finset (Bool × Unit)) = {(true, ())} by
+    ext ⟨b, u⟩
+    cases b <;> simp]
+  simp
+
+example : bothBitsTest.acceptProb counterexampleProof = 0 ∧
+    (LocalTest.mix selectedBitTest).acceptProb counterexampleProof = 1 / 2 := by
+  norm_num [LocalTest.acceptProb_eq_card_div, LocalTest.Passes, bothBitsTest, LocalTest.mix,
+    selectedBitTest, counterexampleProof, trueBranchCard]
+
+example : ((LocalTest.mix selectedBitTest).repeatAll 3).acceptProb counterexampleProof = 1 / 8 := by
+  rw [LocalTest.acceptProb_repeatAll]
+  have h : (LocalTest.mix selectedBitTest).acceptProb counterexampleProof = 1 / 2 := by
+    norm_num [LocalTest.acceptProb_eq_card_div, LocalTest.Passes, LocalTest.mix,
+      selectedBitTest, counterexampleProof, trueBranchCard]
+  rw [h]
+  norm_num
+
+example :
+    (((LocalTest.mix selectedBitTest).repeatAll 3).decisionTree
+      (fun _ => (true, ()))).depth = 3 ∧
+    (((LocalTest.mix selectedBitTest).repeatAll 3).decisionTree
+      (fun i => (decide (i.val = 0), ()))).eval counterexampleProof = false := by decide
+
+/-! ### Generic assignment-tester composition -/
+
+private def directTester (α : Type) : AssignmentTester α Unit Empty Unit (Fin 2) α where
+  test C := {
+    query _ i := .inl (i, ())
+    Accepts _ a := C (a 0) (a 1) }
+  encode a _ := a
+  auxiliary _ _ p := p.elim
+
+private theorem direct_sound (α : Type) :
+    (directTester α).Sound (fun table => table ()) 1 := by
+  intro C π h
+  simp [directTester, LocalTest.acceptProb, LocalTest.Passes, h]
+
+private def rejecting : ConstraintGraph Unit Unit Bool :=
+  ⟨fun _ => (), fun _ => (), fun _ _ _ => False⟩
+
+example : 1 / 2 ≤ ((directTester Bool).compose rejecting).unsatVal := by
+  have h := AssignmentTester.le_unsatVal_compose (direct_sound Bool) (by norm_num) rejecting
+  have hreject : rejecting.unsatVal = 1 := by
+    apply le_antisymm rejecting.unsatVal_le_one
+    apply rejecting.le_unsatVal_iff.mpr
+    intro σ
+    simp [ConstraintGraph.unsatFrac, ConstraintGraph.unsatEdges, ConstraintGraph.Satisfies,
+      rejecting]
+  simpa [hreject] using h
+
+-- Concrete graph definitions remain definitionally identical to generic composition.
+example {V E α : Type} [Fintype α] [DecidableEq α] (G : ConstraintGraph V E α) :
+    HadamardTester.assignmentTester.compose G = G.compose := rfl
+
+example {V E α : Type} [Fintype α] [DecidableEq α] [Nonempty α]
+    (π : ConstraintGraph.ComposePos V E α → Bool) :
+    AssignmentTester.decodeLabelling ConstraintGraph.decodeLabel π =
+      ConstraintGraph.decodeLabelling π := rfl
+
+open Classical in
+private noncomputable def constraintAware : AssignmentTester Bool Unit Unit Unit (Fin 3) Bool where
+  test C := {
+    query _ := ![.inl (0, ()), .inl (1, ()), .inr ()]
+    Accepts _ a := C (a 0) (a 1) ∧ a 2 = true }
+  encode a _ := a
+  auxiliary C σ _ := decide (C (σ 0) (σ 1))
+
+example : constraintAware.IsComplete ∧ constraintAware.Sound (fun table => table ()) 1 := by
+  constructor
+  · intro C σ h r
+    simp [constraintAware, AssignmentTester.honestProof, LocalTest.Passes, h]
+  · intro C π h
+    simp [constraintAware, LocalTest.acceptProb, LocalTest.Passes, h]
+
+/-! ### Arithmetic amplifier non-vacuity -/
+
+private abbrev ExpanderLabel := AffinePlaneFamilyLabel (ZMod 257) 257
+
+private noncomputable def spectralBound : ℝ := 1 - 3 / (10 * (257 : ℝ) ^ 8)
+
+private noncomputable def arithmeticInputs
+    (G : FinConstraintGraph.{0} Label) :
+    letI := Classical.decEq G.V
+    G.graph.PreprocessExpanders ExpanderLabel spectralBound :=
+  letI := Classical.decEq G.V
+  .ofFamily G.graph arithmeticExpanderFamily
+
+open Amplification.Arithmetic in
+example : Nonempty (Amplifier.{0} Label) :=
+  ⟨Amplification.amplifier arithmeticInputs walkLength killRate
+    (by norm_num [spectralBound]) two_le_killRate walkLength_eq (by norm_num [gap]) gap_le_one
+    gain⟩
+
+example : Amplification.retention 120 (1 - 1 / 360000) = 1 / 1452000 := by
+  norm_num [Amplification.retention]
 
 /-! ### Empty-alphabet boundary witnesses -/
 

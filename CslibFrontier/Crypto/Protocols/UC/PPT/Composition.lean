@@ -174,7 +174,7 @@ private theorem initialWord_poly (d : PPTCertificate D iI iJ) :
 its own imported oracle. Its initializer here recovers the supplied encoded state. -/
 private def wordSimulation (iI : WordInterface I) (iJ : WordInterface J) (iE : WordInterface E)
     (ca : StateCodec A) (cd : StateCodec D) (cap : Call n iE.Channel → ℕ)
-    (x : Call n iE.Channel) : WordOracleComp iI.Channel ((List Bool × List Bool) × List Bool) :=
+    (x : Call n iE.Channel) : FunctionOracleComp iI.Channel ((List Bool × List Bool) × List Bool) :=
   (OracleComp.interpret (OracleComp.sumHandler
       (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
       (wordHandle D iI iJ cd x.param))
@@ -294,7 +294,7 @@ def PPTCertificate.compOfReachable (a : PPTCertificate A iJ iE)
   preserve := preserves
 
 /-- A received reply that fits the prefix is among the outcomes of the isolated
-caller's lowered query. The word oracle can supply that very encoding. -/
+caller's lowered query. The function oracle can supply that very encoding. -/
 theorem WordInterface.mem_support_lowerWith_query (iJ : WordInterface J) (q : ιJ) (r : J q)
     (L : ℕ) (hr : (iJ.reply q r).length ≤ L) :
     r ∈ OracleComp.support (ProbOracleComp.lowerWith iJ L (ProbOracleComp.query q)) := by
@@ -834,7 +834,7 @@ private theorem runFrom_support_of_stepRel {α : Type} (s : m.State) (hrel : rel
   induction prog generalizing s x with
   | pure a =>
     obtain rfl := OracleComp.eq_of_mem_supportWith_pure
-      (show x ∈ OracleComp.support (pure (a, s) : WordOracleComp iI.Channel _) from hx)
+      (show x ∈ OracleComp.support (pure (a, s) : FunctionOracleComp iI.Channel _) from hx)
     exact ⟨by simp [ProbOracleComp.lowerWith, OracleComp.support], hrel⟩
   | liftBind op cont ih =>
     rw [ProbOracleComp.QueriesSatisfy, OracleComp.QueriesSatisfy.liftBind_iff] at hqs

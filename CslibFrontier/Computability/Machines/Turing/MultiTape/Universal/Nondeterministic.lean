@@ -183,7 +183,7 @@ lemma length_eCfg_le_of_toCfg {input : List Symbol} {π : ntm.RunPath input}
     (fun i hi => hV ⟨i, hi⟩ ▸ hcov ⟨i, hi⟩) (fun i hi => ?_) hS
   · rwa [List.length_map] at this
   · rw [hV ⟨i, hi⟩, workTapePos_toCfg eS eY hsc ⟨i, hi⟩]
-    exact (π.natAbs_lt_spaceUsedByTape (by simp [hπ]) (by simp [hπ]) ⟨i, hi⟩).1
+    exact (π.natAbs_lt_spaceUsedByTape ⟨i, hi⟩ (by simp [hπ]) (by simp [hπ])).1
 
 omit [Finite State] [Finite Symbol] in
 lemma getD_workTapes_init (d : Desc) (i : ℕ) : (init d).workTapes.getD i .blank = .blank := by

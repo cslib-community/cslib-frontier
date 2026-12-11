@@ -279,7 +279,7 @@ theorem CNF.exists_replacementDesign_branchParityRowNeutralScope {φ : CNF V}
     {rows : List (Fin φ.length → Bool)} (hW : ∀ r_row ∈ rows, weight r_row ≤ W)
     (e : ↥(univ \ heavyVars univ (univ : Finset (Fin rows.length))
       (fun j => equationScope (φ.parityRowSystem rows j)) b₀) ≃ Fin n')
-    (b : V → Bool) (hn' : 1 ≤ n') (hr : 2 ≤ r) (hR : 1 ≤ R) (hRQ : R < Q) (hτ : 0 ≤ τ)
+    (b : V → Bool) (hr : 2 ≤ r) (hR : 1 ≤ R) (hRQ : R < Q) (hτ : 0 ≤ τ)
     (hI : ∀ a < R - 1, A₀ + a ≤ Q)
     (hbal₁ :
       2 * (b₀ + 1 + max 1 (k * (W * 2 ^ k))) * (r ^ (2 * Q)) ^ 2 ≤
@@ -296,7 +296,7 @@ theorem CNF.exists_replacementDesign_branchParityRowNeutralScope {φ : CNF V}
           (heavyVars univ (univ : Finset (Fin rows.length))
             (fun j => equationScope (φ.parityRowSystem rows j)) b₀)
           e b) Q r A₀ R τ) :=
-  exists_replacementDesign_withNeutralScope _ hn' (le_max_left 1 _) hr hR hRQ hτ hI
+  exists_replacementDesign_withNeutralScope _ (le_max_left 1 _) hr hR hRQ hτ hI
     (CNF.varIncidence_branchParityRowScope_heavyVars_le φ rows b₀ e b)
     (fun j => (CNF.card_branchParityRowScope_le hk hW _ e b j).trans (le_max_right 1 _))
     hbal₁ hbal₂ htail

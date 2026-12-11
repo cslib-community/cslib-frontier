@@ -63,7 +63,8 @@ uniformly random bit string of length `2 ^ n`, so this is Hoeffding's inequality
 theorem card_filter_add_le_card_agree_le (g : BooleanFunction n) {t : ℝ} (ht : 0 ≤ t) :
     (#{f : BooleanFunction n | (2 : ℝ) ^ n / 2 + t ≤ #{x | g x = f x}} : ℝ) ≤
       2 ^ 2 ^ n * exp (-(2 * t ^ 2 / 2 ^ n)) := by
-  have h := BitString.card_filter_le_card_filter_sub_half_le (ι := BitString n) univ false ht
+  have h := BitString.card_filter_le_card_filter_sub_half_le (ι := BitString n)
+    univ univ_nonempty false ht
   let e : BooleanFunction n ≃ BooleanFunction n :=
     { toFun := fun f x => f x ^^ g x
       invFun := fun f x => f x ^^ g x

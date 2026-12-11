@@ -120,12 +120,11 @@ theorem roCommit_corruptBoth_indistinguishableWithin {AdvQ AdvR : Type} {Resourc
     (Within : ℕ → Resource → UCTest 2 CommitmentInput CommitmentOutput AdvQ AdvR → Prop)
     (hC : ∀ κ r test, Within κ r test → test.corrupted = {0, 1}) :
     Game.IndistinguishableWithin (ucGame (roCommitProtocol saltBits outBits) A)
-      (ucGame fcom.toProtocol (compSim (roCommitSim saltBits outBits) A)) Within 0 := by
-  intro κ r test htest
-  change advantage (roCommitProtocol saltBits outBits) fcom.toProtocol A
-    (compSim (roCommitSim saltBits outBits) A) test.corrupted test.env κ test.aux ≤ 0
-  rw [hC κ r test htest, advantage_compSim, advantage, eval_exec_roCommit_corruptBoth,
-    Game.advantage_self]
+      (ucGame fcom.toProtocol (compSim (roCommitSim saltBits outBits) A)) Within 0 :=
+  compSim_indistinguishableWithin_of_transfer (mapRes := fun _ r => r) A
+    (fun κ r test htest => hC κ r test htest)
+    (roCommit_corruptBoth_dummy_indistinguishableWithin saltBits outBits
+      (fun _ _ test => test.corrupted = {0, 1}) (fun _ _ _ h => h))
 
 private def constEnv {n : ℕ} {In Out AdvQ AdvR : Type} (test : UCTest n In Out AdvQ AdvR)
     (κ : ℕ) : Environment n In Out AdvQ AdvR :=
@@ -247,7 +246,7 @@ theorem roCommitHybrid_compose_dummy_indistinguishableWithin {NQ NR : Type} {Res
         roCommitConcreteDummyError saltBits outBits κ (ucAbsorbBound (qZ κ r) (qS_ro κ + 1))) := by
   have h1 := compose_dummy_indistinguishableWithin (roCommitHybrid_isBounded saltBits) h_ro
   have h2 := roCommit_indistinguishableWithin saltBits outBits (hybridSim S_ro)
-    (fun κ => qS_ro κ + 1) (fun κ => hybridSim_isBounded_at (hS_ro κ)) ucWithinCalls
+    (fun κ => qS_ro κ + 1) (fun κ C => hybridSim_isBounded_at (hS_ro κ C)) ucWithinCalls
     (fun _ q => q) (fun _ _ _ h => h)
   exact (h1.trans h2).of_within qZ hW
 
