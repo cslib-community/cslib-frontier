@@ -833,10 +833,10 @@ private theorem packRadix_allTwos (t : ℕ) : packRadix 3 t (fun _ => 2) = 3 ^ t
     have hpos : 1 ≤ 3 ^ t := Nat.one_le_pow t 3 (by decide)
     omega
 
-private theorem decodeRadix_packRadix {base t i : ℕ} (hb : 0 < base) (f : ℕ → ℕ)
+private theorem decodeRadix_packRadix {base t i : ℕ} (f : ℕ → ℕ)
     (hf : ∀ j < t, f j < base) (hi : i < t) :
     decodeRadix base i (packRadix base t f) = f i :=
-  packRadix_field hb f hf hi
+  packRadix_field f hf hi
 
 private theorem flatBlockIdx_lt {σ t uCode vCode hInCode vInCode : ℕ}
     (hu : uCode < σ ^ t) (hv : vCode < σ ^ t) (hh : hInCode < 3 ^ t) (hvi : vInCode < 3 ^ t) :
@@ -2552,7 +2552,7 @@ private theorem encodedBlock_eq_rowDiffs (I : FinAlphabetInstance) {p q : ℕ}
     intro r
     apply Fin.ext
     dsimp only [decodeSym, srcBlockCode]
-    rw [decodeRadix_packRadix I.sigma_pos _ (fun i _ => by
+    rw [decodeRadix_packRadix _ (fun i _ => by
       split_ifs with h
       · exact (I.src[p * t + i]'h).isLt
       · exact I.sigma_pos) r.isLt, dite_eq_left (by dsimp only [t] at hpi ⊢; omega)]
@@ -2561,7 +2561,7 @@ private theorem encodedBlock_eq_rowDiffs (I : FinAlphabetInstance) {p q : ℕ}
     intro c
     apply Fin.ext
     dsimp only [decodeSym, tgtBlockCode]
-    rw [decodeRadix_packRadix I.sigma_pos _ (fun i _ => by
+    rw [decodeRadix_packRadix _ (fun i _ => by
       split_ifs with h
       · exact (I.tgt[q * t + i]'h).isLt
       · exact I.sigma_pos) c.isLt,
@@ -2574,7 +2574,7 @@ private theorem encodedBlock_eq_rowDiffs (I : FinAlphabetInstance) {p q : ℕ}
       horizDiff I.src yPad (p * t) (q * t + c.val) := by
     intro c
     dsimp only [decodeDiff]
-    rw [decodeRadix_packRadix (by decide) _ (fun k hk => by
+    rw [decodeRadix_packRadix _ (fun k hk => by
       rw [ite_eq_left hk]; have := horizDiff_le_two I.src yPad (p * t) (q * t + k); omega) c.isLt,
       ite_eq_left c.isLt]
   have hvi : ∀ r : Fin t, decodeDiff (packRadix 3 t fun k =>
@@ -2582,7 +2582,7 @@ private theorem encodedBlock_eq_rowDiffs (I : FinAlphabetInstance) {p q : ℕ}
       vertDiff I.src yPad (p * t + r.val) (q * t) := by
     intro r
     dsimp only [decodeDiff]
-    rw [decodeRadix_packRadix (by decide) _ (fun k hk => by
+    rw [decodeRadix_packRadix _ (fun k hk => by
       rw [ite_eq_left hk]; have := vertDiff_le_two I.src yPad (p * t + k) (q * t); omega) r.isLt,
       ite_eq_left r.isLt]
   obtain ⟨hH, hV⟩ := blockTransition_eq_diffs (x := I.src) (y := yPad) hpi hqj _ _ hu hv _ _ hh hvi
@@ -2947,7 +2947,7 @@ private theorem exec_unpackHCode {w : ℕ} (I : FinAlphabetInstance) (hw : I.Fit
       have hdigit : hCode q / 3 ^ k % 3 = horizDiff I.src yPad (P * t) (q * t + k) := by
         change decodeRadix 3 k (hCode q) = _
         dsimp only [hCode]
-        rw [decodeRadix_packRadix (by decide) _ (fun c hc => by
+        rw [decodeRadix_packRadix _ (fun c hc => by
           rw [ite_eq_left hc]
           have := horizDiff_le_two I.src yPad (P * t) (q * t + c)
           omega) hk, ite_eq_left hk]

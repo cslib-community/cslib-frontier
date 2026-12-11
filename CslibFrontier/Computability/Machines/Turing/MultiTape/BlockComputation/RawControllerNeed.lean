@@ -35,11 +35,10 @@ theorem need_ofCfg_call {p d r : ℕ} [Fact p.Prime]
     (S : Cslib.TreeEval.Ary.State (ZMod p) d r) (stack : List (Iter.Frame (ZMod p) d))
     (c : ZMod p) (target : Fin (d + 1)) :
     RawController.need p d r (RawController.ofCfg ⟨S, stack, .call c target⟩) =
-      some (0, (Iter.path stack).map Fin.val, [], 0) := by
+      some ⟨0, (Iter.path stack).map Fin.val, [], 0⟩ := by
   have hv := RawController.validBank_ofRegs (Fact.out : p.Prime).two_le S
   simp only [RawController.need, RawController.ofCfg, hv, ↓reduceIte,
-    RawController.needCore, RawController.State.stack, RawController.ofMode,
-    RawController.path_ofFrame]
+    RawController.needCore, RawController.ofMode, RawController.path_ofFrame]
 
 /-- In `.ret` mode on a non-undo frame whose last child has finished, `RawController.need` emits
 a tag-`1` gate request for the cyclic child-register point. -/
@@ -48,12 +47,11 @@ theorem need_ofCfg_ret {p d r : ℕ} [Fact p.Prime]
     (stack : List (Iter.Frame (ZMod p) d))
     (hu : fr.undo = false) (hc : ¬fr.child.val + 1 < d) :
     RawController.need p d r (RawController.ofCfg ⟨S, fr :: stack, .ret⟩) =
-      some (1, (Iter.path stack).map Fin.val,
-        RawController.point d r fr.target.val (RawController.ofRegs S), 0) := by
+      some ⟨1, (Iter.path stack).map Fin.val,
+        RawController.point d r fr.target.val (RawController.ofRegs S), 0⟩ := by
   have hv := RawController.validBank_ofRegs (Fact.out : p.Prime).two_le S
   simp only [RawController.need, RawController.ofCfg, hv, ↓reduceIte,
-    RawController.needCore, RawController.State.bank, RawController.Frame.undo,
-    RawController.Frame.target, RawController.ofMode, List.map_cons, RawController.ofFrame,
+    RawController.needCore, RawController.ofMode, List.map_cons, RawController.ofFrame,
     hu, hc, decide_false, Bool.false_or, Bool.false_eq_true, RawController.path_ofFrame]
 
 end Turing.MultiTapePTM.BlockComputation

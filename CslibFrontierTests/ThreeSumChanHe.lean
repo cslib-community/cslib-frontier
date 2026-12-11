@@ -28,6 +28,11 @@ example : firstP candidates 1 {0, 2} {0, 2} {0, 2} = 3 := by decide
 example : secondP candidates 1 {0, 2} {0, 2} {0, 2} 3 = 2 := by decide
 example : modulus candidates 1 {0, 2} {0, 2} {0, 2} = 6 := by decide
 example : firstP ∅ 1 {0} {0} {0} = 1 := by decide
+example : 1 ≤ modulus ∅ 0 {0, 2} {0, 2} {0, 2} ∧ modulus ∅ 0 {0, 2} {0, 2} {0, 2} ≤ 1 ^ 2 :=
+  modulus_bounds_of_candidates le_rfl (by simp) (by simp) 0 {0, 2} {0, 2} {0, 2}
+example : 1 ≤ modulus candidates 1 {0, 2} {0, 2} {0, 2} ∧
+    modulus candidates 1 {0, 2} {0, 2} {0, 2} ≤ 17 ^ 2 :=
+  modulus_bounds (by decide : candidates.Nonempty) (by decide) (by decide) 1 {0, 2} {0, 2} {0, 2}
 
 -- A real instance of the simultaneous-prime theorem, with all hypotheses discharged.
 example : ∀ S ∈ ([{-3, 1, 2}, {0}, {-2}] : List (Finset ℤ)),

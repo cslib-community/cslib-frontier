@@ -14,12 +14,9 @@ public import CslibFrontier.Foundations.BooleanAnalysis.BucketWeight
 import CslibFrontier.Foundations.BooleanAnalysis.SpectralConcentration
 import CslibFrontier.Computability.DecisionTree.SpectralNorm
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
-import CslibFrontier.Probability.Concentration
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Positivity
@@ -568,17 +565,17 @@ private theorem abs_signVal_mul_chi_mul_le_one (a b : Bool) (S : Finset ι) (x y
   norm_num
 
 /-- **Estimating a bucket weight**, the sample bound in the proof of
-[O'Donnell, Proposition 3.40][ODonnell2014]: from `m` samples of three independent uniform points,
-the empirical bucket weight of `f` on `S` with respect to `J` is off from the bucket weight of
-`f` read as signs, O'Donnell's `W^{S | J̄}[f]` when `S ⊆ J` and `0` otherwise, by at least `γ`
+[O'Donnell, Proposition 3.40][ODonnell2014]: from `m > 0` samples of three independent uniform
+points, the empirical bucket weight of `f` on `S` with respect to `J` is off from the bucket weight
+of `f` read as signs, O'Donnell's `W^{S | J̄}[f]` when `S ⊆ J` and `0` otherwise, by at least `γ`
 with probability at most `2 exp (-m γ² / 2)`, by Hoeffding's inequality. The estimate reads `f`
 at the two points `(x, z)` and `(y, z)` of each sample. -/
-theorem uniform_abs_bucketEstimate_sub_ge_le (f : (ι → Bool) → Bool) (J S : Finset ι)
-    {γ : ℝ} (hγ : 0 ≤ γ) :
+theorem uniform_abs_bucketEstimate_sub_ge_le (hm : 0 < m) (f : (ι → Bool) → Bool)
+    (J S : Finset ι) {γ : ℝ} (hγ : 0 ≤ γ) :
     (PMF.uniformOfFintype (Fin m → (ι → Bool) × (ι → Bool) × (ι → Bool))).toOuterMeasure
       {ω | γ ≤ |bucketEstimate f ω J S - bucketWeight (fun x => signVal (f x)) J S|} ≤
         ENNReal.ofReal (2 * Real.exp (-(m * γ ^ 2) / 2)) := by
-  have h := PMF.uniform_abs_sum_div_sub_expect_ge_le (m := m)
+  have h := PMF.uniform_abs_sum_div_sub_expect_ge_le (m := m) hm
     (fun ((x, y, z) : (ι → Bool) × (ι → Bool) × (ι → Bool)) =>
       signVal (f (J.piecewise x z)) * chi ℝ S x * (signVal (f (J.piecewise y z)) * chi ℝ S y))
     (fun (x, y, z) => abs_signVal_mul_chi_mul_le_one _ _ S _ _) hγ
@@ -598,15 +595,21 @@ theorem uniform_abs_bucketEstimate_sub_ge_le_of_log (f : (ι → Bool) → Bool)
     (PMF.uniformOfFintype (Fin m → (ι → Bool) × (ι → Bool) × (ι → Bool))).toOuterMeasure
       {ω | γ ≤ |bucketEstimate f ω J S - bucketWeight (fun x => signVal (f x)) J S|} ≤
         ENNReal.ofReal δ := by
-  refine (uniform_abs_bucketEstimate_sub_ge_le f J S hγ.le).trans (ENNReal.ofReal_le_ofReal ?_)
+  rcases le_or_gt 1 δ with hδ1 | hδ1
+  · exact (PMF.toOuterMeasure_le_one _ _).trans (by simpa using ENNReal.ofReal_le_ofReal hδ1)
+  have hm_pos : 0 < m := by
+    have hlog : 0 < Real.log (2 / δ) := Real.log_pos ((one_lt_div hδ).mpr (by linarith))
+    exact Nat.cast_pos.mp (lt_of_lt_of_le (by positivity) hm)
+  refine (uniform_abs_bucketEstimate_sub_ge_le hm_pos f J S hγ.le).trans
+    (ENNReal.ofReal_le_ofReal ?_)
   rw [show -(m * γ ^ 2) / 2 = -(γ ^ 2 / 2 * m) by ring]
   exact Real.mul_exp_neg_le_of_log le_rfl two_pos (by positivity) hδ
     (hm.trans_eq' (by ring))
 
-/-- **The samples are accurate with high probability**: `m` samples fail to be accurate at
+/-- **The samples are accurate with high probability**: `m > 0` samples fail to be accurate at
 precision `θ² / 4` with probability at most `2 (n + 2) 2 ^ n exp (-m θ⁴ / 32)` for `n`
 coordinates. -/
-theorem uniform_not_accurate_le (f : (ι → Bool) → Bool) (θ : ℝ) (m : ℕ) :
+theorem uniform_not_accurate_le (f : (ι → Bool) → Bool) (θ : ℝ) (m : ℕ) (hm : 0 < m) :
     (PMF.uniformOfFintype (Fin m → (ι → Bool) × (ι → Bool) × (ι → Bool))).toOuterMeasure
       {ω | ¬ KMAccurate f (θ ^ 2 / 4) ω} ≤
       ENNReal.ofReal (2 * (Fintype.card ι + 2) * 2 ^ Fintype.card ι *
@@ -622,11 +625,11 @@ theorem uniform_not_accurate_le (f : (ι → Bool) → Bool) (θ : ℝ) (m : ℕ
   have hbucket (J S : Finset ι) :
       (P.toOuterMeasure {ω | θ ^ 2 / 4 ≤ |bucketEstimate f ω J S - bucketWeight F J S|}).toReal ≤
         c := by
-    ennreal_to_real using hexp ▸ uniform_abs_bucketEstimate_sub_ge_le (m := m) f J S hγ
+    ennreal_to_real using hexp ▸ uniform_abs_bucketEstimate_sub_ge_le (m := m) hm f J S hγ
   -- one sample coefficient
   have hcoeff (S : Finset ι) :
       (P.toOuterMeasure {ω | θ ^ 2 / 4 ≤ |sampleCoeff f ω S - fourierCoeff F S|}).toReal ≤ c := by
-    have h := PMF.uniform_abs_sum_div_sub_expect_ge_le (m := m)
+    have h := PMF.uniform_abs_sum_div_sub_expect_ge_le (m := m) hm
       (fun p : (ι → Bool) × (ι → Bool) × (ι → Bool) => F p.1 * chi ℝ S p.1)
       (fun p => by rw [abs_mul, abs_signVal, abs_chi, one_mul]) hγ
     have hmean : 𝔼 p : (ι → Bool) × (ι → Bool) × (ι → Bool), F p.1 * chi ℝ S p.1 =
@@ -673,7 +676,15 @@ theorem uniform_not_accurate_le_of_log (f : (ι → Bool) → Bool) {θ δ : ℝ
     (hm : 32 / θ ^ 4 * Real.log (2 * (Fintype.card ι + 2) * 2 ^ Fintype.card ι / δ) ≤ m) :
     (PMF.uniformOfFintype (Fin m → (ι → Bool) × (ι → Bool) × (ι → Bool))).toOuterMeasure
       {ω | ¬ KMAccurate f (θ ^ 2 / 4) ω} ≤ ENNReal.ofReal δ := by
-  refine (uniform_not_accurate_le f θ m).trans (ENNReal.ofReal_le_ofReal ?_)
+  rcases le_or_gt 1 δ with hδ1 | hδ1
+  · exact (PMF.toOuterMeasure_le_one _ _).trans (by simpa using ENNReal.ofReal_le_ofReal hδ1)
+  have hm_pos : 0 < m := by
+    have hpow : (1 : ℝ) ≤ 2 ^ Fintype.card ι := one_le_pow₀ (by norm_num)
+    have hlog : 0 < Real.log (2 * (Fintype.card ι + 2) * 2 ^ Fintype.card ι / δ) :=
+      Real.log_pos ((one_lt_div hδ).mpr
+        (by nlinarith [Nat.cast_nonneg (α := ℝ) (Fintype.card ι)]))
+    exact Nat.cast_pos.mp (lt_of_lt_of_le (by positivity) hm)
+  refine (uniform_not_accurate_le f θ m hm_pos).trans (ENNReal.ofReal_le_ofReal ?_)
   rw [show -(m * θ ^ 4) / 32 = -(θ ^ 4 / 32 * m) by ring]
   exact Real.mul_exp_neg_le_of_log le_rfl (by positivity) (by positivity) hδ
     (hm.trans_eq' (by ring))
