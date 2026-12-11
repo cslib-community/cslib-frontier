@@ -104,10 +104,10 @@ private def admitsRead (answer : Bool ⊕ OrdinalStack.Reply capacity) : Bool :=
   answer.elim id (fun _ => false)
 
 private def inverseBody (e : NumExpr RowOutputInput) (m walk capacity N K : ℕ)
-    (c : RowAccessClass) (θ : ℝ) (b precision : ℕ) :
+    (c : RowAccessClass) (θ : ℝ) (b precision : ℕ) (node : Option e.ScheduledNode) :
     Proc (encScoreInput K) (encInverseScoreRequest e capacity) (encInverseScoreAnswer capacity)
       ScoreTerminalTour.encProbeReply :=
-  let k := scoreProc e m walk capacity N K c θ b precision
+  let k := scoreProc e m walk capacity N K c θ b precision node
   let call := k.mapAsk (Sum.inr ∘ Prod.snd) (budget_sumInr (snd _ _))
   let reply := call.mapAns scoreAnswer
     (sumElim (budget_const (Sum.inl false : OrdinalStack.Reply capacity)) (budget_id (.refl _)))
@@ -120,10 +120,10 @@ private def emptyScoreInput (K : ℕ) : (KeptVisitInput × SourceTour.Node K) ×
 or rejected guard gives a negative reply. The score reader carries its own local frame
 and uses the shared evaluator for row and arithmetic calls. -/
 def inverseScoreProc (e : NumExpr RowOutputInput) (m walk capacity N K : ℕ) (c : RowAccessClass)
-    (θ : ℝ) (b precision : ℕ) :
+    (θ : ℝ) (b precision : ℕ) (node : Option e.ScheduledNode := none) :
     Proc (encOption (encScoreInput K)) (encInverseScoreRequest e capacity)
       (encInverseScoreAnswer capacity) ScoreTerminalTour.encProbeReply :=
-  let k := inverseBody e m walk capacity N K c θ b precision
+  let k := inverseBody e m walk capacity N K c θ b precision node
   let guarded := k.askGuard (.inl ()) (.inl false) admitsRead
     (sumElim (budget_id (.refl _)) (budget_const false))
   let hp := budget_id (enc := encOption (encScoreInput K)) (.refl _)
@@ -142,12 +142,13 @@ theorem inverseScoreProc_runsTo {S : Type} (e : NumExpr RowOutputInput) (m walk 
       (Bool ⊕ OrdinalStack.Reply capacity) × (ℕ × S))
     (hguard : input.isSome → oracle (.inl ()) s = (.inl (decide (s.1 = 0)), s))
     (read : ((KeptVisitInput × SourceTour.Node K) × ℕ) → Dig)
+    (node : Option e.ScheduledNode := none)
     (hread : ∀ params, input = some params → s.1 = 0 →
-      let k := scoreProc e m walk capacity N K c θ b precision
+      let k := scoreProc e m walk capacity N K c θ b precision node
       let scoreOracle := fun req live =>
         (oracle (.inr req) live).map (Sum.elim (fun _ => .inl false) id) id
       k.raw.RunsTo params scoreOracle (k.start params, none) s (read params, s)) :
-    let k := inverseScoreProc e m walk capacity N K c θ b precision
+    let k := inverseScoreProc e m walk capacity N K c θ b precision node
     k.raw.RunsTo input oracle (k.start input, none) s
       (if s.1 = 0 then input.elim (.inl false) (fun p => .inr (read p)) else .inl false, s) := by
   intro k
@@ -155,15 +156,16 @@ theorem inverseScoreProc_runsTo {S : Type} (e : NumExpr RowOutputInput) (m walk 
   suffices he : (k.script input).run oracle s =
       (if s.1 = 0 then input.elim (.inl false) (fun p => .inr (read p)) else .inl false, s) by
     rwa [he] at h
-  change ((inverseScoreProc e m walk capacity N K c θ b precision).script input).run oracle s = _
+  change ((inverseScoreProc e m walk capacity N K c θ b precision node).script input).run
+    oracle s = _
   rw [inverseScoreProc, Proc.run_guard]
   cases input with
   | none => by_cases hw : s.1 = 0 <;> simp [hw]
   | some params =>
     rw [show (some params).isSome = true from rfl, ite_eq_left rfl, Proc.script_comap]
-    change ((Proc.askGuard (inverseBody e m walk capacity N K c θ b precision) _ _ _ _).script
+    change ((Proc.askGuard (inverseBody e m walk capacity N K c θ b precision node) _ _ _ _).script
       params).run oracle s = _
-    rw [Proc.askGuard_script (inverseBody e m walk capacity N K c θ b precision)
+    rw [Proc.askGuard_script (inverseBody e m walk capacity N K c θ b precision node)
       (.inl ()) (.inl false) admitsRead
       (sumElim (budget_id (.refl _)) (budget_const false)) params, Script.run_ask, hguard rfl]
     by_cases hw : s.1 = 0
@@ -173,7 +175,7 @@ theorem inverseScoreProc_runsTo {S : Type} (e : NumExpr RowOutputInput) (m walk 
       let mapped := fun req live => (oracle req live).map scoreAnswer id
       rw [Proc.run_mapAns _ _ (oracle := mapped) (fun _ _ => rfl)]
       rw [Script.run_ret]
-      let base := scoreProc e m walk capacity N K c θ b precision
+      let base := scoreProc e m walk capacity N K c θ b precision node
       change Prod.map Sum.inr id (((base.script params).mapAsk Sum.inr).run mapped s) = _
       rw [Proc.run_mapAsk Sum.inr _ (oracle := scoreOracle) (fun _ _ => rfl),
         (base.runsTo_raw params scoreOracle s).unique (hread params rfl hw)]
@@ -221,7 +223,7 @@ theorem inverseProbe_runsTo_with_score {S φ β : Type}
       rw [hselect]
       have h := inverseScoreProc_runsTo e m walk capacity N K kind θ b precision
         (some ((q, a), t + 4 - j)) s oracle (fun _ => hguard)
-        (fun ⟨(_, source), place⟩ => read source s.2 place)
+        (fun ⟨(_, source), place⟩ => read source s.2 place) none
         (fun params he valid => by
           obtain rfl := Option.some.inj he
           exact hread a (t + 4 - j) valid)
@@ -231,9 +233,9 @@ theorem inverseProbe_runsTo_with_score {S φ β : Type}
 /-- A guarded digit read saves an empty guard frame. A recursive call carries the
 retained-score frame and its original request, each with a dispatch tag. -/
 theorem inverseScoreProc_saves (e : NumExpr RowOutputInput) (m walk capacity N K : ℕ)
-    (c : RowAccessClass) (θ : ℝ) (b precision : ℕ) :
-    let k := inverseScoreProc e m walk capacity N K c θ b precision
-    let body := scoreProc e m walk capacity N K c θ b precision
+    (c : RowAccessClass) (θ : ℝ) (b precision : ℕ) (node : Option e.ScheduledNode := none) :
+    let k := inverseScoreProc e m walk capacity N K c θ b precision node
+    let body := scoreProc e m walk capacity N K c θ b precision node
     ∀ {input : Option ((KeptVisitInput × SourceTour.Node K) × ℕ)} {z : k.Z}
       {req : Unit ⊕ Request e capacity}, k.Saves input z req →
       ∃ params, input = some params ∧
@@ -246,7 +248,7 @@ theorem inverseScoreProc_saves (e : NumExpr RowOutputInput) (m walk capacity N K
   | none => exact False.elim hs
   | some params =>
     refine ⟨params, rfl, ?_⟩
-    rcases Proc.askGuard_saves (inverseBody e m walk capacity N K c θ b precision)
+    rcases Proc.askGuard_saves (inverseBody e m walk capacity N K c θ b precision node)
         (.inl ()) (.inl false) admitsRead
         (sumElim (budget_id (.refl _)) (budget_const false))
         (p := params) (q := req) hs with h | ⟨frame, hf, hlen⟩

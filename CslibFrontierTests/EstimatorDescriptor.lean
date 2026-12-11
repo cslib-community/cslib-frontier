@@ -390,7 +390,7 @@ example :
     let k := RowOutputStack.singlePortOutputProc expr 3
     let digits (r : RowOutputStack.Request expr 3) (s : ℕ) :=
       match r with
-      | .inr (.inl q) => if q.ordinal = 1 ∧ q.place = 40 then (toDig 1, s)
+      | .inr (.inl ⟨none, q⟩) => if q.ordinal = 1 ∧ q.place = 40 then (toDig 1, s)
         else (zeroDig, s + 1)
       | _ => (zeroDig, s + 1)
     let target := (picked.scope 3).foldr (fun q c => c.step p 3 2 q) root
@@ -504,7 +504,7 @@ example :
       outgoing { D with kind := .product } = some (.inl ()) ∧
       fallback.2 = 6 ∧ ordinary.2 = 6 ∧ unowned.2 = 5 ∧
       replay [(q, none), caller D] = some 7 ∧ replay [(q, none)] = none ∧
-      projected.head?.map Prod.fst = some (.inr (.inl ⟨1, 7⟩)) := by
+      projected.head?.map Prod.fst = some (.inr (.inl ⟨none, ⟨1, 7⟩⟩)) := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl⟩ <;> decide
 
 open ForwardTerminal ForwardTerminal.ContributionStack in

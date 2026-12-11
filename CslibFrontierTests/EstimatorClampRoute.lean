@@ -10,6 +10,7 @@ import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Forward
 import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RowOutputProc
 import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ScoreStack
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ScoredTallyStack
+import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.TaskOutputDigits
 import all CslibFrontier.Computability.StreamArithmetic.NumProc
 import all CslibFrontier.Computability.StreamArithmetic.ScoreTerminalTour
 import all CslibFrontier.Computability.StreamArithmetic.ScoreWordTour
@@ -79,6 +80,22 @@ example :
       RowOutputStack.step entered row = entered := by
   exact ⟨RowOutputStack.step_entry _ _ (by rfl), rfl⟩
 
+open Cslib.StreamArithmetic Cslib.StreamArithmetic.NumExpr in
+-- A detector can enter the unit-score factor directly. An ordinary value read of
+-- the same ordinal still enters the scaled expression.
+example :
+    let task : RowTaskData 3 := ⟨⟨0, 1, 0, 0, 0, [], []⟩, 0, .score 2, false⟩
+    let expr := task.outputExpr 8 4 2 3
+    let score : expr.ScheduledNode := task.unitScoreNode 8 4 2 3 2 rfl
+    let cap := 95 + expr.height * gapBound expr
+    let initial : RowOutputRegisters expr := ⟨⟨cap, none, 0, 0⟩, 0⟩
+    let selected : RowOutputStack.Request expr 3 :=
+      RowOutputStack.scoreRequest 95 (.inr 17) (some score)
+    let ordinary : RowOutputStack.Request expr 3 := RowOutputStack.scoreRequest 95 (.inr 17)
+    RowOutputStack.step initial selected = ⟨⟨cap, some score, 95, 0⟩, 17⟩ ∧
+      RowOutputStack.step initial ordinary = ⟨ScheduleContext.root expr cap 95, 17⟩ := by
+  exact ⟨RowOutputStack.step_entry _ _ (by rfl), RowOutputStack.step_entry _ _ (by rfl)⟩
+
 open Cslib.StreamArithmetic Turing.MultiTapeTM RowOutputStack in
 -- A pending inverse read at relative offset four selects digit 95. Direct entry with
 -- a nonzero word rejects even when a score call could mutate both live registers.
@@ -110,7 +127,7 @@ example :
       (ScoreTerminalTour.digitOffset_of_inverseProbeOffset 95 hoff)
   · simpa only [Nat.one_ne_zero, ↓reduceIte] using inverseScoreProc_runsTo expr
       3 0 3 1 3 .auxiliary 1 8 10 input (1, false) oracle (fun _ => rfl)
-      (fun _ => zeroDig) (fun _ _ h => (Nat.one_ne_zero h).elim)
+      (fun _ => zeroDig) none (fun _ _ h => (Nat.one_ne_zero h).elim)
 
 section ScoreStackChecks
 

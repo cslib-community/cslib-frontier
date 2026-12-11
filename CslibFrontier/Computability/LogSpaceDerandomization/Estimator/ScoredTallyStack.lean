@@ -758,7 +758,7 @@ theorem scoredSystem_selected_digit_calls
     fun r live => r.elim (fun _ => (.inl (decide (live.1 = 0)), live))
       (fun r => (readRow r live).map Sum.inr id)
   have hrun := RowOutputStack.inverseScoreProc_runsTo e m walk capacity N K classify θ b
-    precision input s model (fun _ => rfl) (fun p => read p.1.2 s.2 p.2)
+    precision input s model (fun _ => rfl) (fun p => read p.1.2 s.2 p.2) none
     (fun p he _ => by
       obtain rfl : p = ((query, origin), j) := Option.some.inj (he.symm.trans hinput)
       exact hscore)
@@ -782,7 +782,7 @@ theorem scoredSystem_selected_digit_calls
     model rfl hstate hentry hguard hW hrun'
   · intro frame source hs
     obtain ⟨p, hp, hsave | ⟨r, z, hr, hsave, he⟩⟩ :=
-      RowOutputStack.inverseScoreProc_saves e m walk capacity N K classify θ b precision hs
+      RowOutputStack.inverseScoreProc_saves e m walk capacity N K classify θ b precision none hs
     · obtain ⟨rfl, hlen⟩ := hsave
       rw [hlen]
       exact hguardFuel
@@ -796,7 +796,7 @@ theorem scoredSystem_selected_digit_calls
       (replayPlace_space (K := K) place hplace) digitWaiting a (.inr (.inr r)) hs
     obtain rfl : source = .inr r := (Sum.inr.inj hr).symm
     obtain ⟨p, hp, hsave | ⟨r', frame', hr', hsave, _⟩⟩ :=
-      RowOutputStack.inverseScoreProc_saves e m walk capacity N K classify θ b precision hsave
+      RowOutputStack.inverseScoreProc_saves e m walk capacity N K classify θ b precision none hsave
     · obtain ⟨hn, _⟩ := hsave
       cases hn
     have he : r' = r := (Sum.inr.inj hr').symm

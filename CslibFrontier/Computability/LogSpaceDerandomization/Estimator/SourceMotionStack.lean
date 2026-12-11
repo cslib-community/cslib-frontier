@@ -17535,7 +17535,7 @@ theorem scoredTerminal_selected_digit_calls :
     fun r state => r.elim (fun _ => (.inl (decide (state.1 = 0)), state))
       (fun r => (readRow r state).map Sum.inr id)
   have run := RowOutputStack.inverseScoreProc_runsTo (S := ℕ × C) e m p.walk capacity N K
-    classify θ b precision input (0, live) model (fun _ => rfl) (fun _ => digit)
+    classify θ b precision input (0, live) model (fun _ => rfl) (fun _ => digit) none
     (fun selected h _ => by
       obtain rfl : selected = scoreInput := Option.some.inj (h.symm.trans hinput)
       exact hscore)
@@ -17581,7 +17581,7 @@ theorem scoredTerminal_selected_digit_calls :
   · intro z r hs
     obtain ⟨source, localSave, charged⟩ := digitSave z r hs
     obtain ⟨selected, hs', hguard | ⟨req, frame, rfl, hsrc, hlen⟩⟩ :=
-      RowOutputStack.inverseScoreProc_saves e m p.walk capacity N K classify θ b precision
+      RowOutputStack.inverseScoreProc_saves e m p.walk capacity N K classify θ b precision none
         localSave
     · obtain ⟨rfl, hlen⟩ := hguard
       rw [hlen, Nat.add_zero] at charged
@@ -17601,7 +17601,7 @@ theorem scoredTerminal_selected_digit_calls :
   · intro z r hs
     obtain ⟨source, localSave, _⟩ := digitSave z (.inr r) hs
     obtain ⟨selected, hs', noRow | ⟨req, frame, eq, hsrc, _⟩⟩ :=
-      RowOutputStack.inverseScoreProc_saves e m p.walk capacity N K classify θ b precision
+      RowOutputStack.inverseScoreProc_saves e m p.walk capacity N K classify θ b precision none
         localSave
     · cases noRow.1
     have same : req = r := (Sum.inr.inj eq).symm

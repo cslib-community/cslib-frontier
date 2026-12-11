@@ -48,13 +48,34 @@ structure Entry where
 enc_structure encEntry : Entry where
   ordinal : encNat, place : encNat
 
-/-- Run a shared estimator call, start the row output, or resume a numeric operand. -/
+/-- A numeric entry with a possible override of the main expression. -/
+structure NumericEntry (e : NumExpr RowOutputInput) where
+  /-- The node to start at, or none to start the main expression. -/
+  node : Option e.ScheduledNode
+  /-- The retained ordinal and requested digit place. -/
+  position : Entry
+
+/-- Frame the optional finite node before the retained ordinal and digit place. -/
+enc_structure encNumericEntry (e : NumExpr RowOutputInput) : NumericEntry e where
+  node : (encOption (encFinite e.ScheduledNode)), position : encEntry
+
+/-- Run a shared estimator call, start a numeric node, or resume a numeric operand. -/
 abbrev Request (e : NumExpr RowOutputInput) (K : ℕ) :=
-  OrdinalStack.Request K ⊕ (Entry ⊕ Option e.OperandCall)
+  OrdinalStack.Request K ⊕ (NumericEntry e ⊕ Option e.OperandCall)
 
 /-- Tag the shared request separately from the root and numeric requests. -/
 abbrev encRequest (e : NumExpr RowOutputInput) (K : ℕ) : Request e K ↪ List Bool :=
-  encSum (OrdinalStack.encRequest K) (encSum encEntry (encScheduledRequest e))
+  encSum (OrdinalStack.encRequest K) (encSum (encNumericEntry e) (encScheduledRequest e))
+
+/-- The selected numeric node, defaulting to the main expression. -/
+@[expose] def entryNode (entry : NumericEntry e) : e.ScheduledNode :=
+  entry.node.getD ⟨.main e, e.main_mem_nodes⟩
+
+private theorem entryNode_space (e : NumExpr RowOutputInput) :
+    ComputableInSpace (entryNode (e := e)) (encNumericEntry e) (encFinite e.ScheduledNode)
+      fun x => (encNumericEntry e x).length :=
+  budget_optionGetD (⟨.main e, e.main_mem_nodes⟩ : e.ScheduledNode)
+    (encNumericEntry_node_budget e (budget_id (.refl _)))
 
 /-- Start the row-output expression at the selected child port and the requested
 place. The surrounding evaluator replays `SinglePortOperand.scope` for this call. -/
@@ -67,15 +88,17 @@ noncomputable def singlePortOutputProc (e : NumExpr RowOutputInput) (K : ℕ) :
     (encSinglePortOperand_place_budget child)
   (singlePortDigitProc.comap Option.isSome (budget_optionIsSome selected)).mapAsk (fun x =>
     let q := x.1.getD ⟨0, 0, 0⟩
-    .inr (.inl ⟨q.ordinal, q.place⟩))
-    (budget_sumInr (budget_sumInl (budget_comp_linear entry (fst enc encUnit))))
+    .inr (.inl ⟨none, ⟨q.ordinal, q.place⟩⟩))
+    (budget_sumInr (budget_sumInl (encNumericEntry_mk_budget e (budget_const none)
+      (budget_comp_linear entry (fst enc encUnit)))))
 
 /-- The selected numeric request returns the caller's digit and restores its registers
 when the child output has that restoring behavior. An absent route returns zero. -/
 theorem singlePortOutputProc_runsTo {S : Type} (e : NumExpr RowOutputInput) (K : ℕ)
     (selected : Option SinglePortOperand) (oracle : Request e K → S → Dig × S)
     (s : S) (digits : SinglePortOperand → Dig)
-    (read : ∀ q, selected = some q → oracle (.inr (.inl ⟨q.ordinal, q.place⟩)) s = (digits q, s)) :
+    (read : ∀ q, selected = some q →
+      oracle (.inr (.inl ⟨none, ⟨q.ordinal, q.place⟩⟩)) s = (digits q, s)) :
     let k := singlePortOutputProc e K
     k.raw.RunsTo selected oracle (k.start selected, none) s
       (selected.elim zeroDig digits, s) := by
@@ -85,8 +108,9 @@ theorem singlePortOutputProc_runsTo {S : Type} (e : NumExpr RowOutputInput) (K :
   suffices value : (k.script selected).run oracle s = (selected.elim zeroDig digits, s) by
     rwa [value] at run
   change ((singlePortDigitProc.script selected.isSome).mapAsk
-    (fun _ => (.inr (.inl ⟨q.ordinal, q.place⟩) : Request e K))).run oracle s = _
-  rw [Proc.run_mapAsk _ _ (oracle := fun _ => oracle (.inr (.inl ⟨q.ordinal, q.place⟩)))
+    (fun _ => (.inr (.inl ⟨none, ⟨q.ordinal, q.place⟩⟩) : Request e K))).run oracle s = _
+  rw [Proc.run_mapAsk _ _
+    (oracle := fun _ => oracle (.inr (.inl ⟨none, ⟨q.ordinal, q.place⟩⟩)))
     (fun _ _ => rfl)]
   cases selected with
   | none => exact run_singlePortDigitProc false _ s zeroDig (by simp)
@@ -97,37 +121,41 @@ registers, and the numeric request contains only the ordinal and digit place. -/
 theorem singlePortOutputProc_saves (e : NumExpr RowOutputInput) (K : ℕ)
     {selected : Option SinglePortOperand} {z : (singlePortOutputProc e K).Z}
     {req : Request e K} (h : (singlePortOutputProc e K).Saves selected z req) :
-    ∃ q, selected = some q ∧ req = .inr (.inl ⟨q.ordinal, q.place⟩) ∧
+    ∃ q, selected = some q ∧ req = .inr (.inl ⟨none, ⟨q.ordinal, q.place⟩⟩) ∧
       ((singlePortOutputProc e K).enc z).length = 0 := by
   let q := selected.getD ⟨0, 0, 0⟩
   change ∃ r : Unit, singlePortDigitProc.Saves selected.isSome z r ∧
-    req = .inr (.inl ⟨q.ordinal, q.place⟩) at h
+    req = .inr (.inl ⟨none, ⟨q.ordinal, q.place⟩⟩) at h
   obtain ⟨r, hs, rfl⟩ := h
   obtain ⟨present, empty⟩ := singlePortDigitProc_saves hs
   obtain ⟨q', hq⟩ := Option.isSome_iff_exists.mp present
   subst selected
   exact ⟨q', rfl, rfl, empty⟩
 
-/-- Attach the score place to the selected ordinal only when the guard requests its value. -/
-@[expose] def scoreRequest (place : ℕ) : SourceTour.RoutedScoreRequest K → Request e K
+/-- Route the selected ordinal and score place to the chosen numeric entry. -/
+@[expose] def scoreRequest (place : ℕ) (q : SourceTour.RoutedScoreRequest K)
+    (node : Option e.ScheduledNode := none) : Request e K :=
+  match q with
   | .inl q => .inl q
-  | .inr ordinal => .inr (.inl ⟨ordinal, place⟩)
+  | .inr ordinal => .inr (.inl ⟨node, ⟨ordinal, place⟩⟩)
 
-private theorem scoreRequest_space (e : NumExpr RowOutputInput) (K : ℕ) :
-    ComputableInSpace (fun x : ℕ × SourceTour.RoutedScoreRequest K => scoreRequest x.1 x.2)
+private theorem scoreRequest_space (e : NumExpr RowOutputInput) (K : ℕ)
+    (node : Option e.ScheduledNode) :
+    ComputableInSpace (fun x : ℕ × SourceTour.RoutedScoreRequest K => scoreRequest x.1 x.2 node)
       (encPair encNat (SourceTour.encRoutedScoreRequest K)) (encRequest e K)
       fun x => (encPair encNat (SourceTour.encRoutedScoreRequest K) x).length := by
-  have shared := budget_sumInl (encC := encSum encEntry (encScheduledRequest e))
+  have shared := budget_sumInl (encC := encSum (encNumericEntry e) (encScheduledRequest e))
     (snd encNat (OrdinalStack.encRequest K))
   have entry := budget_sumInr (encB := OrdinalStack.encRequest K)
     (budget_sumInl (encC := encScheduledRequest e)
-      (encEntry_mk_budget (snd encNat encNat) (fst encNat encNat)))
+      (encNumericEntry_mk_budget e (budget_const node)
+        (encEntry_mk_budget (snd encNat encNat) (fst encNat encNat))))
   exact (sumElimSnd shared entry).of_enc_eq fun ⟨_, q⟩ => by cases q <;> rfl
 
 /-- The retained-score procedure uses the combined evaluator's numeric root request
 when the exposure comparison succeeds. The parent supplies the output place. -/
 def scoreProc (e : NumExpr RowOutputInput) (m walk capacity N K : ℕ) (c : RowAccessClass)
-    (θ : ℝ) (b precision : ℕ) :
+    (θ : ℝ) (b precision : ℕ) (node : Option e.ScheduledNode := none) :
     Proc (encPair (SourceTour.encRetainedSourceInput K) encNat) (encRequest e capacity)
       (OrdinalStack.encReply capacity) encDig :=
   let input := SourceTour.encRetainedSourceInput K
@@ -136,8 +164,8 @@ def scoreProc (e : NumExpr RowOutputInput) (m walk capacity N K : ℕ) (c : RowA
   let scan := (SourceTour.routedRetainedScoreProc m walk capacity N K c θ b precision).comap
     Prod.fst (fst input encNat)
   let h := budget_prod ((fst par req).snd') (snd par req)
-  scan.mapAsk (fun ⟨(_, place), q⟩ => scoreRequest place q)
-    (budget_comp_linear (scoreRequest_space e capacity) h)
+  scan.mapAsk (fun ⟨(_, place), q⟩ => scoreRequest place q node)
+    (budget_comp_linear (scoreRequest_space e capacity node) h)
 
 private def baseRequest : Request e K → Option (OrdinalStack.Request K)
   | .inl q => some q
@@ -147,7 +175,7 @@ private theorem baseRequest_space (e : NumExpr RowOutputInput) (K : ℕ) :
     ComputableInSpace (baseRequest (e := e) (K := K)) (encRequest e K)
       (encOption (OrdinalStack.encRequest K)) fun r => (encRequest e K r).length :=
   (sumElim (budget_optionSome (budget_id (enc := OrdinalStack.encRequest K) (.refl _)))
-    (budget_const (encIn := encSum encEntry (encScheduledRequest e)) none)).of_enc_eq
+    (budget_const (encIn := encSum (encNumericEntry e) (encScheduledRequest e)) none)).of_enc_eq
     fun q => by cases q <;> rfl
 
 /-- Keep numeric operands on the new schedule and forward shared row requests. -/
@@ -159,8 +187,9 @@ private theorem outputRequest_space (e : NumExpr RowOutputInput) (K : ℕ) :
     ComputableInSpace (outputRequest (e := e) (K := K)) (encRowOutputRequest e K)
       (encRequest e K) fun r => (encRowOutputRequest e K r).length :=
   (sumElim (budget_sumInr (encB := OrdinalStack.encRequest K)
-    (budget_sumInr (encB := encEntry) (budget_id (enc := encScheduledRequest e) (.refl _))))
-    (budget_sumInl (encC := encSum encEntry (encScheduledRequest e))
+    (budget_sumInr (encB := encNumericEntry e)
+      (budget_id (enc := encScheduledRequest e) (.refl _))))
+    (budget_sumInl (encC := encSum (encNumericEntry e) (encScheduledRequest e))
       (budget_sumInr (encB := encUnit)
         (budget_sumInr (encB := encOption TerminalFrame.encOrdinalRequest)
           (budget_id (enc := encRoute K) (.refl _)))))).of_enc_eq
@@ -171,9 +200,9 @@ its fixed lookahead before admitting the requested place. Ordinary calls preserv
 both the retained ordinal and the waiting arithmetic context. -/
 @[expose] def step (p : RowOutputRegisters e) : Request e K → RowOutputRegisters e
   | .inl _ => p
-  | .inr (.inl start) =>
-    ⟨ScheduleContext.root e p.numeric.cap
-      (min start.place (p.numeric.cap - e.height * gapBound e)), start.ordinal⟩
+  | .inr (.inl ⟨node, start⟩) =>
+    ⟨⟨p.numeric.cap, some (entryNode ⟨node, start⟩),
+      min start.place (p.numeric.cap - e.height * gapBound e), 0⟩, start.ordinal⟩
   | .inr (.inr q) => {p with numeric := p.numeric.step q}
 
 private theorem step_space (e : NumExpr RowOutputInput) (K : ℕ) :
@@ -181,12 +210,16 @@ private theorem step_space (e : NumExpr RowOutputInput) (K : ℕ) :
     ComputableInSpace (fun x => step x.1 x.2) input (encRowOutputRegisters e)
       fun x => (input x).length := by
   let ep := encRowOutputRegisters e
+  let ee := encNumericEntry e
+  let entry := snd ep ee
+  let position := encNumericEntry_position_budget e entry
   have hc := encScheduleContext_cap_budget e
-    (encRowOutputRegisters_numeric_budget e (fst ep encEntry))
-  have ht := budget_natMin (encEntry_place_budget (snd ep encEntry))
+    (encRowOutputRegisters_numeric_budget e (fst ep ee))
+  have ht := budget_natMin (encEntry_place_budget position)
     (budget_natSub (budget_unaryToNat hc) (budget_const (e.height * gapBound e)))
-  have hroot := encRowOutputRegisters_mk_budget e (ScheduleContext.budget_root e hc ht)
-    (encEntry_ordinal_budget (snd ep encEntry))
+  have hn := budget_optionSome (budget_comp_linear (entryNode_space e) entry)
+  have hcxt := encScheduleContext_mk_budget e hc hn ht (budget_const 0)
+  have hroot := encRowOutputRegisters_mk_budget e hcxt (encEntry_ordinal_budget position)
   let eq := encScheduledRequest e
   have hn := encRowOutputRegisters_numeric_budget e (fst ep eq)
   have hop := encRowOutputRegisters_mk_budget e
@@ -202,20 +235,19 @@ private theorem step_grow (e : NumExpr RowOutputInput) (K : ℕ) :
   refine ⟨4 * Nat.card e.ScheduledNode + 20, fun p q => ?_⟩
   rcases q with q | start | q
   · exact Nat.le_add_right ..
-  · have ht := Turing.MultiTapeTM.length_encNat_mono
+  · obtain ⟨node, start⟩ := start
+    have ht := Turing.MultiTapeTM.length_encNat_mono
       (Nat.min_le_left start.place (p.numeric.cap - e.height * gapBound e))
-    have hnode := (length_encFinite_lt (⟨.main e, e.main_mem_nodes⟩ : e.ScheduledNode)).le
-    simp only [step, ScheduleContext.root, encRowOutputRegisters_apply, encScheduleContext_apply,
-      encRequest, encEntry_apply, encSum_inr, encSum_inl, List.length_cons, length_encPair,
-      encOption_some, Nat.add_mul, Nat.mul_assoc]
+    have hnode := (length_encFinite_lt (entryNode ⟨node, start⟩ : e.ScheduledNode)).le
+    simp only [step, encRowOutputRegisters_apply, encScheduleContext_apply,
+      encRequest, encNumericEntry_apply, encEntry_apply, encSum_inr, encSum_inl, List.length_cons,
+      length_encPair, encOption_some, Nat.add_mul, Nat.mul_assoc]
     have hpaid : Nat.card e.ScheduledNode ≤
-        Nat.card e.ScheduledNode * ((encRequest e K (.inr (.inl start))).length + 1) :=
+        Nat.card e.ScheduledNode * ((encRequest e K (.inr (.inl ⟨node, start⟩))).length + 1) :=
       Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
-    simp only [encRequest, encEntry_apply, encSum_inr, encSum_inl, List.length_cons,
-      length_encPair] at hpaid
+    simp only [encRequest, encNumericEntry_apply, encEntry_apply, encSum_inr, encSum_inl,
+      List.length_cons, length_encPair] at hpaid
     have hb : (encNat (0 : ℕ)).length = 0 := rfl
-    have hnode' : (encFinite e.ScheduledNode ⟨.main e, e.main_mem_nodes⟩).length ≤
-        Nat.card e.ScheduledNode := hnode
     omega
   · have h := ScheduleContext.length_step_le p.numeric q
     simp only [step, encRowOutputRegisters_apply, encRequest, encSum_inr, List.length_cons,
@@ -224,11 +256,14 @@ private theorem step_grow (e : NumExpr RowOutputInput) (K : ℕ) :
 
 /-- The arithmetic root has the original unary cap and exact entry when its place
 leaves space for the expression's lookahead. -/
-theorem step_entry (p : RowOutputRegisters e) (entry : Entry)
-    (hplace : entry.place + e.height * gapBound e ≤ p.numeric.cap) :
+theorem step_entry (p : RowOutputRegisters e) (entry : NumericEntry e)
+    (hplace : entry.position.place + e.height * gapBound e ≤ p.numeric.cap) :
     step p (.inr (.inl entry) : Request e K) =
-      ⟨ScheduleContext.root e p.numeric.cap entry.place, entry.ordinal⟩ := by
-  have ht : entry.place ≤ p.numeric.cap - e.height * gapBound e := by omega
+      ⟨⟨p.numeric.cap, some (entryNode entry), entry.position.place, 0⟩,
+        entry.position.ordinal⟩ := by
+  obtain ⟨node, start⟩ := entry
+  change start.place + e.height * gapBound e ≤ p.numeric.cap at hplace
+  have ht : start.place ≤ p.numeric.cap - e.height * gapBound e := by omega
   simp only [step, Nat.min_eq_left ht]
 
 private theorem step_cap (p : RowOutputRegisters e) (q : Request e K) :
@@ -243,10 +278,10 @@ callback addressed to the numeric entry. -/
 theorem scoreProc_runsTo {S : Type} (e : NumExpr RowOutputInput) (m walk capacity N K : ℕ)
     (c : RowAccessClass) (θ : ℝ) (b precision : ℕ) (q : KeptVisitInput) (k : SourceTour.Node K)
     (place : ℕ) (oracle : Request e capacity → S → OrdinalStack.Reply capacity × S)
-    (s : S) (result : Dig × S) :
+    (s : S) (result : Dig × S) (node : Option e.ScheduledNode := none) :
     let source := SourceTour.routedRetainedScoreProc m walk capacity N K c θ b precision
-    let p := scoreProc e m walk capacity N K c θ b precision
-    source.raw.RunsTo (q, k) (fun r => oracle (scoreRequest place r))
+    let p := scoreProc e m walk capacity N K c θ b precision node
+    source.raw.RunsTo (q, k) (fun r => oracle (scoreRequest place r node))
       (source.start (q, k), none) s result →
     p.raw.RunsTo ((q, k), place) oracle (p.start ((q, k), place), none) s result := by
   intro source p h
@@ -256,7 +291,7 @@ theorem scoreProc_runsTo {S : Type} (e : NumExpr RowOutputInput) (m walk capacit
   have args := budget_prod ((fst par req).snd') (snd par req)
   have h' := RawProc.RunsTo.comap (x' := ((q, k), place)) (fst input encNat) h
   exact RawProc.RunsTo.mapAsk (oracle' := oracle)
-    (budget_comp_linear (scoreRequest_space e capacity) args) h'
+    (budget_comp_linear (scoreRequest_space e capacity node) args) h'
 
 private theorem gatedOrdinalOutput {R : Type} (resolved : Option ℕ) (count : ℕ)
     (admit : ℕ → Prop) [DecidablePred admit] (output : ℕ → R) (zero : R) :
@@ -309,14 +344,15 @@ theorem scoreProc_runsTo_of_row {S ι : Type} (e : NumExpr RowOutputInput)
         (.inr (.inr (.inr (x.firstRankOperand pos i j))), s)) →
     (∀ j ≤ precision, oracle (.inl (.inr (.inr (finalRankRoute false j)))) s =
       (.inr (.inr (.inr (x.finalRankDigits pos capacity count j))), s)) →
-    (∀ i < count, oracle (.inr (.inl ⟨i, place⟩)) s = (.inr (.inr (.inr (output i))), s)) →
+    (∀ i < count,
+      oracle (.inr (.inl ⟨none, ⟨i, place⟩⟩)) s = (.inr (.inr (.inr (output i))), s)) →
     let score := scoreProc e m walk capacity N K c θ b precision
     let digit := scoreRowDigit e m walk capacity N K c θ b precision q node place keep x pos
     score.raw.RunsTo ((q, node), place) oracle (score.start ((q, node), place), none) s
       (digit, s) := by
   intro count output hgroup hidle hentry hrank houtput score digit
   let resolved := SourceTour.retainedOrdinal m walk capacity N q node keep
-  apply scoreProc_runsTo
+  apply scoreProc_runsTo (node := none)
   have run := SourceTour.routedRetainedScoreProc_runsTo m walk capacity N q node c hθ
     b precision s keep x pos output (fun r => oracle (scoreRequest place r))
     hgroup hidle hentry hrank houtput
@@ -339,42 +375,44 @@ theorem scoreProc_runsTo_of_row {S ι : Type} (e : NumExpr RowOutputInput)
 /-- The score reader retains its local frame under request translation. Only the
 numeric entry adds a digit place and reframes the ordinal. -/
 theorem scoreProc_saves (e : NumExpr RowOutputInput) (m walk capacity N K : ℕ)
-    (c : RowAccessClass) (θ : ℝ) (b precision : ℕ) :
+    (c : RowAccessClass) (θ : ℝ) (b precision : ℕ) (node : Option e.ScheduledNode := none) :
     let source := SourceTour.routedRetainedScoreProc m walk capacity N K c θ b precision
-    let p := scoreProc e m walk capacity N K c θ b precision
+    let p := scoreProc e m walk capacity N K c θ b precision node
     ∀ {q : KeptVisitInput} {k : SourceTour.Node K} {place : ℕ} {z : p.Z}
       {req : Request e capacity},
       p.Saves ((q, k), place) z req →
       ∃ (r : SourceTour.RoutedScoreRequest capacity) (saved : source.Z),
-        source.Saves (q, k) saved r ∧ req = scoreRequest place r ∧
+        source.Saves (q, k) saved r ∧ req = scoreRequest place r node ∧
         (p.enc z).length + 2 * (encRequest e capacity req).length + 1 =
           (source.enc saved).length + 2 * (SourceTour.encRoutedScoreRequest capacity r).length + 1 +
             (match r with
             | .inl _ => 0
-            | .inr i => 2 * ((encNat i).length + (encNat place).length + 2)) := by
+            | .inr i => 2 * ((encNat i).length + (encNat place).length + 3 +
+              2 * (encOption (encFinite e.ScheduledNode) node).length)) := by
   intro source p q k place z req hs
   let saved : source.Z := by exact z
-  change ∃ r, source.Saves (q, k) saved r ∧ req = scoreRequest place r at hs
+  change ∃ r, source.Saves (q, k) saved r ∧ req = scoreRequest place r node at hs
   obtain ⟨r, hr, rfl⟩ := hs
   refine ⟨r, saved, hr, rfl, ?_⟩
   change (source.enc saved).length +
-    2 * (encRequest e capacity (scoreRequest place r)).length + 1 = _
+    2 * (encRequest e capacity (scoreRequest place r node)).length + 1 = _
   rcases r with r | i
   · rfl
   · simp only [scoreRequest, encRequest, SourceTour.encRoutedScoreRequest, encSum_inr,
-      encSum_inl, List.length_cons, encEntry_apply, length_encPair]
+      encSum_inl, List.length_cons, encNumericEntry_apply,
+      encEntry_apply, length_encPair]
     omega
 
 open Cslib.LogSpaceEstimation Cslib.RowCompression TerminalFrame NormalizedMoments in
 /-- A translated read adds the encoded digit place only to the numeric entry.
 Earlier-group retention requests keep the slack bound of their replayed group. -/
 theorem scoreProc_saves_bound (e : NumExpr RowOutputInput) (m walk capacity N K : ℕ)
-    (c : RowAccessClass) (θ : ℝ) (b precision : ℕ) :
-    let p := scoreProc e m walk capacity N K c θ b precision
+    (c : RowAccessClass) (θ : ℝ) (b precision : ℕ) (node : Option e.ScheduledNode := none) :
+    let p := scoreProc e m walk capacity N K c θ b precision node
     ∃ C : ℕ, ∀ {q : KeptVisitInput} {k : SourceTour.Node K} {j : ℕ} {z : p.Z}
       {r : Request e capacity}, p.Saves ((q, k), j) z r →
       ∃ source : SourceTour.RetainedScoreRequest, r = scoreRequest j
-        (SourceTour.retainedScoreRoute source) ∧
+        (SourceTour.retainedScoreRoute source) node ∧
         let charge := (p.enc z).length + 2 * (encRequest e capacity r).length + 4
         match source with
         | .retention req =>
@@ -393,10 +431,12 @@ theorem scoreProc_saves_bound (e : NumExpr RowOutputInput) (m walk capacity N K 
   obtain ⟨B, hB⟩ :=
     SourceTour.routedRetainedScoreProc_saves m walk capacity N K c θ b precision
   let cap := compatibleCapacity capacity 1 0
-  let C := B + 2 * (encNat cap).length + 7
+  let extra := 2 * (encNat cap).length + 9 +
+    4 * (encOption (encFinite e.ScheduledNode) node).length
+  let C := B + extra
   refine ⟨C, fun {q k j z r} hs => ?_⟩
   obtain ⟨request, saved, hsave, rfl, he⟩ :=
-    scoreProc_saves e m walk capacity N K c θ b precision hs
+    scoreProc_saves e m walk capacity N K c θ b precision node hs
   obtain ⟨source, rfl, hsrc⟩ := hB hsave
   refine ⟨source, rfl, ?_⟩
   cases source with
@@ -404,24 +444,24 @@ theorem scoreProc_saves_bound (e : NumExpr RowOutputInput) (m walk capacity N K 
     obtain ⟨f, hf, _, lag, hlag, hv, hl⟩ := hsrc
     refine ⟨f, hf, lag, hlag, hv, ?_⟩
     have hpos := dyadicSlack_pos (groups q.budget) (q.producingGroup - lag)
-    have hstep := Nat.le_mul_of_pos_right (2 * (encNat cap).length + 7) hpos
-    simp only [p, C, SourceTour.retainedScoreRoute, Nat.add_zero, Nat.add_mul] at he hl ⊢
+    have hstep := Nat.le_mul_of_pos_right extra hpos
+    simp only [p, C, extra, SourceTour.retainedScoreRoute, Nat.add_zero, Nat.add_mul] at he hl ⊢
     rw [Nat.add_mul] at hstep
     omega
   | idle =>
-    simp only [p, C, SourceTour.retainedScoreRoute, Nat.add_zero] at he hsrc ⊢
+    simp only [p, C, extra, SourceTour.retainedScoreRoute, Nat.add_zero] at he hsrc ⊢
     omega
   | exposure i req =>
     obtain ⟨hi, hreq, hl⟩ := hsrc
     refine ⟨hi, hreq, ?_⟩
-    simp only [p, C, SourceTour.retainedScoreRoute, Nat.add_zero] at he hl ⊢
+    simp only [p, C, extra, SourceTour.retainedScoreRoute, Nat.add_zero] at he hl ⊢
     omega
   | digit i =>
     obtain ⟨hi, hl⟩ := hsrc
     refine ⟨hi, ?_⟩
     have hlen : (encNat i).length ≤ (encNat cap).length :=
       Turing.MultiTapeTM.length_encNat_mono hi.le
-    simp only [p, C, SourceTour.retainedScoreRoute] at he hl ⊢
+    simp only [p, C, extra, SourceTour.retainedScoreRoute] at he hl ⊢
     omega
 
 open Cslib.LogSpaceEstimation TerminalFrame NormalizedMoments in
@@ -443,8 +483,9 @@ read the clamped row, and administrative requests return signed zero. -/
     digit (x.finalRankDigits pos capacity count call.place)
   | .inl (.inr (.inr (.inr (.inr (.inr (.inr ⟨.currentClamp, ordinal⟩), call))))) =>
     digit ((pos ordinal).elim zeroDig fun y => x.entry y call.signal call.place)
-  | .inr (.inl entry) =>
-    digit (x.rowOutputDigits e pos capacity count (pos entry.ordinal) entry.place)
+  | .inr (.inl ⟨node, entry⟩) =>
+    digit (NumCtx.dig (x.rowOutputOperand pos capacity count (pos entry.ordinal))
+      ⟨(entryNode ⟨node, entry⟩).val, entry.place, 0⟩)
   | _ => digit zeroDig
 
 open Cslib.LogSpaceEstimation TerminalFrame NormalizedMoments in
@@ -467,7 +508,7 @@ structure ScoreRowCalls (m walk capacity N K : ℕ) (q : KeptVisitInput)
   /-- Read the padded rank at a place used by the exposure test. -/
   rank : ∀ j ≤ precision, native (.inl (.inr (.inr (finalRankRoute false j))))
   /-- Evaluate the score expression at the selected ordinal and digit place. -/
-  numeric : ∀ i < compatibleCapacity capacity 1 0, native (.inr (.inl ⟨i, place⟩))
+  numeric : ∀ i < compatibleCapacity capacity 1 0, native (.inr (.inl ⟨none, ⟨i, place⟩⟩))
 
 open Cslib.LogSpaceEstimation TerminalFrame in
 /-- The canonical row replies preserve the cursor and callback state. -/
@@ -580,14 +621,14 @@ open Cslib.LogSpaceEstimation Cslib.RowCompression TerminalFrame in
 budget and the binary length of the requested place. The budget of a lower row
 call is separate and can be added after lifting its frame encoding. -/
 theorem scoreProc_saved_stack_charge (e : NumExpr RowOutputInput) (m walk capacity N K : ℕ)
-    (c : RowAccessClass) (θ : ℝ) (b precision : ℕ) :
-    let score := scoreProc e m walk capacity N K c θ b precision
+    (c : RowAccessClass) (θ : ℝ) (b precision : ℕ) (node : Option e.ScheduledNode := none) :
+    let score := scoreProc e m walk capacity N K c θ b precision node
     ∃ C : ℕ, ∀ {q : KeptVisitInput} {node : SourceTour.Node K} {j : ℕ} {z : score.Z}
       {r : Request e capacity}, score.Saves ((q, node), j) z r →
       (score.enc z).length + 2 * (encRequest e capacity r).length + 4 ≤
         C * (q.budget + 1) + 2 * (encNat j).length := by
   intro score
-  obtain ⟨C, bound⟩ := scoreProc_saves_bound e m walk capacity N K c θ b precision
+  obtain ⟨C, bound⟩ := scoreProc_saves_bound e m walk capacity N K c θ b precision node
   refine ⟨C, ?_⟩
   intro q node j z r saved
   obtain ⟨source, _, charge⟩ := bound saved
@@ -601,19 +642,17 @@ theorem scoreProc_saved_stack_charge (e : NumExpr RowOutputInput) (m walk capaci
   | exposure i req => exact charge.2.2.trans (full.trans (Nat.le_add_right ..))
   | digit i => exact charge.2.trans (Nat.add_le_add_right full _)
 
-private def arithmeticKind (q : Entry ⊕ Option e.OperandCall) : Option e.ScheduledNode :=
+private def arithmeticKind (q : NumericEntry e ⊕ Option e.OperandCall) : Option e.ScheduledNode :=
   match q with
-  | .inl _ => some ⟨.main e, e.main_mem_nodes⟩
+  | .inl entry => some (entryNode entry)
   | .inr r => r.map OperandCall.node
 
 private theorem arithmeticKind_space (e : NumExpr RowOutputInput) :
-    let enc := encSum encEntry (encScheduledRequest e)
+    let enc := encSum (encNumericEntry e) (encScheduledRequest e)
     ComputableInSpace (arithmeticKind (e := e)) enc
       (encOption (encFinite e.ScheduledNode)) fun r => (enc r).length := by
   let en := encFinite e.ScheduledNode
-  have hroot := budget_const (encIn := encEntry) (encB := encOption en)
-    (Bs := fun q => (encEntry q).length)
-    (some (⟨.main e, e.main_mem_nodes⟩ : e.ScheduledNode))
+  have hroot := budget_optionSome (entryNode_space e)
   have hopen := optionElim (encE := encOption en) none
     (budget_optionSome (encOperandCall_node_budget e (budget_id (.refl _))))
   exact (sumElim hroot hopen).of_enc_eq fun q => by rcases q with _ | _ | _ <;> rfl
@@ -758,10 +797,9 @@ local notation "sys" => system (e := e) P cap hcap
 /-- A numeric controller keeps its node tag when installed on the combined stack. -/
 def numericKind (node : e.ScheduledNode) : (sys).κ := Sum.inr node
 
-/-- The score callback starts the main expression. -/
-theorem system_entry_kind (entry : Entry) :
-    (sys).kind (.inr (.inl entry)) =
-      some (numericKind P cap hcap ⟨.main e, e.main_mem_nodes⟩) := by
+/-- The arithmetic dispatcher uses the same node that the entry installs. -/
+theorem system_entry_kind (entry : NumericEntry e) :
+    (sys).kind (.inr (.inl entry)) = some (numericKind P cap hcap (entryNode entry)) := by
   unfold system kind numericKind arithmeticKind
   rfl
 
@@ -795,7 +833,7 @@ theorem system_singlePort_context {m : ℕ} (p : EstimatorParams) (rounds l N ra
     (valid : i.forward.base.ValidGroup) :
     let frames : List (sys).Frame := (q.scope K).map fun r =>
       (.inl (.inr (.inr (.inl (.inl r)))), none)
-    let entry : Request e K := .inr (.inl ⟨q.ordinal, q.place⟩)
+    let entry : Request e K := .inr (.inl ⟨none, ⟨q.ordinal, q.place⟩⟩)
     let ctx := rowContext ((sys).par ((entry, frames ++ waiting), a)).2
     ∃ (r : Row m) (child : RowCallData m) (origin : Call),
       i.context.row = some r ∧ i.call = some origin ∧
@@ -837,7 +875,7 @@ theorem system_copyValue_context {m : ℕ} (p : EstimatorParams) (rounds l N rat
     (selected : i.copyValueRead p rounds l N rate = some read) (place : ℕ) :
     let scope := copyValueScope (K := K) origin.descriptor read.child.port
     let frames : List (sys).Frame := scope.map fun r => (.inl (.inr (.inr (.inl (.inl r)))), none)
-    let entry : Request e K := .inr (.inl ⟨read.child.port, place⟩)
+    let entry : Request e K := .inr (.inl ⟨none, ⟨read.child.port, place⟩⟩)
     rowContext ((sys).par ((entry, frames ++ waiting), a)).2 =
       ⟨i.context.modulus, i.context.roof, some (Row.ofCall read.child)⟩ := by
   intro scope frames entry
@@ -1023,10 +1061,11 @@ theorem system_cap (q : Request e K) (waiting : List (sys).Frame) (a : α) :
 
 /-- The numeric entry installs the selected ordinal and the requested place when the
 input cap covers the output place and the expression's lookahead. -/
-theorem system_entry_context (entry : Entry) (waiting : List (sys).Frame) (a : α)
-    (hplace : entry.place + e.height * gapBound e ≤ cap a) :
+theorem system_entry_context (entry : NumericEntry e) (waiting : List (sys).Frame) (a : α)
+    (hplace : entry.position.place + e.height * gapBound e ≤ cap a) :
     ((sys).par ((.inr (.inl entry), waiting), a)).1 =
-      ⟨ScheduleContext.root e (cap a) entry.place, entry.ordinal⟩ := by
+      ⟨⟨cap a, some (entryNode entry), entry.position.place, 0⟩,
+        entry.position.ordinal⟩ := by
   let init := fun a => initial e (cap a)
   let p := waiting.foldr (fun frame ctx => step ctx frame.1) (init a)
   have h := system_cap P cap hcap (.inr (.inl entry)) waiting a
@@ -1070,38 +1109,40 @@ theorem system_output_runsTo (q : Request e K) (n : e.ScheduledNode)
 
 /-- A score entry returns the row expression's prescribed signed digit. The shared
 oracle supplies the restoring clamped and numeric operand replies for this entry. -/
-theorem system_entry_runsTo {ι : Type} (entry : Entry) (waiting : List (sys).Frame)
+theorem system_entry_runsTo {ι : Type} (entry : NumericEntry e) (waiting : List (sys).Frame)
     (a : α) (s : σ) (x : RetentionInputDigits ι) (pos : ℕ → Option ι)
     (count : ℕ) (endpoint : Option ι)
-    (hplace : entry.place + e.height * gapBound e ≤ cap a) (hleaf : (NumNode.main e).leaf? = none)
+    (hplace : entry.position.place + e.height * gapBound e ≤ cap a)
+    (hleaf : (entryNode entry).val.leaf? = none)
     (read : RowOutputRequest e K → σ → Reply K × σ)
     (oracle : Request e K → σ → OrdinalStack.Reply K × σ)
     (hroute : ∀ r live,
       oracle (outputRequest r) live = (read r live).map (fun v => .inr (.inr v)) id) :
-    let root : e.ScheduledNode := ⟨.main e, e.main_mem_nodes⟩
+    let root : e.ScheduledNode := entryNode entry
     let digit := x.rowOutputOperand pos K count endpoint
     let i := (sys).par ((.inr (.inl entry), waiting), a)
     let p := (sys).proc (numericKind P cap hcap root)
-    (∀ q live, read (rowOutputAsk entry.ordinal q) live =
-      (ScheduledNode.answer root entry.place 0 (fun i j u => (digit i j, u)) q live).map
+    (∀ q live, read (rowOutputAsk entry.position.ordinal q) live =
+      (ScheduledNode.answer root entry.position.place 0 (fun i j u => (digit i j, u)) q live).map
         Sum.inr id) →
     p.RunsTo i oracle (p.start i, none) s
-      (.inr (.inr (.inr (x.rowOutputDigits e pos K count endpoint entry.place))), s) := by
+      (.inr (.inr (.inr (NumCtx.dig digit ⟨root.val, entry.position.place, 0⟩))), s) := by
   intro root digit i p hread
-  let result := ((.inr (x.rowOutputDigits e pos K count endpoint entry.place) : Reply K), s)
+  let result := ((.inr (NumCtx.dig digit ⟨root.val, entry.position.place, 0⟩) : Reply K), s)
   change p.RunsTo i oracle (p.start i, none) s (result.map (fun v => .inr (.inr v)) id)
   apply system_output_runsTo P cap hcap (.inr (.inl entry)) root waiting a s result
     read oracle hroute
   have hctx := system_entry_context P cap hcap entry waiting a hplace
-  have hle : entry.place ≤ cap a := (Nat.le_add_right ..).trans hplace
+  have hle : entry.position.place ≤ cap a := (Nat.le_add_right ..).trans hplace
   have hr := run_rowOutputProc root
-    (⟨ScheduleContext.root e (cap a) entry.place, entry.ordinal⟩ : RowOutputRegisters e)
+    (⟨⟨cap a, some root, entry.position.place, 0⟩,
+      entry.position.ordinal⟩ : RowOutputRegisters e)
     hleaf hle (Nat.zero_le _) (fun i j u => (digit i j, u)) read s hread
   have he : ((rowOutputProc K root).script i.1).run read s = result := by
     change ((rowOutputProc K root).script ((sys).par ((.inr (.inl entry), waiting), a)).1).run
       read s = _
     rw [hctx, hr]
-    change (NumCtx.run (fun i j u => (digit i j, u)) ⟨.main e, entry.place, 0⟩ s).map
+    change (NumCtx.run (fun i j u => (digit i j, u)) ⟨root.val, entry.position.place, 0⟩ s).map
       Sum.inr id = _
     rw [NumCtx.run_eq_dig digit (fun _ _ => rfl)]
     rfl
@@ -1180,7 +1221,7 @@ private theorem system_numeric_calls :
         Calls (sys).body (sys).encFrame encS a W waiting (((req, none), none), s)
           (2 * (encRequest e K req).length + leafFuel)
           (.inr (.inr (.inr (digits input j))), s) AnswerOk) →
-      ∀ (active : Entry ⊕ Option e.OperandCall) (waiting : List (sys).Frame)
+      ∀ (active : NumericEntry e ⊕ Option e.OperandCall) (waiting : List (sys).Frame)
       (n : e.ScheduledNode),
       let q : Request e K := .inr active
       let p := ((sys).par ((q, waiting), a)).1
@@ -1211,7 +1252,7 @@ private theorem system_numeric_calls :
     change (encPair (encRequest e K) (encOption evaluator.encZ) (q, none)).length ≤ W
     simpa only [length_encPair, encOption_none, List.length_nil, Nat.add_zero] using h
   intro active waiting n
-  let measure (q : Entry ⊕ Option e.OperandCall) (l : List evaluator.Frame) :=
+  let measure (q : NumericEntry e ⊕ Option e.OperandCall) (l : List evaluator.Frame) :=
     ((evaluator.par ((.inr q, l), a)).1).numeric.rank
   generalize he : measure active waiting = depth
   induction depth using Nat.strong_induction_on generalizing active waiting n with
@@ -1383,58 +1424,63 @@ private theorem system_numeric_calls :
 uniform frame coefficient covers every internal numeric level. Row operand
 certificates are used at their routed places in the original row context. -/
 theorem system_entry_calls {ι : Type} :
-    ∃ C : ℕ, ∀ (a : α) (entry : Entry) (waiting : List (sys).Frame)
+    ∃ C : ℕ, ∀ (a : α) (entry : NumericEntry e) (waiting : List (sys).Frame)
       (x : RetentionInputDigits ι) (pos : ℕ → Option ι) (count : ℕ) (endpoint : Option ι)
       (readLeaf : Route K → Dig) (s : σ) (W leafFuel : ℕ)
       {AnswerOk : OrdinalStack.Reply K → Prop},
       let digits := x.rowOutputOperand pos K count endpoint
+      let root := entryNode entry
       let req : Request e K := .inr (.inl entry)
-      let limit := entry.place + e.height * gapBound e
+      let limit := entry.position.place + e.height * gapBound e
       let fuel := 2 * (encRequest e K req).length +
-        C * (limit + (encNat entry.ordinal).length + 1) * ((NumNode.main e).depth + 1) + leafFuel
+        C * (limit + (encNat entry.position.ordinal).length + 1) * (root.val.depth + 1) + leafFuel
       (∀ d : Dig, AnswerOk (.inr (.inr (.inr d)))) →
-      entry.place + e.height * gapBound e ≤ cap a →
-      (NumNode.main e).leaf? = none →
+      entry.position.place + e.height * gapBound e ≤ cap a →
+      root.val.clock entry.position.place 0 + root.val.depth * gapBound e ≤ limit →
+      root.val.leaf? = none →
       (encS s).length ≤ W → fuel ≤ W →
-      (∀ i j, readLeaf (rowOutputLeafRoute entry.ordinal i j) = digits i j) →
+      (∀ i j, readLeaf (rowOutputLeafRoute entry.position.ordinal i j) = digits i j) →
       (∀ input j (l : List (sys).Frame), j ≤ limit →
         baseWaiting P cap hcap l = baseWaiting P cap hcap waiting →
-        let child := outputRequest (e := e) (.inr (rowOutputLeafRoute entry.ordinal input j))
+        let child :=
+          outputRequest (e := e) (.inr (rowOutputLeafRoute entry.position.ordinal input j))
         Calls (sys).body (sys).encFrame encS a W l (((child, none), none), s)
           (2 * (encRequest e K child).length + leafFuel)
           (.inr (.inr (.inr (digits input j))), s) AnswerOk) →
       Calls (sys).body (sys).encFrame encS a W waiting (((req, none), none), s) fuel
-        (.inr (.inr (.inr (x.rowOutputDigits e pos K count endpoint entry.place))), s)
+        (.inr (.inr (.inr (NumCtx.dig digits ⟨root.val, entry.position.place, 0⟩))), s)
         AnswerOk := by
   obtain ⟨C, hC⟩ := system_numeric_calls P cap hcap
   refine ⟨C, ?_⟩
-  intro a entry waiting x pos count endpoint readLeaf s W leafFuel AnswerOk digits req limit fuel
-    digitOk hplace hleaf hs hW
+  intro a entry waiting x pos count endpoint readLeaf s W leafFuel AnswerOk digits root req limit
+    fuel digitOk hplace hclock hleaf hs hW
     hreadLeaf hleafCalls
-  let root : e.ScheduledNode := ⟨.main e, e.main_mem_nodes⟩
   let p := ((sys).par ((req, waiting), a)).1
-  have hp : p = ⟨ScheduleContext.root e (cap a) entry.place, entry.ordinal⟩ :=
+  have hp : p = ⟨⟨cap a, some root, entry.position.place, 0⟩, entry.position.ordinal⟩ :=
     system_entry_context P cap hcap entry waiting a hplace
-  have hrank : p.numeric.rank = (NumNode.main e).depth + 1 := by
+  have hrank : p.numeric.rank = root.val.depth + 1 := by
     rw [hp]
     exact ScheduleContext.rank_of_node (n := root) rfl
-  have hordinal : p.ordinal = entry.ordinal := by rw [hp]
+  have hordinal : p.ordinal = entry.position.ordinal := by rw [hp]
   have hlegal : ({p.numeric with cap := limit} : e.ScheduleContext).Legal
       limit (gapBound e) := by
     rw [hp]
-    exact ScheduleContext.root_legal e (cap := limit) le_rfl
-  have hnode : p.numeric.node = some root := by rw [hp]; rfl
+    refine ⟨rfl, Nat.le_add_right .., Nat.zero_le _, fun n hn => ?_⟩
+    obtain rfl : root = n := Option.some.inj hn
+    exact hclock
+  have hnode : p.numeric.node = some root := by rw [hp]
   have hroom : 2 * (encRequest e K req).length +
-      C * (limit + (encNat entry.ordinal).length + 1) * p.numeric.rank + leafFuel ≤ W := by
+      C * (limit + (encNat entry.position.ordinal).length + 1) * p.numeric.rank + leafFuel ≤
+        W := by
     rw [hrank]
     exact hW
-  have run := hC a entry.ordinal (baseWaiting P cap hcap waiting) digits readLeaf
+  have run := hC a entry.position.ordinal (baseWaiting P cap hcap waiting) digits readLeaf
     s W limit leafFuel digitOk hreadLeaf hs hplace hleafCalls (.inl entry) waiting root
     rfl hordinal hlegal hnode hleaf
     (system_entry_kind P cap hcap entry) hroom
   change Calls (sys).body (sys).encFrame encS a W waiting (((req, none), none), s)
     (2 * (encRequest e K req).length +
-      C * (limit + (encNat entry.ordinal).length + 1) * p.numeric.rank + leafFuel)
+      C * (limit + (encNat entry.position.ordinal).length + 1) * p.numeric.rank + leafFuel)
     (.inr (.inr (.inr (NumCtx.dig digits
       ⟨root.val, p.numeric.place, p.numeric.outer⟩))), s) AnswerOk at run
   rw [hrank, hp] at run
@@ -1460,7 +1506,7 @@ theorem system_entry_calls_of_base {ι : Type} :
       (x : RetentionInputDigits ι) (pos : ℕ → Option ι) (count : ℕ) (endpoint : Option ι)
       (s : σ) (W baseBound baseFuel : ℕ) {AnswerOk : OrdinalStack.Reply K → Prop},
       let digits := x.rowOutputOperand pos K count endpoint
-      let req : Request e K := .inr (.inl entry)
+      let req : Request e K := .inr (.inl ⟨none, entry⟩)
       let limit := entry.place + e.height * gapBound e
       let fuel := 2 * (encRequest e K req).length +
         C * (limit + (encNat entry.ordinal).length + 1) * ((NumNode.main e).depth + 1) +
@@ -1492,8 +1538,8 @@ theorem system_entry_calls_of_base {ι : Type} :
       readLeaf (rowOutputLeafRoute entry.ordinal i j) = digits i j := by
     exact congrArg (fun request : RowOutputInput × ℕ => digits request.1 request.2)
       (Function.leftInverse_invFun (rowOutputLeafRoute_injective (K := K) entry.ordinal) (i, j))
-  refine hC a entry waiting x pos count endpoint readLeaf s W (baseFactor * baseFuel)
-    digitOk hlimit hleaf hs hfuel hreadLeaf ?_
+  refine hC a ⟨none, entry⟩ waiting x pos count endpoint readLeaf s W (baseFactor * baseFuel)
+    digitOk hlimit le_rfl hleaf hs hfuel hreadLeaf ?_
   intro input j stack hj hscope child
   let route : OrdinalStack.Request K := .inr (.inr (rowOutputLeafRoute entry.ordinal input j))
   have hreplay : baseWaiting P cap hcap stack =
@@ -1554,7 +1600,7 @@ private theorem system_entry_calls_of_meaning {ι : Type} :
         (pos : ℕ → Option ι) (count : ℕ) (endpoint : Option ι) (s : ℕ × VertexMemory)
         (W leafFuel : ℕ),
       let digits := x.rowOutputOperand pos K count endpoint
-      let req : Request e K := .inr (.inl entry)
+      let req : Request e K := .inr (.inl ⟨none, entry⟩)
       let limit := entry.place + e.height * gapBound e
       let rowFrames := OrdinalStack.sharedWaiting (m := m) (walk := walk) (K := K) (N := N)
         init hinit P rowContext hcontext (baseWaiting (ordSys) cap hcap waiting)
@@ -1741,7 +1787,7 @@ private theorem clampedEntryFuel_le (e : NumExpr RowOutputInput) (K C D factor c
     ∃ B, ∀ (entry : Entry) (rank : ℕ),
       entry.ordinal < NormalizedMoments.compatibleCapacity K 1 0 →
       let limit := entry.place + e.height * e.gapBound
-      let req : Request e K := .inr (.inl entry)
+      let req : Request e K := .inr (.inl ⟨none, entry⟩)
       let leafFuel := rowOutputLeafBudget entry.ordinal limit rank charge
       2 * (encRequest e K req).length +
           C * (limit + (encNat entry.ordinal).length + 1) * ((NumNode.main e).depth + 1) +
@@ -1751,14 +1797,14 @@ private theorem clampedEntryFuel_le (e : NumExpr RowOutputInput) (K C D factor c
   let tags := 4 * Nat.card RawRowReadKind + 2 * Nat.card RowReadKind + 16
   let overhead := 2 * (2 * width + gap + tags + 1) + 66 * (gap + 1)
   let depth := (NumNode.main e).depth + 1
-  refine ⟨2 * (2 * width + 4) + C * (gap + width + 1) * depth + factor * D * overhead, ?_⟩
+  refine ⟨2 * (2 * width + 5) + C * (gap + width + 1) * depth + factor * D * overhead, ?_⟩
   intro entry rank hord limit req leafFuel
   have hw : (encNat entry.ordinal).length ≤ width := Turing.MultiTapeTM.length_encNat_mono hord.le
   have hplace (t : ℕ) : (encNat t).length ≤ t :=
     length_encNat_eq_size _ ▸ Nat.size_le.mpr Nat.lt_two_pow_self
-  have hreq : (encRequest e K req).length ≤ 2 * width + entry.place + 3 := by
-    simp only [req, encRequest, encSum_inr, encSum_inl, List.length_cons, encEntry_apply,
-      length_encPair]
+  have hreq : (encRequest e K req).length ≤ 2 * width + entry.place + 4 := by
+    simp only [req, encRequest, encSum_inr, encSum_inl, List.length_cons, encNumericEntry_apply,
+      encOption_none, List.length_nil, encEntry_apply, length_encPair]
     have hp := hplace entry.place
     omega
   have hnum : limit + (encNat entry.ordinal).length + 1 ≤ entry.place + (gap + width + 1) := by
@@ -1770,9 +1816,9 @@ private theorem clampedEntryFuel_le (e : NumExpr RowOutputInput) (K C D factor c
     dsimp only [leafFuel, rowOutputLeafBudget, overhead, tags]
     have hlimit : limit = entry.place + gap := rfl
     omega
-  have hreqMul : 2 * width + entry.place + 3 ≤ (2 * width + 4) * (entry.place + 1) := by
+  have hreqMul : 2 * width + entry.place + 4 ≤ (2 * width + 5) * (entry.place + 1) := by
     rw [Nat.mul_add, Nat.mul_one]
-    have h := Nat.le_mul_of_pos_left entry.place (show 0 < 2 * width + 4 by omega)
+    have h := Nat.le_mul_of_pos_left entry.place (show 0 < 2 * width + 5 by omega)
     omega
   have hnumMul : entry.place + (gap + width + 1) ≤ (gap + width + 1) * (entry.place + 1) := by
     rw [Nat.mul_add, Nat.mul_one]
@@ -1819,7 +1865,7 @@ theorem system_entry_calls_of_rowOperands {ι : Type} (e : NumExpr RowOutputInpu
         start hstart (base) rowContext hcontext (baseWaiting ord cap hcap waiting)
       let root := (base).par ((finalRankRoute false 0, rowFrames), a)
       let leafFuel := rowOutputLeafBudget entry.ordinal limit root.rank meaning.1
-      let req : Request e K := .inr (.inl entry)
+      let req : Request e K := .inr (.inl ⟨none, entry⟩)
       let factor := 2 * Nat.card out.κ + 3
       let fuel := (factor * D * meaning.1) * root.rank + placeCharge * (entry.place + 1)
       ∀ {AnswerOk : OrdinalStack.Reply K → Prop},
@@ -4036,7 +4082,7 @@ private theorem intercept_space (e : NumExpr RowOutputInput) (K : ℕ) :
     ComputableInSpace (intercept (e := e) (K := K)) (encRequest e K) encBool
       fun q => (encRequest e K q).length := by
   let og := encOption TerminalFrame.encOrdinalRequest
-  let rejection := encSum encEntry (encScheduledRequest e)
+  let rejection := encSum (encNumericEntry e) (encScheduledRequest e)
   refine (sumElim (sumElim (budget_const (encIn := encUnit) false)
     (sumElim (budget_const (encIn := og) false) (Route.isValueOperand_inSpace K)))
     (budget_const (encIn := rejection) false)).of_enc_eq ?_
@@ -4050,7 +4096,7 @@ private theorem digitReplay_space (e : NumExpr RowOutputInput) (K : ℕ) :
     ComputableInSpace (digitReplay (e := e) (K := K)) (encRequest e K) encDigitReplay
       fun q => (encRequest e K q).length := by
   let og := encOption TerminalFrame.encOrdinalRequest
-  let other := encSum encEntry (encScheduledRequest e)
+  let other := encSum (encNumericEntry e) (encScheduledRequest e)
   refine (sumElim (sumElim (budget_const (encIn := encUnit) none)
     (sumElim (budget_const (encIn := og) none) (Route.digitReplay_inSpace K)))
     (budget_const (encIn := other) none)).of_enc_eq ?_
@@ -4058,14 +4104,15 @@ private theorem digitReplay_space (e : NumExpr RowOutputInput) (K : ℕ) :
 
 /-- The ordinary numeric entry selected by a compact recursive operand. -/
 private def entry (q : SinglePortOperand) : Request e K :=
-  .inr (.inl ⟨q.ordinal, q.place⟩)
+  .inr (.inl ⟨none, ⟨q.ordinal, q.place⟩⟩)
 
 private theorem entry_space (e : NumExpr RowOutputInput) (K : ℕ) :
     ComputableInSpace (entry (e := e) (K := K)) encSinglePortOperand (encRequest e K)
       fun q => (encSinglePortOperand q).length :=
   let q := budget_id (enc := encSinglePortOperand) (.refl _)
-  budget_sumInr (budget_sumInl (encEntry_mk_budget (encSinglePortOperand_ordinal_budget q)
-    (encSinglePortOperand_place_budget q)))
+  budget_sumInr (budget_sumInl (encNumericEntry_mk_budget e (budget_const none)
+    (encEntry_mk_budget (encSinglePortOperand_ordinal_budget q)
+      (encSinglePortOperand_place_budget q))))
 
 /-- The row stack's ordinary numeric entry and descriptor replay layout. -/
 def rowLayout : Layout (encRequest e K) (OrdinalStack.encReply K) K where
@@ -4083,7 +4130,7 @@ def rowLayout : Layout (encRequest e K) (OrdinalStack.encReply K) K where
 
 /-- The row operand uses the ordinary numeric entry at its ordinal and digit place. -/
 theorem rowLayout_entry (q : SinglePortOperand) :
-    (rowLayout e K).entry q = .inr (.inl ⟨q.ordinal, q.place⟩) := by
+    (rowLayout e K).entry q = .inr (.inl ⟨none, ⟨q.ordinal, q.place⟩⟩) := by
   rfl
 
 /-- The multiplication controller's ordinary value request in the row stack. -/

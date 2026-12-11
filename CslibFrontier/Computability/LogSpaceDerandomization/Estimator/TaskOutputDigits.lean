@@ -41,6 +41,15 @@ def RowTaskData.outputExpr {m : ℕ} (τ : RowTaskData m) (s c ζBits rounds : �
   | .copyBin j, false => bin (copyBinRouting τ.stage τ.frame.a (decide (j = 0)))
   | .pilotCorr _, false | .corr _, false => corr
 
+/-- The unit-score factor is an existing node of the score's port-value expression.
+Starting the numeric controller there bypasses its port scaling. -/
+def RowTaskData.unitScoreNode {m : ℕ} (τ : RowTaskData m) (s c ζBits rounds i : ℕ)
+    (hscore : τ.kind = .score i) :
+    {node : NumNode RowOutputInput // node ∈ (τ.outputExpr s c ζBits rounds).nodes} :=
+  ⟨.main (unitRowExpr s .score), by
+    apply NumExpr.child_mem_nodes (τ.outputExpr s c ζBits rounds).main_mem_nodes (b := true)
+    simp only [outputExpr, hscore, NumNode.child, Bool.cond_true]⟩
+
 /-- The selected expression gives the task's row function on the final signals and rank.
 The second-signal unit includes the exact dyadic sensitivity of the estimator. -/
 theorem RowTaskData.outputExpr_spec {P : ℕ} [Fact P.Prime] (τ : RowTask P concreteParams)
