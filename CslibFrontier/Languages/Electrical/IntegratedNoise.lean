@@ -242,14 +242,16 @@ variable {m : ℕ} {src : Fin m → ShapedSource} {k₁ k₂ : ℚ}
 
 /-- **The integrated noise of a band.** If the checks of the band `[lo, hi]` accept, then for
 every parameter value `κ ∈ [k₁, k₂]`, every family of densities admitted by the sources and every
-family of transfer functions that agree with the sources' `ParamTF`s at `κ` on the band, a port
-density that is a.e.-strongly measurable is integrable on `[lo, hi]` and
-`∫_lo^hi portPSD H S ≤ bound`. -/
+family of transfer functions that agree with the sources' `ParamTF`s at `κ` on the band wherever
+their denominators do not vanish, a port density that is a.e.-strongly measurable is
+integrable on `[lo, hi]` and `∫_lo^hi portPSD H S ≤ bound`. -/
 theorem integral_portPSD_le {b : BandIntegral m} (h : b.ok src k₁ k₂ = true)
     {S : Fin m → ℝ → ℝ} (hS : ∀ k, (src k).Admits (S k)) {κ : ℝ} (hκ : κ ∈ Icc (k₁ : ℝ) k₂)
     {H : Fin m → ℂ → ℂ}
-    (hH : ∀ k f, b.band.Mem f → H k (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I) =
-      (src k).tf.eval κ (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I))
+    (hH : ∀ k f, b.band.Mem f →
+      sEval (src k).tf.den κ (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I) ≠ 0 →
+      H k (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I) =
+        (src k).tf.eval κ (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I))
     (hm : AEStronglyMeasurable (portPSD H S) volume) :
     IntervalIntegrable (portPSD H S) volume b.lo b.hi ∧
       ∫ f in (b.lo : ℝ)..b.hi, portPSD H S f ≤ b.bound src := by
@@ -310,8 +312,9 @@ ends, the last ends at `c`, and each band passes `BandIntegral.ok`. -/
 `[a, c]` and `∫_a^c portPSD H S` is at most the sum of the bands' bounds. -/
 theorem integral_portPSD_le_sum {S : Fin m → ℝ → ℝ} (hS : ∀ k, (src k).Admits (S k)) {κ : ℝ}
     (hκ : κ ∈ Icc (k₁ : ℝ) k₂) {H : Fin m → ℂ → ℂ}
-    (hH : ∀ k f, H k (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I) =
-      (src k).tf.eval κ (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I))
+    (hH : ∀ k f, sEval (src k).tf.den κ (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I) ≠ 0 →
+      H k (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I) =
+        (src k).tf.eval κ (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I))
     (hm : AEStronglyMeasurable (portPSD H S) volume) :
     ∀ {a : ℚ} {bs : List (BandIntegral m)} {c : ℚ}, bandsOk src k₁ k₂ a bs c = true →
       IntervalIntegrable (portPSD H S) volume a c ∧

@@ -177,7 +177,7 @@ theorem pll_phase_noise_mask {κ : ℝ} (hκ : κ ∈ Icc (3 / 5 : ℝ) (7 / 5))
   simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
   obtain ⟨c, hc', hc1, hc2⟩ := exists_mem_of_piecesCover hc.2 h1 h2
   have hrow : c.row d.R ∈ rows := List.mem_flatMap.2 ⟨d, hd, List.mem_map.2 ⟨c, hc', rfl⟩⟩
-  refine portPSD_le_of_budgetCheck mask_check.1 hS hκ' (fun _ _ _ _ _ => rfl) _ hrow f
+  refine portPSD_le_of_budgetCheck mask_check.1 hS hκ' (fun _ _ _ _ _ _ => rfl) _ hrow f
     (FreqBand.mem_of_nonneg ((by exact_mod_cast hc.1 : (0 : ℝ) ≤ d.lo).trans h1) hc1
       fun b hb => ?_)
   simp only [Cell.row, Option.mem_def, Option.some.injEq] at hb
@@ -191,7 +191,7 @@ theorem pll_rms_phase_error {κ : ℝ} (hκ : κ ∈ Icc (3 / 5 : ℝ) (7 / 5))
     (hm : AEStronglyMeasurable (portPSD (fun k => (src k).tf.eval κ) S) volume) :
     √(∫ f in (1000 : ℝ)..10000000, portPSD (fun k => (src k).tf.eval κ) S f) ≤ 7 / 500 := by
   have hκ' : κ ∈ Icc ((3 / 5 : ℚ) : ℝ) ((7 / 5 : ℚ) : ℝ) := by push_cast; exact hκ
-  obtain ⟨-, hb⟩ := integral_portPSD_le_sum hS hκ' (fun _ _ => rfl) hm bands_check.1
+  obtain ⟨-, hb⟩ := integral_portPSD_le_sum hS hκ' (fun _ _ _ => rfl) hm bands_check.1
   refine Real.sqrt_le_iff.2 ⟨by norm_num, ?_⟩
   have h2 : (((bands.map (BandIntegral.bound src)).sum : ℚ) : ℝ) ≤ ((7 / 500) ^ 2 : ℚ) := by
     exact_mod_cast bands_check.2

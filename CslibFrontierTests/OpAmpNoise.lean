@@ -104,7 +104,7 @@ theorem opamp_density {S : Fin 2 → ℝ → ℝ} (hS : ∀ k, (src k).Admits (S
     have : ∀ c ∈ cells, 0 ≤ c.lo := by decide
     exact_mod_cast this c hc
   exact portPSD_le_of_budgetCheck opamp_check.1 hS (κ := 0) (by norm_num)
-    (fun _ _ _ _ _ => rfl) _ (List.mem_map.2 ⟨c, hc, rfl⟩) f
+    (fun _ _ _ _ _ _ => rfl) _ (List.mem_map.2 ⟨c, hc, rfl⟩) f
     (FreqBand.mem_of_nonneg (h0.trans h1) h1 fun b hb => by
       simp only [Option.mem_def, Option.some.injEq] at hb
       exact hb ▸ h2)
@@ -114,7 +114,7 @@ densities below their declared envelopes whose output density is measurable. -/
 theorem opamp_rms {S : Fin 2 → ℝ → ℝ} (hS : ∀ k, (src k).Admits (S k))
     (hm : AEStronglyMeasurable (portPSD (fun k => (src k).tf.eval 0) S) volume) :
     √(∫ f in (10 : ℝ)..100000, portPSD (fun k => (src k).tf.eval 0) S f) ≤ 25 / 10 ^ 7 := by
-  obtain ⟨-, hb⟩ := integral_portPSD_le_sum hS (κ := 0) (by norm_num) (fun _ _ => rfl) hm
+  obtain ⟨-, hb⟩ := integral_portPSD_le_sum hS (κ := 0) (by norm_num) (fun _ _ _ => rfl) hm
     opamp_check.2.1
   refine Real.sqrt_le_iff.2 ⟨by norm_num, ?_⟩
   have h2 : (((bands.map (BandIntegral.bound src)).sum : ℚ) : ℝ) ≤ ((25 / 10 ^ 7) ^ 2 : ℚ) := by
