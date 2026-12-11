@@ -15,11 +15,14 @@ import CslibFrontier.Computability.Circuit.Boolean.Hastad
 import CslibFrontier.Computability.DecisionTree.IndependentRestriction
 import CslibFrontier.Computability.DecisionTree.SwitchingIndependence
 import CslibFrontier.Computability.MCSP.PolynomialRestriction
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Foundations.Data.Finset.Density
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Probability.TwoStage
 import CslibFrontier.Probability.KWiseIndependent.VarianceTail
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.NNRat.BigOperators
 
@@ -142,50 +145,25 @@ private theorem switching_size_lt (hn : 4 ≤ n) :
     (2 * 2 ^ n + 1) ^ (n ^ 2 * n ^ 2) *
           ((n ^ 2 + 1) * ((2 * 2 ^ n + 1) ^ n ^ 2 + 1) ^ 2 * (n ^ 2 + 1) * (2 ^ n + 3)) +
         2 * (2 ^ n * n) + 1 < 2 ^ n ^ 6 := by
-  have hlt : n < 2 ^ n := Nat.lt_two_pow_self
-  have h4 : 4 ≤ 2 ^ n := hn.trans hlt.le
-  have hB : 2 * 2 ^ n + 1 ≤ 2 ^ (n + 2) := by rw [pow_add]; omega
-  have h1 : (2 * 2 ^ n + 1) ^ (n ^ 2 * n ^ 2) ≤ 2 ^ ((n + 2) * (n ^ 2 * n ^ 2)) := by
-    rw [pow_mul 2 (n + 2)]
-    exact Nat.pow_le_pow_left hB _
-  have h2 : (2 * 2 ^ n + 1) ^ n ^ 2 + 1 ≤ 2 ^ ((n + 2) * n ^ 2 + 1) := by
-    have : (2 * 2 ^ n + 1) ^ n ^ 2 ≤ 2 ^ ((n + 2) * n ^ 2) := by
-      rw [pow_mul 2 (n + 2)]
-      exact Nat.pow_le_pow_left hB _
-    have h1 := Nat.one_le_two_pow (n := (n + 2) * n ^ 2)
-    have h2 := Nat.pow_succ 2 ((n + 2) * n ^ 2)
-    omega
-  have h3 : n ^ 2 + 1 ≤ 2 ^ (2 * n) := by
-    rw [mul_comm, pow_mul]
-    nlinarith [Nat.pow_le_pow_left (Nat.succ_le_of_lt hlt) 2]
-  have h5 : 2 ^ n + 3 ≤ 2 ^ (n + 2) := by rw [pow_add]; omega
-  have h6 : 2 * (2 ^ n * n) + 1 ≤ 2 ^ (2 * n + 2) := by
-    rw [pow_add, two_mul n, pow_add]
-    nlinarith [Nat.mul_le_mul_left (2 ^ n) hlt.le]
-  have hprod : (2 * 2 ^ n + 1) ^ (n ^ 2 * n ^ 2) *
+  have h1 : n ^ 2 + 1 ≤ 2 ^ (2 * n) := by
+    have := Nat.pow_le_pow_left (Nat.succ_le_of_lt (Nat.lt_two_pow_self (n := n))) 2
+    rw [← pow_mul, mul_comm] at this; nlinarith
+  have hB : 2 * 2 ^ n + 1 ≤ 2 ^ (n + 2) := by nat_log
+  have h2 : (2 * 2 ^ n + 1) ^ (n ^ 2 * n ^ 2) *
         ((n ^ 2 + 1) * ((2 * 2 ^ n + 1) ^ n ^ 2 + 1) ^ 2 * (n ^ 2 + 1) * (2 ^ n + 3)) ≤
       2 ^ (n ^ 5 + 2 * n ^ 4 + 2 * n ^ 3 + 4 * n ^ 2 + 5 * n + 4) := by
-    refine (Nat.mul_le_mul h1 (Nat.mul_le_mul (Nat.mul_le_mul (Nat.mul_le_mul h3
-      (Nat.pow_le_pow_left h2 2)) h3) h5)).trans_eq ?_
-    rw [← pow_mul]
-    simp only [← pow_add]
-    congr 1
-    ring
-  set E := n ^ 5 + 2 * n ^ 4 + 2 * n ^ 3 + 4 * n ^ 2 + 5 * n + 4 with hE
-  have hsmall : 2 * n + 2 ≤ E := by omega
-  have hE6 : E + 1 < n ^ 6 := by
+    have : (n + 2) * (n ^ 2 * n ^ 2) +
+        (2 * n + ((n + 2) * n ^ 2 + 1) * 2 + 2 * n + (n + 1)) =
+        n ^ 5 + 2 * n ^ 4 + 2 * n ^ 3 + 4 * n ^ 2 + 5 * n + 3 := by ring
+    nat_log
+  have hE6 : n ^ 5 + 2 * n ^ 4 + 2 * n ^ 3 + 4 * n ^ 2 + 5 * n + 6 < n ^ 6 := by
     have e1 : 4 * n ^ 5 ≤ n ^ 6 := by rw [pow_succ' n 5]; exact Nat.mul_le_mul_right _ hn
     have e2 : 4 * n ^ 4 ≤ n ^ 5 := by rw [pow_succ' n 4]; exact Nat.mul_le_mul_right _ hn
     have e3 : 4 * n ^ 3 ≤ n ^ 4 := by rw [pow_succ' n 3]; exact Nat.mul_le_mul_right _ hn
     have e4 : 4 * n ^ 2 ≤ n ^ 3 := by rw [pow_succ' n 2]; exact Nat.mul_le_mul_right _ hn
     have e5 : 4 * n ≤ n ^ 2 := by rw [sq]; exact Nat.mul_le_mul_right _ hn
     omega
-  calc _ < 2 ^ (E + 1) := by
-        have := h6.trans (Nat.pow_le_pow_right two_pos hsmall)
-        have := Nat.pow_lt_pow_right one_lt_two (show 2 * n + 2 < E by omega)
-        have := Nat.pow_succ 2 E
-        omega
-    _ ≤ 2 ^ n ^ 6 := Nat.pow_le_pow_right two_pos hE6.le
+  nat_log
 
 /-- The number of coefficients of a round suffices for the independence that Lemma 56 needs. -/
 private theorem sq_mul_sq_le (hn : n ≠ 0) (hK : (64 * n ^ 6) ^ 286 ≤ K) : n ^ 2 * n ^ 2 ≤ K := by
@@ -318,8 +296,8 @@ private theorem dens_filter_not_shallow_query_le (hn : 4 ≤ n) (hn0 : n ≠ 0) 
     rw [h]
     push_cast
     rfl
-  have h56 := toReal_toOuterMeasure_lt_complexity_comp_fill_le (k := n ^ 2) (s := n ^ 2 - 1) hμ t
-    hd f fun i => by
+  have h56 := toReal_toOuterMeasure_lt_complexity_comp_fill_le (k := n ^ 2) (s := n ^ 2 - 1)
+    (by omega) hμ t hd f fun i => by
       rw [hfree, inv_pow, ← pow_mul, inv_mul_le_iff₀ (by positivity), mul_one]
       exact_mod_cast hq
   rw [hμdef, _root_.PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_uniformOfFintype_toReal,
@@ -335,11 +313,10 @@ private theorem dens_filter_not_shallow_query_le (hn : 4 ≤ n) (hn0 : n ≠ 0) 
     simp only [Set.mem_preimage, Set.mem_ofPred_eq, Shallow, heq]
     omega
   have hbase : 2 * Real.exp 1 ^ 2 / ((n ^ 2 : ℕ) * (n ^ 2 : ℕ)) ≤ 1 / 2 := by
-    have hs' : (16 : ℝ) ≤ (n ^ 2 : ℕ) := by exact_mod_cast hs
     have he := Real.exp_one_lt_d9
     have he0 := Real.exp_pos 1
     rw [div_le_iff₀ (by positivity)]
-    nlinarith
+    cast_nlinarith
   refine (pow_le_pow_left₀ (by positivity) hbase _).trans ?_
   rw [div_pow, one_pow]
   exact div_le_div_of_nonneg_right (by norm_num) (by positivity)
@@ -587,11 +564,9 @@ private theorem exists_rounds_dens_filter_not_shallowUpTo_le (hn : 4 ≤ n) (hn0
     refine ⟨T + (τ + 1), ?_, ?_⟩
     · rw [Nat.mul_add, pow_add, prod_Icc_succ_top (by omega), pow_succ]
       exact (Nat.mul_le_mul hT hτ').trans_eq (by ring)
-    have hcard : #{k | P.depthsWith cost k ≤ j + 1} =
-        #{k | P.depthsWith cost k ≤ j} + #{k | P.depthsWith cost k = j + 1} := by
-      rw [← card_union_of_disjoint (disjoint_filter.2 fun k _ h => by omega), ← filter_or]
-      exact congrArg card (filter_congr fun k _ => by omega)
-    rw [hcard, Nat.cast_add, add_mul]
+    rw [card_filter_eq_add univ (p := fun k => P.depthsWith cost k ≤ j)
+        (q := fun k => P.depthsWith cost k = j + 1) (fun _ _ => by omega) (fun _ _ _ => by omega),
+      Nat.cast_add, add_mul]
     exact dens_filter_ofFn_add_le
       (fun as => ShallowUpTo cost P j (polynomialRestrictions hn0 b as))
       (fun as => ¬ShallowUpTo cost P (j + 1) (polynomialRestrictions hn0 b as))
@@ -649,32 +624,25 @@ private theorem ncard_computableFunctions_full_two_le (n s : ℕ) :
         (fullInterpretation (k := 2) (Carrier := Bool)) n s).ncard ≤
       2 ^ ((s + 1) * (2 * Nat.clog 2 (n + s + 1) + 5)) := by
   set L := Nat.clog 2 (n + s + 1)
-  have hL : n + s + 1 ≤ 2 ^ L := Nat.le_pow_clog one_lt_two _
-  have hsq : (n + s + 1) ^ 2 ≤ 2 ^ (2 * L) := by
-    rw [mul_comm, pow_mul]
-    exact Nat.pow_le_pow_left hL 2
-  have h5 : 2 ^ (2 * L + 5) = 32 * 2 ^ (2 * L) := by rw [pow_add, mul_comm]; norm_num
-  have hs : s ≤ (n + s + 1) ^ 2 :=
-    (by omega : s ≤ n + s + 1).trans (Nat.le_self_pow two_ne_zero _)
   have hB : fullBasisLineBound (Nat.card Bool) 2 n s ≤ 2 ^ (2 * L + 5) := by
-    have h : 16 * (n + s) ^ 2 + 2 ≤ 32 * (n + s + 1) ^ 2 := by nlinarith
+    have h1 : 16 * (n + s) ^ 2 + 2 ≤ 32 * (n + s + 1) ^ 2 := by
+      nlinarith [Nat.pow_le_pow_left (by omega : n + s ≤ n + s + 1) 2]
+    have h2 : s ≤ (n + s + 1) ^ 2 :=
+      (by omega : s ≤ n + s + 1).trans (Nat.le_self_pow two_ne_zero _)
     simp only [fullBasisLineBound, Nat.card_eq_fintype_card, Fintype.card_bool]
     norm_num only
-    exact max_le (by omega) (by omega)
+    exact max_le (by nat_log) (by nat_log)
   have hrest : (s + 1) * (n + s) ≤ 2 ^ (2 * L + 5) := by
-    have h : (s + 1) * (n + s) ≤ (n + s + 1) ^ 2 := by
-      rw [sq]
-      exact Nat.mul_le_mul (by omega) (by omega)
-    omega
-  calc _ ≤ (Cslib.Circuits.computableFunctions
-          (fullInterpretation (k := 2) (Carrier := Bool)) n s).ncard * s.factorial :=
-        Nat.le_mul_of_pos_right _ s.factorial_pos
-    _ ≤ (s + 1) * fullBasisLineBound (Nat.card Bool) 2 n s ^ s * (n + s) :=
-        card_computableFunctions_full_mul_factorial_le 2 n s
-    _ = (s + 1) * (n + s) * fullBasisLineBound (Nat.card Bool) 2 n s ^ s := by ring
-    _ ≤ 2 ^ (2 * L + 5) * (2 ^ (2 * L + 5)) ^ s :=
-        Nat.mul_le_mul hrest (Nat.pow_le_pow_left hB s)
-    _ = 2 ^ ((s + 1) * (2 * L + 5)) := by rw [← pow_succ', ← pow_mul, mul_comm]
+    have : (s + 1) * (n + s) ≤ (n + s + 1) ^ 2 := by
+      rw [sq]; exact Nat.mul_le_mul (by omega) (by omega)
+    nat_log
+  have hcard : (Cslib.Circuits.computableFunctions
+      (fullInterpretation (k := 2) (Carrier := Bool)) n s).ncard ≤
+      (s + 1) * (n + s) * fullBasisLineBound (Nat.card Bool) 2 n s ^ s :=
+    (Nat.le_mul_of_pos_right _ s.factorial_pos).trans
+      ((card_computableFunctions_full_mul_factorial_le 2 n s).trans_eq (by ring))
+  have : 2 * L + 5 + (2 * L + 5) * s = (s + 1) * (2 * L + 5) := by ring
+  nat_log
 
 /-- **A shallow function cannot solve `GapMCSP` when many variables are free**: suppose `F` has
 decision tree complexity below `s` under `ρ`, accepts the truth tables of the yes-instances,
@@ -855,11 +823,9 @@ private theorem exists_rounds_shallowUpTo {g d : ℕ}
       hμbig)
   -- few gates are deep with probability at most `3 / 8`
   have hdeep' : (#{k | P.depthsWith cost k ≤ d} : ℝ) * (3 / 2 ^ n ^ 2) ≤ 3 / 8 := by
-    have h : (8 : ℝ) * #{k | P.depthsWith cost k ≤ d} ≤ 2 ^ n ^ 2 := by
-      exact_mod_cast (Nat.mul_le_mul_left 8
-        ((card_le_univ _).trans_eq (Fintype.card_fin _))).trans hsize
     rw [mul_div_assoc', div_le_div_iff₀ (by positivity) (by norm_num)]
-    linarith
+    cast_linarith [show 8 * #{k | P.depthsWith cost k ≤ d} ≤ 2 ^ n ^ 2 from
+      (Nat.mul_le_mul_left 8 ((card_le_univ _).trans_eq (Fintype.card_fin _))).trans hsize]
   -- some choice of rounds avoids both events
   obtain ⟨cs, hgood, hmany⟩ : ∃ cs : Fin T → Fin K → BinaryField n,
       ShallowUpTo cost P d (polynomialRestrictions hn0 b (List.ofFn cs)) ∧
@@ -875,9 +841,8 @@ private theorem exists_rounds_shallowUpTo {g d : ℕ}
       by_cases hg : ShallowUpTo cost P d (polynomialRestrictions hn0 b (List.ofFn cs))
       · exact Or.inr ⟨mem_univ _, h cs hg⟩
       · exact Or.inl ⟨mem_univ _, hg⟩
-    have h1 := NNRat.cast_le (K := ℝ).2 ((dens_le_dens hcover).trans (dens_union_le _ _))
-    rw [dens_univ, NNRat.cast_one, NNRat.cast_add] at h1
-    linarith [hdeep.trans hdeep']
+    cast_linarith [dens_univ.symm.le.trans ((dens_le_dens hcover).trans (dens_union_le _ _)),
+      hdeep.trans hdeep']
   refine ⟨b, List.ofFn cs, by simpa using hTn, hgood, ?_⟩
   have : ((n ^ 6888 : ℕ) : ℝ) ≤ 2 * #(polynomialRestrictions hn0 b (List.ofFn cs)).free := by
     linarith

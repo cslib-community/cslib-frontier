@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Distributed.FailureDetectors.Reduction
 public import CslibFrontier.Computability.Distributed.RoundRobin
+import CslibFrontier.Foundations.Data.List.Finset
 import Mathlib.Order.WellFounded
 import CslibFrontier.Tactic.FinsetCard
 
@@ -796,14 +797,6 @@ section Liveness
 
 variable {P V : Type*} [Fintype P] [DecidableEq P]
 
-private theorem length_filter_ge_card {α : Type*} {l : List α} {p : α → Bool}
-    {S : Finset α} (hl : ∀ x ∈ S, x ∈ l ∧ p x = true) :
-    S.card ≤ (l.filter p).length := by
-  classical
-  have hsub : S ⊆ (l.filter p).toFinset := fun x hx =>
-    List.mem_toFinset.mpr (List.mem_filter.mpr (hl x hx))
-  exact (card_le_card hsub).trans (List.toFinset_card_le _)
-
 /-- Asynchronous-round step for #7503 (after
 [Chandra and Toueg, Lemma 6.2.2, pp. 245–246][ChandraToueg1996]): under `2 * t < Fintype.card P`, if
 `rStar` is coordinated by `qStar ∈ F.Correct`, all faulty processes have crashed by
@@ -840,7 +833,7 @@ theorem ctRoundProtocol_decides_in_good_round
       rw [List.length_filterMap_eq_countP, List.countP_eq_length_filter]
       refine (show Fintype.card P / 2 + 1 ≤ Fintype.card P - t by omega).trans
         ((hadm.quorum_delivery (4 * rStar) qStar hqStar).trans
-          (length_filter_ge_card fun j hj => ?_))
+          (Finset.card_le_length_of_subset fun j hj => List.mem_filter.mpr ?_))
       simp only [mem_filter, mem_univ, true_and, decide_eq_true_eq] at hj
       refine ⟨List.mem_dedup.mpr (hprocs j), ?_⟩
       simp only [m₀, FDAsyncRoundProtocol.incoming, hj, not_false_eq_true, and_self, ↓reduceIte,
@@ -880,7 +873,7 @@ theorem ctRoundProtocol_decides_in_good_round
         (procs.dedup.filter fun j => isRoundAck rStar (m₂ j)).length := by
       refine (show Fintype.card P / 2 + 1 ≤ Fintype.card P - t by omega).trans
         ((hadm.quorum_delivery (4 * rStar + 2) qStar hqStar).trans
-          (length_filter_ge_card fun j hj => ?_))
+          (Finset.card_le_length_of_subset fun j hj => List.mem_filter.mpr ?_))
       simp only [mem_filter, mem_univ, true_and, decide_eq_true_eq] at hj
       have hj_corr : j ∈ F.Correct := hstab (4 * rStar + 2) (by omega) j hj.1
       refine ⟨List.mem_dedup.mpr (hprocs j), ?_⟩

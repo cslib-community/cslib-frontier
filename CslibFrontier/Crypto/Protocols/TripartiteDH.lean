@@ -10,10 +10,9 @@ module
 public import CslibFrontier.Crypto.Computational.Pairing.Assumptions
 public import CslibFrontier.Crypto.Computational.KeyExchange
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-import CslibFrontier.Crypto.Game.FourHop
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -79,12 +78,6 @@ matches Alice and Bob.
   `Cslib.Crypto.Protocols.TripartiteDH.map_bobView_jouxMitmExecution`,
   `Cslib.Crypto.Protocols.TripartiteDH.map_carolView_jouxMitmExecution`: an active adversary learns
   both session keys while every party's marginal view matches an honest execution.
-
-## Ideal-sampling steps
-
-* `Cslib.Crypto.Protocols.TripartiteDH.jouxKeyExchange_eavSecure_ideal`: `DecisionBDH` implies
-  `KeyExchange.EavSecure` for the ideal-exponent execution `jouxKeyExchange setup`, consumed by
-  `jouxKeyExchangeProb_eavSecure`.
 
 ## Scope
 
@@ -312,16 +305,15 @@ theorem idealGame_jouxKeyExchange (setup : ℕ → PMF P.G₀.Desc)
 /-- `jouxEavToDBDH` preserves uniform strict polynomial time. -/
 theorem isPPT_jouxEavToDBDH {adversary : Eavesdropper (JouxTranscript P) (JouxKey P)}
     (hA : adversary.IsPPT (encJouxTranscript P) (encJouxKey P)) :
-    (jouxEavToDBDH P adversary).IsPPT :=
-  IsPPTOn.preprocess hA (prepare := fun x : P.DBDHInput =>
-    (x.secParam, (⟨⟨x.groupParameters, x.leftZero, x.leftOne, x.rightZero, x.thirdOne⟩,
-      x.candidateTarget⟩ : View (JouxTranscript P) (JouxKey P))))
-    (by fun_prop)
+    (jouxEavToDBDH P adversary).IsPPT := by
+  unfold Eavesdropper.IsPPT at hA
+  realize_ppt [PairingGroupFamily.DBDHDistinguisher.IsPPT, jouxEavToDBDH]
 
 /-- Ideal-sampling step toward `jouxKeyExchangeProb_eavSecure`: under `DecisionBDH`, no PPT
 eavesdropper distinguishes the transcript and shared key of `jouxKeyExchange` from a uniform
 target-group element. -/
-theorem jouxKeyExchange_eavSecure_ideal {setup : ℕ → PMF P.G₀.Desc} (hDBDH : P.DecisionBDH setup) :
+private theorem jouxKeyExchange_eavSecure_ideal {setup : ℕ → PMF P.G₀.Desc}
+    (hDBDH : P.DecisionBDH setup) :
     (jouxKeyExchange P setup).EavSecure (encJouxTranscript P) (encJouxKey P)
       fun _ => jouxIdealKey P := by
   intro adversary hA
@@ -361,13 +353,8 @@ theorem isPPTOn_jouxExecutionProb {ξ : Type} {encIn : ξ ↪ List Bool}
     {n : ξ → ℕ} {d : ξ → P.G₀.Desc}
     (hn : ComputableInPolyTime n encIn encUnary)
     (hd : ComputableInPolyTime d encIn P.G₀.encDesc) :
-    IsPPTOn encIn (encJouxOutcome P) (fun a => jouxExecutionProb P (n a) (d a)) :=
-  let hn1 := hn.comp (.fst encIn encNat)
-  let hd1 := hd.comp (.fst encIn encNat)
-  (P.G₀.isPPTOn_sampleExp hn hd).bind_with <|
-    (P.G₀.isPPTOn_sampleExp hn1 hd1).bind_with <|
-      (P.G₀.isPPTOn_sampleExp (hn1.comp (.fst _ encNat)) (hd1.comp (.fst _ encNat))).bind_with <|
-        ComputableInPolyTime.isPPTOn (by fun_prop)
+    IsPPTOn encIn (encJouxOutcome P) (fun a => jouxExecutionProb P (n a) (d a)) := by
+  realize_ppt [jouxExecutionProb]
 
 /-- All three parties derive the same key in every supported fair-coin execution. -/
 theorem jouxExecutionProb_three_way_correct {n : ℕ} {d : P.G₀.Desc} {outcome : JouxOutcome P}
@@ -429,10 +416,8 @@ theorem advantage_eavGame_jouxKeyExchangeProb_le (setup : ℕ → PMF P.G₀.Des
       advantage_bind_jouxKeyExchangeProb_le P setup n
         (fun o => (jouxIdealKey P o.transcript).bind
           fun key => ProbComp.eval (adversary n ⟨o.transcript, key⟩))
-  have h4 := Game.advantage_four_hop_le hreal hideal
-  rw [realGame_jouxKeyExchange, idealGame_jouxKeyExchange] at h4
-  refine h4.trans_eq (NNReal.eq ?_)
-  push_cast; ring
+  rw [← realGame_jouxKeyExchange, ← idealGame_jouxKeyExchange]
+  game_trans using [hreal, le_rfl, hideal]
 
 /-- **Under Decision BDH, Joux tripartite Diffie–Hellman is passive-eavesdropper secure**: the
 fair-coin protocol `jouxKeyExchangeProb setup` satisfies `KeyExchange.EavSecure` against

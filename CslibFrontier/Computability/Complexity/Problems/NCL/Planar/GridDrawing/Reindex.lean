@@ -83,51 +83,44 @@ variable {V E V' E' : Type*} {G : ConstraintGraph V E} {G' : ConstraintGraph V' 
       ⟨df, (hp _ _ _).2 (by simpa only [Equiv.apply_symm_apply] using hf)⟩⟩
 
 /-- Change the finite boundary bounds by their exact length equalities. -/
-@[expose] def Open.castBoundary (P : Open G top bottom) {m' n' : ℕ} (hm : m' = m) (hn : n' = n) :
-    Open G (fun i : Fin m' => top (i.cast hm)) (fun j : Fin n' => bottom (j.cast hn)) := by
-  subst m' n'
-  exact P
+@[expose] def Open.castBoundary (P : Open G top bottom) : {m' n' : ℕ} → (hm : m' = m) →
+    (hn : n' = n) →
+    Open G (fun i : Fin m' => top (i.cast hm)) (fun j : Fin n' => bottom (j.cast hn))
+  | _, _, rfl, rfl => P
 
 /-- Rename a closed drawing while preserving its exact endpoint port incidences. -/
 @[expose] noncomputable def Closed.reindex (P : Closed G) (σ : V' ≃ V) (τ : E' ≃ E)
-    (hp : ∀ v e d, HasPort G' v e d ↔ HasPort G (σ v) (τ e) d) : Closed G' := by
-  classical
+    (hp : ∀ v e d, HasPort G' v e d ↔ HasPort G (σ v) (τ e) d) : Closed G' :=
+  open scoped Classical in
   let path e : Path (P.vertex (σ (σ.symm (P.source (τ e)))))
       (P.vertex (σ (σ.symm (P.target (τ e))))) :=
     (P.path (τ e)).cast (by rw [Equiv.apply_symm_apply]) (by rw [Equiv.apply_symm_apply])
   have hpath (e p) : (path e).Contains p ↔ (P.path (τ e)).Contains p :=
     Path.contains_cast_iff _ _ _ _
-  refine
-    { vertex := P.vertex ∘ σ
-      vertex_injective := P.vertex_injective.comp σ.injective
-      vertex_separation v w h := P.vertex_separation _ _ (σ.injective.ne h)
-      source e := σ.symm (P.source (τ e))
-      target e := σ.symm (P.target (τ e))
-      source_port e := (hp _ _ _).2
-        (by simpa only [Equiv.apply_symm_apply] using P.source_port (τ e))
-      target_port e := (hp _ _ _).2
-        (by simpa only [Equiv.apply_symm_apply] using P.target_port (τ e))
-      edge_rows e := by
-        simpa only [Function.comp_apply, Equiv.apply_symm_apply] using P.edge_rows (τ e)
-      path := path
-      source_eq := ?_
-      target_eq := ?_
-      vertex_meet := ?_
-      meet := ?_ }
-  · intro v e h
-    simpa only [Equiv.symm_apply_apply] using
-      congrArg σ.symm (P.source_eq _ _ ((hp _ _ _).1 h))
-  · intro v e h
-    simpa only [Equiv.symm_apply_apply] using
-      congrArg σ.symm (P.target_eq _ _ ((hp _ _ _).1 h))
-  · intro e v h
-    obtain ⟨d, hd⟩ := P.vertex_meet _ _ ((hpath _ _).1 h)
-    exact ⟨d, (hp _ _ _).2 hd⟩
-  · intro e f p h h₁ h₂
-    obtain ⟨v, hv, ⟨de, he⟩, ⟨df, hf⟩⟩ :=
-      P.meet _ _ p (τ.injective.ne h) ((hpath _ _).1 h₁) ((hpath _ _).1 h₂)
-    exact ⟨σ.symm v, by simpa only [Function.comp_apply, Equiv.apply_symm_apply] using hv,
-      ⟨de, (hp _ _ _).2 (by simpa only [Equiv.apply_symm_apply] using he)⟩,
-      ⟨df, (hp _ _ _).2 (by simpa only [Equiv.apply_symm_apply] using hf)⟩⟩
+  { vertex := P.vertex ∘ σ
+    vertex_injective := P.vertex_injective.comp σ.injective
+    vertex_separation v w h := P.vertex_separation _ _ (σ.injective.ne h)
+    source e := σ.symm (P.source (τ e))
+    target e := σ.symm (P.target (τ e))
+    source_port e := (hp _ _ _).2
+      (by simpa only [Equiv.apply_symm_apply] using P.source_port (τ e))
+    target_port e := (hp _ _ _).2
+      (by simpa only [Equiv.apply_symm_apply] using P.target_port (τ e))
+    edge_rows e := by
+      simpa only [Function.comp_apply, Equiv.apply_symm_apply] using P.edge_rows (τ e)
+    path := path
+    source_eq v e h := by
+      simpa only [Equiv.symm_apply_apply] using
+        congrArg σ.symm (P.source_eq _ _ ((hp _ _ _).1 h))
+    target_eq v e h := by
+      simpa only [Equiv.symm_apply_apply] using
+        congrArg σ.symm (P.target_eq _ _ ((hp _ _ _).1 h))
+    vertex_meet e v h := let ⟨d, hd⟩ := P.vertex_meet _ _ ((hpath _ _).1 h); ⟨d, (hp _ _ _).2 hd⟩
+    meet e f p h h₁ h₂ := by
+      obtain ⟨v, hv, ⟨de, he⟩, ⟨df, hf⟩⟩ :=
+        P.meet _ _ p (τ.injective.ne h) ((hpath _ _).1 h₁) ((hpath _ _).1 h₂)
+      exact ⟨σ.symm v, by simpa only [Function.comp_apply, Equiv.apply_symm_apply] using hv,
+        ⟨de, (hp _ _ _).2 (by simpa only [Equiv.apply_symm_apply] using he)⟩,
+        ⟨df, (hp _ _ _).2 (by simpa only [Equiv.apply_symm_apply] using hf)⟩⟩ }
 
 end Cslib.Complexity.NCL.GridDrawing

@@ -48,22 +48,22 @@ open MultiTapeTM.Internal.NativeCompiler
 `false`, exactly as in `evalCodeStep interpretation false`. -/
 @[expose] noncomputable def evalCodeStepCompiler :
     NativeCompiler (evalCodeStep interpretation false)
-      (encProd encBits encGate) encBits := by
+      (encProd encBits encGate) encBits :=
   let encInput := encProd encBits encGate
   let values := first encBits encGate
   let gate := second encBits encGate
   let op := (first encOp (encList encNat)).comp gate
   let args := (second encOp (encList encNat)).comp gate
   let argument (i : ℕ) : NativeCompiler
-      (fun input : List Bool × (Op × List ℕ) =>
-        input.2.2[i]?.elim false (input.1.getD · false)) encInput encBool := by
+      (fun (⟨values, _, args⟩ : List Bool × (Op × List ℕ)) =>
+        args[i]?.elim false (values.getD · false)) encInput encBool :=
     let indexed := args.pair (const encInput encNat i)
     let wire? := (listGet?NatCompiler encNat).comp indexed
     let present := (optionIsSomeTest encNat).comp wire?
     let wire := (optionGetD 0 encNat).comp wire?
     let read := (bitsGetDNatCompiler false).comp (values.pair wire)
-    exact (ite present read (const encInput encBool false)).ofOutputEq fun input => by
-      cases h : input.2.2[i]? <;> simp [h]
+    (ite present read (const encInput encBool false)).ofOutputEq fun ⟨_, _, args⟩ => by
+      cases h : args[i]? <;> simp [h]
   let firstArg := argument 0
   let secondArg := argument 1
   let falseCompiler := const encInput encBool false
@@ -78,27 +78,25 @@ open MultiTapeTM.Internal.NativeCompiler
       (ite (isOp (.const true)) trueCompiler
         (ite (isOp .not) notCompiler (ite (isOp .and) andCompiler orCompiler)))
   let gateValue : NativeCompiler
-      (fun input : List Bool × (Op × List ℕ) =>
-        input.2.1.value
-          (input.2.2[0]?.elim false (input.1.getD · false))
-          (input.2.2[1]?.elim false (input.1.getD · false)))
+      (fun (⟨values, op, args⟩ : List Bool × (Op × List ℕ)) =>
+        op.value
+          (args[0]?.elim false (values.getD · false))
+          (args[1]?.elim false (values.getD · false)))
       encInput encBool :=
-    value.ofOutputEq fun input => by
-      rcases input with ⟨values, op, args⟩
+    value.ofOutputEq fun ⟨_, op, _⟩ => by
       cases op with
       | const bit => cases bit <;> simp [Op.value]
       | not => simp [Op.value]
       | and => simp [Op.value]
       | or => simp [Op.value]
   let singleton : NativeCompiler
-      (fun input : List Bool × (Op × List ℕ) =>
-        [input.2.1.value
-          (input.2.2[0]?.elim false (input.1.getD · false))
-          (input.2.2[1]?.elim false (input.1.getD · false))])
+      (fun (⟨values, op, args⟩ : List Bool × (Op × List ℕ)) =>
+        [op.value
+          (args[0]?.elim false (values.getD · false))
+          (args[1]?.elim false (values.getD · false))])
       encInput encBits :=
     gateValue.ofOutputEq fun _ => rfl
-  exact (values.append singleton).ofOutputEq fun input => by
-    rcases input with ⟨values, op, args⟩
+  (values.append singleton).ofOutputEq fun ⟨_, op, _⟩ => by
     cases op with
     | const bit => cases bit <;> rfl
     | not => rfl
@@ -136,23 +134,23 @@ not installed code; every framed gate is scanned by the concrete stream machine.
     NativeCompiler
       (fun input : List Bool × List (Op × List ℕ) =>
         evalCode interpretation false input.1 input.2)
-      (encProd encBits (encList encGate)) encBits := by
+      (encProd encBits (encList encGate)) encBits :=
   let nextCompiler := evalCodeStepCompiler
   let emitCompiler := const (encProd encBits encGate) encUnit ()
   let finishCompiler := identity encBits
-  apply streamFoldPair nextCompiler emitCompiler finishCompiler
+  streamFoldPair nextCompiler emitCompiler finishCompiler
     (sMax := evalCodeSMax) (lMax := evalCodeLMax)
-  · rintro ⟨values, gates⟩
-    simp only [encUnit_apply, streamEmit_const_nil, List.nil_append, id_eq]
-    congr 1
-    simp [streamState, evalCode]
-  · intro input j hj
-    exact Finset.le_sup_of_le (Finset.mem_range.mpr hj) (by simp only [hj, dite_true]; rfl)
-  · intro input j hj
-    exact le_max_of_le_left <|
-      Finset.le_sup_of_le (Finset.mem_range.mpr (Nat.lt_succ_of_le hj)) (by simp [hj])
-  · intro input j hj
-    exact le_max_of_le_right (Finset.le_sup_of_le (Finset.mem_range.mpr hj) (by simp [hj]))
+    (fun ⟨values, gates⟩ => by
+      simp only [encUnit_apply, streamEmit_const_nil, List.nil_append, id_eq]
+      congr 1
+      simp [streamState, evalCode])
+    (fun input j hj =>
+      Finset.le_sup_of_le (Finset.mem_range.mpr hj) (by simp only [hj, dite_true]; rfl))
+    (fun input j hj =>
+      le_max_of_le_left <|
+        Finset.le_sup_of_le (Finset.mem_range.mpr (Nat.lt_succ_of_le hj)) (by simp [hj]))
+    (fun input j hj =>
+      le_max_of_le_right (Finset.le_sup_of_le (Finset.mem_range.mpr hj) (by simp [hj])))
 
 /-- The raw evaluator emits the initial bits followed by exactly one bit per gate. -/
 @[simp] theorem outputBits_evalCodeCompiler
@@ -168,7 +166,7 @@ including the inlined lookup, evaluator and controller code; it is not a count o
 code occurrences in that table. -/
 @[expose] noncomputable def evalCircuitCompiler {n m : ℕ}
     (c : Circuit signature n m) :
-    NativeCompiler (c.eval interpretation) (encBitString n) (encBitString m) := by
+    NativeCompiler (c.eval interpretation) (encBitString n) (encBitString m) :=
   let nextCompiler := first encBits encNat
   let emitCompiler := bitsGetDNatCompiler false
   let finishCompiler := const encBits encBits []
@@ -190,24 +188,24 @@ code occurrences in that table. -/
         if hj : j < input.2.length then (encNat input.2[j]).length else 0)
   let outputsCompiler : NativeCompiler
       (fun input : List Bool × List ℕ => input.2.map (input.1.getD · false))
-      (encProd encBits (encList encNat)) encBits := by
-    apply streamFoldPair nextCompiler emitCompiler finishCompiler
+      (encProd encBits (encList encNat)) encBits :=
+    streamFoldPair nextCompiler emitCompiler finishCompiler
       (sMax := outputSMax) (lMax := outputLMax)
-    · rintro ⟨values, outputs⟩
-      simp only [Function.const_apply, encBits_apply, List.append_nil]
-      induction outputs generalizing values with
-      | nil => rfl
-      | cons output outputs ih =>
-        simp only [List.map_cons, streamEmit, encBool_apply, List.singleton_append]
-        congr 1
-        simpa only [encBool_apply] using ih values
-    · intro input j hj
-      exact Finset.le_sup_of_le (Finset.mem_range.mpr hj) (by simp only [hj, dite_true]; rfl)
-    · intro input j hj
-      exact le_max_of_le_left <|
-        Finset.le_sup_of_le (Finset.mem_range.mpr (Nat.lt_succ_of_le hj)) (by simp [hj])
-    · intro input j hj
-      exact le_max_of_le_right (Finset.le_sup_of_le (Finset.mem_range.mpr hj) (by simp [hj]))
+      (fun ⟨values, outputs⟩ => by
+        simp only [Function.const_apply, encBits_apply, List.append_nil]
+        induction outputs generalizing values with
+        | nil => rfl
+        | cons output outputs ih =>
+          simp only [List.map_cons, streamEmit, encBool_apply, List.singleton_append]
+          congr 1
+          simpa only [encBool_apply] using ih values)
+      (fun input j hj =>
+        Finset.le_sup_of_le (Finset.mem_range.mpr hj) (by simp only [hj, dite_true]; rfl))
+      (fun input j hj =>
+        le_max_of_le_left <|
+          Finset.le_sup_of_le (Finset.mem_range.mpr (Nat.lt_succ_of_le hj)) (by simp [hj]))
+      (fun input j hj =>
+        le_max_of_le_right (Finset.le_sup_of_le (Finset.mem_range.mpr hj) (by simp [hj])))
   let encRuntime := encProd encBits encCode
   let values := first encBits encCode
   let code := second encBits encCode
@@ -225,7 +223,7 @@ code occurrences in that table. -/
       simp only [encBitString_apply, encBits_apply, id_eq]
   let installedCode := const (encBitString n) encCode c.code
   let fixed := runtime.comp (rawInput.pair installedCode)
-  exact fixed.ofOutputEq fun x => by
+  fixed.ofOutputEq fun x => by
     simpa only [encBitString_apply, encBits_apply, Function.const_apply] using congrArg encBits
       (Cslib.Complexity.evalCircuitOutputs_code c x).symm
 

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Quantum.Basic
 public import CslibFrontier.Computability.Circuit.Quantum.SingleQubitLayer
 public import CslibFrontier.Foundations.Data.BitString.Parity
+import CslibFrontier.Computability.Circuit.Quantum.Parallel
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -19,6 +20,7 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Depth-2 `QAC⁰` impossibility for `Parity_n` and `Fanout_n`
@@ -2196,10 +2198,9 @@ private lemma phiIn_split_ctrl_eq {n a : ℕ} (C : Depth2QAC (n + 1 + a))
           · simp [splitCtrlEquiv, hq]
           · simpa [splitCtrlEquiv, hq] using h ⟨q.val, Finset.mem_erase.mpr ⟨hq, q.property⟩⟩⟩)
         rfl rfl
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun wr _ => ?_
-    rw [hsign1 wr, phiIn_split_ctrl_term C y b z true wr]
-    ring
+    simp_rw [hsign1]
+    dsimp only [S₁, S₁']
+    sum_ring [phiIn_split_ctrl_term C y b z true]
 
 private lemma lhsDelta_mem_Icc {n a : ℕ} (C : Depth2QAC (n + 1 + a)) (y : Fin n → Bool) :
     0 ≤ lhsDelta C y ∧ lhsDelta C y ≤ 1 := by
@@ -2287,7 +2288,8 @@ private lemma lhsV0_inner_lhsV1 {n a : ℕ} (C : Depth2QAC (n + 1 + a)) (y : Fin
     fun q _ => gate1_unit_vec (C.w1 q) _, Complex.ofReal_one,
     Complex.ofReal_sub, Complex.ofReal_one, Complex.ofReal_mul, Complex.ofReal_ofNat,
     sub_eq_add_neg]
-  congr 1; unfold lhsDelta
+  refine congrArg ((1 : ℂ) + ·) ?_
+  unfold lhsDelta
   by_cases hS1 : S₁ ∈ C.l1.blocks
   · rw [ite_eq_left hS1]; simp only [hS1, true_and]
     rw [sum_ite_all_true]; dsimp only
@@ -2648,16 +2650,11 @@ private lemma fanout_case1_contradiction {n a : ℕ} (hn : 3 ≤ n) (C : Depth2Q
       have hrest : (∏ q ∈ (S₁'.erase (inWire (a := a) i₁)).erase (inWire (a := a) i₂),
           ‖gate1Entry (C.w1 q) true (parityInput n a yStar false q)‖ ^ 2) ≤ 1 :=
         Finset.prod_le_one₀ (fun _ _ => sq_nonneg _) fun q _ => gate1_norm_sq_le_one _ _ _
-      have hrest0 : 0 ≤ ∏ q ∈ (S₁'.erase (inWire (a := a) i₁)).erase (inWire (a := a) i₂),
-          ‖gate1Entry (C.w1 q) true (parityInput n a yStar false q)‖ ^ 2 :=
-        Finset.prod_nonneg fun _ _ => sq_nonneg _
       have h12 : ‖gate1Entry (C.w1 (inWire (a := a) i₁)) true (yStar i₁)‖ ^ 2 *
-          ‖gate1Entry (C.w1 (inWire (a := a) i₂)) true (yStar i₂)‖ ^ 2 ≤ (4 : ℝ)⁻¹ := by
-        nlinarith [hp_le i₁, hp_le i₂,
-          sq_nonneg ‖gate1Entry (C.w1 (inWire (a := a) i₁)) true (yStar i₁)‖,
-          sq_nonneg ‖gate1Entry (C.w1 (inWire (a := a) i₂)) true (yStar i₂)‖]
-      nlinarith [mul_nonneg (sq_nonneg ‖gate1Entry (C.w1 (inWire (a := a) i₁)) true (yStar i₁)‖)
-        (sq_nonneg ‖gate1Entry (C.w1 (inWire (a := a) i₂)) true (yStar i₂)‖)]
+          ‖gate1Entry (C.w1 (inWire (a := a) i₂)) true (yStar i₂)‖ ^ 2 ≤ (4 : ℝ)⁻¹ :=
+        (mul_le_mul (hp_le i₁) (hp_le i₂) (sq_nonneg _) (by norm_num)).trans (by norm_num)
+      rw [← mul_assoc]
+      exact (mul_le_of_le_one_right (mul_nonneg (sq_nonneg _) (sq_nonneg _)) hrest).trans h12
     · norm_num
   obtain ⟨zOut, hzOut⟩ := phiOut_exists_ne_zero C yStar
   have hpos := case1_lhs_pos C yStar hdelta_le zOut hzOut
@@ -2866,7 +2863,7 @@ private lemma case2_diff_le_abs_PS1 {n a : ℕ} (C : Depth2QAC (n + 1 + a))
       ‖gate1Entry (C.w1 (ctrlWire n a)) true (!bStar)‖ ^ 2| ≤ 1 := by
     rw [abs_le]
     constructor <;>
-      nlinarith [sq_nonneg ‖gate1Entry (C.w1 (ctrlWire n a)) false bStar‖,
+      linarith only [h1, h2, sq_nonneg ‖gate1Entry (C.w1 (ctrlWire n a)) false bStar‖,
         sq_nonneg ‖gate1Entry (C.w1 (ctrlWire n a)) true bStar‖,
         sq_nonneg ‖gate1Entry (C.w1 (ctrlWire n a)) false (!bStar)‖,
         sq_nonneg ‖gate1Entry (C.w1 (ctrlWire n a)) true (!bStar)‖]
@@ -2948,16 +2945,13 @@ private lemma case2_PS1_diff_le_s {n a : ℕ} (C : Depth2QAC (n + 1 + a))
       rw [← Finset.mul_sum]
     rw [hsc, hdiff_norm, ← mul_pow, inv_mul_cancel₀ hs_ne, one_pow]
   have he0_e1_orth : cInner e0 e1 = 0 := by
-    have hrew : ∀ u, star (e0 u) * e1 u =
-        ((s⁻¹ : ℝ) : ℂ) * (star (e0 u) * lhsV1 C y u - (c : ℂ) * (star (e0 u) * e0 u)) :=
-      fun _ => by dsimp only [e1]; ring
-    simp only [cInner, hrew, ← Finset.mul_sum, Finset.sum_sub_distrib]
-    have hv01 : ∑ u, star (e0 u) * lhsV1 C y u = (c : ℂ) := by
-      rw [hc_def]
-      exact lhsV0_inner_lhsV1 C y
-    have hv00 : ∑ u, star (e0 u) * e0 u = 1 := lhsV0_inner_self C y
-    rw [hv01, hv00]
-    ring
+    trans ((s⁻¹ : ℝ) : ℂ) * (cInner e0 (lhsV1 C y) - (c : ℂ) * cInner e0 e0)
+    · sum_ring [cInner, e1]
+    · dsimp only [e0]
+      rw [hc_def, lhsV0_inner_self C y]
+      dsimp only [cInner]
+      rw [lhsV0_inner_lhsV1 C y]
+      ring
   let p : ℝ := case2PS1 C hallS1 bStar y e0
   let q : ℝ := case2PS1 C hallS1 bStar y e1
   let r : ℝ := (cInner (case2Qproj C hallS1 bStar y e0) (case2Qproj C hallS1 bStar y e1)).re
@@ -3541,14 +3535,10 @@ private lemma case2_right_avg {n a : ℕ} (hn : 3 ≤ n) (C : Depth2QAC (n + 1 +
       (1 - 4 * sR bStar * qT y bStar * (1 - qT y bStar) - 4 * sR (!bStar) * (4 ^ n : ℝ)⁻¹) =
       (2 ^ n : ℝ) - 4 * sR bStar * (1 - ∑ y : Fin n → Bool, qT y bStar ^ 2) -
         (2 ^ n : ℝ) * (4 * sR (!bStar) * (4 ^ n : ℝ)⁻¹) := by
-    have hrew : ∀ y : Fin n → Bool,
-        1 - 4 * sR bStar * qT y bStar * (1 - qT y bStar) - 4 * sR (!bStar) * (4 ^ n : ℝ)⁻¹ =
-        (1 - 4 * sR (!bStar) * (4 ^ n : ℝ)⁻¹) - 4 * sR bStar * qT y bStar +
-          4 * sR bStar * qT y bStar ^ 2 := fun _ => by ring
-    have hcard : ((Finset.univ : Finset (Fin n → Bool)).card : ℝ) = (2 ^ n : ℝ) := by simp
-    rw [Finset.sum_congr rfl fun y _ => hrew y, Finset.sum_add_distrib, Finset.sum_sub_distrib,
-      ← Finset.mul_sum, ← Finset.mul_sum, hsum_q, Finset.sum_const, nsmul_eq_mul, hcard]
-    ring
+    rw [show (1 : ℝ) - ∑ y : Fin n → Bool, qT y bStar ^ 2 =
+        (∑ y : Fin n → Bool, qT y bStar) - ∑ y : Fin n → Bool, qT y bStar ^ 2 by rw [hsum_q]]
+    sum_ring [Finset.card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
+      Nat.cast_pow, Nat.cast_ofNat]
   rw [hsum_eval] at hsum_ge
   have havg_ge := mul_le_mul_of_nonneg_left hsum_ge (inv_nonneg.mpr h2n_pos.le)
   have hlhs_simp : (2 ^ n : ℝ)⁻¹ *

@@ -9,6 +9,7 @@ module
 public import CslibFrontier.Computability.MCSP.Restrictions
 import CslibFrontier.Computability.Circuit.Boolean.LinearHash
 import CslibFrontier.Computability.Circuit.Boolean.Synthesis
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import CslibFrontier.Probability.BitString.AffineHash.ThreeWise
 
 /-!
@@ -321,17 +322,11 @@ private theorem exists_probeTable_mismatch_le {m budget : ℕ}
       _ = ∑ _ ∈ P, S.card := Finset.sum_congr rfl fun k hk =>
         twice_card_mismatch i j k a b (x k) (fun h => hi (h ▸ hk)) (fun h => hj (h ▸ hk)) hij
       _ = P.card * S.card := by simp
-  obtain ⟨t, ht, herr⟩ : ∃ t ∈ S, err t ≤ budget := by
-    by_contra! h
-    have hsum' : (budget + 1) * S.card ≤ ∑ t ∈ S, err t := by
-      have ht : (∑ _ ∈ S, (budget + 1)) ≤ ∑ t ∈ S, err t :=
-        Finset.sum_le_sum fun t ht => h t ht
-      rw [Finset.sum_const, nsmul_eq_mul, Nat.mul_comm] at ht
-      exact ht
-    have hbad := Nat.mul_le_mul_left 2 hsum'
-    rw [hsum, ← Nat.mul_assoc] at hbad
-    exact (not_le_of_gt (Nat.mul_lt_mul_of_pos_right (show P.card < 2 * (budget + 1) by omega)
-      hpos)) hbad
+  obtain ⟨t, ht, hlt⟩ := Finset.exists_lt_of_sum_lt_card_mul (s := S) (f := err)
+    (c := budget + 1) <| Nat.lt_of_mul_lt_mul_left (a := 2) <| by
+      rw [Nat.cast_id, hsum, show 2 * (S.card * (budget + 1)) = 2 * (budget + 1) * S.card by ac_rfl]
+      exact Nat.mul_lt_mul_of_pos_right (by omega : P.card < 2 * (budget + 1)) hpos
+  have herr : err t ≤ budget := by omega
   obtain ⟨hti, htj⟩ := (Finset.mem_filter.mp ht).2
   exact ⟨t, hti, htj, herr⟩
 

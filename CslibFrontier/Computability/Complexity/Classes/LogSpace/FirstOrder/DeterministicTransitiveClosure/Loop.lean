@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.ClosureKernel
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Block
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Kept
 public import CslibFrontier.Logics.FirstOrder.Operator.DeterministicTransitiveClosure
 public import CslibFrontier.Foundations.Relation.RelatesWithinSteps
@@ -44,7 +43,7 @@ public section
 
 namespace Cslib.Logic.FO.Ordered.DTCModelChecker
 
-open Turing Turing.CounterProgram Turing.CounterProgram.Block Expr
+open Turing Turing.CounterProgram Expr
 open ClosureKernel
 
 /-- The deterministic closure loop around compiled body code `body`, placed at `b`, with
@@ -76,6 +75,14 @@ stops or after `n ^ k` steps. -/
 @[simp] theorem length_dtcCode (b base k : ℕ) (src dst : Fin k → Expr) (body : List Instr)
     (T F : ℕ) : (dtcCode b base k src dst body T F).length = 3 * k + 12 + body.length := by
   simp [dtcCode, length_assignsCode]; omega
+
+/-- Transport an instruction fact along an equality of labels, for labels computed by `omega`. -/
+private theorem instr_of_eq {P : CounterProgram} {l l' : ℕ} {i : Instr} (h : P.instr l = i)
+    (hl : l = l') : P.instr l' = i := hl ▸ h
+
+/-- Transport a code-placement fact along an equality of labels. -/
+private theorem codeAt_of_eq {P : CounterProgram} {l l' : ℕ} {c : List Instr} (h : P.CodeAt l c)
+    (hl : l = l') : P.CodeAt l' c := hl ▸ h
 
 /-- The instructions and blocks of `dtcCode`, at their labels. -/
 theorem dtcCode_parts {P : CounterProgram} {b base k : ℕ} {src dst : Fin k → Expr}

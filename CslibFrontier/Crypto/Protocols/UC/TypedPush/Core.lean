@@ -90,8 +90,8 @@ before deleting `UC.Push`).
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.TypedPush.PortSig`, `PortInput`: local typed input and output port
-  families.
+* `Cslib.Crypto.Protocols.UC.TypedPush.PortSig`, `PortSig.dual`, `PortInput`: local typed input
+  and output port families and port-direction duality.
 * `Cslib.Crypto.Protocols.UC.TypedPush.PushOutcome`, `PushComponent`, `PushComponent.ofPure`,
   `PushComponent.stateless`, `PushComponent.IsBounded`: non-environment push components, pure
   constructors, and per-activation sampling-call budgets.
@@ -112,6 +112,7 @@ All theorems in this module are interface lemmas (budget certificates for pure c
 record-update equations, single-step monotonicity, and `TraceEntry.toToken` routing soundness);
 multi-step execution results live in `CslibFrontier/Crypto/Protocols/UC/TypedPush/Link.lean`:
 
+* `PortSig.dual_dual`: involutivity of `PortSig.dual`.
 * `PushComponent.isBounded_ofPure`, `EnvComponent.isBounded_ofPure`: zero-budget certificates for
   deterministic constructors.
 * `TypedSystem.replaceNode_self`, `TypedSystem.replaceNode_ne`, `SchedulerState.stepEnv_emit`,
@@ -153,6 +154,16 @@ structure PortSig : Type 1 where
 
 /-- A typed message arriving on one local input port of `sig`. -/
 abbrev PortInput (sig : PortSig) : Type := Sigma sig.inMsg
+
+/-- Dualize a port signature by swapping `InPort`/`inMsg` with `OutPort`/`outMsg`, allowing
+subsystem exit wires to reuse `WireDest extSig.dual subSig`. -/
+@[expose] def PortSig.dual (S : PortSig) : PortSig where
+  InPort := S.OutPort
+  inMsg := S.outMsg
+  OutPort := S.InPort
+  outMsg := S.inMsg
+
+@[simp] theorem PortSig.dual_dual (S : PortSig) : S.dual.dual = S := rfl
 
 /-! ### Non-environment components and environment component -/
 

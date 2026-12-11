@@ -22,18 +22,16 @@ type, and `divisionByZero`. The rules are:
   Otherwise a `NULL` operand gives `NULL`, so `NULL / 0` is `NULL` while `1 / 0` fails.
 * Integers are unbounded. `/` truncates toward zero (`Int.tdiv`) and `%` takes the sign of the
   dividend (`Int.tmod`).
-* `= <> < <= > >=` compare two values of the same type: integers numerically, text by code points
-  (binary collation), and booleans with `false < true`. Their result is a truth value, as a
-  datum: `TRUE`, `FALSE`, or `NULL` for `unknown`.
+* `= <> < <= > >=` compare two values of the same type: integers numerically, text by Lean's
+  UTF-8 byte-lexicographic `String` order (`compare` on `String`, i.e., binary UTF-8 collation;
+  no Lean lemma connecting it to code-point lists is proved here), and booleans with
+  `false < true`. Their result is a truth value, as a datum: `TRUE`, `FALSE`, or `NULL` for
+  `unknown`.
 * `AND`, `OR` and `NOT` are Kleene's connectives `⊓`, `⊔` and `Truth.not` on the operands'
   truth values (`Datum.toTruth`): a boolean gives its value, `NULL` gives `unknown`.
 * `IS NULL` and `IS NOT NULL` accept any operand and are never `NULL`.
 * `e IN (v₁, …, vₖ)` (`Datum.inList`) is the Kleene disjunction of `e = vᵢ`, starting from
   `FALSE`.
-
-Every primitive operation (`addInt`, `divInt`, `compareText`, `concatText`, …) is a named
-function, so that bounded integers or other collations can replace one later without touching the
-operator rules.
 
 All operators are strict: both operands of a binary operator are evaluated, and the left operand's
 error is reported first. Since every type error is `typeMismatch`, the laws a rewriter needs hold
@@ -93,21 +91,9 @@ inductive EvalError where
   | divisionByZero
   deriving DecidableEq, Repr
 
-/-! ### Primitive operations -/
+/-! ### Primitive division operations -/
 
 section Primitives
-
-/-- Integer addition (unbounded). -/
-def addInt (a b : ℤ) : ℤ := a + b
-
-/-- Integer subtraction (unbounded). -/
-def subInt (a b : ℤ) : ℤ := a - b
-
-/-- Integer multiplication (unbounded). -/
-def mulInt (a b : ℤ) : ℤ := a * b
-
-/-- Integer negation (unbounded). -/
-def negInt (a : ℤ) : ℤ := -a
 
 /-- Integer division, truncating toward zero; a zero divisor is `divisionByZero`. -/
 def divInt (a b : ℤ) : Except EvalError ℤ :=
@@ -117,39 +103,28 @@ def divInt (a b : ℤ) : Except EvalError ℤ :=
 def modInt (a b : ℤ) : Except EvalError ℤ :=
   if b = 0 then .error .divisionByZero else .ok (a.tmod b)
 
-/-- Text concatenation. -/
-def concatText (s t : String) : String := s ++ t
-
-/-- Integer comparison. -/
-def compareInt (a b : ℤ) : Ordering := compare a b
-
-/-- Text comparison by code points (binary collation), lexicographically. -/
-def compareText (s t : String) : Ordering := compare s t
-
-/-- Boolean comparison, with `false < true`. -/
-def compareBool (a b : Bool) : Ordering := compare a b
-
 end Primitives
 
 namespace Value
 
-/-- Compare two values of the same type; values of different types are a type error. -/
+/-- Compare two values of the same type; values of different types are a type error.
+Text uses Lean's UTF-8 byte-lexicographic `compare` on `String`. -/
 def cmp : Value → Value → Except EvalError Ordering
-  | int a, int b => .ok (compareInt a b)
-  | text s, text t => .ok (compareText s t)
-  | bool a, bool b => .ok (compareBool a b)
+  | int a, int b => .ok (compare a b)
+  | text s, text t => .ok (compare s t)
+  | bool a, bool b => .ok (compare a b)
   | _, _ => .error .typeMismatch
 
 /-- Comparing in the other order swaps the outcome. -/
 theorem cmp_swap (a b : Value) : cmp b a = Ordering.swap <$> cmp a b := by
   cases a <;> cases b <;>
-    simp only [cmp, compareInt, compareText, compareBool, Except.map_ok, Except.map_error] <;>
+    simp only [cmp, Except.map_ok, Except.map_error] <;>
     exact congrArg Except.ok Std.OrientedCmp.eq_swap
 
 /-- Two values compare equal exactly when they are equal. -/
 @[simp] theorem cmp_eq_ok_eq_iff {a b : Value} : cmp a b = .ok .eq ↔ a = b := by
   cases a <;> cases b <;>
-    simp [cmp, compareInt, compareText, compareBool]
+    simp [cmp]
 
 /-- A value compares equal to itself. -/
 @[simp] theorem cmp_self (a : Value) : cmp a a = .ok .eq := cmp_eq_ok_eq_iff.mpr rfl
@@ -314,9 +289,9 @@ namespace ArithOp
 
 /-- An integer operator on two integers. -/
 def eval : ArithOp → ℤ → ℤ → Except EvalError ℤ
-  | add, a, b => .ok (addInt a b)
-  | sub, a, b => .ok (subInt a b)
-  | mul, a, b => .ok (mulInt a b)
+  | add, a, b => .ok (a + b)
+  | sub, a, b => .ok (a - b)
+  | mul, a, b => .ok (a * b)
   | div, a, b => divInt a b
   | mod, a, b => modInt a b
 
@@ -450,7 +425,7 @@ end CmpOp
 /-- A unary operator on a datum. -/
 def evalUnOp : UnOp → Datum → Except EvalError Datum
   | .not, d => (fun t => t.not.toDatum) <$> d.toTruth
-  | .neg, d => Option.map (fun z => .int (negInt z)) <$> d.asInt
+  | .neg, d => Option.map (fun z => .int (-z)) <$> d.asInt
   | .isNull, d => .ok (some (.bool d.isNone))
   | .isNotNull, d => .ok (some (.bool d.isSome))
 
@@ -470,7 +445,7 @@ def evalBinOp : BinOp → Datum → Datum → Except EvalError Datum
     let x ← a.asText
     let y ← b.asText
     match x, y with
-    | some s, some t => return some (.text (concatText s t))
+    | some s, some t => return some (.text (s ++ t))
     | _, _ => return none
 
 /-! ### Laws of the operators -/
@@ -583,12 +558,12 @@ private theorem evalBinOp_arith_comm {op : ArithOp} (hop : ∀ x y, op.eval x y 
 /-- `a + b` is `b + a`, also when an operand is not an integer. -/
 theorem evalBinOp_add_comm (a b : Datum) :
     evalBinOp (.arith .add) a b = evalBinOp (.arith .add) b a :=
-  evalBinOp_arith_comm (fun x y => by simp only [ArithOp.eval, addInt, Int.add_comm]) a b
+  evalBinOp_arith_comm (fun x y => by simp only [ArithOp.eval, Int.add_comm]) a b
 
 /-- `a * b` is `b * a`, also when an operand is not an integer. -/
 theorem evalBinOp_mul_comm (a b : Datum) :
     evalBinOp (.arith .mul) a b = evalBinOp (.arith .mul) b a :=
-  evalBinOp_arith_comm (fun x y => by simp only [ArithOp.eval, mulInt, Int.mul_comm]) a b
+  evalBinOp_arith_comm (fun x y => by simp only [ArithOp.eval, Int.mul_comm]) a b
 
 private theorem evalBinOp_arith_right_id {op : ArithOp} {c : ℤ} (hop : ∀ x, op.eval x c = .ok x)
     {a : Datum} (ha : a.HasType .int) : evalBinOp (.arith op) a (some (.int c)) = .ok a := by
@@ -599,24 +574,24 @@ private theorem evalBinOp_arith_right_id {op : ArithOp} {c : ℤ} (hop : ∀ x, 
 /-- `a + 0` is `a` on integer-typed datums; on a text or boolean `a` it is a type error. -/
 theorem evalBinOp_add_zero {a : Datum} (ha : a.HasType .int) :
     evalBinOp (.arith .add) a (some (.int 0)) = .ok a :=
-  evalBinOp_arith_right_id (fun x => by simp only [ArithOp.eval, addInt, Int.add_zero]) ha
+  evalBinOp_arith_right_id (fun x => by simp only [ArithOp.eval, Int.add_zero]) ha
 
 /-- `a - 0` is `a` on integer-typed datums. -/
 theorem evalBinOp_sub_zero {a : Datum} (ha : a.HasType .int) :
     evalBinOp (.arith .sub) a (some (.int 0)) = .ok a :=
-  evalBinOp_arith_right_id (fun x => by simp only [ArithOp.eval, subInt, Int.sub_zero]) ha
+  evalBinOp_arith_right_id (fun x => by simp only [ArithOp.eval, Int.sub_zero]) ha
 
 /-- `a * 1` is `a` on integer-typed datums. -/
 theorem evalBinOp_mul_one {a : Datum} (ha : a.HasType .int) :
     evalBinOp (.arith .mul) a (some (.int 1)) = .ok a :=
-  evalBinOp_arith_right_id (fun x => by simp only [ArithOp.eval, mulInt, Int.mul_one]) ha
+  evalBinOp_arith_right_id (fun x => by simp only [ArithOp.eval, Int.mul_one]) ha
 
 /-- `-(-d)` is `d` on integer-typed datums. -/
 theorem evalUnOp_neg_neg {d : Datum} (hd : d.HasType .int) :
     (evalUnOp .neg d >>= evalUnOp .neg) = .ok d := by
   match d, hd with
   | none, _ => rfl
-  | some (.int z), _ => simp [evalUnOp, Datum.asInt, negInt]
+  | some (.int z), _ => simp [evalUnOp, Datum.asInt]
 
 /-! ### Three-valued membership -/
 

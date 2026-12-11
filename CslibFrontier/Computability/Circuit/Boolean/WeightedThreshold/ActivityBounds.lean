@@ -20,8 +20,8 @@ A weighted threshold program computing inner product on `m` coordinates per side
 count only input-reading gates. These consequences of the exact binomial-sum bound hold throughout
 `e ≤ q`, including activity above half the gate count.
 
-Positive-dimensional inner product requires positive input-reading activity. The numerical
-bounds also include zero-dimensional inputs, using the usual total real operations at `e = 0`.
+Positive-dimensional inner product requires positive input-reading activity, so the logarithmic
+and exponential lower bounds assume `0 < Fintype.card ι`.
 The circuit statements require a gate output. The input-reading bounds exclude gates reading
 only earlier gates; the total-gate bounds include them. No restriction on depth or real coefficient
 magnitude is imposed.
@@ -64,85 +64,101 @@ theorem inputActivity_pos_of_dotProduct
   have hle : 2 ^ Fintype.card ι ≤ 1 := by simpa [he0] using hsum
   exact (not_le_of_gt (Nat.one_lt_two_pow hm.ne')) hle
 
-/-- The input-reading activity and gate count obey the logarithmic size-activity bound. -/
+/-- The input-reading activity and gate count obey the logarithmic size-activity bound
+for positive input dimension. -/
 theorem le_inputActivity_mul_logb_of_dotProduct
     (p : Program signature n g) (split : Fin n ≃ ι ⊕ ι)
-    (readout : (Fin g → Bool) → Bool)
+    (readout : (Fin g → Bool) → Bool) (hm : 0 < Fintype.card ι)
     (h : ∀ x y, readout (p.eval interpretation (inputOfSplit split x y)) = x ⬝ᵥ y) :
     (Fintype.card ι : ℝ) / 2 ≤
       inputActivity p * Real.logb 2 (Real.exp 1 * (inputGates p).card / inputActivity p) :=
-  le_mul_logb_of_two_pow_le_sum_choose_sq (inputActivity_le_card p)
-    (two_pow_le_sum_choose_sq_of_dotProduct p split readout h)
+  le_mul_logb_of_two_pow_le_sum_choose_sq (inputActivity_pos_of_dotProduct p split readout hm h)
+    (inputActivity_le_card p) (two_pow_le_sum_choose_sq_of_dotProduct p split readout h)
 
-/-- Inner product requires at least `e / exp 1 * 2 ^ (m / (2 * e))` input-reading gates. -/
+/-- Inner product on positive dimension requires at least `e / exp 1 * 2 ^ (m / (2 * e))`
+input-reading gates. -/
 theorem inputActivity_mul_rpow_le_card_of_dotProduct
     (p : Program signature n g) (split : Fin n ≃ ι ⊕ ι)
-    (readout : (Fin g → Bool) → Bool)
+    (readout : (Fin g → Bool) → Bool) (hm : 0 < Fintype.card ι)
     (h : ∀ x y, readout (p.eval interpretation (inputOfSplit split x y)) = x ⬝ᵥ y) :
     inputActivity p / Real.exp 1 *
       (2 : ℝ) ^ ((Fintype.card ι : ℝ) / (2 * inputActivity p)) ≤ (inputGates p).card :=
-  mul_rpow_le_of_two_pow_le_sum_choose_sq (inputActivity_le_card p)
-    (two_pow_le_sum_choose_sq_of_dotProduct p split readout h)
+  mul_rpow_le_of_two_pow_le_sum_choose_sq (inputActivity_pos_of_dotProduct p split readout hm h)
+    (inputActivity_le_card p) (two_pow_le_sum_choose_sq_of_dotProduct p split readout h)
 
-/-- The logarithmic size-activity bound for a native single-output circuit with a gate output. -/
+/-- The logarithmic size-activity bound for a native single-output circuit with a gate output
+on positive input dimension. -/
 theorem le_inputActivity_mul_logb_of_circuit_dotProduct
     (c : Circuit signature n 1) (split : Fin n ≃ ι ⊕ ι)
-    (houtput : ∃ gate, c.outputs 0 = .gate gate)
+    (houtput : ∃ gate, c.outputs 0 = .gate gate) (hm : 0 < Fintype.card ι)
     (h : ∀ x y, c.eval interpretation (inputOfSplit split x y) 0 = x ⬝ᵥ y) :
     (Fintype.card ι : ℝ) / 2 ≤ inputActivity c.program *
-      Real.logb 2 (Real.exp 1 * (inputGates c.program).card / inputActivity c.program) :=
-  le_mul_logb_of_two_pow_le_sum_choose_sq (inputActivity_le_card c.program)
-    (two_pow_le_sum_choose_sq_of_circuit_dotProduct c split houtput h)
+      Real.logb 2 (Real.exp 1 * (inputGates c.program).card / inputActivity c.program) := by
+  obtain ⟨gate, hgate⟩ := houtput
+  exact le_inputActivity_mul_logb_of_dotProduct c.program split (fun z => z gate) hm
+    (by simpa only [Circuit.eval_of_output_eq_gate hgate] using h)
 
-/-- The rearranged input-reading-gate lower bound for a circuit with a gate output. -/
+/-- The rearranged input-reading-gate lower bound for a circuit with a gate output
+on positive input dimension. -/
 theorem inputActivity_mul_rpow_le_card_of_circuit_dotProduct
     (c : Circuit signature n 1) (split : Fin n ≃ ι ⊕ ι)
-    (houtput : ∃ gate, c.outputs 0 = .gate gate)
+    (houtput : ∃ gate, c.outputs 0 = .gate gate) (hm : 0 < Fintype.card ι)
     (h : ∀ x y, c.eval interpretation (inputOfSplit split x y) 0 = x ⬝ᵥ y) :
     inputActivity c.program / Real.exp 1 *
       (2 : ℝ) ^ ((Fintype.card ι : ℝ) / (2 * inputActivity c.program)) ≤
-        (inputGates c.program).card :=
-  mul_rpow_le_of_two_pow_le_sum_choose_sq (inputActivity_le_card c.program)
-    (two_pow_le_sum_choose_sq_of_circuit_dotProduct c split houtput h)
+        (inputGates c.program).card := by
+  obtain ⟨gate, hgate⟩ := houtput
+  exact inputActivity_mul_rpow_le_card_of_dotProduct c.program split (fun z => z gate) hm
+    (by simpa only [Circuit.eval_of_output_eq_gate hgate] using h)
 
-/-- The maximum activity across all gates obeys the logarithmic size-activity bound. -/
+/-- The maximum activity across all gates obeys the logarithmic size-activity bound
+for positive input dimension. -/
 theorem le_gateActivity_mul_logb_of_dotProduct
     (p : Program signature n g) (split : Fin n ≃ ι ⊕ ι)
-    (readout : (Fin g → Bool) → Bool)
+    (readout : (Fin g → Bool) → Bool) (hm : 0 < Fintype.card ι)
     (h : ∀ x y, readout (p.eval interpretation (inputOfSplit split x y)) = x ⬝ᵥ y) :
     (Fintype.card ι : ℝ) / 2 ≤
       gateActivity p * Real.logb 2 (Real.exp 1 * g / gateActivity p) :=
-  le_mul_logb_of_two_pow_le_sum_choose_sq (gateActivity_le p)
-    (two_pow_le_sum_choose_gateActivity_sq_of_dotProduct p split readout h)
+  le_mul_logb_of_two_pow_le_sum_choose_sq
+    ((inputActivity_pos_of_dotProduct p split readout hm h).trans_le
+      (inputActivity_le_gateActivity p))
+    (gateActivity_le p) (two_pow_le_sum_choose_gateActivity_sq_of_dotProduct p split readout h)
 
-/-- Inner product requires at least `e / exp 1 * 2 ^ (m / (2 * e))` gates at total activity `e`. -/
+/-- Inner product on positive dimension requires at least `e / exp 1 * 2 ^ (m / (2 * e))` gates
+at total activity `e`. -/
 theorem gateActivity_mul_rpow_le_of_dotProduct
     (p : Program signature n g) (split : Fin n ≃ ι ⊕ ι)
-    (readout : (Fin g → Bool) → Bool)
+    (readout : (Fin g → Bool) → Bool) (hm : 0 < Fintype.card ι)
     (h : ∀ x y, readout (p.eval interpretation (inputOfSplit split x y)) = x ⬝ᵥ y) :
     gateActivity p / Real.exp 1 *
       (2 : ℝ) ^ ((Fintype.card ι : ℝ) / (2 * gateActivity p)) ≤ g :=
-  mul_rpow_le_of_two_pow_le_sum_choose_sq (gateActivity_le p)
-    (two_pow_le_sum_choose_gateActivity_sq_of_dotProduct p split readout h)
+  mul_rpow_le_of_two_pow_le_sum_choose_sq
+    ((inputActivity_pos_of_dotProduct p split readout hm h).trans_le
+      (inputActivity_le_gateActivity p))
+    (gateActivity_le p) (two_pow_le_sum_choose_gateActivity_sq_of_dotProduct p split readout h)
 
-/-- The total-gate logarithmic bound for a native single-output circuit with a gate output. -/
+/-- The total-gate logarithmic bound for a native single-output circuit with a gate output
+on positive input dimension. -/
 theorem le_gateActivity_mul_logb_of_circuit_dotProduct
     (c : Circuit signature n 1) (split : Fin n ≃ ι ⊕ ι)
-    (houtput : ∃ gate, c.outputs 0 = .gate gate)
+    (houtput : ∃ gate, c.outputs 0 = .gate gate) (hm : 0 < Fintype.card ι)
     (h : ∀ x y, c.eval interpretation (inputOfSplit split x y) 0 = x ⬝ᵥ y) :
     (Fintype.card ι : ℝ) / 2 ≤
-      gateActivity c.program * Real.logb 2 (Real.exp 1 * c.size / gateActivity c.program) :=
-  le_mul_logb_of_two_pow_le_sum_choose_sq (gateActivity_le c.program)
-    (two_pow_le_sum_choose_gateActivity_sq_of_circuit_dotProduct c split houtput h)
+      gateActivity c.program * Real.logb 2 (Real.exp 1 * c.size / gateActivity c.program) := by
+  obtain ⟨gate, hgate⟩ := houtput
+  exact le_gateActivity_mul_logb_of_dotProduct c.program split (fun z => z gate) hm
+    (by simpa only [Circuit.eval_of_output_eq_gate hgate] using h)
 
-/-- The rearranged total-gate lower bound for a circuit with a gate output. -/
+/-- The rearranged total-gate lower bound for a circuit with a gate output
+on positive input dimension. -/
 theorem gateActivity_mul_rpow_le_of_circuit_dotProduct
     (c : Circuit signature n 1) (split : Fin n ≃ ι ⊕ ι)
-    (houtput : ∃ gate, c.outputs 0 = .gate gate)
+    (houtput : ∃ gate, c.outputs 0 = .gate gate) (hm : 0 < Fintype.card ι)
     (h : ∀ x y, c.eval interpretation (inputOfSplit split x y) 0 = x ⬝ᵥ y) :
     gateActivity c.program / Real.exp 1 *
-      (2 : ℝ) ^ ((Fintype.card ι : ℝ) / (2 * gateActivity c.program)) ≤ c.size :=
-  mul_rpow_le_of_two_pow_le_sum_choose_sq (gateActivity_le c.program)
-    (two_pow_le_sum_choose_gateActivity_sq_of_circuit_dotProduct c split houtput h)
+      (2 : ℝ) ^ ((Fintype.card ι : ℝ) / (2 * gateActivity c.program)) ≤ c.size := by
+  obtain ⟨gate, hgate⟩ := houtput
+  exact gateActivity_mul_rpow_le_of_dotProduct c.program split (fun z => z gate) hm
+    (by simpa only [Circuit.eval_of_output_eq_gate hgate] using h)
 
 end Cslib.Circuits.Boolean.WeightedThreshold

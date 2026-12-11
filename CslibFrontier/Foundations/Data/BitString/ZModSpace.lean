@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.BitString.ZModTwo
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 public import Mathlib.LinearAlgebra.Matrix.Rank
+import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import Mathlib.LinearAlgebra.Dimension.Constructions
 import Mathlib.LinearAlgebra.Dimension.DivisionRing
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
@@ -415,12 +416,10 @@ theorem finrank_orthogonal_add_finrank {K ι : Type*} [Field K] [Fintype ι]
         exact hj
       exact funext (Fintype.linearIndependent_iff.mp b.linearIndependent c hsum)
   have hrankT : M.transpose.rank = finrank K W := by
-    have h := LinearMap.finrank_range_add_finrank_ker M.transpose.mulVecLin
-    rwa [Matrix.finrank_range_mulVecLin, LinearMap.ker_eq_bot.mpr hinj, finrank_bot, add_zero,
-      Module.finrank_fin_fun] at h
-  have hnull := LinearMap.finrank_range_add_finrank_ker M.mulVecLin
-  rw [Matrix.finrank_range_mulVecLin] at hnull
-  rwa [← rank_transpose, hrankT, ← hker, Module.finrank_fintype_fun_eq_card, add_comm] at hnull
+    have h := Matrix.rank_add_finrank_ker_mulVecLin M.transpose
+    rwa [LinearMap.ker_eq_bot.mpr hinj, finrank_bot, add_zero, Fintype.card_fin] at h
+  have hnull := Matrix.rank_add_finrank_ker_mulVecLin M
+  rwa [← rank_transpose, hrankT, ← hker, add_comm] at hnull
 
 /-- Over a field `K`, the double orthogonal complement of a subspace `W` of `ι → K` is `W`. -/
 @[simp]

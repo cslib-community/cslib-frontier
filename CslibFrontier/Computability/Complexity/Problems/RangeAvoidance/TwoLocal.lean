@@ -10,19 +10,11 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.RangeAvoidance.Basic
 import CslibFrontier.Computability.Circuit.Boolean.Encoding
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Prefix
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.Ring.BooleanRing
 import Mathlib.Data.List.GetD
 import Mathlib.Logic.Function.DependsOn
@@ -2110,11 +2102,34 @@ section PolyTime
 
 open ComputableInPolyTime
 
-private theorem bool_xor_pt {α : Type} {enc : α ↪ List Bool} {f g : α → Bool}
-    (hf : ComputableInPolyTime f enc encBool) (hg : ComputableInPolyTime g enc encBool) :
-    ComputableInPolyTime (fun a => xor (f a) (g a)) enc encBool :=
-  (of_finite (encIn := encProd encBool encBool) (encOut := encBool)
-    fun p => xor p.1 p.2).comp (hf.prod hg)
+@[local fun_prop]
+private theorem nat_eq_unary_binary {γ : Type} {encIn : γ ↪ List Bool} {f g : γ → ℕ}
+    (hf : ComputableInPolyTime f encIn encUnary) (hg : ComputableInPolyTime g encIn encNat) :
+    ComputableInPolyTime (fun x => decide (f x = g x)) encIn encBool :=
+  decide_eq' (unary_to_binary.comp hf) hg
+
+@[local fun_prop]
+private theorem bitsHead?_pt {γ : Type} {encIn : γ ↪ List Bool} {l : γ → List Bool}
+    (hl : ComputableInPolyTime l encIn encBits) (d : Bool) :
+    ComputableInPolyTime (fun x => (l x).head?.getD d) encIn encBool :=
+  (bitsGetDWithInput hl (const 0) d).of_enc_eq fun x => by cases l x <;> rfl
+
+@[local fun_prop]
+private theorem bitsFindIdx_pt {γ : Type} {encIn : γ ↪ List Bool}
+    {l : γ → List Bool} {p : γ → Bool → Bool}
+    (hl : ComputableInPolyTime l encIn encBits)
+    (hp : ComputableInPolyTime (fun q : γ × Bool => p q.1 q.2) (encProd encIn encBool) encBool) :
+    ComputableInPolyTime (fun x => (l x).findIdx (p x)) encIn encUnary :=
+  findIdxWithInput (bitsToList.comp hl) hp
+
+@[local fun_prop]
+private theorem listGetElem?_unary_dyn {γ : Type} {encIn : γ ↪ List Bool}
+    {xs : γ → List ℕ} {idx fallback : γ → ℕ}
+    (hxs : ComputableInPolyTime xs encIn (encList encUnary))
+    (hidx : ComputableInPolyTime idx encIn encUnary)
+    (hfb : ComputableInPolyTime fallback encIn encUnary) :
+    ComputableInPolyTime (fun x => (xs x)[idx x]?.getD (fallback x)) encIn encUnary :=
+  (ComputableInPolyTime.getElem? hxs hidx).optionGetDWithInput hfb
 
 private theorem computableInPolyTime_insertCap3 :
     ComputableInPolyTime (fun p : List ℕ × ℕ => insertCap3 p.1 p.2)
@@ -2139,6 +2154,7 @@ private theorem length_encList_unionCap3_le (a b : List ℕ) :
     have h2 := ih (insertCap 3 a y)
     enc_len [encList_cons, List.foldl_cons] at *
 
+@[local fun_prop]
 private theorem computableInPolyTime_unionCap3 :
     ComputableInPolyTime (fun p : List ℕ × List ℕ => unionCap3 p.1 p.2)
       (encProd (encList encNat) (encList encNat)) (encList encNat) := by
@@ -2159,23 +2175,16 @@ private theorem computableInPolyTime_unionCap3 :
   unfold unionCap3 unionCap at h1
   enc_len at *
 
+@[local fun_prop]
 private theorem computableInPolyTime_coneStep :
     ComputableInPolyTime
       (fun p : List (List ℕ) × (Boolean.Op × List ℕ) =>
         p.2.2.foldl (fun acc w => unionCap3 acc (p.1.getD w [])) [])
       (encProd (encList (encList encNat)) encGate) (encList encNat) := by
-  have hinner : ComputableInPolyTime
-      (fun q : (List (List ℕ) × List ℕ) × ℕ =>
-        let (parAcc, w) := q
-        let (tbl, acc) := parAcc
-        unionCap3 acc (tbl.getD w []))
-      (encProd (encProd (encList (encList encNat)) (encList encNat)) encNat) (encList encNat) :=
-    computableInPolyTime_unionCap3.comp
-      ((fst _ _).snd'.prod (listGetD_binary [] (fst _ _).fst' (snd _ _)))
   refine foldlWith (par := Prod.fst) (encP := encList (encList encNat))
     (encA := encNat) (encB := encList encNat) (encL := encList encNat)
     (step := fun tbl acc w => unionCap3 acc (tbl.getD w []))
-    (fst _ _) (snd _ _).snd' (const []) hinner
+    (by polytime) (by polytime) (by polytime) (by polytime)
     (B := fun p => (p.2.2.length + 1) * (encList (encList encNat) p.1).length)
     (by
       refine PolyBounded.of_forall_le 1 2 fun p => ?_
@@ -2221,26 +2230,8 @@ private theorem computableInPolyTime_coneStep :
 private theorem computableInPolyTime_coneInputs :
     ComputableInPolyTime (fun d : RangeAvoidanceData => coneInputs d.inputLen d.code.1)
       encRangeAvoidanceData (encList (encList encNat)) := by
-  have hinit : ComputableInPolyTime
-      (fun d : RangeAvoidanceData => (List.range d.inputLen).map fun i => [i])
-      encRangeAvoidanceData (encList (encList encNat)) := by
-    have hn : ComputableInPolyTime RangeAvoidanceData.inputLen encRangeAvoidanceData encUnary := by
-      fun_prop
-    have hrange : ComputableInPolyTime (fun d : RangeAvoidanceData => List.range d.inputLen)
-        encRangeAvoidanceData (encList encNat) :=
-      ((map unary_to_binary).comp (ComputableInPolyTime.range.comp hn)).of_enc_eq fun d => by
-        simp [Function.comp_def]
-    exact (map (cons' id' (const []))).comp hrange
-  have hgates : ComputableInPolyTime (fun d : RangeAvoidanceData => d.code.1)
-      encRangeAvoidanceData (encList encGate) := by fun_prop
-  have hstep : ComputableInPolyTime
-      (fun p : List (List ℕ) × (Boolean.Op × List ℕ) =>
-        let (tbl, g) := p
-        tbl ++ [g.2.foldl (fun acc w => unionCap3 acc (tbl.getD w [])) []])
-      (encProd (encList (encList encNat)) encGate) (encList (encList encNat)) :=
-    listAppend' (fst _ _) (cons' computableInPolyTime_coneStep (const []))
   refine foldl' (encA := encGate) (encB := encList (encList encNat)) (encL := encList encGate)
-    hgates hinit hstep
+    (by polytime) (by polytime) (by polytime)
     (B := fun d => (2 * (encRangeAvoidanceData d).length + 1) *
       (2 * (3 * (2 * (encRangeAvoidanceData d).length + 1)) + 1))
     (by
@@ -2268,13 +2259,7 @@ private theorem computableInPolyTime_coneInputs :
     omega
   exact htot.trans (Nat.mul_le_mul_right _ hlen_le)
 
-private theorem nat_eq_pt {α : Type} {enc : α ↪ List Bool} {f g : α → ℕ}
-    (hf : ComputableInPolyTime f enc encNat) (hg : ComputableInPolyTime g enc encNat) :
-    ComputableInPolyTime (fun a => decide (f a = g a)) enc encBool := by
-  have heq : ComputableInPolyTime (fun p : ℕ × ℕ => decide (p.1 = p.2))
-      (encProd encNat encNat) encBool := by fun_prop
-  exact heq.comp (hf.prod hg)
-
+@[local fun_prop]
 private theorem computableInPolyTime_mkTwoAssign {α : Type} {enc : α ↪ List Bool}
     {n u v : α → ℕ} {bu bv : α → Bool}
     (hn : ComputableInPolyTime n enc encUnary)
@@ -2283,14 +2268,9 @@ private theorem computableInPolyTime_mkTwoAssign {α : Type} {enc : α ↪ List 
     (hbu : ComputableInPolyTime bu enc encBool)
     (hbv : ComputableInPolyTime bv enc encBool) :
     ComputableInPolyTime (fun a => mkTwoAssign (n a) (u a) (v a) (bu a) (bv a)) enc encBits := by
-  unfold mkTwoAssign
-  refine listToBits.comp (mapWithInput (ComputableInPolyTime.range.comp hn) ?_)
-  have hi : ComputableInPolyTime (fun q : α × ℕ => q.2) (encProd enc encUnary) encNat :=
-    unary_to_binary.comp (snd _ _)
-  exact bool_or'
-    (bool_and' (nat_eq_pt hi (hu.comp (fst _ _))) (hbu.comp (fst _ _)))
-    (bool_and' (nat_eq_pt hi (hv.comp (fst _ _))) (hbv.comp (fst _ _)))
+  polytime [mkTwoAssign]
 
+@[local fun_prop]
 private theorem computableInPolyTime_extractQuadEq {α : Type} {enc : α ↪ List Bool}
     {n : α → ℕ} {gates : α → List (Boolean.Op × List ℕ)} {cone : α → List ℕ} {outWire : α → ℕ}
     (hn : ComputableInPolyTime n enc encUnary)
@@ -2299,165 +2279,27 @@ private theorem computableInPolyTime_extractQuadEq {α : Type} {enc : α ↪ Lis
     (ho : ComputableInPolyTime outWire enc encNat) :
     ComputableInPolyTime
       (fun a => extractQuadEq (n a) (gates a) (cone a) (outWire a)) enc encQuadEq := by
-  have hu : ComputableInPolyTime (fun a => (cone a).getD 0 0) enc encNat :=
-    listGetD_binary 0 hcone (const 0)
-  have hv : ComputableInPolyTime (fun a => (cone a).getD 1 0) enc encNat :=
-    listGetD_binary 0 hcone (const 1)
-  have hrep : ComputableInPolyTime (fun a => List.replicate (n a) false) enc encBits :=
-    (bitsReplicate false).comp hn
-  have hf0 := computableInPolyTime_evalOutput hrep hgates ho
-  have hf1 := computableInPolyTime_evalOutput
-    (computableInPolyTime_mkTwoAssign hn hu hu (const true) (const true)) hgates ho
-  have hf00 := computableInPolyTime_evalOutput
-    (computableInPolyTime_mkTwoAssign hn hu hv (const false) (const false)) hgates ho
-  have hf10 := computableInPolyTime_evalOutput
-    (computableInPolyTime_mkTwoAssign hn hu hv (const true) (const false)) hgates ho
-  have hf01 := computableInPolyTime_evalOutput
-    (computableInPolyTime_mkTwoAssign hn hu hv (const false) (const true)) hgates ho
-  have hf11 := computableInPolyTime_evalOutput
-    (computableInPolyTime_mkTwoAssign hn hu hv (const true) (const true)) hgates ho
-  have hlen_cone : ComputableInPolyTime (fun a => (cone a).length) enc encUnary :=
-    (length_list encNat).comp hcone
-  have h0 : ComputableInPolyTime (fun a => ((cone a).length == 0)) enc encBool :=
-    (unary_decide_eq hlen_cone (const 0)).of_enc_eq fun a => by
-      by_cases h : (cone a).length = 0 <;> simp [h]
-  have h1 : ComputableInPolyTime (fun a => ((cone a).length == 1)) enc encBool :=
-    (unary_decide_eq hlen_cone (const 1)).of_enc_eq fun a => by
-      by_cases h : (cone a).length = 1 <;> simp [h]
-  have hb0 : ComputableInPolyTime
-      (fun a =>
-        (⟨0, 0, evalOutput (List.replicate (n a) false) (gates a) (outWire a),
-          false, false, false⟩ : QuadEq)) enc encQuadEq :=
-    ((const 0).prod ((const 0).prod (hf0.prod ((const false).prod
-      ((const false).prod (const false)))))).of_enc_eq fun _ => rfl
-  have hb1 : ComputableInPolyTime
-      (fun a =>
-        let u := (cone a).getD 0 0
-        let f0 := evalOutput (List.replicate (n a) false) (gates a) (outWire a)
-        let f1 := evalOutput (mkTwoAssign (n a) u u true true) (gates a) (outWire a)
-        (⟨u, u, f0, xor f0 f1, false, false⟩ : QuadEq)) enc encQuadEq :=
-    (hu.prod (hu.prod (hf0.prod ((bool_xor_pt hf0 hf1).prod
-      ((const false).prod (const false)))))).of_enc_eq fun _ => rfl
-  have hb2 : ComputableInPolyTime
-      (fun a =>
-        let u := (cone a).getD 0 0
-        let v := (cone a).getD 1 0
-        let f00 := evalOutput (mkTwoAssign (n a) u v false false) (gates a) (outWire a)
-        let f10 := evalOutput (mkTwoAssign (n a) u v true false) (gates a) (outWire a)
-        let f01 := evalOutput (mkTwoAssign (n a) u v false true) (gates a) (outWire a)
-        let f11 := evalOutput (mkTwoAssign (n a) u v true true) (gates a) (outWire a)
-        (⟨u, v, f00, xor f00 f10, xor f00 f01, xor (xor (xor f00 f10) f01) f11⟩ : QuadEq))
-      enc encQuadEq :=
-    (hu.prod (hv.prod (hf00.prod ((bool_xor_pt hf00 hf10).prod ((bool_xor_pt hf00 hf01).prod
-      (bool_xor_pt (bool_xor_pt (bool_xor_pt hf00 hf10) hf01) hf11)))))).of_enc_eq fun _ => rfl
-  unfold extractQuadEq
-  exact (ite' h0 hb0 (ite' h1 hb1 hb2)).of_enc_eq fun _ => rfl
+  polytime [extractQuadEq]
 
+@[local fun_prop]
 private theorem computableInPolyTime_quadSubst {α : Type} {enc : α ↪ List Bool}
     {idx : α → ℕ} {val : α → Bool} {q : α → QuadEq}
     (hidx : ComputableInPolyTime idx enc encNat)
     (hval : ComputableInPolyTime val enc encBool)
     (hq : ComputableInPolyTime q enc encQuadEq) :
     ComputableInPolyTime (fun a => (q a).substVar (idx a) (val a)) enc encQuadEq := by
-  have hbase : ComputableInPolyTime (fun p : (ℕ × Bool) × QuadEq => p.2.substVar p.1.1 p.1.2)
-      (encProd (encProd encNat encBool) encQuadEq) encQuadEq := by
-    unfold QuadEq.substVar
-    fun_prop
-  exact (hbase.comp ((hidx.prod hval).prod hq)).of_enc_eq fun _ => rfl
+  polytime [QuadEq.substVar]
 
-private theorem computableInPolyTime_bitsSet {α : Type} {enc : α ↪ List Bool}
-    {l : α → List Bool} {idx : α → ℕ} {val : α → Bool}
-    (hl : ComputableInPolyTime l enc encBits)
-    (hidx : ComputableInPolyTime idx enc encNat)
-    (hval : ComputableInPolyTime val enc encBool) :
-    ComputableInPolyTime (fun a => (l a).set (idx a) (val a)) enc encBits := by
-  have hmin : ComputableInPolyTime (fun a => min (l a).length (idx a)) enc encUnary :=
-    (binary_min_unary' (length_bits.comp hl) hidx).of_enc_eq fun a => by simp [min_comm]
-  refine (listToBits.comp (listSetWithInput encBool (bitsToList.comp hl) hmin hval)).of_enc_eq
-    fun a => congrArg encBits ?_
-  dsimp only [Function.comp_def]
-  by_cases hlt : idx a < (l a).length
-  · rw [Nat.min_eq_right hlt.le]
-  · have hle : (l a).length ≤ idx a := Nat.le_of_not_lt hlt
-    rw [Nat.min_eq_left hle, List.set_eq_of_length_le hle, List.set_eq_of_length_le le_rfl]
-
+@[local fun_prop]
 private theorem computableInPolyTime_findQuadOut :
     ComputableInPolyTime findQuadOut encLockState encUnary := by
-  unfold findQuadOut
-  have hIsTarget : ComputableInPolyTime LockState.isTarget encLockState encBits := by fun_prop
-  have hEqs : ComputableInPolyTime LockState.eqs encLockState (encList encQuadEq) := by fun_prop
-  have hQd : ComputableInPolyTime QuadEq.d encQuadEq encBool := by fun_prop
-  have hzip : ComputableInPolyTime (fun st : LockState => st.eqs.zipIdx)
-      encLockState (encList (encProd encQuadEq encUnary)) := (zipIdx encQuadEq).comp hEqs
-  have hpred : ComputableInPolyTime
-      (fun p : LockState × (QuadEq × ℕ) => (!p.1.isTarget.getD p.2.2 true) && p.2.1.d)
-      (encProd encLockState (encProd encQuadEq encUnary)) encBool :=
-    bool_and'
-      (bool_not.comp (bitsGetDWithInput (hIsTarget.comp (fst _ _)) (snd _ _).snd' true))
-      (hQd.comp (snd _ _).fst')
-  exact findIdxWithInput hzip hpred
+  polytime [findQuadOut]
 
 private theorem computableInPolyTime_lockStep :
     ComputableInPolyTime lockStep encLockState encLockState := by
-  have hIsFixed : ComputableInPolyTime LockState.isFixed encLockState encBits := by fun_prop
-  have hFixedVal : ComputableInPolyTime LockState.fixedVal encLockState encBits := by fun_prop
-  have hIsTarget : ComputableInPolyTime LockState.isTarget encLockState encBits := by fun_prop
-  have hTargetVal : ComputableInPolyTime LockState.targetVal encLockState encBits := by fun_prop
-  have hEqs : ComputableInPolyTime LockState.eqs encLockState (encList encQuadEq) := by fun_prop
-  have hfind := computableInPolyTime_findQuadOut
-  have hq : ComputableInPolyTime
-      (fun st : LockState => st.eqs.getD (findQuadOut st) ⟨0, 0, false, false, false, false⟩)
-      encLockState encQuadEq :=
-    listGetDWithInput hEqs hfind _
-  have hqu := (by fun_prop : ComputableInPolyTime QuadEq.u encQuadEq encNat).comp hq
-  have hqv := (by fun_prop : ComputableInPolyTime QuadEq.v encQuadEq encNat).comp hq
-  have hqc := (by fun_prop : ComputableInPolyTime QuadEq.c encQuadEq encBool).comp hq
-  have hqa := (by fun_prop : ComputableInPolyTime QuadEq.a encQuadEq encBool).comp hq
-  have hqb := (by fun_prop : ComputableInPolyTime QuadEq.b encQuadEq encBool).comp hq
-  have heqs' : ComputableInPolyTime
-      (fun st : LockState =>
-        let q := st.eqs.getD (findQuadOut st) ⟨0, 0, false, false, false, false⟩
-        st.eqs.map fun r => (r.substVar q.u (!q.b)).substVar q.v (!q.a))
-      encLockState (encList encQuadEq) :=
-    mapWithInput hEqs
-      (computableInPolyTime_quadSubst (hqv.comp (fst _ _)) (bool_not.comp (hqa.comp (fst _ _)))
-        (computableInPolyTime_quadSubst (hqu.comp (fst _ _)) (bool_not.comp (hqb.comp (fst _ _)))
-          (snd _ _)))
-  have hcond : ComputableInPolyTime (fun st : LockState => decide (findQuadOut st < st.eqs.length))
-      encLockState encBool :=
-    unary_lt.comp (hfind.prod ((length_list encQuadEq).comp hEqs))
-  have hsetU := computableInPolyTime_bitsSet
-    (computableInPolyTime_bitsSet hIsFixed hqu (const true)) hqv (const true)
-  have hsetFV := computableInPolyTime_bitsSet
-    (computableInPolyTime_bitsSet hFixedVal hqu (bool_not.comp hqb)) hqv (bool_not.comp hqa)
-  have hsetT : ComputableInPolyTime
-      (fun st : LockState => st.isTarget.set (findQuadOut st) true)
-      encLockState encBits :=
-    listToBits.comp (listSetWithInput encBool (bitsToList.comp hIsTarget) hfind (const true))
-  have hsetTV : ComputableInPolyTime
-      (fun st : LockState => st.targetVal.set (findQuadOut st)
-        (!(xor (st.eqs.getD (findQuadOut st) ⟨0, 0, false, false, false, false⟩).c
-          ((st.eqs.getD (findQuadOut st) ⟨0, 0, false, false, false, false⟩).a &&
-            (st.eqs.getD (findQuadOut st) ⟨0, 0, false, false, false, false⟩).b))))
-      encLockState encBits :=
-    listToBits.comp (listSetWithInput encBool (bitsToList.comp hTargetVal) hfind
-      (bool_not.comp (bool_xor_pt hqc (bool_and' hqa hqb))))
-  have hmk : ComputableInPolyTime
-      (fun st : LockState =>
-        let q := st.eqs.getD (findQuadOut st) ⟨0, 0, false, false, false, false⟩
-        LockState.mk
-          ((st.isFixed.set q.u true).set q.v true)
-          ((st.fixedVal.set q.u (!q.b)).set q.v (!q.a))
-          (st.isTarget.set (findQuadOut st) true)
-          (st.targetVal.set (findQuadOut st) (!(xor q.c (q.a && q.b))))
-          (st.eqs.map fun r => (r.substVar q.u (!q.b)).substVar q.v (!q.a)))
-      encLockState encLockState :=
-    (hsetU.prod (hsetFV.prod (hsetT.prod (hsetTV.prod heqs')))).of_enc_eq fun _ => rfl
-  unfold lockStep
-  exact (ite' hcond hmk id').of_enc_eq fun st => by
-    dsimp only [Function.comp_def]
-    by_cases h : findQuadOut st < st.eqs.length <;> simp [h]
+  polytime [lockStep]
 
+@[local fun_prop]
 private theorem computableInPolyTime_augClear :
     ComputableInPolyTime (fun p : AugRow × AugRow => augClear p.1 p.2)
       (encProd encAugRow encAugRow) encAugRow := by
@@ -2468,61 +2310,15 @@ private theorem computableInPolyTime_augStep :
     ComputableInPolyTime augStep (encList encAugRow) (encList encAugRow) := by
   have hpIdx : ComputableInPolyTime
       (fun R : List AugRow => R.findIdx fun e => (!e.used) && e.coeffs.headD false)
-      (encList encAugRow) encUnary :=
-    findIdxWithInput id' (by fun_prop)
-  have hcond : ComputableInPolyTime
-      (fun R : List AugRow =>
-        decide ((R.findIdx fun e => (!e.used) && e.coeffs.headD false) < R.length))
-      (encList encAugRow) encBool :=
-    unary_lt.comp (hpIdx.prod (length_list encAugRow))
-  have hp : ComputableInPolyTime
-      (fun R : List AugRow => R.getD (R.findIdx fun e => (!e.used) && e.coeffs.headD false)
-        ⟨[], [], true⟩)
-      (encList encAugRow) encAugRow :=
-    listGetDWithInput id' hpIdx _
-  have hthen : ComputableInPolyTime
-      (fun R : List AugRow =>
-        let pIdx := R.findIdx fun e => (!e.used) && e.coeffs.headD false
-        let p := R.getD pIdx ⟨[], [], true⟩
-        (R.zipIdx).map fun q =>
-          if q.2 == pIdx then ⟨q.1.coeffs.tail, q.1.comb, true⟩ else augClear p q.1)
-      (encList encAugRow) (encList encAugRow) := by
-    refine mapWithInput (zipIdx encAugRow) ?_
-    have hqcond : ComputableInPolyTime
-        (fun s : List AugRow × (AugRow × ℕ) =>
-          let (R, q) := s
-          decide (q.2 = R.findIdx fun e => (!e.used) && e.coeffs.headD false))
-        (encProd (encList encAugRow) (encProd encAugRow encUnary)) encBool :=
-      unary_decide_eq (snd _ _).snd' (hpIdx.comp (fst _ _))
-    have hpivot : ComputableInPolyTime
-        (fun s : List AugRow × (AugRow × ℕ) =>
-          let (_, q) := s
-          (⟨q.1.coeffs.tail, q.1.comb, true⟩ : AugRow))
-        (encProd (encList encAugRow) (encProd encAugRow encUnary)) encAugRow := by fun_prop
-    have hclear : ComputableInPolyTime
-        (fun s : List AugRow × (AugRow × ℕ) =>
-          let (R, q) := s
-          augClear (R.getD (R.findIdx fun e => (!e.used) && e.coeffs.headD false)
-            ⟨[], [], true⟩) q.1)
-        (encProd (encList encAugRow) (encProd encAugRow encUnary)) encAugRow :=
-      computableInPolyTime_augClear.comp ((hp.comp (fst _ _)).prod (snd _ _).fst')
-    exact (ite' hqcond hpivot hclear).of_enc_eq fun s => by
-      rcases s with ⟨R, ⟨e, idx⟩⟩
-      by_cases h : idx = R.findIdx fun e => (!e.used) && e.coeffs.headD false <;>
-        simp [h]
-  have helse : ComputableInPolyTime
-      (fun R : List AugRow => R.map fun e => (⟨e.coeffs.tail, e.comb, e.used⟩ : AugRow))
-      (encList encAugRow) (encList encAugRow) := by fun_prop
+      (encList encAugRow) encUnary := by polytime
   unfold augStep
-  exact (ite' hcond hthen helse).of_enc_eq fun R => by
-    dsimp only [Function.comp_def]
-    by_cases h : (R.findIdx fun e => !e.used && e.coeffs.headD false) < R.length
-    · simp only [h, decide_true, ↓reduceIte]
-    · simp only [h, decide_false, Bool.false_eq_true, ↓reduceIte]
+  exact ite_decide (unary_lt.comp (hpIdx.prod (length_list encAugRow))) (by polytime) (by polytime)
 
-private theorem computableInPolyTime_xorDot :
-    ComputableInPolyTime (fun p : List Bool × List Bool => xorDot p.1 p.2)
-      (encProd encBits encBits) encBool := by
+@[local fun_prop]
+private theorem computableInPolyTime_xorDot {α : Type} {enc : α ↪ List Bool}
+    {u v : α → List Bool} (hu : ComputableInPolyTime u enc encBits)
+    (hv : ComputableInPolyTime v enc (encList encBool)) :
+    ComputableInPolyTime (fun a => xorDot (u a) (v a)) enc encBool := by
   have heq : ∀ p : List Bool × List Bool,
       xorDot p.1 p.2 = (p.1.zipWith (fun a b => a && b) p.2).foldl xor false := by
     rintro ⟨v, w⟩
@@ -2545,12 +2341,12 @@ private theorem computableInPolyTime_xorDot :
       | cons b bs =>
         simp only [xorDot, List.zipWith_cons_cons, List.foldl_cons, Bool.false_xor]
         rw [hfold _ (a && b), ← ih bs]
-  have hzip : ComputableInPolyTime
-      (fun p : List Bool × List Bool => p.1.zipWith (fun a b => a && b) p.2)
-      (encProd encBits encBits) encBits := by
-    fun_prop
-  exact (bitsFoldlWithInput xor hzip (const false)).of_enc_eq fun p => congrArg encBool (heq p)
+  have hzip : ComputableInPolyTime (fun a => (u a).zipWith (· && ·) (v a)) enc encBits := by
+    polytime
+  exact (bitsFoldlWithInput xor hzip (const false)).of_enc_eq fun a =>
+    congrArg encBool (heq (u a, v a))
 
+@[local fun_prop]
 private theorem computableInPolyTime_buildAffineMatrix {α : Type} {enc : α ↪ List Bool}
     {eqs : α → List QuadEq} {vars outs : α → List ℕ}
     (heqs : ComputableInPolyTime eqs enc (encList encQuadEq))
@@ -2558,190 +2354,46 @@ private theorem computableInPolyTime_buildAffineMatrix {α : Type} {enc : α ↪
     (houts : ComputableInPolyTime outs enc (encList encUnary)) :
     ComputableInPolyTime (fun a => buildAffineMatrix (eqs a) (vars a) (outs a))
       enc (encList encBits) := by
-  unfold buildAffineMatrix
-  refine mapWithInput houts ?_
-  have hq : ComputableInPolyTime
-      (fun s : α × ℕ => (eqs s.1).getD s.2 ⟨0, 0, false, false, false, false⟩)
-      (encProd enc encUnary) encQuadEq :=
-    listGetDWithInput (heqs.comp (fst _ _)) (snd _ _) _
-  refine listToBits.comp (mapWithInput (hvars.comp (fst _ _)) ?_)
-  have hq' : ComputableInPolyTime
-      (fun p : (α × ℕ) × ℕ => (eqs p.1.1).getD p.1.2 ⟨0, 0, false, false, false, false⟩)
-      (encProd (encProd enc encUnary) encUnary) encQuadEq :=
-    hq.comp (fst (encProd enc encUnary) encUnary)
-  have hi : ComputableInPolyTime (fun p : (α × ℕ) × ℕ => p.2)
-      (encProd (encProd enc encUnary) encUnary) encNat :=
-    unary_to_binary.comp (snd (encProd enc encUnary) encUnary)
-  exact bool_xor_pt
-    (bool_and'
-      ((by fun_prop : ComputableInPolyTime QuadEq.a encQuadEq encBool).comp hq')
-      (nat_eq_pt hi
-        ((by fun_prop : ComputableInPolyTime QuadEq.u encQuadEq encNat).comp hq')))
-    (bool_and'
-      ((by fun_prop : ComputableInPolyTime QuadEq.b encQuadEq encBool).comp hq')
-      (nat_eq_pt hi
-        ((by fun_prop : ComputableInPolyTime QuadEq.v encQuadEq encNat).comp hq')))
+  polytime [buildAffineMatrix]
 
+@[local fun_prop]
 private theorem computableInPolyTime_lockFinalState :
     ComputableInPolyTime lockFinalState encRangeAvoidanceData encLockState := by
-  have hn : ComputableInPolyTime RangeAvoidanceData.inputLen encRangeAvoidanceData encUnary := by
-    fun_prop
-  have hm : ComputableInPolyTime RangeAvoidanceData.outputLen encRangeAvoidanceData encUnary := by
-    fun_prop
   have heqs0 : ComputableInPolyTime initQuadEqs encRangeAvoidanceData (encList encQuadEq) := by
-    unfold initQuadEqs
-    refine mapWithInput (ComputableInPolyTime.range.comp hm) ?_
-    have ho : ComputableInPolyTime (fun p : RangeAvoidanceData × ℕ => p.1.code.2.getD p.2 0)
-        (encProd encRangeAvoidanceData encUnary) encNat :=
-      listGetDWithInput (by fun_prop) (snd _ _) 0
-    have hcone_o : ComputableInPolyTime
-        (fun p : RangeAvoidanceData × ℕ =>
-          (coneInputs p.1.inputLen p.1.code.1).getD (p.1.code.2.getD p.2 0) [])
-        (encProd encRangeAvoidanceData encUnary) (encList encNat) :=
-      listGetD_binary [] (computableInPolyTime_coneInputs.comp (fst _ _)) ho
-    exact computableInPolyTime_extractQuadEq (hn.comp (fst _ _)) (by fun_prop) hcone_o ho
-  have hst0 : ComputableInPolyTime
-      (fun d : RangeAvoidanceData =>
-        LockState.mk (List.replicate d.inputLen false) (List.replicate d.inputLen false)
-          (List.replicate d.outputLen false) (List.replicate d.outputLen false) (initQuadEqs d))
-      encRangeAvoidanceData encLockState :=
-    (((bitsReplicate false).comp hn).prod
-      (((bitsReplicate false).comp hn).prod
-        (((bitsReplicate false).comp hm).prod
-          (((bitsReplicate false).comp hm).prod heqs0)))).of_enc_eq fun _ => rfl
-  exact iterate_of_bounded_growth hn hst0 computableInPolyTime_lockStep (growth := 0)
-    fun st => by simpa using (length_encLockState_lockStep st).le
+    have _ : ComputableInPolyTime
+        (fun p : RangeAvoidanceData × ℕ => coneInputs p.1.inputLen p.1.code.1)
+        (encProd encRangeAvoidanceData encUnary) (encList (encList encNat)) :=
+      computableInPolyTime_coneInputs.comp' (by polytime)
+    polytime [initQuadEqs]
+  exact iterate_of_bounded_growth (by polytime) (by polytime) computableInPolyTime_lockStep
+    (growth := 0) fun st => by simpa using (length_encLockState_lockStep st).le
 
-private theorem computableInPolyTime_findLinDep :
-    ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × List (List Bool) => findLinDep p.1.1 p.1.2 p.2)
-      (encProd (encProd encUnary encUnary) (encList encBits)) encBits := by
+@[local fun_prop]
+private theorem computableInPolyTime_findLinDep {α : Type} {enc : α ↪ List Bool}
+    {m n : α → ℕ} {A : α → List (List Bool)}
+    (hm : ComputableInPolyTime m enc encUnary)
+    (hn : ComputableInPolyTime n enc encUnary)
+    (hA : ComputableInPolyTime A enc (encList encBits)) :
+    ComputableInPolyTime (fun a => findLinDep (m a) (n a) (A a)) enc encBits := by
   have hinitAug : ComputableInPolyTime
       (fun p : ℕ × List (List Bool) => initAugRows p.1 p.2)
       (encProd encUnary (encList encBits)) (encList encAugRow) := by
-    unfold initAugRows
-    refine mapWithInput ((zipIdx encBits).comp (snd _ _)) ?_
-    have hcomb : ComputableInPolyTime
-        (fun s : (ℕ × List (List Bool)) × (List Bool × ℕ) =>
-          (List.range s.1.1).map fun k => decide (k = s.2.2))
-        (encProd (encProd encUnary (encList encBits)) (encProd encBits encUnary)) encBits :=
-      listToBits.comp (mapWithInput (ComputableInPolyTime.range.comp (fst _ _).fst')
-        (unary_decide_eq (snd _ _) ((fst _ _).snd'.snd')))
-    exact ((snd _ _).fst'.prod (hcomb.prod (const false))).of_enc_eq fun _ => rfl
-  unfold findLinDep
+    polytime [initAugRows]
   have hfinal : ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × List (List Bool) => augStep^[p.1.1] (initAugRows p.1.2 p.2))
-      (encProd (encProd encUnary encUnary) (encList encBits)) (encList encAugRow) :=
-    iterate_of_bounded_growth (fst _ _).fst'
-      (hinitAug.comp ((fst _ _).snd'.prod (snd _ _)))
-      computableInPolyTime_augStep (growth := 0)
-      fun R => by simpa using length_encList_encAugRow_step_le R
-  have hr0 : ComputableInPolyTime
-      (fun R : List AugRow => R.findIdx fun row => !row.used)
-      (encList encAugRow) encUnary :=
-    findIdxWithInput id' (by fun_prop)
-  have hrow : ComputableInPolyTime
-      (fun R : List AugRow => R.getD (R.findIdx fun row => !row.used) ⟨[], [], true⟩)
-      (encList encAugRow) encAugRow :=
-    listGetDWithInput id' hr0 _
-  exact ((by fun_prop : ComputableInPolyTime AugRow.comb encAugRow encBits).comp
-    (hrow.comp hfinal))
-
-private theorem computableInPolyTime_filterUnfixed
-    {len : RangeAvoidanceData → ℕ} {mask : LockState → List Bool}
-    (hlen : ComputableInPolyTime len encRangeAvoidanceData encUnary)
-    (hmask : ComputableInPolyTime mask encLockState encBits) :
-    ComputableInPolyTime
-      (fun d : RangeAvoidanceData =>
-        (List.range (len d)).filter fun i => !(mask (lockFinalState d)).getD i true)
-      encRangeAvoidanceData (encList encUnary) :=
-  filterWithInput (ComputableInPolyTime.range.comp hlen)
-    (bool_not.comp (bitsGetDWithInput
-      (hmask.comp (computableInPolyTime_lockFinalState.comp (fst _ _))) (snd _ _) true))
+      (fun a => augStep^[m a] (initAugRows (n a) (A a))) enc (encList encAugRow) :=
+    iterate_of_bounded_growth hm (hinitAug.comp (hn.prod hA)) computableInPolyTime_augStep
+      (growth := 0) fun R => by simpa using length_encList_encAugRow_step_le R
+  have h : ∀ R : α → List AugRow, ComputableInPolyTime R enc (encList encAugRow) →
+      ComputableInPolyTime (fun a => ((R a).getD ((R a).findIdx fun row => !row.used)
+        ⟨[], [], true⟩).comb) enc encBits := fun _ _ => by polytime
+  exact h _ hfinal
 
 /-- `solveTwoLocal` is computable in polynomial time on native multi-tape Turing machines without
 any oracle. -/
 theorem computableInPolyTime_solveTwoLocal :
     ComputableInPolyTime solveTwoLocal encRangeAvoidanceData encBits := by
-  have hn : ComputableInPolyTime RangeAvoidanceData.inputLen encRangeAvoidanceData encUnary := by
-    fun_prop
-  have hm : ComputableInPolyTime RangeAvoidanceData.outputLen encRangeAvoidanceData encUnary := by
-    fun_prop
-  have hst := computableInPolyTime_lockFinalState
-  have hvars := computableInPolyTime_filterUnfixed hn
-    (by fun_prop : ComputableInPolyTime LockState.isFixed encLockState encBits)
-  have houts := computableInPolyTime_filterUnfixed hm
-    (by fun_prop : ComputableInPolyTime LockState.isTarget encLockState encBits)
-  have hA_inst := computableInPolyTime_buildAffineMatrix
-    ((by fun_prop : ComputableInPolyTime LockState.eqs encLockState (encList encQuadEq)).comp hst)
-    hvars houts
-  have hcVec : ComputableInPolyTime
-      (fun d : RangeAvoidanceData =>
-        let st := lockFinalState d
-        let unfixedOuts := (List.range d.outputLen).filter fun j => !st.isTarget.getD j true
-        unfixedOuts.map fun j => (st.eqs.getD j ⟨0, 0, false, false, false, false⟩).c)
-      encRangeAvoidanceData encBits :=
-    listToBits.comp (mapWithInput houts
-      ((by fun_prop : ComputableInPolyTime QuadEq.c encQuadEq encBool).comp
-        (listGetDWithInput
-          ((by fun_prop : ComputableInPolyTime LockState.eqs encLockState (encList encQuadEq)).comp
-            (hst.comp (fst _ _))) (snd _ _) _)))
-  have hlam := computableInPolyTime_findLinDep.comp
-    ((((length_list encUnary).comp hvars).prod ((length_list encUnary).comp houts)).prod hA_inst)
-  have hparity := computableInPolyTime_xorDot.comp (hlam.prod hcVec)
-  have hrStar : ComputableInPolyTime
-      (fun d : RangeAvoidanceData =>
-        let st := lockFinalState d
-        let unfixedVars := (List.range d.inputLen).filter fun i => !st.isFixed.getD i true
-        let unfixedOuts := (List.range d.outputLen).filter fun j => !st.isTarget.getD j true
-        let A := buildAffineMatrix st.eqs unfixedVars unfixedOuts
-        (findLinDep unfixedVars.length unfixedOuts.length A).findIdx id)
-      encRangeAvoidanceData encUnary :=
-    findIdxWithInput (bitsToList.comp hlam) (snd encRangeAvoidanceData encBool)
-  have hjStar : ComputableInPolyTime
-      (fun d : RangeAvoidanceData =>
-        let st := lockFinalState d
-        let unfixedVars := (List.range d.inputLen).filter fun i => !st.isFixed.getD i true
-        let unfixedOuts := (List.range d.outputLen).filter fun j => !st.isTarget.getD j true
-        let A := buildAffineMatrix st.eqs unfixedVars unfixedOuts
-        let lam := findLinDep unfixedVars.length unfixedOuts.length A
-        unfixedOuts.getD (lam.findIdx id) d.outputLen)
-      encRangeAvoidanceData encUnary :=
-    (ite' (unary_lt.comp (hrStar.prod ((length_list encUnary).comp houts)))
-      (listGetDWithInput houts hrStar 0) hm).of_enc_eq fun d => by
-        dsimp only [Function.comp_def]
-        set unfixedOuts :=
-          (List.range d.outputLen).filter fun j => !(lockFinalState d).isTarget.getD j true
-        set rStar := (findLinDep
-          ((List.range d.inputLen).filter fun i => !(lockFinalState d).isFixed.getD i true).length
-          unfixedOuts.length
-          (buildAffineMatrix (lockFinalState d).eqs
-            ((List.range d.inputLen).filter fun i => !(lockFinalState d).isFixed.getD i true)
-            unfixedOuts)).findIdx id
-        by_cases hlt : rStar < unfixedOuts.length
-        · change encUnary (unfixedOuts.getD rStar d.outputLen) =
-            encUnary (if decide (rStar < unfixedOuts.length) = true
-              then unfixedOuts.getD rStar 0 else d.outputLen)
-          simp only [hlt, decide_true, ↓reduceIte]
-          rw [List.getD_eq_getElem _ _ hlt, List.getD_eq_getElem _ _ hlt]
-        · change encUnary (unfixedOuts.getD rStar d.outputLen) =
-            encUnary (if decide (rStar < unfixedOuts.length) = true
-              then unfixedOuts.getD rStar 0 else d.outputLen)
-          simp only [hlt, decide_false, Bool.false_eq_true, ↓reduceIte]
-          rw [List.getD_eq_default _ _ (Nat.le_of_not_lt hlt)]
   unfold solveTwoLocal
-  refine listToBits.comp (mapWithInput (ComputableInPolyTime.range.comp hm) ?_)
-  have hcondT := bitsGetDWithInput
-    ((by fun_prop : ComputableInPolyTime LockState.isTarget encLockState encBits).comp
-      (hst.comp (fst _ _))) (snd _ _) false
-  have hvalT := bitsGetDWithInput
-    ((by fun_prop : ComputableInPolyTime LockState.targetVal encLockState encBits).comp
-      (hst.comp (fst _ _))) (snd _ _) false
-  have hcondStar := unary_decide_eq (snd _ _) (hjStar.comp (fst _ _))
-  exact (ite' hcondT hvalT
-    (ite' hcondStar (bool_not.comp (hparity.comp (fst _ _))) (const false))).of_enc_eq fun p => by
-      dsimp only [Function.comp_def]
-      simp only [beq_iff_eq, decide_eq_true_eq]
+  exact listToBits.comp (by polytime)
 
 end PolyTime
 

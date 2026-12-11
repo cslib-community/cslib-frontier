@@ -14,6 +14,7 @@ public import CslibFrontier.Probability.Product
 public import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -103,6 +104,33 @@ noncomputable def forgetfulWithBad (q : Query Key Block) :
     StateT ((Key → Cache Block) × Bool) PMF Block := fun (st, bad) =>
   (RandomPermutation.forgetfulWithBad q.2 (st q.1, bad)).map fun (b, (c, bad')) =>
     (b, (Function.update st q.1 c, bad'))
+
+omit [DecidableEq Block] [Fintype Block] [Nonempty Block] in
+/-- Updating one key's cache in `st` to a list of length at most `(st k).length + 1` increases
+the total cache length across all keys by at most `1`. -/
+theorem sum_length_update_le {st : Key → Cache Block} {k : Key} {c : Cache Block}
+    (hc : c.length ≤ (st k).length + 1) :
+    ∑ k', (Function.update st k c k').length ≤ (∑ k', (st k').length) + 1 := by
+  have hsum : ∀ c' : Cache Block, ∑ k', (Function.update st k c' k').length =
+      c'.length + ∑ k' ∈ Finset.univ \ {k}, (st k').length := fun c' => by
+    simp only [Function.apply_update (fun _ => List.length),
+      Finset.sum_update_of_mem (Finset.mem_univ k)]
+  have h1 := hsum c
+  have h2 := hsum (st k)
+  rw [Function.update_eq_self] at h2
+  omega
+
+/-- Each step of `forgetfulAnswer` increases the total cache length across all keys by at most
+`1`. -/
+theorem sum_length_le_of_mem_support_forgetfulAnswer (q : Query Key Block)
+    (st : Key → Cache Block) (x : Block × (Key → Cache Block))
+    (hx : x ∈ (forgetfulAnswer q st).support) :
+    ∑ k, (x.2 k).length ≤ (∑ k, (st k).length) + 1 := by
+  rcases x with ⟨a, st'⟩
+  supp_cases hx [forgetfulAnswer] with ⟨⟨b, c⟩, hbc, rfl, rfl⟩
+  refine sum_length_update_le ?_
+  rcases RandomPermutation.mem_support_forgetfulAnswer hbc with ⟨-, hc⟩ | ⟨-, hc⟩ <;>
+    dsimp only at hc <;> simp [hc]
 
 omit [Fintype Key] in
 /-- A query step of `answer` preserves the invariant that every key's cache is a partial
@@ -338,11 +366,8 @@ theorem abs_sub_uniformPerm_forgetful_le {β γ : Type}
   refine hdiff.trans ?_
   have hbad := toOuterMeasure_bad_forgetfulWithBad_le hQ (fun _ => [])
   simp only [List.length_nil, Finset.sum_const_zero, mul_zero, zero_add] at hbad
-  have htop : ((Q.choose 2 : ℕ) : ℝ≥0∞) * (Fintype.card Block : ℝ≥0∞)⁻¹ ≠ ⊤ :=
-    ENNReal.mul_ne_top (ENNReal.natCast_ne_top _)
-      (ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr Fintype.card_ne_zero))
-  simpa only [ENNReal.toReal_mul, ENNReal.toReal_natCast, ENNReal.toReal_inv] using
-    ENNReal.toReal_mono htop hbad
+  have hne : (Fintype.card Block : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+  ennreal_to_real using hbad
 
 end Finite
 

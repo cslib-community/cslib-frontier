@@ -37,7 +37,7 @@ including the empty word. Prepending a letter introduces at most one new palindr
 * `List.palindrome_extract_sub_one_add_one_iff`: `l.extract (a - 1) (b + 1)` is a palindrome iff
   `l.extract a b` is and `l[a - 1]? = l[b]?`.
 * `List.Palindrome.extract_reflect`: if `l.extract L R` and `l.extract a b` are palindromes with
-  `L ≤ a ≤ b ≤ R`, then so is the mirror image `l.extract (L + R - b) (L + R - a)`.
+  `L ≤ a` and `b ≤ R`, then so is the mirror image `l.extract (L + R - b) (L + R - a)`.
 * `List.card_palindromicFactors_le`: a word of length `n` has at most `n + 1` distinct palindromic
   factors [Glen, Justin, Widmer and Zamboni][GlenJustinWidmerZamboni2009], Proposition 2.1.
 -/
@@ -97,11 +97,11 @@ theorem palindrome_extract_sub_one_add_one_iff {l : List α} {a b : ℕ} (ha : 0
   exact (h i (by omega) (by omega)).trans (congrArg (l[·]?) (by omega))
 
 /-- Palindromes reflect inside a palindrome: if `l.extract L R` is a palindrome and
-`L ≤ a ≤ b ≤ R`, then the factor `l.extract a b` is a palindrome iff its mirror image
+`L ≤ a`, `b ≤ R`, then the factor `l.extract a b` is a palindrome iff its mirror image
 `l.extract (L + R - b) (L + R - a)` is; this is the forward direction. -/
 theorem Palindrome.extract_reflect {l : List α} {L R a b : ℕ}
     (hbig : (l.extract L R).Palindrome) (h : (l.extract a b).Palindrome) (hR : R ≤ l.length)
-    (hL : L ≤ a) (hab : a ≤ b) (hbR : b ≤ R) :
+    (hL : L ≤ a) (hbR : b ≤ R) :
     (l.extract (L + R - b) (L + R - a)).Palindrome := by
   rw [palindrome_extract_iff hR] at hbig
   rw [palindrome_extract_iff (by omega)] at h

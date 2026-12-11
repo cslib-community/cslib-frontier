@@ -20,8 +20,13 @@ import Mathlib.Tactic.Ring
 The proof of Lemma 4.5, printed pp. 30–31 of [OpenAI2026ETH], balances incidence labels and
 variable groups using two sums of squared deviations. This module supplies the exact finite
 collision identity and the deterministic implication from a potential bound to an occupancy
-bound. It does not yet supply the finite-average estimates, select schedules, or certify the
-paper's bit-operation bound.
+bound. The finite-average estimates and schedule-existence proof live in
+`CslibFrontier.Foundations.Combinatorics.UniformSchedules`, the executable greedy schedule
+construction in `CslibFrontier.Foundations.Combinatorics.PartialLabelScores` and
+`CslibFrontier.Foundations.Combinatorics.GreedySchedules`, and the cleared-integer bit-length and
+native multi-tape Turing machine resource bounds in
+`CslibFrontier.Computability.PolyTime.GreedySlotScore` and
+`CslibFrontier.Computability.PolyTime.GreedyLabelSchedule`.
 
 All sums of collisions count ordered pairs, including diagonal pairs. Empty source and empty
 fibers are included. A variable's label is data attached to that variable, not independently

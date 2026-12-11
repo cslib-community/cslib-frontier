@@ -26,12 +26,13 @@ open Probability Turing.MultiTapeTM
 private theorem length_choice_le (m : ModLeveledPrimitiveParameters) (qCh qGu K L : ℕ)
     (pk tape : List Bool) (hpk : pk.length ≤ K) (htape : tape.length ≤
       modLeveledChooseCoinBudget m.indexCoins m.depth m.capacity m.keyCoins m.encCoins qCh) :
-    (encModLeveledChoiceReplay (prepare m qCh qGu, pk, tape)).length ≤ 64 * (m.resourceSize K L +
-      modLeveledGameCoinBudget m.indexCoins m.depth m.capacity m.keyCoins m.encCoins qCh qGu) := by
+    (encModLeveledChoiceReplay ⟨prepare m qCh qGu, pk, tape⟩).length ≤
+      64 * (m.resourceSize K L + modLeveledGameCoinBudget m.indexCoins m.depth m.capacity
+        m.keyCoins m.encCoins qCh qGu) := by
   have hm := m.length_le_resourceSize K L
-  simp only [encModLeveledChoiceReplay, length_encProd, encModLeveledGameParameters_apply,
-    encModLeveledGameParametersFields, prepare, encUnary_apply, encBits_apply,
-    List.length_replicate]
+  simp only [encModLeveledChoiceReplay_apply, encModLeveledChoiceReplayFields, length_encProd,
+    encModLeveledGameParameters_apply, encModLeveledGameParametersFields, prepare, encUnary_apply,
+    encBits_apply, List.length_replicate]
   unfold modLeveledGameCoinBudget leveledGuessCoinBudget modLeveledChooseCoinBudget
   unfold modLeveledChooseCoinBudget at htape
   dsimp only [ModLeveledPrimitiveParameters.resourceSize] at hm ⊢
@@ -66,7 +67,7 @@ theorem exists_choiceCost_le_of_allocated (P Q R : ℕ → ℕ)
         m.encCoins qCh →
       let B := modLeveledGameCoinBudget m.indexCoins m.depth m.capacity m.keyCoins m.encCoins
         qCh qGu
-      choiceCost P Q R time evalK evalE HK HE HC (prepare m qCh qGu, target.1, tape) ≤
+      choiceCost P Q R time evalK evalE HK HE HC ⟨prepare m qCh qGu, target.1, tape⟩ ≤
         256 * (F (m.resourceSize K L) + B + if time then (m.depth + 1) * RK +
           (m.depth * m.capacity + 1) * RE + RC else max RK (max RE RC)) := by
   let F := fun s : ℕ => s + P (32*s) + Q (32*(s+1)^2) + R (100*s^3)
@@ -78,11 +79,11 @@ theorem exists_choiceCost_le_of_allocated (P Q R : ℕ → ℕ)
   intro m qCh qGu K L E evalK evalE time HK HE HC RK RE RC target tape
     htarget hkey hkeys henc hK hE hC hlen
   let p := prepare m qCh qGu
-  let x : ChoiceInput := (p, target.1, tape)
+  let x : ChoiceInput := ⟨p, target.1, tape⟩
   let z := zeroInput x
-  let j := p.zeroChoiceJob target.1 z.2.2
+  let j := p.zeroChoiceJob target.1 z.tape
   let keys := j.zeroKeys evalK
-  let arg := p.zeroChoiceArg evalK evalE target.1 z.2.2
+  let arg := p.zeroChoiceArg evalK evalE target.1 z.tape
   let k := m.resourceSize K L
   let B := modLeveledGameCoinBudget m.indexCoins m.depth m.capacity m.keyCoins m.encCoins qCh qGu
   let full := if time then (m.depth + 1) * RK + (m.depth * m.capacity + 1) * RE + RC
@@ -90,7 +91,7 @@ theorem exists_choiceCost_le_of_allocated (P Q R : ℕ → ℕ)
   have hpk := (hkeys target htarget).1
   have hlen' : tape.length = 3*m.indexCoins + (m.depth*m.keyCoins +
       (m.depth*m.capacity*m.encCoins + qCh)) := hlen
-  have hpay : z.2.2.length = m.zeroLinkPrefix + p.chooseCoins := by
+  have hpay : z.tape.length = m.zeroLinkPrefix + p.chooseCoins := by
     change (((tape.drop m.indexCoins).drop m.indexCoins).drop m.indexCoins).length =
       m.depth * m.keyCoins + m.depth * m.capacity * m.encCoins + qCh
     simp only [List.length_drop]
@@ -104,7 +105,7 @@ theorem exists_choiceCost_le_of_allocated (P Q R : ℕ → ℕ)
   have hsel : P (encModLeveledSelectorInput (selectorInput x)).length ≤ P (32*k) :=
     hmP (length_selectorInput_le x K L)
   obtain ⟨hzsize, harg, hsuf, hmax⟩ := p.zeroChoice_bounds_of_allocated E evalK evalE K L
-    target z.2.2 htarget hkey hkeys henc hpay
+    target z.tape htarget hkey hkeys henc hpay
   have hzpoly : R (j.zeroSize evalK evalE) ≤ R (100*k^3) := by
     apply hmR
     convert hzsize using 1

@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Module.ZLattice.Covolume
 public import Mathlib.MeasureTheory.Measure.Haar.Quotient
-import CslibFrontier.Foundations.MeasureTheory.Group.FundamentalDomain
+import CslibFrontier.Foundations.MeasureTheory.Group.QuotientDensity
 
 /-!
 # Normalization of lattice quotient measures

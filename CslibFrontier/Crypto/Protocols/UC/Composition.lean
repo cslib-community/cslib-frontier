@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
+import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 
 /-!
@@ -612,11 +613,8 @@ private theorem eval_run_sample_bind_swap {ιJ : Type} {J : ιJ → Type} {σ τ
         let b ← q
         let a ← p
         return (a, b)) >>= fun s => k s.swap)).eval := by
-  simp only [Machine.run, Machine.link, Machine.runFrom_bind, Machine.runFrom_sample,
-    bind_map_left, map_bind, Machine.closeProgram_bind, Machine.closeProgram_sample,
-    ProbOracleComp.sample_bind, ProbOracleComp.sample_pure, bind_assoc, pure_bind,
-    Prod.swap_prod_mk, ProbComp.eval_bind]
-  congr 1 with sR : 1
+  simp only [Machine.eval_run_sample_bind, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind,
+    PMF.pure_bind, Prod.swap_prod_mk]
   exact PMF.bind_comm _ _ _
 
 variable (C : Finset (Fin n))

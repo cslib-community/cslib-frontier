@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Probability.Gaussian.NoiseOperator
 import CslibFrontier.Foundations.Analysis.Calculus.ParametricIntegralExp
 import CslibFrontier.Foundations.MeasureTheory.Constructions.PiWithDensity
 import CslibFrontier.Foundations.Probability.Gaussian.Real
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Smoothness of the Gaussian noise operator
@@ -122,16 +123,9 @@ private theorem gaussianPDFReal_div_eq {ρ : ℝ} (hρ : |ρ| < 1) (a t : ℝ) :
       (√(1 - ρ ^ 2))⁻¹ * (rexp (-(ρ ^ 2 / (2 * (1 - ρ ^ 2)) * a ^ 2)) *
         (rexp (ρ / (1 - ρ ^ 2) * (t * a)) * rexp (-(ρ ^ 2 / (2 * (1 - ρ ^ 2)) * t ^ 2)))) := by
   have hv : 0 < 1 - ρ ^ 2 := sub_pos.2 ((sq_lt_one_iff_abs_lt_one ρ).2 hρ)
-  have hexp : rexp (-(t - ρ * a) ^ 2 / (2 * (1 - ρ ^ 2))) = rexp (-t ^ 2 / 2) *
-      (rexp (-(ρ ^ 2 / (2 * (1 - ρ ^ 2)) * a ^ 2)) *
-        (rexp (ρ / (1 - ρ ^ 2) * (t * a)) * rexp (-(ρ ^ 2 / (2 * (1 - ρ ^ 2)) * t ^ 2)))) := by
-    simp only [← exp_add]
-    congr 1
-    field_simp
-    ring
-  simp only [gaussianPDFReal, Real.coe_toNNReal _ hv.le, NNReal.coe_one, mul_one, sub_zero, hexp]
-  rw [Real.sqrt_mul (by positivity) (1 - ρ ^ 2)]
-  field_simp
+  have hpi := Real.pi_pos
+  simp only [gaussianPDFReal, Real.coe_toNNReal _ hv.le, NNReal.coe_one, mul_one, sub_zero]
+  real_log
 
 /-- The linear functional `z ↦ (ρ / (1 - ρ²)) ⟨y, z⟩` in the exponent of the Mehler kernel. -/
 private noncomputable def noiseDual (ρ : ℝ) (y : ι → ℝ) : (ι → ℝ) →L[ℝ] ℝ :=
