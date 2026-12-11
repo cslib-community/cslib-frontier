@@ -17,6 +17,9 @@ import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Protocols.SSP.Basic
+import CslibFrontier.Crypto.Protocols.UC.ComposeStep
+import CslibFrontier.Crypto.Protocols.UC.Functionality.PKEConcrete
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 
 /-!
@@ -52,6 +55,12 @@ This test suite exercises concrete behavior and non-vacuous instantiations acros
    black-box `decrypt` identical induces the exact same real execution distribution for every
    adversary `A` and environment `Z`, even when decryptor `0` (or both parties `{0, 1}`) is
    statically corrupted.
+7. **Concrete `fpkeChallenge` hiding and `fpke` decryption correctness (`PKEConcrete`)**:
+   non-vacuous execution and `Game.IndistinguishableWithin` / `Game.SuccWithin` instantiations
+   for `fpkeChallenge` (`C = {1}`), `execMachine_fpke_mem_support_table_lookup` (`C = {1}`), and
+   `fpke_decCorrect_succWithin` (`C = ∅`), paired with `private` sharpness witnesses for corrupt
+   decryptor `0 ∈ C`, unmasked `readPending1` leakage (`fpkeLeakyChallenge`), and unchecked
+   decryption delivery (`fpkeUncheckedDecrypt`).
 -/
 
 public section
@@ -845,5 +854,457 @@ example {Q R : Type} (A : ExecAdversary 2 PKEInput PKEOutput PKENetQ Unit Q R)
   (eval_exec_pkeProtocol_sealedSkScheme ((fun b => [b]) <$> ProbComp.uniform Bool)
     A {0, 1} Z κ aux).trans
     (eval_exec_pkeProtocol_sealedSkScheme (pure [false]) A {0, 1} Z κ aux).symm
+
+section ConcretePKE
+
+open Cslib.Crypto.Protocols.UC Cslib.Crypto Cslib.Probability
+open scoped NNReal
+
+private def bitLenValid (κ : ℕ) (m : List Bool) : Bool :=
+  decide (1 ≤ κ ∧ m.length = 1)
+
+private def zeroMask (_ : ℕ) (_ : List Bool) : List Bool := [false]
+
+private theorem fpkeLeaky_onInput_eq_pure (validMsg : ℕ → List Bool → Bool)
+    (dummy : ℕ → List Bool → List Bool) (b : Bool) (i : Fin 2) (x : PKEChallengeInput)
+    (s : PKEState) :
+    ((fpkeChallenge validMsg dummy b).onInput i x).run s =
+      pure (PKEState.challengeInput validMsg dummy b i x s) :=
+  rfl
+
+private def fpkeLeakyChallenge (validMsg : ℕ → List Bool → Bool)
+    (dummy : ℕ → List Bool → List Bool) (b : Bool) :
+    IdealFunctionality 2 PKEChallengeInput PKEOutput PKEBackQ PKEBackR where
+  State := PKEState
+  init := (fpkeChallenge validMsg dummy b).init
+  onInput := (fpkeChallenge validMsg dummy b).onInput
+  onBackdoor q s :=
+    match q with
+    | .readPending1 => pure (.pending1 s.pending1, s)
+    | _ => (fpke validMsg dummy).onBackdoor q s
+
+private def fpkeUncheckedDecrypt (validMsg : ℕ → List Bool → Bool)
+    (dummy : ℕ → List Bool → List Bool) :
+    IdealFunctionality 2 PKEInput PKEOutput PKEBackQ PKEBackR where
+  State := PKEState
+  init := (fpke validMsg dummy).init
+  onInput := (fpke validMsg dummy).onInput
+  onBackdoor q s :=
+    match q with
+    | .deliverDecrypt m? =>
+      match s.pending0 with
+      | some (.decrypt _) =>
+        pure (.ack, { s with pending0 := none, ready0 := some (.plaintext m?) })
+      | _ => pure (.ack, s)
+    | _ => (fpke validMsg dummy).onBackdoor q s
+
+private def challengeMaskPollEnv : Environment 2 PKEChallengeInput PKEOutput
+    (RoutedNetQ 2 PKEChallengeInput PKEBackQ) (RoutedNetR PKEOutput PKEBackR) :=
+  fun _ _ => do
+    let _ ← queryParty 0 .keyGen
+    let _ ← queryAdv (.inr (.deliverKeyGen []))
+    let _ ← queryParty 0 .poll
+    let _ ← queryAdv (.inl (1, .encryptPair [] [false] [true]))
+    let _ ← queryAdv (.inr (.deliverEncrypt []))
+    let _ ← queryParty 0 (.decrypt [])
+    let _ ← queryAdv (.inr (.deliverDecrypt (some [true])))
+    let out ← queryParty 0 .poll
+    return (out == some (.plaintext (some [false])))
+
+private theorem eval_exec_challengeMaskPollEnv (b : Bool) :
+    (exec (fpkeChallenge bitLenValid zeroMask b).toProtocol
+      (dummyAdversary 2 (RoutedNetQ 2 PKEChallengeInput PKEBackQ)
+        (RoutedNetR PKEOutput PKEBackR))
+      {1} challengeMaskPollEnv 1 []).eval = PMF.pure true := by
+  have h10 : (1 : Fin 2) ≠ 0 := by decide
+  have h0not : (0 : Fin 2) ∉ ({1} : Finset (Fin 2)) := by decide
+  have h1mem : (1 : Fin 2) ∈ ({1} : Finset (Fin 2)) := by decide
+  rw [exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval]
+  have hinit : (corruptRouter {1} ((fpkeChallenge bitLenValid zeroMask b).toProtocol 1 {1})).init =
+      pure ⟨1, false, none, none, none, none, none, []⟩ := by
+    simp [corruptRouter, IdealFunctionality.toProtocol, fpkeChallenge, fpke]
+  rw [hinit]
+  uc_norm [challengeMaskPollEnv, queryParty, queryAdv, corruptRouter, routeNet, Functor.map,
+    StateT.map, ↓reduceIte, h0not, h1mem, IdealFunctionality.toProtocol, StateT.run,
+    fpkeChallenge, fpke, h10, bitLenValid, zeroMask, PKEState.challengeInput]
+  cases b <;> simp [zeroMask, insertTableIfAbsent, List.lookup]
+
+example :
+    (exec (fpkeChallenge bitLenValid zeroMask false).toProtocol
+        (dummyAdversary 2 _ _) {1} challengeMaskPollEnv 1 []).eval = PMF.pure true ∧
+      (exec (fpkeChallenge bitLenValid zeroMask true).toProtocol
+        (dummyAdversary 2 _ _) {1} challengeMaskPollEnv 1 []).eval = PMF.pure true ∧
+      Game.IndistinguishableWithin
+        (fun Z κ => (exec (fpkeChallenge bitLenValid zeroMask false).toProtocol
+          (dummyAdversary 2 _ _) {1} Z κ []).eval)
+        (fun Z κ => (exec (fpkeChallenge bitLenValid zeroMask true).toProtocol
+          (dummyAdversary 2 _ _) {1} Z κ []).eval)
+        (Game.WithinQueries : ℕ → ℕ →
+          Environment 2 PKEChallengeInput PKEOutput _ _ → Prop)
+        (fun _ _ => 0) :=
+  ⟨eval_exec_challengeMaskPollEnv false, eval_exec_challengeMaskPollEnv true,
+    fpkeChallenge_indistinguishableWithin bitLenValid zeroMask
+      (dummyAdversary 2 _ _) (by decide) _ []⟩
+
+private def corruptDecAttack : Environment 2 PKEChallengeInput PKEOutput
+    (RoutedNetQ 2 PKEChallengeInput PKEBackQ) (RoutedNetR PKEOutput PKEBackR) :=
+  fun _ _ => do
+    let _ ← queryAdv (.inl (0, .keyGen))
+    let _ ← queryAdv (.inr (.deliverKeyGen []))
+    let _ ← queryParty 1 (.encryptPair [] [false] [true])
+    let r ← queryAdv (.inr .readPending1)
+    return (r == .inr (.pending1 (some ([], [true]))))
+
+private theorem corruptDecAttack_bounded (κ : ℕ) :
+    Game.WithinQueries κ 4 corruptDecAttack := by
+  dsimp only [Game.WithinQueries, corruptDecAttack, queryParty, queryAdv]
+  exact ((OracleComp.IsCostBounded.query _).bind fun _ =>
+    (OracleComp.IsCostBounded.query _).bind fun _ =>
+      (OracleComp.IsCostBounded.query _).bind fun _ =>
+        (OracleComp.IsCostBounded.query _).bind fun _ =>
+          OracleComp.IsCostBounded.pure _ 0).mono (by simp)
+
+private theorem eval_exec_corruptDecAttack (b : Bool) :
+    (exec (fpkeChallenge bitLenValid zeroMask b).toProtocol
+      (dummyAdversary 2 _ _) {0} corruptDecAttack 1 []).eval = PMF.pure b := by
+  have h0mem : (0 : Fin 2) ∈ ({0} : Finset (Fin 2)) := by decide
+  have h1not : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)) := by decide
+  have h10 : (1 : Fin 2) ≠ 0 := by decide
+  rw [exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval]
+  have hinit : (corruptRouter {0} ((fpkeChallenge bitLenValid zeroMask b).toProtocol 1 {0})).init =
+      pure ⟨1, true, none, none, none, none, none, []⟩ := by
+    simp [corruptRouter, IdealFunctionality.toProtocol, fpkeChallenge, fpke]
+  rw [hinit]
+  uc_norm [corruptDecAttack, queryParty, queryAdv, corruptRouter, routeNet, Functor.map,
+    StateT.map, ↓reduceIte, h0mem, h1not, IdealFunctionality.toProtocol, StateT.run,
+    fpkeChallenge, fpke, bitLenValid, zeroMask, PKEState.challengeInput, h10]
+  cases b
+  · simp; rfl
+  · simp
+
+example (ε : ℝ≥0) (hε : ε < 1 / 2) :
+    ¬ Game.IndistinguishableWithin
+      (fun Z κ => (exec (fpkeChallenge bitLenValid zeroMask false).toProtocol
+        (dummyAdversary 2 _ _) {0} Z κ []).eval)
+      (fun Z κ => (exec (fpkeChallenge bitLenValid zeroMask true).toProtocol
+        (dummyAdversary 2 _ _) {0} Z κ []).eval)
+      (Game.WithinQueries : ℕ → ℕ →
+        Environment 2 PKEChallengeInput PKEOutput _ _ → Prop)
+      (fun _ _ => ε) := by
+  refine Game.IndistinguishableWithin.not_of_lt 1 4 corruptDecAttack
+    (corruptDecAttack_bounded 1) ?_
+  rw [eval_exec_corruptDecAttack false, eval_exec_corruptDecAttack true]
+  have hadv : Game.advantage (PMF.pure false) (PMF.pure true) = 1 := by
+    simp [Game.advantage, Game.succProbability]
+  exact hadv ▸ lt_trans hε (by norm_num)
+
+private def pkeConfAttack : Environment 2 PKEChallengeInput PKEOutput
+    (RoutedNetQ 2 PKEChallengeInput PKEBackQ) (RoutedNetR PKEOutput PKEBackR) :=
+  fun _ _ => do
+    let _ ← queryParty 0 .keyGen
+    let _ ← queryAdv (.inr (.deliverKeyGen []))
+    let _ ← queryParty 1 (.encryptPair [] [false] [true])
+    let r ← queryAdv (.inr .readPending1)
+    return (r == .inr (.pending1 (some ([], [true]))))
+
+private theorem pkeConfAttack_bounded (κ : ℕ) :
+    Game.WithinQueries κ 4 pkeConfAttack := by
+  dsimp only [Game.WithinQueries, pkeConfAttack, queryParty, queryAdv]
+  exact ((OracleComp.IsCostBounded.query _).bind fun _ =>
+    (OracleComp.IsCostBounded.query _).bind fun _ =>
+      (OracleComp.IsCostBounded.query _).bind fun _ =>
+        (OracleComp.IsCostBounded.query _).bind fun _ =>
+          OracleComp.IsCostBounded.pure _ 0).mono (by simp)
+
+private theorem eval_exec_pkeConfAttack_leaky (κ : ℕ) (b : Bool) :
+    (exec (fpkeLeakyChallenge bitLenValid zeroMask b).toProtocol
+      (dummyAdversary 2 _ _) ∅ pkeConfAttack κ []).eval = PMF.pure (decide (1 ≤ κ) && b) := by
+  have h0not : (0 : Fin 2) ∉ (∅ : Finset (Fin 2)) := by decide
+  have h1not : (1 : Fin 2) ∉ (∅ : Finset (Fin 2)) := by decide
+  have h10 : (1 : Fin 2) ≠ 0 := by decide
+  rw [exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval]
+  have hinit : (corruptRouter ∅ ((fpkeLeakyChallenge bitLenValid zeroMask b).toProtocol κ ∅)).init =
+      pure ⟨κ, false, none, none, none, none, none, []⟩ := by
+    simp [corruptRouter, IdealFunctionality.toProtocol, fpkeLeakyChallenge, fpkeChallenge, fpke]
+  rw [hinit]
+  uc_norm [pkeConfAttack, queryParty, queryAdv, corruptRouter, routeNet, Functor.map,
+    StateT.map, ↓reduceIte, h0not, h1not, IdealFunctionality.toProtocol, StateT.run,
+    fpkeLeakyChallenge, fpkeChallenge, fpke, bitLenValid, zeroMask, PKEState.challengeInput, h10]
+  cases κ with
+  | zero => cases b <;> (simp; rfl)
+  | succ n =>
+    rw [decide_eq_true (Nat.succ_le_succ (Nat.zero_le n))]
+    cases b
+    · simp; rfl
+    · simp
+
+example (ε : ℝ≥0) (hε : ε < 1 / 2) :
+    Game.advantage
+        ((exec (fpkeLeakyChallenge bitLenValid zeroMask false).toProtocol
+          (dummyAdversary 2 _ _) ∅ pkeConfAttack 0 []).eval)
+        ((exec (fpkeLeakyChallenge bitLenValid zeroMask true).toProtocol
+          (dummyAdversary 2 _ _) ∅ pkeConfAttack 0 []).eval) = 0 ∧
+      ¬ Game.IndistinguishableWithin
+        (fun Z κ => (exec (fpkeLeakyChallenge bitLenValid zeroMask false).toProtocol
+          (dummyAdversary 2 _ _) ∅ Z κ []).eval)
+        (fun Z κ => (exec (fpkeLeakyChallenge bitLenValid zeroMask true).toProtocol
+          (dummyAdversary 2 _ _) ∅ Z κ []).eval)
+        (Game.WithinQueries : ℕ → ℕ →
+          Environment 2 PKEChallengeInput PKEOutput _ _ → Prop)
+        (fun _ _ => ε) := by
+  refine ⟨?_, Game.IndistinguishableWithin.not_of_lt 1 4 pkeConfAttack (pkeConfAttack_bounded 1) ?_⟩
+  · rw [eval_exec_pkeConfAttack_leaky 0 false, eval_exec_pkeConfAttack_leaky 0 true]
+    simp [Game.advantage]
+  · rw [eval_exec_pkeConfAttack_leaky 1 false, eval_exec_pkeConfAttack_leaky 1 true]
+    have hadv : Game.advantage (PMF.pure false) (PMF.pure true) = 1 := by
+      simp [Game.advantage, Game.succProbability]
+    exact hadv ▸ lt_trans hε (by norm_num)
+
+private def dummyExecState {In Out BackQ BackR S : Type}
+    (init : ℕ → Finset (Fin 2) → ProbComp S)
+    (onInput : Fin 2 → In → StateT S ProbComp (Option Out))
+    (onBackdoor : BackQ → StateT S ProbComp BackR)
+    (κ : ℕ) (C : Finset (Fin 2)) (s : S) :
+    (execMachine ({ State := S, init := init, onInput := onInput, onBackdoor := onBackdoor } :
+      IdealFunctionality 2 In Out BackQ BackR).toProtocol
+      (dummyAdversary 2 (RoutedNetQ 2 In BackQ) (RoutedNetR Out BackR)) κ C).State :=
+  ((), s)
+
+private theorem closeEval_execMachine_dummy_queryParty {In Out BackQ BackR S : Type}
+    (init : ℕ → Finset (Fin 2) → ProbComp S)
+    (onInput : Fin 2 → In → StateT S ProbComp (Option Out))
+    (onBackdoor : BackQ → StateT S ProbComp BackR)
+    (κ : ℕ) {C : Finset (Fin 2)} {i : Fin 2} (hi : i ∉ C) (x : In)
+    (s : S) {out : Option Out} {s' : S}
+    (h : (onInput i x).run s = pure (out, s')) :
+    Machine.closeEval ((execMachine
+      ({ State := S, init := init, onInput := onInput, onBackdoor := onBackdoor } :
+        IdealFunctionality 2 In Out BackQ BackR).toProtocol
+      (dummyAdversary 2 (RoutedNetQ 2 In BackQ) (RoutedNetR Out BackR)) κ C).runFrom
+      (queryParty i x) (dummyExecState init onInput onBackdoor κ C s)) =
+      PMF.pure (out, dummyExecState init onInput onBackdoor κ C s') := by
+  let F : IdealFunctionality 2 In Out BackQ BackR := ⟨S, init, onInput, onBackdoor⟩
+  rw [queryParty, Machine.runFrom_query]
+  refine (closeEval_execMachine_ideal_inl_of_notMem F (dummyAdversary 2 _ _) κ hi x
+    (dummyExecState init onInput onBackdoor κ C s)).trans ?_
+  dsimp only [dummyExecState, F]
+  rw [h, ProbComp.eval_pure, PMF.pure_map]
+  rfl
+
+private theorem closeEval_execMachine_dummy_queryAdv {In Out BackQ BackR S : Type}
+    (init : ℕ → Finset (Fin 2) → ProbComp S)
+    (onInput : Fin 2 → In → StateT S ProbComp (Option Out))
+    (onBackdoor : BackQ → StateT S ProbComp BackR)
+    (κ : ℕ) (C : Finset (Fin 2)) (q : RoutedNetQ 2 In BackQ)
+    (s : S) {res : RoutedNetR Out BackR × S}
+    (h : idealNetOracle ⟨S, init, onInput, onBackdoor⟩ C q s = PMF.pure res) :
+    Machine.closeEval ((execMachine
+      ({ State := S, init := init, onInput := onInput, onBackdoor := onBackdoor } :
+        IdealFunctionality 2 In Out BackQ BackR).toProtocol
+      (dummyAdversary 2 (RoutedNetQ 2 In BackQ) (RoutedNetR Out BackR)) κ C).runFrom
+      (queryAdv q) (dummyExecState init onInput onBackdoor κ C s)) =
+      PMF.pure (res.1, dummyExecState init onInput onBackdoor κ C res.2) := by
+  let F : IdealFunctionality 2 In Out BackQ BackR := ⟨S, init, onInput, onBackdoor⟩
+  rw [queryAdv, Machine.runFrom_query]
+  refine (closeEval_execMachine_ideal_inr F (dummyAdversary 2 _ _) κ C q () s).trans ?_
+  have hda : ProbOracleComp.runWith (idealNetOracle F C)
+      (((dummyAdversary 2 (RoutedNetQ 2 In BackQ) (RoutedNetR Out BackR) κ C).handle q).run ())
+      s = PMF.pure ((res.1, ()), res.2) := by
+    dsimp only [dummyAdversary, Machine.id]
+    change ProbOracleComp.runWith (idealNetOracle F C)
+      ((ProbOracleComp.query q).bind fun r => pure (r, ())) s = _
+    rw [PFunctor.FreeM.bind_eq_bind, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, h,
+      PMF.pure_bind, ProbOracleComp.runWith_pure]
+  erw [hda, PMF.pure_map]
+  rfl
+
+private theorem closeEval_execMachine_dummy_liftNet_queryNet {In Out BackQ BackR S : Type}
+    (init : ℕ → Finset (Fin 2) → ProbComp S)
+    (onInput : Fin 2 → In → StateT S ProbComp (Option Out))
+    (onBackdoor : BackQ → StateT S ProbComp BackR)
+    (κ : ℕ) (C : Finset (Fin 2)) (q : RoutedNetQ 2 In BackQ)
+    (s : S) {res : RoutedNetR Out BackR × S}
+    (h : idealNetOracle ⟨S, init, onInput, onBackdoor⟩ C q s = PMF.pure res) :
+    Machine.closeEval ((execMachine
+      ({ State := S, init := init, onInput := onInput, onBackdoor := onBackdoor } :
+        IdealFunctionality 2 In Out BackQ BackR).toProtocol
+      (dummyAdversary 2 (RoutedNetQ 2 In BackQ) (RoutedNetR Out BackR)) κ C).runFrom
+      (liftNet (do let _ ← queryNet q; pure ()))
+      (dummyExecState init onInput onBackdoor κ C s)) =
+      PMF.pure ((), dummyExecState init onInput onBackdoor κ C res.2) := by
+  let F : IdealFunctionality 2 In Out BackQ BackR := ⟨S, init, onInput, onBackdoor⟩
+  change Machine.closeEval ((execMachine F.toProtocol
+      (dummyAdversary 2 (RoutedNetQ 2 In BackQ) (RoutedNetR Out BackR)) κ C).runFrom
+      (liftNet (Bind.bind (queryNet q) (fun _ => pure ())))
+      (dummyExecState init onInput onBackdoor κ C s)) = _
+  rw [liftNet, Machine.liftRightProgram_bind, Machine.runFrom_bind, Machine.closeEval_bind,
+    Machine.liftRightProgram_query]
+  change (Machine.closeEval ((execMachine F.toProtocol
+      (dummyAdversary 2 (RoutedNetQ 2 In BackQ) (RoutedNetR Out BackR)) κ C).runFrom
+      (queryAdv q) (dummyExecState init onInput onBackdoor κ C s))).bind (fun _ => _) = _
+  rw [closeEval_execMachine_dummy_queryAdv init onInput onBackdoor κ C q s h, PMF.pure_bind,
+    Machine.liftRightProgram_pure, Machine.runFrom_pure, Machine.closeEval_pure]
+
+example :
+    let M := execMachine (fpke bitLenValid zeroMask).toProtocol
+      (dummyAdversary 2 (RoutedNetQ 2 PKEInput PKEBackQ) (RoutedNetR PKEOutput PKEBackR)) 1 {1}
+    let st₁ : M.State := ((), ⟨1, false, some [], none, some (.publicKey []),
+      none, some (.ciphertext []), [([], [true])]⟩)
+    let prog : ProbOracleComp (execSpec 2 PKEInput PKEOutput
+        (RoutedNetQ 2 PKEInput PKEBackQ) (RoutedNetR PKEOutput PKEBackR)) (Option PKEOutput) := do
+      let _ ← queryAdv (Sum.inl (1, PKEInput.encrypt [] [false]))
+      let _ ← queryAdv (Sum.inr (PKEBackQ.deliverEncrypt []))
+      let _ ← queryParty 0 (.decrypt [])
+      let _ ← queryAdv (Sum.inr (PKEBackQ.deliverDecrypt (some [false])))
+      queryParty 0 .poll
+    (∀ a st₂, (a, st₂) ∈ (Machine.closeEval (M.runFrom prog st₁)).support →
+        st₂.2.table.lookup [] = some [true]) ∧
+      (Machine.closeEval (M.runFrom prog st₁)).map Prod.fst =
+        PMF.pure (some (.plaintext (some [true]))) := by
+  intro M st₁ prog
+  dsimp only [M]
+  refine ⟨fun a st₂ hx => execMachine_fpke_mem_support_table_lookup bitLenValid zeroMask
+    (dummyAdversary 2 _ _) 1 {1} [] [true] prog st₁ (by dsimp only [st₁]; rfl) hx, ?_⟩
+  have h10 : (1 : Fin 2) ≠ 0 := by decide
+  have h0not : (0 : Fin 2) ∉ ({1} : Finset (Fin 2)) := by decide
+  have h1mem : (1 : Fin 2) ∈ ({1} : Finset (Fin 2)) := by decide
+  let init : ℕ → Finset (Fin 2) → ProbComp PKEState := (fpke bitLenValid zeroMask).init
+  let onInput : Fin 2 → PKEInput → StateT PKEState ProbComp (Option PKEOutput) :=
+    (fpke bitLenValid zeroMask).onInput
+  let onBackdoor : PKEBackQ → StateT PKEState ProbComp PKEBackR :=
+    (fpke bitLenValid zeroMask).onBackdoor
+  change (Machine.closeEval ((execMachine (⟨PKEState, init, onInput,
+      onBackdoor⟩ : IdealFunctionality 2 PKEInput PKEOutput PKEBackQ PKEBackR).toProtocol
+      (dummyAdversary 2 (RoutedNetQ 2 PKEInput PKEBackQ) (RoutedNetR PKEOutput PKEBackR))
+      1 {1}).runFrom prog (dummyExecState init onInput onBackdoor 1 {1}
+        ⟨1, false, some [], none, some (.publicKey []), none, some (.ciphertext []),
+          [([], [true])]⟩))).map Prod.fst = _
+  dsimp only [prog]
+  rw [Machine.runFrom_bind, Machine.closeEval_bind,
+    closeEval_execMachine_dummy_queryAdv init onInput onBackdoor 1 {1} _ _
+      (by rw [idealNetOracle_inl]
+          simp [init, onInput, onBackdoor, fpke, StateT.run, bitLenValid, h1mem, h10]; rfl),
+    PMF.pure_bind,
+    Machine.runFrom_bind, Machine.closeEval_bind,
+    closeEval_execMachine_dummy_queryAdv init onInput onBackdoor 1 {1} _ _
+      (by rw [idealNetOracle_inr]
+          simp [init, onInput, onBackdoor, fpke, StateT.run, insertTableIfAbsent]; rfl),
+    PMF.pure_bind,
+    Machine.runFrom_bind, Machine.closeEval_bind,
+    closeEval_execMachine_dummy_queryParty init onInput onBackdoor 1 h0not _ _
+      (by simp only [onInput, fpke, StateT.run, Option.isSome, Option.isNone, Bool.and_true,
+            ↓reduceIte]; rfl),
+    PMF.pure_bind,
+    Machine.runFrom_bind, Machine.closeEval_bind,
+    closeEval_execMachine_dummy_queryAdv init onInput onBackdoor 1 {1} _ _
+      (by rw [idealNetOracle_inr]
+          simp [init, onInput, onBackdoor, fpke, StateT.run]; rfl),
+    PMF.pure_bind,
+    closeEval_execMachine_dummy_queryParty init onInput onBackdoor 1 h0not _ _
+      (by simp only [onInput, fpke, StateT.run, List.lookup]; rfl)]
+  simp
+
+private def uncheckedDecAdv : PKECorrectAdv
+    (RoutedNetQ 2 PKEInput PKEBackQ) (RoutedNetR PKEOutput PKEBackR) where
+  deliverKeyGen _ _ := do
+    let _ ← queryNet (Sum.inr (PKEBackQ.deliverKeyGen []))
+    pure ()
+  chooseMsg _ _ _ := pure [true]
+  deliverEncrypt _ _ := do
+    let _ ← queryNet (Sum.inr (PKEBackQ.deliverEncrypt []))
+    pure ()
+  deliverDecrypt _ _ _ := do
+    let _ ← queryNet (Sum.inr (PKEBackQ.deliverDecrypt (some [false])))
+    pure ()
+
+private theorem eval_pkeDecCorrectGame_unchecked :
+    pkeDecCorrectGame (fpkeUncheckedDecrypt bitLenValid zeroMask).toProtocol bitLenValid
+      (dummyAdversary 2 _ _) ∅ [] uncheckedDecAdv 1 = PMF.pure true := by
+  have h0not : (0 : Fin 2) ∉ (∅ : Finset (Fin 2)) := by decide
+  have h1not : (1 : Fin 2) ∉ (∅ : Finset (Fin 2)) := by decide
+  have h10 : (1 : Fin 2) ≠ 0 := by decide
+  let init : ℕ → Finset (Fin 2) → ProbComp PKEState :=
+    (fpkeUncheckedDecrypt bitLenValid zeroMask).init
+  let onInput : Fin 2 → PKEInput → StateT PKEState ProbComp (Option PKEOutput) :=
+    (fpkeUncheckedDecrypt bitLenValid zeroMask).onInput
+  let onBackdoor : PKEBackQ → StateT PKEState ProbComp PKEBackR :=
+    (fpkeUncheckedDecrypt bitLenValid zeroMask).onBackdoor
+  have hinit : (execMachine (⟨PKEState, init, onInput,
+      onBackdoor⟩ : IdealFunctionality 2 PKEInput PKEOutput PKEBackQ PKEBackR).toProtocol
+      (dummyAdversary 2 (RoutedNetQ 2 PKEInput PKEBackQ) (RoutedNetR PKEOutput PKEBackR)) 1
+      ∅).init = pure (dummyExecState init onInput onBackdoor 1 ∅
+        { secParam := 1, decryptorCorrupt := false }) := by
+    simp [execMachine, Machine.comp, Machine.liftRight, corruptRouter, dummyAdversary,
+      Machine.id, liftAdversary, IdealFunctionality.toProtocol, init, fpkeUncheckedDecrypt, fpke,
+      dummyExecState]
+  change ((execMachine (⟨PKEState, init, onInput,
+      onBackdoor⟩ : IdealFunctionality 2 PKEInput PKEOutput PKEBackQ PKEBackR).toProtocol
+    (dummyAdversary 2 (RoutedNetQ 2 PKEInput PKEBackQ) (RoutedNetR PKEOutput PKEBackR)) 1
+      ∅).run (pkeDecCorrectProgram bitLenValid 1 [] uncheckedDecAdv)).eval = PMF.pure true
+  rw [Machine.eval_run_eq_bind_closeEval, hinit, ProbComp.eval_pure, PMF.pure_bind]
+  dsimp only [pkeDecCorrectProgram, uncheckedDecAdv]
+  rw [Machine.runFrom_bind, Machine.closeEval_bind,
+    closeEval_execMachine_dummy_queryParty init onInput onBackdoor 1 h0not _ _ (by
+      simp only [onInput, fpkeUncheckedDecrypt, fpke, StateT.run, Option.isNone, ↓reduceIte]; rfl),
+    PMF.pure_bind, Machine.runFrom_bind, Machine.closeEval_bind,
+    closeEval_execMachine_dummy_liftNet_queryNet init onInput onBackdoor 1 ∅ _ _ (by
+      rw [idealNetOracle_inr]; simp [init, onInput, onBackdoor, fpkeUncheckedDecrypt, fpke,
+        StateT.run]; rfl),
+    PMF.pure_bind, Machine.runFrom_bind, Machine.closeEval_bind,
+    closeEval_execMachine_dummy_queryParty init onInput onBackdoor 1 h0not _ _ (by
+      simp only [onInput, fpkeUncheckedDecrypt, fpke, StateT.run]; rfl),
+    PMF.pure_bind, Machine.runFrom_bind, Machine.closeEval_bind,
+    liftNet, Machine.liftRightProgram_pure, Machine.runFrom_pure, Machine.closeEval_pure,
+    PMF.pure_bind]
+  dsimp only
+  split_ifs with hcond
+  · exact absurd hcond (by simp [bitLenValid])
+  rw [Machine.runFrom_bind, Machine.closeEval_bind,
+    closeEval_execMachine_dummy_queryParty init onInput onBackdoor 1 h1not _ _ (by
+      simp only [onInput, fpkeUncheckedDecrypt, fpke, StateT.run, h10, ↓reduceIte,
+        Option.isNone, bitLenValid]; rfl),
+    PMF.pure_bind, Machine.runFrom_bind, Machine.closeEval_bind,
+    closeEval_execMachine_dummy_liftNet_queryNet init onInput onBackdoor 1 ∅ _ _ (by
+      rw [idealNetOracle_inr]; simp [init, onInput, onBackdoor, fpkeUncheckedDecrypt, fpke,
+        StateT.run, insertTableIfAbsent]; rfl),
+    PMF.pure_bind, Machine.runFrom_bind, Machine.closeEval_bind,
+    closeEval_execMachine_dummy_queryParty init onInput onBackdoor 1 h1not _ _ (by
+      simp only [onInput, fpkeUncheckedDecrypt, fpke, StateT.run, h10]; rfl),
+    PMF.pure_bind, Machine.runFrom_bind, Machine.closeEval_bind,
+    closeEval_execMachine_dummy_queryParty init onInput onBackdoor 1 h0not _ _ (by
+      simp only [onInput, fpkeUncheckedDecrypt, fpke, StateT.run, Option.isSome, Option.isNone,
+        Bool.and_true, ↓reduceIte]; rfl),
+    PMF.pure_bind, Machine.runFrom_bind, Machine.closeEval_bind,
+    closeEval_execMachine_dummy_liftNet_queryNet init onInput onBackdoor 1 ∅ _ _ (by
+      rw [idealNetOracle_inr]; simp [init, onInput, onBackdoor, fpkeUncheckedDecrypt,
+        StateT.run]; rfl),
+    PMF.pure_bind, Machine.runFrom_bind, Machine.closeEval_bind,
+    closeEval_execMachine_dummy_queryParty init onInput onBackdoor 1 h0not _ _ (by
+      simp only [onInput, fpkeUncheckedDecrypt, fpke, StateT.run]; rfl),
+    PMF.pure_bind, Machine.runFrom_pure, Machine.closeEval_pure]
+  simp
+
+example (ε : ℝ≥0) (hε : ε < 1 / 2) :
+    let Within : ℕ → ℕ → PKECorrectAdv (RoutedNetQ 2 PKEInput PKEBackQ)
+        (RoutedNetR PKEOutput PKEBackR) → Prop :=
+      fun κ q a => (a.chooseMsg κ [] []).IsQueryBounded q
+    Within 1 0 uncheckedDecAdv ∧
+      Game.SuccWithin (pkeDecCorrectGame (fpke bitLenValid zeroMask).toProtocol bitLenValid
+        (dummyAdversary 2 _ _) ∅ []) Within (fun _ _ => 0) ∧
+      ¬ Game.SuccWithin (pkeDecCorrectGame (fpkeUncheckedDecrypt bitLenValid zeroMask).toProtocol
+        bitLenValid (dummyAdversary 2 _ _) ∅ []) Within (fun _ _ => ε) := by
+  intro Within
+  have hW : Within 1 0 uncheckedDecAdv := by
+    dsimp only [Within, uncheckedDecAdv]
+    exact OracleComp.IsCostBounded.pure _ 0
+  refine ⟨hW,
+    fpke_decCorrect_succWithin bitLenValid zeroMask (dummyAdversary 2 _ _) ∅ [] Within,
+    Game.SuccWithin.not_of_lt 1 0 uncheckedDecAdv hW ?_⟩
+  rw [eval_pkeDecCorrectGame_unchecked]
+  have hs : Game.succProbability (PMF.pure true) = 1 := by
+    simp [Game.succProbability]
+  exact hs ▸ lt_trans hε (by norm_num)
+
+end ConcretePKE
 
 end CslibFrontierTests.Crypto.UCPKE
