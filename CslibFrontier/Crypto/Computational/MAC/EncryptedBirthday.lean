@@ -13,7 +13,6 @@ public import CslibFrontier.Crypto.Computational.PseudorandomFunction.BlockDomai
 public import CslibFrontier.Crypto.Game.Forgery
 public import CslibFrontier.Init
 public import Cslib.Foundations.Data.BitString
-import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunLog
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Crypto.Computational.CollisionResistant.GenericAttacks
