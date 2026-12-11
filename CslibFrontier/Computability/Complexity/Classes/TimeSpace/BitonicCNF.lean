@@ -473,8 +473,9 @@ theorem m_le_log2 (n : ℕ) :
 @[expose] def varIdx (n wire blk tape layer sub : ℕ) : ℕ :=
   2 ^ tbl.varBitWidth n + tbl.rawVar n wire blk tape layer sub
 
-/-- Constant-width padding variable `2 ^ B(n)` (unused as any in-range coordinate if needed,
-used only in tautologies `[(v0, true), (v0, false), (v0, false)]`). -/
+/-- Constant-width padding variable `2 ^ B(n)` (equal to `varIdx n 0 0 0 0 0`, used only in
+tautologies `[(v0, true), (v0, false), (v0, false)]`, which evaluate to `true` regardless of its
+truth value). -/
 @[expose] def padVar (n : ℕ) : ℕ := 2 ^ tbl.varBitWidth n
 
 theorem rawVar_lt_maxRawVar (n : ℕ) {wire blk tape layer sub : ℕ}
@@ -518,7 +519,7 @@ theorem varIdx_inj (n : ℕ) {w₁ w₂ b₁ b₂ t₁ t₂ l₁ l₂ s₁ s₂ 
   exact ⟨hw_eq, hb_eq, ht_eq, hl_eq, hs_eq⟩
 
 /-- Every natural in `[2 ^ B, 2 ^ (B + 1) - 1]` has exact `encNat` bit length `B + 1`. -/
-theorem length_encNat_eq_of_band {B v : ℕ} (hlo : 2 ^ B ≤ v) (hhi : v < 2 ^ (B + 1)) :
+private theorem length_encNat_eq_of_band {B v : ℕ} (hlo : 2 ^ B ≤ v) (hhi : v < 2 ^ (B + 1)) :
     (encNat v).length = B + 1 := by
   have hlen : (encNat v).length = v.size := by
     simpa only [encNat_apply] using Nat.size_eq_bits_len v

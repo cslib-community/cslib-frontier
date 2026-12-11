@@ -99,165 +99,153 @@ private theorem finite_validTrans {k : ℕ} {State : Type*} [Finite State]
   injection h3 with h3 h4
   subst h1; subst h2; subst h3; subst h4; rfl
 
-private theorem nonempty_validTrans {k : ℕ} {State : Type*} (ntm : MultiTapeNTM k Bool State) :
-    Nonempty (ValidTrans ntm) :=
-  ⟨⟨none, none, fun _ => none, ⟨0, fun _ => (none, 0), none, none⟩,
-    ⟨rfl, rfl, rfl, fun _ => rfl⟩⟩⟩
+/-- Canonical halted self-loop transition valid for every `MultiTapeNTM`. -/
+private def haltValidTrans {k : ℕ} {State : Type*} (ntm : MultiTapeNTM k Bool State) :
+    ValidTrans ntm :=
+  ⟨none, none, fun _ => none, ⟨0, fun _ => (none, 0), none, none⟩,
+    ⟨rfl, rfl, rfl, fun _ => rfl⟩⟩
+
+private theorem one_le_of_equivFin {k : ℕ} {State : Type*} {ntm : MultiTapeNTM k Bool State}
+    {N : ℕ} (e : ValidTrans ntm ≃ Fin N) : 1 ≤ N :=
+  (e (haltValidTrans ntm)).pos
 
 private theorem getD_ofFn_lt {n : ℕ} (f : Fin n → Bool) {i : ℕ} (hi : i < n) :
     (List.ofFn f).getD i false = f ⟨i, hi⟩ := by
   rw [List.getD_ofFn_eq_dite, dite_eq_left hi]
 
-/-- Natural number represented LSB-first by the first `k` bits of `f`. -/
-private def bitsNat : ℕ → (ℕ → Bool) → ℕ
-  | 0, _ => 0
-  | k + 1, f => bitsNat k f + (f k).toNat * 2 ^ k
-
-private theorem bitsNat_lt (k : ℕ) (f : ℕ → Bool) : bitsNat k f < 2 ^ k := by
-  induction k with
-  | zero => simp only [bitsNat, pow_zero, Nat.zero_lt_one]
-  | succ k ih =>
-    simp only [bitsNat, pow_succ]
-    cases f k <;> simp only [Bool.toNat_true, Bool.toNat_false] <;> omega
-
-private theorem bitsNat_congr {k : ℕ} {f g : ℕ → Bool} (h : ∀ b < k, f b = g b) :
-    bitsNat k f = bitsNat k g := by
-  induction k with
-  | zero => rfl
-  | succ k ih =>
-    simp only [bitsNat, ih (fun b hb => h b (Nat.lt_succ_of_lt hb)), h k (Nat.lt_succ_self k)]
-
-private theorem testBit_bitsNat {k : ℕ} (f : ℕ → Bool) {b : ℕ} (hb : b < k) :
-    (bitsNat k f).testBit b = f b := by
-  induction k with
-  | zero => omega
-  | succ k ih =>
-    simp only [bitsNat]
-    have hlt := bitsNat_lt k f
-    by_cases hbk : b < k
-    · have hadd : (bitsNat k f + (f k).toNat * 2 ^ k).testBit b = (bitsNat k f).testBit b := by
-        rw [Nat.testBit_eq_decide_div_mod_eq, Nat.testBit_eq_decide_div_mod_eq]
-        have hpow : 2 ^ k = 2 ^ b * 2 ^ (k - b) := by
-          rw [← pow_add, Nat.add_sub_cancel' hbk.le]
-        have h1 : (bitsNat k f + (f k).toNat * 2 ^ k) / 2 ^ b =
-            bitsNat k f / 2 ^ b + (f k).toNat * 2 ^ (k - b) := by
-          rw [hpow, ← mul_assoc, mul_comm ((f k).toNat) (2 ^ b), mul_assoc,
-            Nat.add_mul_div_left _ _ (Nat.two_pow_pos b)]
-        have heven : 2 ∣ 2 ^ (k - b) := by
-          obtain ⟨r, hr⟩ := Nat.exists_eq_add_of_le' (show 1 ≤ k - b by omega)
-          rw [hr, pow_succ]; exact dvd_mul_left 2 _
-        obtain ⟨q, hq⟩ := heven
-        rw [h1, hq, ← mul_assoc, mul_comm (f k).toNat 2, mul_assoc, Nat.add_mul_mod_self_left]
-      rw [hadd, ih hbk]
-    · have hbe : b = k := by omega
-      subst hbe
-      rw [Nat.testBit_eq_decide_div_mod_eq, mul_comm,
-        Nat.add_mul_div_left _ _ (Nat.two_pow_pos b), Nat.div_eq_of_lt hlt, zero_add]
-      cases f b <;> decide
-
-private theorem bitsNat_testBit {k v : ℕ} (hv : v < 2 ^ k) : bitsNat k v.testBit = v := by
-  apply Nat.eq_of_testBit_eq
-  intro b
-  by_cases hb : b < k
-  · exact testBit_bitsNat v.testBit hb
-  · have hge : k ≤ b := Nat.le_of_not_lt hb
-    have h1 : bitsNat k v.testBit < 2 ^ b :=
-      (bitsNat_lt k v.testBit).trans_le (Nat.pow_le_pow_right (by omega) hge)
-    have h2 : v < 2 ^ b := hv.trans_le (Nat.pow_le_pow_right (by omega) hge)
-    rw [Nat.testBit_lt_two_pow h1, Nat.testBit_lt_two_pow h2]
+private theorem ofBits_eq_of_testBit {k v : ℕ} {f : Fin k → Bool} (hv : v < 2 ^ k)
+    (h : ∀ b : Fin k, f b = v.testBit b) : Nat.ofBits f = v :=
+  (congrArg Nat.ofBits (funext h)).trans ((Nat.ofBits_testBit v k).trans (Nat.mod_eq_of_lt hv))
 
 private theorem halfAdder_val_eq (k : ℕ) (A S C : ℕ → Bool)
     (hC0 : C 0 = true) (hS : ∀ b < k, S b = (A b ^^ C b))
     (hC : ∀ b < k, C (b + 1) = (A b && C b)) :
-    bitsNat k S + (C k).toNat * 2 ^ k = bitsNat k A + 1 := by
+    Nat.ofBits (fun b : Fin k => S b) + (C k).toNat * 2 ^ k =
+      Nat.ofBits (fun b : Fin k => A b) + 1 := by
+  suffices ∀ (A S C : ℕ → Bool),
+      (∀ b < k, S b = (A b ^^ C b)) → (∀ b < k, C (b + 1) = (A b && C b)) →
+      Nat.ofBits (fun b : Fin k => S b) + (C k).toNat * 2 ^ k =
+        Nat.ofBits (fun b : Fin k => A b) + (C 0).toNat by
+    simpa only [hC0, Bool.toNat_true] using this A S C hS hC
+  clear hC0 hS hC
   induction k with
-  | zero => simp only [bitsNat, hC0, Bool.toNat_true, pow_zero, mul_one]
+  | zero => intro A S C _ _; simp only [Nat.ofBits_zero, pow_zero, mul_one, zero_add]
   | succ k ih =>
-    have hih := ih (fun b hb => hS b (Nat.lt_succ_of_lt hb))
-      (fun b hb => hC b (Nat.lt_succ_of_lt hb))
-    simp only [bitsNat, hS k (Nat.lt_succ_self k), hC k (Nat.lt_succ_self k)]
-    have hpow : 2 ^ (k + 1) = 2 * 2 ^ k := by rw [pow_succ]; ring
-    rw [hpow]
-    rcases Bool.eq_false_or_eq_true (A k) with hAk | hAk <;>
-      rcases Bool.eq_false_or_eq_true (C k) with hCk | hCk <;>
-      simp only [hAk, hCk, Bool.xor_true, Bool.xor_false, Bool.and_true, Bool.and_false,
+    intro A S C hS hC
+    have hih := ih (fun b => A (b + 1)) (fun b => S (b + 1)) (fun b => C (b + 1))
+      (fun b hb => hS (b + 1) (Nat.succ_lt_succ hb))
+      (fun b hb => hC (b + 1) (Nat.succ_lt_succ hb))
+    rw [Nat.ofBits_succ, Nat.ofBits_succ]
+    change 2 * Nat.ofBits (fun b : Fin k => S (b + 1)) + (S 0).toNat +
+        (C (k + 1)).toNat * 2 ^ (k + 1) =
+      2 * Nat.ofBits (fun b : Fin k => A (b + 1)) + (A 0).toNat + (C 0).toNat
+    rw [hS 0 (Nat.succ_pos k)]
+    rw [hC 0 (Nat.succ_pos k)] at hih
+    have hmul : (C (k + 1)).toNat * 2 ^ (k + 1) = 2 * ((C (k + 1)).toNat * 2 ^ k) := by
+      rw [pow_succ]; ring
+    rw [hmul]
+    rcases Bool.eq_false_or_eq_true (A 0) with hA0 | hA0 <;>
+      rcases Bool.eq_false_or_eq_true (C 0) with hC0' | hC0' <;>
+      simp only [hA0, hC0', Bool.xor_true, Bool.xor_false, Bool.and_true, Bool.and_false,
         Bool.not_true, Bool.not_false, Bool.toNat_true, Bool.toNat_false] at hih ⊢ <;> omega
 
 private theorem prefixAndNot_val_eq (k : ℕ) (A Z : ℕ → Bool)
     (hZ0 : Z 0 = true) (hZ : ∀ b < k, Z (b + 1) = (Z b && !A b)) :
-    Z k = decide (bitsNat k A = 0) := by
-  induction k with
-  | zero => simp only [bitsNat, hZ0, decide_true]
-  | succ k ih =>
-    rw [hZ k (Nat.lt_succ_self k), ih (fun b hb => hZ b (Nat.lt_succ_of_lt hb))]
-    simp only [bitsNat]
-    have hpow : 0 < 2 ^ k := Nat.two_pow_pos k
-    rcases Bool.eq_false_or_eq_true (A k) with hAk | hAk <;> by_cases h0 : bitsNat k A = 0 <;>
-      simp only [hAk, h0, Bool.toNat_true, Bool.toNat_false, decide_true, decide_false,
-        Bool.not_true, Bool.not_false, Bool.and_true, Bool.and_false] <;>
-      (first
-        | (symm; exact decide_eq_false (by omega))
-        | (symm; exact decide_eq_true (by omega)))
+    Z k = decide (Nat.ofBits (fun b : Fin k => A b) = 0) := by
+  have hiff : Z k = true ↔ ∀ b < k, A b = false := by
+    induction k with
+    | zero => simp only [hZ0, not_lt_zero, IsEmpty.forall_iff, implies_true]
+    | succ k ih =>
+      rw [hZ k (Nat.lt_succ_self k), Bool.and_eq_true, Bool.not_eq_true',
+        ih fun b hb => hZ b (Nat.lt_succ_of_lt hb)]
+      exact ⟨fun ⟨h1, h2⟩ b hb => (Nat.lt_succ_iff_lt_or_eq.1 hb).elim (h1 b) (· ▸ h2),
+        fun h => ⟨fun b hb => h b (Nat.lt_succ_of_lt hb), h k (Nat.lt_succ_self k)⟩⟩
+  have hbits : Nat.ofBits (fun b : Fin k => A b) = 0 ↔ ∀ b < k, A b = false :=
+    ⟨fun h b hb => by
+       simpa only [h, Nat.zero_testBit] using
+         (Nat.testBit_ofBits_lt (fun i : Fin k => A i) b hb).symm,
+     fun h => Nat.eq_of_testBit_eq fun b => by
+       by_cases hb : b < k
+       · rw [Nat.testBit_ofBits_lt _ b hb, h b hb, Nat.zero_testBit]
+       · rw [Nat.testBit_ofBits_ge _ b (Nat.le_of_not_lt hb), Nat.zero_testBit]⟩
+  exact Bool.eq_iff_iff.2 (hiff.trans (hbits.symm.trans decide_eq_true_iff.symm))
 
 private theorem prefixAndEq_val_eq (k : ℕ) (A B P : ℕ → Bool)
     (hP0 : P 0 = true) (hP : ∀ b < k, P (b + 1) = (P b && (A b == B b))) :
-    P k = decide (bitsNat k A = bitsNat k B) := by
-  induction k with
-  | zero => simp only [bitsNat, hP0, decide_true]
-  | succ k ih =>
-    rw [hP k (Nat.lt_succ_self k), ih (fun b hb => hP b (Nat.lt_succ_of_lt hb))]
-    simp only [bitsNat]
-    have hA := bitsNat_lt k A
-    have hB := bitsNat_lt k B
-    rcases Bool.eq_false_or_eq_true (A k) with hAk | hAk <;>
-      rcases Bool.eq_false_or_eq_true (B k) with hBk | hBk <;>
-      by_cases heq : bitsNat k A = bitsNat k B <;>
-      simp only [hAk, hBk, heq, Bool.toNat_true, Bool.toNat_false, beq_self_eq_true,
-        decide_true, decide_false, Bool.and_true] <;>
-      exact (decide_eq_false (by omega)).symm
+    P k = decide (Nat.ofBits (fun b : Fin k => A b) = Nat.ofBits (fun b : Fin k => B b)) := by
+  have hiff : P k = true ↔ ∀ b < k, A b = B b := by
+    induction k with
+    | zero => simp only [hP0, not_lt_zero, IsEmpty.forall_iff, implies_true]
+    | succ k ih =>
+      rw [hP k (Nat.lt_succ_self k), Bool.and_eq_true, beq_iff_eq,
+        ih fun b hb => hP b (Nat.lt_succ_of_lt hb)]
+      exact ⟨fun ⟨h1, h2⟩ b hb => (Nat.lt_succ_iff_lt_or_eq.1 hb).elim (h1 b) (· ▸ h2),
+        fun h => ⟨fun b hb => h b (Nat.lt_succ_of_lt hb), h k (Nat.lt_succ_self k)⟩⟩
+  have hbits : Nat.ofBits (fun b : Fin k => A b) = Nat.ofBits (fun b : Fin k => B b) ↔
+      ∀ b < k, A b = B b :=
+    ⟨fun h b hb => by simpa only [Nat.testBit_ofBits_lt _ b hb] using congrArg (·.testBit b) h,
+     fun h => congrArg Nat.ofBits (funext fun b => h b b.isLt)⟩
+  exact Bool.eq_iff_iff.2 (hiff.trans (hbits.symm.trans decide_eq_true_iff.symm))
 
 private theorem ltComp_val_eq (k : ℕ) (A B lt : ℕ → Bool)
     (hlt0 : lt 0 = false)
     (hstep : ∀ b < k, lt (b + 1) = ((!A b && B b) || ((A b == B b) && lt b))) :
-    lt k = decide (bitsNat k A < bitsNat k B) := by
+    lt k = decide (Nat.ofBits (fun b : Fin k => A b) < Nat.ofBits (fun b : Fin k => B b)) := by
+  suffices ∀ (A B lt : ℕ → Bool),
+      (∀ b < k, lt (b + 1) = ((!A b && B b) || ((A b == B b) && lt b))) →
+      lt k = decide (Nat.ofBits (fun b : Fin k => A b) < Nat.ofBits (fun b : Fin k => B b) ∨
+        (Nat.ofBits (fun b : Fin k => A b) = Nat.ofBits (fun b : Fin k => B b) ∧
+          lt 0 = true)) by
+    simpa only [hlt0, Bool.false_eq_true, and_false, or_false] using this A B lt hstep
+  clear hlt0 hstep
   induction k with
-  | zero => simp only [bitsNat, hlt0, lt_irrefl, decide_false]
+  | zero =>
+    intro A B lt _
+    cases lt 0 <;> simp only [Nat.ofBits_zero, lt_irrefl, false_or, true_and,
+      Bool.false_eq_true, decide_false, decide_true]
   | succ k ih =>
-    rw [hstep k (Nat.lt_succ_self k), ih (fun b hb => hstep b (Nat.lt_succ_of_lt hb))]
-    simp only [bitsNat]
-    have hA := bitsNat_lt k A
-    have hB := bitsNat_lt k B
-    rcases Bool.eq_false_or_eq_true (A k) with hAk | hAk <;>
-      rcases Bool.eq_false_or_eq_true (B k) with hBk | hBk <;>
-      by_cases hlt : bitsNat k A < bitsNat k B <;>
-      simp only [hAk, hBk, hlt, Bool.toNat_true, Bool.toNat_false, beq_self_eq_true,
-        decide_true, decide_false, Bool.not_true, Bool.not_false,
-        Bool.and_true, Bool.and_false, Bool.or_true, Bool.or_false] <;>
-      (first
-        | exact (decide_eq_false (by omega)).symm
-        | exact (decide_eq_true (by omega)).symm)
+    intro A B lt hstep
+    rw [ih (fun b => A (b + 1)) (fun b => B (b + 1)) (fun b => lt (b + 1))
+      (fun b hb => hstep (b + 1) (Nat.succ_lt_succ hb))]
+    rw [Nat.ofBits_succ, Nat.ofBits_succ, hstep 0 (Nat.succ_pos k)]
+    apply Bool.eq_iff_iff.2
+    simp only [decide_eq_true_eq]
+    set a := Nat.ofBits fun b : Fin k => A (b + 1)
+    set b := Nat.ofBits fun b : Fin k => B (b + 1)
+    change (a < b ∨ a = b ∧ ((!A 0 && B 0) || ((A 0 == B 0) && lt 0)) = true) ↔
+      2 * a + (A 0).toNat < 2 * b + (B 0).toNat ∨
+        (2 * a + (A 0).toNat = 2 * b + (B 0).toNat ∧ lt 0 = true)
+    rcases Bool.eq_false_or_eq_true (A 0) with hA0 | hA0 <;>
+      rcases Bool.eq_false_or_eq_true (B 0) with hB0 | hB0 <;>
+      rcases Bool.eq_false_or_eq_true (lt 0) with hL0 | hL0 <;>
+      simp only [hA0, hB0, hL0, Bool.not_true, Bool.not_false, Bool.and_true, Bool.and_false,
+        Bool.or_true, Bool.or_false, beq_self_eq_true, Bool.false_eq_true,
+        Bool.toNat_true, Bool.toNat_false, show (false == true) = false from rfl,
+        show (true == false) = false from rfl, and_true, and_false, or_false] <;>
+      omega
 
 private def incCarry (v : ℕ) : ℕ → Bool
   | 0 => true
   | b + 1 => v.testBit b && incCarry v b
 
 private theorem incCarry_eq_val {k v : ℕ} (hv : v < 2 ^ k) :
-    bitsNat k (fun b => v.testBit b ^^ incCarry v b) + (incCarry v k).toNat * 2 ^ k = v + 1 := by
+    Nat.ofBits (fun b : Fin k => v.testBit b ^^ incCarry v b) +
+      (incCarry v k).toNat * 2 ^ k = v + 1 := by
   have h := halfAdder_val_eq k v.testBit (fun b => v.testBit b ^^ incCarry v b) (incCarry v)
     rfl (fun _ _ => rfl) (fun _ _ => rfl)
-  rwa [bitsNat_testBit hv] at h
+  rwa [Nat.ofBits_testBit, Nat.mod_eq_of_lt hv] at h
 
 private theorem incCarry_lt {k v : ℕ} (hv : v + 1 < 2 ^ k) :
     incCarry v k = false ∧ ∀ b < k, (v.testBit b ^^ incCarry v b) = (v + 1).testBit b := by
   have h := incCarry_eq_val (k := k) (v := v) (by omega)
-  have hlt := bitsNat_lt k (fun b => v.testBit b ^^ incCarry v b)
+  have hlt := Nat.ofBits_lt_two_pow (fun b : Fin k => v.testBit b ^^ incCarry v b)
   have hc : incCarry v k = false := by
     cases hck : incCarry v k
     · rfl
     · rw [hck, Bool.toNat_true, one_mul] at h; omega
   rw [hc, Bool.toNat_false, zero_mul, add_zero] at h
   refine ⟨hc, fun b hb => ?_⟩
-  rw [← h, testBit_bitsNat _ hb]
+  rw [← h, Nat.testBit_ofBits_lt _ b hb]
 
 private theorem tri_add_lt_numBitonicLayers {m d h : ℕ} (hd : d < m) (hh : h ≤ d) :
     d * (d + 1) / 2 + (d - h) < numBitonicLayers m := by
@@ -313,8 +301,8 @@ private theorem xorBitonicLayer_congr {α κ : Type*} [LinearOrder κ] (key : α
 /-! ### Part 1: `LinTable.ofNTM` -/
 
 /-- Build the finite transition lookup table `LinTable` for a fixed `MultiTapeNTM`. -/
-noncomputable def LinTable.ofNTM {k : ℕ} {State : Type*} [DecidableEq State]
-    (ntm : MultiTapeNTM k Bool State) (c₁ c₂ N : ℕ) (hN : 1 ≤ N)
+def LinTable.ofNTM {k : ℕ} {State : Type*} [DecidableEq State]
+    (ntm : MultiTapeNTM k Bool State) (c₁ c₂ N : ℕ)
     (e : ValidTrans ntm ≃ Fin N) : LinTable where
   k := k
   numTr := N
@@ -322,14 +310,14 @@ noncomputable def LinTable.ofNTM {k : ℕ} {State : Type*} [DecidableEq State]
   acceptOk := List.ofFn fun a : Fin N => decide ((e.symm a).curState = none)
   stepStateOk := List.ofFn fun idx : Fin (N * N) =>
     let a : Fin N := ⟨idx.val / N, Nat.div_lt_of_lt_mul idx.isLt⟩
-    let b : Fin N := ⟨idx.val % N, Nat.mod_lt _ (by omega)⟩
+    let b : Fin N := ⟨idx.val % N, Nat.mod_lt _ (one_le_of_equivFin e)⟩
     decide ((e.symm b).curState = (e.symm a).action.state)
   outStepOk := List.ofFn fun idx : Fin (3 * N * 3) =>
     let q := idx.val / 3
     let v' : Fin 3 := ⟨idx.val % 3, Nat.mod_lt _ (by omega)⟩
     let v : Fin 3 := ⟨q / N, Nat.div_lt_of_lt_mul (mul_comm 3 N ▸
       Nat.div_lt_of_lt_mul (mul_comm (3 * N) 3 ▸ idx.isLt))⟩
-    let a : Fin N := ⟨q % N, Nat.mod_lt _ (by omega)⟩
+    let a : Fin N := ⟨q % N, Nat.mod_lt _ (one_le_of_equivFin e)⟩
     decide (v' = outViewStep v (e.symm a).action.output)
   inDirOk := List.ofFn fun idx : Fin (N * 3) =>
     let a : Fin N := ⟨idx.val / 3, Nat.div_lt_of_lt_mul (mul_comm N 3 ▸ idx.isLt)⟩
@@ -338,23 +326,23 @@ noncomputable def LinTable.ofNTM {k : ℕ} {State : Type*} [DecidableEq State]
     let q := idx.val / 3
     let j : Fin k := ⟨q / N, Nat.div_lt_of_lt_mul (mul_comm k N ▸
       Nat.div_lt_of_lt_mul (mul_comm (k * N) 3 ▸ idx.isLt))⟩
-    let a : Fin N := ⟨q % N, Nat.mod_lt _ (by omega)⟩
+    let a : Fin N := ⟨q % N, Nat.mod_lt _ (one_le_of_equivFin e)⟩
     decide (signCode ((e.symm a).action.workTapes j).2 = idx.val % 3)
   wkRead0 := List.ofFn fun idx : Fin (k * N) =>
     let j : Fin k := ⟨idx.val / N, Nat.div_lt_of_lt_mul (mul_comm k N ▸ idx.isLt)⟩
-    let a : Fin N := ⟨idx.val % N, Nat.mod_lt _ (by omega)⟩
+    let a : Fin N := ⟨idx.val % N, Nat.mod_lt _ (one_le_of_equivFin e)⟩
     (optBoolBits ((e.symm a).workSyms j)).1
   wkRead1 := List.ofFn fun idx : Fin (k * N) =>
     let j : Fin k := ⟨idx.val / N, Nat.div_lt_of_lt_mul (mul_comm k N ▸ idx.isLt)⟩
-    let a : Fin N := ⟨idx.val % N, Nat.mod_lt _ (by omega)⟩
+    let a : Fin N := ⟨idx.val % N, Nat.mod_lt _ (one_le_of_equivFin e)⟩
     (optBoolBits ((e.symm a).workSyms j)).2
   wkWrite0 := List.ofFn fun idx : Fin (k * N) =>
     let j : Fin k := ⟨idx.val / N, Nat.div_lt_of_lt_mul (mul_comm k N ▸ idx.isLt)⟩
-    let a : Fin N := ⟨idx.val % N, Nat.mod_lt _ (by omega)⟩
+    let a : Fin N := ⟨idx.val % N, Nat.mod_lt _ (one_le_of_equivFin e)⟩
     (optBoolBits ((e.symm a).writtenSym j)).1
   wkWrite1 := List.ofFn fun idx : Fin (k * N) =>
     let j : Fin k := ⟨idx.val / N, Nat.div_lt_of_lt_mul (mul_comm k N ▸ idx.isLt)⟩
-    let a : Fin N := ⟨idx.val % N, Nat.mod_lt _ (by omega)⟩
+    let a : Fin N := ⟨idx.val % N, Nat.mod_lt _ (one_le_of_equivFin e)⟩
     (optBoolBits ((e.symm a).writtenSym j)).2
   c₁ := c₁
   c₂ := c₂
@@ -364,37 +352,37 @@ noncomputable def LinTable.ofNTM {k : ℕ} {State : Type*} [DecidableEq State]
 namespace LinTable
 
 @[simp] theorem ofNTM_k {k : ℕ} {State : Type*} [DecidableEq State]
-    (ntm : MultiTapeNTM k Bool State) (c₁ c₂ N : ℕ) (hN : 1 ≤ N)
-    (e : ValidTrans ntm ≃ Fin N) : (ofNTM ntm c₁ c₂ N hN e).k = k := by rfl
+    (ntm : MultiTapeNTM k Bool State) (c₁ c₂ N : ℕ)
+    (e : ValidTrans ntm ≃ Fin N) : (ofNTM ntm c₁ c₂ N e).k = k := by rfl
 
 @[simp] theorem ofNTM_numTr {k : ℕ} {State : Type*} [DecidableEq State]
-    (ntm : MultiTapeNTM k Bool State) (c₁ c₂ N : ℕ) (hN : 1 ≤ N)
-    (e : ValidTrans ntm ≃ Fin N) : (ofNTM ntm c₁ c₂ N hN e).numTr = N := by rfl
+    (ntm : MultiTapeNTM k Bool State) (c₁ c₂ N : ℕ)
+    (e : ValidTrans ntm ≃ Fin N) : (ofNTM ntm c₁ c₂ N e).numTr = N := by rfl
 
 @[simp] theorem ofNTM_c₁ {k : ℕ} {State : Type*} [DecidableEq State]
-    (ntm : MultiTapeNTM k Bool State) (c₁ c₂ N : ℕ) (hN : 1 ≤ N)
-    (e : ValidTrans ntm ≃ Fin N) : (ofNTM ntm c₁ c₂ N hN e).c₁ = c₁ := by rfl
+    (ntm : MultiTapeNTM k Bool State) (c₁ c₂ N : ℕ)
+    (e : ValidTrans ntm ≃ Fin N) : (ofNTM ntm c₁ c₂ N e).c₁ = c₁ := by rfl
 
 @[simp] theorem ofNTM_c₂ {k : ℕ} {State : Type*} [DecidableEq State]
-    (ntm : MultiTapeNTM k Bool State) (c₁ c₂ N : ℕ) (hN : 1 ≤ N)
-    (e : ValidTrans ntm ≃ Fin N) : (ofNTM ntm c₁ c₂ N hN e).c₂ = c₂ := by rfl
+    (ntm : MultiTapeNTM k Bool State) (c₁ c₂ N : ℕ)
+    (e : ValidTrans ntm ≃ Fin N) : (ofNTM ntm c₁ c₂ N e).c₂ = c₂ := by rfl
 
 private theorem mod_mul_add {a b d : ℕ} (hb : b < d) : (a * d + b) % d = b := by
   rw [Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt hb]
 
 private theorem ofNTM_stepStateOk_getD {k : ℕ} {State : Type*} [DecidableEq State]
-    (ntm : MultiTapeNTM k Bool State) (c₁ c₂ N : ℕ) (hN : 1 ≤ N)
+    (ntm : MultiTapeNTM k Bool State) (c₁ c₂ N : ℕ)
     (e : ValidTrans ntm ≃ Fin N) {a b : ℕ} (ha : a < N) (hb : b < N) :
-    (ofNTM ntm c₁ c₂ N hN e).stepStateOk.getD (a * N + b) false =
+    (ofNTM ntm c₁ c₂ N e).stepStateOk.getD (a * N + b) false =
       decide ((e.symm ⟨b, hb⟩).curState = (e.symm ⟨a, ha⟩).action.state) := by
   have hlt : a * N + b < N * N := by nlinarith
   rw [ofNTM, getD_ofFn_lt _ hlt]
   simp only [Nat.mul_add_div_of_lt _ hb, mod_mul_add hb]
 
 private theorem ofNTM_outStepOk_getD {k : ℕ} {State : Type*} [DecidableEq State]
-    (ntm : MultiTapeNTM k Bool State) (c₁ c₂ N : ℕ) (hN : 1 ≤ N)
+    (ntm : MultiTapeNTM k Bool State) (c₁ c₂ N : ℕ)
     (e : ValidTrans ntm ≃ Fin N) {v a v' : ℕ} (hv : v < 3) (ha : a < N) (hv' : v' < 3) :
-    (ofNTM ntm c₁ c₂ N hN e).outStepOk.getD ((v * N + a) * 3 + v') false =
+    (ofNTM ntm c₁ c₂ N e).outStepOk.getD ((v * N + a) * 3 + v') false =
       decide ((⟨v', hv'⟩ : Fin 3) = outViewStep ⟨v, hv⟩ (e.symm ⟨a, ha⟩).action.output) := by
   have hlt : (v * N + a) * 3 + v' < 3 * N * 3 := by nlinarith
   rw [ofNTM, getD_ofFn_lt _ hlt]
@@ -402,54 +390,54 @@ private theorem ofNTM_outStepOk_getD {k : ℕ} {State : Type*} [DecidableEq Stat
     mod_mul_add ha]
 
 private theorem ofNTM_inDirOk_getD {k : ℕ} {State : Type*} [DecidableEq State]
-    (ntm : MultiTapeNTM k Bool State) (c₁ c₂ N : ℕ) (hN : 1 ≤ N)
+    (ntm : MultiTapeNTM k Bool State) (c₁ c₂ N : ℕ)
     (e : ValidTrans ntm ≃ Fin N) {a d : ℕ} (ha : a < N) (hd : d < 3) :
-    (ofNTM ntm c₁ c₂ N hN e).inDirOk.getD (a * 3 + d) false =
+    (ofNTM ntm c₁ c₂ N e).inDirOk.getD (a * 3 + d) false =
       decide (signCode (e.symm ⟨a, ha⟩).action.inputTape = d) := by
   have hlt : a * 3 + d < N * 3 := by omega
   rw [ofNTM, getD_ofFn_lt _ hlt]
   simp only [Nat.mul_add_div_of_lt _ hd, mod_mul_add hd]
 
 private theorem ofNTM_wkDirOk_getD {k : ℕ} {State : Type*} [DecidableEq State]
-    (ntm : MultiTapeNTM k Bool State) (c₁ c₂ N : ℕ) (hN : 1 ≤ N)
+    (ntm : MultiTapeNTM k Bool State) (c₁ c₂ N : ℕ)
     (e : ValidTrans ntm ≃ Fin N) {j a d : ℕ} (hj : j < k) (ha : a < N) (hd : d < 3) :
-    (ofNTM ntm c₁ c₂ N hN e).wkDirOk.getD ((j * N + a) * 3 + d) false =
+    (ofNTM ntm c₁ c₂ N e).wkDirOk.getD ((j * N + a) * 3 + d) false =
       decide (signCode ((e.symm ⟨a, ha⟩).action.workTapes ⟨j, hj⟩).2 = d) := by
   have hlt : (j * N + a) * 3 + d < k * N * 3 := by nlinarith
   rw [ofNTM, getD_ofFn_lt _ hlt]
   simp only [Nat.mul_add_div_of_lt _ hd, mod_mul_add hd, Nat.mul_add_div_of_lt _ ha, mod_mul_add ha]
 
 private theorem ofNTM_wkRead0_getD {k : ℕ} {State : Type*} [DecidableEq State]
-    (ntm : MultiTapeNTM k Bool State) (c₁ c₂ N : ℕ) (hN : 1 ≤ N)
+    (ntm : MultiTapeNTM k Bool State) (c₁ c₂ N : ℕ)
     (e : ValidTrans ntm ≃ Fin N) {j a : ℕ} (hj : j < k) (ha : a < N) :
-    (ofNTM ntm c₁ c₂ N hN e).wkRead0.getD (j * N + a) false =
+    (ofNTM ntm c₁ c₂ N e).wkRead0.getD (j * N + a) false =
       (optBoolBits ((e.symm ⟨a, ha⟩).workSyms ⟨j, hj⟩)).1 := by
   have hlt : j * N + a < k * N := by nlinarith
   rw [ofNTM, getD_ofFn_lt _ hlt]
   simp only [Nat.mul_add_div_of_lt _ ha, mod_mul_add ha]
 
 private theorem ofNTM_wkRead1_getD {k : ℕ} {State : Type*} [DecidableEq State]
-    (ntm : MultiTapeNTM k Bool State) (c₁ c₂ N : ℕ) (hN : 1 ≤ N)
+    (ntm : MultiTapeNTM k Bool State) (c₁ c₂ N : ℕ)
     (e : ValidTrans ntm ≃ Fin N) {j a : ℕ} (hj : j < k) (ha : a < N) :
-    (ofNTM ntm c₁ c₂ N hN e).wkRead1.getD (j * N + a) false =
+    (ofNTM ntm c₁ c₂ N e).wkRead1.getD (j * N + a) false =
       (optBoolBits ((e.symm ⟨a, ha⟩).workSyms ⟨j, hj⟩)).2 := by
   have hlt : j * N + a < k * N := by nlinarith
   rw [ofNTM, getD_ofFn_lt _ hlt]
   simp only [Nat.mul_add_div_of_lt _ ha, mod_mul_add ha]
 
 private theorem ofNTM_wkWrite0_getD {k : ℕ} {State : Type*} [DecidableEq State]
-    (ntm : MultiTapeNTM k Bool State) (c₁ c₂ N : ℕ) (hN : 1 ≤ N)
+    (ntm : MultiTapeNTM k Bool State) (c₁ c₂ N : ℕ)
     (e : ValidTrans ntm ≃ Fin N) {j a : ℕ} (hj : j < k) (ha : a < N) :
-    (ofNTM ntm c₁ c₂ N hN e).wkWrite0.getD (j * N + a) false =
+    (ofNTM ntm c₁ c₂ N e).wkWrite0.getD (j * N + a) false =
       (optBoolBits ((e.symm ⟨a, ha⟩).writtenSym ⟨j, hj⟩)).1 := by
   have hlt : j * N + a < k * N := by nlinarith
   rw [ofNTM, getD_ofFn_lt _ hlt]
   simp only [Nat.mul_add_div_of_lt _ ha, mod_mul_add ha]
 
 private theorem ofNTM_wkWrite1_getD {k : ℕ} {State : Type*} [DecidableEq State]
-    (ntm : MultiTapeNTM k Bool State) (c₁ c₂ N : ℕ) (hN : 1 ≤ N)
+    (ntm : MultiTapeNTM k Bool State) (c₁ c₂ N : ℕ)
     (e : ValidTrans ntm ≃ Fin N) {j a : ℕ} (hj : j < k) (ha : a < N) :
-    (ofNTM ntm c₁ c₂ N hN e).wkWrite1.getD (j * N + a) false =
+    (ofNTM ntm c₁ c₂ N e).wkWrite1.getD (j * N + a) false =
       (optBoolBits ((e.symm ⟨a, ha⟩).writtenSym ⟨j, hj⟩)).2 := by
   have hlt : j * N + a < k * N := by nlinarith
   rw [ofNTM, getD_ofFn_lt _ hlt]
@@ -916,8 +904,8 @@ private theorem moveInputPos_val_cases {n : ℕ} (p : Fin (n + 2)) (dir : SignTy
       SignType.pos_eq_one, SignType.coe_one] at hval ⊢
     split_ifs <;> omega
 
-private theorem bitsNat_recBit_key {L : ℕ} (r : TapeRec L) :
-    bitsNat (2 * L + 1) (recBit r) = tapeRecKey r := by
+private theorem ofBits_recBit_key {L : ℕ} (r : TapeRec L) :
+    Nat.ofBits (fun b : Fin (2 * L + 1) => recBit r b) = tapeRecKey r := by
   have hlt : tapeRecKey r < 2 ^ (2 * L + 1) := by
     dsimp only [tapeRecKey]
     have hp := r.pos.isLt
@@ -926,8 +914,8 @@ private theorem bitsNat_recBit_key {L : ℕ} (r : TapeRec L) :
     rw [hpow]
     have h1 : (r.pos.val + 1) * 2 ^ L ≤ 2 ^ (L + 1) * 2 ^ L := Nat.mul_le_mul_right _ hp
     nlinarith
-  rw [← bitsNat_testBit hlt]
-  refine bitsNat_congr fun b hb => ?_
+  rw [← Nat.mod_eq_of_lt hlt, ← Nat.ofBits_testBit]
+  refine congrArg Nat.ofBits (funext fun ⟨b, hb⟩ => ?_)
   dsimp only [recBit, tapeRecKey]
   by_cases hbl : b < L
   · rw [ite_eq_left hbl]
@@ -953,8 +941,9 @@ private theorem bitsNat_recBit_key {L : ℕ} (r : TapeRec L) :
 
 /-- Decode a `TapeRec L` from `σ` at `(blk = 8, tape, layer, i)`. -/
 private def decodeTapeRec (tbl : LinTable) (n tape L ℓ i : ℕ) (σ : ℕ → Bool) : TapeRec L where
-  time := ⟨bitsNat L fun b => σ (tbl.varIdx n i 8 tape ℓ b), bitsNat_lt L _⟩
-  pos := ⟨bitsNat (L + 1) fun b => σ (tbl.varIdx n i 8 tape ℓ (L + b)), bitsNat_lt (L + 1) _⟩
+  time := ⟨Nat.ofBits fun b : Fin L => σ (tbl.varIdx n i 8 tape ℓ b), Nat.ofBits_lt_two_pow _⟩
+  pos := ⟨Nat.ofBits fun b : Fin (L + 1) => σ (tbl.varIdx n i 8 tape ℓ (L + b)),
+    Nat.ofBits_lt_two_pow _⟩
   readSym := decodeOptBoolBits (σ (tbl.varIdx n i 8 tape ℓ (2 * L + 1)))
     (σ (tbl.varIdx n i 8 tape ℓ (2 * L + 2)))
   writtenSym := decodeOptBoolBits (σ (tbl.varIdx n i 8 tape ℓ (2 * L + 3)))
@@ -969,12 +958,12 @@ private theorem recBit_decodeTapeRec (tbl : LinTable) (n tape L ℓ i : ℕ) (σ
     recBit (tbl.decodeTapeRec n tape L ℓ i σ) sub = σ (tbl.varIdx n i 8 tape ℓ sub) := by
   dsimp only [recBit, decodeTapeRec]
   by_cases h1 : sub < L
-  · rw [ite_eq_left h1]; exact testBit_bitsNat _ h1
+  · rw [ite_eq_left h1]; exact Nat.testBit_ofBits_lt _ sub h1
   · rw [ite_eq_right h1]
     by_cases h2 : sub < 2 * L + 1
     · rw [ite_eq_left h2]
-      have h := testBit_bitsNat (fun b => σ (tbl.varIdx n i 8 tape ℓ (L + b)))
-        (k := L + 1) (b := sub - L) (by omega)
+      have h := Nat.testBit_ofBits_lt
+        (fun b : Fin (L + 1) => σ (tbl.varIdx n i 8 tape ℓ (L + b))) (sub - L) (by omega)
       rwa [Nat.add_sub_cancel' (by omega)] at h
     · rw [ite_eq_right h2]
       by_cases h3 : sub = 2 * L + 1
@@ -991,13 +980,11 @@ private theorem recBit_decodeTapeRec (tbl : LinTable) (n tape L ℓ i : ℕ) (σ
 
 private theorem tapeRec_eq_of_recBit {L : ℕ} {r₁ r₂ : TapeRec L}
     (h : ∀ sub < 2 * L + 5, recBit r₁ sub = recBit r₂ sub) : r₁ = r₂ := by
-  ext
-  · refine (bitsNat_testBit r₁.pos.isLt).symm.trans ?_
-    refine (bitsNat_congr fun b hb => ?_).trans (bitsNat_testBit r₂.pos.isLt)
-    simpa only [recBit_pos _ hb] using h (L + b) (by omega)
-  · refine (bitsNat_testBit r₁.time.isLt).symm.trans ?_
-    refine (bitsNat_congr fun b hb => ?_).trans (bitsNat_testBit r₂.time.isLt)
-    simpa only [recBit_time _ hb] using h b (by omega)
+  have hkey : r₁.pos.val * 2 ^ L + r₁.time.val = r₂.pos.val * 2 ^ L + r₂.time.val :=
+    (ofBits_recBit_key r₁).symm.trans <|
+      (congrArg Nat.ofBits (funext fun ⟨b, hb⟩ => h b (by omega))).trans (ofBits_recBit_key r₂)
+  obtain ⟨hpos, htime⟩ := Nat.mul_add_inj_right r₁.time.isLt r₂.time.isLt hkey
+  refine TapeRec.ext (Fin.ext hpos) (Fin.ext htime) ?_ ?_
   · rw [← decodeOptBoolBits_optBoolBits r₁.readSym, ← decodeOptBoolBits_optBoolBits r₂.readSym,
       ← recBit_read0, ← recBit_read0, ← recBit_read1, ← recBit_read1,
       h (2 * L + 1) (by omega), h (2 * L + 2) (by omega)]
@@ -1062,10 +1049,10 @@ private theorem sortCl_sound (tbl : LinTable) (n tape L stage h : ℕ) (σ : ℕ
           rwa [ite_eq_left (hcond_true b (by omega)), ite_eq_left hc, ite_eq_left hb] at h
         rw [hlt1, hltS, heqL, heqv, Bool.and_comm]
     have hkey (u : ℕ) (hu : u < 2 ^ L) :
-        bitsNat (2 * L + 1) (fun b => σ (tbl.varIdx n u 8 tape ℓ b)) = key u :=
-      (bitsNat_congr fun b hb =>
+        Nat.ofBits (fun b : Fin (2 * L + 1) => σ (tbl.varIdx n u 8 tape ℓ b)) = key u :=
+      (congrArg Nat.ofBits (funext fun ⟨b, hb⟩ =>
         (tbl.recBit_decodeTapeRec n tape L ℓ u σ (hvalid u hu).1 (hvalid u hu).2
-          (by omega)).symm).trans (bitsNat_recBit_key _)
+          (by omega)).symm)).trans (ofBits_recBit_key _)
     rw [hkey p hp_lt, hkey i hi] at hlt_val
     have hsw_eq : σ (tbl.varIdx n i 9 tape ℓ (2 * L + 2)) = swPair i p := by
       have c14 := hcl i hi 0 (by omega) 14 (by omega)
@@ -1233,17 +1220,18 @@ private def prefEq (v w : ℕ) : ℕ → Bool
   | b + 1 => prefEq v w b && (v.testBit b == w.testBit b)
 
 private theorem ltBits_eq_decide {k : ℕ} (A B : ℕ → Bool) :
-    ltBits A B k = decide (bitsNat k A < bitsNat k B) :=
+    ltBits A B k =
+      decide (Nat.ofBits (fun b : Fin k => A b) < Nat.ofBits (fun b : Fin k => B b)) :=
   ltComp_val_eq k A B (ltBits A B) rfl fun _ _ => by simp only [ltBits, Bool.and_comm]
 
 private theorem prefZero_eq {k v : ℕ} (hv : v < 2 ^ k) : prefZero v k = decide (v = 0) := by
   have h := prefixAndNot_val_eq k v.testBit (prefZero v) rfl fun _ _ => rfl
-  rwa [bitsNat_testBit hv] at h
+  rwa [Nat.ofBits_testBit, Nat.mod_eq_of_lt hv] at h
 
 private theorem prefEq_eq {k v w : ℕ} (hv : v < 2 ^ k) (hw : w < 2 ^ k) :
     prefEq v w k = decide (v = w) := by
   have h := prefixAndEq_val_eq k v.testBit w.testBit (prefEq v w) rfl fun _ _ => rfl
-  rwa [bitsNat_testBit hv, bitsNat_testBit hw] at h
+  rwa [Nat.ofBits_testBit, Nat.mod_eq_of_lt hv, Nat.ofBits_testBit, Nat.mod_eq_of_lt hw] at h
 
 /-- Completeness of `sortCl` for a single Bitonic layer `(stage, h)` on tape `tape`. -/
 private theorem sortCl_complete (tbl : LinTable) (n tape L : ℕ) (σ : ℕ → Bool)
@@ -1310,7 +1298,7 @@ private theorem sortCl_complete (tbl : LinTable) (n tape L : ℕ) (σ : ℕ → 
           (by rw [hget]) (by simpa only [ℓ, hget] using Nat.sub_sub_self hh) _ (by omega) _)
       have hlt_dec : ltBits (recBit (layers ℓFin pFin)) (recBit (layers ℓFin iFin)) (2 * L + 1) =
           decide (tapeRecKey (layers ℓFin pFin) < tapeRecKey (layers ℓFin iFin)) := by
-        rw [ltBits_eq_decide, bitsNat_recBit_key, bitsNat_recBit_key]
+        rw [ltBits_eq_decide, ofBits_recBit_key, ofBits_recBit_key]
       have hsh : (1 <<< h : ℕ) = 2 ^ h := by rw [Nat.shiftLeft_eq, one_mul]
       have hp1 : pVal.testBit h = true := by
         dsimp only [pVal]
@@ -1536,15 +1524,15 @@ private theorem headStep_clauses_complete (tbl : LinTable) (n k b c : ℕ) (σ :
 section Completeness
 
 variable {k : ℕ} {State : Type*} [DecidableEq State]
-  (ntm : MultiTapeNTM k Bool State) (c₁ c₂ N : ℕ) (hN : 1 ≤ N)
+  (ntm : MultiTapeNTM k Bool State) (c₁ c₂ N : ℕ)
   (e : ValidTrans ntm ≃ Fin N) (x : List Bool)
-  (w : BitonicTraceWitness ntm x ((ofNTM ntm c₁ c₂ N hN e).m x.length))
-  (inLayer : Fin (numBitonicLayers ((ofNTM ntm c₁ c₂ N hN e).m x.length + 1) + 1) →
-    Fin (2 ^ ((ofNTM ntm c₁ c₂ N hN e).m x.length + 1)) →
-    TapeRec ((ofNTM ntm c₁ c₂ N hN e).m x.length + 1))
+  (w : BitonicTraceWitness ntm x ((ofNTM ntm c₁ c₂ N e).m x.length))
+  (inLayer : Fin (numBitonicLayers ((ofNTM ntm c₁ c₂ N e).m x.length + 1) + 1) →
+    Fin (2 ^ ((ofNTM ntm c₁ c₂ N e).m x.length + 1)) →
+    TapeRec ((ofNTM ntm c₁ c₂ N e).m x.length + 1))
 
 private noncomputable def witnessAssignCoord (wire blk tape lay sub : ℕ) : Bool :=
-  let tbl := ofNTM ntm c₁ c₂ N hN e
+  let tbl := ofNTM ntm c₁ c₂ N e
   let n := x.length
   let m := tbl.m n
   match blk with
@@ -1586,144 +1574,144 @@ private noncomputable def witnessAssignCoord (wire blk tape lay sub : ℕ) : Boo
     else sortAuxVal inLayer blk wire lay sub
 
 private noncomputable def witnessAssign (v : ℕ) : Bool :=
-  let tbl := ofNTM ntm c₁ c₂ N hN e
+  let tbl := ofNTM ntm c₁ c₂ N e
   let (wire, blk, tape, lay, sub) := tbl.decodeRaw x.length (v - tbl.padVar x.length)
-  witnessAssignCoord ntm c₁ c₂ N hN e x w inLayer wire blk tape lay sub
+  witnessAssignCoord ntm c₁ c₂ N e x w inLayer wire blk tape lay sub
 
 private theorem witnessAssign_varIdx (wire blk tape lay sub : ℕ)
-    (hb : blk < rBlk) (ht : tape < (ofNTM ntm c₁ c₂ N hN e).rTape)
-    (hl : lay < (ofNTM ntm c₁ c₂ N hN e).rLay x.length)
-    (hs : sub < (ofNTM ntm c₁ c₂ N hN e).rSub x.length) :
-    witnessAssign ntm c₁ c₂ N hN e x w inLayer
-        ((ofNTM ntm c₁ c₂ N hN e).varIdx x.length wire blk tape lay sub) =
-      witnessAssignCoord ntm c₁ c₂ N hN e x w inLayer wire blk tape lay sub := by
+    (hb : blk < rBlk) (ht : tape < (ofNTM ntm c₁ c₂ N e).rTape)
+    (hl : lay < (ofNTM ntm c₁ c₂ N e).rLay x.length)
+    (hs : sub < (ofNTM ntm c₁ c₂ N e).rSub x.length) :
+    witnessAssign ntm c₁ c₂ N e x w inLayer
+        ((ofNTM ntm c₁ c₂ N e).varIdx x.length wire blk tape lay sub) =
+      witnessAssignCoord ntm c₁ c₂ N e x w inLayer wire blk tape lay sub := by
   dsimp only [witnessAssign, varIdx, padVar]
-  rw [Nat.add_sub_cancel_left, (ofNTM ntm c₁ c₂ N hN e).decodeRaw_rawVar x.length hb ht hl hs]
+  rw [Nat.add_sub_cancel_left, (ofNTM ntm c₁ c₂ N e).decodeRaw_rawVar x.length hb ht hl hs]
 
 private theorem wa_blk0 {t a : ℕ}
-    (ht : t < 2 ^ (ofNTM ntm c₁ c₂ N hN e).m x.length) (ha : a < N) :
-    witnessAssign ntm c₁ c₂ N hN e x w inLayer
-        ((ofNTM ntm c₁ c₂ N hN e).varIdx x.length t 0 0 0 a) =
+    (ht : t < 2 ^ (ofNTM ntm c₁ c₂ N e).m x.length) (ha : a < N) :
+    witnessAssign ntm c₁ c₂ N e x w inLayer
+        ((ofNTM ntm c₁ c₂ N e).varIdx x.length t 0 0 0 a) =
       decide (a = (e (w.trans ⟨t, ht⟩)).val) := by
-  rw [witnessAssign_varIdx ntm c₁ c₂ N hN e x w inLayer t 0 0 0 a
+  rw [witnessAssign_varIdx ntm c₁ c₂ N e x w inLayer t 0 0 0 a
     (by dsimp only [rBlk]; omega) (by dsimp only [rTape]; omega)
     (rLay_lt_of_lt_eight _ _ 0 (by omega))
     (by dsimp only [rSub, ofNTM]; omega)]
   simp only [witnessAssignCoord, ht, ↓reduceDIte]
 
 private theorem wa_blk1 {t a : ℕ}
-    (ht : t < 2 ^ (ofNTM ntm c₁ c₂ N hN e).m x.length) (ha : a < N) :
-    witnessAssign ntm c₁ c₂ N hN e x w inLayer
-        ((ofNTM ntm c₁ c₂ N hN e).varIdx x.length t 1 0 0 a) =
+    (ht : t < 2 ^ (ofNTM ntm c₁ c₂ N e).m x.length) (ha : a < N) :
+    witnessAssign ntm c₁ c₂ N e x w inLayer
+        ((ofNTM ntm c₁ c₂ N e).varIdx x.length t 1 0 0 a) =
       decide ((e (w.trans ⟨t, ht⟩)).val ≤ a) := by
-  rw [witnessAssign_varIdx ntm c₁ c₂ N hN e x w inLayer t 1 0 0 a
+  rw [witnessAssign_varIdx ntm c₁ c₂ N e x w inLayer t 1 0 0 a
     (by dsimp only [rBlk]; omega) (by dsimp only [rTape]; omega)
     (rLay_lt_of_lt_eight _ _ 0 (by omega))
     (by dsimp only [rSub, ofNTM]; omega)]
   simp only [witnessAssignCoord, ht, ↓reduceDIte]
 
 private theorem wa_blk2 {t v : ℕ}
-    (ht : t < 2 ^ (ofNTM ntm c₁ c₂ N hN e).m x.length) (hv : v < 3) :
-    witnessAssign ntm c₁ c₂ N hN e x w inLayer
-        ((ofNTM ntm c₁ c₂ N hN e).varIdx x.length t 2 0 0 v) =
+    (ht : t < 2 ^ (ofNTM ntm c₁ c₂ N e).m x.length) (hv : v < 3) :
+    witnessAssign ntm c₁ c₂ N e x w inLayer
+        ((ofNTM ntm c₁ c₂ N e).varIdx x.length t 2 0 0 v) =
       decide (v = (w.outV ⟨t, ht⟩).val) := by
-  rw [witnessAssign_varIdx ntm c₁ c₂ N hN e x w inLayer t 2 0 0 v
+  rw [witnessAssign_varIdx ntm c₁ c₂ N e x w inLayer t 2 0 0 v
     (by dsimp only [rBlk]; omega) (by dsimp only [rTape]; omega)
     (rLay_lt_of_lt_eight _ _ 0 (by omega)) (by dsimp only [rSub]; omega)]
   simp only [witnessAssignCoord, ht, ↓reduceDIte]
 
 private theorem wa_blk3 {t b : ℕ}
-    (ht : t < 2 ^ (ofNTM ntm c₁ c₂ N hN e).m x.length)
-    (hb : b < (ofNTM ntm c₁ c₂ N hN e).m x.length + 1) :
-    witnessAssign ntm c₁ c₂ N hN e x w inLayer
-        ((ofNTM ntm c₁ c₂ N hN e).varIdx x.length t 3 0 0 b) =
+    (ht : t < 2 ^ (ofNTM ntm c₁ c₂ N e).m x.length)
+    (hb : b < (ofNTM ntm c₁ c₂ N e).m x.length + 1) :
+    witnessAssign ntm c₁ c₂ N e x w inLayer
+        ((ofNTM ntm c₁ c₂ N e).varIdx x.length t 3 0 0 b) =
       (w.inPos ⟨t, ht⟩).val.testBit b := by
-  rw [witnessAssign_varIdx ntm c₁ c₂ N hN e x w inLayer t 3 0 0 b
+  rw [witnessAssign_varIdx ntm c₁ c₂ N e x w inLayer t 3 0 0 b
     (by dsimp only [rBlk]; omega) (by dsimp only [rTape]; omega)
     (rLay_lt_of_lt_eight _ _ 0 (by omega)) (by dsimp only [rSub]; omega)]
   simp only [witnessAssignCoord, ht, ↓reduceDIte]
 
 private theorem wa_blk4 {t s : ℕ}
-    (ht : t < 2 ^ (ofNTM ntm c₁ c₂ N hN e).m x.length) (hs : s < 5) :
-    witnessAssign ntm c₁ c₂ N hN e x w inLayer
-        ((ofNTM ntm c₁ c₂ N hN e).varIdx x.length t 4 0 0 s) =
+    (ht : t < 2 ^ (ofNTM ntm c₁ c₂ N e).m x.length) (hs : s < 5) :
+    witnessAssign ntm c₁ c₂ N e x w inLayer
+        ((ofNTM ntm c₁ c₂ N e).varIdx x.length t 4 0 0 s) =
       (if s < 3 then decide (signCode (w.trans ⟨t, ht⟩).action.inputTape = s)
        else if s = 3 then (optBoolBits (w.trans ⟨t, ht⟩).inSym).1
        else (optBoolBits (w.trans ⟨t, ht⟩).inSym).2) := by
-  rw [witnessAssign_varIdx ntm c₁ c₂ N hN e x w inLayer t 4 0 0 s
+  rw [witnessAssign_varIdx ntm c₁ c₂ N e x w inLayer t 4 0 0 s
     (by dsimp only [rBlk]; omega) (by dsimp only [rTape]; omega)
     (rLay_lt_of_lt_eight _ _ 0 (by omega)) (by dsimp only [rSub]; omega)]
   simp only [witnessAssignCoord, ht, ↓reduceDIte]
 
 private theorem wa_blk5 {t l s : ℕ}
-    (ht : t < 2 ^ (ofNTM ntm c₁ c₂ N hN e).m x.length)
-    (hl : l < 7) (hs : s < (ofNTM ntm c₁ c₂ N hN e).m x.length + 7) :
-    witnessAssign ntm c₁ c₂ N hN e x w inLayer
-        ((ofNTM ntm c₁ c₂ N hN e).varIdx x.length t 5 0 l s) =
+    (ht : t < 2 ^ (ofNTM ntm c₁ c₂ N e).m x.length)
+    (hl : l < 7) (hs : s < (ofNTM ntm c₁ c₂ N e).m x.length + 7) :
+    witnessAssign ntm c₁ c₂ N e x w inLayer
+        ((ofNTM ntm c₁ c₂ N e).varIdx x.length t 5 0 l s) =
       blk5Val x.length (w.inPos ⟨t, ht⟩).val
-        (if ht1 : t + 1 < 2 ^ (ofNTM ntm c₁ c₂ N hN e).m x.length then
+        (if ht1 : t + 1 < 2 ^ (ofNTM ntm c₁ c₂ N e).m x.length then
           (w.inPos ⟨t + 1, ht1⟩).val else 0)
         (signCode (w.trans ⟨t, ht⟩).action.inputTape) l s := by
-  rw [witnessAssign_varIdx ntm c₁ c₂ N hN e x w inLayer t 5 0 l s
+  rw [witnessAssign_varIdx ntm c₁ c₂ N e x w inLayer t 5 0 l s
     (by dsimp only [rBlk]; omega) (by dsimp only [rTape]; omega)
     (rLay_lt_of_lt_eight _ _ l (by omega)) (by dsimp only [rSub]; omega)]
   simp only [witnessAssignCoord, ht, ↓reduceDIte]
 
 private theorem wa_blk6 {t j l s : ℕ} (hj : j < k)
-    (ht : t < 2 ^ (ofNTM ntm c₁ c₂ N hN e).m x.length)
-    (hl : l < 2) (hs : s < (ofNTM ntm c₁ c₂ N hN e).m x.length + 2) :
-    witnessAssign ntm c₁ c₂ N hN e x w inLayer
-        ((ofNTM ntm c₁ c₂ N hN e).varIdx x.length t 6 j l s) =
+    (ht : t < 2 ^ (ofNTM ntm c₁ c₂ N e).m x.length)
+    (hl : l < 2) (hs : s < (ofNTM ntm c₁ c₂ N e).m x.length + 2) :
+    witnessAssign ntm c₁ c₂ N e x w inLayer
+        ((ofNTM ntm c₁ c₂ N e).varIdx x.length t 6 j l s) =
       (if l = 0 then (w.workPos ⟨j, hj⟩ ⟨t, ht⟩).val.testBit s
        else decide (signCode ((w.trans ⟨t, ht⟩).action.workTapes ⟨j, hj⟩).2 = s)) := by
-  rw [witnessAssign_varIdx ntm c₁ c₂ N hN e x w inLayer t 6 j l s
+  rw [witnessAssign_varIdx ntm c₁ c₂ N e x w inLayer t 6 j l s
     (by dsimp only [rBlk]; omega) (by dsimp only [rTape, ofNTM]; omega)
     (rLay_lt_of_lt_eight _ _ l (by omega)) (by dsimp only [rSub]; omega)]
   simp only [witnessAssignCoord, hj, ht, ↓reduceDIte]
 
 private theorem wa_blk7 {t j l s : ℕ} (hj : j < k)
-    (ht : t < 2 ^ (ofNTM ntm c₁ c₂ N hN e).m x.length)
-    (hl : l < 4) (hs : s < (ofNTM ntm c₁ c₂ N hN e).m x.length + 2) :
-    witnessAssign ntm c₁ c₂ N hN e x w inLayer
-        ((ofNTM ntm c₁ c₂ N hN e).varIdx x.length t 7 j l s) =
+    (ht : t < 2 ^ (ofNTM ntm c₁ c₂ N e).m x.length)
+    (hl : l < 4) (hs : s < (ofNTM ntm c₁ c₂ N e).m x.length + 2) :
+    witnessAssign ntm c₁ c₂ N e x w inLayer
+        ((ofNTM ntm c₁ c₂ N e).varIdx x.length t 7 j l s) =
       blk7Val (w.workPos ⟨j, hj⟩ ⟨t, ht⟩).val
-        (if ht1 : t + 1 < 2 ^ (ofNTM ntm c₁ c₂ N hN e).m x.length then
+        (if ht1 : t + 1 < 2 ^ (ofNTM ntm c₁ c₂ N e).m x.length then
           (w.workPos ⟨j, hj⟩ ⟨t + 1, ht1⟩).val else 0) l s := by
-  rw [witnessAssign_varIdx ntm c₁ c₂ N hN e x w inLayer t 7 j l s
+  rw [witnessAssign_varIdx ntm c₁ c₂ N e x w inLayer t 7 j l s
     (by dsimp only [rBlk]; omega) (by dsimp only [rTape, ofNTM]; omega)
     (rLay_lt_of_lt_eight _ _ l (by omega)) (by dsimp only [rSub]; omega)]
   simp only [witnessAssignCoord, hj, ht, ↓reduceDIte]
 
 private theorem wa_blk8_work {t j s : ℕ} (hj : j < k)
-    (ht : t < 2 ^ (ofNTM ntm c₁ c₂ N hN e).m x.length)
-    (hs : s < 2 * (ofNTM ntm c₁ c₂ N hN e).m x.length + 5) :
-    witnessAssign ntm c₁ c₂ N hN e x w inLayer
-        ((ofNTM ntm c₁ c₂ N hN e).varIdx x.length t 8 j 0 s) =
+    (ht : t < 2 ^ (ofNTM ntm c₁ c₂ N e).m x.length)
+    (hs : s < 2 * (ofNTM ntm c₁ c₂ N e).m x.length + 5) :
+    witnessAssign ntm c₁ c₂ N e x w inLayer
+        ((ofNTM ntm c₁ c₂ N e).varIdx x.length t 8 j 0 s) =
       recBit (w.sortLayer ⟨j, hj⟩ 0 ⟨t, ht⟩) s := by
-  rw [witnessAssign_varIdx ntm c₁ c₂ N hN e x w inLayer t 8 j 0 s
+  rw [witnessAssign_varIdx ntm c₁ c₂ N e x w inLayer t 8 j 0 s
     (by dsimp only [rBlk]; omega) (by dsimp only [rTape, ofNTM]; omega)
     (rLay_lt_of_lt_eight _ _ 0 (by omega)) (by dsimp only [rSub]; omega)]
   simp only [witnessAssignCoord, sortAuxVal, hj, Nat.zero_lt_succ, ht, ↓reduceDIte]; rfl
 
 private theorem wa_blk8_in {wi s : ℕ}
-    (hwi : wi < 2 ^ ((ofNTM ntm c₁ c₂ N hN e).m x.length + 1))
-    (hs : s < 2 * ((ofNTM ntm c₁ c₂ N hN e).m x.length + 1) + 5) :
-    witnessAssign ntm c₁ c₂ N hN e x w inLayer
-        ((ofNTM ntm c₁ c₂ N hN e).varIdx x.length wi 8 k 0 s) =
+    (hwi : wi < 2 ^ ((ofNTM ntm c₁ c₂ N e).m x.length + 1))
+    (hs : s < 2 * ((ofNTM ntm c₁ c₂ N e).m x.length + 1) + 5) :
+    witnessAssign ntm c₁ c₂ N e x w inLayer
+        ((ofNTM ntm c₁ c₂ N e).varIdx x.length wi 8 k 0 s) =
       recBit (inLayer 0 ⟨wi, hwi⟩) s := by
-  rw [witnessAssign_varIdx ntm c₁ c₂ N hN e x w inLayer wi 8 k 0 s
+  rw [witnessAssign_varIdx ntm c₁ c₂ N e x w inLayer wi 8 k 0 s
     (by dsimp only [rBlk]; omega) (by dsimp only [rTape, ofNTM]; omega)
     (rLay_lt_of_lt_eight _ _ 0 (by omega)) (by dsimp only [rSub]; omega)]
   simp only [witnessAssignCoord, sortAuxVal, lt_irrefl, Nat.zero_lt_succ, hwi, ↓reduceDIte]; rfl
 
 private theorem blk0Cl_complete
-    (hv : w.Valid ((ofNTM ntm c₁ c₂ N hN e).one_le_m x.length)) (idx : ℕ) :
-    ((ofNTM ntm c₁ c₂ N hN e).blk0Cl x.length idx).eval
-      (witnessAssign ntm c₁ c₂ N hN e x w inLayer) = true := by
-  let tbl := ofNTM ntm c₁ c₂ N hN e
+    (hv : w.Valid ((ofNTM ntm c₁ c₂ N e).one_le_m x.length)) (idx : ℕ) :
+    ((ofNTM ntm c₁ c₂ N e).blk0Cl x.length idx).eval
+      (witnessAssign ntm c₁ c₂ N e x w inLayer) = true := by
+  let tbl := ofNTM ntm c₁ c₂ N e
   let n := x.length
   let m := tbl.m n
-  let σ := witnessAssign ntm c₁ c₂ N hN e x w inLayer
+  let σ := witnessAssign ntm c₁ c₂ N e x w inLayer
   change (tbl.blk0Cl n idx).eval σ = true
   dsimp only [blk0Cl]
   rw [ofNTM_numTr, show tbl.m n = m from rfl]
@@ -1732,10 +1720,10 @@ private theorem blk0Cl_complete
   refine eval_ite_taut fun ht => ?_
   have htr_val : ∀ a < N, σ (tbl.varIdx n t 0 0 0 a) =
       decide (a = (e (w.trans ⟨t, ht⟩)).val) :=
-    fun _ ha => wa_blk0 ntm c₁ c₂ N hN e x w inLayer ht ha
+    fun _ ha => wa_blk0 ntm c₁ c₂ N e x w inLayer ht ha
   have hout_val : ∀ v < 3, σ (tbl.varIdx n t 2 0 0 v) =
       decide (v = (w.outV ⟨t, ht⟩).val) :=
-    fun _ hv' => wa_blk2 ntm c₁ c₂ N hN e x w inLayer ht hv'
+    fun _ hv' => wa_blk2 ntm c₁ c₂ N e x w inLayer ht hv'
   have hsym_of : ∀ {u : Fin (2 ^ m)} {a : ℕ} (ha : a < N),
       a = (e (w.trans u)).val → e.symm ⟨a, ha⟩ = w.trans u := fun {u a} ha heq => by
     rw [show (⟨a, ha⟩ : Fin N) = e (w.trans u) from Fin.ext heq, Equiv.symm_apply_apply]
@@ -1752,8 +1740,8 @@ private theorem blk0Cl_complete
     ite_eval_of (fun hr3 => eval_ite_taut fun hcond3 => ?_) fun hr3 =>
     ite_eval_of (fun hr4 => eval_ite_taut fun hcond4 => ?_) fun hr4 =>
     ite_eval_of (fun hr5 => ?_) fun hr5 => eval_ite_taut fun hcond6 => ?_
-  · exact (tbl.oneHotCl_eval_iff n t 0 1 N hN σ).2
-      ⟨e (w.trans ⟨t, ht⟩), htr_val, fun _ ha => wa_blk1 ntm c₁ c₂ N hN e x w inLayer ht ha⟩
+  · exact (tbl.oneHotCl_eval_iff n t 0 1 N (one_le_of_equivFin e) σ).2
+      ⟨e (w.trans ⟨t, ht⟩), htr_val, fun _ ha => wa_blk1 ntm c₁ c₂ N e x w inLayer ht ha⟩
       (r / 5) (Nat.div_lt_of_lt_mul (by omega)) (r % 5) (Nat.mod_lt _ (by omega))
   · rw [unitCl_eval_iff]
     simp only [Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true'] at hcond2
@@ -1775,14 +1763,14 @@ private theorem blk0Cl_complete
     dsimp only
     simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at hcond4
     have ha : (r - 7 * N) / N < N := Nat.div_lt_of_lt_mul (by omega)
-    have hb : (r - 7 * N) % N < N := Nat.mod_lt _ hN
+    have hb : (r - 7 * N) % N < N := Nat.mod_lt _ (one_le_of_equivFin e)
     have htr_next : σ (tbl.varIdx n (t + 1) 0 0 0 ((r - 7 * N) % N)) =
         decide ((r - 7 * N) % N = (e (w.trans ⟨t + 1, hcond4.1⟩)).val) :=
-      wa_blk0 ntm c₁ c₂ N hN e x w inLayer hcond4.1 hb
+      wa_blk0 ntm c₁ c₂ N e x w inLayer hcond4.1 hb
     rw [htr_val _ ha, htr_next]
     by_cases hae : (r - 7 * N) / N = (e (w.trans ⟨t, ht⟩)).val
     · refine .inr (decide_eq_false fun hbe => ?_)
-      have hget := ofNTM_stepStateOk_getD ntm c₁ c₂ N hN e ha hb
+      have hget := ofNTM_stepStateOk_getD ntm c₁ c₂ N e ha hb
       rw [hsym_of ha hae, hsym_of hb hbe, hv.step_state t hcond4.1, decide_eq_true rfl] at hget
       exact absurd (hget.symm.trans hcond4.2) (by decide)
     · exact .inl (decide_eq_false hae)
@@ -1802,15 +1790,15 @@ private theorem blk0Cl_complete
     obtain ⟨⟨ht1, hv3⟩, hnok⟩ := hcond6
     set q := r - (7 * N + N * N + 6)
     have hv' : q % 3 < 3 := Nat.mod_lt _ (by omega)
-    have ha : q / 3 % N < N := Nat.mod_lt _ hN
+    have ha : q / 3 % N < N := Nat.mod_lt _ (one_le_of_equivFin e)
     have hout_next : σ (tbl.varIdx n (t + 1) 2 0 0 (q % 3)) =
         decide (q % 3 = (w.outV ⟨t + 1, ht1⟩).val) :=
-      wa_blk2 ntm c₁ c₂ N hN e x w inLayer ht1 hv'
+      wa_blk2 ntm c₁ c₂ N e x w inLayer ht1 hv'
     rw [hout_val _ hv3, htr_val _ ha, hout_next]
     by_cases hve : q / 3 / N = (w.outV ⟨t, ht⟩).val
     · by_cases hae : q / 3 % N = (e (w.trans ⟨t, ht⟩)).val
       · refine .inr (.inr (decide_eq_false fun hv'e => ?_))
-        have hget := ofNTM_outStepOk_getD ntm c₁ c₂ N hN e hv3 ha hv'
+        have hget := ofNTM_outStepOk_getD ntm c₁ c₂ N e hv3 ha hv'
         rw [hsym_of ha hae, show (⟨q / 3 / N, hv3⟩ : Fin 3) = w.outV ⟨t, ht⟩ from Fin.ext hve,
           show (⟨q % 3, hv'⟩ : Fin 3) = w.outV ⟨t + 1, ht1⟩ from Fin.ext hv'e,
           hv.step_outV t ht1, decide_eq_true rfl] at hget
@@ -1819,13 +1807,13 @@ private theorem blk0Cl_complete
     · exact .inl (decide_eq_false hve)
 
 private theorem blk1Cl_complete
-    (hv : w.Valid ((ofNTM ntm c₁ c₂ N hN e).one_le_m x.length)) (idx : ℕ) :
-    ((ofNTM ntm c₁ c₂ N hN e).blk1Cl x.length idx).eval
-      (witnessAssign ntm c₁ c₂ N hN e x w inLayer) = true := by
-  let tbl := ofNTM ntm c₁ c₂ N hN e
+    (hv : w.Valid ((ofNTM ntm c₁ c₂ N e).one_le_m x.length)) (idx : ℕ) :
+    ((ofNTM ntm c₁ c₂ N e).blk1Cl x.length idx).eval
+      (witnessAssign ntm c₁ c₂ N e x w inLayer) = true := by
+  let tbl := ofNTM ntm c₁ c₂ N e
   let n := x.length
   let m := tbl.m n
-  let σ := witnessAssign ntm c₁ c₂ N hN e x w inLayer
+  let σ := witnessAssign ntm c₁ c₂ N e x w inLayer
   have hnx : n + 2 ≤ 2 ^ m := tbl.n_add_two_le_two_pow_m n
   change (tbl.blk1Cl n idx).eval σ = true
   dsimp only [blk1Cl]
@@ -1835,12 +1823,12 @@ private theorem blk1Cl_complete
   refine eval_ite_taut fun ht => ?_
   have htr_val : ∀ a < N, σ (tbl.varIdx n t 0 0 0 a) =
       decide (a = (e (w.trans ⟨t, ht⟩)).val) :=
-    fun _ ha => wa_blk0 ntm c₁ c₂ N hN e x w inLayer ht ha
+    fun _ ha => wa_blk0 ntm c₁ c₂ N e x w inLayer ht ha
   have h4_val : ∀ s < 5, σ (tbl.varIdx n t 4 0 0 s) =
       if s < 3 then decide (signCode (w.trans ⟨t, ht⟩).action.inputTape = s)
       else if s = 3 then (optBoolBits (w.trans ⟨t, ht⟩).inSym).1
       else (optBoolBits (w.trans ⟨t, ht⟩).inSym).2 :=
-    fun _ hs => wa_blk4 ntm c₁ c₂ N hN e x w inLayer ht hs
+    fun _ hs => wa_blk4 ntm c₁ c₂ N e x w inLayer ht hs
   set v := (w.inPos ⟨t, ht⟩).val
   set vN := if ht1 : t + 1 < 2 ^ m then (w.inPos ⟨t + 1, ht1⟩).val else 0
   set d := signCode (w.trans ⟨t, ht⟩).action.inputTape
@@ -1848,7 +1836,7 @@ private theorem blk1Cl_complete
   have hv_lt : v < 2 ^ (m + 1) := lt_of_lt_of_le (w.inPos ⟨t, ht⟩).isLt (by omega)
   have h5_val : ∀ l < 7, ∀ s < m + 7,
       σ (tbl.varIdx n t 5 0 l s) = blk5Val n v vN d l s :=
-    fun _ hl _ hs => wa_blk5 ntm c₁ c₂ N hN e x w inLayer ht hl hs
+    fun _ hl _ hs => wa_blk5 ntm c₁ c₂ N e x w inLayer ht hl hs
   have h6 (s : ℕ) (hs : s < 6) : σ (tbl.varIdx n t 5 0 6 s) = blk5Val n v vN d 6 s :=
     h5_val 6 (by omega) s (by omega)
   refine ite_eval_of (fun hr1 => ?_) fun hr1 => ite_eval_of (fun hr2 => ?_) fun hr2 =>
@@ -1856,7 +1844,7 @@ private theorem blk1Cl_complete
   · have ha : r / 3 < N := Nat.div_lt_of_lt_mul (by omega)
     exact eval_binCl_tr_lookup e ha (fun tr => decide (signCode tr.action.inputTape = r % 3))
       (htr_val _ ha) ((h4_val _ (by omega)).trans (ite_eq_left (Nat.mod_lt _ (by omega))))
-      (ofNTM_inDirOk_getD ntm c₁ c₂ N hN e ha (Nat.mod_lt _ (by omega)))
+      (ofNTM_inDirOk_getD ntm c₁ c₂ N e ha (Nat.mod_lt _ (by omega)))
   · exact eval_binCl_tr_lookup e (by omega : r - 3 * N < N) (fun tr => (optBoolBits tr.inSym).1)
       (htr_val _ (by omega)) ((h4_val 3 (by omega)).trans (by simp)) (getD_ofFn_lt _ (by omega))
   · exact eval_binCl_tr_lookup e (by omega : r - 4 * N < N) (fun tr => (optBoolBits tr.inSym).2)
@@ -1884,7 +1872,7 @@ private theorem blk1Cl_complete
   · set b := (r - (5 * N + 24)) / 28
     by_cases hb : b < m + 1
     · have hip0 : σ (tbl.varIdx n t 3 0 0 b) = v.testBit b :=
-        wa_blk3 ntm c₁ c₂ N hN e x w inLayer ht hb
+        wa_blk3 ntm c₁ c₂ N e x w inLayer ht hb
       refine (blk1BitCl_eval_iff tbl n t b hb σ).2 ⟨fun ht0 => ?_,
         by simp only [h5_val 0 (by omega) b (by omega), hip0,
           h5_val 0 (by omega) (b + 1) (by omega), blk5Val, prefZero],
@@ -1902,7 +1890,7 @@ private theorem blk1Cl_complete
           (hvN_eq.trans (congrArg Fin.val (hv.step_inPos t ht1))).trans (moveInputPos_val_cases _ _)
         have hv_bd : v < n + 2 := (w.inPos ⟨t, ht⟩).isLt
         refine headStep_clauses_complete tbl n (m + 1) b c σ v vN _ _ _ _ _ _ _ _ _ _ _
-          hb hip0 ((wa_blk3 ntm c₁ c₂ N hN e x w inLayer ht1 hb).trans (by rw [hvN_eq]))
+          hb hip0 ((wa_blk3 ntm c₁ c₂ N e x w inLayer ht1 hb).trans (by rw [hvN_eq]))
           (h5_val 2 (by omega) b (by omega)) (h5_val 2 (by omega) (b + 1) (by omega))
           (h5_val 3 (by omega) b (by omega)) (h5_val 4 (by omega) b (by omega))
           (h5_val 4 (by omega) (b + 1) (by omega)) (h5_val 5 (by omega) b (by omega))
@@ -1923,13 +1911,13 @@ private theorem blk1Cl_complete
     · simpa only [blk1BitCl, show tbl.m n = m from rfl, ite_eq_right hb] using tbl.tautCl_eval n σ
 
 private theorem blk2Cl_complete
-    (hv : w.Valid ((ofNTM ntm c₁ c₂ N hN e).one_le_m x.length)) (idx : ℕ) :
-    ((ofNTM ntm c₁ c₂ N hN e).blk2Cl x.length idx).eval
-      (witnessAssign ntm c₁ c₂ N hN e x w inLayer) = true := by
-  let tbl := ofNTM ntm c₁ c₂ N hN e
+    (hv : w.Valid ((ofNTM ntm c₁ c₂ N e).one_le_m x.length)) (idx : ℕ) :
+    ((ofNTM ntm c₁ c₂ N e).blk2Cl x.length idx).eval
+      (witnessAssign ntm c₁ c₂ N e x w inLayer) = true := by
+  let tbl := ofNTM ntm c₁ c₂ N e
   let n := x.length
   let m := tbl.m n
-  let σ := witnessAssign ntm c₁ c₂ N hN e x w inLayer
+  let σ := witnessAssign ntm c₁ c₂ N e x w inLayer
   change (tbl.blk2Cl n idx).eval σ = true
   dsimp only [blk2Cl, blk2CtrlCl, blk2BitCl]
   rw [ofNTM_numTr, ofNTM_k, show tbl.m n = m from rfl]
@@ -1943,9 +1931,9 @@ private theorem blk2Cl_complete
   set d := signCode ((w.trans ⟨t, ht⟩).action.workTapes ⟨j, hj⟩).2
   have h6_val : ∀ l < 2, ∀ s < m + 2, σ (tbl.varIdx n t 6 j l s) =
       if l = 0 then v.testBit s else decide (d = s) :=
-    fun _ hl _ hs => wa_blk6 ntm c₁ c₂ N hN e x w inLayer hj ht hl hs
+    fun _ hl _ hs => wa_blk6 ntm c₁ c₂ N e x w inLayer hj ht hl hs
   have h7_val : ∀ l < 4, ∀ s < m + 2, σ (tbl.varIdx n t 7 j l s) = blk7Val v vN l s :=
-    fun _ hl _ hs => wa_blk7 ntm c₁ c₂ N hN e x w inLayer hj ht hl hs
+    fun _ hl _ hs => wa_blk7 ntm c₁ c₂ N e x w inLayer hj ht hl hs
   have hm2 : 2 ≤ m := tbl.two_le_m n
   have hstep_rel (ht1 : t + 1 < 2 ^ m) :
       (d = 1 → vN = v) ∧
@@ -1970,9 +1958,9 @@ private theorem blk2Cl_complete
     have hd : r % 3 < 3 := Nat.mod_lt _ (by omega)
     exact eval_binCl_tr_lookup e ha
       (fun tr => decide (signCode (tr.action.workTapes ⟨j, hj⟩).2 = r % 3))
-      (wa_blk0 ntm c₁ c₂ N hN e x w inLayer ht ha)
+      (wa_blk0 ntm c₁ c₂ N e x w inLayer ht ha)
       ((h6_val 1 (by omega) _ (by omega)).trans (ite_eq_right (by decide : (1 : ℕ) ≠ 0)))
-      (ofNTM_wkDirOk_getD ntm c₁ c₂ N hN e hj ha hd)
+      (ofNTM_wkDirOk_getD ntm c₁ c₂ N e hj ha hd)
   · have hno_ovf (l s : ℕ) (hl : l < 4) (hs : s < 3)
         (himp : d = s → blk7Val v vN l (m + 1) = false) :
         (binCl (tbl.varIdx n t 6 j 1 s, false) (tbl.varIdx n t 7 j l (m + 1), false)).eval σ =
@@ -2005,7 +1993,7 @@ private theorem blk2Cl_complete
       exact Bool.eq_iff_iff.2 ((Iff.of_eq decide_eq_true_eq).trans (eq_comm.trans beq_iff_eq.symm))
     · have hvN_eq : vN = (w.workPos ⟨j, hj⟩ ⟨t + 1, ht1⟩).val := dite_eq_left ht1
       have hwp1 : σ (tbl.varIdx n (t + 1) 6 j 0 b) = vN.testBit b :=
-        (wa_blk6 ntm c₁ c₂ N hN e x w inLayer hj ht1 (by omega)
+        (wa_blk6 ntm c₁ c₂ N e x w inLayer hj ht1 (by omega)
           (by change b < m + 2; omega)).trans (by rw [hvN_eq]; rfl)
       have hd_of (s : ℕ) (hs : s < 3) (hg : σ (tbl.varIdx n t 6 j 1 s) = true) : d = s := by
         rw [h6_val 1 (by omega) s (by omega)] at hg
@@ -2019,13 +2007,13 @@ private theorem blk2Cl_complete
         (fun hg => (hstep_rel ht1).2.2 (hd_of 0 (by omega) hg))
 
 private theorem blk3Cl_complete
-    (hv : w.Valid ((ofNTM ntm c₁ c₂ N hN e).one_le_m x.length)) (idx : ℕ) :
-    ((ofNTM ntm c₁ c₂ N hN e).blk3Cl x.length idx).eval
-      (witnessAssign ntm c₁ c₂ N hN e x w inLayer) = true := by
-  let tbl := ofNTM ntm c₁ c₂ N hN e
+    (hv : w.Valid ((ofNTM ntm c₁ c₂ N e).one_le_m x.length)) (idx : ℕ) :
+    ((ofNTM ntm c₁ c₂ N e).blk3Cl x.length idx).eval
+      (witnessAssign ntm c₁ c₂ N e x w inLayer) = true := by
+  let tbl := ofNTM ntm c₁ c₂ N e
   let n := x.length
   let m := tbl.m n
-  let σ := witnessAssign ntm c₁ c₂ N hN e x w inLayer
+  let σ := witnessAssign ntm c₁ c₂ N e x w inLayer
   change (tbl.blk3Cl n idx).eval σ = true
   dsimp only [blk3Cl]
   rw [ofNTM_numTr, ofNTM_k, show tbl.m n = m from rfl]
@@ -2036,7 +2024,7 @@ private theorem blk3Cl_complete
   refine eval_ite_and_taut fun hj ht => ?_
   have h8_val : ∀ s < 2 * m + 5, σ (tbl.varIdx n t 8 j 0 s) =
       recBit (L := m) (w.sortLayer ⟨j, hj⟩ 0 ⟨t, ht⟩) s :=
-    fun _ hs => wa_blk8_work ntm c₁ c₂ N hN e x w inLayer hj ht hs
+    fun _ hs => wa_blk8_work ntm c₁ c₂ N e x w inLayer hj ht hs
   have hlay0 := hv.layer0 ⟨j, hj⟩ ⟨t, ht⟩
   by_cases hr1 : r < 3 * (m + 1)
   · rw [ite_eq_left hr1]
@@ -2048,7 +2036,7 @@ private theorem blk3Cl_complete
       simp only [beq_iff_eq] at hc0
       have h6 : σ (tbl.varIdx n t 6 j 0 (r / 3)) =
           (w.workPos ⟨j, hj⟩ ⟨t, ht⟩).val.testBit (r / 3) :=
-        (wa_blk6 ntm c₁ c₂ N hN e x w inLayer hj ht (by omega)
+        (wa_blk6 ntm c₁ c₂ N e x w inLayer hj ht (by omega)
           (by change r / 3 < m + 2; omega)).trans (ite_eq_left rfl)
       exact (tbl.eqCl_eval_iff n σ _ _).2 (by
         rw [h8_val _ (by omega), hlay0, recBit_pos _ hb, h6]) (r % 3 - 1) (by omega)
@@ -2061,7 +2049,7 @@ private theorem blk3Cl_complete
       exact Nat.div_lt_of_lt_mul (by omega)
     have htr : σ (tbl.varIdx n t 0 0 0 (q / 4)) =
         decide (q / 4 = (e (w.trans ⟨t, ht⟩)).val) :=
-      wa_blk0 ntm c₁ c₂ N hN e x w inLayer ht ha
+      wa_blk0 ntm c₁ c₂ N e x w inLayer ht ha
     have hlu (s : ℕ) (hs : s < 2 * m + 5) (f : ValidTrans ntm → Bool) {look : Bool}
         (hrec : recBit (L := m) (w.sortLayer ⟨j, hj⟩ 0 ⟨t, ht⟩) s = f (w.trans ⟨t, ht⟩))
         (hlook : look = f (e.symm ⟨q / 4, ha⟩)) :
@@ -2070,23 +2058,23 @@ private theorem blk3Cl_complete
       eval_binCl_tr_lookup e ha f htr ((h8_val s hs).trans hrec) hlook
     split_ifs
     · exact hlu _ (by omega) (fun tr => (optBoolBits (tr.workSyms ⟨j, hj⟩)).1)
-        (by rw [hlay0, recBit_read0]) (ofNTM_wkRead0_getD ntm c₁ c₂ N hN e hj ha)
+        (by rw [hlay0, recBit_read0]) (ofNTM_wkRead0_getD ntm c₁ c₂ N e hj ha)
     · exact hlu _ (by omega) (fun tr => (optBoolBits (tr.workSyms ⟨j, hj⟩)).2)
-        (by rw [hlay0, recBit_read1]) (ofNTM_wkRead1_getD ntm c₁ c₂ N hN e hj ha)
+        (by rw [hlay0, recBit_read1]) (ofNTM_wkRead1_getD ntm c₁ c₂ N e hj ha)
     · exact hlu _ (by omega) (fun tr => (optBoolBits (tr.writtenSym ⟨j, hj⟩)).1)
-        (by rw [hlay0, recBit_write0]) (ofNTM_wkWrite0_getD ntm c₁ c₂ N hN e hj ha)
+        (by rw [hlay0, recBit_write0]) (ofNTM_wkWrite0_getD ntm c₁ c₂ N e hj ha)
     · exact hlu _ (by omega) (fun tr => (optBoolBits (tr.writtenSym ⟨j, hj⟩)).2)
-        (by rw [hlay0, recBit_write1]) (ofNTM_wkWrite1_getD ntm c₁ c₂ N hN e hj ha)
+        (by rw [hlay0, recBit_write1]) (ofNTM_wkWrite1_getD ntm c₁ c₂ N e hj ha)
 
 private theorem blk4Cl_complete
-    (hin : InputSortValid x ((ofNTM ntm c₁ c₂ N hN e).n_add_two_le_two_pow_m x.length)
+    (hin : InputSortValid x ((ofNTM ntm c₁ c₂ N e).n_add_two_le_two_pow_m x.length)
       w.inPos (fun t => (w.trans t).inSym) inLayer) (idx : ℕ) :
-    ((ofNTM ntm c₁ c₂ N hN e).blk4Cl x.length idx).eval
-      (witnessAssign ntm c₁ c₂ N hN e x w inLayer) = true := by
-  let tbl := ofNTM ntm c₁ c₂ N hN e
+    ((ofNTM ntm c₁ c₂ N e).blk4Cl x.length idx).eval
+      (witnessAssign ntm c₁ c₂ N e x w inLayer) = true := by
+  let tbl := ofNTM ntm c₁ c₂ N e
   let n := x.length
   let m := tbl.m n
-  let σ := witnessAssign ntm c₁ c₂ N hN e x w inLayer
+  let σ := witnessAssign ntm c₁ c₂ N e x w inLayer
   have hnx : n + 2 ≤ 2 ^ m := tbl.n_add_two_le_two_pow_m n
   change (tbl.blk4Cl n idx).eval σ = true
   dsimp only [blk4Cl, blk4BitCl]
@@ -2099,7 +2087,7 @@ private theorem blk4Cl_complete
   have h2m_p : 2 ^ m + p < 2 ^ (m + 1) := by omega
   have h8k : ∀ (wi : ℕ) (hwi : wi < 2 ^ (m + 1)) (s : ℕ), s < 2 * (m + 1) + 5 →
       σ (tbl.varIdx n wi 8 k 0 s) = recBit (L := m + 1) (inLayer 0 ⟨wi, hwi⟩) s :=
-    fun _ hwi _ hs => wa_blk8_in ntm c₁ c₂ N hN e x w inLayer hwi hs
+    fun _ hwi _ hs => wa_blk8_in ntm c₁ c₂ N e x w inLayer hwi hs
   have hinit_p := hin.layer0_init ⟨p, hp⟩
   have hread_p := hin.layer0_read ⟨p, hp⟩
   by_cases hr1 : r < 5 * (m + 2)
@@ -2124,7 +2112,7 @@ private theorem blk4Cl_complete
       exact Nat.testBit_lt_two_pow (by dsimp only; omega)
     · simp only [beq_iff_eq] at hc0 hc1 hc2
       have h3 : σ (tbl.varIdx n p 3 0 0 (r / 5)) = (w.inPos ⟨p, hp⟩).val.testBit (r / 5) :=
-        wa_blk3 ntm c₁ c₂ N hN e x w inLayer hp hbl3
+        wa_blk3 ntm c₁ c₂ N e x w inLayer hp hbl3
       exact (tbl.eqCl_eval_iff n σ _ _).2 (by
         rw [h8k (2 ^ m + p) h2m_p (m + 1 + r / 5) (by omega), hread_p, recBit_pos _ hb, h3])
         (r % 5 - 3) (by omega)
@@ -2132,9 +2120,9 @@ private theorem blk4Cl_complete
     have hrmod : r < tbl.blk4PerStep n := Nat.mod_lt _ (by dsimp only [blk4PerStep]; omega)
     have hper : tbl.blk4PerStep n = 5 * (m + 2) + 14 := rfl
     have hs43 : σ (tbl.varIdx n p 4 0 0 3) = (optBoolBits (w.trans ⟨p, hp⟩).inSym).1 :=
-      (wa_blk4 ntm c₁ c₂ N hN e x w inLayer hp (by omega)).trans (by simp)
+      (wa_blk4 ntm c₁ c₂ N e x w inLayer hp (by omega)).trans (by simp)
     have hs44 : σ (tbl.varIdx n p 4 0 0 4) = (optBoolBits (w.trans ⟨p, hp⟩).inSym).2 :=
-      (wa_blk4 ntm c₁ c₂ N hN e x w inLayer hp (by omega)).trans (by simp)
+      (wa_blk4 ntm c₁ c₂ N e x w inLayer hp (by omega)).trans (by simp)
     refine (blk4SymCl_eval_iff tbl n p σ).2 ?_ _ (by omega)
     dsimp only
     rw [ofNTM_k, show tbl.m n = m from rfl]
@@ -2154,11 +2142,11 @@ private theorem blk4Cl_complete
     · rw [h8k (2 ^ m + p) h2m_p (2 * (m + 1) + 3) (by omega), hread_p, recBit_write0, hs43]
     · rw [h8k (2 ^ m + p) h2m_p (2 * (m + 1) + 4) (by omega), hread_p, recBit_write1, hs44]
 
-private theorem sortAux_complete (tape L : ℕ) (htape : tape < (ofNTM ntm c₁ c₂ N hN e).rTape)
-    (hL : L ≤ (ofNTM ntm c₁ c₂ N hN e).m x.length + 1)
+private theorem sortAux_complete (tape L : ℕ) (htape : tape < (ofNTM ntm c₁ c₂ N e).rTape)
+    (hL : L ≤ (ofNTM ntm c₁ c₂ N e).m x.length + 1)
     (layers : Fin (numBitonicLayers L + 1) → Fin (2 ^ L) → TapeRec L)
     (hmatch : ∀ blk ∈ ({8, 9, 10, 11, 12} : Finset ℕ), ∀ wire lay sub,
-      witnessAssignCoord ntm c₁ c₂ N hN e x w inLayer wire blk tape lay sub =
+      witnessAssignCoord ntm c₁ c₂ N e x w inLayer wire blk tape lay sub =
         sortAuxVal layers blk wire lay sub)
     (hstep : ∀ ℓ : Fin (numBitonicLayers L),
       let p := (bitonicLayerParams L)[ℓ.val]'(ℓ.isLt.trans_eq (length_bitonicLayerParams L).symm)
@@ -2172,14 +2160,14 @@ private theorem sortAux_complete (tape L : ℕ) (htape : tape < (ofNTM ntm c₁ 
         if (layers (Fin.last _) ⟨u + 1, hu⟩).pos = (layers (Fin.last _) ⟨u, by omega⟩).pos then
           (layers (Fin.last _) ⟨u, by omega⟩).writtenSym
         else none) :
-    (∀ stage h i sub csel, ((ofNTM ntm c₁ c₂ N hN e).sortCl x.length tape L stage h i sub csel).eval
-        (witnessAssign ntm c₁ c₂ N hN e x w inLayer) = true) ∧
-    (∀ u sub csel, ((ofNTM ntm c₁ c₂ N hN e).adjCl x.length tape L u sub csel).eval
-        (witnessAssign ntm c₁ c₂ N hN e x w inLayer) = true) := by
-  let tbl := ofNTM ntm c₁ c₂ N hN e
+    (∀ stage h i sub csel, ((ofNTM ntm c₁ c₂ N e).sortCl x.length tape L stage h i sub csel).eval
+        (witnessAssign ntm c₁ c₂ N e x w inLayer) = true) ∧
+    (∀ u sub csel, ((ofNTM ntm c₁ c₂ N e).adjCl x.length tape L u sub csel).eval
+        (witnessAssign ntm c₁ c₂ N e x w inLayer) = true) := by
+  let tbl := ofNTM ntm c₁ c₂ N e
   let n := x.length
   let m := tbl.m n
-  let σ := witnessAssign ntm c₁ c₂ N hN e x w inLayer
+  let σ := witnessAssign ntm c₁ c₂ N e x w inLayer
   have hm_eq : tbl.m n = m := rfl
   have hm2 : 2 ≤ m := tbl.two_le_m n
   have hLm : L ≤ m + 1 := hL
@@ -2201,7 +2189,7 @@ private theorem sortAux_complete (tape L : ℕ) (htape : tape < (ofNTM ntm c₁ 
       dsimp only [rBlk]
       omega
     dsimp only [σ, tbl, n]
-    rw [witnessAssign_varIdx ntm c₁ c₂ N hN e x w inLayer wire blk tape lay sub
+    rw [witnessAssign_varIdx ntm c₁ c₂ N e x w inLayer wire blk tape lay sub
       hblk_lt htape hlay hsub, hmatch blk hblk]
   have hrec : ∀ (ℓ : Fin (numBitonicLayers L + 1)) (i : Fin (2 ^ L)) (sub : ℕ),
       sub < 2 * L + 5 → σ (tbl.varIdx n i.val 8 tape ℓ.val sub) = recBit (layers ℓ i) sub := by
@@ -2242,20 +2230,20 @@ private theorem sortAux_complete (tape L : ℕ) (htape : tape < (ofNTM ntm c₁ 
 
 /-- Completeness: a valid `BitonicTraceWitness` and `InputSortValid` satisfy `tbl.formula x`. -/
 private theorem satisfiable_of_witness
-    (hv : w.Valid ((ofNTM ntm c₁ c₂ N hN e).one_le_m x.length))
-    (hin : InputSortValid x ((ofNTM ntm c₁ c₂ N hN e).n_add_two_le_two_pow_m x.length)
+    (hv : w.Valid ((ofNTM ntm c₁ c₂ N e).one_le_m x.length))
+    (hin : InputSortValid x ((ofNTM ntm c₁ c₂ N e).n_add_two_le_two_pow_m x.length)
       w.inPos (fun t => (w.trans t).inSym) inLayer) :
-    ((ofNTM ntm c₁ c₂ N hN e).formula x).Satisfiable := by
-  let tbl := ofNTM ntm c₁ c₂ N hN e
+    ((ofNTM ntm c₁ c₂ N e).formula x).Satisfiable := by
+  let tbl := ofNTM ntm c₁ c₂ N e
   let n := x.length
   let m := tbl.m n
-  let σ := witnessAssign ntm c₁ c₂ N hN e x w inLayer
+  let σ := witnessAssign ntm c₁ c₂ N e x w inLayer
   change (tbl.formula x).Satisfiable
   have hnx : n + 2 ≤ 2 ^ m := tbl.n_add_two_le_two_pow_m n
   have hwork_sort : ∀ (j : ℕ) (hj : j < k),
       (∀ stage h i sub csel, (tbl.sortCl n j m stage h i sub csel).eval σ = true) ∧
       (∀ u sub csel, (tbl.adjCl n j m u sub csel).eval σ = true) := fun j hj =>
-    sortAux_complete ntm c₁ c₂ N hN e x w inLayer j m
+    sortAux_complete ntm c₁ c₂ N e x w inLayer j m
       (by dsimp only [rTape, tbl, ofNTM]; omega) (Nat.le_succ m) (w.sortLayer ⟨j, hj⟩)
       (fun blk hblk _ _ _ => by
         simp only [Finset.mem_insert, Finset.mem_singleton] at hblk
@@ -2265,7 +2253,7 @@ private theorem satisfiable_of_witness
   have hin_sort :
       (∀ stage h i sub csel, (tbl.sortCl n k (m + 1) stage h i sub csel).eval σ = true) ∧
       (∀ u sub csel, (tbl.adjCl n k (m + 1) u sub csel).eval σ = true) :=
-    sortAux_complete ntm c₁ c₂ N hN e x w inLayer k (m + 1)
+    sortAux_complete ntm c₁ c₂ N e x w inLayer k (m + 1)
       (by dsimp only [rTape, tbl, ofNTM]; omega) le_rfl inLayer
       (fun blk hblk _ _ _ => by
         simp only [Finset.mem_insert, Finset.mem_singleton] at hblk
@@ -2278,11 +2266,11 @@ private theorem satisfiable_of_witness
   · dsimp only [indepClauseAt, blk5aCl, blk5bCl, blk6aCl, blk6bCl]
     split_ifs with h0 h1 h2 h3 h4 h5 hj5 h6 h7 hj7 h8
     all_goals try exact tbl.tautCl_eval n σ
-    · exact blk0Cl_complete ntm c₁ c₂ N hN e x w inLayer hv _
-    · exact blk1Cl_complete ntm c₁ c₂ N hN e x w inLayer hv _
-    · exact blk2Cl_complete ntm c₁ c₂ N hN e x w inLayer hv _
-    · exact blk3Cl_complete ntm c₁ c₂ N hN e x w inLayer hv _
-    · exact blk4Cl_complete ntm c₁ c₂ N hN e x w inLayer hin _
+    · exact blk0Cl_complete ntm c₁ c₂ N e x w inLayer hv _
+    · exact blk1Cl_complete ntm c₁ c₂ N e x w inLayer hv _
+    · exact blk2Cl_complete ntm c₁ c₂ N e x w inLayer hv _
+    · exact blk3Cl_complete ntm c₁ c₂ N e x w inLayer hv _
+    · exact blk4Cl_complete ntm c₁ c₂ N e x w inLayer hin _
     · exact (hwork_sort _ hj5).1 _ _ _ _ _
     · exact hin_sort.1 _ _ _ _ _
     · exact (hwork_sort _ hj7).2 _ _ _
@@ -2297,7 +2285,7 @@ private theorem satisfiable_of_witness
     have hw (s : ℕ) (hs : s < 2 * (m + 1) + 5) :
         σ (tbl.varIdx n (idx / 2) 8 k 0 s) =
           recBit (L := m + 1) (inLayer 0 ⟨idx / 2, hp_lt_w2⟩) s :=
-      wa_blk8_in ntm c₁ c₂ N hN e x w inLayer hp_lt_w2 hs
+      wa_blk8_in ntm c₁ c₂ N e x w inLayer hp_lt_w2 hs
     rw [ite_eq_left hp_lt_W]
     split_ifs
     · rw [unitCl_eval_iff, hw _ (by omega), hinit_p, dite_eq_left hp_lt_n, recBit_write0]
@@ -2496,13 +2484,16 @@ private theorem headStep_clauses_sound (tbl : LinTable) (n k : ℕ) (σ : ℕ �
     (hcl : ∀ b < k, ∀ c < 20,
       (tbl.headStepCl n (p0 b) (p1 b) (incC b) (incC (b + 1)) (incS b)
         (decC b) (decC (b + 1)) (decS b) stF incF decF c).eval σ = true) :
-    (σ stF = true → bitsNat k (fun b => σ (p1 b)) = bitsNat k (fun b => σ (p0 b))) ∧
-    (σ incF = true → bitsNat k (fun b => σ (p1 b)) = bitsNat k (fun b => σ (p0 b)) + 1) ∧
-    (σ decF = true → bitsNat k (fun b => σ (p1 b)) + 1 = bitsNat k (fun b => σ (p0 b))) := by
+    (σ stF = true →
+      Nat.ofBits (fun b : Fin k => σ (p1 b)) = Nat.ofBits (fun b : Fin k => σ (p0 b))) ∧
+    (σ incF = true →
+      Nat.ofBits (fun b : Fin k => σ (p1 b)) = Nat.ofBits (fun b : Fin k => σ (p0 b)) + 1) ∧
+    (σ decF = true →
+      Nat.ofBits (fun b : Fin k => σ (p1 b)) + 1 = Nat.ofBits (fun b : Fin k => σ (p0 b))) := by
   have hcl' (b : ℕ) (hb : b < k) (c : ℕ) (hc : c < 20) := hcl b hb c hc
   dsimp only [headStepCl] at hcl'
-  have hinc_add : bitsNat k (fun b => σ (incS b)) + (σ (incC k)).toNat * 2 ^ k =
-      bitsNat k (fun b => σ (p0 b)) + 1 :=
+  have hinc_add : Nat.ofBits (fun b : Fin k => σ (incS b)) + (σ (incC k)).toNat * 2 ^ k =
+      Nat.ofBits (fun b : Fin k => σ (p0 b)) + 1 :=
     halfAdder_val_eq k (fun b => σ (p0 b)) (fun b => σ (incS b)) (fun b => σ (incC b)) hinc0
       (fun b hb => (tbl.xorCl_eval_iff n σ _ _ _).1 fun o ho => by
         have h := hcl' b hb o (by omega)
@@ -2510,8 +2501,8 @@ private theorem headStep_clauses_sound (tbl : LinTable) (n k : ℕ) (σ : ℕ �
       (fun b hb => (tbl.andCl_eval_iff n σ _ _ _).1 fun o ho => by
         have h := hcl' b hb (4 + o) (by omega)
         extract_branch h)
-  have hdec_add : bitsNat k (fun b => σ (decS b)) + (σ (decC k)).toNat * 2 ^ k =
-      bitsNat k (fun b => σ (p1 b)) + 1 :=
+  have hdec_add : Nat.ofBits (fun b : Fin k => σ (decS b)) + (σ (decC k)).toNat * 2 ^ k =
+      Nat.ofBits (fun b : Fin k => σ (p1 b)) + 1 :=
     halfAdder_val_eq k (fun b => σ (p1 b)) (fun b => σ (decS b)) (fun b => σ (decC b)) hdec0
       (fun b hb => (tbl.xorCl_eval_iff n σ _ _ _).1 fun o ho => by
         have h := hcl' b hb (7 + o) (by omega)
@@ -2519,35 +2510,39 @@ private theorem headStep_clauses_sound (tbl : LinTable) (n k : ℕ) (σ : ℕ �
       (fun b hb => (tbl.andCl_eval_iff n σ _ _ _).1 fun o ho => by
         have h := hcl' b hb (11 + o) (by omega)
         extract_branch h)
-  refine ⟨fun hg => (bitsNat_congr fun b hb => (tbl.guardEqCl_eval_iff n σ _ _ _).1
+  refine ⟨fun hg => (congrArg Nat.ofBits (funext fun ⟨b, hb⟩ => (tbl.guardEqCl_eval_iff n σ _ _ _).1
       (fun o ho => by
         have h := hcl' b hb (14 + o) (by omega)
-        extract_branch h) hg).symm,
+        extract_branch h) hg)).symm,
     fun hg => ?_, fun hg => ?_⟩
-  · have hbits : bitsNat k (fun b => σ (p1 b)) = bitsNat k (fun b => σ (incS b)) :=
-      (bitsNat_congr fun b hb => (tbl.guardEqCl_eval_iff n σ _ _ _).1 (fun o ho => by
-        have h := hcl' b hb (16 + o) (by omega)
-        extract_branch h) hg).symm
+  · have hbits : Nat.ofBits (fun b : Fin k => σ (p1 b)) =
+        Nat.ofBits (fun b : Fin k => σ (incS b)) :=
+      (congrArg Nat.ofBits (funext fun ⟨b, hb⟩ => (tbl.guardEqCl_eval_iff n σ _ _ _).1
+        (fun o ho => by
+          have h := hcl' b hb (16 + o) (by omega)
+          extract_branch h) hg)).symm
     rw [hnoInc hg, Bool.toNat_false, zero_mul, add_zero] at hinc_add
     omega
-  · have hbits : bitsNat k (fun b => σ (p0 b)) = bitsNat k (fun b => σ (decS b)) :=
-      (bitsNat_congr fun b hb => (tbl.guardEqCl_eval_iff n σ _ _ _).1 (fun o ho => by
-        have h := hcl' b hb (18 + o) (by omega)
-        extract_branch h) hg).symm
+  · have hbits : Nat.ofBits (fun b : Fin k => σ (p0 b)) =
+        Nat.ofBits (fun b : Fin k => σ (decS b)) :=
+      (congrArg Nat.ofBits (funext fun ⟨b, hb⟩ => (tbl.guardEqCl_eval_iff n σ _ _ _).1
+        (fun o ho => by
+          have h := hcl' b hb (18 + o) (by omega)
+          extract_branch h) hg)).symm
     rw [hnoDec hg, Bool.toNat_false, zero_mul, add_zero] at hdec_add
     omega
 
 section Soundness
 
 variable {k : ℕ} {State : Type*} [DecidableEq State]
-  (ntm : MultiTapeNTM k Bool State) (c₁ c₂ N : ℕ) (hN : 1 ≤ N)
+  (ntm : MultiTapeNTM k Bool State) (c₁ c₂ N : ℕ)
   (e : ValidTrans ntm ≃ Fin N) (x : List Bool)
 
 /-- Soundness of Sub-block 0 (`blk0Cl`): extracts transitions and output views. -/
 private theorem blk0_sound (σ : ℕ → Bool)
-    (hblk0 : ∀ idx < (ofNTM ntm c₁ c₂ N hN e).blk0Size x.length,
-      ((ofNTM ntm c₁ c₂ N hN e).blk0Cl x.length idx).eval σ = true) :
-    let tbl := ofNTM ntm c₁ c₂ N hN e
+    (hblk0 : ∀ idx < (ofNTM ntm c₁ c₂ N e).blk0Size x.length,
+      ((ofNTM ntm c₁ c₂ N e).blk0Cl x.length idx).eval σ = true) :
+    let tbl := ofNTM ntm c₁ c₂ N e
     let n := x.length
     let m := tbl.m n
     ∃ (trIdx : Fin (2 ^ m) → Fin N) (outV : Fin (2 ^ m) → Fin 3),
@@ -2566,7 +2561,7 @@ private theorem blk0_sound (σ : ℕ → Bool)
         outV ⟨t + 1, ht⟩ =
           outViewStep (outV ⟨t, Nat.lt_of_succ_lt ht⟩)
             (e.symm (trIdx ⟨t, Nat.lt_of_succ_lt ht⟩)).action.output) := by
-  let tbl := ofNTM ntm c₁ c₂ N hN e
+  let tbl := ofNTM ntm c₁ c₂ N e
   let n := x.length
   let m := tbl.m n
   have hN_eq : tbl.numTr = N := rfl
@@ -2577,7 +2572,7 @@ private theorem blk0_sound (σ : ℕ → Bool)
     hblk0 _ (mul_add_lt_mul t.isLt hr)
   have htr_ex (t : Fin (2 ^ m)) : ∃ a : Fin N,
       ∀ i < N, σ (tbl.varIdx n t.val 0 0 0 i) = decide (i = a.val) :=
-    ((tbl.oneHotCl_eval_iff n t.val 0 1 N hN σ).1 fun idx hidx csel hcsel => by
+    ((tbl.oneHotCl_eval_iff n t.val 0 1 N (one_le_of_equivFin e) σ).1 fun idx hidx csel hcsel => by
       have hrb : idx * 5 + csel < tbl.blk0PerStep := by nlinarith
       simpa only [blk0Cl, hN_eq, hm_eq, Nat.mul_add_div_of_lt _ hrb, mod_mul_add hrb,
         ite_eq_left t.isLt, ite_eq_left (show idx * 5 + csel < 5 * N by omega),
@@ -2642,7 +2637,7 @@ private theorem blk0_sound (σ : ℕ → Bool)
     extract_branch hcl
     rw [ite_eq_left (by nlinarith), Nat.add_sub_cancel_left, Nat.mul_add_div_of_lt _ hb,
       mod_mul_add hb] at hcl
-    exact of_decide_eq_true ((ofNTM_stepStateOk_getD ntm c₁ c₂ N hN e ha hb) ▸
+    exact of_decide_eq_true ((ofNTM_stepStateOk_getD ntm c₁ c₂ N e ha hb) ▸
       hok_true hcl (decide_eq_true ht) fun hev => ((binCl_eval_iff ..).1 hev).elim
         (fun h => Bool.noConfusion ((htr_t tF).symm.trans h))
         (fun h => Bool.noConfusion ((htr_t ⟨t + 1, ht⟩).symm.trans h)))
@@ -2660,7 +2655,7 @@ private theorem blk0_sound (σ : ℕ → Bool)
     extract_branch hcl
     rw [Nat.add_sub_cancel_left, mod_mul_add hv', Nat.mul_add_div_of_lt _ hv', mod_mul_add ha,
       Nat.mul_add_div_of_lt _ ha] at hcl
-    exact of_decide_eq_true ((ofNTM_outStepOk_getD ntm c₁ c₂ N hN e hv ha hv') ▸
+    exact of_decide_eq_true ((ofNTM_outStepOk_getD ntm c₁ c₂ N e hv ha hv') ▸
       hok_true hcl ((Bool.and_eq_true _ _).mpr ⟨decide_eq_true ht, decide_eq_true hv⟩) fun hev =>
         ((triCl_eval_iff ..).1 hev).elim
           (fun h => Bool.noConfusion ((hout_t tF).symm.trans h))
@@ -2669,12 +2664,12 @@ private theorem blk0_sound (σ : ℕ → Bool)
 
 /-- Soundness of Sub-block 1 (`blk1Cl`): extracts `inPos`, `inSym` bits, and input movement. -/
 private theorem blk1_sound (σ : ℕ → Bool)
-    (trIdx : Fin (2 ^ (ofNTM ntm c₁ c₂ N hN e).m x.length) → Fin N)
-    (htr : ∀ (t : Fin (2 ^ (ofNTM ntm c₁ c₂ N hN e).m x.length)) (a : ℕ), a < N →
-      σ ((ofNTM ntm c₁ c₂ N hN e).varIdx x.length t.val 0 0 0 a) = decide (a = (trIdx t).val))
-    (hblk1 : ∀ idx < (ofNTM ntm c₁ c₂ N hN e).blk1Size x.length,
-      ((ofNTM ntm c₁ c₂ N hN e).blk1Cl x.length idx).eval σ = true) :
-    let tbl := ofNTM ntm c₁ c₂ N hN e
+    (trIdx : Fin (2 ^ (ofNTM ntm c₁ c₂ N e).m x.length) → Fin N)
+    (htr : ∀ (t : Fin (2 ^ (ofNTM ntm c₁ c₂ N e).m x.length)) (a : ℕ), a < N →
+      σ ((ofNTM ntm c₁ c₂ N e).varIdx x.length t.val 0 0 0 a) = decide (a = (trIdx t).val))
+    (hblk1 : ∀ idx < (ofNTM ntm c₁ c₂ N e).blk1Size x.length,
+      ((ofNTM ntm c₁ c₂ N e).blk1Cl x.length idx).eval σ = true) :
+    let tbl := ofNTM ntm c₁ c₂ N e
     let n := x.length
     let m := tbl.m n
     ∃ inPos : Fin (2 ^ m) → Fin (n + 2),
@@ -2688,7 +2683,7 @@ private theorem blk1_sound (σ : ℕ → Bool)
         inPos ⟨t + 1, ht⟩ =
           moveInputPos (inPos ⟨t, Nat.lt_of_succ_lt ht⟩)
             (e.symm (trIdx ⟨t, Nat.lt_of_succ_lt ht⟩)).action.inputTape := by
-  let tbl := ofNTM ntm c₁ c₂ N hN e
+  let tbl := ofNTM ntm c₁ c₂ N e
   let n := x.length
   let m := tbl.m n
   have hN_eq : tbl.numTr = N := rfl
@@ -2708,7 +2703,7 @@ private theorem blk1_sound (σ : ℕ → Bool)
     rw [hN_eq, hm_eq, Nat.mul_add_div_of_lt _ (by omega), mod_mul_add (by omega),
       ite_eq_left t.isLt, ite_eq_left (by omega), Nat.mul_add_div_of_lt _ hd, mod_mul_add hd] at hcl
     exact (eq_of_binCl_tr_eval hcl (htr t _ ha)).trans
-      (by simpa only [Fin.eta] using ofNTM_inDirOk_getD ntm c₁ c₂ N hN e ha hd)
+      (by simpa only [Fin.eta] using ofNTM_inDirOk_getD ntm c₁ c₂ N e ha hd)
   have hinSym (t : Fin (2 ^ m)) :
       σ (tbl.varIdx n t.val 4 0 0 3) = (optBoolBits (e.symm (trIdx t)).inSym).1 ∧
       σ (tbl.varIdx n t.val 4 0 0 4) = (optBoolBits (e.symm (trIdx t)).inSym).2 := by
@@ -2727,7 +2722,7 @@ private theorem blk1_sound (σ : ℕ → Bool)
       (eq_of_binCl_tr_eval h1 (htr t _ ha)).trans
         (by simpa only [tbl, ofNTM, Fin.eta] using
           getD_ofFn_lt (fun a => (optBoolBits (e.symm a).inSym).2) ha)⟩
-  let inPosNat (t : ℕ) : ℕ := bitsNat (m + 1) fun b => σ (tbl.varIdx n t 3 0 0 b)
+  let inPosNat (t : ℕ) : ℕ := Nat.ofBits fun b : Fin (m + 1) => σ (tbl.varIdx n t 3 0 0 b)
   have hbit_spec (t : Fin (2 ^ m)) (b : ℕ) (hb : b < m + 1) :=
     (blk1BitCl_eval_iff tbl n t.val b hb σ).1 fun c hc => by
       have h := hstep_cl t (5 * N + 24 + (b * 28 + c)) (by omega)
@@ -2737,10 +2732,9 @@ private theorem blk1_sound (σ : ℕ → Bool)
       extract_branch h
       rwa [Nat.add_sub_cancel_left, Nat.mul_add_div_of_lt _ hc, mod_mul_add hc] at h
   have hinit0 : inPosNat 0 = 1 :=
-    (bitsNat_congr fun b hb => by
+    ofBits_eq_of_testBit (Nat.one_lt_two_pow (Nat.succ_ne_zero m)) fun ⟨b, hb⟩ => by
       rw [(hbit_spec ⟨0, Nat.two_pow_pos m⟩ b hb).1 rfl]
-      cases b <;> simp [Nat.testBit_succ]).trans
-      (bitsNat_testBit (Nat.one_lt_two_pow (Nat.succ_ne_zero m)))
+      cases b <;> simp [Nat.testBit_succ]
   have hstep_nat (t : ℕ) (ht : t + 1 < 2 ^ m) :
       let d := signCode (e.symm (trIdx ⟨t, Nat.lt_of_succ_lt ht⟩)).action.inputTape
       inPosNat (t + 1) =
@@ -2763,7 +2757,7 @@ private theorem blk1_sound (σ : ℕ → Bool)
     have hinM : σ (tbl.varIdx n t 5 0 1 (tbl.m n + 1)) = decide (inPosNat t = n + 1) :=
       (prefixAndEq_val_eq (m + 1) (fun b => σ (tbl.varIdx n t 3 0 0 b)) (n + 1).testBit
         (fun b => σ (v5 1 b)) hm0 fun b hb => (hbit_spec tF b hb).2.2.1).trans
-        (congrArg (fun k => decide (inPosNat t = k)) (bitsNat_testBit (by omega)))
+        (congrArg (fun k => decide (inPosNat t = k)) (ofBits_eq_of_testBit (by omega) fun _ => rfl))
     have hdir' (c : ℕ) (hc : c < 3) : σ (tbl.varIdx n t 4 0 0 c) = decide (d = c) := hdir tF c hc
     simp only [hst1, hd0Z, hd2M, hdir' 0 (by omega), hdir' 1 (by omega),
       hdir' 2 (by omega), hinZ, hinM] at hstF hincF hdecF
@@ -2774,8 +2768,7 @@ private theorem blk1_sound (σ : ℕ → Bool)
     have hd_lt : d < 3 := signCode_lt _
     split_ifs with hd0 h0 hd1 hm'
     · exact (hstay (hstF.trans (by simp [hd0, h0]))).trans h0
-    · have hdec_eq : inPosNat (t + 1) + 1 = inPosNat t := hdec (hdecF.trans (by simp [hd0, h0]))
-      omega
+    · exact Nat.eq_sub_of_add_eq (hdec (hdecF.trans (by simp [hd0, h0])))
     · exact hstay (hstF.trans (by simp [hd1]))
     · exact (hstay (hstF.trans (by simp [show d = 2 by omega, hm']))).trans hm'
     · exact hinc (hincF.trans (by simp [show d = 2 by omega, hm']))
@@ -2785,29 +2778,31 @@ private theorem blk1_sound (σ : ℕ → Bool)
       rw [show inPosNat (t + 1) = _ from hstep_nat t ht]
       split_ifs <;> omega) t
   refine ⟨fun t => ⟨inPosNat t.val, hinPos_lt t.val t.isLt⟩,
-    fun t b hb => (testBit_bitsNat (fun b => σ (tbl.varIdx n t.val 3 0 0 b)) hb).symm,
+    fun t b hb => (Nat.testBit_ofBits_lt
+      (fun b : Fin (m + 1) => σ (tbl.varIdx n t.val 3 0 0 b)) b hb).symm,
     hinSym, Fin.ext hinit0, fun t ht => Fin.ext ((hstep_nat t ht).trans
       (moveInputPos_val_cases ⟨inPosNat t, hinPos_lt t (Nat.lt_of_succ_lt ht)⟩ _).symm)⟩
 
 /-- Soundness of Sub-block 2 (`blk2Cl`): extracts `workPos` and proves `init_workPos` &
 `step_workPos`. -/
 private theorem blk2_sound (σ : ℕ → Bool)
-    (trIdx : Fin (2 ^ (ofNTM ntm c₁ c₂ N hN e).m x.length) → Fin N)
-    (htr : ∀ (t : Fin (2 ^ (ofNTM ntm c₁ c₂ N hN e).m x.length)) (a : ℕ), a < N →
-      σ ((ofNTM ntm c₁ c₂ N hN e).varIdx x.length t.val 0 0 0 a) = decide (a = (trIdx t).val))
-    (hblk2 : ∀ idx < (ofNTM ntm c₁ c₂ N hN e).blk2Size x.length,
-      ((ofNTM ntm c₁ c₂ N hN e).blk2Cl x.length idx).eval σ = true) :
-    let tbl := ofNTM ntm c₁ c₂ N hN e
+    (trIdx : Fin (2 ^ (ofNTM ntm c₁ c₂ N e).m x.length) → Fin N)
+    (htr : ∀ (t : Fin (2 ^ (ofNTM ntm c₁ c₂ N e).m x.length)) (a : ℕ), a < N →
+      σ ((ofNTM ntm c₁ c₂ N e).varIdx x.length t.val 0 0 0 a) = decide (a = (trIdx t).val))
+    (hblk2 : ∀ idx < (ofNTM ntm c₁ c₂ N e).blk2Size x.length,
+      ((ofNTM ntm c₁ c₂ N e).blk2Cl x.length idx).eval σ = true) :
+    let tbl := ofNTM ntm c₁ c₂ N e
     let n := x.length
     let m := tbl.m n
     let workPos : Fin k → Fin (2 ^ m) → Fin (2 ^ (m + 1)) :=
-      fun j t => ⟨bitsNat (m + 1) fun b => σ (tbl.varIdx n t.val 6 j.val 0 b), bitsNat_lt _ _⟩
+      fun j t => ⟨Nat.ofBits fun b : Fin (m + 1) => σ (tbl.varIdx n t.val 6 j.val 0 b),
+        Nat.ofBits_lt_two_pow _⟩
     (∀ j : Fin k, (workPos j ⟨0, Nat.two_pow_pos m⟩).val = 2 ^ m) ∧
     ∀ (j : Fin k) (t : ℕ) (ht : t + 1 < 2 ^ m),
       ((workPos j ⟨t + 1, ht⟩).val : ℤ) =
         ((workPos j ⟨t, Nat.lt_of_succ_lt ht⟩).val : ℤ) +
           ((e.symm (trIdx ⟨t, Nat.lt_of_succ_lt ht⟩)).action.workTapes j).2 := by
-  let tbl := ofNTM ntm c₁ c₂ N hN e
+  let tbl := ofNTM ntm c₁ c₂ N e
   let n := x.length
   let m := tbl.m n
   have hN_eq : tbl.numTr = N := rfl
@@ -2815,7 +2810,8 @@ private theorem blk2_sound (σ : ℕ → Bool)
   have hm_eq : tbl.m n = m := rfl
   have hper : tbl.blk2PerStep n = 3 * N + 22 * (m + 1) + 4 := rfl
   let workPos : Fin k → Fin (2 ^ m) → Fin (2 ^ (m + 1)) :=
-    fun j t => ⟨bitsNat (m + 1) fun b => σ (tbl.varIdx n t.val 6 j.val 0 b), bitsNat_lt _ _⟩
+    fun j t => ⟨Nat.ofBits fun b : Fin (m + 1) => σ (tbl.varIdx n t.val 6 j.val 0 b),
+      Nat.ofBits_lt_two_pow _⟩
   have hstep_cl : ∀ (j : Fin k) (t : Fin (2 ^ m)) (r : ℕ) (_ : r < tbl.blk2PerStep n),
       (tbl.blk2Cl n ((j.val * 2 ^ m + t.val) * tbl.blk2PerStep n + r)).eval σ = true :=
     fun j t r hr => hblk2 _ (mul_add_lt_mul (mul_add_lt_mul j.isLt t.isLt) hr)
@@ -2831,7 +2827,7 @@ private theorem blk2_sound (σ : ℕ → Bool)
     rw [hN_eq, hk_eq, hm_eq, Nat.mul_add_div_of_lt _ hrb, mod_mul_add hrb,
       Nat.mul_add_div_of_lt _ t.isLt, mod_mul_add t.isLt, ite_eq_left (hjt_cond j t),
       ite_eq_left (by omega), Nat.mul_add_div_of_lt _ hd, mod_mul_add hd] at hcl
-    have hg := ofNTM_wkDirOk_getD ntm c₁ c₂ N hN e j.isLt ha hd
+    have hg := ofNTM_wkDirOk_getD ntm c₁ c₂ N e j.isLt ha hd
     rw [Fin.eta] at hg
     exact (eq_of_binCl_tr_eval hcl (htr t _ ha)).trans hg
   have hbit_cl (j : Fin k) (t : Fin (2 ^ m)) (b : ℕ) (hb : b < m + 1) (c : ℕ) (hc : c < 22) :
@@ -2846,13 +2842,10 @@ private theorem blk2_sound (σ : ℕ → Bool)
     exact h
   constructor
   · intro j
-    have hpow1 : 2 ^ (m + 1) = 2 ^ m * 2 := pow_succ 2 m
-    refine (bitsNat_congr fun b hb => ?_).trans
-      (bitsNat_testBit (by change 2 ^ m < 2 ^ (m + 1); have := Nat.two_pow_pos m; omega))
-    have hbm : b < m + 1 := hb
-    have hcl := hbit_cl j ⟨0, Nat.two_pow_pos m⟩ b hbm 0 (by omega)
-    dsimp only [blk2BitCl] at hcl
-    simp only [hm_eq, hbm, beq_self_eq_true, ↓reduceIte, unitCl_eval_iff] at hcl
+    refine ofBits_eq_of_testBit (k := m + 1)
+      (Nat.pow_lt_pow_right (by omega) (Nat.lt_succ_self m)) fun ⟨b, hb⟩ => ?_
+    have hcl := hbit_cl j ⟨0, Nat.two_pow_pos m⟩ b hb 0 (by omega)
+    simp only [blk2BitCl, hm_eq, hb, beq_self_eq_true, ↓reduceIte, unitCl_eval_iff] at hcl
     rw [hcl, Nat.testBit_two_pow]
     exact Bool.eq_iff_iff.2 (beq_iff_eq.trans (eq_comm.trans (Iff.of_eq decide_eq_true_eq).symm))
   · intro j t ht
@@ -2905,12 +2898,12 @@ private theorem blk2_sound (σ : ℕ → Bool)
 /-- Soundness of Sub-block 3 (`blk3Cl`): proves `layer0` and layer-0 `optBoolBits` validity on
 all `k` work tapes. -/
 private theorem blk3_sound (σ : ℕ → Bool)
-    (trIdx : Fin (2 ^ (ofNTM ntm c₁ c₂ N hN e).m x.length) → Fin N)
-    (htr : ∀ (t : Fin (2 ^ (ofNTM ntm c₁ c₂ N hN e).m x.length)) (a : ℕ), a < N →
-      σ ((ofNTM ntm c₁ c₂ N hN e).varIdx x.length t.val 0 0 0 a) = decide (a = (trIdx t).val))
-    (hblk3 : ∀ idx < (ofNTM ntm c₁ c₂ N hN e).blk3Size x.length,
-      ((ofNTM ntm c₁ c₂ N hN e).blk3Cl x.length idx).eval σ = true) :
-    let tbl := ofNTM ntm c₁ c₂ N hN e
+    (trIdx : Fin (2 ^ (ofNTM ntm c₁ c₂ N e).m x.length) → Fin N)
+    (htr : ∀ (t : Fin (2 ^ (ofNTM ntm c₁ c₂ N e).m x.length)) (a : ℕ), a < N →
+      σ ((ofNTM ntm c₁ c₂ N e).varIdx x.length t.val 0 0 0 a) = decide (a = (trIdx t).val))
+    (hblk3 : ∀ idx < (ofNTM ntm c₁ c₂ N e).blk3Size x.length,
+      ((ofNTM ntm c₁ c₂ N e).blk3Cl x.length idx).eval σ = true) :
+    let tbl := ofNTM ntm c₁ c₂ N e
     let n := x.length
     let m := tbl.m n
     ∀ (j : Fin k) (t : Fin (2 ^ m)),
@@ -2919,9 +2912,10 @@ private theorem blk3_sound (σ : ℕ → Bool)
       (σ (tbl.varIdx n t.val 8 j.val 0 (2 * m + 4)) = true →
         σ (tbl.varIdx n t.val 8 j.val 0 (2 * m + 3)) = true) ∧
       tbl.decodeTapeRec n j.val m 0 t.val σ =
-        ⟨⟨bitsNat (m + 1) fun b => σ (tbl.varIdx n t.val 6 j.val 0 b), bitsNat_lt _ _⟩,
+        ⟨⟨Nat.ofBits fun b : Fin (m + 1) => σ (tbl.varIdx n t.val 6 j.val 0 b),
+          Nat.ofBits_lt_two_pow _⟩,
          t, (e.symm (trIdx t)).workSyms j, (e.symm (trIdx t)).writtenSym j⟩ := by
-  let tbl := ofNTM ntm c₁ c₂ N hN e
+  let tbl := ofNTM ntm c₁ c₂ N e
   let n := x.length
   have hN_eq : tbl.numTr = N := rfl
   have hk_eq : tbl.k = k := rfl
@@ -2955,27 +2949,27 @@ private theorem blk3_sound (σ : ℕ → Bool)
   have hr0 : σ (tbl.varIdx n t.val 8 j.val 0 (2 * tbl.m n + 1)) =
       (optBoolBits ((e.symm (trIdx t)).workSyms j)).1 :=
     (hsym_cl 0 (by omega)).trans (by
-      simpa only [↓reduceIte, Fin.eta] using ofNTM_wkRead0_getD ntm c₁ c₂ N hN e j.isLt ha)
+      simpa only [↓reduceIte, Fin.eta] using ofNTM_wkRead0_getD ntm c₁ c₂ N e j.isLt ha)
   have hr1 : σ (tbl.varIdx n t.val 8 j.val 0 (2 * tbl.m n + 2)) =
       (optBoolBits ((e.symm (trIdx t)).workSyms j)).2 :=
     (hsym_cl 1 (by omega)).trans (by
       simpa only [Nat.reduceEqDiff, ↓reduceIte, Fin.eta] using
-        ofNTM_wkRead1_getD ntm c₁ c₂ N hN e j.isLt ha)
+        ofNTM_wkRead1_getD ntm c₁ c₂ N e j.isLt ha)
   have hw0 : σ (tbl.varIdx n t.val 8 j.val 0 (2 * tbl.m n + 3)) =
       (optBoolBits ((e.symm (trIdx t)).writtenSym j)).1 :=
     (hsym_cl 2 (by omega)).trans (by
       simpa only [Nat.reduceEqDiff, ↓reduceIte, Fin.eta] using
-        ofNTM_wkWrite0_getD ntm c₁ c₂ N hN e j.isLt ha)
+        ofNTM_wkWrite0_getD ntm c₁ c₂ N e j.isLt ha)
   have hw1 : σ (tbl.varIdx n t.val 8 j.val 0 (2 * tbl.m n + 4)) =
       (optBoolBits ((e.symm (trIdx t)).writtenSym j)).2 :=
     (hsym_cl 3 (by omega)).trans (by
       simpa only [Nat.reduceEqDiff, ↓reduceIte, Fin.eta] using
-        ofNTM_wkWrite1_getD ntm c₁ c₂ N hN e j.isLt ha)
+        ofNTM_wkWrite1_getD ntm c₁ c₂ N e j.isLt ha)
   refine ⟨fun h => by rw [hr0]; exact optBoolBits_valid _ (hr1 ▸ h),
     fun h => by rw [hw0]; exact optBoolBits_valid _ (hw1 ▸ h), ?_⟩
   ext
   · dsimp only [decodeTapeRec]
-    refine bitsNat_congr fun b hb => (tbl.eqCl_eval_iff n σ _ _).1 fun o ho => ?_
+    refine congrArg Nat.ofBits (funext fun ⟨b, hb⟩ => (tbl.eqCl_eval_iff n σ _ _).1 fun o ho => ?_)
     have hbm : b < tbl.m n + 1 := hb
     have hrb : b * 3 + (1 + o) < tbl.blk3PerStep n := by
       dsimp only [blk3PerStep]
@@ -2990,7 +2984,8 @@ private theorem blk3_sound (σ : ℕ → Bool)
       Nat.add_sub_cancel_left] at hcl
     exact hcl
   · dsimp only [decodeTapeRec]
-    refine (bitsNat_congr fun b hb => ?_).trans (bitsNat_testBit t.isLt)
+    refine (congrArg Nat.ofBits (funext fun ⟨b, hb⟩ => ?_)).trans
+      ((Nat.ofBits_testBit _ _).trans (Nat.mod_eq_of_lt t.isLt))
     have hbm : b < tbl.m n := hb
     have hrb : b * 3 + 0 < tbl.blk3PerStep n := by
       dsimp only [blk3PerStep]
@@ -3010,24 +3005,24 @@ private theorem blk3_sound (σ : ℕ → Bool)
 /-- Soundness of Sub-block 4 (`blk4Cl`) + input unit clauses: proves `layer0_init`,
 `layer0_read`, and layer-0 `optBoolBits` validity on the input sorting network. -/
 private theorem blk4_sound (σ : ℕ → Bool)
-    (trIdx : Fin (2 ^ (ofNTM ntm c₁ c₂ N hN e).m x.length) → Fin N)
-    (inPos : Fin (2 ^ (ofNTM ntm c₁ c₂ N hN e).m x.length) → Fin (x.length + 2))
-    (hinPos_bit : ∀ (t : Fin (2 ^ (ofNTM ntm c₁ c₂ N hN e).m x.length)) (b : ℕ),
-      b < (ofNTM ntm c₁ c₂ N hN e).m x.length + 1 →
-      σ ((ofNTM ntm c₁ c₂ N hN e).varIdx x.length t.val 3 0 0 b) = (inPos t).val.testBit b)
-    (hinSym : ∀ t : Fin (2 ^ (ofNTM ntm c₁ c₂ N hN e).m x.length),
-      σ ((ofNTM ntm c₁ c₂ N hN e).varIdx x.length t.val 4 0 0 3) =
+    (trIdx : Fin (2 ^ (ofNTM ntm c₁ c₂ N e).m x.length) → Fin N)
+    (inPos : Fin (2 ^ (ofNTM ntm c₁ c₂ N e).m x.length) → Fin (x.length + 2))
+    (hinPos_bit : ∀ (t : Fin (2 ^ (ofNTM ntm c₁ c₂ N e).m x.length)) (b : ℕ),
+      b < (ofNTM ntm c₁ c₂ N e).m x.length + 1 →
+      σ ((ofNTM ntm c₁ c₂ N e).varIdx x.length t.val 3 0 0 b) = (inPos t).val.testBit b)
+    (hinSym : ∀ t : Fin (2 ^ (ofNTM ntm c₁ c₂ N e).m x.length),
+      σ ((ofNTM ntm c₁ c₂ N e).varIdx x.length t.val 4 0 0 3) =
         (optBoolBits (e.symm (trIdx t)).inSym).1 ∧
-      σ ((ofNTM ntm c₁ c₂ N hN e).varIdx x.length t.val 4 0 0 4) =
+      σ ((ofNTM ntm c₁ c₂ N e).varIdx x.length t.val 4 0 0 4) =
         (optBoolBits (e.symm (trIdx t)).inSym).2)
-    (hblk4 : ∀ idx < (ofNTM ntm c₁ c₂ N hN e).blk4Size x.length,
-      ((ofNTM ntm c₁ c₂ N hN e).blk4Cl x.length idx).eval σ = true)
+    (hblk4 : ∀ idx < (ofNTM ntm c₁ c₂ N e).blk4Size x.length,
+      ((ofNTM ntm c₁ c₂ N e).blk4Cl x.length idx).eval σ = true)
     (hinp : ∀ p (_ : p < x.length),
-      σ ((ofNTM ntm c₁ c₂ N hN e).varIdx x.length p 8 k 0
-          (2 * ((ofNTM ntm c₁ c₂ N hN e).m x.length + 1) + 3)) = true ∧
-      σ ((ofNTM ntm c₁ c₂ N hN e).varIdx x.length p 8 k 0
-          (2 * ((ofNTM ntm c₁ c₂ N hN e).m x.length + 1) + 4)) = x[p]) :
-    let tbl := ofNTM ntm c₁ c₂ N hN e
+      σ ((ofNTM ntm c₁ c₂ N e).varIdx x.length p 8 k 0
+          (2 * ((ofNTM ntm c₁ c₂ N e).m x.length + 1) + 3)) = true ∧
+      σ ((ofNTM ntm c₁ c₂ N e).varIdx x.length p 8 k 0
+          (2 * ((ofNTM ntm c₁ c₂ N e).m x.length + 1) + 4)) = x[p]) :
+    let tbl := ofNTM ntm c₁ c₂ N e
     let n := x.length
     let m := tbl.m n
     (∀ i < 2 ^ (m + 1),
@@ -3051,7 +3046,7 @@ private theorem blk4_sound (σ : ℕ → Bool)
             rw [pow_succ, pow_succ]; omega⟩,
          ⟨t.val + 1, by rw [pow_succ]; have := t.isLt; omega⟩,
          (e.symm (trIdx t)).inSym, (e.symm (trIdx t)).inSym⟩) := by
-  let tbl := ofNTM ntm c₁ c₂ N hN e
+  let tbl := ofNTM ntm c₁ c₂ N e
   let n := x.length
   let m := tbl.m n
   have hk_eq : tbl.k = k := rfl
@@ -3103,17 +3098,15 @@ private theorem blk4_sound (σ : ℕ → Bool)
   · intro (p : Fin (2 ^ m))
     have hp := p.isLt
     obtain ⟨hr0, hr1, hge, -⟩ := hsym p
-    have htime0 : bitsNat (m + 1) (fun b => σ (tbl.varIdx n p.val 8 k 0 b)) = 0 :=
-      (bitsNat_congr fun b hb => by
-        have h := hbc p b 0 (by omega) (by omega)
-        simp only [blk4BitCl, hk_eq, hm_eq, beq_self_eq_true, hb, ↓reduceIte, unitCl_eval_iff] at h
-        rw [h, Nat.zero_testBit]).trans (bitsNat_testBit (Nat.two_pow_pos (m + 1)))
-    have hpos_val : bitsNat (m + 2) (fun b => σ (tbl.varIdx n p.val 8 k 0 (m + 1 + b))) =
+    have htime0 : Nat.ofBits (fun b : Fin (m + 1) => σ (tbl.varIdx n p.val 8 k 0 b)) = 0 :=
+      ofBits_eq_of_testBit (Nat.two_pow_pos (m + 1)) fun ⟨b, hb⟩ => by
+        simpa only [blk4BitCl, hk_eq, hm_eq, beq_self_eq_true, hb, ↓reduceIte, unitCl_eval_iff,
+          Nat.zero_testBit] using hbc p b 0 (by omega) (by omega)
+    have hpos_val : Nat.ofBits (fun b : Fin (m + 2) => σ (tbl.varIdx n p.val 8 k 0 (m + 1 + b))) =
         if p.val < n then p.val + 1 else 2 ^ (m + 1) + p.val :=
-      (bitsNat_congr fun b hb => by
+      ofBits_eq_of_testBit (by split_ifs <;> omega) fun ⟨b, hb⟩ => by
         simpa only [blk4BitCl, hk_eq, hm_eq, Nat.reduceBEq, Bool.false_eq_true, beq_self_eq_true,
-          ↓reduceIte, unitCl_eval_iff] using hbc p b 1 hb (by omega)).trans
-        (bitsNat_testBit (by split_ifs <;> omega))
+          ↓reduceIte, unitCl_eval_iff] using hbc p b 1 hb (by omega)
     split_ifs with hpn
     · exact TapeRec.ext (Fin.ext (hpos_val.trans (ite_eq_left hpn))) (Fin.ext htime0)
         (congrArg₂ decodeOptBoolBits hr0 hr1)
@@ -3130,44 +3123,42 @@ private theorem blk4_sound (σ : ℕ → Bool)
       ((congrArg₂ decodeOptBoolBits (hw0.trans (hinSym t).1) (hw1.trans (hinSym t).2)).trans
         (decodeOptBoolBits_optBoolBits _))
     · have h1 : (inPos t).val < n + 2 := (inPos t).isLt
-      refine (bitsNat_congr fun b (hb : b < m + 2) => ?_).trans
-        (bitsNat_testBit (by omega : (inPos t).val < 2 ^ (m + 2)))
+      refine ofBits_eq_of_testBit (k := m + 2) (v := (inPos t).val) (by omega) fun ⟨b, hb⟩ => ?_
       by_cases hbl : b < m + 1
       · rw [← hinPos_bit t b hbl]
         exact (tbl.eqCl_eval_iff n σ _ _).1 fun o ho => by
           have h := hbc t b (3 + o) hb (by omega)
           simp only [blk4BitCl, hk_eq, hm_eq, beq_iff_eq, hbl, ↓reduceIte] at h
           extract_branch h
-      · have hbe : b = m + 1 := by omega
-        subst hbe
+      · obtain rfl : b = m + 1 := by omega
         have h := hbc t (m + 1) 2 (by omega) (by omega)
         simp only [blk4BitCl, hk_eq, hm_eq, Nat.reduceBEq, Bool.false_eq_true, beq_self_eq_true,
           lt_irrefl, ↓reduceIte, unitCl_eval_iff] at h
         exact h.trans (Nat.testBit_lt_two_pow (show (inPos t).val < 2 ^ (m + 1) by omega)).symm
-    · exact (bitsNat_congr fun b (hb : b < m + 1) => by
-        simpa only [blk4BitCl, hk_eq, hm_eq, Nat.reduceBEq, Bool.false_eq_true, beq_self_eq_true,
-          hb, ↓reduceIte, unitCl_eval_iff] using hbc t b 2 (by omega) (by omega)).trans
-        (bitsNat_testBit (lt_of_lt_of_le (Nat.add_lt_add_right t.isLt 1) (by omega)))
+    · exact ofBits_eq_of_testBit (k := m + 1)
+        (lt_of_lt_of_le (Nat.add_lt_add_right t.isLt 1) (by omega)) fun ⟨b, hb⟩ => by
+          simpa only [blk4BitCl, hk_eq, hm_eq, Nat.reduceBEq, Bool.false_eq_true, beq_self_eq_true,
+            hb, ↓reduceIte, unitCl_eval_iff] using hbc t b 2 (by omega) (by omega)
 
 /-- Soundness: any satisfying assignment of `(ofNTM ...).formula x` yields a valid
 `BitonicTraceWitness`. -/
 private theorem witness_of_satisfiable
-    (hsat : ((ofNTM ntm c₁ c₂ N hN e).formula x).Satisfiable) :
-    ∃ w : BitonicTraceWitness ntm x ((ofNTM ntm c₁ c₂ N hN e).m x.length),
-      w.Valid ((ofNTM ntm c₁ c₂ N hN e).one_le_m x.length) := by
-  let tbl := ofNTM ntm c₁ c₂ N hN e
+    (hsat : ((ofNTM ntm c₁ c₂ N e).formula x).Satisfiable) :
+    ∃ w : BitonicTraceWitness ntm x ((ofNTM ntm c₁ c₂ N e).m x.length),
+      w.Valid ((ofNTM ntm c₁ c₂ N e).one_le_m x.length) := by
+  let tbl := ofNTM ntm c₁ c₂ N e
   let n := x.length
   let m := tbl.m n
   obtain ⟨σ, hσ⟩ := hsat
   obtain ⟨h0, h1, h2, h3, h4, h5a, h5b, h6a, h6b⟩ := eval_indep_blocks tbl x σ hσ
   obtain ⟨trIdx, outV, htr, _, hinit_s, hacc_s, hstep_s, hinit_o, hacc_o, hstep_o⟩ :=
-    blk0_sound ntm c₁ c₂ N hN e x σ h0
+    blk0_sound ntm c₁ c₂ N e x σ h0
   obtain ⟨inPos, hinPos_bit, hinSym, hinit_ip, hstep_ip⟩ :=
-    blk1_sound ntm c₁ c₂ N hN e x σ trIdx htr h1
-  obtain ⟨hinit_wp, hstep_wp⟩ := blk2_sound ntm c₁ c₂ N hN e x σ trIdx htr h2
-  have hblk3 := blk3_sound ntm c₁ c₂ N hN e x σ trIdx htr h3
+    blk1_sound ntm c₁ c₂ N e x σ trIdx htr h1
+  obtain ⟨hinit_wp, hstep_wp⟩ := blk2_sound ntm c₁ c₂ N e x σ trIdx htr h2
+  have hblk3 := blk3_sound ntm c₁ c₂ N e x σ trIdx htr h3
   obtain ⟨hin_val0, hin_init0, hin_read0⟩ :=
-    blk4_sound ntm c₁ c₂ N hN e x σ trIdx inPos hinPos_bit hinSym h4
+    blk4_sound ntm c₁ c₂ N e x σ trIdx inPos hinPos_bit hinSym h4
       (fun _ hp => eval_input_of_formula tbl x σ hσ hp)
   let inLayer : Fin (numBitonicLayers (m + 1) + 1) → Fin (2 ^ (m + 1)) → TapeRec (m + 1) :=
     fun ℓ i => tbl.decodeTapeRec n k (m + 1) ℓ.val i.val σ
@@ -3195,7 +3186,8 @@ private theorem witness_of_satisfiable
             outV := outV
             inPos := inPos
             workPos := fun j t =>
-              ⟨bitsNat (m + 1) fun b => σ (tbl.varIdx n t.val 6 j.val 0 b), bitsNat_lt _ _⟩
+              ⟨Nat.ofBits fun b : Fin (m + 1) => σ (tbl.varIdx n t.val 6 j.val 0 b),
+                Nat.ofBits_lt_two_pow _⟩
             sortLayer := fun j ℓ i => tbl.decodeTapeRec n j.val m ℓ.val i.val σ }, ?_⟩
   exact
     { init_state := hinit_s
@@ -3226,21 +3218,21 @@ end Soundness
 /-- Exact equisatisfiability between `2 ^ m - 1`-step acceptance of `ntm` on `x` and
 satisfiability of `(LinTable.ofNTM ...).formula x`. -/
 theorem acceptsAtTime_iff_formula_satisfiable {k : ℕ} {State : Type*} [DecidableEq State]
-    (ntm : MultiTapeNTM k Bool State) (c₁ c₂ N : ℕ) (hN : 1 ≤ N)
+    (ntm : MultiTapeNTM k Bool State) (c₁ c₂ N : ℕ)
     (e : ValidTrans ntm ≃ Fin N) (x : List Bool) :
     (∃ p : ntm.ComputationPath x,
-      p.time = 2 ^ ((ofNTM ntm c₁ c₂ N hN e).m x.length) - 1 ∧
+      p.time = 2 ^ ((ofNTM ntm c₁ c₂ N e).m x.length) - 1 ∧
       p.last.Halted ∧ p.last.output = [true]) ↔
-    ((ofNTM ntm c₁ c₂ N hN e).formula x).Satisfiable := by
-  let tbl := ofNTM ntm c₁ c₂ N hN e
+    ((ofNTM ntm c₁ c₂ N e).formula x).Satisfiable := by
+  let tbl := ofNTM ntm c₁ c₂ N e
   rw [acceptsAtTime_iff_exists_bitonicTraceWitness ntm x (tbl.one_le_m x.length)]
   constructor
   · rintro ⟨w, hv⟩
     obtain ⟨inLayer, hin⟩ :=
       (inRead_iff_exists_inputSortValid x (tbl.n_add_two_le_two_pow_m x.length) w.inPos
         (fun t => (w.trans t).inSym)).1 hv.in_read
-    exact satisfiable_of_witness ntm c₁ c₂ N hN e x w inLayer hv hin
-  · exact witness_of_satisfiable ntm c₁ c₂ N hN e x
+    exact satisfiable_of_witness ntm c₁ c₂ N e x w inLayer hv hin
+  · exact witness_of_satisfiable ntm c₁ c₂ N e x
 
 /-- Every clause of `tbl.formula x` has exact length `3`, so membership in `ThreeSAT` and `SAT`
 coincide on `tbl.formula x`. -/
@@ -3258,16 +3250,14 @@ theorem exists_linTable_of_mem_NTIME_id {A : Set (List Bool)} (hA : A ∈ NTIME 
   rcases hA with ⟨c₁, c₂, k, State, hfin, ntm, hdec⟩
   have : Finite State := hfin
   have : Finite (ValidTrans ntm) := finite_validTrans ntm
-  have : Nonempty (ValidTrans ntm) := nonempty_validTrans ntm
   let e : ValidTrans ntm ≃ Fin (Nat.card (ValidTrans ntm)) := Finite.equivFin (ValidTrans ntm)
-  have hN : 1 ≤ Nat.card (ValidTrans ntm) := Nat.one_le_iff_ne_zero.mpr Nat.card_pos.ne'
-  refine ⟨LinTable.ofNTM ntm c₁ c₂ (Nat.card (ValidTrans ntm)) hN e, fun x => ?_⟩
+  refine ⟨LinTable.ofNTM ntm c₁ c₂ (Nat.card (ValidTrans ntm)) e, fun x => ?_⟩
   obtain ⟨hrun, hiff⟩ := hdec x
   simp only [encBits_apply] at hrun hiff
-  have hrun_m : ntm.RunsInTime x (2 ^ ((LinTable.ofNTM ntm c₁ c₂ _ hN e).m x.length) - 1) :=
-    hrun.mono ((LinTable.ofNTM ntm c₁ c₂ _ hN e).time_le_two_pow_m_sub_one x.length)
-  rw [hiff, (LinTable.ofNTM ntm c₁ c₂ _ hN e).formula_mem_ThreeSAT_iff_mem_SAT x, mem_SAT,
-    ← LinTable.acceptsAtTime_iff_formula_satisfiable ntm c₁ c₂ _ hN e x,
+  have hrun_m : ntm.RunsInTime x (2 ^ ((LinTable.ofNTM ntm c₁ c₂ _ e).m x.length) - 1) :=
+    hrun.mono ((LinTable.ofNTM ntm c₁ c₂ _ e).time_le_two_pow_m_sub_one x.length)
+  rw [hiff, (LinTable.ofNTM ntm c₁ c₂ _ e).formula_mem_ThreeSAT_iff_mem_SAT x, mem_SAT,
+    ← LinTable.acceptsAtTime_iff_formula_satisfiable ntm c₁ c₂ _ e x,
     MultiTapeNTM.accepts_iff_exists_time_eq hrun_m]
   constructor
   · rintro ⟨p, ht, hout⟩

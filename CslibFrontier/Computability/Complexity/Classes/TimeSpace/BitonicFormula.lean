@@ -942,16 +942,11 @@ theorem isBand_inputClauseAt (n p : ℕ) (b : Bool) (sub : ℕ) :
   exact isBand_ite' (isBand_unitCl (tbl.vBand n p 8 tbl.k 0 _))
     (isBand_unitCl (tbl.vBand n p 8 tbl.k 0 _))
 
-/-- Exact constant-width encoding length for any list of band-bounded 3-literal clauses. -/
-theorem length_encCNF_of_isBand {B : ℕ} {φ : CNF ℕ} (h : ∀ cl ∈ φ, IsBandClause B cl) :
-    (encCNF φ).length = φ.length * clauseBitWidth B := by
-  induction φ with
-  | nil => simp [encCNF]
-  | cons cl tl ih =>
-    have hcl := (h cl List.mem_cons_self).length_frameClause
-    have htl := ih fun c hc => h c (List.mem_cons_of_mem _ hc)
-    change (frameClause cl ++ encCNF tl).length = (tl.length + 1) * clauseBitWidth B
-    rw [List.length_append, hcl, htl, Nat.succ_mul, Nat.add_comm]
+private theorem IsBandClause.length_encClause {B : ℕ} {cl : Clause ℕ} (h : IsBandClause B cl) :
+    (encList (encProd encNat encBool) cl).length = 12 * B + 27 := by
+  have hf := h.length_frameClause
+  rw [frameClause, length_delimit, clauseBitWidth] at hf
+  exact Nat.eq_of_mul_eq_mul_left (by decide : 0 < 2) (Nat.add_right_cancel (hf.trans (by ring)))
 
 /-- Every clause in `tbl.formula x` is a 3-literal band clause in `[2 ^ B(n), 2 ^ (B(n) + 1) - 1]`,
 where `n = x.length`. -/
@@ -972,43 +967,12 @@ theorem length_encCNF_formula (x : List Bool) :
     (encCNF (tbl.formula x)).length =
       (tbl.numIndepClauses x.length + 2 * x.length) *
         clauseBitWidth (tbl.varBitWidth x.length) := by
-  rw [length_encCNF_of_isBand fun _ hcl => tbl.isBandClause_of_mem_formula x hcl]
-  simp only [formula, List.length_append, List.length_map, List.length_range]
+  rw [encCNF, length_encList_of_forall _ _ fun _ hcl =>
+    (tbl.isBandClause_of_mem_formula x hcl).length_encClause]
+  simp only [formula, List.length_append, List.length_map, List.length_range, clauseBitWidth]
+  ring
 
-/-- Exact `O(1)`-clause bit lookup in `encCNF φ` for any constant-width list of clauses `φ`. -/
-theorem getD_encCNF_of_isBand {B : ℕ} {φ : CNF ℕ} (h : ∀ cl ∈ φ, IsBandClause B cl)
-    {q : ℕ} (hq : q < φ.length * clauseBitWidth B) :
-    (encCNF φ).getD q false =
-      (frameClause (φ.getD (q / clauseBitWidth B) [])).getD (q % clauseBitWidth B) false := by
-  set W := clauseBitWidth B
-  have hWpos : 0 < W := by dsimp only [W, clauseBitWidth]; omega
-  induction φ generalizing q with
-  | nil => simp at hq
-  | cons cl tl ih =>
-    have hcl_len : (frameClause cl).length = W := (h cl List.mem_cons_self).length_frameClause
-    have htl : ∀ c ∈ tl, IsBandClause B c := fun c hc => h c (List.mem_cons_of_mem _ hc)
-    change (frameClause cl ++ encCNF tl).getD q false = _
-    by_cases hlt : q < W
-    · have hdiv : q / W = 0 := Nat.div_eq_of_lt hlt
-      have hmod : q % W = q := Nat.mod_eq_of_lt hlt
-      rw [hdiv, hmod, List.getD_cons_zero]
-      rw [List.getD_eq_getElem?_getD, List.getElem?_append_left (by omega),
-        ← List.getD_eq_getElem?_getD]
-    · have hge : W ≤ q := Nat.le_of_not_lt hlt
-      have hdiv : q / W = (q - W) / W + 1 := by
-        have hqeq : q = (q - W) + W := (Nat.sub_add_cancel hge).symm
-        conv_lhs => rw [hqeq]
-        rw [Nat.add_div_right _ hWpos]
-      have hmod : q % W = (q - W) % W := by
-        have hqeq : q = (q - W) + W := (Nat.sub_add_cancel hge).symm
-        conv_lhs => rw [hqeq]
-        rw [Nat.add_mod_right]
-      rw [List.getD_eq_getElem?_getD, List.getElem?_append_right (by omega), hcl_len,
-        ← List.getD_eq_getElem?_getD,
-        ih htl (by simp only [List.length_cons, Nat.succ_mul] at hq; omega),
-        hdiv, hmod, List.getD_cons_succ]
-
-/-- Exact bit lookup at position `q < (encCNF (tbl.formula x)).length` via a single clause! -/
+/-- Exact bit lookup at position `q < (encCNF (tbl.formula x)).length` via a single clause. -/
 theorem getD_encCNF_formula (x : List Bool) {q : ℕ} (hq : q < (encCNF (tbl.formula x)).length) :
     let W := clauseBitWidth (tbl.varBitWidth x.length)
     let cIdx := q / W
@@ -1020,33 +984,28 @@ theorem getD_encCNF_formula (x : List Bool) {q : ℕ} (hq : q < (encCNF (tbl.for
         let j := cIdx - tbl.numIndepClauses x.length
         (frameClause (tbl.inputClauseAt x.length (j / 2) (x.getD (j / 2) false) (j % 2))).getD
           bitOff false := by
-  have hband : ∀ cl ∈ tbl.formula x, IsBandClause (tbl.varBitWidth x.length) cl :=
-    fun _ hcl => tbl.isBandClause_of_mem_formula x hcl
-  have hlen := tbl.length_encCNF_formula x
-  have hq' : q < (tbl.formula x).length * clauseBitWidth (tbl.varBitWidth x.length) := by
-    rwa [length_encCNF_of_isBand hband] at hq
-  rw [getD_encCNF_of_isBand hband hq']
   set W := clauseBitWidth (tbl.varBitWidth x.length)
+  have hW : 2 * (12 * tbl.varBitWidth x.length + 27) + 1 = W := by
+    dsimp only [W, clauseBitWidth]; omega
   have hWpos : 0 < W := by dsimp only [W, clauseBitWidth]; omega
   have hc_lt : q / W < tbl.numIndepClauses x.length + 2 * x.length := by
-    rw [Nat.div_lt_iff_lt_mul hWpos]; rwa [hlen] at hq
+    rw [Nat.div_lt_iff_lt_mul hWpos]; rwa [tbl.length_encCNF_formula x] at hq
   dsimp only
-  have hcl_eq : (tbl.formula x).getD (q / W) [] =
-      if q / W < tbl.numIndepClauses x.length then tbl.indepClauseAt x.length (q / W)
-      else
-        let j := q / W - tbl.numIndepClauses x.length
-        tbl.inputClauseAt x.length (j / 2) (x.getD (j / 2) false) (j % 2) := by
-    rw [formula, List.getD_eq_getElem?_getD]
-    by_cases hc : q / W < tbl.numIndepClauses x.length
-    · rw [ite_eq_left hc, List.getElem?_append_left (by simp [hc]),
-        List.getElem?_map, List.getElem?_range hc]; rfl
-    · rw [ite_eq_right hc, List.getElem?_append_right (by simp; omega)]
-      simp only [List.length_map, List.length_range]
-      rw [List.getElem?_map, List.getElem?_range (by omega)]; rfl
-  rw [hcl_eq]
+  rw [List.getD_eq_getElem?_getD, encCNF,
+    getElem?_encList_of_forall _ _ (fun _ hcl =>
+      (tbl.isBandClause_of_mem_formula x hcl).length_encClause), hW]
   by_cases hc : q / W < tbl.numIndepClauses x.length
-  · rw [ite_eq_left hc, ite_eq_left hc]
-  · rw [ite_eq_right hc, ite_eq_right hc]
+  · rw [ite_eq_left hc, formula,
+      List.getElem?_append_left (by simp only [List.length_map, List.length_range]; exact hc),
+      List.getElem?_map, List.getElem?_range hc, Option.map_some, Option.bind_some,
+      List.getD_eq_getElem?_getD]
+    rfl
+  · rw [ite_eq_right hc, formula,
+      List.getElem?_append_right (by simp only [List.length_map, List.length_range]; omega)]
+    simp only [List.length_map, List.length_range]
+    rw [List.getElem?_map, List.getElem?_range (by omega), Option.map_some, Option.bind_some,
+      List.getD_eq_getElem?_getD]
+    rfl
 
 /-- Asymptotic quasilinear upper bound on `numIndepClauses n`:
 `O((n + 2) * (log₂ (n + 2) + 1) ^ 3)`. -/
