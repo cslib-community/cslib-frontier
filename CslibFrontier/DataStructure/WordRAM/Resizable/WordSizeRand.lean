@@ -38,14 +38,19 @@ preserving exact limiting halting probabilities modulo `rBidirHaltedFiber`, call
 `S.Contract ops`, and width-uniform expected step dilation (with factors depending on `C`, `a`,
 `r_ds`, and `rMaxConstBits`).
 
-Unlike the deterministic wrapper in `CslibFrontier.DataStructure.WordRAM.Resizable.WordSize`, these
-flat-program lifting theorems do not prepend a compiled initialization prefix or compile single-word
+Unlike the deterministic wrapper in `CslibFrontier.DataStructure.WordRAM.Resizable.WordSize` (and
+the fixed-memory sibling in `CslibFrontier.DataStructure.WordRAM.WordSizeRand`), these theorems
+expose flat-program lifting predicates rather than target `Resizable.Randomized.StateTransitionImpl`
+or `ObliviousSequenceImpl` records—a model boundary inherited from `compileRCodeRand_program`
+because raw target `ExecRCodeDist` fails when demonic `.grow` retains adversary-chosen scratch
+residue. In addition, they do not prepend a compiled initialization prefix or compile single-word
 lane packing/unpacking: callers pass a pre-encoded multi-limb initial state `tgt₀` satisfying
 `RMultiRel` (e.g. via `rInitMultiData`), each operation injects inputs via the uncharged
 mathematical multi-limb overwrite `rPrepareMulti`, and outputs are decoded via the uncharged
-multi-limb map `rRandDecode` rather than from caller lanes or `halt out` return values. Source-width
-space fit bounds `hfit₀_w₁` and `hpeak_w₁` are guarded by `w₁ < w₂ →` (they follow from `hfit₀_w₂`
-and `hpeak_w₂` whenever `w₂ ≤ w₁`).
+multi-limb map `rRandDecode` rather than from caller lanes or `halt out` return values; adding
+compiled initialization/lane-I/O wrappers and fiber-based target implementation records is tracked
+on `#13297`. Source-width space fit bounds `hfit₀_w₁` and `hpeak_w₁` are guarded by `w₁ < w₂ →`
+(they follow from `hfit₀_w₂` and `hpeak_w₂` whenever `w₂ ≤ w₁`).
 
 ## Main definitions
 
@@ -112,14 +117,6 @@ private theorem ofDigits_div_mod_eq {w₂ d v : ℕ} (hv : v < radix w₂ ^ d) :
   obtain ⟨cs, hcs, hval⟩ := Nat.exists_ofDigits_ofFn hv
   simpa only [funext fun k => hval ▸ Nat.ofDigits_ofFn_div_mod cs hcs k] using hval
 
-private theorem packed_frontier_bounds {r cap base w₁ w₂ S : ℕ} {src : RData r}
-    {z : RData (rBidirRegs r cap)}
-    (hr : RMultiRel r (3 * cap) base w₁ w₂ src (z.comap (rBidirMultiMap r cap)))
-    (hfr : src.frontier ≤ 0 + S) :
-    base ≤ z.frontier ∧ z.frontier ≤ base + packedWords S w₁ w₂ :=
-  ⟨hr.frontier_eq ▸ Nat.le_add_right _ _,
-    hr.frontier_eq ▸ Nat.add_le_add_left (packedWords_mono (by simpa using hfr) le_rfl) base⟩
-
 private theorem peakFitsOpSeq_of_packed {D : StateTransitionSpec.{u, v, z}}
     {base w₁ w₂ : ℕ} {peak : D.State → D.Op → ℕ} {s : D.State} {ops : List D.Op}
     (hw₂ : 2 ≤ w₂) (hge : w₂ ≤ w₁)
@@ -143,20 +140,14 @@ private theorem obliviousPeakFits_of_packed {Op : Type u}
     refine ⟨?_, ih h.2⟩
     simpa using fits_src_of_packed_guard hw₂ h.1 (fun hlt => absurd hlt (Nat.not_lt.mpr hge))
 
-/-- Canonical initial empty-frontier target state encoding the full logical register file
-`srcRegs : Fin r → ℕ` in multi-limb form above background memory `bgMem` on `[0, base)`. -/
+/-- Canonical initial empty-frontier target state encoding `srcRegs : Fin r → ℕ` in multi-limb
+form above `bgMem` on `[0, base)`, delegating to `initBidirData` at `S = 0`. -/
 @[expose] def rInitMultiData {r : ℕ} (C a base w₁ w₂ : ℕ)
-    (srcRegs : Fin r → ℕ) (bgMem : ℕ → ℕ := fun _ => 0) : RData (rRandBidirRegs r C a) where
-  regs q :=
-    let d := 3 * oversampleCap C a
-    if h : q.val < r * d then
-      let i : Fin r := ⟨q.val / d, Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm])⟩
-      (srcRegs i / radix w₂ ^ (q.val % d)) % radix w₂
-    else if q.val = r * d then base
-    else if q.val = r * d + 1 then w₁
-    else 0
-  mem addr := if addr < base then bgMem addr else 0
-  frontier := base
+    (srcRegs : Fin r → ℕ) (bgMem : ℕ → ℕ := fun _ => 0) : RData (rRandBidirRegs r C a) :=
+  let bg := fun addr => if addr < base then bgMem addr else 0
+  let z := initBidirData r (3 * oversampleCap C a) base 0 w₁ w₂ ⟨srcRegs, fun _ => 0⟩ bg
+  ⟨fun q => if h : q.val < bidirRegs r (oversampleCap C a) then z.regs ⟨q.val, h⟩ else 0,
+    z.mem, base⟩
 
 /-- `rInitMultiData` is `w₂`-bounded and satisfies `RMultiRel` for `⟨srcRegs, fun _ => 0, 0⟩`. -/
 theorem rInitMultiData_rel {r : ℕ} (C a base w₁ w₂ : ℕ) {srcRegs : Fin r → ℕ} {bgMem : ℕ → ℕ}
@@ -168,49 +159,37 @@ theorem rInitMultiData_rel {r : ℕ} (C a base w₁ w₂ : ℕ) {srcRegs : Fin r
         (tgt₀.comap (rBidirMultiMap r (oversampleCap C a))) ∧
       ∀ addr < base, tgt₀.mem addr = bgMem addr := by
   let cap := oversampleCap C a
-  let d := 3 * cap
-  have hcap : 2 ^ w₁ ≤ radix w₂ ^ d :=
+  let bg := fun addr => if addr < base then bgMem addr else 0
+  let z := initBidirData r (3 * cap) base 0 w₁ w₂ ⟨srcRegs, fun _ => 0⟩ bg
+  have hbg' : ∀ addr, Fits w₂ (bg addr) := fun addr => by
+    dsimp only [bg]
+    split_ifs with h
+    · exact hbg addr h
+    · exact fits_zero w₂
+  have hcap : 2 ^ w₁ ≤ radix w₂ ^ (3 * cap) :=
     two_pow_le_radix_pow (width_le_three_mul_half hw₂ (cap_mul_le (a := a) hC))
-  have htb : (rInitMultiData C a base w₁ w₂ srcRegs bgMem).Bounded w₂ :=
-    ⟨⟨fun q => by
-      dsimp only [rInitMultiData, RData.toData]
-      split_ifs
-      · exact digit_fits_word hw₂
-      · exact hbase
-      · exact hw₁_fit
-      · exact fits_zero w₂,
-      fun addr => by
-      dsimp only [rInitMultiData, RData.toData]
-      split_ifs with h
-      · exact hbg addr h
-      · exact fits_zero w₂⟩, hbase, fun addr ha => by
-      simp [rInitMultiData, Nat.not_lt.mpr (show base ≤ addr from ha)]⟩
-  have hdig (i : Fin r) (k : Fin (3 * oversampleCap C a)) :
-      (rInitMultiData C a base w₁ w₂ srcRegs bgMem).regs
-          (Fin.castAdd 3 (Fin.castAdd r (multiLimb r (3 * oversampleCap C a) i k))) =
-        (srcRegs i / radix w₂ ^ k.val) % radix w₂ := by
-    have ⟨hdiv, hmod⟩ := multiLimb_div_mod r d i k
-    simp [rInitMultiData, multiLimb, multiLimb_lt r d i k, d, cap, hdiv, hmod]
-  refine ⟨htb, ⟨⟨⟨hsrc, fun _ => fits_zero w₁⟩, fits_zero w₁, fun _ _ => rfl⟩, htb.comap _, ?_,
-    by simp [rInitMultiData, packedWords_zero], by
-      have hbd : r * d + 1 < bidirRegs r cap := by
-        dsimp [bidirRegs, multiRegs, d]
-        omega
-      simp [RData.comap, rBidirMultiMap_size, rSizeReg, rInitMultiData, d, cap,
-        show bidirRegs r cap ≠ r * d by omega, show bidirRegs r cap ≠ r * d + 1 by omega,
-        show ¬bidirRegs r cap < r * d by omega]⟩, fun addr ha => by simp [rInitMultiData, ha]⟩
-  rw [rData_comap_castAdd]
-  refine ⟨htb.1.comap _, hsrc, by simp [rInitMultiData, multiBaseReg],
-    by simp [rInitMultiData, multiWidthReg], fun i j hj => by
-      obtain ⟨k, rfl⟩ := List.mem_ofFn.mp hj
-      simpa only [Data.comap_regs, Function.comp_apply, RData.toData_regs, hdig i k]
-        using Nat.mod_lt _ (Nat.zero_lt_of_lt (one_lt_radix hw₂)),
-    fun i => by
-      simpa only [value, multiLimbList, List.map_ofFn, Function.comp_def, Data.comap_regs,
-        RData.toData_regs, hdig] using ofDigits_div_mod_eq (lt_of_lt_of_le (hsrc i) hcap),
-    packedMem_zero (by omega) fun _ h1 h2 => by
-      simp [packedWords_zero] at h2
-      omega⟩
+  obtain ⟨hzb, hzr, hzm⟩ := initBidirData_multiRel (x₀ := ⟨srcRegs, fun _ => 0⟩) hw₂ hcap hbase
+    hw₁_fit ⟨hsrc, fun _ => fits_zero w₁⟩ hbg'
+  have hzmem : z.mem = bg := funext fun a => hzm a (by
+    rw [packedWords_zero, Nat.add_zero]
+    exact lt_or_ge a base)
+  obtain ⟨hub, hru⟩ := rMultiRel_of_extend (C := cap) (src := ⟨srcRegs, fun _ => 0, 0⟩)
+    (x := ⟨fun _ => 0, bg, base⟩) (z := z)
+    ⟨⟨hsrc, fun _ => fits_zero w₁⟩, fits_zero w₁, fun _ _ => rfl⟩
+    ⟨⟨fun _ => fits_zero w₂, hbg'⟩, hbase, fun addr ha => ite_eq_right (Nat.not_lt.mpr ha)⟩
+    hzb hzmem hzr (by simp [packedWords_zero]) rfl rfl
+  have hext : rInitMultiData C a base w₁ w₂ srcRegs bgMem =
+      ⟨(z.extend (Fin.castAdd 3) ⟨fun _ => 0, bg⟩).regs, z.mem, base⟩ := by
+    refine RData.ext (funext fun q => ?_) rfl rfl
+    dsimp only [rInitMultiData, z, bg]
+    split_ifs with h
+    · exact ((Fin.castAdd_injective _ 3).extend_apply z.regs (fun _ => 0) ⟨q.val, h⟩).symm
+    · symm
+      exact Data.extend_regs_of_forall_ne _ _ _ fun j hj => by
+        subst hj
+        exact h j.isLt
+  rw [hext]
+  exact ⟨hub, hru, fun addr ha => (hzm addr (Or.inl ha)).trans (ite_eq_left ha)⟩
 
 /-- Uncharged mathematical operation-input replacement overwriting the `3 * oversampleCap C a`
 limbs of every `input i = true` source register with the canonical `radix w₂` digits of
@@ -452,13 +431,6 @@ theorem haltedDataPMF_spec {B : Basis} {r C a base w₁ w₂ : ℕ}
       exact hne (by simp [hall])
     exact ⟨evalRandDemonic_halted_bounded adv p t htb ht, hgood (v, d') hne⟩
 
-private theorem fiber_cast_dist {B : Basis} {r C a base w₁ w₂ : ℕ}
-    {p : RProgram B (rRandBidirRegs r C a)} {tgt : RData (rRandBidirRegs r C a)}
-    {μ₁ μ₂ : PMF (RData r)} {T : ℝ≥0∞} {S_peak : ℕ} (h : μ₁ = μ₂)
-    (hf : FiberExecRProgramDist C a base w₁ w₂ p tgt μ₁ T S_peak) :
-    FiberExecRProgramDist C a base w₁ w₂ p tgt μ₂ T S_peak :=
-  h ▸ hf
-
 private theorem haltedDataPMF_cast {B : Basis} {r C a base w₁ w₂ : ℕ}
     {p : RProgram B (rRandBidirRegs r C a)} {tgt : RData (rRandBidirRegs r C a)}
     {μ₁ μ₂ : PMF (RData r)} {T : ℝ≥0∞} {S_peak : ℕ} (h : μ₁ = μ₂)
@@ -543,7 +515,7 @@ private theorem liftFiberInit {isExact : Bool} {α β : Type*} {r C a base w₁ 
   have hmdata : ν.map getData = haltedDataPMF hfib adv := by
     simpa only [ν, PMF.map_comp, Function.comp_def, hdata] using
       pmfPullback_map_snd μ_s (haltedDataPMF hfib adv) proj (rRandDecode r C a base w₁ w₂)
-  refine ⟨ν, hmd, fiber_cast_dist hmu_eq.symm hfib,
+  refine ⟨ν, hmd, hmu_eq.symm ▸ hfib,
     hmdata.trans (haltedDataPMF_cast hmu_eq.symm hfib _).symm, fun b hb => ?_⟩
   supp_cases hb [ν] with ⟨q, hq, rfl⟩
   rw [hdata]
@@ -764,10 +736,13 @@ tight resting and peak frontiers `base + packedWords S w₁ w₂`, caller prefix
 single-state seed-marginal bounds, separate initialization cost `T_init'` (inside `hfib₀`), and
 operation-sequence expected amortized dilation. Source-width fit bounds `hfit₀_w₁` and `hpeak_w₁`
 are guarded by `w₁ < w₂ →` (they follow from `hfit₀_w₂` and `hpeak_w₂` whenever `w₂ ≤ w₁`). Unlike
-deterministic `adjustRStateTransition`, there is no compiled initialization prefix or single-word
-lane packing/unpacking: callers pass a pre-encoded multi-limb `tgt₀` satisfying `RMultiRel`, inputs
-enter each step via the uncharged overwrite `rPrepareMulti`, and outputs are decoded via the
-uncharged map `rRandDecode`. -/
+deterministic `adjustRStateTransition`, this produces a flat-`RProgram` fiber lifting (matching
+`compileRCodeRand_program`, since demonic `.grow` can retain scratch residue blocking raw target
+`ExecRCodeDist`) without a compiled initialization prefix or single-word lane packing/unpacking:
+callers pass a pre-encoded multi-limb `tgt₀` satisfying `RMultiRel`, inputs enter each step via the
+uncharged overwrite `rPrepareMulti`, and outputs are decoded via the uncharged map `rRandDecode`
+(compiled initialization/lane-I/O wrappers and fiber-based target implementation records are tracked
+on `#13297`). -/
 theorem adjustRRandStateTransition_seq_program {isExact : Bool} {r_ds k_init C a base w₁ w₂ : ℕ}
     {P : SubroutineCode (wordBasis isExact) r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
     {params : Fin k_init → ℕ} {s₀ : D.State}
@@ -1045,10 +1020,13 @@ private theorem lift_fiberOblivSteps {isExact : Bool} {r_ds k_init C a base w₁
 post-initialization and post-sequence), caller prefix `[0, base)`, separate initialization cost
 `T_init'` (inside `hfib₀`), and operation-sequence expected step dilation. Source-width fit bounds
 `hfit₀_w₁` and `hpeak_w₁` are guarded by `w₁ < w₂ →` (they follow from `hfit₀_w₂` and `hpeak_w₂`
-whenever `w₂ ≤ w₁`). Unlike deterministic `adjustRStateTransition`, there is no compiled
-initialization prefix or single-word lane packing/unpacking: callers pass a pre-encoded multi-limb
-`tgt₀` satisfying `RMultiRel`, inputs enter each step via the uncharged overwrite `rPrepareMulti`,
-and outputs are decoded via the uncharged map `rRandDecode`. -/
+whenever `w₂ ≤ w₁`). Unlike deterministic `adjustRStateTransition`, this produces a flat-`RProgram`
+fiber lifting (matching `compileRCodeRand_program`, since demonic `.grow` can retain scratch residue
+blocking raw target `ExecRCodeDist`) without a compiled initialization prefix or single-word lane
+packing/unpacking: callers pass a pre-encoded multi-limb `tgt₀` satisfying `RMultiRel`, inputs enter
+each step via the uncharged overwrite `rPrepareMulti`, and outputs are decoded via the uncharged map
+`rRandDecode` (compiled initialization/lane-I/O wrappers and fiber-based target implementation
+records are tracked on `#13297`). -/
 theorem adjustRObliviousSequence_seq_program {isExact : Bool} {r_ds k_init C a base w₁ w₂ : ℕ}
     {P : SubroutineCode (wordBasis isExact) r_ds k_init}
     {S : DataStructure.ObliviousSequenceSpec.{u, v}} {params : Fin k_init → ℕ}

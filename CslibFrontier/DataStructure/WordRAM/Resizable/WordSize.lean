@@ -74,6 +74,11 @@ and preserving caller memory `[0, base)`.
   source state under `RMultiRel`.
 * `Cslib.DataStructure.WordRAM.Resizable.WordSize.fits_src_of_packed_guard`: derives `Fits w₁ S`
   from `Fits w₂ (base + packedWords S w₁ w₂)` whenever `w₂ ≤ w₁`.
+* `Cslib.DataStructure.WordRAM.Resizable.WordSize.packed_frontier_bounds`: derives lower and upper
+  packed frontier bounds `base ≤ z.frontier ≤ base + packedWords S w₁ w₂` from `RMultiRel`.
+* `Cslib.DataStructure.WordRAM.Resizable.WordSize.rMultiRel_of_extend`: lifts a fixed-width
+  `MultiRel` on `Data (bidirRegs r C)` to `RMultiRel` on `RData (rBidirRegs r C)` after extending
+  with the three resizable auxiliary registers.
 * `Cslib.DataStructure.WordRAM.Resizable.WordSize.rDetInit_exec`,
   `Cslib.DataStructure.WordRAM.Resizable.WordSize.rDetStep_exec`: tight frontier-bounded demonic
   execution specifications for `rInitCode` and `wrapRBidirBody`.
@@ -169,6 +174,16 @@ theorem fits_src_of_packed_guard {base S w₁ w₂ : ℕ} (hw₂ : 2 ≤ w₂)
   rcases lt_or_ge w₁ w₂ with hlt | hge
   · exact hg hlt
   · exact (hfit.of_le ((le_packedWords_of_le (by omega) hge).trans (Nat.le_add_left _ _))).mono hge
+
+/-- Derive lower and upper bounds `base ≤ z.frontier ≤ base + packedWords S w₁ w₂` from
+`RMultiRel` and a logical frontier bound `src.frontier ≤ 0 + S`. -/
+theorem packed_frontier_bounds {r cap base w₁ w₂ S : ℕ} {src : RData r}
+    {z : RData (rBidirRegs r cap)}
+    (hr : RMultiRel r (3 * cap) base w₁ w₂ src (z.comap (rBidirMultiMap r cap)))
+    (hfr : src.frontier ≤ 0 + S) :
+    base ≤ z.frontier ∧ z.frontier ≤ base + packedWords S w₁ w₂ :=
+  ⟨hr.frontier_eq ▸ Nat.le_add_right _ _,
+    hr.frontier_eq ▸ Nat.add_le_add_left (packedWords_mono (by simpa using hfr) le_rfl) base⟩
 
 private theorem rDecode_congr {r cap base w₁ w₂ : ℕ} (hw₂ : 0 < w₂)
     {z z' : RData (rBidirRegs r cap)}
@@ -342,7 +357,9 @@ private theorem eq_canonicalRData {r C base w₁ w₂ : ℕ} {outRegs : List (Fi
     · exact hyb.zero_above (hrel.frontier_eq ▸ Nat.not_lt.mp hlt)
   · exact hrel.frontier_eq
 
-private theorem rMultiRel_of_extend {r C base S w₁ w₂ : ℕ} {src : RData r}
+/-- Lift a `w₂`-bounded `Data (bidirRegs r C)` satisfying `MultiRel` to `RData (rBidirRegs r C)`
+satisfying `RMultiRel` by extending across the three trailing resizable auxiliary registers. -/
+theorem rMultiRel_of_extend {r C base S w₁ w₂ : ℕ} {src : RData r}
     {x : RData (rBidirRegs r C)} {z : Data (bidirRegs r C)} (hsrc : src.Bounded w₁)
     (hx : x.Bounded w₂) (hz : z.Bounded w₂) (hm : z.mem = x.mem)
     (hrel : MultiRel r (3 * C) base S w₁ w₂ src.toData (z.comap (Fin.castAdd r)))
@@ -658,9 +675,7 @@ theorem rDetStep_exec {isExact : Bool} {C r_ds k_init base w₁ w₂ : ℕ}
   have hpeak' := fits_src_of_packed_guard hw₂ hfit hpeak_w₁
   obtain ⟨ySrc, s', a, n, hex, hstep, hdec, hrep', _, hpot⟩ :=
     cert.step_exec o hxIn_rep hv hxIn_arg (by simpa using hpeak')
-  have hfr_le : z.frontier ≤ base + packedWords (cert.peakSpaceBound s o) w₁ w₂ :=
-    hr.2.1.frontier_eq ▸ Nat.add_le_add_left (packedWords_mono (by simpa using hex.frontier_le)
-      le_rfl) base
+  have hfr_le := (packed_frontier_bounds hr.2.1 (by simpa using hex.frontier_le)).2
   obtain ⟨pD, hpD, hpDb, hpDm, _, hpDr⟩ := packSelectedRegs_exec hw₂
     (two_pow_le_radix_pow (width_le_three_mul_half hw₂ hC)) inRegs (hr.1.1.comap _)
     (rData_comap_castAdd r_ds C z ▸ hr.2.1.data_rel) hfit_in
@@ -777,9 +792,8 @@ asymptotically unbounded `D.State`). Use `.toStandard` to lift to `Basis.standar
   frontier_le hr := by
     obtain ⟨_, hfr, _⟩ := cert.frontier_le hr.2.2
     have hd := rData_comap_castAdd r_ds C _ ▸ hr.2.1.data_rel
-    exact ⟨hr.2.1.frontier_eq ▸ Nat.le_add_right _ _,
-      hr.2.1.frontier_eq ▸ Nat.add_le_add_left (packedWords_mono (by simpa using hfr) le_rfl) base,
-      hd.base_eq⟩
+    obtain ⟨hlo, hhi⟩ := packed_frontier_bounds hr.2.1 hfr
+    exact ⟨hlo, hhi, hd.base_eq⟩
   rep_supported hreg hfr hmem hb' hr := by
     obtain ⟨hd, hlow, hsz, hmem'⟩ := rDecode_congr_of_input (by omega) hr.2.1 hreg hmem
     exact ⟨hb', hd ▸ rMultiRel_congr_mem (by omega) hr.2.1 hb' hlow hsz hfr hmem', hd ▸ hr.2.2⟩
