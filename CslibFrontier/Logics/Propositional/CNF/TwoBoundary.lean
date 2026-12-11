@@ -12,6 +12,7 @@ public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Fintype.Sum
 import CslibFrontier.Foundations.Data.List.Counting
+import CslibFrontier.Logics.Propositional.CNF.Eval
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.Sigma
@@ -101,12 +102,8 @@ private theorem termClauses_eval (r : ℕ) (β : Bool) (j : Fin (r + 1))
     (termClauses r β j t).eval σ = true ↔
       Term.eval (fun v => σ (.inl v)) t = true →
       Sum.elim id σ (port r β j.castSucc) = Sum.elim id σ (port r β j.succ) := by
-  have eval_append (c d : Clause (Bool ⊕ (V ⊕ Fin r))) :
-      (c ++ d : Clause _).eval (Sum.elim id σ) =
-        (c.eval (Sum.elim id σ) || d.eval (Sum.elim id σ)) :=
-    List.any_append
   simp only [termClauses, CNF.eval_append, Bool.and_eq_true, lowerClause_eval,
-    eval_append, Clause.eval_relabel, Term.eval_negate]
+    Clause.eval_append, Clause.eval_relabel, Term.eval_negate]
   simp only [Function.comp_def, Sum.elim_inr, Clause.eval_cons, Clause.eval_nil,
     Literal.eval, Bool.or_false]
   cases Term.eval (fun v => σ (.inl v)) t <;>
