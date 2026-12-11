@@ -487,6 +487,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.Restrict
 public import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 public import CslibFrontier.Probability.PMF.UniformPi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ImplicitPathSpace
+public import CslibFrontier.Crypto.Protocols.PKE.TagCHK.Word
 public import CslibFrontier.Computability.Complexity.Problems.MinCC.Hardness
 public import CslibFrontier.Foundations.Data.Code.BallVolume
 public import CslibFrontier.Computability.PCP.ConstraintGraph
