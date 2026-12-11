@@ -14,7 +14,6 @@ public import Mathlib.Data.Fintype.Prod
 import CslibFrontier.Foundations.Relation.TopologicalOrder
 import CslibFrontier.Logics.Propositional.CNF.Eval
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Combinatorics.Hall.Finite
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -2244,8 +2243,9 @@ theorem blackWhitePebblingPrice_le_of_refutableInSpace_xorPebbling [Fintype V] {
     [DecidableRel G.Adj] (hirrefl : ∀ v, ¬ G.Adj v v) {d s : ℕ}
     (hd : ∀ v, (Finset.univ.filter (G.Adj · v)).card ≤ d) {t : V}
     (h : (xorPebbling G t).RefutableInSpace s) :
-    blackWhitePebblingPrice G t ≤ 2 * s + d + 2 :=
-  blackWhitePebblingPrice_le (blackWhitePebblable_of_refutableInSpace_xorPebbling hirrefl hd h)
+    blackWhitePebblingPrice G t ≤ 2 * s + d + 2 := by
+  exact_mod_cast
+    blackWhitePebblingPrice_le (blackWhitePebblable_of_refutableInSpace_xorPebbling hirrefl hd h)
 
 end SpaceToPebbling
 
@@ -2310,6 +2310,7 @@ theorem le_clauseSpace_xorPebbling_pyramid {h s : ℕ} (hh : h ≠ 0)
   have hlb := blackWhitePebblingPrice_le_of_refutableInSpace_xorPebbling
     (fun v hv => by simp [pyramid_adj] at hv) (pyramid_inDeg_le_two h) hsp
   rw [blackWhitePebblingPrice_pyramid_top hh] at hlb
+  have hlb' : (h + 1) / 2 + 2 ≤ 2 * s + 2 + 2 := by exact_mod_cast hlb
   omega
 
 /-- **Unconditional `Ω(√N)` clause-space vs. constant-width (`≤ 6`) and linear-size (`O(N)`)

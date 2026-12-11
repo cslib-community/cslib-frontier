@@ -38,6 +38,8 @@ Closing such a path in a chordal graph forces a chord to an interior vertex.
 
 * `SimpleGraph.IsChordal.of_embedding`, `SimpleGraph.IsChordal.induce`,
   `SimpleGraph.Iso.isChordal_iff`: chordality under induced embeddings and isomorphisms.
+* `SimpleGraph.cycleGraph_adj_iff_val`: adjacency in a cycle graph via consecutive indices and
+  wraparound.
 * `SimpleGraph.isChordal_iff_not_cycleGraph_isIndContained`: the excluded-cycle characterization.
 * `SimpleGraph.isPerfectEliminationOrder_iff_fin`: a decidable form of the order predicate.
 * `SimpleGraph.IsPerfectEliminationOrder.of_cons`,
@@ -84,7 +86,7 @@ theorem Iso.isChordal_iff (e : G ≃g H) : G.IsChordal ↔ H.IsChordal :=
 /-! ### Cycle graphs -/
 
 /-- Adjacency in a cycle graph expressed by consecutive positions and wraparound. -/
-private theorem cycleGraph_adj_iff_val {n : ℕ} (hn : 2 ≤ n) {u v : Fin n} :
+theorem cycleGraph_adj_iff_val {n : ℕ} (hn : 2 ≤ n) {u v : Fin n} :
     (cycleGraph n).Adj u v ↔
       u.val + 1 = v.val ∨ v.val + 1 = u.val ∨ (u.val = 0 ∧ v.val + 1 = n) ∨
         (v.val = 0 ∧ u.val + 1 = n) := by
