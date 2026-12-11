@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Game.CloseTo
 public import CslibFrontier.Probability.IID
+import CslibFrontier.Languages.Probabilistic.UniformNat.Support
+import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.StatisticalDistance.Product
 
 /-!
@@ -33,6 +35,11 @@ nested binds, the shape their clients use.
   draws, with loss at most `3 / 2 ^ n`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_iid_sampleExp_le`: the same for `m` draws,
   as a tuple `PMF.iid`, with loss at most `m / 2 ^ n`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_sampleExp_of_eq_of_ne`: two `ZMod q`-indexed
+  game families agreeing off a single bad point have advantage at most `q⁻¹ + 1 / 2 ^ n` under
+  `sampleExp`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.lt_order_of_mem_support_sampleExp`: every exponent in the
+  support of `sampleExp n d` is strictly less than `F.order d`.
 -/
 
 public section
@@ -52,10 +59,8 @@ theorem closeTo_uniform_sampleExp (n : ℕ) (d : F.Desc) :
       ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d)))
       (1 / 2 ^ n : ℝ≥0) := by
   refine Game.closeTo_of_advantage_decide_le fun E => ?_
-  rw [Game.advantage_comm]
-  have h := F.advantage_bind_sampleExp_le n d fun a => PMF.pure (decide (a ∈ E))
-  rw [PMF.map_comp, ← PMF.bind_pure_comp, ← PMF.bind_pure_comp]
-  exact h
+  rw [Game.advantage_comm, PMF.map_comp, ← PMF.bind_pure_comp, ← PMF.bind_pure_comp]
+  exact F.advantage_bind_sampleExp_le n d fun a => PMF.pure (decide (a ∈ E))
 
 open Classical in
 /-- Post-processing the modular cast of `sampleExp n d` by `f` is within `ℝ≥0∞`-distance
@@ -65,11 +70,8 @@ theorem closeTo_map_uniform_sampleExp {α : Type} (n : ℕ) (d : F.Desc)
     CloseTo ((PMF.uniformOfFintype (ZMod (F.order d))).map f)
       (ProbComp.eval (f <$> ((Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d)))
       (1 / 2 ^ n : ℝ≥0∞) := by
-  have hδ : (((1 / 2 ^ n : ℝ≥0)) : ℝ≥0∞) = 1 / 2 ^ n := by
-    rw [ENNReal.coe_div (pow_ne_zero _ two_ne_zero), ENNReal.coe_one, ENNReal.coe_pow,
-      ENNReal.coe_ofNat]
-  rw [ProbComp.eval_map, ProbComp.eval_map, ← hδ]
-  exact (F.closeTo_uniform_sampleExp n d).map f
+  simpa only [ProbComp.eval_map, ENNReal.coe_div (pow_ne_zero n two_ne_zero), ENNReal.coe_one,
+    ENNReal.coe_pow, ENNReal.coe_ofNat] using (F.closeTo_uniform_sampleExp n d).map f
 
 /-- Replacing two independent `sampleExp n d` draws by two independent exact uniform draws on
 `ZMod (F.order d)` changes `Game.advantage` by at most `2 / 2 ^ n`. -/
@@ -138,5 +140,42 @@ theorem advantage_bind_iid_sampleExp_le (n : ℕ) (d : F.Desc) (m : ℕ)
   rw [PMF.piFin_const, PMF.piFin_const, PMF.iid_map, PMF.bind_map, ← ENNReal.coe_natCast,
     ← ENNReal.coe_mul, mul_one_div] at h
   exact ENNReal.coe_le_coe.1 h
+
+/-- Two `ZMod (F.order d)`-indexed game families that agree outside a single point `x₀` have
+`Game.advantage` at most `(F.order d)⁻¹ + 1 / 2 ^ n` under `F.sampleExp n d`. -/
+theorem advantage_bind_sampleExp_of_eq_of_ne (n : ℕ) (d : F.Desc) (x₀ : ZMod (F.order d))
+    (g₁ g₂ : ZMod (F.order d) → Game) (heq : ∀ x ≠ x₀, g₁ x = g₂ x) :
+    Game.advantage
+      ((ProbComp.eval (F.sampleExp n d)).bind fun t => g₁ (t : ZMod (F.order d)))
+      ((ProbComp.eval (F.sampleExp n d)).bind fun t => g₂ (t : ZMod (F.order d))) ≤
+      (F.order d : ℝ≥0)⁻¹ + 1 / (2 : ℝ≥0) ^ n := by
+  have hadv_le : Game.advantage
+      ((ProbComp.eval (F.sampleExp n d)).bind fun t => g₁ (t : ZMod (F.order d)))
+      ((ProbComp.eval (F.sampleExp n d)).bind fun t => g₂ (t : ZMod (F.order d))) ≤
+      Game.succProbability ((ProbComp.eval (F.sampleExp n d)).bind fun t =>
+        PMF.pure (decide ((t : ZMod (F.order d)) = x₀))) := by
+    refine Game.advantage_bind_le_succProbability_bind _ _ _ _ fun t => ?_
+    by_cases ht : (t : ZMod (F.order d)) = x₀
+    · simp only [ht, decide_true, PMF.pure_apply, ↓reduceIte]
+      exact ⟨(PMF.coe_le_one _ _).trans le_add_self, (PMF.coe_le_one _ _).trans le_add_self⟩
+    · rw [heq (t : ZMod (F.order d)) ht]; exact ⟨le_self_add, le_self_add⟩
+  refine hadv_le.trans ?_
+  have h1_le := F.advantage_bind_sampleExp_le n d
+    (fun t : ZMod (F.order d) => PMF.pure (decide (t = x₀)))
+  have hunif : Game.succProbability ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun t =>
+      PMF.pure (decide (t = x₀))) = (F.order d : ℝ≥0)⁻¹ := by
+    simp only [Game.succProbability, @eq_comm _ _ x₀,
+      PMF.uniformOfFintype_bind_decide_eq_apply_true, ZMod.card, ENNReal.toNNReal_inv,
+      ENNReal.toNNReal_natCast]
+  have hcoe := NNReal.coe_le_coe.mpr h1_le
+  rw [Game.coe_advantage, hunif] at hcoe
+  rw [← NNReal.coe_le_coe, NNReal.coe_add]
+  exact sub_le_iff_le_add'.mp (abs_le.mp hcoe).2
+
+/-- Every exponent in the support of `F.sampleExp n d` is strictly less than `F.order d`. -/
+theorem lt_order_of_mem_support_sampleExp {n : ℕ} {d : F.Desc} {a : ℕ}
+    (ha : a ∈ (ProbComp.eval (F.sampleExp n d)).support) :
+    a < F.order d :=
+  ProbComp.lt_of_mem_support_sampleModNat (F.prime_order d).pos ha
 
 end Cslib.Crypto.PrimeOrderGroupFamily

@@ -12,19 +12,11 @@ public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.Word
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 public import CslibFrontier.Crypto.Computational.SIS.Module.ApproximateSampling
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
-import CslibFrontier.Computability.Probabilistic.Repeat
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Computability.Probabilistic.UniformNat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Foundations.Data.List.SumBounds
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # The word-level K-PKE family
@@ -102,7 +94,7 @@ open scoped ENNReal
 /-- The layout of public-key words: the residue rows of `A`, framed, then the residue lists of
 `b`. -/
 abbrev encPublicKeyResidues : List (List (List ℕ)) × List (List ℕ) ↪ List Bool :=
-  encPair encMatrixResidues encPolyVecResidues
+  encProd encMatrixResidues encPolyVecResidues
 
 /-- The word of a public key `(A, b)`: the residue rows of `A`, framed, then the residue lists of
 `b` (`encPublicKeyResidues`). -/
@@ -182,57 +174,37 @@ section PolyTime
 
 variable {α : Type} {input : α ↪ List Bool}
 
+attribute [local fun_prop]
+  ComputableInPolyTime.cbdVecResidues
+  ComputableInPolyTime.cbdResidues
+  ComputableInPolyTime.encryptResidues
+  ComputableInPolyTime.decryptResidues
+  ComputableInPolyTime.publicKeyResidues
+
 /-- Deterministic encryption on words, with computed parameters and inputs. -/
 theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.encDetWord {P : α → Params}
     {pk m coins : α → List Bool} (hP : ComputableInPolyTime P input encParams)
     (hpk : ComputableInPolyTime pk input encBits) (hm : ComputableInPolyTime m input encBits)
     (hcoins : ComputableInPolyTime coins input encBits) :
     ComputableInPolyTime (fun x => encDetWord (P x) (pk x) (m x) (coins x)) input encBits := by
-  unfold Cslib.Crypto.MLKEM.encDetWord
-  dsimp only
-  have hn : ComputableInPolyTime (fun x => (P x).n) input encUnary := by fun_prop
-  have hq : ComputableInPolyTime (fun x => (P x).q) input encNat := by fun_prop
-  have hk : ComputableInPolyTime (fun x => (P x).k) input encUnary := by fun_prop
-  have hη₁ : ComputableInPolyTime (fun x => (P x).η₁) input encUnary := by fun_prop
-  have hη₂ : ComputableInPolyTime (fun x => (P x).η₂) input encUnary := by fun_prop
-  have hL₁ : ComputableInPolyTime (fun x => (P x).k * ((P x).n * (2 * (P x).η₁))) input
-      encUnary := by fun_prop
-  have hL₂ : ComputableInPolyTime (fun x => (P x).k * ((P x).n * (2 * (P x).η₂))) input
-      encUnary := by fun_prop
-  have hkey := publicKeyDecoder.computableInPolyTime.comp hpk
-  have hr := ComputableInPolyTime.cbdVecResidues hk hn hq hη₁
-    (ComputableInPolyTime.bitsTakeWithInput hcoins hL₁)
-  have he₁ := ComputableInPolyTime.cbdVecResidues hk hn hq hη₂
-    (ComputableInPolyTime.bitsTakeWithInput (ComputableInPolyTime.bitsDropWithInput hcoins hL₁)
-      hL₂)
-  have he₂ := ComputableInPolyTime.cbdResidues hn hq hη₂
-    (ComputableInPolyTime.bitsDropWithInput hcoins (ComputableInPolyTime.unary_add' hL₁ hL₂))
-  exact (ComputableInPolyTime.encryptResidues hP hkey.fst' hkey.snd' hm hr he₁ he₂).encoding_comp
+  realize_ppt [Cslib.Crypto.MLKEM.encDetWord]
 
 /-- Decryption on words, with computed parameters and inputs. -/
 theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.decWord {P : α → Params}
     {sk ct : α → List Bool} (hP : ComputableInPolyTime P input encParams)
     (hsk : ComputableInPolyTime sk input encBits) (hct : ComputableInPolyTime ct input encBits) :
-    ComputableInPolyTime (fun x => decWord (P x) (sk x) (ct x)) input (encOption encBits) := by
-  unfold Cslib.Crypto.MLKEM.decWord
-  dsimp only
-  have hc := ciphertextDecoder.computableInPolyTime.comp hct
-  have hs := (Decoder.list (Decoder.list Decoder.nat)).computableInPolyTime.comp hsk
-  exact (ComputableInPolyTime.optionSome encBits).comp
-    (ComputableInPolyTime.decryptResidues hP hs hc.fst' hc.snd')
+    ComputableInPolyTime (fun x => decWord (P x) (sk x) (ct x)) input
+      (encSilentOption encBits) := by
+  realize_ppt [Cslib.Crypto.MLKEM.decWord]
 
 /-- The matrix sampler is uniform strict PPT in the parameters and the unary precision. -/
 theorem isPPTOn_sampleMatrixResidues :
-    IsPPTOn (encPair encParams encUnary) encMatrixResidues
+    IsPPTOn (encProd encParams encUnary) encMatrixResidues
       (fun x => sampleMatrixResidues x.1 x.2) := by
-  unfold sampleMatrixResidues
-  let E := encPair encParams encUnary
-  have hn : ComputableInPolyTime (fun x : Params × ℕ => x.1.n) E encUnary := by fun_prop
-  have hq : ComputableInPolyTime (fun x : Params × ℕ => x.1.q) E encNat := by fun_prop
-  have hk : ComputableInPolyTime (fun x : Params × ℕ => x.1.k) E encUnary := by fun_prop
-  have hw : ComputableInPolyTime (fun x : Params × ℕ => x.1.q.size + x.2) E encUnary := by
-    fun_prop
-  exact ((isPPTOn_sampleModNat hw hq).replicate hn |>.replicate hk).replicate hk
+  have _ : IsPPTOn (encProd encUnary encNat) encNat
+      (fun p : ℕ × ℕ => ProbComp.sampleModNat p.1 p.2) :=
+    isPPTOn_sampleModNat (.fst _ _) (.snd _ _)
+  realize_ppt [sampleMatrixResidues]
 
 /-- The key words, with computed parameters, matrix rows and bits. -/
 theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.keyWords {P : α → Params}
@@ -242,45 +214,17 @@ theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.keyWords {P : α → Para
     (hs : ComputableInPolyTime sBits input encBits)
     (he : ComputableInPolyTime eBits input encBits) :
     ComputableInPolyTime (fun x => keyWords (P x) (A x) (sBits x) (eBits x)) input
-      (encPair encBits encBits) := by
-  unfold Cslib.Crypto.MLKEM.keyWords
-  have hn : ComputableInPolyTime (fun x => (P x).n) input encUnary := by fun_prop
-  have hq : ComputableInPolyTime (fun x => (P x).q) input encNat := by fun_prop
-  have hk : ComputableInPolyTime (fun x => (P x).k) input encUnary := by fun_prop
-  have hη₁ : ComputableInPolyTime (fun x => (P x).η₁) input encUnary := by fun_prop
-  have hsv := ComputableInPolyTime.cbdVecResidues hk hn hq hη₁ hs
-  have hev := ComputableInPolyTime.cbdVecResidues hk hn hq hη₁ he
-  exact ((hA.prod (ComputableInPolyTime.publicKeyResidues hP hA hsv hev)).encoding_comp
-    (output := encPublicKeyResidues)).prod (hsv.encoding_comp (output := encPolyVecResidues))
+      (encProd encBits encBits) := by
+  realize_ppt [Cslib.Crypto.MLKEM.keyWords]
+
+attribute [local fun_prop] ComputableInPolyTime.keyWords
 
 /-- Word key generation is uniform strict PPT in the parameters and the unary precision. -/
 theorem isPPTOn_keyGenWord :
-    IsPPTOn (encPair encParams encUnary) (encPair encBits encBits)
+    IsPPTOn (encProd encParams encUnary) (encProd encBits encBits)
       (fun x => keyGenWord x.1 x.2) := by
-  unfold keyGenWord
-  let E := encPair encParams encUnary
-  have hL : ComputableInPolyTime (fun x : Params × ℕ => x.1.k * (x.1.n * (2 * x.1.η₁))) E
-      encUnary := by fun_prop
-  have hs := isPPTOn_sampleList.preprocess
-    (hL.comp (ComputableInPolyTime.fst E encMatrixResidues))
-  have he := isPPTOn_sampleList.preprocess
-    ((hL.comp (ComputableInPolyTime.fst E encMatrixResidues)).comp
-      (ComputableInPolyTime.fst (encPair E encMatrixResidues) encBits))
-  refine isPPTOn_sampleMatrixResidues.bind_with (hs.bind_with (he.bind_with ?_))
-  let F := encPair (encPair (encPair E encMatrixResidues) encBits) encBits
-  exact (ComputableInPolyTime.keyWords
-    (by fun_prop : ComputableInPolyTime
-      (fun y : (((Params × ℕ) × List (List (List ℕ))) × List Bool) × List Bool => y.1.1.1.1) F
-      encParams)
-    (by fun_prop : ComputableInPolyTime
-      (fun y : (((Params × ℕ) × List (List (List ℕ))) × List Bool) × List Bool => y.1.1.2) F
-      encMatrixResidues)
-    (by fun_prop : ComputableInPolyTime
-      (fun y : (((Params × ℕ) × List (List (List ℕ))) × List Bool) × List Bool => y.1.2) F
-      encBits)
-    (by fun_prop : ComputableInPolyTime
-      (fun y : (((Params × ℕ) × List (List (List ℕ))) × List Bool) × List Bool => y.2) F
-      encBits)).isPPTOn
+  have _ := isPPTOn_sampleMatrixResidues
+  realize_ppt [keyGenWord]
 
 end PolyTime
 
@@ -330,8 +274,7 @@ theorem uniformList_map_coinResidues :
         simp only [PMF.bind_map, Function.comp_def]
     _ = _ := by
         rw [h₁, h₂, h₃]
-        simp only [sampleCoins, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_map,
-          PMF.map_bind, PMF.pure_map, Function.comp_def]
+        simp only [sampleCoins, pmf_norm]
 
 /-- **Encryption realizes K-PKE.** Encrypting `m` under the word of a public key `pk`, with
 `coinLength P` fair coins, has the law of the word of K-PKE's encryption `encrypt P pk` of the
@@ -375,11 +318,10 @@ theorem eval_keyGenWord (precision : ℕ) :
                 (cbdVecResidues P.k P.n P.q P.η₁)).bind fun e =>
                   PMF.pure (encPublicKeyResidues (A, publicKeyResidues P A s e),
                     encPolyVecResidues s) := by
-        simp only [keyGenWord, sampleMatrixResidues, keyWords, ProbComp.eval_bind,
-          ProbComp.eval_pure, BitString.eval_sampleList, PMF.bind_map, Function.comp_def]
+        simp only [keyGenWord, sampleMatrixResidues, keyWords, BitString.eval_sampleList, pmf_norm]
     _ = _ := by
         rw [hA, hs]
-        simp only [PMF.bind_map, Function.comp_def, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
+        simp only [pmf_norm]
         congr 1 with A : 1
         congr 1 with s : 1
         congr 1 with e : 1
@@ -400,9 +342,8 @@ theorem closeTo_keyGenWord (precision : ℕ) :
       return encodePublicKey (P := P) (moduleLWEKeyGen A s e))
   rw [eval_keyGenWord]
   convert h using 1
-  · simp only [keyGen, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform, PMF.map_bind,
-      PMF.pure_map, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-  · simp only [PMF.map_bind, PMF.pure_map, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
+  · simp only [keyGen, ProbComp.eval_uniform, pmf_norm]
+  · simp only [pmf_norm]
     rfl
 
 end Laws
@@ -428,41 +369,25 @@ noncomputable def kpke (P : ℕ → Params) : WordPKE where
 polynomial time from the unary security parameter. -/
 theorem kpke_isEfficient {P : ℕ → Params} (hP : ComputableInPolyTime P encUnary encParams) :
     (kpke P).IsEfficient where
-  msgLen := by
-    change ComputableInPolyTime (fun κ => (P κ).n) encUnary encUnary
-    fun_prop
-  coinLen := by
-    change ComputableInPolyTime (fun κ => coinLength (P κ)) encUnary encUnary
-    unfold coinLength
-    fun_prop
-  ctLen := by
-    change ComputableInPolyTime (fun κ => ctLength (P κ)) encUnary encUnary
-    unfold ctLength
-    fun_prop
+  msgLen := by realize_ppt [kpke]
+  coinLen := by realize_ppt [kpke, coinLength]
+  ctLen := by realize_ppt [kpke, ctLength]
   keyGen := by
-    change IsPPTOn encUnary (encPair encBits encBits) fun κ => keyGenWord (P κ) κ
-    have h : ComputableInPolyTime (fun κ => (P κ, κ)) encUnary (encPair encParams encUnary) :=
-      hP.prod ComputableInPolyTime.id'
-    simpa only using isPPTOn_keyGenWord.preprocess h
+    have _ := isPPTOn_keyGenWord
+    realize_ppt [kpke]
   encDet := by
-    change ComputableInPolyTime (fun x : ℕ × List Bool × List Bool × List Bool =>
-      encDetWord (P x.1) x.2.1 x.2.2.1 x.2.2.2) encEncDetInput encBits
-    exact ComputableInPolyTime.encDetWord (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
+    have _ := @ComputableInPolyTime.encDetWord
+    realize_ppt [kpke]
   dec := by
-    change ComputableInPolyTime (fun x : ℕ × List Bool × List Bool => decWord (P x.1) x.2.1 x.2.2)
-      (encKeyedInput encBits) (encOption encBits)
-    exact ComputableInPolyTime.decWord (by fun_prop) (by fun_prop) (by fun_prop)
+    have _ := @ComputableInPolyTime.decWord
+    realize_ppt [kpke]
 
 private theorem length_encList_encNat_le {n d : ℕ} {xs : List ℕ} (hlen : xs.length ≤ n)
     (hx : ∀ x ∈ xs, x < 2 ^ d) : (encList encNat xs).length ≤ n * (2 * d + 1) := by
   rw [length_encList]
-  calc (xs.map fun x => 2 * (encNat x).length + 1).sum ≤ xs.length • (2 * d + 1) := by
-        refine (List.sum_le_length_nsmul _ (2 * d + 1) ?_).trans_eq (by simp)
-        simp only [List.mem_map]
-        rintro _ ⟨x, hxs, rfl⟩
-        have := length_encNat_le_of_lt_two_pow (hx x hxs)
-        omega
-    _ ≤ n * (2 * d + 1) := by rw [smul_eq_mul]; exact Nat.mul_le_mul_right _ hlen
+  exact (List.sum_map_le_length_mul (c := 2 * d + 1) fun x hxs => by
+    have := length_encNat_le_of_lt_two_pow (hx x hxs)
+    omega).trans (Nat.mul_le_mul_right _ hlen)
 
 private theorem lt_of_mem_compressResidues {q d x : ℕ} {a : List ℕ}
     (hx : x ∈ compressResidues q d a) : x < 2 ^ d := by
@@ -482,8 +407,12 @@ private theorem length_addResidues_le (q : ℕ) (a b : List ℕ) :
 coin word. -/
 theorem length_encDetWord_le (P : Params) (pk m coins : List Bool) :
     (encDetWord P pk m coins).length ≤ ctLength P := by
-  simp only [encDetWord, encCiphertextResidues, encPair_apply, List.length_append, length_frame,
+  simp only [encDetWord, encCiphertextResidues, encProd_apply, List.length_append, length_delimit,
     encryptResidues, ctLength]
+  have hcomp {d : ℕ} {xs : List ℕ} (hxs : xs.length ≤ P.n) :
+      (encList encNat (compressResidues P.q d xs)).length ≤ P.n * (2 * d + 1) :=
+    length_encList_encNat_le (by simpa [compressResidues] using hxs)
+      fun _ hx => lt_of_mem_compressResidues hx
   have hu : (encPolyVecResidues (((List.range P.k).map fun i =>
       addResidues P.q (negacyclicInnerResidues P.n P.q
         ((publicKeyDecoder.decode pk).1.map fun row => row.getD i [])
@@ -491,35 +420,24 @@ theorem length_encDetWord_le (P : Params) (pk m coins : List Bool) :
         ((cbdVecResidues P.k P.n P.q P.η₂ ((coins.drop (P.k * (P.n * (2 * P.η₁)))).take
           (P.k * (P.n * (2 * P.η₂))))).getD i [])).map (compressResidues P.q P.du))).length ≤
       P.k * (2 * (P.n * (2 * P.du + 1)) + 1) := by
-    rw [encPolyVecResidues, length_encList]
-    refine (List.sum_le_length_nsmul _ (2 * (P.n * (2 * P.du + 1)) + 1) ?_).trans_eq (by simp)
-    intro y hy
-    simp only [List.map_map, List.mem_map, List.mem_range, Function.comp_apply] at hy
-    obtain ⟨i, -, rfl⟩ := hy
-    have := length_encList_encNat_le (n := P.n) (d := P.du)
-      (xs := compressResidues P.q P.du (addResidues P.q (negacyclicInnerResidues P.n P.q
+    rw [encPolyVecResidues, length_encList, List.map_map, List.map_map]
+    refine (List.sum_map_le_length_mul (c := 2 * (P.n * (2 * P.du + 1)) + 1) fun i _ => ?_).trans_eq
+      (by simp)
+    have hle : (addResidues P.q (negacyclicInnerResidues P.n P.q
         ((publicKeyDecoder.decode pk).1.map fun row => row.getD i [])
         (cbdVecResidues P.k P.n P.q P.η₁ (coins.take (P.k * (P.n * (2 * P.η₁))))))
         ((cbdVecResidues P.k P.n P.q P.η₂ ((coins.drop (P.k * (P.n * (2 * P.η₁)))).take
-          (P.k * (P.n * (2 * P.η₂))))).getD i [])))
-      (by
-        simp only [compressResidues, List.length_map]
-        refine (length_addResidues_le _ _ _).trans ?_
-        simp [negacyclicInnerResidues])
-      fun x hx => lt_of_mem_compressResidues hx
+          (P.k * (P.n * (2 * P.η₂))))).getD i [])).length ≤ P.n :=
+      (length_addResidues_le _ _ _).trans (by simp [negacyclicInnerResidues])
+    have := hcomp (d := P.du) hle
+    dsimp only [Function.comp_apply]
     omega
-  have hv := length_encList_encNat_le (n := P.n) (d := P.dv)
-    (xs := compressResidues P.q P.dv (addResidues P.q (addResidues P.q
-      (negacyclicInnerResidues P.n P.q (publicKeyDecoder.decode pk).2
-        (cbdVecResidues P.k P.n P.q P.η₁ (coins.take (P.k * (P.n * (2 * P.η₁))))))
-      (cbdResidues P.n P.q P.η₂ (coins.drop (P.k * (P.n * (2 * P.η₁)) +
-        P.k * (P.n * (2 * P.η₂))))))
-      (messageResidues P.n P.q m)))
-    (by
-      simp only [compressResidues, List.length_map]
-      refine (length_addResidues_le _ _ _).trans ((length_addResidues_le _ _ _).trans ?_)
-      simp [negacyclicInnerResidues])
-    fun x hx => lt_of_mem_compressResidues hx
+  have hv := hcomp (d := P.dv) ((length_addResidues_le P.q _ (messageResidues P.n P.q m)).trans
+    ((length_addResidues_le P.q _ (cbdResidues P.n P.q P.η₂
+      (coins.drop (P.k * (P.n * (2 * P.η₁)) + P.k * (P.n * (2 * P.η₂)))))).trans
+      (by simp [negacyclicInnerResidues] :
+        (negacyclicInnerResidues P.n P.q (publicKeyDecoder.decode pk).2
+          (cbdVecResidues P.k P.n P.q P.η₁ (coins.take (P.k * (P.n * (2 * P.η₁)))))).length ≤ P.n)))
   omega
 
 /-- **K-PKE ciphertexts fit their ciphertext space.** -/

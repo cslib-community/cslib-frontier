@@ -21,7 +21,8 @@ Small facts about list sums and lists of natural numbers.
 
 * **Sums over ranges.** A list sum over `List.range n` is the `Finset` sum over `range n`
   (`List.sum_map_range_eq_sum_range`); a list is its entries at `0, …, length - 1`
-  (`List.map_getD_range`); sums over a `flatMap` and of a filter's length
+  (`List.map_getD_range`), and counting selected positions counts the selected entries
+  (`List.length_filter_range_getD`); sums over a `flatMap` and of a filter's length
   (`List.sum_map_flatMap`, `List.length_filter_eq_sum`), and a `Finset` sum of list sums is a
   list sum of `Finset` sums (`Finset.sum_list_sum_comm`).
 * **Consecutive blocks.** Numbering blocks of sizes `w 0, w 1, …` consecutively, block `b` is
@@ -31,7 +32,8 @@ Small facts about list sums and lists of natural numbers.
 * **Residue classes.** `List.residueClass J m g` is the numbers `i` below `m` with `i % J = g`.
   Summing over the residue classes modulo `J > 0` sums over the list (`List.sum_filter_mod`),
   and a residue class below `m` has at most `m / J + 1` numbers
-  (`List.length_residueClass_le`).
+  (`List.length_residueClass_le`). The indexed positions in the residue lists are in bijection
+  with the original indices (`List.bijective_residueIndex`).
 
 ## Main definitions
 
@@ -40,8 +42,8 @@ Small facts about list sums and lists of natural numbers.
 
 ## Main results
 
-* `List.sum_map_range_eq_sum_range`, `List.map_getD_range`, `List.sum_map_flatMap`,
-  `List.length_filter_eq_sum`, `Finset.sum_list_sum_comm`: sums.
+* `List.sum_map_range_eq_sum_range`, `List.map_getD_range`, `List.sum_range_getD_eq_sum_map`,
+  `List.sum_map_flatMap`, `List.length_filter_eq_sum`, `Finset.sum_list_sum_comm`: sums.
 * `List.flatMap_blockRange`, `List.flatMap_range_mul`: consecutive blocks.
 * `List.sum_filter_mod`, `List.sum_residueClass`, `List.sum_length_filter_mod`,
   `List.length_residueClass_le`: residue classes.
@@ -63,8 +65,20 @@ theorem sum_map_range_eq_sum_range {M : Type*} [AddCommMonoid M] (n : ℕ) (f : 
 /-- A list is its entries at `0, …, length - 1`. -/
 theorem map_getD_range {α : Type*} (l : List α) (x : α) :
     (List.range l.length).map (l.getD · x) = l := by
-  refine List.ext_getElem (by simp) fun i h₁ h₂ => ?_
-  simp [List.getElem?_eq_getElem h₂]
+  exact List.ext_getElem (by simp) fun _ _ h₂ => by simp [List.getElem?_eq_getElem h₂]
+
+/-- The number of valid positions whose entries satisfy a predicate is the filtered list length. -/
+theorem length_filter_range_getD {α : Type*} (l : List α) (d : α) (p : α → Bool) :
+    ((List.range l.length).filter fun i => p (l.getD i d)).length = (l.filter p).length := by
+  simpa only [filter_map, length_map, Function.comp_def] using
+    congrArg (fun xs => (xs.filter p).length) (map_getD_range l d)
+
+/-- Summing over the valid indices of a list sums its mapped entries. -/
+theorem sum_range_getD_eq_sum_map {α M : Type*} [AddCommMonoid M]
+    (l : List α) (d : α) (f : α → M) :
+    ∑ i ∈ Finset.range l.length, f (l.getD i d) = (l.map f).sum := by
+  have h := congrArg (fun xs => (xs.map f).sum) (map_getD_range l d)
+  simpa only [map_map, Function.comp_def, sum_map_range_eq_sum_range] using h
 
 /-- A sum over a `flatMap` sums the inner sums. -/
 theorem sum_map_flatMap {α β M : Type*} [AddMonoid M] (l : List α) (f : α → List β)
@@ -130,20 +144,46 @@ theorem flatMap_range_mul (G J : ℕ) :
 `i % J = g`, in increasing order. It is empty when `0 < J ≤ g`. -/
 @[expose] def residueClass (J m g : ℕ) : List ℕ := (List.range m).filter (· % J = g)
 
+/-- A position in one of the residue groups, interpreted in the original list. -/
+@[expose] def residueIndex {J m : ℕ} (p : (g : Fin J) × Fin (residueClass J m g).length) :
+    Fin m :=
+  let i := (List.residueClass J m p.1).get p.2
+  ⟨i, List.mem_range.mp (List.mem_filter.mp (List.get_mem _ p.2)).1⟩
+
+theorem residueIndex_mod {J m : ℕ} (p : (g : Fin J) × Fin (List.residueClass J m g).length) :
+    (residueIndex p).val % J = p.1.val := by
+  exact of_decide_eq_true (List.mem_filter.mp (List.get_mem (List.residueClass J m p.1) p.2)).2
+
+/-- The partition into residue classes is a bijection between local positions and the original
+indices, for any positive number of groups. -/
+theorem bijective_residueIndex {J : ℕ} (hJ : 0 < J) (m : ℕ) :
+    Function.Bijective (residueIndex (J := J) (m := m)) := by
+  constructor
+  · rintro ⟨g, t⟩ ⟨h, u⟩ he
+    have he' := congrArg (fun i : Fin m => i.val % J) he
+    have hgh : g = h := Fin.ext ((residueIndex_mod ⟨g, t⟩).symm.trans
+      (he'.trans (residueIndex_mod ⟨h, u⟩)))
+    subst h
+    congr 1
+    exact (List.nodup_iff_injective_get.mp (List.nodup_range.filter _)) (congrArg Fin.val he)
+  · intro i
+    let g : Fin J := ⟨i.val % J, Nat.mod_lt _ hJ⟩
+    have hi : i.val ∈ List.residueClass J m g := by simp [List.residueClass, g, i.isLt]
+    obtain ⟨t, ht⟩ := List.mem_iff_get.mp hi
+    exact ⟨⟨g, t⟩, Fin.ext ht⟩
+
+
 /-- Summing over the residue classes modulo `J > 0` sums over the list. -/
 theorem sum_filter_mod {J : ℕ} (hJ : 0 < J) (l : List ℕ) (f : ℕ → ℕ) :
     ∑ h ∈ Finset.range J, ((l.filter (· % J = h)).map f).sum = (l.map f).sum := by
   induction l with
   | nil => simp
   | cons x l ih =>
-    have hc : ∀ h, (((x :: l).filter (· % J = h)).map f).sum =
+    have hc (h : ℕ) : (((x :: l).filter (· % J = h)).map f).sum =
         (if x % J = h then f x else 0) + ((l.filter (· % J = h)).map f).sum := by
-      intro h
       by_cases hx : x % J = h <;> simp [hx]
-    rw [Finset.sum_congr rfl fun h _ => hc h, Finset.sum_add_distrib, ih,
-      Finset.sum_ite_eq (Finset.range J) (x % J) (fun _ => f x),
-      ite_eq_left (Finset.mem_range.mpr (Nat.mod_lt x hJ))]
-    simp
+    rw [Finset.sum_congr rfl fun h _ => hc h]
+    simp [Finset.sum_add_distrib, ih, Finset.mem_range.mpr (Nat.mod_lt x hJ)]
 
 /-- Summing over the residue classes below `m` sums over the numbers below `m`. -/
 theorem sum_residueClass {J : ℕ} (hJ : 0 < J) (m : ℕ) (f : ℕ → ℕ) :
@@ -155,16 +195,20 @@ theorem sum_length_filter_mod {J : ℕ} (hJ : 0 < J) (l : List ℕ) :
     ∑ h ∈ Finset.range J, (l.filter (· % J = h)).length = l.length := by
   simpa using sum_filter_mod hJ l fun _ => 1
 
-/-- **A residue class below `m` has at most `m / J + 1` numbers.** -/
-theorem length_residueClass_le (J m g : ℕ) : (residueClass J m g).length ≤ m / J + 1 := by
-  rw [residueClass, ← List.toFinset_card_of_nodup ((List.nodup_range).filter _)]
+/-- **A residue class modulo `J > 0` below `m` has at most `m / J + 1` numbers.** -/
+theorem length_residueClass_le {J : ℕ} (hJ : 0 < J) (m g : ℕ) :
+    (residueClass J m g).length ≤ m / J + 1 := by
+  rw [residueClass, ← List.toFinset_card_of_nodup (List.nodup_range.filter _)]
   calc #((List.range m).filter (· % J = g)).toFinset
       ≤ #(Finset.range (m / J + 1)) := by
         refine Finset.card_le_card_of_injOn (· / J) (fun x hx => ?_) (fun x hx y hy hxy => ?_)
         · simp only [Finset.mem_coe, List.mem_toFinset, List.mem_filter, List.mem_range,
-            decide_eq_true_eq] at hx
-          simp only [Finset.coe_range, Set.mem_Iio]
-          exact Nat.lt_succ_of_le (Nat.div_le_div_right hx.1.le)
+            decide_eq_true_eq, Finset.coe_range, Set.mem_Iio] at hx ⊢
+          rw [Nat.div_lt_iff_lt_mul hJ]
+          have hdm := Nat.div_add_mod m J
+          have hmod := Nat.mod_lt m hJ
+          rw [Nat.add_mul, Nat.one_mul, Nat.mul_comm]
+          omega
         · simp only [Finset.mem_coe, List.mem_toFinset, List.mem_filter, List.mem_range,
             decide_eq_true_eq] at hx hy
           rw [← Nat.div_add_mod x J, ← Nat.div_add_mod y J, hx.2, hy.2]

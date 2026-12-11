@@ -28,6 +28,7 @@ stream of its positions.
   `Cslib.BitString.length_positions_le`: membership, no repetition, and length at most `n`.
 * `Cslib.BitString.length_positions`: the length of `positions x` equals `weight x`.
 * `Cslib.BitString.pairwise_positions`: `positions x` is strictly increasing under `<`.
+* `Cslib.BitString.head?_positions_le`: the head of `positions x` is at most every `true` index.
 -/
 
 public section
@@ -67,5 +68,15 @@ theorem pairwise_positions {n : ℕ} (x : BitString n) : (positions x).Pairwise 
     exact hij
   dsimp [positions]
   exact hp.filter _
+
+/-- The first index in `positions x` is at most every `true` index of `x`. -/
+theorem head?_positions_le {n : ℕ} (x : BitString n) {c r : Fin n}
+    (hd : (positions x).head? = some c) (hr : x r = true) : c ≤ r := by
+  obtain ⟨tail, hps⟩ := List.head?_eq_some_iff.mp hd
+  have hm : r ∈ c :: tail := hps ▸ mem_positions.mpr hr
+  have hp : (c :: tail).Pairwise (· < ·) := hps ▸ pairwise_positions x
+  rcases List.mem_cons.mp hm with rfl | hl
+  · exact le_rfl
+  · exact ((List.pairwise_cons.mp hp).1 _ hl).le
 
 end Cslib.BitString

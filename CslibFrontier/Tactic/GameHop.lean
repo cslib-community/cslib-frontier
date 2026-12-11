@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Game.Order
 public import CslibFrontier.Crypto.Game.UntilBad
 public import CslibFrontier.Languages.Probabilistic.Norm
 public import CslibFrontier.Probability.PMF.Bind
+public import CslibFrontier.Tactic.BindChain
 public meta import Lean.Elab.Tactic
 
 /-!
@@ -20,23 +21,27 @@ public meta import Lean.Elab.Tactic
 
 Cryptographic security proofs repeatedly step across explicit sequences of hybrid games and couple
 shared leading `PMF.bind` (or `Game.runStatelessOracle`) stages while retaining support membership.
-This module provides two focused, deterministic tactics that keep intermediate games and variable
-couplings explicit in the proof script while removing routine triangle, symmetry, coercion, and
-bind-coupling plumbing:
+This module provides two focused, deterministic tactics that remove routine triangle, symmetry,
+coercion, and bind-coupling plumbing while keeping variable couplings explicit and allowing
+intermediate games to be listed explicitly or inferred from `using [...]` hop proofs:
 
-* `game_trans`: split a distinguishing-advantage, success-probability, or `CloseTo` bound along an
-  explicit list of intermediate games or distributions, with optional `using [...]` hop discharge
-  handling symmetry (`Game.advantage_comm`, `CloseTo.symm`), equality (`Game.advantage_self`,
-  `CloseTo.refl`), and `ℝ≥0 → ℝ` coercion.
-* `peel_binds`: normalize outer `ProbComp.eval` monadic binds at the head and peel shared leading
-  `PMF.bind` and `Game.runStatelessOracle` stages on `Game.advantage`, `CloseTo`, or `PMF` equality
-  goals, introducing each draw `x` together with `x_mem : x ∈ μ.support` and performing a one-step
-  independent `PMF.bind_comm` / `Game.bind_runStatelessOracle_comm` / `Game.runStatelessOracle_comm`
-  swap when the leading draw matches the opposite side's second draw.
+* `game_trans`: split a distinguishing-advantage, success-probability, or `CloseTo` bound
+  (including `Experiment.advantage` and `Experiment.succProbability`) across intermediate games or
+  distributions — given explicitly, with `_` placeholders, or omitted altogether when inferred from
+  `using [...]` hop proofs — with optional `using [...]` hop discharge handling symmetry
+  (`Game.advantage_comm`, `CloseTo.symm`), equality (`Game.advantage_self`, `CloseTo.refl`), and
+  `ℝ≥0 → ℝ` coercion.
+* `peel_binds`: normalize visible monadic sampling chains and peel shared `PMF.bind` and
+  `Game.runStatelessOracle` stages on `Game.advantage`, `Encryption.advantage`,
+  `Experiment.advantage`, `CloseTo`, or `PMF` equality goals,
+  introducing each draw `x` together with `x_mem : x ∈ μ.support`. A leading draw can align with
+  any independent later draw using the same bind-chain engine as `pmf_swap` and `pmf_hoist`, with
+  the stateless-oracle commutation rules supplied by this module.
 
 ## Main definitions
 
-* `game_trans`: chain game-hop bounds across explicit intermediate games or distributions.
+* `game_trans`: chain game-hop bounds across explicit or `using`-inferred intermediate games or
+  distributions.
 * `peel_binds`: peel coupled leading `PMF.bind` and `Game.runStatelessOracle` stages with support
   hypotheses.
 
@@ -137,166 +142,9 @@ namespace Cslib.Tactic.GameHop
 
 open Lean Meta Elab Tactic
 open Cslib.Crypto Cslib.Probability
+open BindChain
 
-/-! ### Expression inspection and head normalization helpers -/
-
-/-- Head-beta-reduce and substitute top-level `let` bindings (and local `let` `fvar`s of
-`PMF`/`Game` type) at the root of `e` (definitionally equal by `beta`/`zeta`/`zetaDelta`). -/
-private meta partial def stripSpineLetsM (e : Expr) : MetaM Expr := do
-  match e.cleanupAnnotations.headBeta with
-  | .letE _ _ val body _ => stripSpineLetsM (body.instantiate1 val)
-  | .fvar fvarId =>
-    let decl ← fvarId.getDecl
-    if let some val := decl.value? then
-      if (← whnfR decl.type).isAppOf ``PMF then
-        return ← stripSpineLetsM val
-    return e.cleanupAnnotations.headBeta
-  | e' => return e'
-
-/-- Cast a proof `h : a' = b'` to `a = b` when `a ≡ a'` and `b ≡ b'` definitionally. -/
-private meta def castEqProof (a b h : Expr) : MetaM Expr := do
-  mkExpectedTypeHint h (← mkEq a b)
-
-/-- Compose optional equality proofs `e₀ = e₁` and `e₁ = e₂`. -/
-private meta def chainEqOpt (e₀ e₂ : Expr) (h₁? h₂? : Option Expr) : MetaM (Option Expr) := do
-  match h₁?, h₂? with
-  | none, none => return none
-  | some h₁, none => return some (← castEqProof e₀ e₂ h₁)
-  | none, some h₂ => return some (← castEqProof e₀ e₂ h₂)
-  | some h₁, some h₂ => return some (← castEqProof e₀ e₂ (← mkEqTrans h₁ h₂))
-
-/-- Normalize only the outer head of a `PMF` expression into `PMF.bind` or `runStatelessOracle`
-without unfolding named user definitions or traversing continuation bodies. -/
-private meta partial def normalizeBindHead (e : Expr) : MetaM (Expr × Option Expr) := do
-  let e0 ← stripSpineLetsM e
-  if e0.isAppOfArity ``Bind.bind 6 then
-    let args := e0.getAppArgs
-    if args[0]!.cleanupAnnotations.isConstOf ``PMF then
-      let eBind ← mkAppM ``PMF.bind #[args[4]!, args[5]!]
-      let (eFinal, h?) ← normalizeBindHead eBind
-      let h? ← match h? with
-        | some h => pure (some (← castEqProof e eFinal h))
-        | none =>
-          if e == eFinal then pure none
-          else pure (some (← castEqProof e eFinal (← mkEqRefl eFinal)))
-      return (eFinal, h?)
-  if e0.isAppOfArity ``Cslib.ProbComp.eval 2 then
-    let prog0 ← stripSpineLetsM (e0.getAppArgs[1]!)
-    if prog0.isAppOfArity ``Bind.bind 6 then
-      let pargs := prog0.getAppArgs
-      let m := pargs[4]!
-      let k := pargs[5]!
-      let hStep ← mkAppM ``Cslib.ProbComp.eval_bind #[m, k]
-      let xName := match k.cleanupAnnotations with
-        | .lam n _ _ _ => n
-        | _ => `x
-      let α₀ := pargs[2]!
-      let evalM ← mkAppM ``Cslib.ProbComp.eval #[m]
-      let newLam ← withLocalDecl xName .default α₀ fun x => do
-        let kx := (mkApp k x).headBeta
-        let evalKx ← mkAppM ``Cslib.ProbComp.eval #[kx]
-        mkLambdaFVars #[x] evalKx
-      let rhs ← mkAppM ``PMF.bind #[evalM, newLam]
-      let hStep ← castEqProof e rhs hStep
-      let (eFinal, hRest?) ← normalizeBindHead rhs
-      return (eFinal, ← chainEqOpt e eFinal (some hStep) hRest?)
-    return (e, none)
-  if e0.isAppOfArity ``PMF.bind 4 then
-    let args := e0.getAppArgs
-    let p := args[2]!
-    let f := args[3]!
-    let (p', hp?) ← normalizeBindHead p
-    let mut cur := e0
-    let mut hCur? : Option Expr := none
-    if let some hp := hp? then
-      let cur' ← mkAppM ``PMF.bind #[p', f]
-      let hCongr ← mkCongrArg (mkApp2 e0.getAppFn args[0]! args[1]!) hp
-      let hStep ← mkCongrFun hCongr f
-      hCur? := some (← castEqProof e cur' hStep)
-      cur := cur'
-    let p0 ← stripSpineLetsM p'
-    if p0.isAppOfArity ``PMF.bind 4 then
-      let pargs := p0.getAppArgs
-      let q := pargs[2]!
-      let g := pargs[3]!
-      let hAssoc ← mkAppM ``PMF.bind_bind #[q, g, f]
-      -- Preserve `g`'s user binder name in the reassociated lambda.
-      let xName := match g.cleanupAnnotations with
-        | .lam n _ _ _ => n
-        | _ => `x
-      let α₀ := pargs[0]!
-      let newLam ← withLocalDecl xName .default α₀ fun x => do
-        let gx := (mkApp g x).headBeta
-        let inner ← mkAppM ``PMF.bind #[gx, f]
-        mkLambdaFVars #[x] inner
-      let rhs ← mkAppM ``PMF.bind #[q, newLam]
-      let hAssoc ← castEqProof cur rhs hAssoc
-      let hTot? ← chainEqOpt e rhs hCur? (some hAssoc)
-      let (eFinal, hRest?) ← normalizeBindHead rhs
-      return (eFinal, ← chainEqOpt e eFinal hTot? hRest?)
-    if p0.isAppOfArity ``PMF.pure 2 then
-      let a := p0.getAppArgs[1]!
-      let hPure ← mkAppM ``PMF.pure_bind #[a, f]
-      let rhs := (mkApp f a).headBeta
-      let hPure ← castEqProof cur rhs hPure
-      let hTot? ← chainEqOpt e rhs hCur? (some hPure)
-      let (eFinal, hRest?) ← normalizeBindHead rhs
-      return (eFinal, ← chainEqOpt e eFinal hTot? hRest?)
-    if p0.isAppOfArity ``PMF.map 4 then
-      let margs := p0.getAppArgs
-      let α₀ := margs[0]!
-      let g := margs[2]!
-      let q := margs[3]!
-      let hMap ← mkAppM ``PMF.bind_map #[q, g, f]
-      let xName := match g.cleanupAnnotations with
-        | .lam n _ _ _ => n
-        | _ => match f.cleanupAnnotations with
-          | .lam n _ _ _ => n
-          | _ => `x
-      let compName := if xName.isAnonymous then `x else xName
-      let newLam ← withLocalDecl compName .default α₀ fun x => do
-        let gx := (mkApp g x).headBeta
-        let fgx := (mkApp f gx).headBeta
-        mkLambdaFVars #[x] fgx
-      let rhs ← mkAppM ``PMF.bind #[q, newLam]
-      let hMap ← castEqProof cur rhs hMap
-      let hTot? ← chainEqOpt e rhs hCur? (some hMap)
-      let (eFinal, hRest?) ← normalizeBindHead rhs
-      return (eFinal, ← chainEqOpt e eFinal hTot? hRest?)
-    if p0.isAppOfArity ``Cslib.ProbComp.eval 2 then
-      let innerProg ← stripSpineLetsM (p0.getAppArgs[1]!)
-      if innerProg.isAppOfArity ``Functor.map 6 then
-        let fargs := innerProg.getAppArgs
-        let g := fargs[4]!
-        let m := fargs[5]!
-        let hEvalMap ← mkAppM ``Cslib.ProbComp.eval_map #[g, m]
-        let mapped := (← inferType hEvalMap).getAppArgs[2]!
-        let curMapped ← mkAppM ``PMF.bind #[mapped, f]
-        let hCongr ← mkCongrFun (← mkCongrArg (mkApp2 cur.getAppFn args[0]! args[1]!)
-          (← castEqProof p' mapped hEvalMap)) f
-        let h1? ← chainEqOpt e curMapped hCur? (some hCongr)
-        let (eFinal, hRest?) ← normalizeBindHead curMapped
-        return (eFinal, ← chainEqOpt e eFinal h1? hRest?)
-      if innerProg.isAppOfArity ``Pure.pure 4 then
-        let a := innerProg.getAppArgs[3]!
-        let hEvalPure ← mkAppM ``Cslib.ProbComp.eval_pure #[a]
-        let pured := (← inferType hEvalPure).getAppArgs[2]!
-        let curPured ← mkAppM ``PMF.bind #[pured, f]
-        let hCongr ← mkCongrFun (← mkCongrArg (mkApp2 cur.getAppFn args[0]! args[1]!)
-          (← castEqProof p' pured hEvalPure)) f
-        let h1? ← chainEqOpt e curPured hCur? (some hCongr)
-        let (eFinal, hRest?) ← normalizeBindHead curPured
-        return (eFinal, ← chainEqOpt e eFinal h1? hRest?)
-    if cur != e && hCur?.isNone then
-      return (cur, some (← castEqProof e cur (← mkEqRefl cur)))
-    return (cur, hCur?)
-  if e0.isAppOfArity ``Game.runStatelessOracle 4 then
-    if e0 != e then
-      return (e0, some (← castEqProof e e0 (← mkEqRefl e0)))
-    return (e, none)
-  return (e, none)
-
-/-! ### Bind-stage representation and adjacent-stage commutation -/
+/-! ### Bind-stage representation and independent-stage commutation -/
 
 private inductive StageHead where
   | pmfBind (α β μ : Expr)
@@ -304,113 +152,53 @@ private inductive StageHead where
 
 private structure ParsedStage where
   head : StageHead
-  binderType : Expr
   binderName : Name
   cont : Expr
 
-private meta def parseStage? (e : Expr) : MetaM (Option ParsedStage) := do
-  let e0 ← stripSpineLetsM e
-  if e0.isAppOfArity ``PMF.bind 4 then
-    let args := e0.getAppArgs
-    let α := args[0]!
-    let β := args[1]!
-    let μ := args[2]!
-    let f := args[3]!
-    let bName := match f.cleanupAnnotations with
-      | .lam n _ _ _ => n
-      | _ => .anonymous
-    return some { head := .pmfBind α β μ, binderType := α, binderName := bName, cont := f }
-  if e0.isAppOfArity ``Bind.bind 6 then
-    let args := e0.getAppArgs
-    if args[0]!.cleanupAnnotations.isConstOf ``PMF then
-      let α := args[2]!
-      let β := args[3]!
-      let μ := args[4]!
-      let f := args[5]!
-      let bName := match f.cleanupAnnotations with
-        | .lam n _ _ _ => n
-        | _ => .anonymous
-      return some { head := .pmfBind α β μ, binderType := α, binderName := bName, cont := f }
-  if e0.isAppOfArity ``Game.runStatelessOracle 4 then
-    let args := e0.getAppArgs
-    let α := args[0]!
-    let o := args[1]!
-    let prog := args[2]!
-    let next := args[3]!
-    let bName := match next.cleanupAnnotations with
-      | .lam n _ _ _ => n
-      | _ => .anonymous
-    return some { head := .statelessOracle α o prog, binderType := α, binderName := bName,
-                  cont := next }
+/-- Read relation-specific stage metadata from the shared sampler parser. -/
+private meta def parseStage? (ctx : BindChain.Context) (e : Expr) :
+    MetaM (Option ParsedStage) := do
+  let some sample ← sample? ctx (← stripSpineLetsM e) | return none
+  let bName := match sample.cont.cleanupAnnotations with
+    | .lam n _ _ _ => n
+    | _ => .anonymous
+  if sample.comm?.isNone then
+    let α ← outcomeType sample.head
+    let β ← outcomeType e
+    return some {
+      head := .pmfBind α β sample.head
+      binderName := bName
+      cont := sample.cont }
+  if sample.head.isAppOfArity ``Game.runStatelessOracle 3 then
+    let args := sample.head.getAppArgs
+    return some {
+      head := .statelessOracle args[0]! args[1]! args[2]!
+      binderName := bName
+      cont := sample.cont }
   return none
 
-private meta def StageHead.mentionsFVar (h : StageHead) (fvarId : FVarId) : Bool :=
-  match h with
-  | .pmfBind α _ μ => α.containsFVar fvarId || μ.containsFVar fvarId
+/-- Commutation rules for the samplers understood by `peel_binds`. -/
+private meta def bindContext : MetaM BindChain.Context := do
+  let rule ← commOfExpr (← mkConstWithFreshMVarLevels ``Game.bind_runStatelessOracle_comm)
+    (mkIdent ``Game.bind_runStatelessOracle_comm)
+  return {
+    comms := #[rule]
+    swapSamplers? := some fun left right k => do
+      let ls := left.getAppArgs
+      let rs := right.getAppArgs
+      mkAppM ``Game.runStatelessOracle_comm #[ls[1]!, ls[2]!, rs[1]!, rs[2]!, k]
+  }
+
+/-- The sampler pattern of a stage, for the shared independent-draw search. -/
+private meta def ParsedStage.toPat (ctx : BindChain.Context) (stage : ParsedStage) :
+    MetaM Pat := do
+  match stage.head with
+  | .pmfBind _ _ μ => return { head := μ }
   | .statelessOracle α o prog =>
-    α.containsFVar fvarId || o.containsFVar fvarId || prog.containsFVar fvarId
-
-private meta def mkStageApp (h : StageHead) (lam : Expr) : MetaM Expr :=
-  match h with
-  | .pmfBind _ _ μ => mkAppM ``PMF.bind #[μ, lam]
-  | .statelessOracle _ o prog => mkAppM ``Game.runStatelessOracle #[o, prog, lam]
-
-private meta def mkStagePrefix (h : StageHead) : MetaM Expr := do
-  match h with
-  | .pmfBind α β μ =>
-    mkAppOptM ``PMF.bind #[some α, some β, some μ]
-  | .statelessOracle α o prog =>
-    mkAppOptM ``Game.runStatelessOracle #[some α, some o, some prog]
-
-/-- Swap two adjacent independent bind stages `s₀` (outer, binder `y`) and `s₁` (inner, binder
-`x`), constructing `(swappedExpr, proof : orig = swappedExpr)` and preserving user binder names. -/
-private meta def swapAdjacentStages (orig : Expr) (s₀ : ParsedStage) : MetaM (Expr × Expr) := do
-  let yName := if s₀.binderName.isAnonymous then `y else s₀.binderName
-  withLocalDecl yName .default s₀.binderType fun y => do
-    let innerRaw := (mkApp s₀.cont y).headBeta
-    let (innerNorm, hNorm?) ← normalizeBindHead innerRaw
-    let some s₁ ← parseStage? innerNorm
-      | throwError "peel_binds: expected an inner `PMF.bind` or `runStatelessOracle` stage"
-    let xName := if s₁.binderName.isAnonymous then `x else s₁.binderName
-    if s₁.head.mentionsFVar y.fvarId! then
-      throwError "peel_binds: cannot swap `{xName}` past `{yName}` because its distribution \
-        depends on `{yName}`"
-    let mut curOrig := orig
-    let mut hPre? : Option Expr := none
-    if let some hN := hNorm? then
-      let lamNorm ← mkLambdaFVars #[y] innerNorm
-      let midOrig ← mkStageApp s₀.head lamNorm
-      let pref₀ ← mkStagePrefix s₀.head
-      let hCongr ← mkCongrArg pref₀ (← mkFunExt (← mkLambdaFVars #[y] hN))
-      hPre? := some (← castEqProof orig midOrig hCongr)
-      curOrig := midOrig
-    let f2 ← withLocalDecl xName .default s₁.binderType fun x => do
-      let body := (mkApp s₁.cont x).headBeta
-      mkLambdaFVars #[y, x] body
-    let swappedLam ← withLocalDecl xName .default s₁.binderType fun x => do
-      let innerAfter ← withLocalDecl yName .default s₀.binderType fun y' => do
-        let b := (f2.beta #[y', x]).headBeta
-        mkLambdaFVars #[y'] b
-      let wrapped₀ ← mkStageApp s₀.head innerAfter
-      mkLambdaFVars #[x] wrapped₀
-    let swapped ← mkStageApp s₁.head swappedLam
-    let hSwapRaw ← match s₀.head, s₁.head with
-      | .pmfBind _ _ μ₀, .pmfBind _ _ μ₁ =>
-        mkAppM ``PMF.bind_comm #[μ₀, μ₁, f2]
-      | .pmfBind _ _ μ₀, .statelessOracle _ o₁ prog₁ =>
-        mkAppM ``Game.bind_runStatelessOracle_comm #[μ₀, o₁, prog₁, f2]
-      | .statelessOracle _ o₀ prog₀, .pmfBind _ _ μ₁ =>
-        let f2Flip ← withLocalDecl xName .default s₁.binderType fun x =>
-          withLocalDecl yName .default s₀.binderType fun y' => do
-            mkLambdaFVars #[x, y'] ((f2.beta #[y', x]).headBeta)
-        let hSymm ← mkAppM ``Game.bind_runStatelessOracle_comm #[μ₁, o₀, prog₀, f2Flip]
-        mkEqSymm hSymm
-      | .statelessOracle _ o₀ prog₀, .statelessOracle _ o₁ prog₁ =>
-        mkAppM ``Game.runStatelessOracle_comm #[o₀, prog₀, o₁, prog₁, f2]
-    let hSwap ← castEqProof curOrig swapped hSwapRaw
-    let some hTot ← chainEqOpt orig swapped hPre? (some hSwap)
-      | return (swapped, hSwap)
-    return (swapped, hTot)
+    let head ← mkAppOptM ``Game.runStatelessOracle #[some α, some o, some prog]
+    let some pat ← samplerPat? ctx head
+      | throwError "peel_binds: internal error: unrecognized stateless-oracle sampler"
+    return pat
 
 /-! ### Target decomposition for relational PMF / Game goals -/
 
@@ -420,10 +208,17 @@ private structure BinaryPMFTarget where
   /-- Rebuild the proposition with updated `(lhs', rhs')`. -/
   rebuild : Expr → Expr → MetaM Expr
 
+/-- Unfold reducible game/experiment advantage and success-probability abbreviations. -/
+private meta def expandGameAbbrevs (e : Expr) : MetaM Expr :=
+  deltaExpand e fun n =>
+    n == ``Cslib.Crypto.Encryption.advantage ||
+    n == ``Cslib.Crypto.Experiment.advantage ||
+    n == ``Cslib.Crypto.Experiment.succProbability
+
 /-- Decompose a proposition into `(L, R, rebuild)` for `Game.advantage`, `Encryption.advantage`,
-`CloseTo`, or `PMF` equality. -/
+`Experiment.advantage`, `CloseTo`, or `PMF` equality. -/
 private meta def decomposePMFTarget? (prop : Expr) : MetaM (Option BinaryPMFTarget) := do
-  let p0 ← deltaExpand prop (· == ``Cslib.Crypto.Encryption.advantage)
+  let p0 ← expandGameAbbrevs prop
   let p := p0.cleanupAnnotations
   if p.isAppOfArity ``CloseTo 4 then
     let args := p.getAppArgs
@@ -513,7 +308,7 @@ private inductive PeelMode where
 
 private meta def classifyPeelGoal? (prop : Expr) :
     MetaM (Option (PeelMode × BinaryPMFTarget)) := do
-  let p0 ← deltaExpand prop (· == ``Cslib.Crypto.Encryption.advantage)
+  let p0 ← expandGameAbbrevs prop
   let some dec ← decomposePMFTarget? p0 | return none
   let p := p0.cleanupAnnotations
   if p.isAppOfArity ``CloseTo 4 then
@@ -543,19 +338,15 @@ private meta def stagesDirectlyMatch (sL sR : ParsedStage) : MetaM Bool := do
       withReducibleAndInstances (isDefEq αL αR <&&> isDefEq oL oR <&&> isDefEq progL progR)
   | _, _ => return false
 
-/-- Check whether `e` has a 2nd stage that is independent of its 1st stage and matches `target`,
-returning `some (eSwapped, hEq : e = eSwapped)` when so. -/
-private meta def tryOneStepSwapMatch? (target : ParsedStage) (e : Expr) (s₀ : ParsedStage) :
+/-- Bring an independent stage matching `target` to the front of `e`, preserving the
+support-restricted relation for the caller to peel. -/
+private meta def trySwapMatch? (ctx : BindChain.Context) (target : ParsedStage) (e : Expr) :
     MetaM (Option (Expr × Expr)) := do
-  let canSwap ← withLocalDeclD `y s₀.binderType fun y => do
-    let innerRaw := (mkApp s₀.cont y).headBeta
-    let (innerNorm, _) ← normalizeBindHead innerRaw
-    let some s₁ ← parseStage? innerNorm | return false
-    if s₁.head.mentionsFVar y.fvarId! then return false
-    stagesDirectlyMatch target s₁
-  unless canSwap do return none
-  let (swapped, hSwap) ← swapAdjacentStages e s₀
-  return some (swapped, hSwap)
+  let pat ← target.toPat ctx
+  for depth in ← findDepths ctx pat e do
+    if depth == 0 then continue
+    if let some result ← observing? (hoistAt ctx pat e depth) then return some result
+  return none
 
 /-- Inner implementation of `peelOneStage?`; callers wrap this in `saveState`/`restore` so any
 speculative target replacement is rolled back cleanly when returning `none`. -/
@@ -563,35 +354,35 @@ private meta def peelOneStageCore? (goal : MVarId) (reqName? : Option Name) :
     MetaM (Option MVarId) := goal.withContext do
   let origTarget ← instantiateMVars (← goal.getType)
   let some (mode, dec) ← classifyPeelGoal? origTarget | return none
+  let ctx ← bindContext
   let (LNorm, hLNorm?) ← normalizeBindHead dec.lhs
   let (RNorm, hRNorm?) ← normalizeBindHead dec.rhs
   let mut curGoal := goal
   let mut curL := LNorm
   let mut curR := RNorm
-  if hLNorm?.isSome || hRNorm?.isSome || (← deltaExpand origTarget
-      (· == ``Cslib.Crypto.Encryption.advantage)) != origTarget then
+  if hLNorm?.isSome || hRNorm?.isSome || (← expandGameAbbrevs origTarget) != origTarget then
     let (normProp, hNormEq) ← mkRebuildEq origTarget dec LNorm RNorm hLNorm? hRNorm?
     curGoal ← curGoal.replaceTargetEq normProp hNormEq
-  let some sLInit ← parseStage? curL | return none
-  let some sRInit ← parseStage? curR | return none
+  let some sLInit ← parseStage? ctx curL | return none
+  let some sRInit ← parseStage? ctx curR | return none
   let mut sL := sLInit
   let mut sR := sRInit
   if !(← stagesDirectlyMatch sL sR) then
-    if let some (RSwapped, hRSwap) ← tryOneStepSwapMatch? sL curR sR then
+    if let some (RSwapped, hRSwap) ← trySwapMatch? ctx sL curR then
       let curProp ← instantiateMVars (← curGoal.getType)
       let some (_, decCur) ← classifyPeelGoal? curProp | return none
       let (swappedProp, hPropEq) ← mkRebuildEq curProp decCur curL RSwapped none (some hRSwap)
       curGoal ← curGoal.replaceTargetEq swappedProp hPropEq
       curR := RSwapped
-      let some sR' ← parseStage? curR | return none
+      let some sR' ← parseStage? ctx curR | return none
       sR := sR'
-    else if let some (LSwapped, hLSwap) ← tryOneStepSwapMatch? sR curL sL then
+    else if let some (LSwapped, hLSwap) ← trySwapMatch? ctx sR curL then
       let curProp ← instantiateMVars (← curGoal.getType)
       let some (_, decCur) ← classifyPeelGoal? curProp | return none
       let (swappedProp, hPropEq) ← mkRebuildEq curProp decCur LSwapped curR (some hLSwap) none
       curGoal ← curGoal.replaceTargetEq swappedProp hPropEq
       curL := LSwapped
-      let some sL' ← parseStage? curL | return none
+      let some sL' ← parseStage? ctx curL | return none
       sL := sL'
     else
       return none
@@ -614,8 +405,10 @@ private meta def peelOneStageCore? (goal : MVarId) (reqName? : Option Name) :
       let u ← getDecLevel αL
       pure (mkAppN (mkConst ``Game.coe_advantage_bind_le_of_support [u])
         #[αL, μL, sL.cont, sR.cont, B])
-    | .pmfBind αL βL μL, .pmfBind _ _ _, .closeTo _ B =>
-      pure (mkAppN (mkConst ``CloseTo.bind_right []) #[αL, βL, μL, sL.cont, sR.cont, B])
+    | .pmfBind αL βL μL, .pmfBind _ _ _, .closeTo _ B => do
+      let u ← getDecLevel αL
+      let v ← getDecLevel βL
+      pure (mkAppN (mkConst ``CloseTo.bind_right [u, v]) #[αL, βL, μL, sL.cont, sR.cont, B])
     | .pmfBind αL βL μL, .pmfBind _ _ _, .eqPMF _ => do
       let u ← getDecLevel αL
       let v ← getDecLevel βL
@@ -666,13 +459,17 @@ private meta def peelOneStage? (goal : MVarId) (reqName? : Option Name) :
 syntax peelBinder := ident <|> "_"
 
 /-- Peel shared leading `PMF.bind` and `Game.runStatelessOracle` stages on `Game.advantage`,
-`Encryption.advantage`, `CloseTo`, or `PMF` equality goals, introducing each draw `x` and its
-support witness `x_mem : x ∈ μ.support`.
+`Encryption.advantage`, `Experiment.advantage`, `CloseTo`, or `PMF` equality goals, introducing
+each draw `x` and its support witness `x_mem : x ∈ μ.support`.
 
-* `peel_binds` peels all shared leading stages (performing a one-step independent `PMF.bind_comm`
-  swap when a leading distribution matches the opposite side's second stage).
+* `peel_binds` peels all shared leading stages. When they differ, it brings a matching
+  independent stage to the front from anywhere in the opposite sampling chain. Matching leading
+  draws keep their original order, including repeated draws of the same distribution.
 * `peel_binds x₁ x₂ ...` peels exactly those stages using the given binder names (`_` names the
-  draw `x` and leaves its support witness inaccessible). -/
+  draw `x` and leaves its support witness inaccessible).
+
+Normalization follows the alignment path. An unmatched continuation stays in its original form
+so that a supplied continuation bound still applies directly. -/
 syntax (name := peelBinds) "peel_binds" (ppSpace colGt peelBinder)* : tactic
 
 elab_rules : tactic
@@ -691,8 +488,8 @@ elab_rules : tactic
           count := count + 1
         | none => break
       if count == 0 then
-        throwError "peel_binds: leading stages do not match and cannot be aligned by a single \
-          independent swap{indentExpr (← goal.getType)}"
+        throwError "peel_binds: leading stages do not match and cannot be aligned by independent \
+          reordering{indentExpr (← goal.getType)}"
       replaceMainGoal [goal]
     else
       for bStx in binders do
@@ -704,7 +501,7 @@ elab_rules : tactic
         | some g' => goal := g'
         | none =>
           throwError "peel_binds: could not peel stage `{bName}`; leading distributions do not \
-            match and cannot be aligned by a single independent swap\
+            match and cannot be aligned by independent reordering\
             {indentExpr (← goal.getType)}"
       replaceMainGoal [goal]
 
@@ -729,7 +526,7 @@ and return the transformed `MVarId`. -/
 private meta def prepareGameTransGoal (goal : MVarId) : MetaM (MVarId × ParsedHopGoal) :=
   goal.withContext do
     let orig ← instantiateMVars (← goal.getType)
-    let unfolded ← deltaExpand orig (· == ``Cslib.Crypto.Encryption.advantage)
+    let unfolded ← expandGameAbbrevs orig
     let mut curGoal := goal
     let mut converted := false
     if unfolded != orig then
@@ -901,6 +698,7 @@ private meta def tryElabTyped? (stx : Syntax) (ty : Expr) : TacticM (Option Expr
 /-- Assign a zero-error hop proof to `hopGoal` from `hEq : a = b`. -/
 private meta def assignZeroEqHop (hopGoal : MVarId) (mode : HopMode)
     (a εMVar hEq : Expr) : MetaM Unit := do
+  let a ← instantiateMVars a
   let zeroExpr ← mkNumeral mode.boundType 0
   let _ ← isDefEq εMVar zeroExpr
   let reflHop ← match mode with
@@ -931,32 +729,34 @@ private meta def matchHopEndpoints (x y targetA targetB : Expr) : MetaM Bool := 
 unfolding `def` game bodies. -/
 private meta def tryAssignElaboratedHop (hopGoal : MVarId) (mode : HopMode)
     (a b εMVar uExpr uTy : Expr) : MetaM Bool := do
-  let tc := (← whnfR uTy).cleanupAnnotations
+  let tc := (← whnfR (← expandGameAbbrevs uTy)).cleanupAnnotations
   if tc.isAppOfArity ``Eq 3 then
     let args := tc.getAppArgs
-    let x := args[1]!
-    let y := args[2]!
-    if ← matchHopEndpoints x y a b then
-      assignZeroEqHop hopGoal mode a εMVar uExpr
-      return true
-    if ← matchHopEndpoints x y b a then
-      assignZeroEqHop hopGoal mode a εMVar (← mkEqSymm uExpr)
-      return true
-    return false
-  if tc.isAppOfArity ``CloseTo 4 then
-    if let .closeTo _ := mode then
-      let args := tc.getAppArgs
+    if ← withNewMCtxDepth (withReducibleAndInstances (isDefEq args[0]! (← mode.itemType))) then
       let x := args[1]!
       let y := args[2]!
-      let epsRhs := args[3]!
       if ← matchHopEndpoints x y a b then
-        let _ ← isDefEq εMVar epsRhs
-        hopGoal.assign uExpr
+        assignZeroEqHop hopGoal mode a εMVar uExpr
         return true
       if ← matchHopEndpoints x y b a then
-        let _ ← isDefEq εMVar epsRhs
-        hopGoal.assign (← mkAppM ``CloseTo.symm #[uExpr])
+        assignZeroEqHop hopGoal mode a εMVar (← mkEqSymm uExpr)
         return true
+    return false
+  if tc.isAppOfArity ``CloseTo 4 then
+    if let .closeTo α := mode then
+      let args := tc.getAppArgs
+      if ← withNewMCtxDepth (withReducibleAndInstances (isDefEq args[0]! α)) then
+        let x := args[1]!
+        let y := args[2]!
+        let epsRhs := args[3]!
+        if ← matchHopEndpoints x y a b then
+          let _ ← isDefEq εMVar epsRhs
+          hopGoal.assign uExpr
+          return true
+        if ← matchHopEndpoints x y b a then
+          let _ ← isDefEq εMVar epsRhs
+          hopGoal.assign (← mkAppM ``CloseTo.symm #[uExpr])
+          return true
     return false
   if tc.isAppOfArity ``LE.le 4 then
     let args := tc.getAppArgs
@@ -1061,15 +861,10 @@ private meta def tryAssignElaboratedHop (hopGoal : MVarId) (mode : HopMode)
             return true
   return false
 
-/-- Solve a single hop subgoal `hopGoal` (`A` to `B` with bound `?ε`) from `uStx`, trying direct
-orientation, symmetric orientation (`advantage_comm` / `CloseTo.symm`), `ℝ≥0 → ℝ` coercion, and
-definitional/propositional equality (`A = B` or `B = A`). -/
-private meta def solveHopGoalWith (hopGoal : MVarId) (mode : HopMode)
-    (a b εMVar : Expr) (uStx : Syntax) : TacticM Unit := hopGoal.withContext do
-  let hopTy ← instantiateMVars (← hopGoal.getType)
-  -- Fast path: elaborate `uStx` once standalone and match endpoints at `.instances` transparency
-  -- so distinct `def` games never trigger costly `whnf` unfolding.
-  let rawElab? ← runCleanProbe?
+/-- Elaborate a standalone hop proof term without an expected type (fast path avoiding costly
+`whnf` unfolding of `def` game bodies). -/
+private meta def elabStandaloneHop? (uStx : Syntax) : TacticM (Option (Expr × Expr)) :=
+  runCleanProbe?
     (fun (e, ty) => pure (!e.hasSorry && !ty.hasSorry && !e.hasExprMVar && !ty.hasExprMVar))
     do
       let v ← Term.elabTerm uStx none
@@ -1077,6 +872,20 @@ private meta def solveHopGoalWith (hopGoal : MVarId) (mode : HopMode)
       let e ← instantiateMVars v
       let ty ← instantiateMVars (← inferType e)
       return (e, ty)
+
+/-- Solve a single hop subgoal `hopGoal` (`A` to `B` with bound `?ε`) from `uStx`, unfolding
+`Encryption.advantage`, `Experiment.advantage`, and `Experiment.succProbability`, and trying direct
+orientation, symmetric orientation (`advantage_comm` / `CloseTo.symm`), `ℝ≥0 → ℝ` coercion, and
+definitional/propositional equality (`A = B` or `B = A`). -/
+private meta def solveHopGoalWith (hopGoal : MVarId) (mode : HopMode)
+    (a b εMVar : Expr) (uStx : Syntax) (preElab? : Option (Option (Expr × Expr)) := none) :
+    TacticM Unit := hopGoal.withContext do
+  let hopTy ← instantiateMVars (← hopGoal.getType)
+  -- Fast path: elaborate `uStx` once standalone and match endpoints at `.instances` transparency
+  -- so distinct `def` games never trigger costly `whnf` unfolding.
+  let rawElab? ← match preElab? with
+    | some cached => pure cached
+    | none => elabStandaloneHop? uStx
   if let some (uExpr, uTy) := rawElab? then
     if ← tryAssignElaboratedHop hopGoal mode a b εMVar uExpr uTy then
       return
@@ -1217,30 +1026,47 @@ private meta partial def alignAdvSummands (bPairs : Array (Expr × Expr)) (e : E
   return none
 
 /-- Attempt to automatically discharge a ground bound goal `sumExpr ≤ B` via reducible `rfl`,
-associativity/commutativity with zeros, `Game.advantage_comm` alignment, or `ring` (on `ℝ≥0` / `ℝ`),
-without unfolding `def`s. -/
+associativity/commutativity with zeros, `Pi.add_apply` normalization, `Game.advantage_comm`
+alignment, or `ring1` (with `push_cast; ring1` fallback on `ℝ`), without unfolding `def`s. -/
 private meta def tryAutoCloseBound (boundGoal : MVarId) (mode : HopMode)
     (sumExpr B : Expr) : TacticM Bool := boundGoal.withContext do
   let s₀ ← instantiateMVars sumExpr
-  let b ← instantiateMVars B
-  if s₀.hasExprMVar || b.hasExprMVar then
+  let b₀ ← instantiateMVars B
+  if s₀.hasExprMVar || b₀.hasExprMVar then
     return false
   let saved ← saveState
-  let aligned? ← match mode with
-    | .advNNReal | .advReal => alignAdvSummands (collectAdvPairs b) s₀
-    | .closeTo _ => pure none
-  let (curGoal, s) ← match aligned? with
-    | none => pure (boundGoal, s₀)
-    | some (s', hsEq) =>
-      let prop' ← mkAppM ``LE.le #[s', b]
-      let g' ← mkFreshExprSyntheticOpaqueMVar prop'
-      boundGoal.assign (← mkAppM ``Eq.trans_le #[hsEq, g'])
-      pure (g'.mvarId!, s')
-  if ← withNewMCtxDepth (withReducibleAndInstances (isDefEq s b)) then
-    let _ ← withReducibleAndInstances (isDefEq s b)
-    curGoal.assign (← mkAppM ``le_refl #[s])
-    return true
   try
+    let mut goal0 := boundGoal
+    let mut s₁ := s₀
+    let mut b := b₀
+    if (s₀.find? (·.isConstOf ``Pi.instAdd)).isSome ||
+        (b₀.find? (·.isConstOf ``Pi.instAdd)).isSome then
+      Term.withoutErrToSorry do
+        setGoals [boundGoal]
+        evalTactic (← `(tactic| try simp only [Pi.add_apply, Nat.cast_ofNat]))
+      match ← getUnsolvedGoals with
+      | [] => return true
+      | [g'] =>
+        goal0 := g'
+        let t' ← instantiateMVars (← g'.getType)
+        if t'.isAppOfArity ``LE.le 4 then
+          s₁ := t'.getAppArgs[2]!
+          b := t'.getAppArgs[3]!
+      | _ => pure ()
+    let aligned? ← match mode with
+      | .advNNReal | .advReal => alignAdvSummands (collectAdvPairs b) s₁
+      | .closeTo _ => pure none
+    let (curGoal, s) ← match aligned? with
+      | none => pure (goal0, s₁)
+      | some (s', hsEq) =>
+        let prop' ← mkAppM ``LE.le #[s', b]
+        let g' ← mkFreshExprSyntheticOpaqueMVar prop'
+        goal0.assign (← mkAppM ``Eq.trans_le #[hsEq, g'])
+        pure (g'.mvarId!, s')
+    if ← withNewMCtxDepth (withReducibleAndInstances (isDefEq s b)) then
+      let _ ← withReducibleAndInstances (isDefEq s b)
+      curGoal.assign (← mkAppM ``le_refl #[s])
+      return true
     Term.withoutErrToSorry do
       let [eqGoal] ← curGoal.apply (← mkAppOptM ``le_of_eq #[none, none, some s, some b])
         | failure
@@ -1250,9 +1076,11 @@ private meta def tryAutoCloseBound (boundGoal : MVarId) (mode : HopMode)
         let hasSubtypeVal := (s.find? (·.isConstOf ``Subtype.val)).isSome ||
           (b.find? (·.isConstOf ``Subtype.val)).isSome
         if hasSubtypeVal then
-          evalTactic (← `(tactic| ((try simp only [NNReal.val_eq_coe]); ring)))
+          evalTactic (← `(tactic| try simp only [NNReal.val_eq_coe]))
+        if let .advReal := mode then
+          evalTactic (← `(tactic| first | ring1 | (push_cast; ring1)))
         else
-          evalTactic (← `(tactic| ring))
+          evalTactic (← `(tactic| ring1))
       | .closeTo _ =>
         evalTactic (← `(tactic|
           ((try simp only [add_zero, zero_add]); with_reducible_and_instances ac_rfl)))
@@ -1267,23 +1095,30 @@ syntax gameTransMids := ("[" term,* "]") <|> (term,+)
 /-- Bracketed list or single hop proof term for `game_trans ... using ...`. -/
 syntax gameTransUsing := ("[" term,* "]") <|> term
 
-/-- Step a `Game.advantage`, `(Game.advantage : ℝ)`, `Encryption.advantage`,
-`Game.succProbability`, `(Game.succProbability : ℝ)`, or `CloseTo` goal across an explicit list of
-intermediate games or distributions:
+/-- Step a `Game.advantage`, `(Game.advantage : ℝ)`, `Encryption.advantage`, `Experiment.advantage`,
+`Game.succProbability`, `(Game.succProbability : ℝ)`, `Experiment.succProbability`, or `CloseTo`
+goal across a sequence of intermediate games or distributions (given explicitly, with `_`
+placeholders, or inferred from `using [...]` hop proofs):
 
 * `game_trans [g₁, g₂, ...]` (or `game_trans g₁, g₂, ...`) creates one hop subgoal per step
   (`G₀ → g₁`, `g₁ → g₂`, ..., `gₘ → Gₖ`) followed by a trailing bound subgoal
-  `?ε₀ + ?ε₁ + ... + ?εₘ ≤ B`. One-sided `Game.succProbability G₀ ≤ B` goals (when `B` does not
-  already add `Game.succProbability G₁`) hop from `G₀` to `PMF.pure false` and accept
-  `Game.succProbability gₘ ≤ ε` hop proofs at `PMF.pure false`.
+  `?ε₀ + ?ε₁ + ... + ?εₘ ≤ B`. One-sided `Game.succProbability G₀ ≤ B` (or
+  `Experiment.succProbability e₀ ≤ B`) goals (when `B` does not already add another
+  `succProbability`) hop from `G₀` to `PMF.pure false` and accept `Game.succProbability gₘ ≤ ε` /
+  `Experiment.succProbability eₘ ≤ ε` hop proofs at `PMF.pure false`.
 * `game_trans [g₁, g₂] using [h₀, h₁, h₂]` discharges hop subgoals directly (use `_` to leave a
-  hop open), automatically orienting reversed `Game.advantage_comm` / `CloseTo.symm` bounds,
-  lifting `ℝ≥0` advantage bounds to `ℝ`, turning equalities `A = B` into `0` error, and closing
-  the trailing sum bound when it holds by `rfl`, `ac_rfl`, or `ring`.
-* `game_trans` (with no intermediates) unfolds `Encryption.advantage`, reduces
-  `Game.succProbability G₀ ≤ Game.succProbability G₁ + B` to `Game.advantage G₀ G₁ ≤ B`, or
-  reduces `Game.succProbability G₀ ≤ B` to `Game.advantage G₀ (PMF.pure false) ≤ B`
-  (`game_trans using [h]` also closes a single hop up to symmetry). -/
+  hop open, or `_` in the intermediate list — or omit the intermediate list altogether as
+  `game_trans using [h₀, h₁, h₂]` — to infer intermediate games/distributions from `using` proofs),
+  unfolding `Encryption.advantage`, `Experiment.advantage`, and `Experiment.succProbability`,
+  automatically orienting reversed `Game.advantage_comm` / `CloseTo.symm` bounds, lifting `ℝ≥0`
+  advantage bounds to `ℝ`, turning equalities `A = B` into `0` error, and closing the trailing sum
+  bound when it holds by `rfl`, `ac_rfl`, or `ring` (with `Pi.add_apply` normalization and
+  `push_cast` fallback on `ℝ`).
+* `game_trans` (with no intermediates) unfolds `Encryption.advantage`, `Experiment.advantage`, and
+  `Experiment.succProbability`, reduces `Game.succProbability G₀ ≤ Game.succProbability G₁ + B` to
+  `Game.advantage G₀ G₁ ≤ B`, or reduces `Game.succProbability G₀ ≤ B` to
+  `Game.advantage G₀ (PMF.pure false) ≤ B` (`game_trans using [h]` also closes a single hop up to
+  symmetry). -/
 syntax (name := gameTrans) "game_trans" (ppSpace colGt gameTransMids)?
   (colGt " using " gameTransUsing)? : tactic
 
@@ -1319,12 +1154,29 @@ elab_rules : tactic
       setGoals (curGoal :: siblingGoals)
       return
     curGoal.withContext do
+      let midSpecs : Array (Option Syntax) ←
+        if mids?.isNone then
+          match usingStxs? with
+          | some uArr =>
+            if uArr.isEmpty then
+              throwError "game_trans: supply at least one hop proof in `using [...]`"
+            pure (Array.replicate (uArr.size - 1) none)
+          | none => pure #[]
+        else
+          pure <| midStxs.map fun s => if s.isOfKind ``Lean.Parser.Term.hole then none else some s
+      let hasHoleMid := midSpecs.any (·.isNone)
+      if hasHoleMid && usingStxs?.isNone then
+        throwError "game_trans: intermediate `_` requires `using [...]` hop proofs to infer it"
       let itemTy ← info.mode.itemType
       let mut pts : Array Expr := #[info.start]
-      for mStx in midStxs do
-        let gExpr ← Term.elabTermEnsuringType mStx (some itemTy)
-        Term.synthesizeSyntheticMVarsNoPostponing
-        pts := pts.push (← instantiateMVars gExpr)
+      for idx in [0:midSpecs.size] do
+        match midSpecs[idx]! with
+        | some mStx =>
+          let gExpr ← Term.elabTermEnsuringType mStx (some itemTy)
+          Term.synthesizeSyntheticMVarsNoPostponing
+          pts := pts.push (← instantiateMVars gExpr)
+        | none =>
+          pts := pts.push (← mkFreshExprMVar itemTy .natural (Name.mkSimple s!"mid_{idx}"))
       pts := pts.push info.stop
       let numHops := pts.size - 1
       if let some uArr := usingStxs? then
@@ -1365,15 +1217,45 @@ elab_rules : tactic
         | .advNNReal | .advReal => mkAppM ``le_trans #[accPrf, boundMVar]
         | .closeTo _ => mkAppM ``CloseTo.mono #[accPrf, boundMVar]
       curGoal.assign fullPrf
-      -- Discharge any non-hole `using` terms.
+      -- Discharge any non-hole `using` terms, inferring `_` intermediates via fixed point first.
       let mut remainingHops : List MVarId := []
       if let some uArr := usingStxs? then
+        let mut solved : Array Bool := Array.replicate numHops false
+        let mut rawElabs : Array (Option (Option (Expr × Expr))) := Array.replicate numHops none
+        if hasHoleMid then
+          for i in [0:numHops] do
+            let uStx := uArr[i]!
+            let elab? ← if uStx.isOfKind ``Lean.Parser.Term.hole then pure none
+              else elabStandaloneHop? uStx
+            rawElabs := rawElabs.set! i (some elab?)
+          let mut progress := true
+          while progress do
+            progress := false
+            for allowBoth in [false, true] do
+              if allowBoth && progress then break
+              for i in [0:numHops] do
+                if solved[i]! then continue
+                let some (some (uExpr, uTy)) := rawElabs[i]! | continue
+                let a ← instantiateMVars pts[i]!
+                let b ← instantiateMVars pts[i + 1]!
+                if (a.isMVar && b.isMVar) != allowBoth then continue
+                if ← tryAssignElaboratedHop hopGoals[i]! info.mode a b epsMVars[i]! uExpr uTy then
+                  solved := solved.set! i true
+                  progress := true
+                  if allowBoth then break
+          for i in [1:pts.size - 1] do
+            if (← instantiateMVars pts[i]!).isMVar then
+              throwError "game_trans: could not infer intermediate game/distribution `_` \
+                from `using` proofs"
         for i in [0:numHops] do
+          if solved[i]! then continue
           let uStx := uArr[i]!
           if uStx.isOfKind ``Lean.Parser.Term.hole then
-            remainingHops := remainingHops ++ [hopGoals[i]!]
+            let instTy ← instantiateMVars (← hopGoals[i]!.getType)
+            remainingHops := remainingHops ++ [← hopGoals[i]!.replaceTargetDefEq instTy]
           else
-            solveHopGoalWith hopGoals[i]! info.mode pts[i]! pts[i + 1]! epsMVars[i]! uStx
+            solveHopGoalWith hopGoals[i]! info.mode (← instantiateMVars pts[i]!)
+              (← instantiateMVars pts[i + 1]!) epsMVars[i]! uStx rawElabs[i]!
       else
         remainingHops := hopGoals.toList
       -- Instantiate metavariables in `boundMVar`'s target; auto-close if ground and immediate.

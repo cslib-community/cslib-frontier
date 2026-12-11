@@ -248,7 +248,7 @@ theorem mean_preparedCheckedVector_error_le (S : RepeatedStrategy) (e : Fin m �
 /-- On a common set of coordinates the two local actions give the mean preparation
 bound. Bob's auxiliary unitary is used to derive the bound and is absent from the
 prepared vector. -/
-theorem exists_good_prepared_state_coordinates [NeZero m] [Nonempty A] [Nonempty B]
+theorem exists_good_prepared_state_coordinates [NeZero m]
     (S : RepeatedStrategy) (e : Fin m ≃ Free)
     (hs : ∃ z ∈ winsOnChecked G α C, z ∈ (transcriptLaw G α C S).support)
     (hα : 0 < (α : ℝ)) {τ η ξ : ℝ} (hτ : 0 < τ) (hη : 0 < η) (hξ : 0 < ξ) :

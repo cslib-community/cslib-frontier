@@ -11,7 +11,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
 public import Mathlib.Algebra.Order.Floor.Div
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.OuterSearchParameters
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
+import CslibFrontier.Tactic.NatLog
+import CslibFrontier.Tactic.Space
 
 /-!
 # Native dyadic parameters for block simulation
@@ -54,58 +55,35 @@ theorem horizon_mul_lt (T : ℕ) : horizon T * blockWidth T < T + blockWidth T :
 
 /-- A positive time guess gives a nonzero schedule horizon. -/
 theorem horizon_pos {T : ℕ} (hT : 0 < T) : 0 < horizon T := by
-  have h := coverage T
-  by_contra hn
-  have hz : horizon T = 0 := by omega
-  rw [hz, Nat.zero_mul] at h
-  omega
+  by_contra! hz
+  simpa [Nat.le_zero.mp hz, hT.ne'] using coverage T
 
 /-- The chosen block square is at most four times the intended time-length product. -/
 theorem blockWidth_sq_le {T : ℕ} (hT : 0 < T) :
     blockWidth T ^ 2 ≤ 4 * (T * T.size) := by
   have hs : 0 < T.size := Nat.size_pos.mpr hT
-  have h₁ := two_pow_size_le_two_mul hT
-  have h₂ := two_pow_size_le_two_mul hs
-  have hexp : 2 * ((T.size + T.size.size) / 2) ≤ T.size + T.size.size := by omega
-  have hp := Nat.pow_le_pow_right (by decide : 1 ≤ (2 : ℕ)) hexp
-  have hsq : 2 ^ (2 * ((T.size + T.size.size) / 2)) = blockWidth T ^ 2 := by
-    rw [blockWidth, ← pow_mul]
-    congr 1
-    omega
-  rw [hsq, pow_add] at hp
-  have hmul := Nat.mul_le_mul h₁ h₂
-  nlinarith
+  have h₁ : 2 ^ T.size ≤ 2 * T := by nat_log
+  have h₂ : 2 ^ T.size.size ≤ 2 * T.size := by nat_log
+  have hp : blockWidth T ^ 2 ≤ 2 ^ T.size * 2 ^ T.size.size := by
+    rw [blockWidth]
+    nat_log
+  nlinarith [Nat.mul_le_mul h₁ h₂]
 
 /-- The chosen block square is never smaller than half the intended time-length product. -/
 theorem time_mul_size_lt_twice_blockWidth_sq (T : ℕ) :
     T * T.size < 2 * blockWidth T ^ 2 := by
-  have h₁ := Nat.lt_size_self T
-  have h₂ := Nat.lt_size_self T.size
-  have hprod : T * T.size < 2 ^ T.size * 2 ^ T.size.size := by
-    calc
-      T * T.size ≤ T * 2 ^ T.size.size := Nat.mul_le_mul_left T h₂.le
-      _ < 2 ^ T.size * 2 ^ T.size.size :=
-        Nat.mul_lt_mul_of_pos_right h₁ (Nat.pow_pos (by decide))
-  have hexp : T.size + T.size.size ≤ 2 * ((T.size + T.size.size) / 2) + 1 := by omega
-  have hp := Nat.pow_le_pow_right (by decide : 1 ≤ (2 : ℕ)) hexp
-  have hsq : 2 ^ (2 * ((T.size + T.size.size) / 2)) = blockWidth T ^ 2 := by
-    rw [blockWidth, ← pow_mul]
-    congr 1
-    omega
-  simp only [pow_add, pow_one, hsq] at hp
-  nlinarith
+  rw [blockWidth]
+  nat_log
 
 /-- The selected width itself has only a linear number of binary digits. -/
 theorem blockWidth_size_le (T : ℕ) : (blockWidth T).size ≤ T.size + 1 := by
-  have h := length_encNat_le_self T.size
-  rw [length_encNat_eq_size] at h
-  rw [blockWidth, Nat.size_pow]
-  omega
+  have : T.size.size ≤ T.size := by nat_log
+  rw [blockWidth]
+  nat_log
 
 /-- The binary time length is smaller than twice the selected block width. -/
 theorem size_lt_twice_blockWidth (T : ℕ) : T.size < 2 * blockWidth T := by
-  have hsize := length_encNat_le_self T
-  rw [length_encNat_eq_size] at hsize
+  have hsize : T.size ≤ T := by nat_log
   have hsq := Nat.mul_le_mul_right T.size hsize
   have hbalance := time_mul_size_lt_twice_blockWidth_sq T
   nlinarith
@@ -122,13 +100,9 @@ theorem horizon_mul_size_lt {T : ℕ} (hT : 0 < T) :
 /-- Block storage and horizon times binary time length balance within a fixed constant. -/
 theorem combined_le (T : ℕ) :
     blockWidth T + horizon T * T.size ≤ 5 * blockWidth T := by
-  by_cases hz : T = 0
-  · subst T
-    simp only [Nat.size_zero, Nat.mul_zero, Nat.add_zero]
-    omega
-  · have hq := horizon_mul_size_lt (Nat.pos_of_ne_zero hz)
-    have hs := size_lt_twice_blockWidth T
-    omega
+  rcases Nat.eq_zero_or_pos T with rfl | hT
+  · simp; omega
+  · linarith [horizon_mul_size_lt hT, size_lt_twice_blockWidth T]
 
 /-- An integer square bound for the complete balanced storage term. -/
 theorem combined_sq_le {T : ℕ} (hT : 0 < T) :
@@ -159,29 +133,19 @@ theorem storage_le (T : ℕ) :
 
 /-- The dyadic exponent and its output bits fit the actual binary time storage. -/
 theorem blockWidth_inSpace : ComputableInSpace blockWidth encNat encNat
-    (fun T => (encNat T).length) := by
-  have hid : ComputableInSpace (fun T : ℕ => T) encNat encNat
-      (fun T => (encNat T).length) := of_inO (ComputableInO.of_eq (f := id) fun _ => rfl)
-  have hsize := budget_comp_linear natSize hid
-  have hsizeSize := budget_comp_linear natSize hsize
-  have hexp := budget_natDiv (budget_natAdd hsize hsizeSize)
-    (budget_const (encB := encNat) 2 (.refl _))
-  refine (budget_natPow_variable (budget_const (encB := encNat) 2 (.refl _)) hexp
-    (.of_le_linear 4 4 fun T => ?_)).of_enc_eq fun _ => rfl
-  have hsize_le := length_encNat_le_self T.size
-  have hexp_le : (T.size + T.size.size) / 2 ≤ T.size := by grind [length_encNat_eq_size]
-  have hbits := (length_encNat_le_self ((T.size + T.size.size) / 2)).trans hexp_le
-  have htwo : (encNat 2).length = 2 := rfl
-  simp only [htwo, length_encNat_eq_size] at hbits ⊢
-  omega
+    (fun T => (encNat T).length) :=
+  budget_natPow_constBase 2 (by space) (.of_le fun T => by
+    rw [encNat_apply, Nat.size_eq_bits_len]
+    have hss := Nat.size_le_self T.size
+    omega)
 
 /-- Ceiling division computes the horizon in actual binary-input-linear space. -/
 theorem horizon_inSpace : ComputableInSpace horizon encNat encNat
     (fun T => (encNat T).length) := by
-  have hid : ComputableInSpace (fun T : ℕ => T) encNat encNat
-      (fun T => (encNat T).length) := of_inO (ComputableInO.of_eq (f := id) fun _ => rfl)
-  exact (budget_natDiv (budget_natPred (budget_natAdd hid blockWidth_inSpace))
-    blockWidth_inSpace).of_enc_eq fun T => by rw [horizon, Nat.ceilDiv_eq_add_pred_div]
+  have := blockWidth_inSpace
+  change ComputableInSpace (fun T => T ⌈/⌉ blockWidth T) encNat encNat (fun T => (encNat T).length)
+  simp only [Nat.ceilDiv_eq_add_pred_div]
+  space
 
 /-- Williams's balanced block width and horizon as increasing-guess parameters. -/
 @[expose] def parameters : OuterSearch.Parameters where

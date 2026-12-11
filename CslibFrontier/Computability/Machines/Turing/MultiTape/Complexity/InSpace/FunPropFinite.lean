@@ -9,14 +9,15 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
 
 /-!
 # Finite values and conditions within a fixed workspace budget
 
 These `fun_prop` rules extend those of `InSpace.FunProp` to values of finite types. A function of
 a value of a finite type (`budget_finite`) costs no workspace beyond the value. Conditions may be
-decidable propositions (`budget_iteProp`), their negations (`budget_decideNot`), equalities on a
-finite type (`budget_decideEq`) or Boolean connectives.
+decidable propositions (`budget_iteProp`), their negations (`budget_decideNot`), equalities of
+values with a common encoding (`budget_decideEq`) or Boolean connectives.
 
 The rules reach `fun_prop` only where this module is imported, directly or through
 `CslibFrontier.Tactic.Space`. A direct `fun_prop` client that needs them imports this module.
@@ -40,7 +41,10 @@ adds them when a first search without them fails; a direct `fun_prop` client can
 * `budget_finite_encFinite`: a function of a finite value, through its canonical encoding.
 * `budget_decideEq_encFinite`, `budget_decideAnd`, `budget_decideOr`, `budget_natLe`: further
   conditions, which `space` tries after the registered rules.
-* `budget_boolNot`, `budget_boolAnd`, `budget_boolOr`: Boolean connectives within the budget.
+* `budget_boolNot`, `budget_boolAnd`, `budget_boolOr`, `budget_optionIsNone`: Boolean connectives
+  and option emptiness within the budget.
+* `budget_bitsAppend`, `budget_listAppend`: concatenating bit words and framed lists within the
+  budget.
 -/
 
 public section
@@ -68,12 +72,13 @@ theorem budget_decideNot {p : α → Prop} [DecidablePred p]
   (budget_finite (encC := encBool) (fun b : Bool => !b) hp).of_enc_eq fun x => by
     simp only [decide_not]
 
-/-- Equality of two values of a finite type, within the budget. -/
+/-- Equality of two values with a common encoding, within the budget: the encoded words are
+compared, in space linear in them. The type need not be finite. -/
 @[fun_prop]
-theorem budget_decideEq [Finite β] [DecidableEq β] {f g : α → β}
+theorem budget_decideEq [DecidableEq β] {f g : α → β}
     (hf : ComputableInSpace f encIn encB Bs) (hg : ComputableInSpace g encIn encB Bs) :
     ComputableInSpace (fun x => decide (f x = g x)) encIn encBool Bs :=
-  budget_finite (fun p : β × β => decide (p.1 = p.2)) (budget_prod hf hg)
+  budget_comp_linear (of_inO (ComputableInO.eq encB)) (budget_prod hf hg)
 
 /-- The negation of a Boolean, within the budget. -/
 @[fun_prop]
@@ -94,6 +99,28 @@ theorem budget_boolOr {a b : α → Bool} (ha : ComputableInSpace a encIn encBoo
     (hb : ComputableInSpace b encIn encBool Bs) :
     ComputableInSpace (fun x => a x || b x) encIn encBool Bs :=
   budget_finite (fun p : Bool × Bool => p.1 || p.2) (budget_prod ha hb)
+
+/-- Whether an option is `none`, within the budget. -/
+@[fun_prop]
+theorem budget_optionIsNone {o : α → Option β}
+    (ho : ComputableInSpace o encIn (encSilentOption encB) Bs) :
+    ComputableInSpace (fun x => (o x).isNone) encIn encBool Bs :=
+  (budget_boolNot (budget_optionIsSome ho)).of_enc_eq fun x => by cases o x <;> rfl
+
+/-- Concatenating two bit words within the budget. -/
+@[fun_prop high]
+theorem budget_bitsAppend {f g : α → List Bool}
+    (hf : ComputableInSpace f encIn encBits Bs) (hg : ComputableInSpace g encIn encBits Bs) :
+    ComputableInSpace (fun x => f x ++ g x) encIn encBits Bs :=
+  (hf.append hg (encD := encBits) fun _ => rfl).weaken (.add (.refl _) (.refl _))
+
+/-- Concatenating two framed lists within the budget. -/
+@[fun_prop]
+theorem budget_listAppend {f g : α → List β}
+    (hf : ComputableInSpace f encIn (encList encB) Bs)
+    (hg : ComputableInSpace g encIn (encList encB) Bs) :
+    ComputableInSpace (fun x => f x ++ g x) encIn (encList encB) Bs :=
+  (hf.append hg (encD := encList encB) fun _ => encList_append ..).weaken (.add (.refl _) (.refl _))
 
 /-- A function of a value of a finite type, through the canonical encoding of the value. -/
 @[fun_prop]

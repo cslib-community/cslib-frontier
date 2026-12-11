@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Aviv Bar Natan. All rights reserved.
+Copyright (c) 2026 Aviv Bar Natan, Erik Demaine. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Aviv Bar Natan
+Authors: Aviv Bar Natan, Erik Demaine
 -/
 
 module
@@ -11,11 +11,16 @@ public import CslibFrontier.Init
 public import Mathlib.LinearAlgebra.LinearIndependent.Defs
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 public import Mathlib.RingTheory.Derivation.Basic
+import CslibFrontier.Tactic.SumRing
 import Mathlib.LinearAlgebra.Matrix.ToLinearEquiv
 import Mathlib.Tactic.LinearCombination
+import Mathlib.Tactic.Ring
 
 /-!
-# The Wronskian of a derivation
+# Derivations of determinants and the Wronskian
+
+A derivation applied to a determinant is the sum of the determinants obtained by replacing each
+column in turn with its derivative (`Derivation.map_det`).
 
 For a derivation `δ` of a commutative `F`-algebra `A` and a family `g : Fin r → A`, the
 `δ`-Wronskian is the determinant of the matrix with entries `δ^[i] (g j)`. For `A = F[X]` and the
@@ -27,17 +32,14 @@ nonzero (`Derivation.wronskian_ne_zero`). The proof is the classical induction o
 family [Bhardwaj et al., Lemma 2.2 of the first version][BhardwajEtAl2026], with a kernel
 vector over `A` instead of over its fraction field.
 
-A derivation applied to a determinant is the sum of the determinants in which one column is
-replaced by its derivative (`Derivation.map_det`).
-
 ## Main definitions
 
 * `Derivation.wronskianMatrix`, `Derivation.wronskian`: the Wronskian of a family.
 
 ## Main results
 
+* `Derivation.map_det`: differentiating a determinant column by column.
 * `Derivation.wronskian_ne_zero`: independent families have nonzero Wronskian.
-* `Derivation.map_det`: the derivative of a determinant.
 
 ## References
 
@@ -53,13 +55,6 @@ namespace Derivation
 open Matrix Finset
 
 variable {F A : Type*} [CommRing F] [CommRing A] [Algebra F A] (δ : Derivation F A A)
-
-/-- The matrix with entries `δ^[i] (g j)`. -/
-def wronskianMatrix {r : ℕ} (g : Fin r → A) : Matrix (Fin r) (Fin r) A :=
-  Matrix.of fun i j => δ^[i] (g j)
-
-/-- The `δ`-Wronskian of a family: the determinant of `δ^[i] (g j)`. -/
-def wronskian {r : ℕ} (g : Fin r → A) : A := (δ.wronskianMatrix g).det
 
 private theorem map_prod_erase {ι : Type*} [DecidableEq ι] (s : Finset ι) (a : ι → A) :
     δ (∏ i ∈ s, a i) = ∑ j ∈ s, (∏ i ∈ s.erase j, a i) * δ (a j) := by
@@ -92,6 +87,13 @@ theorem map_det {n : Type*} [Fintype n] [DecidableEq n] (M : Matrix n n A) :
   rw [prod_congr rfl h]
   ring
 
+/-- The matrix with entries `δ^[i] (g j)`. -/
+def wronskianMatrix {r : ℕ} (g : Fin r → A) : Matrix (Fin r) (Fin r) A :=
+  Matrix.of fun i j => δ^[i] (g j)
+
+/-- The `δ`-Wronskian of a family: the determinant of `δ^[i] (g j)`. -/
+def wronskian {r : ℕ} (g : Fin r → A) : A := (δ.wronskianMatrix g).det
+
 /-- If `F` is the field of constants of `δ` on the domain `A`, the `δ`-Wronskian of an
 `F`-linearly independent family is nonzero. -/
 theorem wronskian_ne_zero {F : Type*} [Field F] [Algebra F A] (δ : Derivation F A A) [IsDomain A]
@@ -112,13 +114,10 @@ theorem wronskian_ne_zero {F : Type*} [Field F] [Algebra F A] (δ : Derivation F
       simp only [Fin.val_castSucc, leibniz, smul_eq_mul, sum_add_distrib] at h₁
       rwa [sum_congr rfl fun x _ => mul_comm (v x) (δ (δ^[i] (g x))), h₂, add_zero] at h₁
     have hkill {u : Fin (r + 1) → A} (hu : ∀ i : Fin r, ∑ j, δ^[i] (g j) * u j = 0)
-        (hlast : u (Fin.last r) = 0) (j : Fin r) : u j.castSucc = 0 := by
-      have h0 : (fun j : Fin r => u j.castSucc) = 0 :=
-        eq_zero_of_mulVec_eq_zero hM' (funext fun i => by
-          have h := hu i
-          rw [Fin.sum_univ_castSucc, hlast, mul_zero, add_zero] at h
-          exact h)
-      exact congrFun h0 j
+        (hlast : u (Fin.last r) = 0) (j : Fin r) : u j.castSucc = 0 :=
+      congrFun (eq_zero_of_mulVec_eq_zero hM' <| funext fun i => by
+        simpa only [wronskianMatrix, mulVec, dotProduct, of_apply, Function.comp_apply,
+          Pi.zero_apply, Fin.sum_univ_castSucc, hlast, mul_zero, add_zero] using hu i) j
     set c := v (Fin.last r) with hc
     by_cases hc0 : c = 0
     · refine hv0 (funext fun j => ?_)
@@ -131,25 +130,15 @@ theorem wronskian_ne_zero {F : Type*} [Field F] [Algebra F A] (δ : Derivation F
         | cast j =>
           have h := hkill (u := fun j => c * δ (v j) - δ c * v j)
             (fun i => by
-              have h₁ := hrow' i
-              have h₂ := hrow i.castSucc
-              simp only [Fin.val_castSucc] at h₂
-              simp only [mul_sub, sum_sub_distrib]
-              have e₁ : ∑ j, δ^[i] (g j) * (c * δ (v j)) = c * ∑ j, δ^[i] (g j) * δ (v j) := by
-                rw [mul_sum]; exact sum_congr rfl fun _ _ => by ring
-              have e₂ : ∑ j, δ^[i] (g j) * (δ c * v j) = δ c * ∑ j, δ^[i] (g j) * v j := by
-                rw [mul_sum]; exact sum_congr rfl fun _ _ => by ring
-              rw [e₁, e₂, h₁, h₂, mul_zero, mul_zero, sub_zero])
+              simp_rw [mul_sub, sum_sub_distrib, mul_left_comm _ c, mul_left_comm _ (δ c),
+                ← mul_sum, hrow' i, ← Fin.val_castSucc i, hrow i.castSucc, mul_zero, sub_zero])
             (by simp only [← hc]; ring) j
           linear_combination h
       choose l hl using fun j => hδ (v j) c hc0 (hprop j)
       have h0 := hrow 0
       simp only [Fin.val_zero, Function.iterate_zero, id_eq] at h0
       have hsum : c * ∑ j, l j • g j = 0 := by
-        rw [mul_sum, ← h0]
-        refine sum_congr rfl fun j _ => ?_
-        rw [hl j, Algebra.smul_def, Algebra.smul_def]
-        ring
+        sum_ring [← h0, hl, Algebra.smul_def]
       have hl0 := Fintype.linearIndependent_iff.1 hg l ((mul_eq_zero.1 hsum).resolve_left hc0)
       exact hv0 (funext fun j => by rw [hl j, hl0 j, zero_smul, Pi.zero_apply])
 

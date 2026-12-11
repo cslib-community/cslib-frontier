@@ -9,11 +9,10 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 public import CslibFrontier.Crypto.Computational.RSATrapdoor
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Probability.PMF.UniformEval
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # RSA with a uniform unit preimage
@@ -85,13 +84,10 @@ theorem RSADesc.unitResidue_injective (desc : RSADesc) : Function.Injective desc
 
 /-- The residues of units are exactly the residues coprime to `N`. -/
 theorem RSADesc.mem_range_unitResidue_iff (desc : RSADesc) (x : Fin desc.modulus) :
-    x ∈ Set.range desc.unitResidue ↔ Nat.Coprime x desc.modulus := by
-  constructor
-  · rintro ⟨u, rfl⟩
-    exact ZMod.val_coe_unit_coprime u
-  · intro hx
-    refine ⟨ZMod.unitOfCoprime x hx, Fin.ext ?_⟩
-    simp [unitResidue, ZMod.val_natCast, Nat.mod_eq_of_lt x.isLt]
+    x ∈ Set.range desc.unitResidue ↔ Nat.Coprime x desc.modulus :=
+  ⟨fun ⟨u, h⟩ => h ▸ ZMod.val_coe_unit_coprime u,
+    fun hx => ⟨ZMod.unitOfCoprime x hx,
+      Fin.ext (by simp [unitResidue, ZMod.val_natCast, Nat.mod_eq_of_lt x.isLt])⟩⟩
 
 /-- The RSA inversion experiment with a uniform unit preimage ([BonehShoup2023], §10.6.2,
 p. 416): sample `desc ← gen n`, draw `x` uniformly from `(ZMod N)ˣ`, and run
@@ -110,9 +106,7 @@ theorem rsaUnitInversionGame_eq (gen : RSAGen) (inverter : RSAInverter) (n : ℕ
       let x ← PMF.uniformOfFintype (ZMod desc.modulus)ˣ
       let x' ← ProbComp.eval (inverter n desc.publicKey (desc.publicKey.eval (desc.unitResidue x)))
       return decide (x' = desc.unitResidue x)) := by
-  unfold rsaUnitInversionGame
-  congr 1
-  funext desc
+  refine congrArg (Bind.bind (gen n)) (funext fun desc => ?_)
   rw [inversionExperiment_eq_of_injective _ (rsaEval_bijective_fin desc).injective]
   simp only [ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_uniform, ProbComp.eval_pure,
     PMF.bind_map, Function.comp_def]
@@ -200,15 +194,11 @@ theorem computableInPolyTime_rsaNonUnitRoot {α : Type} {enc : α ↪ List Bool}
     (hy : ComputableInPolyTime y enc encNat) (hpos : ∀ a, 0 < N a) :
     ComputableInPolyTime (fun a => rsaNonUnitRoot (N a) (e a) (y a)) enc encNat := by
   have hg := ComputableInPolyTime.binary_gcd' hy hN
-  have hphi := ComputableInPolyTime.binary_mul'
-    (ComputableInPolyTime.binary_sub' hg (ComputableInPolyTime.const 1))
-    (ComputableInPolyTime.binary_sub' (ComputableInPolyTime.binary_div' hN hg)
-      (ComputableInPolyTime.const 1))
-  unfold rsaNonUnitRoot
-  exact ComputableInPolyTime.ite_decide
-    (ComputableInPolyTime.decide_eq' hy (ComputableInPolyTime.const 0))
-    (ComputableInPolyTime.const 0)
-    (computableInPolyTime_rsaInvert hN (ComputableInPolyTime.binary_modInv' he hphi) hy hpos)
+  have htot : ComputableInPolyTime
+      (fun a => (Nat.gcd (y a) (N a) - 1) * (N a / Nat.gcd (y a) (N a) - 1)) enc encNat := by
+    realize_ppt
+  have _ := computableInPolyTime_rsaInvert hN (ComputableInPolyTime.binary_modInv' he htot) hy hpos
+  realize_ppt [rsaNonUnitRoot]
 
 /-- The wrapper `B` of Theorem 10.5 ([BonehShoup2023], p. 416): on a challenge `y` coprime to
 `N`, run `A`; on any other challenge, return `rsaNonUnitRoot N e y`. -/
@@ -218,20 +208,17 @@ def unitRSAToRSA (A : RSAInverter) : RSAInverter := fun n pk y =>
 
 /-- `unitRSAToRSA A` is a PPT `RSAInverter` whenever `A` is. -/
 theorem isPPT_unitRSAToRSA {A : RSAInverter} (hA : A.IsPPT) : (unitRSAToRSA A).IsPPT := by
-  unfold RSAInverter.IsPPT at hA ⊢
-  have hcond : ComputableInPolyTime
-      (fun x : RSAInput => decide (Nat.Coprime (x.challenge : ℕ) x.publicKey.N))
-      encRSAInput encBool :=
-    ComputableInPolyTime.decide_eq'
-      (ComputableInPolyTime.binary_gcd' (by fun_prop) (by fun_prop)) (ComputableInPolyTime.const 1)
-  have hroot : ComputableInPolyTime
+  have _ : ComputableInPolyTime (fun x : RSAInput => Nat.gcd x.challenge x.publicKey.N)
+      encRSAInput encNat :=
+    ComputableInPolyTime.binary_gcd' (by realize_ppt) (by realize_ppt)
+  have _ : ComputableInPolyTime
       (fun x : RSAInput => rsaNonUnitRoot x.publicKey.N x.publicKey.e x.challenge)
       encRSAInput encNat :=
-    computableInPolyTime_rsaNonUnitRoot (by fun_prop) (by fun_prop) (by fun_prop)
+    computableInPolyTime_rsaNonUnitRoot (by realize_ppt) (by realize_ppt) (by realize_ppt)
       (fun x => x.challenge.pos)
-  refine (IsPPTOn.ite hcond hA hroot.isPPTOn).congr fun x => ?_
-  unfold unitRSAToRSA
-  split <;> simp
+  simp only [RSAInverter.IsPPT, unitRSAToRSA, Nat.Coprime, apply_ite (Fin.val <$> ·), map_pure]
+    at hA ⊢
+  realize_ppt
 
 /-- Averaging `w` over the image of an injection `r` gives at most its average over all of `α`,
 when `w ≤ 1` everywhere and `w = 1` off the image. -/
@@ -251,9 +238,7 @@ private theorem inv_card_mul_sum_comp_le {α β : Type*} [Fintype α] [Fintype �
     simpa [Finset.mem_compl] using ha
   have hφ0 : (Fintype.card β : ℝ≥0∞) ≠ 0 := by simp [Fintype.card_ne_zero]
   have hφtop : (Fintype.card β : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top _
-  have hN0 : (Fintype.card α : ℝ≥0∞) ≠ 0 := by
-    have : Nonempty α := ⟨r (Classical.arbitrary β)⟩
-    simp [Fintype.card_ne_zero]
+  have hN0 : (Fintype.card α : ℝ≥0∞) ≠ 0 := mod_cast (Fintype.card_pos.trans_le hle).ne'
   have hNtop : (Fintype.card α : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top _
   have hS : S ≤ Fintype.card β :=
     (Finset.sum_le_sum fun b _ => hw (r b)).trans (by simp)
@@ -268,10 +253,8 @@ private theorem inv_card_mul_sum_comp_le {α β : Type*} [Fintype α] [Fintype �
     _ = (Fintype.card α : ℝ≥0∞)⁻¹ * (S + ((Fintype.card α - Fintype.card β : ℕ) : ℝ≥0∞) *
           ((Fintype.card β : ℝ≥0∞)⁻¹ * S)) := by
         congr 1
-        rw [show (Fintype.card α : ℝ≥0∞) =
-            Fintype.card β + ((Fintype.card α - Fintype.card β : ℕ) : ℝ≥0∞) by
-          rw [← Nat.cast_add, Nat.add_sub_cancel' hle], add_mul, ← mul_assoc,
-          ENNReal.mul_inv_cancel hφ0 hφtop, one_mul]
+        conv_lhs => rw [← Nat.add_sub_cancel' hle]
+        rw [Nat.cast_add, add_mul, ← mul_assoc, ENNReal.mul_inv_cancel hφ0 hφtop, one_mul]
     _ ≤ _ := by
         gcongr
         exact mul_le_of_le_one_right zero_le hfrac
@@ -298,16 +281,11 @@ theorem succProbability_rsaUnitInversionGame_le (gen : RSAGen) (A : RSAInverter)
     simp only [hw_def, unitRSAToRSA, ite_eq_left hcop]
   have hnonunit (x : Fin desc.modulus) (hx : x ∉ Set.range desc.unitResidue) : w x = 1 := by
     rw [desc.mem_range_unitResidue_iff] at hx
-    have hcop : ¬ Nat.Coprime (desc.publicKey.eval x : ℕ) desc.modulus := by
-      rwa [RSAPublicKey.val_eval, coprime_rsaEval_iff]
     have hroot : (⟨rsaNonUnitRoot desc.modulus desc.e (rsaEval desc.modulus desc.e x),
         rsaNonUnitRoot_lt desc.modulus_pos _ _⟩ : Fin desc.modulus) = x :=
       Fin.ext (rsaNonUnitRoot_rsaEval desc x.isLt hx)
-    simp only [hw_def, unitRSAToRSA, ite_eq_right hcop]
-    simp [hroot]
-  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-    PMF.bind_apply (PMF.uniformOfFintype _), PMF.uniformOfFintype_apply, tsum_fintype,
-    ← Finset.mul_sum]
+    simp [hw_def, unitRSAToRSA, coprime_rsaEval_iff, hx, hroot]
+  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.uniformOfFintype_bind_apply]
   rw [Finset.sum_congr rfl fun u _ => hunit u]
   exact inv_card_mul_sum_comp_le desc.unitResidue_injective (fun x => PMF.coe_le_one _ _) hnonunit
 

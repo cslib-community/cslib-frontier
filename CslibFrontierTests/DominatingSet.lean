@@ -44,7 +44,7 @@ example : ComputableInPolyTime (fun x : DominatingSetInstance => x.bound)
     encDominatingSet encNat := by fun_prop
 
 example : ComputableInPolyTime (fun x : Graph × ℕ => DominatingSetInstance.mk x.1 x.2)
-    (encPair encGraph encNat) encDominatingSet := by fun_prop
+    (encProd encGraph encNat) encDominatingSet := by fun_prop
 
 /-! ### The domination test -/
 

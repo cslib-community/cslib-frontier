@@ -190,8 +190,8 @@ private theorem advantage_pos_of_eq_pure_true_eq_inv11 (g₀ g₁ : Game)
     rw [Game.succProbability, h₁, ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat]
   rw [Game.advantage, hs0, hs1]
   by_contra h
-  have h0 : nndist (1 : ℝ≥0) (11 : ℝ≥0)⁻¹ = 0 := le_antisymm (not_lt.mp h) zero_le
-  exact absurd (nndist_eq_zero.mp h0) (by norm_num)
+  have h0 : nnDist (1 : ℝ≥0) (11 : ℝ≥0)⁻¹ = 0 := le_antisymm (not_lt.mp h) zero_le
+  exact absurd (nnDist_eq_zero.mp h0) (by norm_num)
 
 /-- Concrete `IsDHTriple` and fiber-invariance checks on `d23` for `projHash` and `projHash2`. -/
 example (δ δ₁ δ₂ τ τ₁ τ₂ ρ : ZMod (schnorrGroups.order d23)) :

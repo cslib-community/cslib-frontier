@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Basic
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.List
@@ -61,6 +62,8 @@ duality is not formalized.
 * `Cslib.Logic.PL.SOS.Psatz.Refutation`: Positivstellensatz refutations of degree at most `d`.
 * `Cslib.Logic.PL.SOS.Psatz.RefutableInDegree`: a refutation of degree at most `d` exists.
 * `Cslib.Logic.PL.SOS.Psatz.PseudoExpectation`: pseudo-expectations of degree `d`.
+* `Cslib.Logic.PL.SOS.Psatz.booleanAxioms`, `Cslib.Logic.PL.SOS.Psatz.boxIneqs`: the Boolean
+  axioms `xᵥ ² - xᵥ = 0` and `0/1` box inequalities `xᵥ ≥ 0`, `1 - xᵥ ≥ 0`.
 
 ## Main results
 
@@ -72,6 +75,8 @@ duality is not formalized.
 * `Cslib.Logic.PL.SOS.RefutableInDegree.psatz`,
   `Cslib.Logic.PL.SOS.Psatz.refutableInDegree_empty_iff`: sum-of-squares refutations of equations
   are the refutations without inequality factors.
+* `Cslib.Logic.PL.SOS.Psatz.eq_zero_of_totalDegree_mul_le_one`: every multiple of a Boolean axiom
+  of total degree at most `1` is zero.
 
 ## References
 
@@ -118,10 +123,7 @@ theorem degree_def (t : Summand σ R) :
 /-- The formal degree of a summand bounds the total degree of its polynomial. -/
 theorem totalDegree_toPoly_le (t : Summand σ R) : t.toPoly.totalDegree ≤ t.degree := by
   rw [toPoly, degree]
-  refine (totalDegree_mul _ _).trans (add_le_add ?_ (totalDegree_finsetProd _ _))
-  refine (totalDegree_mul _ _).trans ?_
-  rw [totalDegree_C, zero_add]
-  exact totalDegree_pow _ _
+  total_degree
 
 /-- Over a domain, the formal degree of a summand with nonzero weight, base and factors is the total
 degree of its polynomial. -/
@@ -251,23 +253,19 @@ noncomputable def ofEval [IsOrderedRing R] (x : σ → R) (hI : ∀ f ∈ I, 0 �
 pseudo-expectation of degree `d` exists, there is no Positivstellensatz refutation of degree at
 most `d`. -/
 theorem not_refutableInDegree [IsStrictOrderedRing R] (P : PseudoExpectation I E d) :
-    ¬ RefutableInDegree I E d := by
-  rintro ⟨r⟩
+    ¬ RefutableInDegree I E d := fun ⟨r⟩ => by
   have h := congrArg P.toLinearMap r.eq
   rw [map_add, map_list_sum, map_list_sum, List.map_map, List.map_map, map_neg, P.map_one] at h
-  have h1 : (r.eqTerms.map (P.toLinearMap ∘ fun p => p.1 * p.2)).sum = 0 :=
-    List.sum_eq_zero fun x hx => by
-      obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hx
-      exact P.map_mul_eq_zero _ (r.eqTerm_mem p hp) _ (r.totalDegree_eqTerm_le p hp)
-  have h2 : 0 ≤ (r.summands.map (P.toLinearMap ∘ Summand.toPoly)).sum :=
-    List.sum_nonneg fun x hx => by
-      obtain ⟨t, ht, rfl⟩ := List.mem_map.1 hx
-      rw [Function.comp_apply, Summand.toPoly, mul_assoc, C_mul', map_smul, smul_eq_mul]
+  dsimp only [Function.comp_def] at h
+  rw [List.sum_eq_zero (List.forall_mem_map.2 fun p hp =>
+      P.map_mul_eq_zero _ (r.eqTerm_mem p hp) _ (r.totalDegree_eqTerm_le p hp)),
+    zero_add] at h
+  have h2 : 0 ≤ (r.summands.map fun t => P.toLinearMap t.toPoly).sum :=
+    List.sum_nonneg <| List.forall_mem_map.2 fun t ht => by
+      rw [Summand.toPoly, mul_assoc, C_mul', map_smul, smul_eq_mul]
       exact mul_nonneg (r.weight_nonneg t ht)
         (P.map_sq_mul_prod_nonneg _ _ (r.factors_subset t ht) (r.degree_le t ht))
-  rw [h1, zero_add] at h
-  have h3 : (0 : R) < 1 := zero_lt_one
-  linarith
+  linarith [zero_lt_one (α := R)]
 
 end PseudoExpectation
 
@@ -289,22 +287,14 @@ theorem _root_.Cslib.Logic.PL.SOS.RefutableInDegree.psatz {F : List (MvPolynomia
     RefutableInDegree I {g | g ∈ F} d := by
   obtain ⟨r⟩ := SOS.refutableInDegree_iff.1 h
   refine ⟨⟨(List.finRange F.length).map fun i => (r.mult i, F.get i),
-    r.squares.map fun p => ⟨∅, p.1, p.2⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩⟩
-  · rw [List.map_map, List.map_map, ← r.eq, Fin.sum_univ_def]
-    simp [Function.comp_def, Summand.toPoly]
-  · simp
-  · simp only [List.mem_map, List.mem_finRange, true_and]
-    rintro _ ⟨i, rfl⟩
-    exact r.totalDegree_mul_le i
-  · simp only [List.mem_map]
-    rintro _ ⟨p, -, rfl⟩
-    simp
-  · simp only [List.mem_map]
-    rintro _ ⟨p, hp, rfl⟩
-    exact r.weight_nonneg p hp
-  · simp only [List.mem_map]
-    rintro _ ⟨p, hp, rfl⟩
-    simpa [Summand.degree] using r.two_mul_totalDegree_le p hp
+    r.squares.map fun p => ⟨∅, p.1, p.2⟩, ?_, by simp,
+    List.forall_mem_map.2 fun i _ => r.totalDegree_mul_le i,
+    List.forall_mem_map.2 fun _ _ => by simp,
+    List.forall_mem_map.2 fun p hp => r.weight_nonneg p hp,
+    List.forall_mem_map.2 fun p hp => by
+      simpa [Summand.degree] using r.two_mul_totalDegree_le p hp⟩⟩
+  rw [List.map_map, List.map_map, ← r.eq, Fin.sum_univ_def]
+  simp [Function.comp_def, Summand.toPoly]
 
 /-- Without inequality constraints, Positivstellensatz refutations of the equations `F` are
 sum-of-squares refutations. -/
@@ -313,18 +303,15 @@ theorem refutableInDegree_empty_iff {F : List (MvPolynomial σ R)} {d : ℕ} :
   refine ⟨fun ⟨r⟩ => ?_, SOS.RefutableInDegree.psatz ∅⟩
   have hfac (t) (ht : t ∈ r.summands) : t.factors = ∅ :=
     Finset.coe_eq_empty.1 (Set.subset_empty_iff.1 (r.factors_subset t ht))
-  refine SOS.RefutableInDegree.of_list r.eqTerms (fun p hp => ⟨r.eqTerm_mem p hp,
-    r.totalDegree_eqTerm_le p hp⟩) (r.summands.map fun t => (t.weight, t.base)) ?_ ?_ ?_
-  · simp only [List.mem_map]
-    rintro _ ⟨t, ht, rfl⟩
-    exact r.weight_nonneg t ht
-  · simp only [List.mem_map]
-    rintro _ ⟨t, ht, rfl⟩
-    simpa [Summand.degree, hfac t ht] using r.degree_le t ht
-  · rw [← r.eq, List.map_map]
-    congr 1
-    refine congrArg List.sum (List.map_congr_left fun t ht => ?_)
-    simp [Summand.toPoly, hfac t ht]
+  refine SOS.RefutableInDegree.of_list r.eqTerms
+    (fun p hp => ⟨r.eqTerm_mem p hp, r.totalDegree_eqTerm_le p hp⟩)
+    (r.summands.map fun t => (t.weight, t.base))
+    (List.forall_mem_map.2 fun t ht => r.weight_nonneg t ht)
+    (List.forall_mem_map.2 fun t ht => by simpa [Summand.degree, hfac t ht] using r.degree_le t ht)
+    ?_
+  rw [← r.eq, List.map_map]
+  exact congrArg (_ + ·) (congrArg List.sum (List.map_congr_left fun t ht => by
+    simp [Summand.toPoly, hfac t ht]))
 
 /-- A pseudo-expectation for the equations `F` is a pseudo-expectation for the same equations and
 no inequality constraints. -/
@@ -337,5 +324,53 @@ def _root_.Cslib.Logic.PL.SOS.PseudoExpectation.psatz {F : List (MvPolynomial σ
     rw [Finset.prod_empty, mul_one]
     exact P.map_sq_nonneg s (by simpa using hd)
   map_mul_eq_zero g hg q hq := P.map_mul_eq_zero g hg q hq
+
+/-! ### Boolean axioms and `0/1` box inequalities -/
+
+/-- The **Boolean axioms** `Xᵥ ² - Xᵥ = 0`. -/
+noncomputable def booleanAxioms (V R : Type*) [CommRing R] : Set (MvPolynomial V R) :=
+  Set.range fun v => X v ^ 2 - X v
+
+/-- The `0/1` **box inequalities** `Xᵥ ≥ 0` and `1 - Xᵥ ≥ 0`. -/
+noncomputable def boxIneqs (V R : Type*) [CommRing R] : Set (MvPolynomial V R) :=
+  Set.range X ∪ Set.range fun v => 1 - X v
+
+theorem mem_booleanAxioms {V R : Type*} [CommRing R] {g : MvPolynomial V R} :
+    g ∈ booleanAxioms V R ↔ ∃ v, X v ^ 2 - X v = g :=
+  Iff.rfl
+
+theorem X_sq_sub_X_mem_booleanAxioms {V R : Type*} [CommRing R] (v : V) :
+    (X v ^ 2 - X v : MvPolynomial V R) ∈ booleanAxioms V R :=
+  ⟨v, rfl⟩
+
+/-- Every Boolean axiom `X v ^ 2 - X v` has total degree at most `2`. -/
+theorem totalDegree_X_sq_sub_X_le {V R : Type*} [CommRing R] (v : V) :
+    (X v ^ 2 - X v : MvPolynomial V R).totalDegree ≤ 2 := by
+  total_degree
+
+theorem mem_boxIneqs {V R : Type*} [CommRing R] {f : MvPolynomial V R} :
+    f ∈ boxIneqs V R ↔ (∃ v, X v = f) ∨ ∃ v, 1 - X v = f :=
+  Iff.rfl
+
+theorem X_mem_boxIneqs {V R : Type*} [CommRing R] (v : V) :
+    (X v : MvPolynomial V R) ∈ boxIneqs V R :=
+  Or.inl ⟨v, rfl⟩
+
+theorem one_sub_X_mem_boxIneqs {V R : Type*} [CommRing R] (v : V) :
+    (1 - X v : MvPolynomial V R) ∈ boxIneqs V R :=
+  Or.inr ⟨v, rfl⟩
+
+/-- In degree at most `1` the Boolean axioms impose nothing: every multiple of `Xᵥ ² - Xᵥ` of
+total degree at most `1` is zero over a domain. -/
+theorem eq_zero_of_totalDegree_mul_le_one {V R : Type*} [CommRing R] [IsDomain R]
+    {g q : MvPolynomial V R} (hg : g ∈ booleanAxioms V R) (hq : (q * g).totalDegree ≤ 1) :
+    q * g = 0 := by
+  obtain ⟨v, rfl⟩ := hg
+  by_contra hne
+  have hdeg : (X v ^ 2 - X v : MvPolynomial V R).totalDegree = 2 := by
+    rw [sub_eq_add_neg, totalDegree_add_eq_left_of_totalDegree_lt] <;>
+      simp [totalDegree_X_pow, totalDegree_neg, totalDegree_X]
+  rw [totalDegree_mul_of_isDomain (left_ne_zero_of_mul hne) (right_ne_zero_of_mul hne), hdeg] at hq
+  omega
 
 end Cslib.Logic.PL.SOS.Psatz

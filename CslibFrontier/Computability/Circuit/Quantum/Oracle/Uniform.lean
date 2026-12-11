@@ -15,6 +15,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Op
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Native uniform quantum oracle circuits with explicit inputs
@@ -71,7 +72,7 @@ including unary target/control indices. Instruction lists use `encList encOracle
         | none => .query
       left_inv := fun g => by cases g <;> rfl
       right_inv := fun g => by cases g <;> rfl }
-    (encOption encPhaseGateCode)
+    (encSilentOption encPhaseGateCode)
 
 @[simp] theorem encOracleGateCode_query : encOracleGateCode .query = [] := rfl
 
@@ -128,12 +129,10 @@ query whose own code is empty. -/
 theorem width_add_length_le_encoding_length (D : OracleCircuitDescription) :
     D.width + D.instructions.length ≤ (encOracleCircuitDescription D).length := by
   have h := length_le_length_encList encOracleGateCode D.instructions
-  simp only [encOracleCircuitDescription_apply, encOracleCircuitDescriptionFields,
-    length_encPair, encUnary_apply, List.length_replicate]
-  omega
+  enc_len [encOracleCircuitDescription_apply, encOracleCircuitDescriptionFields]
 
 /-- All declared registers fit and every instruction is valid. The classical input is
-`encPair encUnary encBits (n, x)`, of length `2 * n + 1 + x.length`. -/
+`encProd encUnary encBits (n, x)`, of length `2 * n + 1 + x.length`. -/
 structure WellFormed (D : OracleCircuitDescription) (s : OracleInputSize) : Prop where
   /-- The encoded classical input and supplied quantum input fit without overlap. -/
   input_le : 2 * s.securityParameter + 1 + s.classicalInputLength + D.quantumInputWidth ≤ D.width
@@ -170,9 +169,7 @@ theorem exists_resource_bound : ∃ c d : ℕ, ∀ n ℓ,
   obtain ⟨c, d, h⟩ := F.computableInPolyTime_description.polyBounded_length.exists_le
   refine ⟨c, d, fun n ℓ => ?_⟩
   have hlen : (encOracleInputSize ⟨n, ℓ⟩).length + 1 = 2 * n + ℓ + 2 := by
-    simp only [encOracleInputSize_apply, encOracleInputSizeFields, length_encPair,
-      encUnary_apply, List.length_replicate]
-    omega
+    enc_len [encOracleInputSize_apply, encOracleInputSizeFields]
   simpa only [hlen] using h ⟨n, ℓ⟩
 
 /-- A polynomial bound on classical auxiliary lengths gives a native-computable polynomial
@@ -198,14 +195,14 @@ noncomputable def initialState (n : ℕ) (x : List Bool) :
     Qubits (F.description n x.length).quantumInputWidth →ₗᵢ[ℂ]
       Qubits (F.description n x.length).width :=
   embedState (blockEmb (2 * n + 1 + x.length) (F.wellFormed n x.length).input_le)
-    (inputState (F.description n x.length).width (encPair encUnary encBits (n, x)))
+    (inputState (F.description n x.length).width (encProd encUnary encBits (n, x)))
 
 /-- Initialization embeds an arbitrary supplied state after the encoded classical input. -/
 theorem initialState_apply (n : ℕ) (x : List Bool)
     (ψ : Qubits (F.description n x.length).quantumInputWidth) :
     F.initialState n x ψ =
       embedState (blockEmb (2 * n + 1 + x.length) (F.wellFormed n x.length).input_le)
-        (inputState (F.description n x.length).width (encPair encUnary encBits (n, x))) ψ := by
+        (inputState (F.description n x.length).width (encProd encUnary encBits (n, x))) ψ := by
   unfold initialState
   rfl
 
@@ -213,7 +210,7 @@ theorem initialState_apply (n : ℕ) (x : List Bool)
 theorem initialState_ket (n : ℕ) (x : List Bool)
     (z : Fin (F.description n x.length).quantumInputWidth → Bool) :
     F.initialState n x (ket z) = ket (inputState (F.description n x.length).width
-      (encPair encUnary encBits (n, x) ++ List.ofFn z)) := by
+      (encProd encUnary encBits (n, x) ++ List.ofFn z)) := by
   rw [initialState, embedState_ket, glue_blockEmb_inputState _ _ (by simp)]
 
 /-- Execute the generated circuit with the same fixed oracle throughout. The resulting map
@@ -246,7 +243,7 @@ theorem run_ket (n : ℕ) (x : List Bool)
       Circuit.eval (OracleCircuit.toCircuit (F.description n x.length).width H
         (F.description n x.length).instructions)
         (ket (inputState (F.description n x.length).width
-          (encPair encUnary encBits (n, x) ++ List.ofFn z))) := by
+          (encProd encUnary encBits (n, x) ++ List.ofFn z))) := by
   rw [run_apply, initialState_ket]
 
 /-- Terminal computational-basis measurement of the generated output prefix, returned as a bit
@@ -280,7 +277,7 @@ theorem output_ket (n : ℕ) (x : List Bool)
         (Circuit.eval (OracleCircuit.toCircuit (F.description n x.length).width H
           (F.description n x.length).instructions)
           (ket (inputState (F.description n x.length).width
-            (encPair encUnary encBits (n, x) ++ List.ofFn z))))
+            (encProd encUnary encBits (n, x) ++ List.ofFn z))))
         (by rw [Circuit.norm_eval, norm_ket])
         (fun y => List.ofFn fun i =>
           y (Fin.castLEEmb (F.wellFormed n x.length).output_le i)) := by

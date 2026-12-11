@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.AcceptCount
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Blocks
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.ChoiceTable
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.OutputSummary
 public import Mathlib.Data.ZMod.Defs
 import Mathlib.Data.ZMod.Basic
 import Mathlib.Logic.Equiv.Fin.Basic
@@ -28,7 +28,7 @@ Fix a block length `b > 0`. A configuration of a fair-coin table over `Bool` is 
 
 * its *block indices* `Turing.Cfg.blockIndex`: the block `p / b` of every head;
 * its *control record* `Turing.Cfg.blockControl`: its state, the offset `p mod b` of every head
-  in its block, and the track (`Turing.MultiTapeNTM.ChoiceTable.OutputTrack`) of its output;
+  in its block, and the track (`Turing.OutputSummary`) of its output;
 * its *window contents* `Turing.Cfg.windowContents`: the contents of the three blocks
   `J - 1, J, J + 1` around given block indices `J` on every work tape.
 
@@ -80,7 +80,6 @@ public section
 
 namespace Turing
 
-open MultiTapeNTM.ChoiceTable
 
 variable {k : ℕ} {Symbol State : Type}
 
@@ -109,20 +108,38 @@ work tape `h`; entry `d : Fin 3` is block `J h + d - 1`. -/
 
 end View
 
-section Embed
-
-variable (b : ℕ) [NeZero b] {input : List Bool}
-
 /-- A *control record* with blocks of length `b`: a state, the offset of every head in its block,
 and the track of the output. -/
 abbrev BlockControl (k : ℕ) (State : Type) (b : ℕ) :=
-  Option State × (Option (Fin k) → ZMod b) × OutputTrack
+  Option State × (Option (Fin k) → ZMod b) × OutputSummary
+
+/-- The control state of a control record. -/
+abbrev BlockControl.state {b : ℕ} (c : BlockControl k State b) : Option State := c.1
+
+/-- The offset of every head in its block in a control record. -/
+abbrev BlockControl.offsets {b : ℕ} (c : BlockControl k State b) : Option (Fin k) → ZMod b := c.2.1
+
+/-- The output track of a control record. -/
+abbrev BlockControl.track {b : ℕ} (c : BlockControl k State b) : OutputSummary := c.2.2
+
+section Embed
+
+variable (b : ℕ) [NeZero b] {input : List Bool}
 
 /-- The control record of a configuration: its state, the offset `p mod b` of every head, and the
 track of its output. -/
 @[expose] def Cfg.blockControl (c : Cfg k Bool State input) :
     BlockControl k State b :=
-  (c.state, fun head => (c.headPos head : ZMod b), OutputTrack.ofWord c.output)
+  (c.state, fun head => (c.headPos head : ZMod b), OutputSummary.ofList c.output)
+
+omit [NeZero b] in
+/-- The start configuration has its initial state, zero head offsets and empty output. -/
+theorem Cfg.blockControl_init (q₀ : State) :
+    (Cfg.init q₀ input : Cfg k Bool State input).blockControl b = (some q₀, 0, .empty) := by
+  have h : ∀ head, ((Cfg.init q₀ input : Cfg k Bool State input).headPos head : ZMod b) = 0 :=
+    fun head => by rw [Cfg.headPos_init, Int.cast_zero]
+  rw [Cfg.blockControl, funext h]
+  rfl
 
 /-- The input head position with coordinate `p`, that is, stored position `p + 1`, or the
 left end when `p + 1` is out of range. -/
@@ -142,11 +159,11 @@ head at `b * J + offset`, the work tapes holding `w` on the windows and blank el
 output with the track of `c`. -/
 @[expose] def embedCfg (J : Option (Fin k) → ℤ) (c : BlockControl k State b)
     (w : Fin k → Fin 3 → ZMod b → Option Bool) : Cfg k Bool State input where
-  state := c.1
-  inputPos := inputPosOfCoord input (b * J none + (c.2.1 none).val)
+  state := c.state
+  inputPos := inputPosOfCoord input (b * J none + (c.offsets none).val)
   workTapes := windowCell b J w
-  workTapePos h := b * J (some h) + (c.2.1 (some h)).val
-  output := c.2.2.toWord
+  workTapePos h := b * J (some h) + (c.offsets (some h)).val
+  output := c.track.toList
 
 variable {b}
 
@@ -158,10 +175,10 @@ private theorem mul_ediv_add_val_intCast (p : ℤ) :
 
 omit [NeZero b] in
 /-- The embedded configuration has the output track of its record. -/
-@[simp] theorem ofWord_output_embedCfg (J : Option (Fin k) → ℤ) (c : BlockControl k State b)
+@[simp] theorem ofList_output_embedCfg (J : Option (Fin k) → ℤ) (c : BlockControl k State b)
     (w : Fin k → Fin 3 → ZMod b → Option Bool) :
-    OutputTrack.ofWord (embedCfg (input := input) b J c w).output = c.2.2 :=
-  OutputTrack.ofWord_toWord _
+    OutputSummary.ofList (embedCfg (input := input) b J c w).output = c.track :=
+  OutputSummary.ofList_toList _
 
 /-- The cells of the window entries lie in the three blocks around the block index. -/
 private theorem mem_blockWindow_of_window {c : Cfg k Bool State input} (h : Fin k) (d : Fin 3)
@@ -169,9 +186,13 @@ private theorem mem_blockWindow_of_window {c : Cfg k Bool State input} (h : Fin 
     b * (c.blockIndex b (some h) + d - 1) + (r.val : ℤ) ∈ c.blockWindow b h := by
   have hb : (0 : ℤ) < b := by exact_mod_cast Nat.pos_of_neZero b
   have hr : (r.val : ℤ) < b := by exact_mod_cast ZMod.val_lt r
-  have hd : ((d : ℕ) : ℤ) < 3 := by exact_mod_cast d.isLt
+  have hd : ((d : ℕ) : ℤ) ≤ 2 := by exact_mod_cast Nat.lt_succ_iff.mp d.isLt
   simp only [Cfg.blockWindow, Cfg.blockIndex, Cfg.headPos_some, Set.mem_Ico]
-  constructor <;> nlinarith
+  have hlo : (b : ℤ) * (c.workTapePos h / b - 1) ≤ b * (c.workTapePos h / b + d - 1) :=
+    mul_le_mul_of_nonneg_left (by omega) hb.le
+  have hhi : (b : ℤ) * (c.workTapePos h / b + d) ≤ b * (c.workTapePos h / b + 2) :=
+    mul_le_mul_of_nonneg_left (by omega) hb.le
+  exact ⟨by omega, by linarith⟩
 
 /-- **An embedded view agrees with the configuration.** Embedding the block indices, control
 record and window contents of `c` gives a configuration with the state, heads and window contents
@@ -189,39 +210,26 @@ theorem agreeOn_embedCfg_view (c : Cfg k Bool State input) :
     rw [hpos, Cfg.headPos_none]
     unfold inputPosOfCoord
     split_ifs with hcond
-    · ext
-      simp only
-      omega
+    · exact Fin.ext (by dsimp only; omega)
     · exact absurd ⟨by omega, by omega⟩ hcond
   · funext h
     exact mul_ediv_add_val_intCast (c.headPos (some h))
   · -- A window cell `z` is entry `z / b - J + 1` of the window, at offset `z mod b`.
     simp only [Cfg.blockWindow, Set.mem_Ico] at hz
-    have hlo := Int.emod_nonneg z hb.ne'
-    have hhi := Int.emod_lt_of_pos z hb
-    have hval := mul_ediv_add_val_intCast (b := b) z
-    have hdiv := Int.mul_ediv_add_emod z b
-    have hJ : c.blockIndex b (some h) = c.workTapePos h / b := rfl
-    have h₁ : c.workTapePos h / b - 1 ≤ z / b := by
-      by_contra hcon
-      have : b * (z / b) ≤ b * (c.workTapePos h / b - 2) :=
-        mul_le_mul_of_nonneg_left (by omega) hb.le
-      nlinarith
-    have h₂ : z / b < c.workTapePos h / b + 2 := by
-      by_contra hcon
-      have : b * (c.workTapePos h / b + 2) ≤ b * (z / b) :=
-        mul_le_mul_of_nonneg_left (by omega) hb.le
-      nlinarith
+    have h₁ : c.workTapePos h / b - 1 ≤ z / b :=
+      (Int.le_ediv_iff_mul_le hb).mpr (by rw [mul_comm]; exact hz.1)
+    have h₂ : z / b < c.workTapePos h / b + 2 :=
+      (Int.ediv_lt_iff_lt_mul hb).mpr (by rw [mul_comm]; exact hz.2)
     have hcond : 0 ≤ z / b - c.blockIndex b (some h) + 1 ∧
         z / b - c.blockIndex b (some h) + 1 < 3 := by
-      rw [hJ]
+      change 0 ≤ z / b - c.workTapePos h / b + 1 ∧ z / b - c.workTapePos h / b + 1 < 3
       omega
     change windowCell b (c.blockIndex b) (c.windowContents b (c.blockIndex b)) h z = _
     rw [windowCell, dite_eq_left hcond]
     simp only [Cfg.windowContents, Cfg.blockContents]
     rw [Int.toNat_of_nonneg hcond.1,
-      show c.blockIndex b (some h) + (z / b - c.blockIndex b (some h) + 1) - 1 = z / b by ring,
-      hval]
+      show c.blockIndex b (some h) + (z / b - c.blockIndex b (some h) + 1) - 1 = z / b by omega,
+      mul_ediv_add_val_intCast]
 
 end Embed
 
@@ -290,23 +298,19 @@ theorem intervalStep_view_iff (c : Cfg k Bool State input) {coins : List Bool}
       (agreeOn_embedCfg_view c).symm (coins := coins)
   replace hagree := hagree.symm
   -- The two replays have the same state, heads, output track and window contents.
-  have htrack : OutputTrack.ofWord (machine.stepCoins coins e).output =
-      OutputTrack.ofWord (machine.stepCoins coins c).output := by
+  have htrack : OutputSummary.ofList (machine.stepCoins coins e).output =
+      OutputSummary.ofList (machine.stepCoins coins c).output := by
     rw [hword, hword']
-    refine OutputTrack.ofWord_append_eq_of_eq ?_ word
-    rw [ofWord_output_embedCfg]
-    rfl
+    exact OutputSummary.ofList_append_eq_of_eq (ofList_output_embedCfg _ _ _) word
   have hcontrol : (machine.stepCoins coins e).blockControl b =
       (machine.stepCoins coins c).blockControl b := by
     rw [Cfg.blockControl, Cfg.blockControl, hagree.state_eq, hagree.headPos_eq, htrack]
   have hwindow : (machine.stepCoins coins e).windowContents b (c.blockIndex b) =
-      (machine.stepCoins coins c).windowContents b (c.blockIndex b) := by
-    funext h d r
-    exact hagree.workTapes_eq h _ (mem_blockWindow_of_window h d r)
+      (machine.stepCoins coins c).windowContents b (c.blockIndex b) :=
+    funext₃ fun h d r => hagree.workTapes_eq h _ (mem_blockWindow_of_window h d r)
   have hindex : (machine.stepCoins coins e).blockIndex b =
-      (machine.stepCoins coins c).blockIndex b := by
-    funext head
-    rw [Cfg.blockIndex, Cfg.blockIndex, hagree.headPos_eq]
+      (machine.stepCoins coins c).blockIndex b :=
+    funext fun head => by rw [Cfg.blockIndex, Cfg.blockIndex, hagree.headPos_eq]
   rw [IntervalStep, hcontrol, hwindow, hindex]
 
 end Interval
@@ -338,8 +342,8 @@ theorem intervalStart_succ_ofFn {q b : ℕ} (y : Fin (q * b) → Bool) (c : Cfg 
         (machine.intervalStart b (List.ofFn y) c i) := by
   rw [intervalStart_succ]
   congr 1
-  have hi := i.isLt
-  have hle : i * b + b ≤ q * b := by nlinarith
+  have hle : i * b + b ≤ q * b := by
+    simpa only [Nat.succ_mul] using Nat.mul_le_mul_right b i.isLt
   refine List.ext_getElem (by simp; omega) fun r h₁ h₂ => ?_
   simp only [List.getElem_take, List.getElem_drop, List.getElem_ofFn]
   congr 1

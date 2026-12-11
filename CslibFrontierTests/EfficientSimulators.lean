@@ -84,7 +84,7 @@ theorem dlRel_unique (i : ℕ × F.Desc) {α α' : ZMod (F.order i.2)} {u : F.Ca
 logarithm with probability at least `1/2` on every instance. -/
 theorem not_half_le_discreteLog (hDL : F.DiscreteLog setup)
     {adversary : ℕ → F.Desc × List Bool → ProbComp (List Bool)}
-    (hA : IsPPTOn (encPair encUnary (encPair F.encDesc encBits)) encBits
+    (hA : IsPPTOn (encProd encUnary (encProd F.encDesc encBits)) encBits
       fun input => adversary input.1 input.2)
     (h : ∀ n d (α : ZMod (F.order d)), 1 / 2 ≤
       (ProbComp.eval (adversary n (d, F.encode d (α • F.generator d)))).toOuterMeasure
@@ -114,7 +114,7 @@ as single bits. -/
 def sendWitnessEncoding (F : PrimeOrderGroupFamily) :
     Encoding (ℕ × F.Desc) (fun i => F.Carrier i.2) (fun i => ZMod (F.order i.2)) (fun _ => Bool)
       (fun i => ZMod (F.order i.2)) where
-  index := encPair encUnary F.encDesc
+  index := encProd encUnary F.encDesc
   statement i := F.encodeEmbedding i.2
   commitment i := F.encScalar i.2
   challenge _ := encBool
@@ -136,7 +136,7 @@ theorem not_wordRealization_sendWitness (hDL : F.DiscreteLog setup)
     {δ : ℕ × F.Desc → ℝ≥0∞} (hδ : ∀ i, δ i ≤ 1 / 2)
     {program : (ℕ × F.Desc) × List Bool × List Bool → ProbComp (List Bool × List Bool)}
     (hprog : IsPPTOn (encSimulatorWordInput (sendWitnessEncoding F).index)
-      (encPair encBits encBits) program)
+      (encProd encBits encBits) program)
     (hreal : WordSimulatorRealizedBy (sendWitnessEncoding F) simulate program δ) : False := by
   refine not_half_le_discreteLog hDL
     (adversary := fun n input => Prod.fst <$> program ((n, input.1), input.2, encBool true))
@@ -184,7 +184,7 @@ noncomputable abbrev trustMeFamily (F : PrimeOrderGroupFamily) (i : ℕ × F.Des
 def trustMeEncoding (F : PrimeOrderGroupFamily) :
     Encoding (ℕ × F.Desc) (fun i => F.Carrier i.2) (fun _ => Unit) (fun _ => Bool)
       (fun _ => Unit) where
-  index := encPair encUnary F.encDesc
+  index := encProd encUnary F.encDesc
   statement i := F.encodeEmbedding i.2
   commitment _ := encUnit
   challenge _ := encBool
@@ -296,7 +296,7 @@ def dlTrustMe (F : PrimeOrderGroupFamily) (i : ℕ × F.Desc) :
 /-- Its word encodings: statements by the family's encoding, and the empty transcript. -/
 def dlTrustMeEncoding (F : PrimeOrderGroupFamily) :
     Interactive.Encoding (ℕ × F.Desc) (fun _ => []) (fun i => F.Carrier i.2) where
-  index := encPair encUnary F.encDesc
+  index := encProd encUnary F.encDesc
   statement i := F.encodeEmbedding i.2
   transcript _ := encUnit
 
@@ -350,7 +350,7 @@ binary. -/
 def sendWitnessDLEncoding (F : PrimeOrderGroupFamily) :
     Interactive.Encoding (ℕ × F.Desc) (fun i => witnessSpec (ZMod (F.order i.2)))
       (fun i => F.Carrier i.2) where
-  index := encPair encUnary F.encDesc
+  index := encProd encUnary F.encDesc
   statement i := F.encodeEmbedding i.2
   transcript i := messageEncoding (F.encScalar i.2)
 

@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Computability.Kolmogorov.MultiTape
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Complexity
+import CslibFrontier.Computability.Kolmogorov.TimeBounded
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.UnboundedSearch
 
 /-!
 # Kolmogorov complexity relative to a universal machine
@@ -17,9 +19,9 @@ A *universal machine* takes a description of a machine `M` and an input `x`, and
 if `M` halts on `x` and does not halt otherwise [Goldreich, Definition 1.8][Goldreich2006DraftR1].
 Here the machines are the library's deterministic multi-tape machines over the binary alphabet with
 finitely many states. The description of `M` is the word `eDesc (desc eS eBit M)`, for a numbering
-`eS` of its states, and the pair `(⟨M⟩, x)` is the word `encPair encBits encBits (⟨M⟩, x)`: every
-bit `b` of `⟨M⟩` written as `1 b`, then `0`, then `x` (`Turing.MultiTapeTM.encPair`,
-`Turing.MultiTapeTM.frame`). Goldreich's proof of Theorem 1.10 asks for an adequate encoding of
+`eS` of its states, and the pair `(⟨M⟩, x)` is the word `encProd encBits encBits (⟨M⟩, x)`: every
+bit `b` of `⟨M⟩` written as `1 b`, then `0`, then `x` (`Cslib.Encoding.encProd`,
+`Cslib.Encoding.delimit`). Goldreich's proof of Theorem 1.10 asks for an adequate encoding of
 pairs and gives as an example `σ₁σ₁ ⋯ σₖσₖ 01 τ₁ ⋯ τₗ`; the encoding used here is of the same kind,
 with the first component self-delimiting and the second written as is, and it costs `2 |⟨M⟩| + 1`
 bits beyond `|x|`.
@@ -31,10 +33,8 @@ on which `M` halts with output `s` (`Cslib.Kolmogorov.DescriptionMethod.ecomplex
 `K_U(s) ≤ K_M(s) + 2 |⟨M⟩| + 1` for every `s`
 (`Turing.MultiTapeTM.IsUniversal.exists_ecomplexity_le`, Goldreich's Theorem 1.10).
 
-`IsUniversal` is a hypothesis on a given machine; this module does not construct one. The
-library's universal function `Turing.MultiTapeTM.Universal.universal` is clocked: it takes the
-number of steps as part of its input. An unclocked native universal machine, Goldreich's
-Theorem 1.9, is not yet formalized.
+One fixed native machine satisfies this specification (`Turing.MultiTapeTM.exists_isUniversal`,
+Goldreich's Theorem 1.9). It searches successive step bounds until the simulated machine halts.
 
 ## Main definitions
 
@@ -42,13 +42,14 @@ Theorem 1.9, is not yet formalized.
 
 ## Main results
 
+* `Turing.MultiTapeTM.exists_isUniversal`: **existence of a universal Turing machine**.
 * `Turing.MultiTapeTM.IsUniversal.exists_ecomplexity_le`: **complexity with respect to a universal
   machine**: `K_U(s) ≤ K_M(s) + c` for every machine `M` and a constant `c` depending only on `M`.
 
 ## References
 
 * [O. Goldreich, *Computational Complexity: A Conceptual Perspective*, draft of December 2006,
-  Definition 1.8 and Theorem 1.10][Goldreich2006DraftR1]
+  Definition 1.8 and Theorems 1.9–1.10][Goldreich2006DraftR1]
 -/
 
 @[expose] public section
@@ -57,17 +58,52 @@ namespace Turing.MultiTapeTM
 
 open Universal Cslib.Kolmogorov DescriptionMethod
 
-/-- **Universal machines** [Goldreich, Definition 1.8][Goldreich2006DraftR1]: on the pair of the
-description of a machine `M` and an input `x`, the machine `U` halts with output `o` exactly when
-`M` halts on `x` with output `o`. So it returns `M(x)` if `M` halts on `x`, and does not halt
-otherwise (`Turing.MultiTapeTM.halts_iff_exists_computes`). Machines range over the deterministic
-multi-tape machines over the binary alphabet with finitely many states, described by
-`eDesc (desc eS eBit M)` for any numbering `eS` of their states; pairs are encoded by
-`encPair encBits encBits`. Nothing is required of `U` on other inputs. -/
-def IsUniversal {k : ℕ} {S : Type*} (U : MultiTapeTM k Bool S) : Prop :=
-  ∀ ⦃k' : ℕ⦄ ⦃State : Type⦄ [Fintype State] (eS : State ↪ ℕ) (M : MultiTapeTM k' Bool State)
-    (x o : List Bool),
-    U.Computes (encPair encBits encBits (eDesc (desc eS eBit M), x)) o ↔ M.Computes x o
+/-- **Universal machines** [Goldreich, Definition 1.8][Goldreich2006DraftR1]: `U` has a finite
+state space (`Finite S`) and, on the pair of the description of a finite-state machine `M` and an
+input `x`, `U` halts with output `o` exactly when `M` halts on `x` with output `o`. So it returns
+`M(x)` if `M` halts on `x`, and does not halt otherwise
+(`Turing.MultiTapeTM.halts_iff_exists_computes`).
+Machines range over the deterministic multi-tape machines over the binary alphabet with finitely
+many states, described by `eDesc (desc eS eBit M)` for any numbering `eS` of their states; pairs
+are encoded by `encProd encBits encBits`. Nothing is required of `U` on other inputs. -/
+structure IsUniversal {k : ℕ} {S : Type*} (U : MultiTapeTM k Bool S) : Prop where
+  /-- The universal machine has finitely many states. -/
+  finite : Finite S
+  /-- On `(⟨M⟩, x)` encoded with `encProd encBits encBits`, `U` halts with output `o` iff `M` does
+  on `x`, for every binary finite-state multi-tape machine `M` and state numbering `eS`. -/
+  computes_iff :
+    ∀ ⦃k' : ℕ⦄ ⦃State : Type⦄ [Fintype State] (eS : State ↪ ℕ) (M : MultiTapeTM k' Bool State)
+      (x o : List Bool),
+      U.Computes (encProd encBits encBits (eDesc (desc eS eBit M), x)) o ↔ M.Computes x o
+
+/-- **Existence of a universal Turing machine**
+[Goldreich, Theorem 1.9, p. 33][Goldreich2006DraftR1].
+One finite-state binary multi-tape machine interprets every finite-state binary multi-tape
+machine on its description paired with the input. It halts with exactly the source output
+when the source halts, and diverges otherwise. -/
+theorem exists_isUniversal : ∃ (k : ℕ) (S : Type) (U : MultiTapeTM k Bool S), U.IsUniversal := by
+  classical
+  obtain ⟨k, S, hS, U, _, _, first, domain⟩ :=
+    exists_unboundedSearch computableInPolyTime_universalTMRunFor
+  refine ⟨k, S, U, hS, fun {k' State} _ eS M x o => ?_⟩
+  let p := encProd encBits encBits (eDesc (desc eS eBit M), x)
+  have stage (t : ℕ) : universalTMRunFor p t = M.runFor x t :=
+    universalTMRunFor_delimit_eDesc_append eS M x t
+  have common (ex : ∃ t, (universalTMRunFor p t).isSome) :
+      ∃ y, U.Computes p y ∧ M.Computes x y := by
+    obtain ⟨y, hy⟩ := Option.isSome_iff_exists.mp (Nat.find_spec ex)
+    refine ⟨y, (first p _ y (fun s hs => Option.not_isSome_iff_eq_none.mp (Nat.find_min ex hs))
+      hy).1, Nat.find ex, (M.mem_runFor_iff).mp ?_⟩
+    rwa [← stage]
+  constructor
+  · intro hu
+    obtain ⟨y, hu', hm⟩ := common ((domain p).mp hu.halts)
+    exact (hu'.unique hu) ▸ hm
+  · intro hm
+    obtain ⟨t, ht⟩ := hm
+    have ho := (M.mem_runFor_iff).mpr ht
+    obtain ⟨y, hu, hm'⟩ := common ⟨t, by rw [stage]; exact Option.isSome_iff_exists.mpr ⟨o, ho⟩⟩
+    exact (hm'.unique ⟨t, ht⟩) ▸ hu
 
 namespace IsUniversal
 
@@ -86,10 +122,10 @@ theorem exists_ecomplexity_le (hU : U.IsUniversal) {k' : ℕ} {State : Type} [Fi
   let w := eDesc (desc eS eBit M)
   obtain ⟨τ, ⟨S⟩⟩ := exists_simulation_of_produces (M := ofMultiTapeTM M)
     (N := ofMultiTapeTM U) (c := 2 * w.length + 1)
-    (fun p => encPair encBits encBits (w, p))
-    (fun p => by rw [length_encPair]; simp [encBits]; omega)
+    (fun p => encProd encBits encBits (w, p))
+    (fun p => by rw [length_encProd]; simp [encBits]; omega)
     fun {p x} h => ofMultiTapeTM_produces_iff.mpr
-      ((hU eS M _ _).mpr (ofMultiTapeTM_produces_iff.mp h))
+      ((hU.computes_iff eS M _ _).mpr (ofMultiTapeTM_produces_iff.mp h))
   exact ⟨_, S.ecomplexity_le⟩
 
 end IsUniversal

@@ -7,16 +7,17 @@ Authors: Renfei Zhou
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Data.Nat.Log
 public import CslibFrontier.DataStructure.Dictionary.Dynamic.Spec
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArray
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlotInv
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctParamSimps
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.RuntimeReducedKWise
-import Mathlib.Tactic.Linarith
+public import CslibFrontier.Tactic.WramOmega.Init
+import CslibFrontier.Tactic.StrideOmega
 import Mathlib.Tactic.Ring
 
 /-!
-# Compacted Epoch Parameters, Dense Pair-Stream Packing, and `Memory.Prog` Bit-Slice Accessors
+# Compacted Epoch Parameters and Dense Pair-Stream Packing
 
 This module defines the 8-word persistent root header, the 225-word active epoch header, the
 metadata-first compacted epoch layout, and the dense `[0, n)` `(quotient, value)` pair-stream
@@ -26,8 +27,9 @@ W. Kuszmaul, SOSA 2024][BenderFarachColtonKuszmaulKuszmaul2024].
 ## Memory layout (`[metaBase, +offCompItems)` and `[itemBase, +compactedItemWords)`)
 
 1. **Persistent 8-word root header (`[metaBase, metaBase + 8)`):**
-   `[U, V, w, keyBits U, valBits V, N, n, n_init]`. When `n = 0` (`N = 0`), the resting dictionary
-   occupies only these `8` words (`compactedEpochWords U V w 0 0 = 8`).
+   `[U - 1, V - 1, w, keyBits U, valBits V, N, n, n_init]` (storing `U - 1` and `V - 1` so
+   `V = 2 ^ w` fits in a `w`-bit word). When `n = 0` (`N = 0`), the resting dictionary occupies
+   only these `8` words (`compactedEpochWords U V w 0 0 = 8`).
 2. **Active epoch parameter and hash-scratch header (`[metaBase + 8, metaBase + 225)`):**
    * `[metaBase + 8, metaBase + 27)`: 19 words of `RuntimeReducedKWise.HashParams`.
    * `[metaBase + 27, metaBase + 63)`: 36 words of `CompParams`.
@@ -47,8 +49,9 @@ W. Kuszmaul, SOSA 2024][BenderFarachColtonKuszmaulKuszmaul2024].
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.rootHdrWords`, `RootHeaderValid`,
   `EpochValid`, `targetCap`: root header and epoch capacity invariants.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.wOffQ`, `bOffQ`, `wOffV`, `bOffV`,
-  `compactedItemWords`, `readBitSlice`, `writeBitSlice`, `compQuotAt`, `compValAt`,
-  `writeCompQuot`, `writeCompVal`: overflow-free dense `[0, n)` pair-stream packing.
+  `pairQuotAt`, `pairValAt`, `writePairQuot`, `writePairVal`,
+  `compactedItemWords`, `compQuotAt`, `compValAt`, `writeCompQuot`, `writeCompVal`: two-word
+  dense pair-stream packing (for field widths `≤ w`).
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.epochHdrWords`, `offCompLM`,
   `offCompLMSub`, `offCompGM`, `offTailToDense`, `offDenseToTail`, `offCompItems`,
   `compactedEpochWords`: compacted epoch word offsets and total footprint.
@@ -110,9 +113,6 @@ theorem bOffV_lt {q_bits v_bits w d : ℕ} (hw : 0 < w) : bOffV q_bits v_bits w 
 theorem wOffQ_mul_add_bOffQ {q_bits v_bits w d : ℕ} :
     wOffQ q_bits v_bits w d * w + bOffQ q_bits v_bits w d = d * (q_bits + v_bits) := by
   unfold wOffQ bOffQ
-  have hq := wordOffset_mul_add_bitOffset (k := q_bits) (w := w) (idx := d)
-  have hv := wordOffset_mul_add_bitOffset (k := v_bits) (w := w) (idx := d)
-  have hdiv := Nat.div_add_mod (bitOffset q_bits w d + bitOffset v_bits w d) w
   calc (wordOffset q_bits w d + wordOffset v_bits w d +
           (bitOffset q_bits w d + bitOffset v_bits w d) / w) * w +
         (bitOffset q_bits w d + bitOffset v_bits w d) % w
@@ -120,10 +120,11 @@ theorem wOffQ_mul_add_bOffQ {q_bits v_bits w d : ℕ} :
           (w * ((bitOffset q_bits w d + bitOffset v_bits w d) / w) +
             (bitOffset q_bits w d + bitOffset v_bits w d) % w) := by ring
     _ = wordOffset q_bits w d * w + wordOffset v_bits w d * w +
-          (bitOffset q_bits w d + bitOffset v_bits w d) := by rw [hdiv]
+          (bitOffset q_bits w d + bitOffset v_bits w d) := by rw [Nat.div_add_mod]
     _ = (wordOffset q_bits w d * w + bitOffset q_bits w d) +
           (wordOffset v_bits w d * w + bitOffset v_bits w d) := by ring
-    _ = d * q_bits + d * v_bits := by rw [hq, hv]
+    _ = d * q_bits + d * v_bits := by
+          rw [wordOffset_mul_add_bitOffset, wordOffset_mul_add_bitOffset]
     _ = d * (q_bits + v_bits) := by ring
 
 /-- Exact global bit-offset identity `wOffV * w + bOffV = d * (q_bits + v_bits) + q_bits`. -/
@@ -131,68 +132,50 @@ theorem wOffV_mul_add_bOffV {q_bits v_bits w d : ℕ} :
     wOffV q_bits v_bits w d * w + bOffV q_bits v_bits w d =
       d * (q_bits + v_bits) + q_bits := by
   unfold wOffV bOffV
-  have hq := wOffQ_mul_add_bOffQ (q_bits := q_bits) (v_bits := v_bits) (w := w) (d := d)
-  have hdiv := Nat.div_add_mod (bOffQ q_bits v_bits w d + q_bits) w
   calc (wOffQ q_bits v_bits w d + (bOffQ q_bits v_bits w d + q_bits) / w) * w +
         (bOffQ q_bits v_bits w d + q_bits) % w
       = wOffQ q_bits v_bits w d * w +
           (w * ((bOffQ q_bits v_bits w d + q_bits) / w) +
             (bOffQ q_bits v_bits w d + q_bits) % w) := by ring
-    _ = wOffQ q_bits v_bits w d * w + (bOffQ q_bits v_bits w d + q_bits) := by rw [hdiv]
+    _ = wOffQ q_bits v_bits w d * w + (bOffQ q_bits v_bits w d + q_bits) := by
+          rw [Nat.div_add_mod]
     _ = (wOffQ q_bits v_bits w d * w + bOffQ q_bits v_bits w d) + q_bits := by ring
-    _ = d * (q_bits + v_bits) + q_bits := by rw [hq]
+    _ = d * (q_bits + v_bits) + q_bits := by rw [wOffQ_mul_add_bOffQ]
 
-/-- Word footprint of `n` densely packed `(quotient, value)` entries in epoch `N`. -/
-@[expose] def compactedItemWords (U V w N n : ℕ) : ℕ :=
+/-- Express `wOffQ` as integer division by `w`. -/
+theorem wOffQ_eq_div {q_bits v_bits w d : ℕ} (hw : 0 < w) :
+    wOffQ q_bits v_bits w d = (d * (q_bits + v_bits)) / w := by
+  rw [← wOffQ_mul_add_bOffQ (w := w)]
+  stride_omega [bOffQ_lt (q_bits := q_bits) (v_bits := v_bits) (d := d) hw]
+
+/-- Every quotient slice at slot `d < n` fits strictly inside `packedWords n (q_bits + v_bits) w`
+words (`wOffQ + 1 < packedWords`). -/
+theorem wOffQ_add_one_lt_packedWords {n q_bits v_bits w d : ℕ} (hw : 0 < w) (hd : d < n) :
+    wOffQ q_bits v_bits w d + 1 < packedWords n (q_bits + v_bits) w := by
+  rw [wOffQ_eq_div hw, ← wordOffset_eq_mul_div hw]
+  exact wordOffset_add_one_lt_packedWords hw hd
+
+/-- Every value slice at slot `d < n` fits strictly inside `packedWords n (q_bits + v_bits) w`
+words (`wOffV + 1 < packedWords`). -/
+theorem wOffV_add_one_lt_packedWords {n q_bits v_bits w d : ℕ} (hw : 0 < w) (hd : d < n) :
+    wOffV q_bits v_bits w d + 1 < packedWords n (q_bits + v_bits) w := by
+  have hid := wOffV_mul_add_bOffV (q_bits := q_bits) (v_bits := v_bits) (w := w) (d := d)
+  have hb := bOffV_lt (q_bits := q_bits) (v_bits := v_bits) (d := d) hw
+  unfold packedWords
+  have : wOffV q_bits v_bits w d ≤ (n * (q_bits + v_bits) + w - 1) / w := by
+    stride_omega [Nat.mul_comm (wOffV q_bits v_bits w d) w]
+  omega
+
+/-- Word footprint of `n` densely packed `(quotient, value)` entries in epoch `N`
+(definitionally `packedWords n (quotientBits U N + valBits V) w`; inlined here so
+`@[wram_arith]` unfolds the formula directly without tagging `packedWords`). -/
+@[expose, wram_arith] def compactedItemWords (U V w N n : ℕ) : ℕ :=
   (n * (quotientBits U N + valBits V) + w - 1) / w + 2
-
-theorem wOffQ_add_one_lt_compactedItemWords {U V w N n d : ℕ} (hw : 0 < w) (hd : d < n) :
-    wOffQ (quotientBits U N) (valBits V) w d + 1 < compactedItemWords U V w N n := by
-  have hid := wOffQ_mul_add_bOffQ
-    (q_bits := quotientBits U N) (v_bits := valBits V) (w := w) (d := d)
-  have hle : d * (quotientBits U N + valBits V) ≤ n * (quotientBits U N + valBits V) :=
-    Nat.mul_le_mul_right _ hd.le
-  have hdiv : wOffQ (quotientBits U N) (valBits V) w d ≤
-      (n * (quotientBits U N + valBits V) + w - 1) / w := by
-    have h1 : wOffQ (quotientBits U N) (valBits V) w d =
-        (d * (quotientBits U N + valBits V)) / w := by
-      have hb := bOffQ_lt (q_bits := quotientBits U N) (v_bits := valBits V) (d := d) hw
-      rw [← hid, Nat.mul_comm _ w, Nat.mul_add_div hw, Nat.div_eq_of_lt hb, add_zero]
-    rw [h1]
-    exact Nat.div_le_div_right (by omega)
-  unfold compactedItemWords
-  omega
-
-theorem wOffV_add_one_lt_compactedItemWords {U V w N n d : ℕ} (hw : 0 < w) (hd : d < n) :
-    wOffV (quotientBits U N) (valBits V) w d + 1 < compactedItemWords U V w N n := by
-  have hid := wOffV_mul_add_bOffV
-    (q_bits := quotientBits U N) (v_bits := valBits V) (w := w) (d := d)
-  have hle : d * (quotientBits U N + valBits V) + quotientBits U N ≤
-      n * (quotientBits U N + valBits V) := by
-    have hsucc : (d + 1) * (quotientBits U N + valBits V) ≤
-        n * (quotientBits U N + valBits V) := Nat.mul_le_mul_right _ hd
-    rw [Nat.add_one_mul] at hsucc
-    omega
-  have hdiv : wOffV (quotientBits U N) (valBits V) w d ≤
-      (n * (quotientBits U N + valBits V) + w - 1) / w := by
-    have h1 : wOffV (quotientBits U N) (valBits V) w d =
-        (d * (quotientBits U N + valBits V) + quotientBits U N) / w := by
-      have hb := bOffV_lt (q_bits := quotientBits U N) (v_bits := valBits V) (d := d) hw
-      rw [← hid, Nat.mul_comm _ w, Nat.mul_add_div hw, Nat.div_eq_of_lt hb, add_zero]
-    rw [h1]
-    exact Nat.div_le_div_right (by omega)
-  unfold compactedItemWords
-  omega
 
 theorem compactedItemWords_mono {U V w N n₁ n₂ : ℕ} (h : n₁ ≤ n₂) :
     compactedItemWords U V w N n₁ ≤ compactedItemWords U V w N n₂ := by
   unfold compactedItemWords
-  have hmul : n₁ * (quotientBits U N + valBits V) ≤ n₂ * (quotientBits U N + valBits V) :=
-    Nat.mul_le_mul_right _ h
-  have hdiv : (n₁ * (quotientBits U N + valBits V) + w - 1) / w ≤
-      (n₂ * (quotientBits U N + valBits V) + w - 1) / w :=
-    Nat.div_le_div_right (by omega)
-  omega
+  gcongr
 
 /-- Adding `1` live item increases `compactedItemWords` by at most `2` words when `U, V ≤ 2 ^ w`. -/
 theorem compactedItemWords_succ_sub_le_two {U V w N n : ℕ} (hw : 0 < w)
@@ -205,171 +188,219 @@ theorem compactedItemWords_succ_sub_le_two {U V w N n : ℕ} (hw : 0 < w)
       (n * (quotientBits U N + valBits V) + w - 1) / w + 2 := by
     rw [Nat.add_mul, Nat.one_mul]
     calc (n * (quotientBits U N + valBits V) + (quotientBits U N + valBits V) + w - 1) / w
-        ≤ (n * (quotientBits U N + valBits V) + w - 1 + 2 * w) / w :=
-          Nat.div_le_div_right (by omega)
+        ≤ (n * (quotientBits U N + valBits V) + w - 1 + 2 * w) / w := by gcongr; omega
       _ = (n * (quotientBits U N + valBits V) + w - 1) / w + 2 :=
           Nat.add_mul_div_right _ _ hw
   omega
 
-/-- Pure extraction function for dense quotient `d < n` at `itemBase`. -/
-@[expose] def compQuotAt (itemBase U V w N n : ℕ) (mem : ℕ → ℕ) (d : ℕ) : ℕ :=
-  if d < n then
-    let q_bits := quotientBits U N
-    let v_bits := valBits V
-    readBitSlice itemBase (wOffQ q_bits v_bits w d) (bOffQ q_bits v_bits w d) q_bits w mem
-  else 0
+/-- Unguarded two-word slice read of the `q_bits`-bit first field at slot `d` from `itemBase`
+(represents the full `q_bits`-bit field when `q_bits ≤ w`). -/
+abbrev pairQuotAt (itemBase q_bits v_bits w : ℕ) (mem : ℕ → ℕ) (d : ℕ) : ℕ :=
+  readBitSlice itemBase (wOffQ q_bits v_bits w d) (bOffQ q_bits v_bits w d) q_bits w mem
 
-/-- Pure extraction function for dense value `d < n` at `itemBase`. -/
-@[expose] def compValAt (itemBase U V w N n : ℕ) (mem : ℕ → ℕ) (d : ℕ) : ℕ :=
-  if d < n then
-    let q_bits := quotientBits U N
-    let v_bits := valBits V
-    readBitSlice itemBase (wOffV q_bits v_bits w d) (bOffV q_bits v_bits w d) v_bits w mem
-  else 0
+/-- Unguarded two-word slice read of the `v_bits`-bit second field at slot `d` from `itemBase`
+(represents the full `v_bits`-bit field when `v_bits ≤ w`). -/
+abbrev pairValAt (itemBase q_bits v_bits w : ℕ) (mem : ℕ → ℕ) (d : ℕ) : ℕ :=
+  readBitSlice itemBase (wOffV q_bits v_bits w d) (bOffV q_bits v_bits w d) v_bits w mem
 
-/-- Write `q` into dense quotient `d` at `itemBase`. -/
-@[expose] def writeCompQuot (itemBase U V w N : ℕ) (mem : ℕ → ℕ) (d q : ℕ) : ℕ → ℕ :=
-  let q_bits := quotientBits U N
-  let v_bits := valBits V
+/-- Unguarded two-word slice write of `q` into the `q_bits`-bit first field at slot `d` at
+`itemBase` (represents the full `q_bits`-bit field when `q_bits ≤ w`). -/
+abbrev writePairQuot (itemBase q_bits v_bits w : ℕ) (mem : ℕ → ℕ) (d q : ℕ) : ℕ → ℕ :=
   writeBitSlice itemBase (wOffQ q_bits v_bits w d) (bOffQ q_bits v_bits w d) q_bits w mem q
 
-/-- Write `v` into dense value `d` at `itemBase`. -/
-@[expose] def writeCompVal (itemBase U V w N : ℕ) (mem : ℕ → ℕ) (d v : ℕ) : ℕ → ℕ :=
-  let q_bits := quotientBits U N
-  let v_bits := valBits V
+/-- Unguarded two-word slice write of `v` into the `v_bits`-bit second field at slot `d` at
+`itemBase` (represents the full `v_bits`-bit field when `v_bits ≤ w`). -/
+abbrev writePairVal (itemBase q_bits v_bits w : ℕ) (mem : ℕ → ℕ) (d v : ℕ) : ℕ → ℕ :=
   writeBitSlice itemBase (wOffV q_bits v_bits w d) (bOffV q_bits v_bits w d) v_bits w mem v
+
+/-- Every extracted quotient field fits strictly below `2 ^ q_bits`. -/
+theorem pairQuotAt_lt (itemBase q_bits v_bits w : ℕ) (mem : ℕ → ℕ) (d : ℕ) :
+    pairQuotAt itemBase q_bits v_bits w mem d < 2 ^ q_bits :=
+  readBitSlice_lt _ _ _ _ _ _
+
+/-- Every extracted value field fits strictly below `2 ^ v_bits`. -/
+theorem pairValAt_lt (itemBase q_bits v_bits w : ℕ) (mem : ℕ → ℕ) (d : ℕ) :
+    pairValAt itemBase q_bits v_bits w mem d < 2 ^ v_bits :=
+  readBitSlice_lt _ _ _ _ _ _
+
+private theorem pair_bitRange_disjoint {q v d₁ d₂ o₁ k₁ o₂ k₂ : ℕ}
+    (h₁ : o₁ + k₁ ≤ q + v) (h₂ : o₂ + k₂ ≤ q + v)
+    (hdisj : d₁ = d₂ → o₁ + k₁ ≤ o₂ ∨ o₂ + k₂ ≤ o₁) :
+    d₁ * (q + v) + o₁ + k₁ ≤ d₂ * (q + v) + o₂ ∨
+    d₂ * (q + v) + o₂ + k₂ ≤ d₁ * (q + v) + o₁ := by
+  rcases eq_or_ne d₁ d₂ with rfl | hne
+  · exact (hdisj rfl).imp (by omega) (by omega)
+  · stride_omega
+
+/-- Reading the quotient field at `d` after writing `q < 2 ^ q_bits` returns `q`. -/
+theorem pairQuotAt_writePairQuot_self {itemBase q_bits v_bits w d q : ℕ} (mem : ℕ → ℕ)
+    (hq : q < 2 ^ q_bits) :
+    pairQuotAt itemBase q_bits v_bits w (writePairQuot itemBase q_bits v_bits w mem d q) d = q :=
+  readBitSlice_writeBitSlice_self _ _ _ _ _ _ hq
+
+/-- Writing the quotient field at slot `d` preserves the quotient field at every slot `d' ≠ d`. -/
+theorem pairQuotAt_writePairQuot_of_ne {itemBase q_bits v_bits w d d' q : ℕ} (hw : 0 < w)
+    (mem : ℕ → ℕ) (hne : d' ≠ d) :
+    pairQuotAt itemBase q_bits v_bits w (writePairQuot itemBase q_bits v_bits w mem d q) d' =
+      pairQuotAt itemBase q_bits v_bits w mem d' := by
+  refine readBitSlice_writeBitSlice_of_disjoint (bOffQ_lt hw) (bOffQ_lt hw) ?_ mem q
+  rw [wOffQ_mul_add_bOffQ, wOffQ_mul_add_bOffQ]
+  simpa only [Nat.add_zero] using pair_bitRange_disjoint (o₁ := 0) (o₂ := 0)
+    (by omega) (by omega) fun h => absurd h.symm hne
+
+/-- Writing the quotient field at slot `d` preserves every value field `d'`. -/
+theorem pairValAt_writePairQuot {itemBase q_bits v_bits w d d' q : ℕ} (hw : 0 < w) (mem : ℕ → ℕ) :
+    pairValAt itemBase q_bits v_bits w (writePairQuot itemBase q_bits v_bits w mem d q) d' =
+      pairValAt itemBase q_bits v_bits w mem d' := by
+  refine readBitSlice_writeBitSlice_of_disjoint (bOffQ_lt hw) (bOffV_lt hw) ?_ mem q
+  rw [wOffQ_mul_add_bOffQ, wOffV_mul_add_bOffV]
+  simpa only [Nat.add_zero] using pair_bitRange_disjoint (o₁ := 0)
+    (by omega) le_rfl fun _ => Or.inl (by omega)
+
+/-- Reading the value field at `d` after writing `v < 2 ^ v_bits` returns `v`. -/
+theorem pairValAt_writePairVal_self {itemBase q_bits v_bits w d v : ℕ} (mem : ℕ → ℕ)
+    (hv : v < 2 ^ v_bits) :
+    pairValAt itemBase q_bits v_bits w (writePairVal itemBase q_bits v_bits w mem d v) d = v :=
+  readBitSlice_writeBitSlice_self _ _ _ _ _ _ hv
+
+/-- Writing the value field at slot `d` preserves the value field at every slot `d' ≠ d`. -/
+theorem pairValAt_writePairVal_of_ne {itemBase q_bits v_bits w d d' v : ℕ} (hw : 0 < w)
+    (mem : ℕ → ℕ) (hne : d' ≠ d) :
+    pairValAt itemBase q_bits v_bits w (writePairVal itemBase q_bits v_bits w mem d v) d' =
+      pairValAt itemBase q_bits v_bits w mem d' := by
+  refine readBitSlice_writeBitSlice_of_disjoint (bOffV_lt hw) (bOffV_lt hw) ?_ mem v
+  rw [wOffV_mul_add_bOffV, wOffV_mul_add_bOffV]
+  exact pair_bitRange_disjoint le_rfl le_rfl fun h => absurd h.symm hne
+
+/-- Writing the value field at slot `d` preserves every quotient field `d'`. -/
+theorem pairQuotAt_writePairVal {itemBase q_bits v_bits w d d' v : ℕ} (hw : 0 < w) (mem : ℕ → ℕ) :
+    pairQuotAt itemBase q_bits v_bits w (writePairVal itemBase q_bits v_bits w mem d v) d' =
+      pairQuotAt itemBase q_bits v_bits w mem d' := by
+  refine readBitSlice_writeBitSlice_of_disjoint (bOffV_lt hw) (bOffQ_lt hw) ?_ mem v
+  rw [wOffV_mul_add_bOffV, wOffQ_mul_add_bOffQ]
+  simpa only [Nat.add_zero] using pair_bitRange_disjoint (o₂ := 0)
+    le_rfl (by omega) fun _ => Or.inr (by omega)
+
+/-- Pure extraction function for dense quotient `d < n` at `itemBase` (bounds-guarded
+specialization of `pairQuotAt` at `quotientBits U N`, `valBits V`). -/
+@[expose] def compQuotAt (itemBase U V w N n : ℕ) (mem : ℕ → ℕ) (d : ℕ) : ℕ :=
+  if d < n then pairQuotAt itemBase (quotientBits U N) (valBits V) w mem d else 0
+
+/-- Pure extraction function for dense value `d < n` at `itemBase` (bounds-guarded specialization
+of `pairValAt` at `quotientBits U N`, `valBits V`). -/
+@[expose] def compValAt (itemBase U V w N n : ℕ) (mem : ℕ → ℕ) (d : ℕ) : ℕ :=
+  if d < n then pairValAt itemBase (quotientBits U N) (valBits V) w mem d else 0
+
+/-- Write `q` into dense quotient `d` at `itemBase` (specialization of `writePairQuot`). -/
+@[expose] def writeCompQuot (itemBase U V w N : ℕ) (mem : ℕ → ℕ) (d q : ℕ) : ℕ → ℕ :=
+  writePairQuot itemBase (quotientBits U N) (valBits V) w mem d q
+
+/-- Write `v` into dense value `d` at `itemBase` (specialization of `writePairVal`). -/
+@[expose] def writeCompVal (itemBase U V w N : ℕ) (mem : ℕ → ℕ) (d v : ℕ) : ℕ → ℕ :=
+  writePairVal itemBase (quotientBits U N) (valBits V) w mem d v
 
 theorem compQuotAt_lt (itemBase U V w N n : ℕ) (mem : ℕ → ℕ) (d : ℕ) :
     compQuotAt itemBase U V w N n mem d < 2 ^ quotientBits U N := by
   unfold compQuotAt
   split_ifs
-  · exact readBitSlice_lt _ _ _ _ _ _
-  · positivity
+  exacts [pairQuotAt_lt .., by positivity]
 
 theorem compValAt_lt (itemBase U V w N n : ℕ) (mem : ℕ → ℕ) (d : ℕ) :
     compValAt itemBase U V w N n mem d < 2 ^ valBits V := by
   unfold compValAt
   split_ifs
-  · exact readBitSlice_lt _ _ _ _ _ _
-  · positivity
+  exacts [pairValAt_lt .., by positivity]
 
 theorem compQuotAt_writeCompQuot_self {itemBase U V w N n d q : ℕ} (mem : ℕ → ℕ)
     (hd : d < n) (hq : q < 2 ^ quotientBits U N) :
     compQuotAt itemBase U V w N n (writeCompQuot itemBase U V w N mem d q) d = q := by
-  unfold compQuotAt writeCompQuot; simp only [hd, ↓reduceIte]
-  exact readBitSlice_writeBitSlice_self _ _ _ _ _ _ hq
+  unfold compQuotAt
+  rw [ite_eq_left hd]
+  exact pairQuotAt_writePairQuot_self (v_bits := valBits V) mem hq
 
 theorem compQuotAt_writeCompQuot_of_ne {itemBase U V w N n d d' q : ℕ} (hw : 0 < w)
     (mem : ℕ → ℕ) (hne : d' ≠ d) :
     compQuotAt itemBase U V w N n (writeCompQuot itemBase U V w N mem d q) d' =
       compQuotAt itemBase U V w N n mem d' := by
-  unfold compQuotAt writeCompQuot
-  split_ifs with hd'
-  · refine readBitSlice_writeBitSlice_of_disjoint (bOffQ_lt hw) (bOffQ_lt hw) ?_ mem q
-    rw [wOffQ_mul_add_bOffQ, wOffQ_mul_add_bOffQ]
-    rcases lt_or_gt_of_ne hne with hlt | hgt
-    · right
-      have hle := Nat.mul_le_mul_right (quotientBits U N + valBits V) hlt
-      rw [Nat.add_one_mul] at hle; omega
-    · left
-      have hle := Nat.mul_le_mul_right (quotientBits U N + valBits V) hgt
-      rw [Nat.add_one_mul] at hle; omega
-  · rfl
+  unfold compQuotAt
+  split_ifs
+  exacts [pairQuotAt_writePairQuot_of_ne hw mem hne, rfl]
 
 theorem compValAt_writeCompQuot {itemBase U V w N n d d' q : ℕ} (hw : 0 < w) (mem : ℕ → ℕ) :
     compValAt itemBase U V w N n (writeCompQuot itemBase U V w N mem d q) d' =
       compValAt itemBase U V w N n mem d' := by
-  unfold compValAt writeCompQuot
-  split_ifs with hd'
-  · refine readBitSlice_writeBitSlice_of_disjoint (bOffQ_lt hw) (bOffV_lt hw) ?_ mem q
-    rw [wOffQ_mul_add_bOffQ, wOffV_mul_add_bOffV]
-    rcases lt_trichotomy d d' with hlt | rfl | hgt
-    · left
-      have hle := Nat.mul_le_mul_right (quotientBits U N + valBits V) hlt
-      rw [Nat.add_one_mul] at hle; omega
-    · left; omega
-    · right
-      have hle := Nat.mul_le_mul_right (quotientBits U N + valBits V) hgt
-      rw [Nat.add_one_mul] at hle; omega
-  · rfl
+  unfold compValAt
+  split_ifs
+  exacts [pairValAt_writePairQuot hw mem, rfl]
 
 theorem compValAt_writeCompVal_self {itemBase U V w N n d v : ℕ} (mem : ℕ → ℕ)
     (hd : d < n) (hv : v < 2 ^ valBits V) :
     compValAt itemBase U V w N n (writeCompVal itemBase U V w N mem d v) d = v := by
-  unfold compValAt writeCompVal; simp only [hd, ↓reduceIte]
-  exact readBitSlice_writeBitSlice_self _ _ _ _ _ _ hv
+  unfold compValAt
+  rw [ite_eq_left hd]
+  exact pairValAt_writePairVal_self (q_bits := quotientBits U N) mem hv
 
 theorem compValAt_writeCompVal_of_ne {itemBase U V w N n d d' v : ℕ} (hw : 0 < w)
     (mem : ℕ → ℕ) (hne : d' ≠ d) :
     compValAt itemBase U V w N n (writeCompVal itemBase U V w N mem d v) d' =
       compValAt itemBase U V w N n mem d' := by
-  unfold compValAt writeCompVal
-  split_ifs with hd'
-  · refine readBitSlice_writeBitSlice_of_disjoint (bOffV_lt hw) (bOffV_lt hw) ?_ mem v
-    rw [wOffV_mul_add_bOffV, wOffV_mul_add_bOffV]
-    rcases lt_or_gt_of_ne hne with hlt | hgt
-    · right
-      have hle := Nat.mul_le_mul_right (quotientBits U N + valBits V) hlt
-      rw [Nat.add_one_mul] at hle; omega
-    · left
-      have hle := Nat.mul_le_mul_right (quotientBits U N + valBits V) hgt
-      rw [Nat.add_one_mul] at hle; omega
-  · rfl
+  unfold compValAt
+  split_ifs
+  exacts [pairValAt_writePairVal_of_ne hw mem hne, rfl]
 
 theorem compQuotAt_writeCompVal {itemBase U V w N n d d' v : ℕ} (hw : 0 < w) (mem : ℕ → ℕ) :
     compQuotAt itemBase U V w N n (writeCompVal itemBase U V w N mem d v) d' =
       compQuotAt itemBase U V w N n mem d' := by
-  unfold compQuotAt writeCompVal
-  split_ifs with hd'
-  · refine readBitSlice_writeBitSlice_of_disjoint (bOffV_lt hw) (bOffQ_lt hw) ?_ mem v
-    rw [wOffV_mul_add_bOffV, wOffQ_mul_add_bOffQ]
-    rcases lt_trichotomy d' d with hlt | rfl | hgt
-    · right
-      have hle := Nat.mul_le_mul_right (quotientBits U N + valBits V) hlt
-      rw [Nat.add_one_mul] at hle; omega
-    · right; omega
-    · left
-      have hle := Nat.mul_le_mul_right (quotientBits U N + valBits V) hgt
-      rw [Nat.add_one_mul] at hle; omega
-  · rfl
+  unfold compQuotAt
+  split_ifs
+  exacts [pairQuotAt_writePairVal hw mem, rfl]
 
 theorem writeCompQuot_outside {itemBase U V w N n d q addr : ℕ} (hw : 0 < w) (hd : d < n)
     (mem : ℕ → ℕ) (haddr : ¬(itemBase ≤ addr ∧ addr < itemBase + compactedItemWords U V w N n)) :
     writeCompQuot itemBase U V w N mem d q addr = mem addr := by
-  unfold writeCompQuot writeBitSlice
-  have hlt := wOffQ_add_one_lt_compactedItemWords (U := U) (V := V) (N := N) hw hd
-  rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
+  have hlt : wOffQ (quotientBits U N) (valBits V) w d + 1 < compactedItemWords U V w N n :=
+    wOffQ_add_one_lt_packedWords hw hd
+  exact writeBitSlice_outside (by omega) (by omega)
 
 theorem writeCompVal_outside {itemBase U V w N n d v addr : ℕ} (hw : 0 < w) (hd : d < n)
     (mem : ℕ → ℕ) (haddr : ¬(itemBase ≤ addr ∧ addr < itemBase + compactedItemWords U V w N n)) :
     writeCompVal itemBase U V w N mem d v addr = mem addr := by
-  unfold writeCompVal writeBitSlice
-  have hlt := wOffV_add_one_lt_compactedItemWords (U := U) (V := V) (N := N) hw hd
-  rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
+  have hlt : wOffV (quotientBits U N) (valBits V) w d + 1 < compactedItemWords U V w N n :=
+    wOffV_add_one_lt_packedWords hw hd
+  exact writeBitSlice_outside (by omega) (by omega)
+
+/-- Copying the compacted item words preserves the quotient and value arrays at their new base. -/
+theorem compItemViews_eq_of_copy {src dst U V w N n : ℕ} (hw : 0 < w) {srcMem dstMem : ℕ → ℕ}
+    (hcopy : ∀ j < compactedItemWords U V w N n, dstMem (dst + j) = srcMem (src + j)) :
+    compQuotAt dst U V w N n dstMem = compQuotAt src U V w N n srcMem ∧
+    compValAt dst U V w N n dstMem = compValAt src U V w N n srcMem := by
+  have hread (off bit width : ℕ) (h : off + 1 < compactedItemWords U V w N n) :
+      readBitSlice dst off bit width w dstMem = readBitSlice src off bit width w srcMem :=
+    readBitSlice_congr (hcopy off (by omega))
+      (by simpa only [Nat.add_assoc] using hcopy (off + 1) h)
+  constructor
+  · funext d
+    by_cases hd : d < n
+    · simpa only [compQuotAt, ite_eq_left hd] using
+        hread _ _ _ (wOffQ_add_one_lt_packedWords hw hd)
+    · simp [compQuotAt, hd]
+  · funext d
+    by_cases hd : d < n
+    · simpa only [compValAt, ite_eq_left hd] using
+        hread _ _ _ (wOffV_add_one_lt_packedWords hw hd)
+    · simp [compValAt, hd]
 
 theorem compQuotAt_congr {itemBase U V w N n : ℕ} (hw : 0 < w) {mem₁ mem₂ : ℕ → ℕ}
     (heq : ∀ addr, itemBase ≤ addr ∧ addr < itemBase + compactedItemWords U V w N n →
       mem₁ addr = mem₂ addr) :
-    compQuotAt itemBase U V w N n mem₁ = compQuotAt itemBase U V w N n mem₂ := by
-  funext d; unfold compQuotAt readBitSlice
-  split_ifs with hd
-  · dsimp only
-    have hlt := wOffQ_add_one_lt_compactedItemWords (U := U) (V := V) (N := N) hw hd
-    rw [heq (itemBase + wOffQ (quotientBits U N) (valBits V) w d) ⟨by omega, by omega⟩,
-      heq (itemBase + wOffQ (quotientBits U N) (valBits V) w d + 1) ⟨by omega, by omega⟩]
-  · rfl
+    compQuotAt itemBase U V w N n mem₁ = compQuotAt itemBase U V w N n mem₂ :=
+  (compItemViews_eq_of_copy hw (fun j hj => heq (itemBase + j) ⟨by omega, by omega⟩)).1
 
 theorem compValAt_congr {itemBase U V w N n : ℕ} (hw : 0 < w) {mem₁ mem₂ : ℕ → ℕ}
     (heq : ∀ addr, itemBase ≤ addr ∧ addr < itemBase + compactedItemWords U V w N n →
       mem₁ addr = mem₂ addr) :
-    compValAt itemBase U V w N n mem₁ = compValAt itemBase U V w N n mem₂ := by
-  funext d; unfold compValAt readBitSlice
-  split_ifs with hd
-  · dsimp only
-    have hlt := wOffV_add_one_lt_compactedItemWords (U := U) (V := V) (N := N) hw hd
-    rw [heq (itemBase + wOffV (quotientBits U N) (valBits V) w d) ⟨by omega, by omega⟩,
-      heq (itemBase + wOffV (quotientBits U N) (valBits V) w d + 1) ⟨by omega, by omega⟩]
-  · rfl
+    compValAt itemBase U V w N n mem₁ = compValAt itemBase U V w N n mem₂ :=
+  (compItemViews_eq_of_copy hw (fun j hj => heq (itemBase + j) ⟨by omega, by omega⟩)).2
 
 theorem compQuotAt_of_lt {itemBase U V w N n₁ n₂ d : ℕ} (mem : ℕ → ℕ)
     (hd₁ : d < n₁) (hd₂ : d < n₂) :
@@ -383,7 +414,7 @@ theorem compValAt_of_lt {itemBase U V w N n₁ n₂ d : ℕ} (mem : ℕ → ℕ)
 
 /-! ## Section 2: Persistent Root Header, Compacted Epoch Layout, and `1 · OPT` Space Bounds -/
 
-/-- The 8-word persistent root header `[U, V, w, keyBits U, valBits V, N, n, n_init]`. -/
+/-- The 8-word persistent root header `[U - 1, V - 1, w, keyBits U, valBits V, N, n, n_init]`. -/
 @[expose] def rootHdrWords : ℕ := 8
 /-- Word offset `8` of the 19-word `RuntimeReducedKWise.HashParams` vector. -/
 @[expose] def offHashParams : ℕ := 8
@@ -392,7 +423,7 @@ theorem compValAt_of_lt {itemBase U V w N n₁ n₂ d : ℕ} (mem : ℕ → ℕ)
 /-- Word offset `63` of the 162-word limb scratch slice (`63 + 162 = 225`). -/
 @[expose] def offScratch : ℕ := 63
 /-- Word offset `225` where the active epoch's `ReducedKWise` hash table and seed begin. -/
-@[expose] def epochHdrWords : ℕ := 225
+@[expose, wram_arith] def epochHdrWords : ℕ := 225
 
 /-- Persistent 8-word root header invariant at `metaBase`. -/
 structure RootHeaderValid (U V w N n n_init metaBase : ℕ) (mem : ℕ → ℕ) : Prop where
@@ -412,16 +443,37 @@ structure RootHeaderValid (U V w N n n_init metaBase : ℕ) (mem : ℕ → ℕ) 
 @[expose] def EpochValid (U n N : ℕ) : Prop :=
   (n = 0 ∧ N = 0) ∨ (1 ≤ n ∧ n ≤ N ∧ N ≤ 4 * n ∧ N ≤ U)
 
+/-- A valid epoch bounds its size by its capacity, and its capacity by four times the size
+and by the universe size. These inequalities force zero capacity for an empty epoch. -/
+theorem epochValid_iff_capacity_bounds {U n N : ℕ} :
+    EpochValid U n N ↔ n ≤ N ∧ N ≤ 4 * n ∧ N ≤ U := by
+  constructor
+  · rintro (⟨rfl, rfl⟩ | ⟨_, hnN, hN4, hNU⟩)
+    · exact ⟨le_rfl, Nat.zero_le _, Nat.zero_le _⟩
+    · exact ⟨hnN, hN4, hNU⟩
+  · rintro ⟨hnN, hN4, hNU⟩
+    rcases Nat.eq_zero_or_pos n with rfl | hn
+    · exact Or.inl ⟨rfl, Nat.eq_zero_of_le_zero hN4⟩
+    · exact Or.inr ⟨hn, hnN, hN4, hNU⟩
+
 /-- Target epoch capacity `min (2 * n) U` (`0` when `n = 0`). -/
 @[expose] def targetCap (U n : ℕ) : ℕ :=
   if n = 0 then 0 else min (2 * n) U
 
+/-- The minimum formula for the target epoch capacity also holds at zero. -/
+theorem targetCap_eq_min (U n : ℕ) : targetCap U n = min (2 * n) U := by
+  by_cases hn : n = 0 <;> simp [targetCap, hn]
+
+/-- The target capacity of a nonempty epoch fits the universe and is at most twice its size. -/
+theorem targetCap_bounds_of_pos {U n : ℕ} (hn : 1 ≤ n) (hnU : n ≤ U) :
+    1 ≤ targetCap U n ∧ n ≤ targetCap U n ∧ targetCap U n ≤ 2 * n ∧ targetCap U n ≤ U := by
+  rw [targetCap_eq_min]
+  have hcap : n ≤ min (2 * n) U := le_min (by lia) hnU
+  exact ⟨hn.trans hcap, hcap, min_le_left _ _, min_le_right _ _⟩
+
 theorem epochValid_targetCap {U n : ℕ} (hnU : n ≤ U) : EpochValid U n (targetCap U n) := by
-  unfold EpochValid targetCap
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · exact Or.inl ⟨rfl, rfl⟩
-  · rw [ite_eq_right (by omega)]
-    exact Or.inr ⟨hn, le_min (by omega) hnU, (min_le_left _ _).trans (by omega), min_le_right _ _⟩
+  rw [epochValid_iff_capacity_bounds, targetCap_eq_min]
+  exact ⟨le_min (by lia) hnU, (min_le_left _ _).trans (by lia), min_le_right _ _⟩
 
 /-- Effective quotient bit-width `max (quotientBits U N) 1` (`= Succinct.qBits U N`). -/
 abbrev epochQBits (U N : ℕ) : ℕ := max (quotientBits U N) 1
@@ -434,28 +486,40 @@ abbrev epochHashSpace (U w N : ℕ) : ℕ :=
   ReducedKWise.space w (epochQBits U N) (epochHashB N) (totalMicroBits N) 3
 
 /-- Word offset of `LocalMeta` relative to `metaBase` in a compacted epoch of capacity `N`. -/
-@[expose] def offCompLM (U w N : ℕ) : ℕ :=
+@[expose, wram_arith] def offCompLM (U w N : ℕ) : ℕ :=
   epochHdrWords + epochHashSpace U w N
 
 /-- Word offset of the `c`-th `LocalMeta` sub-array (`c < 9`) relative to `metaBase`. -/
-@[expose] def offCompLMSub (U w N c : ℕ) : ℕ :=
+@[expose, wram_arith] def offCompLMSub (U w N c : ℕ) : ℕ :=
   offCompLM U w N + c * lmSubWords N w
 
 /-- Word offset of `GlobalMeta` relative to `metaBase` in a compacted epoch of capacity `N`. -/
-@[expose] def offCompGM (U w N : ℕ) : ℕ :=
+@[expose, wram_arith] def offCompGM (U w N : ℕ) : ℕ :=
   offCompLM U w N + 9 * lmSubWords N w
 
 /-- Word offset of `TailToDense` relative to `metaBase`. -/
-@[expose] def offTailToDense (U w N : ℕ) : ℕ :=
+@[expose, wram_arith] def offTailToDense (U w N : ℕ) : ℕ :=
   offCompGM U w N + packedWords (globalMetaLen N) (globalPtrBits N) w
 
 /-- Word offset of `DenseToTail` relative to `metaBase`. -/
-@[expose] def offDenseToTail (U w N : ℕ) : ℕ :=
+@[expose, wram_arith] def offDenseToTail (U w N : ℕ) : ℕ :=
   offTailToDense U w N + packedWords (maxTailItems N) (globalPtrBits N) w
 
 /-- Word offset of the dense `[0, n)` active `(quotient, value)` stream relative to `metaBase`. -/
-@[expose] def offCompItems (U w N : ℕ) : ℕ :=
+@[expose, wram_arith] def offCompItems (U w N : ℕ) : ℕ :=
   offDenseToTail U w N + packedWords (maxTailItems N) (globalPtrBits N) w
+
+/-- All local and global metadata precede the compacted item stream. -/
+theorem offCompLM_le_offCompItems (U w N : ℕ) : offCompLM U w N ≤ offCompItems U w N :=
+  calc
+    offCompLM U w N ≤ offCompGM U w N := Nat.le_add_right _ _
+    _ ≤ offTailToDense U w N := Nat.le_add_right _ _
+    _ ≤ offDenseToTail U w N := Nat.le_add_right _ _
+    _ ≤ offCompItems U w N := Nat.le_add_right _ _
+
+/-- The compacted item stream starts after the fixed epoch header and scratch region. -/
+theorem le_offCompItems_225 (U w N : ℕ) : 225 ≤ offCompItems U w N :=
+  (Nat.le_add_right 225 _).trans (offCompLM_le_offCompItems U w N)
 
 /-- Total resting word footprint of a compacted epoch `(N, n)`:
 `8` words when `n = 0` (`rootHdrWords`), and `offCompItems U w N + compactedItemWords U V w N n`
@@ -471,12 +535,10 @@ theorem eight_le_compactedEpochWords (U V w N n : ℕ) :
 
 theorem compactedEpochWords_mono {U V w N n₁ n₂ : ℕ} (h : n₁ ≤ n₂) :
     compactedEpochWords U V w N n₁ ≤ compactedEpochWords U V w N n₂ := by
-  unfold compactedEpochWords rootHdrWords
-  split_ifs with h1 h2
-  · exact le_rfl
-  · unfold offCompItems offDenseToTail offTailToDense offCompGM offCompLM epochHdrWords; omega
-  · omega
-  · exact Nat.add_le_add_left (compactedItemWords_mono h) _
+  rcases eq_or_ne n₁ 0 with rfl | hn₁
+  · exact eight_le_compactedEpochWords U V w N n₂
+  · simp only [compactedEpochWords, hn₁, ((Nat.pos_of_ne_zero hn₁).trans_le h).ne', ↓reduceIte]
+    exact Nat.add_le_add_left (compactedItemWords_mono h) _
 
 theorem quotientBits_le_add_six_of_le_four_mul {n N : ℕ} (U : ℕ)
     (hnN : n ≤ N) (hN4 : N ≤ 4 * n) :
@@ -484,23 +546,14 @@ theorem quotientBits_le_add_six_of_le_four_mul {n N : ℕ} (U : ℕ)
   have hlog : Nat.log 2 n ≤ Nat.log 2 N := Nat.log_mono_right hnN
   have hll : Dynamic.logLogFactor N ≤ Dynamic.logLogFactor n + 2 :=
     (Dynamic.logLogFactor_mono hN4).trans (Dynamic.logLogFactor_four_mul_le_add_two n)
-  unfold quotientBits bucketBits
-  omega
+  stride_omega
 
 theorem succinctWords_mul_w_le_bits (C C₀ U V w n : ℕ) :
     w * Dynamic.succinctWords C C₀ U V w n ≤
       Dynamic.optBits U V n + C * n * Dynamic.logLogFactor n + (C₀ + 1) * w := by
   unfold Dynamic.succinctWords
-  rcases Nat.eq_zero_or_pos w with rfl | hw
-  · simp
-  · set B := Dynamic.optBits U V n + C * n * Dynamic.logLogFactor n
-    have hmul : w * ((B + w - 1) / w) ≤ B + w - 1 := Nat.mul_div_le (B + w - 1) w
-    calc w * ((B + w - 1) / w + C₀)
-        = w * ((B + w - 1) / w) + C₀ * w := by ring
-      _ ≤ (B + w - 1) + C₀ * w := Nat.add_le_add_right hmul _
-      _ ≤ B + (C₀ + 1) * w := by
-        have : (C₀ + 1) * w = C₀ * w + w := by ring
-        omega
+  rw [Nat.mul_add]
+  stride_omega [Nat.mul_comm w C₀]
 
 /-! ## Section 3: Pure Metadata Extractors and Runtime `CompParams` -/
 
@@ -689,6 +742,13 @@ abbrev cpHashSpace (cp : CompParams) : ℕ := cp ⟨35, by decide⟩
     cpOffItems (mkCompParams U V w N) = offCompItems U w N := rfl
 @[simp] theorem cpHashSpace_mk (U V w N : ℕ) :
     cpHashSpace (mkCompParams U V w N) = epochHashSpace U w N := rfl
+
+attribute [succinct_param_simps]
+  cpOffLMSub_mk cpW_mk cpN_mk cpNSubOne_mk cpQuotBits_mk cpValBits_mk cpLmBits_mk cpOffGM_mk
+  cpGmBits_mk cpOffTD_mk cpOffDT_mk cpMaxTail_mk cpBucketBits_mk cpBucketMask_mk cpSlabSize_mk
+  cpSlabSizeSubOne_mk cpTwoSlabSize_mk cpDirSlabs_mk cpDirSlabsSubOne_mk cpTailCap_mk
+  cpGmSlabDirBase_mk cpGmTailPtrBase_mk cpGmTailOwnerBase_mk cpGmSlabMetaBase_mk cpNumMicro_mk
+  cpMinCap_mk cpOffItems_mk cpHashSpace_mk
 
 /-- Stored runtime parameter blocks in `[metaBase + 8, metaBase + 63)` for active epoch `N`. -/
 structure EpochParamsStored (U V w N metaBase : ℕ) (mem : ℕ → ℕ) : Prop where

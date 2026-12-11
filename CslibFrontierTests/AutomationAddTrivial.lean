@@ -20,7 +20,7 @@ set_option maxHeartbeats 200000 in
 example {C : Type} (enc : C ↪ List Bool) (truth : C) :
     ComputableInPolyTime (fun p : Graph C × List (ℕ × ℕ) =>
       p.1.addTrivial truth p.2)
-      (encPair (Graph.encoding enc) (encList (encPair encUnary encUnary)))
+      (encProd (Graph.encoding enc) (encList (encProd encUnary encUnary)))
       (Graph.encoding enc) := by
   unfold Graph.addTrivial
   polytime
@@ -30,7 +30,7 @@ set_option maxHeartbeats 200000 in
 example {C Input : Type} (enc : C ↪ List Bool) (input : Input ↪ List Bool) (truth : C)
     {graph : Input → Graph C} {extra : Input → List (ℕ × ℕ)}
     (hgraph : ComputableInPolyTime graph input (Graph.encoding enc))
-    (hextra : ComputableInPolyTime extra input (encList (encPair encUnary encUnary))) :
+    (hextra : ComputableInPolyTime extra input (encList (encProd encUnary encUnary))) :
     ComputableInPolyTime (fun a => (graph a).addTrivial truth (extra a))
       input (Graph.encoding enc) := by
   unfold Graph.addTrivial
@@ -41,7 +41,7 @@ set_option maxHeartbeats 200000 in
 example {C Input : Type} (enc : C ↪ List Bool) (input : Input ↪ List Bool) (_truth : C)
     {graph : Input → Graph C} {extra : Input → List (ℕ × ℕ)}
     (_hgraph : ComputableInPolyTime graph input (Graph.encoding enc))
-    (_hextra : ComputableInPolyTime extra input (encList (encPair encUnary encUnary))) : True := by
+    (_hextra : ComputableInPolyTime extra input (encList (encProd encUnary encUnary))) : True := by
   fail_if_success
     clear _hgraph
     have : ComputableInPolyTime (fun a => (graph a).addTrivial _truth (extra a))

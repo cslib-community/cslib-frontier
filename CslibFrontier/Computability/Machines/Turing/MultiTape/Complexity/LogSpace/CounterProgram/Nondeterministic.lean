@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.Compiler
+import CslibFrontier.Tactic.Space
 import Mathlib.Data.List.GetD
 
 /-!
@@ -69,7 +70,7 @@ namespace CounterProgram
 variable (P : CounterProgram) (w : List Bool)
 
 /-- Overwrite register `0` by the choice bit, `1` for `true` and `0` for `false`. -/
-def withChoice (s : Config) (choice : Bool) : Config := (s.1, s.2.set 0 choice.toNat)
+def withChoice (s : Config) (choice : Bool) : Config := ⟨s.label, s.regs.set 0 choice.toNat⟩
 
 /-- A counter program as a nondeterministic query machine: a step is a deterministic step, after
 which register `0` receives the choice. A halted branch accepts when its final word is
@@ -77,7 +78,7 @@ which register `0` receives the choice. A halted branch accepts when its final w
 def toNondeterministicQueryMachine : NondeterministicQueryMachine Config where
   init := P.init
   query := P.query
-  next p := withChoice (P.exec p.1 p.2.1) p.2.2
+  next := fun (s, symbol, choice) => withChoice (P.exec s symbol) choice
   halted := P.halted
   accept s := decide (P.finish s = [true])
 
@@ -91,11 +92,11 @@ theorem step_toNondeterministicQueryMachine (s : Config) (choice : Bool) :
       NondeterministicQueryMachine.read, step_eq, h]
 
 @[simp]
-theorem withChoice_fst (s : Config) (choice : Bool) : (withChoice s choice).1 = s.1 := rfl
+theorem withChoice_label (s : Config) (choice : Bool) : (withChoice s choice).label = s.label := rfl
 
 @[simp]
-theorem withChoice_snd (s : Config) (choice : Bool) :
-    (withChoice s choice).2 = s.2.set 0 choice.toNat := rfl
+theorem withChoice_regs (s : Config) (choice : Bool) :
+    (withChoice s choice).regs = s.regs.set 0 choice.toNat := rfl
 
 /-! ### Every branch -/
 
@@ -185,17 +186,17 @@ theorem head (hs : P.halted s = false) (choice : Bool)
     Branches (P := P) (w := w) s s' :=
   (single hs choice).trans h
 
-/-- Reachability along a unary-counting loop: if reading at `(l, regs j)` for `j ≤ bound` reaches
-`(readLabel lInc lExit lEnd (some (decide (j < bound))), regs j)` and each increment `j < bound`
-from `(lInc, regs j)` returns to `(l, regs (j + 1))`, then `(l, regs 0)` branches to
-`(lExit, regs bound)`. -/
+/-- Reachability along a unary-counting loop: if reading at `⟨l, regs j⟩` for `j ≤ bound` reaches
+`⟨readLabel lInc lExit lEnd (some (decide (j < bound))), regs j⟩` and each increment `j < bound`
+from `⟨lInc, regs j⟩` returns to `⟨l, regs (j + 1)⟩`, then `⟨l, regs 0⟩` branches to
+`⟨lExit, regs bound⟩`. -/
 theorem count {l lInc lExit lEnd bound : ℕ} (regs : ℕ → List ℕ)
-    (hread : ∀ j ≤ bound, Branches (P := P) (w := w) (l, regs j)
-      (readLabel lInc lExit lEnd (some (decide (j < bound))), regs j))
-    (hinc : ∀ j < bound, Branches (P := P) (w := w) (lInc, regs j) (l, regs (j + 1))) :
-    Branches (P := P) (w := w) (l, regs 0) (lExit, regs bound) :=
+    (hread : ∀ j ≤ bound, Branches (P := P) (w := w) ⟨l, regs j⟩
+      ⟨readLabel lInc lExit lEnd (some (decide (j < bound))), regs j⟩)
+    (hinc : ∀ j < bound, Branches (P := P) (w := w) ⟨lInc, regs j⟩ ⟨l, regs (j + 1)⟩) :
+    Branches (P := P) (w := w) ⟨l, regs 0⟩ ⟨lExit, regs bound⟩ :=
   Nat.decreasingInduction
-    (motive := fun j _ => Branches (P := P) (w := w) (l, regs j) (lExit, regs bound))
+    (motive := fun j _ => Branches (P := P) (w := w) ⟨l, regs j⟩ ⟨lExit, regs bound⟩)
     (fun j hj ih =>
       (Branches.trans (by simpa only [hj, decide_true, readLabel] using hread j hj.le)
         (hinc j hj)).trans ih)
@@ -206,7 +207,7 @@ end Branches
 
 /-- **A branch to the accepting halt accepts.** -/
 theorem accepts_of_branches {s : Config} (h : Branches (P := P) (w := w) P.init s)
-    (hs : P.instr s.1 = .accept) : P.toNondeterministicQueryMachine.Accepts w := by
+    (hs : P.instr s.label = .accept) : P.toNondeterministicQueryMachine.Accepts w := by
   obtain ⟨choices, hrun⟩ := h
   refine ⟨choices, ?_, ?_⟩
   · change P.halted (P.toNondeterministicQueryMachine.replay w choices P.init) = true
@@ -223,14 +224,14 @@ theorem instr_of_accepts {choices : List Bool}
       choices) = true)
     (hacc : P.toNondeterministicQueryMachine.accept (P.toNondeterministicQueryMachine.run w
       choices) = true) :
-    P.instr (P.toNondeterministicQueryMachine.run w choices).1 = .accept := by
+    P.instr (P.toNondeterministicQueryMachine.run w choices).label = .accept := by
   change P.halted _ = true at hhalt
   change decide (P.finish _ = [true]) = true at hacc
   rw [decide_eq_true_eq] at hacc
   unfold halted at hhalt
   unfold finish at hacc
   revert hhalt hacc
-  cases P.instr (P.toNondeterministicQueryMachine.run w choices).1 <;>
+  cases P.instr (P.toNondeterministicQueryMachine.run w choices).label <;>
     simp [Instr.halts, Instr.finish]
 
 /-! ### Logarithmic space -/
@@ -242,66 +243,44 @@ open MultiTapeTM ComputableInSpace Simulation
 /-- Overwriting register `0` by a choice is computed in linear space. -/
 private theorem withChoice_inSpace :
     ComputableInSpace (fun q : Config × Bool => withChoice q.1 q.2)
-      (encPair encConfig encBool) encConfig fun q => (encPair encConfig encBool q).length := by
-  have hs : ComputableInSpace (fun q : Config × Bool => q.1) (encPair encConfig encBool)
-      encConfig fun q => (encPair encConfig encBool q).length := fst _ _
-  have hregs : ComputableInSpace (fun q : Config × Bool => q.1.2)
-      (encPair encConfig encBool) (encList encNat)
-      fun q => (encPair encConfig encBool q).length :=
-    budget_comp_lin (snd _ _) (.refl _) hs
-  have hv := budget_prod hregs (budget_prod (budget_const (encB := encNat) 0 (.refl _))
-    (budget_finite (encC := encNat) Bool.toNat (snd encConfig encBool)))
-  exact budget_prod (budget_comp_lin (fst _ _) (.refl _) hs)
-    (budget_comp ComputableInSpace.set hv
-      (.const_mul 128 (.add hv.length_le (.const 1 _))))
+      (encProd encConfig encBool) encConfig fun q => (encProd encConfig encBool q).length := by
+  space [withChoice]
 
 /-- The transition of the nondeterministic query machine is computed in linear space. -/
 private theorem next_inSpace :
     ComputableInSpace (fun p : Config × Option Bool × Bool => withChoice (P.exec p.1 p.2.1)
-      p.2.2) (encPair encConfig (encPair (encOption encBool) encBool)) encConfig
-      fun p => (encPair encConfig (encPair (encOption encBool) encBool) p).length := by
-  have hrest : ComputableInSpace (fun p : Config × Option Bool × Bool => p.2)
-      (encPair encConfig (encPair (encOption encBool) encBool))
-      (encPair (encOption encBool) encBool)
-      fun p => (encPair encConfig (encPair (encOption encBool) encBool) p).length := snd _ _
-  have hread : ComputableInSpace (fun p : Config × Option Bool × Bool => (p.1, p.2.1))
-      (encPair encConfig (encPair (encOption encBool) encBool)) encConfigRead
-      fun p => (encPair encConfig (encPair (encOption encBool) encBool) p).length :=
-    budget_prod (fst _ _) (budget_comp_lin (fst _ _) (.refl _) hrest)
-  have hexec := budget_comp_linear (g := fun x : Config × Option Bool => P.exec x.1 x.2)
-    (exec_inSpace (P := P)) hread
-  have hchoice := budget_comp_lin (g := fun q : Option Bool × Bool => q.2) (snd _ _) (.refl _)
-    hrest
-  have h := budget_comp_linear (g := fun q : Config × Bool => withChoice q.1 q.2)
-    withChoice_inSpace (budget_prod hexec hchoice)
-  exact h.of_enc_eq fun _ => rfl
+      p.2.2) (encProd encConfig (encProd (encSilentOption encBool) encBool)) encConfig
+      fun p => (encProd encConfig (encProd (encSilentOption encBool) encBool) p).length := by
+  have := exec_inSpace (P := P)
+  have := withChoice_inSpace
+  space
 
 /-- The acceptance test of the nondeterministic query machine is computed in linear space. -/
 private theorem accept_inSpace :
     ComputableInSpace P.toNondeterministicQueryMachine.accept encConfig encBool
       fun s => (encConfig s).length :=
   dispatch P.code (.halt []) (fun i _ => decide (i.finish = [true]))
-    (fun _ => budget_const _ (.refl _)) (fst _ _)
+    (fun _ => budget_const _) (encConfig_label_budget (budget_id (.refl _)))
 
 /-- The labels of every branch are bounded by the largest label of the program, and the number of
 registers is fixed. -/
-private theorem replay_fst_le_and_length (choices : List Bool) {s : Config}
-    (hs : s.1 ≤ P.maxLabel ∧ s.2.length = P.registers) :
-    (P.toNondeterministicQueryMachine.replay w choices s).1 ≤ P.maxLabel ∧
-      (P.toNondeterministicQueryMachine.replay w choices s).2.length = P.registers := by
-  refine forall_replay_of_inv (fun s : Config => s.1 ≤ P.maxLabel ∧ s.2.length = P.registers)
+private theorem replay_label_le_and_length (choices : List Bool) {s : Config}
+    (hs : s.label ≤ P.maxLabel ∧ s.regs.length = P.registers) :
+    (P.toNondeterministicQueryMachine.replay w choices s).label ≤ P.maxLabel ∧
+      (P.toNondeterministicQueryMachine.replay w choices s).regs.length = P.registers := by
+  refine forall_replay_of_inv (fun s : Config => s.label ≤ P.maxLabel ∧ s.regs.length = P.registers)
     (fun s hs hh choice => ⟨?_, ?_⟩) choices hs
-  · have hh' : (P.instr s.1).halts = false := hh
-    rw [withChoice_fst, step_eq, hh]
+  · have hh' : (P.instr s.label).halts = false := hh
+    rw [withChoice_label, step_eq, hh]
     simp only [Bool.false_eq_true, ↓reduceIte, exec]
-    refine (Instr.exec_fst_le hh' _ _).trans ?_
-    rcases lt_or_ge s.1 P.code.length with hlt | hge
+    refine (Instr.exec_label_le hh' _ _).trans ?_
+    rcases lt_or_ge s.label P.code.length with hlt | hge
     · rw [instr, List.getD_eq_getElem _ _ hlt]
       exact le_listMax (List.getElem_mem hlt)
     · rw [instr, List.getD_eq_default _ _ hge] at hh'
       simp [Instr.halts] at hh'
-  · rw [withChoice_snd, List.length_set, step_eq, hh]
-    simp only [Bool.false_eq_true, ↓reduceIte, exec, Instr.exec_snd_length, hs.2]
+  · rw [withChoice_regs, List.length_set, step_eq, hh]
+    simp only [Bool.false_eq_true, ↓reduceIte, exec, Instr.exec_regs_length, hs.2]
 
 /-- **Nondeterministic counter programs decide in logarithmic space.** Let a counter program, run
 nondeterministically, halt on every branch on every encoded input `enc a` within `time a` steps,
@@ -312,24 +291,24 @@ branch. -/
 theorem exists_decidesInLogSpace (P : CounterProgram) {α : Type} {enc : α ↪ List Bool}
     {A : Set α} (time : α → ℕ) (d : ℕ)
     (hhalt : ∀ a, P.toNondeterministicQueryMachine.HaltsWithin (enc a) (time a))
-    (hbound : ∀ a choices, ∀ r ∈ (P.toNondeterministicQueryMachine.run (enc a) choices).2,
+    (hbound : ∀ a choices, ∀ r ∈ (P.toNondeterministicQueryMachine.run (enc a) choices).regs,
       r ≤ ((enc a).length + 1) ^ d)
     (hA : ∀ a, a ∈ A ↔ P.toNondeterministicQueryMachine.Accepts (enc a)) :
     ∃ (k : ℕ) (State : Type) (_ : Finite State) (ntm : MultiTapeNTM k Bool State) (c : ℕ),
       ntm.DecidesInSpace enc A fun a => c * (Nat.log2 (enc a).length + 1) := by
   have hnext : ComputableInSpace P.toNondeterministicQueryMachine.next
-      (encPair encConfig (encPair (encOption encBool) encBool)) encConfig
-      fun p => (encPair encConfig (encPair (encOption encBool) encBool) p).length :=
+      (encProd encConfig (encProd (encSilentOption encBool) encBool)) encConfig
+      fun p => (encProd encConfig (encProd (encSilentOption encBool) encBool) p).length :=
     next_inSpace (P := P)
   refine P.toNondeterministicQueryMachine.exists_decidesInSpace (encS := encConfig)
     (query_inSpace (P := P)) hnext (halted_inSpace (P := P))
     (accept_inSpace (P := P)) (fun _ => P.toNondeterministicQueryMachine.init) time hhalt hA
     (fun a => Nat.log2 (enc a).length + 1) (fun _ => le_rfl)
-    ((ComputableInSpace.constZero _).mono_le fun _ => Nat.zero_le _)
+    (ComputableInSpace.budget_const _)
     ⟨2 * (encNat P.maxLabel).length + 1 + P.registers * (2 * d + 3), fun a choices => ?_⟩
-  have hinit : P.init.1 ≤ P.maxLabel ∧ P.init.2.length = P.registers :=
+  have hinit : P.init.label ≤ P.maxLabel ∧ P.init.regs.length = P.registers :=
     ⟨Nat.zero_le _, List.length_replicate⟩
-  have h := replay_fst_le_and_length (P := P) (w := enc a) choices hinit
+  have h := replay_label_le_and_length (P := P) (w := enc a) choices hinit
   exact length_encConfig_le P h.1 h.2 (hbound a choices)
 
 end LogSpace

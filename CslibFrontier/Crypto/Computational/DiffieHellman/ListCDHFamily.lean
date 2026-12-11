@@ -10,15 +10,14 @@ module
 public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Computational.DiffieHellman.ListCDH
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.UniformNat.ModIndex
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.DensityBounds
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # The list form of the Computational Diffie–Hellman problem over a group family
@@ -120,35 +119,18 @@ theorem isPPT_listCDHToCDHAdversary {width Q : ℕ → ℕ}
     (hQ : ComputableInPolyTime Q encUnary encUnary)
     {adversary : F.ListCDHAdversary} (hA : adversary.IsPPT) :
     (F.listCDHToCDHAdversary width Q adversary).IsPPT := by
-  -- the position, drawn from the CDH input and the adversary's words
-  let E := encPair F.encCDHInput (encList encBits)
-  have hx : ComputableInPolyTime (fun p : F.CDHInput × List (List Bool) => p.1) E
-      F.encCDHInput := by
-    fun_prop
-  have hn := F.encCDHInput_secParam_polyTime hx
-  have hsample : IsPPTOn E encUnary (fun p : F.CDHInput × List (List Bool) =>
-      ProbComp.sampleModIndex (width p.1.secParam) (Q p.1.secParam)) :=
-    isPPTOn_sampleModIndex (hwidth.comp hn) (hQ.comp hn)
-  -- the output, read from the words at the position with the generator's word as fallback
-  let E' := encPair E encUnary
-  have hx' : ComputableInPolyTime
-      (fun p : (F.CDHInput × List (List Bool)) × ℕ => p.1.1) E' F.encCDHInput := by fun_prop
-  have hd' := F.encCDHInput_groupParameters_polyTime hx'
-  have hwords : ComputableInPolyTime
-      (fun p : (F.CDHInput × List (List Bool)) × ℕ => p.1.2) E' (encList encBits) := by fun_prop
-  have hi : ComputableInPolyTime
-      (fun p : (F.CDHInput × List (List Bool)) × ℕ => p.2) E' encUnary := by fun_prop
-  have hout : ComputableInPolyTime
-      (fun p : (F.CDHInput × List (List Bool)) × ℕ => (p.1.2[p.2]?).getD
-        (F.encode p.1.1.groupParameters (F.generator p.1.1.groupParameters))) E' encBits :=
-    ComputableInPolyTime.optionGetDWithInput (ComputableInPolyTime.getElem? hwords hi)
-      (computableInPolyTime_encode_generator hd')
+  dsimp only [ListCDHAdversary.IsPPT] at hA
+  have _ : IsPPTOn (encProd encUnary encUnary) encUnary
+      (fun p : ℕ × ℕ => ProbComp.sampleModIndex p.1 p.2) :=
+    isPPTOn_sampleModIndex (.fst _ _) (.snd _ _)
+  have _ : ComputableInPolyTime (fun d : F.Desc => F.encode d (F.generator d)) F.encDesc encBits :=
+    computableInPolyTime_encode_generator .id'
   have hprog : IsPPTOn F.encCDHInput encBits (fun x : F.CDHInput => do
       let words ← List.map (F.encode x.groupParameters) <$>
         adversary x.secParam x.groupParameters x.leftPublic x.rightPublic
       (fun i => (words[i]?).getD (F.encode x.groupParameters (F.generator x.groupParameters))) <$>
-        ProbComp.sampleModIndex (width x.secParam) (Q x.secParam)) :=
-    hA.bind_with (hsample.map_with hout)
+        ProbComp.sampleModIndex (width x.secParam) (Q x.secParam)) := by
+    realize_ppt
   refine hprog.congr fun x => ?_
   simp only [listCDHToCDHAdversary, listCDHToCDH, ProbComp.eval_bind, ProbComp.eval_map,
     ProbComp.eval_pure, PMF.map_bind, PMF.bind_map, PMF.pure_map, Function.comp_def,
@@ -172,11 +154,7 @@ theorem succProbability_listCDHGame_le (setup : ℕ → PMF F.Desc) (width Q : �
         (Q n : ℝ≥0∞) / 2 ^ width n :=
     PMF.bind_apply_le_mul_bind_apply_add _ fun d =>
       eval_listCDHExperiment_le_mul_add (F.order d) (F.generator d) (width n) (Q n) (adversary n d)
-  simp only [Game.succProbability]
-  rw [← ENNReal.coe_le_coe]
-  push_cast [ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
-    ENNReal.coe_div (pow_ne_zero _ two_ne_zero)]
-  exact hle
+  ennreal_to_nnreal [Game.succProbability] using hle
 
 /-- **More entries that count cannot hurt the adversary**: if `Q n ≤ Q' n`, the list form of CDH
 with bound `Q'` is won at `n` with probability at least that with bound `Q`, since the first `Q n`
