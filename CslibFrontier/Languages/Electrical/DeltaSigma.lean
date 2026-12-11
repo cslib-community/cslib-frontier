@@ -1381,6 +1381,56 @@ private theorem log_of_succ_eq_two_pow {c r : ℕ} (hc : 1 ≤ c) (hr : r + 1 = 
   rw [Nat.add_sub_cancel]
   exact Nat.log_eq_of_pow_le_of_lt_pow (by omega) (by rw [pow_succ]; omega)
 
+/-- The failing stage: for `t = 2^a w` with `w` odd, `n + 1 ≤ a` and `r + 1 = 2^(a + 1 − n)`, a
+stage sum `Σ_{j ≤ r} g j · C(t + j, j + 1) + E` with `g r` odd and `2^n ∣ E` is not divisible by
+`2^n`: the terms below `r` are, and `C(t + r, r + 1)` is `2^(n − 1)` times an odd number. -/
+private theorem not_dvd_stage_sum {n a w r : ℕ} (hn : 1 ≤ n) (hw : Odd w) (ha : n + 1 ≤ a)
+    (hrc : r + 1 = 2 ^ (a + 1 - n)) (g : ℕ → ℕ) (hg : Odd (g r)) {E : ℕ} (hE : 2 ^ n ∣ E) :
+    ¬ 2 ^ n ∣ ∑ j ∈ Finset.range (r + 1), g j * (2 ^ a * w + j).choose (j + 1) + E := by
+  intro hd
+  obtain ⟨v, hv, hB⟩ := choose_eq_two_pow_mul_odd (a := a) (w := w) hrc (by omega) hw
+  rw [show a - (a + 1 - n) = n - 1 by omega] at hB
+  have hr1 : 1 ≤ r := by
+    have : 2 ≤ 2 ^ (a + 1 - n) := Nat.le_self_pow (by omega) 2
+    omega
+  have hlow : 2 ^ n ∣ ∑ j ∈ Finset.range r, g j * (2 ^ a * w + j).choose (j + 1) :=
+    Finset.dvd_sum fun j hj => Dvd.dvd.mul_left (two_pow_dvd_choose_of_lt hn hr1
+      (by rw [log_of_succ_eq_two_pow (by omega) hrc, show n + (a + 1 - n - 1) = a by omega]
+          exact Dvd.intro w rfl) (Finset.mem_range.1 hj)) _
+  rw [Finset.sum_range_succ, hB, add_assoc] at hd
+  have hd' := (Nat.dvd_add_left hE).1 ((Nat.dvd_add_right hlow).1 hd)
+  rw [show g r * (2 ^ (n - 1) * v) = 2 ^ (n - 1) * (g r * v) by ring] at hd'
+  have hd'' : 2 ^ (n - 1) * 2 ∣ 2 ^ (n - 1) * (g r * v) := by
+    rwa [← pow_succ, Nat.sub_add_cancel hn]
+  rw [Nat.mul_dvd_mul_iff_left (by positivity)] at hd''
+  exact (Nat.not_even_iff_odd.2 (hg.mul hv)) (even_iff_two_dvd.2 hd'')
+
+/-- With an even input, every stage condition holds at the multiples of
+`2^(n + ⌊log₂ (k − 1)⌋)`: every binomial is divisible except, when `k` is a power of 2, the top one
+of the last stage, `C(t + k − 1, k)`, which is divisible by `2^(n − 1)` and multiplied by `F`. -/
+private theorem dvd_stage_sum_of_even {n F k t : ℕ} (hn : 1 ≤ n) (hF : Even F)
+    (g : ℕ → ℕ → ℕ) (hg : ∀ i ≤ k, g i i = F) (h : 2 ^ (n + Nat.log 2 k) ∣ t) {i : ℕ}
+    (hi : i < k + 1) : 2 ^ n ∣ ∑ j ∈ Finset.range (1 + i), g i j * (t + j).choose (j + 1) := by
+  set e := Nat.log 2 k
+  have hlt : k < 2 ^ (e + 1) := Nat.lt_pow_succ_log_self (by norm_num) _
+  obtain ⟨r, hr1⟩ : ∃ r, r + 1 = 2 ^ (e + 1) :=
+    ⟨2 ^ (e + 1) - 1, Nat.sub_add_cancel Nat.one_le_two_pow⟩
+  have hr0 : 1 ≤ r := by
+    have : 2 ≤ 2 ^ (e + 1) := Nat.le_self_pow (by omega) 2
+    omega
+  refine Finset.dvd_sum fun j hj => ?_
+  rw [Finset.mem_range] at hj
+  by_cases hjr : j < r
+  · refine Dvd.dvd.mul_left (two_pow_dvd_choose_of_lt hn hr0 ?_ hjr) _
+    rwa [log_of_succ_eq_two_pow (by omega) hr1, Nat.add_sub_cancel]
+  · have hjr : j = r := by omega
+    have hir : i = r := by omega
+    rw [hjr, hir, hg r (by omega)]
+    obtain ⟨F', rfl⟩ := hF.two_dvd
+    rw [show n = n - 1 + 1 by omega, pow_succ', mul_assoc]
+    refine Nat.mul_dvd_mul_left 2 (Dvd.dvd.mul_left (two_pow_dvd_choose_of_dvd hr1 ?_) _)
+    rwa [show n - 1 + (e + 1) = n + e by omega]
+
 /-- **Odd seeds at every order `k ≥ 3`.** For the MASH 1-1-…-1 of order `k ≥ 3` with modulus
 `2^n`, a constant input `F`, seeds below `2^n` with the first one odd, and any registers, the
 accumulators are back at their seeds exactly at the multiples of `2^(n + ⌊log₂ k⌋)` if `F` is
@@ -1399,7 +1449,6 @@ theorem map_acc_runState_eq_iff_of_odd_seed {n F : ℕ} {u : Stage} {ss : List S
     · have h0 : u.acc = 0 := by simpa using hs u (by simp)
       simp [h0] at hodd
     · exact h
-  have hpos : 0 < 2 ^ n := by positivity
   rw [map_acc_runState _ 1 (fun _ => F) _ hs (fun m => by simp), accForm_eq_self_iff hs,
     List.length_cons]
   -- the coefficients of stage `i` at `i - 1` and `i`
@@ -1423,76 +1472,33 @@ theorem map_acc_runState_eq_iff_of_odd_seed {n F : ℕ} {u : Stage} {ss : List S
     have hwodd : Odd w := Nat.odd_iff.2 (Nat.two_dvd_ne_zero.1 hw)
     have ha : n + 1 ≤ a := (Nat.pow_dvd_pow_iff_le_right (by norm_num)).1
       ((Nat.Coprime.pow_left _ (Nat.coprime_two_left.2 hwodd)).dvd_of_dvd_mul_right h3)
-    set c := a + 1 - n with hc
-    obtain ⟨r, hrc⟩ : ∃ r, r + 1 = 2 ^ c := ⟨2 ^ c - 1, Nat.sub_add_cancel Nat.one_le_two_pow⟩
-    -- the binomial at `j = r` is `2^(n-1)` times an odd number
-    obtain ⟨v, hv, hB⟩ := choose_eq_two_pow_mul_odd (a := a) (w := w) hrc (by omega) hwodd
-    rw [show a - c = n - 1 by omega] at hB
-    have hr1 : 1 ≤ r := by
-      have : 2 ≤ 2 ^ c := Nat.le_self_pow (by omega) 2
-      omega
-    have hlow : ∀ j < r, 2 ^ n ∣ (2 ^ a * w + j).choose (j + 1) := fun j hj =>
-      two_pow_dvd_choose_of_lt hn hr1
-        (by rw [log_of_succ_eq_two_pow (by omega) hrc, show n + (c - 1) = a by omega]
-            exact Dvd.intro w rfl) hj
-    -- a stage whose sum ends with `x · C(t + r, r + 1)` and `x` odd fails
-    have hbad : ∀ x, Odd x → ¬ 2 ^ n ∣ x * (2 ^ a * w + r).choose (r + 1) := by
-      intro x hx hd
-      rw [hB, show x * (2 ^ (n - 1) * v) = 2 ^ (n - 1) * (x * v) by ring] at hd
-      have hd' : 2 ^ (n - 1) * 2 ∣ 2 ^ (n - 1) * (x * v) := by
-        rwa [← pow_succ, Nat.sub_add_cancel hn]
-      rw [Nat.mul_dvd_mul_iff_left (by positivity)] at hd'
-      exact (Nat.not_even_iff_odd.2 (hx.mul hv)) (even_iff_two_dvd.2 hd')
-    -- the stage `2^c` does not exist
-    have hkc : ss.length < 2 ^ c := by
+    obtain ⟨r, hrc⟩ : ∃ r, r + 1 = 2 ^ (a + 1 - n) :=
+      ⟨_, Nat.sub_add_cancel Nat.one_le_two_pow⟩
+    -- the stage `r + 1` fails (its seed term), so it does not exist
+    have hkc : ss.length < r + 1 := by
       by_contra hlt
       have hst := h (r + 1) (by omega)
-      rw [show 1 + (r + 1) = r + 1 + 1 by omega, Finset.sum_range_succ,
-        Finset.sum_range_succ, hF _ (by omega), hσ _ (by omega)] at hst
-      have hlast := two_pow_dvd_choose_succ (r := r) (by omega) hrc
-        (Dvd.dvd.mul_right (Nat.pow_dvd_pow 2 (show n ≤ a by omega)) w)
-      refine hbad _ hodd ((Nat.dvd_add_right (Finset.dvd_sum fun j hj =>
-        Dvd.dvd.mul_left (hlow j (Finset.mem_range.1 hj)) _)).1
-        ((Nat.dvd_add_left (Dvd.dvd.mul_left hlast F)).1 hst))
-    have hlog : ∀ m, m ≤ ss.length + 1 → m < 2 ^ c → 2 ^ (n + Nat.log 2 m) ∣ 2 ^ a * w :=
-      fun m _ hm => Dvd.dvd.mul_right (Nat.pow_dvd_pow 2 (by
+      rw [show 1 + (r + 1) = r + 1 + 1 by omega, Finset.sum_range_succ, hF _ (by omega)] at hst
+      exact not_dvd_stage_sum hn hwodd ha hrc _ (by rwa [hσ _ (by omega)])
+        (Dvd.dvd.mul_left (two_pow_dvd_choose_succ (by omega) hrc
+          (Dvd.dvd.mul_right (Nat.pow_dvd_pow 2 (show n ≤ a by omega)) w)) F) hst
+    have hlog : ∀ m, m < r + 1 → 2 ^ (n + Nat.log 2 m) ∣ 2 ^ a * w :=
+      fun m hm => Dvd.dvd.mul_right (Nat.pow_dvd_pow 2 (by
         rcases Nat.eq_zero_or_pos m with rfl | hm0
         · simp; omega
-        · have := Nat.log_lt_of_lt_pow hm0.ne' hm; omega)) w
+        · have := Nat.log_lt_of_lt_pow hm0.ne' (hrc ▸ hm); omega)) w
     split_ifs with hFo
-    · -- odd input: the stage `2^c - 1` fails unless `k < 2^c`
-      refine hlog _ le_rfl (lt_of_le_of_ne (by omega) fun hkeq => ?_)
+    · -- odd input: the stage `r` fails (its input term) unless `k < r + 1`
+      refine hlog _ (lt_of_le_of_ne (by omega) fun hkeq => ?_)
       have hst := h r (by omega)
-      rw [add_comm 1 r, Finset.sum_range_succ, hF _ (by omega)] at hst
-      exact hbad F hFo ((Nat.dvd_add_right (Finset.dvd_sum fun j hj =>
-        Dvd.dvd.mul_left (hlow j (Finset.mem_range.1 hj)) _)).1 hst)
-    · exact hlog _ (by omega) hkc
+      rw [add_comm 1 r, ← add_zero (Finset.sum _ _)] at hst
+      exact not_dvd_stage_sum hn hwodd ha hrc _ (by rwa [hF _ (by omega)]) (dvd_zero _) hst
+    · exact hlog _ (by omega)
   · intro h i hi
     split_ifs at h with hFo
-    · -- odd input: every binomial is divisible
-      have hk1 : 1 ≤ ss.length + 1 := by omega
-      exact Finset.dvd_sum fun j hj => Dvd.dvd.mul_left (two_pow_dvd_choose_of_lt hn hk1 h
-        (by simp at hj; omega)) _
-    · -- even input: every binomial but the last stage's top one, which `F` makes divisible
-      set e := Nat.log 2 ss.length with he
-      have hlt : ss.length < 2 ^ (e + 1) := Nat.lt_pow_succ_log_self (by norm_num) _
-      obtain ⟨r, hr1⟩ : ∃ r, r + 1 = 2 ^ (e + 1) :=
-        ⟨2 ^ (e + 1) - 1, Nat.sub_add_cancel Nat.one_le_two_pow⟩
-      have hr0 : 1 ≤ r := by
-        have : 2 ≤ 2 ^ (e + 1) := Nat.le_self_pow (by omega) 2
-        omega
-      refine Finset.dvd_sum fun j hj => ?_
-      rw [Finset.mem_range] at hj
-      by_cases hjr : j < r
-      · refine Dvd.dvd.mul_left (two_pow_dvd_choose_of_lt hn hr0 ?_ hjr) _
-        rwa [log_of_succ_eq_two_pow (by omega) hr1, Nat.add_sub_cancel]
-      · have hjr : j = r := by omega
-        have hir : i = r := by omega
-        rw [hjr, hir, hF r (by omega)]
-        obtain ⟨F', rfl⟩ := Nat.not_odd_iff_even.1 hFo |>.two_dvd
-        rw [show n = n - 1 + 1 by omega, pow_succ', mul_assoc]
-        refine Nat.mul_dvd_mul_left 2 (Dvd.dvd.mul_left (two_pow_dvd_choose_of_dvd hr1 ?_) _)
-        rwa [show n - 1 + (e + 1) = n + e by omega]
+    · exact Finset.dvd_sum fun j hj => Dvd.dvd.mul_left (two_pow_dvd_choose_of_lt hn
+        (by omega) h (by simp at hj; omega)) _
+    · exact dvd_stage_sum_of_even hn (Nat.not_odd_iff_even.1 hFo) _ hF h hi
 
 end MASH
 
