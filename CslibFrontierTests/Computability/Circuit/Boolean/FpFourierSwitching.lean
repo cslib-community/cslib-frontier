@@ -122,10 +122,10 @@ example :
     by rw [fpEncode.eq_def], ?_, by rw [fpDecode.eq_def], ?_, ?_,
     ⟨hcard, hcodelen, fpDecode_fpEncode sampleDNF_wf ![1, 0] hlen⟩,
     fpDNF_card_switching_le sampleDNF_wf (fun _ => none) (by decide : 1 ≤ 2)⟩
-  · rw [eval_canonTree sampleDNF_wf 3 _ (by decide),
+  · rw [eval_canonTree sampleDNF 3 _ (by decide),
       show sampleDNF.eval (fill (fun _ => none) ![1, 0]) = true from by decide]
     rfl
-  · rw [eval_canonTree sampleDNF_wf 3 _ (by decide),
+  · rw [eval_canonTree sampleDNF 3 _ (by decide),
       show sampleDNF.eval (fill (fun _ => none) ![2, 1]) = false from by decide]
     rfl
   · rw [fpEncode.eq_def]

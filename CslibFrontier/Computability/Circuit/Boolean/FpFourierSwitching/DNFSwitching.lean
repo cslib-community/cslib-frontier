@@ -302,14 +302,13 @@ private lemma eval_queryList (vs : List (Fin n)) (ρ : FpRestrict p n)
     simp only [queryList, FpTree.eval, setList]
     exact ih _
 
-private lemma exists_setList_depth_ge [NeZero p] {vs : List (Fin n)} (hnd : vs.Nodup)
+private lemma exists_setList_depth_ge [NeZero p] {vs : List (Fin n)}
     (ρ : FpRestrict p n) (cont : FpRestrict p n → FpTree p n) {s : ℕ}
     (hs : s ≤ (queryList vs ρ cont).depth) :
     ∃ x : Fin n → ZMod p, s ≤ vs.length + (cont (setList vs x ρ)).depth := by
   induction vs generalizing ρ s with
   | nil => exact ⟨0, by simpa [queryList, setList] using hs⟩
   | cons v vs ih =>
-    simp only [List.nodup_cons] at hnd
     simp only [queryList, FpTree.depth, List.length_cons] at hs ⊢
     rcases Nat.eq_zero_or_pos s with rfl | hpos
     · exact ⟨0, Nat.zero_le _⟩
@@ -318,15 +317,26 @@ private lemma exists_setList_depth_ge [NeZero p] {vs : List (Fin n)} (hnd : vs.N
       obtain ⟨a, _, ha⟩ := Finset.exists_mem_eq_sup univ (univ_nonempty (α := ZMod p))
         (fun a : ZMod p => (queryList vs (Function.update ρ v (some a)) cont).depth)
       rw [ha] at hlt
-      obtain ⟨x, hx⟩ := ih hnd.2 (Function.update ρ v (some a)) hlt
-      refine ⟨Function.update x v a, ?_⟩
-      have hset : setList (v :: vs) (Function.update x v a) ρ =
-          setList vs x (Function.update ρ v (some a)) := by
-        simp only [setList, Function.update_self]
-        exact setList_congr fun u hu =>
-          Function.update_of_ne (fun (heq : u = v) => hnd.1 (heq ▸ hu)) a x
-      rw [hset]
-      omega
+      obtain ⟨x, hx⟩ := ih (Function.update ρ v (some a)) hlt
+      by_cases hv : v ∈ vs
+      · refine ⟨x, ?_⟩
+        have hset : setList (v :: vs) x ρ = setList vs x (Function.update ρ v (some a)) := by
+          funext i
+          by_cases hi : i ∈ vs
+          · rw [setList, setList_apply_of_mem hi, setList_apply_of_mem hi]
+          · have hiv : i ≠ v := fun h => hi (h ▸ hv)
+            rw [setList, setList_apply_of_notMem hi, setList_apply_of_notMem hi,
+              Function.update_of_ne hiv, Function.update_of_ne hiv]
+        rw [hset]
+        omega
+      · refine ⟨Function.update x v a, ?_⟩
+        have hset : setList (v :: vs) (Function.update x v a) ρ =
+            setList vs x (Function.update ρ v (some a)) := by
+          simp only [setList, Function.update_self]
+          exact setList_congr fun u hu =>
+            Function.update_of_ne (fun (heq : u = v) => hv (heq ▸ hu)) a x
+        rw [hset]
+        omega
 
 /-- Any Boolean function on `(ZMod p)^n` is `s`-shallow under any restriction `ρ` with strictly
 fewer than `s` free coordinates (by querying all free coordinates). -/
@@ -425,9 +435,9 @@ private lemma freeLits_fst_eq_none {t : FpTerm p n} {ρ : FpRestrict p n} {ls : 
   have hl'' : l' ∈ t.freeLits ρ := hls ▸ hl'
   exact Option.isNone_iff_eq_none.1 (List.mem_filter.1 hl'').2
 
-/-- For a well-formed DNF `F` and recursion fuel strictly exceeding `#(freeCoords ρ)`,
+/-- For any DNF `F` and recursion fuel strictly exceeding `#(freeCoords ρ)`,
 `canonTree F fuel ρ` evaluates to the `{0, 1}` indicator of `F.eval (fill ρ ·)`. -/
-theorem eval_canonTree {w : ℕ} {F : FpDNF p n} (hF : F.WellFormed w) :
+theorem eval_canonTree (F : FpDNF p n) :
     ∀ (fuel : ℕ) (ρ : FpRestrict p n), #(freeCoords ρ) < fuel →
       ∀ x, (canonTree F fuel ρ).eval x = if F.eval (fill ρ x) then 1 else 0
   | 0, _, hlt, _ => by omega
@@ -457,14 +467,13 @@ theorem eval_canonTree {w : ℕ} {F : FpDNF p n} (hF : F.WellFormed w) :
         dsimp only
         rw [eval_queryList]
         have hfree := freeLits_fst_eq_none hls
-        have hnd : ((l :: rest).map Prod.fst).Nodup := by
-          have hsub : (l :: rest).Sublist t := hls ▸ List.filter_sublist
-          exact (hF t htMem).2.1.sublist (hsub.map Prod.fst)
-        have hcard := card_freeCoords_setList (x := x) hnd hfree
-        have hlt' : #(freeCoords (setList ((l :: rest).map Prod.fst) x ρ)) < fuel := by
-          simp only [List.length_map, List.length_cons] at hcard
-          omega
-        rw [eval_canonTree hF fuel _ hlt' x, fill_setList hfree]
+        have hss : freeCoords (setList ((l :: rest).map Prod.fst) x ρ) ⊂ freeCoords ρ := by
+          rw [freeCoords_setList]
+          refine (Finset.ssubset_iff_of_subset sdiff_subset).2 ⟨l.1, ?_, by simp⟩
+          exact mem_filter.2 ⟨mem_univ l.1, hfree l.1 (by simp)⟩
+        have hlt' : #(freeCoords (setList ((l :: rest).map Prod.fst) x ρ)) < fuel :=
+          Nat.lt_of_lt_of_le (Finset.card_lt_card hss) (Nat.lt_succ_iff.1 hlt)
+        rw [eval_canonTree F fuel _ hlt' x, fill_setList hfree]
 
 /-- `canonPathLen F fuel ρ x` depends only on the values of `x` on `freeCoords ρ`. -/
 theorem canonPathLen_congr (F : FpDNF p n) :
@@ -491,10 +500,9 @@ theorem canonPathLen_congr (F : FpDNF p n) :
         refine canonPathLen_congr F fuel _ fun i hi => hxy i ?_
         exact (extends_setList hfree).freeCoords_subset hi
 
-/-- If `canonTree F fuel ρ` has depth at least `s`, then some input `x` traces a canonical path
-of length at least `s` in `canonPathLen F fuel ρ`. -/
-theorem exists_canonPathLen_ge_of_depth [NeZero p] {w : ℕ} {F : FpDNF p n}
-    (hF : F.WellFormed w) :
+/-- For any DNF `F`, if `canonTree F fuel ρ` has depth at least `s`, then some input `x` traces a
+canonical path of length at least `s` in `canonPathLen F fuel ρ`. -/
+theorem exists_canonPathLen_ge_of_depth [NeZero p] (F : FpDNF p n) :
     ∀ (fuel : ℕ) (ρ : FpRestrict p n) {s : ℕ},
       s ≤ (canonTree F fuel ρ).depth → ∃ x : Fin n → ZMod p, s ≤ canonPathLen F fuel ρ x
   | 0, _, s, hs => ⟨0, by simpa [canonTree, FpTree.depth, canonPathLen] using hs⟩
@@ -506,7 +514,6 @@ theorem exists_canonPathLen_ge_of_depth [NeZero p] {w : ℕ} {F : FpDNF p n}
       exact ⟨0, by simpa [canonPathLen, FpTree.depth, hfl] using hs⟩
     | some t =>
       simp only [hfl] at hs
-      have htMem := List.mem_of_find?_eq_some hfl
       cases hls : t.freeLits ρ with
       | nil =>
         simp only [hls] at hs
@@ -514,13 +521,9 @@ theorem exists_canonPathLen_ge_of_depth [NeZero p] {w : ℕ} {F : FpDNF p n}
       | cons l rest =>
         simp only [hls] at hs
         let vs := (l :: rest).map Prod.fst
-        have hnd : vs.Nodup := by
-          have hsub : (l :: rest).Sublist t := hls ▸ List.filter_sublist
-          exact (hF t htMem).2.1.sublist (hsub.map Prod.fst)
-        have hfree : ∀ v ∈ vs, ρ v = none := freeLits_fst_eq_none hls
-        obtain ⟨x₁, hx₁⟩ := exists_setList_depth_ge hnd ρ (canonTree F fuel) hs
+        obtain ⟨x₁, hx₁⟩ := exists_setList_depth_ge (vs := vs) ρ (canonTree F fuel) hs
         have hsub_s : s - vs.length ≤ (canonTree F fuel (setList vs x₁ ρ)).depth := by omega
-        obtain ⟨x₂, hx₂⟩ := exists_canonPathLen_ge_of_depth hF fuel (setList vs x₁ ρ) hsub_s
+        obtain ⟨x₂, hx₂⟩ := exists_canonPathLen_ge_of_depth F fuel (setList vs x₁ ρ) hsub_s
         let x : Fin n → ZMod p := vs.toFinset.piecewise x₁ x₂
         have hset : setList vs x ρ = setList vs x₁ ρ :=
           setList_congr fun v hv => by simp [x, hv]
@@ -910,8 +913,8 @@ theorem fpDNF_card_switching_le [NeZero p] {w s ℓ : ℕ} {F : FpDNF p n} (hF :
     have hdep : s ≤ (canonTree F (ℓ + 1) ρ).depth := by
       by_contra hlt
       push Not at hlt
-      exact hmem.2 ⟨canonTree F (ℓ + 1) ρ, eval_canonTree hF (ℓ + 1) ρ (by omega), hlt⟩
-    exact exists_canonPathLen_ge_of_depth hF (ℓ + 1) ρ hdep
+      exact hmem.2 ⟨canonTree F (ℓ + 1) ρ, eval_canonTree F (ℓ + 1) ρ (by omega), hlt⟩
+    exact exists_canonPathLen_ge_of_depth F (ℓ + 1) ρ hdep
   let enc (ρ : {ρ : FpRestrict p n // ρ ∈ bad}) :
       FpRestrict p n × (Fin s → Fin w × ZMod p × Bool) :=
     let x := (hlong ρ.val ρ.property).choose
