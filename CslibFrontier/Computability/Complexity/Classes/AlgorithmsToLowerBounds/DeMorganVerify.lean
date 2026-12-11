@@ -817,23 +817,19 @@ private theorem code_gateMismatchBM {q m_out : ℕ} (D : Circuit Boolean.signatu
   rcases D.program.lines k with ⟨op, ws⟩
   cases op with
   | const b =>
-    cases b
-    · rw [← Circuit.formulaCode_eq_code]; rfl
-    · rw [← Circuit.formulaCode_eq_code]; rfl
+    cases b <;> exact (Circuit.formulaCode_eq_code _ _).symm
   | not =>
     rw [← Circuit.formulaCode_eq_code]
-    congr 1; funext i; fin_cases i
+    congr 1
+    funext i
+    fin_cases i
     · rfl
     · simp [Line.code, List.ofFn_succ, wireFin]
-  | and =>
+  | and | or =>
     rw [← Circuit.formulaCode_eq_code]
-    congr 1; funext i; fin_cases i
-    · rfl
-    · simp [Line.code, List.ofFn_succ, wireFin]
-    · simp [Line.code, List.ofFn_succ, wireFin]
-  | or =>
-    rw [← Circuit.formulaCode_eq_code]
-    congr 1; funext i; fin_cases i
+    congr 1
+    funext i
+    fin_cases i
     · rfl
     · simp [Line.code, List.ofFn_succ, wireFin]
     · simp [Line.code, List.ofFn_succ, wireFin]
@@ -1148,16 +1144,32 @@ private theorem computableInPolyTime_decodeWireEvalBMCode {α : Type} {enc : α 
         decide_eq_true_eq]
       split_ifs <;> simp only [Option.map_some, Option.map_none, hEcode]
 
-/-- Native `MultiTapeTM` polynomial-time compiler for `verifyCircuitBM`. -/
-theorem computableInPolyTime_verifyCircuitBM {α : Type} {enc : α ↪ List Bool}
+private theorem computableInPolyTime_certCircuitBM {α : Type} {enc : α ↪ List Bool}
     {q sE dE : α → ℕ} (B : ∀ a, Circuit Boolean.signature (q a) 1)
     (hq : ComputableInPolyTime q enc encUnary)
     (hB : ComputableInPolyTime (fun a => (B a).code) enc Boolean.encCode)
     (hsE : ComputableInPolyTime sE enc encUnary)
-    (hdE : ComputableInPolyTime dE enc encUnary) :
+    (hdE : ComputableInPolyTime dE enc encUnary)
+    (defaultVal : Bool) (defaultC : ∀ q, Circuit Boolean.signature q 1)
+    (hdefault : ∀ q, (defaultC q).code = ([(.const defaultVal, [])], [q]))
+    (f : ∀ {q : ℕ} (B : Circuit Boolean.signature q 1),
+      Circuit Boolean.signature q B.size → Circuit Boolean.signature q 1)
+    (codeFn : ℕ → List (Boolean.Op × List ℕ) × List ℕ →
+      List (Boolean.Op × List ℕ) × List ℕ → List (Boolean.Op × List ℕ) × List ℕ)
+    (hcode : ∀ {q : ℕ} (B : Circuit Boolean.signature q 1)
+      (E : Circuit Boolean.signature q B.size), (f B E).code = codeFn q B.code E.code)
+    (hcode_pt : ∀ {γ : Type} {encIn : γ ↪ List Bool} {q' : γ → ℕ}
+      {Bcode Ecode : γ → List (Boolean.Op × List ℕ) × List ℕ},
+      ComputableInPolyTime q' encIn encUnary →
+      ComputableInPolyTime Bcode encIn Boolean.encCode →
+      ComputableInPolyTime Ecode encIn Boolean.encCode →
+      ComputableInPolyTime (fun a => codeFn (q' a) (Bcode a) (Ecode a))
+        encIn Boolean.encCode) :
     ComputableInPolyTime
       (fun p : α × List Bool =>
-        (⟨q p.1, verifyCircuitBM (B p.1) (sE p.1) (dE p.1) p.2⟩ :
+        (⟨q p.1, match decodeWireEvalBM (q p.1) (B p.1).size (sE p.1) (dE p.1) p.2 with
+          | some E => f (B p.1) E
+          | none => defaultC (q p.1)⟩ :
           Σ n, Circuit Boolean.signature n 1))
       (encProd enc encBits) (Boolean.encCircuit 1) := by
   open ComputableInPolyTime in
@@ -1170,28 +1182,41 @@ theorem computableInPolyTime_verifyCircuitBM {α : Type} {enc : α ↪ List Bool
   have hBP : ComputableInPolyTime (fun p : P => (B p.1).code)
       (encProd enc encBits) Boolean.encCode :=
     hB.comp (fst enc encBits)
-  have hconstCode : ComputableInPolyTime (fun p : P => (constTrueBM (q p.1)).code)
-      (encProd enc encBits) Boolean.encCode :=
-    ((const [(Boolean.Op.const true, ([] : List ℕ))]).prod
-      ((unary_to_binary.comp hqP).cons' (const []))).of_enc_eq fun p =>
-        congrArg Boolean.encCode (code_constTrueBM (q p.1))
-  have hconst : ComputableInPolyTime (fun p : P => (q p.1, (constTrueBM (q p.1)).code))
-      (encProd enc encBits) encRaw := hqP.prod hconstCode
-  let someFn (p : P) (code : Code) : ℕ × Code :=
-    (q p.1, verifyDeMorganBMCode (q p.1) (B p.1).code code)
+  have hconst : ComputableInPolyTime (fun p : P => (q p.1, (defaultC (q p.1)).code))
+      (encProd enc encBits) encRaw :=
+    hqP.prod <|
+      ((const [(Boolean.Op.const defaultVal, ([] : List ℕ))]).prod
+        ((unary_to_binary.comp hqP).cons' (const []))).of_enc_eq fun p =>
+          congrArg Boolean.encCode (hdefault (q p.1))
+  let someFn (p : P) (code : Code) : ℕ × Code := (q p.1, codeFn (q p.1) (B p.1).code code)
   have hsome : ComputableInPolyTime (fun t : P × Code => someFn t.1 t.2)
       (encProd (encProd enc encBits) Boolean.encCode) encRaw := by
     have hqT := hqP.comp (fst (encProd enc encBits) Boolean.encCode)
     have hBT := hBP.comp (fst (encProd enc encBits) Boolean.encCode)
-    exact hqT.prod (computableInPolyTime_verifyDeMorganBMCode hqT hBT
-      (snd (encProd enc encBits) Boolean.encCode))
+    exact hqT.prod (hcode_pt hqT hBT (snd (encProd enc encBits) Boolean.encCode))
   refine (hdec.optionElimWithInput (body := someFn) hconst hsome).of_enc_eq fun p => ?_
-  unfold verifyCircuitBM
   cases decodeWireEvalBM (q p.1) (B p.1).size (sE p.1) (dE p.1) p.2 with
   | none => simp only [Option.map_none, Option.elim_none, Boolean.encCircuit_apply, encRaw]
   | some E =>
-    simp only [Option.map_some, Option.elim_some, someFn, Boolean.encCircuit_apply,
-      code_verifyDeMorganBM, encRaw]
+    simp only [Option.map_some, Option.elim_some, someFn, Boolean.encCircuit_apply, hcode, encRaw]
+
+/-- Native `MultiTapeTM` polynomial-time compiler for `verifyCircuitBM`. -/
+theorem computableInPolyTime_verifyCircuitBM {α : Type} {enc : α ↪ List Bool}
+    {q sE dE : α → ℕ} (B : ∀ a, Circuit Boolean.signature (q a) 1)
+    (hq : ComputableInPolyTime q enc encUnary)
+    (hB : ComputableInPolyTime (fun a => (B a).code) enc Boolean.encCode)
+    (hsE : ComputableInPolyTime sE enc encUnary)
+    (hdE : ComputableInPolyTime dE enc encUnary) :
+    ComputableInPolyTime
+      (fun p : α × List Bool =>
+        (⟨q p.1, verifyCircuitBM (B p.1) (sE p.1) (dE p.1) p.2⟩ :
+          Σ n, Circuit Boolean.signature n 1))
+      (encProd enc encBits) (Boolean.encCircuit 1) :=
+  (computableInPolyTime_certCircuitBM B hq hB hsE hdE true constTrueBM code_constTrueBM
+    verifyDeMorganBM verifyDeMorganBMCode code_verifyDeMorganBM
+    computableInPolyTime_verifyDeMorganBMCode).of_enc_eq fun p => by
+      simp only [verifyCircuitBM]
+      cases decodeWireEvalBM (q p.1) (B p.1).size (sE p.1) (dE p.1) p.2 <;> rfl
 
 /-- Native `MultiTapeTM` polynomial-time compiler for `outputCircuitBM`. -/
 theorem computableInPolyTime_outputCircuitBM {α : Type} {enc : α ↪ List Bool}
@@ -1204,39 +1229,12 @@ theorem computableInPolyTime_outputCircuitBM {α : Type} {enc : α ↪ List Bool
       (fun p : α × List Bool =>
         (⟨q p.1, outputCircuitBM (B p.1) (sE p.1) (dE p.1) p.2⟩ :
           Σ n, Circuit Boolean.signature n 1))
-      (encProd enc encBits) (Boolean.encCircuit 1) := by
-  open ComputableInPolyTime in
-  let P := α × List Bool
-  let Code := List (Boolean.Op × List ℕ) × List ℕ
-  let encRaw := encProd encUnary Boolean.encCode
-  have hdec := computableInPolyTime_decodeWireEvalBMCode B hq hB hsE hdE
-  have hqP : ComputableInPolyTime (fun p : P => q p.1) (encProd enc encBits) encUnary :=
-    hq.comp (fst enc encBits)
-  have hBP : ComputableInPolyTime (fun p : P => (B p.1).code)
-      (encProd enc encBits) Boolean.encCode :=
-    hB.comp (fst enc encBits)
-  have hconstCode : ComputableInPolyTime (fun p : P => (constFalseBM (q p.1)).code)
-      (encProd enc encBits) Boolean.encCode :=
-    ((const [(Boolean.Op.const false, ([] : List ℕ))]).prod
-      ((unary_to_binary.comp hqP).cons' (const []))).of_enc_eq fun p =>
-        congrArg Boolean.encCode (code_constFalseBM (q p.1))
-  have hconst : ComputableInPolyTime (fun p : P => (q p.1, (constFalseBM (q p.1)).code))
-      (encProd enc encBits) encRaw := hqP.prod hconstCode
-  let someFn (p : P) (code : Code) : ℕ × Code :=
-    (q p.1, extractOutput0BMCode (q p.1) (B p.1).code code)
-  have hsome : ComputableInPolyTime (fun t : P × Code => someFn t.1 t.2)
-      (encProd (encProd enc encBits) Boolean.encCode) encRaw := by
-    have hqT := hqP.comp (fst (encProd enc encBits) Boolean.encCode)
-    have hBT := hBP.comp (fst (encProd enc encBits) Boolean.encCode)
-    exact hqT.prod (computableInPolyTime_extractOutput0BMCode hqT hBT
-      (snd (encProd enc encBits) Boolean.encCode))
-  refine (hdec.optionElimWithInput (body := someFn) hconst hsome).of_enc_eq fun p => ?_
-  unfold outputCircuitBM
-  cases decodeWireEvalBM (q p.1) (B p.1).size (sE p.1) (dE p.1) p.2 with
-  | none => simp only [Option.map_none, Option.elim_none, Boolean.encCircuit_apply, encRaw]
-  | some E =>
-    simp only [Option.map_some, Option.elim_some, someFn, Boolean.encCircuit_apply,
-      code_extractOutput0BM, encRaw]
+      (encProd enc encBits) (Boolean.encCircuit 1) :=
+  (computableInPolyTime_certCircuitBM B hq hB hsE hdE false constFalseBM code_constFalseBM
+    extractOutput0BM extractOutput0BMCode code_extractOutput0BM
+    computableInPolyTime_extractOutput0BMCode).of_enc_eq fun p => by
+      simp only [outputCircuitBM]
+      cases decodeWireEvalBM (q p.1) (B p.1).size (sE p.1) (dE p.1) p.2 <;> rfl
 
 /-- Native `MultiTapeTM` polynomial-time compiler for `verifyAndOutputCertBM`. -/
 theorem computableInPolyTime_verifyAndOutputCertBM {α : Type} {enc : α ↪ List Bool}
@@ -1249,44 +1247,18 @@ theorem computableInPolyTime_verifyAndOutputCertBM {α : Type} {enc : α ↪ Lis
       (fun p : α × List Bool =>
         (⟨q p.1, verifyAndOutputCertBM (B p.1) (sE p.1) (dE p.1) p.2⟩ :
           Σ n, Circuit Boolean.signature n 1))
-      (encProd enc encBits) (Boolean.encCircuit 1) := by
-  open ComputableInPolyTime in
-  let P := α × List Bool
-  let Code := List (Boolean.Op × List ℕ) × List ℕ
-  let encRaw := encProd encUnary Boolean.encCode
-  have hdec := computableInPolyTime_decodeWireEvalBMCode B hq hB hsE hdE
-  have hqP : ComputableInPolyTime (fun p : P => q p.1) (encProd enc encBits) encUnary :=
-    hq.comp (fst enc encBits)
-  have hBP : ComputableInPolyTime (fun p : P => (B p.1).code)
-      (encProd enc encBits) Boolean.encCode :=
-    hB.comp (fst enc encBits)
-  have hconstCode : ComputableInPolyTime (fun p : P => (constTrueBM (q p.1)).code)
-      (encProd enc encBits) Boolean.encCode :=
-    ((const [(Boolean.Op.const true, ([] : List ℕ))]).prod
-      ((unary_to_binary.comp hqP).cons' (const []))).of_enc_eq fun p =>
-        congrArg Boolean.encCode (code_constTrueBM (q p.1))
-  have hconst : ComputableInPolyTime (fun p : P => (q p.1, (constTrueBM (q p.1)).code))
-      (encProd enc encBits) encRaw := hqP.prod hconstCode
-  let someFn (p : P) (code : Code) : ℕ × Code :=
-    (q p.1, verifyAndOutputBMCode (q p.1) (B p.1).code code)
-  have hsome : ComputableInPolyTime (fun t : P × Code => someFn t.1 t.2)
-      (encProd (encProd enc encBits) Boolean.encCode) encRaw := by
-    have hqT := hqP.comp (fst (encProd enc encBits) Boolean.encCode)
-    have hqTBin := unary_to_binary.comp hqT
-    have hBT := hBP.comp (fst (encProd enc encBits) Boolean.encCode)
-    have hET := snd (encProd enc encBits) Boolean.encCode
-    have hV := computableInPolyTime_verifyDeMorganBMCode hqT hBT hET
-    have hO := computableInPolyTime_extractOutput0BMCode hqT hBT hET
-    exact hqT.prod (Circuit.computableInPolyTime_compCode hqTBin
-      (const ([(Boolean.Op.or, [0, 1])], [2]))
-      (Circuit.computableInPolyTime_appendCode hqTBin hV hO))
-  refine (hdec.optionElimWithInput (body := someFn) hconst hsome).of_enc_eq fun p => ?_
-  unfold verifyAndOutputCertBM
-  cases decodeWireEvalBM (q p.1) (B p.1).size (sE p.1) (dE p.1) p.2 with
-  | none => simp only [Option.map_none, Option.elim_none, Boolean.encCircuit_apply, encRaw]
-  | some E =>
-    simp only [Option.map_some, Option.elim_some, someFn, Boolean.encCircuit_apply,
-      code_verifyAndOutputBM, encRaw]
+      (encProd enc encBits) (Boolean.encCircuit 1) :=
+  (computableInPolyTime_certCircuitBM B hq hB hsE hdE true constTrueBM code_constTrueBM
+    verifyAndOutputBM verifyAndOutputBMCode code_verifyAndOutputBM fun hqT hBT hET => by
+      open ComputableInPolyTime in
+      have hqTBin := unary_to_binary.comp hqT
+      exact Circuit.computableInPolyTime_compCode hqTBin
+        (const ([(Boolean.Op.or, [0, 1])], [2]))
+        (Circuit.computableInPolyTime_appendCode hqTBin
+          (computableInPolyTime_verifyDeMorganBMCode hqT hBT hET)
+          (computableInPolyTime_extractOutput0BMCode hqT hBT hET))).of_enc_eq fun p => by
+      simp only [verifyAndOutputCertBM]
+      cases decodeWireEvalBM (q p.1) (B p.1).size (sE p.1) (dE p.1) p.2 <;> rfl
 
 end CertCompileBM
 

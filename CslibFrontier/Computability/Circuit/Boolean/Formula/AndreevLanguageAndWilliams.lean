@@ -19,6 +19,7 @@ import CslibFrontier.Computability.Circuit.Boolean.Encoding.PolyTime
 import CslibFrontier.Computability.Circuit.Boolean.EncodingSize
 import CslibFrontier.Computability.Circuit.Boolean.Spira
 import CslibFrontier.Computability.Circuit.Unfolding
+import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds.SubexpBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram
@@ -177,8 +178,9 @@ private def andreevCounterProgram : CounterProgram where
   registers := 9
 
 private theorem bounded9_regs {B a₀ a₁ a₂ a₃ a₄ a₅ a₆ a₇ a₈ : ℕ}
-    (h₀ : a₀ ≤ B) (h₁ : a₁ ≤ B) (h₂ : a₂ ≤ B) (h₃ : a₃ ≤ B) (h₄ : a₄ ≤ B)
-    (h₅ : a₅ ≤ B) (h₆ : a₆ ≤ B) (h₇ : a₇ ≤ B) (h₈ : a₈ ≤ B) :
+    (h₀ : a₀ ≤ B := by omega) (h₁ : a₁ ≤ B := by omega) (h₂ : a₂ ≤ B := by omega)
+    (h₃ : a₃ ≤ B := by omega) (h₄ : a₄ ≤ B := by omega) (h₅ : a₅ ≤ B := by omega)
+    (h₆ : a₆ ≤ B := by omega) (h₇ : a₇ ≤ B := by omega) (h₈ : a₈ ≤ B := by omega) :
     ∀ r ∈ [a₀, a₁, a₂, a₃, a₄, a₅, a₆, a₇, a₈], r ≤ B := by
   simp only [List.mem_cons, List.not_mem_nil, or_false]
   omega
@@ -187,6 +189,13 @@ private theorem bounded9_regs {B a₀ a₁ a₂ a₃ a₄ a₅ a₆ a₇ a₈ : 
 private def blockParPrefix (p m : ℕ) (w : List Bool) (j : ℕ) : ℕ → Bool
   | 0 => false
   | t + 1 => blockParPrefix p m w j t ^^ w.getD (p + (j * m + t)) false
+
+private theorem filter_lt_succ {n k : ℕ} (hk : k < n) :
+    (Finset.univ.filter fun t : Fin n => t.val < k + 1) =
+      insert ⟨k, hk⟩ (Finset.univ.filter fun t : Fin n => t.val < k) := by
+  ext t
+  simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert, Fin.ext_iff]
+  omega
 
 private theorem blockParPrefix_eq_parity {b m : ℕ} (w : List Bool) (j : Fin b) :
     blockParPrefix (2 ^ b) m w j.val m =
@@ -198,28 +207,16 @@ private theorem blockParPrefix_eq_parity {b m : ℕ} (w : List Bool) (j : Fin b)
     intro k hk
     induction k with
     | zero =>
-        have hempty : (Finset.univ.filter fun t : Fin m => t.val < 0) = ∅ := by
-          ext t; simp
-        rw [hempty, parityOn_empty]
+        rw [show (Finset.univ.filter fun t : Fin m => t.val < 0) = ∅ by ext t; simp, parityOn_empty]
         rfl
     | succ k ih =>
-        set t₀ : Fin m := ⟨k, hk⟩
-        have hins :
-            (Finset.univ.filter fun t : Fin m => t.val < k + 1) =
-              insert t₀ (Finset.univ.filter fun t : Fin m => t.val < k) := by
-          ext t
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
-            Fin.ext_iff, t₀]
-          omega
-        have hnot : t₀ ∉ (Finset.univ.filter fun t : Fin m => t.val < k) := by
-          simp [t₀]
-        have hval : (andreevBlockVar b m j t₀).val = 2 ^ b + (j.val * m + k) := by
+        have hval : (andreevBlockVar b m j ⟨k, hk⟩).val = 2 ^ b + (j.val * m + k) := by
           change 2 ^ b + (k + m * j.val) = 2 ^ b + (j.val * m + k)
           ring
-        rw [blockParPrefix, ih (by omega), hins, parityOn_insert hnot, hval, Bool.xor_comm]
-  have huniv : (Finset.univ.filter fun t : Fin m => t.val < m) = Finset.univ := by
-    ext t; simp
-  rw [haux m le_rfl, huniv, parity]
+        rw [blockParPrefix, ih (by omega), filter_lt_succ hk,
+          parityOn_insert (by simp), hval, Bool.xor_comm]
+  rw [haux m le_rfl, show (Finset.univ.filter fun t : Fin m => t.val < m) = Finset.univ by
+    ext t; simp, parity]
 
 /-- Partial truth-table index accumulated over the first `j` blocks. -/
 private def idxPrefix (b m : ℕ) (w : List Bool) : ℕ → ℕ
@@ -250,263 +247,157 @@ private theorem idxPrefix_eq_equivFin (b m : ℕ) (w : List Bool) :
     intro k hk
     induction k with
     | zero =>
-        have hempty : (Finset.univ.filter fun j : Fin b => j.val < 0) = ∅ := by
-          ext j; simp
-        rw [hempty, Finset.sum_empty]
+        rw [show (Finset.univ.filter fun j : Fin b => j.val < 0) = ∅ by ext j; simp,
+          Finset.sum_empty]
         rfl
     | succ k ih =>
-        set j₀ : Fin b := ⟨k, hk⟩
-        have hins :
-            (Finset.univ.filter fun j : Fin b => j.val < k + 1) =
-              insert j₀ (Finset.univ.filter fun j : Fin b => j.val < k) := by
-          ext j
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
-            Fin.ext_iff, j₀]
-          omega
-        have hnot : j₀ ∉ (Finset.univ.filter fun j : Fin b => j.val < k) := by
-          simp [j₀]
-        rw [idxPrefix, ih (by omega), hins, Finset.sum_insert hnot,
-          ← blockParPrefix_eq_parity w j₀, add_comm]
-  have huniv : (Finset.univ.filter fun j : Fin b => j.val < b) = Finset.univ := by
-    ext j; simp
-  rw [haux b le_rfl, huniv]
+        rw [idxPrefix, ih (by omega), filter_lt_succ hk, Finset.sum_insert (by simp),
+          ← blockParPrefix_eq_parity w ⟨k, hk⟩, add_comm]
+  rw [haux b le_rfl, show (Finset.univ.filter fun j : Fin b => j.val < b) = Finset.univ by
+    ext j; simp]
 
 private theorem andreevCounterProgram_run (w : List Bool) :
     ∃ s, andreevCounterProgram.Reaches w (andreevCounterProgram.Running (w.length + 1))
       andreevCounterProgram.init s ∧
-      andreevCounterProgram.instr s.1 = .halt (encBool (andreevWordEval w)) ∧
-      ∀ r ∈ s.2, r ≤ w.length + 1 := by
+      andreevCounterProgram.instr s.label = .halt (encBool (andreevWordEval w)) ∧
+      ∀ r ∈ s.regs, r ≤ w.length + 1 := by
   set N := w.length
   set B := N + 1
+  have hstep {l j next : ℕ} {e : Expr} {regs regs' : List ℕ} {t : Config}
+      (hi : andreevCounterProgram.instr l = .assign j e next)
+      (hb : ∀ r ∈ regs, r ≤ B) (heq : regs.set j (e.eval regs) = regs')
+      (h : andreevCounterProgram.Reaches w (andreevCounterProgram.Running B) ⟨next, regs'⟩ t) :
+      andreevCounterProgram.Reaches w (andreevCounterProgram.Running B) ⟨l, regs⟩ t :=
+    Reaches.assign hi hb (heq ▸ h)
   -- Phase 1: scan `w` to compute `r0 = N`.
   have hscan : ∀ k ≤ N,
       andreevCounterProgram.Reaches w (andreevCounterProgram.Running B)
-        (0, [k, 0, 0, 0, 0, 0, 0, 0, 0]) (2, [N, 0, 0, 0, 0, 0, 0, 0, 0]) := by
+        ⟨0, [k, 0, 0, 0, 0, 0, 0, 0, 0]⟩ ⟨2, [N, 0, 0, 0, 0, 0, 0, 0, 0]⟩ := by
     intro k hk
     induction hd : N - k generalizing k with
     | zero =>
         obtain rfl : k = N := by omega
-        refine Reaches.read (by rfl)
-          (bounded9_regs (by omega) (by omega) (by omega) (by omega) (by omega)
-            (by omega) (by omega) (by omega) (by omega)) ?_
+        refine Reaches.read rfl bounded9_regs ?_
         have hnone : w[N]? = none := List.getElem?_eq_none le_rfl
-        simpa only [eval_reg, List.getD_cons_zero, hnone, readLabel] using
-          Reaches.refl (P := andreevCounterProgram) (w := w)
-            (Q := andreevCounterProgram.Running B) (2, [N, 0, 0, 0, 0, 0, 0, 0, 0])
+        simpa only [eval_reg, List.getD_cons_zero, hnone, readLabel] using Reaches.refl _
     | succ d ih =>
-        have hkN : k < N := by omega
-        refine Reaches.read (by rfl)
-          (bounded9_regs (by omega) (by omega) (by omega) (by omega) (by omega)
-            (by omega) (by omega) (by omega) (by omega)) ?_
-        have hsome : w[k]? = some w[k] := List.getElem?_eq_getElem hkN
-        have hrl : readLabel 1 1 2 w[k]? = 1 := by rw [hsome]; cases w[k] <;> rfl
+        have hrl : readLabel 1 1 2 w[k]? = 1 := by
+          rw [List.getElem?_eq_getElem (by omega : k < N)]
+          cases w[k] <;> rfl
+        refine Reaches.read rfl bounded9_regs ?_
         simp only [eval_reg, List.getD_cons_zero, hrl]
-        refine Reaches.assign (by rfl)
-          (bounded9_regs (by omega) (by omega) (by omega) (by omega) (by omega)
-            (by omega) (by omega) (by omega) (by omega)) ?_
-        simpa only [eval_add, eval_reg, Expr.eval_const, List.getD_cons_zero,
-          List.set_cons_zero] using ih (k + 1) (by omega) (by omega)
-  have hinit : andreevCounterProgram.init = (0, [0, 0, 0, 0, 0, 0, 0, 0, 0]) := rfl
-  rw [hinit]
+        exact Reaches.assign rfl bounded9_regs (ih (k + 1) (by omega) (by omega))
+  change ∃ s, andreevCounterProgram.Reaches w (andreevCounterProgram.Running B)
+    ⟨0, [0, 0, 0, 0, 0, 0, 0, 0, 0]⟩ s ∧ _
   by_cases hlt8 : N < 8
-  · refine ⟨(21, [N, 0, 0, 0, 0, 0, 0, 0, 0]), (hscan 0 (Nat.zero_le _)).trans ?_, ?_,
-      bounded9_regs (by omega) (by omega) (by omega) (by omega) (by omega)
-        (by omega) (by omega) (by omega) (by omega)⟩
-    · refine Reaches.lt (by rfl)
-        (bounded9_regs (by omega) (by omega) (by omega) (by omega) (by omega)
-          (by omega) (by omega) (by omega) (by omega)) ?_
-      simpa only [eval_reg, Expr.eval_const, List.getD_cons_zero, hlt8, ↓reduceIte] using
-        Reaches.refl (P := andreevCounterProgram) (w := w)
-          (Q := andreevCounterProgram.Running B) (21, [N, 0, 0, 0, 0, 0, 0, 0, 0])
-    · have hlt8w : w.length < 8 := hlt8
-      rw [andreevWordEval, ite_eq_left hlt8w]
-      rfl
-  · have hge8 : 8 ≤ N := Nat.le_of_not_lt hlt8
-    set b := Nat.log 2 (N / 2)
+  · refine ⟨⟨21, [N, 0, 0, 0, 0, 0, 0, 0, 0]⟩, (hscan 0 (Nat.zero_le _)).trans ?_,
+      by rw [andreevWordEval, ite_eq_left hlt8]; rfl, bounded9_regs⟩
+    refine Reaches.lt rfl bounded9_regs ?_
+    simpa only [eval_reg, Expr.eval_const, List.getD_cons_zero, hlt8, ↓reduceIte] using
+      Reaches.refl _
+  · set b := Nat.log 2 (N / 2)
     set p := 2 ^ b
     set m := (N - p) / b
-    have hb_ge2 : 2 ≤ b := by
-      have : 2 ^ 2 ≤ N / 2 := by omega
-      exact (Nat.le_log_iff_pow_le one_lt_two (by omega)).mpr this
+    have hb_ge2 : 2 ≤ b :=
+      (Nat.le_log_iff_pow_le one_lt_two (by omega)).mpr (by omega : 2 ^ 2 ≤ N / 2)
     have hp_le : p ≤ N / 2 := Nat.pow_log_le_self 2 (by omega)
     have hlt_2p : N / 2 < 2 ^ (b + 1) := Nat.lt_pow_succ_log_self one_lt_two (N / 2)
     have hb_le_p : b ≤ p := b.lt_two_pow_self.le
     have hm_le : m ≤ N := (Nat.div_le_self _ _).trans (Nat.sub_le _ _)
     have hbm_le : b * m ≤ N - p := Nat.mul_div_le (N - p) b
-    have h2to3 :
-        andreevCounterProgram.Reaches w (andreevCounterProgram.Running B)
-          (2, [N, 0, 0, 0, 0, 0, 0, 0, 0]) (4, [N, 0, 2 ^ 0, 0, 0, 0, 0, 0, 0]) := by
-      refine Reaches.lt (by rfl)
-        (bounded9_regs (by omega) (by omega) (by omega) (by omega) (by omega)
-          (by omega) (by omega) (by omega) (by omega)) ?_
-      simp only [eval_reg, Expr.eval_const, List.getD_cons_zero, hlt8, ↓reduceIte]
-      refine Reaches.assign (by rfl)
-        (bounded9_regs (by omega) (by omega) (by omega) (by omega) (by omega)
-          (by omega) (by omega) (by omega) (by omega)) ?_
-      simpa only [Expr.eval_const, List.set_cons_succ, List.set_cons_zero, pow_zero] using
-        Reaches.refl (P := andreevCounterProgram) (w := w)
-          (Q := andreevCounterProgram.Running B) (4, [N, 0, 1, 0, 0, 0, 0, 0, 0])
+    have hpar_le (j t : ℕ) : (blockParPrefix p m w j t).toNat ≤ 1 := by
+      cases blockParPrefix p m w j t <;> decide
     -- Phase 2: doubling loop computes `(r1, r2) = (b, 2 ^ b)`.
     have hlogLoop : ∀ k ≤ b,
         andreevCounterProgram.Reaches w (andreevCounterProgram.Running B)
-          (4, [N, k, 2 ^ k, 0, 0, 0, 0, 0, 0]) (7, [N, b, p, 0, 0, 0, 0, 0, 0]) := by
+          ⟨4, [N, k, 2 ^ k, 0, 0, 0, 0, 0, 0]⟩ ⟨7, [N, b, p, 0, 0, 0, 0, 0, 0]⟩ := by
       intro k hk
       induction hd : b - k generalizing k with
       | zero =>
           obtain rfl : k = b := by omega
           have hpow : N / 2 < 2 * p := by
-            have : 2 ^ (b + 1) = 2 * p := by simp only [p, pow_succ]; ring
+            have : 2 ^ (b + 1) = 2 * p := by rw [pow_succ, mul_comm]
             omega
-          refine Reaches.lt (by rfl)
-            (bounded9_regs (by omega) (by omega) (by omega) (by omega) (by omega)
-              (by omega) (by omega) (by omega) (by omega)) ?_
+          refine Reaches.lt rfl bounded9_regs ?_
           simpa only [eval_div, eval_mul, eval_reg, Expr.eval_const, List.getD_cons_zero,
-            List.getD_cons_succ, hpow, ↓reduceIte, p] using
-            Reaches.refl (P := andreevCounterProgram) (w := w)
-              (Q := andreevCounterProgram.Running B) (7, [N, b, 2 ^ b, 0, 0, 0, 0, 0, 0])
+            List.getD_cons_succ, hpow, ↓reduceIte, p] using Reaches.refl _
       | succ d ih =>
-          have hkb : k < b := by omega
-          have h2k_le : 2 ^ (k + 1) ≤ p := Nat.pow_le_pow_right two_pos hkb
-          have hnotlt : ¬ N / 2 < 2 * 2 ^ k := by
-            have : 2 * 2 ^ k = 2 ^ (k + 1) := by rw [pow_succ]; ring
-            omega
-          have hk_le_N : k ≤ N := by omega
-          have h2k_le_N : 2 ^ k ≤ N := by
-            have : 2 ^ k ≤ p := Nat.pow_le_pow_right two_pos hk
-            omega
-          refine Reaches.lt (by rfl)
-            (bounded9_regs (by omega) (by omega) (by omega) (by omega) (by omega)
-              (by omega) (by omega) (by omega) (by omega)) ?_
+          have h2k_le : 2 ^ (k + 1) ≤ p := Nat.pow_le_pow_right two_pos (by omega)
+          have hmul : 2 * 2 ^ k = 2 ^ (k + 1) := by rw [pow_succ, mul_comm]
+          have hnotlt : ¬ N / 2 < 2 * 2 ^ k := by omega
+          have h2k_le_N : 2 ^ k ≤ N := (Nat.pow_le_pow_right two_pos hk).trans (by omega)
+          refine Reaches.lt rfl bounded9_regs ?_
           simp only [eval_div, eval_mul, eval_reg, Expr.eval_const, List.getD_cons_zero,
             List.getD_cons_succ, hnotlt, ↓reduceIte]
-          refine Reaches.assign (by rfl)
-            (bounded9_regs (by omega) (by omega) (by omega) (by omega) (by omega)
-              (by omega) (by omega) (by omega) (by omega)) ?_
-          have hmul : 2 * 2 ^ k = 2 ^ (k + 1) := by rw [pow_succ]; ring
+          refine Reaches.assign rfl bounded9_regs ?_
           simp only [eval_mul, Expr.eval_const, eval_reg, List.getD_cons_succ, List.getD_cons_zero,
             List.set_cons_succ, List.set_cons_zero, hmul]
-          refine Reaches.assign (by rfl)
-            (bounded9_regs (by omega) (by omega) (by omega) (by omega) (by omega)
-              (by omega) (by omega) (by omega) (by omega)) ?_
-          simpa only [eval_add, eval_reg, Expr.eval_const, List.getD_cons_succ, List.getD_cons_zero,
-            List.set_cons_succ, List.set_cons_zero] using ih (k + 1) (by omega) (by omega)
-    have h7to9 :
-        andreevCounterProgram.Reaches w (andreevCounterProgram.Running B)
-          (7, [N, b, p, 0, 0, 0, 0, 0, 0])
-          (9, [N, b, p, m, 0, 2 ^ 0, idxPrefix b m w 0, 0, 0]) := by
-      refine Reaches.assign (by rfl)
-        (bounded9_regs (by omega) (by omega) (by omega) (by omega) (by omega)
-          (by omega) (by omega) (by omega) (by omega)) ?_
-      simp only [eval_div, eval_sub, eval_reg, List.getD_cons_zero, List.getD_cons_succ,
-        List.set_cons_succ, List.set_cons_zero]
-      refine Reaches.assign (by rfl)
-        (bounded9_regs (by omega) (by omega) (by omega) (by omega) (by omega)
-          (by omega) (by omega) (by omega) (by omega)) ?_
-      simpa only [Expr.eval_const, List.set_cons_succ, List.set_cons_zero, pow_zero, idxPrefix]
-        using Reaches.refl (P := andreevCounterProgram) (w := w)
-          (Q := andreevCounterProgram.Running B) (9, [N, b, p, m, 0, 1, 0, 0, 0])
+          exact Reaches.assign rfl bounded9_regs (ih (k + 1) (by omega) (by omega))
     -- Phase 3: inner loop computing `blockParPrefix p m w j m` in `r8`.
     have hinner : ∀ j < b, ∀ t ≤ m,
         andreevCounterProgram.Reaches w (andreevCounterProgram.Running B)
-          (12, [N, b, p, m, j, 2 ^ j, idxPrefix b m w j, t,
-            (blockParPrefix p m w j t).toNat])
-          (16, [N, b, p, m, j, 2 ^ j, idxPrefix b m w j, m,
-            (blockParPrefix p m w j m).toNat]) := by
+          ⟨12, [N, b, p, m, j, 2 ^ j, idxPrefix b m w j, t, (blockParPrefix p m w j t).toNat]⟩
+          ⟨16, [N, b, p, m, j, 2 ^ j, idxPrefix b m w j, m,
+            (blockParPrefix p m w j m).toNat]⟩ := by
       intro j hjb t ht
       have h2j_le : 2 ^ j ≤ p := Nat.pow_le_pow_right two_pos hjb.le
       have hidx_le : idxPrefix b m w j ≤ p := (idxPrefix_lt_two_pow b m w j).le.trans h2j_le
       induction hd : m - t generalizing t with
       | zero =>
           obtain rfl : t = m := by omega
-          have hpar_le : (blockParPrefix p m w j m).toNat ≤ 1 := by
-            cases blockParPrefix p m w j m <;> decide
-          refine Reaches.lt (by rfl)
-            (bounded9_regs (by omega) (by omega) (by omega) (by omega) (by omega)
-              (by omega) (by omega) (by omega) (by omega)) ?_
+          have := hpar_le j m
+          refine Reaches.lt rfl bounded9_regs ?_
           simpa only [eval_reg, List.getD_cons_succ, List.getD_cons_zero, lt_irrefl,
-            ↓reduceIte] using
-            Reaches.refl (P := andreevCounterProgram) (w := w)
-              (Q := andreevCounterProgram.Running B)
-              (16, [N, b, p, m, j, 2 ^ j, idxPrefix b m w j, m, (blockParPrefix p m w j m).toNat])
+            ↓reduceIte] using Reaches.refl _
       | succ d ih =>
           have htm : t < m := by omega
-          have hpar_le : (blockParPrefix p m w j t).toNat ≤ 1 := by
-            cases blockParPrefix p m w j t <;> decide
+          have := hpar_le j t
+          have := hpar_le j (t + 1)
           have hpos_lt : p + (j * m + t) < N := by
-            have hjm : j * m + m ≤ b * m := by
-              rw [← Nat.succ_mul]
-              exact Nat.mul_le_mul_right m hjb
+            have := Nat.mul_le_mul_right m hjb
+            rw [Nat.succ_mul] at this
             omega
-          have hb_cur := bounded9_regs (B := B) (a₀ := N) (a₁ := b) (a₂ := p) (a₃ := m)
-            (a₄ := j) (a₅ := 2 ^ j) (a₆ := idxPrefix b m w j) (a₇ := t)
-            (a₈ := (blockParPrefix p m w j t).toNat)
-            (by omega) (by omega) (by omega) (by omega) (by omega)
-            (by omega) (by omega) (by omega) (by omega)
-          have hpar_next_le : (blockParPrefix p m w j (t + 1)).toNat ≤ 1 := by
-            cases blockParPrefix p m w j (t + 1) <;> decide
-          have hb_next := bounded9_regs (B := B) (a₀ := N) (a₁ := b) (a₂ := p) (a₃ := m)
-            (a₄ := j) (a₅ := 2 ^ j) (a₆ := idxPrefix b m w j) (a₇ := t)
-            (a₈ := (blockParPrefix p m w j (t + 1)).toNat)
-            (by omega) (by omega) (by omega) (by omega) (by omega)
-            (by omega) (by omega) (by omega) (by omega)
-          have h15 :
-              andreevCounterProgram.Reaches w (andreevCounterProgram.Running B)
-                (15, [N, b, p, m, j, 2 ^ j, idxPrefix b m w j, t,
-                  (blockParPrefix p m w j (t + 1)).toNat])
-                (16, [N, b, p, m, j, 2 ^ j, idxPrefix b m w j, m,
-                  (blockParPrefix p m w j m).toNat]) := by
-            refine Reaches.assign (by rfl) hb_next ?_
-            simpa only [eval_add, eval_reg, Expr.eval_const, List.getD_cons_succ,
-              List.getD_cons_zero, List.set_cons_succ, List.set_cons_zero] using
-              ih (t + 1) (by omega) (by omega)
-          refine Reaches.lt (by rfl) hb_cur ?_
+          refine Reaches.lt rfl bounded9_regs ?_
           simp only [eval_reg, List.getD_cons_succ, List.getD_cons_zero, htm, ↓reduceIte]
-          refine Reaches.read (by rfl) hb_cur ?_
+          refine Reaches.read rfl bounded9_regs ?_
+          have hget? := List.getElem?_eq_getElem hpos_lt
           have hgetD : w.getD (p + (j * m + t)) false = w[p + (j * m + t)] := by
-            simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hpos_lt,
-              Option.getD_some]
-          have hget? : w[p + (j * m + t)]? = some w[p + (j * m + t)] :=
-            List.getElem?_eq_getElem hpos_lt
+            simp only [List.getD_eq_getElem?_getD, hget?, Option.getD_some]
           simp only [eval_add, eval_mul, eval_reg, List.getD_cons_succ, List.getD_cons_zero, hget?]
           cases hbit : w[p + (j * m + t)] with
           | true =>
               simp only [readLabel]
-              refine Reaches.assign (by rfl) hb_cur ?_
-              have hflip :
-                  1 - (blockParPrefix p m w j t).toNat =
-                    (blockParPrefix p m w j (t + 1)).toNat := by
+              refine Reaches.assign rfl bounded9_regs ?_
+              have hflip : 1 - (blockParPrefix p m w j t).toNat =
+                  (blockParPrefix p m w j (t + 1)).toNat := by
                 simp only [blockParPrefix, hgetD, hbit]
                 cases blockParPrefix p m w j t <;> rfl
-              simpa only [eval_sub, Expr.eval_const, eval_reg, List.getD_cons_succ,
-                List.getD_cons_zero, List.set_cons_succ, List.set_cons_zero, hflip] using h15
+              simp only [eval_sub, Expr.eval_const, eval_reg, List.getD_cons_succ,
+                List.getD_cons_zero, List.set_cons_succ, List.set_cons_zero, hflip]
+              exact Reaches.assign rfl bounded9_regs (ih (t + 1) (by omega) (by omega))
           | false =>
               simp only [readLabel]
-              have hkeep :
-                  (blockParPrefix p m w j t).toNat =
-                    (blockParPrefix p m w j (t + 1)).toNat := by
-                simp only [blockParPrefix, hgetD, hbit, Bool.xor_false]
-              simpa only [hkeep] using h15
+              refine hstep (regs' := [N, b, p, m, j, 2 ^ j, idxPrefix b m w j, t + 1,
+                (blockParPrefix p m w j (t + 1)).toNat]) rfl bounded9_regs ?_
+                (ih (t + 1) (by omega) (by omega))
+              change [N, b, p, m, j, 2 ^ j, idxPrefix b m w j, t + 1,
+                (blockParPrefix p m w j t).toNat] = _
+              simp only [blockParPrefix, hgetD, hbit, Bool.xor_false]
     -- Phase 4: outer loop over `j = 0 .. b`.
     have houter : ∀ j ≤ b, ∀ r7 r8, r7 ≤ m → r8 ≤ 1 →
         andreevCounterProgram.Reaches w (andreevCounterProgram.Running B)
-          (9, [N, b, p, m, j, 2 ^ j, idxPrefix b m w j, r7, r8])
-          (19, [N, b, p, m, b, p, idxPrefix b m w b,
-            if j = b then r7 else m,
-            if j = b then r8 else (blockParPrefix p m w (b - 1) m).toNat]) := by
+          ⟨9, [N, b, p, m, j, 2 ^ j, idxPrefix b m w j, r7, r8]⟩
+          ⟨19, [N, b, p, m, b, p, idxPrefix b m w b, if j = b then r7 else m,
+            if j = b then r8 else (blockParPrefix p m w (b - 1) m).toNat]⟩ := by
       intro j hj
       induction hd : b - j generalizing j with
       | zero =>
           intro r7 r8 hr7 hr8
           obtain rfl : j = b := by omega
           have hidx_le : idxPrefix b m w b ≤ p := (idxPrefix_lt_two_pow b m w b).le
-          refine Reaches.lt (by rfl)
-            (bounded9_regs (by omega) (by omega) (by omega) (by omega) (by omega)
-              (by omega) (by omega) (by omega) (by omega)) ?_
+          refine Reaches.lt rfl bounded9_regs ?_
           simpa only [eval_reg, List.getD_cons_succ, List.getD_cons_zero, lt_irrefl,
-            ↓reduceIte] using
-            Reaches.refl (P := andreevCounterProgram) (w := w)
-              (Q := andreevCounterProgram.Running B)
-              (19, [N, b, p, m, b, p, idxPrefix b m w b, r7, r8])
+            ↓reduceIte] using Reaches.refl _
       | succ d ih =>
           intro r7 r8 hr7 hr8
           have hjb : j < b := by omega
@@ -515,104 +406,60 @@ private theorem andreevCounterProgram_run (w : List Bool) :
           have hidx_le : idxPrefix b m w j ≤ p := (idxPrefix_lt_two_pow b m w j).le.trans h2j_le
           have hidx1_le : idxPrefix b m w (j + 1) ≤ p :=
             (idxPrefix_lt_two_pow b m w (j + 1)).le.trans h2j1_le
-          have hpar_le : (blockParPrefix p m w j m).toNat ≤ 1 := by
-            cases blockParPrefix p m w j m <;> decide
-          have h9to12 :
-              andreevCounterProgram.Reaches w (andreevCounterProgram.Running B)
-                (9, [N, b, p, m, j, 2 ^ j, idxPrefix b m w j, r7, r8])
-                (12, [N, b, p, m, j, 2 ^ j, idxPrefix b m w j, 0,
-                  (blockParPrefix p m w j 0).toNat]) := by
-            refine Reaches.lt (by rfl)
-              (bounded9_regs (by omega) (by omega) (by omega) (by omega) (by omega)
-                (by omega) (by omega) (by omega) (by omega)) ?_
-            simp only [eval_reg, List.getD_cons_succ, List.getD_cons_zero, hjb, ↓reduceIte]
-            refine Reaches.assign (by rfl)
-              (bounded9_regs (by omega) (by omega) (by omega) (by omega) (by omega)
-                (by omega) (by omega) (by omega) (by omega)) ?_
-            simp only [Expr.eval_const, List.set_cons_succ, List.set_cons_zero]
-            refine Reaches.assign (by rfl)
-              (bounded9_regs (by omega) (by omega) (by omega) (by omega) (by omega)
-                (by omega) (by omega) (by omega) (by omega)) ?_
-            simpa only [Expr.eval_const, List.set_cons_succ, List.set_cons_zero, blockParPrefix,
-              Bool.toNat_false] using
-              Reaches.refl (P := andreevCounterProgram) (w := w)
-                (Q := andreevCounterProgram.Running B)
-                (12, [N, b, p, m, j, 2 ^ j, idxPrefix b m w j, 0, 0])
-          have h16to9 :
-              andreevCounterProgram.Reaches w (andreevCounterProgram.Running B)
-                (16, [N, b, p, m, j, 2 ^ j, idxPrefix b m w j, m,
-                  (blockParPrefix p m w j m).toNat])
-                (9, [N, b, p, m, j + 1, 2 ^ (j + 1), idxPrefix b m w (j + 1), m,
-                  (blockParPrefix p m w j m).toNat]) := by
-            refine Reaches.assign (by rfl)
-              (bounded9_regs (by omega) (by omega) (by omega) (by omega) (by omega)
-                (by omega) (by omega) (by omega) (by omega)) ?_
-            have hidx_eq :
-                idxPrefix b m w j + (blockParPrefix p m w j m).toNat * 2 ^ j =
-                  idxPrefix b m w (j + 1) := rfl
-            simp only [eval_add, eval_mul, eval_reg, List.getD_cons_succ, List.getD_cons_zero,
-              List.set_cons_succ, List.set_cons_zero, hidx_eq]
-            refine Reaches.assign (by rfl)
-              (bounded9_regs (by omega) (by omega) (by omega) (by omega) (by omega)
-                (by omega) (by omega) (by omega) (by omega)) ?_
-            have hpow_eq : 2 * 2 ^ j = 2 ^ (j + 1) := by rw [pow_succ]; ring
-            simp only [eval_mul, Expr.eval_const, eval_reg, List.getD_cons_succ,
-              List.getD_cons_zero, List.set_cons_succ, List.set_cons_zero, hpow_eq]
-            refine Reaches.assign (by rfl)
-              (bounded9_regs (by omega) (by omega) (by omega) (by omega) (by omega)
-                (by omega) (by omega) (by omega) (by omega)) ?_
-            simpa only [eval_add, eval_reg, Expr.eval_const, List.getD_cons_succ,
-              List.getD_cons_zero, List.set_cons_succ, List.set_cons_zero] using
-              Reaches.refl (P := andreevCounterProgram) (w := w)
-                (Q := andreevCounterProgram.Running B)
-                (9, [N, b, p, m, j + 1, 2 ^ (j + 1), idxPrefix b m w (j + 1), m,
-                  (blockParPrefix p m w j m).toNat])
-          have hstep := ((h9to12.trans (hinner j hjb 0 (Nat.zero_le _))).trans h16to9).trans
-            (ih (j + 1) (by omega) (by omega) m (blockParPrefix p m w j m).toNat le_rfl hpar_le)
+          have hparj := hpar_le j m
+          have hpow_eq : 2 * 2 ^ j = 2 ^ (j + 1) := by rw [pow_succ, mul_comm]
+          refine Reaches.lt rfl bounded9_regs ?_
+          simp only [eval_reg, List.getD_cons_succ, List.getD_cons_zero, hjb, ↓reduceIte]
+          refine hstep (regs' := [N, b, p, m, j, 2 ^ j, idxPrefix b m w j, 0, r8]) rfl
+            bounded9_regs rfl ?_
+          refine hstep (regs' := [N, b, p, m, j, 2 ^ j, idxPrefix b m w j, 0, 0]) rfl
+            bounded9_regs rfl ((hinner j hjb 0 (Nat.zero_le _)).trans ?_)
+          refine hstep (regs' := [N, b, p, m, j, 2 ^ j, idxPrefix b m w (j + 1), m,
+            (blockParPrefix p m w j m).toNat]) rfl bounded9_regs rfl ?_
+          refine hstep (regs' := [N, b, p, m, j, 2 ^ (j + 1), idxPrefix b m w (j + 1), m,
+            (blockParPrefix p m w j m).toNat]) rfl bounded9_regs
+            (by change [N, b, p, m, j, 2 * 2 ^ j, _, _, _] = _; rw [hpow_eq]) ?_
+          refine hstep (regs' := [N, b, p, m, j + 1, 2 ^ (j + 1), idxPrefix b m w (j + 1), m,
+            (blockParPrefix p m w j m).toNat]) rfl bounded9_regs rfl ?_
           have hne : j ≠ b := by omega
+          have hih := ih (j + 1) (by omega) (by omega) m (blockParPrefix p m w j m).toNat
+            le_rfl hparj
           by_cases hjb1 : j + 1 = b
           · have hjm1 : b - 1 = j := by omega
-            simpa only [hne, ↓reduceIte, hjb1, hjm1] using hstep
-          · simpa only [hne, hjb1, ↓reduceIte] using hstep
+            simpa only [hne, ↓reduceIte, hjb1, hjm1] using hih
+          · simpa only [hne, hjb1, ↓reduceIte] using hih
     -- Phase 5: final lookup at `r6 = idxPrefix b m w b` and halt.
-    have hidx_lt : idxPrefix b m w b < N :=
-      (idxPrefix_lt_two_pow b m w b).trans_le (by omega)
-    have hpar_last_le : (blockParPrefix p m w (b - 1) m).toNat ≤ 1 := by
-      cases blockParPrefix p m w (b - 1) m <;> decide
-    have hfinal_regs := bounded9_regs (B := B) (a₀ := N) (a₁ := b) (a₂ := p) (a₃ := m)
-      (a₄ := b) (a₅ := p) (a₆ := idxPrefix b m w b) (a₇ := m)
-      (a₈ := (blockParPrefix p m w (b - 1) m).toNat)
-      (by omega) (by omega) (by omega) (by omega) (by omega)
-      (by omega) (by omega) (by omega) (by omega)
+    have hidx_lt : idxPrefix b m w b < N := (idxPrefix_lt_two_pow b m w b).trans_le (by omega)
+    have := hpar_le (b - 1) m
     have hreach19 :
         andreevCounterProgram.Reaches w (andreevCounterProgram.Running B)
-          (0, [0, 0, 0, 0, 0, 0, 0, 0, 0])
-          (19, [N, b, p, m, b, p, idxPrefix b m w b, m,
-            (blockParPrefix p m w (b - 1) m).toNat]) := by
-      have ho := houter 0 (Nat.zero_le _) 0 0 (Nat.zero_le _) (Nat.zero_le _)
+          ⟨0, [0, 0, 0, 0, 0, 0, 0, 0, 0]⟩
+          ⟨19, [N, b, p, m, b, p, idxPrefix b m w b, m,
+            (blockParPrefix p m w (b - 1) m).toNat]⟩ := by
+      refine (hscan 0 (Nat.zero_le _)).trans (Reaches.lt rfl bounded9_regs ?_)
+      simp only [eval_reg, Expr.eval_const, List.getD_cons_zero, hlt8, ↓reduceIte]
+      refine hstep (regs' := [N, 0, 1, 0, 0, 0, 0, 0, 0]) rfl bounded9_regs rfl
+        ((hlogLoop 0 (Nat.zero_le _)).trans ?_)
+      refine hstep (regs' := [N, b, p, m, 0, 0, 0, 0, 0]) rfl bounded9_regs rfl ?_
+      refine hstep (regs' := [N, b, p, m, 0, 1, 0, 0, 0]) rfl bounded9_regs rfl ?_
       have hbne : (0 : ℕ) ≠ b := by omega
-      simp only [hbne, ↓reduceIte] at ho
-      exact (((hscan 0 (Nat.zero_le _)).trans h2to3).trans (hlogLoop 0 (Nat.zero_le _))).trans
-        (h7to9.trans ho)
-    have heval_eq : andreevWordEval w = w[idxPrefix b m w b] := by
-      have hnotltw : ¬ w.length < 8 := hlt8
-      rw [andreevWordEval, ite_eq_right hnotltw]
-      dsimp only
-      rw [andreev, andreevTableIndex, Fin.val_castAdd, ← idxPrefix_eq_equivFin b m w,
-        List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hidx_lt, Option.getD_some]
-    refine ⟨(if w[idxPrefix b m w b] then 20 else 21,
-        [N, b, p, m, b, p, idxPrefix b m w b, m, (blockParPrefix p m w (b - 1) m).toNat]),
-      hreach19.trans ?_, ?_, hfinal_regs⟩
-    · refine Reaches.read (by rfl) hfinal_regs ?_
-      have hget? : w[idxPrefix b m w b]? = some w[idxPrefix b m w b] :=
-        List.getElem?_eq_getElem hidx_lt
-      simp only [eval_reg, List.getD_cons_succ, List.getD_cons_zero, hget?]
-      cases hbit : w[idxPrefix b m w b] <;>
-        simpa only [readLabel, ↓reduceIte, Bool.false_eq_true] using
-          Reaches.refl (P := andreevCounterProgram) (w := w)
-            (Q := andreevCounterProgram.Running B) _
-    · rw [heval_eq]
-      cases hbit : w[idxPrefix b m w b] <;> rfl
+      simpa only [hbne, ↓reduceIte, pow_zero, idxPrefix] using
+        houter 0 (Nat.zero_le _) 0 0 (Nat.zero_le _) (Nat.zero_le _)
+    refine ⟨⟨if w[idxPrefix b m w b] then 20 else 21,
+        [N, b, p, m, b, p, idxPrefix b m w b, m, (blockParPrefix p m w (b - 1) m).toNat]⟩,
+      hreach19.trans ?_, ?_, bounded9_regs⟩
+    · refine Reaches.read rfl bounded9_regs ?_
+      simp only [eval_reg, List.getD_cons_succ, List.getD_cons_zero,
+        List.getElem?_eq_getElem hidx_lt]
+      cases w[idxPrefix b m w b] <;>
+        simpa only [readLabel, ↓reduceIte, Bool.false_eq_true] using Reaches.refl _
+    · have heval_eq : andreevWordEval w = w[idxPrefix b m w b] := by
+        rw [andreevWordEval, ite_eq_right hlt8]
+        dsimp only
+        rw [andreev, andreevTableIndex, Fin.val_castAdd, ← idxPrefix_eq_equivFin b m w,
+          List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hidx_lt, Option.getD_some]
+      rw [heval_eq]
+      cases w[idxPrefix b m w b] <;> rfl
 
 /-- **`andreevLanguage ∈ L`** (deterministic logarithmic space on canonical `MultiTapeTM`),
 witnessed by the 9-register counter program `andreevCounterProgram`. -/
@@ -641,28 +488,20 @@ private theorem formulaSize_andreev_div_le_slice_andreevLanguage {N : ℕ} (hN :
   have hp_le : p ≤ N / 2 := Nat.pow_log_le_self 2 (by omega)
   have hm₀_le_m : m₀ ≤ m := Nat.div_le_div_right (by omega : p ≤ N - p)
   have hbm_le : p + b * m ≤ N := by
-    have hmul : b * m ≤ N - p := Nat.mul_div_le (N - p) b
-    have hpN : p ≤ N := by omega
+    have : b * m ≤ N - p := Nat.mul_div_le (N - p) b
     omega
   have hm_pos : 0 < m := by
-    have h1 : b ≤ p := b.lt_two_pow_self.le
-    have h2 : 1 ≤ m₀ := (Nat.le_div_iff_mul_le (by omega)).mpr (by omega)
+    have := b.lt_two_pow_self.le
+    have := (Nat.le_div_iff_mul_le (by omega : 0 < b)).mpr (by omega : 1 * b ≤ p)
     omega
   obtain ⟨F, hF, hFL⟩ := exists_computes_leafSize_eq (andreevLanguage.slice N)
   let σ : Fin N → Formula signature (p + b * m₀) := fun i =>
-    if h1 : i.val < p then
-      Formula.input (andreevTableIndex b m₀ ⟨i.val, h1⟩)
+    if h1 : i.val < p then Formula.input (andreevTableIndex b m₀ ⟨i.val, h1⟩)
     else if h2 : i.val < p + b * m then
-      let off := i.val - p
-      let j := off / m
-      let t := off % m
-      if ht : t < m₀ then
-        have hj : j < b := by
-          have hjm : (i.val - p) / m * m < b * m := by
-            have := Nat.div_mul_le_self (i.val - p) m
-            omega
-          exact Nat.lt_of_mul_lt_mul_right hjm
-        Formula.input (andreevBlockVar b m₀ ⟨j, hj⟩ ⟨t, ht⟩)
+      if ht : (i.val - p) % m < m₀ then
+        have hj : (i.val - p) / m < b :=
+          Nat.lt_of_mul_lt_mul_right (a := m) (by have := Nat.div_mul_le_self (i.val - p) m; omega)
+        Formula.input (andreevBlockVar b m₀ ⟨(i.val - p) / m, hj⟩ ⟨(i.val - p) % m, ht⟩)
       else Formula.const false
     else Formula.const false
   have hσ_leaf (i : Fin N) : (σ i).leafSize ≤ 1 := by
@@ -672,9 +511,7 @@ private theorem formulaSize_andreev_div_le_slice_andreevLanguage {N : ℕ} (hN :
     intro y
     rw [eval_bind, hF, Bool.eq_iff_iff, Language.slice_eq_true_iff, mem_andreevLanguage_iff]
     set w : List Bool := List.ofFn fun i : Fin N => (σ i).eval interpretation y
-    have hw_len : w.length = N := List.length_ofFn
-    have hnotlt : ¬ N < 8 := by omega
-    rw [andreevWordEval, hw_len, ite_eq_right hnotlt]
+    rw [andreevWordEval, List.length_ofFn, ite_eq_right (by omega : ¬ N < 8)]
     dsimp only
     have hpar (j : Fin b) :
         parity m (fun t : Fin m => w.getD (andreevBlockVar b m j t).val false) =
@@ -683,11 +520,9 @@ private theorem formulaSize_andreev_div_le_slice_andreevLanguage {N : ℕ} (hN :
           w.getD (andreevBlockVar b m j t).val false =
             if ht : t.val < m₀ then y (andreevBlockVar b m₀ j ⟨t.val, ht⟩) else false := by
         have hlt_bm : (andreevBlockVar b m j t).val < p + b * m := (andreevBlockVar b m j t).isLt
-        have hlt_N : (andreevBlockVar b m j t).val < N := hlt_bm.trans_le hbm_le
-        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega), Option.getD_some,
-          List.getElem_ofFn]
         have hge_p : ¬ (andreevBlockVar b m j t).val < p := by
-          simp only [andreevBlockVar, Fin.val_natAdd, p]; omega
+          simp only [andreevBlockVar, Fin.val_natAdd, p]
+          omega
         have hoff : (andreevBlockVar b m j t).val - p = t.val + m * j.val := by
           change (p + (t.val + m * j.val)) - p = t.val + m * j.val
           omega
@@ -695,19 +530,13 @@ private theorem formulaSize_andreev_div_le_slice_andreevLanguage {N : ℕ} (hN :
           rw [Nat.add_mul_div_left _ _ hm_pos, Nat.div_eq_of_lt t.isLt, zero_add]
         have hmod : (t.val + m * j.val) % m = t.val := by
           rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt t.isLt]
+        rw [List.getD_eq_getElem?_getD,
+          List.getElem?_eq_getElem (by rw [List.length_ofFn]; omega),
+          Option.getD_some, List.getElem_ofFn]
         dsimp only [σ]
         rw [dite_eq_right hge_p, dite_eq_left hlt_bm]
-        by_cases ht : t.val < m₀
-        · have hmod' : ((andreevBlockVar b m j t).val - p) % m < m₀ := by
-            rw [hoff, hmod]; exact ht
-          rw [dite_eq_left hmod', dite_eq_left ht, eval_input]
-          congr 1
-          exact congrArg₂ (andreevBlockVar b m₀)
-            (Fin.ext (by dsimp only; rw [hoff, hdiv]))
-            (Fin.ext (by dsimp only; rw [hoff, hmod]))
-        · have hmod' : ¬ ((andreevBlockVar b m j t).val - p) % m < m₀ := by
-            rw [hoff, hmod]; exact ht
-          rw [dite_eq_right hmod', dite_eq_right ht, eval_const]
+        simp only [hoff, hmod, hdiv]
+        split_ifs <;> simp only [eval_input, eval_const, Fin.eta]
       have hsplit :
           parity m (fun t : Fin m => w.getD (andreevBlockVar b m j t).val false) =
             parityOn (Finset.univ.filter fun t : Fin m => t.val < m₀)
@@ -715,41 +544,30 @@ private theorem formulaSize_andreev_div_le_slice_andreevLanguage {N : ℕ} (hN :
         rw [parity, parityOn_eq_sum, parityOn_eq_sum]
         symm
         refine Finset.sum_subset (Finset.filter_subset _ _) fun t _ ht => ?_
-        have hnot : ¬ t.val < m₀ := by
-          simpa only [Finset.mem_filter, Finset.mem_univ, true_and] using ht
-        rw [hcoord t, dite_eq_right hnot]
+        rw [hcoord t, dite_eq_right
+          (by simpa only [Finset.mem_filter, Finset.mem_univ, true_and] using ht)]
         rfl
       rw [hsplit, parity, parityOn_eq_sum, parityOn_eq_sum]
       refine Finset.sum_bij (fun (t : Fin m) ht => ⟨t.val, (Finset.mem_filter.mp ht).2⟩)
-        ?_ ?_ ?_ ?_
-      · intro _ _; exact Finset.mem_univ _
-      · intro t₁ _ t₂ _ h; exact Fin.ext (Fin.mk.inj h)
-      · intro t _
-        refine ⟨⟨t.val, t.isLt.trans_le hm₀_le_m⟩, ?_, Fin.ext rfl⟩
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, t.isLt]
-      · intro t ht
-        rw [hcoord t, dite_eq_left (Finset.mem_filter.mp ht).2]
-    have heq :
-        andreev b m (fun i => w.getD i.val false) = andreev b m₀ y := by
+        (fun _ _ => Finset.mem_univ _) (fun _ _ _ _ h => Fin.ext (Fin.mk.inj h))
+        (fun t _ => ⟨⟨t.val, t.isLt.trans_le hm₀_le_m⟩,
+          by simp only [Finset.mem_filter, Finset.mem_univ, true_and, t.isLt], Fin.ext rfl⟩)
+        fun t ht => by rw [hcoord t, dite_eq_left (Finset.mem_filter.mp ht).2]
+    have heq : andreev b m (fun i => w.getD i.val false) = andreev b m₀ y := by
       unfold andreev
-      have hidx_eq :
-          BitString.equivFin b
-              (fun j => parity m fun t => w.getD (andreevBlockVar b m j t).val false) =
-            BitString.equivFin b
-              (fun j => parity m₀ fun t => y (andreevBlockVar b m₀ j t)) :=
-        congrArg (BitString.equivFin b) (funext hpar)
-      rw [hidx_eq]
+      rw [congrArg (BitString.equivFin b) (funext hpar)]
       set idx := BitString.equivFin b (fun j => parity m₀ fun t => y (andreevBlockVar b m₀ j t))
       have hlt_p : idx.val < p := idx.isLt
-      have hlt_N : (andreevTableIndex b m idx).val < N := by
-        simp only [andreevTableIndex, Fin.val_castAdd]; omega
       dsimp only
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega), Option.getD_some,
-        List.getElem_ofFn]
-      have hval : (andreevTableIndex b m idx).val = idx.val := rfl
+      rw [List.getD_eq_getElem?_getD,
+        List.getElem?_eq_getElem (by
+          rw [List.length_ofFn]
+          simp only [andreevTableIndex, Fin.val_castAdd]
+          omega),
+        Option.getD_some, List.getElem_ofFn]
       dsimp only [σ]
-      rw [dite_eq_left (by omega : (andreevTableIndex b m idx).val < p)]
-      simp only [eval_input, hval, Fin.eta]
+      rw [dite_eq_left (by simp only [andreevTableIndex, Fin.val_castAdd]; omega)]
+      simp only [eval_input, andreevTableIndex, Fin.val_castAdd, Fin.eta]
     exact heq ▸ Iff.rfl
   exact (formulaSize_le hbind).trans ((F.leafSize_bind_le hσ_leaf).trans hFL.le)
 
@@ -1295,66 +1113,43 @@ private theorem computableInPolyTime_toFormulaToken :
 `encDeMorganFormula`. -/
 theorem computableInPolyTime_unfoldBounded (c_d : ℕ) :
     ComputableInPolyTime (unfoldBounded c_d) (Boolean.encCircuit 1) encDeMorganFormula := by
-  have hcode : ComputableInPolyTime (fun c : Σ n, Circuit signature n 1 => (c.1, c.2.code))
-      (Boolean.encCircuit 1) (encProd encUnary Boolean.encCode) :=
-    Boolean.computableInPolyTime_arity_code 1
-  have hn_u : ComputableInPolyTime (fun c : Σ n, Circuit signature n 1 => c.1)
-      (Boolean.encCircuit 1) encUnary :=
-    hcode.fst'
-  have hn_b : ComputableInPolyTime (fun c : Σ n, Circuit signature n 1 => c.1)
-      (Boolean.encCircuit 1) encNat :=
-    ComputableInPolyTime.unary_to_binary.comp hn_u
-  have hgates : ComputableInPolyTime (fun c : Σ n, Circuit signature n 1 => c.2.code.1)
-      (Boolean.encCircuit 1) (encList Boolean.encGate) :=
-    hcode.snd'.fst'
-  have houts : ComputableInPolyTime (fun c : Σ n, Circuit signature n 1 => c.2.code.2)
-      (Boolean.encCircuit 1) (encList encNat) :=
-    hcode.snd'.snd'
+  open ComputableInPolyTime in
+  have hcode := Boolean.computableInPolyTime_arity_code 1
+  have hn_u := hcode.fst'
+  have hn_b := unary_to_binary.comp hn_u
   have hpar : ComputableInPolyTime (fun c : Σ n, Circuit signature n 1 => (c.1, c.2.code.1))
-      (Boolean.encCircuit 1) encUnfoldPar :=
-    hn_b.prod hgates
+      (Boolean.encCircuit 1) encUnfoldPar := hn_b.prod hcode.snd'.fst'
   have hcount : ComputableInPolyTime
       (fun c : Σ n, Circuit signature n 1 => c_d * (Nat.log 2 c.1 + 1))
       (Boolean.encCircuit 1) encUnary :=
-    ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const c_d)
-      (ComputableInPolyTime.unary_add' (ComputableInPolyTime.unary_log_two.comp hn_u)
-        (ComputableInPolyTime.const 1))
+    unary_mul' (const c_d) (unary_add' (unary_log_two.comp hn_u) (const 1))
   have hinit : ComputableInPolyTime
       (fun c : Σ n, Circuit signature n 1 => [(Sum.inl (c.2.code.2.getD 0 0) : ℕ ⊕ Op)])
-      (Boolean.encCircuit 1) encUnfoldToks := by
-    have hout0 : ComputableInPolyTime
-        (fun c : Σ n, Circuit signature n 1 => c.2.code.2.getD 0 0)
-        (Boolean.encCircuit 1) encNat :=
-      (ComputableInPolyTime.listGetD 0).comp (houts.prod (ComputableInPolyTime.const 0))
-    have hinl : ComputableInPolyTime
-        (fun c : Σ n, Circuit signature n 1 => (Sum.inl (c.2.code.2.getD 0 0) : ℕ ⊕ Op))
-        (Boolean.encCircuit 1) encUnfoldTok :=
-      (ComputableInPolyTime.sumInl encNat Boolean.encOp).comp hout0
-    exact (ComputableInPolyTime.cons encUnfoldTok).comp
-      (hinl.prod (ComputableInPolyTime.const []))
+      (Boolean.encCircuit 1) encUnfoldToks :=
+    (cons encUnfoldTok).comp
+      (((sumInl encNat Boolean.encOp).comp
+        ((listGetD 0).comp (hcode.snd'.snd'.prod (const 0)))).prod (const []))
   let tokBound (c : Σ n, Circuit signature n 1) : ℕ :=
     2 ^ (2 * c_d) * ((Boolean.encCircuit 1 c).length + 1) ^ (2 * c_d) *
       (2 * ((Boolean.encCircuit 1 c).length + (Boolean.encCircuit 1 c).length + 6) + 1)
   have htokBound_poly :
       PolyBounded (fun c : Σ n, Circuit signature n 1 => (Boolean.encCircuit 1 c).length)
-        tokBound := by
-    dsimp only [tokBound]
-    have hpb : PolynomiallyBounded fun L : ℕ =>
-        2 ^ (2 * c_d) * (L + 1) ^ (2 * c_d) * (2 * (L + L + 6) + 1) := by fun_prop
-    exact PolyBounded.of_polynomiallyBounded _ hpb
+        tokBound :=
+    PolyBounded.of_polynomiallyBounded _
+      (show PolynomiallyBounded fun L : ℕ =>
+        2 ^ (2 * c_d) * (L + 1) ^ (2 * c_d) * (2 * (L + L + 6) + 1) by fun_prop)
   have hiter : ComputableInPolyTime
       (fun c : Σ n, Circuit signature n 1 =>
         (expandToks c.1 c.2.code.1)^[c_d * (Nat.log 2 c.1 + 1)]
           [Sum.inl (c.2.code.2.getD 0 0)])
       (Boolean.encCircuit 1) encUnfoldToks := by
-    refine ComputableInPolyTime.iterateWith (step := fun par toks => expandToks par.1 par.2 toks)
+    refine iterateWith (step := fun par toks => expandToks par.1 par.2 toks)
       hpar hcount hinit computableInPolyTime_expandToks htokBound_poly fun c i hi => ?_
     have hout0_eq : c.2.code.2.getD 0 0 = (c.2.outputs 0).toNat := by simp [Circuit.code]
     rw [hout0_eq]
-    have hinv := expandToks_invariants c.2.program i [Sum.inl (c.2.outputs 0).toNat]
-      (fun w hw => by
-        simp only [List.mem_singleton, Sum.inl.injEq] at hw
-        exact hw ▸ Wire.toNat_lt _)
+    have hinv := expandToks_invariants c.2.program i [Sum.inl (c.2.outputs 0).toNat] fun w hw => by
+      simp only [List.mem_singleton, Sum.inl.injEq] at hw
+      exact hw ▸ Wire.toNat_lt _
     have hlen_c1 : c.1 ≤ (Boolean.encCircuit 1 c).length := Boolean.le_length_encCircuit c
     have hlen_sz : c.2.size ≤ (Boolean.encCircuit 1 c).length :=
       Circuit.size_le_length_encCircuit (σ := signature) Boolean.encOp c
@@ -1362,11 +1157,11 @@ theorem computableInPolyTime_unfoldBounded (c_d : ℕ) :
         (encUnfoldTok tok).length ≤
           (Boolean.encCircuit 1 c).length + (Boolean.encCircuit 1 c).length + 6 := by
       intro tok htok
+      rw [length_encSum]
       cases tok with
       | inl w =>
-          have hw_lt : w < c.1 + c.2.size := hinv.2 w htok
-          have hnat : (encNat w).length ≤ w := length_encNat_le_self w
-          rw [length_encSum]
+          have := hinv.2 w htok
+          have := length_encNat_le_self w
           dsimp only [Sum.elim_inl]
           omega
       | inr op =>
@@ -1374,45 +1169,29 @@ theorem computableInPolyTime_unfoldBounded (c_d : ℕ) :
             cases op with
             | const b => cases b <;> decide
             | _ => decide
-          rw [length_encSum]
           dsimp only [Sum.elim_inr]
           omega
     have h3pow : 3 ^ i ≤ 2 ^ (2 * c_d) * ((Boolean.encCircuit 1 c).length + 1) ^ (2 * c_d) := by
-      have h1 : 3 ^ i ≤ 4 ^ (c_d * (Nat.log 2 c.1 + 1)) :=
-        (Nat.pow_le_pow_left (by decide : 3 ≤ 4) i).trans (Nat.pow_le_pow_right (by decide) hi)
-      have h2 : 4 ^ (c_d * (Nat.log 2 c.1 + 1)) = 2 ^ (2 * c_d * (Nat.log 2 c.1 + 1)) := by
-        rw [show (4 : ℕ) = 2 ^ 2 by rfl, ← pow_mul]
-        congr 1; ring
-      have h3 : 2 ^ (2 * c_d * (Nat.log 2 c.1 + 1)) ≤ 2 ^ (2 * c_d) * (c.1 + 1) ^ (2 * c_d) := by
-        have hlog := Nat.pow_log_le_add_one 2 c.1
-        calc 2 ^ (2 * c_d * (Nat.log 2 c.1 + 1))
-            = 2 ^ (2 * c_d) * (2 ^ Nat.log 2 c.1) ^ (2 * c_d) := by
-              rw [mul_add, mul_one, pow_add, mul_comm (2 * c_d), pow_mul, mul_comm]
-          _ ≤ 2 ^ (2 * c_d) * (c.1 + 1) ^ (2 * c_d) :=
-              Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hlog _)
-      exact (h1.trans_eq h2).trans (h3.trans
-        (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _)))
-    have hlist := length_encList_le encUnfoldTok
-      ((expandToks c.1 c.2.program.code)^[i] [Sum.inl (c.2.outputs 0).toNat]) helem
-    have hlen_toks :
-        ((expandToks c.1 c.2.program.code)^[i] [Sum.inl (c.2.outputs 0).toNat]).length ≤
-          2 ^ (2 * c_d) * ((Boolean.encCircuit 1 c).length + 1) ^ (2 * c_d) := by
-      have := hinv.1
-      simp only [List.length_singleton, mul_one] at this
-      exact this.trans h3pow
-    exact hlist.trans (Nat.mul_le_mul_right _ hlen_toks)
-  have hfin : ComputableInPolyTime
-      (fun c : Σ n, Circuit signature n 1 =>
-        (finishToks c.1
-          ((expandToks c.1 c.2.code.1)^[c_d * (Nat.log 2 c.1 + 1)]
-            [Sum.inl (c.2.code.2.getD 0 0)])).map toFormulaToken)
-      (Boolean.encCircuit 1) (encList encFormulaToken) :=
-    (ComputableInPolyTime.map computableInPolyTime_toFormulaToken).comp
-      (ComputableInPolyTime.mapWith computableInPolyTime_finishTok hn_b hiter)
+      calc 3 ^ i ≤ 4 ^ (c_d * (Nat.log 2 c.1 + 1)) :=
+            (Nat.pow_le_pow_left (by decide) i).trans (Nat.pow_le_pow_right (by decide) hi)
+        _ = 2 ^ (2 * c_d) * (2 ^ Nat.log 2 c.1) ^ (2 * c_d) := by
+            rw [show (4 : ℕ) = 2 ^ 2 by rfl, ← pow_mul,
+              show 2 * (c_d * (Nat.log 2 c.1 + 1)) = 2 * c_d + Nat.log 2 c.1 * (2 * c_d) by ring,
+              pow_add, pow_mul 2 (Nat.log 2 c.1)]
+        _ ≤ 2 ^ (2 * c_d) * ((Boolean.encCircuit 1 c).length + 1) ^ (2 * c_d) :=
+            Nat.mul_le_mul_left _
+              (Nat.pow_le_pow_left ((Nat.pow_log_le_add_one 2 c.1).trans (by omega)) _)
+    have hlen_toks := (by simpa only [List.length_singleton, mul_one] using hinv.1 :
+      ((expandToks c.1 c.2.program.code)^[i] [Sum.inl (c.2.outputs 0).toNat]).length ≤ 3 ^ i).trans
+      h3pow
+    exact (length_encList_le encUnfoldTok _ helem).trans (Nat.mul_le_mul_right _ hlen_toks)
+  have hfin := (map computableInPolyTime_toFormulaToken).comp
+    (mapWith computableInPolyTime_finishTok hn_b hiter)
   refine (hn_u.prod hfin).of_enc_eq fun c => ?_
   change encProd encUnary (encList encFormulaToken) (c.1, (unfoldBounded c_d c).2.tokens) = _
   congr 1
   refine Prod.ext rfl ?_
+  dsimp only [Function.comp_apply]
   have hout0_eq : c.2.code.2.getD 0 0 = (c.2.outputs 0).toNat := by simp [Circuit.code]
   rw [hout0_eq]
   exact (finishToks_iterate_expandToks_eq_tokens c.2.program (c_d * (Nat.log 2 c.1 + 1))
@@ -1435,6 +1214,18 @@ private theorem size_unfoldBounded_le (c_d : ℕ) (c : Σ n, Circuit signature n
           Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hlog _)
   exact hlt.le.trans (hpow.trans (Nat.mul_le_mul (le_max_left _ _)
     (Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_right _ _))))
+
+private theorem length_encCircuit_le_of_size_pow {d_s : ℕ}
+    (c : Σ n, Circuit signature n 1) (hsz : c.2.size ≤ (c.1 + 1) ^ d_s) :
+    (Boolean.encCircuit 1 c).length ≤
+      2 * c.1 + 1 + (2 * (c.1 + 1) ^ d_s * (23 + 8 * (c.1 + (c.1 + 1) ^ d_s)) + 1 +
+        (2 * (c.1 + (c.1 + 1) ^ d_s) + 1)) := by
+  have hcode := length_encCode_le c.2
+  rw [Boolean.encCircuit_apply, length_encProd, encUnary_apply, List.length_replicate]
+  have h1 : 2 * c.2.size * (23 + 8 * (c.1 + c.2.size)) ≤
+      2 * (c.1 + 1) ^ d_s * (23 + 8 * (c.1 + (c.1 + 1) ^ d_s)) := by gcongr
+  dsimp only
+  omega
 
 /-- **Polynomial-time bounded unfolding reduction from `Formula-SAT` to `NC¹`-`CircuitSAT`:**
 superpolynomial-savings deterministic `Formula-SAT` on polynomial-size De Morgan formulas implies
@@ -1463,23 +1254,11 @@ theorem hasSuperpolySavingsNCSAT_one_of_fast_FormulaSAT
     rw [Function.comp_apply, hspec_f (unfoldBounded c_d c) (hsz_uf c), hunf, mem_CircuitSAT]
     change (∃ a : BitString c.1, (c.2.toFormula 0).eval interpretation a = true) ↔
       ∃ x : BitString c.1, c.2.eval interpretation x 0 = true
-    refine exists_congr fun x => ?_
-    rw [Circuit.eval_toFormula]
-  · -- Polynomial bound on `T_u c` when `c.2.size ≤ (c.1 + 1) ^ d_s`.
-    let E_bd (n : ℕ) : ℕ :=
+    exact exists_congr fun x => by rw [Circuit.eval_toFormula]
+  · let E_bd (n : ℕ) : ℕ :=
       2 * n + 1 + (2 * (n + 1) ^ d_s * (23 + 8 * (n + (n + 1) ^ d_s)) + 1 +
         (2 * (n + (n + 1) ^ d_s) + 1))
     let P_u (n : ℕ) : ℕ := Cu * (E_bd n + 1) ^ du
-    have hTu_bd (c : Σ n, Circuit signature n 1) (hsz : c.2.size ≤ (c.1 + 1) ^ d_s) :
-        T_u c ≤ P_u c.1 := by
-      have hlen_c : (Boolean.encCircuit 1 c).length ≤ E_bd c.1 := by
-        have hcode := length_encCode_le c.2
-        rw [Boolean.encCircuit_apply, length_encProd, encUnary_apply, List.length_replicate]
-        dsimp only [E_bd]
-        have h1 : 2 * c.2.size * (23 + 8 * (c.1 + c.2.size)) ≤
-            2 * (c.1 + 1) ^ d_s * (23 + 8 * (c.1 + (c.1 + 1) ^ d_s)) := by gcongr
-        omega
-      exact (hCu c).trans (Nat.mul_le_mul_left Cu (Nat.pow_le_pow_left (by omega) du))
     have hpoly_ev : ∀ᶠ n : ℕ in atTop, 2 * P_u n * (n + 1) ^ a + 2 * (n + 1) ^ a < 2 ^ n :=
       PolynomiallyBounded.eventually_lt_two_pow (by dsimp only [P_u, E_bd]; fun_prop)
     obtain ⟨M₁, hM₁⟩ := eventually_atTop.mp hpoly_ev
@@ -1488,9 +1267,10 @@ theorem hasSuperpolySavingsNCSAT_one_of_fast_FormulaSAT
     have hcM₁ : M₁ ≤ c.1 := ((le_max_left M₁ M₂).trans (le_max_left _ 1)).trans hMc
     have hcM₂ : M₂ ≤ c.1 := ((le_max_right M₁ M₂).trans (le_max_left _ 1)).trans hMc
     have hc1 : 1 ≤ c.1 := (le_max_right _ 1).trans hMc
-    have hTu_le : T_u c ≤ P_u c.1 := hTu_bd c hsz
-    have hTf_le : T_f (unfoldBounded c_d c) ≤ 2 ^ c.1 / (c.1 + 1) ^ (a + 1) :=
-      hM₂ (unfoldBounded c_d c) hcM₂ (hsz_uf c)
+    have hTu_le : T_u c ≤ P_u c.1 :=
+      (hCu c).trans (Nat.mul_le_mul_left Cu
+        (Nat.pow_le_pow_left (Nat.add_le_add_right (length_encCircuit_le_of_size_pow c hsz) 1) du))
+    have hTf_le := hM₂ (unfoldBounded c_d c) hcM₂ (hsz_uf c)
     have hpow_pos : 0 < (c.1 + 1) ^ a := Nat.pow_pos (Nat.succ_pos c.1)
     have hTf_mul : 2 * T_f (unfoldBounded c_d c) * (c.1 + 1) ^ a ≤ 2 ^ c.1 := by
       have h1 : T_f (unfoldBounded c_d c) * (c.1 + 1) ^ (a + 1) ≤ 2 ^ c.1 :=
@@ -1502,12 +1282,9 @@ theorem hasSuperpolySavingsNCSAT_one_of_fast_FormulaSAT
       nlinarith
     have hTu_mul : 2 * T_u c * (c.1 + 1) ^ a ≤ 2 ^ c.1 := by
       have hlt := hM₁ c.1 hcM₁
-      have h1 : 2 * T_u c * (c.1 + 1) ^ a ≤ 2 * P_u c.1 * (c.1 + 1) ^ a :=
-        Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 2 hTu_le)
+      have h1 := Nat.mul_le_mul_right ((c.1 + 1) ^ a) (Nat.mul_le_mul_left 2 hTu_le)
       omega
-    have hsum_mul : (T_u c + T_f (unfoldBounded c_d c)) * (c.1 + 1) ^ a ≤ 2 ^ c.1 := by
-      linarith
-    exact (Nat.le_div_iff_mul_le hpow_pos).mpr hsum_mul
+    exact (Nat.le_div_iff_mul_le hpow_pos).mpr (by linarith)
 
 /-- **Williams Formula-SAT-to-Lower-Bound Bridge (`E^NP ⊄ FormulaPoly`)**: superpolynomial-savings
 deterministic `Formula-SAT` on polynomial-size De Morgan formulas implies `E^NP ⊄ FormulaPoly`
@@ -1567,35 +1344,19 @@ private theorem eventually_poly_mul_two_pow_nthRoot_succ_le {r : ℕ} (hr : 1 �
       linarith [(Nat.cast_nonneg (Nat.log 2 (n + 1)) : (0 : ℝ) ≤ _)]
     nlinarith
   filter_upwards [h1, h2] with n hn1 hn2
-  have hQ_pow : Q n ≤ 2 ^ (Cq.size + dq * (Nat.log 2 (n + 1) + 1)) := by
-    refine (hCq n).trans ?_
-    rw [pow_add]
-    refine Nat.mul_le_mul (Nat.lt_size_self Cq).le ?_
-    calc (n + 1) ^ dq ≤ (2 ^ (Nat.log 2 (n + 1) + 1)) ^ dq :=
-          Nat.pow_le_pow_left (Nat.lt_pow_succ_log_self one_lt_two (n + 1)).le dq
-      _ = 2 ^ (dq * (Nat.log 2 (n + 1) + 1)) := by rw [← pow_mul, mul_comm]
+  have hQ_pow := (hCq n).trans (mul_add_one_pow_le_two_pow_log Cq dq n)
   refine (Nat.mul_le_mul_right _ hQ_pow).trans ?_
   rw [← pow_add]
   refine Nat.pow_le_pow_right two_pos ?_
   have ha_le : (Nat.nthRoot (r + 1) n : ℝ) ≤ (n : ℝ) ^ ((r + 1 : ℝ)⁻¹) := by
-    have hpow : (Nat.nthRoot (r + 1) n : ℝ) ^ (r + 1) ≤ (n : ℝ) := by
-      exact_mod_cast Nat.pow_nthRoot_le (n := r + 1) (a := n) (Or.inl hr1_ne)
-    calc (Nat.nthRoot (r + 1) n : ℝ)
-        = ((Nat.nthRoot (r + 1) n : ℝ) ^ (r + 1)) ^ ((r + 1 : ℝ)⁻¹) := by
-          rw [← Real.rpow_natCast, ← Real.rpow_mul (Nat.cast_nonneg _), Nat.cast_add,
-            Nat.cast_one, mul_inv_cancel₀ (by positivity), Real.rpow_one]
-      _ ≤ (n : ℝ) ^ ((r + 1 : ℝ)⁻¹) :=
-          Real.rpow_le_rpow (pow_nonneg (Nat.cast_nonneg _) _) hpow (by positivity)
+    simpa only [Nat.cast_add, Nat.cast_one] using Nat.cast_nthRoot_le_rpow (r + 1) n hr1_ne
   have hlt_r := Real.rpow_lt_natCast_nthRoot_add_one r n hr_ne
   have hreal :
       ((Cq.size + dq * (Nat.log 2 (n + 1) + 1) + Nat.nthRoot (r + 1) n : ℕ) : ℝ) <
         (Nat.nthRoot r n : ℝ) + 1 := by
     push_cast at hn2 ⊢
     linarith
-  have hnat_lt :
-      Cq.size + dq * (Nat.log 2 (n + 1) + 1) + Nat.nthRoot (r + 1) n < Nat.nthRoot r n + 1 := by
-    exact_mod_cast hreal
-  omega
+  exact Nat.lt_succ_iff.mp (by exact_mod_cast hreal)
 
 /-- The prefix token list of a De Morgan formula has length `F.leafSize + F.size`. -/
 theorem length_deMorgan_tokens {n : ℕ} (F : Formula signature n) :
@@ -1652,18 +1413,13 @@ theorem hasForallSubexpNCCAPP_one_of_forall_subexp_FormulaCAPP
     (computableInPolyTime_unfoldBounded c_d).exists_computableInO
   obtain ⟨Cu, du, hCu⟩ := hTu_poly.exists_le
   obtain ⟨Cp, dp, hCp⟩ := polynomiallyBounded_iff_le.mp hp
-  have hcomp_raw : ComputableInO (approx ∘ unfoldBounded c_d) (Boolean.encCircuit 1) encRat
-      (fun c => T_u c + T_a (unfoldBounded c_d c))
-      (fun c => S_u c + S_a (unfoldBounded c_d c)) :=
-    hO_a.comp hO_u
   have hcomp : ComputableInO (approx ∘ unfoldBounded c_d) (Boolean.encCircuit 1) encRat
       (fun c => T_u c + T_a (unfoldBounded c_d c))
       (fun c => T_u c + T_a (unfoldBounded c_d c)) :=
-    computableInO_space_le_time hcomp_raw
+    computableInO_space_le_time (hO_a.comp hO_u)
   have hsz_uf (c : Σ n, Circuit signature n 1) :
       (unfoldBounded c_d c).2.size ≤ c_size * (c.1 + 1) ^ c_size :=
     size_unfoldBounded_le c_d c
-  -- Polynomial bounds on `T_u c` and the encoded length of `unfoldBounded c_d c`.
   let E_bd (n : ℕ) : ℕ :=
     2 * n + 1 + (2 * (n + 1) ^ d_s * (23 + 8 * (n + (n + 1) ^ d_s)) + 1 +
       (2 * (n + (n + 1) ^ d_s) + 1))
@@ -1678,104 +1434,79 @@ theorem hasForallSubexpNCCAPP_one_of_forall_subexp_FormulaCAPP
     fun c hsz hdep => ?_⟩
   rw [pow_one] at hdep
   have hunf : (unfoldBounded c_d c).2 = c.2.toFormula 0 :=
-    wireFormulaBounded_eq_wireFormula c.2.program _ _
-      ((c.2.outputDepths_le_depth 0).trans hdep)
+    wireFormulaBounded_eq_wireFormula c.2.program _ _ ((c.2.outputDepths_le_depth 0).trans hdep)
   obtain ⟨herr, hTa⟩ := hspec_a (unfoldBounded c_d c) (hsz_uf c)
   constructor
-  · have hsat_eq :
+  · rw [← Rat.cast_le (K := ℝ)]
+    push_cast
+    have hsat_eq :
         (Finset.univ.filter fun a : BitString c.1 =>
           (wireFormulaBounded c.2.program (c_d * (Nat.log 2 c.1 + 1))
             (c.2.outputs 0)).eval interpretation a = true).card =
         c.2.satCount interpretation := by
       rw [Circuit.satCount]
-      refine congrArg Finset.card ?_
+      congr 1
       ext a
       simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-      have hunf' :
-          wireFormulaBounded c.2.program (c_d * (Nat.log 2 c.1 + 1)) (c.2.outputs 0) =
-            c.2.toFormula 0 := hunf
+      have hunf' : wireFormulaBounded c.2.program (c_d * (Nat.log 2 c.1 + 1))
+          (c.2.outputs 0) = c.2.toFormula 0 := hunf
       rw [hunf', Circuit.eval_toFormula]
-    have herr' :
-        |(approx (unfoldBounded c_d c) : ℝ) -
-          (c.2.satCount interpretation : ℝ) / (2 ^ c.1 : ℝ)| ≤ 1 / 6 := by
-      change |(approx (unfoldBounded c_d c) : ℝ) -
-        ((Finset.univ.filter fun a : BitString c.1 =>
-          (wireFormulaBounded c.2.program (c_d * (Nat.log 2 c.1 + 1))
-            (c.2.outputs 0)).eval interpretation a = true).card : ℝ) /
-          (2 ^ c.1 : ℝ)| ≤ 1 / 6 at herr
-      rwa [hsat_eq] at herr
-    have herrQ :
-        ((|approx (unfoldBounded c_d c) -
-            (c.2.satCount interpretation : ℚ) / (2 : ℚ) ^ c.1| : ℚ) : ℝ) ≤
-          ((1 / 6 : ℚ) : ℝ) := by
-      push_cast
-      exact herr'
-    exact Rat.cast_le.mp herrQ
-  · have hTu_le : T_u c ≤ P_u c.1 := by
-      have hlen_c : (Boolean.encCircuit 1 c).length ≤ E_bd c.1 := by
-        have hcode := length_encCode_le c.2
-        rw [Boolean.encCircuit_apply, length_encProd, encUnary_apply, List.length_replicate]
-        dsimp only [E_bd]
-        have h1 : 2 * c.2.size * (23 + 8 * (c.1 + c.2.size)) ≤
-            2 * (c.1 + 1) ^ d_s * (23 + 8 * (c.1 + (c.1 + 1) ^ d_s)) := by gcongr
-        omega
-      exact (hCu c).trans (Nat.mul_le_mul_left Cu (Nat.pow_le_pow_left (by omega) du))
-    have hF_len :
-        (encDeMorganFormula (unfoldBounded c_d c)).length ≤ F_len_bd c.1 := by
+    change |(approx (unfoldBounded c_d c) : ℝ) -
+      ((Finset.univ.filter fun a : BitString c.1 =>
+        (wireFormulaBounded c.2.program (c_d * (Nat.log 2 c.1 + 1))
+          (c.2.outputs 0)).eval interpretation a = true).card : ℝ) / (2 ^ c.1 : ℝ)| ≤ 1 / 6 at herr
+    simpa only [Function.comp_apply, hsat_eq] using herr
+  · have hTu_le : T_u c ≤ P_u c.1 :=
+      (hCu c).trans (Nat.mul_le_mul_left Cu
+        (Nat.pow_le_pow_left (Nat.add_le_add_right (length_encCircuit_le_of_size_pow c hsz) 1) du))
+    have hF_len : (encDeMorganFormula (unfoldBounded c_d c)).length ≤ F_len_bd c.1 := by
       change (encProd encUnary (encList encFormulaToken)
-          (c.1, (unfoldBounded c_d c).2.tokens)).length ≤ F_len_bd c.1
+        (c.1, (unfoldBounded c_d c).2.tokens)).length ≤ F_len_bd c.1
       rw [length_encProd, encUnary_apply, List.length_replicate]
+      have hmem_in : ∀ (F : Formula signature c.1) (w : ℕ),
+          FormulaToken.input w ∈ F.tokens → w < c.1 := by
+        intro F
+        induction F with
+        | input i =>
+            intro w hw
+            simp only [Formula.tokens, List.mem_singleton, FormulaToken.input.injEq] at hw
+            exact hw ▸ i.isLt
+        | gate op args ih =>
+            intro w hw
+            cases op with
+            | const _ => simp [Formula.tokens] at hw
+            | not =>
+                simp only [Formula.tokens, List.mem_cons, reduceCtorEq, false_or] at hw
+                exact ih 0 w hw
+            | and | or =>
+                simp only [Formula.tokens, List.mem_cons, reduceCtorEq, false_or,
+                  List.mem_append] at hw
+                rcases hw with h0 | h1
+                · exact ih 0 w h0
+                · exact ih 1 w h1
       have htok_le : ∀ tok ∈ (unfoldBounded c_d c).2.tokens,
           (encFormulaToken tok).length ≤ c.1 + 5 := by
-        have hmem_in : ∀ (F : Formula signature c.1) (w : ℕ),
-            FormulaToken.input w ∈ F.tokens → w < c.1 := by
-          intro F
-          induction F with
-          | input i =>
-              intro w hw
-              simp only [Formula.tokens, List.mem_singleton, FormulaToken.input.injEq] at hw
-              exact hw ▸ i.isLt
-          | gate op args ih =>
-              intro w hw
-              cases op with
-              | const b => simp [Formula.tokens] at hw
-              | not =>
-                  simp only [Formula.tokens, List.mem_cons, reduceCtorEq, false_or] at hw
-                  exact ih 0 w hw
-              | and =>
-                  simp only [Formula.tokens, List.mem_cons, reduceCtorEq, false_or,
-                    List.mem_append] at hw
-                  rcases hw with h0 | h1
-                  · exact ih 0 w h0
-                  · exact ih 1 w h1
-              | or =>
-                  simp only [Formula.tokens, List.mem_cons, reduceCtorEq, false_or,
-                    List.mem_append] at hw
-                  rcases hw with h0 | h1
-                  · exact ih 0 w h0
-                  · exact ih 1 w h1
         intro tok htok
         cases tok with
         | input w =>
-            have hw := hmem_in _ w htok
-            have hnat := length_encNat_le_self w
+            have := hmem_in _ w htok
+            have := length_encNat_le_self w
             change (false :: true :: encNat w).length ≤ c.1 + 5
             simp only [List.length_cons]
             omega
-        | const b => change 3 ≤ c.1 + 5; omega
+        | const _ => change 3 ≤ c.1 + 5; omega
         | not => change 2 ≤ c.1 + 5; omega
-        | and => change 3 ≤ c.1 + 5; omega
-        | or => change 3 ≤ c.1 + 5; omega
+        | and | or => change 3 ≤ c.1 + 5; omega
       have hlist := length_encList_le encFormulaToken (unfoldBounded c_d c).2.tokens htok_le
       have hlen_t :
           (unfoldBounded c_d c).2.tokens.length ≤ 2 * (c_size * (c.1 + 1) ^ c_size) + 1 := by
         rw [length_deMorgan_tokens]
         have hleaf : (unfoldBounded c_d c).2.leafSize ≤ (unfoldBounded c_d c).2.size + 1 := by
           simpa using (unfoldBounded c_d c).2.leafSize_le Boolean.arity_le_two
-        have hsz' := hsz_uf c
+        have := hsz_uf c
         omega
       dsimp only [F_len_bd]
-      have hmul := Nat.mul_le_mul_right (2 * (c.1 + 5) + 1) hlen_t
+      have := Nat.mul_le_mul_right (2 * (c.1 + 5) + 1) hlen_t
       omega
     have hp_le : p ((encDeMorganFormula (unfoldBounded c_d c)).length) ≤
         Cp * (F_len_bd c.1 + 1) ^ dp :=
@@ -1789,27 +1520,19 @@ theorem hasForallSubexpNCCAPP_one_of_forall_subexp_FormulaCAPP
       dsimp only [Q]
       nlinarith
     by_cases hbig : N₀ ≤ c.1
-    · have hdom := hN₀ c.1 hbig
-      have hC1 : 1 ≤ C_fin := by dsimp only [C_fin]; omega
-      calc T_u c + T_a (unfoldBounded c_d c)
-          ≤ Q c.1 * 2 ^ Nat.nthRoot (r_exp + 1) c.1 := htot_le
-        _ ≤ 2 ^ Nat.nthRoot r_exp c.1 := hdom
-        _ ≤ C_fin * 2 ^ Nat.nthRoot r_exp c.1 + C_fin := by nlinarith
-    · have hlt : c.1 ≤ N₀ := by omega
-      have hQ_mono : Q c.1 ≤ Q N₀ := by
+    · have hdom := htot_le.trans (hN₀ c.1 hbig)
+      have : 1 ≤ C_fin := by dsimp only [C_fin]; omega
+      nlinarith
+    · have hQ_mono : Q c.1 ≤ Q N₀ := by
+        have : c.1 ≤ N₀ := by omega
         dsimp only [Q, P_u, E_bd, F_len_bd]
         gcongr
-      have hnr_le : Nat.nthRoot (r_exp + 1) c.1 ≤ N₀ := by
-        have h1 : Nat.nthRoot (r_exp + 1) c.1 ≤ c.1 :=
-          (Nat.le_self_pow (by omega : r_exp + 1 ≠ 0) _).trans
-            (Nat.pow_nthRoot_le (n := r_exp + 1) (a := c.1) (Or.inl (by omega)))
-        omega
-      have hsmall : Q c.1 * 2 ^ Nat.nthRoot (r_exp + 1) c.1 ≤ C_fin := by
-        have h1 : Q c.1 * 2 ^ Nat.nthRoot (r_exp + 1) c.1 ≤ Q N₀ * 2 ^ N₀ :=
-          Nat.mul_le_mul hQ_mono (Nat.pow_le_pow_right two_pos hnr_le)
-        dsimp only [C_fin]
-        omega
-      exact htot_le.trans (hsmall.trans (Nat.le_add_left _ _))
+      have hnr_le : Nat.nthRoot (r_exp + 1) c.1 ≤ N₀ :=
+        ((Nat.le_self_pow (by omega : r_exp + 1 ≠ 0) _).trans
+          (Nat.pow_nthRoot_le (n := r_exp + 1) (a := c.1) (Or.inl (by omega)))).trans (by omega)
+      have hsmall := Nat.mul_le_mul hQ_mono (Nat.pow_le_pow_right two_pos hnr_le)
+      dsimp only [C_fin]
+      omega
 
 /-- **Williams–IKW Formula-CAPP-to-Lower-Bound Bridge (`NEXP ⊄ FormulaPoly`)**: subexponential
 deterministic white-box `Formula-CAPP` on polynomial-size De Morgan formulas implies
