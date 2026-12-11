@@ -18,6 +18,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Codec
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 import CslibFrontier.Computability.Probabilistic.Oracle.Guard
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Probability.PMF.Map
@@ -540,32 +541,11 @@ theorem runWith_lowerWith_eq_map_closeEval_runFrom {ι α σ : Type} {E : ι →
     (prog : ProbOracleComp E α) (s : M.State) :
     ProbOracleComp.runWith oracle (prog.lowerWith I limit) (toState s) =
       (Machine.closeEval (M.runFrom prog s)).map (Prod.map id toState) := by
-  induction prog generalizing s with
-  | pure a =>
-    change ProbOracleComp.runWith oracle (pure a) (toState s) =
-      (Machine.closeEval (pure (a, s))).map (Prod.map id toState)
-    rw [ProbOracleComp.runWith_pure, Machine.closeEval_pure, PMF.pure_map]
-    rfl
-  | liftBind q cont ih =>
-    cases q with
-    | inl k =>
-      have hk : PFunctor.FreeM.liftBind (Sum.inl k : ℕ ⊕ ι) cont =
-          (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont) := rfl
-      rw [hk, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-        ProbOracleComp.simulate_sample, Machine.runFrom_bind, Machine.runFrom_sample]
-      simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-        Machine.closeEval_bind, Machine.closeEval_map, Machine.closeEval_sample,
-        PMF.bind_map, Function.comp_def]
-      rw [PMF.map_bind]
-      exact congrArg (PMF.bind _) (funext fun u => ih u s)
-    | inr eQ =>
-      have hq : PFunctor.FreeM.liftBind (Sum.inr eQ : ℕ ⊕ ι) cont =
-          (ProbOracleComp.query eQ >>= cont) := rfl
-      rw [hq, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-        ProbOracleComp.simulate_query, Machine.runFrom_bind, Machine.runFrom_query]
-      simp only [ProbOracleComp.runWith_bind, Machine.closeEval_bind]
-      rw [hstep eQ s, PMF.bind_map, PMF.map_bind]
-      exact congrArg (PMF.bind _) (funext fun y => ih y.1 y.2)
+  rw [lowerWith, runWith_simulate, Machine.closeEval_runFrom]
+  exact (ProbOracleComp.runWith_map_state
+    (fun q t => Machine.closeEval ((M.handle q).run t))
+    (fun q st => ProbOracleComp.runWith oracle (I.lowerQuery limit q) st)
+    toState (fun q t => (hstep q t).symm) prog s).symm
 
 end ProbOracleComp
 

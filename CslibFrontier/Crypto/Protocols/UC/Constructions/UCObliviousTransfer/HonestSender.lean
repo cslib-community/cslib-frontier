@@ -93,7 +93,7 @@ structure PVWBothHonestState : Type where
 When `dummy = false`, `deliverPK pk₀` encrypts `msgs`; when `dummy = true`, it encrypts
 `⟨false, false⟩`. On `deliverCT`, honest receiver `1` outputs `msgs.select b` directly. -/
 @[expose] def pvwBothHonestMachine (F : PrimeOrderGroupFamily) (desc : F.Desc)
-    (crs : PVWCRS) (pk₀ : PVWRecvMsg) (dummy : Bool) : Machine OracleSpec.empty PVWExecSpec where
+    (crs : CRSTriple) (pk₀ : PVWRecvMsg) (dummy : Bool) : Machine OracleSpec.empty PVWExecSpec where
   State := PVWBothHonestState
   init := pure {}
   handle
@@ -147,7 +147,7 @@ deferred to follow-up work tracked in #8377 / #5293. -/
   if (1 : Fin 2) ∈ C then
     fun κ desc h u v => do
       let z ← draw κ
-      let crs : PVWCRS := { h := F.encode desc h, u := F.encode desc u, v := F.encode desc v }
+      let crs : CRSTriple := { h := F.encode desc h, u := F.encode desc u, v := F.encode desc v }
       (pvwFixedCRSMachine F desc crs C).run (Z κ z)
   else
     fun κ desc h a b => do
@@ -155,7 +155,7 @@ deferred to follow-up work tracked in #8377 / #5293. -/
       let z ← draw κ
       let wg := F.encode desc (F.generator desc)
       let wh := F.encode desc h
-      let crs : PVWCRS := { h := wh, u := F.smul (desc, y, wg), v := F.smul (desc, y, wh) }
+      let crs : CRSTriple := { h := wh, u := F.smul (desc, y, wg), v := F.smul (desc, y, wh) }
       let pk₀ : PVWRecvMsg := { a := F.encode desc a, b := F.encode desc b }
       (pvwBothHonestMachine F.toPrimeOrderGroupFamily desc crs pk₀ false).run (Z κ z)
 
@@ -169,7 +169,7 @@ private theorem map_eq_bind_pure_map {α β γ : Type} (p : PMF (α × β)) (f :
 
 private structure CRInv (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (α y z : ZMod (F.order desc)) (s : PVWSimState × OTState Bool) : Prop where
-  hcrs : s.1.crs = pvwCRSOfExponents F desc α y z
+  hcrs : s.1.crs = crsOfExponents F desc α y z
   halpha : s.1.alpha = α.val
   hab : s.2.aborted = false
   hnone : s.1.simCT = none → s.2.receiverChoice = none ∧ s.2.delivered = false
@@ -182,13 +182,13 @@ private abbrev CRStepProp (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.De
     (q : (Fin 2 × OTInput Bool) ⊕ RoutedNetQ 2 (OTInput Bool) PVWFullNetQ)
     (s : PVWSimState × OTState Bool) : Prop :=
   let Fp := F.toPrimeOrderGroupFamily
-  pvwFixedStep F (d κ) (pvwCRSOfExponents Fp (d κ) α y z) {1} q (crRep s) =
+  pvwFixedStep F (d κ) (crsOfExponents Fp (d κ) α y z) {1} q (crRep s) =
     (pvwIdealStep F d κ {1} q s).map (fun p => (p.1, crRep p.2)) ∧
     ∀ p ∈ (pvwIdealStep F d κ {1} q s).support, CRInv Fp (d κ) α y z p.2
 
 private theorem eval_pvwSampleEncPair_messy_match (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (α y z : ZMod (F.order desc)) (hz : z ≠ α * y) (A B : F.Carrier desc) (msgs : OTMessages Bool) :
-    let crs := pvwCRSOfExponents F desc α y z
+    let crs := crsOfExponents F desc α y z
     let pk : PVWRecvMsg := { a := F.encode desc A, b := F.encode desc B }
     let b := pvwExtractChoice F desc α.val pk
     let simMsgs : OTMessages Bool :=
@@ -233,11 +233,11 @@ private theorem cr_step_deliverPK_active (F : DecodablePrimeOrderGroupFamily) (d
   have hpkEq : pk = { a := F.encode (d κ) A, b := F.encode (d κ) B } := by
     cases pk; simp only [PVWRecvMsg.mk.injEq]; exact ⟨hA.symm, hB.symm⟩
   obtain ⟨hrc, _⟩ := hs.hnone hct
-  have hcrs : stS.crs = pvwCRSOfExponents F.toPrimeOrderGroupFamily (d κ) α y z := hs.hcrs
+  have hcrs : stS.crs = crsOfExponents F.toPrimeOrderGroupFamily (d κ) α y z := hs.hcrs
   have halpha : stS.alpha = α.val := hs.halpha
   have hab : fSt.aborted = false := hs.hab
   dsimp only at hrc
-  let crs := pvwCRSOfExponents F.toPrimeOrderGroupFamily (d κ) α y z
+  let crs := crsOfExponents F.toPrimeOrderGroupFamily (d κ) α y z
   let b := pvwExtractChoice F.toPrimeOrderGroupFamily (d κ) α.val pk
   let simMsgs : OTMessages Bool :=
     if b then ⟨false, msgs.select true⟩ else ⟨msgs.select false, false⟩
@@ -294,12 +294,12 @@ private theorem cr_step_deliverPK (F : DecodablePrimeOrderGroupFamily) (d : ℕ 
 private theorem eval_fixedCRS_eq_ideal_corruptReceiver_of_ne (F : DecodablePrimeOrderGroupFamily)
     (d : ℕ → F.Desc) (κ : ℕ) (α y z : ZMod (F.order (d κ))) (hz : z ≠ α * y)
     (prog : ProbOracleComp PVWExecSpec Bool) :
-    let crs := pvwCRSOfExponents F.toPrimeOrderGroupFamily (d κ) α y z
+    let crs := crsOfExponents F.toPrimeOrderGroupFamily (d κ) α y z
     ((pvwFixedCRSMachine F (d κ) crs {1}).run prog).eval =
       ((pvwIdealFromInit F d κ {1} { crs := crs, alpha := α.val, y := y.val }).run prog).eval := by
   have h0 : (0 : Fin 2) ∉ ({1} : Finset (Fin 2)) := by decide
   have h1 : (1 : Fin 2) ∈ ({1} : Finset (Fin 2)) := by decide
-  let crs := pvwCRSOfExponents F.toPrimeOrderGroupFamily (d κ) α y z
+  let crs := crsOfExponents F.toPrimeOrderGroupFamily (d κ) α y z
   have hstep : ∀ q s, CRInv F.toPrimeOrderGroupFamily (d κ) α y z s →
       CRStepProp F d κ α y z q s := by
     intro q ⟨stS, fSt⟩ hs
@@ -367,25 +367,25 @@ private theorem advantage_pvwOT_corruptReceiver_le (F : DecodablePrimeOrderGroup
     simp only [exec_dummyAdversary, eval_exec_pvwOTProtocolIdeal_eq_fixedCRS, pvwRealCRS_eval,
       PrimeOrderGroupFamily.ddhRealGame, Game.withSetup_pure, eval_ddhRealExperiment,
       pvwDDHDistinguisher, h1, ↓reduceIte, ProbComp.eval_bind, PMF.bind_bind, PMF.pure_bind,
-      pvwCRSOfExponents]
+      crsOfExponents]
     rw [PMF.bind_comm]; exact congrArg _ (funext fun _ => PMF.bind_comm _ _ _)
   have hrand : F.toPrimeOrderGroupFamily.ddhRandomGame (fun n => PMF.pure (d n))
         (pvwDDHDistinguisher F {1} Z draw) κ =
       uQ.bind fun α => uQ.bind fun y => uQ.bind fun z => (draw κ).eval.bind fun w =>
         ((pvwFixedCRSMachine F desc
-          (pvwCRSOfExponents F.toPrimeOrderGroupFamily desc α y z) {1}).run (Z κ w)).eval := by
+          (crsOfExponents F.toPrimeOrderGroupFamily desc α y z) {1}).run (Z κ w)).eval := by
     simp only [PrimeOrderGroupFamily.ddhRandomGame, Game.withSetup_pure, eval_ddhRandomExperiment,
-      pvwDDHDistinguisher, h1, ↓reduceIte, ProbComp.eval_bind, pvwCRSOfExponents, uQ, desc]
+      pvwDDHDistinguisher, h1, ↓reduceIte, ProbComp.eval_bind, crsOfExponents, uQ, desc]
   have hideal : ((draw κ).eval.bind fun w =>
         (exec (fot Bool).toProtocol (pvwOTSimIdeal F d) {1} Z κ w).eval) =
       uQ.bind fun α => uQ.bind fun y => uQ.bind fun z => (draw κ).eval.bind fun w =>
         ((pvwIdealFromInit F d κ {1}
-          { crs := pvwCRSOfExponents F.toPrimeOrderGroupFamily desc α y z,
+          { crs := crsOfExponents F.toPrimeOrderGroupFamily desc α y z,
             alpha := α.val, y := y.val }).run (Z κ w)).eval := by
     simp_rw [exec, eval_exec_pvwIdeal_eq_bind_init]
     simp only [pvwOTSimAtIdeal, hcond, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
       bind_eval_pvwUnifExp, PMF.bind_bind, PMF.pure_bind, F.smul_encode, ZMod.natCast_zmod_val,
-      pvwCRSOfExponents, uQ, desc]
+      crsOfExponents, uQ, desc]
     rw [PMF.bind_comm]; refine congrArg _ (funext fun _ => ?_)
     rw [PMF.bind_comm]; exact congrArg _ (funext fun _ => PMF.bind_comm _ _ _)
   rw [hreal]
@@ -402,12 +402,12 @@ private theorem advantage_pvwOT_corruptReceiver_le (F : DecodablePrimeOrderGroup
 
 /-! ### Case 2: Both parties honest (`C = ∅`) -/
 
-private abbrev bhEagerPKMachine (F : PrimeOrderGroupFamily) (desc : F.Desc) (crs : PVWCRS)
+private abbrev bhEagerPKMachine (F : PrimeOrderGroupFamily) (desc : F.Desc) (crs : CRSTriple)
     (samplePK : ProbComp PVWRecvMsg) (dummy : Bool) : Machine OracleSpec.empty PVWExecSpec :=
   paramInitMachine samplePK ({} : PVWBothHonestState)
     fun pk => (pvwBothHonestMachine F desc crs pk dummy).handle
 
-private noncomputable def bhEagerStep (F : PrimeOrderGroupFamily) (desc : F.Desc) (crs : PVWCRS)
+private noncomputable def bhEagerStep (F : PrimeOrderGroupFamily) (desc : F.Desc) (crs : CRSTriple)
     (dummy : Bool) (q) (p : PVWBothHonestState × PVWRecvMsg) :
     PMF (PVWExecSpec q × (PVWBothHonestState × PVWRecvMsg)) :=
   (Machine.closeEval (((pvwBothHonestMachine F desc crs p.2 dummy).handle q).run p.1)).map
@@ -431,7 +431,7 @@ private noncomputable def bhLazyKernel {S : Type} (base : S → PVWBothHonestSta
   | some pk => PMF.pure (base s, pk)
   | none => samplePK.eval.map (base s, ·)
 
-private theorem bhLazy_det {S : Type} {F : PrimeOrderGroupFamily} {desc : F.Desc} {crs : PVWCRS}
+private theorem bhLazy_det {S : Type} {F : PrimeOrderGroupFamily} {desc : F.Desc} {crs : CRSTriple}
     {dummy : Bool} {base : S → PVWBothHonestState} {pkOf : S → Option PVWRecvMsg}
     {samplePK : ProbComp PVWRecvMsg} {Inv : S → Prop}
     {stepS : (q : _) → S → PMF (PVWExecSpec q × S)} {q} {s s' : S} (r : PVWExecSpec q)
@@ -457,7 +457,7 @@ private structure BHRealInv (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (α y : ZMod (F.order desc)) (st : PVWState) : Prop where
   hrc : ∀ rc, st.recvChoice = some rc →
     rc.rand < F.order desc ∧
-      rc.pk = pvwChoosePK F desc (pvwCRSOfExponents F desc α y (α * y)) rc.bit rc.rand
+      rc.pk = pvwChoosePK F desc (crsOfExponents F desc α y (α * y)) rc.bit rc.rand
   hct : ∀ ct, st.senderCT = some ct →
     ∃ msgs rc, st.senderMsgs = some msgs ∧ st.recvChoice = some rc ∧
       pvwDecrypt F desc rc.bit rc.rand ct = msgs.select rc.bit
@@ -471,7 +471,7 @@ private abbrev BHRealStepProp (F : DecodablePrimeOrderGroupFamily) (desc : F.Des
     (q : (Fin 2 × OTInput Bool) ⊕ RoutedNetQ 2 (OTInput Bool) PVWFullNetQ)
     (st : PVWState) : Prop :=
   let Fp := F.toPrimeOrderGroupFamily
-  let crs := pvwCRSOfExponents Fp desc α y (α * y)
+  let crs := crsOfExponents Fp desc α y (α * y)
   let ker := bhLazyKernel bhRealBase (fun s => s.recvChoice.map (·.pk)) (sampleDecPK Fp desc α)
   ((ker st).bind fun p => bhEagerStep Fp desc crs false q p) =
     (pvwFixedStep F desc crs ∅ q st).bind (fun z => (ker z.2).map (z.1, ·)) ∧
@@ -589,7 +589,7 @@ private theorem bhReal_step_inr (F : DecodablePrimeOrderGroupFamily) (desc : F.D
     (α y : ZMod (F.order desc)) (qNet : RoutedNetQ 2 (OTInput Bool) PVWFullNetQ) (st : PVWState)
     (hs : BHRealInv F.toPrimeOrderGroupFamily desc α y st) :
     BHRealStepProp F desc α y (.inr qNet) st := by
-  let crs := pvwCRSOfExponents F.toPrimeOrderGroupFamily desc α y (α * y)
+  let crs := crsOfExponents F.toPrimeOrderGroupFamily desc α y (α * y)
   rcases qNet with ⟨i, x⟩ | (⟨⟩ | pk | ⟨⟩ | ct | ⟨⟩) | ⟨i, ⟨⟩⟩ | ⟨⟩
   · exact bhLazy_det (Sum.inl none) rfl hs (fun _ => rfl) rfl
   · cases hrc : st.recvChoice with
@@ -621,12 +621,12 @@ private theorem bhReal_step_inr (F : DecodablePrimeOrderGroupFamily) (desc : F.D
 private theorem eval_bothHonest_false_eq_true_of_ne (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (α y w₁ w₂ : ZMod (F.order desc)) (hw : w₂ ≠ α * w₁)
     (prog : ProbOracleComp PVWExecSpec Bool) :
-    let crs := pvwCRSOfExponents F desc α y (α * y)
+    let crs := crsOfExponents F desc α y (α * y)
     let pk₀ : PVWRecvMsg :=
       { a := F.encode desc (w₁ • F.generator desc), b := F.encode desc (w₂ • F.generator desc) }
     ((pvwBothHonestMachine F desc crs pk₀ false).run prog).eval =
       ((pvwBothHonestMachine F desc crs pk₀ true).run prog).eval := by
-  let g := F.generator desc; let crs := pvwCRSOfExponents F desc α y (α * y)
+  let g := F.generator desc; let crs := crsOfExponents F desc α y (α * y)
   let pk₀ : PVWRecvMsg := { a := F.encode desc (w₁ • g), b := F.encode desc (w₂ • g) }
   have hm0 : w₂ • g ≠ α • (w₁ • g) := fun h => hw (by
     rw [smul_smul] at h; exact F.smul_generator_injective desc h)
@@ -667,7 +667,7 @@ private theorem eval_bothHonest_false_eq_true_of_ne (F : PrimeOrderGroupFamily) 
 
 private structure BHIdealInv (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (α y : ZMod (F.order desc)) (s : PVWSimState × OTState Bool) : Prop where
-  hcrs : s.1.crs = pvwCRSOfExponents F desc α y (α * y)
+  hcrs : s.1.crs = crsOfExponents F desc α y (α * y)
   hdone : s.1.recDone = (s.2.delivered || s.2.aborted)
   hpk : s.1.simPK.isSome → s.2.receiverChoice.isSome
   hct : s.1.simCT.isSome → s.2.senderMsgs.isSome ∧ s.2.receiverChoice.isSome ∧ s.1.simPK.isSome
@@ -702,7 +702,7 @@ private abbrev BHIdealStepProp (F : DecodablePrimeOrderGroupFamily) (d : ℕ →
     (q : (Fin 2 × OTInput Bool) ⊕ RoutedNetQ 2 (OTInput Bool) PVWFullNetQ)
     (s : PVWSimState × OTState Bool) : Prop :=
   let Fp := F.toPrimeOrderGroupFamily
-  let crs := pvwCRSOfExponents Fp (d κ) α y (α * y)
+  let crs := crsOfExponents Fp (d κ) α y (α * y)
   let ker := bhLazyKernel bhIdealBase (fun t => t.1.simPK.map (·.pk)) (sampleRandPK Fp (d κ))
   ((ker s).bind fun p => bhEagerStep Fp (d κ) crs true q p) =
     (pvwIdealStep F d κ ∅ q s).bind (fun z => (ker z.2).map (z.1, ·)) ∧
@@ -719,7 +719,7 @@ private theorem bhIdeal_step_recDone (F : DecodablePrimeOrderGroupFamily) (d : �
       (fun _ => by simp [bhIdealBase, pvwBothHonestMachine, StateT.run, ho])
       (by rw [pvwIdealStep_inr]; simp [pvwOTSimAtIdeal, StateT.run, hd])
 
-private def bhIdealDeliverPKCont (F : PrimeOrderGroupFamily) (desc : F.Desc) (crs : PVWCRS)
+private def bhIdealDeliverPKCont (F : PrimeOrderGroupFamily) (desc : F.Desc) (crs : CRSTriple)
     (pk pk₀ : PVWRecvMsg) (st1 : PVWSimState) :
     ProbOracleComp
       (netSpec (RoutedNetQ 2 (OTInput Bool) OTBackdoor)
@@ -737,7 +737,7 @@ private theorem bhIdeal_deliverPK_cont (F : DecodablePrimeOrderGroupFamily) (d :
     (hct : stS.simCT = none) (hsm : fSt.senderMsgs = some msgs) (hrc : fSt.receiverChoice = some b)
     (hcrs1 : st1.crs = stS.crs) (hdone1 : st1.recDone = stS.recDone) (hct1 : st1.simCT = none)
     (hpk1 : st1.simPK.map (·.pk) = some pk₀) :
-    let Fp := F.toPrimeOrderGroupFamily; let crs := pvwCRSOfExponents Fp (d κ) α y (α * y)
+    let Fp := F.toPrimeOrderGroupFamily; let crs := crsOfExponents Fp (d κ) α y (α * y)
     let ker := bhLazyKernel bhIdealBase (fun t => t.1.simPK.map (·.pk)) (sampleRandPK Fp (d κ))
     let step := (evalFotSimProg ∅ (bhIdealDeliverPKCont Fp (d κ) stS.crs pk pk₀ st1) fSt).map
       fun ((r, st'), fs') => (r, (st', fs'))
@@ -745,7 +745,7 @@ private theorem bhIdeal_deliverPK_cont (F : DecodablePrimeOrderGroupFamily) (d :
         (bhIdealBase (stS, fSt), pk₀) =
       step.bind (fun z => (ker z.2).map (z.1, ·)) ∧
     ∀ z ∈ step.support, BHIdealInv Fp (d κ) α y z.2 := by
-  have hcrs : stS.crs = pvwCRSOfExponents F.toPrimeOrderGroupFamily (d κ) α y (α * y) := hs.hcrs
+  have hcrs : stS.crs = crsOfExponents F.toPrimeOrderGroupFamily (d κ) α y (α * y) := hs.hcrs
   have hpk1Some : st1.simPK.isSome = true := by
     cases hp : st1.simPK <;> simp [hp] at hpk1 ⊢
   by_cases heq : pk = pk₀
@@ -876,7 +876,7 @@ private theorem bhIdeal_step_readPK (F : DecodablePrimeOrderGroupFamily) (d : �
     (κ : ℕ) (α y : ZMod (F.order (d κ))) (stS : PVWSimState) (fSt : OTState Bool)
     (hs : BHIdealInv F.toPrimeOrderGroupFamily (d κ) α y (stS, fSt)) :
     BHIdealStepProp F d κ α y (.inr (.inr (.inl .readPK))) (stS, fSt) := by
-  have hcrs : stS.crs = pvwCRSOfExponents F.toPrimeOrderGroupFamily (d κ) α y (α * y) := hs.hcrs
+  have hcrs : stS.crs = crsOfExponents F.toPrimeOrderGroupFamily (d κ) α y (α * y) := hs.hcrs
   cases hrc : fSt.receiverChoice with
   | none =>
     have hpkN : stS.simPK = none := by
@@ -915,7 +915,7 @@ private theorem bhIdeal_step_deliverCT (F : DecodablePrimeOrderGroupFamily) (d :
     (κ : ℕ) (α y : ZMod (F.order (d κ))) (ct : PVWSendMsg) (stS : PVWSimState)
     (fSt : OTState Bool) (hs : BHIdealInv F.toPrimeOrderGroupFamily (d κ) α y (stS, fSt)) :
     BHIdealStepProp F d κ α y (.inr (.inr (.inl (.deliverCT ct)))) (stS, fSt) := by
-  have hcrs : stS.crs = pvwCRSOfExponents F.toPrimeOrderGroupFamily (d κ) α y (α * y) := hs.hcrs
+  have hcrs : stS.crs = crsOfExponents F.toPrimeOrderGroupFamily (d κ) α y (α * y) := hs.hcrs
   cases hd : stS.recDone with
   | true => exact bhIdeal_step_recDone F d κ α y stS fSt hs hd (.inl ⟨ct, rfl⟩)
   | false =>
@@ -950,7 +950,7 @@ private theorem bhIdeal_step_inr (F : DecodablePrimeOrderGroupFamily) (d : ℕ �
     (stS : PVWSimState) (fSt : OTState Bool)
     (hs : BHIdealInv F.toPrimeOrderGroupFamily (d κ) α y (stS, fSt)) :
     BHIdealStepProp F d κ α y (.inr qNet) (stS, fSt) := by
-  let crs := pvwCRSOfExponents F.toPrimeOrderGroupFamily (d κ) α y (α * y)
+  let crs := crsOfExponents F.toPrimeOrderGroupFamily (d κ) α y (α * y)
   have hcrs : stS.crs = crs := hs.hcrs
   rcases qNet with ⟨i, x⟩ | (⟨⟩ | pk | ⟨⟩ | ct | ⟨⟩) | ⟨i, ⟨⟩⟩ | ⟨⟩
   · exact bhLazy_det (Sum.inl none) rfl hs (fun _ => rfl)
@@ -987,14 +987,14 @@ private theorem bhIdeal_step_inr (F : DecodablePrimeOrderGroupFamily) (d : ℕ �
 
 private theorem bhReal_pt (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (α y : ZMod (F.order desc)) (prog : ProbOracleComp PVWExecSpec Bool) :
-    ((pvwFixedCRSMachine F desc (pvwCRSOfExponents F.toPrimeOrderGroupFamily desc α y (α * y))
+    ((pvwFixedCRSMachine F desc (crsOfExponents F.toPrimeOrderGroupFamily desc α y (α * y))
         ∅).run prog).eval =
       (PMF.uniformOfFintype (ZMod (F.order desc))).bind fun r =>
         ((pvwBothHonestMachine F.toPrimeOrderGroupFamily desc
-          (pvwCRSOfExponents F.toPrimeOrderGroupFamily desc α y (α * y))
+          (crsOfExponents F.toPrimeOrderGroupFamily desc α y (α * y))
           { a := F.encode desc (r • F.generator desc),
             b := F.encode desc ((α * r) • F.generator desc) } false).run prog).eval := by
-  let Fp := F.toPrimeOrderGroupFamily; let crs := pvwCRSOfExponents Fp desc α y (α * y)
+  let Fp := F.toPrimeOrderGroupFamily; let crs := crsOfExponents Fp desc α y (α * y)
   have heq : ∀ q (p : PVWBothHonestState × PVWRecvMsg),
       Machine.closeEval (((bhEagerPKMachine Fp desc crs (sampleDecPK Fp desc α) false).handle
         q).run p) = bhEagerStep Fp desc crs false q p := fun _ _ => Machine.closeEval_map _ _
@@ -1020,15 +1020,15 @@ private theorem bhReal_pt (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
 private theorem bhIdeal_pt (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) (κ : ℕ)
     (α y : ZMod (F.order (d κ))) (prog : ProbOracleComp PVWExecSpec Bool) :
     ((pvwIdealFromInit F d κ ∅
-        { crs := pvwCRSOfExponents F.toPrimeOrderGroupFamily (d κ) α y (α * y),
+        { crs := crsOfExponents F.toPrimeOrderGroupFamily (d κ) α y (α * y),
           alpha := α.val, y := y.val }).run prog).eval =
       (PMF.uniformOfFintype (ZMod (F.order (d κ)))).bind fun w₁ =>
         (PMF.uniformOfFintype (ZMod (F.order (d κ)))).bind fun w₂ =>
           ((pvwBothHonestMachine F.toPrimeOrderGroupFamily (d κ)
-            (pvwCRSOfExponents F.toPrimeOrderGroupFamily (d κ) α y (α * y))
+            (crsOfExponents F.toPrimeOrderGroupFamily (d κ) α y (α * y))
             { a := F.encode (d κ) (w₁ • F.generator (d κ)),
               b := F.encode (d κ) (w₂ • F.generator (d κ)) } true).run prog).eval := by
-  let Fp := F.toPrimeOrderGroupFamily; let crs := pvwCRSOfExponents Fp (d κ) α y (α * y)
+  let Fp := F.toPrimeOrderGroupFamily; let crs := crsOfExponents Fp (d κ) α y (α * y)
   have heq : ∀ q (p : PVWBothHonestState × PVWRecvMsg),
       Machine.closeEval (((bhEagerPKMachine Fp (d κ) crs (sampleRandPK Fp (d κ)) true).handle
         q).run p) = bhEagerStep Fp (d κ) crs true q p := fun _ _ => Machine.closeEval_map _ _
@@ -1063,7 +1063,7 @@ private theorem bothHonest_ideal_eq (F : DecodablePrimeOrderGroupFamily) (d : �
       (exec (fot Bool).toProtocol (pvwOTSimIdeal F d) ∅ Z κ w).eval) =
       uQ.bind fun α => uQ.bind fun w₁ => uQ.bind fun w₂ => uQ.bind fun y =>
         (draw κ).eval.bind fun w =>
-          ((pvwBothHonestMachine Fp (d κ) (pvwCRSOfExponents Fp (d κ) α y (α * y))
+          ((pvwBothHonestMachine Fp (d κ) (crsOfExponents Fp (d κ) α y (α * y))
             { a := F.encode (d κ) (w₁ • F.generator (d κ)),
               b := F.encode (d κ) (w₂ • F.generator (d κ)) } true).run (Z κ w)).eval := by
   have hcond : (decide ((0 : Fin 2) ∉ (∅ : Finset (Fin 2))) &&
@@ -1080,7 +1080,7 @@ private theorem bothHonest_ideal_eq (F : DecodablePrimeOrderGroupFamily) (d : �
                    v := F.encode (d κ) ((y * α) • F.generator (d κ)) },
           alpha := α.val, y := y.val }).run (Z κ w)).eval =
       uQ.bind fun w₁ => uQ.bind fun w₂ =>
-        ((pvwBothHonestMachine Fp (d κ) (pvwCRSOfExponents Fp (d κ) α y (α * y))
+        ((pvwBothHonestMachine Fp (d κ) (crsOfExponents Fp (d κ) α y (α * y))
           { a := F.encode (d κ) (w₁ • F.generator (d κ)),
             b := F.encode (d κ) (w₂ • F.generator (d κ)) } true).run (Z κ w)).eval := by
     intro w α y; rw [mul_comm y α]; exact bhIdeal_pt F d κ α y (Z κ w)
@@ -1114,7 +1114,7 @@ private theorem advantage_pvwOT_bothHonest_le (F : DecodablePrimeOrderGroupFamil
     simp_rw [bhReal_pt]
     simp only [PrimeOrderGroupFamily.ddhRealGame, Game.withSetup_pure, eval_ddhRealExperiment,
       pvwDDHDistinguisher, Finset.notMem_empty, ↓reduceIte, ProbComp.eval_bind,
-      bind_eval_pvwUnifExp, F.smul_encode, ZMod.natCast_zmod_val, smul_smul, pvwCRSOfExponents,
+      bind_eval_pvwUnifExp, F.smul_encode, ZMod.natCast_zmod_val, smul_smul, crsOfExponents,
       Fp]
     rw [PMF.bind_comm]; refine congrArg _ (funext fun α => ?_)
     refine (PMF.bind_comm _ _ _).trans ?_
@@ -1125,12 +1125,12 @@ private theorem advantage_pvwOT_bothHonest_le (F : DecodablePrimeOrderGroupFamil
   have hrand : Fp.ddhRandomGame (fun n => PMF.pure (d n)) (pvwDDHDistinguisher F ∅ Z draw) κ =
       uQ.bind fun α => uQ.bind fun w₁ => uQ.bind fun w₂ => uQ.bind fun y =>
         (draw κ).eval.bind fun w =>
-          ((pvwBothHonestMachine Fp (d κ) (pvwCRSOfExponents Fp (d κ) α y (α * y))
+          ((pvwBothHonestMachine Fp (d κ) (crsOfExponents Fp (d κ) α y (α * y))
             { a := F.encode (d κ) (w₁ • F.generator (d κ)),
               b := F.encode (d κ) (w₂ • F.generator (d κ)) } false).run (Z κ w)).eval := by
     simp only [PrimeOrderGroupFamily.ddhRandomGame, Game.withSetup_pure, eval_ddhRandomExperiment,
       pvwDDHDistinguisher, Finset.notMem_empty, ↓reduceIte, ProbComp.eval_bind,
-      bind_eval_pvwUnifExp, F.smul_encode, ZMod.natCast_zmod_val, smul_smul, pvwCRSOfExponents,
+      bind_eval_pvwUnifExp, F.smul_encode, ZMod.natCast_zmod_val, smul_smul, crsOfExponents,
       mul_comm, Fp, uQ]
   rw [hreal]
   refine (Game.advantage_triangle _ (Fp.ddhRandomGame (fun n => PMF.pure (d n))

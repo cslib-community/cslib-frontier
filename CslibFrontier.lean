@@ -4418,6 +4418,7 @@ public import CslibFrontier.Foundations.Combinatorics.Hypergeometric.Miss
 public import CslibFrontier.Foundations.Data.Nat.Bitwise.SumTree
 public import CslibFrontier.Foundations.Data.BitString.ShortWords
 public import CslibFrontier.Foundations.Computability.RecursiveInStreamFan
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.DualModeCRS
 public import CslibFrontier.Probability.PairwiseIndependentHash.SupportSize
 public import CslibFrontier.Foundations.Analysis.LaplaceTransform.Measure
 public import CslibFrontier.Crypto.Protocols.PKE.ExplicitCoin

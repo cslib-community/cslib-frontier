@@ -8,24 +8,23 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+public import CslibFrontier.Crypto.Protocols.UC.Computational
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.Protocol
 public import CslibFrontier.Crypto.Protocols.UC.PortCodec
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Certified word ports for PVW08 dual-mode DDH 1-out-of-2 OT in the CRS-hybrid model
 
 Defines total polynomial-time binary `WordPort` presentations for `fot Bool` (`fotBoolPartyPort`,
-`fotBoolBackPort`, `fotBoolIdealNetPort`) and for the real `fcrs`-hybrid protocol `pvwOTProtocol`
-(`pvwOTRawNetPort`, `pvwOTRealNetPort`), together with `enc_structure` wire codecs, reply-size
-bounds (`PVWOTReplyFits`, `length_pvwOTRealNetPort_reply_le`), and polynomial-time certificates
-for all word-level PVW08 dual-mode operations (#8377, #5293).
+`fotBoolBackPort`, `fotBoolIdealNetPort`) and for the real `fcrs`-hybrid protocol
+`pvwOTProtocolIdeal` (`pvwOTRawNetPort`, `pvwOTRealNetPort`), together with `enc_structure` wire
+codecs (reusing `CRSTriple`, `encCRSTriple`, `crsTripleDecoder`, `length_encCRSTriple`,
+`length_clampCRS_le`, and `computableInPolyTime_clampCRS` from
+`CslibFrontier.Crypto.Protocols.UC.Constructions.DualModeCRS`), reply-size bounds
+(`PVWOTReplyFits`, `length_pvwOTRealNetPort_reply_le`), and polynomial-time certificates for the
+word-level PVW08 dual-mode operations (#8377, #5293).
 
 ## Model boundary
 
@@ -35,8 +34,7 @@ word model (`CslibFrontier/Crypto/Protocols/UC/PPT.lean`); no equivalence with I
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.encPVWCRS`, `Cslib.Crypto.Protocols.UC.pvwCRSDecoder`,
-  `Cslib.Crypto.Protocols.UC.encPVWRecvMsg`, `Cslib.Crypto.Protocols.UC.pvwRecvMsgDecoder`,
+* `Cslib.Crypto.Protocols.UC.encPVWRecvMsg`, `Cslib.Crypto.Protocols.UC.pvwRecvMsgDecoder`,
   `Cslib.Crypto.Protocols.UC.encPVWCiphertext`, `Cslib.Crypto.Protocols.UC.pvwCiphertextDecoder`,
   `Cslib.Crypto.Protocols.UC.encPVWSendMsg`, `Cslib.Crypto.Protocols.UC.pvwSendMsgDecoder`,
   `Cslib.Crypto.Protocols.UC.encOTBoolMsgs`, `Cslib.Crypto.Protocols.UC.otBoolMsgsDecoder`,
@@ -53,9 +51,7 @@ word model (`CslibFrontier/Crypto/Protocols/UC/PPT.lean`); no equivalence with I
 
 * `Cslib.Crypto.Protocols.UC.length_fotBoolPartyPort_reply_le`,
   `Cslib.Crypto.Protocols.UC.length_pvwOTRealNetPort_reply_le`: encoded reply-length bounds.
-* `Cslib.Crypto.Protocols.UC.computableInPolyTime_pvwOTRawNetPort_query_elim`,
-  `Cslib.Crypto.Protocols.UC.computableInPolyTime_pvwOTRealNetPort_query_elim`,
-  `Cslib.Crypto.Protocols.UC.computableInPolyTime_pvwOTNetQElim`: polynomial-time query case
+* `Cslib.Crypto.Protocols.UC.computableInPolyTime_pvwOTNetQElim`: polynomial-time query case
   analysis.
 * `Cslib.Crypto.Protocols.UC.computableInPolyTime_pvwEncryptPair`,
   `Cslib.Crypto.Protocols.UC.computableInPolyTime_pvwDecrypt`,
@@ -65,7 +61,7 @@ word model (`CslibFrontier/Crypto/Protocols/UC/PPT.lean`); no equivalence with I
 ## References
 
 * [C. Peikert, V. Vaikuntanathan, B. Waters, *A Framework for Efficient and Composable Oblivious
-  Transfer*][PeikertVaikuntanathanWaters2008]: Sections 3–5.
+  Transfer*][PeikertVaikuntanathanWaters2008]: Sections 3–5 (locator not verified).
 * [R. Canetti, *Universally Composable Security*][Canetti2020]: UC framework context.
 -/
 
@@ -76,11 +72,6 @@ namespace Cslib.Crypto.Protocols.UC
 open Cslib.Crypto Turing.MultiTapeTM
 
 /-! ### Encodings and total decoders of the wire records -/
-
-/-- Binary encoding and total polynomial-time decoder for a `PVWCRS` triple `(h, u, v)` via
-`encProd encBits (encProd encBits encBits)`. -/
-dec_structure encPVWCRS pvwCRSDecoder : PVWCRS where
-  h : Decoder.bits, u : Decoder.bits, v : Decoder.bits
 
 /-- Binary encoding and total polynomial-time decoder for a `PVWRecvMsg` pair `(a, b)` via
 `encProd encBits encBits`. -/
@@ -199,7 +190,7 @@ the binary word encoding of unrouted PVW OT network replies. -/
   | .pk msg <=> some (.inl msg)
   | .ct msg <=> some (.inr msg)
 
-/-- Certified unrouted OT-channel word port of `pvwOTHybrid`. Requests are encoded via
+/-- Certified unrouted OT-channel word port of `pvwOTHybridIdeal`. Requests are encoded via
 `encSum (encSilentOption encBool) (encSum encPVWRecvMsg encPVWSendMsg)` and replies via
 `encSilentOption (encSum (encSilentOption encPVWRecvMsg) (encSilentOption encPVWSendMsg))`. -/
 @[expose] def pvwOTRawNetPort : WordPort PVWNetQ PVWNetR :=
@@ -209,13 +200,13 @@ the binary word encoding of unrouted PVW OT network replies. -/
     (Decoder.option (Decoder.sum (Decoder.option pvwRecvMsgDecoder)
       (Decoder.option pvwSendMsgDecoder)))
 
-/-- Certified routed real network word port of `pvwOTProtocol` in the nested `WordPort.sum` layout
-of `Computational.outerNetPort`. -/
+/-- Certified routed real network word port of `pvwOTProtocolIdeal` defined via
+`Computational.outerNetPort`. -/
 @[expose] def pvwOTRealNetPort :
     WordPort (RoutedNetQ 2 (OTInput Bool) PVWFullNetQ)
       (RoutedNetR (OTOutput Bool) PVWFullNetR) :=
-  WordPort.sum fotBoolPartyPort (WordPort.sum pvwOTRawNetPort
-    (WordPort.sum (crsPartyPort 2 pvwCRSDecoder) (crsBackPort pvwCRSDecoder)))
+  Computational.outerNetPort fotBoolPartyPort pvwOTRawNetPort
+    (crsPartyPort 2 crsTripleDecoder) (crsBackPort crsTripleDecoder)
 
 /-! ### Port encoding equations and polynomial-time case analysis -/
 
@@ -228,12 +219,12 @@ private theorem pvwOTRawNetPort_reply (r : PVWNetR) :
 private theorem pvwOTRealNetPort_reply (r : RoutedNetR (OTOutput Bool) PVWFullNetR) :
     pvwOTRealNetPort.reply r =
       encSum fotBoolPartyPort.reply (encSum pvwOTRawNetPort.reply
-        (encSum (encSilentOption encPVWCRS) encPVWCRS)) r :=
+        (encSum (encSilentOption encCRSTriple) encCRSTriple)) r :=
   rfl
 
 /-- A case analysis on a request of the OT channel is computable in polynomial time on
 `pvwOTRawNetPort.query` once its payload branches are. -/
-theorem computableInPolyTime_pvwOTRawNetPort_query_elim {β : Type} {out : β ↪ List Bool}
+private theorem computableInPolyTime_pvwOTRawNetPort_query_elim {β : Type} {out : β ↪ List Bool}
     (onReadPK onReadCT onAbort : β) {onPK : PVWRecvMsg → β} {onCT : PVWSendMsg → β}
     (hpk : ComputableInPolyTime onPK encPVWRecvMsg out)
     (hct : ComputableInPolyTime onCT encPVWSendMsg out) :
@@ -259,7 +250,7 @@ theorem computableInPolyTime_pvwOTRawNetPort_query_elim {β : Type} {out : β �
 
 /-- A case analysis on a request of the routed real network port, by its four routes, is computable
 in polynomial time on `pvwOTRealNetPort.query` once its four branches are. -/
-theorem computableInPolyTime_pvwOTRealNetPort_query_elim {β : Type} {out : β ↪ List Bool}
+private theorem computableInPolyTime_pvwOTRealNetPort_query_elim {β : Type} {out : β ↪ List Bool}
     {onParty : Fin 2 × OTInput Bool → β} {onRaw : PVWNetQ → β}
     {onCrsParty : Fin 2 × Unit → β} {onCrsBack : Unit → β}
     (hparty : ComputableInPolyTime onParty fotBoolPartyPort.query out)
@@ -272,7 +263,9 @@ theorem computableInPolyTime_pvwOTRealNetPort_query_elim {β : Type} {out : β �
     (ComputableInPolyTime.sumElim hraw (ComputableInPolyTime.sumElim hcrsParty hcrsBack))
 
 /-- Shared case eliminator on a routed real network query `RoutedNetQ 2 (OTInput Bool) PVWFullNetQ`.
--/
+Discards the outer party query `(i, x)` (both index and `OTInput Bool`), dispatches on raw OT
+channel queries `PVWNetQ`, preserves the party index `i : Fin 2` of `fcrs` party queries (discarding
+its `Unit` payload), and discards the `Unit` payload of `fcrs` backdoor queries. -/
 @[expose] def pvwOTNetQElim {β : Type} (party rdPK rdCT ab : β) (fpk : PVWRecvMsg → β)
     (fct : PVWSendMsg → β) (crsP : Fin 2 → β) (crsB : β) :
     RoutedNetQ 2 (OTInput Bool) PVWFullNetQ → β :=
@@ -354,30 +347,21 @@ theorem length_fotBoolPartyPort_reply_le (r : Option (OTOutput Bool)) :
     (fotBoolPartyPort.reply r).length ≤ 3 := by
   rcases r with _ | ((_ | _) | _) <;> decide
 
-/-- The encoded length of a `PVWCRS` in terms of its three words. -/
-theorem length_encPVWCRS (t : PVWCRS) :
-    (encPVWCRS t).length = 2 * t.h.length + 2 * t.u.length + t.v.length + 2 := by
-  simp only [encPVWCRS_apply, encPVWCRSFields, length_encProd, encBits_apply]
-  omega
-
 /-- The encoded length of a `PVWRecvMsg` in terms of its two words. -/
 theorem length_encPVWRecvMsg (pk : PVWRecvMsg) :
     (encPVWRecvMsg pk).length = 2 * pk.a.length + pk.b.length + 1 := by
-  simp only [encPVWRecvMsg_apply, encPVWRecvMsgFields, length_encProd, encBits_apply]
-  omega
+  enc_len [encPVWRecvMsg_apply, encPVWRecvMsgFields]
 
 /-- The encoded length of a `PVWCiphertext` in terms of its two words. -/
 private theorem length_encPVWCiphertext (ct : PVWCiphertext) :
     (encPVWCiphertext ct).length = 2 * ct.c.length + ct.d.length + 1 := by
-  simp only [encPVWCiphertext_apply, encPVWCiphertextFields, length_encProd, encBits_apply]
-  omega
+  enc_len [encPVWCiphertext_apply, encPVWCiphertextFields]
 
 /-- The encoded length of a `PVWSendMsg` in terms of its four words. -/
 theorem length_encPVWSendMsg (s : PVWSendMsg) :
     (encPVWSendMsg s).length =
       4 * s.ct₀.c.length + 2 * s.ct₀.d.length + 2 * s.ct₁.c.length + s.ct₁.d.length + 4 := by
-  simp only [encPVWSendMsg_apply, encPVWSendMsgFields, length_encProd, length_encPVWCiphertext]
-  omega
+  enc_len [encPVWSendMsg_apply, encPVWSendMsgFields, length_encPVWCiphertext]
 
 /-- Size predicate on a reply of `pvwOTRealNetPort`: every group-element word that the reply
 carries (in a receiver key, ciphertext pair, or CRS triple) has length at most `B`. -/
@@ -396,26 +380,20 @@ theorem length_pvwOTRealNetPort_reply_le {B : ℕ}
     (pvwOTRealNetPort.reply r).length ≤ 9 * B + 12 := by
   rcases r with r | ((_ | pk) | (_ | ct) | _) | (_ | crs) | crs
   · have := length_fotBoolPartyPort_reply_le r
-    simp only [pvwOTRealNetPort_reply, encSum_inl, List.length_cons]
-    omega
+    enc_len [pvwOTRealNetPort_reply]
   all_goals
     simp only [PVWOTReplyFits] at h
-    simp only [pvwOTRealNetPort_reply, pvwOTRawNetPort_reply, pvwNetREquiv, Equiv.coe_fn_mk,
-      encSum_inl, encSum_inr, encSilentOption_some, encSilentOption_none, List.length_cons,
-      List.length_nil, length_encPVWCRS, length_encPVWRecvMsg, length_encPVWSendMsg]
-    omega
+    enc_len [pvwOTRealNetPort_reply, pvwOTRawNetPort_reply, pvwNetREquiv, Equiv.coe_fn_mk,
+      length_encCRSTriple, length_encPVWRecvMsg, length_encPVWSendMsg]
 
 /-! ### Sizes of clamped records and group operations -/
 
-theorem length_pvwClampCRS_le (bound : ℕ) (crs : PVWCRS) :
-    (pvwClampCRS bound crs).h.length ≤ bound ∧ (pvwClampCRS bound crs).u.length ≤ bound ∧
-      (pvwClampCRS bound crs).v.length ≤ bound :=
-  ⟨length_clampWord_le _ _, length_clampWord_le _ _, length_clampWord_le _ _⟩
-
+/-- Every component of `pvwClampRecvMsg bound pk` has length at most `bound`. -/
 theorem length_pvwClampRecvMsg_le (bound : ℕ) (pk : PVWRecvMsg) :
     (pvwClampRecvMsg bound pk).a.length ≤ bound ∧ (pvwClampRecvMsg bound pk).b.length ≤ bound :=
   ⟨length_clampWord_le _ _, length_clampWord_le _ _⟩
 
+/-- Every component of `pvwClampSendMsg bound ct` has length at most `bound`. -/
 theorem length_pvwClampSendMsg_le (bound : ℕ) (ct : PVWSendMsg) :
     (pvwClampSendMsg bound ct).ct₀.c.length ≤ bound ∧
       (pvwClampSendMsg bound ct).ct₀.d.length ≤ bound ∧
@@ -426,14 +404,7 @@ theorem length_pvwClampSendMsg_le (bound : ℕ) (ct : PVWSendMsg) :
 
 /-! ### Polynomial-time certificates for clamping and dual-mode primitives -/
 
-@[fun_prop] theorem computableInPolyTime_pvwClampCRS {α : Type} {enc : α ↪ List Bool}
-    {bound : α → ℕ} {crs : α → PVWCRS} (hb : ComputableInPolyTime bound enc encUnary)
-    (hcrs : ComputableInPolyTime crs enc encPVWCRS) :
-    ComputableInPolyTime (fun a => pvwClampCRS (bound a) (crs a)) enc encPVWCRS :=
-  encPVWCRS_mk_polyTime (computableInPolyTime_clampWord hb (encPVWCRS_h_polyTime hcrs))
-    (computableInPolyTime_clampWord hb (encPVWCRS_u_polyTime hcrs))
-    (computableInPolyTime_clampWord hb (encPVWCRS_v_polyTime hcrs))
-
+/-- Clamping a computed `PVWRecvMsg` to a computed unary bound is computable in polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_pvwClampRecvMsg {α : Type} {enc : α ↪ List Bool}
     {bound : α → ℕ} {pk : α → PVWRecvMsg} (hb : ComputableInPolyTime bound enc encUnary)
     (hpk : ComputableInPolyTime pk enc encPVWRecvMsg) :
@@ -441,7 +412,7 @@ theorem length_pvwClampSendMsg_le (bound : ℕ) (ct : PVWSendMsg) :
   encPVWRecvMsg_mk_polyTime (computableInPolyTime_clampWord hb (encPVWRecvMsg_a_polyTime hpk))
     (computableInPolyTime_clampWord hb (encPVWRecvMsg_b_polyTime hpk))
 
-@[fun_prop] theorem computableInPolyTime_pvwClampCiphertext {α : Type} {enc : α ↪ List Bool}
+private theorem computableInPolyTime_pvwClampCiphertext {α : Type} {enc : α ↪ List Bool}
     {bound : α → ℕ} {ct : α → PVWCiphertext} (hb : ComputableInPolyTime bound enc encUnary)
     (hct : ComputableInPolyTime ct enc encPVWCiphertext) :
     ComputableInPolyTime (fun a => pvwClampCiphertext (bound a) (ct a)) enc encPVWCiphertext :=
@@ -449,6 +420,7 @@ theorem length_pvwClampSendMsg_le (bound : ℕ) (ct : PVWSendMsg) :
     (computableInPolyTime_clampWord hb (encPVWCiphertext_c_polyTime hct))
     (computableInPolyTime_clampWord hb (encPVWCiphertext_d_polyTime hct))
 
+/-- Clamping a computed `PVWSendMsg` to a computed unary bound is computable in polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_pvwClampSendMsg {α : Type} {enc : α ↪ List Bool}
     {bound : α → ℕ} {ct : α → PVWSendMsg} (hb : ComputableInPolyTime bound enc encUnary)
     (hct : ComputableInPolyTime ct enc encPVWSendMsg) :
@@ -457,30 +429,30 @@ theorem length_pvwClampSendMsg_le (bound : ℕ) (ct : PVWSendMsg) :
     (computableInPolyTime_pvwClampCiphertext hb (encPVWSendMsg_ct₀_polyTime hct))
     (computableInPolyTime_pvwClampCiphertext hb (encPVWSendMsg_ct₁_polyTime hct))
 
-@[fun_prop] theorem computableInPolyTime_pvwDecodeBit (F : PrimeOrderGroupFamily) {α : Type}
+private theorem computableInPolyTime_pvwDecodeBit (F : PrimeOrderGroupFamily) {α : Type}
     {enc : α ↪ List Bool} {d : α → F.Desc} {w : α → List Bool}
     (hd : ComputableInPolyTime d enc F.encDesc) (hw : ComputableInPolyTime w enc encBits) :
     ComputableInPolyTime (fun a => pvwDecodeBit F (d a) (w a)) enc encBool :=
   hw.decide_eq' (PrimeOrderGroupFamily.computableInPolyTime_encode_generator hd)
 
-@[fun_prop] theorem computableInPolyTime_pvwBranchPK (F : PrimeOrderGroupFamily) {α : Type}
-    {enc : α ↪ List Bool} {d : α → F.Desc} {crs : α → PVWCRS} {br : α → Bool}
+private theorem computableInPolyTime_pvwBranchPK (F : PrimeOrderGroupFamily) {α : Type}
+    {enc : α ↪ List Bool} {d : α → F.Desc} {crs : α → CRSTriple} {br : α → Bool}
     {pk : α → PVWRecvMsg} (hd : ComputableInPolyTime d enc F.encDesc)
-    (hcrs : ComputableInPolyTime crs enc encPVWCRS) (hbr : ComputableInPolyTime br enc encBool)
+    (hcrs : ComputableInPolyTime crs enc encCRSTriple) (hbr : ComputableInPolyTime br enc encBool)
     (hpk : ComputableInPolyTime pk enc encPVWRecvMsg) :
     ComputableInPolyTime (fun a => pvwBranchPK F (d a) (crs a) (br a) (pk a)) enc encPVWRecvMsg :=
   hbr.ite'
     (encPVWRecvMsg_mk_polyTime
       (F.computableInPolyTime_wordSub hd (encPVWRecvMsg_a_polyTime hpk)
-        (encPVWCRS_u_polyTime hcrs))
+        (encCRSTriple_u_polyTime hcrs))
       (F.computableInPolyTime_wordSub hd (encPVWRecvMsg_b_polyTime hpk)
-        (encPVWCRS_v_polyTime hcrs)))
+        (encCRSTriple_v_polyTime hcrs)))
     hpk
 
-@[fun_prop] theorem computableInPolyTime_pvwEncryptBranch (F : PrimeOrderGroupFamily) {α : Type}
-    {enc : α ↪ List Bool} {d : α → F.Desc} {crs : α → PVWCRS} {br : α → Bool}
+private theorem computableInPolyTime_pvwEncryptBranch (F : PrimeOrderGroupFamily) {α : Type}
+    {enc : α ↪ List Bool} {d : α → F.Desc} {crs : α → CRSTriple} {br : α → Bool}
     {pk : α → PVWRecvMsg} {s t : α → ℕ} {m : α → Bool}
-    (hd : ComputableInPolyTime d enc F.encDesc) (hcrs : ComputableInPolyTime crs enc encPVWCRS)
+    (hd : ComputableInPolyTime d enc F.encDesc) (hcrs : ComputableInPolyTime crs enc encCRSTriple)
     (hbr : ComputableInPolyTime br enc encBool) (hpk : ComputableInPolyTime pk enc encPVWRecvMsg)
     (hs : ComputableInPolyTime s enc encNat) (ht : ComputableInPolyTime t enc encNat)
     (hm : ComputableInPolyTime m enc encBool) :
@@ -491,17 +463,19 @@ theorem length_pvwClampSendMsg_le (bound : ℕ) (ct : PVWSendMsg) :
   have hbpk := computableInPolyTime_pvwBranchPK F hd hcrs hbr hpk
   have hc := PrimeOrderGroupFamily.computableInPolyTime_add_comp hd
     (PrimeOrderGroupFamily.computableInPolyTime_smul_comp hd hs hwg)
-    (PrimeOrderGroupFamily.computableInPolyTime_smul_comp hd ht (encPVWCRS_h_polyTime hcrs))
+    (PrimeOrderGroupFamily.computableInPolyTime_smul_comp hd ht (encCRSTriple_h_polyTime hcrs))
   have hmask := PrimeOrderGroupFamily.computableInPolyTime_add_comp hd
     (PrimeOrderGroupFamily.computableInPolyTime_smul_comp hd hs (encPVWRecvMsg_a_polyTime hbpk))
     (PrimeOrderGroupFamily.computableInPolyTime_smul_comp hd ht (encPVWRecvMsg_b_polyTime hbpk))
   exact encPVWCiphertext_mk_polyTime hc
     (hm.ite' (PrimeOrderGroupFamily.computableInPolyTime_add_comp hd hmask hwg) hmask)
 
+/-- Encrypting an OT bit pair under computed `CRSTriple` and receiver key is computable in
+polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_pvwEncryptPair (F : PrimeOrderGroupFamily) {α : Type}
-    {enc : α ↪ List Bool} {d : α → F.Desc} {crs : α → PVWCRS} {pk : α → PVWRecvMsg}
+    {enc : α ↪ List Bool} {d : α → F.Desc} {crs : α → CRSTriple} {pk : α → PVWRecvMsg}
     {s₀ t₀ s₁ t₁ : α → ℕ} {msgs : α → OTMessages Bool}
-    (hd : ComputableInPolyTime d enc F.encDesc) (hcrs : ComputableInPolyTime crs enc encPVWCRS)
+    (hd : ComputableInPolyTime d enc F.encDesc) (hcrs : ComputableInPolyTime crs enc encCRSTriple)
     (hpk : ComputableInPolyTime pk enc encPVWRecvMsg)
     (hs₀ : ComputableInPolyTime s₀ enc encNat) (ht₀ : ComputableInPolyTime t₀ enc encNat)
     (hs₁ : ComputableInPolyTime s₁ enc encNat) (ht₁ : ComputableInPolyTime t₁ enc encNat)
@@ -515,6 +489,8 @@ theorem length_pvwClampSendMsg_le (bound : ℕ) (ct : PVWSendMsg) :
     (computableInPolyTime_pvwEncryptBranch F hd hcrs (.const true) hpk hs₁ ht₁
       (encOTBoolMsgs_m₁_polyTime hmsgs))
 
+/-- Decrypting branch `b` of a `PVWSendMsg` with randomness `r` is computable in polynomial time.
+-/
 @[fun_prop] theorem computableInPolyTime_pvwDecrypt (F : PrimeOrderGroupFamily) {α : Type}
     {enc : α ↪ List Bool} {d : α → F.Desc} {b : α → Bool} {r : α → ℕ} {ct : α → PVWSendMsg}
     (hd : ComputableInPolyTime d enc F.encDesc) (hb : ComputableInPolyTime b enc encBool)
@@ -528,6 +504,7 @@ theorem length_pvwClampSendMsg_le (bound : ℕ) (ct : PVWSendMsg) :
       (PrimeOrderGroupFamily.computableInPolyTime_smul_comp hd hr
         (encPVWCiphertext_c_polyTime hch)))
 
+/-- Messy-mode choice extraction from `aExp` and `pk` is computable in polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_pvwExtractChoice (F : PrimeOrderGroupFamily) {α : Type}
     {enc : α ↪ List Bool} {d : α → F.Desc} {aExp : α → ℕ} {pk : α → PVWRecvMsg}
     (hd : ComputableInPolyTime d enc F.encDesc) (ha : ComputableInPolyTime aExp enc encNat)
