@@ -8755,6 +8755,7 @@ public import CslibFrontier.Probability.PMF.TailQuantile
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Compression
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.ModularMatrixDeterminant
 public import CslibFrontier.Crypto.Computational.Encryption.RealIdealAE.Concrete
+public import CslibFrontier.Crypto.Computational.BonehBoyenSig.FullSecurity
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Sources
 public import CslibFrontier.Computability.MCSP.FormulaMagnification.Locality
 public import CslibFrontier.GameTheory.Mechanism.VCGLimits
@@ -14581,6 +14582,7 @@ public import CslibFrontier.Computability.PCP.Approximation.LabelCover.SmallSoun
 public import CslibFrontier.Algorithms.Lean.OptimalBST.Basic
 public import CslibFrontier.Crypto.Computational.GenericGroup.DiffieHellman
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.PrivateCoinCollapse.Decoupling
+public import CslibFrontier.Crypto.Computational.BonehBoyenSig.FullWord
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Reverse
 public import CslibFrontier.MachineLearning.PACLearning.SampleComplexityLower.Helpers
 public import CslibFrontier.Computability.Complexity.ImmermanVardi.Tableau.Definability

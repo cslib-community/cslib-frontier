@@ -9,17 +9,18 @@ module
 
 public import CslibFrontier.Crypto.Computational.BonehBoyenSig.FullSim
 public import CslibFrontier.Crypto.Computational.Signature.Scheme
-import CslibFrontier.Languages.Probabilistic.Norm
+public import CslibFrontier.Languages.Probabilistic.Presample
+public import CslibFrontier.Probability.IID
+public import CslibFrontier.Probability.StatisticalDistance.CloseTo
+import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Oracle.RunLogAgree
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
-import CslibFrontier.Languages.Probabilistic.Presample
-import CslibFrontier.Probability.IID
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Probability.PMF.UniformSubset
-import CslibFrontier.Probability.StatisticalDistance.CloseTo
+import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
@@ -49,9 +50,10 @@ locally, so no internal theorem/section/page locators are asserted):
 - `fullSufCmaGame` and `fullEufCmaGame` wrap `(fullScheme P desc).sufCmaExperiment` and
   `(fullScheme P desc).eufCmaExperiment` directly over `Signature.Forger`.
 - The Type-1 (`fullType1ToSDH`) and Type-2 (`fullType2ToSDH`) reductions target unilateral
-  `SDHInput P desc d` (matching `QSDHInput`) as explicit `PMF` programs without word-level
-  `IsPPT` / `IsOraclePPT` certificates; lifting these reductions to asymptotic word-level
-  strict-PPT security under `QSDHHard` remains open (`#5739`, `#5293`).
+  `SDHInput P desc d` (matching `QSDHInput`) and are parameterized by their unit and exponent
+  sampling laws (defaulting to exact `PMF.uniformOfFintype`); word-level strict-PPT realizations
+  (`fullType1QSDHAdversary`, `fullType2QSDHAdversary`) and asymptotic `FullSUFCMA` / `FullEUFCMA`
+  security under `QSDHHard` live in `CslibFrontier.Crypto.Computational.BonehBoyenSig.FullSecurity`.
 - Queries hitting `x + mᵢ = 0` are routed to `fullType2ToSDH` (yielding an immediate SDH witness
   with probability `1`), so all bounds hold even against computationally unbounded `qₛ`-query
   adaptive forgers.
@@ -79,6 +81,9 @@ locally, so no internal theorem/section/page locators are asserted):
 * `Cslib.Crypto.BonehBoyenSig.succProbability_fullSufCmaGame_le_sdh`,
   `Cslib.Crypto.BonehBoyenSig.succProbability_fullEufCmaGame_le_sdh`: combined adaptive `sEUF-CMA`
   and `EUF-CMA` unilateral `d`-SDH bounds for every `qₛ`-query adaptive forger (`qₛ ≤ d`).
+* `Cslib.Crypto.BonehBoyenSig.succProbability_fullSufCmaGame_le_sdh_of_laws`: generalized
+  adaptive `sEUF-CMA` bound allowing arbitrary unit and exponent sampling laws within `CloseTo`
+  distance `(δ₁, δ₂)` of uniform.
 
 ## References
 
@@ -120,7 +125,8 @@ structure FullSecretKey (P : PairingGroupFamily) (desc : P.G₀.Desc) where
   /-- Second secret exponent `y ∈ (ZMod q)ˣ`. -/
   y : (ZMod (P.G₀.order desc))ˣ
 
-private abbrev FullLog (P : PairingGroupFamily) (desc : P.G₀.Desc) : Type :=
+/-- Query-response log for adaptive Full Boneh–Boyen signing oracles. -/
+abbrev FullLog (P : PairingGroupFamily) (desc : P.G₀.Desc) : Type :=
   List (ZMod (P.G₀.order desc) × FullSig (P.G₀.Carrier desc) (P.G₀.order desc))
 
 private def mkFullPK (P : PairingGroupFamily) (desc : P.G₀.Desc)
@@ -166,7 +172,8 @@ private def isT2TapeWin (P : PairingGroupFamily) (desc : P.G₀.Desc)
     (fullKeyVerify P desc γ x y out.1 out.2 ∧
       out.1 + (y : ZMod (P.G₀.order desc)) * out.2.salt ∉ ws)
 
-private noncomputable def type1SimStep {P : PairingGroupFamily} {desc : P.G₀.Desc} {d : ℕ}
+/-- Type-1 simulated signing oracle step using pre-sampled unit `w` and unilateral `SDHInput`. -/
+@[expose] noncomputable def type1SimStep {P : PairingGroupFamily} {desc : P.G₀.Desc} {d : ℕ}
     (inp : SDHInput P desc d) (S : Finset (ZMod (P.G₀.order desc)))
     (x : ZMod (P.G₀.order desc)) (μ w : (ZMod (P.G₀.order desc))ˣ)
     (m : ZMod (P.G₀.order desc)) (l : FullLog P desc) :
@@ -178,7 +185,8 @@ private noncomputable def type1SimStep {P : PairingGroupFamily} {desc : P.G₀.D
       ⟨r⁻¹ • simSig inp S (μ : ZMod (P.G₀.order desc)) (w : ZMod (P.G₀.order desc)), r⟩
   PMF.pure (s, l ++ [(m, s)])
 
-private noncomputable def type2SimStep {P : PairingGroupFamily} {desc : P.G₀.Desc} {d : ℕ}
+/-- Type-2 simulated signing oracle step using pre-sampled scalar `w` and unilateral `SDHInput`. -/
+@[expose] noncomputable def type2SimStep {P : PairingGroupFamily} {desc : P.G₀.Desc} {d : ℕ}
     (inp : SDHInput P desc d) (S : Finset (ZMod (P.G₀.order desc)))
     (y μ : (ZMod (P.G₀.order desc))ˣ) (w m : ZMod (P.G₀.order desc)) (l : FullLog P desc) :
     PMF (FullSig (P.G₀.Carrier desc) (P.G₀.order desc) × FullLog P desc) :=
@@ -186,7 +194,8 @@ private noncomputable def type2SimStep {P : PairingGroupFamily} {desc : P.G₀.D
     ⟨simSig inp S (μ : ZMod (P.G₀.order desc)) w, (w - m) * (y : ZMod (P.G₀.order desc))⁻¹⟩
   PMF.pure (s, l ++ [(m, s)])
 
-private noncomputable def type1LogExtract {P : PairingGroupFamily} {desc : P.G₀.Desc} {d : ℕ}
+/-- Type-1 post-execution log extractor recovering an SDH witness from a logged salt collision. -/
+@[expose] noncomputable def type1LogExtract {P : PairingGroupFamily} {desc : P.G₀.Desc} {d : ℕ}
     (inp : SDHInput P desc d) (mStar : ZMod (P.G₀.order desc))
     (sStar : FullSig (P.G₀.Carrier desc) (P.G₀.order desc)) (log : FullLog P desc) :
     ZMod (P.G₀.order desc) × P.G₀.Carrier desc :=
@@ -196,7 +205,9 @@ private noncomputable def type1LogExtract {P : PairingGroupFamily} {desc : P.G�
   | some ⟨mᵢ, sᵢ⟩ => fullType1Extract inp mᵢ sᵢ.salt mStar sStar.salt
   | none => (0, 0)
 
-private noncomputable def type2LogExtract {P : PairingGroupFamily} {desc : P.G₀.Desc} {d : ℕ}
+/-- Type-2 post-execution log extractor recovering an SDH witness from a root hit or fresh forgery.
+-/
+@[expose] noncomputable def type2LogExtract {P : PairingGroupFamily} {desc : P.G₀.Desc} {d : ℕ}
     (inp : SDHInput P desc d) (S : Finset (ZMod (P.G₀.order desc)))
     (y μ : (ZMod (P.G₀.order desc))ˣ) (mStar : ZMod (P.G₀.order desc))
     (sStar : FullSig (P.G₀.Carrier desc) (P.G₀.order desc)) (log : FullLog P desc) :
@@ -291,24 +302,29 @@ distinct from every logged query's exponent `mᵢ + y * sᵢ.salt`. -/
               ∀ p ∈ log, mStar + (y : ZMod (P.G₀.order desc)) * sStar.salt ≠
                 p.1 + (y : ZMod (P.G₀.order desc)) * p.2.salt)))
 
-/-- Fixed-group **unilateral Type-1 `d`-SDH reduction** for Full Boneh–Boyen (intermediate step
-without word-level `IsPPT` certificate; `#5739`, `#5293`): embeds `α` in `y` (`v := inp.g1Tau`),
-draws known `x ←$ ZMod q`, `μ ←$ (ZMod q)ˣ`, and `qₛ` uniform units `ws`, answers queries with
-`x + m ≠ 0` via `r = (x + m) * w⁻¹` and `σ = r⁻¹ • simSig`, and recovers `α` via
-`fullType1Extract` from any Type-1 exponent collision. -/
-noncomputable def fullType1ToSDH (d qₛ : ℕ)
+/-- Fixed-group **unilateral Type-1 `d`-SDH reduction** for Full Boneh–Boyen, parameterized by
+unit and exponent sampling laws `(unitLaw, expLaw)` (defaulting to exact uniform): embeds `α` in
+`y` (`v := inp.g1Tau`), draws known `x ←$ expLaw`, `μ ←$ unitLaw`, and `qₛ` units `ws` from
+`unitLaw`, answers queries with `x + m ≠ 0` via `r = (x + m) * w⁻¹` and `σ = r⁻¹ • simSig`, and
+recovers `α` via `fullType1Extract` from any Type-1 exponent collision. Its certified word-level
+realization `fullType1QSDHAdversary` lives in
+`CslibFrontier.Crypto.Computational.BonehBoyenSig.FullSecurity`. -/
+@[expose] noncomputable def fullType1ToSDH (d qₛ : ℕ)
     (A : Signature.Forger (FullPublicKey P desc) (ZMod (P.G₀.order desc))
       (FullSig (P.G₀.Carrier desc) (P.G₀.order desc)))
-    (inp : SDHInput P desc d) : PMF (ZMod (P.G₀.order desc) × P.G₀.Carrier desc) :=
+    (inp : SDHInput P desc d)
+    (unitLaw : PMF (ZMod (P.G₀.order desc))ˣ := PMF.uniformOfFintype (ZMod (P.G₀.order desc))ˣ)
+    (expLaw : PMF (ZMod (P.G₀.order desc)) := PMF.uniformOfFintype (ZMod (P.G₀.order desc))) :
+    PMF (ZMod (P.G₀.order desc) × P.G₀.Carrier desc) :=
   if inp.g1Tau = 0 then PMF.pure (1, inp.g0Pow 0)
   else
-    ((PMF.iid (PMF.uniformOfFintype (ZMod (P.G₀.order desc))ˣ) qₛ).map List.ofFn).bind fun ws =>
+    ((PMF.iid unitLaw qₛ).map List.ofFn).bind fun ws =>
       let wVals := ws.map (Units.val : (ZMod (P.G₀.order desc))ˣ → ZMod (P.G₀.order desc))
       match wVals.find? fun w => decide (inp.g1Tau + w • P.G₁.generator desc = 0) with
       | some w => PMF.pure (1 + w, inp.g0Pow 0)
       | none =>
-        (PMF.uniformOfFintype (ZMod (P.G₀.order desc))).bind fun x =>
-          (PMF.uniformOfFintype (ZMod (P.G₀.order desc))ˣ).bind fun μ =>
+        expLaw.bind fun x =>
+          unitLaw.bind fun μ =>
             let S := wVals.toFinset
             let pk : FullPublicKey P desc :=
               ⟨simG₀ inp S (μ : ZMod (P.G₀.order desc)), x • P.G₁.generator desc, inp.g1Tau⟩
@@ -317,21 +333,26 @@ noncomputable def fullType1ToSDH (d qₛ : ℕ)
                 (type1SimStep inp S x μ)) (A pk) ([], ws)).bind fun ⟨⟨mStar, sStar⟩, log, _⟩ =>
               PMF.pure (type1LogExtract inp mStar sStar log)
 
-/-- Fixed-group **unilateral Type-2 `d`-SDH reduction** for Full Boneh–Boyen (intermediate step
-without word-level `IsPPT` certificate; `#5739`, `#5293`): embeds `α` in `x` (`u := inp.g1Tau`),
-draws known `y ←$ (ZMod q)ˣ`, `μ ←$ (ZMod q)ˣ`, and `qₛ` uniform scalars `ws`, answers query `mᵢ`
-via `rᵢ = (wᵢ - mᵢ) * y⁻¹`, catches any root hit `α + wᵢ = 0` or query hit `α + mᵢ = 0` with
-probability `1`, and otherwise extracts via `fullType2Extract`. -/
-noncomputable def fullType2ToSDH (d qₛ : ℕ)
+/-- Fixed-group **unilateral Type-2 `d`-SDH reduction** for Full Boneh–Boyen, parameterized by
+exponent and unit sampling laws `(expLaw, unitLaw)` (defaulting to exact uniform): embeds `α` in
+`x` (`u := inp.g1Tau`), draws known `y ←$ unitLaw`, `μ ←$ unitLaw`, and `qₛ` scalars `ws` from
+`expLaw`, answers query `mᵢ` via `rᵢ = (wᵢ - mᵢ) * y⁻¹`, catches any root hit `α + wᵢ = 0` or
+query hit `α + mᵢ = 0` with probability `1`, and otherwise extracts via `fullType2Extract`. Its
+certified word-level realization `fullType2QSDHAdversary` lives in
+`CslibFrontier.Crypto.Computational.BonehBoyenSig.FullSecurity`. -/
+@[expose] noncomputable def fullType2ToSDH (d qₛ : ℕ)
     (A : Signature.Forger (FullPublicKey P desc) (ZMod (P.G₀.order desc))
       (FullSig (P.G₀.Carrier desc) (P.G₀.order desc)))
-    (inp : SDHInput P desc d) : PMF (ZMod (P.G₀.order desc) × P.G₀.Carrier desc) :=
-  ((PMF.iid (PMF.uniformOfFintype (ZMod (P.G₀.order desc))) qₛ).map List.ofFn).bind fun ws =>
+    (inp : SDHInput P desc d)
+    (expLaw : PMF (ZMod (P.G₀.order desc)) := PMF.uniformOfFintype (ZMod (P.G₀.order desc)))
+    (unitLaw : PMF (ZMod (P.G₀.order desc))ˣ := PMF.uniformOfFintype (ZMod (P.G₀.order desc))ˣ) :
+    PMF (ZMod (P.G₀.order desc) × P.G₀.Carrier desc) :=
+  ((PMF.iid expLaw qₛ).map List.ofFn).bind fun ws =>
     match ws.find? fun w => decide (inp.g1Tau + w • P.G₁.generator desc = 0) with
     | some w => PMF.pure (1 + w, inp.g0Pow 0)
     | none =>
-      (PMF.uniformOfFintype (ZMod (P.G₀.order desc))ˣ).bind fun y =>
-        (PMF.uniformOfFintype (ZMod (P.G₀.order desc))ˣ).bind fun μ =>
+      unitLaw.bind fun y =>
+        unitLaw.bind fun μ =>
           let S := ws.toFinset
           let pk : FullPublicKey P desc :=
             ⟨simG₀ inp S (μ : ZMod (P.G₀.order desc)), inp.g1Tau,
@@ -725,7 +746,7 @@ theorem succProbability_fullType1Game_le_sdh {d qₛ : ℕ} (hq : qₛ ≤ d)
       (FullSig (P.G₀.Carrier desc) (P.G₀.order desc))}
     (hA : ∀ pk, (A pk).IsQueryBounded qₛ) :
     Game.succProbability (fullType1Game P desc A) ≤
-      Game.succProbability (sdhGame P desc d (fullType1ToSDH P desc d qₛ A)) +
+      Game.succProbability (sdhGame P desc d (fullType1ToSDH P desc d qₛ A ·)) +
         (qₛ : ℝ≥0) / ((P.G₀.order desc - 1 : ℕ) : ℝ≥0) := by
   classical
   refine succProb_le_add_div_of_mass (Nat.sub_pos_of_lt (P.G₀.prime_order desc).one_lt) ?_
@@ -872,7 +893,7 @@ theorem succProbability_fullType2Game_le_sdh {d qₛ : ℕ} (hq : qₛ ≤ d)
       (FullSig (P.G₀.Carrier desc) (P.G₀.order desc))}
     (hA : ∀ pk, (A pk).IsQueryBounded qₛ) :
     Game.succProbability (fullType2Game P desc A) ≤
-      Game.succProbability (sdhGame P desc d (fullType2ToSDH P desc d qₛ A)) +
+      Game.succProbability (sdhGame P desc d (fullType2ToSDH P desc d qₛ A ·)) +
         ((2 * qₛ : ℕ) : ℝ≥0) / (P.G₀.order desc : ℝ≥0) := by
   classical
   refine succProb_le_add_div_of_mass (P.G₀.prime_order desc).pos ?_
@@ -936,8 +957,140 @@ theorem succProbability_fullSufCmaGame_le_add
       exact zero_le
   ennreal_to_nnreal [Game.succProbability] using hmass
 
-/-- **Adaptive `sEUF-CMA` reduction for Full Boneh–Boyen** (fixed-group unilateral `d`-SDH step
-toward `#5739` and `#5293`; word-level strict-PPT certification under `QSDHHard` remains open):
+private theorem closeTo_fullType1ToSDH {d qₛ : ℕ}
+    (A : Signature.Forger (FullPublicKey P desc) (ZMod (P.G₀.order desc))
+      (FullSig (P.G₀.Carrier desc) (P.G₀.order desc)))
+    (inp : SDHInput P desc d)
+    (unitLaw : PMF (ZMod (P.G₀.order desc))ˣ) {δ₁ : ℝ≥0}
+    (hunit : CloseTo (PMF.uniformOfFintype (ZMod (P.G₀.order desc))ˣ) unitLaw (δ₁ : ℝ≥0∞))
+    (expLaw : PMF (ZMod (P.G₀.order desc))) {δ₂ : ℝ≥0}
+    (hexp : CloseTo (PMF.uniformOfFintype (ZMod (P.G₀.order desc))) expLaw (δ₂ : ℝ≥0∞)) :
+    CloseTo (fullType1ToSDH P desc d qₛ A inp)
+      (fullType1ToSDH P desc d qₛ A inp unitLaw expLaw)
+      ((((qₛ + 1 : ℕ) : ℝ≥0) * δ₁ + δ₂ : ℝ≥0) : ℝ≥0∞) := by
+  unfold fullType1ToSDH
+  split_ifs with h0
+  · exact (CloseTo.refl _).mono zero_le
+  · refine (((hunit.iid qₛ).map List.ofFn).bind (δ := (δ₂ : ℝ≥0∞) + (δ₁ : ℝ≥0∞))
+        fun ws _ => ?_).mono ?_
+    · dsimp only
+      split
+      · exact (CloseTo.refl _).mono zero_le
+      · exact hexp.bind fun _ _ => hunit.bind_left _
+    · push_cast
+      rw [add_mul, one_mul]
+      abel_nf
+      exact le_rfl
+
+private theorem closeTo_fullType2ToSDH {d qₛ : ℕ}
+    (A : Signature.Forger (FullPublicKey P desc) (ZMod (P.G₀.order desc))
+      (FullSig (P.G₀.Carrier desc) (P.G₀.order desc)))
+    (inp : SDHInput P desc d)
+    (expLaw : PMF (ZMod (P.G₀.order desc))) {δ₂ : ℝ≥0}
+    (hexp : CloseTo (PMF.uniformOfFintype (ZMod (P.G₀.order desc))) expLaw (δ₂ : ℝ≥0∞))
+    (unitLaw : PMF (ZMod (P.G₀.order desc))ˣ) {δ₁ : ℝ≥0}
+    (hunit : CloseTo (PMF.uniformOfFintype (ZMod (P.G₀.order desc))ˣ) unitLaw (δ₁ : ℝ≥0∞)) :
+    CloseTo (fullType2ToSDH P desc d qₛ A inp)
+      (fullType2ToSDH P desc d qₛ A inp expLaw unitLaw)
+      (((qₛ : ℝ≥0) * δ₂ + 2 * δ₁ : ℝ≥0) : ℝ≥0∞) := by
+  unfold fullType2ToSDH
+  refine (((hexp.iid qₛ).map List.ofFn).bind (δ := (δ₁ : ℝ≥0∞) + (δ₁ : ℝ≥0∞))
+      fun ws _ => ?_).mono ?_
+  · dsimp only
+    split
+    · exact (CloseTo.refl _).mono zero_le
+    · exact hunit.bind fun _ _ => hunit.bind_left _
+  · push_cast
+    rw [two_mul]
+
+private theorem succProbability_le_sdh_of_closeTo {d : ℕ} {g : Game}
+    {R R' : SDHInput P desc d → PMF (ZMod (P.G₀.order desc) × P.G₀.Carrier desc)} {ε δ : ℝ≥0}
+    (hbound : Game.succProbability g ≤ Game.succProbability (sdhGame P desc d R) + ε)
+    (hclose : ∀ inp, CloseTo (R inp) (R' inp) (δ : ℝ≥0∞)) :
+    Game.succProbability g ≤ Game.succProbability (sdhGame P desc d R') + ε + δ := by
+  have hcloseGame : CloseTo (sdhGame P desc d R) (sdhGame P desc d R') (δ : ℝ≥0∞) :=
+    CloseTo.bind_right _ fun _ _ => (hclose _).bind_left _
+  have hsdh := Game.succProbability_le_add_of_advantage_le
+    (Game.closeTo_iff_advantage_le.mp hcloseGame)
+  calc
+    Game.succProbability g ≤ Game.succProbability (sdhGame P desc d R) + ε := hbound
+    _ ≤ (Game.succProbability (sdhGame P desc d R') + δ) + ε := add_le_add hsdh le_rfl
+    _ = _ := by ring
+
+/-- Helper generalizing `succProbability_fullType1Game_le_sdh` to arbitrary `(unitLaw, expLaw)`
+within `CloseTo` distance `(δ₁, δ₂)` of uniform, incurring `(qₛ + 1) * δ₁ + δ₂` additional loss. -/
+private theorem succProbability_fullType1Game_le_sdh_of_laws {d qₛ : ℕ} (hq : qₛ ≤ d)
+    {A : Signature.Forger (FullPublicKey P desc) (ZMod (P.G₀.order desc))
+      (FullSig (P.G₀.Carrier desc) (P.G₀.order desc))}
+    (hA : ∀ pk, (A pk).IsQueryBounded qₛ)
+    (unitLaw : PMF (ZMod (P.G₀.order desc))ˣ) {δ₁ : ℝ≥0}
+    (hunit : CloseTo (PMF.uniformOfFintype (ZMod (P.G₀.order desc))ˣ) unitLaw (δ₁ : ℝ≥0∞))
+    (expLaw : PMF (ZMod (P.G₀.order desc))) {δ₂ : ℝ≥0}
+    (hexp : CloseTo (PMF.uniformOfFintype (ZMod (P.G₀.order desc))) expLaw (δ₂ : ℝ≥0∞)) :
+    Game.succProbability (fullType1Game P desc A) ≤
+      Game.succProbability (sdhGame P desc d (fun inp =>
+        fullType1ToSDH P desc d qₛ A inp unitLaw expLaw)) +
+        (qₛ : ℝ≥0) / ((P.G₀.order desc - 1 : ℕ) : ℝ≥0) +
+        (((qₛ + 1 : ℕ) : ℝ≥0) * δ₁ + δ₂) :=
+  succProbability_le_sdh_of_closeTo P desc (succProbability_fullType1Game_le_sdh P desc hq hA)
+    fun inp => closeTo_fullType1ToSDH P desc A inp unitLaw hunit expLaw hexp
+
+/-- Helper generalizing `succProbability_fullType2Game_le_sdh` to arbitrary `(expLaw, unitLaw)`
+within `CloseTo` distance `(δ₂, δ₁)` of uniform, incurring `qₛ * δ₂ + 2 * δ₁` additional loss. -/
+private theorem succProbability_fullType2Game_le_sdh_of_laws {d qₛ : ℕ} (hq : qₛ ≤ d)
+    {A : Signature.Forger (FullPublicKey P desc) (ZMod (P.G₀.order desc))
+      (FullSig (P.G₀.Carrier desc) (P.G₀.order desc))}
+    (hA : ∀ pk, (A pk).IsQueryBounded qₛ)
+    (expLaw : PMF (ZMod (P.G₀.order desc))) {δ₂ : ℝ≥0}
+    (hexp : CloseTo (PMF.uniformOfFintype (ZMod (P.G₀.order desc))) expLaw (δ₂ : ℝ≥0∞))
+    (unitLaw : PMF (ZMod (P.G₀.order desc))ˣ) {δ₁ : ℝ≥0}
+    (hunit : CloseTo (PMF.uniformOfFintype (ZMod (P.G₀.order desc))ˣ) unitLaw (δ₁ : ℝ≥0∞)) :
+    Game.succProbability (fullType2Game P desc A) ≤
+      Game.succProbability (sdhGame P desc d (fun inp =>
+        fullType2ToSDH P desc d qₛ A inp expLaw unitLaw)) +
+        ((2 * qₛ : ℕ) : ℝ≥0) / (P.G₀.order desc : ℝ≥0) +
+        ((qₛ : ℝ≥0) * δ₂ + 2 * δ₁) :=
+  succProbability_le_sdh_of_closeTo P desc (succProbability_fullType2Game_le_sdh P desc hq hA)
+    fun inp => closeTo_fullType2ToSDH P desc A inp expLaw hexp unitLaw hunit
+
+/-- Helper generalizing `succProbability_fullSufCmaGame_le_sdh` to arbitrary `(unitLaw, expLaw)`
+within `CloseTo` distance `(δ₁, δ₂)` of uniform. -/
+theorem succProbability_fullSufCmaGame_le_sdh_of_laws {d qₛ : ℕ} (hq : qₛ ≤ d)
+    {A : Signature.Forger (FullPublicKey P desc) (ZMod (P.G₀.order desc))
+      (FullSig (P.G₀.Carrier desc) (P.G₀.order desc))}
+    (hA : ∀ pk, (A pk).IsQueryBounded qₛ)
+    (unitLaw : PMF (ZMod (P.G₀.order desc))ˣ) {δ₁ : ℝ≥0}
+    (hunit : CloseTo (PMF.uniformOfFintype (ZMod (P.G₀.order desc))ˣ) unitLaw (δ₁ : ℝ≥0∞))
+    (expLaw : PMF (ZMod (P.G₀.order desc))) {δ₂ : ℝ≥0}
+    (hexp : CloseTo (PMF.uniformOfFintype (ZMod (P.G₀.order desc))) expLaw (δ₂ : ℝ≥0∞)) :
+    Game.succProbability (fullSufCmaGame P desc A) ≤
+      Game.succProbability (sdhGame P desc d (fun inp =>
+        fullType1ToSDH P desc d qₛ A inp unitLaw expLaw)) +
+        Game.succProbability (sdhGame P desc d (fun inp =>
+          fullType2ToSDH P desc d qₛ A inp expLaw unitLaw)) +
+        (qₛ : ℝ≥0) / ((P.G₀.order desc - 1 : ℕ) : ℝ≥0) +
+        ((2 * qₛ : ℕ) : ℝ≥0) / (P.G₀.order desc : ℝ≥0) +
+        (((qₛ + 3 : ℕ) : ℝ≥0) * δ₁ + ((qₛ + 1 : ℕ) : ℝ≥0) * δ₂) := by
+  have h1 := succProbability_fullType1Game_le_sdh_of_laws P desc hq hA unitLaw hunit expLaw hexp
+  have h2 := succProbability_fullType2Game_le_sdh_of_laws P desc hq hA expLaw hexp unitLaw hunit
+  calc
+    Game.succProbability (fullSufCmaGame P desc A)
+      ≤ Game.succProbability (fullType1Game P desc A) +
+          Game.succProbability (fullType2Game P desc A) :=
+        succProbability_fullSufCmaGame_le_add P desc A
+    _ ≤ (Game.succProbability (sdhGame P desc d (fun inp =>
+          fullType1ToSDH P desc d qₛ A inp unitLaw expLaw)) +
+          (qₛ : ℝ≥0) / ((P.G₀.order desc - 1 : ℕ) : ℝ≥0) +
+          (((qₛ + 1 : ℕ) : ℝ≥0) * δ₁ + δ₂)) +
+        (Game.succProbability (sdhGame P desc d (fun inp =>
+          fullType2ToSDH P desc d qₛ A inp expLaw unitLaw)) +
+          ((2 * qₛ : ℕ) : ℝ≥0) / (P.G₀.order desc : ℝ≥0) +
+          ((qₛ : ℝ≥0) * δ₂ + 2 * δ₁)) := add_le_add h1 h2
+    _ = _ := by push_cast; ring
+
+/-- **Adaptive `sEUF-CMA` reduction for Full Boneh–Boyen** (fixed-group unilateral `d`-SDH step;
+word-level strict-PPT certification and asymptotic `QSDHHard` security live in
+`CslibFrontier.Crypto.Computational.BonehBoyenSig.FullSecurity`):
 for every adaptive forger `A` making at most `qₛ` signing queries (`qₛ ≤ d`),
 `succProb(fullSufCmaGame) ≤ succProb(sdhGame (fullType1ToSDH)) + succProb(sdhGame (fullType2ToSDH))
 + qₛ / (q - 1) + (2 * qₛ) / q`. -/
@@ -946,25 +1099,17 @@ theorem succProbability_fullSufCmaGame_le_sdh {d qₛ : ℕ} (hq : qₛ ≤ d)
       (FullSig (P.G₀.Carrier desc) (P.G₀.order desc))}
     (hA : ∀ pk, (A pk).IsQueryBounded qₛ) :
     Game.succProbability (fullSufCmaGame P desc A) ≤
-      Game.succProbability (sdhGame P desc d (fullType1ToSDH P desc d qₛ A)) +
-        Game.succProbability (sdhGame P desc d (fullType2ToSDH P desc d qₛ A)) +
+      Game.succProbability (sdhGame P desc d (fullType1ToSDH P desc d qₛ A ·)) +
+        Game.succProbability (sdhGame P desc d (fullType2ToSDH P desc d qₛ A ·)) +
         (qₛ : ℝ≥0) / ((P.G₀.order desc - 1 : ℕ) : ℝ≥0) +
         ((2 * qₛ : ℕ) : ℝ≥0) / (P.G₀.order desc : ℝ≥0) := by
-  have h1 := succProbability_fullType1Game_le_sdh P desc hq hA
-  have h2 := succProbability_fullType2Game_le_sdh P desc hq hA
-  calc
-    Game.succProbability (fullSufCmaGame P desc A)
-      ≤ Game.succProbability (fullType1Game P desc A) +
-          Game.succProbability (fullType2Game P desc A) :=
-        succProbability_fullSufCmaGame_le_add P desc A
-    _ ≤ (Game.succProbability (sdhGame P desc d (fullType1ToSDH P desc d qₛ A)) +
-          (qₛ : ℝ≥0) / ((P.G₀.order desc - 1 : ℕ) : ℝ≥0)) +
-        (Game.succProbability (sdhGame P desc d (fullType2ToSDH P desc d qₛ A)) +
-          ((2 * qₛ : ℕ) : ℝ≥0) / (P.G₀.order desc : ℝ≥0)) := add_le_add h1 h2
-    _ = _ := by ring
+  simpa only [mul_zero, add_zero] using succProbability_fullSufCmaGame_le_sdh_of_laws P desc hq hA
+    (PMF.uniformOfFintype _) (δ₁ := 0) (CloseTo.refl _)
+    (PMF.uniformOfFintype _) (δ₂ := 0) (CloseTo.refl _)
 
-/-- **Adaptive `EUF-CMA` reduction for Full Boneh–Boyen** (fixed-group unilateral `d`-SDH step
-toward `#5739` and `#5293`; word-level strict-PPT certification under `QSDHHard` remains open):
+/-- **Adaptive `EUF-CMA` reduction for Full Boneh–Boyen** (fixed-group unilateral `d`-SDH step;
+word-level strict-PPT certification and asymptotic `QSDHHard` security live in
+`CslibFrontier.Crypto.Computational.BonehBoyenSig.FullSecurity`):
 for every adaptive forger `A` making at most `qₛ` signing queries (`qₛ ≤ d`),
 `succProb(fullEufCmaGame) ≤ succProb(sdhGame (fullType1ToSDH)) + succProb(sdhGame (fullType2ToSDH))
 + qₛ / (q - 1) + (2 * qₛ) / q`. -/
@@ -973,8 +1118,8 @@ theorem succProbability_fullEufCmaGame_le_sdh {d qₛ : ℕ} (hq : qₛ ≤ d)
       (FullSig (P.G₀.Carrier desc) (P.G₀.order desc))}
     (hA : ∀ pk, (A pk).IsQueryBounded qₛ) :
     Game.succProbability (fullEufCmaGame P desc A) ≤
-      Game.succProbability (sdhGame P desc d (fullType1ToSDH P desc d qₛ A)) +
-        Game.succProbability (sdhGame P desc d (fullType2ToSDH P desc d qₛ A)) +
+      Game.succProbability (sdhGame P desc d (fullType1ToSDH P desc d qₛ A ·)) +
+        Game.succProbability (sdhGame P desc d (fullType2ToSDH P desc d qₛ A ·)) +
         (qₛ : ℝ≥0) / ((P.G₀.order desc - 1 : ℕ) : ℝ≥0) +
         ((2 * qₛ : ℕ) : ℝ≥0) / (P.G₀.order desc : ℝ≥0) := by
   let _ : Inhabited (FullSig (P.G₀.Carrier desc) (P.G₀.order desc)) := ⟨⟨0, 0⟩⟩

@@ -7,24 +7,21 @@ Authors: Abdulrahman Diaa, Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Computational.BonehBoyenSig.FullAdaptive
+import CslibFrontier.Crypto.Computational.BonehBoyenSig.FullWord
 import CslibFrontier.Crypto.Computational.CamenischLysyanskayaSig.Concrete
 import CslibFrontier.Crypto.Computational.GPVSignature.Security
-import CslibFrontier.Crypto.Game.Forgery
 import CslibFrontier.Crypto.Protocols.BatchVerify
 import CslibFrontier.Crypto.Protocols.DesignatedVerifierSig.Concrete
 import CslibFrontier.Crypto.Protocols.Threshold.DKGConcrete
 import CslibFrontier.Crypto.Protocols.UndeniableSig.Concrete
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontierTests.Crypto.Pairing
-import Mathlib.Algebra.Field.ZMod
-import Mathlib.Data.ZMod.Units
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -192,7 +189,8 @@ inducing an exact `1 ≤ succProb(sdhGame ... (fullType2ToSDH ...))` witness at 
 theorem winZeroQueryForger11_sdh_lower_bound :
     Game.succProbability (fullEufCmaGame primePairing d11 winZeroQueryForger11) = 1 ∧
     (1 : ℝ≥0) ≤ Game.succProbability
-      (sdhGame primePairing d11 0 (fullType2ToSDH primePairing d11 0 0 winZeroQueryForger11)) := by
+      (sdhGame primePairing d11 0
+        (fullType2ToSDH primePairing d11 0 0 winZeroQueryForger11 ·)) := by
   have ht2 : Game.succProbability (fullType2Game primePairing d11 winZeroQueryForger11) = 1 := by
     refine succProb_eq_one_of_mass ?_
     unfold fullType2Game winZeroQueryForger11
@@ -231,7 +229,7 @@ concrete lower bound `9 / 10 ≤ succProb(sdhGame ... (fullType1ToSDH ...))` at 
 theorem winType1Forger11_sdh_lower_bound :
     Game.succProbability (fullType1Game primePairing d11 winType1Forger11) = 1 ∧
     (9 / 10 : ℝ≥0) ≤ Game.succProbability
-      (sdhGame primePairing d11 1 (fullType1ToSDH primePairing d11 1 1 winType1Forger11)) := by
+      (sdhGame primePairing d11 1 (fullType1ToSDH primePairing d11 1 1 winType1Forger11 ·)) := by
   have ht1 : Game.succProbability (fullType1Game primePairing d11 winType1Forger11) = 1 := by
     refine succProb_eq_one_of_mass ?_
     unfold fullType1Game winType1Forger11
@@ -313,12 +311,12 @@ theorem winType2Forger11_sdh_lower_bound :
     Game.succProbability (fullType2Game primePairing d11 winType2Forger11) = 1 ∧
     Game.succProbability (fullEufCmaGame primePairing d11 winType2Forger11) = 1 ∧
     (9 / 11 : ℝ≥0) ≤ Game.succProbability
-      (sdhGame primePairing d11 1 (fullType2ToSDH primePairing d11 1 1 winType2Forger11)) ∧
+      (sdhGame primePairing d11 1 (fullType2ToSDH primePairing d11 1 1 winType2Forger11 ·)) ∧
     (79 / 110 : ℝ≥0) ≤
       Game.succProbability
-        (sdhGame primePairing d11 1 (fullType1ToSDH primePairing d11 1 1 winType2Forger11)) +
+        (sdhGame primePairing d11 1 (fullType1ToSDH primePairing d11 1 1 winType2Forger11 ·)) +
       Game.succProbability
-        (sdhGame primePairing d11 1 (fullType2ToSDH primePairing d11 1 1 winType2Forger11)) := by
+        (sdhGame primePairing d11 1 (fullType2ToSDH primePairing d11 1 1 winType2Forger11 ·)) := by
   have ht2 : Game.succProbability (fullType2Game primePairing d11 winType2Forger11) = 1 := by
     refine succProb_eq_one_of_mass ?_
     unfold fullType2Game winType2Forger11
@@ -404,6 +402,77 @@ theorem replayForger11_succProb_zero :
     let _ : Inhabited (FullSig (P.G₀.Carrier desc) (P.G₀.order desc)) := ⟨⟨0, 0⟩⟩
     exact (fullScheme P desc).succProbability_eufCmaExperiment_le A
   exact ⟨hsuf, le_antisymm ((heuf primePairing d11 replayForger11).trans hsuf.le) zero_le⟩
+
+/-! ### Word-level boundary and `FullForger.IsPPT` witnesses (external `module` check) -/
+
+/-- Non-canonical salts (`s.salt ≥ q`) are rejected by `fullVerifyWord`, blocking modular salt
+malleability in `FullSUFCMA`. -/
+example (P : DecodablePairingGroupFamily)
+    (pk : FullPublicKeyWord P.toPairingGroupFamily) (m : ℕ) (s : FullSigWord) :
+    fullVerifyWord P pk m ⟨s.sigWord, s.salt + P.G₀.order pk.desc⟩ = false := by
+  simp [fullVerifyWord]
+
+/-- Non-canonical `G₀` words (`P.isElem₀ = false`) are rejected by `fullVerifyWord`. -/
+example (P : DecodablePairingGroupFamily)
+    (pk : FullPublicKeyWord P.toPairingGroupFamily) (m : ℕ) (s : FullSigWord)
+    (hbad : P.isElem₀ (pk.desc, s.sigWord) = false) :
+    fullVerifyWord P pk m s = false := by
+  simp [fullVerifyWord, hbad]
+
+/-- Non-vacuity witness for `FullForger.IsPPT`: a non-trivial input-reading adaptive forger that
+reads `(n, pk)`, queries the signing oracle on `encNat (P.G₀.order pk.desc % (n + 1))`, and forms
+its candidate forgery from `(n, pk, reply)`. -/
+example (P : PairingGroupFamily) :
+    FullForger.IsPPT (P := P) fun n pk => do
+      let reply ← List.take (pk.g₀Word.length + 1) <$>
+        ProbOracleComp.query ((), Turing.MultiTapeTM.encNat (P.G₀.order pk.desc % (n + 1)))
+      return (n + pk.uWord.length, ⟨reply, pk.vWord.length⟩) := by
+  rw [FullForger.IsPPT]
+  realize_ppt
+
+/-- External `module` transparency check for all exposed word-level definitions, encodings, games,
+predicates, sampling laws, and typed simulation helpers of `FullWord` and `FullAdaptive`. -/
+example (P : DecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
+    (A : FullForger P.toPairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
+    (pk : FullPublicKeyWord P.toPairingGroupFamily)
+    (sk : FullSecretKeyWord P.toPairingGroupFamily) (m : ℕ) (s : FullSigWord)
+    (inp : SDHInput P.toPairingGroupFamily d 0) (S : Finset (ZMod (P.G₀.order d)))
+    (x : ZMod (P.G₀.order d)) (μ : (ZMod (P.G₀.order d))ˣ) :
+    (encFullPublicKeyWord P.toPairingGroupFamily pk = encFullPublicKeyWord _ pk) ∧
+    (encFullSecretKeyWord P.toPairingGroupFamily sk = encFullSecretKeyWord _ sk) ∧
+    (encFullSigWord s = encFullSigWord s) ∧
+    (fullKeyGenWord P.toPairingGroupFamily n d = fullKeyGenWord _ n d) ∧
+    (fullSignWord P.toPairingGroupFamily n sk m = fullSignWord _ n sk m) ∧
+    (fullSufCmaWordGame P setup A n = fullSufCmaWordGame P setup A n) ∧
+    (fullEufCmaWordGame P setup A n = fullEufCmaWordGame P setup A n) ∧
+    (FullSUFCMA P setup ↔ FullSUFCMA P setup) ∧
+    (FullEUFCMA P setup ↔ FullEUFCMA P setup) ∧
+    (natToUnit (P.G₀.order d) 0 = 1) ∧
+    (sampleUnitsLaw P.toPairingGroupFamily n d = sampleUnitsLaw _ n d) ∧
+    (sampleExpLaw P.toPairingGroupFamily n d = sampleExpLaw _ n d) ∧
+    (toTypedFullForger P n d A = toTypedFullForger P n d A) ∧
+    (type1SimStep inp S x μ = type1SimStep inp S x μ) ∧
+    (type2SimStep inp S μ μ = type2SimStep inp S μ μ) ∧
+    (type1LogExtract inp 0 ⟨0, 0⟩ [] = (0, 0)) ∧
+    (type2LogExtract inp S μ μ 0 ⟨0, 0⟩ [] = type2LogExtract inp S μ μ 0 ⟨0, 0⟩ []) := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · unfold encFullPublicKeyWord; rfl
+  · unfold encFullSecretKeyWord; rfl
+  · unfold encFullSigWord; rfl
+  · unfold fullKeyGenWord; rfl
+  · unfold fullSignWord; rfl
+  · unfold fullSufCmaWordGame; rfl
+  · unfold fullEufCmaWordGame; rfl
+  · unfold FullSUFCMA; rfl
+  · unfold FullEUFCMA; rfl
+  · simp [natToUnit]
+  · unfold sampleUnitsLaw; rfl
+  · unfold sampleExpLaw; rfl
+  · unfold toTypedFullForger; rfl
+  · unfold type1SimStep; rfl
+  · unfold type2SimStep; rfl
+  · simp [type1LogExtract]
+  · unfold type2LogExtract; rfl
 
 end CslibFrontierTests.Crypto.BonehBoyenFullAdaptive
 
