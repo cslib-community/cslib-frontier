@@ -355,7 +355,7 @@ contradicted its first recorded value during the execution. -/
   ProbComp.eval do
     let st₀ ← M.init
     let res ← Machine.closeProgram (M.runFrom (Z κ z) st₀)
-    pure res.2.2.bad
+    pure ((FwtBindState.bad ∘ Prod.snd ∘ Prod.snd) res)
 
 private def FwtBindInv (s : FwtBindState) : Prop :=
   s.table = s.snapshot ∧ s.bad = false
