@@ -104,6 +104,7 @@ namespace PrefixSentence
       ψ.Realize M
 
 /-- Embed a prenex alternating sentence into full second-order logic (`SO.Sentence`). -/
+@[expose]
 def toSentence : {L : Language.{u, v}} → {q : Bool} → {k : ℕ} →
     PrefixSentence L q k → Sentence L
   | _, _, _, .nil φ => .ofFirstOrder φ
@@ -133,6 +134,7 @@ theorem realize_toSentence : {L : Language.{u, v}} → {q : Bool} → {k : ℕ} 
       exact realize_toSentence ψ M
 
 /-- Embed an `ESO.Sentence` as a `Σ_1^1` (`q = true, k = 1`) prenex sentence. -/
+@[expose]
 def ofESO {L : Language.{u, v}} (Φ : ESO.Sentence L) : PrefixSentence L true 1 :=
   .cons inferInstance Φ.arity (.nil Φ.matrix)
 
@@ -144,6 +146,7 @@ theorem realize_ofESO {L : Language.{u, v}} (Φ : ESO.Sentence L)
 
 /-- Negate a prenex alternating sentence by flipping every quantifier block and negating the
 first-order matrix. -/
+@[expose]
 def neg : {L : Language.{u, v}} → {q : Bool} → {k : ℕ} →
     PrefixSentence L q k → PrefixSentence L (!q) k
   | _, _, _, .nil φ => .nil (∼φ)
@@ -169,6 +172,7 @@ theorem realize_neg : {L : Language.{u, v}} → {q : Bool} → {k : ℕ} →
       exact realize_neg ψ M
 
 /-- Push a prenex sentence forward along a language homomorphism `f : L →ᴸ L'`. -/
+@[expose]
 def onLHom : {L L' : Language.{u, v}} → {q : Bool} → {k : ℕ} →
     (L →ᴸ L') → PrefixSentence L q k → PrefixSentence L' q k
   | _, _, _, _, f, .nil φ => .nil (f.onSentence φ)
@@ -190,6 +194,7 @@ theorem realize_onLHom : {L L' : Language.{u, v}} → {q : Bool} → {k : ℕ} �
       exact realize_onLHom (LHom.sumMap f (LHom.id _)) ψ M
 
 /-- Prepend a vacuous empty relation block, flipping the outer polarity and incrementing `k`. -/
+@[expose]
 def padStart {L : Language.{u, v}} {q : Bool} {k : ℕ}
     (Φ : PrefixSentence L q k) : PrefixSentence L (!q) (k + 1) :=
   .cons (ι := Empty) inferInstance Empty.elim (by
@@ -221,7 +226,8 @@ theorem realize_padStart {L : Language.{u, v}} {q : Bool} {k : ℕ}
 
 /-- Append a vacuous empty relation block at the end of the prefix, preserving polarity and
 incrementing `k`. -/
-private def padEnd : {L : Language.{u, v}} → {q : Bool} → {k : ℕ} →
+@[expose]
+def padEnd : {L : Language.{u, v}} → {q : Bool} → {k : ℕ} →
     PrefixSentence L q k → PrefixSentence L q (k + 1)
   | _, _, _, .nil φ => .cons (ι := Empty) inferInstance Empty.elim (.nil (LHom.sumInl.onSentence φ))
   | _, _, _, .cons hfin arity ψ => .cons hfin arity ψ.padEnd
@@ -254,7 +260,8 @@ private theorem realize_padEnd : {L : Language.{u, v}} → {q : Bool} → {k : �
       exact realize_padEnd ψ M
 
 /-- Append `d` vacuous empty relation blocks at the end of the prefix. -/
-private def padBy {L : Language.{u, v}} {q : Bool} {k : ℕ} :
+@[expose]
+def padBy {L : Language.{u, v}} {q : Bool} {k : ℕ} :
     (d : ℕ) → PrefixSentence L q k → PrefixSentence L q (k + d)
   | 0, Φ => Φ
   | d + 1, Φ => (Φ.padBy d).padEnd
@@ -272,6 +279,7 @@ private theorem realize_cast_k {L : Language.{u, v}} {q : Bool} {k₁ k₂ : ℕ
   subst h; rfl
 
 /-- Pad a prenex sentence with trailing empty blocks up to `k' ≥ k`, preserving polarity `q`. -/
+@[expose]
 def padTo {L : Language.{u, v}} {q : Bool} {k k' : ℕ} (h : k ≤ k')
     (Φ : PrefixSentence L q k) : PrefixSentence L q k' :=
   Nat.add_sub_of_le h ▸ Φ.padBy (k' - k)
@@ -287,6 +295,7 @@ theorem realize_padTo {L : Language.{u, v}} {q : Bool} {k k' : ℕ} (h : k ≤ k
 /-- Conjoin a base-language first-order sentence `θ` into the inner first-order matrix, preserving
 exact `(q, k)`. Because every relation-block type is inhabited by empty relations, `θ` commutes
 past both `∃ R` and `∀ R` even on empty structures. -/
+@[expose]
 def andFO : {L : Language.{u, v}} → {q : Bool} → {k : ℕ} →
     L.Sentence → PrefixSentence L q k → PrefixSentence L q k
   | _, _, _, θ, .nil φ => .nil (θ ⊓ φ)
@@ -320,6 +329,7 @@ theorem realize_andFO : {L : Language.{u, v}} → {q : Bool} → {k : ℕ} →
 
 /-- Disjoin a base-language first-order sentence `θ` into the inner first-order matrix, preserving
 exact `(q, k)`. -/
+@[expose]
 def orFO : {L : Language.{u, v}} → {q : Bool} → {k : ℕ} →
     L.Sentence → PrefixSentence L q k → PrefixSentence L q k
   | _, _, _, θ, .nil φ => .nil (θ ⊔ φ)
@@ -359,6 +369,7 @@ theorem realize_orFO : {L : Language.{u, v}} → {q : Bool} → {k : ℕ} →
 
 /-- Guard a prenex sentence by a base-language first-order hypothesis `θ`, preserving exact
 `(q, k)`. -/
+@[expose]
 def impFO : {L : Language.{u, v}} → {q : Bool} → {k : ℕ} →
     L.Sentence → PrefixSentence L q k → PrefixSentence L q k
   | _, _, _, θ, .nil φ => .nil (θ ⟹ φ)
@@ -399,6 +410,7 @@ theorem realize_impFO : {L : Language.{u, v}} → {q : Bool} → {k : ℕ} →
 
 /-- Absorb an outer relation-variable block `ar₀` into the first quantifier block of a nonempty
 prenex sentence (`k + 1` blocks), preserving exact alternation depth and polarity `q`. -/
+@[expose]
 def project {L : Language.{u, v}} {q : Bool} {k : ℕ}
     {ι₀ : Type} [Finite ι₀] {ar₀ : ι₀ → ℕ} :
     PrefixSentence (L.sum (ESO.varLanguage ar₀)) q (k + 1) → PrefixSentence L q (k + 1)
@@ -471,11 +483,26 @@ theorem realize_project_false {L : Language.{u, v}} {k : ℕ}
 /-- Quantify a strict linear order inside the first relation block of a prenex sentence of depth
 `k + 1`: existentially when `q = true` (`∃ <, IsStrictLinearOrder(<) ∧ Φ`) and universally when
 `q = false` (`∀ <, IsStrictLinearOrder(<) → Φ`). -/
+@[expose]
 def withLinearOrder {L : Language.{u, v}} {q : Bool} {k : ℕ}
     (Φ : PrefixSentence (L.sum ESO.orderLanguage) q (k + 1)) : PrefixSentence L q (k + 1) :=
   match q, Φ with
   | true, Φ => (Φ.andFO (LHom.sumInr.onSentence ESO.isStrictLinearOrderSentence)).project
   | false, Φ => (Φ.impFO (LHom.sumInr.onSentence ESO.isStrictLinearOrderSentence)).project
+
+/-- On any structure `M` (finite or infinite), `Φ.withLinearOrder` (with `q = true`) holds iff
+`Φ` holds under some binary relation `R` satisfying `ESO.isStrictLinearOrderSentence`. -/
+theorem realize_withLinearOrder_true' {L : Language.{u, v}} {k : ℕ}
+    (Φ : PrefixSentence (L.sum ESO.orderLanguage) true (k + 1))
+    (M : Type w) [L.Structure M] :
+    Φ.withLinearOrder.Realize M ↔
+      ∃ R : ∀ _ : Unit, Set (Fin 2 → M),
+        letI := ESO.varLanguage.structure (arity := fun _ : Unit => 2) R
+        (M ⊨ ESO.isStrictLinearOrderSentence) ∧ Φ.Realize M := by
+  rw [withLinearOrder, realize_project_true]
+  refine exists_congr fun R => ?_
+  let _ := ESO.varLanguage.structure (arity := fun _ : Unit => 2) R
+  rw [realize_andFO, LHom.realize_onSentence]
 
 /-- On a finite structure `M`, `Φ.withLinearOrder` (with `q = true`) holds iff `Φ` holds under some
 numbering `e : M ≃ Fin (Nat.card M)`. -/
@@ -486,19 +513,27 @@ theorem realize_withLinearOrder_true {L : Language.{u, v}} {k : ℕ}
       ∃ e : M ≃ Fin (Nat.card M),
         letI := ESO.varLanguage.structure (arity := fun _ : Unit => 2) (ESO.orderRelOfEquiv e)
         Φ.Realize M := by
-  rw [withLinearOrder, realize_project_true]
+  rw [realize_withLinearOrder_true']
   constructor
-  · rintro ⟨R, hR⟩
-    let _ := ESO.varLanguage.structure (arity := fun _ : Unit => 2) R
-    obtain ⟨hlin, hΦ⟩ := (realize_andFO _ Φ M).1 hR
-    rw [LHom.realize_onSentence] at hlin
+  · rintro ⟨R, hlin, hΦ⟩
     obtain ⟨e, rfl⟩ := (ESO.realize_isStrictLinearOrderSentence R).1 hlin
     exact ⟨e, hΦ⟩
   · rintro ⟨e, hΦ⟩
-    let _ := ESO.varLanguage.structure (arity := fun _ : Unit => 2) (ESO.orderRelOfEquiv e)
-    refine ⟨ESO.orderRelOfEquiv e, (realize_andFO _ Φ M).2 ⟨?_, hΦ⟩⟩
-    rw [LHom.realize_onSentence]
-    exact ESO.realize_isStrictLinearOrderSentence_orderRelOfEquiv e
+    exact ⟨ESO.orderRelOfEquiv e, ESO.realize_isStrictLinearOrderSentence_orderRelOfEquiv e, hΦ⟩
+
+/-- On any structure `M` (finite or infinite), `Φ.withLinearOrder` (with `q = false`) holds iff
+`Φ` holds under every binary relation `R` satisfying `ESO.isStrictLinearOrderSentence`. -/
+theorem realize_withLinearOrder_false' {L : Language.{u, v}} {k : ℕ}
+    (Φ : PrefixSentence (L.sum ESO.orderLanguage) false (k + 1))
+    (M : Type w) [L.Structure M] :
+    Φ.withLinearOrder.Realize M ↔
+      ∀ R : ∀ _ : Unit, Set (Fin 2 → M),
+        letI := ESO.varLanguage.structure (arity := fun _ : Unit => 2) R
+        (M ⊨ ESO.isStrictLinearOrderSentence) → Φ.Realize M := by
+  rw [withLinearOrder, realize_project_false]
+  refine forall_congr' fun R => ?_
+  let _ := ESO.varLanguage.structure (arity := fun _ : Unit => 2) R
+  rw [realize_impFO, LHom.realize_onSentence]
 
 /-- On a finite structure `M`, `Φ.withLinearOrder` (with `q = false`) holds iff `Φ` holds under
 every numbering `e : M ≃ Fin (Nat.card M)`. -/
@@ -509,18 +544,11 @@ theorem realize_withLinearOrder_false {L : Language.{u, v}} {k : ℕ}
       ∀ e : M ≃ Fin (Nat.card M),
         letI := ESO.varLanguage.structure (arity := fun _ : Unit => 2) (ESO.orderRelOfEquiv e)
         Φ.Realize M := by
-  rw [withLinearOrder, realize_project_false]
+  rw [realize_withLinearOrder_false']
   constructor
   · intro h e
-    let _ := ESO.varLanguage.structure (arity := fun _ : Unit => 2) (ESO.orderRelOfEquiv e)
-    have hlin : M ⊨ (LHom.sumInr (L := L)).onSentence ESO.isStrictLinearOrderSentence := by
-      rw [LHom.realize_onSentence]
-      exact ESO.realize_isStrictLinearOrderSentence_orderRelOfEquiv e
-    exact (realize_impFO _ Φ M).1 (h (ESO.orderRelOfEquiv e)) hlin
-  · intro h R
-    let _ := ESO.varLanguage.structure (arity := fun _ : Unit => 2) R
-    refine (realize_impFO _ Φ M).2 fun hlin => ?_
-    rw [LHom.realize_onSentence] at hlin
+    exact h (ESO.orderRelOfEquiv e) (ESO.realize_isStrictLinearOrderSentence_orderRelOfEquiv e)
+  · intro h R hlin
     obtain ⟨e, rfl⟩ := (ESO.realize_isStrictLinearOrderSentence R).1 hlin
     exact h e
 
@@ -583,6 +611,7 @@ open FirstOrder Language Structure ESO SO
 
 /-- Pull back a prenex alternating second-order sentence along a first-order interpretation `I`,
 multiplying every relation variable's arity by `Nat.card κ` while preserving exact `(q, k)`. -/
+@[expose]
 noncomputable def onPrefixSentence :
     {L : Language.{u, v}} → {L' : Language.{u', v'}} → [L'.IsRelational] →
     {κ : Type} → [Finite κ] → Interpretation L L' κ →
