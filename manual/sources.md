@@ -3569,6 +3569,14 @@ Cynthia Dwork and Aaron Roth.
 Foundations and Trends in Theoretical Computer Science 9(3–4), 211–407, 2014. https://doi.org/10.1561/0400000042 . Definition 2.4, Proposition 2.1, Theorem 2.2 and its footnote, §2.3, Claim 3.5, Theorem 3.16, Definition 3.7, Theorem 3.20, Corollary 3.21, Theorem B.1 and Corollary B.2 were checked against the published PDF on 2026-11-07.
 Theorem 8.2 (pp. 161–162), Lemma 8.3 and the proof of Theorem 8.2 (pp. 162–163), Lemma 8.4 and Corollary 8.5 (p. 165), Theorem 8.7 (p. 166), Theorem 8.8 with its proof and Claim 8.9 (pp. 167–169), and the bibliographic notes of §8.3, which credit Theorem 8.2 to Dwork, McSherry and Talwar (p. 170) and Theorem 8.8 to De (p. 171), were checked on 2026-11-08 against the authors' open version (https://www.cis.upenn.edu/~aaroth/Papers/privacybook.pdf), whose page numbers these are.
 
+<a id="earley1970"></a>
+## earley1970
+
+Jay Earley.
+"An Efficient Context-Free Parsing Algorithm."
+*Communications of the ACM* 13(2), 94–102, 1970 (bibliography key `Earley1970`). https://doi.org/10.1145/362007.362035 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
+Cited in [Earley.lean](../CslibFrontier/Algorithms/Lean/Parsing/Earley.lean) for Earley's context-free chart recognizer and item invariant.
+
 <a id="edel2004"></a>
 ## edel2004
 
@@ -10376,6 +10384,22 @@ T. Siegenthaler.
 *IEEE Transactions on Information Theory* 30(5), 776–780, 1984. https://doi.org/10.1109/TIT.1984.1056949 . Library bibliography key `Siegenthaler1984`.
 Bibliographic metadata checked against Crossref on 2026-12-03 UTC; the paper itself was not read.
 Its correlation-immunity definition and `𝔽₂`-degree bound are cited through [odonnell14](#odonnell14), §6.1, p. 147 (Definition 6.15) and §6.2, pp. 150–151 (Proposition 6.24 and Siegenthaler's Theorem with its proof), formalized in [CorrelationImmunity](../CslibFrontier/Foundations/BooleanAnalysis/CorrelationImmunity.lean).
+
+<a id="sikkel1997"></a>
+## sikkel1997
+
+Klaas Sikkel.
+*Parsing Schemata: A Framework for Specification and Analysis of Parsing Algorithms*.
+Texts in Theoretical Computer Science, Springer, 1997 (bibliography key `Sikkel1997`). https://doi.org/10.1007/978-3-642-60541-3 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
+Cited in [Parsing/Schema.lean](../CslibFrontier/Algorithms/Lean/Parsing/Schema.lean), [Parsing/CYK.lean](../CslibFrontier/Algorithms/Lean/Parsing/CYK.lean), and [Parsing/Earley.lean](../CslibFrontier/Algorithms/Lean/Parsing/Earley.lean) for deductive parsing systems, parsing schemata, filtering, and refinement.
+
+<a id="sikkelnijholt1997"></a>
+## sikkelnijholt1997
+
+Klaas Sikkel and Anton Nijholt.
+"Parsing of Context-Free Languages."
+In Grzegorz Rozenberg and Arto Salomaa (eds.), *Handbook of Formal Languages, Volume 2: Linear Modeling: Background and Application*, pp. 61–100, Springer, 1997 (bibliography key `SikkelNijholt1997`). https://doi.org/10.1007/978-3-662-07675-0_2 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
+Cited in [Parsing/Schema.lean](../CslibFrontier/Algorithms/Lean/Parsing/Schema.lean), [Parsing/CYK.lean](../CslibFrontier/Algorithms/Lean/Parsing/CYK.lean), and [Parsing/Earley.lean](../CslibFrontier/Algorithms/Lean/Parsing/Earley.lean) for the parsing-schema framework, the CYK compatibility schema, and the derivation of Earley from CYK via bottom-up Earley and top-down filtering.
 
 <a id="simpson05"></a>
 ## simpson05
