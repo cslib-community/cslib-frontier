@@ -13,16 +13,9 @@ public import Cslib.Probability.StatisticalDistance
 public import Mathlib.Analysis.Convex.Function
 public import Mathlib.InformationTheory.KullbackLeibler.KLFun
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.ToReal
-import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 import CslibFrontier.Tactic.ENNRealToReal
-import Mathlib.Analysis.Convex.Deriv
-import Mathlib.Analysis.Convex.SpecificFunctions.Basic
 import Mathlib.Analysis.Convex.SpecificFunctions.Pow
-import Mathlib.Analysis.SpecialFunctions.Log.Deriv
-import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import Mathlib.Analysis.SpecialFunctions.Sqrt
 
 /-!
 # Csiszár `f`-divergences for discrete probability distributions
@@ -1051,11 +1044,6 @@ private theorem ereal_coe_mul_add_pos {a : ℝ} (ha : 0 < a) (y : ℝ≥0∞) (c
       ← EReal.coe_add]
     congr 1; ring
 
-private theorem ereal_coe_ennreal_eq_toReal {a : ℝ≥0∞} (ha : a ≠ ⊤) :
-    (a : EReal) = (a.toReal : EReal) := by
-  conv_lhs => rw [← ENNReal.ofReal_toReal ha]
-  rw [EReal.coe_ennreal_ofReal, max_eq_left ENNReal.toReal_nonneg]
-
 private theorem ereal_coe_finset_sum {α : Type*} (s : Finset α) (g : α → ℝ) :
     ((∑ x ∈ s, g x : ℝ) : EReal) = ∑ x ∈ s, (g x : EReal) := by
   classical
@@ -1077,24 +1065,18 @@ private theorem ereal_coe_sub_add_coe_add (a b : ℝ≥0∞) (c : ℝ) :
       rcases eq_or_ne b ⊤ with rfl | hb
       · rw [EReal.coe_ennreal_top, EReal.top_add_of_ne_bot (EReal.coe_ne_bot _)]
         exact top_ne_bot
-      · rw [ereal_coe_ennreal_eq_toReal hb, ← EReal.coe_add]
+      · rw [← EReal.coe_ennreal_toReal hb, ← EReal.coe_add]
         exact EReal.coe_ne_bot _
     rw [EReal.coe_ennreal_top, top_add, EReal.coe_ennreal_top,
       EReal.top_sub_coe, EReal.top_add_of_ne_bot hne]
   · rcases eq_or_ne b ⊤ with rfl | hb
-    · rw [ereal_coe_ennreal_eq_toReal ha, ← EReal.coe_sub, EReal.coe_ennreal_top,
+    · rw [← EReal.coe_ennreal_toReal ha, ← EReal.coe_sub, EReal.coe_ennreal_top,
         EReal.top_add_of_ne_bot (EReal.coe_ne_bot _), EReal.add_top_of_ne_bot (EReal.coe_ne_bot _),
         add_top, EReal.coe_ennreal_top]
-    · rw [ereal_coe_ennreal_eq_toReal ha, ereal_coe_ennreal_eq_toReal hb,
-        ereal_coe_ennreal_eq_toReal (ENNReal.add_ne_top.mpr ⟨ha, hb⟩), ENNReal.toReal_add ha hb,
+    · rw [← EReal.coe_ennreal_toReal ha, ← EReal.coe_ennreal_toReal hb,
+        ← EReal.coe_ennreal_toReal (ENNReal.add_ne_top.mpr ⟨ha, hb⟩), ENNReal.toReal_add ha hb,
         ← EReal.coe_sub, ← EReal.coe_add, ← EReal.coe_add]
       congr 1; ring
-
-private theorem ereal_coe_toENNReal (x : ℝ) : (x : EReal).toENNReal = ENNReal.ofReal x := by
-  rcases le_or_gt 0 x with hx | hx
-  · conv_lhs => rw [← max_eq_left hx, ← EReal.coe_ennreal_ofReal]
-    exact EReal.toENNReal_coe
-  · rw [EReal.toENNReal_of_nonpos (EReal.coe_nonpos.mpr hx.le), ENNReal.ofReal_of_nonpos hx.le]
 
 private theorem ereal_toENNReal_add_ofReal_neg (y : ℝ≥0∞) (d : ℝ) :
     ((y : EReal) + (d : EReal)).toENNReal + ENNReal.ofReal (-d) =
@@ -1104,8 +1086,8 @@ private theorem ereal_toENNReal_add_ofReal_neg (y : ℝ≥0∞) (d : ℝ) :
   · simp [EReal.top_add_of_ne_bot (EReal.coe_ne_bot _)]
   · set r : ℝ := y.toReal
     have hr : 0 ≤ r := ENNReal.toReal_nonneg
-    rw [ereal_coe_ennreal_eq_toReal hy, ← EReal.coe_add, ← EReal.coe_neg, ereal_coe_toENNReal,
-      ereal_coe_toENNReal, show y = ENNReal.ofReal r from (ENNReal.ofReal_toReal hy).symm,
+    rw [← EReal.coe_ennreal_toReal hy, ← EReal.coe_add, ← EReal.coe_neg, EReal.real_coe_toENNReal,
+      EReal.real_coe_toENNReal, show y = ENNReal.ofReal r from (ENNReal.ofReal_toReal hy).symm,
       ENNReal.toReal_ofReal hr]
     refine ⟨?_, ENNReal.ofReal_le_ofReal (by linarith)⟩
     rcases le_or_gt 0 (r + d) with h1 | h1 <;> rcases le_or_gt 0 d with h2 | h2
@@ -1133,8 +1115,8 @@ private theorem tsum_ofReal_mul_sub_eq (c : ℝ) (p q : PMF X) :
       rw [ENNReal.ofReal_mul hk]
       congr 1
       rcases le_or_gt (u x) (v x) with h | h
-      · rw [tsub_eq_zero_of_le h, ENNReal.ofReal_eq_zero]
-        linarith [ENNReal.toReal_mono (v.apply_ne_top x) h]
+      · rw [tsub_eq_zero_of_le h, ENNReal.ofReal_eq_zero, sub_nonpos]
+        ennreal_to_real using h
       · rw [← ENNReal.toReal_sub_of_le h.le (u.apply_ne_top x),
           ENNReal.ofReal_toReal (ENNReal.sub_ne_top (u.apply_ne_top x))]
     simp_rw [hterm, ENNReal.tsum_mul_left]
@@ -1182,19 +1164,19 @@ private theorem stdFDiv_eq_efDiv₂_of_subgradient {f : ℝ → ℝ} (hf : IsStd
       · simp [hqx, hpx, d, efDivTerm₂_zero_right]
       · have hp_pos : 0 < (p x).toReal := ENNReal.toReal_pos hpx (p.apply_ne_top x)
         rw [hqx, stdFDivTerm_zero_right f hpx, efDivTerm₂_zero_right, hfInf_eq,
-          ereal_coe_ennreal_eq_toReal (p.apply_ne_top x), ereal_coe_mul_add_pos hp_pos gInf c,
+          ← EReal.coe_ennreal_toReal (p.apply_ne_top x), ereal_coe_mul_add_pos hp_pos gInf c,
           ENNReal.ofReal_toReal (p.apply_ne_top x), mul_comm (p x) gInf]
         simp only [d, hqx, ENNReal.toReal_zero, sub_zero, mul_comm]
     · rcases eq_or_ne (p x) 0 with hpx | hpx
       · have hq_pos : 0 < (q x).toReal := ENNReal.toReal_pos hqx (q.apply_ne_top x)
         rw [hpx, stdFDivTerm_zero_left f hqx, efDivTerm₂_zero_left _ _ _ hqx, hf0_eq,
-          ereal_coe_ennreal_eq_toReal (q.apply_ne_top x), ereal_coe_mul_add_pos hq_pos g0 (-c),
+          ← EReal.coe_ennreal_toReal (q.apply_ne_top x), ereal_coe_mul_add_pos hq_pos g0 (-c),
           ENNReal.ofReal_toReal (q.apply_ne_top x), mul_comm (q x) g0]
         simp only [d, hpx, ENNReal.toReal_zero, zero_sub, mul_neg, neg_mul, mul_comm]
       · have hp_pos : 0 < (p x).toReal := ENNReal.toReal_pos hpx (p.apply_ne_top x)
         have hq_pos : 0 < (q x).toReal := ENNReal.toReal_pos hqx (q.apply_ne_top x)
         rw [stdFDivTerm_of_ne_zero f hpx hqx, efDivTerm₂_of_ne_zero g g0 gInf hpx hqx,
-          EReal.coe_ennreal_mul, ereal_coe_ennreal_eq_toReal (q.apply_ne_top x),
+          EReal.coe_ennreal_mul, ← EReal.coe_ennreal_toReal (q.apply_ne_top x),
           EReal.coe_ennreal_ofReal, max_eq_left (hg_nn _ (div_pos hp_pos hq_pos)),
           ← EReal.coe_mul, ← EReal.coe_mul, ← EReal.coe_add]
         congr 1
@@ -1216,8 +1198,24 @@ private theorem stdFDiv_eq_efDiv₂_of_subgradient {f : ℝ → ℝ} (hf : IsStd
     ne_top_of_le_ne_top hd_fin (tsum_le_tsum fun x => by
       rw [hterm x]
       exact (ereal_toENNReal_add_ofReal_neg _ _).2)
-  rw [stdFDiv, hpos_eq, EReal.coe_ennreal_add, ereal_coe_ennreal_eq_toReal hneg_fin,
+  rw [stdFDiv, hpos_eq, EReal.coe_ennreal_add, ← EReal.coe_ennreal_toReal hneg_fin,
     EReal.add_sub_cancel_right]
+
+/-- Canonical nonnegative normal form `g(t) = f(t) - f'₊(1) * (t - 1)` of a standard generator,
+subtracting its right-derivative supporting line at `1`. -/
+private theorem stdFDiv_normalForm {f : ℝ → ℝ} (hf : IsStdFDivGen f) :
+    let m : ℝ := derivWithin f (Set.Ioi 1) 1
+    let g : ℝ → ℝ := fun t => f t - m * (t - 1)
+    (∀ t, 0 < t → m * (t - 1) ≤ f t) ∧
+    (g = fun t => f t + (-m) * (t - 1)) ∧
+    IsStdFDivGen g ∧
+    (∀ t, 0 < t → 0 ≤ g t) := by
+  intro m g
+  have hm : ∀ t, 0 < t → m * (t - 1) ≤ f t := fun t ht => by
+    simpa [hf.map_one] using subgradient_Ioi hf.convexOn zero_lt_one t ht
+  have hg_eq : g = fun t => f t + (-m) * (t - 1) :=
+    funext fun t => by simp only [g, neg_mul, ← sub_eq_add_neg]
+  exact ⟨hm, hg_eq, hg_eq ▸ hf.add_linear (-m), fun t ht => sub_nonneg.mpr (hm t ht)⟩
 
 /-- **Finite-support explicit evaluation**: on a finite type `X`, `stdFDiv f p q` equals the
 literal `EReal` sum `∑ x : X, stdFDivTerm f (p x) (q x)` of the raw signed perspective terms. -/
@@ -1231,7 +1229,9 @@ theorem stdFDiv_eq_sum [Fintype X] (f : ℝ → ℝ) (p q : PMF X) :
     | ⊤ =>
         rw [EReal.mul_top_of_pos (EReal.coe_ennreal_pos.mpr (pos_iff_ne_zero.mpr hw0))]
         exact top_ne_bot
-    | (r : ℝ) => rw [ereal_coe_ennreal_eq_toReal hw, ← EReal.coe_mul]; exact EReal.coe_ne_bot _
+    | (r : ℝ) =>
+        rw [← EReal.coe_ennreal_toReal hw, ← EReal.coe_mul]
+        exact EReal.coe_ne_bot _
   have hne_bot (x : X) : stdFDivTerm f (p x) (q x) ≠ ⊥ := by
     rcases eq_or_ne (q x) 0 with hqx | hqx
     · rcases eq_or_ne (p x) 0 with hpx | hpx
@@ -1253,7 +1253,9 @@ theorem stdFDiv_eq_sum [Fintype X] (f : ℝ → ℝ) (p q : PMF X) :
       match h : stdFDivTerm f (p x) (q x) with
       | ⊥ => exact absurd h (hne_bot x)
       | ⊤ => rw [EReal.neg_top, EReal.toENNReal_of_nonpos bot_le]; exact ENNReal.zero_lt_top
-      | (r : ℝ) => rw [← EReal.coe_neg, ereal_coe_toENNReal]; exact ENNReal.ofReal_lt_top
+      | (r : ℝ) =>
+          rw [← EReal.coe_neg, EReal.real_coe_toENNReal]
+          exact ENNReal.ofReal_lt_top
     have hne_sum : ∀ s : Finset X, (∑ x ∈ s, stdFDivTerm f (p x) (q x)) ≠ ⊥ := fun s =>
       Finset.induction_on s (by simp) fun a t ha ih => by
         rw [Finset.sum_insert ha]
@@ -1261,7 +1263,7 @@ theorem stdFDiv_eq_sum [Fintype X] (f : ℝ → ℝ) (p q : PMF X) :
     have hsum_top : (∑ x : X, stdFDivTerm f (p x) (q x)) = ⊤ := by
       rw [← Finset.add_sum_erase _ _ (Finset.mem_univ x₀), hx₀]
       exact EReal.top_add_of_ne_bot (hne_sum _)
-    rw [hpos_top, hsum_top, EReal.coe_ennreal_top, ereal_coe_ennreal_eq_toReal hneg_fin,
+    rw [hpos_top, hsum_top, EReal.coe_ennreal_top, ← EReal.coe_ennreal_toReal hneg_fin,
       EReal.top_sub_coe]
   · push Not at htop
     have hreal (x : X) :
@@ -1273,7 +1275,7 @@ theorem stdFDiv_eq_sum [Fintype X] (f : ℝ → ℝ) (p q : PMF X) :
       have h1 : (∑ x : X, ((a x : EReal)).toENNReal) = ENNReal.ofReal (∑ x : X, max (a x) 0) := by
         rw [ENNReal.ofReal_sum_of_nonneg fun x _ => le_max_right _ _]
         refine Finset.sum_congr rfl fun x _ => ?_
-        rw [ereal_coe_toENNReal]
+        rw [EReal.real_coe_toENNReal]
         rcases le_or_gt 0 (a x) with h | h
         · rw [max_eq_left h]
         · rw [max_eq_right h.le, ENNReal.ofReal_zero, ENNReal.ofReal_of_nonpos h.le]
@@ -1304,7 +1306,7 @@ theorem stdFDiv_eq_coe_efDiv {f : ℝ → ℝ} (hf : IsStdFDivGen f)
   have h0 : fDivZeroLim f = (f 0 : EReal) :=
     fDivZeroLim_eq_of_tendsto hf.convexOn (EReal.tendsto_coe.mpr hcont0)
   have h0_enn : (fDivZeroLim f).toENNReal = ENNReal.ofReal (f 0) := by
-    rw [h0, ereal_coe_toENNReal]
+    rw [h0, EReal.real_coe_toENNReal]
   have hsub := stdFDiv_eq_efDiv₂_of_subgradient hf (c := 0) (fun t ht => by simpa using hnn t ht.le)
     p q
   dsimp only at hsub
@@ -1320,9 +1322,7 @@ SasonVerdu2016, §II-B, Proposition 1]: for every convex generator `f` on `(0, �
 `0 ≤ stdFDiv f p q`. -/
 theorem stdFDiv_nonneg {f : ℝ → ℝ} (hf : IsStdFDivGen f) (p q : PMF X) :
     0 ≤ stdFDiv f p q := by
-  have hc : ∀ t, 0 < t → derivWithin f (Set.Ioi 1) 1 * (t - 1) ≤ f t := fun t ht => by
-    simpa [hf.map_one] using subgradient_Ioi hf.convexOn zero_lt_one t ht
-  rw [stdFDiv_eq_efDiv₂_of_subgradient hf hc p q]
+  rw [stdFDiv_eq_efDiv₂_of_subgradient hf (stdFDiv_normalForm hf).1 p q]
   exact EReal.coe_ennreal_nonneg _
 
 /-- **Affine-shift invariance** [PolyanskiyWu2025, §7.1, Proposition 7.2(6);
@@ -1331,8 +1331,7 @@ leaves `stdFDiv f p q` unchanged for all `p, q : PMF X`. -/
 theorem stdFDiv_add_linear {f : ℝ → ℝ} (hf : IsStdFDivGen f) (c : ℝ) (p q : PMF X) :
     stdFDiv (fun t => f t + c * (t - 1)) p q = stdFDiv f p q := by
   set m : ℝ := derivWithin f (Set.Ioi 1) 1
-  have hm : ∀ t, 0 < t → m * (t - 1) ≤ f t := fun t ht => by
-    simpa [hf.map_one] using subgradient_Ioi hf.convexOn zero_lt_one t ht
+  have hm := (stdFDiv_normalForm hf).1
   have hm' : ∀ t, 0 < t → (m + c) * (t - 1) ≤ f t + c * (t - 1) := fun t ht => by
     linarith [hm t ht]
   have h1 := stdFDiv_eq_efDiv₂_of_subgradient hf hm p q
@@ -1358,8 +1357,8 @@ theorem stdFDiv_perspective {f : ℝ → ℝ} (hf : IsStdFDivGen f) (p q : PMF X
           fDivZeroLim_perspective hf]
       · have hq_pos : 0 < (q x).toReal := ENNReal.toReal_pos hqx (q.apply_ne_top x)
         rw [stdFDivTerm_of_ne_zero _ hpx hqx, stdFDivTerm_of_ne_zero _ hqx hpx,
-          ereal_coe_ennreal_eq_toReal (p.apply_ne_top x),
-          ereal_coe_ennreal_eq_toReal (q.apply_ne_top x), ← EReal.coe_mul, ← EReal.coe_mul]
+          ← EReal.coe_ennreal_toReal (p.apply_ne_top x),
+          ← EReal.coe_ennreal_toReal (q.apply_ne_top x), ← EReal.coe_mul, ← EReal.coe_mul]
         congr 1
         rw [one_div_div]
         field_simp [hq_pos.ne']
@@ -1373,13 +1372,9 @@ signed generators and generators with `f(0⁺) = +∞` or `f'(∞) = +∞`). -/
 theorem stdFDiv_of_disjoint {f : ℝ → ℝ} (hf : IsStdFDivGen f)
     {p q : PMF X} (hd : Disjoint p.support q.support) :
     stdFDiv f p q = fDivZeroLim f + fDivRecSlope f := by
+  obtain ⟨hm, hg_eq, hg_std, hg_nn⟩ := stdFDiv_normalForm hf
   set m : ℝ := derivWithin f (Set.Ioi 1) 1
-  have hm : ∀ t, 0 < t → m * (t - 1) ≤ f t := fun t ht => by
-    simpa [hf.map_one] using subgradient_Ioi hf.convexOn zero_lt_one t ht
   set g : ℝ → ℝ := fun t => f t - m * (t - 1)
-  have hg_eq : g = fun t => f t + (-m) * (t - 1) := by funext t; dsimp [g]; ring
-  have hg_std : IsStdFDivGen g := hg_eq ▸ hf.add_linear (-m)
-  have hg_nn : ∀ t, 0 < t → 0 ≤ g t := fun t ht => sub_nonneg.mpr (hm t ht)
   set g0 : ℝ≥0∞ := (fDivZeroLim g).toENNReal
   set gInf : ℝ≥0∞ := (fDivRecSlope g).toENNReal
   have hpt (x : X) : efDivTerm₂ g g0 gInf (p x) (q x) = g0 * q x + gInf * p x := by
@@ -1427,13 +1422,9 @@ theorem stdFDiv_eq_zero_iff {f : ℝ → ℝ} (hf : IsStdFDivGen f)
       a * s + b * t = 1 → f 1 < a * f s + b * f t)
     (p q : PMF X) : stdFDiv f p q = 0 ↔ p = q := by
   refine ⟨fun h => ?_, fun h => h ▸ stdFDiv_self hf p⟩
+  obtain ⟨hm, _, hg_std, hg_nn⟩ := stdFDiv_normalForm hf
   set m : ℝ := derivWithin f (Set.Ioi 1) 1
-  have hm : ∀ t, 0 < t → m * (t - 1) ≤ f t := fun t ht => by
-    simpa [hf.map_one] using subgradient_Ioi hf.convexOn zero_lt_one t ht
   set g : ℝ → ℝ := fun t => f t - m * (t - 1)
-  have hg_eq : g = fun t => f t + (-m) * (t - 1) := by funext t; dsimp [g]; ring
-  have hg_std : IsStdFDivGen g := hg_eq ▸ hf.add_linear (-m)
-  have hg_nn : ∀ t, 0 < t → 0 ≤ g t := fun t ht => sub_nonneg.mpr (hm t ht)
   set g0 : ℝ≥0∞ := (fDivZeroLim g).toENNReal
   set gInf : ℝ≥0∞ := (fDivRecSlope g).toENNReal
   have hg_strict : ∀ s t a b : ℝ, 0 < s → 0 < t → s ≠ t → 0 < a → 0 < b → a + b = 1 →
@@ -1521,13 +1512,8 @@ theorem stdFDiv_bind_mixture_le {f : ℝ → ℝ} (hf : IsStdFDivGen f) (μ : PM
     (p q : ι → PMF X) :
     stdFDiv f (μ.bind p) (μ.bind q) ≤
       ((∑' i, μ i * (stdFDiv f (p i) (q i)).toENNReal : ℝ≥0∞) : EReal) := by
-  set m : ℝ := derivWithin f (Set.Ioi 1) 1
-  have hm : ∀ t, 0 < t → m * (t - 1) ≤ f t := fun t ht => by
-    simpa [hf.map_one] using subgradient_Ioi hf.convexOn zero_lt_one t ht
-  set g : ℝ → ℝ := fun t => f t - m * (t - 1)
-  have hg_eq : g = fun t => f t + (-m) * (t - 1) := by funext t; dsimp [g]; ring
-  have hg_std : IsStdFDivGen g := hg_eq ▸ hf.add_linear (-m)
-  have hg_open := isNonnegOpenFDivGen_of_nonneg hg_std (fun t ht => sub_nonneg.mpr (hm t ht))
+  obtain ⟨hm, _, hg_std, hg_nn⟩ := stdFDiv_normalForm hf
+  have hg_open := isNonnegOpenFDivGen_of_nonneg hg_std hg_nn
   rw [stdFDiv_eq_efDiv₂_of_subgradient hf hm (μ.bind p) (μ.bind q)]
   simp_rw [stdFDiv_eq_efDiv₂_of_subgradient hf hm (p _) (q _), EReal.toENNReal_coe]
   exact EReal.coe_ennreal_le_coe_ennreal_iff.mpr (efDiv₂_bind_mixture_le hg_open μ p q)
@@ -1550,13 +1536,8 @@ theorem stdFDiv_bind_mixture_fin_le [Fintype ι] {f : ℝ → ℝ} (hf : IsStdFD
 cannot increase `stdFDiv f`. -/
 theorem stdFDiv_bind_le {f : ℝ → ℝ} (hf : IsStdFDivGen f) (p q : PMF X) (K : X → PMF Y) :
     stdFDiv f (p.bind K) (q.bind K) ≤ stdFDiv f p q := by
-  set m : ℝ := derivWithin f (Set.Ioi 1) 1
-  have hm : ∀ t, 0 < t → m * (t - 1) ≤ f t := fun t ht => by
-    simpa [hf.map_one] using subgradient_Ioi hf.convexOn zero_lt_one t ht
-  set g : ℝ → ℝ := fun t => f t - m * (t - 1)
-  have hg_eq : g = fun t => f t + (-m) * (t - 1) := by funext t; dsimp [g]; ring
-  have hg_std : IsStdFDivGen g := hg_eq ▸ hf.add_linear (-m)
-  have hg_open := isNonnegOpenFDivGen_of_nonneg hg_std (fun t ht => sub_nonneg.mpr (hm t ht))
+  obtain ⟨hm, _, hg_std, hg_nn⟩ := stdFDiv_normalForm hf
+  have hg_open := isNonnegOpenFDivGen_of_nonneg hg_std hg_nn
   rw [stdFDiv_eq_efDiv₂_of_subgradient hf hm (p.bind K) (q.bind K),
     stdFDiv_eq_efDiv₂_of_subgradient hf hm p q]
   exact EReal.coe_ennreal_le_coe_ennreal_iff.mpr (efDiv₂_bind_le hg_open p q K)

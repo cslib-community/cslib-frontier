@@ -12,8 +12,6 @@ import CslibFrontier.Probability.JensenShannon
 import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.Renyi
 import CslibFrontier.Tactic.ENNRealToReal
-import Mathlib.Analysis.Convex.SpecificFunctions.Basic
-import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 
 /-!
 # Csiszár `f`-divergence boundary tests
