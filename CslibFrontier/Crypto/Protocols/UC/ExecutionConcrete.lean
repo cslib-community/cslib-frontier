@@ -11,11 +11,9 @@ public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Crypto.Protocols.SSP.Basic
-import CslibFrontier.Crypto.Protocols.UC.ComposeStepConcrete
 import CslibFrontier.Crypto.Protocols.UC.MachineClosenessConcrete
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Languages.Probabilistic.Simulation.CloseTo
 import CslibFrontier.Tactic.GameHop
@@ -31,20 +29,18 @@ theorem is claimed as a cited headline.
 
 ## Main results
 
-* **Tight execution budgets & zero-query invariance:**
-  `Cslib.Crypto.Protocols.UC.isBounded_execMachine` (dropping the `liftRight` and per-call `+ 1`
-  slack to `tP + tA * max 1 tP`), `Cslib.Crypto.Protocols.UC.isQueryBounded_exec`,
-  `Cslib.Crypto.Protocols.UC.isQueryBounded_permuteEnv`,
-  `Cslib.Crypto.Protocols.UC.isExtQueryBounded_permuteEnv`, and
+* **Tight execution budget & zero-query invariance:**
+  `Cslib.Crypto.Protocols.UC.isBounded_execMachine` (`max (tP + tA) (tA * max 1 tP)`, dropping
+  the `liftRight`, `+ tP`, and per-call `+ 1` slack) and
   `Cslib.Crypto.Protocols.UC.eval_exec_eq_of_isExtQueryBounded_zero` (external-query `0`
   invariance with arbitrary private coins).
 * **Statistical closeness & exact simulation:** per-port activation closeness
   `Cslib.Crypto.Protocols.UC.closeTo_closeEval_execMachine_handle_of_protocol` (`0` on corrupted
   party queries, `ε` on honest party queries, `qA * ε` on adversary queries counting external
   queries only), `Cslib.Crypto.Protocols.UC.closeTo_eval_exec_of_protocol`, handle-level adversary
-  replacement `Cslib.Crypto.Protocols.UC.closeTo_eval_exec_of_adversary` (party queries and
-  private coins free), and unbounded-query `0`-error simulation
-  `Cslib.Crypto.Protocols.UC.eval_exec_eq_of_protocol_represent`.
+  replacement `Cslib.Crypto.Protocols.UC.closeTo_eval_exec_of_adversary` (specialized to `π`'s
+  routed network oracle, with party queries and private coins free), and unbounded-query `0`-error
+  simulation `Cslib.Crypto.Protocols.UC.eval_exec_eq_of_protocol_represent`.
 * **`{Resource : Type*}`-polymorphic concrete `Game.IndistinguishableWithin` UC transfers:**
   `Cslib.Crypto.Protocols.UC.ucGame_indistinguishableWithin_of_protocol_closeTo` and
   `Cslib.Crypto.Protocols.UC.ucGame_indistinguishableWithin_of_adversary_closeTo`.
@@ -78,95 +74,27 @@ private theorem isQueryBounded_runFrom_tight {ιI ιJ : Type} {I : ιI → Type}
       ((Machine.isQueryBounded_sample (OracleComp.IsCostBounded.query k)).mono (le_max_left 1 t))
   | inr j => exact (hP.2 j s').mono (le_max_right 1 t)
 
-/-- Tight per-activation call budget of `execMachine π A κ C`: `tP + tA * max 1 tP`. Directly
-inspects party and adversary ports to drop both `liftRight`'s `+ 1` slack and per-call `+ 1` slack
-when `tP ≥ 1`. -/
+/-- Tight per-activation call budget of `execMachine π A κ C`: `max (tP + tA) (tA * max 1 tP)`.
+Directly inspects initialization, party ports, and adversary ports to drop `liftRight`'s `+ 1`
+slack, per-call `+ 1` slack when `tP ≥ 1`, and `+ tP` slack over adversary activations. -/
 theorem isBounded_execMachine {π : Protocol n In Out NetQ NetR}
     {A : ExecAdversary n In Out NetQ NetR AdvQ AdvR} {κ tP tA : ℕ} {C : Finset (Fin n)}
     (hP : (π κ C).IsBounded tP) (hA : (A κ C).IsBounded tA) :
-    (execMachine π A κ C).IsBounded (tP + tA * max 1 tP) := by
+    (execMachine π A κ C).IsBounded (max (tP + tA) (tA * max 1 tP)) := by
   have hR : (corruptRouter C (π κ C)).IsBounded tP := isBounded_routeCorrupt C hP
   refine ⟨?_, fun q s => ?_⟩
-  · have hinit : OracleComp.IsQueryBounded (execMachine π A κ C).init (tP + tA) :=
-      (hP.1.bind fun _ => hA.1.bind fun _ => .pure _ 0).mono (by omega)
-    have hle : tA ≤ tA * max 1 tP := Nat.le_mul_of_pos_right tA (by omega)
-    exact hinit.mono (by omega)
+  · exact (hP.1.bind fun _ => hA.1.bind fun _ => .pure _ 0).mono (by omega)
   · rcases q with ⟨i, x⟩ | a
     · by_cases hi : i ∈ C
       · rw [execMachine_handle_inl_of_mem π A κ C hi]
         exact .pure _ _
       · rw [execMachine_handle_inl_of_notMem π A κ C hi]
         exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr (hP.2 (.inl (i, x)) s.2)).mono
-          (Nat.le_add_right _ _)
+          (by omega)
     · rw [execMachine_handle_inr]
       have hrun := isQueryBounded_runFrom_tight hR
         (Machine.isQueryBounded_liftRightProgram (partySpec n In Out) (hA.2 a s.1)) s.2
-      exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr hrun).mono (Nat.le_add_left _ _)
-
-/-- Tight total-call budget of a full UC execution `exec π A C Z κ z`: initialization takes at most
-`tP + tA` calls, and each call of `Z` takes at most `max (max 1 tP) (tA * max 1 tP)` calls. -/
-theorem isQueryBounded_exec {π : Protocol n In Out NetQ NetR}
-    {A : ExecAdversary n In Out NetQ NetR AdvQ AdvR} {C : Finset (Fin n)}
-    {Z : Environment n In Out AdvQ AdvR} {κ tP tA qZ : ℕ} {z : List Bool}
-    (hP : (π κ C).IsBounded tP) (hA : (A κ C).IsBounded tA)
-    (hZ : OracleComp.IsQueryBounded (Z κ z) qZ) :
-    OracleComp.IsQueryBounded (exec π A C Z κ z)
-      (tP + tA + qZ * max (max 1 tP) (tA * max 1 tP)) := by
-  have hR : (corruptRouter C (π κ C)).IsBounded tP := isBounded_routeCorrupt C hP
-  let M := execMachine π A κ C
-  let stepCost := max (max 1 tP) (tA * max 1 tP)
-  have hinit : OracleComp.IsQueryBounded M.init (tP + tA) :=
-    (hP.1.bind fun _ => hA.1.bind fun _ => .pure _ 0).mono (by omega)
-  have hhand : ∀ q (s : M.State), OracleComp.IsQueryBounded ((M.handler q).run s) stepCost := by
-    intro q s
-    rcases q with k | ⟨⟨i, x⟩ | a⟩
-    · change OracleComp.IsQueryBounded
-        ((StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k))).run s) _
-      rw [StateT.run_lift, bind_pure_comp]
-      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-        ((Machine.isQueryBounded_sample (OracleComp.IsCostBounded.query k)).mono
-          ((le_max_left 1 tP).trans (le_max_left _ _)))
-    · by_cases hi : i ∈ C
-      · change OracleComp.IsQueryBounded (((execMachine π A κ C).handle (.inl (i, x))).run s) _
-        rw [execMachine_handle_inl_of_mem π A κ C hi]
-        exact .pure _ _
-      · change OracleComp.IsQueryBounded (((execMachine π A κ C).handle (.inl (i, x))).run s) _
-        rw [execMachine_handle_inl_of_notMem π A κ C hi]
-        exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr (hP.2 (.inl (i, x)) s.2)).mono
-          ((le_max_right 1 tP).trans (le_max_left _ _))
-    · change OracleComp.IsQueryBounded (((execMachine π A κ C).handle (.inr a)).run s) _
-      rw [execMachine_handle_inr]
-      have hrun := isQueryBounded_runFrom_tight hR
-        (Machine.isQueryBounded_liftRightProgram (partySpec n In Out) (hA.2 a s.1)) s.2
       exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr hrun).mono (le_max_right _ _)
-  have hlink : OracleComp.IsQueryBounded (M.link (Z κ z)) (tP + tA + qZ * stepCost) :=
-    (Machine.isQueryBounded_sample hinit).bind fun s =>
-      (OracleComp.isCostBounded_map_iff _ _ _).mpr
-        (OracleComp.IsCostBounded.run_interpret hhand
-          (OracleComp.IsQueryBounded.isCostBounded_mul_of_forall_le hZ fun _ => le_rfl) s)
-  exact Machine.isQueryBounded_closeProgram hlink
-
-/-- Permuting party identities preserves any pointwise total-call budget on `Z κ z`
-(non-polynomial counterpart of `Environment.PolyBounded.permuteEnv`). -/
-theorem isQueryBounded_permuteEnv (σ : Equiv.Perm (Fin n))
-    {Z : Environment n In Out AdvQ AdvR} {κ q : ℕ} {z : List Bool}
-    (hZ : OracleComp.IsQueryBounded (Z κ z) q) :
-    OracleComp.IsQueryBounded (permuteEnv σ Z κ z) q := by
-  refine hZ.interpret fun r => ?_
-  rcases r with k | ⟨⟨i, x⟩ | a⟩ <;> exact OracleComp.IsCostBounded.query _
-
-/-- Permuting party identities preserves any external-only query budget on `Z κ z`
-(`ProbOracleComp.IsQueryBounded`, where private coin samples cost `0`). -/
-theorem isExtQueryBounded_permuteEnv (σ : Equiv.Perm (Fin n))
-    {Z : Environment n In Out AdvQ AdvR} {κ q : ℕ} {z : List Bool}
-    (hZ : ProbOracleComp.IsQueryBounded (Z κ z) q) :
-    ProbOracleComp.IsQueryBounded (permuteEnv σ Z κ z) q := by
-  refine hZ.interpret fun r => ?_
-  rcases r with k | ⟨⟨i, x⟩ | a⟩
-  · exact OracleComp.IsCostBounded.query
-      (spec := probOracleSpec (execSpec n In Out AdvQ AdvR)) (Sum.inl k)
-  · exact ProbOracleComp.isCostBounded_query _ (Sum.inl (β := AdvQ) (σ i, x))
-  · exact ProbOracleComp.isCostBounded_query _ (Sum.inr (α := Fin n × In) a)
 
 /-- Zero-external-query invariance: if `Z κ z` makes `0` external queries (with arbitrarily many
 private coins), then `(exec π₁ A₁ C₁ Z κ z).eval = (exec π₂ A₂ C₂ Z κ z).eval` for any protocols,
@@ -219,7 +147,7 @@ private theorem closeEval_execMachine_handle_inr
     (κ : ℕ) (C : Finset (Fin n)) (a : AdvQ) (s : (execMachine π A κ C).State) :
     Machine.closeEval (((execMachine π A κ C).handle (.inr a)).run s) =
       (Machine.closeEval ((corruptRouter C (π κ C)).runFrom
-        (liftNet (((A κ C).handle a).run s.1)) s.2)).map fun p => (p.1.1, (p.1.2, p.2)) := by
+        (liftNet (((A κ C).handle a).run s.1)) s.2)).map fun ⟨⟨r, sA⟩, sP⟩ => (r, (sA, sP)) := by
   rw [execMachine_handle_inr]
   uc_norm
 
@@ -270,10 +198,14 @@ theorem closeTo_closeEval_execMachine_handle_of_protocol
       (closeEval_execMachine_handle_inr π₁ A κ C a s)
     have hR := closeEval_execMachine_handle_inr π₂ A κ C a s₂
     have hRouter := closeTo_closeEval_corruptRouter_handle C (π₁ κ C) (π₂ κ C) rep hstep
-    have hLift := Machine.isExtQueryBounded_liftRightProgram (partySpec n In Out) (hA a s.1)
+    have hLift : ProbOracleComp.IsQueryBounded
+        (Machine.liftRightProgram (partySpec n In Out) (((A κ C).handle a).run s.1)) qA :=
+      (hA a s.1).interpret fun
+        | .inl _ => OracleComp.IsCostBounded.query _
+        | .inr _ => OracleComp.IsCostBounded.query _
     have hrun := Machine.closeTo_closeEval_runFrom_of_isQueryBounded
       (corruptRouter C (π₁ κ C)) (corruptRouter C (π₂ κ C)) rep hRouter hLift s.2
-    have hm := hrun.map fun p : (AdvR × (A κ C).State) × (π₂ κ C).State => (p.1.1, (p.1.2, p.2))
+    have hm := hrun.map fun ⟨⟨r, sA⟩, sP⟩ => (r, (sA, sP))
     uc_norm at hL
     uc_norm [s₂] at hR
     uc_norm at hm
@@ -330,12 +262,13 @@ theorem closeTo_eval_exec_of_adversary
     (C : Finset (Fin n)) (Z : Environment n In Out AdvQ AdvR) (κ : ℕ) (z : List Bool)
     (repA : (A₁ κ C).State → (A₂ κ C).State) {qAdv : ℕ} {δA εA : ℝ≥0∞}
     (hinitA : CloseTo ((A₁ κ C).init.eval.map repA) (A₂ κ C).init.eval δA)
-    (hstepA : ∀ {σ : Type}
-      (O : (q : RoutedNetQ n In NetQ) → StateT σ PMF (RoutedNetR Out NetR))
-      a sA (sσ : σ), CloseTo
-        ((ProbOracleComp.runWith O (((A₁ κ C).handle a).run sA) sσ).map
-          (Prod.map (Prod.map _root_.id repA) _root_.id))
-        (ProbOracleComp.runWith O (((A₂ κ C).handle a).run (repA sA)) sσ) εA)
+    (hstepA : ∀ a sA (sP : (π κ C).State), CloseTo
+      ((ProbOracleComp.runWith
+        (fun q' st => Machine.closeEval (((corruptRouter C (π κ C)).handle (.inr q')).run st))
+        (((A₁ κ C).handle a).run sA) sP).map (Prod.map (Prod.map _root_.id repA) _root_.id))
+      (ProbOracleComp.runWith
+        (fun q' st => Machine.closeEval (((corruptRouter C (π κ C)).handle (.inr q')).run st))
+        (((A₂ κ C).handle a).run (repA sA)) sP) εA)
     (hZ : OracleComp.IsCostBounded
       (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) (fun _ => 1))) (Z κ z) qAdv) :
     CloseTo (exec π A₁ C Z κ z).eval (exec π A₂ C Z κ z).eval (δA + qAdv * εA) := by
@@ -365,18 +298,16 @@ theorem closeTo_eval_exec_of_adversary
         by_cases hi : i ∈ C
         · rw [execMachine_handle_inl_of_mem π A₁ κ C hi, execMachine_handle_inl_of_mem π A₂ κ C hi]
           uc_norm [repM]
-          exact (CloseTo.refl _).mono zero_le
+          exact CloseTo.refl _
         · rw [execMachine_handle_inl_of_notMem π A₁ κ C hi,
             execMachine_handle_inl_of_notMem π A₂ κ C hi]
           uc_norm [repM]
-          exact (CloseTo.refl _).mono zero_le
+          exact CloseTo.refl _
       · simp only [OracleComp.sumHandler, Sum.elim_inr, Nat.cast_one, one_mul, PMF.pure_bind,
           PMF.pure_map, M₁, M₂]
         rw [execMachine_handle_inr, execMachine_handle_inr]
         uc_norm [repM, closeEval_runFrom_liftNet]
-        have hm := (hstepA (fun q' st =>
-            Machine.closeEval (((corruptRouter C (π κ C)).handle (.inr q')).run st))
-          a t.1 t.2).map fun p : (AdvR × (A₂ κ C).State) × (π κ C).State => (p.1.1, (p.1.2, p.2))
+        have hm := (hstepA a t.1 t.2).map fun ⟨⟨r, sA⟩, sP⟩ => (r, (sA, sP))
         uc_norm at hm
         exact hm
   rw [exec, exec, Machine.eval_run_eq_bind_closeEval, Machine.eval_run_eq_bind_closeEval,
@@ -393,35 +324,6 @@ theorem closeTo_eval_exec_of_adversary
           exact hm,
      hinitA.bind_left _]
 
-/-- Helper: network-port simulation of `corruptRouter` from `0`-error protocol representation. -/
-private theorem closeEval_corruptRouter_inr_represent
-    {P₁ P₂ : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR)}
-    (C : Finset (Fin n)) (rep : P₁.State → P₂.State)
-    (hstep : ∀ q s,
-      (Machine.closeEval ((P₁.handle q).run s)).map (Prod.map _root_.id rep) =
-        Machine.closeEval ((P₂.handle q).run (rep s)))
-    (q : RoutedNetQ n In NetQ) (s : P₁.State) :
-    (Machine.closeEval (((corruptRouter C P₁).handle (.inr q)).run s)).map
-        (fun (a, s') => (a, rep s')) =
-      Machine.closeEval (((corruptRouter C P₂).handle (.inr q)).run (rep s)) := by
-  rcases q with ⟨i, x⟩ | q
-  · by_cases hi : i ∈ C
-    · refine (congrArg (PMF.map fun (a, s') => (a, rep s'))
-        (closeEval_corruptRouter_inr_inl_mem C P₁ hi x s)).trans ?_
-      refine Eq.trans ?_
-        (congrArg (PMF.map fun p => (Sum.inl p.1, p.2)) (hstep (.inl (i, x)) s) |>.trans
-          (closeEval_corruptRouter_inr_inl_mem C P₂ hi x (rep s)).symm)
-      uc_norm
-    · exact (congrArg (PMF.map fun (a, s') => (a, rep s'))
-        (closeEval_corruptRouter_inr_inl_notMem C P₁ hi x s)).trans
-        (by uc_norm; exact (closeEval_corruptRouter_inr_inl_notMem C P₂ hi x (rep s)).symm)
-  · refine (congrArg (PMF.map fun (a, s') => (a, rep s'))
-      (closeEval_corruptRouter_inr_inr C P₁ q s)).trans ?_
-    refine Eq.trans ?_
-      (congrArg (PMF.map fun p => (Sum.inr p.1, p.2)) (hstep (.inr q) s) |>.trans
-        (closeEval_corruptRouter_inr_inr C P₂ q (rep s)).symm)
-    uc_norm
-
 /-- Exact `0`-error protocol simulation without any query bound on `A` or `Z`: if `π₁ κ C` and
 `π₂ κ C` have identical `closeEval` initial states and activations along `rep`, then
 `(exec π₁ A C Z κ z).eval = (exec π₂ A C Z κ z).eval` for every adversary `A` and environment `Z`.
@@ -436,49 +338,41 @@ theorem eval_exec_eq_of_protocol_represent
       (Machine.closeEval (((π₁ κ C).handle q).run s)).map (Prod.map _root_.id rep) =
         Machine.closeEval (((π₂ κ C).handle q).run (rep s))) :
     (exec π₁ A C Z κ z).eval = (exec π₂ A C Z κ z).eval := by
-  have hR := closeEval_corruptRouter_inr_represent C rep hstep
-  have hM : ∀ q (s : (execMachine π₁ A κ C).State),
-      (Machine.closeEval (((execMachine π₁ A κ C).handle q).run s)).map
-          (fun (a, s') => (a, Prod.map _root_.id rep s')) =
-        Machine.closeEval (((execMachine π₂ A κ C).handle q).run (Prod.map _root_.id rep s)) := by
-    intro q s
-    let s₂ : (execMachine π₂ A κ C).State := (s.1, rep s.2)
-    change (Machine.closeEval (((execMachine π₁ A κ C).handle q).run s)).map
-        (fun (a, s') => (a, Prod.map _root_.id rep s')) =
-      Machine.closeEval (((execMachine π₂ A κ C).handle q).run s₂)
-    rcases q with ⟨i, x⟩ | a
+  rw [exec_eq_exec_dummy π₁, exec_eq_exec_dummy π₂, exec_dummyAdversary, exec_dummyAdversary]
+  have hcr : ∀ q (s : (π₁ κ C).State),
+      (Machine.closeEval (((corruptRouter C (π₁ κ C)).handle q).run s)).map
+          (Prod.map _root_.id rep) =
+        Machine.closeEval (((corruptRouter C (π₂ κ C)).handle q).run (rep s)) := fun q s => by
+    rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | q⟩
     · by_cases hi : i ∈ C
-      · rw [execMachine_handle_inl_of_mem π₁ A κ C hi, execMachine_handle_inl_of_mem π₂ A κ C hi]
+      · simp only [corruptRouter_handle_inl_of_mem C _ hi]
         uc_norm
-      · have hL := congrArg (PMF.map fun (a, s') => (a, Prod.map _root_.id rep s'))
-          (closeEval_execMachine_handle_inl_of_notMem π₁ A κ C hi x s)
-        have hR' := closeEval_execMachine_handle_inl_of_notMem π₂ A κ C hi x s₂
-        have h := congrArg (PMF.map fun p : Option Out × (π₂ κ C).State => (p.1, (s.1, p.2)))
-          (hstep (.inl (i, x)) s.2)
-        uc_norm at hL
-        uc_norm [s₂] at hR'
-        uc_norm at h
-        exact hL.trans (h.trans hR'.symm)
-    · have hL := congrArg (PMF.map fun (a, s') => (a, Prod.map _root_.id rep s'))
-        (closeEval_execMachine_handle_inr π₁ A κ C a s)
-      have hR' := closeEval_execMachine_handle_inr π₂ A κ C a s₂
-      have hrun := ProbOracleComp.runWith_map_state
-        (fun q' t => Machine.closeEval (((corruptRouter C (π₁ κ C)).handle (.inr q')).run t))
-        (fun q' t => Machine.closeEval (((corruptRouter C (π₂ κ C)).handle (.inr q')).run t))
-        rep hR (((A κ C).handle a).run s.1) s.2
-      have h := congrArg (PMF.map fun p : (AdvR × (A κ C).State) × (π₂ κ C).State =>
-        (p.1.1, (p.1.2, p.2))) hrun
-      rw [closeEval_runFrom_liftNet] at hL hR'
-      uc_norm at hL
-      uc_norm [s₂] at hR'
-      uc_norm at h
-      exact hL.trans (h.trans hR'.symm)
-  have hinitM : (execMachine π₁ A κ C).init.eval.map (Prod.map _root_.id rep) =
-      (execMachine π₂ A κ C).init.eval := by
-    rw [eval_execMachine_init, eval_execMachine_init]
-    uc_norm [← hinit]
-  exact SSP.eval_run_eq_of_represent
-    (execMachine π₁ A κ C) (execMachine π₂ A κ C) (Prod.map _root_.id rep) hinitM hM (Z κ z)
+      · simp only [corruptRouter_handle_inl_of_notMem C _ hi]
+        exact hstep _ s
+    · by_cases hi : i ∈ C
+      · rw [closeEval_corruptRouter_inr_inl_mem C _ hi,
+          closeEval_corruptRouter_inr_inl_mem C _ hi]
+        have hc := congrArg
+          (PMF.map fun (p : _ × (π₂ κ C).State) => ((Sum.inl p.1 : RoutedNetR Out NetR), p.2))
+          (hstep (.inl (i, x)) s)
+        uc_norm at hc
+        uc_norm
+        exact hc
+      · rw [closeEval_corruptRouter_inr_inl_notMem C _ hi,
+          closeEval_corruptRouter_inr_inl_notMem C _ hi]
+        uc_norm
+    · rw [closeEval_corruptRouter_inr_inr, closeEval_corruptRouter_inr_inr]
+      have hc := congrArg
+        (PMF.map fun (p : _ × (π₂ κ C).State) => ((Sum.inr p.1 : RoutedNetR Out NetR), p.2))
+        (hstep (.inr q) s)
+      uc_norm at hc
+      uc_norm
+      exact hc
+  refine SSP.eval_run_eq_of_represent (corruptRouter C (π₁ κ C)) (corruptRouter C (π₂ κ C)) rep
+    hinit (fun q s => ?_) (absorbAdversary C A Z κ z)
+  have h := hcr q s
+  simp only [Machine.closeEval, Prod.map_def] at h
+  exact h
 
 /-! ### 3. `{Resource : Type*}`-polymorphic concrete `Game.IndistinguishableWithin` transfers -/
 
@@ -517,12 +411,14 @@ theorem ucGame_indistinguishableWithin_of_adversary_closeTo {Resource : Type*}
     {qAdv : ℕ → Resource → ℕ} {δA εA : ℕ → ℝ≥0}
     (repA : ∀ κ C, (A₁ κ C).State → (A₂ κ C).State)
     (hinitA : ∀ κ C, CloseTo ((A₁ κ C).init.eval.map (repA κ C)) (A₂ κ C).init.eval (δA κ))
-    (hstepA : ∀ κ C {σ : Type}
-      (O : (q : RoutedNetQ n In NetQ) → StateT σ PMF (RoutedNetR Out NetR))
-      a sA (sσ : σ), CloseTo
-        ((ProbOracleComp.runWith O (((A₁ κ C).handle a).run sA) sσ).map
-          (Prod.map (Prod.map _root_.id (repA κ C)) _root_.id))
-        (ProbOracleComp.runWith O (((A₂ κ C).handle a).run (repA κ C sA)) sσ) (εA κ))
+    (hstepA : ∀ κ C a sA (sP : (π κ C).State), CloseTo
+      ((ProbOracleComp.runWith
+        (fun q' st => Machine.closeEval (((corruptRouter C (π κ C)).handle (.inr q')).run st))
+        (((A₁ κ C).handle a).run sA) sP).map
+        (Prod.map (Prod.map _root_.id (repA κ C)) _root_.id))
+      (ProbOracleComp.runWith
+        (fun q' st => Machine.closeEval (((corruptRouter C (π κ C)).handle (.inr q')).run st))
+        (((A₂ κ C).handle a).run (repA κ C sA)) sP) (εA κ))
     (hWithin : ∀ κ r test, Within κ r test →
       OracleComp.IsCostBounded
         (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) (fun _ => 1)))
@@ -535,5 +431,61 @@ theorem ucGame_indistinguishableWithin_of_adversary_closeTo {Resource : Type*}
   dsimp only [ucGame]
   refine Game.closeTo_iff_advantage_le.mp ?_
   simpa only [ENNReal.coe_add, ENNReal.coe_mul, ENNReal.coe_natCast] using hc
+
+private example :
+    let π : Protocol 1 Unit Unit Unit Unit := fun _ _ =>
+      { State := Unit, init := pure ()
+        handle := Sum.rec (fun _ s => pure (none, s)) (fun _ s => pure ((), s)) }
+    let A₁ : ExecAdversary 1 Unit Unit Unit Unit Unit Bool := fun _ _ =>
+      { State := Unit, init := pure (), handle := fun _ => do
+          let _ ← StateT.lift (ProbOracleComp.query (.inl ((0 : Fin 1), ())))
+          let k ← StateT.lift (ProbOracleComp.sample (ProbComp.unifFin 1))
+          return decide (k = 0) }
+    let A₂ : ExecAdversary 1 Unit Unit Unit Unit Unit Bool := fun _ _ =>
+      { State := Unit, init := pure (), handle := fun _ => pure true }
+    let W : ℕ → ℕ → UCTest 1 Unit Unit Unit Bool → Prop := fun κ qAdv test =>
+      OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) (fun _ => 1)))
+        (test.env κ test.aux) qAdv
+    Game.IndistinguishableWithin (ucGame π A₁) (ucGame π A₂) W
+      (fun _ qAdv => (0 : ℝ≥0) + (qAdv : ℝ≥0) * (2⁻¹ : ℝ≥0)) := by
+  intro π A₁ A₂ W
+  refine ucGame_indistinguishableWithin_of_adversary_closeTo (fun _ _ => _root_.id)
+    (fun _ _ => by simp [A₁, A₂]) (fun κ C _ sA sP => ?_) (fun _ _ _ hw => hw)
+  have hcoin : CloseTo (PMF.uniformOfFintype (Fin 2)) (PMF.pure (0 : Fin 2)) (2⁻¹ : ℝ≥0∞) := by
+    refine CloseTo.of_one_sub_mul_le fun k => ?_
+    fin_cases k
+    · simp [PMF.pure_apply, PMF.uniformOfFintype_apply]
+    · simp [PMF.pure_apply]
+  have hcr (st : (π κ C).State) :
+      Machine.closeEval (((corruptRouter C (π κ C)).handle (.inr (.inl (0, ())))).run st) =
+        PMF.pure (.inl none, st) := by
+    by_cases hi : (0 : Fin 1) ∈ C
+    · rw [closeEval_corruptRouter_inr_inl_mem C _ hi]
+      uc_norm [π, StateT.run]
+    · exact closeEval_corruptRouter_inr_inl_notMem C (π κ C) hi () st
+  have hcr' (st : (corruptRouter C (π κ C)).State) :
+      Machine.closeEval (((corruptRouter C (π κ C)).handle (.inr (.inl (0, ())))).run st) =
+        PMF.pure (.inl none, st) := hcr st
+  cases sA
+  have hL (st : (corruptRouter C (π κ C)).State) : ProbOracleComp.runWith
+      (fun q' st' => Machine.closeEval (((corruptRouter C (π κ C)).handle (.inr q')).run st'))
+      (((A₁ κ C).handle ()).run ()) st =
+      (PMF.uniformOfFintype (Fin 2)).map fun k : Fin 2 => ((decide (k = 0), ()), st) := by
+    dsimp only [A₁]
+    simp only [StateT.run_bind, StateT.run_lift, StateT.run_pure]
+    simp_rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hcr', PMF.pure_bind,
+      ProbOracleComp.runWith_sample, ProbOracleComp.runWith_pure]
+    uc_norm [ProbComp.eval_unifFin, decide_true]
+  have hR (st : (corruptRouter C (π κ C)).State) : ProbOracleComp.runWith
+      (fun q' st' => Machine.closeEval (((corruptRouter C (π κ C)).handle (.inr q')).run st'))
+      (((A₂ κ C).handle ()).run ()) st = PMF.pure ((true, ()), st) := by
+    dsimp only [A₂]
+    simp only [StateT.run_pure]
+    exact ProbOracleComp.runWith_pure _ _ _
+  have hmap := hcoin.map fun k : Fin 2 => ((decide (k = 0), ()), sP)
+  rw [hL sP, hR sP]
+  dsimp only [corruptRouter]
+  simpa only [PMF.pure_map, Prod.map_id, PMF.map_id, decide_true,
+    ENNReal.coe_inv (by norm_num : (2 : ℝ≥0) ≠ 0), ENNReal.coe_ofNat] using hmap
 
 end Cslib.Crypto.Protocols.UC
