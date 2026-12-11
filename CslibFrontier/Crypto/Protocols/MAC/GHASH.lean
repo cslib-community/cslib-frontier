@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Protocols.MAC.PolynomialEvaluation
 public import CslibFrontier.Foundations.Data.BitString.PadBlocks
+public import CslibFrontier.Foundations.FieldTheory.Finite.GF2Pow128
 public import Mathlib.Algebra.Ring.BooleanRing
-import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
 import CslibFrontier.Probability.HashFamily.Transport
 
@@ -40,9 +40,13 @@ Differences from the book:
 * **Bound.** The book gives no `ε` for GHASH; Remark 7.4 gives `(ℓ + 1) / 2 ^ n` for `H_xpoly`,
   which has the extra leading term `k ^ (v + 1)`. Here `ε = ℓ / 2 ^ 128`, with `ℓ` bounding the
   number of blocks hashed, the length block included.
-* **Field.** GHASH on 128-bit strings is `ghashBits e` for the field with modulus
-  `X^128 + X^7 + X^2 + X + 1` and the standard's bit encoding `e`. Neither is constructed here,
-  so the theorems are stated for every field with an additive bit encoding.
+* **Field.** The generic theorems are stated for every field with an additive bit encoding.
+  `ghash128` instantiates `ghashBits` on `Cslib.BinaryField 128` (whose modulus is
+  `X^128 + X^7 + X^2 + X + 1` by `Cslib.GF2Pow128.leastIrreducible_128_eq`) using
+  `Cslib.BinaryField.equivBits`. On `BitString 128`, this matches NIST SP 800-38D §6.3–6.4
+  directly: wire bit `j = 0` (`gcmBlocks`, `gcmLengthBlock`) is the constant coefficient `X^0`,
+  and `j = 127` is `X^127`. A 128-bit reversal applies only when converting between little-endian
+  `BitString.equivFin 128` (`0x87`) and NIST's big-endian hex notation (`0xe100…00`).
 * **Length fields.** The book's length fields count bytes. Here they count bits: padding gives the
   bit strings `[false]` and `[false, false]` the same block. The book fixes no bit order; here the
   first 64 bits hold the length of `d` and the last 64 that of `c`, each most significant bit
@@ -56,6 +60,8 @@ Differences from the book:
 * `Cslib.Crypto.ghashBits`: (9.18) on `w`-bit blocks through an additive bit encoding.
 * `Cslib.Crypto.gcmHashInput`: the input of line (∗): both fields padded with zeros, then the
   block `gcmLengthBlock` of their bit lengths.
+* `Cslib.Crypto.ghash128`: concrete instantiation of `ghashBits` over `BinaryField 128`
+  (`X^128 + X^7 + X^2 + X + 1`) via `BinaryField.equivBits`.
 
 ## Main results
 
@@ -66,6 +72,9 @@ Differences from the book:
 * `Cslib.Crypto.not_isUniversalHash_ghash`: without such a condition GHASH is not universal.
 * `Cslib.Crypto.isDeltaUniversalHash_ghashBits_gcmHashInput`: GHASH on the input of line (∗) is
   an `ℓ / 2 ^ 128`-XOR-DUF when both fields are shorter than `2 ^ 64` bits.
+* `Cslib.Crypto.val_equivFin_ghash128_concat`,
+  `Cslib.Crypto.isDeltaUniversalHash_ghash128_gcmHashInput`: bitwise Horner reduction step
+  (`reduceGf128Code ∘ clmul`) and `ℓ / 2 ^ 128`-XOR-DUF bound for `ghash128`.
 
 ## References
 
@@ -262,5 +271,45 @@ theorem isDeltaUniversalHash_ghashBits_gcmHashInput (e : F ≃+ BitString 128) {
     exact hinj x x' (gcmBlocks_inj hdl h1) (gcmBlocks_inj hcl h2)
   · obtain ⟨hdl, hcl⟩ := hlens x x' h
     simp [length_gcmHashInput, hdl, hcl]
+
+/-! ### Concrete `BinaryField 128` (`X^128 + X^7 + X^2 + X + 1`) instantiation -/
+
+/-- Concrete GHASH on `128`-bit blocks over `Cslib.BinaryField 128` (whose modulus is
+`X^128 + X^7 + X^2 + X + 1` by `Cslib.GF2Pow128.leastIrreducible_128_eq`), using
+`Cslib.BinaryField.equivBits` (matching NIST SP 800-38D §6.3–6.4 directly on `BitString 128`). -/
+@[expose] noncomputable def ghash128 (k : BitString 128) (z : List (BitString 128)) :
+    BitString 128 :=
+  ghashBits (BinaryField.equivBits (w := 128) (by decide)) k z
+
+/-- `ghash128` on the empty block list is zero. -/
+@[simp] theorem ghash128_nil (k : BitString 128) : ghash128 k [] = 0 := by
+  simp only [ghash128, ghashBits_def, List.map_nil, ghash_nil, map_zero]
+
+/-- One Horner block step of `ghash128` in `BitString.equivFin 128` coordinates is XOR followed by
+carryless multiplication (`Cslib.clmul`) and two-pass reduction modulo `X^128 + X^7 + X^2 + X + 1`
+(`Cslib.GF2Pow128.reduceGf128Code`). -/
+theorem val_equivFin_ghash128_concat (k : BitString 128) (z : List (BitString 128))
+    (a : BitString 128) :
+    (BitString.equivFin 128 (ghash128 k (z ++ [a]))).val =
+      GF2Pow128.reduceGf128Code
+        (clmul ((BitString.equivFin 128 (ghash128 k z)).val ^^^ (BitString.equivFin 128 a).val)
+          (BitString.equivFin 128 k).val) := by
+  set e := BinaryField.equivBits (w := 128) (by decide)
+  have hval (x : BinaryField 128) :
+      (BitString.equivFin 128 (e x)).val = (BinaryField.equivFin (by decide) x).val := rfl
+  rw [ghash128, ghashBits_def, List.map_append, List.map_singleton, ghash_concat, hval,
+    GF2Pow128.val_equivFin_mul_128, GF2Pow128.val_equivFin_add_128, ← hval, ← hval, ← hval,
+    AddEquiv.apply_symm_apply, AddEquiv.apply_symm_apply, ← ghashBits_def, ← ghash128]
+
+/-- **`ghash128` on `gcmHashInput` is an `ℓ / 2 ^ 128`-XOR-DUF** over `BinaryField 128`
+(`X^128 + X^7 + X^2 + X + 1`). -/
+theorem isDeltaUniversalHash_ghash128_gcmHashInput {X : Type*}
+    (d c : X → List Bool) (hinj : ∀ x x', d x = d x' → c x = c x' → x = x')
+    (hd : ∀ x, (d x).length < 2 ^ 64) (hc : ∀ x, (c x).length < 2 ^ 64)
+    (hlen : ∀ x, (gcmHashInput (d x) (c x)).length ≤ ℓ) :
+    IsDeltaUniversalHash (PMF.uniformOfFintype (BitString 128))
+      (fun k x => ghash128 k (gcmHashInput (d x) (c x))) (ℓ / 2 ^ 128) :=
+  isDeltaUniversalHash_ghashBits_gcmHashInput (BinaryField.equivBits (w := 128) (by decide))
+    d c hinj hd hc hlen
 
 end Cslib.Crypto

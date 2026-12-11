@@ -93,7 +93,7 @@ in the primary input `a` has the exact same joint distribution of `(result, fina
 against every stateful prover `P : Prover Operation` on `(a, z.take m)` as on `(a, z)` whenever
 `m ≥ c * ((input a).length + 1) ^ d`. -/
 theorem exists_run_take_of_isOraclePPTWithAux
-    {program : α → List Bool → WordOracleComp Operation β}
+    {program : α → List Bool → FunctionOracleComp Operation β}
     (h : IsOraclePPTWithAux input output program) :
     ∃ c d : ℕ, ∀ (a : α) (z : List Bool) {m : ℕ},
       c * ((input a).length + 1) ^ d ≤ m →
@@ -123,7 +123,7 @@ abbrev encAuxTriple (enc₁ : α ↪ List Bool) (enc₂ : β ↪ List Bool) :
 /-- Reassociate `IsOraclePPTWithAux (encProd enc₁ enc₂)` into a standard `IsOraclePPTOn`
 certificate on `encAuxTriple enc₁ enc₂`. -/
 theorem IsOraclePPTWithAux.isOraclePPTOn_triple
-    {program : α → β → List Bool → WordOracleComp Operation γ}
+    {program : α → β → List Bool → FunctionOracleComp Operation γ}
     (h : IsOraclePPTWithAux (encProd enc₁ enc₂) output (fun (a, b) z => program a b z)) :
     IsOraclePPTOn (encAuxTriple enc₁ enc₂) output (fun ⟨a, b, z⟩ => program a b z) := by
   have _ := h.isOraclePPTOn
@@ -195,7 +195,7 @@ with this property for every language in NP from any nonuniformly one-way functi
 def UnboundedAuxiliaryInputZeroKnowledge {α : Type} (enc : α ↪ List Bool)
     (prover : ℕ → α → List Bool → Prover Unit)
     (isWitness : α → List Bool → Bool) : Prop :=
-  ∀ Vstar : ℕ → α → List Bool → WordOracleComp Unit (List Bool),
+  ∀ Vstar : ℕ → α → List Bool → FunctionOracleComp Unit (List Bool),
     IsOraclePPTWithAux (encProd encUnary enc) encBits (fun (n, a) z => Vstar n a z) →
     ∃ (S : ℕ → α → List Bool → ProbComp (List Bool)) (c d : ℕ),
       IsPPTWithAux (encProd encUnary enc) encBits (fun (n, a) z => S n a z) ∧
@@ -219,7 +219,7 @@ all arbitrary, unbounded auxiliary-input families `z : ℕ → List Bool`. -/
 theorem UnboundedAuxiliaryInputZeroKnowledge.computationallyIndistinguishable
     {prover : ℕ → α → List Bool → Prover Unit} {isWitness : α → List Bool → Bool}
     (h : UnboundedAuxiliaryInputZeroKnowledge enc prover isWitness)
-    {Vstar : ℕ → α → List Bool → WordOracleComp Unit (List Bool)}
+    {Vstar : ℕ → α → List Bool → FunctionOracleComp Unit (List Bool)}
     (hV : IsOraclePPTWithAux (encProd encUnary enc) encBits (fun (n, a) z => Vstar n a z)) :
     ∃ (S : ℕ → α → List Bool → ProbComp (List Bool)) (c d : ℕ),
       IsPPTWithAux (encProd encUnary enc) encBits (fun (n, a) z => S n a z) ∧
@@ -327,8 +327,8 @@ theorem AuxiliaryInputZeroKnowledge.unboundedAuxiliaryInputZeroKnowledge
 
 /-- **Goldreich-style instance-indexed (`x`-indexed) auxiliary-input computational zero knowledge
 with unbounded auxiliary input.**
-For every malicious verifier `Vstar : α → List Bool → WordOracleComp Unit (List Bool)` clocked in
-the primary instance `x` (`IsOraclePPTWithAux enc encBits Vstar`), there exists a single uniform
+For every malicious verifier `Vstar : α → List Bool → FunctionOracleComp Unit (List Bool)` clocked
+in the primary instance `x` (`IsOraclePPTWithAux enc encBits Vstar`), there exists a single uniform
 strict PPT witness-free simulator `S : α → List Bool → ProbComp (List Bool)` clocked in `x`
 (`IsPPTWithAux enc encBits S`, chosen once per `Vstar` before the distinguisher, polynomial bounds,
 instance `x`, witness `w`, and auxiliary input `z`) together with a polynomial prefix bound `c, d`
@@ -365,7 +365,7 @@ the prover of a proof system. -/
 def InstanceAuxiliaryInputZeroKnowledge {α : Type} (enc : α ↪ List Bool)
     (prover : ℕ → α → List Bool → Prover Unit)
     (isWitness : α → List Bool → Bool) : Prop :=
-  ∀ Vstar : α → List Bool → WordOracleComp Unit (List Bool),
+  ∀ Vstar : α → List Bool → FunctionOracleComp Unit (List Bool),
     IsOraclePPTWithAux enc encBits Vstar →
     ∃ (S : α → List Bool → ProbComp (List Bool)) (c d : ℕ),
       IsPPTWithAux enc encBits S ∧

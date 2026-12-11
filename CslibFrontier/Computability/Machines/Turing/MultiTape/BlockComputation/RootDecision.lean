@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.Encoding.WidthSpace
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.EncodedTree
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.Space
 
 /-!
@@ -31,10 +32,17 @@ open Cslib Cslib.BitString MultiTapeTM MultiTapeTM.ComputableInSpace
 variable {k s b : ℕ} {Q : Type}
 
 /-- Actual block width and stored Boolean root word. -/
-abbrev Args := ℕ × List Bool
+structure Args where
+  /-- Runtime block width in cells. -/
+  blockWidth : ℕ
+  /-- Stored Boolean root word. -/
+  word : List Bool
+  deriving @[expose] DecidableEq
 
-/-- Reuse the native decoder's actual binary-width/word encoding. -/
-abbrev encArgs : Args ↪ List Bool := Encoding.NativeDecode.encArgs
+/-- Binary encoding of `(blockWidth, word)`: framed binary block width (`encNat`) followed by the
+raw Boolean root word (`encBits`), matching `Encoding.NativeDecode.encArgs` bit-for-bit. -/
+enc_structure encArgs : Args where
+  blockWidth : encNat, word : encBits
 
 /-- The semantic outcome of a decoded root: only halted views return a decision. -/
 @[expose] def decision : Option (View k Q b) → Option Bool
@@ -43,19 +51,19 @@ abbrev encArgs : Args ↪ List Bool := Encoding.NativeDecode.encArgs
     if control.isNone then some (decide (track = OutputSummary.accept)) else none
 
 /-- Classify the stored root using its control header and two output-summary bits only. -/
-@[expose] def classify (k : ℕ) (e : Q ≃ Fin s) : Args → Option Bool := fun (b, word) =>
-  if b = 0 ∨ word.length ≠ Encoding.width k s b then none
-  else if word.headD false then
+@[expose] def classify (k : ℕ) (e : Q ≃ Fin s) (a : Args) : Option Bool :=
+  if a.blockWidth = 0 ∨ a.word.length ≠ Encoding.width k s a.blockWidth then none
+  else if a.word.headD false then
     if (Encoding.NativeDecode.state e
-        (Encoding.NativeDecode.readNat word 1 (s + 1).size)).isNone then
-      let offset := Encoding.NativeDecode.trackOffset k s b
-      some (word.getD offset false && !word.getD (offset + 1) false)
+        (Encoding.NativeDecode.readNat a.word 1 (s + 1).size)).isNone then
+      let offset := Encoding.NativeDecode.trackOffset k s a.blockWidth
+      some (a.word.getD offset false && !a.word.getD (offset + 1) false)
     else none
   else none
 
 /-- Header-only classification agrees with the existing parser's semantic view. -/
 theorem classify_eq_decision_parse (e : Q ≃ Fin s) (b : ℕ) (word : List Bool) :
-    classify k e (b, word) = decision (k := k)
+    classify k e ⟨b, word⟩ = decision (k := k)
       ((Encoding.NativeDecode.parse (k := k) e (b, word)).map
         (QueryReplay.RawResult.toView b)) := by
   classical
@@ -74,7 +82,7 @@ theorem classify_eq_decision_parse (e : Q ≃ Fin s) (b : ℕ) (word : List Bool
 /-- Stored width-correct roots have exactly the existing decoder's semantic decision. -/
 theorem classify_ofFn_eq_decision_decode (e : Q ≃ Fin s) (b : ℕ) [NeZero b]
     (bits : BitString (Encoding.width k s b)) :
-    classify k e (b, List.ofFn bits) = decision (Encoding.decode e bits) := by
+    classify k e ⟨b, List.ofFn bits⟩ = decision (Encoding.decode e bits) := by
   rw [classify_eq_decision_parse, Encoding.NativeDecode.parse_ofFn]
 
 variable [Finite Q]
@@ -87,14 +95,15 @@ theorem classify_inSpace (e : Q ≃ Fin s) :
   have := Encoding.width_inSpace k s
   have := Encoding.NativeDecode.readNat_inSpace
   have := Encoding.NativeDecode.state_inSpace e
-  have := Encoding.NativeDecode.trackOffset_inSpace (k := k) (s := s)
+  have := budget_comp_linear (Encoding.NativeDecode.trackOffset_inSpace (k := k) (s := s))
+    (f := fun a : Args => (a.blockWidth, a.word)) (by space)
   refine (by space : ComputableInSpace (fun a : Args =>
-      if a.1 = 0 ∨ a.2.length ≠ Encoding.width k s a.1 then none
-      else if a.2.getD 0 false then
+      if a.blockWidth = 0 ∨ a.word.length ≠ Encoding.width k s a.blockWidth then none
+      else if a.word.getD 0 false then
         if (Encoding.NativeDecode.state e
-            (Encoding.NativeDecode.readNat a.2 1 (s + 1).size)).isNone then
-          let offset := Encoding.NativeDecode.trackOffset k s a.1
-          some (a.2.getD offset false && !a.2.getD (offset + 1) false)
+            (Encoding.NativeDecode.readNat a.word 1 (s + 1).size)).isNone then
+          let offset := Encoding.NativeDecode.trackOffset k s a.blockWidth
+          some (a.word.getD offset false && !a.word.getD (offset + 1) false)
         else none
       else none) encArgs (encSilentOption encBool) fun a => (encArgs a).length).of_enc_eq ?_
   rintro ⟨b, word⟩

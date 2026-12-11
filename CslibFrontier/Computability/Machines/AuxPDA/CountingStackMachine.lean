@@ -1383,7 +1383,7 @@ public theorem CountingStackMachine.exists_countingAuxPDA_logSpace {α σ : Type
     hflag := ComputableInSpace.budget_finite (encC := encBits)
       (fun ⟨h, b, op⟩ => StackNative.stackFlagWord h b op)
       (show ComputableInSpace
-        (fun p : PassState σ => (M.halted p.1, M.branches p.1, M.stackOp p.1))
+        (fun p : PassState σ => (M.halted p.state, M.branches p.state, M.stackOp p.state))
         (encPass encS) (encProd encBool (encProd encBool encStackOp))
         fun p => (encPass encS p).length by space)
     hpassFinish := QueryMachine.Simulation.passFinish_inSpace (M' := toQueryMachine M none false)
@@ -1397,7 +1397,7 @@ public theorem CountingStackMachine.exists_countingAuxPDA_logSpace {α σ : Type
   let _ : Fintype C.SF := Fintype.ofFinite C.SF
   let P (top : Option BitStackSym) (b : Bool) := C.P (top, b)
   let B (s : σ) : Fin C.k → List Bool :=
-    passTapes C.V C.C (delimit (encPass encS ((s, 0, none) : PassState σ))) (spec.flagWord s)
+    passTapes C.V C.C (delimit (encPass encS (⟨s, 0, none⟩ : PassState σ))) (spec.flagWord s)
   let A_nat := StackNative.countingAuxPDA C.I P C.F C.C
   let M_max := max (max (Fintype.card C.SI) (Fintype.card C.SF))
     (Finset.univ.sup fun p : Option BitStackSym × Bool =>

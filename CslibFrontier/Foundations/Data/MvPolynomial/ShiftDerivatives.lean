@@ -51,6 +51,7 @@ theorem totalDegree_shift_le [CommSemiring A] [Algebra R A]
   have hshift : shift z F = aeval (R := A) (fun i => X i + C (z i)) (F.map (algebraMap R A)) := by
     simp only [shift, aeval_def, eval₂_map]
     rfl
-  exact hshift ▸ (totalDegree_aeval_le (fun _ => by total_degree) _).trans (totalDegree_map_le _ _)
+  exact hshift ▸ (Cslib.ForMathlib.MvPolynomial.totalDegree_aeval_le
+    (fun _ => by total_degree) _).trans (totalDegree_map_le _ _)
 
 end MvPolynomial

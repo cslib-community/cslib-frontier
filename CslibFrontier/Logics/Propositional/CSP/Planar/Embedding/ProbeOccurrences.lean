@@ -46,13 +46,14 @@ theorem probeOccurrence_constraint (F : CSP Rel V) (ports : List V) (i : Fin por
   have hr := CSP.record_appendScopeOccurrenceEquiv_inr
     (F.map fun ⟨r, scope⟩ => ⟨some r, scope⟩) none ports.reverse
     (⟨ports.length - 1 - i.val, by simp only [List.length_reverse]; omega⟩ : Fin _)
-  simpa only [probeOccurrence, CSP.Occurrence.record, List.length_map] using congrArg Prod.fst hr
+  simpa only [probeOccurrence, CSP.Occurrence.record, List.length_map] using
+    congrArg CSP.OccurrenceRecord.constraint hr
 
 omit [DecidableEq V] in
 /-- The actual probe scope position is exactly the reverse of the original port position. -/
 theorem probeOccurrence_argument (F : CSP Rel V) (ports : List V) (i : Fin ports.length) :
     (probeOccurrence F ports i).2.val = ports.length - 1 - i.val :=
-  congrArg (fun record : ℕ × ℕ × V => record.2.1)
+  congrArg CSP.OccurrenceRecord.pos
     (CSP.record_appendScopeOccurrenceEquiv_inr
       (F.map fun ⟨r, scope⟩ => ⟨some r, scope⟩) none ports.reverse
       (⟨ports.length - 1 - i.val, by simp only [List.length_reverse]; omega⟩ : Fin _))
@@ -104,7 +105,7 @@ theorem var_probeOccurrence (F : CSP Rel V) (ports : List V) (i : Fin ports.leng
   have hbound : ports.length - 1 - i.val < ports.reverse.length := by
     simp only [List.length_reverse]
     omega
-  have hv := congrArg (fun r : ℕ × ℕ × V => r.2.2) (CSP.record_appendScopeOccurrenceEquiv_inr
+  have hv := congrArg CSP.OccurrenceRecord.var (CSP.record_appendScopeOccurrenceEquiv_inr
     (F.map fun ⟨r, scope⟩ => ⟨some r, scope⟩) none ports.reverse ⟨ports.length - 1 - i.val, hbound⟩)
   change (probeOccurrence F ports i).var = ports.reverse[ports.length - 1 - i.val]'hbound at hv
   rw [hv, List.getElem_reverse]
@@ -130,7 +131,7 @@ omit [DecidableEq V] in
 theorem scope_bodyOccurrence (F : CSP Rel V) (ports : List V) (o : F.Occurrence) :
     (probeBody F ports)[(bodyOccurrence F ports o).1.val].scope = F[o.1.val].scope := by
   have hrow : (bodyOccurrence F ports o).1.val = o.1.val :=
-    congrArg Prod.fst (record_bodyOccurrence F ports o)
+    congrArg CSP.OccurrenceRecord.constraint (record_bodyOccurrence F ports o)
   simp [hrow, probeBody, o.1.isLt]
 
 omit [DecidableEq V] in
@@ -151,7 +152,7 @@ omit [DecidableEq V] in
 /-- Probe augmentation retains the named variable at every original body occurrence. -/
 theorem var_bodyOccurrence (F : CSP Rel V) (ports : List V) (o : F.Occurrence) :
     (bodyOccurrence F ports o).var = o.var :=
-  congrArg (fun record : ℕ × ℕ × V => record.2.2) (record_bodyOccurrence F ports o)
+  congrArg CSP.OccurrenceRecord.var (record_bodyOccurrence F ports o)
 
 omit [DecidableEq V] in
 /-- The retained body prefix follows its original positive cyclic argument order after the
@@ -160,9 +161,9 @@ theorem argumentSuccessor_bodyOccurrence (F : CSP Rel V) (ports : List V) (o : F
     argumentSuccessor (bodyOccurrence F ports o) =
       bodyOccurrence F ports (argumentSuccessor o) := by
   have hrow (p : F.Occurrence) : (bodyOccurrence F ports p).1.val = p.1.val :=
-    congrArg Prod.fst (record_bodyOccurrence F ports p)
+    congrArg CSP.OccurrenceRecord.constraint (record_bodyOccurrence F ports p)
   have harg (p : F.Occurrence) : (bodyOccurrence F ports p).2.val = p.2.val :=
-    congrArg (fun record : ℕ × ℕ × V => record.2.1) (record_bodyOccurrence F ports p)
+    congrArg CSP.OccurrenceRecord.pos (record_bodyOccurrence F ports p)
   apply CSP.Occurrence.eq_of_positions
   · exact (hrow o).trans (hrow (argumentSuccessor o)).symm
   · change (finRotate _ (bodyOccurrence F ports o).2).val = _

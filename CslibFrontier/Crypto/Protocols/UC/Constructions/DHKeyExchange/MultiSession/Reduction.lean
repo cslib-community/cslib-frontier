@@ -42,8 +42,9 @@ on the DDH advantage), plus the expected inverse group order
 * `Cslib.Crypto.Protocols.UC.DhTriple`, `Cslib.Crypto.Protocols.UC.DhMultiTriples`: public
   per-session tuple and multi-tuple challenge container exported for PPT certification without
   `import all` (sharing `Cslib.Crypto.Protocols.UC.DhFlags`).
-* `Cslib.Crypto.Protocols.UC.dhMultiChallenge`: executable word-model challenge machine backing the
-  Multi-DDH distinguisher.
+* `Cslib.Crypto.Protocols.UC.dhMultiChallenge`: all-honest (`C = ∅`) executable word-model
+  challenge machine backing the Multi-DDH distinguisher (ignores its `Finset (Fin 2)`
+  corruption-set argument, retained for `Machine.IsPPTFamily` and `Machine.IsReplyBounded`).
 * `Cslib.Crypto.Protocols.UC.dhMultiMultiDDHDistinguisher`: explicit `MultiDDHDistinguisher` built
   from `(Q, A, Z, aux)`.
 * `Cslib.Crypto.Protocols.UC.dhMultiDistinguisherOfQueryBounded`: explicit single-DDH
@@ -164,10 +165,14 @@ noncomputable abbrev dhMultiTupleOracle (F : DecodablePrimeOrderGroupFamily) (SI
         (DhMultiRealQ SID) (DhMultiRealR F)) :=
   dhMultiMappedOracle F SID id d
 
-/-- Closed-resource challenge machine backed by a single `netSpec Unit (DhMultiTriples F)` oracle
-supplying `(d, triples)` and maintaining first-touch slot allocation plus `DhFlags`. -/
+/-- All-honest (`C = ∅`) closed-resource challenge machine backed by a single
+`netSpec Unit (DhMultiTriples F)` oracle supplying `(d, triples)` and maintaining first-touch
+slot allocation plus `DhFlags`. It models `C = ∅` only and ignores its `Finset (Fin 2)`
+corruption-set argument `_C`, which is retained solely to match the
+`ℕ → Finset (Fin 2) → Machine` family signature of `Machine.IsPPTFamily` and
+`Machine.IsReplyBounded`. -/
 @[expose, reducible] def dhMultiChallenge (F : DecodablePrimeOrderGroupFamily) (SID : Type)
-    [DecidableEq SID] (Q : ℕ → ℕ) (κ : ℕ) (_ : Finset (Fin 2)) :
+    [DecidableEq SID] (Q : ℕ → ℕ) (κ : ℕ) (_C : Finset (Fin 2)) :
     Machine (netSpec Unit (DhMultiTriples F))
       (execSpec 2 (SubSessionInput SID KeGroupInput) (F.Desc ⊕ List Bool)
         (DhMultiRealQ SID) (DhMultiRealR F)) where
@@ -2576,8 +2581,6 @@ private theorem eval_runFrom_dhMultiIdeal_empty_step3 (F : DecodablePrimeOrderGr
       · exact ih (.inr (.inl (some d))) s0E s1 s0P flMap hinv
       · exact eval_runFrom_dhMultiIdeal_empty_step3_duplex F κ d a k s0E s1 s0P flMap hinv ih
 
-/-- Exact all-honest (`C = ∅`) ideal-world execution equals the `parFinLazy` `dhRandomTriple` tuple
-world. -/
 private theorem eval_runFrom_dhMultiIdealMachine_eq_step1 (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) {SID : Type} [DecidableEq SID] (κ : ℕ) (d : F.Desc)
     {β : Type}
@@ -2643,6 +2646,8 @@ private theorem idealLazyInv3_init (F : DecodablePrimeOrderGroupFamily) {SID : T
     ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩,
       fun h => by simp at h, fun _ => ⟨rfl, rfl⟩, hinit3_rel, hinit3_msg⟩⟩
 
+/-- Exact all-honest (`C = ∅`) ideal-world execution equals the `parFinLazy` `dhRandomTriple` tuple
+world. -/
 theorem eval_exec_dhMultiIdeal_empty (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) {SID : Type} [DecidableEq SID] {AdvQ AdvR : Type}
     (A : ExecAdversary 2 (SubSessionInput SID KeGroupInput) (F.Desc ⊕ List Bool)
