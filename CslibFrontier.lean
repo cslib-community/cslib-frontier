@@ -316,6 +316,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.S
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryPair
 public import CslibFrontier.Probability.MarkovChain.PairLaw
 public import CslibFrontier.Computability.PolyTime.LinearAlgebra.CopyPlacement
+public import CslibFrontier.Computability.Communication.Nondeterministic.LocalInequality
 public import CslibFrontier.Foundations.Quantum.Algebra.CompletedMeasurement
 public import CslibFrontier.DataStructure.VanEmdeBoas.WordRAM.Insert
 public import CslibFrontier.Foundations.Combinatorics.Expander.AffineTower
