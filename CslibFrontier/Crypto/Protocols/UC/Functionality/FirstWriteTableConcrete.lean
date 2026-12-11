@@ -27,9 +27,8 @@ first-write-wins association table `insertTableIfAbsent`
 in the **statistical, unbounded-local-computation, call-bounded UC port model**
 (`CslibFrontier/Crypto/Protocols/UC/Execution.lean`, `#6043`, `#11047`):
 
-1. **Multi-step table laws (`insertTableAll`):** off-key preservation, distinct-key lookup
-   commutativity, and multi-step immutability and linear length growth across arbitrary write
-   sequences.
+1. **Structural `insertTableIfAbsent` laws:** off-key preservation, single-step length bound,
+   and distinct-key lookup commutativity.
 2. **Ideal first-write-wins table functionality & query-budget table growth (`fwt`):** an `n`-party
    ideal functionality exposing `FwtQuery.write` and `FwtQuery.read` on both party and backdoor
    ports, with a concrete `s'.table.length ≤ s.table.length + q` table-size bound for every
@@ -58,7 +57,6 @@ in the **statistical, unbounded-local-computation, call-bounded UC port model**
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.insertTableAll`: fold of `insertTableIfAbsent` over a list of entries.
 * `Cslib.Crypto.Protocols.UC.FwtQuery`, `Cslib.Crypto.Protocols.UC.FwtReply`,
   `Cslib.Crypto.Protocols.UC.FwtState`, `Cslib.Crypto.Protocols.UC.FwtState.step`,
   `Cslib.Crypto.Protocols.UC.fwt`: ideal `n`-party first-write-wins (and mutable overwrite) table
@@ -78,10 +76,8 @@ in the **statistical, unbounded-local-computation, call-bounded UC port model**
 
 * `Cslib.Crypto.Protocols.UC.lookup_insertTableIfAbsent_ne`,
   `Cslib.Crypto.Protocols.UC.length_insertTableIfAbsent_le`,
-  `Cslib.Crypto.Protocols.UC.lookup_insertTableIfAbsent_comm_of_ne`,
-  `Cslib.Crypto.Protocols.UC.lookup_insertTableAll_of_some`,
-  `Cslib.Crypto.Protocols.UC.length_insertTableAll_le`: structural, commutativity, and multi-step
-  immutability/size laws for `insertTableIfAbsent`.
+  `Cslib.Crypto.Protocols.UC.lookup_insertTableIfAbsent_comm_of_ne`: off-key preservation, length
+  bound, and distinct-key commutativity for `insertTableIfAbsent`.
 * `Cslib.Crypto.Protocols.UC.fwt_table_length_le_of_isQueryBounded`: concrete `q`-query table
   growth bound for `fwt`.
 * `Cslib.Crypto.Protocols.UC.fwtBindGame_eq_pure_false`,
@@ -113,12 +109,7 @@ namespace Cslib.Crypto.Protocols.UC
 open Cslib.Crypto Cslib.Probability
 open scoped NNReal
 
-/-! ### 1. Structural and multi-step laws for `insertTableIfAbsent` -/
-
-/-- Apply `insertTableIfAbsent` sequentially over a list of `(key, val)` entries. -/
-@[expose] def insertTableAll (table : List (List Bool × List Bool))
-    (entries : List (List Bool × List Bool)) : List (List Bool × List Bool) :=
-  entries.foldl (fun t p => insertTableIfAbsent t p.1 p.2) table
+/-! ### 1. Structural laws for `insertTableIfAbsent` -/
 
 /-- Inserting at `c` leaves lookups at every distinct key `c' ≠ c` unchanged. -/
 theorem lookup_insertTableIfAbsent_ne (table : List (List Bool × List Bool)) {c c' : List Bool}
@@ -150,28 +141,6 @@ theorem lookup_insertTableIfAbsent_comm_of_ne (table : List (List Bool × List B
         lookup_insertTableIfAbsent_ne _ (Ne.symm hne), lookup_insertTableIfAbsent]
     · rw [lookup_insertTableIfAbsent_ne _ h2, lookup_insertTableIfAbsent_ne _ h1,
         lookup_insertTableIfAbsent_ne _ h1, lookup_insertTableIfAbsent_ne _ h2]
-
-/-- Any binding `table.lookup c = some m` survives an arbitrary sequence of `insertTableIfAbsent`
-writes (`insertTableAll`). -/
-theorem lookup_insertTableAll_of_some {table : List (List Bool × List Bool)} {c m : List Bool}
-    (h : table.lookup c = some m) (entries : List (List Bool × List Bool)) :
-    (insertTableAll table entries).lookup c = some m := by
-  induction entries generalizing table with
-  | nil => exact h
-  | cons e es ih => exact ih (lookup_insertTableIfAbsent_of_some h e.1 e.2)
-
-/-- Applying `entries` via `insertTableAll` grows the table by at most `entries.length`. -/
-theorem length_insertTableAll_le (table : List (List Bool × List Bool))
-    (entries : List (List Bool × List Bool)) :
-    (insertTableAll table entries).length ≤ table.length + entries.length := by
-  induction entries generalizing table with
-  | nil => simp [insertTableAll]
-  | cons e es ih =>
-    calc (insertTableAll (insertTableIfAbsent table e.1 e.2) es).length
-        ≤ (insertTableIfAbsent table e.1 e.2).length + es.length := ih _
-      _ ≤ (table.length + 1) + es.length :=
-        Nat.add_le_add_right (length_insertTableIfAbsent_le table e.1 e.2) _
-      _ = table.length + (es.length + 1) := by omega
 
 /-! ### 2. Ideal first-write-wins table functionality `fwt` and query-budget growth -/
 
@@ -241,6 +210,14 @@ theorem fwt_table_length_le_of_isQueryBounded {α : Type} (n : ℕ) (overwrite :
       ((corruptRouter C ((fwt n overwrite).toProtocol κ C)).runFrom prog s)).support) :
     s'.table.length ≤ s.table.length + q := by
   let M := corruptRouter C ((fwt n overwrite).toProtocol κ C)
+  let hl := (fwt n overwrite).corruptRouter_handle_inl_run_pure κ C
+    (onIn := fun _ fq s =>
+      (some (FwtState.step overwrite fq s).1, (FwtState.step overwrite fq s).2))
+    (fun _ _ _ => rfl)
+  let hr := (fwt n overwrite).corruptRouter_handle_inr_run_pure κ C
+    (onIn := fun _ fq s =>
+      (some (FwtState.step overwrite fq s).1, (FwtState.step overwrite fq s).2))
+    (onBack := FwtState.step overwrite) (fun _ _ _ => rfl) (fun _ _ => rfl)
   change (a, s') ∈ (Machine.closeEval (M.runFrom prog s)).support at hres
   induction hq generalizing s with
   | pure b m =>
@@ -259,44 +236,22 @@ theorem fwt_table_length_le_of_isQueryBounded {α : Type} (n : ℕ) (overwrite :
         (M.runFrom (ProbOracleComp.query e >>= cont) s)).support at hres
       uc_norm at hres
       supp_cases hres with ⟨⟨r, st⟩, hstep, htail⟩
-      have hl := (fwt n overwrite).corruptRouter_handle_inl_run_pure κ C
-        (onIn := fun _ fq s =>
-          (some (FwtState.step overwrite fq s).1, (FwtState.step overwrite fq s).2))
-        (fun _ _ _ => rfl)
-      have hr := (fwt n overwrite).corruptRouter_handle_inr_run_pure κ C
-        (onIn := fun _ fq s =>
-          (some (FwtState.step overwrite fq s).1, (FwtState.step overwrite fq s).2))
-        (onBack := FwtState.step overwrite) (fun _ _ _ => rfl) (fun _ _ => rfl)
-      have hr_inl := fun i fq (s : FwtState) =>
-        (hr (.inl (i, fq)) s).trans (congrArg pure (routedPure_inl C _ _ i fq s))
-      have hr_inr := fun bq (s : FwtState) =>
-        (hr (.inr bq) s).trans (congrArg pure (routedPure_inr C _ _ bq s))
-      have hfin : ∀ (p : protocolSpec n FwtQuery FwtReply
-            (RoutedNetQ n FwtQuery FwtQuery) (RoutedNetR FwtReply FwtReply) e × FwtState),
-          ((corruptRouter C ((fwt n overwrite).toProtocol κ C)).handle e).run s = pure p →
-          p.2.table.length ≤ s.table.length + 1 → st.table.length ≤ s.table.length + 1 := by
-        intro p hp hle
-        dsimp only [M] at hstep
-        rw [hp] at hstep
-        uc_norm at hstep
-        rw [show st = p.2 from congrArg Prod.snd ((PMF.mem_support_pure_iff _ _).mp hstep)]
-        exact hle
       have hlen : st.table.length ≤ s.table.length + 1 := by
+        dsimp only [M] at hstep st
         rcases e with ⟨i, fq⟩ | ⟨⟨i, fq⟩ | bq⟩
-        · by_cases hi : i ∈ C
-          · refine hfin (none, s) ?_ (Nat.le_succ _)
-            uc_norm [hl i fq s, hi, ite_true, ite_false]
-          · refine hfin (some (FwtState.step overwrite fq s).1, (FwtState.step overwrite fq s).2)
-              ?_ (fwtState_step_length_le overwrite fq s)
-            uc_norm [hl i fq s, hi, ite_true, ite_false]
-        · by_cases hi : i ∈ C
-          · refine hfin (Sum.inl (some (FwtState.step overwrite fq s).1),
-                (FwtState.step overwrite fq s).2) ?_ (fwtState_step_length_le overwrite fq s)
-            uc_norm [hr_inl i fq s, hi, ite_true, ite_false]
-          · refine hfin (Sum.inl none, s) ?_ (Nat.le_succ _)
-            uc_norm [hr_inl i fq s, hi, ite_true, ite_false]
-        · exact hfin (Sum.inr (FwtState.step overwrite bq s).1, (FwtState.step overwrite bq s).2)
-            (hr_inr bq s) (fwtState_step_length_le overwrite bq s)
+        · by_cases hi : i ∈ C <;> uc_norm [hl i fq s, hi, ite_true, ite_false] at hstep <;>
+            rw [show st = _ from congrArg Prod.snd ((PMF.mem_support_pure_iff _ _).mp hstep)]
+          · exact Nat.le_succ _
+          · exact fwtState_step_length_le overwrite fq s
+        · by_cases hi : i ∈ C <;>
+            uc_norm [(hr (.inl (i, fq)) s).trans (congrArg pure (routedPure_inl C _ _ i fq s)),
+              hi, ite_true, ite_false] at hstep <;>
+            rw [show st = _ from congrArg Prod.snd ((PMF.mem_support_pure_iff _ _).mp hstep)]
+          · exact fwtState_step_length_le overwrite fq s
+          · exact Nat.le_succ _
+        · uc_norm [(hr (.inr bq) s).trans (congrArg pure (routedPure_inr C _ _ bq s))] at hstep
+          rw [show st = _ from congrArg Prod.snd ((PMF.mem_support_pure_iff _ _).mp hstep)]
+          exact fwtState_step_length_le overwrite bq s
       have hsub := ih r st htail
       simp only [Sum.elim_inr]
       omega
