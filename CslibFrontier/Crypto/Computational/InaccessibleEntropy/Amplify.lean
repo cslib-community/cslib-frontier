@@ -235,6 +235,11 @@ private theorem le_ampSlack (F : AdversaryInaccessibleEntropyFamily) (n : ℕ) :
   (Nat.le_mul_of_pos_right _ (F.denom_pos n)).trans
     (Nat.le_mul_of_pos_right _ (by positivity))
 
+private theorem ampReps_pos (F : AdversaryInaccessibleEntropyFamily) (n : ℕ) :
+    0 < ampReps F n :=
+  Nat.mul_pos (Nat.mul_pos (by omega) (F.denom_pos n))
+    (lt_of_lt_of_le (by omega) (le_ampSlack F n))
+
 private theorem le_ampRepInLen (F : AdversaryInaccessibleEntropyFamily) (n : ℕ) :
     n + 2 ≤ ampRepInLen F n := by
   unfold ampRepInLen ampReps
@@ -370,10 +375,12 @@ private theorem amp_randomCollisionGame_succProbability_le
     dsimp only [n₁True]
     cast_nlinarith [hk₀_le]
   have hhoeff_exp := amp_hoeffding_exponent_le F (Nat.pos_of_ne_zero hw₀_ne_zero)
-  have htail_acc := (repBitAccessibleSet_logb_card_ge_prob t w₀ (accSet n) (hself n)
-    hΔ_pos.le).trans (Real.exp_le_half_pow n hhoeff_exp)
-  have htail_ent := (repEvalWord_realSampleEntropy_le_prob (F.length_evalWord n) hΔ_pos.le).trans
-    (Real.exp_le_half_pow n hhoeff_exp)
+  have htail_acc := (repBitAccessibleSet_logb_card_ge_prob t w₀ (ampReps_pos F n)
+    (Nat.pos_of_ne_zero hw₀_ne_zero) (accSet n) (hself n) hΔ_pos.le).trans
+      (Real.exp_le_half_pow n hhoeff_exp)
+  have htail_ent := (repEvalWord_realSampleEntropy_le_prob (ampReps_pos F n)
+    (Nat.pos_of_ne_zero hw₀_ne_zero) (F.length_evalWord n) hΔ_pos.le).trans
+      (Real.exp_le_half_pow n hhoeff_exp)
   have hpow_in : (2 : ℝ) ^ (A_max - (min j₀ (n₁True n) : ℝ)) ≤ (1 / 2 : ℝ) ^ n :=
     Real.two_rpow_le_half_pow n (by rw [hmin_eq]; cast_linarith [le_ampSlack F n])
   have hpow_out : (2 : ℝ) ^ ((min j₀ (n₁True n) : ℝ) - K_min) ≤ (1 / 2 : ℝ) ^ n :=

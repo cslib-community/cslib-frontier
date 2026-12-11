@@ -86,6 +86,7 @@ def totalHeight : SecurityBytes → ParameterShape → ℕ
   | .bytes32, .fast => 68
 
 /-- The number `d` of hypertree layers from FIPS 205, Table 2. -/
+@[expose]
 def layers : SecurityBytes → ParameterShape → ℕ
   | .bytes16, .small => 7
   | .bytes16, .fast => 22
@@ -140,6 +141,21 @@ theorem totalHeight_eq_layers_mul_xmssHeight (p : SecurityBytes) (shape : Parame
 address word. -/
 theorem two_pow_xmssHeight_le (p : SecurityBytes) (shape : ParameterShape) :
     2 ^ xmssHeight p shape ≤ 2 ^ 32 := by
+  cases p <;> cases shape <;> decide
+
+/-- Every standardized SLH-DSA parameter set has at least one hypertree layer. -/
+theorem layers_pos (p : SecurityBytes) (shape : ParameterShape) :
+    0 < layers p shape := by
+  cases p <;> cases shape <;> decide
+
+/-- Every standardized hypertree layer count fits in the one-byte compressed SHA2 layer field. -/
+theorem layers_lt_256 (p : SecurityBytes) (shape : ParameterShape) :
+    layers p shape < 2 ^ 8 := by
+  cases p <;> cases shape <;> decide
+
+/-- Every standardized bottom-layer tree index fits in the 64-bit compressed SHA2 tree field. -/
+theorem totalHeight_sub_xmssHeight_le_64 (p : SecurityBytes) (shape : ParameterShape) :
+    totalHeight p shape - xmssHeight p shape ≤ 64 := by
   cases p <;> cases shape <;> decide
 
 end ParameterShape

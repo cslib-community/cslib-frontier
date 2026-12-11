@@ -16,29 +16,36 @@ namespace CslibFrontierTests.PseudoentropySeed
 open Cslib Cslib.Probability Cslib.Probability.PMF Cslib.Crypto.Pseudoentropy
 open Turing.MultiTapeTM Filter
 
--- Arbitrary, possibly biased, independent bits: no uniformity assumption on the marginals.
-example (count : ℕ) (p : Fin count → PMF Bool) {ε : ℝ} (hε : 0 ≤ ε) :
+-- Arbitrary, possibly biased, independent bits (`count > 0`): no uniformity assumption on the
+-- marginals.
+example (count : ℕ) (hcount : 0 < count) (p : Fin count → PMF Bool) {ε : ℝ} (hε : 0 ≤ ε) :
     ((pi p).toOuterMeasure {outcome |
       ε ≤ |(∑ i, if outcome i then (1 : ℝ) else 0) - ∑ i, (p i true).toReal|}).toReal ≤
       2 * Real.exp (-2 * ε ^ 2 / count) := by
+  have : Nonempty (Fin count) := Fin.pos_iff_nonempty.mp hcount
   simpa [Fintype.sum_bool] using pi_sum_abs_sub_mean_ge p
-    (fun _ bit => if bit then (1 : ℝ) else 0) (by norm_num : (0 : ℝ) ≤ 1)
+    (fun _ bit => if bit then (1 : ℝ) else 0) zero_lt_one
     (fun _ bit _ => by cases bit <;> simp) hε
 
--- Zero coordinates and a zero score bound remain legitimate inputs to the theorem.
+-- Zero coordinates remain well-defined for the product PMF directly.
 example :
     ((pi (fun _ : Fin 0 => PMF.pure false)).toOuterMeasure {outcome |
       (∑ i, if outcome i then (100 : ℝ) else 0) ≤ 0}).toReal = 1 := by
   rw [(PMF.toOuterMeasure_apply_eq_one_iff _ _).mpr (by intro outcome _; simp)]
   rfl
 
--- The bound is required only on supported values; the impossible score can be 100.
-example (count : ℕ) :
+-- The bound is required only on supported values (`count > 0`, `bound = 1`); the impossible score
+-- can be 100.
+example (count : ℕ) (hcount : 0 < count) :
     ((pi (fun _ : Fin count => PMF.pure false)).toOuterMeasure {outcome |
       (∑ i, if outcome i then (100 : ℝ) else 0) ≤ 0}).toReal ≤ 1 := by
+  have : Nonempty (Fin count) := Fin.pos_iff_nonempty.mp hcount
   simpa using pi_sum_le_mean_sub (fun _ : Fin count => PMF.pure false)
-    (fun _ bit => if bit then (100 : ℝ) else 0) (bound := 0) (ε := 0) le_rfl
-    (fun _ bit h => by simpa using h) le_rfl
+    (fun _ bit => if bit then (100 : ℝ) else 0) (bound := 1) (ε := 0) zero_lt_one
+    (fun _ bit h => by
+      have hb : bit = false := by simpa using h
+      subst hb
+      norm_num) le_rfl
 
 private noncomputable def fairPair : SamplablePair where
   Observation _ := Unit

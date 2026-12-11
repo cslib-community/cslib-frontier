@@ -192,21 +192,23 @@ example (n : ℕ) :
     (fun _ b => if b then (1 : ℝ) else 0)).trans ?_
   simp [div_eq_mul_inv]
 
--- A fair-coin instance: the number of heads exceeds its mean by `ε` with probability at most
--- `exp (-2 ε² / n)`.
-example (n : ℕ) {ε : ℝ} (hε : 0 ≤ ε) :
+-- A fair-coin instance: for `0 < n`, the number of heads exceeds its mean by `ε` with probability
+-- at most `exp (-2 ε² / n)`.
+example (n : ℕ) (hn : 0 < n) {ε : ℝ} (hε : 0 ≤ ε) :
     ((pi fun _ : Fin n => uniformOfFintype Bool).toOuterMeasure
       {x | (∑ y, ((pi fun _ : Fin n => uniformOfFintype Bool) y).toReal * heads n y) + ε ≤
         heads n x}).toReal ≤ Real.exp (-2 * ε ^ 2 / n) := by
-  have h := (hasBoundedDifferences_heads n).pi_ge_mean_add (fun _ => uniformOfFintype Bool) hε
+  have h := (hasBoundedDifferences_heads n).pi_ge_mean_add (fun _ => uniformOfFintype Bool)
+    (by simp [hn]) hε
   rwa [Finset.sum_const, one_pow, card_univ, Fintype.card_fin, nsmul_eq_mul, mul_one] at h
 
--- The number of distinct values among `n` independent samples concentrates in both directions.
-example {γ : Type*} [Fintype γ] [DecidableEq γ] (n : ℕ) (p : PMF γ) {ε : ℝ} (hε : 0 ≤ ε) :
+-- The number of distinct values among `n > 0` independent samples concentrates in both directions.
+example {γ : Type*} [Fintype γ] [DecidableEq γ] (n : ℕ) (hn : 0 < n) (p : PMF γ) {ε : ℝ}
+    (hε : 0 ≤ ε) :
     ((pi fun _ : Fin n => p).toOuterMeasure
       {x | ε ≤ |distinct n x - ∑ y, ((pi fun _ : Fin n => p) y).toReal * distinct n y|}).toReal ≤
         2 * Real.exp (-2 * ε ^ 2 / n) := by
-  have h := (hasBoundedDifferences_distinct n).pi_abs_sub_mean_ge (fun _ => p) hε
+  have h := (hasBoundedDifferences_distinct n).pi_abs_sub_mean_ge (fun _ => p) (by simp [hn]) hε
   rwa [Finset.sum_const, one_pow, card_univ, Fintype.card_fin, nsmul_eq_mul, mul_one] at h
 
 /-! ### Hoeffding's inequality for `[0, 1]` scores -/

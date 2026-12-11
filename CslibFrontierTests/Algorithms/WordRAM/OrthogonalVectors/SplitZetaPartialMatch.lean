@@ -78,9 +78,9 @@ example : sampleRaggedYes.AutoFitsWidth 16 ∧ InputFits 16 sampleRaggedYes.enco
 
 /-- Concrete ragged `#OV` instance for testing `sharpOV`, `OVFitsWidth`, and
 `exists_sharpOV_zeta_program`. -/
-def sampleOVPair : List (List Bool) × List (List Bool) :=
-  ([[true, false, false], [], [false, true, true]],
-   [[false, true, false], [false, false, false], [true, true]])
+def sampleOVPair : OVInstance :=
+  ⟨[[true, false, false], [], [false, true, true]],
+   [[false, true, false], [false, false, false], [true, true]]⟩
 
 example : sharpOV sampleOVPair = [2, 3, 1] := by decide
 
@@ -167,12 +167,12 @@ example :
 
 example :
     let d := OV.dim sampleOVPair
-    let N := sampleOVPair.fst.length + sampleOVPair.snd.length + 2
-    sampleOVPair.fst.length * (d + 1) + (d + 1) * 2 ^ d + sampleOVPair.snd.length * (d + 1) + 1 ≤
+    let N := sampleOVPair.left.length + sampleOVPair.right.length + 2
+    sampleOVPair.left.length * (d + 1) + (d + 1) * 2 ^ d + sampleOVPair.right.length * (d + 1) + 1 ≤
       3 * (d + 1) * ⌈(N : ℝ) ^ max (1 : ℝ) (3 / 2)⌉₊ := by
   refine sharpOV_zeta_time_le_rpow sampleOVPair ?_
   have hd : OV.dim sampleOVPair = 3 := by decide
-  have hN : sampleOVPair.fst.length + sampleOVPair.snd.length + 2 = 8 := by decide
+  have hN : sampleOVPair.left.length + sampleOVPair.right.length + 2 = 8 := by decide
   have hlog : Real.logb 2 (8 : ℝ) = 3 := by
     rw [show (8 : ℝ) = (2 : ℝ) ^ (3 : ℕ) by norm_num, Real.logb_pow,
       Real.logb_self_eq_one (by norm_num)]

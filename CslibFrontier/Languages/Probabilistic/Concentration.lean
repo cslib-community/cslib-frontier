@@ -45,14 +45,16 @@ public section
 namespace Cslib.ProbComp
 
 /-- A repeated success count deviates from its mean with exponentially small probability.
-This unnormalized bound also holds at count zero. -/
-theorem countTrue_deviation (count : ℕ) (program : ProbComp Bool) {ε : ℝ} (hε : 0 ≤ ε) :
+The count must be positive. -/
+theorem countTrue_deviation (count : ℕ) (hcount : 0 < count) (program : ProbComp Bool)
+    {ε : ℝ} (hε : 0 ≤ ε) :
     ((eval (OracleComp.countTrue count program)).toOuterMeasure {successes |
       ε ≤ |(successes : ℝ) - count * (eval program true).toReal|}).toReal ≤
         2 * Real.exp (-2 * ε ^ 2 / count) := by
+  have : Nonempty (Fin count) := Fin.pos_iff_nonempty.mp hcount
   rw [eval_countTrue, PMF.toOuterMeasure_map_apply]
   have h := Probability.PMF.pi_sum_abs_sub_mean_ge (fun _ : Fin count => eval program)
-    (fun _ bit => (bit.toNat : ℝ)) (bound := 1) (by norm_num)
+    (fun _ bit => (bit.toNat : ℝ)) (bound := 1) zero_lt_one
     (by intro i bit _; cases bit <;> norm_num) hε
   simpa [Set.preimage_ofPred_eq, Nat.cast_sum, Fintype.sum_bool] using h
 
@@ -76,7 +78,7 @@ theorem countTrue_average_deviation (count : ℕ) (hcount : 0 < count)
   rw [hevent]
   calc
     _ ≤ 2 * Real.exp (-2 * ((count : ℝ) * ε) ^ 2 / count) :=
-      countTrue_deviation count program (mul_nonneg hc.le hε)
+      countTrue_deviation count hcount program (mul_nonneg hc.le hε)
     _ = _ := by
       congr 2
       field_simp

@@ -2440,7 +2440,7 @@ theorem romTargetForger_callBounded
 /-- Extract a commitment-binding collision over `(nullifier, context, credit)` from an accepted
 VOLE-ACT transcript `accepted` when the first uncertified spend shares its `(c, x)` target with an
 accepted request; returns a trivial non-collision otherwise. -/
-def romFindBindingCollision
+@[expose] def romFindBindingCollision
     [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
     [Inhabited Nullifier] [Inhabited Context] [Inhabited Opening]
     (com : Nullifier → Context → ℕ → Opening → Commitment)
@@ -2455,7 +2455,7 @@ def romFindBindingCollision
 
 /-- Generic ROM commitment-binding experiment induced by `runROMExtractedConservation` against a
 keyless commitment scheme `CS`. -/
-noncomputable def romBindingExperiment
+@[expose] noncomputable def romBindingExperiment
     {K : Type} [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
     [DecidableEq Query] [Fintype Digest] [Nonempty Digest]
     [Inhabited Nullifier] [Inhabited Context] [Inhabited Opening]
@@ -2763,7 +2763,9 @@ theorem saltedScheme_verify_isQueryBounded
   exact OracleComp.IsCostBounded.liftBind_iff.mpr
     ⟨le_rfl, fun _ => OracleComp.IsCostBounded.pure _ 0⟩
 
-private noncomputable def lookupOrSampleTarget {Q Target : Type}
+/-- Lazy uniform target-oracle step returning the cached digest for `q` or sampling a fresh
+uniform `Target` and prepending `(q, y)` to `cache`. -/
+@[expose] noncomputable def lookupOrSampleTarget {Q Target : Type}
     [DecidableEq Q] [Fintype Target] [Nonempty Target]
     (q : Q) (cache : List (Q × Target)) : ProbComp (Target × List (Q × Target)) :=
   match cache.lookup q with
@@ -2772,7 +2774,9 @@ private noncomputable def lookupOrSampleTarget {Q Target : Type}
       let y ← ProbComp.uniform Target
       return (y, (q, y) :: cache)
 
-private theorem eval_lookupOrSampleTarget {Q Target : Type}
+/-- Evaluating `lookupOrSampleTarget q cache` matches running `ROMSignature.oracle Target q` on
+`cache`. -/
+theorem eval_lookupOrSampleTarget {Q Target : Type}
     [DecidableEq Q] [Fintype Target] [Nonempty Target]
     (q : Q) (cache : List (Q × Target)) :
     ProbComp.eval (lookupOrSampleTarget q cache) =
@@ -2788,7 +2792,7 @@ private theorem eval_lookupOrSampleTarget {Q Target : Type}
 /-- Stateful handler for `detCommitmentBindingReduction`: simulates `romExtractedIssuerHandler` for
 `detScheme sys` by sampling uniform RO digests lazily and querying an external
 `Target → Option Preimage` inversion oracle. -/
-private noncomputable def detBindingProgHandler
+@[expose] noncomputable def detBindingProgHandler
     {Target Preimage : Type}
     [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
     [DecidableEq Target] [Fintype Target] [Nonempty Target]
@@ -2832,7 +2836,7 @@ private noncomputable def detBindingProgHandler
 
 /-- Oracle program used by `detCommitmentBindingReduction` to simulate `runROMExtractedConservation`
 for `detScheme sys` with a `Target → Option Preimage` oracle. -/
-private noncomputable def detBindingProg
+@[expose] noncomputable def detBindingProg
     {Target Preimage : Type}
     [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
     [DecidableEq Target] [Fintype Target] [Nonempty Target]
@@ -2853,7 +2857,7 @@ private noncomputable def detBindingProg
 /-- Explicit `ProbComp` commitment-binding reduction for `detScheme sys`: simulates the lazy-ROM
 extracted issuer with a lazy memoization table for `sys.invert sk` (matching upfront `PMF.pi`
 derandomization identically) and returns `romFindBindingCollision com accepted`. -/
-noncomputable def detCommitmentBindingReduction
+@[expose] noncomputable def detCommitmentBindingReduction
     {K Target Preimage : Type}
     [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
     [DecidableEq Target] [Fintype Target] [Nonempty Target]
@@ -2895,7 +2899,9 @@ private theorem romBindingExperiment_eq_of_collision_map
   rw [← hcoll k hk, PMF.bind_map]
   rfl
 
-private theorem romBindingExperiment_detScheme_eq
+/-- Exact law equality between `romBindingExperiment` for `detScheme sys` and
+`CS.bindingExperiment (detCommitmentBindingReduction com sys A)`. -/
+theorem romBindingExperiment_detScheme_eq
     {K Target Preimage : Type}
     [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
     [DecidableEq Target] [Fintype Target] [Nonempty Target] [Finite Preimage]
@@ -2958,7 +2964,7 @@ private theorem romBindingExperiment_detScheme_eq
 
 /-- Stateful `ProbComp` handler for `saltedCommitmentBindingReduction`: simulates
 `romExtractedIssuerHandler` for `saltedScheme sys Salt` directly in `ProbComp`. -/
-private noncomputable def saltedBindingHandler
+@[expose] noncomputable def saltedBindingHandler
     {Salt Target Preimage : Type}
     [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
     [DecidableEq Salt] [DecidableEq Target]
@@ -3005,7 +3011,7 @@ private noncomputable def saltedBindingHandler
 /-- Explicit `ProbComp` commitment-binding reduction for `saltedScheme sys Salt`: simulates the
 lazy-ROM extracted issuer directly in `ProbComp` and returns `romFindBindingCollision com accepted`.
 -/
-noncomputable def saltedCommitmentBindingReduction
+@[expose] noncomputable def saltedCommitmentBindingReduction
     {K Salt Target Preimage : Type}
     [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
     [DecidableEq Salt] [DecidableEq Target]
@@ -3022,7 +3028,9 @@ noncomputable def saltedCommitmentBindingReduction
     let (_, _, accepted) ← ((A keys.1).runState (saltedBindingHandler com sys keys)).run ([], [])
     return romFindBindingCollision com accepted
 
-private theorem romBindingExperiment_saltedScheme_eq
+/-- Exact law equality between `romBindingExperiment` for `saltedScheme sys Salt` and
+`CS.bindingExperiment (saltedCommitmentBindingReduction com sys A)`. -/
+theorem romBindingExperiment_saltedScheme_eq
     {K Salt Target Preimage : Type}
     [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
     [DecidableEq Salt] [DecidableEq Target]

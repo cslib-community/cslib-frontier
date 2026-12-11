@@ -39,6 +39,8 @@ reassociations (`((a, s), e) ↦ (a, s, e)`):
   state representation of a stateful handler run against an outer oracle.
 * `Cslib.ProbOracleComp.runWith_run_interpret_map_state`: invariant-free downward state
   representation of a stateful handler run against an outer oracle.
+* `Cslib.ProbOracleComp.runWith_mask_eq_map_of_invariant`: masked involution equivariance for
+  `runWith` up to a `done` stopping predicate.
 -/
 
 public section
@@ -146,5 +148,79 @@ theorem runWith_run_interpret_map_state {Query' Hidden External : Type}
   runWith_run_interpret_map_state_of_invariant inner oOuter oTarget represent
     (fun _ _ => True) (fun _ _ _ _ _ _ _ _ => trivial) (fun q s e _ => step q s e)
     program hidden external trivial
+
+/-- Masked involution equivariance for `runWith`: if `flip` is an involution on `State` that
+preserves `done`, transforms `obs` by involution `flipObs`, preserves `Inv` while `done = false`,
+equates each masked step of `oracle` at `Inv` states with `done = false`, and satisfies
+`= PMF.pure none` once `done = true`, then the masked `runWith` distribution satisfies
+equivariance from any `Inv` state with `done = false`. -/
+theorem runWith_mask_eq_map_of_invariant {β : Type}
+    (oracle : (q : Query) → StateT State PMF (spec q))
+    (done : State → Bool) (Inv : State → Prop) (obs : State → β)
+    (flip : State → State) (flipObs : β → β)
+    (hflip : ∀ s, flip (flip s) = s)
+    (hdone : ∀ s, done (flip s) = done s)
+    (hobs : ∀ s, obs (flip s) = flipObs (obs s))
+    (hflipObs : ∀ b, flipObs (flipObs b) = b)
+    (hinv_step : ∀ q s r s', done s = false → Inv s → (r, s') ∈ (oracle q s).support →
+      done s' = false → Inv s')
+    (hmask_done : ∀ {γ : Type} (p : ProbOracleComp spec γ) (s : State), done s = true →
+      (runWith oracle p s).map (fun res => if done res.2 then none else some (res.1, obs res.2)) =
+        PMF.pure none)
+    (hstep : ∀ q s, done s = false → Inv s →
+      (oracle q s).map (fun p => if done p.2 then none else some p) =
+        (oracle q (flip s)).map (fun p => if done p.2 then none else some (p.1, flip p.2)))
+    (prog : ProbOracleComp spec α) (s : State) (hd : done s = false) (hs : Inv s) :
+    (runWith oracle prog s).map
+        (fun res => if done res.2 then none else some (res.1, obs res.2)) =
+      ((runWith oracle prog (flip s)).map
+        (fun res => if done res.2 then none else some (res.1, obs res.2))).map
+        (Option.map (Prod.map _root_.id flipObs)) := by
+  let mask : α × State → Option (α × β) := fun res =>
+    if done res.2 then none else some (res.1, obs res.2)
+  have hwrap (q : Query) (cont : spec q → ProbOracleComp spec α) (t : State) (g : State → State)
+      (hgg : ∀ u, g (g u) = u) :
+      (runWith oracle (query (spec := spec) q >>= cont) t).map mask =
+        ((oracle q t).map fun p => if done p.2 then none else some (p.1, g p.2)).bind fun
+          | none => PMF.pure none
+          | some (r, s') => (runWith oracle (cont r) (g s')).map mask := by
+    rw [runWith_bind, runWith_query, PMF.map_bind, PMF.bind_map]
+    refine PMF.ext fun y => ?_
+    simp only [PMF.bind_apply]
+    refine tsum_congr fun ⟨r, s'⟩ => ?_
+    by_cases hds' : done s'
+    · simp only [Function.comp_def, hds', ↓reduceIte]
+      dsimp only [mask]
+      rw [hmask_done (cont r) s' hds']
+    · simp only [Function.comp_def, hds', Bool.false_eq_true, ↓reduceIte, hgg]
+  induction prog using ProbOracleComp.induction generalizing s with
+  | pure a =>
+    simp [runWith_pure, hd, hdone, hobs, hflipObs]
+  | sample_bind n next ih =>
+    simp only [runWith_sample_bind, PMF.map_bind]
+    exact congrArg _ (funext fun r => ih r s hd hs)
+  | query_bind q next ih =>
+    rw [hwrap q next s _root_.id (fun _ => rfl), hwrap q next (flip s) flip hflip,
+      ← hstep q s hd hs, PMF.map_bind]
+    refine PMF.ext fun y => ?_
+    simp only [PMF.bind_apply]
+    refine tsum_congr fun x => ?_
+    by_cases hx : x ∈ ((oracle q s).map fun p => if done p.2 then none else some p).support
+    · cases x with
+      | none => simp
+      | some rs =>
+        rcases rs with ⟨r, s'⟩
+        rw [PMF.mem_support_map_iff] at hx
+        rcases hx with ⟨⟨r', s''⟩, hsupp, hmk⟩
+        cases hds'' : done s''
+        · simp only [hds'', Bool.false_eq_true, ↓reduceIte, Option.some.injEq,
+            Prod.mk.injEq] at hmk
+          rcases hmk with ⟨rfl, rfl⟩
+          have hrfl := ih r' s'' hds'' (hinv_step q s r' s'' hd hs hsupp hds'')
+          dsimp only [mask, _root_.id_eq] at hrfl ⊢
+          rw [hrfl]
+        · simp [hds''] at hmk
+    · rw [PMF.mem_support_iff, not_not] at hx
+      simp [hx]
 
 end Cslib.ProbOracleComp

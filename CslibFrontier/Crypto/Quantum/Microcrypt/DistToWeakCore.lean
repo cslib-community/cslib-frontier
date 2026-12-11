@@ -423,7 +423,7 @@ private theorem not_typical_subset_rare_union_hoeffding {P : Type*} [Fintype P]
 `m * γ ≤ Δ`, an `m`-fold i.i.d. draw `(p⃗, a⃗) ~ S^m` fails typicality with probability at most
 `m * γ + 2 * exp(-2 * (Δ - m * γ)^2 / (m * (log₂ (1 / γ))^2))`. -/
 private theorem not_isTypicalAnswer_prob_le {P : Type*} [Fintype P] (S : PMF (P × Bool))
-    {m : ℕ} {γ Δ : ℝ} (hγ0 : 0 < γ) (hγ1 : γ ≤ 1 / 2) (hΔ : (m : ℝ) * γ ≤ Δ) :
+    {m : ℕ} (hm : 0 < m) {γ Δ : ℝ} (hγ0 : 0 < γ) (hγ1 : γ ≤ 1 / 2) (hΔ : (m : ℝ) * γ ≤ Δ) :
     ((PMF.pi fun _ : Fin m => S).toOuterMeasure
       {ω | ¬ IsTypicalAnswer S m γ Δ (fun j => (ω j).1) (fun j => (ω j).2)}).toReal ≤
       (m : ℝ) * γ +
@@ -455,8 +455,9 @@ private theorem not_isTypicalAnswer_prob_le {P : Type*} [Fintype P] (S : PMF (P 
         rw [heq]
         exact PMF.small_conditionalSnd_bool_le S hγ0.le hγ1).trans_eq ?_
     rw [Finset.card_univ, Fintype.card_fin]
-  have hlog : 0 ≤ Real.logb 2 γ⁻¹ :=
-    Real.logb_nonneg one_lt_two (by rw [one_le_inv₀ hγ0]; linarith)
+  have : Nonempty (Fin m) := Fin.pos_iff_nonempty.mp hm
+  have hlog : 0 < Real.logb 2 γ⁻¹ :=
+    Real.logb_pos one_lt_two (by rw [one_lt_inv₀ hγ0]; linarith)
   have hhoeff := PMF.pi_sum_abs_sub_mean_ge (fun _ : Fin m => S)
     (fun _ pa => clippedSurprisal S γ pa.1 pa.2) hlog
     (fun _ pa _ => clippedSurprisal_mem_Icc S hγ0 hγ1 pa.1 pa.2) (sub_nonneg.mpr hΔ)
@@ -589,9 +590,8 @@ theorem hashWeakOWPuzz_completeness_le {P : Type*} [Fintype P] (S : PMF (P × Bo
     puzzleCompletenessError (hashWeakOWPuzz S m kMax γ Δ) ≤
       (m : ℝ) * γ +
         2 * Real.exp (-2 * (Δ - (m : ℝ) * γ) ^ 2 / ((m : ℝ) * (Real.logb 2 γ⁻¹) ^ 2)) := by
-  let _ := hm
   rw [hashWeakOWPuzz_completeness_eq_not_typical]
-  exact not_isTypicalAnswer_prob_le S hγ0 hγ1 hΔ
+  exact not_isTypicalAnswer_prob_le S hm hγ0 hγ1 hΔ
 
 /-- Exact average decomposition of `puzzleFailProb` across uniform `k : Fin (kMax + 1)`. -/
 private theorem puzzleFailProb_eq_avg_hashPuzzleFailAt {P : Type*} [Fintype P]
@@ -854,7 +854,7 @@ and **uniform** `z ~ BitString k.val` (zero `Ver` calls), run `B`, and output co
 @[expose] noncomputable def fixedKInverter {P : Type*} [Fintype P] {m kMax : ℕ}
     (hm : 0 < m) (S : PMF (P × Bool)) (k : Fin (kMax + 1))
     (B : HashPuzzle P m kMax → PMF (BitString m)) (pStar : P) : PMF Bool :=
-  haveI : Nonempty (Fin m) := ⟨⟨0, hm⟩⟩
+  have : Nonempty (Fin m) := ⟨⟨0, hm⟩⟩
   (PMF.uniformOfFintype (Fin m)).bind fun jStar =>
     (PMF.pi (Function.update (fun _ : Fin m => S.map Prod.fst) jStar (PMF.pure pStar))).bind
       fun ps =>
@@ -1617,7 +1617,7 @@ theorem distOWPuzz_to_weakOWPuzz_core {P : Type*} [Fintype P] {m kMax t b : ℕ}
         simp_rw [mul_add, Finset.sum_add_distrib, ← Finset.sum_mul, PMF.sum_toReal, one_mul,
           PMF.toOuterMeasure_toReal_eq_sum_ite]
     _ ≤ 2 * (kMax + 1 : ℝ) * Real.exp (-(t : ℝ) / 32) + goodBound := by
-        have hhoeff := PMF.pi_iid_freq_hoeffding_union (m := t)
+        have hhoeff := PMF.pi_iid_freq_hoeffding_union (m := t) ht
           (fun k => exactMatchTrialPMF S m kMax B k) (fun _ => true) (by norm_num : (0 : ℝ) ≤ 1 / 8)
         refine add_le_add ((le_of_eq_of_le ?_ hhoeff).trans_eq ?_) le_rfl
         · congr 2

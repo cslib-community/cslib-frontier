@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Phillipp Schoppmann, Samuel Schlesinger
 -/
 
 module
@@ -12,24 +12,40 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Na
 public import CslibFrontier.Crypto.Computational.Encryption.Basic
 public import CslibFrontier.Crypto.Computational.HigherResiduosity
 public import CslibFrontier.Crypto.Computational.UnitSampling
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListProd
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Probabilistic.UniformNat
+import CslibFrontier.Crypto.Computational.NaccacheStern.Concrete
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.RealizePPT
-import Mathlib.Data.ZMod.Units
-import CslibFrontier.Tactic.UniformRelabel
 
 /-!
-# Naccache–Stern encryption on binary words and IND-CPA security
+# Naccache–Stern encryption on binary words and IND-CPA security step
 
-The probabilistic Naccache–Stern public-key encryption scheme on binary words, built over valid key
-descriptors (`NaccacheStern.KeyDesc`) and proved IND-CPA secure (`Encryption.INDCPAOn`) under
-decisional higher residuosity (`HigherResiduosityHard`). `keyGen` wraps an abstract caller-supplied
-descriptor generator `gen : ℕ → ProbComp KeyDesc`, and no PPT generator meeting the prime-size
-hypothesis `hsize` of `HigherResiduosityHard.indcpaOn` is exhibited here.
+The probabilistic Naccache–Stern public-key encryption scheme on binary words (after Naccache and
+Stern, CCS 1998), built over valid key descriptors (`NaccacheStern.KeyDesc`), together with an
+asymptotic IND-CPA security step (`Encryption.INDCPAOn`) under the library's novel decisional
+higher-residuosity assumption (`HigherResiduosityHard`).
+
+On every input that the higher-residuosity games pass to it—the public key
+`(d.modulus, d.sigma, d.gVal)` of a valid key descriptor `d : KeyDesc` and the least representative
+of a unit `y : (ZMod d.modulus)ˣ`—the certified word distinguisher `hrDistinguisher A bit n` agrees
+as a program with the fixed-modulus typed reduction `nsCpaToSigmaRes` of
+`CslibFrontier/Crypto/Computational/NaccacheStern/Concrete.lean`
+(`hrDistinguisher_eq_nsCpaToSigmaRes`), so `eval_nsSigmaResRandomGame_nsCpaToSigmaRes` discharges
+the random-world hop directly.
+
+## Scope and honest caveats
+
+* `keyGen` wraps an abstract caller-supplied descriptor generator `gen : ℕ → ProbComp KeyDesc`;
+  exhibiting a concrete PPT generator meeting the prime-size hypothesis `hsize` of
+  `HigherResiduosityHard.indcpaOn`, certifying polynomial-time decryption (`decryptDesc`), and
+  primary-source theorem-level registration remain tracked in `#5293`.
+* `HigherResiduosityHard` is a novel assumption in this library (no local cited source states this
+  exact `(N, σ, gVal)` distinguishing game over an arbitrary `setup : ℕ → PMF KeyDesc`).
+* Encryption randomness uses dyadic `ProbComp.sampleModNat` + `unitOrOne` rather than exact uniform
+  sampling from `ℤ_N^*`, which is why `hsize` is needed.
 
 ## Main definitions
 
@@ -45,8 +61,9 @@ hypothesis `hsize` of `HigherResiduosityHard.indcpaOn` is exhibited here.
   `Cslib.Crypto.NaccacheStern.isPPTOn_hrDistinguisher`: uniform strict PPT certificates.
 * `Cslib.Crypto.NaccacheStern.decryptDesc_encrypt`: correctness of word decryption under valid
   descriptors.
-* `Cslib.Crypto.NaccacheStern.HigherResiduosityHard.indcpaOn`: Naccache–Stern encryption satisfies
-  `Encryption.INDCPAOn` under `HigherResiduosityHard` when key primes have at least `n` bits.
+* `Cslib.Crypto.NaccacheStern.HigherResiduosityHard.indcpaOn`: asymptotic IND-CPA security step for
+  Naccache–Stern encryption under `HigherResiduosityHard` when key primes eventually have at least
+  `n` bits.
 -/
 
 public section
@@ -275,40 +292,66 @@ private theorem advantage_gameOn_hrRealGame_le (gen : ℕ → ProbComp KeyDesc)
   exact Game.advantage_bind_le_of_support _ _ _ fun d hd =>
     advantage_encrypt_hrReal_le d A bit (hsize d hd).1 (hsize d hd).2
 
+private theorem powMod_mul_val_eq (d : KeyDesc) (m : ℕ) (y : (ZMod d.modulus)ˣ) :
+    powMod d.modulus d.gVal m * (y : ZMod d.modulus).val % d.modulus =
+      ((d.gen ^ m * y : (ZMod d.modulus)ˣ) : ZMod d.modulus).val := by
+  rw [powMod_of_ne_zero (NeZero.ne _)]
+  conv_rhs => rw [← Nat.mod_eq_of_lt (ZMod.val_lt _)]
+  exact (ZMod.natCast_eq_natCast_iff' _ _ d.modulus).mp (by
+    simp only [Nat.cast_mul, ZMod.natCast_mod, Nat.cast_pow, ZMod.natCast_zmod_val,
+      Units.val_mul, Units.val_pow_eq_pow_val, ← d.gen_val])
+
+/-- The word adversary `A` read at key descriptor `d` as a fixed-modulus `NsCpaAdversary`:
+stage 1 runs `A.choose` on `encPK (d.modulus, d.sigma, d.gVal)` and keeps the chosen natural
+messages and bitstring state; stage 2 passes the challenge unit as `encNat` of its least
+representative modulo `d.modulus`. -/
+private noncomputable def typedAdversary (A : Encryption.AdversaryOf ℕ) (d : KeyDesc) :
+    NsCpaAdversary (fun _ => d.p) (fun _ => d.q) (List Bool) where
+  choose n := do
+    let choice ← A.choose n (encPK (d.modulus, d.sigma, d.gVal))
+    return ⟨Encryption.ChoiceOut.msg₀ choice, Encryption.ChoiceOut.msg₁ choice,
+      Encryption.ChoiceOut.state choice⟩
+  guess n st c := A.guess n st (encNat (c : ZMod d.modulus).val)
+
+/-- **The certified distinguisher runs the typed reduction.** On the public key
+`(d.modulus, d.sigma, d.gVal)` of any valid key descriptor `d : KeyDesc` and the least
+representative of any unit `y : (ZMod d.modulus)ˣ`, the word distinguisher `hrDistinguisher A bit n`
+is, as a program, `nsCpaToSigmaRes` for `typedAdversary A d` on `y`. Both
+`higherResiduosityRealGame` and `higherResiduosityRandomGame` run `hrDistinguisher` only on such
+inputs. -/
+private theorem hrDistinguisher_eq_nsCpaToSigmaRes (A : Encryption.AdversaryOf ℕ) (bit : Bool)
+    (d : KeyDesc) (n : ℕ) (y : (ZMod d.modulus)ˣ) :
+    hrDistinguisher A bit n ((d.modulus, d.sigma, d.gVal), (y : ZMod d.modulus).val) =
+      nsCpaToSigmaRes (fun _ => d.p) (fun _ => d.q) (fun _ => listFactors d.s) (fun _ => d.gen)
+        bit (typedAdversary A d) n y := by
+  simp only [hrDistinguisher, nsCpaToSigmaRes, typedAdversary, validMessages, pkSigma_encPK,
+    bind_assoc, pure_bind]
+  refine congrArg _ (funext fun choice => ?_)
+  by_cases hv : Encryption.ChoiceOut.msg₀ choice < d.sigma ∧
+      Encryption.ChoiceOut.msg₁ choice < d.sigma
+  · cases bit <;> simp only [hv, and_self, decide_true, Bool.and_self, ↓reduceIte,
+      Bool.cond_false, Bool.cond_true, Bool.false_eq_true, powMod_mul_val_eq]
+  · have hband : (decide (Encryption.ChoiceOut.msg₀ choice < d.sigma) &&
+        decide (Encryption.ChoiceOut.msg₁ choice < d.sigma)) = false := by
+      simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not]
+      exact not_and_or.mp hv
+    simp only [hv, decide_false, hband, Bool.false_eq_true, ↓reduceIte]
+
 private theorem hrRandomGame_hrDistinguisher_false_eq_true (setup : ℕ → PMF KeyDesc)
     (A : Encryption.AdversaryOf ℕ) (n : ℕ) :
     higherResiduosityRandomGame setup (hrDistinguisher A false) n =
       higherResiduosityRandomGame setup (hrDistinguisher A true) n := by
-  unfold higherResiduosityRandomGame Game.withSetup hrRandomExperiment hrDistinguisher
-  peel_binds d
-  simp only [ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, apply_ite ProbComp.eval]
-  rw [PMF.bind_comm, PMF.bind_comm (PMF.uniformOfFintype (ZMod d.modulus)ˣ)]
-  peel_binds choice
-  by_cases hv : validMessages n (encPK (d.modulus, d.sigma, d.gVal))
-      (Encryption.ChoiceOut.msg₀ choice) (Encryption.ChoiceOut.msg₁ choice)
-  · simp only [hv, ↓reduceIte]
-    have hmul : ∀ m : ℕ, ((PMF.uniformOfFintype (ZMod d.modulus)ˣ).bind fun y =>
-        ProbComp.eval (A.guess n (Encryption.ChoiceOut.state choice)
-          (encNat (powMod d.modulus d.gVal m * (y : ZMod d.modulus).val % d.modulus)))) =
-        (PMF.uniformOfFintype (ZMod d.modulus)ˣ).bind fun z =>
-          ProbComp.eval (A.guess n (Encryption.ChoiceOut.state choice)
-            (encNat (z : ZMod d.modulus).val)) := by
-      intro m
-      have hterm : ∀ y : (ZMod d.modulus)ˣ,
-          powMod d.modulus d.gVal m * (y : ZMod d.modulus).val % d.modulus =
-            ((d.gen ^ m * y : (ZMod d.modulus)ˣ) : ZMod d.modulus).val := fun y => by
-        rw [powMod_of_ne_zero (NeZero.ne _)]
-        conv_rhs => rw [← Nat.mod_eq_of_lt (ZMod.val_lt _)]
-        exact (ZMod.natCast_eq_natCast_iff' _ _ d.modulus).mp (by
-          simp only [Nat.cast_mul, ZMod.natCast_mod, Nat.cast_pow, ZMod.natCast_zmod_val,
-            Units.val_mul, Units.val_pow_eq_pow_val, ← d.gen_val])
-      simp_rw [hterm]
-      relabel_uniform (fun z : (ZMod d.modulus)ˣ => d.gen ^ m * z)
-    rw [hmul, hmul]
-  · simp only [eq_false hv, ↓reduceIte, PMF.bind_const]
+  simp only [higherResiduosityRandomGame, Game.withSetup, hrRandomExperiment,
+    hrDistinguisher_eq_nsCpaToSigmaRes]
+  exact congrArg (PMF.bind _) (funext fun d =>
+    eval_nsSigmaResRandomGame_nsCpaToSigmaRes (fun _ => d.p) (fun _ => d.q)
+      (fun _ => listFactors d.s) (fun _ => d.gen) (typedAdversary A d) n)
 
-/-- Computational IND-CPA security of Naccache–Stern encryption under `HigherResiduosityHard` when
-both key primes have at least `n` bits for all sufficiently large `n`. -/
+/-- **Step toward Naccache–Stern IND-CPA security** (after Naccache and Stern, CCS 1998; closing the
+remaining concrete key-generator, decryption-efficiency, and primary-source registration gaps is
+tracked in `#5293`): under the library's novel `HigherResiduosityHard` assumption, when both key
+primes eventually have at least `n` bits, `(keyGen gen, encrypt)` satisfies
+`Encryption.INDCPAOn validMessages encNat`. -/
 theorem HigherResiduosityHard.indcpaOn {gen : ℕ → ProbComp KeyDesc}
     (hhr : HigherResiduosityHard (fun n => ProbComp.eval (gen n)))
     (hsize : ∀ᶠ n in Filter.atTop,

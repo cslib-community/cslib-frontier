@@ -829,10 +829,6 @@ theorem wordSaltedScheme_correct (sys : WordTrapdoorPreimageSystem) (saltLen : �
   rw [hdec_eq]
   exact wordCheck_clipPreimageWord_of_invertCorrect sys hcorr n hkeys y htbl
 
-private theorem parseSaltedSigWord_snd_eq_decode (sLen : ℕ) (w : List Bool) :
-    (parseSaltedSigWord sLen w).2 = (decodeSaltedSig sLen w).2 :=
-  rfl
-
 /-- Clipping an optional word preimage and projecting `Subtype.val` is the identity when its
 payload length is at most `bound`. -/
 theorem clipPreimageWord_map_val_eq (bound : ℕ) {xOpt : Option (List Bool)}

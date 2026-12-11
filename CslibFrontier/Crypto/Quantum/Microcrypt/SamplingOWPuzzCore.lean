@@ -589,7 +589,7 @@ private theorem markov_coord_dist_sum {Θ : Type*} [Fintype Θ] {n : ℕ}
   exact (le_div_iff₀ hτ).mpr (by linarith)
 
 private theorem telescoping_good_point_failure {Θ : Type*} {n m : ℕ}
-    (hn : 0 < n) (F : SamplingFamily Θ n) (A : KeyedPrefixPuzzle Θ n → PMF Bool)
+    (hn : 0 < n) (hm : 0 < m) (F : SamplingFamily Θ n) (A : KeyedPrefixPuzzle Θ n → PMF Bool)
     {ε δ : ℝ} (hε0 : 0 < ε) (hε1 : ε ≤ 1) (hδ0 : 0 < δ) (p : Θ × BitString n)
     (hnotSmall : ¬ ∃ i : Fin n,
       (condBitDist (F.sample p.1) i (bitPrefix i.isLt.le p.2) (p.2 i)).toReal < δ / (n : ℝ))
@@ -608,7 +608,7 @@ private theorem telescoping_good_point_failure {Θ : Type*} {n m : ℕ}
             (A ⟨p.1, i, bitPrefix i.isLt.le p.2⟩ (p.2 i)).toReal|}).toReal ≤
         2 * (n : ℝ) * Real.exp (-2 * (m : ℝ) * γ ^ 2) := by
     simpa only [telescopingSamplesPMF, Fintype.card_fin] using
-      PMF.pi_iid_freq_hoeffding_union (fun i : Fin n => A ⟨p.1, i, bitPrefix i.isLt.le p.2⟩)
+      PMF.pi_iid_freq_hoeffding_union hm (fun i : Fin n => A ⟨p.1, i, bitPrefix i.isLt.le p.2⟩)
         (fun i => p.2 i) (by positivity : 0 ≤ γ)
   refine (PMF.toOuterMeasure_toReal_mono _ fun ω hω => ?_).trans hhoeff
   by_contra hgood
@@ -630,12 +630,12 @@ private theorem telescoping_good_point_failure {Θ : Type*} {n m : ℕ}
 
 /-- Probability-level black-box reduction step (after [KhuranaTomer2025] via [Hoeffding1963];
 not a complexity-class runtime theorem): for any keyed sampling family `F`, any black-box prefix
-inverter `A`, `n ≥ 1`, `0 < ε ≤ 1`, `0 < δ ≤ 1 / 2`, and `m` queries per coordinate, the
+inverter `A`, `n ≥ 1`, `m > 0` queries per coordinate, `0 < ε ≤ 1`, and `0 < δ ≤ 1 / 2`, the
 empirical telescoping estimator `telescopingEstimator A m θ x` fails to produce a `(1 ± ε)`
 multiplicative approximation to `D_θ(x)` on `(θ ~ F.prior, x ~ F.sample θ)` with probability at
 most `δ + 8 n^3 · prefixInverterTVError F hn A / (ε δ) + 2 n exp(-m ε^2 δ^2 / (32 n^4))`. -/
 theorem telescoping_mult_approx_of_distInverter {Θ : Type*} [Fintype Θ] {n m : ℕ}
-    (hn : 0 < n) (F : SamplingFamily Θ n) (A : KeyedPrefixPuzzle Θ n → PMF Bool)
+    (hn : 0 < n) (hm : 0 < m) (F : SamplingFamily Θ n) (A : KeyedPrefixPuzzle Θ n → PMF Bool)
     {ε δ : ℝ} (hε0 : 0 < ε) (hε1 : ε ≤ 1) (hδ0 : 0 < δ) (hδ1 : δ ≤ 1 / 2) :
     ((F.prior.bind fun θ => (F.sample θ).bind fun x =>
         (telescopingEstimator A m θ x).map fun est => (θ, x, est)).toOuterMeasure
@@ -661,7 +661,7 @@ theorem telescoping_mult_approx_of_distInverter {Θ : Type*} [Fintype Θ] {n m :
     (fun p => (telescopingEstimator A m p.1 p.2).map fun est => (p.1, p.2, est))
     (badSmall ∪ badInv)ᶜ {t | let (θ, x, est) := t; ¬ IsMultApprox ε (F.sample θ x).toReal est}
     (by positivity)
-    fun p _ hpre => telescoping_good_point_failure hn F A hε0 hε1 hδ0 p
+    fun p _ hpre => telescoping_good_point_failure hn hm F A hε0 hε1 hδ0 p
       (fun h => hpre (Or.inl h)) (fun h => hpre (Or.inr h))
   have hsmall : (joint.toOuterMeasure badSmall).toReal ≤ δ := by
     simp only [joint, PMF.toOuterMeasure_bind_toReal, PMF.toOuterMeasure_map_apply]
@@ -734,7 +734,7 @@ theorem telescoping_mult_approx_of_distInverter_le {Θ : Type*} [Fintype Θ] {n 
       {t | let (θ, x, est) := t; ¬ IsMultApprox ε (F.sample θ x).toReal est}).toReal ≤
         3 * δ := by
   have hmain := telescoping_mult_approx_of_distInverter (m := telescopingSampleCount n ε δ) hn
-    F A hε0 hε1 hδ0 hδ1
+    (Nat.lt_of_lt_of_le Nat.zero_lt_one (le_max_left 1 _)) F A hε0 hε1 hδ0 hδ1
   have htv_bd := tv_term_le_of_le hn hε0 hδ0 htv
   have hhoeff := telescoping_hoeffding_term_le hn hε0 hδ0
   linarith
@@ -884,11 +884,11 @@ private theorem ac_fail_expect_le_of_hiding {Θ : Type*} [Fintype Θ] {n : ℕ}
 
 /-- Probability-level black-box reduction step (joint `D_θ(0^n)` multiplicative approximation bound,
 after [KhuranaTomer2025]): combining `AntiConcentrates F α c`, `HasHiding F Hide δ_hide`, and
-`telescoping_mult_approx_of_distInverter`, `zeroProbApproximator Hide A m θ'` outputs a `(1 ± ε)`
-multiplicative approximation to `D_{θ'}(0^n)` with joint probability (over `θ' ~ F.prior` and
-internal coins) at least `c - η / α - δ_hide`. -/
+`telescoping_mult_approx_of_distInverter` with `m > 0` queries per coordinate,
+`zeroProbApproximator Hide A m θ'` outputs a `(1 ± ε)` multiplicative approximation to `D_{θ'}(0^n)`
+with joint probability (over `θ' ~ F.prior` and internal coins) at least `c - η / α - δ_hide`. -/
 theorem zeroProbApproximator_joint_success_ge {Θ : Type*} [Fintype Θ] {n m : ℕ}
-    (hn : 0 < n) (F : SamplingFamily Θ n) (Hide : Θ → BitString n → Θ)
+    (hn : 0 < n) (hm : 0 < m) (F : SamplingFamily Θ n) (Hide : Θ → BitString n → Θ)
     (A : KeyedPrefixPuzzle Θ n → PMF Bool) {α c δ_hide ε δ : ℝ}
     (hα : 0 < α) (hε0 : 0 < ε) (hε1 : ε ≤ 1) (hδ0 : 0 < δ) (hδ1 : δ ≤ 1 / 2)
     (hac : AntiConcentrates F α c) (hhide : HasHiding F Hide δ_hide) :
@@ -899,7 +899,7 @@ theorem zeroProbApproximator_joint_success_ge {Θ : Type*} [Fintype Θ] {n m : �
           (zeroProbApproximator Hide A m θ').map fun est => (θ', est)).toOuterMeasure
         {p | IsMultApprox ε (F.sample p.1 (zeroBits n)).toReal p.2}).toReal := by
   have hfail := ac_fail_expect_le_of_hiding F Hide (telescopingEstimator A m) hα hhide
-    (telescoping_mult_approx_of_distInverter (m := m) hn F A hε0 hε1 hδ0 hδ1)
+    (telescoping_mult_approx_of_distInverter (m := m) hn hm F A hε0 hε1 hδ0 hδ1)
   have hsucc :
       (F.prior.toOuterMeasure {θ | α / (2 ^ n : ℝ) ≤ (F.sample θ (zeroBits n)).toReal}).toReal -
         (∑ θ' : Θ, (F.prior θ').toReal *
@@ -963,11 +963,11 @@ private theorem prior_badAC_le {Θ : Type*} [Fintype Θ] {n : ℕ}
   exact (le_div_iff₀ hβ).mpr (by linarith)
 
 /-- Probability-level black-box reduction step (per-instance `D_θ(0^n)` approximation fraction
-bound, after [KhuranaTomer2025]): for any `β > 0`, on at least a `c - (η / α + δ_hide) / β`
-fraction of instances `θ' ~ F.prior`, `zeroProbApproximator Hide A m θ'` outputs a `(1 ± ε)`
-multiplicative approximation to `D_{θ'}(0^n)` with probability `≥ 1 - β`. -/
+bound, after [KhuranaTomer2025]): for any `β > 0` and `m > 0` queries per coordinate, on at least a
+`c - (η / α + δ_hide) / β` fraction of instances `θ' ~ F.prior`, `zeroProbApproximator Hide A m θ'`
+outputs a `(1 ± ε)` multiplicative approximation to `D_{θ'}(0^n)` with probability `≥ 1 - β`. -/
 theorem zeroProbApproximator_instance_fraction_ge {Θ : Type*} [Fintype Θ] {n m : ℕ}
-    (hn : 0 < n) (F : SamplingFamily Θ n) (Hide : Θ → BitString n → Θ)
+    (hn : 0 < n) (hm : 0 < m) (F : SamplingFamily Θ n) (Hide : Θ → BitString n → Θ)
     (A : KeyedPrefixPuzzle Θ n → PMF Bool) {α c δ_hide ε δ β : ℝ}
     (hα : 0 < α) (hβ : 0 < β) (hε0 : 0 < ε) (hε1 : ε ≤ 1) (hδ0 : 0 < δ) (hδ1 : δ ≤ 1 / 2)
     (hac : AntiConcentrates F α c) (hhide : HasHiding F Hide δ_hide) :
@@ -981,7 +981,7 @@ theorem zeroProbApproximator_instance_fraction_ge {Θ : Type*} [Fintype Θ] {n m
       {est | ¬ IsMultApprox ε (F.sample θ (zeroBits n)).toReal est}).toReal
   let badAC : Set Θ := {θ | α / (2 ^ n : ℝ) ≤ (F.sample θ (zeroBits n)).toReal ∧ β < failP θ}
   have hfail := ac_fail_expect_le_of_hiding F Hide (telescopingEstimator A m) hα hhide
-    (telescoping_mult_approx_of_distInverter (m := m) hn F A hε0 hε1 hδ0 hδ1)
+    (telescoping_mult_approx_of_distInverter (m := m) hn hm F A hε0 hε1 hδ0 hδ1)
   have hbad_le := prior_badAC_le F failP hβ hfail fun _ => ENNReal.toReal_nonneg
   have hsub : acSet ⊆
       {θ | 1 - β ≤ ((zeroProbApproximator Hide A m θ).toOuterMeasure
@@ -1030,8 +1030,8 @@ theorem zeroProbApproximator_of_distInverter_le {Θ : Type*} [Fintype Θ] {n : �
   have hδ0 : 0 < δ₀ := lt_min (by norm_num) (by positivity)
   have hδ1 : δ₀ ≤ 1 / 2 := min_le_left _ _
   have hinst := zeroProbApproximator_instance_fraction_ge (m := telescopingSampleCount n ε δ₀) hn
-    F Hide A hα (by norm_num : (0 : ℝ) < 1 / 3)
-    hε0 hε1 hδ0 hδ1 hac hhide
+    (Nat.lt_of_lt_of_le Nat.zero_lt_one (le_max_left 1 _)) F Hide A hα
+    (by norm_num : (0 : ℝ) < 1 / 3) hε0 hε1 hδ0 hδ1 hac hhide
   have htv_bd := tv_term_le_of_le hn hε0 hδ0 htv
   have hhoeff := telescoping_hoeffding_term_le hn hε0 hδ0
   have h3δ : 3 * δ₀ / α ≤ c / 18 := by

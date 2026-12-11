@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Crypto.Computational.HigherResiduosity
 import CslibFrontier.Crypto.Computational.NaccacheStern
+import CslibFrontier.Crypto.Computational.NaccacheStern.Security
 import CslibFrontier.Crypto.Negligible.Basic
 import Mathlib.Tactic.NormNum.Prime
 
@@ -110,5 +111,13 @@ private theorem not_higherResiduosityHard_const (d : KeyDesc) (hσ : 1 < d.sigma
 
 example : ¬ HigherResiduosityHard (fun _ => PMF.pure desc77) :=
   not_higherResiduosityHard_const desc77 (by decide)
+
+/-! ### 3. Word-level message-admissibility boundary (`desc77`) -/
+
+example :
+    validMessages 0 (encPK (desc77.modulus, desc77.sigma, desc77.gVal)) 0 14 = true ∧
+    validMessages 0 (encPK (desc77.modulus, desc77.sigma, desc77.gVal)) 15 0 = false := by
+  simp only [validMessages, pkSigma_encPK]
+  decide
 
 end CslibFrontierTests.Crypto.NaccacheSternSecurity

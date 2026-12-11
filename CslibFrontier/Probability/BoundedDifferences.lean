@@ -242,10 +242,10 @@ theorem hasSubgaussianMGF_pi [∀ i, MeasurableSpace (α i)] [∀ i, MeasurableS
     ring
 
 /-- **McDiarmid's inequality**, upper tail [McDiarmid, Lemma 1.2][McDiarmid1989]: a function of
-independent coordinates with bounded differences `c` exceeds its mean by `ε` with probability at
-most `exp (-2 ε² / ∑ i, c i ^ 2)`. -/
-theorem pi_ge_mean_add (hf : HasBoundedDifferences f c) (p : ∀ i, PMF (α i)) {ε : ℝ}
-    (hε : 0 ≤ ε) :
+independent coordinates with bounded differences `c` satisfying `0 < ∑ i, c i ^ 2` exceeds its mean
+by `ε` with probability at most `exp (-2 ε² / ∑ i, c i ^ 2)`. -/
+theorem pi_ge_mean_add (hf : HasBoundedDifferences f c) (p : ∀ i, PMF (α i))
+    (hc : 0 < ∑ i, c i ^ 2) {ε : ℝ} (hε : 0 ≤ ε) :
     ((pi p).toOuterMeasure {x | (∑ y, (pi p y).toReal * f y) + ε ≤ f x}).toReal ≤
       Real.exp (-2 * ε ^ 2 / ∑ i, c i ^ 2) := by
   let (i : ι) : MeasurableSpace (α i) := ⊤
@@ -256,16 +256,16 @@ theorem pi_ge_mean_add (hf : HasBoundedDifferences f c) (p : ∀ i, PMF (α i)) 
   refine h.trans_eq (congrArg Real.exp ?_)
   simp only [NNReal.coe_sum, NNReal.coe_pow, NNReal.coe_div, coe_nnNorm, Real.norm_eq_abs,
     NNReal.coe_ofNat, div_pow, sq_abs, ← Finset.sum_div]
-  ring
+  exact (div_eq_div_iff (by linarith) hc.ne').mpr (by ring)
 
 /-- **McDiarmid's inequality**, lower tail: a function of independent coordinates with bounded
-differences `c` falls below its mean by `ε` with probability at most
+differences `c` satisfying `0 < ∑ i, c i ^ 2` falls below its mean by `ε` with probability at most
 `exp (-2 ε² / ∑ i, c i ^ 2)`. -/
-theorem pi_le_mean_sub (hf : HasBoundedDifferences f c) (p : ∀ i, PMF (α i)) {ε : ℝ}
-    (hε : 0 ≤ ε) :
+theorem pi_le_mean_sub (hf : HasBoundedDifferences f c) (p : ∀ i, PMF (α i))
+    (hc : 0 < ∑ i, c i ^ 2) {ε : ℝ} (hε : 0 ≤ ε) :
     ((pi p).toOuterMeasure {x | f x ≤ (∑ y, (pi p y).toReal * f y) - ε}).toReal ≤
       Real.exp (-2 * ε ^ 2 / ∑ i, c i ^ 2) := by
-  have h := hf.neg.pi_ge_mean_add p hε
+  have h := hf.neg.pi_ge_mean_add p hc hε
   have hevent : {x : ∀ i, α i | (∑ y, (pi p y).toReal * -f y) + ε ≤ -f x} =
       {x | f x ≤ (∑ y, (pi p y).toReal * f y) - ε} := by
     ext x
@@ -274,14 +274,14 @@ theorem pi_le_mean_sub (hf : HasBoundedDifferences f c) (p : ∀ i, PMF (α i)) 
   rwa [hevent] at h
 
 /-- **McDiarmid's inequality**, two-sided: a function of independent coordinates with bounded
-differences `c` deviates from its mean by `ε` with probability at most
+differences `c` satisfying `0 < ∑ i, c i ^ 2` deviates from its mean by `ε` with probability at most
 `2 exp (-2 ε² / ∑ i, c i ^ 2)`. -/
-theorem pi_abs_sub_mean_ge (hf : HasBoundedDifferences f c) (p : ∀ i, PMF (α i)) {ε : ℝ}
-    (hε : 0 ≤ ε) :
+theorem pi_abs_sub_mean_ge (hf : HasBoundedDifferences f c) (p : ∀ i, PMF (α i))
+    (hc : 0 < ∑ i, c i ^ 2) {ε : ℝ} (hε : 0 ≤ ε) :
     ((pi p).toOuterMeasure {x | ε ≤ |f x - ∑ y, (pi p y).toReal * f y|}).toReal ≤
       2 * Real.exp (-2 * ε ^ 2 / ∑ i, c i ^ 2) := by
   linarith [toOuterMeasure_abs_sub_ge_toReal_le (pi p) f (∑ y, (pi p y).toReal * f y) ε,
-    hf.pi_ge_mean_add p hε, hf.pi_le_mean_sub p hε]
+    hf.pi_ge_mean_add p hc hε, hf.pi_le_mean_sub p hc hε]
 
 end HasBoundedDifferences
 

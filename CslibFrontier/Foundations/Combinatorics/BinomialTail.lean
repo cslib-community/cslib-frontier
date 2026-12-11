@@ -187,10 +187,11 @@ theorem sum_filter_le_sub_choose_mul_pow_le (Q : ℕ) (hQ : 0 < Q) {p t : ℝ} (
       (Q.choose k : ℝ) * p ^ k * (1 - p) ^ (Q - k) ≤
     exp (-2 * t ^ 2 / Q) := by
   classical
-  have _ := hQ
+  have : Nonempty (Fin (List.replicate Q (⟨p, hp₀, hp₁⟩ : unitInterval)).length) :=
+    Fin.pos_iff_nonempty.mp (by simpa using hQ)
   rw [sum_filter_choose_mul_pow_eq_pi_toOuterMeasure Q hp₀ hp₁ (fun x => t ≤ x - Q * p)]
   have h := Probability.PMF.pi_sum_ge_mean_add (coinFamily Q hp₀ hp₁)
-    (fun _ b => if b then (1 : ℝ) else 0) zero_le_one indicator_mem_Icc ht
+    (fun _ b => if b then (1 : ℝ) else 0) zero_lt_one indicator_mem_Icc ht
   rw [sum_pi_coin_mean Q hp₀ hp₁] at h
   simpa only [Fintype.card_fin, List.length_replicate, one_pow, mul_one, ← le_sub_iff_add_le']
     using h
@@ -204,10 +205,11 @@ theorem sum_filter_le_mul_sub_choose_mul_pow_le (Q : ℕ) (hQ : 0 < Q) {p t : �
       (Q.choose k : ℝ) * p ^ k * (1 - p) ^ (Q - k) ≤
     exp (-2 * t ^ 2 / Q) := by
   classical
-  have _ := hQ
+  have : Nonempty (Fin (List.replicate Q (⟨p, hp₀, hp₁⟩ : unitInterval)).length) :=
+    Fin.pos_iff_nonempty.mp (by simpa using hQ)
   rw [sum_filter_choose_mul_pow_eq_pi_toOuterMeasure Q hp₀ hp₁ (fun x => t ≤ Q * p - x)]
   have h := Probability.PMF.pi_sum_le_mean_sub (coinFamily Q hp₀ hp₁)
-    (fun _ b => if b then (1 : ℝ) else 0) zero_le_one indicator_mem_Icc ht
+    (fun _ b => if b then (1 : ℝ) else 0) zero_lt_one indicator_mem_Icc ht
   rw [sum_pi_coin_mean Q hp₀ hp₁] at h
   simpa only [Fintype.card_fin, List.length_replicate, one_pow, mul_one, le_sub_comm] using h
 
@@ -220,10 +222,11 @@ theorem sum_filter_le_abs_sub_choose_mul_pow_le (Q : ℕ) (hQ : 0 < Q) {p t : �
       (Q.choose k : ℝ) * p ^ k * (1 - p) ^ (Q - k) ≤
     2 * exp (-2 * t ^ 2 / Q) := by
   classical
-  have _ := hQ
+  have : Nonempty (Fin (List.replicate Q (⟨p, hp₀, hp₁⟩ : unitInterval)).length) :=
+    Fin.pos_iff_nonempty.mp (by simpa using hQ)
   rw [sum_filter_choose_mul_pow_eq_pi_toOuterMeasure Q hp₀ hp₁ (fun x => t ≤ |x - Q * p|)]
   have h := Probability.PMF.pi_sum_abs_sub_mean_ge (coinFamily Q hp₀ hp₁)
-    (fun _ b => if b then (1 : ℝ) else 0) zero_le_one indicator_mem_Icc ht
+    (fun _ b => if b then (1 : ℝ) else 0) zero_lt_one indicator_mem_Icc ht
   rw [sum_pi_coin_mean Q hp₀ hp₁] at h
   simpa only [Fintype.card_fin, List.length_replicate, one_pow, mul_one] using h
 

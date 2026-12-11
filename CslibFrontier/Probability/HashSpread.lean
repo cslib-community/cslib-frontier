@@ -153,7 +153,8 @@ theorem exists_hash_pi {U L : Type} [Finite U] [Fintype L] (J : _root_.PMF (U ×
   obtain ⟨hash, B, hB, hcol⟩ := exists_hash_spread R (A := Fin k → Bool) (θ := θ) (by positivity)
   refine ⟨hash, B, le_trans ?_ hB, fun s hs a => ?_⟩
   · -- The large atoms, by concentration.
-    have hconc := pi_conditional_mass_gt (fun _ : Fin r => J) hb.le (fun _ pair hp => hmass pair hp)
+    have : Nonempty (Fin r) := Fin.pos_iff_nonempty.mp hr
+    have hconc := pi_conditional_mass_gt (fun _ : Fin r => J) hb (fun _ pair hp => hmass pair hp)
       (ε := r * H / 4) (by positivity)
     simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul] at hconc
     have hδ : (∑ pair : (Fin r → U) × (Fin r → L), if θ < (conditionalSnd R pair.1 pair.2).toReal

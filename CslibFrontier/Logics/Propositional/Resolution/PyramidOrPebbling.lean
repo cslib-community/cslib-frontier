@@ -1680,19 +1680,18 @@ private theorem cnf_separation_relabel_of_equiv {V W : Type*} [DecidableEq V] [D
     (hunsat : ¬ φ.Satisfiable)
     (hlen : φ.length = m)
     (hwid : ∀ c ∈ φ, c.width ≤ w)
-    (hsize : φ.RefutableInSize s)
-    (hrwid : φ.RefutableInWidth r)
+    (href : ∃ ls : List (Clause V), φ.IsProof ls ∧ [] ∈ ls ∧ ls.length ≤ s ∧ ∀ c ∈ ls, c.width ≤ r)
     (htree : ∀ d : φ.Derivation [], B_tree ≤ d.size + 1)
     (hdpll : ∀ t : DecisionTree V (Clause V), t.FindsFalsifiedClause φ → B_dpll ≤ t.leafCount) :
     ¬ (φ.relabel e).Satisfiable ∧
     (φ.relabel e).length = m ∧
     (∀ c ∈ φ.relabel e, c.width ≤ w) ∧
-    (φ.relabel e).RefutableInSize s ∧
-    (φ.relabel e).RefutableInWidth r ∧
+    (∃ ls : List (Clause W),
+      (φ.relabel e).IsProof ls ∧ [] ∈ ls ∧ ls.length ≤ s ∧ ∀ c ∈ ls, c.width ≤ r) ∧
     (∀ d : (φ.relabel e).Derivation [], B_tree ≤ d.size + 1) ∧
     (∀ t : DecisionTree W (Clause W),
       t.FindsFalsifiedClause (φ.relabel e) → B_dpll ≤ t.leafCount) := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro hsat
     exact hunsat ((CNF.satisfiable_relabel e.injective φ).mp hsat)
   · exact (List.length_map _).trans hlen
@@ -1700,8 +1699,12 @@ private theorem cnf_separation_relabel_of_equiv {V W : Type*} [DecidableEq V] [D
     rcases List.mem_map.mp hc with ⟨c₀, hc₀, rfl⟩
     rw [Clause.width_relabel e.injective]
     exact hwid c₀ hc₀
-  · exact hsize.relabel e
-  · exact hrwid.relabel e
+  · obtain ⟨ls, hp, hnil, hlen', hrwid⟩ := href
+    refine ⟨ls.map (Clause.relabel e), hp.relabel e.injective,
+      List.mem_map.2 ⟨[], hnil, rfl⟩, (List.length_map _).trans_le hlen', fun c hc => ?_⟩
+    rcases List.mem_map.mp hc with ⟨c₀, hc₀, rfl⟩
+    rw [Clause.width_relabel e.injective]
+    exact hrwid c₀ hc₀
   · exact treeLike_size_lb_relabel_of_injective e.injective htree
   · exact dpll_leafCount_lb_relabel_of_injective e.injective hdpll
 
@@ -1715,8 +1718,9 @@ theorem pyramid_or_pebbling_tree_vs_general_resolution_separation (h : ℕ) :
     ¬ (pyramidOrPebblingCNF h).Satisfiable ∧
     (pyramidOrPebblingCNF h).length = 2 * h ^ 2 + 3 * h + 3 ∧
     (∀ c ∈ pyramidOrPebblingCNF h, c.width ≤ 4) ∧
-    (pyramidOrPebblingCNF h).RefutableInSize (5 * h ^ 2 + 6 * h + 5) ∧
-    (pyramidOrPebblingCNF h).RefutableInWidth 4 ∧
+    (∃ ls : List (Clause (PyramidVertex h × Bool)),
+      (pyramidOrPebblingCNF h).IsProof ls ∧ [] ∈ ls ∧
+      ls.length ≤ 5 * h ^ 2 + 6 * h + 5 ∧ ∀ c ∈ ls, c.width ≤ 4) ∧
     (∀ d : (pyramidOrPebblingCNF h).Derivation [], 2 ^ (h + 2) ≤ d.size + 1) ∧
     (∀ t : Cslib.DecisionTree (Cslib.Pebbling.PyramidVertex h × Bool)
             (Cslib.Logic.PL.Clause (Cslib.Pebbling.PyramidVertex h × Bool)),
@@ -1724,33 +1728,34 @@ theorem pyramid_or_pebbling_tree_vs_general_resolution_separation (h : ℕ) :
   ⟨not_satisfiable_pyramidOrPebblingCNF h,
     pyramidOrPebblingCNF_length h,
     fun _ hc => width_le_four_pyramidOrPebblingCNF h hc,
-    refutableInSize_pyramidOrPebblingCNF h,
-    refutableInWidth_pyramidOrPebblingCNF h,
+    exists_refutation_pyramidOrPebblingCNF h,
     two_pow_le_size_add_one_pyramidOrPebblingCNF,
     two_pow_le_leafCount_pyramidOrPebblingCNF⟩
 
 /-- Unconditional `Fin ((h + 1) * (h + 2))`-indexed separation theorem for
-`pyramidOrPebblingCNFFin h`
+`pyramidOrPebblingCNFFin h`, bundling a single simultaneous linear-size (`≤ 5 * h ^ 2 + 6 * h + 5`),
+width-`4` general Resolution refutation
 [Cook1974, BonetEstebanGalesiJohannsen2000, BenSassonImpagliazzoWigderson2004, Nordstrom2015]. -/
 theorem pyramidOrPebblingCNFFin_separation (h : ℕ) :
     ¬ (pyramidOrPebblingCNFFin h).Satisfiable ∧
     (pyramidOrPebblingCNFFin h).length = 2 * h ^ 2 + 3 * h + 3 ∧
     (∀ c ∈ pyramidOrPebblingCNFFin h, c.width ≤ 4) ∧
-    (pyramidOrPebblingCNFFin h).RefutableInSize (5 * h ^ 2 + 6 * h + 5) ∧
-    (pyramidOrPebblingCNFFin h).RefutableInWidth 4 ∧
+    (∃ ls : List (Clause (Fin ((h + 1) * (h + 2)))),
+      (pyramidOrPebblingCNFFin h).IsProof ls ∧ [] ∈ ls ∧
+      ls.length ≤ 5 * h ^ 2 + 6 * h + 5 ∧ ∀ c ∈ ls, c.width ≤ 4) ∧
     (∀ d : (pyramidOrPebblingCNFFin h).Derivation [], 2 ^ (h + 2) ≤ d.size + 1) ∧
     (∀ t : DecisionTree (Fin ((h + 1) * (h + 2))) (Clause (Fin ((h + 1) * (h + 2)))),
       t.FindsFalsifiedClause (pyramidOrPebblingCNFFin h) → 2 ^ (h + 1) ≤ t.leafCount) := by
-  obtain ⟨hunsat, hlen, hwid, hsize, hrwid, htree, hdpll⟩ :=
+  obtain ⟨hunsat, hlen, hwid, href, htree, hdpll⟩ :=
     pyramid_or_pebbling_tree_vs_general_resolution_separation h
   exact cnf_separation_relabel_of_equiv (pyramidOrVarEquiv h)
-    hunsat hlen hwid hsize hrwid htree hdpll
+    hunsat hlen hwid href htree hdpll
 
 /-- Unconditional asymptotic superpolynomial separation on `Fin ((h + 1) * (h + 2))`:
 for every polynomial `C * N ^ k`, all sufficiently large pyramids yield unsatisfiable 4-CNFs on
-`N = (h + 1) * (h + 2)` variables with `≤ 2 * N` clauses and general Resolution refutations of
-size `≤ 5 * N` and width `≤ 4`, while every tree-like Resolution refutation has size `> C * N ^ k`
-and every DPLL search tree has leaf count `> C * N ^ k`
+`N = (h + 1) * (h + 2)` variables with `≤ 2 * N` clauses and a general Resolution refutation of
+simultaneous size `≤ 5 * N` and width `≤ 4`, while every tree-like Resolution refutation has size
+`> C * N ^ k` and every DPLL search tree has leaf count `> C * N ^ k`
 [Cook1974, BonetEstebanGalesiJohannsen2000, BenSassonImpagliazzoWigderson2004, Nordstrom2015]. -/
 theorem pyramidOrPebblingCNFFin_superpolynomial_separation (k C : ℕ) :
     ∃ h₀ : ℕ, 1 ≤ h₀ ∧ ∀ h : ℕ, h₀ ≤ h →
@@ -1759,20 +1764,21 @@ theorem pyramidOrPebblingCNFFin_superpolynomial_separation (k C : ℕ) :
       ¬ φ.Satisfiable ∧
       φ.length ≤ 2 * N ∧
       (∀ c ∈ φ, c.width ≤ 4) ∧
-      φ.RefutableInSize (5 * N) ∧
-      φ.RefutableInWidth 4 ∧
+      (∃ ls : List (Clause (Fin N)),
+        φ.IsProof ls ∧ [] ∈ ls ∧ ls.length ≤ 5 * N ∧ ∀ c ∈ ls, c.width ≤ 4) ∧
       (∀ d : φ.Derivation [], C * N ^ k < d.size) ∧
       (∀ t : DecisionTree (Fin N) (Clause (Fin N)),
         t.FindsFalsifiedClause φ → C * N ^ k < t.leafCount) := by
   rcases exists_superpoly_pyramid_threshold k C with ⟨h₀, hh₀, hdom⟩
   refine ⟨h₀, hh₀, ?_⟩
   intro h hh
-  obtain ⟨hunsat, hlen, hwid, hsize, hrwid, htree, hdpll⟩ := pyramidOrPebblingCNFFin_separation h
+  obtain ⟨hunsat, hlen, hwid, ⟨ls, hp, hnil, hsz, hrwid⟩, htree, hdpll⟩ :=
+    pyramidOrPebblingCNFFin_separation h
   have hgt := hdom h hh
-  refine ⟨hunsat, ?_, hwid, ?_, hrwid, ?_, ?_⟩
+  refine ⟨hunsat, ?_, hwid, ⟨ls, hp, hnil, hsz.trans (pyramid_res_size_le_five_mul_vars h), hrwid⟩,
+    ?_, ?_⟩
   · rw [hlen]
     exact pyramid_clause_count_le_two_mul_vars h
-  · exact hsize.mono (pyramid_res_size_le_five_mul_vars h)
   · intro d
     have hd := htree d
     have hpow : 2 ^ (h + 2) = 2 * 2 ^ (h + 1) := by

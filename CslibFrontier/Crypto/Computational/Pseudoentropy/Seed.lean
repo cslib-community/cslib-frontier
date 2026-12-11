@@ -220,19 +220,22 @@ theorem mass_ge (n : ℕ) (result : pair.Observation n × Bool)
   simpa [Fintype.card_fun, Real.logb_pow] using
     PMF.uniform_map_mass_ge (seed.output n) result hresult
 
-/-- Lower-tail bound for independent repetitions: for `0 ≤ ε`, the total conditional information
-of the hidden bits given their observations is at most `repetitions` times the conditional entropy
-`PMF.conditionalEntropy (pair.joint n)` of the bit given the observation, minus `ε`, with
-probability at most `Real.exp (-2 * ε ^ 2 / (repetitions * (seed.length n : ℝ) ^ 2))`. No
-upper-tail bound is stated. The loss accounts for the sampler's full saved seed length. -/
-theorem conditionalSurprisal_concentration (n repetitions : ℕ) {ε : ℝ} (hε : 0 ≤ ε) :
+/-- Lower-tail bound for independent repetitions: for `0 < repetitions`, `0 < seed.length n`, and
+`0 ≤ ε`, the total conditional information of the hidden bits given their observations is at most
+`repetitions` times the conditional entropy `PMF.conditionalEntropy (pair.joint n)` of the bit given
+the observation, minus `ε`, with probability at most
+`Real.exp (-2 * ε ^ 2 / (repetitions * (seed.length n : ℝ) ^ 2))`. No upper-tail bound is stated.
+The loss accounts for the sampler's full saved seed length. -/
+theorem conditionalSurprisal_concentration (n repetitions : ℕ) (hrep : 0 < repetitions)
+    (hseed : 0 < seed.length n) {ε : ℝ} (hε : 0 ≤ ε) :
     ((PMF.pi (fun _ : Fin repetitions => pair.joint n)).toOuterMeasure {outcomes |
       ∑ i, PMF.surprisal (PMF.conditionalSnd (pair.joint n) (outcomes i).1) (outcomes i).2 ≤
         repetitions * PMF.conditionalEntropy (pair.joint n) - ε}).toReal ≤
       Real.exp (-2 * ε ^ 2 / (repetitions * (seed.length n : ℝ) ^ 2)) := by
+  have : Nonempty (Fin repetitions) := Fin.pos_iff_nonempty.mp hrep
   simpa only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul] using
     PMF.pi_sum_conditionalSurprisal_le (fun _ : Fin repetitions => pair.joint n)
-      (Nat.cast_nonneg (seed.length n)) (fun _ => seed.mass_ge n) hε
+      (Nat.cast_pos.mpr hseed) (fun _ => seed.mass_ge n) hε
 
 /-- Revealing the observation and hidden bit leaves exactly the remaining seed entropy.
 This identity also counts coins that the sampler never inspected. -/

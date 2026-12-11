@@ -118,7 +118,8 @@ target digest bits `yWord` and decoded preimage `(parseSaltedSigWord (saltLen n)
 /-- Word-level conservation request type over `List Bool` fields. -/
 abbrev WordConservationRequest : Type :=
   AnonymousToken.Conservation.Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)
-private abbrev WordIssueReq :=
+/-- Word-level issue request type over `List Bool` fields. -/
+abbrev WordIssueReq :=
   AnonymousToken.Conservation.IssueRequest (List Bool) (List Bool) (List Bool) (List Bool)
 /-- Word-level spend request type over `List Bool` fields. -/
 abbrev WordSpendReq :=
@@ -139,22 +140,17 @@ abbrev WordSpendReq :=
 attribute [local fun_prop]
   AnonymousToken.Conservation.computableInPolyTime_findNoteForgery
 
-private theorem computableInPolyTime_decide_eq_nat {γ : Type} {encIn : γ ↪ List Bool}
-    {f g : γ → ℕ}
-    (hf : ComputableInPolyTime f encIn encNat)
-    (hg : ComputableInPolyTime g encIn encNat) :
-    ComputableInPolyTime (fun x => decide (f x = g x)) encIn encBool :=
-  ComputableInPolyTime.decide_eq' hf hg
-
-private theorem computableInPolyTime_reqToSpendDefault :
+/-- `reqToSpendDefault` runs in polynomial time. -/
+theorem computableInPolyTime_reqToSpendDefault :
     ComputableInPolyTime reqToSpendDefault AnonymousToken.Conservation.encWordRequest
       AnonymousToken.Conservation.encSpendRequest :=
   AnonymousToken.Conservation.computableInPolyTime_requestElim
     (fun _ _ => defaultWordSpendReq) (fun _ s => s)
     ComputableInPolyTime.id' (by fun_prop) (by fun_prop) fun r => by cases r <;> rfl
 
+/-- Injecting `WordIssueReq` into `WordConservationRequest` runs in polynomial time. -/
 @[local fun_prop]
-private theorem computableInPolyTime_wordIssueReq :
+theorem computableInPolyTime_wordIssueReq :
     ComputableInPolyTime
       (fun i : WordIssueReq => (AnonymousToken.Conservation.Request.issue i :
         WordConservationRequest))
@@ -166,8 +162,9 @@ private theorem computableInPolyTime_wordIssueReq :
     (ComputableInPolyTime.sumInl AnonymousToken.Conservation.encIssueRequest
       AnonymousToken.Conservation.encSpendRequest)
 
+/-- Injecting `WordSpendReq` into `WordConservationRequest` runs in polynomial time. -/
 @[local fun_prop]
-private theorem computableInPolyTime_wordSpendReq :
+theorem computableInPolyTime_wordSpendReq :
     ComputableInPolyTime
       (fun s : WordSpendReq => (AnonymousToken.Conservation.Request.spend s :
         WordConservationRequest))
@@ -179,7 +176,8 @@ private theorem computableInPolyTime_wordSpendReq :
     (ComputableInPolyTime.sumInr AnonymousToken.Conservation.encIssueRequest
       AnonymousToken.Conservation.encSpendRequest)
 
-private theorem computableInPolyTime_com_prod
+/-- Uncurried tuple form of a polynomial-time note commitment function over `encComArgs`. -/
+theorem computableInPolyTime_com_prod
     {com : ℕ → List Bool → List Bool → List Bool → ℕ → List Bool → List Bool}
     (hcom : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × AnonymousToken.Conservation.ComInput =>
@@ -194,16 +192,18 @@ private theorem computableInPolyTime_com_prod
     ((p.1, p.2.1), ⟨p.2.2.1, p.2.2.2.1, p.2.2.2.2.1, p.2.2.2.2.2⟩)) ?_
   fun_prop
 
+/-- Compositional polynomial-time rule for `AnonymousToken.Conservation.wordTag`. -/
 @[local fun_prop]
-private theorem computableInPolyTime_wordTag_app {γ : Type} {encIn : γ ↪ List Bool}
+theorem computableInPolyTime_wordTag_app {γ : Type} {encIn : γ ↪ List Bool}
     {c : γ → List Bool} {t : γ → ℕ}
     (hc : ComputableInPolyTime c encIn encBits)
     (ht : ComputableInPolyTime t encIn encNat) :
     ComputableInPolyTime (fun x => AnonymousToken.Conservation.wordTag (c x) (t x)) encIn encBits :=
   AnonymousToken.Conservation.computableInPolyTime_wordTag.comp (hc.prod ht)
 
+/-- Compositional polynomial-time rule for `AnonymousToken.Conservation.hasSpentNullifier`. -/
 @[local fun_prop]
-private theorem computableInPolyTime_hasSpentNullifier_app {γ : Type} {encIn : γ ↪ List Bool}
+theorem computableInPolyTime_hasSpentNullifier_app {γ : Type} {encIn : γ ↪ List Bool}
     {reqs : γ → List WordConservationRequest} {ctx nf : γ → List Bool}
     (hreqs : ComputableInPolyTime reqs encIn AnonymousToken.Conservation.encRequestLog)
     (hctx : ComputableInPolyTime ctx encIn encBits)

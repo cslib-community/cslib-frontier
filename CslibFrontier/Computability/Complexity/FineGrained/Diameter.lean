@@ -208,25 +208,25 @@ each vector and each coordinate, the hubs `0` and `1` and the padding vertices `
 `0` is adjacent to the vectors of the first list, the hub `1` to those of the second, both hubs to
 each other, to the coordinates and to the padding vertices, and a vector to the coordinates where it
 holds `true`. -/
-def toDiameter (p : List (List Bool) × List (List Bool)) : Graph :=
-  ⟨vecsOut bitVertices (endVertices false) 0 p.1 ++
-      vecsOut bitVertices (endVertices true) p.1.length p.2 ++ constVertices,
-    vecsOut bitEdges (endEdges false) 0 p.1 ++
-      vecsOut bitEdges (endEdges true) p.1.length p.2 ++ constEdges⟩
+def toDiameter (p : OVInstance) : Graph :=
+  ⟨vecsOut bitVertices (endVertices false) 0 p.left ++
+      vecsOut bitVertices (endVertices true) p.left.length p.right ++ constVertices,
+    vecsOut bitEdges (endEdges false) 0 p.left ++
+      vecsOut bitEdges (endEdges true) p.left.length p.right ++ constEdges⟩
 
 /-! ### Vertices and edges of the gadget -/
 
 section Gadget
 
-variable {p : List (List Bool) × List (List Bool)}
+variable {p : OVInstance}
 
 /-- The vertices of the gadget: four constants, coordinates, and vectors. -/
 theorem mem_vertices_toDiameter {v : ℕ} (hv : v ∈ (toDiameter p).vertices) :
     v = 0 ∨ v = 1 ∨ v = 2 ∨ v = 3 ∨
       (∃ i, v = coordVertex i ∧ (0, coordVertex i) ∈ (toDiameter p).edges ∧
         (1, coordVertex i) ∈ (toDiameter p).edges) ∨
-      (∃ k < p.1.length, v = vecVertex k) ∨
-      (∃ j < p.2.length, v = vecVertex (p.1.length + j)) := by
+      (∃ k < p.left.length, v = vecVertex k) ∨
+      (∃ j < p.right.length, v = vecVertex (p.left.length + j)) := by
   simp only [toDiameter, List.mem_append, mem_vecsOut, bitVertices, endVertices, constVertices,
     List.mem_cons, List.not_mem_nil, or_false] at hv
   rcases hv with ((⟨j, hj, ⟨i, hi, rfl⟩ | rfl⟩ | ⟨j, hj, ⟨i, hi, rfl⟩ | rfl⟩) | h)
@@ -248,12 +248,12 @@ private theorem mem_bitEdges {k i : ℕ} {b : Bool} {e : ℕ × ℕ} (h : e ∈ 
 /-- The edges of the gadget. -/
 theorem mem_edges_toDiameter {e : ℕ × ℕ} (he : e ∈ (toDiameter p).edges) :
     e ∈ constEdges ∨ (∃ i, e = (0, coordVertex i) ∨ e = (1, coordVertex i)) ∨
-      (∃ k < p.1.length, e = (0, vecVertex k)) ∨
-      (∃ j < p.2.length, e = (1, vecVertex (p.1.length + j))) ∨
-      (∃ k, ∃ hk : k < p.1.length, ∃ i, ∃ hi : i < p.1[k].length,
-        p.1[k][i] = true ∧ e = (coordVertex i, vecVertex k)) ∨
-      (∃ j, ∃ hj : j < p.2.length, ∃ i, ∃ hi : i < p.2[j].length,
-        p.2[j][i] = true ∧ e = (coordVertex i, vecVertex (p.1.length + j))) := by
+      (∃ k < p.left.length, e = (0, vecVertex k)) ∨
+      (∃ j < p.right.length, e = (1, vecVertex (p.left.length + j))) ∨
+      (∃ k, ∃ hk : k < p.left.length, ∃ i, ∃ hi : i < p.left[k].length,
+        p.left[k][i] = true ∧ e = (coordVertex i, vecVertex k)) ∨
+      (∃ j, ∃ hj : j < p.right.length, ∃ i, ∃ hi : i < p.right[j].length,
+        p.right[j][i] = true ∧ e = (coordVertex i, vecVertex (p.left.length + j))) := by
   simp only [toDiameter, List.mem_append, mem_vecsOut, Nat.zero_add] at he
   rcases he with ((⟨k, hk, ⟨i, hi, h⟩ | h⟩ | ⟨j, hj, ⟨i, hi, h⟩ | h⟩) | h)
   · rcases mem_bitEdges h with h | ⟨hb, h⟩
@@ -281,9 +281,9 @@ theorem fst_mem_edges_toDiameter {a b : ℕ} (h : (a, b) ∈ (toDiameter p).edge
     first | exact Or.inl rfl | exact Or.inr (Or.inl rfl) | exact Or.inr (Or.inr ⟨_, rfl⟩)
 
 /-- The neighbours of a vector of the first list: the hub `0` and its coordinates. -/
-theorem eq_of_mem_edges_toDiameter_vec₁ {w k : ℕ} (hk : k < p.1.length)
+theorem eq_of_mem_edges_toDiameter_vec₁ {w k : ℕ} (hk : k < p.left.length)
     (h : (w, vecVertex k) ∈ (toDiameter p).edges ∨ (vecVertex k, w) ∈ (toDiameter p).edges) :
-    w = 0 ∨ ∃ i, ∃ hi : i < p.1[k].length, p.1[k][i] = true ∧ w = coordVertex i := by
+    w = 0 ∨ ∃ i, ∃ hi : i < p.left[k].length, p.left[k][i] = true ∧ w = coordVertex i := by
   rcases h with h | h
   · rcases mem_edges_toDiameter h with h | ⟨i, h | h⟩ | ⟨k', hk', h⟩ | ⟨j, hj, h⟩ |
       ⟨k', hk', i, hi, hb, h⟩ | ⟨j, hj, i, hi, hb, h⟩
@@ -305,10 +305,10 @@ theorem eq_of_mem_edges_toDiameter_vec₁ {w k : ℕ} (hk : k < p.1.length)
       simp only [vecVertex, coordVertex] at h <;> omega
 
 /-- The neighbours of a vector of the second list: the hub `1` and its coordinates. -/
-theorem eq_of_mem_edges_toDiameter_vec₂ {w j : ℕ} (hj : j < p.2.length)
-    (h : (w, vecVertex (p.1.length + j)) ∈ (toDiameter p).edges ∨
-      (vecVertex (p.1.length + j), w) ∈ (toDiameter p).edges) :
-    w = 1 ∨ ∃ i, ∃ hi : i < p.2[j].length, p.2[j][i] = true ∧ w = coordVertex i := by
+theorem eq_of_mem_edges_toDiameter_vec₂ {w j : ℕ} (hj : j < p.right.length)
+    (h : (w, vecVertex (p.left.length + j)) ∈ (toDiameter p).edges ∨
+      (vecVertex (p.left.length + j), w) ∈ (toDiameter p).edges) :
+    w = 1 ∨ ∃ i, ∃ hi : i < p.right[j].length, p.right[j][i] = true ∧ w = coordVertex i := by
   rcases h with h | h
   · rcases mem_edges_toDiameter h with h | ⟨i, h | h⟩ | ⟨k', hk', h⟩ | ⟨j', hj', h⟩ |
       ⟨k', hk', i, hi, hb, h⟩ | ⟨j', hj', i, hi, hb, h⟩
@@ -338,45 +338,45 @@ theorem const_mem_edges_toDiameter {e : ℕ × ℕ} (he : e ∈ constEdges) : e 
   List.mem_append_right _ he
 
 /-- The hub `0` is adjacent to the vectors of the first list. -/
-theorem vec_mem_edges_toDiameter₁ {k : ℕ} (hk : k < p.1.length) :
+theorem vec_mem_edges_toDiameter₁ {k : ℕ} (hk : k < p.left.length) :
     (0, vecVertex k) ∈ (toDiameter p).edges := by
   simp only [toDiameter, List.mem_append, mem_vecsOut]
   exact Or.inl (Or.inl ⟨k, hk, Or.inr (by simp [endEdges, sideVertex])⟩)
 
 /-- The hub `1` is adjacent to the vectors of the second list. -/
-theorem vec_mem_edges_toDiameter₂ {j : ℕ} (hj : j < p.2.length) :
-    (1, vecVertex (p.1.length + j)) ∈ (toDiameter p).edges := by
+theorem vec_mem_edges_toDiameter₂ {j : ℕ} (hj : j < p.right.length) :
+    (1, vecVertex (p.left.length + j)) ∈ (toDiameter p).edges := by
   simp only [toDiameter, List.mem_append, mem_vecsOut]
   exact Or.inl (Or.inr ⟨j, hj, Or.inr (by simp [endEdges, sideVertex])⟩)
 
 /-- A vector of the first list is adjacent to the coordinates where it holds `true`. -/
-theorem coord_mem_edges_toDiameter₁ {k i : ℕ} (hk : k < p.1.length) (hi : i < p.1[k].length)
-    (hb : p.1[k][i] = true) : (coordVertex i, vecVertex k) ∈ (toDiameter p).edges := by
+theorem coord_mem_edges_toDiameter₁ {k i : ℕ} (hk : k < p.left.length) (hi : i < p.left[k].length)
+    (hb : p.left[k][i] = true) : (coordVertex i, vecVertex k) ∈ (toDiameter p).edges := by
   simp only [toDiameter, List.mem_append, mem_vecsOut]
   exact Or.inl (Or.inl ⟨k, hk, Or.inl ⟨i, hi, by simp [bitEdges, hb]⟩⟩)
 
 /-- A vector of the second list is adjacent to the coordinates where it holds `true`. -/
-theorem coord_mem_edges_toDiameter₂ {j i : ℕ} (hj : j < p.2.length) (hi : i < p.2[j].length)
-    (hb : p.2[j][i] = true) :
-    (coordVertex i, vecVertex (p.1.length + j)) ∈ (toDiameter p).edges := by
+theorem coord_mem_edges_toDiameter₂ {j i : ℕ} (hj : j < p.right.length) (hi : i < p.right[j].length)
+    (hb : p.right[j][i] = true) :
+    (coordVertex i, vecVertex (p.left.length + j)) ∈ (toDiameter p).edges := by
   simp only [toDiameter, List.mem_append, mem_vecsOut]
   exact Or.inl (Or.inr ⟨j, hj, Or.inl ⟨i, hi, by simp [bitEdges, hb]⟩⟩)
 
 /-- The coordinates of the vectors of the first list are vertices of the gadget. -/
-theorem coord_mem_toDiameter₁ {k i : ℕ} (hk : k < p.1.length) (hi : i < p.1[k].length) :
+theorem coord_mem_toDiameter₁ {k i : ℕ} (hk : k < p.left.length) (hi : i < p.left[k].length) :
     coordVertex i ∈ (toDiameter p).vertices := by
   simp only [toDiameter, List.mem_append, mem_vecsOut]
   exact Or.inl (Or.inl ⟨k, hk, Or.inl ⟨i, hi, by simp [bitVertices]⟩⟩)
 
 /-- The vectors of the first list are vertices of the gadget. -/
-theorem vec_mem_toDiameter₁ {k : ℕ} (hk : k < p.1.length) :
+theorem vec_mem_toDiameter₁ {k : ℕ} (hk : k < p.left.length) :
     vecVertex k ∈ (toDiameter p).vertices := by
   simp only [toDiameter, List.mem_append, mem_vecsOut]
   exact Or.inl (Or.inl ⟨k, hk, Or.inr (by simp [endVertices])⟩)
 
 /-- The vectors of the second list are vertices of the gadget. -/
-theorem vec_mem_toDiameter₂ {j : ℕ} (hj : j < p.2.length) :
-    vecVertex (p.1.length + j) ∈ (toDiameter p).vertices := by
+theorem vec_mem_toDiameter₂ {j : ℕ} (hj : j < p.right.length) :
+    vecVertex (p.left.length + j) ∈ (toDiameter p).vertices := by
   simp only [toDiameter, List.mem_append, mem_vecsOut]
   exact Or.inl (Or.inr ⟨j, hj, Or.inr (by simp [endVertices])⟩)
 
@@ -417,11 +417,11 @@ private theorem edist_le_three_of {u v w x : {v // v ∈ (toDiameter p).vertices
       _ = 3 := by norm_num)
 
 /-- The hub `0` of the first list, a vertex of the gadget. -/
-def toDiameterHub₀ (p : List (List Bool) × List (List Bool)) : {v // v ∈ (toDiameter p).vertices} :=
+def toDiameterHub₀ (p : OVInstance) : {v // v ∈ (toDiameter p).vertices} :=
   ⟨0, const_mem_toDiameter (by simp [constVertices])⟩
 
 /-- The hub `1` of the second list, a vertex of the gadget. -/
-def toDiameterHub₁ (p : List (List Bool) × List (List Bool)) : {v // v ∈ (toDiameter p).vertices} :=
+def toDiameterHub₁ (p : OVInstance) : {v // v ∈ (toDiameter p).vertices} :=
   ⟨1, const_mem_toDiameter (by simp [constVertices])⟩
 
 /-- **The vertices of the gadget**: every vertex is a neighbour of both hubs `0` and `1`, or a
@@ -429,9 +429,9 @@ vector of the first list, adjacent to `0`, or a vector of the second list, adjac
 theorem classify_toDiameter (u : {v // v ∈ (toDiameter p).vertices}) :
     ((toDiameter p).induced.edist (toDiameterHub₀ p) u ≤ 1 ∧
         (toDiameter p).induced.edist (toDiameterHub₁ p) u ≤ 1) ∨
-      (∃ k < p.1.length, u.val = vecVertex k ∧
+      (∃ k < p.left.length, u.val = vecVertex k ∧
         (toDiameter p).induced.edist (toDiameterHub₀ p) u ≤ 1) ∨
-      (∃ j < p.2.length, u.val = vecVertex (p.1.length + j) ∧
+      (∃ j < p.right.length, u.val = vecVertex (p.left.length + j) ∧
         (toDiameter p).induced.edist (toDiameterHub₁ p) u ≤ 1) := by
   have hc {a b : ℕ} (h : (a, b) ∈ constEdges) : (a, b) ∈ (toDiameter p).edges :=
     const_mem_edges_toDiameter h
@@ -487,12 +487,12 @@ theorem edist_toDiameter_le_three (u v : {v // v ∈ (toDiameter p).vertices}) :
 holding `true` in both, and all other pairs of vertices share a hub. -/
 theorem edist_toDiameter_le_two (hp : p ∉ OV) (u v : {v // v ∈ (toDiameter p).vertices}) :
     (toDiameter p).induced.edist u v ≤ 2 := by
-  have cross {u v : {v // v ∈ (toDiameter p).vertices}} {k j : ℕ} (hk : k < p.1.length)
-      (hj : j < p.2.length) (hu : u.val = vecVertex k) (hv : v.val = vecVertex (p.1.length + j)) :
+  have cross {u v : {v // v ∈ (toDiameter p).vertices}} {k j : ℕ} (hk : k < p.left.length)
+      (hj : j < p.right.length) (hu : u.val = vecVertex k)
+      (hv : v.val = vecVertex (p.left.length + j)) :
       (toDiameter p).induced.edist u v ≤ 2 := by
-    have hno : ¬OV.Orthogonal p.1[k] p.2[j] := fun h =>
+    obtain ⟨i, hia, hib, ha, hb⟩ := exists_getElem_of_not_orthogonal fun h =>
       hp ⟨_, List.getElem_mem hk, _, List.getElem_mem hj, h⟩
-    obtain ⟨i, hia, hib, ha, hb⟩ := exists_getElem_of_not_orthogonal hno
     exact edist_le_two_of (w := ⟨coordVertex i, coord_mem_toDiameter₁ hk hia⟩)
       (edist_le_one_of (Or.inr (Or.inr (hu ▸ coord_mem_edges_toDiameter₁ hk hia ha))))
       (edist_le_one_of (Or.inr (Or.inl (hv ▸ coord_mem_edges_toDiameter₂ hj hib hb))))
@@ -509,17 +509,17 @@ theorem edist_toDiameter_le_two (hp : p ∉ OV) (u v : {v // v ∈ (toDiameter p
   · exact edist_le_two_of (SimpleGraph.edist_comm.trans_le hu₁) hv₁
 
 /-- **An orthogonal pair is at distance more than two.** -/
-theorem two_lt_edist_toDiameter {k j : ℕ} (hk : k < p.1.length) (hj : j < p.2.length)
-    (h : OV.Orthogonal p.1[k] p.2[j]) :
+theorem two_lt_edist_toDiameter {k j : ℕ} (hk : k < p.left.length) (hj : j < p.right.length)
+    (h : OV.Orthogonal p.left[k] p.right[j]) :
     2 < (toDiameter p).induced.edist ⟨vecVertex k, vec_mem_toDiameter₁ hk⟩
-      ⟨vecVertex (p.1.length + j), vec_mem_toDiameter₂ hj⟩ := by
+      ⟨vecVertex (p.left.length + j), vec_mem_toDiameter₂ hj⟩ := by
   rw [SimpleGraph.two_lt_edist_iff]
   refine ⟨fun he => ?_, fun he => ?_, ?_⟩
   · simp only [Subtype.ext_iff, vecVertex] at he
     omega
   · obtain ⟨-, he⟩ := Graph.toSimpleGraph_adj.mp he
-    change (vecVertex k, vecVertex (p.1.length + j)) ∈ _ ∨
-      (vecVertex (p.1.length + j), vecVertex k) ∈ _ at he
+    change (vecVertex k, vecVertex (p.left.length + j)) ∈ _ ∨
+      (vecVertex (p.left.length + j), vecVertex k) ∈ _ at he
     rcases eq_of_mem_edges_toDiameter_vec₁ hk he.symm with he | ⟨i, -, -, he⟩ <;>
       simp only [vecVertex, coordVertex] at he <;> omega
   · refine Set.eq_empty_of_forall_notMem fun w hw => ?_
@@ -555,7 +555,7 @@ theorem one_lt_edist_toDiameter_two_three :
 
 /-- **Correctness of the reduction from orthogonal vectors to diameter**: the gadget has diameter
 three on instances with an orthogonal pair, and diameter two otherwise. -/
-theorem ediam_toDiameter (p : List (List Bool) × List (List Bool)) :
+theorem ediam_toDiameter (p : OVInstance) :
     (toDiameter p).induced.ediam = if p ∈ OV then 3 else 2 := by
   split_ifs with hp
   · obtain ⟨a, ha, b, hb, h⟩ := hp
@@ -571,7 +571,7 @@ end Gadget
 
 /-! ### One pass over an encoded instance -/
 
-/-- The state of the parser of an encoded instance `encOV (A, B)`. -/
+/-- The state of the parser of an encoded instance `encOV ⟨A, B⟩`. -/
 @[ext]
 structure ParseState where
   /-- Whether the parser is reading the second list `B`. -/
@@ -744,17 +744,17 @@ theorem parseRun_frames_fst (k : ℕ) (vs : List (List Bool)) (rest : List Bool)
 
 /-- **The parser on an encoded instance**: it emits the outputs of the first list, then those of
 the second, numbering the vectors of both lists consecutively. -/
-theorem parseRun_encOV (p : List (List Bool) × List (List Bool)) :
+theorem parseRun_encOV (p : OVInstance) :
     parseRun f g ⟨false, false, false, 0, 0⟩ (encOV p) =
-      vecsOut f (g false) 0 p.1 ++ vecsOut f (g true) p.1.length p.2 := by
+      vecsOut f (g false) 0 p.left ++ vecsOut f (g true) p.left.length p.right := by
   have hl (l : List (List Bool)) : encList encBits l = l.flatMap delimit := rfl
-  have e : encOV p = (p.1.flatMap delimit).flatMap (fun b => [true, b]) ++
-      (false :: p.2.flatMap delimit ++ []) := by
-    simp only [encOV, encProd_apply, delimit_eq, hl, List.append_nil, List.append_assoc,
-      List.singleton_append]
-  have h₁ : parseStep (⟨false, false, false, 0, 0 + p.1.length⟩, false) =
-      ⟨true, false, false, 0, p.1.length⟩ := by simp [parseStep]
-  have h₂ : parseEmit f g (⟨false, false, false, 0, 0 + p.1.length⟩, false) = [] := by
+  have e : encOV p = (p.left.flatMap delimit).flatMap (fun b => [true, b]) ++
+      (false :: p.right.flatMap delimit ++ []) := by
+    simp only [encOV_apply, encOVFields, encProd_apply, delimit_eq, hl, List.append_nil,
+      List.append_assoc, List.singleton_append]
+  have h₁ : parseStep (⟨false, false, false, 0, 0 + p.left.length⟩, false) =
+      ⟨true, false, false, 0, p.left.length⟩ := by simp [parseStep]
+  have h₂ : parseEmit f g (⟨false, false, false, 0, 0 + p.left.length⟩, false) = [] := by
     simp [parseEmit]
   rw [e, parseRun_frames_fst, List.cons_append, parseRun, h₁, h₂, List.nil_append,
     parseRun_frames_snd]
@@ -959,8 +959,8 @@ theorem exists_computableInO_toDiameter : ∃ D, ComputableInO toDiameter encOV 
     omega
 
 /-- The encoded length of an instance of `N` vectors of dimension `d` is `O(N d)`. -/
-theorem length_encOV_le (p : List (List Bool) × List (List Bool)) :
-    (encOV p).length + 1 ≤ 4 * (p.1.length + p.2.length) * (OV.dim p + 1) + 2 := by
+theorem length_encOV_le (p : OVInstance) :
+    (encOV p).length + 1 ≤ 4 * (p.left.length + p.right.length) * (OV.dim p + 1) + 2 := by
   have hl (l : List (List Bool)) (hd : ∀ v ∈ l, v.length ≤ OV.dim p) :
       (encList encBits l).length ≤ l.length * (2 * OV.dim p + 1) := by
     rw [length_encList]
@@ -970,9 +970,9 @@ theorem length_encOV_le (p : List (List Bool) × List (List Bool)) :
             have := hd a ha
             enc_len
       _ = l.length * (2 * OV.dim p + 1) := by simp
-  have h₁ := hl p.1 fun v hv => le_listMax (f := List.length) (List.mem_append_left _ hv)
-  have h₂ := hl p.2 fun v hv => le_listMax (f := List.length) (List.mem_append_right _ hv)
-  rw [encOV, length_encProd]
+  have h₁ := hl p.left fun v hv => le_listMax (f := List.length) (List.mem_append_left _ hv)
+  have h₂ := hl p.right fun v hv => le_listMax (f := List.length) (List.mem_append_right _ hv)
+  rw [encOV_apply, encOVFields, length_encProd]
   nlinarith
 
 end OV
@@ -991,7 +991,7 @@ theorem DecidableInTimeO.decidableInTimeO_OV_of_diameter {ε : ℝ} (hε : 0 < �
     (hS₃ : ∀ G : Graph, G.induced.ediam = 3 → G ∉ S)
     (hS : DecidableInTimeO S encGraph fun G => ((encGraph G).length : ℝ) ^ (2 - ε)) :
     DecidableInTimeO OV encOV fun p =>
-      ((p.1.length + p.2.length : ℕ) : ℝ) ^ (2 - min ε 1 / 2) * (OV.dim p + 1) ^ 2 := by
+      ((p.left.length + p.right.length : ℕ) : ℝ) ^ (2 - min ε 1 / 2) * (OV.dim p + 1) ^ 2 := by
   obtain ⟨g, t, c, hg, hgS, ht⟩ := hS.exists_computableInO
   obtain ⟨D, hred⟩ := exists_computableInO_toDiameter
   obtain ⟨cR, hcR⟩ := hred.length_le
@@ -1008,7 +1008,7 @@ theorem DecidableInTimeO.decidableInTimeO_OV_of_diameter {ε : ℝ} (hε : 0 < �
   have hC₁1 : 1 ≤ C₁ := by
     have : (0 : ℝ) ≤ cR * (K + 1) := by positivity
     linarith
-  have hbound (p : List (List Bool) × List (List Bool)) :
+  have hbound (p : OVInstance) :
       ((((encOV p).length + 1) * (Nat.size (encOV p).length + 1) ^ D + t (toDiameter p) : ℕ) : ℝ) ≤
         (K + c * C₁ ^ 2) * (((encOV p).length : ℝ) + 1) ^ r + c := by
     set X : ℝ := ((encOV p).length : ℝ) + 1 with hX
@@ -1056,30 +1056,29 @@ theorem DecidableInTimeO.decidableInTimeO_OV_of_diameter {ε : ℝ} (hε : 0 < �
   -- in terms of the number `N` of vectors and the dimension `d`
   set C₂ : ℝ := K + c * C₁ ^ 2 with hC₂
   have hC₂0 : 0 ≤ C₂ := by positivity
-  have hfinal (p : List (List Bool) × List (List Bool)) :
+  have hfinal (p : OVInstance) :
       ((((encOV p).length + 1) * (Nat.size (encOV p).length + 1) ^ D + t (toDiameter p) : ℕ) : ℝ) ≤
-        (40 * C₂ + c) * ((((p.1.length + p.2.length : ℕ) : ℝ) ^ (2 - ε₀ / 2) *
+        (40 * C₂ + c) * ((((p.left.length + p.right.length : ℕ) : ℝ) ^ (2 - ε₀ / 2) *
           ((OV.dim p : ℝ) + 1) ^ 2)) + (40 * C₂ + c) := by
     set X : ℝ := ((encOV p).length : ℝ) + 1 with hX
     have hX1 : 1 ≤ X := by cast_linarith
     have hlen := length_encOV_le p
-    have hlen' : X ≤ 4 * ((p.1.length + p.2.length : ℕ) : ℝ) * ((OV.dim p : ℝ) + 1) + 2 := by
-      cast_linarith [hlen]
-    set Y : ℝ := ((p.1.length + p.2.length : ℕ) : ℝ) ^ (2 - ε₀ / 2) * ((OV.dim p : ℝ) + 1) ^ 2
+    set N : ℕ := p.left.length + p.right.length
+    have hlen' : X ≤ 4 * (N : ℝ) * ((OV.dim p : ℝ) + 1) + 2 := by cast_linarith [hlen]
+    set Y : ℝ := (N : ℝ) ^ (2 - ε₀ / 2) * ((OV.dim p : ℝ) + 1) ^ 2
     have hY0 : 0 ≤ Y := by positivity
     have hXr : X ^ r ≤ 36 * Y + 4 := by
-      rcases Nat.eq_zero_or_pos (p.1.length + p.2.length) with hN | hN
+      rcases Nat.eq_zero_or_pos N with hN | hN
       · rw [hN, Nat.cast_zero, mul_zero, zero_mul, zero_add] at hlen'
         calc X ^ r ≤ (2 : ℝ) ^ (2 : ℝ) :=
               Real.rpow_le_rpow (by linarith) hlen' (by linarith) |>.trans
                 (Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith))
           _ = 4 := by norm_num
           _ ≤ 36 * Y + 4 := by linarith
-      · have hX6 : X ≤ 6 * (((p.1.length + p.2.length : ℕ) : ℝ) * ((OV.dim p : ℝ) + 1)) := by
-          cast_nlinarith [hN, hlen']
-        calc X ^ r ≤ (6 * (((p.1.length + p.2.length : ℕ) : ℝ) * ((OV.dim p : ℝ) + 1))) ^ r :=
+      · have hX6 : X ≤ 6 * ((N : ℝ) * ((OV.dim p : ℝ) + 1)) := by cast_nlinarith [hN, hlen']
+        calc X ^ r ≤ (6 * ((N : ℝ) * ((OV.dim p : ℝ) + 1))) ^ r :=
               Real.rpow_le_rpow (by linarith) hX6 (by linarith)
-          _ = 6 ^ r * (((p.1.length + p.2.length : ℕ) : ℝ) ^ r * ((OV.dim p : ℝ) + 1) ^ r) := by
+          _ = 6 ^ r * ((N : ℝ) ^ r * ((OV.dim p : ℝ) + 1) ^ r) := by
               rw [Real.mul_rpow (by norm_num) (by positivity),
                 Real.mul_rpow (by positivity) (by positivity)]
           _ ≤ 36 * Y := by
@@ -1089,10 +1088,9 @@ theorem DecidableInTimeO.decidableInTimeO_OV_of_diameter {ε : ℝ} (hε : 0 < �
               have hd : ((OV.dim p : ℝ) + 1) ^ r ≤ ((OV.dim p : ℝ) + 1) ^ 2 := by
                 rw [← Real.rpow_two]
                 exact Real.rpow_le_rpow_of_exponent_le (by cast_linarith) (by linarith)
-              have hNr : (0 : ℝ) ≤ ((p.1.length + p.2.length : ℕ) : ℝ) ^ r := by positivity
-              calc 6 ^ r * (((p.1.length + p.2.length : ℕ) : ℝ) ^ r * ((OV.dim p : ℝ) + 1) ^ r)
-                  ≤ 36 * (((p.1.length + p.2.length : ℕ) : ℝ) ^ r * ((OV.dim p : ℝ) + 1) ^ 2) :=
-                    by gcongr
+              have hNr : (0 : ℝ) ≤ (N : ℝ) ^ r := by positivity
+              calc 6 ^ r * ((N : ℝ) ^ r * ((OV.dim p : ℝ) + 1) ^ r)
+                  ≤ 36 * ((N : ℝ) ^ r * ((OV.dim p : ℝ) + 1) ^ 2) := by gcongr
                 _ = 36 * Y := rfl
           _ ≤ 36 * Y + 4 := by linarith
     have := hbound p
@@ -1105,7 +1103,7 @@ theorem DecidableInTimeO.decidableInTimeO_OV_of_diameter {ε : ℝ} (hε : 0 < �
     · simp [hp, (hgS (toDiameter p)).not.mp (hS₃ _ h)]
     · simp [hp, (hgS (toDiameter p)).mp (hS₂ _ h.le)]
   · have hC : (40 * C₂ + c) ≤ (⌈40 * C₂ + c⌉₊ : ℝ) := Nat.le_ceil _
-    have hY0 : (0 : ℝ) ≤ ((p.1.length + p.2.length : ℕ) : ℝ) ^ (2 - ε₀ / 2) *
+    have hY0 : (0 : ℝ) ≤ ((p.left.length + p.right.length : ℕ) : ℝ) ^ (2 - ε₀ / 2) *
         ((OV.dim p : ℝ) + 1) ^ 2 := by positivity
     nlinarith
 

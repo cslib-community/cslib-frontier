@@ -329,11 +329,16 @@ private theorem toOuterMeasure_cbdIntLaw_innerPoly_ge_le {k n η C : ℕ}
       ext bits
       simp only [Set.mem_preimage, Set.mem_ofPred_eq, hmean]
       rw [sum_score_sub_mean_eq_innerPoly]
+    simp only [mul_eq_zero, not_or] at hzero
+    obtain ⟨⟨⟨hk, hn⟩, hη⟩, hC⟩ := hzero
+    have : Nonempty ((Fin k × Fin n) × (Bool × Fin η)) :=
+      ⟨((⟨0, Nat.pos_of_ne_zero hk⟩, ⟨0, Nat.pos_of_ne_zero hn⟩),
+        (false, ⟨0, Nat.pos_of_ne_zero hη⟩))⟩
     -- Apply Hoeffding's inequality over the `2 * k * n * η` independent fair bits.
     rw [hevent, bitTableLaw, ENNReal.le_ofReal_iff_toReal_le (toOuterMeasure_ne_top _ _)
       (by positivity)]
     refine (pi_sum_abs_sub_mean_ge (fun _ => ProbComp.eval (ProbComp.uniform Bool))
-      (cbdRotScore a i) (Nat.cast_nonneg C) (fun x bit _ => by
+      (cbdRotScore a i) (Nat.cast_pos.mpr (Nat.pos_of_ne_zero hC)) (fun x bit _ => by
         dsimp only [cbdRotScore]
         split_ifs
         · refine ⟨abs_nonneg _, ?_⟩
@@ -345,8 +350,6 @@ private theorem toOuterMeasure_cbdIntLaw_innerPoly_ge_le {k n η C : ℕ}
     have hcard : (Fintype.card ((Fin k × Fin n) × (Bool × Fin η)) : ℝ) =
         (k : ℝ) * n * (2 * η) := by
       simp [Fintype.card_prod, Fintype.card_bool, Fintype.card_fin]
-    simp only [mul_eq_zero, not_or] at hzero
-    obtain ⟨⟨⟨hk, hn⟩, hη⟩, hC⟩ := hzero
     rw [hcard]
     congr 2
     field_simp [Nat.cast_ne_zero.mpr hk, Nat.cast_ne_zero.mpr hn,
