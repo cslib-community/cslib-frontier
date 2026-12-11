@@ -29,6 +29,7 @@ register_result "aggarwal-imperfect-randomness-two-out-of-two-statistical" where
     one-bit attainment on PaddedKey, before transport to the literal-bit alphabet. The constant \
     field-operation bound remains open in \
     https://github.com/cslib-community/cslib-frontier/issues/2524."
+  review := .agentReviewed
   reviewNote := "The Codex agent source review checked the statistical existence claim and the \
     padded-key attainment at \
     https://github.com/cslib-community/cslib-frontier/pull/14847#issuecomment-7627229095. \
@@ -48,6 +49,7 @@ register_result "aggarwal-imperfect-randomness-two-out-of-n" where
     min-entropy and sharp extraction bounds of Theorem 4.1. The accompanying correctness and \
     joint privacy theorems concern the concrete field-share maps of equation (5) and the uniform \
     sources of equation (6)."
+  review := .agentReviewed
   reviewNote := "The Codex agent source review checked the existential guarantees and the \
     corresponding concrete correctness and privacy statements at \
     https://github.com/cslib-community/cslib-frontier/pull/14847#issuecomment-7627229095."
@@ -65,6 +67,7 @@ register_result "aggarwal-imperfect-randomness-all-out-of-r" where
     min-entropy and sharp extraction bounds of Theorem 5.1. The accompanying reconstruction and \
     proper-coalition privacy theorems concern the concrete field-share maps of equation (7) and \
     the uniform sources of equation (8)."
+  review := .agentReviewed
   reviewNote := "The Codex agent source review checked the existential guarantees and the \
     corresponding concrete correctness and privacy statements at \
     https://github.com/cslib-community/cslib-frontier/pull/14847#issuecomment-7627229095."
@@ -80,5 +83,6 @@ register_result "aggarwal-imperfect-randomness-threshold-entropy" where
   scope := "The min-entropy clause for the two threshold families on their actual unpadded keys. \
     The correctness, privacy and extraction clauses are given by the separate Theorem 4.1 and \
     Theorem 5.1 endpoints."
+  review := .agentReviewed
   reviewNote := "The Codex agent source review checked the key-relative entropy clause at \
     https://github.com/cslib-community/cslib-frontier/pull/14847#issuecomment-7627229095."

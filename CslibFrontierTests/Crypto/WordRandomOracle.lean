@@ -67,7 +67,7 @@ private def interaction (fresh : Bool) :
     else ([], [])
 
 private def nativeForger (fresh : Bool) (_ : ℕ) (_ : List Bool) :
-    WordOracleComp Bool (List Bool × List Bool) := OracleComp.liftRight (interaction fresh)
+    FunctionOracleComp Bool (List Bool × List Bool) := OracleComp.liftRight (interaction fresh)
 
 private noncomputable def scheme :
     Scheme (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) Bool where
@@ -103,7 +103,7 @@ private def sameMessageNewSignatureInteraction :
   return ([], [true])
 
 private def sameMessageNewSignatureForger (_ : List Bool) :
-    WordOracleComp Bool (List Bool × List Bool) :=
+    FunctionOracleComp Bool (List Bool × List Bool) :=
   OracleComp.liftRight sameMessageNewSignatureInteraction
 
 private noncomputable def sameMessageNewSignatureExplicitForger :
@@ -119,7 +119,7 @@ private def exactReplayInteraction :
   return ([], sig)
 
 private def exactReplayForger (_ : List Bool) :
-    WordOracleComp Bool (List Bool × List Bool) :=
+    FunctionOracleComp Bool (List Bool × List Bool) :=
   OracleComp.liftRight exactReplayInteraction
 
 private noncomputable def exactReplayExplicitForger :

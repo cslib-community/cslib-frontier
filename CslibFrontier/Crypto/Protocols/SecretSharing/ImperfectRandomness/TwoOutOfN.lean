@@ -224,7 +224,6 @@ theorem unauthorized_privacy {n : ℕ} (hn : 2 ≤ n) {V : Type*} [Field V] [Fin
     (J : Finset (Fin n)) (hJ : J.card < 2) (T : Finset V) (m m' : V) :
     (source hn T).map (view α J m) = (source hn T).map (view α J m') := by
   classical
-  let : Nonempty (Fin n) := ⟨⟨0, by omega⟩⟩
   apply AccessStructure.viewDistOf_eq_of_card_le_one
     (source hn T) (fun k s j => share α j s k) J (by omega)
   exact fun j => singleton_privacy hn α hα j T m m'

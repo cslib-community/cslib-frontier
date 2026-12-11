@@ -30,7 +30,8 @@ example :
 -- A rejected request returns an empty reply, and repeated accepted requests keep their order.
 example :
     wordQueryRunDist (fun word => word ++ [false])
-      (ProbOracleComp.simulate (guardWordOracleQuery (fun word => word.length == 1) (List.take 1))
+      (ProbOracleComp.simulate
+          (guardFunctionOracleQuery (fun word => word.length == 1) (List.take 1))
         (do
           let replies ← [[false], [], [true], [false]].mapM fun word =>
             id <$> ProbOracleComp.query ((), word)
@@ -42,9 +43,9 @@ example :
 -- A zero-cap guard is still certified when the underlying program queries the oracle.
 example :
     IsOraclePPT (Operation := Unit) encBits (fun _ aux => ProbOracleComp.simulate
-      (guardWordOracleQuery (fun word => word.length == 1) (List.take 0))
+      (guardFunctionOracleQuery (fun word => word.length == 1) (List.take 0))
       (List.take 1 <$> ProbOracleComp.query ((), aux))) :=
-  isOraclePPT_simulate_guardWordOracleQuery
+  isOraclePPT_simulate_guardFunctionOracleQuery
     ((IsOraclePPTOn.query_take () (ComputableInPolyTime.snd encUnary encBits)
       (ComputableInPolyTime.const 1)).isOraclePPT) (by fun_prop) (ComputableInPolyTime.const 0)
 
@@ -58,7 +59,7 @@ example :
       return rejected.isEmpty && first.length == 2 && first == again
     ProbComp.eval (prfIdealGameOn (fun _ _ => true) (fun _ => 2)
       (fun n aux => ProbOracleComp.simulate
-        (guardWordOracleQuery (guard n) (List.take 2)) (A n aux)) 1) =
+        (guardFunctionOracleQuery (guard n) (List.take 2)) (A n aux)) 1) =
       PMF.pure true := by
   intro guard A
   rw [eval_prfIdealGameOn_simulate_guard (fun _ _ => rfl), prfIdealGameOn, ProbComp.eval_map]
@@ -83,7 +84,7 @@ example :
       return (accepted == [true]) && rejected.isEmpty
     ProbComp.eval (prfRealGameOn (fun _ _ => true) family
       (fun n aux => ProbOracleComp.simulate
-        (guardWordOracleQuery (guard n) (List.take 2)) (A n aux)) 1) =
+        (guardFunctionOracleQuery (guard n) (List.take 2)) (A n aux)) 1) =
       PMF.pure true := by
   intro guard family A
   rw [eval_prfRealGameOn_simulate_guard (fun _ _ => rfl) (fun _ _ _ _ => by simp [family]),
@@ -91,7 +92,7 @@ example :
   refine PMF.bind_eq_pure_of_forall_mem_support fun key _ => ?_
   simp [A, guard, family, prfOracleOn, ProbOracleComp.run_bind, ProbOracleComp.run_query]
 
-private noncomputable def repeatQuery (n : ℕ) (_ : List Bool) : WordOracleComp Unit Bool := do
+private noncomputable def repeatQuery (n : ℕ) (_ : List Bool) : FunctionOracleComp Unit Bool := do
   let word ← ProbOracleComp.sample (BitString.sampleList n)
   let first ← ProbOracleComp.query ((), word)
   let bit ← ProbOracleComp.sample (ProbComp.uniform Bool)

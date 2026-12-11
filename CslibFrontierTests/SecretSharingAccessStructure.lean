@@ -9,6 +9,7 @@ import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Basic
 import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Designs
 import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Privacy
 import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Shamir
+import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.SingletonView
 import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.Uniform.Translate
 import Mathlib.Algebra.Field.ZMod
@@ -618,6 +619,14 @@ example : (keys (Finset.univ : Finset V4)).card = 4 := by
 
 /-- The two-element field cannot supply the required third slope. -/
 example : ¬∃ α : ZMod 2, α ≠ 0 ∧ α ≠ 1 := by decide
+
+-- With no parties, even a vacuous singleton hypothesis yields the same empty view.
+example :
+    AccessStructure.viewDistOf (PMF.pure ()) (fun (_ : Unit) (m : Bool) (_ : Fin 0) => m)
+        ∅ false =
+      AccessStructure.viewDistOf (PMF.pure ()) (fun (_ : Unit) (m : Bool) (_ : Fin 0) => m)
+        ∅ true :=
+  AccessStructure.viewDistOf_eq_of_card_le_one _ _ _ (by decide) _ _ fun j => Fin.elim0 j
 
 end CslibFrontierTests.ImperfectRandomness
 
