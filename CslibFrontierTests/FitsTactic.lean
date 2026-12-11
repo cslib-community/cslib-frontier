@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Tactic.Fits
 public import CslibFrontier.Computability.WordRAM.ExactNotation
+public import CslibFrontier.Computability.GenericRAM.Signed
+public import CslibFrontier.DataStructure.Memory.Spec
 
 /-!
 # Tests for `fits`
@@ -103,19 +105,138 @@ example (x : Data 2) (_hx : x.regs r0 = n) (_hfit : Fits w n) :
   fail_if_success (left; ram_eval [_hx])
   exact Or.inr trivial
 
+/-! Non-linear, bitwise, power-of-two, `Fin.isLt`, `Data.Bounded`, and `Signed.Fits` bounds. -/
+
+example (h : Fits w a) : Fits w (a / b) := by fits
+example (h : Fits w a) : Fits w (a % b) := by fits
+example (k : ℕ) (hk : k ≤ w) : Fits w (a % 2 ^ k) := by fits
+example (hb : 0 < b) (h : Fits w b) : Fits w (a % b) := by fits
+example (h : Fits w a) : Fits w (a - b) := by fits
+example (h : Fits w a) : Fits w (a &&& b) := by fits
+example (h : Fits w b) : Fits w (a &&& b) := by fits
+example (k : ℕ) (hk : k ≤ w) : Fits w (a &&& (2 ^ k - 1)) := by fits
+example (h : Fits w a) : Fits w (a >>> b) := by fits
+example (ha : Fits w a) (hb : Fits w b) : Fits w (a ^^^ b) := by fits
+example (ha : Fits w a) (hb : Fits w b) : Fits w (a ||| b) := by fits
+example {q : ℕ} (hq : q ≤ w) (ha : a < 2 ^ q) (hb : b < 2 ^ q) (hc : c < 2 ^ q) :
+    Fits w ((a ^^^ b) ^^^ c) := by fits
+example {q : ℕ} (hq : q ≤ w) (ha : a < 2 ^ q) (hb : b < 2 ^ q) (hc : c < 2 ^ q) :
+    Fits w ((a ||| b) ||| c) := by fits
+example : Fits w w := by fits
+example {m : ℕ} (hm : m ≤ w) : Fits w (m - c) := by fits
+example {w₀ : ℕ} (hw : w₀ ≤ w) : Fits w (2 ^ (w₀ - 1) - 1) := by fits
+example {q : ℕ} (hq : 0 < q) (hw : 2 * q ≤ w) : Fits w (2 ^ q) := by fits
+example {w₀ : ℕ} (hw₀ : 0 < w₀) (hw : 2 * w₀ ≤ w) : Fits w 2 := by fits
+example (hw : 4 ≤ w) : Fits w 15 := by fits
+example {w₀ : ℕ} (hw₀ : 0 < w₀) (hb : a < 2 ^ (w₀ - 1)) : 2 * a + 1 < 2 ^ w₀ := by fits
+example {w₀ : ℕ} (hw₀ : 0 < w₀) (hw : 2 * w₀ ≤ w) (hb : a < 2 ^ (w₀ - 1)) (hc : c < 2 ^ w₀) :
+    Fits w ((2 * a + 1) * c) := by fits
+example {u b : ℕ} (hu : u < 2 ^ b) : u <<< b < 2 ^ (2 * b) := by fits
+example {m : ℕ} (i : Fin (2 ^ m)) (hm : m ≤ w) : Fits w i.val := by fits
+example {m : ℕ} (i j : Fin (2 ^ m)) (hm : m ≤ w) : Fits w (i.val ^^^ j.val) := by fits
+example (x : Data 2) (hx : x.Bounded w) : Fits w (x.regs r0) := by fits
+example (x : Data 2) (hx : x.Bounded w) (addr : ℕ) : Fits w (x.mem addr) := by fits
+example (x : Data 2) (hx : x.Bounded w) : Fits w (x.regs r0 &&& x.regs r1) := by fits
+example (x : Data 2) (hx : x.Bounded w) (k : ℕ) : Fits w (x.regs r0 >>> k) := by fits
+
+/-! Nested bitwise read-modify-write, `1 <<< k`, shifted-addition, and `Memory.WellFormed`. -/
+
+example {k s word val : ℕ} (h : s + k ≤ w) :
+    Fits w ((((word >>> s) &&& (2 ^ k - 1)) ^^^ (val &&& (2 ^ k - 1))) <<< s) := by fits
+example {k s word val : ℕ} (hw : Fits w word) (h : s + k ≤ w) :
+    Fits w (word ^^^ ((((word >>> s) &&& (2 ^ k - 1)) ^^^ (val &&& (2 ^ k - 1))) <<< s)) := by fits
+example {s addr val : ℕ} {st : Cslib.DataStructure.Memory.State}
+    (hmem : Cslib.DataStructure.Memory.WellFormed w st) (hs : s < w) (hval : val < 2 ^ 1) :
+    Fits w (st.mem addr ^^^ (((st.mem addr >>> s &&& 1) ^^^ val) <<< s)) := by fits
+example {k : ℕ} (hk : k < w) : Fits w (1 <<< k) := by fits
+example {k d : ℕ} (hk : k ≤ w) : Fits w (((1 <<< k) - 1) / d) := by fits
+example {i s q h u : ℕ} (hq : q < 2 ^ i) (hle : i + s ≤ w) :
+    Fits w ((q <<< s) + ((h &&& (2 ^ s - 1)) ^^^ (u &&& (2 ^ s - 1)))) := by fits
+
+/-! `GenericRAM.Signed.Fits` compatibility, including cross-domain unsigned bounds. -/
+
+example {z : ℤ} (h : Cslib.GenericRAM.Signed.Fits w z) :
+    Cslib.GenericRAM.Signed.Fits (w + 1) z := by fits
+example {z₁ z₂ : ℤ} (h₁ : Cslib.GenericRAM.Signed.Fits w z₁)
+    (h₂ : Cslib.GenericRAM.Signed.Fits w z₂) :
+    Cslib.GenericRAM.Signed.Fits (w + 1) (z₁ + z₂) := by fits
+example {z : ℤ} (h : Cslib.GenericRAM.Signed.Fits w z) :
+    Fits (w + 2) z.natAbs := by fits
+example {z₁ z₂ : ℤ} (h₁ : Cslib.GenericRAM.Signed.Fits w z₁)
+    (h₂ : Cslib.GenericRAM.Signed.Fits w z₂) :
+    Fits (w + 2) (2 * (z₁.natAbs + z₂.natAbs) + 1) := by fits
+
+/-! `ExactNotation` supports `d ← rand s`, and `ram_eval` handles `Fin.mk.injEq` & `reduceFits`. -/
+
+example : (ram_exact[ r1 ← rand r0 ] : Code .exact 2) = .rand r1 r0 := rfl
+
+example (x : Data 2) (hx : x.regs r0 = n) (hfit : Fits w n) (k : ℕ) (hk : x.regs r1 = k) :
+    ExecWithin w ram[ r0 ← r0 >>> r1 ] x (x.set r0 (n >>> k)) 1 := by
+  ram_eval [hx, hk]
+
+example (x : Data 2) (hx : x.regs r0 = n) (hy : x.regs r1 = a) (hfit : Fits w n) :
+    ExecWithin w ram[ r0 ← r0 &&& r1 ] x (x.set r0 (n &&& a)) 1 := by
+  ram_eval [hx, hy]
+
+example (x : Data 2) (hx : x.regs r0 = n) (hy : x.regs r1 = a) (hfit : Fits w n) :
+    ExecWithin w ram[ r0 ← r0 / r1; r0 ← r0 % r1 ] x
+      ((x.set r0 (n / a)).set r0 (n / a % a)) 2 := by
+  ram_eval [hx, hy]
+
+example {s : ℕ} (x : Data (s + 2)) (hx : x.regs ⟨0, by omega⟩ = n) (hfit : Fits w (n + 1)) :
+    let z0 : Fin (s + 2) := ⟨0, by omega⟩
+    let z1 : Fin (s + 2) := ⟨1, by omega⟩
+    ExecWithin w ram[ z1 ← #1; z1 ← z0 + z1 ] x ((x.set z1 1).set z1 (n + 1)) 2 := by
+  ram_eval [hx]
+
+/-! Nonlinear `ℕ` product-monotonicity, positive-factor projection, power expansion, and semiring
+associativity/distributivity bounds (Stage 3). -/
+
+example (h : Fits w (a * b)) (hc : c ≤ a) : Fits w (c * b) := by fits
+example {p : ℕ} (hmod : Fits w (p * p + p + 4)) (ha : a < p) (hb : b < p) :
+    Fits w (a * b) ∧ Fits w (a * a) := ⟨by fits, by fits⟩
+example {ku kv : ℕ} (hw : Fits w (16 * (n + 1) ^ 2 + 32)) (hu : ku < n) (hv : kv < n) :
+    Fits w (2 + (ku * n + kv)) ∧ Fits w (ku * (n + 1) + kv) := ⟨by fits, by fits⟩
+example {P s d p r : ℕ} (hP : 0 < P) (hn : 0 < n) (hp : p < P) (hr : r < n)
+    (haddr : Fits (w + 2) (s + d + 64 + 64 * P * n)) :
+    Fits (w + 2) (10 * n) ∧ Fits (w + 2) p ∧ Fits (w + 2) (s + (p * 7 * n + r) + 7 * n) :=
+  ⟨by fits, by fits, by fits⟩
+example (hw : Fits w (6 * n * n + 10 * n + 16)) : Fits w (4 * (n * n) + 10 * n + 16) := by fits
+example {k x : ℕ} (hfit : Fits w (4 * x + 4)) (hk : k * k ≤ x) :
+    Fits w ((k + 1) * (k + 1)) := by fits
+example (hw : Fits w (n * n + 1)) (hn : 2 ≤ n) : Fits w (2 + n) := by fits
+example {m M : ℕ} (hfit : Fits w (8 * (n + m + 2) * (M + 2))) :
+    Fits w (n * M) ∧ Fits w (n + 3) := ⟨by fits, by fits⟩
+
+/-! Stage 4: `Memory.WellFormed.frontier_fits` and `Bool.toNat`. -/
+
+example {s : Cslib.DataStructure.Memory.State} (hwf : Cslib.DataStructure.Memory.WellFormed w s)
+    (ha : a < s.frontier) : Fits w a := by fits
+example (hw : 1 ≤ w) (b₁ b₂ : Bool) : Fits w b₁.toNat ∧ Fits w (b₁.toNat ^^^ b₂.toNat) :=
+  ⟨by fits, by fits⟩
+example (h1 : Fits w 1) (b : Bool) : Fits w b.toNat := by
+  simp only [Cslib.WordRAM.reduceFits]
+
 /-! Failures. -/
 
-/-- error: fits: the goal is not a word-size bound `Fits w v` or `v < 2 ^ w`; use `omega` for other arithmetic.
-  a ≤ b + 1 -/
-#guard_msgs in
+/-- error: fits: the goal is not a word-size bound `Fits w v` or `v < 2 ^ w`; use `omega` -/
+#guard_msgs (substring := true) in
 example (_h : Fits w a) (h : a ≤ b) : a ≤ b + 1 := by
   fits
 
-/-- A bound that does not follow fails, rather than leaving a goal, with or without a hypothesis
-`Fits w v` in context. -/
-example (_h : Fits w n) : True := by
-  fail_if_success have : Fits w (n + 1) := by fits
-  fail_if_success have : Fits w n := by clear _h; fits
-  trivial
+/-- error: fits: `omega` could not prove the bound. Hypotheses that mention `Fits`: 1. -/
+#guard_msgs (substring := true) in
+example (_h : Fits w n) : Fits w (n + 1) := by
+  fits
+
+/-- error: fits: `omega` could not prove the bound. There is no hypothesis `Fits w v` in context. -/
+#guard_msgs (substring := true) in
+example : Fits w (n + 1) := by
+  fits
+
+/-- error: fits: `omega` could not prove the bound. Hypotheses that mention `Fits`: 1. -/
+#guard_msgs (substring := true) in
+example (_h : Fits w (n * n)) : Fits w ((n + 1) * (n + 1)) := by
+  fits
 
 end

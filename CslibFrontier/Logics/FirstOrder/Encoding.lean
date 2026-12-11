@@ -96,10 +96,16 @@ structure Vocabulary (L : Language.{u, v}) where
 /-- An input over finite structures: a cardinality and a list of truth tables. -/
 abbrev EncodedStructure : Type := ℕ × List (List Bool)
 
+/-- The universe cardinality of an encoded finite structure. -/
+abbrev EncodedStructure.card (a : EncodedStructure) : ℕ := a.1
+
+/-- The relation truth tables of an encoded finite structure. -/
+abbrev EncodedStructure.tables (a : EncodedStructure) : List (List Bool) := a.2
+
 /-- The binary encoding of inputs: the cardinality in unary, then the framed list of raw truth
 tables. -/
 abbrev encStructure : EncodedStructure ↪ List Bool :=
-  encPair encUnary (encList encBits)
+  encProd encUnary (encList encBits)
 
 /-- The cardinality is at most the length of the encoded input. -/
 theorem card_le_length_encStructure (a : EncodedStructure) : a.1 ≤ (encStructure a).length := by
@@ -115,7 +121,7 @@ def index (r : Σ n, L.Relations n) : ℕ :=
 
 /-- The table index of any relation symbol `r` is strictly less than `v.count`. -/
 theorem index_lt (r : Σ n, L.Relations n) : v.index r < v.count :=
-  (v.symbol.symm r).2
+  (v.symbol.symm r).isLt
 
 /-- The arity of the relation symbol at a position. -/
 def arity (i : Fin v.count) : ℕ :=

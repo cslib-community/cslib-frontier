@@ -27,6 +27,8 @@ dimension therefore give first-order reductions.
 * `Cslib.Logic.FO.Ordered.FullTupleInterpretation.certificate`: the native numeric certificate for
   `FullTupleInterpretation.toDomainInterpretation` (defined in
   `CslibFrontier/Logics/FirstOrder/Ordered/FullTuple/Encoding.lean`).
+* `Cslib.Logic.FO.Ordered.FullTupleInterpretation.mapInputEquiv`: isomorphism between
+  `I.toDomainInterpretation.map` and `Fin (M.size ^ k)` equipped with `I.inputStructure`.
 
 ## Main results
 
@@ -148,29 +150,29 @@ theorem map_congr {I I' : FullTupleInterpretation L L' k} (hk : 0 < k)
 
 /-- Isomorphism between the `DomainInterpretation.map` image of `I` on `M` and `Fin (M.size ^ k)`
 equipped with `I.inputStructure`. -/
-private noncomputable def mapInputEquiv (I : FullTupleInterpretation L L' k) (hk : 0 < k)
+noncomputable def mapInputEquiv (I : FullTupleInterpretation L L' k) (hk : 0 < k)
     (M : Structure L) :
     letI := I.inputStructure (n := M.size)
     letI : Fact (2 ≤ M.size ^ k) := ⟨two_le_pow (n := M.size) hk⟩
     (I.toDomainInterpretation.map (I.admissible_toDomainInterpretation hk) M) ≃[language L']
-      Fin (M.size ^ k) := by
+      Fin (M.size ^ k) :=
   letI := I.inputStructure (n := M.size)
   letI : Fact (2 ≤ M.size ^ k) := ⟨two_le_pow (n := M.size) hk⟩
   let hc : (I.toDomainInterpretation.map (I.admissible_toDomainInterpretation hk) M).size =
       M.size ^ k := card_toDomainInterpretation M
-  refine { finCongr hc with map_fun' := ?_, map_rel' := ?_ }
-  · intro r f x
-    cases f with
-    | inl f => exact isEmptyElim f
-    | inr f =>
-      cases f <;> apply Fin.ext
-      · rfl
-      · rfl
-      · exact congrArg (· - 1) hc
-  · intro r R x
-    cases R with
-    | inl R => exact (I.relMap_map_toDomainInterpretation hk R x).symm
-    | inr R => cases R <;> rfl
+  { finCongr hc with
+    map_fun' := fun {r} f x => by
+      cases f with
+      | inl f => exact isEmptyElim f
+      | inr f =>
+        cases f <;> apply Fin.ext
+        · rfl
+        · rfl
+        · exact congrArg (· - 1) hc
+    map_rel' := fun {r} R x => by
+      cases R with
+      | inl R => exact (I.relMap_map_toDomainInterpretation hk R x).symm
+      | inr R => cases R <;> rfl }
 
 /-- **The image of `FullTupleInterpretation.comp` is the iterated image** for positive
 dimensions. -/
@@ -192,12 +194,11 @@ theorem map_comp {L'' : Language} [L''.IsRelational] {l : ℕ}
       (J.toDomainInterpretation.map (J.admissible_toDomainInterpretation hl) M₁).size =
         M₁.size ^ l :=
     card_toDomainInterpretation M₁
-  have hpow : M.size ^ (l * k) = (M.size ^ k) ^ l := by rw [← pow_mul, Nat.mul_comm l k]
   have hsize :
       ((J.comp I).toDomainInterpretation.map
         ((J.comp I).admissible_toDomainInterpretation (Nat.mul_pos hl hk)) M).size =
         (J.toDomainInterpretation.map (J.admissible_toDomainInterpretation hl) M₁).size := by
-    rw [hcL, hcR, hc₁, hpow]
+    rw [hcL, hcR, hc₁, ← pow_mul, Nat.mul_comm l k]
   refine Structure.ext hsize fun R x => ?_
   refine ((J.comp I).relMap_map_eq (Nat.mul_pos hl hk) M hcL R x).trans
     ((?_ : _ ↔ _).trans (J.relMap_map_eq hl M₁ hcR R (Fin.cast hsize ∘ x)).symm)
@@ -211,36 +212,19 @@ theorem map_comp {L'' : Language} [L''.IsRelational] {l : ℕ}
   let y : Fin _ → Fin ((M.size ^ k) ^ l) := fun a => eComp.symm (Fin.cast hcL (x a))
   have hL :
       ((J.comp I).inputStructure (n := M.size)).RelMap R (Fin.cast hcL ∘ x) ↔
-        (J.inputStructure (n := M.size ^ k)).RelMap R y := by
-    have hy : (Fin.cast hcL ∘ x) = eComp ∘ y := funext fun _ => (eComp.apply_symm_apply _).symm
-    rw [hy]
-    exact eComp.map_rel (.inl R) y
+        (J.inputStructure (n := M.size ^ k)).RelMap R y :=
+    (eComp.symm.map_rel (.inl R) (Fin.cast hcL ∘ x)).symm
   rw [hL]
   let e₁ := mapInputEquiv I hk M
   let u : Fin _ → Fin (M₁.size ^ l) := Fin.cast hcR ∘ Fin.cast hsize ∘ x
   change (J.rel R).Realize (fun p => lexEquiv.symm (y p.1) p.2) ↔
     (J.rel R).Realize (M := M₁) (fun p => lexEquiv.symm (u p.1) p.2)
   rw [← StrongHomClass.realize_formula e₁ (J.rel R)]
-  refine iff_of_eq (congrArg (J.rel R).Realize (funext fun ⟨a, j⟩ => ?_))
-  have htuple : lexEquiv.symm (y a) = fun j' => e₁ (lexEquiv.symm (u a) j') := by
-    apply lexRank_injective
-    have hyval : lexRank (lexEquiv.symm (y a)) = (x a).val := by
-      have h₁ : lexRank (lexEquiv.symm (y a)) = (y a).val :=
-        congrArg Fin.val (lexEquiv.apply_symm_apply (y a))
-      have h₂ : (y a).val = (eComp (y a)).val := (J.compEquiv_apply_val I hk hl (y a)).symm
-      rw [h₁, h₂, eComp.apply_symm_apply, Fin.val_cast]
-    have huval : lexRank (fun j' => e₁ (lexEquiv.symm (u a) j')) = (x a).val := by
-      rw [lexRank_apply]
-      have hsum :
-          (∑ j' : Fin l, (e₁ (lexEquiv.symm (u a) j')).val * (M.size ^ k) ^ j'.rev.val) =
-            ∑ j' : Fin l, (lexEquiv.symm (u a) j').val * M₁.size ^ j'.rev.val :=
-        Finset.sum_congr rfl fun j' _ =>
-          congrArg₂ (· * ·) rfl (congrArg (· ^ j'.rev.val) hc₁.symm)
-      rw [hsum, ← lexRank_apply]
-      exact (congrArg Fin.val (lexEquiv.apply_symm_apply (u a))).trans
-        (by simp only [u, Function.comp_apply, Fin.val_cast])
-    exact hyval.trans huval.symm
-  exact congrFun htuple j
+  refine iff_of_eq (congrArg (J.rel R).Realize (funext fun ⟨a, j⟩ => Fin.ext ?_))
+  change ((lexEquiv.symm (y a)) j).val = (lexEquiv.symm (u a) j).val
+  rw [lexEquiv_symm_apply_val, lexEquiv_symm_apply_val]
+  change (x a).val / _ % _ = (x a).val / _ % _
+  rw [hc₁]
 
 end FullTupleInterpretation
 

@@ -9,14 +9,10 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Relation
 public import CslibFrontier.Computability.Probabilistic.Repeat
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.Concentration
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.Int.Log
 
 /-!
@@ -40,14 +36,14 @@ public section
 
 namespace Cslib.Complexity.NPRelation
 
-open Turing.MultiTapeTM ComputableInPolyTime Probability
+open Turing.MultiTapeTM Probability
 
 variable {α : Type} {enc : α ↪ List Bool}
 
 /-- Input instance (framed), then unary inverse accuracy (framed), then unary logarithmic
 confidence. This is the same layout as the generic FPRAS parameters. -/
 abbrev encAdditiveApproximationInput (enc : α ↪ List Bool) : α × ℕ × ℕ ↪ List Bool :=
-  encPair enc (encPair encUnary encUnary)
+  encProd enc (encProd encUnary encUnary)
 
 /-- Sample and check one uniformly random certificate of the relation's prescribed length. -/
 private noncomputable def countingTrial (R : NPRelation enc) (a : α) : ProbComp Bool :=
@@ -61,29 +57,20 @@ noncomputable def additiveEstimate (R : NPRelation enc) (a : α) (k t : ℕ) : P
 
 /-- Uniform fair-bit sampling followed by the native verifier is strict PPT. -/
 private theorem isPPTOn_countingTrial (R : NPRelation enc) : IsPPTOn enc encBool R.countingTrial :=
-  IsPPTOn.of_seeded ((unary_eval R.certLength).comp (encoding_length enc))
+  IsPPTOn.of_seeded ((ComputableInPolyTime.unary_eval R.certLength).comp (.encoding_length enc))
     R.computableInPolyTime_verifier
 
 /-- The rational additive estimator is strict PPT, with unary accuracy/confidence parameters.
 The value `2 ^ r` is constructed in binary from unary `r`, so its cost is polynomial in `r`. -/
 theorem isPPTOn_additiveEstimate (R : NPRelation enc) :
-    IsPPTOn (encAdditiveApproximationInput enc) (encPair encNat encNat)
+    IsPPTOn (encAdditiveApproximationInput enc) (encProd encNat encNat)
       (fun q : α × ℕ × ℕ => R.additiveEstimate q.1 q.2.1 q.2.2) := by
-  have htrial := R.isPPTOn_countingTrial.preprocess
-    (fst enc (encPair encUnary encUnary))
-  have hcount : ComputableInPolyTime (fun q : α × ℕ × ℕ => 2 * (q.2.2 + 1) * q.2.1 ^ 2)
-      (encAdditiveApproximationInput enc) encUnary := by fun_prop
-  have hpost : ComputableInPolyTime
-      (fun q : (α × ℕ × ℕ) × ℕ =>
-        (q.2 * 2 ^ R.certLength.eval (enc q.1.1).length, 2 * (q.1.2.2 + 1) * q.1.2.1 ^ 2))
-      (encPair (encAdditiveApproximationInput enc) encUnary) (encPair encNat encNat) := by
-    have hr : ComputableInPolyTime
-        (fun q : (α × ℕ × ℕ) × ℕ => R.certLength.eval (enc q.1.1).length)
-        (encPair (encAdditiveApproximationInput enc) encUnary) encUnary :=
-      (unary_eval R.certLength).comp ((encoding_length enc).comp ((fst _ _).comp (fst _ _)))
-    exact (binary_mul' (unary_to_binary.comp (snd _ _)) (binary_two_pow.comp hr)).prod
-      (unary_to_binary.comp (hcount.comp (fst _ _)))
-  simpa only [additiveEstimate] using (htrial.countTrue hcount).map_with hpost
+  have _ := (R.isPPTOn_countingTrial.preprocess (.fst enc (encProd encUnary encUnary))).countTrue
+    (by realize_ppt : ComputableInPolyTime (fun q : α × ℕ × ℕ => 2 * (q.2.2 + 1) * q.2.1 ^ 2)
+      (encAdditiveApproximationInput enc) encUnary)
+  have _ := ComputableInPolyTime.unary_eval R.certLength
+  have _ := ComputableInPolyTime.binary_two_pow
+  realize_ppt [additiveEstimate]
 
 private theorem countingTrial_true (R : NPRelation enc) (a : α) :
     (ProbComp.eval (R.countingTrial a) true).toReal =
@@ -104,8 +91,7 @@ theorem additiveEstimate_error (R : NPRelation enc) (a : α) {k : ℕ} (hk : 0 <
   let μ := (ProbComp.eval (R.countingTrial a) true).toReal
   let B : ℝ := 2 ^ R.certLength.eval (enc a).length
   have hkR : (0 : ℝ) < k := by exact_mod_cast hk
-  have hm : 0 < m := by dsimp [m]; positivity
-  have hmR : (0 : ℝ) < m := by exact_mod_cast hm
+  have hmR : (0 : ℝ) < m := by dsimp [m]; positivity
   have hB : 0 < B := by dsimp [B]; positivity
   have hμ : μ * B = searchCount R.IsWitness a := by
     dsimp only [μ, B]
@@ -113,7 +99,10 @@ theorem additiveEstimate_error (R : NPRelation enc) (a : α) {k : ℕ} (hk : 0 <
   have hconc := Probability.PMF.pi_sum_abs_sub_mean_ge_card_mul
     (fun _ : Fin m => ProbComp.eval (R.countingTrial a))
     (fun _ bit => (bit.toNat : ℝ))
-    (by intro i bit _; cases bit <;> norm_num) (γ := 1 / k) (by positivity)
+    (by
+      intro _ bit _
+      cases bit <;> norm_num)
+    (γ := 1 / k) (by positivity)
   have hcount : ((ProbComp.eval (OracleComp.countTrue m (R.countingTrial a))).toOuterMeasure
       {s | (m : ℝ) / k ≤ |(s : ℝ) - m * μ|}).toReal ≤
       2 * Real.exp (-2 * m * (1 / (k : ℝ)) ^ 2) := by
@@ -121,33 +110,25 @@ theorem additiveEstimate_error (R : NPRelation enc) (a : α) {k : ℕ} (hk : 0 <
     simpa [μ, Set.preimage_ofPred_eq, Nat.cast_sum, Fintype.sum_bool, div_eq_mul_inv] using hconc
   have hsub : (fun s : ℕ => (s * 2 ^ R.certLength.eval (enc a).length, m)) ⁻¹'
       {out : ℕ × ℕ | B / k < |(out.1 : ℝ) / out.2 - searchCount R.IsWitness a|} ⊆
-      {s | (m : ℝ) / k ≤ |(s : ℝ) - m * μ|} := by
-    intro s hs
+      {s | (m : ℝ) / k ≤ |(s : ℝ) - m * μ|} := fun s hs => by
     change B / k < |((s * 2 ^ R.certLength.eval (enc a).length : ℕ) : ℝ) / m -
       searchCount R.IsWitness a| at hs
     have heq : ((s * 2 ^ R.certLength.eval (enc a).length : ℕ) : ℝ) / m -
         searchCount R.IsWitness a = ((s : ℝ) - m * μ) * B / m := by
       push_cast
       rw [← hμ]
-      field_simp
-      ring
-    rw [heq, abs_div, abs_mul, abs_of_pos hB, abs_of_pos hmR,
-      div_lt_div_iff₀ hkR hmR] at hs
-    change (m : ℝ) / k ≤ |(s : ℝ) - m * μ|
-    apply (div_le_iff₀ hkR).2
-    nlinarith
+      field_simp; ring
+    rw [heq, abs_div, abs_mul, abs_of_pos hB, abs_of_pos hmR, div_lt_div_iff₀ hkR hmR] at hs
+    exact (div_le_iff₀ hkR).2 (by nlinarith)
   rw [additiveEstimate, ProbComp.eval_map, PMF.toOuterMeasure_map_apply]
-  apply (Probability.PMF.toOuterMeasure_toReal_mono _ hsub).trans_lt
-  apply hcount.trans_lt
+  refine (Probability.PMF.toOuterMeasure_toReal_mono _ hsub).trans_lt (hcount.trans_lt ?_)
   have hexp : -2 * (m : ℝ) * (1 / (k : ℝ)) ^ 2 = -((t + 2 : ℕ) : ℝ) - (3 * t + 2) := by
     dsimp [m]
     push_cast
-    field_simp
-    ring
+    field_simp; ring
   have hbound : -2 * (m : ℝ) * (1 / (k : ℝ)) ^ 2 ≤ -((t + 2 : ℕ) : ℝ) := by
     rw [hexp]
-    have : (0 : ℝ) ≤ t := Nat.cast_nonneg t
-    linarith
+    linarith [Nat.cast_nonneg (α := ℝ) t]
   calc 2 * Real.exp (-2 * (m : ℝ) * (1 / (k : ℝ)) ^ 2)
       ≤ 2 * (1 / 2 : ℝ) ^ (t + 2) := by
         gcongr

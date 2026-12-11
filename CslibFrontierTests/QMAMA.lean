@@ -30,7 +30,7 @@ example : Circuit.eval (Circuit.ofCodes 1 (hadamardCodes 0 1)) (ket fun _ => fal
 def andCoin : List Bool × List Bool → Bool := fun x => x.2.headD false && x.2.tail.headD false
 
 theorem computableInPolyTime_andCoin :
-    ComputableInPolyTime andCoin (encPair encBits encBits) encBool := by
+    ComputableInPolyTime andCoin (encProd encBits encBits) encBool := by
   unfold andCoin
   fun_prop
 
@@ -40,7 +40,7 @@ noncomputable def andCoinFamily : UniformCircuitFamily :=
   (exists_uniformCircuitFamily computableInPolyTime_andCoin).choose
 
 theorem acceptProb_andCoinFamily (w : List Bool) :
-    andCoinFamily.acceptProb (frame [] ++ w) = if andCoin ([], w) then 1 else 0 :=
+    andCoinFamily.acceptProb (delimit [] ++ w) = if andCoin ([], w) then 1 else 0 :=
   (exists_uniformCircuitFamily computableInPolyTime_andCoin).choose_spec ([], w)
 
 /-- The quantum verifier of `andCoin`, with a one-qubit proof and one coin. -/

@@ -30,6 +30,8 @@ The finite-distribution forms, in terms of statistical distance, are in `Probabi
 
 * `Cslib.Probability.ofReal_two_mul_sq_measureReal_sub_le_klDiv`: Pinsker for an event.
 * `Cslib.Probability.ofReal_tvDist_sq_div_two_le_klDiv`: Pinsker with Mathlib's `tvDist`.
+* `Cslib.Probability.abs_measureReal_sub_le_sqrt_of_klDiv_le`: the advantage of a test, that is
+  of a measurable event, is at most `√(K / 2)` when `klDiv μ ν ≤ K`.
 
 ## References
 
@@ -62,12 +64,8 @@ theorem ofReal_two_mul_sq_measureReal_sub_le_klDiv {mα : MeasurableSpace α}
   have hXmem (x : α) : X x ∈ Set.Icc (0 : ℝ) 1 := by
     by_cases hx : x ∈ s <;> simp [X, hx]
   have hexp : Integrable (fun x => Real.exp (t * X x)) ν :=
-    Integrable.of_bound (by fun_prop) (Real.exp |t|) (ae_of_all _ fun x => by
-      rw [Real.norm_eq_abs, abs_of_pos (Real.exp_pos _), Real.exp_le_exp]
-      calc t * X x ≤ |t * X x| := le_abs_self _
-        _ = |t| * X x := by rw [abs_mul, abs_of_nonneg (hXmem x).1]
-        _ ≤ |t| * 1 := mul_le_mul_of_nonneg_left (hXmem x).2 (abs_nonneg t)
-        _ = |t| := mul_one _)
+    ((integrable_const 1).add ((integrable_const (Real.exp t - 1)).indicator hs)).congr
+      (ae_of_all _ fun x => by by_cases hx : x ∈ s <;> simp [X, hx])
   have hfμ : Integrable (fun x => t * X x) μ := ((integrable_const 1).indicator hs).const_mul t
   have hgibbs := integral_le_toReal_klDiv_add_log_integral_exp hkl hfμ hexp
   -- Hoeffding's lemma for the indicator of `s` under `ν`.
@@ -103,12 +101,25 @@ theorem ofReal_tvDist_sq_div_two_le_klDiv {mα : MeasurableSpace α}
     (μ ν : Measure α) [IsProbabilityMeasure μ] [IsProbabilityMeasure ν] :
     ENNReal.ofReal (tvDist μ ν ^ 2 / 2) ≤ klDiv μ ν := by
   obtain ⟨s, hs⟩ := exists_isHahnDecomposition μ ν
-  have h := ofReal_two_mul_sq_measureReal_sub_le_klDiv (μ := μ) (ν := ν) hs.measurableSet.compl
+  have h := ofReal_two_mul_sq_measureReal_sub_le_klDiv (μ := μ) (ν := ν) hs.measurableSet
   rw [hs.tvDist_eq, probReal_compl_eq_one_sub hs.measurableSet,
     probReal_compl_eq_one_sub (μ := ν) hs.measurableSet]
-  rw [probReal_compl_eq_one_sub hs.measurableSet,
-    probReal_compl_eq_one_sub (μ := ν) hs.measurableSet] at h
   convert h using 2
   ring
+
+/-- **Pinsker's inequality**, advantage form: if `klDiv μ ν ≤ K` (in nats), then every measurable
+event `s`, viewed as a test between `μ` and `ν`, has advantage `|μ s - ν s| ≤ √(K / 2)`. -/
+theorem abs_measureReal_sub_le_sqrt_of_klDiv_le {mα : MeasurableSpace α} {μ ν : Measure α}
+    [IsProbabilityMeasure μ] [IsProbabilityMeasure ν] {s : Set α} (hs : MeasurableSet s) {K : ℝ}
+    (hK : klDiv μ ν ≤ ENNReal.ofReal K) : |μ.real s - ν.real s| ≤ √(K / 2) := by
+  have h := (ofReal_two_mul_sq_measureReal_sub_le_klDiv (μ := μ) (ν := ν) hs).trans hK
+  rcases le_or_gt K 0 with hK0 | hK0
+  · rw [ENNReal.ofReal_of_nonpos hK0, nonpos_iff_eq_zero, ENNReal.ofReal_eq_zero] at h
+    have hzero : μ.real s - ν.real s = 0 := by nlinarith [sq_nonneg (μ.real s - ν.real s)]
+    rw [hzero, abs_zero]
+    exact Real.sqrt_nonneg _
+  · rw [ENNReal.ofReal_le_ofReal_iff hK0.le] at h
+    rw [← Real.sqrt_sq_eq_abs]
+    exact Real.sqrt_le_sqrt (by linarith)
 
 end Cslib.Probability

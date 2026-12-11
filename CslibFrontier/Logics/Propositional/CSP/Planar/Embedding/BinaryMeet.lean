@@ -38,15 +38,11 @@ private theorem meetSecond_kernel (a : ℕ) (u v : Fin 3 ⊕ Fin a) :
       Function.update id (Sum.inl 2) (Sum.inl 1) u =
         Function.update id (Sum.inl 2) (Sum.inl 1) v := by
   rw [Function.update_id_apply_eq_iff]
-  cases u with
-  | inl i =>
-    cases v with
-    | inl j => fin_cases i <;> fin_cases j <;> simp [meetSecond]
-    | inr j => fin_cases i <;> simp [meetSecond]
-  | inr i =>
-    cases v with
-    | inl j => fin_cases j <;> simp [meetSecond]
-    | inr j => simp [meetSecond]
+  rcases u with i | i <;> rcases v with j | j
+  · fin_cases i <;> fin_cases j <;> simp [meetSecond]
+  · fin_cases i <;> simp [meetSecond]
+  · fin_cases j <;> simp [meetSecond]
+  · simp [meetSecond]
 
 private theorem meet_body {R S : Set (Fin 2 → Bool)} (g : PPGadget arity sem R)
     (h : PPGadget arity sem S) :
@@ -55,29 +51,16 @@ private theorem meet_body {R S : Set (Fin 2 → Bool)} (g : PPGadget arity sem R
         (g.conj h).body := by
   simp only [PPGadget.conj, CSP.relabel, Constraint.relabel, List.map_append, List.map_map,
     Function.comp_def]
-  congr 1
-  · apply List.map_congr_left
-    rintro ⟨r, scope⟩ _
-    congr 1
-    apply List.map_congr_left
-    intro z _
-    cases z with
+  congr 1 <;> refine List.map_congr_left fun ⟨r, scope⟩ _ => congrArg _
+    (List.map_congr_left fun z _ => ?_) <;> (cases z with
     | inl i => fin_cases i <;> rfl
-    | inr i => rfl
-  · apply List.map_congr_left
-    rintro ⟨r, scope⟩ _
-    congr 1
-    apply List.map_congr_left
-    intro z _
-    cases z with
-    | inl i => fin_cases i <;> rfl
-    | inr i => rfl
+    | inr i => rfl)
 
 /-- Actual arity-two conjunction has its own checked ordered numerical witness, with exact
 original body rows and disjoint auxiliary blocks. Every join guard is derived internally. -/
 noncomputable def GadgetWitness.binaryMeet {R S : Set (Fin 2 → Bool)}
     {g : PPGadget arity sem R} {h : PPGadget arity sem S}
-    (w : GadgetWitness g) (v : GadgetWitness h) : GadgetWitness (g.conj h) := by
+    (w : GadgetWitness g) (v : GadgetWitness h) : GadgetWitness (g.conj h) :=
   let w' : Witness g.body ([] ++ Sum.inl (0 : Fin 2) :: [Sum.inl 1]) :=
     ⟨w.certificate, w.accepted⟩
   let v' : Witness h.body [Sum.inl (0 : Fin 2), Sum.inl 1] :=
@@ -90,16 +73,15 @@ noncomputable def GadgetWitness.binaryMeet {R S : Set (Fin 2 → Bool)}
       (attachPortLabel 2 g.numAux h.numAux 0 0)) [Sum.inl 2, Sum.inl 0, Sum.inl 1] := first
   let rotated := first'.unrotateSnoc (ports := [Sum.inl 2, Sum.inl 0]) (p := Sum.inl 1) (by simp)
   let second := rotated.identifyHead (meetSecond (g.numAux + h.numAux)) (by simp)
-    (by intro a _ b _; exact meetSecond_kernel (g.numAux + h.numAux) a b) (by simp [meetSecond])
+    (fun a _ b _ => meetSecond_kernel (g.numAux + h.numAux) a b) (by simp [meetSecond])
   let second' : Witness _ [Sum.inl (1 : Fin 2), Sum.inl 0] := second
   let result := second'.rotateCons (by simp)
   let certificate := result.certificate
-  refine ⟨certificate, ?_⟩
-  have hacc := result.accepted
-  change verify _ [Sum.inl (0 : Fin 2), Sum.inl 1] certificate = true at hacc
-  have he := congrArg (fun F : CSP Rel (Fin 2 ⊕ Fin (g.numAux + h.numAux)) =>
-    verify F [Sum.inl 0, Sum.inl 1] certificate) (meet_body g h)
-  have ht := he ▸ hacc
-  exact ht
+  ⟨certificate, by
+    have hacc := result.accepted
+    change verify _ [Sum.inl (0 : Fin 2), Sum.inl 1] certificate = true at hacc
+    have he := congrArg (fun F : CSP Rel (Fin 2 ⊕ Fin (g.numAux + h.numAux)) =>
+      verify F [Sum.inl 0, Sum.inl 1] certificate) (meet_body g h)
+    exact he ▸ hacc⟩
 
 end Cslib.Complexity.CSP.OrderedBoundary

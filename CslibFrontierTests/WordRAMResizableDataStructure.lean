@@ -46,6 +46,7 @@ open scoped ENNReal
 open Cslib Cslib.DataStructure Cslib.WordRAM Cslib.WordRAM.Realization Cslib.WordRAM.Resizable
 open Cslib.DataStructure.WordRAM.Resizable
 open Cslib.DataStructure.WordRAM.Resizable.Randomized
+open Cslib.DataStructure.SeedCoupled (LatentState SeqOutcome)
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 
 /-! ## 1. Overflow-free `Memory.Prog` leaf routines via `by realize` -/
@@ -222,9 +223,7 @@ theorem readPackedMemProg_realizesBounded :
       (fun w d _ => ∃ N, w = d.2.1 ∧ 0 < w ∧ d.1.2 ≤ w ∧ d.2.2 < N ∧
         Fits w (d.1.1 + packedWords N d.1.2 w))
       (fun _ _ => 0) := by
-  have _ := minProg_realizesBounded
-  have _ := maskProg_realizesBounded
-  realize
+  realize [minProg_realizesBounded, maskProg_realizesBounded]
   all_goals
     rcases h with ⟨N, rfl, hw, hbw, hidx, hfit⟩
     unfold Fits at *
@@ -321,12 +320,12 @@ theorem validHistory_writePackedMemProg {w : ℕ} {d : ((ℕ × ℕ) × (ℕ × 
   have hw0 : Fits d.1.2.1 (s.mem (d.1.1.1 + wOff) ^^^
       ((((s.mem (d.1.1.1 + wOff) >>> bOff) &&& (2 ^ k₀ - 1)) ^^^
         (d.2 &&& (2 ^ k₀ - 1))) <<< bOff)) :=
-    Nat.xor_lt_two_pow (hwf.2 _) hsh0
+    Nat.xor_lt_two_pow (hwf.mem_fits _) hsh0
   let mem₁ := Function.update s.mem (d.1.1.1 + wOff)
     (s.mem (d.1.1.1 + wOff) ^^^ ((((s.mem (d.1.1.1 + wOff) >>> bOff) &&& (2 ^ k₀ - 1)) ^^^
       (d.2 &&& (2 ^ k₀ - 1))) <<< bOff))
   have hm1 : mem₁ (d.1.1.1 + wOff + 1) < 2 ^ d.1.2.1 := by
-    dsimp only [mem₁]; rw [Function.update_of_ne (by omega)]; exact hwf.2 _
+    dsimp only [mem₁]; rw [Function.update_of_ne (by omega)]; exact hwf.mem_fits _
   have hsh1 : (((mem₁ (d.1.1.1 + wOff + 1) >>> 0) &&& (2 ^ k₁ - 1)) ^^^
       ((d.2 >>> k₀) &&& (2 ^ k₁ - 1))) <<< 0 < 2 ^ d.1.2.1 := by
     refine shiftLeft_lt_two_pow_of_lt (a := k₁) (Nat.xor_lt_two_pow ?_ ?_) hk1_le <;>
@@ -348,9 +347,7 @@ theorem writePackedMemProg_realizesBounded :
       (fun w d _ => ∃ N, w = d.1.2.1 ∧ 0 < w ∧ d.1.1.2 ≤ w ∧ d.1.2.2 < N ∧
         Fits w (d.1.1.1 + packedWords N d.1.1.2 w))
       (fun _ _ => 0) := by
-  have _ := minProg_realizesBounded
-  have _ := maskProg_realizesBounded
-  realize
+  realize [minProg_realizesBounded, maskProg_realizesBounded]
   all_goals
     rcases h with ⟨N, rfl, hw, hbw, hidx, hfit⟩
     unfold Fits at *
@@ -367,7 +364,7 @@ theorem writePackedMemProg_realizesBounded :
     set k₀ := min d.1.1.2 (d.1.2.1 - bOff)
     have hk0_bOff : k₀ + bOff ≤ d.1.2.1 := by
       have : k₀ ≤ d.1.2.1 - bOff := Nat.min_le_right _ _; omega
-    refine Nat.xor_lt_two_pow (hmem.2 _)
+    refine Nat.xor_lt_two_pow (hmem.mem_fits _)
       (shiftLeft_lt_two_pow_of_lt (a := k₀) (Nat.xor_lt_two_pow ?_ ?_) hk0_bOff) <;>
     · rw [Nat.and_two_pow_sub_one_eq_mod]; exact Nat.mod_lt _ (Nat.two_pow_pos k₀)
   · set bOff := ((d.1.2.2 % d.1.2.1) * d.1.1.2) % d.1.2.1
@@ -383,7 +380,7 @@ theorem writePackedMemProg_realizesBounded :
     have hk1_le : k₁ + 0 ≤ d.1.2.1 := (Nat.add_zero k₁).le.trans ((Nat.sub_le _ _).trans hbw)
     refine Nat.xor_lt_two_pow ?_
       (shiftLeft_lt_two_pow_of_lt (a := k₁) (Nat.xor_lt_two_pow ?_ ?_) hk1_le)
-    · rw [Function.update_of_ne (by omega)]; exact hmem.2 _
+    · rw [Function.update_of_ne (by omega)]; exact hmem.mem_fits _
     · rw [Nat.and_two_pow_sub_one_eq_mod]; exact Nat.mod_lt _ (Nat.two_pow_pos k₁)
     · rw [Nat.and_two_pow_sub_one_eq_mod]; exact Nat.mod_lt _ (Nat.two_pow_pos k₁)
   · set bOff := ((d.1.2.2 % d.1.2.1) * d.1.1.2) % d.1.2.1
@@ -407,14 +404,11 @@ private theorem rDemonicExec_exists_bounded {B : Basis} {r w L_peak T : ℕ}
     exact ⟨_, hp _ hg, hx.grow hfit hg⟩
   | shrink _ hk hp => exact ⟨_, hp, hx.shrink hk⟩
   | rand _ _ hp => exact ⟨_, hp 0 (Nat.zero_le _), hx.set (fits_zero w)⟩
-  | seq _ _ ih₁ ih₂ =>
+  | seq _ _ ih₁ ih₂ | loop_iter _ _ _ ih₁ ih₂ | loopUntil_iter _ _ _ ih₁ ih₂ =>
     obtain ⟨y₁, hy₁, hb₁⟩ := ih₁ hx
     exact ih₂ y₁ hy₁ hb₁
   | branch_pos _ _ ih | branch_neg _ _ ih => exact ih hx
-  | loop_exit _ _ hp => exact ⟨_, hp, hx⟩
-  | loop_iter _ _ _ ihb ihl =>
-    obtain ⟨y₁, hy₁, hb₁⟩ := ihb hx
-    exact ihl y₁ hy₁ hb₁
+  | skip _ hp | loop_exit _ _ hp | loopUntil_exit _ _ hp => exact ⟨_, hp, hx⟩
   | mono _ _ hPQ ih =>
     obtain ⟨y, hy, hb⟩ := ih hx
     exact ⟨y, hPQ y hy, hb⟩
@@ -456,8 +450,7 @@ theorem pushDeltaProg_realizesBounded :
         w = s.mem (base + 2) ∧ 0 < w ∧ s.mem (base + 1) ≤ w ∧ Fits w (s.mem base + 1) ∧
           Fits w (base + 3 + packedWords (s.mem base + 1) (s.mem (base + 1)) w))
       (fun _ _ => 0) := by
-  have _ := packedWordsProg_realizesBounded
-  realize
+  realize [packedWordsProg_realizesBounded]
   all_goals
     rcases h with ⟨rfl, hw, hbw, hfit_n, hfit⟩
     unfold Fits at *
@@ -484,8 +477,7 @@ theorem pushCommitProg_realizesBounded :
         w = s.mem (d.1 + 2) ∧ 0 < w ∧ s.mem (d.1 + 1) ≤ w ∧ Fits w (s.mem d.1 + 1) ∧
           Fits w (d.1 + 3 + packedWords (s.mem d.1 + 1) (s.mem (d.1 + 1)) w))
       (fun _ _ => 0) := by
-  have _ := writePackedMemProg_realizesBounded
-  realize
+  realize [writePackedMemProg_realizesBounded]
   all_goals
     rcases h with ⟨hw_eq, hw, hbw, hfit_n, hfit⟩
     unfold Fits at *
@@ -518,9 +510,7 @@ theorem popPrepProg_realizesBounded :
         w = s.mem (base + 2) ∧ 0 < w ∧ s.mem (base + 1) ≤ w ∧
           Fits w (base + 3 + packedWords (s.mem base) (s.mem (base + 1)) w))
       (fun _ _ => 0) := by
-  have _ := readPackedMemProg_realizesBounded
-  have _ := packedWordsProg_realizesBounded
-  realize
+  realize [readPackedMemProg_realizesBounded, packedWordsProg_realizesBounded]
   all_goals
     rcases h with ⟨rfl, hw, hbw, hfit⟩
     unfold Fits at *
@@ -562,9 +552,7 @@ theorem getSetLenProg_realizesBounded :
           Fits w (d.1.1 + 3 + packedWords (s.mem d.1.1) (s.mem (d.1.1 + 1)) w) ∧
           ((d.1.2 = 2 ∨ d.1.2 = 3) → d.2.1 < s.mem d.1.1))
       (fun _ _ => 0) := by
-  have _ := readPackedMemProg_realizesBounded
-  have _ := writePackedMemProg_realizesBounded
-  realize
+  realize [readPackedMemProg_realizesBounded, writePackedMemProg_realizesBounded]
   all_goals
     rcases h with ⟨hw_eq, hw, hbw, hfit, hidx_cond⟩
     unfold Fits at *
@@ -2192,14 +2180,14 @@ theorem concreteOps_end_to_end {x₀ : RData arrRegs}
         concreteOps ((packedArraySpec 5 8).canonicalTranscript [] concreteOps) [23] z_fin t_prog ∧
       z_fin.frontier = 10 ∧
       (∀ addr < 4, z_fin.mem addr = x₀.mem addr)) ∧
-    (∃ (ν₀ : PMF (LatentRState C_obl.Latent arrRegs))
-       (ν_final : PMF (SeqROutcome C_obl.Latent (packedArraySpec 5 8).Result arrRegs))
+    (∃ (ν₀ : PMF (LatentState C_obl.Latent (RData arrRegs)))
+       (ν_final : PMF (SeqOutcome C_obl.Latent (packedArraySpec 5 8).Result (RData arrRegs)))
        (T_prog : ℝ≥0∞),
       C_obl.ProgramSteps (packedArraySubroutine.opProg rOutV) rOutV concreteOps
-        (ν₀.map SeqROutcome.ofLatentRState) ν_final T_prog ∧
+        (ν₀.map SeqOutcome.ofLatentState) ν_final T_prog ∧
       (∀ t ∈ ν_final.support, t.data.frontier ≤ 10 ∧ ∀ addr < 4, t.data.mem addr = x₀.mem addr) ∧
       ((packedArraySpec 5 8).toObliviousSequenceSpec []).Contract concreteOps
-        (ν_final.map SeqROutcome.transcript)) := by
+        (ν_final.map SeqOutcome.transcript)) := by
   intro C C_std C_obl
   have hfit₀ : Fits 8 (4 + (3 + packedWords ([] : List ℕ).length 5 8)) := by decide
   refine ⟨?_, ?_, ?_⟩
@@ -2620,14 +2608,14 @@ theorem packedArrayRand_not_execProgramStepsOfFn_halt {x : RData arrRegs}
 `t.data.regs rOutV = 1`, a 1-instruction `[.halt rOutV]` stub cannot simultaneously satisfy
 `ProgramSteps` on `[.length]` and `Contract [.length]` (which requires answer `0 ≠ 1`). -/
 theorem packedArrayOblivious_not_execProgramSteps_halt
-    {t : SeqROutcome (packedArrayObliviousImpl 5 8 4 (by decide) (by decide)).Latent
-      (packedArraySpec 5 8).Result arrRegs}
-    {ν ν_final : PMF (SeqROutcome (packedArrayObliviousImpl 5 8 4 (by decide) (by decide)).Latent
-      (packedArraySpec 5 8).Result arrRegs)}
+    {t : SeqOutcome (packedArrayObliviousImpl 5 8 4 (by decide) (by decide)).Latent
+      (packedArraySpec 5 8).Result (RData arrRegs)}
+    {ν ν_final : PMF (SeqOutcome (packedArrayObliviousImpl 5 8 4 (by decide) (by decide)).Latent
+      (packedArraySpec 5 8).Result (RData arrRegs))}
     {T_prog : ℝ≥0∞}
     (ht : t ∈ ν.support) (htr : t.transcript = []) (hout1 : t.data.regs rOutV = 1)
     (hcontract : ((packedArraySpec 5 8).toObliviousSequenceSpec []).Contract
-      [PackedArrayOp.length] (ν_final.map SeqROutcome.transcript)) :
+      [PackedArrayOp.length] (ν_final.map SeqOutcome.transcript)) :
     ¬(packedArrayObliviousImpl 5 8 4 (by decide) (by decide)).ProgramSteps
       [.halt rOutV] rOutV [PackedArrayOp.length] ν ν_final T_prog := by
   apply DataStructure.WordRAM.Resizable.Randomized.not_execProgramSteps_halt rOutV ht
@@ -2645,7 +2633,7 @@ theorem packedArrayOblivious_not_execProgramSteps_halt
     rw [hprep_out] at hdec
     exact Option.some.inj hdec.symm
   subst ha1
-  have hu_mem : u.transcript ∈ (ν_final.map SeqROutcome.transcript).support :=
+  have hu_mem : u.transcript ∈ (ν_final.map SeqOutcome.transcript).support :=
     (PMF.mem_support_map_iff _ _ _).mpr ⟨u, hu, rfl⟩
   obtain ⟨tr_u, s_u, hops_u, hlbl_u, htr_v⟩ := hcontract u.transcript hu_mem
   obtain ⟨_, _, hcanon⟩ := ((packedArraySpec 5 8).validTranscript_iff_run [] tr_u s_u).mp htr_v

@@ -42,7 +42,7 @@ example : ProbComp.eval ((theta * ·) <$> F4.sample) = PMF.uniformOfFintype F :=
 
 example : IsPPTOn encUnit F4.encoding (fun _ => F4.sample) := F4.isPPTOn_sample
 example : ComputableInPolyTime (fun p : F × F => p.1 * p.2)
-    (encPair F4.encoding F4.encoding) F4.encoding := F4.computableInPolyTime_mul
+    (encProd F4.encoding F4.encoding) F4.encoding := F4.computableInPolyTime_mul
 
 -- One machine samples runtime-varying lists, with unary length and all field outputs charged.
 example : IsPPTOn encUnary (encList F4.encoding)

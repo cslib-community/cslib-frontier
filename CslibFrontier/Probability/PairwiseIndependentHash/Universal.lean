@@ -9,8 +9,9 @@ module
 
 public import CslibFrontier.Probability.UniversalHash
 public import CslibFrontier.Probability.PairwiseIndependentHash
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.EventCalculus
+import CslibFrontier.Probability.PMF.Uniform
 
 /-!
 # Pairwise independent families are universal
@@ -64,13 +65,8 @@ theorem map_pair_eq_uniform [Nonempty ι] [Nonempty Y] (hh : IsPairwiseIndepende
   have hpos : #{i | h i x = a ∧ h i x' = b} ≠ 0 := fun h0 => by
     rw [h0, zero_mul] at hcard
     exact Fintype.card_ne_zero hcard.symm
-  rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply,
-    PMF.uniformOfFintype_apply, Fintype.card_prod]
-  have hpre : (fun i => (h i x, h i x')) ⁻¹' {(a, b)} = {i | h i x = a ∧ h i x' = b} := by
-    ext i
-    simp
-  rw [hpre, PMF.toOuterMeasure_uniformOfFintype, ← hcard]
-  simp only [Set.mem_ofPred_eq]
+  rw [PMF.map_apply_eq_toOuterMeasure, PMF.uniformOfFintype_apply, Fintype.card_prod]
+  simp only [Prod.mk.injEq, PMF.toOuterMeasure_uniformOfFintype, ← hcard, Set.mem_ofPred_eq]
   push_cast
   rw [ENNReal.mul_inv (Or.inl (by exact_mod_cast hpos)) (Or.inl (ENNReal.natCast_ne_top _)),
     ← mul_assoc, ENNReal.mul_inv_cancel (by exact_mod_cast hpos) (ENNReal.natCast_ne_top _),
@@ -92,7 +88,7 @@ theorem toOuterMeasure_apply_eq_comp [Nonempty ι] (hh : IsPairwiseIndependentHa
       Fintype.card Y := by
     rw [← Fintype.card_coe]
     exact Fintype.card_congr
-      { toFun := fun p => p.1.2
+      { toFun := fun p => p.val.2
         invFun := fun y => ⟨(g y, y), by simp⟩
         left_inv := fun ⟨⟨a, b⟩, hp⟩ => by
           simp only [mem_filter, mem_univ, Set.mem_ofPred_eq, true_and] at hp

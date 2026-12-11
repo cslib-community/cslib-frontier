@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.KeyExchange.KeyGuessing
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Trapdoor function schemes and anonymous key exchange
@@ -159,11 +160,11 @@ section Inverter
 variable {PK : Type} {X Y : PK → Type}
 
 /-- An inverter is PPT when one uniform strict PPT machine reads `(1ⁿ, pk, y)` encoded by
-`encPair encUnary (encTranscript encPK encY)` and writes `encX pk x'`. -/
+`encProd encUnary (encTranscript encPK encY)` and writes `encX pk x'`. -/
 @[expose]
 def Inverter.IsPPT (encPK : PK ↪ List Bool) (encX : (pk : PK) → X pk ↪ List Bool)
     (encY : (pk : PK) → Y pk ↪ List Bool) (inverter : Inverter PK X Y) : Prop :=
-  IsPPTOn (encPair encUnary (encTranscript encPK encY)) encBits fun input =>
+  IsPPTOn (encProd encUnary (encTranscript encPK encY)) encBits fun input =>
     encX input.2.publicKey <$> inverter input.1 input.2.publicKey input.2.ciphertext
 
 /-- View a key-guessing adversary against trapdoor-function key exchange as an `Inverter` in
@@ -225,7 +226,7 @@ Deviations from the source: the domain `X pk` and range `Y pk` may depend on the
 (the form Section 10.3 names for RSA and does not adopt, pp. 404–405); keys come from any
 `PMF SK` family without bundling the efficient recognizability, sampleability or polynomial-time
 `G`, `F`, `I` conditions of Definition 10.4, items 1–5 (#5657); and inverters are uniform strict
-PPT machines reading `(1ⁿ, pk, y)` via `encPair encUnary (encTranscript encPK encY)` and writing
+PPT machines reading `(1ⁿ, pk, y)` via `encProd encUnary (encTranscript encPK encY)` and writing
 `encX pk x`. -/
 @[expose]
 def OneWay [∀ pk, Fintype (X pk)] [∀ pk, DecidableEq (X pk)]
@@ -263,9 +264,7 @@ noncomputable def keyExchange [∀ pk, Fintype (X pk)]
 theorem keyExchange_correct [∀ pk, Fintype (X pk)] {T : ℕ → TrapdoorFunction PK SK X Y}
     (hcorr : ∀ n, (T n).Correct) : (keyExchange T).Correct := by
   intro n outcome h
-  simp only [keyExchange, keyExchangeExecution, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at h
-  obtain ⟨sk, hsk, x, -, rfl⟩ := h
+  supp_cases h [keyExchange, keyExchangeExecution] with ⟨sk, hsk, x, rfl⟩
   exact hcorr n sk hsk x
 
 /-- For a scheme family `T` that is `Correct` at parameter `n`, running `anonKEGame` on

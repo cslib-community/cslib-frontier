@@ -5,16 +5,20 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Computability.PropertyTesting.Monotonicity.EdgeTester
+import CslibFrontier.Computability.PropertyTesting.Monotonicity.UnateDistance
 
 /-! Concrete instances of monotonicity testing on small cubes: a monotone function (the `AND` of
 two bits) with no violated edges, accepted with probability one; the anti-dictator `x ↦ ¬ x 0` on
 three bits, with an explicit violated edge, its exact distance to monotone and exact acceptance
 probability; a nonvacuous instance of the soundness bound with explicit parameters; one trial
-being too few; and the degenerate cube of dimension `0`. -/
+being too few; the degenerate cube of dimension `0`; and concrete witnesses of `sparseRelDist`
+at the zero-support boundary (`= ⊤`) and `sparseRelDistMonotone` on a nonzero-support
+non-monotone function (`= 1`). -/
 
 namespace CslibFrontierTests.PropertyTestingMonotonicity
 
 open Cslib Cslib.BitString Cslib.PCP Finset Function
+open scoped ENNReal
 
 /-- The `AND` of two bits. -/
 def and2 (x : Fin 2 → Bool) : Bool := x 0 && x 1
@@ -128,5 +132,28 @@ example (f : (Fin 0 → Bool) → Bool) : relDistMonotone f = 0 :=
 example (f : (Fin 0 → Bool) → Bool) : (edgeTest (Fin 0)).acceptProb f = 0 := by
   rw [LocalTest.acceptProb_eq_card_div]
   simp
+
+/-! ### Sparse relative distance boundary witnesses -/
+
+-- On `const false` (`|f⁻¹(1)| = 0`), `sparseRelDist` separates distinct functions via `k / 0 = ⊤`.
+example : sparseRelDist (fun _ : Fin 2 → Bool => false) (fun _ => true) = ⊤ := by
+  rw [sparseRelDist_eq_hammingDist_div]
+  have hsupp : supportFinset (fun _ : Fin 2 → Bool => false) = ∅ :=
+    Finset.eq_empty_iff_forall_notMem.2 fun _ => by simp
+  have hham : hammingDist (fun _ : Fin 2 → Bool => false) (fun _ => true) = 4 := by decide
+  rw [hsupp, hham, card_empty, Nat.cast_zero]
+  exact ENNReal.div_zero (by norm_num)
+
+-- On a nonzero-support non-monotone function, `sparseRelDistMonotone` equals
+-- `distMonotone / |f⁻¹(1)|`.
+example : sparseRelDistMonotone antiDictator = 1 := by
+  rw [sparseRelDistMonotone_eq_distMonotone_div, distMonotone_antiDictator]
+  have hsupp : #(supportFinset antiDictator) = 4 := by
+    have : supportFinset antiDictator = Finset.univ.filter fun x => antiDictator x = true := by
+      ext x; simp
+    rw [this]
+    decide
+  rw [hsupp]
+  exact ENNReal.div_self (by norm_num) (by norm_num)
 
 end CslibFrontierTests.PropertyTestingMonotonicity

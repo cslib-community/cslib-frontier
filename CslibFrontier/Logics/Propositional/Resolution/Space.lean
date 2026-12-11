@@ -125,28 +125,44 @@ variable {φ : CNF V} {s t : ℕ}
 theorem configLTS_tr {M M' : Finset (Clause V)} {m : ConfigMove V} :
     (φ.configLTS s).Tr M m M' ↔ φ.ConfigStep M m M' ∧ M'.card ≤ s := Iff.rfl
 
-/-- A run within space `s` is a run within any larger space. -/
-theorem configLTS_mTr_mono (hst : s ≤ t) {M M' : Finset (Clause V)} {ms : List (ConfigMove V)}
-    (h : (φ.configLTS s).MTr M ms M') : (φ.configLTS t).MTr M ms M' := by
+/-- Transport a multi-step `ConfigStep` run along a weaker configuration invariant `P → Q`. -/
+theorem configStep_mTr_mono {P Q : Finset (Clause V) → Prop} (hPQ : ∀ A, P A → Q A)
+    {M M' : Finset (Clause V)} {ms : List (ConfigMove V)}
+    (h : ({ Tr := fun A mv B => φ.ConfigStep A mv B ∧ P B } :
+      LTS (Finset (Clause V)) (ConfigMove V)).MTr M ms M') :
+    ({ Tr := fun A mv B => φ.ConfigStep A mv B ∧ Q B } :
+      LTS (Finset (Clause V)) (ConfigMove V)).MTr M ms M' := by
   induction h with
   | refl => exact .refl
-  | stepL h _ ih => exact .stepL ⟨h.1, h.2.trans hst⟩ ih
+  | stepL hstep _ ih => exact .stepL ⟨hstep.1, hPQ _ hstep.2⟩ ih
 
-/-- A configuration reachable from one of derivable clauses consists of derivable clauses. -/
-theorem derives_of_configLTS_mTr {M M' : Finset (Clause V)} {ms : List (ConfigMove V)}
-    (h : (φ.configLTS s).MTr M ms M') (hM : ∀ c ∈ M, φ.Derives c) : ∀ c ∈ M', φ.Derives c := by
+/-- A configuration reachable via `ConfigStep` from derivable clauses consists of derivable
+clauses. -/
+theorem derives_of_configStep_mTr {P : Finset (Clause V) → Prop}
+    {M M' : Finset (Clause V)} {ms : List (ConfigMove V)}
+    (h : ({ Tr := fun A mv B => φ.ConfigStep A mv B ∧ P B } :
+      LTS (Finset (Clause V)) (ConfigMove V)).MTr M ms M')
+    (hM : ∀ c ∈ M, φ.Derives c) : ∀ c ∈ M', φ.Derives c := by
   induction h with
   | refl => exact hM
   | stepL hstep _ ih =>
     refine ih fun c hc => ?_
     cases hstep.1 with
-    | download hc' =>
-      rcases Finset.mem_insert.1 hc with rfl | hc
-      exacts [.mem hc', hM c hc]
+    | download hc' => exact (Finset.mem_insert.1 hc).elim (· ▸ .mem hc') (hM c)
     | infer v h₁ h₂ hv₁ hv₂ =>
-      rcases Finset.mem_insert.1 hc with rfl | hc
-      exacts [.resolvent v (hM _ h₁) (hM _ h₂) hv₁ hv₂, hM c hc]
+      exact (Finset.mem_insert.1 hc).elim
+        (· ▸ .resolvent v (hM _ h₁) (hM _ h₂) hv₁ hv₂) (hM c)
     | erase _ => exact hM c (Finset.mem_of_mem_erase hc)
+
+/-- A run within space `s` is a run within any larger space. -/
+theorem configLTS_mTr_mono (hst : s ≤ t) {M M' : Finset (Clause V)} {ms : List (ConfigMove V)}
+    (h : (φ.configLTS s).MTr M ms M') : (φ.configLTS t).MTr M ms M' :=
+  configStep_mTr_mono (fun _ hle => hle.trans hst) h
+
+/-- A configuration reachable from one of derivable clauses consists of derivable clauses. -/
+theorem derives_of_configLTS_mTr {M M' : Finset (Clause V)} {ms : List (ConfigMove V)}
+    (h : (φ.configLTS s).MTr M ms M') (hM : ∀ c ∈ M, φ.Derives c) : ∀ c ∈ M', φ.Derives c :=
+  derives_of_configStep_mTr h hM
 
 /-- A run that introduces the empty clause into a configuration without it holds `3` clauses at
 some point. -/
@@ -191,19 +207,19 @@ theorem exists_configLTS_mTr_of_subset {M N : Finset (Clause V)} (hNM : N ⊆ M)
     exact ⟨[], .refl⟩
   | succ n ih =>
     obtain ⟨c, hc⟩ : (M \ N).Nonempty := Finset.card_pos.1 (by omega)
-    obtain ⟨hcM, hcN⟩ := Finset.mem_sdiff.1 hc
+    obtain ⟨_, hcN⟩ := Finset.mem_sdiff.1 hc
     obtain ⟨ms, hms⟩ := ih (M := M.erase c)
       (fun x hx => Finset.mem_erase.2 ⟨fun hxc => hcN (hxc ▸ hx), hNM hx⟩)
-      ((Finset.card_erase_le).trans hM)
+      (Finset.card_erase_le.trans hM)
       (by rw [Finset.erase_sdiff_comm, Finset.card_erase_of_mem hc, h]; rfl)
-    exact ⟨.erase c :: ms, .stepL ⟨.erase c, (Finset.card_erase_le).trans hM⟩ hms⟩
+    exact ⟨.erase c :: ms, .stepL ⟨.erase c, Finset.card_erase_le.trans hM⟩ hms⟩
 
 namespace RefutableInSpace
 
 /-- **Soundness**: a formula refutable in some clause space is unsatisfiable. -/
-theorem not_satisfiable (h : φ.RefutableInSpace s) : ¬ φ.Satisfiable := by
-  obtain ⟨ms, M, hM, hnil⟩ := h
-  exact (derives_of_configLTS_mTr hM (by simp) [] hnil).not_satisfiable
+theorem not_satisfiable (h : φ.RefutableInSpace s) : ¬ φ.Satisfiable :=
+  let ⟨_, _, hM, hnil⟩ := h
+  (derives_of_configLTS_mTr hM (by simp) [] hnil).not_satisfiable
 
 /-- `RefutableInSpace` is monotone in the space bound. -/
 theorem mono (h : φ.RefutableInSpace s) (hst : s ≤ t) : φ.RefutableInSpace t :=
@@ -226,16 +242,14 @@ private theorem exists_configLTS_mTr_toFinset {ls : List (Clause V)} (h : φ.IsP
   | nil => exact ⟨[], .refl⟩
   | @mem _ c _ hc ih =>
     obtain ⟨ms, hms⟩ := ih
-    refine ⟨ms ++ [.download c], (configLTS_mTr_mono (Nat.le_succ _) hms).stepR _ ⟨?_, ?_⟩⟩
-    · rw [List.toFinset_cons]
-      exact .download hc
-    · exact List.toFinset_card_le _
+    exact ⟨ms ++ [.download c], (configLTS_mTr_mono (Nat.le_succ _) hms).stepR _
+      ⟨List.toFinset_cons (a := c) ▸ .download hc, List.toFinset_card_le _⟩⟩
   | @resolvent _ c₁ c₂ v _ h₁ h₂ hv₁ hv₂ ih =>
     obtain ⟨ms, hms⟩ := ih
-    refine ⟨ms ++ [.infer c₁ c₂ v], (configLTS_mTr_mono (Nat.le_succ _) hms).stepR _ ⟨?_, ?_⟩⟩
-    · rw [List.toFinset_cons]
-      exact .infer v (List.mem_toFinset.2 h₁) (List.mem_toFinset.2 h₂) hv₁ hv₂
-    · exact List.toFinset_card_le _
+    exact ⟨ms ++ [.infer c₁ c₂ v], (configLTS_mTr_mono (Nat.le_succ _) hms).stepR _
+      ⟨List.toFinset_cons (a := c₁.resolvent c₂ v) ▸
+        .infer v (List.mem_toFinset.2 h₁) (List.mem_toFinset.2 h₂) hv₁ hv₂,
+        List.toFinset_card_le _⟩⟩
 
 /-- **Clause space is at most size**: a refutation with `s` lines gives a refutation in clause space
 `s`, which downloads or derives the lines in order and never erases. -/
@@ -246,10 +260,10 @@ theorem RefutableInSize.refutableInSpace (h : φ.RefutableInSize s) : φ.Refutab
 
 /-- **Resolution refutes exactly the unsatisfiable formulas**, in some clause space. -/
 theorem exists_refutableInSpace_iff_not_satisfiable :
-    (∃ s, φ.RefutableInSpace s) ↔ ¬ φ.Satisfiable := by
-  refine ⟨fun ⟨_, h⟩ => h.not_satisfiable, fun h => ?_⟩
-  obtain ⟨s, hs⟩ := exists_refutableInSize_iff_not_satisfiable.2 h
-  exact ⟨s, hs.refutableInSpace⟩
+    (∃ s, φ.RefutableInSpace s) ↔ ¬ φ.Satisfiable :=
+  ⟨fun ⟨_, h⟩ => h.not_satisfiable, fun h =>
+    let ⟨s, hs⟩ := exists_refutableInSize_iff_not_satisfiable.2 h
+    ⟨s, hs.refutableInSpace⟩⟩
 
 end CNF
 

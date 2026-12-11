@@ -11,8 +11,13 @@ public import CslibFrontier.Crypto.Computational.Basic
 public import CslibFrontier.Crypto.Game.Hybrid
 public import CslibFrontier.Computability.Probabilistic.Repeat
 public import CslibFrontier.Computability.Probabilistic.UniformNat
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.DPi
+public import CslibFrontier.Languages.Probabilistic.Vector
+import CslibFrontier.Computability.Probabilistic.Vector
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Replacing independent samples one coordinate at a time
@@ -34,6 +39,8 @@ tuple-index bookkeeping, and apply to arbitrary discrete sample types.
 * `Cslib.Crypto.sequenceTest_advantage`: the corresponding exact unsigned loss,
   including count zero.
 * `Cslib.Crypto.isPPTOn_sequenceTest`: a uniform strict PPT certificate, including padding indices.
+* `Cslib.Crypto.ComputationallyIndistinguishable.piFin`: parallel indistinguishability for
+  fixed-length heterogeneous `Fin m` tuples of independent PPT samplers under `encFinFn`.
 
 ## References
 
@@ -168,15 +175,7 @@ theorem isPPTOn_sequenceHybrid {Param : Type} {input : Param ↪ List Bool} {sam
     (hsplit : ComputableInPolyTime split input encUnary) :
     IsPPTOn input (encList sample)
       (fun a => sequenceHybrid (replacement a) (original a) (count a) (split a)) := by
-  have hfront := hreplacement.replicate hsplit
-  have hremain := ComputableInPolyTime.unary_sub.comp (hcount.prod hsplit)
-  have hback := (horiginal.replicate hremain).preprocess
-    (ComputableInPolyTime.fst input (encList sample))
-  have houter := ComputableInPolyTime.fst (encPair input (encList sample)) (encList sample)
-  have hlast := ComputableInPolyTime.snd (encPair input (encList sample)) (encList sample)
-  have hjoin := ComputableInPolyTime.listAppend' houter.snd' hlast
-  simpa only [sequenceHybrid, bind_pure_comp, Function.comp_def] using
-    hfront.bind_with (hback.map_with hjoin)
+  realize_ppt [sequenceHybrid]
 
 /-- The inserted challenge and every simulated coordinate are charged by the strict PPT
 certificate. The test may capture the complete original input. -/
@@ -187,28 +186,13 @@ theorem isPPTOn_spliceTest {Param : Type} {input : Param ↪ List Bool} {sample 
     (horiginal : IsPPTOn input sample original)
     (hbefore : ComputableInPolyTime before input encUnary)
     (hafter : ComputableInPolyTime after input encUnary)
-    (htest : IsPPTOn (encPair input (encList sample)) encBool
+    (htest : IsPPTOn (encProd input (encList sample)) encBool
       (fun pair => test pair.1 pair.2))
     (hchallenge : ComputableInPolyTime challenge input sample) :
     IsPPTOn input encBool
       (fun a => spliceTest (replacement a) (original a) (before a) (after a)
         (test a) (challenge a)) := by
-  have hfront := hreplacement.replicate hbefore
-  have hback := (horiginal.replicate hafter).preprocess
-    (ComputableInPolyTime.fst input (encList sample))
-  have houter := ComputableInPolyTime.fst (encPair input (encList sample)) (encList sample)
-  have hlast := ComputableInPolyTime.snd (encPair input (encList sample)) (encList sample)
-  have harg := houter.fst'.prod (ComputableInPolyTime.listAppend' houter.snd'
-    (ComputableInPolyTime.cons' (hchallenge.comp houter.fst') hlast))
-  have hpost : IsPPTOn (encPair (encPair input (encList sample)) (encList sample)) encBool
-      (fun p => test p.1.1 (p.1.2 ++ challenge p.1.1 :: p.2)) := by
-    simpa only [Function.comp_def] using htest.preprocess harg
-  have hbody := hback.bind_with
-    (second := fun p back => test p.1 (p.2 ++ challenge p.1 :: back)) hpost
-  simpa only [spliceTest, Function.comp_def] using
-    hfront.bind_with (second := fun a front => do
-      let back ← OracleComp.replicate (after a) (original a)
-      test a (front ++ challenge a :: back)) hbody
+  realize_ppt [spliceTest]
 
 attribute [program_certificate] isPPTOn_spliceTest
 
@@ -220,29 +204,12 @@ theorem isPPTOn_sequenceTest {Param : Type} {input : Param ↪ List Bool} {sampl
     (hreplacement : IsPPTOn input sample replacement)
     (horiginal : IsPPTOn input sample original)
     (hcount : ComputableInPolyTime count input encUnary)
-    (htest : IsPPTOn (encPair input (encList sample)) encBool
+    (htest : IsPPTOn (encProd input (encList sample)) encBool
       (fun pair => test pair.1 pair.2))
     (hchallenge : ComputableInPolyTime challenge input sample) :
     IsPPTOn input encBool
       (fun a => sequenceTest (replacement a) (original a) (count a) (test a) (challenge a)) := by
-  have hfirst := isPPTOn_sampleDyadicIndex hcount
-  have ha := ComputableInPolyTime.fst input encUnary
-  have hi := ComputableInPolyTime.snd input encUnary
-  have htest' : IsPPTOn (encPair (encPair input encUnary) (encList sample)) encBool
-      (fun p => test p.1.1 p.2) := htest.preprocess
-    ((ComputableInPolyTime.fst (encPair input encUnary) (encList sample)).fst'.prod
-      (ComputableInPolyTime.snd (encPair input encUnary) (encList sample)))
-  have hafter := ComputableInPolyTime.unary_sub.comp
-    ((ComputableInPolyTime.unary_sub.comp ((hcount.comp ha).prod hi)).prod
-      (ComputableInPolyTime.const 1))
-  have hsplice := isPPTOn_spliceTest (test := fun p : Param × ℕ => test p.1)
-    (hreplacement.preprocess ha) (horiginal.preprocess ha)
-    hi hafter htest' (hchallenge.comp ha)
-  have hcond := ComputableInPolyTime.unary_lt' hi (hcount.comp ha)
-  have hfalse : IsPPTOn (encPair input encUnary) encBool (fun _ => pure false) :=
-    (ComputableInPolyTime.const false).isPPTOn
-  have hbranch := IsPPTOn.ite hcond hsplice hfalse
-  simpa only [sequenceTest, Function.comp_def] using hfirst.bind_with hbranch
+  realize_ppt [sequenceTest]
 
 attribute [program_certificate] isPPTOn_sequenceTest
 
@@ -254,46 +221,88 @@ theorem ComputationallyIndistinguishable.replicate_bind {orig repl : ℕ → Pro
       (fun n => ProbComp.eval (orig n)) (fun n => ProbComp.eval (repl n)))
     {count : ℕ → ℕ} (hcount : ComputableInPolyTime count encUnary encUnary)
     {process : ℕ → List (List Bool) → ProbComp (List Bool)}
-    (hprocess : IsPPTOn (encPair encUnary (encList encBits)) encBits
+    (hprocess : IsPPTOn (encProd encUnary (encList encBits)) encBits
       (fun p => process p.1 p.2)) :
     ComputationallyIndistinguishable
       (fun n => ProbComp.eval (OracleComp.replicate (count n) (orig n) >>= process n))
       (fun n => ProbComp.eval (OracleComp.replicate (count n) (repl n) >>= process n)) := by
-  have hcount := hcount.tidy
   intro adversary hadversary
   let test (n : ℕ) (xs : List (List Bool)) : ProbComp Bool := process n xs >>= adversary n
-  have htest : IsPPTOn (encPair encUnary (encList encBits)) encBool
+  have htest : IsPPTOn (encProd encUnary (encList encBits)) encBool
       (fun p => test p.1 p.2) := by
-    dsimp only [test]
-    ppt
+    have _ := hadversary.on
+    realize_ppt [test]
   let red : Distinguisher := fun n challenge =>
     sequenceTest (repl n) (orig n) (count n) (test n) challenge
   have hred : IsPPT encBool red := by
-    change IsPPTOn (encPair encUnary encBits) encBool (fun p => red p.1 p.2)
-    dsimp only [red]
-    ppt
-  have hpoly : PolynomiallyBounded (fun n => dyadicSize (count n)) := by
-    have hc : PolynomiallyBounded count := hcount.polynomiallyBounded
-    fun_prop
-  have hneg := (h red hred).polynomiallyBounded_mul hpoly
-  refine negligible_of_le hneg (fun n => ?_)
-  apply le_of_eq
-  dsimp only
-  have horig_eq : distinguishingGame
-      (ProbComp.eval (OracleComp.replicate (count n) (orig n) >>= process n)) (adversary n) =
-      ProbComp.eval (OracleComp.replicate (count n) (orig n) >>= test n) := by
-    simp only [pmf_norm, distinguishingGame_eq_bind, test]
-  have hrepl_eq : distinguishingGame
-      (ProbComp.eval (OracleComp.replicate (count n) (repl n) >>= process n)) (adversary n) =
-      ProbComp.eval (OracleComp.replicate (count n) (repl n) >>= test n) := by
-    simp only [pmf_norm, distinguishingGame_eq_bind, test]
-  have hred_orig : distinguishingGame (ProbComp.eval (orig n)) (red n) =
-      ProbComp.eval (orig n >>= sequenceTest (repl n) (orig n) (count n) (test n)) := by
-    simp only [distinguishingGame_eq_bind, PMF.monad_bind_eq_bind, red, ProbComp.eval_bind]
-  have hred_repl : distinguishingGame (ProbComp.eval (repl n)) (red n) =
-      ProbComp.eval (repl n >>= sequenceTest (repl n) (orig n) (count n) (test n)) := by
-    simp only [distinguishingGame_eq_bind, PMF.monad_bind_eq_bind, red, ProbComp.eval_bind]
-  rw [horig_eq, hrepl_eq, hred_orig, hred_repl]
-  exact sequenceTest_advantage (repl n) (orig n) (count n) (test n)
+    realize_ppt [red]
+  have hredAdv := h red hred
+  simp only [distinguishingGame_eq_bind, PMF.monad_bind_eq_bind, ← ProbComp.eval_bind] at hredAdv
+  negligible using fun n => by
+    simpa only [distinguishingGame_eq_bind, PMF.monad_bind_eq_bind, ← ProbComp.eval_bind,
+      bind_assoc] using (sequenceTest_advantage (repl n) (orig n) (count n) (test n)).le
+
+/-- Parallel computational indistinguishability for fixed-length heterogeneous `Fin m` tuples of
+independent PPT bit-string samplers, framed via `encFinFn m encBits`. -/
+theorem ComputationallyIndistinguishable.piFin :
+    ∀ {m : ℕ} {f₀ f₁ : Fin m → ℕ → ProbComp (List Bool)},
+      (∀ j, ComputationallyIndistinguishable
+        (fun n => ProbComp.eval (f₀ j n)) (fun n => ProbComp.eval (f₁ j n))) →
+      (∀ j, IsPPTOn encUnary encBits (f₀ j)) →
+      (∀ j, IsPPTOn encUnary encBits (f₁ j)) →
+      ComputationallyIndistinguishable
+        (fun n => (ProbComp.eval (OracleComp.pi fun j => f₀ j n)).map (encFinFn m encBits))
+        (fun n => (ProbComp.eval (OracleComp.pi fun j => f₁ j n)).map (encFinFn m encBits))
+  | 0, _, _, _, _, _ => by
+    have h0 : ∀ f : Fin 0 → ℕ → ProbComp (List Bool),
+        (fun n => (ProbComp.eval (OracleComp.pi fun j => f j n)).map (encFinFn 0 encBits)) =
+          fun _ => PMF.pure [] := fun f =>
+      funext fun n => by simp [OracleComp.pi_zero, encFinFn_apply, encList_nil]
+    rw [h0, h0]
+    exact ComputationallyIndistinguishable.refl _
+  | m + 1, f₀, f₁, h, hp₀, hp₁ => by
+    have htl₀ : IsPPTOn encUnary encBits
+        (fun n => encFinFn m encBits <$> OracleComp.pi fun j : Fin m => f₀ j.succ n) :=
+      isPPTOn_iff_encoded.mp (IsPPTOn.pi fun j => hp₀ j.succ)
+    have hhd₁ := hp₁ 0
+    have hK₁ : IsPPT encBits fun n hd => do
+        let tlWord ← encFinFn m encBits <$> OracleComp.pi fun j : Fin m => f₀ j.succ n
+        return delimit hd ++ tlWord := by
+      realize_ppt
+    have hK₂ : IsPPT encBits fun n tlWord => do
+        let hd ← f₁ 0 n
+        return delimit hd ++ tlWord := by
+      realize_ppt
+    have hhop₁ := (h 0).bind hK₁
+    have hhop₂ := (ComputationallyIndistinguishable.piFin (fun j => h j.succ)
+      (fun j => hp₀ j.succ) (fun j => hp₁ j.succ)).bind hK₂
+    have hL : (fun n => (ProbComp.eval (OracleComp.pi fun j => f₀ j n)).map
+          (encFinFn (m + 1) encBits)) =
+        (fun n => (ProbComp.eval (f₀ 0 n)).bind fun hd => ProbComp.eval (do
+          let tlWord ← encFinFn m encBits <$> OracleComp.pi fun j : Fin m => f₀ j.succ n
+          return delimit hd ++ tlWord)) := funext fun n => by
+      simp only [OracleComp.pi_succ, pmf_norm, encFinFn_apply, List.ofFn_succ, encList_cons,
+        encBits_apply, Fin.cons_zero, Fin.cons_succ]
+      rfl
+    have hmid : (fun n => (ProbComp.eval (f₁ 0 n)).bind fun hd => ProbComp.eval (do
+          let tlWord ← encFinFn m encBits <$> OracleComp.pi fun j : Fin m => f₀ j.succ n
+          return delimit hd ++ tlWord)) =
+        (fun n => ((ProbComp.eval (OracleComp.pi fun j : Fin m => f₀ j.succ n)).map
+          (encFinFn m encBits)).bind fun tlWord => ProbComp.eval (do
+            let hd ← f₁ 0 n
+            return delimit hd ++ tlWord)) := funext fun n => by
+      simp only [pmf_norm]
+      pmf_swap
+    have hR : (fun n => (ProbComp.eval (OracleComp.pi fun j => f₁ j n)).map
+          (encFinFn (m + 1) encBits)) =
+        (fun n => ((ProbComp.eval (OracleComp.pi fun j : Fin m => f₁ j.succ n)).map
+          (encFinFn m encBits)).bind fun tlWord => ProbComp.eval (do
+            let hd ← f₁ 0 n
+            return delimit hd ++ tlWord)) := funext fun n => by
+      simp only [OracleComp.pi_succ, pmf_norm, encFinFn_apply, List.ofFn_succ, encList_cons,
+        encBits_apply, Fin.cons_zero, Fin.cons_succ]
+      pmf_swap
+    rw [hL, hR]
+    exact hhop₁.trans (hmid ▸ hhop₂)
 
 end Cslib.Crypto

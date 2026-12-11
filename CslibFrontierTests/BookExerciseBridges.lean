@@ -39,7 +39,7 @@ example {n : Type*} [Fintype n] [DecidableEq n] {M : Matrix n n ℝ}
   exact Matrix.transpose_mem_colStochastic_iff_mem_rowStochastic.mpr hM
 
 -- AB 2 §3: hardness does not imply completeness.
-example : ¬ NPComplete (encPair encBits encBits) haltingProblem :=
+example : ¬ NPComplete (encProd encBits encBits) haltingProblem :=
   fun h => haltingProblem_notMem_NP h.1
 
 -- Goldreich 2.33(1): SAT is the promised witness in NP \ P, and it reduces to its complement.

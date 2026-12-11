@@ -9,11 +9,11 @@ module
 
 public import CslibFrontier.Crypto.Game.Experiment
 public import Mathlib.Algebra.Module.ZMod
-import CslibFrontier.Crypto.Game.Hop
-import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Discrete-logarithm and Diffie–Hellman experiments in a fixed group
@@ -33,8 +33,8 @@ groups are in `CslibFrontier/Crypto/Computational/DiscreteLog.lean` and
 
 ## Main definitions
 
-* `Cslib.Crypto.dlExperiment`, `Cslib.Crypto.dlAdvantage`: Attack Game 10.4 and its success
-  probability.
+* `Cslib.Crypto.dlChallenge`, `Cslib.Crypto.dlExperiment`, `Cslib.Crypto.dlAdvantage`: Attack
+  Game 10.4, its fixed-exponent challenge step, and its success probability.
 * `Cslib.Crypto.cdhExperiment`, `Cslib.Crypto.cdhAdvantage`: Attack Game 10.5 and its success
   probability.
 * `Cslib.Crypto.ddhRealExperiment`, `Cslib.Crypto.ddhRandomExperiment`, `Cslib.Crypto.ddhAdvantage`:
@@ -74,13 +74,18 @@ variable {G : Type} [AddCommGroup G] (q : ℕ) [NeZero q] [Module (ZMod q) G] (g
 
 /-! ### Discrete logarithm -/
 
-/-- The discrete-logarithm experiment ([BonehShoup2023], Attack Game 10.4) in the group generated
-by `g`: the challenger draws a uniform exponent `a` and gives the adversary `a • g` (the textbook
-`g^a`); the adversary wins when it outputs `a`. -/
-@[expose] noncomputable def dlExperiment (A : G → ProbComp (ZMod q)) : Experiment := do
-  let a ← $ᵗ ZMod q
+/-- One fixed-exponent discrete-logarithm challenge round for base element `g : G` and scalar
+`a : ZMod q`: give `A` the challenge `a • g` and check whether its output equals `a`. -/
+noncomputable abbrev dlChallenge (A : G → ProbComp (ZMod q)) (a : ZMod q) :
+    Experiment := do
   let guess ← A (a • g)
   return guess = a
+
+/-- The discrete-logarithm experiment ([BonehShoup2023], Attack Game 10.4) for base element `g`:
+the challenger draws a uniform exponent `a` and runs `dlChallenge q g A a`. -/
+@[expose] noncomputable def dlExperiment (A : G → ProbComp (ZMod q)) : Experiment := do
+  let a ← $ᵗ ZMod q
+  dlChallenge q g A a
 
 /-- The discrete-logarithm advantage of `A`: its success probability in `dlExperiment`. -/
 @[expose] noncomputable def dlAdvantage (A : G → ProbComp (ZMod q)) : ℝ≥0 :=
@@ -209,16 +214,16 @@ variable {G : Type} [AddCommGroup G] [DecidableEq G] (q : ℕ) [NeZero q] [Modul
 `a • (b • g) = (a * b) • g`. No hypothesis on `G`, `q` or `g` is needed. -/
 theorem dlAdvantage_le_cdhAdvantage_dlToCDH (A : G → ProbComp (ZMod q)) :
     dlAdvantage q g A ≤ cdhAdvantage q g (dlToCDH A) := by
-  refine Game.succProbability_mono ?_
-  simp only [dlExperiment, cdhExperiment, dlToCDH, ProbComp.eval_bind, ProbComp.eval_pure,
-    ProbComp.eval_uniform, PMF.bind_bind, PMF.pure_bind]
-  refine PMF.bind_apply_mono_on_support _ _ fun a _ => ?_
+  simp only [dlAdvantage, cdhAdvantage, Experiment.succProbability, dlExperiment, cdhExperiment,
+    dlToCDH, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform, PMF.bind_bind,
+    PMF.pure_bind]
+  refine Game.succProbability_bind_mono_on_support _ fun a _ => ?_
   rw [← PMF.bind_const (PMF.uniformOfFintype (ZMod q)) (PMF.bind _ _)]
-  refine PMF.bind_apply_mono_on_support _ _ fun b _ => ?_
-  refine PMF.bind_apply_mono_on_support _ _ fun guess _ => ?_
+  refine Game.succProbability_bind_mono_on_support _ fun b _ =>
+    Game.succProbability_bind_mono_on_support _ fun guess _ => ?_
   by_cases h : guess = a
-  · simp [h, smul_smul]
-  · simp [h]
+  · simp [Game.succProbability, h, smul_smul]
+  · simp [Game.succProbability, h]
 
 /-- In the real DDH world, `cdhToDDH A` runs the CDH experiment for `A`. -/
 @[simp] theorem ddhRealExperiment_cdhToDDH (A : G → G → ProbComp G) :
@@ -250,14 +255,11 @@ has order `q`, the CDH advantage of `A` is at most the DDH advantage of `cdhToDD
 theorem cdhAdvantage_le_ddhAdvantage_cdhToDDH_add
     (hg : Function.Injective fun c : ZMod q => c • g) (A : G → G → ProbComp G) :
     cdhAdvantage q g A ≤ ddhAdvantage q g (cdhToDDH A) + 1 / q := by
-  have hrandom := probability_ddhRandomExperiment_cdhToDDH_le q g hg A
+  have hsub : (cdhAdvantage q g A : ℝ) - 1 / q ≤ ddhAdvantage q g (cdhToDDH A) :=
+    Game.sub_le_coe_advantage_of_le (g₁ := ProbComp.eval (ddhRealExperiment q g (cdhToDDH A)))
+      le_rfl (probability_ddhRandomExperiment_cdhToDDH_le q g hg A)
   rw [← NNReal.coe_le_coe]
-  push_cast
-  calc Pr[cdhExperiment q g A]
-      = Pr[ddhRealExperiment q g (cdhToDDH A)] := rfl
-    _ ≤ Pr[ddhRandomExperiment q g (cdhToDDH A)] + ddhAdvantage q g (cdhToDDH A) :=
-        (Game.approxEq_advantage _ _).le_add
-    _ ≤ ddhAdvantage q g (cdhToDDH A) + 1 / q := by linarith
+  cast_linarith
 
 end Bounds
 

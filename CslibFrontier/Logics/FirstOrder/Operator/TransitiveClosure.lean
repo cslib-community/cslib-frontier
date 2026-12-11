@@ -96,7 +96,7 @@ namespace Cslib.Logic.FO.TC
 /-- Interpret closure as reflexive reachability between endpoint tuples. -/
 @[expose] def interpretation {M : Type z} : Interpretation shape M :=
   fun _ bodies args =>
-    Relation.ReflTransGen (fun xs ys => bodies (0 : Fin 1) RelEnv.empty (pair xs ys))
+    Relation.ReflTransGen (fun xs ys => bodies (0 : Fin 1) ScopedEnv.empty (pair xs ys))
       (left args) (right args)
 
 /-- Enlarging the body relation preserves all paths. -/
@@ -104,7 +104,7 @@ theorem interpretation_respects {M : Type z} :
     (@interpretation M).Respects policy.variance := by
   intro k F G h args hp
   exact Relation.ReflTransGen.mono
-    (fun xs ys hxy => h (0 : Fin 1) RelEnv.empty (pair xs ys) hxy) _ _ hp
+    (fun xs ys hxy => h (0 : Fin 1) ScopedEnv.empty (pair xs ys) hxy) _ _ hp
 
 variable {L : Language.{u, v}} {Γ : List ℕ} {α : Type w} {M : Type z} [L.Structure M]
 

@@ -530,6 +530,81 @@ class WorktreeCreateTests(unittest.TestCase):
         self.assertTrue((wt / ".lake/cache-bootstrap/attempt.json").is_file())
         self.assertFalse((self.work / ".lake/cache-bootstrap/attempt.json").exists())
 
+    def test_create_refuses_dir_name_escape_traversal_symlinks_and_leading_dash(self) -> None:
+        before_wt_list = git(self.work, "worktree", "list", "--porcelain")
+        outside_target = self.tmp / "escaped"
+        outside_link_dir = self.tmp / "outside-link-target"
+        outside_link_dir.mkdir()
+        (self.work / ".worktrees").mkdir(exist_ok=True)
+        (self.work / ".worktrees/outside-link").symlink_to(outside_link_dir, target_is_directory=True)
+        (self.work / ".worktrees/internal-link").symlink_to(
+            self.work / ".worktrees/other", target_is_directory=True,
+        )
+
+        for idx, bad_dir in enumerate((
+            "../../escaped",
+            "../../../escaped",
+            str(outside_target),
+            "nested/sub",
+            "a/../b",
+            "foo..bar",
+            "-bad",
+            "--detach",
+            "",
+            "outside-link",
+            "internal-link",
+        )):
+            with self.subTest(bad_dir=bad_dir):
+                branch = f"feature/bad-dir-{idx}"
+                res = self.create(branch, bad_dir, "HEAD")
+                self.assertNotEqual(res.returncode, 0, f"expected refusal for {bad_dir!r}")
+                self.assertFalse(outside_target.exists())
+                self.assertEqual(git(self.work, "branch", "--list", branch), "")
+                self.assertEqual(git(self.work, "worktree", "list", "--porcelain"), before_wt_list)
+
+    def test_create_refuses_invalid_branch_and_base_ref_option_injection(self) -> None:
+        before_wt_list = git(self.work, "worktree", "list", "--porcelain")
+
+        for bad_branch in ("--detach", "-b", "--orphan", "HEAD", "@", "a..b", "a@{0}", "@{-1}", ""):
+            with self.subTest(bad_branch=bad_branch):
+                res = self.create(bad_branch, "safe-dir", "HEAD")
+                self.assertNotEqual(res.returncode, 0, f"expected refusal for branch {bad_branch!r}")
+                self.assertFalse((self.work / ".worktrees/safe-dir").exists())
+                self.assertEqual(git(self.work, "worktree", "list", "--porcelain"), before_wt_list)
+
+        for idx, bad_ref in enumerate(("--detach", "-f", "--all", "main..HEAD", "HEAD:README", "bad@{ref}")):
+            with self.subTest(bad_ref=bad_ref):
+                branch = f"feature/bad-ref-{idx}"
+                res = self.create(branch, f"safe-ref-{idx}", bad_ref)
+                self.assertNotEqual(res.returncode, 0, f"expected refusal for base_ref {bad_ref!r}")
+                self.assertFalse((self.work / f".worktrees/safe-ref-{idx}").exists())
+                self.assertEqual(git(self.work, "branch", "--list", branch), "")
+                self.assertEqual(git(self.work, "worktree", "list", "--porcelain"), before_wt_list)
+
+        # Unknown flags are refused instead of being consumed as dir_name or base_ref.
+        res = self.create("feature/unknown-flag", "--typo")
+        self.assertNotEqual(res.returncode, 0)
+        self.assertFalse((self.work / ".worktrees/--typo").exists())
+        self.assertEqual(git(self.work, "worktree", "list", "--porcelain"), before_wt_list)
+
+    def test_help_prints_usage_and_exits_zero(self) -> None:
+        with tempfile.TemporaryDirectory() as nongit_dir:
+            standalone = pathlib.Path(nongit_dir) / "worktree.sh"
+            shutil.copy(SCRIPT, standalone)
+            for script_path, cwd in (
+                (self.work / "scripts/worktree.sh", self.work),
+                (standalone, pathlib.Path(nongit_dir)),
+            ):
+                for flag in ("--help", "-h"):
+                    with self.subTest(script=str(script_path), flag=flag):
+                        res = subprocess.run(
+                            ["bash", str(script_path), flag],
+                            cwd=cwd, capture_output=True, text=True, check=False, env=GIT_ENV,
+                        )
+                        self.assertEqual(res.returncode, 0, res.stderr)
+                        self.assertIn("Usage:", res.stdout)
+                        self.assertIn("scripts/worktree.sh create", res.stdout)
+
 
 @unittest.skipUnless(shutil.which("git"), "git is required")
 class WorktreeEnvironmentTests(unittest.TestCase):
@@ -1059,6 +1134,19 @@ exec "$REAL_GIT" "$@"
         self.assertEqual(result.returncode, 0, result.stderr)
         for cache in (nearby_cache, parent_cache, nested_cache):
             self.assertEqual(cache.read_bytes(), b"keep this cache\n")
+
+    def test_prune_merged_refuses_option_injection_and_range_base_ref(self) -> None:
+        target = self.root / ".worktrees/keep-me"
+        cache = self.registered(target)
+        for bad_arg in ("--all", "-n", "--unknown-flag", "main..HEAD", "bad@{ref}"):
+            with self.subTest(bad_arg=bad_arg):
+                res = subprocess.run(
+                    ["bash", str(self.root / "scripts/worktree.sh"), "prune-merged", bad_arg, "--dry-run"],
+                    cwd=self.root, capture_output=True, text=True, check=False, env=GIT_ENV,
+                )
+                self.assertNotEqual(res.returncode, 0, f"expected refusal for {bad_arg!r}")
+                self.assertTrue(target.exists())
+                self.assertEqual(cache.read_bytes(), b"keep this cache\n")
 
 
 if __name__ == "__main__":

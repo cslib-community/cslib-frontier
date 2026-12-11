@@ -5,12 +5,15 @@ Authors: Samuel Schlesinger
 -/
 
 module
+-- upstream: local-only (tests)
 
-public import CslibFrontier.Crypto.Primitives.PRF.RandPrefixFreeEncoding
-import CslibFrontier.Foundations.Data.List.ModifyLast
+import CslibFrontier.Crypto.Primitives.PRF.RandPrefixFreeEncoding
+import CslibFrontier.Crypto.Computational.CMAC
+import CslibFrontier.Crypto.Computational.CMAC.Cascade
+import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Foundations.Data.List.Last
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.RandomizedPrefixFree
 import Mathlib.Probability.ProbabilityMassFunction.Basic
-
-public section
 
 /-!
 # Tests for randomized prefix-free encodings
@@ -21,37 +24,37 @@ adds: non-empty messages for the one-key encoding, `0 < n` and `1 ≤ ℓ` for C
 independent CMAC keys.
 -/
 
+set_option linter.privateModule false
+
 namespace Cslib.Tests.RandPrefixFreeEncoding
 
-open Cslib Cslib.Crypto Cslib.Crypto.PRF Cslib.Probability
+open Cslib Cslib.Crypto Cslib.Crypto.PRF Cslib.Probability Turing.MultiTapeTM
 open scoped ENNReal
 
-/-! ### Corollaries -/
-
-/-- On `n`-bit blocks the one-key encoding is `2⁻ⁿ`-prefix-free (§6.7, `1/|X|` with `|X| = 2ⁿ`). -/
-example (n : ℕ) :
-    IsRandPrefixFreeEncoding (PMF.uniformOfFintype (BitString n))
-      (fun k (m : {m : List (BitString n) // m ≠ []}) => m.1.modifyLast (· + k))
-      ((2 : ℝ≥0∞) ^ n)⁻¹ := by
-  simpa [BitString.card] using isRandPrefixFreeEncoding_modifyLast_add (BitString n)
-
-/-- The one-key encoding restricted to the book's domain `X^{≤ℓ}_{>0}`, through `comp_injective`. -/
-example (X : Type*) [Fintype X] [Nonempty X] [AddGroup X] (ℓ : ℕ) :
-    IsRandPrefixFreeEncoding (PMF.uniformOfFintype X)
-      (fun k (m : {m : List X // m ≠ [] ∧ m.length ≤ ℓ}) => m.1.modifyLast (· + k))
-      (Fintype.card X : ℝ≥0∞)⁻¹ :=
-  (isRandPrefixFreeEncoding_modifyLast_add X).comp_injective
-    (e := fun m => ⟨m.1, m.2.1⟩) fun _ _ h => Subtype.ext (by simpa using congrArg Subtype.val h)
-
-/-- CMAC's encoding restricted to the book's domain `{0,1}^{≤nℓ}`, with at most `ℓ` blocks. -/
-example {n ℓ : ℕ} (hn : 0 < n) (hℓ : 1 ≤ ℓ) :
-    IsRandPrefixFreeEncoding (PMF.uniformOfFintype (BitString n × BitString n))
-        (fun k (m : {m : List Bool // m.length ≤ n * ℓ}) => cmacRpf n k m.1) ((2 : ℝ≥0∞) ^ n)⁻¹ ∧
-      ∀ k (m : {m : List Bool // m.length ≤ n * ℓ}), (cmacRpf n k m.1).length ≤ ℓ :=
-  ⟨(isRandPrefixFreeEncoding_cmacRpf hn).comp_injective Subtype.val_injective,
-    fun k m => length_cmacRpf_le hn hℓ k m.2⟩
-
+/-- The cascade key and reply width can be one bit smaller than the input block width.
+The real game still samples two masks of the input block width. -/
+example {F : List Bool → List Bool → List Bool}
+    (hF : PseudorandomFunctionOver (fun n => n + 1) id F) :
+    Game.Indistinguishable
+      (fun A n => ProbComp.eval (randomizedPrecompositionRealGame
+        (fun i => BitString.sampleList ((i + 1) + (i + 1)))
+        (boundedBitWordValid (fun i => i + 1) (fun _ => 2)) (fun i => cmacRpfWord (i + 1))
+        (cascadeFamily (fun i => i + 1) F) A n))
+      (fun A n => ProbComp.eval
+        (prfIdealGameOn (boundedBitWordValid (fun i => i + 1) (fun _ => 2)) id A n))
+      (IsOraclePPT (Operation := Unit) encBool) :=
+  PseudorandomFunctionOver.cascade_cmacRpfWord_indistinguishable hF
+    (ComputableInPolyTime.id'.unary_add' (ComputableInPolyTime.const 1))
+    (ComputableInPolyTime.const 2)
+    (negligible_inv_two_pow_comp_of_le fun n => Nat.le_succ n)
 /-! ### Concrete values -/
+
+/-- With masks `01` and `10`, a full block uses the first mask and an empty message uses the
+second mask after padding. A partial final block is padded while the earlier block is kept. -/
+example : cmacRpfWord 2 [false, true, true, false] [true, false] = [true, true] ∧
+    cmacRpfWord 2 [false, true, true, false] [] = [false, false] ∧
+    cmacRpfWord 2 [false, true, true, false] [true, false, true] = [true, false, false, true] :=
+  ⟨rfl, rfl, rfl⟩
 
 /-- `+` on `BitString 2` is bitwise XOR: `01 + 11 = 10`. -/
 example : (![false, true] + ![true, true] : BitString 2) = ![true, false] := by decide
@@ -99,10 +102,10 @@ example : ([] : List Bool).length ≤ 2 * 0 ∧ ¬ (cmacRpf 2 (0, 0) []).length 
 
 /-- With one key `k₁ = k₂ = k`, the empty message and `1 ‖ 0^(n-1)` have the same encoding for
 every `k` (`10` under XOR with `k` on 2-bit blocks). -/
-theorem cmacRpf_nil_eq_single_key {n : ℕ} (hn : 0 < n) (k : BitString n) :
+private theorem cmacRpf_nil_eq_single_key {n : ℕ} (hn : 0 < n) (k : BitString n) :
     cmacRpf n (k, k) [] = cmacRpf n (k, k) (true :: List.replicate (n - 1) false) := by
-  have hpad : Sponge.pad n [] = true :: List.replicate (n - 1) false :=
-    Sponge.pad_of_dvd hn (dvd_zero n)
+  have hpad : BitString.pad10star n [] = true :: List.replicate (n - 1) false :=
+    BitString.pad10star_of_dvd hn (dvd_zero n)
   have hlen : (true :: List.replicate (n - 1) false).length = n := by simp; omega
   simp [cmacRpf, cmacCore, hpad, hlen, hn]
 
@@ -117,5 +120,21 @@ example {n : ℕ} (hn : 0 < n) {ε : ℝ≥0∞} (hε : ε < 1) :
     Set.eq_univ_of_forall fun k => Or.inl (by rw [cmacRpf_nil_eq_single_key hn])
   rw [hall, (PMF.toOuterMeasure_apply_eq_one_iff _ _).mpr (by simp)] at hprob
   exact hprob.not_gt hε
+
+private def queryRepeatedEncoding : OracleDistinguisher := fun _ _ => do
+  let first ← ProbOracleComp.query ((), [true])
+  let malformed ← ProbOracleComp.query ((), [])
+  let second ← ProbOracleComp.query ((), [true])
+  return (first == [true, false]) && (first == second) && malformed.isEmpty
+
+/-- The real game reuses both sampled keys for a repeated valid query and gives the empty reply
+to a malformed query. The valid response reveals the two sampled bits in order. -/
+example :
+    ProbComp.eval (randomizedPrecompositionRealGame BitString.sampleList
+      (fun _ word => word == [true]) (fun _ key _ => key) (· ++ ·) queryRepeatedEncoding 1) =
+      (BitString.uniformList 1).bind (fun k =>
+        (BitString.uniformList 1).map (fun key => k ++ key == [true, false])) := by
+  simp [randomizedPrecompositionRealGame, queryRepeatedEncoding, ProbComp.eval_bind,
+    ProbOracleComp.run_bind, ProbOracleComp.run_query, PMF.map, Function.comp_def]
 
 end Cslib.Tests.RandPrefixFreeEncoding

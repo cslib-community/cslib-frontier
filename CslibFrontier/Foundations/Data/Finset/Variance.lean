@@ -26,6 +26,8 @@ the variance and covariance inline rather than through a named definition.
 
 * `Fintype.expect_sub_expect_mul_sub_expect`: the covariance is `𝔼 f g - 𝔼 f 𝔼 g`.
 * `Fintype.expect_sub_expect_sq`: the variance is `𝔼 f ^ 2 - (𝔼 f) ^ 2`.
+* `Fintype.expect_expect_sq_sub_eq`: the mean squared difference of two independent uniform
+  samples is twice the variance.
 
 ## References
 
@@ -56,5 +58,15 @@ average [O'Donnell, Proposition 1.13][ODonnell2014]. -/
 theorem expect_sub_expect_sq (f : α → ℝ) :
     𝔼 x, (f x - 𝔼 y, f y) ^ 2 = 𝔼 x, f x ^ 2 - (𝔼 x, f x) ^ 2 := by
   simpa only [sq] using expect_sub_expect_mul_sub_expect f f
+
+/-- The mean squared difference of two independent uniform samples is twice the variance. -/
+theorem expect_expect_sq_sub_eq (f : α → ℝ) :
+    (𝔼 x, 𝔼 y, (f x - f y) ^ 2) = 2 * (𝔼 x, (f x - 𝔼 y, f y) ^ 2) := by
+  rcases isEmpty_or_nonempty α with hα | hα
+  · simp
+  · rw [expect_sub_expect_sq]
+    simp only [sub_sq', expect_sub_distrib, expect_add_distrib, Fintype.expect_const,
+      ← mul_expect, ← expect_mul]
+    ring
 
 end Fintype

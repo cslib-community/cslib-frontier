@@ -166,10 +166,10 @@ example :
 example :
     MultiTapeTM.ComputableInPolyTime
       (fun p : List Bool × List Bool => writeForever.runClosedCoins (false :: p.2) p.1)
-      (MultiTapeTM.encPair MultiTapeTM.encBits MultiTapeTM.encBits) MultiTapeTM.encBits ∧
+      (MultiTapeTM.encProd MultiTapeTM.encBits MultiTapeTM.encBits) MultiTapeTM.encBits ∧
     MultiTapeTM.ComputableInPolyTime
       (fun p : List Bool × List Bool => MultiTapePTM.uniformListMachine.runClosedCoins p.1 p.2)
-      (MultiTapeTM.encPair MultiTapeTM.encBits MultiTapeTM.encBits) MultiTapeTM.encBits :=
+      (MultiTapeTM.encProd MultiTapeTM.encBits MultiTapeTM.encBits) MultiTapeTM.encBits :=
   ⟨by fun_prop, by fun_prop⟩
 
 example :

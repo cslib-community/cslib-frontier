@@ -21,7 +21,7 @@ import CslibFrontier.Probability.PMF.Map
 
 Jerrum, Valiant and Vazirani's generator may return `none`. Every successful output belongs to
 the witness set. Its individual probability approximates a common positive reference mass
-`φ(x)` multiplicatively, and the probability of success is at least one half on nonempty
+`φ(x, q)` multiplicatively, and the probability of success is at least one half on nonempty
 instances [JerrumValiantVazirani1986, §6, p. 181]. Time is polynomial in the instance length
 and the unary precision `q`. The total-variation estimates below are used in the reductions
 between this generator and approximate counting.
@@ -65,17 +65,18 @@ noncomputable def uniformWitness (W : Finset (List Bool)) : PMF (Option (List Bo
 /-- A fully polynomial almost uniform generator in the sense of Jerrum, Valiant and Vazirani
 [JerrumValiantVazirani1986, §6, p. 181]. The unary input `q` asks for dyadic relative error
 `ε = 2 ^ (-(q+1))`. Every positive tolerance below one admits a smaller such tolerance with
-`q = O(log (1/ε))`. The common reference mass may depend on the instance. -/
+`q = O(log (1/ε))`. The common reference mass `φ` may depend on both the instance `x` and the
+precision `q` (since the failure probability `≤ 1 / 2` may vary with `q`). -/
 structure IsFPAUS (enc : α ↪ List Bool) (W : α → Finset (List Bool))
     (S : α → ℕ → ProbComp (Option (List Bool))) : Prop where
   /-- The sampler runs in strict polynomial time on the encoded instance and unary precision. -/
-  isPPTOn : IsPPTOn (encPair enc encUnary) (encOption encBits) (Function.uncurry S)
+  isPPTOn : IsPPTOn (encProd enc encUnary) (encSilentOption encBits) (Function.uncurry S)
   /-- A successful run always outputs a witness. -/
   valid : ∀ x q w, w ∉ W x → ProbComp.eval (S x q) (some w) = 0
   /-- On a nonempty instance the probability of failure is at most one half. -/
   failure : ∀ x q, (W x).Nonempty → (ProbComp.eval (S x q) none).toReal ≤ 1 / 2
   /-- Every individual witness has the prescribed relative accuracy at every precision. -/
-  pointwise : ∀ x, ∃ φ : ℝ, φ ∈ Set.Ioc 0 1 ∧ ∀ q w, w ∈ W x →
+  pointwise : ∀ x q, ∃ φ : ℝ, φ ∈ Set.Ioc 0 1 ∧ ∀ w, w ∈ W x →
     φ / (1 + (1 / 2 : ℝ) ^ (q + 1)) ≤ (ProbComp.eval (S x q) (some w)).toReal ∧
     (ProbComp.eval (S x q) (some w)).toReal ≤ (1 + (1 / 2 : ℝ) ^ (q + 1)) * φ
 
@@ -117,12 +118,10 @@ theorem uniformWitness_toOuterMeasure_some {W : Finset (List Bool)} (h : W.Nonem
   classical
   rw [uniformWitness_of_nonempty h, PMF.toOuterMeasure_map_apply,
     Set.preimage_image_eq _ (Option.some_injective _), PMF.toOuterMeasure_apply,
-    tsum_eq_sum (s := W) (fun w hw => by simp [Set.indicator, hw])]
-  have hsum : ∑ w ∈ W, E.indicator (PMF.uniformOfFinset W h) w =
-      ∑ w ∈ W.filter (· ∈ E), ((W.card : ENNReal)⁻¹) := by
-    rw [Finset.sum_filter]
-    exact Finset.sum_congr rfl fun w hw => by simp [Set.indicator, hw]
-  rw [hsum, Finset.sum_const, nsmul_eq_mul, ENNReal.toReal_mul, ENNReal.toReal_inv]
+    tsum_eq_sum (s := W) (fun w hw => by simp [Set.indicator, hw]),
+    Finset.sum_congr (g := fun w => if w ∈ E then ((W.card : ENNReal)⁻¹) else 0) rfl
+      (fun w hw => by simp [Set.indicator, hw]),
+    ← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, ENNReal.toReal_mul, ENNReal.toReal_inv]
   simp [div_eq_mul_inv]
 
 open Cslib.Probability
@@ -150,15 +149,11 @@ theorem closeTo_uniformWitness_of_le {μ : PMF (Option (List Bool))} {W : Finset
     rw [hμ, hW, uniformWitness_empty]
     exact (CloseTo.refl _).mono zero_le
   · refine CloseTo.of_le_apply hε fun o => ?_
-    rw [uniformWitness_of_nonempty hW]
     cases o with
-    | none =>
-      have : (PMF.uniformOfFinset W hW).map some none = 0 := by
-        simp [PMF.map_apply]
-      rw [this, mul_zero]
-      exact zero_le
+    | none => simp [uniformWitness_none hW]
     | some v =>
-      rw [Probability.PMF.map_apply_of_injective _ (Option.some_injective _)]
+      rw [uniformWitness_of_nonempty hW,
+        Probability.PMF.map_apply_of_injective _ (Option.some_injective _)]
       by_cases hv : v ∈ W
       · refine le_trans ?_ (hle v hv)
         simp only [Probability.PMF.uniformOfFinset_apply, hv, ↓reduceIte]

@@ -12,7 +12,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.CCA.Interleaved
 public import CslibFrontier.Crypto.Computational.Encryption.CCA.Malleability
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Goldwasser–Micali encryption is not CCA secure
@@ -81,23 +81,21 @@ rejects and returns `decrypt sk ct`. -/
 /-- Multiply a ciphertext by the public nonresidue `z` of `pk = ⟨N, z⟩`, modulo `N`
 (`mulCiphertexts pk ct (encNat z)`), which flips the plaintext. -/
 @[expose] def flipCiphertext (pk ct : List Bool) : List Bool :=
-  mulCiphertexts pk ct (dropFrame pk)
+  mulCiphertexts pk ct (dropDelimited pk)
 
 /-- `flipCiphertext` is computable in polynomial time. -/
 theorem computableInPolyTime_flipCiphertext :
-    ComputableInPolyTime (fun ⟨pk, ct⟩ => flipCiphertext pk ct) (encPair encBits encBits)
+    ComputableInPolyTime (fun ⟨pk, ct⟩ => flipCiphertext pk ct) (encProd encBits encBits)
       encBits := by
-  have hpk := ComputableInPolyTime.fst encBits encBits
-  have hct := ComputableInPolyTime.snd encBits encBits
-  exact computableInPolyTime_mulCiphertexts.comp
-    (hpk.prod (hct.prod (ComputableInPolyTime.dropFrame.comp hpk)))
+  have _ := computableInPolyTime_mulCiphertexts
+  realize_ppt [flipCiphertext]
 
 /-- **Flipping negates the plaintext**: for a valid key description `k`, every ciphertext in the
 support of `encrypt n ⟨N, z⟩ m` flips to a ciphertext that decrypts to `!m`. -/
 theorem KeyDesc.decrypt_flipCiphertext (k : KeyDesc) {n : ℕ} {m : Bool} {ct : List Bool}
-    (hct : ct ∈ (ProbComp.eval (encrypt n (encPair encNat encNat (k.modulus, k.z)) m)).support) :
-    decrypt (encPair encNat encNat (k.p, k.q))
-      (flipCiphertext (encPair encNat encNat (k.modulus, k.z)) ct) = !m := by
+    (hct : ct ∈ (ProbComp.eval (encrypt n (encProd encNat encNat (k.modulus, k.z)) m)).support) :
+    decrypt (encProd encNat encNat (k.p, k.q))
+      (flipCiphertext (encProd encNat encNat (k.modulus, k.z)) ct) = !m := by
   obtain ⟨r, hr, rfl⟩ := exists_of_mem_support_encrypt rfl hct
   have hz : ciphertext k.modulus k.z true 1 = k.z := by
     simp only [ciphertext, powMod_of_ne_zero (NeZero.ne k.modulus), one_pow,
@@ -109,8 +107,8 @@ theorem KeyDesc.decrypt_flipCiphertext (k : KeyDesc) {n : ℕ} {m : Bool} {ct : 
   have hr' : ((if m && true then k.z else 1) * r * 1).Coprime k.modulus := by
     rw [mul_one]
     exact Nat.Coprime.mul_left (by cases m; exacts [Nat.coprime_one_left _, k.coprime_z]) hr
-  rw [flipCiphertext, mulCiphertexts, dropFrame_encPair, unframe_encPair, ofBits_encNat,
-    ofBits_encNat, ofBits_encNat, hmul, decrypt, unframe_encPair, dropFrame_encPair,
+  rw [flipCiphertext, mulCiphertexts, dropDelimited_encProd, undelimit_encProd, ofBits_encNat,
+    ofBits_encNat, ofBits_encNat, hmul, decrypt, undelimit_encProd, dropDelimited_encProd,
     ofBits_encNat, ofBits_encNat, ofBits_encNat,
     k.decryptNat_ciphertext hr', Bool.xor_true]
 
@@ -119,7 +117,7 @@ decryption oracle on `flipCiphertext pk ct`, and output whether the reply is `so
 happens exactly when the challenge encrypts `true`. -/
 def flipAdversary : CCA2Adversary :=
   maulAdversary (fun _ _ => false) (fun _ _ => true) (fun _ pk ct => flipCiphertext pk ct)
-    (fun _ _ => encOption encBool (some false))
+    (fun _ _ => encSilentOption encBool (some false))
 
 /-- `flipAdversary` is strict oracle PPT. -/
 theorem isPPT_flipAdversary : flipAdversary.IsPPT :=
@@ -129,13 +127,13 @@ theorem isPPT_flipAdversary : flipAdversary.IsPPT :=
 /-- On a valid key description, flipping changes the decryption of an honest encryption of `m`,
 and the decryption of the flipped ciphertext is `some false` exactly when `m = true`. -/
 private theorem KeyDesc.flip_conditions (k : KeyDesc) {n : ℕ} {m : Bool} {ct : List Bool}
-    (hct : ct ∈ (ProbComp.eval (encrypt n (encPair encNat encNat (k.modulus, k.z)) m)).support) :
-    decryptOpt n (encPair encNat encNat (k.p, k.q))
-        (flipCiphertext (encPair encNat encNat (k.modulus, k.z)) ct) ≠
-      decryptOpt n (encPair encNat encNat (k.p, k.q)) ct ∧
-    (encOption encBool (decryptOpt n (encPair encNat encNat (k.p, k.q))
-        (flipCiphertext (encPair encNat encNat (k.modulus, k.z)) ct)) =
-      encOption encBool (some false) ↔ m = true) := by
+    (hct : ct ∈ (ProbComp.eval (encrypt n (encProd encNat encNat (k.modulus, k.z)) m)).support) :
+    decryptOpt n (encProd encNat encNat (k.p, k.q))
+        (flipCiphertext (encProd encNat encNat (k.modulus, k.z)) ct) ≠
+      decryptOpt n (encProd encNat encNat (k.p, k.q)) ct ∧
+    (encSilentOption encBool (decryptOpt n (encProd encNat encNat (k.p, k.q))
+        (flipCiphertext (encProd encNat encNat (k.modulus, k.z)) ct)) =
+      encSilentOption encBool (some false) ↔ m = true) := by
   simp only [decryptOpt, k.decrypt_flipCiphertext hct, k.decrypt_encrypt m hct, ne_eq,
     Option.some.injEq, EmbeddingLike.apply_eq_iff_eq, Bool.not_eq_eq_eq_not, Bool.not_false]
   cases m <;> decide
@@ -146,8 +144,8 @@ private theorem flip_conditions_keyGen (gen : ℕ → ProbComp KeyDesc) (n : ℕ
     {ct : List Bool}
     (hct : ct ∈ (ProbComp.eval (encrypt n keys.1 (if bit then true else false))).support) :
     decryptOpt n keys.2 (flipCiphertext keys.1 ct) ≠ decryptOpt n keys.2 ct ∧
-      (encOption encBool (decryptOpt n keys.2 (flipCiphertext keys.1 ct)) =
-        encOption encBool (some false) ↔ bit = true) := by
+      (encSilentOption encBool (decryptOpt n keys.2 (flipCiphertext keys.1 ct)) =
+        encSilentOption encBool (some false) ↔ bit = true) := by
   obtain ⟨k, rfl⟩ := exists_of_mem_support_keyGen hkeys
   exact k.flip_conditions (by cases bit <;> simpa only [Bool.false_eq_true, ↓reduceIte] using hct)
 
@@ -159,15 +157,15 @@ private theorem flip_conditions_blumKeyGen {gen : ℕ → ProbComp ModulusDesc} 
     {ct : List Bool}
     (hct : ct ∈ (ProbComp.eval (encrypt n keys.1 (if bit then true else false))).support) :
     decryptOpt n keys.2 (flipCiphertext keys.1 ct) ≠ decryptOpt n keys.2 ct ∧
-      (encOption encBool (decryptOpt n keys.2 (flipCiphertext keys.1 ct)) =
-        encOption encBool (some false) ↔ bit = true) := by
+      (encSilentOption encBool (decryptOpt n keys.2 (flipCiphertext keys.1 ct)) =
+        encSilentOption encBool (some false) ↔ bit = true) := by
   simp only [blumKeyGen, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
     PMF.support_pure, Set.mem_singleton_iff] at hkeys
   obtain ⟨d, hd, rfl⟩ := hkeys
   let k := KeyDesc.ofBlum d (hblum d hd)
-  have hpk : blumPublicKey (d.p * d.q) = encPair encNat encNat (k.modulus, k.z) := by
+  have hpk : blumPublicKey (d.p * d.q) = encProd encNat encNat (k.modulus, k.z) := by
     rw [blumPublicKey]; rfl
-  have hsk : encPair encNat encNat (d.p, d.q) = encPair encNat encNat (k.p, k.q) := rfl
+  have hsk : encProd encNat encNat (d.p, d.q) = encProd encNat encNat (k.p, k.q) := rfl
   dsimp only at hct ⊢
   rw [hpk] at hct ⊢
   rw [hsk]
@@ -202,12 +200,12 @@ private theorem not_indcca2_of_flip_conditions {keyGen : ℕ → ProbComp (List 
     (h : ∀ n bit, ∀ keys ∈ (ProbComp.eval (keyGen n)).support,
       ∀ ct ∈ (ProbComp.eval (encrypt n keys.1 (if bit then true else false))).support,
         decryptOpt n keys.2 (flipCiphertext keys.1 ct) ≠ decryptOpt n keys.2 ct ∧
-          (encOption encBool (decryptOpt n keys.2 (flipCiphertext keys.1 ct)) =
-            encOption encBool (some false) ↔ bit = true)) :
+          (encSilentOption encBool (decryptOpt n keys.2 (flipCiphertext keys.1 ct)) =
+            encSilentOption encBool (some false) ↔ bit = true)) :
     ¬ INDCCA2 keyGen encrypt decryptOpt :=
   not_indcca2On_of_maulAdversary (msg₀ := fun _ _ => false) (msg₁ := fun _ _ => true)
     (maul := fun _ pk ct => flipCiphertext pk ct)
-    (target := fun _ _ => encOption encBool (some false))
+    (target := fun _ _ => encSilentOption encBool (some false))
     (.const false) (.const true) (computableInPolyTime_flipCiphertext.comp (by fun_prop))
     (.const _) (fun _ _ _ => rfl) fun n bit _ hkeys _ hct =>
       (h n bit _ hkeys _ hct).imp_left (ne_of_apply_ne _)

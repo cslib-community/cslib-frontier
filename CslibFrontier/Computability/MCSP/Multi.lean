@@ -155,7 +155,7 @@ end Instance
 /-- The fields of a Multi-output MCSP instance: the numbers `n`, `m` and `s` **in unary**, each
 framed, then the table bits unframed. -/
 abbrev encUnaryFields : ℕ × ℕ × ℕ × List Bool ↪ List Bool :=
-  encPair encUnary (encPair encUnary (encPair encUnary encBits))
+  encProd encUnary (encProd encUnary (encProd encUnary encBits))
 
 /-- The encoding of Definition 1 [IlangoLoffOliveira2020, p. 22:3]: `n`, `m` and `s` in unary,
 each framed, then the `m · 2^n` table bits, component-major (`Instance.tableBits`). -/

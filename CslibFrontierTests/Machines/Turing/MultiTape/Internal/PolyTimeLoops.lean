@@ -32,10 +32,10 @@ example :
     ComputableInPolyTime (fun word : List Bool => word.foldl Bool.xor false) encBits encBool ∧
     ComputableInPolyTime
       (fun p : Bool × List Bool => p.2.foldl (fun state bit => state ^^ (p.1 && bit)) false)
-      (encPair encBool encBits) encBool ∧
+      (encProd encBool encBits) encBool ∧
     ComputableInPolyTime
       (fun p : ℕ × Bool => (fun state => state ^^ p.2)^[p.1] false)
-      (encPair encUnary encBool) encBool ∧
+      (encProd encUnary encBool) encBool ∧
     (ComputableInPolyTime (fun word : List Bool => word.foldl Bool.and true) encBits encBool ∧
       ∀ word : List Bool, word.foldl Bool.and true = word.all id) ∧
     ComputableInPolyTime (fun n : ℕ => Bool.not^[n] true) encUnary encBool ∧
@@ -48,7 +48,7 @@ example :
     · exact PolyBounded.const 1
     · simp
   · apply ComputableInPolyTime.foldlWith (encA := encBool) (encL := encBits)
-      (encIn := encPair encBool encBits) (encB := encBool) (encP := encBool)
+      (encIn := encProd encBool encBits) (encB := encBool) (encP := encBool)
       (par := fun p : Bool × List Bool => p.1) (list := fun p => p.2)
       (init := fun _ => false) (step := fun par state bit => state ^^ (par && bit))
       (B := fun _ => 1)
@@ -58,7 +58,7 @@ example :
         (fun q : (Bool × Bool) × Bool => q.1.2 ^^ (q.1.1 && q.2)))
     · exact PolyBounded.const 1
     · simp
-  · apply ComputableInPolyTime.iterateWith (encIn := encPair encUnary encBool)
+  · apply ComputableInPolyTime.iterateWith (encIn := encProd encUnary encBool)
       (encPar := encBool) (encState := encBool) (par := fun p : ℕ × Bool => p.2)
       (count := fun p => p.1) (init := fun _ => false) (step := fun par state => state ^^ par)
       (bound := fun _ => 1)
