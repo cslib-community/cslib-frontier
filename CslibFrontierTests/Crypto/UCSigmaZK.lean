@@ -772,13 +772,15 @@ example {W X T E Z : Type}
 end CslibFrontierTests.Crypto.SigmaZKSimCall
 
 /-!
-## Concrete Witness-Hiding, Soundness, and Non-Vacuity Tests for `fzkMembership`
+## Concrete Witness-Indistinguishability, Soundness, and Non-Vacuity Tests for `fzkMembership`
 
 Non-vacuity and sharpness checks exercising all `8` declarations of
 `CslibFrontier/Crypto/Protocols/UC/Functionality/ZeroKnowledgeConcrete.lean` (`0` new user test
 exports):
-* unconditional `0`-error witness hiding (`exec_fzkMembership_mapWitnessEnv_eq`,
-  `fzkMembership_witnessHiding_indistinguishableWithin`) under global (`Equiv.swap 0 2`) and
+* unconditional `0`-error witness indistinguishability (`exec_fzkMembership_mapWitnessEnv_eq`,
+  `fzkMembership_witnessIndistinguishable_indistinguishableWithin`) on the multi-witness relations
+  `evenBitRel` and `localBitRel` (where `Equiv.swap 0 2` genuinely swaps distinct valid witnesses
+  `0 ≠ 2`, unlike unique-witness Schnorr DLog `schnorr7ProdRel`) under global and
   statement-localized witness swaps across arbitrary `C : Finset (Fin 2)` and `{Resource}` /
   `Within`, contrasted against a `private` `2`-query `fzkLeaky` witness-leakage variant;
 * unconditional `0`-error ideal soundness (`execMachine_fzkMembership_mem_support_sound`,
@@ -791,11 +793,6 @@ namespace CslibFrontierTests.Crypto.ConcreteFzkMembership
 
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC
 open scoped NNReal
-
-private theorem stateT_run_map {σ α β : Type} {m : Type → Type} [Monad m] [LawfulMonad m]
-    (f : α → β) (x : StateT σ m α) (s : σ) :
-    (f <$> x : StateT σ m β) s = (fun p => (f p.1, p.2)) <$> x s :=
-  StateT.run_map f x s
 
 private def evenBitRel : ℕ → Bool → Prop
   | w, true => w % 2 = 0
@@ -902,15 +899,15 @@ private theorem fzkLeaky_not_indistinguishableWithin (R : ℕ → Bool → Prop)
         (mapWitnessEnv f (zkWitnessLeakEnv true 0)) κ []).eval = PMF.pure false := by
     rw [exec_dummyAdversary]
     simp [Machine.run, Machine.link, mapWitnessEnv, zkWitnessLeakEnv, queryParty, queryAdv,
-      IdealFunctionality.toProtocol, fzkLeaky, corruptRouter, routeNet, StateT.run,
-      stateT_run_map, hf0, hw₂]
+      IdealFunctionality.toProtocol, fzkLeaky, corruptRouter, routeNet, StateT.run, hf0, hw₂]
+    simp [Functor.map, StateT.map, -PFunctor.FreeM.map_eq_map]
   have hR :
       (exec (fzkLeaky R).toProtocol (dummyAdversary 2 _ _) ∅
         (zkWitnessLeakEnv true 0) κ []).eval = PMF.pure true := by
     rw [exec_dummyAdversary]
     simp [Machine.run, Machine.link, zkWitnessLeakEnv, queryParty, queryAdv,
-      IdealFunctionality.toProtocol, fzkLeaky, corruptRouter, routeNet, StateT.run,
-      stateT_run_map, hw₀]
+      IdealFunctionality.toProtocol, fzkLeaky, corruptRouter, routeNet, StateT.run, hw₀]
+    simp [Functor.map, StateT.map, -PFunctor.FreeM.map_eq_map]
   rw [hL, hR, Game.advantage_pure_of_ne (by decide)]
   norm_num
 
@@ -944,7 +941,8 @@ private theorem zkCorruptProveAttack_isQueryBounded (x₀ : Bool) (κ : ℕ) (z 
   exact ((ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0).mono
     (by decide : 1 + 0 ≤ 1)
 
-/-- Witness-hiding checks for `fzkMembership` under global (`Equiv.swap 0 2` on `evenBitRel`) and
+/-- Witness-indistinguishability checks for `fzkMembership` on multi-witness relations under global
+(`Equiv.swap 0 2` on `evenBitRel`, swapping distinct valid witnesses `0` and `2`) and
 statement-localized (`localBitRel`) swaps across `{Resource}` / `Within` / `C`, vs. `2`-query
 breaks of `fzkLeaky`. -/
 example {Resource : Type*}
@@ -952,6 +950,7 @@ example {Resource : Type*}
       (RoutedNetQ 2 (ZKInput Bool ℕ) (ZKBackdoor Bool))
       (RoutedNetR (ZKOutput Bool) (Option Bool)) → Prop)
     (κ : ℕ) (C : Finset (Fin 2)) :
+    (evenBitRel 0 true ∧ evenBitRel 2 true ∧ Equiv.swap 0 2 0 ≠ 0 ∧ ¬ ∃ w, evenBitRel w false) ∧
     (exec (fzkMembership evenBitRel).toProtocol (dummyAdversary 2 _ _) C
         (mapWitnessEnv (fun _ => Equiv.swap 0 2)
           (fun _ _ => queryParty 0 (.prove true 0) >>= fun _ => pure true)) κ [] =
@@ -981,11 +980,12 @@ example {Resource : Type*}
       (fun Z κ' => (exec (fzkLeaky localBitRel).toProtocol (dummyAdversary 2 _ _) ∅
         Z κ' []).eval)
       Game.WithinQueries (fun _ _ => (1 / 2 : ℝ≥0)) :=
-  ⟨exec_fzkMembership_mapWitnessEnv_eq evenBitRel _ evenBitRel_swap_iff _ C _ κ [],
-   fzkMembership_witnessHiding_indistinguishableWithin evenBitRel _ evenBitRel_swap_iff _ C []
-     Within,
-   fzkMembership_witnessHiding_indistinguishableWithin localBitRel _ localBitRel_localSwap_iff _ C
-     [] Within,
+  ⟨⟨by simp [evenBitRel], by simp [evenBitRel], by decide, by simp [evenBitRel]⟩,
+   exec_fzkMembership_mapWitnessEnv_eq evenBitRel _ evenBitRel_swap_iff _ C _ κ [],
+   fzkMembership_witnessIndistinguishable_indistinguishableWithin evenBitRel _ evenBitRel_swap_iff _
+     C [] Within,
+   fzkMembership_witnessIndistinguishable_indistinguishableWithin localBitRel _
+     localBitRel_localSwap_iff _ C [] Within,
    fzkLeaky_not_indistinguishableWithin evenBitRel (by simp [evenBitRel]) (by simp [evenBitRel])
      _ rfl κ,
    fzkLeaky_not_indistinguishableWithin localBitRel (by simp [localBitRel]) (by simp [localBitRel])
@@ -1044,7 +1044,8 @@ example {Resource : Type*}
       rw [exec_dummyAdversary]
       simp [Machine.run, Machine.link, zkSoundnessProgram, zkCorruptProveAttack, queryAdv,
         queryParty, IdealFunctionality.toProtocol, fzkUnchecked, fzkMembership, corruptRouter,
-        routeNet, StateT.run, stateT_run_map, evenBitRel]
+        routeNet, StateT.run, evenBitRel]
+      simp [Functor.map, StateT.map, -PFunctor.FreeM.map_eq_map]
     rw [hwin]
     norm_num
 

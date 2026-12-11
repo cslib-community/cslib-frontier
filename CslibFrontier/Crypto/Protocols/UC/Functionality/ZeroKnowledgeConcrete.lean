@@ -22,8 +22,8 @@ Original library characterizations (no cited theorem) over `Game.Indistinguishab
 static-corruption, call-bounded, pull-port UC execution model of
 `CslibFrontier/Crypto/Protocols/UC/Execution.lean` (adapted from [Canetti2020], `#6043`, `#11047`):
 
-1. **Unconditional `0`-error witness hiding
-   (`fzkMembership_witnessHiding_indistinguishableWithin`):**
+1. **Unconditional `0`-error witness indistinguishability (WI)
+   (`fzkMembership_witnessIndistinguishable_indistinguishableWithin`):**
    for any validity-preserving witness transformation `f : X → W → W`
    (`∀ x w, R (f x w) x ↔ R w x`),
    rewriting honest prover witness inputs via `mapWitnessEnv f` preserves the joint execution
@@ -32,7 +32,8 @@ static-corruption, call-bounded, pull-port UC execution model of
    `{Resource : Type*}` / `Within` (zero call budgets, no `IsPPT`, no `[Inhabited W]`). In
    particular, swapping two valid witnesses `w₀, w₁` globally or at a single statement induces
    distinguishing advantage `0`. (When `0 ∈ C`, `corruptRouter` discards `queryParty 0 (.prove x w)`
-   for every protocol, so witness hiding is non-trivial when prover `0` is honest, `0 ∉ C`.)
+   for every protocol, so witness indistinguishability is non-trivial when prover `0` is honest,
+   `0 ∉ C`.)
 2. **Unconditional `0`-error concrete ideal soundness (`fzkMembership_soundness_succWithin`):**
    lifting `fzkMembership_soundness_invariant` along arbitrary executions
    (`execMachine_fzkMembership_mem_support_sound`), no environment/adversary pair `(Z, A)` under any
@@ -59,8 +60,9 @@ or `CslibFrontier/Crypto/Protocols/UC/Functionality/NIZKConcrete.lean` (`fnizk`)
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.exec_fzkMembership_mapWitnessEnv_eq`,
-  `Cslib.Crypto.Protocols.UC.fzkMembership_witnessHiding_indistinguishableWithin`: exact execution
-  invariance and unconditional `0`-error concrete witness hiding for `fzkMembership R`.
+  `Cslib.Crypto.Protocols.UC.fzkMembership_witnessIndistinguishable_indistinguishableWithin`: exact
+  execution invariance and unconditional `0`-error concrete witness indistinguishability for
+  `fzkMembership R`.
 * `Cslib.Crypto.Protocols.UC.execMachine_fzkMembership_mem_support_sound`,
   `Cslib.Crypto.Protocols.UC.fzkMembership_soundnessProgram_support_false`,
   `Cslib.Crypto.Protocols.UC.fzkMembership_soundness_succWithin`: lifted soundness invariant and
@@ -79,7 +81,7 @@ namespace Cslib.Crypto.Protocols.UC
 open Cslib.Probability
 open scoped NNReal
 
-/-! ### Unconditional `0`-error witness hiding for `fzkMembership` -/
+/-! ### Unconditional `0`-error witness indistinguishability for `fzkMembership` -/
 
 /-- Environment wrapper transforming every prover query `.prove x w` via `f x w`, leaving
 `.query` calls, adversary queries, and private coins untouched. -/
@@ -102,8 +104,8 @@ open scoped NNReal
 /-- Executing `fzkMembership R` against any adversary `A`, static corruption set `C`, and
 environment `Z` yields the exact same distribution after transforming submitted witnesses via any
 validity-preserving map `f` (`∀ x w, R (f x w) x ↔ R w x`). Note that when `0 ∈ C`,
-`corruptRouter` swallows `queryParty 0 (.prove x w)` for every protocol, so witness hiding is
-non-trivial when prover `0` is honest (`0 ∉ C`). -/
+`corruptRouter` swallows `queryParty 0 (.prove x w)` for every protocol, so witness
+indistinguishability is non-trivial when prover `0` is honest (`0 ∉ C`). -/
 theorem exec_fzkMembership_mapWitnessEnv_eq {W X AdvQ AdvR : Type} (R : W → X → Prop)
     (f : X → W → W) (hf : ∀ x w, R (f x w) x ↔ R w x)
     (A : FzkMembershipAdversary X W AdvQ AdvR) (C : Finset (Fin 2))
@@ -137,12 +139,12 @@ theorem exec_fzkMembership_mapWitnessEnv_eq {W X AdvQ AdvR : Type} (R : W → X 
         · simp only [h0, ↓reduceIte]
   · uc_norm [strip]
 
-/-- **Unconditional `0`-error concrete witness hiding for `fzkMembership R`:** over arbitrary
-`{Resource : Type*}` and `Within`, every adversary `A`, every static corruption set `C`, and every
-validity-preserving witness transformation `f`, `mapWitnessEnv f Z` and `Z` are indistinguishable
-with error `0`. When `0 ∈ C`, `corruptRouter` discards `queryParty 0 (.prove x w)` for every
-protocol, so the separation is non-trivial when prover `0` is honest (`0 ∉ C`). -/
-theorem fzkMembership_witnessHiding_indistinguishableWithin {W X AdvQ AdvR : Type}
+/-- **Unconditional `0`-error concrete witness indistinguishability (WI) for `fzkMembership R`:**
+over arbitrary `{Resource : Type*}` and `Within`, every adversary `A`, every static corruption set
+`C`, and every validity-preserving witness transformation `f`, `mapWitnessEnv f Z` and `Z` are
+indistinguishable with error `0`. When `0 ∈ C`, `corruptRouter` discards `queryParty 0 (.prove x w)`
+for every protocol, so the separation is non-trivial when prover `0` is honest (`0 ∉ C`). -/
+theorem fzkMembership_witnessIndistinguishable_indistinguishableWithin {W X AdvQ AdvR : Type}
     {Resource : Type*} (R : W → X → Prop) (f : X → W → W)
     (hf : ∀ x w, R (f x w) x ↔ R w x)
     (A : FzkMembershipAdversary X W AdvQ AdvR) (C : Finset (Fin 2)) (z : List Bool)
@@ -259,7 +261,9 @@ theorem fzkMembership_soundnessProgram_support_false {W X AdvQ AdvR : Type}
 
 /-- **Unconditional `0`-error concrete ideal soundness for `fzkMembership R`:** over arbitrary
 adversaries `A`, static corruption sets `C`, auxiliary inputs `z`, `{Resource : Type*}`, and
-`Within`, verifier `1` never accepts a statement outside `∃ w, R w x`. -/
+`Within`, verifier `1` never accepts a statement outside `∃ w, R w x`. (When `1 ∈ C`,
+`corruptRouter` blocks `queryParty 1 .query` with `none`, so `zkSoundnessGame` trivially outputs
+`false`; the separation is non-trivial when verifier `1` is honest, `1 ∉ C`.) -/
 theorem fzkMembership_soundness_succWithin {W X AdvQ AdvR : Type} {Resource : Type*}
     (R : W → X → Prop) (A : FzkMembershipAdversary X W AdvQ AdvR)
     (C : Finset (Fin 2)) (z : List Bool)
