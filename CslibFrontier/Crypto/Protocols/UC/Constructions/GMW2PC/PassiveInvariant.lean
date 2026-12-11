@@ -255,7 +255,7 @@ theorem gmwPassive_closeEval_inr_inr_outer {n k : ℕ}
       (Machine.closeEval ((sessionRouter ∅ fun (_ : Fin (2 * C_circ.size)) =>
           (fot Bool).toProtocol κ ∅).runFrom
           (liftMultiParty (((gmwHybrid C_circ κ C).handle (.inr gq)).run s.1)) s.2)).map
-        fun x => (.inr (.inl x.1.1), (x.1.2, x.2)) := by
+        fun ((r, gmw), ot) => (.inr (.inl r), (gmw, ot)) := by
   erw [closeEval_corruptRouter_inr_inr]
   dsimp only [gmwPassiveProtocol]
   erw [Machine.closeEval_comp_handle, multiHybridWrap_handle_inr_outer, Machine.runFrom_map,

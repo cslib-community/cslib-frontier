@@ -49,12 +49,12 @@ private random sample.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.GMW2PC.GMWState.WireInv` (from `WireInv`): inductive additive
-  wire-sharing invariant up to `ctrl.gateDone ≤ C_circ.size`.
+* `Cslib.Crypto.Protocols.UC.GMW2PC.GMWState.WireInv`: inductive additive wire-sharing invariant
+  up to `ctrl.gateDone ≤ C_circ.size` (from `WireInv`).
 * `Cslib.Crypto.Protocols.UC.GMW2PC.gmwPassiveProtocol`,
   `Cslib.Crypto.Protocols.UC.GMW2PC.GMWPassiveSimState`,
-  `Cslib.Crypto.Protocols.UC.GMW2PC.gmwPassiveSim` (from `PassiveDefs`): passive-OT hybrid
-  protocol and explicit `2`-call-per-activation simulator realizing `fsfe`.
+  `Cslib.Crypto.Protocols.UC.GMW2PC.gmwPassiveSim`: passive-OT hybrid protocol and explicit
+  `2`-call-per-activation simulator realizing `fsfe` (from `PassiveDefs`).
 
 ## Main results
 
@@ -65,8 +65,8 @@ private random sample.
   against every simulator `S`.
 * `Cslib.Crypto.Protocols.UC.GMW2PC.wireInv_stepLocalGate`,
   `Cslib.Crypto.Protocols.UC.GMW2PC.wireInv_stepFinishMulGate`,
-  `Cslib.Crypto.Protocols.UC.GMW2PC.gmwState_reconstructOutput_eq` (from `WireInv`):
-  full-circuit additive wire reconstruction correctness for arbitrary De Morgan circuits `C_circ`.
+  `Cslib.Crypto.Protocols.UC.GMW2PC.gmwState_reconstructOutput_eq`: full-circuit additive wire
+  reconstruction correctness for arbitrary De Morgan circuits `C_circ` (from `WireInv`).
 * `Cslib.Crypto.Protocols.UC.GMW2PC.exec_gmwFotProtocol_empty_eq`,
   `Cslib.Crypto.Protocols.UC.GMW2PC.gmwFotProtocol_honest_indistinguishableWithin`: exact `0`-error
   concrete UC realization of `fsfe` by `gmwFotProtocol C_circ` under `test.corrupted = ∅`.
