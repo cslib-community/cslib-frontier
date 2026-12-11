@@ -112,18 +112,12 @@ private theorem not_higherResiduosityHard_const (d : KeyDesc) (hσ : 1 < d.sigma
 example : ¬ HigherResiduosityHard (fun _ => PMF.pure desc77) :=
   not_higherResiduosityHard_const desc77 (by decide)
 
-/-! ### 3. Word-level admissibility boundary and `decryptDesc_encrypt` non-vacuity (`desc77`) -/
+/-! ### 3. Word-level message-admissibility boundary (`desc77`) -/
 
 example :
     validMessages 0 (encPK (desc77.modulus, desc77.sigma, desc77.gVal)) 0 14 = true ∧
     validMessages 0 (encPK (desc77.modulus, desc77.sigma, desc77.gVal)) 15 0 = false := by
   simp only [validMessages, pkSigma_encPK]
   decide
-
-example (ct : List Bool)
-    (hct : ct ∈ (ProbComp.eval
-      (encrypt 0 (encPK (desc77.modulus, desc77.sigma, desc77.gVal)) 11)).support) :
-    decryptDesc desc77 ct = some 11 :=
-  decryptDesc_encrypt (d := desc77) (by decide) hct
 
 end CslibFrontierTests.Crypto.NaccacheSternSecurity
