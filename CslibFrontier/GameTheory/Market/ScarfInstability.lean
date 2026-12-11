@@ -91,10 +91,14 @@ def scarfMarket : LeontiefExchangeMarket (Fin 3) (Fin 3) where
       exact le_rfl
 
 @[simp] theorem scarfMarket_endowment (i g : Fin 3) :
-    scarfMarket.endowment i g = if g = i then 1 else 0 := by rfl
+    scarfMarket.endowment i g = if g = i then 1 else 0 := by
+  unfold scarfMarket
+  rfl
 
 @[simp] theorem scarfMarket_proportion (i g : Fin 3) :
-    scarfMarket.proportion i g = if g = i ∨ g = i + 1 then 1 else 0 := by rfl
+    scarfMarket.proportion i g = if g = i ∨ g = i + 1 then 1 else 0 := by
+  unfold scarfMarket
+  rfl
 
 /-- Unique Marshallian demand bundle of trader `i` in Scarf's economy at strictly positive prices
 `p`. -/
@@ -103,6 +107,7 @@ noncomputable def scarfDemand (p : Fin 3 → ℝ) (i g : Fin 3) : ℝ :=
 
 @[simp] theorem scarfDemand_apply (p : Fin 3 → ℝ) (i g : Fin 3) :
     scarfDemand p i g = if g = i ∨ g = i + 1 then p i / (p i + p (i + 1)) else 0 := by
+  unfold scarfDemand
   rfl
 
 /-- Aggregate excess demand of Scarf's 1960 economy:
@@ -113,6 +118,7 @@ noncomputable def scarfExcessDemand (p : Fin 3 → ℝ) (j : Fin 3) : ℝ :=
 @[simp] theorem scarfExcessDemand_apply (p : Fin 3 → ℝ) (j : Fin 3) :
     scarfExcessDemand p j =
       p j / (p j + p (j + 1)) + p (j - 1) / (p (j - 1) + p j) - 1 := by
+  unfold scarfExcessDemand
   rfl
 
 private lemma fin3_sum_cyclic {α : Type*} [AddCommMonoid α] (f : Fin 3 → α) (i : Fin 3) :

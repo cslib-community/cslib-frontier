@@ -120,6 +120,7 @@ noncomputable def tatonnementLyapunov [Fintype G] (α pHat p : G → ℝ) : ℝ 
 
 theorem tatonnementLyapunov_eq [Fintype G] (α pHat p : G → ℝ) :
     tatonnementLyapunov α pHat p = (1 / 2 : ℝ) * ∑ g : G, (p g - pHat g) ^ 2 / α g := by
+  unfold tatonnementLyapunov
   rfl
 
 /-- **Exact Lyapunov time-derivative along continuous linear tâtonnement**

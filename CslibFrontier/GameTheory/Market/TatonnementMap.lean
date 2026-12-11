@@ -75,6 +75,7 @@ noncomputable def gndPriceMap (z : (G → ℝ) → G → ℝ) (p : G → ℝ) (g
 @[simp]
 theorem gndPriceMap_apply (z : (G → ℝ) → G → ℝ) (p : G → ℝ) (g : G) :
     gndPriceMap z p g = (p g + max (z p g) 0) / (1 + ∑ k : G, max (z p k) 0) := by
+  unfold gndPriceMap
   rfl
 
 private lemma gndPriceMap_denom_pos (z : (G → ℝ) → G → ℝ) (p : G → ℝ) :
