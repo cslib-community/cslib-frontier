@@ -33,7 +33,7 @@ The shared output catalogue consists of all left bands followed by all right ban
 
 `LeftVar.equiv` and `RightVar.equiv` identify the mathematical alphabets with
 `Fin 3 ⊕ (Fin 2 × Fin 2)`, and `Term.equiv` identifies terms with `Option (Fin 3 × Fin 3)`.
-The existing native `Encoding.leftDigits`, `Encoding.rightDigits` and `Encoding.termDigits`
+The shared `DigitCodes.leftDigits`, `DigitCodes.rightDigits` and `DigitCodes.termDigits`
 also fix the executable flat `Fin 7`/`Fin 10` order: the nine product terms are row-major,
 with digit `3*i+j`, and `P0` has digit 9. This preparation retains that numbering unchanged.
 

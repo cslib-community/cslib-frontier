@@ -69,64 +69,12 @@ def rootCost (s D : ℕ) : ℕ :=
 
 variable {K : Type*} [Field K] {n : ℕ}
 
-/-! ### Polynomials in the last variable -/
-
-/-- `coeffLast i F.nodeCount F` computes the coefficient of `y ^ i` of the polynomial of `F`. -/
-private theorem polynomial_coeffLast_nodeCount [CharZero K] (i : ℕ) (F : SPFormula K (n + 1)) :
-    (coeffLast i F.nodeCount F).polynomial = (lastVariableEquiv K n F.polynomial).coeff i :=
-  polynomial_coeffLast (fun α => (eval_lastVariableEquiv (C α) F.polynomial).symm)
-    (by rw [natDegree_lastVariableEquiv]
-        exact (degreeOf_le_totalDegree _ _).trans (totalDegree_polynomial_le_nodeCount F)) i
-
 /-! ### Shifts -/
 
 /-- Substituting `x_i + a i` for every input `x_i` computes the shift by `a`. -/
 private theorem polynomial_substFormula_shift (a : Fin n → K) (F : SPFormula K n) :
     (substFormula (affineInput id (fun _ => 1) a) F).polynomial = shift a F.polynomial := by
   simp only [polynomial_substFormula, polynomial_affineInput, id, C_1, one_mul]; rfl
-
-/-! ### Derivatives in the last variable -/
-
-/-- The input `y + t` for the last input `y`, with `t` a new last input, and the input `x_k` for
-every other input `x_k`. -/
-private def addLastInput : Fin (n + 1) → SPFormula K (n + 2) :=
-  Fin.lastCases (add ![1, 1] ![.input (Fin.last n).castSucc, .input (Fin.last (n + 1))])
-    fun k => .input k.castSucc.castSucc
-
-/-- `j!` times the coefficient of `t ^ j` of `F (x, y + t)`: the `j`-th derivative of `F` in its
-last variable `y`. -/
-private noncomputable def derivLast (j : ℕ) (F : SPFormula K (n + 1)) : SPFormula K (n + 1) :=
-  add ![(j.factorial : K)]
-    ![coeffLast j (substFormula addLastInput F).nodeCount (substFormula addLastInput F)]
-
-private theorem lastVariableEquiv_derivLast [CharZero K] (j : ℕ) (F : SPFormula K (n + 1)) :
-    lastVariableEquiv K n (derivLast j F).polynomial =
-      Polynomial.derivative^[j] (lastVariableEquiv K n F.polynomial) := by
-  rw [derivLast, polynomial_add, Fin.sum_univ_one, Matrix.cons_val_zero, Matrix.cons_val_zero,
-    polynomial_coeffLast_nodeCount, polynomial_substFormula, ← smul_eq_C_mul]
-  exact lastVariableEquiv_factorial_smul_coeff_of_addLast
-    (by simp [addLastInput, Fin.sum_univ_two]) (fun k => by simp [addLastInput]) j F.polynomial
-
-private theorem productDepth_derivLast_le (j : ℕ) (F : SPFormula K (n + 1)) :
-    (derivLast j F).productDepth ≤ F.productDepth := by
-  rw [derivLast, productDepth_add]
-  refine Finset.sup_le fun i _ => ?_
-  fin_cases i
-  refine (productDepth_coeffLast_le _ _ _).trans <|
-    (productDepth_substFormula_le (B := 0) (fun k => ?_) F).trans_eq (add_zero _)
-  refine Fin.lastCases ?_ (fun k => by simp [addLastInput]) k
-  simp [addLastInput, productDepth_add, Fin.forall_fin_two]
-
-private theorem nodeCount_derivLast_le (j : ℕ) (F : SPFormula K (n + 1)) :
-    (derivLast j F).nodeCount ≤ (3 * F.nodeCount + 1) * (3 * F.nodeCount) + 2 := by
-  have hH : (substFormula addLastInput F).nodeCount ≤ 3 * F.nodeCount :=
-    (nodeCount_substFormula_le (S := 3)
-      (Fin.lastCases (by simp [addLastInput, Fin.sum_univ_two]) fun _ => by simp [addLastInput])
-      (by norm_num) F).trans_eq (mul_comm _ _)
-  rw [derivLast, Formula.nodeCount_gate, Fin.sum_univ_one, Matrix.cons_val_zero]
-  have := nodeCount_coeffLast_le j (substFormula addLastInput F).nodeCount
-    (substFormula addLastInput F)
-  nlinarith
 
 /-! ### Roots -/
 
@@ -177,8 +125,9 @@ theorem exists_formula_of_root [CharZero K] {N Δ : ℕ} {F : SPFormula K (N + 1
         ((Polynomial.X - Polynomial.C (C c⁻¹) * Q) ^ (m + 1)).coeff m := by
       rw [hS, polynomial_sumOn]
       refine sum_congr rfl fun m _ => ?_
-      rw [polynomial_coeffLast_nodeCount, hPm, polynomial_prodOn, map_prod, prod_const,
-        card_range, hG₀p, smul_eq_C_mul]
+      rw [coeffLast, polynomial_coeffLastNodes _
+          ((degreeOf_le_totalDegree _ _).trans (totalDegree_polynomial_le_nodeCount _)),
+        hPm, polynomial_prodOn, map_prod, prod_const, card_range, hG₀p, smul_eq_C_mul]
     have hTp : T.polynomial = shift x₀ f := by
       simp only [hshift D le_rfl, hT, polynomial_add, Fin.sum_univ_two, Matrix.cons_val_zero,
         Matrix.cons_val_one, C_1, one_mul, polynomial_const, hL,
@@ -200,7 +149,7 @@ theorem exists_formula_of_root [CharZero K] {N Δ : ℕ} {F : SPFormula K (N + 1
       (fun k => (productDepth_affineInput _ _ _ k).le) _).trans_eq (add_zero _)).trans hTd
   · set s := F.nodeCount with hs
     have hpos : 0 < (D + 1) * (s + 1) ^ 2 := by positivity
-    have hDer : _ ≤ (3 * s + 1) * (3 * s) + 2 := nodeCount_derivLast_le j F
+    have hDer : (derivLast j F).nodeCount ≤ 3 * (s + 1) * s + 2 := nodeCount_derivLast_le j F
     have hQFn : QF.nodeCount ≤ (derivLast j F).nodeCount * 3 :=
       nodeCount_substFormula_le (fun k => (nodeCount_affineInput _ _ _ k).le) (by norm_num) _
     have hG₀b : G₀.nodeCount ≤ 44 * (s + 1) ^ 2 := by

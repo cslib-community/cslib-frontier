@@ -23,7 +23,7 @@ coincides with the geometric arborally-satisfied empty-rectangle rule `historyGe
 It also defines trace accumulation `historyFromTrace` and proves exact positive-row point-count
 identities.
 
-Note: `CslibFrontier.DataStructure.SplayTree.WilberSecond` defines a separate `inBox` predicate
+Note: `CslibFrontier.DataStructure.SplayTree.WilberSecond` defines a separate `InBox` predicate
 inside the pointer-machine splay stack; this module stays independent of that stack.
 
 ## Main definitions

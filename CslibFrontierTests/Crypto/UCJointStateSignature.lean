@@ -736,7 +736,7 @@ example :
         (query := fun _ : EnvParam => q) (limit := EnvParam.replyBound) (.const _) (.const _)
         (by fun_prop)
     have hthen (q : (Fin 2 × SubSessionInput (Fin 2) SigInput) ⊕ JucRoutedQ 2)
-        {rest : EnvParam → WordOracleComp
+        {rest : EnvParam → FunctionOracleComp
           (WordInterface.exec (jucPartyPort 2) (jucRealNetPort 2)).Channel Bool}
         (hrest : IsOraclePPTOn encEnvParam encBool rest) :
         IsOraclePPTOn encEnvParam encBool (fun e => get q e >>= fun _ => rest e) :=

@@ -35,7 +35,7 @@ subuniverse of some positive arity [Barto and Kozik][BartoKozik2012]. In the var
 [Kun et al.][KunODonnellTamakiYoshidaZhou2012]), the
 binary symmetric operation `SymAlg.op2` sharpens the absorbing arities to `2` and `3`: starting
 from a complete binary-tree term of arity `2 ^ |α|` and iterating a `(k ↦ k - 1)` arity-reduction
-step down to arity `3`, every proper nonempty left center of a left-total subalgebra relation into a
+step down to arity `3`, every left center of a left-total subalgebra relation into a
 binary-absorption-free algebra is ternary absorbing (`left_center_ternary_absorbing_of_no_binabs`),
 so every linked subdirect subalgebra relation between finite `IsAbsFree23` algebras is full
 (`subdirect_linked_eq_univ`), and `IsAbsFree23` is preserved by finite products (`IsAbsFree23.prod`,
@@ -60,8 +60,9 @@ so every linked subdirect subalgebra relation between finite `IsAbsFree23` algeb
 
 * `Cslib.Logic.Polymorphism.left_center_ternary_absorbing_of_no_binabs`: if `B` is binary-absorption
   free and `R ⊆ α × β` is a subalgebra of `A × B` with total left projection and finite `α`, then
-  every proper nonempty left center `{a | ∀ b, (a, b) ∈ R}` is `3`-ary absorbing in `A` via
-  balanced `SymAlg.op2` binary-tree terms and iterative arity reduction down to `3`.
+  the left center `{a | ∀ b, (a, b) ∈ R}` is `3`-ary absorbing in `A` (trivially when empty or
+  universal, and otherwise via balanced `SymAlg.op2` binary-tree terms and iterative arity
+  reduction down to `3`).
 * `Cslib.Logic.Polymorphism.subdirect_linked_eq_univ`: every linked subdirect subalgebra relation
   between finite `IsAbsFree23` algebras is `Set.univ` (the `(2, 3)`-arity specialization of the
   Absorption Theorem [Barto and Kozik][BartoKozik2012]).
@@ -544,16 +545,14 @@ private theorem isAbsorbing_pred_of_no_long_path {α : Type u} [Fintype α] {A :
   · exact hp_pos (Fintype.card α) x j hj0 hx
 
 /-- **Left-center ternary absorption theorem**: if `B` is binary-absorption-free and `R ⊆ α × β` is
-a subalgebra of `A × B` with finite `α` and total left projection whose left center
-`C = {a | ∀ b, (a, b) ∈ R}` is nonempty and proper, then `C` is `3`-ary absorbing in `A` (proved
-via a balanced `SymAlg.op2` binary-tree term of arity `2 ^ |α|` and iterative `(k ↦ k - 1)` arity
-reduction down to `3`). -/
+a subalgebra of `A × B` with finite `α` and total left projection, then its left center
+`C = {a | ∀ b, (a, b) ∈ R}` is `3`-ary absorbing in `A` (trivially via a projection when `C = ∅` or
+`C = Set.univ`, and otherwise via a balanced `SymAlg.op2` binary-tree term of arity `2 ^ |α|` and
+iterative `(k ↦ k - 1)` arity reduction down to `3`). -/
 theorem left_center_ternary_absorbing_of_no_binabs {α : Type u} {β : Type v}
     [Finite α] {A : SymAlg α} {B : SymAlg β}
     (hB : IsBinAbsFree B) {R : Set (α × β)} (hR : IsSubalg (A.prod B) R)
-    (hR1 : ∀ a : α, ∃ b : β, (a, b) ∈ R)
-    (hCne : {a : α | ∀ b : β, (a, b) ∈ R}.Nonempty)
-    (hCneU : {a : α | ∀ b : β, (a, b) ∈ R} ≠ Set.univ) :
+    (hR1 : ∀ a : α, ∃ b : β, (a, b) ∈ R) :
     IsAbsorbing A 3 {a : α | ∀ b : β, (a, b) ∈ R} := by
   classical
   have : Fintype α := Fintype.ofFinite α
@@ -562,13 +561,19 @@ theorem left_center_ternary_absorbing_of_no_binabs {α : Type u} {β : Type v}
     have h := hR.op_mem hr (fun i => (x i, b)) fun i => hx i b
     change (A.op r hr x, B.op r hr (fun _ => b)) ∈ R at h
     rwa [B.op_idem] at h
+  by_cases hCne : ¬ C.Nonempty
+  · exact ⟨.var ⟨0, by decide⟩, hCsub, isSubalg_univ A, Set.subset_univ _, fun x j _ hx =>
+      (hCne ⟨x (j + 1), hx (j + 1) (by fin_cases j <;> decide)⟩).elim⟩
+  by_cases hCneU : C = Set.univ
+  · exact ⟨.var ⟨0, by decide⟩, hCsub, isSubalg_univ A, Set.subset_univ _,
+      fun _ _ _ _ => hCneU.symm ▸ Set.mem_univ _⟩
   have hno := not_centerEdge_long_path hB hR hR1
   have hbase : IsAbsorbing A (2 ^ Fintype.card α) C :=
     ⟨binTree (Fintype.card α), hCsub, isSubalg_univ A, Set.subset_univ _, fun x j _ hx =>
       (binTree_eval_mem_or_path hCsub (Fintype.card α) x j hx).resolve_right
         fun ⟨path, _, _, hpath⟩ => hno path hpath⟩
   have hcard2 : 2 ≤ Fintype.card α := by
-    obtain ⟨c, hc⟩ := hCne
+    obtain ⟨c, hc⟩ := not_not.mp hCne
     have ⟨a, ha⟩ : ∃ a, a ∉ C := by
       by_contra hall; push Not at hall; exact hCneU (Set.eq_univ_of_forall hall)
     have : Nontrivial α := ⟨⟨a, c, fun h => ha (h ▸ hc)⟩⟩
@@ -689,7 +694,7 @@ private theorem exists_common_neighbor_succ {α : Type u} {β : Type v} [Finite 
       · rwa [show i = ⟨k, by omega⟩ from Fin.ext (show i.val = k by have := i.isLt; omega)]
   exact hA 3 (Or.inr rfl) _ hCne hCneU
     (left_center_ternary_absorbing_of_no_binabs hA.isBinAbsFree hEsub
-      (fun a => ⟨a, (hpair a).1⟩) hCne hCneU)
+      (fun a => ⟨a, (hpair a).1⟩))
 
 /-- Every `2`-linked (`R.comp R.inv = Set.univ`) subdirect subalgebra relation between finite
 `IsAbsFree23` algebras is `Set.univ`. -/
@@ -726,8 +731,7 @@ private theorem full_of_two_linked {α : Type u} {β : Type v} [Finite α] [Fini
   obtain ⟨b₀, hb₀⟩ := hex_b₀
   have hCne : {b : β | ∀ a : α, (b, a) ∈ SetRel.inv R}.Nonempty := ⟨b₀, hb₀⟩
   exact hB 3 (Or.inr rfl) _ hCne hCneU
-    (left_center_ternary_absorbing_of_no_binabs hA.isBinAbsFree (isSubalg_inv hR) hSub.2
-      hCne hCneU)
+    (left_center_ternary_absorbing_of_no_binabs hA.isBinAbsFree (isSubalg_inv hR) hSub.2)
 
 /-- **Barto–Kozik Absorption Theorem for `IsAbsFree23` symmetric-operation algebras**: every linked
 subdirect subalgebra relation `R ⊆ α × β` between finite `IsAbsFree23` algebras equals `Set.univ`

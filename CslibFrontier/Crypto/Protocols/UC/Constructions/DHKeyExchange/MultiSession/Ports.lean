@@ -156,7 +156,8 @@ def duplexMultiBackdoorPort {SID : Type} {encSID : SID ↪ List Bool}
 @[simp] theorem duplexMultiPartyPort_reply {SID : Type} {encSID : SID ↪ List Bool}
     (sidDecoder : Decoder encSID) :
     (duplexMultiPartyPort sidDecoder).reply = duplexPartyPort.reply := by
-  ext r; simp [duplexMultiPartyPort, WordPort.party, subSessionInputPort, duplexPartyPort_reply]
+  ext r
+  simp [duplexMultiPartyPort, WordPort.party, subSessionInputPort]
 
 @[simp] theorem duplexMultiBackdoorPort_reply {SID : Type} {encSID : SID ↪ List Bool}
     (sidDecoder : Decoder encSID) :
@@ -303,7 +304,7 @@ theorem duplexMultiNetPort_reply {SID : Type} {encSID : SID ↪ List Bool}
     (duplexMultiNetPort sidDecoder).reply r = duplexNetPort.reply r := by
   cases r <;>
     simp [duplexMultiNetPort, WordPort.sum, duplexMultiPartyPort, WordPort.party,
-      subSessionInputPort, duplexNetPort, duplexPartyPort_reply,
+      subSessionInputPort, duplexNetPort,
       duplexMultiBackdoorPort, subSessionBackdoorPort, duplexBackdoorPort_reply]
 
 /-- Both `(encSID (routedNetSID a)).length` and any `AuthInput.send` payload length are bounded

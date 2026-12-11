@@ -77,7 +77,7 @@ private def verdict (p n : ℕ) (word : List Bool) (reads : List ℕ) : Option �
   else none
 
 /-- Read the fixed-width coefficient word and all point values for a supplied direction. -/
-def correctAt (p n : ℕ) (point direction : List ℕ) : WordOracleComp Unit (Option ℕ) := do
+def correctAt (p n : ℕ) (point direction : List ℕ) : FunctionOracleComp Unit (Option ℕ) := do
   let word ← ProofWord.readBits (correctionKey point direction) (replyLimit p n)
   let reads ← ProofWord.readValues (pointKeys p n point direction) p.size
   pure (verdict p n word reads)
@@ -85,7 +85,7 @@ def correctAt (p n : ℕ) (point direction : List ℕ) : WordOracleComp Unit (Op
 /-- Sample a direction with bounded fair coins and return the checked value at the given point.
 A failed comparison returns `none`. -/
 @[expose] noncomputable def correctPoint (p n precision : ℕ) (point : List ℕ) :
-    WordOracleComp Unit (Option ℕ) := do
+    FunctionOracleComp Unit (Option ℕ) := do
   let v ← ProbOracleComp.sample (OracleComp.replicate n
     (ProbComp.sampleModIndex (n.size + p.size + precision) p))
   correctAt p n point v

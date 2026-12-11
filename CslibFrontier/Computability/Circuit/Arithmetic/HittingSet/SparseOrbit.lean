@@ -207,7 +207,7 @@ theorem isHittingSet_sparseOrbitHittingSet (s d : ℕ) :
     ((range (2 * d * B + 1)).image fun l : ℕ => (l : F)) ?_ ?_)
   · intro x hx
     obtain ⟨l, hl, rfl⟩ := mem_image.1 hx
-    rw [eval_polynomial_aeval]
+    rw [Cslib.ForMathlib.MvPolynomial.eval_polynomial_aeval]
     exact not_not.1 fun h =>
       hall ⟨_, mem_image.2 ⟨(k, l), mem_product.2 ⟨hk, hl⟩, rfl⟩, h⟩
   · rwa [card_image_of_injective _ Nat.cast_injective, card_range]
