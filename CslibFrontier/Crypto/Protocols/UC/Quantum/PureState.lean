@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Machine
+import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
 import Mathlib.Analysis.Matrix.Spectrum
 
 /-!
@@ -338,15 +339,7 @@ theorem exists_density_eq_sum_pureDeviceState {N : ℕ} {Ref : Type} [Fintype Re
     fun i => hA.eigenvectorBasis i, fun i => hA.eigenvectorBasis.orthonormal.1 i, ?_⟩
   · rw [← ENNReal.ofReal_sum_of_nonneg fun i _ => hnn i, hsum, ENNReal.ofReal_one]
   · simp only [PMF.ofFintype_apply, ENNReal.toReal_ofReal (hnn _), pureDeviceState_density]
-    conv_lhs => rw [hA.spectral_theorem]
-    ext a b
-    simp only [Unitary.conjStarAlgAut_apply, Matrix.mul_apply, Matrix.star_apply,
-      IsHermitian.eigenvectorUnitary_apply, Matrix.diagonal_apply, Function.comp_apply,
-      Matrix.sum_apply, Matrix.smul_apply, pureState_apply, mul_ite, mul_zero,
-      Finset.sum_ite_eq', Finset.mem_univ, ite_true, Complex.real_smul]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    simp only [RCLike.ofReal_eq_complex_ofReal, RCLike.star_def]
-    ring
+    simpa only [Complex.coe_smul] using hermitian_eq_sum_pureState hA
 
 /-! ### The path form of a closed run -/
 
@@ -488,24 +481,15 @@ private theorem map_fst_runWith_eq_mass (Y : ProbOracleComp (ClosedPorts V) α) 
           (fun y t => (ProbOracleComp.runWith (closedHandler V) (cont y) t).map Prod.fst),
         PMF.bindOnSupport_apply, tsum_fintype, mass_measure]
       refine Finset.sum_congr rfl fun x _ => ?_
-      have hp := map_measureDensity_basis_apply
-        ((fun z => z ∘ (w.trans (Wires.equiv (W := V)).toEmbedding)) ∘ Prod.fst) s.density
-        s.isDensityMatrix x
       split_ifs with h0
       · rw [h0, zero_mul, classicalDensityBranch_eq_zero_of_not_mem_support _ _ s.isDensityMatrix x
           (by rw [PMF.mem_support_iff, not_not]; exact h0), mass_zero]
       · dsimp only
         rw [ih x _ b]
         dsimp only
-        rw [hp]
-        set t := (classicalDensityBranch
-          ((fun z => z ∘ (w.trans (Wires.equiv (W := V)).toEmbedding)) ∘ Prod.fst) x
-            s.density).trace.re
-        have ht : 0 < t := by
-          rw [hp] at h0
-          exact lt_of_not_ge fun hle => h0 (ENNReal.ofReal_eq_zero.mpr hle)
-        rw [normalizeDensity_apply, mass_smul _ (inv_nonneg.mpr ht.le), ← mul_assoc,
-          ← ENNReal.ofReal_mul ht.le, mul_inv_cancel₀ ht.ne', ENNReal.ofReal_one, one_mul]
+        conv_rhs =>
+          rw [← measureDensity_smul_normalize_classicalDensityBranch _ _ s.isDensityMatrix x]
+        rw [mass_smul _ ENNReal.toReal_nonneg, ENNReal.ofReal_toReal (PMF.apply_ne_top _ _)]
 
 /-- **The path form of a closed run**: from a device state with density matrix `ρ`, the output is
 `b` with probability `∑ h, [output h = b] · weight h · tr ((K_h ⊗ 1) ρ (K_h ⊗ 1)ᴴ)`, the sum over
@@ -550,52 +534,19 @@ theorem History.sum_weight_mul_trace (Y : ProbOracleComp (ClosedPorts V) α) :
     rcases q with n | ⟨k, w, U | _⟩ | ⟨⟨⟩, _⟩
     · rw [History.sum_sample]
       have hn : ((n : ℂ) + 1) ≠ 0 := by exact_mod_cast Nat.succ_ne_zero n
-      have hi : ∀ i, ∑ h : History (cont i),
-          (History.weight (PFunctor.FreeM.liftBind (Sum.inl n) cont :
-            ProbOracleComp (ClosedPorts V) α) ⟨i, h⟩ : ℂ) *
-            (densityConj (History.kraus (PFunctor.FreeM.liftBind (Sum.inl n) cont :
-              ProbOracleComp (ClosedPorts V) α) ⟨i, h⟩ ⊗ₖ (1 : Matrix Ref Ref ℂ)) ρ).trace =
-          ((n : ℂ) + 1)⁻¹ * ρ.trace := by
-        intro i
-        rw [← ih i ρ, Finset.mul_sum]
-        refine Finset.sum_congr rfl fun h _ => ?_
-        rw [History.weight_sample, History.kraus_sample, Complex.ofReal_mul, mul_assoc]
-        push_cast
-        rfl
-      rw [Finset.sum_congr rfl fun i _ => hi i, Finset.sum_const, Finset.card_univ,
-        Fintype.card_fin, nsmul_eq_mul, ← mul_assoc]
+      simp_rw [History.weight_sample, History.kraus_sample, Complex.ofReal_mul, mul_assoc,
+        ← Finset.mul_sum, ih]
+      simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
       push_cast
-      rw [mul_inv_cancel₀ hn, one_mul]
+      rw [← mul_assoc, inv_mul_cancel₀ hn, one_mul]
     · rw [History.sum_unitary]
-      have hh : ∀ h : History (cont ()),
-          (History.weight (PFunctor.FreeM.liftBind (Sum.inr (Sum.inl ⟨k, w, .unitary U⟩)) cont :
-            ProbOracleComp (ClosedPorts V) α) h : ℂ) *
-            (densityConj (History.kraus (PFunctor.FreeM.liftBind (Sum.inr (Sum.inl
-              ⟨k, w, .unitary U⟩)) cont : ProbOracleComp (ClosedPorts V) α) h ⊗ₖ
-                (1 : Matrix Ref Ref ℂ)) ρ).trace =
-          (History.weight (cont ()) h : ℂ) *
-            (densityConj (History.kraus (cont ()) h ⊗ₖ (1 : Matrix Ref Ref ℂ))
-              (densityConj ((place (w.trans (Wires.equiv (W := V)).toEmbedding) U :
-                Matrix _ _ ℂ) ⊗ₖ (1 : Matrix Ref Ref ℂ)) ρ)).trace := by
-        intro h
-        rw [History.weight_unitary, History.kraus_unitary, densityConj_mul_kronecker_one]
-      rw [Finset.sum_congr rfl fun h _ => hh h, ih (), trace_densityConj_unitary_kronecker_one]
+      simp_rw [History.weight_unitary, History.kraus_unitary, densityConj_mul_kronecker_one]
+      rw [ih (), trace_densityConj_unitary_kronecker_one]
     · rw [History.sum_measure]
-      have hx : ∀ x : Fin k → Bool, ∑ h : History (cont x),
-          (History.weight (PFunctor.FreeM.liftBind (Sum.inr (Sum.inl ⟨k, w, .measure⟩)) cont :
-            ProbOracleComp (ClosedPorts V) α) ⟨x, h⟩ : ℂ) *
-            (densityConj (History.kraus (PFunctor.FreeM.liftBind (Sum.inr (Sum.inl
-              ⟨k, w, .measure⟩)) cont : ProbOracleComp (ClosedPorts V) α) ⟨x, h⟩ ⊗ₖ
-                (1 : Matrix Ref Ref ℂ)) ρ).trace =
-          (classicalDensityBranch
-            ((fun z => z ∘ (w.trans (Wires.equiv (W := V)).toEmbedding)) ∘ Prod.fst) x
-              ρ).trace := by
-        intro x
-        rw [← ih x]
-        refine Finset.sum_congr rfl fun h _ => ?_
-        rw [History.weight_measure, History.kraus_measure, densityConj_mul_kronecker_one,
-          classicalDensityBranch_eq_densityConj, outcomeProjection_comp_fst]
-      rw [Finset.sum_congr rfl fun x _ => hx x, sum_trace_classicalDensityBranch]
+      simp_rw [History.weight_measure, History.kraus_measure, densityConj_mul_kronecker_one, ih]
+      simpa only [classicalDensityBranch_eq_densityConj, outcomeProjection_comp_fst] using
+        sum_trace_classicalDensityBranch
+          ((fun z => z ∘ (w.trans (Wires.equiv (W := V)).toEmbedding)) ∘ Prod.fst) ρ
 
 /-- **The norm identity**: weighted by their samples, the squared norms of the images of a vector
 under the Kraus operators of the histories add up to its squared norm. -/

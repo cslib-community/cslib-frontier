@@ -86,8 +86,7 @@ theorem norm_sq_c_smul_ket (z : Fin N1 → Bool) : ‖c • ket z‖ ^ 2 = 2⁻�
 theorem toEuclideanLin_mul {ι : Type} [Fintype ι] [DecidableEq ι] (A B : Matrix ι ι ℂ)
     (v : EuclideanSpace ℂ ι) :
     (A * B).toEuclideanLin v = A.toEuclideanLin (B.toEuclideanLin v) := by
-  ext i
-  simp [Matrix.toEuclideanLin, Matrix.toLpLin_apply, Matrix.mulVec_mulVec]
+  simp [Matrix.toEuclideanLin, Matrix.toLpLin_mul_same]
 
 /-- On the trivial reference, a matrix on the register acts on a basis vector of the register. -/
 theorem norm_kronecker_one_ket (K : Matrix (Fin N1 → Bool) (Fin N1 → Bool) ℂ)
@@ -224,8 +223,6 @@ namespace CslibFrontierTests.Crypto.UCQuantumQueryHybrid
 
 open Cslib Cslib.Quantum Cslib.Crypto.Protocols.UC.Quantum Matrix
 open scoped Kronecker ENNReal
-
-variable {Ref : Type} [Fintype Ref] [DecidableEq Ref]
 
 /-- The one wire of the programs. -/
 abbrev wire : Fin 1 ↪ Fin 1 := Function.Embedding.refl _

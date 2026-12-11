@@ -42,7 +42,7 @@ these ports therefore bound calls, not time: they are query- and call-bounded no
 ## Main results
 
 * `embedMatrix_isometry`, `zeroIndex_injective`: appending fresh wires is an isometry.
-* `zeroExtend_basis`, `measure_basis`, `place_ofPerm_ket`, `evolve_basis_ofPerm`: fresh wires,
+* `zeroExtend_basis`, `measure_basis`, `evolve_basis_ofPerm`: fresh wires,
   readouts and classical reversible gates on basis states.
 -/
 
@@ -177,7 +177,7 @@ state unchanged. -/
 /-- **A classical reversible gate on a basis vector**: a placed permutation gate sends the basis
 vector of `x` to that of `y`, whose bits on the gate's wires are the permuted bits of `x` there,
 and which agrees with `x` elsewhere. -/
-theorem place_ofPerm_ket {N k : ℕ} (w : Fin k ↪ Fin N) (σ : Equiv.Perm (Fin k → Bool))
+private theorem place_ofPerm_ket {N k : ℕ} (w : Fin k ↪ Fin N) (σ : Equiv.Perm (Fin k → Bool))
     (x y : Fin N → Bool) (hy : ∀ i, y (w i) = σ (x ∘ w) i)
     (hoff : ∀ j, (¬∃ i, w i = j) → y j = x j) :
     (place w (Gate.ofPerm σ) : Matrix _ _ ℂ).toEuclideanLin (ket x) = ket y := by
@@ -190,8 +190,7 @@ theorem place_ofPerm_ket {N k : ℕ} (w : Fin k ↪ Fin N) (σ : Equiv.Perm (Fin
   rw [← hy', ← PlacedGate.eval_ofPerm_ket σ w x]
   rfl
 
-/-- **A classical reversible gate on a basis state**: `place_ofPerm_ket`, on the device state of a
-basis vector. -/
+/-- A placed permutation gate permutes the specified wires of a basis state. -/
 theorem evolve_basis_ofPerm {N k : ℕ} (w : Fin k ↪ Fin N) (σ : Equiv.Perm (Fin k → Bool))
     (x y : Fin N → Bool) (hy : ∀ i, y (w i) = σ (x ∘ w) i)
     (hoff : ∀ j, (¬∃ i, w i = j) → y j = x j) :

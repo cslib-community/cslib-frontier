@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QueryHybrid
 public import CslibFrontier.Computability.Circuit.Quantum.QueryEnergy
 import CslibFrontier.Probability.PMF.Event
-
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Tactic.ENNRealToReal
@@ -373,9 +372,8 @@ private theorem abs_toReal_sub_le {a b : ℝ≥0∞} {δ : ℝ} (hδ : 0 ≤ δ)
 /-- A value whose real part is within `δ` of another's is at most the other plus `δ`. -/
 private theorem le_add_ofReal_of_abs_toReal_sub_le {a b : ℝ≥0∞} {δ : ℝ} (hδ : 0 ≤ δ)
     (ha : a ≠ ⊤) (hb : b ≠ ⊤) (h : |a.toReal - b.toReal| ≤ δ) : a ≤ b + ENNReal.ofReal δ := by
-  rw [← ENNReal.ofReal_toReal ha, ← ENNReal.ofReal_toReal hb,
-    ← ENNReal.ofReal_add ENNReal.toReal_nonneg hδ]
-  exact ENNReal.ofReal_le_ofReal (by linarith [(abs_sub_le_iff.mp h).1])
+  ennreal_to_real
+  linarith [(abs_sub_le_iff.mp h).1]
 
 open Cslib.Probability.PMF (toOuterMeasure_ne_top)
 

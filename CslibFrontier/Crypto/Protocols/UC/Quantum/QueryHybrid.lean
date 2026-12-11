@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.PureState
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Kronecker
 import CslibFrontier.Probability.PMF.EventBind
 
 /-!
@@ -224,8 +225,7 @@ theorem toEuclideanLin_mul_kronecker_one {ι : Type} [Fintype ι] [DecidableEq �
         ((P ⊗ₖ (1 : Matrix Ref Ref ℂ)).toEuclideanLin v) := by
   rw [show (K * P) ⊗ₖ (1 : Matrix Ref Ref ℂ) = (K ⊗ₖ 1) * (P ⊗ₖ 1) by
     rw [← mul_kronecker_mul, Matrix.mul_one]]
-  ext i
-  simp [Matrix.toEuclideanLin, Matrix.toLpLin_apply, Matrix.mulVec_mulVec]
+  simp [Matrix.toEuclideanLin, Matrix.toLpLin_mul_same]
 
 /-- The squared norm of the part of `v` whose output has `f`-value `e`: the path form
 `∑ h, [f (output h) = e] · weight h · ‖(K_h ⊗ 1) v‖²`, for any vector `v`. -/
@@ -399,15 +399,14 @@ private theorem hybridBound_of_split (f : α → Bool) {c : ℝ} {q : ℕ} {X : 
     (ih : ∀ x, HybridBound Ref f c q (fun n => contA n x) (fun n => contB n x)) :
     HybridBound Ref f c q YA YB := by
   intro a b
-  obtain ⟨A, hAdef⟩ : ∃ A : X → ℝ, A = fun x => √(∑ n, ‖P x (a n) - P x b‖ ^ 2) := ⟨_, rfl⟩
-  obtain ⟨B, hBdef⟩ : ∃ B : X → ℝ, B = fun x => q * |c| * ‖P x b‖ := ⟨_, rfl⟩
+  let A (x : X) := √(∑ n, ‖P x (a n) - P x b‖ ^ 2)
+  let B (x : X) := q * |c| * ‖P x b‖
   have hD : ∀ x, ∑ n, gap f (contA n x) (contB n x) (P x (a n)) (P x b) ≤ (A x + B x) ^ 2 := by
     intro x
     have hAB : 0 ≤ A x + B x := by
-      subst hAdef hBdef
+      dsimp only [A, B]
       positivity
     refine (Real.sqrt_le_left hAB).mp ?_
-    subst hAdef hBdef
     exact ih x (fun n => P x (a n)) (P x b)
   have h1 : ∑ n, gap f (YA n) (YB n) (a n) b ≤ ∑ x, w x * (A x + B x) ^ 2 :=
     calc ∑ n, gap f (YA n) (YB n) (a n) b
@@ -420,14 +419,13 @@ private theorem hybridBound_of_split (f : α → Bool) {c : ℝ} {q : ℕ} {X : 
       _ ≤ ∑ x, w x * (A x + B x) ^ 2 :=
           Finset.sum_le_sum fun x _ => mul_le_mul_of_nonneg_left (hD x) (hw x)
   have hA2 : ∑ x, w x * A x ^ 2 = ∑ n, ‖a n - b‖ ^ 2 := by
-    subst hAdef
-    simp (disch := positivity) only [Real.sq_sqrt, Finset.mul_sum, ← map_sub]
+    simp (disch := positivity) only [A, Real.sq_sqrt, Finset.mul_sum, ← map_sub]
     rw [Finset.sum_comm]
     exact Finset.sum_congr rfl fun n _ => hP (a n - b)
   have hB2 : ∑ x, w x * B x ^ 2 = (q * |c| * ‖b‖) ^ 2 := by
     rw [mul_pow, ← hP b, Finset.mul_sum]
     refine Finset.sum_congr rfl fun x _ => ?_
-    subst hBdef
+    dsimp only [B]
     ring
   calc √(∑ n, gap f (YA n) (YB n) (a n) b) ≤ √(∑ x, w x * (A x + B x) ^ 2) :=
         Real.sqrt_le_sqrt h1
@@ -454,11 +452,6 @@ private theorem hybridBound_query (f : α → Bool) {c : ℝ} {q k : ℕ} (w : F
     Matrix (Fin (Wires.card V) → Bool) (Fin (Wires.card V) → Bool) ℂ) ⊗ₖ
       (1 : Matrix Ref Ref ℂ)).toEuclideanLin
   have hT (U : Gate k) (v) : ‖T U v‖ = ‖v‖ := norm_unitary_apply w U v
-  have sub_tensor (X Y : Matrix (Fin (Wires.card V) → Bool) (Fin (Wires.card V) → Bool) ℂ) :
-      (X - Y) ⊗ₖ (1 : Matrix Ref Ref ℂ) =
-        X ⊗ₖ (1 : Matrix Ref Ref ℂ) - Y ⊗ₖ (1 : Matrix Ref Ref ℂ) := by
-    ext i j
-    simp only [Matrix.kroneckerMap_apply, Matrix.sub_apply, sub_mul]
   have hgap : ∀ n, gap f
       (PFunctor.FreeM.liftBind (Sum.inr (Sum.inl ⟨k, w, .unitary (UA n)⟩)) (contA n) :
         ProbOracleComp (ClosedPorts V) α)
@@ -476,7 +469,7 @@ private theorem hybridBound_query (f : α → Bool) {c : ℝ} {q k : ℕ} (w : F
   have henergy : √(∑ n, ‖T (UA n) b - T UB b‖ ^ 2) ≤ |c| * ‖b‖ := by
     calc √(∑ n, ‖T (UA n) b - T UB b‖ ^ 2) ≤ √(c ^ 2 * ‖b‖ ^ 2) := by
           refine Real.sqrt_le_sqrt ?_
-          simpa only [T, sub_tensor, map_sub, LinearMap.sub_apply] using hU b
+          simpa only [T, Matrix.sub_kronecker, map_sub, LinearMap.sub_apply] using hU b
       _ = |c| * ‖b‖ := by
           rw [Real.sqrt_mul (sq_nonneg _), Real.sqrt_sq_eq_abs, Real.sqrt_sq (norm_nonneg _)]
   have hmink : √(∑ n, ‖T (UA n) (a n) - T UB b‖ ^ 2) ≤ √(∑ n, ‖a n - b‖ ^ 2) + |c| * ‖b‖ :=
