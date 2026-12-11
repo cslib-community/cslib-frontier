@@ -19,9 +19,9 @@ of a three-wire register next to a reference qubit (`pointChanges_energy`,
 `pointChanges_placed_energy`).
 -/
 
-@[expose] public section
+public section
 
-namespace CslibFrontierTests.Crypto.UCQuantumXorOracle
+namespace CslibFrontierTests.Computability.QueryComplexity.Quantum.XorOracle
 
 open Cslib Cslib.Quantum Matrix
 open scoped Kronecker
@@ -51,6 +51,28 @@ theorem pointChanges_energy (H : Bool → Bool) (v : EuclideanSpace ℂ (Fin (1 
 /-- The query on wires `2, 0` of a three-wire register. -/
 def wires : Fin (1 + 1) ↪ Fin 3 := ⟨![2, 0], by decide⟩
 
+/-- A query on wires two and zero flips wire zero and preserves the workspace bit. -/
+theorem placed_basis :
+    (xorQuery (liftTable id) wires).eval (ket ![false, true, true]) =
+      ket ![true, true, true] := by
+  have coords (v : Bool) : queryRegisters wires ![v, true, true] =
+      (fun _ => true, fun _ => v, fun _ => true) := by
+    rw [queryRegisters_apply]
+    apply Prod.ext
+    · funext i; fin_cases i; rfl
+    · apply Prod.ext
+      · funext i; fin_cases i; rfl
+      · funext ⟨j, hj⟩
+        fin_cases j
+        · exact (hj ⟨1, rfl⟩).elim
+        · rfl
+        · rfl
+  rw [← (queryRegisters wires).symm_apply_apply ![false, true, true], coords, xorQuery_eval_ket]
+  congr 1
+  apply (queryRegisters wires).injective
+  rw [Equiv.apply_symm_apply, coords]
+  rfl
+
 /-- The same family placed on two wires of a three-wire register, next to a reference qubit. -/
 theorem pointChanges_placed_energy (H : Bool → Bool)
     (φ : EuclideanSpace ℂ ((Fin 3 → Bool) × Bool)) :
@@ -62,4 +84,4 @@ theorem pointChanges_placed_energy (H : Bool → Bool)
     (fun _ _ h => Set.disjoint_singleton.mpr h) (fun _ _ hx => Function.update_of_ne hx _ _)
     wires Bool φ
 
-end CslibFrontierTests.Crypto.UCQuantumXorOracle
+end CslibFrontierTests.Computability.QueryComplexity.Quantum.XorOracle

@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Quantum.Basic
 public import Mathlib.Algebra.Ring.BooleanRing
 import Mathlib.Logic.Equiv.Fin.Basic
-import CslibFrontier.Foundations.Data.BitString.Basic
+public import CslibFrontier.Foundations.Data.BitString.Basic
 
 /-!
 # Coherent XOR queries as placed circuit gates
@@ -91,16 +91,30 @@ theorem queryRegisters_symm_workspace (A : Fin (a + b) ↪ Fin m)
     (j : Fin m) (hj : ¬∃ i, A i = j) : (queryRegisters A).symm (x, y, w) j = w ⟨j, hj⟩ :=
   splitEquiv_symm_apply_of_not A _ _ j hj
 
-private def xorPerm (H : (Fin a → Bool) → Fin b → Bool) :
+/-- The reversible basis permutation for a coherent function query. -/
+@[expose] def xorPerm (H : (Fin a → Bool) → Fin b → Bool) :
     Equiv.Perm (Fin (a + b) → Bool) :=
   (Fin.appendEquiv a b).symm.trans
     ((Equiv.prodCongrRight fun x => Equiv.addRight (H x)).trans (Fin.appendEquiv a b))
+
+/-- The XOR permutation preserves the address and adds its image to the answer register. -/
+theorem xorPerm_apply (H : (Fin a → Bool) → Fin b → Bool) (z : Fin (a + b) → Bool) :
+    xorPerm H z =
+      Fin.append (BitString.fstBits z) (BitString.sndBits z + H (BitString.fstBits z)) := by rfl
+
+/-- The unitary for a coherent function query before placement on circuit wires. -/
+@[expose] noncomputable def xorGate (H : (Fin a → Bool) → Fin b → Bool) : Gate (a + b) :=
+  Gate.ofPerm (xorPerm H)
 
 /-- A coherent function query on the chosen wires: `|x, y, w⟩ ↦ |x, y + H x, w⟩`.
 The addition on bit strings is XOR. -/
 noncomputable def xorQuery (H : (Fin a → Bool) → Fin b → Bool)
     (A : Fin (a + b) ↪ Fin m) : PlacedGate m :=
-  ⟨a + b, Gate.ofPerm (xorPerm H), A⟩
+  ⟨a + b, xorGate H, A⟩
+
+/-- **Placing the XOR oracle gate** on the wires `A` gives the coherent query `xorQuery f A`. -/
+theorem xorQuery_matrix {m : ℕ} (f : (Fin a → Bool) → Fin b → Bool) (A : Fin (a + b) ↪ Fin m) :
+    (xorQuery f A).matrix = place A (xorGate f) := by rfl
 
 /-- A query preserves the argument and unused wires, and XORs the answer into the response. -/
 theorem xorQuery_eval_ket (H : (Fin a → Bool) → Fin b → Bool)
@@ -108,7 +122,7 @@ theorem xorQuery_eval_ket (H : (Fin a → Bool) → Fin b → Bool)
     (w : {j // ¬∃ i, A i = j} → Bool) :
     (xorQuery H A).eval (ket ((queryRegisters A).symm (x, y, w))) =
       ket ((queryRegisters A).symm (x, y + H x, w)) := by
-  unfold xorQuery
+  unfold xorQuery xorGate
   rw [PlacedGate.eval_ofPerm_ket]
   congr 1
   simp [queryRegisters, xorPerm, ← splitEquiv_apply_fst]
