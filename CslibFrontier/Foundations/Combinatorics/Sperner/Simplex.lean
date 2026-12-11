@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Nick L. Leppelmeier. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Nick L. Leppelmeier. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Nick L. Leppelmeier
+Authors: Samuel Schlesinger, Nick L. Leppelmeier
 -/
 
 module
@@ -22,16 +22,18 @@ import Mathlib.Algebra.BigOperators.Ring.Nat
 /-!
 # Sperner's lemma on the Kuhn-triangulated standard simplex
 
-This file proves the classical `d`-dimensional Sperner lemma in its parity form [Sperner1928] on
-the Freudenthal / Kuhn triangulation of the `N`-subdivided standard `d`-simplex `Δ_d(N)`,
-represented in cumulative order-simplex coordinates `0 ≤ y 0 ≤ y 1 ≤ ... ≤ y (d - 1) ≤ N`
-converted to barycentric lattice coordinates `Fin (d + 1) → ℕ` summing to `N`.
+This file proves the classical `d`-dimensional Sperner lemma in its parity form
+[Sperner1928] (pp. 265–272; Hilfssatz and Satz, pp. 267–268) on the Freudenthal / Kuhn
+triangulation of the `N`-subdivided standard `d`-simplex `Δ_d(N)`, represented in cumulative
+order-simplex coordinates `0 ≤ y 0 ≤ y 1 ≤ ... ≤ y (d - 1) ≤ N` converted to barycentric lattice
+coordinates `Fin (d + 1) → ℕ` summing to `N`. Whereas [Sperner1928] treats general simplicial
+subdivisions of a simplex, this module specializes to the Kuhn triangulation of `Δ_d(N)`.
 
 For the Kuhn triangulation of the hypergrid `∏ i, [0, N i]`, see
 `CslibFrontier/Foundations/Combinatorics/Sperner/Kuhn.lean`. Note that `IsSpernerColoring` here
-enforces the classical simplex boundary condition (`∑ i, v i = N → v (c v) ≠ 0`, i.e., `v i = 0`
-forbids colour `i`), whereas `Cslib.Sperner.IsHypergridSperner` enforces the cube boundary
-condition.
+enforces the classical simplex boundary condition (`∑ i, v i = N → v (c v) ≠ 0`, i.e.,
+`v i = 0` forbids colour `i`), whereas `Cslib.Sperner.IsHypergridSperner` enforces the cube
+boundary condition.
 
 ## Main definitions
 
@@ -51,7 +53,8 @@ condition.
 
 ## References
 
-* [E. Sperner, *Neuer Beweis für die Invarianz der Dimensionszahl und des Gebietes*][Sperner1928]
+* [E. Sperner, *Neuer Beweis für die Invarianz der Dimensionszahl und des Gebietes*,
+  Abh. Math. Semin. Univ. Hambg. 6 (1928), pp. 265–272][Sperner1928]
 -/
 
 public section
@@ -117,8 +120,8 @@ theorem mem_allKuhnSimplices {d N : ℕ} (σ : KuhnSimplex d N) :
   exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, fun _ _ hab => σ.mono hab,
     fun j hj => σ.tie j.val hj⟩
 
-/-- The `k`-th vertex (`k : Fin (d + 1)`) of `σ : KuhnSimplex d N` in cumulative
-order-simplex coordinates `Fin d → ℕ`: `y j = base j + 1` if `perm.symm j < k`, else `base j`. -/
+/-- The `k`-th vertex (`k : Fin (d + 1)`) of `σ : KuhnSimplex d N` in cumulative order-simplex
+coordinates `Fin d → ℕ`: `y j = base j + 1` if `perm.symm j < k`, else `base j`. -/
 def KuhnSimplex.cumVertex {d N : ℕ} (σ : KuhnSimplex d N) (k : Fin (d + 1)) (j : Fin d) : ℕ :=
   σ.base j + if (σ.perm.symm j).val < k.val then 1 else 0
 
@@ -146,8 +149,8 @@ theorem KuhnSimplex.cumVertex_mono {d N : ℕ} (σ : KuhnSimplex d N) (k : Fin (
   · simp only [cumVertex_apply]
     split_ifs <;> omega
 
-theorem KuhnSimplex.cumVertex_le_N {d N : ℕ} (σ : KuhnSimplex d N) (k : Fin (d + 1)) (j : Fin d) :
-    σ.cumVertex k j ≤ N := by
+theorem KuhnSimplex.cumVertex_le_N {d N : ℕ} (σ : KuhnSimplex d N) (k : Fin (d + 1))
+    (j : Fin d) : σ.cumVertex k j ≤ N := by
   have := σ.lt_N j
   rw [cumVertex_apply]
   split_ifs <;> omega
@@ -172,12 +175,18 @@ theorem cumToBary_zero {d N : ℕ} (y : Fin (d + 1) → ℕ) : cumToBary N y 0 =
 /-- Interior barycentric coordinates equal consecutive cumulative differences. -/
 theorem cumToBary_succ_castSucc {d N : ℕ} (y : Fin (d + 1) → ℕ) (j : Fin d) :
     cumToBary N y j.succ.castSucc = y j.succ - y j.castSucc := by
-  simp [cumToBary, j.isLt]; rfl
+  unfold cumToBary
+  rw [dite_eq_right (show j.succ.castSucc.val ≠ 0 by simp),
+    dite_eq_left (show j.succ.castSucc.val < d + 1 by simp [j.isLt])]
+  rfl
 
 /-- The last barycentric coordinate equals `N - y (Fin.last d)`. -/
 theorem cumToBary_last {d N : ℕ} (y : Fin (d + 1) → ℕ) :
     cumToBary N y (Fin.last (d + 1)) = N - y (Fin.last d) := by
-  simp [cumToBary]; rfl
+  unfold cumToBary
+  rw [dite_eq_right (show (Fin.last (d + 1)).val ≠ 0 by simp),
+    dite_eq_right (show ¬ (Fin.last (d + 1)).val < d + 1 by simp)]
+  rfl
 
 theorem sum_cumToBary {d N : ℕ} {y : Fin d → ℕ}
     (hmono : Monotone y) (hle : ∀ j, y j ≤ N) :
@@ -193,7 +202,8 @@ theorem sum_cumToBary {d N : ℕ} {y : Fin d → ℕ}
       | succ k ih =>
         rw [Finset.sum_range_succ, ih (by omega)]
         simp only [show k + 1 < m + 2 by omega, ↓reduceDIte]
-        have hval : cumToBary N y ⟨k + 1, by omega⟩ = y ⟨k + 1, by omega⟩ - y ⟨k, by omega⟩ := by
+        have hval : cumToBary N y ⟨k + 1, by omega⟩ =
+            y ⟨k + 1, by omega⟩ - y ⟨k, by omega⟩ := by
           simp [cumToBary, show k + 1 < m + 1 by omega]
         have hle_k : y ⟨k, by omega⟩ ≤ y ⟨k + 1, by omega⟩ :=
           hmono (Fin.mk_le_mk.mpr (Nat.le_succ k))
@@ -307,7 +317,8 @@ private lemma perm_zero_eq_last_of_base_add_one {m N : ℕ} (σ : KuhnSimplex (m
   have hle : σ.base (σ.perm 0) ≤ σ.base ⟨(σ.perm 0).val + 1, by omega⟩ :=
     σ.mono (Fin.mk_le_mk.mpr (Nat.le_succ _))
   have hltN := σ.lt_N ⟨(σ.perm 0).val + 1, by omega⟩
-  have hEq : σ.base ⟨(σ.perm 0).val, by omega⟩ = σ.base ⟨(σ.perm 0).val + 1, by omega⟩ := by
+  have hEq : σ.base ⟨(σ.perm 0).val, by omega⟩ =
+      σ.base ⟨(σ.perm 0).val + 1, by omega⟩ := by
     change σ.base (σ.perm 0) = _; omega
   have htie := σ.tie (σ.perm 0).val (by omega) hEq
   have h0eq : (⟨(σ.perm 0).val, by omega⟩ : Fin (m + 1)) = σ.perm 0 := Fin.ext rfl
@@ -317,7 +328,8 @@ private lemma perm_zero_eq_last_of_base_add_one {m N : ℕ} (σ : KuhnSimplex (m
 private lemma base_pred_lt_of_perm_last {m N : ℕ} (σ : KuhnSimplex (m + 1) N)
     (hpos : 0 < (σ.perm (Fin.last m)).val) :
     σ.base ⟨(σ.perm (Fin.last m)).val - 1, by omega⟩ < σ.base (σ.perm (Fin.last m)) := by
-  have hle : σ.base ⟨(σ.perm (Fin.last m)).val - 1, by omega⟩ ≤ σ.base (σ.perm (Fin.last m)) :=
+  have hle : σ.base ⟨(σ.perm (Fin.last m)).val - 1, by omega⟩ ≤
+      σ.base (σ.perm (Fin.last m)) :=
     σ.mono (Fin.mk_le_mk.mpr (Nat.sub_le _ _))
   refine lt_of_le_of_ne hle fun hEq => ?_
   have hEq' : σ.base ⟨(σ.perm (Fin.last m)).val - 1, by omega⟩ =
@@ -376,7 +388,8 @@ private lemma base_ne_of_isDoor_mid {m N : ℕ} {c : (Fin (m + 2) → ℕ) → F
 
 /-- The facet of `σ` opposite vertex `k` is interior when it can be crossed inside `Δ_{m+1}(N)`
 without colliding with a boundary wall or violating tie-breaking. -/
-private def IsInteriorFacet (N : ℕ) {m : ℕ} (σ : KuhnSimplex (m + 1) N) (k : Fin (m + 2)) : Prop :=
+private def IsInteriorFacet (N : ℕ) {m : ℕ} (σ : KuhnSimplex (m + 1) N)
+    (k : Fin (m + 2)) : Prop :=
   (k = 0 → σ.base (σ.perm 0) + 1 < N) ∧
   (k = Fin.last (m + 1) → 0 < σ.base (σ.perm (Fin.last m))) ∧
   (∀ (hk0 : k ≠ 0) (hkl : k ≠ Fin.last (m + 1)) (j : Fin m),
@@ -423,7 +436,8 @@ private lemma simplexUp_mono {m N : ℕ} (σ : KuhnSimplex (m + 1) N) :
   · exact σ.mono hab
 
 private lemma simplexUp_tie {m N : ℕ} (σ : KuhnSimplex (m + 1) N) (j : ℕ) (hj : j + 1 < m + 1)
-    (hEq : Function.update σ.base (σ.perm 0) (σ.base (σ.perm 0) + 1) ⟨j, Nat.lt_of_succ_lt hj⟩ =
+    (hEq : Function.update σ.base (σ.perm 0) (σ.base (σ.perm 0) + 1)
+        ⟨j, Nat.lt_of_succ_lt hj⟩ =
       Function.update σ.base (σ.perm 0) (σ.base (σ.perm 0) + 1) ⟨j + 1, hj⟩) :
     ((finRotate (m + 1)).trans σ.perm).symm ⟨j + 1, hj⟩ <
       ((finRotate (m + 1)).trans σ.perm).symm ⟨j, Nat.lt_of_succ_lt hj⟩ := by
@@ -435,9 +449,7 @@ private lemma simplexUp_tie {m N : ℕ} (σ : KuhnSimplex (m + 1) N) (j : ℕ) (
       rw [h1]; exact Equiv.symm_apply_apply σ.perm 0
     have hv2 : σ.perm.symm ⟨j + 1, hj⟩ ≠ 0 := fun h =>
       h2 (by rw [← h, Equiv.apply_symm_apply])
-    have hrot0 : (finRotate (m + 1)).symm 0 = Fin.last m := by
-      rw [Equiv.symm_apply_eq, finRotate_last]
-    rw [hv1, hrot0]
+    rw [hv1, (Equiv.symm_apply_eq (finRotate (m + 1))).mpr (finRotate_last m).symm]
     fin_index [coe_finRotate_symm_of_ne_zero hv2]
   · by_cases h2 : (⟨j + 1, hj⟩ : Fin (m + 1)) = σ.perm 0
     · simp only [Function.update_of_ne h1, h2, Function.update_self] at hEq
@@ -541,7 +553,8 @@ private def simplexSwap {m N : ℕ} (σ : KuhnSimplex (m + 1) N) {k : Fin (m + 2
     KuhnSimplex (m + 1) N :=
   let sw := Equiv.swap (k.pred hk0) (k.castPred hkl)
   ⟨σ.base, sw.trans σ.perm, σ.mono, σ.lt_N, fun j hj hEq => by
-    change sw.symm (σ.perm.symm ⟨j + 1, hj⟩) < sw.symm (σ.perm.symm ⟨j, Nat.lt_of_succ_lt hj⟩)
+    change sw.symm (σ.perm.symm ⟨j + 1, hj⟩) <
+      sw.symm (σ.perm.symm ⟨j, Nat.lt_of_succ_lt hj⟩)
     rw [Equiv.symm_swap]
     refine swap_lt_swap_of_lt (by fin_index) (σ.tie j hj hEq) ?_
     rintro ⟨hp1, hp2⟩
@@ -560,9 +573,8 @@ private lemma simplexUp_vertex {m N : ℕ} (σ : KuhnSimplex (m + 1) N)
   · subst hj
     have hr1 : ¬ m < r.castSucc.val := by simp only [Fin.val_castSucc]; have := r.isLt; omega
     have hr2 : (0 : ℕ) < r.succ.val := Nat.succ_pos _
-    have hrot0 : (finRotate (m + 1)).symm 0 = Fin.last m := by
-      rw [Equiv.symm_apply_eq, finRotate_last]
-    simp only [Function.update_self, Equiv.symm_apply_apply, hrot0, Fin.val_last,
+    simp only [Function.update_self, Equiv.symm_apply_apply,
+      (Equiv.symm_apply_eq (finRotate (m + 1))).mpr (finRotate_last m).symm, Fin.val_last,
       Fin.val_zero, hr1, hr2, ↓reduceIte]
   · rw [Function.update_of_ne hj]
     have hpos : σ.perm.symm j ≠ 0 := fun h => hj (by rw [← h, Equiv.apply_symm_apply])
@@ -604,13 +616,6 @@ private lemma simplexSwap_vertex {m N : ℕ} (σ : KuhnSimplex (m + 1) N) {k : F
     fin_index [Equiv.swap_apply_def]
   simp only [hiff]
 
-private def mate {m : ℕ} (k : Fin (m + 2)) : Fin (m + 2) :=
-  if k = 0 then Fin.last (m + 1) else if k = Fin.last (m + 1) then 0 else k
-
-private lemma mate_mate {m : ℕ} (k : Fin (m + 2)) : mate (mate k) = k := by
-  by_cases hk0 : k = 0 <;> by_cases hkl : k = Fin.last (m + 1) <;>
-    simp [mate, hk0, hkl, Fin.last_pos.ne']
-
 private def across {m N : ℕ} (σ : KuhnSimplex (m + 1) N) (k : Fin (m + 2))
     (h : IsInteriorFacet N σ k) : KuhnSimplex (m + 1) N :=
   if hk0 : k = 0 then simplexUp σ (h.1 hk0)
@@ -619,25 +624,24 @@ private def across {m N : ℕ} (σ : KuhnSimplex (m + 1) N) (k : Fin (m + 2))
 
 private lemma isInteriorFacet_across {m N : ℕ} (σ : KuhnSimplex (m + 1) N) (k : Fin (m + 2))
     (h : IsInteriorFacet N σ k) :
-    IsInteriorFacet N (across σ k h) (mate k) := by
+    IsInteriorFacet N (across σ k h) (Cslib.Sperner.KuhnSimplex.mate k) := by
   have hl : (Fin.last (m + 1) : Fin (m + 2)) ≠ 0 := Fin.last_pos.ne'
   by_cases hk0 : k = 0
   · subst hk0
-    simp only [across, ↓reduceDIte, mate]
+    simp only [across, ↓reduceDIte, Cslib.Sperner.KuhnSimplex.mate_zero]
     refine ⟨fun h' => absurd h' hl, fun _ => ?_, fun _ hkl => absurd rfl hkl⟩
     simp only [simplexUp, Equiv.trans_apply, finRotate_last, Function.update_self]
     omega
   · by_cases hkl : k = Fin.last (m + 1)
     · subst hkl
-      simp only [across, hk0, ↓reduceDIte, mate, ite_eq_left]
+      simp only [across, hk0, ↓reduceDIte, Cslib.Sperner.KuhnSimplex.mate_last]
       refine ⟨fun _ => ?_, fun h' => absurd h'.symm hl, fun h' => absurd rfl h'⟩
-      have hrot0 : (finRotate (m + 1)).symm 0 = Fin.last m := by
-        rw [Equiv.symm_apply_eq, finRotate_last]
-      simp only [simplexDown, Equiv.trans_apply, hrot0, Function.update_self]
+      simp only [simplexDown, Equiv.trans_apply,
+        (Equiv.symm_apply_eq (finRotate (m + 1))).mpr (finRotate_last m).symm, Function.update_self]
       have := σ.lt_N (σ.perm (Fin.last m))
       have := h.2.1 rfl
       omega
-    · have hm : mate k = k := by simp [mate, hk0, hkl]
+    · have hm := Cslib.Sperner.KuhnSimplex.mate_of_ne hk0 hkl
       simp only [across, hk0, hkl, ↓reduceDIte, hm]
       refine ⟨fun h' => absurd h' hk0, fun h' => absurd h' hkl, fun _ _ j hp1 hp2 hEq => ?_⟩
       simp only [simplexSwap, Equiv.trans_apply, Equiv.swap_apply_left,
@@ -651,10 +655,11 @@ private lemma isInteriorFacet_across {m N : ℕ} (σ : KuhnSimplex (m + 1) N) (k
 
 private lemma across_across {m N : ℕ} (σ : KuhnSimplex (m + 1) N) (k : Fin (m + 2))
     (h : IsInteriorFacet N σ k) :
-    across (across σ k h) (mate k) (isInteriorFacet_across σ k h) = σ := by
+    across (across σ k h) (Cslib.Sperner.KuhnSimplex.mate k)
+      (isInteriorFacet_across σ k h) = σ := by
   by_cases hk0 : k = 0
   · subst hk0
-    simp only [across, ↓reduceDIte, mate]
+    simp only [across, ↓reduceDIte, Cslib.Sperner.KuhnSimplex.mate_zero]
     apply KuhnSimplex.ext
     · funext j
       simp only [simplexDown, simplexUp, Equiv.trans_apply, finRotate_last, Function.update_self]
@@ -662,18 +667,20 @@ private lemma across_across {m N : ℕ} (σ : KuhnSimplex (m + 1) N) (k : Fin (m
     · ext j; simp [simplexDown, simplexUp]
   · by_cases hkl : k = Fin.last (m + 1)
     · subst hkl
-      simp only [across, hk0, ↓reduceDIte, mate]
+      simp only [across, hk0, ↓reduceDIte, Cslib.Sperner.KuhnSimplex.mate_last]
       apply KuhnSimplex.ext
       · funext j
-        have hrot0 : (finRotate (m + 1)).symm 0 = Fin.last m := by
-          rw [Equiv.symm_apply_eq, finRotate_last]
-        simp only [simplexUp, simplexDown, Equiv.trans_apply, hrot0,
+        simp only [simplexUp, simplexDown, Equiv.trans_apply,
+          (Equiv.symm_apply_eq (finRotate (m + 1))).mpr (finRotate_last m).symm,
           Function.update_self]
         by_cases hj : j = σ.perm (Fin.last m)
-        · subst hj; simp; have := h.2.1 rfl; omega
+        · subst hj
+          simp only [Function.update_self]
+          have := h.2.1 rfl
+          omega
         · simp [hj]
       · ext j; simp [simplexUp, simplexDown]
-    · have hm : mate k = k := by simp [mate, hk0, hkl]
+    · have hm := Cslib.Sperner.KuhnSimplex.mate_of_ne hk0 hkl
       simp only [across, hk0, hkl, ↓reduceDIte, hm]
       apply KuhnSimplex.ext
       · rfl
@@ -681,13 +688,17 @@ private lemma across_across {m N : ℕ} (σ : KuhnSimplex (m + 1) N) (k : Fin (m
 
 private lemma across_ne {m N : ℕ} (σ : KuhnSimplex (m + 1) N) (k : Fin (m + 2))
     (h : IsInteriorFacet N σ k) :
-    (across σ k h, mate k) ≠ (σ, k) := by
+    (across σ k h, Cslib.Sperner.KuhnSimplex.mate k) ≠ (σ, k) := by
   intro heq
   obtain ⟨h1, h2⟩ := Prod.mk.inj heq
   by_cases hk0 : k = 0
-  · subst hk0; simp [mate] at h2
+  · subst hk0
+    rw [Cslib.Sperner.KuhnSimplex.mate_zero] at h2
+    exact Fin.last_pos.ne' h2
   · by_cases hkl : k = Fin.last (m + 1)
-    · subst hkl; simp [mate, Fin.last_pos.ne'] at h2
+    · subst hkl
+      rw [Cslib.Sperner.KuhnSimplex.mate_last] at h2
+      exact Fin.last_pos.ne' h2.symm
     · have hp := congrArg (fun t => t.perm (k.pred hk0)) h1
       simp only [across, hk0, hkl, ↓reduceDIte, simplexSwap, Equiv.trans_apply,
         Equiv.swap_apply_left] at hp
@@ -697,25 +708,32 @@ private lemma across_ne {m N : ℕ} (σ : KuhnSimplex (m + 1) N) (k : Fin (m + 2
 private lemma isDoor_across {m N : ℕ} {c : (Fin (m + 2) → ℕ) → Fin (m + 2)}
     {σ : KuhnSimplex (m + 1) N} {k : Fin (m + 2)} (hd : IsDoor c σ k)
     (h : IsInteriorFacet N σ k) :
-    IsDoor c (across σ k h) (mate k) := by
+    IsDoor c (across σ k h) (Cslib.Sperner.KuhnSimplex.mate k) := by
   intro r
   obtain ⟨j, hjk, hjr⟩ := hd r
   by_cases hk0 : k = 0
   · subst hk0
     obtain ⟨j', rfl⟩ := Fin.exists_succ_eq.mpr hjk
-    refine ⟨j'.castSucc, by simp [mate, (Fin.castSucc_lt_last j').ne], ?_⟩
+    refine ⟨j'.castSucc, by
+      rw [Cslib.Sperner.KuhnSimplex.mate_zero]
+      exact (Fin.castSucc_lt_last j').ne, ?_⟩
     simpa [across, simplexUp_vertex] using hjr
   · by_cases hkl : k = Fin.last (m + 1)
     · subst hkl
       obtain ⟨j', rfl⟩ := Fin.exists_castSucc_eq.mpr hjk
-      refine ⟨j'.succ, by simp [mate, Fin.last_pos.ne', Fin.succ_ne_zero], ?_⟩
+      refine ⟨j'.succ, by
+        rw [Cslib.Sperner.KuhnSimplex.mate_last]
+        exact Fin.succ_ne_zero j', ?_⟩
       simpa [across, hk0, simplexDown_vertex] using hjr
-    · refine ⟨j, by simpa [mate, hk0, hkl] using hjk, ?_⟩
+    · refine ⟨j, by
+        rw [Cslib.Sperner.KuhnSimplex.mate_of_ne hk0 hkl]
+        exact hjk, ?_⟩
       simpa [across, hk0, hkl, simplexSwap_vertex _ hk0 hkl _ hjk] using hjr
 
 private def pivot (N : ℕ) {m : ℕ}
     (p : KuhnSimplex (m + 1) N × Fin (m + 2)) : KuhnSimplex (m + 1) N × Fin (m + 2) :=
-  if h : IsInteriorFacet N p.1 p.2 then (across p.1 p.2 h, mate p.2) else p
+  if h : IsInteriorFacet N p.1 p.2 then (across p.1 p.2 h, Cslib.Sperner.KuhnSimplex.mate p.2)
+  else p
 
 private lemma int_pairs_even (m N : ℕ) {c : (Fin (m + 2) → ℕ) → Fin (m + 2)}
     (hc : IsSpernerColoring (m + 1) N c) :
@@ -738,7 +756,7 @@ private lemma int_pairs_even (m N : ℕ) {c : (Fin (m + 2) → ℕ) → Fin (m +
     have hi := isInteriorFacet_of_isDoor_ne hc (mem_filter.mp hpG).2 hpNotB
     have hi' := isInteriorFacet_across σ k hi
     simp only [pivot, hi, hi', ↓reduceDIte]
-    exact Prod.ext (across_across σ k hi) (mate_mate k)
+    exact Prod.ext (across_across σ k hi) (Cslib.Sperner.KuhnSimplex.mate_mate k)
   · rintro ⟨σ, k⟩ hp
     obtain ⟨hpG, hpNotB⟩ := mem_filter.mp hp
     have hi := isInteriorFacet_of_isDoor_ne hc (mem_filter.mp hpG).2 hpNotB
@@ -868,7 +886,8 @@ private def unliftSimplex {m N : ℕ} (σ : KuhnSimplex (m + 1) N)
     simp only [unliftPerm, Equiv.coe_fn_symm_mk, Fin.lt_def]
     have hpos1 : 0 < (σ.perm.symm ⟨j + 1, by omega⟩).val := by
       by_contra hz
-      have h0' : σ.perm.symm ⟨j + 1, by omega⟩ = 0 := Fin.ext (by simp only [Fin.val_zero]; omega)
+      have h0' : σ.perm.symm ⟨j + 1, by omega⟩ = 0 :=
+        Fin.ext (by simp only [Fin.val_zero]; omega)
       have := congrArg σ.perm h0'
       rw [Equiv.apply_symm_apply, h0, Fin.ext_iff, Fin.val_mk, Fin.val_last] at this
       omega
@@ -902,7 +921,7 @@ private lemma liftSimplex_vertex_succ {m N : ℕ} (hN : 1 ≤ N) (τ : KuhnSimpl
   refine Fin.lastCases ?_ (fun j => ?_) j
   · simp only [Fin.snoc_last, KuhnSimplex.cumVertex_apply, liftSimplex]
     have hp : (liftPerm τ.perm).symm (Fin.last m) = 0 := by simp [liftPerm]
-    simp [hp]
+    simp only [hp, Fin.val_zero, Fin.val_succ, Nat.zero_lt_succ, ↓reduceIte]
     omega
   · simp only [Fin.snoc_castSucc, KuhnSimplex.cumVertex_apply, liftSimplex]
     have hp : ((liftPerm τ.perm).symm j.castSucc).val = (τ.perm.symm j).val + 1 := by
@@ -969,7 +988,8 @@ private lemma bdry_pairs_card_eq (m : ℕ) {N : ℕ} (hN : 1 ≤ N)
       mem_univ, and_self, true_and] at hp
     obtain ⟨hd, rfl, hmax⟩ := hp
     have h0 := perm_zero_eq_last_of_base_add_one σ hmax
-    refine ⟨unliftSimplex σ h0, ?_, Prod.ext (liftSimplex_unliftSimplex hN σ h0 (h0 ▸ hmax)) rfl⟩
+    refine ⟨unliftSimplex σ h0, ?_,
+      Prod.ext (liftSimplex_unliftSimplex hN σ h0 (h0 ▸ hmax)) rfl⟩
     simp only [mem_coe, mem_filter, mem_allKuhnSimplices, true_and]
     rw [KuhnSimplex.IsRainbow, Fintype.bijective_iff_surjective_and_card, and_iff_left rfl]
     intro r
@@ -993,7 +1013,8 @@ theorem odd_card_isRainbow (d : ℕ) {N : ℕ} (hN : 1 ≤ N)
   induction d with
   | zero =>
     let σ₀ : KuhnSimplex 0 N :=
-      ⟨Fin.elim0, Equiv.refl _, fun i => Fin.elim0 i, fun i => Fin.elim0 i, fun j hj => by omega⟩
+      ⟨Fin.elim0, Equiv.refl _, fun i => Fin.elim0 i, fun i => Fin.elim0 i,
+        fun _ hj => by omega⟩
     have hall : allKuhnSimplices 0 N = {σ₀} := by
       ext σ
       simp only [mem_singleton]

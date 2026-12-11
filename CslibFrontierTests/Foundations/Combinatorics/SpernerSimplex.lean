@@ -1,37 +1,39 @@
 /-
-Copyright (c) 2026 Nick L. Leppelmeier. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Nick L. Leppelmeier. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Nick L. Leppelmeier
+Authors: Samuel Schlesinger, Nick L. Leppelmeier
 -/
 
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Foundations.Combinatorics.Sperner.Simplex
+import CslibFrontier.Foundations.Combinatorics.Sperner.Simplex
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.IntervalCases
 import Mathlib.Tactic.NormNum
+
+set_option linter.privateModule false
 
 /-!
 # Classical `d`-simplex Sperner lemma: checked instances and boundary sharpness
 
 Exercises `Cslib.Sperner.Simplex.odd_card_isRainbow` and `Cslib.Sperner.Simplex.exists_isRainbow`
 on concrete barycentric subdivisions in dimensions `0` through `3`, checks concrete rainbow
-simplices and barycentric coordinates (`vertex_eq`, `cumToBary`), and verifies boundary
-counterexamples showing that neither `IsSpernerColoring` nor `1 ≤ N` can be dropped.
+simplices and barycentric coordinates (`vertex_eq`, `vertex_diff_le_one`, `cumToBary`), and
+verifies boundary counterexamples showing that neither `IsSpernerColoring` nor `1 ≤ N` can be
+dropped.
 -/
-
-public section
 
 namespace CslibFrontierTests.Foundations.Combinatorics.SpernerSimplex
 
 open Cslib.Sperner.Simplex
 
-/-- Dimension `0`, `N = 3` Sperner coloring: every `v : Fin 1 → ℕ` summing to `3` has `v 0 ≠ 0`. -/
-def c0 (_v : Fin 1 → ℕ) : Fin 1 := 0
+/-- Dimension `0`, `N = 3` Sperner coloring: every `v : Fin 1 → ℕ` summing to `3` has
+`v 0 ≠ 0`. -/
+private def c0 (_v : Fin 1 → ℕ) : Fin 1 := 0
 
-theorem c0_isSperner : IsSpernerColoring 0 3 c0 := by
+private lemma c0_isSperner : IsSpernerColoring 0 3 c0 := by
   intro v hsum
   simp at hsum
   simp [c0, hsum]
@@ -167,6 +169,12 @@ example : σ2.IsRainbow c2 := by
     · exact ⟨2, by simp [hv2, c2]⟩
     · exact ⟨1, by simp [hv1, c2]⟩
     · exact ⟨0, by simp [hv0, c2]⟩
+
+/-- Coordinatewise vertex difference bound on the concrete `2`-simplex `σ2`. -/
+example :
+    |((σ2.vertex 0 2 : ℤ) - (σ2.vertex 1 2 : ℤ))| ≤ 1 ∧
+      |((σ2.vertex 0 1 : ℤ) - (σ2.vertex 2 1 : ℤ))| ≤ 1 :=
+  ⟨σ2.vertex_diff_le_one 0 1 2, σ2.vertex_diff_le_one 0 2 1⟩
 
 /-- Dimension `3`, `N = 2` classical Sperner coloring: least nonzero coordinate. -/
 private def c3 (v : Fin 4 → ℕ) : Fin 4 :=
