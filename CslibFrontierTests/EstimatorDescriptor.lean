@@ -3615,3 +3615,59 @@ example :
       (RowOutputStack.ValueOperand.copyReadReplay true 3 cap (some owner) [bad]) = _
   rw [run ask, run bad, decoded, rejected]
   exact ⟨rfl, rfl⟩
+open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
+  NumExpr ForwardTerminal.ContributionStack in
+-- A numeric copy root selects its controller on the shared stack.
+-- An earlier numeric trail is ignored below the current root.
+-- The same relative request without its numeric root makes no child call.
+example :
+    let e := copyWeightedExpr true 3
+    let row : RowCallData 3 := ⟨copyActionTask, 1, env, 2⟩
+    let host : ProcSystem encUnit encUnit encBool encDig encNat :=
+      { κ := Empty
+        finite := inferInstance
+        kind _ := none
+        proc k := k.elim
+        par _ := ()
+        leaf x := (toDig 1, x.1.2)
+        kind_space := budget_const none
+        par_space := budget_const ()
+        leaf_space := budget_prod (budget_const _) (snd _ encNat |> fun h =>
+          budget_comp_linear h (budget_registers (.refl _))) }
+    let entry : Bool → Bool := id
+    let lower (x : (RowCallData 3 ⊕ VecCallData) × ℕ) := x.2 != 9
+    let lowerSpace : ComputableInSpace lower
+        (encPair (encSum (encRowCallData (m := 3)) encVecCallData) encNat) encBool
+        (fun x => (encPair (encSum (encRowCallData (m := 3)) encVecCallData) encNat x).length) :=
+      budget_boolNot (budget_natEq (snd _ encNat) (budget_const 9))
+    let ec := encScheduleContext e
+    let init := ScheduleContext.root e 20 7
+    let configEnc := encPair (encPair (encList host.encFrame)
+      (encList (encRelativeScheduledRequest e))) encUnit
+    let config (x : (List host.Frame × List (Option e.RelativeOperandCall)) × Unit) :=
+      some (row, init.replayTagged x.1.2)
+    let configSpace : ComputableInSpace config configEnc
+        (encOption (RowOutputStack.ValueOperand.encCopyReadRegisters 3 true 3))
+        (fun x => ((encPair (encList host.encFrame) (encList (encRelativeScheduledRequest e)))
+          x.1).length + (encUnit x.2).length.log2) :=
+      let cover : CoversContext _ encUnit _ := .refl _
+      let trail := (budget_registers cover).snd'
+      let replay := ScheduleContext.budget_replayTagged e (budget_const (encB := ec) init)
+        trail (fun _ => by decide) (fun _ => by decide)
+      budget_optionSome (budget_prod (budget_const (encB := encRowCallData) row) replay)
+    let sys := RowOutputStack.ValueOperand.CopySchedule.withSchedule true 3 entry
+      (budget_id (.refl _)) host false some (budget_optionSome (budget_id (.refl _)))
+      id (budget_id (.refl _)) lower lowerSpace config configSpace
+    let node : e.ScheduledNode := ⟨.main (.leaf .value), by
+      apply Set.mem_insert_of_mem
+      exact Or.inl (NumExpr.main_mem_nodes (.leaf CopyWeightedInput.value))⟩
+    let request : Bool ⊕ Option e.RelativeOperandCall :=
+      .inr (some ⟨node, ⟨0, true, 2⟩⟩)
+    let nested := sys.par ((request,
+      [(.inl true, none), (request, none), (.inl true, none)]), ())
+    let orphan := sys.body (((((request, none), none), []), 5), ())
+    sys.kind (.inl true) = some (.inr ⟨.main e, e.main_mem_nodes⟩) ∧
+      sys.kind request = some (.inr node) ∧
+      nested.2 = (sys.par ((request, [(.inl true, none)]), ())).2 ∧
+      orphan.1.elim (fun _ => false) (fun _ => true) = true := by
+  exact ⟨rfl, rfl, rfl, rfl⟩
