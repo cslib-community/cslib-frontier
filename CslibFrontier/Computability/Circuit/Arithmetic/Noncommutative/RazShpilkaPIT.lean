@@ -55,8 +55,8 @@ widths and least size over arbitrary fields (`RazShpilkaPIT.Minimization`):
   `Cslib.Circuits.Arithmetic.noncommFormulaEquiv_mem_P`
 * `Cslib.Circuits.Arithmetic.minimizeNoncommABP_polynomial`,
   `Cslib.Circuits.Arithmetic.minimizeNoncommABP_width_eq_rank`,
-  `Cslib.Circuits.Arithmetic.minimizeNoncommABP_isLeast_size` (re-exported from
-  `RazShpilkaPIT.Minimization`)
+  `Cslib.Circuits.Arithmetic.minimizeNoncommABP_isLeast_size`: constructive Nisan-optimal
+  minimization re-exported from `RazShpilkaPIT.Minimization`.
 
 ## References
 
