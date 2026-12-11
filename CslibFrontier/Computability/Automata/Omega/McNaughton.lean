@@ -93,12 +93,6 @@ namespace Muller
 
 end Muller
 
-private theorem frequently_mem_iff_infOcc_inter [Finite State]
-    (ss : ωSequence State) (F : Set State) :
-    (∃ᶠ k in atTop, ss k ∈ F) ↔ (ss.infOcc ∩ F).Nonempty := by
-  rw [ωSequence.frequently_in_finite_type]
-  exact ⟨fun ⟨q, hqF, hqinf⟩ => ⟨q, hqinf, hqF⟩, fun ⟨q, hqinf, hqF⟩ => ⟨q, hqF, hqinf⟩⟩
-
 namespace Rabin
 
 /-- Convert a deterministic Rabin automaton into a deterministic Muller automaton on the same
@@ -178,43 +172,12 @@ private theorem foldUpdate_split {α β : Type*} [DecidableEq α]
       from rfl]
   rw [foldUpdate_notMem _ _ hv₂, Function.update_self]
 
-private theorem list_idxOf_inj {α : Type*} [DecidableEq α] {l : List α} {u v : α}
-    (hu : u ∈ l) (hv : v ∈ l) (heq : l.idxOf u = l.idxOf v) : u = v := by
-  have h1 : l[l.idxOf u]'(List.idxOf_lt_length_of_mem hu) = u := List.getElem_idxOf _
-  have h2 : l[l.idxOf v]'(List.idxOf_lt_length_of_mem hv) = v := List.getElem_idxOf _
-  have h1' : l[l.idxOf v]'(List.idxOf_lt_length_of_mem hv) = u := by
-    simpa only [heq] using h1
-  exact h1'.symm.trans h2
-
 private theorem list_split_idxOf {α : Type*} [DecidableEq α] {l : List α} {v : α} (hv : v ∈ l) :
     l = l.take (l.idxOf v) ++ v :: l.drop (l.idxOf v + 1) := by
   have hlt : l.idxOf v < l.length := List.idxOf_lt_length_of_mem hv
   have hget : l[l.idxOf v] = v := List.getElem_idxOf hlt
   conv_lhs => rw [← List.take_append_drop (l.idxOf v) l]
   rw [List.drop_eq_getElem_cons hlt, hget]
-
-private theorem mem_take_idxOf_iff {α : Type*} [DecidableEq α] {l : List α} (hnd : l.Nodup)
-    {u v : α} :
-    u ∈ l.take (l.idxOf v) ↔ u ∈ l ∧ l.idxOf u < l.idxOf v := by
-  constructor
-  · intro hu
-    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hu
-    simp only [List.length_take] at hi
-    have hlt_len : i < l.length := lt_of_lt_of_le (lt_of_lt_of_le hi (Nat.min_le_right _ _)) le_rfl
-    have hlt_v : i < l.idxOf v := lt_of_lt_of_le hi (Nat.min_le_left _ _)
-    rw [List.getElem_take]
-    refine ⟨List.getElem_mem hlt_len, ?_⟩
-    rw [List.Nodup.idxOf_getElem hnd i hlt_len]
-    exact hlt_v
-  · rintro ⟨hu, hlt⟩
-    have hlt_len : l.idxOf u < l.length := List.idxOf_lt_length_of_mem hu
-    have hlt_take : l.idxOf u < (l.take (l.idxOf v)).length := by
-      simp only [List.length_take]
-      exact lt_min hlt hlt_len
-    have heq : (l.take (l.idxOf v))[l.idxOf u]'hlt_take = u := by
-      rw [List.getElem_take, List.getElem_idxOf hlt_len]
-    rw [← heq]
-    exact List.getElem_mem hlt_take
 
 private theorem foldUpdate_apply_mem {α β : Type*} [DecidableEq α]
     (f : (α → β) → α → β) (init : α → β) {l : List α} (hnd : l.Nodup) {v : α} (hv : v ∈ l) :
@@ -234,7 +197,7 @@ private theorem foldUpdate_prefix_apply {α β : Type*} [DecidableEq α]
   by_cases h : u ∈ l ∧ l.idxOf u < l.idxOf v
   · rw [show (if u ∈ l ∧ l.idxOf u < l.idxOf v then foldUpdate f init l u else init u) =
         foldUpdate f init l u from by simp only [h.1, h.2, and_self, ↓reduceIte]]
-    have hu_take : u ∈ l.take (l.idxOf v) := (mem_take_idxOf_iff hnd).mpr h
+    have hu_take : u ∈ l.take (l.idxOf v) := (List.mem_take_iff_idxOf_lt h.1).mpr h.2
     have hu_drop : u ∉ l.drop (l.idxOf v) := by
       have hnd' : (l.take (l.idxOf v) ++ l.drop (l.idxOf v)).Nodup := by
         rwa [List.take_append_drop]
@@ -243,56 +206,23 @@ private theorem foldUpdate_prefix_apply {α β : Type*} [DecidableEq α]
     conv_rhs => rw [← List.take_append_drop (l.idxOf v) l, foldUpdate_append]
     exact (foldUpdate_notMem _ _ hu_drop).symm
   · simp only [h, ↓reduceIte]
-    have hu_not : u ∉ l.take (l.idxOf v) := fun hmem => h ((mem_take_idxOf_iff hnd).mp hmem)
+    have hu_not : u ∉ l.take (l.idxOf v) := fun hmem =>
+      let hu := List.mem_of_mem_take hmem
+      h ⟨hu, (List.mem_take_iff_idxOf_lt hu).mp hmem⟩
     exact foldUpdate_notMem _ _ hu_not
 
 private theorem idxOf_filter_le {α : Type*} [DecidableEq α] (p : α → Bool) {l : List α}
-    (hnd : l.Nodup) {u : α} (hu : u ∈ l.filter p) :
-    (l.filter p).idxOf u ≤ l.idxOf u := by
+    {u : α} (hpu : p u = true) : (l.filter p).idxOf u ≤ l.idxOf u := by
   induction l with
-  | nil => simp only [List.filter_nil, List.not_mem_nil] at hu
+  | nil => exact le_rfl
   | cons a tl ih =>
-    rw [List.nodup_cons] at hnd
-    rw [List.filter_cons] at hu ⊢
-    by_cases hpa : p a = true
-    · simp only [hpa, ↓reduceIte] at hu ⊢
-      by_cases hau : a = u
-      · subst hau
-        simp only [List.idxOf_cons_self, le_refl]
-      · simp only [List.idxOf_cons_ne _ hau]
-        simp only [List.mem_cons, eq_comm (a := u), hau, false_or] at hu
-        exact Nat.succ_le_succ (ih hnd.2 hu)
-    · simp only [hpa, Bool.false_eq_true, ↓reduceIte] at hu ⊢
-      have hau : a ≠ u := fun h => hnd.1 (h ▸ (List.mem_filter.mp hu).1)
-      rw [List.idxOf_cons_ne _ hau]
-      exact Nat.le_succ_of_le (ih hnd.2 hu)
-
-private theorem idxOf_append_left {α : Type*} [DecidableEq α] {l₁ l₂ : List α} {u : α}
-    (hu : u ∈ l₁) : (l₁ ++ l₂).idxOf u = l₁.idxOf u := by
-  induction l₁ with
-  | nil => simp only [List.not_mem_nil] at hu
-  | cons a tl ih =>
-    by_cases hau : a = u
-    · subst hau
-      simp only [List.cons_append, List.idxOf_cons_self]
-    · simp only [List.cons_append, List.idxOf_cons_ne _ hau]
-      simp only [List.mem_cons, eq_comm (a := u), hau, false_or] at hu
-      rw [ih hu]
-
-private theorem idxOf_lt_of_mem_left_notMem_left {α : Type*} [DecidableEq α] {l₁ l₂ : List α}
-    {u v : α} (hu : u ∈ l₁) (hv₁ : v ∉ l₁) :
-    (l₁ ++ l₂).idxOf u < (l₁ ++ l₂).idxOf v := by
-  rw [idxOf_append_left hu]
-  have hlt : l₁.idxOf u < l₁.length := List.idxOf_lt_length_of_mem hu
-  have hge : l₁.length ≤ (l₁ ++ l₂).idxOf v := by
-    clear hu hlt
-    induction l₁ with
-    | nil => exact Nat.zero_le _
-    | cons a tl ih =>
-      simp only [List.mem_cons, not_or] at hv₁
-      simp only [List.cons_append, List.length_cons, List.idxOf_cons_ne _ (Ne.symm hv₁.1)]
-      exact Nat.succ_le_succ (ih hv₁.2)
-  exact lt_of_lt_of_le hlt hge
+    rcases eq_or_ne a u with rfl | hau
+    · simp only [List.filter_cons, hpu, ↓reduceIte, List.idxOf_cons_self, le_refl]
+    · rw [List.filter_cons, List.idxOf_cons_ne _ hau]
+      split_ifs
+      · rw [List.idxOf_cons_ne _ hau]
+        exact Nat.succ_le_succ ih
+      · exact Nat.le_succ_of_le ih
 
 private theorem map_snd_zip_sublist {α β : Type*} :
     ∀ {l₁ : List α} {l₂ : List β}, List.Sublist ((l₁.zip l₂).map Prod.snd) l₂
@@ -301,37 +231,23 @@ private theorem map_snd_zip_sublist {α β : Type*} :
   | _ :: t₁, b :: t₂ => List.Sublist.cons_cons b (map_snd_zip_sublist (l₁ := t₁) (l₂ := t₂))
 
 private theorem idxOf_filter_lt {α : Type*} [DecidableEq α] (p : α → Bool) {l : List α}
-    (hnd : l.Nodup) {u v : α} (hu : u ∈ l.filter p) (hv : v ∈ l.filter p)
-    (hlt : l.idxOf u < l.idxOf v) :
+    {u v : α} (hpu : p u = true) (hlt : l.idxOf u < l.idxOf v) :
     (l.filter p).idxOf u < (l.filter p).idxOf v := by
   induction l with
-  | nil => simp only [List.filter_nil, List.not_mem_nil] at hu
+  | nil => exact (Nat.not_lt_zero _ hlt).elim
   | cons a tl ih =>
-    rw [List.nodup_cons] at hnd
-    rw [List.filter_cons] at hu hv ⊢
-    have hv_ne : a ≠ v := by
-      intro h
-      subst h
-      simp only [List.idxOf_cons_self] at hlt
-      exact Nat.not_lt_zero _ hlt
-    by_cases hau : a = u
-    · subst hau
-      have hpa : p a = true := by
-        by_contra hpa
-        simp only [hpa, ↓reduceIte] at hu
-        exact hnd.1 (List.mem_filter.mp hu).1
-      simp only [hpa, ↓reduceIte, List.idxOf_cons_self, List.idxOf_cons_ne _ hv_ne]
-      exact Nat.zero_lt_succ _
-    · simp only [List.idxOf_cons_ne _ hau, List.idxOf_cons_ne _ hv_ne,
+    have hav : a ≠ v := fun h =>
+      Nat.not_lt_zero _ (by simpa only [h, List.idxOf_cons_self] using hlt)
+    rcases eq_or_ne a u with rfl | hau
+    · simp only [List.filter_cons, hpu, ↓reduceIte, List.idxOf_cons_self,
+        List.idxOf_cons_ne _ hav, Nat.zero_lt_succ]
+    · simp only [List.idxOf_cons_ne _ hau, List.idxOf_cons_ne _ hav,
         Nat.succ_lt_succ_iff] at hlt
-      by_cases hpa : p a = true
-      · simp only [hpa, ↓reduceIte] at hu hv ⊢
-        simp only [List.mem_cons, eq_comm (a := u), hau, false_or] at hu
-        simp only [List.mem_cons, eq_comm (a := v), hv_ne, false_or] at hv
-        simp only [List.idxOf_cons_ne _ hau, List.idxOf_cons_ne _ hv_ne]
-        exact Nat.succ_lt_succ (ih hnd.2 hu hv hlt)
-      · simp only [hpa, Bool.false_eq_true, ↓reduceIte] at hu hv ⊢
-        exact ih hnd.2 hu hv hlt
+      rw [List.filter_cons]
+      split_ifs
+      · simpa only [List.idxOf_cons_ne _ hau, List.idxOf_cons_ne _ hav,
+          Nat.succ_lt_succ_iff] using ih hlt
+      · exact ih hlt
 
 /-- Finite-width König's lemma: an infinite sequence of nonempty subsets of `Fin n` with backward
 predecessors admits an infinite forward chain. -/
@@ -426,14 +342,18 @@ private theorem hasRunSeg_refl {n : ℕ} {Symbol : Type*} (A : NA.Buchi (Fin n) 
     (xs : ωSequence Symbol) (t : ℕ) (q : Fin n) : HasRunSeg A xs t t q q :=
   ⟨fun _ => q, rfl, rfl, fun _ h1 h2 => by omega⟩
 
-private theorem hasRunSeg_step {n : ℕ} {Symbol : Type*} {A : NA.Buchi (Fin n) Symbol}
-    {xs : ωSequence Symbol} {t₁ t₂ : ℕ} {q₁ q₂ q₃ : Fin n} (hle : t₁ ≤ t₂)
-    (h : HasRunSeg A xs t₁ t₂ q₁ q₂) (htr : A.Tr q₂ (xs t₂) q₃) :
-    HasRunSeg A xs t₁ (t₂ + 1) q₁ q₃ := by
-  obtain ⟨r, hr1, hr2, hstep⟩ := h
-  refine ⟨fun t => if t = t₂ + 1 then q₃ else r t,
-    by simp only [show t₁ ≠ t₂ + 1 by omega, ↓reduceIte, hr1],
-    by simp only [↓reduceIte], fun t ht1 ht2 => ?_⟩
+private theorem runSeg_extend {n : ℕ} {Symbol : Type*} {A : NA.Buchi (Fin n) Symbol}
+    {xs : ωSequence Symbol} {r : ℕ → Fin n} {t₁ t₂ : ℕ} {q₁ q₂ q₃ : Fin n} (hle : t₁ ≤ t₂)
+    (hr1 : r t₁ = q₁) (hr2 : r t₂ = q₂)
+    (hstep : ∀ t, t₁ ≤ t → t < t₂ → A.Tr (r t) (xs t) (r (t + 1)))
+    (htr : A.Tr q₂ (xs t₂) q₃) :
+    let r' : ℕ → Fin n := fun t => if t = t₂ + 1 then q₃ else r t
+    r' t₁ = q₁ ∧ r' (t₂ + 1) = q₃ ∧
+      (∀ t, t₁ ≤ t → t < t₂ + 1 → A.Tr (r' t) (xs t) (r' (t + 1))) ∧
+      ∀ s ≤ t₂, r' s = r s := by
+  refine ⟨by simp only [show t₁ ≠ t₂ + 1 by omega, ↓reduceIte, hr1],
+    by simp only [↓reduceIte], fun t ht1 ht2 => ?_,
+    fun s hs => by simp only [show s ≠ t₂ + 1 by omega, ↓reduceIte]⟩
   by_cases ht : t = t₂
   · subst ht
     simp only [show t ≠ t + 1 by omega, ↓reduceIte, hr2]
@@ -441,21 +361,24 @@ private theorem hasRunSeg_step {n : ℕ} {Symbol : Type*} {A : NA.Buchi (Fin n) 
   · simp only [show t ≠ t₂ + 1 by omega, show t + 1 ≠ t₂ + 1 by omega, ↓reduceIte]
     exact hstep t ht1 (by omega)
 
+private theorem hasRunSeg_step {n : ℕ} {Symbol : Type*} {A : NA.Buchi (Fin n) Symbol}
+    {xs : ωSequence Symbol} {t₁ t₂ : ℕ} {q₁ q₂ q₃ : Fin n} (hle : t₁ ≤ t₂)
+    (h : HasRunSeg A xs t₁ t₂ q₁ q₂) (htr : A.Tr q₂ (xs t₂) q₃) :
+    HasRunSeg A xs t₁ (t₂ + 1) q₁ q₃ := by
+  obtain ⟨r, hr1, hr2, hstep⟩ := h
+  obtain ⟨h1, h2, h3, _⟩ := runSeg_extend hle hr1 hr2 hstep htr
+  exact ⟨_, h1, h2, h3⟩
+
 private theorem hasAccSeg_step {n : ℕ} {Symbol : Type*} {A : NA.Buchi (Fin n) Symbol}
     {xs : ωSequence Symbol} {t₁ t₂ : ℕ} {q₁ q₂ q₃ : Fin n} (hle : t₁ ≤ t₂)
     (h : HasAccSeg A xs t₁ t₂ q₁ q₂) (htr : A.Tr q₂ (xs t₂) q₃) :
     HasAccSeg A xs t₁ (t₂ + 1) q₁ q₃ := by
   obtain ⟨r, hr1, hr2, hstep, s, hs1, hs2, hsacc⟩ := h
-  refine ⟨fun t => if t = t₂ + 1 then q₃ else r t,
-    by simp only [show t₁ ≠ t₂ + 1 by omega, ↓reduceIte, hr1],
-    by simp only [↓reduceIte], fun t ht1 ht2 => ?_,
-    s, hs1, by omega, by simp only [show s ≠ t₂ + 1 by omega, ↓reduceIte]; exact hsacc⟩
-  by_cases ht : t = t₂
-  · subst ht
-    simp only [show t ≠ t + 1 by omega, ↓reduceIte, hr2]
-    exact htr
-  · simp only [show t ≠ t₂ + 1 by omega, show t + 1 ≠ t₂ + 1 by omega, ↓reduceIte]
-    exact hstep t ht1 (by omega)
+  obtain ⟨h1, h2, h3, h4⟩ := runSeg_extend hle hr1 hr2 hstep htr
+  exact ⟨_, h1, h2, h3, s, hs1, by omega, by
+    change (fun t => if t = t₂ + 1 then q₃ else r t) s ∈ A.accept
+    rw [h4 s hs2]
+    exact hsacc⟩
 
 private theorem hasAccSeg_of_run_step {n : ℕ} {Symbol : Type*} {A : NA.Buchi (Fin n) Symbol}
     {xs : ωSequence Symbol} {t₁ t₂ : ℕ} {q₁ q₂ q₃ : Fin n} (hle : t₁ ≤ t₂)
@@ -473,63 +396,33 @@ private theorem run_of_inf_accSegs {n : ℕ} {Symbol : Type*} {A : NA.Buchi (Fin
   classical
   obtain ⟨r₀, hr₀0, hr₀m, hstep₀⟩ := hinit
   choose rseg hr_l hr_r hr_step sacc hs1 hs2 hsacc using hsegs
-  have hex_gt : ∀ t : ℕ, ∃ k : ℕ, t < m k := fun t =>
-    ⟨t + 1, lt_of_lt_of_le (Nat.lt_succ_self t) (hm.id_le (t + 1))⟩
-  let idx : ℕ → ℕ := fun t => Nat.find (hex_gt t) - 1
-  have hidx_bounds : ∀ {t : ℕ}, m 0 ≤ t → m (idx t) ≤ t ∧ t < m (idx t + 1) := by
-    intro t ht
-    have hspec : t < m (Nat.find (hex_gt t)) := Nat.find_spec (hex_gt t)
-    have hpos : 0 < Nat.find (hex_gt t) := by
-      by_contra h0
-      have heq : Nat.find (hex_gt t) = 0 := by omega
-      rw [heq] at hspec
-      omega
-    have hpred : m (idx t) ≤ t :=
-      not_lt.mp (Nat.find_min (hex_gt t)
-        (show idx t < Nat.find (hex_gt t) by dsimp only [idx]; omega))
-    have hadd : idx t + 1 = Nat.find (hex_gt t) := by dsimp only [idx]; omega
-    exact ⟨hpred, by simpa only [hadd] using hspec⟩
-  have hidx_eq : ∀ {j t : ℕ}, m j ≤ t → t < m (j + 1) → idx t = j := by
-    intro j t h1 h2
-    have hle : m 0 ≤ t := le_trans (hm.monotone (Nat.zero_le j)) h1
-    obtain ⟨hb1, hb2⟩ := hidx_bounds hle
-    by_contra hne
-    rcases lt_or_gt_of_ne hne with hlt | hgt
-    · have : m (idx t + 1) ≤ m j := hm.monotone (by omega)
-      omega
-    · have : m (j + 1) ≤ m (idx t) := hm.monotone (by omega)
-      omega
-  let ss : ωSequence (Fin n) := ⟨fun t => if t < m 0 then r₀ t else rseg (idx t) t⟩
-  have hss_m : ∀ j, ss (m j) = q j := by
-    intro j
-    have hge : ¬ m j < m 0 := not_lt.mpr (hm.monotone (Nat.zero_le j))
-    have hlt : m j < m (j + 1) := hm (Nat.lt_succ_self j)
-    simp only [ss, ωSequence.get_fun, hge, ↓reduceIte, hidx_eq le_rfl hlt, hr_l]
+  let ss : ωSequence (Fin n) := ⟨fun t => if t < m 0 then r₀ t else rseg (Nat.segment m t) t⟩
+  have hss_m : ∀ j, ss (m j) = q j := fun j => by
+    simp only [ss, ωSequence.get_fun, not_lt.mpr (hm.monotone (Nat.zero_le j)), ↓reduceIte,
+      Nat.segment_idem hm, hr_l]
   refine ⟨ss, ⟨?_, fun t => ?_⟩, frequently_atTop.mpr fun N => ?_⟩
   · by_cases h0 : 0 < m 0
-    · simp only [ss, ωSequence.get_fun, h0, ↓reduceIte, hr₀0]
-      exact hq₀
+    · simpa only [ss, ωSequence.get_fun, h0, ↓reduceIte, hr₀0] using hq₀
     · have hm0 : m 0 = 0 := by omega
-      have hss0 : ss 0 = q 0 := by conv_lhs => rw [← hm0]; exact hss_m 0
-      rw [hss0]
-      have hqeq : q 0 = q₀ := by rw [← hr₀m, hm0, hr₀0]
-      rwa [hqeq]
+      have hss0 : ss 0 = q₀ := by rw [← hm0, hss_m 0, ← hr₀m, hm0, hr₀0]
+      rwa [hss0]
   · by_cases ht : t < m 0
     · by_cases ht1 : t + 1 < m 0
       · simp only [ss, ωSequence.get_fun, ht, ht1, ↓reduceIte]
         exact hstep₀ t (Nat.zero_le t) ht
-      · have heq : t + 1 = m 0 := by omega
-        have hs1 : ss (t + 1) = r₀ (t + 1) := by rw [heq, hss_m 0, ← hr₀m]
+      · have hs1 : ss (t + 1) = r₀ (t + 1) := by
+          rw [show t + 1 = m 0 by omega, hss_m 0, ← hr₀m]
         simp only [ss, ωSequence.get_fun, ht, ↓reduceIte] at hs1 ⊢
         rw [hs1]
         exact hstep₀ t (Nat.zero_le t) ht
     · have hge : m 0 ≤ t := not_lt.mp ht
-      obtain ⟨hb1, hb2⟩ := hidx_bounds hge
-      set j := idx t
+      have hb1 := Nat.segment_lower_bound' hm hge
+      have hb2 := Nat.segment_upper_bound' hm hge
+      set j := Nat.segment m t
       have hge1 : ¬ t + 1 < m 0 := by omega
       by_cases ht1 : t + 1 < m (j + 1)
-      · have hj1 : idx (t + 1) = j := hidx_eq (by omega) ht1
-        simp only [ss, ωSequence.get_fun, ht, hge1, ↓reduceIte, hj1]
+      · simp only [ss, ωSequence.get_fun, ht, hge1, ↓reduceIte,
+          Nat.segment_range_val hm (by omega) ht1]
         exact hr_step j t hb1 hb2
       · have heq : t + 1 = m (j + 1) := by omega
         rw [heq, hss_m (j + 1)]
@@ -539,11 +432,10 @@ private theorem run_of_inf_accSegs {n : ℕ} {Symbol : Type*} {A : NA.Buchi (Fin
     by_cases hlt : sacc N < m (N + 1)
     · have hge : ¬ sacc N < m 0 :=
         not_lt.mpr (le_trans (hm.monotone (Nat.zero_le N)) (le_of_lt (hs1 N)))
-      have hj : idx (sacc N) = N := hidx_eq (le_of_lt (hs1 N)) hlt
-      simp only [ss, ωSequence.get_fun, hge, ↓reduceIte, hj]
+      simp only [ss, ωSequence.get_fun, hge, ↓reduceIte,
+        Nat.segment_range_val hm (le_of_lt (hs1 N)) hlt]
       exact hsacc N
-    · have hle_s : sacc N ≤ m (N + 1) := hs2 N
-      have heq : sacc N = m (N + 1) := by omega
+    · have heq : sacc N = m (N + 1) := le_antisymm (hs2 N) (not_lt.mp hlt)
       rw [heq, hss_m (N + 1), ← hr_r N, ← heq]
       exact hsacc N
 
@@ -605,12 +497,6 @@ private theorem isAnc_label_subset {n : ℕ} {T : SafraTree n} (hT : WellFormed 
   | refl => exact Finset.Subset.refl _
   | tail _ hpar ih => exact Finset.Subset.trans (hT.label_subset_parent _ _ hpar) ih
 
-private theorem isAnc_eq_of_parent_none {n : ℕ} {T : SafraTree n}
-    {u v : Fin (2 * n)} (h : IsAnc T u v) (hnone : T.parent v = none) : u = v := by
-  cases h with
-  | refl => rfl
-  | tail _ hpar => rw [hnone] at hpar; cases hpar
-
 private theorem isAnc_exists_child {n : ℕ} {T : SafraTree n}
     {u v : Fin (2 * n)} (h : IsAnc T u v) (hne : u ≠ v) :
     ∃ c, T.parent c = some u ∧ IsAnc T c v := by
@@ -626,53 +512,31 @@ private theorem isAnc_chain_of_mem_label {n : ℕ} {T : SafraTree n} (hT : WellF
   intro k
   induction k with
   | zero =>
-    intro u v hu hv _ _ hle
-    have h1 : T.order.idxOf u = 0 := by omega
-    have h2 : T.order.idxOf v = 0 := by omega
-    have heq : u = v := by
-      have hu' := List.getElem_idxOf (List.idxOf_lt_length_of_mem hu)
-      have hv' := List.getElem_idxOf (List.idxOf_lt_length_of_mem hv)
-      simp only [h1] at hu'
-      simp only [h2] at hv'
-      exact hu'.symm.trans hv'
-    exact Or.inl (heq ▸ Relation.ReflTransGen.refl)
+    intro u v hu _ _ _ hle
+    exact Or.inl (((List.idxOf_inj hu (y := v)).mp (by omega)) ▸ Relation.ReflTransGen.refl)
   | succ k ih =>
+    have step : ∀ u v pv, u ∈ T.order → v ∈ T.order → q ∈ T.label u → q ∈ T.label v →
+        T.order.idxOf u + T.order.idxOf v ≤ k + 1 → T.parent v = some pv →
+        IsAnc T u v ∨ IsAnc T v u := by
+      intro u v pv hu _ hqu hqv hle hpv
+      obtain ⟨hpv_mem, hpv_lt⟩ := hT.parent_lt v pv hpv
+      rcases ih u pv hu hpv_mem hqu (hT.label_subset_parent v pv hpv hqv) (by omega) with
+        hup | hpu'
+      · exact Or.inl (Relation.ReflTransGen.tail hup hpv)
+      · by_cases hpvu : pv = u
+        · exact Or.inl (hpvu ▸ Relation.ReflTransGen.single hpv)
+        · obtain ⟨c, hcpar, hcu⟩ := isAnc_exists_child hpu' hpvu
+          have hcv : c = v := by
+            by_contra hne
+            exact Finset.disjoint_left.mp (hT.disjoint_siblings c v pv hne hcpar hpv)
+              (isAnc_label_subset hT hcu hqu) hqv
+          exact Or.inr (hcv ▸ hcu)
     intro u v hu hv hqu hqv hle
-    by_cases huv : u = v
-    · exact Or.inl (huv ▸ Relation.ReflTransGen.refl)
+    rcases hpv : T.parent v with _ | pv
     · rcases hpu : T.parent u with _ | pu
-      · rcases hpv : T.parent v with _ | pv
-        · exact (huv (hT.root_unique u v hu hv hpu hpv)).elim
-        · obtain ⟨hpv_mem, hpv_lt⟩ := hT.parent_lt v pv hpv
-          have hqpv : q ∈ T.label pv := hT.label_subset_parent v pv hpv hqv
-          rcases ih u pv hu hpv_mem hqu hqpv (by omega) with hup | hpu'
-          · exact Or.inl (Relation.ReflTransGen.tail hup hpv)
-          · exact Or.inl ((isAnc_eq_of_parent_none hpu' hpu) ▸
-              Relation.ReflTransGen.single hpv)
-      · rcases hpv : T.parent v with _ | pv
-        · obtain ⟨hpu_mem, hpu_lt⟩ := hT.parent_lt u pu hpu
-          have hqpu : q ∈ T.label pu := hT.label_subset_parent u pu hpu hqu
-          rcases ih pu v hpu_mem hv hqpu hqv (by omega) with hup | hpu'
-          · exact Or.inr ((isAnc_eq_of_parent_none hup hpv) ▸
-              Relation.ReflTransGen.single hpu)
-          · exact Or.inr (Relation.ReflTransGen.tail hpu' hpu)
-        · obtain ⟨hpv_mem, hpv_lt⟩ := hT.parent_lt v pv hpv
-          have hqpv : q ∈ T.label pv := hT.label_subset_parent v pv hpv hqv
-          rcases ih u pv hu hpv_mem hqu hqpv (by omega) with hup | hpu'
-          · exact Or.inl (Relation.ReflTransGen.tail hup hpv)
-          · by_cases hpvu : pv = u
-            · exact Or.inl (hpvu ▸ Relation.ReflTransGen.single hpv)
-            · obtain ⟨c, hcpar, hcu⟩ := isAnc_exists_child hpu' hpvu
-              have hqc : q ∈ T.label c := isAnc_label_subset hT hcu hqu
-              have hcv : c = v := by
-                by_contra hne
-                exact Finset.disjoint_left.mp (hT.disjoint_siblings c v pv hne hcpar hpv) hqc hqv
-              exact Or.inr (hcv ▸ hcu)
-
-private theorem order_length_eq_card {n : ℕ} (T : SafraTree n) :
-    T.order.length = Fintype.card {x // x ∈ T.order} := by
-  rw [← List.toFinset_card_of_nodup T.nodup, ← Fintype.card_coe]
-  exact Fintype.card_congr (Equiv.subtypeEquivRight fun _ => List.mem_toFinset)
+      · exact Or.inl ((hT.root_unique u v hu hv hpu hpv) ▸ Relation.ReflTransGen.refl)
+      · exact (step v u pu hv hu hqv hqu (by omega) hpu).symm
+    · exact step u v pv hu hv hqu hqv hle hpv
 
 private theorem order_length_le {n : ℕ} {T : SafraTree n} (hT : WellFormed T) :
     T.order.length ≤ n := by
@@ -693,7 +557,8 @@ private theorem order_length_le {n : ℕ} {T : SafraTree n} (hT : WellFormed T) 
       exact hpriv_out ⟨v, hv⟩ c hcpar (isAnc_label_subset hT hcu hqu)
   have hcard := Fintype.card_le_of_injective priv hinj
   simp only [Fintype.card_fin] at hcard
-  rw [order_length_eq_card T]
+  rw [← List.toFinset_card_of_nodup T.nodup, ← Fintype.card_coe,
+    Fintype.card_congr (Equiv.subtypeEquivRight fun _ => List.mem_toFinset)]
   exact hcard
 
 /-! #### Initial tree and single-step Safra transition -/
@@ -710,13 +575,6 @@ private noncomputable def post (S : Finset (Fin n)) (a : Symbol) : Finset (Fin n
 private theorem mem_post {S : Finset (Fin n)} {a : Symbol} {q' : Fin n} :
     q' ∈ post A S a ↔ ∃ q ∈ S, A.Tr q a q' := by
   simp only [post, Finset.mem_filter, Finset.mem_univ, true_and]
-
-private theorem post_mono {S₁ S₂ : Finset (Fin n)} (h : S₁ ⊆ S₂) (a : Symbol) :
-    post A S₁ a ⊆ post A S₂ a := by
-  intro q' hq'
-  rw [mem_post] at hq' ⊢
-  obtain ⟨q, hq, htr⟩ := hq'
-  exact ⟨q, h hq, htr⟩
 
 /-- Accepting states of `A` as a `Finset`. -/
 private noncomputable def accSet : Finset (Fin n) :=
@@ -953,7 +811,7 @@ private theorem spawn_parent_lt {T : SafraTree n} (hT : WellFormed T) (a : Symbo
     rw [hpar'] at hpar
     obtain ⟨hp_mem, hp_lt⟩ := hT.parent_lt u p hpar
     refine ⟨List.mem_append_left _ hp_mem, ?_⟩
-    rw [mkSpawn, idxOf_append_left hp_mem, idxOf_append_left hu_old]
+    rw [mkSpawn, List.idxOf_append_of_mem hp_mem, List.idxOf_append_of_mem hu_old]
     exact hp_lt
   · obtain ⟨⟨v, c⟩, hvc, rfl⟩ := List.mem_map.mp hu_new
     have hpar' := (spawn_new_par₂ A T a hvc).1
@@ -962,8 +820,9 @@ private theorem spawn_parent_lt {T : SafraTree n} (hT : WellFormed T) (a : Symbo
     subst hvp
     have hv_old : v ∈ T.order := (List.of_mem_zip (List.mem_filter.mp hvc).1).1
     have hc_not : c ∉ T.order := fun h => spawn_disjoint_order A T a c h hu_new
-    exact ⟨List.mem_append_left _ hv_old,
-      idxOf_lt_of_mem_left_notMem_left hv_old hc_not⟩
+    refine ⟨List.mem_append_left _ hv_old, ?_⟩
+    rw [mkSpawn, List.idxOf_append_of_mem hv_old, List.idxOf_append_of_notMem hc_not]
+    exact lt_of_lt_of_le (List.idxOf_lt_length_of_mem hv_old) (Nat.le_add_right _ _)
 
 private theorem spawn_root_unique {T : SafraTree n} (hT : WellFormed T) (a : Symbol)
     {u v : Fin (2 * n)} (hu : u ∈ (mkSpawn A T a).ord₂) (hv : v ∈ (mkSpawn A T a).ord₂)
@@ -1117,77 +976,60 @@ private theorem survivesNode_parent {T : SafraTree n} (hT : WellFormed T) (a : S
 private theorem wellFormed_safraStep {T : SafraTree n} (hT : WellFormed T) (a : Symbol) :
     WellFormed (safraStep A T a) := by
   let S := mkSpawn A T a
-  have hnd := spawn_ord₂_nodup A T a
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro v
     simp only [safraStep, List.mem_filter]
-    constructor
-    · rintro ⟨_, hsv⟩
-      simp only [hsv, ↓reduceIte]
+    by_cases hsv : survivesNode (mkSpawn A T a) v = true
+    · simp only [hsv, survivesNode_mem_ord₂ (mkSpawn A T a) hsv, and_self, ↓reduceIte, true_iff]
       exact of_decide_eq_true (Bool.and_eq_true_iff.mp hsv).1
-    · intro hne
-      by_cases hsv : survivesNode S v = true
-      · exact ⟨survivesNode_mem_ord₂ S hsv, hsv⟩
-      · simp only [S] at hsv
-        simp only [hsv, Bool.false_eq_true, ↓reduceIte, Finset.not_nonempty_empty] at hne
+    · simp only [Bool.not_eq_true] at hsv
+      simp only [hsv, Bool.false_eq_true, and_false, ↓reduceIte, Finset.not_nonempty_empty]
   · intro v hv
     simp only [safraStep, List.mem_filter] at hv ⊢
-    by_cases hsv : survivesNode S v = true
-    · exact (hv ⟨survivesNode_mem_ord₂ S hsv, hsv⟩).elim
-    · simp only [S] at hsv
-      simp only [hsv, Bool.false_eq_true, ↓reduceIte]
+    have hsv : survivesNode (mkSpawn A T a) v = false :=
+      Bool.eq_false_iff.mpr fun h => hv ⟨survivesNode_mem_ord₂ S h, h⟩
+    simp only [hsv, Bool.false_eq_true, ↓reduceIte]
   · intro v p hpar
     simp only [safraStep] at hpar
     split_ifs at hpar with hsv
-    have hv_mem := survivesNode_mem_ord₂ S hsv
-    obtain ⟨hp_mem, hp_lt⟩ := spawn_parent_lt A hT a hv_mem hpar
+    obtain ⟨hp_mem, hp_lt⟩ := spawn_parent_lt A hT a (survivesNode_mem_ord₂ S hsv) hpar
     have hp_surv := (survivesNode_parent A hT a hsv hpar).1
-    have hp_in : p ∈ S.ord₂.filter (survivesNode S) := List.mem_filter.mpr ⟨hp_mem, hp_surv⟩
-    have hv_in : v ∈ S.ord₂.filter (survivesNode S) := List.mem_filter.mpr ⟨hv_mem, hsv⟩
-    exact ⟨hp_in, idxOf_filter_lt (survivesNode S) hnd hp_in hv_in hp_lt⟩
+    exact ⟨List.mem_filter.mpr ⟨hp_mem, hp_surv⟩, idxOf_filter_lt (survivesNode S) hp_surv hp_lt⟩
   · intro v p hpar
     simp only [safraStep] at hpar ⊢
     split_ifs at hpar with hsv
-    have hp_surv := (survivesNode_parent A hT a hsv hpar).1
-    simp only [hsv, hp_surv, ↓reduceIte]
-    intro q hq
-    exact ((mem_dedup_some A hT a (survivesNode_mem_ord₂ S hsv) hpar).mp hq).2.1
+    simp only [hsv, (survivesNode_parent A hT a hsv hpar).1, ↓reduceIte]
+    exact fun q hq => ((mem_dedup_some A hT a (survivesNode_mem_ord₂ S hsv) hpar).mp hq).2.1
   · intro u v p huv hpu hpv
     simp only [safraStep] at hpu hpv ⊢
     split_ifs at hpu with hsu
     split_ifs at hpv with hsv
-    simp only [hsu, hsv, ↓reduceIte]
+    simp only [hsu, hsv, ↓reduceIte, Finset.disjoint_left]
     have hu_mem := survivesNode_mem_ord₂ S hsu
     have hv_mem := survivesNode_mem_ord₂ S hsv
-    have hidx_ne : S.ord₂.idxOf u ≠ S.ord₂.idxOf v := fun heq =>
-      huv (list_idxOf_inj hu_mem hv_mem heq)
-    rw [Finset.disjoint_left]
     intro q hqu hqv
-    rcases lt_or_gt_of_ne hidx_ne with hlt | hgt
+    rcases lt_or_gt_of_ne (mt (List.idxOf_inj hu_mem).mp huv) with hlt | hgt
     · exact ((mem_dedup_some A hT a hv_mem hpv).mp hqv).2.2 u hu_mem hpu hlt hqu
     · exact ((mem_dedup_some A hT a hu_mem hpu).mp hqu).2.2 v hv_mem hpv hgt hqv
   · intro u v hu hv hpu hpv
     simp only [safraStep, List.mem_filter] at hu hv hpu hpv
-    simp only [hu.2, ↓reduceIte] at hpu
-    simp only [hv.2, ↓reduceIte] at hpv
+    simp only [hu.2, hv.2, ↓reduceIte] at hpu hpv
     exact spawn_root_unique A hT a hu.1 hv.1 hpu hpv
   · intro v hv
     simp only [safraStep, List.mem_filter] at hv ⊢
-    obtain ⟨_, hsv⟩ := hv
-    have hv_ne : (dedupLabels S v).Nonempty := of_decide_eq_true (Bool.and_eq_true_iff.mp hsv).1
+    have hv_ne : (dedupLabels S v).Nonempty := of_decide_eq_true (Bool.and_eq_true_iff.mp hv.2).1
     by_cases hgr : isGreenNode S (dedupLabels S) v = true
     · obtain ⟨q, hq⟩ := hv_ne
-      refine ⟨q, by simpa only [hsv, ↓reduceIte] using hq, fun c hcpar => ?_⟩
+      refine ⟨q, by simpa only [hv.2, ↓reduceIte] using hq, fun c hcpar => ?_⟩
       split_ifs at hcpar with hsc
       exact absurd (survivesNode_parent A hT a hsc hcpar).2
-        (by rw [hgr]; exact Bool.noConfusion)
+        (by rw [show isGreenNode _ _ v = true from hgr]; exact Bool.noConfusion)
     · rw [isGreenNode_eq_true_iff] at hgr
       push Not at hgr
       obtain ⟨q, hq, hnoc⟩ := hgr hv_ne
-      refine ⟨q, by simpa only [hsv, ↓reduceIte] using hq, fun c hcpar => ?_⟩
+      refine ⟨q, by simpa only [hv.2, ↓reduceIte] using hq, fun c hcpar => ?_⟩
       split_ifs at hcpar with hsc
-      simp only [hsc, ↓reduceIte]
-      exact fun hqc => hnoc c (survivesNode_mem_ord₂ S hsc) hcpar hqc
+      simpa only [hsc, ↓reduceIte] using hnoc c (survivesNode_mem_ord₂ S hsc) hcpar
 
 /-- Safra's deterministic Rabin automaton for an `n`-state NBA `A` (`n > 0`). -/
 private noncomputable def safraRabin (hn : 0 < n) : DA.Rabin (SafraTree n) Symbol where
@@ -1525,11 +1367,12 @@ private theorem child_step_older (hn : 0 < n) {xs : ωSequence Symbol} {ss : ωS
   have hidx_filt : ((safraRabin A hn).run xs (t + 1)).order.idxOf c' ≤
       (mkSpawn A T (xs t)).ord₂.idxOf c' := by
     rw [DA.run_succ] at hc'_mem ⊢
-    exact idxOf_filter_le _ (spawn_ord₂_nodup A T (xs t)) hc'_mem
-  have hidx_c : (mkSpawn A T (xs t)).ord₂.idxOf c = T.order.idxOf c := idxOf_append_left hc_ord
+    exact idxOf_filter_le _ (List.mem_filter.mp hc'_mem).2
+  have hidx_c : (mkSpawn A T (xs t)).ord₂.idxOf c = T.order.idxOf c :=
+    List.idxOf_append_of_mem hc_ord
   refine ⟨c', hc'_mem, hc'_par, hc'_ss, le_trans hidx_filt (hidx_c ▸ hc'_idx_le), fun hne => ?_⟩
   have hidx_ne : (mkSpawn A T (xs t)).ord₂.idxOf c' ≠ (mkSpawn A T (xs t)).ord₂.idxOf c :=
-    fun heq => hne (list_idxOf_inj hc'_ord₂ hc_ord₂ heq)
+    mt (List.idxOf_inj hc'_ord₂).mp hne
   exact lt_of_le_of_lt hidx_filt (lt_of_le_of_ne (hidx_c ▸ hc'_idx_le) (hidx_c ▸ hidx_ne))
 
 private theorem exists_stable_child (hn : 0 < n) {xs : ωSequence Symbol} {ss : ωSequence (Fin n)}
@@ -1565,27 +1408,22 @@ private theorem exists_stable_child (hn : 0 < n) {xs : ωSequence Symbol} {ss : 
       exact ⟨hspec.2.2.2.1, hspec.2.2.2.2⟩
     have hmin_ex : ∃ m : ℕ, ∃ d : ℕ, f d = m := ⟨f 0, 0, rfl⟩
     obtain ⟨d₁, hd₁⟩ := Nat.find_spec hmin_ex
-    have hconst : ∀ k : ℕ, cseq (d₁ + k) = cseq d₁ := by
+    have hconst : ∀ k : ℕ, cseq (d₁ + k) = cseq d₁ ∧ f (d₁ + k) = f d₁ := by
       intro k
       induction k with
-      | zero => rfl
+      | zero => exact ⟨rfl, rfl⟩
       | succ k ih =>
+        rw [← Nat.add_assoc]
         have hle : f (d₁ + k + 1) ≤ f (d₁ + k) := (hf_step (d₁ + k)).1
         have hmin : f d₁ ≤ f (d₁ + k + 1) := hd₁ ▸ Nat.find_min' hmin_ex ⟨d₁ + k + 1, rfl⟩
-        have hle_d1 : f (d₁ + k) ≤ f d₁ := by
-          clear hle hmin ih
-          induction k with
-          | zero => exact le_rfl
-          | succ k ihk => exact le_trans (hf_step (d₁ + k)).1 ihk
-        by_contra hne
-        have hne' : cseq (d₁ + k + 1) ≠ cseq (d₁ + k) := by rwa [ih]
-        have hlt := (hf_step (d₁ + k)).2 hne'
+        refine ⟨by_contra fun hne => ?_, by omega⟩
+        have hlt := (hf_step (d₁ + k)).2 (ih.1 ▸ hne)
         omega
     refine ⟨cseq d₁, t₀ + 1 + d₁, by omega, fun t ht => ?_⟩
     set k := t - (t₀ + 1 + d₁)
     have hdiff : t₀ + 1 + (d₁ + k) = t := by omega
     have hprop := (stepChild (d₁ + k)).property
-    have hc_eq : (stepChild (d₁ + k)).val = cseq d₁ := hconst k
+    have hc_eq : (stepChild (d₁ + k)).val = cseq d₁ := (hconst k).1
     rw [hc_eq] at hprop
     rwa [hdiff] at hprop
 
@@ -1617,59 +1455,38 @@ private theorem safraRabin_complete (hn : 0 < n) {xs : ωSequence Symbol}
       obtain ⟨vs, Td, hss, hpar, hunm⟩ := ih
       obtain ⟨c, T₁, hT₁, hc⟩ := exists_stable_child A hn hrun hinf
         (fun t ht => hss t ht (Fin.last d)) hunm
-      have hc_act : ∀ᶠ t in atTop, c ∈ ((safraRabin A hn).run xs t).order :=
-        eventually_atTop.mpr ⟨T₁, fun t ht =>
-          (safraRabin_wellFormed A hn xs t).active_iff c |>.mpr ⟨ss t, (hc t ht).2⟩⟩
-      obtain ⟨T₂, hT₂⟩ := hfin_mark c hc_act
-      let T' := max T₁ T₂
-      refine ⟨Fin.snoc vs c, T', fun t ht i => ?_, fun t ht i => ?_, fun t ht => ?_⟩
-      · refine Fin.lastCases ?_ (fun j => ?_) i
-        · simp only [Fin.snoc_last]; exact (hc t (le_trans (le_max_left _ _) ht)).2
-        · simp only [Fin.snoc_castSucc]
-          exact hss t (le_trans hT₁ (le_trans (le_max_left _ _) ht)) j
-      · refine Fin.lastCases ?_ (fun j => ?_) i
-        · simp only [Fin.succ_last, Fin.snoc_last, Fin.snoc_castSucc]
-          exact (hc t (le_trans (le_max_left _ _) ht)).1
-        · simp only [Fin.succ_castSucc, Fin.snoc_castSucc]
-          exact hpar t (le_trans hT₁ (le_trans (le_max_left _ _) ht)) j
-      · simp only [Fin.snoc_last]; exact hT₂ t (le_trans (le_max_right _ _) ht)
+      obtain ⟨T₂, hT₂⟩ := hfin_mark c (eventually_atTop.mpr ⟨T₁, fun t ht =>
+        (safraRabin_wellFormed A hn xs t).active_iff c |>.mpr ⟨ss t, (hc t ht).2⟩⟩)
+      refine ⟨Fin.snoc vs c, max T₁ T₂,
+        fun t ht => Fin.lastCases
+          (by simpa only [Fin.snoc_last] using (hc t (le_trans (le_max_left _ _) ht)).2)
+          (fun j => by
+            simpa only [Fin.snoc_castSucc] using
+              hss t (le_trans hT₁ (le_trans (le_max_left _ _) ht)) j),
+        fun t ht => Fin.lastCases
+          (by
+            simpa only [Fin.succ_last, Fin.snoc_last, Fin.snoc_castSucc] using
+              (hc t (le_trans (le_max_left _ _) ht)).1)
+          (fun j => by
+            simpa only [Fin.succ_castSucc, Fin.snoc_castSucc] using
+              hpar t (le_trans hT₁ (le_trans (le_max_left _ _) ht)) j),
+        fun t ht => by simpa only [Fin.snoc_last] using hT₂ t (le_trans (le_max_right _ _) ht)⟩
   obtain ⟨vs, Tn, hss, hpar, _⟩ := hchain n
   have hWf := safraRabin_wellFormed A hn xs Tn
   set T := (safraRabin A hn).run xs Tn
-  have hmem_ord : ∀ i : Fin (n + 1), vs i ∈ T.order := fun i =>
-    (hWf.active_iff (vs i)).mpr ⟨ss Tn, hss Tn le_rfl i⟩
-  have hidx_add : ∀ (d : ℕ) (k : ℕ) (hk : k + d ≤ n), 0 < d →
-      T.order.idxOf (vs ⟨k, by omega⟩) < T.order.idxOf (vs ⟨k + d, by omega⟩) := by
-    intro d
-    induction d with
-    | zero => intro _ _ h0; omega
-    | succ d ih =>
-      intro k hk _
-      have hstep : T.order.idxOf (vs ⟨k, by omega⟩) < T.order.idxOf (vs ⟨k + 1, by omega⟩) :=
+  have hidx_ge : ∀ (k : ℕ) (hk : k ≤ n), k ≤ T.order.idxOf (vs ⟨k, by omega⟩) := by
+    intro k
+    induction k with
+    | zero => exact fun _ => Nat.zero_le _
+    | succ k ih =>
+      intro hk
+      have hlt : T.order.idxOf (vs ⟨k, by omega⟩) < T.order.idxOf (vs ⟨k + 1, by omega⟩) :=
         (hWf.parent_lt _ _ (hpar Tn le_rfl ⟨k, by omega⟩)).2
-      cases d with
-      | zero => exact hstep
-      | succ d' =>
-        have h2 := ih (k + 1) (by omega) (Nat.succ_pos d')
-        exact lt_trans hstep (by simpa only [Nat.add_assoc, Nat.add_comm 1] using h2)
-  have hidx_mono : StrictMono (fun i : Fin (n + 1) => T.order.idxOf (vs i)) := by
-    intro i j hij
-    have hi : i.val < n + 1 := i.isLt
-    have hj : j.val < n + 1 := j.isLt
-    have hlt_val : i.val < j.val := hij
-    have hlt := hidx_add (j.val - i.val) i.val (by omega) (by omega)
-    have hjeq : (⟨i.val + (j.val - i.val), by omega⟩ : Fin (n + 1)) = j :=
-      Fin.ext (by dsimp only; omega)
-    have hieq : (⟨i.val, by omega⟩ : Fin (n + 1)) = i := Fin.ext rfl
-    rwa [hieq, hjeq] at hlt
-  have hinj :
-      Function.Injective (fun i : Fin (n + 1) => (⟨vs i, hmem_ord i⟩ : {x // x ∈ T.order})) := by
-    intro i j heq
-    have hv : vs i = vs j := congrArg Subtype.val heq
-    exact hidx_mono.injective (congrArg T.order.idxOf hv)
-  have hcard := Fintype.card_le_of_injective _ hinj
-  simp only [Fintype.card_fin] at hcard
-  have hlen := order_length_eq_card T
+      have := ih (by omega)
+      omega
+  have hge := hidx_ge n le_rfl
+  have hlt := List.idxOf_lt_length_of_mem
+    ((hWf.active_iff _).mpr ⟨ss Tn, hss Tn le_rfl ⟨n, Nat.lt_succ_self n⟩⟩)
   have hbound := order_length_le hWf
   omega
 
@@ -1739,66 +1556,6 @@ theorem IsRegular.iff_da_muller {Symbol : Type*} {p : ωLanguage Symbol} :
   · rintro ⟨State, hfin, da, rfl⟩
     exact IsRegular.iff_na_muller.mpr ⟨State, hfin, da.toNAMuller, da.toNAMuller_language_eq⟩
 
-private noncomputable def daAllInf {State Symbol : Type*} [DecidableEq State]
-    (da : DA State Symbol) (l : List State) : DA.Buchi (State × Fin (l.length + 1)) Symbol where
-  tr s a := (da.tr s.1 a,
-    if h : s.2.val < l.length then
-      if s.1 = l[s.2.val] then ⟨s.2.val + 1, Nat.succ_lt_succ h⟩ else s.2
-    else ⟨0, Nat.zero_lt_succ l.length⟩)
-  start := (da.start, ⟨0, Nat.zero_lt_succ l.length⟩)
-  accept := {s | s.2.val = l.length}
-
-private theorem daAllInf_language_eq {State Symbol : Type*} [DecidableEq State]
-    (da : DA State Symbol) (l : List State) :
-    language (daAllInf da l) = ⟨{xs | ∀ q ∈ l, ∃ᶠ k in atTop, da.run xs k = q}⟩ := by
-  let G : NA.GenBuchi State (Fin l.length) Symbol :=
-    { toNA := da.toNA, accept := fun i => {l[i.val]} }
-  have heq : (daAllInf da l).toNABuchi = G.toBuchi := by
-    have htr : (daAllInf da l).toNABuchi.Tr = G.toBuchi.Tr := by
-      funext s a t
-      simp only [DA.Buchi.toNABuchi, DA.toNA, FLTS.toLTS, daAllInf, NA.GenBuchi.toBuchi, G,
-        Set.mem_singleton_iff]
-      apply propext
-      constructor
-      · rintro rfl
-        refine ⟨rfl, ?_⟩
-        split_ifs with hlt hmem
-        · exact Or.inl ⟨hmem, rfl⟩
-        · exact Or.inr ⟨hmem, rfl⟩
-        · rfl
-      · rintro ⟨ht1, hcond⟩
-        ext
-        · exact ht1
-        · dsimp only
-          split_ifs with hlt hmem
-          · simp only [hlt, ↓reduceDIte] at hcond
-            rcases hcond with ⟨_, h⟩ | ⟨hn, _⟩
-            · exact h.symm
-            · exact (hn hmem).elim
-          · simp only [hlt, ↓reduceDIte] at hcond
-            rcases hcond with ⟨hm, _⟩ | ⟨_, h⟩
-            · exact (hmem hm).elim
-            · exact h.symm
-          · simp only [hlt, ↓reduceDIte] at hcond
-            exact hcond.symm
-    have hstart : (daAllInf da l).toNABuchi.start = G.toBuchi.start := by
-      ext s
-      simp only [DA.Buchi.toNABuchi, DA.toNA, daAllInf, NA.GenBuchi.toBuchi, G,
-        Set.mem_singleton_iff, Set.mem_ofPred_eq, Prod.ext_iff, Fin.ext_iff]
-    exact congrArg (NA.Buchi.mk · _) (congrArg₂ NA.mk (congrArg LTS.mk htr) hstart)
-  rw [← DA.Buchi.toNABuchi_language_eq, heq, NA.GenBuchi.toBuchi_language_eq]
-  apply ωLanguage.mem_ext
-  intro xs
-  change (∃ ss, da.toNA.Run xs ss ∧ ∀ i : Fin l.length, ∃ᶠ k in atTop, ss k = l[i.val]) ↔
-    ∀ q ∈ l, ∃ᶠ k in atTop, da.run xs k = q
-  simp only [DA.toNA_run, eq_comm (a := da.run xs), exists_eq_left]
-  constructor
-  · intro h q hq
-    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hq
-    exact h ⟨i, hi⟩
-  · intro h i
-    exact h l[i.val] (List.getElem_mem i.isLt)
-
 /-- **Boolean-of-`G_δ` normal form for ω-regular languages** [McNaughton1966, Thomas1990,
 Thomas1997]: an ω-language over any alphabet `Symbol : Type*` is ω-regular if and only if it is a
 finite union of intersections `Lᵢ↗ω ⊓ (Mᵢ↗ω)ᶜ`, where every `Lᵢ` and `Mᵢ` is a regular language
@@ -1808,65 +1565,30 @@ theorem IsRegular.iff_fin_iSup_omegaLim_inf_compl {Symbol : Type*} {p : ωLangua
       ∃ (n : ℕ) (L M : Fin n → Language Symbol),
         (∀ i, (L i).IsRegular ∧ (M i).IsRegular) ∧
         p = ⨆ i, (L i)↗ω ⊓ ((M i)↗ω)ᶜ := by
-  classical
   constructor
   · intro h
-    obtain ⟨State, hfin, da, rfl⟩ := IsRegular.iff_da_muller.mp h
-    have : Fintype State := Fintype.ofFinite State
-    let accSets : Finset (Finset State) := Finset.univ.filter fun F => (F : Set State) ∈ da.accept
-    let e : Fin accSets.card ≃ accSets := (Fintype.equivFinOfCardEq (Fintype.card_coe accSets)).symm
-    let L : Fin accSets.card → Language Symbol := fun i =>
-      Acceptor.language (DA.FinAcc.mk (daAllInf da.toDA (e i).val.toList).toDA
-        (daAllInf da.toDA (e i).val.toList).accept)
-    let M : Fin accSets.card → Language Symbol := fun i =>
-      Acceptor.language (DA.FinAcc.mk da.toDA ((e i).val : Set State)ᶜ)
-    refine ⟨accSets.card, L, M, fun i => ⟨?_, ?_⟩, ?_⟩
-    · exact Language.IsRegular.iff_dfa.mpr ⟨_, inferInstance, _, rfl⟩
-    · exact Language.IsRegular.iff_dfa.mpr ⟨_, inferInstance, _, rfl⟩
-    · apply ωLanguage.mem_ext
-      intro xs
-      simp only [ωLanguage.mem_iSup, ωLanguage.mem_inf, ωLanguage.mem_compl]
-      have hL : ∀ i, (L i)↗ω = ⟨{w | ∀ q ∈ (e i).val, ∃ᶠ k in atTop, da.run w k = q}⟩ := by
-        intro i
-        rw [← DA.buchi_eq_finAcc_omegaLim, daAllInf_language_eq]
-        apply ωLanguage.mem_ext
-        intro w
-        simp only [ωLanguage.mem_def, Set.mem_ofPred_eq, Finset.mem_toList]
-      have hM : ∀ i, (M i)↗ω = ⟨{w | ∃ᶠ k in atTop, da.run w k ∉ (e i).val}⟩ := by
-        intro i
-        rw [← DA.buchi_eq_finAcc_omegaLim]
-        rfl
-      simp only [hL, hM, ωLanguage.mem_def, Set.mem_ofPred_eq]
-      constructor
-      · intro hacc
-        let F : Finset State := Finset.univ.filter (· ∈ (da.run xs).infOcc)
-        have hF : (F : Set State) = (da.run xs).infOcc := by
-          ext q; simp only [F, Finset.coe_filter, Finset.mem_univ, true_and, Set.mem_ofPred_eq]
-        have hF_acc : F ∈ accSets := by
-          simp only [accSets, Finset.mem_filter, Finset.mem_univ, true_and, hF]
-          exact hacc
-        refine ⟨e.symm ⟨F, hF_acc⟩, ?_, ?_⟩
-        · intro q hq
-          rw [Equiv.apply_symm_apply] at hq
-          exact show q ∈ (da.run xs).infOcc from hF ▸ Finset.mem_coe.mpr hq
-        · rw [Equiv.apply_symm_apply]
-          intro hinf
-          obtain ⟨q, hq_inf, hq_not⟩ :=
-            (DA.frequently_mem_iff_infOcc_inter (da.run xs) (F : Set State)ᶜ).mp hinf
-          exact hq_not (hF.symm ▸ hq_inf)
-      · rintro ⟨i, hall, hnot⟩
-        have hinf_eq : (da.run xs).infOcc = ((e i).val : Set State) := by
-          ext q
-          constructor
-          · intro hq
-            by_contra hqn
-            exact hnot (hq.mono fun _ h => h.symm ▸ hqn)
-          · intro hq
-            exact hall q (Finset.mem_coe.mp hq)
-        have hi_mem : (e i).val ∈ accSets := (e i).property
-        simp only [accSets, Finset.mem_filter, Finset.mem_univ, true_and] at hi_mem
-        change (da.run xs).infOcc ∈ da.accept
-        rwa [hinf_eq]
+    obtain ⟨State, hfin, da, rfl⟩ := IsRegular.iff_da_rabin.mp h
+    let e : Fin (Nat.card da.pairs) ≃ da.pairs := (Finite.equivFin da.pairs).symm
+    let L : Fin (Nat.card da.pairs) → Language Symbol := fun i =>
+      Acceptor.language (DA.FinAcc.mk da.toDA (e i).val.1)
+    let M : Fin (Nat.card da.pairs) → Language Symbol := fun i =>
+      Acceptor.language (DA.FinAcc.mk da.toDA (e i).val.2)
+    refine ⟨Nat.card da.pairs, L, M, fun i =>
+      ⟨Language.IsRegular.iff_dfa.mpr ⟨State, hfin, _, rfl⟩,
+       Language.IsRegular.iff_dfa.mpr ⟨State, hfin, _, rfl⟩⟩, ?_⟩
+    apply ωLanguage.mem_ext
+    intro xs
+    simp only [ωLanguage.mem_iSup, ωLanguage.mem_inf, ωLanguage.mem_compl, L, M,
+      ← DA.buchi_eq_finAcc_omegaLim]
+    change (∃ p ∈ da.pairs, (∃ᶠ k in atTop, da.run xs k ∈ p.1) ∧
+        ∀ᶠ k in atTop, da.run xs k ∉ p.2) ↔
+      ∃ i, (∃ᶠ k in atTop, da.run xs k ∈ (e i).val.1) ∧
+        ¬ ∃ᶠ k in atTop, da.run xs k ∈ (e i).val.2
+    simp only [Filter.not_frequently]
+    exact ⟨fun ⟨p, hp, h1, h2⟩ => ⟨e.symm ⟨p, hp⟩,
+        by simpa only [Equiv.apply_symm_apply] using h1,
+        by simpa only [Equiv.apply_symm_apply] using h2⟩,
+      fun ⟨i, h1, h2⟩ => ⟨(e i).val, (e i).property, h1, h2⟩⟩
   · rintro ⟨n, L, M, hreg, rfl⟩
     rw [← iSup_univ]
     refine IsRegular.iSup fun i _ => (IsRegular.regular_omegaLim (hreg i).1).inf ?_
