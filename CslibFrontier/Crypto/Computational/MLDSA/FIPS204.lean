@@ -53,7 +53,7 @@ shared by key generation, signing, verification and external queries. -/
   h256 : ExtendableOutput
 
 /-- FIPS 202 instantiation of the two FIPS 204 XOFs. -/
-def Xofs.shake : Xofs :=
+@[expose] def Xofs.shake : Xofs :=
   let xof (layout : Keccak.SpongeLayout) : ExtendableOutput :=
     { read := Keccak.bitSponge layout [true, true, true, true]
       length_read := Keccak.length_bitSponge layout _
@@ -1414,7 +1414,7 @@ def Xofs.algebraicHash (H : Xofs) (s : Level) : Hash s.params :=
   fun ⟨w, μ⟩ => (H.sampleInBall s (H.commitmentDigest s w μ)).getD 0
 
 /-- FIPS 202 specialization of `Xofs.algebraicHash`. -/
-private abbrev algebraicHash := Xofs.algebraicHash Xofs.shake
+abbrev algebraicHash := Xofs.algebraicHash Xofs.shake
 
 private theorem compressedVerify_of_check {s : Level} {bytes : List Byte} {matrix}
     {μ : List Bool} {σ : Signature s} {c : Poly} (hc : sampleInBall s σ.digest = some c)
@@ -1460,7 +1460,7 @@ theorem verifyWithMatrix_eq_some_true_iff (s : Level) (bytes : List Byte) (A : P
     simp [verifyWithExpansion, Xofs.verifyWithExpansion, Xofs.verifyInternalWith, guard, hctx,
       hlen, hσ, Option.bind_eq_some_iff, Xofs.check, Signature.acceptDigest, formattedMessage]
 
-private def candidate (s : Level) (pk : MLDSA.PublicKey s.params) (μ : List Bool)
+def candidate (s : Level) (pk : MLDSA.PublicKey s.params) (μ : List Bool)
     (σ : Signature s) (c : Poly) : SelfTargetCandidate s.params :=
   SelfTargetCandidate.ofCompressedForgery s.params 13 pk μ ⟨σ.z, σ.h, c⟩
 
@@ -1653,7 +1653,7 @@ theorem extractFull_of_verifyWithExpansion {H : Xofs} {s : Level}
 
 /-- For each fixed published byte key, the solver parses the forgery and extracts a self-target
 candidate. The hash input contains its actual public-key-bound message representative. -/
-def extract (s : Level) (bytes : List Byte)
+@[expose] def extract (s : Level) (bytes : List Byte)
     (matrix : PublicMatrix s)
     (f : Forgery) : Option (SelfTargetCandidate s.params) := do
   let σ ← sigDecode s f.signature
@@ -1663,7 +1663,7 @@ def extract (s : Level) (bytes : List Byte)
 
 /-- Self-target acceptance for a solver on a published byte key. The experiment constructs its
 own challenge matrix from that key's seed and rounded coefficients. -/
-def solves (s : Level) (bytes : List Byte)
+@[expose] def solves (s : Level) (bytes : List Byte)
     (solver : PublicMatrix s →
       Option (SelfTargetCandidate s.params)) : Bool :=
   (do
@@ -1705,7 +1705,8 @@ public-key bytes to the adversary, and run Algorithm 3 on its context, message a
 
 /-- Self-target success for the solver extracted from the byte-key forger, on the seeded
 matrix and lifted public vector that the verifier can compute from the published key. -/
-noncomputable def extractedSelfTargetGame (s : Level) (adv : List Byte → ProbComp Forgery) : Game :=
+@[expose] noncomputable def extractedSelfTargetGame (s : Level)
+    (adv : List Byte → ProbComp Forgery) : Game :=
   keyExperiment s fun keys => (adv keys.publicKey).eval.map fun f =>
     solves s keys.publicKey fun matrix => extract s keys.publicKey matrix f
 
