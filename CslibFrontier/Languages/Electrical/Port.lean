@@ -193,6 +193,16 @@ theorem length_withPorts (ports : Fin n → Port) :
     (c.withPorts ports).branches.length = c.branches.length + n := by
   simp [withPorts]
 
+/-- The position of branch `b` of `c` among the branches of `c.withPorts ports`. -/
+theorem lt_length_withPorts (ports : Fin n → Port) (b : Fin c.branches.length) :
+    (b : ℕ) < (c.withPorts ports).branches.length := by
+  rw [length_withPorts]; omega
+
+/-- The position of the branch of port `k` among the branches of `c.withPorts ports`. -/
+theorem add_lt_length_withPorts (ports : Fin n → Port) (k : Fin n) :
+    c.branches.length + k < (c.withPorts ports).branches.length := by
+  rw [length_withPorts]; omega
+
 /-- The branches of `c` come first in `c.withPorts ports`. -/
 theorem get_withPorts_left (ports : Fin n → Port) {b : ℕ} (hb : b < c.branches.length)
     (h : b < (c.withPorts ports).branches.length) :
