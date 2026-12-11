@@ -49,8 +49,6 @@ SOURCE_CHECK_NAMES = frozenset({
     "Forbid TimeM",
     "Encoding readability ratchet (changed modules)",
     "Encoding readability report",
-    "Projection chain ratchet (changed modules)",
-    "Projection chain report",
     "Hardness assumptions locator ratchet",
     "Documentation pins",
     "Dependency pins follow upstream cslib",
@@ -268,7 +266,8 @@ class WorkflowParityTests(unittest.TestCase):
     def test_post_build_audits_follow_the_build(self):
         names = [step.name for step in full.STEPS]
         for audit in ("Tidy statement ratchet", "Result registry references",
-                      "Changed-file lints", "Dead code (changed files)"):
+                      "Changed-file lints", "Dead code (changed files)",
+                      "Projection chain ratchet (changed modules)"):
             self.assertGreater(names.index(audit), names.index("lake build"))
 
     def test_only_pull_requests_and_manual_runs_lint(self):

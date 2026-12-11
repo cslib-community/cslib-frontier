@@ -231,6 +231,11 @@ remain computable. -/
     s ∈ subCoalition parties I ↔ parties s ∈ I := by
   simp [subCoalition]
 
+/-- The identity party embedding leaves a coalition unchanged. -/
+theorem subCoalition_refl {m : ℕ} (I : Finset (Fin m)) :
+    subCoalition (Function.Embedding.refl (Fin m)) I = I :=
+  Finset.ext fun _ => mem_subCoalition
+
 /-- Push a `k`-party tuple `c_k : (s : Fin k) → F s` forward along `parties : Fin k ↪ Fin m` to the
 proof-domain indexed `m`-party family `fun i s _ => c_k s`. -/
 @[expose] def pushTuple {k m : ℕ} (parties : Fin k ↪ Fin m) {F : Fin k → Type}
@@ -244,12 +249,6 @@ along `parties : Fin k ↪ Fin m` to `(i : I) → (s : Fin k) → (parties s = i
     {F : Fin k → Type} (c_J : (s : subCoalition parties I) → F s.val) (i : I) :
     (s : Fin k) → (parties s = i.val) → F s :=
   fun s hs => c_J ⟨s, mem_subCoalition.2 (hs.symm ▸ i.property)⟩
-
-private theorem restrict_pushTuple {k m : ℕ} (parties : Fin k ↪ Fin m) (I : Finset (Fin m))
-    {F : Fin k → Type} (c_k : (s : Fin k) → F s) :
-    I.restrict (pushTuple parties c_k) =
-      pushTupleRestrict parties I ((subCoalition parties I).restrict c_k) :=
-  rfl
 
 /-- Sample party `i`'s proof-domain indexed subcoins `(s : Fin k) → (parties s = i) → Coins_k s`
 from `sample_k : (s : Fin k) → ProbComp (Coins_k s)`. -/
