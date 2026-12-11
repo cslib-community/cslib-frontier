@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.MarkovChain.Conductance
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.StatisticalDistance.Event
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -19,7 +19,8 @@ import Mathlib.Tactic.Ring
 # Bottleneck-ratio mixing time lower bound
 
 This module proves the bottleneck-ratio (conductance) lower bound on Markov-chain mixing time from
-[LevinPeres2017], Chapter 7, Section 7.2 (Theorem 7.4, printed p. 90 / PDF p. 106):
+[LevinPeres2017], Chapter 7, Section 7.2 (Theorem 7.4, printed p. 90 / PDF p. 106), together with
+its general-`ε` and `Φ_* = 0` consequences:
 
 For any finite Markov chain `P` with stationary distribution `π` (with no reversibility or
 strict-positivity requirement), the `t`-step ergodic cut flow satisfies
@@ -84,10 +85,7 @@ theorem IsStationary.edgeFlow_pow_compl_le [DecidableEq S] {P : MarkovChain S} {
         P.edgeFlow π A Aᶜ := by
       calc ∑ x ∈ A, ∑ y ∈ Aᶜ, (π x).toReal * ∑ z ∈ A, ((P ^ t) x z).toReal * (P z y).toReal
           = ∑ z ∈ A, ∑ y ∈ Aᶜ, (∑ x ∈ A, (π x).toReal * ((P ^ t) x z).toReal) * (P z y).toReal := by
-            simp_rw [mul_sum, sum_comm (s := A) (t := Aᶜ), sum_mul]
-            refine sum_congr rfl fun y _ => ?_
-            rw [sum_comm]
-            exact sum_congr rfl fun z _ => sum_congr rfl fun x _ => by ring
+            sum_ring
         _ ≤ ∑ z ∈ A, ∑ y ∈ Aᶜ, (π z).toReal * (P z y).toReal := by
             refine sum_le_sum fun z _ => sum_le_sum fun y _ =>
               mul_le_mul_of_nonneg_right ?_ ENNReal.toReal_nonneg
@@ -103,10 +101,7 @@ theorem IsStationary.edgeFlow_pow_compl_le [DecidableEq S] {P : MarkovChain S} {
       calc ∑ x ∈ A, ∑ y ∈ Aᶜ, (π x).toReal * ∑ z ∈ Aᶜ, ((P ^ t) x z).toReal * (P z y).toReal
           = ∑ x ∈ A, ∑ z ∈ Aᶜ, (π x).toReal * ((P ^ t) x z).toReal *
               ∑ y ∈ Aᶜ, (P z y).toReal := by
-            refine sum_congr rfl fun x _ => ?_
-            simp_rw [mul_sum]
-            rw [sum_comm]
-            exact sum_congr rfl fun z _ => by simp only [← mul_sum, mul_assoc]
+            sum_ring
         _ ≤ ∑ x ∈ A, ∑ z ∈ Aᶜ, (π x).toReal * ((P ^ t) x z).toReal := by
             refine sum_le_sum fun x _ => sum_le_sum fun z _ =>
               mul_le_of_le_one_right
@@ -155,8 +150,9 @@ private theorem half_sub_mul_div_le_distToStationary [DecidableEq S]
   rw [hπc] at hsub
   linarith
 
-/-- **Bottleneck distance lower bound** ([LevinPeres2017], Section 7.2, Theorem 7.4, printed p. 90 /
-PDF p. 106): for any finite stationary chain with `π.support.Nontrivial`,
+/-- **Bottleneck distance lower bound** (from the proof of [LevinPeres2017], Section 7.2,
+Theorem 7.4, printed p. 90 / PDF p. 106, minimizing `1 - t · Φ(A) - π(A) ≤ d(t)` over cuts `A`
+with `0 < π(A) ≤ 1 / 2`): for any finite stationary chain with `π.support.Nontrivial`,
 `1 / 2 - t · Φ_* ≤ d(t)`. -/
 theorem IsStationary.half_sub_mul_conductance_le_distToStationary [DecidableEq S]
     {P : MarkovChain S} {π : PMF S} (hπ : P.IsStationary π)
@@ -187,9 +183,9 @@ theorem IsStationary.half_sub_mul_conductance_le_distToStationary [DecidableEq S
     rw [div_le_iff₀ ht_pos] at hcond
     linarith
 
-/-- **General-`ε` bottleneck-ratio lower bound on mixing time** ([LevinPeres2017], Section 7.2,
-after the proof of Theorem 7.4, printed p. 90 / PDF p. 106): if `0 < Φ_*` and `t_mix(ε) ≤ t`,
-then `(1 / 2 - ε) / Φ_* ≤ t`. -/
+/-- **General-`ε` bottleneck-ratio lower bound on mixing time** (library generalization derived
+from `d(t) ≥ 1 - t · Φ(A) - π(A)` in the proof of [LevinPeres2017], Section 7.2, Theorem 7.4,
+printed p. 90 / PDF p. 106): if `0 < Φ_*` and `t_mix(ε) ≤ t`, then `(1 / 2 - ε) / Φ_* ≤ t`. -/
 theorem IsStationary.div_conductance_le_mixingTime [DecidableEq S]
     {P : MarkovChain S} {π : PMF S} (hπ : P.IsStationary π)
     (hΦ : 0 < P.conductance π) (ε : ℝ) {t : ℕ} (ht : P.mixingTime π ε ≤ t) :

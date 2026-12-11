@@ -8,9 +8,7 @@ module
 -- upstream: local-only (test driver)
 
 import CslibFrontier.Probability.MarkovChain.MixingLowerBound
-import CslibFrontier.Probability.MarkovChain.Conductance
 import CslibFrontier.Probability.StatisticalDistance.DistinguishingStatistic
-import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -18,7 +16,7 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Tests for Bottleneck-Ratio and Distinguishing-Statistic Mixing Lower Bounds
+# Tests for Bottleneck-Ratio Mixing and Distinguishing-Statistic Total-Variation Bounds
 
 Concrete witnesses and boundary checks for `CslibFrontier.Probability.MarkovChain.MixingLowerBound`
 and `CslibFrontier.Probability.StatisticalDistance.DistinguishingStatistic`:
@@ -99,7 +97,8 @@ private theorem bias2Chain_conductance : bias2Chain.conductance bias2Stat = 1 / 
       simp [bias2Stat_toReal]
     have hcard_le : A.card ≤ 1 := by
       rw [hsum] at hhalf
-      exact_mod_cast (by linarith : (A.card : ℝ) ≤ 1)
+      have hreal : (A.card : ℝ) ≤ ((1 : ℕ) : ℝ) := by simp only [Nat.cast_one]; linarith
+      exact Nat.cast_le.mp hreal
     have hA_card : A.card = 1 := le_antisymm hcard_le (Finset.Nonempty.card_pos hA_ne)
     obtain ⟨a, rfl⟩ := Finset.card_eq_one.mp hA_card
     fin_cases a <;> dsimp
@@ -202,8 +201,7 @@ private noncomputable def distRight3 : PMF (Fin 3) :=
     simpa only [one_div, zero_add] using ENNReal.add_halves (1 : ℝ≥0∞))
 
 example :
-    (1 - 8 / (2 : ℝ) ^ 2 : ℝ) < (1 - 4 / (4 + (2 : ℝ) ^ 2) : ℝ) ∧
-      (1 - 4 / (4 + (2 : ℝ) ^ 2) : ℝ) ≤ dist distLeft3 distRight3 ∧
+    (1 - 4 / (4 + (2 : ℝ) ^ 2) : ℝ) ≤ dist distLeft3 distRight3 ∧
       dist distLeft3 distRight3 = 1 / 2 := by
   let f : Fin 3 → ℝ := fun x => (x : ℝ)
   have hμ0 : (distLeft3 0).toReal = 1 / 2 := by simp [distLeft3]
@@ -230,6 +228,6 @@ example :
   have hdist : dist distLeft3 distRight3 = 1 / 2 := by
     rw [PMF.dist_eq, Fin.sum_univ_three, hμ0, hμ1, hμ2, hν0, hν1, hν2]
     norm_num
-  exact ⟨by norm_num, h712, hdist⟩
+  exact ⟨h712, hdist⟩
 
 end CslibFrontierTests.MarkovChainMixingLowerBound
