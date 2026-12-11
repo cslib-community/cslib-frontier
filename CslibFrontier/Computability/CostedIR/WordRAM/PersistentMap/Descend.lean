@@ -53,11 +53,10 @@ def descendEqCheckCode {base rOrd : ℕ} (C : OrdCode rOrd)
 `hp`, `tmpK`, and `cmp`. -/
 theorem descendEqCheck_preserves {base rOrd : ℕ} (C : OrdCode rOrd)
     (hp one keyR curPtr tmpK cmp : Fin (base + rOrd)) {j : Fin (base + rOrd)}
-    (hlow : j.val < base ∨ base + rOrd ≤ j.val)
-    (hhp : j ≠ hp) (htmp : j ≠ tmpK) (hcmp : j ≠ cmp) :
+    (hlow : j.val < base) (hhp : j ≠ hp) (htmp : j ≠ tmpK) (hcmp : j ≠ cmp) :
     (descendEqCheckCode C hp one keyR curPtr tmpK cmp).Preserves j :=
-  ⟨Code.preserves_op fun h => htmp (Option.some.inj h).symm,
-   C.callBank_preserves true hp one tmpK keyR cmp hlow hhp hcmp⟩
+  ⟨fun h => htmp (Option.some.inj h).symm,
+   C.callBank_preserves true hp one tmpK keyR cmp (Or.inl hlow) hhp hcmp⟩
 
 /-- `descendEqCheckCode` does not inspect the physical word width `w` when `C.eqCode` does not. -/
 theorem descendEqCheck_not_readsWidth {base rOrd : ℕ} (C : OrdCode rOrd)

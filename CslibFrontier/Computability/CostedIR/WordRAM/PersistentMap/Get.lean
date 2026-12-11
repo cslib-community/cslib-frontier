@@ -132,9 +132,9 @@ theorem mGet_preserves {rOrd : ℕ} (C : OrdCode rOrd) :
   have hbody : ∀ j : Fin (11 + rOrd), j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 →
       (mGetLoopBody C).Preserves j := by
     intro j hj
-    have hlow : j.val < 11 ∨ 11 + rOrd ≤ j.val := by
+    have hlow : j.val < 11 := by
       rcases hj with rfl | rfl | rfl | rfl <;>
-        exact Or.inl (Nat.lt_of_le_of_lt (Nat.mod_le _ _) (by decide))
+        exact Nat.lt_of_le_of_lt (Nat.mod_le _ _) (by decide)
     have hneq : j ≠ mGetHpReg rOrd ∧ j ≠ mGetResReg rOrd ∧ j ≠ mGetCur rOrd ∧
         j ≠ mGetCurPtr rOrd ∧ j ≠ mGetNodeK rOrd ∧ j ≠ mGetNodeV rOrd ∧ j ≠ mGetCmp rOrd := by
       rcases hj with rfl | rfl | rfl | rfl <;>
@@ -145,20 +145,20 @@ theorem mGet_preserves {rOrd : ℕ} (C : OrdCode rOrd) :
     refine Code.preserves_appendCode (descendEqCheck_preserves C _ _ _ _ _ _ hlow j0 j8 j10)
       ⟨⟨readField_preserves _ _ _ 1 j9 j6,
         allocWords_preserves _ _ _ _ ![_] j0 j1 j6,
-        Code.preserves_op (mt Option.some.inj j7.symm)⟩,
+        mt Option.some.inj j7.symm⟩,
        Code.preserves_appendCode
-         (C.callBank_preserves false _ _ _ _ _ hlow j0 j10)
+         (C.callBank_preserves false _ _ _ _ _ (Or.inl hlow) j0 j10)
          (branchReadChild_preserves _ _ _ j7 j6)⟩
-  refine ⟨⟨Code.preserves_op (mt Option.some.inj (by fin_get)),
-      Code.preserves_op (mt Option.some.inj (by fin_get)), hbody _ (Or.inl (by fin_get))⟩,
-    ⟨Code.preserves_op (mt Option.some.inj (by fin_get)),
-      Code.preserves_op (mt Option.some.inj (by fin_get)),
+  refine ⟨⟨mt Option.some.inj (by fin_get),
+      mt Option.some.inj (by fin_get), hbody _ (Or.inl (by fin_get))⟩,
+    ⟨mt Option.some.inj (by fin_get),
+      mt Option.some.inj (by fin_get),
       hbody _ (Or.inr (Or.inl (by fin_get)))⟩,
-    ⟨Code.preserves_op (mt Option.some.inj (by fin_get)),
-      Code.preserves_op (mt Option.some.inj (by fin_get)),
+    ⟨mt Option.some.inj (by fin_get),
+      mt Option.some.inj (by fin_get),
       hbody _ (Or.inr (Or.inr (Or.inl (by fin_get))))⟩,
-    ⟨Code.preserves_op (mt Option.some.inj (by fin_get)),
-      Code.preserves_op (mt Option.some.inj (by fin_get)),
+    ⟨mt Option.some.inj (by fin_get),
+      mt Option.some.inj (by fin_get),
       hbody _ (Or.inr (Or.inr (Or.inr (by fin_get))))⟩⟩
 
 /-- `mGetCode C` does not inspect the physical word width `w` when `C.eqCode` and `C.ltCode` do
@@ -274,7 +274,9 @@ private theorem mGetLoop_step_ne {B : Type} {S : SortInterp B} {O : OpSig B}
     (Nat.le_trans (Nat.add_le_add_left (le_max_right _ _) _) hW) hkFits hk0Fits (hg0 ▸ hSpace)
     ((show mGetKeyReg rOrd = 3 from by fin_get) ▸ hg0 ▸ hkeyRep)
     ((show mGetNodeK rOrd = 8 from by fin_get) ▸ hg0 ▸ hk0Rep) (hg0 ▸ hg7 ▸ hcur₂)
-  rw [hg0] at hext₃ hsp₃ hcur₃; rw [hg7] at hcur₃; rw [hg10] at hcmp₃
+  rw [hg0] at hext₃ hsp₃ hcur₃
+  rw [hg7] at hcur₃
+  rw [hg10] at hcmp₃
   have hx₃_5 : x₃.regs 5 = 1 := (hx₃keep 5 (by fin_get) (by fin_get) (by fin_get)).trans hone
   have hcond : if ltE.eval OI (.cons key (.cons k₀ .nil)) then
       Cond.Holds (.eq (mGetCmp rOrd) (mGetOneReg rOrd)) x₃
@@ -284,8 +286,9 @@ private theorem mGetLoop_step_ne {B : Type} {S : SortInterp B} {O : OpSig B}
   obtain ⟨y, hy, hymem, hy0, hchild, hykeep⟩ := branchReadChild_execWithin
     (.eq (mGetCmp rOrd) (mGetOneReg rOrd)) (mGetHpReg rOrd) (mGetCurPtr rOrd) (mGetCur rOrd)
     (ltE.eval OI (.cons key (.cons k₀ .nil))) x₃ (by fin_get) (by fin_get) (by fin_get)
-    (hg0 ▸ hSpace.of_le (by omega)) hcond (hg0 ▸ hg7 ▸ hcur₃)
-  rw [hg0] at hy0 hchild; rw [hg7] at hchild
+    (hg0 ▸ (by fits)) hcond (hg0 ▸ hg7 ▸ hcur₃)
+  rw [hg0] at hy0 hchild
+  rw [hg7] at hchild
   refine ⟨y, (execWithin_append hx₃ hy).mono (by omega), by simpa only [hy0, hymem] using hext₃,
     hy0 ▸ hsp₃,
     (hykeep 1 (by fin_get) (by fin_get)).trans (hx₃keep 1 (by fin_get) (by fin_get) (by fin_get)),
