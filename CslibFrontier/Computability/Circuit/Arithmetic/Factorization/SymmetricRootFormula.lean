@@ -6,26 +6,40 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import Mathlib.RingTheory.Polynomial.Vieta
+public import CslibFrontier.Computability.Circuit.Arithmetic.SPCircuit
 public import CslibFrontier.Foundations.Algebra.LargeChar
-public import CslibFrontier.Computability.Circuit.Arithmetic.FormulaInterpolation
-public import CslibFrontier.Computability.Circuit.Arithmetic.SPCircuitOps
+public import Mathlib.RingTheory.MvPolynomial.Symmetric.Defs
+import CslibFrontier.Computability.Circuit.Arithmetic.FormulaInterpolation
+import CslibFrontier.Computability.Circuit.Arithmetic.SPCircuitOps
 import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.Ring.GeomSum
 import Mathlib.RingTheory.MvPolynomial.Symmetric.NewtonIdentities
+import Mathlib.RingTheory.Polynomial.Vieta
 
 /-!
 # Andrews--Wigderson Symmetric Polynomials of Rational Root Evaluations
 
-This module formalizes the constant-depth algebraic construction of Andrews and Wigderson inside
-`namespace Cslib.Circuits.Arithmetic`: given polynomials $f, g, h$ with $\deg(f) = m$ and
-$\deg(g), \deg(h) \le d$, constant-depth polynomial-size formulas and circuits compute a
-numerator-denominator pair $(N_r, D_0)$ over the base field $\mathbb{F}$ (without taking the roots
-$\alpha_i \in \overline{\mathbb{F}}$ as inputs) such that
-$D_0 = f_m^{m d} \prod_{i=1}^m h(\alpha_i)$ and
-$N_r = D_0 \cdot \mathrm{esymm}_r(g(\alpha_1)/h(\alpha_1), \dots, g(\alpha_m)/h(\alpha_m))$
-whenever $(m! : \mathbb{F}) \neq 0$.
+This module provides an intermediate building-block construction for `#14351` (constant-depth
+closure under polynomial factorization) inside `namespace Cslib.Circuits.Arithmetic`, inspired by
+the constant-depth symmetric rational-root evaluation technique of Andrews and Wigderson
+[AndrewsWigderson2024]; it does not formalize the full constant-depth GCD or linear-algebra
+theorems of that paper, internal theorem/page locators were not verified against the full paper
+text, and the explicit `awPhiPoly` encoding, characteristic threshold, complexity bounds, and
+`SPFormula`/`SPCircuit` realizations are original.
+
+Given polynomials `f, g, h` with `deg(f) = m` and `deg(g), deg(h) ≤ d`:
+
+* **Algebraic identity (`coeff_awPhiPoly_map`):** whenever `(m.factorial : F) ≠ 0`, the generating
+  polynomial `awPhiPoly F m d a g h` produces a numerator-denominator pair `(N_r, D_0)` over the
+  base field `F` (without taking the roots `α_i` as inputs) such that
+  `D_0 = a_m ^ (m * d) * ∏ i, h(α_i)` and
+  `N_r = D_0 * esymm_r(g(α_1) / h(α_1), ..., g(α_m) / h(α_m))`.
+* **Constant-depth realizations (`awUniversalFormula`, `awGeneralFormula`, `awGeneralCircuit`):**
+  under the scalar-interpolation characteristic bound
+  `CharZeroOrGt F (max (m ^ 2) (m ^ 2 * d + m))`, unbounded-fan-in formulas and circuits compute
+  `(N_r, D_0)` in product-depth `≤ 5` (`Δ + 5`), depth `≤ 15` (`D + 15`), and node count
+  `≤ 4 * (m + d + 3) ^ 18` (`* S`).
 
 ## Main definitions
 
@@ -39,7 +53,8 @@ whenever $(m! : \mathbb{F}) \neq 0$.
   `Cslib.Circuits.Arithmetic.awUniversalFormula`,
   `Cslib.Circuits.Arithmetic.awGeneralFormula`,
   `Cslib.Circuits.Arithmetic.awGeneralCircuit`: universal and composed constant-depth
-  realizations of Andrews--Wigderson rational root symmetric polynomials.
+  realizations of Andrews--Wigderson rational root symmetric polynomials (`awUniversalFormula` and
+  `awInputs` are directly consumed by downstream border factor closure in `#14351`).
 
 ## Main results
 
@@ -48,7 +63,9 @@ whenever $(m! : \mathbb{F}) \neq 0$.
   `Cslib.Circuits.Arithmetic.coeff_psumToEsymmPoly`,
   `Cslib.Circuits.Arithmetic.coeff_awPhiPoly_map`: exact algebraic identities for power sums,
   elementary symmetric polynomials, and rational root evaluations.
-* `Cslib.Circuits.Arithmetic.polynomial_awGeneralFormula`,
+* `Cslib.Circuits.Arithmetic.polynomial_awUniversalFormula`,
+  `Cslib.Circuits.Arithmetic.aeval_awInputs_awUniversal`,
+  `Cslib.Circuits.Arithmetic.polynomial_awGeneralFormula`,
   `Cslib.Circuits.Arithmetic.polynomial_awGeneralCircuit`,
   `Cslib.Circuits.Arithmetic.productDepth_awGeneralFormula_le`,
   `Cslib.Circuits.Arithmetic.nodeCount_awGeneralFormula_le`,
@@ -111,29 +128,10 @@ private theorem newton_esymm_psum {R : Type*} [CommRing R] {m : ℕ} (β : Fin m
       (-1) ^ ab.1 * (univ.val.map β).esymm ab.1 * (∑ i : Fin m, β i ^ ab.2) =
       (-1) ^ (n + 1) * (n : R) * (univ.val.map β).esymm n := by
   have hid := congrArg (aeval β) (MvPolynomial.mul_esymm_eq_sum (Fin m) R n)
-  have he (j : ℕ) : aeval β (MvPolynomial.esymm (Fin m) R j) = (univ.val.map β).esymm j := by
-    rw [MvPolynomial.esymm_eq_sum_monomial, map_sum, Finset.esymm_map_val]
-    refine sum_congr rfl fun t _ => ?_
-    rw [aeval_monomial, map_one, one_mul, Finsupp.prod]
-    have hval_gen (s : Finset (Fin m)) (i : Fin m) :
-        (∑ k ∈ s, Finsupp.single k (1 : ℕ)) i = if i ∈ s then 1 else 0 := by
-      classical
-      induction s using Finset.induction_on with
-      | empty => simp
-      | insert a s ha ih =>
-        rw [Finset.sum_insert ha, Finsupp.add_apply, ih, Finsupp.single_apply]
-        rcases eq_or_ne i a with rfl | hia
-        · simp [ha]
-        · simp [hia, hia.symm]
-    have hsupp : (∑ i ∈ t, Finsupp.single i 1).support = t := by
-      ext i
-      simp [hval_gen t]
-    rw [hsupp]
-    refine prod_congr rfl fun i hi => ?_
-    rw [hval_gen t i, ite_eq_left hi, pow_one]
   have hp (k : ℕ) : aeval β (MvPolynomial.psum (Fin m) R k) = ∑ i : Fin m, β i ^ k := by
     simp [MvPolynomial.psum]
-  simp only [map_mul, map_natCast, map_pow, map_neg, map_one, map_sum, he, hp] at hid
+  simp only [map_mul, map_natCast, map_pow, map_neg, map_one, map_sum,
+    MvPolynomial.aeval_esymm_eq_multiset_esymm, hp] at hid
   calc ∑ ab ∈ antidiagonal n with ab.1 < n,
         (-1) ^ ab.1 * (univ.val.map β).esymm ab.1 * (∑ i : Fin m, β i ^ ab.2)
       = (-1) ^ (n + 1) * ((-1) ^ (n + 1) * ∑ ab ∈ antidiagonal n with ab.1 < n,
@@ -142,16 +140,9 @@ private theorem newton_esymm_psum {R : Type*} [CommRing R] {m : ℕ} (β : Fin m
     _ = (-1) ^ (n + 1) * ((n : R) * (univ.val.map β).esymm n) := by rw [← hid]
     _ = (-1) ^ (n + 1) * (n : R) * (univ.val.map β).esymm n := by ring
 
-private theorem coeff_pow_eq_zero_of_coeff_zero {R : Type*} [Semiring R] {E : Polynomial R}
-    (hE0 : E.coeff 0 = 0) : ∀ (k r : ℕ), r < k → (E ^ k).coeff r = 0
-  | 0, _, hr => absurd hr (Nat.not_lt_zero _)
-  | k + 1, r, hr => by
-      rw [pow_succ, Polynomial.coeff_mul]
-      refine sum_eq_zero fun uv huv => ?_
-      have huv_eq := mem_antidiagonal.1 huv
-      rcases eq_or_ne uv.2 0 with hv0 | hv0
-      · rw [hv0, hE0, mul_zero]
-      · rw [coeff_pow_eq_zero_of_coeff_zero hE0 k uv.1 (by omega), zero_mul]
+private theorem coeff_pow_eq_zero_of_coeff_zero {R : Type*} [CommRing R] {E : Polynomial R}
+    (hE0 : E.coeff 0 = 0) (k r : ℕ) (hr : r < k) : (E ^ k).coeff r = 0 :=
+  Polynomial.X_pow_dvd_iff.1 (pow_dvd_pow_of_dvd (Polynomial.X_dvd_iff.2 hE0) k) r hr
 
 /-- Generating polynomial `-A'(t) * ∑_{ℓ < k} E(t)^ℓ` converting monic elementary symmetric values
 `e_1, …, e_m` into the `k`-th power sum at coefficient `k - 1`. -/
@@ -165,7 +156,7 @@ noncomputable def monicEsymmToPsumPoly {R : Type*} [CommRing R] (m : ℕ) (e : �
 `a_0, …, a_m` (`a(z) = a_m ∏ (z - α_i)`) into `a_m ^ k * ∑ α_i ^ k` at coefficient `k - 1`. -/
 noncomputable def esymmToPsumPoly {R : Type*} [CommRing R] (m : ℕ) (a : ℕ → R) (k : ℕ) :
     Polynomial R :=
-  monicEsymmToPsumPoly m (fun j => if j = 0 then 1 else (-1) ^ j * a m ^ (j - 1) * a (m - j)) k
+  monicEsymmToPsumPoly m (fun j => (-1) ^ j * a m ^ (j - 1) * a (m - j)) k
 
 theorem coeff_monicEsymmToPsumPoly {R : Type*} [CommRing R] {m : ℕ} (β : Fin m → R)
     {e : ℕ → R} (he : ∀ j, 1 ≤ j → j ≤ m → e j = (univ.val.map β).esymm j)
@@ -258,10 +249,9 @@ theorem coeff_esymmToPsumPoly {R : Type*} [CommRing R] {m : ℕ} (α : Fin m →
     (esymmToPsumPoly m a k).coeff (k - 1) = a m ^ k * ∑ i : Fin m, α i ^ k := by
   let β : Fin m → R := fun i => a m * α i
   have he : ∀ j, 1 ≤ j → j ≤ m →
-      (if j = 0 then 1 else (-1) ^ j * a m ^ (j - 1) * a (m - j)) =
+      (-1) ^ j * a m ^ (j - 1) * a (m - j) =
         (univ.val.map β).esymm j := by
     intro j hj1 hjm
-    rw [ite_eq_right (by omega)]
     have hprod : (∏ i : Fin m, (Polynomial.X - Polynomial.C (α i))).coeff (m - j) =
         (-1) ^ j * (univ.val.map α).esymm j := by
       have hm_sub : m - (m - j) = j := by omega
@@ -454,15 +444,14 @@ private theorem map_awPhiPoly_algHom (F : Type*) [Field F] {R S : Type*} [CommRi
         have hE_map :
             (∑ b ∈ Icc 1 m,
               Polynomial.C ((-1) ^ (b - 1) *
-                (if b = 0 then 1 else (-1) ^ b * a m ^ (b - 1) * a (m - b))) *
+                ((-1) ^ b * a m ^ (b - 1) * a (m - b))) *
                 Polynomial.X ^ b).map ψ.toRingHom =
               ∑ b ∈ Icc 1 m,
                 Polynomial.C ((-1) ^ (b - 1) *
-                  (if b = 0 then 1 else (-1) ^ b * ψ (a m) ^ (b - 1) * ψ (a (m - b)))) *
+                  ((-1) ^ b * ψ (a m) ^ (b - 1) * ψ (a (m - b)))) *
                   Polynomial.X ^ b := by
           rw [Polynomial.map_sum]
-          refine sum_congr rfl fun b hb => ?_
-          simp [Nat.ne_of_gt (mem_Icc.1 hb).1]
+          refine sum_congr rfl fun b _ => by simp
         unfold esymmToPsumPoly monicEsymmToPsumPoly
         dsimp only
         rw [Polynomial.map_mul, Polynomial.map_neg, ← Polynomial.derivative_map,
@@ -635,10 +624,6 @@ def awInputs {α : Type*} {m d : ℕ} (a : Fin (m + 1) → α) (g h : Fin (d + 1
 @[expose] def awUniversalCost (m d : ℕ) : ℕ :=
   4 * (m + d + 3) ^ 18
 
-theorem awUniversalCost_le_mul_pow {m d M : ℕ} (h : m + d + 3 ≤ M) :
-    awUniversalCost m d ≤ 4 * M ^ 18 :=
-  Nat.mul_le_mul_left 4 (Nat.pow_le_pow_left h 18)
-
 private theorem natDegree_monicEsymmToPsumPoly_le {R : Type*} [CommRing R] (m : ℕ)
     (e : ℕ → R) (k : ℕ) :
     (monicEsymmToPsumPoly m e k).natDegree ≤ m * k + m := by
@@ -742,11 +727,12 @@ private noncomputable def awETilde {F : Type*} [Field F] (m d j : ℕ) :
   else SPFormula.zero
 
 private noncomputable def awRootPsumF {F : Type*} [Field F] (m d : ℕ)
-    (hchar : CharZeroOrGt F (m ^ 2 * (d + 1) + m * d + m + d + 1)) (j : ℕ) :
+    (hchar : CharZeroOrGt F (max (m ^ 2) (m ^ 2 * d + m))) (j : ℕ) :
     SPFormula F ((m + 1) + (d + 1) + (d + 1)) :=
   if j = 0 then SPFormula.const (m : F)
   else if hj : j ≤ m * d then
-    let nodes := hchar.natNodes (r := m * j + m) (by nlinarith)
+    let nodes := hchar.natNodes (r := m * j + m)
+      (le_trans (by nlinarith) (le_max_right _ _))
     SPFormula.interpScalar nodes (j - 1) fun idx =>
       let τ := nodes idx
       SPFormula.mul ![SPFormula.sumOn (Icc 1 m)
@@ -757,9 +743,11 @@ private noncomputable def awRootPsumF {F : Type*} [Field F] (m d : ℕ)
   else SPFormula.zero
 
 private noncomputable def awQkCoeff {F : Type*} [Field F] (m d : ℕ)
-    (hchar : CharZeroOrGt F (m ^ 2 * (d + 1) + m * d + m + d + 1)) (w : F) (k j : ℕ)
+    (hchar : CharZeroOrGt F (max (m ^ 2) (m ^ 2 * d + m))) (w : F) (k j : ℕ)
     (hk : k ≤ m) : SPFormula F ((m + 1) + (d + 1) + (d + 1)) :=
-  let nodes := hchar.natNodes (r := k * d) (by nlinarith)
+  let nodes := hchar.natNodes (r := k * d)
+    (le_trans (Nat.mul_le_mul_right d (hk.trans (by rw [sq]; exact Nat.le_mul_self m)))
+      (le_trans (Nat.le_add_right _ m) (le_max_right _ _)))
   SPFormula.interpScalar nodes j fun idx =>
     let ζ := nodes idx
     SPFormula.prodOn (range k) fun _ => SPFormula.add ![1, w]
@@ -767,7 +755,7 @@ private noncomputable def awQkCoeff {F : Type*} [Field F] (m d : ℕ)
         SPFormula.sumOn (range (d + 1)) (fun s => ζ ^ s) (awInG m d)]
 
 private noncomputable def awQkAt {F : Type*} [Field F] (m d : ℕ)
-    (hchar : CharZeroOrGt F (m ^ 2 * (d + 1) + m * d + m + d + 1)) (w : F) (k : ℕ) :
+    (hchar : CharZeroOrGt F (max (m ^ 2) (m ^ 2 * d + m))) (w : F) (k : ℕ) :
     SPFormula F ((m + 1) + (d + 1) + (d + 1)) :=
   if hk : k ≤ m then
     SPFormula.sumOn (range (k * d + 1)) (fun _ => 1) fun j =>
@@ -779,10 +767,11 @@ private noncomputable def awQkAt {F : Type*} [Field F] (m d : ℕ)
 /-- Universal `SPFormula` over the `(m + 1) + 2(d + 1)` formal coefficient variables computing
 `[w ^ r] awPhiPoly` in product-depth at most `5`, depth at most `15`, and polynomial node count. -/
 noncomputable def awUniversalFormula {F : Type*} [Field F] (m d : ℕ)
-    (hchar : CharZeroOrGt F (m ^ 2 * (d + 1) + m * d + m + d + 1)) (r : ℕ) :
+    (hchar : CharZeroOrGt F (max (m ^ 2) (m ^ 2 * d + m))) (r : ℕ) :
     SPFormula F ((m + 1) + (d + 1) + (d + 1)) :=
-  let wNodes := hchar.natNodes (r := m) (by omega)
-  let γNodes := hchar.natNodes (r := m ^ 2) (by nlinarith)
+  let wNodes := hchar.natNodes (r := m)
+    (le_trans (by rw [sq]; exact Nat.le_mul_self m) (le_max_left _ _))
+  let γNodes := hchar.natNodes (r := m ^ 2) (le_max_left _ _)
   SPFormula.interpScalar wNodes r fun iw =>
     let w := wNodes iw
     SPFormula.interpScalar γNodes m fun iγ =>
@@ -793,7 +782,7 @@ noncomputable def awUniversalFormula {F : Type*} [Field F] (m d : ℕ)
             (awQkAt m d hchar w)
 
 theorem polynomial_awUniversalFormula {F : Type*} [Field F] (m d : ℕ)
-    (hchar : CharZeroOrGt F (m ^ 2 * (d + 1) + m * d + m + d + 1)) (r : ℕ) :
+    (hchar : CharZeroOrGt F (max (m ^ 2) (m ^ 2 * d + m))) (r : ℕ) :
     (awUniversalFormula m d hchar r).polynomial =
       (awPhiPoly F m d
         (fun j => if hj : j < m + 1 then X ((Fin.castAdd (d + 1) ⟨j, hj⟩).castAdd (d + 1)) else 0)
@@ -810,16 +799,15 @@ theorem polynomial_awUniversalFormula {F : Type*} [Field F] (m d : ℕ)
   have hin {p : Prop} [Decidable p] (i : p → Fin K_in) :
       ((if h : p then Formula.input (i h) else SPFormula.zero) : SPFormula F K_in).polynomial =
         if h : p then X (i h) else 0 := by split_ifs <;> simp
-  let eVal (j : ℕ) : MvPolynomial (Fin K_in) F :=
-    if j = 0 then 1 else (-1) ^ j * aP m ^ (j - 1) * aP (m - j)
-  have heTilde (j : ℕ) (hj : j ≤ m) : (awETilde m d j : SPFormula F K_in).polynomial = eVal j := by
-    rcases eq_or_ne j 0 with rfl | hj0
-    · simp [awETilde, eVal]
-    · simp only [awETilde, eVal, awInA, aP, hin, ite_eq_right hj0, ite_eq_left hj,
-        SPFormula.polynomial_add, Fin.sum_univ_one, Matrix.cons_val_zero,
-        SPFormula.polynomial_prodOn, prod_range_succ', ↓reduceIte, Nat.succ_ne_zero, prod_const,
-        card_range, map_pow, map_neg, map_one]
-      ring
+  let eVal (j : ℕ) : MvPolynomial (Fin K_in) F := (-1) ^ j * aP m ^ (j - 1) * aP (m - j)
+  have heTilde (j : ℕ) (hj1 : 1 ≤ j) (hjm : j ≤ m) :
+      (awETilde m d j : SPFormula F K_in).polynomial = eVal j := by
+    have hj0 : j ≠ 0 := by omega
+    simp only [awETilde, eVal, awInA, aP, hin, ite_eq_right hj0, ite_eq_left hjm,
+      SPFormula.polynomial_add, Fin.sum_univ_one, Matrix.cons_val_zero,
+      SPFormula.polynomial_prodOn, prod_range_succ', ↓reduceIte, Nat.succ_ne_zero, prod_const,
+      card_range, map_pow, map_neg, map_one]
+    ring
   let rootPsumP (j : ℕ) : MvPolynomial (Fin K_in) F :=
     if j = 0 then (m : MvPolynomial (Fin K_in) F) else (esymmToPsumPoly m aP j).coeff (j - 1)
   have hrootPsumF (j : ℕ) (hj : j ≤ m * d) :
@@ -837,13 +825,14 @@ theorem polynomial_awUniversalFormula {F : Type*} [Field F] (m d : ℕ)
       refine congrArg₂ (· * ·) (sum_congr rfl fun b hb => ?_)
         (sum_congr rfl fun ℓ _ => congrArg (· ^ ℓ) (sum_congr rfl fun b hb => ?_))
       all_goals
-        rw [heTilde b (mem_Icc.1 hb).2]
+        rw [heTilde b (mem_Icc.1 hb).1 (mem_Icc.1 hb).2]
         simp only [eVal, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_pow,
           Polynomial.eval_X, Polynomial.eval_neg, Polynomial.eval_one, Polynomial.eval_natCast,
           map_mul, map_pow, map_neg, map_one, map_natCast]
         ring
   refine SPFormula.polynomial_interpScalar _ r (natDegree_awPhiPoly_le F m d aP gP hP) fun iw => ?_
-  set w := hchar.natNodes (r := m) (by omega) iw
+  set w := hchar.natNodes (r := m)
+    (le_trans (by rw [sq]; exact Nat.le_mul_self m) (le_max_left _ _)) iw
   let evW : Polynomial (MvPolynomial (Fin K_in) F) →ₐ[F] MvPolynomial (Fin K_in) F :=
     (Polynomial.aeval (C w : MvPolynomial (Fin K_in) F)).restrictScalars F
   let qPolyR : Polynomial (Polynomial (MvPolynomial (Fin K_in) F)) :=
@@ -899,7 +888,7 @@ theorem polynomial_awUniversalFormula {F : Type*} [Field F] (m d : ℕ)
   ring
 
 theorem productDepth_awUniversalFormula_le {F : Type*} [Field F] (m d : ℕ)
-    (hchar : CharZeroOrGt F (m ^ 2 * (d + 1) + m * d + m + d + 1)) (r : ℕ) :
+    (hchar : CharZeroOrGt F (max (m ^ 2) (m ^ 2 * d + m))) (r : ℕ) :
     (awUniversalFormula m d hchar r).productDepth ≤ 5 := by
   have hinA (j : ℕ) : (awInA m d j : SPFormula F _).productDepth = 0 := by
     by_cases hj : j < m + 1 <;> simp [awInA, hj]
@@ -950,7 +939,7 @@ theorem productDepth_awUniversalFormula_le {F : Type*} [Field F] (m d : ℕ)
   · simp
 
 theorem depth_awUniversalFormula_le {F : Type*} [Field F] (m d : ℕ)
-    (hchar : CharZeroOrGt F (m ^ 2 * (d + 1) + m * d + m + d + 1)) (r : ℕ) :
+    (hchar : CharZeroOrGt F (max (m ^ 2) (m ^ 2 * d + m))) (r : ℕ) :
     (awUniversalFormula m d hchar r).depth ≤ 15 := by
   have hinA (j : ℕ) : (awInA m d j : SPFormula F _).depth ≤ 1 := by
     by_cases hj : j < m + 1 <;> simp [awInA, hj, SPFormula.zero, Formula.depth_gate]
@@ -1010,64 +999,21 @@ private theorem nodeCount_dite_input {F : Type*} {n : ℕ} {p : Prop} [Decidable
     (if h : p then Formula.input (i h) else SPFormula.zero (K := F)).nodeCount = 1 := by
   split_ifs <;> simp
 
-private theorem nodeCount_awETilde_le {F : Type*} [Field F] (m d j : ℕ) :
-    (awETilde (F := F) m d j).nodeCount ≤ m + d + 3 := by
-  unfold awETilde
-  split_ifs with h0 hjm
-  · simp
-  · rw [SPFormula.add, Formula.nodeCount_gate, Fin.sum_univ_one, Matrix.cons_val_zero,
-      SPFormula.nodeCount_prodOn]
-    have hs : ∑ s ∈ range (j - 1 + 1),
-        (if s = 0 then awInA m d (m - j) else awInA (F := F) m d m).nodeCount = j - 1 + 1 := by
-      calc _ = ∑ _s ∈ range (j - 1 + 1), 1 :=
-            sum_congr rfl fun s _ => by split_ifs <;> simp only [awInA, nodeCount_dite_input]
-        _ = j - 1 + 1 := by rw [sum_const, card_range, smul_eq_mul, mul_one]
-    rw [hs]
-    omega
-  · simp
+private theorem nodeCount_sumOn_le {F ι : Type*} {n : ℕ} (s : Finset ι) (c : ι → F)
+    (f : ι → SPFormula F n) {B : ℕ} (hf : ∀ i ∈ s, (f i).nodeCount ≤ B) :
+    (SPFormula.sumOn s c f).nodeCount ≤ #s * B + 1 := by
+  rw [SPFormula.nodeCount_sumOn]
+  exact Nat.add_le_add_right ((sum_le_card_nsmul s _ B hf).trans_eq (smul_eq_mul _ _)) 1
 
-private theorem nodeCount_awRootPsumF_le {F : Type*} [Field F] (m d : ℕ)
-    (hchar : CharZeroOrGt F (m ^ 2 * (d + 1) + m * d + m + d + 1)) (j : ℕ) :
-    (awRootPsumF m d hchar j).nodeCount ≤ (m + d + 3) ^ 10 := by
-  set M := m + d + 3
-  have ⟨hM3, hMpos, hmM, hdM⟩ : 3 ≤ M ∧ 0 < M ∧ m + 1 ≤ M ∧ d + 1 ≤ M := by omega
-  unfold awRootPsumF
-  split_ifs with h0 hj
-  · simp [Nat.one_le_pow 10 M hMpos]
-  · have hlin (c : ℕ → F) :
-        (SPFormula.sumOn (Icc 1 m) c (awETilde m d)).nodeCount ≤ M ^ 2 := by
-      rw [SPFormula.nodeCount_sumOn]
-      refine (Nat.add_le_add_right ((sum_le_card_nsmul _ _ M fun b _ =>
-        nodeCount_awETilde_le m d b).trans (by simp : #(Icc 1 m) • M ≤ m * M)) 1).trans
-        (by nlinarith)
-    refine (SPFormula.nodeCount_interpScalar_le _ (j - 1) (S := 2 * M ^ 6) fun idx => ?_).trans ?_
-    · simp only [SPFormula.mul, Formula.nodeCount_gate, Fin.sum_univ_two, Matrix.cons_val_zero,
-        Matrix.cons_val_one]
-      have hjM2 : j ≤ M ^ 2 := hj.trans (by nlinarith)
-      refine (Nat.add_le_add_right (Nat.add_le_add (hlin _) (d := M ^ 2 * (M ^ 4 + 1) + 1) ?_)
-        1).trans ?_
-      · rw [SPFormula.nodeCount_sumOn]
-        refine Nat.add_le_add_right ((sum_le_card_nsmul _ _ (M ^ 4 + 1) fun ℓ hℓ => ?_).trans
-          (by simpa [card_range, smul_eq_mul] using hjM2)) 1
-        rw [SPFormula.nodeCount_prodOn, sum_const, card_range, smul_eq_mul]
-        exact Nat.add_le_add_right
-          ((Nat.mul_le_mul ((Nat.le_of_lt (mem_range.1 hℓ)).trans hjM2) (hlin _)).trans_eq
-            (by ring)) 1
-      · linarith [Nat.pow_le_pow_right hMpos (by omega : 2 ≤ 4),
-          (by omega : 2 ≤ 3 ^ 4).trans (Nat.pow_le_pow_left hM3 4),
-          show M ^ 2 * (M ^ 4 + 1) = M ^ 6 + M ^ 2 by ring,
-          show 3 * M ^ 4 ≤ M ^ 6 from
-            (Nat.mul_le_mul_right (M ^ 4) (by nlinarith : 3 ≤ M ^ 2)).trans_eq (by rw [← pow_add])]
-    · have hnodesT : m * j + m + 1 ≤ M ^ 3 :=
-        (Nat.add_le_add_right (Nat.add_le_add_right (Nat.mul_le_mul_left m hj) m) 1).trans
-          (by nlinarith [show m * d + 1 ≤ M ^ 2 by nlinarith])
-      have h1 : (m * j + m + 1) * (2 * M ^ 6) ≤ 2 * M ^ 9 :=
-        (Nat.mul_le_mul_right _ hnodesT).trans_eq (by rw [mul_left_comm, ← pow_add])
-      nlinarith [Nat.one_le_pow 9 M hMpos, show M ^ 10 = M * M ^ 9 by rw [← pow_succ']]
-  · simp [Nat.one_le_pow 10 M hMpos]
+private theorem nodeCount_prodOn_range_le {F : Type*} {n : ℕ} (k : ℕ)
+    (f : ℕ → SPFormula F n) {B : ℕ} (hf : ∀ i < k, (f i).nodeCount ≤ B) :
+    (SPFormula.prodOn (range k) f).nodeCount ≤ k * B + 1 := by
+  rw [SPFormula.nodeCount_prodOn]
+  exact Nat.add_le_add_right
+    ((sum_le_card_nsmul (range k) _ B fun i hi => hf i (mem_range.1 hi)).trans_eq (by simp)) 1
 
 theorem nodeCount_awUniversalFormula_le {F : Type*} [Field F] (m d : ℕ)
-    (hchar : CharZeroOrGt F (m ^ 2 * (d + 1) + m * d + m + d + 1)) (r : ℕ) :
+    (hchar : CharZeroOrGt F (max (m ^ 2) (m ^ 2 * d + m))) (r : ℕ) :
     (awUniversalFormula m d hchar r).nodeCount ≤ awUniversalCost m d := by
   set M := m + d + 3
   have ⟨hM3, hMpos, hmM, hdM⟩ : 3 ≤ M ∧ 0 < M ∧ m + 1 ≤ M ∧ d + 1 ≤ M := by omega
@@ -1076,68 +1022,99 @@ theorem nodeCount_awUniversalFormula_le {F : Type*} [Field F] (m d : ℕ)
     (Nat.add_le_add (Nat.mul_le_mul_right _ ha)
       (show 1 ≤ c * M ^ b by nlinarith [Nat.one_le_pow b M hMpos])).trans_eq
       (by rw [← Nat.add_one_mul, Nat.sub_add_cancel (by omega), mul_left_comm, ← pow_succ'])
+  have heTilde (j : ℕ) : (awETilde (F := F) m d j).nodeCount ≤ M := by
+    unfold awETilde
+    split_ifs with h0 hjm
+    · simpa using (by omega : 1 ≤ M)
+    · rw [SPFormula.add, Formula.nodeCount_gate, Fin.sum_univ_one, Matrix.cons_val_zero]
+      exact (Nat.add_le_add_right (nodeCount_prodOn_range_le (j - 1 + 1) (B := 1)
+        (fun s => if s = 0 then awInA m d (m - j) else awInA (F := F) m d m) fun s _ => by
+          split_ifs <;> simp only [awInA, nodeCount_dite_input, le_rfl]) 1).trans (by omega)
+    · simpa using (by omega : 1 ≤ M)
+  have hroot (j : ℕ) : (awRootPsumF m d hchar j).nodeCount ≤ M ^ 10 := by
+    unfold awRootPsumF
+    split_ifs with h0 hj
+    · simp [Nat.one_le_pow 10 M hMpos]
+    · have hlin (c : ℕ → F) : (SPFormula.sumOn (Icc 1 m) c (awETilde m d)).nodeCount ≤ M ^ 2 :=
+        (nodeCount_sumOn_le _ _ _ fun b _ => heTilde b).trans
+          (by simpa [sq] using hsub_pow 1 m 1 (by omega) (by omega))
+      have hjM2 : j ≤ M ^ 2 := hj.trans (by nlinarith)
+      refine (SPFormula.nodeCount_interpScalar_le _ (j - 1) (S := 2 * M ^ 6) fun _ => ?_).trans ?_
+      · simp only [SPFormula.mul, Formula.nodeCount_gate, Fin.sum_univ_two, Matrix.cons_val_zero,
+          Matrix.cons_val_one]
+        refine (Nat.add_le_add_right (Nat.add_le_add (hlin _) (d := M ^ 2 * (M ^ 4 + 1) + 1)
+          ((nodeCount_sumOn_le (range j) _ _ (B := M ^ 4 + 1) fun ℓ hℓ =>
+            (nodeCount_prodOn_range_le ℓ _ fun _ _ => hlin _).trans
+              (Nat.add_le_add_right ((Nat.mul_le_mul ((mem_range.1 hℓ).le.trans hjM2)
+                le_rfl).trans_eq (by ring)) 1)).trans (by
+            rw [card_range]
+            exact Nat.add_le_add_right (Nat.mul_le_mul_right _ hjM2) 1))) 1).trans ?_
+        nlinarith [Nat.pow_le_pow_right hMpos (by omega : 2 ≤ 4),
+          Nat.mul_le_mul_right (M ^ 4) (by nlinarith : 3 ≤ M ^ 2),
+          show M ^ 2 * M ^ 4 = M ^ 6 by ring]
+      · have h1 : (m * j + m + 1) * (2 * M ^ 6) ≤ 2 * M ^ 9 :=
+          (Nat.mul_le_mul_right _ (by nlinarith [Nat.mul_le_mul_left m hj] :
+            m * j + m + 1 ≤ M ^ 3)).trans_eq (by ring)
+        nlinarith [Nat.one_le_pow 9 M hMpos, show M ^ 10 = M * M ^ 9 by ring]
+    · simp [Nat.one_le_pow 10 M hMpos]
   unfold awUniversalFormula
   refine (SPFormula.nodeCount_interpScalar_le _ r (S := 4 * M ^ 17) fun iw => ?_).trans
     (hsub_pow 4 (m + 1) 17 (by omega) (by omega))
-  set w := hchar.natNodes (r := m) (by omega) iw
+  set w := hchar.natNodes (r := m)
+    (le_trans (by rw [sq]; exact Nat.le_mul_self m) (le_max_left _ _)) iw
   have hQk (k : ℕ) : (awQkAt m d hchar w k).nodeCount ≤ 2 * M ^ 12 := by
     unfold awQkAt
     split_ifs with hk
     · have hkdM2 : k * d + 1 ≤ M ^ 2 := by nlinarith
       have hqkCoeff (j : ℕ) : (awQkCoeff m d hchar w k j hk).nodeCount ≤ 3 * M ^ 4 := by
-        refine (SPFormula.nodeCount_interpScalar_le _ _ (S := 2 * M ^ 2 + 1) fun _ => ?_).trans ?_
-        · rw [SPFormula.nodeCount_prodOn, sum_const, card_range, smul_eq_mul, SPFormula.add,
-            Formula.nodeCount_gate, Fin.sum_univ_two]
-          simp only [Matrix.cons_val_zero, Matrix.cons_val_one, SPFormula.nodeCount_sumOn,
-            awInH, awInG, nodeCount_dite_input, sum_const, card_range, smul_eq_mul, mul_one]
-          nlinarith [Nat.mul_le_mul (by omega : k ≤ M)
-            (by omega : d + 1 + 1 + (d + 1 + 1) + 1 ≤ 2 * M)]
-        · nlinarith [Nat.mul_le_mul_right (2 * M ^ 2 + 1) hkdM2, Nat.one_le_pow 2 M hMpos]
-      rw [SPFormula.nodeCount_sumOn]
-      refine (Nat.add_le_add_right ((sum_le_card_nsmul _ _ (M ^ 10 + 4 * M ^ 4) fun j hj => by
-        have hjd : j ≤ k * d := mem_range_succ_iff.1 hj
+        refine (SPFormula.nodeCount_interpScalar_le _ _ (S := 2 * M ^ 2 + 1) fun _ => ?_).trans
+          (by nlinarith [Nat.mul_le_mul_right (2 * M ^ 2 + 1) hkdM2, Nat.one_le_pow 2 M hMpos])
+        refine (nodeCount_prodOn_range_le k _ (B := 2 * M) fun _ _ => ?_).trans (by nlinarith)
+        rw [SPFormula.add, Formula.nodeCount_gate, Fin.sum_univ_two, Matrix.cons_val_zero,
+          Matrix.cons_val_one]
+        exact (Nat.add_le_add_right (Nat.add_le_add
+          ((nodeCount_sumOn_le _ _ _ (B := 1) fun _ _ => by
+            simp only [awInH, nodeCount_dite_input, le_rfl]).trans_eq
+              (show #(range (d + 1)) * 1 + 1 = d + 2 by simp))
+          ((nodeCount_sumOn_le _ _ _ (B := 1) fun _ _ => by
+            simp only [awInG, nodeCount_dite_input, le_rfl]).trans_eq
+              (show #(range (d + 1)) * 1 + 1 = d + 2 by simp)))
+          1).trans (by omega)
+      refine (nodeCount_sumOn_le (range (k * d + 1)) _ _ (B := M ^ 10 + 4 * M ^ 4) fun j hj =>
+          ?_).trans ?_
+      · have hjd : j ≤ k * d := mem_range_succ_iff.1 hj
         rw [SPFormula.nodeCount_prodOn, show k * d - j + 2 = (k * d - j + 1) + 1 by omega,
           sum_range_succ', show k * d - j + 1 = (k * d - j) + 1 by omega, sum_range_succ']
         simp only [↓reduceIte, Nat.succ_ne_zero]
-        rw [sum_congr rfl fun x _ => by rw [ite_eq_right (by omega), awInA, nodeCount_dite_input]]
+        rw [sum_congr rfl fun _ _ => by rw [ite_eq_right (by omega), awInA, nodeCount_dite_input]]
         simp only [sum_const, card_range, smul_eq_mul, mul_one]
-        have hroot : (awRootPsumF m d hchar j).nodeCount ≤ M ^ 10 :=
-          nodeCount_awRootPsumF_le m d hchar j
-        linarith [hqkCoeff j, hroot, show k * d - j ≤ M ^ 2 by omega,
-          show M ^ 2 + 1 ≤ M ^ 4 by nlinarith]).trans (by
-        simpa [card_range, smul_eq_mul] using Nat.mul_le_mul_right (M ^ 10 + 4 * M ^ 4) hkdM2))
-        1).trans ?_
-      linarith [Nat.mul_le_mul_left (M ^ 6) (by nlinarith [Nat.one_le_pow 4 M hMpos] : 9 ≤ M ^ 6),
-        Nat.one_le_pow 6 M hMpos, show M ^ 6 * M ^ 6 = M ^ 12 by rw [← pow_add],
-        show M ^ 2 * (M ^ 10 + 4 * M ^ 4) = M ^ 12 + 4 * M ^ 6 by
-          rw [mul_add, ← pow_add, mul_left_comm, ← pow_add]]
-    · simp
-      nlinarith [Nat.one_le_pow 12 M hMpos]
-  refine (SPFormula.nodeCount_interpScalar_le _ m (S := 3 * M ^ 15) fun iγ => ?_).trans ?_
-  · have hLAt : (SPFormula.sumOn (Icc 1 m) (fun k =>
-          (-1 : F) ^ (k - 1) * (k : F)⁻¹ * (hchar.natNodes (r := m ^ 2) (by nlinarith) iγ) ^ k)
-        (awQkAt m d hchar w)).nodeCount ≤ 2 * M ^ 13 := by
-      rw [SPFormula.nodeCount_sumOn]
-      exact (Nat.add_le_add_right ((sum_le_card_nsmul _ _ _ fun k _ => hQk k).trans (by simp))
-        1).trans (hsub_pow 2 m 12 (by omega) (by omega))
-    rw [SPFormula.nodeCount_sumOn]
-    refine (Nat.add_le_add_right ((sum_le_card_nsmul _ _ (2 * M ^ 14) fun ℓ hℓ => ?_).trans
-      (by simpa [card_range, smul_eq_mul] using
-        (Nat.mul_le_mul_right (2 * M ^ 14) hmM).trans_eq (by rw [mul_left_comm, ← pow_succ']) :
-        #(range (m + 1)) • (2 * M ^ 14) ≤ 2 * M ^ 15))
-      1).trans (by linarith [Nat.one_le_pow 15 M hMpos])
-    rw [SPFormula.nodeCount_prodOn, sum_const, card_range, smul_eq_mul]
-    have := mem_range.1 hℓ
-    exact (Nat.add_le_add_right (Nat.mul_le_mul (by omega : ℓ ≤ M - 1) hLAt) 1).trans
-      (hsub_pow 2 (M - 1) 13 (by omega) le_rfl)
-  · nlinarith [Nat.mul_le_mul_right (3 * M ^ 15) (by nlinarith : m ^ 2 + 1 ≤ M ^ 2),
-      Nat.one_le_pow 17 M hMpos, show M ^ 2 * (3 * M ^ 15) = 3 * M ^ 17 by
-        rw [mul_left_comm, ← pow_add]]
+        linarith [hqkCoeff j, hroot j, show k * d - j ≤ M ^ 2 by omega,
+          show M ^ 2 + 1 ≤ M ^ 4 by nlinarith]
+      · rw [card_range]
+        nlinarith [Nat.mul_le_mul_right (M ^ 10 + 4 * M ^ 4) hkdM2,
+          Nat.mul_le_mul_left (M ^ 6) (by nlinarith [Nat.one_le_pow 4 M hMpos] : 9 ≤ M ^ 6),
+          Nat.one_le_pow 6 M hMpos, show M ^ 6 * M ^ 6 = M ^ 12 by ring,
+          show M ^ 2 * (M ^ 10 + 4 * M ^ 4) = M ^ 12 + 4 * M ^ 6 by ring]
+    · simpa using (Nat.one_le_pow 12 M hMpos).trans (Nat.le_mul_of_pos_left _ (by omega : 0 < 2))
+  refine (SPFormula.nodeCount_interpScalar_le _ m (S := 3 * M ^ 15) fun iγ => ?_).trans
+    (by nlinarith [Nat.mul_le_mul_right (3 * M ^ 15) (by nlinarith : m ^ 2 + 1 ≤ M ^ 2),
+      Nat.one_le_pow 17 M hMpos, show M ^ 2 * (3 * M ^ 15) = 3 * M ^ 17 by ring])
+  have hLAt := (nodeCount_sumOn_le (Icc 1 m) (fun k =>
+      (-1 : F) ^ (k - 1) * (k : F)⁻¹ * (hchar.natNodes (r := m ^ 2) (le_max_left _ _) iγ) ^ k)
+      (awQkAt m d hchar w) fun k _ => hQk k).trans
+    (by simpa using hsub_pow 2 m 12 (by omega) (by omega))
+  refine (nodeCount_sumOn_le (range (m + 1)) _ _ (B := 2 * M ^ 14) fun ℓ hℓ =>
+    (nodeCount_prodOn_range_le ℓ _ fun _ _ => hLAt).trans
+      ((Nat.add_le_add_right (Nat.mul_le_mul ((mem_range.1 hℓ).le.trans (by omega : m + 1 ≤ M - 1))
+        le_rfl) 1).trans (hsub_pow 2 (M - 1) 13 (by omega) le_rfl))).trans ?_
+  rw [card_range]
+  exact (hsub_pow 2 (m + 1) 14 (by omega) (by omega)).trans
+    (Nat.mul_le_mul_right (M ^ 15) (by omega : 2 ≤ 3))
 
 /-- `SPFormula` computing `[w ^ r] awPhiPoly` by substituting `(aF, gF, hF)` into
 `awUniversalFormula`. -/
 noncomputable def awGeneralFormula {F : Type*} [Field F] {N : ℕ} (m d : ℕ)
-    (hchar : CharZeroOrGt F (m ^ 2 * (d + 1) + m * d + m + d + 1))
+    (hchar : CharZeroOrGt F (max (m ^ 2) (m ^ 2 * d + m)))
     (aF : Fin (m + 1) → SPFormula F N)
     (gF hF : Fin (d + 1) → SPFormula F N) (r : ℕ) : SPFormula F N :=
   SPFormula.substFormula (awInputs aF gF hF) (awUniversalFormula m d hchar r)
@@ -1145,13 +1122,15 @@ noncomputable def awGeneralFormula {F : Type*} [Field F] {N : ℕ} (m d : ℕ)
 /-- `SPCircuit` computing `[w ^ r] awPhiPoly` by DAG-composing `(aC, gC, hC)` into
 `(awUniversalFormula ...).toCircuit` without unfolding `(aC, gC, hC)`. -/
 noncomputable def awGeneralCircuit {F : Type*} [Field F] {N : ℕ} (m d : ℕ)
-    (hchar : CharZeroOrGt F (m ^ 2 * (d + 1) + m * d + m + d + 1))
+    (hchar : CharZeroOrGt F (max (m ^ 2) (m ^ 2 * d + m)))
     (aC : Fin (m + 1) → SPCircuit F N)
     (gC hC : Fin (d + 1) → SPCircuit F N) (r : ℕ) : SPCircuit F N :=
   SPCircuit.substCircuit (awInputs aC gC hC) (awUniversalFormula m d hchar r).toCircuit
 
-private theorem aeval_awInputs_awUniversal {F : Type*} [Field F] {N : ℕ} (m d : ℕ)
-    (hchar : CharZeroOrGt F (m ^ 2 * (d + 1) + m * d + m + d + 1))
+/-- Evaluating `awUniversalFormula` at packed polynomial inputs `awInputs aP gP hP` yields
+`[w ^ r] awPhiPoly F m d aP gP hP` (used directly by border factor closure in `#14351`). -/
+theorem aeval_awInputs_awUniversal {F : Type*} [Field F] {N : ℕ} (m d : ℕ)
+    (hchar : CharZeroOrGt F (max (m ^ 2) (m ^ 2 * d + m)))
     (aP : Fin (m + 1) → MvPolynomial (Fin N) F) (gP hP : Fin (d + 1) → MvPolynomial (Fin N) F)
     (r : ℕ) :
     aeval (awInputs aP gP hP) (awUniversalFormula m d hchar r).polynomial =
@@ -1171,7 +1150,7 @@ private theorem aeval_awInputs_awUniversal {F : Type*} [Field F] {N : ℕ} (m d 
       (funext fun s => by split_ifs <;> simp only [ψ, aeval_X, awInputs_right, map_zero]))
 
 theorem polynomial_awGeneralFormula {F : Type*} [Field F] {N : ℕ} (m d : ℕ)
-    (hchar : CharZeroOrGt F (m ^ 2 * (d + 1) + m * d + m + d + 1))
+    (hchar : CharZeroOrGt F (max (m ^ 2) (m ^ 2 * d + m)))
     (aF : Fin (m + 1) → SPFormula F N) (gF hF : Fin (d + 1) → SPFormula F N) (r : ℕ) :
     (awGeneralFormula m d hchar aF gF hF r).polynomial =
       (awPhiPoly F m d (fun j => if hj : j < m + 1 then (aF ⟨j, hj⟩).polynomial else 0)
@@ -1184,7 +1163,7 @@ theorem polynomial_awGeneralFormula {F : Type*} [Field F] {N : ℕ} (m d : ℕ)
   exact aeval_awInputs_awUniversal m d hchar _ _ _ r
 
 theorem polynomial_awGeneralCircuit {F : Type*} [Field F] {N : ℕ} (m d : ℕ)
-    (hchar : CharZeroOrGt F (m ^ 2 * (d + 1) + m * d + m + d + 1))
+    (hchar : CharZeroOrGt F (max (m ^ 2) (m ^ 2 * d + m)))
     (aC : Fin (m + 1) → SPCircuit F N) (gC hC : Fin (d + 1) → SPCircuit F N) (r : ℕ) :
     (awGeneralCircuit m d hchar aC gC hC r).polynomial =
       (awPhiPoly F m d (fun j => if hj : j < m + 1 then (aC ⟨j, hj⟩).polynomial else 0)
@@ -1204,7 +1183,7 @@ private theorem awInputs_forall_bound {α : Type*} {m d B : ℕ} (cost : α → 
     (fun s => by simpa using hh s)
 
 theorem productDepth_awGeneralFormula_le {F : Type*} [Field F] {N Δ : ℕ} (m d : ℕ)
-    (hchar : CharZeroOrGt F (m ^ 2 * (d + 1) + m * d + m + d + 1))
+    (hchar : CharZeroOrGt F (max (m ^ 2) (m ^ 2 * d + m)))
     {aF : Fin (m + 1) → SPFormula F N} {gF hF : Fin (d + 1) → SPFormula F N}
     (ha : ∀ j, (aF j).productDepth ≤ Δ) (hg : ∀ s, (gF s).productDepth ≤ Δ)
     (hh : ∀ s, (hF s).productDepth ≤ Δ) (r : ℕ) :
@@ -1215,7 +1194,7 @@ theorem productDepth_awGeneralFormula_le {F : Type*} [Field F] {N Δ : ℕ} (m d
   omega
 
 theorem nodeCount_awGeneralFormula_le {F : Type*} [Field F] {N S : ℕ} (m d : ℕ)
-    (hchar : CharZeroOrGt F (m ^ 2 * (d + 1) + m * d + m + d + 1))
+    (hchar : CharZeroOrGt F (max (m ^ 2) (m ^ 2 * d + m)))
     {aF : Fin (m + 1) → SPFormula F N} {gF hF : Fin (d + 1) → SPFormula F N}
     (ha : ∀ j, (aF j).nodeCount ≤ S) (hg : ∀ s, (gF s).nodeCount ≤ S)
     (hh : ∀ s, (hF s).nodeCount ≤ S) (r : ℕ) :
@@ -1225,7 +1204,7 @@ theorem nodeCount_awGeneralFormula_le {F : Type*} [Field F] {N S : ℕ} (m d : �
     (Nat.mul_le_mul_right S (nodeCount_awUniversalFormula_le m d hchar r))
 
 theorem productDepth_awGeneralCircuit_le {F : Type*} [Field F] {N Δ : ℕ} (m d : ℕ)
-    (hchar : CharZeroOrGt F (m ^ 2 * (d + 1) + m * d + m + d + 1))
+    (hchar : CharZeroOrGt F (max (m ^ 2) (m ^ 2 * d + m)))
     {aC : Fin (m + 1) → SPCircuit F N} {gC hC : Fin (d + 1) → SPCircuit F N}
     (ha : ∀ j, (aC j).productDepth ≤ Δ) (hg : ∀ s, (gC s).productDepth ≤ Δ)
     (hh : ∀ s, (hC s).productDepth ≤ Δ) (r : ℕ) :
@@ -1237,7 +1216,7 @@ theorem productDepth_awGeneralCircuit_le {F : Type*} [Field F] {N Δ : ℕ} (m d
   omega
 
 theorem depth_awGeneralCircuit_le {F : Type*} [Field F] {N D : ℕ} (m d : ℕ)
-    (hchar : CharZeroOrGt F (m ^ 2 * (d + 1) + m * d + m + d + 1))
+    (hchar : CharZeroOrGt F (max (m ^ 2) (m ^ 2 * d + m)))
     {aC : Fin (m + 1) → SPCircuit F N} {gC hC : Fin (d + 1) → SPCircuit F N}
     (ha : ∀ j, (aC j).depth ≤ D) (hg : ∀ s, (gC s).depth ≤ D)
     (hh : ∀ s, (hC s).depth ≤ D) (r : ℕ) :
@@ -1249,7 +1228,7 @@ theorem depth_awGeneralCircuit_le {F : Type*} [Field F] {N D : ℕ} (m d : ℕ)
   circuit_bound [awGeneralCircuit]
 
 theorem wireSize_awGeneralCircuit_le {F : Type*} [Field F] {N S : ℕ} (m d : ℕ)
-    (hchar : CharZeroOrGt F (m ^ 2 * (d + 1) + m * d + m + d + 1))
+    (hchar : CharZeroOrGt F (max (m ^ 2) (m ^ 2 * d + m)))
     {aC : Fin (m + 1) → SPCircuit F N} {gC hC : Fin (d + 1) → SPCircuit F N}
     (ha : ∀ j, (aC j).wireSize ≤ S) (hg : ∀ s, (gC s).wireSize ≤ S)
     (hh : ∀ s, (hC s).wireSize ≤ S) (r : ℕ) :
