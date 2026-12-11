@@ -1088,7 +1088,6 @@ private theorem cosetAP_add {q d r s : ℕ} (hq : 2 ≤ q) (hd : 2 ≤ d)
       · rw [Nat.mod_eq_of_lt hwrap] at hsum
         omega
       · have hwrap' : (i + (x - a).val % q) % q = i + (x - a).val % q - q := by
-          have hlt2q : i + (x - a).val % q < 2 * q := by omega
           have hsub_lt : i + (x - a).val % q - q < q := by omega
           have heq : i + (x - a).val % q = (i + (x - a).val % q - q) + 1 * q := by omega
           conv_lhs => rw [heq]
@@ -1113,7 +1112,6 @@ private theorem sumsetStabilizer_cosetAP {q d m : ℕ} (hq : 2 ≤ q) (hd : 2 �
   · intro hg
     by_contra hgnz
     set c := g.val % q
-    have hc_pos : 1 ≤ c := by omega
     have hc_lt : c < q := Nat.mod_lt _ (by omega)
     set j := min (m - 1) (q - 1 - c)
     have hj_lt_m : j < m := by omega
@@ -1595,7 +1593,6 @@ private theorem vosper_of_sumset_isFinsetAP {p : ℕ} [Fact p.Prime] {A B : Fins
   set U := univ \ (A + B)
   have hU_card : #U = p - #(A + B) := by
     rw [card_sdiff_of_subset (subset_univ _), card_univ, ZMod.card p]
-  have hU_ge2 : 2 ≤ #U := by omega
   have hU_ne : U.Nonempty := Finset.card_pos.mp (by omega)
   have hU_ap : IsFinsetAP U (s₀ + #(A + B) • d) d := isFinsetAP_sdiff_univ_zmod hd hApS
   set C := U.image Neg.neg
@@ -2058,14 +2055,14 @@ private theorem card_inter_Icc_zero_split {S : Finset ℕ} (h0 : 0 ∈ S) (m : �
         · exact ⟨hxS, hxm⟩⟩
   rw [hins, card_insert_of_notMem h0not, Nat.add_comm]
 
-private theorem add_mul_mem_of_closed {A : Finset ℕ} {b N : ℕ} (hb_pos : 1 ≤ b)
+private theorem add_mul_mem_of_closed {A : Finset ℕ} {b N : ℕ}
     (hclosed : ∀ a ∈ A, a + b ≤ N → a + b ∈ A) :
     ∀ k : ℕ, ∀ {a : ℕ}, a ∈ A → a + k * b ≤ N → a + k * b ∈ A
   | 0, a, ha, _ => by simpa only [zero_mul, add_zero] using ha
   | k + 1, a, ha, hle => by
     have hprev : a + k * b ∈ A :=
-      add_mul_mem_of_closed hb_pos hclosed k ha
-        (by have hmul : k * b ≤ (k + 1) * b := Nat.mul_le_mul_right b (Nat.le_succ k); omega)
+      add_mul_mem_of_closed hclosed k ha
+        ((Nat.add_le_add_left (Nat.mul_le_mul_right b (Nat.le_succ k)) a).trans hle)
     have heq : a + (k + 1) * b = (a + k * b) + b := by ring
     rw [heq] at hle ⊢
     exact hclosed (a + k * b) hprev hle
@@ -2146,7 +2143,7 @@ theorem dyson_mann_schnirelmann_unified {n p q : ℕ} (hpq : p ≤ q) {A B : Fin
               simpa only [mem_inter, mem_Icc] using min'_mem (B ∩ Icc 1 g) hBg_ne
             have hb2 : 2 ≤ b := by_contra fun hb_lt2 => by
               have hb1' : b = 1 := by omega
-              have := add_mul_mem_of_closed (le_refl 1)
+              have := add_mul_mem_of_closed
                 (fun a ha hle => hclosed a ha 1 (hb1' ▸ hbB) (le_refl 1) hle) g hA0
                 (by simpa only [mul_one, zero_add] using hgm)
               exact hg_notA (by simpa only [mul_one, zero_add] using this)
@@ -2170,7 +2167,7 @@ theorem dyson_mann_schnirelmann_unified {n p q : ℕ} (hpq : p ≤ q) {A B : Fin
                 rw [← Nat.succ_mul, Nat.mul_comm]
                 exact Nat.lt_mul_div_succ (g - a) (by omega)
               have hψ_A : ψ a ∈ A :=
-                add_mul_mem_of_closed hb1 (fun u hu hle => hclosed u hu b hbB hb1 hle)
+                add_mul_mem_of_closed (fun u hu hle => hclosed u hu b hbB hb1 hle)
                   ((g - a) / b) haA (by omega)
               refine mem_inter.mpr ⟨hψ_A, mem_Icc.mpr ?_⟩
               dsimp only [ψ]
@@ -2429,71 +2426,72 @@ private theorem periodicSet_density {d t k : ℕ} (htd : t < d) :
   rw [Nat.mul_add] at hd_ge
   omega
 
-/-- Unit-exact periodic attainment of Mann's Schnirelmann bound at arbitrarily large `N = d * k`
-for every rational pair `(r / d, s / d)` with `1 ≤ r`, `1 ≤ s`, and `r + s < d`. -/
+/-- Unit-exact attainment of Mann's Schnirelmann bound at `N = d * k` for all `r ≤ d` and `s ≤ d`
+(realized by periodic sets when `r + s < d` and by `Icc 0 (d * k)` when `d ≤ r + s`, exercising
+both branches of `min d (r + s)`). -/
 theorem exists_mann_schnirelmann_periodic_exact {d r s k : ℕ}
-    (hr : 1 ≤ r) (hs : 1 ≤ s) (hrs : r + s < d) (hk : 1 ≤ k) :
+    (hr : r ≤ d) (hs : s ≤ d) :
     ∃ A B : Finset ℕ,
       0 ∈ A ∧ 0 ∈ B ∧
       (∀ m ∈ Icc 1 (d * k), r * m ≤ d * #(A ∩ Icc 1 m)) ∧
       (∀ m ∈ Icc 1 (d * k), s * m ≤ d * #(B ∩ Icc 1 m)) ∧
       d * #((A + B) ∩ Icc 1 (d * k)) = min d (r + s) * (d * k) := by
-  set A := periodicSet d r k
-  set B := periodicSet d s k
-  have h0A : 0 ∈ A := mem_insert_self 0 _
-  have h0B : 0 ∈ B := mem_insert_self 0 _
-  have hdenA := periodicSet_density (by omega : r < d) (k := k)
-  have hdenB := periodicSet_density (by omega : s < d) (k := k)
-  refine ⟨A, B, h0A, h0B, hdenA, hdenB, ?_⟩
-  have hd_pos : 0 < d := by omega
-  have hdk_pos : 1 ≤ d * k := Nat.mul_pos hd_pos (by omega)
-  have hlb := mann_schnirelmann_density h0A h0B hdenA hdenB (d * k) (mem_Icc.mpr ⟨hdk_pos, le_rfl⟩)
-  have hmem_mod : ∀ {t x : ℕ}, x ∈ periodicSet d t k →
-      (x = 0 ∧ x % d = 0) ∨ (1 ≤ x % d ∧ x % d ≤ t) := by
-    intro t x hx
-    rcases mem_insert.mp hx with rfl | hxf
-    · exact Or.inl ⟨rfl, Nat.zero_mod d⟩
-    · exact Or.inr (mem_filter.mp hxf).right
-  have hub_sub : (A + B) ∩ Icc 1 (d * k) ⊆
-      (Finset.range k ×ˢ Icc 1 (r + s)).image fun p => p.fst * d + p.snd := by
-    intro x hx
-    rcases mem_inter.mp hx with ⟨hxAB, hxIcc⟩
-    rcases mem_Icc.mp hxIcc with ⟨hx1, hxdk⟩
-    obtain ⟨a, haA, b, hbB, rfl⟩ := mem_add.mp hxAB
-    have ha_mod := hmem_mod haA
-    have hb_mod := hmem_mod hbB
-    have hab_mod_bounds : 1 ≤ (a + b) % d ∧ (a + b) % d ≤ r + s := by
-      have hsum_lt : a % d + b % d < d := by
-        rcases ha_mod with ⟨_, ha0⟩ | ⟨_, har⟩ <;>
-          rcases hb_mod with ⟨_, hb0⟩ | ⟨_, hbs⟩ <;> omega
-      have hmod_eq : (a + b) % d = a % d + b % d := by
-        rw [Nat.add_mod, Nat.mod_eq_of_lt hsum_lt]
-      rw [hmod_eq]
-      rcases ha_mod with ⟨rfl, ha0⟩ | ⟨ha1, har⟩ <;>
-        rcases hb_mod with ⟨rfl, hb0⟩ | ⟨hb1, hbs⟩ <;> omega
-    have hdiv_lt : (a + b) / d < k := by
-      by_contra hge
-      have hk_le : k ≤ (a + b) / d := by omega
-      have hmul_le : d * k ≤ d * ((a + b) / d) := Nat.mul_le_mul_left d hk_le
-      have hdiv_mod := Nat.div_add_mod (a + b) d
+  by_cases hrs : r + s < d
+  · set A := periodicSet d r k
+    set B := periodicSet d s k
+    have h0A : 0 ∈ A := mem_insert_self 0 _
+    have h0B : 0 ∈ B := mem_insert_self 0 _
+    have hdenA := periodicSet_density (by omega : r < d) (k := k)
+    have hdenB := periodicSet_density (by omega : s < d) (k := k)
+    refine ⟨A, B, h0A, h0B, hdenA, hdenB, ?_⟩
+    rcases Nat.eq_zero_or_pos k with rfl | hk
+    · simp
+    · have hdk_pos : 1 ≤ d * k := Nat.mul_pos (by omega) hk
+      have hlb :=
+        mann_schnirelmann_density h0A h0B hdenA hdenB (d * k) (mem_Icc.mpr ⟨hdk_pos, le_rfl⟩)
+      have hmem_mod : ∀ {t x : ℕ}, x ∈ periodicSet d t k →
+          (x = 0 ∧ x % d = 0) ∨ (1 ≤ x % d ∧ x % d ≤ t) := fun hx =>
+        (mem_insert.mp hx).elim (fun h => Or.inl ⟨h, h.symm ▸ Nat.zero_mod d⟩)
+          (fun h => Or.inr (mem_filter.mp h).right)
+      have hub_sub : (A + B) ∩ Icc 1 (d * k) ⊆
+          (Finset.range k ×ˢ Icc 1 (r + s)).image fun p => p.fst * d + p.snd := fun x hx => by
+        rcases mem_inter.mp hx with ⟨hxAB, hxIcc⟩
+        rcases mem_Icc.mp hxIcc with ⟨hx1, hxdk⟩
+        obtain ⟨a, haA, b, hbB, rfl⟩ := mem_add.mp hxAB
+        have ha_mod := hmem_mod haA
+        have hb_mod := hmem_mod hbB
+        have hab_mod_bounds : 1 ≤ (a + b) % d ∧ (a + b) % d ≤ r + s := by
+          have hsum_lt : a % d + b % d < d := by
+            rcases ha_mod with ⟨_, ha0⟩ | ⟨_, har⟩ <;>
+              rcases hb_mod with ⟨_, hb0⟩ | ⟨_, hbs⟩ <;> omega
+          rw [Nat.add_mod, Nat.mod_eq_of_lt hsum_lt]
+          rcases ha_mod with ⟨rfl, ha0⟩ | ⟨ha1, har⟩ <;>
+            rcases hb_mod with ⟨rfl, hb0⟩ | ⟨hb1, hbs⟩ <;> omega
+        have hdiv_lt : (a + b) / d < k := by_contra fun hge => by
+          have hmul_le := Nat.mul_le_mul_left d (by omega : k ≤ (a + b) / d)
+          have hdiv_mod := Nat.div_add_mod (a + b) d
+          omega
+        refine mem_image.mpr ⟨((a + b) / d, (a + b) % d),
+          mem_product.mpr ⟨mem_range.mpr hdiv_lt, mem_Icc.mpr hab_mod_bounds⟩, ?_⟩
+        dsimp only
+        rw [Nat.mul_comm ((a + b) / d) d, Nat.div_add_mod]
+      have hub_card : #((A + B) ∩ Icc 1 (d * k)) ≤ k * (r + s) :=
+        (card_le_card hub_sub).trans <| card_image_le.trans_eq <| by
+          rw [card_product, card_range, Nat.card_Icc, Nat.add_sub_cancel]
+      have hub : d * #((A + B) ∩ Icc 1 (d * k)) ≤ min d (r + s) * (d * k) := by
+        rw [Nat.min_eq_right hrs.le, show (r + s) * (d * k) = d * (k * (r + s)) by ring]
+        exact Nat.mul_le_mul_left d hub_card
       omega
-    refine mem_image.mpr ⟨((a + b) / d, (a + b) % d),
-      mem_product.mpr ⟨mem_range.mpr hdiv_lt, mem_Icc.mpr hab_mod_bounds⟩, ?_⟩
-    dsimp only
-    rw [Nat.mul_comm ((a + b) / d) d, Nat.div_add_mod]
-  have hub_card : #((A + B) ∩ Icc 1 (d * k)) ≤ k * (r + s) := by
-    have hc := card_le_card hub_sub
-    have hprod_card :
-        #((Finset.range k ×ˢ Icc 1 (r + s)).image fun p => p.fst * d + p.snd) ≤
-          #(Finset.range k ×ˢ Icc 1 (r + s)) := card_image_le
-    have hp : #(Finset.range k ×ˢ Icc 1 (r + s)) = k * (r + s) := by
-      rw [card_product, card_range, Nat.card_Icc, Nat.add_sub_cancel]
-    omega
-  have hub : d * #((A + B) ∩ Icc 1 (d * k)) ≤ min d (r + s) * (d * k) := by
-    rw [Nat.min_eq_right hrs.le]
-    calc
-      d * #((A + B) ∩ Icc 1 (d * k)) ≤ d * (k * (r + s)) := Nat.mul_le_mul_left d hub_card
-      _ = (r + s) * (d * k) := by ring
-  omega
+  · have h0 : 0 ∈ Icc 0 (d * k) := mem_Icc.mpr ⟨le_rfl, Nat.zero_le _⟩
+    have hden : ∀ {t : ℕ}, t ≤ d → ∀ m ∈ Icc 1 (d * k), t * m ≤ d * #(Icc 0 (d * k) ∩ Icc 1 m) :=
+      fun ht m hm => by
+        rw [inter_eq_right.mpr (Icc_subset_Icc (Nat.zero_le 1) (mem_Icc.mp hm).right),
+          Nat.card_Icc, Nat.add_sub_cancel]
+        exact Nat.mul_le_mul_right m ht
+    refine ⟨Icc 0 (d * k), Icc 0 (d * k), h0, h0, hden hr, hden hs, ?_⟩
+    have hsub : Icc 1 (d * k) ⊆ Icc 0 (d * k) + Icc 0 (d * k) :=
+      (Icc_subset_Icc (Nat.zero_le 1) le_rfl).trans (subset_add_left _ h0)
+    rw [inter_eq_right.mpr hsub, Nat.card_Icc, Nat.add_sub_cancel,
+      Nat.min_eq_left (by omega : d ≤ r + s)]
 
 end Cslib.Combinatorics.Additive
