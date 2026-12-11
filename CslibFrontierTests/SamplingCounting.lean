@@ -166,18 +166,9 @@ private noncomputable def S (x : ℕ × ℕ × Bool) (_ : ℕ) : ProbComp (Optio
 private theorem uniformList_eq (n : ℕ) :
     BitString.uniformList n = PMF.uniformOfFinset (allWords n) (allWords_nonempty n) := by
   classical
-  ext w
-  rw [BitString.uniformList, PMF.map_apply, tsum_fintype, PMF.uniformOfFinset_apply]
-  by_cases hw : w ∈ allWords n
-  · obtain ⟨a₀, -, rfl⟩ := Finset.mem_map.1 hw
-    have hw' : List.ofFn a₀ ∈ allWords n := hw
-    simp only [hw', Function.Embedding.coeFn_mk, List.ofFn_inj, PMF.uniformOfFintype_apply,
-      Finset.sum_ite_eq, Finset.mem_univ, ite_true, card_allWords, Fintype.card_fun,
-      Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat]
-  · simp only [hw, ite_false]
-    refine Finset.sum_eq_zero fun a _ => ?_
-    have hne : w ≠ List.ofFn a := fun h => hw (h ▸ mem_allWords.2 List.length_ofFn)
-    simp [hne]
+  rw [BitString.uniformList, PMF.uniformOfFintype,
+    PMF.map_uniformOfFinset_of_injOn _ _ List.ofFn_injective.injOn]
+  simp only [allWords, Finset.map_eq_image, Function.Embedding.coeFn_mk]
 
 private theorem eval_S (x : ℕ × ℕ × Bool) (q : ℕ) :
     ProbComp.eval (S x q) = uniformWitness (W x) := by
