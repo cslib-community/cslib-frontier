@@ -121,6 +121,8 @@ within the step and aggregate query budgets rather than an expected-time bound.
   `oracleQueryLog` on all-`false` coins with `Turing.MultiTapePTM.oracleReplies` and
   `replayPrefix`.
 * `Cslib.Complexity.NondetDecidableInTimeO.mem_NTIME`,
+  `Cslib.Complexity.DecidableInTimeO.nondetDecidableInTimeO`,
+  `Cslib.Complexity.DecidableInExpTime.nondetDecidableInExpTime`,
   `Cslib.Complexity.DecidableInExpTime.coNondetDecidableInExpTime`,
   `Cslib.Complexity.SolvesWithErrorInTimeO.nondetDecidableInTimeO`,
   `Cslib.Complexity.SolvesWithErrorInTimeO.coNondetDecidableInTimeO`: parameterized class bridges.
@@ -437,6 +439,26 @@ private theorem oracleExecTrace_filterMap_eq_oracleQueryLogFrom {k : ℕ} {State
         congr 1
         exact ih (cfg.receive () next [g (cfg.channels ()).queryBuffer])
 
+private theorem oracleExecTrace_mem_props {k : ℕ} {State : Type} {input : List Bool}
+    (machine : MultiTapePTM k Bool State Unit) (g : List Bool → Bool)
+    (coins : List Bool) (cfg : Config k Bool State Unit input) {e}
+    (he : e ∈ (oracleExecTrace machine g coins cfg).1) :
+    Sum.elim id Prod.fst e ∈ coins ∧ ∀ c q ans, e = .inr (c, q, ans) → ans = g q := by
+  induction coins generalizing cfg with
+  | nil => exact nomatch he
+  | cons b cs ih =>
+    simp only [oracleExecTrace] at he
+    rcases hs : cfg.tapes.state with _ | st
+    · simp [hs] at he
+    · simp only [hs] at he
+      rcases ht : machine.tr st cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols
+          cfg.answerSymbols b with ⟨action, sym, move⟩ | ⟨⟨⟩, next⟩ <;>
+        simp only [ht, List.mem_cons] at he <;> rcases he with rfl | he'
+      · exact ⟨List.mem_cons_self .., fun _ _ _ h => nomatch h⟩
+      · exact ⟨List.mem_cons_of_mem _ (ih _ he').1, (ih _ he').2⟩
+      · exact ⟨List.mem_cons_self .., fun _ _ _ h => by cases h; rfl⟩
+      · exact ⟨List.mem_cons_of_mem _ (ih _ he').1, (ih _ he').2⟩
+
 /-- `oracleExecTrace` matches `MultiTapePTM.runConfigFromCoins` interpreted against `g`. -/
 private theorem oracleExecTrace_snd_eq_interpret_runConfigFromCoins {k : ℕ} {State : Type}
     {input : List Bool} (machine : MultiTapePTM k Bool State Unit) (g : List Bool → Bool)
@@ -520,16 +542,11 @@ private theorem answerStep_iterate_eq_oracleExecTrace_replicate_false
         have hpq : machine.pendingQuery finite = none := by
           simp [MultiTapePTM.pendingQuery, hfs, h.tapes.inputSymbol, h.tapes.workTapeSymbols,
             h.answerSymbols, ht]
-        have hstep_iter : (machine.answerStep (fun q => [g q.2]))^[fuel + 1] finite =
-            (machine.answerStep (fun q => [g q.2]))^[fuel] (finite.step action sym move) := by
-          rw [Function.iterate_succ_apply, hstep]
         obtain ⟨hst', hout', hlog'⟩ := ih _ _ (h.step action sym move)
-        simp only [ht]
-        refine ⟨hstep_iter.symm ▸ hst', hstep_iter.symm ▸ hout', ?_⟩
-        simp only [Function.iterate_zero_apply, hpq, Option.isSome_none, Bool.false_eq_true,
-          ↓reduceIte]
-        exact hlog'.trans (List.filterMap_congr rfl fun _ _ => by
-          simp only [Function.comp_apply, Function.iterate_succ_apply, hstep])
+        simp only [ht, Function.iterate_succ_apply, hstep, Function.iterate_zero_apply, hpq,
+          Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
+        exact ⟨hst', hout', hlog'.trans (List.filterMap_congr rfl fun _ _ => by
+          simp only [Function.comp_apply, Function.iterate_succ_apply, hstep])⟩
       | query op next =>
         cases op
         have hq : (finite.channels ()).1 = (cfg.channels ()).queryBuffer := h.queries ()
@@ -542,17 +559,11 @@ private theorem answerStep_iterate_eq_oracleExecTrace_replicate_false
             h.answerSymbols, ht]
         have hpr : machine.pendingRequest finite = (cfg.channels ()).queryBuffer := by
           simp [MultiTapePTM.pendingRequest, hpq, hq]
-        have hstep_iter : (machine.answerStep (fun q => [g q.2]))^[fuel + 1] finite =
-            (machine.answerStep (fun q => [g q.2]))^[fuel]
-              (finite.receive () next [g (cfg.channels ()).queryBuffer]) := by
-          rw [Function.iterate_succ_apply, hstep]
         obtain ⟨hst', hout', hlog'⟩ := ih _ _ (h.receive () next [g (cfg.channels ()).queryBuffer])
-        simp only [ht]
-        refine ⟨hstep_iter.symm ▸ hst', hstep_iter.symm ▸ hout', ?_⟩
-        simp only [Function.iterate_zero_apply, hpq, Option.isSome_some, ↓reduceIte, hpr]
-        congr 1
-        exact hlog'.trans (List.filterMap_congr rfl fun _ _ => by
-          simp only [Function.comp_apply, Function.iterate_succ_apply, hstep])
+        simp only [ht, Function.iterate_succ_apply, hstep, Function.iterate_zero_apply, hpq,
+          Option.isSome_some, ↓reduceIte, hpr]
+        exact ⟨hst', hout', congrArg _ (hlog'.trans (List.filterMap_congr rfl fun _ _ => by
+          simp only [Function.comp_apply, Function.iterate_succ_apply, hstep]))⟩
 
 private theorem replayConfig_oracleReplies_eq_oracleExecTrace_replicate_false
     {k : ℕ} {State : Type} (machine : MultiTapePTM k Bool State Unit) (g : List Bool → Bool)
@@ -681,9 +692,12 @@ private theorem encTraceToken_append_inj {t₁ t₂ : TraceToken} {r₁ r₂ : L
     obtain ⟨rfl, rfl⟩ := delimit_append_inj hrest3
     exact ⟨rfl, rfl⟩
 
-private def encTraceTokenEmb : TraceToken ↪ List Bool where
-  toFun := encTraceToken
-  inj' _ _ h := (encTraceToken_append_inj (r₁ := []) (r₂ := []) (by simpa using h)).1
+private def encTraceTokenEmb : TraceToken ↪ List Bool :=
+  ⟨encTraceToken, fun _ _ h =>
+    (encTraceToken_append_inj (r₁ := []) (r₂ := []) (by simpa using h)).1⟩
+
+private theorem encTraceTokenEmb_apply (t : TraceToken) : encTraceTokenEmb t = encTraceToken t :=
+  rfl
 
 private def encTraceList (ts : List TraceToken) : List Bool :=
   ts.flatMap encTraceToken
@@ -709,6 +723,8 @@ private theorem encTraceList_injective : Function.Injective encTraceList := by
 
 private def encTraceEmb : List TraceToken ↪ List Bool :=
   ⟨encTraceList, encTraceList_injective⟩
+
+private theorem encTraceEmb_apply (ts : List TraceToken) : encTraceEmb ts = encTraceList ts := rfl
 
 /-- Eight-state input reader parsing one `encTraceToken` verbatim from left to right. -/
 private def traceTokenReader : InputReader Bool (Fin 8) where
@@ -777,9 +793,9 @@ private theorem traceTokenReader_read_encTraceToken (t : TraceToken) (rest : Lis
     simp only [traceTokenReader]
     exact Prod.ext rfl (by omega)
 
-/-- Nine-state transducer deciding whether a raw bit string is a valid concatenation of
+/-- Eight-state transducer deciding whether a raw bit string is a valid concatenation of
 `encTraceToken` words (`state = 0` at end of input). -/
-private def validTraceTransducer : Transducer Bool (Fin 9) where
+private def validTraceTransducer : Transducer Bool (Fin 8) where
   q₀ := 0
   step q b :=
     match q.val with
@@ -790,16 +806,15 @@ private def validTraceTransducer : Transducer Bool (Fin 9) where
     | 4 => (3, [])
     | 5 => (6, [])
     | 6 => (if b then 7 else 0, [])
-    | 7 => (6, [])
-    | _ => (8, [])
+    | _ => (6, [])
   final q := [decide (q.val = 0)]
   length_step_le q b := by fin_cases q <;> cases b <;> decide
   length_final_le q := by fin_cases q <;> decide
 
-private def validTraceStep (q : Fin 9) (w : List Bool) : Fin 9 :=
+private def validTraceStep (q : Fin 8) (w : List Bool) : Fin 8 :=
   w.foldl (fun s b => (validTraceTransducer.step s b).1) q
 
-private theorem validTraceTransducer_run (q : Fin 9) (w : List Bool) :
+private theorem validTraceTransducer_run (q : Fin 8) (w : List Bool) :
     validTraceTransducer.run q w = [decide ((validTraceStep q w).val = 0)] := by
   induction w generalizing q with
   | nil => rfl
@@ -979,7 +994,7 @@ private theorem runClosedCoins_ofDeterministic_eq_unary_false_imp {k : ℕ} {Sta
 
 /-! #### Linear-time trace-certificate checker via `streamFold_sum` -/
 
-/-- Check one `TraceToken`: local steps check `requireFalse → coin = false`; query steps unpack
+/-- Check one `TraceToken`: local steps check `requireDet → coin = false`; query steps unpack
 `aux = frame cert ++ frame ticksL ++ ticksV`, check `cert.length = ℓ_{ans}(q)` via the terminated
 clocked unary machine `tmL_{ans}`, and check `V_{ans}(q, cert) = true` via clocked `tmV_{ans}`. -/
 private noncomputable def verifyOneToken {kLy kVy kLn kVn : ℕ} {SLy SVy SLn SVn : Type}
@@ -1117,11 +1132,8 @@ private theorem computableInO_verifyOneToken {kLy kVy kLn kVn : ℕ} {SLy SVy SL
   have hticksL := hund hr1
   have hticksV := hdrp hr1
   have hlenW := comp1 computableInDegree_unaryTerm hcert
-  have hpairQC : ComputableInDegree
-      (fun t => delimit (undelimit (encTraceToken t).tail.tail) ++
-        undelimit (undelimit (dropDelimited (encTraceToken t).tail.tail).tail))
-      encTraceTokenEmb encBits 1 1 :=
-    ((hq.prod hcert).of_enc_eq fun _ => rfl).mono (d' := 1) (e' := 1)
+  have hpairQC :=
+    ((hq.prod hcert).of_enc_eq (encOut := encBits) fun _ => rfl).mono (d' := 1) (e' := 1)
   have ofFin {γ₁ γ₂ : Type} {enc₁ : γ₁ ↪ List Bool} {enc₂ : γ₂ ↪ List Bool} [Finite γ₁]
       (f : γ₁ → γ₂) : ComputableInDegree f enc₁ enc₂ 1 1 :=
     (ComputableInDegree.of_finite f).mono (d' := 1) (e' := 1)
@@ -1158,9 +1170,8 @@ private theorem computableInO_verifyOneToken {kLy kVy kLn kVn : ℕ} {SLy SVy SL
           List.headD_cons, List.tail_cons, undelimit_delimit_append, dropDelimited_delimit_append,
           ↓reduceIte, verifyOneToken]
         cases ans <;> simp
-  exact hAll.inO_one.mono 1
-    (fun t => by change (encTraceToken t).length ≤ 1 * ((encTraceToken t).length + 1); omega)
-    (fun t => by change (encTraceToken t).length ≤ 1 * ((encTraceToken t).length + 1); omega)
+  exact hAll.inO_one.mono 1 (fun _ => by simp only [encTraceTokenEmb_apply]; omega)
+    (fun _ => by simp only [encTraceTokenEmb_apply]; omega)
 
 private theorem sum_length_encTraceToken (ts : List TraceToken) :
     (∑ j ∈ Finset.range ts.length, (encTraceToken (ts[j]?.getD (.inl false))).length) =
@@ -1243,9 +1254,7 @@ private theorem computableInO_verifyTokens {kLy kVy kLn kVn : ℕ} {SLy SVy SLn 
     (fun ts j hj => by
       dsimp only [id_eq] at hj ⊢
       rw [List.getElem?_eq_getElem hj, Option.getD_some, hlen_p]
-      simp only [encBool_apply, List.length_singleton]
-      have : (encTraceTokenEmb ts[j]).length = (encTraceToken ts[j]).length := rfl
-      rw [this]
+      simp only [encBool_apply, List.length_singleton, encTraceTokenEmb_apply]
       dsimp only [K, M]
       nlinarith)
     (fun ts j hj => by
@@ -1261,10 +1270,7 @@ private theorem computableInO_verifyTokens {kLy kVy kLn kVn : ℕ} {SLy SVy SLn 
   let B_m : ℕ := 16 * (cI0 + cF0 + K + 8 * M + 8)
   have hmul_bound (x L : ℕ) (hx : x ≤ B_m * (L + 1)) :
       cS * x ≤ (cS * B_m + 1) * (L + 1) := by
-    calc cS * x ≤ cS * (B_m * (L + 1)) := Nat.mul_le_mul_left cS hx
-      _ ≤ (cS * B_m + 1) * (L + 1) := by
-        rw [← Nat.mul_assoc]
-        exact Nat.mul_le_mul_right _ (Nat.le_succ _)
+    nlinarith [Nat.mul_le_mul_left cS hx]
   refine ComputableInO.of_bounds hS (cS * B_m + 1) (fun ts => hmul_bound _ _ ?_)
     (fun ts => hmul_bound _ _ ?_)
     (fun _ => by
@@ -1277,15 +1283,10 @@ private theorem computableInO_verifyTokens {kLy kVy kLn kVn : ℕ} {SLy SVy SLn 
         Finset.sum_const, Finset.card_range, smul_eq_mul, mul_one]
       have := length_le_encTraceList ts
       nlinarith
-    simp only [id_eq, encBool_apply, List.length_singleton]
-    change _ ≤ B_m * ((encTraceList ts).length + 1)
-    have : (encTraceEmb ts).length = (encTraceList ts).length := rfl
-    rw [this]
+    simp only [id_eq, encBool_apply, List.length_singleton, encTraceEmb_apply]
     dsimp only [B_m]
     nlinarith
-  · simp only [encBool_apply, List.length_singleton]
-    have : (encTraceEmb ts).length = (encTraceList ts).length := rfl
-    rw [this]
+  · simp only [encBool_apply, List.length_singleton, encTraceEmb_apply]
     dsimp only [B_m]
     nlinarith
 
@@ -1379,11 +1380,10 @@ private inductive SimState (State : Type) where
   | clearQueryLoop (next : State) (out : OutView)
   | skipCertTag (next : State) (out : OutView)
   | skipCertBit (next : State) (out : OutView)
-  | reject
 
 private instance instFiniteSimState {State : Type} [Finite State] : Finite (SimState State) := by
   let S := Unit ⊕ (Fin 3 × Option State × OutView × SignType) ⊕
-    (State × OutView × SignType) ⊕ (Fin 9 × State × OutView) ⊕ Unit
+    (State × OutView × SignType) ⊕ (Fin 9 × State × OutView)
   have : Finite S := inferInstance
   refine Finite.of_surjective (f := fun s : S =>
     match s with
@@ -1394,7 +1394,7 @@ private instance instFiniteSimState {State : Type} [Finite State] : Finite (SimS
       | 1 => .localCoin st o sg
       | _ => .queryCoin st o sg
     | .inr (.inr (.inl (nx, o, sg))) => .rewindAns nx o sg
-    | .inr (.inr (.inr (.inl (j, nx, o)))) =>
+    | .inr (.inr (.inr (j, nx, o))) =>
       match j.val with
       | 0 => .rewindQueryStep nx o
       | 1 => .rewindQueryLoop nx o
@@ -1404,24 +1404,22 @@ private instance instFiniteSimState {State : Type} [Finite State] : Finite (SimS
       | 5 => .clearQueryStep nx o
       | 6 => .clearQueryLoop nx o
       | 7 => .skipCertTag nx o
-      | _ => .skipCertBit nx o
-    | .inr (.inr (.inr (.inr ()))) => .reject) fun x => by
+      | _ => .skipCertBit nx o) fun x => by
     cases x with
     | init => exact ⟨.inl (), rfl⟩
     | dispatch st o sg => exact ⟨.inr (.inl (0, st, o, sg)), rfl⟩
     | localCoin st o sg => exact ⟨.inr (.inl (1, st, o, sg)), rfl⟩
     | queryCoin st o sg => exact ⟨.inr (.inl (2, st, o, sg)), rfl⟩
     | rewindAns nx o sg => exact ⟨.inr (.inr (.inl (nx, o, sg))), rfl⟩
-    | rewindQueryStep nx o => exact ⟨.inr (.inr (.inr (.inl (0, nx, o)))), rfl⟩
-    | rewindQueryLoop nx o => exact ⟨.inr (.inr (.inr (.inl (1, nx, o)))), rfl⟩
-    | matchTag nx o => exact ⟨.inr (.inr (.inr (.inl (2, nx, o)))), rfl⟩
-    | matchBit nx o => exact ⟨.inr (.inr (.inr (.inl (3, nx, o)))), rfl⟩
-    | readAns nx o => exact ⟨.inr (.inr (.inr (.inl (4, nx, o)))), rfl⟩
-    | clearQueryStep nx o => exact ⟨.inr (.inr (.inr (.inl (5, nx, o)))), rfl⟩
-    | clearQueryLoop nx o => exact ⟨.inr (.inr (.inr (.inl (6, nx, o)))), rfl⟩
-    | skipCertTag nx o => exact ⟨.inr (.inr (.inr (.inl (7, nx, o)))), rfl⟩
-    | skipCertBit nx o => exact ⟨.inr (.inr (.inr (.inl (8, nx, o)))), rfl⟩
-    | reject => exact ⟨.inr (.inr (.inr (.inr ()))), rfl⟩
+    | rewindQueryStep nx o => exact ⟨.inr (.inr (.inr (0, nx, o))), rfl⟩
+    | rewindQueryLoop nx o => exact ⟨.inr (.inr (.inr (1, nx, o))), rfl⟩
+    | matchTag nx o => exact ⟨.inr (.inr (.inr (2, nx, o))), rfl⟩
+    | matchBit nx o => exact ⟨.inr (.inr (.inr (3, nx, o))), rfl⟩
+    | readAns nx o => exact ⟨.inr (.inr (.inr (4, nx, o))), rfl⟩
+    | clearQueryStep nx o => exact ⟨.inr (.inr (.inr (5, nx, o))), rfl⟩
+    | clearQueryLoop nx o => exact ⟨.inr (.inr (.inr (6, nx, o))), rfl⟩
+    | skipCertTag nx o => exact ⟨.inr (.inr (.inr (7, nx, o))), rfl⟩
+    | skipCertBit nx o => exact ⟨.inr (.inr (.inr (8, nx, o))), rfl⟩
 
 /-- Construct an action on `k + 4` work tapes from the `k` source actions and 4 auxiliary actions
 `(queryTape, answerTape, anchorTape, traceTape)`. -/
@@ -1448,98 +1446,118 @@ private def idleAct {k : ℕ} {State : Type}
 
 private abbrev nop : Option (Option Bool) × SignType := (none, 0)
 
+private abbrev rejectAct {k : ℕ} {State : Type} :
+    Turing.Action (k + 4) Bool (SimState State) :=
+  idleAct nop nop nop nop (some false) none
+
+private theorem rejectAct_apply {k : ℕ} {State : Type} {input : List Bool}
+    (c : Cfg (k + 4) Bool (SimState State) input) (hc : c.output = []) :
+    (rejectAct.apply c).state = none ∧ (rejectAct.apply c).output = [false] := by
+  simp [rejectAct, Action.apply, idleAct, mkAct, hc]
+
+/-- Transition function of `simTM`. -/
+private def simTMTr {k : ℕ} {State : Type}
+    (machine : MultiTapePTM k Bool State Unit) (target : Bool)
+    (st : SimState State) (inpSym : Option Bool) (work : Fin (k + 4) → Option Bool) :
+    Turing.Action (k + 4) Bool (SimState State) :=
+  let qSym := work ⟨k, by omega⟩
+  let aSym := work ⟨k + 1, by omega⟩
+  let ancSym := work ⟨k + 2, by omega⟩
+  let trSym := work (Fin.last (k + 3))
+  let srcWork (i : Fin k) := work ⟨i.val, by omega⟩
+  match st with
+  | .init =>
+    idleAct nop nop (some (some true), 0) nop none
+      (some (.dispatch (some machine.initial) .empty 0))
+  | .dispatch ms out sg =>
+    match trSym with
+    | none =>
+      idleAct nop nop nop nop
+        (some (decide (ms = none ∧ out = .one target))) none
+    | some false =>
+      idleAct nop nop nop (none, 1) none (some (.localCoin ms out sg))
+    | some true =>
+      idleAct nop nop nop (none, 1) none (some (.queryCoin ms out sg))
+  | .localCoin ms out sg =>
+    match ms, trSym with
+    | some s, some bit =>
+      match machine.tr s inpSym srcWork (fun () => aSym) bit with
+      | .step action sym move =>
+        let d := move ()
+        let qAct := match sym () with | none => nop | some b => (some (some b), 1)
+        let sg' := if ancSym = some true then d else sg
+        mkAct action.inputTape action.workTapes qAct (none, d) (none, d) (none, 1) none
+          (some (.dispatch action.state (out.push action.output) sg'))
+      | .query _ _ => rejectAct
+    | _, _ => rejectAct
+  | .queryCoin ms out sg =>
+    match ms, trSym with
+    | some s, some bit =>
+      match machine.tr s inpSym srcWork (fun () => aSym) bit with
+      | .step _ _ _ => rejectAct
+      | .query () next =>
+        idleAct nop nop nop (none, 1) none (some (.rewindAns next out sg))
+    | _, _ => rejectAct
+  | .rewindAns next out sg =>
+    if ancSym = some true then
+      idleAct nop (some none, 0) nop nop none (some (.rewindQueryStep next out))
+    else
+      let d : SignType := -sg
+      idleAct nop (none, d) (none, d) nop none (some (.rewindAns next out sg))
+  | .rewindQueryStep next out =>
+    idleAct (none, -1) nop nop nop none (some (.rewindQueryLoop next out))
+  | .rewindQueryLoop next out =>
+    match qSym with
+    | some _ => idleAct (none, -1) nop nop nop none (some (.rewindQueryLoop next out))
+    | none => idleAct (none, 1) nop nop nop none (some (.matchTag next out))
+  | .matchTag next out =>
+    match trSym with
+    | some true => idleAct nop nop nop (none, 1) none (some (.matchBit next out))
+    | some false =>
+      match qSym with
+      | none => idleAct nop nop nop (none, 1) none (some (.readAns next out))
+      | some _ => rejectAct
+    | none => rejectAct
+  | .matchBit next out =>
+    match trSym, qSym with
+    | some b, some qb =>
+      if b = qb then idleAct (none, 1) nop nop (none, 1) none (some (.matchTag next out))
+      else rejectAct
+    | _, _ => rejectAct
+  | .readAns next out =>
+    match trSym with
+    | some ans =>
+      idleAct nop (some (some ans), 0) nop (none, 1) none (some (.clearQueryStep next out))
+    | none => rejectAct
+  | .clearQueryStep next out =>
+    idleAct (none, -1) nop nop nop none (some (.clearQueryLoop next out))
+  | .clearQueryLoop next out =>
+    match qSym with
+    | some _ => idleAct (some none, -1) nop nop nop none (some (.clearQueryLoop next out))
+    | none => idleAct (none, 1) nop nop nop none (some (.skipCertTag next out))
+  | .skipCertTag next out =>
+    match trSym with
+    | some true => idleAct nop nop nop (none, 1) none (some (.skipCertBit next out))
+    | some false =>
+      idleAct nop nop nop (none, 1) none (some (.dispatch (some next) out 0))
+    | none => rejectAct
+  | .skipCertBit next out =>
+    match trSym with
+    | some _ => idleAct nop nop nop (none, 1) none (some (.skipCertTag next out))
+    | none => rejectAct
+
 /-- Direct linear-time `MultiTapeTM` controller simulating `machine` along a preloaded `traceTape`
 (`Fin.last (k + 3)`) and deciding `traceMatchesMachine machine target input`. -/
 private def simTM {k : ℕ} {State : Type}
     (machine : MultiTapePTM k Bool State Unit) (target : Bool) :
     MultiTapeTM (k + 4) Bool (SimState State) :=
-  MultiTapeTM.ofTr SimState.init fun st inpSym work =>
-    let qSym := work ⟨k, by omega⟩
-    let aSym := work ⟨k + 1, by omega⟩
-    let ancSym := work ⟨k + 2, by omega⟩
-    let trSym := work (Fin.last (k + 3))
-    let srcWork (i : Fin k) := work ⟨i.val, by omega⟩
-    match st with
-    | .init =>
-      idleAct nop nop (some (some true), 0) nop none
-        (some (.dispatch (some machine.initial) .empty 0))
-    | .dispatch ms out sg =>
-      match trSym with
-      | none =>
-        idleAct nop nop nop nop
-          (some (decide (ms = none ∧ out = .one target))) none
-      | some false =>
-        idleAct nop nop nop (none, 1) none (some (.localCoin ms out sg))
-      | some true =>
-        idleAct nop nop nop (none, 1) none (some (.queryCoin ms out sg))
-    | .localCoin ms out sg =>
-      match ms, trSym with
-      | some s, some bit =>
-        match machine.tr s inpSym srcWork (fun () => aSym) bit with
-        | .step action sym move =>
-          let d := move ()
-          let qAct := match sym () with | none => nop | some b => (some (some b), 1)
-          let sg' := if ancSym = some true then d else sg
-          mkAct action.inputTape action.workTapes qAct (none, d) (none, d) (none, 1) none
-            (some (.dispatch action.state (out.push action.output) sg'))
-        | .query _ _ => idleAct nop nop nop nop none (some .reject)
-      | _, _ => idleAct nop nop nop nop none (some .reject)
-    | .queryCoin ms out sg =>
-      match ms, trSym with
-      | some s, some bit =>
-        match machine.tr s inpSym srcWork (fun () => aSym) bit with
-        | .step _ _ _ => idleAct nop nop nop nop none (some .reject)
-        | .query () next =>
-          idleAct nop nop nop (none, 1) none (some (.rewindAns next out sg))
-      | _, _ => idleAct nop nop nop nop none (some .reject)
-    | .rewindAns next out sg =>
-      if ancSym = some true then
-        idleAct nop (some none, 0) nop nop none (some (.rewindQueryStep next out))
-      else
-        let d : SignType := -sg
-        idleAct nop (none, d) (none, d) nop none (some (.rewindAns next out sg))
-    | .rewindQueryStep next out =>
-      idleAct (none, -1) nop nop nop none (some (.rewindQueryLoop next out))
-    | .rewindQueryLoop next out =>
-      match qSym with
-      | some _ => idleAct (none, -1) nop nop nop none (some (.rewindQueryLoop next out))
-      | none => idleAct (none, 1) nop nop nop none (some (.matchTag next out))
-    | .matchTag next out =>
-      match trSym with
-      | some true => idleAct nop nop nop (none, 1) none (some (.matchBit next out))
-      | some false =>
-        match qSym with
-        | none => idleAct nop nop nop (none, 1) none (some (.readAns next out))
-        | some _ => idleAct nop nop nop nop none (some .reject)
-      | none => idleAct nop nop nop nop none (some .reject)
-    | .matchBit next out =>
-      match trSym, qSym with
-      | some b, some qb =>
-        if b = qb then idleAct (none, 1) nop nop (none, 1) none (some (.matchTag next out))
-        else idleAct nop nop nop nop none (some .reject)
-      | _, _ => idleAct nop nop nop nop none (some .reject)
-    | .readAns next out =>
-      match trSym with
-      | some ans =>
-        idleAct nop (some (some ans), 0) nop (none, 1) none (some (.clearQueryStep next out))
-      | none => idleAct nop nop nop nop none (some .reject)
-    | .clearQueryStep next out =>
-      idleAct (none, -1) nop nop nop none (some (.clearQueryLoop next out))
-    | .clearQueryLoop next out =>
-      match qSym with
-      | some _ => idleAct (some none, -1) nop nop nop none (some (.clearQueryLoop next out))
-      | none => idleAct (none, 1) nop nop nop none (some (.skipCertTag next out))
-    | .skipCertTag next out =>
-      match trSym with
-      | some true => idleAct nop nop nop (none, 1) none (some (.skipCertBit next out))
-      | some false =>
-        idleAct nop nop nop (none, 1) none (some (.dispatch (some next) out 0))
-      | none => idleAct nop nop nop nop none (some .reject)
-    | .skipCertBit next out =>
-      match trSym with
-      | some _ => idleAct nop nop nop (none, 1) none (some (.skipCertTag next out))
-      | none => idleAct nop nop nop nop none (some .reject)
-    | .reject => idleAct nop nop nop nop (some false) none
+  MultiTapeTM.ofTr SimState.init (simTMTr machine target)
+
+private theorem simTM_tr {k : ℕ} {State : Type}
+    (machine : MultiTapePTM k Bool State Unit) (target : Bool)
+    (q : SimState State) (inp : Option Bool) (work : Fin (k + 4) → Option Bool) :
+    (simTM machine target).tr q inp work = simTMTr machine target q inp work :=
+  MultiTapeTM.tr_ofTr _ _ q inp work
 
 /-- Configuration builder relating a native oracle configuration `cfg` to `simTM`. -/
 private def simCfg {k : ℕ} {State : Type} {input : List Bool}
@@ -1578,6 +1596,9 @@ private abbrev simStateCfg {k : ℕ} {State : Type} {input : List Bool}
 
 private def SignOK (pos : ℤ) (sg : SignType) : Prop :=
   (0 < pos → sg = 1) ∧ (pos < 0 → sg = -1)
+
+private theorem signOK_zero : SignOK 0 0 := by
+  simp [SignOK]
 
 private theorem signOK_update (pos : ℤ) (sg d : SignType) (h : SignOK pos sg) :
     SignOK (pos + d) (if pos = 0 then d else sg) := by
@@ -1664,35 +1685,30 @@ private theorem simCfg_step_idle {k : ℕ} {State : Type} {input : List Bool}
           · simp [h3]
           · simp [h0, h1, h2, h3]
 
-private theorem simCfg_step_local {k : ℕ} {State : Type} {input : List Bool}
-    (cfg : Config k Bool State Unit input) (st : Option (SimState State))
-    (qTape : ℤ → Option Bool) (qPos : ℤ)
-    (aTape ancTape : ℤ → Option Bool) (aPos : ℤ)
-    (trTape : ℤ → Option Bool) (trPos : ℤ) (out : List Bool)
+private theorem simStateCfg_step_local {k : ℕ} {State : Type} {input : List Bool}
+    {cfg : Config k Bool State Unit input} {st : SimState State}
+    {trTape : ℤ → Option Bool} {trPos : ℤ}
     (action : Turing.Action k Bool State) (sym : Unit → Option Bool) (move : Unit → SignType)
-    (st' : Option (SimState State)) :
+    (st' : SimState State) :
     let qAct := match sym () with | none => nop | some b => (some (some b), 1)
     (mkAct action.inputTape action.workTapes qAct (none, move ()) (none, move ()) (none, 1)
-      none st').apply (simCfg cfg st qTape qPos aTape ancTape aPos trTape trPos out) =
-    simCfg (cfg.step action sym move) st'
-      (match sym () with | none => qTape | some b => Function.update qTape qPos (some b))
-      (qPos + match sym () with | none => 0 | some _ => 1)
-      aTape ancTape (aPos + move ()) trTape (trPos + 1) out := by
+      none (some st')).apply (simStateCfg cfg st trTape trPos) =
+    simStateCfg (cfg.step action sym move) st' trTape (trPos + 1) := by
   refine Cfg.ext rfl (by simp [Action.apply, mkAct, simCfg, Config.step]) ?_ ?_
     (by simp [Action.apply, mkAct, simCfg])
   · funext i
-    simp only [Action.apply, mkAct, simCfg, Config.step, nop]
+    simp only [Action.apply, mkAct, simStateCfg, simCfg, Config.step, nop]
     by_cases h0 : i.val < k
     · simp [h0]
     · by_cases h1 : i.val = k
-      · cases sym () <;> simp [h1]
+      · cases sym () <;> simp [h1, tapeOfList_append_singleton]
       · by_cases h2 : i.val = k + 1
         · simp [h2]
         · by_cases h3 : i.val = k + 2
           · simp [h3]
           · simp [h0, h1, h2, h3]
   · funext i
-    simp only [Action.apply, mkAct, simCfg, Config.step, nop]
+    simp only [Action.apply, mkAct, simStateCfg, simCfg, Config.step, nop]
     by_cases h0 : i.val < k
     · simp [h0]
     · by_cases h1 : i.val = k
@@ -1703,79 +1719,84 @@ private theorem simCfg_step_local {k : ℕ} {State : Type} {input : List Bool}
           · simp [h3]
           · simp [h0, h1, h2, h3]
 
-private theorem simCfg_workTapeSymbols {k : ℕ} {State : Type} {input : List Bool}
-    (cfg : Config k Bool State Unit input) (st : Option (SimState State))
-    (qTape : ℤ → Option Bool) (qPos : ℤ)
-    (aTape ancTape : ℤ → Option Bool) (aPos : ℤ)
-    (trTape : ℤ → Option Bool) (trPos : ℤ) (out : List Bool) :
-    let c := simCfg cfg st qTape qPos aTape ancTape aPos trTape trPos out
-    c.workTapeSymbols ⟨k, by omega⟩ = qTape qPos ∧
-    c.workTapeSymbols ⟨k + 1, by omega⟩ = aTape aPos ∧
-    c.workTapeSymbols ⟨k + 2, by omega⟩ = ancTape aPos ∧
-    c.workTapeSymbols (Fin.last (k + 3)) = trTape trPos ∧
-    (fun i : Fin k => c.workTapeSymbols ⟨i.val, by omega⟩) = cfg.tapes.workTapeSymbols := by
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · simp [Cfg.workTapeSymbols, simCfg]
-  · simp [Cfg.workTapeSymbols, simCfg]
-  · simp [Cfg.workTapeSymbols, simCfg]
-  · simp [Cfg.workTapeSymbols, simCfg, Fin.last]
-  · funext i
-    simp [Cfg.workTapeSymbols, simCfg, i.isLt]
+private theorem simCfg_qSym {k : ℕ} {State : Type} {input : List Bool}
+    {cfg : Config k Bool State Unit input} {st : Option (SimState State)}
+    {qTape : ℤ → Option Bool} {qPos : ℤ} {aTape ancTape : ℤ → Option Bool} {aPos : ℤ}
+    {trTape : ℤ → Option Bool} {trPos : ℤ} {out : List Bool} :
+    (simCfg cfg st qTape qPos aTape ancTape aPos trTape trPos out).workTapeSymbols ⟨k, by omega⟩ =
+      qTape qPos := by
+  simp [Cfg.workTapeSymbols, simCfg]
+
+private theorem simCfg_aSym {k : ℕ} {State : Type} {input : List Bool}
+    {cfg : Config k Bool State Unit input} {st : Option (SimState State)}
+    {qTape : ℤ → Option Bool} {qPos : ℤ} {aTape ancTape : ℤ → Option Bool} {aPos : ℤ}
+    {trTape : ℤ → Option Bool} {trPos : ℤ} {out : List Bool} :
+    (simCfg cfg st qTape qPos aTape ancTape aPos trTape trPos out).workTapeSymbols
+      ⟨k + 1, by omega⟩ = aTape aPos := by
+  simp [Cfg.workTapeSymbols, simCfg]
+
+private theorem simCfg_ancSym {k : ℕ} {State : Type} {input : List Bool}
+    {cfg : Config k Bool State Unit input} {st : Option (SimState State)}
+    {qTape : ℤ → Option Bool} {qPos : ℤ} {aTape ancTape : ℤ → Option Bool} {aPos : ℤ}
+    {trTape : ℤ → Option Bool} {trPos : ℤ} {out : List Bool} :
+    (simCfg cfg st qTape qPos aTape ancTape aPos trTape trPos out).workTapeSymbols
+      ⟨k + 2, by omega⟩ = ancTape aPos := by
+  simp [Cfg.workTapeSymbols, simCfg]
+
+private theorem simCfg_trSym {k : ℕ} {State : Type} {input : List Bool}
+    {cfg : Config k Bool State Unit input} {st : Option (SimState State)}
+    {qTape : ℤ → Option Bool} {qPos : ℤ} {aTape ancTape : ℤ → Option Bool} {aPos : ℤ}
+    {trTape : ℤ → Option Bool} {trPos : ℤ} {out : List Bool} :
+    (simCfg cfg st qTape qPos aTape ancTape aPos trTape trPos out).workTapeSymbols
+      (Fin.last (k + 3)) = trTape trPos := by
+  simp [Cfg.workTapeSymbols, simCfg, Fin.last]
+
+private theorem simCfg_srcWork {k : ℕ} {State : Type} {input : List Bool}
+    {cfg : Config k Bool State Unit input} {st : Option (SimState State)}
+    {qTape : ℤ → Option Bool} {qPos : ℤ} {aTape ancTape : ℤ → Option Bool} {aPos : ℤ}
+    {trTape : ℤ → Option Bool} {trPos : ℤ} {out : List Bool} :
+    (fun i : Fin k =>
+      (simCfg cfg st qTape qPos aTape ancTape aPos trTape trPos out).workTapeSymbols
+        ⟨i.val, by omega⟩) = cfg.tapes.workTapeSymbols := by
+  funext i
+  simp [Cfg.workTapeSymbols, simCfg, i.isLt]
 
 private theorem simCfg_inputSymbol {k : ℕ} {State : Type} {input : List Bool}
-    (cfg : Config k Bool State Unit input) (st : Option (SimState State))
-    (qTape : ℤ → Option Bool) (qPos : ℤ)
-    (aTape ancTape : ℤ → Option Bool) (aPos : ℤ)
-    (trTape : ℤ → Option Bool) (trPos : ℤ) (out : List Bool) :
+    {cfg : Config k Bool State Unit input} {st : Option (SimState State)}
+    {qTape : ℤ → Option Bool} {qPos : ℤ} {aTape ancTape : ℤ → Option Bool} {aPos : ℤ}
+    {trTape : ℤ → Option Bool} {trPos : ℤ} {out : List Bool} :
     (simCfg cfg st qTape qPos aTape ancTape aPos trTape trPos out).inputSymbol =
       cfg.tapes.inputSymbol := rfl
 
 private theorem simStateCfg_answerSymbols {k : ℕ} {State : Type} {input : List Bool}
-    (cfg : Config k Bool State Unit input) (st : SimState State)
-    (trTape : ℤ → Option Bool) (trPos : ℤ) :
+    {cfg : Config k Bool State Unit input} {st : SimState State}
+    {trTape : ℤ → Option Bool} {trPos : ℤ} :
     (fun () => (simStateCfg cfg st trTape trPos).workTapeSymbols ⟨k + 1, by omega⟩) =
       cfg.answerSymbols := by
-  funext u
-  cases u
-  have hws := simCfg_workTapeSymbols cfg (some st)
-    (tapeOfList (cfg.channels ()).queryBuffer) (cfg.channels ()).queryBuffer.length
-    (tapeOfList (cfg.channels ()).answer) anchorTapeFn (cfg.channels ()).answerPos
-    trTape trPos []
-  rw [hws.2.1]
-  exact tapeOfList_answerSymbol (cfg.channels ())
+  funext ⟨⟩
+  exact simCfg_aSym.trans (tapeOfList_answerSymbol (cfg.channels ()))
 
 private theorem runFrom_succ_step {k : ℕ} {State : Type} {input : List Bool}
     (tm : MultiTapeTM k Bool State) (c : Cfg k Bool State input) (n : ℕ) :
     tm.runFrom c (n + 1) = tm.runFrom (tm.step c) n := by
   rw [Nat.add_comm, MultiTapeTM.runFrom_add _ 1 n, MultiTapeTM.runFrom_one]
 
-/-- Entering `.reject` in one step with empty output halts with `[false]` after two steps total. -/
-private theorem runFrom_to_reject {k : ℕ} {State : Type} {input : List Bool}
-    (machine : MultiTapePTM k Bool State Unit) (target : Bool)
-    (c : Cfg (k + 4) Bool (SimState State) input)
-    (hstep : ((simTM machine target).step c).state = some .reject ∧
-      ((simTM machine target).step c).output = []) :
-    let f := (simTM machine target).runFrom c 2
-    f.state = none ∧ f.output = [false] := by
-  dsimp only
-  rw [runFrom_succ_step, MultiTapeTM.runFrom_one, MultiTapeTM.step_of_state hstep.1]
-  simpa [simTM, MultiTapeTM.tr_ofTr, Action.apply, idleAct, mkAct] using hstep.2
-
-/-- Shifting a tape-slice invariant to a contiguous subslice at offset `off`. -/
-private theorem tape_slice_shift {trTape : ℤ → Option Bool} {p : ℤ} {l sub : List Bool}
-    {off : ℕ} (htr : ∀ i < l.length, trTape (p + i) = l[i]?)
-    (hsub : ∀ i < sub.length, l[off + i]? = sub[i]?)
-    (hle : off + sub.length ≤ l.length) :
-    ∀ i < sub.length, trTape ((p + off) + i) = sub[i]? := by
+/-- Extracting a contiguous subslice `mid` of a tape-slice invariant for `pre ++ mid ++ suf`. -/
+private theorem tape_slice_mid {trTape : ℤ → Option Bool} {p p' : ℤ} {l pre mid suf : List Bool}
+    (htr : ∀ i < l.length, trTape (p + i) = l[i]?) (hl : l = pre ++ mid ++ suf)
+    (hp : p' = p + pre.length) :
+    ∀ i < mid.length, trTape (p' + i) = mid[i]? := by
+  subst hl hp
   intro i hi
-  have heq : p + ((off + i : ℕ) : ℤ) = (p + off) + (i : ℤ) := by omega
-  rw [← heq, htr (off + i) (by omega), hsub i hi]
+  have heq : p + ((pre.length + i : ℕ) : ℤ) = (p + pre.length) + (i : ℤ) := by omega
+  rw [← heq, htr (pre.length + i) (by simp; omega), List.getElem?_append_left (by simp; omega),
+    List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left]
 
 private theorem runFrom_rewindAns {k : ℕ} {State : Type} {input : List Bool}
-    (machine : MultiTapePTM k Bool State Unit) (target : Bool)
-    (cfg : Config k Bool State Unit input) (next : State) (outV : OutView)
-    (qTape : ℤ → Option Bool) (qPos : ℤ) (aTape : ℤ → Option Bool) (aPos : ℤ)
-    (sg : SignType) (hsg : SignOK aPos sg) (trTape : ℤ → Option Bool) (trPos : ℤ)
+    {machine : MultiTapePTM k Bool State Unit} {target : Bool}
+    {cfg : Config k Bool State Unit input} {next : State} {outV : OutView}
+    {qTape : ℤ → Option Bool} {qPos : ℤ} {aTape : ℤ → Option Bool} {aPos : ℤ}
+    {sg : SignType} (hsg : SignOK aPos sg) {trTape : ℤ → Option Bool} {trPos : ℤ}
     (haTape : ∀ z, z ≠ 0 → aTape z = none) :
     (simTM machine target).runFrom
       (simCfg cfg (some (.rewindAns next outV sg)) qTape qPos aTape anchorTapeFn aPos
@@ -1787,44 +1808,36 @@ private theorem runFrom_rewindAns {k : ℕ} {State : Type} {input : List Bool}
     have ha0 : aPos = 0 := Int.natAbs_eq_zero.mp hn
     subst ha0
     rw [zero_add, MultiTapeTM.runFrom_one, MultiTapeTM.step_of_state rfl]
-    have hws := simCfg_workTapeSymbols cfg (some (.rewindAns next outV sg)) qTape qPos aTape
-      anchorTapeFn 0 trTape trPos []
-    simp only [simTM, MultiTapeTM.tr_ofTr, hws.2.2.1, anchorTapeFn, ↓reduceIte]
+    simp only [simTM_tr, simTMTr, simCfg_ancSym, anchorTapeFn, ↓reduceIte]
     rw [simCfg_step_idle]
     simp only [SignType.coe_zero, add_zero]
     congr 1
     funext z
-    by_cases hz : z = 0
-    · subst hz
-      simp
-    · simp [hz, haTape z hz]
+    by_cases hz : z = 0 <;> simp [hz, haTape]
   | succ m ih =>
     have hne : aPos ≠ 0 := fun h0 => by simp [h0] at hn
-    rw [show m + 1 + 1 = 1 + (m + 1) by omega, MultiTapeTM.runFrom_add, MultiTapeTM.runFrom_one,
-      MultiTapeTM.step_of_state rfl]
-    have hws := simCfg_workTapeSymbols cfg (some (.rewindAns next outV sg)) qTape qPos aTape
-      anchorTapeFn aPos trTape trPos []
-    simp only [simTM, MultiTapeTM.tr_ofTr, hws.2.2.1, anchorTapeFn, hne, ↓reduceIte,
+    rw [runFrom_succ_step, MultiTapeTM.step_of_state rfl]
+    simp only [simTM_tr, simTMTr, simCfg_ancSym, anchorTapeFn, hne, ↓reduceIte,
       reduceCtorEq]
     rw [simCfg_step_idle]
     simp only [SignType.coe_zero, add_zero]
     rcases lt_or_gt_of_ne hne with hlt | hgt
     · have hsg' : sg = -1 := hsg.2 hlt
       subst hsg'
-      exact ih (aPos + ((-(-1 : SignType) : SignType) : ℤ))
+      exact ih (aPos := aPos + ((-(-1 : SignType) : SignType) : ℤ))
         ⟨fun hp => by change 0 < aPos + 1 at hp; omega, fun _ => rfl⟩
         (by change (aPos + 1).natAbs = m; omega)
     · have hsg' : sg = 1 := hsg.1 hgt
       subst hsg'
-      exact ih (aPos + ((-(1 : SignType) : SignType) : ℤ))
+      exact ih (aPos := aPos + ((-(1 : SignType) : SignType) : ℤ))
         ⟨fun _ => rfl, fun hp => by change aPos + -1 < 0 at hp; omega⟩
         (by change (aPos + -1).natAbs = m; omega)
 
 private theorem runFrom_rewindQueryLoop {k : ℕ} {State : Type} {input : List Bool}
-    (machine : MultiTapePTM k Bool State Unit) (target : Bool)
-    (cfg : Config k Bool State Unit input) (next : State) (outV : OutView)
-    (q : List Bool) (aTape ancTape : ℤ → Option Bool) (aPos : ℤ)
-    (trTape : ℤ → Option Bool) (trPos : ℤ) (idx : ℕ) (hidx : idx ≤ q.length) :
+    {machine : MultiTapePTM k Bool State Unit} {target : Bool}
+    {cfg : Config k Bool State Unit input} {next : State} {outV : OutView}
+    {q : List Bool} {aTape ancTape : ℤ → Option Bool} {aPos : ℤ}
+    {trTape : ℤ → Option Bool} {trPos : ℤ} {idx : ℕ} (hidx : idx ≤ q.length) :
     (simTM machine target).runFrom
       (simCfg cfg (some (.rewindQueryLoop next outV)) (tapeOfList q) ((idx : ℤ) - 1)
         aTape ancTape aPos trTape trPos []) (idx + 1) =
@@ -1833,35 +1846,28 @@ private theorem runFrom_rewindQueryLoop {k : ℕ} {State : Type} {input : List B
   induction idx with
   | zero =>
     rw [zero_add, MultiTapeTM.runFrom_one, MultiTapeTM.step_of_state rfl]
-    have hws := simCfg_workTapeSymbols cfg (some (.rewindQueryLoop next outV)) (tapeOfList q)
-      ((0 : ℕ) - 1 : ℤ) aTape ancTape aPos trTape trPos []
     have hqnone : tapeOfList q ((0 : ℕ) - 1 : ℤ) = none := rfl
-    simp only [simTM, MultiTapeTM.tr_ofTr, hws.1, hqnone]
+    simp only [simTM_tr, simTMTr, simCfg_qSym, hqnone]
     rw [simCfg_step_idle]
     simp
   | succ j ih =>
-    rw [show j + 1 + 1 = 1 + (j + 1) by omega, MultiTapeTM.runFrom_add, MultiTapeTM.runFrom_one,
-      MultiTapeTM.step_of_state rfl]
-    have hws := simCfg_workTapeSymbols cfg (some (.rewindQueryLoop next outV)) (tapeOfList q)
-      (((j + 1 : ℕ) : ℤ) - 1) aTape ancTape aPos trTape trPos []
+    rw [runFrom_succ_step, MultiTapeTM.step_of_state rfl]
     have hqsome : tapeOfList q (((j + 1 : ℕ) : ℤ) - 1) = some q[j] := by
       have hj : j < q.length := by omega
       have heq : (((j + 1 : ℕ) : ℤ) - 1) = (j : ℤ) := by omega
       rw [heq, tapeOfList_ofNat, List.getElem?_eq_getElem hj]
-    simp only [simTM, MultiTapeTM.tr_ofTr, hws.1, hqsome]
+    simp only [simTM_tr, simTMTr, simCfg_qSym, hqsome]
     rw [simCfg_step_idle]
     simp only [SignType.coe_zero, add_zero]
-    have hpos : (((j + 1 : ℕ) : ℤ) - 1) + ((-1 : SignType) : ℤ) = (j : ℤ) - 1 := by
-      change (((j + 1 : ℕ) : ℤ) - 1) + (-1) = (j : ℤ) - 1
-      omega
-    rw [hpos]
+    rw [show (((j + 1 : ℕ) : ℤ) - 1) + ((-1 : SignType) : ℤ) = (j : ℤ) - 1 by
+      change (((j + 1 : ℕ) : ℤ) - 1) + (-1) = (j : ℤ) - 1; omega]
     exact ih (by omega)
 
 private theorem runFrom_clearQueryLoop {k : ℕ} {State : Type} {input : List Bool}
-    (machine : MultiTapePTM k Bool State Unit) (target : Bool)
-    (cfg : Config k Bool State Unit input) (next : State) (outV : OutView)
-    (q : List Bool) (aTape ancTape : ℤ → Option Bool) (aPos : ℤ)
-    (trTape : ℤ → Option Bool) (trPos : ℤ) :
+    {machine : MultiTapePTM k Bool State Unit} {target : Bool}
+    {cfg : Config k Bool State Unit input} {next : State} {outV : OutView}
+    {q : List Bool} {aTape ancTape : ℤ → Option Bool} {aPos : ℤ}
+    {trTape : ℤ → Option Bool} {trPos : ℤ} :
     (simTM machine target).runFrom
       (simCfg cfg (some (.clearQueryLoop next outV)) (tapeOfList q) ((q.length : ℤ) - 1)
         aTape ancTape aPos trTape trPos []) (q.length + 1) =
@@ -1871,33 +1877,27 @@ private theorem runFrom_clearQueryLoop {k : ℕ} {State : Type} {input : List Bo
   | nil =>
     simp only [List.length_nil, zero_add]
     rw [MultiTapeTM.runFrom_one, MultiTapeTM.step_of_state rfl]
-    have hws := simCfg_workTapeSymbols cfg (some (.clearQueryLoop next outV)) (tapeOfList [])
-      ((0 : ℕ) - 1 : ℤ) aTape ancTape aPos trTape trPos []
     have hqnone : tapeOfList ([] : List Bool) ((0 : ℕ) - 1 : ℤ) = none := rfl
-    simp only [simTM, MultiTapeTM.tr_ofTr, hws.1, hqnone]
+    simp only [simTM_tr, simTMTr, simCfg_qSym, hqnone]
     rw [simCfg_step_idle]
     simp [tapeOfList_nil]
   | append_singleton q b ih =>
     simp only [List.length_append, List.length_singleton]
-    rw [show q.length + 1 + 1 = 1 + (q.length + 1) by omega, MultiTapeTM.runFrom_add,
-      MultiTapeTM.runFrom_one, MultiTapeTM.step_of_state rfl]
-    have hws := simCfg_workTapeSymbols cfg (some (.clearQueryLoop next outV))
-      (tapeOfList (q ++ [b])) (((q.length + 1 : ℕ) : ℤ) - 1) aTape ancTape aPos trTape trPos []
+    rw [runFrom_succ_step, MultiTapeTM.step_of_state rfl]
     have heq : (((q.length + 1 : ℕ) : ℤ) - 1) = (q.length : ℤ) := by omega
     have hqsome : tapeOfList (q ++ [b]) (((q.length + 1 : ℕ) : ℤ) - 1) = some b := by
-      rw [heq, tapeOfList_ofNat]
-      simp
-    simp only [simTM, MultiTapeTM.tr_ofTr, hws.1, hqsome]
+      rw [heq, tapeOfList_ofNat]; simp
+    simp only [simTM_tr, simTMTr, simCfg_qSym, hqsome]
     rw [simCfg_step_idle]
     simp only [SignType.coe_zero, add_zero]
     rw [heq, tapeOfList_erase_last]
     exact ih
 
 private theorem runFrom_skipCert {k : ℕ} {State : Type} {input : List Bool}
-    (machine : MultiTapePTM k Bool State Unit) (target : Bool)
-    (cfg : Config k Bool State Unit input) (next : State) (outV : OutView)
-    (qTape aTape ancTape : ℤ → Option Bool) (qPos aPos : ℤ)
-    (trTape : ℤ → Option Bool) (trPos : ℤ) (aux : List Bool)
+    {machine : MultiTapePTM k Bool State Unit} {target : Bool}
+    {cfg : Config k Bool State Unit input} {next : State} {outV : OutView}
+    {qTape aTape ancTape : ℤ → Option Bool} {qPos aPos : ℤ}
+    {trTape : ℤ → Option Bool} {trPos : ℤ} {aux : List Bool}
     (haux : ∀ i < (delimit aux).length, trTape (trPos + i) = (delimit aux)[i]?) :
     (simTM machine target).runFrom
       (simCfg cfg (some (.skipCertTag next outV)) qTape qPos aTape ancTape aPos trTape trPos [])
@@ -1909,41 +1909,32 @@ private theorem runFrom_skipCert {k : ℕ} {State : Type} {input : List Bool}
     rw [delimit_nil] at haux ⊢
     simp only [List.length_singleton]
     rw [MultiTapeTM.runFrom_one, MultiTapeTM.step_of_state rfl]
-    have hws := simCfg_workTapeSymbols cfg (some (.skipCertTag next outV)) qTape qPos aTape
-      ancTape aPos trTape trPos []
     have htr : trTape trPos = some false := by simpa using haux 0 (by simp)
-    simp only [simTM, MultiTapeTM.tr_ofTr, hws.2.2.2.1, htr]
+    simp only [simTM_tr, simTMTr, simCfg_trSym, htr]
     rw [simCfg_step_idle]
     simp
   | cons b aux ih =>
     rw [delimit_cons] at haux ⊢
-    simp only [List.length_cons] at haux ⊢
+    have htr0 : trTape trPos = some true := by simpa using haux 0 (by simp)
+    have htr1 : trTape (trPos + 1) = some b := by simpa using haux 1 (by simp)
+    simp only [List.length_cons]
     rw [runFrom_succ_step, MultiTapeTM.step_of_state rfl]
-    have hws1 := simCfg_workTapeSymbols cfg (some (.skipCertTag next outV)) qTape qPos aTape
-      ancTape aPos trTape trPos []
-    have htr0 : trTape trPos = some true := by simpa using haux 0 (by omega)
-    have htr1 : trTape (trPos + 1) = some b := by simpa using haux 1 (by omega)
-    simp only [simTM, MultiTapeTM.tr_ofTr, hws1.2.2.2.1, htr0]
+    simp only [simTM_tr, simTMTr, simCfg_trSym, htr0]
     rw [simCfg_step_idle]
     simp only [SignType.coe_zero, SignType.coe_one, Option.toList_none, List.append_nil, add_zero]
     rw [runFrom_succ_step, MultiTapeTM.step_of_state rfl]
-    have hws2 := simCfg_workTapeSymbols cfg (some (.skipCertBit next outV)) qTape qPos aTape
-      ancTape aPos trTape (trPos + 1) []
-    simp only [MultiTapeTM.tr_ofTr, hws2.2.2.2.1, htr1]
+    simp only [simTM_tr, simTMTr, simCfg_trSym, htr1]
     rw [simCfg_step_idle]
     simp only [SignType.coe_zero, SignType.coe_one, Option.toList_none, List.append_nil, add_zero]
-    have htail := tape_slice_shift (l := true :: b :: delimit aux) (off := 2) (sub := delimit aux)
-      (by simpa only [List.length_cons] using haux)
-      (fun i _ => by rw [show 2 + i = i + 1 + 1 by omega]; rfl) (by simp; omega)
-    have htr2 : trPos + 1 + 1 = trPos + (2 : ℕ) := by omega
-    rw [htr2]
-    exact (ih (trPos + (2 : ℕ)) htail).trans (by congr 1; omega)
+    have htail := tape_slice_mid haux (pre := [true, b]) (mid := delimit aux) (suf := [])
+      (by simp) (p' := trPos + 1 + 1) (by simp; omega)
+    exact (ih htail).trans (by congr 1; omega)
 
 private theorem runFrom_matchQuery {k : ℕ} {State : Type} {input : List Bool}
-    (machine : MultiTapePTM k Bool State Unit) (target : Bool)
-    (cfg : Config k Bool State Unit input) (next : State) (outV : OutView)
-    (qBuf qExp : List Bool) (aTape ancTape : ℤ → Option Bool) (aPos : ℤ)
-    (trTape : ℤ → Option Bool) (trPos : ℤ) (idx : ℕ) (hidx : idx ≤ qBuf.length)
+    {machine : MultiTapePTM k Bool State Unit} {target : Bool}
+    {cfg : Config k Bool State Unit input} {next : State} {outV : OutView}
+    {qBuf qExp : List Bool} {aTape ancTape : ℤ → Option Bool} {aPos : ℤ}
+    {trTape : ℤ → Option Bool} {trPos : ℤ} {idx : ℕ} (hidx : idx ≤ qBuf.length)
     (hframe : ∀ i < (delimit qExp).length, trTape (trPos + i) = (delimit qExp)[i]?) :
     if qBuf.drop idx = qExp then
       (simTM machine target).runFrom
@@ -1952,7 +1943,7 @@ private theorem runFrom_matchQuery {k : ℕ} {State : Type} {input : List Bool}
       simCfg cfg (some (.readAns next outV)) (tapeOfList qBuf) qBuf.length aTape ancTape aPos
         trTape (trPos + (delimit qExp).length) []
     else
-      ∃ t ≤ (delimit qExp).length + 1,
+      ∃ t ≤ (delimit qExp).length,
         let f := (simTM machine target).runFrom
           (simCfg cfg (some (.matchTag next outV)) (tapeOfList qBuf) idx aTape ancTape aPos
             trTape trPos []) t
@@ -1962,14 +1953,12 @@ private theorem runFrom_matchQuery {k : ℕ} {State : Type} {input : List Bool}
     rw [delimit_nil] at hframe ⊢
     simp only [List.length_singleton]
     have htr0 : trTape trPos = some false := by simpa using hframe 0 (by simp)
-    have hws := simCfg_workTapeSymbols cfg (some (.matchTag next outV)) (tapeOfList qBuf) idx
-      aTape ancTape aPos trTape trPos []
     by_cases hdrop : qBuf.drop idx = []
     · have hlen : idx = qBuf.length := Nat.le_antisymm hidx (List.drop_eq_nil_iff.mp hdrop)
       have hqnone : tapeOfList qBuf idx = none := by simp [tapeOfList_ofNat, hlen]
       simp only [hdrop, ↓reduceIte]
       rw [MultiTapeTM.runFrom_one, MultiTapeTM.step_of_state rfl]
-      simp only [simTM, MultiTapeTM.tr_ofTr, hws.2.2.2.1, hws.1, htr0, hqnone]
+      simp only [simTM_tr, simTMTr, simCfg_trSym, simCfg_qSym, htr0, hqnone]
       rw [simCfg_step_idle]
       simp [hlen]
     · have hlt : idx < qBuf.length :=
@@ -1977,109 +1966,90 @@ private theorem runFrom_matchQuery {k : ℕ} {State : Type} {input : List Bool}
       have hqsome : tapeOfList qBuf idx = some qBuf[idx] := by
         rw [tapeOfList_ofNat, List.getElem?_eq_getElem hlt]
       simp only [hdrop, ↓reduceIte]
-      refine ⟨2, le_rfl, runFrom_to_reject machine target _ ?_⟩
-      rw [MultiTapeTM.step_of_state rfl]
-      simp only [simTM, MultiTapeTM.tr_ofTr, hws.2.2.2.1, hws.1, htr0, hqsome]
-      simp [Action.apply, idleAct, mkAct, simCfg]
+      refine ⟨1, le_rfl, ?_⟩
+      rw [MultiTapeTM.runFrom_one, MultiTapeTM.step_of_state rfl]
+      simp only [simTM_tr, simTMTr, simCfg_trSym, simCfg_qSym, htr0, hqsome]
+      exact rejectAct_apply _ rfl
   | cons b qExp ih =>
     rw [delimit_cons] at hframe ⊢
-    simp only [List.length_cons] at hframe ⊢
-    have htr0 : trTape trPos = some true := by simpa using hframe 0 (by omega)
-    have htr1 : trTape (trPos + 1) = some b := by simpa using hframe 1 (by omega)
-    have hws1 := simCfg_workTapeSymbols cfg (some (.matchTag next outV)) (tapeOfList qBuf) idx
-      aTape ancTape aPos trTape trPos []
-    have hstep1 : (simTM machine target).runFrom
+    have htr0 : trTape trPos = some true := by simpa using hframe 0 (by simp)
+    have htr1 : trTape (trPos + 1) = some b := by simpa using hframe 1 (by simp)
+    simp only [List.length_cons]
+    have hstep1 : (simTM machine target).step
         (simCfg cfg (some (.matchTag next outV)) (tapeOfList qBuf) idx aTape ancTape aPos
-          trTape trPos []) 1 =
+          trTape trPos []) =
       simCfg cfg (some (.matchBit next outV)) (tapeOfList qBuf) idx aTape ancTape aPos
         trTape (trPos + 1) [] := by
-      rw [MultiTapeTM.runFrom_one, MultiTapeTM.step_of_state rfl]
-      simp only [simTM, MultiTapeTM.tr_ofTr, hws1.2.2.2.1, htr0]
+      rw [MultiTapeTM.step_of_state rfl]
+      simp only [simTM_tr, simTMTr, simCfg_trSym, htr0]
       rw [simCfg_step_idle]
       simp
-    have hws2 := simCfg_workTapeSymbols cfg (some (.matchBit next outV)) (tapeOfList qBuf) idx
-      aTape ancTape aPos trTape (trPos + 1) []
-    by_cases hmatch : qBuf[idx]? = some b
-    · obtain ⟨hlt, hbq⟩ := List.getElem?_eq_some_iff.mp hmatch
-      have hqsome : tapeOfList qBuf idx = some b := by rw [tapeOfList_ofNat, hmatch]
-      have hstep2 : (simTM machine target).runFrom
-          (simCfg cfg (some (.matchTag next outV)) (tapeOfList qBuf) idx aTape ancTape aPos
-            trTape trPos []) 2 =
-        simCfg cfg (some (.matchTag next outV)) (tapeOfList qBuf) (idx + 1 : ℕ) aTape ancTape aPos
-          trTape (trPos + (2 : ℕ)) [] := by
-        rw [show (2 : ℕ) = 1 + 1 from rfl, MultiTapeTM.runFrom_add, hstep1,
-          MultiTapeTM.runFrom_one, MultiTapeTM.step_of_state rfl]
-        simp only [simTM, MultiTapeTM.tr_ofTr, hws2.2.2.2.1, hws2.1, htr1, hqsome, ↓reduceIte]
-        rw [simCfg_step_idle]
-        simp only [SignType.coe_zero, SignType.coe_one, Option.toList_none, List.append_nil,
-          add_zero, Nat.cast_add, Nat.cast_one]
-        congr 1
-        omega
-      have hrec := ih (trPos + (2 : ℕ)) (idx + 1) (by omega)
-        (tape_slice_shift (l := true :: b :: delimit qExp) (off := 2) (sub := delimit qExp)
-          (by simpa only [List.length_cons] using hframe)
-          (fun i _ => congrArg (fun k => (true :: b :: delimit qExp)[k]?)
-            (by omega : 2 + i = i + 2))
-          (by simp only [List.length_cons]; omega))
-      simp only [hbq ▸ List.drop_eq_getElem_cons hlt, List.cons.injEq, true_and]
-      split_ifs at hrec ⊢ with htail_eq
-      · rw [show (delimit qExp).length + 1 + 1 = 2 + (delimit qExp).length by omega,
-          MultiTapeTM.runFrom_add, hstep2, hrec]
-        congr 1
-        omega
-      · obtain ⟨t, ht, hst, hout⟩ := hrec
-        refine ⟨2 + t, by omega, ?_⟩
-        rw [MultiTapeTM.runFrom_add, hstep2]
-        exact ⟨hst, hout⟩
-    · have hne : qBuf.drop idx ≠ b :: qExp := by
-        intro heq
-        rcases lt_or_ge idx qBuf.length with hlt | hge
-        · rw [List.drop_eq_getElem_cons hlt] at heq
-          exact hmatch (by rw [List.getElem?_eq_getElem hlt, (List.cons.inj heq).1])
-        · rw [List.drop_eq_nil_of_le hge] at heq
-          cases heq
-      simp only [hne, ↓reduceIte]
-      refine ⟨3, by omega, ?_⟩
-      rw [show (3 : ℕ) = 1 + 2 from rfl, MultiTapeTM.runFrom_add, hstep1]
-      refine runFrom_to_reject machine target _ ?_
-      rw [MultiTapeTM.step_of_state rfl]
-      cases hq : qBuf[idx]? with
-      | none =>
-        have hqnone : tapeOfList qBuf idx = none := by rw [tapeOfList_ofNat, hq]
-        simp only [simTM, MultiTapeTM.tr_ofTr, hws2.2.2.2.1, hws2.1, htr1, hqnone]
-        simp [Action.apply, idleAct, mkAct, simCfg]
-      | some c =>
-        have hbc : b ≠ c := fun h => hmatch (h ▸ hq)
-        have hqsome : tapeOfList qBuf idx = some c := by rw [tapeOfList_ofNat, hq]
-        simp only [simTM, MultiTapeTM.tr_ofTr, hws2.2.2.2.1, hws2.1, htr1, hqsome, hbc, ↓reduceIte]
-        simp [Action.apply, idleAct, mkAct, simCfg]
+    cases hq : qBuf[idx]? with
+    | none =>
+      have hdrop : qBuf.drop idx = [] := List.drop_eq_nil_of_le (List.getElem?_eq_none_iff.mp hq)
+      have hqnone : tapeOfList qBuf idx = none := by rw [tapeOfList_ofNat, hq]
+      simp only [hdrop, reduceCtorEq, ↓reduceIte]
+      refine ⟨2, by omega, ?_⟩
+      rw [runFrom_succ_step, hstep1, MultiTapeTM.runFrom_one, MultiTapeTM.step_of_state rfl]
+      simp only [simTM_tr, simTMTr, simCfg_trSym, simCfg_qSym, htr1, hqnone]
+      exact rejectAct_apply _ rfl
+    | some c =>
+      obtain ⟨hlt, hcq⟩ := List.getElem?_eq_some_iff.mp hq
+      have hqsome : tapeOfList qBuf idx = some c := by rw [tapeOfList_ofNat, hq]
+      rw [List.drop_eq_getElem_cons hlt, hcq]
+      by_cases hbc : b = c
+      · subst hbc
+        have hstep2 : (simTM machine target).runFrom
+            (simCfg cfg (some (.matchTag next outV)) (tapeOfList qBuf) idx aTape ancTape aPos
+              trTape trPos []) 2 =
+          simCfg cfg (some (.matchTag next outV)) (tapeOfList qBuf) (idx + 1 : ℕ) aTape ancTape
+            aPos trTape (trPos + (2 : ℕ)) [] := by
+          rw [runFrom_succ_step, hstep1, MultiTapeTM.runFrom_one, MultiTapeTM.step_of_state rfl]
+          simp only [simTM_tr, simTMTr, simCfg_trSym, simCfg_qSym, htr1, hqsome,
+            ↓reduceIte]
+          rw [simCfg_step_idle]
+          simp only [SignType.coe_zero, SignType.coe_one, Option.toList_none, List.append_nil,
+            add_zero, Nat.cast_add, Nat.cast_one]
+          congr 1
+          omega
+        have hrec := ih (trPos := trPos + (2 : ℕ)) (idx := idx + 1) (by omega)
+          (tape_slice_mid hframe (pre := [true, b]) (mid := delimit qExp) (suf := [])
+            (by simp) (by simp))
+        simp only [List.cons.injEq, true_and]
+        split_ifs at hrec ⊢ with htail_eq
+        · rw [show (delimit qExp).length + 1 + 1 = 2 + (delimit qExp).length by omega,
+            MultiTapeTM.runFrom_add, hstep2, hrec]
+          congr 1
+          omega
+        · obtain ⟨t, ht, hst, hout⟩ := hrec
+          refine ⟨2 + t, by omega, ?_⟩
+          rw [MultiTapeTM.runFrom_add, hstep2]
+          exact ⟨hst, hout⟩
+      · have hne : c :: qBuf.drop (idx + 1) ≠ b :: qExp := fun h => hbc (List.cons.inj h).1.symm
+        simp only [hne, ↓reduceIte]
+        refine ⟨2, by omega, ?_⟩
+        rw [runFrom_succ_step, hstep1, MultiTapeTM.runFrom_one, MultiTapeTM.step_of_state rfl]
+        simp only [simTM_tr, simTMTr, simCfg_trSym, simCfg_qSym, htr1, hqsome, hbc,
+          ↓reduceIte]
+        exact rejectAct_apply _ rfl
 
 /-- One step from `.dispatch` reading tag `b` moves to `.localCoin` (`false`) or `.queryCoin`
 (`true`) while advancing `trPos` by `1`. -/
-private theorem runFrom_dispatch_tag {k : ℕ} {State : Type} {input : List Bool}
-    (machine : MultiTapePTM k Bool State Unit) (target : Bool)
-    (cfg : Config k Bool State Unit input) (sg : SignType)
-    (trTape : ℤ → Option Bool) (trPos : ℤ) (b : Bool) (htr0 : trTape trPos = some b) :
-    (simTM machine target).runFrom
+private theorem step_dispatch_tag {k : ℕ} {State : Type} {input : List Bool}
+    {machine : MultiTapePTM k Bool State Unit} {target : Bool}
+    {cfg : Config k Bool State Unit input} {sg : SignType}
+    {trTape : ℤ → Option Bool} {trPos : ℤ} {b : Bool} (htr0 : trTape trPos = some b) :
+    (simTM machine target).step
       (simStateCfg cfg (.dispatch cfg.tapes.state (OutView.ofList cfg.tapes.output) sg)
-        trTape trPos) 1 =
+        trTape trPos) =
     simStateCfg cfg
       (if b then .queryCoin cfg.tapes.state (OutView.ofList cfg.tapes.output) sg
         else .localCoin cfg.tapes.state (OutView.ofList cfg.tapes.output) sg)
       trTape (trPos + 1) := by
-  have hws := simCfg_workTapeSymbols cfg
-    (some (.dispatch cfg.tapes.state (OutView.ofList cfg.tapes.output) sg))
-    (tapeOfList (cfg.channels ()).queryBuffer) (cfg.channels ()).queryBuffer.length
-    (tapeOfList (cfg.channels ()).answer) anchorTapeFn (cfg.channels ()).answerPos
-    trTape trPos []
-  rw [MultiTapeTM.runFrom_one, MultiTapeTM.step_of_state rfl]
-  cases b
-  · simp only [simTM, MultiTapeTM.tr_ofTr, hws.2.2.2.1, htr0, Bool.false_eq_true, ↓reduceIte]
-    rw [simCfg_step_idle]
-    simp
-  · simp only [simTM, MultiTapeTM.tr_ofTr, hws.2.2.2.1, htr0, ↓reduceIte]
-    rw [simCfg_step_idle]
-    simp
+  rw [MultiTapeTM.step_of_state rfl]
+  cases b <;>
+    simp only [simTM_tr, simTMTr, simCfg_trSym, htr0, Bool.false_eq_true, ↓reduceIte] <;>
+    rw [simCfg_step_idle] <;> simp
 
 /-- Main amortized linear-time correctness theorem for `simTM` on any valid token list `ts`. -/
 private theorem runFrom_dispatch {k : ℕ} {State : Type} {input : List Bool}
@@ -2100,283 +2070,163 @@ private theorem runFrom_dispatch {k : ℕ} {State : Type} {input : List Bool}
   | nil =>
     refine ⟨1, by omega, ?_⟩
     rw [MultiTapeTM.runFrom_one, MultiTapeTM.step_of_state rfl]
-    have hws := simCfg_workTapeSymbols cfg
-      (some (.dispatch cfg.tapes.state (OutView.ofList cfg.tapes.output) sg))
-      (tapeOfList (cfg.channels ()).queryBuffer) (cfg.channels ()).queryBuffer.length
-      (tapeOfList (cfg.channels ()).answer) anchorTapeFn (cfg.channels ()).answerPos
-      trTape trPos []
     have hnone : trTape trPos = none := by simpa [encTraceList] using hstop
-    simp only [simTM, MultiTapeTM.tr_ofTr, hws.2.2.2.1, hnone]
+    simp only [simTM_tr, simTMTr, simCfg_trSym, hnone]
     rw [simCfg_step_idle]
     exact ⟨rfl, by simp [simCfg, traceMatchesFrom, OutView.ofList_eq_one_iff]⟩
   | cons tok ts ih =>
     have hlen_cons : (encTraceList (tok :: ts)).length =
         (encTraceToken tok).length + (encTraceList ts).length := by simp [encTraceList]
-    have htail_rest : ∀ i < (encTraceList ts).length,
-        trTape ((trPos + (encTraceToken tok).length) + i) = (encTraceList ts)[i]? :=
-      tape_slice_shift (off := (encTraceToken tok).length) (sub := encTraceList ts) htr
-        (fun i _ => by
-          rw [encTraceList, List.flatMap_cons, ← encTraceList,
-            List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left])
-        (by omega)
+    have htail_rest := tape_slice_mid htr (pre := encTraceToken tok) (mid := encTraceList ts)
+      (suf := []) (by simp [encTraceList]) rfl
     have hstop_rest : trTape ((trPos + (encTraceToken tok).length) + (encTraceList ts).length) =
         none := by
-      simpa only [show (trPos + (encTraceToken tok).length) + ((encTraceList ts).length : ℤ) =
-          trPos + ((encTraceList (tok :: ts)).length : ℤ) by omega] using hstop
+      convert hstop using 2
+      omega
     let tag : Bool := match tok with | .inl _ => false | .inr _ => true
     let coin : Bool := match tok with | .inl c => c | .inr (c, _, _, _) => c
-    have htok_ge : 2 ≤ (encTraceToken tok).length := by
-      rcases tok with _ | ⟨_, _, _, _⟩ <;> simp [encTraceToken]
+    have htok_ge : 2 ≤ (encTraceToken tok).length := two_le_length_encTraceToken tok
     have htr0 : trTape trPos = some tag := by
       have h := htr 0 (by omega)
       rcases tok with _ | ⟨_, _, _, _⟩ <;> simpa [tag, encTraceList, encTraceToken] using h
     have htr1 : trTape (trPos + 1) = some coin := by
       have h := htr 1 (by omega)
       rcases tok with _ | ⟨_, _, _, _⟩ <;> simpa [coin, encTraceList, encTraceToken] using h
-    have hstep1 := runFrom_dispatch_tag machine target cfg sg trTape trPos tag htr0
+    have hstep1 := step_dispatch_tag (machine := machine) (target := target) (cfg := cfg)
+      (sg := sg) htr0
     cases hs : cfg.tapes.state with
     | none =>
       rw [hs] at hstep1
-      refine ⟨3, by omega, ?_⟩
-      rw [show (3 : ℕ) = 1 + 2 from rfl, MultiTapeTM.runFrom_add, hstep1]
-      have hrej := runFrom_to_reject machine target
-        (simStateCfg cfg
-          (if tag then .queryCoin none (OutView.ofList cfg.tapes.output) sg
-            else .localCoin none (OutView.ofList cfg.tapes.output) sg)
-          trTape (trPos + 1)) (by
-        rw [MultiTapeTM.step_of_state rfl]
-        cases tag <;> simp [simTM, MultiTapeTM.tr_ofTr, Action.apply, idleAct, mkAct, simCfg])
-      rcases tok with _ | ⟨_, _, _, _⟩ <;> simpa only [traceMatchesFrom, hs] using hrej
+      refine ⟨2, by omega, ?_⟩
+      rw [runFrom_succ_step, hstep1, MultiTapeTM.runFrom_one, MultiTapeTM.step_of_state rfl]
+      rcases tok with _ | ⟨_, _, _, _⟩ <;>
+        simp only [tag, Bool.false_eq_true, ↓reduceIte, simTM_tr, simTMTr,
+          traceMatchesFrom, hs] <;> exact rejectAct_apply _ rfl
     | some st =>
       rw [hs] at hstep1
-      have hws1 := simCfg_workTapeSymbols cfg
-        (some (if tag then .queryCoin (some st) (OutView.ofList cfg.tapes.output) sg
-          else .localCoin (some st) (OutView.ofList cfg.tapes.output) sg))
-        (tapeOfList (cfg.channels ()).queryBuffer) (cfg.channels ()).queryBuffer.length
-        (tapeOfList (cfg.channels ()).answer) anchorTapeFn (cfg.channels ()).answerPos
-        trTape (trPos + 1) []
-      have hans_w := simStateCfg_answerSymbols cfg
-        (if tag then .queryCoin (some st) (OutView.ofList cfg.tapes.output) sg
-          else .localCoin (some st) (OutView.ofList cfg.tapes.output) sg) trTape (trPos + 1)
       cases htrM : machine.tr st cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols
-          cfg.answerSymbols coin with
-      | step action sym move =>
-        rcases tok with coin' | ⟨coin', q, ans, aux⟩
-        · simp only [tag, coin, Bool.false_eq_true, ↓reduceIte] at hstep1 hws1 hans_w htr1 htrM
-          have hstep2 : (simTM machine target).runFrom
-              (simStateCfg cfg (.dispatch (some st) (OutView.ofList cfg.tapes.output) sg)
-                trTape trPos) 2 =
-            simStateCfg (cfg.step action sym move)
-              (.dispatch (cfg.step action sym move).tapes.state
-                (OutView.ofList (cfg.step action sym move).tapes.output)
-                (if (cfg.channels ()).answerPos = 0 then move () else sg))
-              trTape (trPos + 2) := by
-            rw [show (2 : ℕ) = 1 + 1 from rfl, MultiTapeTM.runFrom_add, hstep1,
-              MultiTapeTM.runFrom_one, MultiTapeTM.step_of_state rfl]
-            simp only [simTM, MultiTapeTM.tr_ofTr, simCfg_inputSymbol, hws1.2.2.2.1, htr1,
-              hws1.2.2.2.2, hans_w, hws1.2.2.1, htrM]
-            rw [simCfg_step_local,
-              if_congr (by simp [anchorTapeFn] :
-                (anchorTapeFn (cfg.channels ()).answerPos = some true) ↔
-                (cfg.channels ()).answerPos = 0) rfl rfl,
-              ← OutView.ofList_append_toList cfg.tapes.output action.output,
-              show trPos + 1 + 1 = trPos + 2 by omega]
-            cases hsy : sym () with
-            | none => simp [Config.step, hsy]
-            | some b =>
-              simp [simStateCfg, Config.step, hsy, Action.apply, tapeOfList_append_singleton]
-          have htok2 : (encTraceToken (.inl coin')).length = 2 := rfl
-          rw [htok2] at htail_rest hstop_rest
-          obtain ⟨t', ht', hst', hout'⟩ := ih (cfg.step action sym move)
-            (if (cfg.channels ()).answerPos = 0 then move () else sg)
-            (signOK_update _ sg (move ()) hsg) hansLen (trPos + 2) htail_rest hstop_rest
-          have hpos_le : ((cfg.step action sym move).channels ()).answerPos.natAbs ≤
-              (cfg.channels ()).answerPos.natAbs + 1 := by
-            cases hm : move () <;> simp [Config.step, hm] <;> omega
-          have hq_le : ((cfg.step action sym move).channels ()).queryBuffer.length ≤
-              (cfg.channels ()).queryBuffer.length + 1 := by
-            simp only [Config.step, List.length_append]
-            cases sym () <;> simp
-          refine ⟨2 + t', by omega, ?_⟩
-          rw [MultiTapeTM.runFrom_add, hstep2]
-          simpa only [traceMatchesFrom, hs, htrM] using And.intro hst' hout'
-        · simp only [tag, coin, ↓reduceIte] at hstep1 hws1 hans_w htr1 htrM
-          refine ⟨3, by omega, ?_⟩
-          rw [show (3 : ℕ) = 1 + 2 from rfl, MultiTapeTM.runFrom_add, hstep1]
-          simpa only [traceMatchesFrom, hs, htrM] using runFrom_to_reject machine target _ (by
-            rw [MultiTapeTM.step_of_state rfl]
-            simp only [simTM, MultiTapeTM.tr_ofTr, simCfg_inputSymbol, hws1.2.2.2.1, htr1,
-              hws1.2.2.2.2, hans_w, htrM]
-            simp [Action.apply, idleAct, mkAct, simCfg])
-      | query op next =>
-        rcases tok with coin' | ⟨coin', q, ans, aux⟩
-        · simp only [tag, coin, Bool.false_eq_true, ↓reduceIte] at hstep1 hws1 hans_w htr1 htrM
-          refine ⟨3, by omega, ?_⟩
-          rw [show (3 : ℕ) = 1 + 2 from rfl, MultiTapeTM.runFrom_add, hstep1]
-          simpa only [traceMatchesFrom, hs, htrM] using runFrom_to_reject machine target _ (by
-            rw [MultiTapeTM.step_of_state rfl]
-            simp only [simTM, MultiTapeTM.tr_ofTr, simCfg_inputSymbol, hws1.2.2.2.1, htr1,
-              hws1.2.2.2.2, hans_w, htrM]
-            simp [Action.apply, idleAct, mkAct, simCfg])
-        · cases op
-          simp only [tag, coin, ↓reduceIte] at hstep1 hws1 hans_w htr1 htrM
-          have htok_len : (encTraceToken (.inr (coin', q, ans, aux))).length =
-              2 + (delimit q).length + 1 + (delimit aux).length := by
-            simp only [encTraceToken, List.length_append, List.length_cons, List.length_nil]
-          have haTape_zero : ∀ z, z ≠ 0 → tapeOfList (cfg.channels ()).answer z = none := by
-            intro z hz
-            rcases z with n | n
-            · simp only [Int.ofNat_eq_natCast] at hz ⊢
-              exact (tapeOfList_ofNat ..).trans (List.getElem?_eq_none (by omega))
-            · rfl
-          set tPre := 2 + ((cfg.channels ()).answerPos.natAbs + 1) +
-            (1 + ((cfg.channels ()).queryBuffer.length + 1))
-          have hpre : (simTM machine target).runFrom
-              (simStateCfg cfg (.dispatch (some st) (OutView.ofList cfg.tapes.output) sg)
-                trTape trPos) tPre =
-            simCfg cfg (some (.matchTag next (OutView.ofList cfg.tapes.output)))
-              (tapeOfList (cfg.channels ()).queryBuffer) 0 (fun _ => none) anchorTapeFn 0
-              trTape (trPos + 2) [] := by
-            dsimp only [tPre]
-            rw [MultiTapeTM.runFrom_add _ (2 + ((cfg.channels ()).answerPos.natAbs + 1)) _,
-              MultiTapeTM.runFrom_add _ 2 _,
-              show (simTM machine target).runFrom
-                  (simStateCfg cfg (.dispatch (some st) (OutView.ofList cfg.tapes.output) sg)
-                    trTape trPos) 2 =
-                simStateCfg cfg (.rewindAns next (OutView.ofList cfg.tapes.output) sg)
-                  trTape (trPos + 2) by
-                rw [show (2 : ℕ) = 1 + 1 from rfl, MultiTapeTM.runFrom_add, hstep1,
-                  MultiTapeTM.runFrom_one, MultiTapeTM.step_of_state rfl]
-                simp only [simTM, MultiTapeTM.tr_ofTr, simCfg_inputSymbol, hws1.2.2.2.1, htr1,
-                  hws1.2.2.2.2, hans_w, htrM]
-                rw [simCfg_step_idle]
-                simp only [SignType.coe_zero, SignType.coe_one, Option.toList_none,
-                  List.append_nil, add_zero, show trPos + 1 + 1 = trPos + 2 by omega],
-              runFrom_rewindAns machine target cfg next (OutView.ofList cfg.tapes.output)
-                (tapeOfList (cfg.channels ()).queryBuffer) (cfg.channels ()).queryBuffer.length
-                (tapeOfList (cfg.channels ()).answer) (cfg.channels ()).answerPos sg hsg trTape
-                (trPos + 2) haTape_zero,
-              MultiTapeTM.runFrom_add _ 1 _,
-              show (simTM machine target).runFrom
-                  (simCfg cfg (some (.rewindQueryStep next (OutView.ofList cfg.tapes.output)))
-                    (tapeOfList (cfg.channels ()).queryBuffer) (cfg.channels ()).queryBuffer.length
-                    (fun _ => none) anchorTapeFn 0 trTape (trPos + 2) []) 1 =
-                simCfg cfg (some (.rewindQueryLoop next (OutView.ofList cfg.tapes.output)))
-                  (tapeOfList (cfg.channels ()).queryBuffer)
-                  (((cfg.channels ()).queryBuffer.length : ℤ) - 1)
-                  (fun _ => none) anchorTapeFn 0 trTape (trPos + 2) [] by
-                rw [MultiTapeTM.runFrom_one, MultiTapeTM.step_of_state rfl]
-                simp only [simTM, MultiTapeTM.tr_ofTr]
-                rw [simCfg_step_idle]
-                simp only [SignType.coe_neg, SignType.coe_one, SignType.coe_zero, add_zero,
-                  Option.toList_none, List.append_nil, ← sub_eq_add_neg]]
-            exact runFrom_rewindQueryLoop machine target cfg next
-              (OutView.ofList cfg.tapes.output) (cfg.channels ()).queryBuffer (fun _ => none)
-              anchorTapeFn 0 trTape (trPos + 2) (cfg.channels ()).queryBuffer.length le_rfl
-          have hsplit : encTraceList (.inr (coin', q, ans, aux) :: ts) =
-              ([true, coin'] ++ delimit q ++ [ans]) ++ (delimit aux ++ encTraceList ts) := by
-            simp [encTraceList, encTraceToken, List.append_assoc]
-          have hpre_len : ([true, coin'] ++ delimit q ++ [ans]).length =
-              (delimit q).length + 3 := by simp
-          have hframe_q := tape_slice_shift (off := 2) (sub := delimit q) htr
-            (fun i hi => by
-              simp only [encTraceList, List.flatMap_cons, encTraceToken, List.cons_append,
-                List.nil_append, List.append_assoc, show 2 + i = i + 1 + 1 by omega,
-                List.getElem?_cons_succ, List.getElem?_append_left hi])
-            (by omega)
-          have hmatch := runFrom_matchQuery machine target cfg next
-            (OutView.ofList cfg.tapes.output) (cfg.channels ()).queryBuffer q
-            (fun _ => none) anchorTapeFn 0 trTape (trPos + 2) 0 (Nat.zero_le _) hframe_q
-          simp only [List.drop_zero, Nat.cast_zero] at hmatch
-          have hfq : (delimit q).length = 2 * q.length + 1 := length_delimit q
-          have hfaux : (delimit aux).length = 2 * aux.length + 1 := length_delimit aux
-          by_cases hqeq : (cfg.channels ()).queryBuffer = q
-          · simp only [hqeq, ↓reduceIte] at hmatch
-            have htr_ans : trTape (trPos + 2 + (delimit q).length) = some ans := by
-              have h := htr (2 + (delimit q).length) (by omega)
-              rw [show trPos + ((2 + (delimit q).length : ℕ) : ℤ) =
-                  trPos + 2 + ((delimit q).length : ℤ) by omega] at h
-              simpa only [encTraceList, List.flatMap_cons, encTraceToken, List.cons_append,
-                List.nil_append, List.append_assoc,
-                show 2 + (delimit q).length = (delimit q).length + 1 + 1 by omega,
-                List.getElem?_cons_succ, List.getElem?_append_right le_rfl, Nat.sub_self,
-                List.getElem?_cons_zero] using h
-            have hframe_aux : ∀ i < (delimit aux).length,
-                trTape ((trPos + 2 + (delimit q).length + 1) + i) = (delimit aux)[i]? := by
-              simpa only [Nat.cast_add, Nat.cast_ofNat, Nat.cast_one, add_assoc] using
-                tape_slice_shift (off := 2 + (delimit q).length + 1) (sub := delimit aux) htr
-                  (fun i hi => by
-                    rw [hsplit, List.getElem?_append_right (by omega),
-                      show 2 + (delimit q).length + 1 + i -
-                        ([true, coin'] ++ delimit q ++ [ans]).length = i by omega,
-                      List.getElem?_append_left hi])
-                  (by omega)
-            set trPos' := trPos + 2 + (delimit q).length + 1 + (delimit aux).length
-            rw [show trPos + (encTraceToken (.inr (coin', q, ans, aux))).length = trPos' by
-              dsimp only [trPos']
-              omega] at htail_rest hstop_rest
-            let cfg' := cfg.receive () next [ans]
-            have hsg' : SignOK (cfg'.channels ()).answerPos 0 := by
-              simp only [cfg', Config.receive, SignOK, Function.update_self]
-              exact ⟨fun h => absurd h (by decide), fun h => absurd h (by decide)⟩
-            obtain ⟨t', ht', hst', hout'⟩ := ih cfg' 0 hsg'
-              (by simp [cfg', Config.receive]) trPos' htail_rest hstop_rest
-            set tStep := tPre + (delimit q).length + 1 + 1 + (q.length + 1) + (delimit aux).length
-            have hcfg'_zero : (cfg'.channels ()).answerPos.natAbs = 0 ∧
-                (cfg'.channels ()).queryBuffer.length = 0 := by simp [cfg', Config.receive]
-            refine ⟨tStep + t', ?_, ?_⟩
-            · dsimp only [tStep, tPre]
-              rw [hcfg'_zero.1, hcfg'_zero.2] at ht'
-              omega
-            · dsimp only
-              rw [MultiTapeTM.runFrom_add _ tStep t']
-              have hreach : (simTM machine target).runFrom
-                  (simStateCfg cfg (.dispatch (some st) (OutView.ofList cfg.tapes.output) sg)
-                    trTape trPos) tStep =
-                simStateCfg cfg' (.dispatch cfg'.tapes.state (OutView.ofList cfg'.tapes.output) 0)
-                  trTape trPos' := by
-                have hws_ra := simCfg_workTapeSymbols cfg
-                  (some (.readAns next (OutView.ofList cfg.tapes.output)))
-                  (tapeOfList q) q.length (fun _ => none) anchorTapeFn 0
-                  trTape (trPos + 2 + (delimit q).length) []
-                dsimp only [tStep]
-                rw [show tPre + (delimit q).length + 1 + 1 = tPre + (delimit q).length + 2 by omega,
-                  MultiTapeTM.runFrom_add _ (tPre + (delimit q).length + 2 + (q.length + 1)) _,
-                  MultiTapeTM.runFrom_add _ (tPre + (delimit q).length + 2) _,
-                  MultiTapeTM.runFrom_add _ (tPre + (delimit q).length) 2,
-                  MultiTapeTM.runFrom_add _ tPre _, hpre, hqeq, hmatch,
-                  show (simTM machine target).runFrom
-                      (simCfg cfg (some (.readAns next (OutView.ofList cfg.tapes.output)))
-                        (tapeOfList q) q.length (fun _ => none) anchorTapeFn 0
-                        trTape (trPos + 2 + (delimit q).length) []) 2 =
-                    simCfg cfg (some (.clearQueryLoop next (OutView.ofList cfg.tapes.output)))
-                      (tapeOfList q) ((q.length : ℤ) - 1) (tapeOfList [ans]) anchorTapeFn 0
-                      trTape (trPos + 2 + (delimit q).length + 1) [] by
-                    rw [runFrom_succ_step _ _ 1, MultiTapeTM.step_of_state rfl]
-                    simp only [simTM, MultiTapeTM.tr_ofTr, hws_ra.2.2.2.1, htr_ans]
-                    rw [simCfg_step_idle]
-                    simp only [SignType.coe_zero, SignType.coe_one, add_zero, tapeOfList_singleton,
-                      Option.toList_none, List.append_nil]
-                    rw [MultiTapeTM.runFrom_one, MultiTapeTM.step_of_state rfl]
-                    simp only [MultiTapeTM.tr_ofTr]
-                    rw [simCfg_step_idle]
-                    simp only [SignType.coe_neg, SignType.coe_one, SignType.coe_zero, add_zero,
-                      Option.toList_none, List.append_nil, ← sub_eq_add_neg],
-                  runFrom_clearQueryLoop machine target cfg next (OutView.ofList cfg.tapes.output)
-                    q (tapeOfList [ans]) anchorTapeFn 0 trTape (trPos + 2 + (delimit q).length + 1),
-                  runFrom_skipCert machine target cfg next (OutView.ofList cfg.tapes.output)
-                    (fun _ => none) (tapeOfList [ans]) anchorTapeFn 0 0 trTape
-                    (trPos + 2 + (delimit q).length + 1) aux hframe_aux]
-                simp [cfg', Config.receive, simCfg, tapeOfList_nil, trPos']
-              rw [hreach]
-              simpa only [traceMatchesFrom, hs, htrM, hqeq, decide_true, Bool.true_and, cfg'] using
-                And.intro hst' hout'
-          · simp only [hqeq, ↓reduceIte] at hmatch
-            obtain ⟨tm, htm, hst, hout⟩ := hmatch
-            refine ⟨tPre + tm, by dsimp only [tPre]; omega, ?_⟩
-            rw [MultiTapeTM.runFrom_add _ tPre tm, hpre]
-            simpa only [traceMatchesFrom, hs, htrM, decide_eq_false hqeq, Bool.false_and] using
-              And.intro hst hout
+          cfg.answerSymbols coin <;> cases tok
+      case step.inl action sym move coin' =>
+        simp only [tag, coin, Bool.false_eq_true, ↓reduceIte] at hstep1 htr1 htrM
+        simp only [encTraceToken, List.length_cons, List.length_nil] at htail_rest hstop_rest
+        obtain ⟨t', ht', hst', hout'⟩ := ih (cfg.step action sym move)
+          (if (cfg.channels ()).answerPos = 0 then move () else sg)
+          (signOK_update _ sg (move ()) hsg) hansLen (trPos + 2) htail_rest hstop_rest
+        have hpos_le : ((cfg.step action sym move).channels ()).answerPos.natAbs ≤
+            (cfg.channels ()).answerPos.natAbs + 1 := by
+          cases hm : move () <;> simp [Config.step, hm] <;> omega
+        have hq_le : ((cfg.step action sym move).channels ()).queryBuffer.length ≤
+            (cfg.channels ()).queryBuffer.length + 1 := by
+          cases sym () <;> simp [Config.step]
+        refine ⟨t' + 1 + 1, by omega, ?_⟩
+        dsimp only
+        rw [runFrom_succ_step, hstep1, runFrom_succ_step, MultiTapeTM.step_of_state rfl]
+        simp only [simTM_tr, simTMTr, simCfg_inputSymbol, simCfg_trSym, htr1,
+          simCfg_srcWork, simStateCfg_answerSymbols, simCfg_ancSym, htrM]
+        rw [simStateCfg_step_local,
+          if_congr (by simp [anchorTapeFn] :
+            (anchorTapeFn (cfg.channels ()).answerPos = some true) ↔
+            (cfg.channels ()).answerPos = 0) rfl rfl,
+          ← OutView.ofList_append_toList cfg.tapes.output action.output,
+          show trPos + 1 + 1 = trPos + 2 by omega]
+        simp only [traceMatchesFrom, hs, htrM]
+        exact ⟨hst', hout'⟩
+      case query.inr op next p =>
+        rcases op with ⟨⟩
+        rcases p with ⟨coin', q, ans, aux⟩
+        simp only [tag, coin, ↓reduceIte] at hstep1 htr1 htrM
+        have htok_len : (encTraceToken (.inr (coin', q, ans, aux))).length =
+            2 + (delimit q).length + 1 + (delimit aux).length := by simp [encTraceToken]; omega
+        have haTape_zero (z : ℤ) (hz : z ≠ 0) :
+            tapeOfList (cfg.channels ()).answer z = none := by
+          rcases z with (_ | m) | _
+          · exact absurd rfl hz
+          · exact (tapeOfList_ofNat ..).trans (List.getElem?_eq_none (by omega))
+          · rfl
+        set tPre := ((cfg.channels ()).answerPos.natAbs + 1 +
+          ((cfg.channels ()).queryBuffer.length + 1 + 1)) + 1 + 1
+        have hpre : (simTM machine target).runFrom
+            (simStateCfg cfg (.dispatch (some st) (OutView.ofList cfg.tapes.output) sg)
+              trTape trPos) tPre =
+          simCfg cfg (some (.matchTag next (OutView.ofList cfg.tapes.output)))
+            (tapeOfList (cfg.channels ()).queryBuffer) 0 (fun _ => none) anchorTapeFn 0
+            trTape (trPos + 2) [] := by
+          dsimp only [tPre]
+          rw [runFrom_succ_step, hstep1, runFrom_succ_step, MultiTapeTM.step_of_state rfl]
+          simp only [simTM_tr, simTMTr, simCfg_inputSymbol, simCfg_trSym, htr1,
+            simCfg_srcWork, simStateCfg_answerSymbols, htrM]
+          rw [simCfg_step_idle]
+          simp only [SignType.coe_zero, SignType.coe_one, Option.toList_none, List.append_nil,
+            add_zero, show trPos + 1 + 1 = trPos + 2 by omega]
+          rw [MultiTapeTM.runFrom_add, runFrom_rewindAns hsg haTape_zero, runFrom_succ_step,
+            MultiTapeTM.step_of_state rfl]
+          simp only [simTM_tr, simTMTr]
+          rw [simCfg_step_idle]
+          simp only [SignType.coe_neg, SignType.coe_one, SignType.coe_zero, add_zero,
+            Option.toList_none, List.append_nil, ← sub_eq_add_neg]
+          exact runFrom_rewindQueryLoop le_rfl
+        have hframe_q := tape_slice_mid htr (pre := [true, coin']) (mid := delimit q)
+          (suf := [ans] ++ delimit aux ++ encTraceList ts)
+          (by simp [encTraceList, encTraceToken, List.append_assoc]) (p' := trPos + 2) (by simp)
+        have hmatch := runFrom_matchQuery (machine := machine) (target := target) (cfg := cfg)
+          (next := next) (outV := OutView.ofList cfg.tapes.output)
+          (aTape := fun _ => none) (ancTape := anchorTapeFn) (aPos := 0)
+          (Nat.zero_le (cfg.channels ()).queryBuffer.length) hframe_q
+        simp only [List.drop_zero, Nat.cast_zero] at hmatch
+        have hfq := length_delimit q
+        have hfaux := length_delimit aux
+        by_cases hqeq : (cfg.channels ()).queryBuffer = q
+        · simp only [hqeq, ↓reduceIte] at hmatch
+          have htr_ans : trTape (trPos + 2 + (delimit q).length) = some ans := by
+            simpa using tape_slice_mid htr (pre := [true, coin'] ++ delimit q) (mid := [ans])
+              (suf := delimit aux ++ encTraceList ts)
+              (by simp [encTraceList, encTraceToken, List.append_assoc])
+              (p' := trPos + 2 + (delimit q).length) (by simp; omega) 0 (by simp)
+          have hframe_aux := tape_slice_mid htr (pre := [true, coin'] ++ delimit q ++ [ans])
+            (mid := delimit aux) (suf := encTraceList ts)
+            (by simp [encTraceList, encTraceToken, List.append_assoc])
+            (p' := trPos + 2 + (delimit q).length + 1) (by simp; omega)
+          set trPos' := trPos + 2 + (delimit q).length + 1 + (delimit aux).length
+          rw [show trPos + (encTraceToken (.inr (coin', q, ans, aux))).length = trPos' by
+            dsimp only [trPos']; omega] at htail_rest hstop_rest
+          let cfg' := cfg.receive () next [ans]
+          obtain ⟨t', ht', hst', hout'⟩ := ih cfg' 0
+            (by simpa [cfg', Config.receive] using signOK_zero)
+            (by simp [cfg', Config.receive]) trPos' htail_rest hstop_rest
+          simp only [cfg', Config.receive, Function.update_self, Int.natAbs_zero, List.length_nil,
+            add_zero] at ht'
+          refine ⟨tPre + (delimit q).length + ((q.length + 1) + (delimit aux).length + 1 + 1) + t',
+            by dsimp only [tPre]; omega, ?_⟩
+          dsimp only
+          rw [MultiTapeTM.runFrom_add _ (tPre + _ + _), MultiTapeTM.runFrom_add _ (tPre + _),
+            MultiTapeTM.runFrom_add _ tPre, hpre, hqeq, hmatch,
+            runFrom_succ_step, MultiTapeTM.step_of_state rfl]
+          simp only [simTM_tr, simTMTr, simCfg_trSym, htr_ans]
+          rw [simCfg_step_idle]
+          simp only [SignType.coe_zero, SignType.coe_one, add_zero, tapeOfList_singleton,
+            Option.toList_none, List.append_nil]
+          rw [runFrom_succ_step, MultiTapeTM.step_of_state rfl]
+          simp only [simTM_tr, simTMTr]
+          rw [simCfg_step_idle]
+          simp only [SignType.coe_neg, SignType.coe_one, SignType.coe_zero, add_zero,
+            Option.toList_none, List.append_nil, ← sub_eq_add_neg]
+          rw [MultiTapeTM.runFrom_add, runFrom_clearQueryLoop, runFrom_skipCert hframe_aux]
+          simp only [traceMatchesFrom, hs, htrM, hqeq, decide_true, Bool.true_and]
+          convert And.intro hst' hout' using 4 <;>
+            simp [cfg', Config.receive, simCfg, tapeOfList_nil, trPos']
+        · simp only [hqeq, ↓reduceIte] at hmatch
+          obtain ⟨tm, htm, hst, hout⟩ := hmatch
+          refine ⟨tPre + tm, by dsimp only [tPre]; omega, ?_⟩
+          rw [MultiTapeTM.runFrom_add _ tPre tm, hpre]
+          simpa only [traceMatchesFrom, hs, htrM, decide_eq_false hqeq, Bool.false_and] using
+            And.intro hst hout
+      all_goals
+        refine ⟨2, by omega, ?_⟩
+        rw [runFrom_succ_step, hstep1, MultiTapeTM.runFrom_one, MultiTapeTM.step_of_state rfl]
+        simp only [tag, coin, Bool.false_eq_true, ↓reduceIte, simTM_tr, simTMTr,
+          simCfg_inputSymbol, simCfg_trSym, htr1, simCfg_srcWork, simStateCfg_answerSymbols,
+          htrM, traceMatchesFrom, hs]
+        exact rejectAct_apply _ rfl
 
 private theorem runFrom_simTM {k : ℕ} {State : Type}
     (machine : MultiTapePTM k Bool State Unit) (target : Bool)
@@ -2392,7 +2242,7 @@ private theorem runFrom_simTM {k : ℕ} {State : Type}
     simStateCfg (machine.initialConfig input)
       (.dispatch (some machine.initial) .empty 0) (tapeOfList (encTraceList ts)) 0 := by
     rw [MultiTapeTM.runFrom_one, MultiTapeTM.step_of_state rfl]
-    simp only [simTM, MultiTapeTM.tr_ofTr]
+    simp only [simTM_tr, simTMTr]
     refine Cfg.ext rfl (by simp [Action.apply, idleAct, mkAct, wordsCfg, simCfg,
         MultiTapeMachine.initialConfig, Cfg.init]) ?_ ?_
       (by simp [Action.apply, idleAct, mkAct, wordsCfg, simCfg])
@@ -2418,11 +2268,9 @@ private theorem runFrom_simTM {k : ℕ} {State : Type}
       simp only [Action.apply, idleAct, mkAct, wordsCfg, simCfg, MultiTapeMachine.initialConfig,
         Cfg.init, nop]
       split_ifs <;> simp
-  have hsg0 : SignOK ((machine.initialConfig input).channels ()).answerPos 0 := by
-    simp only [MultiTapeMachine.initialConfig, SignOK]
-    exact ⟨fun h => absurd h (by decide), fun h => absurd h (by decide)⟩
   obtain ⟨t, ht, hst, hout⟩ := runFrom_dispatch machine target ts (machine.initialConfig input) 0
-    hsg0 (by simp [MultiTapeMachine.initialConfig]) (tapeOfList (encTraceList ts)) 0
+    (by simpa [MultiTapeMachine.initialConfig] using signOK_zero)
+    (by simp [MultiTapeMachine.initialConfig]) (tapeOfList (encTraceList ts)) 0
     (fun i hi => by simp [tapeOfList, hi]) (by simp [tapeOfList])
   have h0 : ((machine.initialConfig input).channels ()).answerPos.natAbs = 0 ∧
       ((machine.initialConfig input).channels ()).queryBuffer.length = 0 := by
@@ -2451,7 +2299,7 @@ private theorem computableInDegree_traceMatchesMachine {k : ℕ} {State : Type} 
         (sim.extendTapes tEmb).inputFromTape)
   let size (p : List TraceToken × List Bool) := (encProd encTraceEmb encBits p).length + 1
   let n := (k + 3) + r + 3
-  let b := (n + 1) * (c + 10)
+  let b := n * (c + 6)
   rw [ComputableInDegree.one_one_iff]
   refine ⟨b, n, PrepareState ⊕ MarkWorkState ⊕ SimState State, inferInstance, compTM, fun p => ?_⟩
   obtain ⟨tSim, htSim, hstSim, houtSim⟩ := runFrom_simTM machine target p.1 p.2
@@ -2513,19 +2361,19 @@ private theorem computableInDegree_traceMatchesMachine {k : ℕ} {State : Type} 
     simp [Cfg.Halted, Cfg.mapState, MultiTapeTM.inCfg, MultiTapeTM.embed, sim, initSim, hstSim]
   have hlen : (encTraceList p.1).length ≤ (encProd encTraceEmb encBits p).length :=
     length_le_encProd_left encTraceEmb encBits p
-  have ht₀ : tTot + 1 ≤ (c + 10) * size p := by
+  have ht₀ : tTot + 1 ≤ (c + 6) * size p := by
     dsimp only [tTot, size]
-    nlinarith
+    rw [Nat.add_mul]
+    omega
   have hs_bd : n * (tTot + 1) ≤ b * size p :=
-    (Nat.mul_le_mul_left n ht₀).trans
-      (Nat.mul_le_mul_right _ (Nat.le_succ n) |>.trans_eq (Nat.mul_assoc ..).symm)
+    (Nat.mul_le_mul_left n ht₀).trans_eq (Nat.mul_assoc ..).symm
   refine ⟨⟨tTot, hhalted, ?_⟩, (runsInTime_of_halted hhalted).mono ?_,
     runsInSpace_of_halted hhalted ?_⟩
   · rw [hrun_fin]
     simpa [Cfg.mapState, MultiTapeTM.inCfg, MultiTapeTM.embed, encBool_apply, sim, initSim] using
       houtSim
   · exact (Nat.le_succ _).trans (ht₀.trans
-      (Nat.mul_le_mul_right _ (Nat.le_mul_of_pos_left (c + 10) (Nat.succ_pos n))))
+      (Nat.mul_le_mul_right _ (Nat.le_mul_of_pos_left (c + 6) (by omega : 0 < n))))
   · exact (MultiTapeNTM.RunPath.ofDeterministic compTM
       (compTM.initCfg (encProd encTraceEmb encBits p)) tTot).space_le_mul_time_add_one.trans hs_bd
 
@@ -2540,6 +2388,20 @@ private theorem list_sum_map_ite_eq_filterMap {α γ : Type*} (l : List α)
   induction l with
   | nil => simp
   | cons x xs ih => cases h : p x <;> simp [h, ih]
+
+private theorem sum_oracleQueryLog_replicate_false {k : ℕ} {State : Type}
+    (machine : MultiTapePTM k Bool State Unit) (g : List Bool → Bool)
+    (fuel : ℕ) (input : List Bool) (f : List Bool → ℝ) :
+    ((oracleQueryLog machine g (List.replicate fuel false) input).map fun qa => f qa.1).sum =
+      ((List.range fuel).map fun i =>
+        if (machine.pendingQuery (machine.replayPrefix input
+            (machine.oracleReplies g fuel input) i)).isSome then
+          f (machine.pendingRequest (machine.replayPrefix input
+            (machine.oracleReplies g fuel input) i))
+        else 0).sum := by
+  rw [oracleQueryLog_replicate_false]
+  exact (list_sum_map_ite_eq_filterMap (List.range fuel) _ _
+    (fun qa : List Bool × Bool => f qa.1)).symm
 
 open Classical in
 /-- An adaptive deterministic fine-grained Turing reduction from `(A, encA, μA)` to `(B, encB)` at
@@ -2722,9 +2584,9 @@ private theorem oracleForwarderPTM_exec (g : List Bool → Bool) (input coins : 
               (fun () => 0) from rfl,
             hcfg2.1, hcfg2.2]
 
-/-- Concrete non-vacuity witness for `FineGrainedOracleReduction`: `oracleForwarderPTM` reads the
-full unary input `encUnary n`, submits it to the parity oracle `{n : ℕ | n % 2 = 0}`, and outputs
-the reply within `n + 2` steps and aggregate query cost `T_B n = n`. -/
+-- Concrete non-vacuity witness for `FineGrainedOracleReduction`: `oracleForwarderPTM` reads the
+-- full unary input `encUnary n`, submits it to the parity oracle `{n : ℕ | n % 2 = 0}`, and outputs
+-- the reply within `n + 2` steps and aggregate query cost `T_B n = n`.
 private example :
     Nonempty (FineGrainedOracleReduction {n : ℕ | n % 2 = 0} encUnary (fun _ => 0)
       {n : ℕ | n % 2 = 0} encUnary (fun n => ((encUnary n).length : ℝ)) 0) := by
@@ -2770,22 +2632,15 @@ private example :
         simp only [hq, ↓reduceIte]⟩
     rw [hlog' n, List.mem_singleton] at hmem
     exact ⟨n, (congrArg Prod.fst hmem).symm⟩
-  · have hsum := list_sum_map_ite_eq_filterMap (List.range ((encUnary n).length + 2))
-      (fun i => (oracleForwarderPTM.pendingQuery (oracleForwarderPTM.replayPrefix (encUnary n)
-        (oracleForwarderPTM.oracleReplies g ((encUnary n).length + 2) (encUnary n)) i)).isSome)
-      (fun i => (oracleForwarderPTM.pendingRequest (oracleForwarderPTM.replayPrefix (encUnary n)
-        (oracleForwarderPTM.oracleReplies g ((encUnary n).length + 2) (encUnary n)) i),
-        (oracleForwarderPTM.oracleReplies g ((encUnary n).length + 2) (encUnary n)).getD i false))
-      (fun qa => Function.extend encUnary (fun m => ((encUnary m).length : ℝ)) (fun _ => 0) qa.1)
-    dsimp only at hsum ⊢
-    rw [hsum, ← oracleQueryLog_replicate_false, hlog' n, List.map_singleton, List.sum_singleton,
-      encUnary.injective.extend_apply]
-    simp only [zero_mul, Real.rpow_zero, one_mul, pow_one]
+  · dsimp only
+    rw [← sum_oracleQueryLog_replicate_false, hlog' n]
+    simp only [List.map_singleton, List.sum_singleton, encUnary.injective.extend_apply,
+      zero_mul, Real.rpow_zero, one_mul, pow_one]
     cast_linarith
 
-/-- Concrete non-vacuity witness for `ZeroErrorFineGrainedOracleReduction`: `oracleForwarderPTM`
-reads `encUnary n`, submits it to the parity oracle `{n : ℕ | n % 2 = 0}` on every sufficiently
-long coin tape, never errs on any halted coin run, and halts in `n + 2` steps with cost `n`. -/
+-- Concrete non-vacuity witness for `ZeroErrorFineGrainedOracleReduction`: `oracleForwarderPTM`
+-- reads `encUnary n`, submits it to the parity oracle `{n : ℕ | n % 2 = 0}` on every sufficiently
+-- long coin tape, never errs on any halted coin run, and halts in `n + 2` steps with cost `n`.
 private example :
     Nonempty (ZeroErrorFineGrainedOracleReduction {n : ℕ | n % 2 = 0} encUnary (fun _ => 0)
       {n : ℕ | n % 2 = 0} encUnary (fun n => ((encUnary n).length : ℝ)) 0) := by
@@ -2928,12 +2783,11 @@ private theorem oracleExecTrace_replicate_of_halted {k : ℕ} {State : Type} {in
           obtain ⟨hp, heq⟩ := ih t₂ _ h₂
           exact ⟨List.cons_prefix_cons.mpr ⟨rfl, hp⟩, heq⟩
 
-open Classical in
 private theorem length_encTraceList_liftTraceWithAux_le {β : Type} (encB : β ↪ List Bool)
     (T_B : β → ℝ) (auxOf : List Bool → Bool → List Bool) (C_q : ℕ)
     (haux : ∀ q ans,
-      (2 * (auxOf q ans).length + 2 * q.length + 6 : ℝ) ≤
-        (C_q : ℝ) * (Function.extend encB T_B (fun _ => (0 : ℝ)) q + 1) + 2 * q.length)
+      (2 * (auxOf q ans).length + 6 : ℝ) ≤
+        (C_q : ℝ) * (Function.extend encB T_B (fun _ => (0 : ℝ)) q + 1))
     (l : List (Bool ⊕ (Bool × List Bool × Bool))) :
     ((encTraceList (liftTraceWithAux auxOf l)).length : ℝ) ≤
       (C_q : ℝ) * (((l.filterMap fun | .inl _ => none | .inr (_, q, a) => some (q, a)).map
@@ -3032,18 +2886,33 @@ private theorem exists_rat_exp_approx {δ δ' : ℝ} (hδ_lt : δ < δ') (hδ'_n
     ∃ pRat qRat : ℕ, 0 < qRat ∧
       (∀ n : ℕ, (2 : ℝ) ^ (δ * n) ≤ (2 : ℝ) ^ (pRat * n / qRat + 1 : ℕ)) ∧
       (∀ n : ℕ, ((2 : ℝ) ^ (pRat * n / qRat + 1 : ℕ)) ≤ 2 * (2 : ℝ) ^ (δ' * n)) := by
-  let qRat : ℕ := if δ ≤ 0 then 1 else ⌈2 / (δ' - δ)⌉₊ + 1
-  let pRat : ℕ := if δ ≤ 0 then 0 else ⌈δ * qRat⌉₊
-  have hq_pos : 0 < qRat := by dsimp only [qRat]; split_ifs <;> omega
-  refine ⟨pRat, qRat, hq_pos, fun n => ?_, fun n => ?_⟩
-  · rw [← Real.rpow_natCast]
-    refine Real.rpow_le_rpow_of_exponent_le (by norm_num) ?_
-    by_cases hδ0 : δ ≤ 0
-    · have h1 : δ * n ≤ 0 := mul_nonpos_of_nonpos_of_nonneg hδ0 (Nat.cast_nonneg n)
+  by_cases hδ0 : δ ≤ 0
+  · refine ⟨0, 1, by omega, fun n => ?_, fun n => ?_⟩
+    · rw [← Real.rpow_natCast]
+      refine Real.rpow_le_rpow_of_exponent_le (by norm_num) ?_
+      have h1 : δ * n ≤ 0 := mul_nonpos_of_nonpos_of_nonneg hδ0 (Nat.cast_nonneg n)
       cast_linarith
-    · push Not at hδ0
-      have hp_ge : δ * qRat ≤ pRat := by simp [pRat, hδ0.not_ge, Nat.le_ceil]
-      have hqR : (0 : ℝ) < qRat := by exact_mod_cast hq_pos
+    · simp only [zero_mul, Nat.zero_div, zero_add, pow_one]
+      exact le_mul_of_one_le_right (by norm_num)
+        (Real.one_le_rpow (by norm_num) (mul_nonneg hδ'_nn (Nat.cast_nonneg n)))
+  · push Not at hδ0
+    let qRat : ℕ := ⌈2 / (δ' - δ)⌉₊ + 1
+    let pRat : ℕ := ⌈δ * qRat⌉₊
+    have hq_pos : 0 < qRat := Nat.succ_pos _
+    have hqR : (0 : ℝ) < qRat := by exact_mod_cast hq_pos
+    have hp_ge : δ * qRat ≤ pRat := Nat.le_ceil _
+    have hq_ge : 2 / (δ' - δ) < qRat := by
+      have := Nat.le_ceil (2 / (δ' - δ))
+      dsimp only [qRat]
+      cast_linarith
+    have hp_lt : (pRat : ℝ) < δ * qRat + 1 := Nat.ceil_lt_add_one (mul_nonneg hδ0.le hqR.le)
+    have hpq_le : (pRat : ℝ) / qRat ≤ δ' := by
+      rw [div_le_iff₀ hqR]
+      have hinv := (div_lt_iff₀ (sub_pos.mpr hδ_lt)).mp hq_ge
+      linarith
+    refine ⟨pRat, qRat, hq_pos, fun n => ?_, fun n => ?_⟩
+    · rw [← Real.rpow_natCast]
+      refine Real.rpow_le_rpow_of_exponent_le (by norm_num) ?_
       have hdiv : ((pRat * n : ℕ) : ℝ) / qRat < (pRat * n / qRat + 1 : ℕ) := by
         have hlt := Nat.lt_div_mul_add hq_pos (a := pRat * n)
         rw [div_lt_iff₀ hqR]
@@ -3053,26 +2922,10 @@ private theorem exists_rat_exp_approx {δ δ' : ℝ} (hδ_lt : δ < δ') (hδ'_n
         have := mul_le_mul_of_nonneg_right hp_ge (Nat.cast_nonneg n)
         linarith
       linarith
-  · rw [pow_succ, mul_comm _ (2 : ℝ)]
-    refine mul_le_mul_of_nonneg_left ?_ (by norm_num)
-    rw [← Real.rpow_natCast]
-    refine Real.rpow_le_rpow_of_exponent_le (by norm_num) ?_
-    by_cases hδ0 : δ ≤ 0
-    · simp only [pRat, hδ0, ↓reduceIte, zero_mul, Nat.zero_div, Nat.cast_zero]
-      exact mul_nonneg hδ'_nn (Nat.cast_nonneg n)
-    · push Not at hδ0
-      have hqR : (0 : ℝ) < qRat := by exact_mod_cast hq_pos
-      have hq_ge : 2 / (δ' - δ) < qRat := by
-        simp only [qRat, hδ0.not_ge, ↓reduceIte]
-        have := Nat.le_ceil (2 / (δ' - δ))
-        cast_linarith
-      have hp_lt : (pRat : ℝ) < δ * qRat + 1 := by
-        simp only [pRat, hδ0.not_ge, ↓reduceIte]
-        exact Nat.ceil_lt_add_one (mul_nonneg hδ0.le hqR.le)
-      have hpq_le : (pRat : ℝ) / qRat ≤ δ' := by
-        rw [div_le_iff₀ hqR]
-        have hinv := (div_lt_iff₀ (sub_pos.mpr hδ_lt)).mp hq_ge
-        linarith
+    · rw [pow_succ, mul_comm _ (2 : ℝ)]
+      refine mul_le_mul_of_nonneg_left ?_ (by norm_num)
+      rw [← Real.rpow_natCast]
+      refine Real.rpow_le_rpow_of_exponent_le (by norm_num) ?_
       have hnat_div : ((pRat * n / qRat : ℕ) : ℝ) ≤ (pRat : ℝ) / qRat * n := by
         rw [← mul_div_right_comm, le_div_iff₀ hqR]
         exact_mod_cast Nat.div_mul_le_self (pRat * n) qRat
@@ -3131,8 +2984,6 @@ private theorem traceVerifier_sound {α β : Type} {encA : α ↪ List Bool} {en
     (fun coin q ans aux hmem ⟨y, hy⟩ => by
       have htok_ok := List.all_eq_true.mp hall _ hmem
       subst hy
-      have himg : (encB y ∈ encB '' B) ↔ y ∈ B :=
-        ⟨fun ⟨y', hy', heq⟩ => encB.injective heq ▸ hy', fun hyB => ⟨y, hyB, rfl⟩⟩
       simp only [verifyOneToken, Bool.and_eq_true] at htok_ok
       rcases htok_ok with ⟨_, hcheck⟩
       cases ans
@@ -3140,12 +2991,12 @@ private theorem traceVerifier_sound {α β : Type} {encA : α ↪ List Bool} {en
         have hy_not : y ∉ B := (hBn y).mpr ⟨undelimit aux,
           runClosedCoins_ofDeterministic_eq_unary_false_imp (htmLn y) _ hcheck.1,
           runClosedCoins_ofDeterministic_eq_true_imp (htmVn (y, undelimit aux)) _ hcheck.2⟩
-        simp [himg, hy_not]
+        simp [encB.injective.mem_set_image, hy_not]
       · simp only [↓reduceIte, Bool.and_eq_true, decide_eq_true_eq] at hcheck
         have hy_mem : y ∈ B := (hBy y).mpr ⟨undelimit aux,
           runClosedCoins_ofDeterministic_eq_unary_false_imp (htmLy y) _ hcheck.1,
           runClosedCoins_ofDeterministic_eq_true_imp (htmVy (y, undelimit aux)) _ hcheck.2⟩
-        simp [himg, hy_mem])
+        simp [encB.injective.mem_set_image, hy_mem])
   exact hsound a _ hdet hfin.1 hfin.2
 
 private theorem trace_frame_len_bound {tsLen rawLen qSum stepB C_q c e lenA expV C_tr : ℕ}
@@ -3156,21 +3007,20 @@ private theorem trace_frame_len_bound {tsLen rawLen qSum stepB C_q c e lenA expV
     (hraw : rawLen ≤ stepB) (hq : qSum ≤ stepB)
     (hexp : (2 : ℝ) ^ δ ≤ (2 : ℝ) ^ expV)
     (hCtr : 2 * (2 * C_q + 4) * (2 * c) + 2 ≤ C_tr) :
-    2 * tsLen + 1 ≤ C_tr * 2 ^ expV * (lenA + 1) ^ (e + 1) := by
+    2 * tsLen + 1 ≤ C_tr * 2 ^ expV * (lenA + 1) ^ e := by
   have hbase1 : (1 : ℝ) ≤ (lenA : ℝ) + 1 := by cast_linarith
   have h2pow_pos : (1 : ℝ) ≤ (2 : ℝ) ^ expV := by exact_mod_cast Nat.one_le_two_pow
-  have hdom : (2 : ℝ) ^ δ * ((lenA : ℝ) + 1) ^ e ≤
-      (2 : ℝ) ^ expV * ((lenA : ℝ) + 1) ^ (e + 1) :=
-    mul_le_mul hexp (pow_le_pow_right₀ hbase1 (Nat.le_succ e)) (by positivity) (by positivity)
-  have h1dom : (1 : ℝ) ≤ (2 : ℝ) ^ expV * ((lenA : ℝ) + 1) ^ (e + 1) :=
+  have hdom : (2 : ℝ) ^ δ * ((lenA : ℝ) + 1) ^ e ≤ (2 : ℝ) ^ expV * ((lenA : ℝ) + 1) ^ e :=
+    mul_le_mul_of_nonneg_right hexp (by positivity)
+  have h1dom : (1 : ℝ) ≤ (2 : ℝ) ^ expV * ((lenA : ℝ) + 1) ^ e :=
     one_le_mul_of_one_le_of_one_le h2pow_pos (one_le_pow₀ hbase1)
   have hlen1 : (tsLen : ℝ) ≤ (2 * C_q + 4) * (c * (2 ^ δ * ((lenA : ℝ) + 1) ^ e) + c) := by
     cast_nlinarith
   have hS2 : c * (2 ^ δ * ((lenA : ℝ) + 1) ^ e) + c ≤
-      (2 * c : ℝ) * ((2 : ℝ) ^ expV * ((lenA : ℝ) + 1) ^ (e + 1)) := by
+      (2 * c : ℝ) * ((2 : ℝ) ^ expV * ((lenA : ℝ) + 1) ^ e) := by
     cast_nlinarith
   have hR : ((2 * tsLen + 1 : ℕ) : ℝ) ≤
-      ((C_tr * 2 ^ expV * (lenA + 1) ^ (e + 1) : ℕ) : ℝ) := by
+      ((C_tr * 2 ^ expV * (lenA + 1) ^ e : ℕ) : ℝ) := by
     cast_nlinarith
   exact_mod_cast hR
 
@@ -3179,8 +3029,8 @@ private theorem simulate_oracle_time_bound
     {δ' : ℝ} {μV : ℕ} (hδ'_nn : 0 ≤ δ')
     (hTexp_a : TexpV ≤ Cexp * (lenA + 1) ^ dexp)
     (hExpLen_a : expFullV ≤ cExpLen * (lenA + 1) ^ dExpLen)
-    (hℓR : (ℓV : ℝ) ≤ (M_ℓ : ℝ) * ((2 : ℝ) ^ (δ' * μV) * ((lenA : ℝ) + 1) ^ (e + 1))) :
-    let E_tot := max dexp (dExpLen + e + 1) + 1
+    (hℓR : (ℓV : ℝ) ≤ (M_ℓ : ℝ) * ((2 : ℝ) ^ (δ' * μV) * ((lenA : ℝ) + 1) ^ e)) :
+    let E_tot := max dexp (dExpLen + e) + 1
     let K_tot := Cexp + (cExpLen + 2) * M_ℓ + 8
     ((lenA + (TexpV + (expFullV + 1) * ℓV) + (2 * lenA + 1 + ℓV) : ℕ) : ℝ) ≤
       (K_tot : ℝ) * ((2 : ℝ) ^ (δ' * μV) * ((lenA : ℝ) + 1) ^ E_tot) + K_tot := by
@@ -3188,12 +3038,12 @@ private theorem simulate_oracle_time_bound
   have hbase1 : (1 : ℝ) ≤ (lenA : ℝ) + 1 := by cast_linarith
   have hP1 : ((lenA : ℝ) + 1) ^ dexp ≤ ((lenA : ℝ) + 1) ^ E_tot :=
     pow_le_pow_right₀ hbase1 ((le_max_left _ _).trans (Nat.le_succ _))
-  have hP2 : ((lenA : ℝ) + 1) ^ (dExpLen + (e + 1)) ≤ ((lenA : ℝ) + 1) ^ E_tot :=
+  have hP2 : ((lenA : ℝ) + 1) ^ (dExpLen + e) ≤ ((lenA : ℝ) + 1) ^ E_tot :=
     pow_le_pow_right₀ hbase1
-      (by dsimp only [E_tot]; have := le_max_right dexp (dExpLen + e + 1); omega)
-  have hP3 : ((lenA : ℝ) + 1) ^ (e + 1) ≤ ((lenA : ℝ) + 1) ^ E_tot :=
+      (by dsimp only [E_tot]; have := le_max_right dexp (dExpLen + e); omega)
+  have hP3 : ((lenA : ℝ) + 1) ^ e ≤ ((lenA : ℝ) + 1) ^ E_tot :=
     pow_le_pow_right₀ hbase1
-      (by dsimp only [E_tot]; have := le_max_right dexp (dExpLen + e + 1); omega)
+      (by dsimp only [E_tot]; have := le_max_right dexp (dExpLen + e); omega)
   have hP4 : ((lenA : ℝ) + 1) ≤ ((lenA : ℝ) + 1) ^ E_tot := by
     simpa only [pow_one] using pow_le_pow_right₀ hbase1 (show 1 ≤ E_tot by omega)
   have h2ge1 : (1 : ℝ) ≤ (2 : ℝ) ^ (δ' * μV) :=
@@ -3211,9 +3061,9 @@ private theorem simulate_oracle_time_bound
     have h2 := mul_le_mul h1 hℓR (Nat.cast_nonneg _) (by positivity)
     refine h2.trans ?_
     have hrw : ((cExpLen : ℝ) + 1) * ((lenA : ℝ) + 1) ^ dExpLen *
-        ((M_ℓ : ℝ) * ((2 : ℝ) ^ (δ' * μV) * ((lenA : ℝ) + 1) ^ (e + 1))) =
+        ((M_ℓ : ℝ) * ((2 : ℝ) ^ (δ' * μV) * ((lenA : ℝ) + 1) ^ e)) =
         ((cExpLen : ℝ) + 1) * M_ℓ *
-          ((2 : ℝ) ^ (δ' * μV) * ((lenA : ℝ) + 1) ^ (dExpLen + (e + 1))) := by
+          ((2 : ℝ) ^ (δ' * μV) * ((lenA : ℝ) + 1) ^ (dExpLen + e)) := by
       rw [pow_add]
       ring
     rw [hrw]
@@ -3262,7 +3112,6 @@ private theorem simulate_oracle_reduction_core {α β : Type} {encA : α ↪ Lis
           Function.extend encB T_B (fun _ => (0 : ℝ)) qa.1).sum : ℝ) ≤
           c * (2 ^ (δ * μA a) * ((encA a).length + 1) ^ e) + c) :
     NondetDecidableInExpTime {a | MultiTapeTM.indicator A a = target} encA μA δ' := by
-  classical
   obtain ⟨ℓy, Vy, Tℓy, Sℓy, Tvy, Svy, cy, hℓy, hVy, hty, hBy⟩ := hB_yes
   obtain ⟨ℓn, Vn, Tℓn, Sℓn, Tvn, Svn, cn, hℓn, hVn, htn, hBn⟩ := hB_no
   obtain ⟨cLy_len, hLy_len⟩ := hℓy.length_le_time
@@ -3289,8 +3138,7 @@ private theorem simulate_oracle_reduction_core {α β : Type} {encA : α ↪ Lis
   let C_q := qC cLy_len cLy cVy cy + qC cLn_len cLn cVn cn + 6
   let C_tr := 2 * (2 * C_q + 4) * (2 * c) + 2
   let expFn : α → ℕ := fun a => pRat * μA a / qRat + 1
-  let expFull : α → ℕ :=
-    fun a => expFn a + (e + 1) * Nat.size ((encA a).length + 1) + Nat.size C_tr
+  let expFull : α → ℕ := fun a => expFn a + e * Nat.size ((encA a).length + 1) + Nat.size C_tr
   let ℓ : α → ℕ := fun a => 2 ^ expFull a
   have hExpFull_pt : ComputableInPolyTime expFull encA encUnary := by
     have hdiv : ComputableInPolyTime (fun a => pRat * μA a / qRat) encA encUnary :=
@@ -3303,35 +3151,29 @@ private theorem simulate_oracle_reduction_core {α β : Type} {encA : α ↪ Lis
   obtain ⟨Cexp, dexp, hTexp_le⟩ := hTexp_poly.exists_le
   obtain ⟨cExpLen, dExpLen, hExpLen_le⟩ := hExpFull_pt.polyBounded_length.exists_le
   have hℓ_split (a : α) :
-      ℓ a = 2 ^ expFn a * 2 ^ ((e + 1) * Nat.size ((encA a).length + 1)) * 2 ^ Nat.size C_tr := by
+      ℓ a = 2 ^ expFn a * 2 ^ (e * Nat.size ((encA a).length + 1)) * 2 ^ Nat.size C_tr := by
     simp [ℓ, expFull, pow_add]
-  have hℓ_ge (a : α) : C_tr * 2 ^ expFn a * ((encA a).length + 1) ^ (e + 1) ≤ ℓ a := by
-    have hL : ((encA a).length + 1) ^ (e + 1) ≤ 2 ^ ((e + 1) * Nat.size ((encA a).length + 1)) := by
-      rw [mul_comm (e + 1), pow_mul]
+  have hℓ_ge (a : α) : C_tr * 2 ^ expFn a * ((encA a).length + 1) ^ e ≤ ℓ a := by
+    have hL : ((encA a).length + 1) ^ e ≤ 2 ^ (e * Nat.size ((encA a).length + 1)) := by
+      rw [mul_comm e, pow_mul]
       exact Nat.pow_le_pow_left (Nat.lt_size_self _).le _
     rw [hℓ_split, mul_comm C_tr, mul_assoc, mul_comm C_tr, mul_assoc]
     exact Nat.mul_le_mul_left _ (Nat.mul_le_mul hL (Nat.lt_size_self C_tr).le)
   have hℓ_le (a : α) :
-      (ℓ a : ℝ) ≤ (2 * (2 * C_tr + 1) * 3 ^ (e + 1) : ℕ) *
-        (2 ^ (δ' * μA a) * ((encA a).length + 1) ^ (e + 1)) := by
-    have hL : 2 ^ ((e + 1) * Nat.size ((encA a).length + 1)) ≤
-        3 ^ (e + 1) * ((encA a).length + 1) ^ (e + 1) := by
-      rw [mul_comm (e + 1), pow_mul, ← mul_pow]
+      (ℓ a : ℝ) ≤ (2 * (2 * C_tr + 1) * 3 ^ e : ℕ) *
+        (2 ^ (δ' * μA a) * ((encA a).length + 1) ^ e) := by
+    have hL : 2 ^ (e * Nat.size ((encA a).length + 1)) ≤ 3 ^ e * ((encA a).length + 1) ^ e := by
+      rw [mul_comm e, pow_mul, ← mul_pow]
       exact Nat.pow_le_pow_left
         (by have := Nat.two_pow_size_le ((encA a).length + 1); omega) _
-    have hnat : ℓ a ≤ ((2 * C_tr + 1) * 3 ^ (e + 1)) *
-        (2 ^ expFn a * ((encA a).length + 1) ^ (e + 1)) :=
-      calc ℓ a
-          = 2 ^ expFn a * 2 ^ ((e + 1) * Nat.size ((encA a).length + 1)) * 2 ^ Nat.size C_tr :=
-            hℓ_split a
-        _ ≤ 2 ^ expFn a * (3 ^ (e + 1) * ((encA a).length + 1) ^ (e + 1)) * (2 * C_tr + 1) :=
-            Nat.mul_le_mul (Nat.mul_le_mul_left _ hL) (Nat.two_pow_size_le C_tr)
-        _ = ((2 * C_tr + 1) * 3 ^ (e + 1)) * (2 ^ expFn a * ((encA a).length + 1) ^ (e + 1)) := by
-            ring
+    have hnat : ℓ a ≤ ((2 * C_tr + 1) * 3 ^ e) * (2 ^ expFn a * ((encA a).length + 1) ^ e) := by
+      rw [hℓ_split]
+      exact (Nat.mul_le_mul (Nat.mul_le_mul_left _ hL) (Nat.two_pow_size_le C_tr)).trans_eq
+        (by ring)
     have hmul := mul_le_mul_of_nonneg_left
       (mul_le_mul_of_nonneg_right (hexp_le (μA a))
-        (by positivity : (0 : ℝ) ≤ (((encA a).length : ℝ) + 1) ^ (e + 1)))
-      (Nat.cast_nonneg ((2 * C_tr + 1) * 3 ^ (e + 1)))
+        (by positivity : (0 : ℝ) ≤ (((encA a).length : ℝ) + 1) ^ e))
+      (Nat.cast_nonneg ((2 * C_tr + 1) * 3 ^ e))
     cast_linarith
   have hV_complete : ∀ a, MultiTapeTM.indicator A a = target →
       ∃ w : List Bool, w.length = ℓ a ∧ V (a, w) = true := by
@@ -3349,35 +3191,6 @@ private theorem simulate_oracle_reduction_core {α β : Type} {encA : α ↪ Lis
         else packCert cLn cVn Tℓn Tvn y (Classical.choose ((hBn y).mp hy))
       else []
     let ts := liftTraceWithAux auxOf raw
-    have hraw_props : ∀ (cs : List Bool) (cfg : Config k Bool State Unit (encA a)) e,
-        e ∈ (oracleExecTrace machine g cs cfg).1 →
-        (match e with | .inl c => c | .inr (c, _, _) => c) ∈ cs ∧
-        ∀ c q ans, e = .inr (c, q, ans) → ans = g q := by
-      intro cs
-      induction cs with
-      | nil => exact fun _ _ he => nomatch he
-      | cons b cs ih =>
-        intro cfg e he
-        simp only [oracleExecTrace] at he
-        cases hs : cfg.tapes.state with
-        | none => simp [hs] at he
-        | some st =>
-          simp only [hs] at he
-          cases ht : machine.tr st cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols
-              cfg.answerSymbols b with
-          | step action sym move =>
-            simp only [ht, List.mem_cons] at he
-            rcases he with rfl | he'
-            · exact ⟨List.mem_cons_self .., fun _ _ _ h => nomatch h⟩
-            · exact ⟨List.mem_cons_of_mem _ (ih _ _ he').1, (ih _ _ he').2⟩
-          | query op next =>
-            cases op
-            simp only [ht, List.mem_cons] at he
-            rcases he with rfl | he'
-            · refine ⟨List.mem_cons_self .., fun _ _ _ h => ?_⟩
-              cases h
-              rfl
-            · exact ⟨List.mem_cons_of_mem _ (ih _ _ he').1, (ih _ _ he').2⟩
     have hpack_ok {kL kV : ℕ} {SL SV : Type} {cL cV : ℕ} {ℓ₀ Tℓ Sℓ : β → ℕ}
         {V₀ : β × List Bool → Bool} {Tv Sv : β × List Bool → ℕ}
         {tmL : MultiTapeTM kL Bool SL} {tmV : MultiTapeTM kV Bool SV}
@@ -3401,13 +3214,15 @@ private theorem simulate_oracle_reduction_core {α β : Type} {encA : α ↪ Lis
       rw [List.all_eq_true]
       intro tok htok
       obtain ⟨e, he_mem, rfl⟩ := List.mem_map.mp htok
-      have hprop := hraw_props coins (machine.initialConfig (encA a)) e he_mem
+      have hprop :=
+        oracleExecTrace_mem_props machine g coins (machine.initialConfig (encA a)) he_mem
+      have hcoinOk : ((!requireDet) || !(Sum.elim id Prod.fst e)) = true := by
+        have hc : requireDet = true → Sum.elim id Prod.fst e = false :=
+          fun hr => hcoins_det hr _ hprop.1
+        cases requireDet <;> simp [hc]
       rcases e with c | ⟨c, q, ans⟩
-      · have hc : requireDet = true → c = false := fun hr => hcoins_det hr c hprop.1
-        cases requireDet <;> simp [verifyOneToken, hc]
-      · have hc : requireDet = true → c = false := fun hr => hcoins_det hr c hprop.1
-        have hcoinOk : ((!requireDet) || (!c)) = true := by cases requireDet <;> simp [hc]
-        have hq_ex : ∃ y : β, encB y = q := hvalid_all a coins q hcoins_det (by
+      · exact hcoinOk
+      · have hq_ex : ∃ y : β, encB y = q := hvalid_all a coins q hcoins_det (by
           rw [oracleQueryLog, ← oracleExecTrace_filterMap_eq_oracleQueryLogFrom]
           exact List.mem_map.mpr ⟨(q, ans),
             List.mem_filterMap.mpr ⟨.inr (c, q, ans), he_mem, rfl⟩, rfl⟩)
@@ -3416,22 +3231,19 @@ private theorem simulate_oracle_reduction_core {α β : Type} {encA : α ↪ Lis
         have hans_eq : ans = decide (y ∈ B) := by
           rw [hprop.2 c q ans rfl]
           simp only [g, ← hy_eq]
-          exact decide_eq_decide.mpr
-            ⟨fun ⟨y', hy', heq⟩ => encB.injective heq ▸ hy', fun hyB => ⟨y, hyB, rfl⟩⟩
+          exact decide_eq_decide.mpr encB.injective.mem_set_image
+        simp only [Sum.elim_inr] at hcoinOk
         simp only [verifyOneToken, hcoinOk, Bool.true_and, auxOf, hq_ex, ↓reduceDIte, ← hy_def]
-        by_cases hyB : y ∈ B
-        · simp only [hyB, hans_eq, decide_true, ↓reduceDIte, ↓reduceIte, Bool.and_eq_true,
-            decide_eq_true_eq, ← hy_eq]
-          exact hpack_ok htmLy htmVy y _ (Classical.choose_spec ((hBy y).mp hyB))
-        · simp only [hyB, hans_eq, decide_false, ↓reduceDIte, Bool.false_eq_true, ↓reduceIte,
-            Bool.and_eq_true, decide_eq_true_eq, ← hy_eq]
-          exact hpack_ok htmLn htmVn y _ (Classical.choose_spec ((hBn y).mp hyB))
+        by_cases hyB : y ∈ B <;>
+          simp only [hyB, hans_eq, decide_true, decide_false, ↓reduceDIte, Bool.false_eq_true,
+            ↓reduceIte, Bool.and_eq_true, decide_eq_true_eq, ← hy_eq]
+        · exact hpack_ok htmLy htmVy y _ (Classical.choose_spec ((hBy y).mp hyB))
+        · exact hpack_ok htmLn htmVn y _ (Classical.choose_spec ((hBn y).mp hyB))
     have hpack_len {cL_len cL cV cB : ℕ} {ℓ₀ Tℓ : β → ℕ} {Tv : β × List Bool → ℕ}
         (hLen : ∀ y, (encUnary (ℓ₀ y)).length ≤ cL_len * (Tℓ y + 1))
         (htB : ∀ y w, w.length = ℓ₀ y → ((encB y).length + Tℓ y + Tv (y, w) : ℝ) ≤ cB * T_B y + cB)
         (hCq : qC cL_len cL cV cB ≤ C_q) (y : β) (cert : List Bool) (hcl : cert.length = ℓ₀ y) :
-        (2 * (packCert cL cV Tℓ Tv y cert).length + 2 * (encB y).length + 6 : ℝ) ≤
-          (C_q : ℝ) * (T_B y + 1) + 2 * (encB y).length := by
+        (2 * (packCert cL cV Tℓ Tv y cert).length + 6 : ℝ) ≤ (C_q : ℝ) * (T_B y + 1) := by
       have hTB0 : 0 ≤ T_B y := hTB_nn y
       have hclen : cert.length ≤ cL_len * (Tℓ y + 1) := by
         simpa only [hcl, encUnary_apply, List.length_replicate] using hLen y
@@ -3444,20 +3256,17 @@ private theorem simulate_oracle_reduction_core {α β : Type} {encA : α ↪ Lis
       dsimp only [qC] at hCq
       cast_nlinarith
     have haux_len_le (q : List Bool) (ans : Bool) :
-        (2 * (auxOf q ans).length + 2 * q.length + 6 : ℝ) ≤
-          (C_q : ℝ) * (Function.extend encB T_B (fun _ => (0 : ℝ)) q + 1) + 2 * q.length := by
+        (2 * (auxOf q ans).length + 6 : ℝ) ≤
+          (C_q : ℝ) * (Function.extend encB T_B (fun _ => (0 : ℝ)) q + 1) := by
       by_cases hq : ∃ y : β, encB y = q
       · set y := hq.choose with hy_def
         have hy_eq : encB y = q := hq.choose_spec
         have hq_ext : Function.extend encB T_B (fun _ => (0 : ℝ)) q = T_B y := by
           rw [← hy_eq, encB.injective.extend_apply]
-        have hq_len : q.length = (encB y).length := congrArg List.length hy_eq.symm
-        simp only [auxOf, hq, ↓reduceDIte, ← hy_def, hq_ext, hq_len]
-        by_cases hyB : y ∈ B
-        · simpa only [hyB, ↓reduceDIte] using
-            hpack_len hLy_len hty (by omega) y _ (Classical.choose_spec ((hBy y).mp hyB)).1
-        · simpa only [hyB, ↓reduceDIte] using
-            hpack_len hLn_len htn (by omega) y _ (Classical.choose_spec ((hBn y).mp hyB)).1
+        simp only [auxOf, hq, ↓reduceDIte, ← hy_def, hq_ext]
+        by_cases hyB : y ∈ B <;> simp only [hyB, ↓reduceDIte]
+        · exact hpack_len hLy_len hty (by omega) y _ (Classical.choose_spec ((hBy y).mp hyB)).1
+        · exact hpack_len hLn_len htn (by omega) y _ (Classical.choose_spec ((hBn y).mp hyB)).1
       · simp only [auxOf, hq, ↓reduceDIte, List.length_nil, Nat.cast_zero, mul_zero, zero_add,
           Function.extend_apply' _ _ _ hq]
         have : 6 ≤ C_q := by omega
@@ -3481,8 +3290,8 @@ private theorem simulate_oracle_reduction_core {α β : Type} {encA : α ↪ Lis
     rw [traceMatchesMachine, traceMatchesFrom_complete machine g target auxOf coins
       (machine.initialConfig (encA a)) hhalt hout, htok_all]
     rfl
-  let M_ℓ := 2 * (2 * C_tr + 1) * 3 ^ (e + 1)
-  refine ⟨max dexp (dExpLen + e + 1) + 1, ℓ, V, _, _, _, _, Cexp + (cExpLen + 2) * M_ℓ + 8,
+  let M_ℓ := 2 * (2 * C_tr + 1) * 3 ^ e
+  refine ⟨max dexp (dExpLen + e) + 1, ℓ, V, _, _, _, _, Cexp + (cExpLen + 2) * M_ℓ + 8,
     ComputableInO.unary_two_pow.comp hExpFullO,
     computableInO_traceVerifier machine requireDet target tmLy tmVy tmLn tmVn,
     fun a w hw => ?_, fun a => ⟨hV_complete a, fun ⟨w, _, hVw⟩ =>
@@ -3504,7 +3313,6 @@ private theorem simulate_fineGrainedOracleReduction {α β : Type}
     (hB_yes : NondetDecidableInTimeO B encB T_B) (hB_no : CoNondetDecidableInTimeO B encB T_B)
     (R : FineGrainedOracleReduction A encA μA B encB T_B δ) (target : Bool) :
     NondetDecidableInExpTime {a | MultiTapeTM.indicator A a = target} encA μA δ' := by
-  classical
   have := R.finite_state
   let g : List Bool → Bool := fun w => decide (w ∈ encB '' B)
   have hhalt_det (a : α) :
@@ -3549,16 +3357,7 @@ private theorem simulate_fineGrainedOracleReduction {α β : Type}
     refine ⟨List.replicate (R.stepBound a) false, by simp,
       fun _ b hb => List.eq_of_mem_replicate hb, (hhalt_det a).1,
       by rw [(hhalt_det a).2, ha], ?_⟩
-    rw [oracleQueryLog_replicate_false]
-    have hsum := list_sum_map_ite_eq_filterMap (List.range (R.stepBound a))
-      (fun i => (R.machine.pendingQuery (R.machine.replayPrefix (encA a)
-        (R.machine.oracleReplies g (R.stepBound a) (encA a)) i)).isSome)
-      (fun i => (R.machine.pendingRequest (R.machine.replayPrefix (encA a)
-        (R.machine.oracleReplies g (R.stepBound a) (encA a)) i),
-        (R.machine.oracleReplies g (R.stepBound a) (encA a)).getD i false))
-      (fun qa => Function.extend encB T_B (fun _ => (0 : ℝ)) qa.1)
-    dsimp only at hsum ⊢
-    rw [← hsum]
+    rw [sum_oracleQueryLog_replicate_false]
     exact R.aggregate_cost_le a
 
 open Classical in
@@ -3570,7 +3369,6 @@ private theorem simulate_zeroErrorFineGrainedOracleReduction {α β : Type}
     (hB_yes : NondetDecidableInTimeO B encB T_B) (hB_no : CoNondetDecidableInTimeO B encB T_B)
     (R : ZeroErrorFineGrainedOracleReduction A encA μA B encB T_B δ) (target : Bool) :
     NondetDecidableInExpTime {a | MultiTapeTM.indicator A a = target} encA μA δ' := by
-  classical
   have := R.finite_state
   refine simulate_oracle_reduction_core hμ_pt hTB_nn hδ_lt hδ'_nn hB_yes hB_no
     R.machine false target R.stepBound_le ?_
