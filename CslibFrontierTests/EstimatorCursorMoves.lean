@@ -341,22 +341,51 @@ example :
       readDefault.expressionEnabled 0 1 4 quarter quarter.root.2 = false ∧
       ({ readDefault with replayedPlace := some ⟨0, false⟩ } : Parameters 3 1).expressionEnabled
         0 1 1024 quarter quarter.root.2 = false ∧
-      (readDefault.nativeExpressionContext 0 1 4 quarter quarter.root.2).cap = 12 ∧
+      (readDefault.nativeExpressionContext 4 quarter quarter.root.2).cap = 12 ∧
       (arg (some 7) 0).clampShift = (arg none 0).clampShift + 4 ∧
       ((clampController 3 1).script (arg none 1)).run oracle 5 = (.inr zeroDig, 5) := by
-  intro task row inv arg oracle invalid badExplicit badDefault readExplicit readDefault quarter
-  refine ⟨rfl, rfl, rfl, rfl, rfl, ?_, rfl, ?_, rfl, rfl⟩
-  · cases h : readDefault.expressionEnabled 0 1 4 quarter quarter.root.2 with
-    | false => rfl
-    | true =>
-      have room := of_decide_eq_true (Bool.and_eq_true_iff.mp h).2
-      have place : readDefault.signalRead.place = 7 * readDefault.row.query.slack + 12 := rfl
-      omega
-  · change max (readDefault.expressionCap 0 1 4 quarter) (inv.precisionCeiling 4) = 12
-    rw [show inv.precisionCeiling 4 = 12 by rfl]
-    apply max_eq_right
-    unfold Parameters.expressionCap
-    exact (Nat.sub_le ..).trans (Nat.mul_le_mul_left 4 (dyadicSlack_groups_le 2 1))
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+open ForwardTerminal ForwardTerminal.ContributionStack Cslib.StreamArithmetic in
+-- A quarter-default expression can use its caller's digit above the local cap.
+-- The same controller checks the initial clock before allocating unary places.
+example :
+    let program := RowExprProgram.quarterDefault
+    let node := program.root.2
+    let cost := node.val.depth * program.expr.gapBound
+    let task : RowTaskData 3 := ⟨⟨0, 1, 1, 1, 1, [], []⟩, 0, .bin, false⟩
+    let row : ForwardTerminal.Row 3 := ⟨task, default, ⟨2, 1, 0⟩⟩
+    let inv : Invocation 3 1 :=
+      ⟨⟨3, 5, some row⟩, .row .enter, none, .test, [], 100 + cost⟩
+    let owner : Route 1 := clampedReadRoute none ⟨0, 90⟩ true
+    let route : Route 1 := clampOperandRoute true 0 90 100
+    let arg : Parameters 3 1 :=
+      ⟨inv, route, none, packRowPlace route (replayRowPlace route (owner, none)) 0⟩
+    let later := { arg with replayedPlace := some ⟨102 + cost, true⟩ }
+    arg.signalRead.place = 100 ∧ arg.expressionEnabled 0 1 1 program node = true ∧
+      later.expressionEnabled 0 1 1 program node = false := by
+  intro program node cost task row inv owner route arg later
+  have hneed : program.needsCandidate = false := rfl
+  have harg : arg.signalRead.place = 100 := rfl
+  have hcap : arg.forward.precisionCeiling 1 = 1 * (100 + cost + 1) := rfl
+  refine ⟨harg, ?_, ?_⟩
+  · have hready : arg.placeReady = true := rfl
+    have hrow : arg.forward.context.row.isSome = true := rfl
+    simp only [Parameters.expressionEnabled, hready, hrow, hneed, Bool.not_false, Bool.true_or,
+      Bool.true_and, harg, hcap]
+    apply decide_eq_true
+    change 100 + cost ≤ 1 * (100 + cost + 1)
+    rw [one_mul]
+    exact Nat.le_succ _
+  · have hready : later.placeReady = true := rfl
+    have hrow : later.forward.context.row.isSome = true := rfl
+    have ht : later.signalRead.place = 102 + cost := rfl
+    have hcap : later.forward.precisionCeiling 1 = 1 * (100 + cost + 1) := rfl
+    simp only [Parameters.expressionEnabled, hready, hrow, hneed, Bool.not_false, Bool.true_or,
+      Bool.true_and, ht, hcap]
+    apply decide_eq_false
+    change ¬ (102 + cost + cost ≤ 1 * (100 + cost + 1))
+    omega
 
 open ForwardTerminal ForwardTerminal.ContributionStack in
 -- At place 100 a preceding clamp can pass its later operand to the resolver.

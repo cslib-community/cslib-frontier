@@ -18719,16 +18719,14 @@ def clampedUpdateOverhead (m l N : ℕ) : ℕ :=
   3 + descriptorSumWidth m l N 1 + 19 +
     max (expressionRootReserve .quarterDefault) (expressionRootReserve (.entry 0))
 
-/-- If the clamp's caller reserves the update overhead, every digit requested by the
-shift-and-clamp procedure fits the selected update expression's budget. -/
-theorem clampedUpdateOverhead_admits (m l N rate readRate : ℕ) (defaultValue : Bool)
+/-- The shift-and-clamp procedure needs at most this much extra precision
+above the caller's digit, including the selected update's downstream reserve. -/
+theorem clampedUpdateOverhead_admits (m l N : ℕ) (defaultValue : Bool)
     (signal : Fin 2) {d t j : ℕ}
-    (hd : 0 < d) (ht : t ≤ readRate * d)
-    (hj : j ≤ t + 3 * d + (if defaultValue then 3 else 7) + 4)
-    (hrate : readRate + clampedUpdateOverhead m l N ≤ rate) :
+    (hd : 0 < d) (hj : j ≤ t + 3 * d + (if defaultValue then 3 else 7) + 4) :
     let p : RowExprProgram := if defaultValue then .quarterDefault else .entry signal
     j + p.root.2.val.depth * gapBound p.expr +
-      (descriptorSumWidth m l N d + 8 + p.reserve) ≤ rate * d := by
+      (descriptorSumWidth m l N d + 8 + p.reserve) ≤ t + clampedUpdateOverhead m l N * d := by
   let p : RowExprProgram := if defaultValue then .quarterDefault else .entry signal
   let extra := max (expressionRootReserve .quarterDefault) (expressionRootReserve (.entry 0))
   have hr : expressionRootReserve p ≤ extra := by
@@ -18737,11 +18735,11 @@ theorem clampedUpdateOverhead_admits (m l N rate readRate : ℕ) (defaultValue :
     · exact Nat.le_max_left ..
   have hw := descriptorSumWidth_le_mul m l N hd
   have hc : 19 + extra ≤ (19 + extra) * d := Nat.le_mul_of_pos_right _ hd
-  have hbudget := Nat.mul_le_mul_right d hrate
-  change (readRate + (3 + descriptorSumWidth m l N 1 + 19 + extra)) * d ≤ rate * d at hbudget
-  simp only [Nat.add_mul] at hbudget hc
+  simp only [Nat.add_mul] at hc
   change j + p.expr.height * gapBound p.expr +
-    (descriptorSumWidth m l N d + 8 + p.reserve) ≤ rate * d
+    (descriptorSumWidth m l N d + 8 + p.reserve) ≤
+      t + (3 + descriptorSumWidth m l N 1 + 19 + extra) * d
+  simp only [Nat.add_mul]
   dsimp only [expressionRootReserve] at hr
   split at hj <;> omega
 
@@ -19469,7 +19467,9 @@ private theorem isPreviousEntry_space (m K : ℕ) :
   intro i
   cases h : i.current.rowRead <;> simp [Parameters.isPreviousEntry, h]
 
-private def Parameters.placeReady (i : Parameters m K) : Bool :=
+/-- A relative digit request is ready when replay recovered its place. An absolute
+request supplies its place directly and has no replay status. -/
+def Parameters.placeReady (i : Parameters m K) : Bool :=
   i.replayedPlace.elim true ReplayedPlace.ready
 
 private theorem placeReady_space (m K : ℕ) :
@@ -20286,24 +20286,6 @@ private theorem expressionAsk_space (K : ℕ) (p : RowExprProgram) :
   · cases h : (expressionTarget p call.node).1 <;>
       simp [expressionAsk, operandExpressionRoute, expressionReadKind, expressionPlace, h]
 
-private def Parameters.expressionCap (l N rate : ℕ) (p : RowExprProgram)
-    (i : Parameters m K) : ℕ :=
-  rate * i.row.query.slack - (descriptorSumWidth m l N i.row.query.slack + 8 + p.reserve)
-
-private theorem budget_expressionAllowance {γ : Type} {enc : γ ↪ List Bool}
-    {d S : γ → ℕ} (m l N : ℕ) (p : RowExprProgram) (hd : ComputableInSpace d enc encNat S) :
-    ComputableInSpace (fun x => descriptorSumWidth m l N (d x) + 8 + p.reserve) enc encNat S :=
-  budget_natAdd (budget_natAdd (budget_descriptorSumWidth m l N hd) (budget_const 8))
-    (budget_const p.reserve)
-
-private theorem expressionCap_space (m l K N rate : ℕ) (p : RowExprProgram) :
-    ComputableInSpace (Parameters.expressionCap (m := m) (K := K) l N rate p)
-      (encParameters m K) encNat fun i => (encParameters m K i).length := by
-  have hs := budget_comp_linear KeptVisitInput.slack_space
-    (encRow_query_budget (budget_parameterRow m K))
-  exact budget_natSub (budget_natMul (budget_const rate) hs)
-    (budget_expressionAllowance m l N p hs)
-
 private theorem expressionNode_main (p : RowExprProgram) (node : p.expr.ScheduledNode) :
     ∃ e : Cslib.StreamArithmetic.NumExpr p.Operand,
       node.val = .main e ∧ e.height ≤ p.expr.height := by
@@ -20330,59 +20312,32 @@ private theorem expressionNode_depth (p : RowExprProgram) (node : p.expr.Schedul
   rw [he, NumNode.depth]
   exact hh.trans_lt p.shape.2
 
-private def Parameters.expressionContext (l N rate : ℕ) (p : RowExprProgram)
+/-- The arithmetic controller allocates unary places from the initial clock. -/
+private def Parameters.nativeExpressionContext (rate : ℕ) (p : RowExprProgram)
     (node : p.expr.ScheduledNode) (i : Parameters m K) : p.expr.ScheduleContext :=
-  ⟨i.expressionCap l N rate p, some node, i.signalRead.place, 0⟩
+  ⟨i.forward.precisionCeiling rate, some node, i.signalRead.place, 0⟩
 
-/-- Allocate unary places from the initial clock. The local cap also covers standalone
-registers used to reason about a controller without a reconstructed invocation. -/
-private def Parameters.nativeExpressionContext (l N rate : ℕ) (p : RowExprProgram)
-    (node : p.expr.ScheduledNode) (i : Parameters m K) : p.expr.ScheduleContext :=
-  {i.expressionContext l N rate p node with
-    cap := max (i.expressionCap l N rate p) (i.forward.precisionCeiling rate)}
+private theorem nativeExpressionCap_space (m K rate : ℕ) :
+    ComputableInSpace (fun i : Parameters m K => i.forward.precisionCeiling rate)
+      (encParameters m K) encUnary fun i => (encParameters m K i).length :=
+  budget_comp_linear (Invocation.precisionCeiling_inSpace m K rate)
+    (encParameters_forward_budget m K (budget_id (.refl _)))
 
-private theorem nativeExpressionContext_space (m l K N rate : ℕ) (p : RowExprProgram)
+private theorem nativeExpressionContext_space (m K rate : ℕ) (p : RowExprProgram)
     (node : p.expr.ScheduledNode) :
-    ComputableInSpace (Parameters.nativeExpressionContext (m := m) (K := K) l N rate p node)
+    ComputableInSpace (Parameters.nativeExpressionContext (m := m) (K := K) rate p node)
       (encParameters m K) (encScheduleContext p.expr)
-      fun i => (encParameters m K i).length := by
-  let e := encParameters m K
-  have hl : (fun i : Parameters m K => i.row.query.slack) ≼ fun i => (e i).length := by
-    have hb := encKeptVisitInput_budget_budget
-      (encRow_query_budget (budget_parameterRow m K))
-    have hlen : (fun i : Parameters m K => i.row.query.budget) ≼ fun i => (e i).length := by
-      simpa only [encUnary_apply, List.length_replicate] using hb.length_le
-    exact (BigOLe.of_le (fun _ => dyadicSlack_groups_le _ _)).trans (hlen.add (.const 1 _))
-  have hbound : (fun i : Parameters m K => i.expressionCap l N rate p) ≼ fun i => (e i).length :=
-    (BigOLe.of_le fun _ => Nat.sub_le ..).trans (hl.const_mul rate)
-  have hforward := encParameters_forward_budget m K (budget_id (enc := e) (.refl _))
-  have hcommon := budget_comp_linear (Invocation.precisionCeiling_inSpace m K rate) hforward
-  have hcommonLen : (fun i : Parameters m K => i.forward.precisionCeiling rate) ≼
-      fun i => (e i).length := by
-    simpa only [encUnary_apply, List.length_replicate] using hcommon.length_le
-  let common := budget_unaryToNat hcommon
-  let active := expressionCap_space m l K N rate p
-  have hmax : ComputableInSpace
-      (fun i => max (i.expressionCap l N rate p) (i.forward.precisionCeiling rate))
-      e encNat fun i => (e i).length :=
-    (budget_ite (budget_natLe active common) common active).of_enc_eq fun i => by
-      by_cases h : i.expressionCap l N rate p ≤ i.forward.precisionCeiling rate
-      · simp [h]
-      · simp [h, max_eq_left (Nat.le_of_lt (Nat.lt_of_not_ge h))]
-  have hmaxLen := (BigOLe.of_le (fun i : Parameters m K =>
-    max_le (Nat.le_add_right (i.expressionCap l N rate p) (i.forward.precisionCeiling rate))
-      (Nat.le_add_left (i.forward.precisionCeiling rate) (i.expressionCap l N rate p)))).trans
-        (hbound.add hcommonLen)
-  have hcap := budget_comp (of_inO ComputableInO.natToUnary) hmax hmaxLen
-  exact encScheduleContext_mk_budget p.expr hcap (budget_const (some node))
+      fun i => (encParameters m K i).length :=
+  encScheduleContext_mk_budget p.expr (nativeExpressionCap_space m K rate)
+    (budget_const (some node))
     (encRowSignalRead_place_budget (budget_parameterRead m K)) (budget_const 0)
 
 private def Parameters.expressionEnabled (l N rate : ℕ) (p : RowExprProgram)
     (node : p.expr.ScheduledNode) (i : Parameters m K) : Bool :=
   (i.placeReady && i.forward.context.row.isSome) &&
     (!p.needsCandidate || i.row.query.validCandidate m l K N) &&
-    decide (i.signalRead.place + node.val.depth * gapBound p.expr +
-      (descriptorSumWidth m l N i.row.query.slack + 8 + p.reserve) ≤ rate * i.row.query.slack)
+    decide (i.signalRead.place + node.val.depth * gapBound p.expr ≤
+      i.forward.precisionCeiling rate)
 
 private theorem expressionEnabled_space (m l K N rate : ℕ) (p : RowExprProgram)
     (node : p.expr.ScheduledNode) :
@@ -20391,37 +20346,35 @@ private theorem expressionEnabled_space (m l K N rate : ℕ) (p : RowExprProgram
   have hr := encContext_row_budget (budget_comp_linear (invocationContext_inSpace m K)
     (encParameters_forward_budget m K (budget_id (.refl _))))
   have hq := encRow_query_budget (budget_parameterRow m K)
-  have hs := budget_comp_linear KeptVisitInput.slack_space hq
   have hplace := encRowSignalRead_place_budget (budget_parameterRead m K)
   exact budget_boolAnd (budget_boolAnd
     (budget_boolAnd (placeReady_space m K) (budget_optionIsSome hr))
     (budget_boolOr (budget_const (!p.needsCandidate))
       (budget_comp_linear (KeptVisitInput.validCandidate_space m l K N) hq)))
-    (budget_natLe (budget_natAdd (budget_natAdd hplace
-      (budget_const (node.val.depth * gapBound p.expr)))
-      (budget_expressionAllowance m l N p hs)) (budget_natMul (budget_const rate) hs))
+    (budget_natLe (budget_natAdd hplace (budget_const (node.val.depth * gapBound p.expr)))
+      (budget_unaryToNat (nativeExpressionCap_space m K rate)))
+
+private theorem expressionSchedule_legal (p : RowExprProgram) (node : p.expr.ScheduledNode)
+    {place cap : ℕ} (hroom : place + node.val.depth * gapBound p.expr ≤ cap) :
+    (⟨cap, some node, place, 0⟩ : p.expr.ScheduleContext).Legal cap (gapBound p.expr) := by
+  refine ⟨rfl, (Nat.le_add_right ..).trans hroom, Nat.zero_le _, fun n hn => ?_⟩
+  have he : node = n := Option.some.inj hn
+  subst n
+  exact (expressionNode_clock p node place).symm ▸ hroom
 
 private theorem expressionContext_legal {i : Parameters m K} {l N rate : ℕ}
     {p : RowExprProgram} {node : p.expr.ScheduledNode}
     (h : i.expressionEnabled l N rate p node = true) :
-    (i.expressionContext l N rate p node).Legal (i.expressionCap l N rate p) (gapBound p.expr) := by
-  have hb := of_decide_eq_true (Bool.and_eq_true_iff.mp h).2
-  have hroom : i.signalRead.place + node.val.depth * gapBound p.expr ≤
-      i.expressionCap l N rate p := by
-    unfold Parameters.expressionCap
-    omega
-  unfold ScheduleContext.Legal
-  refine ⟨rfl, (Nat.le_add_right ..).trans hroom, Nat.zero_le _, fun n hn => ?_⟩
-  have he : node = n := Option.some.inj hn
-  subst n
-  exact (expressionNode_clock p node i.signalRead.place).symm ▸ hroom
+    (i.nativeExpressionContext rate p node).Legal (i.forward.precisionCeiling rate)
+      (gapBound p.expr) :=
+  expressionSchedule_legal p node (of_decide_eq_true (Bool.and_eq_true_iff.mp h).2)
 
 private noncomputable def expressionController (m l K N rate : ℕ) (p : RowExprProgram)
     (node : p.expr.ScheduledNode) :
     Proc (encParameters m K) (encRoute K) (encReply K) (encReply K) :=
   let proc := (ScheduleContext.proc node).comap
-    (Parameters.nativeExpressionContext l N rate p node)
-    (nativeExpressionContext_space m l K N rate p node)
+    (Parameters.nativeExpressionContext rate p node)
+    (nativeExpressionContext_space m K rate p node)
   liftRowRead (proc.guard zeroDig (expressionEnabled_space m l K N rate p node))
     (fun x => expressionAsk p x.1.signalRead.place x.2)
     (budget_comp_linear (expressionAsk_space K p) (budget_prod
@@ -20434,20 +20387,14 @@ private theorem expressionController_saved {l N rate : ℕ} {p : RowExprProgram}
     {z : (expressionController m l K N rate p node).Z} {req : Route K}
     (hs : (expressionController m l K N rate p node).Saves i z req) :
     i.expressionEnabled l N rate p node = true ∧
-      ∃ q, (ScheduleContext.proc node).Saves (i.expressionContext l N rate p node) z q ∧
+      ∃ q, (ScheduleContext.proc node).Saves (i.nativeExpressionContext rate p node) z q ∧
         req = expressionAsk p i.signalRead.place q := by
   change ∃ q, (if i.expressionEnabled l N rate p node then
-    (ScheduleContext.proc node).Saves (i.nativeExpressionContext l N rate p node) z q
+    (ScheduleContext.proc node).Saves (i.nativeExpressionContext rate p node) z q
     else False) ∧ req = expressionAsk p i.signalRead.place q at hs
   obtain ⟨q, hs, hq⟩ := hs
   split at hs
-  · rename_i hguard
-    have hc := expressionContext_legal hguard
-    have hplace := hc.2.1
-    have houter := hc.2.2.1
-    have hlarge := le_max_left (i.expressionCap l N rate p) (i.forward.precisionCeiling rate)
-    exact ⟨hguard, q, (ScheduleContext.saves_setCap (n := node) hplace houter
-      (hplace.trans hlarge) (houter.trans hlarge)).mp hs, hq⟩
+  · exact ⟨‹_›, q, hs, hq⟩
   · exact hs.elim
 
 private theorem run_expressionController {S : Type} (m l K N rate : ℕ) (p : RowExprProgram)
@@ -20461,10 +20408,10 @@ private theorem run_expressionController {S : Type} (m l K N rate : ℕ) (p : Ro
         node.answer i.signalRead.place 0 (fun signal t s => (digits signal t, s)) q state) :
     ((expressionController m l K N rate p node).script i).run oracle state =
       (.inr (NumCtx.dig digits ⟨node.val, i.signalRead.place, 0⟩), state) := by
-  let c := i.nativeExpressionContext l N rate p node
+  let c := i.nativeExpressionContext rate p node
   let proc := ScheduleContext.proc node
-  let localProc := proc.comap (Parameters.nativeExpressionContext l N rate p node)
-    (nativeExpressionContext_space m l K N rate p node)
+  let localProc := proc.comap (Parameters.nativeExpressionContext rate p node)
+    (nativeExpressionContext_space m K rate p node)
   let guard := localProc.guard zeroDig (expressionEnabled_space m l K N rate p node)
   let read (q : Route K) (s : S) :=
     let result := oracle q s
@@ -20473,8 +20420,8 @@ private theorem run_expressionController {S : Type} (m l K N rate : ℕ) (p : Ro
   have hc := expressionContext_legal hguard
   have hideal : (proc.script c).run ideal state =
       (NumCtx.dig digits ⟨node.val, i.signalRead.place, 0⟩, state) :=
-    (ScheduleContext.run_proc node c hleaf (hc.2.1.trans (le_max_left ..))
-      (Nat.zero_le _) _ _).trans (NumCtx.run_eq_dig digits (fun _ _ => rfl) _)
+    (ScheduleContext.run_proc node c hleaf hc.2.1 (Nat.zero_le _) _ _).trans
+      (NumCtx.run_eq_dig digits (fun _ _ => rfl) _)
   have hrun := proc.runsTo_raw c ideal state
   rw [hideal] at hrun
   have hagree (z : proc.Z) (q : Option p.expr.OperandCall) (s : S) (hs : proc.Saves c z q)
@@ -20503,7 +20450,7 @@ private theorem run_expressionController {S : Type} (m l K N rate : ℕ) (p : Ro
   dsimp only [guard]
   rw [Proc.run_guard]
   simp only [hguard, ↓reduceIte, localProc, Proc.script_comap]
-  rw [← show c = i.nativeExpressionContext l N rate p node from rfl, heq]
+  rw [← show c = i.nativeExpressionContext rate p node from rfl, heq]
 
 /-- Enter the maximum of the clamped default and retained statistic, or the statistic itself. -/
 @[expose] def finalRankRoute (statistic : Bool) (place : ℕ) : Route K :=
@@ -22822,7 +22769,7 @@ private theorem system_expression_transition (l N rate : ℕ)
   let tag : sys.κ := .inr (.expression ⟨p, node⟩)
   let parent := sys.par ((q, waiting), a)
   let proc := ScheduleContext.proc node
-  let c := parent.expressionContext l N rate p node
+  let c := parent.nativeExpressionContext rate p node
   have hsave : (expressionController m l K N rate p node).Saves parent z req := hs
   obtain ⟨hguard, r, hlocalSave, hreq⟩ := expressionController_saved hsave
   subst req
@@ -23927,7 +23874,7 @@ theorem system_oldDefault_runsTo (l N rate : ℕ) (route : Route K)
 def expressionKind (l N rate : ℕ) (p : RowExprProgram) (node : p.expr.ScheduledNode) :
     (system P l N rate read hread).κ := Sum.inr (.expression ⟨p, node⟩)
 
-/-- A saved operand read fits the expression's cap and leaves its downstream reserve intact. -/
+/-- A saved operand needs at most the caller's remaining expression depth and leaf reserve. -/
 private theorem system_expression_read_bound (l N rate : ℕ) (p : RowExprProgram)
     (node : p.expr.ScheduledNode) (q : Route K)
     (a : α) (waiting : List (system P l N rate read hread).Frame) (req : Route K)
@@ -23935,21 +23882,27 @@ private theorem system_expression_read_bound (l N rate : ℕ) (p : RowExprProgra
     let sys := system P l N rate read hread
     let i := sys.par ((q, waiting), a)
     let proc := sys.proc (expressionKind P (hread := hread) l N rate p node)
-    ∀ {r : Row m} {z : proc.Z}, i.forward.context.row = some r →
-      proc.Saves i z req →
+    ∀ {d : ℕ} {z : proc.Z}, proc.Saves i z req →
       expressionRequestRead i.signalRead.place req = some (target, operand) →
-      operand.place + (descriptorSumWidth m l N r.slack + 8 + target.reserve) ≤
-        rate * r.slack := by
-  intro sys i proc r z hrow hsave hreadPlace
+      operand.place + (descriptorSumWidth m l N d + 8 + target.reserve) ≤
+        i.signalRead.place + node.val.depth * gapBound p.expr +
+          (descriptorSumWidth m l N d + 8 + p.reserve) := by
+  intro sys i proc d z hsave hreadPlace
   have hs : (expressionController m l K N rate p node).Saves i z req := hsave
   obtain ⟨henabled, request, hs, hreq⟩ := expressionController_saved hs
+  let cap := i.signalRead.place + node.val.depth * gapBound p.expr
+  let c : p.expr.ScheduleContext := ⟨cap, some node, i.signalRead.place, 0⟩
+  have hlocal : c.Legal cap (gapBound p.expr) := expressionSchedule_legal p node le_rfl
+  have hnative := expressionContext_legal henabled
+  have hs' : (ScheduleContext.proc node).Saves c z request :=
+    (ScheduleContext.saves_setCap (n := node) hlocal.2.1 hlocal.2.2.1 hnative.2.1
+      hnative.2.2.1).mp hs
   obtain ⟨_, hcharge⟩ := ScheduleContext.saved_call_charge p.expr
-  obtain ⟨hnext, _, _⟩ := hcharge (expressionContext_legal henabled) rfl hs
+  obtain ⟨hnext, _, _⟩ := hcharge hlocal rfl hs'
   rw [hreq] at hreadPlace
   cases request with
   | none => cases hreadPlace
   | some child =>
-    let c := i.expressionContext l N rate p node
     rw [expressionRequestRead_ask] at hreadPlace
     have e := (Option.some.inj hreadPlace).symm
     have htarget : target = (expressionTarget p child.node).1 := congrArg Prod.fst e
@@ -23964,8 +23917,7 @@ private theorem system_expression_read_bound (l N rate : ℕ) (p : RowExprProgra
     have hl := hnext.2.1
     change (c.step (some child)).place ≤ _ at hl
     rw [ht] at hl
-    have hcap : child.place + (expressionTarget p child.node).1.reserve ≤
-        i.expressionCap l N rate p + p.reserve := by
+    have hcap : child.place + (expressionTarget p child.node).1.reserve ≤ cap + p.reserve := by
       cases hleaf : child.node.val.leaf? with
       | none =>
         have hn : (c.step (some child)).node = some child.node :=
@@ -23980,14 +23932,8 @@ private theorem system_expression_read_bound (l N rate : ℕ) (p : RowExprProgra
       | some label =>
         simp only [expressionTarget, hleaf, Option.elim_some]
         exact Nat.add_le_add hl (expressionLeaf_reserve p label)
-    have hr : i.row = r := by simp [Parameters.row, hrow]
-    unfold Parameters.expressionCap at hcap
-    rw [hr] at hcap
-    have hprec := of_decide_eq_true (Bool.and_eq_true_iff.mp henabled).2
-    rw [hr] at hprec
-    change operand.place + (descriptorSumWidth m l N r.query.slack + 8 + target.reserve) ≤
-      rate * r.query.slack
     rw [htarget]
+    dsimp only [cap] at hcap
     omega
 
 /-- With room for the remaining numeric depth, a non-leaf node returns its expression digit
@@ -24002,8 +23948,8 @@ theorem system_expression_runsTo (l N rate : ℕ) (p : RowExprProgram)
     let proc := sys.proc (expressionKind P (hread := hread) l N rate p node)
     ∀ {r : Row m}, i.forward.context.row = some r →
       (p.needsCandidate = true → r.query.validCandidate m l K N = true) →
-      i.signalRead.place + node.val.depth * gapBound p.expr +
-        (descriptorSumWidth m l N r.slack + 8 + p.reserve) ≤ rate * r.slack →
+      i.placeReady = true →
+      i.signalRead.place + node.val.depth * gapBound p.expr ≤ i.forward.precisionCeiling rate →
       node.val.leaf? = none →
       (∀ {z req}, proc.Saves i z (expressionAsk p i.signalRead.place req) →
         let result := oracle (expressionAsk p i.signalRead.place req) state
@@ -24011,20 +23957,13 @@ theorem system_expression_runsTo (l N rate : ℕ) (p : RowExprProgram)
           node.answer i.signalRead.place 0 (fun signal t s => (digits signal t, s)) req state) →
       proc.RunsTo i oracle (proc.start i, none) state
         (.inr (NumCtx.dig digits ⟨node.val, i.signalRead.place, 0⟩), state) := by
-  intro sys i proc r hrow hvalid hplace hleaf hreadDigit
+  intro sys i proc r hrow hvalid hready hplace hleaf hreadDigit
   change i.forward.context.row = some r at hrow
   have hr : i.row = r := by simp [Parameters.row, hrow]
-  change i.signalRead.place + node.val.depth * gapBound p.expr +
-    (descriptorSumWidth m l N r.slack + 8 + p.reserve) ≤ rate * r.slack at hplace
   have hv : (!p.needsCandidate || r.query.validCandidate m l K N) = true := by
     cases h : p.needsCandidate
     · rfl
     · simp [hvalid h]
-  have hroom : i.signalRead.place ≤ rate * i.row.slack := by
-    rw [hr]
-    omega
-  have hready : i.placeReady = true :=
-    system_placeReady_of_place_le P (hread := hread) l N rate q a waiting hroom
   have hguard : i.expressionEnabled l N rate p node = true := by
     simp only [Parameters.expressionEnabled, hready, hrow, hr, Option.isSome_some, hv,
       Bool.true_and, decide_eq_true_eq]
@@ -25749,24 +25688,23 @@ private theorem clampController_saves (m K : ℕ) :
         omega
   · exact hs.elim
 
-/-- An emitted update read fits its entry or quarter-default expression when the clamp
-caller reserves the update overhead. -/
-theorem system_clamped_update_bound (l N rate readRate : ℕ) (ordinal : Option ℕ)
+/-- Bound the precision of the emitted update and its operands relative to the
+clamp's requested place. -/
+theorem system_clamped_update_bound (l N rate : ℕ) (ordinal : Option ℕ)
     (call : RowSignalRead) (route : Route K)
-    (a : α) (waiting : List (system (P) l N rate readOperand hoperand).Frame) (digit : ℕ)
-    (hrate : readRate + clampedUpdateOverhead m l N ≤ rate) :
+    (a : α) (waiting : List (system (P) l N rate readOperand hoperand).Frame) (digit : ℕ) :
     let sys := system (P) l N rate readOperand hoperand
     let i := sys.par ((route, waiting), a)
     let proc := sys.proc (clampKind (P) (hread := hoperand) l N rate)
     ∀ {r : Row m} {z : proc.Z}, i.forward.context.row = some r →
       i.signalRead = call → i.clampedEntry = some ⟨ordinal, call⟩ →
-      call.place ≤ readRate * r.slack →
       proc.Saves i z (clampOperandRoute ordinal.isNone call.signal call.place digit) →
       let program :=
         if ordinal.isNone then RowExprProgram.quarterDefault else .entry call.signal
       digit + program.root.2.val.depth * gapBound program.expr +
-        (descriptorSumWidth m l N r.slack + 8 + program.reserve) ≤ rate * r.slack := by
-  intro sys i proc r z hrow hc hentry hplace hsave program
+        (descriptorSumWidth m l N r.slack + 8 + program.reserve) ≤
+          call.place + clampedUpdateOverhead m l N * r.slack := by
+  intro sys i proc r z hrow hc hentry hsave program
   have hs : (clampController m K).Saves i z
       (clampOperandRoute ordinal.isNone call.signal call.place digit) := hsave
   obtain ⟨row, hr, _, hroute, _⟩ := clampController_saves m K hs
@@ -25783,8 +25721,8 @@ theorem system_clamped_update_bound (l N rate readRate : ℕ) (ordinal : Option 
         (if ordinal.isNone then 3 else 7) + 4 := by
       simpa only [hc, Parameters.clampShift, hrow', hd, Row.slack,
         KeptVisitInput.slack, ← Nat.add_assoc] using hj
-    exact clampedUpdateOverhead_admits m l N rate readRate ordinal.isNone call.signal
-      r.query.slack_pos hplace hj' hrate
+    exact clampedUpdateOverhead_admits m l N ordinal.isNone call.signal
+      r.query.slack_pos hj'
 
 private theorem clampMode_of_kind (route : Route K) (h : kind (P) route = some (.inr .clamp)) :
     (route.readMode .clamp = some true ∧ route.isRelativePlace = false) ∨
@@ -27081,15 +27019,24 @@ theorem system_rowArithmetic_value (rate : ℕ) {a : α} {ι : Type}
         hleaf hvalid hplace
       have hkindA := (A.kind_eq q waiting hi.1).symm.trans hk
       apply A.value_eq_of_runsTo hi hkindA hstate
-      have hrun := system_expression_runsTo (P) (hread := hoperand) l N rate program node q
-        a waiting state (fun req => A.value (A.step i req)) (digits program) hrow hvalid
-        (by rwa [hcall]) hleaf
+      have hrow' : i.row = r := by simp [Parameters.row, hrow]
+      have hlocal : i.signalRead.place + node.val.depth * gapBound program.expr +
+          (descriptorSumWidth m l N r.slack + 8 + program.reserve) ≤ rate * r.slack := by
+        rwa [hcall]
       have hroom : i.signalRead.place ≤ rate * i.row.slack := by
-        have hr : i.row = r := by simp [Parameters.row, hrow]
-        rw [hcall, hr]
+        rw [hrow']
         omega
       have hready : i.placeReady = true :=
         system_placeReady_of_place_le (P) (hread := hoperand) l N rate q a waiting hroom
+      have hceiling : rate * r.slack ≤ i.forward.precisionCeiling rate :=
+        Invocation.groupSpace_le_precisionCeiling p rounds rate init
+          (project (P) l N rate (q, waiting)) a hrow
+      have hcap : i.signalRead.place + node.val.depth * gapBound program.expr ≤
+          i.forward.precisionCeiling rate := by
+        exact (show _ ≤ rate * r.slack by omega).trans hceiling
+      have hrun := system_expression_runsTo (P) (hread := hoperand) l N rate program node q
+        a waiting state (fun req => A.value (A.step i req)) (digits program) hrow hvalid
+        hready hcap hleaf
       rw [hcall] at hrun
       refine hrun ?_
       intro z req hsave
@@ -27122,12 +27069,12 @@ theorem system_rowArithmetic_value (rate : ℕ) {a : α} {ι : Type}
         have hsave' : (sys.proc tag).Saves i z (expressionAsk program i.signalRead.place
             (some operand)) := by rwa [hcall]
         have hbound (hz : target.1 ≠ .zero) :=
-          system_expression_read_bound (P) (hread := hoperand) l N rate program node q a waiting
+          (system_expression_read_bound (P) (hread := hoperand) l N rate program node q a waiting
             (expressionAsk program i.signalRead.place (some operand)) target.1 childCall
-            hrow hsave' (by
+            (d := r.slack) hsave' (by
               change (expressionTarget program operand.node).1 ≠ .zero at hz
               simpa only [ite_eq_right hz] using
-                expressionRequestRead_ask (K := K) program i.signalRead.place operand)
+                expressionRequestRead_ask (K := K) program i.signalRead.place operand)).trans hlocal
         have evaluate (sub : RowExprProgram) (next : sub.expr.ScheduledNode)
             (he : target.1 = .expression ⟨sub, next⟩)
             (hne : next.val.leaf? = none)
@@ -30179,9 +30126,16 @@ private theorem clampedValue (rate readRate : ℕ) {a : α} {ι : Type} {mask : 
     obtain ⟨he, hc⟩ := saved_child_occurs (m := m) (K := K) A hi hk hs
     refine ⟨?_, rfl⟩
     rw [he]
-    have hroom := system_clamped_update_bound F m l K N b ηBits rounds p widths hw hwidth init
+    have hbound := system_clamped_update_bound F m l K N b ηBits rounds p widths hw hwidth init
       hinit depth hN hdepth henv hgroup hkind read hread (hoperand := hoperand)
-      l N rate readRate ordinal call route a waiting j hrate hrow hcall hentry hplace hs
+      l N rate ordinal call route a waiting j hrow hcall hentry hs
+    have hbudget : call.place + clampedUpdateOverhead m l N * r.slack ≤ rate * r.slack := by
+      calc
+        _ ≤ (readRate + clampedUpdateOverhead m l N) * r.slack := by
+          rw [Nat.add_mul]
+          exact Nat.add_le_add_right hplace _
+        _ ≤ _ := Nat.mul_le_mul_right _ hrate
+    have hroom := hbound.trans hbudget
     have hchild :
         (sys.par ((clampOperandRoute ordinal.isNone call.signal call.place j,
           (route, some ⟨tag, z⟩) :: waiting), a)).forward.context.row = some r := by
