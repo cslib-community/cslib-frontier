@@ -15,6 +15,7 @@ import CslibFrontier.Probability.Fooling.CohenPolyPRG.ExpanderWalk.CoinDecouplin
 import CslibFrontier.Foundations.Data.List.Finset
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Tactic.LinarithCast
+import Mathlib.Algebra.Order.Field.GeomSum
 
 /-!
 # Expander Random Walks Fool Low-Degree `𝔽₂`-Polynomials
@@ -35,26 +36,12 @@ against degree-`≤ d` tests ([CohenPeriTaShma2021]) and never achieves seed len
 > `BitString n` fools every degree-`≤ d` `ZMod 2`-polynomial `p` within error `256 * d * λ`
 > (`expanderWalk_fools_lowDegree_polySign`, `expanderWalk_fools_lowDegree_bitVal`).
 
-## Main definitions
-
-* `Cslib.Probability.CohenPolyPRG.expanderWalkBits`,
-  `Cslib.Probability.CohenPolyPRG.expanderWalkDist`: length-`(n - 1)` vertex-label random walk on
-  a rotation map `G` as a distribution on `BitString n` (re-exported from
-  `ExpanderWalk.BlockDecomposition`).
-* `Cslib.Probability.CohenPolyPRG.shearTranslationBalancedLabel`: balanced labeling on
-  `ZMod 2 × ZMod 2`.
-
 ## Main results
 
 * `Cslib.Probability.CohenPolyPRG.expanderWalk_fools_lowDegree_polySign`,
   `Cslib.Probability.CohenPolyPRG.expanderWalk_fools_lowDegree_bitVal`: balanced-label
   `λ`-spectral expander walks fool degree-`≤ d` `ZMod 2`-polynomials within `256 * d * λ`
   (and `128 * d * λ` for `{0, 1}`-valued acceptance), independently of walk length `n`.
-* `Cslib.Probability.CohenPolyPRG.expect_signVal_shearTranslationBalancedLabel`: balancedness of
-  `shearTranslationBalancedLabel`.
-* `Cslib.Probability.CohenPolyPRG.shearTranslationWalk_fools_lowDegree`: 4-vertex non-vacuity
-  instance on `(shearTranslation 2).lazy.pow t` witnessing joint satisfiability of the general
-  theorem's hypotheses.
 
 ## Implementation notes
 
@@ -62,7 +49,13 @@ The proof is split across three cohesive modules:
 
 * `ExpanderWalk.BlockDecomposition` (`public import`): defines `expanderWalkBits` /
   `expanderWalkDist`, proves `abs_centeredBlockBias_le`, and proves the balanced-label bias
-  expansion `bias_expanderWalkDist_eq_sum_validDecomps`.
+  expansion `bias_expanderWalkDist_eq_sum_validDecomps`. Because `ExpanderWalk` imports it
+  publicly (preserving callers of `expanderWalkBits` / `expanderWalkDist`), `ExpanderWalk`
+  defines no new public main definitions locally and re-exports `BlockDecomposition`'s 7
+  block-decomposition declarations (`centeredBlockBias`, `centeredBlockBias_map_add`,
+  `abs_centeredBlockBias_le`, `validDecomps`, `validDecomps_nodup`, `mem_validDecomps_iff`,
+  `bias_expanderWalkDist_eq_sum_validDecomps`) alongside `expanderWalkBits` and
+  `expanderWalkDist`.
 * `ExpanderWalk.CoinDecoupling` (private `import`): introduces `CoinEvent` and `IsOffsetBlock`,
   proves exact joint probabilities (`expect_prod_coinEvent`), bounds the rescaled block `ℓ₁`-norm
   (`sum_abs_rescaled_blocks_le`), and proves the fixed-coin cancellation bound
@@ -70,8 +63,13 @@ The proof is split across three cohesive modules:
   internals on `ExpanderWalk`'s public surface.
 * `ExpanderWalk` (this module): proves the bijection between `validDecomps` and
   `validBlockSigma n` (packaging each normalized block's shift invariants in the private
-  `Prop`-valued structure `BlockShiftSpec`), assembles `expanderWalk_fools_lowDegree_polySign` and
-  `expanderWalk_fools_lowDegree_bitVal`, and instantiates them on `(shearTranslation 2).lazy.pow t`.
+  `Prop`-valued structure `BlockShiftSpec`) and assembles
+  `expanderWalk_fools_lowDegree_polySign` and `expanderWalk_fools_lowDegree_bitVal`. It also
+  retains a 4-vertex non-vacuity witness (`shearTranslationBalancedLabel` and
+  `shearTranslationWalk_fools_lowDegree` on `(shearTranslation 2).lazy.pow t`, using a private
+  balancedness lemma) kept public for existing downstream entries and tests; because the powered
+  4-vertex graph has non-seed-compressing degree `16 ^ t`, it serves strictly as a
+  hypothesis-satisfiability witness rather than a main result or seed-saving PRG.
 
 ## References
 
@@ -587,9 +585,12 @@ theorem expanderWalk_fools_lowDegree_polySign (G : RotationMap V D) {lam : ℝ}
             let ⟨hblk, hcoin⟩ := mem_coinOffsetBlocks.1 hΔ
             ⟨hblk.zero_mem, hcoin⟩)
           coeff hα0 hcoeff_sum r
+    _ ≤ 8 * (d : ℝ) * α / (1 - 8 * (d : ℝ) * α) := by
+        rw [← Finset.Ico_succ_right_eq_Icc, Order.succ_eq_add_one]
+        simpa only [pow_one] using
+          geom_sum_Ico_le_of_lt_one (m := 1) (n := n + 1) (by positivity) (by linarith)
     _ ≤ 2 * (8 * (d : ℝ) * α) :=
-        (sum_Icc_one_pow_le_div (by positivity) (by linarith) n).trans
-          ((div_le_iff₀ (by linarith)).2 (by nlinarith [show 0 ≤ 8 * (d : ℝ) * α by positivity]))
+        (div_le_iff₀ (by linarith)).2 (by nlinarith [show 0 ≤ 8 * (d : ℝ) * α by positivity])
     _ ≤ 256 * (d : ℝ) * lam := by nlinarith
 
 /-- **`{0, 1}`-valued acceptance probability form of expander-walk fooling**:
@@ -634,14 +635,14 @@ theorem expanderWalk_fools_lowDegree_bitVal (G : RotationMap V D) {lam : ℝ}
 
 end MainFooling
 
-/-! ### 3. Explicit balanced-label expander instantiation (`shearTranslation`) -/
+/-! ### 3. Non-vacuity witness (`shearTranslation`) -/
 
 /-- Balanced vertex labeling on `ZMod 2 × ZMod 2` for `(shearTranslation 2).lazy.pow t`. -/
 @[expose] def shearTranslationBalancedLabel (v : ZMod 2 × ZMod 2) : Bool :=
   decide (v.1 = 1)
 
 /-- The vertex labeling `shearTranslationBalancedLabel` has zero average sign. -/
-theorem expect_signVal_shearTranslationBalancedLabel :
+private theorem expect_signVal_shearTranslationBalancedLabel :
     𝔼 v : ZMod 2 × ZMod 2, signVal (shearTranslationBalancedLabel v) = 0 := by
   rw [Fintype.expect_eq_sum_div_card]
   have huniv : (univ : Finset (ZMod 2)) = {0, 1} := by decide

@@ -199,13 +199,11 @@ private theorem walkProdFrom_singleton_zero (G : RotationMap V D) (σ : V → �
     walkProdFrom G σ t {0} v = σ v := by
   simp [walkProdFrom]
 
-private theorem walkProdFrom_eq_walkChain_of_zero_mem (G : RotationMap V D) (σ : V → ℝ) :
-    ∀ (k : ℕ) (t : ℕ) (S : Finset ℕ), #S = k → 0 ∈ S → (∀ i ∈ S, i ≤ t) →
-      walkProdFrom G σ t S = walkChain G σ (S.sort (· ≤ ·)) := by
-  intro k
-  induction k using Nat.strongRecOn with
+private theorem walkProdFrom_eq_walkChain_of_zero_mem (G : RotationMap V D) (σ : V → ℝ)
+    (t : ℕ) (S : Finset ℕ) (h0 : 0 ∈ S) (hle : ∀ i ∈ S, i ≤ t) :
+    walkProdFrom G σ t S = walkChain G σ (S.sort (· ≤ ·)) := by
+  induction hcard : #S using Nat.strongRecOn generalizing t S with
   | ind k ih =>
-    intro t S hcard h0 hle
     by_cases hrest : (S.erase 0).Nonempty
     · -- Peel off the smallest positive visit time `g` and recurse on the shifted suffix `S₂`.
       set g : ℕ := (S.erase 0).min' hrest
@@ -221,7 +219,7 @@ private theorem walkProdFrom_eq_walkChain_of_zero_mem (G : RotationMap V D) (σ 
       have hS₂_card : #S₂ < k := lt_of_le_of_lt card_image_le <| by
         rw [card_erase_of_mem h0, hcard]
         exact Nat.sub_lt (hcard ▸ card_pos.2 ⟨0, h0⟩) Nat.one_pos
-      have hrec := ih #S₂ hS₂_card (t - g) S₂ rfl hS₂_zero hS₂_le
+      have hrec := ih #S₂ hS₂_card (t - g) S₂ hS₂_zero hS₂_le rfl
       have hshift_erase : ((S.erase 0).image (· - 1)) = S₂.image (· + (g - 1)) := by
         rw [hS_erase_eq]
         ext y
@@ -290,7 +288,7 @@ private theorem bias_expanderWalkDist_eq_expect_walkChain [Fintype V] [Nonempty 
     rw [hS'_eq]
     conv_lhs => rw [ht_eq]
     rw [walkProdFrom_image_add,
-      walkProdFrom_eq_walkChain_of_zero_mem G σ #S₀ (n - 1 - i₀) S₀ rfl hS₀_zero hS₀_le,
+      walkProdFrom_eq_walkChain_of_zero_mem G σ (n - 1 - i₀) S₀ hS₀_zero hS₀_le,
       G.expect_walk_pow, sort_image_add, walkChain_map_add]
   · rw [not_nonempty_iff_eq_empty] at hne
     rw [hne]
@@ -342,7 +340,9 @@ private theorem centeredChain_map_add (G : RotationMap V D) (σ : V → ℝ) (a 
     simp only [List.map_cons] at ih
     rw [ih]
 
-/-- Centered block bias `𝔼 v, centeredChain G σ l v`. -/
+/-- Expectation from a uniformly random start vertex of the centered walk-operator chain across
+consecutive gaps of `l`, where each gap `g` applies `(G.walk ^ g) f v - 𝔼 u, f u` and each
+visited time multiplies by `σ`. -/
 noncomputable def centeredBlockBias (G : RotationMap V D) (σ : V → ℝ)
     (l : List ℕ) : ℝ :=
   𝔼 v : V, centeredChain G σ l v
@@ -484,7 +484,7 @@ private theorem splitsGeTwo_nodup {α : Type*} : ∀ l : List α, (splitsGeTwo l
     intro ps hps heq
     have hlen := (splitsGeTwo_spec (b :: rest) ps hps).two_le_length
     have h1 := congrArg (fun p => p.1.length) heq
-    simp at h1
+    simp only [List.length_cons, List.length_nil] at h1
     omega
 
 private theorem mem_splitsGeTwo_of_append {α : Type*} :
@@ -492,7 +492,7 @@ private theorem mem_splitsGeTwo_of_append {α : Type*} :
   | [], p, _, hp, hcat => by cases p <;> simp at hp hcat
   | [_], p, s, hp, hcat => by
     have := congrArg List.length hcat
-    simp at this
+    simp only [List.length_append, List.length_cons, List.length_nil] at this
     omega
   | x :: y :: ys, p, s, hp, hcat => by
     cases p with
@@ -633,9 +633,7 @@ private theorem walkChain_eq_centeredChain_add_properSplits (G : RotationMap V D
       funext (walkChain_eq_centeredChain_add_properSplits G σ (j :: rest))
     have hsplit : (G.walk ^ (j - i)) (walkChain G σ (j :: rest)) v =
         (𝔼 u : V, walkChain G σ (j :: rest) u) +
-          centeredWalkPow G (j - i) (walkChain G σ (j :: rest)) v := by
-      dsimp only [centeredWalkPow]
-      ring
+          centeredWalkPow G (j - i) (walkChain G σ (j :: rest)) v := (add_sub_cancel _ _).symm
     -- Push `centeredWalkPow G (j - i)` linearly through the split sum.
     have hlin : ∀ (L : List (List ℕ × List ℕ)),
         centeredWalkPow G (j - i) (fun u =>
@@ -651,58 +649,37 @@ private theorem walkChain_eq_centeredChain_add_properSplits (G : RotationMap V D
       | cons ps tl ihL =>
         simp only [List.map_cons, List.sum_cons]
         rw [centeredWalkPow_add, centeredWalkPow_smul]
-        dsimp only
-        rw [ihL]
-    -- Re-attach the leading vertex `i` onto every prefix starting at `j`.
-    have hhead : ∀ (L : List (List ℕ × List ℕ)),
-        (∀ ps ∈ L, ps.1 ≠ [] ∧ ps.1.head? = some j) →
-        (L.map fun ps =>
-          (𝔼 w : V, walkChain G σ ps.2 w) *
-            (σ v * centeredWalkPow G (j - i) (centeredChain G σ ps.1) v)).sum =
-        ((L.map fun ps => (i :: ps.1, ps.2)).map fun ps =>
-          (𝔼 w : V, walkChain G σ ps.2 w) * centeredChain G σ ps.1 v).sum := by
-      intro L hL
-      induction L with
-      | nil => simp
-      | cons ps tl ihL =>
-        obtain ⟨hne, hhd⟩ := hL ps (List.mem_cons_self ..)
-        cases hps1 : ps.1 with
-        | nil => exact absurd hps1 hne
-        | cons x xs =>
-          rw [hps1, List.head?_cons, Option.some.injEq] at hhd
-          subst hhd
-          simp only [List.map_cons, List.sum_cons]
-          rw [hps1, centeredChain, ihL fun q hq => hL q (List.mem_cons_of_mem ps hq)]
-    have hps_head : ∀ ps ∈ properSplits (j :: rest), ps.1 ≠ [] ∧ ps.1.head? = some j := by
+        exact congrArg (_ + ·) ihL
+    -- Every proper split of `j :: rest` has a prefix starting with `j`.
+    have hps_cons : ∀ ps ∈ properSplits (j :: rest), ∃ xs, ps.1 = j :: xs := by
       cases rest with
-      | nil =>
-        intro ps hps
-        simp [properSplits] at hps
+      | nil => exact fun _ h => absurd h (by simp [properSplits])
       | cons y ys =>
         intro ps hps
         simp only [properSplits, List.mem_cons, List.mem_map] at hps
-        rcases hps with rfl | ⟨_, _, rfl⟩ <;> simp
+        rcases hps with rfl | ⟨_, _, rfl⟩ <;> exact ⟨_, rfl⟩
+    -- Re-attach the leading vertex `i` onto every prefix starting at `j`.
+    have hmul_sum :
+        σ v * ((properSplits (j :: rest)).map fun ps =>
+            (𝔼 w : V, walkChain G σ ps.2 w) *
+              centeredWalkPow G (j - i) (centeredChain G σ ps.1) v).sum =
+        ((properSplits (j :: rest)).map fun ps =>
+            (𝔼 w : V, walkChain G σ ps.2 w) * centeredChain G σ (i :: ps.1) v).sum := by
+      rw [← List.sum_map_mul_left]
+      congr 1
+      refine List.map_congr_left fun ps hps => ?_
+      obtain ⟨xs, hxs⟩ := hps_cons ps hps
+      simp only [hxs, centeredChain]
+      ring
     dsimp only [walkChain]
     rw [hsplit]
     conv_lhs =>
       arg 2
       arg 2
       rw [ih]
-    rw [centeredWalkPow_add]
+    rw [centeredWalkPow_add, mul_add]
     dsimp only
-    rw [hlin, mul_add, mul_add]
-    have hmul_sum :
-        σ v * ((properSplits (j :: rest)).map fun ps =>
-            (𝔼 w : V, walkChain G σ ps.2 w) *
-              centeredWalkPow G (j - i) (centeredChain G σ ps.1) v).sum =
-        ((properSplits (j :: rest)).map fun ps =>
-            (𝔼 w : V, walkChain G σ ps.2 w) *
-              (σ v * centeredWalkPow G (j - i) (centeredChain G σ ps.1) v)).sum := by
-      rw [← List.sum_map_mul_left]
-      congr 1
-      refine List.map_congr_left fun ps _ => ?_
-      ring
-    rw [hmul_sum, hhead _ hps_head]
+    rw [hlin, mul_add, hmul_sum]
     simp only [properSplits, List.map_cons, List.sum_cons, centeredChain, List.map_map,
       Function.comp_def]
     ring
@@ -748,17 +725,9 @@ private theorem expect_walkChain_eq_sum_splitsGeTwo [Nonempty V]
         simp [centeredBlockBias, centeredChain, hbal]
       rw [hsingleton, zero_add, List.map_map, List.map_map]
       simp only [Function.comp_def]
-      have hcomm :
-          ((properSplits (b :: rs)).map fun ps =>
-              (𝔼 u : V, walkChain G σ ps.2 u) * centeredBlockBias G σ (a :: ps.1)).sum =
-          ((properSplits (b :: rs)).map fun ps =>
-              centeredBlockBias G σ (a :: ps.1) * 𝔼 u : V, walkChain G σ ps.2 u).sum := by
-        congr 1
-        refine List.map_congr_left fun ps _ => ?_
-        ring
-      change centeredBlockBias G σ (a :: b :: rs) + _ = _ + centeredBlockBias G σ (a :: b :: rs)
-      rw [hcomm]
-      ring
+      rw [add_comm]
+      exact congr_arg₂ (· + ·)
+        (congrArg List.sum (List.map_congr_left fun _ _ => mul_comm _ _)) rfl
 
 private theorem expect_walkChain_eq_sum_validDecomps [Nonempty V]
     (G : RotationMap V D) {σ : V → ℝ} (hbal : 𝔼 v : V, σ v = 0) :

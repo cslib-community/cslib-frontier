@@ -283,55 +283,35 @@ private theorem card_blocks_of_span (L : ℕ) (hL : 1 ≤ L) :
     #{Δ ∈ (range (L + 1)).powerset | 0 ∈ Δ ∧ L ∈ Δ} = 2 ^ (L - 1) := by
   let mid : Finset ℕ := Ico 1 L
   have hbij : #{Δ ∈ (range (L + 1)).powerset | 0 ∈ Δ ∧ L ∈ Δ} = #(mid.powerset) := by
-    refine card_nbij' (fun Δ => Δ ∩ mid) (fun T => insert 0 (insert L T)) ?_ ?_ ?_ ?_
-    · intro Δ _
-      exact mem_coe.2 (mem_powerset.2 inter_subset_right)
+    refine card_nbij' (fun Δ => Δ ∩ mid) (fun T => insert 0 (insert L T))
+      (fun _ _ => mem_coe.2 (mem_powerset.2 inter_subset_right)) ?_ ?_ ?_
     · intro T hT
-      have hTm : T ⊆ mid := mem_powerset.1 (mem_coe.1 hT)
-      refine mem_coe.2 (mem_filter.2 ⟨mem_powerset.2 fun x hx => ?_, mem_insert_self ..,
-        mem_insert_of_mem (mem_insert_self ..)⟩)
-      simp only [mem_insert] at hx
-      rcases hx with rfl | rfl | hxT
-      · exact mem_range.2 (by omega)
-      · exact mem_range.2 (by omega)
-      · have := mem_Ico.1 (hTm hxT)
-        exact mem_range.2 (by omega)
+      refine mem_coe.2 (mem_filter.2 ⟨mem_powerset.2 fun x hx => mem_range.2 ?_,
+        mem_insert_self .., mem_insert_of_mem (mem_insert_self ..)⟩)
+      by_cases hxT : x ∈ T
+      · have := mem_Ico.1 (mem_powerset.1 (mem_coe.1 hT) hxT)
+        omega
+      · simp only [mem_insert, hxT, or_false] at hx
+        omega
     · intro Δ hΔ
       obtain ⟨hsub, h0, hL'⟩ := mem_filter.1 (mem_coe.1 hΔ)
-      have hsub' := mem_powerset.1 hsub
       ext x
       simp only [mem_insert, mem_inter, mid, mem_Ico]
-      constructor
-      · rintro (rfl | rfl | ⟨hx, _⟩)
-        · exact h0
-        · exact hL'
-        · exact hx
-      · intro hx
-        have hlt := mem_range.1 (hsub' hx)
-        by_cases hx0 : x = 0
-        · exact Or.inl hx0
-        · by_cases hxL : x = L
-          · exact Or.inr (Or.inl hxL)
-          · exact Or.inr (Or.inr ⟨hx, by omega, by omega⟩)
+      by_cases hx : x ∈ Δ
+      · have := mem_range.1 (mem_powerset.1 hsub hx)
+        simp only [hx, true_and, iff_true]
+        omega
+      · exact iff_of_false
+          (fun h => hx (h.elim (· ▸ h0) (fun h => h.elim (· ▸ hL') And.left))) hx
     · intro T hT
-      have hTm : T ⊆ mid := mem_powerset.1 (mem_coe.1 hT)
       ext x
       simp only [mem_inter, mem_insert, mid, mem_Ico]
-      constructor
-      · rintro ⟨rfl | rfl | hxT, h1, h2⟩
-        · omega
-        · omega
-        · exact hxT
-      · intro hxT
-        exact ⟨Or.inr (Or.inr hxT), mem_Ico.1 (hTm hxT)⟩
+      by_cases hxT : x ∈ T
+      · simpa [hxT] using mem_Ico.1 (mem_powerset.1 (mem_coe.1 hT) hxT)
+      · simp only [hxT, or_false, iff_false, not_and]
+        omega
   rw [hbij, card_powerset]
   simp [mid]
-
-/-- Finite geometric series bound `∑ j ∈ Icc 1 n, q ^ j ≤ q / (1 - q)` for `0 ≤ q < 1`. -/
-theorem sum_Icc_one_pow_le_div {q : ℝ} (hq0 : 0 ≤ q) (hq1 : q < 1) (n : ℕ) :
-    ∑ j ∈ Icc 1 n, q ^ j ≤ q / (1 - q) := by
-  rw [← Finset.Ico_succ_right_eq_Icc, Order.succ_eq_add_one]
-  simpa only [pow_one] using geom_sum_Ico_le_of_lt_one (m := 1) (n := n + 1) hq0 hq1
 
 /-- Sum of `2 ^ (blockSpan Δ + 1) * |centeredBlockBias G σ (sort Δ)|` over all valid blocks `Δ`
 starting at `a` with `CoinEvent b a.val (blockSpan Δ)` is at most `4 * lam / (1 - 4 * lam)`. -/
@@ -348,9 +328,9 @@ theorem sum_abs_rescaled_blocks_le {V D : Type*} [Fintype V] [Nonempty V] [Finty
     have hblk := (mem_coinOffsetBlocks.1 hΔ).1
     refine mem_Icc.2 ⟨?_, (mem_range.1 (hblk.subset_range (blockSpan_mem ⟨0, hblk.zero_mem⟩))).le⟩
     by_contra hlt1
-    have hspan0 : blockSpan Δ = 0 := by omega
     have hsub0 : Δ ⊆ {0} := fun x hx =>
-      mem_singleton.2 (Nat.le_zero.1 ((Finset.le_sup (f := id) hx).trans_eq hspan0))
+      mem_singleton.2 (Nat.le_zero.1 ((Finset.le_sup (f := id) hx).trans_eq
+        (Nat.lt_one_iff.1 (not_le.1 hlt1))))
     have := (card_le_card hsub0).trans_eq (card_singleton 0)
     have := hblk.two_le_card
     omega
@@ -389,19 +369,22 @@ theorem sum_abs_rescaled_blocks_le {V D : Type*} [Fintype V] [Nonempty V] [Finty
           rw [hmaxL]
           exact mul_le_mul_of_nonneg_left
             (hbias.trans (pow_le_pow_left₀ G.spectralExpansion_nonneg hlam L)) (by positivity)
-        have hexp : L - 1 + (L + 1) = 2 * L := by omega
         calc _ ≤ (#((coinOffsetBlocks b a).filter (fun Δ => blockSpan Δ = L)) : ℝ) *
                 ((2 : ℝ) ^ (L + 1) * lam ^ L) := by
               rw [← nsmul_eq_mul, ← sum_const]
               exact sum_le_sum hterm
-          _ ≤ (2 : ℝ) ^ (L - 1) * ((2 : ℝ) ^ (L + 1) * lam ^ L) := by
-              refine mul_le_mul_of_nonneg_right ?_ (by positivity)
-              have hc := (card_le_card hsub_L).trans_eq (card_blocks_of_span L hL1)
-              exact_mod_cast hc
+          _ ≤ (2 : ℝ) ^ (L - 1) * ((2 : ℝ) ^ (L + 1) * lam ^ L) :=
+              mul_le_mul_of_nonneg_right
+                (by exact_mod_cast (card_le_card hsub_L).trans_eq (card_blocks_of_span L hL1))
+                (by positivity)
           _ = (4 * lam) ^ L := by
+              have hexp : L - 1 + (L + 1) = 2 * L := by omega
               rw [mul_pow, ← mul_assoc, ← pow_add, hexp, pow_mul]
               norm_num
-    _ ≤ 4 * lam / (1 - 4 * lam) := sum_Icc_one_pow_le_div (by positivity) hlam4 n
+    _ ≤ 4 * lam / (1 - 4 * lam) := by
+          rw [← Finset.Ico_succ_right_eq_Icc, Order.succ_eq_add_one]
+          simpa only [pow_one] using
+            geom_sum_Ico_le_of_lt_one (m := 1) (n := n + 1) (by positivity) hlam4
 
 /-! ### 3. Involutive linear change of variables and fixed-coin cancellation -/
 
@@ -599,21 +582,14 @@ private theorem sum_powersetCard_piFinset_eq_avg_piFinset {n : ℕ}
         Fintype.piFinset (fun a : Fin n => if a ∈ T then {choice a} else
           activeBlockSupport C coeff a) := by
     ext f
-    simp only [mem_filter, Fintype.mem_piFinset]
-    refine ⟨fun ⟨hf, hr⟩ a => by
-        by_cases haT : a ∈ T
-        · simpa [restrictT, haT] using congrFun hr a
-        · simpa [haT] using hf a,
-      fun hf => ⟨fun a => by
-        by_cases haT : a ∈ T
-        · have h1 : f a = choice a := by simpa [haT] using hf a
-          simpa [h1, haT, activeBlockSupport, hTA haT] using Fintype.mem_piFinset.1 hch a
-        · simpa [haT] using hf a,
-      funext fun a => by
-        by_cases haT : a ∈ T
-        · simpa [restrictT, haT] using hf a
-        · have hc : choice a = ∅ := by simpa [haT] using Fintype.mem_piFinset.1 hch a
-          simp [restrictT, haT, hc]⟩⟩
+    simp only [mem_filter, Fintype.mem_piFinset, funext_iff, restrictT, ← forall_and]
+    refine forall_congr' fun a => ?_
+    have hcha := Fintype.mem_piFinset.1 hch a
+    by_cases haT : a ∈ T
+    · simp only [haT, ↓reduceIte, mem_singleton, activeBlockSupport, hTA haT] at hcha ⊢
+      exact ⟨And.right, fun h => ⟨h ▸ hcha, h⟩⟩
+    · simp only [haT, ↓reduceIte, mem_singleton] at hcha ⊢
+      simp [hcha]
   have hcompl :
       ∑ full ∈ Fintype.piFinset (fun a : Fin n =>
           if a ∈ T then {choice a} else activeBlockSupport C coeff a),
