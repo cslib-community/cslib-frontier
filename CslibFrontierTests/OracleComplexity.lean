@@ -13,9 +13,9 @@ import CslibFrontier.Computability.Complexity.Classes.PH.Closure
 import CslibFrontier.Computability.Complexity.Classes.PP.Time
 import CslibFrontier.Computability.Complexity.Classes.PP.TruthTable
 import CslibFrontier.Computability.Probabilistic.PPT.Clock
+import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Tactic.PPT
 
 /-!
 # Oracle complexity, PH splitter, PP strictness, and PP truth-table tests

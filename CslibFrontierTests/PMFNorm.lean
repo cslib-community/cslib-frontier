@@ -21,7 +21,7 @@ import CslibFrontier.Probability.Product.Split
 import CslibFrontier.Probability.StatisticalDistance.Event
 import Mathlib.Data.ZMod.Basic
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
+import Mathlib.Tactic.Positivity -- shake: keep
 
 /-!
 # Tests for discrete distributions (`PMF`): normalization, finiteness, and coupling

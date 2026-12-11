@@ -13,7 +13,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat
 import CslibFrontier.Logics.Propositional.CNF.Compact.ModelCount
 import CslibFrontier.Logics.Propositional.CNF.ThreeCNF
 import CslibFrontier.Logics.Propositional.CNF.ThreeCNF.PolyTime
-import CslibFrontier.Tactic.PolyTime
 
 /-!
 # 3CNF clause splitting and 3SAT-3 occurrence, counting, and size tests
