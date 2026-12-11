@@ -15,6 +15,7 @@ import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.CorruptCommitter
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.HonestCommitter
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Support
 
 /-!
@@ -475,7 +476,7 @@ theorem eval_exec_hCom0HonestEnv (cap : ℕ → ℕ) {id₀ id₁ : ℕ} (b₀ b
   erw [closeEval_ideal_bind, idealStep_outer]
   simp only [simOuter, Finset.notMem_empty, hesLen, beq_self_eq_true, Bool.true_and, ↓reduceIte,
     ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, ProbOracleComp.runWith_pure,
-    PMF.map_bind, PMF.bind_bind, PMF.bind_map, PMF.pure_bind, Function.comp_def]
+    pmf_norm]
   refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun ys _ => ?_
   refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun cols _ => ?_
   let resp : SetupResp :=

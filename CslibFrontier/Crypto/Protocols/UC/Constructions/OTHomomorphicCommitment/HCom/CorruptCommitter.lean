@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.SimCore
+import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Tactic.PMFSwap
@@ -128,10 +130,6 @@ private noncomputable def kernelCC {c κ : ℕ} (st : HComSimState c κ × HComS
 
 /-! ### Reusable algebraic, probability, and step-lifting helpers -/
 
-private theorem getD_ofFn {α : Type*} {n : ℕ} (f : Fin n → α) (j : Fin n) (d : α) :
-    (List.ofFn f).getD j.val d = f j := by
-  simp [List.getD_eq_getElem?_getD, j.isLt]
-
 private theorem closeTo_bind_of_bad {α β : Type*} (μ : PMF α) (bad : Set α)
     {f g : α → PMF β} {δ : ℝ≥0∞} (h : ∀ a ∈ μ.support, a ∉ bad → CloseTo (f a) (g a) δ) :
     CloseTo (μ.bind f) (μ.bind g) (μ.toOuterMeasure bad + δ) := fun E => by
@@ -146,10 +144,7 @@ private theorem toOuterMeasure_uniform_subset_match_le {m : ℕ} {E : Set (BitSt
   have haff : PMF.uniformOfFintype (BitString m) =
       PMF.uniformOfFinset (affSet (∅ : Finset (Fin m)) 0) (affSet_nonempty _ _) := by
     ext w
-    have hset : affSet (∅ : Finset (Fin m)) 0 = Finset.univ := by
-      ext x
-      simp [mem_affSet_iff]
-    simp [hset, PMF.uniformOfFintype_apply, PMF.uniformOfFinset_apply]
+    simp [affSet_empty, PMF.uniformOfFintype_apply, PMF.uniformOfFinset_apply]
   rw [haff, ← toOuterMeasure_affSet_match_eq (K := ∅) (Finset.disjoint_empty_left S) 0 target]
   exact (PMF.uniformOfFinset _ _).toOuterMeasure.mono fun w hw => hsub w hw
 
@@ -193,7 +188,8 @@ private theorem checkSetupResp_of_sub_eq {c κ : ℕ} {sub : ℕ → FixedLenOTS
   rw [checkSetupResp_eq_true_iff, checkSetupResp_eq_true_iff]
   refine forall₂_congr fun t j => ?_
   obtain ⟨msgs, hm⟩ := Option.isSome_iff_exists.mp (hmsg j)
-  rw [getD_ofFn, getD_ofFn, getD_ofFn, getD_ofFn, checkVal_simSelectOT hm, checkVal_simSelectOT hm]
+  rw [List.getD_ofFn, List.getD_ofFn, List.getD_ofFn, List.getD_ofFn,
+    checkVal_simSelectOT hm, checkVal_simSelectOT hm]
   rcases hagree j with hEq | hDiff
   · rw [hEq]
   · rw [← hDiff t]
@@ -210,7 +206,7 @@ private theorem checkSetupResp_fixes_bit {c κ : ℕ} {sub : ℕ → FixedLenOTS
     Δ j = ((resp.tags.getD t.val []).getD j.val false ^^
       checkVal c t.val (es.getD t.val []) msgs.m₀) := by
   have h := (checkSetupResp_eq_true_iff ..).mp hpass t j
-  rw [getD_ofFn, getD_ofFn, checkVal_simSelectOT hm] at h
+  rw [List.getD_ofFn, List.getD_ofFn, checkVal_simSelectOT hm] at h
   cases hΔ : Δ j <;> cases h1 : checkVal c t.val (es.getD t.val []) msgs.m₀ <;>
     cases h2 : checkVal c t.val (es.getD t.val []) (simFullDiff c sub j) <;>
     cases h3 : resp.ys.getD t.val false <;> simp_all
@@ -316,56 +312,27 @@ private theorem pollFixedLenSubState_realStateCC {c κ : ℕ} {sS : HComSimState
         .ready (List.ofFn fun j : Fin (4 * κ) => simSelectOT sS.sub j (Δ j)) ∧
       ∀ j : Fin (4 * κ), (sS.sub j.val).ot.delivered = true ∧
         (sS.sub j.val).ot.aborted = false ∧ (sS.sub j.val).ot.senderMsgs.isSome = true) := by
-  by_cases hab : ∃ i < 4 * κ, (sS.sub i).ot.aborted = true
-  · have h1 : pollFixedLenSubState sS.sub (4 * κ) = .aborted := pollFixedLenSubState_eq_aborted hab
-    have h2 : pollFixedLenSubState (realStateCC sS Δ).2 (4 * κ) = .aborted :=
-      pollFixedLenSubState_eq_aborted
-        (let ⟨i, hi, ha⟩ := hab; ⟨i, hi, by simp [realStateCC, hi, ha]⟩)
-    exact ⟨fun _ => h2, fun h => (by rw [h1] at h; cases h),
-      fun _ h => (by rw [h1] at h; cases h)⟩
-  · have hno : ∀ i < 4 * κ, (sS.sub i).ot.aborted = false := fun i hi =>
-      Bool.eq_false_iff.mpr fun ha => hab ⟨i, hi, ha⟩
-    have hnoR : ∀ i < 4 * κ, ((realStateCC sS Δ).2 i).ot.aborted = false := fun i hi => by
-      simp [realStateCC, hi, hno i hi]
-    by_cases hnd : ∃ i < 4 * κ, (sS.sub i).ot.delivered = false
-    · obtain ⟨i, hi, hd⟩ := hnd
-      have hroS : (sS.sub i).ot.receiverOutput = none := by
-        simp [OTState.receiverOutput, hno i hi, hd]
-      have hroR : ((realStateCC sS Δ).2 i).ot.receiverOutput = none := by
-        simp [OTState.receiverOutput, realStateCC, hi, hno i hi, hd]
-      have h1 := pollFixedLenSubState_eq_pending hno ⟨i, hi, hroS⟩
-      have h2 := pollFixedLenSubState_eq_pending hnoR ⟨i, hi, hroR⟩
-      exact ⟨fun h => (by rw [h1] at h; cases h), fun _ => h2,
-        fun _ h => (by rw [h1] at h; cases h)⟩
-    · have hdel : ∀ i < 4 * κ, (sS.sub i).ot.delivered = true := fun i hi =>
-        Bool.eq_true_of_not_eq_false fun hd => hnd ⟨i, hi, hd⟩
-      have hqsS : pollFixedLenSubState sS.sub (4 * κ) =
-          .ready (List.ofFn fun j : Fin (4 * κ) => simSelectOT sS.sub j false) := by
-        refine (pollFixedLenSubState_eq_ready (qs := fun i =>
-            if h : i < 4 * κ then simSelectOT sS.sub ⟨i, h⟩ false else []) fun i hi => ?_).trans ?_
-        · obtain ⟨hvs, hsm⟩ := hI.sub_del_imp ⟨i, hi⟩ (hdel i hi)
-          obtain ⟨msgs, hm⟩ := Option.isSome_iff_exists.mp hsm
-          have hrc := hI.sub_rc ⟨i, hi⟩
-          simp [OTState.receiverOutput, hno i hi, hdel i hi, hm, hrc, hvs, simSelectOT, hi]
-        · congr 1
-          congr 1
-          funext j
-          simp [j.isLt]
-      have hqsR : pollFixedLenSubState (realStateCC sS Δ).2 (4 * κ) =
-          .ready (List.ofFn fun j : Fin (4 * κ) => simSelectOT sS.sub j (Δ j)) := by
-        refine (pollFixedLenSubState_eq_ready (qs := fun i =>
-            if h : i < 4 * κ then simSelectOT sS.sub ⟨i, h⟩ (Δ ⟨i, h⟩) else [])
-            fun i hi => ?_).trans ?_
-        · obtain ⟨hvs, hsm⟩ := hI.sub_del_imp ⟨i, hi⟩ (hdel i hi)
-          obtain ⟨msgs, hm⟩ := Option.isSome_iff_exists.mp hsm
-          simp [OTState.receiverOutput, realStateCC, hi, hno i hi, hdel i hi, hm, hvs, simSelectOT]
-        · congr 1
-          congr 1
-          funext j
-          simp [j.isLt]
-      exact ⟨fun h => (by rw [hqsS] at h; cases h), fun h => (by rw [hqsS] at h; cases h),
-        fun _ _ => ⟨hqsR, fun j => ⟨hdel j.val j.isLt, hno j.val j.isLt,
-          (hI.sub_del_imp j (hdel j.val j.isLt)).2⟩⟩⟩
+  have hrel := pollFixedLenSubState_rel (sub₁ := sS.sub) (sub₂ := (realStateCC sS Δ).2)
+    (k := 4 * κ) (qsR := List.ofFn fun j : Fin (4 * κ) => simSelectOT sS.sub j (Δ j))
+    (fun i hi => by simp [realStateCC, hi]) (fun i hi => by simp [realStateCC, hi])
+    (fun hall => ⟨_, pollFixedLenSubState_eq_ready (qs := fun i =>
+        if h : i < 4 * κ then simSelectOT sS.sub ⟨i, h⟩ false else []) fun i hi => by
+      obtain ⟨hno, hdel⟩ := hall i hi
+      obtain ⟨hvs, hsm⟩ := hI.sub_del_imp ⟨i, hi⟩ hdel
+      obtain ⟨msgs, hm⟩ := Option.isSome_iff_exists.mp hsm
+      simp [OTState.receiverOutput, hno, hdel, hm, hI.sub_rc ⟨i, hi⟩, hvs, simSelectOT, hi]⟩)
+    (fun hall => by
+      refine (pollFixedLenSubState_eq_ready (qs := fun i =>
+          if h : i < 4 * κ then simSelectOT sS.sub ⟨i, h⟩ (Δ ⟨i, h⟩) else []) fun i hi => ?_).trans
+        (congrArg StringOTPollResult.ready (congrArg List.ofFn (funext fun j => by simp [j.isLt])))
+      obtain ⟨hno, hdel⟩ := hall i hi
+      obtain ⟨hvs, hsm⟩ := hI.sub_del_imp ⟨i, hi⟩ hdel
+      obtain ⟨msgs, hm⟩ := Option.isSome_iff_exists.mp hsm
+      simp [OTState.receiverOutput, realStateCC, hi, hno, hdel, hm, hvs, simSelectOT])
+  exact ⟨hrel.1, hrel.2.1, fun qs hq =>
+    let ⟨hr, hall⟩ := hrel.2.2 qs hq
+    ⟨hr, fun j => ⟨(hall j.val j.isLt).1, (hall j.val j.isLt).2,
+      (hI.sub_del_imp j (hall j.val j.isLt).1).2⟩⟩⟩
 
 private theorem stepCC_pure_exact {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} {q : HComExecQ}
     {sS sS' : HComSimState (cap κ) κ} {sF sF' : HComState}
@@ -394,10 +361,7 @@ private theorem stepCC_pure_exact {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fi
     by_cases hv : sS.verifierSetup = true
     · simp only [hv, ↓reduceIte, PMF.bind_map, Function.comp_def]
       refine Probability.PMF.bind_congr_on_support _ _ _ fun Δ hΔ => ?_
-      have hmem : Δ ∈ affSet sS.deltaKnown sS.deltaVals := by
-        by_contra hnot
-        simp [PMF.mem_support_iff, PMF.uniformOfFinset_apply, hnot] at hΔ
-      rw [hreal Δ (fun _ => hmem), PMF.pure_bind]
+      rw [hreal Δ (fun _ => (PMF.mem_support_uniformOfFinset_iff _ _).mp hΔ), PMF.pure_bind]
     · simp only [Bool.eq_false_iff.mpr hv, Bool.false_eq_true, ↓reduceIte, PMF.pure_bind]
       rw [hreal 0 (fun h => absurd h hv), PMF.pure_bind]
   rw [heq, hideal, PMF.pure_bind]
@@ -499,8 +463,7 @@ private theorem stepCC_sendSetupChallenge_ready {cap : ℕ → ℕ} {κ : ℕ} {
     rw [idealStep_outer]
     simp only [simOuter, h1, h0, hchal, habF, hvsT, hpoll, Bool.not_true, Bool.or_self,
       Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-      eval_sampleBitList, ProbOracleComp.runWith_pure, PMF.map_bind, PMF.bind_map, PMF.bind_bind,
-      PMF.pure_map, PMF.pure_bind, Function.comp_def]
+      eval_sampleBitList, ProbOracleComp.runWith_pure, pmf_norm]
     simp only [mkS, hvsT, habF, extU, P]
   have hready := ((pollFixedLenSubState_realStateCC hI 0).2.2 qs hpoll).2
   have hnoC := hI.no_chal hchal
@@ -554,7 +517,7 @@ private theorem stepCC_sendSetupChallenge_ready {cap : ℕ → ℕ} {κ : ℕ} {
       obtain ⟨ma, hma⟩ := Option.isSome_iff_exists.mp (hready (a r)).2.2
       obtain ⟨mb, hmb⟩ := Option.isSome_iff_exists.mp (hready (b r)).2.2
       have heget : (List.ofFn fun t' : Fin κ => List.ofFn (esVec t')).getD t.val [] =
-          List.ofFn (esVec t) := getD_ofFn _ t []
+          List.ofFn (esVec t) := List.getD_ofFn _ t []
       exact ⟨t, by simpa only [checkVal, dotMain, heget, ofList_ofFn, ofList_simFullDiff_eq hma,
         ofList_simFullDiff_eq hmb, maskDiff, P] using ht⟩
     have hI' := invCC_of_sendSetupChallenge hI hchal hvsT hready esVec (fun _ => hsep)
@@ -732,25 +695,18 @@ private theorem verifySetup_split_eq {cap : ℕ → ℕ} {κ : ℕ} {C : Finset 
     cases hp : pass w
     · simp only [Bool.false_eq_true, ↓reduceIte, sFail, hvsT, PMF.bind_map]
       refine Probability.PMF.bind_congr_on_support _ _ _ fun Δ hΔ => ?_
-      have hmem : Δ ∈ affSet sampleSet (deltaNew w) := by
-        by_contra hnot
-        simp [PMF.mem_support_iff, PMF.uniformOfFinset_apply, hnot] at hΔ
       rw [realStep_verifySetup_active h0 h1 resp habF hspF hvsT hchal Δ sampleSet (deltaNew w),
-        hchkEq w Δ hmem, hp]
+        hchkEq w Δ ((PMF.mem_support_uniformOfFinset_iff _ _).mp hΔ), hp]
       simp [hvsT]
     · simp only [↓reduceIte, sPass, hvsT, PMF.bind_map]
       refine Probability.PMF.bind_congr_on_support _ _ _ fun Δ hΔ => ?_
-      have hmem : Δ ∈ affSet sampleSet (deltaNew w) := by
-        by_contra hnot
-        simp [PMF.mem_support_iff, PMF.uniformOfFinset_apply, hnot] at hΔ
       rw [realStep_verifySetup_active h0 h1 resp habF hspF hvsT hchal Δ sampleSet (deltaNew w),
-        hchkEq w Δ hmem, hp]
+        hchkEq w Δ ((PMF.mem_support_uniformOfFinset_iff _ _).mp hΔ), hp]
       simp [hvsT]
   · rw [idealStep_outer]
     simp only [simOuter, h1, h0, habF, hspF, hvsT, hchal, decide_false, Bool.or_self,
       Bool.false_eq_true, Bool.not_true, ↓reduceIte, ProbOracleComp.runWith_bind,
-      ProbOracleComp.runWith_sample, eval_uniformBits, uniformList, PMF.map_bind, PMF.bind_map,
-      PMF.bind_bind, Function.comp_def]
+      ProbOracleComp.runWith_sample, eval_uniformBits, uniformList, pmf_norm]
     refine Probability.PMF.bind_congr_on_support _ _ _ fun w _ => ?_
     have hdw_fn : (fun j : Fin (4 * κ) =>
         if j ∈ sampleSet then (List.ofFn w).getD j.val false else false) = deltaNew w :=
@@ -827,17 +783,15 @@ private theorem stepCC_verifySetup_active {cap : ℕ → ℕ} {κ : ℕ} {C : Fi
       have hss : sampleSet = Finset.univ := by simp [sampleSet, simSetupSampleSet, hext]
       have hdw : deltaNew w = w := funext fun j => by simp [deltaNew, hss]
       simp [pass, hdw]
-    refine (closeTo_bind_split_event (PMF.uniformOfFintype (BitString (4 * κ)))
-      { w | pass w = false } fun w hw => ?_).mono ?_
-    · simp only [Set.mem_ofPred_eq] at hw
-      dsimp only [pass, deltaNew, sampleSet] at hw
-      simp only [hw, Bool.false_eq_true, ↓reduceIte]
+    refine (closeTo_bind_of_bad (PMF.uniformOfFintype (BitString (4 * κ)))
+      { w | pass w = true } (δ := 0) fun w _ hw => ?_).mono ?_
+    · have hwF : pass w = false := Bool.eq_false_iff.mpr hw
+      dsimp only [pass, deltaNew, sampleSet] at hwF
+      simp only [hwF, Bool.false_eq_true, ↓reduceIte]
       have hbf : budgetCC (sFail w, { sF with aborted := true }) = 0 := by simp [budgetCC, sFail]
       have h := hbf ▸ hk (.inr (.inl .ack)) (sFail w, { sF with aborted := true }) (hFailInv w)
       simpa only [sFail, deltaNew, sampleSet, hext] using h
-    · rw [show ({ w : BitString (4 * κ) | pass w = false })ᶜ = { w | pass w = true } by
-        ext w
-        simp [Set.mem_compl_iff]]
+    · rw [add_zero]
       simpa only [hpassEq] using
         measure_verifySetup_caseB_le hmsg (hI.chal_sep es hchal habF hext) resp
   | some uStar =>
@@ -859,7 +813,7 @@ private theorem stepCC_verifySetup_active {cap : ℕ → ℕ} {κ : ℕ} {C : Fi
     rw [show budgetCC (sS, sF) = (2 : ℝ≥0∞)⁻¹ ^ G.card by
       simp [budgetCC, habF, hchal, hspF, hext, G]]
     let δ (w : BitString (4 * κ)) : ℝ≥0∞ := if pass w then (2 : ℝ≥0∞)⁻¹ ^ (G \ S).card else 0
-    refine (closeTo_bind_right_tsum (PMF.uniformOfFintype (BitString (4 * κ))) (δ := δ)
+    refine (CloseTo.bind_right_tsum (PMF.uniformOfFintype (BitString (4 * κ))) (err := δ)
       fun w _ => ?_).mono ?_
     · cases hp : pass w
       · dsimp only [pass, deltaNew, sampleSet] at hp
@@ -960,7 +914,7 @@ private theorem checkOpenMsg_realStateCC_eq {c κ : ℕ} {sub : ℕ → FixedLen
   rw [checkOpenMsg_eq_true_iff, checkOpenMsg_eq_true_iff]
   refine forall_congr' fun j => ?_
   obtain ⟨msgs, hm⟩ := Option.isSome_iff_exists.mp (hmsg j)
-  rw [getD_ofFn, getD_ofFn, getD_ofFn, getD_ofFn, xorList_simSelectOT hm hids,
+  rw [List.getD_ofFn, List.getD_ofFn, List.getD_ofFn, List.getD_ofFn, xorList_simSelectOT hm hids,
     xorList_simSelectOT hm hids]
   by_cases hj : j ∈ K
   · rw [hagree j hj]
@@ -993,7 +947,7 @@ private theorem measure_recvOpen_bad_le {c κ : ℕ} {sub : ℕ → FixedLenOTSt
   have hjnotK : j ∉ K := (Finset.mem_sdiff.mp hj).2
   obtain ⟨msgs, hm⟩ := Option.isSome_iff_exists.mp (hmsg j)
   have hcheck := (checkOpenMsg_eq_true_iff ..).mp hw j
-  rw [getD_ofFn, getD_ofFn] at hcheck
+  rw [List.getD_ofFn, List.getD_ofFn] at hcheck
   simp only [hjnotK, ↓reduceIte, xorList_simSelectOT hm hids, hU j hjnotK] at hcheck
   dsimp only [target]
   rw [hm]
@@ -1206,7 +1160,7 @@ private theorem stepCC_recvOpen_mismatch {cap : ℕ → ℕ} {κ : ℕ} {C : Fin
     simp only [simOuter, h1, h0, habF, hspT, hroNone, hallD, hext, Option.getD_some,
       decide_false, Bool.or_self, Bool.false_eq_true, Bool.not_true, Option.isSome_none,
       ↓reduceIte, beq_false_of_ne hy, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-      eval_uniformBits, uniformList, PMF.map_bind, PMF.bind_map, PMF.bind_bind, Function.comp_def]
+      eval_uniformBits, uniformList, pmf_norm]
     refine Probability.PMF.bind_congr_on_support _ _ _ fun w _ => ?_
     have hdw (j : Fin (4 * κ)) :
         (if j ∈ sS.deltaKnown then sS.deltaVals j else (List.ofFn w).getD j.val false) =
@@ -1226,15 +1180,13 @@ private theorem stepCC_recvOpen_mismatch {cap : ℕ → ℕ} {κ : ℕ} {C : Fin
         hspT, hext, habF]
   rw [hLHS, hRHS, show budgetCC (sS, sF) = (2 : ℝ≥0∞)⁻¹ ^ (4 * κ - sS.deltaKnown.card) by
     simp [budgetCC, habF, hchal, hspT]]
-  refine (closeTo_bind_split_event (PMF.uniformOfFintype (BitString (4 * κ)))
-    { w | pass w = false } fun w hw => ?_).mono ?_
-  · simp only [Set.mem_ofPred_eq] at hw
-    simp only [hw, Bool.false_eq_true, ↓reduceIte]
+  refine (closeTo_bind_of_bad (PMF.uniformOfFintype (BitString (4 * κ)))
+    { w | pass w = true } (δ := 0) fun w _ hw => ?_).mono ?_
+  · have hwF : pass w = false := Bool.eq_false_iff.mpr hw
+    simp only [hwF, Bool.false_eq_true, ↓reduceIte]
     have hbf : budgetCC (sFail w, { sF with aborted := true }) = 0 := by simp [budgetCC, sFail]
     exact hbf ▸ hk _ _ (invCC_abort hI hchal (Finset.subset_univ _) _)
-  · rw [show ({ w : BitString (4 * κ) | pass w = false })ᶜ = { w | pass w = true } by
-      ext w
-      simp [Set.mem_compl_iff]]
+  · rw [add_zero]
     exact measure_recvOpen_bad_le hmsg hids hU hy
 
 private theorem stepCC_recvOpen {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
@@ -1290,62 +1242,6 @@ private theorem stepCC_recvOpen {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 
 
 /-! ### Exact steps (`sub`, `startVerifierSetup`, `recvCommit`, `abort`, party inputs) -/
 
-private theorem routedPure_corruptSender_fields {C : Finset (Fin 2)}
-    (h1 : (1 : Fin 2) ∉ C) (rq : RoutedNetQ 2 (OTInput (List Bool)) OTBackdoor)
-    (st : FixedLenOTState) :
-    let p := routedPure C fotFixedLenInput fotFixedLenBackdoor rq st
-    p.2.msgLen = st.msgLen ∧
-    p.2.ot.receiverChoice = st.ot.receiverChoice ∧
-    (¬(st.ot.delivered = true ∧ st.ot.aborted = true) →
-      ¬(p.2.ot.delivered = true ∧ p.2.ot.aborted = true)) ∧
-    (p.2.ot.delivered = true → st.ot.delivered = true ∨
-      (st.ot.senderMsgs.isSome = true ∧ st.ot.receiverChoice.isSome = true)) ∧
-    (st.ot.senderMsgs.isSome = true → p.2.ot.senderMsgs.isSome = true) ∧
-    (st.ot.delivered = true → st.ot.aborted = false → st.ot.senderMsgs.isSome = true →
-      p.2 = st) ∧
-    (∀ rc : Option Bool, rc.isSome = st.ot.receiverChoice.isSome →
-      let st' : FixedLenOTState := { st with ot := { st.ot with receiverChoice := rc } }
-      let p' := routedPure C fotFixedLenInput fotFixedLenBackdoor rq st'
-      p'.1 = p.1 ∧ p'.2 = { p.2 with ot := { p.2.ot with receiverChoice := rc } }) := by
-  rcases rq with ⟨i, x⟩ | bq
-  · simp only [routedPure_inl]
-    by_cases hi : i ∈ C
-    · have hi0 : i = 0 := by fin_cases i <;> simp_all
-      subst hi0
-      simp only [hi, ↓reduceIte, fotFixedLenInput]
-      cases x with
-      | send msgs =>
-        cases hsm : st.ot.senderMsgs with
-        | none => simp
-        | some _ => simp [hsm]; tauto
-      | choose _ | query => simp; tauto
-    · simp [hi]
-      tauto
-  · simp only [routedPure_inr]
-    cases bq with
-    | query =>
-      refine ⟨rfl, rfl, id, Or.inl, id, fun _ _ _ => rfl, fun rc hrc => ?_⟩
-      simp [fotFixedLenBackdoor, OTState.status, hrc]
-    | abort =>
-      cases hd : st.ot.delivered <;> simp [fotFixedLenBackdoor, hd]
-    | deliver =>
-      simp only [fotFixedLenBackdoor]
-      by_cases hc :
-          (st.ot.senderMsgs.isSome && st.ot.receiverChoice.isSome && !st.ot.aborted) = true
-      · simp only [Bool.and_eq_true, Bool.not_eq_true'] at hc
-        rcases hc with ⟨⟨hsm, hrc⟩, hab⟩
-        refine ⟨by simp [hsm, hrc, hab], by simp [hsm, hrc, hab], fun _ => by simp [hsm, hrc, hab],
-          fun _ => Or.inr ⟨hsm, hrc⟩, fun _ => by simp [hsm, hrc, hab], ?_,
-          fun rc hrc' => by simp [hsm, hrc, hrc', hab]⟩
-        intro hd _ _
-        rcases st with ⟨ml, ⟨sm, rc', del, ab⟩⟩
-        simp_all
-      · have hcf := Bool.eq_false_iff.mpr hc
-        refine ⟨by simp [hcf], by simp [hcf], fun hnb => by simp [hcf, hnb],
-          fun hd => Or.inl (by simpa [hcf] using hd),
-          fun hsm => by rw [hcf]; simp [hsm],
-          fun _ _ _ => by simp [hcf], fun rc hrc' => by simp [hrc', hcf]⟩
-
 private theorem stepCC_sub {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
     (h0 : (0 : Fin 2) ∈ C) (h1 : (1 : Fin 2) ∉ C) (sid : ℕ)
     (rq : RoutedNetQ 2 (OTInput (List Bool)) OTBackdoor)
@@ -1363,14 +1259,14 @@ private theorem stepCC_sub {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
       (budgetCC (sS, sF)) := by
   let p := routedPure C fotFixedLenInput fotFixedLenBackdoor rq (sS.sub sid)
   let sS' : HComSimState (cap κ) κ := { sS with sub := Function.update sS.sub sid p.2 }
-  obtain ⟨hmlP, hrcP, hnbP, hdelP, hsmP, hfrzP, hcommP⟩ :=
-    routedPure_corruptSender_fields h1 rq (sS.sub sid)
+  obtain ⟨hmlP, hnbP, hdelP, _, hrcAll, hsmEq, _, _, hfrzAll, hcommAll⟩ :=
+    routedPure_fixedLen_fields rq (sS.sub sid)
   have hfrozen : ∀ es, sS.chalEs = some es → ∀ j : Fin (4 * κ), sS'.sub j.val = sS.sub j.val := by
     intro es hchal j
     rcases eq_or_ne j.val sid with hjs | hjs
     · obtain ⟨_, hready, _, _⟩ := hI.chal_imp es hchal
       obtain ⟨hd, ha, hsm⟩ := hready j
-      simpa [sS', hjs] using hfrzP (hjs ▸ hd) (hjs ▸ ha) (hjs ▸ hsm)
+      simpa [sS', hjs] using hfrzAll h1 (hjs ▸ hd) (hjs ▸ ha) (hjs ▸ hsm)
     · simp only [sS', Function.update_of_ne hjs]
   have hI' : InvCC (cap κ) κ sS' sF :=
     { hI with
@@ -1384,23 +1280,21 @@ private theorem stepCC_sub {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
         · simpa [sS', Function.update_of_ne h] using hI.sub_not_both j
       sub_rc := fun j => by
         rcases eq_or_ne j.val sid with h | h
-        · simpa [sS', h] using hrcP.trans (h ▸ hI.sub_rc j)
+        · simpa [sS', h] using (hrcAll h1).trans (h ▸ hI.sub_rc j)
         · simpa [sS', Function.update_of_ne h] using hI.sub_rc j
       sub_del_imp := fun j hd => by
         rcases eq_or_ne j.val sid with h | h
         · simp only [sS', h, Function.update_self] at hd ⊢
           rcases hdelP hd with hd0 | ⟨hsm0, hrc0⟩
           · obtain ⟨hvs, hsm0⟩ := hI.sub_del_imp j (h ▸ hd0)
-            exact ⟨hvs, hsmP (h ▸ hsm0)⟩
-          · have hrcJ := hI.sub_rc j
-            rw [h] at hrcJ
-            have hvs : sS.verifierSetup = true := by
+            exact ⟨hvs, by rw [hsmEq (h ▸ hsm0)]; exact h ▸ hsm0⟩
+          · have hvs : sS.verifierSetup = true := by
+              have hrcJ := h ▸ hI.sub_rc j
               cases hv : sS.verifierSetup
-              · simp only [hv, Bool.false_eq_true] at hrcJ
-                rw [hrcJ] at hrc0
-                cases hrc0
+              · rw [hv] at hrcJ
+                simp [hrcJ] at hrc0
               · rfl
-            exact ⟨hvs, hsmP hsm0⟩
+            exact ⟨hvs, by rw [hsmEq hsm0]; exact hsm0⟩
         · simpa [sS', Function.update_of_ne h] using
             hI.sub_del_imp j (by simpa [sS', Function.update_of_ne h] using hd)
       chal_imp := fun es hchal => by
@@ -1409,11 +1303,9 @@ private theorem stepCC_sub {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
         obtain ⟨h1', h2', h3', h4'⟩ := hI.chal_imp es hchal
         exact ⟨h1', fun j => by simpa only [hfrozen es hchal j] using h2' j, h3', hEq ▸ h4'⟩
       chal_sep := fun es hchal hab hext => by
-        have hfull : ∀ j : Fin (4 * κ), simFullDiff (cap κ) sS'.sub j =
-            simFullDiff (cap κ) sS.sub j :=
-          fun j => by simp only [simFullDiff, hfrozen es hchal j]
         obtain ⟨a, b, hinj, hsep⟩ := hI.chal_sep es hchal hab hext
-        exact ⟨a, b, hinj, fun r => by simpa only [hfull] using hsep r⟩
+        exact ⟨a, b, hinj, fun r => by
+          simpa only [simFullDiff, hfrozen es hchal] using hsep r⟩
       setupPassed_imp := fun hsp => by
         obtain ⟨hcs, uStar, hext, hU⟩ := hI.setupPassed_imp hsp
         obtain ⟨es, hchal⟩ := Option.isSome_iff_exists.mp hcs
@@ -1422,12 +1314,11 @@ private theorem stepCC_sub {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
   have hbud : budgetCC (sS', sF) ≤ budgetCC (sS, sF) := by
     dsimp only [budgetCC]
     cases hchal : sS.chalEs with
-    | none => simp only [sS']; exact le_rfl
+    | none => exact le_rfl
     | some es =>
       have hEq : simMainDiffs (c := cap κ) (κ := κ) sS'.sub = simMainDiffs sS.sub :=
         funext fun j => by simp only [simMainDiffs, hfrozen es hchal j]
-      simp only [sS', hEq]
-      exact le_rfl
+      simp only [sS', hEq]; exact le_rfl
   refine stepCC_pure_exact hk (.inr (.inr p.1)) ?_ (fun Δ _ => ?_) hI' hbud
   · rw [idealStep_inr]
     simp only [hComSim0, h0, not_true_eq_false, decide_false, Bool.false_and, Bool.false_eq_true,
@@ -1452,7 +1343,7 @@ private theorem stepCC_sub {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
           rw [hI.sub_rc ⟨sid, hlt⟩]
           cases sS.verifierSetup <;> rfl
         simpa only [realStateCC, hlt, ↓reduceDIte, sS', Function.update_self] using
-          hcommP (if sS.verifierSetup then some (Δ ⟨sid, hlt⟩) else none) hrcEq
+          hcommAll h1 (if sS.verifierSetup then some (Δ ⟨sid, hlt⟩) else none) hrcEq.symm
       · simp [realStateCC, hlt, sS', p]
     exact congrArg PMF.pure (Prod.ext (congrArg (Sum.inr ∘ Sum.inr) hpair.1)
       (Prod.ext hchal_eq (funext fun sid' => by
@@ -1521,14 +1412,11 @@ private theorem stepCC_startVerifierSetup {cap : ℕ → ℕ} {κ : ℕ} {C : Fi
       dsimp only [hComHybrid0, realStateCC, hComOTCount, hComOTLen, StateT.run]
       simp only [h1, hvsF, decide_false, Option.isSome_none, Bool.or_self, Bool.false_eq_true,
         ↓reduceIte, closeEval_runFrom_liftDynParty_fixed_sample_bind, eval_uniformBits, uniformList,
-        PMF.map_bind, PMF.bind_map, PMF.bind_bind, Function.comp_def]
+        pmf_norm]
       have haff : PMF.uniformOfFinset (affSet (∅ : Finset (Fin (4 * κ))) sS.deltaVals)
           (affSet_nonempty _ _) = PMF.uniformOfFintype (BitString (4 * κ)) := by
         ext Δ
-        have hset : affSet (∅ : Finset (Fin (4 * κ))) sS.deltaVals = Finset.univ := by
-          ext x
-          simp [mem_affSet_iff]
-        simp [hset, PMF.uniformOfFinset_apply, PMF.uniformOfFintype_apply]
+        simp [affSet_empty, PMF.uniformOfFinset_apply, PMF.uniformOfFintype_apply]
       rw [haff]
       refine Probability.PMF.bind_congr_on_support _ _ _ fun Δ _ => ?_
       rw [liftDynParty_fixed_bind]

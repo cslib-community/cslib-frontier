@@ -13,7 +13,9 @@ public import CslibFrontier.Crypto.Protocols.UC.DynamicMultiSession
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitment
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.StringOT
 public import CslibFrontier.Languages.Probabilistic.BitString.UniformBits
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Unconditional `fotFixedLen`-Hybrid Protocol for `fHCom 0 cap`
@@ -193,13 +195,10 @@ theorem eval_sampleBitList : ∀ k w,
   | 0, w => by
     simp [sampleBitList, PMF.map, Function.comp_def]
   | k + 1, w => by
-    simp only [sampleBitList, ProbComp.eval_bind, eval_uniformBits, eval_sampleBitList k w,
-      ProbComp.eval_pure, PMF.bind_map, uniformList, Function.comp_def]
-    rw [← PMF.uniformOfFintype_map_equiv (Fin.consEquiv (fun _ : Fin (k + 1) => BitString w)),
-      PMF.map_comp, ← PMF.uniformOfFintype_prod, PMF.map_bind]
-    refine congrArg _ (funext fun hd => ?_)
-    simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def, List.ofFn_succ,
-      Fin.consEquiv, Equiv.coe_fn_mk, Fin.cons_zero, Fin.cons_succ]
+    simp only [sampleBitList, eval_uniformBits, eval_sampleBitList k w, uniformList, pmf_norm,
+      PMF.map]
+    relabel_uniform (Fin.consEquiv (fun _ : Fin (k + 1) => BitString w)) with p
+    simp [List.ofFn_succ]
 
 /-- Feed `(m0s[j], m0s[j] ⊕ r)` into dynamic `fotFixedLen` sessions `0, …, k - 1` as sender `0`. -/
 @[expose] def sendStringOTLoop (L : ℕ) (r : List Bool) (m0s : List (List Bool)) :
@@ -235,19 +234,19 @@ theorem eval_sampleBitList : ∀ k w,
       | .ready qs, some (.delivered q) => .ready (qs ++ [q])
       | _, _ => .pending
 
-theorem sendStringOTLoop_isQueryBounded (L : ℕ) (r : List Bool) (m0s : List (List Bool)) :
+private theorem sendStringOTLoop_isQueryBounded (L : ℕ) (r : List Bool) (m0s : List (List Bool)) :
     ∀ k, OracleComp.IsQueryBounded (sendStringOTLoop L r m0s k) k
   | 0 => OracleComp.IsCostBounded.pure _ 0
   | k + 1 => (sendStringOTLoop_isQueryBounded L r m0s k).bind fun _ =>
       (OracleComp.IsCostBounded.query _).bind_pure
 
-theorem chooseStringOTLoop_isQueryBounded (delta : List Bool) :
+private theorem chooseStringOTLoop_isQueryBounded (delta : List Bool) :
     ∀ k, OracleComp.IsQueryBounded (chooseStringOTLoop delta k) k
   | 0 => OracleComp.IsCostBounded.pure _ 0
   | k + 1 => (chooseStringOTLoop_isQueryBounded delta k).bind fun _ =>
       (OracleComp.IsCostBounded.query _).bind_pure
 
-theorem pollStringOTLoop_isQueryBounded :
+private theorem pollStringOTLoop_isQueryBounded :
     ∀ k, OracleComp.IsQueryBounded (pollStringOTLoop k) k
   | 0 => OracleComp.IsCostBounded.pure _ 0
   | k + 1 => (pollStringOTLoop_isQueryBounded k).bind fun _ =>
@@ -520,82 +519,47 @@ abbrev hComProtocol0 (cap : ℕ → ℕ) :=
 
 /-! ### Capacity-independent polynomial call-budget bounds -/
 
-private theorem qb_ite_pure {ι α : Type} {I : ι → Type} {n : ℕ} {c : Prop} [Decidable c]
-    {a b : ProbOracleComp I α} (ha : OracleComp.IsQueryBounded a n)
-    (hb : OracleComp.IsQueryBounded b n) : OracleComp.IsQueryBounded (if c then a else b) n := by
-  by_cases h : c
-  · simpa only [h, ↓reduceIte] using ha
-  · simpa only [h, ↓reduceIte] using hb
-
 private theorem hComHybrid0_net_isQueryBounded (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (nq : HComNetQ) (s : HComHybridState) :
     OracleComp.IsQueryBounded (((hComHybrid0 cap κ C).handle (.inr nq)).run s) (8 * κ + 1) := by
   have hp : ∀ {α : Type} (x : α),
       OracleComp.IsQueryBounded (pure x : ProbOracleComp StringOTDynSpec α) (8 * κ + 1) :=
     fun x => OracleComp.IsCostBounded.pure x _
-  dsimp only [hComHybrid0, StateT.run, hComOTCount, hComOTLen]
   cases nq with
   | startCommitterSetup =>
-    refine qb_ite_pure (hp _) ?_
-    exact ((Machine.isQueryBounded_sample (uniformBits_isQueryBounded _)).bind fun _ =>
-      (Machine.isQueryBounded_sample (sampleBitList_isQueryBounded (4 * κ) _)).bind fun _ =>
-        (sendStringOTLoop_isQueryBounded _ _ _ (4 * κ)).bind_pure).mono (by omega)
+    dsimp only [hComHybrid0, StateT.run, hComOTCount, hComOTLen]
+    split
+    · exact hp _
+    · exact ((Machine.isQueryBounded_sample (uniformBits_isQueryBounded _)).bind fun _ =>
+        (Machine.isQueryBounded_sample (sampleBitList_isQueryBounded (4 * κ) _)).bind fun _ =>
+          (sendStringOTLoop_isQueryBounded _ _ _ (4 * κ)).bind_pure).mono (by omega)
   | startVerifierSetup =>
-    refine qb_ite_pure (hp _) ?_
-    exact ((Machine.isQueryBounded_sample (uniformBits_isQueryBounded _)).bind fun _ =>
-      (chooseStringOTLoop_isQueryBounded _ (4 * κ)).bind_pure).mono (by omega)
+    dsimp only [hComHybrid0, StateT.run, hComOTCount, hComOTLen]
+    split
+    · exact hp _
+    · exact ((Machine.isQueryBounded_sample (uniformBits_isQueryBounded _)).bind fun _ =>
+        (chooseStringOTLoop_isQueryBounded _ (4 * κ)).bind_pure).mono (by omega)
   | sendSetupChallenge =>
-    refine qb_ite_pure (hp _) ?_
-    cases s.receiver.chal with
-    | some _ => exact hp _
-    | none =>
-      refine qb_ite_pure (hp _) ?_
-      refine ((pollStringOTLoop_isQueryBounded (4 * κ)).bind (m := κ) fun res => ?_).mono (by omega)
-      cases res with
-      | ready _ =>
-        exact (Machine.isQueryBounded_sample (sampleBitList_isQueryBounded κ _)).bind_pure
-      | aborted | pending => exact OracleComp.IsCostBounded.pure _ κ
-  | sendSetupResponse _ =>
-    refine qb_ite_pure (hp _) ?_
-    cases s.sender.setupResp with
-    | some _ => exact hp _
-    | none =>
-      cases s.sender.setup with
-      | none => exact hp _
-      | some _ => exact qb_ite_pure (hp _) (hp _)
-  | verifySetup _ =>
-    refine qb_ite_pure (hp _) ?_
-    cases s.receiver.delta with
-    | none => exact hp _
-    | some _ =>
+    dsimp only [hComHybrid0, StateT.run, hComOTCount, hComOTLen]
+    by_cases h1 : (1 : Fin 2) ∈ C
+    · simp only [h1, ↓reduceIte]; exact hp _
+    · simp only [h1, ↓reduceIte]
       cases s.receiver.chal with
-      | none => exact hp _
-      | some _ => exact qb_ite_pure (hp _) (qb_ite_pure (hp _) (hp _))
-  | sendCommit id =>
-    refine qb_ite_pure (hp _) ?_
-    cases s.sender.sentD id with
-    | some _ => exact hp _
-    | none =>
-      cases s.sender.setup <;> cases s.sender.bits id <;> exact hp _
-  | recvCommit _ _ =>
-    exact qb_ite_pure (hp _) (qb_ite_pure (hp _) (hp _))
-  | sendOpen ids =>
-    refine qb_ite_pure (hp _) ?_
-    cases s.sender.sentOpen ids with
-    | some _ => exact hp _
-    | none =>
-      cases s.sender.setup <;> cases s.sender.opened ids <;>
-        first | exact hp _ | exact qb_ite_pure (hp _) (hp _)
-  | recvOpen _ _ _ =>
-    refine qb_ite_pure (hp _) ?_
-    cases s.receiver.delta with
-    | none => exact hp _
-    | some _ =>
-      cases s.receiver.chal with
-      | none => exact hp _
-      | some _ => exact qb_ite_pure (hp _) (qb_ite_pure (hp _) (hp _))
-  | abort =>
-    exact qb_ite_pure (hp _) (hp _)
+      | some _ => exact hp _
+      | none =>
+        by_cases hnd : (s.receiver.aborted || s.receiver.delta.isNone) = true
+        · rw [ite_eq_left hnd]; exact hp _
+        · rw [ite_eq_right hnd]
+          refine ((pollStringOTLoop_isQueryBounded (4 * κ)).bind (m := κ) fun res => ?_).mono
+            (by omega)
+          cases res with
+          | ready _ =>
+            exact (Machine.isQueryBounded_sample (sampleBitList_isQueryBounded κ _)).bind_pure
+          | aborted | pending => exact OracleComp.IsCostBounded.pure _ κ
+  | sendSetupResponse _ | verifySetup _ | sendCommit _ | recvCommit _ _
+  | sendOpen _ | recvOpen _ _ _ | abort =>
+    dsimp only [hComHybrid0, StateT.run, hComOTCount, hComOTLen]
+    repeat (first | exact hp _ | split)
 
 /-- Every activation of `hComHybrid0 cap` makes at most `8 * κ + 1` calls (independent of `cap`).
 -/
@@ -608,20 +572,7 @@ theorem hComHybrid0_polyBounded (cap : ℕ → ℕ) :
   refine ⟨OracleComp.IsCostBounded.pure _ _, fun q s => ?_⟩
   rcases q with ⟨i, x⟩ | nq
   · dsimp only [hComHybrid0, StateT.run]
-    by_cases hi : i = 0
-    · simp only [hi, ↓reduceIte]
-      by_cases h0 : (0 : Fin 2) ∈ C
-      · simp only [h0, ↓reduceIte]; exact OracleComp.IsCostBounded.pure _ _
-      · simp only [h0, ↓reduceIte]
-        cases x <;> dsimp only <;>
-          first | exact OracleComp.IsCostBounded.pure _ _
-                | exact qb_ite_pure (OracleComp.IsCostBounded.pure _ _)
-                    (OracleComp.IsCostBounded.pure _ _)
-    · simp only [hi, ↓reduceIte]
-      by_cases h1 : (1 : Fin 2) ∈ C
-      · simp only [h1, ↓reduceIte]; exact OracleComp.IsCostBounded.pure _ _
-      · simp only [h1, ↓reduceIte]
-        cases x <;> exact OracleComp.IsCostBounded.pure _ _
+    repeat (first | exact OracleComp.IsCostBounded.pure _ _ | split)
   · exact hComHybrid0_net_isQueryBounded cap κ C nq s
 
 /-- `hComProtocol0 cap` has capacity-independent polynomial call budget `8 * X + 2`. -/

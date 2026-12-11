@@ -12,7 +12,10 @@ public import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.Protocol
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.CoinTossing
+public import CslibFrontier.Languages.Probabilistic.QueryCount.Uniform
+public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
+import CslibFrontier.Crypto.Protocols.UC.MachineCloseness
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 
 /-!
@@ -37,9 +40,10 @@ error.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.HCom.eval_run_corruptRouter_hComProtocol0_eq_eager`: exact equivalence
-  between lazy `composeDyn` and `hComRealEager`.
 * `Cslib.Crypto.Protocols.UC.hComSim0_polyBounded`: capacity-independent call budget `4 * X + 3`.
+* `Cslib.Crypto.Protocols.UC.HCom.eval_exec_hCom_of_kernel`,
+  `Cslib.Crypto.Protocols.UC.HCom.closeTo_exec_hCom_of_kernel`: kernel-lifting theorems from
+  `hComRealEager` to `corruptRouter C (hComProtocol0 cap κ C)`.
 * `Cslib.Crypto.Protocols.UC.HCom.eval_exec_bothCorrupt`: exact `0`-error simulation for
   `0 ∈ C ∧ 1 ∈ C`.
 -/
@@ -50,7 +54,6 @@ namespace Cslib.Crypto.Protocols.UC
 
 open Polynomial Cslib.BitString Cslib.Probability
 open Cslib.Crypto.Protocols.UC.HCom
-open Cslib.Crypto.Protocols.UC.StringOT
 
 /-- Composed network query type of `hComProtocol0 cap`. -/
 abbrev HComCompNetQ : Type :=
@@ -139,28 +142,21 @@ private theorem dynSessionRouter_fixedLen_handle_eq (len : ℕ → ℕ) (κ : �
         let st := (f sid).getD { msgLen := len κ }
         let p := routedPure C fotFixedLenInput fotFixedLenBackdoor rq st
         pure (p.1, Function.update f sid (some p.2)) := by
-  have hstep (st : FixedLenOTState) :
-      (((corruptRouter C ((fotFixedLen len).toProtocol κ C)).handle q).run st >>= fun p =>
-          pure (p.1, Function.update f sid (some p.2))) =
-        match q with
-        | .inl (i, x) =>
-          let p := if i ∈ C then (none, st) else fotFixedLenInput i x st
-          pure (p.1, Function.update f sid (some p.2))
-        | .inr rq =>
-          let p := routedPure C fotFixedLenInput fotFixedLenBackdoor rq st
-          pure (p.1, Function.update f sid (some p.2)) := by
-    rw [corruptRouter_fotFixedLen_handle_eq]
-    cases q <;> rfl
   dsimp only [dynSessionRouter, SSP.parFinLazy, StateT.run]
   cases hf : f sid with
   | none =>
     dsimp only
     erw [ProbOracleComp.sample_pure, pure_bind]
-    exact hstep { msgLen := len κ }
+    change (((corruptRouter C ((fotFixedLen len).toProtocol κ C)).handle q).run { msgLen := len κ }
+      >>= _) = _
+    rw [corruptRouter_fotFixedLen_handle_eq]
+    cases q <;> rfl
   | some st =>
     dsimp only
     erw [pure_bind]
-    exact hstep st
+    change (((corruptRouter C ((fotFixedLen len).toProtocol κ C)).handle q).run st >>= _) = _
+    rw [corruptRouter_fotFixedLen_handle_eq]
+    cases q <;> rfl
 
 private theorem runFrom_dynSessionRouter_fixedLen_proj (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     {α β : Type}
@@ -220,8 +216,7 @@ private theorem step_corruptRouter_hComProtocol0_proj (cap : ℕ → ℕ) (κ : 
   rcases s₂ with ⟨_, g⟩
   obtain ⟨rfl, hfg⟩ := hR
   have hcomp (q0 : Fin 2 × HComInput ⊕ HComCompNetQ)
-      (m₁ : _ → ProbOracleComp OracleSpec.empty β)
-      (m₂ : _ → ProbOracleComp OracleSpec.empty β)
+      (m₁ : _ → ProbOracleComp OracleSpec.empty β) (m₂ : _ → ProbOracleComp OracleSpec.empty β)
       (hm : ∀ r s₁' s₂',
         (s₁'.1 = s₂'.1 ∧ ∀ sid, (s₁'.2 sid).getD { msgLen := hComOTLen cap κ } = s₂'.2 sid) →
           m₁ (r, s₁') = m₂ (r, s₂')) :
@@ -232,18 +227,17 @@ private theorem step_corruptRouter_hComProtocol0_proj (cap : ℕ → ℕ) (κ : 
     erw [map_eq_bind_pure_comp, map_eq_bind_pure_comp, bind_assoc, bind_assoc]
     exact runFrom_dynSessionRouter_fixedLen_proj (hComOTLen cap) κ C _ f g hfg _ _
       fun ⟨r, sH'⟩ f' g' hfg' => hm r (sH', f') (sH', g') ⟨rfl, hfg'⟩
-  have hmap (q0 : (Fin 2 × HComInput) ⊕ HComCompNetQ)
-      (fmap : protocolSpec 2 HComInput HComOutput HComCompNetQ HComCompNetR q0 → HComExecSpec q)
+  have hmap (q0 : Fin 2 × HComInput ⊕ HComCompNetQ) (fmap : _ → HComExecSpec q)
       (hL : ((corruptRouter C (hComProtocol0 cap κ C)).handle q).run (sH, f) =
         StateT.run (fmap <$> (hComProtocol0 cap κ C).handle q0) (sH, f))
-      (hR : ((hComRealEager cap κ C).handle q).run (sH, g) =
+      (hR' : ((hComRealEager cap κ C).handle q).run (sH, g) =
         StateT.run (fmap <$> ((dynHybridWrap (hComHybrid0 cap κ C)).comp
           (eagerFixedLenRouter (hComOTLen cap κ) C)).handle q0) (sH, g)) :
       (((corruptRouter C (hComProtocol0 cap κ C)).handle q).run (sH, f) >>= k₁) =
         (((hComRealEager cap κ C).handle q).run (sH, g) >>= k₂) := by
-    rw [hL, hR]
-    erw [StateT.run_map, StateT.run_map, map_eq_bind_pure_comp, map_eq_bind_pure_comp,
-      bind_assoc, bind_assoc]
+    rw [hL, hR']
+    erw [StateT.run_map, StateT.run_map, map_eq_bind_pure_comp, map_eq_bind_pure_comp, bind_assoc,
+      bind_assoc]
     exact hcomp q0 _ _ fun r s₁' s₂' hr => hk (fmap r) s₁' s₂' hr
   rcases q with ⟨i, x⟩ | ⟨i, x⟩ | nq
   · by_cases hi : i ∈ C
@@ -252,19 +246,16 @@ private theorem step_corruptRouter_hComProtocol0_proj (cap : ℕ → ℕ) (κ : 
     · erw [corruptRouter_handle_inl_of_notMem _ _ hi, corruptRouter_handle_inl_of_notMem _ _ hi]
       exact hcomp (.inl (i, x)) k₁ k₂ hk
   · by_cases hi : i ∈ C
-    · exact hmap (.inl (i, x)) Sum.inl
-        (by erw [corruptRouter_handle_inr_inl_of_mem _ _ hi]; rfl)
+    · exact hmap (.inl (i, x)) Sum.inl (by erw [corruptRouter_handle_inr_inl_of_mem _ _ hi]; rfl)
         (by erw [corruptRouter_handle_inr_inl_of_mem _ _ hi]; rfl)
     · erw [corruptRouter_handle_inr_inl_of_notMem _ _ hi,
         corruptRouter_handle_inr_inl_of_notMem _ _ hi]
       exact hk (.inl none) (sH, f) (sH, g) ⟨rfl, hfg⟩
-  · exact hmap (.inr nq) Sum.inr
-      (by erw [corruptRouter_handle_inr_inr]; rfl)
+  · exact hmap (.inr nq) Sum.inr (by erw [corruptRouter_handle_inr_inr]; rfl)
       (by erw [corruptRouter_handle_inr_inr]; rfl)
 
-/-- Running `corruptRouter C (hComProtocol0 cap κ C)` agrees identically with `hComRealEager`. -/
-theorem eval_run_corruptRouter_hComProtocol0_eq_eager (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
-    (prog : ProbOracleComp HComExecSpec Bool) :
+private theorem eval_run_corruptRouter_hComProtocol0_eq_eager (cap : ℕ → ℕ) (κ : ℕ)
+    (C : Finset (Fin 2)) (prog : ProbOracleComp HComExecSpec Bool) :
     ((corruptRouter C (hComProtocol0 cap κ C)).run prog).eval =
       ((hComRealEager cap κ C).run prog).eval := by
   let L := hComOTLen cap κ
@@ -344,7 +335,7 @@ private theorem liftDynParty_fixed_query (c : DynSessionCall ℕ 2 (OTInput (Lis
   dsimp only [liftDynParty, ProbOracleComp.query]
   erw [OracleComp.interpret_query]
 
-theorem liftDynParty_fixed_sample {α : Type} (p : ProbComp α) :
+private theorem liftDynParty_fixed_sample {α : Type} (p : ProbComp α) :
     liftDynParty (NQ := RoutedNetQ 2 (OTInput (List Bool)) OTBackdoor)
       (NR := RoutedNetR (OTOutput (List Bool)) OTBackdoorReply)
       (ProbOracleComp.sample (spec := StringOTDynSpec) p) = ProbOracleComp.sample p := by
@@ -554,6 +545,112 @@ theorem pollFixedLenSubState_eq_pending {sub : ℕ → FixedLenOTState} {k : ℕ
       | aborted => exact (hnotAbPre i le_rfl hpi).elim
       | pending | ready _ => rfl
 
+/-- Transfer `pollFixedLenSubState` outcomes between two session tables agreeing on `aborted` and
+`delivered` flags on `{0, …, k - 1}`. -/
+theorem pollFixedLenSubState_rel {sub₁ sub₂ : ℕ → FixedLenOTState} {k : ℕ}
+    {qsR : List (List Bool)}
+    (hab : ∀ i < k, (sub₂ i).ot.aborted = (sub₁ i).ot.aborted)
+    (hdel : ∀ i < k, (sub₂ i).ot.delivered = (sub₁ i).ot.delivered)
+    (hready₁ : (∀ i < k, (sub₁ i).ot.aborted = false ∧ (sub₁ i).ot.delivered = true) →
+      ∃ qs₁, pollFixedLenSubState sub₁ k = .ready qs₁)
+    (hready₂ : (∀ i < k, (sub₁ i).ot.aborted = false ∧ (sub₁ i).ot.delivered = true) →
+      pollFixedLenSubState sub₂ k = .ready qsR) :
+    (pollFixedLenSubState sub₁ k = .aborted → pollFixedLenSubState sub₂ k = .aborted) ∧
+    (pollFixedLenSubState sub₁ k = .pending → pollFixedLenSubState sub₂ k = .pending) ∧
+    (∀ qs, pollFixedLenSubState sub₁ k = .ready qs →
+      pollFixedLenSubState sub₂ k = .ready qsR ∧
+      ∀ i < k, (sub₁ i).ot.delivered = true ∧ (sub₁ i).ot.aborted = false) := by
+  by_cases hA : ∃ i < k, (sub₁ i).ot.aborted = true
+  · have h1 := pollFixedLenSubState_eq_aborted hA
+    have h2 := pollFixedLenSubState_eq_aborted
+      (let ⟨i, hi, ha⟩ := hA; ⟨i, hi, (hab i hi).trans ha⟩)
+    exact ⟨fun _ => h2, fun h => (by rw [h1] at h; cases h), fun _ h => (by rw [h1] at h; cases h)⟩
+  · have hno : ∀ i < k, (sub₁ i).ot.aborted = false := fun i hi =>
+      Bool.eq_false_iff.mpr fun ha => hA ⟨i, hi, ha⟩
+    have hno2 : ∀ i < k, (sub₂ i).ot.aborted = false := fun i hi => (hab i hi).trans (hno i hi)
+    by_cases hD : ∃ i < k, (sub₁ i).ot.delivered = false
+    · obtain ⟨i, hi, hd⟩ := hD
+      have h1 := pollFixedLenSubState_eq_pending hno
+        ⟨i, hi, by simp [OTState.receiverOutput, hno i hi, hd]⟩
+      have h2 := pollFixedLenSubState_eq_pending hno2
+        ⟨i, hi, by simp [OTState.receiverOutput, hno2 i hi, (hdel i hi).trans hd]⟩
+      exact ⟨fun h => (by rw [h1] at h; cases h), fun _ => h2,
+        fun _ h => (by rw [h1] at h; cases h)⟩
+    · have hall : ∀ i < k, (sub₁ i).ot.aborted = false ∧ (sub₁ i).ot.delivered = true :=
+        fun i hi => ⟨hno i hi, Bool.eq_true_of_not_eq_false fun hd => hD ⟨i, hi, hd⟩⟩
+      obtain ⟨qs₁, hqs₁⟩ := hready₁ hall
+      exact ⟨fun h => (by rw [hqs₁] at h; cases h), fun h => (by rw [hqs₁] at h; cases h),
+        fun _ _ => ⟨hready₂ hall, fun i hi => ⟨(hall i hi).2, (hall i hi).1⟩⟩⟩
+
+/-- Field-preservation and choice-bit independence laws for a single `routedPure` step of
+`fotFixedLen` under any corruption set `C`. -/
+theorem routedPure_fixedLen_fields {C : Finset (Fin 2)}
+    (rq : RoutedNetQ 2 (OTInput (List Bool)) OTBackdoor) (st : FixedLenOTState) :
+    let p := routedPure C fotFixedLenInput fotFixedLenBackdoor rq st
+    p.2.msgLen = st.msgLen ∧
+    (¬(st.ot.delivered = true ∧ st.ot.aborted = true) →
+      ¬(p.2.ot.delivered = true ∧ p.2.ot.aborted = true)) ∧
+    (p.2.ot.delivered = true → st.ot.delivered = true ∨
+      (st.ot.senderMsgs.isSome = true ∧ st.ot.receiverChoice.isSome = true)) ∧
+    ((0 : Fin 2) ∉ C → p.2.ot.senderMsgs = st.ot.senderMsgs) ∧
+    ((1 : Fin 2) ∉ C → p.2.ot.receiverChoice = st.ot.receiverChoice) ∧
+    (st.ot.senderMsgs.isSome = true → p.2.ot.senderMsgs = st.ot.senderMsgs) ∧
+    (st.ot.delivered = true → st.ot.aborted = false →
+      p.2.ot.delivered = true ∧ p.2.ot.aborted = false) ∧
+    (rq ≠ .inr .deliver → p.2.ot.delivered = st.ot.delivered ∧
+      (st.ot.receiverChoice.isSome = true → p.2.ot.receiverChoice = st.ot.receiverChoice)) ∧
+    ((1 : Fin 2) ∉ C → st.ot.delivered = true → st.ot.aborted = false →
+      st.ot.senderMsgs.isSome = true → p.2 = st) ∧
+    ((1 : Fin 2) ∉ C → ∀ rc, st.ot.receiverChoice.isSome = rc.isSome →
+      let st' : FixedLenOTState := { st with ot := { st.ot with receiverChoice := rc } }
+      let p' := routedPure C fotFixedLenInput fotFixedLenBackdoor rq st'
+      p'.1 = p.1 ∧ p'.2 = { p.2 with ot := { p.2.ot with receiverChoice := rc } }) := by
+  rcases rq with ⟨i, x⟩ | bq
+  · simp only [routedPure_inl]
+    by_cases hi : i ∈ C
+    · fin_cases i
+      · dsimp only at hi
+        simp only [hi, ↓reduceIte, fotFixedLenInput]
+        cases x with
+        | send msgs =>
+          cases hsm : st.ot.senderMsgs <;> simp [hsm] <;> tauto
+        | choose _ | query => simp; tauto
+      · dsimp only at hi
+        simp only [hi, ↓reduceIte, fotFixedLenInput]
+        cases x with
+        | choose _ =>
+          cases hrc : st.ot.receiverChoice <;> simp [hrc] <;> tauto
+        | send _ | query => simp; tauto
+    · simp [hi]; tauto
+  · simp only [routedPure_inr]
+    cases bq with
+    | query =>
+      refine ⟨rfl, id, Or.inl, fun _ => rfl, fun _ => rfl, fun _ => rfl,
+        fun hd ha => ⟨hd, ha⟩, fun _ => ⟨rfl, fun _ => rfl⟩, fun _ _ _ _ => rfl, fun _ rc hrc => ?_⟩
+      simp [fotFixedLenBackdoor, OTState.status, hrc]
+    | abort =>
+      cases hd : st.ot.delivered <;> simp [fotFixedLenBackdoor, hd]
+    | deliver =>
+      simp only [fotFixedLenBackdoor]
+      by_cases hc :
+          (st.ot.senderMsgs.isSome && st.ot.receiverChoice.isSome && !st.ot.aborted) = true
+      · simp only [Bool.and_eq_true, Bool.not_eq_true'] at hc
+        rcases hc with ⟨⟨hsm, hrc⟩, hab⟩
+        refine ⟨by simp [hsm, hrc, hab], by simp [hsm, hrc, hab],
+          fun _ => Or.inr ⟨hsm, hrc⟩, fun _ => by simp [hsm, hrc, hab],
+          fun _ => by simp [hsm, hrc, hab], fun _ => by simp [hsm, hrc, hab],
+          fun _ _ => by simp [hsm, hrc, hab], fun h => (h rfl).elim, ?_,
+          fun _ rc hrc' => by simp [hsm, hrc, ← hrc', hab]⟩
+        intro _ hd _ _
+        rcases st with ⟨ml, ⟨sm, rc', del, ab⟩⟩
+        simp_all
+      · have hcf := Bool.eq_false_iff.mpr hc
+        refine ⟨by simp [hcf], fun hnb => by simp [hcf, hnb],
+          fun hd => Or.inl (by simpa [hcf] using hd), fun _ => by simp [hcf],
+          fun _ => by simp [hcf], fun _ => by simp [hcf],
+          fun hd ha => by rw [hcf]; simp [hd, ha], fun h => (h rfl).elim,
+          fun _ _ _ _ => by simp [hcf], fun _ rc hrc' => by simp [← hrc', hcf]⟩
+
 /-! ### Universal straight-line simulator `hComSim0` -/
 
 /-- One pre-delivery linear-opening constraint recorded by the simulator for an undelivered
@@ -751,7 +848,7 @@ private theorem simOpenTagLoop_isQueryBounded {c κ : ℕ} (ids : List ℕ) (v :
           let qEqs : List (BitString c × Bool) := (s.openEqs j).map fun e =>
             (e.vec, e.tagBit ^^ (δ && ((e.vec ⬝ᵥ dVec) ^^ e.idealVal)))
           let qMain ← if hne : (linSol c qEqs).Nonempty then
-            sampleFinset (linSol c qEqs) hne else pure 0
+            ProbComp.sampleFinset (linSol c qEqs) hne else pure 0
           let qMask ← match s.setupResp with
             | some (es, resp) =>
               pure fun t : Fin κ =>
@@ -973,7 +1070,8 @@ private theorem simSubCorruptVerifier_isQueryBounded {c κ : ℕ} (sid : ℕ)
       cases (s.sub sid).ot.receiverChoice with
       | none => exact OracleComp.IsCostBounded.pure _ _
       | some δ =>
-        refine qb_dif (fun hne => (sampleFinset_isQueryBounded _ hne).bind (m := 1) fun _ => ?_)
+        refine qb_dif
+          (fun hne => (ProbComp.sampleFinset_isQueryBounded _ hne).bind (m := 1) fun _ => ?_)
           (fun _ => (OracleComp.IsCostBounded.pure _ 1).bind (m := 1) fun _ => ?_)
         all_goals
           cases s.setupResp with
@@ -989,12 +1087,10 @@ private theorem simOuter_isQueryBounded {c κ : ℕ} (C : Finset (Fin 2)) (nq : 
       OracleComp.IsQueryBounded (pure x : ProbOracleComp HComIdealNetSpec α) (4 * κ + 3) :=
     fun x => OracleComp.IsCostBounded.pure x _
   have hq : ∀ (q : RoutedNetQ 2 HComInput HComBackdoor),
-      OracleComp.IsQueryBounded (qIdeal q) 1 :=
-    fun q => OracleComp.IsCostBounded.query _
+      OracleComp.IsQueryBounded (qIdeal q) 1 := fun _ => OracleComp.IsCostBounded.query _
   dsimp only [simOuter]
   cases nq with
-  | startCommitterSetup | startVerifierSetup =>
-    exact qb_if (hp _) (hp _)
+  | startCommitterSetup | startVerifierSetup => exact qb_if (hp _) (hp _)
   | sendSetupChallenge =>
     refine qb_if (hp _) ?_
     cases s.chalEs with
@@ -1012,60 +1108,50 @@ private theorem simOuter_isQueryBounded {c κ : ℕ} (C : Finset (Fin 2)) (nq : 
     cases s.setupResp with
     | some _ => exact hp _
     | none =>
-      refine qb_if ?_ (hp _)
-      exact ((Machine.isQueryBounded_sample (uniformBits_isQueryBounded κ)).bind fun _ =>
+      exact qb_if (((Machine.isQueryBounded_sample (uniformBits_isQueryBounded κ)).bind fun _ =>
         (Machine.isQueryBounded_sample
-          (simSetupTagsLoop_isQueryBounded es _ s.delQ (4 * κ) le_rfl)).bind_pure).mono
-          (by omega)
+          (simSetupTagsLoop_isQueryBounded es _ s.delQ (4 * κ) le_rfl)).bind_pure).mono (by omega))
+        (hp _)
   | verifySetup resp =>
     refine qb_if (hp _) ?_
     cases s.chalEs with
     | none => exact hp _
-    | some es =>
-      refine qb_if ?_ (qb_if (hp _) (hp _))
-      refine ((Machine.isQueryBounded_sample (uniformBits_isQueryBounded (4 * κ))).bind
-        (m := 1) fun w => ?_).mono (by omega)
-      exact qb_if (OracleComp.IsCostBounded.pure _ 1) (hq _).bind_pure
+    | some _ =>
+      exact qb_if (((Machine.isQueryBounded_sample (uniformBits_isQueryBounded (4 * κ))).bind
+        (m := 1) fun _ => qb_if (OracleComp.IsCostBounded.pure _ 1) (hq _).bind_pure).mono
+        (by omega)) (qb_if (hp _) (hp _))
   | sendCommit id =>
     refine qb_if (hp _) ?_
     cases s.sentD id with
     | some _ => exact hp _
     | none =>
-      refine qb_if (hp _) ?_
-      refine ((hq _).bind (m := 1) fun r => ?_).mono (by omega)
-      rcases r with _ | (_ | (_ | _ | _))
-      · exact OracleComp.IsCostBounded.pure _ 1
-      · exact OracleComp.IsCostBounded.pure _ 1
+      refine qb_if (hp _) (((hq _).bind (m := 1) fun _ => ?_).mono (by omega))
+      split
       · exact (Machine.isQueryBounded_sample unifBool_isQueryBounded).bind_pure
       · exact OracleComp.IsCostBounded.pure _ 1
-      · exact OracleComp.IsCostBounded.pure _ 1
   | recvCommit id d =>
-    refine qb_if (hp _) (qb_if ?_ (qb_if ((hq _).bind_pure.mono (by omega)) (hp _)))
-    exact qb_dif (fun _ => ((hq _).bind fun _ => (hq _).bind_pure).mono (by omega)) (fun _ => hp _)
+    exact qb_if (hp _) (qb_if
+      (qb_dif (fun _ => ((hq _).bind fun _ => (hq _).bind_pure).mono (by omega)) (fun _ => hp _))
+      (qb_if ((hq _).bind_pure.mono (by omega)) (hp _)))
   | sendOpen ids =>
     refine qb_if (hp _) ?_
     cases s.sentOpen ids with
     | some _ => exact hp _
     | none =>
-      refine qb_if (hp _) ?_
-      refine ((hq _).bind (m := 4 * κ) fun r => ?_).mono (by omega)
-      rcases r with _ | (_ | (_ | _ | _))
-      · exact OracleComp.IsCostBounded.pure _ _
-      · exact OracleComp.IsCostBounded.pure _ _
-      · exact OracleComp.IsCostBounded.pure _ _
+      refine qb_if (hp _) (((hq _).bind (m := 4 * κ) fun _ => ?_).mono (by omega))
+      split
       · exact (Machine.isQueryBounded_sample
-          (simOpenTagLoop_isQueryBounded ids _ s.sentD s.delQ s.openEqs (4 * κ)
-            le_rfl)).bind_pure
+          (simOpenTagLoop_isQueryBounded ids _ s.sentD s.delQ s.openEqs (4 * κ) le_rfl)).bind_pure
       · exact OracleComp.IsCostBounded.pure _ _
   | recvOpen ids y tag =>
-    refine qb_if (hp _) (qb_if ?_ (qb_if ((hq _).bind_pure.mono (by omega)) (hp _)))
-    refine qb_if (qb_if (((hq _).bind fun _ => (hq _).bind_pure).mono (by omega))
-      ((hq _).bind_pure.mono (by omega))) ?_
-    refine ((Machine.isQueryBounded_sample (uniformBits_isQueryBounded (4 * κ))).bind
-      (m := 2) fun w => ?_).mono (by omega)
-    exact qb_if ((hq _).bind fun _ => (hq _).bind_pure) ((hq _).bind_pure.mono (by omega))
-  | abort =>
-    exact qb_if (hp _) ((hq _).bind_pure.mono (by omega))
+    exact qb_if (hp _) (qb_if
+      (qb_if (qb_if (((hq _).bind fun _ => (hq _).bind_pure).mono (by omega))
+        ((hq _).bind_pure.mono (by omega)))
+        (((Machine.isQueryBounded_sample (uniformBits_isQueryBounded (4 * κ))).bind (m := 2)
+          fun _ => qb_if ((hq _).bind fun _ => (hq _).bind_pure)
+            ((hq _).bind_pure.mono (by omega))).mono (by omega)))
+      (qb_if ((hq _).bind_pure.mono (by omega)) (hp _)))
+  | abort => exact qb_if (hp _) ((hq _).bind_pure.mono (by omega))
 
 /-- Every activation of `hComSim0 cap` makes at most `4 * κ + 3` calls (independent of `cap`). -/
 theorem hComSim0_polyBounded (cap : ℕ → ℕ) :
@@ -1141,7 +1227,7 @@ private theorem runFrom_eagerFixed_inr (L : ℕ) (C : Finset (Fin 2)) (sid : ℕ
     PMF (HComExecSpec q × (HComSimState (cap κ) κ × HComState)) :=
   Machine.closeEval (((execMachine (fHCom 0 cap).toProtocol (hComSim0 cap) κ C).handle q).run s)
 
-theorem eval_init_hComRealEager (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) :
+private theorem eval_init_hComRealEager (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) :
     (hComRealEager cap κ C).init.eval = PMF.pure ({}, fun _ => { msgLen := hComOTLen cap κ }) := by
   have hinit : (hComRealEager cap κ C).init =
       (pure ({}, fun _ => { msgLen := hComOTLen cap κ }) :
@@ -1337,7 +1423,7 @@ theorem closeTo_exec_hCom_of_kernel (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (
   rw [exec_dummyAdversary]
   dsimp only [exec]
   rw [eval_run_corruptRouter_hComProtocol0_eq_eager]
-  refine closeTo_eval_run_kernel (hComRealEager cap κ C)
+  refine Machine.closeTo_eval_run_of_kernel (hComRealEager cap κ C)
     (execMachine (fHCom 0 cap).toProtocol (hComSim0 cap) κ C) Inv μ budget δ (Z κ z) ?_ ?_ ?_
   · erw [eval_init_hComRealEager, eval_init_hComIdeal, PMF.pure_bind]
     exact hinit

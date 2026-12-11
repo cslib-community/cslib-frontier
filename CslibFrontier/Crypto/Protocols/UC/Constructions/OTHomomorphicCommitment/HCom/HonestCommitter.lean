@@ -10,8 +10,12 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.SimCore
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.HonestCommitterCore
+import CslibFrontier.Foundations.Data.BitString.Basic
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Exact Simulation of `hComProtocol0` When Committer `0` Is Honest (`0 ∉ C`)
@@ -95,7 +99,7 @@ private theorem stepHC_pure {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} 
   · rw [hideal, PMF.pure_bind]
     dsimp only [kernelHC]
     rw [hvs, hcs]
-    simp only [PMF.bind_bind, PMF.bind_map, PMF.map_bind, PMF.map_comp, Function.comp_def]
+    simp only [pmf_norm]
     refine Probability.PMF.bind_congr_on_support _ _ _ fun optΔ hΔ => ?_
     have hΔiff : ((1 : Fin 2) ∉ C ∧ sS.verifierSetup = true ↔ optΔ.isSome = true) := by
       split_ifs at hΔ with h1
@@ -106,8 +110,7 @@ private theorem stepHC_pure {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} 
         subst hΔ
         simp [h1]
     by_cases hcsT : sS.committerSetup = true
-    · simp only [hcsT, ↓reduceIte, PMF.bind_bind, PMF.bind_map, PMF.map_bind, PMF.map_comp,
-        Function.comp_def]
+    · simp only [hcsT, ↓reduceIte, pmf_norm]
       have haffPMF : PMF.uniformOfFinset
           (affSet (sentDSet (cap κ) sS'.sentD) (rMainKnown (cap κ) sS'.sentD sF'.bits))
           (affSet_nonempty _ _) =
@@ -126,7 +129,7 @@ private theorem stepHC_pure {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} 
       exact hreal optΔ (some ((rMain, rMask), m0)) (by simp [hcsT]) hΔiff
         fun rp m0' heq => by
           rcases Prod.mk.inj (Option.some.inj heq) with ⟨rfl, rfl⟩
-          exact ⟨mem_of_mem_support_uniformOfFinset hrM, hrK, hm0Mem⟩
+          exact ⟨(PMF.mem_support_uniformOfFinset_iff _ _).mp hrM, hrK, hm0Mem⟩
     · have hcsF : sS.committerSetup = false := Bool.eq_false_iff.mpr hcsT
       simp only [hcsF, Bool.false_eq_true, ↓reduceIte, PMF.pure_bind, PMF.pure_map]
       exact hreal optΔ none (by simp [hcsF]) hΔiff (fun _ _ h => by cases h)
@@ -312,19 +315,13 @@ private theorem stepHC_sendCommit {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fi
         refine ⟨?_, fun y hy => ?_⟩
         · rw [hideal, PMF.bind_map]
           dsimp only [kernelHC]
-          simp only [hcsT, ↓reduceIte, sS', PMF.bind_bind, PMF.bind_map, PMF.map_bind,
-            PMF.map_comp, Function.comp_def]
+          simp only [hcsT, ↓reduceIte, sS', pmf_norm]
           pmf_hoist (if (1 : Fin 2) ∉ C ∧ sS.verifierSetup = true then
             (PMF.uniformOfFintype (BitString (4 * κ))).map some else PMF.pure none)
           refine Probability.PMF.bind_congr_on_support _ _ _ fun optΔ _ => ?_
           rw [uniform_affSet_eq_bind_insert hnotMem, PMF.bind_bind]
-          let eB : Bool ≃ Bool :=
-            { toFun := (b ^^ ·), invFun := (b ^^ ·)
-              left_inv := fun x => by cases b <;> cases x <;> rfl
-              right_inv := fun x => by cases b <;> cases x <;> rfl }
-          conv_rhs => rw [← Probability.PMF.uniformOfFintype_map_equiv eB, PMF.bind_map]
-          refine Probability.PMF.bind_congr_on_support _ _ _ fun rBit _ => ?_
-          dsimp only [Function.comp_def, eB, Equiv.coe_fn_mk]
+          relabel_uniform (Equiv.addLeft b) with rBit
+          simp only [Equiv.coe_addLeft, Bool.add_eq_xor]
           have haffU : affSet (sentDSet (cap κ) (Function.update sS.sentD id (some (b ^^ rBit))))
                 (rMainKnown (cap κ) (Function.update sS.sentD id (some (b ^^ rBit))) sF.bits) =
               affSet (insert idx (sentDSet (cap κ) sS.sentD))
@@ -348,7 +345,7 @@ private theorem stepHC_sendCommit {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fi
           rw [hpmfU]
           refine Probability.PMF.bind_congr_on_support _ _ _ fun rMain hrM => ?_
           have hri : rMain idx = rBit := by
-            simpa using (mem_affSet_iff.mp (mem_of_mem_support_uniformOfFinset hrM))
+            simpa using (mem_affSet_iff.mp ((PMF.mem_support_uniformOfFinset_iff _ _).mp hrM))
               idx (Finset.mem_insert_self _ _)
           refine Probability.PMF.bind_congr_on_support _ _ _ fun rMask _ => ?_
           refine Probability.PMF.bind_congr_on_support _ _ _ fun m0 _ => ?_
@@ -395,25 +392,23 @@ private theorem stepHC_sendSetupResponse {cap : ℕ → ℕ} {κ : ℕ} {C : Fin
       refine ⟨?_, fun y hy => ?_⟩
       · rw [hideal, PMF.bind_bind]
         dsimp only [kernelHC]
-        simp only [hcsT, ↓reduceIte, sS', PMF.bind_bind, PMF.bind_map, PMF.map_bind, PMF.map_comp,
-          Function.comp_def]
+        simp only [hcsT, ↓reduceIte, sS', pmf_norm]
         pmf_hoist (if (1 : Fin 2) ∉ C ∧ sS.verifierSetup = true then
           (PMF.uniformOfFintype (BitString (4 * κ))).map some else PMF.pure none)
         refine Probability.PMF.bind_congr_on_support _ _ _ fun optΔ _ => ?_
         pmf_hoist (PMF.uniformOfFinset (affSet (sentDSet (cap κ) sS.sentD)
           (rMainKnown (cap κ) sS.sentD sF.bits)) (affSet_nonempty _ _))
         refine Probability.PMF.bind_congr_on_support _ _ _ fun rMain _ => ?_
-        let shiftR := Equiv.addRight (fun t : Fin κ => ofList (cap κ) (es.getD t.val []) ⬝ᵥ rMain)
-        conv_rhs => rw [← Probability.PMF.uniformOfFintype_map_equiv shiftR, PMF.bind_map]
         simp only [rMaskLaw, hsr]
-        refine Probability.PMF.bind_congr_on_support _ _ _ fun rMask _ => ?_
+        let shiftR := Equiv.addRight (fun t : Fin κ => ofList (cap κ) (es.getD t.val []) ⬝ᵥ rMain)
+        relabel_uniform shiftR with rMask
         let ys := shiftR rMask
         have hys : ys = fun t : Fin κ => rMask t ^^ (ofList (cap κ) (es.getD t.val []) ⬝ᵥ rMain) :=
           funext fun t => by simp [ys, shiftR, Bool.add_eq_xor]
         have hrMaskEq (cols : Fin (4 * κ) → BitString κ) :
             (fun t : Fin κ => (mkResp ys cols).ys.getD t.val false ^^
               (ofList (cap κ) (es.getD t.val []) ⬝ᵥ rMain)) = rMask := funext fun t => by
-          simp only [mkResp, getD_ofFnHC, hys]
+          simp only [mkResp, List.getD_ofFn, hys]
           cases rMask t <;> cases ofList (cap κ) (es.getD t.val []) ⬝ᵥ rMain <;> rfl
         trans (((pmfFinPi (m0SessLaw sS rMain rMask)).map fun m0 =>
             ((fun j t => (m0 j).2 t ^^ (ofList (cap κ) (es.getD t.val []) ⬝ᵥ (m0 j).1)), m0)).map
@@ -429,16 +424,16 @@ private theorem stepHC_sendSetupResponse {cap : ℕ → ℕ} {κ : ℕ} {C : Fin
             exact congrArg₂ SetupResp.mk
               (congrArg List.ofFn (funext fun t => checkVal_mkWord (rMain, rMask) t _))
               (congrArg List.ofFn (funext fun t => congrArg List.ofFn (funext fun j =>
-                getD_ofFnHC _ j [] ▸ checkVal_mkWord (m0 j) t _)))
+                List.getD_ofFn _ j [] ▸ checkVal_mkWord (m0 j) t _)))
           by_cases h1 : (1 : Fin 2) ∈ C <;>
             simp [hComHybrid0, h0, hsr, hlen, h1, hchalEq, hmk, sS', StateT.run]
         · rw [sendSetupResponse_m0_dis es ys hsr rMain rMask hys, PMF.map_bind]
           refine Probability.PMF.bind_congr_on_support _ _ _ fun cols _ => ?_
-          rw [PMF.map_comp, PMF.pure_bind, hrMaskEq cols]
+          rw [PMF.map_comp, hrMaskEq cols]
+          simp only [sS', hcsT]
           rfl
       · rw [hideal] at hy
-        simp only [PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hy
-        obtain ⟨ys, _, cols, hcols, rfl⟩ := hy
+        supp_cases hy with ⟨ys, cols, hcols, rfl⟩
         exact hI.of_sendSetupResponse hcsT hlen hchalEq hcols
     · refine stepHC_outer_noop (.setupResp none) hI ?_ fun _ optS hcsI _ => ?_
       · simp only [simOuter, h0, hsr, ↓reduceIte]
@@ -519,8 +514,7 @@ private theorem stepHC_sendOpen {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 
         refine ⟨?_, fun y hy => ?_⟩
         · rw [hideal, PMF.bind_map]
           dsimp only [kernelHC]
-          simp only [hcsT, ↓reduceIte, sS', PMF.bind_bind, PMF.bind_map, PMF.map_bind, PMF.map_comp,
-            Function.comp_def]
+          simp only [hcsT, ↓reduceIte, sS', pmf_norm]
           pmf_hoist (if (1 : Fin 2) ∉ C ∧ sS.verifierSetup = true then
               (PMF.uniformOfFintype (BitString (4 * κ))).map some else PMF.pure none)
           refine Probability.PMF.bind_congr_on_support _ _ _ fun optΔ _ => ?_
@@ -528,7 +522,7 @@ private theorem stepHC_sendOpen {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 
             (rMainKnown (cap κ) sS.sentD sF.bits)) (affSet_nonempty _ _))
           refine Probability.PMF.bind_congr_on_support _ _ _ fun rMain hrM => ?_
           have ha_rMain : a ⬝ᵥ rMain = (xorBits sS.sentD ids ^^ v) := by
-            have h1 := dotProduct_openEq_rMain (mem_of_mem_support_uniformOfFinset hrM)
+            have h1 := dotProduct_openEq_rMain ((PMF.mem_support_uniformOfFinset_iff _ _).mp hrM)
               (e := { vec := a, idealVal := v, tagBit := false })
               (fun i hi => by
                 by_contra hnot
@@ -546,7 +540,7 @@ private theorem stepHC_sendOpen {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 
             have htag : mkOpenTag κ (List.ofFn fun j : Fin (4 * κ) => mkWord (m0 j)) ids =
                 List.ofFn (fun j : Fin (4 * κ) => a ⬝ᵥ (m0 j).1) :=
               congrArg List.ofFn (funext fun j => by
-                rw [getD_ofFnHC]; exact xorList_mkWord (m0 j) hids_lt)
+                rw [List.getD_ofFn]; exact xorList_mkWord (m0 j) hids_lt)
             simp [hComHybrid0, h0, hso, hop, hallD, htag, sS', StateT.run]
           · rw [sendOpen_m0_dis ids v hI.openEqs_ne rMain rMask ha_rMain, PMF.map_bind]
             refine Probability.PMF.bind_congr_on_support _ _ _ fun tag _ => ?_
@@ -589,7 +583,7 @@ private theorem stepHC_sub_deliver_corruptVerifier {cap : ℕ → ℕ} {κ : ℕ
       simp only [hComSim0, h0, h1, not_false_eq_true, decide_true, Bool.and_self, ↓reduceIte,
         ProbOracleComp.runWith_map, ProbOracleComp.runWith_sample, simSubCorruptVerifier, hsid,
         hcsT, hnd, hna, hrc, Bool.not_false, ↓reduceDIte, hneQ, ProbComp.eval_bind,
-        eval_sampleFinset, PMF.map_bind, PMF.map_comp, Function.comp_def]
+        ProbComp.eval_sampleFinset, PMF.map_bind, PMF.map_comp, Function.comp_def]
       refine Probability.PMF.bind_congr_on_support _ _ _ fun qMain _ => ?_
       cases hsr : sS.setupResp with
       | some p => simp [qMaskLaw, hsr, sS', j₀, mkWord, ProbComp.eval_pure, hrc, hna, hcsT]
@@ -601,8 +595,7 @@ private theorem stepHC_sub_deliver_corruptVerifier {cap : ℕ → ℕ} {κ : ℕ
     refine ⟨?_, fun y hy => ?_⟩
     · rw [hideal, PMF.bind_bind]
       dsimp only [kernelHC]
-      simp only [h1, not_true_eq_false, false_and, ↓reduceIte, hcsT, sS', PMF.pure_bind,
-        PMF.bind_bind, PMF.bind_map, PMF.map_bind, PMF.map_comp, Function.comp_def]
+      simp only [h1, not_true_eq_false, false_and, ↓reduceIte, hcsT, sS', pmf_norm]
       pmf_hoist (PMF.uniformOfFinset (affSet (sentDSet (cap κ) sS.sentD)
         (rMainKnown (cap κ) sS.sentD sF.bits)) (affSet_nonempty _ _))
       refine Probability.PMF.bind_congr_on_support _ _ _ fun rMain hrM => ?_
@@ -625,7 +618,8 @@ private theorem stepHC_sub_deliver_corruptVerifier {cap : ℕ → ℕ} {κ : ℕ
         · simp [routedPure_inr, fotFixedLenBackdoor, sS', hsid, h1, hrc, hna]
         · simp [Function.update_of_ne heq, sS']
       · rw [deliver_j0_shift hdelNone δ rMain rMask hrK (hI.openEqs_ne j₀) hneQ
-            (hI.openEqs_shift j₀ δ (mem_of_mem_support_uniformOfFinset hrM)), PMF.bind_bind]
+            (hI.openEqs_shift j₀ δ ((PMF.mem_support_uniformOfFinset_iff _ _).mp hrM)),
+          PMF.bind_bind]
         refine Probability.PMF.bind_congr_on_support _ _ _ fun qMain _ => ?_
         rw [PMF.bind_map]
         refine Probability.PMF.bind_congr_on_support _ _ _ fun qMask _ =>
@@ -634,10 +628,9 @@ private theorem stepHC_sub_deliver_corruptVerifier {cap : ℕ → ℕ} {κ : ℕ
             · simp [m0SessLaw, m0MainLaw, m0MaskLaw]
             · simp [Function.update_of_ne hj, m0SessLaw, m0MainLaw, m0MaskLaw]))
     · rw [hideal] at hy
-      simp only [PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hy
-      obtain ⟨qMain, hqM, qMask, hqK, rfl⟩ := hy
+      supp_cases hy with ⟨qMain, hqM, qMask, hqK, rfl⟩
       exact hI.of_deliver_corruptVerifier h1 hsid hcsT hnd hna hrc
-        (mem_of_mem_support_uniformOfFinset hqM) fun es resp hsr => by
+        ((PMF.mem_support_uniformOfFinset_iff _ _).mp hqM) fun es resp hsr => by
           dsimp only [qMaskLaw] at hqK
           rwa [hsr, PMF.mem_support_pure_iff] at hqK
   · refine stepHC_pure (.inr (.inr (.inr .ack))) ?_ (fun optΔ optS hcsI _ _ => ?_) hI
@@ -776,7 +769,7 @@ private theorem stepHC_sub_other {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin
                 simp only [hrcE, hsmE, Option.map_some, OTMessages.select, hm0J]
                 cases entry.choice
                 · simp
-                · simp [listXor_mkWord_pair, add_assoc, add_self_bitString]
+                · simp [listXor_mkWord_pair, BitString.add_cancel_right]
               · simp
               · simp
           · simp [hi]
@@ -836,55 +829,35 @@ private theorem pollFixedLenSubState_realStateHC {c κ : ℕ} {C : Finset (Fin 2
       (0 < κ → sS.committerSetup = true) ∧
       ∀ j : Fin (4 * κ),
         (sS.sub j.val).ot.delivered = true ∧ (sS.sub j.val).ot.aborted = false) := by
-  by_cases hab : ∃ i < 4 * κ, (sS.sub i).ot.aborted = true
-  · have h1' := pollFixedLenSubState_eq_aborted hab
-    have h2' := pollFixedLenSubState_eq_aborted (sub := (realStateHC C sS sF optS optΔ).2)
-      (let ⟨i, hi, ha⟩ := hab; ⟨i, hi, by simp [realStateHC, hi, ha]⟩)
-    exact ⟨fun _ => h2', fun h => (by rw [h1'] at h; cases h),
-      fun _ h => (by rw [h1'] at h; cases h)⟩
-  · have hno : ∀ i < 4 * κ, (sS.sub i).ot.aborted = false := fun i hi =>
-      Bool.eq_false_iff.mpr fun ha => hab ⟨i, hi, ha⟩
-    have hnoR : ∀ i < 4 * κ, ((realStateHC C sS sF optS optΔ).2 i).ot.aborted = false :=
-      fun i hi => by simp [realStateHC, hi, hno i hi]
-    by_cases hnd : ∃ i < 4 * κ, (sS.sub i).ot.delivered = false
-    · obtain ⟨i, hi, hd⟩ := hnd
-      have h1' := pollFixedLenSubState_eq_pending hno
-        ⟨i, hi, by simp [OTState.receiverOutput, hno i hi, hd]⟩
-      have h2' := pollFixedLenSubState_eq_pending hnoR
-        ⟨i, hi, by simp [OTState.receiverOutput, realStateHC, hi, hno i hi, hd]⟩
-      exact ⟨fun h => (by rw [h1'] at h; cases h), fun _ => h2',
-        fun _ h => (by rw [h1'] at h; cases h)⟩
-    · have hdel : ∀ i < 4 * κ, (sS.sub i).ot.delivered = true := fun i hi =>
-        Bool.eq_true_of_not_eq_false fun hd => hnd ⟨i, hi, hd⟩
-      have hqsS : ∃ qs', pollFixedLenSubState sS.sub (4 * κ) = .ready qs' := by
-        refine ⟨_, pollFixedLenSubState_eq_ready (qs := fun i =>
-            if h : i < 4 * κ then simSelectOT sS.sub ⟨i, h⟩ false else []) fun i hi => ?_⟩
-        obtain ⟨hcsT, _⟩ := hI.sub_del_imp ⟨i, hi⟩ (hdel i hi)
-        obtain ⟨msgs, hm⟩ := Option.isSome_iff_exists.mp (hI.sub_sm ⟨i, hi⟩ ▸ hcsT)
-        simp [OTState.receiverOutput, hno i hi, hdel i hi, hm, hI.honVer_rc h1 ⟨i, hi⟩, hvsT,
-          simSelectOT, hi]
-      obtain ⟨qs', hqs'⟩ := hqsS
-      have hcsPos : 0 < κ → sS.committerSetup = true := fun hpos =>
-        (hI.sub_del_imp ⟨0, by omega⟩ (hdel 0 (by omega))).1
-      have hqsR : pollFixedLenSubState (realStateHC C sS sF optS optΔ).2 (4 * κ) =
-          .ready (realReadyQs c κ optS optΔ) := by
-        by_cases hκ0 : κ = 0
-        · subst hκ0
-          cases optS <;> cases optΔ <;> simp [pollFixedLenSubState, realReadyQs]
-        · obtain ⟨⟨rp, m0⟩, rfl⟩ := Option.isSome_iff_exists.mp
-            (hcsI.mp (hcsPos (Nat.pos_of_ne_zero hκ0)))
-          obtain ⟨Δ, rfl⟩ := Option.isSome_iff_exists.mp (hΔI.mp hvsT)
-          refine (pollFixedLenSubState_eq_ready (qs := fun i =>
-              if h : i < 4 * κ then
-                if Δ ⟨i, h⟩ then listXor (c + κ) [mkWord (m0 ⟨i, h⟩), mkWord rp]
-                else mkWord (m0 ⟨i, h⟩)
-              else []) fun i hi => ?_).trans ?_
-          · simp [OTState.receiverOutput, realStateHC, hi, h1, hno i hi, hdel i hi,
-              OTMessages.select]
-          · exact congrArg StringOTPollResult.ready
-              (congrArg List.ofFn (funext fun j => by simp [j.isLt]))
-      exact ⟨fun h => (by rw [hqs'] at h; cases h), fun h => (by rw [hqs'] at h; cases h),
-        fun _ _ => ⟨hqsR, hcsPos, fun j => ⟨hdel j.val j.isLt, hno j.val j.isLt⟩⟩⟩
+  have hrel := pollFixedLenSubState_rel (sub₁ := sS.sub)
+    (sub₂ := (realStateHC C sS sF optS optΔ).2) (k := 4 * κ) (qsR := realReadyQs c κ optS optΔ)
+    (fun i hi => by simp [realStateHC, hi]) (fun i hi => by simp [realStateHC, hi])
+    (fun hall => ⟨_, pollFixedLenSubState_eq_ready (qs := fun i =>
+        if h : i < 4 * κ then simSelectOT sS.sub ⟨i, h⟩ false else []) fun i hi => by
+      obtain ⟨hno, hdel⟩ := hall i hi
+      obtain ⟨hcsT, _⟩ := hI.sub_del_imp ⟨i, hi⟩ hdel
+      obtain ⟨msgs, hm⟩ := Option.isSome_iff_exists.mp (hI.sub_sm ⟨i, hi⟩ ▸ hcsT)
+      simp [OTState.receiverOutput, hno, hdel, hm, hI.honVer_rc h1 ⟨i, hi⟩, hvsT, simSelectOT, hi]⟩)
+    (fun hall => by
+      by_cases hκ0 : κ = 0
+      · subst hκ0; cases optS <;> cases optΔ <;> simp [pollFixedLenSubState, realReadyQs]
+      · have hcsPos : sS.committerSetup = true :=
+          (hI.sub_del_imp ⟨0, by omega⟩ (hall 0 (by omega)).2).1
+        obtain ⟨⟨rp, m0⟩, rfl⟩ := Option.isSome_iff_exists.mp (hcsI.mp hcsPos)
+        obtain ⟨Δ, rfl⟩ := Option.isSome_iff_exists.mp (hΔI.mp hvsT)
+        refine (pollFixedLenSubState_eq_ready (qs := fun i =>
+            if h : i < 4 * κ then
+              if Δ ⟨i, h⟩ then listXor (c + κ) [mkWord (m0 ⟨i, h⟩), mkWord rp]
+              else mkWord (m0 ⟨i, h⟩)
+            else []) fun i hi => by
+          simp [OTState.receiverOutput, realStateHC, hi, h1, (hall i hi).1, (hall i hi).2,
+            OTMessages.select]).trans
+          (congrArg StringOTPollResult.ready
+            (congrArg List.ofFn (funext fun j => by simp [j.isLt]))))
+  exact ⟨hrel.1, hrel.2.1, fun qs hq =>
+    let ⟨hr, hall⟩ := hrel.2.2 qs hq
+    ⟨hr, fun hpos => (hI.sub_del_imp ⟨0, by omega⟩ (hall 0 (by omega)).1).1,
+      fun j => hall j.val j.isLt⟩⟩
 
 private theorem stepHC_honVer_startVerifierSetup {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
     (h1 : (1 : Fin 2) ∉ C) {sS : HComSimState (cap κ) κ} {sF : HComState}
@@ -1100,8 +1073,8 @@ private theorem stepHC_honVer_verifySetup {cap : ℕ → ℕ} {κ : ℕ} {C : Fi
               else mkWord (m0 j)) es' resp' = true := by
           rw [mkSetupResp_eq_of_support h1 hI hsr hrK hm0S]
           exact checkSetupResp_honest (length_mkWord _)
-            (fun j => by rw [getD_ofFnHC]; exact length_mkWord _)
-            (fun j => by rw [getD_ofFnHC, getD_ofFnHC, getD_ofFnHC])
+            (fun j => by rw [List.getD_ofFn]; exact length_mkWord _)
+            (fun j => by rw [List.getD_ofFn, List.getD_ofFn, List.getD_ofFn])
         exact realStep_outer_pure (by
           simp [hComHybrid0, h0, h1, habF, hspF, hchal, hsr, hpass, sS', StateT.run])
       · exact stepHC_outer_noop .ack hI
@@ -1197,17 +1170,16 @@ private theorem stepHC_honVer_recvOpen {cap : ℕ → ℕ} {κ : ℕ} {C : Finse
         have hmemEq := htagMem ⟨j, hj4⟩
         rw [hdelN] at hmemEq
         have hm0j := hm0S ⟨j, hj4⟩
-        simp only [m0SessLaw, m0MainLaw, hdelN, hI.openEqs_ne ⟨j, hj4⟩, ↓reduceDIte,
-          PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hm0j
-        obtain ⟨m0M, hm0M, _, _, hpairEq⟩ := hm0j
+        simp only [m0SessLaw, m0MainLaw, hdelN, hI.openEqs_ne ⟨j, hj4⟩, ↓reduceDIte] at hm0j
+        supp_cases hm0j with ⟨m0M, hm0M, _, _, hpairEq⟩
         have hsol : (m0 ⟨j, hj4⟩).1 ∈
             linSol (cap κ) ((sS.openEqs ⟨j, hj4⟩).map fun e => (e.vec, e.tagBit)) :=
-          (Prod.mk.inj hpairEq).1 ▸ mem_of_mem_support_uniformOfFinset hm0M
+          (Prod.mk.inj hpairEq).1 ▸ (PMF.mem_support_uniformOfFinset_iff _ _).mp hm0M
         have hdot := (mem_linSol_iff.mp hsol) (linVec (cap κ) ids, tag.getD j false)
           (List.mem_map.mpr ⟨_, hmemEq, rfl⟩)
         dsimp only at hdot
         rw [show tag[j] = tag.getD j false by simp [List.getD_eq_getElem?_getD, hj], ← hdot]
-        simp only [mkOpenTag, List.getElem_ofFn, getD_ofFnHC]
+        simp only [mkOpenTag, List.getElem_ofFn, List.getD_ofFn]
         exact (xorList_mkWord (m0 ⟨j, hj4⟩) hids_lt).symm
       have hdMatch : ∀ id ∈ ids, sS.recvD id =
           some ((sF.bits id).getD false ^^ (mkWord (rMain, rMask)).getD id false) := by
@@ -1224,7 +1196,7 @@ private theorem stepHC_honVer_recvOpen {cap : ℕ → ℕ} {κ : ℕ} {C : Finse
             else mkWord (m0 j)) sS.recvD ids y tag = true := by
         rw [hyEq, htagEq]
         exact checkOpenMsg_honest (length_mkWord _) hids_lt hdMatch
-          (fun j => by rw [getD_ofFnHC, getD_ofFnHC, getD_ofFnHC])
+          (fun j => by rw [List.getD_ofFn, List.getD_ofFn, List.getD_ofFn])
       exact realStep_outer_pure (by
         simp [hComHybrid0, h0, h1, habF, hspT, hroNone, hallD, hchal, hauth, hpass, sS', sF',
           StateT.run])

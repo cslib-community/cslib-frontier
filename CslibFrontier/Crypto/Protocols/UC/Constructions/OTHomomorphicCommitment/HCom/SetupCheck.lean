@@ -12,7 +12,9 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.LinearMas
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitment
 public import CslibFrontier.Foundations.Data.BitString.List.Operations
 public import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
+import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # GF(2) Linear Algebra, Greedy Pairing, and Soundness Bounds for OT-Based `fHCom`
@@ -28,7 +30,7 @@ unconditional `fotFixedLen → fHCom` UC realization:
   zero-error honest-committer (`0 ∉ C`) simulation.
 * **Strict majority, greedy pairing, and soundness bounds** (`strictMajorityVec`,
   `exists_disjoint_pairs_of_count_le`, `badChallenges_measure_le`,
-  `uniform_affSet_split`, `toOuterMeasure_affSet_match_eq`, `closeTo_bind_right_tsum`): proves that
+  `uniform_affSet_split`, `toOuterMeasure_affSet_match_eq`): proves that
   among `4 * κ` difference vectors either a unique strict-majority vector appears at least
   `2 * κ + 1` times or `κ` pairwise-disjoint differing pairs exist, yielding setup separation error
   `≤ κ * 2⁻¹ ^ κ` and exact `2⁻¹ ^ |S|` guessing probability on untouched uniform coordinates.
@@ -51,9 +53,8 @@ unconditional `fotFixedLen → fHCom` UC realization:
   `Cslib.Crypto.Protocols.UC.HCom.badChallenges_measure_le`: majority/pairing dichotomy and setup
   soundness.
 * `Cslib.Crypto.Protocols.UC.HCom.uniform_affSet_split`,
-  `Cslib.Crypto.Protocols.UC.HCom.toOuterMeasure_affSet_match_eq`,
-  `Cslib.Crypto.Protocols.UC.HCom.closeTo_bind_right_tsum`: lazy coordinate sampling and variable
-  budget `CloseTo` chaining.
+  `Cslib.Crypto.Protocols.UC.HCom.toOuterMeasure_affSet_match_eq`: lazy coordinate sampling and
+  exact guessing probability on untouched coordinates.
 -/
 
 public section
@@ -79,19 +80,14 @@ private theorem foldl_xorList_init (v : List Bool) (init : Bool) (ids : List ℕ
     rw [ih, ih (v.getD id false)]
     cases init <;> cases v.getD id false <;> cases xorList v rest <;> rfl
 
-@[simp] theorem xorList_nil (v : List Bool) : xorList v [] = false := rfl
+@[simp] private theorem xorList_nil (v : List Bool) : xorList v [] = false := rfl
 
 theorem xorList_cons (v : List Bool) (id : ℕ) (ids : List ℕ) :
     xorList v (id :: ids) = (v.getD id false ^^ xorList v ids) := by
   simp only [xorList, List.foldl_cons, Bool.false_xor]
   exact foldl_xorList_init v (v.getD id false) ids
 
-theorem xorList_append (v : List Bool) (l₁ l₂ : List ℕ) :
-    xorList v (l₁ ++ l₂) = (xorList v l₁ ^^ xorList v l₂) := by
-  simp only [xorList, List.foldl_append]
-  exact foldl_xorList_init v _ l₂
-
-theorem xorList_congr {v₁ v₂ : List Bool} {ids : List ℕ}
+private theorem xorList_congr {v₁ v₂ : List Bool} {ids : List ℕ}
     (h : ∀ id ∈ ids, v₁.getD id false = v₂.getD id false) :
     xorList v₁ ids = xorList v₂ ids := by
   induction ids with
@@ -100,10 +96,7 @@ theorem xorList_congr {v₁ v₂ : List Bool} {ids : List ℕ}
     rw [xorList_cons, xorList_cons, h id (List.mem_cons_self ..),
       ih fun x hx => h x (List.mem_cons_of_mem _ hx)]
 
-theorem xorList_eq_xorBits (v : List Bool) (ids : List ℕ) :
-    xorList v ids = xorBits (fun id => some (v.getD id false)) ids := rfl
-
-theorem xorList_listXor_pair {L : ℕ} (a b : List Bool) {ids : List ℕ}
+private theorem xorList_listXor_pair {L : ℕ} (a b : List Bool) {ids : List ℕ}
     (hids : ∀ id ∈ ids, id < L) :
     xorList (listXor L [a, b]) ids = (xorList a ids ^^ xorList b ids) := by
   induction ids with
@@ -143,9 +136,9 @@ private theorem foldl_linVec_init (c : ℕ) (init : BitString c) (ids : List ℕ
     · rw [zero_add, ih, ih (Pi.single ⟨id, h⟩ true), add_assoc]
     · exact ih init
 
-@[simp] theorem linVec_nil (c : ℕ) : linVec c [] = 0 := rfl
+@[simp] private theorem linVec_nil (c : ℕ) : linVec c [] = 0 := rfl
 
-theorem linVec_cons (c id : ℕ) (ids : List ℕ) :
+private theorem linVec_cons (c id : ℕ) (ids : List ℕ) :
     linVec c (id :: ids) =
       (if h : id < c then Pi.single ⟨id, h⟩ true else 0) + linVec c ids := by
   by_cases h : id < c
@@ -153,7 +146,8 @@ theorem linVec_cons (c id : ℕ) (ids : List ℕ) :
     exact foldl_linVec_init c (Pi.single ⟨id, h⟩ true) ids
   · simp only [linVec, List.foldl_cons, h, ↓reduceDIte, zero_add]
 
-theorem linVec_dotProduct {c : ℕ} (v : BitString c) {ids : List ℕ} (hids : ∀ id ∈ ids, id < c) :
+private theorem linVec_dotProduct {c : ℕ} (v : BitString c) {ids : List ℕ}
+    (hids : ∀ id ∈ ids, id < c) :
     linVec c ids ⬝ᵥ v = xorList (List.ofFn v) ids := by
   induction ids with
   | nil => simp [linVec, Bool.zero_eq_false]
@@ -212,7 +206,7 @@ theorem ofList_listXor_pair_le {c L : ℕ} (h : c ≤ L) (a b : List Bool) :
   simp only [ofList, Pi.add_apply, Bool.add_eq_xor]
   exact getD_listXor_pair L a b i.val hi
 
-theorem checkVal_listXor_pair {c κ t : ℕ} (ht : t < κ) (e a b : List Bool) :
+private theorem checkVal_listXor_pair {c κ t : ℕ} (ht : t < κ) (e a b : List Bool) :
     checkVal c t e (listXor (c + κ) [a, b]) = (checkVal c t e a ^^ checkVal c t e b) := by
   have hget : (listXor (c + κ) [a, b]).getD (c + t) false =
       (a.getD (c + t) false ^^ b.getD (c + t) false) :=
@@ -251,7 +245,7 @@ theorem linSol_cons {c : ℕ} (a : BitString c) (b : Bool) (eqs : List (BitStrin
   ext x
   simp [and_comm]
 
-theorem linSol_shift {c : ℕ} (eqs : List (BitString c × Bool)) (y : BitString c) :
+private theorem linSol_shift {c : ℕ} (eqs : List (BitString c × Bool)) (y : BitString c) :
     (linSol c eqs).image (· + y) =
       linSol c (eqs.map fun p => (p.1, p.2 ^^ (p.1 ⬝ᵥ y))) := by
   ext z
@@ -261,7 +255,7 @@ theorem linSol_shift {c : ℕ} (eqs : List (BitString c × Bool)) (y : BitString
   · rintro ⟨x, hx, rfl⟩ p hp
     rw [dotProduct_add, hx p hp, Bool.add_eq_xor]
   · intro hz
-    refine ⟨z + y, fun p hp => ?_, by rw [add_assoc, add_self_bitString, add_zero]⟩
+    refine ⟨z + y, fun p hp => ?_, BitString.add_cancel_right z y⟩
     rw [dotProduct_add, hz p hp, Bool.add_eq_xor]
     cases p.2 <;> cases p.1 ⬝ᵥ y <;> rfl
 
@@ -278,7 +272,7 @@ theorem uniform_linSol_map_add {c : ℕ} {eqs : List (BitString c × Bool)}
         (linSol_shift_nonempty h y) := by
   have hinj : Function.Injective (fun x : BitString c => x + y) := fun x₁ x₂ h12 => by
     have := congrArg (· + y) h12
-    simpa [add_assoc, add_self_bitString] using this
+    simpa only [BitString.add_cancel_right] using this
   have hcard : (linSol c (eqs.map fun p => (p.1, p.2 ^^ (p.1 ⬝ᵥ y)))).card =
       (linSol c eqs).card := by
     rw [← linSol_shift, Finset.card_image_of_injective _ hinj]
@@ -289,16 +283,15 @@ theorem uniform_linSol_map_add {c : ℕ} {eqs : List (BitString c × Bool)}
         z ∈ linSol c (eqs.map fun p => (p.1, p.2 ^^ (p.1 ⬝ᵥ y))) := by
       rw [← linSol_shift, Finset.mem_image]
       constructor
-      · intro hx; exact ⟨z + y, hx, by rw [add_assoc, add_self_bitString, add_zero]⟩
-      · rintro ⟨x, hx, rfl⟩; simpa [add_assoc, add_self_bitString] using hx
-    simp only [PMF.uniformOfFinset_apply, add_assoc, add_self_bitString, add_zero, ↓reduceIte,
-      hmem]
+      · intro hx; exact ⟨z + y, hx, BitString.add_cancel_right z y⟩
+      · rintro ⟨x, hx, rfl⟩; simpa only [BitString.add_cancel_right] using hx
+    simp only [PMF.uniformOfFinset_apply, BitString.add_cancel_right, ↓reduceIte, hmem]
     by_cases hz : z ∈ linSol c (eqs.map fun p => (p.1, p.2 ^^ (p.1 ⬝ᵥ y))) <;> simp [hz]
   · intro x hx
-    have hne : z ≠ x + y := fun hEq => hx (by rw [hEq, add_assoc, add_self_bitString, add_zero])
+    have hne : z ≠ x + y := fun hEq => hx (by rw [hEq, BitString.add_cancel_right])
     simp [hne]
 
-theorem card_linSol_cons_eq {c : ℕ} {eqs : List (BitString c × Bool)} {a : BitString c}
+private theorem card_linSol_cons_eq {c : ℕ} {eqs : List (BitString c × Bool)} {a : BitString c}
     (h₀ : (linSol c ((a, false) :: eqs)).Nonempty)
     (h₁ : (linSol c ((a, true) :: eqs)).Nonempty) :
     (linSol c ((a, false) :: eqs)).card = (linSol c ((a, true) :: eqs)).card := by
@@ -323,9 +316,9 @@ theorem card_linSol_cons_eq {c : ℕ} {eqs : List (BitString c × Bool)} {a : Bi
     · rw [dotProduct_add, hx p (List.mem_cons_of_mem _ hp), hdeq p hp]; simp [Bool.zero_eq_false]
   · intro x _ y _ hxy
     have := congrArg (· + d) hxy
-    simpa [add_assoc, add_self_bitString] using this
+    simpa only [BitString.add_cancel_right] using this
   · intro y hy
-    refine ⟨y + d, ?_, by rw [add_assoc, add_self_bitString, add_zero]⟩
+    refine ⟨y + d, ?_, BitString.add_cancel_right y d⟩
     rw [mem_linSol_iff] at hy ⊢
     intro p hp
     rcases List.mem_cons.mp hp with rfl | hp
@@ -401,7 +394,8 @@ appears strictly more than `m / 2` times (`m < 2 * count u`), and `none` otherwi
   (List.finRange m).findSome? fun j =>
     if m < 2 * (Finset.univ.filter fun i => P i = P j).card then some (P j) else none
 
-theorem strictMajorityVec_unique {m : ℕ} {α : Type} [DecidableEq α] (P : Fin m → α) {u v : α}
+private theorem strictMajorityVec_unique {m : ℕ} {α : Type} [DecidableEq α] (P : Fin m → α)
+    {u v : α}
     (hu : m < 2 * (Finset.univ.filter fun i => P i = u).card)
     (hv : m < 2 * (Finset.univ.filter fun i => P i = v).card) : u = v := by
   by_contra hne
@@ -490,9 +484,7 @@ private theorem greedy_disjoint_pairs {m : ℕ} {α : Type} [DecidableEq α] (P 
     have haS : a ∉ S := (Finset.mem_sdiff.mp haR).2
     have hbS : b ∉ S := (Finset.mem_sdiff.mp hbR).2
     refine ⟨insert a (insert b S), Fin.snoc pairs (a, b), ?_, ?_, ?_, ?_⟩
-    · rw [Finset.card_insert_of_notMem (by simp [hab, haS]), Finset.card_insert_of_notMem hbS,
-        hScard]
-      omega
+    · finset_card
     · intro i
       refine Fin.lastCases ?_ ?_ i
       · simp
@@ -647,7 +639,7 @@ theorem mem_affSet_iff {m : ℕ} {K : Finset (Fin m)} {known Δ : BitString m} :
     Δ ∈ affSet K known ↔ ∀ j ∈ K, Δ j = known j := by
   simp [affSet]
 
-theorem card_affSet {m : ℕ} (K : Finset (Fin m)) (known : BitString m) :
+private theorem card_affSet {m : ℕ} (K : Finset (Fin m)) (known : BitString m) :
     (affSet K known).card = 2 ^ (m - K.card) := by
   have hpi : affSet K known = Fintype.piFinset fun j : Fin m =>
       if j ∈ K then {known j} else Finset.univ := by
@@ -816,16 +808,5 @@ theorem uniform_affSet_split {m : ℕ} {K S : Finset (Fin m)} (hdisj : Disjoint 
       hK (mem_affSet_iff.mpr fun j hjK => by
         simpa [hjK] using (mem_affSet_iff.mp hKS) j (Finset.mem_union_left S hjK))
     simp [PMF.uniformOfFinset_apply, hnot]
-
-/-- Variable-budget `CloseTo` chaining across a shared sampling distribution `μ`. -/
-theorem closeTo_bind_right_tsum {α β : Type*} (μ : PMF α) {f g : α → PMF β} {δ : α → ℝ≥0∞}
-    (h : ∀ a ∈ μ.support, CloseTo (f a) (g a) (δ a)) :
-    CloseTo (μ.bind f) (μ.bind g) (∑' a, μ a * δ a) := fun E => by
-  rw [PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_bind_apply, ← tsum_add]
-  refine tsum_le_tsum fun a => ?_
-  by_cases ha : μ a = 0
-  · simp [ha]
-  · rw [← mul_add]
-    exact mul_le_mul_of_nonneg_left (h a ha E) zero_le
 
 end Cslib.Crypto.Protocols.UC.HCom

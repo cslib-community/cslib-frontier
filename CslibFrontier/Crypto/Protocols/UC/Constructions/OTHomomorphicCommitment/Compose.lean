@@ -292,6 +292,9 @@ private theorem eval_exec_hCom2_dummy_eq (cap : ℕ → ℕ) (C : Finset (Fin 2)
           fun y => (μ y.2).map fun s₁ => (y.1, s₁) := by
     intro q ⟨u, sF⟩ _
     rcases u with ⟨⟩
+    have hupd {α : Type} (r : α) (s : Fin 2) :
+        PMF.pure (r, (), Function.update sF.bank s (sF.bank s)) = PMF.pure (r, (), sF.bank) :=
+      congrArg PMF.pure (Prod.ext rfl (Prod.ext rfl (Function.update_eq_self _ _)))
     erw [PMF.pure_bind]
     rcases q with ⟨i, x⟩ | ⟨i, x⟩ | e | ⟨s, rq⟩
     · by_cases hi : i ∈ C
@@ -305,8 +308,7 @@ private theorem eval_exec_hCom2_dummy_eq (cap : ℕ → ℕ) (C : Finset (Fin 2)
           dsimp only [hCom2Hybrid]
           erw [hCom2_runCall cap κ C _ _ (by rw [hsub, ite_eq_right hi]), PMF.pure_map,
             ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind, PMF.pure_map]
-          fin_cases i <;> first | rfl |
-            exact congrArg PMF.pure (Prod.ext rfl (Prod.ext rfl (Function.update_eq_self _ _))))
+          fin_cases i <;> first | rfl | exact hupd _ _)
     · by_cases hi : i ∈ C
       · erw [closeEval_corruptRouter_inr_inl_mem _ _ hi, Machine.closeEval_comp_handle,
           multiHybridWrap_handle_inl, closeEval_execMachine_ideal_inr]
@@ -314,7 +316,7 @@ private theorem eval_exec_hCom2_dummy_eq (cap : ℕ → ℕ) (C : Finset (Fin 2)
           dsimp only [hCom2Hybrid, hCom2Sim]
           erw [hCom2_runCall cap κ C _ _ (by rw [hsub, ite_eq_left hi]), PMF.pure_map, PMF.pure_map,
             StateT.run_pure, ProbOracleComp.runWith_pure, PMF.pure_map, PMF.pure_bind, PMF.pure_map]
-          exact congrArg PMF.pure (Prod.ext rfl (Prod.ext rfl (Function.update_eq_self _ _))))
+          exact hupd _ _)
       · erw [closeEval_corruptRouter_inr_inl_notMem _ _ hi, closeEval_execMachine_ideal_inr]
         dsimp only [hCom2Sim]
         erw [StateT.run_pure, ProbOracleComp.runWith_pure, PMF.pure_map, PMF.pure_bind,
@@ -337,19 +339,17 @@ private theorem eval_exec_hCom2_dummy_eq (cap : ℕ → ℕ) (C : Finset (Fin 2)
               ite_eq_left hi, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind,
               ProbOracleComp.runWith_pure, PMF.pure_map, PMF.pure_bind, PMF.pure_map]
             cases x <;> fin_cases s <;> fin_cases i <;>
-              first | (simp [hComInputIsSender] at ha; done) | rfl |
-                exact congrArg PMF.pure (Prod.ext rfl (Prod.ext rfl (Function.update_eq_self _ _)))
+              first | (simp [hComInputIsSender] at ha; done) | rfl | exact hupd _ _
           · rw [ite_eq_right fun h => ha h.2]
             erw [ProbOracleComp.runWith_pure, PMF.pure_map, PMF.pure_bind, PMF.pure_map]
             cases x <;> fin_cases s <;> fin_cases i <;>
-              first | (simp [hComInputIsSender] at ha; done) |
-                exact congrArg PMF.pure (Prod.ext rfl (Prod.ext rfl (Function.update_eq_self _ _)))
+              first | (simp [hComInputIsSender] at ha; done) | exact hupd _ _
         · erw [corruptRouter_handle_inr_inl_of_notMem _ _ hi, StateT.run_pure,
             Machine.closeEval_pure, PMF.pure_map, PMF.pure_map, PMF.pure_map, PMF.pure_map]
           dsimp only [hCom2Sim, StateT.run]
           rw [ite_eq_right fun h => hi h.1]
           erw [ProbOracleComp.runWith_pure, PMF.pure_map, PMF.pure_bind, PMF.pure_map]
-          exact congrArg PMF.pure (Prod.ext rfl (Prod.ext rfl (Function.update_eq_self _ _)))
+          exact hupd _ _
       · erw [corruptRouter_handle_inr_inr, StateT.run_map, Machine.closeEval_map,
           Machine.closeEval_sample, ProbComp.eval_pure, PMF.pure_map, PMF.pure_map, PMF.pure_map,
           PMF.pure_map, PMF.pure_map]
