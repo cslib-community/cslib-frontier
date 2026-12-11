@@ -55,7 +55,8 @@ source classes, statistical `δ`-privacy ([Aggarwal2026], Definition 2.1), poste
   `Cslib.Crypto.Protocols.SecretSharing.AccessScheme.mutualInfo_authorized_eq_entropy`:
   authorized coalitions leave zero conditional secret entropy and capture full secret entropy.
 * `Cslib.Crypto.Protocols.SecretSharing.AccessScheme.card_le_share_of_essential_party`:
-  essential-party share-size lower bound `Fintype.card Secret ≤ Fintype.card (Share j)`.
+  classical share-size lower bound `Fintype.card Secret ≤ Fintype.card (Share j)` for every
+  relevant party.
 
 ## References
 
@@ -369,17 +370,20 @@ end MutualInformation
 
 section ShareSize
 
-/-- **Essential-party share-size lower bound:** in any `AccessScheme` with a nonempty source class,
-if `s` is unauthorized while `insert j s` is authorized, then party `j`'s share alphabet must be
-at least as large as the secret space (`|Secret| ≤ |Share j|`). -/
+/-- **Classical share-size bound for perfect secret sharing (`AccessScheme`):** in any
+`AccessScheme` with a nonempty source class, any relevant (essential) party `j`
+(`scheme.access.IsRelevant j`) must hold a share alphabet at least as large as the secret space
+(`|Secret| ≤ |Share j|`). See also `secret_le_share_of_relevant` in
+`CslibFrontier/Crypto/Protocols/SecretSharing/AccessStructure/InformationBounds.lean` for the
+finite-party Shannon-entropy formulation. -/
 theorem AccessScheme.card_le_share_of_essential_party
     {Secret Key Party : Type*} {Share : Party → Type*} [DecidableEq Party]
     [Fintype Secret] (scheme : AccessScheme Secret Key Party Share)
-    {P : PMF Key} (hP : P ∈ scheme.sources) {s : Finset Party} {j : Party}
-    (hs_priv : ¬ scheme.access.authorized s)
-    (hs_auth : scheme.access.authorized (insert j s)) [Fintype (Share j)] :
+    {P : PMF Key} (hP : P ∈ scheme.sources) {j : Party}
+    (hrel : scheme.access.IsRelevant j) [Fintype (Share j)] :
     Fintype.card Secret ≤ Fintype.card (Share j) := by
   classical
+  rcases hrel with ⟨s, hs_priv, hs_auth⟩
   by_cases hne : IsEmpty Secret
   · rw [Fintype.card_eq_zero]
     exact Nat.zero_le _

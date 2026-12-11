@@ -13,7 +13,6 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Priva
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Designs
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Sources
 public import CslibFrontier.Languages.Probabilistic.Sharing
-public import CslibFrontier.Probability.Entropy
 
 /-!
 # Additive All-of-n Secret Sharing as an Access-Structure Instance
@@ -58,13 +57,6 @@ from `CslibFrontier/Languages/Probabilistic/Sharing.lean`:
 
 * `Cslib.Crypto.Protocols.SecretSharing.additiveUniform_viewDist_eq`: every proper coalition has a
   uniform marginal share distribution under uniform additive pads.
-* `Cslib.Crypto.Protocols.SecretSharing.card_le_share_of_additiveAccessStructure`: share-size lower
-  bound `|Secret| ≤ |Share j|` for additive access structures.
-* `Cslib.Crypto.Protocols.SecretSharing.entropy_additiveUniform_shareDist`,
-  `Cslib.Crypto.Protocols.SecretSharing.entropy_additiveUniform_viewDist_of_ne_univ`: exact
-  Shannon-entropy identities for full additive shares and proper coalitions.
-* `Cslib.Crypto.Protocols.SecretSharing.additiveAccessStructure_ne_threshold_of_le`: threshold
-  separation against every `t ≤ m`.
 
 ## References
 
@@ -229,66 +221,5 @@ theorem additiveToTwoTwo_access (m : ℕ) (G : Type*) [AddCommGroup G] (hm : 1 �
   rfl
 
 end AdditiveInstance
-
-section ShareOverheadEntropyAndSeparations
-
-/-- In any `AccessScheme` realizing `additiveAccessStructure m` with a nonempty source class,
-every party's share alphabet has size at least `|Secret|`. -/
-theorem card_le_share_of_additiveAccessStructure
-    {m : ℕ} {Secret Key : Type*} {Share : Fin (m + 1) → Type*}
-    [Fintype Secret] (scheme : AccessScheme Secret Key (Fin (m + 1)) Share)
-    (hacc : scheme.access = additiveAccessStructure m) (hsrc : scheme.sources.Nonempty)
-    (j : Fin (m + 1)) [Fintype (Share j)] :
-    Fintype.card Secret ≤ Fintype.card (Share j) := by
-  obtain ⟨P, hP⟩ := hsrc
-  have hs_priv : ¬ scheme.access.authorized (Finset.univ.erase j) := by
-    rw [hacc, additiveAccessStructure_authorized_iff]
-    exact Finset.erase_ne_self.mpr (Finset.mem_univ j)
-  have hs_auth : scheme.access.authorized (insert j (Finset.univ.erase j)) := by
-    rw [hacc, additiveAccessStructure_authorized_iff, Finset.insert_erase (Finset.mem_univ j)]
-  exact scheme.card_le_share_of_essential_party hP hs_priv hs_auth
-
-/-- Exact Shannon entropy of the full `(m + 1)`-tuple of uniform additive shares: `m * log₂ |G|`
-bits (one group-element block less than `(m + 1) * log₂ |G|` because the sum equals `secret`). -/
-theorem entropy_additiveUniform_shareDist (m : ℕ) (G : Type*) [AddCommGroup G] [Fintype G]
-    (secret : G) :
-    entropy ((additiveUniformAccessScheme m G).shareDist
-        (PMF.uniformOfFintype (Fin m → G)) secret) =
-      (m : ℝ) * Real.logb 2 (Fintype.card G) := by
-  have hinj :
-      Function.Injective
-        (fun r : Fin m → G => (additiveUniformAccessScheme m G).share r secret) := by
-    intro r₁ r₂ h
-    have hinit : ProbComp.initOfShares (m + 1) (ProbComp.completeShares (m + 1) secret r₁) =
-        ProbComp.initOfShares (m + 1) (ProbComp.completeShares (m + 1) secret r₂) :=
-      congrArg (ProbComp.initOfShares (m + 1)) h
-    simpa [ProbComp.initOfShares_completeShares] using hinit
-  rw [AccessScheme.shareDist, entropy_map_of_injective _ hinj, entropy_uniform,
-    Fintype.card_fun, Fintype.card_fin, Nat.cast_pow, Real.logb_pow]
-
-/-- Exact Shannon entropy of any proper coalition's view under uniform additive sharing:
-`s.card * log₂ |G|` bits (`s.card ≤ m`). -/
-theorem entropy_additiveUniform_viewDist_of_ne_univ (m : ℕ) (G : Type*) [AddCommGroup G]
-    [Fintype G] {s : Finset (Fin (m + 1))} (hs : s ≠ Finset.univ) (secret : G) :
-    entropy ((additiveUniformAccessScheme m G).viewDist
-        (PMF.uniformOfFintype (Fin m → G)) s secret) =
-      (s.card : ℝ) * Real.logb 2 (Fintype.card G) := by
-  have hnot : ¬ (additiveAccessStructure m).authorized s :=
-    (additiveAccessStructure_authorized_iff m s).not.mpr hs
-  rw [additiveUniform_viewDist_eq m G hnot secret, entropy_uniform, Fintype.card_fun,
-    Fintype.card_coe, Nat.cast_pow, Real.logb_pow]
-
-/-- Every threshold structure `AccessStructure.threshold (Fin (m + 1)) t` with `t ≤ m` authorizes
-`Finset.univ.erase 0`, separating it strictly from `additiveAccessStructure m`. -/
-theorem additiveAccessStructure_ne_threshold_of_le {m t : ℕ} (ht : t ≤ m) :
-    additiveAccessStructure m ≠ AccessStructure.threshold (Fin (m + 1)) t := by
-  intro h
-  have hauth : (AccessStructure.threshold (Fin (m + 1)) t).authorized (Finset.univ.erase 0) := by
-    simp [AccessStructure.threshold_authorized_iff,
-      Finset.card_erase_of_mem (Finset.mem_univ _), ht]
-  rw [← h, additiveAccessStructure_authorized_iff] at hauth
-  exact Finset.erase_ne_self.mpr (Finset.mem_univ (0 : Fin (m + 1))) hauth
-
-end ShareOverheadEntropyAndSeparations
 
 end Cslib.Crypto.Protocols.SecretSharing
