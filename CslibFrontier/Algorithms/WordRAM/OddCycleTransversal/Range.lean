@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.Layout
 public import CslibFrontier.Computability.WordRAM.Realization.Absorb
 public import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
-import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
+public import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.ValidProg
 import Mathlib.Tactic.Linarith
@@ -31,6 +31,7 @@ predicate linking `encodeInput G k` to linear memory.
 ## Main results
 
 * `Cslib.Algorithms.WordRAM.OddCycleTransversal.copyRange_realizes`: exact-basis realization.
+* `Cslib.Algorithms.WordRAM.OddCycleTransversal.frontier_copyRange`: frontier preservation.
 * `Cslib.Algorithms.WordRAM.OddCycleTransversal.copyRange_spec`: functional specification.
 * `Cslib.Algorithms.WordRAM.OddCycleTransversal.matrixLoaded_init`: initial-memory invariant.
 -/
@@ -59,13 +60,13 @@ abbrev LoopAccArgs.acc (d : ℕ × (ℕ × ℕ)) : ℕ := d.2.2
 /-! ### Array fill and copy helpers -/
 
 /-- Single step of `copyRange`: copy `src + i` to `dst + i`. -/
-private def copyBody : ((ℕ × ℕ) × ℕ) × Unit → Memory.Prog Unit
+@[expose] def copyBody : ((ℕ × ℕ) × ℕ) × Unit → Memory.Prog Unit
   | (((src, dst), idx), _) => do
     let v ← Memory.read (src + idx)
     Memory.write (dst + idx) v
 
 /-- Copy `len` contiguous words from `src` to `dst` for `d = ((src, dst), len)`. -/
-def copyRange (d : (ℕ × ℕ) × ℕ) : Memory.Prog Unit :=
+@[expose] def copyRange (d : (ℕ × ℕ) × ℕ) : Memory.Prog Unit :=
   forRangeFoldProg copyBody d.1 d.2 ()
 
 private theorem copyBody_realizes :
@@ -136,24 +137,35 @@ theorem preservesAt_copyRange {a : ℕ} {d : (ℕ × ℕ) × ℕ}
     rw [clientState_bind_read, clientState_write]
     exact (Function.update_of_ne (by omega) _ _).trans ht)
 
-theorem copyRange_spec {srcB dstB len : ℕ} (hdisj : srcB + len ≤ dstB) (s : Memory.State) :
+theorem frontier_copyRange (d : (ℕ × ℕ) × ℕ) (s : Memory.State) :
+    ((Memory.spec 0).clientState s (copyRange d)).frontier = s.frontier := by
+  rcases d with ⟨⟨src, dst⟩, len⟩
+  exact forRangeFoldProg_inv (fun _ _ t => t.frontier = s.frontier) rfl (fun k _ _ t ht => by
+    dsimp only [copyBody]
+    rw [clientState_bind_read, clientState_write]
+    exact ht)
+
+theorem copyRange_spec {srcB dstB len : ℕ} (hdisj : srcB + len ≤ dstB ∨ dstB ≤ srcB)
+    (s : Memory.State) :
     let s' := (Memory.spec 0).clientState s (copyRange ((srcB, dstB), len))
     (∀ i < len, s'.mem (dstB + i) = s.mem (srcB + i)) ∧
-      (∀ a, (a < dstB ∨ dstB + len ≤ a) → s'.mem a = s.mem a) := by
-  refine ⟨?_, fun a ha => preservesAt_copyRange ha s⟩
+      (∀ a, (a < dstB ∨ dstB + len ≤ a) → s'.mem a = s.mem a) ∧
+      s'.frontier = s.frontier := by
+  refine ⟨?_, fun a ha => preservesAt_copyRange ha s, frontier_copyRange _ s⟩
   unfold copyRange
   exact (forRangeFoldProg_inv (body := copyBody) (env := (srcB, dstB)) (n := len) (init := ())
     (s := s)
-    (fun k _ t => (∀ i < len, t.mem (srcB + i) = s.mem (srcB + i)) ∧
+    (fun k _ t => (∀ i, k ≤ i → i < len → t.mem (srcB + i) = s.mem (srcB + i)) ∧
       (∀ i < k, t.mem (dstB + i) = s.mem (srcB + i)))
-    ⟨fun _ _ => rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩
+    ⟨fun _ _ _ => rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩
     fun k hk _ t ⟨hsrc, hdst⟩ => by
       dsimp only [copyBody]
       rw [clientState_bind_read, clientState_write]
-      refine ⟨fun i hi => (Function.update_of_ne (by omega) _ _).trans (hsrc i hi), fun i hi => ?_⟩
+      refine ⟨fun i hik hi => (Function.update_of_ne (by omega) _ _).trans (hsrc i (by omega) hi),
+        fun i hi => ?_⟩
       by_cases h : i = k
       · subst h
-        simpa using hsrc i hk
+        simpa using hsrc i le_rfl hk
       · exact (Function.update_of_ne (by omega) _ _).trans (hdst i (by omega))).2
 
 /-- Invariant asserting that row-major adjacency matrix of `G` resides at memory offset `3`. -/
