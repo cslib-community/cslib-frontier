@@ -11,7 +11,9 @@ public import CslibFrontier.Init
 public import Mathlib.RingTheory.AdjoinRoot
 
 /-!
-# Reducing the coefficients of `R[X] / (g)`
+# Cardinality and coefficient reduction of `R[X] / (g)`
+
+For a monic modulus, the quotient has one power-basis coordinate per degree.
 
 For a ring homomorphism `φ : R →+* S` and `q ∣ g.map φ`, Mathlib's `AdjoinRoot.map φ g q` sends
 `R[X] / (g)` to `S[X] / (q)`. This file computes it on classes of polynomials, shows that it is
@@ -23,6 +25,7 @@ These facts are used both for Galois rings (`GaloisRing.residue`, reduction modu
 
 ## Main results
 
+* `AdjoinRoot.natCard_of_monic`: the cardinality of a monic quotient is a power of the base count.
 * `AdjoinRoot.map_mk`: the class of `P` maps to the class of `P.map φ`.
 * `AdjoinRoot.map_surjective_of_surjective`: reducing the coefficients is surjective when `φ` is.
 * `AdjoinRoot.map_eq_zero_iff`: an element of `R[X] / (g)` vanishes in `S[X] / (g.map φ)` exactly
@@ -36,6 +39,11 @@ open Polynomial
 namespace AdjoinRoot
 
 variable {R S : Type*} [CommRing R] [CommRing S] (φ : R →+* S) {g : R[X]}
+
+/-- The quotient by a monic polynomial has one coefficient choice per power-basis coordinate. -/
+theorem natCard_of_monic (hg : g.Monic) :
+    Nat.card (AdjoinRoot g) = Nat.card R ^ g.natDegree := by
+  rw [Nat.card_congr (powerBasisAux' hg).equivFun.toEquiv, Nat.card_fun, Nat.card_fin]
 
 /-- Reducing the coefficients maps the class of `P` to the class of `P.map φ`. -/
 theorem map_mk (q : S[X]) (h : q ∣ g.map φ) (P : R[X]) :

@@ -9,12 +9,15 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Cases
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Case analysis within linear work space
 
 Case analysis on a tagged sum or option preserves space linear in the encoded input.
 The implementations reuse the native case combinators, forgetting their time bounds.
+The `…_of_branches` and `linear_option…` forms let `CslibFrontier.Tactic.Space` discharge
+linear-space `Sum` and `Option` eliminations directly by branch analysis.
 -/
 
 public section
@@ -37,9 +40,7 @@ theorem sumElimSnd {f : π × α → ε} {g : π × β → ε}
   obtain ⟨_, hf⟩ := hf.exists_inO
   obtain ⟨_, hg⟩ := hg.exists_inO
   refine (of_inO (ComputableInO.sumElimSnd hf hg)).weaken ⟨2, ?_⟩
-  rintro ⟨p, a | b⟩ <;>
-    simp only [length_encProd, encSum_inl, encSum_inr, List.length_cons,
-      Sum.elim_inl, Sum.elim_inr] <;> omega
+  rintro ⟨p, a | b⟩ <;> enc_len [Sum.elim_inl, Sum.elim_inr]
 
 /-- Inspecting an option and running its selected linear-space branch uses linear space. -/
 theorem optionElimSnd {f : π → ε} {g : π × α → ε}
@@ -53,9 +54,7 @@ theorem optionElimSnd {f : π → ε} {g : π × α → ε}
   obtain ⟨_, hf⟩ := hf.exists_inO
   obtain ⟨_, hg⟩ := hg.exists_inO
   refine (of_inO (ComputableInO.optionElimSnd hf hg)).weaken ⟨2, ?_⟩
-  rintro ⟨p, _ | a⟩ <;>
-    simp only [length_encProd, encSilentOption_none, encSilentOption_some, List.length_nil,
-      List.length_cons, Option.elim_none, Option.elim_some] <;> omega
+  rintro ⟨p, _ | a⟩ <;> enc_len [Option.elim_none, Option.elim_some]
 
 /-- Linear-space case analysis on an option without an auxiliary parameter. -/
 theorem optionElim (fallback : ε) {g : α → ε}
@@ -101,5 +100,65 @@ theorem sumElim {f : α → ε} {g : β → ε}
   exact (budget_comp_linear hcase
     (budget_prod (budget_const ()) hid)).of_enc_eq fun s => by
       cases s <;> rfl
+
+/-- Linear-space sum elimination directly on a function `f : α ⊕ β → ε`. -/
+theorem sumElim_of_branches {f : α ⊕ β → ε}
+    (hl : ComputableInSpace (fun a => f (.inl a)) encA encE fun a => (encA a).length)
+    (hr : ComputableInSpace (fun b => f (.inr b)) encB encE fun b => (encB b).length) :
+    ComputableInSpace f (encSum encA encB) encE fun s => (encSum encA encB s).length :=
+  (sumElim hl hr).of_enc_eq fun | .inl _ => rfl | .inr _ => rfl
+
+/-- Linear-space sum elimination on the first component of a pair. -/
+theorem sumElimFst_of_branches {f : (α ⊕ β) × π → ε}
+    (hl : ComputableInSpace (fun p : α × π => f (.inl p.1, p.2)) (encProd encA encP) encE
+      fun p => (encProd encA encP p).length)
+    (hr : ComputableInSpace (fun p : β × π => f (.inr p.1, p.2)) (encProd encB encP) encE
+      fun p => (encProd encB encP p).length) :
+    ComputableInSpace f (encProd (encSum encA encB) encP) encE
+      fun p => (encProd (encSum encA encB) encP p).length :=
+  (sumElimFst hl hr).of_enc_eq fun | ⟨.inl _, _⟩ => rfl | ⟨.inr _, _⟩ => rfl
+
+/-- Linear-space sum elimination on the second component of a pair. -/
+theorem sumElimSnd_of_branches {f : π × (α ⊕ β) → ε}
+    (hl : ComputableInSpace (fun p : π × α => f (p.1, .inl p.2)) (encProd encP encA) encE
+      fun p => (encProd encP encA p).length)
+    (hr : ComputableInSpace (fun p : π × β => f (p.1, .inr p.2)) (encProd encP encB) encE
+      fun p => (encProd encP encB p).length) :
+    ComputableInSpace f (encProd encP (encSum encA encB)) encE
+      fun p => (encProd encP (encSum encA encB) p).length :=
+  (sumElimSnd hl hr).of_enc_eq fun | ⟨_, .inl _⟩ => rfl | ⟨_, .inr _⟩ => rfl
+
+/-- Linear-space option elimination on the second component of a pair. -/
+theorem optionElimSnd_of_branches {f : π × Option α → ε}
+    (hn : ComputableInSpace (fun p : π => f (p, none)) encP encE fun p => (encP p).length)
+    (hs : ComputableInSpace (fun p : π × α => f (p.1, some p.2)) (encProd encP encA) encE
+      fun p => (encProd encP encA p).length) :
+    ComputableInSpace f (encProd encP (encSilentOption encA)) encE
+      fun p => (encProd encP (encSilentOption encA) p).length :=
+  (optionElimSnd hn hs).of_enc_eq fun | ⟨_, none⟩ => rfl | ⟨_, some _⟩ => rfl
+
+/-- Linear-space case analysis on a computed option, keeping the full input available in both
+branches. -/
+theorem linear_optionElim {γ : Type} {encG : γ ↪ List Bool}
+    {o : γ → Option α} {f : γ → ε} {g : γ → α → ε}
+    (ho : ComputableInSpace o encG (encSilentOption encA) fun x => (encG x).length)
+    (hf : ComputableInSpace f encG encE fun x => (encG x).length)
+    (hg : ComputableInSpace (fun p : γ × α => g p.1 p.2) (encProd encG encA) encE
+      fun p => (encProd encG encA p).length) :
+    ComputableInSpace (fun x => (o x).elim (f x) (g x)) encG encE fun x => (encG x).length :=
+  (budget_comp_linear (optionElimSnd hf hg)
+    (budget_prod (of_inO ComputableInDegree.id'.inO_one) ho)).of_enc_eq fun x => by
+    cases o x <;> rfl
+
+/-- Pattern-matching (`Option.casesOn`) form of `linear_optionElim`. -/
+theorem linear_optionCasesOn {γ : Type} {encG : γ ↪ List Bool}
+    {o : γ → Option α} {f : γ → ε} {g : γ → α → ε}
+    (ho : ComputableInSpace o encG (encSilentOption encA) fun x => (encG x).length)
+    (hf : ComputableInSpace f encG encE fun x => (encG x).length)
+    (hg : ComputableInSpace (fun p : γ × α => g p.1 p.2) (encProd encG encA) encE
+      fun p => (encProd encG encA p).length) :
+    ComputableInSpace (fun x => Option.casesOn (o x) (f x) (g x)) encG encE
+      fun x => (encG x).length :=
+  (linear_optionElim ho hf hg).of_enc_eq fun x => by cases o x <;> rfl
 
 end Turing.MultiTapeTM.ComputableInSpace

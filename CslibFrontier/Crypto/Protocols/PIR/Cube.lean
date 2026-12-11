@@ -104,7 +104,7 @@ theorem reconstruct_twoServer (i : ι) (r : Unit) (a : Bool → Bool) :
 /-- Each server of the two-server scheme receives a uniform set, whatever the index. -/
 theorem eval_serverQuery_twoServer (σ : Bool) (i : ι) :
     ProbComp.eval ((twoServer ι).serverQuery σ i) = PMF.uniformOfFintype (ι → Bool) := by
-  rw [Scheme.eval_serverQuery, twoServer]
+  rw [IndexedScheme.eval_serverQuery, twoServer]
   simp only [pmf_norm, ProbComp.eval_uniform]
   exact PMF.uniformOfFintype_map_add_right (Pi.single i σ : ι → Bool)
 
@@ -124,7 +124,7 @@ theorem isPrivate_twoServer : (twoServer ι).IsPrivate :=
 /-- **The two-server scheme is correct** [CGKS, Section 3.1][ChorGoldreichKushilevitzSudan1998]:
 the answers `x ⬝ᵥ t` and `x ⬝ᵥ (t + eᵢ)` add up to `x i`. -/
 theorem isCorrect_twoServer : (twoServer ι).IsCorrect := by
-  rw [Scheme.isCorrect_iff]
+  rw [IndexedScheme.isCorrect_iff]
   intro x i r q hrq
   change hadamardCode x (q false) + hadamardCode x (q true) = x i
   rw [hadamardCode_apply, hadamardCode_apply, ← dotProduct_add, query_add_query_twoServer hrq]
@@ -169,7 +169,7 @@ variable {D ι}
 index. -/
 theorem eval_serverQuery_cube (σ : D → Bool) (i : D → ι) :
     ProbComp.eval ((cube D ι).serverQuery σ i) = PMF.uniformOfFintype (D → ι → Bool) := by
-  rw [Scheme.eval_serverQuery, cube]
+  rw [IndexedScheme.eval_serverQuery, cube]
   simp only [pmf_norm, ProbComp.eval_uniform]
   exact PMF.uniformOfFintype_map_add_right (fun l => Pi.single (i l) (σ l) : D → ι → Bool)
 
@@ -191,7 +191,7 @@ private theorem prod_single_eq (i j : D → ι) :
 position `i` lies in exactly one of the `2 ^ d` subcubes and every other position in an even
 number of them. -/
 theorem isCorrect_cube : (cube D ι).IsCorrect := by
-  rw [Scheme.isCorrect_iff]
+  rw [IndexedScheme.isCorrect_iff]
   intro x i r q hrq
   simp only [cube, ProbComp.mem_support_eval_uniform_bind_pure, Prod.mk.injEq] at hrq
   obtain ⟨t, -, rfl⟩ := hrq

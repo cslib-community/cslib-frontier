@@ -9,13 +9,11 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionMachine
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Schedule
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimePrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListBinaryLookup
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.NatLog
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Contraction with entry procedures: the interface
@@ -192,10 +190,7 @@ theorem exists_mul_ceilNineTenths_le (A : ℕ) :
   rw [← hLdef, Nat.le_div_iff_mul_le hsq0]
   calc A * ceilNineTenths s * Nat.sqrt L ≤ A * 2 ^ (9 * L / 10 + 2) * (L + 1) := by gcongr
     _ = 2 ^ (9 * L / 10) * (4 * A * (L + 1)) := by rw [pow_add]; ring
-    _ ≤ 2 ^ (9 * L / 10) * 2 ^ (L / 10) := Nat.mul_le_mul_left _ h1
-    _ = 2 ^ (9 * L / 10 + L / 10) := (pow_add _ _ _).symm
-    _ ≤ 2 ^ L := Nat.pow_le_pow_right (by norm_num) (by omega)
-    _ ≤ s := hpow
+    _ ≤ s := by nat_log
 
 /-! ### The interface -/
 
@@ -287,11 +282,8 @@ namespace EntryContraction
 theorem sumInput_polyTime :
     ComputableInPolyTime
       (fun ((P, fl, _, G) : ℕ × List ℕ × ℕ × DescribedNetwork T) => ((P, fl), G)) (encInput encT)
-      (DescribedNetwork.encInput (encProd encUnary (encList encNat)) encT) :=
-  ((ComputableInPolyTime.fst _ _).prod
-    ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _))).prod
-    ((ComputableInPolyTime.snd _ _).comp ((ComputableInPolyTime.snd _ _).comp
-      (ComputableInPolyTime.snd _ _)))
+      (DescribedNetwork.encInput (encProd encUnary (encList encNat)) encT) := by
+  polytime
 
 variable (entry) in
 /-- **Direct summation with an entry procedure**: on `(P, fl, r, G)`, the sum over all edge
@@ -403,12 +395,9 @@ theorem directCore_le
     exact h.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hnW _))
   obtain ⟨K, hK⟩ : ∃ K, K = ct + cs + c₁ + dt + ds + 2 * K₁ := ⟨_, rfl⟩
   rw [← hK]
-  have hct : ct * W ^ dt ≤ ct * W ^ K :=
-    Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hW1 (by omega))
-  have hcs : cs * W ^ ds ≤ cs * W ^ K :=
-    Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hW1 (by omega))
-  have hc1 : c₁ * W ^ (2 * K₁) ≤ c₁ * W ^ K :=
-    Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hW1 (by omega))
+  have hct : ct * W ^ dt ≤ ct * W ^ K := Nat.mul_le_mul_left _ (by nat_log)
+  have hcs : cs * W ^ ds ≤ cs * W ^ K := Nat.mul_le_mul_left _ (by nat_log)
+  have hc1 : c₁ * W ^ (2 * K₁) ≤ c₁ * W ^ K := Nat.mul_le_mul_left _ (by nat_log)
   have hsum : ct * W ^ K + cs * W ^ K + c₁ * W ^ K ≤ K * W ^ K := by
     rw [← Nat.add_mul, ← Nat.add_mul]; exact Nat.mul_le_mul_right _ (by omega)
   have hP1 : 1 ≤ 2 ^ G.numEdges * (G.vertices.length + 1) + 1 := by omega

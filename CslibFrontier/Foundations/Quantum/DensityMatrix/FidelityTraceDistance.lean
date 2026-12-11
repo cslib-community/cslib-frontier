@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.PurificationOverlap
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PowersStormer
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 
 /-!
 # Trace distance bounds for fidelity and purification alignment
@@ -65,20 +66,8 @@ omit [DecidableEq ι] in
 private theorem re_trace_mul_conjTranspose_le (A B : Matrix ι ι ℂ) :
     (A * Bᴴ).trace.re ≤
       Real.sqrt (A * Aᴴ).trace.re * Real.sqrt (B * Bᴴ).trace.re := by
-  let a : EuclideanSpace ℂ (ι × ι) := WithLp.toLp 2 fun ij => A ij.1 ij.2
-  let b : EuclideanSpace ℂ (ι × ι) := WithLp.toLp 2 fun ij => B ij.1 ij.2
-  have ha : coefficients a = A := rfl
-  have hb : coefficients b = B := rfl
-  have hn (x : EuclideanSpace ℂ (ι × ι)) :
-      ‖x‖ = Real.sqrt ((coefficients x) * (coefficients x)ᴴ).trace.re := by
-    rw [trace_mul_comm, ← inner_eq_trace_coefficients]
-    change ‖x‖ = Real.sqrt (RCLike.re (inner ℂ x x))
-    rw [← norm_sq_eq_re_inner]
-    exact (Real.sqrt_sq (norm_nonneg _)).symm
-  have h := re_inner_le_norm (𝕜 := ℂ) b a
-  change (inner ℂ b a).re ≤ _ at h
-  rw [inner_eq_trace_coefficients, ha, hb, trace_mul_comm, hn b, hn a, ha, hb] at h
-  exact h.trans_eq (mul_comm _ _)
+  rw [← Real.sqrt_mul (Complex.nonneg_iff.mp (posSemidef_self_mul_conjTranspose A).trace_nonneg).1]
+  exact Real.le_sqrt_of_sq_le (sq_re_trace_mul_conjTranspose_le A B)
 
 private theorem re_trace_unitary_mul_conjTranspose_le (U A B : Matrix ι ι ℂ)
     (hU : U ∈ unitaryGroup ι ℂ) :

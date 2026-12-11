@@ -63,7 +63,9 @@ def UniformCircuitFamily.randomTag (F : UniformCircuitFamily) : UniformCircuitFa
     have hc : ComputableInPolyTime tagCopy encUnary (encList encGateCode) := by
       unfold tagCopy outputCopyCodes outQubit
       fun_prop
-    unfold tagReadout swapWireCodes shift
+    have hshift (o : ℕ) : shift o = fun g => (g.1, g.2.1 + o, g.2.2.map (· + o)) := rfl
+    unfold tagReadout swapWireCodes
+    simp only [hshift]
     fun_prop
   le_width n := by omega
   width_pos n := by omega

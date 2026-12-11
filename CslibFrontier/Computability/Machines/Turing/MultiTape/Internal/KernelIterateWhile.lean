@@ -113,7 +113,8 @@ end Machine
 namespace IterateWhile
 
 variable (Symbol) in
-lemma transformsTapes_clearCur (vc vn : List Symbol) :
+/-- Clear the current-word tape, leaving the next-word tape intact. -/
+public lemma transformsTapes_clearCur (vc vn : List Symbol) :
     TransformsTapes ((clearWork Symbol).extendTapes (tapeEmb (curTape k)))
       (fun _ ws => ws = words vc vn) (fun _ _ ws' e => ws' = words [] vn ∧ e = [])
       (3 * (vc.length + 1)) (vc.length + 1 + (k + 1 + 2)) :=
@@ -148,7 +149,8 @@ public lemma transformsTapes_prepareRound (mark : Symbol) (vp v : List Symbol) :
 
 -- vendored: the space bounds of `onWords` and `loadWord` from here on are 3 and 1 cells larger
 -- than in crei:crei/tidy-universal, following the space bounds of cslib #1111
-lemma transformsTapes_onWords_step {tm : MultiTapeTM k Symbol State} (mark : Symbol)
+/-- Run `tm` from the current-word tape onto the blank next-word tape. -/
+public lemma transformsTapes_onWords_step {tm : MultiTapeTM k Symbol State} (mark : Symbol)
     {v v' : List Symbol} {t s : ℕ} (h : tm.ComputesTidilyInTimeAndSpace v v' t s) :
     TransformsTapes (tm.onWords mark) (fun _ ws => ws = words v [])
       (fun _ _ ws' e => ws' = words v v' ∧ e = [])
@@ -168,14 +170,16 @@ lemma transformsTapes_iterateWhileRound {tm : MultiTapeTM k Symbol State} (mark 
     (transformsTapes_onWords_step mark h)).relabel (roundEquiv _ _ _ _)).imp
     (fun _ _ h => h) (fun _ _ _ _ _ ⟨h', he⟩ => ⟨h', by simp [he]⟩) (by omega) (by omega)
 
-lemma transformsTapes_load (v : List Symbol) :
+/-- Load the input word onto the next-word tape from blank work tapes. -/
+public lemma transformsTapes_load (v : List Symbol) :
     TransformsTapes (loadWord Symbol (nextTape k)) (fun inp ws => inp = v ∧ ws = fun _ => [])
       (fun _ _ ws' e => ws' = words [] v ∧ e = [])
       (3 * v.length + 6) (2 * v.length + (k + 1 + 2) + 3) :=
   (transformsTapes_loadWord (nextTape k) v).imp (fun _ _ ⟨hin, hws⟩ => ⟨hin, by rw [hws]⟩)
     (fun _ _ _ _ ⟨_, hws⟩ ⟨h', he⟩ => ⟨by rw [h', hws, words_nil_cur], he⟩) le_rfl le_rfl
 
-lemma transformsTapes_emit (mark : Symbol) (v : List Symbol) :
+/-- Emit the word stored on the current-word tape when the next-word tape is blank. -/
+public lemma transformsTapes_emit (mark : Symbol) (v : List Symbol) :
     TransformsTapes (emitWord (emitEmb k) mark) (fun _ ws => ws = words v [])
       (fun _ _ ws' e => ws' = words v [] ∧ e = v)
       (2 * v.length + 8) (2 * v.length + (k + 1 + 2) + 10) :=

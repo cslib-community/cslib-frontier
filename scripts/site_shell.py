@@ -35,6 +35,8 @@ ROOT = SCRIPTS_DIR.parent
 DEFAULT_DOCS = ROOT / "docbuild/.lake/build/doc"
 DEFAULT_REPO_URL = "https://github.com/cslib-community/cslib-frontier"
 UPSTREAM_CSLIB_URL = "https://github.com/leanprover/cslib"
+NAMESPACE_URL = "https://namespace.so/github-actions/?utm_source=oss&utm_campaign=cslib"
+NAMESPACE_BADGE_URL = "https://namespace.so/oss/badge.svg"
 NEW_IDEA_URL = (
     f"{DEFAULT_REPO_URL}/issues/new"
     "?body=I%27d+like+to+see+...%0A%0AA+source+or+example+is+..."
@@ -1070,8 +1072,11 @@ a.csf-metric:hover {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
+  align-items: center;
   gap: 8px 20px;
 }
+.csf-footer-badge { display: inline-flex; }
+.csf-footer-badge img { display: block; height: 20px; width: auto; }
 
 /* ---- Web-rendered maintained workflow pages -------------------------------------------- */
 .csf-wf-layout {
@@ -3794,6 +3799,8 @@ def render_homepage(
         "</main>\n"
         '<footer class="csf-footer">'
         f"<span>Built from commit {commit_link}{when_note} · Apache 2.0 license.</span>"
+        f'<a class="csf-footer-badge" href="{esc(NAMESPACE_URL)}">'
+        f'<img src="{esc(NAMESPACE_BADGE_URL)}" alt="CI powered by Namespace" height="20"></a>'
         f'<span><a href="{esc(repo_url)}">cslib-community/cslib-frontier</a> · '
         f'<a href="{esc(UPSTREAM_CSLIB_URL)}">leanprover/cslib</a></span>'
         "</footer>\n"

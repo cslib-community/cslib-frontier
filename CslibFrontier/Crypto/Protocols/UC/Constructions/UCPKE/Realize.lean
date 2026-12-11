@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Crypto.Computational.CramerShoup.Decodable
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Certificates
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Hybrid
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Probabilistic.Oracle.Replay
 import CslibFrontier.Computability.Probabilistic.Oracle.ReplayParameter
 import CslibFrontier.Crypto.Computational.DiffieHellman.Order
@@ -21,7 +19,8 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Reduction
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.UniformNat
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Admissible-Tester UC Emulation of Public-Key Encryption from IND-CCA2
@@ -44,7 +43,14 @@ single-challenge `Encryption.INDCCA2On E.validPair encBits encBits E.keyGen E.en
 * For static corruption sets with `(0 : Fin 2) ∈ C` (`{0}` and `{0, 1}`), every strict-PPT
   environment `Z` is admitted unconditionally, and the real and ideal output laws agree identically
   (`advantage = 0`) by `eval_exec_pkeProtocol_of_mem` (without using `E.Correct`, `INDCCA2On`,
-  `AdversaryCap`, or `PKEReplyFit`).
+  `AdversaryCap`, or `PKEReplyFit`). **Sealed-key corruption model:** `pkeProtocol E` ignores `C`,
+  seals `(pk, sk)` inside `RealPKEState` (`pending0` before `.deliver0`, `keys` thereafter), and
+  discards key-generation coins without exposing them on any port, so a statically corrupted
+  decryptor (`(0 : Fin 2) ∈ C`) is controlled only through party `0`'s typed input/output port via
+  `corruptRouter C`: it neither learns `sk` or key-generation coins nor chooses `pk` (honest
+  `E.keyGen κ` still runs), and can only invoke `E.decrypt κ sk c` black-box through
+  `.decrypt`/`.deliver0`/`.poll` (strictly weaker than Canetti–Herzog Byzantine decryptor
+  corruption with key exposure).
 * For static corruption sets with `(0 : Fin 2) ∉ C` (`∅` and `{1}`), `pkeSourceProfile E control`
   restricts to strict-PPT environments `Z` satisfying `Computational.AdversaryCap` and `PKEReplyFit`
   (polynomial-time `Computational.ReplyCap` bounds on both the real protocol `pkeProtocol E` and
@@ -118,10 +124,8 @@ open scoped NNReal
 /-- Library construction (no cited definition): ideal-world computational UC profile for `fpke`,
 unconstrained beyond strict PPT of the simulator and environment. -/
 @[expose] def pkeTargetProfile (Q R : Type) :
-    Computational.Profile 2 PKEInput PKEOutput PKEBackQ PKEBackR Q R where
-  network := pkeIdealNetPort
-  adversary _ := True
-  tester _ _ _ := True
+    Computational.Profile 2 PKEInput PKEOutput PKEBackQ PKEBackR Q R :=
+  Computational.Profile.all pkeIdealNetPort
 
 /-! ### Generic admissible-tester UC emulation from single-challenge IND-CCA2 -/
 
@@ -225,17 +229,14 @@ private theorem close_pkeProtocol_of_notMem {E : WordPKEScheme} (hPPT : E.IsPPT)
     Computational.Close (exec (pkeProtocol E) A C Z)
       (exec (fpke E.validMsg E.dummy).toProtocol (compSim (pkeSim E) A) C Z) := by
   obtain ⟨hZ_ppt, hZ_adm⟩ := hZ
-  obtain ⟨⟨LA, hLA, hfitA⟩, ⟨LR, hLR, hfitR⟩, ⟨LI, hLI, hfitI⟩⟩ := hZ_adm h0
+  obtain ⟨hcapA, ⟨LR, hLR, hfitR⟩, ⟨LI, hLI, hfitI⟩⟩ := hZ_adm h0
   let LH : EnvParam → ℕ := fun e => max (LR e) (LI e)
-  have hLH : ComputableInPolyTime LH encEnvParam encUnary :=
-    ComputableInPolyTime.unary_max.comp (hLR.prod hLI)
   have hZ'_ppt : (absorbAdversary C A Z).IsPPT pkePartyPort pkeRealNetPort :=
-    hZ_ppt.link_of_reachable (hA.liftAdversary (party := pkePartyPort)) C LA hLA hfitA
+    hZ_ppt.absorbAdversary_of_reachable hA C hcapA
   have hprog : IsOraclePPTOn (encProd encUnary encBits) encBool
       (fun p => (absorbAdversary C A Z p.1 p.2).lowerWith pkeExecWire (LH ⟨p.1, 0, p.2⟩)) :=
-    hZ'_ppt.preprocess (by fun_prop : ComputableInPolyTime
-      (fun p : ℕ × List Bool => (⟨p.1, LH ⟨p.1, 0, p.2⟩, p.2⟩ : EnvParam))
-      (encProd encUnary encBits) encEnvParam)
+    hZ'_ppt.preprocess (input := encProd encUnary encBits)
+      (prepare := fun p : ℕ × List Bool => ⟨p.1, LH ⟨p.1, 0, p.2⟩, p.2⟩) (by realize_ppt [LH])
   obtain ⟨cq, dq, hqProg⟩ := hprog.query_bounds
   obtain ⟨k, Control, _, machine, cm, dm, _, hsaved⟩ := hprog.exists_savedCoins
   obtain ⟨decBound, hdecB, hdecSat⟩ :=
@@ -244,8 +245,8 @@ private theorem close_pkeProtocol_of_notMem {E : WordPKEScheme} (hPPT : E.IsPPT)
     fun κ aux => cm * ((encProd encUnary encBits (κ, aux)).length + 1) ^ dm
   have hclk : ComputableInPolyTime (fun p : ℕ × List Bool => clk p.1 p.2)
       (encProd encUnary encBits) encUnary := by
-    have := ComputableInPolyTime.encoding_length (encProd encUnary encBits)
-    dsimp only [clk]; polytime
+    have _ := ComputableInPolyTime.encoding_length (encProd encUnary encBits)
+    realize_ppt [clk]
   intro draw hdraw
   obtain ⟨cz, dz, hauxLen⟩ := hdraw.length_le
   let hops : ℕ → ℕ := savedCoinBudget cq dq cz dz
@@ -280,11 +281,16 @@ emulation of `fpke E.validMsg E.dummy` (a single-session pull-port variant of th
 `E` satisfying `E.LeakagePPT`, `E.Correct`, and `Encryption.INDCCA2On`, and every strict-PPT
 adversary `A` across all static corruption sets `C ⊆ Fin 2`. When `(0 : Fin 2) ∈ C`, every
 strict-PPT environment `Z` is admitted unconditionally with zero advantage
-(`eval_exec_pkeProtocol_of_mem`); when `(0 : Fin 2) ∉ C`, `pkeSourceProfile E control` restricts to
-strict-PPT testers satisfying `Computational.AdversaryCap` and `PKEReplyFit`. Because
-`PKEReplyFit` caps replies of both `pkeProtocol E` and
-`execMachine (fpke E.validMsg E.dummy).toProtocol (pkeSim E)` running the designated simulator
-`pkeSim E`, the admitted tester class depends on `pkeSim E` (#5293, #8377). -/
+(`eval_exec_pkeProtocol_of_mem`), under `pkeProtocol`'s sealed-key corruption model:
+`pkeProtocol E` ignores `C`, seals `(pk, sk)` inside `RealPKEState` (`pending0` before `.deliver0`,
+`keys` thereafter), and discards key-generation coins without exposing them on any port, so a
+corrupted decryptor only controls party `0`'s port interface via `corruptRouter C` and neither
+learns `sk`/coins nor chooses `pk` (strictly weaker than Canetti–Herzog Byzantine decryptor
+corruption with key exposure). When `(0 : Fin 2) ∉ C`,
+`pkeSourceProfile E control` restricts to strict-PPT testers satisfying
+`Computational.AdversaryCap` and `PKEReplyFit`. Because `PKEReplyFit` caps replies of both
+`pkeProtocol E` and `execMachine (fpke E.validMsg E.dummy).toProtocol (pkeSim E)` running the
+designated simulator `pkeSim E`, the admitted tester class depends on `pkeSim E` (#5293, #8377). -/
 theorem witness_pkeProtocol {E : WordPKEScheme} (hPPT : E.IsPPT) (hLeak : E.LeakagePPT)
     (hCorr : E.Correct)
     (hCCA : Encryption.INDCCA2On E.validPair encBits encBits E.keyGen E.encrypt E.decrypt)
@@ -308,10 +314,15 @@ and single-challenge `INDCCA2On` security computationally emulates `fpke E.valid
 single-session pull-port variant of the Canetti–Herzog 2011, Appendix B.2, Figure 14 functionality)
 against `pkeSourceProfile E control` (all strict-PPT adversaries; all strict-PPT environments
 unconditionally when `(0 : Fin 2) ∈ C`; strict-PPT environments satisfying
-`Computational.AdversaryCap` and `PKEReplyFit` when `(0 : Fin 2) ∉ C`). Because `PKEReplyFit` caps
-replies of both `pkeProtocol E` and `execMachine (fpke E.validMsg E.dummy).toProtocol (pkeSim E)`
-running the designated simulator `pkeSim E`, the admitted tester class depends on `pkeSim E`
-(#5293, #8377). -/
+`Computational.AdversaryCap` and `PKEReplyFit` when `(0 : Fin 2) ∉ C`). For `(0 : Fin 2) ∈ C`,
+`pkeProtocol E` uses a sealed-key corruption model (ignoring `C`, sealing `(pk, sk)` inside
+`RealPKEState` (`pending0` before `.deliver0`, `keys` thereafter), and discarding key-generation
+coins without exposing them on any port), so a corrupted decryptor only drives party `0`'s port
+interface via `corruptRouter C` and neither learns `sk`/coins nor chooses `pk` (strictly weaker
+than Canetti–Herzog Byzantine decryptor corruption with key exposure). Because
+`PKEReplyFit` caps replies of both `pkeProtocol E` and
+`execMachine (fpke E.validMsg E.dummy).toProtocol (pkeSim E)` running the designated simulator
+`pkeSim E`, the admitted tester class depends on `pkeSim E` (#5293, #8377). -/
 theorem emulatesOn_pkeProtocol_admissibleTesters {E : WordPKEScheme} (hPPT : E.IsPPT)
     (hLeak : E.LeakagePPT) (hCorr : E.Correct)
     (hCCA : Encryption.INDCCA2On E.validPair encBits encBits E.keyGen E.encrypt E.decrypt)
@@ -327,7 +338,12 @@ theorem is claimed): specializes `emulatesOn_pkeProtocol_admissibleTesters` to
 `Encryption.WordINDCCA2` and `fpkeWord` (all bit strings valid, length-only leakage
 `dummy _ m = List.replicate m.length false`, discharging `E.LeakagePPT` automatically). Under
 `pkeSourceProfile E control`, strict-PPT environments are admitted unconditionally when
-`(0 : Fin 2) ∈ C`, and restricted to `Computational.AdversaryCap` and `PKEReplyFit` when
+`(0 : Fin 2) ∈ C`—under `pkeProtocol`'s sealed-key corruption model, where `pkeProtocol E` ignores
+`C`, seals `(pk, sk)` inside `RealPKEState` (`pending0` before `.deliver0`, `keys` thereafter), and
+discards key-generation coins without exposing them on any port, so a corrupted decryptor only
+drives party `0`'s port interface via `corruptRouter C` and neither learns `sk`/coins nor chooses
+`pk` (strictly weaker than Canetti–Herzog Byzantine decryptor corruption with key exposure)—and
+restricted to `Computational.AdversaryCap` and `PKEReplyFit` when
 `(0 : Fin 2) ∉ C`. Because `PKEReplyFit` caps replies of both `pkeProtocol E` and
 `execMachine fpkeWord.toProtocol (pkeSim E)` running the designated simulator `pkeSim E`, the
 admitted tester class depends on `pkeSim E` (#5293, #8377). -/
@@ -348,10 +364,7 @@ theorem emulatesOn_pkeProtocol_wordINDCCA2_admissibleTesters
   let E : WordPKEScheme := { keyGen, encrypt, decrypt }
   have hPPT : E.IsPPT := ⟨hKeyGen, hEncrypt, hDecrypt⟩
   have hLeak : E.LeakagePPT :=
-    ⟨.const true,
-     (ComputableInPolyTime.bitsReplicate false).comp
-       (ComputableInPolyTime.length_bits.comp (ComputableInPolyTime.snd encUnary encBits)),
-     fun _ _ _ => rfl, fun _ m _ => by simp [E]⟩
+    ⟨.const true, by realize_ppt [E], fun _ _ _ => rfl, fun _ m _ => by simp [E]⟩
   have hval : E.validPair = fun _ _ m₀ m₁ => m₀.length == m₁.length := by
     funext _ _ m₀ m₁
     simp only [WordPKEScheme.validPair, E, Bool.true_and]
@@ -391,13 +404,9 @@ the group-description selector `d` is computable in polynomial time. -/
 theorem cramerShoupWordPKEScheme_leakagePPT {F : DecodablePrimeOrderGroupFamily}
     (H : F.withKey.Desc × List Bool → List Bool) {d : ℕ → F.Desc} (keyLen : ℕ → ℕ)
     (hd : ComputableInPolyTime d encUnary F.encDesc) :
-    (cramerShoupWordPKEScheme F H d keyLen).LeakagePPT :=
-  ⟨F.computableInPolyTime_isElem.comp
-     ((hd.comp (ComputableInPolyTime.fst encUnary encBits)).prod
-       (ComputableInPolyTime.snd encUnary encBits)),
-   (F.computableInPolyTime_generator.comp hd).comp (ComputableInPolyTime.fst encUnary encBits),
-   fun n _ _ => (F.isElem_eq_true_iff (d n) _).mpr ⟨F.generator (d n), rfl⟩,
-   fun _ _ _ => rfl⟩
+    (cramerShoupWordPKEScheme F H d keyLen).LeakagePPT := by
+  exact ⟨by realize_ppt [cramerShoupWordPKEScheme], by realize_ppt [cramerShoupWordPKEScheme],
+    fun n _ _ => (F.isElem_eq_true_iff (d n) _).mpr ⟨F.generator (d n), rfl⟩, fun _ _ _ => rfl⟩
 
 /-- Perfect decryption correctness (`WordPKEScheme.Correct`) for `cramerShoupWordPKEScheme` on all
 supported keys and valid encoded group elements. -/
@@ -407,12 +416,8 @@ theorem cramerShoupWordPKEScheme_correct (F : DecodablePrimeOrderGroupFamily)
   intro n keys hkeys m hm c hc
   dsimp only [cramerShoupWordPKEScheme] at hkeys hm hc ⊢
   obtain ⟨mVal, rfl⟩ := (F.isElem_eq_true_iff (d n) m).mp hm
-  simp only [PrimeOrderGroupFamily.cramerShoupKeyGenProb, ProbComp.eval_bind,
-    ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hkeys
-  obtain ⟨hk, _, a, _, sk, _, rfl⟩ := hkeys
-  simp only [PrimeOrderGroupFamily.cramerShoupEncryptProb, ProbComp.eval_bind,
-    ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hc
-  obtain ⟨b, _, rfl⟩ := hc
+  supp_cases hkeys [PrimeOrderGroupFamily.cramerShoupKeyGenProb] with ⟨hk, -, a, -, sk, -, rfl⟩
+  supp_cases hc [PrimeOrderGroupFamily.cramerShoupEncryptProb] with ⟨b, -, rfl⟩
   simp only [DecodablePrimeOrderGroupFamily.cramerShoupDecryptOpt,
     PrimeOrderGroupFamily.cramerShoupDecryptOpt, PrimeOrderGroupFamily.cramerShoupADDecryptOpt,
     encProd_apply, encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append,
@@ -442,7 +447,12 @@ group selector `d`, key length `keyLen`, and keyed hash `H`. Assumes (1) DDH for
 `F.withKey.cramerShoupHashMod H` on well-formed inputs (as in [BonehShoup2023], Exercise 12.27,
 stronger than target collision resistance in [CramerShoup1998]/[CramerShoup2003]); `E.IsPPT`,
 `E.LeakagePPT`, and `E.Correct` are discharged automatically. Under `pkeSourceProfile E control`,
-strict-PPT environments are admitted unconditionally when `(0 : Fin 2) ∈ C`, and restricted to
+strict-PPT environments are admitted unconditionally when `(0 : Fin 2) ∈ C`—under `pkeProtocol`'s
+sealed-key corruption model, where `pkeProtocol E` ignores `C`, seals `(pk, sk)` inside
+`RealPKEState` (`pending0` before `.deliver0`, `keys` thereafter), and discards key-generation
+coins without exposing them on any port, so a corrupted decryptor only drives party `0`'s port
+interface via `corruptRouter C` and neither learns `sk`/coins nor chooses `pk` (strictly weaker
+than Canetti–Herzog Byzantine decryptor corruption with key exposure)—and restricted to
 `Computational.AdversaryCap` and `PKEReplyFit` when `(0 : Fin 2) ∉ C`. Because `PKEReplyFit` caps
 replies of both `pkeProtocol E` and `execMachine (fpke ...) (pkeSim E)` running the designated
 simulator `pkeSim E`, the admitted tester class depends on `pkeSim E` (#5293, #8377). -/
@@ -464,8 +474,7 @@ theorem emulatesOn_cramerShoup_admissibleTesters {F : DecodablePrimeOrderGroupFa
         (fun n _ => F.encode (d n) (F.generator (d n)))).toProtocol := by
   let E := cramerShoupWordPKEScheme F H d keyLen
   have hinv : Negligible fun n => (1 / F.order (d n) : ℝ≥0) := by
-    refine hDDH.negligible_expected_inv_order.congr fun n => ?_
-    simp [PMF.pure_apply, one_div]
+    simpa only [one_div] using hDDH.negligible_inv_order
   have hCCA := DecodablePrimeOrderGroupFamily.DDH.indcca2On_cramerShoup
     hH hd hkeyLen hDDH hCR (fun n => (F.prime_order (d n)).pos) (fun _ => le_rfl) hinv
   have hval : E.validPair = F.cramerShoupValid d := by

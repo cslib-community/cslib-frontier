@@ -10,11 +10,11 @@ module
 public import CslibFrontier.DataStructure.HashFamily.Spec
 public import CslibFrontier.DataStructure.WordRAM.Randomized.ObliviousSequence
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.Fits
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Word-RAM Hash-Family Implementation Interface
@@ -67,6 +67,7 @@ Every `H : Impl` canonically induces an `ObliviousSequenceImpl` certificate over
 public section
 
 open Cslib.WordRAM Cslib.DataStructure.WordRAM.Randomized Cslib.Probability
+open Cslib.DataStructure.SeedCoupled (LatentState StepOutcome SeqOutcome)
 open scoped ENNReal
 
 namespace Cslib.DataStructure.HashFamily.WordRAM
@@ -184,12 +185,12 @@ structure Impl (B : Basis) (r_core k_init w base U m : ℕ)
       Modifies (Block.mk base space).footprint x.mem x₁.mem
   /-- Correctness and complexity of `resampleCode`: from any word-bounded state with
   `x.regs baseReg = base` and `tableRep x.mem`, produces a coupled distribution
-  `ν : PMF (LatentState Seed r_core)` whose seed marginal is `PMF.uniformOfFintype Seed`,
+  `ν : PMF (LatentState Seed (Data r_core))` whose seed marginal is `PMF.uniformOfFintype Seed`,
   preserving `baseReg` and `tableRep`, establishing `seedRep`, and modifying only
   `[base, base + space)`. -/
   resample_exec : ∀ {x : Data r_core},
     x.Bounded w → x.regs baseReg = base → tableRep x.mem →
-    ∃ ν : PMF (LatentState Seed r_core),
+    ∃ ν : PMF (LatentState Seed (Data r_core)),
       ExecCodeDist w resampleCode x (ν.map LatentState.data) resampleSteps ∧
       ν.map LatentState.latent = PMF.uniformOfFintype Seed ∧
       ∀ p ∈ ν.support,
@@ -231,7 +232,7 @@ theorem resample_exec_of_execRand {Seed : Type} [Fintype Seed] [Nonempty Seed]
       seedRep (extractSeed z.1.mem) z.1.mem ∧
       Modifies (Block.mk base space).footprint x.mem z.1.mem ∧
       z.2 ≤ resampleSteps) :
-    ∃ ν : PMF (LatentState Seed r_core),
+    ∃ ν : PMF (LatentState Seed (Data r_core)),
       ExecCodeDist w resampleCode x (ν.map LatentState.data) resampleSteps ∧
       ν.map LatentState.latent = PMF.uniformOfFintype Seed ∧
       ∀ p ∈ ν.support,
@@ -239,7 +240,7 @@ theorem resample_exec_of_execRand {Seed : Type} [Fintype Seed] [Nonempty Seed]
         tableRep p.data.mem ∧
         seedRep p.latent p.data.mem ∧
         Modifies (Block.mk base space).footprint x.mem p.data.mem := by
-  let lift : Data r_core × ℕ → LatentState Seed r_core :=
+  let lift : Data r_core × ℕ → LatentState Seed (Data r_core) :=
     fun z => ⟨extractSeed z.1.mem, z.1⟩
   refine ⟨m_comp.eval.map lift, ?_, ?_, ?_⟩
   · refine (ExecCodeDist.of_execRand hm).congr_dist ?_ ?_
@@ -374,7 +375,7 @@ and `H.evalSteps + 3` for `.eval u`. -/
 /-- Distributional invariant on the initial state distribution produced by
 `H.subroutineCode.initSetup`. -/
 @[expose] def initInv (H : Impl B r_core k_init w base U m params)
-    (ν₀ : PMF (LatentState H.Seed (r_core + 5))) : Prop :=
+    (ν₀ : PMF (LatentState H.Seed (Data (r_core + 5)))) : Prop :=
   ν₀.map LatentState.latent = PMF.uniformOfFintype H.Seed ∧
   ∀ t ∈ ν₀.support,
     t.data.Bounded w ∧
@@ -422,11 +423,7 @@ private theorem span_exec_subroutineCode
   have e₂ : ExecWithin (B := B) w (.op (.const (curReg r_core) H.space)) s₁ s₂ 1 :=
     (Exec.const hfit_sp).within
   have hs₂_fr : s₂.regs (frontierReg r_core) = base := by
-    have hne₁ : frontierReg r_core ≠ curReg r_core := by
-      simp [frontierReg, curReg, Fin.ext_iff]
-    have hne₂ : frontierReg r_core ≠ coreReg H.baseReg :=
-      (coreReg_ne_of_val_ge H.baseReg (by simp [frontierReg])).symm
-    simp [s₂, s₁, Data.set, Function.update_of_ne hne₁, Function.update_of_ne hne₂, hfr']
+    update_simp [s₂, s₁, frontierReg, curReg, coreReg] using hfr'
   have hs₂_cur : s₂.regs (curReg r_core) = H.space := by simp [s₂]
   set s₃ := s₂.set (frontierReg r_core) (base + H.space)
   have e₃ : ExecWithin w
@@ -438,22 +435,11 @@ private theorem span_exec_subroutineCode
     rw [hs₂_fr, hs₂_cur] at heval
     exact (Exec.op heval).within
   refine ⟨s₃, (e₁.seq (e₂.seq e₃)).mono (by omega), rfl, ?_, by simp [s₃, subroutineCode], ?_⟩
-  · have hne₁ : coreReg H.baseReg ≠ frontierReg r_core :=
-      coreReg_ne_of_val_ge H.baseReg (by simp [frontierReg])
-    have hne₂ : coreReg H.baseReg ≠ curReg r_core :=
-      coreReg_ne_of_val_ge H.baseReg (by simp [curReg])
-    simp [s₃, s₂, s₁, subroutineCode, Data.set,
-      Function.update_of_ne hne₁, Function.update_of_ne hne₂]
+  · update_simp [s₃, s₂, s₁, subroutineCode, frontierReg, curReg, coreReg]
   · intro j
-    have hne₁ : coreReg (H.initParams j) ≠ frontierReg r_core :=
-      coreReg_ne_of_val_ge (H.initParams j) (by simp [frontierReg])
-    have hne₂ : coreReg (H.initParams j) ≠ curReg r_core :=
-      coreReg_ne_of_val_ge (H.initParams j) (by simp [curReg])
     have hne₃ : coreReg (H.initParams j) ≠ coreReg H.baseReg :=
       fun h => H.params_ne_base j (coreReg_injective h)
-    simp only [s₃, s₂, s₁, subroutineCode, Data.set,
-      Function.update_of_ne hne₁, Function.update_of_ne hne₂, Function.update_of_ne hne₃]
-    exact hpar j
+    update_simp [s₃, s₂, s₁, subroutineCode, frontierReg, curReg, coreReg] using hpar j
 
 private def stateInv (H : Impl B r_core k_init w base U m params)
     (θ : H.Seed) (x : Data (r_core + 5)) : Prop :=
@@ -473,7 +459,7 @@ private theorem resample_rename_exec
     (hx : x.Bounded w)
     (hb : (x.comap coreReg).regs H.baseReg = base)
     (htab : H.tableRep x.mem) :
-    ∃ ν_core : PMF (LatentState H.Seed r_core),
+    ∃ ν_core : PMF (LatentState H.Seed (Data r_core)),
       ExecCodeDist w (H.resampleCode.rename coreReg) x
         ((ν_core.map LatentState.data).map fun d => d.extend coreReg x)
         (H.resampleSteps : ℝ≥0∞) ∧
@@ -499,7 +485,7 @@ private theorem setup_exec_subroutineCode
     (hfr : x₁.regs H.subroutineCode.frontierReg = base + H.space)
     (hpar : ∀ j, x₁.regs (H.subroutineCode.initParams j) = params j)
     (hz : ∀ a ∈ (Block.mk base H.space).footprint, x₁.mem a = 0) :
-    ∃ ν₀ : PMF (LatentState H.Seed (r_core + 5)),
+    ∃ ν₀ : PMF (LatentState H.Seed (Data (r_core + 5))),
       ExecCodeDist w H.subroutineCode.initSetup x₁ (ν₀.map LatentState.data)
         ((H.initTableSteps + H.resampleSteps : ℕ) : ℝ≥0∞) ∧
       H.initInv ν₀ ∧
@@ -519,7 +505,7 @@ private theorem setup_exec_subroutineCode
     simpa only [x₂, Data.comap_extend coreReg_injective] using hy_base
   obtain ⟨ν_core, he_res_ren, hunif, hsupp_res⟩ :=
     H.resample_rename_exec hx₂_bdd hx₂_base hy_tab
-  let ν₀ : PMF (LatentState H.Seed (r_core + 5)) :=
+  let ν₀ : PMF (LatentState H.Seed (Data (r_core + 5))) :=
     ν_core.map fun p => ⟨p.latent, p.data.extend coreReg x₂⟩
   have he_res_ν₀ : ExecCodeDist w (H.resampleCode.rename coreReg) x₂
       (ν₀.map LatentState.data) (H.resampleSteps : ℝ≥0∞) :=
@@ -579,9 +565,9 @@ private theorem prep_zero_subroutineCode
 
 private theorem step_subroutineCode
     (H : Impl B r_core k_init w base U m params) (o : HashFamily.Op U)
-    (t : SeqOutcome H.Seed (@HashFamily.Result U m) (r_core + 5))
+    (t : SeqOutcome H.Seed (@HashFamily.Result U m) (Data (r_core + 5)))
     (ht : H.stateInv t.latent t.data) :
-    ∃ μ_t : PMF (StepOutcome H.Seed (HashFamily.Result m o) (r_core + 5)),
+    ∃ μ_t : PMF (StepOutcome H.Seed (HashFamily.Result m o) (Data (r_core + 5))),
       ExecCodeDist w H.subroutineCode.code
         (H.subroutineCode.prepare H.encode o t.data)
         (μ_t.map StepOutcome.data) ((H.charge o : ℕ) : ℝ≥0∞) ∧
@@ -603,7 +589,7 @@ private theorem step_subroutineCode
     have hc_pos : (Cond.eq (opReg r_core) (zeroReg r_core)).Holds x_z := hcond.mpr rfl
     obtain ⟨ν_core, he_res_ren, hunif, hsupp_res⟩ :=
       H.resample_rename_exec hx_z hxz_base htab
-    let μ_t : PMF (StepOutcome H.Seed PUnit (r_core + 5)) :=
+    let μ_t : PMF (StepOutcome H.Seed PUnit (Data (r_core + 5))) :=
       ν_core.map fun p => ⟨p.latent, p.data.extend coreReg x_z, PUnit.unit⟩
     have he_branch : ExecCodeDist w
         (.branch (.eq (opReg r_core) (zeroReg r_core))
@@ -671,11 +657,11 @@ private theorem steps_subroutineCode
     (ValidOpSeq : List (HashFamily.Op U) → Prop)
     (Contract : List (HashFamily.Op U) → PMF (List (HashFamily.Label U m)) → Prop)
     (remOps : List (HashFamily.Op U))
-    (ν : PMF (SeqOutcome H.Seed (@HashFamily.Result U m) (r_core + 5)))
+    (ν : PMF (SeqOutcome H.Seed (@HashFamily.Result U m) (Data (r_core + 5))))
     (hsupp : ∀ t ∈ ν.support, H.stateInv t.latent t.data) :
     let S : DataStructure.ObliviousSequenceSpec :=
       ⟨HashFamily.Op U, @HashFamily.Result U m, ValidOpSeq, Contract⟩
-    ∃ (ν_final : PMF (SeqOutcome H.Seed (@HashFamily.Result U m) (r_core + 5)))
+    ∃ (ν_final : PMF (SeqOutcome H.Seed (@HashFamily.Result U m) (Data (r_core + 5))))
       (T_ops : ℝ≥0∞),
       ExecSteps H.subroutineCode S H.Seed w base H.space H.encode H.decode
         remOps ν ν_final T_ops ∧
@@ -696,13 +682,13 @@ private theorem steps_subroutineCode
       match o with
       | .resample => PUnit.unit
       | .eval u => H.eval (Classical.arbitrary H.Seed) u
-    let μ_step (t : SeqOutcome H.Seed (@HashFamily.Result U m) (r_core + 5)) :
-        PMF (StepOutcome H.Seed (HashFamily.Result m o) (r_core + 5)) :=
+    let μ_step (t : SeqOutcome H.Seed (@HashFamily.Result U m) (Data (r_core + 5))) :
+        PMF (StepOutcome H.Seed (HashFamily.Result m o) (Data (r_core + 5))) :=
       if ht : H.stateInv t.latent t.data then
         Classical.choose (H.step_subroutineCode o t ht)
       else
         PMF.pure ⟨t.latent, t.data, dummyRes⟩
-    let T_step : SeqOutcome H.Seed (@HashFamily.Result U m) (r_core + 5) → ℝ≥0∞ :=
+    let T_step : SeqOutcome H.Seed (@HashFamily.Result U m) (Data (r_core + 5)) → ℝ≥0∞ :=
       fun _ => ((H.charge o : ℕ) : ℝ≥0∞)
     let ν₁ := ν.bind fun t => (μ_step t).map (t.appendStep o)
     have hμ_eq {t} (ht : t ∈ ν.support) :
@@ -747,11 +733,11 @@ theorem evalOps_execSteps
     (ValidOpSeq : List (HashFamily.Op U) → Prop)
     (Contract : List (HashFamily.Op U) → PMF (List (HashFamily.Label U m)) → Prop)
     (ops : List (HashFamily.Op U))
-    (ν₀ : PMF (LatentState H.Seed (r_core + 5)))
+    (ν₀ : PMF (LatentState H.Seed (Data (r_core + 5))))
     (hinv : H.initInv ν₀) :
     let S : DataStructure.ObliviousSequenceSpec :=
       ⟨HashFamily.Op U, @HashFamily.Result U m, ValidOpSeq, Contract⟩
-    ∃ (ν_final : PMF (SeqOutcome H.Seed (@HashFamily.Result U m) (r_core + 5)))
+    ∃ (ν_final : PMF (SeqOutcome H.Seed (@HashFamily.Result U m) (Data (r_core + 5))))
       (T_ops : ℝ≥0∞),
       ExecSteps H.subroutineCode S H.Seed w base H.space H.encode H.decode
         ops (ν₀.map SeqOutcome.ofLatentState) ν_final T_ops ∧
@@ -770,7 +756,7 @@ theorem evalOps_execSteps
   rw [htr, PMF.bind_map]
   have hbind_eq :
       (ν₀.bind
-        ((fun t : SeqOutcome H.Seed (@HashFamily.Result U m) (r_core + 5) =>
+        ((fun t : SeqOutcome H.Seed (@HashFamily.Result U m) (Data (r_core + 5)) =>
             (HashFamily.evalOpsFromSeed (PMF.uniformOfFintype H.Seed) H.eval t.latent
               ops).map fun suf => t.transcript ++ suf) ∘
           SeqOutcome.ofLatentState)) =
@@ -806,7 +792,6 @@ specification `⟨HashFamily.Op U, HashFamily.Result m, ValidOpSeq, Contract⟩`
   encode := H.encode
   decode := H.decode
   bounded hinv t ht := (hinv.2 t ht).1
-  arguments_fit o _ := H.arguments_fit o
   clear_nodup := by exact H.clear_nodup_subroutineCode
   params_not_clear := by exact H.params_not_clear_subroutineCode
   incCur_eval {x} hone hfit := by

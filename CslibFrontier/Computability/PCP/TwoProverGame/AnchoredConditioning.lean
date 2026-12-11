@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredDependency
 public import CslibFrontier.Computability.PCP.ParallelRepetition.CoordinateModel
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Filter
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.Product.Split
@@ -80,7 +81,7 @@ theorem map_fst_sideKernel (S : RepeatedStrategy) (t : Info) :
   have h (u : Free → PairQ) :
       (checkedAnswerLaw C S (t.combine u)).map (fun _ => u) = PMF.pure u :=
     PMF.map_const _ _
-  simp only [sideKernel, PMF.map_bind, PMF.map_comp, Function.comp_def, h, PMF.bind_pure]
+  simp only [sideKernel, h, pmf_norm]
 
 /-- The joint law of the transcript and the unchecked questions. -/
 noncomputable def transcriptLaw (S : RepeatedStrategy) : PMF Transcript :=
@@ -109,8 +110,7 @@ theorem transcriptLaw_eq_complete (S : RepeatedStrategy) :
     transcriptLaw G α C S =
       (pi fun _ : C => (G.anchored α).questions).bind fun checked =>
         (pi fun _ : Free => law G.questions α).bind (completeTranscript C S checked) := by
-  simp only [transcriptLaw, sideJoint, infoLaw, sideKernel, PMF.bind_bind, PMF.bind_map,
-    PMF.map_bind, PMF.map_comp, Function.comp_def, pairGiven]
+  simp only [transcriptLaw, sideJoint, infoLaw, sideKernel, pmf_norm, pairGiven]
   congr 1 with checked : 1
   have h := congrArg (fun P : PMF ((Free → Option X ⊕ Option Y) × (Free → PairQ)) =>
     P.bind fun (m, u) =>
@@ -118,7 +118,7 @@ theorem transcriptLaw_eq_complete (S : RepeatedStrategy) :
         fun v => (((⟨checked, m⟩ : Info), v), u))
     (pi_joint_eq_bind_conditionalSnd (fun _ : Free => law G.questions α))
   unfold completeTranscript
-  simpa only [PMF.bind_map, PMF.bind_bind, Function.comp_def] using h.symm
+  simpa only [pmf_norm] using h.symm
 
 /-- Before conditioning on wins, the checked questions and all unchecked trials are
 independent, with their original laws. -/
@@ -129,7 +129,7 @@ theorem map_checked_freeTrials_transcriptLaw (S : RepeatedStrategy) :
       (pi fun _ : C => (G.anchored α).questions).bind fun checked =>
         (pi fun _ : Free => law G.questions α).map (checked, ·) := by
   rw [transcriptLaw_eq_complete]
-  simp only [PMF.map_bind, completeTranscript, PMF.map_comp, Function.comp_def, freeTrials]
+  simp only [completeTranscript, freeTrials, pmf_norm]
   congr 1 with checked : 1
   rw [← PMF.bind_pure_comp]
   congr 1 with u : 1
@@ -139,7 +139,7 @@ theorem map_checked_freeTrials_transcriptLaw (S : RepeatedStrategy) :
 theorem map_freeTrials_transcriptLaw (S : RepeatedStrategy) :
     (transcriptLaw G α C S).map (freeTrials C) = pi fun _ : Free => law G.questions α := by
   have h := congrArg (PMF.map Prod.snd) (map_checked_freeTrials_transcriptLaw G α C S)
-  simp only [PMF.map_bind, PMF.map_comp, Function.comp_def, PMF.bind_const] at h
+  simp only [pmf_norm, PMF.bind_const] at h
   change (transcriptLaw G α C S).map (freeTrials C) =
     (pi fun _ : Free => law G.questions α).map id at h
   simpa only [PMF.map_id] using h
@@ -170,7 +170,7 @@ theorem map_questionPairs_transcriptLaw (S : RepeatedStrategy) :
       exact h
     _ = ((pi fun _ : C => (G.anchored α).questions).bind fun checked =>
         (pi fun _ : Free => (G.anchored α).questions).map (checked, ·)).map split.symm := by
-      simp only [PMF.map_bind, PMF.map_comp, Function.comp_def, hq]
+      simp only [hq, pmf_norm]
       congr 1 with checked : 1
       rw [← hfree, PMF.map_comp]
       rfl

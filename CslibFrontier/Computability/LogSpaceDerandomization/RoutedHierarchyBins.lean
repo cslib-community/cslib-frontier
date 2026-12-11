@@ -8,9 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyTasks
-public import CslibFrontier.Computability.LogSpaceDerandomization.ScheduledFineProductMean
 public import CslibFrontier.Computability.LogSpaceDerandomization.PairwiseIndependentHash.AtomChannels
 public import CslibFrontier.Probability.PairwiseIndependentHash.FrameSubstitution
+import CslibFrontier.Computability.LogSpaceDerandomization.ScheduledFineProductMean
+import CslibFrontier.Computability.LogSpaceDerandomization.TrueSampleMeans
 
 /-!
 # Routed bins of the actual correction-and-copy hierarchy

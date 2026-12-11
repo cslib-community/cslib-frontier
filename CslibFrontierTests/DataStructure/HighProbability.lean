@@ -253,7 +253,7 @@ example :
   have hz : ∀ a ∈ (Block.mk 0 C.space).footprint, (Data.init [] : Data 5).mem a = 0 := by
     change ∀ a ∈ (Block.mk 0 0).footprint, _
     simp [Block.footprint]
-  obtain ⟨ν₀, τ_final, hhalts, _, _, hex, _, _, hsucc⟩ :=
+  obtain ⟨ν₀, τ_final, ⟨hhalts, _, _⟩, hex, _, _, hsucc⟩ :=
     C.seq_whp_ofFn 3 [PUnit.unit] hx (by simp [Data.init]) (fun j => Fin.elim0 j) hz
       ⟨trivial, trivial⟩
   refine ⟨ν₀, τ_final, hhalts, hex, ?_⟩
@@ -290,7 +290,7 @@ example (ops : List PUnit) (hv : unitSpec.ValidHistory PUnit.unit ops) :
   have hz : ∀ a ∈ (Block.mk 0 C.space).footprint, (Data.init [] : Data 5).mem a = 0 := by
     change ∀ a ∈ (Block.mk 0 0).footprint, _
     simp [Block.footprint]
-  obtain ⟨ν₀, τ_pref, hex, hprob⟩ :=
+  obtain ⟨ν₀, τ_pref, -, hex, hprob⟩ :=
     C.reachable_step_whp_ofFn 3 ops PUnit.unit hx (by simp [Data.init]) (fun j => Fin.elim0 j)
       hz hv trivial
   refine ⟨ν₀, τ_pref, hex, ?_⟩
@@ -328,7 +328,7 @@ theorem no_noop_highProbImpl_dictionary {r_ds k_init w base : ℕ}
     dsimp only [Dynamic.spec, StateTransitionSpec.ValidHistory,
       StateTransitionSpec.ofFn, Dynamic.valid, Dynamic.step]
     exact ⟨trivial, ⟨Or.inl hcard0, by decide⟩, trivial, trivial⟩
-  obtain ⟨ν₀, τ_final, _, _, _, hex, _, _, _⟩ :=
+  obtain ⟨ν₀, τ_final, -, hex, _, _, _⟩ :=
     C.seq_whp_ofFn 0 [.query k0, .insert k0 1, .query k0]
       hbx₀ hfr₀ hpar₀ (fun a _ => hz₀ a) hv
   have hnoop : ∀ {d : Data (r_ds + 1)} {m : ProbComp (Data (r_ds + 1) × ℕ)},

@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.WordRAM.Copy
 
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Native Euclidean residue arrays
@@ -122,7 +123,6 @@ theorem exec {w M : ℕ} (x : Data 16) (values : ℕ → ℤ) (hM : 0 < M)
         simp only [encode, Int.natAbs_natCast, show ¬(M : ℤ) < 0 from by omega, ↓reduceIte]
         omega)
     have htwo : Fits (w + 2) 2 := (show Fits 2 2 from by decide).mono (by omega)
-    refine WP.exists_execWithin ?_
     wram_exec [body, ha, hread, hmod', hmodreg]
     wram_call (Signed.exec_modulo (hfit _ hlt) hmod _ (by wram_simp) (by wram_simp))
       framed with v m ⟨hzval, hzmem, _⟩
@@ -135,17 +135,13 @@ theorem exec {w M : ℕ} (x : Data 16) (values : ℕ → ℤ) (hM : 0 < M)
     wram_exec [htwo, hrem, ho, hdecode, hdst]
     refine ⟨⟨fun i hi => ?_, by wram_simp [ho],
       by wram_simp [hzmem, hm, ← memory_succ]⟩, by wram_simp⟩
-    simp only [Data.set_regs, Data.write_regs, Function.update_apply, Fin.ext_iff,
-      two, result, addr, idx,
-      Data.havoc_regs_of_preserves (hpres i hi), hr i hi]
-    split_ifs <;> omega
+    update_simp [two, result, addr, idx]
+    rw [Data.havoc_regs_of_preserves (hpres i hi)]
+    update_simp [addr, left, right] using hr i hi
   have h1 : Fits (w + 2) 1 := (show Fits 2 1 from by decide).mono (by omega)
-  refine WP.exists_execWithin ?_
   wram_exec [program, h1]
   wram_call (ExecWithin.loop_count P (fun _ hy => hy.1 len (by decide)) hbody
-    (by wram_simp; omega) ⟨fun i hi => by
-      simp only [Data.set_regs, Function.update_apply, Fin.ext_iff, idx, one]
-      split_ifs <;> omega,
+    (by wram_simp; omega) ⟨fun i hi => by update_simp [idx, one],
       by wram_simp, by wram_simp [memory_zero]⟩)
     with y ⟨⟨hr, _, hm⟩, _⟩
   exact ⟨by wram_simp; omega, hm, hr⟩

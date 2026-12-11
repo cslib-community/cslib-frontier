@@ -79,28 +79,6 @@ private theorem natAbs_workTapePos_replay_le (M : MultiTapePTM k Bool State)
 private noncomputable def emptyOracle : Empty × List Bool → StateT Unit PMF (List Bool) :=
   fun q => q.1.elim
 
-/-- Running an oracle configuration with an `Empty` operation signature samples its closed run. -/
-theorem runOracleConfigFrom_empty (M : MultiTapePTM k Bool State) (fuel : ℕ)
-    (cfg : Config k Bool State Empty x) :
-    M.runOracleConfigFrom fuel cfg = ProbOracleComp.sample (M.runClosedConfigFrom fuel cfg) := by
-  simp only [runOracleConfigFrom, runClosedConfigFrom, runConfigFrom, ProbOracleComp.sample,
-    OracleComp.substitute_eq_interpret, MultiTapeMachine.interpret_runConfigFrom]
-  congr 2 with op : 1
-  exact op.elim
-
-/-- Every supported outcome of a closed word phase has halted when its clock expires. -/
-theorem runsWords_closed_halted {ws₀ : Fin k → List Bool} {out₀ : List Bool} {t : ℕ}
-    {α : Type} {prog : ProbOracleComp (fun _ : Empty × List Bool => List Bool) α}
-    {ws₁ : α → Fin k → List Bool} {emit : α → List Bool}
-    (M : MultiTapePTM k Bool State)
-    (h : M.RunsWords x ws₀ out₀ t prog ws₁ emit)
-    (cfg : Config k Bool State Empty x)
-    (htapes : cfg.tapes = wordsCfg x (some M.initial) ws₀ out₀) :
-    ∀ final ∈ (ProbComp.eval (M.runClosedConfigFrom t cfg)).support,
-      final.tapes.state = none := by
-  simpa only [runOracleConfigFrom_empty, ProbOracleComp.runWith_sample, PMF.support_map,
-    Set.forall_mem_image] using h.halted emptyOracle () cfg htapes (fun op => op.elim)
-
 private theorem runsWords_closed_completed {ws₀ : Fin k → List Bool} {out₀ : List Bool} {t : ℕ}
     {α : Type} {prog : ProbOracleComp (fun _ : Empty × List Bool => List Bool) α}
     {ws₁ : α → Fin k → List Bool} {emit : α → List Bool}

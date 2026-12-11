@@ -52,6 +52,15 @@ example (o : Option ℕ) (f : ℕ → Bool) : o.any f = o.elim false f := by
   option_match_to_elim
   rfl
 
+example (o : Option ℕ) : o.isNone = o.elim true (fun _ => false) := by
+  option_match_to_elim
+  rfl
+
+example (o : Option ℕ) (p : ℕ → Bool) :
+    o.filter p = o.elim none (fun x => if p x = true then some x else none) := by
+  option_match_to_elim
+  rfl
+
 example (o : Option ℕ) : o.toList = o.elim [] fun x => [x] := by
   option_match_to_elim
   rfl

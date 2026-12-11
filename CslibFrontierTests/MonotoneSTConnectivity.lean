@@ -8,13 +8,14 @@ import CslibFrontier.Computability.Circuit.Formula
 import CslibFrontier.Computability.Circuit.Monotone.STConnectivity
 
 /-!
-# Tests: monotone formula depth of undirected st-connectivity
+# Tests: monotone depth and formula size of undirected st-connectivity
 
 On three vertices, the graph with the single edge `{0, 2}` connects `0` to `2` and the graph with
 no edges does not. A vertex is always reachable from itself, by a formula of depth zero, so the
 bound needs distinct vertices. Monotone formulas exist for every pair of vertices. For distinct
-vertices among `2 ^ 1000` the monotone formula depth is at least `7781`, and a monotone circuit
-computing the function exists and has depth at least `7781`.
+vertices among `2 ^ 1000` the monotone formula depth is at least `7781`, a monotone circuit
+computing the function exists and has depth at least `7781`, and a monotone formula computing it
+exists and has at least `2 ^ 1944` leaves.
 -/
 
 namespace CslibFrontierTests.MonotoneSTConnectivity
@@ -75,5 +76,16 @@ example {s t : Fin (2 ^ 1000)} (hst : s ≠ t) :
   have h := sq_log_le_mul_depthWith_add_of_computes_stConnectivity hst hF.toCircuit
   rw [Nat.log_pow one_lt_two] at h
   omega
+
+/-- **The formula size bound instantiated** on an actual monotone formula:
+`1000 ² / 2 ^ 9 - 9 = 1944`. -/
+example {s t : Fin (2 ^ 1000)} (hst : s ≠ t) :
+    ∃ F : Formula Monotone.signature (edgeCount (2 ^ 1000)),
+      F.Computes interpretation (stConnectivity s t) ∧ 2 ^ 1944 ≤ F.leafSize := by
+  obtain ⟨F, hF⟩ := exists_computes_of_monotone (monotone_stConnectivity s t)
+  refine ⟨F, hF, ?_⟩
+  have h := two_pow_le_leafSize_of_computes_stConnectivity hst hF
+  rw [Nat.log_pow one_lt_two, show (1000 ^ 2 / 2 ^ 9 - 9 : ℕ) = 1944 by norm_num] at h
+  exact h
 
 end CslibFrontierTests.MonotoneSTConnectivity

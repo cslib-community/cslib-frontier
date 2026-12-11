@@ -303,6 +303,18 @@ theorem evalRandDemonic_halted_mono (w : ℕ) (adv : RAdv r) (p : RProgram B r) 
     cfg * (stepRandResizable w ((adv.shift t) 0) p cfg).eval (.halted v d)) (.halted v d))
   simp [stepRandResizable_halted]
 
+/-- Outer measure of any set of halted configurations is monotone in the horizon `t`. -/
+theorem evalRandDemonic_toOuterMeasure_mono (w : ℕ) (adv : RAdv r) (p : RProgram B r)
+    (s : RState r) {E : Set (RCfg r)} (hE : E ⊆ RCfg.haltedSet r) :
+    Monotone fun t => (evalRandDemonic w adv p t s).toOuterMeasure E := by
+  intro t₁ t₂ ht
+  simp_rw [PMF.toOuterMeasure_apply]
+  refine tsum_le_tsum fun cfg => ?_
+  by_cases hc : cfg ∈ E
+  · obtain ⟨v, d, rfl⟩ := hE hc
+    simpa [Set.indicator_of_mem hc] using evalRandDemonic_halted_mono w adv p s v d ht
+  · simp [Set.indicator_of_notMem hc]
+
 /-- Any deterministic transition `stepRandResizable w (adv 0) p (.running s) = pure (.running s')`
 transports supremum halting probabilities from `(adv.shift 1, s')` to `(adv, s)`. -/
 theorem iSup_evalRandDemonic_halted_le_of_step {w : ℕ} {adv : RAdv r} {p : RProgram B r}
@@ -554,35 +566,6 @@ theorem not_execRProgramDist_halt {w L_peak : ℕ} {out : Fin r} {x y : RData r}
   exact (PMF.mem_support_iff _ _).mp hy
     (nonpos_iff_eq_zero.mp ((h.halted_le (fun _ _ _ => 0) y).trans hzero))
 
-/-- Every `evalResizable` step leaves the hardware word frontier unchanged. -/
-theorem evalResizable_frontier_eq {w : ℕ} {o : Op B r} {x y : RData r}
-    (he : evalResizable w o x = some y) : y.frontier = x.frontier := by
-  cases o with
-  | copy _ _ => cases he; rfl
-  | alu _ _ _ =>
-    obtain ⟨_, _, hput⟩ := Option.bind_eq_some_iff.mp he
-    simp only [RData.put] at hput; split_ifs at hput; cases hput; rfl
-  | const _ _ | load _ _ | store _ _ =>
-    simp only [evalResizable, RData.put] at he; split_ifs at he; cases he; rfl
-
-/-- Every `RDemonicExec w L_peak c x n P` witnesses at least one reachable post-state `y`
-satisfying `P y` and `y.frontier ≤ L_peak`. -/
-theorem RDemonicExec.exists_post_frontier_le {w L_peak n : ℕ} {c : RCode B r} {x : RData r}
-    {P : RData r → Prop} (h : RDemonicExec w L_peak c x n P) :
-    ∃ y, P y ∧ y.frontier ≤ L_peak := by
-  induction h with
-  | op hL he hp => exact ⟨_, hp, (evalResizable_frontier_eq he).trans_le hL⟩
-  | @grow dst x P hL _ hp =>
-    exact ⟨_, hp _ (demonicGrow_advGrowMem w (fun _ => 0) x.frontier 1 x.mem), hL⟩
-  | shrink hL _ hp => exact ⟨_, hp, Nat.sub_le _ _ |>.trans hL⟩
-  | rand hL _ hp => exact ⟨_, hp 0 (Nat.zero_le _), hL⟩
-  | seq _ _ ih₁ ih₂ | loop_iter _ _ _ ih₁ ih₂ | loopUntil_iter _ _ _ ih₁ ih₂ =>
-    exact ih₁.elim fun y₁ h => ih₂ y₁ h.1
-  | branch_pos _ _ ih | branch_neg _ _ ih => exact ih
-  | skip hL hp | loop_exit hL _ hp | loopUntil_exit hL _ hp => exact ⟨_, hp, hL⟩
-  | mono _ _ hPQ ih => exact ih.imp fun y h => ⟨hPQ y h.1, h.2⟩
-
-
 /-! ## Compilation of `RDemonicExec` and `ExecRCodeDist` to flat `RProgram` -/
 
 /-- Horizon-bounded non-faulting and `≤ L_peak` frontier invariant on `evalRandDemonic`. -/
@@ -645,54 +628,94 @@ theorem supExpectedStepsWithin_le_of_const {w N : ℕ} {p : RProgram B r}
       1 + supExpectedStepsWithin w p N (.running s₁) :=
   (supExpectedStepsWithin_le_of_pure hstep).trans (add_le_add le_rfl (iSup_le fun _ => le_rfl))
 
+/-- Worst-case-adversary supremum halting probability of hitting a configuration set `E` from
+`⟨pc, y⟩`. -/
+noncomputable def haltedReachSet (w : ℕ) (p : RProgram B r) (E : Set (RCfg r))
+    (pc : ℕ) (y : RData r) : ℝ≥0∞ :=
+  ⨅ adv : RAdv r, ⨆ T_hor : ℕ, (evalRandDemonic w adv p T_hor ⟨pc, y⟩).toOuterMeasure E
+
 /-- Worst-case-adversary supremum halting probability at `.halted v d` from `⟨pc, y⟩`. -/
 noncomputable def haltedReach (w : ℕ) (p : RProgram B r) (v : ℕ) (d : RData r)
     (pc : ℕ) (y : RData r) : ℝ≥0∞ :=
   ⨅ adv : RAdv r, ⨆ T_hor : ℕ, evalRandDemonic w adv p T_hor ⟨pc, y⟩ (.halted v d)
 
+/-- `haltedReach` is the singleton-set specialization of `haltedReachSet`. -/
+theorem haltedReach_eq_haltedReachSet (w : ℕ) (p : RProgram B r) (v : ℕ) (d : RData r)
+    (pc : ℕ) (y : RData r) :
+    haltedReach w p v d pc y = haltedReachSet w p {.halted v d} pc y := by
+  simp [haltedReach, haltedReachSet, PMF.toOuterMeasure_apply_singleton]
+
+/-- Pure one-step transport for `haltedReachSet` across an adversary-indexed transition. -/
+theorem haltedReachSet_le_of_pure {w : ℕ} {p : RProgram B r} {E : Set (RCfg r)}
+    {s : RState r} {s' : (RState r → ℕ → ℕ) → RState r}
+    (hstep : ∀ f, stepRandResizable w f p (.running s) = pure (.running (s' f))) :
+    (⨅ f, haltedReachSet w p E (s' f).pc (s' f).data) ≤ haltedReachSet w p E s.pc s.data :=
+  le_iInf fun adv => (iInf_le _ (adv 0)).trans ((iInf_le _ (adv.shift 1)).trans
+    (iSup_le fun T_hor => le_iSup_of_le (T_hor + 1) (by
+      simp [evalRandDemonic, runRandResizable_succ, hstep (adv 0)])))
+
+/-- Deterministic adversary-independent one-step transport for `haltedReachSet`. -/
+theorem haltedReachSet_le_of_const {w : ℕ} {p : RProgram B r} {E : Set (RCfg r)}
+    {s s₁ : RState r}
+    (hstep : ∀ f, stepRandResizable w f p (.running s) = pure (.running s₁)) :
+    haltedReachSet w p E s₁.pc s₁.data ≤ haltedReachSet w p E s.pc s.data :=
+  (le_iInf fun _ => le_rfl).trans (haltedReachSet_le_of_pure hstep)
+
+/-- One-step transport for `haltedReachSet` across a uniform `.rand` instruction. -/
+theorem haltedReachSet_le_of_rand {w pc : ℕ} {p : RProgram B r} {E : Set (RCfg r)}
+    {x : RData r} {dst src : Fin r} (hE : E ⊆ RCfg.haltedSet r)
+    (hp : p[pc]? = some (.rand dst src)) (hfit : Fits w (x.regs src)) :
+    (∑' k : Fin (x.regs src + 1), (ProbComp.unifFin (x.regs src)).eval k *
+      haltedReachSet w p E (pc + 1) (x.set dst k.val)) ≤
+      haltedReachSet w p E pc x := by
+  refine le_iInf fun adv => ?_
+  have hstep_sum : ∀ T_hor : ℕ,
+      (∑' k : Fin (x.regs src + 1), (ProbComp.unifFin (x.regs src)).eval k *
+        (evalRandDemonic w (adv.shift 1) p T_hor ⟨pc + 1, x.set dst k.val⟩).toOuterMeasure E) =
+        (evalRandDemonic w adv p (T_hor + 1) ⟨pc, x⟩).toOuterMeasure E := fun T_hor => by
+    simp only [evalRandDemonic, runRandResizable_succ,
+      stepRandResizable_rand_of_fits (s := ⟨pc, x⟩) hp hfit, bind_assoc, pure_bind,
+      ProbComp.eval_bind, PMF.toOuterMeasure_bind_apply]
+  calc
+    (∑' k, (ProbComp.unifFin (x.regs src)).eval k *
+        haltedReachSet w p E (pc + 1) (x.set dst k.val))
+      ≤ ∑' k, (ProbComp.unifFin (x.regs src)).eval k *
+          ⨆ T_hor : ℕ, (evalRandDemonic w (adv.shift 1) p T_hor
+            ⟨pc + 1, x.set dst k.val⟩).toOuterMeasure E :=
+        tsum_le_tsum fun k => mul_le_mul_right (iInf_le _ (adv.shift 1)) _
+    _ = ⨆ T_hor : ℕ, ∑' k, (ProbComp.unifFin (x.regs src)).eval k *
+          (evalRandDemonic w (adv.shift 1) p T_hor
+            ⟨pc + 1, x.set dst k.val⟩).toOuterMeasure E := by
+        simp_rw [ENNReal.mul_iSup]
+        exact ENNReal.tsum_iSup_of_monotone fun k _ _ hT =>
+          mul_le_mul_right (evalRandDemonic_toOuterMeasure_mono w (adv.shift 1) p _ hE hT) _
+    _ = ⨆ T_hor : ℕ, (evalRandDemonic w adv p (T_hor + 1) ⟨pc, x⟩).toOuterMeasure E := by
+        simp_rw [hstep_sum]
+    _ ≤ ⨆ T_hor : ℕ, (evalRandDemonic w adv p T_hor ⟨pc, x⟩).toOuterMeasure E :=
+        iSup_le fun T_hor => le_iSup
+          (fun t => (evalRandDemonic w adv p t ⟨pc, x⟩).toOuterMeasure E) (T_hor + 1)
+
 theorem haltedReach_le_of_pure {w v : ℕ} {p : RProgram B r} {d : RData r}
     {s : RState r} {s' : (RState r → ℕ → ℕ) → RState r}
     (hstep : ∀ f, stepRandResizable w f p (.running s) = pure (.running (s' f))) :
     (⨅ f, haltedReach w p v d (s' f).pc (s' f).data) ≤ haltedReach w p v d s.pc s.data := by
-  refine le_iInf fun adv => (iInf_le _ (adv 0)).trans ((iInf_le _ (adv.shift 1)).trans ?_)
-  exact iSup_evalRandDemonic_halted_le_of_step (hstep (adv 0)) v d
+  simp_rw [haltedReach_eq_haltedReachSet]
+  exact haltedReachSet_le_of_pure hstep
 
 theorem haltedReach_le_of_const {w v : ℕ} {p : RProgram B r} {d : RData r}
     {s s₁ : RState r}
     (hstep : ∀ f, stepRandResizable w f p (.running s) = pure (.running s₁)) :
-    haltedReach w p v d s₁.pc s₁.data ≤ haltedReach w p v d s.pc s.data :=
-  (le_iInf fun _ => le_rfl).trans (haltedReach_le_of_pure hstep)
+    haltedReach w p v d s₁.pc s₁.data ≤ haltedReach w p v d s.pc s.data := by
+  simp_rw [haltedReach_eq_haltedReachSet]
+  exact haltedReachSet_le_of_const hstep
 
 theorem haltedReach_le_of_rand {w v pc : ℕ} {p : RProgram B r} {d x : RData r}
     {dst src : Fin r} (hp : p[pc]? = some (.rand dst src)) (hfit : Fits w (x.regs src)) :
     (∑' k : Fin (x.regs src + 1), (ProbComp.unifFin (x.regs src)).eval k *
       haltedReach w p v d (pc + 1) (x.set dst k.val)) ≤
       haltedReach w p v d pc x := by
-  refine le_iInf fun adv => ?_
-  have hstep_sum : ∀ T_hor : ℕ,
-      (∑' k : Fin (x.regs src + 1), (ProbComp.unifFin (x.regs src)).eval k *
-        evalRandDemonic w (adv.shift 1) p T_hor ⟨pc + 1, x.set dst k.val⟩ (.halted v d)) =
-        evalRandDemonic w adv p (T_hor + 1) ⟨pc, x⟩ (.halted v d) := fun T_hor => by
-    simp only [evalRandDemonic, runRandResizable_succ,
-      stepRandResizable_rand_of_fits (s := ⟨pc, x⟩) hp hfit, bind_assoc, pure_bind,
-      ProbComp.eval_bind, PMF.bind_apply]
-  calc
-    (∑' k, (ProbComp.unifFin (x.regs src)).eval k *
-        haltedReach w p v d (pc + 1) (x.set dst k.val))
-      ≤ ∑' k, (ProbComp.unifFin (x.regs src)).eval k *
-          ⨆ T_hor : ℕ, evalRandDemonic w (adv.shift 1) p T_hor
-            ⟨pc + 1, x.set dst k.val⟩ (.halted v d) :=
-        tsum_le_tsum fun k => mul_le_mul_right (iInf_le _ (adv.shift 1)) _
-    _ = ⨆ T_hor : ℕ, ∑' k, (ProbComp.unifFin (x.regs src)).eval k *
-          evalRandDemonic w (adv.shift 1) p T_hor ⟨pc + 1, x.set dst k.val⟩ (.halted v d) := by
-        simp_rw [ENNReal.mul_iSup]
-        exact ENNReal.tsum_iSup_of_monotone fun k _ _ hT =>
-          mul_le_mul_right (evalRandDemonic_halted_mono w (adv.shift 1) p _ v d hT) _
-    _ = ⨆ T_hor : ℕ, evalRandDemonic w adv p (T_hor + 1) ⟨pc, x⟩ (.halted v d) := by
-        simp_rw [hstep_sum]
-    _ ≤ ⨆ T_hor : ℕ, evalRandDemonic w adv p T_hor ⟨pc, x⟩ (.halted v d) :=
-        iSup_le fun T_hor => le_iSup
-          (fun t => evalRandDemonic w adv p t ⟨pc, x⟩ (.halted v d)) (T_hor + 1)
+  simp_rw [haltedReach_eq_haltedReachSet]
+  exact haltedReachSet_le_of_rand (Set.singleton_subset_iff.mpr ⟨v, d, rfl⟩) hp hfit
 
 theorem RDemonicExec.supExpectedStepsWithin_assemble {w L_peak n pc N : ℕ} {c : RCode B r}
     {x : RData r} {P : RData r → Prop} (h : RDemonicExec w L_peak c x n P) {p : RProgram B r}

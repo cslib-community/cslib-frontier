@@ -9,20 +9,13 @@ module
 
 public import CslibFrontier.Crypto.Computational.SchnorrProtocol
 public import CslibFrontier.Computability.Interactive.Security.Repeat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Computability.Probabilistic.Repeat
-import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Foundations.Data.ZMod.NatCast
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.Uniform.Translate
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Direct and eavesdropping security of Schnorr identification in the strict-PPT model
@@ -31,9 +24,9 @@ In an eavesdropping attack on an identification scheme ([BonehShoup2023], Sectio
 Game 18.2), the adversary first overhears `Q n` honest conversations between the prover and the
 verifier for the public key `u = α • g` before attempting impersonation. For an idealized simulator
 that samples `ZMod q` uniformly, special HVZK makes simulated conversations identically distributed
-to honest ones ([BonehShoup2023], Theorems 19.3 and 19.5;
-`schnorr_eavesdropAttack_eq_directAttack_ideal` in
-`CslibFrontier.Crypto.Protocols.SigmaProtocol.SchnorrIdentification`).
+to honest ones ([BonehShoup2023], Theorems 19.3 and 19.5; via `eavesdropAttack_eq_directAttack` in
+`CslibFrontier.Crypto.Protocols.SigmaProtocol.Identification` with `schnorr_specialHVZK` and
+`mem_support_schnorrKeyGen`).
 
 In the uniform strict-PPT model, fair-coin machines with a fixed polynomial clock cannot sample
 `ZMod q` exactly when the prime group order `q` is not a power of two. Instead, exponent sampling
@@ -89,11 +82,10 @@ of uniform on `ZMod q` (`closeTo_uniform_sampleExp`). Consequently:
     `negligible_schnorrEavesdropProbGame` and `schnorr_isProbEavesdropSecure_of_discreteLogHard`,
     Theorems 19.1 and 19.5 combined). Each applies the assumption to the rewinding adversary
     through `isPPTOn_rewind`.
-* **Ideal-sampling steps**: the concrete bounds pass through the ideal-key games
-  `schnorrDirectGame` and `schnorrEavesdropGame`, which draw the secret key with
-  `PMF.uniformOfFintype` (`advantage_schnorrDirectProbGame_schnorrDirectGame_le`,
-  `advantage_schnorrEavesdropProbGame_schnorrEavesdropGame_le`,
-  `advantage_schnorrEavesdropGame_schnorrDirectGame_le` and
+* **Ideal-sampling steps**: the concrete bounds pass through the ideal-key game
+  `schnorrDirectGame`, which draws the secret key with `PMF.uniformOfFintype`
+  (`advantage_schnorrDirectProbGame_schnorrDirectGame_le`,
+  `advantage_schnorrEavesdropProbGame_schnorrDirectGame_le`, and
   `succProbability_schnorrDirectGame_le_ideal`). No theorem here states security of an ideal-key
   game.
 
@@ -118,8 +110,6 @@ of uniform on `ZMod q` (`closeTo_uniform_sampleExp`). Consequently:
   eavesdropping games and experiments using `schnorrSigKeyGen` and `encodeSchnorrVerify`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.IsProbEavesdropSecure`: security against all uniform strict
   PPT eavesdropping adversaries for all polynomial-time conversation counts.
-* `Cslib.Crypto.PrimeOrderGroupFamily.schnorrEavesdropGame`: the eavesdropping game with an ideal
-  key, an intermediate game of the reduction.
 
 ## Main results
 
@@ -152,13 +142,11 @@ of uniform on `ZMod q` (`closeTo_uniform_sampleExp`). Consequently:
 
 ## Ideal-sampling steps
 
-* `Cslib.Crypto.PrimeOrderGroupFamily.advantage_schnorrDirectProbGame_schnorrDirectGame_le`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.advantage_schnorrEavesdropProbGame_schnorrEavesdropGame_le`:
+* `Cslib.Crypto.PrimeOrderGroupFamily.advantage_schnorrDirectProbGame_schnorrDirectGame_le`:
   the native key generator is within `1 / 2 ^ n` of the ideal key.
-* `Cslib.Crypto.PrimeOrderGroupFamily.advantage_schnorrEavesdropGame_schnorrDirectGame_le`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.advantage_schnorrEavesdropProbGame_schnorrDirectGame_le`:
-  simulating the overheard conversations changes the advantage by at most `2 * Q n / 2 ^ n`, or
-  `(2 * Q n + 1) / 2 ^ n` from the native game.
+* `Cslib.Crypto.PrimeOrderGroupFamily.advantage_schnorrEavesdropProbGame_schnorrDirectGame_le`:
+  replacing the native key generator and the `Q n` strict-PPT honest conversations by the ideal key
+  and simulated conversations changes the advantage by at most `(2 * Q n + 1) / 2 ^ n`.
 
 ## References
 
@@ -166,7 +154,7 @@ of uniform on `ZMod q` (`closeTo_uniform_sampleExp`). Consequently:
   Version 0.6][BonehShoup2023], Sections 18.3, 18.5 and 19.1 (Attack Games 18.1 and 18.2,
   Definition 18.6, and Theorems 19.1, 19.3 and 19.5).
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*, 3rd ed.][KatzLindell2020],
-  Theorem 13.2.
+  Theorem 13.2 (locator not verified).
 * [C.-P. Schnorr, *Efficient Signature Generation by Smart Cards*][Schnorr1991]
 -/
 
@@ -323,13 +311,9 @@ private theorem schnorrHonestTranscript_eq_bind_uniform (d : F.Desc) (α : ZMod 
         (PMF.uniformOfFintype (ZMod (F.order d))).map fun z =>
           (F.encode d (z • F.generator d - (ofBits c : ZMod (F.order d)) • (α • F.generator d)),
             c, z.val.bits) := by
-  simp only [schnorrHonestTranscript, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-  rw [PMF.bind_comm]
-  refine congrArg (PMF.bind _) (funext fun c => ?_)
-  conv_lhs =>
-    rw [← PMF.uniformOfFintype_map_sub_right ((ofBits c : ZMod (F.order d)) * α)]
-  rw [PMF.bind_map, ← PMF.bind_pure_comp]
-  congr 1 with z : 1
+  simp only [schnorrHonestTranscript, pmf_norm]
+  pmf_swap with c
+  relabel_uniform ← (· - (ofBits c : ZMod (F.order d)) * α) with z
   simp only [Function.comp_apply, sub_smul, mul_smul, sub_add_cancel]
 
 variable (F) in
@@ -352,8 +336,8 @@ theorem closeTo_schnorrHonestTranscript_simulated (n : ℕ) (d : F.Desc)
       (ProbComp.eval (F.schnorrSimulatedTranscript n d (F.encode d (α • F.generator d)) m))
       (1 / 2 ^ n : ℝ≥0) := by
   rw [schnorrHonestTranscript_eq_bind_uniform, eval_schnorrSimulatedTranscript]
-  exact CloseTo.bind_right (BitString.uniformList m) fun c _ =>
-    (F.closeTo_uniform_sampleExp n d).map _
+  peel_binds c
+  exact (F.closeTo_uniform_sampleExp n d).map _
 
 variable (F) in
 /-- A strict-PPT honest Schnorr conversation is within statistical distance `2 / 2 ^ n` of a
@@ -399,22 +383,13 @@ theorem closeTo_replicate_schnorrRealTranscript_simulated (n : ℕ) (d : F.Desc)
 /-! ### Eavesdropping games and reduction to direct attacks -/
 
 variable (F) in
-/-- The eavesdropping impersonation attack on Schnorr identification ([BonehShoup2023], Attack
-Game 18.2) with an ideal key: the secret key is drawn with `PMF.uniformOfFintype`, which a strict
-PPT machine cannot do. Before committing, the adversary overhears `Q n` independent conversations
-generated by the strict-PPT honest prover (`schnorrRealTranscript`) with `k n`-bit challenges. This
-game is the intermediate step between `schnorrEavesdropProbGame`, with the native key generator,
-and the direct attack `schnorrDirectGame`. -/
-noncomputable def schnorrEavesdropGame (setup : ℕ → PMF F.Desc) (k Q : ℕ → ℕ)
+private noncomputable def schnorrEavesdropGame (setup : ℕ → PMF F.Desc) (k Q : ℕ → ℕ)
     (A : F.SchnorrEavesdropAdversary) (n : ℕ) : Game := do
   let d ← setup n
   let α ← PMF.uniformOfFintype (ZMod (F.order d))
   let views ← ProbComp.eval (OracleComp.replicate (Q n) (F.schnorrRealTranscript n d α (k n)))
-  let ts ← ProbComp.eval (A.commit n (d, F.encode d (α • F.generator d), views))
-  let c ← BitString.uniformList (k n)
-  let z ← ProbComp.eval (A.respond n (ts.2, c))
-  return decide (ts.1 = F.encode d ((ofBits z : ZMod (F.order d)) • F.generator d -
-    (ofBits c : ZMod (F.order d)) • (α • F.generator d)))
+  let pk := F.encode d (α • F.generator d)
+  F.schnorrVerifyGame d pk (k n) (A.commit n (d, pk, views)) (A.respond n)
 
 /-- Turn an eavesdropping adversary into a direct impersonator ([BonehShoup2023], Theorem 19.3 and
 Figure 19.2): before committing, simulate `Q n` conversations on the public key using
@@ -426,41 +401,41 @@ noncomputable def SchnorrEavesdropAdversary.toDirect (k Q : ℕ → ℕ)
     A.commit n (d, u, views)
   respond := A.respond
 
-/-- The typed view of an eavesdropping adversary at security parameter `n`, with `m`-bit challenges
-and `Q` overheard conversations. Like `SchnorrImpersonator.typed`, it sees the statement encoded
-and the challenge as a word; it also reads each typed conversation as words (`transcriptWords`). -/
+/-- The typed view of an eavesdropping adversary at security parameter `n` and group description
+`d`, with `m`-bit challenges and `Q` overheard conversations. Like
+`SchnorrImpersonator.toImpersonator`, it sees the statement encoded and the challenge as a word;
+it also reads each typed conversation as words (`transcriptWords`). -/
 private noncomputable def SchnorrEavesdropAdversary.typed (A : F.SchnorrEavesdropAdversary)
-    (n m Q : ℕ) :
-    SigmaProtocol.Impersonator (((d : F.Desc) × F.Carrier d) ×
+    (n : ℕ) (d : F.Desc) (m Q : ℕ) :
+    SigmaProtocol.Impersonator (F.Carrier d ×
       (Fin Q → List Bool × BitString m × List Bool)) (List Bool) (BitString m) (List Bool) where
   State := List Bool
-  commit := fun (y, views) =>
-    ProbComp.eval (A.commit n (y.1, F.encode y.1 y.2, (List.ofFn views).map transcriptWords))
+  commit := fun (u, views) =>
+    ProbComp.eval (A.commit n (d, F.encode d u, (List.ofFn views).map transcriptWords))
   respond s c := ProbComp.eval (A.respond n (s, List.ofFn c))
 
 /-- The word reduction `A.toDirect k Q` runs the generic reduction `withSimulatedViews`: at each
-security parameter `n`, its typed view is that reduction applied to the typed view of `A`, with the
-law of the strict-PPT simulator (`schnorrSampledSimulate`) as the simulator. -/
+security parameter `n` and group `d`, its fixed-group impersonator is that reduction applied to
+the typed view of `A`, with the law of the strict-PPT simulator (`schnorrSampledSimulate`) as the
+simulator. -/
 private theorem SchnorrEavesdropAdversary.typed_toDirect (k Q : ℕ → ℕ)
-    (A : F.SchnorrEavesdropAdversary) (n : ℕ) :
-    (A.toDirect k Q).typed n (k n) =
-      (A.typed n (k n) (Q n)).withSimulatedViews fun y => schnorrSampledSimulate n y.1 y.2 := by
-  simp only [SchnorrImpersonator.typed, SigmaProtocol.Impersonator.withSimulatedViews,
+    (A : F.SchnorrEavesdropAdversary) (n : ℕ) (d : F.Desc) :
+    (A.toDirect k Q).toImpersonator n d (k n) =
+      (A.typed n d (k n) (Q n)).withSimulatedViews (schnorrSampledSimulate n d) := by
+  simp only [SchnorrImpersonator.toImpersonator, SigmaProtocol.Impersonator.withSimulatedViews,
     SchnorrEavesdropAdversary.typed, SchnorrEavesdropAdversary.toDirect]
   congr 1
-  funext y
+  funext u
   rw [ProbComp.eval_bind, eval_replicate_schnorrSimulatedTranscript, PMF.bind_map]
   rfl
 
-/-- Ideal-sampling step: in the ideal-key games, replacing `Q n` strict-PPT honest conversations by
-strict-PPT simulated ones changes the game advantage by at most `2 * Q n / 2 ^ n`. -/
-theorem advantage_schnorrEavesdropGame_schnorrDirectGame_le
+private theorem advantage_schnorrEavesdropGame_schnorrDirectGame_le
     (setup : ℕ → PMF F.Desc) (k Q : ℕ → ℕ) (A : F.SchnorrEavesdropAdversary) (n : ℕ) :
     Game.advantage (F.schnorrEavesdropGame setup k Q A n)
       (F.schnorrDirectGame setup k (A.toDirect k Q) n) ≤ 2 * Q n / 2 ^ n := by
-  simp only [pmf_norm, schnorrEavesdropGame, schnorrDirectGame, SchnorrEavesdropAdversary.toDirect]
-  refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d => ?_
-  refine Game.advantage_bind_le_nnreal (PMF.uniformOfFintype (ZMod (F.order d))) _ _ fun α => ?_
+  simp only [pmf_norm, schnorrEavesdropGame, schnorrDirectGame, directAttack_schnorrWordSigma_eq,
+    schnorrVerifyGame, SchnorrEavesdropAdversary.toDirect]
+  peel_binds d α
   exact Game.advantage_bind_le_of_closeTo
     (F.closeTo_replicate_schnorrRealTranscript_simulated n d α (k n) (Q n)) _
 
@@ -478,35 +453,10 @@ theorem isPPTOn_schnorrRealTranscript {γ : Type} {encIn : γ ↪ List Bool}
       (fun a => F.schnorrRealTranscript (n a) (d a) (α a) (m a)) := by
   have hα_val (a : γ) : ((α a : ZMod (F.order (d a)))).val = α a % F.order (d a) :=
     ZMod.val_natCast (F.order (d a)) (α a)
+  have _ := F.computableInPolyTime_generator
   unfold schnorrRealTranscript
   simp only [hα_val]
-  refine (F.isPPTOn_sampleExp hn hd).bind_with ?_
-  have hm' : ComputableInPolyTime (fun p : γ × ℕ => m p.1) (encProd encIn encNat) encUnary :=
-    hm.comp (by fun_prop)
-  refine hm'.sampleList.bind_with ?_
-  let encMid := encProd (encProd encIn encNat) encBits
-  have hd' : ComputableInPolyTime (fun p : (γ × ℕ) × List Bool => d p.1.1) encMid F.encDesc :=
-    hd.comp (by fun_prop)
-  have hα' : ComputableInPolyTime (fun p : (γ × ℕ) × List Bool => α p.1.1) encMid encNat :=
-    hα.comp (by fun_prop)
-  have hr : ComputableInPolyTime (fun p : (γ × ℕ) × List Bool => p.1.2) encMid encNat := by
-    fun_prop
-  have hc : ComputableInPolyTime (fun p : (γ × ℕ) × List Bool => p.2) encMid encBits := by
-    fun_prop
-  have hq := F.computableInPolyTime_order.comp hd'
-  have hg := F.computableInPolyTime_generator.comp hd'
-  have ht := F.computableInPolyTime_smul.comp (hd'.prod (hr.prod hg))
-  have hc_nat : ComputableInPolyTime (fun p : (γ × ℕ) × List Bool => ofBits p.2)
-      encMid encNat :=
-    ComputableInPolyTime.bitsToNat.comp hc
-  have hz : ComputableInPolyTime
-      (fun p : (γ × ℕ) × List Bool =>
-        ((p.1.2 + ofBits p.2 * (α p.1.1 % F.order (d p.1.1))) % F.order (d p.1.1)).bits)
-      encMid encBits :=
-    (ComputableInPolyTime.binary_mod'
-      (.binary_add' hr (.binary_mul' hc_nat (.binary_mod' hα' hq))) hq).of_enc_eq
-        fun _ => rfl
-  exact (ht.prod (hc.prod hz)).isPPTOn
+  realize_ppt
 
 /-- `schnorrSimulatedTranscript` is uniform strict PPT when the security parameter, group
 description, encoded public key, and challenge length are computable in polynomial time. -/
@@ -518,12 +468,10 @@ theorem isPPTOn_schnorrSimulatedTranscript {γ : Type} {encIn : γ ↪ List Bool
     (hm : ComputableInPolyTime m encIn encUnary) :
     IsPPTOn encIn encTranscript
       (fun a => F.schnorrSimulatedTranscript (n a) (d a) (u a) (m a)) := by
-  unfold schnorrSimulatedTranscript
-  refine hm.sampleList.bind_with ?_
-  refine (F.isPPTOn_schnorrSimulateWord.preprocess
-    (prepare := fun p : γ × List Bool => ((n p.1, d p.1), u p.1, p.2))
-    (by fun_prop)).bind_with ?_
-  exact ComputableInPolyTime.isPPTOn (by fun_prop)
+  have _ := F.isPPTOn_schnorrSimulateWord
+  realize_ppt [schnorrSimulatedTranscript]
+
+attribute [local fun_prop] isPPTOn_schnorrRealTranscript isPPTOn_schnorrSimulatedTranscript
 
 /-- **The direct impersonator `A.toDirect k Q` is uniform strict PPT** when the eavesdropping
 adversary `A` is and both `k` and `Q` are computable in polynomial time. -/
@@ -533,19 +481,8 @@ theorem isPPT_toDirect {k Q : ℕ → ℕ}
     {A : F.SchnorrEavesdropAdversary} (hA : A.IsPPT) :
     (A.toDirect k Q).IsPPT := by
   refine ⟨?_, hA.2⟩
-  let encIn := encProd encUnary (encProd F.encDesc encBits)
-  have hrep : IsPPTOn encIn (encList encTranscript)
-      (fun p : ℕ × F.Desc × List Bool =>
-        OracleComp.replicate (Q p.1)
-          (F.schnorrSimulatedTranscript p.1 p.2.1 p.2.2 (k p.1))) :=
-    (F.isPPTOn_schnorrSimulatedTranscript
-      (by fun_prop)
-      (by fun_prop)
-      (by fun_prop)
-      (by fun_prop)).replicate (by fun_prop)
-  exact hrep.bind_with (hA.1.preprocess
-    (prepare := fun p : (ℕ × F.Desc × List Bool) × List (List Bool × List Bool × List Bool) =>
-      (p.1.1, (p.1.2.1, p.1.2.2, p.2))) (by fun_prop))
+  have _ := hA.1
+  realize_ppt [SchnorrEavesdropAdversary.toDirect]
 
 /-- **The rewinding discrete-logarithm adversary built from an eavesdropper is uniform strict PPT**
 when the eavesdropper is and `k` and `Q` are computable in polynomial time. -/
@@ -565,15 +502,11 @@ with `k n`-bit challenges and the native key generator: the key pair comes from
 `F.schnorrSigKeyGen n d`, whose exponent `F.sampleExp n d` is within statistical distance
 `1 / 2 ^ n` of uniform on `ZMod (F.order d)`. The verifier accepts when the commitment encodes
 `z • g - c • u`. -/
-noncomputable def schnorrDirectProbGame (setup : ℕ → PMF F.Desc) (k : ℕ → ℕ)
+@[expose] noncomputable def schnorrDirectProbGame (setup : ℕ → PMF F.Desc) (k : ℕ → ℕ)
     (A : F.SchnorrImpersonator) (n : ℕ) : Game := do
   let d ← setup n
-  let (pk, sk) ← ProbComp.eval (F.schnorrSigKeyGen n d)
-  let ts ← ProbComp.eval (A.commit n (d, pk))
-  let c ← BitString.uniformList (k n)
-  let z ← ProbComp.eval (A.respond n (ts.2, c))
-  return decide (ts.1 = F.encode d ((ofBits z : ZMod (F.order d)) • F.generator d -
-    (ofBits c : ZMod (F.order d)) • ((ofBits sk : ZMod (F.order d)) • F.generator d)))
+  let (pk, _) ← ProbComp.eval (F.schnorrSigKeyGen n d)
+  F.schnorrVerifyGame d pk (k n) (A.commit n (d, pk)) (A.respond n)
 
 variable (F) in
 /-- Executable `ProbComp Bool` direct impersonation experiment at group description `d`: sample
@@ -592,9 +525,8 @@ theorem bind_eval_schnorrDirectProbExperiment (setup : ℕ → PMF F.Desc) (k : 
     (A : F.SchnorrImpersonator) (n : ℕ) :
     ((setup n).bind fun d => ProbComp.eval (F.schnorrDirectProbExperiment k A n d)) =
       F.schnorrDirectProbGame setup k A n := by
-  simp only [schnorrDirectProbExperiment, schnorrDirectProbGame, schnorrSigKeyGen,
-    BitString.eval_sampleList, F.smul_encode, F.encodeSchnorrVerify_encode, ofBits_bits,
-    ZMod.natCast_mod, pmf_norm]
+  simp only [schnorrDirectProbExperiment, schnorrDirectProbGame, schnorrVerifyGame,
+    BitString.eval_sampleList, pmf_norm]
 
 /-- `schnorrDirectProbExperiment` is uniformly strict PPT in `(n, d)` whenever `k` is computable in
 polynomial time and `A` is a uniform strict PPT `SchnorrImpersonator`. -/
@@ -603,38 +535,10 @@ theorem isPPTOn_schnorrDirectProbExperiment {k : ℕ → ℕ}
     {A : F.SchnorrImpersonator} (hA : A.IsPPT) :
     IsPPTOn (encProd encUnary F.encDesc) encBool
       (fun p : ℕ × F.Desc => F.schnorrDirectProbExperiment k A p.1 p.2) := by
-  let E0 := encProd encUnary F.encDesc
-  let E1 := encProd E0 (encProd encBits encBits)
-  let E2 := encProd E1 (encProd encBits encBits)
-  let E3 := encProd E2 encBits
-  let E4 := encProd E3 encBits
-  have hk_t := hk
-  have hcommit : IsPPTOn E1 (encProd encBits encBits)
-      (fun p : (ℕ × F.Desc) × (List Bool × List Bool) => A.commit p.1.1 (p.1.2, p.2.1)) :=
-    hA.1.preprocess
-      (prepare := fun p : (ℕ × F.Desc) × (List Bool × List Bool) => (p.1.1, (p.1.2, p.2.1)))
-      (by fun_prop)
-  have hchal : IsPPTOn E2 encBits
-      (fun q : ((ℕ × F.Desc) × (List Bool × List Bool)) × (List Bool × List Bool) =>
-        BitString.sampleList (k q.1.1.1)) :=
-    ComputableInPolyTime.sampleList (by fun_prop)
-  have hresp : IsPPTOn E3 encBits
-      (fun r : (((ℕ × F.Desc) × (List Bool × List Bool)) × (List Bool × List Bool)) × List Bool =>
-        A.respond r.1.1.1.1 (r.1.2.2, r.2)) :=
-    hA.2.preprocess
-      (prepare := fun r : (((ℕ × F.Desc) × (List Bool × List Bool)) × (List Bool × List Bool)) ×
-          List Bool =>
-        (r.1.1.1.1, (r.1.2.2, r.2)))
-      (by fun_prop)
-  have hver : ComputableInPolyTime
-      (fun s : ((((ℕ × F.Desc) × (List Bool × List Bool)) × (List Bool × List Bool)) × List Bool) ×
-          List Bool =>
-        F.encodeSchnorrVerify s.1.1.1.1.2 s.1.1.1.2.1 s.1.1.2.1 s.1.2 s.2)
-      E4 encBool := by
-    fun_prop
-  unfold schnorrDirectProbExperiment
-  exact F.isPPTOn_schnorrSigKeyGen.bind_with
-    (hcommit.bind_with (hchal.bind_with (hresp.bind_with hver.isPPTOn)))
+  have _ := F.isPPTOn_schnorrSigKeyGen
+  have _ := hA.1
+  have _ := hA.2
+  realize_ppt [schnorrDirectProbExperiment]
 
 /-- Replacing `schnorrSigKeyGen` with ideal uniform key generation in `schnorrDirectProbGame`
 changes the game advantage by at most `1 / 2 ^ n`. -/
@@ -642,15 +546,11 @@ theorem advantage_schnorrDirectProbGame_schnorrDirectGame_le
     (setup : ℕ → PMF F.Desc) (k : ℕ → ℕ) (A : F.SchnorrImpersonator) (n : ℕ) :
     Game.advantage (F.schnorrDirectProbGame setup k A n)
       (F.schnorrDirectGame setup k A n) ≤ 1 / 2 ^ n := by
-  simp only [schnorrDirectProbGame, schnorrDirectGame, PMF.monad_bind_eq_bind,
-    PMF.monad_pure_eq_pure]
-  refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d => ?_
-  exact F.advantage_bind_schnorrSigKeyGen_le n d fun pk α =>
-    (ProbComp.eval (A.commit n (d, pk))).bind fun ts =>
-      (BitString.uniformList (k n)).bind fun c =>
-        (ProbComp.eval (A.respond n (ts.2, c))).bind fun z =>
-          pure (decide (ts.1 = F.encode d ((ofBits z : ZMod (F.order d)) • F.generator d -
-            (ofBits c : ZMod (F.order d)) • (α • F.generator d))))
+  unfold schnorrDirectProbGame schnorrDirectGame
+  peel_binds d
+  rw [directAttack_schnorrWordSigma_eq]
+  exact F.advantage_bind_schnorrSigKeyGen_le n d fun pk _ =>
+    F.schnorrVerifyGame d pk (k n) (A.commit n (d, pk)) (A.respond n)
 
 /-- Concrete bound for the native direct attack, the bound (19.2) of [BonehShoup2023],
 Theorem 19.1, plus the key generator's statistical distance: at each security parameter where every
@@ -662,11 +562,8 @@ theorem succProbability_schnorrDirectProbGame_le (setup : ℕ → PMF F.Desc) (k
     (Game.succProbability (F.schnorrDirectProbGame setup k A n) : ℝ) ≤
       1 / 2 ^ n + 1 / 2 ^ k n +
         √(Game.succProbability (F.discreteLogGame setup (A.rewind k) n)) := by
-  have hhop : (Game.succProbability (F.schnorrDirectProbGame setup k A n) : ℝ) ≤
-      (Game.succProbability (F.schnorrDirectGame setup k A n) : ℝ) + 1 / 2 ^ n := by
-    exact_mod_cast Game.succProbability_le_add_of_advantage_le
-      (F.advantage_schnorrDirectProbGame_schnorrDirectGame_le setup k A n)
-  linarith [succProbability_schnorrDirectGame_le_ideal setup k A n hkq]
+  game_trans using [F.advantage_schnorrDirectProbGame_schnorrDirectGame_le setup k A n,
+    succProbability_schnorrDirectGame_le_ideal setup k A n hkq]
 
 /-- **Schnorr identification is secure against direct attacks under the discrete-logarithm
 assumption** ([BonehShoup2023], Theorem 19.1), with its native key generator `schnorrSigKeyGen`.
@@ -695,17 +592,13 @@ variable (F) in
 Game 18.2) with its native algorithms: the key pair comes from `schnorrSigKeyGen` and the `Q n`
 overheard honest conversations from the strict-PPT honest prover `schnorrRealTranscript`, both of
 which sample exponents with `F.sampleExp n d`. -/
-noncomputable def schnorrEavesdropProbGame (setup : ℕ → PMF F.Desc) (k Q : ℕ → ℕ)
+@[expose] noncomputable def schnorrEavesdropProbGame (setup : ℕ → PMF F.Desc) (k Q : ℕ → ℕ)
     (A : F.SchnorrEavesdropAdversary) (n : ℕ) : Game := do
   let d ← setup n
   let (pk, sk) ← ProbComp.eval (F.schnorrSigKeyGen n d)
   let views ← ProbComp.eval
     (OracleComp.replicate (Q n) (F.schnorrRealTranscript n d (ofBits sk : ZMod (F.order d)) (k n)))
-  let ts ← ProbComp.eval (A.commit n (d, pk, views))
-  let c ← BitString.uniformList (k n)
-  let z ← ProbComp.eval (A.respond n (ts.2, c))
-  return decide (ts.1 = F.encode d ((ofBits z : ZMod (F.order d)) • F.generator d -
-    (ofBits c : ZMod (F.order d)) • ((ofBits sk : ZMod (F.order d)) • F.generator d)))
+  F.schnorrVerifyGame d pk (k n) (A.commit n (d, pk, views)) (A.respond n)
 
 variable (F) in
 /-- Executable `ProbComp Bool` eavesdropping experiment at group description `d`: sample
@@ -728,9 +621,8 @@ theorem bind_eval_schnorrEavesdropProbExperiment (setup : ℕ → PMF F.Desc) (k
     (A : F.SchnorrEavesdropAdversary) (n : ℕ) :
     ((setup n).bind fun d => ProbComp.eval (F.schnorrEavesdropProbExperiment k Q A n d)) =
       F.schnorrEavesdropProbGame setup k Q A n := by
-  simp only [schnorrEavesdropProbExperiment, schnorrEavesdropProbGame, schnorrSigKeyGen,
-    BitString.eval_sampleList, F.smul_encode, F.encodeSchnorrVerify_encode, ofBits_bits,
-    ZMod.natCast_mod, pmf_norm]
+  simp only [schnorrEavesdropProbExperiment, schnorrEavesdropProbGame, schnorrVerifyGame,
+    BitString.eval_sampleList, pmf_norm]
 
 /-- `schnorrEavesdropProbExperiment` is uniformly strict PPT in `(n, d)` whenever `k` and `Q` are
 computable in polynomial time and `A` is a uniform strict PPT `SchnorrEavesdropAdversary`. -/
@@ -740,80 +632,21 @@ theorem isPPTOn_schnorrEavesdropProbExperiment {k Q : ℕ → ℕ}
     {A : F.SchnorrEavesdropAdversary} (hA : A.IsPPT) :
     IsPPTOn (encProd encUnary F.encDesc) encBool
       (fun p : ℕ × F.Desc => F.schnorrEavesdropProbExperiment k Q A p.1 p.2) := by
-  let E0 := encProd encUnary F.encDesc
-  let E1 := encProd E0 (encProd encBits encBits)
-  let E2 := encProd E1 (encList encTranscript)
-  let E3 := encProd E2 (encProd encBits encBits)
-  let E4 := encProd E3 encBits
-  let E5 := encProd E4 encBits
-  have hk_t := hk
-  have hQ_t := hQ
-  have hsk_nat : ComputableInPolyTime
-      (fun p : (ℕ × F.Desc) × (List Bool × List Bool) => ofBits p.2.2) E1 encNat :=
-    (ComputableInPolyTime.bitsToNat.comp
-      (by fun_prop : ComputableInPolyTime
-        (fun p : (ℕ × F.Desc) × (List Bool × List Bool) => p.2.2) E1 encBits))
-  have hviews : IsPPTOn E1 (encList encTranscript)
-      (fun p : (ℕ × F.Desc) × (List Bool × List Bool) =>
-        OracleComp.replicate (Q p.1.1)
-          (F.schnorrRealTranscript p.1.1 p.1.2 (ofBits p.2.2 : ZMod (F.order p.1.2)) (k p.1.1))) :=
-    (F.isPPTOn_schnorrRealTranscript
-      (n := fun p : (ℕ × F.Desc) × (List Bool × List Bool) => p.1.1)
-      (d := fun p : (ℕ × F.Desc) × (List Bool × List Bool) => p.1.2)
-      (α := fun p : (ℕ × F.Desc) × (List Bool × List Bool) => ofBits p.2.2)
-      (m := fun p : (ℕ × F.Desc) × (List Bool × List Bool) => k p.1.1)
-      (by fun_prop) (by fun_prop) hsk_nat (by fun_prop)).replicate (by fun_prop)
-  have hcommit : IsPPTOn E2 (encProd encBits encBits)
-      (fun q : ((ℕ × F.Desc) × (List Bool × List Bool)) ×
-          List (List Bool × List Bool × List Bool) =>
-        A.commit q.1.1.1 (q.1.1.2, q.1.2.1, q.2)) :=
-    hA.1.preprocess
-      (prepare := fun q : ((ℕ × F.Desc) × (List Bool × List Bool)) ×
-          List (List Bool × List Bool × List Bool) =>
-        (q.1.1.1, (q.1.1.2, q.1.2.1, q.2)))
-      (by fun_prop)
-  have hchal : IsPPTOn E3 encBits
-      (fun r : (((ℕ × F.Desc) × (List Bool × List Bool)) ×
-          List (List Bool × List Bool × List Bool)) × (List Bool × List Bool) =>
-        BitString.sampleList (k r.1.1.1.1)) :=
-    ComputableInPolyTime.sampleList (by fun_prop)
-  have hresp : IsPPTOn E4 encBits
-      (fun s : ((((ℕ × F.Desc) × (List Bool × List Bool)) ×
-          List (List Bool × List Bool × List Bool)) × (List Bool × List Bool)) × List Bool =>
-        A.respond s.1.1.1.1.1 (s.1.2.2, s.2)) :=
-    hA.2.preprocess
-      (prepare := fun s : ((((ℕ × F.Desc) × (List Bool × List Bool)) ×
-          List (List Bool × List Bool × List Bool)) × (List Bool × List Bool)) × List Bool =>
-        (s.1.1.1.1.1, (s.1.2.2, s.2)))
-      (by fun_prop)
-  have hver : ComputableInPolyTime
-      (fun u : (((((ℕ × F.Desc) × (List Bool × List Bool)) ×
-          List (List Bool × List Bool × List Bool)) × (List Bool × List Bool)) × List Bool) ×
-          List Bool =>
-        F.encodeSchnorrVerify u.1.1.1.1.1.2 u.1.1.1.1.2.1 u.1.1.2.1 u.1.2 u.2)
-      E5 encBool := by
-    fun_prop
-  unfold schnorrEavesdropProbExperiment
-  exact F.isPPTOn_schnorrSigKeyGen.bind_with
-    (hviews.bind_with (hcommit.bind_with (hchal.bind_with (hresp.bind_with hver.isPPTOn))))
+  have _ := F.isPPTOn_schnorrSigKeyGen
+  have _ := hA.1
+  have _ := hA.2
+  realize_ppt [schnorrEavesdropProbExperiment]
 
-/-- Replacing `schnorrSigKeyGen` with ideal uniform key generation in `schnorrEavesdropProbGame`
-changes the game advantage by at most `1 / 2 ^ n`. -/
-theorem advantage_schnorrEavesdropProbGame_schnorrEavesdropGame_le
+private theorem advantage_schnorrEavesdropProbGame_schnorrEavesdropGame_le
     (setup : ℕ → PMF F.Desc) (k Q : ℕ → ℕ) (A : F.SchnorrEavesdropAdversary) (n : ℕ) :
     Game.advantage (F.schnorrEavesdropProbGame setup k Q A n)
       (F.schnorrEavesdropGame setup k Q A n) ≤ 1 / 2 ^ n := by
-  simp only [schnorrEavesdropProbGame, schnorrEavesdropGame, PMF.monad_bind_eq_bind,
-    PMF.monad_pure_eq_pure]
-  refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d => ?_
+  unfold schnorrEavesdropProbGame schnorrEavesdropGame
+  peel_binds d
   exact F.advantage_bind_schnorrSigKeyGen_le n d fun pk α =>
     (ProbComp.eval (OracleComp.replicate (Q n) (F.schnorrRealTranscript n d α (k n)))).bind
       fun views =>
-        (ProbComp.eval (A.commit n (d, pk, views))).bind fun ts =>
-          (BitString.uniformList (k n)).bind fun c =>
-            (ProbComp.eval (A.respond n (ts.2, c))).bind fun z =>
-              pure (decide (ts.1 = F.encode d ((ofBits z : ZMod (F.order d)) • F.generator d -
-                (ofBits c : ZMod (F.order d)) • (α • F.generator d))))
+        F.schnorrVerifyGame d pk (k n) (A.commit n (d, pk, views)) (A.respond n)
 
 /-- Replacing both `schnorrSigKeyGen` and the `Q n` strict-PPT honest conversations in
 `schnorrEavesdropProbGame` with ideal key generation and simulated conversations in
@@ -823,12 +656,8 @@ theorem advantage_schnorrEavesdropProbGame_schnorrDirectGame_le
     (setup : ℕ → PMF F.Desc) (k Q : ℕ → ℕ) (A : F.SchnorrEavesdropAdversary) (n : ℕ) :
     Game.advantage (F.schnorrEavesdropProbGame setup k Q A n)
       (F.schnorrDirectGame setup k (A.toDirect k Q) n) ≤ (2 * Q n + 1) / 2 ^ n := by
-  refine (Game.advantage_triangle _ (F.schnorrEavesdropGame setup k Q A n) _).trans ?_
-  calc _ ≤ (1 : ℝ≥0) / 2 ^ n + 2 * Q n / 2 ^ n :=
-      add_le_add
-        (F.advantage_schnorrEavesdropProbGame_schnorrEavesdropGame_le setup k Q A n)
-        (F.advantage_schnorrEavesdropGame_schnorrDirectGame_le setup k Q A n)
-    _ = (2 * Q n + 1) / 2 ^ n := by ring
+  game_trans using [F.advantage_schnorrEavesdropProbGame_schnorrEavesdropGame_le setup k Q A n,
+    F.advantage_schnorrEavesdropGame_schnorrDirectGame_le setup k Q A n]
 
 /-- Concrete bound for the native eavesdropping attack: at each security parameter where every
 supported group has at least `2 ^ k n` elements, an eavesdropper's success probability in
@@ -843,12 +672,8 @@ theorem succProbability_schnorrEavesdropProbGame_le
     (Game.succProbability (F.schnorrEavesdropProbGame setup k Q A n) : ℝ) ≤
       (2 * Q n + 1) / 2 ^ n + 1 / 2 ^ k n +
         √(Game.succProbability (F.discreteLogGame setup ((A.toDirect k Q).rewind k) n)) := by
-  have hhop : (Game.succProbability (F.schnorrEavesdropProbGame setup k Q A n) : ℝ) ≤
-      (Game.succProbability (F.schnorrDirectGame setup k (A.toDirect k Q) n) : ℝ) +
-        (2 * Q n + 1) / 2 ^ n := by
-    exact_mod_cast Game.succProbability_le_add_of_advantage_le
-      (F.advantage_schnorrEavesdropProbGame_schnorrDirectGame_le setup k Q A n)
-  linarith [succProbability_schnorrDirectGame_le_ideal setup k (A.toDirect k Q) n hkq]
+  game_trans using [F.advantage_schnorrEavesdropProbGame_schnorrDirectGame_le setup k Q A n,
+    succProbability_schnorrDirectGame_le_ideal setup k (A.toDirect k Q) n hkq]
 
 variable (F) in
 /-- Schnorr identification with challenge length `k` is secure against eavesdropping attacks

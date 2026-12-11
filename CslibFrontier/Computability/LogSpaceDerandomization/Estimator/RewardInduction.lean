@@ -14,6 +14,7 @@ import CslibFrontier.Computability.LogSpaceDerandomization.RawProductMoment
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
+import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Minkowski
 
 /-!
 # The induction step for rewards

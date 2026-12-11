@@ -49,20 +49,20 @@ theorem expectedAmortizedStep_precompose {α : Type*}
   rw [Probability.PMF.tsum_map_mul]
   exact (Probability.PMF.tsum_mul_congr_support ν hprepare).trans (by simp only [mul_add, tsum_add])
 
-/-- Telescope expected potential along a list of operations, retaining native execution evidence.
-`inv ops ν` contains the model's distribution obligations for the remaining operations.
-`advance` returns the next distribution, its invariant, the one-step amortized inequality and
-an extension of any native execution of the tail. No independence, unconditional seed law or
-finite expectation is required; the proof uses addition, never subtraction of potentials. -/
+/-- Telescope potential along a list of operations, retaining native execution evidence.
+`inv ops ν` contains the model's invariant obligations for the remaining operations.
+`advance` returns the next state, its invariant, the one-step amortized inequality and an extension
+of any native execution of the tail. No independence, unconditional seed law or finite expectation
+is required; the proof uses addition, never subtraction of potentials. -/
 theorem expectedAmortizedSequence {α Op : Type*}
-    (potential : PMF α → ℝ≥0∞)
-    (inv : List Op → PMF α → Prop)
-    (exec : List Op → PMF α → PMF α → ℝ≥0∞ → ℝ≥0∞ → Prop)
+    (potential : α → ℝ≥0∞)
+    (inv : List Op → α → Prop)
+    (exec : List Op → α → α → ℝ≥0∞ → ℝ≥0∞ → Prop)
     (empty : ∀ ν, exec [] ν ν 0 0)
     (advance : ∀ o ops ν, inv (o :: ops) ν →
       ∃ ν₁ T C, inv ops ν₁ ∧ T + potential ν₁ ≤ C + potential ν ∧
         ∀ νf Tr Cr, exec ops ν₁ νf Tr Cr → exec (o :: ops) ν νf (T + Tr) (C + Cr))
-    (ops : List Op) (ν : PMF α) (hi : inv ops ν) :
+    (ops : List Op) (ν : α) (hi : inv ops ν) :
     ∃ νf T C, exec ops ν νf T C ∧ inv [] νf ∧
       T + potential νf ≤ C + potential ν := by
   induction ops generalizing ν with

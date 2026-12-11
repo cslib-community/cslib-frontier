@@ -7,6 +7,7 @@ module
 -- upstream: candidate
 public import CslibFrontier.Computability.LogSpaceDerandomization.StageContext
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyEstimatedMean
+import CslibFrontier.Computability.LogSpaceDerandomization.RoutedBinAgreement
 
 /-!
 # Actual conditional child-cost reserves from normalized child roots
