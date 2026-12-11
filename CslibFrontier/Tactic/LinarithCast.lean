@@ -97,7 +97,7 @@ private def instCompat (rel : Ineq) (leInst ltInst : Expr) (inst? : Option Expr)
 /-- Source numeric types that `castToField` lifts into ordered fields. -/
 private inductive SrcKind where
   | nat | int | rat | nnrat | nnreal | other
-  deriving BEq, Inhabited
+  deriving BEq
 
 private def classifySrcConst (e : Expr) : SrcKind :=
   match e with
@@ -119,7 +119,6 @@ private structure FieldInfo where
   type : Expr
   isRat : Bool
   isReal : Bool
-  deriving Inhabited
 
 /-- Whether `K` is a linearly ordered field, returning its cached metadata. -/
 private def checkOrderedField (K : Expr) : MetaM (Option FieldInfo) := do
@@ -217,7 +216,6 @@ private structure SrcCaster where
   eqTmpl : Expr
   leTmpl : Expr
   ltTmpl : Expr
-  deriving Inhabited
 
 private def SrcCaster.apply? (sc : SrcCaster) (rel : Ineq) (inst? : Option Expr)
     (a b pf : Expr) : MetaM (Option Expr) := do
@@ -294,7 +292,6 @@ private def mkSrcCaster? (info : FieldInfo) (kind : SrcKind) : MetaM (Option Src
 private structure FieldCasters where
   info : FieldInfo
   cache : Array (SrcKind × Option SrcCaster) := #[]
-  deriving Inhabited
 
 private def FieldCasters.get (fc : FieldCasters) (kind : SrcKind) :
     MetaM (Option SrcCaster × FieldCasters) := do
@@ -383,8 +380,8 @@ def castToField : GlobalPreprocessor where
       | some (rel, inst?, srcKind, fieldIdx?, a, b) =>
         let mut pf' := pf; let mut rel' := rel; let mut inst'? := inst?
         let mut a' := a; let mut b' := b
-        if let some idx := fieldIdx? then
-          let info := fields[idx]!.info
+        if let some fc := fieldIdx?.bind (fields[·]?) then
+          let info := fc.info
           let (pNew, rNew, iNew, aNew, bNew, st') ←
             pushCastsFast st false info.isRat info.type pf prop rel inst? a b
           pf' := pNew; rel' := rNew; inst'? := iNew; a' := aNew; b' := bNew; st := st'
@@ -541,7 +538,6 @@ private structure CandHyp where
   a : Expr
   b : Expr
   kind : SrcKind -- `.other` means already in `K`; otherwise castable source type
-  deriving Inhabited
 
 /-- Classify whether comparison type `α` is native to `info` (returns `some .other`), castable
 into `info` (returns `some srcKind`), or unrelated (returns `none`). -/
