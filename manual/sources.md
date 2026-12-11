@@ -3354,8 +3354,8 @@ Checked again on 2026-11-24 for Chapter 15, §15.2–§15.3 (printed pp. 129–1
 
 Jelle Don, Serge Fehr, Christian Majenz, and Christian Schaffner.
 "Security of the Fiat–Shamir Transformation in the Quantum Random-Oracle Model."
-*Advances in Cryptology — CRYPTO 2019, Part II*, LNCS 11693, 356–383, Springer, 2019 (bibliography key `DFMS2019`). https://doi.org/10.1007/978-3-030-26951-7_13 . Bibliographic metadata only (`references.bib`); the raw PDF of LNCS 11693 was not inspected locally and no internal theorem numbers or page locators are attributed here.
-Cited in [MeasureReprogram.lean](../CslibFrontier/Crypto/Quantum/QROM/MeasureReprogram.lean) for the `(2q + 1)²` measure-and-reprogram bound and non-adaptive single-round Fiat–Shamir soundness corollary in the sequential unitary oracle model.
+*Advances in Cryptology — CRYPTO 2019, Part II*, LNCS 11693, 356–383, Springer, 2019 (bibliography key `DFMS2019`). https://doi.org/10.1007/978-3-030-26951-7_13 ; IACR Cryptology ePrint Archive, Paper 2019/190, https://eprint.iacr.org/2019/190 . Bibliographic metadata only (`references.bib`); the raw PDF of ePrint 2019/190 / LNCS 11693 was not inspected locally and no internal theorem numbers or page locators are attributed here.
+Cited in [MeasureReprogram.lean](../CslibFrontier/Crypto/Quantum/QROM/MeasureReprogram.lean) for the `(2q + 1)²` measure-and-reprogram bound (using the algebraic branch average `mrSimProb`) and non-adaptive single-round Fiat–Shamir soundness corollary in the sequential unitary oracle model.
 
 <a id="diasdasilvahamidoune1994"></a>
 ## diasdasilvahamidoune1994
