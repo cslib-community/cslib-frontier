@@ -350,6 +350,16 @@ The finite Sylvester–Hadamard rank and off-band edit bounds are steps toward [
 The asymptotic estimates in Lemmas 3.1 and 3.3 and the non-rigidity bound in Theorem 1.1 remain open in this development.
 [Independent agent source check of §§1–3](https://github.com/cslib-community/cslib-frontier/pull/7803#pullrequestreview-6016309173).
 
+<a id="almeidaetal2024"></a>
+## almeidaetal2024
+
+José Bacelar Almeida, Santiago Arranz Olmos, Manuel Barbosa, Gilles Barthe, François Dupressoir, Benjamin Grégoire, Vincent Laporte, Jean-Christophe Léchenet, Cameron Low, Tiago Oliveira, Hugo Pacheco, Miguel Quaresma, Peter Schwabe and Pierre-Yves Strub.
+*Formally Verifying Kyber: Episode V: Machine-Checked IND-CCA Security and Correctness of ML-KEM in EasyCrypt*.
+Author version dated 29 May 2024, https://cryptojedi.org/papers/hakyberv-20240529.pdf (bibliography key `AlmeidaEtAl2024`).
+Checked against that version on 2026-11-14 (SHA-256 `a5ed0be5587f26b6849657bd571d364dffd2342972e6520056d79bf5e76fcddc`): Section 4.2, Figure 3 and the following paragraph (pp. 10–12) give the message-independent core-noise failure event and its inclusion of K-PKE decryption failure; Appendix A, Correctness and Figure 14 (p. 26) quantify correctness over every, possibly unbounded, adversary and give it the secret key.
+`CslibFrontier.Crypto.Computational.SIS.MLKEM.Correctness` formalizes the exact deterministic inclusion and probability bridge for the library's current uniform-matrix and centered-binomial samplers.
+It does not formalize the source's heuristic replacement of the vector-compression error by an independent uniform term, finite numerical failure estimates, the seeded FIPS matrix sampler, MLWE reductions, IND-CCA security, the quantum random-oracle model or resource bounds.
+
 <a id="alon2000"></a>
 ## alon2000
 
@@ -3926,8 +3936,8 @@ The coefficient-level K-PKE modules record their model differences (uniform matr
 National Institute of Standards and Technology.
 *Stateless Hash-Based Digital Signature Standard*, Federal Information Processing Standards Publication 205, 2024. https://doi.org/10.6028/NIST.FIPS.205 . Checked on 2026-11-13 against the official PDF (SHA-256 `8ef34228276f3386d23cb0da8c14592b8cfb0db3358016bba64df7a004f8d13d`): Section 4.2 and Figures 2–9 define the canonical 32-byte address and its seven type-specific layouts; Section 4.3 and Table 1 define the address setters, including clearing the final 12 bytes on every type change; Section 4.4 defines the unsigned big-endian integer encoding and Algorithm 4 defines `base_2b`; Section 5, Equations (5.1)–(5.4) fixes `lg_w = 4`, `w = 16`, `len1 = 2n`, `len2 = 3` and `len = 2n + 3` for `n = 16, 24, 32`; Algorithms 7 and 8, lines 1–7 define the shared message conversion and complement checksum, including the four-bit left shift and two-byte big-endian encoding; and Section 11.2, Figure 18 and Table 3 define the 22-byte compressed address used by the SHA2 parameter sets.
 Checked on 2026-11-24 by agent `worker-6605-slhdsa` against the same PDF: Section 4.1 gives the argument and result lengths of the six hash calls, `PRF_msg : B^n × B^n × B* → B^n` and `H_msg : B^n × B^n × B^n × B* → B^m` among them; Algorithm 5 (printed p. 18) defines the chain iteration and its hash-address writes; Algorithm 8 (printed p. 21), lines 8–16, finishes the signature-selected chains and compresses their ordered endpoints with `T_len`; Section 6 and Figure 11 (printed p. 22) give the XMSS signature as `(h' + len) * n` bytes, a WOTS+ signature followed by `h'` authentication nodes; Algorithm 11 (printed p. 25) computes the WOTS+ public key of leaf `idx` and then makes `h'` ordered `H` calls with the specified tree-height and tree-index writes; Section 7.2 and Algorithm 13 (printed p. 28) give its next consumer, the hypertree verifier, which makes `d` Algorithm 11 calls and compares the last result with `PK.root`; Section 9 defines `m = ceil((h - h') / 8) + ceil(h' / 8) + ceil(k * a / 8)` and Table 2 (printed p. 43) lists `n`, `h`, `d`, `h'`, `a`, `k` and `m` for the parameter sets; Algorithm 19 (printed p. 35), lines 2–5, passes an `n`-byte `opt_rand` to `PRF_msg` and then calls `H_msg`; and Sections 11.1, 11.2.1 and 11.2.2 define the SHAKE and SHA2 instantiations of all six calls.
-`CslibFrontier.Crypto.Primitives.SLHDSA.Address` formalizes the address-domain layer with typed 32-byte and 22-byte encodings, `SLHDSA.HashCalls` the four addressed calls `PRF`, `F`, `H` and `T_l`, `SLHDSA.MessageCalls` the two message calls `PRF_msg` and `H_msg`, `SLHDSA.WOTS.Digits` exactly the digit-preprocessing layer, `SLHDSA.WOTS.Chain` Algorithm 5, `SLHDSA.WOTS.PublicKeyFromSignature` Algorithm 8 and `SLHDSA.XMSS.PublicKeyFromSignature` Algorithm 11, with an equation for its address after each loop iteration.
-They do not formalize digest slicing, WOTS+ key generation or signing, XMSS tree generation or signing, FORS, the hypertree, signing, verification or security analysis; in particular, nothing here proves that Algorithm 11 recovers the root of a generated tree.
+`CslibFrontier.Crypto.Primitives.SLHDSA.Address` formalizes the address-domain layer with typed 32-byte and 22-byte encodings, `SLHDSA.HashCalls` the four addressed calls `PRF`, `F`, `H` and `T_l`, `SLHDSA.MessageCalls` the two message calls `PRF_msg` and `H_msg`, `SLHDSA.WOTS.Digits` exactly the digit-preprocessing layer, `SLHDSA.WOTS.Chain` Algorithm 5, `SLHDSA.WOTS.PublicKeyFromSignature` Algorithm 8, `SLHDSA.XMSS.PublicKeyFromSignature` Algorithm 11 together with abstract Algorithm 9 Merkle tree-root recovery (`authenticationNode_eq_treeNode` and `xmssPkFromSig_eq_treeRoot`), and `SLHDSA.Hypertree.Verify` Section 7.1 Figure 13's `(h + d * len) * n`-byte signature equivalence and Section 7.2 Algorithm 13 (`ht_verify`) with hypertree root-recovery correctness over an abstract hypertree of Algorithm 9 trees (`htVerify_eq_true_of_validPath`).
+They do not formalize digest slicing, WOTS+ key generation or signing (Algorithms 6--7), concrete XMSS or hypertree signing (Algorithms 9--10 and 12), FORS, top-level SLH-DSA signing or verification, or security analysis.
 
 FIPS 205 Section 11.2 additionally incorporates FIPS 198-1 HMAC and RFC 8017 MGF1 into the SHA-2 definitions of `PRF_msg` and `H_msg`.
 `CslibFrontier.Crypto.Primitives.Hash.HMAC` and `CslibFrontier.Crypto.Primitives.Hash.MGF1` supply those shared primitives, including the full HMAC key preprocessing and MGF1's four-byte counters.
@@ -4228,6 +4238,14 @@ D. R. Fulkerson.
 *Proceedings of the American Mathematical Society* 7(4), 701–702, 1956. https://doi.org/10.1090/S0002-9939-1956-0078334-6 . Bibliographic metadata from search summaries, checked on 2026-11-08.
 The publisher PDF returned HTTP 403 and was not inspected.
 The Dilworth module credits this note with the reduction of Dilworth's theorem to König's theorem through the bipartite graph of the strict order, following the customary attribution; the paper's own formulation is unverified.
+
+<a id="furstenberg1967"></a>
+## furstenberg1967
+
+Harry Furstenberg.
+"Algebraic functions over finite fields."
+*Journal of Algebra* 7(2), 271–277, October 1967 (bibliography key `Furstenberg1967`). https://doi.org/10.1016/0021-8693(67)90061-0 . Bibliographic metadata verified via Crossref on 2026-12-10; the publisher PDF was not inspected on disk, so no internal theorem or page locator is asserted.
+Cited in [FurstenbergDiagonal.lean](../CslibFrontier/Foundations/RingTheory/PowerSeries/FurstenbergDiagonal.lean) as background for the diagonal extraction identities (`furstenberg_diagonal` and `furstenberg_diagonal_charP`), which formalize the factored bivariate power-series diagonal step rather than the full rational-diagonalization theorem for algebraic power series.
 
 <a id="furstsaxesipser1984"></a>
 ## furstsaxesipser1984
@@ -4559,7 +4577,7 @@ ECCC TR24-109, revision 2 (27 December 2024). https://eccc.weizmann.ac.il/report
 Oded Goldreich.
 *Foundations of Cryptography, Volume 2: Basic Applications*.
 Cambridge University Press, 2004. https://doi.org/10.1017/CBO9780511721656 . Author's chapter listing and draft availability: https://www.wisdom.weizmann.ac.il/~oded/foc-vol2.html . Author page checked; the full published chapter was not independently audited here.
-Cited by [GMW2PC/Protocol.lean](../CslibFrontier/Crypto/Protocols/UC/Constructions/GMW2PC/Protocol.lean) for the textbook presentation in §7.3.3–7.3.4 (Constructions 7.3.7 and 7.3.9, Proposition 7.3.10, Theorem 7.3.11, pp. 643–649), §7.5.2.3 (Construction 7.5.10, p. 706), and §7.5.2.4 (Theorem 7.5.12, p. 707) using the locators recorded in [CircuitEval.lean](../CslibFrontier/Crypto/Protocols/MPC/CircuitEval.lean) and [PolyTime.lean](../CslibFrontier/Crypto/Protocols/MPC/PolyTime.lean), with disclosed deviations to the De Morgan basis and to two 1-out-of-2 bit-OTs (party `0` as sender in both; `.and` share formulas matching `q = 2` of `MPC.shareMulFromOTOut` in [OTMultiplication.lean](../CslibFrontier/Crypto/Protocols/MPC/OTMultiplication.lean), `.or` adding linear `a ⊕ b` via `a ∨ b = a ⊕ b ⊕ (a ∧ b)`, cf. `twoPartyMulProtocol` in [SharedMul.lean](../CslibFrontier/Crypto/Protocols/MPC/SharedMul.lean) and [bs23](#bs23) Exercises 23.4–23.5, pp. 1093–1094).
+Cited by [GMW2PC/Protocol.lean](../CslibFrontier/Crypto/Protocols/UC/Constructions/GMW2PC/Protocol.lean) for the textbook presentation in §7.3.3–7.3.4 (Constructions 7.3.7 and 7.3.9, Proposition 7.3.10, Theorem 7.3.11, pp. 643–649), §7.5.2.3 (Construction 7.5.10, p. 706), and §7.5.2.4 (Theorem 7.5.12, p. 707) using the locators recorded in [CircuitEval.lean](../CslibFrontier/Crypto/Protocols/MPC/CircuitEval.lean) and [PolyTime.lean](../CslibFrontier/Crypto/Protocols/MPC/PolyTime.lean), with disclosed deviations to the De Morgan basis and to two 1-out-of-2 bit-OTs (party `0` as sender in both; `.and` share formulas matching `q = 2` of `MPC.shareMulFromOTOut` in [OTMultiplication.lean](../CslibFrontier/Crypto/Protocols/MPC/OTMultiplication.lean), `.or` adding linear `a ⊕ b` via `a ∨ b = a ⊕ b ⊕ (a ∧ b)`, cf. `twoPartyMulProtocol` in [SharedMul.lean](../CslibFrontier/Crypto/Protocols/MPC/SharedMul.lean) and [bs23](#bs23) Exercises 23.4–23.5, pp. 1093–1094), and referenced at chapter level as background (without attributing `F_ZK^Ω` oracle-output authentication or unverified subsection locators) by [MaliciousGMW/HybridModel.lean](../CslibFrontier/Crypto/Protocols/MPC/MaliciousGMW/HybridModel.lean), [MaliciousGMW.lean](../CslibFrontier/Crypto/Protocols/MPC/MaliciousGMW.lean), and [MaliciousGMW/ActiveSeparation.lean](../CslibFrontier/Crypto/Protocols/MPC/MaliciousGMW/ActiveSeparation.lean).
 
 <a id="goldreich98frag"></a>
 ## goldreich98frag
@@ -4571,6 +4589,14 @@ The author's page https://www.wisdom.weizmann.ac.il/~oded/foc-drafts.html posts 
 Printed page numbers run continuously across the four files.
 Read on 2026-11-15: Definitions 2.2.1 (strong one-way functions, p. 29), 2.2.6 (non-uniformly one-way functions, with the remark that follows it, p. 36) and 2.5.1 (hard-core predicates, p. 54); Definitions 3.2.2 (polynomial-time indistinguishability, p. 78) and 3.3.2 (pseudorandom generators, p. 85), the description of one-way permutations as length-preserving one-to-one one-way functions in Section 3.4.1 (p. 91), and the definition of indistinguishability by polynomial-size circuits in Exercise 8 of Chapter 3 (p. 121); Definition 4.2.6 (generalized interactive proofs with a soundness bound, p. 136), the remark that probabilistic polynomial time means a strict bound on the running time (p. 145), and Definition 4.3.8 (auxiliary-input zero knowledge, with the discussion of its clocks that follows it, pp. 151–152).
 The published volume was not inspected, so its numbering is not claimed to match the draft's.
+
+<a id="goldreichmicaliwigderson1987"></a>
+## goldreichmicaliwigderson1987
+
+Oded Goldreich, Silvio Micali, and Avi Wigderson.
+"How to play ANY mental game."
+*Proceedings of the Nineteenth Annual ACM Symposium on Theory of Computing (STOC 1987)*, 218–229, ACM, 1987 (bibliography key `GoldreichMicaliWigderson1987`). https://doi.org/10.1145/28395.28420 . Bibliographic metadata checked via DOI record (`references.bib`); the conference proceedings PDF was not directly inspected, so internal theorem or page locators are not claimed.
+Motivated by the compiler paradigm, [MaliciousGMW/HybridModel.lean](../CslibFrontier/Crypto/Protocols/MPC/MaliciousGMW/HybridModel.lean), [MaliciousGMW.lean](../CslibFrontier/Crypto/Protocols/MPC/MaliciousGMW.lean), and [MaliciousGMW/ActiveSeparation.lean](../CslibFrontier/Crypto/Protocols/MPC/MaliciousGMW/ActiveSeparation.lean) formalize an intermediate idealized `(F_CT, F_Com, F_ZK^Ω)`-hybrid compilation step with hardcoded unanimous abort, transcript- and oracle-authenticated `F_ZK^Ω`, and unrestricted non-PPT simulation, together with active-attack and mandatory-`F_CT` separations; compiling the hybrid functionalities down to oblivious transfer and certifying polynomial-time simulators remain open under [#1212](https://github.com/cslib-community/cslib-frontier/issues/1212).
 
 <a id="goldreichtal2018"></a>
 ## goldreichtal2018
@@ -9333,7 +9359,7 @@ Cited only as an alternative proof; the library does not formalize it.
 Jaikumar Radhakrishnan and Amnon Ta-Shma.
 "Bounds for Dispersers, Extractors, and Depth-Two Superconcentrators."
 *SIAM Journal on Discrete Mathematics* 13(1), 2–24, 2000 (bibliography key `RadhakrishnanTaShma2000`). https://doi.org/10.1137/s0895480197329508 . Checked firsthand on 2026-12-10 UTC against the author-hosted SIAM PDF `RT.siam00.pdf` (23 pages, printed pp. 2–24, SHA-256 `14ebb0eb038656e4e7599d48253f6dcf9ce01d87efc6a72ee3632291100179dc`): Definition 1.2 (disperser graphs, p. 3), Definition 1.3 and Proposition 1.4 (function dispersers and min-entropy `K = 2 ^ k`, pp. 3–4), Theorem 1.5(a) (disperser seed lower bound `D̄ = Ω((1 / ε) log (N / K))` for `1 / M ≤ ε ≤ 1 / 2`, p. 4; proved in §2.1 eqs. (2.1)–(2.2), p. 6, and Appendix A, pp. 15–16), Definitions 1.6–1.7 and Proposition 1.8 (extractors and extractor graphs, pp. 4–5), Theorem 1.9(a) (extractor seed lower bound `D = Ω((1 / ε²) log (N / K))` for `ε ≤ 1 / 2`, `D ≤ M / 2`, p. 5; §2.2.2, p. 8), and Theorem 1.9(b) (extractor entropy-loss lower bound `D K / M = Ω(1 / ε²)` for `D ≤ M / 4`, p. 5; §2.2.3, pp. 9–10).
-Cited in [Basic.lean](../CslibFrontier/Probability/Extractor/RTBounds/Basic.lean) for the supporting Bernoulli, KL, and binomial ratio lemmas used toward the Radhakrishnan–Ta-Shma disperser and seeded-extractor lower bounds.
+Cited in [Basic.lean](../CslibFrontier/Probability/Extractor/RTBounds/Basic.lean) and [RTBounds.lean](../CslibFrontier/Probability/Extractor/RTBounds.lean) (formalization notes and exact scope deviations for Theorems 1.5(a) and 1.9(a)–(b) are recorded in the module header, result entry [ExtractorRTBounds.lean](../CslibFrontierResults/Entries/ExtractorRTBounds.lean), and theorem docstrings).
 
 <a id="rado1946"></a>
 ## rado1946

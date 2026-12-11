@@ -841,8 +841,9 @@ private theorem computableInPolyTime_branchClamped :
 
 private def prepScheduleParams (inp : BranchEvalInput) : BalancedSchedules.ScheduleParams :=
   let aug := branchAugScopes inp
-  ((inp.numVars, aug.length, branchQ_u inp), (branchr_u inp, inp.factorIncidence + inp.factorWidth),
-    scopeIncidencesList inp.numVars aug)
+  { numVars := inp.numVars, numFactors := aug.length, wordLen := branchQ_u inp,
+    alphabetSize := branchr_u inp, degreeCap := inp.factorIncidence + inp.factorWidth,
+    edges := scopeIncidencesList inp.numVars aug }
 
 /-- Private stage-input record `(inp, data)` passed from schedule construction into design-stage
 evaluation and finalization, avoiding `.1.1`/`.1.2` projection chains. -/
@@ -882,20 +883,20 @@ private def mkDesignFromScheds (p : BranchEvalInput × (List (List ℕ) × List 
 private def mkDesignPair (inp : BranchEvalInput) : DesignStageIn :=
   let p := prepScheduleParams inp
   mkDesignFromScheds (inp,
-    BalancedSchedules.constructBalancedSchedules p.1.1 p.1.2.1 p.1.2.2 p.2.1.1 p.2.1.2 p.2.2)
+    BalancedSchedules.constructBalancedSchedules p.numVars p.numFactors p.wordLen
+      p.alphabetSize p.degreeCap p.edges)
 
 private theorem exists_computableInO_mkDesignPair :
     ∃ P : BranchEvalInput → ℕ, PolyBounded (fun inp => (encBranchEvalInput inp).length) P ∧
       ComputableInO mkDesignPair encBranchEvalInput encDesignStageIn
         (fun inp => (branchr_u inp ^ branchQ_u inp + 1) * P inp) P := by
   obtain ⟨hn', _, _, hQu, hRu, hru, hA₀u, hDcap, _, haug⟩ := computableInPolyTime_branchClamped
-  have hprep : PolyT prepScheduleParams encBranchEvalInput
-      BalancedSchedules.encScheduleParams := by
-    unfold BalancedSchedules.encScheduleParams prepScheduleParams
-    exact (hn'.prod (((length_list (encList encNat)).comp haug).prod hQu)).prod
-      (((unary_to_binary.comp hru).prod
-        (binary_add' (by fun_prop) (by fun_prop))).prod
-        (computableInPolyTime_scopeIncidencesList hn' haug))
+  have hprep : PolyT prepScheduleParams encBranchEvalInput BalancedSchedules.encScheduleParams :=
+    BalancedSchedules.encScheduleParams_mk_polyTime
+      (BalancedSchedules.encScheduleDims_mk_polyTime hn' ((length_list _).comp haug) hQu)
+      (BalancedSchedules.encLabelBounds_mk_polyTime (unary_to_binary.comp hru)
+        (binary_add' (by fun_prop) (by fun_prop)))
+      (computableInPolyTime_scopeIncidencesList hn' haug)
   let eSchOut := encProd (encList (encList encNat)) (encList (encList encNat))
   have hbuild : PolyT mkDesignFromScheds (encProd encBranchEvalInput eSchOut) encDesignStageIn := by
     have hp1 : PolyT Prod.fst (encProd encBranchEvalInput eSchOut) encBranchEvalInput :=
@@ -914,7 +915,8 @@ private theorem exists_computableInO_mkDesignPair :
     (PolyBounded.of_polynomiallyBounded _ hpoly).comp hprep.polyBounded_length
   let cMid := cSched.comp cPrep
   have hmid : ComputableInO (fun inp => let p := prepScheduleParams inp
-      BalancedSchedules.constructBalancedSchedules p.1.1 p.1.2.1 p.1.2.2 p.2.1.1 p.2.1.2 p.2.2)
+      BalancedSchedules.constructBalancedSchedules p.numVars p.numFactors p.wordLen
+        p.alphabetSize p.degreeCap p.edges)
       encBranchEvalInput eSchOut (fun inp => (branchr_u inp ^ branchQ_u inp + 1) *
         (1 * poly (BalancedSchedules.encScheduleParams (prepScheduleParams inp)).length +
           cPrep.time inp)) cMid.space :=
