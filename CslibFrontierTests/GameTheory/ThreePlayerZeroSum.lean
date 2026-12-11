@@ -207,15 +207,18 @@ theorem irrationalThreePlayerGame_cost_attains_all :
   · simp only [irrationalThreePlayerGame_cost_zero, eq_self, ↓reduceIte]
     norm_num
 
-/-- Downstream evaluation of `irrationalThreePlayerGame.deviationCost` at `irrationalThreePlayerEq`. -/
+/-- Downstream evaluation of `irrationalThreePlayerGame.deviationCost` at
+`irrationalThreePlayerEq`. -/
 example : irrationalThreePlayerGame.deviationCost irrationalThreePlayerEq 0 false = 0 := by
   simp
 
 example : irrationalThreePlayerGame.deviationCost irrationalThreePlayerEq 0 true = 0 := by
   rw [irrationalThreePlayerGame_deviationCost_true
     (fun i => (isMixedNash_irrationalThreePlayerGame_iff.2 rfl).1 i)]
-  simp only [irrationalThreePlayerEq_true, ite_eq_left rfl, one_mul]
-  nlinarith only [Real.mul_self_sqrt zero_le_two]
+  simp only [irrationalThreePlayerEq_true, eq_self, ↓reduceIte, one_mul]
+  have hsq : Real.sqrt 2 ^ 2 = 2 := Real.sq_sqrt (by norm_num)
+  ring_nf
+  linarith
 
 end CslibFrontierTests.GameTheory.IrrationalNash
 
