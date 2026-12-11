@@ -1,0 +1,17 @@
+# Yosys script: map ctr_drbg8_dom (with OpenTitan's masked S-box, DOM AND and MixColumns, and
+# Kreyvium; converted by sv2v) to iCE40 cells for the HX8K. Every module is synthesized and
+# mapped on its own (`keep_hierarchy`), so that no optimization and no lookup table crosses a
+# module boundary: in particular not between the two share instances, the share domains of the
+# DOM gadgets, the `prim_buf` barriers and the `prim_flop_en` registers. The design is flattened
+# only afterwards, which adds no logic. `hier.json` (before) and `flat.json` (after) are the
+# inputs of share_check.py; `flat.json` is the input of nextpnr.
+read_verilog -sv ctr_drbg8_dom.v
+hierarchy -top ctr_drbg8_dom
+setattr -mod -set keep_hierarchy 1 *
+synth_ice40 -top ctr_drbg8_dom
+tee -o stat_modules.txt stat
+write_json hier.json
+setattr -mod -unset keep_hierarchy *
+flatten
+tee -o stat.txt stat
+write_json flat.json

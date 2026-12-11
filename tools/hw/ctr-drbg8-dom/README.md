@@ -86,3 +86,45 @@ sharings of Key, V, the provided data and the Kreyvium key and IV.
    and a random key/IV pair, the first 512 key-stream bits equal those of `kreyvium_ref.py`;
 2. the CTR_DRBG sequence above (each instantiate and reseed rekeying Kreyvium with a random
    key/IV pair), then FIPS 197 C.3, with the masks drawn from Kreyvium.
+
+## Synthesis for the iCE40 HX8K
+
+```sh
+sh tools/hw/ctr-drbg8-dom/build.sh [output-directory]
+```
+
+Needs sv2v, Yosys, Python 3, nextpnr-ice40 and icetime (icestorm). The pipeline:
+1. sv2v converts the RTL with the OpenTitan files of `files.txt`;
+2. Yosys (`synth.ys`) runs `synth_ice40` with `keep_hierarchy` on every module, so every module
+   is optimized and mapped to lookup tables on its own: no lookup table reads both share
+   instances, and the share domains of the DOM gadgets, the `prim_buf` barriers and the
+   `prim_flop_en` registers stay as OpenTitan wrote them. The design is flattened afterwards;
+3. `share_check.py` checks the mapped netlist (below) and fails the build if the check fails;
+4. nextpnr-ice40 places and routes it for `--hx8k --package ct256` (I/O pins unconstrained) and
+   reports the timing; icetime checks the timing of the placed design. The build stops there.
+
+The share check gives every flip-flop and input a share (A, B or neither, from the instance that
+owns it; for OpenTitan's `prim_flop_en` from the half of `{share a, share b}` it holds) and
+computes, for every lookup table, the sources in its combinational fan-in (its glitch-extended
+probe). Lookup tables whose fan-in holds both shares are allowed only inside the DOM S-box and the
+DOM AND (the cross-domain products, by design) and in the two recombinations: the output block
+and the Kreyvium key and IV, combined when they are loaded. Lookup tables whose fan-in holds both
+shares of one register bit are allowed only in the two recombinations. nextpnr packs lookup
+tables with flip-flops and carries into logic cells but does not merge lookup tables, so the check
+carries over to the placed design. It is structural: whether the DOM gadgets leak is not decided
+by it.
+
+Recorded results (sv2v 0.0.13.1, Yosys 0.62, nextpnr-ice40 0.11.1, icestorm 2025-06-03, seed 1):
+
+| | |
+|---|---|
+| cells | 1,929 SB_LUT4, 2,792 flip-flops, 17 SB_CARRY, no block RAM |
+| HX8K utilisation | 3,808 / 7,680 logic cells (50 %), 50 / 206 I/O, 0 / 32 RAM |
+| Fmax (nextpnr) | 71.4 MHz; icetime 14.72 ns (67.9 MHz) |
+| share check | passes |
+
+In the share check, 244 of the 1,929 lookup tables see both shares: 228 in the DOM S-box and the
+DOM AND, 8 in the output XOR and 8 in the Kreyvium key/IV input; the 16 that see both shares of
+one register bit are the output XOR and the Kreyvium input. Kreyvium (544 flip-flops, 8 rounds
+per cycle) takes about 650 logic cells; the masked core alone is about 3,160 (41 %). At 70 MHz an
+AES call takes about 27 µs and a generate request about 107 µs.
