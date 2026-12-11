@@ -78,9 +78,9 @@ variable (loN loD hiN hiD : List Bool → ℕ)
 @[expose] def intervalA (x : List Bool) : ℕ :=
   intervalP loN hiD x * 2 ^ x.length / intervalQ loD hiD x
 
-/-- `B = ⌈b 2^n⌉ - 1` for `b = hiN x / hiD x` and `n = |x|`. -/
+/-- `B = ⌈b 2^n⌉ - 1` for `b = hiN x / hiD x > 0` and `n = |x|` (truncating to `0` at `b = 0`). -/
 @[expose] def intervalB (x : List Bool) : ℕ :=
-  (intervalR hiN loD x * 2 ^ x.length - 1) / intervalQ loD hiD x
+  (intervalR loD hiN x * 2 ^ x.length - 1) / intervalQ loD hiD x
 
 /-- The number `s` of low bits after the longest common prefix of the `n`-bit words of `A`
 and `B`. -/
@@ -91,7 +91,7 @@ and `B`. -/
 `a 2^n + 1 < b 2^n`, i.e., `b - a > 2^{-n}`. -/
 @[expose] def intervalHeavy (x : List Bool) : Bool :=
   decide (intervalP loN hiD x * 2 ^ x.length + intervalQ loD hiD x <
-    intervalR hiN loD x * 2 ^ x.length)
+    intervalR loD hiN x * 2 ^ x.length)
 
 /-- The heavy payload `z`: the longest common prefix of the `n`-bit words of `A` and `B`. -/
 @[expose] def intervalPayload (x : List Bool) : List Bool :=
@@ -117,13 +117,10 @@ theorem intervalHeavy_polyTime (hloN : ComputableInPolyTime loN encBits encNat)
     (hloD : ComputableInPolyTime loD encBits encNat)
     (hhiN : ComputableInPolyTime hiN encBits encNat)
     (hhiD : ComputableInPolyTime hiD encBits encNat) :
-    ComputableInPolyTime (intervalHeavy loN loD hiN hiD) encBits encBool := by
-  have _ : ComputableInPolyTime (intervalQ loD hiD) encBits encNat := by polytime [intervalQ]
-  have _ : ComputableInPolyTime (fun x => intervalP loN hiD x * 2 ^ x.length) encBits encNat := by
-    polytime [intervalP]
-  have _ : ComputableInPolyTime (fun x => intervalR hiN loD x * 2 ^ x.length) encBits encNat := by
-    polytime [intervalR]
-  polytime [intervalHeavy]
+    ComputableInPolyTime (intervalHeavy loN loD hiN hiD) encBits encBool :=
+  ComputableInPolyTime.binary_lt'
+    (ComputableInPolyTime.binary_add' (by polytime [intervalP]) (by polytime [intervalQ]))
+    (by polytime [intervalR])
 
 /-- The rational-interval common-prefix code is computable in polynomial time when the rational
 endpoints are. -/
@@ -135,7 +132,7 @@ theorem intervalCompress_polyTime (hloN : ComputableInPolyTime loN encBits encNa
   have hQ : ComputableInPolyTime (intervalQ loD hiD) encBits encNat := by polytime [intervalQ]
   have hP2 : ComputableInPolyTime (fun x => intervalP loN hiD x * 2 ^ x.length) encBits encNat := by
     polytime [intervalP]
-  have hR2 : ComputableInPolyTime (fun x => intervalR hiN loD x * 2 ^ x.length) encBits encNat := by
+  have hR2 : ComputableInPolyTime (fun x => intervalR loD hiN x * 2 ^ x.length) encBits encNat := by
     polytime [intervalR]
   have hA : ComputableInPolyTime (intervalA loN loD hiD) encBits encNat :=
     ComputableInPolyTime.binary_div.comp (hP2.prod hQ)
@@ -159,7 +156,7 @@ theorem intervalCompress_polyTime (hloN : ComputableInPolyTime loN encBits encNa
 with a gap `a 2^n + 1 < b 2^n`, the dyadic point `M = (2Z+1) 2^{s-1}` determined by the longest
 common prefix of `A` and `B` lies strictly between `a 2^n` and `b 2^n`, and
 `(b - a) 2^n ≤ 2^s`. -/
-theorem core {A B n : ℕ} {a b : ℝ}
+private theorem core {A B n : ℕ} {a b : ℝ}
     (hA : (A : ℝ) ≤ a * 2 ^ n) (hA' : a * 2 ^ n < A + 1)
     (hB : (B : ℝ) < b * 2 ^ n) (hB' : b * 2 ^ n ≤ B + 1)
     (hgap : a * 2 ^ n + 1 < b * 2 ^ n) (hb1 : b ≤ 1) :
@@ -179,20 +176,20 @@ theorem core {A B n : ℕ} {a b : ℝ}
   refine ⟨hAn, hs1, Nat.size_le.mpr (Nat.xor_lt_two_pow hAn hBn), by cast_linarith,
     by cast_linarith, by cast_nlinarith [Nat.div_mul_le_self A (2 ^ s)]⟩
 
-theorem intervalQ_pos {x : List Bool} (hlo : loD x ≠ 0) (hhi : hiD x ≠ 0) :
+private theorem intervalQ_pos {x : List Bool} (hlo : loD x ≠ 0) (hhi : hiD x ≠ 0) :
     0 < intervalQ loD hiD x :=
   Nat.mul_pos (Nat.pos_of_ne_zero hlo) (Nat.pos_of_ne_zero hhi)
 
-theorem intervalAR_mul_eq {x : List Bool} (hlo : loD x ≠ 0) (hhi : hiD x ≠ 0) :
+private theorem intervalAR_mul_eq {x : List Bool} (hlo : loD x ≠ 0) (hhi : hiD x ≠ 0) :
     ((loN x : ℝ) / loD x) * 2 ^ x.length =
       ((intervalP loN hiD x * 2 ^ x.length : ℕ) : ℝ) / intervalQ loD hiD x := by
   unfold intervalP intervalQ
   push_cast
   field_simp [Nat.cast_ne_zero.mpr hlo, Nat.cast_ne_zero.mpr hhi]
 
-theorem intervalBR_mul_eq {x : List Bool} (hlo : loD x ≠ 0) (hhi : hiD x ≠ 0) :
+private theorem intervalBR_mul_eq {x : List Bool} (hlo : loD x ≠ 0) (hhi : hiD x ≠ 0) :
     ((hiN x : ℝ) / hiD x) * 2 ^ x.length =
-      ((intervalR hiN loD x * 2 ^ x.length : ℕ) : ℝ) / intervalQ loD hiD x := by
+      ((intervalR loD hiN x * 2 ^ x.length : ℕ) : ℝ) / intervalQ loD hiD x := by
   unfold intervalR intervalQ
   push_cast
   field_simp [Nat.cast_ne_zero.mpr hlo, Nat.cast_ne_zero.mpr hhi]
@@ -207,6 +204,13 @@ theorem intervalHeavy_iff {x : List Bool} (hlo : loD x ≠ 0) (hhi : hiD x ≠ 0
   push_cast
   rfl
 
+/-- A heavy word has nonzero upper numerator. -/
+theorem hiN_ne_zero_of_intervalHeavy {x : List Bool}
+    (hh : intervalHeavy loN loD hiN hiD x = true) : hiN x ≠ 0 := by
+  intro h0
+  have := of_decide_eq_true hh
+  simp [intervalR, h0] at this
+
 /-- `A ≤ a 2^n < A + 1`. -/
 theorem intervalA_bounds {x : List Bool} (hlo : loD x ≠ 0) (hhi : hiD x ≠ 0) :
     (intervalA loN loD hiD x : ℝ) ≤ ((loN x : ℝ) / loD x) * 2 ^ x.length ∧
@@ -219,17 +223,18 @@ theorem intervalA_bounds {x : List Bool} (hlo : loD x ≠ 0) (hhi : hiD x ≠ 0)
   rw [intervalAR_mul_eq hlo hhi, le_div_iff₀ hQ', div_lt_iff₀ hQ']
   exact ⟨mod_cast Nat.div_mul_le_self _ _, by linarith⟩
 
-/-- `B < b 2^n ≤ B + 1` for a heavy word. -/
+/-- `B < b 2^n ≤ B + 1` whenever `hiN x ≠ 0` (so `b > 0`). -/
 theorem intervalB_bounds {x : List Bool} (hlo : loD x ≠ 0) (hhi : hiD x ≠ 0)
-    (hh : intervalHeavy loN loD hiN hiD x = true) :
+    (hhiN : hiN x ≠ 0) :
     (intervalB loD hiN hiD x : ℝ) < ((hiN x : ℝ) / hiD x) * 2 ^ x.length ∧
     ((hiN x : ℝ) / hiD x) * 2 ^ x.length ≤ intervalB loD hiN hiD x + 1 := by
   have hQ := intervalQ_pos hlo hhi
-  have := of_decide_eq_true hh
-  have h2 : intervalR hiN loD x * 2 ^ x.length - 1 <
+  have hRpos : 0 < intervalR loD hiN x * 2 ^ x.length :=
+    Nat.mul_pos (Nat.mul_pos (Nat.pos_of_ne_zero hhiN) (Nat.pos_of_ne_zero hlo)) (Nat.two_pow_pos _)
+  have h2 : intervalR loD hiN x * 2 ^ x.length - 1 <
       (intervalB loD hiN hiD x + 1) * intervalQ loD hiD x := by
     simpa [intervalB, add_mul] using
-      Nat.lt_div_mul_add (a := intervalR hiN loD x * 2 ^ x.length - 1) hQ
+      Nat.lt_div_mul_add (a := intervalR loD hiN x * 2 ^ x.length - 1) hQ
   rw [intervalBR_mul_eq hlo hhi, lt_div_iff₀ (Nat.cast_pos.mpr hQ),
     div_le_iff₀ (Nat.cast_pos.mpr hQ)]
   exact ⟨mod_cast (Nat.div_mul_le_self _ _).trans_lt (by omega), mod_cast (by omega)⟩
@@ -250,7 +255,7 @@ theorem intervalHeavy_spec {x : List Bool} (hlo : loD x ≠ 0) (hhi : hiD x ≠ 
     ((hiN x : ℝ) / hiD x - (loN x : ℝ) / loD x) *
       2 ^ (x.length - intervalS loN loD hiN hiD x) ≤ 1 := by
   obtain ⟨hA, hA'⟩ := intervalA_bounds (loN := loN) hlo hhi
-  obtain ⟨hB, hB'⟩ := intervalB_bounds hlo hhi hh
+  obtain ⟨hB, hB'⟩ := intervalB_bounds hlo hhi (hiN_ne_zero_of_intervalHeavy hh)
   have hgap := (intervalHeavy_iff hlo hhi).mp hh
   obtain ⟨hAn, hs1, hsn, hM1, hM2, hlen⟩ := core hA hA' hB hB' hgap hb1
   have hS : intervalS loN loD hiN hiD x =
@@ -324,11 +329,31 @@ theorem two_pow_length_intervalCompress_mul_le {x : List Bool} (hlo : loD x ≠ 
       le_of_not_gt fun h => hh ((intervalHeavy_iff hlo hhi).mpr h)
     rw [List.length_cons, pow_succ]
     have hdiff : ((hiN x : ℝ) / hiD x - (loN x : ℝ) / loD x) * (2 : ℝ) ^ x.length ≤ 1 := by
-      rw [sub_mul]; linarith
+      rw [sub_mul]
+      linarith
     calc (2 : ℝ) ^ x.length * 2 * ((hiN x : ℝ) / hiD x - (loN x : ℝ) / loD x)
         = (((hiN x : ℝ) / hiD x - (loN x : ℝ) / loD x) * (2 : ℝ) ^ x.length) * 2 := by ring
       _ ≤ 1 * 2 := mul_le_mul_of_nonneg_right hdiff (by norm_num)
       _ = 2 := one_mul 2
+
+/-- Rational-interval compression separates any two words whose intervals `(a(x), b(x)]` and
+`(a(x'), b(x')]` are disjoint whenever `x ≠ x'`. -/
+theorem intervalCompress_injective {x x' : List Bool}
+    (hlo : loD x ≠ 0) (hhi : hiD x ≠ 0) (hb1 : (hiN x : ℝ) / hiD x ≤ 1)
+    (hlo' : loD x' ≠ 0) (hhi' : hiD x' ≠ 0) (hb1' : (hiN x' : ℝ) / hiD x' ≤ 1)
+    (hdisj : x ≠ x' → (hiN x : ℝ) / hiD x ≤ (loN x' : ℝ) / loD x' ∨
+      (hiN x' : ℝ) / hiD x' ≤ (loN x : ℝ) / loD x)
+    (h : intervalCompress loN loD hiN hiD x = intervalCompress loN loD hiN hiD x') : x = x' := by
+  cases hh : intervalHeavy loN loD hiN hiD x <;> cases hh' : intervalHeavy loN loD hiN hiD x'
+  · simpa [intervalCompress, hh, hh'] using h
+  · simp [intervalCompress, hh, hh'] at h
+  · simp [intervalCompress, hh, hh'] at h
+  · by_contra hne
+    obtain ⟨hM1, hM2⟩ := dyadicMidpoint_intervalPayload hlo hhi hb1 hh
+    obtain ⟨hM1', hM2'⟩ := dyadicMidpoint_intervalPayload hlo' hhi' hb1' hh'
+    simp only [intervalCompress, hh, hh', ite_true, List.cons.injEq, true_and] at h
+    rw [h] at hM1 hM2
+    rcases hdisj hne with hba | hba' <;> linarith
 
 end Interval
 
@@ -347,7 +372,7 @@ or `0` at the least word. -/
 def cP (x : List Bool) : ℕ := intervalP (loNum num) den x
 
 /-- The numerator of `b = D_n({y ≤ x})` over the common denominator `cQ`. -/
-def cR (x : List Bool) : ℕ := intervalR num (loDen den) x
+def cR (x : List Bool) : ℕ := intervalR (loDen den) num x
 
 /-- The common denominator of `a` and `b`. -/
 def cQ (x : List Bool) : ℕ := intervalQ (loDen den) den x
@@ -424,11 +449,13 @@ theorem cdf_eq (x : List Bool) : D.cdf x = ENNReal.ofReal (bR num den x) :=
 
 omit hcdf hden in
 theorem aR_nonneg (x : List Bool) : 0 ≤ aR num den x := by
-  unfold aR; positivity
+  unfold aR
+  positivity
 
 omit hcdf hden in
 theorem bR_nonneg (x : List Bool) : 0 ≤ bR num den x := by
-  unfold bR; positivity
+  unfold bR
+  positivity
 
 theorem bR_le_one (x : List Bool) : bR num den x ≤ 1 :=
   ENNReal.ofReal_le_one.mp (cdf_eq hcdf hden x ▸ D.cdf_le_one x)
@@ -477,7 +504,7 @@ omit hcdf in
 theorem cB_bounds (x : List Bool) (hh : heavy num den x = true) :
     (cB num den x : ℝ) < bR num den x * 2 ^ x.length ∧
     bR num den x * 2 ^ x.length ≤ cB num den x + 1 :=
-  intervalB_bounds (loDen_ne_zero hden x) (hden x) hh
+  intervalB_bounds (loDen_ne_zero hden x) (hden x) (hiN_ne_zero_of_intervalHeavy hh)
 
 /-- The facts about a word of large probability used by Claim 20. -/
 theorem heavy_spec (x : List Bool) (hh : heavy num den x = true) :
@@ -510,37 +537,27 @@ theorem two_pow_length_compress_mul_le (x : List Bool) :
     (two_pow_length_intervalCompress_mul_le (loDen_ne_zero hden x) (hden x)
       (bR_le_one hcdf hden x))
 
-/-- Heavy words of the same length with distinct values have distinct codes. -/
-theorem not_compress_eq_of_lt {x x' : List Bool} (hlen : x.length = x'.length)
-    (hh : heavy num den x = true) (hh' : heavy num den x' = true)
-    (hlt : BitString.binaryValue x < BitString.binaryValue x')
-    (h : compress num den x = compress num den x') : False := by
-  obtain ⟨-, hM2⟩ := dyadicMidpoint_intervalPayload (loDen_ne_zero hden x) (hden x)
-    (bR_le_one hcdf hden x) hh
-  obtain ⟨hM1', -⟩ := dyadicMidpoint_intervalPayload (loDen_ne_zero hden x') (hden x')
-    (bR_le_one hcdf hden x') hh'
-  rw [heavy] at hh hh'
-  simp only [compress, intervalCompress, hh, hh', ite_true, List.cons.injEq, true_and] at h
-  have hba : bR num den x ≤ aR num den x' := (ENNReal.ofReal_le_ofReal_iff (aR_nonneg x')).mp
-    (by simpa only [cdf_eq hcdf hden, cdfLo_eq hcdf hden] using D.cdf_le_cdfLo hlen hlt)
-  rw [h] at hM2
-  exact (hM2.trans_le hba).not_gt hM1'
-
 /-- **Claim 20, injectivity.** The code is injective on words of each length (on all of them,
 not only on the support of `D_n`). -/
 theorem compress_injective {x x' : List Bool} (hlen : x.length = x'.length)
     (h : compress num den x = compress num den x') : x = x' := by
-  cases hh : heavy num den x <;> cases hh' : heavy num den x'
-  · rw [heavy] at hh hh'
-    simpa [compress, intervalCompress, hh, hh'] using h
-  · rw [heavy] at hh hh'
-    simp [compress, intervalCompress, hh, hh'] at h
-  · rw [heavy] at hh hh'
-    simp [compress, intervalCompress, hh, hh'] at h
-  · rcases lt_trichotomy (BitString.binaryValue x) (BitString.binaryValue x') with hlt | heq | hgt
-    · exact (not_compress_eq_of_lt hcdf hden hlen hh hh' hlt h).elim
-    · exact BitString.binaryValue_injective_of_length_eq hlen heq
-    · exact (not_compress_eq_of_lt hcdf hden hlen.symm hh' hh hgt h.symm).elim
+  refine intervalCompress_injective (loDen_ne_zero hden x) (hden x) (bR_le_one hcdf hden x)
+    (loDen_ne_zero hden x') (hden x') (bR_le_one hcdf hden x') (fun hne => ?_) h
+  have hba {u v : List Bool} (hl : u.length = v.length)
+      (hlt : BitString.binaryValue u < BitString.binaryValue v) : bR num den u ≤ aR num den v :=
+    (ENNReal.ofReal_le_ofReal_iff (aR_nonneg v)).mp
+      (by simpa only [cdf_eq hcdf hden, cdfLo_eq hcdf hden] using D.cdf_le_cdfLo hl hlt)
+  rcases lt_trichotomy (BitString.binaryValue x) (BitString.binaryValue x') with hlt | heq | hgt
+  · exact Or.inl (hba hlen hlt)
+  · exact (hne (BitString.binaryValue_injective_of_length_eq hlen heq)).elim
+  · exact Or.inr (hba hlen.symm hgt)
+
+/-- Heavy words of the same length with distinct values have distinct codes. -/
+theorem not_compress_eq_of_lt {x x' : List Bool} (hlen : x.length = x'.length)
+    (_hh : heavy num den x = true) (_hh' : heavy num den x' = true)
+    (hlt : BitString.binaryValue x < BitString.binaryValue x')
+    (h : compress num den x = compress num den x') : False :=
+  hlt.ne (congrArg BitString.binaryValue (compress_injective hcdf hden hlen h))
 
 end Claim
 

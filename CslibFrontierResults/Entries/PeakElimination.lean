@@ -18,7 +18,8 @@ register_result "global-peak-elimination-code-and-inverse" where
   topic := "average-case complexity"
   sources := [
     { paper := AroraBarak07, theorem := "Lemma 15.9 and Chapter 15, Exercise 5",
-      locator := "Web draft 2007-01-08, printed pp. 275 and 279; PDF pp. 291 and 295" }
+      locator := "Web draft 2007-01-08: Lemma 15.9, printed p. 275 / PDF p. 291; \
+        Ch. 15 Exercise 5, printed p. 279 / PDF p. 295" }
   ]
   theorems := [
     Cslib.Complexity.PeakElimination.exists_peakElimination_code,
