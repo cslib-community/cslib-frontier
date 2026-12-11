@@ -4,9 +4,13 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Phillipp Schoppmann
 -/
 
--- upstream: local-only (test driver)
+module
+-- upstream: local-only (tests)
+
+import CslibFrontier.Init
 import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.FacetExtension
-import CslibFrontier.Foundations.Geometry.Polyhedra.Polytope
+
+set_option linter.privateModule false
 
 /-!
 # Tests for facet-count polytope extensions and Yannakakis's theorem
@@ -19,6 +23,10 @@ Verifies `HasPolytopeExtension`, `IsPolytope.ncard_facets_le_of_ineq_eq`,
 * the 6-facet hexagon admitting a `5`-facet polytope extension via its `5`-inequality extended
   formulation,
 * zero-dimensional boundary witnesses (`{0}` and `∅` at `r = 0`),
+* boundary `ncard_facets_le_of_ineq_eq`, `exists_irredundant_facets_le` (including `{0}` and `∅`),
+  `HasExtendedFormulation.of_le`, `hasPolytopeExtension_of_affineImage`,
+  `hasPolytopeExtension_of_nonnegRank_slackMatrix_le`, and `ncard_facets_image_of_injective`
+  checks,
 * linear-projection witness via `hasPolytopeExtension_of_linearImage`.
 -/
 
@@ -69,18 +77,18 @@ private lemma unitInterval_nontrivial : unitInterval.Nontrivial :=
    fun _ => 1, (mem_unitInterval_iff _).2 ⟨zero_le_one, le_rfl⟩,
    fun h => by simpa only [zero_ne_one] using congrFun h 0⟩
 
-theorem unitInterval_affineDim_pos : 1 ≤ affineDim unitInterval :=
+private theorem unitInterval_affineDim_pos : 1 ≤ affineDim unitInterval :=
   affineDim_pos_iff_nontrivial.2 unitInterval_nontrivial
 
 private lemma slackMatrix_unitInterval :
     unitA.slackMatrix unitb unitV = !![(1 : ℝ), 0; 0, 1] := by
   ext i j
   fin_cases i <;> fin_cases j <;>
-    norm_num [Matrix.slackMatrix, unitA, unitb, unitV, dotProduct, Fin.sum_univ_one]
+    norm_num [Matrix.slackMatrix_apply, unitA, unitb, unitV, dotProduct, Fin.sum_univ_one]
 
 /-- Positive non-vacuity instance: `[0, 1]` satisfies all three equivalent Theorem 3 conditions
 at `r = 2`, giving `HasPolytopeExtension unitInterval 2`. -/
-theorem unitInterval_theorem3_two :
+private theorem unitInterval_theorem3_two :
     HasExtendedFormulation unitInterval 2 ∧ HasPolytopeExtension unitInterval 2 ∧
       (unitA.slackMatrix unitb unitV).nonnegRank ≤ 2 := by
   have heq := hasExtendedFormulation_iff_hasPolytopeExtension_iff_nonnegRank_le_of_nontrivial
@@ -94,7 +102,7 @@ theorem unitInterval_theorem3_two :
 
 /-- Negative / sharpness witness: `[0, 1]` has `nonnegRank = 2 > 1`, so neither an extended
 formulation nor a polytope extension with at most `1` facet exists. -/
-theorem unitInterval_not_one :
+private theorem unitInterval_not_one :
     ¬ HasExtendedFormulation unitInterval 1 ∧ ¬ HasPolytopeExtension unitInterval 1 := by
   have heq := hasExtendedFormulation_iff_hasPolytopeExtension_iff_nonnegRank_le_of_nontrivial
     (P := unitInterval) rfl unitInterval_eq_convexHull unitInterval_nontrivial (r := 1)
@@ -128,8 +136,12 @@ private abbrev hexagon : Set (Fin 2 → ℝ) := {x | hexA *ᵥ x ≤ hexb}
 private lemma hexagon_coords_le {x : Fin 2 → ℝ} (hx : x ∈ hexagon) :
     x 0 + x 1 ≤ 2 ∧ x 1 ≤ 1 ∧ -x 0 + x 1 ≤ 2 ∧
       -x 0 - x 1 ≤ 2 ∧ -x 1 ≤ 1 ∧ x 0 - x 1 ≤ 2 := by
-  have h0 := hx 0; have h1 := hx 1; have h2 := hx 2
-  have h3 := hx 3; have h4 := hx 4; have h5 := hx 5
+  have h0 := hx 0
+  have h1 := hx 1
+  have h2 := hx 2
+  have h3 := hx 3
+  have h4 := hx 4
+  have h5 := hx 5
   norm_num [mulVec, dotProduct, Fin.sum_univ_two, hexA, hexb] at h0 h1 h2 h3 h4 h5
   exact ⟨by linarith, by linarith, by linarith, by linarith, by linarith, by linarith⟩
 
@@ -160,7 +172,7 @@ private lemma hexagon_isPolytope : IsPolytope hexagon := by
 
 /-- The 6-facet hexagon admits a polytope extension with at most `5` facets, produced by applying
 `(iii) ⇒ (ii)` to its `5`-inequality extended formulation. -/
-theorem hexagon_hasPolytopeExtension_five : HasPolytopeExtension hexagon 5 := by
+private theorem hexagon_hasPolytopeExtension_five : HasPolytopeExtension hexagon 5 := by
   let E : Matrix (Fin 5) (Fin 2) ℝ := !![0, 1; 0, -1; -1, 0; 0, 0; 1, 0]
   let F : Matrix (Fin 5) (Fin 1) ℝ := !![1; 1; -1; -1; -1]
   let g : Fin 5 → ℝ := ![1, 1, 1, 0, 1]
@@ -190,19 +202,25 @@ theorem hexagon_hasPolytopeExtension_five : HasPolytopeExtension hexagon 5 := by
             simp only [max_eq_right, max_eq_left, h'] <;> linarith
         · rw [max_eq_left h]; linarith
       fin_cases i <;>
-        norm_num [Pi.add_apply, mulVec, dotProduct, Fin.sum_univ_two, Fin.sum_univ_one, E, F, g] <;>
+        norm_num [Pi.add_apply, mulVec, dotProduct, Fin.sum_univ_two, Fin.sum_univ_one,
+          E, F, g] <;>
         linarith
     · rintro ⟨y, hy, -⟩ i
-      have r0 := hy 0; have r1 := hy 1; have r2 := hy 2; have r3 := hy 3; have r4 := hy 4
-      norm_num [Pi.add_apply, mulVec, dotProduct, Fin.sum_univ_two, Fin.sum_univ_one, E, F, g]
-        at r0 r1 r2 r3 r4
-      fin_cases i <;> norm_num [mulVec, dotProduct, Fin.sum_univ_two, hexA, hexb] <;> linarith
+      have r0 := hy 0
+      have r1 := hy 1
+      have r2 := hy 2
+      have r3 := hy 3
+      have r4 := hy 4
+      norm_num [Pi.add_apply, mulVec, dotProduct, Fin.sum_univ_two, Fin.sum_univ_one,
+        E, F, g] at r0 r1 r2 r3 r4
+      fin_cases i <;>
+        norm_num [mulVec, dotProduct, Fin.sum_univ_two, hexA, hexb] <;> linarith
   exact (HasExtendedFormulation.hasPolytopeExtension_of_isPolytope hexagon_isPolytope
     ⟨1, 0, E, F, g, 0, 0, 0, hEF⟩)
 
 /-- Boundary `dim = 0` and empty witnesses: both `{0}` and `∅` violate `1 ≤ affineDim` and
 `Nontrivial`, while still satisfying `(iii) ⇔ (ii)` at `r = 0`. -/
-theorem boundary_zero_dim :
+private theorem boundary_zero_dim :
     affineDim ({(0 : Fin 1 → ℝ)} : Set (Fin 1 → ℝ)) = 0 ∧
       ¬ 1 ≤ affineDim ({(0 : Fin 1 → ℝ)} : Set (Fin 1 → ℝ)) ∧
       HasPolytopeExtension ({(0 : Fin 1 → ℝ)} : Set (Fin 1 → ℝ)) 0 ∧
@@ -230,7 +248,7 @@ theorem boundary_zero_dim :
 
 /-- Linear-projection witness: projecting `[0, 1]` via negation preserves its `2`-facet polytope
 extension via `hasPolytopeExtension_of_linearImage`. -/
-theorem linearImage_unitInterval_extension :
+private theorem linearImage_unitInterval_extension :
     HasPolytopeExtension ((- ·) '' unitInterval) 2 := by
   have h2 := unitInterval_theorem3_two.2.1
   rcases hasPolytopeExtension_iff_exists_linearImage.1 h2 with ⟨d, Q, π, hQ, hπ, hr⟩
@@ -245,5 +263,63 @@ theorem linearImage_unitInterval_extension :
   · rintro ⟨y, hy, rfl⟩
     obtain ⟨z, hz, rfl⟩ := hπ ▸ hy
     exact ⟨z, hz, rfl⟩
+
+/-- Direct checks for the irredundant-H-rep, facet-count, padding, affine-image, injective-image,
+and `r > 0` slack-rank APIs on concrete polytopes. -/
+private theorem concrete_facet_api_checks :
+    (facets unitInterval).Finite ∧
+      (facets unitInterval).ncard ≤ 2 ∧
+      (∃ Lmin : Finset ((Fin 1 → ℝ) →ᵃ[ℝ] ℝ),
+        unitInterval = {z ∈ (affineSpan ℝ unitInterval : Set _) | ∀ ℓ ∈ Lmin, ℓ z ≤ 0} ∧
+        Lmin.card ≤ (facets unitInterval).ncard) ∧
+      (∃ Lsing : Finset ((Fin 1 → ℝ) →ᵃ[ℝ] ℝ),
+        ({(0 : Fin 1 → ℝ)} : Set (Fin 1 → ℝ)) =
+          {z ∈ (affineSpan ℝ {(0 : Fin 1 → ℝ)} : Set _) | ∀ ℓ ∈ Lsing, ℓ z ≤ 0} ∧
+        Lsing.card ≤ (facets ({(0 : Fin 1 → ℝ)} : Set (Fin 1 → ℝ))).ncard) ∧
+      HasExtendedFormulation unitInterval 3 ∧
+      HasPolytopeExtension unitInterval 3 ∧
+      HasPolytopeExtension unitInterval 2 ∧
+      HasExtendedFormulation unitInterval 2 ∧
+      (facets (AffineMap.id ℝ (Fin 1 → ℝ) '' unitInterval)).ncard = (facets unitInterval).ncard ∧
+      HasPolytopeExtension ((- ·) '' unitInterval) 2 := by
+  classical
+  have hunitP : IsPolytope unitInterval :=
+    ⟨Set.range unitV, Set.finite_range unitV, unitInterval_eq_convexHull⟩
+  have hsingP : IsPolytope ({(0 : Fin 1 → ℝ)} : Set (Fin 1 → ℝ)) :=
+    ⟨{0}, Set.finite_singleton 0, (convexHull_singleton 0).symm⟩
+  let unitℓ : Fin 2 → (Fin 1 → ℝ) →ᵃ[ℝ] ℝ := fun i =>
+    ((LinearMap.proj i).comp unitA.mulVecLin).toAffineMap - AffineMap.const ℝ _ (unitb i)
+  let L_ineq : Finset ((Fin 1 → ℝ) →ᵃ[ℝ] ℝ) := Finset.univ.image unitℓ
+  have hunitEq :
+      unitInterval =
+        {z | (∀ ℓ ∈ L_ineq, ℓ z ≤ 0) ∧
+          ∀ ℓ ∈ (∅ : Set ((Fin 1 → ℝ) →ᵃ[ℝ] ℝ)), ℓ z = 0} := by
+    ext x
+    have hℓ (i : Fin 2) : unitℓ i x = (unitA *ᵥ x) i - unitb i := rfl
+    simp only [unitInterval, L_ineq, Finset.mem_image, Finset.mem_univ, true_and,
+      forall_exists_index, forall_apply_eq_imp_iff, hℓ, sub_nonpos, Set.mem_empty_iff_false,
+      IsEmpty.forall_iff, implies_true, and_true, Set.mem_ofPred_eq, Pi.le_def]
+  have hncard : (facets unitInterval).ncard ≤ 2 :=
+    (IsPolytope.ncard_facets_le_of_ineq_eq hunitP L_ineq Set.finite_empty hunitEq).trans
+      ((Finset.card_image_le).trans_eq (Finset.card_fin 2))
+  have hEF3 : HasExtendedFormulation unitInterval 3 :=
+    unitInterval_theorem3_two.1.of_le (by decide)
+  have hPE_aff : HasPolytopeExtension ((- ·) '' unitInterval) 2 :=
+    hasPolytopeExtension_of_affineImage hunitP (-LinearMap.id : _ →ₗ[ℝ] _).toAffineMap rfl hncard
+  have hPE3 : HasPolytopeExtension unitInterval 3 := by
+    have hnonneg : (unitA.slackMatrix unitb unitV).nonnegRank ≤ 3 :=
+      unitInterval_theorem3_two.2.2.trans (by decide)
+    exact (hasExtendedFormulation_iff_hasPolytopeExtension_iff_nonnegRank_le
+      (P := unitInterval) rfl unitInterval_eq_convexHull (r := 3) (by decide)).2.2 hnonneg
+  have hPE2 : HasPolytopeExtension unitInterval 2 :=
+    hasPolytopeExtension_of_nonnegRank_slackMatrix_le rfl unitInterval_eq_convexHull
+      unitInterval_theorem3_two.2.2
+  have hiff := hasExtendedFormulation_iff_hasPolytopeExtension_of_isPolytope hunitP (r := 2)
+  exact ⟨IsPolytope.finite_facets hunitP, hncard,
+    IsPolytope.exists_irredundant_facets_le hunitP,
+    IsPolytope.exists_irredundant_facets_le hsingP,
+    hEF3, hPE3, hiff.1 unitInterval_theorem3_two.1,
+    HasPolytopeExtension.hasExtendedFormulation hPE2,
+    ncard_facets_image_of_injective Function.injective_id unitInterval, hPE_aff⟩
 
 end CslibFrontierTests.ExtendedFormulationFacet

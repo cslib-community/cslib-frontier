@@ -10,9 +10,7 @@ module
 public import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation
 public import CslibFrontier.Foundations.Geometry.Polyhedra.InequalitySystem
 import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.Reduction
-import CslibFrontier.Foundations.Data.ENat.IInf
 import CslibFrontier.Foundations.Geometry.Polyhedra.RegularSystem
-import Mathlib.Analysis.Normed.Module.FiniteDimension
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -35,8 +33,7 @@ extended formulation with `r` inequalities (`HasExtendedFormulation P r`, `(iii)
   `affineSpan ℝ Q` to equations and projecting gives `(ii) ⇒ (iii)`
   (`HasPolytopeExtension.hasExtendedFormulation`).
 * **Bounded polytope lift from a slack factorization**
-  (`hasPolytopeExtension_of_mul_eq_slackMatrix`,
-  `hasPolytopeExtension_of_nonnegRank_slackMatrix_le`): given `T * U = A.slackMatrix b V` with
+  (`hasPolytopeExtension_of_nonnegRank_slackMatrix_le`): given `T * U = A.slackMatrix b V` with
   `T, U ≥ 0`, pruning zero columns of `T` yields a bounded slack-form polytope `Q` whose facets
   are cut out by `y k = 0`, giving `(i) ⇒ (ii)` with ≤ `r` facets.
 * **Three-way Theorem 3 equivalence**
@@ -60,7 +57,7 @@ extended formulation with `r` inequalities (`HasExtendedFormulation P r`, `(iii)
 * `Cslib.Polyhedra.IsPolytope.ncard_facets_le_of_ineq_eq`: any polytope defined by finitely many
   inequalities and equations has at most as many geometric facets as inequalities.
 * `Cslib.Polyhedra.IsPolytope.exists_irredundant_facets_le`: minimal inequality description of a
-  nontrivial polytope inside its affine hull uses at most `(facets Q).ncard` inequalities.
+  polytope inside its affine hull uses at most `(facets Q).ncard` inequalities.
 * `HasPolytopeExtension.hasExtendedFormulation`,
   `HasExtendedFormulation.hasPolytopeExtension_of_isPolytope`,
   `hasPolytopeExtension_of_nonnegRank_slackMatrix_le`: the `(ii) ⇒ (iii)`, `(iii) ⇒ (ii)`, and
@@ -147,12 +144,10 @@ section GeometryHelpers
 
 open Module
 
-variable {E F : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
-  [NormedAddCommGroup F] [NormedSpace ℝ F]
-
-/-- A set in a finite-dimensional real normed space has positive affine dimension if and only if
+/-- A set in a finite-dimensional real vector space has positive affine dimension if and only if
 it is nontrivial (has at least two distinct points). -/
-theorem affineDim_pos_iff_nontrivial [FiniteDimensional ℝ E] {P : Set E} :
+theorem affineDim_pos_iff_nontrivial {E : Type*} [AddCommGroup E] [Module ℝ E]
+    [FiniteDimensional ℝ E] {P : Set E} :
     1 ≤ affineDim P ↔ P.Nontrivial := by
   constructor
   · intro hdim
@@ -167,24 +162,15 @@ theorem affineDim_pos_iff_nontrivial [FiniteDimensional ℝ E] {P : Set E} :
       exact hne⟩⟩
     exact Module.finrank_pos
 
-omit [NormedAddCommGroup E] [NormedSpace ℝ E] [NormedAddCommGroup F] [NormedSpace ℝ F] in
-private lemma affineMap_image_openSegment {V W : Type*} [AddCommGroup V] [Module ℝ V]
-    [AddCommGroup W] [Module ℝ W] (Φ : V →ᵃ[ℝ] W) (x y : V) :
-    Φ '' openSegment ℝ x y = openSegment ℝ (Φ x) (Φ y) := by
-  rw [openSegment_eq_image_lineMap, openSegment_eq_image_lineMap, Set.image_image]
-  exact Set.image_congr fun t _ => Φ.apply_lineMap x y t
-
-omit [NormedAddCommGroup E] [NormedSpace ℝ E] [NormedAddCommGroup F] [NormedSpace ℝ F] in
-private theorem isExtreme_image_of_leftInverse {V W : Type*} [AddCommGroup V] [Module ℝ V]
-    [AddCommGroup W] [Module ℝ W] {Φ : V →ᵃ[ℝ] W} {ψ : W →ᵃ[ℝ] V}
-    (hψ : ∀ z, ψ (Φ z) = z) {Q K : Set V} :
+private theorem isExtreme_image_of_injective {V W : Type*} [AddCommGroup V] [Module ℝ V]
+    [AddCommGroup W] [Module ℝ W] {Φ : V →ᵃ[ℝ] W} (hInj : Function.Injective Φ)
+    {Q K : Set V} :
     IsExtreme ℝ (Φ '' Q) (Φ '' K) ↔ IsExtreme ℝ Q K := by
-  have hInj : Function.Injective Φ := fun x y h => by simpa only [hψ] using congrArg ψ h
   constructor
   · intro hExt
     refine ⟨(Set.image_subset_image_iff hInj).1 hExt.subset, fun x hx y hy z hz hseg => ?_⟩
     have hseg' : Φ z ∈ openSegment ℝ (Φ x) (Φ y) :=
-      affineMap_image_openSegment Φ x y ▸ mem_image_of_mem Φ hseg
+      image_openSegment ℝ Φ x y ▸ mem_image_of_mem Φ hseg
     obtain ⟨u, hu, huq⟩ := hExt.left_mem_of_mem_openSegment (mem_image_of_mem Φ hx)
       (mem_image_of_mem Φ hy) (mem_image_of_mem Φ hz) hseg'
     exact hInj huq ▸ hu
@@ -192,38 +178,32 @@ private theorem isExtreme_image_of_leftInverse {V W : Type*} [AddCommGroup V] [M
     refine ⟨Set.image_mono hExt.subset, ?_⟩
     rintro _ ⟨x, hx, rfl⟩ _ ⟨y, hy, rfl⟩ _ ⟨z, hz, rfl⟩ hseg
     have hseg' : z ∈ openSegment ℝ x y := by
-      have hm := affineMap_image_openSegment ψ (Φ x) (Φ y) ▸ mem_image_of_mem ψ hseg
-      simpa only [hψ] using hm
+      rw [← image_openSegment ℝ Φ x y] at hseg
+      exact (hInj.mem_set_image).1 hseg
     exact ⟨x, hExt.left_mem_of_mem_openSegment hx hy hz hseg', rfl⟩
 
-private theorem affineDim_image_of_leftInverse
-    {Φ : E →ᵃ[ℝ] F} {ψ : F →ᵃ[ℝ] E} (hψ : ∀ z, ψ (Φ z) = z) (K : Set E) :
+private theorem affineDim_image_of_injective {E F : Type*} [AddCommGroup E] [Module ℝ E]
+    [AddCommGroup F] [Module ℝ F] {Φ : E →ᵃ[ℝ] F} (hInj : Function.Injective Φ)
+    (K : Set E) :
     affineDim (Φ '' K) = affineDim K := by
   have hker : Φ.linear.ker = ⊥ := by
     rw [Submodule.eq_bot_iff]
     intro v hv
-    have h1 := ψ.linear_apply_vsub (Φ v) (Φ 0)
-    rw [← Φ.linear_apply_vsub, hψ v, hψ 0, vsub_eq_sub, sub_zero, hv, map_zero] at h1
-    exact h1.symm
-  have hspan : vectorSpan ℝ (Φ '' K) = (vectorSpan ℝ K).map Φ.linear := by
-    rw [vectorSpan_def, vectorSpan_def, Submodule.map_span]
-    congr 1
-    ext w
-    simp only [Set.mem_image, Set.mem_vsub, exists_exists_and_eq_and]
-    constructor
-    · rintro ⟨a, ha, b, hb, rfl⟩
-      exact ⟨a -ᵥ b, ⟨a, ha, b, hb, rfl⟩, Φ.linear_apply_vsub a b⟩
-    · rintro ⟨_, ⟨a, ha, b, hb, rfl⟩, rfl⟩
-      exact ⟨a, ha, b, hb, (Φ.linear_apply_vsub a b).symm⟩
+    apply hInj
+    have h := Φ.map_vadd 0 v
+    rw [vadd_eq_add, add_zero, vadd_eq_add, hv, zero_add] at h
+    exact h
+  have hspan : vectorSpan ℝ (Φ '' K) = (vectorSpan ℝ K).map Φ.linear :=
+    (AffineMap.map_vectorSpan Φ).symm
   rw [affineDim, affineDim, hspan]
   exact ((vectorSpan ℝ K).equivMapOfInjective Φ.linear
     (LinearMap.ker_eq_bot.1 hker)).finrank_eq.symm
 
-/-- An affine map with an affine left inverse preserves the set and count of geometric facets. -/
-theorem ncard_facets_image_of_leftInverse
-    {Φ : E →ᵃ[ℝ] F} {ψ : F →ᵃ[ℝ] E} (hψ : ∀ z, ψ (Φ z) = z) (Q : Set E) :
+/-- An injective affine map preserves the set and count of geometric facets. -/
+theorem ncard_facets_image_of_injective {E F : Type*} [AddCommGroup E] [Module ℝ E]
+    [AddCommGroup F] [Module ℝ F] {Φ : E →ᵃ[ℝ] F} (hInj : Function.Injective Φ)
+    (Q : Set E) :
     (facets (Φ '' Q)).ncard = (facets Q).ncard := by
-  have hInj : Function.Injective Φ := fun x y h => by simpa only [hψ] using congrArg ψ h
   have hEq : facets (Φ '' Q) = Set.image Φ '' facets Q := by
     ext G
     constructor
@@ -232,28 +212,31 @@ theorem ncard_facets_image_of_leftInverse
       have hGeq : G = Φ '' K := by
         ext w
         refine ⟨fun hw => ?_, fun ⟨z, ⟨hzG, _⟩, hzw⟩ => hzw ▸ hzG⟩
-        obtain ⟨z, hzQ, hzw⟩ := hPF.subset hw
+        obtain ⟨z, hzQ, hzw⟩ := hPF.1.subset hw
         exact ⟨z, ⟨by rw [Set.mem_preimage, hzw]; exact hw, hzQ⟩, hzw⟩
       have hKfac : K ∈ facets Q := by
-        refine ⟨⟨(isExtreme_image_of_leftInverse hψ).1 (hGeq ▸ hPF.1), ?_⟩, ?_, ?_⟩
-        · have hKeq : K = ψ '' G := by
-            rw [hGeq]
+        refine ⟨⟨(isExtreme_image_of_injective hInj).1 (hGeq ▸ hPF.1), ?_⟩, ?_, ?_⟩
+        · have hKeq : K = Φ ⁻¹' G := by
             ext z
-            exact ⟨fun hz => ⟨Φ z, ⟨z, hz, rfl⟩, hψ z⟩,
-              fun ⟨_, ⟨u, hu, rfl⟩, hzu⟩ => (hψ u ▸ hzu) ▸ hu⟩
-          exact hKeq ▸ hPF.2.affine_image ψ
+            refine ⟨fun hz => hz.1, fun hz => ⟨hz, ?_⟩⟩
+            obtain ⟨q, hq, hqw⟩ := hPF.1.subset hz
+            exact hInj hqw ▸ hq
+          exact hKeq ▸ hPF.2.affine_preimage Φ
         · obtain ⟨w, hw⟩ := hGne
-          obtain ⟨z, hzQ, hzw⟩ := hPF.subset hw
+          obtain ⟨z, hzQ, hzw⟩ := hPF.1.subset hw
           exact ⟨z, by rw [Set.mem_preimage, hzw]; exact hw, hzQ⟩
         · have hdim' : affineDim (Φ '' K) + 1 = affineDim (Φ '' Q) := hGeq ▸ hdim
-          simpa only [affineDim_image_of_leftInverse hψ] using hdim'
+          simpa only [affineDim_image_of_injective hInj] using hdim'
       exact ⟨K, hKfac, hGeq.symm⟩
     · rintro ⟨K, ⟨hPF, ⟨z, hz⟩, hdim⟩, rfl⟩
-      refine ⟨⟨(isExtreme_image_of_leftInverse hψ).2 hPF.1, hPF.2.affine_image Φ⟩,
+      refine ⟨⟨(isExtreme_image_of_injective hInj).2 hPF.1, hPF.2.affine_image Φ⟩,
         ⟨Φ z, z, hz, rfl⟩, ?_⟩
-      simpa only [affineDim_image_of_leftInverse hψ] using hdim
+      simpa only [affineDim_image_of_injective hInj] using hdim
   rw [hEq]
   exact Set.InjOn.ncard_image fun _ _ _ _ h => Set.image_injective.2 hInj h
+
+variable {E F : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+  [NormedAddCommGroup F] [NormedSpace ℝ F]
 
 /-- Every compact convex polytope has finitely many geometric facets. -/
 theorem IsPolytope.finite_facets [FiniteDimensional ℝ E] {Q : Set E} (hQ : IsPolytope Q) :
@@ -273,15 +256,6 @@ theorem IsPolytope.finite_facets [FiniteDimensional ℝ E] {Q : Set E} (hQ : IsP
     exact ⟨fun h => by linarith, fun h => by linarith⟩
   rw [← hbody]
   exact InequalitySystem.finite_facets sys
-
-private lemma affineSpan_eq_of_subset_of_vectorSpan_eq {W Q : Set E} (hp : ∃ p₀, p₀ ∈ W)
-    (hWQ : W ⊆ Q) (hspan : vectorSpan ℝ W = vectorSpan ℝ Q) :
-    affineSpan ℝ W = affineSpan ℝ Q := by
-  obtain ⟨p₀, hp₀⟩ := hp
-  ext z
-  rw [← AffineSubspace.vsub_left_mem_direction_iff_mem (subset_affineSpan ℝ W hp₀),
-    ← AffineSubspace.vsub_left_mem_direction_iff_mem (subset_affineSpan ℝ Q (hWQ hp₀)),
-    direction_affineSpan, direction_affineSpan, hspan]
 
 omit [NormedAddCommGroup F] [NormedSpace ℝ F] in
 private lemma setOf_ineq_and_eq_eq (L_ineq : Finset (E →ᵃ[ℝ] ℝ))
@@ -335,7 +309,11 @@ theorem IsPolytope.ncard_facets_le_of_ineq_eq [FiniteDimensional ℝ E] {Q : Set
       refine Submodule.finrank_strictMono
         (lt_of_le_of_ne (vectorSpan_mono ℝ hWF.subset) fun heq => ?_)
       apply hWQ.ne
-      have haff := affineSpan_eq_of_subset_of_vectorSpan_eq (hGne.mono hGW) hWF.subset heq
+      have haff : affineSpan ℝ W = affineSpan ℝ Q :=
+        AffineSubspace.eq_of_direction_eq_of_nonempty_of_le
+          ((direction_affineSpan ℝ W).trans (heq.trans (direction_affineSpan ℝ Q).symm))
+          ((hGne.mono hGW).mono (subset_affineSpan ℝ W))
+          (affineSpan_mono ℝ hWF.subset)
       have hWspan := hWF.inter_affineSpan_eq hQ (hGne.mono hGW)
       rw [haff] at hWspan
       exact hWspan.symm.trans (inter_eq_left.2 (subset_affineSpan ℝ Q))
@@ -345,7 +323,11 @@ theorem IsPolytope.ncard_facets_le_of_ineq_eq [FiniteDimensional ℝ E] {Q : Set
         change affineDim G ≤ affineDim W at this
         omega
       have hspan := Submodule.eq_of_le_of_finrank_eq (vectorSpan_mono ℝ hGW) hWdim_eq
-      have haff := affineSpan_eq_of_subset_of_vectorSpan_eq hGne hGW hspan
+      have haff : affineSpan ℝ G = affineSpan ℝ W :=
+        AffineSubspace.eq_of_direction_eq_of_nonempty_of_le
+          ((direction_affineSpan ℝ G).trans (hspan.trans (direction_affineSpan ℝ W).symm))
+          (hGne.mono (subset_affineSpan ℝ G))
+          (affineSpan_mono ℝ hGW)
       calc W = Q ∩ (affineSpan ℝ W : Set E) := (hWF.inter_affineSpan_eq hQ (hGne.mono hGW)).symm
         _ = Q ∩ (affineSpan ℝ G : Set E) := by rw [haff]
         _ = G := hPF.inter_affineSpan_eq hQ hGne
@@ -360,16 +342,6 @@ section IrredundantFacets
 open Module
 
 variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] [FiniteDimensional ℝ E]
-
-omit [FiniteDimensional ℝ E] in
-private lemma affineMap_zero_on_affineSpan {Q : Set E} (ℓ : E →ᵃ[ℝ] ℝ)
-    (hzero : ∀ y ∈ Q, ℓ y = 0) {w : E} (hw : w ∈ affineSpan ℝ Q) : ℓ w = 0 := by
-  rw [← Subtype.range_coe (s := Q), mem_affineSpan_iff_eq_affineCombination] at hw
-  obtain ⟨s, c, hc, rfl⟩ := hw
-  rw [Finset.map_affineCombination s _ c hc ℓ,
-    Finset.affineCombination_eq_linear_combination _ _ _ hc]
-  exact Finset.sum_eq_zero fun v _ => by
-    simp only [Function.comp_apply, hzero v.val v.property, smul_zero]
 
 omit [FiniteDimensional ℝ E] in
 open Classical in
@@ -444,13 +416,12 @@ private lemma minimal_ineq_witness {Q : Set E} (Lmin : Finset (E →ᵃ[ℝ] ℝ
     if heq : m = ℓ then heq ▸ hle else hw_er m (Finset.mem_erase.2 ⟨heq, hm⟩)⟩)
 
 open Classical in
-private lemma minimal_ineq_strict_point {Q : Set E} (hQ : IsPolytope Q) (hQn : Q.Nontrivial)
+private lemma minimal_ineq_strict_point {Q : Set E} (hQ : IsPolytope Q) (hQne : Q.Nonempty)
     (Lmin : Finset (E →ᵃ[ℝ] ℝ))
     (hQmin : Q = {z ∈ (affineSpan ℝ Q : Set E) | ∀ ℓ ∈ Lmin, ℓ z ≤ 0})
     (hmin : ∀ ℓ ∈ Lmin, Q ≠ {z ∈ (affineSpan ℝ Q : Set E) | ∀ m ∈ Lmin.erase ℓ, m z ≤ 0}) :
     (∀ ℓ ∈ Lmin, ℓ (vertexCentroid Q) < 0) ∧
       ∀ ℓ ∈ Lmin, ∃ p ∈ Q, ℓ p = 0 ∧ ∀ m ∈ Lmin.erase ℓ, m p < 0 := by
-  have hQne : Q.Nonempty := hQn.nonempty
   let b := vertexCentroid Q
   have hbQ : b ∈ Q := vertexCentroid_mem hQ hQne
   have hwit := minimal_ineq_witness Lmin hQmin hmin
@@ -459,7 +430,11 @@ private lemma minimal_ineq_strict_point {Q : Set E} (hQ : IsPolytope Q) (hQn : Q
     obtain ⟨w, hw_aff, _, hlw⟩ := hwit ℓ hℓ
     obtain ⟨y, hyQ, hynz⟩ : ∃ y ∈ Q, ℓ y ≠ 0 := by
       by_contra! hzero
-      linarith [affineMap_zero_on_affineSpan ℓ hzero hw_aff]
+      have hℓw : ℓ w = (0 : E →ᵃ[ℝ] ℝ) w :=
+        AffineMap.eqOn_affineSpan (g := (0 : E →ᵃ[ℝ] ℝ))
+          (fun y hy => by simpa only [FunLike.coe_zero, Pi.zero_apply] using hzero y hy) hw_aff
+      change ℓ w = 0 at hℓw
+      linarith
     exact IsPolytope.apply_vertexCentroid_lt hQ hQne (fun z hz => (hQmin ▸ hz).2 ℓ hℓ) hyQ
       (((hQmin ▸ hyQ).2 ℓ hℓ).lt_of_ne hynz)
   refine ⟨hb_lt, fun ℓ hℓ => ?_⟩
@@ -518,16 +493,23 @@ private lemma wall_mem_facets_of_strict_witness {Q : Set E} {L₀ : Set (E →�
   rw [hdim_ker, affineDim]
   omega
 
-/-- **Irredundant facet H-representation of a polytope**: any nontrivial compact convex polytope
+/-- **Irredundant facet H-representation of a polytope**: any compact convex polytope
 `Q ⊆ E` is cut out inside `affineSpan ℝ Q` by a finite set `Lmin` of affine inequalities `ℓ ≤ 0`,
 each defining a distinct geometric facet `{z ∈ Q | ℓ z = 0} ∈ facets Q`, so
 `Lmin.card ≤ (facets Q).ncard`. -/
-theorem IsPolytope.exists_irredundant_facets_le {Q : Set E} (hQ : IsPolytope Q)
-    (hQn : Q.Nontrivial) :
+theorem IsPolytope.exists_irredundant_facets_le {Q : Set E} (hQ : IsPolytope Q) :
     ∃ Lmin : Finset (E →ᵃ[ℝ] ℝ),
       Q = {z ∈ (affineSpan ℝ Q : Set E) | ∀ ℓ ∈ Lmin, ℓ z ≤ 0} ∧
       Lmin.card ≤ (facets Q).ncard := by
   classical
+  rcases Q.subsingleton_or_nontrivial with hQsub | hQn
+  · refine ⟨∅, ?_, by simp⟩
+    rcases Q.eq_empty_or_nonempty with rfl | ⟨x₀, hx₀⟩
+    · ext z
+      simp [AffineSubspace.span_empty]
+    · have hsing : Q = {x₀} := hQsub.eq_singleton_of_mem hx₀
+      ext z
+      simp [hsing, AffineSubspace.affineSpan_singleton]
   obtain ⟨_, L₀, hL₀, hQL₀⟩ := isPolytope_iff_isHPolytope.1 hQ
   let L0f : Finset (E →ᵃ[ℝ] ℝ) := hL₀.toFinset
   let Good : Finset (E →ᵃ[ℝ] ℝ) → Prop :=
@@ -550,7 +532,7 @@ theorem IsPolytope.exists_irredundant_facets_le {Q : Set E} (hQ : IsPolytope Q)
       ⟨Finset.mem_powerset.2 ((Finset.erase_subset ℓ Lmin).trans hLmin_sub'), hbad⟩)
     have := Finset.card_erase_lt_of_mem hℓ
     omega
-  obtain ⟨hb_lt, hpoint⟩ := minimal_ineq_strict_point hQ hQn Lmin hQmin hmin
+  obtain ⟨hb_lt, hpoint⟩ := minimal_ineq_strict_point hQ hQn.nonempty Lmin hQmin hmin
   choose p_of hpQ hp0 hp_strict using hpoint
   have hbQ : vertexCentroid Q ∈ Q := vertexCentroid_mem hQ hQn.nonempty
   let wall : (E →ᵃ[ℝ] ℝ) → Set E := fun ℓ => {z ∈ Q | ℓ z = 0}
@@ -593,12 +575,10 @@ theorem hasPolytopeExtension_of_affineImage {E : Type*} [NormedAddCommGroup E] [
         · change eE (v + p) = eE.toLinearMap v + eE p
           rw [map_add]
           rfl }
-  let ψ : ((ι → ℝ) × (Fin d → ℝ)) →ᵃ[ℝ] E := eE.symm.toLinearMap.toAffineMap.comp AffineMap.snd
-  have hψ : ∀ z, ψ (Φ z) = z := fun z => by
-    simp only [ψ, Φ, AffineMap.comp_apply, AffineMap.coe_mk, AffineMap.coe_snd,
-      LinearMap.coe_toAffineMap, LinearEquiv.coe_coe, LinearEquiv.symm_apply_apply]
+  have hInj : Function.Injective Φ := fun x y h =>
+    eE.injective (by simpa [Φ] using congrArg Prod.snd h)
   refine ⟨d, Φ '' Q, IsPolytope.image hQ Φ, ?_,
-    (ncard_facets_image_of_leftInverse hψ Q).trans_le hr⟩
+    (ncard_facets_image_of_injective hInj Q).trans_le hr⟩
   rw [← hπ, Set.image_image]
   rfl
 
@@ -630,10 +610,8 @@ theorem hasPolytopeExtension_iff_exists_linearImage {ι : Type*} [Fintype ι] {P
     · rw [← hπ, Set.image_image]
       refine Set.image_congr fun z _ => ?_
       simp only [π, eE, LinearMap.coe_toAffineMap, LinearMap.comp_apply,
-        LinearEquiv.coe_coe, LinearEquiv.symm_apply_apply, LinearMap.fst_apply]
-    · rw [ncard_facets_image_of_leftInverse (ψ := eE.symm.toLinearMap.toAffineMap)
-        (fun z => by simp only [LinearMap.coe_toAffineMap, LinearEquiv.coe_coe,
-          LinearEquiv.symm_apply_apply]) Q]
+        LinearEquiv.coe_toLinearMap, LinearEquiv.symm_apply_apply, LinearMap.fst_apply]
+    · rw [ncard_facets_image_of_injective eE.injective Q]
       exact hr
   · rintro ⟨d, Q, π, hQ, hπ, hr⟩
     exact hasPolytopeExtension_of_linearImage hQ π hπ hr
@@ -645,20 +623,12 @@ section PolytopeExtensionToEF
 open Cslib.Polyhedra Module
 
 open Classical in
-private lemma pi_eq_sum_smul_single {κ : Type*} [Fintype κ] (z : κ → ℝ) :
-    z = ∑ j : κ, z j • Pi.single j (1 : ℝ) := by
-  ext k
-  rw [Finset.sum_apply, Fintype.sum_eq_single k (fun j hj => by
-    simp only [Pi.smul_apply, Pi.single_eq_of_ne hj.symm, smul_zero])]
-  simp only [Pi.smul_apply, smul_eq_mul, Pi.single_apply, ↓reduceIte, mul_one]
-
-open Classical in
 private lemma affineMap_apply_pi {κ : Type*} [Fintype κ] (ℓ : (κ → ℝ) →ᵃ[ℝ] ℝ) (z : κ → ℝ) :
     ℓ z = (∑ j : κ, ℓ.linear (Pi.single j 1) * z j) + ℓ 0 := by
   have hval : ℓ z = ℓ.linear z + ℓ 0 := by
     simpa only [vadd_eq_add, add_zero] using ℓ.map_vadd 0 z
   rw [hval]
-  conv_lhs => rw [pi_eq_sum_smul_single z, map_sum]
+  conv_lhs => rw [pi_eq_sum_univ' z, map_sum]
   simp only [map_smul, smul_eq_mul]
   congr 1
   exact Finset.sum_congr rfl fun j _ => mul_comm _ _
@@ -672,36 +642,7 @@ private lemma hasExtendedFormulation_empty {ι : Type*} [Fintype ι] (r : ℕ) :
   intro _ h
   have h0 : (0 : ℝ) = 1 := by
     simpa only [Pi.zero_apply] using congrFun h 0
-  norm_num at h0
-
-private lemma hasExtendedFormulation_singleton {ι : Type*} [Fintype ι] (x₀ : ι → ℝ) (r : ℕ) :
-    HasExtendedFormulation ({x₀} : Set (ι → ℝ)) r := by
-  classical
-  refine HasExtendedFormulation.of_le (Nat.zero_le r) ?_
-  let e := Fintype.card ι
-  let eι := Fintype.equivFin ι
-  refine ⟨0, e, 0, 0, 0, Matrix.of (fun i j => if eι j = i then (1 : ℝ) else 0), 0,
-    x₀ ∘ eι.symm, fun x => ?_⟩
-  simp only [Set.mem_singleton_iff, zero_mulVec, add_zero, le_rfl, true_and]
-  constructor
-  · intro h
-    refine ⟨0, funext fun i => ?_⟩
-    subst h
-    simp only [mulVec, dotProduct, Matrix.of_apply, Function.comp_apply]
-    rw [Fintype.sum_eq_single (eι.symm i) (fun j hj => by
-      simp only [ite_mul, one_mul, zero_mul, ite_eq_right_iff]
-      intro heq
-      exact absurd (eι.eq_symm_apply.2 heq) hj)]
-    simp only [eι.apply_symm_apply, ↓reduceIte, one_mul]
-  · rintro ⟨_, hx⟩
-    ext j
-    have h := congrFun hx (eι j)
-    simp only [mulVec, dotProduct, Matrix.of_apply, Function.comp_apply] at h
-    rw [Fintype.sum_eq_single j (fun i hi => by
-      simp only [ite_mul, one_mul, zero_mul, ite_eq_right_iff]
-      intro heq
-      exact absurd (eι.injective heq) hi)] at h
-    simpa only [↓reduceIte, one_mul, eι.symm_apply_apply] using h
+  exact zero_ne_one h0
 
 private lemma extensionComplexity_le_of_irredundant_hrep {κ : Type*} [Fintype κ]
     {Q' : Set (κ → ℝ)} (hz₀ : ∃ z₀, z₀ ∈ Q') (Lmin : Finset ((κ → ℝ) →ᵃ[ℝ] ℝ))
@@ -718,12 +659,12 @@ private lemma extensionComplexity_le_of_irredundant_hrep {κ : Type*} [Fintype �
     rw [← AffineSubspace.vsub_left_mem_direction_iff_mem hz₀_aff, direction_affineSpan,
       vsub_eq_sub, ← Submodule.Quotient.mk_eq_zero W, ← Submodule.mkQ_apply W, ← eW.map_eq_zero_iff,
       map_sub, map_sub, sub_eq_zero]
-    simp only [πW, LinearMap.comp_apply, LinearEquiv.coe_coe, eq_comm]
+    simp only [πW, LinearMap.comp_apply, LinearEquiv.coe_toLinearMap, eq_comm]
   let s := Fintype.card Lmin
   let eL : Fin s ≃ Lmin := (Fintype.equivFin Lmin).symm
   let E : Matrix (Fin s) κ ℝ := Matrix.of fun i j => (eL i).val.linear (Pi.single j 1)
   let g : Fin s → ℝ := fun i => -(eL i).val 0
-  let E' : Matrix (Fin qDim) κ ℝ := Matrix.of fun k j => πW (Pi.single j 1) k
+  let E' : Matrix (Fin qDim) κ ℝ := LinearMap.toMatrix' πW
   let g' : Fin qDim → ℝ := πW z₀
   have hQ'eq : Q' = {z | E *ᵥ z ≤ g} ∩ {z | E' *ᵥ z = g'} := by
     rw [hQ'min]
@@ -743,12 +684,7 @@ private lemma extensionComplexity_le_of_irredundant_hrep {κ : Type*} [Fintype �
         simp only [E, g, mulVec, dotProduct, Matrix.of_apply, Equiv.apply_symm_apply] at hle
         rw [affineMap_apply_pi]
         linarith
-    · have hπW : E' *ᵥ z = πW z := by
-        ext k
-        conv_rhs => rw [pi_eq_sum_smul_single z, map_sum, Finset.sum_apply]
-        simp only [E', mulVec, dotProduct, Matrix.of_apply, map_smul, Pi.smul_apply, smul_eq_mul]
-        exact Finset.sum_congr rfl fun j _ => mul_comm _ _
-      rw [hπW]
+    · rw [LinearMap.toMatrix'_mulVec]
   rw [hQ'eq, ← Fintype.card_coe Lmin]
   simpa only [s, Fintype.card_fin] using
     ((isExtendedFormulation_setOf_mulVec_le E g).inter_mulVec_eq E' g').extensionComplexity_le
@@ -764,31 +700,17 @@ theorem HasPolytopeExtension.hasExtendedFormulation {ι : Type*} [Fintype ι] {P
   · rw [Set.image_empty] at hπ
     subst hπ
     exact hasExtendedFormulation_empty r
-  rcases Q.subsingleton_or_nontrivial with hQsub | hQn
-  · obtain ⟨z₀, hz₀⟩ := hQne
-    have hQsing : Q = {z₀} := hQsub.eq_singleton_of_mem hz₀
-    rw [hQsing, Set.image_singleton] at hπ
-    subst hπ
-    exact hasExtendedFormulation_singleton z₀.1 r
   let κ := ι ⊕ Fin d
   let Φ : ((ι → ℝ) × (Fin d → ℝ)) ≃ₗ[ℝ] (κ → ℝ) :=
-    { toFun := fun (x, y) => Sum.elim x y
-      invFun := fun z => (z ∘ Sum.inl, z ∘ Sum.inr)
-      left_inv := fun ⟨_, _⟩ => rfl
-      right_inv := fun _ => Sum.elim_comp_inl_inr _
-      map_add' := fun _ _ => funext (Sum.rec (fun _ => rfl) fun _ => rfl)
-      map_smul' := fun _ _ => funext (Sum.rec (fun _ => rfl) fun _ => rfl) }
+    (LinearEquiv.sumArrowLequivProdArrow ι (Fin d) ℝ ℝ).symm
   let Q' : Set (κ → ℝ) := Φ.toLinearMap.toAffineMap '' Q
   have hQ' : IsPolytope Q' := IsPolytope.image hQ Φ.toLinearMap.toAffineMap
-  have hQ'n : Q'.Nontrivial := by
-    obtain ⟨a, ha, b, hb, hab⟩ := hQn
-    exact ⟨Φ a, ⟨a, ha, rfl⟩, Φ b, ⟨b, hb, rfl⟩, Φ.injective.ne hab⟩
+  have hQ'ne : Q'.Nonempty := hQne.image _
   have hQ'facets : (facets Q').ncard = (facets Q).ncard :=
-    ncard_facets_image_of_leftInverse (ψ := Φ.symm.toLinearMap.toAffineMap)
-      (fun z => Φ.left_inv z) Q
-  obtain ⟨Lmin, hQ'min, hLmin_card⟩ := IsPolytope.exists_irredundant_facets_le hQ' hQ'n
+    ncard_facets_image_of_injective Φ.injective Q
+  obtain ⟨Lmin, hQ'min, hLmin_card⟩ := IsPolytope.exists_irredundant_facets_le hQ'
   have hxcQ' : extensionComplexity Q' ≤ Lmin.card :=
-    extensionComplexity_le_of_irredundant_hrep hQ'n.nonempty Lmin hQ'min
+    extensionComplexity_le_of_irredundant_hrep hQ'ne Lmin hQ'min
   let linProj : (κ → ℝ) →ₗ[ℝ] (ι → ℝ) :=
     { toFun := fun z i => z (.inl i)
       map_add' := fun _ _ => rfl
@@ -882,11 +804,7 @@ private lemma slackLift_isBounded {ι μ : Type*} [Fintype ι] {d : ℕ}
     exact hyk_le.trans (Finset.single_le_sum (fun k' _ => hbound_nn k') (Finset.mem_univ k))
   simpa only [Prod.norm_def] using max_le_max hx_norm hy_norm
 
-/-- **Theorem 3, `(i) ⇒ (ii)` (explicit factorization form)**: if `P ⊆ ι → ℝ` has H- and
-V-representations `(A, b)` and `V` on finite index sets, and `T * U = A.slackMatrix b V` with
-`T ≥ 0`, `U ≥ 0` and inner dimension `r`, then `P` has a polytope extension with at most `r`
-geometric facets [FioriniMassarPokuttaTiwaryDeWolf2015, Theorem 3]. -/
-theorem hasPolytopeExtension_of_mul_eq_slackMatrix {ι μ ν : Type*} [Fintype ι]
+private theorem hasPolytopeExtension_of_mul_eq_slackMatrix {ι μ ν : Type*} [Fintype ι]
     [Finite μ] [Finite ν] {P : Set (ι → ℝ)} {A : Matrix μ ι ℝ} {b : μ → ℝ} {V : ν → ι → ℝ}
     {r : ℕ} {T : Matrix μ (Fin r) ℝ} {U : Matrix (Fin r) ν ℝ}
     (hA : P = {x | A *ᵥ x ≤ b}) (hV : P = convexHull ℝ (Set.range V))
@@ -911,35 +829,20 @@ theorem hasPolytopeExtension_of_mul_eq_slackMatrix {ι μ ν : Type*} [Fintype �
       zero_add, neg_mulVec, one_mulVec, Pi.le_def, Pi.zero_apply, neg_nonpos]
     rfl
   let ineq : Fin d → ((ι → ℝ) × (Fin d → ℝ)) →ᵃ[ℝ] ℝ := fun k =>
-    { toFun := fun z => -z.2 k
-      linear :=
-        { toFun := fun z => -z.2 k
-          map_add' := fun _ _ => neg_add _ _
-          map_smul' := fun _ _ => (mul_neg _ _).symm }
-      map_vadd' := fun _ _ => by
-        simp only [vadd_eq_add, Prod.snd_add, Pi.add_apply, LinearMap.coe_mk, AddHom.coe_mk,
-          neg_add_rev, add_comm] }
+    (-((LinearMap.proj k).comp (LinearMap.snd ℝ (ι → ℝ) (Fin d → ℝ)))).toAffineMap
   let eqMap : μ → ((ι → ℝ) × (Fin d → ℝ)) →ᵃ[ℝ] ℝ := fun i =>
-    { toFun := fun z => (A *ᵥ z.1 + T' *ᵥ z.2) i - b i
-      linear :=
-        { toFun := fun z => (A *ᵥ z.1 + T' *ᵥ z.2) i
-          map_add' := fun u v => by
-            simp only [Prod.fst_add, Prod.snd_add, mulVec_add, Pi.add_apply]; ring
-          map_smul' := fun c z => by
-            simp only [Prod.smul_fst, Prod.smul_snd, mulVec_smul, Pi.add_apply, Pi.smul_apply,
-              smul_eq_mul, RingHom.id_apply]; ring }
-      map_vadd' := fun z v => by
-        simp only [vadd_eq_add, Prod.fst_add, Prod.snd_add, mulVec_add, Pi.add_apply,
-          LinearMap.coe_mk, AddHom.coe_mk]
-        ring }
+    ((LinearMap.proj i).comp (A.mulVecLin.coprod T'.mulVecLin)).toAffineMap -
+      AffineMap.const ℝ _ (b i)
+  have hineq : ∀ k z, ineq k z = -z.2 k := fun _ _ => rfl
+  have heqMap : ∀ i z, eqMap i z = (A *ᵥ z.1 + T' *ᵥ z.2) i - b i := fun _ _ => rfl
   let L_ineq : Finset (((ι → ℝ) × (Fin d → ℝ)) →ᵃ[ℝ] ℝ) := Finset.univ.image ineq
   let L_eq : Set (((ι → ℝ) × (Fin d → ℝ)) →ᵃ[ℝ] ℝ) := Set.range eqMap
   have hLeq : L_eq.Finite := Set.finite_range eqMap
   have hQeq : Q = {z | (∀ ℓ ∈ L_ineq, ℓ z ≤ 0) ∧ (∀ ℓ ∈ L_eq, ℓ z = 0)} := by
     ext z
     simp only [Q, L_ineq, L_eq, Finset.mem_image, Finset.mem_univ, true_and, Set.mem_range,
-      forall_exists_index, forall_apply_eq_imp_iff, neg_nonpos, sub_eq_zero, ineq, eqMap,
-      AffineMap.coe_mk, funext_iff, Set.mem_ofPred_eq]
+      forall_exists_index, forall_apply_eq_imp_iff, hineq, heqMap, neg_nonpos, sub_eq_zero,
+      funext_iff, Set.mem_ofPred_eq]
   have hPbd : Bornology.IsBounded P := IsVPolytope.isBounded ⟨Set.range V, Set.finite_range V, hV⟩
   have hQbd : Bornology.IsBounded Q := slackLift_isBounded hPbd hT'
     (fun k => (eρ.symm k).property) (fun _ hx => hπ ▸ hx) (fun _ hz => hz)
