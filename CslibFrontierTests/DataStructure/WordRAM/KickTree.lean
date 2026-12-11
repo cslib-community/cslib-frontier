@@ -654,11 +654,11 @@ theorem test_native_query_nonvacuous :
   have hmQ_fit : ∀ a, Fits 64 (mQ a) := by
     have h0 : ∀ a, zeroMem a < 2 ^ 64 := fun _ => Nat.two_pow_pos 64
     have h1 : ∀ a, writeQuotMem 0 testParams zeroMem 0 7 a < 2 ^ 64 :=
-      BitPackedArray.writePacked_lt_two_pow (w := 64) (by decide) (by decide) h0 0 7
+      BitPackedArray.writePacked_lt_two_pow (w := 64) (by decide) h0 0 7
     have h2 : ∀ a, writeValMem 0 testParams (writeQuotMem 0 testParams zeroMem 0 7) 0 42 a <
         2 ^ 64 :=
-      BitPackedArray.writePacked_lt_two_pow (w := 64) (by decide) (by decide) h1 0 42
-    exact BitPackedArray.writePacked_lt_two_pow (w := 64) (by decide) (by decide) h2 0 1
+      BitPackedArray.writePacked_lt_two_pow (w := 64) (by decide) h1 0 42
+    exact BitPackedArray.writePacked_lt_two_pow (w := 64) (by decide) h2 0 1
   have hxb : x.Bounded 64 := ⟨fun reg => by
     dsimp [x]; split_ifs with h1 h2
     · exact hfit_d ⟨reg.val, h1⟩
@@ -729,7 +729,7 @@ theorem test_native_clear_nonvacuous :
       (fits_encode_mkKickRuntimeParams testParams test_kickEnvGen_64.1 (by decide) (by decide))
       (by decide) (by decide)
   have hmC_fit : ∀ a, Fits 64 (mC a) :=
-    BitPackedArray.writePacked_lt_two_pow (w := 64) (by decide) (by decide)
+    BitPackedArray.writePacked_lt_two_pow (w := 64) (by decide)
       (fun _ => Nat.two_pow_pos 64) 0 1
   have hxb : x.Bounded 64 := ⟨fun reg => by
     dsimp [x]; split_ifs with h1 h2

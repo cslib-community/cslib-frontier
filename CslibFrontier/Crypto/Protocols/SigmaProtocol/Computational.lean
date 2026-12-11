@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Probabilistic.Parameter
 public import CslibFrontier.Crypto.Computational.TwoStage
-public import CslibFrontier.Crypto.Game.CloseTo
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Efficient
 public import CslibFrontier.Languages.Probabilistic.Lift
+import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.StatisticalDistance.Product
 

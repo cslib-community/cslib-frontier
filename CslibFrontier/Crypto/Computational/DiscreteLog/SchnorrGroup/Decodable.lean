@@ -9,10 +9,12 @@ module
 
 public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
 public import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
+import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.Polynomial.Roots
 
 /-!
@@ -110,9 +112,7 @@ theorem mem_zpowers_of_pow_eq_one (d : Desc) (u : (ZMod d.modulus)ˣ)
     exact card_carrier d
   have hcardR : f.roots.toFinset.card ≤ S.card := by
     rw [hcardS]
-    exact (Multiset.toFinset_card_le _).trans <| (Polynomial.card_roots' f).trans <|
-      (Polynomial.natDegree_sub_le _ _).trans
-        (max_le (Polynomial.natDegree_X_pow_le d.order) (by simp))
+    exact (Multiset.toFinset_card_le _).trans <| (Polynomial.card_roots' f).trans (by nat_degree)
   have hur : (u : ZMod d.modulus) ∈ S := by
     rw [Finset.eq_of_subset_of_card_le hsub hcardR, Multiset.mem_toFinset,
       Polynomial.mem_roots hf, Polynomial.IsRoot.def]
@@ -183,36 +183,16 @@ theorem computableInPolyTime_isElem :
   have hval : ComputableInPolyTime (Subtype.val : Desc → ℕ × ℕ × ℕ) encDesc
       (encProd encNat (encProd encNat encNat)) :=
     ComputableInPolyTime.of_eq fun _ => rfl
-  have hdesc := hval.comp (ComputableInPolyTime.fst encDesc encBits)
-  have hmod : ComputableInPolyTime (fun p : Desc × List Bool => p.1.modulus)
-      (encProd encDesc encBits) encNat :=
-    hdesc.fst'.of_enc_eq fun _ => rfl
-  have hord : ComputableInPolyTime (fun p : Desc × List Bool => p.1.order)
-      (encProd encDesc encBits) encNat :=
-    hdesc.snd'.fst'.of_enc_eq fun _ => rfl
-  have ha : ComputableInPolyTime (fun p : Desc × List Bool => ofBits p.2)
-      (encProd encDesc encBits) encNat :=
-    ComputableInPolyTime.bitsToNat.comp (ComputableInPolyTime.snd encDesc encBits)
-  have hbeq : ComputableInPolyTime (fun p : Desc × List Bool => encNat (ofBits p.2) == p.2)
+  have hmod : ComputableInPolyTime (fun d : Desc => d.modulus) encDesc encNat :=
+    hval.fst'.of_enc_eq fun _ => rfl
+  have hord : ComputableInPolyTime (fun d : Desc => d.order) encDesc encNat :=
+    hval.snd'.fst'.of_enc_eq fun _ => rfl
+  have hpowEq : ComputableInPolyTime
+      (fun p : Desc × List Bool => decide (ofBits p.2 ^ p.1.order % p.1.modulus = 1))
       (encProd encDesc encBits) encBool :=
-    ComputableInPolyTime.beq
-      (((ComputableInPolyTime.of_eq (encIn := encNat) (encOut := encBits) (fun _ => rfl))).comp ha)
-      (ComputableInPolyTime.snd encDesc encBits)
-  have h0 : ComputableInPolyTime (fun p : Desc × List Bool => decide (0 < ofBits p.2))
-      (encProd encDesc encBits) encBool :=
-    ComputableInPolyTime.binary_lt.comp
-      ((ComputableInPolyTime.const 0).prod ha)
-  have hlt : ComputableInPolyTime
-      (fun p : Desc × List Bool => decide (ofBits p.2 < p.1.modulus))
-      (encProd encDesc encBits) encBool :=
-    ComputableInPolyTime.binary_lt.comp (ha.prod hmod)
-  have hpow : ComputableInPolyTime
-      (fun p : Desc × List Bool => ofBits p.2 ^ p.1.order % p.1.modulus)
-      (encProd encDesc encBits) encNat :=
-    ComputableInPolyTime.binary_powMod ha hord
-      hmod fun p => p.1.property.prime_modulus.pos
-  exact (hbeq.bool_and' (h0.decide_and (hlt.decide_and (hpow.decide_eq' (.const 1))))).of_enc_eq
-    fun p => by simp only [isElem]
+    (ComputableInPolyTime.binary_powMod (by polytime) (by polytime) (by polytime)
+      fun p => p.1.property.prime_modulus.pos).decide_eq' (.const 1)
+  polytime [isElem]
 
 end SchnorrGroup
 

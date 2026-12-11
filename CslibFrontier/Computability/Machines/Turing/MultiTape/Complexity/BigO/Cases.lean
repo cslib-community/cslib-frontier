@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Sum
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeOptionPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.LinearCodecPrimitives
-import CslibFrontier.Tactic.EncLen
 
 /-!
 # Case analysis on a component, within given bounds
@@ -83,6 +83,54 @@ private lemma keepFrame_drop {σ : Type} {encS : σ ↪ List Bool} {h : σ → �
       rfl
   exact (h₁.append h₂ fun s => rfl).mono 2 (fun s => by omega) (fun s => by omega)
 
+/-- A linear test selects which restricted certificate to run. Both branch certificates use the
+global bounds restricted to their inputs, so only the chosen branch's bound is needed there. -/
+private theorem of_linear_cases {γ : Type} {enc : γ ↪ List Bool} {test : γ → Bool}
+    {f : γ → ε} {T S : γ → ℕ}
+    (htest : ComputableInO test enc encBool (fun x => (enc x).length) (fun x => (enc x).length))
+    (htrue : ComputableInO (fun x : {x // test x = true} => f x)
+      ((Function.Embedding.subtype _).trans enc) encE
+      (fun x => (enc x).length + T x) (fun x => (enc x).length + S x))
+    (hfalse : ComputableInO (fun x : {x // test x = false} => f x)
+      ((Function.Embedding.subtype _).trans enc) encE
+      (fun x => (enc x).length + T x) (fun x => (enc x).length + S x)) :
+    ComputableInO f enc encE (fun x => (enc x).length + T x) (fun x => (enc x).length + S x) := by
+  obtain ⟨c₀, ⟨k₀, Q₀, _, tm₀, h₀⟩, -⟩ := Internal.NormalForm.inO htest
+  obtain ⟨c₁, ⟨k₁, Q₁, _, tm₁, h₁⟩, l₁⟩ := Internal.NormalForm.inO htrue
+  obtain ⟨c₂, ⟨k₂, Q₂, _, tm₂, h₂⟩, l₂⟩ := Internal.NormalForm.inO hfalse
+  let charge (x : γ) := if test x then c₁ else c₂
+  let bound (B : γ → ℕ) (x : γ) := charge x * ((enc x).length + B x + 1)
+  obtain ⟨k, K, Q, _, tm, h⟩ := Internal.conditional h₀ (f := f) (g := f)
+    (tf := bound T) (sf := bound S) (tg := bound T) (sg := bound S)
+    (fun x => by
+      simpa only [bound, charge, x.property, ↓reduceIte, Function.Embedding.trans_apply,
+        Function.Embedding.subtype_apply] using h₁ x)
+    (fun x => by
+      simpa only [bound, charge, x.property, Bool.false_eq_true, ↓reduceIte,
+        Function.Embedding.trans_apply, Function.Embedding.subtype_apply] using h₂ x)
+  simp only [ite_self] at h
+  have hcharge (x : γ) : charge x ≤ c₁ + c₂ := by
+    dsimp only [charge]
+    split <;> lia
+  have hbound (B : γ → ℕ) (x : γ) :
+      c₀ * ((enc x).length + 1) + bound B x + k ≤
+        (c₀ + c₁ + c₂ + k) * ((enc x).length + B x + 1) := by
+    have htestCost := Nat.mul_le_mul_left c₀
+      (show (enc x).length + 1 ≤ (enc x).length + B x + 1 by lia)
+    refine Internal.NormalForm.le_mul_succ (A := c₀ + charge x) (B := k) ?_ ?_
+    · rw [Nat.add_mul]
+      dsimp only [bound]
+      lia
+    · have := hcharge x
+      lia
+  refine of_bounds ⟨K, Q, inferInstance, tm, fun x => (h x).computesInTimeAndSpace⟩
+    (c₀ + c₁ + c₂ + k) (hbound T) (hbound S) fun x => ?_
+  have hlen : (encE (f x)).length ≤ bound S x := by
+    cases hx : test x with
+    | false => simpa only [bound, charge, hx, Bool.false_eq_true, ↓reduceIte] using l₂ ⟨x, hx⟩
+    | true => simpa only [bound, charge, hx, ↓reduceIte] using l₁ ⟨x, hx⟩
+  exact hlen.trans ((show bound S x ≤ _ by lia).trans (hbound S x))
+
 /-- **Case analysis on a sum component.** If `f` is computable on the left case and `g` on the
 right case, so is the case analysis, within the bounds of the branch taken plus the length of the
 encoded input. -/
@@ -98,13 +146,10 @@ theorem sumElimSnd {f : π × α → ε} {g : π × β → ε} {Tf Sf : π × α
       (fun p => (encProd encP (encSum encA encB) p).length +
         p.2.elim (fun a => Sf (p.1, a)) (fun b => Sg (p.1, b))) := by
   set enc := encProd encP (encSum encA encB)
-  set F := fun p : π × (α ⊕ β) => p.2.elim (fun a => f (p.1, a)) (fun b => g (p.1, b))
   -- the test
   have htest : ComputableInO (fun p : π × (α ⊕ β) => p.2.isLeft) enc encBool
-      (fun p => (enc p).length) (fun p => (enc p).length) := by
-    refine ((ComputableInO.isLeft_deg encA encB).inO_one.comp
-      (snd encP (encSum encA encB))).mono 2 (fun p => ?_) (fun p => ?_) <;>
-    · enc_len [enc]
+      (fun p => (enc p).length) (fun p => (enc p).length) :=
+    (ComputableInO.isLeft_deg encA encB).inO_one.comp_linear (snd encP (encSum encA encB))
   -- the two branches, on their cases
   let L : {p : π × (α ⊕ β) // p.2.isLeft = true} → π × α :=
     fun p => (p.val.1, p.val.2.getLeft (by simpa using p.property))
@@ -122,44 +167,11 @@ theorem sumElimSnd {f : π × α → ε} {g : π × β → ε} {Tf Sf : π × α
       cases s with
       | inl a => simp at hs
       | inr b => exact ⟨true :: encB b, by simp [enc, R], rfl⟩
-  obtain ⟨c₀, ⟨k₀, Q₀, _, tm₀, h₀⟩, -⟩ := Internal.NormalForm.inO htest
-  obtain ⟨c₁, ⟨k₁, Q₁, _, tm₁, h₁⟩, l₁⟩ := Internal.NormalForm.inO (hf.comp hL)
-  obtain ⟨c₂, ⟨k₂, Q₂, _, tm₂, h₂⟩, l₂⟩ := Internal.NormalForm.inO (hg.comp hR)
-  let Tl : π × (α ⊕ β) → ℕ := fun p => p.2.elim (fun a => Tf (p.1, a)) (fun _ => 0)
-  let Sl : π × (α ⊕ β) → ℕ := fun p => p.2.elim (fun a => Sf (p.1, a)) (fun _ => 0)
-  let Tr : π × (α ⊕ β) → ℕ := fun p => p.2.elim (fun _ => 0) (fun b => Tg (p.1, b))
-  let Sr : π × (α ⊕ β) → ℕ := fun p => p.2.elim (fun _ => 0) (fun b => Sg (p.1, b))
-  obtain ⟨k, K, Q, _, tm, h⟩ := Internal.conditional h₀ (f := F) (g := F)
-    (tf := fun p => c₁ * ((enc p).length + Tl p + 1))
-    (sf := fun p => c₁ * ((enc p).length + Sl p + 1))
-    (tg := fun p => c₂ * ((enc p).length + Tr p + 1))
-    (sg := fun p => c₂ * ((enc p).length + Sr p + 1))
-    (fun ⟨⟨x, s⟩, hs⟩ => by
-      cases s with
-      | inl a => exact (h₁ ⟨(x, .inl a), hs⟩).mono le_rfl le_rfl
-      | inr b => simp at hs)
-    (fun ⟨⟨x, s⟩, hs⟩ => by
-      cases s with
-      | inr b => exact (h₂ ⟨(x, .inr b), hs⟩).mono le_rfl le_rfl
-      | inl a => simp at hs)
-  simp only [ite_self] at h
-  refine of_bounds ⟨K, Q, inferInstance, tm, fun p => (h p).computesInTimeAndSpace⟩
-    (c₀ + c₁ + c₂ + k + 1) (fun p => ?_) (fun p => ?_) (fun p => ?_)
-  · obtain ⟨x, s⟩ := p
-    cases s <;> simp only [Tl, Tr, Sum.isLeft_inl, Sum.isLeft_inr, Sum.elim_inl, Sum.elim_inr,
-      ite_true, ite_false, Bool.false_eq_true] <;> nlinarith
-  · obtain ⟨x, s⟩ := p
-    cases s <;> simp only [Sl, Sr, Sum.isLeft_inl, Sum.isLeft_inr, Sum.elim_inl, Sum.elim_inr,
-      ite_true, ite_false, Bool.false_eq_true] <;> nlinarith
-  · obtain ⟨x, a | b⟩ := p
-    · have h := l₁ ⟨(x, .inl a), rfl⟩
-      simp only [Function.comp_apply, L, Sum.getLeft_inl, Function.Embedding.trans_apply,
-        Function.Embedding.coe_subtype, F, Sum.elim_inl] at h ⊢
-      nlinarith
-    · have h := l₂ ⟨(x, .inr b), rfl⟩
-      simp only [Function.comp_apply, R, Sum.getRight_inr, Function.Embedding.trans_apply,
-        Function.Embedding.coe_subtype, F, Sum.elim_inr] at h ⊢
-      nlinarith
+  refine of_linear_cases htest ?_ ?_
+  · convert hf.comp hL using 1 <;> funext p <;>
+      rcases p with ⟨⟨x, _ | _⟩, hp⟩ <;> first | rfl | cases hp
+  · convert hg.comp hR using 1 <;> funext p <;>
+      rcases p with ⟨⟨x, _ | _⟩, hp⟩ <;> first | rfl | cases hp
 
 /-- **Case analysis on an option component.** If `f` is computable on the first component in the
 `none` case and `g` on the pair in the `some` case, so is the case analysis, within the bounds of
@@ -174,26 +186,10 @@ theorem optionElimSnd {f : π → ε} {g : π × α → ε} {Tf Sf : π → ℕ}
       (fun p => (encProd encP (encSilentOption encA) p).length +
         p.2.elim (Sf p.1) (fun a => Sg (p.1, a))) := by
   set enc := encProd encP (encSilentOption encA)
-  set F := fun p : π × Option α => p.2.elim (f p.1) (fun a => g (p.1, a))
   -- the test
   have htest : ComputableInO (fun p : π × Option α => p.2.isSome) enc encBool
-      (fun p => (enc p).length) (fun p => (enc p).length) := by
-    have he : ComputableInO (fun p : π × Option α => p.2.isNone) enc encBool
-        (fun p => (enc p).length) (fun p => (enc p).length) := by
-      have hd : ComputableInO (fun p : π × Option α => dropDelimited (enc p)) enc encBits
-          (fun p => (enc p).length) (fun p => (enc p).length) :=
-        of_linear (.of_dropDelimited fun p => rfl)
-      refine ((of_linear (.of_isEmpty (f := List.isEmpty) (encIn := encBits) fun _ => rfl)).comp
-        hd).of_enc_eq (fun p => ?_) |>.mono 2 (fun p => ?_) (fun p => ?_)
-      · obtain ⟨x, _ | a⟩ := p <;> simp [enc, dropDelimited_delimit_append]
-      all_goals
-        enc_len [enc, encProd_apply, dropDelimited_delimit_append, encBits,
-          Function.Embedding.refl_apply]
-    refine ((ComputableInDegree.of_finite (encIn := encBool) (encMid := encBool)
-      Bool.not).inO_one.comp
-      he).of_enc_eq (fun p => ?_) |>.mono 2 (fun p => ?_) (fun p => ?_)
-    · obtain ⟨x, _ | a⟩ := p <;> rfl
-    all_goals simp only [encBool_apply, List.length_singleton]; omega
+      (fun p => (enc p).length) (fun p => (enc p).length) :=
+    (ComputableInDegree.isSome encA).inO_one.comp_linear (snd encP (encSilentOption encA))
   -- the two branches, on their cases
   let N : {p : π × Option α // p.2.isSome = false} → π := fun p => p.val.1
   let S : {p : π × Option α // p.2.isSome = true} → π × α :=
@@ -208,43 +204,10 @@ theorem optionElimSnd {f : π → ε} {g : π × α → ε} {Tf Sf : π → ℕ}
       cases o with
       | none => simp at ho
       | some a => exact ⟨true :: encA a, by simp [enc, S], rfl⟩
-  obtain ⟨c₀, ⟨k₀, Q₀, _, tm₀, h₀⟩, -⟩ := Internal.NormalForm.inO htest
-  obtain ⟨c₁, ⟨k₁, Q₁, _, tm₁, h₁⟩, l₁⟩ := Internal.NormalForm.inO (hg.comp hS)
-  obtain ⟨c₂, ⟨k₂, Q₂, _, tm₂, h₂⟩, l₂⟩ := Internal.NormalForm.inO (hf.comp hN)
-  let Ts : π × Option α → ℕ := fun p => p.2.elim 0 (fun a => Tg (p.1, a))
-  let Ss : π × Option α → ℕ := fun p => p.2.elim 0 (fun a => Sg (p.1, a))
-  let Tn : π × Option α → ℕ := fun p => p.2.elim (Tf p.1) (fun _ => 0)
-  let Sn : π × Option α → ℕ := fun p => p.2.elim (Sf p.1) (fun _ => 0)
-  obtain ⟨k, K, Q, _, tm, h⟩ := Internal.conditional h₀ (f := F) (g := F)
-    (tf := fun p => c₁ * ((enc p).length + Ts p + 1))
-    (sf := fun p => c₁ * ((enc p).length + Ss p + 1))
-    (tg := fun p => c₂ * ((enc p).length + Tn p + 1))
-    (sg := fun p => c₂ * ((enc p).length + Sn p + 1))
-    (fun ⟨⟨x, o⟩, ho⟩ => by
-      cases o with
-      | some a => exact (h₁ ⟨(x, some a), ho⟩).mono le_rfl le_rfl
-      | none => simp at ho)
-    (fun ⟨⟨x, o⟩, ho⟩ => by
-      cases o with
-      | none => exact (h₂ ⟨(x, none), ho⟩).mono le_rfl le_rfl
-      | some a => simp at ho)
-  simp only [ite_self] at h
-  refine of_bounds ⟨K, Q, inferInstance, tm, fun p => (h p).computesInTimeAndSpace⟩
-    (c₀ + c₁ + c₂ + k + 1) (fun p => ?_) (fun p => ?_) (fun p => ?_)
-  · obtain ⟨x, o⟩ := p
-    cases o <;> simp only [Ts, Tn, Option.isSome_none, Option.isSome_some, Option.elim_none,
-      Option.elim_some, ite_true, ite_false, Bool.false_eq_true] <;> nlinarith
-  · obtain ⟨x, o⟩ := p
-    cases o <;> simp only [Ss, Sn, Option.isSome_none, Option.isSome_some, Option.elim_none,
-      Option.elim_some, ite_true, ite_false, Bool.false_eq_true] <;> nlinarith
-  · obtain ⟨x, _ | a⟩ := p
-    · have h := l₂ ⟨(x, none), rfl⟩
-      simp only [Function.comp_apply, N, Function.Embedding.trans_apply,
-        Function.Embedding.coe_subtype, F, Option.elim_none] at h ⊢
-      nlinarith
-    · have h := l₁ ⟨(x, some a), rfl⟩
-      simp only [Function.comp_apply, S, Option.get_some, Function.Embedding.trans_apply,
-        Function.Embedding.coe_subtype, F, Option.elim_some] at h ⊢
-      nlinarith
+  refine of_linear_cases htest ?_ ?_
+  · convert hg.comp hS using 1 <;> funext p <;>
+      rcases p with ⟨⟨x, _ | _⟩, hp⟩ <;> first | rfl | cases hp
+  · convert hf.comp hN using 1 <;> funext p <;>
+      rcases p with ⟨⟨x, _ | _⟩, hp⟩ <;> first | rfl | cases hp
 
 end Turing.MultiTapeTM.ComputableInO

@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Reduction
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Reduction.PolyTime
 import CslibFrontier.Computability.Probabilistic.Repeat
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Native runtime of the leveled security reductions
@@ -52,7 +52,7 @@ include hencrypt hadversary
 theorem isPPTOn_publicKeyGame (bit : Bool) :
     IsPPTOn (encProd encUnary encPublicKey) encBool
       (fun p => publicKeyGame E adversary bit p.1 p.2) := by
-  cases bit <;> ppt [publicKeyGame, encPublicKey]
+  realize_ppt [publicKeyGame, encPublicKey]
 
 /-- The all-zero simulation is strict PPT with the parameter, complete input public key and
 saved state charged. The supported-width hypothesis is needed only for the semantic proof. -/
@@ -60,13 +60,9 @@ theorem isPPT_zeroLinkAdversary
     (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) E.keyGen)
     {depth : ℕ → ℕ} (hdepth : ComputableInPolyTime depth encUnary encUnary) :
     (zeroLinkAdversary E depth adversary).IsPPT := by
-  refine ⟨?_, by ppt [zeroLinkAdversary]⟩
-  change IsPPTOn (encProd encUnary encBits) (encProd (encProd encBool encBool) encBits)
-    (fun p => (zeroLinkAdversary E depth adversary).choose p.1 p.2)
-  dsimp only [zeroLinkAdversary]
-  refine ((hkeyGen.preprocess (by fun_prop)).replicate (by fun_prop)).bind_with ?_
-  refine (Scheme.isPPTOn_encryptZeroKeyLinks hencrypt (by fun_prop) (by fun_prop)).bind_with ?_
-  ppt [encPublicKey]
+  have _ : IsPPTOn (encProd encUnary encBits) (encList (encProd encBits encBits))
+      (fun p => OracleComp.replicate (depth p.1) (E.keyGen p.1)) := by realize_ppt
+  refine ⟨by realize_ppt [zeroLinkAdversary, encPublicKey], by realize_ppt [zeroLinkAdversary]⟩
 
 omit hencrypt hadversary in
 /-- Prepending the two selector bits to a chosen message pair's saved state is polynomial time. -/
@@ -99,16 +95,7 @@ theorem isPPT_leveledAdversary
     (isPPTOn_publicKeyGame hencrypt hadversary false) hdepth hcapacity
   have hlinkTrue := Scheme.isPPT_linkAdversary hkeyGen hencrypt
     (isPPTOn_publicKeyGame hencrypt hadversary true) hdepth hcapacity
-  refine ⟨?_, by ppt [leveledAdversary]⟩
-  change IsPPTOn (encProd encUnary encBits) (encProd (encProd encBool encBool) encBits)
-    (fun p => (leveledAdversary E depth capacity adversary).choose p.1 p.2)
-  dsimp only [leveledAdversary]
-  refine (isPPTOn_uniform_bool (input := encProd encUnary encBits)).bind_with ?_
-  refine (isPPTOn_uniform_bool (input := encProd (encProd encUnary encBits) encBool)).bind_with ?_
-  refine .cond (by fun_prop) (.cond (by fun_prop) (by ppt [rejectLeveledChoice]) ?_)
-    (by ppt [tagLeveledChoice, swapLeveledChoice])
-  refine (isPPTOn_sampleDyadicCoin (by fun_prop) (by fun_prop)).bind_with ?_
-  refine (isPPTOn_sampleDyadicCoin (by fun_prop) (by fun_prop)).bind_with ?_
-  ppt [tagLeveledChoice, rejectLeveledChoice]
+  refine ⟨by realize_ppt [leveledAdversary, tagLeveledChoice, swapLeveledChoice,
+    rejectLeveledChoice], by realize_ppt [leveledAdversary]⟩
 
 end Cslib.Crypto.Homomorphic.Leveled

@@ -156,10 +156,6 @@ private theorem rk1_ne_rk2 :
     DataReg.rk1 (extra := extra) (regs := regs) ≠ DataReg.rk2 :=
   Fin.ne_of_val_ne (by simp)
 
-private theorem clientData_ne_tagAns (j : Fin regs) :
-    DataReg.clientData (extra := extra) j ≠ DataReg.tagAns :=
-  Fin.ne_of_val_ne (by simp)
-
 private theorem clientData_ne_rk2 (j : Fin regs) :
     DataReg.clientData (extra := extra) j ≠ DataReg.rk2 :=
   Fin.ne_of_val_ne (by simp)

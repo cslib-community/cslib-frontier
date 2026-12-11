@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.PCP.TwoProverGame.ConsistencyTest
 public import CslibFrontier.Foundations.Quantum.Algebra.Expect
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.UniformEval
 
 /-!
 # Same-basis agreement and averaged observables
@@ -60,7 +61,7 @@ uniform dummy string. The verifier reads only the answer coordinate for the chos
 
 variable [Ring 𝒜] [StarRing 𝒜] [PartialOrder 𝒜] [StarOrderedRing 𝒜] [Algebra ℂ 𝒜]
   [StarModule ℂ 𝒜] [SelfAdjointDecompose 𝒜] [TopologicalSpace 𝒜]
-  [ContinuousFunctionalCalculus ℝ 𝒜 IsSelfAdjoint] [NonnegSpectrumClass ℝ 𝒜]
+  [ContinuousFunctionalCalculus ℝ 𝒜 IsSelfAdjoint]
   [Module ℚ≥0 𝒜]
 
 /-- The decoded observable averaged over the dummy string at a fixed basis and checked string. -/
@@ -89,10 +90,8 @@ private theorem expect_roundDistance_le :
     fun (a, _, c) => PauliConsistencyQuestion.ofChecked basis a c
   have h := SeededGame.sum_norm_sub_sq_le_of_bitAgreement (Probability.PMF.uniformOfFintype _)
     (fun r => (alice r, bob r)) (fun r => (alice r).checkedBit) (fun r => (bob r).checkedBit) S
-  simp only [Probability.PMF.uniformOfFintype_apply, ENNReal.toReal_inv,
-    ENNReal.toReal_natCast, ← mul_sum] at h
-  simpa only [pauliSameBasisTest, ← div_eq_inv_mul, ← card_univ,
-    ← expect_eq_sum_div_card, Fintype.expect_prod_type, alice, bob] using h
+  simpa only [pauliSameBasisTest, Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div,
+    ← Fintype.expect_eq_sum_div_card, Fintype.expect_prod_type, alice, bob] using h
 
 private theorem expect_localDistance_le :
     (𝔼 a : ι → Bool, 𝔼 b : ι → Bool,

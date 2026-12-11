@@ -83,10 +83,26 @@ theorem tightSystem_fuel_boundary (κ : ℕ) (z : List Bool) :
   have h5 := eval_pushRun_ucPushSystem tightProto tightAdv ∅ tightEnv κ z
     (tightEnv_bounded κ z) (tightAdv_bounded κ) (le_refl 5)
   have h4 : (pushRun tightSystem κ z 4).eval = PMF.pure none := by
+    let e₀ := some (⟨.inr (), fun r => pure r⟩ : EnvCont 1 Unit Unit Unit Bool)
+    let kA : AdvCont 1 Unit Unit Bool Bool Bool Unit :=
+      fun r => pure (match r with | .inl _ => false | .inr b => b, ())
     rw [eval_pushRun_of_init_pure tightSystem κ z 4
       (ucState3 tightProto tightAdv ∅ tightEnv κ none (.idle ()) ())
-      (fun j => by fin_cases j <;> rfl)]
-    rfl
+      (fun j => by fin_cases j <;> rfl),
+      runFrom_iterate_step_succ_of_handle_eq_pure tightSystem κ 3 rfl
+        (by simp [tightSystem, ucPushSystem, TokenState.initialFor])
+        rfl (update_ucState3_0 tightProto tightAdv ∅ tightEnv κ none e₀ (.idle ()) ()),
+      runFrom_iterate_step_succ_of_handle_eq_pure tightSystem κ 2 rfl
+        (by simp [tightSystem, ucPushSystem, TokenState.next, TokenState.initialFor, ucPushControl])
+        rfl (update_ucState3_1 tightProto tightAdv ∅ tightEnv κ e₀ (.idle ()) (.waiting kA) ()),
+      runFrom_iterate_step_succ_of_handle_eq_pure tightSystem κ 1 rfl
+        (by simp [tightSystem, ucPushSystem, TokenState.next, TokenState.initialFor, ucPushControl])
+        rfl (update_ucState3_2 tightProto tightAdv ∅ tightEnv κ e₀ (.waiting kA) () ()),
+      runFrom_iterate_step_succ_of_handle_eq_pure tightSystem κ 0 rfl
+        (by simp [tightSystem, ucPushSystem, TokenState.next, TokenState.initialFor, ucPushControl])
+        rfl (update_ucState3_1 tightProto tightAdv ∅ tightEnv κ e₀ (.waiting kA) (.idle ()) ()),
+      OracleComp.iterate_zero, Machine.runFrom_pure]
+    simp [tightSystem, ucPushSystem, TokenState.next, TokenState.initialFor, ucPushControl]
   refine ⟨h5, by rw [h5, eval_exec_tight, PMF.pure_map], h4, ?_⟩
   rw [h4, eval_exec_tight, PMF.pure_map]
   intro h

@@ -150,7 +150,7 @@ theorem expect_sq_sub_expect_update_le_pairShearTranslation (ρ ρ' : Equiv.Perm
 the second moment of `f` about its average over the whole tuple is at most `512` times the sum over
 `i` of the total squared change of `f` along the four moves of the pair `(i, σ i)`, where `ρ i j`
 acts on `Y` with the shear `w ↦ w + w j • e i`. -/
-theorem expect_sq_sub_expect_le_pairShearTranslation {Y : Type} [Fintype Y]
+theorem expect_sq_sub_expect_le_pairShearTranslation
     (ρ : Fin H → Fin H → Equiv.Perm Y) (σ : Fin H → Fin H) (hσ : ∀ i, σ i ≠ i)
     (f : Y × (Fin H → ZMod L) → ℝ) :
     𝔼 p, (f p - 𝔼 w, f (p.1, w)) ^ 2 ≤

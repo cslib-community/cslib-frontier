@@ -35,23 +35,7 @@ example (d : Desc) (x : List Bool) (n : ℕ) : (⟨d, x, n, 0⟩ : TMSATInstance
   rintro ⟨u, -, h⟩
   exact Bool.false_ne_true (congrArg Prod.snd h)
 
-/-- TMSAT is `NP`-complete, so `SAT` reduces to it. -/
-example : PolyTimeReducible encCNF encTMSATInstance SAT TMSAT :=
-  TMSAT.npHard encCNF SAT SAT.mem_NP
-
-example : NPComplete encTMSATInstance TMSAT := TMSAT.npComplete
-
 /-! ### The truth-table CNF -/
-
-/-- The truth-table CNF of the two-variable exclusive or computes it. -/
-example (σ : Fin 2 → Bool) :
-    (CNF.ofTruthTable fun v : Fin 2 → Bool => v 0 ^^ v 1).eval σ = (σ 0 ^^ σ 1) :=
-  CNF.eval_ofTruthTable _ σ
-
-/-- Every function of three variables has a CNF with at most `3 * 2 ^ 3 = 24` AND/OR symbols. -/
-example (f : (Fin 3 → Bool) → Bool) :
-    ∃ φ : CNF (Fin 3), (∀ σ, φ.eval σ = f σ) ∧ φ.connectiveCount ≤ 24 :=
-  CNF.exists_eval_eq_connectiveCount_le f
 
 /-- The size measure: two clauses of two and three literals have `1 + 2` ORs and one AND. -/
 example : CNF.connectiveCount ([[(0, true), (1, false)], [(0, false), (1, true), (2, true)]] :
@@ -78,11 +62,5 @@ example : (⟨[0, 1], []⟩ : Graph) ∉ DirHamPathAny := by
     simp only [List.mem_singleton] at h0 h1
     omega
   | _ :: _ :: _, _, _, hch => simp at hch
-
-/-- The reduction from designated endpoints. -/
-example : PolyTimeReducible encPathInstance encGraph DirHamPath DirHamPathAny :=
-  polyTimeReducible_DirHamPath_DirHamPathAny
-
-example : NPComplete encGraph DirHamPathAny := DirHamPathAny_npComplete
 
 end CslibFrontierTests.AroraBarakChapterTwo

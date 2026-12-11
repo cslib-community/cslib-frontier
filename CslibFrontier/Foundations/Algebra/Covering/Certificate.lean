@@ -12,9 +12,7 @@ import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Certificates for an upper functional built from a family of elements
@@ -54,7 +52,7 @@ namespace Cslib.Covering
 
 open Finset
 
-variable {M : Type*} [CommMonoid M] {B : Type} [Fintype B]
+variable {M : Type*} [CommMonoid M] {B : Type*} [Fintype B]
 
 /-- A *certificate* of level `k` and weight at most `W` for `t`: `t * C ^ k` is covered by the
 products `C ^ u j * ∏ β, A β ^ v j β` with `u j + ∑ β, v j β = k`, and the numbers
@@ -120,9 +118,9 @@ def mul (hη : 0 < η) (c : Certificate D C A η s k W) (c' : Certificate D C A 
 
 /-- A certificate can be raised to a higher level. -/
 def raise (hη : 0 < η) (c : Certificate D C A η t k W) (hkl : k ≤ l) :
-    Certificate D C A η t l W := by
-  have e : k + (l - k) = l := Nat.add_sub_cancel' hkl
-  simpa only [mul_one, e] using c.mul hη (one (D := D) (C := C) (A := A) (η := η) (l - k))
+    Certificate D C A η t l W :=
+  Eq.mp (by rw [mul_one, Nat.add_sub_cancel' hkl, mul_one])
+    (c.mul hη (one (D := D) (C := C) (A := A) (η := η) (l - k)))
 
 /-- Certificates of the members of a cover of `t` give a certificate of `t`, whose weight is the
 sum of the weights. -/

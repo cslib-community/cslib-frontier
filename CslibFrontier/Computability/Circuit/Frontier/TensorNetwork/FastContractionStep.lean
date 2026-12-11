@@ -61,10 +61,11 @@ at the number of vertices (`FastContraction.rowCap`) and the exponents at the no
 since the number of rows and the exponents are stored in binary but the child lists one word per
 row and stores the exponents in unary. -/
 @[expose] def nativeMk (x : Call T) (c : State) : ℕ × DescribedNetwork (VertexDesc T) :=
-  (childRows (rowCap x) (level x ((nodes x).getD c.1 0)) x.net (packing x) c.2.2.2,
-    nativeChild x.fl (slots x) (level x ((nodes x).getD c.1 0)) (nodePrec x c.1)
-      (node (slots x) ((nodes x).getD c.1 0)) ((points x).getD c.2.1 []) (rowCap x) x.net
-      (packing x) (c.2.2.1.map (min · (nodePrec x c.1))) c.2.2.2)
+  let ⟨j, i, β, g⟩ := c
+  (childRows (rowCap x) (level x ((nodes x).getD j 0)) x.net (packing x) g,
+    nativeChild x.fl (slots x) (level x ((nodes x).getD j 0)) (nodePrec x j)
+      (node (slots x) ((nodes x).getD j 0)) ((points x).getD i []) (rowCap x) x.net
+      (packing x) (β.map (min · (nodePrec x j))) g)
 
 /-- **A well-formed call**: its modulus is irreducible modulo `2` and its network is rows-first. -/
 @[expose] def WF (x : Call T) : Prop :=
@@ -81,20 +82,21 @@ theorem map_min_of_mem_budgetTuples {ws : List ℕ} (hw : ∀ w ∈ ws, 0 < w) {
 
 /-- **The children of an active call** are the states of a node, a point, a tuple of weight below
 the node's precision and a group. -/
-theorem mem_children {j i g : ℕ} {β : List ℕ} : (j, i, β, g) ∈ children x ↔
+theorem mem_children {j i g : ℕ} {β : List ℕ} : ⟨j, i, β, g⟩ ∈ children x ↔
     j < (nodes x).length ∧ i < numPoints x ∧
       β ∈ BudgetTuples.budgetTuples (weights x j) (nodePrec x j) ∧ g < 64 := by
   simp [children, cursorList, nodeBlock, pointBlock, groupBlock]
 
 /-- **The caps of `nativeMk` are inactive** at a well-formed active call and a state of its cursor:
 the builder is the native child of the rows and the exponents of the state. -/
-theorem nativeMk_eq (hx : WF x) (ha : active x = true) {c : State} (hc : c ∈ children x) :
-    nativeMk x c =
-      (childRows x.rows (level x ((nodes x).getD c.1 0)) x.net
-        (nativeParentPacking x.rows (slots x) x.net) c.2.2.2,
-      nativeChild x.fl (slots x) (level x ((nodes x).getD c.1 0)) (nodePrec x c.1)
-        (node (slots x) ((nodes x).getD c.1 0)) ((points x).getD c.2.1 []) x.rows x.net
-        (nativeParentPacking x.rows (slots x) x.net) c.2.2.1 c.2.2.2) := by
+theorem nativeMk_eq (hx : WF x) (ha : active x = true) {j i g : ℕ} {β : List ℕ}
+    (hc : ⟨j, i, β, g⟩ ∈ children x) :
+    nativeMk x ⟨j, i, β, g⟩ =
+      (childRows x.rows (level x ((nodes x).getD j 0)) x.net
+        (nativeParentPacking x.rows (slots x) x.net) g,
+      nativeChild x.fl (slots x) (level x ((nodes x).getD j 0)) (nodePrec x j)
+        (node (slots x) ((nodes x).getD j 0)) ((points x).getD i []) x.rows x.net
+        (nativeParentPacking x.rows (slots x) x.net) β g) := by
   have hr := DescribedNetwork.rows_le_of_isRowsFirstBipartite hx.2 (one_le_edges_of_active ha)
   rw [nativeMk, packing_eq hr, rowCap_eq hr,
     map_min_of_mem_budgetTuples (weights_pos _) (mem_children.mp hc).2.2.1]
@@ -167,7 +169,7 @@ theorem stepCorrect_nativeMk (ev : T → List Bool → List ℕ) :
     refine congrArg List.prod (List.map_congr_left fun g hg => ?_)
     have hβ' : β ∈ BudgetTuples.budgetTuples (weights x j) (nodePrec x j) := by
       rw [hw, hprec]; exact hβ
-    have hmem : (j, i, β, g) ∈ children x :=
+    have hmem : ⟨j, i, β, g⟩ ∈ children x :=
       mem_children.mpr ⟨hj, by omega, hβ', List.mem_range.mp hg⟩
     have h := hvals _ hmem
     rw [nativeMk_eq ⟨hirr, hD⟩ ha hmem] at h
@@ -180,24 +182,24 @@ theorem mem_nodes {k : ℕ} : k ∈ nodes x ↔
   simp [nodes]
 
 /-- A child of the cursor lies at a node, a point and a group in range. -/
-theorem lt_of_mem_children {c : State} (hc : c ∈ children x) :
-    c.1 < (nodes x).length ∧ c.2.1 < numPoints x ∧ c.2.2.2 < 64 :=
+theorem lt_of_mem_children {j i g : ℕ} {β : List ℕ} (hc : ⟨j, i, β, g⟩ ∈ children x) :
+    j < (nodes x).length ∧ i < numPoints x ∧ g < 64 :=
   let ⟨hj, hi, _, hg⟩ := mem_children.mp hc
   ⟨hj, hi, hg⟩
 
 /-- **Well-formedness passes to the native children**: they keep the modulus, and they are
 rows-first (`NativeChild.isRowsFirstBipartite_nativeChild`). -/
 theorem wfChildren_nativeMk : WFChildren (nativeMk (T := T)) WF := by
-  intro x ⟨hirr, hD⟩ ha c hc
+  intro x ⟨hirr, hD⟩ ha ⟨j, i, β, g⟩ hc
   refine ⟨hirr, ?_⟩
   obtain ⟨hj, -, hg⟩ := lt_of_mem_children hc
   obtain ⟨-, -, -, hua, -⟩ := by simpa only [active, decide_eq_true_eq] using ha
   obtain ⟨hk, -, hq⟩ := mem_nodes.mp (List.getD_eq_getElem _ 0 hj ▸ List.getElem_mem hj)
-  have hia : level x ((nodes x).getD c.1 0) < slots x :=
+  have hia : level x ((nodes x).getD j 0) < slots x :=
     level_eq hk ▸ padicValInt_lt_of_taperMult_pos (mult_eq _ _ hk ▸ hq) hua
   simpa only [child, nativeMk_eq ⟨hirr, hD⟩ ha hc] using
     isRowsFirstBipartite_nativeChild (fl := x.fl) hD (pow_slots_le_edges_of_active ha) hia
-      (nodePrec x c.1) (node (slots x) ((nodes x).getD c.1 0)) ((points x).getD c.2.1 [])
-      c.2.2.1 ⟨c.2.2.2, hg⟩
+      (nodePrec x j) (node (slots x) ((nodes x).getD j 0)) ((points x).getD i [])
+      β ⟨g, hg⟩
 
 end Cslib.Circuits.Frontier.FastContraction

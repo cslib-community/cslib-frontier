@@ -11,8 +11,6 @@ public import CslibFrontier.Probability.Product.Event
 public import Mathlib.Analysis.SpecialFunctions.Exp
 public import Mathlib.MeasureTheory.Measure.Real
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpOneSubInvPow
-import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
-import Mathlib.Analysis.Complex.Exponential
 
 /-!
 # The Lovász Local Lemma
@@ -27,12 +25,19 @@ the inequality is the lopsided condition of Erdős and Spencer [ErdosSpencer1991
 
 * **Asymmetric form** (`Cslib.Probability.prod_one_sub_le_measureReal_iInter_compl`): if
   `x i ∈ [0, 1]` and `μ (A i) ≤ x i ∏ j ∈ Γ i, (1 - x j)` for every `i`, then no event occurs with
-  probability at least `∏ i, (1 - x i)` [Alon and Spencer, Lemma 5.1.1][AlonSpencer2016].
+  probability at least `∏ i, (1 - x i)`. [Alon and Spencer, Lemma 5.1.1 (4th ed., p. 70)]
+  [AlonSpencer2016] states the independent case with weights in `[0, 1)`; the lopsided
+  dependency condition (`hΓ`) is from [Erdős and Spencer, §1, pp. 151–152][ErdosSpencer1991], and
+  the Lean product bound also admits `x i = 1` (giving a `0` lower bound).
 * **Symmetric form** (`Cslib.Probability.measureReal_iInter_compl_pos`): if every event has
   probability at most `q`, every `Γ i` has at most `d` elements and `e q (d + 1) ≤ 1`, then with
-  positive probability no event occurs [Alon and Spencer, Corollary 5.1.2][AlonSpencer2016],
-  [ErdosLovasz1975]; quantitatively, with probability at least `(d / (d + 1)) ^ n` for `n` events
-  (`Cslib.Probability.pow_le_measureReal_iInter_compl`).
+  positive probability no event occurs. [Alon and Spencer, Corollary 5.1.2 (4th ed., p. 71)]
+  [AlonSpencer2016] gives the independent symmetric form with the `e q (d + 1) ≤ 1` threshold used
+  here (historically, the original symmetric Local Lemma of [Erdős and Lovász, §2, pp. 616–617,
+  Lemma and Eq. (3)][ErdosLovasz1975] used `q ≤ 1 / (4 d)`); the lopsided dependency condition is
+  from [Erdős and Spencer, §1, pp. 151–152][ErdosSpencer1991] (whose published lopsided symmetric
+  bound uses a different numerical threshold). Quantitatively, no event occurs with probability at
+  least `(d / (d + 1)) ^ n` for `n` events (`Cslib.Probability.pow_le_measureReal_iInter_compl`).
 
 The proof shows, by strong induction on `s`, that `μ (A i ∩ ⋂ j ∈ s, (A j)ᶜ)` is at most
 `x i * μ (⋂ j ∈ s, (A j)ᶜ)` for `i ∉ s`; no conditional probabilities or divisions appear.
@@ -151,10 +156,12 @@ private theorem measureReal_inter_iInter_compl_le
     _ = x i * ((∏ j ∈ s₁, (1 - x j)) * μ.real (⋂ j ∈ s₂, (A j)ᶜ)) := mul_assoc _ _ _
     _ ≤ x i * μ.real (⋂ j ∈ s, (A j)ᶜ) := mul_le_mul_of_nonneg_left hchain (hx i).1
 
-/-- **The Lovász Local Lemma**, asymmetric and lopsided form [Alon and Spencer, Lemma 5.1.1]
-[AlonSpencer2016], [ErdosSpencer1991]: let `A i` be finitely many measurable events and let `Γ i`
-be sets of indices such that `A i` is lopsidedly independent of the events outside `Γ i ∪ {i}`.
-If `x i ∈ [0, 1]` and `μ (A i) ≤ x i ∏ j ∈ Γ i, (1 - x j)` for every `i`, then no event occurs with
+/-- **The Lovász Local Lemma**, asymmetric and lopsided form (independent case with `x i ∈ [0, 1)`
+in [Alon and Spencer, Lemma 5.1.1 (4th ed., p. 70)][AlonSpencer2016]; lopsided dependency condition
+in [Erdős and Spencer, §1, pp. 151–152][ErdosSpencer1991]): let `A i` be finitely many measurable
+events and let `Γ i` be sets of indices such that `A i` satisfies the lopsided intersection bound
+`hΓ` with respect to events outside `Γ i ∪ {i}`. If `x i ∈ [0, 1]` (weights equal to `1` are
+admitted here) and `μ (A i) ≤ x i ∏ j ∈ Γ i, (1 - x j)` for every `i`, then no event occurs with
 probability at least `∏ i, (1 - x i)`, which is positive when every `x i < 1`. -/
 theorem prod_one_sub_le_measureReal_iInter_compl [Fintype ι]
     (hA : ∀ i, MeasurableSet (A i)) (Γ : ι → Finset ι)
@@ -213,10 +220,14 @@ theorem pow_le_measureReal_iInter_compl [Fintype ι]
       simpa only [prod_const] using (hq i).trans (le_inv_add_one_mul_one_sub_pow (hd i) hlll)
   simpa only [one_sub_one_div_add_one, prod_const, card_univ] using h
 
-/-- **The symmetric Lovász Local Lemma** [Alon and Spencer, Corollary 5.1.2][AlonSpencer2016],
-[ErdosLovasz1975]: if each of finitely many measurable events has probability at most `q`, each
-`A i` is lopsidedly independent of the events outside `Γ i ∪ {i}`, each `Γ i` has at most `d`
-elements, and `e q (d + 1) ≤ 1`, then with positive probability no event occurs. -/
+/-- **The symmetric Lovász Local Lemma** (independent form and `e q (d + 1) ≤ 1` threshold in
+[Alon and Spencer, Corollary 5.1.2 (4th ed., p. 71)][AlonSpencer2016]; historical original
+symmetric Local Lemma with `q ≤ 1 / (4 d)` in [Erdős and Lovász, §2, pp. 616–617, Lemma and
+Eq. (3)][ErdosLovasz1975]; lopsided dependency condition `hΓ` in [Erdős and Spencer, §1,
+pp. 151–152][ErdosSpencer1991], whose published lopsided symmetric result uses a different
+numerical threshold): if each of finitely many measurable events has probability at most `q`, each
+`A i` satisfies the lopsided bound `hΓ` outside `Γ i ∪ {i}`, each `Γ i` has at most `d` elements,
+and `e q (d + 1) ≤ 1`, then with positive probability no event occurs. -/
 theorem measureReal_iInter_compl_pos [Finite ι]
     (hA : ∀ i, MeasurableSet (A i)) (Γ : ι → Finset ι)
     (hΓ : ∀ i (s : Finset ι), i ∉ s → Disjoint s (Γ i) →

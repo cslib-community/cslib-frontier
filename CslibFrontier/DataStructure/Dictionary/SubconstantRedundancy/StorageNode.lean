@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.NodeSeeds
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Tactic.WramOmega
@@ -108,6 +109,11 @@ def lookup (w : WaitingList I_cur I_prev cap) (k : Fin (2 ^ I_cur)) :
     Option (Fin (2 ^ I_prev)) :=
   (w.entries.find? fun p => p.1 == k).map Prod.snd
 
+/-- Unfold `WaitingList.lookup` in terms of `List.find?`. -/
+theorem lookup_eq_find? (w : WaitingList I_cur I_prev cap) (k : Fin (2 ^ I_cur)) :
+    w.lookup k = (w.entries.find? fun p => p.1 == k).map Prod.snd := by
+  rfl
+
 @[simp]
 theorem lookup_empty (k : Fin (2 ^ I_cur)) :
     (empty I_cur I_prev cap).lookup k = none := by rfl
@@ -132,6 +138,12 @@ def push (w : WaitingList I_cur I_prev cap) (k : Fin (2 ^ I_cur)) (prev : Fin (2
   nodup_fst := by
     rw [List.map_cons, List.nodup_cons]
     exact ⟨mt (w.mem_dom_iff k).mpr hk, w.nodup_fst⟩
+
+/-- `WaitingList.push` prepends `(k, prev)` to `entries`. -/
+theorem entries_push (w : WaitingList I_cur I_prev cap) (k : Fin (2 ^ I_cur))
+    (prev : Fin (2 ^ I_prev)) (hlen : w.entries.length + 1 ≤ cap) (hk : k ∉ w.dom) :
+    (w.push k prev hlen hk).entries = (k, prev) :: w.entries := by
+  rfl
 
 @[simp]
 theorem dom_push (w : WaitingList I_cur I_prev cap) (k : Fin (2 ^ I_cur))
@@ -164,6 +176,11 @@ def remove (w : WaitingList I_cur I_prev cap) (k : Fin (2 ^ I_cur)) :
       (List.filter_sublist).map Prod.fst
     exact w.nodup_fst.sublist hsub
 
+/-- `WaitingList.remove` filters out entries with first component `k`. -/
+theorem entries_remove (w : WaitingList I_cur I_prev cap) (k : Fin (2 ^ I_cur)) :
+    (w.remove k).entries = w.entries.filter fun p => p.1 != k := by
+  rfl
+
 @[simp]
 theorem dom_remove (w : WaitingList I_cur I_prev cap) (k : Fin (2 ^ I_cur)) :
     (w.remove k).dom = w.dom.erase k := by
@@ -192,6 +209,18 @@ def pop (w : WaitingList I_cur I_prev cap) (hne : w.dom.Nonempty) :
     cases hx
   let hd := w.entries.head hlen
   (hd, w.remove hd.1)
+
+/-- A waiting list has empty `entries` iff its domain `dom` is empty. -/
+theorem entries_eq_nil_iff_dom_empty (w : WaitingList I_cur I_prev cap) :
+    w.entries = [] ↔ w.dom = ∅ := by
+  rw [← Finset.card_eq_zero, w.card_dom, List.length_eq_zero_iff]
+
+/-- `WaitingList.pop` returns the head entry and removes its key. -/
+theorem pop_eq_head_remove (w : WaitingList I_cur I_prev cap) (hne : w.dom.Nonempty) :
+    w.pop hne =
+      let hd := w.entries.head (mt w.entries_eq_nil_iff_dom_empty.mp hne.ne_empty)
+      (hd, w.remove hd.1) := by
+  rfl
 
 /-- Popped `(currentId, parentId)` pair returned by `w.pop hne`. -/
 abbrev popEntry (w : WaitingList I_cur I_prev cap) (hne : w.dom.Nonempty) :
@@ -299,14 +328,12 @@ theorem isSome_locateSlot_iff (tm : StorageTableMeta I m) (k : Fin (2 ^ I)) :
   simp [dom]
 
 theorem card_dom_le (tm : StorageTableMeta I m) : tm.dom.card ≤ m :=
-  calc tm.dom.card
-      ≤ (univ.biUnion fun i : Fin m => (tm.slots i).toFinset).card :=
-        card_le_card fun k hk =>
-          let ⟨i, hi⟩ := (tm.mem_dom_iff k).mp hk
-          mem_biUnion.mpr ⟨i, mem_univ i, Option.mem_toFinset.mpr hi⟩
-    _ ≤ ∑ i : Fin m, (tm.slots i).toFinset.card := card_biUnion_le
-    _ ≤ ∑ _i : Fin m, 1 := sum_le_sum fun i _ => by cases tm.slots i <;> simp
-    _ = m := by simp
+  (card_le_card_mul_of_forall_exists (t := (univ : Finset (Fin m))) (n := 1)
+    (fun i => (tm.slots i).toFinset)
+    (fun k hk =>
+      let ⟨i, hi⟩ := (tm.mem_dom_iff k).mp hk
+      ⟨i, mem_univ i, Option.mem_toFinset.mpr hi⟩)
+    fun i _ => by cases tm.slots i <;> simp).trans_eq (by simp)
 
 theorem exists_free_slot (tm : StorageTableMeta I m) (hlt : tm.dom.card < m) :
     ∃ i : Fin m, tm.slots i = none := by

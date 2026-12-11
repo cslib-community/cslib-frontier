@@ -11,12 +11,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.GridSum
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.BaseChange
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Iterate
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.LowDegProg
-import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Tape.LetterSubst
-import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Tape.RunCount
-import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Tape.RunRename
-import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Tape.RunValue
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Uni.Automaton
-import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 
 /-!
 # Accelerators from small circuits

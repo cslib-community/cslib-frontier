@@ -49,7 +49,7 @@ public section
 
 namespace LaurentPolynomial
 
-variable {A : Type} [CommRing A] {E : Type} [CommRing E] [Algebra A E]
+variable {A : Type*} [CommRing A] {E : Type*} [CommRing E] [Algebra A E]
 
 /-- All coefficients of exponents below `r` are 0: the polynomial lies in ε^r E[ε]. -/
 @[expose] def OrderGE (r : ℤ) (P : E[T;T⁻¹]) : Prop := ∀ i < r, P.coeff i = 0
@@ -188,8 +188,8 @@ private theorem Span.card_support {n : ℕ} {P : E[T;T⁻¹]} (h : Span n P) : P
     omega
 
 /-- ε ↦ ε^r. -/
-noncomputable def rescale (A : Type)
-    [CommRing A] {E : Type} [CommRing E] [Algebra A E] (r : ℕ) :
+noncomputable def rescale (A : Type*)
+    [CommRing A] {E : Type*} [CommRing E] [Algebra A E] (r : ℕ) :
     E[T;T⁻¹] →ₐ[A] E[T;T⁻¹] :=
   AddMonoidAlgebra.mapDomainAlgHom A E (AddMonoidHom.mulLeft (r : ℤ))
 

@@ -9,10 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature
 public import CslibFrontier.Crypto.Protocols.UC.PortCodec
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Word interfaces of the signature functionality and the signature protocol
@@ -32,9 +29,11 @@ the constructor is the last), followed by the fields, all but the last one frame
 are total: every word decodes to some value.
 
 This is a presentation layer only. It is used by the polynomial-time certificate of the simulator
-in `CslibFrontier/Crypto/Protocols/UC/Constructions/UCSignature/Certificates.lean`. The statement
-that `sigProtocol` realizes `fsig` for an unforgeable scheme and its converse are not proved here;
-they are tracked in #6043, #5293 and #8377.
+in `CslibFrontier/Crypto/Protocols/UC/Constructions/UCSignature/Certificates.lean`. The
+computational realization (`sig_emulatesOn`, `sig_dummy_witness`) and EUF-CMA converse
+(`eufCma_of_emulatesOn`) are proved in
+`CslibFrontier/Crypto/Protocols/UC/Constructions/UCSignature/Realize.lean` and
+`CslibFrontier/Crypto/Protocols/UC/Constructions/UCSignature/Converse.lean`.
 
 ## Main definitions
 
@@ -187,20 +186,20 @@ def verifyRequest :
 /-- Extracting a pending signing request from a routed backdoor reply is polynomial time. -/
 theorem computable_signRequest :
     ComputableInPolyTime signRequest sigIdealNetPort.reply (encSilentOption encBits) :=
-  (ComputableInPolyTime.sumElim (ComputableInPolyTime.const none)
-    ((ComputableInPolyTime.optionGetD _).comp
-      (encSigBackR_signPending_payload?_polyTime.prod
-        (ComputableInPolyTime.const none)))).of_enc_eq
+  (by realize_ppt [sigIdealNetPort, WordPort.sum, sigBackPort, WordPort.ofDecoder] :
+    ComputableInPolyTime
+      (Sum.elim (fun _ => none) fun r => (encSigBackR_signPending_payload? r).getD none)
+      sigIdealNetPort.reply (encSilentOption encBits)).of_enc_eq
     fun r => by rcases r with _ | (_ | _ | _ | _) <;> rfl
 
 /-- Extracting a pending verification request from a routed backdoor reply is polynomial time. -/
 theorem computable_verifyRequest :
     ComputableInPolyTime verifyRequest sigIdealNetPort.reply
       (encSilentOption encSigVerifyTriple) :=
-  (ComputableInPolyTime.sumElim (ComputableInPolyTime.const none)
-    ((ComputableInPolyTime.optionGetD _).comp
-      (encSigBackR_verifyPending_payload?_polyTime.prod
-        (ComputableInPolyTime.const none)))).of_enc_eq
+  (by realize_ppt [sigIdealNetPort, WordPort.sum, sigBackPort, WordPort.ofDecoder] :
+    ComputableInPolyTime
+      (Sum.elim (fun _ => none) fun r => (encSigBackR_verifyPending_payload? r).getD none)
+      sigIdealNetPort.reply (encSilentOption encSigVerifyTriple)).of_enc_eq
     fun r => by rcases r with _ | (_ | _ | _ | _) <;> rfl
 
 /-- The signer's slot transition `SigSlots.onSigner` is polynomial time on `encSigSlots`. -/
@@ -220,12 +219,7 @@ theorem computable_sigSlots_onSigner :
     (g4 := fun p => p.1.1.onSigner p.1.2 (.verify p.2.1 p.2.2.1 p.2.2.2))
     (g5 := fun p => p.1.1.onSigner p.1.2 .pollVerify)
     ?_ ?_ ?_ ?_ ?_ ?_).of_enc_eq fun ⟨_, x⟩ => by cases x <;> rfl
-  · simp only [SigSlots.onSigner, ← Option.not_isSome]; polytime
-  · simp only [SigSlots.onSigner]; polytime
-  · simp only [SigSlots.onSigner, ← Option.not_isSome]; polytime
-  · simp only [SigSlots.onSigner]; polytime
-  · simp only [SigSlots.onSigner]; polytime
-  · simp only [SigSlots.onSigner]; polytime
+  all_goals realize_ppt [SigSlots.onSigner]
 
 /-- The verifier's slot transition `SigSlots.onVerifier` is polynomial time on `encSigSlots`. -/
 theorem computable_sigSlots_onVerifier :
@@ -242,11 +236,6 @@ theorem computable_sigSlots_onVerifier :
     (g4 := fun p => p.1.onVerifier (.verify p.2.1 p.2.2.1 p.2.2.2))
     (g5 := fun p => p.1.onVerifier .pollVerify)
     ?_ ?_ ?_ ?_ ?_ ?_).of_enc_eq fun ⟨_, x⟩ => by cases x <;> rfl
-  · simp only [SigSlots.onVerifier]; polytime
-  · simp only [SigSlots.onVerifier]; polytime
-  · simp only [SigSlots.onVerifier]; polytime
-  · simp only [SigSlots.onVerifier]; polytime
-  · simp only [SigSlots.onVerifier, ← Option.not_isSome]; polytime
-  · simp only [SigSlots.onVerifier]; polytime
+  all_goals realize_ppt [SigSlots.onVerifier]
 
 end Cslib.Crypto.Protocols.UC

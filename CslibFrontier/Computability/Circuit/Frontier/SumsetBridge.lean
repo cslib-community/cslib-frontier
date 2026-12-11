@@ -13,9 +13,10 @@ public import CslibFrontier.Computability.Complexity.Classes.P.Slices
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Li.AffineSource
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.UniformRelabel
+import CslibFrontier.Tactic.RealLog
+import CslibFrontier.Probability.StatisticalDistance
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -155,10 +156,8 @@ theorem denseRectangleFree_of_eventually_rectangleBias {U : Type u} [Finite U] [
       have hS_upper : ((S n).ncard : ℝ) ≤ (q : ℝ) ^ n :=
         hcard_univ ▸ Nat.cast_le.mpr (ncard_le_ncard (subset_univ (S n)) (toFinite _))
       have hlog_low : Real.log (1 / 2 - c') + n * Real.log q ≤ Real.log (S n).ncard := by
-        simpa only [Real.log_mul hgap.ne' hqn_pos.ne', Real.log_pow] using
-          (Real.log_le_log_iff (by positivity) hS_pos).mpr hS_lower
-      have hlog_high : Real.log (S n).ncard ≤ n * Real.log q := by
-        simpa only [Real.log_pow] using (Real.log_le_log_iff hS_pos hqn_pos).mpr hS_upper
+        real_log [hS_lower]
+      have hlog_high : Real.log (S n).ncard ≤ n * Real.log q := by real_log [hS_upper]
       rw [abs_of_nonneg (by linarith)]; linarith
     rw [isLittleO_iff]
     intro δ hδ
@@ -279,11 +278,8 @@ theorem rectangleBias_of_isSumsetExtractor {n m k : ℕ} {ε : ℝ}
       (hcard B ▸ hB)
   have hsum : (pA.bind fun x => pB.map fun y => x + y) =
       (PMF.uniformOfFintype R).map Subtype.val := by
-    simp only [pA, pB, PMF.bind_map, PMF.map_comp, Function.comp_def,
-      PMF.uniformOfFintype_bind_map]
-    have hrect : (fun p : ↥A × ↥B => padLeft X p.1.val + padRight X p.2.val) =
-        Subtype.val ∘ rectProdEquiv X A B := rfl
-    rw [hrect, ← PMF.map_comp, PMF.uniformOfFintype_map_equiv]
+    simp only [pA, pB, PMF.bind_map]
+    relabel_uniform (rectProdEquiv X A B)
   let proj : BitString m → Bool := fun y => eqBoolEquiv val (y j)
   have hunif : (PMF.uniformOfFintype (BitString m)).map proj = PMF.uniformOfFintype Bool := by
     have hproj : proj = ⇑(eqBoolEquiv val) ∘ fun y : BitString m => y j := rfl
@@ -312,8 +308,7 @@ theorem rectangleBias_of_isSumsetExtractor {n m k : ℕ} {ε : ℝ}
 private theorem isLittleO_log_two_pow {k : ℕ → ℕ}
     (hk : (fun n => (k n : ℝ)) =o[atTop] fun n => (n : ℝ)) :
     (fun n => Real.log ((2 ^ k n : ℕ) : ℝ)) =o[atTop] fun n => (n : ℝ) :=
-  (hk.const_mul_left (Real.log 2)).congr_left fun n => by
-    rw [Nat.cast_pow, Nat.cast_ofNat, Real.log_pow, mul_comm]
+  (hk.const_mul_left (Real.log 2)).congr_left fun n => by real_log
 
 /-- **Bit fibers of sublinear-entropy sumset extractors are `DenseRectangleFree`.** Conditional
 reduction step: if `ext n` is eventually a `(k n, k n, ε n)` sumset extractor with `k n = o(n)` and

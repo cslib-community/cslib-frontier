@@ -70,8 +70,8 @@ abbrev affineSignature : Signature.{u} where
 
 /-- An affine operation with coefficients `a` and constant `b` computes
 `x ↦ ∑ i, a i * x i + b`. -/
-def affineInterpretation [Semiring F] : Interpretation (affineSignature F) F :=
-  fun o x => ∑ i, o.2.1 i * x i + o.2.2
+def affineInterpretation [Semiring F] : Interpretation (affineSignature F) F
+  | ⟨_, a, b⟩, x => ∑ i, a i * x i + b
 
 /-- An affine operation with arity `k`, coefficients `a` and constant `b`. -/
 @[simp] theorem affineInterpretation_apply [Semiring F] (k : ℕ) (a : Fin k → F) (b : F)

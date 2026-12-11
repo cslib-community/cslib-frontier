@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.PolyTime
 public import CslibFrontier.Computability.Complexity.Classes.P
+import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Spec
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.PolyTime.CSP.Vars
 import CslibFrontier.Tactic.OptionMatch

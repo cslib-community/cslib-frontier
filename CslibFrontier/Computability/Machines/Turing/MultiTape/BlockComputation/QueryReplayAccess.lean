@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplaySpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Pi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Pi
+import CslibFrontier.Tactic.Space
 
 /-!
 # Native extraction of a local replay result
@@ -25,13 +25,13 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.QueryReplay
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace MultiTapeNTM.ChoiceTable
+open MultiTapeTM MultiTapeTM.ComputableInSpace
 
 variable {k : ℕ} {Q : Type}
 
 /-- Runtime-width local data, with the input head indexed by `none`. -/
 abbrev RawResult (k : ℕ) (Q : Type) :=
-  Option Q × (Option (Fin k) → ℕ) × OutputTrack × (Fin k → List ℕ)
+  Option Q × (Option (Fin k) → ℕ) × OutputSummary × (Fin k → List ℕ)
 
 /-- A work-head residue, with zero as the guarded zero-width result. -/
 @[expose] def workResidue (width position : ℕ) : ℕ :=
@@ -93,50 +93,22 @@ variable [Finite Q]
 /-- Finite tags, binary residues and explicit lists, without a runtime-width finite lookup. -/
 @[expose] noncomputable def encRawResult : RawResult k Q ↪ List Bool :=
   encProd (encFinite (Option Q)) (encProd (encPi encNat)
-    (encProd (encFinite OutputTrack) (encPi (encList encNat))))
-
-private theorem workResidue_inSpace : ComputableInSpace
-    (fun p : ℕ × ℕ => workResidue p.1 p.2) (encProd encNat encNat) encNat
-    (fun p => (encProd encNat encNat p).length) := by
-  have hw := fst encNat encNat
-  have hp := snd encNat encNat
-  refine (budget_ite (budget_natIsZero hw) (budget_const 0)
-    (budget_natMod hp hw)).of_enc_eq ?_
-  intro p
-  simp only [workResidue, Bool.decide_iff]
-
-private theorem inputResidue_inSpace : ComputableInSpace
-    (fun p : ℕ × ℕ => inputResidue p.1 p.2) (encProd encNat encNat) encNat
-    (fun p => (encProd encNat encNat p).length) := by
-  have hw := fst encNat encNat
-  have hp := snd encNat encNat
-  refine (budget_ite (budget_natIsZero hw) (budget_const 0)
-    (budget_ite (budget_natIsZero hp) (budget_natPred hw)
-      (budget_natMod (budget_natPred hp) hw))).of_enc_eq ?_
-  intro p
-  simp only [inputResidue, Bool.decide_iff]
+    (encProd (encFinite OutputSummary) (encPi (encList encNat))))
 
 /-- Uniform native extraction of the state-returning local replay result. -/
 theorem rawResult_inSpace : ComputableInSpace (rawResult (k := k) (Q := Q)) encConfig
     encRawResult (fun s => (encConfig s).length) := by
   classical
-  have hcontrol := (equivProd_inSpace (k := k) (Q := Q)).snd'.snd'.snd'.snd'.fst'
-  have hheads := (equivProd_inSpace (k := k) (Q := Q)).snd'.snd'.snd'.snd'.snd'.fst'
-  have hcells := (equivProd_inSpace (k := k) (Q := Q)).snd'.snd'.snd'.snd'.snd'.snd'.fst'
-  have htrack := (equivProd_inSpace (k := k) (Q := Q)).snd'.snd'.snd'.snd'.snd'.snd'.snd'
   have hres (h : Option (Fin k)) : ComputableInSpace
       (fun s : Config k Q => (rawResult s).2.1 h) encConfig encNat
       (fun s => (encConfig s).length) := by
     cases h with
-    | none =>
-      exact budget_comp_linear inputResidue_inSpace
-        (budget_prod width_inSpace inputPos_inSpace)
-    | some i =>
-      have hhead := budget_comp_linear (of_inO (ComputableInO.pi_apply encNat i)) hheads
-      exact budget_comp_linear workResidue_inSpace (budget_prod width_inSpace hhead)
-  have hr := pi_linear hres
-  exact (budget_prod hcontrol (budget_prod hr (budget_prod htrack hcells))).of_enc_eq
-    fun _ => rfl
+    | none => space [rawResult, inputResidue]
+    | some _ => space [rawResult, workResidue]
+  exact (budget_prod (encConfig_control_budget (k := k) (Q := Q) (budget_id (.refl _)))
+    (budget_prod (pi_linear hres)
+      (budget_prod (encConfig_track_budget (k := k) (Q := Q) (budget_id (.refl _)))
+        (encConfig_cells_budget (k := k) (Q := Q) (budget_id (.refl _)))))).of_enc_eq fun _ => rfl
 
 /-- Returned data fits in linear local-window space. Its type and encoding do not contain the
 original input, and all head residues are bounded by the runtime width. -/
@@ -144,7 +116,7 @@ theorem length_encRawResult_le (s : Config k Q)
     (hcells : ∀ h, (s.cells h).length ≤ 3 * s.width)
     (hcodes : ∀ h n, n ∈ s.cells h → n ≤ 2) :
     (encRawResult (rawResult s)).length ≤ 128 * (k + 1) *
-      (s.width + Nat.card (Option Q) + Nat.card OutputTrack + 1) := by
+      (s.width + Nat.card (Option Q) + Nat.card OutputSummary + 1) := by
   have hq := (length_encFinite_lt s.control).le
   have ht := (length_encFinite_lt s.track).le
   have hres (h : Option (Fin k)) : (encNat ((rawResult s).2.1 h)).length ≤ s.width := by
@@ -157,7 +129,7 @@ theorem length_encRawResult_le (s : Config k Q)
       length_encPi_le encNat (rawResult s).2.1 hres
   have hw := length_encCells_le s.cells hcells hcodes
   change (encProd (encFinite (Option Q)) (encProd (encPi encNat)
-    (encProd (encFinite OutputTrack) (encPi (encList encNat)))) (rawResult s)).length ≤ _
+    (encProd (encFinite OutputSummary) (encPi (encList encNat)))) (rawResult s)).length ≤ _
   simp only [length_encProd, rawResult]
   simp only [rawResult] at hh
   nlinarith

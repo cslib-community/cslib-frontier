@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleSearchSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
 import CslibFrontier.Foundations.Data.Nat.BinarySize
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Quantitative selected-parameter bounds for schedule search
@@ -26,7 +27,7 @@ public section
 namespace Turing.MultiTapePTM.BlockComputation.ScheduleSearch
 
 open MultiTapeTM Cslib.TreeEval.Ary.Packed
-open QueryReplay MultiTapeNTM.ChoiceTable
+open QueryReplay
 
 /-- A fixed-machine linear bound on the complete encoded block-value width. -/
 @[expose] def widthConstant (k s : ℕ) : ℕ := 7 * k + (s + 1).size + 4
@@ -118,12 +119,13 @@ theorem selected_point_cost_le {d B : ℕ} (hd : 0 < d) (hB : 0 < B) :
 
 /-- Native parameter initialization already supplies a uniform binary metadata-size estimate. -/
 theorem prepared_metadata_le (k s : ℕ) : ∃ C, ∀ N b σ q : ℕ,
-    (Initializer.encMetadata ((Initializer.prepare k s (N, b, σ, q)).1)).length ≤
+    (Initializer.encMetadata (Initializer.prepare k s ⟨N, b, σ, q⟩).metadata).length ≤
       C * (N.size + b.size + σ.size + q.size + 1) := by
   obtain ⟨c, hc⟩ := MultiTapeTM.ComputableInSpace.length_le (Initializer.prepare_inSpace k s)
   refine ⟨4 * c, fun N b σ q => ?_⟩
-  have h := hc (N, b, σ, q)
-  simp only [Initializer.encState, Initializer.encArgs, Initializer.prepare,
+  have h := hc ⟨N, b, σ, q⟩
+  simp only [Initializer.encState_apply, Initializer.encStateFields,
+    ScheduleSearch.encStartArgs_apply, ScheduleSearch.encStartArgsFields, Initializer.prepare,
     length_encProd, length_encNat_eq_size] at h ⊢
   rw [Nat.mul_comm 4 c, Nat.mul_assoc]
   refine Nat.le_trans ?_ (h.trans (Nat.mul_le_mul_left c ?_)) <;> omega
@@ -152,13 +154,12 @@ theorem selected_metadataSpace_le (N b σ q d B : ℕ) (hd : 0 < d) (hB : 0 < B)
   omega
 
 private theorem context_le_metadataSpace (N b σ q m alphabet limit p d r : ℕ) :
-    (ConcreteSupplier.encContext (N, b, σ, q, m, alphabet, limit)).length ≤
+    (ConcreteSupplier.encContext ⟨N, b, σ, q, m, alphabet, limit⟩).length ≤
       ConcreteSupplier.metadataSpace N b σ q m alphabet limit p d r := by
-  simp only [ConcreteSupplier.encContext, ConcreteSupplier.metadataSpace,
-    QueryGate.encParams_apply, QueryGate.encParamsFields,
+  enc_len [ConcreteSupplier.encContext_apply, ConcreteSupplier.encContextFields,
+    ConcreteSupplier.metadataSpace, QueryGate.encParams_apply, QueryGate.encParamsFields,
     QueryGate.encGridParams_apply, QueryGate.encGridParamsFields,
-    Interpolation.encContext_apply, Interpolation.encContextFields, length_encProd]
-  omega
+    Interpolation.encContext_apply, Interpolation.encContextFields]
 
 /-- One selected candidate has linear bank storage and logarithmic storage per tree level. -/
 theorem initialized_allowance_le (k s : ℕ) (Q : Type) : ∃ C, ∀ N b σ q : ℕ, 0 < b →
@@ -172,7 +173,7 @@ theorem initialized_allowance_le (k s : ℕ) (Q : Type) : ∃ C, ∀ N b σ q : 
   obtain ⟨row, hrow_eq⟩ :
       ∃ row, Fintype.card (Option (Fin k)) * (2 * Nat.card SignType + 1) = row := ⟨_, rfl⟩
   obtain ⟨cards, hcards_eq⟩ :
-      ∃ cards, Nat.card (Option Q) + Nat.card OutputTrack = cards := ⟨_, rfl⟩
+      ∃ cards, Nat.card (Option Q) + Nat.card OutputSummary = cards := ⟨_, rfl⟩
   let replay := 4 * M + 3 * A + 8 + 2 * row + 10 + 1024 * (k + 1) * (cards + 3)
   let reply := 48 * (H + 2 * P + 1) + 16 * A + 3 * P + replay + 14
   obtain ⟨ci, hci⟩ := prepared_metadata_le k s
@@ -211,7 +212,7 @@ theorem initialized_allowance_le (k s : ℕ) (Q : Type) : ∃ C, ∀ N b σ q : 
   have hmeta : ConcreteSupplier.metadataSpace N b σ q m alphabet limit p d r ≤ H * R :=
     ((selected_metadataSpace_le N b σ q d B hd hB).trans
       (Nat.mul_le_mul_left (100 * (d + 1)) hR0)).trans_eq (by dsimp only [H]; rw [← Nat.mul_assoc])
-  have hcontext : (ConcreteSupplier.encContext (N, b, σ, q, m, alphabet, limit)).length ≤ H * R :=
+  have hcontext : (ConcreteSupplier.encContext ⟨N, b, σ, q, m, alphabet, limit⟩).length ≤ H * R :=
     (context_le_metadataSpace _ _ _ _ _ _ _ _ _ _).trans hmeta
   have hsum : B + m ≤ (A + M) * R := by rw [Nat.add_mul A M R]; omega
   have hpoint : d * r * (2 * p.size + 1) ≤ P * R :=
@@ -246,14 +247,14 @@ theorem initialized_allowance_le (k s : ℕ) (Q : Type) : ∃ C, ∀ N b σ q : 
     simp only [ConcreteSupplier.replySpace, ConcreteSupplier.gateSpace, length_encNat_eq_size,
       Nat.mul_assoc 2 r, hrep]
     omega
-  have hinit : Initializer.space k ((Initializer.prepare k s (N, b, σ, q)).1) ≤ init * R := by
+  have hinit : Initializer.space k (Initializer.prepare k s ⟨N, b, σ, q⟩).metadata ≤ init * R := by
     have hmetadataR := (hci N b σ q).trans (Nat.mul_le_mul_left ci hargs)
     have hinit0 := Initializer.space_prepare_le k s N b σ q
     have hinit1 := Nat.mul_le_mul_left (192 * (d + 1))
       (show 2 * B + d.size ≤ (2 * A + d.size) * R by rw [Nat.add_mul, Nat.mul_assoc]; omega)
     dsimp only [init, d, B] at hinit1 ⊢
     rw [Nat.add_mul, Nat.add_mul, Nat.mul_assoc 16 ci R, Nat.mul_assoc (192 * _)]; omega
-  have hraw := hcr (ConcreteSupplier.encContext (N, b, σ, q, m, alphabet, limit)).length
+  have hraw := hcr (ConcreteSupplier.encContext ⟨N, b, σ, q, m, alphabet, limit⟩).length
     (ConcreteSupplier.replySpace k s Q N b σ q m alphabet limit p d r) b q hb
   have hraw1 := Nat.mul_le_mul_left cr
     (show b + q * (b.size + 1) + 1 ≤ R by dsimp only [R]; omega)

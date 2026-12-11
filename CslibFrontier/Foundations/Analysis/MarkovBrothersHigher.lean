@@ -11,6 +11,10 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Chebyshev.Extremal
 public import Mathlib.Order.Interval.Set.Defs
 
+import CslibFrontier.Foundations.Algebra.Polynomial.RealRootSign
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
+import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Calculus.Deriv.Polynomial
 import Mathlib.Analysis.Calculus.LocalExtr.Rolle
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Chebyshev.RootsExtrema
@@ -120,36 +124,6 @@ private theorem HasSimpleRoots.roots_unique {g : ℝ[X]} {m : ℕ} {a b : Fin m 
       (fun i ↦ mem_image_of_mem a (mem_univ i)) ha.strictMono).trans
     (Finset.orderEmbOfFin_unique hs hb_mem hb.strictMono).symm
 
-/-- Rewrites `(-1)^(r - m) * ∏ i, (t - x i)` by flipping the sign of the last `r - m` factors. -/
-private theorem neg_one_pow_mul_prod_sub {r : ℕ} (x : Fin r → ℝ) (t : ℝ) (m : ℕ) :
-    (-1 : ℝ) ^ (r - m) * ∏ i : Fin r, (t - x i) =
-      (∏ i ∈ univ.filter (fun i : Fin r ↦ i.val < m), (t - x i)) *
-        (∏ i ∈ univ.filter (fun i : Fin r ↦ m ≤ i.val), (x i - t)) := by
-  classical
-  let s1 : Finset (Fin r) := univ.filter fun i ↦ i.val < m
-  let s2 : Finset (Fin r) := univ.filter fun i ↦ m ≤ i.val
-  have hdisj : Disjoint s1 s2 := disjoint_left.mpr fun i h1 h2 ↦ by
-    have := (mem_filter.mp h1).2; have := (mem_filter.mp h2).2; omega
-  have hunion : s1 ∪ s2 = univ := by
-    ext i
-    simp only [s1, s2, mem_union, mem_filter, mem_univ, true_and, iff_true]
-    omega
-  have hcard2 : #s2 = r - m := by
-    have hbij : #s2 = #(Finset.Ico m r) := by
-      refine Finset.card_bij (fun i _ ↦ i.val) (fun i hi ↦ ?_) (fun _ _ _ _ h ↦ Fin.ext h)
-        (fun k hk ↦ ⟨⟨k, (Finset.mem_Ico.mp hk).2⟩, ?_, rfl⟩)
-      · exact Finset.mem_Ico.mpr ⟨(mem_filter.mp hi).2, i.isLt⟩
-      · simp [s2, (Finset.mem_Ico.mp hk).1]
-    rw [hbij, Nat.card_Ico]
-  have h2 : (-1 : ℝ) ^ (r - m) * ∏ i ∈ s2, (t - x i) = ∏ i ∈ s2, (x i - t) := by
-    rw [← hcard2, ← Finset.prod_neg]
-    exact Finset.prod_congr rfl fun _ _ ↦ by ring
-  calc (-1 : ℝ) ^ (r - m) * ∏ i : Fin r, (t - x i)
-      = (-1 : ℝ) ^ (r - m) * ∏ i ∈ s1 ∪ s2, (t - x i) := by rw [hunion]
-    _ = (∏ i ∈ s1, (t - x i)) * ((-1 : ℝ) ^ (r - m) * ∏ i ∈ s2, (t - x i)) := by
-        rw [Finset.prod_union hdisj]; ring
-    _ = (∏ i ∈ s1, (t - x i)) * (∏ i ∈ s2, (x i - t)) := by rw [h2]
-
 private theorem HasSimpleRoots.eval_sign_nonneg {g : ℝ[X]} {r : ℕ} {a : Fin r → ℝ}
     (hg : HasSimpleRoots g r a) {t : ℝ} {m : ℕ}
     (hlo : ∀ i : Fin r, i.val < m → a i ≤ t) (hhi : ∀ i : Fin r, m ≤ i.val → t ≤ a i) :
@@ -171,23 +145,6 @@ private theorem HasSimpleRoots.eval_sign_pos {g : ℝ[X]} {r : ℕ} {a : Fin r �
   exact mul_pos hg.leadingCoeff_pos (mul_pos
     (Finset.prod_pos fun i hi ↦ sub_pos.mpr (hlo i (mem_filter.mp hi).2))
     (Finset.prod_pos fun i hi ↦ sub_pos.mpr (hhi i (mem_filter.mp hi).2)))
-
-/-- Sign of `∏ j ∈ univ.erase i, (a i - a j)` for a strictly increasing sequence `a`. -/
-private theorem prod_erase_sub_sign_pos {r : ℕ} {a : Fin (r + 1) → ℝ} (ha : StrictMono a)
-    (i : Fin (r + 1)) :
-    0 < (-1 : ℝ) ^ (r - i.val) * ∏ j ∈ (univ : Finset (Fin (r + 1))).erase i, (a i - a j) := by
-  have herase : (univ : Finset (Fin (r + 1))).erase i = univ.image i.succAbove := by ext j; simp
-  rw [herase, Finset.prod_image fun _ _ _ _ h ↦ i.succAbove_right_injective h]
-  have hcomp : (∏ j : Fin r, (a i - a (i.succAbove j))) =
-      ∏ j : Fin r, (a i - (a ∘ i.succAbove) j) := rfl
-  rw [hcomp, neg_one_pow_mul_prod_sub (a ∘ i.succAbove) (a i) i.val]
-  refine mul_pos (Finset.prod_pos fun j hj ↦ ?_) (Finset.prod_pos fun j hj ↦ ?_)
-  · have hji : j.castSucc < i := Fin.lt_def.mpr (mem_filter.mp hj).2
-    rw [Function.comp_apply, Fin.succAbove_of_castSucc_lt i j hji]
-    exact sub_pos.mpr (ha hji)
-  · have hij : i ≤ j.castSucc := Fin.le_def.mpr (mem_filter.mp hj).2
-    rw [Function.comp_apply, Fin.succAbove_of_le_castSucc i j hij]
-    exact sub_pos.mpr (ha (hij.trans_lt Fin.castSucc_lt_succ))
 
 /-- Sign of `g'(a i)` at the `i`-th simple root `a i` of `g`. -/
 private theorem HasSimpleRoots.deriv_at_root_sign_pos {g : ℝ[X]} {r : ℕ} {a : Fin r → ℝ}
@@ -547,11 +504,7 @@ private theorem abs_eval_shadrin_majorant_le (d : ℕ) {k : ℕ} (hk : 1 ≤ k) 
         x * (derivative^[k' + 1] (Chebyshev.T ℝ d)).eval x =
       ∑ q ∈ f.support, (f q : ℝ) * (((k' + 1 : ℕ) : ℝ)⁻¹ * (x ^ 2 - 1) *
         (derivative (derivative q)).eval x + x * (derivative q).eval x) := by
-    rw [← hsum2, ← hsum1, eval_finsetSum, eval_finsetSum, Finset.mul_sum, Finset.mul_sum,
-      ← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun q _ ↦ ?_
-    simp only [nsmul_eq_mul, eval_mul, eval_natCast]
-    ring
+    sum_ring [← hsum2, ← hsum1, eval_finsetSum, nsmul_eq_mul, eval_mul, eval_natCast]
   have hrhs : (derivative^[k' + 1] (Chebyshev.T ℝ d)).eval 1 =
       ∑ q ∈ f.support, (f q : ℝ) * (derivative q).eval 1 := by
     rw [← hsum1, eval_finsetSum]
@@ -678,9 +631,7 @@ private theorem eval_iterate_derivative_eq_sum_chebNodeAsc {d : ℕ} (k : ℕ) {
     (derivative^[k] f).eval t =
       ∑ i : Fin (d + 1), f.eval (chebNodeAsc d i) * Lagrange.nodalWeight univ (chebNodeAsc d) i *
         (derivative^[k] (Lagrange.nodal (univ.erase i) (chebNodeAsc d))).eval t := by
-  have hdeg : f.degree < #(univ : Finset (Fin (d + 1))) := by
-    rw [card_univ, Fintype.card_fin]
-    exact degree_le_natDegree.trans_lt (by exact_mod_cast Nat.lt_succ_of_le hf)
+  have hdeg : f.degree < #(univ : Finset (Fin (d + 1))) := by nat_degree
   have hinterp : f = ∑ i : Fin (d + 1),
       C (f.eval (chebNodeAsc d i) * Lagrange.nodalWeight univ (chebNodeAsc d) i) *
         Lagrange.nodal (univ.erase i) (chebNodeAsc d) := by
@@ -754,8 +705,7 @@ private theorem abs_eval_le_of_zolotarev_sign {m : ℕ} {r q : ℝ[X]} (hr_deg :
   have hlam_lt : |lam| < 1 := by rw [abs_div, div_lt_one (abs_pos.mpr hq_ne)]; exact hgt
   let Q : ℝ[X] := r - C lam * q
   have hQ_deg : Q.natDegree = m + 1 := by
-    have hlt : (C lam * q).natDegree < r.natDegree :=
-      (natDegree_C_mul_le _ _).trans_lt (by omega)
+    have hlt : (C lam * q).natDegree < r.natDegree := by nat_degree
     rw [natDegree_sub_eq_left_of_natDegree_lt hlt, hr_deg]
   have hQ_ne : Q ≠ 0 := fun h0 ↦ by rw [h0, natDegree_zero] at hQ_deg; omega
   have hQx : Q.eval x = 0 := by
@@ -807,16 +757,13 @@ private theorem abs_eval_le_of_zolotarev_sign {m : ℕ} {r q : ℝ[X]} (hr_deg :
   have hcard : #(insert x (univ.image c)) = m + 2 := by
     rw [card_insert_of_notMem hx_not_mem, card_image_of_injective _ hc_mono.injective,
       card_univ, Fintype.card_fin]
-  have hsub : (insert x (univ.image c)).val ⊆ Q.roots := by
-    intro t ht
-    rcases mem_insert.mp (by exact ht : t ∈ insert x (univ.image c)) with rfl | ht'
-    · exact (mem_roots hQ_ne).mpr hQx
+  have hle_deg := Polynomial.card_le_natDegree_of_forall_eval_eq_zero
+    (s := insert x (univ.image c)) hQ_ne fun t ht => by
+    rcases mem_insert.mp ht with rfl | ht'
+    · exact hQx
     · obtain ⟨j, -, rfl⟩ := mem_image.mp ht'
-      exact (mem_roots hQ_ne).mpr (hc_root j)
-  have hle_deg := (Multiset.card_le_card
-    ((Multiset.le_iff_subset (insert x (univ.image c)).nodup).mpr hsub)).trans
-    (Polynomial.card_roots' Q)
-  rw [Finset.card_val, hcard, hQ_deg] at hle_deg
+      exact hc_root j
+  rw [hcard, hQ_deg] at hle_deg
   omega
 
 /-- The Shadrin majorant polynomial `k⁻¹ (X² - 1) T_d^{(k+1)} + X T_d^{(k)}` has degree
@@ -829,14 +776,8 @@ private theorem natDegree_shadrin_poly {d k : ℕ} (hk1 : 1 ≤ k) (hkd : k < d)
   obtain ⟨hTk_deg, hTk_lc⟩ := natDegree_and_leadingCoeff_iterate_derivative_T d (by omega : k ≤ d)
   obtain ⟨hTk1_deg, -⟩ :=
     natDegree_and_leadingCoeff_iterate_derivative_T d (by omega : k + 1 ≤ d)
-  have hx2_deg : (X ^ 2 - 1 : ℝ[X]).natDegree ≤ 2 :=
-    (natDegree_sub_le _ _).trans (by rw [natDegree_X_pow (R := ℝ), natDegree_one]; simp)
   have hle : (C ((k : ℝ)⁻¹) * (X ^ 2 - 1) * derivative^[k + 1] (Chebyshev.T ℝ d) +
-      X * derivative^[k] (Chebyshev.T ℝ d)).natDegree ≤ m + 1 := by
-    refine natDegree_add_le_of_degree_le ?_ ?_
-    · exact (natDegree_mul_le.trans (add_le_add
-        ((natDegree_C_mul_le _ _).trans hx2_deg) (le_of_eq hTk1_deg))).trans (by omega)
-    · exact (natDegree_mul_le.trans (by rw [natDegree_X, hTk_deg])).trans (by omega)
+      X * derivative^[k] (Chebyshev.T ℝ d)).natDegree ≤ m + 1 := by nat_degree
   have hcoeff_pos : 0 < (C ((k : ℝ)⁻¹) * (X ^ 2 - 1) * derivative^[k + 1] (Chebyshev.T ℝ d) +
       X * derivative^[k] (Chebyshev.T ℝ d)).coeff (m + 1) := by
     have h1 : (C ((k : ℝ)⁻¹) * (X ^ 2 - 1) * derivative^[k + 1] (Chebyshev.T ℝ d)).coeff (m + 1) =
@@ -1178,15 +1119,10 @@ theorem abs_eval_iterate_derivative_le_of_forall_node {d k : ℕ} (hk : 1 ≤ k)
   rcases eq_or_lt_of_le hM_nonneg with rfl | hM_pos
   · have hp0 : p = 0 := by
       by_contra hne
-      have hcard : #(Finset.range (d + 1)) = d + 1 := Finset.card_range (d + 1)
-      have hsub : ((Finset.range (d + 1)).image (Chebyshev.node d)).val ⊆ p.roots := by
-        intro t ht
-        obtain ⟨i, hi, rfl⟩ := mem_image.mp (by exact ht : t ∈ (Finset.range (d + 1)).image _)
-        exact (mem_roots hne).mpr (abs_nonpos_iff.mp (hM i (Nat.lt_succ_iff.mp (mem_range.mp hi))))
-      have hle := (Multiset.card_le_card
-        ((Multiset.le_iff_subset ((Finset.range (d + 1)).image _).nodup).mpr hsub)).trans
-        (Polynomial.card_roots' p)
-      rw [Finset.card_val, card_image_of_injOn (Chebyshev.strictAntiOn_node d).injOn, hcard] at hle
+      have hle := Polynomial.card_le_natDegree_of_injOn_eval_eq_zero hne
+        (Chebyshev.strictAntiOn_node d).injOn fun i hi =>
+        abs_nonpos_iff.mp (hM i (Nat.lt_succ_iff.mp (mem_range.mp hi)))
+      rw [Finset.card_range] at hle
       omega
     simp [hp0]
   have hscale : |(derivative^[k] (C M⁻¹ * p)).eval x| ≤

@@ -58,7 +58,7 @@ noncomputable def compile (machine : MultiTapePTM k Bool State Oracle)
     (machine.extendTapes (Fin.castAddEmb r)).withClock
 
 /-- A prepared word stays on the last tape when disjoint source tapes are added in front. -/
-theorem embed_budget (input word : List Bool) (state : Option PrepareState) :
+private theorem embed_budget (input word : List Bool) (state : Option PrepareState) :
     MultiTapeTM.embed (Fin.natAddEmb k)
       (wordsCfg input state (Function.update (fun _ => []) (Fin.last r) word) [])
       (fun _ _ => none) (fun _ => 0) =
@@ -79,11 +79,11 @@ theorem embed_budget (input word : List Bool) (state : Option PrepareState) :
   exact h
 
 /-- The preparation phase has halted, with only its last work tape nonempty. -/
-def ready (input word : List Bool) : Config (k + r + 1) Bool PrepareState Oracle input where
+private def ready (input word : List Bool) : Config (k + r + 1) Bool PrepareState Oracle input where
   tapes := wordsCfg input none (Function.update (fun _ => []) (Fin.last (k + r)) word) []
 
 /-- Handoff supplies precisely the initial source configuration and its prepared budget. -/
-theorem start_ready (machine : MultiTapePTM k Bool State Oracle) (input word : List Bool) :
+private theorem start_ready (machine : MultiTapePTM k Bool State Oracle) (input word : List Bool) :
     Sequential.start (machine.extendTapes (Fin.castAddEmb r)).withClock
       (ready (PrepareState := PrepareState) input word) =
       AuxiliaryTape.config ((machine.extendTapes (Fin.castAddEmb r)).initialConfig input)
