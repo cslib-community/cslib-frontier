@@ -74,7 +74,8 @@ theorem eval_oneBitPad_eq (m : Bool) :
   unfold oneBitPad
   simp only [ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform,
     PMF.bind_apply, PMF.pure_apply,
-    Cslib.Probability.PMF.uniformOfFintype_apply, Fintype.card_bool, tsum_fintype]
+    Cslib.Probability.PMF.uniformOfFintype_apply,
+    Fintype.card_bool, tsum_fintype]
   -- Check all four `(m, c)` cases on the two-term sum over `key : Bool`.
   cases m <;> cases c <;> simp
 ```
