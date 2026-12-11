@@ -267,12 +267,10 @@ private theorem posSemidef_sq_le_self {S : Matrix m m ℂ} (hS0 : S.PosSemidef) 
     nlinarith
 
 /-- Scalar threshold clamp function `max (-a) (min a t)`. -/
-@[expose]
-noncomputable def clampFun (a t : ℝ) : ℝ := max (-a) (min a t)
+private def clampFun (a t : ℝ) : ℝ := max (-a) (min a t)
 
 /-- Scalar tail remainder `t - clampFun a t`. -/
-@[expose]
-noncomputable def tailFun (a t : ℝ) : ℝ := t - clampFun a t
+private def tailFun (a t : ℝ) : ℝ := t - clampFun a t
 
 private theorem continuous_clampFun (a : ℝ) : Continuous (clampFun a) := by
   unfold clampFun
@@ -340,17 +338,17 @@ private theorem tailFun_sq_le {a : ℝ} (ha : 0 < a) (t : ℝ) :
 `cfc (fun t => max (-a) (min a t)) H`. -/
 @[expose]
 noncomputable def hermitianClamp (a : ℝ) (H : Matrix m m ℂ) : Matrix m m ℂ :=
-  cfc (clampFun a) H
+  cfc (fun t => max (-a) (min a t)) H
 
 /-- Spectral tail of a Hermitian matrix `H` at threshold `a`:
 `cfc (fun t => t - max (-a) (min a t)) H`. -/
 @[expose]
 noncomputable def hermitianTail (a : ℝ) (H : Matrix m m ℂ) : Matrix m m ℂ :=
-  cfc (tailFun a) H
+  cfc (fun t => t - max (-a) (min a t)) H
 
 theorem hermitianClamp_add_tail (a : ℝ) {H : Matrix m m ℂ} (hH : H.IsHermitian) :
     hermitianClamp a H + hermitianTail a H = H := by
-  unfold hermitianClamp hermitianTail
+  change cfc (clampFun a) H + cfc (tailFun a) H = H
   rw [← cfc_add (hf := (continuous_clampFun a).continuousOn)
     (hg := (continuous_tailFun a).continuousOn)]
   have heq : (fun t => clampFun a t + tailFun a t) = fun t => t :=
@@ -371,7 +369,7 @@ theorem norm_hermitianClamp_le {a : ℝ} (ha : 0 ≤ a) {H : Matrix m m ℂ} (hH
 
 theorem hermitianClamp_sq_le {a : ℝ} (ha : 0 ≤ a) {H : Matrix m m ℂ} (hH : H.IsHermitian) :
     hermitianClamp a H * hermitianClamp a H ≤ H * H := by
-  unfold hermitianClamp
+  change cfc (clampFun a) H * cfc (clampFun a) H ≤ H * H
   rw [← cfc_mul (hf := (continuous_clampFun a).continuousOn)
     (hg := (continuous_clampFun a).continuousOn),
     ← sq, ← cfc_pow_id (R := ℝ) H 2 (ha := hH.isSelfAdjoint)]
@@ -380,7 +378,7 @@ theorem hermitianClamp_sq_le {a : ℝ} (ha : 0 ≤ a) {H : Matrix m m ℂ} (hH :
 
 theorem hermitianTail_sq_le {a : ℝ} (ha : 0 < a) {H : Matrix m m ℂ} (hH : H.IsHermitian) :
     hermitianTail a H * hermitianTail a H ≤ (((16 * a ^ 2)⁻¹ : ℝ) : ℂ) • (H ^ 4) := by
-  unfold hermitianTail
+  change cfc (tailFun a) H * cfc (tailFun a) H ≤ (((16 * a ^ 2)⁻¹ : ℝ) : ℂ) • (H ^ 4)
   rw [← cfc_mul (hf := (continuous_tailFun a).continuousOn)
     (hg := (continuous_tailFun a).continuousOn)]
   have hrhs : (((16 * a ^ 2)⁻¹ : ℝ) : ℂ) • (H ^ 4) =
