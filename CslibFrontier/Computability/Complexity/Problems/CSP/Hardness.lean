@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.CSP.SelfDualThreeSAT
-public import CslibFrontier.Computability.PolyTime.CSP.Gadget.Size
+public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.Size -- shake: keep
 public import CslibFrontier.Logics.Polymorphism.BooleanClone
 import CslibFrontier.Computability.PolyTime.CSP.Gadget
 

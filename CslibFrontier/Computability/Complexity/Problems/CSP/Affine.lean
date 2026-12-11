@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.CSP.Basic
-public import CslibFrontier.Computability.PolyTime.CSP.AffineTemplate
+public import CslibFrontier.Logics.Propositional.CSP.AffineTemplate
 public import CslibFrontier.Computability.Complexity.Problems.XORSAT
 
 /-!
@@ -34,6 +34,39 @@ in the size of a supplied language or truth table is asserted.
 -/
 
 public section
+
+namespace Cslib.Complexity.CSP
+
+open Cslib.Logic.PL Turing.MultiTapeTM ComputableInPolyTime
+
+variable {Rel : Type}
+
+private theorem computable_equation (encRel : Rel ↪ List Bool) :
+    ComputableInPolyTime
+      (fun p : Constraint Rel ℕ × AffineEquation ℕ =>
+        p.2.relabel (fun i => p.1.scope.getD i 0))
+      (encProd (encConstraint encRel encNat) (encAffineEquation encUnary))
+      (encAffineEquation encNat) := by
+  fun_prop [AffineEquation.relabel]
+
+private theorem computable_constraint [Finite Rel] (encRel : Rel ↪ List Bool)
+    (template : Rel → AffineSystem ℕ) :
+    ComputableInPolyTime (Constraint.instantiateAffine 0 template)
+      (encConstraint encRel encNat) (encList (encAffineEquation encNat)) := by
+  have ht : ComputableInPolyTime template encRel
+      (encList (encAffineEquation encUnary)) := of_finite _
+  unfold Constraint.instantiateAffine AffineSystem.relabel
+  exact mapWithInput (ht.comp (encConstraint_rel_polyTime id')) (computable_equation encRel)
+
+/-- Fixed affine systems can be instantiated in native polynomial time, with unary local
+positions and binary original variable labels. The bound may depend on the fixed language. -/
+theorem computableInPolyTime_instantiateAffine [Finite Rel] (encRel : Rel ↪ List Bool)
+    (template : Rel → AffineSystem ℕ) :
+    ComputableInPolyTime (Cslib.Logic.PL.CSP.instantiateAffine 0 template)
+      (encCSP encRel encNat) (encList (encAffineEquation encNat)) := by
+  exact flatMapWithInput id' ((computable_constraint encRel template).comp (snd _ _))
+
+end Cslib.Complexity.CSP
 
 namespace Cslib.Complexity.CSPSAT
 

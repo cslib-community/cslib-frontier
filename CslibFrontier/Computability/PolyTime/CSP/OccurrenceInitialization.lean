@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.OccurrenceInitialization
 public import CslibFrontier.Computability.PolyTime.CSP.SortMetadataRuns
-import CslibFrontier.Computability.PolyTime.CSP.Atom
+import CslibFrontier.Computability.PolyTime.CSP.BoundaryAppend
 import CslibFrontier.Computability.PolyTime.CSP.Vars
 import CslibFrontier.Computability.PolyTime.CSP.StateSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -30,6 +30,18 @@ valuation using the representative of each collapsed run and sets unused names t
 -/
 
 public section
+
+namespace Cslib.Complexity.CSP.OrderedBoundary
+
+open Graph Turing.MultiTapeTM
+
+/-- Construct the complete numeric atom/probe table in plain polynomial time from a unary
+argument count. Binary arithmetic never supplies the range clock. -/
+theorem computableInPolyTime_atomBoundaryCertificate :
+    ComputableInPolyTime atomBoundaryCertificate encUnary encRotationCertificate := by
+  polytime [atomBoundaryCertificate, atomBoundaryEntry]
+
+end Cslib.Complexity.CSP.OrderedBoundary
 
 namespace Cslib.Complexity.CSP.CrossInsertion
 
@@ -94,11 +106,8 @@ theorem computableInPolyTime_initializeOccurrences (encRel : Rel ↪ List Bool) 
       input (encList encNat) := by
     simp only [List.range'_eq_map_range]
     polytime
-  have hM : ComputableInPolyTime
-      (fun p : State Rel × Constraint Rel ℕ => p.1.body.occurrences.length) input encUnary := by
-    simpa only [CSP.vars_length_eq_occurrences, Function.comp_def] using
-      (computableInPolyTime_length_vars encRel encNat).comp
-        (encState_body_polyTime encRel (ComputableInPolyTime.fst _ _))
+  have hM := encState_body_occurrences_length_polyTime encRel
+    (ComputableInPolyTime.fst (encState encRel) (encConstraint encRel encNat))
   have htable := computableInPolyTime_appendRawCertificate hM hm hn hn
     (encState_rotation_polyTime encRel (ComputableInPolyTime.fst _ _))
     (computableInPolyTime_atomBoundaryCertificate.comp hn)
