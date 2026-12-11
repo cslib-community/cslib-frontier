@@ -30,8 +30,8 @@ by importing `CslibFrontier.Computability.Communication.GapHamming.LowerBound`:
   `-1` (`exp_le_l1Coeff_of_X_add_one_pow_dvd_of_natDegree_le`,
   `exp_le_l1Coeff_of_X_add_one_pow_dvd`).
 * `CslibFrontier.Computability.Communication.GapHammingCompletions.BernsteinFourier`: radial
-  Fourier-to-Bernstein polynomial identities (`prefixBitString`, `card_bitString_hammingDist_zero`,
-  `radialFourierCoeff`, `eval_radialFourierPoly`, `sum_radialFourierCoeff_mul_pow_eq_bernstein`,
+  Fourier-to-Bernstein polynomial identities (`prefixBitString`, `radialFourierCoeff`,
+  `eval_radialFourierPoly`, `sum_radialFourierCoeff_mul_pow_eq_bernstein`,
   `dvd_bernstein_add_one`).
 * `CslibFrontier.Computability.Communication.GapHammingCompletions.Symmetrization`: hypercube group
   symmetrization (`symmetrizeMatrix`), shell bounds, trace-norm contraction, and Walsh–Hadamard

@@ -237,7 +237,7 @@ theorem amplify_partial_rel {X Y : Type*} {P Q : X → Y → Prop}
       linarith
 
 /-- Amplification decay bound `(4 * (1 / 3) * (1 - 1 / 3)) ^ (6 * m) ≤ (1 / 2) ^ m`. -/
-theorem amplify_one_third_six_mul_le (m : ℕ) :
+private theorem amplify_one_third_six_mul_le (m : ℕ) :
     (4 * (1 / 3 : ℝ) * (1 - 1 / 3)) ^ (6 * m) ≤ (1 / 2 : ℝ) ^ m := by
   rw [show 4 * (1 / 3 : ℝ) * (1 - 1 / 3) = 8 / 9 by norm_num, pow_mul]
   exact pow_le_pow_left₀ (by norm_num) (by norm_num) m

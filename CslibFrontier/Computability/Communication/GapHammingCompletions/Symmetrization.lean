@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.FactorizationNorm
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 public import Mathlib.InformationTheory.Hamming
-import CslibFrontier.Computability.Communication.GapHammingCompletions.BernsteinFourier
+import CslibFrontier.Foundations.Data.BitString.Hamming
 import CslibFrontier.Foundations.Quantum.DensityMatrix.TraceDistanceDataProcessing
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.FieldSimp
@@ -42,9 +42,8 @@ XOR shifts and coordinate permutations (`BitString n × Equiv.Perm (Fin n)`), pr
 
 ## Main results
 
-* `Cslib.Communication.hammingDist_eq_hammingDist_add_zero`: XOR-translation identity for
-  Hamming distance on `BitString n`.
 * `Cslib.Communication.symmetrizeMatrix_eq_of_hammingDist_eq`: radiality of `symmetrizeMatrix`.
+* `Cslib.Communication.symmetrizeMatrix_eq_add_zero`: XOR-invariance of `symmetrizeMatrix`.
 * `Cslib.Communication.symmetrizeMatrix_le_of_forall_le`,
   `Cslib.Communication.le_symmetrizeMatrix_of_forall_le`,
   `Cslib.Communication.symmetrizeMatrix_eq_of_forall_eq`: entrywise bounds and equalities on
@@ -102,16 +101,6 @@ private theorem hammingDist_cubeAction (z : BitString n) (π : Equiv.Perm (Fin n
     refine ⟨mem_univ _, fun heq => hj.2 ?_⟩
     simp only [cubeAction, Pi.add_apply, Equiv.apply_symm_apply, Bool.add_eq_xor] at heq
     cases h1 : x j <;> cases h2 : y j <;> cases h3 : z j <;> simp_all
-
-/-- Hamming distance on `BitString n` equals distance of the XOR sum from `0`. -/
-theorem hammingDist_eq_hammingDist_add_zero (x y : BitString n) :
-    hammingDist x y = hammingDist (x + y) 0 := by
-  simp only [hammingDist]
-  congr 1
-  ext i
-  simp only [mem_filter, mem_univ, true_and, Pi.add_apply, Pi.zero_apply, Bool.zero_eq_false,
-    Bool.add_eq_xor]
-  cases x i <;> cases y i <;> decide
 
 private theorem exists_cubeAction_eq_of_hammingDist_eq {x₁ y₁ x₂ y₂ : BitString n}
     (h : hammingDist x₁ y₁ = hammingDist x₂ y₂) :
@@ -209,6 +198,12 @@ theorem symmetrizeMatrix_eq_of_hammingDist_eq (M : Matrix (BitString n) (BitStri
         (by simp) }
   rw [← Fintype.sum_prod_type', ← Fintype.sum_prod_type']
   exact (Fintype.sum_equiv e _ _ (fun _ => rfl)).symm
+
+/-- `symmetrizeMatrix M` is XOR-invariant: its `(x, y)` entry depends only on `x + y`. -/
+theorem symmetrizeMatrix_eq_add_zero (M : Matrix (BitString n) (BitString n) ℝ) :
+    symmetrizeMatrix M = Matrix.of fun x y : BitString n => symmetrizeMatrix M (x + y) 0 :=
+  Matrix.ext fun x y => symmetrizeMatrix_eq_of_hammingDist_eq M (by
+    rw [hammingDist_eq_hammingNorm_add, hammingDist_zero_right])
 
 /-- Entrywise upper bound preserved by `symmetrizeMatrix` on a Hamming-distance shell. -/
 theorem symmetrizeMatrix_le_of_forall_le {M : Matrix (BitString n) (BitString n) ℝ} {c : ℝ}
@@ -337,6 +332,11 @@ theorem traceNorm_symmetrizeMatrix_le (M : Matrix (BitString n) (BitString n) �
         mul_le_mul_of_nonneg_left hsum (inv_nonneg.mpr hpos.le)
     _ = (M.map Complex.ofReal).traceNorm := by
         rw [← mul_assoc, inv_mul_cancel₀ hpos.ne', one_mul]
+
+/-- Casting a real Fourier character `chi ℝ S x` to `ℂ` yields `chi ℂ S x`. -/
+private theorem chi_real_cast (S : Finset (Fin n)) (x : BitString n) :
+    ((chi ℝ S x : ℝ) : ℂ) = chi ℂ S x := by
+  simp only [chi, Complex.ofReal_prod, Complex.ofReal_pow, Complex.ofReal_neg, Complex.ofReal_one]
 
 /-- Walsh–Hadamard multiplier matrix `V_{x,y} = 2^{-n} ∑_S sgn(S) χ_S(x) χ_S(y)`. -/
 private noncomputable def walshSignMatrix (sgn : Finset (Fin n) → ℂ) :

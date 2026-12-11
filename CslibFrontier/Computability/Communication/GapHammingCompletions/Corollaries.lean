@@ -8,8 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Communication.GapHammingCompletions.TraceNormBounds
+public import CslibFrontier.Computability.Communication.FactorizationNorm
+public import CslibFrontier.Computability.Communication.GapHamming.LowerBound
 public import Mathlib.LinearAlgebra.Matrix.Rank
+import CslibFrontier.Computability.Communication.GapHammingCompletions.TraceNormBounds
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog

@@ -30,7 +30,7 @@ This module proves an elementary constant lower bound `Pr_{(x, y) ~ U}[|⟨x, y�
 for all `256 ≤ n` (`uniform_signInner_small_ge`) by combining a central binomial lower bound
 (`Nat.sixteen_pow_le_mul_centralBinom_sq`), a Bernoulli ratio bound for shifted binomial
 coefficients `C(n, ⌊n / 2⌋ + j)` (`0 ≤ j ≤ ⌊√n⌋ / 32`), and translation invariance
-`(x, y) ↦ (x, x + y)` with `Cslib.BitString.card_filter_weight_eq`.
+`(x, y) ↦ (x, x + y)` with `Cslib.BitString.weightLayer` / `Cslib.BitString.card_weightLayer`.
 
 ## Main results
 

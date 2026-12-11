@@ -9,12 +9,13 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.FactorizationNorm
-public import CslibFrontier.Computability.Communication.GapHamming.LowerBound
+public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Computability.Communication.GapHammingCompletions.BernsteinFourier
 import CslibFrontier.Computability.Communication.GapHammingCompletions.JensenTaylor
 import CslibFrontier.Computability.Communication.GapHammingCompletions.Symmetrization
 import CslibFrontier.Foundations.Quantum.DensityMatrix.TraceDistanceDataProcessing
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.RealLog
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -84,51 +85,34 @@ Gap Hamming if `M x y = a` whenever `hammingDist x y ≤ t₁` and `M x y = b` w
   (∀ x y : BitString n, hammingDist x y ≤ t₁ → M x y = a) ∧
   (∀ x y : BitString n, t₂ ≤ hammingDist x y → M x y = b)
 
-private theorem exp_sub_one_le_sum_abs_fourierCoeff_of_radial_nonneg {n t₁ t₂ : ℕ}
-    (hn : 1 ≤ n) (ht₂ : t₂ ≤ n)
+private theorem exp_sub_one_le_sum_abs_fourierCoeff_of_radial_nonneg {n t₂ m : ℕ}
+    (hn : 1 ≤ n) (ht₂ : t₂ ≤ n) (hm : m ≤ n - t₂ + 1)
     (f : BitString n → ℝ)
     (hf_sym : ∀ x y : BitString n, hammingDist x 0 = hammingDist y 0 → f x = f y)
-    (h1 : ∀ x : BitString n, hammingDist x 0 ≤ t₁ → f x = 1)
     (h2 : ∀ x : BitString n, t₂ ≤ hammingDist x 0 → f x = -1)
     (hsign : 0 ≤ fourierCoeff f ∅) :
-    let m := min (t₁ + 1) (n - t₂ + 1)
     Real.exp ((m : ℝ) ^ 2 / (Real.pi * Real.exp 1 ^ 2 * (n : ℝ))) - 1 ≤
       ∑ S : Finset (Fin n), |fourierCoeff f S| := by
-  intro m
   set L : ℝ := ∑ S : Finset (Fin n), |fourierCoeff f S|
   let F : Polynomial ℂ :=
     ∑ j ∈ range (n + 1), Polynomial.C (radialFourierCoeff f j : ℂ) * Polynomial.X ^ j
   let P : Polynomial ℂ := F + 1
-  have hm1 : 1 ≤ m := by
-    dsimp only [m]
-    omega
-  have hmn : m ≤ n := by
-    by_cases ht₁n : t₁ < n
-    · dsimp only [m]
-      omega
-    · have h1' := h1 (prefixBitString n t₂) (by
-        rw [hammingDist_prefixBitString_zero ht₂]
-        omega)
-      have h2' := h2 (prefixBitString n t₂) (by rw [hammingDist_prefixBitString_zero ht₂])
-      linarith
-  have hPdeg : P.natDegree ≤ n :=
-    (Polynomial.natDegree_add_le F 1).trans
-      (max_le (natDegree_sum_C_mul_X_pow_le _) (by simp))
+  have hF_coeff : ∀ j ∈ range (n + 1), F.coeff j = (radialFourierCoeff f j : ℂ) := fun j hj => by
+    simp only [F, Polynomial.finsetSum_coeff, Polynomial.coeff_C_mul_X_pow, Finset.sum_ite_eq, hj,
+      ↓reduceIte]
+  have hPdeg : P.natDegree ≤ n := by nat_degree
   have hP0 : 1 ≤ ‖P.eval 0‖ := by
     have hF0 : F.eval 0 = (fourierCoeff f ∅ : ℂ) := by
-      rw [← Polynomial.coeff_zero_eq_eval_zero,
-        coeff_sum_C_mul_X_pow _ (mem_range.mpr (Nat.succ_pos n)), radialFourierCoeff_zero]
-    rw [Polynomial.eval_add, Polynomial.eval_one, hF0,
-      show (fourierCoeff f ∅ : ℂ) + 1 = ((fourierCoeff f ∅ + 1 : ℝ) : ℂ) by
-        push_cast
-        rfl,
+      rw [← Polynomial.coeff_zero_eq_eval_zero, hF_coeff 0 (mem_range.mpr (Nat.succ_pos n)),
+        radialFourierCoeff_zero]
+    rw [Polynomial.eval_add, Polynomial.eval_one, hF0, ← Complex.ofReal_one, ← Complex.ofReal_add,
       Complex.norm_real, Real.norm_of_nonneg (by linarith)]
     linarith
   have hPB : ∑ j ∈ range (n + 1), ‖P.coeff j‖ ≤ L + 1 := by
     calc ∑ j ∈ range (n + 1), ‖P.coeff j‖
         ≤ ∑ j ∈ range (n + 1), (|radialFourierCoeff f j| + if j = 0 then (1 : ℝ) else 0) := by
           refine sum_le_sum fun j hj => ?_
-          rw [Polynomial.coeff_add, coeff_sum_C_mul_X_pow _ hj, Polynomial.coeff_one]
+          rw [Polynomial.coeff_add, hF_coeff j hj, Polynomial.coeff_one]
           split_ifs with h0
           · simpa only [Complex.norm_real, Real.norm_eq_abs, norm_one] using
               norm_add_le (radialFourierCoeff f j : ℂ) 1
@@ -161,8 +145,8 @@ private theorem exp_sub_one_le_sum_abs_fourierCoeff_of_radial_nonneg {n t₁ t�
     push_cast
     ring
   have hPdvd : (Polynomial.X + 1) ^ m ∣ P :=
-    hP_bern ▸ dvd_bernstein_add_one ht₂ (min_le_right _ _) h2
-  linarith [exp_le_l1Coeff_of_X_add_one_pow_dvd_of_natDegree_le hn hm1 hmn P hPdeg hP0 hPB hPdvd]
+    hP_bern ▸ dvd_bernstein_add_one ht₂ hm h2
+  linarith [exp_le_l1Coeff_of_X_add_one_pow_dvd_of_natDegree_le hn P hPdeg hP0 hPB hPdvd]
 
 /-- Core exponential Fourier-`ℓ₁` lower bound for any symmetric function `f : BitString n → ℝ`
 taking value `1` on weights `≤ t₁` and `-1` on weights `≥ t₂` (`1 ≤ n`, `t₂ ≤ n`). -/
@@ -176,7 +160,8 @@ private theorem exp_sub_one_le_sum_abs_fourierCoeff_of_radial {n t₁ t₂ : ℕ
     Real.exp ((m : ℝ) ^ 2 / (Real.pi * Real.exp 1 ^ 2 * (n : ℝ))) - 1 ≤
       ∑ S : Finset (Fin n), |fourierCoeff f S| := by
   by_cases hsign : 0 ≤ fourierCoeff f ∅
-  · exact exp_sub_one_le_sum_abs_fourierCoeff_of_radial_nonneg hn ht₂ f hf_sym h1 h2 hsign
+  · exact exp_sub_one_le_sum_abs_fourierCoeff_of_radial_nonneg hn ht₂ (min_le_right _ _) f
+      hf_sym h2 hsign
   · -- Flip all input bits and negate `f` to flip the sign of `fourierCoeff f ∅`.
     have ht₁n : t₁ ≤ n := by
       by_contra hlt
@@ -221,19 +206,12 @@ private theorem exp_sub_one_le_sum_abs_fourierCoeff_of_radial {n t₁ t₂ : ℕ
         rw [heq, sum_neg_distrib, ← mul_sum]
       rw [hsum]
       ring
-    have hm_eq : min (n - t₂ + 1) (n - (n - t₁) + 1) = min (t₁ + 1) (n - t₂ + 1) := by omega
-    have hbound := exp_sub_one_le_sum_abs_fourierCoeff_of_radial_nonneg (t₁ := n - t₂)
-      (t₂ := n - t₁) hn (Nat.sub_le n t₁) f'
+    have hbound := exp_sub_one_le_sum_abs_fourierCoeff_of_radial_nonneg
+      (t₂ := n - t₁) (m := min (t₁ + 1) (n - t₂ + 1)) hn (Nat.sub_le n t₁) (by omega) f'
       (fun x y hxy => by
         dsimp only [f']
         congr 1
         exact hf_sym _ _ (by rw [hhd_flip, hhd_flip, hxy]))
-      (fun x hx => by
-        dsimp only [f']
-        have hfx : f (flip x) = -1 := h2 (flip x) (by
-          rw [hhd_flip]
-          omega)
-        linarith)
       (fun x hx => by
         dsimp only [f']
         have hfx : f (flip x) = 1 := h1 (flip x) (by
@@ -243,8 +221,6 @@ private theorem exp_sub_one_le_sum_abs_fourierCoeff_of_radial {n t₁ t₂ : ℕ
       (by
         rw [hf'_coeff ∅, card_empty, pow_zero, one_mul]
         linarith)
-    dsimp only at hbound ⊢
-    rw [hm_eq] at hbound
     have hsum_eq : ∑ S : Finset (Fin n), |fourierCoeff f' S| =
         ∑ S : Finset (Fin n), |fourierCoeff f S| :=
       sum_congr rfl fun S _ => by
@@ -297,20 +273,16 @@ private theorem traceNorm_div_two_pow_ge_of_isGapHammingCompletion_pmOne {n t₁
     Real.exp ((m : ℝ) ^ 2 / (Real.pi * Real.exp 1 ^ 2 * (n : ℝ))) - 1 ≤
       (M.map Complex.ofReal).traceNorm / (2 : ℝ) ^ n := by
   intro m
-  let Msym := symmetrizeMatrix M
-  let f : BitString n → ℝ := fun w => Msym w 0
+  let f : BitString n → ℝ := fun w => symmetrizeMatrix M w 0
   have hf_sym : ∀ x y : BitString n, hammingDist x 0 = hammingDist y 0 → f x = f y :=
     fun x y h => symmetrizeMatrix_eq_of_hammingDist_eq M h
-  have hMsym_eq : Msym = Matrix.of fun x y : BitString n => f (x + y) := by
-    ext x y
-    exact symmetrizeMatrix_eq_of_hammingDist_eq M (hammingDist_eq_hammingDist_add_zero x y)
   have hf1 : ∀ w : BitString n, hammingDist w 0 ≤ t₁ → f w = 1 := fun w hw =>
     symmetrizeMatrix_eq_of_forall_eq fun x' y' hd => hM.1 x' y' (hd ▸ hw)
   have hf2 : ∀ w : BitString n, t₂ ≤ hammingDist w 0 → f w = -1 := fun w hw =>
     symmetrizeMatrix_eq_of_forall_eq fun x' y' hd => hM.2 x' y' (hd ▸ hw)
   have hfourier := exp_sub_one_le_sum_abs_fourierCoeff_of_radial hn ht₂ f hf_sym hf1 hf2
   have htr_sym := two_pow_mul_sum_abs_fourierCoeff_le_traceNorm f
-  rw [← hMsym_eq] at htr_sym
+  rw [← symmetrizeMatrix_eq_add_zero M] at htr_sym
   have htr_le := htr_sym.trans (traceNorm_symmetrizeMatrix_le M)
   have h2n_pos : (0 : ℝ) < (2 : ℝ) ^ n := by positivity
   rw [le_div_iff₀ h2n_pos]

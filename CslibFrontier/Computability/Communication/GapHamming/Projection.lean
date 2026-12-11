@@ -244,9 +244,9 @@ private theorem norm_sq_starProjection_span_orthonormal {n s : ℕ}
   rw [hcoe]
 
 /-- **Lower tail for orthonormal projections on `{-1, +1}ⁿ` via the orthogonal complement**:
-for any orthonormal family `w : Fin s → EuclideanSpace ℝ (Fin n)` (`0 < s ≤ n`),
+for any orthonormal family `w : Fin s → EuclideanSpace ℝ (Fin n)` (`0 < n`),
 `#{y : BitString n | ∑ i, ⟪w i, signWord y⟫² ≤ s / 2} ≤ 2^n * exp (-s² / (32 n))`. -/
-theorem card_orthonormal_sq_le_half_le {n s : ℕ} (hn : 0 < n) (hs : 0 < s)
+theorem card_orthonormal_sq_le_half_le {n s : ℕ} (hn : 0 < n)
     (w : Fin s → EuclideanSpace ℝ (Fin n)) (hw : Orthonormal ℝ w) :
     (#{y : BitString n | ∑ i : Fin s, ⟪w i, signWord y⟫ ^ 2 ≤ (s : ℝ) / 2} : ℝ) ≤
       (2 : ℝ) ^ n * Real.exp (-((s : ℝ) ^ 2 / (32 * n))) := by

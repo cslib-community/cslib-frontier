@@ -352,7 +352,7 @@ theorem card_mul_card_le_of_almost_orthogonal {n : ℕ} (hn : 256 ≤ n)
       _ ≤ (#{y : BitString n | ∀ i : Fin k, |(signInner (xk i) y : ℝ)| ≤ Real.sqrt n / 4} : ℝ) :=
           Nat.cast_le.mpr (card_le_card hsub_all)
       _ ≤ (2 : ℝ) ^ n * Real.exp (-((k : ℝ) ^ 2 / (128 * n))) :=
-          card_filter_forall_abs_signInner_le (by omega) (by omega) xk hproj_k
+          card_filter_forall_abs_signInner_le (by omega) xk hproj_k
   have hB_le := le_two_mul_pow_exp_of_core_bound hn (Nat.cast_nonneg _) hB_chain
   rw [h4pow]
   calc (#A : ℝ) * (#B : ℝ)

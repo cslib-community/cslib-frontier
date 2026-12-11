@@ -30,8 +30,8 @@ import Mathlib.Tactic.Ring
 
 This module isolates the complex-analytic core of `GapHammingCompletions` (Mathlib's
 `JensenFormula`, `CauchyIntegral`, and `FundThmCalculus`): every complex polynomial `P` of degree
-at most `n ≥ 1` with `1 ≤ ‖P(0)‖` and a root of multiplicity at least `m` (`1 ≤ m ≤ n`) at
-`w = -1` satisfies `exp (m ^ 2 / (π * e ^ 2 * n)) ≤ ∑_{j ≤ n} ‖P.coeff j‖`.
+at most `n ≥ 1` with `1 ≤ ‖P(0)‖` and a root of multiplicity at least `m` at `w = -1` satisfies
+`exp (m ^ 2 / (π * e ^ 2 * n)) ≤ ∑_{j ≤ n} ‖P.coeff j‖`.
 
 The proof bounds `‖P(e^{i θ})‖ ≤ e^{-m} · B` on the arc `|θ - π| ≤ m / (e ^ 2 * n)` via iterated
 differentiation and a Taylor remainder estimate (`norm_le_of_iteratedDeriv_eq_zero`, whose `x ≤ x₀`
@@ -101,9 +101,7 @@ private theorem norm_le_of_iteratedDeriv_eq_zero_of_le :
           have h2 := (h1.const_mul C).div_const ((m + 1).factorial : ℝ)
           convert h2 using 1
           rw [Nat.factorial_succ, Nat.cast_mul]
-          have hm1 : ((m + 1 : ℕ) : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.succ_ne_zero m)
-          have hmf : (m.factorial : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero m)
-          field_simp [hm1, hmf]
+          field_simp
         rw [intervalIntegral.integral_eq_sub_of_hasDerivAt (fun t _ => hderiv t)
           (hcont.intervalIntegrable x₀ x)]
         simp only [sub_self, zero_pow (Nat.succ_ne_zero m), mul_zero, zero_div, sub_zero]
@@ -397,10 +395,10 @@ private theorem norm_poly_exp_le_on_arc {n m : ℕ} (hn : 1 ≤ n)
 
 /-- **Complex-analytic Jensen–Taylor coefficient-`ℓ₁` lower bound** (degree form): if a complex
 polynomial `P` with `P.natDegree ≤ n` (`1 ≤ n`) satisfies `1 ≤ ‖P.eval 0‖`,
-`∑ j ∈ range (n + 1), ‖P.coeff j‖ ≤ B`, and `(X + 1) ^ m ∣ P` (`1 ≤ m ≤ n`), then
+`∑ j ∈ range (n + 1), ‖P.coeff j‖ ≤ B`, and `(X + 1) ^ m ∣ P`, then
 `exp (m ^ 2 / (π * e ^ 2 * n)) ≤ B`. -/
 theorem exp_le_l1Coeff_of_X_add_one_pow_dvd_of_natDegree_le {n m : ℕ}
-    (hn : 1 ≤ n) (hm : 1 ≤ m) (hmn : m ≤ n) {B : ℝ}
+    (hn : 1 ≤ n) {B : ℝ}
     (P : Polynomial ℂ) (hdeg : P.natDegree ≤ n) (hP0 : 1 ≤ ‖P.eval 0‖)
     (hB : ∑ j ∈ range (n + 1), ‖P.coeff j‖ ≤ B)
     (hdvd : (Polynomial.X + 1) ^ m ∣ P) :
@@ -413,6 +411,9 @@ theorem exp_le_l1Coeff_of_X_add_one_pow_dvd_of_natDegree_le {n m : ℕ}
   have hB_pos : 0 < B := lt_of_lt_of_le zero_lt_one hB1
   have hP_ne : P ≠ 0 := fun h0 =>
     (norm_pos_iff.mp (lt_of_lt_of_le zero_lt_one hP0)) (by rw [h0, Polynomial.eval_zero])
+  have hmn : m ≤ n := by
+    have h := (Polynomial.natDegree_le_of_dvd hdvd hP_ne).trans hdeg
+    rwa [Polynomial.natDegree_pow, ← Polynomial.C_1, Polynomial.natDegree_X_add_C, mul_one] at h
   let g : ℝ → ℂ := fun θ => P.eval (Complex.exp ((θ : ℂ) * Complex.I))
   have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr hn
   have he_pos : (0 : ℝ) < Real.exp 1 := Real.exp_pos 1
@@ -477,27 +478,11 @@ theorem exp_le_l1Coeff_of_X_add_one_pow_dvd_of_natDegree_le {n m : ℕ}
     rwa [heq] at h2
   exact (Real.exp_le_exp.mpr hlog_ge).trans_eq (Real.exp_log hB_pos)
 
-/-- A polynomial written as `∑ j ∈ range (n + 1), C (c j) * X ^ j` has degree at most `n`. -/
-theorem natDegree_sum_C_mul_X_pow_le {n : ℕ} (c : ℕ → ℂ) :
-    (∑ j ∈ range (n + 1), Polynomial.C (c j) * Polynomial.X ^ j).natDegree ≤ n := by
-  refine (Polynomial.natDegree_sum_le _ _).trans ?_
-  rw [Finset.fold_max_le]
-  exact ⟨Nat.zero_le n, fun j hj =>
-    (Polynomial.natDegree_C_mul_X_pow_le (c j) j).trans (Nat.lt_succ_iff.mp (mem_range.mp hj))⟩
-
-/-- Coefficient extraction for `∑ j ∈ range (n + 1), C (c j) * X ^ j` at `j ≤ n`. -/
-theorem coeff_sum_C_mul_X_pow {n j : ℕ} (c : ℕ → ℂ) (hj : j ∈ range (n + 1)) :
-    (∑ k ∈ range (n + 1), Polynomial.C (c k) * Polynomial.X ^ k).coeff j = c j := by
-  rw [Polynomial.finsetSum_coeff]
-  simp_rw [Polynomial.coeff_C_mul_X_pow]
-  rw [Finset.sum_ite_eq]
-  simp [hj]
-
 /-- **Complex-analytic Jensen–Taylor coefficient-`ℓ₁` lower bound**: if a complex polynomial
 `P(w) = ∑_{j ≤ n} c_j w^j` of degree at most `n ≥ 1` satisfies `1 ≤ ‖P(0)‖`,
 `∑_{j ≤ n} ‖c_j‖ ≤ B`, and `(X + 1) ^ m ∣ P` (`1 ≤ m ≤ n`), then
 `exp (m ^ 2 / (π * e ^ 2 * n)) ≤ B`. -/
-theorem exp_le_l1Coeff_of_X_add_one_pow_dvd {n m : ℕ} (hn : 1 ≤ n) (hm : 1 ≤ m) (hmn : m ≤ n)
+theorem exp_le_l1Coeff_of_X_add_one_pow_dvd {n m : ℕ} (hn : 1 ≤ n) (_hm : 1 ≤ m) (_hmn : m ≤ n)
     {c : ℕ → ℂ} {B : ℝ}
     (P : Polynomial ℂ)
     (hP_eq : P = ∑ j ∈ range (n + 1), Polynomial.C (c j) * Polynomial.X ^ j)
@@ -506,8 +491,12 @@ theorem exp_le_l1Coeff_of_X_add_one_pow_dvd {n m : ℕ} (hn : 1 ≤ n) (hm : 1 �
     (hdvd : (Polynomial.X + 1) ^ m ∣ P) :
     Real.exp ((m : ℝ) ^ 2 / (Real.pi * Real.exp 1 ^ 2 * (n : ℝ))) ≤ B := by
   subst hP_eq
-  refine exp_le_l1Coeff_of_X_add_one_pow_dvd_of_natDegree_le hn hm hmn _
-    (natDegree_sum_C_mul_X_pow_le c) hP0 ?_ hdvd
-  rwa [sum_congr rfl fun j hj => by rw [coeff_sum_C_mul_X_pow c hj]]
+  refine exp_le_l1Coeff_of_X_add_one_pow_dvd_of_natDegree_le hn _
+    (Polynomial.natDegree_sum_le_of_forall_le _ _ fun j hj =>
+      (Polynomial.natDegree_C_mul_X_pow_le (c j) j).trans (Nat.lt_succ_iff.mp (mem_range.mp hj)))
+    hP0 ?_ hdvd
+  refine (sum_congr rfl fun j hj => ?_).trans_le hB
+  simp only [Polynomial.finsetSum_coeff, Polynomial.coeff_C_mul_X_pow, Finset.sum_ite_eq, hj,
+    ↓reduceIte]
 
 end Cslib.Communication

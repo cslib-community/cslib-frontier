@@ -158,11 +158,7 @@ private theorem exists_radial_of_gamma2Approx_gapHamming {n : ℕ} {g α B : ℝ
       (∀ w, (n : ℝ) / 2 + g ≤ (hammingDist w 0 : ℝ) → 1 ≤ h w) ∧
       (∀ w, -α ≤ h w ∧ h w ≤ α) ∧
       ∑ S : Finset (Fin n), |fourierCoeff h S| ≤ B := by
-  let Msym := symmetrizeMatrix M
-  let h : BitString n → ℝ := fun w => Msym w 0
-  have hMsym_eq : Msym = Matrix.of fun x y : BitString n => h (x + y) :=
-    Matrix.ext fun x y => symmetrizeMatrix_eq_of_hammingDist_eq M
-      (hammingDist_eq_hammingDist_add_zero x y)
+  let h : BitString n → ℝ := fun w => symmetrizeMatrix M w 0
   have hM_abs : ∀ x y, |M x y| ≤ α := fun x y => by
     have h1 := hbd x y
     rw [signMatrix_apply] at h1
@@ -185,7 +181,7 @@ private theorem exists_radial_of_gamma2Approx_gapHamming {n : ℕ} {g α B : ℝ
   · exact le_symmetrizeMatrix_of_forall_le fun x' y' _ => (abs_le.mp (hM_abs x' y')).1
   · exact symmetrizeMatrix_le_of_forall_le fun x' y' _ => (abs_le.mp (hM_abs x' y')).2
   · have htr1 := two_pow_mul_sum_abs_fourierCoeff_le_traceNorm h
-    rw [← hMsym_eq] at htr1
+    rw [← symmetrizeMatrix_eq_add_zero M] at htr1
     have hdiv : ∑ S : Finset (Fin n), |fourierCoeff h S| ≤
         (M.map Complex.ofReal).traceNorm / (2 : ℝ) ^ n :=
       (le_div_iff₀ (by positivity)).mpr (by linarith [htr1.trans (traceNorm_symmetrizeMatrix_le M)])

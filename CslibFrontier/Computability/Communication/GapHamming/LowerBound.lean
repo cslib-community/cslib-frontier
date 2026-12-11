@@ -425,8 +425,7 @@ theorem PublicCoin.le_mul_ecomplexity_gapHamming_add (N : ℕ) :
       set n := N / 2500
       set s := 384 * Nat.sqrt n
       obtain ⟨hfit, hmargin, hs_lo, hs_hi⟩ := gapOrth_pad_params hN
-      have h89 : (4 * (1 / 3 : ℝ) * (1 - 1 / 3)) ^ 18 ≤ 1 / 8 :=
-        (amplify_one_third_six_mul_le 3).trans (by norm_num)
+      have h89 : (4 * (1 / 3 : ℝ) * (1 - 1 / 3)) ^ 18 ≤ 1 / 8 := by norm_num
       have hμ1_sol := (amplify_partial_rel (by norm_num : (1 / 3 : ℝ) ≤ 1 / 2) hsol 18).mono
         h89 subset_rfl subset_rfl
       have hμ1_depth : (μ.amplify 18).depth ≤ ((36 * c : ℕ) : ℕ∞) := by

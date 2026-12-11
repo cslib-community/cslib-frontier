@@ -23,8 +23,6 @@ This module develops the radial Fourier-to-Bernstein conversion for permutation-
 `f : BitString n → ℝ`:
 
 * `prefixBitString n k`: canonical weight-`k` representative (`true` on the first `k` coordinates);
-* `card_bitString_hammingDist_zero`: weight-slice cardinality via
-  `Cslib.BitString.card_filter_weight_eq`;
 * `radialFourierCoeff f j := ∑_{|S| = j} f̂(S)` and its `ℓ₁` bound
   `sum_abs_radialFourierCoeff_le`;
 * `eval_radialFourierPoly` and `sum_radialFourierCoeff_mul_pow_eq_bernstein`: exact identity
@@ -41,10 +39,7 @@ This module develops the radial Fourier-to-Bernstein conversion for permutation-
 
 ## Main results
 
-* `Cslib.Communication.chi_real_cast`: real-to-complex cast of Fourier characters `chi`.
 * `Cslib.Communication.hammingDist_prefixBitString_zero`: Hamming weight of `prefixBitString`.
-* `Cslib.Communication.card_bitString_hammingDist_zero`: number of `n`-bit strings at Hamming
-  distance `k` from `0`.
 * `Cslib.Communication.sum_abs_radialFourierCoeff_le`: radial `ℓ₁` norm bounded by Fourier `ℓ₁`
   norm.
 * `Cslib.Communication.eval_radialFourierPoly` and
@@ -65,11 +60,6 @@ namespace Cslib.Communication
 open Finset BitString
 open scoped BigOperators
 
-/-- Casting a real Fourier character `chi ℝ S x` to `ℂ` yields `chi ℂ S x`. -/
-theorem chi_real_cast {n : ℕ} (S : Finset (Fin n)) (x : BitString n) :
-    ((chi ℝ S x : ℝ) : ℂ) = chi ℂ S x := by
-  simp only [chi, Complex.ofReal_prod, Complex.ofReal_pow, Complex.ofReal_neg, Complex.ofReal_one]
-
 /-- Indicator bitstring of weight `k ≤ n`: `true` on the first `k` coordinates. -/
 def prefixBitString (n k : ℕ) : BitString n :=
   fun i => decide (i.val < k)
@@ -88,7 +78,7 @@ theorem hammingDist_prefixBitString_zero {n k : ℕ} (hk : k ≤ n) :
   rw [hbij, card_range]
 
 /-- Number of `n`-bit strings at Hamming distance `k` from `0`. -/
-theorem card_bitString_hammingDist_zero {n k : ℕ} :
+private theorem card_bitString_hammingDist_zero {n k : ℕ} :
     (univ.filter fun x : BitString n => hammingDist x 0 = k).card = n.choose k := by
   simpa only [hammingDist_zero_right, ← weight_eq_hammingNorm, Fintype.card_fin] using
     card_filter_weight_eq (ι := Fin n) k
@@ -112,7 +102,8 @@ private theorem sum_fourierCoeff_pow_eq_bernstein {n : ℕ} (f : BitString n →
       fun S => by
         rw [fourierCoeff_eq_sum, Fintype.card_fin, div_eq_inv_mul]
         push_cast
-        simp_rw [chi_real_cast]
+        simp only [chi, Complex.ofReal_prod, Complex.ofReal_pow, Complex.ofReal_neg,
+          Complex.ofReal_one]
     simp_rw [hcoeff]
     have hprod_id : ∀ x : BitString n,
         ∏ i : Fin n, ((1 + (-1 : ℂ) ^ (x i).toNat * w) / 2) =

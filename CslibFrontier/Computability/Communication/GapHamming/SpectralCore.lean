@@ -433,7 +433,7 @@ private theorem gramMatrix_rightSingular_proj_le {n k : ℕ} (hn : 0 < n)
 `x : Fin k → BitString n` (`n > 0`) such that each `x i` has squared orthogonal projection at most
 `n / 9` onto `span {x j | j < i}`, at most `2^n * exp (-k² / (128 n))` strings `y : BitString n`
 satisfy `|⟨x i, y⟩| ≤ √n / 4` for all `i`. -/
-theorem card_filter_forall_abs_signInner_le {n k : ℕ} (hn : 0 < n) (hk : 0 < k)
+theorem card_filter_forall_abs_signInner_le {n k : ℕ} (hn : 0 < n)
     (x : Fin k → BitString n)
     (hproj : ∀ i : Fin k,
       ‖(Submodule.span ℝ (Set.image (fun j : Fin k => signWord (x j))
@@ -452,7 +452,6 @@ theorem card_filter_forall_abs_signInner_le {n k : ℕ} (hn : 0 < n) (hk : 0 < k
   set S : Finset (Fin k) := univ.filter fun i => (n : ℝ) / 4 ≤ hG_herm.eigenvalues i
   have hS_half : k ≤ 2 * #S :=
     half_le_card_large_of_sum_prod (Nat.cast_pos.mpr hn) hG_herm.eigenvalues hev_nn hsum_ev hprod_ev
-  have hs_pos : 0 < #S := by omega
   let emb : Fin #S ≃ S := (Fintype.equivFinOfCardEq (Fintype.card_coe S)).symm
   let idx : Fin #S ↪ Fin k := emb.toEmbedding.trans (Function.Embedding.subtype _)
   have hNR : (0 : ℝ) < n := Nat.cast_pos.mpr hn
@@ -477,7 +476,7 @@ theorem card_filter_forall_abs_signInner_le {n k : ℕ} (hn : 0 < n) (hk : 0 < k
   have h1 : (#{y : BitString n | ∀ i : Fin k, |(signInner (x i) y : ℝ)| ≤ Real.sqrt n / 4} : ℝ) ≤
       (#{y : BitString n | ∑ a : Fin #S, ⟪w a, signWord y⟫ ^ 2 ≤ (#S : ℝ) / 2} : ℝ) :=
     Nat.cast_le.mpr (card_le_card hsub_y)
-  refine h1.trans ((card_orthonormal_sq_le_half_le hn hs_pos w hw_ortho).trans ?_)
+  refine h1.trans ((card_orthonormal_sq_le_half_le hn w hw_ortho).trans ?_)
   refine mul_le_mul_of_nonneg_left (Real.exp_le_exp.mpr ?_) (by positivity)
   have hsq : (k : ℝ) ^ 2 ≤ 4 * (#S : ℝ) ^ 2 := by cast_nlinarith [hS_half]
   rw [neg_le_neg_iff, div_le_div_iff₀ (by positivity) (by positivity)]
