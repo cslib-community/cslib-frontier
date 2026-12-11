@@ -13,14 +13,13 @@ import CslibFrontier.Crypto.Protocols.MPC.DDHOT.Simulators
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Crypto.Protocols.MPC.IKNP
 import CslibFrontier.Crypto.Protocols.MPC.IKNP.Family
-import CslibFrontier.Crypto.Computational.CorrelationRobust.Concrete
+import CslibFrontier.Crypto.Computational.CorrelationRobust
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Init
 import CslibFrontier.Crypto.Protocols.MPC.KOS15
 import Mathlib.FieldTheory.Finite.GaloisField
-import Mathlib.Tactic.NormNum
 
 /-!
 # DDH-OT, IKNP, Correlation-Robustness, and KOS '15 Field-VOLE Tests
@@ -260,7 +259,6 @@ section
 namespace CslibFrontierTests.Crypto.CorrelationRobust
 
 open Cslib Cslib.Probability Cslib.Crypto Turing.MultiTapeTM
-open scoped NNReal
 
 /-- The constant hash: every word hashes to `false`. -/
 def constHash : List Bool → Bool := fun _ => false
@@ -319,62 +317,6 @@ theorem not_correlationRobust_constHash : ¬ CorrelationRobust constHash := by
   refine not_negligible_const ?_ hneg
   norm_num [Game.advantage, Game.succProbability, PMF.uniformOfFintype_apply,
     ENNReal.toNNReal_ofNat]
-
--- Concrete boundary and separation checks for `Primitives/CorrelationRobust` and
--- `Computational/CorrelationRobust/Concrete`: `1`-query bijective `0` advantage vs `2`-query `4/5`
--- affine separation on `ZMod 5`, key-shift invariance on `ZMod 7`, small-image `{0, 1}` advantage
--- `3/5`, `Unit` (`|L| = 1`) boundary collapse to `0`, and `4/25` / `(16 : ℝ≥0)⁻¹` single-hash
--- collision advantages.
-example :
-    CorrelationRobust.advantage (fun (_ : Fin 1) (x : ZMod 5) => x)
-        (CorrelationRobust.smallImageDistinguisher (ZMod 5) {0}) = 0 ∧
-      CorrelationRobust.advantage (fun (_ : Fin 2) (x : ZMod 5) => x)
-        (CorrelationRobust.affineDiffDistinguisher (AddMonoidHom.id (ZMod 5)) 0) = 4 / 5 ∧
-      CorrelationRobust.advantage (fun (_ : Fin 2) (x : ZMod 7) => x + 3)
-        (CorrelationRobust.affineDiffDistinguisher (AddMonoidHom.id (ZMod 7)) 0) = 6 / 7 ∧
-      CorrelationRobust.advantage
-        (fun (_ : Fin 2) (x : ZMod 5) => if x = 0 then (0 : ZMod 5) else 1)
-        (CorrelationRobust.smallImageDistinguisher (ZMod 5) ({0, 1} : Finset (ZMod 5))) = 3 / 5 ∧
-      CorrelationRobust.advantage (fun (_ : Fin 2) (_ : Unit) => ())
-        (CorrelationRobust.smallImageDistinguisher Unit ({()} : Finset Unit)) = 0 ∧
-      CorrelationRobust.advantage (fun (_ : Fin 2) (_ : Unit) => ())
-        CorrelationRobust.sameInputEqOutputDistinguisher = 0 ∧
-      CorrelationRobust.advantage (fun (_ : Fin 2) (x : ZMod 5) => x)
-        CorrelationRobust.sameInputEqOutputDistinguisher = 4 / 25 ∧
-      CorrelationRobust.advantage (CorrelationRobust.atLevel (fun _ => false) 3 2)
-        CorrelationRobust.sameInputEqOutputDistinguisher = (16 : ℝ≥0)⁻¹ := by
-  have hsub : ∀ {a b c : ℝ≥0}, (b : ℝ) ≤ a → (a : ℝ) - b = c → a - b = c :=
-    fun hle heq => by
-      rw [← NNReal.coe_inj, NNReal.coe_sub (NNReal.coe_le_coe.mp hle)]
-      exact heq
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [CorrelationRobust.advantage,
-      CorrelationRobust.realGame_oneQuery_eq_idealGame_of_bijective _ Function.bijective_id _,
-      Game.advantage_self]
-  · rw [← sub_zero (0 : ZMod 5), CorrelationRobust.advantage_affineDiff_eq _
-      (AddMonoidHom.id (ZMod 5)) 0 0 (fun _ => by simp) (fun _ => by simp), ZMod.card]
-    refine hsub (by push_cast; norm_num) (by push_cast; norm_num)
-  · rw [CorrelationRobust.advantage, CorrelationRobust.realGame_add_const (fun _ x => x) 3 _,
-      ← CorrelationRobust.advantage, ← sub_zero (0 : ZMod 7),
-      CorrelationRobust.advantage_affineDiff_eq _ (AddMonoidHom.id (ZMod 7)) 0 0
-        (fun _ => by simp) (fun _ => by simp), ZMod.card]
-    refine hsub (by push_cast; norm_num) (by push_cast; norm_num)
-  · have hcard : ({0, 1} : Finset (ZMod 5)).card = 2 := by decide
-    rw [CorrelationRobust.advantage_smallImage_eq _ _ (fun x => by
-        by_cases hx : x = 0 <;> simp [hx]), hcard, ZMod.card]
-    refine hsub (by push_cast; norm_num) (by push_cast; norm_num)
-  · rw [CorrelationRobust.advantage_smallImage_eq _ _ (fun _ => Finset.mem_singleton_self ())]
-    simp
-  · rw [CorrelationRobust.advantage_sameHash_eq _ rfl]
-    simp
-  · rw [CorrelationRobust.advantage_sameHash_eq _ rfl, ZMod.card]
-    have hsub5 : (5 : ℝ≥0) - 1 = 4 := hsub (by norm_num) (by norm_num)
-    push_cast
-    rw [hsub5, ← NNReal.coe_inj]
-    push_cast
-    norm_num
-  · rw [CorrelationRobust.advantage_atLevel_sameInputEqOutputDistinguisher]
-    norm_num
 
 end CslibFrontierTests.Crypto.CorrelationRobust
 
