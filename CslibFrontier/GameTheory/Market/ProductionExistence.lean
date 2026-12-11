@@ -182,6 +182,7 @@ theorem isBounded_attainableProduction [Finite G] (E : ProductionEconomy I J G)
     have ⟨hx_k, _, hclear_k⟩ := hfeas (φ k)
     have hsum_lb := Finset.sum_le_sum fun i (_ : i ∈ Finset.univ) => hlb i (x (φ k) i) (hx_k i) g
     have hclear_g := E.totalSupply_eq (y (φ k)) g ▸ hclear_k g
+    change _ ≤ totalProduction (w (φ k)) g
     rw [show totalProduction (w (φ k)) g = totalProduction (y (φ k)) g / μ (φ k) by
       simp only [totalProduction_eq_sum, w, Pi.smul_apply, smul_eq_mul, ← Finset.mul_sum,
         div_eq_inv_mul]]
@@ -205,7 +206,9 @@ theorem isBounded_attainableProduction [Finite G] (E : ProductionEconomy I J G)
       have hadd : ∑ j : J, Function.update w₀ j' 0 j k + w₀ j' k = ∑ j : J, w₀ j k := by
         rw [← congr_fun hpos_tot k, totalProduction_eq_sum, ← Finset.sum_add_distrib]
         exact Finset.sum_congr rfl fun j _ => by
-          rcases eq_or_ne j j' with rfl | hj <;> simp [hj]
+          rcases eq_or_ne j j' with rfl | hj
+          · simp
+          · simp [hj]
       rw [totalProduction_eq_sum, Pi.neg_apply]
       linarith
     have hmem_neg : -(w₀ j') ∈ E.aggregateProduction :=
