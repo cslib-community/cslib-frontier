@@ -323,17 +323,17 @@ example :
     let readExplicit : Parameters 3 1 :=
       ⟨inv, badExplicit, none,
         packRowPlace badExplicit
-          (replayClampPlace badExplicit (clampedReadRoute (some 7) ⟨0, 1⟩ true)) invalid⟩
+          (replayRowPlace badExplicit (clampedReadRoute (some 7) ⟨0, 1⟩ true, none)) invalid⟩
     let readDefault : Parameters 3 1 :=
       ⟨inv, badDefault, none,
-        packRowPlace badDefault (replayClampPlace badDefault (.inl (.inr none))) invalid⟩
+        packRowPlace badDefault (replayRowPlace badDefault (.inl (.inr none), none)) invalid⟩
     let quarter := RowExprProgram.quarterDefault
     clampAsk (arg (some 7) 0) (some 1) =
       .inr (.inr (.inl (.clampOperand false false), ⟨0, 3⟩)) ∧
       clampAsk (arg none 0) (some 7) =
         .inr (.inr (.inl (.clampOperand true true), ⟨0, 3⟩)) ∧
-      replayClampPlace badExplicit (arg (some 7) 0).current = some 1 ∧
-      replayClampPlace badDefault (arg none 0).current = some 7 ∧
+      replayRowPlace badExplicit ((arg (some 7) 0).current, none) = some 1 ∧
+      replayRowPlace badDefault ((arg none 0).current, none) = some 7 ∧
       ((resolveUpdateController 3 0 1 1 4).script readExplicit).run oracle 5 = (.inr zeroDig, 5) ∧
       readDefault.expressionEnabled 0 1 4 quarter quarter.root.2 = false ∧
       (arg (some 7) 0).clampShift = (arg none 0).clampShift + 4 ∧
@@ -406,6 +406,26 @@ example {enc : Unit ↪ List Bool}
       ContributionStack.kind P previous = some (.inr .previous) ∧
       ContributionStack.kind P increment = some (.inr (.row true)) :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+open ForwardTerminal ForwardTerminal.ContributionStack in
+-- A preceding clamp inherits the place through a relative entry lookup. Its own
+-- operand then replays against that recovered place.
+example {enc : Unit ↪ List Bool}
+    (P : Turing.MultiTapeTM.ProcSystem enc (encInvocation 3 1)
+      (encRequest 1) (encReply 1) encState) :
+    let input := rowReadRoute (K := 1) false none ⟨1, 40⟩
+    let previous := rowInputChildRoute (K := 1) true 1 40 45
+    let explicit := inheritedClampRoute (K := 1) (some 6) 1
+    let defaultRead := inheritedClampRoute (K := 1) none 0
+    let operand := clampOperandRoute (K := 1) false 1 45 42
+    (replayWaiting P 0 1 4 [(explicit, none), (previous, none), (input, none)]).2 = some 45 ∧
+      (replayWaiting P 0 1 4 [(operand, none), (explicit, none), (previous, none),
+        (input, none)]).2 = some 42 ∧
+      (replayWaiting P 0 1 4 [(defaultRead, none), (previous, none), (input, none)]).2 = some 45 ∧
+      (replayWaiting P 0 1 4 [(explicit, none), (input, none)]).2 = none ∧
+      explicit.replay = some (previousStep (some 6)) ∧
+      defaultRead.replay = some (previousStep none) :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 open ForwardTerminal ForwardTerminal.ContributionStack
   Cslib.StreamArithmetic Turing.MultiTapeTM in
