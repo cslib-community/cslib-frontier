@@ -8,7 +8,7 @@ module
 -- upstream: candidate (Mathlib, with `Mathlib/Analysis/ODE/ImpulseBounds.lean`)
 
 public import CslibFrontier.Foundations.Analysis.ODE.ImpulseBounds
-public import CslibFrontier.Foundations.MeasureTheory.Integral.ConvolutionWindow
+import CslibFrontier.Foundations.MeasureTheory.Integral.ConvolutionWindow
 
 /-!
 # Inter-pulse contamination of a measurement window

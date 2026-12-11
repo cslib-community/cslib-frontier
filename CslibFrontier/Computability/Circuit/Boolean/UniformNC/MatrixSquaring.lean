@@ -12,13 +12,17 @@ public import CslibFrontier.Computability.Circuit.Depth
 public import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Writer
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace
 import CslibFrontier.Computability.Circuit.Boolean.DepthTime
+import CslibFrontier.Computability.Circuit.Boolean.RevHeap
 import CslibFrontier.Computability.Circuit.Encoding.Evaluation
+import CslibFrontier.Computability.Circuit.Encoding.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Foundations.Relation.RelatesWithinSteps
 import Mathlib.Data.Nat.Size
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Space
 
 /-!
 # Uniform Boolean matrix-squaring circuits for directed reachability
@@ -72,6 +76,7 @@ self-loops or logspace serialization), `reachCircuit` provides a closed-form fan
   `Cslib.Circuits.Boolean.MatrixSquaring.leafCount_inSpace`,
   `Cslib.Circuits.Boolean.MatrixSquaring.numGates_inSpace`,
   `Cslib.Circuits.Boolean.MatrixSquaring.matWire_inSpace`,
+  `Cslib.Circuits.Boolean.MatrixSquaring.unaryGate_inSpace`,
   `Cslib.Circuits.Boolean.MatrixSquaring.binaryGate_inSpace`,
   `Cslib.Circuits.Boolean.MatrixSquaring.gateCode_inSpace`: linear-workspace certificates.
 * `Cslib.Circuits.Boolean.MatrixSquaring.inputQueryGate_wf`,
@@ -79,8 +84,9 @@ self-loops or logspace serialization), `reachCircuit` provides a closed-form fan
   `Cslib.Circuits.Boolean.MatrixSquaring.inputQueryGate_inSpace`: well-formedness, semantics, and
   linear-workspace computability of single-input query gates.
 * `Cslib.Circuits.Boolean.MatrixSquaring.encStepIn_pair_inSpace`,
+  `Cslib.Circuits.Boolean.MatrixSquaring.computableInLogSpace_encCircuit_of_chunks`,
   `Cslib.Circuits.Boolean.MatrixSquaring.computableInLogSpace_encCircuit`: reusable logspace
-  `encCircuit 1` emitter via `Cslib.Complexity.CircuitValue.WriterSpec`.
+  `Circuit.encCircuit` emitters via `Cslib.Complexity.CircuitValue.WriterSpec`.
 
 ## References
 
@@ -660,51 +666,6 @@ theorem baseGateEval_inputQueryGate {n : ℕ} (x : BitString n) (q : ℕ) (e0 e1
     rw [hget]
     rfl
 
-/-- Reverse-heap tree node index at level `lvl ≤ r` and horizontal offset `q < 2 ^ (r - lvl)`. -/
-private def heapIdx (V lvl q : ℕ) : ℕ :=
-  2 * leafCount V - 2 ^ (roundCount V - lvl + 1) + q
-
-private theorem heapIdx_zero (V q : ℕ) : heapIdx V 0 q = q := by
-  dsimp only [heapIdx, leafCount]
-  rw [Nat.sub_zero, pow_succ']
-  omega
-
-private theorem heapIdx_top {V : ℕ} (hV : 1 ≤ V) :
-    heapIdx V (roundCount V) 0 = treeSize V - 1 := by
-  have := two_le_leafCount hV
-  dsimp only [heapIdx, treeSize]
-  rw [Nat.sub_self, Nat.zero_add, pow_one, Nat.add_zero]
-  omega
-
-private theorem heapIdx_succ_ge_leafCount {V lvl q : ℕ} (hlvl : lvl + 1 ≤ roundCount V) :
-    ¬ heapIdx V (lvl + 1) q < leafCount V := by
-  have hle : 2 ^ (roundCount V - (lvl + 1) + 1) ≤ leafCount V :=
-    Nat.pow_le_pow_right two_pos (by omega)
-  dsimp only [heapIdx]
-  omega
-
-private theorem heapIdx_succ_lt_treeSize {V lvl q : ℕ} (hV : 1 ≤ V)
-    (hlvl : lvl + 1 ≤ roundCount V) (hq : q < 2 ^ (roundCount V - (lvl + 1))) :
-    heapIdx V (lvl + 1) q < treeSize V := by
-  have h2 : 2 ^ (roundCount V - (lvl + 1) + 1) = 2 * 2 ^ (roundCount V - (lvl + 1)) :=
-    pow_succ' _ _
-  have hle : 2 ^ (roundCount V - (lvl + 1) + 1) ≤ leafCount V :=
-    Nat.pow_le_pow_right two_pos (by omega)
-  have hpos : 1 ≤ 2 ^ (roundCount V - (lvl + 1)) := Nat.one_le_two_pow
-  have h2P : 2 ≤ leafCount V := two_le_leafCount hV
-  dsimp only [heapIdx, treeSize]
-  omega
-
-private theorem two_mul_heapIdx_succ_sub {V lvl q : ℕ} (hlvl : lvl + 1 ≤ roundCount V) :
-    2 * (heapIdx V (lvl + 1) q - leafCount V) = heapIdx V lvl (2 * q) := by
-  have hle : 2 ^ (roundCount V - (lvl + 1) + 1) ≤ leafCount V :=
-    Nat.pow_le_pow_right two_pos (by omega)
-  have he : roundCount V - lvl + 1 = (roundCount V - (lvl + 1) + 1) + 1 := by omega
-  have hp : 2 ^ (roundCount V - lvl + 1) = 2 * 2 ^ (roundCount V - (lvl + 1) + 1) := by
-    rw [he, pow_succ']
-  dsimp only [heapIdx]
-  omega
-
 private theorem eval_heapIdx_zero_eq_true_iff {n V round q : ℕ}
     (baseGate : ℕ → ℕ → Op × List ℕ) (hV : 1 ≤ V) (x : BitString n)
     (hwf : Program.IsCodeFrom signature (List.ofFn x).length 0 (gates n V baseGate))
@@ -715,14 +676,14 @@ private theorem eval_heapIdx_zero_eq_true_iff {n V round q : ℕ}
         Relation.RelatesWithinSteps
           (fun p q : Fin V => baseGateEval x (baseGate p.val q.val) = true) a b (2 ^ round)) :
     (evalCode interpretation false (List.ofFn x) (gates n V baseGate)).getD
-        (n + treeGateIdx V round u.val v.val (heapIdx V 0 q)) false = true ↔
+        (n + treeGateIdx V round u.val v.val (revHeapNode (roundCount V) 0 q)) false = true ↔
       ∃ w : Fin V, q * 2 ^ 0 ≤ w.val ∧ w.val < (q + 1) * 2 ^ 0 ∧
         Relation.RelatesWithinSteps
           (fun p q : Fin V => baseGateEval x (baseGate p.val q.val) = true) u w (2 ^ round) ∧
         Relation.RelatesWithinSteps
           (fun p q : Fin V => baseGateEval x (baseGate p.val q.val) = true) w v (2 ^ round) := by
   have hqP : q < leafCount V := by simpa only [Nat.sub_zero, leafCount] using hq
-  rw [heapIdx_zero]
+  rw [revHeapNode_zero]
   by_cases hqV : q < V
   · have hget := getD_evalCode interpretation false (List.ofFn x) hwf
       (getElem?_gates_tree_leaf_lt baseGate hV hr_lt u.isLt v.isLt hqV)
@@ -764,7 +725,7 @@ private theorem eval_heapIdx_eq_true_iff {n V round : ℕ} (baseGate : ℕ → �
           (fun p q : Fin V => baseGateEval x (baseGate p.val q.val) = true) a b (2 ^ round)) :
     ∀ lvl ≤ roundCount V, ∀ q < 2 ^ (roundCount V - lvl),
       (evalCode interpretation false (List.ofFn x) (gates n V baseGate)).getD
-          (n + treeGateIdx V round u.val v.val (heapIdx V lvl q)) false = true ↔
+          (n + treeGateIdx V round u.val v.val (revHeapNode (roundCount V) lvl q)) false = true ↔
         ∃ w : Fin V, q * 2 ^ lvl ≤ w.val ∧ w.val < (q + 1) * 2 ^ lvl ∧
           Relation.RelatesWithinSteps
             (fun p q : Fin V => baseGateEval x (baseGate p.val q.val) = true) u w (2 ^ round) ∧
@@ -779,26 +740,28 @@ private theorem eval_heapIdx_eq_true_iff {n V round : ℕ} (baseGate : ℕ → �
     exact eval_heapIdx_zero_eq_true_iff baseGate hV x hwf hr_lt u v hq ih
   | succ lvl ihlvl =>
     intro q hq
-    have hj_ge_P : ¬ heapIdx V (lvl + 1) q < leafCount V := heapIdx_succ_ge_leafCount hlvl
-    have hj_ts : heapIdx V (lvl + 1) q < treeSize V := heapIdx_succ_lt_treeSize hV hlvl hq
+    have hj_ge_P : ¬ revHeapNode (roundCount V) (lvl + 1) q < leafCount V :=
+      Nat.not_lt.mpr (revHeapNode_succ_ge hlvl)
+    have hj_ts : revHeapNode (roundCount V) (lvl + 1) q < treeSize V :=
+      revHeapNode_lt hlvl hq
     have hget := getD_evalCode interpretation false (List.ofFn x) hwf
       (getElem?_gates_tree_node baseGate hr_lt u.isLt v.isLt hj_ge_P hj_ts)
     rw [List.length_ofFn] at hget
     rw [hget]
     change ((evalCode interpretation false (List.ofFn x) (gates n V baseGate)).getD
-          (n + treeGateIdx V round u.val v.val (2 * (heapIdx V (lvl + 1) q - leafCount V))) false ||
+          (n + treeGateIdx V round u.val v.val
+            (2 * (revHeapNode (roundCount V) (lvl + 1) q - leafCount V))) false ||
         (evalCode interpretation false (List.ofFn x) (gates n V baseGate)).getD
-          (n + treeGateIdx V round u.val v.val (2 * (heapIdx V (lvl + 1) q - leafCount V) + 1))
+          (n + treeGateIdx V round u.val v.val
+            (2 * (revHeapNode (roundCount V) (lvl + 1) q - leafCount V) + 1))
           false) = true ↔ _
-    rw [Bool.or_eq_true, two_mul_heapIdx_succ_sub hlvl]
-    have hsucc : heapIdx V lvl (2 * q) + 1 = heapIdx V lvl (2 * q + 1) := by
-      dsimp only [heapIdx]
-      omega
+    rw [Bool.or_eq_true, leafCount, two_mul_revHeapNode_succ_sub hlvl,
+      revHeapNode_add_one (roundCount V) lvl (2 * q)]
     have hq2 : 2 * q + 1 < 2 ^ (roundCount V - lvl) := by
       have he : roundCount V - lvl = roundCount V - (lvl + 1) + 1 := by omega
       rw [he, pow_succ']
       omega
-    rw [hsucc, ihlvl (Nat.le_of_succ_le hlvl) (2 * q) (by omega),
+    rw [ihlvl (Nat.le_of_succ_le hlvl) (2 * q) (by omega),
       ihlvl (Nat.le_of_succ_le hlvl) (2 * q + 1) hq2]
     have hpow_split : 2 ^ (lvl + 1) = 2 * 2 ^ lvl := pow_succ' _ _
     constructor
@@ -886,8 +849,13 @@ theorem eval_reachCircuit_eq_true_iff (n V : ℕ) (baseGate : ℕ → ℕ → Op
       intro u v
       have hr_lt : round < roundCount V := hround
       have hwire : matWire n V (round + 1) u.val v.val =
-          n + treeGateIdx V round u.val v.val (heapIdx V (roundCount V) 0) := by
-        rw [heapIdx_top hV]
+          n + treeGateIdx V round u.val v.val (revHeapNode (roundCount V) (roundCount V) 0) := by
+        have htop : revHeapNode (roundCount V) (roundCount V) 0 = treeSize V - 1 := by
+          have := two_le_leafCount hV
+          rw [revHeapNode_top_eq]
+          dsimp only [treeSize, leafCount] at this ⊢
+          omega
+        rw [htop]
         simp only [matWire, matGateIdx, Nat.add_eq_zero_iff, one_ne_zero, and_false, ↓reduceIte,
           Nat.add_sub_cancel]
       rw [hwire,
@@ -922,11 +890,13 @@ section Space
 variable {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
 
 /-- Computing `roundCount (V x) = Nat.size (V x)` preserves a space budget. -/
+@[local fun_prop]
 theorem roundCount_inSpace {V : α → ℕ} (hV : ComputableInSpace V encIn encNat Bs) :
-    ComputableInSpace (fun x => roundCount (V x)) encIn encNat Bs :=
-  budget_comp_linear natSize hV
+    ComputableInSpace (fun x => roundCount (V x)) encIn encNat Bs := by
+  space [roundCount]
 
 /-- Computing `leafCount (V x) = 2 ^ Nat.size (V x)` preserves a space budget covering `V x`. -/
+@[local fun_prop]
 theorem leafCount_inSpace {V : α → ℕ} (hV : ComputableInSpace V encIn encNat Bs) :
     ComputableInSpace (fun x => leafCount (V x)) encIn encNat Bs := by
   have hr := roundCount_inSpace hV
@@ -944,21 +914,24 @@ theorem leafCount_inSpace {V : α → ℕ} (hV : ComputableInSpace V encIn encNa
   nlinarith
 
 /-- Computing `treeSize (V x)` preserves a space budget. -/
+@[local fun_prop]
 private theorem treeSize_inSpace {V : α → ℕ} (hV : ComputableInSpace V encIn encNat Bs) :
-    ComputableInSpace (fun x => treeSize (V x)) encIn encNat Bs :=
-  budget_natSub (budget_natMul (budget_const 2) (leafCount_inSpace hV)) (budget_const 1)
+    ComputableInSpace (fun x => treeSize (V x)) encIn encNat Bs := by
+  space [treeSize]
 
 /-- Computing `roundSize (V x)` preserves a space budget. -/
+@[local fun_prop]
 private theorem roundSize_inSpace {V : α → ℕ} (hV : ComputableInSpace V encIn encNat Bs) :
-    ComputableInSpace (fun x => roundSize (V x)) encIn encNat Bs :=
-  budget_natMul (budget_natMul hV hV) (treeSize_inSpace hV)
+    ComputableInSpace (fun x => roundSize (V x)) encIn encNat Bs := by
+  space [roundSize]
 
 /-- Computing `numGates (V x)` preserves a space budget. -/
 theorem numGates_inSpace {V : α → ℕ} (hV : ComputableInSpace V encIn encNat Bs) :
-    ComputableInSpace (fun x => numGates (V x)) encIn encNat Bs :=
-  budget_natAdd (budget_natMul hV hV) (budget_natMul (roundCount_inSpace hV) (roundSize_inSpace hV))
+    ComputableInSpace (fun x => numGates (V x)) encIn encNat Bs := by
+  space [numGates]
 
 /-- Computing `matWire (n x) (V x) (t x) (u x) (v x)` preserves a space budget. -/
+@[local fun_prop]
 theorem matWire_inSpace {n V t u v : α → ℕ}
     (hn : ComputableInSpace n encIn encNat Bs)
     (hV : ComputableInSpace V encIn encNat Bs)
@@ -966,27 +939,20 @@ theorem matWire_inSpace {n V t u v : α → ℕ}
     (hu : ComputableInSpace u encIn encNat Bs)
     (hv : ComputableInSpace v encIn encNat Bs) :
     ComputableInSpace (fun x => matWire (n x) (V x) (t x) (u x) (v x)) encIn encNat Bs := by
-  have hbase := budget_natAdd (budget_natMul hu hV) hv
-  have hts := treeSize_inSpace hV
-  have hrs := roundSize_inSpace hV
-  have htree := budget_natAdd
-    (budget_natAdd
-      (budget_natAdd (budget_natMul hV hV) (budget_natMul (budget_natSub ht (budget_const 1)) hrs))
-      (budget_natMul hbase hts))
-    (budget_natSub hts (budget_const 1))
-  have hidx : ComputableInSpace (fun x => matGateIdx (V x) (t x) (u x) (v x))
-      encIn encNat Bs := by
-    simpa only [matGateIdx, baseGateIdx, treeGateIdx, decide_eq_true_eq] using
-      budget_ite (budget_natEq ht (budget_const 0)) hbase htree
-  exact budget_natAdd hn hidx
+  space [matWire, matGateIdx, baseGateIdx, treeGateIdx]
+
+/-- Computing a one-argument gate `(op, [a])` in `encGate` preserves a space budget. -/
+theorem unaryGate_inSpace (op : Op) {a : α → ℕ}
+    (ha : ComputableInSpace a encIn encNat Bs) :
+    ComputableInSpace (fun x => (op, [a x])) encIn encGate Bs := by
+  space
 
 /-- Computing a two-argument gate `(op, [a, b])` in `encGate` preserves a space budget. -/
 theorem binaryGate_inSpace (op : Op) {a b : α → ℕ}
     (ha : ComputableInSpace a encIn encNat Bs)
     (hb : ComputableInSpace b encIn encNat Bs) :
-    ComputableInSpace (fun x => (op, [a x, b x])) encIn encGate Bs :=
-  budget_prod (budget_const (encB := encOp) op)
-    (budget_cons ha (budget_cons hb (budget_const [])))
+    ComputableInSpace (fun x => (op, [a x, b x])) encIn encGate Bs := by
+  space
 
 /-- Computing `inputQueryGate` in `encGate` preserves a space budget. -/
 theorem inputQueryGate_inSpace {n q : α → ℕ} {e0 e1 eNone : α → Bool}
@@ -995,22 +961,7 @@ theorem inputQueryGate_inSpace {n q : α → ℕ} {e0 e1 eNone : α → Bool}
     (heNone : ComputableInSpace eNone encIn encBool Bs) :
     ComputableInSpace (fun x => inputQueryGate (n x) (q x) (e0 x) (e1 x) (eNone x))
       encIn encGate Bs := by
-  have hnot_q : ComputableInSpace (fun x => (Op.not, [q x])) encIn encGate Bs :=
-    budget_prod (budget_const (encB := encOp) Op.not) (budget_cons hq (budget_const []))
-  have hconst_none : ComputableInSpace (fun x => (Op.const (eNone x), ([] : List ℕ)))
-      encIn encGate Bs := by
-    have heq : (fun x => (Op.const (eNone x), ([] : List ℕ))) =
-        fun x => if eNone x = true then (Op.const true, []) else (Op.const false, []) :=
-      funext fun x => by cases eNone x <;> rfl
-    rw [heq]
-    exact budget_ite heNone (budget_const (encB := encGate) (Op.const true, []))
-      (budget_const (encB := encGate) (Op.const false, []))
-  have hinner := budget_ite he0
-    (budget_ite he1 (budget_const (encB := encGate) (Op.const true, [])) hnot_q)
-    (budget_ite he1 (binaryGate_inSpace .or hq hq)
-      (budget_const (encB := encGate) (Op.const false, [])))
-  simpa only [inputQueryGate, decide_eq_true_eq] using
-    budget_ite (budget_natLt hq hn) hinner hconst_none
+  space [inputQueryGate]
 
 /-- **Linear-workspace certificate for `gateCode`**: whenever `n`, `V`, `i`, and the base edge-gate
 generator are computable within budget `Bs`, `gateCode` is computable within budget `Bs`. -/
@@ -1022,79 +973,9 @@ theorem gateCode_inSpace {n V i : α → ℕ} {baseGate : ℕ → ℕ → ℕ �
       encIn encGate Bs) :
     ComputableInSpace (fun x => gateCode (n x) (V x) (baseGate (n x)) (i x))
       encIn encGate Bs := by
-  have hVV := budget_natMul hV hV
-  have hP := leafCount_inSpace hV
-  have hts := treeSize_inSpace hV
-  have hrs := roundSize_inSpace hV
-  have hbase_branch := budget_ite
-    (budget_natEq (budget_natDiv hi hV) (budget_natMod hi hV))
-    (budget_const (encB := encGate) (Op.const true, []))
-    hbase
-  have hi' := budget_natSub hi hVV
-  have ht := budget_natDiv hi' hrs
-  have hrem := budget_natMod hi' hrs
-  have hpair := budget_natDiv hrem hts
-  have hj := budget_natMod hrem hts
-  have hu := budget_natDiv hpair hV
-  have hv := budget_natMod hpair hV
-  have hand_gate := binaryGate_inSpace .and
-    (matWire_inSpace hn hV ht hu hj)
-    (matWire_inSpace hn hV ht hj hv)
-  have hm := budget_natSub hj hP
-  have hbase_wire := budget_natAdd
-    (budget_natAdd (budget_natAdd hn hVV) (budget_natMul ht hrs))
-    (budget_natMul hpair hts)
-  have hw1 := budget_natAdd hbase_wire (budget_natMul (budget_const 2) hm)
-  have hw2 := budget_natAdd hw1 (budget_const 1)
-  have hor_gate := binaryGate_inSpace .or hw1 hw2
-  have hleaf := budget_ite (budget_natLt hj hV) hand_gate
-    (budget_const (encB := encGate) (Op.const false, []))
-  have htree_branch := budget_ite (budget_natLt hj hP) hleaf hor_gate
-  simpa only [gateCode, decide_eq_true_eq] using
-    budget_ite (budget_natLt hi hVV) hbase_branch htree_branch
+  space [gateCode]
 
-/-! ### Reusable logspace `encCircuit 1` emitter -/
-
-/-- Uniform `WriterSpec` emitting `encCircuit 1 ⟨n, C n⟩` chunk by chunk for any circuit family
-whose serialized code has `numG n` gates `gCode n 0, …, gCode n (numG n - 1)` and single output
-wire `outW n`. -/
-private def circuitWriterSpec (numG : ℕ → ℕ) (gCode : ℕ → ℕ → Op × List ℕ)
-    (outW : ℕ → ℕ) : WriterSpec where
-  countUnit := [true, true]
-  countEnd := [false]
-  numChunks := numG
-  chunk n i := doubled (Cslib.Encoding.delimit (encGate (gCode n i)))
-  trailer n := [false] ++ Cslib.Encoding.delimit (encNat (outW n))
-  copyBit _ := []
-
-private theorem encCircuit_eq_writerSpec_output {C : ∀ n, Circuit signature n 1}
-    {numG : ℕ → ℕ} {gCode : ℕ → ℕ → Op × List ℕ} {outW : ℕ → ℕ}
-    (hcode : ∀ n, (C n).code = ((List.range (numG n)).map (gCode n), [outW n]))
-    (w : List Bool) :
-    encCircuit 1 (⟨w.length, C w.length⟩ : Σ n, Circuit signature n 1) =
-      (circuitWriterSpec numG gCode outW).output w := by
-  have hl : encList encGate ((List.range (numG w.length)).map (gCode w.length)) =
-      ((List.range (numG w.length)).map fun i =>
-        Cslib.Encoding.delimit (encGate (gCode w.length i))).flatten := by
-    generalize List.range (numG w.length) = L
-    induction L with
-    | nil => rfl
-    | cons _ _ ih => simp only [List.map_cons, encList_cons, List.flatten_cons, ih]
-  have hflat : ∀ l : List Bool, l.flatMap (fun _ => ([] : List Bool)) = [] := fun l => by
-    induction l with
-    | nil => rfl
-    | cons _ _ ih => simp only [List.flatMap_cons, List.nil_append, ih]
-  have hrep : doubled (List.replicate w.length true) =
-      (List.replicate w.length [true, true]).flatten := by
-    induction w.length with
-    | zero => rfl
-    | succ _ ih =>
-      simp only [List.replicate_succ, doubled_cons, List.flatten_cons, ih, List.cons_append,
-        List.nil_append]
-  rw [encCircuit_apply, hcode w.length]
-  simp only [WriterSpec.output, circuitWriterSpec, encCode, Circuit.encCode, encProd_apply,
-    encUnary_apply, encList_cons, encList_nil, List.append_nil, hl, hflat w, delimit_eq_doubled,
-    doubled_flatten, List.map_map, Function.comp_def, List.append_assoc, hrep]
+/-! ### Reusable logspace `Circuit.encCircuit` emitters -/
 
 /-- Extracting `(n, i)` from a `WriterSpec.encStepIn` input within the writer's space budget
 `wBudget p.1`. -/
@@ -1102,11 +983,49 @@ theorem encStepIn_pair_inSpace :
     ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => p.1.2)
       WriterSpec.encStepIn (encProd encNat encNat) (fun p => wBudget p.1) := by
   have hin : (fun p : (ℕ × ℕ × ℕ) × Bool => (encProd encNat3 encBool p).length) ≼
-      fun p => wBudget p.1 :=
-    .of_le_linear 2 0 fun p => by
-      simp only [length_encProd, encBool_apply, List.length_singleton, wBudget]
-      omega
+      fun p => wBudget p.1 := .of_le_linear 2 0 fun p => by enc_len [wBudget]
   exact snd' ((ComputableInSpace.fst encNat3 encBool).weaken hin)
+
+/-- **Signature-polymorphic logspace uniformity from chunk emitters**: if a family of single-output
+circuits `C n` over any gate signature `(σ', encOp')` has serialized gate list `gs n` whose
+doubled delimited encoding splits into polynomially many linear-workspace chunks `chunkFn n i`,
+and whose output wire `outW n` is computable in the same workspace budget `wBudget`, then
+`1^n ↦ ⟨n, C n⟩` is computable in deterministic logarithmic space
+(`encUnary → Circuit.encCircuit encOp' 1`). -/
+theorem computableInLogSpace_encCircuit_of_chunks {σ' : Signature}
+    (encOp' : σ'.Op ↪ List Bool) (C : ∀ n, Circuit σ' n 1)
+    (gs : ℕ → List (σ'.Op × List ℕ)) (numC : ℕ → ℕ) (chunkFn : ℕ → ℕ → List Bool) (outW : ℕ → ℕ)
+    (hcode : ∀ n, (C n).code = (gs n, [outW n]))
+    (hchunks : ∀ n, ((List.range (numC n)).map (chunkFn n)).flatten =
+      ((gs n).map fun g => doubled (Cslib.Encoding.delimit (Circuit.encGate encOp' g))).flatten)
+    (hpoly : PolynomiallyBounded numC)
+    (hnumC : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => numC p.1.2.1)
+      WriterSpec.encStepIn encNat fun p => wBudget p.1)
+    (hchunk : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => chunkFn p.1.2.1 p.1.2.2)
+      WriterSpec.encStepIn encBits fun p => wBudget p.1)
+    (houtW : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => outW p.1.2.1)
+      WriterSpec.encStepIn encNat fun p => wBudget p.1) :
+    ComputableInLogSpace (fun n => (⟨n, C n⟩ : Σ n, Circuit σ' n 1))
+      encUnary (Circuit.encCircuit encOp' 1) := by
+  have hweaken : ∀ {β : Type} {encB : β ↪ List Bool} {f : (ℕ × ℕ × ℕ) × Bool → β},
+      ComputableInSpace f WriterSpec.encStepIn encB (fun p => wBudget p.1) →
+      ComputableInSpace f WriterSpec.encStepIn encB fun p => (WriterSpec.encStepIn p).length :=
+    fun hf => hf.weaken (.of_le fun p => by enc_len [wBudget, WriterSpec.encStepIn])
+  have hnumC' := budget_comp_linear (hweaken hnumC) (by space : ComputableInSpace
+    (fun n : ℕ => ((0, n, 0), false)) encNat WriterSpec.encStepIn fun n => (encNat n).length)
+  have hchunk' := budget_comp_linear (hweaken hchunk) (by space : ComputableInSpace
+    (fun p : ℕ × ℕ => ((0, p.1, p.2), false)) (encProd encNat encNat) WriterSpec.encStepIn
+    fun p => (encProd encNat encNat p).length)
+  have houtW' := budget_comp_linear (hweaken houtW) (by space : ComputableInSpace
+    (fun n : ℕ => ((0, n, 0), false)) encNat WriterSpec.encStepIn fun n => (encNat n).length)
+  have hchunks' (n : ℕ) : ((List.range (numC n)).map (chunkFn n)).flatten ++ [false] =
+      Cslib.Encoding.delimit (encList (Circuit.encGate encOp') (gs n)) := by
+    rw [hchunks n, delimit_eq_doubled, show encList (Circuit.encGate encOp') (gs n) =
+      ((gs n).map fun g => Cslib.Encoding.delimit (Circuit.encGate encOp' g)).flatten from
+      List.flatMap_def .., doubled_flatten, List.map_map]
+    rfl
+  exact Circuit.computableInLogSpace_encCircuit_of_chunks encOp' C gs numC chunkFn outW
+    hcode hchunks' hpoly hnumC' hchunk' houtW'
 
 /-- **Logspace uniformity from linear-workspace gate specifications**: if a family of single-output
 De Morgan circuits `C n` has polynomially many gates `numG n` whose serialized gate `gCode n i` and
@@ -1126,28 +1045,21 @@ theorem computableInLogSpace_encCircuit (C : ∀ n, Circuit signature n 1)
       encUnary (encCircuit 1) := by
   have hchunk : ComputableInSpace
       (fun p : (ℕ × ℕ × ℕ) × Bool =>
-        (circuitWriterSpec numG gCode outW).chunk p.1.2.1 p.1.2.2)
+        doubled (Cslib.Encoding.delimit (Circuit.encGate encOp (gCode p.1.2.1 p.1.2.2))))
       WriterSpec.encStepIn encBits fun p => wBudget p.1 :=
     (budget_comp_linear Turing.MultiTapeTM.doubled_inSpace
       (budget_comp_linear (ComputableInSpace.delimit encGate) hgCode)).of_enc_eq fun _ => rfl
-  have htrailer : ComputableInSpace
-      (fun p : (ℕ × ℕ × ℕ) × Bool => (circuitWriterSpec numG gCode outW).trailer p.1.2.1)
-      WriterSpec.encStepIn encBits fun p => wBudget p.1 := by
-    have hfr := budget_comp_linear (ComputableInSpace.delimit encNat) houtW
-    exact (((budget_const (encB := encBits) [false]).append hfr
-      (g := fun p : (ℕ × ℕ × ℕ) × Bool =>
-        [false] ++ Cslib.Encoding.delimit (encNat (outW p.1.2.1)))
-      (encD := encBits) fun _ => rfl).weaken (.add (.refl _) (.refl _)))
-  have hwriter : ComputableInLogSpace
-      (fun w : List Bool => (⟨w.length, C w.length⟩ : Σ n, Circuit signature n 1))
-      (encDelimited encBits) (encCircuit 1) :=
-    (circuitWriterSpec numG gCode outW).computableInLogSpace
-      (encCircuit_eq_writerSpec_output hcode) hnumG hchunk htrailer hpoly
-  refine (hwriter.comp (computableInLogSpace_delimit encUnary)).congr fun n => ?_
-  have hlen : n = (encUnary n).length := by simp only [encUnary_apply, List.length_replicate]
-  have hsig : ∀ m, n = m →
-      (⟨n, C n⟩ : Σ k, Circuit signature k 1) = ⟨m, C m⟩ := fun _ h => h ▸ rfl
-  exact congrArg (encCircuit 1) (hsig _ hlen)
+  have hchunks : ∀ n,
+      ((List.range (numG n)).map fun i =>
+        doubled (Cslib.Encoding.delimit (Circuit.encGate encOp (gCode n i)))).flatten =
+      (((List.range (numG n)).map (gCode n)).map fun g =>
+        doubled (Cslib.Encoding.delimit (Circuit.encGate encOp g))).flatten := fun n => by
+    rw [List.map_map]
+    rfl
+  exact computableInLogSpace_encCircuit_of_chunks (σ' := signature) encOp C
+    (fun n => (List.range (numG n)).map (gCode n)) numG
+    (fun n i => doubled (Cslib.Encoding.delimit (Circuit.encGate encOp (gCode n i)))) outW
+    hcode hchunks hpoly hnumG hchunk houtW
 
 end Space
 

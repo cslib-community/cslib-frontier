@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Algorithms.Reachability.MinIsolation.Generator.SeedWeight
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.Offset
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FramePrefix
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Native Justesen weights from binary dimensions
@@ -78,17 +78,13 @@ theorem load_inSpace :
     (encHeader_layer_budget hheader) (encHeader_column_budget hheader)
   exact QueryMachine.encLocated_mk_budget Context encContext hheader.frameLength hcontext
 
-private theorem length_encInput (x : Input) :
-    (encInput x).length = 2 * (encHeader x.header).length + 1 + x.seed.length := by
-  simp only [encInput_apply, encInputFields, length_encProd, encBits_apply]
-
 /-- One native machine initializes the field and evaluates the weight from the original seed
 suffix. The workspace and binary output length are linear in the complete encoded request. -/
 theorem weight_inSpace :
     ComputableInSpace (fun x : Input => SeedWeight.weight (load x).inner x.seed)
       encInput encNat (fun x => (encInput x).length + 1) :=
   Runtime.weight_inSpace_of_locate
-    (load_inSpace.mono_le fun x => by rw [length_encInput]; omega) drop_seed
+    (load_inSpace.mono_le fun x => by enc_len [encInput_apply, encInputFields]) drop_seed
 
 /-- Supply the graph dimensions, a valid vertex, and a seed in increasing index order. -/
 @[expose] def canonicalInput {w n : ℕ} (seed : Fin (codeLength w n) → Bool)
@@ -107,14 +103,11 @@ private theorem length_canonicalInput_le_encodedDimensions :
   have hcolumn := length_encNat_mono z.2.isLt.le
   have hlayer := length_encNat_mono (Nat.le_of_lt_succ z.1.isLt)
   have hheader : (encHeader x.header).length ≤ 4 * dim := by
-    dsimp only [x, canonicalInput, Input.header, dim]
-    simp only [encHeader_apply, encHeaderFields, length_encProd]
-    omega
+    enc_len [x, canonicalInput, Input.header, dim, encHeader_apply, encHeaderFields]
   have hseed : x.seed.length ≤ S * dim := by
     simpa only [x, canonicalInput, Input.seed, List.length_ofFn, dim] using hS (w, n)
   change (encInput x).length + 2 ≤ (S + 11) * dim
-  rw [length_encInput, Nat.add_mul]
-  omega
+  enc_len [encInput_apply, encInputFields, Nat.add_mul]
 
 /-- The native weight computation on binary graph dimensions, a valid vertex and a canonical
 read-only seed. A single machine computes the existing generated weight for all dimensions.

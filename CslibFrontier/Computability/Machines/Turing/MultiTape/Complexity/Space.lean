@@ -13,10 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space.Decode
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Padding
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # The configuration graph on view codes
@@ -75,7 +72,7 @@ theorem outputClass :
   have h : MultiTapeNTM.outputClass = fun word : List Bool =>
       if decide (word = []) then [] else if decide (word = [true]) then [true] else [false] := by
     funext word
-    unfold MultiTapeNTM.outputClass
+    simp only [MultiTapeNTM.outputClass, OutputSummary.toList_ofList]
     split_ifs <;> simp_all
   rw [h]
   exact ite' (decide_eq' id' (const [])) (const [])
@@ -249,10 +246,8 @@ theorem computableInPolyTime_viewCode_initView {width : α → ℕ} {word : α �
 /-- The accepting code of a polynomial-time width is polynomial-time. -/
 theorem computableInPolyTime_acceptCode {width : α → ℕ}
     (hwidth : ComputableInPolyTime width encA encUnary) :
-    ComputableInPolyTime (fun a => acceptCode (width a)) encA encBits :=
-  (ComputableInPolyTime.bitsReplicate true).comp
-    (ComputableInPolyTime.unary_add' (ComputableInPolyTime.unary_mul' (.const 2) hwidth)
-      (.const 2))
+    ComputableInPolyTime (fun a => acceptCode (width a)) encA encBits := by
+  polytime [acceptCode]
 
 end Certificate
 

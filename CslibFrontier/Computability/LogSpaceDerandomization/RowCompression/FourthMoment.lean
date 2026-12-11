@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.NoiseDecay
 public import CslibFrontier.Computability.LogSpaceDerandomization.CorrectionRowRecipe
 public import CslibFrontier.Computability.LogSpaceDerandomization.PairwiseIndependentHash.RowFourthMoment
+import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Minkowski
 
 /-!
 # Fourth-moment row bounds and zero extension

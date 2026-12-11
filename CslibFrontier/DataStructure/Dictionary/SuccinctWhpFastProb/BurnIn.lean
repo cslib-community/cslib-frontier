@@ -14,6 +14,7 @@ import CslibFrontier.DataStructure.Dictionary.SuccinctWhpFastProb.TickStages
 import CslibFrontier.DataStructure.Dictionary.SuccinctWhpFastProb.FastDeleteClean
 import CslibFrontier.DataStructure.Dictionary.SuccinctWhpFastProb.FastInsertClean
 import CslibFrontier.DataStructure.Dictionary.SuccinctWhpFastProb.EpochClock
+import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick.FastInsert
 
 /-!
 # Clean-Window Stepping and Burn-In Countdown for `SuccinctWhpFastProb`

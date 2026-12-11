@@ -23,14 +23,16 @@ description length `(F.encDesc d).length`.
 ## Main definitions
 
 * `Cslib.Crypto.PrimeOrderGroupFamily.elemLenBound`: uniform polynomial upper bound on
-  `(F.encode d x).length` in terms of `(F.encDesc d).length`.
+  `(F.encode d x).length` extracted from `exists_length_encode_le`.
 
 ## Main results
 
 * `Cslib.Crypto.PrimeOrderGroupFamily.exists_length_encode_le`: uniform polynomial bound on
   `(F.encode d x).length` in terms of `(F.encDesc d).length`.
-* `Cslib.Crypto.PrimeOrderGroupFamily.length_encode_le_elemLenBound`: every encoded group element
-  has length at most `F.elemLenBound d`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.length_encode_le_elemLenBound`: pointwise length bound
+  `(F.encode d x).length ≤ F.elemLenBound d`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.computableInPolyTime_elemLenBound`: unary polynomial-time
+  certificate for `F.elemLenBound`.
 -/
 
 public section
@@ -80,14 +82,25 @@ theorem exists_length_encode_le :
 
 /-- Uniform polynomial upper bound on `(F.encode d x).length` extracted from
 `PrimeOrderGroupFamily.exists_length_encode_le`. -/
-@[expose] noncomputable def elemLenBound (d : F.Desc) : ℕ :=
+noncomputable def elemLenBound (F : PrimeOrderGroupFamily) (desc : F.Desc) : ℕ :=
   let c := F.exists_length_encode_le.choose
   let k := F.exists_length_encode_le.choose_spec.choose
-  c * ((F.encDesc d).length + 1) ^ k
+  c * ((F.encDesc desc).length + 1) ^ k
 
-/-- Every encoded group element `F.encode d x` has length at most `F.elemLenBound d`. -/
-theorem length_encode_le_elemLenBound (d : F.Desc) (x : F.Carrier d) :
-    (F.encode d x).length ≤ F.elemLenBound d :=
-  F.exists_length_encode_le.choose_spec.choose_spec d x
+/-- Every encoded group element has length at most `elemLenBound F desc`. -/
+theorem length_encode_le_elemLenBound (F : PrimeOrderGroupFamily) (desc : F.Desc)
+    (x : F.Carrier desc) : (F.encode desc x).length ≤ F.elemLenBound desc :=
+  F.exists_length_encode_le.choose_spec.choose_spec desc x
+
+/-- The length bound `elemLenBound F desc` of a computed group description is computable in
+polynomial time, in unary. -/
+@[fun_prop] theorem computableInPolyTime_elemLenBound {α : Type}
+    {enc : α ↪ List Bool} {d : α → F.Desc} (hd : ComputableInPolyTime d enc F.encDesc) :
+    ComputableInPolyTime (fun a => F.elemLenBound (d a)) enc encUnary := by
+  have hlen : ComputableInPolyTime (fun a => (F.encDesc (d a)).length) enc encUnary :=
+    (ComputableInPolyTime.encoding_length F.encDesc).comp hd
+  exact (ComputableInPolyTime.const F.exists_length_encode_le.choose).unary_mul'
+    ((ComputableInPolyTime.unary_pow F.exists_length_encode_le.choose_spec.choose).comp
+      (hlen.unary_add' (.const 1)))
 
 end Cslib.Crypto.PrimeOrderGroupFamily

@@ -47,6 +47,8 @@ complexity by the logarithm of its size.
   complexity is `⌈log₂⌉` of the cover number.
 * `Cslib.Communication.Nondeterministic.card_le_coverNumberFun_of_isFoolingSet`: the fooling-set
   bound on cover numbers.
+* `Cslib.Communication.Nondeterministic.clog_card_le_coverNumberFun_ne`: nondeterministic
+  cover-number lower bound `⌈log₂ |X|⌉ ≤ C¹(NE_X)` for non-equality on a finite type `X`.
 
 ## References
 
@@ -183,6 +185,30 @@ theorem card_le_coverNumberFun_of_isFoolingSet {S : Finset (X × Y)} (hS : IsFoo
     (S.card : ℕ∞) ≤ coverNumberFun z f A B :=
   le_coverNumberFun_iff.2 fun r _ hC => by
     simpa using (Nat.cast_le (α := ℕ∞)).2 (hC.card_le hS hSAB)
+
+/-- **Nondeterministic cover-number lower bound for non-equality** (`⌈log₂ |X|⌉ ≤ C¹(NE_X)`):
+any `true`-cover of `decide (x ≠ y)` on a finite type `X` has at least `⌈log₂ |X|⌉` rectangles,
+since the `r`-bit signature `x ↦ (i ↦ decide (x ∈ (C i).1))` is injective on `X`. -/
+theorem clog_card_le_coverNumberFun_ne [Fintype X] [DecidableEq X] :
+    (Nat.clog 2 (Fintype.card X) : ℕ∞) ≤
+      coverNumberFun true (fun x y : X => decide (x ≠ y)) Set.univ Set.univ := by
+  classical
+  refine le_coverNumberFun_iff.mpr fun r C hC => Nat.cast_le.mpr ?_
+  obtain ⟨hmono, hcov⟩ := isCover_fun_iff.mp hC
+  let sig (x : X) : BitString r := fun i => decide (x ∈ (C i).1)
+  have hinj : Function.Injective sig := by
+    intro x y hxy
+    by_contra hne
+    obtain ⟨i, hxC, hyC⟩ := hcov x (Set.mem_univ _) y (Set.mem_univ _) (decide_eq_true hne)
+    have hnot : y ∉ (C i).1 := fun hy1 => by
+      have hbad := hmono i y (Set.mem_univ _) hy1 y (Set.mem_univ _) hyC
+      simp at hbad
+    have hi := congrFun hxy i
+    simp only [sig, hxC, hnot, decide_true, decide_false] at hi
+    exact Bool.noConfusion hi
+  have hcard := Fintype.card_le_of_injective sig hinj
+  simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] at hcard
+  exact Nat.clog_le_of_le_pow hcard
 
 end Nondeterministic
 

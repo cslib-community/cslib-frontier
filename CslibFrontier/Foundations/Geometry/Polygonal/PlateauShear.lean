@@ -7,7 +7,7 @@ Authors: Erik Demaine, OpenAI
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Geometry.Polygonal.Translation
+public import CslibFrontier.Foundations.Geometry.Polygonal.Segment
 public import Mathlib.Topology.Homeomorph.Lemmas
 import CslibFrontier.Foundations.Geometry.Polygonal.Germs
 import CslibFrontier.Foundations.Geometry.Polygonal.CutTransport

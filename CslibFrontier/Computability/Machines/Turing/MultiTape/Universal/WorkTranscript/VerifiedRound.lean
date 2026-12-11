@@ -81,7 +81,7 @@ private theorem output_ne_log (reset : RoundRefreshTapes timed) :
 tapes are reserved for replay, width words, and the accepting word. -/
 public def RoundRefreshTapes.verdictTapes (reset : RoundRefreshTapes timed)
     (reserve : Fin 10 ↪ Fin K) (fresh : ∀ i, layout.FreshTape (reserve i)) :
-    TranscriptVerdictTapes K := by
+    TranscriptVerdictTapes K :=
   let log := layout.read.append.writer 1
   let out := reset.output 1
   have hlog (i : Fin 10) : reserve i ≠ log := reserve_ne_log reserve fresh i
@@ -90,31 +90,28 @@ public def RoundRefreshTapes.verdictTapes (reset : RoundRefreshTapes timed)
   let replay := replayTapes log reserve hlog
   let cmp := threeTapes out (reserve 8) (reserve 9) (hout 8) (hout 9)
     (reserve.injective.ne (by decide))
-  refine ⟨timed.clock 4, replay, cmp, ?_⟩
-  intro i
-  rintro ⟨j, hj⟩
-  have hAtLog : replay 1 = log := replayTapes_log ..
-  have hAtReserve (z : Fin 8) : replay ((1 : Fin 9).succAbove z) =
-      reserve (z.castAdd 2) := replayTapes_reserve ..
-  rcases Fin.eq_self_or_eq_succAbove 1 j with rfl | ⟨j, rfl⟩
-  · rw [hAtLog] at hj
-    fin_cases i
-    · exact output_ne_log reset hj.symm
-    · exact hlog 8 hj.symm
-    · exact hlog 9 hj.symm
-  · rw [hAtReserve] at hj
-    fin_cases i
-    · exact hout (j.castAdd 2) hj.symm
-    · have h := reserve.injective (show reserve (j.castAdd 2) = reserve 8 from hj)
-      exact (show (j.castAdd 2 : Fin 10) ≠ 8 by
-        intro he
-        have hv : j.val = 8 := congrArg Fin.val he
-        omega) h
-    · have h := reserve.injective (show reserve (j.castAdd 2) = reserve 9 from hj)
-      exact (show (j.castAdd 2 : Fin 10) ≠ 9 by
-        intro he
-        have hv : j.val = 9 := congrArg Fin.val he
-        omega) h
+  ⟨timed.clock 4, replay, cmp, by
+    rintro i ⟨j, hj⟩
+    have hAtLog : replay 1 = log := replayTapes_log ..
+    have hAtReserve (z : Fin 8) : replay ((1 : Fin 9).succAbove z) =
+        reserve (z.castAdd 2) := replayTapes_reserve ..
+    rcases Fin.eq_self_or_eq_succAbove 1 j with rfl | ⟨j, rfl⟩
+    · rw [hAtLog] at hj
+      fin_cases i
+      · exact output_ne_log reset hj.symm
+      · exact hlog 8 hj.symm
+      · exact hlog 9 hj.symm
+    · rw [hAtReserve] at hj
+      fin_cases i
+      · exact hout (j.castAdd 2) hj.symm
+      · have h := congrArg Fin.val
+          (reserve.injective (show reserve (j.castAdd 2) = reserve 8 from hj))
+        change j.val = 8 at h
+        omega
+      · have h := congrArg Fin.val
+          (reserve.injective (show reserve (j.castAdd 2) = reserve 9 from hj))
+        change j.val = 9 at h
+        omega⟩
 
 /-- The verdict reads the writer's completion flag. -/
 public theorem RoundRefreshTapes.verdictTapes_completed (reset : RoundRefreshTapes timed)

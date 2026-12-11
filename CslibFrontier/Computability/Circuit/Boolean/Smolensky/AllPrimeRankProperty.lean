@@ -16,7 +16,6 @@ import CslibFrontier.Computability.Circuit.Boolean.Smolensky.Approximation
 import CslibFrontier.Computability.Circuit.Boolean.Smolensky.RankProperty.Useful
 import CslibFrontier.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Computability.Circuit.Boolean.ZModRank
-import CslibFrontier.Foundations.Combinatorics.CentralBinomial
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
@@ -227,7 +226,7 @@ theorem rankMod_zmod_mul_two_pow_le_size [Fact p.Prime] {F : BitString n → ZMo
 `AC⁰[p]` circuit, then `2 * 2 ^ r ≤ 5 * p * (n + 1) * S` whenever `1 ≤ r` and
 `((p - 1) * r) ^ d + 2 ≤ 2 * s`. -/
 theorem two_mul_two_pow_le_size_of_mem_rankTestZMod [Fact p.Prime] {s d r S : ℕ}
-    (hs : 1 ≤ s) (h : 100 * s ^ 2 ≤ n + 1) {F : BitString n → ZMod p}
+    (_hs : 1 ≤ s) (h : 100 * s ^ 2 ≤ n + 1) {F : BitString n → ZMod p}
     (hF : F ∈ rankTestZMod p n ((n + 1) / 2 - s))
     (hC : ∀ c : ZMod p, ∃ C : Circuit Unbounded.extSignature n 1,
       C.Computes (Unbounded.extInterpretation (modGate p)) (single fun x => decide (F x = c)) ∧
@@ -235,19 +234,9 @@ theorem two_mul_two_pow_le_size_of_mem_rankTestZMod [Fact p.Prime] {s d r S : �
     (hr : 1 ≤ r) (hd : ((p - 1) * r) ^ d + 2 ≤ 2 * s) :
     2 * 2 ^ r ≤ 5 * p * (n + 1) * S := by
   have hs2 : s ≤ s ^ 2 := Nat.le_self_pow two_ne_zero s
-  set a := (n + 1) / 2 - s
-  set rk := (zeroSumMatrixMod p a F).rank
-  have hb := four_mul_two_pow_le_mul_choose_sub hs h
-  have hrk : rk * 2 ^ r ≤ p * S * 2 ^ n := rankMod_zmod_mul_two_pow_le_size hC hr (by omega)
-  have hmem : n.choose a ≤ 2 * rk := mem_rankTestZMod.mp hF
-  have key : 2 * 2 ^ n * (2 * 2 ^ r) ≤ 2 * 2 ^ n * (5 * p * (n + 1) * S) := by
-    calc 2 * 2 ^ n * (2 * 2 ^ r) = 4 * 2 ^ n * 2 ^ r := by ring
-      _ ≤ 5 * (n + 1) * n.choose a * 2 ^ r := Nat.mul_le_mul_right _ hb
-      _ ≤ 5 * (n + 1) * (2 * rk) * 2 ^ r := Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ hmem)
-      _ = 2 * (5 * (n + 1)) * (rk * 2 ^ r) := by ring
-      _ ≤ 2 * (5 * (n + 1)) * (p * S * 2 ^ n) := Nat.mul_le_mul_left _ hrk
-      _ = 2 * 2 ^ n * (5 * p * (n + 1) * S) := by ring
-  exact Nat.le_of_mul_le_mul_left key (by positivity)
+  have hres := two_mul_two_pow_le_of_rank_bound h (mem_rankTestZMod.mp hF)
+    (rankMod_zmod_mul_two_pow_le_size hC hr (by omega))
+  simpa only [mul_assoc, mul_left_comm] using hres
 
 /-- **Quantitative size–depth tradeoff for `rankPropertyZMod`**: if `F ∈ rankPropertyZMod p m` has
 depth-`≤ d`, size-`≤ S` `AC⁰[p]` indicator circuits, then `2 * 2 ^ r ≤ 5 * p * (m + 1) * S`
@@ -259,19 +248,9 @@ theorem two_mul_two_pow_le_size_of_mem_rankPropertyZMod [Fact p.Prime] {m d r S 
       C.Computes (Unbounded.extInterpretation (modGate p)) (single fun x => decide (F x = c)) ∧
         C.depth ≤ d ∧ C.size ≤ S) :
     2 * 2 ^ r ≤ 5 * p * (m + 1) * S := by
-  set g := Nat.sqrt (m + 1) / 10
-  have h10 : 10 * g ≤ Nat.sqrt (m + 1) := by rw [mul_comm]; exact Nat.div_mul_le_self _ 10
-  have hsq : 100 * g ^ 2 ≤ m + 1 :=
-    calc 100 * g ^ 2 = (10 * g) ^ 2 := by ring
-      _ ≤ Nat.sqrt (m + 1) ^ 2 := Nat.pow_le_pow_left h10 2
-      _ ≤ m + 1 := Nat.sqrt_le' (m + 1)
-  have hgap : ((p - 1) * r) ^ d + 1 ≤ g := by
-    have h1 : 10 * (((p - 1) * r) ^ d + 1) ≤ Nat.sqrt (m + 1) :=
-      Nat.le_sqrt'.mpr (by rw [show (10 * (((p - 1) * r) ^ d + 1)) ^ 2 =
-        100 * (((p - 1) * r) ^ d + 1) ^ 2 by ring]; exact hm)
-    exact (Nat.le_div_iff_mul_le (by norm_num)).mpr (by omega)
-  rw [rankPropertyZMod_apply] at hF
-  exact two_mul_two_pow_le_size_of_mem_rankTestZMod (by omega) hsq hF hC hr (by omega)
+  obtain ⟨hsq, hgap⟩ := middleSliceGap_bounds hm
+  exact two_mul_two_pow_le_size_of_mem_rankTestZMod (by omega) hsq
+    (rankPropertyZMod_apply p m ▸ hF) hC hr (by omega)
 
 /-! ### Subexponential usefulness against `AC⁰[p]` -/
 

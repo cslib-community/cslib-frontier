@@ -13,6 +13,7 @@ public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Finset.Prod
 public import Mathlib.Data.Fintype.Basic
 public import Mathlib.Data.Fintype.Pi
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.Card
@@ -363,14 +364,6 @@ theorem not_hasInteriorEntry_and_hasBoundaryEntry {t : GridTriangle} :
   cases isEntry_unique c hk hl
   exact Bool.noConfusion (hb.symm.trans hi)
 
-private theorem card_filter_of_iff_or {α : Type*} (s : Finset α)
-    {p q r : α → Prop} [DecidablePred p] [DecidablePred q] [DecidablePred r]
-    (hr : ∀ a, r a ↔ p a ∨ q a) (h : ∀ a, ¬(p a ∧ q a)) :
-    (s.filter r).card = (s.filter p).card + (s.filter q).card := by
-  classical
-  rw [Finset.filter_congr fun a _ => hr a, Finset.filter_or, Finset.card_union_of_disjoint]
-  exact Finset.disjoint_filter.mpr fun a _ hp hq => h a ⟨hp, hq⟩
-
 /-- Interior exit doors and interior entry doors are matched by crossing the door. -/
 theorem card_hasInteriorExit_eq :
     ((triangles W H).filter (HasInteriorExit c W H)).card =
@@ -393,16 +386,16 @@ theorem card_isSink_add_card_hasBoundaryExit :
         ((triangles W H).filter (HasBoundaryExit c W H)).card =
       ((triangles W H).filter (IsSource c)).card +
         ((triangles W H).filter (HasBoundaryEntry c W H)).card := by
-  have hex := card_filter_of_iff_or (triangles W H)
-    (fun t => hasExit_iff (c := c) (W := W) (H := H) (t := t))
-    fun t => not_hasInteriorExit_and_hasBoundaryExit
-  have hen := card_filter_of_iff_or (triangles W H)
-    (fun t => hasEntry_iff (c := c) (W := W) (H := H) (t := t))
-    fun t => not_hasInteriorEntry_and_hasBoundaryEntry
-  have hsink := card_filter_of_iff_or (triangles W H)
-    (r := fun t => IsSink c t ∨ HasExit c t) (fun _ => Iff.rfl) fun t h => h.1.2 h.2
-  have hsrc := card_filter_of_iff_or (triangles W H)
-    (r := fun t => IsSource c t ∨ HasEntry c t) (fun _ => Iff.rfl) fun t h => h.1.2 h.2
+  have hex := Finset.card_filter_eq_add (triangles W H)
+    (fun t _ => hasExit_iff (c := c) (W := W) (H := H) (t := t))
+    fun _ _ h1 h2 => not_hasInteriorExit_and_hasBoundaryExit ⟨h1, h2⟩
+  have hen := Finset.card_filter_eq_add (triangles W H)
+    (fun t _ => hasEntry_iff (c := c) (W := W) (H := H) (t := t))
+    fun _ _ h1 h2 => not_hasInteriorEntry_and_hasBoundaryEntry ⟨h1, h2⟩
+  have hsink := Finset.card_filter_eq_add (triangles W H)
+    (r := fun t => IsSink c t ∨ HasExit c t) (fun _ _ => Iff.rfl) fun _ _ h1 h2 => h1.2 h2
+  have hsrc := Finset.card_filter_eq_add (triangles W H)
+    (r := fun t => IsSource c t ∨ HasEntry c t) (fun _ _ => Iff.rfl) fun _ _ h1 h2 => h1.2 h2
   have := card_hasInteriorExit_eq (c := c) (W := W) (H := H)
   rw [Finset.filter_congr (q := fun t => IsSource c t ∨ HasEntry c t)
     fun t _ => by simp only [IsSink, IsSource]; tauto] at hsink
@@ -483,8 +476,8 @@ theorem IsSpernerColoring.card_isSink (hc : IsSpernerColoring N c) (hN : 0 < N) 
 number of trichromatic triangles. -/
 theorem IsSpernerColoring.odd_card_trichromatic (hc : IsSpernerColoring N c) (hN : 0 < N) :
     Odd ((triangles N N).filter (Trichromatic c)).card := by
-  have h := card_filter_of_iff_or (triangles N N)
-    (fun t => trichromatic_iff_isSink_or_isSource (c := c) (t := t)) fun t h => h.1.2 h.2.1
+  have h := Finset.card_filter_eq_add (triangles N N)
+    (fun t _ => trichromatic_iff_isSink_or_isSource (c := c) (t := t)) fun _ _ h1 h2 => h1.2 h2.1
   rw [h, hc.card_isSink hN]
   exact ⟨((triangles N N).filter (IsSource c)).card, by omega⟩
 

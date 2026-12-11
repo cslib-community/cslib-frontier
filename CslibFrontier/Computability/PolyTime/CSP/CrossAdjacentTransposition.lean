@@ -9,13 +9,12 @@ module
 
 public import CslibFrontier.Computability.PolyTime.CSP.CrossTailTransposition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import Mathlib.Data.List.Rotate
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.Nat.Bits
@@ -428,14 +427,13 @@ private theorem rotationBudget_poly (encRel : Rel ↪ List Bool) :
 private def boundedTurn (b : Bool) (I : State Rel) (n : ℕ) : State Rel :=
   (turn b)^[min I.ports.length n] I
 
+@[local fun_prop]
 private theorem boundedTurn_poly (encRel : Rel ↪ List Bool) (b : Bool) :
     ComputableInPolyTime (fun p : State Rel × ℕ => boundedTurn b p.1 p.2)
       (encProd (encState encRel) encNat) (encState encRel) := by
   have hI := ComputableInPolyTime.fst (encState encRel) encNat
-  have hn := ComputableInPolyTime.snd (encState encRel) encNat
-  have hP := (ComputableInPolyTime.length_list encNat).comp
-    (encState_ports_polyTime encRel hI)
-  have hc := ComputableInPolyTime.binary_min_unary' hP hn
+  have hc : ComputableInPolyTime (fun p : State Rel × ℕ => min p.1.ports.length p.2)
+      (encProd (encState encRel) encNat) encUnary := by polytime
   have hs : ComputableInPolyTime (turn b (Rel := Rel)) (encState encRel) (encState encRel) := by
     cases b
     exacts [computableInPolyTime_rotateLeft encRel, computableInPolyTime_rotateRight encRel]
@@ -462,26 +460,17 @@ states have an internal component/bit-width budget; no growth provider is a hypo
 theorem computableInPolyTime_transposeAdjacent (encRel : Rel ↪ List Bool) :
     ComputableInPolyTime (fun p : State Rel × ℕ => transposeAdjacent g w p.1 p.2)
       (encProd (encState encRel) encNat) (encState encRel) := by
-  have hI := ComputableInPolyTime.fst (encState encRel) encNat
-  have hj := ComputableInPolyTime.snd (encState encRel) encNat
-  have hP := (ComputableInPolyTime.length_list encNat).comp
-    (encState_ports_polyTime encRel hI)
-  have hj2 := ComputableInPolyTime.binary_add' hj (ComputableInPolyTime.const 2)
-  have hcap := ComputableInPolyTime.binary_min_unary' hP hj2
-  have hr := ComputableInPolyTime.unary_sub' hP hcap
-  have hrbin := ComputableInPolyTime.unary_to_binary.comp hr
-  have hpre := (boundedTurn_poly encRel true).comp (hI.prod hrbin)
-  have hmid := (computableInPolyTime_transposeTail g w encRel).comp hpre
-  have hpost := (boundedTurn_poly encRel false).comp (hmid.prod hrbin)
-  have hguard := ComputableInPolyTime.binary_lt'
-    (ComputableInPolyTime.binary_add' hj (ComputableInPolyTime.const 1))
-    (ComputableInPolyTime.unary_to_binary.comp hP)
-  refine (ComputableInPolyTime.ite_decide hguard hpost hI).of_enc_eq fun ⟨I, j⟩ =>
-    congrArg (encState encRel) ?_
+  have _ := computableInPolyTime_transposeTail g w encRel
+  have hite : ComputableInPolyTime (fun p : State Rel × ℕ =>
+      let r := p.1.ports.length - min p.1.ports.length (p.2 + 2)
+      if p.2 + 1 < p.1.ports.length then
+        boundedTurn false (transposeTail g w (boundedTurn true p.1 r)) r
+      else p.1) (encProd (encState encRel) encNat) (encState encRel) := by polytime
+  refine hite.of_enc_eq fun ⟨I, j⟩ => congrArg (encState encRel) ?_
   have hr : I.ports.length - min I.ports.length (j + 2) = I.ports.length - (j + 2) := by omega
   have hle : I.ports.length - (j + 2) ≤ I.ports.length := Nat.sub_le _ _
   have hp := (loop_components encRel true I (I.ports.length - (j + 2))).2.1.length_eq
-  simp only [transposeAdjacent, boundedTurn, hr, Nat.min_eq_right hle, Function.comp_def]
+  simp only [transposeAdjacent, boundedTurn, hr, Nat.min_eq_right hle]
   split_ifs
   · rw [tail_ports_length, hp, Nat.min_eq_right hle]
     rfl

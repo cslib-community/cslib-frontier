@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.SelfClosingDoor.RegisterEncoding
 import Cslib.Foundations.Relation.Preserves
 import CslibFrontier.Computability.Complexity.Problems.SelfClosingDoor.Wiring
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.Enum
 
@@ -547,37 +547,28 @@ open _root_.Turing.MultiTapeTM Compiler
 polynomial time, with binary labels and the explicitly listed register contents. -/
 @[fun_prop] theorem computableInPolyTime_compile :
     ComputableInPolyTime compile encProgram encInstance := by
-  have hreg : ComputableInPolyTime registerDoors encProgram (encList encDoor) := by
-    have : ComputableInPolyTime Program.initial encProgram (encList encBool) :=
-      ComputableInPolyTime.bitsToList.comp (by fun_prop)
-    have : ComputableInPolyTime (fun q : Bool × ℕ => registerDoor q.2 q.1)
+  have _ : ComputableInPolyTime Program.initial encProgram (encList encBool) :=
+    ComputableInPolyTime.bitsToList.comp (by polytime)
+  have _ : ComputableInPolyTime registerDoors encProgram (encList encDoor) := by
+    have _ : ComputableInPolyTime (fun q : Bool × ℕ => registerDoor q.2 q.1)
         (encProd encBool encUnary) encDoor := by
-      have : ComputableInPolyTime (fun q : Bool × ℕ => q.2) (encProd encBool encUnary) encNat :=
-        ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
-      fun_prop [registerDoor, input, output]
+      dsimp only [registerDoor, input, output]
+      polytime
     fun_prop [registerDoors]
-  have hmark : ComputableInPolyTime markerDoors encProgram (encList encDoor) := by
-    have : ComputableInPolyTime (fun q : Instruction × ℕ => markerDoor q.2 q.1)
+  have _ : ComputableInPolyTime markerDoors encProgram (encList encDoor) := by
+    have _ : ComputableInPolyTime (fun q : Instruction × ℕ => markerDoor q.2 q.1)
         (encProd encInstruction encUnary) encDoor := by
-      have : ComputableInPolyTime (fun q : Instruction × ℕ => q.2)
-          (encProd encInstruction encUnary) encNat :=
-        ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
-      fun_prop [markerDoor, entry, external, input, output]
+      dsimp only [markerDoor, entry, external, output, input]
+      polytime
     fun_prop [markerDoors]
-  have hcore : ComputableInPolyTime coreWiring encProgram (encList encTunnel) := by
-    have : ComputableInPolyTime (fun p : Program => p.initial.length) encProgram encUnary := by
-      fun_prop
-    have := ComputableInPolyTime.unary_to_binary
+  have _ : ComputableInPolyTime coreWiring encProgram (encList encTunnel) := by
     unfold coreWiring
-    exact ComputableInPolyTime.flatMapWithInput (encA := encUnary) (by fun_prop)
-      (by fun_prop [input, output])
-  have hinstr : ComputableInPolyTime instructionWiring encProgram (encList encTunnel) := by
-    have : ComputableInPolyTime (fun p : Program × (Instruction × ℕ) => p.2.2)
-        (encProd encProgram (encProd encInstruction encUnary)) encNat :=
-      ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
+    dsimp only [input, output]
+    polytime
+  have _ : ComputableInPolyTime instructionWiring encProgram (encList encTunnel) := by
     unfold instructionWiring
-    exact ComputableInPolyTime.flatMapWithInput (encA := encProd encInstruction encUnary)
-      (by fun_prop) (by fun_prop [external, entry, input])
-  fun_prop [compile, Wiring.compile, Wiring.diode, principalDoors, wiring, external]
+    dsimp only [external, entry, input]
+    polytime
+  polytime [compile, Wiring.compile, Wiring.diode, principalDoors, wiring, external]
 
 end Cslib.Complexity.SelfClosingDoor.RegisterProgram

@@ -7,7 +7,10 @@ Authors: Christian Reitwiessner
 import CslibFrontier.Probability.StochasticDomination.SequentialUpper
 import CslibFrontier.Probability.PMF.Event
 import Mathlib.Probability.Distributions.Geometric
-import Mathlib.Tactic
+import Mathlib.Tactic.IntervalCases
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.Positivity
 
 /-!
 # Reached-prefix comparison with unbounded response metadata

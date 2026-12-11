@@ -11,6 +11,7 @@ public import CslibFrontier.MachineLearning.StatisticalQuery.Basic
 import CslibFrontier.Foundations.Geometry.Euclidean.Angle.Cap
 import CslibFrontier.Languages.Probabilistic.QueriesWith
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.InnerProductSpace.PiL2
 
 /-!
@@ -301,20 +302,19 @@ theorem LearnsStateless.card_mul_sq_sub_one_le_two_mul {κ : Type} [Fintype κ] 
     (hcorr : ∀ i j, i ≠ j → corr D (f i) (f j) ≤ 1 / Fintype.card κ)
     (hκ : 2 ≤ Fintype.card κ) (hτ : 0 ≤ τ) :
     Fintype.card κ * τ ^ 2 - 1 ≤ 2 * q := by
-  have hd2 : (2 : ℝ) ≤ Fintype.card κ := by exact_mod_cast hκ
   set d : ℝ := (Fintype.card κ : ℝ) with hd
-  have hdpos : 0 < d := by linarith
+  have hdpos : 0 < d := by cast_linarith
   rcases le_or_gt (d * τ ^ 2) 1 with h1 | h1
-  · linarith [Nat.cast_nonneg (α := ℝ) q]
+  · cast_linarith
   have hγτ : 1 / d < τ ^ 2 := by rw [div_lt_iff₀ hdpos]; linarith
-  have hγ1 : 1 / d < 1 := by rw [div_lt_one hdpos]; linarith
+  have hγ1 : 1 / d < 1 := by rw [div_lt_one hdpos]; cast_linarith
   have h := hA.card_le_of_corr_le hq hf hcorr hτ le_rfl (by norm_num) hγτ
     (by simpa only [mul_zero, sub_zero, one_pow] using hγ1)
   rw [mul_zero, sub_zero, one_pow, div_self (sub_pos.2 hγ1).ne'] at h
   have h4 : (d - 1) * (τ ^ 2 - 1 / d) ≤ 2 * q * (1 - 1 / d) :=
     (le_div_iff₀ (sub_pos.2 hγτ)).1 (by rw [mul_div_assoc]; linarith)
   field_simp at h4
-  nlinarith
+  cast_nlinarith
 
 /-- **The statistical query dimension bound for weak learning** [Reyzin, Theorem 12][Reyzin2020].
 If `C` contains `d` concepts with pairwise correlations at most `1 / d` under `D`, and `A` learns
@@ -329,7 +329,7 @@ theorem LearnsStateless.card_mul_sq_sub_one_le_two_mul_add_one {κ : Type} [Fint
     (hτ : 0 ≤ τ) (hε0 : 0 ≤ ε) (hετ : τ ≤ 1 - 2 * ε) :
     Fintype.card κ * τ ^ 2 - 1 ≤ 2 * q + 1 := by
   rcases le_or_gt ((Fintype.card κ : ℝ) * τ ^ 2) 1 with h1 | h1
-  · linarith [Nat.cast_nonneg (α := ℝ) q]
+  · cast_linarith
   have hd1 : (1 : ℝ) ≤ Fintype.card κ :=
     Nat.one_le_cast.2 (Nat.one_le_iff_ne_zero.2 fun h0 => by simp [h0] at h1; linarith)
   set d : ℝ := (Fintype.card κ : ℝ) with hd

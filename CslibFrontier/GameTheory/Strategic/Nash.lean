@@ -16,7 +16,6 @@ import CslibFrontier.Foundations.Analysis.Brouwer.Simplex
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.LinearCombination
-import Mathlib.Tactic.Linarith
 import Mathlib.Topology.Algebra.Monoid
 
 /-!
@@ -60,8 +59,10 @@ is a coarse correlated equilibrium (`IsMixedNash.isCoarseCorrelatedEquilibrium`)
   Nash equilibria.
 * `Cslib.GameTheory.CostGame.isMixedNash_single_iff`: pure Nash equilibria are the mixed Nash
   equilibria made of point masses.
-* `Cslib.GameTheory.CostGame.IsMixedNash.deviationCost_eq_of_pos`: the pure strategies in the
-  support of an equilibrium strategy attain the expected cost.
+* `Cslib.GameTheory.CostGame.IsMixedNash.deviationCost_eq_of_pos`,
+  `Cslib.GameTheory.CostGame.IsMixedNash.eq_zero_of_lt_deviationCost`: the pure strategies in the
+  support of an equilibrium strategy attain the expected cost, and strictly worse pure strategies
+  receive probability `0`.
 * `Cslib.GameTheory.CostGame.IsMixedNash.expectedCost_le_update`: mixed deviations gain nothing.
 * `Cslib.GameTheory.CostGame.isTotallyMixedNash_iff`: equation (1) of [Datta2003]: the totally
   mixed Nash equilibria are the positive profiles at which each player's pure strategies all have
@@ -272,6 +273,13 @@ theorem IsMixedNash.deviationCost_eq_of_pos {p : ∀ i, S i → ℝ} (h : G.IsMi
   rw [← sum_mul, (h.1 i).sum_eq_one, one_mul,
     G.sum_mul_deviationCost_eq_expectedCost p (h.1 i).sum_eq_one] at hsum
   exact lt_irrefl _ hsum
+
+/-- In a mixed Nash equilibrium, any pure strategy strictly worse than another pure strategy is
+played with probability `0`. -/
+theorem IsMixedNash.eq_zero_of_lt_deviationCost {p : ∀ i, S i → ℝ} (h : G.IsMixedNash p)
+    {i : ι} {a b : S i} (hlt : G.deviationCost p i b < G.deviationCost p i a) : p i a = 0 :=
+  le_antisymm (not_lt.1 fun hpos => hlt.not_ge (h.deviationCost_eq_of_pos i hpos ▸ h.2 i b))
+    ((h.1 i).nonneg a)
 
 variable (G) in
 /-- A **totally mixed Nash equilibrium**: a mixed Nash equilibrium in which every pure strategy is

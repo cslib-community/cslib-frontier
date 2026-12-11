@@ -39,8 +39,10 @@ A transcribed algorithm or new construction comes with the property that shows t
 means something: a signer's signatures verify; padding is block-aligned; no revealed tree node is
 an ancestor of the hidden leaf; a simulator's output is close to the real view. A faithful
 transcription with no such theorem is unvalidated, however careful its source mapping. Where the
-model has subtle boundaries, pair that theorem with a checked boundary witness in the test file
-([New statements and definitions](statements.md#new-statements-and-definitions)), never under
+model has subtle boundaries, pair that theorem with a checked boundary witness via a library
+instance/theorem, an inline `private example`, or an entry in an existing subsystem test file
+([What belongs in CslibFrontierTests](build-and-files.md#what-belongs-in-cslibfrontiertests),
+[New statements and definitions](statements.md#new-statements-and-definitions)), never under
 "Main results".
 
 ## One name per fact
@@ -86,6 +88,10 @@ leaves the reader to work out which is authoritative. Bridging lemmas between pa
 are a sign that one of them should go ([Faithful headlines](../AGENTS.md#faithful-headlines),
 rule 4).
 
+Do not fork an existing Mathlib, CSLib, or library API solely to avoid a transitive import or
+satisfy a local `assert_not_exists` guard: parameterize or generalize the shared definition (or
+factor out the heavier import) instead of maintaining a parallel copy.
+
 ## Hypotheses are checked one at a time
 
 - Decide whether each hypothesis is necessary from the *statement*, not only from Lean's
@@ -113,15 +119,18 @@ rule 4).
 
 ## Check Lean junk values at boundaries
 
-Lean totalizes partial operations with conventional values—`x / 0 = 0`, `sSup ∅ = 0`, off-support
-`0`, truncated `ℕ` subtraction (`a - b = 0` for `a ≤ b`), `Real.log 0 = 0`—and allows degenerate
-parameter ranges such as `α ≤ 0`, `ρ < 1`, `δ ≤ 0` or `k < 2`. Check every new definition and
-statement at these boundaries: a theorem that compiles only because a junk value makes an
-inequality or equality hold trivially (or masks a missing positivity or nonemptiness hypothesis)
-misstates the mathematics. Prefer a stronger codomain (`ℝ≥0∞`, `ℕ∞`, `Option`), a division-free
-predicate or an explicit domain hypothesis over arbitrary default outputs, or verify that the
-boundary case matches the intended mathematical meaning (#7841, #9816, #9826, #9829, #9882, #9883,
-#9884, #10328).
+Lean totalizes partial operations with conventional values—`x / 0 = 0`, `sSup ∅ = 0`, `sInf ∅ = 0`
+on `ℕ`, off-support `0`, truncated `ℕ` subtraction (`a - b = 0` for `a ≤ b`),
+`Real.log 0 = 0`—and allows degenerate parameter ranges such as `α ≤ 0`, `ρ < 1`, `δ ≤ 0` or
+`k < 2`. Check every new definition and statement at these boundaries: a theorem that compiles
+only because a junk value makes an inequality or equality hold trivially (or masks a missing
+positivity or nonemptiness hypothesis) misstates the mathematics. Prefer a stronger codomain
+(`ℝ≥0∞`, `ℕ∞`, `Option`), a division-free predicate or an explicit domain hypothesis over
+arbitrary default outputs, or verify that the boundary case matches the intended mathematical
+meaning (#7841, #9816, #9826, #9829, #9882, #9883, #9884, #10328). In particular, for an infimum
+over `ℕ` (`sInf {k : ℕ | ...}`), return `ℕ∞` (`⨅`) unless nonemptiness is proved for every
+admitted input (including dual or transposed uses)—otherwise infeasible instances silently return
+`0`, indistinguishable from cost `0` (#12134).
 
 ## Words match what is proved
 

@@ -12,8 +12,8 @@ public import Mathlib.Algebra.Order.Field.Basic
 public import Mathlib.Algebra.Order.Ring.Abs
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.List.Sort
+public import CslibFrontier.Foundations.Data.List.Sort
 import CslibFrontier.Foundations.Data.List.OrderStatistic
-import CslibFrontier.Foundations.Data.List.Sort
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Data.Multiset.Filter
 import Mathlib.Tactic.Linarith
@@ -64,8 +64,8 @@ and a uniform contraction factor of `1 / 2` per round.
 
 To ensure kernel reduction (`decide +kernel`) works inside `module` clients (where Lean's
 well-founded `List.mergeSort` and Mathlib's unexposed `List.insertionSort` do not unfold), sorting
-is implemented structurally by `sortLE` (`@[expose]`) and equated to `List.mergeSort (· ≤ ·)` in
-`sortLE_eq_mergeSort`.
+is implemented structurally by `sortLE` (`@[expose]`, folding `List.insertSorted`) and equated to
+`List.mergeSort (· ≤ ·)` in `sortLE_eq_mergeSort`.
 
 ## Main definitions
 
@@ -102,25 +102,17 @@ section LinearOrder
 
 variable {K : Type*} [LinearOrder K]
 
-/-- Insert `a` into a sorted list `l` in nondecreasing order. Marked `@[expose]` so kernel
-evaluation (`decide +kernel`) unfolds `trimmed` and `midTrim` in downstream `module` clients. -/
-@[expose] def insertSorted (a : K) : List K → List K
-  | [] => [a]
-  | b :: l => if a ≤ b then a :: b :: l else b :: insertSorted a l
-
 /-- Structural insertion sort on `List K`, equal to `List.mergeSort (· ≤ ·)` (`sortLE_eq_mergeSort`)
 and marked `@[expose]` for kernel reduction. -/
 @[expose] def sortLE (xs : List K) : List K :=
-  xs.foldr insertSorted []
+  xs.foldr List.insertSorted []
 
 private theorem sortLE_eq_insertionSort (xs : List K) : sortLE xs = xs.insertionSort (· ≤ ·) := by
   induction xs with
   | nil => simp only [sortLE, List.foldr_nil, List.insertionSort_nil]
   | cons a xs ih =>
-    rw [sortLE, List.foldr_cons, List.insertionSort_cons, ← ih, ← sortLE]
-    induction sortLE xs with
-    | nil => simp only [insertSorted, List.orderedInsert_nil]
-    | cons b l ihl => simp only [insertSorted, List.orderedInsert_cons, ihl]
+    rw [sortLE, List.foldr_cons, List.insertionSort_cons, ← ih, ← sortLE,
+      List.insertSorted_eq_orderedInsert]
 
 theorem sortLE_eq_mergeSort (xs : List K) : sortLE xs = xs.mergeSort (· ≤ ·) := by
   rw [sortLE_eq_insertionSort, ← List.mergeSort_eq_insertionSort]

@@ -48,9 +48,9 @@ variable {α : Type*} {r : α → α → Prop} {s v : α} {k : ℕ}
 
 /-- The least number of edges in a walk from `s` to `v`, with zero used outside the reachable set.
 Only distances of vertices in the current round enter the sum. -/
-noncomputable def distance (r : α → α → Prop) (s v : α) : ℕ := by
-  classical
-  exact if h : ∃ n, RelatesInSteps r s v n then Nat.find h else 0
+noncomputable def distance (r : α → α → Prop) (s v : α) : ℕ :=
+  open Classical in
+  if h : ∃ n, RelatesInSteps r s v n then Nat.find h else 0
 
 /-- A reached vertex has a walk whose length is its distance, bounded by the round index. -/
 theorem distance_spec (h : v ∈ reachableWithin r s k) :
@@ -81,9 +81,9 @@ noncomputable def round (r : α → α → Prop) (s : α) (k : ℕ) : Finset α 
 abbrev Transcript (α : Type*) := α → Option (List α)
 
 /-- Vertices for which the scan guessed a walk. -/
-noncomputable def selected (w : Transcript α) : Finset α := by
-  classical
-  exact Finset.univ.filter fun v => (w v).isSome
+noncomputable def selected (w : Transcript α) : Finset α :=
+  open Classical in
+  Finset.univ.filter fun v => (w v).isSome
 
 /-- The scan selected a vertex precisely when its transcript includes a walk for it. -/
 @[simp] theorem mem_selected {w : Transcript α} :

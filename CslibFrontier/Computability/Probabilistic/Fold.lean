@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.Flatten
 
 /-!
@@ -64,21 +64,20 @@ theorem IsOraclePPTOn.foldlM_of_bounded_growth
     IsOraclePPTOn input output (fun a => (list a).foldlM step (initial a)) := by
   have hloopStep : IsOraclePPTOn (encProd (encList element) output)
       (encProd (encList element) output) (foldStep fallback step) :=
-    (hstep.preprocess ((ComputableInPolyTime.snd _ _).prod
-      ((ComputableInPolyTime.headD fallback).comp (ComputableInPolyTime.fst _ _)))).pair'
-      ((ComputableInPolyTime.tail (encA := element) (encL := encList element)).comp
-        (ComputableInPolyTime.fst _ _))
+    (hstep.preprocess (prepare := fun s : List Item × Acc => (s.2, s.1.headD fallback))
+      (by polytime)).pair' (by polytime)
   have hloop := IsOraclePPTOn.iterate_of_bounded_growth
-    ((ComputableInPolyTime.length_list element).comp hlist) (hlist.prod hinitial) hloopStep
-    (growth := growth) fun ⟨items, acc⟩ next hnext => by
-      obtain ⟨nextAcc, hnextAcc, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
-      have htail : (encList element items.tail).length ≤ (encList element items).length :=
-        ((List.tail_sublist items).flatMap (delimit ∘ element)).length_le
-      have hacc := hgrowth acc (items.headD fallback) nextAcc hnextAcc
-      simp only [encProd_apply, List.length_append, length_delimit]
-      omega
+    (count := fun a => (list a).length) (initial := fun a => (list a, initial a))
+    (by polytime) (by polytime) hloopStep
+      (growth := growth) fun ⟨items, acc⟩ next hnext => by
+        obtain ⟨nextAcc, hnextAcc, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
+        have htail : (encList element items.tail).length ≤ (encList element items).length :=
+          ((List.tail_sublist items).flatMap (delimit ∘ element)).length_le
+        have hacc := hgrowth acc (items.headD fallback) nextAcc hnextAcc
+        simp only [encProd_apply, List.length_append, length_delimit]
+        omega
   simpa only [Function.comp_apply, iterate_foldStep_eq_foldlM] using
-    hloop.map (ComputableInPolyTime.snd (encList element) output)
+    hloop.map (f := Prod.snd) (by polytime)
 
 /-- Fold a strict PPT step over an efficiently computed list, with a constant bound on the
 encoded accumulator's growth on every supported execution. -/

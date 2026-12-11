@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.PolyTime.Routing
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.PolyTime.Serialization
-import all CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.PolyTime.Routing
-import all CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Permutation
 import Mathlib.Data.List.Zip
 import Mathlib.Tactic.FinCases
 
@@ -32,40 +30,38 @@ namespace Cslib.Complexity.NCL.Planar.Embedding.PolyTime
 
 open Diagram
 
-private theorem remaining_zero (ys xs : List Wire) : remaining ys xs 0 = xs := by
-  simp [remaining]
-
-private theorem remaining_cons (ys xs : List Wire) (hx : xs.Nodup) (y : Wire) (i : ℕ) :
-    remaining (y :: ys) xs (i + 1) = remaining ys (xs.erase y) i := by
-  simp only [remaining, List.take_succ_cons, hx.erase_eq_filter, List.filter_filter]
+private theorem filter_take_succ (ys xs : List Wire) (hx : xs.Nodup) (y : Wire) (i : ℕ) :
+    xs.filter (fun w => !((y :: ys).take (i + 1)).contains w) =
+      (xs.erase y).filter (fun w => !(ys.take i).contains w) := by
+  simp only [List.take_succ_cons, hx.erase_eq_filter, List.filter_filter]
   exact List.filter_congr fun w _ => by by_cases he : w = y <;> simp [he]
 
 private theorem program_cons (ys xs : List Wire) (hx : xs.Nodup) (y : Wire) (k : ℕ) :
-    RoutingData.program ⟨y :: ys, xs, k⟩ = pull k y (before y xs) ++
+    RoutingData.program ⟨y :: ys, xs, k⟩ = pullProgram k y (xs.take (xs.idxOf y)) ++
       RoutingData.program ⟨ys, xs.erase y, k + 1⟩ := by
   simp only [RoutingData.program, List.zipIdx_cons', List.flatMap_cons, List.flatMap_map,
-    Nat.add_zero, remaining_zero]
+    Nat.add_zero, List.take_zero, List.contains_nil, Bool.not_false, List.filter_true]
   refine congrArg (_ ++ ·) (List.flatMap_congr fun ⟨w, i⟩ _ => ?_)
   dsimp only [Prod.map_apply, id_eq]
-  rw [remaining_cons ys xs hx y i, ← Nat.add_assoc k i 1, Nat.add_right_comm k i 1]
+  rw [filter_take_succ ys xs hx y i, ← Nat.add_assoc k i 1, Nat.add_right_comm k i 1]
 
-private theorem pull_cons (k : ℕ) (y x : Wire) (xs : List Wire) :
-    pull k y (x :: xs) = pull (k + 1) y xs ++
+private theorem pullProgram_cons (k : ℕ) (y x : Wire) (xs : List Wire) :
+    pullProgram k y (x :: xs) = pullProgram (k + 1) y xs ++
       [(k, Opcode.cross x.color y.color x.bit y.bit)] := by
-  simp only [pull, List.zipIdx_cons', List.reverse_cons, ← List.map_reverse,
+  simp only [pullProgram, List.zipIdx_cons', List.reverse_cons, ← List.map_reverse,
     List.map_append, List.map_cons, List.map_nil, List.map_map, Nat.add_zero]
   exact congrArg (· ++ _) (List.map_congr_left fun ⟨w, i⟩ _ => Prod.ext (by dsimp; omega) rfl)
 
-private theorem expand_pull {Label : Type} (wire : Label → Wire) (xs : List Label)
+private theorem expand_pullProgram {Label : Type} (wire : Label → Wire) (xs : List Label)
     (y : Label) (post : List Color) (k : ℕ) :
-    expand (pull k (wire y) (xs.map wire)) =
+    expand (pullProgram k (wire y) (xs.map wire)) =
       (planarizeAlong Cell.expand
         (Diagram.moveLeft (Γ := Cell) (xs.map (fun x => (wire x).color))
           (wire y).color post)).toWord Prim.interp k := by
   induction xs generalizing k with
   | nil => rfl
   | cons x xs ih =>
-    rw [List.map_cons, pull_cons]
+    rw [List.map_cons, pullProgram_cons]
     rw [expand_append, expand_cross]
     rw [ih]
     change _ =
@@ -77,11 +73,12 @@ private theorem expand_pull {Label : Type} (wire : Label → Wire) (xs : List La
           (Diagram.id (xs.map (fun z => (wire z).color) ++ post)))).toWord Prim.interp k
     simp only [toWord, List.nil_append, List.append_nil, List.length_cons, List.length_nil]
 
-private theorem before_append {Label : Type} (wire : Label → Wire)
+private theorem take_idxOf_append {Label : Type} (wire : Label → Wire)
     (hi : Function.Injective wire) (pre post : List Label) (y : Label) (hy : y ∉ pre) :
-    before (wire y) ((pre ++ y :: post).map wire) = pre.map wire := by
+    ((pre ++ y :: post).map wire).take (((pre ++ y :: post).map wire).idxOf (wire y)) =
+      pre.map wire := by
   have hm : wire y ∉ pre.map wire := by simpa only [List.mem_map, hi.eq_iff, exists_eq_right]
-  simp only [before, List.map_append, List.map_cons]
+  simp only [List.map_append, List.map_cons]
   rw [List.idxOf_append_of_notMem hm]
   simp only [List.idxOf_cons_self, Nat.add_zero, List.take_left]
 
@@ -94,12 +91,12 @@ private theorem program_split {Label : Type} (wire : Label → Wire)
     (hi : Function.Injective wire) (ys pre post : List Label) (y : Label)
     (hn : (pre ++ y :: post).Nodup) (k : ℕ) :
     RoutingData.program ⟨(y :: ys).map wire, (pre ++ y :: post).map wire, k⟩ =
-      pull k (wire y) (pre.map wire) ++
+      pullProgram k (wire y) (pre.map wire) ++
         RoutingData.program ⟨ys.map wire, (pre ++ post).map wire, k + 1⟩ := by
   classical
   have hy := (split_nodup hn).1
   rw [List.map_cons, program_cons _ _ (hn.map hi)]
-  rw [before_append wire hi pre post y hy, ← List.map_erase hi,
+  rw [take_idxOf_append wire hi pre post y hy, ← List.map_erase hi,
     List.erase_append_right (y :: post) hy, List.erase_cons_head]
 
 private theorem labelledBits_swap {Label : Type} (c d : Color) (x y : Label)
@@ -115,9 +112,9 @@ private theorem labelledBits_swap {Label : Type} (c d : Color) (x y : Label)
   exact (congrArg (extendedBits (swap c d)) h).trans
     (extendedBits_swap c d ![u x, u y])
 
-private theorem bits_pull {Label : Type} (wire : Label → Wire) (pre post : List Label)
+private theorem bits_pullProgram {Label : Type} (wire : Label → Wire) (pre post : List Label)
     (y : Label) (k : ℕ) :
-    configurationBits (pull k (wire y) (pre.map wire)) =
+    configurationBits (pullProgram k (wire y) (pre.map wire)) =
       labelledBits (Labeling.moveLeft (Γ := Cell) (wire y).color y
         (post.map (fun a => (wire a).color)) post (List.length_map ..).symm
         (pre.map (fun a => (wire a).color)) pre (List.length_map ..).symm)
@@ -125,7 +122,7 @@ private theorem bits_pull {Label : Type} (wire : Label → Wire) (pre post : Lis
   induction pre generalizing k with
   | nil => rfl
   | cons x xs ih =>
-    rw [List.map_cons, pull_cons, configurationBits_append, configurationBits_singleton, ih]
+    rw [List.map_cons, pullProgram_cons, configurationBits_append, configurationBits_singleton, ih]
     change _ = labelledBits
       (((Labeling.id [(wire x).color] [x] rfl).tensor
         (Labeling.moveLeft (Γ := Cell) (wire y).color y
@@ -138,23 +135,12 @@ private theorem bits_pull {Label : Type} (wire : Label → Wire) (pre post : Lis
       List.nil_append]
     exact (congrArg (_ ++ ·) (List.append_nil _)).symm
 
-private theorem wiring_transport {Label α : Type}
+private theorem wiring_cast {Label α : Type}
     (f : ∀ {a b : List Color} {xs ys : List Label}, Wiring Cell a b xs ys → α)
-    {a b a' b' : List Color} {xs ys xs' ys' : List Label}
-    (ha : a = a') (hb : b = b') (hx : xs = xs') (hy : ys = ys')
-    (h : BoundedWiring (Γ := Cell) a b xs ys = BoundedWiring (Γ := Cell) a' b' xs' ys')
-    (W : BoundedWiring (Γ := Cell) a b xs ys) :
-    f (h.mp W).wiring = f W.wiring := by
-  subst ha hb hx hy; rfl
-
-private theorem wiring_transport_rev {Label α : Type}
-    (f : ∀ {a b : List Color} {xs ys : List Label}, Wiring Cell a b xs ys → α)
-    {a b a' b' : List Color} {xs ys xs' ys' : List Label}
-    (ha : a = a') (hb : b = b') (hx : xs = xs') (hy : ys = ys')
-    (h : BoundedWiring (Γ := Cell) a' b' xs' ys' = BoundedWiring (Γ := Cell) a b xs ys)
-    (W : BoundedWiring (Γ := Cell) a b xs ys) :
-    f (h.mpr W).wiring = f W.wiring := by
-  subst ha hb hx hy; rfl
+    {a b a' b' : List Color} {xs ys : List Label}
+    (ha : a = a') (hb : b = b') (W : Wiring Cell a b xs ys) :
+    f (W.cast ha hb) = f W := by
+  subst ha hb; rfl
 
 private theorem program_hom {Label β : Type} [DecidableEq Label] (wire : Label → Wire)
     (hi : Function.Injective wire) (F : List (ℕ × Opcode) → List β)
@@ -168,25 +154,22 @@ private theorem program_hom {Label β : Type} [DecidableEq Label] (wire : Label 
           (post.map (fun a => (wire a).color)) post (List.length_map ..).symm
           (pre.map (fun a => (wire a).color)) pre (List.length_map ..).symm).comp
           ((Wiring.id [(wire y).color] [y] rfl).tensor W)) k =
-        F (pull k (wire y) (pre.map wire)) ++ G W (k + 1))
+        F (pullProgram k (wire y) (pre.map wire)) ++ G W (k + 1))
     (ys xs : List Label) (hp : xs.Perm ys) (hn : xs.Nodup) (k : ℕ) :
     F (RoutingData.program ⟨ys.map wire, xs.map wire, k⟩) =
       G (reorder (Γ := Cell) (fun a => (wire a).color) ys xs hp) k := by
-  change _ = G (reorderBounded (Γ := Cell) (fun a => (wire a).color) ys xs hp).wiring k
   induction ys generalizing xs k with
   | nil =>
     obtain rfl := List.perm_nil.1 hp
+    rw [reorder_nil]
     exact hnil k
   | cons y ys ih =>
-    generalize hs : splitAt y xs (hp.mem_iff.mpr (List.mem_cons_self ..)) = z
-    obtain ⟨pre, post, rfl⟩ := z
+    obtain ⟨pre, post, rfl⟩ := List.append_of_mem (hp.mem_iff.mpr (List.mem_cons_self ..))
+    obtain ⟨hy, hnd⟩ := split_nodup hn
     have ht : (pre ++ post).Perm ys := (List.perm_middle.symm.trans hp).cons_inv
-    rw [program_split wire hi ys pre post y hn k, happend, ih _ ht (split_nodup hn).2 (k + 1)]
-    conv_rhs => unfold reorderBounded; rw [hs]
-    dsimp only
-    rw [wiring_transport_rev (fun W => G W k) (by simp only [List.map_append, List.map_cons])
-      rfl rfl rfl, hstep,
-      wiring_transport (fun W => G W (k + 1)) List.map_append rfl rfl rfl]
+    rw [program_split wire hi ys pre post y hn k, happend, ih _ ht hnd (k + 1),
+      reorder_cons _ hy hp, wiring_cast (fun W => G W k), hstep,
+      wiring_cast (fun W => G W (k + 1))]
 
 /-- Prefix-filter routing expands to the exact canonical colored reordering word. -/
 theorem expand_program {Label : Type} [DecidableEq Label] (wire : Label → Wire)
@@ -199,7 +182,7 @@ theorem expand_program {Label : Type} [DecidableEq Label] (wire : Label → Wire
     (fun W k => (planarizeAlong Cell.expand W.diagram).toWord Prim.interp k)
     expand_append (fun _ => rfl)
     (fun y pre post _ W k => by
-      rw [expand_pull wire pre y (post.map (fun a => (wire a).color))]
+      rw [expand_pullProgram wire pre y (post.map (fun a => (wire a).color))]
       rfl)
     ys xs hp hn k
 
@@ -216,7 +199,8 @@ theorem configurationBits_program {Label : Type} [DecidableEq Label] (wire : Lab
     configurationBits_append (fun _ => rfl)
     (fun y pre post _ W k => by
       dsimp only [Wiring.comp, Wiring.tensor, Wiring.moveLeft, Wiring.id]
-      rw [labelledBits_comp, labelledBits_tensor, labelledBits_id, List.nil_append, bits_pull])
+      rw [labelledBits_comp, labelledBits_tensor, labelledBits_id, List.nil_append,
+        bits_pullProgram])
     ys xs hp hn k
 
 end Cslib.Complexity.NCL.Planar.Embedding.PolyTime

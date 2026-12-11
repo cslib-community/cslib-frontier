@@ -10,11 +10,9 @@ module
 public import CslibFrontier.Computability.PCP.Approximation.GapLin
 public import CslibFrontier.Computability.PCP.Approximation.Hastad.Reduction
 public import CslibFrontier.Computability.PCP.Approximation.LabelCover.SmallSoundness
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -392,9 +390,7 @@ private theorem gapMax_restrict_mem_PromiseP_of_approx {α : Type} {enc : α ↪
       a * len x + b * u x ≤ b * len x ↔ (a : ℝ) / b * len x ≤ (len x : ℝ) - u x :=
     Nat.mul_add_mul_le_mul_iff_div_mul_le_sub hb
   refine mem_PromiseP_iff.2
-    ⟨fun x => decide (a * len x + b * u x ≤ b * len x),
-      binary_le' (binary_add' (binary_mul' (const a) hlen) (binary_mul' (const b) hu))
-        (binary_mul' (const b) hlen),
+    ⟨fun x => decide (a * len x + b * u x ≤ b * len x), by polytime,
       fun x hx => ?_, fun x hx => ?_⟩
   · simp only [PromiseProblem.yes_restrict, Set.mem_inter_iff, PromiseProblem.mem_yes_gapMax,
       Set.mem_ofPred_eq] at hx
@@ -427,8 +423,7 @@ theorem P_eq_NP_of_maxExactThreeLin_approx {A : CSP Bool ℕ → List ℕ} {ρ :
   have hu : ComputableInPolyTime
       (fun F : CSP Bool ℕ => (F.toCNFBounded 3 CSP.paritySem).countUnsat fun v => decide (v ∈ A F))
       (encCSP encBool encNat) encNat :=
-    unary_to_binary.comp ((computableInPolyTime_countUnsat_mem encNat).comp
-      ((CSP.computableInPolyTime_toCNFBounded_parity encNat).prod hA))
+    unary_to_binary.comp (by polytime)
   have hc {F : CSP Bool ℕ} (hF : ∀ e ∈ F, e.scope.length = 3 ∧ e.scope.Nodup) :=
     CSP.countUnsat_toCNFBounded CSP.paritySem (fun e he => (hF e he).1.le)
   exact (GapExactThreeLin_npHard hδ hε hgap).P_eq_NP_of_mem_PromiseP
@@ -454,8 +449,7 @@ theorem P_eq_NP_of_maxExactThreeSAT_approx {A : CNF ℕ → List ℕ} {ρ : ℝ}
     exists_gap_params_of_gt (by norm_num : (0 : ℝ) ≤ 7 / 8) (by norm_num) hρ
   exact (GapMaxExactThreeSAT_npHard hδ hε hgap).P_eq_NP_of_mem_PromiseP
     (gapMax_restrict_mem_PromiseP_of_approx (by linarith) hgap (by linarith) hsρc
-      (length_list_binary _)
-      (unary_to_binary.comp ((computableInPolyTime_countUnsat_mem encNat).comp (id'.prod hA)))
+      (by polytime) (unary_to_binary.comp (by polytime))
       (fun φ _ => CNF.unsatVal_le φ _)
       (fun _ _ hpos => CNF.length_pos_of_unsatVal_pos hpos) happrox) enc
 

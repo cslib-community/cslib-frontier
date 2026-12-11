@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import CslibFrontier.Probability.SmallBias.Correlation
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Data.Nat.Log
@@ -727,27 +728,20 @@ private def natToBits : ℕ → ℕ → List Bool
   | d + 1, a => (a % 2 == 1) :: natToBits d (a / 2)
 
 private theorem length_natToBits (d a : ℕ) : (natToBits d a).length = d := by
-  induction d generalizing a with
-  | zero => rfl
-  | succ d ih => simp [natToBits, ih]
+  fun_induction natToBits d a with
+  | case1 => rfl
+  | case2 _ _ ih => simp [ih]
 
 private theorem natToBits_inj {d a b : ℕ} (ha : a < 2 ^ d) (hb : b < 2 ^ d)
     (h : natToBits d a = natToBits d b) : a = b := by
-  induction d generalizing a b with
-  | zero => simp at ha hb; omega
-  | succ d ih =>
+  fun_induction natToBits d a generalizing b with
+  | case1 => simp at ha hb; omega
+  | case2 d a ih =>
     simp only [natToBits, List.cons.injEq] at h
-    have ha' : a / 2 < 2 ^ d := by
-      have : 2 ^ (d + 1) = 2 * 2 ^ d := by ring
-      omega
-    have hb' : b / 2 < 2 ^ d := by
-      have : 2 ^ (d + 1) = 2 * 2 ^ d := by ring
-      omega
-    have hdiv := ih ha' hb' h.2
+    have : 2 ^ (d + 1) = 2 * 2 ^ d := by ring
+    have hdiv := ih (by omega) (by omega) h.2
     have hmod : a % 2 = b % 2 := by
       have h1 := h.1
-      have : a % 2 < 2 := Nat.mod_lt a (by omega)
-      have : b % 2 < 2 := Nat.mod_lt b (by omega)
       by_cases ha1 : a % 2 = 1 <;> by_cases hb1 : b % 2 = 1 <;> simp_all
     omega
 
@@ -760,20 +754,16 @@ private def polishEncode {k : ℕ} : DMFormula k → List Bool
 private theorem length_polishEncode_add_two {k : ℕ} {F : DMFormula k}
     (hc : F.IsSiblingClean) (hnc : ∀ c, F ≠ .const c) :
     (polishEncode F).length + 2 = F.leafSize * (4 + Nat.clog 2 k) := by
-  induction F with
-  | const c => exact (hnc c rfl).elim
-  | lit i pos =>
-    simp only [polishEncode, List.length_cons, length_natToBits, DMFormula.leafSize_lit]
+  fun_induction polishEncode F with
+  | case1 c => exact (hnc c rfl).elim
+  | case2 i pos =>
+    simp only [List.length_cons, length_natToBits, DMFormula.leafSize_lit]
     ring
-  | and A B ihA ihB =>
+  | case3 A B ihA ihB | case4 A B ihA ihB =>
     have hA := ihA hc.1 hc.2.2.1
     have hB := ihB hc.2.1 hc.2.2.2.1
-    simp only [polishEncode, List.length_cons, List.length_append, DMFormula.leafSize_and]
-    linarith
-  | or A B ihA ihB =>
-    have hA := ihA hc.1 hc.2.2.1
-    have hB := ihB hc.2.1 hc.2.2.2.1
-    simp only [polishEncode, List.length_cons, List.length_append, DMFormula.leafSize_or]
+    simp only [List.length_cons, List.length_append, DMFormula.leafSize_and,
+      DMFormula.leafSize_or]
     linarith
 
 private theorem polishEncode_gate_step {k : ℕ} (isOr : Bool) {A₁ B₁ F₂ : DMFormula k}
@@ -984,15 +974,7 @@ private theorem exp_neg_div_mul_rpow_le {n : ℕ} (hn : 1 ≤ n) {γ : ℝ} (hγ
       push_cast; field_simp; ring
     rw [hEq]
     exact Real.add_one_le_exp _
-  have hpow : (((n + 1 : ℕ) : ℝ) / (n : ℝ)) ^ γ ≤ Real.exp (γ / (n : ℝ)) := by
-    calc (((n + 1 : ℕ) : ℝ) / (n : ℝ)) ^ γ
-        ≤ (Real.exp (1 / (n : ℝ))) ^ γ := Real.rpow_le_rpow (by positivity) hstep hγ
-      _ = Real.exp (1 / (n : ℝ) * γ) := (Real.exp_mul _ _).symm
-      _ = Real.exp (γ / (n : ℝ)) := by ring_nf
-  rw [Real.div_rpow hn1.le hn0.le, div_le_iff₀ (Real.rpow_pos_of_pos hn0 γ)] at hpow
-  rw [Real.rpow_neg hn0.le, Real.rpow_neg hn1.le, neg_div, Real.exp_neg]
-  rw [← mul_inv, inv_le_inv₀ (by positivity) (Real.rpow_pos_of_pos hn1 γ)]
-  linarith
+  real_log [hstep]
 
 /-- Bernoulli tangent inequality: `u ^ (A - 1) * (u + A * δ) ≤ (u + δ) ^ A` for `u, δ ≥ 0` and
 `A ≥ 1`. -/
@@ -1166,8 +1148,7 @@ private theorem stateInv_heavyStep {m L₀ M K_live : ℕ} (hL₀ : 2 ≤ L₀) 
     have hexp1 : 1 - 1 / (M : ℝ) ≤ Real.exp (-(1 / (M : ℝ))) := by
       linarith [Real.add_one_le_exp (-(1 / (M : ℝ)))]
     have hprod : Real.exp (-(1 / (M : ℝ))) * Real.exp (((H + 1 : ℕ) : ℝ) / (M : ℝ)) =
-        Real.exp ((H : ℝ) / (M : ℝ)) := by
-      rw [← Real.exp_add]; congr 1; push_cast; ring
+        Real.exp ((H : ℝ) / (M : ℝ)) := by real_log
     calc ((F.restrictSimplify v b).leafSize : ℝ) * Real.exp (((H + 1 : ℕ) : ℝ) / (M : ℝ))
         ≤ (1 - 1 / (M : ℝ)) * (F.leafSize : ℝ) * Real.exp (((H + 1 : ℕ) : ℝ) / (M : ℝ)) :=
           mul_le_mul_of_nonneg_right hdrop (Real.exp_pos _).le
@@ -1181,14 +1162,12 @@ private theorem stateInv_heavyStep {m L₀ M K_live : ℕ} (hL₀ : 2 ≤ L₀) 
     have h2e : (2 : ℝ) * Real.exp ((H : ℝ) / (M : ℝ)) ≤ (L₀ : ℝ) :=
       (mul_le_mul_of_nonneg_right (Nat.ofNat_le_cast.mpr hF2) (Real.exp_pos _).le).trans hshrink
     have hL₀pos : (0 : ℝ) < L₀ := Nat.cast_pos.mpr (by omega)
-    have hlog := Real.log_le_log (by positivity) h2e
-    rw [Real.log_mul (by norm_num) (Real.exp_pos _).ne', Real.log_exp] at hlog
-    have hlog2 : (1 / 2 : ℝ) < Real.log 2 := by linarith [Real.log_two_gt_d9]
-    have hMlog2 : (1 : ℝ) ≤ (M : ℝ) * Real.log 2 := by nlinarith
-    have hmul := mul_le_mul_of_nonneg_left hlog hMpos.le
-    have hsimp : (M : ℝ) * (Real.log 2 + (H : ℝ) / (M : ℝ)) = (M : ℝ) * Real.log 2 + (H : ℝ) := by
-      field_simp
-    have hbound : ((H + 1 : ℕ) : ℝ) ≤ (M : ℝ) * Real.log L₀ := by push_cast; linarith
+    have hbound : ((H + 1 : ℕ) : ℝ) ≤ (M : ℝ) * Real.log L₀ := by
+      have hlog : Real.log 2 + (H : ℝ) / (M : ℝ) ≤ Real.log L₀ := by real_log [h2e]
+      have hMpos : (0 : ℝ) < M := Nat.cast_pos.mpr (by omega)
+      have hmul := mul_le_mul_of_nonneg_left hlog hMpos.le
+      field_simp at hmul
+      cast_nlinarith [Real.log_two_gt_d9]
     exact_mod_cast hbound.trans (Nat.le_ceil _)
   exact ⟨hbase.1, hbase.2.1, hshrink', hH', hbase.2.2.2.2⟩
 
@@ -1196,12 +1175,12 @@ private theorem stateInv_heavyStep {m L₀ M K_live : ℕ} (hL₀ : 2 ≤ L₀) 
 private theorem adaptiveExpect_mono_on {m L₀ M K_live : ℕ} (hL₀ : 2 ≤ L₀) (hM : 2 ≤ M)
     {F₀ : DMFormula m} {Φ₁ Φ₂ : DMFormula m → Finset (Fin m) → BitString m → ℕ → ℝ}
     (hle : ∀ F live y H, StateInv L₀ M K_live F₀ F live y H → live.card ≤ 2 * K_live →
-      Φ₁ F live y H ≤ Φ₂ F live y H) :
-    ∀ {F live y H}, StateInv L₀ M K_live F₀ F live y H →
-      adaptiveExpect M K_live Φ₁ F live y H ≤ adaptiveExpect M K_live Φ₂ F live y H := by
-  intro F live y H hinv
-  induction hn : live.card using Nat.strong_induction_on generalizing F live y H with
-  | _ n ih =>
+      Φ₁ F live y H ≤ Φ₂ F live y H)
+    {F : DMFormula m} {live : Finset (Fin m)} {y : BitString m} {H : ℕ}
+    (hinv : StateInv L₀ M K_live F₀ F live y H) :
+    adaptiveExpect M K_live Φ₁ F live y H ≤ adaptiveExpect M K_live Φ₂ F live y H := by
+  induction live using Finset.strongInduction generalizing F y H with
+  | H live ih =>
     rw [adaptiveExpect, adaptiveExpect]; dsimp only
     have hinv' := stateInv_siblingClean hinv
     split_ifs with hstop hheavy
@@ -1210,35 +1189,28 @@ private theorem adaptiveExpect_mono_on {m L₀ M K_live : ℕ} (hL₀ : 2 ≤ L�
       have hv := (Classical.choose_spec hheavy.2).1
       have hh := (Classical.choose_spec hheavy.2).2
       gcongr
-      · exact ih _ (hn ▸ card_erase_lt_of_mem hv)
-          (stateInv_heavyStep hL₀ hM hinv' hlt hheavy.1 hv hh false) rfl
-      · exact ih _ (hn ▸ card_erase_lt_of_mem hv)
-          (stateInv_heavyStep hL₀ hM hinv' hlt hheavy.1 hv hh true) rfl
+      · exact ih _ (erase_ssubset hv) (stateInv_heavyStep hL₀ hM hinv' hlt hheavy.1 hv hh false)
+      · exact ih _ (erase_ssubset hv) (stateInv_heavyStep hL₀ hM hinv' hlt hheavy.1 hv hh true)
     · have hlt : 2 * K_live < live.card := by omega
       gcongr with v _
-      · exact ih _ (hn ▸ card_erase_lt_of_mem v.property)
-          (stateInv_nonHeavyStep hinv' hlt v.property false) rfl
-      · exact ih _ (hn ▸ card_erase_lt_of_mem v.property)
-          (stateInv_nonHeavyStep hinv' hlt v.property true) rfl
+      · exact ih _ (erase_ssubset v.property) (stateInv_nonHeavyStep hinv' hlt v.property false)
+      · exact ih _ (erase_ssubset v.property) (stateInv_nonHeavyStep hinv' hlt v.property true)
 
 private theorem adaptiveExpect_add {m M K_live : ℕ}
-    (Φ₁ Φ₂ : DMFormula m → Finset (Fin m) → BitString m → ℕ → ℝ) :
-    ∀ (F : DMFormula m) (live : Finset (Fin m)) (y : BitString m) (H : ℕ),
-      adaptiveExpect M K_live (fun F' l' y' H' => Φ₁ F' l' y' H' + Φ₂ F' l' y' H') F live y H =
-        adaptiveExpect M K_live Φ₁ F live y H + adaptiveExpect M K_live Φ₂ F live y H := by
-  intro F live y H
-  induction hn : live.card using Nat.strong_induction_on generalizing F live y H with
-  | _ n ih =>
+    (Φ₁ Φ₂ : DMFormula m → Finset (Fin m) → BitString m → ℕ → ℝ)
+    (F : DMFormula m) (live : Finset (Fin m)) (y : BitString m) (H : ℕ) :
+    adaptiveExpect M K_live (fun F' l' y' H' => Φ₁ F' l' y' H' + Φ₂ F' l' y' H') F live y H =
+      adaptiveExpect M K_live Φ₁ F live y H + adaptiveExpect M K_live Φ₂ F live y H := by
+  induction live using Finset.strongInduction generalizing F y H with
+  | H live ih =>
     rw [adaptiveExpect, adaptiveExpect, adaptiveExpect]; dsimp only
     split_ifs with hstop hheavy
     · rfl
     · have hv := (Classical.choose_spec hheavy.2).1
-      rw [ih _ (hn ▸ card_erase_lt_of_mem hv) _ _ _ _ rfl,
-        ih _ (hn ▸ card_erase_lt_of_mem hv) _ _ _ _ rfl]; ring
+      rw [ih _ (erase_ssubset hv), ih _ (erase_ssubset hv)]; ring
     · rw [← mul_add, ← sum_add_distrib]
       congr 1; refine sum_congr rfl fun v _ => ?_
-      rw [ih _ (hn ▸ card_erase_lt_of_mem v.property) _ _ _ _ rfl,
-        ih _ (hn ▸ card_erase_lt_of_mem v.property) _ _ _ _ rfl]; ring
+      rw [ih _ (erase_ssubset v.property), ih _ (erase_ssubset v.property)]; ring
 
 private theorem adaptiveExpect_eq_of_step {m M K_live : ℕ}
     (Φ : DMFormula m → Finset (Fin m) → BitString m → ℕ → ℝ)
@@ -1247,17 +1219,16 @@ private theorem adaptiveExpect_eq_of_step {m M K_live : ℕ}
       (1 / 2 : ℝ) * (Φ (F.restrictSimplify v false) (live.erase v)
           (Function.update y v false) (H + dH) +
         Φ (F.restrictSimplify v true) (live.erase v)
-          (Function.update y v true) (H + dH)) = Φ F live y H) :
-    ∀ F live y H, adaptiveExpect M K_live Φ F live y H = Φ F live y H := by
-  intro F live y H
-  induction hn : live.card using Nat.strong_induction_on generalizing F live y H with
-  | _ n ih =>
+          (Function.update y v true) (H + dH)) = Φ F live y H)
+    (F : DMFormula m) (live : Finset (Fin m)) (y : BitString m) (H : ℕ) :
+    adaptiveExpect M K_live Φ F live y H = Φ F live y H := by
+  induction live using Finset.strongInduction generalizing F y H with
+  | H live ih =>
     rw [adaptiveExpect]; dsimp only
     split_ifs with hstop hheavy
     · exact hclean F live y H
     · have hv := (Classical.choose_spec hheavy.2).1
-      rw [ih _ (hn ▸ card_erase_lt_of_mem hv) _ _ _ _ rfl,
-        ih _ (hn ▸ card_erase_lt_of_mem hv) _ _ _ _ rfl,
+      rw [ih _ (erase_ssubset hv), ih _ (erase_ssubset hv),
         hstep _ _ _ _ (by omega) _ hv 1 le_rfl, hclean]
     · have hpos : (live.card : ℝ) ≠ 0 := by exact_mod_cast (show 0 < live.card by omega).ne'
       have hcongr : ∀ v ∈ live.attach,
@@ -1266,8 +1237,7 @@ private theorem adaptiveExpect_eq_of_step {m M K_live : ℕ}
           adaptiveExpect M K_live Φ (F.siblingClean.restrictSimplify v.val true)
             (live.erase v.val) (Function.update y v.val true) H = 2 * Φ F live y H := by
         intro v _
-        rw [ih _ (hn ▸ card_erase_lt_of_mem v.property) _ _ _ _ rfl,
-          ih _ (hn ▸ card_erase_lt_of_mem v.property) _ _ _ _ rfl]
+        rw [ih _ (erase_ssubset v.property), ih _ (erase_ssubset v.property)]
         have := hstep F.siblingClean live y H (by omega) v.val v.property 0 (Nat.zero_le 1)
         rw [Nat.add_zero, hclean] at this; linarith
       rw [sum_congr rfl hcongr, sum_const, card_attach, nsmul_eq_mul]; field_simp
@@ -1292,23 +1262,20 @@ private theorem adaptiveExpect_sum {m M K_live : ℕ} {ι : Type*} (s : Finset �
     rw [h1, adaptiveExpect_add, ih, sum_insert ha]
 
 private theorem adaptiveExpect_const_mul {m M K_live : ℕ} (c : ℝ)
-    (Φ : DMFormula m → Finset (Fin m) → BitString m → ℕ → ℝ) :
-    ∀ (F : DMFormula m) (live : Finset (Fin m)) (y : BitString m) (H : ℕ),
-      adaptiveExpect M K_live (fun F' l' y' H' => c * Φ F' l' y' H') F live y H =
-        c * adaptiveExpect M K_live Φ F live y H := by
-  intro F live y H
-  induction hn : live.card using Nat.strong_induction_on generalizing F live y H with
-  | _ n ih =>
+    (Φ : DMFormula m → Finset (Fin m) → BitString m → ℕ → ℝ)
+    (F : DMFormula m) (live : Finset (Fin m)) (y : BitString m) (H : ℕ) :
+    adaptiveExpect M K_live (fun F' l' y' H' => c * Φ F' l' y' H') F live y H =
+      c * adaptiveExpect M K_live Φ F live y H := by
+  induction live using Finset.strongInduction generalizing F y H with
+  | H live ih =>
     rw [adaptiveExpect, adaptiveExpect]; dsimp only
     split_ifs with hstop hheavy
     · rfl
     · have hv := (Classical.choose_spec hheavy.2).1
-      rw [ih _ (hn ▸ card_erase_lt_of_mem hv) _ _ _ _ rfl,
-        ih _ (hn ▸ card_erase_lt_of_mem hv) _ _ _ _ rfl]; ring
+      rw [ih _ (erase_ssubset hv), ih _ (erase_ssubset hv)]; ring
     · conv_rhs => rw [mul_left_comm, Finset.mul_sum]
       congr 1; refine sum_congr rfl fun v _ => ?_
-      rw [ih _ (hn ▸ card_erase_lt_of_mem v.property) _ _ _ _ rfl,
-        ih _ (hn ▸ card_erase_lt_of_mem v.property) _ _ _ _ rfl, mul_add]
+      rw [ih _ (erase_ssubset v.property), ih _ (erase_ssubset v.property), mul_add]
 
 /-- Average of `f` over all completions of `y` on the remaining live coordinates `live`. -/
 private noncomputable def finishUniform {m : ℕ} (f : BitString m → ℝ) (live : Finset (Fin m))
@@ -1587,19 +1554,19 @@ private theorem occ_restrictSimplify_eq_zero_of_not_mem_erase {m : ℕ} {F' : DM
 `shrinkPot (ε₀ * M) ((3 / 2) * (1 - ε₀) * (ε₀ * M))` is a supermartingale. -/
 private theorem adaptiveExpect_shrinkPot_le {m M K_live : ℕ} (hM : 2 ≤ M)
     {ε₀ : ℝ} (hε₀0 : 0 < ε₀) (hε₀1 : ε₀ < 1 / 2)
-    (hheavy_cond : (3 / 2 : ℝ) * (1 - ε₀) * (M : ℝ) ≤ (2 * K_live : ℕ)) :
+    (hheavy_cond : (3 / 2 : ℝ) * (1 - ε₀) * (M : ℝ) ≤ (2 * K_live : ℕ))
+    {F : DMFormula m} {live : Finset (Fin m)} {y : BitString m} {H : ℕ}
+    (hocc : ∀ v, v ∉ live → F.occ v = 0) :
     let lam := ε₀ * (M : ℝ)
     let γ := (3 / 2 : ℝ) * (1 - ε₀) * lam
-    ∀ {F : DMFormula m} {live : Finset (Fin m)} {y : BitString m} {H : ℕ},
-      (∀ v, v ∉ live → F.occ v = 0) →
-      adaptiveExpect M K_live (fun F' l' _ _ => shrinkPot lam γ F' l') F live y H ≤
-        shrinkPot lam γ F live := by
-  intro lam γ F live y H hocc
+    adaptiveExpect M K_live (fun F' l' _ _ => shrinkPot lam γ F' l') F live y H ≤
+      shrinkPot lam γ F live := by
+  intro lam γ
   have hlam : 0 ≤ lam := by
     have : (0 : ℝ) < M := Nat.cast_pos.mpr (by omega)
     positivity
-  induction hn : live.card using Nat.strong_induction_on generalizing F live y H with
-  | _ n ih =>
+  induction live using Finset.strongInduction generalizing F y H with
+  | H live ih =>
     rw [adaptiveExpect]
     dsimp only
     have hocc' : ∀ v, v ∉ live → F.siblingClean.occ v = 0 := fun v hv =>
@@ -1612,11 +1579,11 @@ private theorem adaptiveExpect_shrinkPot_le {m M K_live : ℕ} (hM : 2 ≤ M)
     · have hv := (Classical.choose_spec hheavy.2).1
       have hh := (Classical.choose_spec hheavy.2).2
       set v := Classical.choose hheavy.2
-      have h0 := (ih _ (hn ▸ card_erase_lt_of_mem hv) (y := Function.update y v false) (H := H + 1)
-        (hocc_step v false) rfl).trans
+      have h0 := (ih _ (erase_ssubset hv) (y := Function.update y v false) (H := H + 1)
+        (hocc_step v false)).trans
         (shrinkPot_heavy_step_le hM hε₀0 hε₀1 hheavy_cond (by omega) hheavy.1 hv hh false)
-      have h1 := (ih _ (hn ▸ card_erase_lt_of_mem hv) (y := Function.update y v true) (H := H + 1)
-        (hocc_step v true) rfl).trans
+      have h1 := (ih _ (erase_ssubset hv) (y := Function.update y v true) (H := H + 1)
+        (hocc_step v true)).trans
         (shrinkPot_heavy_step_le hM hε₀0 hε₀1 hheavy_cond (by omega) hheavy.1 hv hh true)
       linarith
     · have hih_avg : (1 / (2 * (live.card : ℝ))) * ∑ v ∈ live.attach,
@@ -1630,8 +1597,8 @@ private theorem adaptiveExpect_shrinkPot_le {m M K_live : ℕ} (hM : 2 ≤ M)
             (shrinkPot lam γ (F'.restrictSimplify v.val false) (live.erase v.val) +
               shrinkPot lam γ (F'.restrictSimplify v.val true) (live.erase v.val)) := by
         gcongr with v _
-        · exact ih _ (hn ▸ card_erase_lt_of_mem v.property) (hocc_step _ false) rfl
-        · exact ih _ (hn ▸ card_erase_lt_of_mem v.property) (hocc_step _ true) rfl
+        · exact ih _ (erase_ssubset v.property) (hocc_step _ false)
+        · exact ih _ (erase_ssubset v.property) (hocc_step _ true)
       refine hih_avg.trans ?_
       by_cases hsmall : F'.leafSize ≤ 1
       · have hz : ∀ v ∈ live.attach,
@@ -1780,15 +1747,14 @@ private theorem blockPot_heavy_step_le {m H_max K_live : ℕ} {B live : Finset (
 /-- **Block-survival convexity supermartingale**: for every target block `B : Finset (Fin m)`,
 `blockPot ⌈M * log L₀⌉₊ K_live B` is a supermartingale along the adaptive tree. -/
 private theorem adaptiveExpect_blockPot_le {m L₀ M K_live : ℕ} (hL₀ : 2 ≤ L₀) (hM : 2 ≤ M)
-    (hK : 1 ≤ K_live) (B : Finset (Fin m)) {F₀ : DMFormula m} :
+    (hK : 1 ≤ K_live) (B : Finset (Fin m)) {F₀ F : DMFormula m} {live : Finset (Fin m)}
+    {y : BitString m} {H : ℕ} (hinv : StateInv L₀ M K_live F₀ F live y H) :
     let H_max := ⌈(M : ℝ) * Real.log L₀⌉₊
-    ∀ {F : DMFormula m} {live : Finset (Fin m)} {y : BitString m} {H : ℕ},
-      StateInv L₀ M K_live F₀ F live y H →
-      adaptiveExpect M K_live (fun _ l' _ H' => blockPot H_max K_live B l' H') F live y H ≤
-        blockPot H_max K_live B live H := by
-  intro H_max F live y H hinv
-  induction hn : live.card using Nat.strong_induction_on generalizing F live y H with
-  | _ n ih =>
+    adaptiveExpect M K_live (fun _ l' _ H' => blockPot H_max K_live B l' H') F live y H ≤
+      blockPot H_max K_live B live H := by
+  intro H_max
+  induction live using Finset.strongInduction generalizing F y H with
+  | H live ih =>
     rw [adaptiveExpect]; dsimp only
     have hinv' := stateInv_siblingClean hinv
     split_ifs with hstop hheavy
@@ -1797,17 +1763,15 @@ private theorem adaptiveExpect_blockPot_le {m L₀ M K_live : ℕ} (hL₀ : 2 �
       have hv := (Classical.choose_spec hheavy.2).1
       have hh := (Classical.choose_spec hheavy.2).2
       have hinv0 := stateInv_heavyStep hL₀ hM hinv' hlt hheavy.1 hv hh false
-      have h0 := ih _ (hn ▸ card_erase_lt_of_mem hv) hinv0 rfl
-      have h1 := ih _ (hn ▸ card_erase_lt_of_mem hv)
-        (stateInv_heavyStep hL₀ hM hinv' hlt hheavy.1 hv hh true) rfl
+      have h0 := ih _ (erase_ssubset hv) hinv0
+      have h1 := ih _ (erase_ssubset hv)
+        (stateInv_heavyStep hL₀ hM hinv' hlt hheavy.1 hv hh true)
       have hstep := blockPot_heavy_step_le (B := B) hK hlt hv hinv0.2.2.2.1
       linarith
     · have hlt : 2 * K_live < live.card := by omega
       refine le_trans (mul_le_mul_of_nonneg_left (sum_le_sum fun v _ => add_le_add
-        (ih _ (hn ▸ card_erase_lt_of_mem v.property)
-          (stateInv_nonHeavyStep hinv' hlt v.property false) rfl)
-        (ih _ (hn ▸ card_erase_lt_of_mem v.property)
-          (stateInv_nonHeavyStep hinv' hlt v.property true) rfl))
+        (ih _ (erase_ssubset v.property) (stateInv_nonHeavyStep hinv' hlt v.property false))
+        (ih _ (erase_ssubset v.property) (stateInv_nonHeavyStep hinv' hlt v.property true)))
         (by positivity)) (blockPot_nonHeavy_avg_le hlt)
 
 /-! ### Part 7: Finite adaptive-shrinkage correlation bound on `kaneWilliamsB` -/
@@ -1823,30 +1787,23 @@ private def substPrefix {n m : ℕ} (x : BitString n) : DMFormula (n + m) → DM
 
 private theorem leafSize_substPrefix_le {n m : ℕ} (x : BitString n) (F : DMFormula (n + m)) :
     (substPrefix x F).leafSize ≤ F.leafSize := by
-  induction F with
-  | const _ => simp [substPrefix]
-  | lit i pos =>
-    refine Fin.addCases (m := n) (n := m)
-      (motive := fun i =>
-        (substPrefix x (DMFormula.lit i pos)).leafSize ≤ (DMFormula.lit i pos).leafSize)
-      (fun a => by simp [substPrefix]) (fun b => by simp [substPrefix]) i
-  | and A B ihA ihB => simp only [substPrefix, DMFormula.leafSize_and]; omega
-  | or A B ihA ihB => simp only [substPrefix, DMFormula.leafSize_or]; omega
+  fun_induction substPrefix x F with
+  | case1 => simp
+  | case2 i pos =>
+    induction i using Fin.addCases <;> simp
+  | case3 _ _ ihA ihB | case4 _ _ ihA ihB =>
+    simp only [DMFormula.leafSize_and, DMFormula.leafSize_or]
+    omega
 
 private theorem eval_substPrefix {n m : ℕ} (x : BitString n) (F : DMFormula (n + m))
     (y : BitString m) :
     (substPrefix x F).eval y = F.eval (Fin.appendEquiv n m (x, y)) := by
-  induction F with
-  | const _ => simp [substPrefix]
-  | lit i pos =>
-    refine Fin.addCases (m := n) (n := m)
-      (motive := fun i =>
-        (substPrefix x (DMFormula.lit i pos)).eval y =
-          (DMFormula.lit i pos).eval (Fin.appendEquiv n m (x, y)))
-      (fun a => by simp [substPrefix, Fin.appendEquiv])
-      (fun b => by simp [substPrefix, Fin.appendEquiv]) i
-  | and A B ihA ihB => simp only [substPrefix, DMFormula.eval_and, ihA, ihB]
-  | or A B ihA ihB => simp only [substPrefix, DMFormula.eval_or, ihA, ihB]
+  fun_induction substPrefix x F with
+  | case1 => simp
+  | case2 i pos =>
+    induction i using Fin.addCases <;> simp [Fin.appendEquiv]
+  | case3 _ _ ihA ihB => simp only [DMFormula.eval_and, ihA, ihB]
+  | case4 _ _ ihA ihB => simp only [DMFormula.eval_or, ihA, ihB]
 
 /-- Restrict a `(k * ℓ)`-variable NNF formula to the `k` block-representative coordinates
 `j ↦ finProdFinEquiv (j, σ j)`, substituting `z'` on all other coordinates. -/
@@ -1862,13 +1819,10 @@ private def projectBlocks {k ℓ : ℕ} (σ : Fin k → Fin ℓ) (z' : BitString
 private theorem leafSize_projectBlocks_le {k ℓ : ℕ} (σ : Fin k → Fin ℓ) (z' : BitString (k * ℓ))
     (F : DMFormula (k * ℓ)) :
     (projectBlocks σ z' F).leafSize ≤ F.leafSize := by
-  induction F with
-  | const _ => simp [projectBlocks]
-  | lit idx pos =>
-    simp only [projectBlocks, DMFormula.leafSize_lit]
-    split_ifs <;> simp
-  | and A B ihA ihB => simp only [projectBlocks, DMFormula.leafSize_and]; omega
-  | or A B ihA ihB => simp only [projectBlocks, DMFormula.leafSize_or]; omega
+  fun_induction projectBlocks σ z' F with
+  | case1 | case2 | case3 => simp
+  | case4 _ _ ihA ihB | case5 _ _ ihA ihB =>
+    simp only [DMFormula.leafSize_and, DMFormula.leafSize_or]; omega
 
 private theorem eval_projectBlocks {k ℓ : ℕ} (σ : Fin k → Fin ℓ) (z' : BitString (k * ℓ))
     (F : DMFormula (k * ℓ)) (u : BitString k) :
@@ -1877,28 +1831,24 @@ private theorem eval_projectBlocks {k ℓ : ℕ} (σ : Fin k → Fin ℓ) (z' : 
   let emb : Fin k → Fin (k * ℓ) := fun j => finProdFinEquiv (j, σ j)
   have hemb : Function.Injective emb := fun j₁ j₂ h =>
     (Prod.ext_iff.mp (finProdFinEquiv.injective h)).1
-  induction F with
-  | const _ => simp [projectBlocks]
-  | lit idx pos =>
-    simp only [projectBlocks, DMFormula.eval_lit]
-    split_ifs with h
-    · have hidx : idx = emb (finProdFinEquiv.symm idx).1 := by
-        simp only [emb, ← h, Prod.mk.eta, Equiv.apply_symm_apply]
-      conv_rhs => rw [hidx]
-      rw [embedUpdate_emb hemb z' u]
-      simp
-    · have hnot : idx ∉ Finset.univ.image emb := by
-        simp only [mem_image, mem_univ, true_and, not_exists]
-        intro j hj
-        have hpair : (j, σ j) = finProdFinEquiv.symm idx := by
-          rw [← hj, Equiv.symm_apply_apply]
-        have h1 : j = (finProdFinEquiv.symm idx).1 := congrArg Prod.fst hpair
-        have h2 : σ j = (finProdFinEquiv.symm idx).2 := congrArg Prod.snd hpair
-        exact h (h2.symm.trans (congrArg σ h1))
-      rw [embedUpdate_of_notMem z' u hnot]
-      simp
-  | and A B ihA ihB => simp only [projectBlocks, DMFormula.eval_and, ihA, ihB]
-  | or A B ihA ihB => simp only [projectBlocks, DMFormula.eval_or, ihA, ihB]
+  fun_induction projectBlocks σ z' F with
+  | case1 => simp
+  | case2 idx pos jt h =>
+    simp only [DMFormula.eval_lit]
+    have hidx : idx = emb jt.1 := by
+      simp only [emb, jt, ← h, Prod.mk.eta, Equiv.apply_symm_apply]
+    conv_rhs => rw [hidx]
+    rw [embedUpdate_emb hemb z' u]
+  | case3 idx pos jt h =>
+    simp only [DMFormula.eval_const, DMFormula.eval_lit]
+    have hnot : idx ∉ Finset.univ.image emb := by
+      simp only [mem_image, mem_univ, true_and, not_exists]
+      intro j hj
+      have hpair : (j, σ j) = jt := by simp only [jt, ← hj, emb, Equiv.symm_apply_apply]
+      exact h ((congrArg Prod.snd hpair).symm.trans (congrArg σ (congrArg Prod.fst hpair)))
+    rw [embedUpdate_of_notMem z' u hnot]
+  | case4 _ _ ihA ihB => simp only [DMFormula.eval_and, ihA, ihB]
+  | case5 _ _ ihA ihB => simp only [DMFormula.eval_or, ihA, ihB]
 
 private theorem appendEquiv_embedUpdate {n k ℓ : ℕ} (σ : Fin k → Fin ℓ)
     (x : BitString n) (z' : BitString (k * ℓ)) (u : BitString k) :
@@ -1942,21 +1892,17 @@ private theorem card_cylinder {m : ℕ} (live : Finset (Fin m)) (y : BitString m
     (#(Finset.univ.filter (fun z : BitString m => ∀ i, i ∉ live → z i = y i)) : ℝ) =
       (2 : ℝ) ^ live.card := by
   have h1 : finishUniform (fun _ : BitString m => (1 : ℝ)) live y = 1 := by
-    induction hn : live.card using Nat.strong_induction_on generalizing live y with
-    | _ n ih =>
-      by_cases hne : live.Nonempty
-      · obtain ⟨v, hv⟩ := hne
-        rw [← finishUniform_step (fun _ => (1 : ℝ)) live y hv,
-          ih _ (hn ▸ card_erase_lt_of_mem hv) _ _ rfl,
-          ih _ (hn ▸ card_erase_lt_of_mem hv) _ _ rfl]
-        ring
-      · have hempty : live = ∅ := not_nonempty_iff_eq_empty.mp hne
-        subst hempty
-        have hfilt : Finset.univ.filter (fun z : BitString m => ∀ i, i ∉ (∅ : Finset (Fin m)) →
-            z i = y i) = {y} := by
-          ext z; simp [funext_iff]
-        rw [finishUniform, hfilt]
-        simp
+    induction live using Finset.induction generalizing y with
+    | empty =>
+      have hfilt : Finset.univ.filter (fun z : BitString m => ∀ i, i ∉ (∅ : Finset (Fin m)) →
+          z i = y i) = {y} := by
+        ext z; simp [funext_iff]
+      rw [finishUniform, hfilt]
+      simp
+    | insert v s hv ih =>
+      rw [← finishUniform_step (fun _ => (1 : ℝ)) (insert v s) y (mem_insert_self v s),
+        erase_insert hv, ih, ih]
+      ring
   simp only [finishUniform, sum_const, nsmul_eq_mul, mul_one] at h1
   have hpow : (2 : ℝ) ^ live.card ≠ 0 := by positivity
   rw [one_div, inv_mul_eq_one₀ hpow] at h1
@@ -2437,10 +2383,7 @@ private theorem finishUniform_agree_le_of_good_msg {n k ℓ M K_live L_T : ℕ} 
           mul_le_mul_of_nonneg_left hsp_le hcShrink_pos.le
       _ = ((L₀ : ℝ) / (L_T : ℝ)) ^ lam *
             (((2 * K_live + 1 : ℕ) : ℝ) / ((k * ℓ + 1 : ℕ) : ℝ)) ^ γ := by
-          simp only [cShrink]
-          rw [Real.div_rpow hL₀pos.le hLTpos.le, Real.div_rpow hKpos.le hNypos.le,
-            Real.rpow_neg hKpos.le, Real.rpow_neg hNypos.le]
-          field_simp
+          real_log [cShrink]
       _ ≤ (1 / 8 : ℝ) * ε := hshrink
   have hE_block := (sum_adaptiveExpect_blockPot_le hk hℓ hL₀2 hM hK hK2 hinv0).trans hblock
   have hE_shrink' := (mul_le_mul_of_nonneg_left hE_shrink hcShrink_pos.le).trans hshrink_val
@@ -2575,11 +2518,6 @@ private theorem nat_clog_le_two_mul_log_add_one {k : ℕ} (hk : 1 ≤ k) :
     rw [Real.log_pow, Nat.cast_sub hc, Nat.cast_one] at hlog
     cast_nlinarith [Real.log_two_gt_d9]
 
-private theorem exp_neg_three_r_add_three_log_two (r : ℕ) :
-    Real.exp (-(((3 * r + 3 : ℕ) : ℝ) * Real.log 2)) = (1 / 8 : ℝ) * (1 / 2 : ℝ) ^ (3 * r) := by
-  rw [Real.exp_neg, ← Real.log_pow, Real.exp_log (by positivity), pow_add]
-  norm_num [one_div_pow]
-
 private theorem mul_log_le_rpow_of_le_half_rpow {c β x : ℝ} (hc : 0 ≤ c) (hβ : 0 < β)
     (hx : 0 < x) (h : 2 * c / β ≤ x ^ (β / 2)) :
     c * Real.log x ≤ x ^ β := by
@@ -2615,15 +2553,12 @@ private theorem asymp_shrink_ratio_le
     nlinarith
   have hCK_pos : 0 < 66 * (C_K : ℝ) := by linarith
   have hp_rpow : x ^ ((1 - 2 * β) * a) / (66 * (C_K : ℝ)) ^ a ≤ p_inv ^ a := by
-    rw [Real.rpow_mul hxpos.le, ← Real.div_rpow (Real.rpow_nonneg hxpos.le _) hCK_pos.le]
-    exact Real.rpow_le_rpow (by positivity) hp_inv_ge_full ha_pos.le
+    real_log [hp_inv_ge_full]
   have hexp_ge : 5 / 2 - 3 * β - δ' + 3 / 8 * δ' ≤ (1 - η) + (1 - 2 * β) * a := by
     simp only [a, hη, hε₀]
     nlinarith
   have hpow_ge : x ^ (5 / 2 - 3 * β - δ') * x ^ (3 / 8 * δ') ≤
-      x ^ (1 - η) * x ^ ((1 - 2 * β) * a) := by
-    rw [← Real.rpow_add hxpos, ← Real.rpow_add hxpos]
-    exact Real.rpow_le_rpow_of_exponent_le hx1 hexp_ge
+      x ^ (1 - η) * x ^ ((1 - 2 * β) * a) := by real_log [hexp_ge]
   have hprod_ge : 8 * x ^ (5 / 2 - 3 * β - δ') ≤
       (x ^ (1 - η) / (8 * C_log)) * (x ^ ((1 - 2 * β) * a) / (66 * (C_K : ℝ)) ^ a) := by
     have hden_pos : 0 < (8 * C_log) * (66 * (C_K : ℝ)) ^ a := by positivity
@@ -2648,38 +2583,18 @@ private theorem asymp_shrink_tail_le {x β ε₀ θ p : ℝ} {r M : ℕ}
   have hxpos : 0 < x := by linarith
   have hlogx : 0 < Real.log x := Real.log_pos (by linarith)
   have h12β : 0 < 1 - 2 * β := by linarith
-  have hp_le : p ≤ (x ^ θ)⁻¹ := by
-    rw [← inv_inv p, inv_le_inv₀ (inv_pos.mpr hp_pos) (Real.rpow_pos_of_pos hxpos θ)]
-    exact hp_inv_ge_pow
   have hexp_ge : ((3 * r + 3 : ℕ) : ℝ) * Real.log 2 ≤
       (3 / 2 : ℝ) * ε₀ ^ 2 * (M : ℝ) * (θ * Real.log x) := by
-    have hMmul : 8 * (r : ℝ) ≤ ε₀ ^ 2 * (1 - 2 * β) * Real.log x * (M : ℝ) := by
-      have hden : 0 < ε₀ ^ 2 * (1 - 2 * β) * Real.log x := by positivity
-      exact (div_le_iff₀' hden).mp hM_ge
+    have hMmul : 8 * (r : ℝ) ≤ ε₀ ^ 2 * (1 - 2 * β) * Real.log x * (M : ℝ) :=
+      (div_le_iff₀' (by positivity)).mp hM_ge
     have h6r : 6 * (r : ℝ) ≤ (3 / 2 : ℝ) * ε₀ ^ 2 * (M : ℝ) * (θ * Real.log x) := by
-      rw [hθ]
-      have hEq : (3 / 2 : ℝ) * ε₀ ^ 2 * (M : ℝ) * ((1 - 2 * β) / 2 * Real.log x) =
-          (3 / 4 : ℝ) * (ε₀ ^ 2 * (1 - 2 * β) * Real.log x * (M : ℝ)) := by ring
-      rw [hEq]
-      linarith
+      rw [hθ]; linarith
     have hlog2 : Real.log 2 < 1 := by linarith [Real.log_two_lt_d9]
     have hrR : (10 : ℝ) ≤ r := Nat.ofNat_le_cast.mpr hr10
     have h3r : ((3 * r + 3 : ℕ) : ℝ) * Real.log 2 ≤ 6 * (r : ℝ) := by
       cast_nlinarith [Real.log_pos (by norm_num : (1 : ℝ) < 2)]
     linarith
-  have hexp_nn : 0 ≤ (3 / 2 : ℝ) * ε₀ ^ 2 * (M : ℝ) := by positivity
-  have h1 : p ^ ((3 / 2 : ℝ) * ε₀ ^ 2 * (M : ℝ)) ≤
-      Real.exp (-((3 / 2 : ℝ) * ε₀ ^ 2 * (M : ℝ) * (θ * Real.log x))) := by
-    calc p ^ ((3 / 2 : ℝ) * ε₀ ^ 2 * (M : ℝ))
-        ≤ ((x ^ θ)⁻¹) ^ ((3 / 2 : ℝ) * ε₀ ^ 2 * (M : ℝ)) :=
-          Real.rpow_le_rpow hp_pos.le hp_le hexp_nn
-      _ = (Real.exp (-(θ * Real.log x))) ^ ((3 / 2 : ℝ) * ε₀ ^ 2 * (M : ℝ)) := by
-          rw [Real.rpow_def_of_pos hxpos, ← Real.exp_neg, mul_comm]
-      _ = Real.exp (-(θ * Real.log x) * ((3 / 2 : ℝ) * ε₀ ^ 2 * (M : ℝ))) :=
-          (Real.exp_mul _ _).symm
-      _ = Real.exp (-((3 / 2 : ℝ) * ε₀ ^ 2 * (M : ℝ) * (θ * Real.log x))) := by ring_nf
-  exact h1.trans ((Real.exp_le_exp.mpr (neg_le_neg hexp_ge)).trans_eq
-    (exp_neg_three_r_add_three_log_two r))
+  real_log [hp_inv_ge_pow, hexp_ge, show (0 : ℝ) ≤ (3 / 2 : ℝ) * ε₀ ^ 2 * (M : ℝ) by positivity]
 
 /-- Helper: verify the shrinkage-failure inequality of
 `card_agree_kaneWilliamsB_lt_of_adaptiveShrinkage` under the asymptotic parameter choices. -/
@@ -2717,30 +2632,15 @@ private theorem asymp_shrink_bound
   have hL0_div_le : (L₀ : ℝ) / (L_T : ℝ) ≤ p⁻¹ ^ ((3 / 2 : ℝ) * (1 - 2 * ε₀)) :=
     asymp_shrink_ratio_le hβ0 hδ' hδ'le hε₀ hη hClog hCsh hx16 hLTpos
       hCKpos hL₀_le hLT_ge (hp_inv_eq ▸ hp_inv_ge_full) hT7
-  have h1 : ((L₀ : ℝ) / (L_T : ℝ)) ^ (ε₀ * (M : ℝ)) ≤
-      p ^ (-((3 / 2 : ℝ) * (1 - 2 * ε₀) * (ε₀ * (M : ℝ)))) := by
-    have hpinv : p⁻¹ ^ ((3 / 2 : ℝ) * (1 - 2 * ε₀)) = p ^ (-((3 / 2 : ℝ) * (1 - 2 * ε₀))) := by
-      rw [Real.inv_rpow hp_pos.le, Real.rpow_neg hp_pos.le]
-    calc ((L₀ : ℝ) / (L_T : ℝ)) ^ (ε₀ * (M : ℝ))
-        ≤ (p⁻¹ ^ ((3 / 2 : ℝ) * (1 - 2 * ε₀))) ^ (ε₀ * (M : ℝ)) :=
-          Real.rpow_le_rpow (by positivity) hL0_div_le hlam_pos.le
-      _ = (p ^ (-((3 / 2 : ℝ) * (1 - 2 * ε₀)))) ^ (ε₀ * (M : ℝ)) := by rw [hpinv]
-      _ = p ^ (-((3 / 2 : ℝ) * (1 - 2 * ε₀)) * (ε₀ * (M : ℝ))) :=
-          (Real.rpow_mul hp_pos.le _ _).symm
-      _ = p ^ (-((3 / 2 : ℝ) * (1 - 2 * ε₀) * (ε₀ * (M : ℝ)))) := by ring_nf
   have hcomb : ((L₀ : ℝ) / (L_T : ℝ)) ^ (ε₀ * (M : ℝ)) *
       p ^ ((3 / 2 : ℝ) * (1 - ε₀) * (ε₀ * (M : ℝ))) ≤
       p ^ ((3 / 2 : ℝ) * ε₀ ^ 2 * (M : ℝ)) := by
-    calc ((L₀ : ℝ) / (L_T : ℝ)) ^ (ε₀ * (M : ℝ)) *
-          p ^ ((3 / 2 : ℝ) * (1 - ε₀) * (ε₀ * (M : ℝ)))
-        ≤ p ^ (-((3 / 2 : ℝ) * (1 - 2 * ε₀) * (ε₀ * (M : ℝ)))) *
-            p ^ ((3 / 2 : ℝ) * (1 - ε₀) * (ε₀ * (M : ℝ))) :=
-          mul_le_mul_of_nonneg_right h1 (Real.rpow_nonneg hp_pos.le _)
-      _ = p ^ (-((3 / 2 : ℝ) * (1 - 2 * ε₀) * (ε₀ * (M : ℝ))) +
-            (3 / 2 : ℝ) * (1 - ε₀) * (ε₀ * (M : ℝ))) := (Real.rpow_add hp_pos _ _).symm
-      _ = p ^ ((3 / 2 : ℝ) * ε₀ ^ 2 * (M : ℝ)) := by
-          congr 1
-          ring
+    rcases Nat.eq_zero_or_pos L₀ with rfl | hL₀pos
+    · simp only [Nat.cast_zero, zero_div, Real.zero_rpow hlam_pos.ne', zero_mul]
+      positivity
+    · have hL₀r : (0 : ℝ) < L₀ := Nat.cast_pos.mpr hL₀pos
+      have hLTr : (0 : ℝ) < L_T := Nat.cast_pos.mpr hLTpos
+      real_log [hL0_div_le]
   exact hcomb.trans (asymp_shrink_tail_le hβhalf hε₀pos hθ hx16 hr10 hp_pos
     (hp_inv_eq ▸ hp_inv_ge_pow) hM_ge)
 
@@ -2763,11 +2663,7 @@ private theorem asymp_block_bound
   have hlog2_lt : Real.log 2 < 1 := by linarith [Real.log_two_lt_d9]
   have hrR : (10 : ℝ) ≤ r := Nat.ofNat_le_cast.mpr hr10
   have hL₀pos : (0 : ℝ) < L₀ := Nat.cast_pos.mpr (by omega)
-  have hlogL₀ : Real.log (L₀ : ℝ) ≤ 4 * Real.log x := by
-    calc Real.log (L₀ : ℝ) ≤ Real.log (x ^ (4 : ℕ)) := Real.log_le_log hL₀pos hL₀_le
-      _ = 4 * Real.log x := by
-          rw [Real.log_pow]
-          norm_num
+  have hlogL₀ : Real.log (L₀ : ℝ) ≤ 4 * Real.log x := by real_log [hL₀_le]
   have hlogL₀_nn : 0 ≤ Real.log (L₀ : ℝ) :=
     Real.log_nonneg (by exact_mod_cast (show 1 ≤ L₀ by omega))
   have hMlog : (M : ℝ) * Real.log (L₀ : ℝ) ≤ (4 * A_M + 1) * (r : ℝ) := by
@@ -2801,14 +2697,7 @@ private theorem asymp_block_bound
         mul_le_mul_of_nonneg_left hlog2_lt.le (Nat.cast_nonneg _)
       cast_linarith
     nlinarith
-  have hexp_eq : ((16 * r : ℕ) : ℝ) * (2 : ℝ) ^ ⌈(M : ℝ) * Real.log (L₀ : ℝ)⌉₊ *
-      Real.exp (-((C_K : ℝ) * (r : ℝ))) =
-      Real.exp (Real.log ((16 * r : ℕ) : ℝ) +
-        (⌈(M : ℝ) * Real.log (L₀ : ℝ)⌉₊ : ℝ) * Real.log 2 - (C_K : ℝ) * (r : ℝ)) := by
-    rw [sub_eq_add_neg, Real.exp_add, Real.exp_add, Real.exp_log hk_pos,
-      ← Real.log_pow (2 : ℝ) ⌈(M : ℝ) * Real.log (L₀ : ℝ)⌉₊, Real.exp_log (by positivity)]
-  rw [hexp_eq, ← exp_neg_three_r_add_three_log_two r]
-  exact Real.exp_le_exp.mpr (by linarith)
+  real_log [hlog_sum]
 
 private theorem asymp_verify_LT_bounds {β η C_log : ℝ} {n r : ℕ}
     (hη0 : 0 < η) (hClog : C_log = 1 + 2 / η) (hx16 : 16 ≤ (n : ℝ)) (hr10 : 10 ≤ r)

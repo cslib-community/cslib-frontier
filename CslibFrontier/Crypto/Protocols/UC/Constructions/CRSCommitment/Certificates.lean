@@ -177,7 +177,7 @@ private theorem polyBounded_elemLenBound (F : PrimeOrderGroupFamily) {d : ℕ �
       (fun p => F.elemLenBound (d p.secParam)) := by
   have hκ : ComputableInPolyTime (fun p : PPTParam 2 => p.secParam) (encPPTParam 2) encUnary := by
     fun_prop
-  simpa using (computableInPolyTime_elemLenBound F (hd.comp hκ)).polyBounded_length
+  simpa using (F.computableInPolyTime_elemLenBound (hd.comp hκ)).polyBounded_length
 
 private theorem polyBounded_length_order (F : PrimeOrderGroupFamily) {d : ℕ → F.Desc}
     (hd : ComputableInPolyTime d encUnary F.encDesc) :

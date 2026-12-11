@@ -93,6 +93,40 @@ private abbrev CompileSpec (c : Nat.Partrec.Code) : Prop :=
     (∀ y : ℕ, y ∈ c.eval x → ∃ π, EvalStmt (compile c) σ π ∧ π.get 0 = y) ∧
     (∀ π, EvalStmt (compile c) σ π → ∃ y ∈ c.eval x, π.get 0 = y)
 
+private theorem evalStmt_assign_eq {v : ℕ} {e : AExp} {σ : State} {z : ℤ}
+    (h : evalAExp σ e = z) : EvalStmt (.assign v e) σ (σ.set v z) :=
+  h ▸ EvalStmt.assign v e σ
+
+private theorem evalStmt_seq_of_eval {s₁ s₂ : Stmt} {σ τ π : State}
+    (h₁ : EvalStmt s₁ σ τ) (h : EvalStmt (.seq s₁ s₂) σ π) : EvalStmt s₂ τ π := by
+  cases h with
+  | seq h₁' h₂ => exact evalStmt_deterministic h₁' h₁ ▸ h₂
+
+private theorem evalStmt_seq_out {s : Stmt} {v : ℕ} {σ π : State}
+    (h : EvalStmt (.seq s (.assign 0 (.var v))) σ π) :
+    ∃ τ, EvalStmt s σ τ ∧ π.get 0 = τ.get v := by
+  cases h with
+  | seq hs ha =>
+    cases ha
+    exact ⟨_, hs, by simp [evalAExp]⟩
+
+@[elab_as_elim]
+private theorem evalStmt_while_ind {b : BExp} {s : Stmt} {motive : State → State → Prop}
+    {τ ρ : State} (h : EvalStmt (.whileDo b s) τ ρ)
+    (hfalse : ∀ {τ}, evalBExp τ b = false → motive τ τ)
+    (htrue : ∀ {τ τ' ρ}, evalBExp τ b = true → EvalStmt s τ τ' →
+      EvalStmt (.whileDo b s) τ' ρ → motive τ' ρ → motive τ ρ) :
+    motive τ ρ := by
+  generalize hw : Stmt.whileDo b s = w at h
+  induction h with
+  | whileFalse hb =>
+    cases hw
+    exact hfalse hb
+  | whileTrue hb hs hr _ ih =>
+    cases hw
+    exact htrue hb hs hr (ih rfl)
+  | _ => cases hw
+
 private theorem shift_compile_fwd {c : Nat.Partrec.Code} (hc : CompileSpec c)
     (k : ℕ) {σ : State} {x y : ℕ} (hx : σ.get k = x) (hy : y ∈ c.eval x) :
     ∃ τ, EvalStmt (shiftStmt k (compile c)) σ τ ∧
@@ -101,7 +135,8 @@ private theorem shift_compile_fwd {c : Nat.Partrec.Code} (hc : CompileSpec c)
   refine ⟨State.splice k σ ρ,
     (evalStmt_shiftStmt_iff k).2 ⟨by simpa using hρ, fun v hv ↦ State.get_splice_lt hv σ ρ⟩,
     ?_, fun v hv ↦ State.get_splice_lt hv σ ρ⟩
-  rw [State.get_splice_ge le_rfl]; simpa using hρ0
+  rw [State.get_splice_ge le_rfl]
+  simpa using hρ0
 
 private theorem shift_compile_bwd {c : Nat.Partrec.Code} (hc : CompileSpec c)
     (k : ℕ) {σ τ : State} {x : ℕ} (hx : σ.get k = x)
@@ -127,8 +162,8 @@ private theorem compile_unpair_proj {c : Nat.Partrec.Code} {var : ℕ} {proj : �
     CompileSpec c := by
   intro σ x hσ
   obtain ⟨τ, hunp, hτ1, hτ2⟩ := evalStmt_unpair0123 hσ
-  have hass : EvalStmt (.assign 0 (.var var)) τ (τ.set 0 (proj x : ℤ)) := by
-    simpa [evalAExp, hvar τ x hτ1 hτ2] using EvalStmt.assign 0 (.var var) τ
+  have hass : EvalStmt (.assign 0 (.var var)) τ (τ.set 0 (proj x : ℤ)) :=
+    evalStmt_assign_eq (hvar τ x hτ1 hτ2)
   have hev : EvalStmt (compile c) σ (τ.set 0 (proj x : ℤ)) := hc ▸ EvalStmt.seq hunp hass
   refine ⟨fun y hy ↦ ?_, fun π hπ ↦ ?_⟩
   · rw [heval, Part.mem_some_iff] at hy
@@ -136,29 +171,27 @@ private theorem compile_unpair_proj {c : Nat.Partrec.Code} {var : ℕ} {proj : �
     exact ⟨τ.set 0 (proj x : ℤ), hev, by simp⟩
   · have hEq := evalStmt_deterministic hπ hev
     subst hEq
-    exact ⟨proj x, by rw [heval]; exact Part.mem_some _, by simp⟩
+    exact ⟨proj x, (heval x).symm ▸ Part.mem_some _, by simp⟩
 
 private theorem compile_pair {cf cg : Nat.Partrec.Code}
     (ihf : CompileSpec cf) (ihg : CompileSpec cg) : CompileSpec (.pair cf cg) := by
   intro σ x hσ
   set σ₁ := σ.set 1 (x : ℤ)
-  have h1 : EvalStmt (.assign 1 (.var 0)) σ σ₁ := by
-    simpa [evalAExp, hσ] using EvalStmt.assign 1 (.var 0) σ
+  have h1 : EvalStmt (.assign 1 (.var 0)) σ σ₁ := evalStmt_assign_eq hσ
   set σ₂ := σ₁.set 2 (x : ℤ)
-  have h2 : EvalStmt (.assign 2 (.var 1)) σ₁ σ₂ := by
-    simpa [evalAExp, σ₁] using EvalStmt.assign 2 (.var 1) σ₁
-  have hσ₂_1 : σ₂.get 1 = x := by rw [State.get_set_ne _ (by decide)]; simp [σ₁]
+  have h2 : EvalStmt (.assign 2 (.var 1)) σ₁ σ₂ := evalStmt_assign_eq (State.get_set_self σ 1 _)
+  have hσ₂_1 : σ₂.get 1 = x := by rw [State.get_set_ne _ (by decide), State.get_set_self]
   have hσ₂_2 : σ₂.get 2 = x := State.get_set_self _ _ _
-  constructor
-  · intro y hy
-    simp only [Nat.Partrec.Code.eval, Seq.seq, Functor.map, Part.mem_bind_iff,
-      Part.mem_map_iff] at hy
-    obtain ⟨_, ⟨a, ha, rfl⟩, b, hb, rfl⟩ := hy
+  have hpair_iff (y : ℕ) : y ∈ (Nat.Partrec.Code.pair cf cg).eval x ↔
+      ∃ a ∈ cf.eval x, ∃ b ∈ cg.eval x, Nat.pair a b = y := by
+    simp [Nat.Partrec.Code.eval, Seq.seq, Functor.map]
+  have hfwd : ∀ y : ℕ, y ∈ (Nat.Partrec.Code.pair cf cg).eval x →
+      ∃ π, EvalStmt (compile (.pair cf cg)) σ π ∧ π.get 0 = y := by
+    intro y hy
+    obtain ⟨a, ha, b, hb, rfl⟩ := (hpair_iff y).1 hy
     obtain ⟨σ₃, h3, hσ₃_2, hpres3⟩ := shift_compile_fwd ihf 2 hσ₂_2 ha
-    have hσ₃_1 : σ₃.get 1 = x := (hpres3 1 (by decide)).trans hσ₂_1
-    set σ₄ := σ₃.set 3 (x : ℤ)
-    have h4 : EvalStmt (.assign 3 (.var 1)) σ₃ σ₄ := by
-      simpa [evalAExp, hσ₃_1] using EvalStmt.assign 3 (.var 1) σ₃
+    have h4 : EvalStmt (.assign 3 (.var 1)) σ₃ (σ₃.set 3 (x : ℤ)) :=
+      evalStmt_assign_eq ((hpres3 1 (by decide)).trans hσ₂_1)
     obtain ⟨σ₅, h5, hσ₅_3, hpres5⟩ := shift_compile_fwd ihg 3 (State.get_set_self σ₃ 3 x) hb
     have hσ₅_2 : σ₅.get 2 = a := by
       rw [hpres5 2 (by decide), State.get_set_ne _ (by decide), hσ₃_2]
@@ -167,34 +200,19 @@ private theorem compile_pair {cf cg : Nat.Partrec.Code}
     exact ⟨σ₅.set 0 (Nat.pair a b : ℤ),
       EvalStmt.seq h1 (EvalStmt.seq h2 (EvalStmt.seq h3
         (EvalStmt.seq h4 (EvalStmt.seq h5 h6)))), by simp⟩
-  · intro π hπ
-    cases hπ with
-    | seq h1' hrest =>
-      have e1 := evalStmt_deterministic h1' h1; subst e1
-      cases hrest with
-      | seq h2' hrest =>
-        have e2 := evalStmt_deterministic h2' h2; subst e2
-        cases hrest with
-        | @seq _ _ _ τ₃ _ h3' hrest =>
-          obtain ⟨a, ha, ha2, hpres3⟩ := shift_compile_bwd ihf 2 hσ₂_2 h3'
-          cases hrest with
-          | seq h4' hrest =>
-            have hτ₃_1 : τ₃.get 1 = x := (hpres3 1 (by decide)).trans hσ₂_1
-            have h4 : EvalStmt (.assign 3 (.var 1)) τ₃ (τ₃.set 3 (x : ℤ)) := by
-              simpa [evalAExp, hτ₃_1] using EvalStmt.assign 3 (.var 1) τ₃
-            have e4 := evalStmt_deterministic h4' h4; subst e4
-            cases hrest with
-            | @seq _ _ _ τ₅ _ h5' h6' =>
-              obtain ⟨b, hb, hb3, hpres5⟩ := shift_compile_bwd ihg 3 (State.get_set_self τ₃ 3 x) h5'
-              have hτ₅_2 : τ₅.get 2 = a := by
-                rw [hpres5 2 (by decide), State.get_set_ne _ (by decide), ha2]
-              have h6 := evalStmt_stmtPair (aVar := 2) (bVar := 3) (outVar := 0)
-                (by decide) (by decide) hτ₅_2 hb3
-              have e6 := evalStmt_deterministic h6' h6; subst e6
-              refine ⟨Nat.pair a b, ?_, by simp⟩
-              simp only [Nat.Partrec.Code.eval, Seq.seq, Functor.map, Part.mem_bind_iff,
-                Part.mem_map_iff]
-              exact ⟨Nat.pair a, ⟨a, ha, rfl⟩, b, hb, rfl⟩
+  refine ⟨hfwd, fun π hπ ↦ ?_⟩
+  cases evalStmt_seq_of_eval h2 (evalStmt_seq_of_eval h1 hπ) with
+  | @seq _ _ _ τ₃ _ h3' hrest =>
+    obtain ⟨a, ha, -, hpres3⟩ := shift_compile_bwd ihf 2 hσ₂_2 h3'
+    have h4 : EvalStmt (.assign 3 (.var 1)) τ₃ (τ₃.set 3 (x : ℤ)) :=
+      evalStmt_assign_eq ((hpres3 1 (by decide)).trans hσ₂_1)
+    cases evalStmt_seq_of_eval h4 hrest with
+    | seq h5' _ =>
+      obtain ⟨b, hb, -, -⟩ := shift_compile_bwd ihg 3 (State.get_set_self τ₃ 3 x) h5'
+      have hab : Nat.pair a b ∈ (Nat.Partrec.Code.pair cf cg).eval x :=
+        (hpair_iff _).2 ⟨a, ha, b, hb, rfl⟩
+      obtain ⟨π', hπ', hπ'0⟩ := hfwd _ hab
+      exact ⟨Nat.pair a b, hab, evalStmt_deterministic hπ hπ' ▸ hπ'0⟩
 
 private theorem evalStmt_precPair {a i acc : ℕ} {τ : State}
     (h1 : τ.get 1 = a) (h3 : τ.get 3 = i) (h4 : τ.get 4 = acc) :
@@ -226,13 +244,12 @@ private theorem precBody_fwd {cg : Nat.Partrec.Code} (ihg : CompileSpec cg)
   have hτ3_3 : τ3.get 3 = i := by
     rw [hpres 3 (by decide), State.get_set_ne _ (by decide), State.get_set_ne _ (by decide), h3]
   set τ4 := τ3.set 4 (acc' : ℤ)
-  have hset_acc : EvalStmt (.assign 4 (.var 6)) τ3 τ4 := by
-    simpa [evalAExp, hτ3_6] using EvalStmt.assign 4 (.var 6) τ3
-  have hτ4_3 : τ4.get 3 = i := by rw [State.get_set_ne _ (by decide), hτ3_3]
-  set τ5 := τ4.set 3 ((i + 1 : ℕ) : ℤ)
-  have hinc : EvalStmt (.assign 3 (.add (.var 3) .one)) τ4 τ5 := by
-    simpa [evalAExp, hτ4_3, τ5] using EvalStmt.assign 3 (.add (.var 3) .one) τ4
-  refine ⟨τ5, EvalStmt.seq hp1 (EvalStmt.seq hp2 (EvalStmt.seq hcg
+  have hset_acc : EvalStmt (.assign 4 (.var 6)) τ3 τ4 := evalStmt_assign_eq hτ3_6
+  have hinc : EvalStmt (.assign 3 (.add (.var 3) .one)) τ4 (τ4.set 3 ((i + 1 : ℕ) : ℤ)) := by
+    refine evalStmt_assign_eq ?_
+    rw [evalAExp, evalAExp, evalAExp, State.get_set_ne _ (by decide), hτ3_3]
+    simp
+  refine ⟨τ4.set 3 ((i + 1 : ℕ) : ℤ), EvalStmt.seq hp1 (EvalStmt.seq hp2 (EvalStmt.seq hcg
     (EvalStmt.seq hset_acc hinc))), ?_, ?_, State.get_set_self _ _ _,
     by rw [State.get_set_ne _ (by decide), State.get_set_self]⟩
   · rw [State.get_set_ne _ (by decide), State.get_set_ne _ (by decide), hτ3_1]
@@ -245,20 +262,12 @@ private theorem precBody_bwd {cg : Nat.Partrec.Code} (ihg : CompileSpec cg)
     ∃ acc' ∈ cg.eval (Nat.pair a (Nat.pair i acc)),
       τ'.get 1 = a ∧ τ'.get 2 = n ∧ τ'.get 3 = (i + 1 : ℕ) ∧ τ'.get 4 = acc' := by
   obtain ⟨hp1, hp2⟩ := evalStmt_precPair h1 h3 h4
-  cases hstep with
-  | seq h1' hrest =>
-    have e1 := evalStmt_deterministic h1' hp1; subst e1
-    cases hrest with
-    | seq h2' hrest =>
-      have e2 := evalStmt_deterministic h2' hp2; subst e2
-      cases hrest with
-      | seq hcg hrest =>
-        obtain ⟨acc', hacc', -, -⟩ := shift_compile_bwd ihg 6 (State.get_set_self _ _ _) hcg
-        obtain ⟨τ'', hstep'', h1'', h2'', h3'', h4''⟩ := precBody_fwd ihg h1 h2 h3 h4 hacc'
-        have e_all := evalStmt_deterministic
-          (EvalStmt.seq h1' (EvalStmt.seq h2' (EvalStmt.seq hcg hrest))) hstep''
-        subst e_all
-        exact ⟨acc', hacc', h1'', h2'', h3'', h4''⟩
+  cases evalStmt_seq_of_eval hp2 (evalStmt_seq_of_eval hp1 hstep) with
+  | seq hcg _ =>
+    obtain ⟨acc', hacc', -, -⟩ := shift_compile_bwd ihg 6 (State.get_set_self _ _ _) hcg
+    obtain ⟨τ'', hstep'', h1'', h2'', h3'', h4''⟩ := precBody_fwd ihg h1 h2 h3 h4 hacc'
+    rw [evalStmt_deterministic hstep hstep'']
+    exact ⟨acc', hacc', h1'', h2'', h3'', h4''⟩
 
 private theorem compile_prec {cf cg : Nat.Partrec.Code}
     (ihf : CompileSpec cf) (ihg : CompileSpec cg) : CompileSpec (.prec cf cg) := by
@@ -267,120 +276,58 @@ private theorem compile_prec {cf cg : Nat.Partrec.Code}
   set n := x.unpair.2
   obtain ⟨σu, hunp, hσu_1, hσu_2⟩ := evalStmt_unpair0123 hσ
   set σa := σu.set 4 (a : ℤ)
-  have hset4 : EvalStmt (.assign 4 (.var 1)) σu σa := by
-    simpa [evalAExp, hσu_1] using EvalStmt.assign 4 (.var 1) σu
+  have hset4 : EvalStmt (.assign 4 (.var 1)) σu σa := evalStmt_assign_eq hσu_1
+  let loop := Stmt.whileDo (.lt (.var 3) (.var 2)) (precLoopBody (compile cg))
   let recVal : ℕ → Part ℕ :=
-    Nat.rec (motive := fun _ ↦ Part ℕ) (cf.eval a)
-      (fun i IH ↦ IH.bind fun v ↦ cg.eval (Nat.pair a (Nat.pair i v)))
+    Nat.rec (cf.eval a) fun i IH ↦ IH.bind fun v ↦ cg.eval (Nat.pair a (Nat.pair i v))
   have hrec_eval : Nat.Partrec.Code.eval (.prec cf cg) x = recVal n := by
     simp [Nat.Partrec.Code.eval, Nat.unpaired, recVal, a, n, bind]
-  constructor
-  · intro y hy
-    rw [hrec_eval] at hy
-    have htrace : ∀ (k : ℕ) (v : ℕ), v ∈ recVal k →
-        ∃ (σb : State) (states : Fin (k + 1) → State),
-          EvalStmt (shiftStmt 4 (compile cf)) σa σb ∧
-          states 0 = σb.set 3 0 ∧
-          (∀ i : Fin (k + 1), (states i).get 1 = a ∧ (states i).get 2 = n ∧
-            (states i).get 3 = (i.val : ℕ)) ∧
-          (states (Fin.last k)).get 4 = v ∧
-          (∀ i : Fin k, EvalStmt (precLoopBody (compile cg))
-            (states i.castSucc) (states i.succ)) := by
-      intro k
+  have hinit {τ : State} (hp : ∀ v < 4, τ.get v = σa.get v) :
+      (τ.set 3 0).get 1 = a ∧ (τ.set 3 0).get 2 = n := by
+    simp [State.get_set_ne, hp 1 (by decide), hp 2 (by decide), σa, hσu_1, hσu_2, a, n]
+  refine ⟨fun y hy ↦ ?_, fun π hπ ↦ ?_⟩
+  · rw [hrec_eval] at hy
+    have hwalk (k : ℕ) : k ≤ n → ∀ v ∈ recVal k, ∃ σb τ, EvalStmt (shiftStmt 4 (compile cf)) σa σb ∧
+        (∀ ρ, EvalStmt loop τ ρ → EvalStmt loop (σb.set 3 0) ρ) ∧
+        τ.get 1 = a ∧ τ.get 2 = n ∧ τ.get 3 = (k : ℕ) ∧ τ.get 4 = v := by
       induction k with
       | zero =>
-        intro v hv
+        intro _ v hv
         obtain ⟨σb, hcf, hσb_4, hpres4⟩ := shift_compile_fwd ihf 4 (State.get_set_self _ _ _) hv
-        refine ⟨σb, fun _ ↦ σb.set 3 0, hcf, rfl, fun i ↦ ?_,
-          by rw [State.get_set_ne _ (by decide), hσb_4], fun i ↦ Fin.elim0 i⟩
-        refine ⟨?_, ?_, by simp [Fin.eq_zero i]⟩
-        · rw [State.get_set_ne _ (by decide), hpres4 1 (by decide),
-            State.get_set_ne _ (by decide), hσu_1]
-        · rw [State.get_set_ne _ (by decide), hpres4 2 (by decide),
-            State.get_set_ne _ (by decide), hσu_2]
+        exact ⟨σb, σb.set 3 0, hcf, fun _ h ↦ h, (hinit hpres4).1, (hinit hpres4).2,
+          by simp, by rw [State.get_set_ne _ (by decide), hσb_4]⟩
       | succ k ih =>
-        intro v hv
+        intro hk v hv
         obtain ⟨u, hu, huv⟩ := Part.mem_bind_iff.1 hv
-        obtain ⟨σb, states, hcf, h0, hregs, hlast, hsteps⟩ := ih u hu
-        obtain ⟨h1, h2, h3⟩ := hregs (Fin.last k)
-        obtain ⟨τ', hstep', h1', h2', h3', h4'⟩ := precBody_fwd ihg h1 h2 h3 hlast huv
-        refine ⟨σb, Fin.snoc states τ', hcf, ?_, fun i ↦ ?_, ?_, fun i ↦ ?_⟩
-        · rw [show (0 : Fin (k + 2)) = (0 : Fin (k + 1)).castSucc from rfl, Fin.snoc_castSucc, h0]
-        · refine Fin.lastCases ?_ (fun j ↦ ?_) i
-          · rw [Fin.snoc_last]; exact ⟨h1', h2', by simpa using h3'⟩
-          · rw [Fin.snoc_castSucc]; exact hregs j
-        · rw [Fin.snoc_last]; exact h4'
-        · refine Fin.lastCases ?_ (fun j ↦ ?_) i
-          · rw [Fin.snoc_castSucc, Fin.succ_last, Fin.snoc_last]; exact hstep'
-          · rw [Fin.snoc_castSucc, ← Fin.castSucc_succ, Fin.snoc_castSucc]; exact hsteps j
-    obtain ⟨σb, states, hcf, h0, hregs, hlast, hsteps⟩ := htrace n y hy
-    have hloop : EvalStmt (.whileDo (.lt (.var 3) (.var 2)) (precLoopBody (compile cg)))
-        (σb.set 3 0) (states (Fin.last n)) := by
-      refine evalStmt_while_iff_exists_seq.2 ⟨n, states, h0, rfl, fun i ↦ ⟨?_, hsteps i⟩, ?_⟩
-      · obtain ⟨_, h2, h3⟩ := hregs i.castSucc
-        simp only [evalBExp, evalAExp, h2, h3, decide_eq_true_eq]
-        exact_mod_cast i.isLt
-      · obtain ⟨_, h2, h3⟩ := hregs (Fin.last n)
-        simp [evalBExp, evalAExp, h2, h3]
-    set ρ := states (Fin.last n)
-    have hout : EvalStmt (.assign 0 (.var 4)) ρ (ρ.set 0 (y : ℤ)) := by
-      simpa [evalAExp, hlast] using EvalStmt.assign 0 (.var 4) ρ
-    exact ⟨ρ.set 0 (y : ℤ),
-      EvalStmt.seq hunp (EvalStmt.seq hset4 (EvalStmt.seq hcf
-        (EvalStmt.seq (EvalStmt.assign 3 .zero σb) (EvalStmt.seq hloop hout)))), by simp⟩
-  · intro π hπ
-    cases hπ with
-    | seq h1 hrest =>
-      have e1 := evalStmt_deterministic h1 hunp; subst e1
-      cases hrest with
-      | seq h2 hrest =>
-        have e2 := evalStmt_deterministic h2 hset4; subst e2
-        cases hrest with
-        | @seq _ _ _ τcf _ hcf hrest =>
-          obtain ⟨v₀, hv₀, hv₀4, hpres4⟩ := shift_compile_bwd ihf 4 (State.get_set_self _ _ _) hcf
-          cases hrest with
-          | seq hset3 hrest =>
-            cases hset3
-            cases hrest with
-            | seq hloop hout =>
-              cases hout
-              obtain ⟨k, states, h0, hk, hsteps, hfalse⟩ := evalStmt_while_iff_exists_seq.1 hloop
-              have hinv : ∀ (i : ℕ) (hi : i ≤ k),
-                  (states ⟨i, by omega⟩).get 1 = a ∧
-                  (states ⟨i, by omega⟩).get 2 = n ∧
-                  (states ⟨i, by omega⟩).get 3 = (i : ℕ) ∧
-                  ∃ v ∈ recVal i, (states ⟨i, by omega⟩).get 4 = v := by
-                intro i
-                induction i with
-                | zero =>
-                  intro _
-                  rw [show (⟨0, _⟩ : Fin (k + 1)) = 0 from rfl, h0]
-                  refine ⟨?_, ?_, by simp [evalAExp], v₀, hv₀,
-                    by rw [State.get_set_ne _ (by decide), hv₀4]⟩
-                  · rw [State.get_set_ne _ (by decide), hpres4 1 (by decide),
-                      State.get_set_ne _ (by decide), hσu_1]
-                  · rw [State.get_set_ne _ (by decide), hpres4 2 (by decide),
-                      State.get_set_ne _ (by decide), hσu_2]
-                | succ i ih =>
-                  intro hi
-                  obtain ⟨h1, h2, h3, v, hv, h4⟩ := ih (by omega)
-                  have hs := (hsteps ⟨i, by omega⟩).2
-                  obtain ⟨v', hv', h1', h2', h3', h4'⟩ := precBody_bwd ihg h1 h2 h3 h4 hs
-                  exact ⟨h1', h2', h3', v', Part.mem_bind_iff.2 ⟨v, hv, hv'⟩, h4'⟩
-              obtain ⟨_, h2k, h3k, y, hy, h4k⟩ := hinv k le_rfl
-              rw [hk] at h2k h3k h4k
-              simp only [evalBExp, evalAExp, h2k, h3k, decide_eq_false_iff_not, not_lt] at hfalse
-              have hkn : k = n := by
-                cases k with
-                | zero => omega
-                | succ m =>
-                  have hb := (hsteps ⟨m, Nat.lt_succ_self m⟩).1
-                  obtain ⟨_, h2m, h3m, _⟩ := hinv m (Nat.le_succ m)
-                  simp only [evalBExp, evalAExp, Fin.castSucc_mk, h2m, h3m,
-                    decide_eq_true_eq] at hb
-                  omega
-              subst hkn
-              exact ⟨y, hrec_eval.symm ▸ hy, by simpa [evalAExp] using h4k⟩
+        obtain ⟨σb, τ, hcf, hpre, h1, h2, h3, h4⟩ := ih (by omega) u hu
+        obtain ⟨τ', hstep, h1', h2', h3', h4'⟩ := precBody_fwd ihg h1 h2 h3 h4 huv
+        exact ⟨σb, τ', hcf, fun ρ hρ ↦ hpre ρ (EvalStmt.whileTrue
+          (by simpa [evalBExp, evalAExp, h2, h3] using (by omega : k < n)) hstep hρ),
+          h1', h2', h3', h4'⟩
+    obtain ⟨σb, ρ, hcf, hpre, -, h2, h3, h4⟩ := hwalk n le_rfl y hy
+    exact ⟨ρ.set 0 (y : ℤ), EvalStmt.seq hunp (EvalStmt.seq hset4 (EvalStmt.seq hcf
+      (EvalStmt.seq (EvalStmt.assign 3 .zero σb) (EvalStmt.seq
+        (hpre ρ (EvalStmt.whileFalse (by simp [evalBExp, evalAExp, h2, h3])))
+        (evalStmt_assign_eq h4))))), by simp⟩
+  · cases evalStmt_seq_of_eval hset4 (evalStmt_seq_of_eval hunp hπ) with
+    | @seq _ _ _ τcf _ hcf hrest =>
+      obtain ⟨v₀, hv₀, hv₀4, hpres4⟩ := shift_compile_bwd ihf 4 (State.get_set_self _ _ _) hcf
+      obtain ⟨τ', hloop, hπ0⟩ :=
+        evalStmt_seq_out (evalStmt_seq_of_eval (EvalStmt.assign 3 .zero τcf) hrest)
+      have hloop_bwd {τ ρ : State} (h : EvalStmt loop τ ρ) :
+          ∀ i ≤ n, τ.get 1 = a → τ.get 2 = n → τ.get 3 = (i : ℕ) →
+          ∀ v ∈ recVal i, τ.get 4 = v → ∃ y ∈ recVal n, ρ.get 4 = y := by
+        refine evalStmt_while_ind h ?_ ?_
+        · intro τ hb i hi _ h2 h3 v hv h4
+          simp only [evalBExp, evalAExp, h2, h3, decide_eq_false_iff_not, not_lt] at hb
+          exact ⟨v, (show i = n by omega) ▸ hv, h4⟩
+        · intro τ τ' ρ hb hstep _ ih i hi h1 h2 h3 v hv h4
+          simp only [evalBExp, evalAExp, h2, h3, decide_eq_true_eq] at hb
+          obtain ⟨v', hv', h1', h2', h3', h4'⟩ := precBody_bwd ihg h1 h2 h3 h4 hstep
+          exact ih (i + 1) (by omega) h1' h2' h3' v' (Part.mem_bind_iff.2 ⟨v, hv, hv'⟩) h4'
+      obtain ⟨y, hy, h4k⟩ := hloop_bwd hloop 0 (Nat.zero_le n) (hinit hpres4).1 (hinit hpres4).2
+        (by simp [evalAExp]) v₀ hv₀ (by rw [State.get_set_ne _ (by decide), hv₀4])
+      exact ⟨y, hrec_eval.symm ▸ hy, hπ0.trans h4k⟩
 
 private theorem rfindBody_fwd {cf : Nat.Partrec.Code} (ihf : CompileSpec cf)
     {a k r : ℕ} {τ : State}
@@ -429,16 +376,12 @@ private theorem rfindBody_bwd {cf : Nat.Partrec.Code} (ihf : CompileSpec cf)
       (r ≠ 0 → τ'.get 2 = (k + 1 : ℕ) ∧ τ'.get 3 = 1) := by
   have hp := evalStmt_stmtPair (aVar := 1) (bVar := 2) (outVar := 4)
     (by decide) (by decide) h1 h2
-  cases hstep with
-  | seq h1' hrest =>
-    have e1 := evalStmt_deterministic h1' hp; subst e1
-    cases hrest with
-    | seq hcf hrest =>
-      obtain ⟨r, hr, -, -⟩ := shift_compile_bwd ihf 4 (State.get_set_self _ _ _) hcf
-      obtain ⟨τ'', hstep'', ht''1, ht''0, ht''ne⟩ := rfindBody_fwd ihf h1 h2 h3 hr
-      have e_all := evalStmt_deterministic (EvalStmt.seq h1' (EvalStmt.seq hcf hrest)) hstep''
-      subst e_all
-      exact ⟨r, hr, ht''1, ht''0, ht''ne⟩
+  cases evalStmt_seq_of_eval hp hstep with
+  | seq hcf _ =>
+    obtain ⟨r, hr, -, -⟩ := shift_compile_bwd ihf 4 (State.get_set_self _ _ _) hcf
+    obtain ⟨τ'', hstep'', ht''1, ht''0, ht''ne⟩ := rfindBody_fwd ihf h1 h2 h3 hr
+    rw [evalStmt_deterministic hstep hstep'']
+    exact ⟨r, hr, ht''1, ht''0, ht''ne⟩
 
 private theorem compile_rfind' {cf : Nat.Partrec.Code} (ihf : CompileSpec cf) :
     CompileSpec (.rfind' cf) := by
@@ -447,105 +390,58 @@ private theorem compile_rfind' {cf : Nat.Partrec.Code} (ihf : CompileSpec cf) :
   set m := x.unpair.2
   obtain ⟨σu, hunp, hσu_1, hσu_2⟩ := evalStmt_unpair0123 hσ
   set σf := σu.set 3 1
-  have hset3 : EvalStmt (.assign 3 .one) σu σf := EvalStmt.assign 3 .one σu
-  have hσf_1 : σf.get 1 = a := by rw [State.get_set_ne _ (by decide), hσu_1]
-  have hσf_2 : σf.get 2 = m := by rw [State.get_set_ne _ (by decide), hσu_2]
-  have hσf_3 : σf.get 3 = 1 := State.get_set_self _ _ _
-  constructor
-  · intro y hy
-    rw [Nat.Partrec.Code.eval, Nat.unpaired] at hy
-    simp only [Part.mem_map_iff] at hy
-    obtain ⟨d, hd_rfind, rfl⟩ := hy
-    obtain ⟨hzero, hprev⟩ := Nat.mem_rfind.1 hd_rfind
-    have hloop_fwd : ∀ j ≤ d, ∀ τ : State,
-        τ.get 1 = a → τ.get 2 = ((m + j : ℕ) : ℤ) → τ.get 3 = 1 →
-        ∃ ρ, EvalStmt (.whileDo (.eq (.var 3) .one) (rfindLoopBody (compile cf))) τ ρ ∧
-          ρ.get 2 = ((d + m : ℕ) : ℤ) := by
-      intro j hj
-      obtain ⟨rem, hrem⟩ := Nat.exists_eq_add_of_le hj
-      induction rem generalizing j with
+  have hσf : σf.get 1 = a ∧ σf.get 2 = m := by simp [σf, State.get_set_ne, hσu_1, hσu_2, a, m]
+  let loop := Stmt.whileDo (.eq (.var 3) .one) (rfindLoopBody (compile cf))
+  let IsMin (k d : ℕ) : Prop :=
+    0 ∈ cf.eval (Nat.pair a (d + k)) ∧ ∀ j < d, ∃ r ∈ cf.eval (Nat.pair a (j + k)), r ≠ 0
+  have hrfind_iff (y : ℕ) : y ∈ (Nat.Partrec.Code.rfind' cf).eval x ↔
+      ∃ d, IsMin m d ∧ d + m = y := by
+    simp only [Nat.Partrec.Code.eval, Nat.unpaired, Part.mem_map_iff, IsMin, a, m]
+    exact exists_congr fun d ↦ and_congr_left fun _ ↦
+      Nat.mem_rfind.trans (by simp [Part.mem_map_iff])
+  refine ⟨fun y hy ↦ ?_, fun π hπ ↦ ?_⟩
+  · obtain ⟨d, hmin, rfl⟩ := (hrfind_iff y).1 hy
+    have hloop_fwd (d' : ℕ) : ∀ (k : ℕ) (τ : State), IsMin k d' →
+        τ.get 1 = a → τ.get 2 = k → τ.get 3 = 1 →
+        ∃ ρ, EvalStmt loop τ ρ ∧ ρ.get 2 = ((d' + k : ℕ) : ℤ) := by
+      induction d' with
       | zero =>
-        intro τ h1 h2 h3
-        have hjd : j = d := by omega
-        obtain ⟨r, hr, hr0⟩ := (Part.mem_map_iff _).1 hzero
-        have : r = 0 := of_decide_eq_true hr0
-        subst this
-        have h2' : τ.get 2 = ((d + m : ℕ) : ℤ) := by rw [hjd, add_comm] at h2; exact h2
-        obtain ⟨τ', hstep, _, h0, _⟩ := rfindBody_fwd ihf h1 h2' h3 hr
-        exact ⟨τ',
-          EvalStmt.whileTrue (by simp [evalBExp, evalAExp, h3]) hstep
-            (EvalStmt.whileFalse (by simp [evalBExp, evalAExp, (h0 rfl).2])),
-          (h0 rfl).1⟩
-      | succ rem ih =>
-        intro τ h1 h2 h3
-        obtain ⟨r, hr, hrne⟩ := (Part.mem_map_iff _).1 (hprev (by omega : j < d))
-        have hr_ne0 : r ≠ 0 := of_decide_eq_false hrne
-        have hr' : r ∈ cf.eval (Nat.pair a (m + j)) := by simpa [add_comm] using hr
-        obtain ⟨τ', hstep, h1', _, hne⟩ := rfindBody_fwd ihf h1 h2 h3 hr'
-        have h2' : τ'.get 2 = ((m + (j + 1) : ℕ) : ℤ) := by
-          simpa [Nat.add_assoc] using (hne hr_ne0).1
-        obtain ⟨ρ, hρ, hρ2⟩ := ih (j + 1) (by omega) (by omega) τ' h1' h2' (hne hr_ne0).2
-        exact ⟨ρ, EvalStmt.whileTrue (by simp [evalBExp, evalAExp, h3]) hstep hρ, hρ2⟩
-    obtain ⟨ρ, hρ, hρ2⟩ := hloop_fwd 0 (Nat.zero_le d) σf hσf_1 (by simpa using hσf_2) hσf_3
-    have hout : EvalStmt (.assign 0 (.var 2)) ρ (ρ.set 0 ((d + m : ℕ) : ℤ)) := by
-      simpa [evalAExp, hρ2] using EvalStmt.assign 0 (.var 2) ρ
-    exact ⟨ρ.set 0 ((d + m : ℕ) : ℤ),
-      EvalStmt.seq hunp (EvalStmt.seq hset3 (EvalStmt.seq hρ hout)), by simp [m]⟩
-  · intro π hπ
-    cases hπ with
-    | seq h1 hrest =>
-      have e1 := evalStmt_deterministic h1 hunp; subst e1
-      cases hrest with
-      | seq h2 hrest =>
-        have e2 := evalStmt_deterministic h2 hset3; subst e2
-        cases hrest with
-        | seq hlp hout =>
-          cases hout
-          have hloop_bwd : ∀ (τ ρ : State),
-              EvalStmt (.whileDo (.eq (.var 3) .one) (rfindLoopBody (compile cf))) τ ρ →
-              ∀ k : ℕ, τ.get 1 = a → τ.get 2 = k → τ.get 3 = 1 →
-              ∃ d : ℕ,
-                (0 : ℕ) ∈ cf.eval (Nat.pair a (d + k)) ∧
-                (∀ j < d, ∃ r ∈ cf.eval (Nat.pair a (j + k)), r ≠ 0) ∧
-                ρ.get 2 = ((d + k : ℕ) : ℤ) := by
-            intro τ ρ hlp'
-            generalize hw :
-              Stmt.whileDo (.eq (.var 3) .one) (rfindLoopBody (compile cf)) = w at hlp'
-            induction hlp' with
-            | whileFalse hb =>
-              intro _ _ _ h3; cases hw; simp [evalBExp, evalAExp, h3] at hb
-            | whileTrue _ hstep hrest _ ih2 =>
-              intro k h1 h2 h3
-              cases hw
-              obtain ⟨r, hr, h1', h0, hne⟩ := rfindBody_bwd ihf h1 h2 h3 hstep
-              by_cases hr0 : r = 0
-              · subst hr0
-                have hrest_eq := evalStmt_deterministic hrest
-                  (EvalStmt.whileFalse (by simp [evalBExp, evalAExp, (h0 rfl).2]))
-                subst hrest_eq
-                exact ⟨0, by simpa using hr, fun j hj ↦ absurd hj (Nat.not_lt_zero j),
-                  by simpa using (h0 rfl).1⟩
-              · obtain ⟨d', hd0, hdprev, hd2⟩ :=
-                  ih2 rfl (k + 1) h1' (hne hr0).1 (hne hr0).2
-                refine ⟨d' + 1,
-                  by simpa [Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using hd0,
-                  ?_, by simpa [Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using hd2⟩
-                intro j hj
-                cases j with
-                | zero => exact ⟨r, by simpa using hr, hr0⟩
-                | succ j' =>
-                  obtain ⟨r', hr', hr'ne⟩ := hdprev j' (by omega)
-                  exact ⟨r', by simpa [Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using hr',
-                    hr'ne⟩
-            | _ => cases hw
-          obtain ⟨d, hd0, hdprev, hd2⟩ := hloop_bwd _ _ hlp m hσf_1 hσf_2 hσf_3
-          refine ⟨d + m, ?_, by simpa [evalAExp] using hd2⟩
-          rw [Nat.Partrec.Code.eval, Nat.unpaired]
-          simp only [Part.mem_map_iff, Functor.map]
-          refine ⟨d, Nat.mem_rfind.2 ⟨?_, fun {j} hj ↦ ?_⟩, rfl⟩
-          · exact (Part.mem_map_iff _).2 ⟨0, hd0, by simp⟩
-          · obtain ⟨r, hr, hrne⟩ := hdprev j hj
-            exact (Part.mem_map_iff _).2 ⟨r, hr, by simp [hrne]⟩
+        rintro k τ ⟨hz, _⟩ h1 h2 h3
+        obtain ⟨τ', hstep, _, h0, _⟩ := rfindBody_fwd ihf h1 h2 h3 (by simpa using hz)
+        exact ⟨τ', EvalStmt.whileTrue (by simp [evalBExp, evalAExp, h3]) hstep
+          (EvalStmt.whileFalse (by simp [evalBExp, evalAExp, (h0 rfl).2])),
+          by simpa using (h0 rfl).1⟩
+      | succ d' ih =>
+        rintro k τ ⟨hz, hp⟩ h1 h2 h3
+        obtain ⟨r, hr, hr0⟩ := hp 0 (Nat.zero_lt_succ d')
+        obtain ⟨τ', hstep, h1', _, hne⟩ := rfindBody_fwd ihf h1 h2 h3 (by simpa using hr)
+        obtain ⟨ρ, hρ, hρ2⟩ := ih (k + 1) τ' ⟨Nat.succ_add_eq_add_succ d' k ▸ hz,
+          fun j hj ↦ Nat.succ_add_eq_add_succ j k ▸ hp (j + 1) (Nat.succ_lt_succ hj)⟩
+          h1' (hne hr0).1 (hne hr0).2
+        exact ⟨ρ, EvalStmt.whileTrue (by simp [evalBExp, evalAExp, h3]) hstep hρ,
+          Nat.succ_add_eq_add_succ d' k ▸ hρ2⟩
+    obtain ⟨ρ, hρ, hρ2⟩ := hloop_fwd d m σf hmin hσf.1 hσf.2 (State.get_set_self _ _ _)
+    exact ⟨ρ.set 0 ((d + m : ℕ) : ℤ), EvalStmt.seq hunp (EvalStmt.seq (EvalStmt.assign 3 .one σu)
+      (EvalStmt.seq hρ (evalStmt_assign_eq hρ2))), by simp⟩
+  · obtain ⟨τ', hlp, hπ0⟩ := evalStmt_seq_out
+      (evalStmt_seq_of_eval (EvalStmt.assign 3 .one σu) (evalStmt_seq_of_eval hunp hπ))
+    have hloop_bwd {τ ρ : State} (h : EvalStmt loop τ ρ) :
+        ∀ k : ℕ, τ.get 1 = a → τ.get 2 = k → τ.get 3 = 1 →
+        ∃ d, IsMin k d ∧ ρ.get 2 = ((d + k : ℕ) : ℤ) := by
+      refine evalStmt_while_ind h (fun hb _ _ _ h3 ↦ by simp [evalBExp, evalAExp, h3] at hb) ?_
+      intro τ τ' ρ _ hstep hrest ih k h1 h2 h3
+      obtain ⟨r, hr, h1', h0, hne⟩ := rfindBody_bwd ihf h1 h2 h3 hstep
+      rcases eq_or_ne r 0 with rfl | hr0
+      · exact ⟨0, ⟨by simpa using hr, fun _ hj ↦ absurd hj (Nat.not_lt_zero _)⟩, by
+          simpa [evalStmt_deterministic hrest
+            (EvalStmt.whileFalse (by simp [evalBExp, evalAExp, (h0 rfl).2]))] using (h0 rfl).1⟩
+      · obtain ⟨d', ⟨hd0, hdprev⟩, hd2⟩ := ih (k + 1) h1' (hne hr0).1 (hne hr0).2
+        exact ⟨d' + 1, ⟨Nat.succ_add_eq_add_succ d' k ▸ hd0, fun
+          | 0, _ => ⟨r, by simpa using hr, hr0⟩
+          | j' + 1, hj => Nat.succ_add_eq_add_succ j' k ▸ hdprev j' (by omega)⟩,
+          Nat.succ_add_eq_add_succ d' k ▸ hd2⟩
+    obtain ⟨d, hmin, hd2⟩ := hloop_bwd hlp m hσf.1 hσf.2 (State.get_set_self _ _ _)
+    exact ⟨d + m, (hrfind_iff _).2 ⟨d, hmin, rfl⟩, hπ0.trans hd2⟩
 
 /-- Correctness of `compile`: on any state `σ` with `σ.get 0 = (x : ℤ)`, `compile c` halts with
 `var 0 = y` iff `y ∈ c.eval x`. -/
@@ -614,7 +510,8 @@ theorem compile_eval_iff (c : Nat.Partrec.Code) (x y : ℕ) :
   · rintro ⟨π, hπ, hπ0⟩
     obtain ⟨y', hy', hy'0⟩ := (compile_correct c (State.initNat x) x h0).2 π hπ
     have hEq : y = y' := by omega
-    subst hEq; exact hy'
+    subst hEq
+    exact hy'
   · exact (compile_correct c (State.initNat x) x h0).1 y
 
 private theorem primrec_pairStmt : Primrec₂ pairStmt :=
@@ -675,8 +572,10 @@ theorem primrec_compile : Primrec compile := by
   dsimp only [id]
   induction c with
   | zero | succ | left | right => rfl
-  | pair _ _ ihf ihg | comp _ _ ihf ihg | prec _ _ ihf ihg => dsimp only; rw [ihf, ihg]; rfl
-  | rfind' _ ihf => dsimp only; rw [ihf]; rfl
+  | pair _ _ ihf ihg => exact congrArg₂ pairStmt ihf ihg
+  | comp _ _ ihf ihg => exact congrArg₂ Stmt.seq ihg ihf
+  | prec _ _ ihf ihg => exact congrArg₂ precStmt ihf ihg
+  | rfind' _ ihf => exact congrArg rfindStmt ihf
 
 /-! ### Padding and infinitely many IMP quines -/
 

@@ -201,7 +201,7 @@ value itself (`Cslib.Logic.PL.VeriPB.Text.not_satisfiable_of_checkOPB_printOPB` 
   Combinatorial Optimisation*][BogaertsGochtMcCreeshNordstrom2023]
 -/
 
-public section
+@[expose] public section
 
 namespace Cslib.Logic.PL.VeriPB.Text
 
@@ -224,12 +224,12 @@ def splitChars (p : Char → Bool) : List Char → List (List Char)
       | [] => [[c]]
 
 /-- The token in progress, its characters reversed, if any. -/
-private def flushToken (cur : List Char) : List String :=
+def flushToken (cur : List Char) : List String :=
   if cur.isEmpty then [] else [String.ofList cur.reverse]
 
 /-- The tokens of a line without its comment: whitespace-separated, with `;` a token of its own.
 `cur` is the token in progress, reversed. -/
-private def lexLine : List Char → List Char → List String
+def lexLine : List Char → List Char → List String
   | [], cur => flushToken cur
   | c :: cs, cur =>
     if c.isWhitespace then flushToken cur ++ lexLine cs []
@@ -237,12 +237,12 @@ private def lexLine : List Char → List Char → List String
     else lexLine cs (c :: cur)
 
 /-- The token in progress `cur`, reversed, if any, onto the tokens `acc`, reversed. -/
-private def flushTo (cur : List Char) (acc : List String) : List String :=
+def flushTo (cur : List Char) (acc : List String) : List String :=
   if cur.isEmpty then acc else String.ofList cur.reverse :: acc
 
 /-- The tokens of the characters `cs`, in one pass: `cur` is the token in progress, reversed,
 `com` says that the rest of the line is a comment, and `acc` holds the tokens so far, reversed. -/
-private def lexChars : List Char → List Char → Bool → List String → List String
+def lexChars : List Char → List Char → Bool → List String → List String
   | [], cur, _, acc => (flushTo cur acc).reverse
   | c :: cs, cur, com, acc =>
     if c == '\n' then lexChars cs [] false (flushTo cur acc)
@@ -258,14 +258,14 @@ def tokens (s : String) : List String := lexChars s.toList [] false []
 
 /-- The lines of the characters `cs`, in one pass: `cur` is the line in progress, reversed, and
 `acc` holds the lines so far, reversed. -/
-private def linesAux : List Char → List Char → List String → List String
+def linesAux : List Char → List Char → List String → List String
   | [], cur, acc => (String.ofList cur.reverse :: acc).reverse
   | c :: cs, cur, acc =>
     if c == '\n' then linesAux cs [] (String.ofList cur.reverse :: acc)
     else linesAux cs (c :: cur) acc
 
 /-- The lines of a text. -/
-private def lines (s : String) : List String := linesAux s.toList [] []
+def lines (s : String) : List String := linesAux s.toList [] []
 
 private theorem splitChars_ne_nil (p : Char → Bool) (cs : List Char) : splitChars p cs ≠ [] := by
   cases cs with
@@ -295,7 +295,7 @@ private theorem linesAux_eq (cs cur : List Char) (acc : List String) :
       · exact absurd h this
       · simp
 
-private theorem lines_eq_spec (s : String) :
+theorem lines_eq_spec (s : String) :
     lines s = (splitChars (· == '\n') s.toList).map String.ofList := by
   rw [lines, linesAux_eq]
   have := splitChars_ne_nil (· == '\n') s.toList
@@ -304,7 +304,7 @@ private theorem lines_eq_spec (s : String) :
   · simp
 
 /-- The tokens of the lines of `ls`, comments removed. -/
-private def lineTokens (ls : List (List Char)) : List String :=
+def lineTokens (ls : List (List Char)) : List String :=
   ls.flatMap fun line => lexLine (line.takeWhile (· != '%')) []
 
 private theorem reverse_flushTo (cur : List Char) (acc : List String) :
@@ -364,7 +364,7 @@ private theorem lexChars_eq (cs cur : List Char) (acc : List String) :
               simp [hw, hs', (ih _ _).1, h]
       · simp only [lexChars, hn', Bool.false_eq_true, ↓reduceIte, (ih [] acc).2, h]
 
-private theorem tokens_eq_spec (s : String) :
+theorem tokens_eq_spec (s : String) :
     tokens s = lineTokens (splitChars (· == '\n') s.toList) := by
   rw [tokens, (lexChars_eq _ [] []).1]
   have := splitChars_ne_nil (· == '\n') s.toList
@@ -373,16 +373,16 @@ private theorem tokens_eq_spec (s : String) :
   · simp [lineTokens]
 
 /-- A natural number: one or more decimal digits (`Nat.ofDecimal?`). -/
-private def nat? (t : String) : Option ℕ := Nat.ofDecimal? t.toList
+def nat? (t : String) : Option ℕ := Nat.ofDecimal? t.toList
 
 /-- The rest of `t` after its first character, if that is `c`. -/
-private def dropChar? (c : Char) (t : String) : Option String :=
+def dropChar? (c : Char) (t : String) : Option String :=
   match t.toList with
   | d :: cs => if d == c then some (String.ofList cs) else none
   | [] => none
 
 /-- `t` starts with the character `c`. -/
-private def startsWithChar (c : Char) (t : String) : Bool := t.toList.head? == some c
+def startsWithChar (c : Char) (t : String) : Bool := t.toList.head? == some c
 
 /-- An integer, with an optional sign `+` or `-`. -/
 def int? (t : String) : Option ℤ :=
@@ -510,7 +510,7 @@ def Names.opbLit? (N : Names) (t : String) : Option (Literal ℕ) :=
   if isOPBName (bareName t) then N.lit? t else none
 
 /-- The elements of `l` not in `acc`, after `acc`, each once, in order of first appearance. -/
-private def addNew (acc : List String) : List String → List String
+def addNew (acc : List String) : List String → List String
   | [] => acc
   | t :: ts => addNew (if acc.contains t then acc else acc ++ [t]) ts
 
@@ -540,7 +540,7 @@ def opbNames (s : String) : Names :=
 
 /-! #### Well-formed names -/
 
-private theorem dropChar?_ofList (c d : Char) (ds : List Char) :
+theorem dropChar?_ofList (c d : Char) (ds : List Char) :
     dropChar? c (String.ofList (d :: ds)) = if d == c then some (String.ofList ds) else none := by
   rw [dropChar?, String.toList_ofList]
 
@@ -784,7 +784,7 @@ linear form and a constant: that contributed by negative literals (`a ¬x = a - 
 objective, a final constant term, with the literals read by `lit` (`Names.lit?` in a proof,
 `Names.opbLit?` in an instance). A constraint never ends in `;` or `:` before its relation, so
 `constr` still rejects a constant there. -/
-private def terms (lit : String → Option (Literal ℕ)) :
+def terms (lit : String → Option (Literal ℕ)) :
     List String → List (ℕ × ℤ) → ℤ → Option (List (ℕ × ℤ) × ℤ × List String)
   | [], _, _ => none
   | t :: ts, L, k =>
@@ -812,7 +812,7 @@ private def terms (lit : String → Option (Literal ℕ)) :
 
 /-- A constraint `∑ aᵢ ℓᵢ ⋈ A`, its literals read by `lit`: one or two constraints `≥` (`=` gives
 two), and the rest. -/
-private def constr (lit : String → Option (Literal ℕ)) (ts : List String) :
+def constr (lit : String → Option (Literal ℕ)) (ts : List String) :
     Option (List PBConstr × List String) :=
   match terms lit ts [] 0 with
   | some (L, k, rel :: d :: rest) =>
@@ -828,7 +828,7 @@ private def constr (lit : String → Option (Literal ℕ)) (ts : List String) :
   | _ => none
 
 /-- A single constraint `∑ aᵢ ℓᵢ >= A`, as in proof steps. -/
-private def geq (N : Names) (ts : List String) : Option (PBConstr × List String) :=
+def geq (N : Names) (ts : List String) : Option (PBConstr × List String) :=
   match ts.head? with
   | none => none
   | some _ =>
@@ -852,7 +852,7 @@ with the number of the constraint it names, the first constraint having the numb
 carries no label or one label for each constraint it stands for, in the order of the
 constraints (two for an equality), as in `parse_opb_from_file_given_var_manager` of
 `veripb-parser` 0.1.2. -/
-private def opbLines (N : Names) (k : ℕ) :
+def opbLines (N : Names) (k : ℕ) :
     List (List String) → Option (List PBConstr × List (String × ℕ))
   | [] => some ([], [])
   | [] :: ls => opbLines N k ls
@@ -869,7 +869,7 @@ private def opbLines (N : Names) (k : ℕ) :
 
 /-- An objective `∑ wᵢ ℓᵢ [k]` with an optional constant `k`, its literals read by `lit`, up to
 `;` or `:`, and the rest from there: the OPB objective syntax, which `obju` reuses (§5.9). -/
-private def objTerms (lit : String → Option (Literal ℕ)) (ts : List String) :
+def objTerms (lit : String → Option (Literal ℕ)) (ts : List String) :
     Option (Objective × List String) :=
   match terms lit ts [] 0 with
   | some (L, k, t :: rest) => if t == ";" || t == ":" then some (⟨L, k⟩, t :: rest) else none
@@ -877,13 +877,13 @@ private def objTerms (lit : String → Option (Literal ℕ)) (ts : List String) 
 
 /-- An objective line `min: ∑ wᵢ ℓᵢ [k];`, given its tokens after `min:`, with an optional
 constant `k` and OPB names. -/
-private def objective (N : Names) (ts : List String) : Option Objective :=
+def objective (N : Names) (ts : List String) : Option Objective :=
   match objTerms N.opbLit? ts with
   | some (f, [";"]) => some f
   | _ => none
 
 /-- The variables of a `preserved:` line, up to `;`, with OPB names. -/
-private def presVars (N : Names) : List String → Option (List ℕ)
+def presVars (N : Names) : List String → Option (List ℕ)
   | [";"] => some []
   | t :: ts =>
     (if isOPBName t then N.var? t else none).bind fun v => (presVars N ts).map (v :: ·)
@@ -938,7 +938,7 @@ theorem parseOPB_eq_parseOPBWith (s : String) : parseOPB s = parseOPBWith (opbNa
 
 /-- The clauses of a DIMACS body over the variables `1, …, V`: nonzero integers of magnitude at
 most `V`, each clause ended by `0`. -/
-private def dimacsClauses (V : ℕ) : List String → List ℤ → Option (CNF ℕ)
+def dimacsClauses (V : ℕ) : List String → List ℤ → Option (CNF ℕ)
   | [], [] => some []
   | [], _ :: _ => none
   | t :: ts, cur =>
@@ -961,11 +961,13 @@ def parseDIMACS (s : String) : Option (CNF ℕ) :=
 
 /-! ### Proofs -/
 
+namespace ProofParser
+
 /-- **How a proof being read numbers and labels its constraints** (§5 of the documentation,
 "Constraint Labels"): the labels in scope, the number the next constraint takes, and the sizes of
 the orders, which fix how many numbers the scopes and the goal `#N + 1` of `dom` take. The numbers
 follow `Cslib.Logic.PL.VeriPB.checkRed`. -/
-private structure Numbering where
+structure Numbering where
   /-- The labels in scope with the numbers of their constraints, the most recent first. -/
   labels : List (String × ℕ)
   /-- The number of the next constraint. -/
@@ -977,26 +979,26 @@ private structure Numbering where
   loaded : ℕ × ℕ := (0, 0)
 
 /-- `k` constraints take the next numbers. -/
-private def Numbering.skip (c : Numbering) (k : ℕ) : Numbering := { c with next := c.next + k }
+def Numbering.skip (c : Numbering) (k : ℕ) : Numbering := { c with next := c.next + k }
 
 /-- A constraint reference: a positive number, or a label in scope (§5). -/
-private def Numbering.ref? (c : Numbering) (t : String) : Option ℕ :=
+def Numbering.ref? (c : Numbering) (t : String) : Option ℕ :=
   if isLabel t then c.labels.lookup t else id? t
 
 /-- Define the label `l`, if any, as the constraint `n` that its rule names; `none` when there is
 a label and the rule names no constraint. -/
-private def Numbering.labelAs (c : Numbering) : Option String → Option ℕ → Option Numbering
+def Numbering.labelAs (c : Numbering) : Option String → Option ℕ → Option Numbering
   | none, _ => some c
   | some l, some n => some { c with labels := (l, n) :: c.labels }
   | some _, none => none
 
 /-- A label before a rule, if any, and the rest. -/
-private def splitLabel : List String → Option String × List String
+def splitLabel : List String → Option String × List String
   | t :: ts => if isLabel t then (some t, ts) else (none, t :: ts)
   | [] => (none, [])
 
 /-- Constraint references and `~` up to `;`, as RUP hints. -/
-private def hints (c : Numbering) : List String → Option (List Hint × List String)
+def hints (c : Numbering) : List String → Option (List Hint × List String)
   | ";" :: ts => some ([], ";" :: ts)
   | t :: ts =>
     (if t == "~" then some Hint.neg else (c.ref? t).map Hint.id).bind fun h =>
@@ -1004,19 +1006,19 @@ private def hints (c : Numbering) : List String → Option (List Hint × List St
   | [] => none
 
 /-- Constraint references up to `;`. -/
-private def ids (c : Numbering) : List String → Option (List ℕ × List String)
+def ids (c : Numbering) : List String → Option (List ℕ × List String)
   | ";" :: ts => some ([], ";" :: ts)
   | t :: ts => (c.ref? t).bind fun n => (ids c ts).map fun (ns, rest) => (n :: ns, rest)
   | [] => none
 
 /-- Prepend an operation to the result of parsing the rest. -/
-private def consOp (op : PolOp) :
+def consOp (op : PolOp) :
     Option (List PolOp × List String) → Option (List PolOp × List String) :=
   Option.map fun (ops, rest) => (op :: ops, rest)
 
 /-- The operations of a `pol` step, up to `;`. A number followed by `*` or `d` is the operand of
 that operation, and a variable followed by `w` the variable of a weakening. -/
-private def polOps (N : Names) (c : Numbering) : List String → Option (List PolOp × List String)
+def polOps (N : Names) (c : Numbering) : List String → Option (List PolOp × List String)
   | ";" :: ts => some ([], ";" :: ts)
   | "+" :: ts => consOp .add (polOps N c ts)
   | "s" :: ts => consOp .sat (polOps N c ts)
@@ -1033,7 +1035,7 @@ private def polOps (N : Names) (c : Numbering) : List String → Option (List Po
   | [] => none
 
 /-- The pairs `x -> b` of a witness, up to `:` or `;`; `b` is `0`, `1` or a literal. -/
-private def witness (N : Names) : List String → Option (Witness × List String)
+def witness (N : Names) : List String → Option (Witness × List String)
   | x :: "->" :: b :: ts =>
     (N.var? x).bind fun v =>
       (if b == "0" then some WVal.zero else if b == "1" then some WVal.one
@@ -1042,13 +1044,13 @@ private def witness (N : Names) : List String → Option (Witness × List String
   | ts => some ([], ts)
 
 /-- The end `qed [label] : id;` of a subproof, with the number of its contradiction. -/
-private def qedId (c : Numbering) : List String → Option (ℕ × List String)
+def qedId (c : Numbering) : List String → Option (ℕ × List String)
   | "qed" :: ":" :: n :: ";" :: ts => (c.ref? n).map (·, ts)
   | "qed" :: _ :: ":" :: n :: ";" :: ts => (c.ref? n).map (·, ts)
   | _ => none
 
 /-- The end `qed [label] [: id];` of a `red` subproof. -/
-private def qedOpt (c : Numbering) : List String → Option (Option ℕ × List String)
+def qedOpt (c : Numbering) : List String → Option (Option ℕ × List String)
   | "qed" :: ";" :: ts => some (none, ts)
   | "qed" :: ":" :: n :: ";" :: ts => (c.ref? n).map (some ·, ts)
   | "qed" :: _ :: ";" :: ts => some (none, ts)
@@ -1056,13 +1058,13 @@ private def qedOpt (c : Numbering) : List String → Option (Option ℕ × List 
   | _ => none
 
 /-- A proof goal label: `#k` or a constraint reference. -/
-private def goalId (c : Numbering) (t : String) : Option GoalId :=
+def goalId (c : Numbering) (t : String) : Option GoalId :=
   match dropChar? '#' t with
   | some k => (id? k).map .hash
   | none => (c.ref? t).map .db
 
 /-- The literals of a logged solution, up to `;`. -/
-private def lits (N : Names) : List String → Option (List (Literal ℕ) × List String)
+def lits (N : Names) : List String → Option (List (Literal ℕ) × List String)
   | ";" :: ts => some ([], ";" :: ts)
   | t :: ts => (N.lit? t).bind fun l => (lits N ts).map fun (ls, rest) => (l :: ls, rest)
   | [] => none
@@ -1070,7 +1072,7 @@ private def lits (N : Names) : List String → Option (List (Literal ℕ) × Lis
 /-- The items of a `solx` solution, up to `;`: literals, and variables marked as shrunk by `*`
 (VeriPB's `shrunk_solution` at revision `f50be284`, beyond the 22 June 2026 documentation and
 CakePB). Only a variable can be shrunk: `*~x` is not read. -/
-private def shrunkLits (N : Names) :
+def shrunkLits (N : Names) :
     List String → Option ((List (Literal ℕ) × List ℕ) × List String)
   | ";" :: ts => some (([], []), ";" :: ts)
   | t :: ts =>
@@ -1086,7 +1088,7 @@ mutual
 /-- An implicational step: `pol`, `rup`, or `pbc` with its subproof, numbered by `c`, with the
 numbering after it; `fuel` bounds the nesting. The step derives the constraint before the next
 number, and `¬C` of `pbc` takes the first number of its subproof. -/
-private def step (N : Names) :
+def step (N : Names) :
     ℕ → Numbering → List String → Option (Step × Numbering × List String)
   | 0, _, _ => none
   | _ + 1, c, "pol" :: ts =>
@@ -1117,7 +1119,7 @@ private def step (N : Names) :
   | _, _, _ => none
 
 /-- Implicational steps, each with an optional label, up to a `qed` or a `proofgoal`. -/
-private def steps (N : Names) :
+def steps (N : Names) :
     ℕ → Numbering → List String → Option (List Step × Numbering × List String)
   | 0, _, _ => none
   | fuel + 1, c, ts =>
@@ -1134,7 +1136,7 @@ private def steps (N : Names) :
 end
 
 /-- The end `end [scope [k]];` of a scope `scope k`, and the rest after it. -/
-private def endScope (k : String) : List String → Option (List String)
+def endScope (k : String) : List String → Option (List String)
   | "end" :: ";" :: ts | "end" :: "scope" :: ";" :: ts => some ts
   | "end" :: "scope" :: k' :: ";" :: ts => if k' == k then some ts else none
   | _ => none
@@ -1142,7 +1144,7 @@ private def endScope (k : String) : List String → Option (List String)
 /-- The items of a `red` subproof, up to its closing `qed` (or, in a scope, its `end`):
 derivation steps, `proofgoal` blocks, and the scopes `scope leq` and `scope geq` (§5.4). The
 premises of the goal `g` take `goal g` numbers, and those of a scope `scope` numbers. -/
-private def redItems (N : Names) (goal : GoalId → ℕ) (scope : ℕ) :
+def redItems (N : Names) (goal : GoalId → ℕ) (scope : ℕ) :
     ℕ → Numbering → List String → Option (List RedItem × Numbering × List String)
   | 0, _, _ => none
   | fuel + 1, c, "proofgoal" :: g :: ts =>
@@ -1171,19 +1173,19 @@ private def redItems (N : Names) (goal : GoalId → ℕ) (scope : ℕ) :
     | none => none
 
 /-- Variables up to `;`, and the rest after it. -/
-private def varList (N : Names) : List String → Option (List ℕ × List String)
+def varList (N : Names) : List String → Option (List ℕ × List String)
   | ";" :: ts => some ([], ts)
   | t :: ts => (N.var? t).bind fun v => (varList N ts).map fun (vs, rest) => (v :: vs, rest)
   | [] => none
 
 /-- The end `end [kw];` of a section, and the rest after it. -/
-private def endOf (kw : String) : List String → Option (List String)
+def endOf (kw : String) : List String → Option (List String)
   | "end" :: ";" :: ts => some ts
   | "end" :: k :: ";" :: ts => if k == kw then some ts else none
   | _ => none
 
 /-- The constraints of a `def` section, each ended by `;`, up to its `end`. -/
-private def defConstrs (N : Names) : ℕ → List String → Option (List PBConstr × List String)
+def defConstrs (N : Names) : ℕ → List String → Option (List PBConstr × List String)
   | 0, _ => none
   | _ + 1, "end" :: ts => some ([], "end" :: ts)
   | fuel + 1, ts =>
@@ -1194,7 +1196,7 @@ private def defConstrs (N : Names) : ℕ → List String → Option (List PBCons
 /-- A `proof … qed [proof] [: id];` block of a transitivity or reflexivity proof, numbered from
 `next`, with labels of its own (as in `order_proof` of VeriPB 3.0.2's parser); with the next
 number after it. -/
-private def orderProof (N : Names) (fuel next : ℕ) :
+def orderProof (N : Names) (fuel next : ℕ) :
     List String → Option ((OrderProof × ℕ) × List String)
   | "proof" :: ts =>
     (redItems N (fun _ => 1) 0 fuel ⟨[], next, [], (0, 0)⟩ ts).bind fun (items, c, rest) =>
@@ -1205,7 +1207,7 @@ private def orderProof (N : Names) (fuel next : ℕ) :
 `ω;`, or `ω : subproof … qed [label] [: n];`, with the subproof's items and closing
 contradiction, numbered from `c` after `¬C`, and the numbering after it. The premises of the
 goal `g` take `goal g` numbers, and those of a scope `scope` numbers. -/
-private def witnessTail (N : Names) (goal : GoalId → ℕ) (scope fuel : ℕ) (c : Numbering)
+def witnessTail (N : Names) (goal : GoalId → ℕ) (scope fuel : ℕ) (c : Numbering)
     (ts : List String) :
     Option ((Witness × Option (List RedItem) × Option ℕ) × Numbering × List String) :=
   match witness N ts with
@@ -1218,7 +1220,7 @@ private def witnessTail (N : Names) (goal : GoalId → ℕ) (scope fuel : ℕ) (
 /-- The optional subproof after the constraint or objective of `obju`, `preserved_add` and
 `preserved_rm`: `;`, or `: subproof … qed [label];`, with no closing contradiction, numbered from
 `c`, and the numbering after it. -/
-private def subproofTail (label : String) (N : Names) (fuel : ℕ) (c : Numbering) :
+def subproofTail (label : String) (N : Names) (fuel : ℕ) (c : Numbering) :
     List String → Option (Option (List RedItem) × Numbering × List String)
   | ";" :: rest => some (none, c, rest)
   | ":" :: "subproof" :: rest =>
@@ -1231,7 +1233,7 @@ private def subproofTail (label : String) (N : Names) (fuel : ℕ) (c : Numberin
 
 /-- The `vars` section of an order (§5.3): `left u;`, `right v;` and an optional `aux a;`, with
 `a` possibly empty, then `end [vars];`. -/
-private def orderVars (N : Names) (ts : List String) :
+def orderVars (N : Names) (ts : List String) :
     Option ((List ℕ × List ℕ × List ℕ) × List String) := do
   let ("vars" :: "left" :: ts) := ts | none
   let (u, ts) ← varList N ts
@@ -1246,7 +1248,7 @@ private def orderVars (N : Names) (ts : List String) :
 /-- The lines of a `spec` section of `def_order` (§5.3), up to its `end`, numbered by `c`:
 `[@l] red C : ω : subproof … qed [: n];`, the constraint and its justification. As in CakePB's
 parser, each line needs its subproof, possibly empty; `red C : ω;` is rejected. -/
-private def specLines (N : Names) : ℕ → Numbering → List String →
+def specLines (N : Names) : ℕ → Numbering → List String →
     Option (List (PBConstr × SpecStep) × List String)
   | 0, _, _ => none
   | _ + 1, _, "end" :: ts => some ([], "end" :: ts)
@@ -1270,7 +1272,7 @@ section, the `def` section, the `transitivity` section with its `fresh_right` va
 section, and `end [def_order];`. The specification, the transitivity proof and the reflexivity
 proof are numbered as `Cslib.Logic.PL.VeriPB.Order.defCheck` numbers them, each with labels of
 its own, as in VeriPB 3.0.2. -/
-private def defOrderBody (N : Names) (fuel : ℕ) (ts : List String) :
+def defOrderBody (N : Names) (fuel : ℕ) (ts : List String) :
     Option ((Order × List SpecStep × TransVars × OrderProof × OrderProof) × List String) := do
   let ((u, v, a), ts) ← orderVars N ts
   let (spec, ts) ← match ts with
@@ -1307,7 +1309,7 @@ private def defOrderBody (N : Names) (fuel : ℕ) (ts : List String) :
 
 /-- The body of `eord_def name`, after its name (§5.11.3): the `vars` section, an optional `spec`
 section of constraints, the `def` section, and `end [eord_def];`. -/
-private def eordDefBody (N : Names) (fuel : ℕ) (ts : List String) :
+def eordDefBody (N : Names) (fuel : ℕ) (ts : List String) :
     Option (Order × List String) := do
   let ((u, v, a), ts) ← orderVars N ts
   let (spec, ts) ← match ts with
@@ -1325,7 +1327,7 @@ private def eordDefBody (N : Names) (fuel : ℕ) (ts : List String) :
 /-- The number of premises of each goal of `dom` with an order whose definition has `d`
 constraints: `d` for the negated order `#d + 1`, and one for the others
 (`Cslib.Logic.PL.VeriPB.domHashPremises`). -/
-private def domGoal (d : ℕ) : GoalId → ℕ
+def domGoal (d : ℕ) : GoalId → ℕ
   | .hash k => if k == d + 1 then d else 1
   | .db _ => 1
 
@@ -1337,7 +1339,7 @@ strengthening-to-core mode in §5.6, and the kernel deletions in §5.7.1. A chec
 `delc id : ω [: subproof … qed [delc] [: n]];` deletes one constraint. Numbered by `c`, with the
 number of the constraint that a label before the step names, if any, and the numbering after it:
 the constraint the step adds, or the constraint `j` of `e C : j`, as in VeriPB 3.0.2 (§5.11.1). -/
-private def topStep (N : Names) (fuel : ℕ) (c : Numbering) :
+def topStep (N : Names) (fuel : ℕ) (c : Numbering) :
     List String → Option (List TopStep × Option ℕ × Numbering × List String)
   | k@"red" :: ts | k@"dom" :: ts =>
     let mk := if k == "red" then TopStep.red else TopStep.dom
@@ -1423,7 +1425,7 @@ private def topStep (N : Names) (fuel : ℕ) (c : Numbering) :
 
 /-- The top-level steps, each with an optional label, up to `output`; with the numbering after
 them. -/
-private def topSteps (N : Names) :
+def topSteps (N : Names) :
     ℕ → Numbering → List String → Option (List TopStep × Numbering × List String)
   | 0, _, _ => none
   | _ + 1, c, "output" :: ts => some ([], c, "output" :: ts)
@@ -1434,11 +1436,11 @@ private def topSteps (N : Names) :
         (topSteps N fuel c' rest).map fun (ss', c'', rest) => (ss ++ ss', c'', rest)
 
 /-- A bound of `BOUNDS`: an integer, or `INF` as `none`. -/
-private def bound? (t : String) : Option (Option ℤ) :=
+def bound? (t : String) : Option (Option ℤ) :=
   if t == "INF" then some none else (int? t).map some
 
 /-- An optional assignment `: ρ` at the end of a conclusion, up to the final `;`. -/
-private def asgOpt (N : Names) : List String → Option (Option (List (Literal ℕ)))
+def asgOpt (N : Names) : List String → Option (Option (List (Literal ℕ)))
   | [";"] => some none
   | ":" :: ts =>
     match lits N ts with
@@ -1448,7 +1450,7 @@ private def asgOpt (N : Names) : List String → Option (Option (List (Literal �
 
 /-- The conclusion section, after `conclusion`, with the labels of `c`: `UNSAT : id`,
 `SAT [: ρ]`, `BOUNDS lb : id ub [: ρ]` or `NONE` (§4.3). -/
-private def conclusion (N : Names) (c : Numbering) : List String → Option Conclusion
+def conclusion (N : Names) (c : Numbering) : List String → Option Conclusion
   | ["UNSAT", ":", q, ";"] => (c.ref? q).map .unsat
   | ["NONE", ";"] => some .noClaim
   | ["ENUMERATION_PARTIAL", n, ";"] => (nat? n).map .enumPartial
@@ -1461,7 +1463,7 @@ private def conclusion (N : Names) (c : Numbering) : List String → Option Conc
   | _ => none
 
 /-- An output guarantee other than `NONE` (§4.2). -/
-private def guarantee? : String → Option Guarantee
+def guarantee? : String → Option Guarantee
   | "DERIVABLE" => some .derivable
   | "EQUISATISFIABLE" => some .equisatisfiable
   | "EQUIOPTIMAL" => some .equioptimal
@@ -1470,7 +1472,7 @@ private def guarantee? : String → Option Guarantee
 
 /-- An output section after `output`, up to its `;`: `NONE`, or a guarantee with `FILE`
 (`true`) or `IMPLICIT` (`false`), and the rest. -/
-private def outputSection : List String → Option (Option (Guarantee × Bool) × List String)
+def outputSection : List String → Option (Option (Guarantee × Bool) × List String)
   | "NONE" :: ";" :: rest => some (none, rest)
   | g :: k :: ";" :: rest =>
     (guarantee? g).bind fun g =>
@@ -1481,7 +1483,7 @@ private def outputSection : List String → Option (Option (Guarantee × Bool) �
 
 /-- A proof given as tokens, read with the names `N`, for a formula with `m` constraints labelled
 by `L`, the most recent first: the proof and its output section, `none` for `output NONE;`. -/
-private def proofIn (m : ℕ) (N : Names) (L : List (String × ℕ)) (ts : List String) :
+def proofIn (m : ℕ) (N : Names) (L : List (String × ℕ)) (ts : List String) :
     Option (RedProof × Option (Guarantee × Bool)) :=
   match ts with
   | "pseudo-Boolean" :: "proof" :: "version" :: "3.0" :: rest =>
@@ -1501,24 +1503,18 @@ private def proofIn (m : ℕ) (N : Names) (L : List (String × ℕ)) (ts : List 
       | _ => none
   | _ => none
 
+end ProofParser
+
 /-- **A proof** in the supported fragment (kernel proofs, with `f N;` optional and constraint
 labels) with the output section `output NONE;`, for a formula with `m` constraints over the
 variables below `nvars`, named by their standard names. -/
 def parseProof (m nvars : ℕ) (s : String) : Option RedProof :=
-  match proofIn m ((⟨[], nvars⟩ : Names).extend (tokens s)) [] (tokens s) with
+  match ProofParser.proofIn m ((⟨[], nvars⟩ : Names).extend (tokens s)) [] (tokens s) with
   | some (P, none) => some P
   | _ => none
 
 /-! ### The checkers -/
 
-/-- The number of variables of a formula, an objective and a preserved set: one more than their
-largest variable. The names a proof introduces are numbered from there, so they never collide
-with a preserved variable absent from the formula and the objective. -/
-private def numVars (F : List PBConstr) (obj : Option Objective)
-    (pres : Option (List ℕ) := none) : ℕ :=
-  (F.flatMap PBConstr.terms).foldr (fun t m => max (PBConstr.termVar t + 1) m)
-    ((obj.map (·.lin)).getD [] |>.foldr (fun e m => max (e.1 + 1) m)
-      (pres.getD [] |>.foldr (fun v m => max (v + 1) m) 0))
 
 /-- **The names of a proof and its output text** for an OPB text: those of the OPB text
 (`Cslib.Logic.PL.VeriPB.Text.opbNames`), then the names the proof and the output text add, in
@@ -1540,7 +1536,7 @@ def checkOPBOutput (opb pbp : String) (out : Option String := none) :
     Option (Conclusion × Option Output) :=
   (parseOPBLabelled (opbNames opb) opb).bind fun (I, L) =>
     let N := proofNames opb pbp out
-    (proofIn I.constraints.length N L.reverse (tokens pbp)).bind fun (P, sec) =>
+    (ProofParser.proofIn I.constraints.length N L.reverse (tokens pbp)).bind fun (P, sec) =>
       match sec, out with
       | none, _ =>
         if checkRed I.constraints I.objective P I.preserved then some (P.conclusion, none) else none
@@ -1562,7 +1558,9 @@ def checkOPB (opb pbp : String) : Option Conclusion :=
 the proof is accepted. -/
 def checkDIMACS (cnf pbp : String) : Option Conclusion :=
   (parseDIMACS cnf).bind fun φ =>
-    (parseProof φ.length (numVars (φ.map Clause.toPB) none) pbp).bind fun P =>
+    let nvars := ((φ.map Clause.toPB).flatMap PBConstr.terms).foldr
+      (fun t m => max (PBConstr.termVar t + 1) m) 0
+    (parseProof φ.length nvars pbp).bind fun P =>
       if checkRed (φ.map Clause.toPB) none P then some P.conclusion else none
 
 /-- What an accepted proof with an output section gives: the parsed instance, and a proof of it,

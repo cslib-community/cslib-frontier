@@ -102,7 +102,7 @@ public section
 
 namespace Turing.MultiTapePTM
 
-open Cslib.Circuits.Frontier MultiTapeNTM.ChoiceTable
+open Cslib.Circuits.Frontier
 
 variable {k q : ℕ} {State : Type}
 
@@ -253,7 +253,7 @@ variable {b : ℕ}
 
 /-- The weight of the last control record: one when its output track is `accept`. -/
 @[expose] def acceptWeight : BlockLetter k State b → ℕ
-  | .inl c => if c.2.2 = .accept then 1 else 0
+  | .inl (_, _, track) => if track = .accept then 1 else 0
   | .inr _ => 0
 
 variable (machine : MultiTapePTM k Bool State) (input : List Bool) (b : ℕ) [NeZero b]
@@ -585,7 +585,7 @@ theorem contraction_blockNetwork [Fintype State] (hq : 0 < q) :
     · have hσ' := (forall_intervalHolds_trueLetters_iff y).mp hall
       rw [ite_eq_left hall, one_mul, hlast, acceptWeight]
       refine if_congr ?_ rfl rfl
-      rw [Cfg.blockControl, OutputTrack.ofWord_eq_accept_iff, runClosedCoins_eq, hσ']
+      rw [Cfg.blockControl, OutputSummary.ofList_eq_accept_iff, runClosedCoins_eq, hσ']
       exact (and_iff_left rfl).symm
     · have hσ' := fun h => hall ((forall_intervalHolds_trueLetters_iff y).mpr h)
       rw [ite_eq_right hall, zero_mul]
@@ -694,7 +694,7 @@ omit [NeZero b] in
 entry it reads. -/
 private theorem injOn_inEdges (i : Fin q) :
     Set.InjOn (fun e : BlockEdge k q => e.elim (fun _ => (none : Option (Fin k × Fin 3)))
-      fun p => some (p.2.1, portOf σ i p.2.1 (portBlock σ p.1 p.2.1 p.2.2)))
+      fun (i', h, d) => some (h, portOf σ i h (portBlock σ i' h d)))
       {e | edgeTarget σ e = .inl i} := by
   rintro (i₁ | ⟨i₁, h₁, d₁⟩) he₁ (i₂ | ⟨i₂, h₂, d₂⟩) he₂ heq
   · -- Two control edges into `i` both leave `i - 1`.

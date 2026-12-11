@@ -13,7 +13,7 @@ public import CslibFrontier.Computability.Interactive.StrategyEffect
 public import CslibFrontier.Computability.Interactive.ThreeMove
 public import CslibFrontier.Crypto.Protocols.FAEST.Challenge
 public import CslibFrontier.Crypto.Protocols.VOLE.Basic
-public import CslibFrontier.Crypto.Protocols.VOLE.ScalarMulCheck
+public import CslibFrontier.Crypto.Protocols.VOLE.MulCheck
 public import CslibFrontier.Crypto.Protocols.VOLE.World
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
@@ -26,11 +26,11 @@ import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Probability.LinearCombination
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.PolynomialAgreement
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.PMF.UniformBound
+import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Algebra.Polynomial.Roots
@@ -58,7 +58,7 @@ role-local adaptive receiver strategies (`qsMaskedCheckReceiverView_eq_simulate`
 ideal correlation world with trusted uniform setup and fresh masks, using a straight-line
 witness-free simulator whose efficiency is not certified; it introduces no new ZK predicate and
 makes no reset, concurrent-session, VOLE-in-the-head, plain-model, or malicious-verifier ZK claim
-(matching `VOLE.MaskedMulCheck` and `VOLE.AdaptiveMulCheck`). Single-shot independent-weight
+(matching `VOLE.MaskedMulCheck`). Single-shot independent-weight
 soundness (`1 / |F| + (1 - 1 / |F|) * (d / |C|)`) is proved at the value level for
 `qsMaskedCheckValue` (`toOuterMeasure_qsMaskedCheckValue_le`, via
 `toOuterMeasure_qsHomogLinearBatch_le`); unmasked challenge-embedding soundness (`d / |C|`) and
@@ -92,10 +92,11 @@ and Fiat–Shamir multi-round soundness are not formalized here.
 
 ## Source correspondence and gaps
 
-* [YangSarkarWengWang2021]: Sections 3.1 and 4.2 describe the circuit-satisfiability protocol
-  background (`VOLE.Circuit` / `VOLE.MulCheck`); the arbitrary-degree polynomial-set construction
-  is in Section 3.2 and Section 5 (Figure 6), with security stated in Theorem 3 (Section 5.1)
-  and proved in Appendix C (the Lean results remain finite algebraic and conditional).
+* [YangSarkarWengWang2021] (locator not verified): Sections 3.1 and 4.2 describe the
+  circuit-satisfiability protocol background (`VOLE.Circuit` / `VOLE.MulCheck`); the
+  arbitrary-degree polynomial-set construction is in Section 3.2 and Section 5 (Figure 6), with
+  security stated in Theorem 3 (Section 5.1) and proved in Appendix C (the Lean results remain
+  finite algebraic and conditional).
 * [BaumBMRS2023Eprint], Appendix B.1 (printed p. 46; full version of [BaumBMRS2023]): sketches
   generalization of sVOLE checks to arbitrary degree `d` via `(d - 1)` masks.
 * [BaumEtAl2023FAEST], Section 2.3.2: affine masking and scalar-power batched VOLE checks.
@@ -113,7 +114,7 @@ and Fiat–Shamir multi-round soundness are not formalized here.
   in `src/act/spend.hpp:383` and hashed at `src/uov/circuit.hpp:63–64`), and `H_2^4` (`12`) in
   `src/voleith.hpp:126`. Full VOLEitH ROM extraction beyond the bounded single-repetition step in
   `VOLE.ROExtractor`, and end-to-end ACT protocol security, remain tracked in #7068.
-  (`VOLE.MaskedMulCheck` and `VOLE.AdaptiveMulCheck` instantiate `qsMaskedCheck`,
+  (`VOLE.MaskedMulCheck` instantiates `qsMaskedCheck`,
   `qsMaskedCheckView`, `qsMaskedCheckSimulate`, `qsMaskedCheckReceiverView`, and
   `qsMaskedCheckReceiverSimulate` at `d = 2`.)
 
@@ -170,7 +171,8 @@ and Fiat–Shamir multi-round soundness are not formalized here.
 ## References
 
 * [K. Yang, P. Sarkar, C. Weng, X. Wang, *QuickSilver: Efficient and Affordable Zero-Knowledge
-  Proofs for Circuits and Polynomials over Any Field*][YangSarkarWengWang2021]
+  Proofs for Circuits and Polynomials over Any Field*][YangSarkarWengWang2021] (locator not
+  verified)
 * [C. Baum et al., *Publicly Verifiable Zero-Knowledge and Post-Quantum Signatures from
   VOLE-in-the-Head* (full version, ePrint 2023/996)][BaumBMRS2023Eprint]
 * [C. Baum et al., *FAEST: Algorithm Specifications*, version 1.0][BaumEtAl2023FAEST]
@@ -318,8 +320,7 @@ private theorem natDegree_and_coeff_qsHomogPoly {n : ℕ} (d : ℕ) (F_poly : Mv
           (coeff_qsWirePoly_eq_one w v i).1 (m i)).2, (coeff_qsWirePoly_eq_one w v i).2]
     have hleft : (Polynomial.C (F_poly.coeff m) *
         Polynomial.X ^ (d - m.sum fun _ e => e)).natDegree ≤
-        d - m.sum fun _ e => e :=
-      (Polynomial.natDegree_C_mul_le _ _).trans (Polynomial.natDegree_X_pow_le _)
+        d - m.sum fun _ e => e := by nat_degree
     have hmul := natDegree_mul_le_and_coeff hleft hprod.1
     rw [Nat.sub_add_cancel hm_le] at hmul
     refine ⟨hmul.1, ?_⟩
@@ -683,10 +684,7 @@ theorem qsMaskedCheckSimulate_accepts {d : ℕ} (hd : 1 ≤ d)
     {view : (F × (Fin (n + (d - 1)) → F)) × Transcript (qsMaskedCheckSpec F ι n d)}
     (hv : view ∈ (ProbComp.eval (qsMaskedCheckSimulate d constraints)).support) :
     QSMaskedCheckAccepts d constraints view.1 view.2 := by
-  simp only [qsMaskedCheckSimulate, ProbComp.eval_bind, ProbComp.eval_uniform,
-    ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_uniformOfFintype,
-    true_and, PMF.mem_support_pure_iff] at hv
-  obtain ⟨delta, q, d_corr, r, hiReply, rfl⟩ := hv
+  supp_cases hv [qsMaskedCheckSimulate] with ⟨delta, q, d_corr, r, hiReply, rfl⟩
   change qsMaskedCheckValue d constraints delta q d_corr r =
     qsPolySum d (qsConsReply d _ hiReply) delta
   rw [qsPolySum_qsConsReply hd]
@@ -826,9 +824,7 @@ private theorem uniform_qsMaskedPrefix {α : Type} (d : ℕ) (w : Fin n → F) (
       let b ← PMF.uniformOfFintype (Fin (d - 1) → F)
       let uv := (qsMaskedPrefixEquiv d w delta).symm (q, d_corr, b)
       f uv.1 uv.2) := by
-  have h := congrArg (fun p => p.bind (fun uv => f uv.1 uv.2))
-    (PMF.uniformOfFintype_map_equiv (qsMaskedPrefixEquiv d w delta).symm)
-  simpa only [pmf_norm, ← PMF.uniformOfFintype_prod] using h.symm
+  relabel_uniform (qsMaskedPrefixEquiv d w delta).symm
 
 omit [DecidableEq F] [DecidableEq ι] in
 private theorem uniform_qsMaskedReply {α : Type} {d : ℕ} (hd : 1 ≤ d)
@@ -1089,9 +1085,7 @@ theorem qsMaskedCheckReceiverSimulate_accepts {Aux View : Type} {d : ℕ} (hd : 
       (ProbComp.eval (qsMaskedCheckReceiverSimulate d constraints V z)).support) :
     QSMaskedCheckAccepts d constraints share transcript := by
   rw [qsMaskedCheckReceiverSimulate_eq] at hv
-  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hv
-  rcases hv with ⟨_, _, _, _, _, _, _, _, _, _, ⟨_, _⟩, _, _, _, _, _, _, _, rfl, rfl, -⟩
+  supp_cases hv
   change qsMaskedCheckValue d constraints _ _ _ _ = qsPolySum d (qsConsReply d _ _) _
   rw [qsPolySum_qsConsReply hd]
   ring
@@ -1129,10 +1123,7 @@ private theorem qsDiffPoly_ne_zero (d : ℕ) (P : Polynomial F) (a : Fin d → F
 private theorem natDegree_qsDiffPoly_le {d : ℕ} {P : Polynomial F} (hdeg : P.natDegree ≤ d)
     (a : Fin d → F) :
     (qsDiffPoly d P a).natDegree ≤ d := by
-  refine (Polynomial.natDegree_sub_le _ _).trans
-    (max_le hdeg (Polynomial.natDegree_sum_le_of_forall_le _ _ fun k _ => ?_))
-  exact (Polynomial.natDegree_C_mul_le _ _).trans
-    ((Polynomial.natDegree_X_pow_le _).trans k.isLt.le)
+  nat_degree [qsDiffPoly]
 
 /-- For any injective challenge map `ι : C ↪ F` and any polynomial `P` of degree at most `d` with
 nonzero degree-`d` coefficient, at most `d` challenges satisfy `P.eval (ι c) = qsPolySum d a (ι c)`.
@@ -1197,8 +1188,8 @@ private theorem toOuterMeasure_qsHomogSum_bind_le [DecidableEq F] {C ι : Type}
       decide (P_batch.eval (ι_C c) = qsPolySum d reply (ι_C c))).toOuterMeasure {true} ≤ _
   rw [PMF.toOuterMeasure_map_apply]
   have hdeg_b : P_batch.natDegree ≤ d := by
-    refine Polynomial.natDegree_sum_le_of_forall_le _ _ fun i _ => ?_
-    exact (Polynomial.natDegree_C_mul_le _ _).trans (natDegree_qsHomogPoly_le (hdeg i) w v)
+    have _ (i : ι) := natDegree_qsHomogPoly_le (hdeg i) w v
+    nat_degree
   have hcoeff_b : P_batch.coeff d =
       ∑ i : ι, weights i * MvPolynomial.eval w (constraints i) := by
     simp only [P_batch, Polynomial.finsetSum_coeff, Polynomial.coeff_C_mul,
@@ -1242,7 +1233,8 @@ private theorem uniform_linearBatch_split_le [Fintype F]
 /-- Scalar-batched arbitrary-degree QuickSilver soundness: given `t` degree-`≤ d` multivariate
 constraints `constraints`, scalar challenge `chi ← uniformOfFintype F`, adaptive reply
 `a chi`, and hidden key `c ← uniformOfFintype C` via `ι : C ↪ F`, any false witness passes with
-probability at most `t / |F| + d / |C|`, generalizing `ScalarMulCheck` from `d = 2` to any `d`. -/
+probability at most `t / |F| + d / |C|`, generalizing the `d = 2` scalar-challenge check in
+`VOLE.MulCheck` to any `d`. -/
 theorem toOuterMeasure_qsHomogScalarBatch_le [Fintype F] [DecidableEq F] {C : Type}
     [Fintype C] [Nonempty C] {n t d : ℕ} (ι : C ↪ F)
     (constraints : Fin t → MvPolynomial (Fin n) F)
@@ -1367,9 +1359,9 @@ theorem toOuterMeasure_qsMaskedCheckValue_le [Fintype F] [DecidableEq F] {C ι :
   refine le_of_eq_of_le (congrArg (PMF.toOuterMeasure · {true}) ?_)
     (toOuterMeasure_qsHomogLinearBatch_le ι_C constraints hdeg w' v_w hfalse
       fun r => (a r).map fun rep => rep - mask)
-  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_map, Function.comp_def]
-  exact congrArg _ (funext fun r => congrArg _ (funext fun reply =>
-    congrArg _ (funext fun c => congrArg PMF.pure (decide_eq_decide.mpr (hval r c reply)))))
+  simp only [pmf_norm]
+  pmf_swap with r reply c
+  exact congrArg PMF.pure (decide_eq_decide.mpr (hval r c reply))
 
 /-- Exact bijection between grinding-accepted `λ`-bit challenges
 (`FAEST.Challenge.grindingAccepted`) and `BitString (λ - w_grind)`. -/
@@ -1639,7 +1631,6 @@ private theorem toOuterMeasure_answer_query_le_add_swapped {V : Type}
   classical
   let d : K → PMF V := fun _ => PMF.uniformOfFintype V
   let post : S × (K → V) → PMF Bool := fun sh => distK.bind fun k => body sh.1 k (sh.2 k)
-  have hcomp := congrArg (PMF.bind · post) (run_interpret_answer_complete_prob d M (fun _ => none))
   have heq_eager : (do
         let H ← PMF.uniformOfFintype (K → V)
         let s ← OracleComp.interpret
@@ -1648,22 +1639,16 @@ private theorem toOuterMeasure_answer_query_le_add_swapped {V : Type}
         body s k (H k)) =
       (ProbOracleComp.runWith (memoize d) M []).bind fun sc =>
         distK.bind fun k => (complete d (ofList sc.2)).bind fun H => body sc.1 k (H k) := by
-    have hcomp' : (ProbOracleComp.runWith (answer d) M (fun _ => none)).bind (fun sc =>
-          (complete d sc.2).bind fun H => distK.bind fun k => body sc.1 k (H k)) =
-        (PMF.uniformOfFintype (K → V)).bind fun H =>
-          (OracleComp.interpret
-            (OracleComp.sumHandler ProbComp.unifOracle (fun k => PMF.pure (H k))) M).bind
-            fun s => distK.bind fun k => body s k (H k) := by
-      simpa only [PMF.monad_bind_eq_bind, PMF.bind_bind, PMF.bind_map, Function.comp_def,
-        complete_empty, d, PMF.pi_uniformOfFintype, post] using hcomp
+    have hcomp := congrArg (PMF.bind · post)
+      (run_interpret_answer_complete_prob d M (fun _ => none))
+    simp only [pmf_norm, complete_empty, d, PMF.pi_uniformOfFintype, post] at hcomp
     have hmemo := congrArg
       (PMF.bind · (fun sc : S × Cache (fun _ : K => V) =>
         (complete d sc.2).bind fun H => distK.bind fun k => body sc.1 k (H k)))
       (run_interpret_memoize_prob d M [])
-    simp only [PMF.bind_map, ofList_nil] at hmemo
-    simp only [PMF.monad_bind_eq_bind, ← hcomp', ← hmemo, Function.comp_def]
-    congr 1 with sc : 1
-    exact PMF.bind_comm _ _ _
+    simp only [pmf_norm, ofList_nil, d] at hmemo
+    simp only [PMF.monad_bind_eq_bind, ← hcomp, ← hmemo]
+    pmf_swap
   rw [heq_eager, PMF.toOuterMeasure_apply_singleton]
   refine PMF.bind_apply_le_on_support _ fun sc hsc => ?_
   rcases sc with ⟨s, cache⟩
@@ -1708,7 +1693,8 @@ private theorem toOuterMeasure_answer_query_le_add_swapped {V : Type}
             _ = (T.card : ℝ≥0∞) * δ_K := by rw [Finset.sum_const, nsmul_eq_mul]
             _ ≤ (q : ℝ≥0∞) * δ_K := by gcongr
         · dsimp only [g]
-          rw [← PMF.bind_apply, PMF.bind_comm, ← PMF.toOuterMeasure_apply_singleton]
+          rw [← PMF.bind_apply, ← PMF.toOuterMeasure_apply_singleton]
+          pmf_hoist (PMF.uniformOfFintype V)
           exact hbody s
 
 private theorem toOuterMeasure_domainSeparated_query_le_add_swapped
@@ -1761,10 +1747,9 @@ private theorem toOuterMeasure_domainSeparated_query_le_add_swapped
       _ = ((PMF.uniformOfFintype (K₁ → V)).bind fun H₁ =>
             (PMF.uniformOfFintype (K₂ → V)).map fun H₂ => (H₁, H₂)).bind post := by
           rw [uniform_split_of_disjoint_range ι₁ ι₂ hdisj]
-      _ = (PMF.uniformOfFintype (K₁ → V)).bind fun H₁ =>
-            (PMF.uniformOfFintype (K₂ → V)).bind fun H₂ => post (H₁, H₂) := by
-          simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def]
-      _ = _ := PMF.bind_comm _ _ _
+      _ = _ := by
+          simp only [pmf_norm]
+          pmf_swap
   rw [hfactor, PMF.toOuterMeasure_bind_apply]
   refine PMF.tsum_mul_le_of_forall_le _ fun H₂ => ?_
   let M' : ProbOracleComp (fun _ : K₁ => V) S :=

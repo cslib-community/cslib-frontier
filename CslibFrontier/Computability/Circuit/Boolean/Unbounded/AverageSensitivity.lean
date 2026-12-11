@@ -23,7 +23,7 @@ import CslibFrontier.Foundations.BooleanAnalysis.Majority
 import CslibFrontier.Foundations.BooleanAnalysis.MajorityFourier
 import CslibFrontier.Foundations.Data.BitString.AgreeExpect
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
-import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -161,40 +161,21 @@ theorem totalInfluence_signVal_eq_two_mul_expect_true (f : (ι → Bool) → Boo
       · refine (sum_eq_zero fun i _ => ?_).symm
         simp only [hfx, false_and, ↓reduceIte]
     rw [hcard false, hcard true]
-    refine Finset.card_bij (fun p _ => (update p.1 p.2 (!p.1 p.2), p.2)) ?_ ?_ ?_
-    · intro ⟨x, i⟩ hp
-      simp only [mem_filter, mem_univ, true_and] at hp ⊢
-      have hflip : update (update x i (!x i)) i (!(update x i (!x i)) i) = x := by
-        rw [update_self, Bool.not_not, update_idem, update_eq_self]
-      rw [hflip]
-      refine ⟨?_, hp.2.symm⟩
-      cases h1 : f (update x i (!x i))
-      · exact absurd (h1.trans hp.1.symm) hp.2
-      · rfl
-    · rintro ⟨x, i⟩ _ ⟨y, j⟩ _ heq
-      simp only [Prod.mk.injEq] at heq
-      rcases heq with ⟨hxy, rfl⟩
-      refine Prod.ext ?_ rfl
-      have hx : update (update x i (!x i)) i (!(!x i)) = x := by
-        rw [Bool.not_not, update_idem, update_eq_self]
-      have hy : update (update y i (!y i)) i (!(!y i)) = y := by
-        rw [Bool.not_not, update_idem, update_eq_self]
-      have hi : (!x i) = (!y i) := by
-        have := congrFun hxy i
-        simpa only [update_self] using this
-      rw [← hx, hxy, hi, hy]
-    · intro ⟨y, i⟩ hy
-      simp only [mem_filter, mem_univ, true_and] at hy
-      refine ⟨(update y i (!y i), i), ?_, ?_⟩
-      · simp only [mem_filter, mem_univ, true_and]
-        have hflip : update (update y i (!y i)) i (!(update y i (!y i)) i) = y := by
-          rw [update_self, Bool.not_not, update_idem, update_eq_self]
-        rw [hflip]
-        refine ⟨?_, hy.2.symm⟩
-        cases h1 : f (update y i (!y i))
-        · rfl
-        · exact absurd (h1.trans hy.1.symm) hy.2
-      · simp only [update_self, Bool.not_not, update_idem, update_eq_self]
+    let flip : (ι → Bool) × ι → (ι → Bool) × ι := fun p => (update p.1 p.2 (!p.1 p.2), p.2)
+    have hflip (p : (ι → Bool) × ι) : flip (flip p) = p :=
+      Prod.ext (by simp only [flip, update_self, Bool.not_not, update_idem, update_eq_self]) rfl
+    have hmap (b : Bool) : ∀ p ∈ univ.filter fun p : (ι → Bool) × ι =>
+        f p.1 = b ∧ f (update p.1 p.2 (!p.1 p.2)) ≠ f p.1,
+        flip p ∈ univ.filter fun p : (ι → Bool) × ι =>
+          f p.1 = !b ∧ f (update p.1 p.2 (!p.1 p.2)) ≠ f p.1 := by
+      rintro ⟨x, i⟩ hp
+      simp only [mem_filter, mem_univ, true_and, flip] at hp ⊢
+      refine ⟨?_, ?_⟩
+      · cases h1 : f (update x i (!x i)) <;> cases b <;>
+          first | rfl | exact absurd (h1.trans hp.1.symm) hp.2
+      · simpa only [update_self, Bool.not_not, update_idem, update_eq_self] using hp.2.symm
+    exact Finset.card_nbij' flip flip (hmap false) (hmap true) (fun p _ => hflip p)
+      (fun p _ => hflip p)
   rw [totalInfluence_signVal, expect_eq_sum_div_card, expect_eq_sum_div_card, mul_div_assoc']
   congr 1
   have hsplit : ∀ x : ι → Bool,
@@ -206,10 +187,7 @@ theorem totalInfluence_signVal_eq_two_mul_expect_true (f : (ι → Bool) → Boo
   have hbijR :
       (∑ x : ι → Bool, if f x = false then (#{i | f (update x i (!x i)) ≠ f x} : ℝ) else 0) =
       ∑ x : ι → Bool, if f x = true then (#{i | f (update x i (!x i)) ≠ f x} : ℝ) else 0 := by
-    have hcast := congrArg (Nat.cast (R := ℝ)) hbij
-    push_cast at hcast
-    refine (sum_congr rfl fun x _ => by split_ifs <;> simp).trans (hcast.trans ?_)
-    exact sum_congr rfl fun x _ => by split_ifs <;> simp
+    simpa only [Nat.cast_sum, Nat.cast_ite, Nat.cast_zero] using congrArg (Nat.cast (R := ℝ)) hbij
   rw [hbijR, two_mul]
 
 /-- If every `1`-input of `f` has at most `w` sensitive coordinates, then `I[f] ≤ 2 * w`. -/
@@ -351,11 +329,12 @@ private theorem sixteen_pow_le_mul_choose_sq (m : ℕ) :
       simpa only [Nat.centralBinom_eq_two_mul_choose] using Nat.succ_mul_centralBinom_succ m
     refine Nat.le_of_mul_le_mul_left (c := (m + 1) ^ 2) ?_ (by positivity)
     calc (m + 1) ^ 2 * 16 ^ (m + 1)
-        = 16 * (m + 1) ^ 2 * 16 ^ m := by rw [pow_succ]; ring
+        = 16 * (m + 1) ^ 2 * 16 ^ m := by ring
       _ ≤ 16 * (m + 1) ^ 2 * ((4 * m + 1) * (2 * m).choose m ^ 2) := Nat.mul_le_mul_left _ ih
       _ = 4 * (4 * (4 * m + 1) * (m + 1) ^ 2) * (2 * m).choose m ^ 2 := by ring
       _ ≤ 4 * ((4 * (m + 1) + 1) * (2 * m + 1) ^ 2) * (2 * m).choose m ^ 2 :=
-          Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 4 (by nlinarith))
+          Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 4 <|
+            (Nat.le_add_right _ 1).trans_eq (by ring))
       _ = (4 * (m + 1) + 1) * (2 * (2 * m + 1) * (2 * m).choose m) ^ 2 := by ring
       _ = (4 * (m + 1) + 1) * ((m + 1) * (2 * (m + 1)).choose (m + 1)) ^ 2 := by rw [hrec]
       _ = (m + 1) ^ 2 * ((4 * (m + 1) + 1) * (2 * (m + 1)).choose (m + 1) ^ 2) := by ring
@@ -367,53 +346,37 @@ theorem sqrt_div_two_le_totalInfluence_majority (n : ℕ) :
   have hnonneg : 0 ≤ totalInfluence (fun x => signVal (majority n x)) := totalInfluence_nonneg _
   rw [div_le_iff₀ zero_lt_two]
   refine (Real.sqrt_le_left (by linarith)).2 ?_
+  have hwallis_div (k : ℕ) : (1 : ℝ) / (4 * k + 1) ≤ ((2 * k).choose k : ℝ) ^ 2 / 16 ^ k := by
+    rw [div_le_div_iff₀ (by positivity) (by positivity), one_mul, mul_comm]
+    exact_mod_cast sixteen_pow_le_mul_choose_sq k
+  have h16 (k : ℕ) : ((4 : ℝ) ^ k) ^ 2 = (16 : ℝ) ^ k := by
+    rw [← pow_mul, mul_comm, pow_mul]; norm_num
   rcases Nat.even_or_odd' n with ⟨m, rfl | rfl⟩
   · cases m with
     | zero => simp only [mul_zero, Nat.cast_zero, sq_nonneg]
     | succ m =>
       rw [totalInfluence_majority_even]
-      have hwallis : (16 : ℝ) ^ (m + 1) ≤ (4 * (m + 1) + 1 : ℝ) *
-          ((2 * (m + 1)).choose (m + 1) : ℝ) ^ 2 := by
-        exact_mod_cast sixteen_pow_le_mul_choose_sq (m + 1)
-      have h16 : ((4 : ℝ) ^ (m + 1)) ^ 2 = (16 : ℝ) ^ (m + 1) := by
-        rw [← pow_mul, mul_comm, pow_mul]; norm_num
-      have hpow_pos : (0 : ℝ) < (16 : ℝ) ^ (m + 1) := by positivity
       have hsq :
           ((2 * ((m + 1 : ℕ) : ℝ)) * (((2 * (m + 1)).choose (m + 1) : ℝ) / 4 ^ (m + 1)) * 2) ^ 2 =
             16 * ((m + 1 : ℝ) ^ 2) * (((2 * (m + 1)).choose (m + 1) : ℝ) ^ 2 / 16 ^ (m + 1)) := by
-        rw [mul_pow, mul_pow, div_pow, h16]
-        push_cast
-        ring
+        rw [mul_pow, mul_pow, div_pow, h16]; push_cast; ring
       rw [hsq]
-      have hfrac : (1 : ℝ) / (4 * (m + 1) + 1) ≤
-          ((2 * (m + 1)).choose (m + 1) : ℝ) ^ 2 / 16 ^ (m + 1) := by
-        rw [div_le_div_iff₀ (by positivity) hpow_pos, one_mul, mul_comm]
-        exact hwallis
-      have hmul := mul_le_mul_of_nonneg_left hfrac
-        (show (0 : ℝ) ≤ 16 * ((m + 1 : ℝ) ^ 2) by positivity)
-      refine le_trans ?_ hmul
+      refine le_trans ?_ (mul_le_mul_of_nonneg_left (hwallis_div (m + 1)) (by positivity))
       rw [mul_one_div, le_div_iff₀ (by positivity)]
-      cast_nlinarith
+      have hnat : 2 * (m + 1) * (4 * (m + 1) + 1) ≤ 16 * (m + 1) ^ 2 :=
+        (Nat.mul_le_mul_left _ (by omega : 4 * (m + 1) + 1 ≤ 8 * (m + 1))).trans_eq (by ring)
+      exact_mod_cast hnat
   · rw [totalInfluence_majority_odd]
-    have hwallis : (16 : ℝ) ^ m ≤ (4 * m + 1 : ℝ) * ((2 * m).choose m : ℝ) ^ 2 := by
-      exact_mod_cast sixteen_pow_le_mul_choose_sq m
-    have h16 : ((4 : ℝ) ^ m) ^ 2 = (16 : ℝ) ^ m := by
-      rw [← pow_mul, mul_comm, pow_mul]; norm_num
-    have hpow_pos : (0 : ℝ) < (16 : ℝ) ^ m := by positivity
     have hsq :
         ((2 * m + 1 : ℝ) * (((2 * m).choose m : ℝ) / 4 ^ m) * 2) ^ 2 =
           4 * ((2 * m + 1 : ℝ) ^ 2) * (((2 * m).choose m : ℝ) ^ 2 / 16 ^ m) := by
-      rw [mul_pow, mul_pow, div_pow, h16]
-      ring
+      rw [mul_pow, mul_pow, div_pow, h16]; ring
     rw [hsq]
-    have hfrac : (1 : ℝ) / (4 * m + 1) ≤ ((2 * m).choose m : ℝ) ^ 2 / 16 ^ m := by
-      rw [div_le_div_iff₀ (by positivity) hpow_pos, one_mul, mul_comm]
-      exact hwallis
-    have hmul := mul_le_mul_of_nonneg_left hfrac
-      (show (0 : ℝ) ≤ 4 * ((2 * m + 1 : ℝ) ^ 2) by positivity)
-    refine le_trans ?_ hmul
+    refine le_trans ?_ (mul_le_mul_of_nonneg_left (hwallis_div m) (by positivity))
     rw [mul_one_div, le_div_iff₀ (by positivity)]
-    cast_nlinarith
+    have hnat : (2 * m + 1) * (4 * m + 1) ≤ 4 * (2 * m + 1) ^ 2 :=
+      (Nat.mul_le_mul_left _ (by omega : 4 * m + 1 ≤ 4 * (2 * m + 1))).trans_eq (by ring)
+    exact_mod_cast hnat
 
 /-! ### Random-restriction total-influence scaling identity -/
 
@@ -488,25 +451,17 @@ private theorem mul_card_filter_mem_powersetCard {n ℓ : ℕ} (i : Fin n) :
       #{J ∈ (univ : Finset (Fin n)).powersetCard ℓ | j ∈ J} =
         #{J ∈ (univ : Finset (Fin n)).powersetCard ℓ | i ∈ J} := by
     let σ := Equiv.swap j i
-    refine card_bij (fun J _ => J.map σ.toEmbedding) ?_ ?_ ?_
-    · intro J hJ
-      obtain ⟨hJcard, hjJ⟩ := mem_filter.1 hJ
-      refine mem_filter.2 ⟨mem_powersetCard.2 ⟨subset_univ _, ?_⟩, ?_⟩
-      · rw [card_map]
-        exact (mem_powersetCard.1 hJcard).2
-      · exact mem_map.2 ⟨j, hjJ, by simp [σ]⟩
-    · intro J₁ _ J₂ _ heq
-      ext x
-      have hx : σ x ∈ J₁.map σ.toEmbedding ↔ σ x ∈ J₂.map σ.toEmbedding := by rw [heq]
-      simpa [mem_map] using hx
-    · intro J hJ
-      obtain ⟨hJcard, hiJ⟩ := mem_filter.1 hJ
-      refine ⟨J.map σ.toEmbedding, mem_filter.2 ⟨mem_powersetCard.2 ⟨subset_univ _, ?_⟩, ?_⟩, ?_⟩
-      · rw [card_map]
-        exact (mem_powersetCard.1 hJcard).2
-      · exact mem_map.2 ⟨i, hiJ, by simp [σ]⟩
-      · ext x
-        simp [σ]
+    let mapσ : Finset (Fin n) → Finset (Fin n) := fun J => J.map σ.toEmbedding
+    have hinv (J : Finset (Fin n)) : mapσ (mapσ J) = J := by ext x; simp [mapσ, σ]
+    have hmem {a b : Fin n} (hab : σ a = b) {J : Finset (Fin n)}
+        (hJ : J ∈ ((univ : Finset (Fin n)).powersetCard ℓ).filter (a ∈ ·)) :
+        mapσ J ∈ ((univ : Finset (Fin n)).powersetCard ℓ).filter (b ∈ ·) := by
+      obtain ⟨hJcard, haJ⟩ := mem_filter.1 hJ
+      exact mem_filter.2 ⟨mem_powersetCard.2 ⟨subset_univ _, by
+        rw [card_map]; exact (mem_powersetCard.1 hJcard).2⟩,
+        mem_map.2 ⟨a, haJ, hab⟩⟩
+    exact card_nbij' mapσ mapσ (fun _ => hmem (Equiv.swap_apply_left j i))
+      (fun _ => hmem (Equiv.swap_apply_right j i)) (fun J _ => hinv J) (fun J _ => hinv J)
   rw [← hdouble, sum_congr rfl fun j _ => hsym j, sum_const, card_univ, Fintype.card_fin,
     smul_eq_mul]
 
@@ -837,7 +792,7 @@ private theorem restrictProgram_step_absorb {n g : ℕ} (i₀ : Fin n)
             exact absurd ha hcb
         | none =>
           exact ⟨wires a, List.mem_filterMap.2 ⟨a, List.mem_finRange a, by rw [hva]⟩,
-            by rw [(h_none (wires a) hva).1 x]; exact ha⟩
+            (h_none (wires a) hva).1 x ▸ ha⟩
       · obtain ⟨a, haw, hva⟩ := mem_filterMap_live hw
         rw [← haw, (h_none (wires a) hva).1 x] at hwx
         exact ⟨a, hwx⟩
@@ -849,10 +804,10 @@ private theorem restrictProgram_step_absorb {n g : ℕ} (i₀ : Fin n)
       have hne : interpretation op (fun a => p.trace interpretation (ρ.fill x) (wires a)) ≠ b := by
         intro h
         rw [hop_eval x, hex_iff x, hlive] at h
-        simp at h
+        exact List.not_mem_nil h.choose_spec.1
       cases b <;>
-        cases hres : interpretation op (fun a => p.trace interpretation (ρ.fill x) (wires a)) <;>
-        simp_all
+        cases hres : interpretation op (fun a => p.trace interpretation (ρ.fill x) (wires a))
+      all_goals first | rfl | exact absurd hres hne
     | cons w₀ ws =>
       refine hstep (mkLine (w₀ :: ws)) none (hmk_cost _).le (fun _ h => by cases h)
         (fun _ => ⟨fun x => ?_, ?_⟩)
@@ -864,9 +819,14 @@ private theorem restrictProgram_step_absorb {n g : ℕ} (i₀ : Fin n)
         cases b <;>
           cases h1 : interpretation (mkLine (w₀ :: ws)).op
             (fun j => p'.trace interpretation x ((mkLine (w₀ :: ws)).wires j)) <;>
-          cases h2 : interpretation op
-            (fun a => p.trace interpretation (ρ.fill x) (wires a)) <;>
-          simp_all
+          cases h2 : interpretation op (fun a => p.trace interpretation (ρ.fill x) (wires a))
+        all_goals
+          first
+          | rfl
+          | (rw [h1, h2] at hiff
+             cases hiff.1 rfl)
+          | (rw [h1, h2] at hiff
+             cases hiff.2 rfl)
       · exact depthWith_live_le (hmk_cost _) (fun w hw => (h_none w hw).2) hlive.symm
           (hmk_wires _) (fun a => ⟨a, rfl⟩)
 
@@ -962,7 +922,7 @@ private theorem exists_const_or_circuit_comp_fill {n d G : ℕ} (hn : 0 < n)
     · rw [Circuit.depthWith_le_iff]
       intro j
       rw [Subsingleton.elim j 0]
-      exact hdep.trans ((C.wireDepthsWith_outputs_le_depthWith andOrCost 0).trans hd)
+      exact Nat.le_trans hdep (Nat.le_trans (C.wireDepthsWith_outputs_le_depthWith andOrCost 0) hd)
 
 /-! #### Shallow-layer total influence bound (`≤ 2 * (s - 1)`) and `d ≤ 1` base case -/
 
@@ -987,8 +947,8 @@ private theorem totalInfluence_fill_le_two_mul_of_shallow {n g s j : ℕ}
     rw [hfun]
     have hle := DecisionTree.totalInfluence_le_depth id t
     dsimp only [id] at hle
-    have htd' : t.depth ≤ s - 1 := by omega
-    cast_linarith [hle, htd']
+    have htd' : (t.depth : ℝ) ≤ ((s - 1 : ℕ) : ℝ) := by exact_mod_cast (by omega : t.depth ≤ s - 1)
+    linarith only [hle, htd', Nat.cast_nonneg (α := ℝ) (s - 1)]
   · by_cases hop : (p.lines k).op = .not
     · have hneg : (fun x => signVal (p.trace interpretation (ρ.fill x) (.gate k))) =
           fun x => signVal (!(p.trace interpretation (ρ.fill x)
@@ -997,8 +957,8 @@ private theorem totalInfluence_fill_le_two_mul_of_shallow {n g s j : ℕ}
           (p.trace_gate interpretation (ρ.fill x) k).trans
             (interpretation_of_op_eq_not hop (p.trace interpretation (ρ.fill x)))
       rw [hneg, totalInfluence_signVal_not]
-      exact ih _ ((Nat.le_add_right _ _).trans
-        ((p.wireDepthsWith_lines_add_le andOrCost k _).trans hk))
+      exact ih _ (Nat.le_trans (Nat.le_add_right _ _)
+        (Nat.le_trans (p.wireDepthsWith_lines_add_le andOrCost k _) hk))
     · have hargs : ∀ a : Fin (p.lines k).op.arity,
           Shallow s ρ fun x => p.trace interpretation x ((p.lines k).wires a) := fun a => by
         have hlt := p.wireDepthsWith_lines_add_le andOrCost k a
@@ -1037,18 +997,14 @@ theorem totalInfluence_le_two_of_depthWith_le_one {n : ℕ} {f : BooleanFunction
       rw [PartialAssignment.fill_empty]
       exact (congrFun (hC x) 0).symm
   rw [hf]
-  simpa using totalInfluence_fill_le_two_mul_of_shallow (s := 2) (j := 0) le_rfl h0
-    (C.outputs 0) ((C.wireDepthsWith_outputs_le_depthWith andOrCost 0).trans hd)
+  simpa only [Nat.reduceSub, Nat.cast_one, mul_one] using
+    totalInfluence_fill_le_two_mul_of_shallow (s := 2) (j := 0) le_rfl h0 (C.outputs 0)
+      (Nat.le_trans (C.wireDepthsWith_outputs_le_depthWith andOrCost 0) hd)
 
 /-! #### Elementary exponent lemma for Boppana's bootstrap -/
 
-private theorem nat_le_mul_two_pow_div (t m : ℕ) (hm : 0 < m) : t ≤ m * 2 ^ (t / m) := by
-  have hlt : t < (t / m + 1) * m := by
-    have h1 := Nat.div_add_mod t m
-    have h2 := Nat.mod_lt t hm
-    nlinarith
-  have hpow : t / m + 1 ≤ 2 ^ (t / m) := Nat.lt_two_pow_self
-  exact (Nat.le_of_lt hlt).trans ((Nat.mul_le_mul_right m hpow).trans_eq (mul_comm _ _))
+private theorem nat_le_mul_two_pow_div (t m : ℕ) (hm : 0 < m) : t ≤ m * 2 ^ (t / m) :=
+  (Nat.le_of_lt (Nat.lt_mul_div_succ t hm)).trans (Nat.mul_le_mul_left m Nat.lt_two_pow_self)
 
 private theorem boppana_bootstrap_pow_bound {d G : ℕ} (hd2 : 2 ≤ d) :
     let W := Nat.clog 2 (G + 4) + (d - 2) * Nat.clog 2 (32 * d) + 7
@@ -1056,11 +1012,8 @@ private theorem boppana_bootstrap_pow_bound {d G : ℕ} (hd2 : 2 ≤ d) :
     68 * G * (16 * s + 1) ^ (d - 2) ≤ 2 ^ s := by
   intro W s
   have hG : 68 * G ≤ 2 ^ (Nat.clog 2 (G + 4) + 7) := by
-    have hc : G + 4 ≤ 2 ^ Nat.clog 2 (G + 4) := Nat.le_pow_clog one_lt_two _
-    rw [pow_add]
-    calc 68 * G ≤ 128 * (G + 4) := by omega
-      _ ≤ 128 * 2 ^ Nat.clog 2 (G + 4) := Nat.mul_le_mul_left 128 hc
-      _ = 2 ^ Nat.clog 2 (G + 4) * 2 ^ 7 := by ring
+    have : G ≤ G + 4 := by omega
+    nat_log
   have hbase : 16 * s + 1 ≤ (32 * d) * 2 ^ ((16 * s + 1) / (32 * d)) :=
     nat_le_mul_two_pow_div (16 * s + 1) (32 * d) (by omega)
   have hdiv : (d - 2) * ((16 * s + 1) / (32 * d)) ≤ W := by
@@ -1072,25 +1025,12 @@ private theorem boppana_bootstrap_pow_bound {d G : ℕ} (hd2 : 2 ≤ d) :
         _ ≤ 16 * s + 1 := Nat.mul_div_le (16 * s + 1) (32 * d)
         _ = 32 * W + 1 := by dsimp only [s]; ring
     omega
-  have hpow2 : (16 * s + 1) ^ (d - 2) ≤ 2 ^ ((d - 2) * Nat.clog 2 (32 * d) + W) := by
-    calc (16 * s + 1) ^ (d - 2)
-        ≤ ((32 * d) * 2 ^ ((16 * s + 1) / (32 * d))) ^ (d - 2) :=
-          Nat.pow_le_pow_left hbase (d - 2)
-      _ = (32 * d) ^ (d - 2) * 2 ^ ((d - 2) * ((16 * s + 1) / (32 * d))) := by
-          rw [mul_pow, ← pow_mul, mul_comm _ (d - 2)]
-      _ ≤ (2 ^ Nat.clog 2 (32 * d)) ^ (d - 2) * 2 ^ W :=
-          Nat.mul_le_mul (Nat.pow_le_pow_left (Nat.le_pow_clog one_lt_two _) _)
-            (Nat.pow_le_pow_right (by decide) hdiv)
-      _ = 2 ^ ((d - 2) * Nat.clog 2 (32 * d) + W) := by
-          rw [← pow_mul, ← pow_add, mul_comm _ (d - 2)]
-  calc 68 * G * (16 * s + 1) ^ (d - 2)
-      ≤ 2 ^ (Nat.clog 2 (G + 4) + 7) * 2 ^ ((d - 2) * Nat.clog 2 (32 * d) + W) :=
-        Nat.mul_le_mul hG hpow2
-    _ = 2 ^ s := by
-        rw [← pow_add]
-        congr 1
-        dsimp only [s, W]
-        ring
+  have hexp : (Nat.clog 2 (32 * d) + (16 * s + 1) / (32 * d)) * (d - 2) ≤
+      (d - 2) * Nat.clog 2 (32 * d) + W := by
+    rw [Nat.add_mul, Nat.mul_comm _ (d - 2), Nat.mul_comm _ (d - 2)]
+    omega
+  have hpow2 : (16 * s + 1) ^ (d - 2) ≤ 2 ^ ((d - 2) * Nat.clog 2 (32 * d) + W) := by nat_log
+  nat_log
 
 private theorem totalInfluence_signVal_le_n {n : ℕ} (f : BooleanFunction n) :
     totalInfluence (fun x => signVal (f x)) ≤ n := by
@@ -1116,10 +1056,8 @@ theorem totalInfluence_le_of_computes_of_depthWith_le {n d : ℕ} {f : BooleanFu
         ((Nat.clog 2 (C.program.cost andOrCost + 4) +
           (d - 2) * Nat.clog 2 (32 * d) + 7 : ℕ) : ℝ) ^ (d - 1) := by
   rcases Nat.lt_or_ge d 2 with hd1 | hd2
-  · have hd' : C.depthWith andOrCost ≤ 1 := by omega
-    have h2 := totalInfluence_le_two_of_depthWith_le_one hC hd'
-    have hsub : d - 1 = 0 := by omega
-    rw [hsub, pow_zero, pow_zero, mul_one, mul_one]
+  · have h2 := totalInfluence_le_two_of_depthWith_le_one hC (by omega)
+    rw [show d - 1 = 0 by omega, pow_zero, pow_zero, mul_one, mul_one]
     linarith
   · rcases Nat.eq_zero_or_pos n with rfl | hn0
     · have h0 : totalInfluence (fun x : BitString 0 => signVal (f x)) = 0 := by
@@ -1130,31 +1068,26 @@ theorem totalInfluence_le_of_computes_of_depthWith_le {n d : ℕ} {f : BooleanFu
       set W : ℕ := Nat.clog 2 (G + 4) + (d - 2) * Nat.clog 2 (32 * d) + 7
       set s : ℕ := 2 * W
       set A : ℕ := 17 * (16 * s + 1) ^ (d - 2)
-      have hW_ge : 7 ≤ W := Nat.le_add_left 7 _
       have hs2 : 2 ≤ s := by omega
       have hA_pos : 0 < A := Nat.mul_pos (by decide) (Nat.pow_pos (by omega))
       have h8As : (8 * A * s : ℝ) ≤ 8 * (34 : ℝ) ^ (d - 1) * (W : ℝ) ^ (d - 1) := by
-        have h16 : 16 * s + 1 ≤ 34 * W := by dsimp only [s]; omega
         have hnat : 8 * A * s ≤ 8 * 34 ^ (d - 1) * W ^ (d - 1) := by
-          calc 8 * A * s = 8 * (17 * (16 * s + 1) ^ (d - 2)) * (2 * W) := rfl
-            _ = 8 * (34 * W) * (16 * s + 1) ^ (d - 2) := by ring
+          calc 8 * A * s = 8 * (34 * W) * (16 * s + 1) ^ (d - 2) := by dsimp only [A, s]; ring
             _ ≤ 8 * (34 * W) * (34 * W) ^ (d - 2) :=
-                Nat.mul_le_mul_left _ (Nat.pow_le_pow_left h16 (d - 2))
-            _ = 8 * (34 * W) ^ (d - 1) := by
-                rw [mul_assoc, ← pow_succ', show d - 2 + 1 = d - 1 by omega]
-            _ = 8 * 34 ^ (d - 1) * W ^ (d - 1) := by rw [mul_pow, mul_assoc]
+                Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by dsimp only [s]; omega) (d - 2))
+            _ = 8 * 34 ^ (d - 1) * W ^ (d - 1) := by
+                rw [mul_assoc, ← pow_succ', show d - 2 + 1 = d - 1 by omega, mul_pow, mul_assoc]
         exact_mod_cast hnat
-      -- Small `n`: `I[f] ≤ n < s * A ≤ 8 * A * s`
+      -- Small `n`: `I[f] ≤ n < A * s ≤ 8 * A * s`
       by_cases hn_small : n / 17 < s * (16 * s + 1) ^ (d - 2)
-      · have hn_lt : n < 17 * (s * (16 * s + 1) ^ (d - 2)) := by
-          have := Nat.div_add_mod n 17
-          have := Nat.mod_lt n (by decide : 0 < 17)
-          nlinarith
-        have hle_nat : n ≤ 8 * A * s := by
-          have : 17 * (s * (16 * s + 1) ^ (d - 2)) = A * s := by dsimp only [A]; ring
-          nlinarith
-        exact (totalInfluence_signVal_le_n f).trans ((by exact_mod_cast hle_nat : (n : ℝ) ≤ _).trans
-          h8As)
+      · have hle_nat : n ≤ 8 * A * s := by
+          have h1 := Nat.le_of_lt (Nat.lt_mul_div_succ n (by decide : 0 < 17))
+          have h2 : 17 * (n / 17 + 1) ≤ A * s :=
+            (Nat.mul_le_mul_left 17 hn_small).trans_eq (by dsimp only [A]; ring)
+          have h3 : A * s ≤ 8 * A * s := Nat.mul_le_mul_right s (by omega)
+          omega
+        exact (totalInfluence_signVal_le_n f).trans
+          ((by exact_mod_cast hle_nat : (n : ℝ) ≤ _).trans h8As)
       · -- Large `n`: Boppana's finite fixed-point bootstrap on `M(n, d, G)`
         push Not at hn_small
         classical
@@ -1169,40 +1102,41 @@ theorem totalInfluence_le_of_computes_of_depthWith_le {n d : ℕ} {f : BooleanFu
         have hM_nonneg : 0 ≤ M := totalInfluence_nonneg _
         obtain ⟨C', hC'_comp, hC'_dep, hC'_cost⟩ := (mem_filter.1 hgstar_mem).2
         set ℓ : ℕ := n / 17 / (16 * s + 1) ^ (d - 2)
-        have hℓ_eq : ℓ = n / A := by
-          dsimp only [ℓ, A]
-          rw [Nat.div_div_eq_div_mul]
         have hsℓ : s ≤ ℓ := (Nat.le_div_iff_mul_le (Nat.pow_pos (by omega))).2 hn_small
-        have hℓ_pos : 0 < ℓ := lt_of_lt_of_le (by omega) hsℓ
         have hℓn : ℓ ≤ n := (Nat.div_le_self _ _).trans (Nat.div_le_self _ _)
         have hn_le_2Aℓ : n ≤ 2 * A * ℓ := by
           have h1 : n < A * (ℓ + 1) := by
-            rw [hℓ_eq]
+            rw [show ℓ = n / A by dsimp only [ℓ, A]; rw [Nat.div_div_eq_div_mul]]
             exact Nat.lt_mul_div_succ n hA_pos
-          have h2 : ℓ + 1 ≤ 2 * ℓ := by omega
-          calc n ≤ A * (ℓ + 1) := h1.le
-            _ ≤ A * (2 * ℓ) := Nat.mul_le_mul_left A h2
-            _ = 2 * A * ℓ := by ring
+          exact (Nat.le_of_lt h1).trans
+            ((Nat.mul_le_mul_left A (by omega : ℓ + 1 ≤ 2 * ℓ)).trans_eq (by ring))
         -- Apply Håstad's free-negation switching lemma one stage early (`i = d - 2`)
+        set W_set := PartialAssignment.withFree (Fin n) ℓ
         let bad : Finset (PartialAssignment (Fin n)) :=
-          (PartialAssignment.withFree (Fin n) ℓ).filter fun ρ =>
+          W_set.filter fun ρ =>
             ∃ k, C'.program.depthsWith andOrCost k ≤ d - 2 + 1 ∧
               ¬ Shallow s ρ fun x => C'.program.eval interpretation x k
-        have hbad : 2 ^ s * bad.card ≤ G * #(PartialAssignment.withFree (Fin n) ℓ) := by
-          have hsw := two_pow_mul_card_filter_exists_not_shallow_le_depthWith
-            (p := C'.program) hs2 hn_small (d - 2) le_rfl
+        have hbad_le : 4 * A * bad.card ≤ #W_set := by
           have hGcard : #{k | (C'.program.lines k).op ≠ .not ∧
               C'.program.depthsWith andOrCost k ≤ d - 2 + 1} ≤ G := by
-            have hsub : #{k | (C'.program.lines k).op ≠ .not ∧
-                C'.program.depthsWith andOrCost k ≤ d - 2 + 1} ≤
-                #{k | (C'.program.lines k).op ≠ .not} :=
-              card_le_card fun k hk => mem_filter.2 ⟨mem_univ k, (mem_filter.1 hk).2.1⟩
-            rw [← cost_andOrCost_eq_card] at hsub
-            exact hsub.trans hC'_cost
-          exact hsw.trans (Nat.mul_le_mul_right _ hGcard)
+            rw [cost_andOrCost_eq_card] at hC'_cost
+            exact (card_le_card fun k hk => mem_filter.2 ⟨mem_univ k, (mem_filter.1 hk).2.1⟩).trans
+              hC'_cost
+          have hbad : 2 ^ s * bad.card ≤ G * #W_set :=
+            (two_pow_mul_card_filter_exists_not_shallow_le_depthWith
+              (p := C'.program) hs2 hn_small (d - 2) le_rfl).trans (Nat.mul_le_mul_right _ hGcard)
+          rcases Nat.eq_zero_or_pos G with hG0 | hGpos
+          · rw [hG0, zero_mul, Nat.le_zero, Nat.mul_eq_zero] at hbad
+            simp [hbad.resolve_left (Nat.pos_iff_ne_zero.mp (Nat.pow_pos zero_lt_two))]
+          · have hboot : 4 * A * G ≤ 2 ^ s := by
+              simpa only [show 4 * A * G = 68 * G * (16 * s + 1) ^ (d - 2) by dsimp only [A]; ring]
+                using boppana_bootstrap_pow_bound (G := G) hd2
+            exact Nat.le_of_mul_le_mul_left
+              (calc G * (4 * A * bad.card) = (4 * A * G) * bad.card := by ring
+                _ ≤ 2 ^ s * bad.card := Nat.mul_le_mul_right _ hboot
+                _ ≤ G * #W_set := hbad) hGpos
         -- Pointwise influence bound for every `ρ ∈ withFree (Fin n) ℓ`
-        have hpt (ρ : PartialAssignment (Fin n))
-            (hρ : ρ ∈ PartialAssignment.withFree (Fin n) ℓ) :
+        have hpt (ρ : PartialAssignment (Fin n)) (hρ : ρ ∈ W_set) :
             totalInfluence (fun x => signVal (gstar (ρ.fill x))) ≤
               2 * (s : ℝ) + if ρ ∈ bad then M else 0 := by
           by_cases hρb : ρ ∈ bad
@@ -1210,102 +1144,48 @@ theorem totalInfluence_le_of_computes_of_depthWith_le {n d : ℕ} {f : BooleanFu
             have hleM : totalInfluence (fun x => signVal (gstar (ρ.fill x))) ≤ M := by
               rcases exists_const_or_circuit_comp_fill hn0 hC'_comp hC'_dep hC'_cost ρ with
                 ⟨b, hb⟩ | ⟨C'', hC''_comp, hC''_dep, hC''_cost⟩
-              · have hzero : totalInfluence (fun x => signVal (gstar (ρ.fill x))) = 0 := by
-                  rw [totalInfluence_signVal]
-                  have h0 (x : BitString n) :
-                      #{i : Fin n | gstar (ρ.fill (update x i (!x i))) ≠ gstar (ρ.fill x)} = 0 := by
-                    simp [hb]
-                  simp [h0]
-                linarith
+              · simp [totalInfluence_signVal, hb, hM_nonneg]
               · exact hgstar_max _ (mem_filter.2 ⟨mem_univ _, C'', hC''_comp, hC''_dep, hC''_cost⟩)
             linarith [show (0 : ℝ) ≤ 2 * (s : ℝ) by positivity]
           · rw [ite_eq_right hρb, add_zero]
             have hgood : ∀ k, C'.program.depthsWith andOrCost k ≤ d - 2 + 1 →
-                Shallow s ρ fun x => C'.program.eval interpretation x k := by
-              intro k hk
-              by_contra hdeep
-              exact hρb (mem_filter.2 ⟨hρ, k, hk, hdeep⟩)
+                Shallow s ρ fun x => C'.program.eval interpretation x k := fun k hk =>
+              by_contra fun hdeep => hρb (mem_filter.2 ⟨hρ, k, hk, hdeep⟩)
             have hg_eq : (fun x => signVal (gstar (ρ.fill x))) =
                 fun x => signVal (C'.program.trace interpretation (ρ.fill x) (C'.outputs 0)) :=
               funext fun x => congrArg signVal (congrFun (hC'_comp (ρ.fill x)) 0).symm
             rw [hg_eq]
-            have hout_dep : C'.program.wireDepthsWith andOrCost (C'.outputs 0) ≤
-                (d - 2 + 1) + 1 := by
-              have := (C'.wireDepthsWith_outputs_le_depthWith andOrCost 0).trans hC'_dep
-              omega
+            have := Nat.le_trans (C'.wireDepthsWith_outputs_le_depthWith andOrCost 0) hC'_dep
             exact (totalInfluence_fill_le_two_mul_of_shallow hs2 hgood (C'.outputs 0)
-              hout_dep).trans (by gcongr; exact Nat.sub_le s 1)
-        -- Average over `withFree (Fin n) ℓ` and close the bootstrap
-        have hW_ne : (PartialAssignment.withFree (Fin n) ℓ).Nonempty := by
-          rw [← Finset.ne_empty_iff_nonempty]
-          intro hempty
-          have hcard := PartialAssignment.card_withFree (ι := Fin n) ℓ
-          rw [hempty, card_empty, Fintype.card_fin] at hcard
-          have hpos : 0 < n.choose ℓ * 2 ^ (n - ℓ) :=
-            Nat.mul_pos (Nat.choose_pos hℓn) (Nat.pow_pos (by decide))
-          omega
-        have hexp_le :
-            𝔼 ρ ∈ PartialAssignment.withFree (Fin n) ℓ,
-                totalInfluence (fun x => signVal (gstar (ρ.fill x))) ≤
-              2 * (s : ℝ) + ((bad.card : ℝ) / #(PartialAssignment.withFree (Fin n) ℓ)) * M := by
-          calc 𝔼 ρ ∈ PartialAssignment.withFree (Fin n) ℓ,
-                  totalInfluence (fun x => signVal (gstar (ρ.fill x)))
-              ≤ 𝔼 ρ ∈ PartialAssignment.withFree (Fin n) ℓ,
-                  (2 * (s : ℝ) + if ρ ∈ bad then M else 0) :=
-                expect_le_expect hpt
-            _ = 2 * (s : ℝ) + 𝔼 ρ ∈ PartialAssignment.withFree (Fin n) ℓ,
-                  (if ρ ∈ bad then M else 0) := by
-                rw [expect_add_distrib, expect_const hW_ne]
-            _ = 2 * (s : ℝ) + ((bad.card : ℝ) / #(PartialAssignment.withFree (Fin n) ℓ)) * M := by
-                rw [expect_eq_sum_div_card, sum_ite, sum_const_zero, add_zero, sum_const,
-                  nsmul_eq_mul, mul_div_right_comm]
-                have hfilt : (PartialAssignment.withFree (Fin n) ℓ).filter (· ∈ bad) = bad :=
-                  filter_mem_eq_inter.trans (inter_eq_right.2 (filter_subset _ _))
-                rw [hfilt]
+              (by omega)).trans (by gcongr; exact Nat.sub_le s 1)
+        -- Sum over `withFree (Fin n) ℓ` and close the bootstrap division-free
+        have hW_pos : 0 < #W_set := by
+          rw [PartialAssignment.card_withFree, Fintype.card_fin]
+          exact Nat.mul_pos (Nat.choose_pos hℓn) (Nat.pow_pos (by decide))
+        have hsum_le : ∑ ρ ∈ W_set, totalInfluence (fun x => signVal (gstar (ρ.fill x))) ≤
+            (#W_set : ℝ) * (2 * (s : ℝ)) + (bad.card : ℝ) * M := by
+          calc ∑ ρ ∈ W_set, totalInfluence (fun x => signVal (gstar (ρ.fill x)))
+              ≤ ∑ ρ ∈ W_set, (2 * (s : ℝ) + if ρ ∈ bad then M else 0) := sum_le_sum hpt
+            _ = (#W_set : ℝ) * (2 * (s : ℝ)) + (bad.card : ℝ) * M := by
+                rw [sum_add_distrib, sum_const, nsmul_eq_mul, sum_ite, sum_const_zero, add_zero,
+                  sum_const, nsmul_eq_mul,
+                  filter_mem_eq_inter.trans (inter_eq_right.2 (filter_subset _ _))]
         have hscale := mul_expect_totalInfluence_withFree hℓn (fun x => signVal (gstar x))
-        have hW_pos : (0 : ℝ) < #(PartialAssignment.withFree (Fin n) ℓ) := by
-          exact_mod_cast hW_ne.card_pos
-        have hbad_div : (bad.card : ℝ) / #(PartialAssignment.withFree (Fin n) ℓ) ≤
-            (G : ℝ) / (2 : ℝ) ^ s := by
-          rw [div_le_div_iff₀ hW_pos (by positivity)]
-          cast_linarith [hbad]
-        have hboot_nat : 4 * A * G ≤ 2 ^ s := by
-          have := boppana_bootstrap_pow_bound (G := G) hd2
-          have h4AG : 4 * A * G = 68 * G * (16 * s + 1) ^ (d - 2) := by dsimp only [A]; ring
-          rw [h4AG]
-          exact this
-        have hhalf : (2 * (A : ℝ)) * ((G : ℝ) / (2 : ℝ) ^ s) ≤ 1 / 2 := by
-          rw [mul_div_assoc', div_le_div_iff₀ (by positivity) zero_lt_two]
-          cast_linarith [hboot_nat]
-        have hℓ_posR : (0 : ℝ) < (ℓ : ℝ) := by exact_mod_cast hℓ_pos
-        have hn_div : (n : ℝ) / (ℓ : ℝ) ≤ 2 * (A : ℝ) := by
-          rw [div_le_iff₀ hℓ_posR]
-          exact_mod_cast hn_le_2Aℓ
-        have hM_le : M ≤ (n : ℝ) / (ℓ : ℝ) *
-            (2 * (s : ℝ) + ((bad.card : ℝ) / #(PartialAssignment.withFree (Fin n) ℓ)) * M) := by
-          have h1 : (ℓ : ℝ) * M ≤ (n : ℝ) *
-              (2 * (s : ℝ) + ((bad.card : ℝ) / #(PartialAssignment.withFree (Fin n) ℓ)) * M) := by
-            rw [← hscale]
-            exact mul_le_mul_of_nonneg_left hexp_le (Nat.cast_nonneg n)
-          rw [div_mul_eq_mul_div, le_div_iff₀ hℓ_posR]
-          linarith
-        have hM_boot : M ≤ 4 * (A : ℝ) * (s : ℝ) + (1 / 2) * M := by
-          calc M ≤ (n : ℝ) / (ℓ : ℝ) *
-                  (2 * (s : ℝ) + ((bad.card : ℝ) / #(PartialAssignment.withFree (Fin n) ℓ)) * M) :=
-                hM_le
-            _ ≤ (2 * (A : ℝ)) *
-                  (2 * (s : ℝ) + ((G : ℝ) / (2 : ℝ) ^ s) * M) := by
-                have hinner : 2 * (s : ℝ) +
-                    ((bad.card : ℝ) / #(PartialAssignment.withFree (Fin n) ℓ)) * M ≤
-                    2 * (s : ℝ) + ((G : ℝ) / (2 : ℝ) ^ s) * M := by
-                  gcongr
-                have hnn : 0 ≤ 2 * (s : ℝ) +
-                    ((bad.card : ℝ) / #(PartialAssignment.withFree (Fin n) ℓ)) * M := by
-                  positivity
-                exact mul_le_mul hn_div hinner hnn (by positivity)
-            _ = 4 * (A : ℝ) * (s : ℝ) + ((2 * (A : ℝ)) * ((G : ℝ) / (2 : ℝ) ^ s)) * M := by ring
-            _ ≤ 4 * (A : ℝ) * (s : ℝ) + (1 / 2) * M := by gcongr
-        have hM_final : M ≤ 8 * (A : ℝ) * (s : ℝ) := by linarith
+        rw [expect_eq_sum_div_card, mul_div_assoc',
+          div_eq_iff (show (#W_set : ℝ) ≠ 0 by positivity)] at hscale
+        have hsum_nn : 0 ≤ ∑ ρ ∈ W_set, totalInfluence (fun x => signVal (gstar (ρ.fill x))) :=
+          sum_nonneg fun _ _ => totalInfluence_nonneg _
+        have hnR : (n : ℝ) ≤ 2 * (A : ℝ) * (ℓ : ℝ) := by exact_mod_cast hn_le_2Aℓ
+        have hbadR : 4 * (A : ℝ) * (bad.card : ℝ) ≤ (#W_set : ℝ) := by exact_mod_cast hbad_le
+        have hWℓ_pos : (0 : ℝ) < (#W_set : ℝ) * (ℓ : ℝ) :=
+          mul_pos (by positivity) (by exact_mod_cast (show 0 < ℓ by omega))
+        have hM_final : M ≤ 8 * (A : ℝ) * (s : ℝ) := by
+          have h1 := mul_le_mul_of_nonneg_right hnR hsum_nn
+          have h2 := mul_le_mul_of_nonneg_left hsum_le
+            (show (0 : ℝ) ≤ 2 * (A : ℝ) * (ℓ : ℝ) by positivity)
+          have h3 := mul_le_mul_of_nonneg_right
+            (mul_le_mul_of_nonneg_left hbadR (Nat.cast_nonneg ℓ)) hM_nonneg
+          exact le_of_mul_le_mul_left (by linarith only [hscale, h1, h2, h3]) hWℓ_pos
         exact (hgstar_max f hf_mem).trans (hM_final.trans h8As)
 
 private theorem cost_andOrCost_le_size {n m : ℕ} (C : Circuit signature n m) :
@@ -1323,7 +1203,7 @@ theorem totalInfluence_le_of_computes_of_depth_le {n d : ℕ} {f : BooleanFuncti
       8 * (34 : ℝ) ^ (d - 1) *
         ((Nat.clog 2 (C.size + 4) + (d - 2) * Nat.clog 2 (32 * d) + 7 : ℕ) : ℝ) ^ (d - 1) := by
   have h := totalInfluence_le_of_computes_of_depthWith_le hC
-    ((C.depthWith_le_depth andOrCost_le_one).trans hd)
+    (Nat.le_trans (C.depthWith_le_depth andOrCost_le_one) hd)
   have hclog : Nat.clog 2 (C.program.cost andOrCost + 4) ≤ Nat.clog 2 (C.size + 4) :=
     Nat.clog_mono_right 2 (Nat.add_le_add_right (cost_andOrCost_le_size C) 4)
   refine h.trans ?_
@@ -1461,7 +1341,7 @@ theorem exists_polylog_totalInfluence_of_mem_AC0 {L : Language Bool} (hL : L ∈
       have h2 : n ^ m ≤ (n + 2) ^ m := Nat.pow_le_pow_left (by omega) m
       have h3 : 1 ≤ (n + 2) ^ m := Nat.one_le_pow _ _ (by omega)
       have hM : 5 ≤ M := Nat.le_add_left 5 _
-      have h4 : size n + 4 ≤ 5 * (n + 2) ^ m := by nlinarith
+      have h4 : size n + 4 ≤ 5 * (n + 2) ^ m := by omega
       exact h4.trans (Nat.mul_le_mul_right _ hM)
     · have hlt : n < N₀ := not_le.1 hn
       have hle : size n ≤ (range N₀).sup (fun k => size k) :=
@@ -1474,17 +1354,9 @@ theorem exists_polylog_totalInfluence_of_mem_AC0 {L : Language Bool} (hL : L ∈
   obtain ⟨C, hCc, hCd, hCs⟩ := hC n
   have hlog_le : Nat.clog 2 (C.size + 4) + (d - 2) * Nat.clog 2 (32 * d) + 7 ≤
       A * (Nat.clog 2 (n + 2) + 1) := by
-    have hpow_M : M ≤ 2 ^ Nat.clog 2 M := Nat.le_pow_clog one_lt_two M
-    have hpow_n : n + 2 ≤ 2 ^ Nat.clog 2 (n + 2) := Nat.le_pow_clog one_lt_two (n + 2)
-    have hprod : C.size + 4 ≤ 2 ^ (Nat.clog 2 M + m * Nat.clog 2 (n + 2)) := by
-      calc C.size + 4 ≤ size n + 4 := Nat.add_le_add_right hCs 4
-        _ ≤ M * (n + 2) ^ m := hsize_le n
-        _ ≤ 2 ^ Nat.clog 2 M * (2 ^ Nat.clog 2 (n + 2)) ^ m :=
-            Nat.mul_le_mul hpow_M (Nat.pow_le_pow_left hpow_n m)
-        _ = 2 ^ (Nat.clog 2 M + m * Nat.clog 2 (n + 2)) := by
-            rw [← pow_mul, ← pow_add, mul_comm (Nat.clog 2 (n + 2)) m]
-    have hclog_bd : Nat.clog 2 (C.size + 4) ≤ Nat.clog 2 M + m * Nat.clog 2 (n + 2) :=
-      Nat.clog_le_of_le_pow hprod
+    have hclog_bd : Nat.clog 2 (C.size + 4) ≤ Nat.clog 2 M + m * Nat.clog 2 (n + 2) := by
+      have : C.size + 4 ≤ M * (n + 2) ^ m := (Nat.add_le_add_right hCs 4).trans (hsize_le n)
+      nat_log
     have hge1 : 1 ≤ Nat.clog 2 (n + 2) + 1 := Nat.succ_pos _
     calc Nat.clog 2 (C.size + 4) + (d - 2) * Nat.clog 2 (32 * d) + 7
         ≤ Nat.clog 2 M + m * Nat.clog 2 (n + 2) + (d - 2) * Nat.clog 2 (32 * d) + 7 := by omega
@@ -1535,17 +1407,9 @@ theorem notMem_AC0_of_sqrt_le_totalInfluence {L : Language Bool} {c : ℝ} (hc :
   obtain ⟨r, hr_lt, hr_ge⟩ :=
     (hpoly.eventually_lt_two_pow.and (Filter.eventually_ge_atTop (N₀ + 2))).exists
   refine ⟨2 ^ (2 * r), ?_⟩
-  have h2r_ge : N₀ ≤ 2 ^ (2 * r) := by
-    have : r < 2 ^ r := Nat.lt_two_pow_self
-    have : 2 ^ r ≤ 2 ^ (2 * r) := Nat.pow_le_pow_right two_pos (by omega)
-    omega
+  have h2r_ge : N₀ ≤ 2 ^ (2 * r) := by nat_log
   have hlog : Nat.clog 2 (2 ^ (2 * r) + 2) + 1 ≤ 2 * r + 2 := by
-    have hle : 2 ^ (2 * r) + 2 ≤ 2 ^ (2 * r + 1) := by
-      have : 2 ≤ 2 ^ (2 * r) :=
-        (show 2 ^ 1 ≤ 2 ^ (2 * r) from Nat.pow_le_pow_right two_pos (by omega))
-      rw [pow_succ]
-      omega
-    have := Nat.clog_le_of_le_pow hle
+    have : Nat.clog 2 (2 ^ (2 * r) + 2) ≤ 2 * r + 1 := by nat_log
     omega
   have hsqrt : Real.sqrt ((2 ^ (2 * r) : ℕ) : ℝ) = (2 : ℝ) ^ r := by
     rw [Nat.cast_pow, Nat.cast_ofNat, mul_comm 2 r, pow_mul, Real.sqrt_sq (by positivity)]

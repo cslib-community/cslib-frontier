@@ -102,34 +102,35 @@ theorem offset_le {s : V} {v : Vertex V bound}
 
 /-- The deterministic prefix of a vertex chain, ending at position `i`. -/
 def chain (v : V) (i : ℕ) (hi : i ≤ weight v) (hb : i ≤ bound) :
-    Path G weight bound (root bound v) ⟨v, ⟨i, Nat.lt_succ_of_le hb⟩⟩ := by
+    Path G weight bound (root bound v) ⟨v, ⟨i, Nat.lt_succ_of_le hb⟩⟩ :=
   letI := toQuiver G weight bound
-  induction i with
-  | zero => exact .nil
-  | succ i ih => exact (ih (by omega) (by omega)).cons ⟨Or.inl ⟨rfl, rfl, hi⟩⟩
+  match i with
+  | 0 => .nil
+  | i + 1 => (chain v i (by omega) (by omega)).cons ⟨Or.inl ⟨rfl, rfl, hi⟩⟩
 
 /-- Expand each original edge through its departure vertex's chain. -/
 def expand (hw : ∀ v, weight v ≤ bound) {a b : V} (p : G.Path a b) :
-    Path G weight bound (root bound a) (root bound b) := by
+    Path G weight bound (root bound a) (root bound b) :=
   letI := G.toQuiver
   letI := toQuiver G weight bound
-  induction p with
-  | nil => exact .nil
-  | @cons b c p e ih =>
-    exact (ih.comp (chain b (weight b) le_rfl (hw b))).cons ⟨Or.inr ⟨rfl, rfl, e.down⟩⟩
+  match p with
+  | .nil => .nil
+  | @Quiver.Path.cons _ _ _ b _ p e =>
+    ((expand hw p).comp (chain b (weight b) le_rfl (hw b))).cons ⟨Or.inr ⟨rfl, rfl, e.down⟩⟩
 
+open Classical in
 /-- Contract chain edges and keep exactly the original graph edges. -/
 noncomputable def contract {a b : Vertex V bound}
-    (p : Path G weight bound a b) : G.Path a.vertex b.vertex := by
-  classical
+    (p : Path G weight bound a b) : G.Path a.vertex b.vertex :=
   letI := G.toQuiver
-  induction p with
-  | nil => exact .nil
-  | @cons a b p e ih =>
-    by_cases h : a.vertex = b.vertex
-    · exact h ▸ ih
-    · have he : G.Adj a.vertex b.vertex := e.down.elim (fun he => (h he.1).elim) (fun he => he.2.2)
-      exact ih.cons ⟨he⟩
+  @Quiver.Path.rec _ (toQuiver G weight bound) a (fun b _ => G.Path a.vertex b.vertex)
+    .nil
+    (fun {a' b'} _ e ih =>
+      if h : a'.vertex = b'.vertex then
+        h ▸ ih
+      else
+        ih.cons ⟨e.down.elim (fun he => (h he.1).elim) (fun ⟨_, _, hadj⟩ => hadj)⟩)
+    b p
 
 private theorem contract_cons_eq {s a b : Vertex V bound}
     (p : Path G weight bound s a) (e : PLift ((graph G weight bound).Adj a b))

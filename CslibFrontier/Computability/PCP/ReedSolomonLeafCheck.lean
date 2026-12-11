@@ -12,9 +12,8 @@ public import CslibFrontier.Computability.Complexity.HardnessEncoding.PolyTime
 public import CslibFrontier.Computability.PCP.ReedSolomonLeafRequests
 public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import Mathlib.LinearAlgebra.Lagrange
+import CslibFrontier.Foundations.Data.List.Finset
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # The terminal Reed–Solomon codeword check in coordinates
@@ -34,7 +33,6 @@ public section
 namespace Cslib.PCP
 
 open BinaryField HardnessEncoding Probability Turing.MultiTapeTM
-open Turing.MultiTapeTM.ComputableInPolyTime
 
 /-- Check a list of point-value pairs against the interpolant of its first eighth.
 All values are compared as fixed-width basis words. -/
@@ -67,11 +65,6 @@ theorem reedSolomonLeafCheck_eq_true {ι : Type*} {w : ℕ} (hw : 2 ≤ w)
   have hdecode (x : BinaryField w) : decode (encode x) = x := by
     change fieldOfBits (basis hw0) (List.ofFn (bits x)) = x
     rw [fieldOfBits_ofFn, AddEquiv.symm_apply_apply]
-  have hencode (b : List Bool) (hlen : b.length = w) : encode (decode b) = b := by
-    change List.ofFn (bits (decode b)) = b
-    rw [show bits (decode b) = BitString.ofList w b from
-      funext fun i => equivBits_fieldOfBits hw0 b i]
-    exact BitString.ofFn_ofList hlen
   let interpolant := Lagrange.interpolate nodes.toFinset α v
   have hpoint (i : ι) :
       interpolateVal tab w (nodes.map row) (row i).1 = (row i).2 ↔
@@ -90,10 +83,9 @@ theorem reedSolomonLeafCheck_eq_true {ι : Type*} {w : ℕ} (hw : 2 ≤ w)
       rw [← heval, h]
       exact hdecode _
     · intro h
-      have hinv := hencode (interpolateVal tab w (nodes.map row) (row i).1)
-        (by simp [interpolateVal])
-      rw [heval, h] at hinv
-      exact hinv.symm
+      apply (fieldOfBits_eq_iff_of_length (basis hw0)
+        (by simp [interpolateVal]) List.length_ofFn).mp
+      exact heval.trans (h.trans (hdecode (v i)).symm)
   have hcheck : reedSolomonLeafCheck tab w (points.map row) = true ↔
       ∀ i, interpolant.eval (α i) = v i := by
     simp only [reedSolomonLeafCheck, List.length_map, ← List.map_take, List.all_map,
@@ -114,6 +106,8 @@ theorem reedSolomonLeafCheck_eq_true {ι : Type*} {w : ℕ} (hw : 2 ≤ w)
         (fun j _ => congrFun h j)
     exact hinterp ▸ congrFun h i
 
+attribute [local fun_prop] computableInPolyTime_interpolateVal
+
 /-- The terminal check runs in polynomial time in the table, unary coordinate width,
 and the framed list of pairs of raw coordinate words. -/
 theorem computableInPolyTime_reedSolomonLeafCheck {γ : Type} {input : γ ↪ List Bool}
@@ -121,20 +115,20 @@ theorem computableInPolyTime_reedSolomonLeafCheck {γ : Type} {input : γ ↪ Li
     (htab : ComputableInPolyTime tab input encTable) (hw : ComputableInPolyTime w input encUnary)
     (hword : ComputableInPolyTime word input (encList (encProd encBits encBits))) :
     ComputableInPolyTime (fun x => reedSolomonLeafCheck (tab x) (w x) (word x)) input encBool := by
-  let encRow := encProd encBits encBits
-  have hsamples := listTakeWithInput hword
-    ((unary_div_const 8).comp ((length_list encRow).comp hword))
-  have hin := fst input encRow
-  have hpoint := (fst encBits encBits).comp (snd input encRow)
-  have hvalue := (snd encBits encBits).comp (snd input encRow)
-  have hinterp := computableInPolyTime_interpolateVal
-    (htab.comp hin) (hw.comp hin) (hsamples.comp hin) hpoint
-  exact allWith (decide_eq' hinterp hvalue) id' hword
+  realize_ppt [reedSolomonLeafCheck]
 
 /-- Read the supplied plan's oracle replies and check the assembled Reed–Solomon leaf word. -/
 def reedSolomonLeafOracleCheck (tab : List (List (List Bool)))
     (plan : ReedSolomonLeafRequestPlan) : WordOracleComp Bool Bool :=
   reedSolomonLeafCheck tab plan.width <$> plan.read
+
+/-- A fixed reply function determines the leaf decision without any random choices. -/
+theorem exists_run_reedSolomonLeafOracleCheck_eq_pure (tab : List (List (List Bool)))
+    (plan : ReedSolomonLeafRequestPlan) (reply : Bool × List Bool → List Bool) :
+    ∃ accept,
+      (reedSolomonLeafOracleCheck tab plan).run (fun q => pure (reply q)) = pure accept := by
+  simp only [reedSolomonLeafOracleCheck, ProbOracleComp.run_map, plan.run_read, map_pure]
+  exact ⟨_, rfl⟩
 
 /-- Leaf membership pays only the reader's charge for the listed external requests. -/
 theorem isCostBounded_reedSolomonLeafOracleCheck (tab : List (List (List Bool)))
@@ -174,6 +168,8 @@ theorem run_reedSolomonLeafOracleCheck_congr (tab : List (List (List Bool)))
       (reedSolomonLeafOracleCheck tab plan).run (fun q => pure (right q)) := by
   simp only [reedSolomonLeafOracleCheck, ProbOracleComp.run_map, plan.run_read_congr h]
 
+attribute [local fun_prop] computableInPolyTime_reedSolomonLeafCheck
+
 /-- Reading a computed encoded plan and checking the assembled word is strict oracle PPT.
 The runtime charges for the encoded plan, the supplied multiplication table, the reply prefixes
 and the deterministic leaf test. -/
@@ -182,10 +178,9 @@ theorem isOraclePPTOn_reedSolomonLeafOracleCheck {γ : Type} {input : γ ↪ Lis
     (htab : ComputableInPolyTime tab input encTable)
     (hplan : ComputableInPolyTime plan input ReedSolomonLeafRequestPlan.enc) :
     IsOraclePPTOn input encBool (fun x => reedSolomonLeafOracleCheck (tab x) (plan x)) := by
-  have hwidth := ReedSolomonLeafRequestPlan.enc_width_polyTime hplan
-  exact (ReedSolomonLeafRequestPlan.isOraclePPTOn_read.preprocess hplan).map_with
-    (computableInPolyTime_reedSolomonLeafCheck
-      (htab.comp (.fst _ _)) (hwidth.comp (.fst _ _)) (.snd _ _))
+  have _ := ReedSolomonLeafRequestPlan.isOraclePPTOn_read
+  have _ := ReedSolomonLeafRequestPlan.enc_width_polyTime hplan
+  realize_ppt [reedSolomonLeafOracleCheck]
 
 /-- With fixed word replies and each leaf point listed once, the encoded reader and checker
 return the same decision as the typed query plan over the decoded replies. -/
@@ -206,10 +201,7 @@ theorem run_reedSolomonLeafOracleCheck_ofQueryPlan {Addr : Type} {w : ℕ} (hw :
   apply Bool.eq_iff_iff.mpr
   have hcard : Nat.card plan.domain = points.length := by
     let := Fintype.ofFinite plan.domain
-    rw [Nat.card_eq_fintype_card, ← Finset.card_univ, ← List.toFinset_card_of_nodup hn]
-    congr 1
-    ext i
-    simp [hall i]
+    rw [Nat.card_eq_fintype_card, hn.length_eq_card_of_forall_mem hall]
   rw [plan.evalPure_oracleCheck, hcard, ReedSolomonLeafRequestPlan.width_ofQueryPlan]
   exact reedSolomonLeafCheck_eq_true hw htab
     (Function.Embedding.subtype (· ∈ plan.domain)) _ points hn hall

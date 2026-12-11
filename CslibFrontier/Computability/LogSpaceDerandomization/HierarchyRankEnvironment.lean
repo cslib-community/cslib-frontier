@@ -12,9 +12,9 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.PairwiseIndepe
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyAccess
 public import CslibFrontier.Computability.LogSpaceDerandomization.FourthRootHierarchyParams
 public import CslibFrontier.Computability.LogSpaceDerandomization.DetectedHierarchy
-public import CslibFrontier.Foundations.Probability.ProductDensity
-public import CslibFrontier.Computability.LogSpaceDerandomization.PairwiseIndependentHash.AtomChannels
 public import Mathlib.Algebra.Order.Floor.Div
+import CslibFrontier.Foundations.Probability.ProductDensity
+import CslibFrontier.Computability.LogSpaceDerandomization.PairwiseIndependentHash.AtomChannels
 
 /-!
 # Full rank environments for finite hierarchy prefixes

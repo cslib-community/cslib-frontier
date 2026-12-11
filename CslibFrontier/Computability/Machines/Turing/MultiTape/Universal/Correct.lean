@@ -317,16 +317,16 @@ variable {Symbol State : Type} [Fintype State] [Fintype Symbol]
 and `eY`: a transition for every state and every choice of read symbols. -/
 @[expose] public noncomputable def desc (tm : MultiTapeTM k Symbol State) : Desc :=
   ⟨k, eS tm.q₀, (Finset.univ : Finset (State × Option Symbol × (Fin k → Option Symbol))).toList.map
-    fun e => (key (eS e.1) (e.2.1.map eY) (Option.map eY ∘ e.2.2),
-      .ofAction ((tm.tr e.1 e.2.1 e.2.2).map eS eY))⟩
+    fun (q, inp, work) => (key (eS q) (inp.map eY) (Option.map eY ∘ work),
+      .ofAction ((tm.tr q inp work).map eS eY))⟩
 
 omit [Fintype State] [Fintype Symbol] in
 -- vendored: public for the descriptions of nondeterministic machines
 -- (`Universal/Nondeterministic.lean`)
 /-- Renamed keys determine the state and the read symbols. -/
 public lemma key_injective :
-    Function.Injective fun e : State × Option Symbol × (Fin k → Option Symbol) =>
-      key (eS e.1) (e.2.1.map eY) (Option.map eY ∘ e.2.2) := by
+    Function.Injective fun ((q, inp, work) : State × Option Symbol × (Fin k → Option Symbol)) =>
+      key (eS q) (inp.map eY) (Option.map eY ∘ work) := by
   rintro ⟨q, i, w⟩ ⟨q', i', w'⟩ h
   simp only [key, Key.mk.injEq] at h
   rw [eS.injective h.1, Option.map_injective eY.injective h.2.1,

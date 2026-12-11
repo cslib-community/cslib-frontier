@@ -45,8 +45,9 @@ example {α : Type} (enc : α ↪ List Bool) {B : Set (α × ℕ)}
 
 -- The CNF SAT equality transports an arbitrary second-level problem to an oracle verifier.
 example {α : Type} (enc : α ↪ List Bool) {L : Set α} (hL : L ∈ SigmaP 2 enc) :
-    ∃ p V, ComputableInPolyTimeWithOracle (encCNF '' SAT) V (encProd enc encBits) encBool ∧
-      IsVerifier enc p V L :=
+    ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
+      ComputableInPolyTimeWithOracle (encCNF '' SAT) V (encProd enc encBits) encBool ∧
+      (∀ a, a ∈ L ↔ ∃ w : List Bool, w.length = p.eval (enc a).length ∧ V (a, w) = true) :=
   mem_NPWithOracle.mp (by rwa [← SigmaP_two_eq_NPWithOracle_SAT enc])
 
 -- A false reply to a live query is invalid for the universal oracle.

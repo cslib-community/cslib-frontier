@@ -11,6 +11,7 @@ public import CslibFrontier.GameTheory.Bimatrix.FNP
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses
 import CslibFrontier.GameTheory.Bimatrix.RationalVertex
 import CslibFrontier.GameTheory.Bimatrix.ShapleyOrientation
+import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Circuit.Rational.Runtime.Determinant
 import CslibFrontier.Computability.Circuit.Rational.Runtime.Point
@@ -24,6 +25,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat
 import CslibFrontier.Computability.PolyTime.Int.DotProduct
 import CslibFrontier.Computability.PolyTime.Int.ExactDiv
 import CslibFrontier.Computability.PolyTime.Int.Table
+import CslibFrontier.Foundations.Data.Finset.DecodeFinEquiv
 import CslibFrontier.Foundations.Data.List.DotProduct
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.Lookup
@@ -151,29 +153,8 @@ private local instance (priority := high) instLTFinSumPPAD (m n : ℕ) :
     LT (Fin m ⊕ Fin n) :=
   (sumLinearOrder m n).toLT
 
-private def finsetOfList (m n : ℕ) (L : List ℕ) : Finset (Fin m ⊕ Fin n) :=
-  Finset.univ.filter fun r => (finSumFinEquiv r).val ∈ L
-
-@[simp]
-private lemma mem_finsetOfList {m n : ℕ} {L : List ℕ} {r : Fin m ⊕ Fin n} :
-    r ∈ finsetOfList m n L ↔ (finSumFinEquiv r).val ∈ L := by
-  simp [finsetOfList]
-
-private lemma mem_finsetOfList_symm {m n : ℕ} {L : List ℕ} {a : ℕ} (ha : a < m + n) :
-    finSumFinEquiv.symm ⟨a, ha⟩ ∈ finsetOfList m n L ↔ a ∈ L := by
-  simp [mem_finsetOfList]
-
-private lemma card_finsetOfList {m n : ℕ} {L : List ℕ} (hnd : L.Nodup)
-    (hlt : ∀ k ∈ L, k < m + n) : (finsetOfList m n L).card = L.length := by
-  have himg : finsetOfList m n L = L.attach.toFinset.image (fun x =>
-      finSumFinEquiv.symm ⟨x.val, hlt x.val x.property⟩) := by
-    ext r
-    simp only [mem_finsetOfList, Finset.mem_image, List.mem_toFinset, List.mem_attach, true_and]
-    exact ⟨fun hr => ⟨⟨(finSumFinEquiv r).val, hr⟩, by simp⟩,
-      fun ⟨⟨k, hk⟩, hEq⟩ => by simpa [← hEq] using hk⟩
-  rw [himg, Finset.card_image_of_injective]
-  · simp [List.toFinset_card_of_nodup (List.nodup_attach.2 hnd)]
-  · exact fun x y hxy => Subtype.ext (by simpa using congrArg (fun z => (finSumFinEquiv z).val) hxy)
+private abbrev finsetOfList (m n : ℕ) (L : List ℕ) : Finset (Fin m ⊕ Fin n) :=
+  Finset.decodeFinEquiv (finSumFinEquiv (m := m) (n := n)) L
 
 /-- Sorted list of `k` row indices strictly below `m + n`, representing a `k`-element basis. -/
 private structure IsBasisList (m n k : ℕ) (T : List ℕ) : Prop where
@@ -183,7 +164,7 @@ private structure IsBasisList (m n k : ℕ) (T : List ℕ) : Prop where
 
 private lemma IsBasisList.card {m n k : ℕ} {T : List ℕ} (h : IsBasisList m n k T) :
     (finsetOfList m n T).card = k :=
-  (card_finsetOfList h.sorted.nodup h.lt).trans h.len
+  (Finset.card_decodeFinEquiv h.sorted.nodup h.lt).trans h.len
 
 private lemma orderIsoOfFin_finsetOfList {m n k : ℕ} {L : List ℕ} (hL : IsBasisList m n k L)
     (i : Fin k) :
@@ -198,7 +179,7 @@ private lemma orderIsoOfFin_finsetOfList {m n k : ℕ} {L : List ℕ} (hL : IsBa
       simpa only [List.getElem_ofFn] using hf_mono (Fin.mk_lt_mk.2 hab)
   have heq : List.ofFn f = L := hsort_ofFn.eq_of_mem_iff hL.sorted fun x => by
     rw [List.mem_ofFn]
-    exact ⟨fun ⟨j, hj⟩ => hj ▸ mem_finsetOfList.1 (e j).property, fun hx =>
+    exact ⟨fun ⟨j, hj⟩ => hj ▸ Finset.mem_decodeFinEquiv.1 (e j).property, fun hx =>
       ⟨e.symm ⟨finSumFinEquiv.symm ⟨x, hL.lt x hx⟩, by simp [hx]⟩, by simp [f]⟩⟩
   exact (List.getD_ofFn f i 0).symm.trans (congrArg (·.getD i.val 0) heq)
 
@@ -209,16 +190,6 @@ private lemma IsBasisList.orderIso_eq_symm {m n k : ℕ} {T : List ℕ} (h : IsB
   apply finSumFinEquiv.injective
   ext
   simpa only [Equiv.apply_symm_apply] using orderIsoOfFin_finsetOfList h i
-
-private lemma eq_of_finsetOfList_eq {m n : ℕ} {L₁ L₂ : List ℕ}
-    (hs₁ : L₁.Pairwise (· < ·)) (hs₂ : L₂.Pairwise (· < ·))
-    (hlt₁ : ∀ r ∈ L₁, r < m + n) (hlt₂ : ∀ r ∈ L₂, r < m + n)
-    (hfin : finsetOfList m n L₁ = finsetOfList m n L₂) : L₁ = L₂ :=
-  hs₁.eq_of_mem_iff hs₂ fun k => by
-    by_cases hk : k < m + n
-    · simpa only [mem_finsetOfList_symm hk] using
-        Finset.ext_iff.1 hfin (finSumFinEquiv.symm ⟨k, hk⟩)
-    · exact ⟨fun h => absurd (hlt₁ k h) hk, fun h => absurd (hlt₂ k h) hk⟩
 
 private lemma isBasisList_range_rows (m n : ℕ) : IsBasisList m n m (List.range m) :=
   ⟨List.pairwise_lt_range, fun _ hr => by rw [List.mem_range] at hr; omega, List.length_range⟩
@@ -640,19 +611,7 @@ private theorem isFeasibleBasisRows_polytime {α : Type} {encIn : α ↪ List Bo
     (hT : ComputableInPolyTime T encIn (encList encUnary)) :
     ComputableInPolyTime
       (fun x => isFeasibleBasisRows (k x) (d x) (allRows x) (rhsAll x) (T x)) encIn encBool := by
-  have hM : ComputableInPolyTime (fun x => subRows (k x) (allRows x) (T x)) encIn encIntTable := by
-    fun_prop
-  have hcv : ComputableInPolyTime
-      (fun x => cramerVecRows (k x) (subRows (k x) (allRows x) (T x)) (subRhs (rhsAll x) (T x)))
-      encIn (encList encIntBin) := by fun_prop
-  unfold isFeasibleBasisRows
-  refine bool_and' (by fun_prop) (allWithInput (range.comp hd) ?_)
-  have hrow : ComputableInPolyTime
-      (fun p : α × ℕ => (List.range (k p.1)).map fun j => rowEntry (allRows p.1) p.2 j)
-      (encProd encIn encUnary) (encList encIntBin) := by fun_prop
-  have hdot := listDotProduct.comp
-    ((hk.comp (fst encIn encUnary)).prod (hrow.prod (hcv.comp (fst encIn encUnary))))
-  exact intBin_le' (intBin_mul' (by fun_prop) hdot) (by fun_prop)
+  polytime [isFeasibleBasisRows]
 
 /-- Bundled integer inequality system `(M, b)` with its row-table and RHS-list representations. -/
 private structure IntSystem (m n k : ℕ) where
@@ -867,7 +826,7 @@ private lemma finsetOfList_replaceSorted {m n : ℕ} {T : List ℕ}
   have heq : ∀ a b : Fin m ⊕ Fin n, (finSumFinEquiv a).val = (finSumFinEquiv b).val ↔ a = b :=
     fun a b => ⟨fun h => finSumFinEquiv.injective (Fin.ext h),
       congrArg fun z => (finSumFinEquiv z).val⟩
-  simp only [mem_finsetOfList, Finset.mem_insert, Finset.mem_erase, mem_replaceSorted,
+  simp only [Finset.mem_decodeFinEquiv, Finset.mem_insert, Finset.mem_erase, mem_replaceSorted,
     (finSumFinEquiv r).isLt, true_and, ne_eq, heq, and_comm]
 
 @[local fun_prop]
@@ -926,11 +885,8 @@ private lemma pivotBasisRows_spec {m n k : ℕ} (S : IntSystem m n k)
   have hTy' : T_y.card = k := hTy
   have hl'_not_y : l' ∉ T_y := hx_v.notMem_tightRows_pivotVertex hnd hrec hl_tight
   have hsub_erase : (finsetOfList m n T).erase l' ⊆ T_y := htx ▸ hy_sub
-  have hcard_erase : ((finsetOfList m n T).erase l').card = k - 1 := by
-    rw [Finset.card_erase_of_mem hl', hT.card]
-  have hkpos : 1 ≤ k := hT.card ▸ Finset.card_pos.2 ⟨l', hl'⟩
   have hcard_sdiff : (T_y \ (finsetOfList m n T).erase l').card = 1 := by
-    rw [Finset.card_sdiff_of_subset hsub_erase, hTy', hcard_erase]; omega
+    finset_card [hT.card]
   obtain ⟨c', hc'eq⟩ := Finset.card_eq_one.1 hcard_sdiff
   have hc'_sdiff : c' ∈ T_y \ (finsetOfList m n T).erase l' := by simp [hc'eq]
   have hc'_not_Tset : c' ∉ finsetOfList m n T := fun h =>
@@ -943,13 +899,14 @@ private lemma pivotBasisRows_spec {m n k : ℕ} (S : IntSystem m n k)
     rw [finsetOfList_replaceSorted, hTy_eq]
   have hrep_c : IsBasisList m n k (replaceSorted (m + n) T l cNat) :=
     ⟨replaceSorted_sorted _ _ _ _, fun _ hr => replaceSorted_lt hr,
-      (card_finsetOfList (replaceSorted_sorted _ _ _ _).nodup
-        fun _ hr => replaceSorted_lt hr).symm.trans (hrep_c_fin.symm ▸ hTy)⟩
+      (Finset.card_decodeFinEquiv (replaceSorted_sorted _ _ _ _).nodup
+        fun _ hr => replaceSorted_lt hr).symm.trans (hrep_c_fin.symm ▸ hTy')⟩
   set p := fun c => !decide (c ∈ T) &&
     isFeasibleBasisRows k (m + n) S.rows S.rhs (replaceSorted (m + n) T l c)
   have htest_c : p cNat = true := by
     simp only [p, Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not]
-    refine ⟨fun h => hc'_not_Tset (mem_finsetOfList.2 h), (isFeasibleBasisRows_iff S hrep_c).2 ?_⟩
+    refine ⟨fun h => hc'_not_Tset (Finset.mem_decodeFinEquiv.2 h),
+      (isFeasibleBasisRows_iff S hrep_c).2 ?_⟩
     revert hfb_y; simp only [hrep_c_fin]; exact id
   obtain ⟨c₀, hfind⟩ := Option.isSome_iff_exists.1 <|
     List.find?_isSome.2 ⟨cNat, List.mem_range.2 (finSumFinEquiv c').isLt, htest_c⟩
@@ -961,17 +918,14 @@ private lemma pivotBasisRows_spec {m n k : ℕ} (S : IntSystem m n k)
   simp only [p, Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at hc₀_pred
   set c₀' : Fin m ⊕ Fin n := finSumFinEquiv.symm ⟨c₀, hc₀_lt⟩
   have hc₀'_not_Tset : c₀' ∉ finsetOfList m n T := by
-    rw [mem_finsetOfList_symm hc₀_lt]; exact hc₀_pred.1
+    simpa [c₀'] using hc₀_pred.1
   have hT'_fin : finsetOfList m n T' = insert c₀' ((finsetOfList m n T).erase l') := by
     rw [hT'_eq, ← show (finSumFinEquiv c₀').val = c₀ by simp [c₀']]
     exact finsetOfList_replaceSorted
-  have hT'_card : (finsetOfList m n T').card = k := by
-    rw [hT'_fin, Finset.card_insert_of_notMem fun h => hc₀'_not_Tset (Finset.mem_erase.1 h).2,
-      hcard_erase]
-    omega
+  have hT'_card : (finsetOfList m n T').card = k := by finset_card [hT.card]
   have hT' : IsBasisList m n k T' :=
     ⟨hT'_eq ▸ replaceSorted_sorted _ _ _ _, fun _ hr => replaceSorted_lt (hT'_eq ▸ hr),
-      (card_finsetOfList (hT'_eq ▸ replaceSorted_sorted _ _ _ _).nodup
+      (Finset.card_decodeFinEquiv (hT'_eq ▸ replaceSorted_sorted _ _ _ _).nodup
         fun _ hr => replaceSorted_lt (hT'_eq ▸ hr)).symm.trans hT'_card⟩
   have hfb_T' : IsFeasibleBasis S.M S.b (finsetOfList m n T') hT'.card :=
     (isFeasibleBasisRows_iff S hT').1 (hT'_eq ▸ hc₀_pred.2)
@@ -1012,7 +966,7 @@ private lemma leaveLabelExec_eq {m n : ℕ} (hm : 0 < m)
   set T₂s := finsetOfList m n T₂
   set k₀ : Fin m ⊕ Fin n := Sum.inl ⟨0, hm⟩
   have hk₀_mem : k₀ ∈ T₁s ∪ T₂s ↔ 0 ∈ T₁ ∨ 0 ∈ T₂ := by
-    simp only [Finset.mem_union, T₁s, T₂s, mem_finsetOfList]; rfl
+    simp only [Finset.mem_union, T₁s, T₂s, Finset.mem_decodeFinEquiv]; rfl
   by_cases h0 : 0 ∈ T₁ ∨ 0 ∈ T₂
   · simp [LemkeHowson.leaveLabel, hk₀_mem.2 h0, leaveLabelExec, h0, k₀]
   · simp only [LemkeHowson.leaveLabel, ite_eq_right (mt hk₀_mem.1 h0), leaveLabelExec,
@@ -1200,12 +1154,7 @@ private theorem isValidNodeExec_polytime {α : Type} {encIn : α ↪ List Bool}
     (hc : ComputableInPolyTime c encIn encBimatrix)
     (hu : ComputableInPolyTime u encIn encBits) :
     ComputableInPolyTime (fun x => isValidNodeExec (c x) (u x)) encIn encBool := by
-  unfold isValidNodeExec
-  refine bool_and' (bool_and' (bool_and' (bool_and' (bool_and' (bool_and'
-    (by fun_prop) (by fun_prop))
-    (decide_eq' ((length_list encUnary).comp (by fun_prop)) (by fun_prop)))
-    (decide_eq' ((length_list encUnary).comp (by fun_prop)) (by fun_prop)))
-    (allWithInput (by fun_prop) (by polytime))) (by fun_prop)) (by fun_prop)
+  polytime [isValidNodeExec]
 
 /-- Follow the active half-edge with orientation `-targetSign c` (`wantNeg = true`) or
 `targetSign c` (`wantNeg = false`), fixing non-valid or non-matching nodes. -/
@@ -1278,8 +1227,8 @@ private lemma almostComplete_all_range_eq_true (m n : ℕ) (L₁ L₂ : List ℕ
       simpa only [Equiv.apply_symm_apply] using
         (congrArg (fun z => (finSumFinEquiv z).val) h).trans hk₀
     rcases hacl _ hk' with h1 | h2
-    · exact .inl (.inr ((mem_finsetOfList_symm hk).1 h1))
-    · exact .inr ((mem_finsetOfList_symm hk).1 h2)
+    · exact .inl (.inr (by simpa only [Finset.mem_decodeFinEquiv, Equiv.apply_symm_apply] using h1))
+    · exact .inr (by simpa only [Finset.mem_decodeFinEquiv, Equiv.apply_symm_apply] using h2)
 
 private lemma isValidNodeExec_zeroVertex {c : BimatrixCode} (hc : c.WellFormed) :
     isValidNodeExec c (zeroVertex (vertexLen c)) = true := by
@@ -1316,8 +1265,8 @@ private lemma isValidNodeExec_zeroVertex {c : BimatrixCode} (hc : c.WellFormed) 
       | .inr _ => by simp [pertRhsQInt]
   have hall := almostComplete_all_range_eq_true c.rows c.cols (List.range c.rows)
     ((List.range c.cols).map (· + c.rows)) (k₀ := .inl ⟨0, hc.1⟩) rfl fun
-    | .inl i, _ => .inl (by simp [mem_finsetOfList, i.isLt])
-    | .inr j, _ => .inr (by simp [mem_finsetOfList, Nat.add_comm])
+    | .inl i, _ => .inl (by simp [i.isLt])
+    | .inr j, _ => .inr (by simp [Nat.add_comm])
   simp only [isValidNodeExec, hwb, hvlen, length_zeroVertex, decodeT₁_zeroVertex,
     decodeT₂_zeroVertex, hB₁.len, hB₂.len, hall, (isFeasibleBasisRows_iff (sysPertP c) hB₁).2 hfb₁,
     (isFeasibleBasisRows_iff (sysPertQ c) hB₂).2 hfb₂, decide_true, Bool.and_self]
@@ -1346,8 +1295,8 @@ private lemma validNode_props {c : BimatrixCode} (hc : c.WellFormed) {u : List B
     (isFeasibleBasisRows_iff (sysPertQ c) hT₂).1 hf2⟩
   rcases hall (finSumFinEquiv k).val (finSumFinEquiv k).isLt with (h0 | h1) | h2
   · exact absurd (finSumFinEquiv.injective (Fin.ext h0)) hk
-  · exact .inl (mem_finsetOfList.2 h1)
-  · exact .inr (mem_finsetOfList.2 h2)
+  · exact .inl (Finset.mem_decodeFinEquiv.2 h1)
+  · exact .inr (Finset.mem_decodeFinEquiv.2 h2)
 
 private lemma node_of_isValidNodeExec {c : BimatrixCode} (hc : c.WellFormed) {u : List Bool}
     (hu : isValidNodeExec c u = true) :
@@ -1387,7 +1336,7 @@ private lemma halfEdgeIndexExec_eq_of_node {c : BimatrixCode} (hc : c.WellFormed
     fun k hk => by simpa only [htx, hty] using p.almostCompletelyLabeled k hk
   have hact' : if side then .inl ⟨0, hc.1⟩ ∉ finsetOfList c.rows c.cols T₁
       else .inl ⟨0, hc.1⟩ ∉ finsetOfList c.rows c.cols T₂ := by
-    cases side <;> exact fun h => hact (mem_finsetOfList.1 h)
+    cases side <;> exact fun h => hact (Finset.mem_decodeFinEquiv.1 h)
   rw [halfEdgeIndexExec_eq c hc.1 hT₁ hT₂ side hacl hact']
   have hcongr : ∀ {A A' B B' : Finset (Fin c.rows ⊕ Fin c.cols)}
       (hA : A.card = c.rows) (hA' : A'.card = c.rows)
@@ -1413,8 +1362,8 @@ private lemma halfEdgeIndexExec_true_eq_neg_false_of_node {c : BimatrixCode} (hc
     (Fintype.card_sum.trans (by simp)) p (hT₁ := htx ▸ hT₁.card) (hT₂ := hty ▸ hT₂.card)
     fun hcl => by
       rcases (LemkeHowson.completelyLabeled_iff.1 hcl) (.inl ⟨0, hc.1⟩) with h1 | h2
-      · exact h01 (mem_finsetOfList.1 (htx ▸ h1))
-      · exact h02 (mem_finsetOfList.1 (hty ▸ h2))
+      · exact h01 (Finset.mem_decodeFinEquiv.1 (htx ▸ h1))
+      · exact h02 (Finset.mem_decodeFinEquiv.1 (hty ▸ h2))
 
 private lemma leaveLabel_mem_left_of_acl {κ : Type*} [Fintype κ] [DecidableEq κ] [LinearOrder κ]
     {k k_fix : ℕ} {A B : Finset κ} {k₀ : κ} (hsum : Fintype.card κ = k + k_fix)
@@ -1511,7 +1460,8 @@ private lemma pivotBasisRows_acl_roundTrip {m n k k_fix : ℕ} (hm : 0 < m)
   exact ⟨hT', (isFeasibleBasisRows_iff S hT').2 hfb',
     fun heq => hT'_not_l' (congrArg (finsetOfList m n) heq ▸ hl'_in_Ts),
     hacl_q, hq_v, hq_ne, (vertexAdj_iff_exists_pivotVertex hnd hrec hx_v).2 ⟨l', hl'_in_x, rfl⟩,
-    hT'_tight.symm, eq_of_finsetOfList_eq hTb.sorted hT.sorted hTb.lt hT.lt hTb_fin⟩
+    hT'_tight.symm, hTb.sorted.eq_of_mem_iff hT.sorted
+      (Finset.mem_iff_of_decodeFinEquiv_eq hTb.lt hT.lt hTb_fin)⟩
 
 private lemma encodeNodes_valid_decode {c : BimatrixCode} (hc : c.WellFormed)
     {v : List Bool} {L₁ L₂ : List ℕ} (hv : v = encodeNodes c L₁ L₂)
@@ -1567,7 +1517,7 @@ private lemma stepGraph_roundTrip {c : BimatrixCode} (hc : c.WellFormed) (wantNe
     obtain ⟨hT₁', hf1', hT₁'_ne, hacl_q, hqx_v, hqx_ne, hadj_x, hT₁'_tight, hT₁b_eq⟩ :=
       pivotBasisRows_acl_roundTrip hc.1 rfl (sysPertP c)
         (pertP_nondegenerate hc) (pertP_recession hc) hT₁ hT₂.card hfb₁ hacl
-        (fun h => h0_not_T₂ (mem_finsetOfList.1 h)) p.isVertex_x htx hpx_eq
+        (fun h => h0_not_T₂ (Finset.mem_decodeFinEquiv.1 h)) p.isVertex_x htx hpx_eq
         (leaveLabelExec_eq hc.1 hT₁.sorted hT₁.lt) (fun _ h => leaveLabelExec_eq hc.1 h.sorted h.lt)
     let q_node : LHNode hc :=
       ⟨_, p.y, hqx_v, p.isVertex_y, fun k hk => by rw [hT₁'_tight, hty]; exact hacl_q k hk⟩
@@ -1597,7 +1547,7 @@ private lemma stepGraph_roundTrip {c : BimatrixCode} (hc : c.WellFormed) (wantNe
     obtain ⟨hT₂', hf2', hT₂'_ne, hacl_q_symm, hqy_v, hqy_ne, hadj_y, hT₂'_tight, hT₂b_eq⟩ :=
       pivotBasisRows_acl_roundTrip hc.1 (Nat.add_comm _ _) (sysPertQ c)
         (pertQ_nondegenerate hc) (pertQ_recession hc) hT₂ hT₁.card hfb₂
-        (fun r hr => (hacl r hr).symm) (fun h => h0_not_T₁ (mem_finsetOfList.1 h))
+        (fun r hr => (hacl r hr).symm) (fun h => h0_not_T₁ (Finset.mem_decodeFinEquiv.1 h))
         p.isVertex_y hty hpy_eq (l_exec := leaveLabelExec T₁ T₂)
         (by rw [leaveLabel_comm]; exact leaveLabelExec_eq hc.1 hT₁.sorted hT₁.lt)
         (l_back := leaveLabelExec T₁)
@@ -1636,116 +1586,82 @@ private lemma finsetOfList_range_rows (m n : ℕ) :
     finsetOfList m n (List.range m) = Finset.univ.image Sum.inl := by
   ext r
   cases r with
-  | inl i => simp [mem_finsetOfList, i.isLt]
-  | inr j => simp [mem_finsetOfList]
+  | inl i => simp [i.isLt]
+  | inr j => simp
 
 private lemma finsetOfList_map_add_rows (m n : ℕ) :
     finsetOfList m n ((List.range n).map (· + m)) = Finset.univ.image Sum.inr := by
   ext (i | j)
-  · simp only [mem_finsetOfList, List.mem_map, List.mem_range, finSumFinEquiv_apply_left,
+  · simp only [Finset.mem_decodeFinEquiv, List.mem_map, List.mem_range, finSumFinEquiv_apply_left,
       Fin.val_castAdd, Finset.mem_image, Finset.mem_univ, reduceCtorEq, and_false, exists_false,
       iff_false, not_exists, not_and]
     intro _ _; omega
-  · simp [mem_finsetOfList, Nat.add_comm]
+  · simp [Nat.add_comm]
 
 private lemma endOfLineRel_wellFormed_props {c : BimatrixCode} (hc : c.WellFormed) {u : List Bool}
     (hu : endOfLineRel vertexLen pred succ c u) :
     isValidNodeExec c u = true ∧ u ≠ zeroVertex (vertexLen c) ∧
       (0 ∈ decodeT₁ c u ∨ 0 ∈ decodeT₂ c u) := by
-  have hwb : c.wellFormedB = true := (wellFormed_iff_wellFormedB c).1 hc
-  have hvlen : vertexLen c = 2 * (c.rows + c.cols) := by simp [vertexLen, hwb]
-  have hvalid_zero := isValidNodeExec_zeroVertex hc
-  have hu_valid : isValidNodeExec c u = true := by
-    by_contra hnot
-    have hnot' : (!isValidNodeExec c u) = true := by cases h : isValidNodeExec c u <;> simp_all
-    have hp : pred (c, u) = u := by dsimp only [pred, stepGraph]; rw [ite_eq_left hnot']
-    have hs : succ (c, u) = u := by dsimp only [succ, stepGraph]; rw [ite_eq_left hnot']
-    have hne : u ≠ zeroVertex (vertexLen c) := fun h => hnot (h ▸ hvalid_zero)
-    rcases hu with ⟨-, hrel⟩
-    simp [hasIn, hasOut, hp, hs, hne] at hrel
-  set u0 := zeroVertex (vertexLen c)
-  have hT₁_eq0 : decodeT₁ c u0 = List.range c.rows := by
-    dsimp only [u0]; rw [hvlen, decodeT₁_zeroVertex]
-  have hT₂_eq0 : decodeT₂ c u0 = (List.range c.cols).map (· + c.rows) := by
-    dsimp only [u0]; rw [hvlen, decodeT₂_zeroVertex]
-  have h01_0 : 0 ∈ decodeT₁ c u0 := by rw [hT₁_eq0, List.mem_range]; exact hc.1
-  have h02_0 : 0 ∉ decodeT₂ c u0 := by
-    rw [hT₂_eq0, List.mem_map]; rintro ⟨_, _, hj⟩; have := hc.1; omega
+  let u0 := zeroVertex (vertexLen c)
+  have hvalid_zero : isValidNodeExec c u0 = true := isValidNodeExec_zeroVertex hc
+  have hu_valid : isValidNodeExec c u = true := by_contra fun hnot => by
+    have hst (w : Bool) : stepGraph w c u = u := by
+      simp only [stepGraph, Bool.eq_false_iff.2 hnot, Bool.not_false, ↓reduceIte]
+    simpa [hasIn, hasOut, pred, succ, hst, u0, show u ≠ u0 from fun h => hnot (h ▸ hvalid_zero)]
+      using hu.2
+  have hu0 : u0 = zeroVertex (2 * (c.rows + c.cols)) :=
+    congrArg zeroVertex (by simp only [vertexLen, (wellFormed_iff_wellFormedB c).1 hc, ↓reduceIte])
+  have hT₁_eq0 : decodeT₁ c u0 = List.range c.rows := hu0 ▸ decodeT₁_zeroVertex c
+  have hT₂_eq0 : decodeT₂ c u0 = (List.range c.cols).map (· + c.rows) := hu0 ▸ decodeT₂_zeroVertex c
+  have h02_0 : 0 ∉ decodeT₂ c u0 := fun h => match List.mem_map.1 (hT₂_eq0 ▸ h) with
+    | ⟨_, _, hj⟩ => Nat.not_lt_zero _ (hj ▸ Nat.lt_add_left _ hc.1)
   have hidx0 : halfEdgeIndexExec c (decodeT₁ c u0) (decodeT₂ c u0) false = targetSign c := by
     obtain ⟨_, hT₁, hT₂, hacl, _, _⟩ := validNode_props hc hvalid_zero
-    rw [halfEdgeIndexExec_eq c hc.1 hT₁ hT₂ false hacl (fun h => h02_0 (mem_finsetOfList.1 h)),
-      LemkeHowson.halfEdgeIndex_zero_zero _ _ _ _ _ _ _
-        (hT₁_eq0 ▸ finsetOfList_range_rows c.rows c.cols)
-        (hT₂_eq0 ▸ finsetOfList_map_add_rows c.rows c.cols)
-        (by
-          ext i j
-          simp only [Matrix.submatrix_apply, Function.comp_apply, Equiv.refl_apply,
-            Matrix.map_apply, intMatP_inl, Matrix.neg_apply, Matrix.one_apply]
-          by_cases hij : i = j <;> simp [hij])
-        (by
-          ext i j
-          simp only [Matrix.submatrix_apply, Function.comp_apply, Equiv.refl_apply,
-            Matrix.map_apply, intMatQ_inr, Matrix.neg_apply, Matrix.one_apply]
-          by_cases hij : i = j <;> simp [hij]),
+    have hdiag {α β : Type} [DecidableEq β] {M : Matrix α β ℤ} {f : β → α}
+        (hM : ∀ i j, M (f i) j = if i = j then -1 else 0) :
+        (M.map (Int.cast : ℤ → ℚ)).submatrix (Equiv.refl _ ∘ f) (Equiv.refl _) = -1 :=
+      Matrix.ext fun i j => by by_cases hij : i = j <;> simp only [Matrix.submatrix_apply,
+        Function.comp_apply, Equiv.refl_apply, Matrix.map_apply, hM, Matrix.neg_apply,
+        Matrix.one_apply, hij, ↓reduceIte, Int.cast_neg, Int.cast_one, Int.cast_zero, neg_zero]
+    rw [halfEdgeIndexExec_eq c hc.1 hT₁ hT₂ false hacl (h02_0 ∘ Finset.mem_decodeFinEquiv.1),
+      LemkeHowson.halfEdgeIndex_zero_zero _ _ _ _ _ _ _ (hT₁_eq0 ▸ finsetOfList_range_rows _ _)
+        (hT₂_eq0 ▸ finsetOfList_map_add_rows _ _) (hdiag (intMatP_inl _)) (hdiag (intMatQ_inr _)),
       ← targetSign_eq]
+  have hts := targetSign_eq_one_or_neg_one c
   have hpred0 : pred (c, u0) = u0 := by
-    have hne_neg : halfEdgeIndexExec c (decodeT₁ c u0) (decodeT₂ c u0) false ≠ -targetSign c := by
-      rw [hidx0]; rcases targetSign_eq_one_or_neg_one c with h | h <;> omega
-    dsimp only [pred, stepGraph]
-    simp [hvalid_zero, hne_neg, h01_0]
+    simp only [pred, stepGraph, hvalid_zero, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hidx0,
+      (hts.elim (by omega) (by omega) : targetSign c ≠ -targetSign c), decide_false,
+      Bool.false_and, hT₁_eq0 ▸ List.mem_range.2 hc.1, decide_true, Bool.and_false]
+  have hact {a : Prop} [Decidable a] {x y : ℤ} (ha : ¬a) (hx : x = y) :=
+    (Bool.and_eq_true _ _).mpr ⟨(Bool.not_eq_true' _).mpr (decide_eq_false ha), decide_eq_true hx⟩
   have hu_ne_zero : u ≠ u0 := by
     rintro rfl
-    have hrt := stepGraph_roundTrip hc false hvalid_zero (.inl (by simp [h02_0, hidx0]))
-    have hout : hasOut vertexLen pred succ c u0 = true := by
-      simp only [hasOut, decide_eq_true_eq]; exact ⟨hrt.2.2, hrt.2.1, hrt.2.1⟩
-    rcases hu with ⟨-, hrel⟩
-    simp [u0, hout] at hrel
-  have hcl : 0 ∈ decodeT₁ c u ∨ 0 ∈ decodeT₂ c u := by
-    by_contra hnot
-    push Not at hnot
-    obtain ⟨h01, h02⟩ := hnot
-    obtain ⟨hT₁, hT₂, p, htx, hty, _, _⟩ := node_of_isValidNodeExec hc hu_valid
-    have hidx_opp := halfEdgeIndexExec_true_eq_neg_false_of_node hc hT₁ hT₂ p htx hty h01 h02
-    have hidx_sq : halfEdgeIndexExec c (decodeT₁ c u) (decodeT₂ c u) false = targetSign c ∨
-        halfEdgeIndexExec c (decodeT₁ c u) (decodeT₂ c u) false = -targetSign c := by
-      have heq := halfEdgeIndexExec_eq_of_node hc hT₁ hT₂ p htx hty false h02
-      have hne0 : halfEdgeIndexExec c (decodeT₁ c u) (decodeT₂ c u) false ≠ 0 := by
-        rw [heq]
-        exact LemkeHowson.halfEdgeIndex_ne_zero (Equiv.refl _) (Equiv.refl _) (Equiv.refl _)
-          (Fintype.card_sum.trans (by simp)) p (hT₁ := htx ▸ hT₁.card) (hT₂ := hty ▸ hT₂.card)
-          (side := false) fun h => h02 (mem_finsetOfList.1 (hty ▸ h))
-      have hle1 : |halfEdgeIndexExec c (decodeT₁ c u) (decodeT₂ c u) false| ≤ 1 := by
-        rw [heq, LemkeHowson.halfEdgeIndex]
-        have hs1 : ∀ z : ℤˣ, |(z : ℤ)| ≤ 1 := fun z => by
-          rcases Int.units_eq_one_or z with rfl | rfl <;> norm_num
-        have hs2 : ∀ x : ℚ, |LemkeHowson.signOfK x| ≤ 1 := fun x => by
-          simp only [LemkeHowson.signOfK]; cases SignType.sign x <;> norm_num
-        split_ifs
-        · rw [abs_mul, abs_mul]
-          exact mul_le_mul (mul_le_mul (hs1 _) (hs2 _) (abs_nonneg _) (by norm_num))
-            (hs2 _) (abs_nonneg _) (by norm_num)
-        · norm_num
-      have habs : |halfEdgeIndexExec c (decodeT₁ c u) (decodeT₂ c u) false| = 1 := by
-        have := abs_pos.2 hne0; omega
-      rw [abs_eq (by norm_num : (0 : ℤ) ≤ 1)] at habs
-      rcases targetSign_eq_one_or_neg_one c with hts | hts <;> rcases habs with h1 | h1 <;>
-        [exact .inl (by omega); exact .inr (by omega); exact .inr (by omega); exact .inl (by omega)]
-    have hout : hasOut vertexLen pred succ c u = true := by
-      have hrt := stepGraph_roundTrip hc false hu_valid
-        (hidx_sq.imp (fun hpos => by simp [h02, hpos]) (fun hneg => by simp [h01, hidx_opp, hneg]))
-      simp only [hasOut, decide_eq_true_eq]
-      exact ⟨hrt.2.2, hrt.2.1, fun h0 =>
-        hu_ne_zero ((hrt.2.2.symm.trans (congrArg (fun w => pred (c, w)) h0)).trans hpred0)⟩
-    have hin : hasIn vertexLen pred succ c u = true := by
-      have hrt := stepGraph_roundTrip hc true hu_valid
-        (hidx_sq.symm.imp (fun hneg => by simp [h02, hneg])
-          (fun hpos => by simp [h01, hidx_opp, hpos]))
-      simp only [hasIn, decide_eq_true_eq]
-      exact ⟨hrt.2.2, hrt.2.1, hu_ne_zero⟩
-    rcases hu with ⟨-, hrel⟩
-    have hu_ne' : u ≠ zeroVertex (vertexLen c) := hu_ne_zero
-    simp [hin, hout, hu_ne'] at hrel
-  exact ⟨hu_valid, hu_ne_zero, hcl⟩
+    obtain ⟨-, hne, hrt⟩ := stepGraph_roundTrip hc false hvalid_zero (.inl (hact h02_0 hidx0))
+    simpa [u0, hasIn, show hasOut vertexLen pred succ c u0 = true from
+      decide_eq_true ⟨hrt, hne, hne⟩] using hu.2
+  refine ⟨hu_valid, hu_ne_zero, by_contra fun h => match not_or.mp h with | ⟨h01, h02⟩ => ?_⟩
+  obtain ⟨hT₁, hT₂, p, htx, hty, _, _⟩ := node_of_isValidNodeExec hc hu_valid
+  have hopp := halfEdgeIndexExec_true_eq_neg_false_of_node hc hT₁ hT₂ p htx hty h01 h02
+  have hidx_sq : halfEdgeIndexExec c (decodeT₁ c u) (decodeT₂ c u) false = targetSign c ∨
+      halfEdgeIndexExec c (decodeT₁ c u) (decodeT₂ c u) false = -targetSign c := by
+    rw [halfEdgeIndexExec_eq_of_node hc hT₁ hT₂ p htx hty false h02]
+    refine (show ∀ k : ℤ, k ≠ 0 → -1 ≤ k ∧ k ≤ 1 → k = targetSign c ∨ k = -targetSign c from
+      fun _ _ _ => by rcases hts with h | h <;> omega) _
+      (LemkeHowson.halfEdgeIndex_ne_zero (Equiv.refl _) (Equiv.refl _) (Equiv.refl _)
+        (Fintype.card_sum.trans (by simp)) p (hT₁ := htx ▸ hT₁.card) (hT₂ := hty ▸ hT₂.card)
+        (side := false) fun h => h02 (Finset.mem_decodeFinEquiv.1 (hty ▸ h))) ?_
+    have hprod (z : ℤˣ) (s₁ s₂ : SignType) : -1 ≤ (z : ℤ) * s₁ * s₂ ∧ (z : ℤ) * s₁ * s₂ ≤ 1 := by
+      rcases Int.units_eq_one_or z with rfl | rfl <;> cases s₁ <;> cases s₂ <;> decide
+    rw [LemkeHowson.halfEdgeIndex]
+    split_ifs <;> first | exact hprod _ _ _ | decide
+  obtain ⟨-, hne_o, hrt_o⟩ := stepGraph_roundTrip hc false hu_valid
+    (hidx_sq.imp (hact h02) fun h => hact h01 (hopp.trans ((congrArg (-·) h).trans (neg_neg _))))
+  obtain ⟨-, hne_i, hrt_i⟩ := stepGraph_roundTrip hc true hu_valid
+    (hidx_sq.symm.imp (hact h02) fun h => hact h01 (hopp.trans (congrArg (-·) h)))
+  simpa [hu_ne_zero, u0, show hasIn vertexLen pred succ c u = true from
+      decide_eq_true ⟨hrt_i, hne_i, hu_ne_zero⟩,
+    show hasOut vertexLen pred succ c u = true from decide_eq_true ⟨hrt_o, hne_o, fun h =>
+      hu_ne_zero ((hrt_o.symm.trans (congrArg (pred ⟨c, ·⟩) h)).trans hpred0)⟩] using hu.2
 
 /-! ### Section 3: Witness extraction and `PPAD` membership -/
 
@@ -2078,17 +1994,18 @@ theorem extractNash_sound {c : BimatrixCode} {u : List Bool}
       ext k
       simp only [Finset.mem_union, Finset.mem_univ, iff_true]
       by_cases hk : k = .inl ⟨0, hc.1⟩
-      · exact hk ▸ hcl0.imp mem_finsetOfList.2 mem_finsetOfList.2
+      · exact hk ▸ hcl0.imp Finset.mem_decodeFinEquiv.2 Finset.mem_decodeFinEquiv.2
       · exact hacl k hk
     have hne0 : (T₁s, T₂s) ≠ (Finset.univ.image Sum.inl, Finset.univ.image Sum.inr) := by
       intro heq
       have hB₁ := isBasisList_range_rows c.rows c.cols
       have hB₂ := isBasisList_map_add_rows c.rows c.cols
-      have hT₁_eq : T₁ = List.range c.rows := eq_of_finsetOfList_eq hT₁.sorted hB₁.sorted hT₁.lt
-        hB₁.lt ((congrArg Prod.fst heq).trans (finsetOfList_range_rows c.rows c.cols).symm)
-      have hT₂_eq : T₂ = (List.range c.cols).map (· + c.rows) := eq_of_finsetOfList_eq hT₂.sorted
-        hB₂.sorted hT₂.lt hB₂.lt
-        ((congrArg Prod.snd heq).trans (finsetOfList_map_add_rows c.rows c.cols).symm)
+      have hT₁_eq : T₁ = List.range c.rows := hT₁.sorted.eq_of_mem_iff hB₁.sorted
+        (Finset.mem_iff_of_decodeFinEquiv_eq hT₁.lt hB₁.lt
+          ((congrArg Prod.fst heq).trans (finsetOfList_range_rows c.rows c.cols).symm))
+      have hT₂_eq : T₂ = (List.range c.cols).map (· + c.rows) := hT₂.sorted.eq_of_mem_iff
+        hB₂.sorted (Finset.mem_iff_of_decodeFinEquiv_eq hT₂.lt hB₂.lt
+          ((congrArg Prod.snd heq).trans (finsetOfList_map_add_rows c.rows c.cols).symm))
       exact hu_ne0 <| by
         rw [show vertexLen c = 2 * (c.rows + c.cols) by simp [vertexLen, hwb],
           ← encodeNodes_origin c, ← hT₁_eq, ← hT₂_eq]

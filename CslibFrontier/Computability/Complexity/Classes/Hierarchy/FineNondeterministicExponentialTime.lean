@@ -28,6 +28,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Expo
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.BitLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.ResourceBound
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WindowedComplexity
 import CslibFrontier.Foundations.Data.Nat.LogRpow
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
@@ -123,15 +124,6 @@ with an accepted certificate of length `2 ^ ((x.length + 1) - e * Nat.size (x.le
 
 /-! ### Lower bound: outside `NTIME (2 ^ n / (n + 1) ^ (e + 1))` -/
 
-private theorem two_pow_size_succ_le (m : ℕ) : 2 ^ Nat.size (m + 1) ≤ 2 * (m + 1) := by
-  have hpos : 0 < Nat.size (m + 1) := Nat.size_pos.2 (Nat.succ_pos m)
-  have hlt : 2 ^ (Nat.size (m + 1) - 1) ≤ m + 1 := Nat.lt_size.mp (by omega)
-  have heq : 2 ^ Nat.size (m + 1) = 2 * 2 ^ (Nat.size (m + 1) - 1) := by
-    rw [← pow_succ']
-    congr 1
-    omega
-  omega
-
 private theorem exists_le_fineCertLen (e c₀ : ℕ) :
     ∃ M, ∀ m, M ≤ m → c₀ * (2 ^ m / (m + 1) ^ (e + 1)) + c₀ ≤ certLen e m := by
   obtain ⟨M₁, hM₁⟩ := eventually_atTop.mp
@@ -143,15 +135,13 @@ private theorem exists_le_fineCertLen (e c₀ : ℕ) :
   have hbig : 2 * (c₀ + 1) * 2 ^ e * (m + 1) ^ e < 2 ^ m := hM₁ m hm₁
   have hpow_sz : 2 ^ (e * Nat.size (m + 1)) ≤ 2 ^ e * (m + 1) ^ e := by
     rw [mul_comm e, pow_mul, ← mul_pow]
-    exact Nat.pow_le_pow_left (two_pow_size_succ_le m) e
+    exact Nat.pow_le_pow_left (by nat_log) e
   have hsub : e * Nat.size (m + 1) ≤ m := by
-    have hlt : 2 ^ (e * Nat.size (m + 1)) < 2 ^ m := by
-      have h1 : 1 ≤ 2 * (c₀ + 1) := by omega
-      have h2 : 2 ^ e * (m + 1) ^ e ≤ 2 * (c₀ + 1) * 2 ^ e * (m + 1) ^ e := by
-        rw [mul_assoc (2 * (c₀ + 1))]
-        exact Nat.le_mul_of_pos_left _ h1
-      exact lt_of_le_of_lt (hpow_sz.trans h2) hbig
-    exact (Nat.pow_lt_pow_iff_right Nat.one_lt_two).1 hlt |>.le
+    have h1 : 1 ≤ 2 * (c₀ + 1) := by omega
+    have h2 : 2 ^ e * (m + 1) ^ e ≤ 2 * (c₀ + 1) * 2 ^ e * (m + 1) ^ e := by
+      rw [mul_assoc (2 * (c₀ + 1))]
+      exact Nat.le_mul_of_pos_left _ h1
+    exact ((Nat.pow_lt_pow_iff_right Nat.one_lt_two).1 (lt_of_le_of_lt (hpow_sz.trans h2) hbig)).le
   have hdiv : 2 ^ m / (m + 1) ^ (e + 1) * (m + 1) ^ (e + 1) ≤ 2 ^ m :=
     Nat.div_mul_le_self _ _
   have hterm1 : 2 * (c₀ * (2 ^ m / (m + 1) ^ (e + 1)) * (2 ^ e * (m + 1) ^ e)) ≤ 2 ^ m := by
@@ -195,13 +185,11 @@ theorem exists_length_ge_fineExpLazyDiagonal_disagree (e c : ℕ) {B : Set (List
       have hsz : c₂ < Nat.size (y.length + 1) := Nat.lt_size.mpr (by omega)
       have hlen : (encProd encBits encBits (y, v)).length + 1 =
           2 * y.length + 2 + certLen e y.length := by
-        simp only [length_encProd, encBits_apply, hv]; omega
+        enc_len [hv]
       rw [hlen, budget, mul_comm c₂]
       exact Nat.mul_le_mul_left _ (by omega)⟩)
     (fun P => by
-      have h1 : P + 1 ≤ 2 ^ (P + c) :=
-        (Nat.lt_two_pow_self (n := P)).trans_le
-          (Nat.pow_le_pow_right Nat.one_lt_two.le (Nat.le_add_right P c))
+      have h1 : P + 1 ≤ 2 ^ (P + c) := by nat_log
       exact h1.trans_lt Nat.lt_two_pow_self) hB N₀
 
 /-- **The fine exponential lazy diagonal is outside `NTIME (2 ^ n / (n + 1) ^ (e + 1))`**
@@ -280,17 +268,10 @@ private theorem certExp_mul_certLen_le {e : ℕ} (he : 1 ≤ e) (n : ℕ) :
   unfold certLen
   rw [show n + 1 + 1 = n + 2 from rfl]
   by_cases h : e * Nat.size (n + 2) ≤ n + 1
-  · have h1 : (n + 1) - e * Nat.size (n + 2) + 1 ≤ 2 ^ Nat.size (n + 2) :=
-      (by omega : (n + 1) - e * Nat.size (n + 2) + 1 ≤ n + 2).trans (Nat.lt_size_self _).le
-    have h2 : Nat.size (n + 2) + ((n + 1) - e * Nat.size (n + 2)) ≤ n + 1 := by
-      have : Nat.size (n + 2) ≤ e * Nat.size (n + 2) := Nat.le_mul_of_pos_left _ he
-      omega
-    calc ((n + 1) - e * Nat.size (n + 2) + 1) * 2 ^ ((n + 1) - e * Nat.size (n + 2))
-        ≤ 2 ^ Nat.size (n + 2) * 2 ^ ((n + 1) - e * Nat.size (n + 2)) :=
-          Nat.mul_le_mul_right _ h1
-      _ = 2 ^ (Nat.size (n + 2) + ((n + 1) - e * Nat.size (n + 2))) := (pow_add 2 _ _).symm
-      _ ≤ 2 ^ (n + 1) := Nat.pow_le_pow_right Nat.one_lt_two.le h2
-      _ = 2 * 2 ^ n := by rw [pow_succ']
+  · have h1 : (n + 1) - e * Nat.size (n + 2) + 1 ≤ n + 2 := by omega
+    have := Nat.lt_size_self (n + 2)
+    have : Nat.size (n + 2) ≤ e * Nat.size (n + 2) := Nat.le_mul_of_pos_left _ he
+    nat_log
   · have h0 : (n + 1) - e * Nat.size (n + 2) = 0 := by omega
     rw [h0]
     simp only [zero_add, pow_zero, mul_one]
@@ -303,19 +284,11 @@ private theorem pow_mul_certLen_le {e d : ℕ} (hed : d ≤ e) (n : ℕ) :
   unfold certLen
   rw [show n + 1 + 1 = n + 2 from rfl]
   by_cases h : e * Nat.size (n + 2) ≤ n + 1
-  · have h1 : (n + 2) ^ d ≤ 2 ^ (d * Nat.size (n + 2)) := by
-      rw [mul_comm d, pow_mul]
-      exact Nat.pow_le_pow_left (Nat.lt_size_self (n + 2)).le d
-    have h2 : d * Nat.size (n + 2) + ((n + 1) - e * Nat.size (n + 2)) ≤ n + 1 := by
-      have : d * Nat.size (n + 2) ≤ e * Nat.size (n + 2) := Nat.mul_le_mul_right _ hed
-      omega
-    have h3 : (n + 2) ^ d * 2 ^ ((n + 1) - e * Nat.size (n + 2)) ≤ 2 * 2 ^ n := by
-      calc (n + 2) ^ d * 2 ^ ((n + 1) - e * Nat.size (n + 2))
-          ≤ 2 ^ (d * Nat.size (n + 2)) * 2 ^ ((n + 1) - e * Nat.size (n + 2)) :=
-            Nat.mul_le_mul_right _ h1
-        _ = 2 ^ (d * Nat.size (n + 2) + ((n + 1) - e * Nat.size (n + 2))) := (pow_add 2 _ _).symm
-        _ ≤ 2 ^ (n + 1) := Nat.pow_le_pow_right Nat.one_lt_two.le h2
-        _ = 2 * 2 ^ n := by rw [pow_succ']
+  · have : Nat.size (n + 2) * d ≤ e * Nat.size (n + 2) := by
+      rw [mul_comm]
+      exact Nat.mul_le_mul_right _ hed
+    have := Nat.lt_size_self (n + 2)
+    have h3 : (n + 2) ^ d * 2 ^ ((n + 1) - e * Nat.size (n + 2)) ≤ 2 * 2 ^ n := by nat_log
     omega
   · have h0 : (n + 1) - e * Nat.size (n + 2) = 0 := by omega
     rw [h0, pow_zero, mul_one]
@@ -650,6 +623,9 @@ theorem exists_fineExpLazyDiagonal_mem_NTIME :
   obtain ⟨db, hacc⟩ := hacc_all e
   obtain ⟨K, hbrute⟩ := exists_computableInO_fineBrute e
   refine ⟨Nat.size (12 * K), fun c hc => ?_⟩
+  have hcert_le (n : ℕ) : certLen e (n + 1) ≤ 2 * 2 ^ n := by
+    rw [certLen]
+    nat_log
   -- 1. Certificate length in unary in time `O(2 ^ n)`
   have hExp := computableInPolyTime_certExp e 1
   obtain ⟨Te, Se, hTe, hSe, hExpO⟩ := hExp.exists_computableInO
@@ -666,15 +642,7 @@ theorem exists_fineExpLazyDiagonal_mem_NTIME :
       rw [show x.length + 1 + 1 = x.length + 2 from rfl] at h2 ⊢
       have : (CTe + 2) * 2 ^ x.length = CTe * 2 ^ x.length + 2 * 2 ^ x.length := by ring
       omega
-    · have h1 := hCSe x
-      have h2 : 2 ^ (x.length + 1 - e * Nat.size (x.length + 2)) ≤ 2 * 2 ^ x.length := by
-        have h3 : 2 ^ ((x.length + 1) - e * Nat.size (x.length + 2)) ≤ 2 ^ (x.length + 1) :=
-          Nat.pow_le_pow_right Nat.one_lt_two.le (Nat.sub_le _ _)
-        simpa only [pow_succ'] using h3
-      simp only [encBits_apply] at h1 ⊢
-      rw [show x.length + 1 + 1 = x.length + 2 from rfl]
-      have : (CSe + 2) * 2 ^ x.length = CSe * 2 ^ x.length + 2 * 2 ^ x.length := by ring
-      omega
+    · simpa only [encBits_apply, add_mul, certLen] using Nat.add_le_add (hCSe x) (hcert_le x.length)
   -- 2. The three tests run in `O(|enc p| + (|p.1| + 1) ^ dt)` (no unary horizon!)
   obtain ⟨d1, _, hd1⟩ := (computableInPolyTime_horizonTest c 1).exists_degree
   have hh2 : ComputableInPolyTime (fun x : List Bool =>
@@ -685,30 +653,24 @@ theorem exists_fineExpLazyDiagonal_mem_NTIME :
   let Ctest : List Bool × List Bool → ℕ := fun p =>
     (encProd encBits encBits p).length + (p.1.length + 1) ^ dt + 1
   have hfst := ComputableInO.fst encBits encBits
+  have hleft (p : List Bool × List Bool) : p.1.length ≤ (encProd encBits encBits p).length := by
+    simpa only [encBits_apply] using length_le_encProd_left encBits encBits p
   have hc₀ : ComputableInO (fun p : List Bool × List Bool => Diagonal.shortDesc (undelimit p.1))
       (encProd encBits encBits) encBool Ctest (fun p => 3 * Ctest p) := by
     have hunf : ComputableInO (fun p : List Bool × List Bool => undelimit p.1)
         (encProd encBits encBits) encBits
         (fun p => (encProd encBits encBits p).length)
-        (fun p => (encProd encBits encBits p).length) :=
-      (ComputableInO.of_linear (.of_undelimit fun _ => rfl)).comp hfst |>.mono 2
-        (fun p => by
-          have hn : p.1.length ≤ (encProd encBits encBits p).length := by
-            simpa only [encBits_apply] using length_le_encProd_left encBits encBits p
-          simp only [encBits_apply]
-          omega)
-        (fun p => by
-          have hn : p.1.length ≤ (encProd encBits encBits p).length := by
-            simpa only [encBits_apply] using length_le_encProd_left encBits encBits p
-          simp only [encBits_apply]
-          omega)
-    have h0 := Diagonal.computableInO_shortDesc.comp hunf
-    refine h0.mono 3 (fun p => ?_) (fun p => ?_)
+        (fun p => (encProd encBits encBits p).length) := by
+      refine ((ComputableInO.of_linear (.of_undelimit fun _ => rfl)).comp hfst).mono 2
+        (fun p => ?_) (fun p => ?_)
+      all_goals
+        have := hleft p
+        simp only [encBits_apply]
+        lia
+    refine (Diagonal.computableInO_shortDesc.comp hunf).mono 3 (fun p => ?_) (fun p => ?_)
     all_goals
-      have hu := length_undelimit_le p.1
-      have hn : p.1.length ≤ (encProd encBits encBits p).length := by
-        simpa only [encBits_apply] using length_le_encProd_left encBits encBits p
-      dsimp only [Ctest, Function.comp_apply] at *
+      have hu := (length_undelimit_le p.1).trans (hleft p)
+      dsimp only [Ctest, Function.comp_apply]
       omega
   have hmono_dt {f : List Bool → Bool} {d k : ℕ} (hd : d ≤ dt)
       (hf : ComputableInDegree f encBits encBool d k) :
@@ -732,26 +694,20 @@ theorem exists_fineExpLazyDiagonal_mem_NTIME :
   obtain ⟨Cdb, hCdb⟩ := PolynomiallyBounded.exists_le_mul_two_pow
     (p := fun n => (n + 2) ^ db) (by fun_prop)
   obtain ⟨Csim, hCsim⟩ := PolynomiallyBounded.exists_le_mul_two_pow
-    (p := fun n => (n + 2) ^ (6 * ed + 4)) (by fun_prop)
-  set Ctotal := 6000 + CTe + 4 * Cdt + Cdd + Cdb + 2560 * Csim
+    (p := fun n => (n + 2) ^ (6 * ed + 3)) (by fun_prop)
+  set Ctotal := 2 + (CTe + 2) + 4 * (6 + Cdt) + (10 + Cdd + Cdb + 2560 * Csim + 5120)
   refine setOf_exists_mem_NTIME hℓ hV (C := Ctotal) fun x v hv => ?_
   set n := x.length with hn
   set V := certLen e (n + 1) with hVdef
   have hv' : v.length = V := hv
-  have hVle : V ≤ 2 * 2 ^ n := by
-    have h1 : 2 ^ ((n + 1) - e * Nat.size (n + 2)) ≤ 2 ^ (n + 1) :=
-      Nat.pow_le_pow_right Nat.one_lt_two.le (Nat.sub_le _ _)
-    simpa only [V, certLen, pow_succ'] using h1
+  have hVle : V ≤ 2 * 2 ^ n := hcert_le n
   have hn2n : n + 1 ≤ 2 ^ n := Nat.lt_two_pow_self
-  have h1_2n : 1 ≤ 2 ^ n := Nat.one_le_two_pow
   have hCtest : Ctest (x, v) ≤ (6 + Cdt) * 2 ^ n := by
     have hdt := hCdt n
     have hlen : (encProd encBits encBits (x, v)).length ≤ 2 * n + 1 + 2 * 2 ^ n := by
-      simp only [length_encProd, encBits_apply, hv', ← hn]; omega
-    have heq : (6 + Cdt) * 2 ^ n = 6 * 2 ^ n + Cdt * 2 ^ n := by ring
-    dsimp only [Ctest]
-    rw [← hn]
-    omega
+      enc_len [hv', ← hn]
+    simp only [Ctest, ← hn, add_mul]
+    lia
   -- Simulation branch bound (when `shortDesc (undelimit x) = true`)
   have hsim_bound (hs : Diagonal.shortDesc (undelimit x) = true) :
       (Diagonal.encLazyAcceptsInput (undelimit (undelimit x), x ++ [false], v)).length +
@@ -760,17 +716,14 @@ theorem exists_fineExpLazyDiagonal_mem_NTIME :
         (((undelimit (undelimit x)).length + 1) ^ ed + 1) ^ 6 *
           ((budget e (x ++ [false]) v + 1) * (Nat.log 2 (budget e (x ++ [false]) v + 1) + 1)) ≤
         (10 + Cdd + Cdb + 2560 * Csim + 5120) * 2 ^ n := by
-    have hsh : 2 ^ (undelimit (undelimit x)).length ≤ (undelimit x).length := of_decide_eq_true hs
-    have hu := length_undelimit_le x
-    have hcode_le : (undelimit (undelimit x)).length ≤ n := by
-      exact Nat.lt_two_pow_self.le.trans (hsh.trans (hu.trans (by omega)))
+    have hsh : 2 ^ (undelimit (undelimit x)).length ≤ n :=
+      (of_decide_eq_true hs).trans (length_undelimit_le x)
+    have hcode_le := Nat.lt_two_pow_self.le.trans hsh
     have h1 : (Diagonal.encLazyAcceptsInput (undelimit (undelimit x), x ++ [false], v)).length ≤
         10 * 2 ^ n := by
-      simp only [Diagonal.encLazyAcceptsInput, length_encProd, encBits_apply, List.length_append,
-        List.length_singleton, hv', ← hn]
-      omega
+      enc_len [Diagonal.encLazyAcceptsInput, hv', ← hn]
     have h2 : ((undelimit (undelimit x)).length + 1) ^ dd ≤ Cdd * 2 ^ n :=
-      (hCdd _).trans (Nat.mul_le_mul_left _ (hsh.trans (hu.trans (by omega))))
+      (hCdd _).trans (Nat.mul_le_mul_left _ (hsh.trans ((Nat.le_succ n).trans hn2n)))
     have h3 : ((x ++ [false]).length + 1) ^ db ≤ Cdb * 2 ^ n := by
       simpa only [List.length_append, List.length_singleton, ← hn] using hCdb n
     have hD6 : (((undelimit (undelimit x)).length + 1) ^ ed + 1) ^ 6 ≤ 64 * (n + 2) ^ (6 * ed) := by
@@ -803,19 +756,8 @@ theorem exists_fineExpLazyDiagonal_mem_NTIME :
         ring
       omega
     have hlog_le : Nat.log 2 (budget e (x ++ [false]) v + 1) + 1 ≤ 5 * (n + 2) := by
-      have hpow8 : 8 * (n + 2) ^ 2 * V ≤ 2 ^ (3 * n + 8) := by
-        have h8n : 8 * (n + 2) ^ 2 ≤ 2 ^ (2 * n + 7) := by
-          have hn2 : n + 2 ≤ 2 ^ (n + 2) := Nat.lt_two_pow_self.le
-          have hsq : (n + 2) ^ 2 ≤ 2 ^ (2 * n + 4) := by
-            calc (n + 2) ^ 2 ≤ (2 ^ (n + 2)) ^ 2 := Nat.pow_le_pow_left hn2 2
-              _ = 2 ^ (2 * n + 4) := by rw [← pow_mul]; ring_nf
-          calc 8 * (n + 2) ^ 2 ≤ 8 * 2 ^ (2 * n + 4) := Nat.mul_le_mul_left 8 hsq
-            _ = 2 ^ (2 * n + 7) := by rw [show (8 : ℕ) = 2 ^ 3 by rfl, ← pow_add]; ring_nf
-        calc 8 * (n + 2) ^ 2 * V ≤ 2 ^ (2 * n + 7) * (2 * 2 ^ n) := Nat.mul_le_mul h8n hVle
-          _ = 2 ^ (3 * n + 8) := by
-              rw [show 2 * 2 ^ n = 2 ^ (n + 1) from (pow_succ' 2 n).symm, ← pow_add]; ring_nf
-      have hlg : Nat.log 2 (budget e (x ++ [false]) v + 1) ≤ 3 * n + 8 :=
-        (Nat.log_mono_right (hbud_le.trans hpow8)).trans_eq (Nat.log_pow Nat.one_lt_two _)
+      have hpow8 : 8 * (n + 2) ^ 2 * V ≤ 2 ^ (3 * n + 8) := by nat_log
+      have : Nat.log 2 (budget e (x ++ [false]) v + 1) < 5 * (n + 2) := by nat_log
       omega
     have hmain : (((undelimit (undelimit x)).length + 1) ^ ed + 1) ^ 6 *
         ((budget e (x ++ [false]) v + 1) * (Nat.log 2 (budget e (x ++ [false]) v + 1) + 1)) ≤
@@ -826,8 +768,7 @@ theorem exists_fineExpLazyDiagonal_mem_NTIME :
         rw [show 6 * ed + 3 = 6 * ed + 2 + 1 by omega, pow_succ, pow_add]
         ring
       have hmulV := pow_mul_certLen_le (e := e) (d := 6 * ed + 3) (by omega) n
-      have hpow_le : (n + 2) ^ (6 * ed + 3) ≤ Csim * 2 ^ n :=
-        (Nat.pow_le_pow_right (by omega) (by omega : 6 * ed + 3 ≤ 6 * ed + 4)).trans (hCsim n)
+      have hpow_le := hCsim n
       calc _ ≤ 2560 * ((n + 2) ^ (6 * ed + 3) * V) := by rwa [← hrw]
         _ ≤ 2560 * ((n + 2) ^ (6 * ed + 3) + 2 * 2 ^ n) := Nat.mul_le_mul_left 2560 hmulV
         _ ≤ 2560 * (Csim * 2 ^ n + 2 * 2 ^ n) := Nat.mul_le_mul_left 2560 (by omega)
@@ -838,7 +779,7 @@ theorem exists_fineExpLazyDiagonal_mem_NTIME :
   -- Brute-force branch bound (when `¬ Nat.size (n + 1) ≤ horizon c P`)
   have hbrute_bound (h1 : ¬Nat.size (n + 1) ≤ horizon c (2 * (undelimit x).length + 1)) :
       2 ^ (K * ((encProd encBits encBits (undelimit (undelimit x), delimit (undelimit x))).length +
-        certLen e (2 * (undelimit x).length + 1))) ≤ 2 ^ n := by
+        certLen e (2 * (undelimit x).length + 1))) ≤ n + 1 := by
     set P := 2 * (undelimit x).length + 1 with hP
     have hE : 2 ^ horizon c P ≤ n + 1 := by
       rw [Nat.size_le, not_lt] at h1
@@ -851,44 +792,25 @@ theorem exists_fineExpLazyDiagonal_mem_NTIME :
         certLen e P ≤ 4 * 2 ^ P := by
       have : (encProd encBits encBits (undelimit (undelimit x), delimit (undelimit x))).length ≤
           3 * P + 1 := by
-        simp only [length_encProd, encBits_apply, length_delimit]
-        omega
+        enc_len
       omega
     have hKpow : 4 * K ≤ 2 ^ c := by
-      have hlt : 12 * K < 2 ^ Nat.size (12 * K) := Nat.lt_size_self _
-      have hmono : 2 ^ Nat.size (12 * K) ≤ 2 ^ c := Nat.pow_le_pow_right Nat.one_lt_two.le hc
-      omega
+      have : 4 * K < 2 ^ (12 * K).size := (by omega : 4 * K ≤ 12 * K).trans_lt (Nat.lt_size_self _)
+      nat_log
     have hexp : K * ((encProd encBits encBits (undelimit (undelimit x),
       delimit (undelimit x))).length +
         certLen e P) ≤ horizon c P := by
-      calc K * ((encProd encBits encBits (undelimit (undelimit x), delimit (undelimit x))).length +
-            certLen e P)
-          ≤ K * (4 * 2 ^ P) := Nat.mul_le_mul_left K hlen
-        _ = (4 * K) * 2 ^ P := by ring
-        _ ≤ 2 ^ c * 2 ^ P := Nat.mul_le_mul_right _ hKpow
-        _ = horizon c P := by rw [horizon, ← pow_add, add_comm]
-    exact (Nat.pow_le_pow_right Nat.one_lt_two.le hexp).trans (hE.trans hn2n)
-  -- Combine all branches
-  simp only [encBits_apply]
-  have hTeq : (CTe + 2) * 2 ^ n = CTe * 2 ^ n + 2 * 2 ^ n := by ring
-  have hCtotal : Ctotal * 2 ^ n =
-      6000 * 2 ^ n + CTe * 2 ^ n + 4 * (Cdt * 2 ^ n) + Cdd * 2 ^ n + Cdb * 2 ^ n +
-        2560 * (Csim * 2 ^ n) := by dsimp only [Ctotal]; ring
-  have hC4 : 4 * Ctest (x, v) ≤ 24 * 2 ^ n + 4 * (Cdt * 2 ^ n) := by
-    have : 4 * ((6 + Cdt) * 2 ^ n) = 24 * 2 ^ n + 4 * (Cdt * 2 ^ n) := by ring
-    have := Nat.mul_le_mul_left 4 hCtest
-    omega
-  rw [← hn]
-  split_ifs with hs h1 h2
-  · have hsim := hsim_bound hs
-    have : (10 + Cdd + Cdb + 2560 * Csim + 5120) * 2 ^ n =
-        5130 * 2 ^ n + Cdd * 2 ^ n + Cdb * 2 ^ n + 2560 * (Csim * 2 ^ n) := by ring
-    omega
-  · have hbr := hbrute_bound h1
-    rw [length_delimit]
-    omega
-  · omega
-  · omega
+      have h4 : K * ((encProd encBits encBits
+          (undelimit (undelimit x), delimit (undelimit x))).length +
+          certLen e P) ≤ (4 * K) * 2 ^ P := by
+        nlinarith
+      rw [horizon]
+      nat_log
+    exact (Nat.pow_le_pow_right Nat.one_lt_two.le hexp).trans hE
+  simp only [encBits_apply, ← hn]
+  refine LazyDiagonal.verifier_branch_bound (B := 0) hn2n le_rfl hCtest hsim_bound fun h => ?_
+  rw [length_delimit]
+  simpa only [Nat.add_zero] using hbrute_bound h
 
 /-! ### Fine exponential hierarchy theorems -/
 
