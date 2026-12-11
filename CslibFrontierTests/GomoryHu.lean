@@ -8,7 +8,6 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Algorithms.Lean.GomoryHu.Construction
-import CslibFrontier.Algorithms.Lean.GomoryHu.WeightedCut
 import CslibFrontier.Algorithms.WordRAM.GomoryHu
 
 /-!

@@ -10,12 +10,7 @@ module
 public import CslibFrontier.Foundations.Combinatorics.WeightedCut.MinCutBetween
 public import Mathlib.Algebra.Order.Field.Basic
 public import Mathlib.Algebra.Field.Defs
-import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.Powerset
-import Mathlib.Data.Fintype.Lattice
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Real-valued capacities for weighted cuts

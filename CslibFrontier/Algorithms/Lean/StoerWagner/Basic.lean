@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Combinatorics.WeightedCut.Contraction
 public import CslibFrontier.Foundations.Combinatorics.WeightedCut.MAOrdering
-import Mathlib.Tactic.Linarith
 
 /-!
 # The Stoer–Wagner minimum cut algorithm
