@@ -11,10 +11,8 @@ public import CslibFrontier.Algorithms.Lean.StoerWagner.Basic
 public import CslibFrontier.Algorithms.WordRAM.Karger.Contract
 public import CslibFrontier.Computability.WordRAM.ListOutput
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 import CslibFrontier.Computability.WordRAM.Realization.Structure
-import CslibFrontier.DataStructure.StateTransition
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.UpdateSimp
@@ -163,23 +161,6 @@ private theorem cell_lt_mul {m str x y : ℕ} (hstr : m ≤ str) (hx : x < m) (h
   rw [Nat.mul_comm str m] at h
   omega
 
-/-- Distinct matrix cells have distinct addresses. -/
-private theorem matAddr_ne {mb m str x₁ y₁ x₂ y₂ : ℕ} (hstr : m ≤ str)
-    (hx₁ : x₁ < m) (hy₁ : y₁ < m) (hx₂ : x₂ < m) (hy₂ : y₂ < m) (h : ¬(x₁ = x₂ ∧ y₁ = y₂)) :
-    mb + x₁ * str + y₁ ≠ mb + x₂ * str + y₂ := fun heq => h <| by
-  have ⟨hi, hj⟩ := Karger.matAddr_inj (wb := mb) hstr (i₁ := ⟨x₁, hx₁⟩) (j₁ := ⟨y₁, hy₁⟩)
-    (i₂ := ⟨x₂, hx₂⟩) (j₂ := ⟨y₂, hy₂⟩) heq
-  exact ⟨congrArg Fin.val hi, congrArg Fin.val hj⟩
-
-/-- Updating cell `(x, y)` of a row-major `m × m` matrix preserves every other cell. -/
-private theorem update_matCell {mb m str : ℕ} (hstr : m ≤ str) (mem : ℕ → ℕ)
-    {x y i j : ℕ} (hx : x < m) (hy : y < m) (hi : i < m) (hj : j < m) (v : ℕ) :
-    Function.update mem (mb + x * str + y) v (mb + i * str + j) =
-      if i = x ∧ j = y then v else mem (mb + i * str + j) := by
-  by_cases h : i = x ∧ j = y
-  · rcases h with ⟨rfl, rfl⟩; simp
-  · simp [h, Function.update_of_ne (matAddr_ne hstr hi hj hx hy h)]
-
 /-- Away from the swept index `k`, the sweep condition `· < k + 1` agrees with `· < k`. -/
 private theorem and_lt_succ_iff {p : Prop} {j k : ℕ} (h : p → j ≠ k) :
     (p ∧ j < k + 1) ↔ (p ∧ j < k) :=
@@ -252,29 +233,6 @@ private theorem argmax_filter_finRange_eq {m : ℕ} (used : Fin m → Bool) (key
   have hvle : v ≤ a := Fin.le_iff_val_le_val.mpr (Nat.le_of_not_lt hlt)
   exact idxOf_le_of_pairwise_lt ((List.pairwise_lt_finRange m).filter _)
     ((hmem v).mpr hv) ha hvle
-
-/-- Filtered `argmax` agrees when two key functions agree on unused vertices. -/
-private theorem argmax_filter_congr {m : ℕ} (used : Fin m → Bool) (k₁ k₂ : Fin m → ℕ)
-    (hagree : ∀ x : Fin m, used x = false → k₁ x = k₂ x) {v : Fin m}
-    (hv : ((List.finRange m).filter fun x => !used x).argmax k₁ = some v) :
-    ((List.finRange m).filter fun x => !used x).argmax k₂ = some v := by
-  have huv : used v = false := by
-    simpa [Bool.not_eq_true'] using (List.mem_filter.mp (List.argmax_mem hv)).2
-  rw [List.argmax_eq_some_iff] at hv ⊢
-  refine ⟨hv.1, fun y hy => ?_, fun y hy hle => ?_⟩ <;>
-    have huy : used y = false := by
-      simpa [Bool.not_eq_true'] using (List.mem_filter.mp hy).2
-  · rw [← hagree y huy, ← hagree v huv]; exact hv.2.1 y hy
-  · rw [← hagree y huy, ← hagree v huv] at hle; exact hv.2.2 y hy hle
-
-/-- A list of length at least `2` decomposes as `q ++ [s, t]`. -/
-private theorem list_split_lastTwo {α : Type*} {l : List α} (hl : 2 ≤ l.length) :
-    ∃ (q : List α) (s t : α), l = q ++ [s, t] := by
-  have hlen : l.reverse.length = l.length := List.length_reverse
-  rcases hrev : l.reverse with _ | ⟨t, _ | ⟨s, q⟩⟩
-  · have h0 := hrev ▸ hlen; simp only [List.length_nil] at h0; omega
-  · have h1 := hrev ▸ hlen; simp only [List.length_cons, List.length_nil] at h1; omega
-  · exact ⟨q.reverse, s, t, by rw [← List.reverse_reverse l, hrev]; simp⟩
 
 private def chooseCut {n : ℕ} (a b : CutResult n) : CutResult n :=
   if b.weight ≤ a.weight then b else a
@@ -580,7 +538,7 @@ private theorem maPickMaxProg_spec {w : ℕ} (a : InitMAArgs)
     (used : Fin a.m → Bool) (key : Fin a.m → ℕ) (s₀ : Memory.State)
     (hk_f : a.kb + a.m ≤ s₀.frontier) (hu_f : a.ub + a.m ≤ s₀.frontier)
     (hfit_k : Fits w (a.kb + a.m)) (hfit_u : Fits w (a.ub + a.m)) (hfit1 : Fits w 1)
-    (hkey : ∀ x : Fin a.m, s₀.mem (a.kb + x.val) = key x)
+    (hkey : ∀ x : Fin a.m, used x = false → s₀.mem (a.kb + x.val) = key x)
     (hused : ∀ x : Fin a.m, s₀.mem (a.ub + x.val) = if used x then 1 else 0)
     (hex : ∃ x : Fin a.m, used x = false) :
     iterationSafe maPickStep MAPickStepSafe w a a.m ⟨0, 0, 0, 0⟩ s₀ ∧
@@ -598,7 +556,8 @@ private theorem maPickMaxProg_spec {w : ℕ} (a : InitMAArgs)
   · subst s
     let kFin : Fin a.m := ⟨k, hk⟩
     have hu_k : s₀.mem (a.ub + st.i) = if used kFin then 1 else 0 := hst_i ▸ hused kFin
-    have hk_k : s₀.mem (a.kb + st.i) = key kFin := hst_i ▸ hkey kFin
+    have hk_k (h : used kFin = false) : s₀.mem (a.kb + st.i) = key kFin :=
+      hst_i ▸ hkey kFin h
     have hlt_k : ∀ x : Fin a.m, x.val < k + 1 → x.val < k ∨ x = kFin := fun x hx =>
       (Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hx)).imp_right Fin.ext
     refine ⟨⟨by region_omega, by region_omega, by region_omega, hfit1⟩, ?_⟩
@@ -607,37 +566,45 @@ private theorem maPickMaxProg_spec {w : ℕ} (a : InitMAArgs)
     · rename_i hu0 _
       have huk : used kFin = false := by cases h : used kFin <;> simp_all
       rcases hinv with ⟨_, hall⟩ | ⟨_, _⟩
-      · refine ⟨rfl, by dsimp only; omega, Or.inr ⟨rfl, kFin, Nat.lt_succ_self k, hst_i, hk_k,
-          huk,
-          fun x hx hux =>
-            (hlt_k x hx).elim (fun h => absurd (hall x h) (by simp [hux])) (fun h => h ▸ le_rfl),
-          fun x hx hux => absurd (hall x hx) (by simp [hux])⟩⟩
+      · refine ⟨rfl, by dsimp only; omega, Or.inr ⟨rfl, kFin, Nat.lt_succ_self k, hst_i,
+          hk_k huk, huk, fun x hx hux => ?_, fun x hx hux => absurd (hall x hx) (by simp [hux])⟩⟩
+        rcases hlt_k x hx with hx | rfl
+        · exact absurd (hall x hx) (by simp [hux])
+        · exact le_rfl
       · omega
     · rename_i hu0 _ hlt
       have huk : used kFin = false := by cases h : used kFin <;> simp_all
-      rcases hinv with ⟨_, _⟩ | ⟨_, b, _, _, hbk_eq, _, hmax, _⟩; · omega
-      rw [hbk_eq, hk_k] at hlt
-      refine ⟨rfl, by dsimp only; omega, Or.inr ⟨rfl, kFin, Nat.lt_succ_self k, hst_i, hk_k,
-        huk,
-        fun x hx hux =>
-          (hlt_k x hx).elim (fun h => (hmax x h hux).trans hlt.le) (fun h => h ▸ le_rfl),
-        fun x hx hux => (hmax x hx hux).trans_lt hlt⟩⟩
+      rcases hinv with ⟨_, _⟩ | ⟨_, b, _, _, hbk_eq, _, hmax, _⟩
+      · omega
+      · rw [hbk_eq, hk_k huk] at hlt
+        refine ⟨rfl, by dsimp only; omega, Or.inr ⟨rfl, kFin, Nat.lt_succ_self k, hst_i,
+          hk_k huk, huk, fun x hx hux => ?_, fun x hx hux => (hmax x hx hux).trans_lt hlt⟩⟩
+        rcases hlt_k x hx with hx | rfl
+        · exact (hmax x hx hux).trans hlt.le
+        · exact le_rfl
     · rename_i hu0 _ hlt
-      rcases hinv with ⟨_, _⟩ | ⟨hhas, b, hbk, hbi, hbk_eq, hub, hmax, hfirst⟩; · omega
-      rw [hbk_eq, hk_k] at hlt
-      refine ⟨rfl, by dsimp only; omega, Or.inr ⟨hhas, b, Nat.lt_succ_of_lt hbk, hbi, hbk_eq,
-        hub,
-        fun x hx hux => (hlt_k x hx).elim (fun h => hmax x h hux) (fun h => by subst h; omega),
-        hfirst⟩⟩
+      have huk : used kFin = false := by cases h : used kFin <;> simp_all
+      rcases hinv with ⟨_, _⟩ | ⟨hhas, b, hbk, hbi, hbk_eq, hub, hmax, hfirst⟩
+      · omega
+      · rw [hbk_eq, hk_k huk] at hlt
+        refine ⟨rfl, by dsimp only; omega, Or.inr ⟨hhas, b, Nat.lt_succ_of_lt hbk, hbi, hbk_eq,
+          hub, fun x hx hux => ?_, hfirst⟩⟩
+        rcases hlt_k x hx with hx | rfl
+        · exact hmax x hx hux
+        · omega
     · rename_i hu
       have huk : used kFin = true := by cases h : used kFin <;> simp_all
-      exact ⟨rfl, by dsimp only; omega, hinv.imp
-        (fun ⟨hhas, hall⟩ => ⟨hhas, fun x hx => (hlt_k x hx).elim (hall x) (· ▸ huk)⟩)
-        fun ⟨hhas, b, hbk, hbi, hbk_eq, hub, hmax, hfirst⟩ =>
-          ⟨hhas, b, Nat.lt_succ_of_lt hbk, hbi, hbk_eq, hub,
-            fun x hx hux => (hlt_k x hx).elim (fun h => hmax x h hux)
-              (by rintro rfl; simp [huk] at hux),
-            hfirst⟩⟩
+      refine ⟨rfl, by dsimp only; omega, ?_⟩
+      rcases hinv with ⟨hhas, hall⟩ | ⟨hhas, b, hbk, hbi, hbk_eq, hub, hmax, hfirst⟩
+      · refine Or.inl ⟨hhas, fun x hx => ?_⟩
+        rcases hlt_k x hx with hx | rfl
+        · exact hall x hx
+        · exact huk
+      · refine Or.inr ⟨hhas, b, Nat.lt_succ_of_lt hbk, hbi, hbk_eq, hub, fun x hx hux => ?_,
+          hfirst⟩
+        rcases hlt_k x hx with hx | rfl
+        · exact hmax x hx hux
+        · simp [huk] at hux
   · rcases hinv with ⟨_, hall⟩ | ⟨_, b, _, hbi, hbk, hub, hmax, hfirst⟩
     · obtain ⟨x, hx⟩ := hex
       exact absurd (hall x x.isLt) (by simp [hx])
@@ -868,35 +835,44 @@ private theorem maOrderProg_spec {w : ℕ} (a : MAOrderArgs)
         rw [Finset.eq_univ_iff_forall.mpr fun x => (husedA x).mp (h x),
           Finset.card_univ, Fintype.card_fin]
       omega
-    obtain ⟨hsafe_p, hpick⟩ := maPickMaxProg_spec ⟨a.kb, a.ub, a.m⟩ used
-      (fun x => s.mem (a.kb + x.val)) s (by region_omega) (by region_omega) hfit_k hfit_u hfit1
-      (fun _ => rfl) hused_mem hex
-    obtain ⟨-, -, -, hs_p, v, hv_idx, hv_key, harg_key⟩ := framedTriple_iff_realization.mp hpick
+    obtain ⟨hsafe_p, hpick⟩ := maPickMaxProg_spec ⟨a.kb, a.ub, a.m⟩ used (attachWeight W A) s
+      (by region_omega) (by region_omega) hfit_k hfit_u hfit1 hkeys hused_mem hex
+    obtain ⟨-, -, -, hs_p, v, hv_idx, hv_key, harg_att⟩ :=
+      framedTriple_iff_realization.mp hpick
     have hv_unused : used v = false := by
-      simpa [Bool.not_eq_true'] using (List.mem_filter.mp (List.argmax_mem harg_key)).2
+      simpa [Bool.not_eq_true'] using (List.mem_filter.mp (List.argmax_mem harg_att)).2
     have hvA : v ∉ A := fun h => by have := (husedA v).mpr h; simp [hv_unused] at this
-    have harg_att := argmax_filter_congr used _ _ hkeys harg_key
     let used' : Fin a.m → Bool := fun x => if x = v then true else used x
     let s2 : Memory.State := ⟨Function.update s.mem (a.ub + v.val) 1, s.frontier⟩
     have hs2_used (y : Fin a.m) : s2.mem (a.ub + y.val) = if used' y then 1 else 0 := by
-      dsimp only [s2, used']; by_cases hyv : y = v; · simp [hyv]
-      · rw [Function.update_of_ne (by omega)]; simp [hyv, hused_mem y]
+      dsimp only [s2, used']
+      by_cases hyv : y = v
+      · simp [hyv]
+      · rw [Function.update_of_ne (by omega)]
+        simp [hyv, hused_mem y]
     have hs2_mat (i j : Fin a.m) : s2.mem (a.mb + i.val * a.stride + j.val) = W i j := by
       have := cell_lt_mul hm_str i.isLt j.isLt
-      dsimp only [s2]; rw [Function.update_of_ne (by omega)]
+      dsimp only [s2]
+      rw [Function.update_of_ne (by omega)]
       exact (hframe _ (by omega) (by region_omega)).trans (hmat i j)
     obtain ⟨hsafe_u, hupd⟩ := maUpdateKeysProg_spec ⟨a.mb, a.kb, a.ub, a.stride, a.m, v.val⟩ hW v
       rfl hm_str A hvA used' s2 (by dsimp only [s2]; omega) (by dsimp only [s2]; omega)
       (by dsimp only [s2]; omega) hdisj_mk hdisj_ku hfit_m hfit_k hfit_u hfit_tot hs2_mat
       (fun y hy => by
-        have hyv : y ≠ v := fun h => by rw [h] at hy; simp [used'] at hy
-        dsimp only [s2]; rw [Function.update_of_ne (by omega)]
+        have hyv : y ≠ v := fun h => by
+          rw [h] at hy
+          simp [used'] at hy
+        dsimp only [s2]
+        rw [Function.update_of_ne (by omega)]
         exact hkeys y (by simpa [used', hyv] using hy))
       hs2_used
     have hv_lt : v.val < a.m := v.isLt
-    refine ⟨by dsimp only [MAOrderStepSafe]; rw [hs_p, hv_idx]
-               exact ⟨hsafe_p, by region_omega, hfit1, hsafe_u⟩, ?_⟩
-    unfold maOrderStep; dsimp only
+    refine ⟨?_, ?_⟩
+    · dsimp only [MAOrderStepSafe]
+      rw [hs_p, hv_idx]
+      exact ⟨hsafe_p, by region_omega, hfit1, hsafe_u⟩
+    unfold maOrderStep
+    dsimp only
     refine (Memory.FramedTriple.read_bind (by omega) (Memory.FramedTriple.seq
       (c₂ := 4 * a.m + 1) hpick (Set.empty_subset _) ?_)).mono (by dsimp only; omega)
       fun _ _ => id
@@ -904,38 +880,65 @@ private theorem maOrderProg_spec {w : ℕ} (a : MAOrderArgs)
     refine Memory.FramedTriple.write_bind_of_mem (by omega) hfit1 (by region_omega)
       (Memory.FramedTriple.call hupd Set.subset_union_left fun _ t hpost ⟨_, hmod⟩ =>
         Memory.FramedTriple.pure (c := 0) ?_)
-    refine ⟨pref ++ [v], insert v A, used', by simp [hlen],
-      List.nodup_append.mpr ⟨hnd, List.nodup_singleton v, fun x hx y hy => by
-        simp only [List.mem_singleton] at hy; subst hy; rintro rfl; exact hvA ((hmemA x).mp hx)⟩,
-      fun x => by
-        simp only [List.mem_append, List.mem_singleton, Finset.mem_insert, hmemA, or_comm],
-      (Finset.card_insert_of_notMem hvA).trans (congrArg Nat.succ hcard),
-      fun x => by by_cases hxv : x = v <;> simp [used', hxv, husedA x],
-      hpost,
-      fun y => (hmod (a.ub + y.val) (by dsimp only [s2]; omega) (by region_omega)).trans
-        (hs2_used y),
-      ?_, ?_, ?_, ?_⟩
+    refine ⟨pref ++ [v], insert v A, used', by simp [hlen], ?_, ?_, ?_, ?_, hpost, ?_, ?_, ?_, ?_,
+      ?_⟩
+    · refine List.nodup_append.mpr ⟨hnd, List.nodup_singleton v, fun x hx y hy => ?_⟩
+      simp only [List.mem_singleton] at hy
+      subst hy
+      rintro rfl
+      exact hvA ((hmemA x).mp hx)
+    · intro x
+      simp only [List.mem_append, List.mem_singleton, Finset.mem_insert, hmemA, or_comm]
+    · exact (Finset.card_insert_of_notMem hvA).trans (congrArg Nat.succ hcard)
+    · intro x
+      by_cases hxv : x = v <;> simp [used', hxv, husedA x]
+    · intro y
+      exact (hmod (a.ub + y.val) (by dsimp only [s2]; omega) (by region_omega)).trans (hs2_used y)
     · rw [hord_eq, show a.m - k = (a.m - (k + 1)) + 1 from by omega, maSearch, harg_att]
       simp only [List.append_assoc, List.singleton_append]
       congr 2
       rw [show (fun y => attachWeight W A y + W v y) = attachWeight W (insert v A) from
         funext fun y => by rw [attachWeight_insert W hvA, add_comm], erase_filter_finRange]
       exact congrArg _ (List.filter_congr fun x _ => by by_cases hxv : x = v <;> simp [used', hxv])
-    · intro u hu; simp only [List.getLast?_concat, Option.some.injEq] at hu; rw [hu]
-    · intro u hu; simp only [List.dropLast_concat] at hu; exact hlast_eq u hu
+    · intro u hu
+      simp only [List.getLast?_concat, Option.some.injEq] at hu
+      rw [hu]
+    · intro u hu
+      simp only [List.dropLast_concat] at hu
+      exact hlast_eq u hu
     · intro hkm u hu
-      simp only [List.getLast?_concat, Option.some.injEq] at hu; subst u
-      have hA_eq : A = Finset.univ.erase v := Finset.eq_of_subset_of_card_le
-        (fun x hx => Finset.mem_erase.mpr ⟨fun h => hvA (h ▸ hx), Finset.mem_univ _⟩)
-        (by rw [Finset.card_erase_of_mem (Finset.mem_univ v), Finset.card_univ, Fintype.card_fin]
-            dsimp only; rw [hcard]; omega)
-      rw [hkeys v hv_unused, hA_eq, attachWeight_erase_self hW v]
-  · obtain ⟨q, s, t, hpref_eq⟩ := list_split_lastTwo (by omega : 2 ≤ pref.length)
-    have hst : s ≠ t := by rw [hpref_eq, List.nodup_append] at hnd; simpa using hnd.2.1
-    have ht_last : pref.getLast? = some t := by simp [hpref_eq]
+      simp only [List.getLast?_concat, Option.some.injEq] at hu
+      subst u
+      have hA_eq : A = Finset.univ.erase v := by
+        refine Finset.eq_of_subset_of_card_le
+          (fun x hx => Finset.mem_erase.mpr ⟨fun h => hvA (h ▸ hx), Finset.mem_univ _⟩) ?_
+        rw [Finset.card_erase_of_mem (Finset.mem_univ v), Finset.card_univ, Fintype.card_fin]
+        dsimp only
+        rw [hcard]
+        omega
+      rw [hA_eq, attachWeight_erase_self hW v]
+  · have hp0 : pref ≠ [] := by
+      intro h
+      rw [h, List.length_nil] at hlen
+      omega
+    have hdl0 : pref.dropLast ≠ [] := by
+      intro h
+      have := congrArg List.length h
+      simp only [List.length_dropLast, List.length_nil] at this
+      omega
+    let t := pref.getLast hp0
+    let s := pref.dropLast.getLast hdl0
+    have hpref_eq : pref = pref.dropLast.dropLast ++ [s, t] := by
+      rw [show [s, t] = [s] ++ [t] from rfl, ← List.append_assoc,
+        List.dropLast_append_getLast hdl0, List.dropLast_append_getLast hp0]
+    have hst : s ≠ t := by
+      rw [hpref_eq, List.nodup_append] at hnd
+      simpa using hnd.2.1
+    have ht_last : pref.getLast? = some t := List.getLast?_eq_some_getLast hp0
+    have hs_last : pref.dropLast.getLast? = some s := List.getLast?_eq_some_getLast hdl0
     have hord_pref : maOrder W = pref := by simpa [Nat.sub_self, maSearch] using hord_eq
-    exact ⟨q, s, t, hord_pref.trans hpref_eq, hst, hprev_eq s (by simp [hpref_eq]),
-      hlast_eq t ht_last, hlastKey_eq rfl t ht_last⟩
+    exact ⟨pref.dropLast.dropLast, s, t, hord_pref.trans hpref_eq, hst,
+      hprev_eq s hs_last, hlast_eq t ht_last, hlastKey_eq rfl t ht_last⟩
 
 /-! ### In-place matrix contraction (`mergeRowColProg`, `compactRowColProg`, `contractPartProg`) -/
 
@@ -1014,8 +1017,10 @@ private theorem mergeRowColProg_spec {w : ℕ} (a : MergeArgs)
     fun _ _ h _ i j => (h.2 i j).trans ?_
   · subst idx
     let kFin : Fin a.m := ⟨k, hk⟩
-    have := hcell sv.val k sv.isLt hk; have := hcell tv.val k tv.isLt hk
-    have := hcell k sv.val hk sv.isLt; have := hcell k tv.val hk tv.isLt
+    have := hcell sv.val k sv.isLt hk
+    have := hcell tv.val k tv.isLt hk
+    have := hcell k sv.val hk sv.isLt
+    have := hcell k tv.val hk tv.isLt
     have hread (x : Fin a.m) (h1 : k ≠ sv.val) (h2 : k ≠ tv.val) :
         s.mem (a.mb + x.val * a.stride + k) = W x kFin := by
       have hns : kFin ≠ sv := fun h => h1 (congrArg Fin.val h)
@@ -1028,65 +1033,68 @@ private theorem mergeRowColProg_spec {w : ℕ} (a : MergeArgs)
     have hval_fit : Fits w (if k = sv.val then 0 else if k = tv.val then 0 else
         s.mem (a.mb + sv.val * a.stride + k) + s.mem (a.mb + tv.val * a.stride + k)) := by
       split_ifs with h1 h2 <;> [exact fits_zero w; exact fits_zero w; exact hsum_fit h1 h2]
-    refine ⟨by dsimp only [MergeStepSafe]; rw [hs, ht]; exact ⟨by region_omega, by region_omega,
-      by region_omega, by region_omega, by region_omega, hsum_fit⟩, ?_⟩
+    refine ⟨?_, ?_⟩
+    · dsimp only [MergeStepSafe]
+      rw [hs, ht]
+      exact ⟨by region_omega, by region_omega, by region_omega, by region_omega, by region_omega,
+        hsum_fit⟩
     unfold mergeStep
     dsimp only
     rw [hs, ht]
     framed_triple
     refine ⟨rfl, fun i j => ?_⟩
     dsimp only
-    rw [update_matCell hm_str _ hk tv.isLt i.isLt j.isLt,
-      update_matCell hm_str _ tv.isLt hk i.isLt j.isLt,
-      update_matCell hm_str _ hk sv.isLt i.isLt j.isLt,
-      update_matCell hm_str _ sv.isLt hk i.isLt j.isLt]
+    rw [Karger.update_matAddr_eq hm_str _ kFin tv i j,
+      Karger.update_matAddr_eq hm_str _ tv kFin i j,
+      Karger.update_matAddr_eq hm_str _ kFin sv i j,
+      Karger.update_matAddr_eq hm_str _ sv kFin i j]
     have hval_sv :
         (if k = sv.val then 0 else if k = tv.val then 0 else
           s.mem (a.mb + sv.val * a.stride + k) + s.mem (a.mb + tv.val * a.stride + k)) =
         mergePair W sv tv sv kFin := by
       by_cases hsk : k = sv.val
-      · obtain rfl : kFin = sv := Fin.ext hsk; simp [kFin, mergePair]
+      · obtain rfl : kFin = sv := Fin.ext hsk
+        simp [kFin, mergePair]
       · by_cases htk : k = tv.val
-        · obtain rfl : kFin = tv := Fin.ext htk; simp [kFin, mergePair]
+        · obtain rfl : kFin = tv := Fin.ext htk
+          simp [kFin, mergePair]
         · have hne_s : kFin ≠ sv := fun h => hsk (congrArg Fin.val h)
           have hne_t : kFin ≠ tv := fun h => htk (congrArg Fin.val h)
           simp [kFin, hsk, htk, hne_s.symm, hne_t, hst, hread sv hsk htk,
             hread tv hsk htk, mergePair]
-    have hsym_sv : mergePair W sv tv kFin sv = mergePair W sv tv sv kFin := by
-      rcases eq_or_ne kFin sv with rfl | hs'
-      · simp [mergePair]
-      · rcases eq_or_ne kFin tv with rfl | ht'
-        · simp [mergePair]
-        · simp [mergePair, hs', hs'.symm, ht', hst, hW.1 sv kFin, hW.1 tv kFin]
-    have hsv_tv : sv.val ≠ tv.val := Fin.val_inj.ne.mpr hst
-    by_cases h1 : i.val = k ∧ j.val = tv.val
-    · obtain rfl : i = kFin := Fin.ext h1.1
-      have hj : j = tv := Fin.ext h1.2
-      rw [hj]; simp [kFin, mergePair]
-    · by_cases h2 : i.val = tv.val ∧ j.val = k
-      · have hi : i = tv := Fin.ext h2.1
-        obtain rfl : j = kFin := Fin.ext h2.2
-        rw [hi] at h1 ⊢; simp [kFin, mergePair, h1]
-      · by_cases h3 : i.val = k ∧ j.val = sv.val
-        · obtain rfl : i = kFin := Fin.ext h3.1; have hj : j = sv := Fin.ext h3.2
-          rw [hj] at h2 ⊢; simp only [kFin, hsv_tv, h2, ↓reduceIte, and_self, hval_sv]
-          split_ifs <;> first | exact hsym_sv.symm | simp [kFin] at *
-        · by_cases h4 : i.val = sv.val ∧ j.val = k
-          · have hi : i = sv := Fin.ext h4.1; obtain rfl : j = kFin := Fin.ext h4.2
-            rw [hi] at h1 h3 ⊢; simp only [kFin, hsv_tv, h1, h3, ↓reduceIte, and_self, hval_sv]
-            split_ifs <;> first | rfl | simp [kFin] at *
+    by_cases h1 : i = kFin ∧ j = tv
+    · obtain ⟨hi, hj⟩ := h1
+      simp [hi, hj, kFin, mergePair]
+    · by_cases h2 : i = tv ∧ j = kFin
+      · obtain ⟨hi, hj⟩ := h2
+        simp [hi, hj, kFin, mergePair]
+      · by_cases h3 : i = kFin ∧ j = sv
+        · obtain ⟨hi, hj⟩ := h3
+          have hne2 : ¬(kFin = tv ∧ sv = kFin) := fun ⟨a, b⟩ => hst (b.trans a)
+          rw [hi, hj]
+          simp only [true_and, and_self, hst, hne2, ↓reduceIte, hval_sv, kFin,
+            Nat.lt_succ_self, true_or, ite_self]
+          exact (isMultigraph_mergePair hW sv tv).1 sv ⟨k, hk⟩
+        · by_cases h4 : i = sv ∧ j = kFin
+          · obtain ⟨hi, hj⟩ := h4
+            have hne4 : ¬(sv = kFin ∧ kFin = tv) := fun ⟨a, b⟩ => hst (a.trans b)
+            rw [hi, hj]
+            simp only [hne4, and_true, and_self, hst, ↓reduceIte,
+              hval_sv, kFin, Nat.lt_succ_self, true_or, ite_self]
           · simp only [h1, h2, h3, h4, ↓reduceIte, hcur i j]
             have hrow : (i = sv ∨ i = tv) → j.val ≠ k := by
-              rintro (rfl | rfl) hj <;> [exact h4 ⟨rfl, hj⟩; exact h2 ⟨rfl, hj⟩]
+              rintro (rfl | rfl) hj <;> [exact h4 ⟨rfl, Fin.ext hj⟩; exact h2 ⟨rfl, Fin.ext hj⟩]
             have hcol : (j = sv ∨ j = tv) → i.val ≠ k := by
-              rintro (rfl | rfl) hi <;> [exact h3 ⟨hi, rfl⟩; exact h1 ⟨hi, rfl⟩]
+              rintro (rfl | rfl) hi <;> [exact h3 ⟨Fin.ext hi, rfl⟩; exact h1 ⟨Fin.ext hi, rfl⟩]
             simp only [and_lt_succ_iff hrow, and_lt_succ_iff hcol]
   · simp only [i.isLt, j.isLt, and_true]
     split_ifs with h1 h2 <;> [rfl; rfl; skip]
     unfold mergePair
     by_cases hij : i = j
-    · subst hij; simp [hW.2 i]
-    · simp only [not_or] at h1 h2; simp [hij, h1.1, h1.2, h2.1, h2.2]
+    · subst hij
+      simp [hW.2 i]
+    · simp only [not_or] at h1 h2
+      simp [hij, h1.1, h1.2, h2.1, h2.2]
 
 private structure CompactArgs where
   mb : ℕ
@@ -1179,18 +1187,27 @@ private theorem compactRowColProg_spec {w : ℕ} (a : CompactArgs)
     refine ⟨rfl, fun i j => ?_⟩
     dsimp only
     rw [hlast_k]
-    have hlt := Nat.lt_succ_of_lt hk
-    have htlt := Nat.lt_succ_of_lt ht_lt
-    rw [update_matCell hm_str _ hlt htlt (Nat.lt_succ_of_lt i.isLt) (Nat.lt_succ_of_lt j.isLt),
-      update_matCell hm_str _ htlt hlt (Nat.lt_succ_of_lt i.isLt) (Nat.lt_succ_of_lt j.isLt)]
-    by_cases hit : i.val = tv.val ∧ j.val = k
-    · obtain rfl : j = kFin := Fin.ext hit.2
-      by_cases htk : k = tv.val <;> simp [embedCompact, kFin, hit.1, htk, hM.2]
-    · by_cases hjt : i.val = k ∧ j.val = tv.val
-      · obtain rfl : i = kFin := Fin.ext hjt.1
-        by_cases htk : k = tv.val <;> simp [embedCompact, kFin, hjt.2, htk, hM.1, hM.2]
-      · simp only [hit, hjt, ↓reduceIte, hcur i j,
-          and_lt_succ_iff fun h1 he => hit ⟨h1, he⟩, and_lt_succ_iff fun h1 he => hjt ⟨he, h1⟩]
+    let tvFin : Fin a.lastIdx := ⟨tv.val, ht_lt⟩
+    rw [Karger.update_matAddr_eq (by omega : a.lastIdx ≤ a.stride) _ kFin tvFin i j,
+      Karger.update_matAddr_eq (by omega : a.lastIdx ≤ a.stride) _ tvFin kFin i j]
+    by_cases hit : i = tvFin ∧ j = kFin
+    · obtain ⟨hi, hj⟩ := hit
+      rw [hi, hj]
+      by_cases htk : k = tv.val
+      · simp [embedCompact, tvFin, kFin, htk, hM.2]
+      · simp [embedCompact, tvFin, kFin, htk, Fin.ext_iff]
+    · by_cases hjt : i = kFin ∧ j = tvFin
+      · obtain ⟨hi, hj⟩ := hjt
+        rw [hi, hj]
+        by_cases htk : k = tv.val
+        · simp [embedCompact, tvFin, kFin, htk, hM.2]
+        · simp [embedCompact, tvFin, kFin, htk, hM.1]
+      · simp only [hit, hjt, ↓reduceIte, hcur i j]
+        have hrow : i.val = tv.val → j.val ≠ k := fun hi hj =>
+          hit ⟨Fin.ext hi, Fin.ext hj⟩
+        have hcol : j.val = tv.val → i.val ≠ k := fun hj hi =>
+          hjt ⟨Fin.ext hi, Fin.ext hj⟩
+        simp only [and_lt_succ_iff hrow, and_lt_succ_iff hcol]
   · simp only [i.isLt, j.isLt, and_true]
     split_ifs with h1
     · rfl
@@ -1604,11 +1621,11 @@ private def BestInv {n : ℕ} (ws : ℕ) (st : PhaseState) (s : Memory.State) :
 
 /-- Updating the best cut writes `chooseOpt best phase` to `[outBase+1, outBase+2+n)`
 and returns its weight. -/
-private theorem updateBestProg_spec {w n ws m hasBest bestWeight : ℕ} (last lastKey : ℕ)
+private theorem updateBestProg_spec {w n ws hasBest bestWeight : ℕ} (last lastKey : ℕ)
     (s : Memory.State) (hf : ws + wsSize n ≤ s.frontier) (hfit_top : Fits w (ws + wsSize n))
     (hfit1 : Fits w 1) {best : Option (CutResult n)} (phase : CutResult n)
     (hlastKey : lastKey = phase.weight) (hfit_k : Fits w phase.weight)
-    (hbest : BestInv ws ⟨m, hasBest, bestWeight⟩ s best)
+    (hbest : BestInv ws ⟨0, hasBest, bestWeight⟩ s best)
     (hside : ∀ v : Fin n, v ∈ phase.side ↔ s.mem (partBase ws n + v.val) = last) :
     let better := if hasBest = 0 then 1 else if lastKey ≤ bestWeight then 1 else 0
     let uargs : UpdateBestArgs :=
@@ -1622,37 +1639,37 @@ private theorem updateBestProg_spec {w n ws m hasBest bestWeight : ℕ} (last la
   let pb := partBase ws n
   let ob := outBase ws n
   let sw : Memory.State := ⟨Function.update s.mem (ob + 1) phase.weight, s.frontier⟩
-  obtain ⟨hsafe_w, hws⟩ := writeSideProg_spec (w := w) ⟨pb, ob + 2, n, last⟩ sw
+  obtain ⟨hsafe_w, hws0⟩ := writeSideProg_spec (w := w) ⟨pb, ob + 2, n, last⟩ sw
     (by region_omega) (by region_omega) (by region_omega) (by region_omega) (by region_omega) hfit1
+  have hws : Memory.FramedTriple w sw (writeSideProg ⟨pb, ob + 2, n, last⟩) (2 * n)
+      (Set.Ico (ob + 2) (ob + 2 + n)) _ := hws0
   refine ⟨⟨by region_omega, hfit1, fun _ => hsafe_w⟩, ?_⟩
+  have hchoose : (better = 1 → chooseOpt best phase = phase) ∧
+      (better ≠ 1 → ∃ b, best = some b ∧ b.weight < phase.weight ∧ chooseOpt best phase = b) := by
+    rcases best with _ | b
+    · have hb0 : hasBest = 0 := hbest
+      simp [better, hb0, chooseOpt]
+    · obtain ⟨hhb, hbw, -⟩ := hbest
+      dsimp only at hhb hbw
+      have hif : better = if phase.weight ≤ b.weight then 1 else 0 := by
+        simp [better, hhb, hbw]
+      by_cases hle : phase.weight ≤ b.weight
+      · simp [hif, hle, chooseOpt, chooseCut]
+      · refine ⟨fun h => by simp [hif, hle] at h, fun _ => ⟨b, rfl, by omega, ?_⟩⟩
+        simp [chooseOpt, chooseCut, hle]
   unfold updateBestProg
   dsimp only [uargs]
   split_ifs with h1
-  · have hnew : chooseOpt best phase = phase := by
-      rcases best with _ | b
-      · rfl
-      · obtain ⟨hhb, hbw, -⟩ := hbest
-        dsimp only at hhb hbw
-        have hle : phase.weight ≤ b.weight := by
-          dsimp only [better] at h1; split_ifs at h1 <;> omega
-        simp [chooseOpt, chooseCut, hle]
-    rw [hnew]
-    refine Memory.FramedTriple.mono (c := 2 * n + 0 + 1) (hc := by omega) (hQ := fun _ _ => id)
-      (Memory.FramedTriple.write_bind_of_mem (by region_omega) hfit_k (by region_omega)
-        (Memory.FramedTriple.call hws (by region_omega) fun _ t hside' hmod =>
-          Memory.FramedTriple.pure ⟨rfl, ?_, fun v => ?_⟩))
-    · exact (hmod.2 _ (by region_omega) (by region_omega)).trans (Function.update_self _ _ _)
-    · rw [hside' v.val v.isLt]
-      simp only [pb, sw, Function.update_of_ne (show pb + v.val ≠ ob + 1 by region_omega),
-        hside v]
-  · rcases best with _ | b
-    · exact absurd (by dsimp only [BestInv] at hbest; simp [better, hbest]) h1
-    · obtain ⟨hhb, hbw, hheld⟩ := hbest
-      dsimp only at hhb hbw
-      have hlt : b.weight < phase.weight := by
-        dsimp only [better] at h1; split_ifs at h1 <;> omega
-      rw [show chooseOpt (some b) phase = b by simp [chooseOpt, chooseCut, hlt]]
-      exact Memory.FramedTriple.pure ⟨hbw, hheld.1, hheld.2⟩
+  · rw [hchoose.1 h1]
+    framed_walk
+    obtain ⟨-, -, hmod, hside'⟩ := framedTriple_iff_realization.mp hws
+    refine ⟨rfl, (hmod.2 _ (by region_omega) (by region_omega)).trans (Function.update_self _ _ _),
+      fun v => ?_⟩
+    rw [hside' v.val v.isLt]
+    simp only [pb, sw, Function.update_of_ne (show pb + v.val ≠ ob + 1 by region_omega), hside v]
+  · obtain ⟨b, rfl, _, hch⟩ := hchoose.2 h1
+    rw [hch]
+    exact Memory.FramedTriple.pure ⟨hbest.2.1, hbest.2.2.1, hbest.2.2.2⟩
 
 /-- Invariant before phase `p`: while phases remain, memory holds a contraction `W` of `W₀` with
 its supervertex map, the registers and output buffer hold the optional best cut so far, and that
@@ -1711,10 +1728,14 @@ private theorem phaseContract_spec {w n ws p m prev last newBestW : ℕ}
   have hmn_sq : m * n ≤ n * n := Nat.mul_le_mul_right n hmn
   have hW : IsMultigraph W := hC.multigraph
   have hfit_W : Fits w (totalDoubledWeight W) := hfit_tot.of_le htotW
-  let mb := matBase ws; let pb := partBase ws n; let lastIdx := m - 1
+  let mb := matBase ws
+  let pb := partBase ws n
+  let lastIdx := m - 1
   have hm_succ : lastIdx + 1 = m := by omega
-  obtain ⟨hsafe_m, hmerge⟩ := mergeRowColProg_spec ⟨mb, n, m, prev, last⟩ hW hst_ne
+  obtain ⟨hsafe_m, hmerge0⟩ := mergeRowColProg_spec ⟨mb, n, m, prev, last⟩ hW hst_ne
     hprev hlast hmn s3 (by region_omega) (by region_omega) hfit_W hs3_mat
+  have hmerge : Memory.FramedTriple w s3 (mergeRowColProg ⟨mb, n, m, prev, last⟩) (6 * m)
+      (Set.Ico mb (mb + m * n)) _ := hmerge0
   let s4 := (Memory.spec 0).clientState s3 (mergeRowColProg ⟨mb, n, m, prev, last⟩)
   obtain ⟨-, -, hmod4, hs4_mat⟩ := framedTriple_iff_realization.mp hmerge
   let M : Fin (lastIdx + 1) → Fin (lastIdx + 1) → ℕ :=
@@ -1724,11 +1745,13 @@ private theorem phaseContract_spec {w n ws p m prev last newBestW : ℕ}
      fun i => (isMultigraph_mergePair hW sv tv).2 _⟩
   have hM_fit (i j : Fin (lastIdx + 1)) : Fits w (M i j) := by
     dsimp only [M, mergePair]
-    split_ifs <;> [exact fits_zero w;
-      exact hfit_W.of_le (add_entry_le_totalDoubledWeight hst_ne _);
-      exact hfit_W.of_le (by
-        rw [hW.1 _ sv, hW.1 _ tv]; exact add_entry_le_totalDoubledWeight hst_ne _);
-      exact hfit_W.of_le (entry_le_totalDoubledWeight W _ _)]
+    split_ifs
+    · exact fits_zero w
+    · exact hfit_W.of_le (add_entry_le_totalDoubledWeight hst_ne _)
+    · refine hfit_W.of_le ?_
+      rw [hW.1 _ sv, hW.1 _ tv]
+      exact add_entry_le_totalDoubledWeight hst_ne _
+    · exact hfit_W.of_le (entry_le_totalDoubledWeight W _ _)
   let tv' : Fin (lastIdx + 1) := tv.cast hm_succ.symm
   let sv' : Fin (lastIdx + 1) := sv.cast hm_succ.symm
   have hst' : sv' ≠ tv' := fun h => hst_ne (by simpa [sv', tv', Fin.ext_iff] using h)
@@ -1748,23 +1771,25 @@ private theorem phaseContract_spec {w n ws p m prev last newBestW : ℕ}
       fun _ _ h i j => by
         simpa [W', contractMatrix, M, mergePair, sv', tv', Fin.ext_iff] using h i j
   obtain ⟨-, -, hmod5, hs5_mat⟩ := framedTriple_iff_realization.mp hcompW
-  have hmod35 := hmod4.union hmod5; have hs5_fr := hmod35.1
-  obtain ⟨hsafe_p, hcp⟩ := contractPartProg_spec (w := w) ⟨pb, n, lastIdx, prev, last⟩
+  have hmod35 := hmod4.union hmod5
+  have hs5_fr := hmod35.1
+  obtain ⟨hsafe_p, hcp0⟩ := contractPartProg_spec (w := w) ⟨pb, n, lastIdx, prev, last⟩
     (fun v => (part v).cast hm_succ.symm) hst' (by simpa [sv'] using hprev)
     (by simpa [tv'] using hlast) s5 (by region_omega) (by region_omega)
     (by region_omega) (fun v => (hmod35.2 _ (by region_omega) (by region_omega)).trans (hs3_part v))
+  have hcp : Memory.FramedTriple w s5 (contractPartProg ⟨pb, n, lastIdx, prev, last⟩) (2 * n)
+      (Set.Ico pb (pb + n)) _ := hcp0
   obtain ⟨-, -, hmod6, hs6_part⟩ := framedTriple_iff_realization.mp hcp
-  have hmod36 := hmod35.union hmod6; have hC_cast := isContractionOf_cast hm_succ.symm hC
+  have hmod36 := hmod35.union hmod6
+  have hC_cast := isContractionOf_cast hm_succ.symm hC
   have hC' : IsContractionOf W₀ part' W' := isContractionOf_contract hC_cast hst'
   have htotW' : totalDoubledWeight W' ≤ totalDoubledWeight W₀ := by
     have hdec := totalDoubledWeight_contractMatrix hC_cast.multigraph hst'
-    rw [totalDoubledWeight_cast hm_succ.symm W] at hdec; dsimp only [W'] at hdec ⊢; omega
+    rw [totalDoubledWeight_cast hm_succ.symm W] at hdec
+    dsimp only [W'] at hdec ⊢
+    omega
   refine ⟨⟨hsafe_m, hsafe_c, hsafe_p⟩, ?_⟩
-  refine (Memory.FramedTriple.seq (c₂ := 3 * lastIdx + (2 * n + 0)) hmerge
-    (Set.Ico_subset_Ico_right (by region_omega)) ?_).mono (by dsimp only; omega) fun _ _ => id
-  refine Memory.FramedTriple.seq hcompW (Set.Ico_subset_Ico_right (by region_omega)) ?_
-  refine Memory.FramedTriple.seq hcp (Set.Ico_subset_Ico (by region_omega) (by region_omega)) ?_
-  refine Memory.FramedTriple.pure ?_
+  framed_walk
   have hlast_eq : lastIdx = n - (p + 1) := by omega
   have hk' : n - (p + 1) = (n - 2 - (p + 1)) + 2 := by omega
   refine ⟨rfl, (hmod36.2 _ (by region_omega) (by region_omega)).trans hs3_outl, by omega,
@@ -1797,32 +1822,43 @@ private theorem phaseStep_spec {w n ws : ℕ} (hn : 2 ≤ n) {W₀ : Fin n → F
   obtain ⟨-, hout_l, hm_eq, hbranch⟩ := hinv
   obtain ⟨-, best, W, part, hk, hC, htotW, hmat, hpart, hbest, hrun⟩ :=
     hbranch.resolve_right fun h => absurd h.1 (by omega)
-  dsimp only at hm_eq; subst hm_eq
-  have hW := hC.multigraph; have hfit_W := hfit_tot.of_le htotW
+  dsimp only at hm_eq
+  subst hm_eq
+  have hW := hC.multigraph
+  have hfit_W := hfit_tot.of_le htotW
   have hmn : n - p ≤ n := Nat.sub_le n p
   have hmn_sq : (n - p) * n ≤ n * n := Nat.mul_le_mul_right n hmn
-  let mb := matBase ws; let pb := partBase ws n; let kb := keyBase ws n
-  let ub := usedBase ws n; let ob := outBase ws n
-  obtain ⟨hsafe_i, hinit⟩ := initMAProg_spec (w := w) ⟨kb, ub, n - p⟩ s
+  let mb := matBase ws
+  let pb := partBase ws n
+  let kb := keyBase ws n
+  let ub := usedBase ws n
+  let ob := outBase ws n
+  obtain ⟨hsafe_i, hinit0⟩ := initMAProg_spec (w := w) ⟨kb, ub, n - p⟩ s
     (by region_omega) (by region_omega) (by region_omega) (by region_omega) (by region_omega)
+  have hinit : Memory.FramedTriple w s (initMAProg ⟨kb, ub, n - p⟩) (2 * (n - p))
+      (Set.Ico kb (kb + (n - p)) ∪ Set.Ico ub (ub + (n - p))) _ := hinit0
   let s1 := (Memory.spec 0).clientState s (initMAProg ⟨kb, ub, n - p⟩)
   obtain ⟨-, -, hmod1, hs1_init⟩ := framedTriple_iff_realization.mp hinit
   have hs1_mat (i j : Fin (n - p)) : s1.mem (mb + i.val * n + j.val) = W i j := by
     have hlt := cell_lt_mul hmn i.isLt j.isLt
     exact (hmod1.2 _ (by region_omega) (by region_omega)).trans (hmat i j)
-  obtain ⟨hsafe_o, hord⟩ := maOrderProg_spec ⟨mb, kb, ub, n, n - p⟩ (by dsimp only; omega) hW hmn
+  obtain ⟨hsafe_o, hord0⟩ := maOrderProg_spec ⟨mb, kb, ub, n, n - p⟩ (by dsimp only; omega) hW hmn
     s1 (by have := hmod1.1; region_omega) (by have := hmod1.1; region_omega)
     (by have := hmod1.1; region_omega) (by region_omega) (by region_omega)
     (by region_omega) (by region_omega) (by region_omega) hfit1 hfit_W hs1_mat hs1_init
+  have hord : Memory.FramedTriple w s1 (maOrderProg ⟨mb, kb, ub, n, n - p⟩)
+      ((6 * (n - p) + 2) * (n - p))
+      (Set.Ico kb (kb + (n - p)) ∪ Set.Ico ub (ub + (n - p))) _ := hord0
   let ord := (Memory.spec 0).clientResult s1 (maOrderProg ⟨mb, kb, ub, n, n - p⟩)
   let s2 := (Memory.spec 0).clientState s1 (maOrderProg ⟨mb, kb, ub, n, n - p⟩)
   obtain ⟨-, -, hmod2, pref, sv, tv, hma_eq, hst_ne, hord_prev, hord_last,
     hord_key⟩ := framedTriple_iff_realization.mp hord
-  change ord.prev = sv.val at hord_prev; change ord.last = tv.val at hord_last
+  change ord.prev = sv.val at hord_prev
+  change ord.last = tv.val at hord_last
   change ord.lastKey = rowDeg W tv at hord_key
   have hmod12 := hmod1.union hmod2
   let phase : CutResult n := ⟨pullbackCut part {tv}, rowDeg W tv⟩
-  have hs2_best : BestInv ws ⟨n - p, hasBest, bestWeight⟩ s2 best := by
+  have hs2_best : BestInv ws ⟨0, hasBest, bestWeight⟩ s2 best := by
     rcases best with _ | b
     · exact hbest
     · exact ⟨hbest.1, hbest.2.1, (hmod12.2 _ (by region_omega) (by region_omega)).trans hbest.2.2.1,
@@ -1840,30 +1876,45 @@ private theorem phaseStep_spec {w n ws : ℕ} (hn : 2 ≤ n) {W₀ : Fin n → F
   have hmod123 := hmod12.union hmod3
   have hs3_outl : s3.mem ob = n + 1 :=
     (hmod123.2 _ (by region_omega) (by region_omega)).trans hout_l
-  have hsub1 : Set.Ico kb (kb + (n - p)) ∪ Set.Ico ub (ub + (n - p)) ⊆
-      Set.Ico (matBase ws) (outBase ws n + n + 2) :=
-    Set.union_subset (by region_omega) (by region_omega)
   have hcon (hgt2 : 2 < n - p) := phaseContract_spec hgt2 rfl hk hmn hC htotW hma_eq hst_ne
     hord_prev hord_last hfit_top hfit_tot s3 (hf.trans hmod123.1) hs3_outl hres3 hs3_best
     (fun i j => (cell_lt_mul hmn i.isLt j.isLt |> fun hlt =>
       (hmod123.2 _ (by region_omega) (by region_omega)).trans (hmat i j)))
     (fun v => (hmod123.2 _ (by region_omega) (by region_omega)).trans (hpart v)) hrun
   have hst_le : n - p - 1 ≤ n := by omega
-  unfold phaseStep
+  have hif : Memory.FramedTriple w s3
+      (if 2 < n - p then (do
+        let _ ← mergeRowColProg ⟨mb, n, n - p, ord.prev, ord.last⟩
+        let lastIdx := n - p - 1
+        let _ ← compactIfProg ⟨mb, n, lastIdx, ord.last⟩
+        let _ ← contractPartProg ⟨pb, n, lastIdx, ord.prev, ord.last⟩
+        pure ⟨n - p - 1, 1, (Memory.spec 0).clientResult s2
+          (updateBestProg ⟨pb, ob, n, ord.last, ord.lastKey, better, bestWeight⟩)⟩)
+      else pure ⟨n - p - 1, 1, (Memory.spec 0).clientResult s2
+        (updateBestProg ⟨pb, ob, n, ord.last, ord.lastKey, better, bestWeight⟩)⟩)
+      (6 * (n - p) + 3 * (n - p - 1) + 2 * n) (Set.Ico mb (outBase ws n + n + 2))
+      fun st' t => PhaseInv ws t.frontier W₀ (p + 1) st' t := by
+    split_ifs with hgt2
+    · exact (hcon hgt2).2
+    · have hm2 : n - p = 2 := by region_omega
+      have hrun0 : run (n - 2 - p) (fun i j => W (i.cast hk.symm) (j.cast hk.symm))
+          (fun v => (part v).cast hk) = phase := by
+        rw [run_congr_step (by region_omega : n - 2 - p = 0) hk hm2 W part]
+        exact phase_run_zero W part hma_eq hm2
+      exact Memory.FramedTriple.pure ⟨rfl, hs3_outl, by dsimp only; region_omega,
+        Or.inr ⟨by region_omega, by rw [← hrun, hrun0]; exact hs3_best⟩⟩
   refine ⟨⟨by region_omega, hfit4, by dsimp only; omega, hsafe_i, hsafe_o, fun h => hsafe_u.2.2 h,
-      fun h => (hcon h).1⟩,
-    Memory.FramedTriple.mono (Memory.FramedTriple.read_bind (by region_omega)
-      (Memory.FramedTriple.seq hinit hsub1 (Memory.FramedTriple.seq hord hsub1
-        (Memory.FramedTriple.seq hupd (by region_omega)
-          (Memory.FramedTriple.ite (fun h => (hcon h).2) fun hgt2 => ?_)))))
-      (by generalize n - p = m at hmn hst_le ⊢; nlinarith only [hn, hmn, hst_le]) fun _ _ => id⟩
-  have hm2 : n - p = 2 := by region_omega
-  have hrun0 : run (n - 2 - p) (fun i j => W (i.cast hk.symm) (j.cast hk.symm))
-      (fun v => (part v).cast hk) = phase := by
-    rw [run_congr_step (by region_omega : n - 2 - p = 0) hk hm2 W part]
-    exact phase_run_zero W part hma_eq hm2
-  exact Memory.FramedTriple.pure ⟨rfl, hs3_outl, by dsimp only; region_omega,
-    Or.inr ⟨by region_omega, by rw [← hrun, hrun0]; exact hs3_best⟩⟩
+      fun h => (hcon h).1⟩, ?_⟩
+  unfold phaseStep
+  dsimp only
+  eapply Memory.FramedTriple.mono (hQ := fun _ _ => id)
+  · framed_triple_step
+    framed_triple_step
+    framed_triple_step
+    framed_triple_step
+    exact hif
+  · generalize n - p = m at hmn hst_le ⊢
+    nlinarith only [hn, hmn, hst_le]
 
 private theorem phasesLoop_spec {w n ws : ℕ} (hn : 2 ≤ n) {W₀ : Fin n → Fin n → ℕ}
     (hW₀ : IsMultigraph W₀) (s₀ : Memory.State)
@@ -1902,12 +1953,15 @@ private theorem stoerWagnerProg_spec {w : ℕ} (I : StoerWagnerInput)
           outputList t.mem r = I.expectedOutput ∧ Fits w (r + I.expectedOutput.length) := by
   rcases I with ⟨n, W, hW⟩
   let I : StoerWagnerInput := ⟨n, W, hW⟩
-  have hwsb := hwb.of_le (le_max_left _ _); have htot := hwb.of_le (le_max_right _ _)
+  have hwsb := hwb.of_le (le_max_left _ _)
+  have htot := hwb.of_le (le_max_right _ _)
   set s₀ := Memory.State.init I.encode
-  let ws := s₀.frontier; let ob := outBase ws n
+  let ws := s₀.frontier
+  let ob := outBase ws n
   have hws_eq : ws = 2 + n * n := by
     change I.encode.length + 1 = _
-    simp [I, StoerWagnerInput.encode, Karger.length_flattenMatrix]; omega
+    simp [I, StoerWagnerInput.encode, Karger.length_flattenMatrix]
+    omega
   have hfit_top : Fits w (ws + wsSize n) :=
     hwsb.of_le (by dsimp only [wsSize, workspaceBound] at hws_eq ⊢; nlinarith only [hws_eq])
   have hfit4 : Fits w 4 := hwsb.of_le (by dsimp only [workspaceBound]; omega)
@@ -1919,7 +1973,9 @@ private theorem stoerWagnerProg_spec {w : ℕ} (I : StoerWagnerInput)
   let s1 : Memory.State := ⟨Function.update s₀.mem ob (n + 1), ws + wsSize n⟩
   by_cases hn2 : n < 2
   · refine ⟨⟨hfit_top, hfit4, fun h => absurd hn2 h⟩, ?_⟩
-    unfold stoerWagnerProg; simp only [hn2, ↓reduceIte]; framed_triple
+    unfold stoerWagnerProg
+    simp only [hn2, ↓reduceIte]
+    framed_triple
     · rename_i hn1; subst hn1
       refine ⟨?_, hfit_ob_len⟩
       simp only [StoerWagnerInput.expectedOutput, stoerWagner, List.finRange_succ,
@@ -1981,7 +2037,9 @@ private theorem stoerWagnerProg_spec {w : ℕ} (I : StoerWagnerInput)
     have hcube : 23 * n ^ 2 * (n - 1) ≤ 23 * n ^ 3 :=
       (Nat.mul_le_mul_left (23 * n ^ 2) (Nat.sub_le n 1)).trans (by rw [mul_assoc, ← pow_succ])
     refine ⟨⟨hfit_top, hfit4, fun _ => ⟨hsafe_c, hsafe_p, hsafe_l⟩⟩, ?_⟩
-    unfold stoerWagnerProg; simp only [hn2, ↓reduceIte]; framed_triple
+    unfold stoerWagnerProg
+    simp only [hn2, ↓reduceIte]
+    framed_triple
     · refine ⟨outputList_eq_iff.mpr ⟨by simpa [I, StoerWagnerInput.expectedOutput] using hob_len,
           fun ⟨i, hlt⟩ => ?_⟩, hfit_ob_len⟩
       have hlen_exp : I.expectedOutput.length = n + 1 := by
@@ -1990,7 +2048,7 @@ private theorem stoerWagnerProg_spec {w : ℕ} (I : StoerWagnerInput)
       rcases i with _ | v
       · simpa [I, StoerWagnerInput.expectedOutput] using hob_w
       · have hv : v < n := by change v + 1 < I.expectedOutput.length at hlt; omega
-        rw [show ob + 1 + (v + 1) = outBase ws n + 2 + v by dsimp only [ob]; omega]
+        rw [show ob + 1 + (v + 1) = outBase ws n + 2 + v by wram_omega]
         simpa [StoerWagnerInput.expectedOutput] using hob_side ⟨v, hv⟩
     · nlinarith only [hpos, hcube]
 
