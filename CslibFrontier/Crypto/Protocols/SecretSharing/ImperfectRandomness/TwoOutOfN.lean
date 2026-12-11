@@ -97,9 +97,8 @@ theorem side_nonempty {n : ℕ} (hn : 2 ≤ n) : (univ \ central n).Nonempty := 
 
 /-- A central key gives every party an ordinary share; a side key tags only its owner. -/
 @[expose] def share {n : ℕ} {V : Type*} [Field V] (α : Fin n → V)
-    (j : Fin n) (m : V) : Key n V → Share V
-  | ⟨.inl _, i⟩ => .inl (α j * i + m)
-  | ⟨.inr p, i⟩ => if j = p then .inr i else .inl (α j * i + m)
+    (j : Fin n) (m : V) : Key n V → Share V :=
+  OddSources.taggedAffine (.inr j) (α j) m
 
 /-- Reconstruction from two shares. The both-tagged case never occurs for distinct parties. -/
 @[expose] def reconstruct {V : Type*} [Field V] (a b : V) : Share V → Share V → V
@@ -117,16 +116,19 @@ theorem reconstruct_share {n : ℕ} {V : Type*} [Field V] {α : Fin n → V}
     apply (div_eq_iff hd).mpr
     ring
   rcases k with ⟨c | p, i⟩
-  · simp only [share, reconstruct, hi]
+  · simp only [share, OddSources.taggedAffine, reduceCtorEq, ite_false, reconstruct, hi]
     ring
   · by_cases hj : j = p
     · have hl : l ≠ p := by intro h; exact hjl (hj.trans h.symm)
-      simp only [share, hj, hl, ite_true, ite_false, reconstruct]
+      simp only [share, OddSources.taggedAffine, Sum.inr.injEq, hj, hl,
+        ite_true, ite_false, reconstruct]
       ring
     · by_cases hl : l = p
-      · simp only [share, hj, hl, ite_true, ite_false, reconstruct]
+      · simp only [share, OddSources.taggedAffine, Sum.inr.injEq, hj, hl,
+          ite_true, ite_false, reconstruct]
         ring
-      · simp only [share, hj, hl, ite_false, reconstruct, hi]
+      · simp only [share, OddSources.taggedAffine, Sum.inr.injEq, hj, hl,
+          ite_false, reconstruct, hi]
         ring
 
 /-- Every permitted finite field has enough distinct nonzero slopes: there is no additional
@@ -182,50 +184,12 @@ theorem source_flat {n : ℕ} (hn : 2 ≤ n) {V : Type*}
     source hn T = PMF.uniformOfFinset (OddSources.keys (central n) T)
       (OddSources.keys_nonempty _ (central_nonempty hn) (side_nonempty hn) T) := rfl
 
-private theorem sum_keys {n : ℕ} {V : Type*} [Fintype V] [DecidableEq V]
-    (T : Finset V) (f : Key n V → ℝ) :
-    (∑ k ∈ OddSources.keys (central n) T, f k) =
-      ∑ i : V, if i ∈ T then ∑ c : Fin (n - 1), f ⟨.inl c, i⟩
-        else ∑ p : Fin n, f ⟨.inr p, i⟩ := by
-  rw [OddSources.sum_keys]
-  simp [central]
+private theorem side_mem {n : ℕ} (j : Fin n) : Sum.inr j ∈ univ \ central n := by
+  simp
 
-private theorem sum_share {n : ℕ} {V : Type*} [Field V] [Fintype V]
-    [DecidableEq V] (T : Finset V) (α : Fin n → V) (hα : ∀ j, α j ≠ 0)
-    (j : Fin n) (m : V) (score : Share V → ℝ) :
-    (∑ k ∈ OddSources.keys (central n) T, score (share α j m k)) =
-      (n - 1 : ℕ) * (∑ x : V, score (.inl x)) +
-        ∑ i ∈ univ \ T, score (.inr i) := by
-  rw [sum_keys]
-  have hs (i : V) :
-      (∑ p : Fin n, score (share α j m ⟨.inr p, i⟩)) =
-        (n - 1 : ℕ) * score (.inl (α j * i + m)) + score (.inr i) := by
-    rw [← sum_erase_add _ _ (mem_univ j)]
-    simp only [share, ite_true]
-    have he : (∑ p ∈ univ.erase j,
-        score (if j = p then .inr i else .inl (α j * i + m))) =
-        (n - 1 : ℕ) * score (.inl (α j * i + m)) := by
-      have hh : ∀ p ∈ univ.erase j, j ≠ p := by
-        intro p hp heq
-        exact (mem_erase.mp hp).1 heq.symm
-      rw [sum_congr rfl (fun p hp => ite_eq_right (hh p hp) |> congrArg score)]
-      simp only [sum_const, card_erase_of_mem (mem_univ j), card_univ,
-        Fintype.card_fin, nsmul_eq_mul]
-    rw [he]
-  have hp := Equiv.sum_comp ((Equiv.mulLeft₀ (α j) (hα j)).trans (Equiv.addRight m))
-    (fun x : V => score (.inl x))
-  change (∑ i : V, score (.inl (α j * i + m))) = _ at hp
-  calc
-    _ = (n - 1 : ℕ) * (∑ i : V, score (.inl (α j * i + m))) +
-        ∑ i ∈ univ \ T, score (.inr i) := by
-      simp_rw [hs]
-      simp only [share, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
-      rw [mul_sum, show univ \ T = univ.filter (fun i : V => i ∉ T) by ext; simp,
-        sum_filter, ← sum_add_distrib]
-      apply sum_congr rfl
-      intro i _
-      by_cases hi : i ∈ T <;> simp [hi]
-    _ = _ := by rw [hp]
+private theorem card_side_erase {n : ℕ} (j : Fin n) :
+    ((univ \ central n).erase (.inr j)).card = (central n).card := by
+  rw [card_erase_of_mem (side_mem j), card_side, card_central]
 
 /-- The exact single-share mass formula of Lemma 4.3, expressed as normalized scores.
 In particular, untagged values have multiplicity `n - 1`; tagged indices outside `T` have one. -/
@@ -235,23 +199,17 @@ theorem share_expect {n : ℕ} (hn : 2 ≤ n) {V : Type*} [Field V] [Fintype V]
     (∑ k, (source hn T k).toReal * score (share α j m k)) =
       ((n - 1 : ℕ) * (∑ x : V, score (.inl x)) +
         ∑ i ∈ univ \ T, score (.inr i)) / (OddSources.keys (central n) T).card := by
-  rw [source, OddSources.source_expect (central n) (central_nonempty hn) (side_nonempty hn),
-    sum_share T α hα]
+  simpa only [source, share, card_central] using
+    OddSources.taggedAffine_expect (central n) (central_nonempty hn) (side_mem j)
+      (card_side_erase j) T (hα j) m score
 
 /-- Lemma 4.3: each party's actual share law is independent of the message, for every source. -/
 theorem singleton_privacy {n : ℕ} (hn : 2 ≤ n) {V : Type*} [Field V] [Fintype V]
     [DecidableEq V] (α : Fin n → V) (hα : ∀ j, α j ≠ 0) (j : Fin n)
     (T : Finset V) (m m' : V) :
-    (source hn T).map (share α j m) = (source hn T).map (share α j m') := by
-  classical
-  ext x
-  apply (ENNReal.toReal_eq_toReal_iff' ((source hn T).map (share α j m) |>.apply_ne_top x)
-    ((source hn T).map (share α j m') |>.apply_ne_top x)).mp
-  let score (y : Share V) : ℝ := if y = x then 1 else 0
-  have h := (share_expect hn α hα j T m score).trans
-    (share_expect hn α hα j T m' score).symm
-  rw [PMF.map_apply_toReal, PMF.map_apply_toReal]
-  simpa only [score, mul_ite, mul_one, mul_zero, eq_comm] using h
+    (source hn T).map (share α j m) = (source hn T).map (share α j m') :=
+  OddSources.taggedAffine_privacy (central n) (central_nonempty hn) (side_mem j)
+    (card_side_erase j) T (hα j) m m'
 
 /-- The complete joint view of a coalition; party identities remain part of its coordinates. -/
 @[expose] def view {n : ℕ} {V : Type*} [Field V] (α : Fin n → V)

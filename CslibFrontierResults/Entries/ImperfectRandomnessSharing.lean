@@ -23,11 +23,16 @@ register_result "aggarwal-imperfect-randomness-two-out-of-two-statistical" where
   ]
   theorems := [binary_string_separation]
   corollaries := [binary_padded_extraction_tight]
-  scope := "Literal bit alphabets, flat sources, perfect correctness and privacy, and a sharp \
-    extraction error of 1/6. The constant field-operation bound for sharing and reconstruction \
-    remains open in https://github.com/cslib-community/cslib-frontier/issues/2524."
-  reviewNote := "Original source correspondence checked at the umbrella revision in \
-    https://github.com/cslib-community/cslib-frontier/pull/2525#issuecomment-7626566091."
+  scope := "The existential literal-bit scheme has flat sources, perfect correctness and privacy, \
+    and the 1/6 extraction lower bound for every positive output length. The corollary establishes \
+    one-bit attainment on PaddedKey, before transport to the literal-bit alphabet. The constant \
+    field-operation bound remains open in \
+    https://github.com/cslib-community/cslib-frontier/issues/2524."
+  reviewNote := "The independent source review checked the statistical existence claim and the \
+    padded-key attainment at \
+    https://github.com/cslib-community/cslib-frontier/pull/14847#issuecomment-7626957470. \
+    The paper tags the unsupported central copy in Section 3.2. Lean uses ordinary central shares \
+    on that branch."
 
 register_result "aggarwal-imperfect-randomness-two-out-of-n" where
   title := "Two-out-of-n sharing despite non-extractable randomness"
@@ -42,9 +47,9 @@ register_result "aggarwal-imperfect-randomness-two-out-of-n" where
     min-entropy and sharp extraction bounds of Theorem 4.1. The accompanying correctness and \
     joint privacy theorems concern the concrete field-share maps of equation (5) and the uniform \
     sources of equation (6)."
-  reviewNote := "Original submission PDF checked in the independent source review at \
-    https://github.com/cslib-community/cslib-frontier/pull/2525#issuecomment-7626566091. \
-    Independent review of this split revision remains pending."
+  reviewNote := "The independent source review checked the existential guarantees and the \
+    corresponding concrete correctness and privacy statements at \
+    https://github.com/cslib-community/cslib-frontier/pull/14847#issuecomment-7626957470."
 
 register_result "aggarwal-imperfect-randomness-all-out-of-r" where
   title := "All-out-of-r sharing despite non-extractable randomness"
@@ -59,9 +64,9 @@ register_result "aggarwal-imperfect-randomness-all-out-of-r" where
     min-entropy and sharp extraction bounds of Theorem 5.1. The accompanying reconstruction and \
     proper-coalition privacy theorems concern the concrete field-share maps of equation (7) and \
     the uniform sources of equation (8)."
-  reviewNote := "Original submission PDF checked in the independent source review at \
-    https://github.com/cslib-community/cslib-frontier/pull/2525#issuecomment-7626566091. \
-    Independent review of this split revision remains pending."
+  reviewNote := "The independent source review checked the existential guarantees and the \
+    corresponding concrete correctness and privacy statements at \
+    https://github.com/cslib-community/cslib-frontier/pull/14847#issuecomment-7626957470."
 
 register_result "aggarwal-imperfect-randomness-threshold-entropy" where
   title := "Key-relative min-entropy in threshold sharing"
@@ -74,5 +79,5 @@ register_result "aggarwal-imperfect-randomness-threshold-entropy" where
   scope := "The min-entropy clause for the two threshold families on their actual unpadded keys. \
     The correctness, privacy and extraction clauses are given by the separate Theorem 4.1 and \
     Theorem 5.1 endpoints."
-  reviewNote := "Original submission PDF checked in the independent source review at \
-    https://github.com/cslib-community/cslib-frontier/pull/2525#issuecomment-7626566091."
+  reviewNote := "The independent source review checked the key-relative entropy clause at \
+    https://github.com/cslib-community/cslib-frontier/pull/14847#issuecomment-7626957470."

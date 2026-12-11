@@ -36,9 +36,8 @@ common `OddSources.source`, with odd active subsets at indices in `T`.
 * `reconstruct_shares`: correctness for every ambient key.
 * `view_law`, `coalition_privacy`: the exact uniform view and all proper coalitions.
 * `card_keys`, `source_minEntropy_at_bit_size`: exact support size and entropy.
-* `binary_separation`: all four items of Theorem 5.1, including sharp extraction bounds.
-* `binary_construction`: coefficients, encodings, correctness and privacy for every
-  `r=n+1 ≥ 2`, `b ≥ r`, without assuming any desired pad or privacy properties.
+* `binary_separation`: existence with the four guarantees of Theorem 5.1, including sharp
+  extraction bounds.
 
 Field operations have their algebraic meaning; fixed choices of bases and
 coordinate bijections carry no bit-runtime assertion.
@@ -591,11 +590,6 @@ theorem odd_card_branch (n : ℕ) : Odd (Fintype.card (Branch n)) := by
   rw [Nat.odd_sub Nat.one_le_two_pow]
   simp [Nat.not_odd_iff_even.mpr he]
 
-/-- A proper subset of the odd/even branch alphabet is selected at every index. -/
-theorem branch_class_proper (hn : 1 ≤ n) :
-    (oddBranches n).Nonempty ∧ (univ \ oddBranches n).Nonempty :=
-  ⟨oddBranches_nonempty n, evenBranches_nonempty hn⟩
-
 open Cslib.Probability in
 /-- Theorem 5.1, item 3: every positive-length string extractor fails on an
 actual source, with the exact `1/(2(2^r-1))` error bound. -/
@@ -694,7 +688,7 @@ open Cslib.Probability in
 for every `r=n+1 ≥ 2` and `b ≥ r`.
 The coefficients and encodings are produced, not assumed. `binary_separation`
 also includes the extraction lower bound and its attained matching upper bound. -/
-theorem binary_construction (n b : ℕ) (hn : 1 ≤ n) (hb : n + 1 ≤ b) :
+private theorem binary_construction (n b : ℕ) (hn : 1 ≤ n) (hb : n + 1 ≤ b) :
     let V := GaloisField 2 b
     let : Fintype V := Fintype.ofFinite _
     ∃ scheme : AccessScheme (Fin b → Bool) (Key V n) (Fin (n + 1))

@@ -687,10 +687,6 @@ example : keys (univ : Finset (Fin 4)) ∪ keys ∅ = univ := by
   ext ⟨b, i⟩
   cases b <;> simp
 
--- Nonempty complementary choices are substantive: neither extreme branch set works.
-example : ¬(∅ : Finset (Fin 3)).Nonempty := by decide
-example : ¬(univ \ (univ : Finset (Fin 3))).Nonempty := by decide
-
 -- Even branch cardinality permits perfect extraction on every source in this class.
 example : ∃ ext : OddSources.Key (Bool × Bool) (Fin 1) → Bool, ∀ T : Finset (Fin 1),
     dist ((OddSources.source ({(false, false), (false, true)} : Finset (Bool × Bool))
@@ -751,7 +747,7 @@ example : ¬ (2 < 2 ^ 1) ∧ ¬ (3 < 2 ^ 1) := by decide
 example (m i : V) : share α 1 m ⟨.inr 1, i⟩ = .inr i ∧
     share α 0 m ⟨.inr 1, i⟩ = .inl (α 0 * i + m) ∧
     share α 2 m ⟨.inr 1, i⟩ = .inl (α 2 * i + m) := by
-  simp [share]
+  simp [share, OddSources.taggedAffine]
 
 -- The duplicated central branches are distinct keys with identical complete sharing outputs.
 example (m i : V) : (⟨.inl 0, i⟩ : Key 3 V) ≠ ⟨.inl 1, i⟩ ∧

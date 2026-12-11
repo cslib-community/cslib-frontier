@@ -22,8 +22,9 @@ chooses either the central key or both side keys independently at every index, t
 uniformly from the resulting set. The source choice is arbitrary, rather than randomized.
 
 The algebraic construction below uses an arbitrary field and subtraction. In characteristic two
-it is exactly equation (1) of the paper. The probability statements concern the actual uniform
-finite sources, without assumptions on the candidate extractor.
+the supported branch rules agree with equation (1). In Section 3.2, the fourth branch sends
+tagged copies of the central shares. Here the fourth branch sends the ordinary central shares.
+Both versions reconstruct on that branch, and every allowed source gives it zero mass.
 
 The existing `SecretSharing.Scheme` bundles a fixed random generator. Here the dealer must work
 with every distribution in an allowed source class, so the results quantify directly over the
@@ -71,9 +72,6 @@ abbrev Share (V : Type*) := Sum V V
 
 variable {V : Type*}
 
-private theorem central_compl :
-    Finset.univ \ ({Branch.central} : Finset Branch) = {Branch.left, Branch.right} := by decide
-
 /-- The source contains the central key on `T` and both side keys outside `T`. -/
 abbrev keys [Fintype V] [DecidableEq V] (T : Finset V) : Finset (Key V) :=
   OddSources.keys {Branch.central} T
@@ -84,13 +82,6 @@ abbrev keys [Fintype V] [DecidableEq V] (T : Finset V) : Finset (Key V) :=
       | .left | .right => k.index ∉ T := by
   rcases k with ⟨b, i⟩
   cases b <;> simp [keys, OddSources.mem_keys]
-
-/-- Sum a score over the source's one-or-two keys at every index. -/
-theorem sum_keys [Fintype V] [DecidableEq V] (T : Finset V) (f : Key V → ℝ) :
-    ∑ k ∈ keys T, f k =
-      ∑ i, if i ∈ T then f ⟨.central, i⟩ else f ⟨.left, i⟩ + f ⟨.right, i⟩ := by
-  classical
-  simpa [central_compl] using OddSources.sum_keys {Branch.central} T f
 
 /-- There are between one and two source keys per index. -/
 theorem card_keys [Fintype V] [DecidableEq V] (T : Finset V) :
@@ -109,14 +100,12 @@ noncomputable abbrev source [Fintype V] [DecidableEq V] [Nonempty V] (T : Finset
   OddSources.source {Branch.central} (by decide) (by decide) T
 
 /-- First share of the three-key scheme. -/
-@[expose] def first [Field V] (m : V) : Key V → Share V
-  | ⟨.central, i⟩ | ⟨.left, i⟩ => .inl (i + m)
-  | ⟨.right, i⟩ => .inr i
+@[expose] def first [Field V] (m : V) : Key V → Share V :=
+  OddSources.taggedAffine .right 1 m
 
 /-- Second share of the three-key scheme. -/
-@[expose] def second [Field V] (α m : V) : Key V → Share V
-  | ⟨.central, i⟩ | ⟨.right, i⟩ => .inl (α * i + m)
-  | ⟨.left, i⟩ => .inr i
+@[expose] def second [Field V] (α m : V) : Key V → Share V :=
+  OddSources.taggedAffine .left α m
 
 /-- Reconstruction; the two-tag branch never occurs under the sharing map. -/
 @[expose] def reconstruct [Field V] (α : V) : Share V → Share V → V
@@ -129,7 +118,8 @@ noncomputable abbrev source [Fintype V] [DecidableEq V] [Nonempty V] (T : Finset
 theorem reconstruct_shares [Field V] {α : V} (hα : α ≠ 1) (m : V) (k : Key V) :
     reconstruct α (first m k) (second α m k) = m := by
   rcases k with ⟨b, i⟩
-  cases b <;> simp only [first, second, reconstruct]
+  cases b <;> simp only [first, second, OddSources.taggedAffine, reduceCtorEq,
+    ite_true, ite_false, one_mul, reconstruct]
   · apply (div_eq_iff (sub_ne_zero.mpr hα)).mpr
     ring
   · ring
@@ -140,12 +130,6 @@ theorem card_le_card_keys [Fintype V] [DecidableEq V] (T : Finset V) :
     Fintype.card V ≤ (keys T).card := by
   rw [card_keys]
   have := Finset.card_le_univ T
-  omega
-
-/-- The number of source keys is at most twice the number of indices. -/
-theorem card_keys_le [Fintype V] [DecidableEq V] (T : Finset V) :
-    (keys T).card ≤ 2 * Fintype.card V := by
-  rw [card_keys]
   omega
 
 /-- Every source has min-entropy at least the logarithm of the field size. -/
@@ -172,69 +156,15 @@ theorem exists_slope [Field V] [Fintype V]
   rw [Finset.card_univ, hpair] at hle
   omega
 
-/-- Expectation under the flat source is the normalized sum over its keys. -/
-theorem source_expect [Fintype V] [DecidableEq V] [Nonempty V]
-    (T : Finset V) (f : Key V → ℝ) :
-    (∑ k, (source T k).toReal * f k) =
-      (∑ k ∈ keys T, f k) / (keys T).card :=
-  OddSources.source_expect {Branch.central} (by decide) (by decide) T f
-
-private theorem sum_first [Field V] [Fintype V] [DecidableEq V]
-    (T : Finset V) (m : V) (score : Share V → ℝ) :
-    (∑ k ∈ keys T, score (first m k)) =
-      (∑ i : V, score (.inl i)) + ∑ i ∈ Finset.univ \ T, score (.inr i) := by
-  rw [sum_keys]
-  have hsum : (∑ i : V, score (.inl (i + m))) = ∑ i : V, score (.inl i) :=
-    Equiv.sum_comp (Equiv.addRight m) (fun i : V => score (.inl i))
-  calc
-    _ = (∑ i : V, score (.inl (i + m))) +
-        ∑ i ∈ Finset.univ \ T, score (.inr i) := by
-      have hc : Finset.univ \ T = Finset.univ.filter (fun i : V => i ∉ T) := by
-        ext i
-        simp
-      rw [hc, Finset.sum_filter, ← Finset.sum_add_distrib]
-      apply Finset.sum_congr rfl
-      intro i _
-      by_cases hi : i ∈ T <;> simp [first, hi]
-    _ = _ := by rw [hsum]
-
-private theorem sum_second [Field V] [Fintype V] [DecidableEq V]
-    (T : Finset V) {α : V} (hα : α ≠ 0) (m : V) (score : Share V → ℝ) :
-    (∑ k ∈ keys T, score (second α m k)) =
-      (∑ i : V, score (.inl i)) + ∑ i ∈ Finset.univ \ T, score (.inr i) := by
-  rw [sum_keys]
-  have hsum : (∑ i : V, score (.inl (α * i + m))) = ∑ i : V, score (.inl i) :=
-    Equiv.sum_comp ((Equiv.mulLeft₀ α hα).trans (Equiv.addRight m))
-      (fun i : V => score (.inl i))
-  calc
-    _ = (∑ i : V, score (.inl (α * i + m))) +
-        ∑ i ∈ Finset.univ \ T, score (.inr i) := by
-      have hc : Finset.univ \ T = Finset.univ.filter (fun i : V => i ∉ T) := by
-        ext i
-        simp
-      rw [hc, Finset.sum_filter, ← Finset.sum_add_distrib]
-      apply Finset.sum_congr rfl
-      intro i _
-      by_cases hi : i ∈ T <;> simp [second, hi, add_comm]
-    _ = _ := by rw [hsum]
-
 /-- A single share has exactly the same distribution for every message. -/
 theorem perfect_privacy [Field V] [Fintype V] [DecidableEq V]
     (T : Finset V) {α : V} (hα : α ≠ 0) (m m' : V) :
     (source T).map (first m) = (source T).map (first m') ∧
-      (source T).map (second α m) = (source T).map (second α m') := by
-  classical
-  have heq {f g : Key V → Share V}
-      (h : ∀ score : Share V → ℝ, (∑ k ∈ keys T, score (f k)) =
-        ∑ k ∈ keys T, score (g k)) : (source T).map f = (source T).map g := by
-    ext x
-    apply (ENNReal.toReal_eq_toReal_iff' ((source T).map f |>.apply_ne_top x)
-      ((source T).map g |>.apply_ne_top x)).mp
-    have h' := congrArg (fun z : ℝ => z / (keys T).card) (h (fun y => if y = x then 1 else 0))
-    rw [PMF.map_apply_toReal, PMF.map_apply_toReal]
-    simpa only [← source_expect, mul_ite, mul_one, mul_zero, eq_comm] using h'
-  exact ⟨heq (fun score => by rw [sum_first, sum_first]),
-    heq (fun score => by rw [sum_second T hα, sum_second T hα])⟩
+      (source T).map (second α m) = (source T).map (second α m') :=
+  ⟨OddSources.taggedAffine_privacy {Branch.central} (by decide)
+      (tag := .right) (by decide) (by decide) T one_ne_zero m m',
+    OddSources.taggedAffine_privacy {Branch.central} (by decide)
+      (tag := .left) (by decide) (by decide) T hα m m'⟩
 
 /-- Every deterministic bit extractor has error at least `1 / 6` on an allowed flat source.
 This is the three-branch case of the common odd-branch obstruction. -/
@@ -324,7 +254,7 @@ theorem paddedSource_eq_map [Fintype V] [DecidableEq V] [Nonempty V]
 def paddedFirst [Field V] (m : V) (k : PaddedKey V) : Share V :=
   first m ⟨k.branch.getD .central, k.index⟩
 
-/-- The fourth branch duplicates the central sharing rule. -/
+/-- The unsupported fourth branch sends the untagged central share. -/
 def paddedSecond [Field V] (α m : V) (k : PaddedKey V) : Share V :=
   second α m ⟨k.branch.getD .central, k.index⟩
 

@@ -31,17 +31,21 @@ and nonempty for tightness. The two nonempty branch classes must have sizes `a` 
 uses a half set whose existence is proved, rather than assumed.
 
 For Theorem 4.1 take `|B| = 2*n-1`; for Theorem 5.1 take `|B| = 2^r-1`.
-Threshold schemes and their privacy are separate consumers of this source API.
+The two-out-of-two and two-out-of-`n` schemes use the same tagged affine map. Each party has one
+side branch that reveals the index. Erasing it leaves as many ordinary-share keys as in the
+central class.
 
 ## Main definitions
 
 * `keys`: the allowed branch/index pairs for a choice of indices.
 * `source`: the uniform law on those pairs.
+* `taggedAffine`: ordinary affine shares and the tagged index on a selected side branch.
 * `indexCount`: the number of keys at a specified set of indices.
 
 ## Main results
 
 * `no_bit_extractor`, `no_string_extractor`: actual-source lower bounds `1/(2*|B|)`.
+* `taggedAffine_expect`, `taggedAffine_privacy`: the shared score formula and privacy.
 * `balanced_index_upper`: the all-source upper bound for a balanced index bit.
 * `exists_tight_index_extractor`: existence of that bit and an actual source attaining equality.
 * `support_source`, `minEntropy_source`: exact support and min-entropy of each source.
@@ -136,8 +140,8 @@ theorem sum_keys (A : Finset B) (T : Finset I) (f : Key B I → ℝ) :
   change (∑ b ∈ A, ∑ i ∈ T, f ⟨b, i⟩) +
     (∑ b ∈ univ \ A, ∑ i ∈ univ \ T, f ⟨b, i⟩) = _
   rw [sum_comm, sum_comm (s := univ \ A)]
-  conv_lhs => arg 1; rw [show T = univ.filter (· ∈ T) by ext; simp, sum_filter]
-  conv_lhs => arg 2; rw [show univ \ T = univ.filter (· ∉ T) by ext; simp, sum_filter]
+  conv_lhs => arg 1; rw [← univ_inter T, ← filter_mem_eq_inter, sum_filter]
+  conv_lhs => arg 2; rw [sdiff_eq_filter, sum_filter]
   rw [← sum_add_distrib]
   apply sum_congr rfl
   intro i _
@@ -153,9 +157,61 @@ theorem source_expect [Nonempty I] (A : Finset B) (hA : A.Nonempty)
   simp_rw [apply_ite ENNReal.toReal, ENNReal.toReal_inv, ENNReal.toReal_natCast,
     ENNReal.toReal_zero, ite_mul, zero_mul]
   rw [← sum_filter, ← mul_sum]
-  have hs : univ.filter (fun k => k ∈ keys A T) = keys A T := by ext; simp
-  rw [hs]
+  rw [filter_mem_eq_inter, univ_inter]
   ring
+
+/-- The selected side branch reveals the tagged index. Every other branch gives the
+affine value with slope `a` and message `m`. -/
+@[expose] def taggedAffine [Field I] (tag : B) (a m : I) (k : Key B I) : Sum I I :=
+  if tag = k.branch then .inr k.index else .inl (a * k.index + m)
+
+/-- When the ordinary-share multiplicities agree across the two branch classes, the
+normalized share score depends only on the source support and the scoring function. -/
+theorem taggedAffine_expect [Field I] (A : Finset B) (hA : A.Nonempty)
+    {tag : B} (htag : tag ∈ univ \ A) (hcard : ((univ \ A).erase tag).card = A.card)
+    (T : Finset I) {a : I} (ha : a ≠ 0) (m : I) (score : Sum I I → ℝ) :
+    (∑ k, (source A hA ⟨tag, htag⟩ T k).toReal * score (taggedAffine tag a m k)) =
+      (A.card * (∑ x : I, score (.inl x)) + ∑ i ∈ univ \ T, score (.inr i)) /
+        (keys A T).card := by
+  rw [source_expect A hA ⟨tag, htag⟩ T (fun k => score (taggedAffine tag a m k)), sum_keys]
+  congr 1
+  let ordinary (i : I) : ℝ := score (.inl (a * i + m))
+  have hc (i : I) : (∑ b ∈ A, score (taggedAffine tag a m ⟨b, i⟩)) =
+      A.card * ordinary i := by
+    rw [sum_congr rfl (g := fun _ => ordinary i)]
+    · simp
+    · intro b hb
+      have hne : tag ≠ b := fun h => (mem_sdiff.mp htag).2 (h.symm ▸ hb)
+      simp [taggedAffine, hne, ordinary]
+  have hs (i : I) : (∑ b ∈ univ \ A, score (taggedAffine tag a m ⟨b, i⟩)) =
+      A.card * ordinary i + score (.inr i) := by
+    rw [← sum_erase_add _ _ htag, sum_congr rfl (g := fun _ => ordinary i)]
+    · simp [taggedAffine, hcard]
+    · intro b hb
+      simp [taggedAffine, Ne.symm (mem_erase.mp hb).1, ordinary]
+  have hp : (∑ i, ordinary i) = ∑ x : I, score (.inl x) :=
+    Equiv.sum_comp ((Equiv.mulLeft₀ a ha).trans (Equiv.addRight m))
+      (fun x : I => score (.inl x))
+  rw [← hp, mul_sum, sdiff_eq_filter univ T, sum_filter, ← sum_add_distrib]
+  apply sum_congr rfl
+  intro i _
+  by_cases hi : i ∈ T <;> simp [hc, hs, hi]
+
+/-- Every single tagged affine share has a message-independent law under the same count
+condition as `taggedAffine_expect`. -/
+theorem taggedAffine_privacy [Field I] (A : Finset B) (hA : A.Nonempty)
+    {tag : B} (htag : tag ∈ univ \ A) (hcard : ((univ \ A).erase tag).card = A.card)
+    (T : Finset I) {a : I} (ha : a ≠ 0) (m m' : I) :
+    (source A hA ⟨tag, htag⟩ T).map (taggedAffine tag a m) =
+      (source A hA ⟨tag, htag⟩ T).map (taggedAffine tag a m') := by
+  classical
+  ext x
+  apply (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp
+  let score (y : Sum I I) : ℝ := if y = x then 1 else 0
+  have h := (taggedAffine_expect A hA htag hcard T ha m score).trans
+    (taggedAffine_expect A hA htag hcard T ha m' score).symm
+  rw [PMF.map_apply_toReal, PMF.map_apply_toReal]
+  simpa only [score, mul_ite, mul_one, mul_zero, eq_comm] using h
 
 /-- Complementary sources partition the entire key alphabet. -/
 theorem card_keys_add_compl (A : Finset B) (T : Finset I) :
@@ -189,9 +245,7 @@ private theorem odd_signed_sum (A : Finset B) (hodd : Odd (Fintype.card B))
       (∑ b ∈ A, BitString.signVal (e b)) - ∑ b ∈ univ \ A, BitString.signVal (e b) := by
     rw [← sum_filter_add_sum_filter_not (s := univ) (p := fun b => b ∈ A)]
     simp only [Int.cast_add, Int.cast_sum]
-    have ha : univ.filter (fun b => b ∈ A) = A := by ext; simp
-    have hc : univ.filter (fun b => b ∉ A) = univ \ A := by ext; simp
-    rw [ha, hc]
+    rw [filter_mem_eq_inter, univ_inter, ← sdiff_eq_filter]
     have ha' : ∀ b ∈ A, (z b : ℝ) = BitString.signVal (e b) := by
       intro b hb
       simp [z, hb, BitString.signVal]
@@ -315,7 +369,7 @@ theorem source_index_probability [Nonempty I] (A : Finset B) (hA : A.Nonempty)
   rw [he, source_expect, sum_keys]
   congr 1
   rw [indexCount, Nat.cast_sum]
-  conv_rhs => rw [show S = univ.filter (· ∈ S) by ext; simp, sum_filter]
+  conv_rhs => rw [← univ_inter S, ← filter_mem_eq_inter, sum_filter]
   apply sum_congr rfl
   intro i _
   by_cases hi : i ∈ S <;> by_cases ht : i ∈ T <;> simp [hi, ht]
@@ -402,8 +456,10 @@ theorem exists_tight_index_extractor [Nonempty I] (A : Finset B) (hA : A.Nonempt
     rw [card_sdiff_of_subset (subset_univ S), card_univ, hcard, hh]
     omega
   let g : I → Bool := fun i => decide (i ∈ S)
-  have hg : (univ.filter fun i => g i = true) = S := by ext; simp [g]
-  have hgc : (univ.filter fun i => g i = false) = univ \ S := by ext; simp [g]
+  have hg : (univ.filter fun i => g i = true) = S := by
+    simp only [g, decide_eq_true_eq, filter_mem_eq_inter, univ_inter]
+  have hgc : (univ.filter fun i => g i = false) = univ \ S := by
+    simp only [g, decide_eq_false_iff_not, sdiff_eq_filter]
   have hup := balanced_index_upper A hA hAc a hclasses S hS
   have hb : Fintype.card B = 2 * a + 1 := by
     have hc : (univ \ A).card = Fintype.card B - A.card := by
