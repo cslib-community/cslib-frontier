@@ -804,7 +804,7 @@ private theorem hybrid_to_ideal_step (E : WordPKEScheme) (split κ : ℕ) (C : F
             StateT.run, ProbOracleComp.runWith_sample, PMF.map, PMF.bind_bind, Function.comp_def]
 
 private theorem runWith_hybrid_eq_ideal_of_queryBounded (E : WordPKEScheme) (split κ : ℕ)
-    (C : Finset (Fin 2)) {α : Type} (wprog : WordOracleComp pkeExecWire.Channel α) :
+    (C : Finset (Fin 2)) {α : Type} (wprog : FunctionOracleComp pkeExecWire.Channel α) :
     ∀ (s0 : HybridPKEState) (rem : ℕ), wprog.IsQueryBounded rem →
       hybridKeyGenInv s0 → s0.encCount + rem ≤ split →
       let oI : pkeExecWire.Channel × List Bool →

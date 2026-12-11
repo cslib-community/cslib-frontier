@@ -72,7 +72,7 @@ theorem neg_one_pow_mul_prod_sub {R : Type*} [CommRing R] {r : ℕ} (x : Fin r �
     ext i
     simp only [s1, s2, mem_union, mem_filter, mem_univ, true_and, iff_true]
     omega
-  have hcard2 : #s2 = r - m := Fin.card_filter_le_val m
+  have hcard2 : #s2 = r - m := Cslib.ForMathlib.Fin.card_filter_le_val m
   have h2 : (-1 : R) ^ (r - m) * ∏ i ∈ s2, (t - x i) = ∏ i ∈ s2, (x i - t) := by
     rw [← hcard2, ← Finset.prod_neg]
     exact Finset.prod_congr rfl fun _ _ => by ring

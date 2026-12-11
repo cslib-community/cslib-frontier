@@ -149,6 +149,7 @@ variable {F ι κ Seed : Type} [Field F] [DecidableEq F] {proofSpec : OracleSpec
 /-- With the seed fixed, run the quotient verifier on the right oracle (quotient and auxiliary
 proof), and on acceptance read the word on the left and the quotient on the right at the
 selected coordinate. -/
+@[expose]
 noncomputable def vanishingReedSolomonOracleCheck (α : ι → F) (H : Finset F)
     (coordinate : Seed → ι)
     (checkQuotient : Seed → OracleComp ((fun _ : ι => F) ⊕ₒ proofSpec) Bool) (seed : Seed) :
@@ -195,6 +196,7 @@ theorem isQueryBounded_vanishingReedSolomonOracleCheck (α : ι → F) (H : Fins
 
 /-- Sample one tape, giving its `r`-bit prefix to the quotient verifier and its `l`-bit prefix
 to the coordinate decoder. Both prefixes come from the same `max r l` fair bits. -/
+@[expose]
 noncomputable def vanishingReedSolomonRandomCheck (α : ι → F) (H : Finset F) (r l : ℕ)
     (coordinate : List Bool → ι)
     (checkQuotient : List Bool → OracleComp ((fun _ : ι => F) ⊕ₒ proofSpec) Bool) :
@@ -209,14 +211,15 @@ price for external queries. In the query-count model the coordinate decoder is p
 theorem isCostBounded_vanishingReedSolomonRandomCheck (α : ι → F) (H : Finset F) (r l : ℕ)
     (coordinate : List Bool → ι)
     (checkQuotient : List Bool → OracleComp ((fun _ : ι => F) ⊕ₒ proofSpec) Bool)
-    {q : ℕ} (hq : ∀ seed, (checkQuotient seed).IsQueryBounded q)
+    {q : ℕ} (hq : ∀ seed, seed.length ≤ r → (checkQuotient seed).IsQueryBounded q)
     (coinPrice : ℕ → ℕ) (queryPrice : ℕ) :
     IsCostBounded (Sum.elim coinPrice (fun _ => queryPrice))
       (vanishingReedSolomonRandomCheck α H r l coordinate checkQuotient)
       (max r l * coinPrice 1 + (q + 2) * queryPrice) := by
   exact ProbOracleComp.isCostBounded_sampleList_bind_liftRight (max r l)
     (fun tape => isQueryBounded_vanishingReedSolomonOracleCheck α H
-      (fun t => coordinate (t.take l)) (fun t => checkQuotient (t.take r)) tape (hq (tape.take r)))
+      (fun t => coordinate (t.take l)) (fun t => checkQuotient (t.take r)) tape
+      (hq (tape.take r) (List.length_take_le r tape)))
     coinPrice queryPrice
 
 /-- For fixed word, quotient, and proof replies, the sampled program has the law of applying the

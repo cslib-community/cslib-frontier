@@ -1047,7 +1047,7 @@ example :
 example :
     let old : CascadeChildRouterState := ⟨[[false]], [([false], [false, true])]⟩
     let next : CascadeChildRouterState := { old with parents := [[false], [true]] }
-    let forwarded : WordOracleComp ℕ (List Bool × CascadeChildRouterState) := do
+    let forwarded : FunctionOracleComp ℕ (List Bool × CascadeChildRouterState) := do
       let reply ← ProbOracleComp.query (1, [false])
       return (reply.take 2, next)
     cascadeChildRoute (boundedWords 2) (fun _ => 1) toggle 2 1 [true, false] old = forwarded ∧
@@ -1076,7 +1076,7 @@ example :
   isQueryBounded_cascadeChildRouter _ _ _ _ _ adaptiveSides_isQueryBounded
 
 -- A short label determines the order in which the two parents are visited.
-private def visitBothParents : WordOracleComp Unit Bool := do
+private def visitBothParents : FunctionOracleComp Unit Bool := do
   let short ← ProbOracleComp.query ((), [false])
   let start := short.headD false
   let first ← ProbOracleComp.query ((), [start, false])
@@ -1219,7 +1219,7 @@ example :
   dsimp only
   let hvalid := (ComputableInPolyTime.snd encUnary encBits).length_bits_comp.unary_decide_eq
     (.const 0)
-  have hq : (pure true : WordOracleComp Unit Bool).IsQueryBounded 0 := .pure _ _
+  have hq : (pure true : FunctionOracleComp Unit Bool).IsQueryBounded 0 := .pure _ _
   obtain ⟨_, _, _, h⟩ := advantage_cascade_le_pointwise
     (valid := fun _ word => decide (word.length = 0)) (family := fun key _ => key)
     (adversary := fun _ _ => pure true) 2 0 0 hvalid (.const 1) (by decide)

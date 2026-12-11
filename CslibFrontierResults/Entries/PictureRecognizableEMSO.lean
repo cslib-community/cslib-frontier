@@ -33,14 +33,14 @@ register_result "giammarresi-restivo-picture-rec-emso" where
     Cslib.Picture.IsRecognizable.emsoDefinable
   ]
   review := .recorded
-  scope := "Finite rectangular pictures over a finite alphabet α (Picture α), with bordered \
-    2 × 2 local tiles over Option Γ (none = #), letter-to-letter projections (TilingSystem, \
-    IsRecognizable), and monadic existential second-order logic (Cslib.Logic.ESO.Sentence with \
-    IsMonadic) over the picture signature {S₁, S₂, (P_a)_{a ∈ α}} (vertical and horizontal \
-    successors and letter predicates). Both directions hold on all finite rectangles; zero-\
-    dimension pictures have empty position domain and all-border tile set {Tile.allBorder}, so \
-    both formalisms treat all zero-dimension pictures uniformly (matching Σ^{++} when restricted \
-    to nonempty pictures and Σ^{**} = Σ^{++} ∪ {Λ} with the unique empty picture). The direction \
-    REC ⊆ EMSO (Picture.Logic) holds without finiteness of α; the converse EMSO ⊆ REC \
-    (Picture.EMSO) requires [Finite α] and uses Threshold Hanf locality on bounded-ball grids \
-    with local view-propagation and 2D prefix-sum tiles."
+  scope := "Finite rectangular pictures over a finite alphabet α (Picture α, enforcing \
+    empty_iff : rows = 0 ↔ cols = 0 so Σ^{**} = Σ^{++} ∪ {Λ} has positive rectangles plus the \
+    unique 0 × 0 empty picture Picture.empty α), with bordered 2 × 2 local tiles over Option Γ \
+    (none = #), letter-to-letter projections (TilingSystem, IsRecognizable), and monadic \
+    existential second-order logic (Cslib.Logic.ESO.Sentence with IsMonadic) over the picture \
+    signature {S₁, S₂, (P_a)_{a ∈ α}} (vertical and horizontal successors and letter predicates). \
+    The empty picture Λ has empty position domain and tile set {Tile.allBorder}, with \
+    localLanguage {Tile.allBorder} = {Picture.empty α}. The direction REC ⊆ EMSO (Picture.Logic) \
+    holds without finiteness of α; the converse EMSO ⊆ REC (Picture.EMSO) requires [Finite α] and \
+    uses Threshold Hanf locality on bounded-ball grids with local view-propagation and 2D \
+    prefix-sum tiles."

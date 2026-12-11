@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.FirstOrder.Locality.Hanf
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
 # Threshold Hanf locality for bounded-ball finite structures
@@ -19,9 +18,9 @@ neighborhood type occurs with the exact same multiplicity). On bounded-degree (m
 bounded-ball) finite structures, exact multiplicity agreement is not needed: agreement up to a
 finite threshold `t` exceeding `n * B` (where `B` bounds the cardinality of every
 radius-`(2 * R + 1)` single-point ball) already implies that Duplicator wins the `n`-round
-Ehrenfeucht–Fraïssé game, and hence that the two structures satisfy the same relational first-order
-sentences of quantifier rank at most `n` [GiammarresiRestivoSeibertThomas1996],
-[GiammarresiRestivo1997], [Libkin2004].
+Ehrenfeucht–Fraïssé game (when `M` is nonempty), and hence that the two structures satisfy the
+same relational first-order sentences of quantifier rank at most `n`
+[GiammarresiRestivoSeibertThomas1996], [GiammarresiRestivo1997], [Libkin2004].
 
 ## Main definitions
 
@@ -120,7 +119,7 @@ theorem ThresholdHanf.symm {R t : ℕ} (h : ThresholdHanf L R t M N) : Threshold
 /-- One direction of `ThresholdHanf.of_refinement`: comparing counts of points with radius-`R`
 neighborhood isomorphic to a center `c : M`. -/
 private theorem min_ncard_nbhdIso_of_refinement {Q : Type*} [Finite M] [Finite N] [Finite Q]
-    [Nonempty M] {R t : ℕ} (κM : M → Q) (κN : N → Q)
+    {R t : ℕ} (κM : M → Q) (κN : N → Q)
     (hMM : ∀ x₁ x₂ : M, κM x₁ = κM x₂ → NbhdIso L R (fun _ : Fin 1 => x₁) (fun _ : Fin 1 => x₂))
     (hMN : ∀ (x : M) (y : N), κM x = κN y →
       NbhdIso L R (fun _ : Fin 1 => x) (fun _ : Fin 1 => y))
@@ -128,6 +127,7 @@ private theorem min_ncard_nbhdIso_of_refinement {Q : Type*} [Finite M] [Finite N
     (c : M) :
     min ({x : M | NbhdIso L R (fun _ : Fin 1 => c) (fun _ : Fin 1 => x)}.ncard) t =
     min ({y : N | NbhdIso L R (fun _ : Fin 1 => c) (fun _ : Fin 1 => y)}.ncard) t := by
+  have : Nonempty M := ⟨c⟩
   by_cases ht : t = 0
   · simp [ht]
   classical
@@ -158,7 +158,7 @@ private theorem min_ncard_nbhdIso_of_refinement {Q : Type*} [Finite M] [Finite N
 neighborhood isomorphism and have equal fiber counts up to threshold `t`, then `M` and `N` are
 threshold-`t` Hanf-equivalent at radius `R`. -/
 theorem ThresholdHanf.of_refinement {Q : Type*} [Finite M] [Finite N] [Finite Q]
-    [Nonempty M] [Nonempty N] {R t : ℕ} (κM : M → Q) (κN : N → Q)
+    {R t : ℕ} (κM : M → Q) (κN : N → Q)
     (hMM : ∀ x₁ x₂ : M, κM x₁ = κM x₂ → NbhdIso L R (fun _ : Fin 1 => x₁) (fun _ : Fin 1 => x₂))
     (hNN : ∀ y₁ y₂ : N, κN y₁ = κN y₂ → NbhdIso L R (fun _ : Fin 1 => y₁) (fun _ : Fin 1 => y₂))
     (hMN : ∀ (x : M) (y : N), κM x = κN y →
@@ -167,15 +167,18 @@ theorem ThresholdHanf.of_refinement {Q : Type*} [Finite M] [Finite N] [Finite Q]
     ThresholdHanf L R t M N := by
   refine ⟨min_ncard_nbhdIso_of_refinement κM κN hMM hMN hcnt, fun d => ?_⟩
   exact (min_ncard_nbhdIso_of_refinement κN κM hNN
-    (fun y x h => (hMN x y h.symm).symm) (fun q => (hcnt q).symm) d).symm
+    (fun y x h => letI : Nonempty M := ⟨x⟩; (hMN x y h.symm).symm)
+    (fun q => (hcnt q).symm) d).symm
 
 /-- Radius-`R` singleton neighborhood equivalence on `M`, used for downward monotonicity. -/
-private def nbhdSetoid [Nonempty M] (R : ℕ) : Setoid M where
+private def nbhdSetoid (R : ℕ) : Setoid M where
   r x y := NbhdIso L R (fun _ : Fin 1 => x) (fun _ : Fin 1 => y)
-  iseqv := ⟨fun _ => NbhdIso.refl _ _, fun h => h.symm, fun h₁ h₂ => h₁.trans h₂⟩
+  iseqv := ⟨fun _ => NbhdIso.refl _ _,
+    fun {x _} h => letI : Nonempty M := ⟨x⟩; h.symm,
+    fun h₁ h₂ => h₁.trans h₂⟩
 
 /-- Downward monotonicity of threshold Hanf equivalence in the radius. -/
-theorem ThresholdHanf.mono [Finite M] [Finite N] [Nonempty M] [Nonempty N]
+theorem ThresholdHanf.mono [Finite M] [Finite N]
     {d R t : ℕ} (hdR : d ≤ R) (h : ThresholdHanf L R t M N) :
     ThresholdHanf L d t M N := by
   by_cases ht : t = 0
@@ -197,23 +200,28 @@ theorem ThresholdHanf.mono [Finite M] [Finite N] [Nonempty M] [Nonempty N]
   · intro x₁ x₂ hx
     exact (Quotient.exact hx).mono hdR
   · intro y₁ y₂ hy
-    have h1 := (hmatch y₁).choose_spec
-    have h2 := (hmatch y₂).choose_spec
-    exact ((h1.trans (Quotient.exact hy)).trans h2.symm).mono hdR
+    have : Nonempty N := ⟨y₂⟩
+    exact (((hmatch y₁).choose_spec.trans (Quotient.exact hy)).trans
+      (hmatch y₂).choose_spec.symm).mono hdR
   · intro x y hxy
+    have : Nonempty N := ⟨y⟩
     exact ((Quotient.exact hxy).trans (hmatch y).choose_spec.symm).mono hdR
   · intro q
     induction q using Quotient.inductionOn with
     | h c =>
+      have : Nonempty M := ⟨c⟩
       have hMset : {x : M | κM x = Quotient.mk _ c} =
           {x : M | NbhdIso L R (fun _ : Fin 1 => c) (fun _ : Fin 1 => x)} := by
         ext x
-        exact ⟨fun hx => (Quotient.exact hx).symm, fun hx => Quotient.sound hx.symm⟩
+        exact ⟨fun hx => letI : Nonempty M := ⟨x⟩; (Quotient.exact hx).symm,
+          fun hx => Quotient.sound hx.symm⟩
       have hNset : {y : N | κN y = Quotient.mk _ c} =
           {y : N | NbhdIso L R (fun _ : Fin 1 => c) (fun _ : Fin 1 => y)} := by
         ext y
+        have : Nonempty N := ⟨y⟩
         constructor
         · intro hy
+          have : Nonempty M := ⟨(hmatch y).choose⟩
           exact (Quotient.exact hy).symm.trans (hmatch y).choose_spec.symm
         · intro hy
           exact Quotient.sound ((hmatch y).choose_spec.symm.trans hy.symm)
@@ -222,37 +230,22 @@ theorem ThresholdHanf.mono [Finite M] [Finite N] [Nonempty M] [Nonempty N]
 
 /-! ### Threshold Hanf locality for Ehrenfeucht–Fraïssé games -/
 
-private theorem ncard_ball_le_of_forall [Finite M] {k s B : ℕ} (a : Fin k → M)
+private theorem ncard_ball_le_of_forall [Finite M] {s B : ℕ}
     (hB : ∀ x : M, (ball L (fun _ : Fin 1 => x) s).ncard ≤ B) :
-    (ball L a s).ncard ≤ k * B := by
-  have hunion : ball L a s = ⋃ i : Fin k, ball L (fun _ : Fin 1 => a i) s := by
-    ext x
-    simp [mem_ball]
-  rw [hunion]
-  calc (⋃ i : Fin k, ball L (fun _ : Fin 1 => a i) s).ncard
-      ≤ ∑ i : Fin k, (ball L (fun _ : Fin 1 => a i) s).ncard := by
-        classical
-        let _ := Fintype.ofFinite M
-        have hEq : ∀ S : Set M, S.ncard = (Finset.univ.filter fun x => x ∈ S).card := fun S => by
-          rw [Set.ncard_eq_toFinset_card']; congr 1; ext x; simp
-        rw [hEq]
-        simp_rw [hEq]
-        have hsub : (Finset.univ.filter fun x => x ∈ ⋃ i : Fin k, ball L (fun _ : Fin 1 => a i) s) ⊆
-            Finset.univ.biUnion fun i : Fin k =>
-              Finset.univ.filter fun x => x ∈ ball L (fun _ : Fin 1 => a i) s := by
-          intro x hx
-          simp only [Finset.mem_filter, Finset.mem_univ, Set.mem_iUnion, true_and,
-            Finset.mem_biUnion] at hx ⊢
-          exact hx
-        exact (Finset.card_le_card hsub).trans Finset.card_biUnion_le
-    _ ≤ ∑ _i : Fin k, B := Finset.sum_le_sum fun i _ => hB (a i)
-    _ = k * B := by simp
+    ∀ {k : ℕ} (a : Fin k → M), (ball L a s).ncard ≤ k * B
+  | 0, a => by
+    have : ball L a s = ∅ := Set.eq_empty_iff_forall_notMem.2 fun _ h =>
+      let ⟨i, _⟩ := mem_ball.1 h; Fin.elim0 i
+    simp [this]
+  | k + 1, a => by
+    rw [← Fin.snoc_init_self a, ball_snoc, Nat.succ_mul]
+    exact (Set.ncard_union_le _ _).trans (Nat.add_le_add (ncard_ball_le_of_forall hB _) (hB _))
 
 /-- One forth move in the threshold-Hanf game: given a radius-`(3d + 1)` neighborhood isomorphism
 between `k`-tuples `a` and `b`, threshold-`t` agreement at radius `d`, and a bound `k * B < t` on
 the radius-`(2d + 1)` ball of `b`, every move `c : M` has a matching move `c' : N` extending the
 neighborhood isomorphism at radius `d`. -/
-private theorem threshold_step [Finite M] [Finite N] [Nonempty M]
+private theorem threshold_step [Finite M] [Finite N]
     {k d B t : ℕ} {a : Fin k → M} {b : Fin k → N}
     (hB_N : ∀ y : N, (ball L (fun _ : Fin 1 => y) (2 * d + 1)).ncard ≤ B)
     (hkB : k * B < t)
@@ -260,6 +253,7 @@ private theorem threshold_step [Finite M] [Finite N] [Nonempty M]
     (hab : NbhdIso L (3 * d + 1) a b) (c : M) :
     ∃ c' : N, NbhdIso L d (Fin.snoc a c : Fin (k + 1) → M)
       (Fin.snoc b c' : Fin (k + 1) → N) := by
+  have : Nonempty M := ⟨c⟩
   obtain ⟨h, Hh⟩ := nbhdIso_iff.1 hab
   set S := ball L a (2 * d + 1)
   set T := ball L b (2 * d + 1)
@@ -293,7 +287,7 @@ private theorem threshold_step [Finite M] [Finite N] [Nonempty M]
       have hMdiff : 0 < (AM \ S).ncard := (Set.ncard_pos (Set.toFinite _)).2 ⟨c, hcMem⟩
       have hTle : (T ∩ AN).ncard ≤ k * B :=
         (Set.ncard_le_ncard Set.inter_subset_left (Set.toFinite _)).trans
-          (ncard_ball_le_of_forall b hB_N)
+          (ncard_ball_le_of_forall hB_N b)
       change min AM.ncard t = min AN.ncard t at hcount
       omega
     obtain ⟨c', hc'AN, hc'T⟩ := (Set.ncard_pos (Set.toFinite _)).1 hposDiff
@@ -330,52 +324,46 @@ private theorem ThresholdHanf.duplicatorWins_aux [Finite M] [Finite N] [Nonempty
     · obtain ⟨c, hc⟩ := threshold_step hBMd hkB hHd.symm hab.symm c'
       exact ⟨c, duplicatorWins_aux hB_M hB_N hT hH (by omega) hc.symm⟩
 
-/-- **Threshold Hanf locality for Ehrenfeucht–Fraïssé games**: if two finite nonempty structures
-agree on nullary relations, have all radius-`(2 * R + 1)` single-point balls of size at most `B`
-(where `R = (3 ^ n - 1) / 2`), and agree up to threshold `t > n * B` on all radius-`R` singleton
-neighborhood counts, then Duplicator wins the `n`-round Ehrenfeucht–Fraïssé game. -/
-theorem ThresholdHanf.duplicatorWins [Finite M] [Finite N] [Nonempty M] [Nonempty N]
+/-- **Threshold Hanf locality for Ehrenfeucht–Fraïssé games**: if `M` is finite and nonempty, `N`
+is finite, all radius-`(2 * R + 1)` single-point balls have size at most `B` (where
+`R = (3 ^ n - 1) / 2`), and `M` and `N` agree up to threshold `t > n * B` on all radius-`R`
+singleton neighborhood counts, then Duplicator wins the `n`-round Ehrenfeucht–Fraïssé game.
+Nonemptiness of `N` and agreement on nullary relations follow from `Nonempty M` and `0 < t`. -/
+theorem ThresholdHanf.duplicatorWins [Finite M] [Finite N] [Nonempty M]
     {n B t : ℕ}
-    (hnull : ∀ R : L.Relations 0, RelMap R (Fin.elim0 : Fin 0 → M) ↔
-      RelMap R (Fin.elim0 : Fin 0 → N))
     (hB_M : ∀ x : M, (ball L (fun _ : Fin 1 => x) (2 * ((3 ^ n - 1) / 2) + 1)).ncard ≤ B)
     (hB_N : ∀ y : N, (ball L (fun _ : Fin 1 => y) (2 * ((3 ^ n - 1) / 2) + 1)).ncard ≤ B)
     (hT : n * B < t)
     (hH : ThresholdHanf L ((3 ^ n - 1) / 2) t M N) :
     DuplicatorWins L n (Fin.elim0 : Fin 0 → M) (Fin.elim0 : Fin 0 → N) := by
+  obtain ⟨c₀⟩ := ‹Nonempty M›
+  have hMpos : 0 < ({x : M | NbhdIso L ((3 ^ n - 1) / 2) (fun _ : Fin 1 => c₀)
+      (fun _ : Fin 1 => x)}).ncard :=
+    (Set.ncard_pos (Set.toFinite _)).2 ⟨c₀, NbhdIso.refl _ _⟩
+  have hmin := hH.1 c₀
+  have hNpos : 0 < ({y : N | NbhdIso L ((3 ^ n - 1) / 2) (fun _ : Fin 1 => c₀)
+      (fun _ : Fin 1 => y)}).ncard := by omega
+  obtain ⟨d₀, hcd⟩ := (Set.ncard_pos (Set.toFinite _)).1 hNpos
+  have : Nonempty N := ⟨d₀⟩
+  obtain ⟨h, Hh⟩ := nbhdIso_iff.1 hcd
   have h0 : NbhdIso L ((3 ^ n - 1) / 2) (Fin.elim0 : Fin 0 → M) (Fin.elim0 : Fin 0 → N) := by
-    refine nbhdIso_iff.2 ⟨fun _ => Classical.arbitrary N, ⟨?_, fun i => Fin.elim0 i, ?_⟩⟩
-    · have hbM : ball L (Fin.elim0 : Fin 0 → M) ((3 ^ n - 1) / 2) = ∅ := by
-        ext x; simp [mem_ball]
-      have hbN : ball L (Fin.elim0 : Fin 0 → N) ((3 ^ n - 1) / 2) = ∅ := by
-        ext y; simp [mem_ball]
-      rw [hbM, hbN]
-      exact Set.bijOn_empty _
-    · intro l R f hf
-      cases l with
-      | zero =>
-        rw [Subsingleton.elim ((fun _ : M => Classical.arbitrary N) ∘ f) Fin.elim0,
-          Subsingleton.elim f Fin.elim0]
-        exact (hnull R).symm
-      | succ l =>
-        exfalso
-        obtain ⟨i, -⟩ := mem_ball.1 (hf 0)
-        exact Fin.elim0 i
+    have hr := Hh.restrict (x := (Fin.elim0 : Fin 0 → M)) (l := 0) (d := (3 ^ n - 1) / 2)
+      (fun i => Fin.elim0 i) (by omega)
+    rw [Subsingleton.elim (h ∘ Fin.elim0) Fin.elim0] at hr
+    exact hr.nbhdIso
   exact hH.duplicatorWins_aux hB_M hB_N hT (by omega) h0
 
 /-- **Threshold Hanf locality for sentences**: under the hypotheses of
-`ThresholdHanf.duplicatorWins`, two finite nonempty structures over a relational language satisfy
-the same first-order sentences of quantifier rank at most `n`. -/
+`ThresholdHanf.duplicatorWins`, `M` and `N` satisfy the same first-order sentences of quantifier
+rank at most `n` over a relational language. -/
 theorem ThresholdHanf.realize_sentence_iff [L.IsRelational] [Finite M] [Finite N]
-    [Nonempty M] [Nonempty N] {n B t : ℕ}
-    (hnull : ∀ R : L.Relations 0, RelMap R (Fin.elim0 : Fin 0 → M) ↔
-      RelMap R (Fin.elim0 : Fin 0 → N))
+    [Nonempty M] {n B t : ℕ}
     (hB_M : ∀ x : M, (ball L (fun _ : Fin 1 => x) (2 * ((3 ^ n - 1) / 2) + 1)).ncard ≤ B)
     (hB_N : ∀ y : N, (ball L (fun _ : Fin 1 => y) (2 * ((3 ^ n - 1) / 2) + 1)).ncard ≤ B)
     (hT : n * B < t)
     (hH : ThresholdHanf L ((3 ^ n - 1) / 2) t M N)
     {φ : L.Sentence} (hφ : quantifierRank φ ≤ n) :
     M ⊨ φ ↔ N ⊨ φ :=
-  (hH.duplicatorWins hnull hB_M hB_N hT).realize_iff hφ
+  (hH.duplicatorWins hB_M hB_N hT).realize_iff hφ
 
 end Cslib.Logic.FO.Locality

@@ -158,7 +158,8 @@ variable (F : PrimeOrderGroupFamily)
 against any environment resource predicate `Within`, reusing `idealJoint_ddhOTProb_empty`. -/
 theorem ddhOTProbFamily_empty_semiHonestWithin {Resource : Type*} (setup : ℕ → PMF F.Desc)
     (Within : ℕ → Resource → Environment F.ddhOTProbFamily ∅ → Prop) :
-    F.ddhOTProbFamily.SemiHonestWithin setup ∅ F.ddhOTEncoding Within (fun _ _ => 0) :=
+    F.ddhOTProbFamily.SemiHonestWithin (fun _ _ => noOracleWorld)
+      (fun _ d => otFunctionality (F.Carrier d)) setup ∅ F.ddhOTEncoding Within (fun _ _ => 0) :=
   ProtocolFamily.SemiHonestWithin.of_perfect
     (SimulatorFamily.isPPT_empty F.ddhOTEncoding) Within F.idealJoint_ddhOTProb_empty
 
@@ -168,8 +169,10 @@ corrupted sender (`{0}`), every environment (regardless of resources) has advant
 theorem ddhOTProbFamily_sender_indistinguishableWithin {Resource : Type*}
     (setup : ℕ → PMF F.Desc)
     (Within : ℕ → Resource → Environment F.ddhOTProbFamily {0} → Prop) :
-    Game.IndistinguishableWithin (F.ddhOTProbFamily.realGame setup {0})
-      (F.ddhOTProbFamily.idealGame setup {0} F.ddhOTSenderSimProb)
+    Game.IndistinguishableWithin
+      (F.ddhOTProbFamily.realGame (fun _ _ => noOracleWorld) setup {0})
+      (F.ddhOTProbFamily.idealGame (fun _ d => otFunctionality (F.Carrier d)) setup {0}
+        F.ddhOTSenderSimProb)
       Within (fun n _ => 2 / 2 ^ n) :=
   fun n _ Z _ => F.advantage_ddhOTProbSenderGame_le setup Z n
 
@@ -177,7 +180,9 @@ theorem ddhOTProbFamily_sender_indistinguishableWithin {Resource : Type*}
 for `F.ddhOTProbFamily` at error `2 / 2 ^ n`. -/
 theorem ddhOTProbFamily_sender_semiHonestWithin {Resource : Type*} (setup : ℕ → PMF F.Desc)
     (Within : ℕ → Resource → Environment F.ddhOTProbFamily {0} → Prop) :
-    F.ddhOTProbFamily.SemiHonestWithin setup {0} F.ddhOTEncoding Within (fun n _ => 2 / 2 ^ n) :=
+    F.ddhOTProbFamily.SemiHonestWithin (fun _ _ => noOracleWorld)
+      (fun _ d => otFunctionality (F.Carrier d)) setup {0} F.ddhOTEncoding Within
+      (fun n _ => 2 / 2 ^ n) :=
   ⟨F.ddhOTSenderSimProb, F.isPPT_ddhOTSenderSimProb,
     F.ddhOTProbFamily_sender_indistinguishableWithin setup Within⟩
 
@@ -196,8 +201,10 @@ theorem ddhOTProbFamily_receiver_indistinguishableWithin_of_reduction {OTRes DDH
       WithinDDH εDDH)
     (hMap : ∀ n r Z, WithinOT n r Z →
       WithinDDH n (mapRes n r) (F.ddhOTReceiverToDDHDistinguisher Z)) :
-    Game.IndistinguishableWithin (F.ddhOTProbFamily.realGame setup {1})
-      (F.ddhOTProbFamily.idealGame setup {1} F.ddhOTReceiverSimProb)
+    Game.IndistinguishableWithin
+      (F.ddhOTProbFamily.realGame (fun _ _ => noOracleWorld) setup {1})
+      (F.ddhOTProbFamily.idealGame (fun _ d => otFunctionality (F.Carrier d)) setup {1}
+        F.ddhOTReceiverSimProb)
       WithinOT (fun n r => εDDH n (mapRes n r) + 14 / 2 ^ n) := by
   simpa only [one_mul] using
     Game.IndistinguishableWithin.of_reduction hDDH F.ddhOTReceiverToDDHDistinguisher mapRes
@@ -219,7 +226,8 @@ theorem ddhOTProbFamily_receiver_semiHonestWithin_of_reduction {OTRes DDHRes : T
       WithinDDH εDDH)
     (hMap : ∀ n r Z, WithinOT n r Z →
       WithinDDH n (mapRes n r) (F.ddhOTReceiverToDDHDistinguisher Z)) :
-    F.ddhOTProbFamily.SemiHonestWithin setup {1} F.ddhOTEncoding WithinOT
+    F.ddhOTProbFamily.SemiHonestWithin (fun _ _ => noOracleWorld)
+      (fun _ d => otFunctionality (F.Carrier d)) setup {1} F.ddhOTEncoding WithinOT
       (fun n r => εDDH n (mapRes n r) + 14 / 2 ^ n) :=
   ⟨F.ddhOTReceiverSimProb, F.isPPT_ddhOTReceiverSimProb,
     F.ddhOTProbFamily_receiver_indistinguishableWithin_of_reduction setup mapRes hDDH hMap⟩
@@ -229,7 +237,9 @@ theorem ddhOTProbFamily_receiver_semiHonestWithin_of_reduction {OTRes DDHRes : T
 `F.isPPT_ddhOTFullSimProb` and `F.idealJoint_ddhOTProb_univ`. -/
 theorem ddhOTProbFamily_univ_semiHonestWithin {Resource : Type*} (setup : ℕ → PMF F.Desc)
     (Within : ℕ → Resource → Environment F.ddhOTProbFamily Finset.univ → Prop) :
-    F.ddhOTProbFamily.SemiHonestWithin setup Finset.univ F.ddhOTEncoding Within (fun _ _ => 0) :=
+    F.ddhOTProbFamily.SemiHonestWithin (fun _ _ => noOracleWorld)
+      (fun _ d => otFunctionality (F.Carrier d)) setup Finset.univ F.ddhOTEncoding Within
+      (fun _ _ => 0) :=
   ProtocolFamily.SemiHonestWithin.of_perfect
     F.isPPT_ddhOTFullSimProb Within F.idealJoint_ddhOTProb_univ
 

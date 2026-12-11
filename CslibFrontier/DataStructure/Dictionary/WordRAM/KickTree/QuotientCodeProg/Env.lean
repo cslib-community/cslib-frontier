@@ -288,7 +288,7 @@ theorem quotientWitness_of_seedPrefixRep {c U w k n_max base : ℕ}
     QuotientWitness w c U k n_max base (mkQEnv c U w k n_max base) s :=
   ⟨hth, hn, hnU, hU, hfit, fun idx hidx => by
     rw [(hrep ⟨idx, hidx⟩).1]
-    exact Nat.le_sub_one_of_lt (θ ⟨idx, hidx⟩).1.isLt, rfl⟩
+    exact Nat.le_sub_one_of_lt (θ ⟨idx, hidx⟩).alpha.isLt, rfl⟩
 
 /-- Build a `QuotientEnv` from a `SeedPrefixRep` on the active 32-seed window. -/
 theorem quotientEnv_of_seedPrefixRep {c U w k n_max base : ℕ}

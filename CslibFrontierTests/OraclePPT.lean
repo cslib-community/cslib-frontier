@@ -154,7 +154,7 @@ example : IsOraclePPTOn (Operation := Bool) encBits encBits
     (fun word => pure (word ++ word)) := by fun_prop
 
 /-- Request the empty word once and return at most the first reply bit. -/
-private noncomputable def requestHead (_ : List Bool) : WordOracleComp Unit (List Bool) :=
+private noncomputable def requestHead (_ : List Bool) : FunctionOracleComp Unit (List Bool) :=
   List.take 1 <$> ProbOracleComp.query ((), [])
 
 -- The bounded-prefix query primitive certifies the client; no machine is written by hand.
@@ -248,7 +248,7 @@ example (allowance : ℕ) : ¬ ∀ state : List Bool,
 
 -- An arbitrary certified adaptive client can use a lazy random function with unbounded words.
 -- The local cache invariant and one-entry growth bound hide the interpreter's storage arithmetic.
-example {β : Type} {output : β ↪ List Bool} {program : List Bool → WordOracleComp Unit β}
+example {β : Type} {output : β ↪ List Bool} {program : List Bool → FunctionOracleComp Unit β}
     (hprogram : IsOraclePPTOn encBits output program) :
     IsPPTOn encBits (encProd output (encList (encProd encBits encBits))) (fun word =>
       (OracleComp.interpret
