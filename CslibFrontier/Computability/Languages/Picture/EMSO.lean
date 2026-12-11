@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Languages.Picture.Logic
 import CslibFrontier.Logics.FirstOrder.Basic
 import CslibFrontier.Logics.FirstOrder.Locality.ThresholdHanf
+import Mathlib.Data.Fintype.Option
 
 /-!
 # Tiling-recognizable picture languages equal existential MSO (`REC = EMSO`)
@@ -29,7 +30,7 @@ module proves the converse `EMSO ⊆ REC` in three modular steps:
    `Φ.matrix` translates to a pure first-order sentence `ψ` over `Picture.language (Σ × (Φ.Var →
    Bool))` whose language projects along `Prod.fst` onto the language of `Φ`.
 2. **Threshold Hanf locality on finite rectangles:** for a first-order sentence `ψ` of quantifier
-   rank `n`, set radius `R = (3 ^ n - 1) / 2`, ball bound `B = (4 * R + 3) ^ 2`, and threshold
+   rank `n`, set radius `R = (3 ^ n - 1) / 2`, ball bound `B = (2 * R + 1) ^ 2`, and threshold
    `t = n * B + 1`. Two positions with identical `(2 * R + 1) × (2 * R + 1)` bordered square views
    have isomorphic radius-`R` Gaifman neighborhoods. Hence, by
    `Cslib.Logic.FO.Locality.ThresholdHanf.realize_sentence_iff`, satisfaction of `ψ` on a nonempty
@@ -395,27 +396,21 @@ private noncomputable def profile (p : Picture α) (R t : ℕ) : Profile α R t 
 
 /-- Threshold Hanf invariance for pictures: satisfaction of a first-order sentence `ψ` of
 quantifier rank `n` on a nonempty picture depends only on its threshold-`t` radius-`R` window
-profile, where `R = (3 ^ n - 1) / 2` and `t = n * (4 * R + 3) ^ 2 + 1`. -/
-private theorem realize_sentence_iff_of_profile_eq [Finite α]
+profile, where `R = (3 ^ n - 1) / 2` and `t = n * (2 * R + 1) ^ 2 + 1`. -/
+private theorem realize_sentence_iff_of_profile_eq
     (ψ : (Picture.language α).Sentence) {p₁ p₂ : Picture α} (hp₁ : p₁.IsNonempty)
     (hprof : profile p₁ ((3 ^ FO.quantifierRank ψ - 1) / 2)
-        (FO.quantifierRank ψ * (4 * ((3 ^ FO.quantifierRank ψ - 1) / 2) + 3) ^ 2 + 1) =
+        (FO.quantifierRank ψ * (2 * ((3 ^ FO.quantifierRank ψ - 1) / 2) + 1) ^ 2 + 1) =
       profile p₂ ((3 ^ FO.quantifierRank ψ - 1) / 2)
-        (FO.quantifierRank ψ * (4 * ((3 ^ FO.quantifierRank ψ - 1) / 2) + 3) ^ 2 + 1)) :
+        (FO.quantifierRank ψ * (2 * ((3 ^ FO.quantifierRank ψ - 1) / 2) + 1) ^ 2 + 1)) :
     p₁.Pos ⊨ ψ ↔ p₂.Pos ⊨ ψ := by
   have : Nonempty p₁.Pos := (nonempty_pos_iff p₁).2 hp₁
-  have : Finite (Option α) := Finite.of_equiv _ (Equiv.optionEquivSumPUnit.{0, u} α).symm
   set n := FO.quantifierRank ψ
   set R := (3 ^ n - 1) / 2
-  have hB : ∀ {p : Picture α} (x : p.Pos),
-      (FO.Locality.ball (Picture.language α) (fun _ : Fin 1 => x) (2 * R + 1)).ncard ≤
-        (4 * R + 3) ^ 2 := fun x => by
-    simpa only [show 2 * (2 * R + 1) + 1 = 4 * R + 3 by omega] using ncard_ball_le _ x (2 * R + 1)
   exact (FO.Locality.ThresholdHanf.of_refinement (view p₁ R) (view p₂ R)
-    (fun _ _ => nbhdIso_of_view_eq) (fun _ _ => nbhdIso_of_view_eq)
     (fun _ _ => nbhdIso_of_view_eq)
     (fun w => by simpa [profile] using congrArg Fin.val (congrFun hprof w))).realize_sentence_iff
-    hB hB (by omega) le_rfl
+    (fun x => ncard_ball_le p₁ x R) (by omega) le_rfl
 
 end ViewsAndProfiles
 
@@ -442,7 +437,6 @@ private def Annot.equivProd (α : Type u) (R t : ℕ) :
   right_inv _ := rfl
 
 private instance [Finite α] (R t : ℕ) : Finite (Annot α R t) :=
-  have : Finite (Option α) := Finite.of_equiv _ (Equiv.optionEquivSumPUnit.{0, u} α).symm
   Finite.of_equiv _ (Annot.equivProd α R t).symm
 
 /-- Pointwise capped addition on threshold-`t` profiles. -/
@@ -902,7 +896,7 @@ theorem FODefinable.isRecognizable [Finite α] {L : Set (Picture α)} (hL : FODe
   obtain ⟨ψ, hψ⟩ := hL
   set n := FO.quantifierRank ψ
   set R := (3 ^ n - 1) / 2
-  set t := n * (4 * R + 3) ^ 2 + 1
+  set t := n * (2 * R + 1) ^ 2 + 1
   let Accept : Set (Profile α R t) :=
     {μ | ∃ p' : Picture α, p'.IsNonempty ∧ profile p' R t = μ ∧ p'.Pos ⊨ ψ}
   let T : TilingSystem α (Annot α R t) := { tiles := foTiles R t Accept, proj := Annot.letter }

@@ -734,42 +734,28 @@ theorem realize_toESO (T : TilingSystem α Γ) (p : Picture α) :
     rw [FO.realize_closeEx]
     simp only [FO.realize_varEq, ← nonempty_pos_iff]
     exact ⟨fun ⟨f, _⟩ => ⟨f 0⟩, fun ⟨x⟩ => ⟨fun _ => x, trivial⟩⟩
+  have hmat (R : ∀ _ : Γ, Set (Fin 1 → p.Pos)) :
+      (letI := ESO.varLanguage.structure (arity := fun _ : Γ => 1) R; p.Pos ⊨ T.toESOMatrix) ↔
+        (Tile.allBorder ∈ T.tiles ∧ ¬ p.IsNonempty) ∨
+          (p.IsNonempty ∧
+            letI := ESO.varLanguage.structure (arity := fun _ : Γ => 1) R
+            p.Pos ⊨ T.localMatrix) := by
+    let _ := ESO.varLanguage.structure (arity := fun _ : Γ => 1) R
+    dsimp only [toESOMatrix]
+    split_ifs with hall
+    · simp only [Sentence.realize_sup, Sentence.realize_not, Sentence.realize_inf, hne R, hall,
+        true_and]
+    · simp only [Sentence.realize_inf, hne R, hall, false_and, false_or]
+  simp_rw [hmat]
   by_cases hp : p.IsNonempty
-  · constructor
-    · rintro ⟨R, hR⟩
-      let _ := ESO.varLanguage.structure (arity := fun _ : Γ => 1) R
-      dsimp only [toESOMatrix] at hR
-      split_ifs at hR with hall
-      · rcases (Sentence.realize_sup p.Pos).1 hR with hemp | hpos
-        · exact absurd ((hne R).2 hp) ((Sentence.realize_not p.Pos).1 hemp)
-        · exact T.mem_language_of_realize_localMatrix hp R ((Sentence.realize_inf p.Pos).1 hpos).2
-      · exact T.mem_language_of_realize_localMatrix hp R ((Sentence.realize_inf p.Pos).1 hR).2
-    · rintro ⟨q, hloc, rfl⟩
-      refine ⟨fun γ => {t | q.entry (t 0).row (t 0).col = γ}, ?_⟩
-      let _ := ESO.varLanguage.structure (arity := fun _ : Γ => 1)
-        fun γ => {t : Fin 1 → (q.map T.proj).Pos | q.entry (t 0).row (t 0).col = γ}
-      have hmat := T.realize_localMatrix_of_local hloc
-      dsimp only [toESOMatrix]
-      split_ifs with hall
-      · exact (Sentence.realize_sup _).2 (Or.inr ((Sentence.realize_inf _).2 ⟨(hne _).2 hp, hmat⟩))
-      · exact (Sentence.realize_inf _).2 ⟨(hne _).2 hp, hmat⟩
+  · simp only [hp, not_true_eq_false, and_false, true_and, false_or]
+    refine ⟨fun ⟨R, hR⟩ => T.mem_language_of_realize_localMatrix hp R hR, ?_⟩
+    rintro ⟨q, hloc, rfl⟩
+    exact ⟨_, T.realize_localMatrix_of_local hloc⟩
   · obtain rfl := not_isNonempty_iff_eq_empty.1 hp
     rw [T.mem_language_empty]
-    constructor
-    · rintro ⟨R, hR⟩
-      let _ := ESO.varLanguage.structure (arity := fun _ : Γ => 1) R
-      dsimp only [toESOMatrix] at hR
-      split_ifs at hR with hall
-      · exact hall
-      · exact absurd ((hne R).1 ((Sentence.realize_inf _).1 hR).1) not_isNonempty_empty
-    · intro hall
-      refine ⟨fun _ => ∅, ?_⟩
-      let _ := ESO.varLanguage.structure (arity := fun _ : Γ => 1)
-        (fun _ : Γ => (∅ : Set (Fin 1 → (Picture.empty α).Pos)))
-      dsimp only [toESOMatrix]
-      simp only [hall, ↓reduceIte]
-      exact (Sentence.realize_sup _).2
-        (Or.inl ((Sentence.realize_not _).2 fun h => not_isNonempty_empty ((hne _).1 h)))
+    simp only [not_isNonempty_empty, not_false_eq_true, and_true, false_and, or_false]
+    exact ⟨fun ⟨_, h⟩ => h, fun h => ⟨fun _ => ∅, h⟩⟩
 
 end ToESO
 

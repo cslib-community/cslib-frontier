@@ -10,19 +10,19 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WangTile.Basic
 import Mathlib.Basic.Finite.Prod
-import Mathlib.Basic.Finite.Sum
+import Mathlib.Data.Fintype.Option
 
 /-!
 # Finite rectangular pictures, local picture languages, and tiling systems
 
 This module defines finite rectangular pictures over an alphabet `Σ` together with the bordered
 `2 × 2` window constraints, local picture languages (`LOC`), and tiling systems (`REC`) of
-[GiammarresiRestivo1997, §§2–3].
+[GiammarresiRestivo1997, §2, §§7.1–7.2].
 
 A picture `p : Picture Σ` is either a positive `p.rows × p.cols` rectangular array of symbols from
 `Σ` (`Σ^{++}`) or the unique `0 × 0` empty picture `Λ` (`Picture.empty Σ`), enforced by
 `empty_iff : rows = 0 ↔ cols = 0`, giving the chapter's exact domain `Σ^{**} = Σ^{++} ∪ {Λ}`
-[GiammarresiRestivo1997, §2.1]. Surrounding `p` with a distinguished border symbol `#` (modeled
+[GiammarresiRestivo1997, §2]. Surrounding `p` with a distinguished border symbol `#` (modeled
 canonically as `none : Option Σ`) yields the bordered picture `p.bordered` of size
 `(p.rows + 2) × (p.cols + 2)`. Its `2 × 2` sub-blocks (`p.window r c : Picture.Tile Σ`) form the
 tile set `p.tileSet` (Giammarresi and Restivo's `B_{2,2}(p̂)`).
@@ -71,7 +71,8 @@ letter-to-letter projections. For any valid picture dimensions (`w = 0 ↔ h = 0
 
 ## References
 
-* [D. Giammarresi and A. Restivo, *Two-Dimensional Languages*][GiammarresiRestivo1997], §§2–3
+* [D. Giammarresi and A. Restivo, *Two-Dimensional Languages*][GiammarresiRestivo1997], §2,
+  §§7.1–7.2
 -/
 
 public section
@@ -82,7 +83,7 @@ namespace Cslib
 
 /-- A finite rectangular picture over an alphabet `Σ`: either a positive `rows × cols` array of
 symbols from `Σ` (`Σ^{++}`) or the unique `0 × 0` empty picture `Λ` (`empty_iff : rows = 0 ↔
-cols = 0`), matching the domain `Σ^{**} = Σ^{++} ∪ {Λ}` of [GiammarresiRestivo1997, §2.1]. -/
+cols = 0`), matching the domain `Σ^{**} = Σ^{++} ∪ {Λ}` of [GiammarresiRestivo1997, §2]. -/
 structure Picture (α : Type u) where
   /-- Number of rows (height). -/
   rows : ℕ
@@ -119,7 +120,7 @@ theorem ext {p q : Picture α} (hrows : p.rows = q.rows) (hcols : p.cols = q.col
   entry r := Fin.elim0 r
 
 /-- A picture is **nonempty** when both dimensions are positive (the class `Σ^{++}` of
-[GiammarresiRestivo1997, §2.1]). -/
+[GiammarresiRestivo1997, §2]). -/
 @[expose] def IsNonempty (p : Picture α) : Prop :=
   0 < p.rows ∧ 0 < p.cols
 
@@ -164,7 +165,7 @@ theorem map_comp (g : Γ → Δ) (f : α → Γ) (p : Picture α) :
 /-! ### Bordered `2 × 2` tiles -/
 
 /-- A `2 × 2` tile over `Γ ∪ {#}`, where `none` represents the border symbol `#` and `some a`
-represents a letter `a : Γ` [GiammarresiRestivo1997, §3.1]. -/
+represents a letter `a : Γ` [GiammarresiRestivo1997, §7.1]. -/
 structure Tile (Γ : Type v) where
   /-- Top-left entry of the `2 × 2` window. -/
   topLeft : Option Γ
@@ -208,7 +209,6 @@ private def equivProd : Tile Γ ≃ Option Γ × Option Γ × Option Γ × Optio
   right_inv _ := rfl
 
 instance [Finite Γ] : Finite (Tile Γ) :=
-  have : Finite (Option Γ) := Finite.of_equiv _ (Equiv.optionEquivSumPUnit.{0, v} Γ).symm
   Finite.of_equiv _ equivProd.symm
 
 end Tile
@@ -216,7 +216,7 @@ end Tile
 /-! ### Bordered pictures and `2 × 2` windows -/
 
 /-- The bordered picture `p̂` of size `(p.rows + 2) × (p.cols + 2)` over `Option Σ`, surrounding
-`p` with a one-cell frame of the border symbol `# = none` [GiammarresiRestivo1997, §2.1]. -/
+`p` with a one-cell frame of the border symbol `# = none` [GiammarresiRestivo1997, §2]. -/
 @[expose] def bordered (p : Picture α) (r : Fin (p.rows + 2)) (c : Fin (p.cols + 2)) :
     Option α :=
   if hr1 : 0 < r.val then
@@ -361,7 +361,7 @@ theorem window_ne_allBorder_of_isNonempty {p : Picture α} (hp : p.IsNonempty)
     simp [window, Tile.allBorder, h1] at htl
 
 /-- The set `B_{2,2}(p̂)` of all `2 × 2` windows occurring in the bordered picture `p̂`
-[GiammarresiRestivo1997, §3.1]. -/
+[GiammarresiRestivo1997, §7.1]. -/
 @[expose] def tileSet (p : Picture α) : Set (Tile α) :=
   {t | ∃ r c, p.window r c = t}
 
@@ -415,7 +415,7 @@ theorem localLanguage_singleton_allBorder :
     exact isLocal_empty_iff.2 (Set.mem_singleton _)
 
 /-- A picture language is **local** (`LOC`) when it is `localLanguage Θ` for some tile set `Θ`
-[GiammarresiRestivo1997, Definition 3.1]. -/
+[GiammarresiRestivo1997, §7.1]. -/
 @[expose] def IsLocalLanguage (L : Set (Picture α)) : Prop :=
   ∃ Θ : Set (Tile α), localLanguage Θ = L
 
@@ -423,7 +423,7 @@ theorem localLanguage_singleton_allBorder :
 
 /-- A **tiling system** over external alphabet `Σ` with finite local alphabet `Γ`, set of allowed
 `2 × 2` bordered tiles `tiles`, and letter-to-letter projection `proj : Γ → Σ`
-[GiammarresiRestivo1997, Definition 3.3]. -/
+[GiammarresiRestivo1997, §7.2]. -/
 structure TilingSystem (α : Type u) (Γ : Type v) where
   /-- Finiteness of the local alphabet. -/
   [finite : Finite Γ]
@@ -501,7 +501,7 @@ theorem mem_language_empty (T : TilingSystem α Γ) :
 end TilingSystem
 
 /-- A picture language is **recognizable** (`REC`) when it is the language of some finite-alphabet
-tiling system [GiammarresiRestivo1997, Definition 3.4]. -/
+tiling system [GiammarresiRestivo1997, §7.2]. -/
 @[expose] def IsRecognizable (L : Set (Picture α)) : Prop :=
   ∃ (Γ : Type) (T : TilingSystem α Γ), T.language = L
 
@@ -679,6 +679,11 @@ def rectangleEquivLocalPicture (τ : List WangTile) (w h : ℕ) (hdim : w = 0 �
     dsimp only [Rectangle.toPicture]
     congr 1
     exact Fin.ext (by change h - 1 - (h - 1 - r.val) = r.val; omega)
+
+@[simp] theorem rectangleEquivLocalPicture_apply {τ : List WangTile} {w h : ℕ}
+    (hdim : w = 0 ↔ h = 0) (R : Rectangle τ w h) :
+    (rectangleEquivLocalPicture τ w h hdim R).val = R.toPicture hdim := by
+  rfl
 
 end WangTile
 
