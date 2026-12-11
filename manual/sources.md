@@ -5981,6 +5981,14 @@ Volker Kaibel and Stefan Weltge.
 *Discrete & Computational Geometry* 53(2), 397–401, 2015. https://doi.org/10.1007/s00454-014-9655-9 ; arXiv:1307.3543, https://arxiv.org/abs/1307.3543 . Checked against arXiv:1307.3543v6 (25 Feb 2016) on 2026-11-11 UTC: Section 2 (valid subsets of `D(n)`, Lemma 1 for the valid face `F_a`, Lemma 2 for the covering of `D(n)` of size `f`, Theorem 1 proving `xc(CORR(n)) ≥ 1.5^n` via `̺(n) ≤ 2^n`) and Section 3 (the rectangle covering number of `UDISJ(n)` and nondeterministic communication lower bound `log₂(1.5^n)`).
 Journal pagination was taken from bibliographic search records.
 
+<a id="kaltofen1985"></a>
+## kaltofen1985
+
+Erich Kaltofen.
+"Polynomial-Time Reductions from Multivariate to Bi- and Univariate Integral Polynomial Factorization."
+*SIAM Journal on Computing* 14(2), 469–489, May 1985 (bibliography key `Kaltofen1985`). https://doi.org/10.1137/0214035 . Bibliographic metadata verified via Crossref on 2026-12-11; the publisher PDF was not inspected on disk, so no internal theorem or page locator is asserted.
+Cited in [MultivariateHensel.lean](../CslibFrontier/Foundations/RingTheory/PowerSeries/MultivariateHensel.lean) at paper level for directional affine preprocessing and Hilbert-irreducibility-style reduction to univariate monic separable specializations.
+
 <a id="kaltofen1987"></a>
 ## kaltofen1987
 
@@ -11244,8 +11252,8 @@ Cited in [MissingString.lean](../CslibFrontier/Computability/Complexity/Problems
 ## vzg13
 
 Joachim von zur Gathen and Jürgen Gerhard.
-*Modern Computer Algebra*, 3rd edition, Cambridge University Press, 2013. https://doi.org/10.1017/CBO9781139856065 . Bibliographic metadata checked from the publisher record and Chapter 5 section listing (§5.7 "Rational function reconstruction", p. 115; §5.8 "Cauchy interpolation", p. 118; and §5.10 "Rational number reconstruction"); the full book text was not inspected, and no theorem or algorithm numbers are claimed.
-Chapter 11 ("Fast Euclidean algorithm") corresponds to the algebraic Half-GCD, extended GCD, and modular inversion milestone in [FastHalfGCD.lean](../CslibFrontier/Algorithms/PolynomialArithmetic/FastHalfGCD.lean) (algebraic correctness only; concrete machine-level bit complexity is open).
+*Modern Computer Algebra*, 3rd edition, Cambridge University Press, 2013 (bibliography key `vonZurGathenGerhard2013`). https://doi.org/10.1017/CBO9781139856065 . Bibliographic metadata checked from the publisher record and Chapter 5 section listing (§5.7 "Rational function reconstruction", p. 115; §5.8 "Cauchy interpolation", p. 118; and §5.10 "Rational number reconstruction"); the full book text was not inspected, and no theorem or algorithm numbers are claimed.
+Chapter 11 ("Fast Euclidean algorithm") corresponds to the algebraic Half-GCD, extended GCD, and modular inversion milestone in [FastHalfGCD.lean](../CslibFrontier/Algorithms/PolynomialArithmetic/FastHalfGCD.lean) (algebraic correctness only; concrete machine-level bit complexity is open); also cited as textbook background for Hensel lifting and resultant-based specialization in [MultivariateHensel.lean](../CslibFrontier/Foundations/RingTheory/PowerSeries/MultivariateHensel.lean).
 
 <a id="wagnerfischer74"></a>
 ## wagnerfischer74

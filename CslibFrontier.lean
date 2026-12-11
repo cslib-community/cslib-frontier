@@ -315,6 +315,7 @@ public import CslibFrontier.Probability.MarkovChain.PairLaw
 public import CslibFrontier.Computability.PolyTime.LinearAlgebra.CopyPlacement
 public import CslibFrontier.Foundations.Quantum.Algebra.CompletedMeasurement
 public import CslibFrontier.DataStructure.VanEmdeBoas.WordRAM.Insert
+public import CslibFrontier.Foundations.RingTheory.PowerSeries.MultivariateImplicitRoot
 public import CslibFrontier.Foundations.Combinatorics.Expander.AffineTower
 public import CslibFrontier.MachineLearning.UniformLearning.Basic
 public import CslibFrontier.Computability.Complexity.Classes.Ladner.PolyTime
@@ -1231,6 +1232,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilisti
 public import CslibFrontier.Computability.PCP.Encoded.Cloud
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperserCore.Operations
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
+public import CslibFrontier.Foundations.RingTheory.PowerSeries.MultivariateHensel
 public import CslibFrontier.Computability.Circuit.Frontier.Witness
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.ShapeBounds
 public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Native.Update
