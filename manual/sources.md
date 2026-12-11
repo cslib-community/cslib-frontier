@@ -9357,7 +9357,7 @@ Cited at paper level by [BicliqueCoverAndProjectiveDim.lean](../CslibFrontier/Co
 Pavel Pudlák, Vojtěch Rödl and Petr Savický.
 "Graph Complexity."
 *Acta Informatica* 25(5), 515–535, 1988 (bibliography key `PudlakRodlSavicky1988`). https://doi.org/10.1007/BF00279952 ; author scan PDF https://users.math.cas.cz/~pudlak/graph-complexity.pdf (21 pp., SHA-256 `5e32a56b4ce4d42bc6616d22c61e09007a71358be0c3bb785a69ab2c2c1b2971`).
-Checked firsthand visually on 2026-12-11 UTC: §3 Propositions 3.1–3.2 (bipartite vs star complexity transfer, pp. 523–524), cited by [BicliqueCoverAndProjectiveDim.lean](../CslibFrontier/Computability/Circuit/Boolean/BicliqueCoverAndProjectiveDim.lean).
+Checked firsthand visually on 2026-12-11 UTC: §3 bipartite representation (p. 523 / PDF p. 9) and Proposition 3.1 (Boolean-function-to-bipartite-graph lower-bound transfer, p. 524 / PDF p. 10; Proposition 3.2 comparing unrestricted star vs bipartite complexity is not formalized), cited by [BicliqueCoverAndProjectiveDim.lean](../CslibFrontier/Computability/Circuit/Boolean/BicliqueCoverAndProjectiveDim.lean).
 
 <a id="pynevadhan2021"></a>
 ## pynevadhan2021

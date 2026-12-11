@@ -25,7 +25,7 @@ register_result "projective-norm-graph-or-circuit-lower-bound" where
       theorem := "Section 3.3 Theorem 3.9 (asymmetric (k + 1, l + 1)-free OR-circuit bound) \
         and Section 3.4 norm-matrix consequence",
       locator := "authors' PDF linear.pdf (SHA-256 57d43bce), §3.3 printed pp. 32–33 (PDF \
-        pp. 36–37) and §3.4 printed p. 34 (PDF p. 38)" }
+        pp. 35–36) and §3.4 printed p. 34 (PDF p. 37)" }
   ]
   theorems := [
     Cslib.Circuits.card_prod_linear_system_le_factorial,
@@ -46,7 +46,7 @@ register_result "projective-norm-graph-or-circuit-lower-bound" where
     d338bc51, §4 Lemma 4 p. 6 & Thm. 5 p. 7; all-n Turán Corollary 6 is omitted as Lean \
     proves the prime-field q = p sequence N = p^s (p - 1)) and JuknaSergeev2013 authors' PDF \
     linear.pdf (https://igorssergeev.github.io/papers/linear.pdf, 127 pp., SHA-256 57d43bce, \
-    §3.3 Thm. 3.9 pp. 32–33 / PDF pp. 36–37, §3.4 p. 34 / PDF p. 38). Published JCT-B \
+    §3.3 Thm. 3.9 pp. 32–33 / PDF pp. 35–36, §3.4 p. 34 / PDF p. 37). Published JCT-B \
     pagination and paywalled KollarRonyaiSzabo1996 (moved to scope) were not inspected."
   scope := "Gives a self-contained algebraic proof over AlgebraicClosure F of the \
     Kollár–Rónyai–Szabó s!-root bound for product-of-linear systems \

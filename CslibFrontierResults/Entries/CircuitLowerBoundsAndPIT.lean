@@ -99,13 +99,15 @@ register_result "biclique-cover-and-star-cover-lower-bounds" where
         pp. 314–315)" },
     { paper := Jukna2006,
       theorem := "Section 1 Lemma 1.1 (Magnification Lemma), Valiant Σ₃ reduction & counting \
-        bound, Section 4 Lemma 4.2 (co-biclique 2^r bound), and Section 5 Proposition 5.1",
+        bound, Section 4 Lemma 4.2 (biclique-covering-number bound cc(G) ≤ s 2^r / r^s via \
+        co-biclique atom partition), and Section 5 Proposition 5.1",
       locator := "author PDF graph.pdf (SHA-256 acdcb900), §1 pp. 2–4, §4 Lemma 4.2 p. 11, \
         §5 Prop. 5.1 & counting proof p. 12" },
     { paper := PudlakRodlSavicky1988,
-      theorem := "Section 3 Propositions 3.1–3.2 (bipartite vs star complexity transfer)",
+      theorem := "Section 3 bipartite representation and Proposition 3.1 \
+        (Boolean-function-to-bipartite-graph lower-bound transfer)",
       locator := "author PDF graph-complexity.pdf (Acta Informatica 25(5):515–535, SHA-256 \
-        5e32a56b), §3 pp. 523–524" },
+        5e32a56b), §3 printed pp. 523–524 (PDF pp. 9–10)" },
     { paper := AlonRonyaiSzabo1999,
       theorem := "Section 4 Lemma 4 & Theorem 5 (projective norm graph H(q, t) is \
         K_{t, (t-1)!+1}-free, prime-field case q = p)",
@@ -133,13 +135,15 @@ register_result "biclique-cover-and-star-cover-lower-bounds" where
     (https://web.vu.lt/mif/s.jukna/ftp/graph.pdf, 22 pp., SHA-256 acdcb900, §1 pp. 2–4, §4 \
     Lemma 4.2 p. 11, §5 Prop. 5.1 & 2^{2nt²} counting bound p. 12), PudlakRodlSavicky1988 \
     (https://users.math.cas.cz/~pudlak/graph-complexity.pdf, 21 pp., SHA-256 5e32a56b, §3 \
-    Props. 3.1–3.2 p. 524), and AlonRonyaiSzabo1999 \
+    bipartite representation p. 523 & Prop. 3.1 p. 524 / PDF pp. 9–10), and AlonRonyaiSzabo1999 \
     (https://web.math.princeton.edu/~nalon/PDFS/norm7.pdf, 10 pp., SHA-256 d338bc51, §4 \
     pp. 6–7). Paywalled KollarRonyaiSzabo1996, Valiant1977, and PaturiSaksZane2000 are \
     credited in scope."
   scope := "Proves elementary degree-aware K_{s,t}-free biclique and co-biclique atom-partition \
-    cover bounds (library degree-aware 3^d refinement paired with the 2^d global-cardinality \
-    bound of Jukna2006 Lemma 4.2), counting existence of N × N matrices with \
+    cover bounds (library degree-aware 3^d refinement paired with a 2^d global-cardinality \
+    co-biclique atom-partition Zarankiewicz edge-weight bound related to Jukna2006 Lemma 4.2's \
+    monotone Σ₃ biclique-covering bound cc(G) ≤ s 2^r / r^s), counting existence of N × N \
+    matrices with \
     bipartiteStarCoverCost > (N - 1) / 2 (N ≥ 4, matching the sum-cost counterpart of Jukna2006 \
     §5 p. 12's cov(G) = Ω(√N) counting bound), unconditional non-monotone DNF and \
     bounded-middle-fan-in depth-3 AltFormula lower bounds instantiated on Alon–Rónyai–Szabó \
