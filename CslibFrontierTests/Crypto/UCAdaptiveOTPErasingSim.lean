@@ -33,10 +33,10 @@ private def d23 : schnorrDecodableGroups.Desc :=
   ⟨(23, 11, 2), ⟨by decide, by decide, by norm_num, by norm_num, by norm_num⟩⟩
 
 private def mElem23 : schnorrDecodableGroups.Carrier d23 :=
-  (3 : ZMod 11) • schnorrDecodableGroups.generator d23
+  (3 : ZMod (schnorrDecodableGroups.order d23)) • schnorrDecodableGroups.generator d23
 
 private def cElem23 : schnorrDecodableGroups.Carrier d23 :=
-  (7 : ZMod 11) • schnorrDecodableGroups.generator d23
+  (7 : ZMod (schnorrDecodableGroups.order d23)) • schnorrDecodableGroups.generator d23
 
 private def wM23 : List Bool := schnorrDecodableGroups.encode d23 mElem23
 
@@ -68,28 +68,29 @@ example :
       bhSimSyncDeliver schnorrDecodableGroups d23 smLive { bh := bhCorrupt1 } bhCorrupt1 =
         (queryNet (.net .deliver) >>= fun _ =>
           queryNet (.party 1 .recv) >>= fun rM =>
-            pure { bh := bhFinishSender schnorrDecodableGroups d23
-              { bhCorrupt1 with pendingMsg := fsmtPartyOutOf rM } }) := by
+            pure {
+              bh := bhFinishSender schnorrDecodableGroups d23
+                { bhCorrupt1 with pendingMsg := fsmtPartyOutOf rM } }) := by
   intro stSynced smLive bhCorrupt1
   have h1 : (1 : Fin 2) ∉ (∅ : Finset (Fin 2)) := Finset.notMem_empty 1
   have h0c : (0 : Fin 2) ∉ ({1} : Finset (Fin 2)) := by decide
   have h1c : ¬ ((1 : Fin 2) ∉ ({1} : Finset (Fin 2))) := by decide
   refine ⟨?_, rfl, ?_, ?_⟩
-  · refine congrArg (queryNet (.net .status) >>= ·) (funext fun rSt => ?_)
+  · dsimp only [bhSimSync]
+    refine bind_congr fun rSt => ?_
     cases rSt with
     | party _ => rfl
     | corrupt _ => rfl
     | net sm =>
       simp only [bhSimSyncSender, bhSimSyncRecv, bhSimSyncDeliver, stSynced, Bool.and_false,
-        Bool.false_eq_true, ↓reduceIte, Option.isNone_some, Bool.not_true, pure_bind]
+        Bool.false_eq_true, ↓reduceIte, Option.isNone_some, pure_bind]
       by_cases hr : sm.receiverActive = true
-      · simp only [hr, h1, not_false_eq_true, decide_true, Bool.true_and, ↓reduceIte]; rfl
-      · simp only [hr, Bool.and_false, Bool.false_eq_true, ↓reduceIte]; rfl
+      · simp only [hr, h1, not_false_eq_true, decide_true, Bool.true_and, ↓reduceIte, pure_bind,
+          Bool.not_true, Bool.and_false, Bool.false_eq_true]
+      · simp only [hr, Bool.and_false, Bool.false_eq_true, ↓reduceIte, pure_bind, Bool.not_true]
   · simp only [bhSimSyncRecv, stSynced, h1, not_false_eq_true, decide_true, Bool.and_self,
       ↓reduceIte, Option.isNone_some, Bool.false_eq_true]
-    rfl
-  · simp only [bhSimSyncDeliver, bhCorrupt1, smLive, h0c, h1c, decide_true, decide_false,
-      Bool.not_false, Bool.and_self, ↓reduceIte, Bool.false_eq_true]
+  · simp only [bhSimSyncDeliver, bhCorrupt1, smLive, h0c, h1c, Bool.not_false, ↓reduceIte]
     rfl
 
 example :
@@ -114,7 +115,10 @@ example :
               { stLazy23 with bh := bh₂, lazyRecvKey := false })) := by
   have hne : (1 : Fin 2) ≠ 0 := by decide
   simp only [bhSimBody, stLazy23, Finset.notMem_empty, ↓reduceIte, Finset.insert_empty, hne,
-    bhViewOf, bind_assoc]
+    bhViewOf]
+  refine bind_congr fun _ => bind_congr fun _ => bind_congr fun rM => ?_
+  cases (some wC23).bind (schnorrDecodableGroups.decode d23) <;>
+    cases (fsmtPartyOutOf rM).bind (schnorrDecodableGroups.decode d23) <;> rfl
 
 example (rev : Option (List Bool)) :
     let stSimDel : BHSimState := { stLazy23 with lazyRecvKey := false, simDelivered := true }
@@ -122,7 +126,7 @@ example (rev : Option (List Bool)) :
     fsmtCorruptMsgOf (.corrupt (some { current := rev, history := none })) = rev ∧
       bhViewOf 1 bh₂ = .receiver none rev := by
   have h10 : (1 : Fin 2) ≠ 0 := by decide
-  exact ⟨rfl, by simp only [bhViewOf, h10, ↓reduceIte]⟩
+  exact ⟨rfl, by simp only [bhViewOf, stLazy23, h10, ↓reduceIte]⟩
 
 /-! ### Ghost-free mid hybrid execution on `d23` -/
 
@@ -137,12 +141,10 @@ example :
     ((bhMidPlainMachine schnorrDecodableGroups d23 ∅).run leakCProg23).eval = PMF.pure false := by
   change Machine.closeEval ((bhMidPlainMachine schnorrDecodableGroups d23 ∅).link leakCProg23) = _
   simp only [Machine.link, bhMidPlainMachine, Machine.closeEval_bind, Machine.closeEval_sample,
-    ProbComp.eval_pure, PMF.pure_bind, Machine.closeEval_map, leakCProg23, bind_assoc,
+    ProbComp.eval_pure, PMF.pure_bind, Machine.closeEval_map, leakCProg23, StateT.run,
     Machine.runFrom_bind, Machine.runFrom_query, bhPlainHandle, Finset.notMem_empty, ↓reduceIte,
-    Option.isNone_none, Bool.not_false, Bool.and_true, schnorrDecodableGroups.isElem_encode,
+    Option.isNone_none, Bool.not_false, Bool.and_true, wM23, schnorrDecodableGroups.isElem_encode,
     bhPlainFinish, bhFinishArgs, bhNetStep, Machine.closeEval_pure, Machine.runFrom_pure,
-    PMF.bind_bind, PMF.pure_map, PMF.map_bind, Function.comp_apply]
-  exact (PMF.bind_congr_on_support _ _ _ fun _ _ => PMF.pure_bind _ _).trans
-    (PMF.bind_const _ _)
+    PMF.bind_bind, PMF.pure_map, PMF.map_bind, PMF.bind_const]
 
 end CslibFrontierTests.Crypto.UCAdaptiveOTPErasingSim
