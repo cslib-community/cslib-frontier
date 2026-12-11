@@ -22,9 +22,10 @@ Exercises:
 2. Kernel evaluation (`decide +kernel`) of Lemke's complementary pivot algorithm (`lemkeRun`,
    directly invoking `Dictionary.pivot` and `Dictionary.blandLeaving`) on `(murtyLCP 2 n, 1)` over
    `ℚ` for `n = 3, 4`, confirming exact pivot counts `8, 16`, exact intermediate
-   covering variable values `z₀ = 2 ^ (n - 1) / k`, and recovery of the unique solution
-   `z = (0, 0, 1)` and `w = (4, 2, 0)` at `n = 3` and `z = (0, 0, 0, 1)` and `w = (8, 4, 2, 0)`
-   (plus auxiliary covering variable `z₀ = 0`) at `n = 4`.
+   covering variable values `z₀ = 4 / k` for `k = 1, …, 7` at `n = 3` and `z₀ = 8 / 15`
+   at `f = 15` for `n = 4`, and recovery of the full solution vectors `z = (0, 0, 1)`,
+   `w = (4, 2, 0)` at `n = 3` and `z = (0, 0, 0, 1)`, `w = (8, 4, 2, 0)` (with auxiliary
+   covering variable `z₀ = 0`) at `n = 4`.
 3. External-module unfolding check for `@[expose] def lemkeBasis`.
 -/
 
@@ -105,24 +106,33 @@ example :
   decide +kernel
 
 -- Kernel check: Lemke's algorithm on `(murtyLCP (2 : ℚ) 4, 1)` exhausts fuel at `f = 15` with
--- `z₀ = 8 / 15` and solves at `f = 16` with `z₀ = 0`, `z₃ = 1`, `w₀ = 8`.
+-- intermediate covering variable `z₀ = 8 / 15` (`lemkeZ0Var 4`) and solves at `f = 16` with
+-- auxiliary covering variable `z₀ = 0` and solution vectors `z = (0, 0, 0, 1)`, `w = (8, 4, 2, 0)`.
 example :
     let L := murtyLCP (2 : ℚ) 4
     let d : Fin 4 → ℚ := fun _ => 1
     let z0At (o : LemkeOutcome 4 ℚ) : Bool × ℚ :=
       match o with
-      | .solved D => (true, D.rhs (lemkeZ0Var 4))
+      | .solved D => (true, D.basicSolution (lemkeZ0Var 4))
       | .outOfFuel D _ => (false, D.rhs (lemkeZ0Var 4))
       | .rayTermination _ _ => (false, -1)
-    let getZ3W0 (o : LemkeOutcome 4 ℚ) : Option (ℚ × ℚ) :=
+    let getZW (o : LemkeOutcome 4 ℚ) : Option ((ℚ × ℚ × ℚ × ℚ) × (ℚ × ℚ × ℚ × ℚ)) :=
       match o with
       | .solved D => some
-          (D.basicSolution (lemkeZVar ⟨3, by decide⟩),
-           D.basicSolution (lemkeWVar ⟨0, by decide⟩))
+          ((D.basicSolution (lemkeZVar ⟨0, by decide⟩),
+            D.basicSolution (lemkeZVar ⟨1, by decide⟩),
+            D.basicSolution (lemkeZVar ⟨2, by decide⟩),
+            D.basicSolution (lemkeZVar ⟨3, by decide⟩)),
+           (D.basicSolution (lemkeWVar ⟨0, by decide⟩),
+            D.basicSolution (lemkeWVar ⟨1, by decide⟩),
+            D.basicSolution (lemkeWVar ⟨2, by decide⟩),
+            D.basicSolution (lemkeWVar ⟨3, by decide⟩)))
       | _ => none
-    z0At (lemkeRun L d 15) = (false, 8 / 15) ∧
-    z0At (lemkeRun L d 16) = (true, 0) ∧
-    getZ3W0 (lemkeRun L d 16) = some (1, 8) := by
+    let o15 := lemkeRun L d 15
+    let o16 := lemkeRun L d 16
+    z0At o15 = (false, 8 / 15) ∧
+    z0At o16 = (true, 0) ∧
+    getZW o16 = some ((0, 0, 0, 1), (8, 4, 2, 0)) := by
   decide +kernel
 
 /-! ### 3. External-module unfolding check -/
