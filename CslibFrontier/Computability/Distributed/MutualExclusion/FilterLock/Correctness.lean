@@ -132,54 +132,54 @@ private theorem filterInv_init (n : ℕ) : FilterInv (FilterState.init n) where
     simp [atRoomSet, FilterState.init, FilterPhase.atOrAboveRoom] at hp
 
 private inductive FilterStepShape {n : ℕ} (s : FilterState n) :
-    FilterAction n → FilterState n → Prop where
+    Fin n → FilterAction n → FilterState n → Prop where
   | reqCS (p : Fin n) :
       s.phase p = .remainder →
-      FilterStepShape s (.requestCS p)
+      FilterStepShape s p (.requestCS p)
         { s with phase := Function.update s.phase p (.ready ⟨0, p.pos⟩) }
   | csOne (p : Fin n) (ℓ : Fin n) :
       s.phase p = .ready ℓ → ¬ (ℓ.val + 1 < n) →
-      FilterStepShape s (.enterCSOne p) { s with phase := Function.update s.phase p .cs }
+      FilterStepShape s p (.enterCSOne p) { s with phase := Function.update s.phase p .cs }
   | setLv (p : Fin n) (ℓ : Fin n) (h : ℓ.val + 1 < n) :
       s.phase p = .ready ℓ →
-      FilterStepShape s (.setLevel p)
+      FilterStepShape s p (.setLevel p)
         { s with
           phase := Function.update s.phase p (.writeVictim ⟨ℓ.val, by omega⟩)
           level := Function.update s.level p ⟨ℓ.val + 1, h⟩ }
   | setVic (p : Fin n) (r : Fin (n - 1)) :
       s.phase p = .writeVictim r →
-      FilterStepShape s (.setVictim p)
+      FilterStepShape s p (.setVictim p)
         { s with
           phase := Function.update s.phase p (.waitRoom r ∅)
           victim := Function.update s.victim r p }
   | passVic (p : Fin n) (r : Fin (n - 1)) (cl : Finset (Fin n)) :
       s.phase p = .waitRoom r cl → s.victim r ≠ p →
-      FilterStepShape s (.checkVictim p)
+      FilterStepShape s p (.checkVictim p)
         { s with phase := Function.update s.phase p (nextAfterRoom r) }
   | spinVic (p : Fin n) (r : Fin (n - 1)) (cl : Finset (Fin n)) :
-      s.phase p = .waitRoom r cl → FilterStepShape s (.checkVictim p) s
+      s.phase p = .waitRoom r cl → FilterStepShape s p (.checkVictim p) s
   | passLv (p target : Fin n) (r : Fin (n - 1)) (cl : Finset (Fin n)) :
       s.phase p = .waitRoom r cl → target ≠ p → (s.level target).val < r.val + 1 →
       insert target cl = Finset.univ.erase p →
-      FilterStepShape s (.checkLevel p target)
+      FilterStepShape s p (.checkLevel p target)
         { s with phase := Function.update s.phase p (nextAfterRoom r) }
   | recLv (p target : Fin n) (r : Fin (n - 1)) (cl : Finset (Fin n)) :
       s.phase p = .waitRoom r cl → target ≠ p → (s.level target).val < r.val + 1 →
       insert target cl ≠ Finset.univ.erase p →
-      FilterStepShape s (.checkLevel p target)
+      FilterStepShape s p (.checkLevel p target)
         { s with phase := Function.update s.phase p (.waitRoom r (insert target cl)) }
   | spinLv (p target : Fin n) (r : Fin (n - 1)) (cl : Finset (Fin n)) :
-      s.phase p = .waitRoom r cl → FilterStepShape s (.checkLevel p target) s
+      s.phase p = .waitRoom r cl → FilterStepShape s p (.checkLevel p target) s
   | exit (p : Fin n) :
       s.phase p = .cs →
-      FilterStepShape s (.exitCS p)
+      FilterStepShape s p (.exitCS p)
         { s with
           phase := Function.update s.phase p .remainder
           level := Function.update s.level p ⟨0, p.pos⟩ }
 
 private theorem filterStepShape_of_step {n : ℕ} {s s' : FilterState n} {μ : FilterAction n}
-    (htr : filterStep? s μ = some s') : FilterStepShape s μ s' := by
-  cases μ <;> dsimp only [filterStep?] at htr
+    (htr : filterStep? s μ = some s') : FilterStepShape s μ.actor μ s' := by
+  cases μ <;> dsimp only [filterStep?, FilterAction.actor] at htr ⊢
   · obtain ⟨hph, ⟨rfl⟩⟩ := Option.ite_none_right_eq_some.mp htr
     exact .reqCS _ hph
   · rename_i p
@@ -211,11 +211,9 @@ private theorem filterStepShape_of_step {n : ℕ} {s s' : FilterState n} {μ : F
 private theorem filterStep_frame {n : ℕ} {s s' : FilterState n} {μ : FilterAction n}
     (htr : filterStep? s μ = some s') {q : Fin n} (hq : μ.actor ≠ q) :
     s'.phase q = s.phase q ∧ s'.level q = s.level q := by
-  cases filterStepShape_of_step htr <;>
-    first
-    | exact ⟨rfl, rfl⟩
-    | (simp only [FilterAction.actor, ne_eq] at hq
-       simp [Function.update_of_ne (Ne.symm hq)])
+  have hsh := filterStepShape_of_step htr
+  generalize μ.actor = p at hsh hq
+  cases hsh <;> simp [Function.update_of_ne hq.symm]
 
 private theorem filterLocalInv_nextAfterRoom {n : ℕ} {s : FilterState n} {p : Fin n}
     {r : Fin (n - 1)} {cl : Finset (Fin n)} (hl : filterLocalInv s p)
@@ -231,30 +229,17 @@ private theorem filterLocalInv_step {n : ℕ} {s s' : FilterState n} {μ : Filte
     filterLocalInv s' q := by
   have hl := hloc q
   by_cases hact : μ.actor = q
-  · cases filterStepShape_of_step htr with
+  · cases hact ▸ filterStepShape_of_step htr with
     | spinVic | spinLv => exact hl
-    | passVic p r _ hph _ | passLv p _ r _ hph _ _ _ =>
-      simp only [FilterAction.actor] at hact
-      subst hact
-      exact filterLocalInv_nextAfterRoom hl hph
-    | recLv p _ r _ hph hqp _ _ =>
-      simp only [FilterAction.actor] at hact
-      subst hact
-      simp only [filterLocalInv, hph, Function.update_self] at hl ⊢
-      exact ⟨hl.1, by simp [Ne.symm hqp, hl.2]⟩
-    | setLv p _ _ _ | exit p _ =>
-      simp only [FilterAction.actor] at hact
-      subst hact
-      simp only [filterLocalInv, Function.update_self]
-    | reqCS p hph | csOne p _ hph _ | setVic p _ hph =>
-      simp only [FilterAction.actor] at hact
-      subst hact
+    | passVic _ _ hph _ | passLv _ _ _ hph _ _ _ => exact filterLocalInv_nextAfterRoom hl hph
+    | recLv _ _ _ hph hqp _ _ => simp_all [filterLocalInv, Ne.symm hqp]
+    | setLv | exit => simp [filterLocalInv]
+    | reqCS hph | csOne _ hph _ | setVic _ hph =>
       simp only [filterLocalInv, hph, Function.update_self, Finset.notMem_empty,
         not_false_eq_true, and_true] at hl ⊢
       omega
   · obtain ⟨hph, hlv⟩ := filterStep_frame htr hact
-    unfold filterLocalInv at hl ⊢
-    rwa [hph, hlv]
+    simpa only [filterLocalInv, hph, hlv] using hl
 
 private theorem filter_update_eq {n : ℕ} (P : FilterPhase n → Bool) (f : Fin n → FilterPhase n)
     (p : Fin n) (ph' : FilterPhase n) (h : P ph' = P (f p)) :
@@ -309,39 +294,29 @@ private theorem filterInv_of_passRoom {n : ℕ} {s : FilterState n} {p : Fin n}
     (hvic_case : s.victim r₀ = p → ∀ q, q ≠ p → q ∉ atRoomSet s r₀) :
     FilterInv { s with phase := Function.update s.phase p (nextAfterRoom r₀) } := by
   let s₁ : FilterState n := { s with phase := Function.update s.phase p (nextAfterRoom r₀) }
-  have hat_all : ∀ r, atRoomSet s₁ r = atRoomSet s r := fun r =>
-    filter_update_eq (·.atOrAboveRoom r) s.phase p _ (by
-      rw [hph, nextAfterRoom_atOrAbove]
-      rfl)
-  have hab_ne : ∀ r ≠ r₀, aboveRoomSet s₁ r = aboveRoomSet s r := fun r hr =>
+  have hat_all (r) : atRoomSet s₁ r = atRoomSet s r :=
+    filter_update_eq (·.atOrAboveRoom r) s.phase p _ (hph.symm ▸ nextAfterRoom_atOrAbove r₀ r)
+  have hab_ne {r} (hr : r ≠ r₀) : aboveRoomSet s₁ r = aboveRoomSet s r :=
     filter_update_eq (·.aboveRoom r) s.phase p _ (by
-      have := Fin.val_ne_of_ne hr
       rw [hph, nextAfterRoom_above]
-      simp only [FilterPhase.aboveRoom, decide_eq_decide]
+      simp only [FilterPhase.aboveRoom, decide_eq_decide, ne_eq, Fin.ext_iff] at hr ⊢
       omega)
-  refine ⟨hloc', ?_, ?_, ?_⟩
+  refine ⟨hloc', ?_, ?_, fun r hne => hat_all r ▸ hinv.victim_mem r (hat_all r ▸ hne)⟩
   · intro r cleared hw
-    rw [hat_all r]
-    dsimp only [s₁] at hw
-    have hvp : s.victim r ≠ p := by
-      rintro rfl
-      rw [Function.update_self] at hw
-      unfold nextAfterRoom at hw
-      split at hw <;> cases hw
-    rw [Function.update_of_ne hvp] at hw
-    exact hinv.cleared_disjoint r cleared hw
+    have hvp : s.victim r ≠ p := fun heq => by
+      simp only [heq, Function.update_self, nextAfterRoom] at hw
+      split_ifs at hw
+    exact hat_all r ▸ hinv.cleared_disjoint r cleared
+      (by simpa only [s₁, Function.update_of_ne hvp] using hw)
   · intro r hv q hne
     rw [hat_all r]
-    by_cases hrr : r = r₀
-    · subst hrr
-      by_cases hvp : s.victim r = p
+    rcases eq_or_ne r r₀ with rfl | hrr
+    · by_cases hvp : s.victim r = p
       · exact hvic_case hvp q (hvp ▸ hne)
-      · have hv_old : s.victim r ∈ aboveRoomSet s r := by
+      · exact hinv.victim_unique_above r (by
           simpa only [aboveRoomSet, Finset.mem_filter, Finset.mem_univ, true_and, s₁,
-            Function.update_of_ne hvp] using hv
-        exact hinv.victim_unique_above r hv_old q hne
-    · exact hinv.victim_unique_above r (hab_ne r hrr ▸ hv) q hne
-  · exact fun r hne => hat_all r ▸ hinv.victim_mem r (hat_all r ▸ hne)
+            Function.update_of_ne hvp] using hv) q hne
+    · exact hinv.victim_unique_above r (hab_ne hrr ▸ hv) q hne
 
 private theorem filterInv_of_setVictim {n : ℕ} {s : FilterState n} {p : Fin n} {r₀ : Fin (n - 1)}
     (hinv : FilterInv s) (hph : s.phase p = .writeVictim r₀)
@@ -353,44 +328,36 @@ private theorem filterInv_of_setVictim {n : ℕ} {s : FilterState n} {p : Fin n}
       { s with
         phase := Function.update s.phase p (.waitRoom r₀ ∅)
         victim := Function.update s.victim r₀ p } := by
-  let s₁ : FilterState n := { s with
-    phase := Function.update s.phase p (.waitRoom r₀ ∅)
-    victim := Function.update s.victim r₀ p }
-  have hat_ne : ∀ r ≠ r₀, atRoomSet s₁ r = atRoomSet s r := fun r hr =>
+  let s₁ : FilterState n :=
+    { s with phase := Function.update s.phase p (.waitRoom r₀ ∅),
+             victim := Function.update s.victim r₀ p }
+  have hat_ne {r} (hr : r ≠ r₀) : atRoomSet s₁ r = atRoomSet s r :=
     filter_update_eq (·.atOrAboveRoom r) s.phase p _ (by
-      have := Fin.val_ne_of_ne hr
-      simp only [hph, FilterPhase.atOrAboveRoom, decide_eq_decide]
+      simp only [hph, FilterPhase.atOrAboveRoom, decide_eq_decide, ne_eq, Fin.ext_iff] at hr ⊢
       omega)
-  have hat_eq_r₀ : atRoomSet s₁ r₀ = insert p (atRoomSet s r₀) := by
-    ext q
-    by_cases hqp : q = p <;> simp [atRoomSet, s₁, hqp, FilterPhase.atOrAboveRoom]
-  have hab_all : ∀ r, aboveRoomSet s₁ r = aboveRoomSet s r := fun r =>
+  have hab_all (r) : aboveRoomSet s₁ r = aboveRoomSet s r :=
     filter_update_eq (·.aboveRoom r) s.phase p _ (by simp [hph, FilterPhase.aboveRoom])
   refine ⟨hloc', ?_, ?_, ?_⟩
   · intro r cleared hw
     rcases eq_or_ne r r₀ with rfl | hrr
     · simp only [Function.update_self, FilterPhase.waitRoom.injEq] at hw
-      rcases hw with ⟨_, rfl⟩
-      exact fun q hq => absurd hq (Finset.notMem_empty q)
-    · rw [hat_ne r hrr]
-      simp only [Function.update_of_ne hrr] at hw
+      exact hw.2 ▸ fun q hq => absurd hq (Finset.notMem_empty q)
+    · simp only [Function.update_of_ne hrr] at hw
       have hvp : s.victim r ≠ p := fun heq => by
         simp only [heq, Function.update_self, FilterPhase.waitRoom.injEq] at hw
         exact hrr hw.1.symm
-      rw [Function.update_of_ne hvp] at hw
-      exact hinv.cleared_disjoint r cleared hw
+      exact hat_ne hrr ▸ hinv.cleared_disjoint r cleared (by rwa [Function.update_of_ne hvp] at hw)
   · intro r hv
     rw [hab_all r] at hv
     rcases eq_or_ne r r₀ with rfl | hrr
     · simp [aboveRoomSet, hph, FilterPhase.aboveRoom] at hv
-    · rw [hat_ne r hrr]
-      simp only [Function.update_of_ne hrr] at hv ⊢
-      exact hinv.victim_unique_above r hv
+    · simp only [Function.update_of_ne hrr] at hv ⊢
+      exact hat_ne hrr ▸ hinv.victim_unique_above r hv
   · intro r hne
     rcases eq_or_ne r r₀ with rfl | hrr
-    · simp [hat_eq_r₀, s₁]
-    · rw [hat_ne r hrr] at hne ⊢
-      simpa only [s₁, Function.update_of_ne hrr] using hinv.victim_mem r hne
+    · simp [atRoomSet, FilterPhase.atOrAboveRoom]
+    · simpa only [hat_ne hrr, s₁, Function.update_of_ne hrr] using
+        hinv.victim_mem r (hat_ne hrr ▸ hne)
 
 private theorem filterInv_of_exit {n : ℕ} {s : FilterState n} {p : Fin n}
     (hinv : FilterInv s) (hph : s.phase p = .cs)
@@ -402,84 +369,64 @@ private theorem filterInv_of_exit {n : ℕ} {s : FilterState n} {p : Fin n}
       { s with
         phase := Function.update s.phase p .remainder
         level := Function.update s.level p ⟨0, p.pos⟩ } := by
-  let s₁ : FilterState n := { s with
-    phase := Function.update s.phase p .remainder
-    level := Function.update s.level p ⟨0, p.pos⟩ }
-  have hat_erase : ∀ r, atRoomSet s₁ r = (atRoomSet s r).erase p := fun r =>
+  let s₁ : FilterState n :=
+    { s with phase := Function.update s.phase p .remainder,
+             level := Function.update s.level p ⟨0, p.pos⟩ }
+  have hat_erase (r) : atRoomSet s₁ r = (atRoomSet s r).erase p :=
     filter_update_false (·.atOrAboveRoom r) s.phase p _ rfl
-  have hab_erase : ∀ r, aboveRoomSet s₁ r = (aboveRoomSet s r).erase p := fun r =>
+  have hab_erase (r) : aboveRoomSet s₁ r = (aboveRoomSet s r).erase p :=
     filter_update_false (·.aboveRoom r) s.phase p _ rfl
   refine ⟨hloc', ?_, ?_, ?_⟩
-  · intro r cleared hw
-    rw [hat_erase r]
-    dsimp only [s₁] at hw
-    have hvp : s.victim r ≠ p := by
-      rintro rfl
-      rw [Function.update_self] at hw
-      cases hw
-    rw [Function.update_of_ne hvp] at hw
-    intro q hq hmem
-    exact hinv.cleared_disjoint r cleared hw q hq (Finset.mem_of_mem_erase hmem)
+  · intro r cleared hw q hq hmem
+    have hvp : s.victim r ≠ p := fun heq => by simp [heq] at hw
+    exact hinv.cleared_disjoint r cleared (by simpa [s₁, Function.update_of_ne hvp] using hw)
+      q hq (Finset.mem_of_mem_erase (hat_erase r ▸ hmem))
   · intro r hv q hne hmem
     exact hinv.victim_unique_above r (Finset.mem_of_mem_erase (hab_erase r ▸ hv)) q hne
       (Finset.mem_of_mem_erase (hat_erase r ▸ hmem))
   · intro r ⟨q, hq⟩
-    rw [hat_erase r] at hq ⊢
-    obtain ⟨hqp, hq_at⟩ := Finset.mem_erase.mp hq
-    have hvp : s.victim r ≠ p := by
-      intro heq
-      have hp_above : s.victim r ∈ aboveRoomSet s r := by
-        simp [aboveRoomSet, heq, hph, FilterPhase.aboveRoom]
-      exact hinv.victim_unique_above r hp_above q (heq ▸ hqp) hq_at
-    exact Finset.mem_erase.mpr ⟨hvp, hinv.victim_mem r ⟨q, hq_at⟩⟩
+    obtain ⟨hqp, hq_at⟩ := Finset.mem_erase.mp (hat_erase r ▸ hq)
+    have hvp : s.victim r ≠ p := fun heq =>
+      hinv.victim_unique_above r (by simp [aboveRoomSet, heq, hph, FilterPhase.aboveRoom])
+        q (heq ▸ hqp) hq_at
+    exact hat_erase r ▸ Finset.mem_erase.mpr ⟨hvp, hinv.victim_mem r ⟨q, hq_at⟩⟩
 
 private theorem filterInv_step {n : ℕ} {s s' : FilterState n} {μ : FilterAction n}
     (hinv : FilterInv s) (htr : filterStep? s μ = some s') : FilterInv s' := by
   have hloc' : ∀ q, filterLocalInv s' q := filterLocalInv_step hinv.local_inv htr
-  cases filterStepShape_of_step htr with
-  | reqCS p hph =>
+  have hsh := filterStepShape_of_step htr
+  generalize μ.actor = p at hsh
+  cases hsh with
+  | reqCS hph =>
     exact filterInv_of_unchanged_rooms hinv hloc' (fun _ _ h => by cases h)
       (fun r => by simp [hph, FilterPhase.atOrAboveRoom])
       (fun r => by simp [hph, FilterPhase.aboveRoom])
-  | csOne p ℓ hph hnot =>
+  | csOne ℓ hph hnot =>
     have hl := hinv.local_inv p
-    unfold filterLocalInv at hl
-    rw [hph] at hl
-    have hn1 : n ≤ 1 := by
-      by_contra hgt
+    simp only [filterLocalInv, hph] at hl
+    have hno (r : Fin (n - 1)) : False := by
+      have := r.isLt
       exact hnot (hl.2 (by omega))
-    exact ⟨hloc', fun r => (by have := r.isLt; omega),
-      fun r => (by have := r.isLt; omega), fun r => (by have := r.isLt; omega)⟩
-  | setLv p ℓ hlt hph =>
+    exact ⟨hloc', fun r => (hno r).elim, fun r => (hno r).elim, fun r => (hno r).elim⟩
+  | setLv ℓ hlt hph =>
     exact filterInv_of_unchanged_rooms hinv hloc' (fun _ _ h => by cases h)
-      (fun r => by
-        rw [hph]
-        simp only [FilterPhase.atOrAboveRoom, decide_eq_decide]
-        omega)
-      (fun r => by
-        rw [hph]
-        simp only [FilterPhase.aboveRoom, decide_eq_decide]
-        omega)
-  | setVic p r₀ hph => exact filterInv_of_setVictim hinv hph hloc'
-  | passVic p r₀ cleared₀ hph hvne =>
+      (fun r => by simp only [hph, FilterPhase.atOrAboveRoom, decide_eq_decide]; omega)
+      (fun r => by simp only [hph, FilterPhase.aboveRoom, decide_eq_decide]; omega)
+  | setVic r₀ hph => exact filterInv_of_setVictim hinv hph hloc'
+  | passVic r₀ cleared₀ hph hvne =>
     exact filterInv_of_passRoom hinv hph hloc' fun hvp => absurd hvp hvne
   | spinVic | spinLv => exact hinv
-  | passLv p target r₀ cleared₀ hph _ hlv_lt hall_cl =>
-    refine filterInv_of_passRoom hinv hph hloc' fun hvp q hqp => ?_
-    refine hinv.insert_cleared_disjoint hph hvp hlv_lt q ?_
-    rw [hall_cl]
-    exact Finset.mem_erase.mpr ⟨hqp, Finset.mem_univ q⟩
-  | recLv p target r₀ cleared₀ hph _ hlv_lt _ =>
+  | passLv target r₀ cleared₀ hph _ hlv_lt hall_cl =>
+    exact filterInv_of_passRoom hinv hph hloc' fun hvp q hqp =>
+      hinv.insert_cleared_disjoint hph hvp hlv_lt q
+        (hall_cl ▸ Finset.mem_erase.mpr ⟨hqp, Finset.mem_univ q⟩)
+  | recLv target r₀ cleared₀ hph _ hlv_lt _ =>
     refine filterInv_of_unchanged_rooms hinv hloc' ?_
-      (fun _ => by
-        rw [hph]
-        rfl)
-      (fun _ => by
-        rw [hph]
-        rfl)
-    rintro r cl ⟨⟩ hvp
+      (fun r => by simp [hph, FilterPhase.atOrAboveRoom])
+      (fun r => by simp [hph, FilterPhase.aboveRoom])
+    rintro _ _ ⟨⟩ hvp
     exact hinv.insert_cleared_disjoint hph hvp hlv_lt
-  | exit p hph => exact filterInv_of_exit hinv hph hloc'
+  | exit hph => exact filterInv_of_exit hinv hph hloc'
 
 private theorem FilterState.Reachable.filterInv {n : ℕ} {s : FilterState n}
     (hr : s.Reachable) : FilterInv s := by
@@ -604,31 +551,23 @@ private theorem exists_max_waitRoom {n : ℕ} {s : FilterState n}
     (h_imm : ∀ p, (∀ ℓ, s.phase p ≠ .ready ℓ) ∧ ∀ r, s.phase p ≠ .writeVictim r) :
     ∃ r_max p₁ cl₁, s.phase p₁ = .waitRoom r_max cl₁ ∧
       ∀ q r_q cl_q, s.phase q = .waitRoom r_q cl_q → r_q ≤ r_max := by
-  obtain ⟨p₀, hp₀_try⟩ := htry
-  let waitRoomOf : FilterPhase n → Option (Fin (n - 1))
-    | .waitRoom r _ => some r
-    | _ => none
-  obtain ⟨r₀, cl₀, hp₀_ph⟩ : ∃ r cl, s.phase p₀ = .waitRoom r cl := by
-    unfold FilterState.isTrying FilterPhase.isTrying at hp₀_try
-    cases hph : s.phase p₀ with
-    | remainder | cs => simp [hph] at hp₀_try
-    | ready ℓ => exact absurd hph ((h_imm p₀).1 ℓ)
-    | writeVictim r => exact absurd hph ((h_imm p₀).2 r)
-    | waitRoom r cl => exact ⟨r, cl, rfl⟩
-  let occRooms : Finset (Fin (n - 1)) :=
-    Finset.univ.filter fun r => ∃ q, waitRoomOf (s.phase q) = some r
-  have hocc_ne : occRooms.Nonempty :=
-    ⟨r₀, Finset.mem_filter.mpr ⟨Finset.mem_univ r₀, p₀, by simp [waitRoomOf, hp₀_ph]⟩⟩
-  let r_max := occRooms.max' hocc_ne
-  obtain ⟨p₁, cl₁, hp₁_ph⟩ : ∃ p cl, s.phase p = .waitRoom r_max cl := by
-    obtain ⟨p, hp⟩ := (Finset.mem_filter.mp (Finset.max'_mem occRooms hocc_ne)).2
-    cases hph : s.phase p with
-    | waitRoom r cl =>
-      simp only [waitRoomOf, hph, Option.some.injEq] at hp
-      exact ⟨p, cl, hph.trans (congrArg (FilterPhase.waitRoom · cl) hp)⟩
-    | _ => simp [waitRoomOf, hph] at hp
-  exact ⟨r_max, p₁, cl₁, hp₁_ph, fun q r_q cl_q hph_q => Finset.le_max' occRooms r_q
-    (Finset.mem_filter.mpr ⟨Finset.mem_univ r_q, q, by simp [waitRoomOf, hph_q]⟩)⟩
+  let roomVal : FilterPhase n → ℕ
+    | .waitRoom r _ => r.val
+    | _ => 0
+  obtain ⟨p₀, hp₀⟩ := htry
+  obtain ⟨p₁, hp₁_mem, hp₁_max⟩ := Finset.exists_max_image
+    (Finset.univ.filter fun p => s.isTrying p) (fun p => roomVal (s.phase p))
+    ⟨p₀, Finset.mem_filter.mpr ⟨Finset.mem_univ p₀, hp₀⟩⟩
+  have hp₁_try := (Finset.mem_filter.mp hp₁_mem).2
+  cases hph₁ : s.phase p₁ with
+  | remainder | cs => simp [FilterState.isTrying, FilterPhase.isTrying, hph₁] at hp₁_try
+  | ready ℓ => exact absurd hph₁ ((h_imm p₁).1 ℓ)
+  | writeVictim r => exact absurd hph₁ ((h_imm p₁).2 r)
+  | waitRoom r_max cl₁ =>
+    refine ⟨r_max, p₁, cl₁, hph₁, fun q r_q cl_q hph_q => ?_⟩
+    have := hp₁_max q (Finset.mem_filter.mpr ⟨Finset.mem_univ q, by
+      simp [FilterState.isTrying, FilterPhase.isTrying, hph_q]⟩)
+    exact Fin.le_def.mpr (by simpa only [roomVal, hph₁, hph_q] using this)
 
 /-- Wait-room progress step: when no process is in `.ready`, `.writeVictim`, or `.cs`, an occupant
 of the highest occupied waiting room either leaves via `.checkVictim` or records a witness via
@@ -639,54 +578,46 @@ private theorem filterLock_step_progress_waitRoom {n : ℕ} {s : FilterState n}
     ∃ μ s', s.isTrying μ.actor ∧ (filterLock n).Tr s μ s' ∧
       s.potential < s'.potential := by
   obtain ⟨r_max, p₁, cl₁, hp₁_ph, hmax⟩ := exists_max_waitRoom htry h_imm
-  have hnot_mem (p : Fin n) (cl : Finset (Fin n)) (hp_ph : s.phase p = .waitRoom r_max cl) :
-      p ∉ cl := by
-    have hl := hinv.local_inv p
-    simp only [filterLocalInv, hp_ph] at hl
-    exact hl.2
+  have hnot_mem {p cl} (hp_ph : s.phase p = .waitRoom r_max cl) : p ∉ cl :=
+    (by simpa only [filterLocalInv, hp_ph] using hinv.local_inv p : _ ∧ p ∉ cl).2
   by_cases hex_nonvic : ∃ p cl, s.phase p = .waitRoom r_max cl ∧ s.victim r_max ≠ p
   · obtain ⟨p, cl, hp_ph, hvne⟩ := hex_nonvic
-    refine ⟨.checkVictim p,
-      { s with phase := Function.update s.phase p (nextAfterRoom r_max) }, ?_, ?_, ?_⟩
-    · simp [FilterAction.actor, FilterState.isTrying, hp_ph, FilterPhase.isTrying]
-    · simp [filterLock, filterStep?, hp_ph, hvne]
-    · refine potential_update_gt rfl ?_
-      simpa only [hp_ph, FilterPhase.potential] using nextAfterRoom_potential_gt r_max cl.card
-        ((Finset.card_lt_univ_of_notMem (hnot_mem p cl hp_ph)).trans_eq (Fintype.card_fin n))
+    exact ⟨.checkVictim p, { s with phase := Function.update s.phase p (nextAfterRoom r_max) },
+      by simp [FilterAction.actor, FilterState.isTrying, hp_ph, FilterPhase.isTrying],
+      by simp [filterLock, filterStep?, hp_ph, hvne],
+      potential_update_gt rfl (by
+        simpa only [hp_ph, FilterPhase.potential] using nextAfterRoom_potential_gt r_max cl.card
+          ((Finset.card_lt_univ_of_notMem (hnot_mem hp_ph)).trans_eq (Fintype.card_fin n)))⟩
   · push Not at hex_nonvic
-    have hlv_lt_all : ∀ q, q ≠ p₁ → (s.level q).val < r_max.val + 1 := by
-      intro q hqp₁
+    have hlv_lt_all : ∀ q, q ≠ p₁ → (s.level q).val < r_max.val + 1 := fun q hqp₁ => by
       have hl_q := hinv.local_inv q
       cases hph_q : s.phase q with
       | remainder =>
-        simp only [filterLocalInv, hph_q] at hl_q
-        omega
+        exact (by simpa only [filterLocalInv, hph_q] using hl_q : (s.level q).val = 0) ▸
+          Nat.succ_pos _
       | ready ℓ => exact absurd hph_q ((h_imm q).1 ℓ)
       | writeVictim r => exact absurd hph_q ((h_imm q).2 r)
       | cs => exact absurd hph_q (hno_cs q)
       | waitRoom r_q cl_q =>
-        simp only [filterLocalInv, hph_q] at hl_q
-        have hr_le : r_q ≤ r_max := hmax q r_q cl_q hph_q
-        have hr_ne : r_q ≠ r_max := fun heq =>
+        have hlt := lt_of_le_of_ne (hmax q r_q cl_q hph_q) fun heq =>
           hqp₁ ((hex_nonvic q cl_q (heq ▸ hph_q)).symm.trans (hex_nonvic p₁ cl₁ hp₁_ph))
-        have := Fin.lt_def.mp (lt_of_le_of_ne hr_le hr_ne)
-        omega
+        simp only [filterLocalInv, hph_q] at hl_q
+        exact hl_q.1 ▸ Nat.add_lt_add_right hlt 1
     obtain ⟨q, hqp₁, hq⟩ : ∃ q, q ≠ p₁ ∧ (q ∉ cl₁ ∨ insert q cl₁ = Finset.univ.erase p₁) := by
       by_cases hex : ∃ q, q ≠ p₁ ∧ q ∉ cl₁
       · exact hex.imp fun _ h => ⟨h.1, .inl h.2⟩
       · push Not at hex
-        have : Nontrivial (Fin n) := Fin.nontrivial_iff_two_le.mpr (by
-          have := r_max.isLt
-          omega)
+        have : Nontrivial (Fin n) := Fin.nontrivial_iff_two_le.mpr
+          (Nat.succ_le_of_lt (Nat.add_lt_of_lt_sub (Nat.lt_of_le_of_lt (Nat.zero_le _) r_max.isLt)))
         obtain ⟨q, hqp₁⟩ := exists_ne p₁
         refine ⟨q, hqp₁, .inr (Finset.ext fun x => ?_)⟩
-        by_cases hx : x = p₁ <;> simp [hx, Ne.symm hqp₁, hnot_mem p₁ cl₁ hp₁_ph, hex]
+        by_cases hx : x = p₁ <;> simp [hx, Ne.symm hqp₁, hnot_mem hp₁_ph, hex]
     have hlv_q := hlv_lt_all q hqp₁
     let nextPh := if insert q cl₁ = Finset.univ.erase p₁ then nextAfterRoom r_max
       else .waitRoom r_max (insert q cl₁)
     refine ⟨.checkLevel p₁ q, { s with phase := Function.update s.phase p₁ nextPh },
-      ?_, ?_, potential_update_gt rfl ?_⟩
-    · simp [FilterAction.actor, FilterState.isTrying, hp₁_ph, FilterPhase.isTrying]
+      by simp [FilterAction.actor, FilterState.isTrying, hp₁_ph, FilterPhase.isTrying], ?_,
+      potential_update_gt rfl ?_⟩
     · dsimp only [nextPh]
       split_ifs with hall_cl <;>
         simp only [filterLock, filterStep?, hp₁_ph, hqp₁, hlv_q, hall_cl, ne_eq,
@@ -694,7 +625,7 @@ private theorem filterLock_step_progress_waitRoom {n : ℕ} {s : FilterState n}
     · dsimp only [nextPh]
       split_ifs with hall_cl <;> simp only [hp₁_ph, FilterPhase.potential]
       · exact nextAfterRoom_potential_gt r_max cl₁.card
-          ((Finset.card_lt_univ_of_notMem (hnot_mem p₁ cl₁ hp₁_ph)).trans_eq (Fintype.card_fin n))
+          ((Finset.card_lt_univ_of_notMem (hnot_mem hp₁_ph)).trans_eq (Fintype.card_fin n))
       · finset_card [hq.resolve_right hall_cl]
 
 /-- Single-step potential-progress lemma (proof infrastructure for
@@ -710,48 +641,39 @@ theorem filterLock_step_progress {n : ℕ} {s : FilterState n} (hr : s.Reachable
   by_cases h_imm : ∃ p, (∃ ℓ, s.phase p = .ready ℓ) ∨ (∃ r, s.phase p = .writeVictim r)
   · rcases h_imm with ⟨p, ⟨ℓ, hph⟩ | ⟨r, hph⟩⟩
     · by_cases hlt : ℓ.val + 1 < n
-      · refine ⟨.setLevel p,
-          { s with
-            phase := Function.update s.phase p (.writeVictim ⟨ℓ.val, by omega⟩)
-            level := Function.update s.level p ⟨ℓ.val + 1, hlt⟩ }, ?_, ?_, ?_⟩
-        · simp [FilterAction.actor, FilterState.isTrying, hph, FilterPhase.isTrying]
-        · simp [filterLock, filterStep?, hph, hlt]
-        · exact potential_update_gt rfl (by simp [hph, FilterPhase.potential])
-      · refine ⟨.enterCSOne p,
-          { s with phase := Function.update s.phase p .cs }, ?_, ?_, ?_⟩
-        · simp [FilterAction.actor, FilterState.isTrying, hph, FilterPhase.isTrying]
-        · simp [filterLock, filterStep?, hph, hlt]
-        · refine potential_update_gt rfl ?_
-          simp only [hph, FilterPhase.potential]
-          nlinarith [ℓ.isLt]
-    · refine ⟨.setVictim p,
-        { s with
-          phase := Function.update s.phase p (.waitRoom r ∅)
-          victim := Function.update s.victim r p }, ?_, ?_, ?_⟩
-      · simp [FilterAction.actor, FilterState.isTrying, hph, FilterPhase.isTrying]
-      · simp [filterLock, filterStep?, hph]
-      · exact potential_update_gt rfl (by simp [hph, FilterPhase.potential])
+      · exact ⟨.setLevel p,
+          { s with phase := Function.update s.phase p (.writeVictim ⟨ℓ.val, by omega⟩),
+                   level := Function.update s.level p ⟨ℓ.val + 1, hlt⟩ },
+          by simp [FilterAction.actor, FilterState.isTrying, hph, FilterPhase.isTrying],
+          by simp [filterLock, filterStep?, hph, hlt],
+          potential_update_gt rfl (by simp [hph, FilterPhase.potential])⟩
+      · exact ⟨.enterCSOne p, { s with phase := Function.update s.phase p .cs },
+          by simp [FilterAction.actor, FilterState.isTrying, hph, FilterPhase.isTrying],
+          by simp [filterLock, filterStep?, hph, hlt],
+          potential_update_gt rfl (by simp only [hph, FilterPhase.potential]; nlinarith [ℓ.isLt])⟩
+    · exact ⟨.setVictim p,
+        { s with phase := Function.update s.phase p (.waitRoom r ∅),
+                 victim := Function.update s.victim r p },
+        by simp [FilterAction.actor, FilterState.isTrying, hph, FilterPhase.isTrying],
+        by simp [filterLock, filterStep?, hph],
+        potential_update_gt rfl (by simp [hph, FilterPhase.potential])⟩
   · push Not at h_imm
     exact filterLock_step_progress_waitRoom hr.filterInv htry hno_cs h_imm
 
 private theorem trying_step_leads_to_trying_or_cs {n : ℕ} {s s' : FilterState n}
     {μ : FilterAction n} (htry_act : s.isTrying μ.actor) (htr : (filterLock n).Tr s μ s') :
     s'.isTrying μ.actor ∨ s'.inCS μ.actor := by
-  have hnext : ∀ (p : Fin n) (r : Fin (n - 1)),
-      FilterState.isTrying { s with phase := Function.update s.phase p (nextAfterRoom r) } p ∨
-        FilterState.inCS { s with phase := Function.update s.phase p (nextAfterRoom r) } p := by
-    intro p r
-    unfold nextAfterRoom
-    split
-    · exact Or.inl (by simp [FilterState.isTrying, FilterPhase.isTrying])
-    · exact Or.inr (by simp [FilterState.inCS])
-  cases filterStepShape_of_step htr with
-  | reqCS p hph | exit p hph =>
-    simp [FilterAction.actor, FilterState.isTrying, hph, FilterPhase.isTrying] at htry_act
-  | csOne p => exact Or.inr (by simp [FilterAction.actor, FilterState.inCS])
-  | setLv p | setVic p | recLv p =>
-    exact Or.inl (by simp [FilterAction.actor, FilterState.isTrying, FilterPhase.isTrying])
-  | passVic p r | passLv p _ r => exact hnext p r
+  have hsh := filterStepShape_of_step htr
+  generalize μ.actor = p at hsh htry_act ⊢
+  cases hsh with
+  | reqCS hph | exit hph =>
+    simp [FilterState.isTrying, hph, FilterPhase.isTrying] at htry_act
+  | csOne => exact Or.inr (by simp [FilterState.inCS])
+  | setLv | setVic | recLv =>
+    exact Or.inl (by simp [FilterState.isTrying, FilterPhase.isTrying])
+  | passVic r | passLv _ r =>
+    unfold FilterState.isTrying FilterState.inCS nextAfterRoom
+    split <;> simp [FilterPhase.isTrying]
   | spinVic | spinLv => exact Or.inl htry_act
 
 /-- **Finite Progress Witness for `filterLock`**: from any reachable state where at least one
@@ -778,7 +700,7 @@ theorem filterLock_exists_cs_execution {n : ℕ} {s : FilterState n} (hr : s.Rea
   have hμ_clean : ∀ p, μ ≠ .requestCS p ∧ μ ≠ .exitCS p := by
     refine fun p => ⟨?_, ?_⟩ <;> rintro rfl <;> cases filterStepShape_of_step htr <;>
       next hph =>
-        simp [FilterAction.actor, FilterState.isTrying, hph, FilterPhase.isTrying] at htry_act
+        simp_all [FilterAction.actor, FilterState.isTrying, FilterPhase.isTrying]
   rcases trying_step_leads_to_trying_or_cs htry_act htr with htry' | hcs'
   · have hbound := potential_le s'
     obtain ⟨μs, s'', hmtr, hclean, hcs''⟩ :=

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Distributed.SelfStabilization.Basic
 public import Mathlib.Data.Finset.Card
+import CslibFrontier.Foundations.Data.Fin.Prod
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Group.Fin.Basic
 
@@ -67,50 +68,37 @@ congruent modulo `a` carry equal states. -/
 @[expose] def IsRingPeriodic (a : ℕ) {n : ℕ} {State : Type*} (s : Fin n → State) : Prop :=
   ∀ i j : Fin n, i.val % a = j.val % a → s i = s j
 
-private theorem mul_add_lt_mul {a b k r : ℕ} (hr : r < a) (hk : k < b) : a * k + r < a * b :=
-  (Nat.add_lt_add_left hr _).trans_le
-    ((Nat.mul_succ a k).symm.trans_le (Nat.mul_le_mul_left a hk))
-
 /-- Decomposition of `Fin (a * b)` into `(residue mod a, quotient div a)`. -/
-private def ringProdEquiv {a b : ℕ} (ha : 1 ≤ a) : Fin a × Fin b ≃ Fin (a * b) where
-  toFun rq := ⟨a * rq.2.val + rq.1.val, mul_add_lt_mul rq.1.isLt rq.2.isLt⟩
-  invFun i := (⟨i.val % a, Nat.mod_lt _ ha⟩, ⟨i.val / a, Nat.div_lt_of_lt_mul i.isLt⟩)
-  left_inv := fun ⟨r, q⟩ => by
-    ext
-    · dsimp only
-      rw [Nat.mul_add_mod, Nat.mod_eq_of_lt r.isLt]
-    · dsimp only
-      rw [Nat.mul_add_div ha, Nat.div_eq_of_lt r.isLt, add_zero]
-  right_inv i := Fin.ext (Nat.div_add_mod i.val a)
+private def ringProdEquiv {a b : ℕ} : Fin a × Fin b ≃ Fin (a * b) :=
+  (Equiv.prodComm (Fin a) (Fin b)).trans (finProdFinEquiv.trans (finCongr (Nat.mul_comm b a)))
+
+private theorem ringProdEquiv_val_mod {a b : ℕ} (r : Fin a) (q : Fin b) :
+    (ringProdEquiv (r, q)).val % a = r.val :=
+  finProdFinEquiv_val_mod (q, r)
+
+private theorem ringProdEquiv_symm_fst_val {a b : ℕ} (i : Fin (a * b)) :
+    ((ringProdEquiv (a := a) (b := b)).symm i).1.val = i.val % a := by
+  simpa only [Prod.mk.eta, Equiv.apply_symm_apply] using
+    (ringProdEquiv_val_mod (ringProdEquiv.symm i).1 (ringProdEquiv.symm i).2).symm
 
 private theorem fin_sub_one_val_mod {a b : ℕ} (ha : 1 ≤ a) (hb : 1 ≤ b) [NeZero (a * b)]
     (x : Fin (a * b)) : (x - 1).val % a = (x.val + (a - 1)) % a := by
-  by_cases hx0 : x.val = 0
-  · obtain rfl : x = 0 := Fin.ext hx0
-    have h0 : ((0 : Fin (a * b)) - 1).val = a * b - 1 := by
-      rw [zero_sub, Fin.val_neg', Fin.val_one']
-      by_cases h1 : a * b = 1
-      · simp [h1]
-      · have hpos := NeZero.pos (a * b)
-        rw [Nat.mod_eq_of_lt (by omega : 1 < a * b),
-          Nat.mod_eq_of_lt (by omega : a * b - 1 < a * b)]
-    have := Nat.le_mul_of_pos_right a hb
-    rw [h0, Fin.val_zero, zero_add,
-      show a * b - 1 = a - 1 + a * (b - 1) by
-        rw [Nat.mul_sub_one]
-        omega,
+  rcases Nat.eq_zero_or_pos x.val with hx0 | hx0
+  · have := Nat.le_mul_of_pos_right a hb
+    rw [show x = 0 from Fin.ext hx0, fin_sub_one_val_zero, Fin.val_zero, zero_add,
+      show a * b - 1 = a - 1 + a * (b - 1) by simp only [Nat.mul_sub_one]; omega,
       Nat.add_mul_mod_self_left]
-  · rw [Fin.val_sub_one_of_ne_zero fun h => hx0 (congrArg Fin.val h), ← Nat.add_mod_right,
+  · rw [Fin.val_sub_one_of_ne_zero (mt (congrArg Fin.val) hx0.ne'), ← Nat.add_mod_right,
       show x.val - 1 + a = x.val + (a - 1) by omega]
 
 private theorem ringProdEquiv_ne_sub_one {a b : ℕ} (ha : 2 ≤ a) (hb : 1 ≤ b) [NeZero (a * b)]
     (r : Fin a) (k₁ k₂ : Fin b) :
-    ringProdEquiv (by omega : 1 ≤ a) (r, k₁) ≠ ringProdEquiv (by omega : 1 ≤ a) (r, k₂) - 1 := by
+    ringProdEquiv (r, k₁) ≠ ringProdEquiv (r, k₂) - 1 := by
   intro h
   have hv := congrArg (fun x : Fin (a * b) => x.val % a) h
-  simp only [ringProdEquiv, Equiv.coe_fn_mk, fin_sub_one_val_mod (by omega : 1 ≤ a) hb, add_assoc,
-    Nat.mul_add_mod, Nat.mod_eq_of_lt r.isLt] at hv
-  rw [Nat.add_mod_eq_ite, Nat.mod_eq_of_lt r.isLt, Nat.mod_eq_of_lt (by omega : a - 1 < a)] at hv
+  rw [ringProdEquiv_val_mod, fin_sub_one_val_mod (by omega : 1 ≤ a) hb, ← Nat.mod_add_mod,
+    ringProdEquiv_val_mod, Nat.add_mod_eq_ite, Nat.mod_eq_of_lt r.isLt,
+    Nat.mod_eq_of_lt (by omega : a - 1 < a)] at hv
   split_ifs at hv <;> omega
 
 namespace UniformRingProtocol
@@ -183,17 +171,15 @@ private theorem nextVal_eq_of_isRingPeriodic {a b : ℕ} (ha : 1 ≤ a) (hb : 1 
 theorem card_privilegedSet_dvd_of_isRingPeriodic {a b : ℕ} (ha : 1 ≤ a) (hb : 1 ≤ b)
     [NeZero (a * b)] {s : Fin (a * b) → State} (hper : IsRingPeriodic a s) :
     b ∣ (π.privilegedSet s).card := by
-  let eqv : Fin a × Fin b ≃ Fin (a * b) := ringProdEquiv ha
+  let eqv : Fin a × Fin b ≃ Fin (a * b) := ringProdEquiv
   have hcard : (π.privilegedSet s).card =
       ∑ i : Fin (a * b), if π.isPrivileged s i = true then 1 else 0 := by
     simp [privilegedSet]
   rw [hcard, ← Equiv.sum_comp eqv]
   have hconst : ∀ (r : Fin a) (q : Fin b),
-      π.isPrivileged s (eqv (r, q)) = π.isPrivileged s (eqv (r, ⟨0, hb⟩)) := by
-    intro r q
-    apply π.isPrivileged_eq_of_isRingPeriodic ha hb hper
-    simp only [eqv, ringProdEquiv, Equiv.coe_fn_mk]
-    rw [Nat.mul_add_mod, Nat.mul_zero, zero_add]
+      π.isPrivileged s (eqv (r, q)) = π.isPrivileged s (eqv (r, ⟨0, hb⟩)) := fun r q =>
+    π.isPrivileged_eq_of_isRingPeriodic ha hb hper
+      (by rw [ringProdEquiv_val_mod, ringProdEquiv_val_mod])
   rw [Fintype.sum_prod_type]
   have hrow : ∑ r : Fin a, ∑ q : Fin b, (if π.isPrivileged s (eqv (r, q)) = true then 1 else 0) =
       b * ∑ r : Fin a, (if π.isPrivileged s (eqv (r, ⟨0, hb⟩)) = true then 1 else 0) := by
@@ -225,31 +211,30 @@ end Ring
 end UniformRingProtocol
 
 /-- Partially swept configuration after firing the first `k` nodes of residue class `r` in `u`. -/
-private def cosetSweep {State : Type*} {a b : ℕ} (ha : 1 ≤ a)
+private def cosetSweep {State : Type*} {a b : ℕ}
     (u : Fin (a * b) → State) (r : Fin a) (val : State) (k : ℕ) (j : Fin (a * b)) : State :=
-  if ((ringProdEquiv ha).symm j).1 = r ∧ ((ringProdEquiv ha).symm j).2.val < k then val else u j
+  if (ringProdEquiv.symm j).1 = r ∧ (ringProdEquiv.symm j).2.val < k then val else u j
 
 private theorem cosetSweep_step {State : Type*} {a b : ℕ} (ha : 2 ≤ a) (hb : 1 ≤ b)
     [NeZero (a * b)] (π : UniformRingProtocol State) {u : Fin (a * b) → State}
     (hper : IsRingPeriodic a u) {i₀ : Fin (a * b)} (hpriv₀ : π.isPrivileged u i₀ = true)
     (k : Fin b) :
-    let ha1 : 1 ≤ a := by omega
-    let r : Fin a := ((ringProdEquiv ha1).symm i₀).1
+    let r : Fin a := (ringProdEquiv.symm i₀).1
     (π.centralLTS (a * b)).Tr
-      (cosetSweep ha1 u r (π.nextVal u i₀) k.val)
-      (ringProdEquiv ha1 (r, k))
-      (cosetSweep ha1 u r (π.nextVal u i₀) (k.val + 1)) := by
-  intro ha1 r
-  let eqv := ringProdEquiv (b := b) ha1
+      (cosetSweep u r (π.nextVal u i₀) k.val)
+      (ringProdEquiv (r, k))
+      (cosetSweep u r (π.nextVal u i₀) (k.val + 1)) := by
+  intro r
+  have ha1 : 1 ≤ a := by omega
+  let eqv : Fin a × Fin b ≃ Fin (a * b) := ringProdEquiv
   let pk : Fin (a * b) := eqv (r, k)
   have hpk_symm : eqv.symm pk = (r, k) := eqv.symm_apply_apply (r, k)
   have hpk_mod : pk.val % a = i₀.val % a := by
-    have := congrArg (fun p : Fin a × Fin b => p.1.val) hpk_symm
-    simpa [eqv, ringProdEquiv, r] using this
-  have hpk_same : cosetSweep ha1 u r (π.nextVal u i₀) k.val pk = u pk := by
+    rw [ringProdEquiv_val_mod, ringProdEquiv_symm_fst_val]
+  have hpk_same : cosetSweep u r (π.nextVal u i₀) k.val pk = u pk := by
     simp [cosetSweep, eqv, hpk_symm]
   have hnbor (x : Fin (a * b)) (hx : x = pk - 1 ∨ x = pk + 1) :
-      cosetSweep ha1 u r (π.nextVal u i₀) k.val x = u x := by
+      cosetSweep u r (π.nextVal u i₀) k.val x = u x := by
     simp only [cosetSweep]
     split_ifs with hcond
     · exfalso
@@ -261,16 +246,16 @@ private theorem cosetSweep_step {State : Type*} {a b : ℕ} (ha : 2 ≤ a) (hb :
       · exact ringProdEquiv_ne_sub_one ha hb r k (eqv.symm (pk + 1)).2
           (by rw [← hx_eq, add_sub_cancel_right])
     · rfl
-  have hpriv_pk : π.isPrivileged (cosetSweep ha1 u r (π.nextVal u i₀) k.val) pk = true := by
-    rw [show π.isPrivileged (cosetSweep ha1 u r (π.nextVal u i₀) k.val) pk = π.isPrivileged u pk by
+  have hpriv_pk : π.isPrivileged (cosetSweep u r (π.nextVal u i₀) k.val) pk = true := by
+    rw [show π.isPrivileged (cosetSweep u r (π.nextVal u i₀) k.val) pk = π.isPrivileged u pk by
         simp only [UniformRingProtocol.isPrivileged, hnbor _ (.inl rfl), hpk_same,
           hnbor _ (.inr rfl)],
       π.isPrivileged_eq_of_isRingPeriodic ha1 hb hper hpk_mod, hpriv₀]
-  have hnext_pk : π.nextVal (cosetSweep ha1 u r (π.nextVal u i₀) k.val) pk = π.nextVal u i₀ := by
-    calc π.nextVal (cosetSweep ha1 u r (π.nextVal u i₀) k.val) pk
-        = π.step (cosetSweep ha1 u r (π.nextVal u i₀) k.val (pk - 1))
-            (cosetSweep ha1 u r (π.nextVal u i₀) k.val pk)
-            (cosetSweep ha1 u r (π.nextVal u i₀) k.val (pk + 1)) := rfl
+  have hnext_pk : π.nextVal (cosetSweep u r (π.nextVal u i₀) k.val) pk = π.nextVal u i₀ := by
+    calc π.nextVal (cosetSweep u r (π.nextVal u i₀) k.val) pk
+        = π.step (cosetSweep u r (π.nextVal u i₀) k.val (pk - 1))
+            (cosetSweep u r (π.nextVal u i₀) k.val pk)
+            (cosetSweep u r (π.nextVal u i₀) k.val (pk + 1)) := rfl
       _ = π.nextVal u pk := by
           rw [hnbor _ (.inl rfl), hpk_same, hnbor _ (.inr rfl)]
           rfl
@@ -278,7 +263,7 @@ private theorem cosetSweep_step {State : Type*} {a b : ℕ} (ha : 2 ≤ a) (hb :
   refine ⟨hpriv_pk, funext fun j => ?_⟩
   by_cases hjp : j = pk
   · subst hjp
-    rw [show ringProdEquiv ha1 (r, k) = pk from rfl, Function.update_self, hnext_pk]
+    rw [show ringProdEquiv (r, k) = pk from rfl, Function.update_self, hnext_pk]
     simp [cosetSweep, eqv, hpk_symm]
   · rw [Function.update_of_ne hjp]
     simp only [cosetSweep]
@@ -311,19 +296,19 @@ theorem not_uniform_enabledMove_selfStabilizing_composite_ring {State : Type*} [
   have ha1 : 1 ≤ a := by omega
   have hb1 : 1 ≤ b := by omega
   let i₀Of (u : Fin (a * b) → State) : Fin (a * b) := (hss.exists_tr u).choose
-  let rOf (u : Fin (a * b) → State) : Fin a := ((ringProdEquiv (b := b) ha1).symm (i₀Of u)).1
-  let sweep (u : Fin (a * b) → State) (k : ℕ) := cosetSweep ha1 u (rOf u) (π.nextVal u (i₀Of u)) k
+  let rOf (u : Fin (a * b) → State) : Fin a := ((ringProdEquiv (a := a) (b := b)).symm (i₀Of u)).1
+  let sweep (u : Fin (a * b) → State) (k : ℕ) := cosetSweep u (rOf u) (π.nextVal u (i₀Of u)) k
   let cosetNode (u : Fin (a * b) → State) (k : ℕ) : Fin (a * b) :=
-    if hk : k < b then ringProdEquiv ha1 (rOf u, ⟨k, hk⟩) else ⟨0, NeZero.pos (a * b)⟩
+    if hk : k < b then ringProdEquiv (rOf u, ⟨k, hk⟩) else ⟨0, NeZero.pos (a * b)⟩
   have hsweep_per {u : Fin (a * b) → State} (hper : IsRingPeriodic a u) :
       IsRingPeriodic a (sweep u b) := fun i j hij => by
-    have hi : ((ringProdEquiv (b := b) ha1).symm i).2.val < b :=
-      ((ringProdEquiv (b := b) ha1).symm i).2.isLt
-    have hj : ((ringProdEquiv (b := b) ha1).symm j).2.val < b :=
-      ((ringProdEquiv (b := b) ha1).symm j).2.isLt
-    have h1 : ((ringProdEquiv (b := b) ha1).symm i).1 =
-        ((ringProdEquiv (b := b) ha1).symm j).1 :=
-      Fin.ext (by simpa [ringProdEquiv] using hij)
+    have hi : ((ringProdEquiv (a := a) (b := b)).symm i).2.val < b :=
+      ((ringProdEquiv (a := a) (b := b)).symm i).2.isLt
+    have hj : ((ringProdEquiv (a := a) (b := b)).symm j).2.val < b :=
+      ((ringProdEquiv (a := a) (b := b)).symm j).2.isLt
+    have h1 : ((ringProdEquiv (a := a) (b := b)).symm i).1 =
+        ((ringProdEquiv (a := a) (b := b)).symm j).1 :=
+      Fin.ext (by rw [ringProdEquiv_symm_fst_val, ringProdEquiv_symm_fst_val, hij])
     simp only [sweep, cosetSweep, hi, hj, and_true, h1]
     split_ifs
     · rfl

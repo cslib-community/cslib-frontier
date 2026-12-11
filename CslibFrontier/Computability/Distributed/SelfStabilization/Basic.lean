@@ -247,4 +247,11 @@ theorem not_selfStabilizing_of_block_exec {State : Type u} {Label : Type v}
     rw [hdm.1, hdm.2, hstitch]
     rwa [heq] at htr
 
+/-- In `Fin n` (`[NeZero n]`), the predecessor of `0` has value `n - 1`. -/
+theorem fin_sub_one_val_zero {n : ℕ} [NeZero n] : ((0 : Fin n) - 1).val = n - 1 := by
+  rcases n with _ | _ | m
+  · exact absurd rfl (NeZero.ne 0)
+  · simp
+  · simp [Fin.sub_def]
+
 end Cslib.Distributed.SelfStabilization

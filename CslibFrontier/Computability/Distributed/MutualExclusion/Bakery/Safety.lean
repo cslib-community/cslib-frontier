@@ -147,62 +147,34 @@ private theorem bakeryStepShape_of_step [Fintype P] [LinearOrder P]
   cases μ with
   | enterDoorway p | finishChoosingTrue p | finishChoosingFalse p | exitCS p
   | finishResetNumber p | recover p =>
-    simp only [bakeryStep?] at htr
-    split at htr <;> simp only [Option.some.injEq, reduceCtorEq] at htr
-    subst htr
+    obtain ⟨hph, ⟨rfl⟩⟩ := Option.ite_none_right_eq_some.mp htr
     constructor
-    assumption
+    exact hph
   | readTicket p j val =>
-    simp only [bakeryStep?] at htr
-    cases hph : s.phase p <;> simp only [hph, reduceCtorEq] at htr
-    split at htr <;> simp only [Option.some.injEq, reduceCtorEq] at htr
-    rename_i hcond
-    subst htr
-    exact .readTk p j val _ _ hph hcond.1 hcond.2
+    cases hph : s.phase p <;> simp only [bakeryStep?, hph, reduceCtorEq] at htr
+    obtain ⟨⟨hnot, hsafe⟩, ⟨rfl⟩⟩ := Option.ite_none_right_eq_some.mp htr
+    exact .readTk p j val _ _ hph hnot hsafe
   | beginWriteNumber p =>
-    simp only [bakeryStep?] at htr
-    cases hph : s.phase p <;> simp only [hph, reduceCtorEq] at htr
-    split at htr <;> simp only [Option.some.injEq, reduceCtorEq] at htr
-    rename_i huniv
-    subst htr
+    cases hph : s.phase p <;> simp only [bakeryStep?, hph, reduceCtorEq] at htr
+    obtain ⟨huniv, ⟨rfl⟩⟩ := Option.ite_none_right_eq_some.mp htr
     exact .beginNum p _ _ hph huniv
   | finishWriteNumber p =>
-    simp only [bakeryStep?] at htr
-    cases hph : s.phase p <;> simp only [hph, Option.some.injEq, reduceCtorEq] at htr
-    subst htr
-    exact .finishNum p _ hph
+    cases hph : s.phase p <;> simp only [bakeryStep?, hph, Option.some.injEq, reduceCtorEq] at htr
+    exact htr ▸ .finishNum p _ hph
   | pollChoosing p val =>
-    simp only [bakeryStep?] at htr
-    cases hph : s.phase p <;> simp only [hph, reduceCtorEq] at htr
-    split at htr
-    · rename_i hsafe
-      cases val <;>
-        simp only [Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at htr <;>
-        subst htr
-      · exact .pollChPass p _ _ hph hsafe
-      · exact .pollChSpin p _ _ hph hsafe
-    · simp at htr
+    cases hph : s.phase p <;> simp only [bakeryStep?, hph, reduceCtorEq] at htr
+    obtain ⟨hsafe, htr⟩ := Option.ite_none_right_eq_some.mp htr
+    cases val <;> simp only [Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at htr
+    exacts [htr ▸ .pollChPass p _ _ hph hsafe, htr ▸ .pollChSpin p _ _ hph hsafe]
   | pollNumber p val =>
-    simp only [bakeryStep?] at htr
-    cases hph : s.phase p <;> simp only [hph, reduceCtorEq] at htr
-    split at htr
-    · rename_i hsafe
-      split at htr
-      · rename_i hspin
-        simp only [Option.some.injEq] at htr
-        subst htr
-        exact .pollNumSpin p val _ _ hph hsafe hspin
-      · rename_i hnspin
-        split at htr <;> simp only [Option.some.injEq] at htr
-        · rename_i hrem
-          subst htr
-          exact .pollNumNext p val _ _ _ hph hsafe hnspin
-            (Finset.mem_sdiff.mp (Finset.min'_mem _ hrem)).2
-        · rename_i hnrem
-          subst htr
-          rw [Finset.not_nonempty_iff_eq_empty, Finset.sdiff_eq_empty_iff_subset] at hnrem
-          exact .pollNumCS p val _ _ hph hsafe hnspin fun x => hnrem (Finset.mem_univ x)
-    · simp at htr
+    cases hph : s.phase p <;> simp only [bakeryStep?, hph, reduceCtorEq] at htr
+    obtain ⟨hsafe, htr⟩ := Option.ite_none_right_eq_some.mp htr
+    split_ifs at htr with hspin hrem <;> simp only [Option.some.injEq] at htr
+    · exact htr ▸ .pollNumSpin p val _ _ hph hsafe hspin
+    · exact htr ▸ .pollNumNext p val _ _ _ hph hsafe hspin
+        (Finset.mem_sdiff.mp (Finset.min'_mem _ hrem)).2
+    · rw [Finset.not_nonempty_iff_eq_empty, Finset.sdiff_eq_empty_iff_subset] at hrem
+      exact htr ▸ .pollNumCS p val _ _ hph hsafe hspin fun x => hrem (Finset.mem_univ x)
   | fail p => exact Option.some.inj htr ▸ .fail p
   | stutter => exact Option.some.inj htr ▸ .stutter
 
@@ -269,28 +241,17 @@ private theorem localInv_number_pos_of_inBakery {s : BakeryState P} {i : P}
     (hl : LocalInv s i) (hb : s.inBakery i) : 0 < s.number i := by
   unfold LocalInv at hl
   unfold BakeryState.inBakery BakeryState.inWaiting BakeryState.inCS BakeryPhase.isWaiting at hb
-  cases hph : s.phase i <;> simp only [hph] at hl hb
-  · simp at hb
-  · simp at hb
-  · simp at hb
-  · simp at hb
-  · simp at hb
-  · exact hl.2.1
-  · exact hl.2.1
-  · exact hl.2
-  · simp at hb
-  · simp at hb
+  cases hph : s.phase i <;>
+    simp only [hph, or_false, false_or, reduceCtorEq, Bool.false_eq_true] at hl hb
+  exacts [hl.2.1, hl.2.1, hl.2]
 
 /-- Under `LocalInv`, any waiting process has `choosing = false`. -/
 theorem localInv_choosing_false_of_inWaiting {s : BakeryState P} {i : P}
     (hl : LocalInv s i) (hw : s.inWaiting i) : s.choosing i = false := by
   unfold LocalInv at hl
   unfold BakeryState.inWaiting BakeryPhase.isWaiting at hw
-  cases hph : s.phase i with
-  | waitL2 _ _ | waitL3 _ _ =>
-    simp only [hph] at hl
-    exact hl.1
-  | _ => simp [hph] at hw
+  cases hph : s.phase i <;> simp only [hph, Bool.false_eq_true] at hl hw
+  exacts [hl.1, hl.1]
 
 /-- A process in the bakery is not mid-write on `number`. -/
 theorem isWritingNumber_false_of_inBakery {s : BakeryState P} {i : P}
@@ -337,16 +298,7 @@ private theorem localInv_preserved [Fintype P] [LinearOrder P]
   by_cases hact : μ.actor = some i
   · have hl := hinv i
     unfold LocalInv at hl ⊢
-    cases bakeryActorStep_of_step htr hact with
-    | enter | finishChTrue | fail | recover => simp
-    | readTk _ _ _ _ _ hph | beginNum _ _ _ hph | finishNum _ _ hph | finishChFalse _ _ hph
-    | pollChSpin _ _ _ hph | pollChPass _ _ _ hph | pollNumSpin _ _ _ _ hph
-    | pollNumCS _ _ _ _ hph | exit _ hph | finishReset _ hph =>
-      simp only [hph] at hl
-      simp [hph, hl]
-    | pollNumNext _ _ _ _ _ hph _ _ hnot =>
-      simp only [hph] at hl
-      simp [hl, hnot]
+    cases bakeryActorStep_of_step htr hact <;> simp_all
   · obtain ⟨hph, hch, hnum⟩ := step_actor_frame htr hact
     exact localInv_of_eq (hinv i) hph hch hnum
 
@@ -408,8 +360,7 @@ private theorem doorwayTail_step_actor [Fintype P] [LinearOrder P]
 private theorem bakeryInv_step [Fintype P] [LinearOrder P]
     {s s' : BakeryState P} {μ : BakeryAction P}
     (hinv : BakeryInv s) (htr : bakeryStep? s μ = some s') : BakeryInv s' := by
-  have hloc' : ∀ i, LocalInv s' i := localInv_preserved hinv.local_inv htr
-  refine ⟨hloc', ?_, ?_⟩
+  refine ⟨localInv_preserved hinv.local_inv htr, ?_, ?_⟩
   · intro i k hik hp2'
     by_cases hact_i : μ.actor = some i
     · cases bakeryActorStep_of_step htr hact_i with
@@ -419,13 +370,9 @@ private theorem bakeryInv_step [Fintype P] [LinearOrder P]
         simp only [doorwayScan, Function.update_of_ne hik.symm]
         rcases hp2' with hmem | rfl
         · exact hinv.l2_scan i k hik (by simp [passedL2, hph, hmem])
-        · refine ⟨fun sc ac hrm _ => ?_, fun nt hwn => ?_⟩
-          · have hlt := hinv.local_inv target
-            simp only [LocalInv, hrm] at hlt
-            simp [BakeryState.SafeReadChoosing, BakeryState.isWritingChoosing, hrm, hlt] at hsafe
-          · have hlt := hinv.local_inv target
-            simp only [LocalInv, hwn] at hlt
-            simp [BakeryState.SafeReadChoosing, BakeryState.isWritingChoosing, hwn, hlt.1] at hsafe
+        · have hlt := hinv.local_inv target
+          refine ⟨fun _ _ h _ => ?_, fun _ h => ?_⟩ <;>
+            simp_all [LocalInv, BakeryState.SafeReadChoosing, BakeryState.isWritingChoosing]
       | pollNumNext _ _ checked target _ hph =>
         simp only [passedL2, Function.update_self, Finset.mem_insert] at hp2'
         simp only [doorwayScan, Function.update_of_ne hik.symm]
@@ -445,40 +392,32 @@ private theorem bakeryInv_step [Fintype P] [LinearOrder P]
         simpa only [doorwayScan, hph_k] using hinv.l2_scan i k hik hp2
   · intro i k hik hp3' hk_in'
     by_cases hact_i : μ.actor = some i
-    · obtain ⟨hph_k, _, hnum_k⟩ :=
-        step_actor_frame (q := k) htr (by rw [hact_i]; simp [hik])
-      have hk_in : s.phase k = .writeChoosingFalse ∨ s.inBakery k := by
-        rwa [hph_k, inBakery_congr hph_k] at hk_in'
-      have hpass_lt : ∀ val checked target,
-          s.phase i = .waitL3 checked target → s.SafeReadNumber target val →
-          ¬ (val ≠ 0 ∧ toLex (val, target) < s.ticket i) →
-          k ∈ insert target checked → s.ticket i < s.ticket k := by
-        intro val checked target hph hsafe hpass hm
+    · obtain ⟨hph_k, _, hnum_k⟩ := step_actor_frame (q := k) htr (by simp [hact_i, hik])
+      rw [hph_k, inBakery_congr hph_k] at hk_in'
+      have hpass_lt {val checked target} (hph : s.phase i = .waitL3 checked target)
+          (hsafe : s.SafeReadNumber target val)
+          (hpass : ¬ (val ≠ 0 ∧ toLex (val, target) < s.ticket i))
+          (hm : k ∈ insert target checked) : s.ticket i < s.ticket k := by
         rcases Finset.mem_insert.mp hm with rfl | hmem
         · have hnwr_k : s.isWritingNumber k = false :=
-            hk_in.elim (fun h => by simp [BakeryState.isWritingNumber, h])
+            hk_in'.elim (fun h => by simp [BakeryState.isWritingNumber, h])
               isWritingNumber_false_of_inBakery
           have hpos_k : 0 < s.number k :=
-            hk_in.elim
-              (fun h => by
-                have hl := hinv.local_inv k
-                simpa [LocalInv, h] using hl)
+            hk_in'.elim (fun h => by simpa [LocalInv, h] using hinv.local_inv k)
               (localInv_number_pos_of_inBakery (hinv.local_inv k))
           simp only [BakeryState.SafeReadNumber, hnwr_k, Bool.false_eq_true, false_or] at hsafe
           subst hsafe
-          refine lt_of_le_of_ne (not_lt.mp fun hlt => hpass ⟨hpos_k.ne', hlt⟩) fun heq => ?_
-          exact hik (Prod.ext_iff.mp (ofLex_inj.mpr heq)).2
-        · exact hinv.l3_ticket i k hik (by simp [passedL3, hph, hmem]) hk_in
+          exact lt_of_le_of_ne (not_lt.mp fun hlt => hpass ⟨hpos_k.ne', hlt⟩)
+            fun heq => hik (Prod.ext_iff.mp (ofLex_inj.mpr heq)).2
+        · exact hinv.l3_ticket i k hik (by simp [passedL3, hph, hmem]) hk_in'
       cases bakeryActorStep_of_step htr hact_i with
-      | pollChSpin | pollNumSpin => exact hinv.l3_ticket i k hik hp3' hk_in
+      | pollChSpin | pollNumSpin => exact hinv.l3_ticket i k hik hp3' hk_in'
       | pollChPass _ checked target hph =>
         simp only [passedL3, Function.update_self] at hp3'
-        exact hinv.l3_ticket i k hik (by simp [passedL3, hph, hp3']) hk_in
-      | pollNumNext _ val checked target _ hph hsafe hpass _ =>
-        simp only [passedL3, Function.update_self] at hp3'
-        exact hpass_lt val checked target hph hsafe hpass hp3'
-      | pollNumCS _ val checked target hph hsafe hpass hall =>
-        exact hpass_lt val checked target hph hsafe hpass (hall k)
+        exact hinv.l3_ticket i k hik (by simp [passedL3, hph, hp3']) hk_in'
+      | pollNumNext _ _ _ _ _ hph hsafe hpass _ =>
+        exact hpass_lt hph hsafe hpass (by simpa only [passedL3, Function.update_self] using hp3')
+      | pollNumCS _ _ _ _ hph hsafe hpass hall => exact hpass_lt hph hsafe hpass (hall k)
       | _ => simp [passedL3] at hp3'
     · obtain ⟨hph_i, _, hnum_i⟩ := step_actor_frame htr hact_i
       have hp3 : passedL3 s i k := (passedL3_congr hph_i).mp hp3'
@@ -538,26 +477,25 @@ theorem doorwayAfter_of_beforeDoorwayScan {n_p : ℕ} {p q : P} {s : BakeryState
       BakeryState.inBakery, BakeryState.inWaiting, BakeryState.inCS, BakeryPhase.isWaiting, hph]
       at hbef ⊢
 
-/-- A process remaining in the bakery across a step keeps its `number` unchanged. -/
+/-- A process in the bakery keeps its `number` unchanged across any single step. -/
 theorem inBakery_number_preserved [Fintype P] [LinearOrder P]
     {s s' : BakeryState P} {μ : BakeryAction P} {p : P}
-    (htr : bakeryStep? s μ = some s') (_hb₁ : s.inBakery p) (_hb₂ : s'.inBakery p) :
+    (htr : bakeryStep? s μ = some s') (hb : s.inBakery p) :
     s'.number p = s.number p := by
   by_cases hact : μ.actor = some p
   · cases bakeryActorStep_of_step htr hact <;>
       grind [BakeryState.inBakery, BakeryState.inWaiting, BakeryState.inCS, BakeryPhase.isWaiting]
   · exact (step_actor_frame htr hact).2.2
 
-/-- `doorwayAfter` is preserved across any step while `p` remains in the bakery. -/
+/-- `doorwayAfter` is preserved across any step from a state where `p` is in the bakery. -/
 theorem doorwayAfter_step [Fintype P] [LinearOrder P]
     {s s' : BakeryState P} {μ : BakeryAction P} {p q : P}
-    (htr : bakeryStep? s μ = some s')
-    (hb₁ : s.inBakery p) (hb₂ : s'.inBakery p)
+    (htr : bakeryStep? s μ = some s') (hb : s.inBakery p)
     (hda : doorwayAfter (s.number p) p q s) :
     doorwayAfter (s'.number p) p q s' := by
-  rw [inBakery_number_preserved htr hb₁ hb₂]
+  rw [inBakery_number_preserved htr hb]
   by_cases hact : μ.actor = some q
-  · exact ⟨doorwayScan_step_actor htr hact hb₁ hda.1,
+  · exact ⟨doorwayScan_step_actor htr hact hb hda.1,
       doorwayTail_step_actor htr hact hda.1 (fun _ => id) hda.2⟩
   · obtain ⟨hph_q, _, hnum_q⟩ := step_actor_frame htr hact
     simpa only [doorwayAfter, doorwayScan, hph_q, inBakery_congr hph_q, hnum_q] using hda
@@ -572,11 +510,9 @@ private theorem doorwayAfter_execution [Fintype P] [LinearOrder P]
   | refl => exact ⟨hda, rfl⟩
   | @stepL r s t μ μs ss htr hex' ih =>
     have hr_bak : r.inBakery p := hstay r List.mem_cons_self
-    have hs_bak : s.inBakery p :=
-      hstay s (List.mem_cons_of_mem r (hex'.head ▸ List.head_mem hex'.ss_ne_nil))
     obtain ⟨hda_t, hnum_st⟩ := ih (fun x hx => hstay x (List.mem_cons_of_mem r hx))
-      (doorwayAfter_step htr hr_bak hs_bak hda)
-    exact ⟨hda_t, hnum_st.trans (inBakery_number_preserved htr hr_bak hs_bak)⟩
+      (doorwayAfter_step htr hr_bak hda)
+    exact ⟨hda_t, hnum_st.trans (inBakery_number_preserved htr hr_bak)⟩
 
 /-- **Doorway Ordering Lemma** (lexicographic variant of [Lamport1974], Assertion 1, p. 454): if `p`
 has entered the bakery (`s₁.inBakery p`) before `q` begins its doorway ticket scan

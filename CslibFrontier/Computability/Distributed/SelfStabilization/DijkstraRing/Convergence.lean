@@ -45,35 +45,11 @@ namespace Cslib.Distributed.SelfStabilization
 
 open Cslib
 
-private theorem fin_sub_one_val_zero {n : ℕ} [NeZero n] : ((0 : Fin n) - 1).val = n - 1 := by
-  rcases n with _ | _ | m
-  · exact absurd rfl (NeZero.ne 0)
-  · simp
-  · simp [Fin.sub_def]
-
-private theorem fin_sub_one_val_of_ne_zero {n : ℕ} [NeZero n] {i : Fin n} (hi : i.val ≠ 0) :
-    (i - 1).val = i.val - 1 :=
-  Fin.val_sub_one_of_ne_zero fun h => hi (congrArg Fin.val h)
-
 private theorem fin_sub_one_zero_ne_zero {n : ℕ} [NeZero n] (hn : 2 ≤ n) :
     (0 : Fin n) - 1 ≠ 0 := fun h => by
   have hv := congrArg Fin.val h
   rw [fin_sub_one_val_zero, Fin.val_zero] at hv
   omega
-
-private theorem fin_add_one_val {K : ℕ} [NeZero K] (x : Fin K) :
-    (x + 1).val = if x.val + 1 = K then 0 else x.val + 1 := by
-  rw [Fin.val_add, Fin.val_one', Nat.add_mod_mod]
-  split_ifs with h
-  · simp [h]
-  · exact Nat.mod_eq_of_lt (by omega)
-
-private theorem fin_add_one_ne_self {K : ℕ} [NeZero K] (hK : 2 ≤ K) (x : Fin K) :
-    x + 1 ≠ x := by
-  intro h
-  have hval := congrArg Fin.val h
-  rw [fin_add_one_val] at hval
-  split_ifs at hval <;> omega
 
 private theorem dijkstraRing_mTr_to_distRing {n K : ℕ} [NeZero n] [NeZero K]
     {s s' : Fin n → Fin K} {μs : List (Fin n)}
@@ -130,7 +106,8 @@ private theorem dijkstraPotential_distStep_le {n K : ℕ} [NeZero n] [NeZero K]
     have hik_nz : ik.val ≠ 0 := by
       dsimp [ik]
       omega
-    have hleft_eq : ik - 1 = ik_prev := Fin.ext (fin_sub_one_val_of_ne_zero hik_nz)
+    have hleft_eq : ik - 1 = ik_prev :=
+      Fin.ext (Fin.val_sub_one_of_ne_zero (mt (congrArg Fin.val) hik_nz))
     simp only [d, inS, hk_pos, hkn, hk_sub, and_self, ↓reduceDIte]
     change (if dijkstraDistStep s S ik ≠ dijkstraDistStep s S (ik - 1) then 1 else 0) +
         (if ik ∈ S then 1 else 0) ≤
@@ -226,7 +203,7 @@ private theorem dijkstraDistStep_ne_of_ge {n K : ℕ} [NeZero n] [NeZero K]
   · have hnz : i.val ≠ 0 := by omega
     simp only [dijkstraDistStep, hiS, ↓reduceIte, dijkstraNextVal, hnz]
     exact hge (i - 1) (by
-      rw [fin_sub_one_val_of_ne_zero hnz]
+      rw [Fin.val_sub_one_of_ne_zero (mt (congrArg Fin.val) hnz)]
       omega)
   · simp only [dijkstraDistStep, hiS, ↓reduceIte]
     exact hge i (by omega)
@@ -246,14 +223,11 @@ private theorem not_legit_bottomSteps_eq_zero_of_onlyZeroPrefix {n K : ℕ} [NeZ
   | refl => rfl
   | @stepL s₁ S s₂ μs s₃ htr hmtr' ih =>
     obtain ⟨m, hm1, hmn, hlt, hge⟩ := hpref
-    have hs₁0 : s₁ 0 = v := hlt 0 (by
-      simp only [Fin.val_zero]
-      omega)
+    have hs₁0 : s₁ 0 = v := hlt 0 (by simp only [Fin.val_zero]; omega)
     have hnot_priv0 : ¬ dijkstraPrivileged s₁ 0 := fun heq => by
       simp only [dijkstraPrivileged, Fin.val_zero, ↓reduceIte] at heq
-      exact hge (0 - 1) (by
-        rw [fin_sub_one_val_zero]
-        omega) (heq.symm.trans hs₁0)
+      exact hge (0 - 1) ((fin_sub_one_val_zero (n := n)).symm ▸ Nat.le_sub_one_of_lt hmn)
+        (heq.symm.trans hs₁0)
     have h0 : (0 : Fin n) ∉ S := fun h => hnot_priv0 (htr.2.1 0 h)
     rw [show bottomSteps (S :: μs) = bottomSteps μs by simp [bottomSteps, h0]]
     obtain ⟨_, hpriv, rfl⟩ := htr
@@ -265,44 +239,34 @@ private theorem not_legit_bottomSteps_eq_zero_of_onlyZeroPrefix {n K : ℕ} [NeZ
           have hp := hpriv i h
           simp only [dijkstraPrivileged, hi0, ↓reduceIte] at hp
           exact hp ((hlt i hi).trans
-            (hlt (i - 1) (by
-              rw [fin_sub_one_val_of_ne_zero hi0]
-              omega)).symm)
+            (hlt (i - 1) ((Fin.val_sub_one_of_ne_zero (mt (congrArg Fin.val) hi0)).symm ▸
+              Nat.lt_of_le_of_lt (Nat.sub_le _ _) hi)).symm)
         simp [dijkstraDistStep, hiS, hlt i hi]
     let im : Fin n := ⟨m, hmn⟩
     by_cases him : im ∈ S
-    · have hm_val : dijkstraDistStep s₁ S im = v := by
-        have hnz : im.val ≠ 0 := by
-          dsimp [im]
-          omega
+    · have hnz : im.val ≠ 0 := Nat.ne_of_gt hm1
+      have hm_val : dijkstraDistStep s₁ S im = v := by
         simp only [dijkstraDistStep, him, ↓reduceIte, dijkstraNextVal, hnz]
-        exact hlt (im - 1) (by
-          rw [fin_sub_one_val_of_ne_zero hnz]
-          dsimp [im]
-          omega)
-      have hpref' (i : Fin n) (hi : i.val < m + 1) : dijkstraDistStep s₁ S i = v := by
-        by_cases hil : i.val < m
-        · exact hlt_keep i hil
-        · rw [show i = im from Fin.ext (by
-            dsimp [im]
-            omega), hm_val]
+        exact hlt (im - 1) ((Fin.val_sub_one_of_ne_zero (mt (congrArg Fin.val) hnz)).symm ▸
+          Nat.sub_lt hm1 Nat.one_pos)
+      have hpref' (i : Fin n) (hi : i.val < m + 1) : dijkstraDistStep s₁ S i = v :=
+        if hil : i.val < m then hlt_keep i hil
+        else (Fin.ext (show i.val = m by omega) : i = im) ▸ hm_val
       by_cases hmn' : m + 1 = n
-      · exfalso
-        have hleg : dijkstraDistStep s₁ S ∈ DijkstraLegitimate n K := by
-          have hps : dijkstraPrivilegedSet (dijkstraDistStep s₁ S) = {0} := by
-            rw [dijkstraPrivilegedSet_eq_singleton_iff]
-            simp [fun i : Fin n => hpref' i (by
-              have := i.isLt
-              omega)]
-          simp [DijkstraLegitimate, hps]
-        exact hs' ((dijkstraDistRing n K).mtrInv_of_trInv
-          (fun _ _ _ h hp => dijkstraDistRing_legitimate_closed hK hp h) _ _ _ hmtr' hleg)
+      · have hps : dijkstraPrivilegedSet (dijkstraDistStep s₁ S) = {0} :=
+          (dijkstraPrivilegedSet_eq_singleton_iff _ 0).mpr (by
+            simp only [Fin.val_zero, ↓reduceIte]
+            exact fun i => (hpref' i (hmn'.symm ▸ i.isLt)).trans
+              (hpref' 0 (by simp only [Fin.val_zero]; omega)).symm)
+        exact (hs' ((dijkstraDistRing n K).mtrInv_of_trInv
+          (fun _ _ _ h hp => dijkstraDistRing_legitimate_closed hK hp h) _ _ _ hmtr'
+          (by simp [DijkstraLegitimate, hps]))).elim
       · exact ih ⟨m + 1, by omega, by omega, hpref', dijkstraDistStep_ne_of_ge hge⟩ hs'
     · refine ih ⟨m, hm1, hmn, hlt_keep, fun i hi => ?_⟩ hs'
-      by_cases hi_eq : i.val = m
-      · rw [show i = im from Fin.ext hi_eq]
+      rcases hi.eq_or_lt with h | h
+      · rw [show i = im from Fin.ext h.symm]
         simp [dijkstraDistStep, him, hge im le_rfl]
-      · exact dijkstraDistStep_ne_of_ge hge i (by omega)
+      · exact dijkstraDistStep_ne_of_ge hge i h
 
 private theorem not_legit_bottomSteps_le_of_avoids {n K : ℕ} [NeZero n] [NeZero K]
     (hn : 2 ≤ n) (hK : 2 ≤ K) (v : Fin K) {s s' : Fin n → Fin K}

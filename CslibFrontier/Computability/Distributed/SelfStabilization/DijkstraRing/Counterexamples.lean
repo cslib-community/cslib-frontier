@@ -51,21 +51,8 @@ private theorem fin_sub_one_eq {n : ℕ} [NeZero n] (i : Fin n) :
       ⟨i.val - 1, Nat.lt_trans (Nat.sub_lt (Nat.pos_of_ne_zero h) Nat.one_pos) i.isLt⟩ := by
   ext
   split_ifs with h
-  · obtain rfl : i = 0 := Fin.ext h
-    rw [zero_sub, Fin.val_neg', Fin.val_one']
-    by_cases h1 : n = 1
-    · simp [h1]
-    · have hpos := NeZero.pos n
-      rw [Nat.mod_eq_of_lt (by omega : 1 < n), Nat.mod_eq_of_lt (by omega : n - 1 < n)]
-  · exact Fin.val_sub_one_of_ne_zero fun hi => h (congrArg Fin.val hi)
-
-private theorem fin_sub_one_val_zero {n : ℕ} [NeZero n] : ((0 : Fin n) - 1).val = n - 1 := by
-  rw [fin_sub_one_eq]
-  simp
-
-private theorem fin_sub_one_val_of_ne_zero {n : ℕ} [NeZero n] {i : Fin n} (hi : i.val ≠ 0) :
-    (i - 1).val = i.val - 1 := by
-  simp [fin_sub_one_eq, hi]
+  · exact (show i = 0 from Fin.ext h) ▸ fin_sub_one_val_zero
+  · exact Fin.val_sub_one_of_ne_zero (mt (congrArg Fin.val) h)
 
 private def shiftVal {n K : ℕ} (c : Fin K) (s : Fin n → Fin K) : Fin n → Fin K :=
   fun i => s i + c
@@ -282,7 +269,7 @@ theorem dijkstraDistRing_not_selfStabilizing_of_lt {n K : ℕ} [NeZero n] [NeZer
       · simp only [dijkstraPrivileged, hi0, ↓reduceIte]
         intro heq
         have hv := congrArg Fin.val heq
-        simp only [s₀, fin_sub_one_val_of_ne_zero hi0] at hv
+        simp only [s₀, Fin.val_sub_one_of_ne_zero (mt (congrArg Fin.val) hi0)] at hv
         have := i.isLt
         split_ifs at hv <;> omega
     have hstep_univ : dijkstraDistStep s₀ Finset.univ = shiftVal 1 s₀ := by
@@ -292,7 +279,8 @@ theorem dijkstraDistRing_not_selfStabilizing_of_lt {n K : ℕ} [NeZero n] [NeZer
       · obtain rfl : i = 0 := Fin.ext hi0
         simp [dijkstraDistStep, dijkstraNextVal, shiftVal, s₀]
       · simp only [dijkstraDistStep, Finset.mem_univ, ↓reduceIte, dijkstraNextVal, hi0, shiftVal,
-          Fin.val_add, Fin.val_one', Nat.add_mod_mod, s₀, fin_sub_one_val_of_ne_zero hi0]
+          Fin.val_add, Fin.val_one', Nat.add_mod_mod, s₀,
+          Fin.val_sub_one_of_ne_zero (mt (congrArg Fin.val) hi0)]
         have := i.isLt
         rcases show i.val = 1 ∨ i.val = K ∨ (1 < i.val ∧ i.val < K) by omega with h | h | ⟨h1, h2⟩
         · simp [h, show 1 ≠ K by omega, show K - 1 + 1 = K by omega]

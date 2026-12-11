@@ -60,10 +60,8 @@ private theorem nonBakeryMeasure_eq_zero_iff [Fintype P] [DecidableEq P]
 
 private theorem sdiff_insert_card_lt [Fintype P] [DecidableEq P] {A : Finset P} {x : P}
     (hx : x ∉ A) : (Finset.univ \ insert x A).card < (Finset.univ \ A).card := by
-  refine Finset.card_lt_card (Finset.ssubset_iff_of_subset (fun y hy => ?_) |>.mpr
-    ⟨x, Finset.mem_sdiff.mpr ⟨Finset.mem_univ x, hx⟩, by simp⟩)
-  exact Finset.mem_sdiff.mpr ⟨(Finset.mem_sdiff.mp hy).1,
-    fun hm => (Finset.mem_sdiff.mp hy).2 (Finset.mem_insert_of_mem hm)⟩
+  rw [Finset.sdiff_insert]
+  exact Finset.card_erase_lt_of_mem (Finset.mem_sdiff.mpr ⟨Finset.mem_univ x, hx⟩)
 
 private theorem nonBakeryMeasure_step_lt [Fintype P] [LinearOrder P]
     {s s' : BakeryState P} {μ : BakeryAction P} {q : P}
@@ -252,20 +250,13 @@ private def waitMeasure [Fintype P] [DecidableEq P] : BakeryPhase P → ℕ
 private theorem waitMeasure_pos_of_inWaiting [Fintype P] [LinearOrder P]
     {s : BakeryState P} {q : P} (hl : LocalInv s q) (hw : s.inWaiting q) :
     0 < waitMeasure (s.phase q) := by
-  unfold LocalInv at hl
-  unfold BakeryState.inWaiting BakeryPhase.isWaiting at hw
   cases hph : s.phase q with
-  | waitL2 checked target =>
-    simp only [hph] at hl
+  | waitL2 checked target | waitL3 checked target =>
+    simp only [LocalInv, hph] at hl
     have := sdiff_insert_card_lt hl.2.2
     simp only [waitMeasure]
     omega
-  | waitL3 checked target =>
-    simp only [hph] at hl
-    have := sdiff_insert_card_lt hl.2.2
-    simp only [waitMeasure]
-    omega
-  | _ => simp [hph] at hw
+  | _ => simp [BakeryState.inWaiting, BakeryPhase.isWaiting, hph] at hw
 
 private theorem waitMeasure_step_lt_of_quiescent [Fintype P] [LinearOrder P]
     {s s' : BakeryState P} {μ : BakeryAction P} {q : P}
@@ -275,44 +266,32 @@ private theorem waitMeasure_step_lt_of_quiescent [Fintype P] [LinearOrder P]
     (hquiesce : ∀ r, s.phase r = .remainder ∨ s.inWaiting r)
     (hmin : ∀ r, s.inWaiting r → r ≠ q → s.ticket q < s.ticket r) :
     waitMeasure (s'.phase q) < waitMeasure (s.phase q) := by
-  have hnspin_of_wait : ∀ (val : ℕ) (target : P),
-      s.SafeReadNumber target val → ¬ (val ≠ 0 ∧ toLex (val, target) < s.ticket q) := by
-    intro val target hsafe ⟨hn0, hlt_tk⟩
-    have hnwr_t : s.isWritingNumber target = false :=
-      (hquiesce target).elim (fun h => by simp [BakeryState.isWritingNumber, h])
-        (fun h => isWritingNumber_false_of_inBakery (BakeryState.inBakery_of_inWaiting h))
-    simp only [BakeryState.SafeReadNumber, hnwr_t, Bool.false_eq_true, false_or] at hsafe
-    subst hsafe
-    rcases hquiesce target with ht_rem | ht_w
-    · have hlt := hl target
-      simp only [LocalInv, ht_rem] at hlt
-      exact hn0 hlt.2
-    · by_cases hteq : target = q
-      · subst hteq
-        exact lt_irrefl _ hlt_tk
-      · exact lt_asymm hlt_tk (hmin target ht_w hteq)
   cases bakeryActorStep_of_step htr hact with
   | pollChSpin _ _ target hph hsafe =>
+    have hlt := hl target
     rcases hquiesce target with h | h
-    · have hlt := hl target
-      simp only [LocalInv, h] at hlt
-      simp [BakeryState.SafeReadChoosing, BakeryState.isWritingChoosing, h, hlt.1] at hsafe
+    · simp_all [LocalInv, BakeryState.SafeReadChoosing, BakeryState.isWritingChoosing]
     · simp [BakeryState.SafeReadChoosing, isWritingChoosing_false_of_inWaiting h,
-        localInv_choosing_false_of_inWaiting (hl target) h] at hsafe
-  | pollChPass _ checked target hph =>
+        localInv_choosing_false_of_inWaiting hlt h] at hsafe
+  | pollChPass _ checked target hph | pollNumNext _ _ checked target _ hph
+  | pollNumCS _ _ checked target hph =>
     have hlq := hl q
     simp only [LocalInv, hph] at hlq
     have := sdiff_insert_card_lt hlq.2.2
     simp only [Function.update_self, hph, waitMeasure]
     omega
   | pollNumSpin _ val _ target _ hsafe hspin =>
-    exact absurd hspin (hnspin_of_wait val target hsafe)
-  | pollNumNext _ _ checked target _ hph | pollNumCS _ _ checked target hph =>
-    have hlq := hl q
-    simp only [LocalInv, hph] at hlq
-    have := sdiff_insert_card_lt hlq.2.2
-    simp only [Function.update_self, hph, waitMeasure]
-    omega
+    rcases hquiesce target with ht_rem | ht_w
+    · have hlt := hl target
+      simp only [LocalInv, BakeryState.SafeReadNumber, BakeryState.isWritingNumber, ht_rem,
+        Bool.false_eq_true, false_or] at hlt hsafe
+      exact absurd (hsafe ▸ hlt.2) hspin.1
+    · have hnwr := isWritingNumber_false_of_inBakery (BakeryState.inBakery_of_inWaiting ht_w)
+      simp only [BakeryState.SafeReadNumber, hnwr, Bool.false_eq_true, false_or] at hsafe
+      subst hsafe
+      rcases eq_or_ne target q with rfl | hne
+      · exact (lt_irrefl _ hspin.2).elim
+      · exact (lt_asymm hspin.2 (hmin target ht_w hne)).elim
   | fail => exact absurd rfl hnf
   | _ => grind [BakeryState.inWaiting, BakeryPhase.isWaiting]
 
@@ -339,8 +318,7 @@ private theorem exists_doorwayAfter_all [Fintype P] [LinearOrder P]
         else Or.inr (doorwayAfter_of_beforeDoorwayScan (beforeDoorwayScan_of_exit_bakery
           (hexec m) (hbound m (by omega) q) hbak hnext)))
       fun hda => (hw_p (m + 1) (by omega)).2 ▸ Or.inr (doorwayAfter_step (hexec m)
-        (.inl (hw_p m (by omega)).1) (.inl (hw_p (m + 1) (by omega)).1)
-        ((hw_p m (by omega)).2.symm ▸ hda))
+        (.inl (hw_p m (by omega)).1) ((hw_p m (by omega)).2.symm ▸ hda))
   have hinv : ∀ k ≥ u, (ss k).inBakery q ∨ doorwayAfter ((ss t₀).number p) p q (ss k) :=
     fun k hk => Nat.le_induction
       ((nonBakeryMeasure_eq_zero_iff.mp h0).symm.imp_right fun hrem =>
@@ -368,12 +346,11 @@ private theorem exists_min_waiter_no_cs [Fintype P] [LinearOrder P]
   let T_p := (ss t₀).ticket p
   let B : ℕ → Finset P := fun k =>
     Finset.univ.filter (fun q => (ss k).inBakery q ∧ (ss k).ticket q ≤ T_p)
-  have hB_anti : ∀ k ≥ t₁, B (k + 1) ⊆ B k := by
-    intro k hk q hq_mem
+  have hB_anti : ∀ k ≥ t₁, B (k + 1) ⊆ B k := fun k hk q hq_mem => by
     simp only [B, Finset.mem_filter, Finset.mem_univ, true_and] at hq_mem ⊢
-    rcases hda_all k hk q with ⟨hq_bak0, hq_bak1⟩ | hda1
-    · have hnum_eq := inBakery_number_preserved (hexec k) hq_bak0 hq_bak1
-      exact ⟨hq_bak0, by simpa [BakeryState.ticket, hnum_eq] using hq_mem.2⟩
+    rcases hda_all k hk q with ⟨hq_bak0, _⟩ | hda1
+    · exact ⟨hq_bak0, by
+        simpa [BakeryState.ticket, inBakery_number_preserved (hexec k) hq_bak0] using hq_mem.2⟩
     · exact absurd hq_mem.2 (not_le_of_gt ((BakeryState.ticket_lt_iff _ _ p q).mpr
         (Or.inl (hda1.2 (Or.inr hq_mem.1)))))
   obtain ⟨t_s, ht_s_ge, hB_stab⟩ := exists_forall_eq_of_antitone_finset hB_anti
@@ -387,7 +364,7 @@ private theorem exists_min_waiter_no_cs [Fintype P] [LinearOrder P]
       (ss k).inBakery r ∧ (ss k).number r = (ss t_s).number r := fun r hr_mem k hk =>
     Nat.le_induction ⟨(Finset.mem_filter.mp hr_mem).2.1, rfl⟩ (fun m hm ihm =>
       have hbak1 := (Finset.mem_filter.mp (hB_stab (m + 1) (Nat.le_succ_of_le hm) ▸ hr_mem)).2.1
-      ⟨hbak1, (inBakery_number_preserved (hexec m) ihm.1 hbak1).trans ihm.2⟩) k hk
+      ⟨hbak1, (inBakery_number_preserved (hexec m) ihm.1).trans ihm.2⟩) k hk
   have hq_star_bak : ∀ k ≥ t_s, (ss k).inBakery q_star :=
     fun k hk => (hB_bak q_star hq_star_mem k hk).1
   have hq_star_wait : ∀ k ≥ t_s, (ss k).inWaiting q_star := fun k hk =>
@@ -429,19 +406,18 @@ private theorem exists_quiescent_after [Fintype P] [LinearOrder P]
     {N t_s : ℕ} (hbound : BakeryAction.NoFailAfter μs N) (ht_s : N ≤ t_s)
     (hno_cs_after : ∀ k ≥ t_s, ∀ r, ¬ (ss k).inCS r) :
     ∃ t₂ ≥ t_s, ∀ k ≥ t₂, ∀ r, (ss k).phase r = .remainder ∨ (ss k).inWaiting r := by
-  obtain ⟨t_A, ht_A_ge, hclean_after_tA⟩ :
-      ∃ t_A ≥ t_s, ∀ k ≥ t_A, ∀ r,
-        (ss k).phase r ≠ .failed ∧ (ss k).phase r ≠ .writeNumberZero :=
-    exists_forall_ge_of_forall_exists fun r =>
+  obtain ⟨t_A, ht_A_ge, hclean_after_tA⟩ :=
+    exists_forall_ge_of_forall_exists (t₀ := t_s)
+      (Q := fun r k => (ss k).phase r ≠ .failed ∧ (ss k).phase r ≠ .writeNumberZero) fun r =>
       (exists_nonBakeryMeasure_zero hexec hfair (q := r) (i := t_s)
         fun k hk => hbound k (by omega) r).imp fun u ⟨hu_ge, hu_zero⟩ =>
         fun k hk => Nat.le_induction
           (by cases hph : (ss u).phase r <;> simp [nonBakeryMeasure, hph] at hu_zero ⊢)
           (fun m hm ihm => step_clean_reset_fail (hexec m) (hbound m (by omega) r)
             (hno_cs_after m (by omega) r) ihm) k hk
-  obtain ⟨t₂, ht₂_ge, hquiesce_all⟩ :
-      ∃ t₂ ≥ t_A, ∀ k ≥ t₂, ∀ r, (ss k).phase r = .remainder ∨ (ss k).inWaiting r :=
-    exists_forall_ge_of_forall_exists fun r => by
+  obtain ⟨t₂, ht₂_ge, hquiesce_all⟩ :=
+    exists_forall_ge_of_forall_exists (t₀ := t_A)
+      (Q := fun r k => (ss k).phase r = .remainder ∨ (ss k).inWaiting r) fun r => by
       by_cases h_ever_dw : ∃ m ≥ t_A, (ss m).inDoorway r
       · obtain ⟨m, hm_ge, hdw_m⟩ := h_ever_dw
         have hnot_rem : ∀ j ≥ m, (ss j).phase r ≠ .remainder := fun j hj =>
@@ -486,9 +462,8 @@ theorem bakery_starvationFree [Fintype P] [LinearOrder P]
   obtain ⟨t₀, ht₀_ge, hw_t₀⟩ := exists_inWaiting_of_no_rem_no_cs hexec hfair (r := p) (i := N)
     (fun k _ => hp_nofail k)
     (fun k _ hrem => by
-      have := htry_all k
-      simp [BakeryState.isTrying, BakeryState.inDoorway, BakeryState.inWaiting,
-        BakeryPhase.isDoorway, BakeryPhase.isWaiting, hrem] at this)
+      simpa [BakeryState.isTrying, BakeryState.inDoorway, BakeryState.inWaiting,
+        BakeryPhase.isDoorway, BakeryPhase.isWaiting, hrem] using htry_all k)
     (fun k _ => hno_cs k)
   have hw_p := inWaiting_stays_of_no_cs hexec (fun k _ => hp_nofail k) (fun k _ => hno_cs (k + 1))
     hw_t₀
@@ -503,8 +478,7 @@ theorem bakery_starvationFree [Fintype P] [LinearOrder P]
       fun r hr_w hr_ne => hq_star_min j (by omega) r
         (BakeryState.inBakery_of_inWaiting hr_w) hr_ne)
     fun _ _ hpos hrem => by simp [hrem, waitMeasure] at hpos
-  have := waitMeasure_pos_of_inWaiting ((hreach_all k).localInv q_star)
-    (hq_star_wait k (by omega))
-  omega
+  exact (waitMeasure_pos_of_inWaiting ((hreach_all k).localInv q_star)
+    (hq_star_wait k (by omega))).ne' hk_zero
 
 end Cslib.Distributed.MutualExclusion

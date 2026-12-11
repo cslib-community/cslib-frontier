@@ -69,42 +69,20 @@ open Cslib
 
 /-! ### Modular `Fin` arithmetic helpers and Dijkstra's `K`-state token ring -/
 
-private theorem fin_add_one_eq {n : ℕ} [NeZero n] (i : Fin n) :
-    i + 1 = if h : i.val + 1 = n then
-      ⟨0, NeZero.pos n⟩
-    else
-      ⟨i.val + 1, Nat.lt_of_le_of_ne (Nat.succ_le_of_lt i.isLt) h⟩ := by
-  ext
+/-- Value of `x + 1` in `Fin n` modulo wrap-around at `n`. -/
+theorem fin_add_one_val {n : ℕ} [NeZero n] (x : Fin n) :
+    (x + 1).val = if x.val + 1 = n then 0 else x.val + 1 := by
   rw [Fin.val_add, Fin.val_one', Nat.add_mod_mod]
   split_ifs with h
   · simp [h]
   · exact Nat.mod_eq_of_lt (by omega)
 
-private theorem fin_add_one_mod {K : ℕ} [NeZero K] (x : Fin K) :
-    x + 1 = ⟨(x.val + 1) % K, Nat.mod_lt _ (NeZero.pos K)⟩ :=
-  Fin.ext (by rw [Fin.val_add, Fin.val_one', Nat.add_mod_mod])
-
-private theorem fin_add_one_ne_self {K : ℕ} [NeZero K] (hK : 2 ≤ K) (x : Fin K) :
-    x + 1 ≠ x := by
-  intro h
+/-- In `Fin K` with `2 ≤ K`, adding `1` moves every element. -/
+theorem fin_add_one_ne_self {K : ℕ} [NeZero K] (hK : 2 ≤ K) (x : Fin K) :
+    x + 1 ≠ x := fun h => by
   have hval := congrArg Fin.val h
-  rw [fin_add_one_mod] at hval
-  dsimp only at hval
-  rcases Nat.lt_or_ge (x.val + 1) K with hx | hx
-  · rw [Nat.mod_eq_of_lt hx] at hval
-    omega
-  · rw [show x.val + 1 = K by omega, Nat.mod_self] at hval
-    omega
-
-private theorem fin_sub_one_val_zero {n : ℕ} [NeZero n] : ((0 : Fin n) - 1).val = n - 1 := by
-  rcases n with _ | _ | m
-  · exact absurd rfl (NeZero.ne 0)
-  · simp
-  · simp [Fin.sub_def]
-
-private theorem fin_sub_one_val_of_ne_zero {n : ℕ} [NeZero n] {i : Fin n} (hi : i.val ≠ 0) :
-    (i - 1).val = i.val - 1 :=
-  Fin.val_sub_one_of_ne_zero fun h => hi (congrArg Fin.val h)
+  rw [fin_add_one_val] at hval
+  split_ifs at hval <;> omega
 
 /-- Machine `i` is privileged in configuration `s` iff `s 0 = s (0 - 1)` when `i = 0`, and
 `s i ≠ s (i - 1)` when `i > 0` ([Dijkstra][Dijkstra1974], p. 644, "Solution with K-state
@@ -197,7 +175,7 @@ private theorem eq_of_unprivileged_range {n K : ℕ} [NeZero n]
     simp only [dijkstraPrivileged, hnz, ↓reduceIte, not_not] at hnot
     have hsub : (⟨a + (d + 1), hkn⟩ : Fin n) - 1 = ⟨a + d, by omega⟩ :=
       Fin.ext (by
-        rw [fin_sub_one_val_of_ne_zero (by dsimp only; omega)]
+        rw [Fin.val_sub_one_of_ne_zero (mt (congrArg Fin.val) hnz)]
         dsimp only
         omega)
     rw [hsub] at hnot
@@ -261,7 +239,7 @@ theorem dijkstraPrivilegedSet_eq_singleton_iff {n K : ℕ} [NeZero n]
         simpa only [dijkstraPrivileged, hp0, ↓reduceIte] using (hmem p).mpr rfl
       have hp_pred : s (p - 1) = s 0 :=
         hlt (p - 1) (Nat.zero_le _) (by
-          rw [fin_sub_one_val_of_ne_zero hp0]
+          rw [Fin.val_sub_one_of_ne_zero (mt (congrArg Fin.val) hp0)]
           omega)
       exact ⟨hp_pred ▸ hp_priv, fun j hj => hlt j (Nat.zero_le _) hj, fun j hj => hge j hj j.isLt⟩
   · intro hplat
@@ -288,7 +266,8 @@ theorem dijkstraPrivilegedSet_eq_singleton_iff {n K : ℕ} [NeZero n]
         simp only [dijkstraPrivileged, Fin.val_zero, ↓reduceIte, hlast,
           show (0 : Fin n) ≠ p from fun h => hp0 (h ▸ rfl), iff_false]
         exact hne.symm
-      · have hleft_val : (i - 1).val = i.val - 1 := fin_sub_one_val_of_ne_zero hi0
+      · have hleft_val : (i - 1).val = i.val - 1 :=
+          Fin.val_sub_one_of_ne_zero (mt (congrArg Fin.val) hi0)
         by_cases hip : i = p
         · subst hip
           simp only [dijkstraPrivileged, hi0, ↓reduceIte, iff_true,
@@ -332,12 +311,14 @@ theorem dijkstraPrivilegedSet_step_of_eq_singleton {n K : ℕ} [NeZero n] [NeZer
   · simp only [hp0, ↓reduceIte] at hplat
     obtain rfl : p = 0 := Fin.ext hp0
     by_cases hn1 : n = 1
-    · simp only [show ((0 : Fin n) + 1).val = 0 by simp [fin_add_one_eq, hn1], ↓reduceIte]
+    · simp only [show ((0 : Fin n) + 1).val = 0 by simp [hn1], ↓reduceIte]
       intro j
       exact congrArg _ (Fin.ext (by
         have := j.isLt
         omega))
-    · have hr_val : ((0 : Fin n) + 1).val = 1 := by simp [fin_add_one_eq, show 0 + 1 ≠ n by omega]
+    · have hr_val : ((0 : Fin n) + 1).val = 1 := by
+        rw [fin_add_one_val]
+        simp [show 1 ≠ n by omega]
       simp only [hr_val, Nat.one_ne_zero, ↓reduceIte]
       have hs'0 : dijkstraStep s 0 0 = s 0 + 1 := by simp [dijkstraStep, dijkstraNextVal]
       have hs'_pos (j : Fin n) (hj : 0 < j.val) : dijkstraStep s 0 j = s 0 := by
@@ -351,7 +332,7 @@ theorem dijkstraPrivilegedSet_step_of_eq_singleton {n K : ℕ} [NeZero n] [NeZer
     have hnext_p : dijkstraNextVal s p = s 0 := by
       simp only [dijkstraNextVal, hp0, ↓reduceIte]
       exact hlt (p - 1) (by
-        rw [fin_sub_one_val_of_ne_zero hp0]
+        rw [Fin.val_sub_one_of_ne_zero (mt (congrArg Fin.val) hp0)]
         omega)
     have hs'_lt (j : Fin n) (hj : j.val ≤ p.val) : dijkstraStep s p j = s 0 := by
       by_cases hjp : j = p
@@ -362,12 +343,12 @@ theorem dijkstraPrivilegedSet_step_of_eq_singleton {n K : ℕ} [NeZero n] [NeZer
       rw [dijkstraStep, Function.update_of_ne (fun h => Nat.ne_of_gt hj (congrArg Fin.val h)),
         hge j (Nat.le_of_lt hj)]
     by_cases hlast : p.val + 1 = n
-    · simp only [show (p + 1).val = 0 by simp [fin_add_one_eq, hlast], ↓reduceIte]
+    · simp only [show (p + 1).val = 0 by simp [fin_add_one_val, hlast], ↓reduceIte]
       intro j
       rw [hs'_lt j (by
         have := j.isLt
         omega), hs'_lt 0 (Nat.zero_le _)]
-    · have hr_val : (p + 1).val = p.val + 1 := by simp [fin_add_one_eq, hlast]
+    · have hr_val : (p + 1).val = p.val + 1 := by simp [fin_add_one_val, hlast]
       simp only [hr_val, Nat.succ_ne_zero, ↓reduceIte]
       refine ⟨?_, fun j hj => by rw [hs'_lt j (by omega), hs'_lt 0 (Nat.zero_le _)],
         fun j hj => by rw [hs'_gt j (by omega), hs'_gt (p + 1) (by omega)]⟩
@@ -432,8 +413,8 @@ theorem dijkstraRing_token_circulates {n K : ℕ} [NeZero n] [NeZero K] (hK : 2 
     obtain rfl := eq_of_privileged_of_eq_singleton hs hpriv
     obtain ⟨hfinal, hsteps⟩ := ih (dijkstraPrivilegedSet_step_of_eq_singleton hK hs)
     have hr_mod : ∀ m, ((i + 1).val + m) % n = (i.val + (m + 1)) % n := fun m => by
-      simp only [fin_add_one_mod, Nat.mod_add_mod]
-      rw [Nat.add_assoc, Nat.add_comm 1 m]
+      rw [Fin.val_add, Fin.val_one', Nat.add_mod_mod, Nat.mod_add_mod, Nat.add_assoc,
+        Nat.add_comm 1 m]
     refine ⟨?_, fun k hk => ?_⟩
     · rw [hfinal]
       congr 1
