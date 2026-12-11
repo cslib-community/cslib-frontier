@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.WordRAM.FourRussians.Compile
+import CslibFrontier.Computability.WordRAM.FourRussians.TableBuild
 import CslibFrontier.Computability.WordRAM.FourRussians.TableBuildPrefix
 import CslibFrontier.Computability.WordRAM.FourRussians.Witnesses
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
@@ -17,7 +18,8 @@ import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 
 Covers `extendBitOps` per-op caps, `prefixIndex`, `StorageBackend.wordAligned` equations +
 `Tabulatable.ofStep` initialization triples, `LookupEmitter.wordAligned`, and non-vacuous execution
-checks for `compileCode`, `compileCodeReloc`, `compileRCodeReloc`, and `buildPrefixTableCode`.
+checks for `compileCode`, `compileCodeReloc`, `compileRCodeReloc`, `buildPrefixTableCode`, and
+`buildBankCode`.
 -/
 
 set_option linter.privateModule false
@@ -324,5 +326,161 @@ example :
   have h60 := congrFun hmem 60
   rw [hy60] at h60
   exact absurd h60 (by decide)
+
+/-! ## `buildBankCode` -/
+
+private def incProg : Program .standard 3 :=
+  [.op (.const 0 2), .op (.load 1 0), .op (.const 2 1), .op (.bin .add 1 1 2), .halt 1]
+
+private def storeDoubleProg : Program .standard 3 :=
+  [.op (.const 0 2), .op (.load 1 0), .op (.const 2 3), .op (.store 2 1),
+    .op (.bin .add 1 1 1), .halt 1]
+
+private theorem incProg_eval (k : ℕ) (x : Fin (2 ^ k)) :
+    ∃ t ≤ 2 ^ (3 * (k + 1)),
+      Executes (3 * (k + 1)) incProg (.init [k, x.val]) (x.val + 1) t := by
+  have h8 : 8 ≤ 2 ^ (3 * (k + 1)) := by
+    calc 8 = 2 ^ 3 := by decide
+      _ ≤ 2 ^ (3 * (k + 1)) := Nat.pow_le_pow_right (by omega) (by omega)
+  have h1 : Fits (3 * (k + 1)) 1 := by simp [Fits]
+  have h2 : Fits (3 * (k + 1)) 2 := by
+    simp [Fits]
+    omega
+  have hx1 : Fits (3 * (k + 1)) (x.val + 1) := by
+    simp only [Fits]
+    have hlt : 2 ^ k < 2 ^ (3 * (k + 1)) := Nat.pow_lt_pow_right (by omega) (by omega)
+    omega
+  refine ⟨5, by omega, Executes.of_run (fuel := 5) ?_⟩
+  simp [run, WordRAM.step, WordRAM.State.init, Data.init, incProg, Op.eval, Op.bin,
+    StandardOp.eval, BinOp.eval, Data.put, Data.set, Option.bind, Option.getD, Function.update,
+    h1, h2, hx1]
+
+private theorem storeDoubleProg_eval (k : ℕ) (x : Fin (2 ^ k)) :
+    ∃ t ≤ 2 ^ (3 * (k + 1)),
+      Executes (3 * (k + 1)) storeDoubleProg (.init [k, x.val]) (2 * x.val) t := by
+  have h8 : 8 ≤ 2 ^ (3 * (k + 1)) := by
+    calc 8 = 2 ^ 3 := by decide
+      _ ≤ 2 ^ (3 * (k + 1)) := Nat.pow_le_pow_right (by omega) (by omega)
+  have h2 : Fits (3 * (k + 1)) 2 := by
+    simp [Fits]
+    omega
+  have h3 : Fits (3 * (k + 1)) 3 := by
+    simp [Fits]
+    omega
+  have h2x : Fits (3 * (k + 1)) (x.val + x.val) := by
+    simp only [Fits]
+    calc x.val + x.val = 2 * x.val := (Nat.two_mul x.val).symm
+      _ < 2 * 2 ^ k := by omega
+      _ = 2 ^ (k + 1) := by rw [Nat.pow_succ, Nat.mul_comm]
+      _ ≤ 2 ^ (3 * (k + 1)) := Nat.pow_le_pow_right (by omega) (by omega)
+  refine ⟨6, by omega, Executes.of_run (fuel := 6) ?_⟩
+  rw [Nat.two_mul]
+  simp [run, WordRAM.step, WordRAM.State.init, Data.init, storeDoubleProg, Op.eval, Op.bin,
+    StandardOp.eval, BinOp.eval, Data.put, Data.set, Data.write, Option.bind, Option.getD,
+    Function.update, h2, h3, h2x]
+
+private def testBankSpec : BankSpec 2 where
+  cMax := 3
+  hc2 := by decide
+  rSplit := 2
+  w₀ := 3
+  hr1 := by decide
+  hrw := by decide
+  isCompat := ![true, false]
+  slack := ![0, 0]
+  hsl := fun t => by fin_cases t <;> decide
+  subOps := fun t _ x => if t.val = 0 then x.val + 1 else 2 * x.val
+  nRegs := fun _ => 3
+  prog := fun t => if t.val = 0 then incProg else storeDoubleProg
+  hnw := fun t => by fin_cases t <;> decide
+  hrun := fun t k x => by
+    fin_cases t
+    · simpa using incProg_eval k x
+    · simpa using storeDoubleProg_eval k x
+
+example :
+    let env : Fin (4 * 2 + 1) → Fin 33 := fun u => ⟨u.val, by omega⟩
+    let scr : Fin testBankSpec.buildScr → Fin 33 := fun j => ⟨13 + j.val, by
+      have hj := j.isLt
+      have hs : testBankSpec.buildScr = 19 := by decide
+      omega⟩
+    let x : Data 33 :=
+      { regs := fun i =>
+          if i.val = 9 then 10
+          else if i.val = 10 then 1
+          else if i.val = 11 then 2
+          else if i.val = 12 then 7
+          else if i.val = 32 then 55
+          else 0
+        mem := fun a => if 18 ≤ a ∧ a < 82 then 0 else 77 }
+    (testBankSpec.bank 10 7 1 2).Ok 7 ∧
+    (∃ y, ExecBounded 7 (10 + testBankSpec.extraWords 1 2)
+        (buildBankCode testBankSpec env 9 10 11 12 scr) x y
+        (testBankSpec.buildTime 1 2) ∧
+      y.regs ∘ env = (testBankSpec.bank 10 7 1 2).env ∧
+      (testBankSpec.bank 10 7 1 2).Rep y.mem ∧
+      y.mem 11 = 1 ∧ y.mem 13 = 2 ∧ y.mem 15 = 0 ∧ y.mem 17 = 2 ∧
+      y.mem 18 = 0 ∧ y.mem 19 = 0 ∧ y.mem 20 = 0 ∧ y.mem 21 = 0 ∧ y.mem 81 = 0 ∧
+      y.mem 9 = 77 ∧ y.mem 82 = 77 ∧ y.mem ≠ x.mem ∧
+      y.regs 9 = 10 ∧ y.regs 10 = 1 ∧ y.regs 11 = 2 ∧ y.regs 12 = 7 ∧ y.regs 32 = 55) ∧
+    ¬(buildBankCode testBankSpec env 9 10 11 12 scr).ReadsWidth := by
+  intro env scr x
+  have hok : (testBankSpec.bank 10 7 1 2).Ok 7 :=
+    testBankSpec.bank_ok 10 7 1 2 (by decide) (fun t => by fin_cases t <;> decide)
+  have hlt9 : ∀ u, (env u).val < 9 := fun u => u.isLt
+  have hge13 : ∀ j, 13 ≤ (scr j).val := fun j => Nat.le_add_right 13 j.val
+  obtain ⟨y, hy, henv, hrep, hzero, hout, h9, h10, h11, h12, hpres⟩ :=
+    buildBankCode_execBounded testBankSpec env 9 10 11 12 scr (w := 7) (tabBase := 10)
+      (Lc := 1) (Lf := 2) (by decide) (by decide)
+      (fun t => by
+        dsimp [testBankSpec]
+        fin_cases t <;> decide)
+      (fun a b h => Fin.ext (by simpa [env] using Fin.val_eq_of_eq h))
+      (fun a b h => Fin.ext (by
+        have hv : (13 + a.val : ℕ) = 13 + b.val := by simpa [scr] using Fin.val_eq_of_eq h
+        omega))
+      (fun u j => Fin.ne_of_val_ne (Nat.ne_of_lt
+        (lt_of_lt_of_le (hlt9 u) (Nat.le_trans (by decide : 9 ≤ 13) (hge13 j)))))
+      (fun u =>
+        have hu := hlt9 u
+        ⟨Fin.ne_of_val_ne (by omega), Fin.ne_of_val_ne (by omega),
+          Fin.ne_of_val_ne (by omega), Fin.ne_of_val_ne (by omega)⟩)
+      (fun j =>
+        have hj := hge13 j
+        ⟨Fin.ne_of_val_ne (by omega), Fin.ne_of_val_ne (by omega),
+          Fin.ne_of_val_ne (by omega), Fin.ne_of_val_ne (by omega)⟩)
+      (x := x) rfl rfl rfl rfl (fun a ha1 ha2 => by
+        have htw : testBankSpec.tableWords 1 2 = 8 := by decide
+        have hew : testBankSpec.extraWords 1 2 = 72 := by decide
+        dsimp only [x]
+        simp [show 18 ≤ a by omega, show a < 82 by omega])
+  have hy11 : y.mem 11 = 1 := by
+    simpa [BankSpec.bank, BankSpec.tableOffset, BankSpec.cap, testBankSpec,
+      StorageBackend.wordAligned_read, prefixIndex] using hrep 0 0 ⟨0, by decide⟩ (by decide)
+  have hy13 : y.mem 13 = 2 := by
+    simpa [BankSpec.bank, BankSpec.tableOffset, BankSpec.cap, testBankSpec,
+      StorageBackend.wordAligned_read, prefixIndex] using hrep 0 1 ⟨1, by decide⟩ (by decide)
+  have hy15 : y.mem 15 = 0 := by
+    simpa [BankSpec.bank, BankSpec.tableOffset, BankSpec.cap, testBankSpec,
+      StorageBackend.wordAligned_read, prefixIndex] using hrep 1 0 ⟨0, by decide⟩ (by decide)
+  have hy17 : y.mem 17 = 2 := by
+    simpa [BankSpec.bank, BankSpec.tableOffset, BankSpec.cap, testBankSpec,
+      StorageBackend.wordAligned_read, prefixIndex] using hrep 1 1 ⟨1, by decide⟩ (by decide)
+  refine ⟨hok, ⟨y, hy, henv, hrep, hy11, hy13, hy15, hy17,
+      hzero 18 (by decide) (by decide), hzero 19 (by decide) (by decide),
+      hzero 20 (by decide) (by decide), hzero 21 (by decide) (by decide),
+      hzero 81 (by decide) (by decide), hout 9 (Or.inl (by decide)),
+      hout 82 (Or.inr (by decide)), ?_, h9, h10, h11, h12,
+      hpres 32 (fun u => Fin.ne_of_val_ne (Nat.ne_of_lt ((hlt9 u).trans (by decide))))
+        (fun j => Fin.ne_of_val_ne (by
+          dsimp [scr]
+          have := j.isLt
+          have : testBankSpec.buildScr = 19 := by decide
+          omega))⟩,
+    buildBankCode_not_readsWidth testBankSpec env 9 10 11 12 scr⟩
+  intro hmem
+  have h11_eq := congrFun hmem 11
+  rw [hy11] at h11_eq
+  exact absurd h11_eq (by decide)
 
 end CslibFrontierTests.WordRAMFourRussians

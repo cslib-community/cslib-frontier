@@ -4232,6 +4232,7 @@ public import CslibFrontier.Computability.PolyTime.CSP.CyclicDifference.Semantic
 public import CslibFrontier.Computability.Circuit.Boolean.KeyedSort
 public import CslibFrontier.Algorithms.Lean.Matroid.Intersection
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.SearchToDecision
+public import CslibFrontier.Computability.WordRAM.FourRussians.TableBuild
 public import CslibFrontier.GameTheory.Congestion.InhomogeneousPigou
 public import CslibFrontier.Computability.Complexity.Classes.Space.PolyLog
 public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Slices
