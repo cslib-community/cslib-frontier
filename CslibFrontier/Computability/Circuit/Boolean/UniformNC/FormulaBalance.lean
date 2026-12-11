@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Complexity.Problems.FormulaValue
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.List.GetD
 import Mathlib.Data.Nat.Bitwise
-import CslibFrontier.Tactic.NatLog
 
 /-!
 # Heavy-path dyadic formula balancing and flat Boolean specification for `FormulaValue`
@@ -78,9 +77,9 @@ private def logMaxToks (n : ℕ) : ℕ := Nat.size (maxToks n) - 1
 private def treeHeight (n : ℕ) : ℕ := 4 * logMaxToks n + 2
 
 private theorem log2_le_logMaxToks {n s : ℕ} (hs : s ≤ maxToks n) :
-    Nat.log 2 s ≤ logMaxToks n := by
-  dsimp only [logMaxToks]
-  nat_log
+    Nat.log 2 s ≤ logMaxToks n :=
+  (Nat.log_mono_right hs).trans
+    (Nat.le_sub_one_of_lt (Nat.lt_size.mpr (Nat.pow_log_le_self 2 (Nat.succ_ne_zero _))))
 
 /-! #### Pure prefix-token balance and syntax characterization -/
 
@@ -660,11 +659,11 @@ private theorem dyadic_disjoint_of_interval_lt {H len1 len2 k1 k2 : ℕ}
   constructor
   · intro hp
     have ⟨_, hhi⟩ := hprefix_interval h1 h2 hk1 hk2 hp
-    have : k2 * 2 ^ (H - len2) < (k2 + 1) * 2 ^ (H - len2) := by nlinarith
+    have := Nat.mul_lt_mul_of_pos_right (Nat.lt_add_one k2) hpos2
     omega
   · intro hp
     have ⟨hlo, _⟩ := hprefix_interval h2 h1 hk2 hk1 hp
-    have : k1 * 2 ^ (H - len1) < (k1 + 1) * 2 ^ (H - len1) := by nlinarith
+    have := Nat.mul_lt_mul_of_pos_right (Nat.lt_add_one k1) hpos1
     omega
 
 /-- Heavy-path decomposition of a De Morgan formula `F`: returns the list of heavy-chain items
@@ -988,17 +987,25 @@ private theorem dyadic_singleton_of_root {H prefixLen prefixK : ℕ}
       have hs := hord 0 1 hi₀ (by omega) (by decide)
       have hpos := Nat.two_pow_pos (H - (items[1]'(by omega)).1)
       rw [hit_len] at h1 hs
-      have hk : (items[0]'hi₀).2.1 = prefixK := by nlinarith
+      have hk : (items[0]'hi₀).2.1 = prefixK := by
+        have := Nat.le_of_mul_le_mul_right h1.2.2.2.1 hpos0
+        have := Nat.le_of_mul_le_mul_right h1.2.2.2.2 hpos0
+        omega
       rw [hk] at hs
-      nlinarith
+      have := Nat.mul_lt_mul_of_pos_right (Nat.lt_add_one (items[1]'(by omega)).2.1) hpos
+      omega
     · have h1 := hmem (items[0]'(by omega)) (List.getElem_mem _)
       have h2' := hmem (items[i₀]'hi₀) hit_mem
       have hs := hord 0 i₀ (by omega) hi₀ (by omega)
       have hpos := Nat.two_pow_pos (H - (items[0]'(by omega)).1)
       rw [hit_len] at h2' hs
-      have hk : (items[i₀]'hi₀).2.1 = prefixK := by nlinarith
+      have hk : (items[i₀]'hi₀).2.1 = prefixK := by
+        have := Nat.le_of_mul_le_mul_right h2'.2.2.2.1 hpos0
+        have := Nat.le_of_mul_le_mul_right h2'.2.2.2.2 hpos0
+        omega
       rw [hk] at hs
-      nlinarith
+      have := Nat.mul_lt_mul_of_pos_right (Nat.lt_add_one (items[0]'(by omega)).2.1) hpos
+      omega
   cases items with
   | nil => simp at hlen_eq
   | cons a rest =>
@@ -1030,11 +1037,11 @@ private theorem dyadic_item_split {H prefixLen prefixK d : ℕ}
     congr 1
     omega
   have hlo' : (2 * prefixK) * 2 ^ d ≤ it.2.1 * 2 ^ (H - it.1) := by
-    rw [hpow_d] at hlo
-    nlinarith
+    rw [hpow_d, ← mul_assoc, mul_comm prefixK 2] at hlo
+    exact hlo
   have hhi' : (it.2.1 + 1) * 2 ^ (H - it.1) ≤ (2 * prefixK + 2) * 2 ^ d := by
-    rw [hpow_d] at hhi
-    nlinarith
+    rw [hpow_d, ← mul_assoc, show (prefixK + 1) * 2 = 2 * prefixK + 2 by omega] at hhi
+    exact hhi
   have hpos_it := Nat.two_pow_pos (H - it.1)
   have hlo_k : 2 * prefixK * 2 ^ s ≤ it.2.1 :=
     Nat.le_of_mul_le_mul_right (by rw [mul_assoc, hdiv_d]; exact hlo') hpos_it
@@ -1075,7 +1082,9 @@ private theorem dyadic_item_split {H prefixLen prefixK d : ℕ}
         calc mid = (2 * prefixK + 1) * (2 ^ s * 2 ^ (H - it.1)) := by rw [hdiv_d]
           _ = ((2 * prefixK + 1) * 2 ^ s) * 2 ^ (H - it.1) := by ring
           _ ≤ it.2.1 * 2 ^ (H - it.1) := Nat.mul_le_mul_right _ (by omega)
-      have hnot_left : ¬ ((it.2.1 + 1) * 2 ^ (H - it.1) ≤ mid) := by nlinarith
+      have hnot_left : ¬ ((it.2.1 + 1) * 2 ^ (H - it.1) ≤ mid) := by
+        have := Nat.mul_lt_mul_of_pos_right (Nat.lt_add_one it.2.1) hpos_it
+        omega
       refine ⟨by simp [isL, hnot_left], hge_mid, hhi', ?_⟩
       rw [← hs1, hmod_eq]
       have h1 : 1 ≤ (it.2.1 - 2 * prefixK * 2 ^ s) / 2 ^ s :=
@@ -2386,7 +2395,7 @@ private theorem validOuter_of_eq {n : ℕ} (w : BitString n) (T v : List Bool)
           refine ⟨T.length, hTlen_lt, ⟨rfl, by omega⟩, ?_⟩
           rwa [wBit, hw, List.getD_append_right _ _ _ _ (by enc_len),
             length_delimit, Nat.add_sub_cancel_left]
-      cases h1 : vBit w i <;> cases h2 : v.getD i false <;> simp_all
+      exact Bool.eq_iff_iff.mpr hval
     · have hf : vBit w i = false := by
         rw [Bool.eq_false_iff, ne_eq]
         simp only [vBit, List.any_eq_true, List.mem_range, Bool.and_eq_true, decide_eq_true_eq,
@@ -2534,7 +2543,7 @@ private theorem dfaState_eq_foldl_of_outer {n : ℕ} (w : BitString n) (T v : Li
     simp only [dfaState, (hinT j).mpr hj, Bool.true_and, List.any_eq_true, List.mem_range,
       Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true', decide_eq_true_eq, List.all_eq_true,
       htBit, and_assoc]
-  cases hA : dfaState w j <;> cases hB : (T.take j).foldl dfaStep false <;> simp_all
+  exact Bool.eq_iff_iff.mpr h1
 
 private theorem exists_chunk_containing (chunks : List (List Bool)) {j : ℕ}
     (hj : j < (encList encBits chunks).length) :
@@ -3582,7 +3591,7 @@ private theorem recEmbed_uniq {arity : ℕ} (v : BitString arity) :
       exact hp_or.elim hdisj.1 hdisj.2
 
 /-- Bundled compacted-token and Layer-3 specifications for an encoded `FormulaValueInstance`. -/
-private structure ValidCtx {n : ℕ} (w : BitString n) (x : FormulaValueInstance) where
+private structure ValidCtx {n : ℕ} (w : BitString n) (x : FormulaValueInstance) : Prop where
   hmlt : x.formula.tokens.length < maxToks n
   hact : ∀ u, tokActive w u = decide (u < x.formula.tokens.length)
   hlf : ∀ u, tokLeaf w u =
@@ -3888,11 +3897,17 @@ private theorem ValidCtx.qEq_iff {n : ℕ} {w : BitString n} {x : FormulaValueIn
       · exact ⟨u + 1, by omega,
           ⟨hu, op, hop, args, hs, by simp only [hle, ↓reduceIte]⟩, hl_lt, by rw [hsubL]⟩
   cases hs : subformulaAt x.formula u with
-  | input _ => simp [Formula.tokens, tokIsBin]
+  | input _ =>
+    simp only [Formula.tokens, List.getElem_cons_zero, tokIsBin, Bool.false_eq_true, false_and,
+      or_false, true_and]
   | gate op args =>
     cases op with
-    | const _ => simp [Formula.tokens, tokIsBin]
-    | not => simp [Formula.tokens, tokIsBin]
+    | const _ =>
+      simp only [Formula.tokens, List.getElem_cons_zero, tokIsBin, Bool.false_eq_true, false_and,
+        or_false, true_and]
+    | not =>
+      simp only [Formula.tokens, List.getElem_cons_zero, tokIsBin, Bool.false_eq_true, false_and,
+        or_false, true_and]
     | and =>
       simpa only [Formula.tokens, List.getElem_cons_zero, tokIsBin, Bool.true_eq_false, false_and,
         false_or, true_and, Fin.zero_eta, Fin.mk_one, hs] using hbin .and (Or.inl rfl) args hs
@@ -4020,7 +4035,7 @@ private theorem ValidCtx.headDepth_of_lightChild {n : ℕ} {w : BitString n}
           have hu_anc : isAnc w a u_p = true :=
             (c.isAnc_iff a u_p).mpr ⟨ha_m, hu_p_m, by omega, by omega⟩
           exact ((c.lightChild_strict_anc hlc_p).mpr ⟨by omega, hu_anc⟩).2
-      cases h1 : isAnc w a h <;> cases h2 : isAnc w a hp <;> simp_all
+      exact Bool.eq_iff_iff.mpr hiff
     rw [hanc_eq]
   rw [hpref_eq, hhp_for_h, htail0]
   simp [headDepth]
@@ -4627,6 +4642,36 @@ private theorem ValidCtx.bin_heavy_light_props {n : ℕ} {w : BitString n} {x : 
     · exact Or.inr ⟨by omega, by rw [hendL, hendR]; omega⟩
     · exact Or.inl ⟨by omega, by rw [hendL, hendR]; omega⟩
 
+/-- Path-segment bit prefix agreement for token `u` relative to chain head `u₀`. -/
+private abbrev BpBitsAt {n : ℕ} (w : BitString n) (u₀ u : ℕ) (basePath : List Bool) : Prop :=
+  (∀ y < u₀, inPathSeg w u y = true → ∀ t ≥ basePath.length, segBitAt w y t = false) ∧
+  (∀ t, (ht : t < basePath.length) →
+    ((List.range u₀).any fun y => inPathSeg w u y && segBitAt w y t) = basePath[t]'ht)
+
+/-- Match predicate between flat heavy-path encodings and `heavyChain` items for a subformula. -/
+private abbrev ChainEmbedMatch {n : ℕ} (w : BitString n) (x : FormulaValueInstance)
+    (sz cur : ℕ) (basePath : List Bool) (f : Formula Boolean.signature x.arity) (a : ℕ) : Prop :=
+  (∀ u, cur ≤ u → u < endTok x.formula cur →
+    ∃ p : List Bool,
+      (∃ item ∈ heavyChain x.input f a,
+        let p₀ := basePath ++ natBitsBE (Nat.log 2 sz + 2 - chainItemQ item)
+          (dyadicK (chainItemA item) (chainItemQ item))
+        (p, instTokTag x u) = (p₀, chainItemTag item) ∨
+          ∃ isOr a' light, item = .bin isOr a' light ∧
+            (p, instTokTag x u) ∈ recEmbed x.input light (p₀ ++ [false])) ∧
+      (∀ d, pathLenEq w u d = true ↔ d = p.length) ∧
+      (∀ t, (ht : t < p.length) → pathBit w u t = p[t]'ht)) ∧
+  (∀ item ∈ heavyChain x.input f a,
+    let p₀ := basePath ++ natBitsBE (Nat.log 2 sz + 2 - chainItemQ item)
+      (dyadicK (chainItemA item) (chainItemQ item))
+    ∀ e, (e = (p₀, chainItemTag item) ∨
+        ∃ isOr a' light, item = .bin isOr a' light ∧
+          e ∈ recEmbed x.input light (p₀ ++ [false])) →
+      ∃ u, cur ≤ u ∧ u < endTok x.formula cur ∧
+        e.2 = instTokTag x u ∧
+        (∀ d, pathLenEq w u d = true ↔ d = e.1.length) ∧
+        (∀ t, (ht : t < e.1.length) → pathBit w u t = e.1[t]'ht))
+
 /-- Unified binary-gate (`.and`/`.or`) heavy-chain step helper for `ValidCtx.flat_embed_iff`. -/
 private theorem ValidCtx.chain_bin_step {n : ℕ} {w : BitString n} {x : FormulaValueInstance}
     (c : ValidCtx w x)
@@ -4635,18 +4680,12 @@ private theorem ValidCtx.chain_bin_step {n : ℕ} {w : BitString n} {x : Formula
     (hhead₀ : isHead w u₀ = true)
     (hbp_len : basePath.length =
       Nat.log 2 x.formula.tokens.length - Nat.log 2 sz + 3 * headDepth w u₀)
-    (hbp_bits : ∀ u, u₀ ≤ u → u < endTok x.formula u₀ →
-      (∀ y < u₀, inPathSeg w u y = true → ∀ t ≥ basePath.length, segBitAt w y t = false) ∧
-      (∀ t, (ht : t < basePath.length) →
-        ((List.range u₀).any fun y => inPathSeg w u y && segBitAt w y t) = basePath[t]'ht))
+    (hbp_bits : ∀ u, u₀ ≤ u → u < endTok x.formula u₀ → BpBitsAt w u₀ u basePath)
     (ih : ∀ sz' < sz, ∀ (u' : ℕ), u' < x.formula.tokens.length → ∀ (bp' : List Bool),
       (subformulaAt x.formula u').tokens.length = sz' →
       isHead w u' = true →
       bp'.length = Nat.log 2 x.formula.tokens.length - Nat.log 2 sz' + 3 * headDepth w u' →
-      (∀ u, u' ≤ u → u < endTok x.formula u' →
-        (∀ y < u', inPathSeg w u y = true → ∀ t ≥ bp'.length, segBitAt w y t = false) ∧
-        (∀ t, (ht : t < bp'.length) →
-          ((List.range u').any fun y => inPathSeg w u y && segBitAt w y t) = bp'[t]'ht)) →
+      (∀ u, u' ≤ u → u < endTok x.formula u' → BpBitsAt w u' u bp') →
       (∀ u, u' ≤ u → u < endTok x.formula u' →
         ∃ p : List Bool, (p, instTokTag x u) ∈ recEmbed x.input (subformulaAt x.formula u') bp' ∧
           (∀ d, pathLenEq w u d = true ↔ d = p.length) ∧
@@ -4666,51 +4705,13 @@ private theorem ValidCtx.chain_bin_step {n : ℕ} {w : BitString n} {x : Formula
       (subformulaAt x.formula cur').tokens.length = csz' →
       (∀ h', u₀ < h' → h' ≤ cur' → headAnc w h' cur' = false) →
       (∀ y, u₀ ≤ y → y < cur' → inPathSeg w cur' y = false) →
-      let a' := (subformulaAt x.formula u₀).tokens.length - csz'
-      (∀ u, cur' ≤ u → u < endTok x.formula cur' →
-        ∃ p : List Bool,
-          (∃ item ∈ heavyChain x.input (subformulaAt x.formula cur') a',
-            let p₀ := basePath ++ natBitsBE (Nat.log 2 sz + 2 - chainItemQ item)
-              (dyadicK (chainItemA item) (chainItemQ item))
-            (p, instTokTag x u) = (p₀, chainItemTag item) ∨
-              ∃ isOr a'' light, item = .bin isOr a'' light ∧
-                (p, instTokTag x u) ∈ recEmbed x.input light (p₀ ++ [false])) ∧
-          (∀ d, pathLenEq w u d = true ↔ d = p.length) ∧
-          (∀ t, (ht : t < p.length) → pathBit w u t = p[t]'ht)) ∧
-      (∀ item ∈ heavyChain x.input (subformulaAt x.formula cur') a',
-        let p₀ := basePath ++ natBitsBE (Nat.log 2 sz + 2 - chainItemQ item)
-          (dyadicK (chainItemA item) (chainItemQ item))
-        ∀ e, (e = (p₀, chainItemTag item) ∨
-            ∃ isOr a'' light, item = .bin isOr a'' light ∧
-              e ∈ recEmbed x.input light (p₀ ++ [false])) →
-          ∃ u, cur' ≤ u ∧ u < endTok x.formula cur' ∧
-            e.2 = instTokTag x u ∧
-            (∀ d, pathLenEq w u d = true ↔ d = e.1.length) ∧
-            (∀ t, (ht : t < e.1.length) → pathBit w u t = e.1[t]'ht)))
+      ChainEmbedMatch w x sz cur' basePath (subformulaAt x.formula cur')
+        ((subformulaAt x.formula u₀).tokens.length - csz'))
     {op : Boolean.Op} (hop : op = .and ∨ op = .or)
     (args : Fin (Boolean.signature.Arity op) → Formula Boolean.signature x.arity)
     (hSc : subformulaAt x.formula cur = .gate op args) :
-    let a := (subformulaAt x.formula u₀).tokens.length - csz
-    (∀ u, cur ≤ u → u < endTok x.formula cur →
-      ∃ p : List Bool,
-        (∃ item ∈ heavyChain x.input (.gate op args) a,
-          let p₀ := basePath ++ natBitsBE (Nat.log 2 sz + 2 - chainItemQ item)
-            (dyadicK (chainItemA item) (chainItemQ item))
-          (p, instTokTag x u) = (p₀, chainItemTag item) ∨
-            ∃ isOr a' light, item = .bin isOr a' light ∧
-              (p, instTokTag x u) ∈ recEmbed x.input light (p₀ ++ [false])) ∧
-        (∀ d, pathLenEq w u d = true ↔ d = p.length) ∧
-        (∀ t, (ht : t < p.length) → pathBit w u t = p[t]'ht)) ∧
-    (∀ item ∈ heavyChain x.input (.gate op args) a,
-      let p₀ := basePath ++ natBitsBE (Nat.log 2 sz + 2 - chainItemQ item)
-        (dyadicK (chainItemA item) (chainItemQ item))
-      ∀ e, (e = (p₀, chainItemTag item) ∨
-          ∃ isOr a' light, item = .bin isOr a' light ∧
-            e ∈ recEmbed x.input light (p₀ ++ [false])) →
-        ∃ u, cur ≤ u ∧ u < endTok x.formula cur ∧
-          e.2 = instTokTag x u ∧
-          (∀ d, pathLenEq w u d = true ↔ d = e.1.length) ∧
-          (∀ t, (ht : t < e.1.length) → pathBit w u t = e.1[t]'ht)) := by
+    ChainEmbedMatch w x sz cur basePath (.gate op args)
+      ((subformulaAt x.formula u₀).tokens.length - csz) := by
   let S := subformulaAt x.formula u₀
   let rS := Nat.log 2 sz
   let a := S.tokens.length - csz
@@ -4812,36 +4813,14 @@ private theorem ValidCtx.chain_leaf_step {n : ℕ} {w : BitString n} {x : Formul
       Nat.log 2 x.formula.tokens.length - Nat.log 2 sz + 3 * headDepth w u₀)
     (hno_head : ∀ h', u₀ < h' → h' ≤ cur → headAnc w h' cur = false)
     (hno_seg : ∀ y, u₀ ≤ y → y < cur → inPathSeg w cur y = false)
-    (hbp_bits :
-      (∀ y < u₀, inPathSeg w cur y = true → ∀ t ≥ basePath.length, segBitAt w y t = false) ∧
-      (∀ t, (ht : t < basePath.length) →
-        ((List.range u₀).any fun y => inPathSeg w cur y && segBitAt w y t) = basePath[t]'ht))
+    (hbp_bits : BpBitsAt w u₀ cur basePath)
     (hSc : subformulaAt x.formula cur = leafF)
     (hleaf_len : leafF.tokens.length = 1)
     (hq0 : ∀ q, qEq w cur q = true ↔ q = 0)
     (hchain : ∀ a, heavyChain x.input leafF a = [.leaf b a])
     (htag : instTokTag x cur = chainItemTag (arity := x.arity) (.leaf b 0)) :
-    let a := (subformulaAt x.formula u₀).tokens.length - leafF.tokens.length
-    (∀ u, cur ≤ u → u < endTok x.formula cur →
-      ∃ p : List Bool,
-        (∃ item ∈ heavyChain x.input leafF a,
-          let p₀ := basePath ++ natBitsBE (Nat.log 2 sz + 2 - chainItemQ item)
-            (dyadicK (chainItemA item) (chainItemQ item))
-          (p, instTokTag x u) = (p₀, chainItemTag item) ∨
-            ∃ isOr a' light, item = .bin isOr a' light ∧
-              (p, instTokTag x u) ∈ recEmbed x.input light (p₀ ++ [false])) ∧
-        (∀ d, pathLenEq w u d = true ↔ d = p.length) ∧
-        (∀ t, (ht : t < p.length) → pathBit w u t = p[t]'ht)) ∧
-    (∀ item ∈ heavyChain x.input leafF a,
-      let p₀ := basePath ++ natBitsBE (Nat.log 2 sz + 2 - chainItemQ item)
-        (dyadicK (chainItemA item) (chainItemQ item))
-      ∀ e, (e = (p₀, chainItemTag item) ∨
-          ∃ isOr a' light, item = .bin isOr a' light ∧
-            e ∈ recEmbed x.input light (p₀ ++ [false])) →
-        ∃ u, cur ≤ u ∧ u < endTok x.formula cur ∧
-          e.2 = instTokTag x u ∧
-          (∀ d, pathLenEq w u d = true ↔ d = e.1.length) ∧
-          (∀ t, (ht : t < e.1.length) → pathBit w u t = e.1[t]'ht)) := by
+    ChainEmbedMatch w x sz cur basePath leafF
+      ((subformulaAt x.formula u₀).tokens.length - leafF.tokens.length) := by
   have hend_cur : endTok x.formula cur = cur + 1 := by
     dsimp only [endTok]
     rw [hSc, hleaf_len]
@@ -4879,59 +4858,18 @@ private theorem ValidCtx.chain_not_step {n : ℕ} {w : BitString n} {x : Formula
       Nat.log 2 x.formula.tokens.length - Nat.log 2 sz + 3 * headDepth w u₀)
     (hno_head : ∀ h', u₀ < h' → h' ≤ cur → headAnc w h' cur = false)
     (hno_seg : ∀ y, u₀ ≤ y → y < cur → inPathSeg w cur y = false)
-    (hbp_bits :
-      (∀ y < u₀, inPathSeg w cur y = true → ∀ t ≥ basePath.length, segBitAt w y t = false) ∧
-      (∀ t, (ht : t < basePath.length) →
-        ((List.range u₀).any fun y => inPathSeg w cur y && segBitAt w y t) = basePath[t]'ht))
+    (hbp_bits : BpBitsAt w u₀ cur basePath)
     (ihc : ∀ csz' < csz, ∀ (cur' : ℕ), cur' < x.formula.tokens.length →
       u₀ ≤ cur' → cur' < endTok x.formula u₀ →
       (subformulaAt x.formula cur').tokens.length = csz' →
       (∀ h', u₀ < h' → h' ≤ cur' → headAnc w h' cur' = false) →
       (∀ y, u₀ ≤ y → y < cur' → inPathSeg w cur' y = false) →
-      let a' := (subformulaAt x.formula u₀).tokens.length - csz'
-      (∀ u, cur' ≤ u → u < endTok x.formula cur' →
-        ∃ p : List Bool,
-          (∃ item ∈ heavyChain x.input (subformulaAt x.formula cur') a',
-            let p₀ := basePath ++ natBitsBE (Nat.log 2 sz + 2 - chainItemQ item)
-              (dyadicK (chainItemA item) (chainItemQ item))
-            (p, instTokTag x u) = (p₀, chainItemTag item) ∨
-              ∃ isOr a'' light, item = .bin isOr a'' light ∧
-                (p, instTokTag x u) ∈ recEmbed x.input light (p₀ ++ [false])) ∧
-          (∀ d, pathLenEq w u d = true ↔ d = p.length) ∧
-          (∀ t, (ht : t < p.length) → pathBit w u t = p[t]'ht)) ∧
-      (∀ item ∈ heavyChain x.input (subformulaAt x.formula cur') a',
-        let p₀ := basePath ++ natBitsBE (Nat.log 2 sz + 2 - chainItemQ item)
-          (dyadicK (chainItemA item) (chainItemQ item))
-        ∀ e, (e = (p₀, chainItemTag item) ∨
-            ∃ isOr a'' light, item = .bin isOr a'' light ∧
-              e ∈ recEmbed x.input light (p₀ ++ [false])) →
-          ∃ u, cur' ≤ u ∧ u < endTok x.formula cur' ∧
-            e.2 = instTokTag x u ∧
-            (∀ d, pathLenEq w u d = true ↔ d = e.1.length) ∧
-            (∀ t, (ht : t < e.1.length) → pathBit w u t = e.1[t]'ht)))
+      ChainEmbedMatch w x sz cur' basePath (subformulaAt x.formula cur')
+        ((subformulaAt x.formula u₀).tokens.length - csz'))
     (args : Fin (Boolean.signature.Arity .not) → Formula Boolean.signature x.arity)
     (hSc : subformulaAt x.formula cur = .gate .not args) :
-    let a := (subformulaAt x.formula u₀).tokens.length - csz
-    (∀ u, cur ≤ u → u < endTok x.formula cur →
-      ∃ p : List Bool,
-        (∃ item ∈ heavyChain x.input (.gate .not args) a,
-          let p₀ := basePath ++ natBitsBE (Nat.log 2 sz + 2 - chainItemQ item)
-            (dyadicK (chainItemA item) (chainItemQ item))
-          (p, instTokTag x u) = (p₀, chainItemTag item) ∨
-            ∃ isOr a' light, item = .bin isOr a' light ∧
-              (p, instTokTag x u) ∈ recEmbed x.input light (p₀ ++ [false])) ∧
-        (∀ d, pathLenEq w u d = true ↔ d = p.length) ∧
-        (∀ t, (ht : t < p.length) → pathBit w u t = p[t]'ht)) ∧
-    (∀ item ∈ heavyChain x.input (.gate .not args) a,
-      let p₀ := basePath ++ natBitsBE (Nat.log 2 sz + 2 - chainItemQ item)
-        (dyadicK (chainItemA item) (chainItemQ item))
-      ∀ e, (e = (p₀, chainItemTag item) ∨
-          ∃ isOr a' light, item = .bin isOr a' light ∧
-            e ∈ recEmbed x.input light (p₀ ++ [false])) →
-        ∃ u, cur ≤ u ∧ u < endTok x.formula cur ∧
-          e.2 = instTokTag x u ∧
-          (∀ d, pathLenEq w u d = true ↔ d = e.1.length) ∧
-          (∀ t, (ht : t < e.1.length) → pathBit w u t = e.1[t]'ht)) := by
+    ChainEmbedMatch w x sz cur basePath (.gate .not args)
+      ((subformulaAt x.formula u₀).tokens.length - csz) := by
   let a := (subformulaAt x.formula u₀).tokens.length - csz
   have hcur_lam := subformulaAt_laminar x.formula hu₀ hcur_ge hcur_lt
   obtain ⟨h1_lt, hsub1, hend1⟩ := subformulaAt_not_child x.formula hcur hSc
@@ -5003,10 +4941,7 @@ private theorem ValidCtx.flat_embed_iff {n : ℕ} {w : BitString n} {x : Formula
       isHead w u₀ = true →
       basePath.length =
         Nat.log 2 x.formula.tokens.length - Nat.log 2 sz + 3 * headDepth w u₀ →
-      (∀ u, u₀ ≤ u → u < endTok x.formula u₀ →
-        (∀ y < u₀, inPathSeg w u y = true → ∀ t ≥ basePath.length, segBitAt w y t = false) ∧
-        (∀ t, (ht : t < basePath.length) →
-          ((List.range u₀).any fun y => inPathSeg w u y && segBitAt w y t) = basePath[t]'ht)) →
+      (∀ u, u₀ ≤ u → u < endTok x.formula u₀ → BpBitsAt w u₀ u basePath) →
       (∀ u, u₀ ≤ u → u < endTok x.formula u₀ →
         ∃ p : List Bool,
           (p, instTokTag x u) ∈ recEmbed x.input (subformulaAt x.formula u₀) basePath ∧
@@ -5022,34 +4957,14 @@ private theorem ValidCtx.flat_embed_iff {n : ℕ} {w : BitString n} {x : Formula
   | ind sz ih =>
     intro u₀ hu₀ basePath hsz hhead₀ hbp_len hbp_bits
     let S := subformulaAt x.formula u₀
-    let rS := Nat.log 2 sz
     have hchain_walk :
         ∀ (csz : ℕ) (cur : ℕ) (_ : cur < x.formula.tokens.length) (_ : u₀ ≤ cur)
           (_ : cur < endTok x.formula u₀),
           (subformulaAt x.formula cur).tokens.length = csz →
           (∀ h', u₀ < h' → h' ≤ cur → headAnc w h' cur = false) →
           (∀ y, u₀ ≤ y → y < cur → inPathSeg w cur y = false) →
-          let a := S.tokens.length - csz
-          (∀ u, cur ≤ u → u < endTok x.formula cur →
-            ∃ p : List Bool,
-              (∃ item ∈ heavyChain x.input (subformulaAt x.formula cur) a,
-                let p₀ := basePath ++
-                  natBitsBE (rS + 2 - chainItemQ item) (dyadicK (chainItemA item) (chainItemQ item))
-                (p, instTokTag x u) = (p₀, chainItemTag item) ∨
-                  ∃ isOr a' light, item = .bin isOr a' light ∧
-                    (p, instTokTag x u) ∈ recEmbed x.input light (p₀ ++ [false])) ∧
-              (∀ d, pathLenEq w u d = true ↔ d = p.length) ∧
-              (∀ t, (ht : t < p.length) → pathBit w u t = p[t]'ht)) ∧
-          (∀ item ∈ heavyChain x.input (subformulaAt x.formula cur) a,
-            let p₀ := basePath ++
-              natBitsBE (rS + 2 - chainItemQ item) (dyadicK (chainItemA item) (chainItemQ item))
-            ∀ e, (e = (p₀, chainItemTag item) ∨
-                ∃ isOr a' light, item = .bin isOr a' light ∧
-                  e ∈ recEmbed x.input light (p₀ ++ [false])) →
-              ∃ u, cur ≤ u ∧ u < endTok x.formula cur ∧
-                e.2 = instTokTag x u ∧
-                (∀ d, pathLenEq w u d = true ↔ d = e.1.length) ∧
-                (∀ t, (ht : t < e.1.length) → pathBit w u t = e.1[t]'ht)) := by
+          ChainEmbedMatch w x sz cur basePath (subformulaAt x.formula cur)
+            (S.tokens.length - csz) := by
       intro csz
       induction csz using Nat.strong_induction_on with
       | ind csz ihc =>
@@ -5209,8 +5124,7 @@ private theorem ValidCtx.tags_match_flatTag {n : ℕ} {w : BitString n} {x : For
         simp only [matchesNode, Bool.and_eq_true, List.all_eq_true, List.mem_range, beq_iff_eq]
         refine ⟨(hplen_u d).mpr (length_natBitsBE d q).symm, fun t ht => ?_⟩
         rw [hpbit_u t (by rw [length_natBitsBE]; exact ht), natBitsBE_getElem d q t ht]
-    cases h1 : (List.range (maxToks n)).any (fun u => matchesNode w d q u && pred u) <;>
-      cases h2 : decide (flatTag (natBitsBE d q) = target) <;> simp_all
+    exact Bool.eq_iff_iff.mpr hiff
   refine ⟨?_, ?_,
     hmatch_tag .not (tokNot w) (fun u hu => (htag_of_u u hu).2.2.1) (by decide),
     hmatch_tag .andLeft (tokAnd w) (fun u hu => (htag_of_u u hu).2.2.2.1) (by decide),

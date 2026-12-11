@@ -99,17 +99,15 @@ theorem toLambda_K_app [HasFresh Var] (M N : Term Var) (hM : M.LC) (hN : N.LC) :
     Relation.TransGen FullBeta (((K.toLambda : Term Var).app M).app N) M :=
   toLambda_K_app_lcAt M N hM hN ((lcAt_iff_LC M).mpr hM)
 
-private theorem toLambda_S_app_lcAt (M N P : Term Var) (hM : M.LC) (hN : N.LC) (hP : P.LC)
-    (hM₀ : LcAt 0 M) (hN₀ : LcAt 0 N) :
-    Relation.TransGen FullBeta ((((S.toLambda : Term Var).app M).app N).app P)
-      ((M.app P).app (N.app P)) := by
+private theorem toLambda_S_app_two_lcAt (M N : Term Var) (hM : M.LC) (hN : N.LC)
+    (hM₀ : LcAt 0 M) :
+    Relation.TransGen FullBeta (((S.toLambda : Term Var).app M).app N)
+      (.abs (.app (.app M (.bvar 0)) (.app N (.bvar 0)))) := by
   let firstBody : Term Var :=
     .abs (.abs (.app (.app M (.bvar 0)) (.app (.bvar 1) (.bvar 0))))
   let secondBody : Term Var := .abs (.app (.app M (.bvar 0)) (.app N (.bvar 0)))
   have hMopen (k : Nat) (T : Term Var) : openRec k T M = M :=
     lcAt_openRec_above_lcAt M T 0 k (Nat.zero_le k) hM₀
-  have hNopen (k : Nat) (T : Term Var) : openRec k T N = N :=
-    lcAt_openRec_above_lcAt N T 0 k (Nat.zero_le k) hN₀
   have hfirst : firstBody.LC := by
     refine .abs ∅ _ fun y _ => ?_
     change LC (.abs (.app (.app (openRec 1 (.fvar y) M) (.bvar 0))
@@ -119,22 +117,40 @@ private theorem toLambda_S_app_lcAt (M N P : Term Var) (hM : M.LC) (hN : N.LC) (
     change LC (.app (.app (openRec 0 (.fvar z) M) (.fvar z)) (.app (.fvar y) (.fvar z)))
     rw [hMopen]
     exact .app (.app hM (.fvar z)) (.app (.fvar y) (.fvar z))
+  have first : FullBeta ((S.toLambda : Term Var).app M) firstBody :=
+    .base (.beta (toLambda_lc S) hM)
+  have second : FullBeta (firstBody.app N) secondBody := by
+    simpa [firstBody, secondBody, open', openRec, hMopen] using
+      Xi.base (Beta.beta hfirst hN)
+  exact (Relation.TransGen.single (.appR hN first)).tail second
+
+/-- Applying interpreted `S` to two locally closed terms reduces to `λz. (M z) (N z)`. -/
+theorem toLambda_S_app_two [HasFresh Var] (M N : Term Var) (hM : M.LC) (hN : N.LC) :
+    Relation.TransGen FullBeta (((S.toLambda : Term Var).app M).app N)
+      (.abs (.app (.app M (.bvar 0)) (.app N (.bvar 0)))) :=
+  toLambda_S_app_two_lcAt M N hM hN ((lcAt_iff_LC M).mpr hM)
+
+private theorem toLambda_S_app_lcAt (M N P : Term Var) (hM : M.LC) (hN : N.LC) (hP : P.LC)
+    (hM₀ : LcAt 0 M) (hN₀ : LcAt 0 N) :
+    Relation.TransGen FullBeta ((((S.toLambda : Term Var).app M).app N).app P)
+      ((M.app P).app (N.app P)) := by
+  let secondBody : Term Var := .abs (.app (.app M (.bvar 0)) (.app N (.bvar 0)))
+  have hMopen (k : Nat) (T : Term Var) : openRec k T M = M :=
+    lcAt_openRec_above_lcAt M T 0 k (Nat.zero_le k) hM₀
+  have hNopen (k : Nat) (T : Term Var) : openRec k T N = N :=
+    lcAt_openRec_above_lcAt N T 0 k (Nat.zero_le k) hN₀
   have hsecond : secondBody.LC := by
     refine .abs ∅ _ fun z _ => ?_
     change LC (.app (.app (openRec 0 (.fvar z) M) (.fvar z))
       (.app (openRec 0 (.fvar z) N) (.fvar z)))
     rw [hMopen, hNopen]
     exact .app (.app hM (.fvar z)) (.app hN (.fvar z))
-  have first : FullBeta ((S.toLambda : Term Var).app M) firstBody :=
-    .base (.beta (toLambda_lc S) hM)
-  have second : FullBeta (firstBody.app N) secondBody := by
-    simpa [firstBody, secondBody, open', openRec, hMopen] using
-      Xi.base (Beta.beta hfirst hN)
+  have h12 := (toLambda_S_app_two_lcAt M N hM hN hM₀).lift (p := @FullBeta Var)
+    (fun T => T.app P) fun _ _ step => .appR hP step
   have third : FullBeta (secondBody.app P) ((M.app P).app (N.app P)) := by
     simpa [secondBody, open', openRec, hMopen, hNopen] using
       Xi.base (Beta.beta hsecond hP)
-  exact ((Relation.TransGen.single (.appR hP (.appR hN first))).tail
-    (.appR hP second)).tail third
+  exact h12.tail third
 
 /-- Interpreted `S` distributes its third argument by beta reduction. -/
 theorem toLambda_S_app [HasFresh Var] (M N P : Term Var) (hM : M.LC) (hN : N.LC) (hP : P.LC) :

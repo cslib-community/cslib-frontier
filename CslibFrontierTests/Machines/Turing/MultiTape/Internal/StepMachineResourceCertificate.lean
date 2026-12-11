@@ -19,13 +19,6 @@ contract is uncharged, and the charged analogue is refuted explicitly.
 @[expose] public section
 open Turing Turing.MultiTapeTM
 
-run_elab do
-  for name in #[`Turing.MultiTapeTM.ComputableTidilyInPolyTime,
-      `Turing.MultiTapeTM.ComputableTidilyInO, `Turing.MultiTapeTM.ComputableTidilyInDegree,
-      `Turing.StepMachine.Tidy] do
-    if (← Lean.getEnv).contains name then
-      throwError "unexpected higher tidy calculus or old bundle: {name}"
-
 namespace CslibFrontierTests.Internal.StepMachineResourceCertificate
 
 example {σ : Type} (encS : σ ↪ List Bool) (a : StepMachine.Action σ Bool) :

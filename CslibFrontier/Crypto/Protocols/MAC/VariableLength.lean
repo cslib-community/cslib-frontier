@@ -38,10 +38,10 @@ import CslibFrontier.Tactic.SuppCases
 # Variable-length MACs from fixed-length MACs
 
 This file extends a fixed-length MAC to messages of varying length with the blockwise
-construction of [KatzLindell2020], Construction 4.7. Write `L = M.msgLen n` and `w = L / 4`.
-A message with `0 < |m| < 2 ^ w` is cut into `w`-bit blocks (the last one padded with zeros).
-The signer samples a uniform `w`-bit identifier `r` and applies `M` to one `L`-bit input per
-block, made of `r`, the message length, the block index and the block itself.
+construction of [KatzLindell2020], Construction 4.7 (locator not verified). Write `L = M.msgLen n`
+and `w = L / 4`. A message with `0 < |m| < 2 ^ w` is cut into `w`-bit blocks (the last one padded
+with zeros). The signer samples a uniform `w`-bit identifier `r` and applies `M` to one `L`-bit
+input per block, made of `r`, the message length, the block index and the block itself.
 
 ## Main definitions
 
@@ -71,7 +71,8 @@ block, made of `r`, the message length, the block index and the block itself.
   `blockwiseReduction` against `M` plus the probability of a repeated identifier.
 * `MACScheme.blockwiseRepeatGame_le`: with at most `Q` signing queries, a repeated identifier has
   probability at most `(∑ i ∈ range Q, i) / 2 ^ w`.
-* `MACScheme.blockwiseGame_le`: the combined concrete bound ([KatzLindell2020], Theorem 4.8).
+* `MACScheme.blockwiseGame_le`: the combined concrete bound ([KatzLindell2020], Theorem 4.8,
+  locator not verified).
 * `MACScheme.EUFCMA.blockwiseEUFCMA`: uniform asymptotic security (`M.EUFCMA →
   M.BlockwiseEUFCMA fullEncoder` when `PolynomiallyLowerBounded M.msgLen`).
 * `MACScheme.blockwiseGame_noIndex`, `MACScheme.blockwiseGame_noLength`,
@@ -93,7 +94,11 @@ identically with `blockwiseSimulator`.
 
 ## References
 
-* [J. Katz and Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020]
+* [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023], Section 6.1,
+  Attack Game 6.1 and Definition 6.2, pp. 218–219; Section 6.14, Exercise 6.7, p. 248
+  (fresh-message MAC EUF-CMA without verification queries).
+* [J. Katz and Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020], Construction
+  4.7 and Theorem 4.8 (locator not verified).
 -/
 
 public section
@@ -940,11 +945,12 @@ theorem blockwiseRepeatGame_le (A : BlockwiseMACAdversary) (n Q : ℕ)
   exact h
 
 /-- Concrete security of the blockwise construction against an adversary with at most `Q`
-signing queries: this is the concrete inequality behind [KatzLindell2020], Theorem 4.8. Because
-`blockwiseReduction` forwards arbitrary fixed-length oracle replies without a length bound, the
-unbounded reduction itself has no uniform oracle-PPT certificate; see `blockwiseBoundedReduction`,
-`blockwiseGame_le_blockwiseBoundedReduction`, and `EUFCMA.blockwiseEUFCMA` for the truncated
-oracle-PPT reduction and the resulting uniform asymptotic security theorem. -/
+signing queries: this is the concrete inequality behind [KatzLindell2020], Theorem 4.8 (locator
+not verified). Because `blockwiseReduction` forwards arbitrary fixed-length oracle replies without
+a length bound, the unbounded reduction itself has no uniform oracle-PPT certificate; see
+`blockwiseBoundedReduction`, `blockwiseGame_le_blockwiseBoundedReduction`, and
+`EUFCMA.blockwiseEUFCMA` for the truncated oracle-PPT reduction and the resulting uniform
+asymptotic security theorem. -/
 theorem blockwiseGame_le (A : BlockwiseMACAdversary) (n Q : ℕ)
     (hA : ProbOracleComp.IsQueryBounded (A n) Q) :
     ProbComp.eval (M.blockwiseGame fullEncoder A n) true ≤
@@ -1412,9 +1418,12 @@ theorem succProbability_blockwiseGame_le (F : BlockwiseMACForger) (tagBound : �
 /-! ### Uniform asymptotic security and separations -/
 
 variable (E) in
-/-- Existential unforgeability of the blockwise variable-length MAC with block encoder `E` under
-adaptive chosen-message attack ([KatzLindell2020], Construction 4.7 and Theorem 4.8) against
-uniform strict oracle-PPT word-oracle forgers (`BlockwiseMACForger`). -/
+/-- Fresh-message existential unforgeability of the blockwise variable-length MAC with block
+encoder `E` under adaptive chosen-message attack ([BonehShoup2023], Section 6.1, Attack Game 6.1
+and Definition 6.2, pp. 218–219; fresh-message variant of Section 6.14, Exercise 6.7, p. 248)
+against uniform strict oracle-PPT word-oracle forgers (`BlockwiseMACForger`). Unlike
+`MACScheme.EUFCMA`, out-of-domain signing queries sample a fresh identifier `r` and return `(r, [])`
+without invoking `M.sign`, while `blockwiseVerify` rejects all out-of-domain messages. -/
 @[expose] def BlockwiseEUFCMA : Prop :=
   Game.Indistinguishable
     (fun (F : BlockwiseMACForger) n => ProbComp.eval (M.blockwiseGame E F.toAdversary n))
@@ -1432,9 +1441,9 @@ theorem BlockwiseEUFCMA.negligible (h : M.BlockwiseEUFCMA E) (F : BlockwiseMACFo
   unfold BlockwiseEUFCMA at h
   exact Game.Indistinguishable.negligible_succProbability h F hF
 
-/-- **Uniform security of the blockwise variable-length MAC** ([KatzLindell2020], Theorem 4.8):
-if `M` is an `EUFCMA`-secure fixed-length MAC whose message-length schedule `M.msgLen` is
-polynomially lower-bounded (as it is when `M.msgLen = id`), then the blockwise
+/-- **Uniform security of the blockwise variable-length MAC** ([KatzLindell2020], Theorem 4.8,
+locator not verified): if `M` is an `EUFCMA`-secure fixed-length MAC whose message-length schedule
+`M.msgLen` is polynomially lower-bounded (as it is when `M.msgLen = id`), then the blockwise
 variable-length MAC with `fullEncoder` is `BlockwiseEUFCMA`-secure. -/
 theorem EUFCMA.blockwiseEUFCMA (h : M.EUFCMA)
     (hmsgLen : PolynomiallyLowerBounded M.msgLen) :

@@ -14,7 +14,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Na
 public import Mathlib.Computability.Partrec
 import CslibFrontier.Foundations.Data.Nat.Primrec
 import CslibFrontier.Foundations.Computability.StateTransition
-import CslibFrontier.Foundations.Computability.StateTransition.Steps
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Partrec
 import CslibFrontier.Computability.Machines.Turing.TM2.PolyTime
 import CslibFrontier.Computability.Machines.Turing.TM2.Simulation

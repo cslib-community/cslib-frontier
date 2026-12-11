@@ -15,7 +15,6 @@ import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Disj
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.EdgeDeletionTransport
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.VertexJoinGenus
 import CslibFrontier.Foundations.GroupTheory.Perm.CycleSurgery
-import CslibFrontier.Foundations.GroupTheory.Perm.InvariantPredicate
 import CslibFrontier.Tactic.UpdateSimp
 
 /-!

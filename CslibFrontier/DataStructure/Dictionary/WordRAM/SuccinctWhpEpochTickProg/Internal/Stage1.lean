@@ -47,21 +47,6 @@ variable {ε δ γ α β : Type} [WordEncoding ε] [WordEncoding δ] [WordEncodi
 private abbrev R0 (p : δ → Memory.Prog α) (safe : ℕ → δ → Memory.State → Prop) : Prop :=
   Realizes .exact p WordEncoding.encode WordEncoding.encode safe (fun _ _ => 0)
 
-private theorem realizes_writeHdr_val {base val : ε → ℕ} (wBase : Wire base) (off : ℕ)
-    (wVal : Wire val) :
-    R0 (fun e => writeHdrProg ((base e, off), val e))
-      (fun w e _ => Fits w off ∧ Fits w (base e + off)) :=
-  ((Wire.pureConst off).bind₀
-    ((((wBase.comp .fst).prod .snd).prod (wVal.comp .fst)).realizes realizes_writeHdr)).consequence
-    (fun _ _ _ _ _ h => h) (fun _ _ => le_rfl)
-
-private theorem realizes_writeHdr_const {base : ε → ℕ} (wBase : Wire base) (off val : ℕ) :
-    R0 (fun e => writeHdrProg ((base e, off), val))
-      (fun w e _ => Fits w val ∧ Fits w off ∧ Fits w (base e + off)) :=
-  ((Wire.pureConst val).bind₀
-    (realizes_writeHdr_val (wBase.comp .fst) off .snd)).consequence
-    (fun _ _ _ _ _ h => h) (fun _ _ => le_rfl)
-
 end Wire
 
 /-! ### Stage 1 helpers -/

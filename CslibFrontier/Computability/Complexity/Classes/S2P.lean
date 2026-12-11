@@ -298,7 +298,8 @@ open Classical in
 private theorem oracleSideValid_canonical {t m : ℕ}
     (machine : _root_.Turing.MultiTapePTM t Bool (Fin m) Unit)
     {O : Set (List Bool)} {T q_A : Polynomial ℕ} {V_A : List Bool × List Bool → Bool}
-    (hVer_A : IsVerifier encBits q_A V_A O) (a : α) (want : Bool)
+    (hVer_A : ∀ a, a ∈ O ↔ ∃ w : List Bool, w.length = q_A.eval (encBits a).length ∧
+      V_A (a, w) = true) (a : α) (want : Bool)
     (hout : machine.replayOutput (enc a)
       (machine.oracleReplies (fun q => decide (q ∈ O)) (T.eval (enc a).length) (enc a)) =
       encBool want) :
@@ -366,7 +367,8 @@ private theorem oracleSideValid_canonical {t m : ℕ}
 private theorem oracleSideValid_spec {t m : ℕ}
     (machine : _root_.Turing.MultiTapePTM t Bool (Fin m) Unit)
     {O : Set (List Bool)} {T q_A : Polynomial ℕ} {V_A : List Bool × List Bool → Bool}
-    (hVer_A : IsVerifier encBits q_A V_A O) (a : α) (want : Bool) (side : List Bool)
+    (hVer_A : ∀ a, a ∈ O ↔ ∃ w : List Bool, w.length = q_A.eval (encBits a).length ∧
+      V_A (a, w) = true) (a : α) (want : Bool) (side : List Bool)
     (hval : oracleSideValid machine enc T q_A (q_A.comp (Polynomial.X + T)) V_A want a side =
       true) :
     machine.replayOutput (enc a) (side.take (T.eval (enc a).length)) = encBool want ∧
@@ -419,7 +421,8 @@ open Classical in
 private theorem oracleS2PVerifier_yes {t m : ℕ}
     (machine : _root_.Turing.MultiTapePTM t Bool (Fin m) Unit)
     {O : Set (List Bool)} {T q_A : Polynomial ℕ} {V_A : List Bool × List Bool → Bool}
-    (hVer_A : IsVerifier encBits q_A V_A O) (a : α)
+    (hVer_A : ∀ a, a ∈ O ↔ ∃ w : List Bool, w.length = q_A.eval (encBits a).length ∧
+      V_A (a, w) = true) (a : α)
     (hout : machine.replayOutput (enc a)
       (machine.oracleReplies (fun q => decide (q ∈ O)) (T.eval (enc a).length) (enc a)) =
       encBool true) :
@@ -469,7 +472,8 @@ open Classical in
 private theorem oracleS2PVerifier_no {t m : ℕ}
     (machine : _root_.Turing.MultiTapePTM t Bool (Fin m) Unit)
     {O : Set (List Bool)} {T q_A : Polynomial ℕ} {V_A : List Bool × List Bool → Bool}
-    (hVer_A : IsVerifier encBits q_A V_A O) (a : α)
+    (hVer_A : ∀ a, a ∈ O ↔ ∃ w : List Bool, w.length = q_A.eval (encBits a).length ∧
+      V_A (a, w) = true) (a : α)
     (hout : machine.replayOutput (enc a)
       (machine.oracleReplies (fun q => decide (q ∈ O)) (T.eval (enc a).length) (enc a)) =
       encBool false) :

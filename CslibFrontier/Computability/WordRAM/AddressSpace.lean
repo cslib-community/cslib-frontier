@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Defs
+public import CslibFrontier.Computability.WordRAM.MemorySlice
 
 /-!
 # Random-access word address spaces and capability modes
@@ -33,8 +34,8 @@ This module is original infrastructure for tracking issue `#13293`, consumed by 
   writable resize modes.
 * `Cslib.WordRAM.AddressSpaceMode.canWrite`, `Cslib.WordRAM.AddressSpaceMode.canGrow`,
   `Cslib.WordRAM.AddressSpaceMode.canShrink`: boolean capability predicates gating address space
-  operations.
-* `Cslib.WordRAM.AddressSpaceMode.Le`: pointwise implication ordering on address space capabilities.
+  operations, inducing the `PartialOrder` instance on `AddressSpaceMode` (and pointwise `≤` on
+  `AddressSpaceSig`).
 * `Cslib.WordRAM.AddressSpace`: zero-indexed word array recording cell bit-width, allocated
   frontier, and backing map.
 * `Cslib.WordRAM.AddressSpace.Bounded`: invariant that every live cell fits in `width` bits and
@@ -47,13 +48,11 @@ This module is original infrastructure for tracking issue `#13293`, consumed by 
   `Cslib.WordRAM.AddressSpace.slice`: pure bounds- and width-checked address space operations and
   contiguous slice extraction.
 * `Cslib.WordRAM.AddressSpaceSig`, `Cslib.WordRAM.AddressSpaceStore`,
-  `Cslib.WordRAM.AddressSpaceStore.Bounded`, `Cslib.WordRAM.AddressSpaceSig.Le`: indexed families of
-  address space capabilities and address spaces.
+  `Cslib.WordRAM.AddressSpaceStore.Bounded`: indexed families of address space capabilities and
+  address spaces.
 
 ## Main results
 
-* `Cslib.WordRAM.AddressSpaceMode.Le.antisymm`: equal capability predicates identify the
-  `AddressSpaceMode`.
 * `Cslib.WordRAM.AddressSpace.ext_of_zero_above`: two address spaces zero at and above their
   frontiers that agree on width, frontier, and live cells are equal.
 * `Cslib.WordRAM.AddressSpace.bounded_ofList_iff`, `Cslib.WordRAM.AddressSpace.toList_ofList`,
@@ -64,7 +63,7 @@ This module is original infrastructure for tracking issue `#13293`, consumed by 
   `Cslib.WordRAM.AddressSpace.Bounded.pop?`, `Cslib.WordRAM.AddressSpace.Bounded.slice`:
   preservation of `AddressSpace.Bounded` across writes, single-cell pushes, pops, and slices.
 * `Cslib.WordRAM.AddressSpace.read?_write?_self`, `Cslib.WordRAM.AddressSpace.read?_write?_ne`,
-  `Cslib.WordRAM.AddressSpace.read?_push?_lt`, `Cslib.WordRAM.AddressSpace.read?_push?_self`,
+  `Cslib.WordRAM.AddressSpace.read?_push?_ne`, `Cslib.WordRAM.AddressSpace.read?_push?_self`,
   `Cslib.WordRAM.AddressSpace.pop?_push?`, `Cslib.WordRAM.AddressSpace.read?_slice`:
   read-after-write, read-after-push, push-then-pop cancellation when `mem frontier = 0`, and slice
   read agreement.
@@ -77,7 +76,7 @@ namespace Cslib.WordRAM
 /-! ## Address space capabilities -/
 
 /-- Whether a writable address space keeps a constant allocated frontier or may both grow and
-shrink. Expansion-only (`growOnly`) resizing is deferred to a future change. -/
+shrink. Expansion-only (`growOnly`) resizing is intentionally deferred (see `#13293`). -/
 inductive ResizeMode where
   /-- The allocated frontier cannot change. -/
   | fixed
@@ -113,26 +112,36 @@ namespace AddressSpaceMode
 
 /-- Capability `m₁` is at most capability `m₂` when every operation permitted by `m₁` is also
 permitted by `m₂`. -/
-@[expose] def Le (m₁ m₂ : AddressSpaceMode) : Prop :=
-  (m₁.canWrite = true → m₂.canWrite = true) ∧
-  (m₁.canGrow = true → m₂.canGrow = true) ∧
-  (m₁.canShrink = true → m₂.canShrink = true)
+instance : PartialOrder AddressSpaceMode where
+  le m₁ m₂ :=
+    (m₁.canWrite = true → m₂.canWrite = true) ∧
+    (m₁.canGrow = true → m₂.canGrow = true) ∧
+    (m₁.canShrink = true → m₂.canShrink = true)
+  le_refl _ := ⟨id, id, id⟩
+  le_trans := fun _ _ _ ⟨hw₁, hg₁, hs₁⟩ ⟨hw₂, hg₂, hs₂⟩ => ⟨hw₂ ∘ hw₁, hg₂ ∘ hg₁, hs₂ ∘ hs₁⟩
+  le_antisymm m₁ m₂ h₁₂ h₂₁ := by
+    rcases m₁ with _ | (_ | _) <;> rcases m₂ with _ | (_ | _) <;>
+      simp_all [canWrite, canGrow]
 
-/-- Decidability of `AddressSpaceMode.Le`. -/
-instance (m₁ m₂ : AddressSpaceMode) : Decidable (m₁.Le m₂) :=
-  inferInstanceAs (Decidable (_ ∧ _ ∧ _))
+/-- Decidability of the capability order on `AddressSpaceMode`. -/
+instance (m₁ m₂ : AddressSpaceMode) : Decidable (m₁ ≤ m₂) :=
+  inferInstanceAs (Decidable ((m₁.canWrite = true → m₂.canWrite = true) ∧
+    (m₁.canGrow = true → m₂.canGrow = true) ∧
+    (m₁.canShrink = true → m₂.canShrink = true)))
 
-/-- Capability ordering is reflexive. -/
-theorem Le.refl (m : AddressSpaceMode) : m.Le m := ⟨id, id, id⟩
+/-- Any address space mode permitting growth also permits writing. -/
+theorem canWrite_of_canGrow {m : AddressSpaceMode} (h : m.canGrow = true) :
+    m.canWrite = true := by
+  cases m with
+  | readOnly => cases h
+  | readWrite _ => rfl
 
-/-- Capability ordering is transitive. -/
-theorem Le.trans {m₁ m₂ m₃ : AddressSpaceMode} (h₁₂ : m₁.Le m₂) (h₂₃ : m₂.Le m₃) : m₁.Le m₃ :=
-  ⟨h₂₃.1 ∘ h₁₂.1, h₂₃.2.1 ∘ h₁₂.2.1, h₂₃.2.2 ∘ h₁₂.2.2⟩
-
-/-- Capability ordering is antisymmetric. -/
-theorem Le.antisymm {m₁ m₂ : AddressSpaceMode} (h₁₂ : m₁.Le m₂) (h₂₁ : m₂.Le m₁) : m₁ = m₂ := by
-  rcases m₁ with _ | (_ | _) <;> rcases m₂ with _ | (_ | _) <;>
-    simp_all [Le, canWrite, canGrow]
+/-- Any address space mode permitting shrinking also permits writing. -/
+theorem canWrite_of_canShrink {m : AddressSpaceMode} (h : m.canShrink = true) :
+    m.canWrite = true := by
+  cases m with
+  | readOnly => cases h
+  | readWrite _ => rfl
 
 end AddressSpaceMode
 
@@ -197,7 +206,7 @@ theorem ext_of_zero_above {t₁ t₂ : AddressSpace}
 
 /-- Read the allocated prefix `0, …, t.frontier - 1` as a list. -/
 @[expose] def toList (t : AddressSpace) : List ℕ :=
-  List.ofFn fun i : Fin t.frontier => t.mem i.val
+  readMemSlice t.mem 0 t.frontier
 
 /-- Total allocated storage in bits (`t.frontier * t.width`). -/
 @[expose] def bitSpace (t : AddressSpace) : ℕ :=
@@ -228,10 +237,13 @@ theorem ext_of_zero_above {t₁ t₂ : AddressSpace}
   else
     none
 
-/-- Extract a length-`len` slice of `t` starting at `base`, preserving `t.width` and zeroing cells
-at or above `len`. -/
+/-- Extract the contiguous in-frontier slice of `t` starting at `base` of length at most `len`.
+When `base + len > t.frontier`, the frontier truncates to `min len (t.frontier - base)` so cells
+at or above `t.frontier` are neither materialized as live entries nor read from `t.mem`. Preserves
+`t.width` and zero-fills all indices failing `i < len ∧ base + i < t.frontier`. -/
 @[expose] def slice (t : AddressSpace) (base len : ℕ) : AddressSpace :=
-  ⟨t.width, len, fun i => if i < len then t.mem (base + i) else 0⟩
+  ⟨t.width, min len (t.frontier - base),
+    fun i => if i < len ∧ base + i < t.frontier then t.mem (base + i) else 0⟩
 
 /-! ### Interface characterizations -/
 
@@ -257,13 +269,13 @@ theorem bounded_ofList_iff {width : ℕ} {xs : List ℕ} :
 /-- The list projection has length `t.frontier`. -/
 @[simp]
 theorem length_toList (t : AddressSpace) : t.toList.length = t.frontier :=
-  List.length_ofFn
+  length_readMemSlice t.mem 0 t.frontier
 
 /-- Indexing into `t.toList` returns the corresponding cell of `t.mem`. -/
 @[simp]
 theorem getElem_toList (t : AddressSpace) (i : ℕ) (hi : i < t.toList.length) :
     t.toList[i] = t.mem i :=
-  List.getElem_ofFn hi
+  (getElem_readMemSlice t.mem 0 t.frontier i hi).trans (congrArg t.mem (Nat.zero_add i))
 
 /-- Converting a list to an address space and back yields the original list. -/
 @[simp]
@@ -353,16 +365,16 @@ theorem Bounded.pop? {t t' : AddressSpace} (ht : t.Bounded) (h : t.pop? = some t
     · simp
     · simp [Function.update_of_ne hbf, ht.2 b (by omega)]
 
-/-- Extracting any contiguous `slice` from a bounded address space yields a bounded address space.
-No upper bound on `base + len` is required because `Bounded` fixes every cell at or above
-`t.frontier` to `0`. -/
+/-- Extracting any contiguous `slice` from a bounded address space yields a bounded address space,
+truncating to `min len (t.frontier - base)` when `base + len > t.frontier`. -/
 theorem Bounded.slice {t : AddressSpace} (ht : t.Bounded) (base len : ℕ) :
     (t.slice base len).Bounded := by
   refine ⟨fun i hi => ?_, fun i hi => ?_⟩
   · dsimp only [AddressSpace.slice] at hi ⊢
-    simpa [hi] using ht.mem_fits (base + i)
+    have hlt : i < len ∧ base + i < t.frontier := by omega
+    simpa [hlt] using ht.1 (base + i) hlt.2
   · dsimp only [AddressSpace.slice] at hi ⊢
-    simp [Nat.not_lt.mpr hi]
+    simp [show ¬ (i < len ∧ base + i < t.frontier) by omega]
 
 /-- Reading back the cell just written by a successful `write?` yields the written value. -/
 theorem read?_write?_self {t t' : AddressSpace} {a v : ℕ} (h : t.write? a v = some t') :
@@ -377,13 +389,12 @@ theorem read?_write?_ne {t t' : AddressSpace} {a b v : ℕ} (h : t.write? a v = 
   obtain ⟨-, -, rfl⟩ := write?_eq_some.mp h
   simp [read?, Function.update_of_ne hab]
 
-/-- A successful `push?` preserves `read?` on every previously allocated address. -/
-theorem read?_push?_lt {t t' : AddressSpace} {a v : ℕ} (h : t.push? v = some t')
-    (ha : a < t.frontier) : t'.read? a = t.read? a := by
+/-- A successful `push?` preserves `read?` at every address `a ≠ t.frontier`. -/
+theorem read?_push?_ne {t t' : AddressSpace} {a v : ℕ} (h : t.push? v = some t')
+    (ha : a ≠ t.frontier) : t'.read? a = t.read? a := by
   obtain ⟨-, rfl⟩ := push?_eq_some.mp h
-  have hne : a ≠ t.frontier := Nat.ne_of_lt ha
-  have ha' : a < t.frontier + 1 := Nat.lt_succ_of_lt ha
-  simp [read?, ha, ha', Function.update_of_ne hne]
+  have hlt : a < t.frontier + 1 ↔ a < t.frontier := by omega
+  simp [read?, hlt, Function.update_of_ne ha]
 
 /-- Reading at the prior frontier after a successful `push? v` yields `some v`. -/
 theorem read?_push?_self {t t' : AddressSpace} {v : ℕ} (h : t.push? v = some t') :
@@ -398,11 +409,11 @@ theorem pop?_push? {t : AddressSpace} (hz : t.mem t.frontier = 0) {v : ℕ} (hv 
   simp only [push?, hv, ↓reduceIte, Option.bind_some, pop?, Nat.le_add_left, Nat.add_sub_cancel,
     Function.update_idem, ← hz, Function.update_eq_self]
 
-/-- Reading an in-range offset `i < len` of `t.slice base len` agrees with `t.read? (base + i)`
-whenever `base + i < t.frontier`. -/
-theorem read?_slice {t : AddressSpace} {base len i : ℕ} (hi : i < len) (h : base + i < t.frontier) :
+/-- Reading an offset `i < len` of `t.slice base len` agrees with `t.read? (base + i)`, including
+returning `none` when `t.frontier ≤ base + i`. -/
+theorem read?_slice {t : AddressSpace} {base len i : ℕ} (hi : i < len) :
     (t.slice base len).read? i = t.read? (base + i) := by
-  simp [read?, slice, hi, h]
+  by_cases h : base + i < t.frontier <;> simp [read?, slice, hi, h] <;> omega
 
 end AddressSpace
 
@@ -417,19 +428,6 @@ abbrev AddressSpaceStore (ι : Type*) := ι → AddressSpace
 /-- Every address space in the store satisfies `AddressSpace.Bounded`. -/
 @[expose] def AddressSpaceStore.Bounded {ι : Type*} (s : AddressSpaceStore ι) : Prop :=
   ∀ i, (s i).Bounded
-
-/-- Pointwise capability inclusion between two address space signatures on the same index type. -/
-@[expose] def AddressSpaceSig.Le {ι : Type*} (σ₁ σ₂ : AddressSpaceSig ι) : Prop :=
-  ∀ i, (σ₁ i).Le (σ₂ i)
-
-/-- Pointwise signature ordering is reflexive. -/
-theorem AddressSpaceSig.Le.refl {ι : Type*} (σ : AddressSpaceSig ι) : σ.Le σ :=
-  fun i => AddressSpaceMode.Le.refl (σ i)
-
-/-- Pointwise signature ordering is transitive. -/
-theorem AddressSpaceSig.Le.trans {ι : Type*} {σ₁ σ₂ σ₃ : AddressSpaceSig ι}
-    (h₁₂ : σ₁.Le σ₂) (h₂₃ : σ₂.Le σ₃) : σ₁.Le σ₃ :=
-  fun i => (h₁₂ i).trans (h₂₃ i)
 
 end Cslib.WordRAM
 
