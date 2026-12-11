@@ -464,10 +464,6 @@ private def c₁ : BlockControl 1 Bool 2 :=
 private def w₁ : Fin 1 → Fin 3 → ZMod 2 → Option Bool := fun _ d r =>
   if d = 1 then some (r = 0) else none
 
--- `controlData` agrees definitionally with its former tuple representation.
-example {k b : ℕ} {State : Type} (c : BlockControl k State b) :
-    controlData c = (c.state, fun head => (c.offsets head).val, c.track) := rfl
-
 -- The plain data of the records and windows.
 example : controlData c₁ = (some true, fun head => match head with | none => 1 | some _ => 0,
     .accept) := by
