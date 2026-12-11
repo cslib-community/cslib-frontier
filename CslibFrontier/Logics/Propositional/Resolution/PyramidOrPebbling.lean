@@ -1540,59 +1540,6 @@ theorem two_pow_le_leafCount_pyramidOrPebblingCNF {h : ℕ}
 
 section RelabelTransfers
 
-private theorem clause_width_relabel_of_injective {V W : Type*} [DecidableEq V] [DecidableEq W]
-    {f : V → W} (hf : Function.Injective f) (c : Clause V) :
-    (c.relabel f).width = c.width := by
-  unfold Clause.width Clause.relabel
-  have himg : (c.map (Prod.map f id)).toFinset = c.toFinset.image (Prod.map f id) := by
-    ext x
-    simp only [List.mem_toFinset, List.mem_map, Finset.mem_image]
-  rw [himg]
-  refine Finset.card_image_of_injective _ ?_
-  intro lit₁ lit₂ hEq
-  cases lit₁ with
-  | mk v₁ b₁ =>
-    cases lit₂ with
-    | mk v₂ b₂ =>
-      simp only [Prod.map_apply, id_eq, Prod.mk.injEq] at hEq
-      exact Prod.ext (hf hEq.1) hEq.2
-
-private theorem isProof_relabel_of_injective {V W : Type*} [DecidableEq V] [DecidableEq W]
-    {f : V → W} (hf : Function.Injective f) {φ : CNF V} {ls : List (Clause V)}
-    (hproof : φ.IsProof ls) :
-    (φ.relabel f).IsProof (ls.map (Clause.relabel f)) := by
-  induction hproof with
-  | nil => exact CNF.IsProof.nil
-  | mem _ hc ih =>
-    exact CNF.IsProof.mem ih (List.mem_map_of_mem hc)
-  | resolvent v _ hc₁ hc₂ hpos hneg ih =>
-    rw [List.map_cons, Clause.relabel_resolvent hf]
-    refine CNF.IsProof.resolvent (f v) ih
-      (List.mem_map_of_mem hc₁) (List.mem_map_of_mem hc₂) ?_ ?_
-    · exact List.mem_map_of_mem (f := Prod.map f id) hpos
-    · exact List.mem_map_of_mem (f := Prod.map f id) hneg
-
-private theorem refutableInSize_relabel_of_injective {V W : Type*} [DecidableEq V] [DecidableEq W]
-    {f : V → W} (hf : Function.Injective f) {φ : CNF V} {s : ℕ}
-    (h : φ.RefutableInSize s) :
-    (φ.relabel f).RefutableInSize s := by
-  rcases h with ⟨ls, hproof, hnil, hlen⟩
-  refine ⟨ls.map (Clause.relabel f), isProof_relabel_of_injective hf hproof, ?_, ?_⟩
-  · exact List.mem_map.mpr ⟨[], hnil, rfl⟩
-  · simpa only [List.length_map] using hlen
-
-private theorem refutableInWidth_relabel_of_injective {V W : Type*} [DecidableEq V] [DecidableEq W]
-    {f : V → W} (hf : Function.Injective f) {φ : CNF V} {w : ℕ}
-    (h : φ.RefutableInWidth w) :
-    (φ.relabel f).RefutableInWidth w := by
-  rcases h with ⟨ls, hproof, hnil, hwid⟩
-  refine ⟨ls.map (Clause.relabel f), isProof_relabel_of_injective hf hproof, ?_, ?_⟩
-  · exact List.mem_map.mpr ⟨[], hnil, rfl⟩
-  · intro c hc
-    rcases List.mem_map.mp hc with ⟨c₀, hc₀, rfl⟩
-    rw [clause_width_relabel_of_injective hf]
-    exact hwid c₀ hc₀
-
 private theorem treeLike_size_lb_relabel_of_injective {V W : Type*} [DecidableEq V] [DecidableEq W]
     {f : V → W} (hf : Function.Injective f) {φ : CNF V} {B : ℕ}
     (hlb : ∀ d : φ.Derivation [], B ≤ d.size + 1)
@@ -1737,10 +1684,10 @@ private theorem cnf_separation_relabel_of_equiv {V W : Type*} [DecidableEq V] [D
   · exact (List.length_map _).trans hlen
   · intro c hc
     rcases List.mem_map.mp hc with ⟨c₀, hc₀, rfl⟩
-    rw [clause_width_relabel_of_injective e.injective]
+    rw [Clause.width_relabel e.injective]
     exact hwid c₀ hc₀
-  · exact refutableInSize_relabel_of_injective e.injective hsize
-  · exact refutableInWidth_relabel_of_injective e.injective hrwid
+  · exact hsize.relabel e
+  · exact hrwid.relabel e
   · exact treeLike_size_lb_relabel_of_injective e.injective htree
   · exact dpll_leafCount_lb_relabel_of_injective e.injective hdpll
 

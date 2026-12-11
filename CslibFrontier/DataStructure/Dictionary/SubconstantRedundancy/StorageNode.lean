@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.NodeSeeds
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Tactic.WramOmega
@@ -327,14 +328,12 @@ theorem isSome_locateSlot_iff (tm : StorageTableMeta I m) (k : Fin (2 ^ I)) :
   simp [dom]
 
 theorem card_dom_le (tm : StorageTableMeta I m) : tm.dom.card ≤ m :=
-  calc tm.dom.card
-      ≤ (univ.biUnion fun i : Fin m => (tm.slots i).toFinset).card :=
-        card_le_card fun k hk =>
-          let ⟨i, hi⟩ := (tm.mem_dom_iff k).mp hk
-          mem_biUnion.mpr ⟨i, mem_univ i, Option.mem_toFinset.mpr hi⟩
-    _ ≤ ∑ i : Fin m, (tm.slots i).toFinset.card := card_biUnion_le
-    _ ≤ ∑ _i : Fin m, 1 := sum_le_sum fun i _ => by cases tm.slots i <;> simp
-    _ = m := by simp
+  (card_le_card_mul_of_forall_exists (t := (univ : Finset (Fin m))) (n := 1)
+    (fun i => (tm.slots i).toFinset)
+    (fun k hk =>
+      let ⟨i, hi⟩ := (tm.mem_dom_iff k).mp hk
+      ⟨i, mem_univ i, Option.mem_toFinset.mpr hi⟩)
+    fun i _ => by cases tm.slots i <;> simp).trans_eq (by simp)
 
 theorem exists_free_slot (tm : StorageTableMeta I m) (hlt : tm.dom.card < m) :
     ∃ i : Fin m, tm.slots i = none := by

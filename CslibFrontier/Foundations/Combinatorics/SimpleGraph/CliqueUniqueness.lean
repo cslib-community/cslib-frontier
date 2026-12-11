@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Combinatorics.SimpleGraph.Clique
-import Mathlib.Data.Finset.Card
+import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # Uniqueness from outside degrees and small outside cliques
@@ -39,24 +39,15 @@ theorem clique_eq_of_outside_degree_le_of_no_outside_clique
     (hQ : G.IsClique (Q : Set V)) (hcard : Q.card = S.card) : Q = S := by
   classical
   by_contra hne
-  have hnot : ¬Q ⊆ S := by
-    intro hsub
-    exact hne (Finset.eq_of_subset_of_card_le hsub hcard.ge)
-  obtain ⟨v, hvQ, hvS⟩ := Finset.not_subset.mp hnot
+  obtain ⟨v, hvQ, hvS⟩ : ∃ v ∈ Q, v ∉ S := by finset_card
   have hsub : Q ∩ S ⊆ S.filter (G.Adj v) := by
     intro w hw
     obtain ⟨hwQ, hwS⟩ := Finset.mem_inter.mp hw
     refine Finset.mem_filter.mpr ⟨hwS, hQ hvQ hwQ ?_⟩
     exact fun hvw => hvS (hvw.symm ▸ hwS)
-  have hdeg := hdegree v hvS
-  have hinter := Finset.card_le_card hsub
-  have hsplit := Finset.card_sdiff_add_card_inter Q S
-  have hout : r ≤ (Q \ S).card := by omega
+  have hout : r ≤ (Q \ S).card := by finset_card [hdegree v hvS]
   obtain ⟨T, hT, hTr⟩ := Finset.exists_subset_card_eq hout
-  have hdisj : Disjoint S T := by
-    apply Finset.disjoint_left.mpr
-    intro w hwS hwT
-    exact (Finset.mem_sdiff.mp (hT hwT)).2 hwS
+  have hdisj : Disjoint S T := by finset_card
   apply hno T hdisj hTr
   intro v hv w hw hvw
   exact hQ (Finset.mem_sdiff.mp (hT hv)).1 (Finset.mem_sdiff.mp (hT hw)).1 hvw

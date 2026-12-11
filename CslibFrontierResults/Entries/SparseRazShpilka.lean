@@ -9,31 +9,30 @@ import CslibFrontierResults.Registry
 import CslibFrontier.Algorithms.WordRAM.ROABP.SparseRazShpilka
 
 /-!
-# Collected results: deterministic Raz–Shpilka PIT for sparse-exponent ROABPs
+# Collected results: deterministic Raz–Shpilka PIT for sparse-exponent ROABPs in `P`
 -/
 
-register_result "raz-shpilka-sparse-roabp-pit-wordram" where
-  title := "Deterministic Raz–Shpilka identity testing for sparse-exponent ROABPs on the word \
-    RAM and in P"
+register_result "raz-shpilka-sparse-roabp-pit-p" where
+  title := "Deterministic Raz–Shpilka identity testing for sparse-exponent ROABPs in P"
   topic := "algebraic complexity"
   sources := [
     { paper := RazShpilka2005, theorem := unverified, locator := unverified }
   ]
   theorems := [
+    Cslib.Algorithms.WordRAM.ROABP.sparseRatROABPPIT_mem_P,
     Cslib.Algorithms.WordRAM.ROABP.sparseRazShpilkaDecide_eq_true_iff,
-    Cslib.Algorithms.WordRAM.ROABP.toRatMvPolynomial_eq_zero_iff_forall_prime_le,
-    Cslib.Algorithms.WordRAM.ROABP.not_readsWidth_sparseRazShpilkaProgram,
-    Cslib.Algorithms.WordRAM.ROABP.isRandFree_sparseRazShpilkaProgram,
-    Cslib.Algorithms.WordRAM.ROABP.answers_sparseRazShpilkaProgram,
-    Cslib.Algorithms.WordRAM.ROABP.sparseRatROABPPIT_mem_P
+    Cslib.Algorithms.WordRAM.ROABP.toRatMvPolynomial_eq_zero_iff_forall_prime_le
   ]
   review := .recorded
-  scope := "White-box deterministic polynomial identity testing for known-variable-order \
-    sparse-exponent ROABPs over prime fields ZMod p (width-blind deterministic Basis.standard \
-    Word-RAM program sparseRazShpilkaProgram running in modSparseROABPTime = \
-    O(L * (w ^ 3 * s + w * log p) + m * w) instructions, where L = layers.length, w = effWidth, \
-    s = maxActiveExps, m = totalTerms, p = modulus, on the active-state-compressed, \
-    exponent-grouped single-word stream encodeModSparseROABP under FitsModROABPWidth) and over ℚ \
-    via multi-prime CRT (sparseRatROABPPIT_mem_P in Cslib.Complexity.P on the raw binary \
-    encoding encIntSparseROABP). Also includes Boolean-quotient reduction and hypercube #SAT \
-    sum contraction."
+  scope := "White-box deterministic polynomial identity testing in Cslib.Complexity.P for \
+    known-variable-order integer-coefficient sparse-exponent ROABPs over ℚ on the raw \
+    binary-exponent encoding encIntSparseROABP (sparseRatROABPPIT_mem_P), charging active-state \
+    compression, arbitrary-exponent grouping, modular reduction, multi-prime CRT \
+    (toRatMvPolynomial_eq_zero_iff_forall_prime_le), and Cook–Reckhow simulation on the \
+    multi-tape Turing machine. The underlying width-blind deterministic Basis.standard Word-RAM \
+    core (sparseRazShpilkaProgram, certified by intermediate step \
+    answers_sparseRazShpilkaProgram_fromGroupedStream in modSparseROABPTime instructions under \
+    FitsModROABPWidth) operates on the externally preprocessed, exponent-grouped, \
+    active-state-compressed single-word stream encodeModSparseROABP (which the multi-tape TM \
+    charges directly via encodeModSparseROABP_polyTime). Also includes Boolean-quotient reduction \
+    and hypercube #SAT sum contraction."

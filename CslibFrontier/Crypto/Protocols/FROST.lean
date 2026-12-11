@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Interpolation
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Data.ZMod.Basic
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # FROST two-round threshold Schnorr signatures
@@ -480,9 +480,7 @@ theorem map_realShareTranscript_eq_simShareTranscript {G : Type*} [AddCommGroup 
         (fun np => ShareTranscript.mk (commitNonces g np) (partialSign np ρ lam share c)) =
       (PMF.uniformOfFintype (ZMod q × ZMod q)).map
         (fun | (z, e) => simShareTranscript g (share • g) ρ lam c z e) := by
-  rw [← Probability.PMF.uniformOfFintype_map_equiv (shvzkEquiv ρ lam share c), PMF.map_comp]
-  congr 1
-  funext np
+  relabel_uniform (shvzkEquiv ρ lam share c) with np
   ext
   · change np.d • g =
       partialSign np ρ lam share c • g - ρ • (np.e • g) - (c * lam) • (share • g)

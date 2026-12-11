@@ -14,7 +14,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDra
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Bouquet
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Forward
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.EmbeddingNecessity
-import CslibFrontier.Foundations.Geometry.Polygonal.NoncrossingOrder
+import CslibFrontier.Foundations.Geometry.Polygonal.AngleOrder
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity

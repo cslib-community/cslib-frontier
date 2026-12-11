@@ -10,10 +10,7 @@ module
 public import CslibFrontier.Computability.Kolmogorov.Incompressibility
 public import CslibFrontier.Computability.Kolmogorov.SingleTape
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Nat.Log
 
 /-!
@@ -231,20 +228,16 @@ polynomial time. -/
 theorem computableInPolyTime_universalTMRunFor :
     ComputableInPolyTime (fun pt : List Bool × ℕ => universalTMRunFor pt.1 pt.2)
       (encProd encBits encUnary) (encSilentOption encBits) := by
-  open ComputableInPolyTime in
-  have hp := fst encBits encUnary
-  have ht := snd encBits encUnary
-  have hd := computableInPolyTime_decodeDesc.comp (undelimit.comp hp)
-  have hw := computableInPolyTime_map_eBit.comp (dropDelimited.comp hp)
-  have hsim := computableInPolyTime_universal.comp (hd.prod (hw.prod ht))
-  have hf : ComputableInPolyTime (fun r : List ℕ × Bool => r.1) eOut (encList encUnary) :=
-    fst (encList encUnary) encBool
-  have hs : ComputableInPolyTime (fun r : List ℕ × Bool => r.2) eOut encBool :=
-    snd (encList encUnary) encBool
-  have hout := (optionSome encBits).comp (computableInPolyTime_map_ne_zero.comp (hf.comp hsim))
-  convert ite' (hs.comp hsim) hout (const (encOut := encSilentOption encBits) none) using 1
-  funext ⟨p, t⟩
-  exact universalTMRunFor_eq_ite p t
+  have hsim : ComputableInPolyTime (fun pt : List Bool × ℕ =>
+      Universal.universal (decodeDesc (undelimit pt.1), (dropDelimited pt.1).map eBit, pt.2))
+      (encProd encBits encUnary) (encProd (encList encUnary) encBool) :=
+    computableInPolyTime_universal.comp (by polytime [eInUnary])
+  refine (by polytime : ComputableInPolyTime (fun pt : List Bool × ℕ =>
+      let r := Universal.universal
+        (decodeDesc (undelimit pt.1), (dropDelimited pt.1).map eBit, pt.2)
+      if r.2 then some (r.1.map (· != 0)) else none)
+      (encProd encBits encUnary) (encSilentOption encBits)).of_enc_eq fun ⟨p, t⟩ =>
+    congrArg (encSilentOption encBits) (universalTMRunFor_eq_ite p t)
 
 /-- `universalTMRunFor` is computable in Mathlib's sense (`Computable₂`). -/
 theorem computable_universalTMRunFor : Computable₂ universalTMRunFor :=

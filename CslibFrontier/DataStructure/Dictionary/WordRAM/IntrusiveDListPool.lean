@@ -263,21 +263,6 @@ theorem framedTriple_regionReadPacked {n w cw b o N k idx : ℕ} {R : Fin n → 
   rw [hw_eq]
   exact ⟨hr, hs'⟩
 
-private theorem framedTriple_regionWriteWord {n w a val : ℕ} {R : Fin n → ℕ × ℕ} {s : Memory.State}
-    (hwf : Memory.WellFormed w s) (hall : RegionsAllocated R s) (i : Fin n)
-    (hi : R i = (a, a + 1)) (hval : Fits w val) :
-    Memory.FramedTriple w s (Memory.write a val) 1 (regionsFootprint R) fun _ s' =>
-      s'.mem = Function.update s.mem a val ∧ s'.frontier = s.frontier ∧ Memory.WellFormed w s' := by
-  have ha : a < s.frontier := by
-    have h := hall i
-    rw [hi] at h
-    exact Nat.lt_of_succ_le h
-  have hsub : a ∈ regionsFootprint R := by
-    refine region_subset_regionsFootprint R i ?_
-    rw [hi]
-    exact ⟨le_rfl, Nat.lt_succ_self _⟩
-  exact FramedTriple.write ha hval hsub ⟨rfl, rfl, wellFormed_update hwf hval⟩
-
 theorem framedTriple_regionWritePacked {n w cw b o N k idx val : ℕ} {R : Fin n → ℕ × ℕ}
     {s : Memory.State} (hw_eq : cw = w) (hw_pos : 0 < w) (hkw : k ≤ w)
     (hwf : Memory.WellFormed w s) (hall : RegionsAllocated R s) (i : Fin n)
@@ -624,40 +609,35 @@ theorem framedTriple_poolPopProg {n w cw cap base fhOff bpOff nextOff ptrBits : 
     exact Nat.lt_of_succ_le h
   obtain ⟨hzbp, hbp_le, hzact, hpool'⟩ := hpool.alloc hlt
   unfold poolPopProg
-  dsimp only
-  refine FramedTriple.read_bind ha0 (FramedTriple.read_bind ha1 ?_)
   by_cases hhd : s.mem (base + fhOff) = 0
   · simp only [hhd, ite_true] at hzbp hbp_le hzact hpool'
-    rw [ite_eq_left hhd, ite_eq_left (show s.mem (base + bpOff) < cap by omega)]
     have hcapw : cap < 2 ^ w := hcap.trans_le (Nat.pow_le_pow_right two_pos hpb)
     have hfit : Fits w (s.mem (base + bpOff) + 1) := by fits
-    refine (FramedTriple.call (framedTriple_regionWriteWord hwf hall iBp hiBp hfit)
-      Set.Subset.rfl fun _ s' ⟨hmem', hfr', hwf'⟩ _ => FramedTriple.pure ?_).mono
-      (show 1 + 0 ≤ 3 by decide) fun _ _ => id
-    refine ⟨lt_of_lt_of_le hzbp hbp_le, hzact, hfr', hwf', ?_, fun j _ hjb a ha1 ha2 =>
-      hmem' ▸ region_update_other hjb.symm hdisj hiBp s.mem _ ha1 ha2⟩
-    rw [hmem', Function.update_of_ne hne01, Function.update_self, hhd]
-    exact hpool'.congr_next (fun x hx _ => (region_update_readPacked hw_c h12 hdisj
-      hiBp hiNext s.mem _ (lt_of_lt_of_le hx hbp_le)).symm)
+    framed_triple [hhd, show s.mem (base + bpOff) < cap by omega]
+    · exact Set.mem_iUnion.mpr ⟨iBp, hiBp ▸ ⟨le_rfl, Nat.lt_succ_self _⟩⟩
+    · refine ⟨lt_of_lt_of_le hzbp hbp_le, hzact, rfl, wellFormed_update hwf hfit, ?_,
+        fun j _ hjb a ha1 ha2 => region_update_other hjb.symm hdisj hiBp s.mem _ ha1 ha2⟩
+      dsimp only
+      rw [Function.update_of_ne hne01, Function.update_self, hhd]
+      exact hpool'.congr_next (fun x hx _ => (region_update_readPacked hw_c h12 hdisj
+        hiBp hiNext s.mem _ (lt_of_lt_of_le hx hbp_le)).symm)
   · simp only [ite_eq_right hhd] at hzbp hbp_le hzact hpool'
     have hhd_le : s.mem (base + fhOff) ≤ cap := (PoolInv.freeHead_le hpool).trans hbp_le0
     have hzcap : s.mem (base + fhOff) - 1 < cap := by omega
-    rw [ite_eq_right hhd, ite_eq_left ⟨Nat.pos_of_ne_zero hhd, hhd_le⟩]
     have hnxt_fit : Fits w (readPacked (base + nextOff) ptrBits cw s.mem
         (s.mem (base + fhOff) - 1)) :=
       (readPacked_lt (base + nextOff) ptrBits cw s.mem _).trans_le
         (Nat.pow_le_pow_right two_pos hpb)
-    refine (FramedTriple.call_eq
-      (framedTriple_regionReadPacked hw_eq hw_pos hall iNext hiNext hzcap)
-      (Set.empty_subset _)
-      (FramedTriple.call (framedTriple_regionWriteWord hwf hall iFh hiFh hnxt_fit)
-        Set.Subset.rfl fun _ s' ⟨hmem', hfr', hwf'⟩ _ => FramedTriple.pure ?_)).mono
-      (show 2 + (1 + 0) ≤ 3 by decide) fun _ _ => id
-    refine ⟨hzcap, hzact, hfr', hwf', ?_, fun j hjf _ a ha1 ha2 =>
-      hmem' ▸ region_update_other hjf.symm hdisj hiFh s.mem _ ha1 ha2⟩
-    rw [hmem', Function.update_self, Function.update_of_ne hne01.symm]
-    exact hpool'.congr_next (fun x hx _ => (region_update_readPacked hw_c h02 hdisj
-      hiFh hiNext s.mem _ (lt_of_lt_of_le hx hbp_le)).symm)
+    have hrd := framedTriple_regionReadPacked hw_eq hw_pos hall iNext hiNext hzcap
+    framed_triple [hhd, show 1 ≤ s.mem (base + fhOff) ∧ s.mem (base + fhOff) ≤ cap from
+      ⟨Nat.pos_of_ne_zero hhd, hhd_le⟩]
+    · exact Set.mem_iUnion.mpr ⟨iFh, hiFh ▸ ⟨le_rfl, Nat.lt_succ_self _⟩⟩
+    · refine ⟨hzcap, hzact, rfl, wellFormed_update hwf hnxt_fit, ?_,
+        fun j hjf _ a ha1 ha2 => region_update_other hjf.symm hdisj hiFh s.mem _ ha1 ha2⟩
+      dsimp only
+      rw [Function.update_self, Function.update_of_ne hne01.symm]
+      exact hpool'.congr_next (fun x hx _ => (region_update_readPacked hw_c h02 hdisj
+        hiFh hiNext s.mem _ (lt_of_lt_of_le hx hbp_le)).symm)
 
 theorem framedTriple_poolPushProg {n w cw cap base fhOff nextOff ptrBits z : ℕ}
     {R : Fin n → ℕ × ℕ} {s : Memory.State} (iFh iNext : Fin n) (hne : iFh ≠ iNext)
@@ -680,24 +660,19 @@ theorem framedTriple_poolPushProg {n w cw cap base fhOff nextOff ptrBits z : ℕ
     have h := hall iFh
     rw [hiFh] at h
     exact Nat.lt_of_succ_le h
-  unfold poolPushProg
-  dsimp only
-  rw [show (6 : ℕ) = (4 + 1) + 1 by decide]
-  refine FramedTriple.read_bind ha0 ?_
-  refine FramedTriple.call
-    (framedTriple_regionWritePacked hw_eq hw_pos hpb hwf hall iNext hiNext hz)
-    Set.Subset.rfl fun _ s₁ ⟨hmem₁, hfr₁, hwf₁⟩ _ => ?_
-  have hall₁ : RegionsAllocated R s₁ := hall.mono (by rw [hfr₁])
+  obtain ⟨_, s₁, -, -, hwn, -, hmem₁, hfr₁, hwf₁⟩ :=
+    (framedTriple_regionWritePacked hw_eq hw_pos hpb hwf hall iNext hiNext hz).exists_eq
   have hcapw : cap < 2 ^ w := hcap.trans_le (Nat.pow_le_pow_right two_pos hpb)
   have hz1_fit : Fits w (z + 1) := by fits
-  refine (framedTriple_regionWriteWord hwf₁ hall₁ iFh hiFh hz1_fit).mono le_rfl
-    fun _ s₂ ⟨hmem₂, hfr₂, hwf₂⟩ => ?_
-  refine ⟨hfr₂.trans hfr₁, hwf₂, hmem₂ ▸ Function.update_self _ _ _, fun x _ => ?_,
-    fun j hjf hjn a ha1 ha2 => ?_⟩
-  · rw [hmem₂, region_update_readPacked hw_c hne hdisj hiFh hiNext s₁.mem _ (by omega), hmem₁]
-    exact readPacked_write_update hw_c hfh_lt _ s.mem rfl
-  · exact (hmem₂ ▸ region_update_other hjf.symm hdisj hiFh s₁.mem _ ha1 ha2).trans
-      (hmem₁ ▸ region_writePacked_other hw_c hjn.symm hdisj hiNext s.mem hz _ ha1 ha2)
+  unfold poolPushProg
+  framed_triple
+  · exact Set.mem_iUnion.mpr ⟨iFh, hiFh ▸ ⟨le_rfl, Nat.lt_succ_self _⟩⟩
+  · refine ⟨hfr₁, wellFormed_update hwf₁ hz1_fit, Function.update_self _ _ _, fun x _ => ?_,
+      fun j hjf hjn a ha1 ha2 => ?_⟩
+    · rw [region_update_readPacked hw_c hne hdisj hiFh hiNext s₁.mem _ (by omega), hmem₁]
+      exact readPacked_write_update hw_c hfh_lt _ s.mem rfl
+    · exact (region_update_other hjf.symm hdisj hiFh s₁.mem _ ha1 ha2).trans
+        (hmem₁ ▸ region_writePacked_other hw_c hjn.symm hdisj hiNext s.mem hz _ ha1 ha2)
 
 theorem DListChain.push_head {p n : ℕ → ℕ} {L : List ℕ} {h z : ℕ}
     (hnd : L.Nodup) (hz : z ∉ L) (hc : DListChain p n 0 L h) :
@@ -1628,35 +1603,31 @@ private theorem framedTriple_writePrev_ite {w : ℕ} {c : DListPoolConfig} {v : 
   · rw [ite_eq_right hP, ite_eq_right hP]
     exact FramedTriple.pure ⟨rfl, hwf, hv⟩
 
-private theorem framedTriple_pushFreelist_bind {α : Type} {w : ℕ} {c : DListPoolConfig}
-    {v : DListView} {z c' : ℕ} {k : Unit → Memory.Prog α} {Q : α → Memory.State → Prop}
-    {s : Memory.State} (henv : DListPoolEnv w c) (hwf : Memory.WellFormed w s)
-    (hall : c.Allocated s) (hv : DListView.Matches c v s.mem)
-    (hz_cap : z < c.cap) (hfh_lt : v.fh < 2 ^ c.ptrBits)
-    (hk : ∀ s', s'.frontier = s.frontier → Memory.WellFormed w s' →
-      DListView.Matches c { v with fh := z + 1, nx := Function.update v.nx z v.fh } s'.mem →
-      Memory.FramedTriple w s' (k ()) c' c.footprint Q) :
+private theorem framedTriple_pushFreelist {w : ℕ} {c : DListPoolConfig}
+    {v : DListView} {z : ℕ} {s : Memory.State} (henv : DListPoolEnv w c)
+    (hwf : Memory.WellFormed w s) (hall : c.Allocated s) (hv : DListView.Matches c v s.mem)
+    (hz_cap : z < c.cap) (hfh_lt : v.fh < 2 ^ c.ptrBits) :
     Memory.FramedTriple w s
-      (poolPushProg ⟨c.base, c.freeHeadOff, c.nextOff, c.ptrBits, c.w, z⟩ >>= k)
-      (6 + c') c.footprint Q := by
+      (poolPushProg ⟨c.base, c.freeHeadOff, c.nextOff, c.ptrBits, c.w, z⟩)
+      6 c.footprint fun _ s' =>
+        s'.frontier = s.frontier ∧ Memory.WellFormed w s' ∧
+        DListView.Matches c { v with fh := z + 1, nx := Function.update v.nx z v.fh } s'.mem := by
   have hw_c : 0 < c.w := henv.w_eq ▸ henv.w_pos
-  refine FramedTriple.call
-    (framedTriple_poolPushProg (R := c.region) 0 5 (by decide) henv.w_eq henv.w_pos
-      henv.ptrBits_le henv.cap_lt hwf hall henv.disjoint rfl rfl hz_cap (hv.1.symm ▸ hfh_lt))
-    Set.Subset.rfl fun _ s' ⟨hfr', hwf', hfh', hnx', hmem'⟩ _ => hk s' hfr' hwf' ?_
-  exact ⟨hfh',
-    (hmem' 1 (by decide) (by decide) _ le_rfl (Nat.lt_succ_self _)).trans hv.2.1,
-    fun l hl => (readPacked_congr hw_c (fun _ ha =>
-      hmem' 2 (by decide) (by decide) _ ha.1 ha.2) hl).trans (hv.2.2.1 l hl),
-    fun x hx => (readPacked_congr hw_c (fun _ ha =>
-      hmem' 3 (by decide) (by decide) _ ha.1 ha.2) hx).trans (hv.2.2.2.1 x hx),
-    fun x hx => (readPacked_congr hw_c (fun _ ha =>
-      hmem' 4 (by decide) (by decide) _ ha.1 ha.2) hx).trans (hv.2.2.2.2.1 x hx),
-    fun x hx => (hnx' x hx).trans (by
-      by_cases hxz : x = z
-      · subst hxz
-        simp [hv.1]
-      · simp [Function.update_of_ne hxz, hv.2.2.2.2.2 x hx])⟩
+  refine (framedTriple_poolPushProg (R := c.region) 0 5 (by decide) henv.w_eq henv.w_pos
+    henv.ptrBits_le henv.cap_lt hwf hall henv.disjoint rfl rfl hz_cap (hv.1.symm ▸ hfh_lt)).mono
+    le_rfl fun _ s' ⟨hfr', hwf', hfh', hnx', hmem'⟩ => ⟨hfr', hwf', hfh',
+      (hmem' 1 (by decide) (by decide) _ le_rfl (Nat.lt_succ_self _)).trans hv.2.1,
+      fun l hl => (readPacked_congr hw_c (fun _ ha =>
+        hmem' 2 (by decide) (by decide) _ ha.1 ha.2) hl).trans (hv.2.2.1 l hl),
+      fun x hx => (readPacked_congr hw_c (fun _ ha =>
+        hmem' 3 (by decide) (by decide) _ ha.1 ha.2) hx).trans (hv.2.2.2.1 x hx),
+      fun x hx => (readPacked_congr hw_c (fun _ ha =>
+        hmem' 4 (by decide) (by decide) _ ha.1 ha.2) hx).trans (hv.2.2.2.2.1 x hx),
+      fun x hx => (hnx' x hx).trans (by
+        by_cases hxz : x = z
+        · subst hxz
+          simp [hv.1]
+        · simp [Function.update_of_ne hxz, hv.2.2.2.2.2 x hx])⟩
 
 private theorem allocPushFront_hd_prop {c : DListPoolConfig} {ls : ℕ → List ℕ}
     {v : DListView} {l z : ℕ} (hl : l < c.numLists) (hz : z ∉ activeNodes c.numLists ls)
@@ -1685,13 +1656,10 @@ theorem framedTriple_allocPushFrontProg {w : ℕ} {a : DListListArgs} {ls : ℕ 
       z < a.cfg.cap ∧ z ∉ activeNodes a.cfg.numLists ls ∧
       DListPoolRep a.cfg (Function.update ls a.listId (z :: ls a.listId)) s'.mem ∧
       s'.frontier = s.frontier ∧ Memory.WellFormed w s' := by
-  dsimp only [allocPushFrontProg]
-  rw [ite_eq_left hl]
-  change Memory.FramedTriple w s _ (5 + (4 + (2 + (4 + (4 + (4 + (4 + 0))))))) _ _
-  refine FramedTriple.call (framedTriple_poolPopProg (R := a.cfg.region) 0 1 5
-      (by decide) (by decide) (by decide) henv.w_eq henv.w_pos henv.ptrBits_le henv.cap_lt
-      hwf hall henv.disjoint rfl rfl rfl hrep.1 hlt)
-    Set.Subset.rfl fun z s₁ ⟨hzcap, hzact, hfr₁, hwf₁, hpool₁, hmem₁⟩ _ => ?_
+  obtain ⟨z, s₁, -, -, hpop, -, hzcap, hzact, hfr₁, hwf₁, hpool₁, hmem₁⟩ :=
+    (framedTriple_poolPopProg (R := a.cfg.region) 0 1 5 (by decide) (by decide) (by decide)
+      henv.w_eq henv.w_pos henv.ptrBits_le henv.cap_lt hwf hall henv.disjoint rfl rfl rfl
+      hrep.1 hlt).exists_eq
   have hw_c : 0 < a.cfg.w := henv.w_eq ▸ henv.w_pos
   have hall₁ : a.cfg.Allocated s₁ := hall.mono (by rw [hfr₁])
   let v₁ := DListView.ofMem a.cfg s₁.mem
@@ -1710,32 +1678,32 @@ theorem framedTriple_allocPushFrontProg {w : ℕ} {a : DListListArgs} {ls : ℕ 
       (region_readPacked_of_mem_eq hw_c (hmem₁ 4 (by decide) (by decide)) rfl (hmem x hx).1).symm,
       (region_readPacked_of_mem_eq hw_c (hmem₁ 5 (by decide) (by decide)) rfl (hmem x hx).1).symm⟩)
   obtain ⟨hold_le, hold_ne⟩ := allocPushFront_hd_prop hl hzact (hlists₁ a.listId hl)
-  rw [ite_eq_left hzcap]
-  refine FramedTriple.call (framedTriple_dlistWrite .owner henv hwf₁ hall₁ hv₁ hzcap
-    (lt_of_lt_of_le hl henv.numLists_le)) Set.Subset.rfl fun _ s₂ ⟨hfr₂, hwf₂, hv₂⟩ _ => ?_
+  obtain ⟨_, s₂, -, -, hw_ow, -, hfr₂, hwf₂, hv₂⟩ :=
+    (framedTriple_dlistWrite .owner henv hwf₁ hall₁ hv₁ hzcap
+      (lt_of_lt_of_le hl henv.numLists_le)).exists_eq
   have hall₂ : a.cfg.Allocated s₂ := hall₁.mono (by rw [hfr₂])
-  refine FramedTriple.call_eq
-    (framedTriple_regionReadPacked henv.w_eq henv.w_pos hall₂ 2 rfl hl)
-    (Set.empty_subset _) ?_
-  rw [hv₂.2.2.1 a.listId hl]
-  refine FramedTriple.call (framedTriple_dlistWrite .prev henv hwf₂ hall₂ hv₂ hzcap
-    (Nat.two_pow_pos _)) Set.Subset.rfl fun _ s₃ ⟨hfr₃, hwf₃, hv₃⟩ _ => ?_
+  have hr_hd := framedTriple_regionReadPacked henv.w_eq henv.w_pos hall₂ 2 rfl hl
+  obtain ⟨_, s₃, -, -, hw_pv, -, hfr₃, hwf₃, hv₃⟩ :=
+    (framedTriple_dlistWrite .prev henv hwf₂ hall₂ hv₂ hzcap (Nat.two_pow_pos _)).exists_eq
   have hall₃ : a.cfg.Allocated s₃ := hall₂.mono (by rw [hfr₃])
-  refine FramedTriple.call (framedTriple_dlistWrite .next henv hwf₃ hall₃ hv₃ hzcap
-    (lt_of_le_of_lt hold_le henv.cap_lt)) Set.Subset.rfl fun _ s₄ ⟨hfr₄, hwf₄, hv₄⟩ _ => ?_
+  obtain ⟨_, s₄, -, -, hw_nx, -, hfr₄, hwf₄, hv₄⟩ :=
+    (framedTriple_dlistWrite .next henv hwf₃ hall₃ hv₃ hzcap
+      (lt_of_le_of_lt hold_le henv.cap_lt)).exists_eq
   have hall₄ : a.cfg.Allocated s₄ := hall₃.mono (by rw [hfr₄])
-  rw [ite_bind_pure_eq]
-  refine FramedTriple.call (framedTriple_writePrev_ite
+  obtain ⟨_, s₅, -, -, hw_ite, -, hfr₅, hwf₅, hv₅⟩ := (framedTriple_writePrev_ite
     (P := v₁.hd a.listId ≠ 0 ∧ v₁.hd a.listId ≤ a.cfg.cap) (z := v₁.hd a.listId - 1)
     (val := z + 1) henv hwf₄ hall₄ hv₄ (fun h => by omega) (fun _ => by
       have := henv.cap_lt
-      omega)) Set.Subset.rfl fun _ s₅ ⟨hfr₅, hwf₅, hv₅⟩ _ => ?_
+      omega)).exists_eq
   have hall₅ : a.cfg.Allocated s₅ := hall₄.mono (by rw [hfr₅])
-  refine FramedTriple.call (framedTriple_dlistWrite .head (val := z + 1) henv hwf₅ hall₅ hv₅ hl (by
-    have := henv.cap_lt
-    omega)) Set.Subset.rfl fun _ s₆ ⟨hfr₆, hwf₆, hv₆⟩ _ => ?_
-  refine FramedTriple.pure ⟨hzcap, hzact, ?_, hfr₆.trans (hfr₅.trans (hfr₄.trans (hfr₃.trans
-    (hfr₂.trans hfr₁)))), hwf₆⟩
+  obtain ⟨_, s₆, -, -, hw_hd, -, hfr₆, hwf₆, hv₆⟩ :=
+    (framedTriple_dlistWrite .head (val := z + 1) henv hwf₅ hall₅ hv₅ hl (by
+      have := henv.cap_lt
+      omega)).exists_eq
+  dsimp only [allocPushFrontProg]
+  framed_triple [hl, hzcap, hv₂.2.2.1 a.listId hl, ite_bind_pure_eq]
+  refine ⟨hzcap, hzact, ?_, hfr₆.trans (hfr₅.trans (hfr₄.trans (hfr₃.trans (hfr₂.trans hfr₁)))),
+    hwf₆⟩
   refine dListPoolRep_allocPushFront_view (hpool₁.congr_next (fun _ _ _ => rfl)) hlists₁ hrep.2.2
     hl hzcap hzact ?_
   dsimp only [DListSlot.upd] at hv₆
@@ -1764,26 +1732,23 @@ theorem framedTriple_popFrontProg {w : ℕ} {a : DListListArgs} {ls : ℕ → Li
   have hnxt_le : v.nx z ≤ a.cfg.cap :=
     dlist_ptr_le_cap (hrep.2.1 a.listId hl).2.2
       (fun h0 => hls ▸ List.mem_cons_of_mem _ (hnxt_mem h0))
-  dsimp only [popFrontProg]
-  rw [ite_eq_left hl]
-  change Memory.FramedTriple w s _ (2 + (2 + (4 + (4 + (6 + 0))))) _ _
-  refine FramedTriple.call_eq
-    (framedTriple_regionReadPacked henv.w_eq henv.w_pos hall 2 rfl hl) (Set.empty_subset _) ?_
-  rw [hv.2.2.1 a.listId hl, hhd_eq, ite_eq_left ⟨by omega, by omega⟩, Nat.add_sub_cancel]
-  refine FramedTriple.call_eq
-    (framedTriple_regionReadPacked henv.w_eq henv.w_pos hall 5 rfl hz_cap) (Set.empty_subset _) ?_
-  rw [hv.2.2.2.2.2 z hz_cap]
-  refine FramedTriple.call (framedTriple_dlistWrite .head henv hwf hall hv hl (lt_of_le_of_lt
-    hnxt_le henv.cap_lt)) Set.Subset.rfl fun _ s₁ ⟨hfr₁, hwf₁, hv₁⟩ _ => ?_
+  have hr_hd := framedTriple_regionReadPacked henv.w_eq henv.w_pos hall 2 rfl hl
+  have hr_nx := framedTriple_regionReadPacked henv.w_eq henv.w_pos hall 5 rfl hz_cap
+  obtain ⟨_, s₁, -, -, hw_hd, -, hfr₁, hwf₁, hv₁⟩ :=
+    (framedTriple_dlistWrite .head henv hwf hall hv hl
+      (lt_of_le_of_lt hnxt_le henv.cap_lt)).exists_eq
   have hall₁ : a.cfg.Allocated s₁ := hall.mono (by rw [hfr₁])
-  rw [ite_bind_pure_eq]
-  refine FramedTriple.call (framedTriple_writePrev_ite (P := v.nx z ≠ 0 ∧ v.nx z ≤ a.cfg.cap)
-    (z := v.nx z - 1) (val := 0) henv hwf₁ hall₁ hv₁ (fun h => by omega)
-    (fun _ => Nat.two_pow_pos _)) Set.Subset.rfl fun _ s₂ ⟨hfr₂, hwf₂, hv₂⟩ _ => ?_
+  obtain ⟨_, s₂, -, -, hw_pv, -, hfr₂, hwf₂, hv₂⟩ := (framedTriple_writePrev_ite
+    (P := v.nx z ≠ 0 ∧ v.nx z ≤ a.cfg.cap) (z := v.nx z - 1) (val := 0) henv hwf₁ hall₁ hv₁
+    (fun h => by omega) (fun _ => Nat.two_pow_pos _)).exists_eq
   have hall₂ : a.cfg.Allocated s₂ := hall₁.mono (by rw [hfr₂])
-  refine framedTriple_pushFreelist_bind (k := fun _ => pure z) (c' := 0) henv hwf₂ hall₂ hv₂
-      hz_cap (hrep.freeHead_lt_pow henv hv.1) fun s₃ hfr₃ hwf₃ hv₃ => ?_
-  refine FramedTriple.pure ⟨rfl, dListPoolRep_popFront_view hrep hv hl hls s₃.mem ?_,
+  obtain ⟨_, s₃, -, -, hpush, -, hfr₃, hwf₃, hv₃⟩ := (framedTriple_pushFreelist henv hwf₂ hall₂
+    hv₂ hz_cap (hrep.freeHead_lt_pow henv hv.1)).exists_eq
+  dsimp only [popFrontProg]
+  framed_triple [hl, hv.2.2.1 a.listId hl, hhd_eq,
+    show z + 1 ≠ 0 ∧ z + 1 ≤ a.cfg.cap from ⟨by omega, by omega⟩, Nat.add_sub_cancel,
+    hv.2.2.2.2.2 z hz_cap, ite_bind_pure_eq]
+  refine ⟨rfl, dListPoolRep_popFront_view hrep hv hl hls s₃.mem ?_,
     hfr₃.trans (hfr₂.trans hfr₁), hwf₃⟩
   dsimp only [DListSlot.upd] at hv₃
   by_cases h0 : v.nx z = 0
@@ -1846,35 +1811,26 @@ theorem framedTriple_removeProg {w : ℕ} {a : DListNodeArgs} {ls : ℕ → List
     (fun h0 => List.mem_of_mem_erase (hpv_mem h0).2)
   have hnx_le : v.nx a.node ≤ a.cfg.cap := dlist_ptr_le_cap (hrep.2.1 l hl).2.2
     (fun h0 => List.mem_of_mem_erase (hnx_mem h0).2)
-  dsimp only [removeProg]
-  rw [ite_eq_left hz_cap]
-  change Memory.FramedTriple w s _ (2 + (2 + (2 + (4 + (4 + (6 + 0)))))) _ _
-  refine FramedTriple.call_eq
-    (framedTriple_regionReadPacked henv.w_eq henv.w_pos hall 3 rfl hz_cap) (Set.empty_subset _) ?_
-  rw [hv.2.2.2.1 a.node hz_cap, hown_eq]
-  refine FramedTriple.call_eq
-    (framedTriple_regionReadPacked henv.w_eq henv.w_pos hall 4 rfl hz_cap) (Set.empty_subset _) ?_
-  rw [hv.2.2.2.2.1 a.node hz_cap]
-  refine FramedTriple.call_eq
-    (framedTriple_regionReadPacked henv.w_eq henv.w_pos hall 5 rfl hz_cap) (Set.empty_subset _) ?_
-  rw [hv.2.2.2.2.2 a.node hz_cap, ite_bind_pure_eq]
-  refine FramedTriple.call (framedTriple_writePrev_ite
-    (P := v.nx a.node ≠ 0 ∧ v.nx a.node ≤ a.cfg.cap) (z := v.nx a.node - 1)
-    (val := v.pv a.node) henv hwf hall hv (fun h => by omega)
-    (fun _ => lt_of_le_of_lt hpv_le henv.cap_lt))
-    Set.Subset.rfl fun _ s₁ ⟨hfr₁, hwf₁, hv₁⟩ _ => ?_
+  have hr_ow := framedTriple_regionReadPacked henv.w_eq henv.w_pos hall 3 rfl hz_cap
+  have hr_pv := framedTriple_regionReadPacked henv.w_eq henv.w_pos hall 4 rfl hz_cap
+  have hr_nx := framedTriple_regionReadPacked henv.w_eq henv.w_pos hall 5 rfl hz_cap
+  obtain ⟨_, s₁, -, -, hw_pv, -, hfr₁, hwf₁, hv₁⟩ := (framedTriple_writePrev_ite
+    (P := v.nx a.node ≠ 0 ∧ v.nx a.node ≤ a.cfg.cap) (z := v.nx a.node - 1) (val := v.pv a.node)
+    henv hwf hall hv (fun h => by omega) (fun _ => lt_of_le_of_lt hpv_le henv.cap_lt)).exists_eq
   have hall₁ : a.cfg.Allocated s₁ := hall.mono (by rw [hfr₁])
   have hv₁' : DListView.Matches a.cfg (if v.nx a.node = 0 then v else
       { v with pv := Function.update v.pv (v.nx a.node - 1) (v.pv a.node) }) s₁.mem := by
     by_cases hn0 : v.nx a.node = 0 <;> simp_all
-  rw [ite_bind_pure_eq, ite_bind_pure_eq, ← ite_bind]
-  refine FramedTriple.call (framedTriple_removeProg_link (l := l) (z := a.node) henv hwf₁ hall₁
-      hv₁' hl hpv_le hnx_le) Set.Subset.rfl fun _ s₂ ⟨hfr₂, hwf₂, hv₂⟩ _ => ?_
+  obtain ⟨_, s₂, -, -, hw_lk, -, hfr₂, hwf₂, hv₂⟩ :=
+    (framedTriple_removeProg_link (l := l) (z := a.node) henv hwf₁ hall₁ hv₁' hl hpv_le
+      hnx_le).exists_eq
   have hall₂ : a.cfg.Allocated s₂ := hall₁.mono (by rw [hfr₂])
-  refine framedTriple_pushFreelist_bind (k := fun _ => pure l) (c' := 0) henv hwf₂ hall₂ hv₂
-      hz_cap (by split_ifs <;> exact hrep.freeHead_lt_pow henv hv.1)
-      fun s₃ hfr₃ hwf₃ hv₃ => ?_
-  refine FramedTriple.pure ⟨rfl, dListPoolRep_remove_view hrep hv hl hz s₃.mem ?_,
+  obtain ⟨_, s₃, -, -, hpush, -, hfr₃, hwf₃, hv₃⟩ := (framedTriple_pushFreelist henv hwf₂ hall₂ hv₂
+    hz_cap (by split_ifs <;> exact hrep.freeHead_lt_pow henv hv.1)).exists_eq
+  dsimp only [removeProg]
+  framed_triple [hz_cap, hv.2.2.2.1 a.node hz_cap, hown_eq, hv.2.2.2.2.1 a.node hz_cap,
+    hv.2.2.2.2.2 a.node hz_cap, ite_bind_pure_eq, ← ite_bind]
+  refine ⟨rfl, dListPoolRep_remove_view hrep hv hl hz s₃.mem ?_,
     hfr₃.trans (hfr₂.trans hfr₁), hwf₃⟩
   dsimp only [DListSlot.upd] at hv₃
   by_cases hn0 : v.nx a.node = 0

@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.Quicksort.LocalIteration
 import CslibFrontier.Algorithms.WordRAM.Quicksort.StackInvariant
+import CslibFrontier.Foundations.Data.List.SumBounds
 public import CslibFrontier.Languages.Probabilistic.Expect
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Local-address quicksort loop
@@ -269,11 +271,8 @@ private def stackMass (S : List (ℕ × ℕ)) : ℕ := (S.map fun r => r.2 - r.1
 private noncomputable def stackPotential (S : List (ℕ × ℕ)) : ℝ :=
   (S.map fun r => 2 * subCost (r.2 - r.1)).sum
 
-private theorem stackPotential_nonneg (S : List (ℕ × ℕ)) : 0 ≤ stackPotential S := by
-  apply List.sum_nonneg
-  intro x hx
-  obtain ⟨r, _, rfl⟩ := List.mem_map.mp hx
-  exact mul_nonneg (by norm_num) (subCost_nonneg _)
+private theorem stackPotential_nonneg (S : List (ℕ × ℕ)) : 0 ≤ stackPotential S :=
+  List.sum_map_nonneg fun _ _ => mul_nonneg (by norm_num) (subCost_nonneg _)
 
 private theorem stackMass_children {S : List (ℕ × ℕ)} {a l r b : ℕ}
     (hal : a ≤ l) (hlr : l < r) (hrb : r ≤ b) :
@@ -415,7 +414,7 @@ private theorem iteration_step {n w : ℕ} {input : List ℕ}
   have hxpending : pendingRanges input x = S ++ [(start.val, stop.val)] := pending_eq hx'.stack
   refine ⟨_, hrun, ?_, ?_⟩
   · intro z hz
-    obtain ⟨k, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hz
+    supp_cases hz with ⟨k, rfl⟩
     obtain ⟨phase⟩ := (hpost k).2
     obtain ⟨l, r, hal, hlr, hrb, hInv, _⟩ := phasePreserves phase
     have hp := pending_eq hInv.stack
@@ -467,7 +466,7 @@ private theorem loop_with_bound {n : ℕ} (input : List ℕ) (K : ℕ)
     by_cases ht : (sortSet n).Holds stackEmpty x
     · refine ⟨pure (x, 1), Program.ExecRand.loopUntil_exit ht, ?_, ?_⟩
       · intro z hz
-        obtain rfl := OracleComp.eq_of_mem_supportWith_pure hz
+        supp_cases hz
         exact ⟨hx, ht, Nat.le_add_left _ _⟩
       · rw [ProbComp.expect_pure]
         simp only [Nat.cast_one]
@@ -489,9 +488,7 @@ private theorem loop_with_bound {n : ℕ} (input : List ℕ) (K : ℕ)
         exact Classical.choose_spec hex
       refine ⟨_, Program.ExecRand.loopUntil_iter ht he fun z hz => (hnext z hz).1, ?_, ?_⟩
       · intro y hy
-        obtain ⟨z, hz, h⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
-        obtain ⟨u, hu, hu'⟩ := OracleComp.mem_supportWith_bind_iff.mp h
-        obtain rfl := OracleComp.eq_of_mem_supportWith_pure hu'
+        supp_cases hy with ⟨z, hz, u, hu, rfl⟩
         obtain ⟨hi, hstop, htime⟩ := (hnext z hz).2.1 u hu
         refine ⟨hi, hstop, ?_⟩
         have hrank := (hsupport z hz).2.1
@@ -707,8 +704,7 @@ theorem pointerSort_exec (input : List ℕ) :
   change run = ((fun z => { Local.encode z.1 with pc := c.size }) <$> m) at hflat
   refine ⟨m, Local.execRand_compile (M := localModel) localKernel h, hflat, ?_, ?_⟩
   · intro cfg hcfg
-    rw [hflat] at hcfg
-    obtain ⟨q, hq, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hcfg
+    supp_cases hcfg [hflat] with ⟨q, hq, rfl⟩
     exact ⟨rfl, (pointerSortOutput_encode q.1 _).trans (hs q hq).2,
       Local.encode_heap_length q.1⟩
   · rw [ProbComp.expect_map]

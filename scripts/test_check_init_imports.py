@@ -112,6 +112,99 @@ class PublicImportTests(unittest.TestCase):
                                         capture_output=True, timeout=60)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_exit_code_does_not_wrap_at_256_missing_modules(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            build = Path(temporary)
+            env = {**os.environ, "LEAN_PATH": str(build)}
+            compiled = subprocess.run(
+                ["lean", "-DwarningAsError=true", "-o", str(build / "CheckInitImports.olean"),
+                 "scripts/CheckInitImports.lean"],
+                cwd=ROOT, env=env, text=True, capture_output=True, timeout=60,
+            )
+            self.assertEqual(compiled.returncode, 0, compiled.stdout + compiled.stderr)
+            for count, expected_code in ((0, 0), (1, 1), (256, 1), (512, 1)):
+                with self.subTest(missing_count=count):
+                    driver_path = build / f"ExitDriver_{count}.lean"
+                    driver_path.write_text(f"""import Lean
+import CheckInitImports
+
+open Lean
+
+#eval show IO Unit from do
+  let mut modules : Array (Name × Array Import) := #[(`Cslib.Init, #[])]
+  for i in [:{count}] do
+    modules := modules.push (Name.mkSimple "CslibFrontier" |>.str s!"M{{i}}", #[])
+  let (out, code) ← IO.FS.withIsolatedStreams (checkModules modules)
+  let expected : UInt32 := {expected_code}
+  unless code == expected do
+    throw <| IO.userError s!"expected exit code {{expected}}, got {{code}}"
+  let msg := "error: the following modules do not publicly import `Cslib.Init`:"
+  if expected == 0 then
+    unless out.isEmpty do
+      throw <| IO.userError s!"expected no stderr output, got: {{out}}"
+  else
+    unless (out.splitOn msg).length > 1 do
+      throw <| IO.userError s!"missing error diagnostic in output: {{out}}"
+  IO.Process.exit code.toUInt8
+""")
+                    result = subprocess.run(
+                        ["lean", str(driver_path)],
+                        cwd=ROOT, env=env, text=True, capture_output=True, timeout=60,
+                    )
+                    self.assertEqual(result.returncode, expected_code,
+                                     result.stdout + result.stderr)
+
+    def test_main_end_to_end_exit_code_and_stderr(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            src = root / "src"
+            build = root / "build"
+            for rel, body in (
+                ("Cslib/Init.lean", "module\n"),
+                ("CslibFrontier/Good.lean", "module\npublic import Cslib.Init\n"),
+                ("CslibFrontier/Bad.lean", "module\n"),
+                ("CslibFrontier.lean", "module\npublic import CslibFrontier.Good\n"),
+            ):
+                p = src / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(body)
+            env = {**os.environ, "LEAN_PATH": str(build)}
+
+            def compile_mod(rel: str) -> None:
+                olean = (build / rel).with_suffix(".olean")
+                olean.parent.mkdir(parents=True, exist_ok=True)
+                res = subprocess.run(
+                    ["lean", f"--root={src}", "-o", str(olean), str(src / rel)],
+                    cwd=ROOT, env=env, text=True, capture_output=True, timeout=60,
+                )
+                self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+
+            for rel in ("Cslib/Init.lean", "CslibFrontier/Good.lean",
+                        "CslibFrontier/Bad.lean", "CslibFrontier.lean"):
+                compile_mod(rel)
+
+            ok = subprocess.run(
+                ["lean", "--run", "scripts/CheckInitImports.lean"],
+                cwd=ROOT, env=env, text=True, capture_output=True, timeout=60,
+            )
+            self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
+            self.assertEqual(ok.stderr, "")
+
+            (src / "CslibFrontier.lean").write_text(
+                "module\npublic import CslibFrontier.Good\npublic import CslibFrontier.Bad\n"
+            )
+            compile_mod("CslibFrontier.lean")
+            bad = subprocess.run(
+                ["lean", "--run", "scripts/CheckInitImports.lean"],
+                cwd=ROOT, env=env, text=True, capture_output=True, timeout=60,
+            )
+            self.assertEqual(bad.returncode, 1, bad.stdout + bad.stderr)
+            self.assertIn(
+                "error: the following modules do not publicly import `Cslib.Init`: "
+                "[CslibFrontier.Bad]",
+                bad.stderr,
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

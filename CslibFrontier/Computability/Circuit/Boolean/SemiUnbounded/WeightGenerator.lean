@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Composition.Recompute
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryNormalization
+import CslibFrontier.Tactic.Space
 
 /-!
 # Native AND-level-scaled weight generator for semi-unbounded circuits
@@ -104,13 +105,10 @@ theorem scaleByLevel_inSpace :
     ComputableInSpace (fun p : ℕ × ℕ => scaleByLevel p.1 p.2)
       (encProd encNat encNat) encNat
       (fun p => (encProd encNat encNat p).length + p.1) := by
-  let B (p : ℕ × ℕ) := (encProd encNat encNat p).length + p.1
-  have hin : (fun p : ℕ × ℕ => (encProd encNat encNat p).length) ≼ B :=
-    .of_le fun _ => Nat.le_add_right _ _
-  have hpow : ComputableInSpace (fun p : ℕ × ℕ => 6 ^ p.1) (encProd encNat encNat) encNat B :=
-    budget_natPow_constBase 6 ((fst encNat encNat).weaken hin)
-      (.of_le fun _ => Nat.le_add_left _ _)
-  exact (budget_natMul hpow ((snd encNat encNat).weaken hin)).of_enc_eq fun _ => rfl
+  have _ : ComputableInSpace (fun p : ℕ × ℕ => 6 ^ p.1) (encProd encNat encNat) encNat
+      (fun p => (encProd encNat encNat p).length + p.1) :=
+    budget_natPow_constBase 6 (by space) (.of_le fun _ => Nat.le_add_left _ _)
+  space [scaleByLevel]
 
 namespace WeightGenerator
 
@@ -237,11 +235,10 @@ theorem generatedGateWeightBound_inSpace :
     ComputableInSpace (fun p : ℕ × ℕ => generatedGateWeightBound p.1 p.2)
       (encProd encNat encNat) encNat
       (fun p => (encProd encNat encNat p).length + p.2) := by
-  have hin : (fun p : ℕ × ℕ => (encProd encNat encNat p).length) ≼
-      fun p => (encProd encNat encNat p).length + p.2 := .of_le fun _ => Nat.le_add_right _ _
-  have hexp := budget_natAdd ((snd encNat encNat).weaken hin) <| budget_comp_linear
-    codeLength_inSpace (budget_prod ((fst encNat encNat).weaken hin) (budget_const 0))
-  have hpair := budget_prod hexp (budget_const (encB := encNat) 1)
+  have _ := codeLength_inSpace
+  have hpair : ComputableInSpace (fun p : ℕ × ℕ => (p.2 + codeLength p.1 0, 1))
+      (encProd encNat encNat) (encProd encNat encNat)
+      (fun p => (encProd encNat encNat p).length + p.2) := by space
   refine (budget_comp scaleByLevel_inSpace hpair <| hpair.length_le.add
     (show (fun p : ℕ × ℕ => p.2 + codeLength p.1 0) ≼ _ from
       .of_le_linear (268435456 + 1) 268435456 fun p => ?_)).of_enc_eq fun p =>

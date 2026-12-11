@@ -100,10 +100,7 @@ theorem initData_bounded {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1)) :
     (initData b n).Bounded w := by
   refine ⟨fun i => ?_, fun _ => fits_zero w⟩
   dsimp only [initData]
-  split_ifs
-  · exact hfit.of_le (by omega)
-  · exact hfit.of_le (by omega)
-  · exact fits_zero w
+  split_ifs <;> fits
 
 private theorem initData_frontier (b n : ℕ) : (initData b n).regs subroutineCode.frontierReg = b :=
   rfl

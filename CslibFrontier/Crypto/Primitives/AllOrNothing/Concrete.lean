@@ -9,9 +9,12 @@ module
 
 public import CslibFrontier.Crypto.Primitives.AllOrNothing
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Subsingleton
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Concrete Game-Based Security for Linear All-or-Nothing Transforms
@@ -191,22 +194,14 @@ private theorem revVandermonde_exists_shift {F : Type*} [CommRing F] [Nontrivial
   simp only [Pi.zero_apply, map_zero, zero_mul, Finset.sum_const_zero, add_zero, zero_add]
   exact hmod_eval.trans hrem_eval
 
-private theorem pmf_eq_of_subsingleton {α : Type*} [Subsingleton α] (p q : PMF α) : p = q := by
-  ext x
-  have hp : ∑' y : α, p y = p x :=
-    tsum_eq_single x fun y hy => absurd (Subsingleton.elim y x) hy
-  have hq : ∑' y : α, q y = q x :=
-    tsum_eq_single x fun y hy => absurd (Subsingleton.elim y x) hy
-  rw [← hp, PMF.tsum_coe, ← hq, PMF.tsum_coe]
-
 private theorem revVandermonde_observedDist_eq_zero {F : Type*} [CommRing F] [Fintype F]
     {k r : ℕ} (α : Fin (k + r) → F) {O : Finset (Fin (k + r))} (hcard : O.card ≤ r)
     (m : Fin k → F) :
     observedDist (revVandermonde α) O m = observedDist (revVandermonde α) O 0 := by
   rcases subsingleton_or_nontrivial F with _ | _
-  · exact pmf_eq_of_subsingleton _ _
+  · exact PMF.eq_of_subsingleton _ _
   rcases O.eq_empty_or_nonempty with rfl | hOne
-  · exact pmf_eq_of_subsingleton _ _
+  · exact PMF.eq_of_subsingleton _ _
   obtain ⟨shift, heval_eq⟩ := revVandermonde_exists_shift α hOne hcard m
   have hmap_shift :
       (fun rVec (i : O) => transform (revVandermonde α) m rVec i.val) =
@@ -279,18 +274,15 @@ theorem not_indistinguishableWithin_aontObsGame_of_fullInv {Resource : Type*}
     ¬ Game.IndistinguishableWithin (aontObsGame M O false) (aontObsGame M O true) Within ε := by
   let adv := fullInvObsAdversary M O hO hk
   have hfalse : aontObsGame M O false adv n = PMF.pure false := by
-    rw [aontObsGame]
-    simp only [adv, fullInvObsAdversary, dite_true, Bool.cond_false, PMF.pure_bind]
-    refine (congrArg (PMF.bind _) (funext fun rVec => ?_)).trans (PMF.bind_const _ _)
+    simp only [aontObsGame, adv, fullInvObsAdversary, dite_true, Bool.cond_false, PMF.pure_bind]
+    drop_uniform with rVec
     simp only [invert_transform hdet, Pi.zero_apply, zero_ne_one, decide_false]
   have htrue : aontObsGame M O true adv n = PMF.pure true := by
-    rw [aontObsGame]
-    simp only [adv, fullInvObsAdversary, dite_true, Bool.cond_true, PMF.pure_bind]
-    refine (congrArg (PMF.bind _) (funext fun rVec => ?_)).trans (PMF.bind_const _ _)
+    simp only [aontObsGame, adv, fullInvObsAdversary, dite_true, Bool.cond_true, PMF.pure_bind]
+    drop_uniform with rVec
     simp only [invert_transform hdet, decide_true]
   refine Game.IndistinguishableWithin.not_of_lt n r₀ adv hWithin ?_
-  rw [hfalse, htrue, Game.advantage_pure_false_left, Game.succProbability]
-  simpa only [PMF.pure_apply, ite_true, ENNReal.toNNReal_one] using hε
+  simpa only [hfalse, htrue, Game.advantage_pure_of_ne Bool.false_ne_true] using hε
 
 end PartialObservation
 
@@ -357,78 +349,91 @@ private theorem card_ne_sub_one {F : Type*} [Ring F] {s : ℕ} (j₀ : Fin s) :
   rw [Fintype.card_subtype_compl, Fintype.card_fin, Fintype.card_unique, Nat.cast_sub j₀.pos,
     Nat.cast_one]
 
+private noncomputable abbrev offDiagOnesPunctureCoordInv {F : Type*} [Field F] {s : ℕ}
+    (i j₀ : Fin s) : ({j : Fin s // j ≠ j₀} → F) × F → (Fin s → F) := fun (v, a) =>
+  let S : F := if hi : i = j₀ then ((s : F) - 2)⁻¹ * ((∑ j, v j) - a) else v ⟨i, hi⟩ + a
+  fun k => if hk : k = j₀ then S - ∑ j : {j : Fin s // j ≠ j₀}, (S - v j) else S - v ⟨k, hk⟩
+
+private theorem offDiagOnesPunctureCoordEquiv_left_inv {F : Type*} [Field F] {s : ℕ}
+    (hs2 : (s : F) - 2 ≠ 0) (i j₀ : Fin s) (x : Fin s → F) :
+    offDiagOnesPunctureCoordInv i j₀ (puncture j₀ (offDiagOnes F s *ᵥ x), x i) = x := by
+  classical
+  have hsum_v : ∑ j : {j : Fin s // j ≠ j₀}, puncture j₀ (offDiagOnes F s *ᵥ x) j =
+      ((s : F) - 2) * (∑ m, x m) + x j₀ := by
+    have h1 : ∀ j : {j : Fin s // j ≠ j₀}, puncture j₀ (offDiagOnes F s *ᵥ x) j =
+        (∑ m, x m) - x j.val := fun j => offDiagOnes_mulVec_apply x j.val
+    simp_rw [h1, Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
+      card_ne_sub_one j₀]
+    have hsub_x : ∑ j : {j : Fin s // j ≠ j₀}, x j.val = (∑ m, x m) - x j₀ := by
+      rw [← Finset.sum_subtype (Finset.univ.filter fun m : Fin s => m ≠ j₀)
+        (p := fun m => m ≠ j₀) (fun _ => by simp)]
+      have hsplit := Finset.add_sum_erase Finset.univ x (Finset.mem_univ j₀)
+      rw [← Finset.filter_ne'] at hsplit
+      exact eq_sub_of_add_eq' hsplit
+    rw [hsub_x]
+    ring
+  have hS : (if hi : i = j₀ then
+      ((s : F) - 2)⁻¹ * ((∑ j, puncture j₀ (offDiagOnes F s *ᵥ x) j) - x i) else
+      puncture j₀ (offDiagOnes F s *ᵥ x) ⟨i, hi⟩ + x i) = ∑ m, x m := by
+    split_ifs with hi
+    · rw [hi, hsum_v, add_sub_cancel_right, inv_mul_cancel_left₀ hs2]
+    · simp [puncture, offDiagOnes_mulVec_apply x i]
+  funext k
+  dsimp only [offDiagOnesPunctureCoordInv]
+  rw [hS]
+  split_ifs with hk
+  · rw [hk]
+    have h2 : ∑ j : {j : Fin s // j ≠ j₀},
+        ((∑ m, x m) - puncture j₀ (offDiagOnes F s *ᵥ x) j) =
+        ∑ j : {j : Fin s // j ≠ j₀}, x j.val :=
+      Finset.sum_congr rfl fun j _ => by simp [puncture, offDiagOnes_mulVec_apply x j.val]
+    rw [h2, ← Finset.sum_subtype (Finset.univ.filter fun m : Fin s => m ≠ j₀)
+      (p := fun m => m ≠ j₀) (fun _ => by simp)]
+    have hsplit := Finset.add_sum_erase Finset.univ x (Finset.mem_univ j₀)
+    rw [← Finset.filter_ne'] at hsplit
+    exact (eq_sub_of_add_eq hsplit).symm
+  · simp [puncture, offDiagOnes_mulVec_apply x k]
+
+private theorem offDiagOnesPunctureCoordEquiv_right_inv {F : Type*} [Field F] {s : ℕ}
+    (hs2 : (s : F) - 2 ≠ 0) (i j₀ : Fin s) (va : ({j : Fin s // j ≠ j₀} → F) × F) :
+    (puncture j₀ (offDiagOnes F s *ᵥ offDiagOnesPunctureCoordInv i j₀ va),
+      offDiagOnesPunctureCoordInv i j₀ va i) = va := by
+  classical
+  obtain ⟨v, a⟩ := va
+  dsimp only [offDiagOnesPunctureCoordInv]
+  set S : F := if hi : i = j₀ then ((s : F) - 2)⁻¹ * ((∑ j, v j) - a) else v ⟨i, hi⟩ + a
+  let y : Fin s → F := fun k =>
+    if hk : k = j₀ then S - ∑ j : {j : Fin s // j ≠ j₀}, (S - v j) else S - v ⟨k, hk⟩
+  have hsum_y : ∑ k, y k = S := by
+    rw [← Finset.add_sum_erase Finset.univ y (Finset.mem_univ j₀), ← Finset.filter_ne']
+    have hy0 : y j₀ = S - ∑ j : {j : Fin s // j ≠ j₀}, (S - v j) := by simp [y]
+    have hy_rest : Finset.sum (Finset.univ.filter fun k : Fin s => k ≠ j₀) y =
+        ∑ j : {j : Fin s // j ≠ j₀}, (S - v j) := by
+      rw [Finset.sum_subtype (Finset.univ.filter fun k : Fin s => k ≠ j₀)
+        (p := fun k => k ≠ j₀) (fun _ => by simp)]
+      exact Finset.sum_congr rfl fun j _ => by simp [j.property]
+    rw [hy0, hy_rest, sub_add_cancel]
+  have hmul : ∀ j : Fin s, (offDiagOnes F s *ᵥ y) j = S - y j := fun j => by
+    rw [offDiagOnes_mulVec_apply, hsum_y]
+  apply Prod.ext
+  · funext ⟨j, hj⟩
+    simp only [puncture, hmul j, y, hj, ↓reduceDIte, sub_sub_cancel]
+  · dsimp only [y]
+    split_ifs with hi
+    · simp only [Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
+        card_ne_sub_one j₀]
+      have hmul_S : ((s : F) - 2) * S = (∑ j, v j) - a := by
+        simp only [S, hi, ↓reduceDIte, mul_inv_cancel_left₀ hs2]
+      linear_combination -hmul_S
+    · simp only [S, hi, ↓reduceDIte, add_sub_cancel_left]
+
 private noncomputable def offDiagOnesPunctureCoordEquiv {F : Type*} [Field F] {s : ℕ}
     (hs2 : (s : F) - 2 ≠ 0) (i j₀ : Fin s) :
     (Fin s → F) ≃ ({j : Fin s // j ≠ j₀} → F) × F where
   toFun x := (puncture j₀ (offDiagOnes F s *ᵥ x), x i)
-  invFun := fun (v, a) =>
-    let S : F := if hi : i = j₀ then ((s : F) - 2)⁻¹ * ((∑ j, v j) - a) else v ⟨i, hi⟩ + a
-    fun k => if hk : k = j₀ then S - ∑ j : {j : Fin s // j ≠ j₀}, (S - v j) else S - v ⟨k, hk⟩
-  left_inv x := by
-    classical
-    have hsum_v : ∑ j : {j : Fin s // j ≠ j₀}, puncture j₀ (offDiagOnes F s *ᵥ x) j =
-        ((s : F) - 2) * (∑ m, x m) + x j₀ := by
-      have h1 : ∀ j : {j : Fin s // j ≠ j₀}, puncture j₀ (offDiagOnes F s *ᵥ x) j =
-          (∑ m, x m) - x j.val := fun j => offDiagOnes_mulVec_apply x j.val
-      simp_rw [h1, Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
-        card_ne_sub_one j₀]
-      have hsub_x : ∑ j : {j : Fin s // j ≠ j₀}, x j.val = (∑ m, x m) - x j₀ := by
-        rw [← Finset.sum_subtype (Finset.univ.filter fun m : Fin s => m ≠ j₀)
-          (p := fun m => m ≠ j₀) (fun _ => by simp)]
-        have hsplit := Finset.add_sum_erase Finset.univ x (Finset.mem_univ j₀)
-        rw [← Finset.filter_ne'] at hsplit
-        exact eq_sub_of_add_eq' hsplit
-      rw [hsub_x]
-      ring
-    have hS : (if hi : i = j₀ then
-        ((s : F) - 2)⁻¹ * ((∑ j, puncture j₀ (offDiagOnes F s *ᵥ x) j) - x i) else
-        puncture j₀ (offDiagOnes F s *ᵥ x) ⟨i, hi⟩ + x i) = ∑ m, x m := by
-      split_ifs with hi
-      · rw [hi, hsum_v, add_sub_cancel_right, inv_mul_cancel_left₀ hs2]
-      · simp [puncture, offDiagOnes_mulVec_apply x i]
-    funext k
-    dsimp only
-    rw [hS]
-    split_ifs with hk
-    · rw [hk]
-      have h2 : ∑ j : {j : Fin s // j ≠ j₀},
-          ((∑ m, x m) - puncture j₀ (offDiagOnes F s *ᵥ x) j) =
-          ∑ j : {j : Fin s // j ≠ j₀}, x j.val :=
-        Finset.sum_congr rfl fun j _ => by simp [puncture, offDiagOnes_mulVec_apply x j.val]
-      rw [h2, ← Finset.sum_subtype (Finset.univ.filter fun m : Fin s => m ≠ j₀)
-        (p := fun m => m ≠ j₀) (fun _ => by simp)]
-      have hsplit := Finset.add_sum_erase Finset.univ x (Finset.mem_univ j₀)
-      rw [← Finset.filter_ne'] at hsplit
-      exact (eq_sub_of_add_eq hsplit).symm
-    · simp [puncture, offDiagOnes_mulVec_apply x k]
-  right_inv := fun (v, a) => by
-    classical
-    dsimp only
-    set S : F := if hi : i = j₀ then ((s : F) - 2)⁻¹ * ((∑ j, v j) - a) else v ⟨i, hi⟩ + a
-    let y : Fin s → F := fun k =>
-      if hk : k = j₀ then S - ∑ j : {j : Fin s // j ≠ j₀}, (S - v j) else S - v ⟨k, hk⟩
-    have hsum_y : ∑ k, y k = S := by
-      rw [← Finset.add_sum_erase Finset.univ y (Finset.mem_univ j₀), ← Finset.filter_ne']
-      have hy0 : y j₀ = S - ∑ j : {j : Fin s // j ≠ j₀}, (S - v j) := by simp [y]
-      have hy_rest : Finset.sum (Finset.univ.filter fun k : Fin s => k ≠ j₀) y =
-          ∑ j : {j : Fin s // j ≠ j₀}, (S - v j) := by
-        rw [Finset.sum_subtype (Finset.univ.filter fun k : Fin s => k ≠ j₀)
-          (p := fun k => k ≠ j₀) (fun _ => by simp)]
-        exact Finset.sum_congr rfl fun j _ => by simp [j.property]
-      rw [hy0, hy_rest, sub_add_cancel]
-    have hmul : ∀ j : Fin s, (offDiagOnes F s *ᵥ y) j = S - y j := fun j => by
-      rw [offDiagOnes_mulVec_apply, hsum_y]
-    apply Prod.ext
-    · funext ⟨j, hj⟩
-      simp only [puncture, hmul j, y, hj, ↓reduceDIte, sub_sub_cancel]
-    · dsimp only [y]
-      split_ifs with hi
-      · simp only [Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
-          card_ne_sub_one j₀]
-        have hmul_S : ((s : F) - 2) * S = (∑ j, v j) - a := by
-          simp only [S, hi, ↓reduceDIte, mul_inv_cancel_left₀ hs2]
-        linear_combination -hmul_S
-      · simp only [S, hi, ↓reduceDIte, add_sub_cancel_left]
+  invFun := offDiagOnesPunctureCoordInv i j₀
+  left_inv := offDiagOnesPunctureCoordEquiv_left_inv hs2 i j₀
+  right_inv := offDiagOnesPunctureCoordEquiv_right_inv hs2 i j₀
 
 /-- Concrete `0`-error `Game.IndistinguishableWithin` coordinate secrecy for `offDiagOnes` whenever
 `(s n : F n) - 2 ≠ 0` (`0 < s n` comes from `i : ∀ n, Fin (s n)`). -/
@@ -444,13 +449,8 @@ theorem indistinguishableWithin_oneAontCoordGame_offDiagOnes {Resource : Type*}
   intro n _ dist _
   have heq : oneAontRealGame (fun n => offDiagOnes (F n) (s n)) i j₀ dist n =
       oneAontIdealGame F s j₀ dist n := by
-    have hmap : oneAontRealGame (fun n => offDiagOnes (F n) (s n)) i j₀ dist n =
-        ((PMF.uniformOfFintype (Fin (s n) → F n)).map
-          ⇑(offDiagOnesPunctureCoordEquiv (hs2 n) (i n) (j₀ n))).bind (dist n) := by
-      simp only [oneAontRealGame, PMF.bind_map]
-      rfl
-    rw [hmap, Cslib.Probability.PMF.uniformOfFintype_map_equiv
-      (offDiagOnesPunctureCoordEquiv (hs2 n) (i n) (j₀ n)), oneAontIdealGame]
+    simp only [oneAontRealGame, oneAontIdealGame]
+    relabel_uniform (offDiagOnesPunctureCoordEquiv (hs2 n) (i n) (j₀ n))
   rw [heq, Game.advantage_self]
 
 /-- Deterministic `recoverCoord`-based distinguisher comparing `recoverCoord M⁻¹ i j₀ v` against
@@ -489,16 +489,14 @@ theorem not_indistinguishableWithin_oneAontCoordGame_of_inv_zero {Resource : Typ
     fun m => recoverCoordDist (M m) (i m) (j₀ m)
   have hreal : oneAontRealGame M i j₀ dist n = PMF.pure true := by
     rw [oneAontRealGame]
-    refine (congrArg (PMF.bind _) (funext fun x => ?_)).trans (PMF.bind_const _ _)
+    drop_uniform with x
     simp only [dist, recoverCoordDist,
       recoverCoord_puncture_eq (Matrix.nonsing_inv_mul (M n) hdet) hzero x, decide_true]
-  have hideal : Game.succProbability (oneAontIdealGame F s j₀ dist n) =
-      (Fintype.card (F n) : ℝ≥0)⁻¹ := by
-    rw [Game.succProbability, oneAontIdealGame_recoverCoordDist M i j₀ n,
-      ← ENNReal.coe_natCast, ← ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero),
-      ENNReal.toNNReal_coe]
   refine Game.IndistinguishableWithin.not_of_lt n r₀ dist hWithin ?_
-  rw [hreal, Game.advantage_pure_true_left, Game.failProbability_eq, hideal]
+  rw [hreal, Game.advantage_pure_true_left, Game.failProbability_eq,
+    (Game.succProbability_eq_iff_apply_true_eq (c := (Fintype.card (F n) : ℝ≥0)⁻¹)).mpr (by
+      simpa only [ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero),
+        ENNReal.coe_natCast] using oneAontIdealGame_recoverCoordDist M i j₀ n)]
   exact hε
 
 /-- Concrete `recoverCoordDist` coordinate-recovery attack against `offDiagOnes` over any

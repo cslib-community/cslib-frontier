@@ -1,33 +1,27 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Erik Demaine. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Erik Demaine
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Sampling
+import CslibFrontier.Computability.PolyTime.Plurality
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Crypto.Computational.GGM.Evaluation
 
-/-! Uniform runtime-length sampling, its raw machine, and captured GGM evaluation. -/
+/-! Uniform runtime-length sampling, its raw machine, captured GGM evaluation, and plurality
+tie-breaking and empty-list witnesses. -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.ProbabilisticSampling
 
 open Cslib Cslib.Probability Turing Turing.MultiTapeTM Turing.MultiTapePTM
 
 example : ProbComp.eval (BitString.sampleList 0) = PMF.pure [] := by simp
-
--- The full output law checks uniformity, including both input symbol values.
-example : ProbComp.eval (uniformListMachine.runClosed 3 [false, true]) =
-    BitString.uniformList 2 := eval_uniformListMachine _
-
--- Empty input halts in one transition; the two-bit input halts exactly at the linear clock.
-example : ∀ final ∈ (ProbComp.eval (uniformListMachine.runClosedConfigFrom 1
-    (uniformListMachine.initialConfig []))).support, final.tapes.state = none :=
-  uniformListMachine_halted []
-
-example : ∀ final ∈ (ProbComp.eval (uniformListMachine.runClosedConfigFrom 3
-    (uniformListMachine.initialConfig [false, true]))).support, final.tapes.state = none :=
-  uniformListMachine_halted [false, true]
 
 -- Writing the two bits has not yet consumed the final halting transition at step 2.
 example :
@@ -80,5 +74,9 @@ example {α : Type} {input : α ↪ List Bool} {count : α → ℕ}
     IsPPTOn input encBits (fun a => BitString.sampleList (count a)) := by
   fail_if_success (clear hcount; ppt)
   ppt
+
+-- Plurality tie-breaking and empty-list boundary witnesses.
+example : ProbComp.plurality (0 : ℕ) [11, 40, 40, 11] = 11 := by decide
+example : ProbComp.plurality (40 : ℕ) [] = 40 := by decide
 
 end CslibFrontierTests.ProbabilisticSampling

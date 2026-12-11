@@ -14,6 +14,7 @@ public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Regs
 public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Tabulate
 import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Trie
 import CslibFrontier.Computability.WordRAM.CountingLoop
+import CslibFrontier.Computability.WordRAM.Record
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import Mathlib.Data.Nat.Bitwise
 
@@ -170,19 +171,16 @@ private theorem exec_passCode {w d domPtr free curRoot fbRoot cutoff signMode B 
     have hX_mem : X ∈ dom := List.getElem_mem hp
     have ht_cur_s : HoldsTrie s.mem free d curRoot curFn := htrie_cur.congr_below hsmem
     have ht_fb_s : HoldsTrie s.mem free d fbRoot fbFn := htrie_fb.congr_below hsmem
-    have hfit_bound : Fits w free := hfit_free.of_le (by omega)
+    have hmlt := setMask_lt X
     have hand_eq : setMask X &&& (1 <<< coord.val) =
         (if coord ∈ X then 2 ^ coord.val else 0) := by
       by_cases hcX : coord ∈ X <;> simp [Nat.shiftLeft_eq, Nat.and_two_pow, testBit_setMask, hcX]
-    wram_exec [passCellBody, hscr, hsck]
-    wram_call (exec_trieGet (bound := free) (fn := curFn) _ (by wram_simp [hsz])
-      (by wram_simp [hso]) (by wram_simp [hsd]) (by wram_simp) (by wram_simp) ht_cur_s
-      hfit_bound hfit_d (hfit_mask.of_le (setMask_lt X).le)) with u₁ ⟨hu₁_val, hu₁_mem, hu₁_regs⟩
+    wram_exec * [passCellBody]
+    wram_call (exec_trieGet (bound := free) (fn := curFn)) with u₁ ⟨hu₁_val, hu₁_mem, hu₁_regs⟩
     rw [hcur_eq X hX_mem] at hu₁_val
     by_cases hcX : coord ∈ X
-    · have hf_pow : Fits w (2 ^ coord.val) :=
-        hfit_mask.of_le (Nat.pow_le_pow_right Nat.two_pos coord.isLt.le)
-      have hfit_er : Fits w (setMask (X.erase coord)) := hfit_mask.of_le (setMask_lt _).le
+    · have hpow_le : 2 ^ coord.val ≤ 2 ^ d := Nat.pow_le_pow_right Nat.two_pos coord.isLt.le
+      have hmlt_er := setMask_lt (X.erase coord)
       obtain ⟨selRoot, selFn, hsel, htsel, hval_er⟩ : ∃ selRoot selFn,
           (if cutoff < #X then curRoot else fbRoot) = selRoot ∧
           HoldsTrie s.mem free d selRoot selFn ∧
@@ -193,38 +191,24 @@ private theorem exec_passCode {w d domPtr free curRoot fbRoot cutoff signMode B 
             hcur_eq _ ((hdom_closed X hX_mem hcX).1 (by omega))⟩
         · exact ⟨fbRoot, fbFn, ite_eq_right hlt_cut, ht_fb_s,
             hfb_eq _ (by omega) ((hdom_closed X hX_mem hcX).2 (by omega))⟩
-      have hsign : ∀ u : Data numRegs, u.regs rZero = 0 → u.regs rSignMode = signMode →
-          u.regs (Signed.left (r := 47)) = Signed.encode (G_k X) →
-          u.regs (Signed.right (r := 47)) = Signed.encode (G_k (X.erase coord)) →
-          ∃ v, ExecWithin w (.branch (.eq rSignMode rZero) (Signed.add (r := 47))
-              (Signed.subtract (r := 47))) u v 19 ∧
-            v.regs (Signed.result (r := 47)) = Signed.encode (yatesPass c coord G_k X) ∧
-            v.mem = u.mem := by
-        intro u huz husm hul hur
-        by_cases hsm0 : signMode = 0
-        · obtain ⟨v, he, hres, hm, -⟩ :=
-            exec_signedAdd hfit_val (hG_le X) (hG_le (X.erase coord)) u hul hur
-          refine ⟨v, (he.branch_pos (by simp [Cond.holds_eq, huz, husm, hsm0])).mono (by omega),
-            ?_, hm⟩
-          simpa [yatesPass, hcX, c, hsm0] using hres
-        · obtain ⟨v, he, hres, hm, -⟩ :=
-            exec_signedSub hfit_val (hG_le X) (hG_le (X.erase coord)) u hul hur
-          refine ⟨v, (he.branch_neg (by simp [Cond.holds_eq, huz, husm, hsm0])).mono (by omega),
-            ?_, hm⟩
-          simpa [yatesPass, hcX, c, hsm0, sub_eq_add_neg] using hres
       wram_exec * [hand_eq, ite_eq_left hcX, (Nat.two_pow_pos coord.val).ne', ← setMask_erase hcX]
       all_goals
         simp only [hc, ↓reduceIte] at hsel
-        wram_call (exec_trieGet (bound := free) (root := selRoot) (fn := selFn) _ (by regs_frame)
-          (by regs_frame) (by regs_frame) (by wram_simp [hsel]) (by wram_simp)
-          (by simpa only [Data.set_mem, hu₁_mem] using htsel) hfit_bound hfit_d hfit_er)
+        wram_call (exec_trieGet (bound := free) (root := selRoot) (fn := selFn)) [hsel]
           with u₄ ⟨hu₄_val, hu₄_mem, hu₄_regs⟩
         rw [hval_er] at hu₄_val
         wram_exec * -split [hu₄_val]
-        wram_call (hsign _ (by regs_frame) (by regs_frame) (by regs_frame) (by wram_simp))
-          with u₆ ⟨hres, hm₆⟩
-        wram_exec * [hres]
-        exact ⟨by wram_simp, by simp only [Data.set_mem, hm₆, hu₄_mem, hu₁_mem]⟩
+        refine WP.branch_eq (by regs_frame) (by regs_frame) (fun hsm0 => ?_) (fun hsm0 => ?_)
+        · wram_call (exec_signedAdd hfit_val (hG_le X) (hG_le (X.erase coord)))
+            with u₆ ⟨hres, hm₆, -⟩
+          wram_exec * [hres]
+          exact ⟨by simp [yatesPass, hcX, c, hsm0, Data.set_regs_self],
+            by simp only [Data.set_mem, hm₆, hu₄_mem, hu₁_mem]⟩
+        · wram_call (exec_signedSub hfit_val (hG_le X) (hG_le (X.erase coord)))
+            with u₆ ⟨hres, hm₆, -⟩
+          wram_exec * [hres]
+          exact ⟨by simp [yatesPass, hcX, c, hsm0, sub_eq_add_neg, Data.set_regs_self],
+            by simp only [Data.set_mem, hm₆, hu₄_mem, hu₁_mem]⟩
     · wram_exec * [hand_eq, ite_eq_right hcX]
       exact ⟨by wram_simp [yatesPass, ite_eq_right hcX], by simp only [Data.set_mem, hu₁_mem]⟩
   obtain ⟨y, free', S', outFn, he, hysav, hyfree, hlo', hhi', hS', hyrep, hydom, hyframe⟩ :=
@@ -331,9 +315,15 @@ theorem exec_stagesCode {w d domPtr free initRoot fbBase cutoff signMode B₀ B 
       (∀ a, a < free ∨ endFree ≤ a → y.mem a = x.mem a) ∧
       ∀ i : Fin numRegs, ¬ IsStageMod i → y.regs i = x.regs i := by
   intro c
-  have hc_abs : c.natAbs ≤ 1 := by dsimp [c]; split_ifs <;> decide
+  have hc_abs : c.natAbs ≤ 1 := by
+    dsimp [c]
+    split_ifs <;> decide
   have hfit_d : Fits w d := hfit_mask.of_le Nat.lt_two_pow_self.le
   let exclHi := free + d + 1
+  simp only [exists_and_left]
+  refine WP.exists_execWithin_preserves stagesCode_preserves ?_
+  have hexcl : free + (d + 1) = exclHi := by omega
+  wram_exec * [stagesCode, hexcl]
   let P (k : ℕ) (s : Data numRegs) : Prop :=
     s.regs rZero = 0 ∧ s.regs rOne = 1 ∧ s.regs Reg.dim = d ∧
     s.regs Reg.entryPtr = domPtr ∧ s.regs Reg.entryCount = dom.length ∧
@@ -357,15 +347,11 @@ theorem exec_stagesCode {w d domPtr free initRoot fbBase cutoff signMode B₀ B 
     have hG_k_le : ∀ Y, (G_k Y).natAbs ≤ B := fun Y =>
       (natAbs_yatesTransform_le hc_abs ((List.nodup_finRange d).sublist (List.take_sublist _ _))
         hG_le Y).trans hB
-    have hf_ro_k : Fits w (free + k) := hfit_free.of_le (by omega)
-    have hf_shl : Fits w (1 <<< k) :=
-      Nat.one_shiftLeft k ▸ hfit_mask.of_le (Nat.pow_le_pow_right Nat.two_pos hk.le)
-    have hf_k1 : Fits w (k + 1) := hfit_d.of_le (by omega)
-    have hf_ro_k1 : Fits w (free + (k + 1)) := hfit_free.of_le (by omega)
+    have hshl_le : 1 <<< k ≤ 2 ^ d :=
+      Nat.one_shiftLeft k ▸ Nat.pow_le_pow_right Nat.two_pos hk.le
     have hpass_le := Nat.add_one_mul k (2 * d * dom.length + 2)
     have hpass_mul : (k + 1) * (2 * d * dom.length + 2) ≤ d * (2 * d * dom.length + 2) :=
       Nat.mul_le_mul_right _ hk
-    have hpass_fit : Fits w (curFree + 2 + 2 * d * dom.length) := hfit_free.of_le (by omega)
     -- The fallback trie of stage `k`: empty when `cutoff = 0`, else stored at `fbBase + k`.
     obtain ⟨fbRoot, fbFn, hfbr, hfb_tr, hfb_eq⟩ : ∃ fbRoot fbFn,
         (if cutoff = 0 then 0 else s.mem (fbBase + k)) = fbRoot ∧
@@ -378,100 +364,92 @@ theorem exec_stagesCode {w d domPtr free initRoot fbBase cutoff signMode B₀ B 
         refine ⟨s.mem (fbBase + k), fbFn, ite_eq_right hcut0, ?_, hfb_eq⟩
         exact hsframe (fbBase + k) (Or.inl (by omega)) ▸
           (hfb_tr.congr_below fun a ha => hsframe a (Or.inl ha)).mono_bound (by omega)
-    obtain ⟨u₀, he₀, hu₀cr, hu₀fbr, hu₀bm, hu₀mem⟩ : ∃ u₀, ExecWithin (B := .standard) w (ram[
-          rGenTmp ← rRootsOut + rStageIdx;
-          rStageCurRoot ← *rGenTmp;
-          if rStageCutoff = rZero then [
-            rStageFbRoot ← #0
-          ] else [
-            rGenTmp ← rFbRoots + rStageIdx;
-            rStageFbRoot ← *rGenTmp
-          ];
-          rGenBitMask ← rOne <<< rStageIdx ]) s u₀ 8 ∧
-        u₀.regs rStageCurRoot = s.mem (free + k) ∧ u₀.regs rStageFbRoot = fbRoot ∧
-        u₀.regs rGenBitMask = (1 <<< coord.val) ∧ u₀.mem = s.mem := by
-      by_cases hcut0 : cutoff = 0
-      · wram_exec [hsz, hso, hsro, hk_eq, hscut, hcut0]
-        wram_simp [coord, ← hfbr, hcut0]
-      · have : Fits w (fbBase + k) := hfit_free.of_le (by have := (hfb_valid (by omega)).1; omega)
-        wram_exec [hsz, hso, hsro, hk_eq, hscut, hcut0, hsfbb]
-        wram_simp [coord, ← hfbr, hcut0]
     have hdom_s : HoldsDom s.mem domPtr dom := fun p hp => by
       rw [hsframe _ (Or.inl (by omega)), hsframe _ (Or.inl (by omega))]
       exact hdom p hp
-    obtain ⟨u₁, free', S_new, outFn, he_pass, hu₁_sav, hu₁_free, hcf_le', hfree'_le,
-        hS_new, hrep_new, hout_eq, hu₁_frame, hu₁_regs⟩ :=
-      exec_passCode (domPtr := domPtr) (free := curFree) (cutoff := cutoff) (signMode := signMode)
-        (coord := coord) (P_low := P_low) (G_k := G_k) (B := B) u₀
-        (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
-        (by regs_frame) (by omega) hu₀bm (by regs_frame) (by regs_frame) hu₀cr hu₀fbr hnd
-        (by rwa [hu₀mem]) (by omega) (fun X hX hc => hdom_closed X hX coord hc)
-        (by rw [hu₀mem]; exact hcur_out.toHoldsTrie) (by rwa [hu₀mem]) hcur_eq hfb_eq hG_k_le
-        hfit_val hpass_fit hfit_mask
-    obtain ⟨z, he_st, hz_k, hz_mem⟩ : ∃ z, ExecWithin (B := .standard) w (ram[
-        rStageIdx ← rStageIdx + rOne;
-        rGenTmp ← rRootsOut + rStageIdx;
-        *rGenTmp ← Reg.builtRoot ]) u₁ z 3 ∧ z.regs rStageIdx = k + 1 ∧
-        z.mem = Function.update u₁.mem (free + (k + 1)) curFree := by
+    refine WP.exists_execWithin ?_
+    unfold stagesStep
+    apply WP.seq
+    refine WP.cut (fun u₀ t₀ => t₀ ≤ 8 ∧ u₀.regs rStageCurRoot = s.mem (free + k) ∧
+        u₀.regs rStageFbRoot = fbRoot ∧ u₀.regs rGenBitMask = (1 <<< coord.val) ∧
+        u₀.mem = s.mem ∧
+        ∀ i, i ≠ rGenTmp ∧ i ≠ rStageCurRoot ∧ i ≠ rStageFbRoot ∧ i ≠ rGenBitMask →
+          u₀.regs i = s.regs i) ?_ ?_
+    · by_cases hcut0 : cutoff = 0
+      · wram_exec * [hcut0]
+        exact ⟨by wram_simp, by wram_simp [← hfbr, hcut0], by wram_simp [coord], rfl,
+          fun i ⟨h1, h2, h3, h4⟩ => by wram_simp [h1, h2, h3, h4]⟩
+      · have hfb_le := (hfb_valid (Nat.pos_of_ne_zero hcut0)).1
+        wram_exec * [hcut0]
+        exact ⟨by wram_simp, by wram_simp [← hfbr, hcut0], by wram_simp [coord], rfl,
+          fun i ⟨h1, h2, h3, h4⟩ => by wram_simp [h1, h2, h3, h4]⟩
+    · rintro u₀ t₀ ⟨ht₀, hu₀cr, hu₀fbr, hu₀bm, hu₀mem, hu₀regs⟩
+      obtain ⟨u₁, free', S_new, outFn, he_pass, hu₁_sav, hu₁_free, hcf_le', hfree'_le,
+          hS_new, hrep_new, hout_eq, hu₁_frame, hu₁_regs⟩ :=
+        exec_passCode (domPtr := domPtr) (free := curFree) (cutoff := cutoff) (signMode := signMode)
+          (coord := coord) (P_low := P_low) (G_k := G_k) (B := B) u₀
+          (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
+          (by regs_frame) (by omega) hu₀bm (by regs_frame) (by regs_frame) hu₀cr hu₀fbr hnd
+          (by rwa [hu₀mem]) (by omega) (fun X hX hc => hdom_closed X hX coord hc)
+          (by rw [hu₀mem]; exact hcur_out.toHoldsTrie) (by rwa [hu₀mem]) hcur_eq hfb_eq hG_k_le
+          hfit_val (by fits) hfit_mask
+      wram_call he_pass
       wram_exec * [hu₁_sav]
-      wram_simp
-    -- Cells below `curFree` other than the new stage slot keep their values from `s`.
-    have hz_old (a : ℕ) (ha : a ≠ free + (k + 1)) (hlt : a < curFree) : z.mem a = s.mem a := by
-      rw [hz_mem, Function.update_of_ne ha, hu₁_frame a (Or.inl hlt), hu₀mem]
-    refine ⟨z, (he₀.seq (he_pass.seq he_st)).mono (by omega), ⟨by regs_frame, by regs_frame,
-      by regs_frame, by regs_frame, by regs_frame, by regs_frame, by regs_frame, by regs_frame,
-      by regs_frame, free', by regs_frame, by omega, by omega, fun j hj => ?_, fun a ha => ?_⟩,
-      hz_k⟩
-    · rcases Nat.le_succ_iff.mp hj with hj | rfl
-      · obtain ⟨stFn, ⟨S_j, hSj_sub, hSj_disj, hSj_rep⟩, hst_eq⟩ := hstages j hj
-        have hslot : free + (k + 1) ∈ Set.Ico free exclHi := ⟨by omega, by omega⟩
-        refine ⟨stFn, ⟨S_j, fun a ha => ⟨(hSj_sub ha).1, (hSj_sub ha).2.trans_le (by omega)⟩,
-          hSj_disj, ?_⟩, hst_eq⟩
-        rw [hz_old _ (by omega) (by omega)]
-        exact hSj_rep.congr_mem fun a ha =>
-          hz_old a (fun h => Set.disjoint_left.1 hSj_disj ha (h ▸ hslot)) (hSj_sub ha).2
-      · refine ⟨outFn, ⟨S_new, fun a ha => ⟨by have := (hS_new ha).1; omega, (hS_new ha).2⟩,
-          Set.disjoint_left.2 fun a ha hx => by have := (hS_new ha).1; have := hx.2; omega,
-          ?_⟩, fun X hX => ?_⟩
-        · rw [hz_mem, Function.update_self]
-          exact hrep_new.congr_mem fun a ha =>
-            Function.update_of_ne (by have := (hS_new ha).1; omega) _ _
-        · rw [List.take_succ_eq_append_getElem (by simpa using hk), List.getElem_finRange,
-            yatesTransform_append, yatesTransform_cons, yatesTransform_nil]
-          exact hout_eq X hX
-    · rw [hz_mem, Function.update_of_ne (by omega),
-        hu₁_frame a (ha.imp (fun _ => by omega) id), hu₀mem,
-        hsframe a (ha.imp id fun _ => by omega)]
-  have hf_d1 : Fits w (d + 1) := hfit_free.of_le (by omega)
-  have hf_excl : Fits w (free + (d + 1)) := hfit_free.of_le (by omega)
-  have hf_free0 : Fits w free := hfit_free.of_le (by omega)
-  obtain ⟨s₀, hinit_ex, hs₀ro, hs₀fr, hs₀k, hs₀mem⟩ : ∃ s₀, ExecWithin (B := .standard) w (ram[
-      rRootsOut ← Reg.free;
-      rGenTmp ← Reg.dim + rOne;
-      Reg.free ← Reg.free + rGenTmp;
-      *rRootsOut ← rStageCurRoot;
-      rStageIdx ← #0 ]) x s₀ 5 ∧
-      s₀.regs rRootsOut = free ∧ s₀.regs Reg.free = exclHi ∧ s₀.regs rStageIdx = 0 ∧
-      s₀.mem = Function.update x.mem free initRoot := by
-    wram_exec [ho, hd, hir, hfree]
-    exact ⟨by wram_simp, by wram_simp [exclHi]; omega, by wram_simp, by wram_simp⟩
+      -- Cells below `curFree` other than the new stage slot keep their values from `s`.
+      have hz_old (a : ℕ) (ha : a ≠ free + (k + 1)) (hlt : a < curFree) :
+          (u₁.write (free + (k + 1)) curFree).mem a = s.mem a := by
+        wram_simp [ha]
+        exact (hu₁_frame a (Or.inl hlt)).trans (congrFun hu₀mem a)
+      refine ⟨⟨by regs_frame, by regs_frame, by regs_frame, by regs_frame,
+        by regs_frame, by regs_frame, by regs_frame, by regs_frame, by regs_frame,
+        free', by regs_frame, by omega, by omega, fun j hj => ?_, fun a ha => ?_⟩, by wram_simp⟩
+      · rcases Nat.le_succ_iff.mp hj with hj | rfl
+        · obtain ⟨stFn, ⟨S_j, hSj_sub, hSj_disj, hSj_rep⟩, hst_eq⟩ := hstages j hj
+          have hslot : free + (k + 1) ∈ Set.Ico free exclHi := ⟨by omega, by omega⟩
+          refine ⟨stFn, ⟨S_j, fun a ha => ⟨(hSj_sub ha).1, (hSj_sub ha).2.trans_le (by omega)⟩,
+            hSj_disj, ?_⟩, hst_eq⟩
+          change TrieRep (u₁.write (free + (k + 1)) curFree).mem d
+            ((u₁.write (free + (k + 1)) curFree).mem (free + j)) S_j stFn
+          rw [hz_old _ (by omega) (by omega)]
+          exact hSj_rep.congr_mem fun a ha =>
+            hz_old a (fun h => Set.disjoint_left.1 hSj_disj ha (h ▸ hslot)) (hSj_sub ha).2
+        · refine ⟨outFn, ⟨S_new, fun a ha => ⟨by have := (hS_new ha).1; omega, (hS_new ha).2⟩,
+            Set.disjoint_left.2 fun a ha hx => by have := (hS_new ha).1; have := hx.2; omega,
+            ?_⟩, fun X hX => ?_⟩
+          · wram_simp
+            exact hrep_new.congr_mem fun a ha =>
+              Function.update_of_ne (by have := (hS_new ha).1; omega) _ _
+          · rw [List.take_succ_eq_append_getElem (by simpa using hk), List.getElem_finRange,
+              yatesTransform_append, yatesTransform_cons, yatesTransform_nil]
+            exact hout_eq X hX
+      · have hne : a ≠ free + (k + 1) := by omega
+        wram_simp [hne]
+        rw [hu₁_frame a (ha.imp (fun _ => by omega) id), hu₀mem,
+          hsframe a (ha.imp id fun _ => by omega)]
+  refine WP.name fun s₀ hs₀ => ?_
   have hs₀P : P (s₀.regs rStageIdx) s₀ := by
-    rw [hs₀k]
-    refine ⟨by regs_frame, by regs_frame, by regs_frame, by regs_frame, by regs_frame,
-      by regs_frame, by regs_frame, by regs_frame, hs₀ro, exclHi, hs₀fr, le_rfl, by omega, ?_, ?_⟩
+    subst hs₀
+    refine ⟨by wram_simp [hz], by wram_simp [ho], by wram_simp [hd], by wram_simp [hdp],
+      by wram_simp [hdl], by wram_simp [hcut], by wram_simp [hsm], by wram_simp [hfbb],
+      by wram_simp, exclHi, by wram_simp, le_rfl, by simp, ?_, fun a ha => ?_⟩
     · intro j hj
-      obtain rfl : j = 0 := Nat.eq_zero_of_le_zero hj
-      simp only [Nat.add_zero, List.take_zero, yatesTransform_nil, hs₀mem, Function.update_self]
+      obtain rfl : j = 0 := Nat.eq_zero_of_le_zero (by simpa using hj)
+      simp only [Nat.add_zero, List.take_zero, yatesTransform_nil]
+      wram_simp
       exact ⟨initFn, (htrie_init.congr_below fun a ha =>
         Function.update_of_ne ha.ne _ _).toOutside_of_le le_rfl (by omega), hinit_eq⟩
-    · exact fun a _ => (congrFun hs₀mem a).trans (Function.update_of_ne (by omega) _ _)
+    · have hne : a ≠ free := by omega
+      wram_simp [hne]
   obtain ⟨y, hloop, hyP, _⟩ := ExecWithin.loop_count P (fun s hs => hs.2.2.1) hbody
-    (by simp [hs₀k]) hs₀P
+    (by rw [hs₀]; wram_simp [Nat.zero_le]) hs₀P
   obtain ⟨_, _, _, _, _, _, _, _, hyro, endFree, hyfr, hlo_ef, hhi_ef, hystages, hyframe⟩ := hyP
-  have htot : ExecWithin w stagesCode x y (d * (dom.length * (32 * d + 63) + 22) + 7) :=
-    (hinit_ex.seq hloop).mono (by rw [hs₀k, Nat.sub_zero, Nat.add_assoc _ 20 2]; omega)
-  refine ⟨y, endFree, htot, hyro, hyfr, hlo_ef, hhi_ef,
-    fun k hk => let ⟨stFn, hout, heq⟩ := hystages k hk; ⟨stFn, hout.toHoldsTrie, heq⟩,
-    hyframe, fun i hi => htot.regs_eq (stagesCode_preserves i hi)⟩
+  refine WP.of_execWithin hloop ⟨?_, fun hf =>
+    ⟨hyro, endFree, hyfr, hlo_ef, hhi_ef,
+      fun k hk => let ⟨stFn, hout, heq⟩ := hystages k hk; ⟨stFn, hout.toHoldsTrie, heq⟩,
+      hyframe, hf⟩⟩
+  subst hs₀
+  wram_simp
+  ring_nf
+  omega
 
 end Cslib.Algorithms.WordRAM.TrimmedYates

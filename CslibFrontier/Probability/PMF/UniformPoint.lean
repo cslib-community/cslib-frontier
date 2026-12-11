@@ -30,8 +30,9 @@ adversary whose view is independent of a uniform secret guesses it with probabil
 
 * `Cslib.Probability.PMF.bind_pure_decide_apply_true`,
   `Cslib.Probability.PMF.bind_pure_decide_eq_apply_true`,
-  `Cslib.Probability.PMF.map_decide_eq_apply_true`: predicate and point-equality acceptance
-  probabilities.
+  `Cslib.Probability.PMF.map_decide_eq_apply_true`,
+  `Cslib.Probability.PMF.bind_bind_pure_decide_eq_and_decide_eq_apply_true`: predicate,
+  point-equality, and two-point acceptance probabilities.
 * `Cslib.Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true`: a uniform draw equals a
   fixed point with probability `(Fintype.card α)⁻¹`.
 * `Cslib.Probability.PMF.map_fst_apply_true_eq_card_mul_uniform_guess`: the exact loss from
@@ -76,6 +77,17 @@ theorem map_decide_eq_apply_true (μ : PMF β) (a : β) :
   rw [PMF.map, Function.comp_def, bind_pure_decide_eq_apply_true']
 
 end Point
+
+/-- Testing two independent draws `p` and `q` for equality with `(a, b)` accepts with
+probability `p a * q b`. -/
+theorem bind_bind_pure_decide_eq_and_decide_eq_apply_true {α β : Type*} [DecidableEq α]
+    [DecidableEq β] (p : PMF α) (q : PMF β) (a : α) (b : β) :
+    (p.bind fun x => q.bind fun y => PMF.pure (decide (x = a) && decide (y = b))) true =
+      p a * q b := by
+  rw [PMF.bind_apply, tsum_eq_single a]
+  · simp only [decide_true, Bool.true_and, bind_pure_decide_eq_apply_true']
+  · intro x hx
+    simp [hx, PMF.bind_const]
 
 variable {α : Type*} [Fintype α] [Nonempty α]
 
