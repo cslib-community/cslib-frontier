@@ -63,6 +63,7 @@ additivity (`expectedCodeTime_seq`), branch laws (`expectedCodeTime_branch_pos`,
 ## Main results
 
 * `Cslib.WordRAM.expectedStepsFrom_running`: 1-step Bellman equation for `expectedStepsFrom`.
+* `Cslib.WordRAM.contains_seq_right`: right-half assembly containment for `Code.seq`.
 * `Cslib.WordRAM.RandHaltsWithin.almostSurelyHalts`,
   `Cslib.WordRAM.AlmostSurelyHalts.of_expectedTime_ne_top`: sufficient conditions for almost-sure
   halting.
@@ -255,7 +256,8 @@ theorem Executes.expectedTime_eq {w n : ℕ} {p : Program B r} {s : State r} {v 
 
 /-! ## Structured `expectedCodeTime` and compilation bridge -/
 
-private theorem contains_seq_right {c₁ c₂ : Code B r} {p : Program B r} {pc : ℕ}
+/-- Extract the right half of a `Code.seq` containment witness at offset `pc + c₁.size`. -/
+theorem contains_seq_right {c₁ c₂ : Code B r} {p : Program B r} {pc : ℕ}
     (hp : p.Contains pc ((Code.seq c₁ c₂).assemble pc)) :
     p.Contains (pc + c₁.size) (c₂.assemble (pc + c₁.size)) := by
   simpa only [Code.length_assemble] using

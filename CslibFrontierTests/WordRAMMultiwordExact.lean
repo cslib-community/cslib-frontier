@@ -15,7 +15,7 @@ import CslibFrontier.Computability.WordRAM.MapOp
 
 Verifies that an ordinary `module` importer (without `import all`) can execute, lift to an
 arbitrary memory frontier via `ExecBounded.of_execWithin_regOnly`, and transport along
-`Basis.Simulates.exactStandard` all twelve unexposed `*Code` definitions of
+`Basis.Simulates.exactStandard` all twelve `*Code` definitions of
 `Cslib.WordRAM.Multiword.Exact` solely through their public layout abbreviations and specs.
 -/
 

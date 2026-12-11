@@ -20,7 +20,6 @@ basis. It tracks the encoded prefix, instruction count, and preservation of memo
 ## Main definitions
 
 * `Circuit.prefix`: completed node values, with future entries zeroed.
-* `Circuit.nop`: one-instruction no-op terminator.
 * `Circuit.run`: sequential composition of a supplied node compiler.
 
 ## Main results
@@ -74,7 +73,7 @@ theorem admissible_congr {w : â„•} {d : Fin n} {op : Operation n} {v u : Fin n â
 end Operation
 
 /-- A one-instruction terminator that copies a workspace register to itself. -/
-def nop : Code .standard (Bank.capacity n + 4) :=
+private def nop : Code .standard (Bank.capacity n + 4) :=
   .op (.copy Workspace.carry Workspace.carry)
 
 /-- Execute up to `fuel` consecutive nodes, stopping at the end of the graph. -/

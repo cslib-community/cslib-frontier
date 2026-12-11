@@ -16,7 +16,6 @@ import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Multi-limb adaptive-adversary resizable simulation (`rMulti_rSim_core`)
@@ -132,7 +131,7 @@ private theorem rMulti_rand_rSim {r C a base w₁ w₂ Lp n : ℕ}
       ((RCode.ofCode (multiRandCode C a d s)).rename (f ∘ Fin.castAdd 1)) x μm
       (multiRandExpectedSteps C a) :=
     rSim_of_execRCodeDist_rename_exact hf1 (heq_x ▸ hμm)
-  rw [rCode_rename_comp]
+  rw [RCode.rename_comp]
   dsimp only
   intro p pc hp
   obtain ⟨hs, he, hh⟩ := hsim hp

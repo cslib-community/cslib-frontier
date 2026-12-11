@@ -29,8 +29,7 @@ physical word, and division and remainder recover an exact digit and carry.
   `Cslib.WordRAM.Multiword.LimbUpdate.digit`: register allocation for the schoolbook limb update.
 * `Cslib.WordRAM.Multiword.LimbUpdate.program`: five standard RAM instructions implementing
   one schoolbook multiply-add update.
-* `Cslib.WordRAM.Multiword.LimbUpdate.setup`,
-  `Cslib.WordRAM.Multiword.LimbUpdate.initializedProgram`: compute the half-word radix and
+* `Cslib.WordRAM.Multiword.LimbUpdate.initializedProgram`: compute the half-word radix and
   perform the update in ten instructions, with no preloaded radix.
 
 ## Main results
@@ -140,7 +139,7 @@ theorem size_program : program.size = 5 := rfl
 
 /-- Compute the radix from the physical word size, using only the two output registers as
 workspace. The four input digits are preserved. -/
-def setup : Code .standard 7 := ram[
+private def setup : Code .standard 7 := ram[
   total ← width%;
   digit ← #2;
   base ← total / digit;

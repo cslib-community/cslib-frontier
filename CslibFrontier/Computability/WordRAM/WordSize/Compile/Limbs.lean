@@ -15,7 +15,6 @@ import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.UpdateSimp
-import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -36,7 +35,7 @@ and register-map transport helpers, and register-only word/limb conversion subro
 ## Main results
 
 * `two_pow_le_radix_pow`, `le_packedWords_of_le`, `bounded_of_map_eq`, `value_of_map_eq`,
-  `eq_zero_of_add_mul_lt`, `isRegOnlyCode_rename`, `contains_seq_right`,
+  `eq_zero_of_add_mul_lt`, `isRegOnlyCode_rename`,
   `loadWordConstCode_exec`, `radixSetupCode_exec`, `splitWordCode_exec`, `loadConstCode_exec`,
   `assembleSatCode_exec`, `assembleLimbsCode_exec`.
 -/
@@ -820,13 +819,5 @@ theorem isRegOnlyCode_rename {m n : ℕ} (f : Fin m → Fin n) (c : Code .exact 
   | skip => trivial
   | loop _ _ ih | loopUntil _ _ ih => exact ih h
   | rand => exact h
-
-
-/-- Extract the right half of a `Code.seq` containment witness at offset `pc + c₁.size`. -/
-theorem contains_seq_right {B : Basis} {n pc : ℕ} {p : Program B n} {c₁ c₂ : Code B n}
-    (hp : p.Contains pc ((Code.seq c₁ c₂).assemble pc)) :
-    p.Contains (pc + c₁.size) (c₂.assemble (pc + c₁.size)) := by
-  have h := hp.append_right
-  rwa [Cslib.Program.Code.length_assemble] at h
 
 end Cslib.WordRAM.WordSize

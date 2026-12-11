@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.WordRAM.Randomized.ExpectedCalls
 public import CslibFrontier.Computability.WordRAM.WordSize.Randomized.Dist
 public import CslibFrontier.Computability.WordRAM.WordSize.RandomizedResizable.RSim
 import CslibFrontier.Foundations.Analysis.ENNRealTsum
+import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -301,7 +302,7 @@ theorem compileCodeRand_program {isExact : Bool} {C a r base S w₁ w₂ : ℕ}
       injection hc₂ with _ hd
       subst hd
       exact hne ((decodeMulti_eq hr₁ ht₁).symm.trans (decodeMulti_eq hr₂ ht₂))
-  obtain ⟨hash, heq_fib⟩ := iSup_disjoint_fiber_eq (Prod.fst <$> m).eval
+  obtain ⟨hash, heq_fib⟩ := Cslib.Probability.PMF.iSup_disjoint_fiber_eq (Prod.fst <$> m).eval
     (fun t => evalRand w₂ p t ⟨0, tgt⟩) (bidirHaltedFiber r C a base S w₁ w₂ src.mem tgt.mem)
     (RandCfg.haltedSet _)
     (fun y => evalRand_toOuterMeasure_mono w₂ p _ fun _ ⟨v, d, h, _⟩ => ⟨v, d, h⟩)

@@ -395,8 +395,7 @@ private theorem single_execRandBounded {isExact : Bool} {r base S w₁ w₂ : �
         simp only [ProbComp.expect_bind, ProbComp.expect_pure, Nat.cast_one, ProbComp.expect_const,
           mul_one]
         exact_mod_cast (by decide : 1 ≤ singleStepFactor)⟩
-    · obtain ⟨k, _, _, hk, hp, rfl⟩ := hasTrace_bind_iff.mp htr
-      cases hp
+    · obtain ⟨k, _, _, hk, ⟨⟩, rfl⟩ := hasTrace_bind_iff.mp htr
       cases hk with
       | step j hj =>
         cases hj
@@ -404,10 +403,7 @@ private theorem single_execRandBounded {isExact : Bool} {r base S w₁ w₂ : �
         exact ⟨(x.set d j'.val, 1), 1,
           hasTrace_bind_iff.mpr ⟨j', 1, 0, .step j' (.pure j'), .pure _, rfl⟩,
           ⟨singleRel_set hle hrel d (hwf.of_le (Nat.le_of_lt_succ j'.isLt)), htail, fun _ _ => rfl⟩,
-          by
-            dsimp [singleStepFactor]
-            omega,
-          le_rfl⟩
+          show 1 ≤ singleStepFactor * 1 by decide, le_rfl⟩
     · generalize hrv : tgt.regs (singleReg r s) = b₂ at hre ⊢
       subst hre
       simp only [ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind,
@@ -418,9 +414,7 @@ private theorem single_execRandBounded {isExact : Bool} {r base S w₁ w₂ : �
     obtain ⟨m₁', hm₁', ht₁, hd₁, he₁⟩ := ih₁ htail hrel
     obtain ⟨pick, hc₂, hts, hds, hes⟩ := singleExec_bind (c₂ := c₂) (m₁ := (m₁, m₁')) (extra := 0)
       L htail h₁ ht₁ hd₁ he₁ (by omega) fun z₁ hz₁ ht' u hu => ih₂ z₁ hz₁ ht' hu
-    exact ⟨_, by
-        rw [compileCodeSingleWithRand_seq]
-        exact ExecRandBounded.seq hm₁' hc₂,
+    exact ⟨_, by simpa only [compileCodeSingleWithRand_seq] using ExecRandBounded.seq hm₁' hc₂,
       by simpa using hts, by simpa using hds, by simpa using hes⟩
   | @branch_pos _ _ _ _ _ hc _ ih | @branch_neg _ _ _ _ _ hc _ ih =>
     obtain ⟨m', hm', ht, hd, he⟩ := ih htail hrel
@@ -433,10 +427,8 @@ private theorem single_execRandBounded {isExact : Bool} {r base S w₁ w₂ : �
       obtain ⟨z₀', htr₀, rfl⟩ := hasTrace_map_iff.mp htr
       obtain ⟨z₀, q, htz, hzr, hzs, hzq⟩ := ht z₀' q' htr₀
       exact ⟨(_, _), q, hasTrace_map_iff.mpr ⟨z₀, htz, rfl⟩, hzr,
-        by
-          dsimp [singleStepFactor] at hzs ⊢
-          omega,
-        hzq⟩
+        by simpa only [Nat.mul_add] using
+          Nat.add_le_add hzs (Nat.le_mul_of_pos_left _ (by decide : 0 < singleStepFactor)), hzq⟩
     · simp only [ProbComp.expect_map, Nat.cast_add, Nat.cast_one, Nat.cast_ofNat,
         ProbComp.expect_add, ProbComp.expect_const, mul_add]
       exact add_le_add he (by norm_num [singleStepFactor])
@@ -449,29 +441,23 @@ private theorem single_execRandBounded {isExact : Bool} {r base S w₁ w₂ : �
     · intro _ _ htr
       cases htr
       exact ⟨_, 0, .pure _, ⟨hrel, htail, fun _ _ => rfl⟩, by norm_num [singleStepFactor], le_rfl⟩
-    · simp only [ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]
-      exact congrArg PMF.pure (decodeSingle_eq hrel htail)
+    · simp [decodeSingle_eq hrel htail]
     · simp only [ProbComp.expect_pure, Nat.cast_one, Nat.cast_ofNat]
       norm_num [singleStepFactor]
   | @loop_iter cond body _ m₁ m₂ hc h₁ _ ih₁ ih₂ =>
     obtain ⟨m₁', hm₁', ht₁, hd₁, he₁⟩ := ih₁ htail hrel
     obtain ⟨pick, hc₂, hts, hds, hes⟩ := singleExec_bind (c₂ := .loop cond body) (m₁ := (m₁, m₁'))
       (extra := 2) L htail h₁ ht₁ hd₁ he₁ (by decide) fun z₁ hz₁ ht' u hu => ih₂ z₁ hz₁ ht' hu
-    exact ⟨_, by
-      rw [compileCodeSingleWithRand_loop]
-      exact hm₁'.loop_iter ((hcd hrel _).mpr hc) fun z' hz' => by
-        rw [← compileCodeSingleWithRand_loop]
-        exact hc₂ z' hz', hts, hds, hes⟩
+    exact ⟨_, (compileCodeSingleWithRand_loop ..).symm ▸ hm₁'.loop_iter ((hcd hrel _).mpr hc)
+      fun z' hz' => compileCodeSingleWithRand_loop .. ▸ hc₂ z' hz', hts, hds, hes⟩
   | @loopUntil_iter cond body _ m₁ m₂ hc h₁ _ ih₁ ih₂ =>
     obtain ⟨m₁', hm₁', ht₁, hd₁, he₁⟩ := ih₁ htail hrel
     obtain ⟨pick, hc₂, hts, hds, hes⟩ := singleExec_bind (c₂ := .loopUntil cond body)
       (m₁ := (m₁, m₁')) (extra := 2) L htail h₁ ht₁ hd₁ he₁ (by decide)
       fun z₁ hz₁ ht' u hu => ih₂ z₁ hz₁ ht' hu
-    exact ⟨_, by
-      rw [compileCodeSingleWithRand_loopUntil]
-      exact hm₁'.loopUntil_iter (mt (hcd hrel _).mp hc) fun z' hz' => by
-        rw [← compileCodeSingleWithRand_loopUntil]
-        exact hc₂ z' hz', hts, hds, hes⟩
+    exact ⟨_, (compileCodeSingleWithRand_loopUntil ..).symm ▸ hm₁'.loopUntil_iter
+      (mt (hcd hrel _).mp hc) fun z' hz' => compileCodeSingleWithRand_loopUntil .. ▸ hc₂ z' hz',
+      hts, hds, hes⟩
 
 /-- Lift a `QueriesSatisfy` invariant through a `ProbComp` bind. -/
 theorem queriesSatisfy_bind_inv {α β : Type} {P : ℕ → Prop} {m : ProbComp α}

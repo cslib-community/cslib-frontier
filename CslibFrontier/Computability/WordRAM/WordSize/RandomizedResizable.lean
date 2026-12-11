@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.WordRAM.WordSize.RandomizedResizable.F
 public import CslibFrontier.Computability.WordRAM.WordSize.RandomizedResizable.MultiSim
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.SuppCases
 
@@ -419,7 +420,8 @@ private theorem rSim_to_program_props {C a r base S_peak w₁ w₂ : ℕ}
     injection h2 with _ hd
     subst hd
     exact hne (rMultiRel_unique hr₁ hr₂)
-  have hfib adv := iSup_disjoint_fiber_eq μ (fun t => evalRandDemonic w₂ adv p t ⟨0, tgt⟩)
+  have hfib adv := Cslib.Probability.PMF.iSup_disjoint_fiber_eq μ
+    (fun t => evalRandDemonic w₂ adv p t ⟨0, tgt⟩)
     (rBidirHaltedFiber r C a base w₁ w₂ tgt.mem) (RCfg.haltedSet _)
     (fun _ => evalRandDemonic_toOuterMeasure_mono w₂ adv p _ fun _ ⟨v, d, hc, _⟩ => ⟨v, d, hc⟩)
     (fun _ _ ⟨v, d, hc, _⟩ => ⟨v, d, hc⟩) hdisj fun y =>

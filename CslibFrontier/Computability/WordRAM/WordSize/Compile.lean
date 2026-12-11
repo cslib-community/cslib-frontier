@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.WordRAM.WordSize.Compile.Single
 public import CslibFrontier.Computability.WordRAM.WordSize.Compile.Multi
 import CslibFrontier.Computability.WordRAM.BoundedExecRename
 import CslibFrontier.Tactic.FinIndex
-import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Ring
 

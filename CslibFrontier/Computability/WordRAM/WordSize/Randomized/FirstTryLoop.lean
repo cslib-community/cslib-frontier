@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.WordRAM.WordSize.Randomized.Single
 import CslibFrontier.Computability.WordRAM.Randomized.Rename
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
-import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 

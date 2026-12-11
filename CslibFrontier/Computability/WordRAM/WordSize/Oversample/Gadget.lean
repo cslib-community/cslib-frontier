@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Multiword.Exact
 public import CslibFrontier.Computability.WordRAM.WordSize.Compile.Limbs
-import CslibFrontier.Tactic.UpdateSimp
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 
 /-!
 # Deterministic oversampling gadget layout and execution specs
@@ -465,46 +465,21 @@ private theorem radixPredSetup_exec {d a w₂ : ℕ} (hw₂ : 2 ≤ w₂) (x : D
   have hW : 4 ≤ osWorkSize d a := by
     dsimp [osWorkSize, divModRegs]
     omega
-  let e4 := workEmbed d a 4 hW
-  obtain ⟨u, hu, hub, huc, hum, _⟩ := radixSetupCode_exec (r := 0) hw₂ (x.comap e4)
-  have h1 := hu.rename (workEmbed_injective d a 4 hW)
-  let x1 := u.extend e4 x
-  have he4 := workEmbed_injective d a 4 hW
-  have hx1_b : x1.regs (e4 Multiword.Workspace.base) = radix w₂ :=
-    (he4.extend_apply u.regs x.regs Multiword.Workspace.base).trans hub
-  have hx1_c : x1.regs (e4 Multiword.Workspace.carry) = 1 :=
-    (he4.extend_apply u.regs x.regs Multiword.Workspace.carry).trans huc
-  have hsub : ExecWithin (B := .exact) w₂
-      (.op (.exactBin .sub (osRadixPred d a) (e4 Multiword.Workspace.base)
-        (e4 Multiword.Workspace.carry))) x1 (x1.set (osRadixPred d a) (radix w₂ - 1)) 1 :=
-    ExecWithin.op (by
-      simp only [Op.eval_exactBin, hx1_b, hx1_c, BinOp.evalExact, show 1 ≤ radix w₂ by omega,
-        ↓reduceIte, Option.bind_some]
-      exact Data.put_of_fits ((radix_fits hw₂).of_le (Nat.sub_le _ _)))
-  have hz := ExecWithin.const (B := .exact) (w := w₂) (d := osZero d a)
-    (x := x1.set (osRadixPred d a) (radix w₂ - 1)) (fits_zero w₂)
-  have hd := ExecWithin.const (B := .exact) (w := w₂) (d := oversampleDone d a)
-    (x := (x1.set (osRadixPred d a) (radix w₂ - 1)).set (osZero d a) 0) (fits_zero w₂)
-  refine ⟨_, h1.seq (hsub.seq (hz.seq hd)), ?_, ?_, by simp, hum, fun i hi => ?_⟩
-  · simp only [Data.set_regs, osRadixPred, osZero, oversampleDone]
-    update_simp
-  · simp only [Data.set_regs, osZero, oversampleDone]
-    update_simp
-  · have hnot : ∀ k : Fin 4, e4 k ≠ i := fun k hk => by
-      have : k.val = i.val := congrArg Fin.val hk
-      omega
-    have hi1 : i ≠ oversampleDone d a := Fin.ne_of_val_ne (by
-      dsimp [oversampleDone, osWorkSize] at hi ⊢
-      omega)
-    have hi2 : i ≠ osZero d a := Fin.ne_of_val_ne (by
-      dsimp [osZero, osWorkSize] at hi ⊢
-      omega)
-    have hi3 : i ≠ osRadixPred d a := Fin.ne_of_val_ne (by
-      dsimp [osRadixPred, osWorkSize] at hi ⊢
-      omega)
-    simp only [Data.set_regs, Function.update_of_ne hi1, Function.update_of_ne hi2,
-      Function.update_of_ne hi3]
-    exact Function.extend_apply' u.regs x.regs i fun ⟨k, hk⟩ => hnot k hk
+  obtain ⟨u, hu, hub, huc, hum, _⟩ :=
+    radixSetupCode_exec (r := 0) hw₂ (x.comap (workEmbed d a 4 hW))
+  obtain ⟨h1, hm1, hreg1, hfr1⟩ := exec_work_sub hW hu
+  have h1ex : ∃ y, ExecWithin w₂ ((radixSetupCode (r := 0)).rename (workEmbed d a 4 hW)) x y 5 ∧
+      y = u.extend (workEmbed d a 4 hW) x := ⟨_, h1, rfl⟩
+  refine WP.exists_execWithin ?_
+  dsimp only [radixPredSetup]
+  wram_call h1ex with _ rfl
+  wram_exec [hreg1, hub, huc, (radix_fits hw₂).of_le (Nat.sub_le _ _), show 1 ≤ radix w₂ by omega]
+  refine ⟨by wram_simp, by wram_simp, by wram_simp, hm1.trans hum, fun i hi => ?_⟩
+  have hne : i ≠ oversampleDone d a ∧ i ≠ osZero d a ∧ i ≠ osRadixPred d a := by
+    refine ⟨Fin.ne_of_val_ne ?_, Fin.ne_of_val_ne ?_, Fin.ne_of_val_ne ?_⟩ <;>
+      · dsimp [oversampleDone, osZero, osRadixPred, osWorkSize] at hi ⊢
+        omega
+  wram_simp [hne.1, hne.2.1, hne.2.2, hfr1 i (by omega)]
 
 private theorem computeMod_prepare {d a w₂ : ℕ} (hw₂ : 2 ≤ w₂) (x : Data (oversampleRegs d a))
     (hin : Bounded (radix w₂) x (oversampleIn d a)) :

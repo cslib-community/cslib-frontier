@@ -22,11 +22,10 @@ standard instruction per digit. Scalar arithmetic is provided separately in `Ban
 
 ## Main definitions
 
-* `Bank.constantDigits`, `Bank.constant`: canonical eighteen-digit decomposition and installation
-  of a width-dependent constant.
+* `Bank.constant`: installation of a width-dependent constant as eighteen half-word digits.
 * `Bank.boolean`: limbwise Boolean operations.
-* `Bank.inputReg`, `Bank.allRegs`, `Bank.clear`, `Bank.input`: the physical input register, the
-  list of all bank digit registers, bank initialization, and input loading.
+* `Bank.inputReg`, `Bank.clear`, `Bank.input`: the physical input register, bank initialization,
+  and input loading.
 
 ## Main results
 
@@ -48,7 +47,7 @@ variable {n : ℕ}
 
 /-- Canonical fixed-length digits; no computation depending on the run-time input is
 performed by the constant installer. -/
-def constantDigits (w z : ℕ) : List ℕ :=
+private def constantDigits (w z : ℕ) : List ℕ :=
   List.ofFn fun i : Fin 18 => z / radix w ^ i.val % radix w
 
 private theorem constantDigits_bounded {w : ℕ} (hw : 2 ≤ w) (z : ℕ) :
@@ -120,7 +119,7 @@ theorem exec_boolean {w : ℕ} (hw : 2 ≤ w) {f : BinOp} (hf : Bitwise.Supporte
 abbrev inputReg : Fin (capacity n + 4) := ⟨4, by dsimp [capacity]; omega⟩
 
 /-- All bank digits, excluding the forty-four physical workspace registers. -/
-def allRegs (n : ℕ) : List (Fin (capacity n + 4)) :=
+private def allRegs (n : ℕ) : List (Fin (capacity n + 4)) :=
   registers 40 (18 * n) (by dsimp [capacity]; omega)
 
 private theorem mem_allRegs (j : Fin n) {i : Fin (capacity n + 4)} (hi : i ∈ regs j) :

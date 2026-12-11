@@ -246,9 +246,7 @@ private theorem exec_divNormScaleV {w m n k : ℕ} (hw : 2 ≤ w) (hk : 2 ≤ k)
   have hs_fit : Fits w s := hs_lt.trans (radix_fits hw)
   have hvtop_t : vTop ≠ total := (digit_ne (slice_isDigit _ vTop (List.getElem_mem _))).1
   have ho_t : dmOne m n ≠ total := (digit_ne (by dsimp [IsDigit, dmOne]; omega)).1
-  have hs_dig : IsDigit (dmS m n) := by
-    dsimp [IsDigit, dmS]
-    omega
+  have hs_dig : IsDigit (dmS m n) := show 4 ≤ 4 + 3 * m + 4 * n + 2 by omega
   let s₁ := (x.set total (x.regs vTop + 1)).set (dmS m n) s
   have hs₁ : ExecWithin (B := .exact) w
       (.seq (.op (.exactBin .add total vTop (dmOne m n)))
@@ -265,8 +263,7 @@ private theorem exec_divNormScaleV {w m n k : ℕ} (hw : 2 ≤ w) (hk : 2 ≤ k)
   have hf₁₂ : Frame x s₂ (dmS m n :: v') :=
     frame_trans (frame_mono hf₁ (by simp))
       (frame_mono ⟨hm₂, fun i hi _ _ => hf₂r i hi⟩ (by simp))
-  have hs₂c_d {i : Fin (divModRegs m n)} (hi : IsDigit i) :
-      (s₂.set carry 0).regs i = s₂.regs i :=
+  have hs₂c_d {i : Fin (divModRegs m n)} (hi : IsDigit i) : (s₂.set carry 0).regs i = s₂.regs i :=
     Function.update_of_ne (digit_ne hi).2.1 0 s₂.regs
   have hs₂s : s₂.regs (dmS m n) = s := by
     rw [hf₂r _ hs_not_v']
@@ -276,13 +273,8 @@ private theorem exec_divNormScaleV {w m n k : ℕ} (hw : 2 ≤ w) (hk : 2 ≤ k)
       (List.mem_cons.mp hi).elim (fun h => h ▸ hs_dig) (hv'_d i)).trans hbase
   have hs₂_v : ∀ i ∈ v, s₂.regs i = x.regs i := fun i hi =>
     dm_keep_in hf₁₂ (fun d hd => (List.mem_cons.mp hd).elim
-      (fun h => by
-        rw [h]
-        dsimp [dmS]
-        omega)
-      (fun h => by
-        have := Schoolbook.registers_bounds (List.mem_of_mem_take h)
-        omega))
+      (fun h => h ▸ show 4 + m + n ≤ 4 + 3 * m + 4 * n + 2 by omega)
+      (fun h => (Schoolbook.registers_bounds (List.mem_of_mem_take h)).1.trans' (by omega)))
       (List.mem_append_right _ (List.mem_of_mem_take hi))
   obtain ⟨s₃, hs₃, hs₃v', _, hs₃eq, hf₃⟩ := exec_mulAddRow (w := w) (dmS m n) v v'
     (by simp [v, v', divModDivisor, dmVBuf, Schoolbook.registers, hkn]) hs_dig
@@ -290,15 +282,10 @@ private theorem exec_divNormScaleV {w m n k : ℕ} (hw : 2 ≤ w) (hk : 2 ≤ k)
     (fun i hi hj => slice_disjoint (Or.inr (by omega))
       (List.mem_of_mem_take hi) (List.mem_of_mem_take hj))
     (s₂.set carry 0) (by rw [Data.set_regs, Function.update_of_ne base_ne_carry, hs₂b])
-    (by
-      rw [hs₂c_d hs_dig, hs₂s]
-      exact hs_lt)
-    (fun i hi => by
-      rw [hs₂c_d (slice_isDigit _ i (List.mem_of_mem_take hi)), hs₂_v i hi]
-      exact hv i (List.mem_of_mem_take hi))
-    (fun i hi => by
-      rw [hs₂c_d (hv'_d i hi), hs₂0 i hi]
-      exact Nat.two_pow_pos _)
+    ((hs₂c_d hs_dig).trans hs₂s ▸ hs_lt)
+    (fun i hi => (hs₂c_d (slice_isDigit _ i (List.mem_of_mem_take hi))).trans (hs₂_v i hi) ▸
+      hv i (List.mem_of_mem_take hi))
+    (fun i hi => lt_of_eq_of_lt ((hs₂c_d (hv'_d i hi)).trans (hs₂0 i hi)) (Nat.two_pow_pos _))
     (Nat.two_pow_pos _)
   have hv_len : v.length = k := by simp [v, divModDivisor, Schoolbook.registers, hkn]
   have hv'_len : v'.length = k := by simp [v', dmVBuf, Schoolbook.registers, hkn]
@@ -314,28 +301,17 @@ private theorem exec_divNormScaleV {w m n k : ℕ} (hw : 2 ≤ w) (hk : 2 ≤ k)
     rw [← pow_succ', Nat.sub_add_cancel (by omega)]
   have hsv_lt : s * value (radix w) x (divModDivisor m n) < radix w ^ k :=
     lt_of_lt_of_le (Nat.mul_lt_mul_of_pos_left hv_sp.2 hs_pos)
-      (by
-        rw [← Nat.mul_assoc, ← hpow]
-        exact Nat.mul_le_mul_right _ hs_mul_le)
+      (by simpa only [Nat.mul_assoc, hpow] using Nat.mul_le_mul_right (radix w ^ (k - 1)) hs_mul_le)
   have hs₃v'_val : value (radix w) s₃ v' = s * value (radix w) x (divModDivisor m n) := by
-    have hc0 : s₃.regs carry = 0 := by
-      by_contra hne
-      have := Nat.le_mul_of_pos_right (radix w ^ k) (Nat.pos_of_ne_zero hne)
-      omega
-    rw [hc0, mul_zero, add_zero] at hs₃eq
-    exact hs₃eq
+    have hc0 : s₃.regs carry = 0 := by nlinarith [Nat.pow_pos (show 0 < radix w by omega) (n := k)]
+    simpa only [hc0, mul_zero, add_zero] using hs₃eq
   have hk_v' : k - 1 < v'.length := by omega
   have hv'sp := value_split_top1 (by omega) hv'_len hs₃v'
   rw [hs₃v'_val] at hv'sp
   have htop_lt' : s * x.regs vTop < s₃.regs (v'[k - 1]'hk_v') + 1 :=
     Nat.lt_of_mul_lt_mul_right (lt_of_le_of_lt
-      (by
-        rw [Nat.mul_assoc]
-        exact Nat.mul_le_mul_left s hv_sp.1) hv'sp.2)
-  refine ⟨s₃, (hs₁.seq (hs₂.seq ((ExecWithin.const (fits_zero w)).seq hs₃))).mono
-      (by
-        rw [hv'_len]
-        omega),
+      (by simpa only [Nat.mul_assoc] using Nat.mul_le_mul_left s hv_sp.1) hv'sp.2)
+  refine ⟨s₃, (hs₁.seq (hs₂.seq ((ExecWithin.const (fits_zero w)).seq hs₃))).mono (by omega),
     hs₃v', hs₃v'_val, Nat.le_trans hs_norm (Nat.mul_le_mul_left 2 (Nat.le_of_lt_succ htop_lt')),
     (hf₃.digit_regs hs_dig hs_not_v').trans (by rw [hs₂c_d hs_dig, hs₂s]),
     (hf₃.base_regs hv'_d).trans (by rw [Data.set_regs, Function.update_of_ne base_ne_carry, hs₂b]),

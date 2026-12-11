@@ -63,7 +63,7 @@ def cell (b d : Fin (r + 4)) : Code .standard (r + 4) := ram[
   borrow ← one - borrow ]
 
 /-- Exact result, including arithmetic workspace. -/
-def cellResult (x : Data (r + 4)) (b d : Fin (r + 4)) : Data (r + 4) :=
+@[expose] def cellResult (x : Data (r + 4)) (b d : Fin (r + 4)) : Data (r + 4) :=
   let t := x.regs base + x.regs d - x.regs b - x.regs borrow
   ((x.set total t).set d (t % x.regs base)).set borrow (1 - t / x.regs base)
 
@@ -229,21 +229,19 @@ theorem exec_borrow {w : ℕ} (hw : 2 ≤ w) (bs ds : List (Fin (r + 4)))
   refine WP.Exact.exists_exec ?_
   wram_exec [program, radix_fits hw]
   refine WP.Exact.name fun z hzx => ?_
-  have hz (i : Fin (r + 4)) (hi : IsDigit i) : z.regs i = x.regs i := by
+  subst hzx
+  have hz (i : Fin (r + 4)) (hi : IsDigit i) :
+      (((x.set base (radix w)).set one 1).set borrow 0).regs i = x.regs i := by
     obtain ⟨_, hc, hb, ho⟩ := digit_ne hi
-    rw [hzx]
     wram_simp
-  wram_call (exec_digits hw bs ds hlen hbs hds hnd hdis z
-    (by rw [hzx]; wram_simp) (by rw [hzx]; wram_simp)
+  wram_call (exec_digits hw bs ds hlen hbs hds hnd hdis _
+    (by wram_simp) (by wram_simp)
     (fun i hi => hz i (hbs i hi) ▸ hb i hi)
-    (fun i hi => hz i (hds i hi) ▸ hd i hi) (by rw [hzx]; wram_simp))
+    (fun i hi => hz i (hds i hi) ▸ hd i hi) (by wram_simp))
     with y ⟨hyd, hyc, hyeq, hyf⟩
-  have hzbor : z.regs borrow = 0 := by
-    rw [hzx]
-    wram_simp
-  refine ⟨trivial, hyd, hyc,
-    (hyf.zero_regs hds).trans (by rw [hzx]; wram_simp), ?_,
-    by rw [hyf.1, hzx]; rfl, fun i hi hid => (hyf.digit_regs hi hid).trans (hz i hi)⟩
+  have hzbor : (((x.set base (radix w)).set one 1).set borrow 0).regs borrow = 0 := by wram_simp
+  refine ⟨trivial, hyd, hyc, (hyf.zero_regs hds).trans (by wram_simp), ?_,
+    hyf.1, fun i hi hid => (hyf.digit_regs hi hid).trans (hz i hi)⟩
   simpa only [value_congr (β := radix w) fun i hi => hz i (hbs i hi),
     value_congr (β := radix w) fun i hi => hz i (hds i hi), hzbor, Nat.add_zero] using hyeq
 

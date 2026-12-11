@@ -527,40 +527,30 @@ private theorem exec_divDigitStep {w k : ℕ} (hw : 2 ≤ w) (hk : 2 ≤ k) (L :
   wram_call (adjStep hf₁₃ hs₃p hs₃qlt (hs₃q ▸ hs₃peq)) with
     s₄ ⟨hs₄q, _, hs₄p, hs₄peq, hf₁₄⟩
   obtain ⟨sb4, so4, sw4, _, su4, _⟩ := L.frame_keep hf₁₄ hbase hone hwin hv
-  have hs₄_exact : s₄.regs L.qHat = U / V := by
-    rw [hs₄q, hs₃q, hs₂q, hs₁q]
-    exact two_adjust_eq_div hV_pos hq_le hq_up
+  have hs₄_exact : s₄.regs L.qHat = U / V :=
+    hs₄q.trans (hs₃q ▸ hs₂q ▸ hs₁q ▸ two_adjust_eq_div hV_pos hq_le hq_up)
   wram_exec
   refine WP.name fun s₅ hs₅ => ?_
-  have hf₄₅ : Frame s₄ s₅ [zero] := hs₅ ▸ frame_trans (frame_set_mem s₄ _) (frame_set_carry _ 0 _)
-  have hs₅b : s₅.regs base = radix w := by
-    rw [hs₅]
-    wram_simp [sb4]
+  subst hs₅
+  have hf₄₅ : Frame s₄ ((s₄.set zero (s₄.regs L.oneR)).set carry 0) [zero] :=
+    frame_trans (frame_set_mem s₄ _) (frame_set_carry _ 0 _)
+  have hs₅b : ((s₄.set zero (s₄.regs L.oneR)).set carry 0).regs base = radix w := by wram_simp [sb4]
   have hnz {i : Fin (r + 4)} (hi : IsDigit i) : i ∉ ([zero] : List (Fin (r + 4))) := fun hm =>
     (digit_ne hi).2.2.2 (List.mem_singleton.mp hm)
   wram_call (exec_subDigits hw L.win prod L.win rfl (by simp [prod, L.hp_len, L.hwin_len])
-    hw_d hp_d hw_d hd.win_nodup hd.disj_wp (Or.inl rfl) s₅ hs₅b
-    (by
-      rw [hs₅]
-      wram_simp [so4])
+    hw_d hp_d hw_d hd.win_nodup hd.disj_wp (Or.inl rfl) _ hs₅b (by wram_simp [so4])
     (hf₄₅.bounded_of_digits hw_d (fun i hi => hnz (hw_d i hi)) sw4)
     (hf₄₅.bounded_of_digits hp_d (fun i hi => hnz (hp_d i hi)) hs₄p)
-    (by
-      rw [hs₅]
-      wram_simp)) with s₆ ⟨hs₆w, hs₆c, hs₆eq, hf₆⟩
+    (by wram_simp)) with s₆ ⟨hs₆w, hs₆c, hs₆eq, hf₆⟩
   rw [hf₄₅.value_eq_of_digits hw_d (fun i hi => hnz (hw_d i hi)),
-    hf₄₅.value_eq_of_digits hp_d (fun i hi => hnz (hp_d i hi)),
-    su4, hs₄peq, ← hs₄q, hs₄_exact,
-    show s₅.regs carry = 0 by
-      rw [hs₅]
-      wram_simp,
+    hf₄₅.value_eq_of_digits hp_d (fun i hi => hnz (hp_d i hi)), su4, hs₄peq, ← hs₄q, hs₄_exact,
+    show ((s₄.set zero (s₄.regs L.oneR)).set carry 0).regs carry = 0 by wram_simp,
     add_zero] at hs₆eq
   have hb0 : s₆.regs carry = 0 :=
     (borrow_eq_zero_iff (value_lt_pow hs₆w) hs₆c hs₆eq).mpr (Nat.div_mul_le_self U V)
   have hrem_eq : value (radix w) s₆ L.win = U % V := by
-    have hmd := Nat.mod_add_div U V
     rw [hb0, zero_mul, add_zero] at hs₆eq
-    linarith
+    linarith [Nat.mod_add_div U V]
   have hV_lt : V < radix w ^ k := by simpa [L.hv_len] using value_lt_pow hv
   have htop_zero : s₆.regs wHi = 0 :=
     top_limb_zero_of_lt L.hwin_len hs₆w (hrem_eq ▸ (Nat.mod_lt U hV_pos).trans hV_lt)
@@ -570,10 +560,7 @@ private theorem exec_divDigitStep {w k : ℕ} (hw : 2 ≤ w) (hk : 2 ≤ k) (L :
       ((hf₄₅.digit_regs hq_d (by simp [(digit_ne hq_d).2.2.2])).trans hs₄_exact)
   have hyw : ∀ i ∈ L.win, (s₆.set qDst (s₆.regs L.qHat)).regs i = s₆.regs i := fun i hi =>
     Function.update_of_ne (by grind) _ _
-  refine ⟨by
-      rw [L.hp_len, L.hwin_len]
-      omega,
-    fun i hi => hyw i hi ▸ hs₆w i hi,
+  refine ⟨by linarith [L.hp_len, L.hwin_len], fun i hi => hyw i hi ▸ hs₆w i hi,
     by wram_simp [hq_s₆, hq_lt], by wram_simp [hq_s₆], ?_,
     by wram_simp [(digit_ne hqd_d).2.2.1.symm, (hf₆.base_regs hw_d).trans hs₅b],
     hf₆.1.trans (hf₄₅.1.trans hf₁₄.1), fun i hid hni => ?_⟩

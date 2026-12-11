@@ -13,7 +13,6 @@ import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Multi-limb Word-RAM word-size operation and code compiler (`w₁ ≤ C * w₂`)

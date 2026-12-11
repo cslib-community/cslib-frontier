@@ -12,7 +12,6 @@ import CslibFrontier.Computability.WordRAM.BoundedExecRename
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.StrideOmega
-import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.WramOmega
 
 /-!

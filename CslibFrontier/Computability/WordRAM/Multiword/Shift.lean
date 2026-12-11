@@ -209,7 +209,7 @@ private theorem exec_finish {w : ℕ} (hw : 2 ≤ w)
       (.seq (.op (.bin .sub total total zero)) (dispatch as ds))
 
 /-- Exact instruction-list size before the three-instruction initialization. -/
-def codeSize : ℕ → ℕ → ℕ
+@[expose] def codeSize : ℕ → ℕ → ℕ
   | 0, n => n + 4
   | m + 1, n => codeSize m n + n + 3 * (m + 1) + 6
 

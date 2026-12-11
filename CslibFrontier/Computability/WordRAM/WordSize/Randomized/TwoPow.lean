@@ -12,7 +12,6 @@ import CslibFrontier.Computability.WordRAM.Randomized.Rename
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Dyadic worst-case zero-retry bidirectional simulation
@@ -477,27 +476,45 @@ private theorem multi_execRandBounded_two_pow_core {isExact : Bool}
     let L := base + packedWords S w₁ w₂
     let F := randMultiFirstTryFactor C a maxBits
     let K := oversampleDigits (3 * C) a
-    let post (baseMem : ℕ → ℕ) (slack : ℕ) (m' : ProbComp (Data (multiRegs r D) × ℕ)) : Prop :=
-      (∀ z' q', HasTrace m' z' q' → ∃ z q, HasTrace m z q ∧
+    let post (m₀ : ProbComp (Data r × ℕ)) (baseMem : ℕ → ℕ) (slack : ℕ)
+        (m' : ProbComp (Data (multiRegs r D) × ℕ)) : Prop :=
+      (∀ z' q', HasTrace m' z' q' → ∃ z q, HasTrace m₀ z q ∧
         MultiRel r D base S w₁ w₂ z.1 z'.1 ∧ (∀ k, S ≤ k → z.1.mem k = tailMem k) ∧
         (∀ k < base, z'.1.mem k = baseMem k) ∧ z'.2 + slack ≤ F * z.2 ∧ q' ≤ K * q) ∧
       (Prod.fst <$> m').eval.map (decodeMultiData r D base S w₁ w₂ tailMem) =
-        (Prod.fst <$> m).eval
+        (Prod.fst <$> m₀).eval
     (∀ tgt, MultiRel r D base S w₁ w₂ src tgt →
       ∃ m', ExecRandBounded w₂ L (compileCodeMultiWithRand isExact cap (multiRandCode C a) c) tgt
         m' ∧
-        post tgt.mem 0 m') ∧
+        post m tgt.mem 0 m') ∧
     (∀ isUntil cond body, c = (if isUntil then .loopUntil cond body else .loop cond body) →
       ∀ tgt, MultiRel r D base S w₁ w₂ src tgt → MultiLoopSynced r D cond src tgt →
         ∃ m', ExecRandBounded w₂ L (multiLoopCode C a isUntil cond body) tgt m' ∧
-          post tgt.mem (6 * D + 5) m') := by
+          post m tgt.mem (6 * D + 5) m') := by
   classical
-  let cap := oversampleCap C a
-  let D := 3 * cap
-  set L := base + packedWords S w₁ w₂
-  set F := randMultiFirstTryFactor C a maxBits
-  set K := oversampleDigits (3 * C) a
+  intro cap D L F K post
   have hFop : multiStepFactor cap maxBits ≤ F := le_max_left _ _
+  have mkLoop {x : Data r} {m₀ : ProbComp (Data r × ℕ)} (b : Bool) (cond : Cond r)
+      (body : Code (wordBasis isExact) r) (hstep : ∀ z ∈ m₀.support, 1 ≤ z.2)
+      (hi : ∀ tgt, MultiRel r D base S w₁ w₂ x tgt → MultiLoopSynced r D cond x tgt →
+        ∃ m', ExecRandBounded w₂ L (multiLoopCode C a b cond body) tgt m' ∧
+          post m₀ tgt.mem (6 * D + 5) m') :
+      (∀ tgt, MultiRel r D base S w₁ w₂ x tgt →
+        ∃ m', ExecRandBounded w₂ L (compileCodeMultiWithRand isExact cap (multiRandCode C a)
+          (if b then .loopUntil cond body else .loop cond body)) tgt m' ∧ post m₀ tgt.mem 0 m') ∧
+      (∀ isUntil cond' body',
+        (if b then Code.loopUntil cond body else Code.loop cond body) =
+          (if isUntil then Code.loopUntil cond' body' else Code.loop cond' body') →
+        ∀ tgt, MultiRel r D base S w₁ w₂ x tgt → MultiLoopSynced r D cond' x tgt →
+          ∃ m', ExecRandBounded w₂ L (multiLoopCode C a isUntil cond' body') tgt m' ∧
+            post m₀ tgt.mem (6 * D + 5) m') :=
+    ⟨fun tgt hrel => by
+      cases b
+      · exact compileCodeMultiWithRand_loop .. ▸ multi_two_pow_prepend_cond hw₂ hstep hrel hi
+      · exact compileCodeMultiWithRand_loopUntil .. ▸ multi_two_pow_prepend_cond hw₂ hstep hrel hi,
+     fun u _ _ heq => by
+      cases b <;> cases u <;> cases heq
+      all_goals exact hi⟩
   induction h with
   | @skip x =>
     refine ⟨fun tgt hrel => ⟨pure (tgt, 0),
@@ -516,7 +533,7 @@ private theorem multi_execRandBounded_two_pow_core {isExact : Bool}
       ExecRandBounded.of_execBoundedExact hey, fun _ _ htr => by
         cases htr
         exact ⟨(y, 1), 0, .pure _, hry, hst, hmy, by nlinarith, by omega⟩,
-      by simp [decodeMulti_eq hry hst]⟩
+      by simp [D, cap, decodeMulti_eq hry hst]⟩
   | @rand d s x _ =>
     exact ⟨fun tgt hrel => multiTwoPow_rand hw₂ hC d s htail hrel hpow,
       fun u _ _ hc => by cases u <;> cases hc⟩
@@ -539,61 +556,31 @@ private theorem multi_execRandBounded_two_pow_core {isExact : Bool}
         ((OracleComp.queriesSatisfy_map_iff _ _).mp hpow)).1 yc hryc,
       fun u _ _ heq => by cases u <;> cases heq⟩
   | @loop_exit cond body _ hc =>
-    have hi := multiTwoPow_loopExit (C := C) (a := a) (w₁ := w₁) (maxBits := maxBits) (w₂ := w₂)
-      (base := base) (S := S) false cond body htail hc
-    exact ⟨fun tgt hrel => by
-      rw [compileCodeMultiWithRand_loop]
-      exact multi_two_pow_prepend_cond hw₂ (fun z hz => by
-        supp_cases hz
-        omega) hrel hi, by
-      rintro ⟨⟩ _ _ heq
-      · obtain ⟨rfl, rfl⟩ := heq
-        exact hi
-      · cases heq⟩
+    exact mkLoop false cond body (fun z hz => by simp_all)
+      (multiTwoPow_loopExit false cond body htail hc)
   | @loopUntil_exit cond body _ hc =>
-    have hi := multiTwoPow_loopExit (C := C) (a := a) (w₁ := w₁) (maxBits := maxBits) (w₂ := w₂)
-      (base := base) (S := S) true cond body htail hc
-    exact ⟨fun tgt hrel => by
-      rw [compileCodeMultiWithRand_loopUntil]
-      exact multi_two_pow_prepend_cond hw₂ (fun z hz => by
-        supp_cases hz
-        omega) hrel hi, by
-      rintro ⟨⟩ _ _ heq
-      · cases heq
-      · obtain ⟨rfl, rfl⟩ := heq
-        exact hi⟩
+    exact mkLoop true cond body (fun z hz => by simp_all)
+      (multiTwoPow_loopExit true cond body htail hc)
   | @loop_iter cond body _ _ _ hc h₁ _ ih₁ ih₂ =>
     obtain ⟨hp₁, hp₂⟩ := queriesSatisfy_bind_inv hpow
-    have hi tgt hrel hsy := multiTwoPow_loopIter hw₂ false cond body htail hc h₁ tgt hrel hsy
-      ((ih₁ hbits htail hp₁).1 tgt hrel) fun z₁ hz₁ u hru hsy' =>
-        (ih₂ z₁ hz₁ hbits (fun j hj => (execRandBounded_mem_tail h₁ _ hz₁ j hj).trans (htail j hj))
-          (queriesSatisfy_bind_inv (hp₂ _ hz₁)).1).2 false cond body rfl u hru hsy'
-    exact ⟨fun tgt hrel => by
-      rw [compileCodeMultiWithRand_loop]
-      exact multi_two_pow_prepend_cond hw₂
-        (fun z hz => by
-          supp_cases hz with ⟨_, _, _, _, rfl⟩
-          omega) hrel hi, by
-      rintro ⟨⟩ _ _ heq
-      · obtain ⟨rfl, rfl⟩ := heq
-        exact hi
-      · cases heq⟩
+    exact mkLoop false cond body (fun z hz => by
+        supp_cases hz with ⟨_, _, _, _, rfl⟩
+        omega)
+      fun tgt hrel hsy => multiTwoPow_loopIter hw₂ false cond body htail hc h₁ tgt hrel hsy
+        ((ih₁ hbits htail hp₁).1 tgt hrel) fun z₁ hz₁ u hru hsy' =>
+          (ih₂ z₁ hz₁ hbits (fun j hj =>
+            (execRandBounded_mem_tail h₁ _ hz₁ j hj).trans (htail j hj))
+            (queriesSatisfy_bind_inv (hp₂ _ hz₁)).1).2 false cond body rfl u hru hsy'
   | @loopUntil_iter cond body _ _ _ hc h₁ _ ih₁ ih₂ =>
     obtain ⟨hp₁, hp₂⟩ := queriesSatisfy_bind_inv hpow
-    have hi tgt hrel hsy := multiTwoPow_loopIter hw₂ true cond body htail hc h₁ tgt hrel hsy
-      ((ih₁ hbits htail hp₁).1 tgt hrel) fun z₁ hz₁ u hru hsy' =>
-        (ih₂ z₁ hz₁ hbits (fun j hj => (execRandBounded_mem_tail h₁ _ hz₁ j hj).trans (htail j hj))
-          (queriesSatisfy_bind_inv (hp₂ _ hz₁)).1).2 true cond body rfl u hru hsy'
-    exact ⟨fun tgt hrel => by
-      rw [compileCodeMultiWithRand_loopUntil]
-      exact multi_two_pow_prepend_cond hw₂
-        (fun z hz => by
-          supp_cases hz with ⟨_, _, _, _, rfl⟩
-          omega) hrel hi, by
-      rintro ⟨⟩ _ _ heq
-      · cases heq
-      · obtain ⟨rfl, rfl⟩ := heq
-        exact hi⟩
+    exact mkLoop true cond body (fun z hz => by
+        supp_cases hz with ⟨_, _, _, _, rfl⟩
+        omega)
+      fun tgt hrel hsy => multiTwoPow_loopIter hw₂ true cond body htail hc h₁ tgt hrel hsy
+        ((ih₁ hbits htail hp₁).1 tgt hrel) fun z₁ hz₁ u hru hsy' =>
+          (ih₂ z₁ hz₁ hbits (fun j hj =>
+            (execRandBounded_mem_tail h₁ _ hz₁ j hj).trans (htail j hj))
+            (queriesSatisfy_bind_inv (hp₂ _ hz₁)).1).2 true cond body rfl u hru hsy'
 
 
 /-- Zero-retry worst-case bidirectional simulation for full `ExecRandBounded` derivations (including
