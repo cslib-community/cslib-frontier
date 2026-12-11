@@ -30,11 +30,16 @@ are separate from the gate action formalized here.
 
 ## Main definitions
 
+* `Cslib.Quantum.xorPerm` and `Cslib.Quantum.xorGate`: the basis permutation and its unitary.
+
 * `Cslib.Quantum.queryRegisters`: split a register into query, response and unused wires.
 * `Cslib.Quantum.xorQuery`: the placed coherent XOR-query gate.
 * `Cslib.Quantum.queryPerm`: the computational-basis permutation induced by `xorQuery`.
 
 ## Main results
+
+* `Cslib.Quantum.xorGate_apply`, `Cslib.Quantum.xorQuery_matrix`: the gate entries and the
+  matrix of the placed query.
 
 * `Cslib.Quantum.xorQuery_eval_ket`: the action on computational-basis states.
 * `Cslib.Quantum.xorQuery_eval_apply`: the action on arbitrary amplitudes.
@@ -92,7 +97,7 @@ theorem queryRegisters_symm_workspace (A : Fin (a + b) ↪ Fin m)
   splitEquiv_symm_apply_of_not A _ _ j hj
 
 /-- The reversible basis permutation for a coherent function query. -/
-@[expose] def xorPerm (H : (Fin a → Bool) → Fin b → Bool) :
+def xorPerm (H : (Fin a → Bool) → Fin b → Bool) :
     Equiv.Perm (Fin (a + b) → Bool) :=
   (Fin.appendEquiv a b).symm.trans
     ((Equiv.prodCongrRight fun x => Equiv.addRight (H x)).trans (Fin.appendEquiv a b))
@@ -102,9 +107,36 @@ theorem xorPerm_apply (H : (Fin a → Bool) → Fin b → Bool) (z : Fin (a + b)
     xorPerm H z =
       Fin.append (BitString.fstBits z) (BitString.sndBits z + H (BitString.fstBits z)) := by rfl
 
+/-- The query `x` passes through the gate unchanged. -/
+@[simp] theorem fstBits_xorPerm (f : (Fin a → Bool) → Fin b → Bool) (z : Fin (a + b) → Bool) :
+    BitString.fstBits (xorPerm f z) = BitString.fstBits z :=
+  by rw [xorPerm_apply, BitString.fstBits_append]
+
+/-- The response `y` becomes `y ⊕ f x`. -/
+@[simp] theorem sndBits_xorPerm (f : (Fin a → Bool) → Fin b → Bool) (z : Fin (a + b) → Bool) :
+    BitString.sndBits (xorPerm f z) = BitString.sndBits z + f (BitString.fstBits z) :=
+  by rw [xorPerm_apply, BitString.sndBits_append]
+
+/-- Applying the same query twice restores both registers. -/
+theorem xorPerm_involutive (f : (Fin a → Bool) → Fin b → Bool) : Function.Involutive (xorPerm f) :=
+  fun z => by
+    rw [xorPerm_apply, fstBits_xorPerm, sndBits_xorPerm, BitString.add_cancel_right,
+      BitString.append_fstBits_sndBits]
+
+/-- Two functions give the same permutation on every basis string whose query they agree on. -/
+theorem xorPerm_eq_of_eq {f g : (Fin a → Bool) → Fin b → Bool} {z : Fin (a + b) → Bool}
+    (h : f (BitString.fstBits z) = g (BitString.fstBits z)) : xorPerm f z = xorPerm g z := by
+  rw [xorPerm_apply, xorPerm_apply, h]
+
 /-- The unitary for a coherent function query before placement on circuit wires. -/
-@[expose] noncomputable def xorGate (H : (Fin a → Bool) → Fin b → Bool) : Gate (a + b) :=
+noncomputable def xorGate (H : (Fin a → Bool) → Fin b → Bool) : Gate (a + b) :=
   Gate.ofPerm (xorPerm H)
+
+/-- The entries of the XOR oracle gate: it is the permutation matrix of `xorPerm f`. -/
+theorem xorGate_apply (f : (Fin a → Bool) → Fin b → Bool) (y z : Fin (a + b) → Bool) :
+    (xorGate f : Matrix (Fin (a + b) → Bool) (Fin (a + b) → Bool) ℂ) y z =
+      if y = xorPerm f z then 1 else 0 :=
+  by unfold xorGate; exact Gate.ofPerm_apply _ y z
 
 /-- A coherent function query on the chosen wires: `|x, y, w⟩ ↦ |x, y + H x, w⟩`.
 The addition on bit strings is XOR. -/
