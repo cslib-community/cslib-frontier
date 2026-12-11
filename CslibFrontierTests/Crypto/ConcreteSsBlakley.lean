@@ -8,8 +8,8 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Protocols.SecretSharing.BlakleyConcrete
+import CslibFrontier.Languages.Probabilistic.QueriesWith
 import Mathlib.Algebra.Field.ZMod
-import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.NormNum
 
 set_option linter.privateModule false
@@ -17,11 +17,13 @@ set_option linter.privateModule false
 /-!
 # Concrete Sanity Tests for Blakley Secret Sharing
 
-Validates concrete key-sampling budgets (`blakleyKeySampler`, `blakleyFinKeySampler`),
-`0`-error reconstruction (`succWithin_blakleyReconstruct`,
-`succWithin_blakleySolveOn_of_linearIndependent`), singular `det = 0` failure, threshold view and
-guessing security (`ZMod 5`, `ZMod 7`, `ZMod 11`, `t = 0`, `t = 1`, `t = 2`), authorized `= 1`
-breaks, and `= 1` / `1 - |F|⁻¹` degenerate-tail separations.
+Validates concrete key-sampling budgets (`blakleyKeySampler`, `blakleyFinKeySampler`, tight negative
+query bounds), `0`-error reconstruction (`succWithin_blakleyReconstruct`,
+`succWithin_blakleySolveOn_of_linearIndependent`), singular `det = 0` failure via
+`Game.SuccWithin.not_of_lt`, query-bounded threshold view and guessing security (`ZMod 5`,
+`ZMod 7`, `ZMod 11`, `t = 0`, `t = 1`, `t = 2`), authorized `= 1` breaks, and `= 1` / `1 - |F|⁻¹`
+degenerate-tail separations via `Game.IndistinguishableWithin.not_of_lt` and
+`Game.SuccWithin.not_of_lt`.
 -/
 
 namespace CslibFrontierTests.Crypto.ConcreteSsBlakley
@@ -32,6 +34,9 @@ open scoped Matrix ENNReal NNReal
 private instance : Fact (Nat.Prime 5) := ⟨by decide⟩
 private instance : Fact (Nat.Prime 7) := ⟨by decide⟩
 private instance : Fact (Nat.Prime 11) := ⟨by decide⟩
+
+private def WithinGameQueries {α : Type} (κ q : ℕ) (D : ∀ _ : ℕ, α → Game) : Prop :=
+  ∃ P : α → ProbComp Bool, (∀ v, D κ v = ProbComp.eval (P v)) ∧ ∀ v, (P v).IsQueryBounded q
 
 private theorem zmodNeZeroOfFinLt {p : ℕ} [Fact p.Prime] {a b : ℕ} (ha : a < p) (hb : b < p)
     (hab : a ≠ b) : (a : ZMod p) ≠ (b : ZMod p) := by
@@ -157,89 +162,106 @@ private def singularNormal : Fin 2 → Fin 2 → ZMod 5 :=
 private def degTailNormal : Fin 2 → Fin 2 → ZMod 5 :=
   ![![2, 0], ![1, 1]]
 
+-- Key-sampling positive budgets, exact point probabilities, and tight negative query bounds
 example :
-    OracleComp.IsCostBounded (fun _ => 1) (blakleyKeySampler (ZMod 5) 2) 2 ∧
+    OracleComp.IsCostBounded (fun _ => 2) (blakleyKeySampler (ZMod 5) 2) 4 ∧
       (blakleyKeySampler (ZMod 5) 2).IsQueryBounded 2 ∧
+      ¬ (blakleyKeySampler (ZMod 5) 2).IsQueryBounded 1 ∧
       OracleComp.IsCostBounded (fun _ => 1) (blakleyFinKeySampler 4 3) 3 ∧
-      OracleComp.IsCostBounded (fun _ => 1)
-        (OracleComp.replicateFin 3 (ProbComp.unifFin 6)) 3 := by
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · simpa using isCostBounded_blakleyKeySampler (ZMod 5) (fun _ => 1) 2
-  · exact isQueryBounded_blakleyKeySampler (ZMod 5) 2
+      OracleComp.IsCostBounded (fun _ => 2)
+        (OracleComp.replicateFin 3 (ProbComp.unifFin 6)) 6 ∧
+      ¬ (OracleComp.replicateFin 3 (ProbComp.unifFin 6)).IsQueryBounded 2 ∧
+      ProbComp.eval (blakleyFinKeySampler 4 2) (fun _ => 0) = (25 : ℝ≥0∞)⁻¹ ∧
+      ProbComp.eval (blakleyKeySampler (ZMod 11) 3) (fun _ => 0) = (1331 : ℝ≥0∞)⁻¹ ∧
+      ProbComp.eval (blakleyKeySampler (ZMod 7) 2) (![2, 5]) = (49 : ℝ≥0∞)⁻¹ := by
+  refine ⟨?_, isQueryBounded_blakleyKeySampler (ZMod 5) 2, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · simpa using isCostBounded_blakleyKeySampler (ZMod 5) (fun _ => 2) 2
+  · intro hqb
+    have hlen := hqb.length_queriesWith_le (fun _ => 0)
+    simp [blakleyKeySampler, OracleComp.queriesWith_bind, OracleComp.replicateFin_succ,
+      ProbComp.uniform, ProbComp.unifFin] at hlen
   · simpa using isCostBounded_blakleyFinKeySampler 4 (fun _ => 1) 3
-  · simpa using isCostBounded_replicateFin (fun _ => 1) (ProbComp.unifFin 6) 1 3
+  · simpa using isCostBounded_replicateFin (fun _ => 2) (ProbComp.unifFin 6) 2 3
       (OracleComp.IsCostBounded.query 6)
-
-example :
-    ProbComp.eval (blakleyKeySampler (ZMod 7) 2) =
-        PMF.uniformOfFintype (Fin 2 → ZMod 7) ∧
-      ProbComp.eval (blakleyFinKeySampler 4 2) =
-        PMF.uniformOfFintype (Fin 2 → Fin 5) ∧
-      Fintype.card (Fin 3 → ZMod 11) = 1331 ∧
-      ProbComp.eval (blakleyKeySampler (ZMod 11) 3) (fun _ => 0) = (1331 : ℝ≥0∞)⁻¹ := by
-  refine ⟨eval_blakleyKeySampler (ZMod 7) 2, eval_blakleyFinKeySampler 4 2, ?_, ?_⟩
-  · simp only [Fintype.card_pi_const]
-    decide
+  · intro hqb
+    have hlen := hqb.length_queriesWith_le (fun _ => 0)
+    simp [OracleComp.queriesWith_bind, OracleComp.replicateFin_succ, ProbComp.unifFin] at hlen
+  · rw [eval_blakleyFinKeySampler, PMF.uniformOfFintype_apply, Fintype.card_pi_const,
+      Fintype.card_fin]
+    norm_num
   · rw [eval_blakleyKeySampler_apply]
     norm_num
+  · rw [eval_blakleyKeySampler, PMF.uniformOfFintype_apply, Fintype.card_pi_const, ZMod.card]
+    norm_num
 
+-- 1-query reconstruction execution, direct matrix solver checks, and det=0 refutation
 example :
-    Game.SuccWithin
-      (blakleyReconstructErrorGame (fun _ => params13) (fun _ => ({0, 1} : Finset (Fin 3))))
-      (fun _ (k : ℕ) (A : ∀ _, ProbComp (ZMod 5 × (Fin 1 → ZMod 5))) =>
-        ∀ κ, OracleComp.IsCostBounded (fun _ => 1) (A κ) k)
-      (fun _ _ => 0) :=
-  succWithin_blakleyReconstruct (fun _ => params13) (fun _ => {0, 1}) (fun _ => by decide) _
-
-example :
-    blakleySolveOn normal24 ({0, 1, 3} : Finset (Fin 4)) (by decide)
-        (fun i => dotProduct (normal24 i.val) (Fin.cons (4 : ZMod 7) ![2, 5])) = 4 ∧
+    blakleyReconstructErrorGame (fun _ => params13) (fun _ => ({0, 1} : Finset (Fin 3)))
+        (fun _ => do let r ← blakleyKeySampler (ZMod 5) 1; return (4, r)) 0 = PMF.pure false ∧
+      Game.SuccWithin
+        (blakleyReconstructErrorGame (fun _ => params13) (fun _ => ({0, 1} : Finset (Fin 3))))
+        (fun _ q (A : ∀ _, ProbComp (ZMod 5 × (Fin 1 → ZMod 5))) =>
+          ∀ κ, (A κ).IsQueryBounded q) (fun _ _ => 0) ∧
+      blakleySolveOn normal24 ({0, 1, 3} : Finset (Fin 4)) (by decide)
+          (fun i => dotProduct (normal24 i.val) (Fin.cons (4 : ZMod 7) ![2, 5])) = 4 ∧
+      blakleySolveOn normal24 ({1, 2, 3} : Finset (Fin 4)) (by decide)
+          (fun i => dotProduct (normal24 i.val) (Fin.cons (6 : ZMod 7) ![1, 3])) = 6 ∧
       Game.SuccWithin
         (blakleySolveOnErrorGame (fun _ => normal24) (fun _ => ({0, 1, 3} : Finset (Fin 4)))
           (fun _ => by decide))
-        (fun _ (k : ℕ) _ => k ≤ 2) (fun _ _ => 0) := by
-  have hS : ({0, 1, 3} : Finset (Fin 4)).card = 3 := by decide
-  have hunit : IsUnit (blakleySubmatrix normal24 ({0, 1, 3} : Finset (Fin 4)) hS).det := by
-    simpa [params24] using params24.det_isUnit {0, 1, 3} hS
-  have hrow : LinearIndependent (ZMod 7) (blakleySubmatrix normal24 {0, 1, 3} hS).row :=
-    Matrix.linearIndependent_row_iff_isUnit.mpr ((Matrix.isUnit_iff_isUnit_det _).mpr hunit)
-  have hlin0 := hrow.comp (Finset.orderIsoOfFin {0, 1, 3} hS).symm.toEquiv
-    (Finset.orderIsoOfFin {0, 1, 3} hS).symm.toEquiv.injective
-  have hlin : LinearIndependent (ZMod 7)
-      (fun i : ↥({0, 1, 3} : Finset (Fin 4)) => normal24 i.val) := by
+        (fun _ q (A : ∀ _, ProbComp (ZMod 7 × (Fin 2 → ZMod 7))) =>
+          ∀ κ, (A κ).IsQueryBounded q) (fun _ _ => 0) := by
+  have hS1 : ({0, 1, 3} : Finset (Fin 4)).card = 3 := by decide
+  have hunit1 : IsUnit (blakleySubmatrix normal24 ({0, 1, 3} : Finset (Fin 4)) hS1).det := by
+    simpa [params24] using params24.det_isUnit {0, 1, 3} hS1
+  have hS2 : ({1, 2, 3} : Finset (Fin 4)).card = 3 := by decide
+  have hunit2 : IsUnit (blakleySubmatrix normal24 ({1, 2, 3} : Finset (Fin 4)) hS2).det := by
+    simpa [params24] using params24.det_isUnit {1, 2, 3} hS2
+  have linOfUnit (S : Finset (Fin 4)) (hS : S.card = 3)
+      (hunit : IsUnit (blakleySubmatrix normal24 S hS).det) :
+      LinearIndependent (ZMod 7) (fun i : ↥S => normal24 i.val) := by
+    have hrow : LinearIndependent (ZMod 7) (blakleySubmatrix normal24 S hS).row :=
+      Matrix.linearIndependent_row_iff_isUnit.mpr ((Matrix.isUnit_iff_isUnit_det _).mpr hunit)
+    have hlin0 := hrow.comp (S.orderIsoOfFin hS).symm.toEquiv
+      (S.orderIsoOfFin hS).symm.toEquiv.injective
     convert hlin0 with i
-    exact congrArg (fun x => normal24 x.val)
-      ((({0, 1, 3} : Finset (Fin 4)).orderIsoOfFin hS).apply_symm_apply i).symm
-  refine ⟨blakleySolveOn_eq_of_isUnit hunit ![2, 5] 4, ?_⟩
-  have _ := blakleySolveOn_eq_of_linearIndependent (hS := hS) hlin ![2, 5] 4
-  exact succWithin_blakleySolveOn_of_linearIndependent
-    (fun _ => normal24) (fun _ => {0, 1, 3}) (fun _ => hS) (fun _ => hlin) _
+    exact congrArg (fun x => normal24 x.val) ((S.orderIsoOfFin hS).apply_symm_apply i).symm
+  refine ⟨?_, ?_, blakleySolveOn_eq_of_isUnit hunit1 ![2, 5] 4,
+      blakleySolveOn_eq_of_linearIndependent (linOfUnit {1, 2, 3} hS2 hunit2) ![1, 3] 6, ?_⟩
+  · dsimp only [blakleyReconstructErrorGame]
+    rw [PMF.monad_bind_eq_bind, ProbComp.eval_bind]
+    simp [blakleyReconstruct_share_eq params13 (S := {0, 1}) (by decide), PMF.bind_const]
+  · exact succWithin_blakleyReconstruct (fun _ => params13) (fun _ => {0, 1}) (fun _ => by decide) _
+  · exact succWithin_blakleySolveOn_of_linearIndependent (fun _ => normal24)
+      (fun _ => {0, 1, 3}) (fun _ => hS1) (fun _ => linOfUnit {0, 1, 3} hS1 hunit1) _
 
+-- Singular `det = 0` error probability `= 1` and `Game.SuccWithin.not_of_lt` refutation
 example :
     ¬ Game.SuccWithin
       (blakleySolveOnErrorGame (fun _ => singularNormal) (fun _ => Finset.univ)
         (fun _ => by decide))
-      (fun _ (k : ℕ) (A : ∀ _, ProbComp (ZMod 5 × (Fin 1 → ZMod 5))) =>
-        OracleComp.IsCostBounded (fun _ => 1) (A 0) k)
+      (fun _ (q : ℕ) (A : ∀ _, ProbComp (ZMod 5 × (Fin 1 → ZMod 5))) =>
+        (A 0).IsQueryBounded q)
       (fun _ _ => (1 / 2 : ℝ≥0)) := by
   have huniv : (Finset.univ : Finset (Fin 2)).card = 2 := by decide
-  have hlt : (Finset.univ.orderEmbOfFin huniv 0).val <
-      (Finset.univ.orderEmbOfFin huniv 1).val :=
-    (Finset.univ.orderEmbOfFin huniv).strictMono (by decide : (0 : Fin 2) < 1)
-  have he0 : Finset.univ.orderEmbOfFin huniv 0 = 0 := Fin.ext (by omega)
-  have he1 : Finset.univ.orderEmbOfFin huniv 1 = 1 := Fin.ext (by omega)
+  have he0 : Finset.univ.orderEmbOfFin huniv 0 = 0 := by
+    have hlt := (Finset.univ.orderEmbOfFin huniv).strictMono (by decide : (0 : Fin 2) < 1)
+    exact Fin.ext (by omega)
+  have he1 : Finset.univ.orderEmbOfFin huniv 1 = 1 := by
+    have hlt := (Finset.univ.orderEmbOfFin huniv).strictMono (by decide : (0 : Fin 2) < 1)
+    exact Fin.ext (by omega)
   have hdet : (blakleySubmatrix singularNormal Finset.univ huniv).det = 0 := by
     rw [Matrix.det_fin_two]
     dsimp [blakleySubmatrix]
     rw [he0, he1]
     decide
-  exact not_succWithin_blakleySolveOn_of_det_eq_zero
-    (fun _ => singularNormal) (fun _ => Finset.univ) (fun _ => huniv)
-    (fun _ k A => OracleComp.IsCostBounded (fun _ => 1) (A 0) k)
-    0 0 hdet
-    (isCostBounded_blakleyConstOneSecretAdv (fun _ => ZMod 5) (fun _ => 1) _ 0 0)
-    (by norm_num)
+  refine Game.SuccWithin.not_of_lt 0 0 (blakleyConstOneSecretAdv (fun _ => ZMod 5) (fun _ => 1))
+    (OracleComp.IsCostBounded.pure _ 0) ?_
+  rw [succProbability_blakleySolveOnErrorGame_of_det_eq_zero
+    (fun _ => singularNormal) (fun _ => Finset.univ) (fun _ => huniv) 0 hdet]
+  norm_num
 
+-- Query-bounded unauthorized view privacy (Uniform / AccessScheme / MSP) and `t = 0` break
 example :
     Game.IndistinguishableWithin
       (accessSchemeViewGame (fun _ => blakleyUniformAccessScheme params13)
@@ -248,7 +270,7 @@ example :
       (accessSchemeViewGame (fun _ => blakleyUniformAccessScheme params13)
         (fun _ => PMF.uniformOfFintype (Fin 1 → ZMod 5))
         (fun _ => ({2} : Finset (Fin 3))) (fun _ => 1) (fun _ => 4) true)
-      (fun _ (_ : Unit) _ => True) (fun _ _ => 0) ∧
+      WithinGameQueries (fun _ _ => 0) ∧
       Game.IndistinguishableWithin
         (accessSchemeViewGame (fun _ => blakleyAccessScheme params24)
           (fun _ => PMF.uniformOfFintype (Fin 2 → ZMod 7))
@@ -256,55 +278,15 @@ example :
         (accessSchemeViewGame (fun _ => blakleyAccessScheme params24)
           (fun _ => PMF.uniformOfFintype (Fin 2 → ZMod 7))
           (fun _ => ({1, 3} : Finset (Fin 4))) (fun _ => 2) (fun _ => 6) true)
-        (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
-  ⟨blakleyUniformView_indistinguishableWithin
-      (fun _ => params13) (fun _ => {2}) (fun _ => by decide) _ _ _,
-   blakleyAccessScheme_indistinguishableWithin
-      (fun _ => params24) (fun _ => PMF.uniformOfFintype _)
-      (fun _ => SourceClass.uniformOfFintype_mem_translationInvariant _)
-      (fun _ => {1, 3}) (fun _ => by decide) _ _ _⟩
-
-example :
-    Game.IndistinguishableWithin
-      (accessSchemeViewGame (fun _ => linearUniformAccessScheme (blakleyMSP params13))
-        (fun _ => PMF.uniformOfFintype (LinearKey (blakleyMSP params13)))
-        (fun _ => ({0} : Finset (Fin 3))) (fun _ => 0) (fun _ => 3) false)
-      (accessSchemeViewGame (fun _ => linearUniformAccessScheme (blakleyMSP params13))
-        (fun _ => PMF.uniformOfFintype (LinearKey (blakleyMSP params13)))
-        (fun _ => ({0} : Finset (Fin 3))) (fun _ => 0) (fun _ => 3) true)
-      (fun _ (_ : Unit) _ => True) (fun _ _ => 0) ∧
-      accessSchemeViewGame (fun _ => blakleyUniformAccessScheme params02)
-          (fun _ => PMF.uniformOfFintype (Fin 0 → ZMod 5))
-          (fun _ => (∅ : Finset (Fin 2))) (fun _ => 1) (fun _ => 4) true
-          (fun _ _ => PMF.pure true) 0 =
-        (PMF.uniformOfFintype (↥(∅ : Finset (Fin 2)) → ZMod 5)).bind
-          (fun _ => PMF.pure true) :=
-  ⟨blakleyMSPView_indistinguishableWithin
-      (fun _ => params13) (fun _ => {0}) (fun _ => by decide) _ _ _,
-   blakleyUniformView_eq_uniform_bind
-      (fun _ => params02) (fun _ => ∅) (fun _ => by decide) _ _ true _ 0⟩
-
-example :
-    Game.SuccWithin
-      (blakleyUniformGuessGame (fun _ => params24.normal)
-        (fun _ => PMF.uniformOfFintype (Fin 2 → ZMod 7))
-        (fun _ => ({0, 2} : Finset (Fin 4))))
-      (fun _ (_ : Unit) _ => True) (fun _ _ => (7 : ℝ≥0)⁻¹) :=
-  succWithin_blakleyUniformGuess
-    (fun _ => params24) (fun _ => {0, 2}) (fun _ => by decide) _
-
-example :
-    Game.advantage
-        (accessSchemeViewGame (fun _ => blakleyUniformAccessScheme params02)
-          (fun _ => PMF.uniformOfFintype (Fin 0 → ZMod 5))
-          (fun _ => ({0} : Finset (Fin 2))) (fun _ => 1) (fun _ => 4) false
-          (fun _ v => ProbComp.eval (accessSchemeReconstructDistinguisher
-            ((blakleyUniformAccessScheme params02).reconstruct {0}) (4 : ZMod 5) v)) 0)
-        (accessSchemeViewGame (fun _ => blakleyUniformAccessScheme params02)
-          (fun _ => PMF.uniformOfFintype (Fin 0 → ZMod 5))
-          (fun _ => ({0} : Finset (Fin 2))) (fun _ => 1) (fun _ => 4) true
-          (fun _ v => ProbComp.eval (accessSchemeReconstructDistinguisher
-            ((blakleyUniformAccessScheme params02).reconstruct {0}) (4 : ZMod 5) v)) 0) = 1 ∧
+        WithinGameQueries (fun _ _ => 0) ∧
+      Game.IndistinguishableWithin
+        (accessSchemeViewGame (fun _ => linearUniformAccessScheme (blakleyMSP params13))
+          (fun _ => PMF.uniformOfFintype (LinearKey (blakleyMSP params13)))
+          (fun _ => ({0} : Finset (Fin 3))) (fun _ => 0) (fun _ => 3) false)
+        (accessSchemeViewGame (fun _ => linearUniformAccessScheme (blakleyMSP params13))
+          (fun _ => PMF.uniformOfFintype (LinearKey (blakleyMSP params13)))
+          (fun _ => ({0} : Finset (Fin 3))) (fun _ => 0) (fun _ => 3) true)
+        WithinGameQueries (fun _ _ => 0) ∧
       ¬ Game.IndistinguishableWithin
         (accessSchemeViewGame (fun _ => blakleyUniformAccessScheme params02)
           (fun _ => PMF.uniformOfFintype (Fin 0 → ZMod 5))
@@ -312,65 +294,71 @@ example :
         (accessSchemeViewGame (fun _ => blakleyUniformAccessScheme params02)
           (fun _ => PMF.uniformOfFintype (Fin 0 → ZMod 5))
           (fun _ => ({0} : Finset (Fin 2))) (fun _ => 1) (fun _ => 4) true)
-        (fun _ (_ : Unit) _ => True) (fun _ _ => (3 / 4 : ℝ≥0)) :=
-  ⟨advantage_blakleyUniformView_authorized
-      (fun _ => params02) (fun _ => {0}) (fun _ => 1) (fun _ => 4) 0 _ (fun _ => rfl)
-      (by decide) (by decide),
-   not_blakleyUniformView_indistinguishableWithin_of_authorized
-      (fun _ => params02) (fun _ => {0}) (fun _ => 1) (fun _ => 4)
-      (fun _ (_ : Unit) _ => True) 0 ()
-      (fun _ v => ProbComp.eval (accessSchemeReconstructDistinguisher
-        ((blakleyUniformAccessScheme params02).reconstruct {0}) (4 : ZMod 5) v))
-      (fun _ => rfl) trivial (by decide) (by decide) (by norm_num)⟩
+        WithinGameQueries (fun _ _ => (3 / 4 : ℝ≥0)) := by
+  let P : (↥({0} : Finset (Fin 2)) → ZMod 5) → ProbComp Bool :=
+    accessSchemeReconstructDistinguisher
+      ((blakleyUniformAccessScheme params02).reconstruct {0}) (4 : ZMod 5)
+  let D : ∀ _ : ℕ, (↥({0} : Finset (Fin 2)) → ZMod 5) → Game := fun _ v => ProbComp.eval (P v)
+  refine ⟨blakleyUniformView_indistinguishableWithin
+      (fun _ => params13) (fun _ => {2}) (fun _ => by decide) _ _ _,
+    blakleyAccessScheme_indistinguishableWithin
+      (fun _ => params24) (fun _ => PMF.uniformOfFintype _)
+      (fun _ => SourceClass.uniformOfFintype_mem_translationInvariant _)
+      (fun _ => {1, 3}) (fun _ => by decide) _ _ _,
+    blakleyMSPView_indistinguishableWithin
+      (fun _ => params13) (fun _ => {0}) (fun _ => by decide) _ _ _, ?_⟩
+  refine Game.IndistinguishableWithin.not_of_lt 0 0 D
+    ⟨P, fun _ => rfl, fun v => OracleComp.IsCostBounded.pure _ 0⟩ ?_
+  rw [advantage_blakleyUniformView_authorized
+    (fun _ => params02) (fun _ => {0}) (fun _ => 1) (fun _ => 4) 0 D (fun _ => rfl)
+    (by decide) (by decide)]
+  norm_num
 
+-- Query-bounded uniform guessing security and `= 1/7` constant-guesser check
+example :
+    Game.SuccWithin
+      (blakleyUniformGuessGame (fun _ => params24.normal)
+        (fun _ => PMF.uniformOfFintype (Fin 2 → ZMod 7))
+        (fun _ => ({0, 2} : Finset (Fin 4))))
+      (fun κ q (A : ∀ _ : ℕ, (↥({0, 2} : Finset (Fin 4)) → ZMod 7) → ProbComp (ZMod 7)) =>
+        ∀ v, (A κ v).IsQueryBounded q)
+      (fun _ _ => (7 : ℝ≥0)⁻¹) ∧
+      Game.succProbability
+        (blakleyUniformGuessGame (fun _ => params24.normal)
+          (fun _ => PMF.uniformOfFintype (Fin 2 → ZMod 7))
+          (fun _ => ({0, 2} : Finset (Fin 4))) (fun _ _ => pure (3 : ZMod 7)) 0) = 1 / 7 := by
+  have hub := succWithin_blakleyUniformGuess (fun _ => params24) (fun _ => {0, 2})
+    (fun _ => by decide)
+    (fun κ q (A : ∀ _ : ℕ, (↥({0, 2} : Finset (Fin 4)) → ZMod 7) → ProbComp (ZMod 7)) =>
+      ∀ v, (A κ v).IsQueryBounded q)
+  refine ⟨by simpa [ZMod.card] using hub, ?_⟩
+  have hle := hub 0 0 (fun _ _ => pure (3 : ZMod 7)) (fun _ => OracleComp.IsCostBounded.pure _ 0)
+  have hge : (7 : ℝ≥0)⁻¹ ≤ Game.succProbability
+      (blakleyUniformGuessGame (fun _ => params24.normal)
+        (fun _ => PMF.uniformOfFintype (Fin 2 → ZMod 7))
+        (fun _ => ({0, 2} : Finset (Fin 4))) (fun _ _ => pure (3 : ZMod 7)) 0) := by
+    have htrue :
+        (blakleyUniformGuessGame (fun _ => params24.normal)
+          (fun _ => PMF.uniformOfFintype (Fin 2 → ZMod 7))
+          (fun _ => ({0, 2} : Finset (Fin 4))) (fun _ _ => pure (3 : ZMod 7)) 0) true =
+          (7 : ℝ≥0∞)⁻¹ := by
+      dsimp only [blakleyUniformGuessGame]
+      simp only [PMF.monad_bind_eq_bind, ProbComp.eval_pure, PMF.pure_bind, PMF.bind_const]
+      rw [PMF.bind_apply, tsum_fintype, Finset.sum_eq_single (3 : ZMod 7)]
+      · simp [PMF.uniformOfFintype_apply, ZMod.card]
+      · intro s _ hs
+        simp [PMF.pure_apply, hs.symm]
+      · simp
+    rw [Game.succProbability, htrue, ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat]
+  simpa [one_div, ZMod.card] using le_antisymm (by simpa [ZMod.card] using hle) hge
+
+-- Degenerate-tail linear attack (`= 1` view break, `= 1` guess, and `4 / 5` leak-vs-uniform)
 example :
     let i0 : ↥({0} : Finset (Fin 2)) := ⟨0, by decide⟩
     let w : ↥({0} : Finset (Fin 2)) → ZMod 5 :=
       blakleySingleTailZeroWeights i0 (degTailNormal 0 0)
     blakleyLinearCombine w (fun i => dotProduct (degTailNormal i.val) (Fin.cons (3 : ZMod 5) ![4]))
-      = 3 ∧
-      Game.advantage
-        (blakleyShareViewGame (fun _ => degTailNormal)
-          (fun _ => PMF.uniformOfFintype (Fin 1 → ZMod 5))
-          (fun _ => ({0} : Finset (Fin 2))) (fun _ => 1) (fun _ => 3) false
-          (blakleyLinearDistinguisher (fun _ => {0}) (fun _ => w) (fun _ => 3)) 0)
-        (blakleyShareViewGame (fun _ => degTailNormal)
-          (fun _ => PMF.uniformOfFintype (Fin 1 → ZMod 5))
-          (fun _ => ({0} : Finset (Fin 2))) (fun _ => 1) (fun _ => 3) true
-          (blakleyLinearDistinguisher (fun _ => {0}) (fun _ => w) (fun _ => 3)) 0) = 1 ∧
-      blakleyShareViewGame (fun _ => params13.normal)
-          (fun _ => PMF.uniformOfFintype (Fin 1 → ZMod 5))
-          (fun _ => ({1} : Finset (Fin 3))) (fun _ => 1) (fun _ => 3) false
-          (blakleyLinearDistinguisher
-            (fun _ => ({1} : Finset (Fin 3))) (fun _ _ => (1 : ZMod 5)) (fun _ => (3 : ZMod 5)))
-          0 =
-        accessSchemeViewGame (fun _ => blakleyUniformAccessScheme params13)
-          (fun _ => PMF.uniformOfFintype (Fin 1 → ZMod 5))
-          (fun _ => ({1} : Finset (Fin 3))) (fun _ => 1) (fun _ => 3) false
-          (fun _ v => ProbComp.eval (blakleyLinearDistinguisher
-            (fun _ => ({1} : Finset (Fin 3))) (fun _ _ => (1 : ZMod 5)) (fun _ => (3 : ZMod 5))
-            0 v)) 0 := by
-  let i0 : ↥({0} : Finset (Fin 2)) := ⟨0, by decide⟩
-  let w : ↥({0} : Finset (Fin 2)) → ZMod 5 :=
-    blakleySingleTailZeroWeights i0 (degTailNormal 0 0)
-  have hspan : ∑ i : ↥({0} : Finset (Fin 2)), w i • degTailNormal i.val =
-      Pi.single (0 : Fin 2) (1 : ZMod 5) :=
-    sum_blakleySingleTailZeroWeights_eq i0 (by decide) (by decide)
-  exact ⟨blakleyLinearCombine_share_eq hspan ![4] 3,
-    advantage_blakleyShareView_of_span_e0 (fun _ => degTailNormal)
-      (fun _ => PMF.uniformOfFintype _) (fun _ => {0}) (fun _ => w) _ _ 0 hspan (by decide),
-    blakleyShareViewGame_eq_accessSchemeViewGame
-      (fun _ => params13) (fun _ => {1}) _ _ false _ 0⟩
-
-example :
-    let i0 : ↥({0} : Finset (Fin 2)) := ⟨0, by decide⟩
-    let w : ↥({0} : Finset (Fin 2)) → ZMod 5 :=
-      blakleySingleTailZeroWeights i0 (degTailNormal 0 0)
-    (∀ κ v,
-      OracleComp.IsCostBounded (fun _ => 1)
-        (blakleyLinearDistinguisher (fun _ => {0}) (fun _ => w) (fun _ => 3) κ v) 0 ∧
-      OracleComp.IsCostBounded (fun _ => 1)
-        (blakleyLinearPredictAdversary (fun _ => {0}) (fun _ => w) κ v) 0) ∧
+        = 3 ∧
       ¬ Game.IndistinguishableWithin
         (blakleyShareViewGame (fun _ => degTailNormal)
           (fun _ => PMF.uniformOfFintype (Fin 1 → ZMod 5))
@@ -378,61 +366,35 @@ example :
         (blakleyShareViewGame (fun _ => degTailNormal)
           (fun _ => PMF.uniformOfFintype (Fin 1 → ZMod 5))
           (fun _ => ({0} : Finset (Fin 2))) (fun _ => 1) (fun _ => 3) true)
-        (fun _ (k : ℕ) (D : ∀ _, (↥({0} : Finset (Fin 2)) → ZMod 5) → ProbComp Bool) =>
-          ∀ v, OracleComp.IsCostBounded (fun _ => 1) (D 0 v) k)
-        (fun _ _ => (1 / 2 : ℝ≥0)) ∧
-      ¬ Game.IndistinguishableWithin
-        (blakleyShareViewGame (fun _ => degTailNormal)
-          (fun _ => PMF.uniformOfFintype (Fin 1 → ZMod 5))
-          (fun _ => ({0} : Finset (Fin 2))) (fun _ => 1) (fun _ => 3) false)
-        (blakleyShareViewGame (fun _ => degTailNormal)
-          (fun _ => PMF.uniformOfFintype (Fin 1 → ZMod 5))
-          (fun _ => ({0} : Finset (Fin 2))) (fun _ => 1) (fun _ => 3) true)
-        (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) := by
-  let i0 : ↥({0} : Finset (Fin 2)) := ⟨0, by decide⟩
-  let w : ↥({0} : Finset (Fin 2)) → ZMod 5 :=
-    blakleySingleTailZeroWeights i0 (degTailNormal 0 0)
-  have hspan : ∑ i : ↥({0} : Finset (Fin 2)), w i • degTailNormal i.val =
-      Pi.single (0 : Fin 2) (1 : ZMod 5) :=
-    sum_blakleySingleTailZeroWeights_eq i0 (by decide) (by decide)
-  refine ⟨fun κ v => isCostBounded_blakleyLinearAttacks
-      (fun _ => {0}) (fun _ => w) (fun _ => 3) (fun _ => 1) κ 0 v, ?_, ?_⟩
-  · exact not_blakleyShareView_of_tail_eq_zero (fun _ => degTailNormal)
-      (fun _ => PMF.uniformOfFintype _) (fun _ => {0}) (fun _ => i0) (fun _ => 1) (fun _ => 3)
-      (fun _ k D => ∀ v, OracleComp.IsCostBounded (fun _ => 1) (D 0 v) k)
-      0 0 (fun v => (isCostBounded_blakleyLinearAttacks
-        (fun _ => {0}) (fun _ => w) (fun _ => 3) (fun _ => 1) 0 0 v).1)
-      (by decide) (by decide) (by decide) (by norm_num)
-  · exact not_blakleyShareView_of_span_e0 (fun _ => degTailNormal)
-      (fun _ => PMF.uniformOfFintype _) (fun _ => {0}) (fun _ => w) (fun _ => 1) (fun _ => 3)
-      _ 0 () trivial hspan (by decide) (by norm_num)
-
-example :
-    let i0 : ↥({0} : Finset (Fin 2)) := ⟨0, by decide⟩
-    let w : ↥({0} : Finset (Fin 2)) → ZMod 5 :=
-      blakleySingleTailZeroWeights i0 (degTailNormal 0 0)
-    Game.succProbability
-        (blakleyUniformGuessGame (fun _ => degTailNormal)
-          (fun _ => PMF.uniformOfFintype (Fin 1 → ZMod 5))
-          (fun _ => ({0} : Finset (Fin 2)))
-          (blakleyLinearPredictAdversary (fun _ => {0}) (fun _ => w)) 0) = 1 ∧
+        (fun κ q (D : ∀ _, (↥({0} : Finset (Fin 2)) → ZMod 5) → ProbComp Bool) =>
+          ∀ v, (D κ v).IsQueryBounded q) (fun _ _ => (1 / 2 : ℝ≥0)) ∧
       ¬ Game.SuccWithin
         (blakleyUniformGuessGame (fun _ => degTailNormal)
           (fun _ => PMF.uniformOfFintype (Fin 1 → ZMod 5))
           (fun _ => ({0} : Finset (Fin 2))))
-        (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 5 : ℝ≥0)) := by
+        (fun κ q (A : ∀ _, (↥({0} : Finset (Fin 2)) → ZMod 5) → ProbComp (ZMod 5)) =>
+          ∀ v, (A κ v).IsQueryBounded q) (fun _ _ => (1 / 5 : ℝ≥0)) := by
   let i0 : ↥({0} : Finset (Fin 2)) := ⟨0, by decide⟩
   let w : ↥({0} : Finset (Fin 2)) → ZMod 5 :=
     blakleySingleTailZeroWeights i0 (degTailNormal 0 0)
   have hspan : ∑ i : ↥({0} : Finset (Fin 2)), w i • degTailNormal i.val =
       Pi.single (0 : Fin 2) (1 : ZMod 5) :=
     sum_blakleySingleTailZeroWeights_eq i0 (by decide) (by decide)
-  exact ⟨succProbability_blakleyLinearPredict (fun _ => degTailNormal)
-      (fun _ => PMF.uniformOfFintype _) (fun _ => {0}) (fun _ => w) 0 hspan,
-    not_succWithin_blakleyUniformGuess_of_span_e0 (fun _ => degTailNormal)
-      (fun _ => PMF.uniformOfFintype _) (fun _ => {0}) (fun _ => w) _ 0 () trivial hspan
-      (by norm_num)⟩
+  refine ⟨blakleyLinearCombine_share_eq hspan ![4] 3, ?_, ?_⟩
+  · refine Game.IndistinguishableWithin.not_of_lt 0 0
+      (blakleyLinearDistinguisher (fun _ => {0}) (fun _ => w) (fun _ => 3))
+      (fun _ => OracleComp.IsCostBounded.pure _ 0) ?_
+    rw [advantage_blakleyShareView_of_span_e0 (fun _ => degTailNormal)
+      (fun _ => PMF.uniformOfFintype _) (fun _ => {0}) (fun _ => w) _ _ 0 hspan (by decide)]
+    norm_num
+  · refine Game.SuccWithin.not_of_lt 0 0
+      (blakleyLinearPredictAdversary (fun _ => {0}) (fun _ => w))
+      (fun _ => OracleComp.IsCostBounded.pure _ 0) ?_
+    rw [succProbability_blakleyLinearPredict (fun _ => degTailNormal)
+      (fun _ => PMF.uniformOfFintype _) (fun _ => {0}) (fun _ => w) 0 hspan]
+    norm_num
 
+-- Fixed-vs-uniform leakage: `0` under valid `params13` vs exact `4 / 5` on `degTailNormal`
 example :
     let i0 : ↥({0} : Finset (Fin 2)) := ⟨0, by decide⟩
     let w : ↥({0} : Finset (Fin 2)) → ZMod 5 :=
@@ -444,7 +406,8 @@ example :
         (blakleyLeakVsUniformGame (fun _ => params13.normal)
           (fun _ => PMF.uniformOfFintype (Fin 1 → ZMod 5))
           (fun _ => ({2} : Finset (Fin 3))) (fun _ => 2) true)
-        (fun _ (_ : Unit) _ => True) (fun _ _ => 0) ∧
+        (fun κ q (D : ∀ _, (↥({2} : Finset (Fin 3)) → ZMod 5) → ProbComp Bool) =>
+          ∀ v, (D κ v).IsQueryBounded q) (fun _ _ => 0) ∧
       Game.advantage
         (blakleyLeakVsUniformGame (fun _ => degTailNormal)
           (fun _ => PMF.uniformOfFintype (Fin 1 → ZMod 5))
@@ -461,7 +424,8 @@ example :
         (blakleyLeakVsUniformGame (fun _ => degTailNormal)
           (fun _ => PMF.uniformOfFintype (Fin 1 → ZMod 5))
           (fun _ => ({0} : Finset (Fin 2))) (fun _ => 2) true)
-        (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) := by
+        (fun κ q (D : ∀ _, (↥({0} : Finset (Fin 2)) → ZMod 5) → ProbComp Bool) =>
+          ∀ v, (D κ v).IsQueryBounded q) (fun _ _ => (1 / 2 : ℝ≥0)) := by
   let i0 : ↥({0} : Finset (Fin 2)) := ⟨0, by decide⟩
   let w : ↥({0} : Finset (Fin 2)) → ZMod 5 :=
     blakleySingleTailZeroWeights i0 (degTailNormal 0 0)
@@ -484,11 +448,13 @@ example :
     (advantage_blakleyLeakVsUniform_of_span_e0 (fun _ => degTailNormal)
       (fun _ => PMF.uniformOfFintype _) (fun _ => {0}) (fun _ => w) (fun _ => 2) 0 hspan).trans
       h45
-  exact ⟨indistinguishableWithin_blakleyLeakVsUniform_of_valid
+  refine ⟨indistinguishableWithin_blakleyLeakVsUniform_of_valid
       (fun _ => params13) (fun _ => {2}) (fun _ => by decide) (fun _ => 2) _,
-    hadv,
-    not_indistinguishableWithin_blakleyLeakVsUniform_of_span_e0 (fun _ => degTailNormal)
-      (fun _ => PMF.uniformOfFintype _) (fun _ => {0}) (fun _ => w) (fun _ => 2)
-      _ 0 () trivial hspan (by rw [h45]; norm_num)⟩
+    hadv, ?_⟩
+  refine Game.IndistinguishableWithin.not_of_lt 0 0
+    (blakleyLinearDistinguisher (fun _ => {0}) (fun _ => w) (fun _ => 2))
+    (fun _ => OracleComp.IsCostBounded.pure _ 0) ?_
+  rw [hadv]
+  norm_num
 
 end CslibFrontierTests.Crypto.ConcreteSsBlakley
