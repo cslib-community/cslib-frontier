@@ -23,7 +23,8 @@ static-corruption, call-bounded UC port model (`CslibFrontier/Crypto/Protocols/U
   iff `∃ w, R w x`. The witness is never stored in `ZKState`. Unlike Canetti's witness-submission
   $\mathcal{F}_{\mathrm{zk}}$ (where a corrupted prover's simulator must supply a witness `w` with
   `R w x`, requiring straight-line witness extraction), `fzkMembership` is this library's
-  membership-only variant; witness-submission $\mathcal{F}_{\mathrm{zk}}$ remains open.
+  membership-only variant; witness-submission $\mathcal{F}_{\mathrm{zk}}$ remains open (tracked
+  under #8377 / #10521).
 
 The value-typed commitment functionality `fcomVal` used alongside `fzkMembership` in the
 commit-challenge-first Sigma-protocol construction lives in

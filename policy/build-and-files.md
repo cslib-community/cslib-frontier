@@ -70,7 +70,13 @@ modules (excluding `public`, `meta`, `import all` and unlisted modules; honoring
 and `-- shake: keep-all`), and exact or same-phase subsumed duplicate imports (preserving valid
 `public import` + `import all` and cross-phase `import` + `meta import` pairs; pre-existing
 findings in modified or renamed files and `scripts/dead_code_baseline.json`, which may only
-shrink, are noted without blocking; `--report` audits built modules). On `pull_request` runs,
+shrink, are noted without blocking; `--report` audits built modules), and
+`scripts/frontier_lint.py projections --base REF` against compiled `.olean` outputs to block
+newly introduced or unbaselined depth-≥2 `Prod`/`PProd`/`Sigma`/`PSigma` positional projection
+chains (including `let`-bound projection aliases) against `scripts/projection_chains_baseline.json`
+(per-finding multiset baseline ratcheting strictly downward relative to `$BASE`, honoring renames,
+with stale baseline entries guarded against `$BASE`; pushes and merge groups run `--report`). On
+`pull_request` runs,
 `lean-checks` also runs declaration linting scoped to affected library modules (`scripts/quick_check.py
 --lint-only`, falling back to whole-library `lake lint` when changes are unsupported or exceed
 thresholds; `#5163`) and uploads `lean-advisory-notices` (including `scripts/parallel_defs.py`,
