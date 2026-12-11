@@ -9,13 +9,12 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic
 public import CslibFrontier.Computability.Circuit.Arithmetic.ComputedWithin
+public import Cslib.Computability.Circuit.Basic
 public import Mathlib.Algebra.MvPolynomial.Basic
 public import Mathlib.Algebra.Polynomial.Basic
-public import Cslib.Computability.Circuit.Basic
-public import Cslib.Computability.Circuit.Complexity
-public import Mathlib.Algebra.MvPolynomial.Variables
 
-import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
+import CslibFrontier.Computability.Circuit.Arithmetic.Synthesis
+import Mathlib.Algebra.MvPolynomial.Funext
 import Mathlib.Algebra.Polynomial.AlgebraMap
 import Mathlib.Algebra.Polynomial.Degree.Operations
 import Mathlib.Tactic.Ring
@@ -24,14 +23,12 @@ import Mathlib.Tactic.Ring
 # Polynomial Multiplication Circuit Transfer and Straight-Line Composition
 
 This module develops the core algebraic-complexity transfer lemmas for univariate polynomial
-multiplication `Cslib.Circuits.Arithmetic.polyMulComplexity` over fields of characteristic zero and
-sets up straight-line polynomial lists (`Cslib.Circuits.Arithmetic.IsArithSLPFrom`) bridging
+multiplication `Cslib.Circuits.Arithmetic.polyMulComplexity` and sets up straight-line polynomial
+lists (`Cslib.Circuits.Arithmetic.IsArithSLPFrom`) bridging
 `Cslib.Circuits.Arithmetic.ComputedWithin` and multi-output arithmetic circuits.
 
 ## Main definitions
 
-* `Cslib.Circuits.Arithmetic.arithCircuitSize`: minimum arithmetic circuit node count `L(f)`
-  computing a multivariate polynomial `f`.
 * `Cslib.Circuits.Arithmetic.polyMulTarget`, `Cslib.Circuits.Arithmetic.polyMulComplexity`:
   univariate degree-`m` polynomial multiplication target map and its minimal gate count `M(m)`.
 * `Cslib.Circuits.Arithmetic.IsArithSLPFrom`: straight-line list of multivariate polynomials
@@ -42,7 +39,7 @@ sets up straight-line polynomial lists (`Cslib.Circuits.Arithmetic.IsArithSLPFro
 * `Cslib.Circuits.Arithmetic.two_mul_add_one_le_polyMulComplexity`: linear lower bound
   $2m + 1 \le M(m)$ over any nontrivial commutative semiring.
 * `Cslib.Circuits.Arithmetic.exists_circuit_polyMulTarget_algebra`: algebra transfer of optimal
-  degree-$m$ multiplication circuits over a characteristic-zero field $F$ to every commutative
+  degree-$m$ multiplication circuits over an infinite integral domain $F$ to every commutative
   $F$-algebra.
 * `Cslib.Circuits.Arithmetic.IsArithSLPFrom.extend_circuit`,
   `Cslib.Circuits.Arithmetic.IsArithSLPFrom.toCircuit`,
@@ -51,7 +48,8 @@ sets up straight-line polynomial lists (`Cslib.Circuits.Arithmetic.IsArithSLPFro
 * `Cslib.Circuits.Arithmetic.polyMulComplexity_le_add_one`,
   `Cslib.Circuits.Arithmetic.polyMulComplexity_two_mul_add_one`,
   `Cslib.Circuits.Arithmetic.polyMulComplexity_two_mul`: monotonicity and doubling bounds
-  $M(m_1) \le M(m_2) + 1$, $M(2m + 1) \le 6 M(m)$, and $M(2m) \le 7 M(m)$.
+  $M(m_1) \le M(m_2) + 1$, $M(2m + 1) \le 6 M(m)$, and $M(2m) \le 6 M(m)$ over any nontrivial
+  commutative semiring.
 
 ## References
 
@@ -67,80 +65,7 @@ namespace Cslib.Circuits.Arithmetic
 open Cslib.Circuits
 open scoped BigOperators
 
-
-/-! ### Arithmetic circuit size and polynomial multiplication complexity -/
-
-private lemma exists_computedWithin {σ R : Type*} [CommSemiring R] (f : MvPolynomial σ R) :
-    ∃ s : ℕ, ComputedWithin f s := by
-  classical
-  have hterm (m : σ →₀ ℕ) :
-      ∃ s : ℕ, ComputedWithin (MvPolynomial.monomial m (f.coeff m)) s := by
-    have hpow (v : σ) : ∀ e : ℕ, ∃ s : ℕ, ComputedWithin
-        ((MvPolynomial.X v : MvPolynomial σ R) ^ e) s := by
-      intro e
-      induction e with
-      | zero => exact ⟨1, by simpa using computedWithin_C (σ := σ) (1 : R)⟩
-      | succ e ih =>
-        obtain ⟨s, hs⟩ := ih
-        exact ⟨s + 1 + 1, by rw [pow_succ]; exact hs.mul (computedWithin_X v)⟩
-    choose sp hsp using fun v : m.support ↦ hpow v.val (m v.val)
-    let S := (Finset.univ : Finset m.support).sup sp + 1
-    have hprod : ComputedWithin
-        (∏ v ∈ m.support, (MvPolynomial.X v : MvPolynomial σ R) ^ m v)
-        (m.support.card * (S + 1) + 1) := by
-      refine ComputedWithin.prod m.support (s := S) fun v hv ↦ ?_
-      exact (hsp ⟨v, hv⟩).mono ((Finset.le_sup (Finset.mem_univ (⟨v, hv⟩ : m.support))).trans
-        (Nat.le_succ _))
-    refine ⟨1 + (m.support.card * (S + 1) + 1) + 1, ?_⟩
-    rw [MvPolynomial.monomial_eq, Finsupp.prod]
-    exact (computedWithin_C (f.coeff m)).mul hprod
-  choose st hst using hterm
-  let B := f.support.sup st + 1
-  refine ⟨f.support.card * (B + 1) + 1, ?_⟩
-  conv_lhs => rw [f.as_sum]
-  exact ComputedWithin.sum f.support (s := B) fun m hm ↦
-    (hst m).mono ((Finset.le_sup hm).trans (Nat.le_succ _))
-
-/-- Arithmetic circuit node complexity $L(f)$ of a multivariate polynomial `f : MvPolynomial σ R`:
-the minimum node count `s` (inputs plus gates) of an arithmetic circuit over `R` computing `f`
-(`Cslib.Circuits.Arithmetic.ComputedWithin f s`). -/
-noncomputable def arithCircuitSize {σ R : Type*} [CommSemiring R] (f : MvPolynomial σ R) : ℕ :=
-  sInf {s : ℕ | ComputedWithin f s}
-
-/-- `arithCircuitSize f` is achieved by a witness of `ComputedWithin f (arithCircuitSize f)`. -/
-theorem exists_computedWithin_arithCircuitSize {σ R : Type*} [CommSemiring R]
-    (f : MvPolynomial σ R) :
-    ComputedWithin f (arithCircuitSize f) := by
-  have hne : {s : ℕ | ComputedWithin f s}.Nonempty := exists_computedWithin f
-  exact Nat.sInf_mem hne
-
-/-- Every `ComputedWithin f s` bound yields `arithCircuitSize f ≤ s`. -/
-theorem arithCircuitSize_le_of_computedWithin {σ R : Type*} [CommSemiring R]
-    {f : MvPolynomial σ R} {s : ℕ} (h : ComputedWithin f s) :
-    arithCircuitSize f ≤ s :=
-  Nat.sInf_le h
-
-/-- Every polynomial has positive arithmetic circuit node complexity (`1 ≤ L(f)`). -/
-theorem one_le_arithCircuitSize {σ R : Type*} [CommSemiring R] (f : MvPolynomial σ R) :
-    1 ≤ arithCircuitSize f :=
-  (exists_computedWithin_arithCircuitSize f).pos
-
-/-- The number of active variables `f.vars.card` is bounded by `arithCircuitSize f`. -/
-theorem card_vars_le_arithCircuitSize {σ R : Type*} [CommSemiring R]
-    (f : MvPolynomial σ R) :
-    f.vars.card ≤ arithCircuitSize f := by
-  classical
-  obtain ⟨n, x, c, hs, rfl⟩ := exists_computedWithin_arithCircuitSize f
-  have hcard : (MvPolynomial.rename x (c.polynomial 0)).vars.card ≤ n := by
-    calc
-      (MvPolynomial.rename x (c.polynomial 0)).vars.card
-        ≤ ((c.polynomial 0).vars.image x).card := Finset.card_le_card (MvPolynomial.vars_rename x _)
-      _ ≤ (Finset.univ.image x).card :=
-          Finset.card_le_card (Finset.image_subset_image (Finset.subset_univ _))
-      _ ≤ (Finset.univ : Finset (Fin n)).card := Finset.card_image_le
-      _ = n := by simp
-  exact hcard.trans (Nat.le_trans (Nat.le_add_right n _) hs)
-
+/-! ### Univariate polynomial multiplication complexity -/
 
 /-- Bilinear coefficient map multiplying two degree-`≤ m` univariate polynomials over `F`. -/
 @[expose] def polyMulTarget (F : Type*) [CommSemiring F] (m : ℕ)
@@ -149,7 +74,6 @@ theorem card_vars_le_arithCircuitSize {σ R : Type*} [CommSemiring R]
       (fun p ↦ p.1.val + p.2.val = k.val),
     ab ⟨ij.1.val, by omega⟩ * ab ⟨m + 1 + ij.2.val, by omega⟩
 
-/-- Expansion of `polyMulTarget F m ab k` as a sum over index pairs summing to `k`. -/
 private theorem polyMulTarget_eq_sum (F : Type*) [CommSemiring F] (m : ℕ)
     (ab : Fin (2 * (m + 1)) → F) (k : Fin (2 * m + 1)) : polyMulTarget F m ab k =
       ∑ ij ∈ (Finset.univ : Finset (Fin (m + 1) × Fin (m + 1))).filter
@@ -160,91 +84,64 @@ private lemma exists_computes_polyMulTarget (F : Type*) [CommSemiring F] (m : �
     ∃ c : Circuit (arithSignature F) (2 * (m + 1)) (2 * m + 1),
       c.Computes (arithInterpretation F) (polyMulTarget F m) ∧
       c.size ≤ 2 * (m + 1) ^ 2 := by
+  classical
+  let I := arithInterpretation F
   let S (k : Fin (2 * m + 1)) : Finset (Fin (m + 1) × Fin (m + 1)) :=
-    Finset.univ.filter (fun p ↦ p.1.val + p.2.val = k.val)
+    Finset.univ.filter fun p ↦ p.1.val + p.2.val = k.val
+  let prodF (p : Fin (m + 1) × Fin (m + 1)) : (Fin (2 * (m + 1)) → F) → F :=
+    fun ab ↦ ab ⟨p.1.val, by omega⟩ * ab ⟨m + 1 + p.2.val, by omega⟩
+  have hprod (p : Fin (m + 1) × Fin (m + 1)) :
+      Synthesis I (inputs (2 * (m + 1))) {prodF p} 1 :=
+    Synthesis.arith_mul ⟨⟨p.1.val, by omega⟩, rfl⟩ ⟨⟨m + 1 + p.2.val, by omega⟩, rfl⟩
   have hout (k : Fin (2 * m + 1)) :
-      ∃ ck : Circuit (arithSignature F) (2 * (m + 1)) 1,
-        (∀ ab, ck.eval (arithInterpretation F) ab 0 = polyMulTarget F m ab k) ∧
-        ck.size ≤ 2 * (S k).card := by
-    have hne : (S k).Nonempty := by
-      by_cases hkm : k.val ≤ m
-      · exact ⟨(⟨k.val, by omega⟩, ⟨0, by omega⟩),
-          Finset.mem_filter.mpr ⟨Finset.mem_univ _, by simp⟩⟩
-      · exact ⟨(⟨m, by omega⟩, ⟨k.val - m, by omega⟩),
-          Finset.mem_filter.mpr ⟨Finset.mem_univ _, by dsimp; omega⟩⟩
-    have hlist : ∀ l : List (Fin (m + 1) × Fin (m + 1)), l ≠ [] →
-        ∃ cl : Circuit (arithSignature F) (2 * (m + 1)) 1,
-          (∀ ab, cl.eval (arithInterpretation F) ab 0 =
-            (l.map fun p ↦ ab ⟨p.1.val, by omega⟩ * ab ⟨m + 1 + p.2.val, by omega⟩).sum) ∧
-          cl.size ≤ 2 * l.length := by
-      intro l
-      induction l with
-      | nil => intro h; exact absurd rfl h
-      | cons p ps ih =>
-        intro _
-        let cmul : Circuit (arithSignature F) (2 * (m + 1)) 1 :=
-          Circuit.oneGate (σ := arithSignature F) .mul
-            ![⟨p.1.val, by omega⟩, ⟨m + 1 + p.2.val, by omega⟩]
-        rcases ps with _ | ⟨q, qs⟩
-        · refine ⟨cmul, fun ab ↦ ?_, by change 1 ≤ 2 * 1; decide⟩
-          simp [cmul, Circuit.eval_oneGate, arithInterpretation]
-        · obtain ⟨cps, hcps, hsps⟩ := ih (List.cons_ne_nil q qs)
-          let cadd := (Circuit.oneGate (σ := arithSignature F) .add _root_.id).comp
-            (cmul.append cps)
-          refine ⟨cadd, fun ab ↦ ?_, ?_⟩
-          · rw [List.map_cons, List.sum_cons, ← hcps ab]
-            rw [show cadd.eval (arithInterpretation F) ab 0 =
-              cmul.eval (arithInterpretation F) ab 0 + cps.eval (arithInterpretation F) ab 0 by
-                rw [Circuit.eval_comp, Circuit.eval_oneGate, Circuit.eval_append]; rfl]
-            simp [cmul, Circuit.eval_oneGate, arithInterpretation]
-          · change (1 + cps.size) + 1 ≤ 2 * (qs.length + 2)
-            simp only [List.length_cons] at hsps
-            omega
-    obtain ⟨cl, hcl, hsl⟩ := hlist (S k).toList hne.toList_ne_nil
-    refine ⟨cl, fun ab ↦ ?_, ?_⟩
-    · rw [hcl ab, Finset.sum_map_toList]
+      Synthesis I (inputs (2 * (m + 1))) {fun ab ↦ polyMulTarget F m ab k} (2 * (S k).card) := by
+    let p₀ : Fin (m + 1) × Fin (m + 1) :=
+      if hkm : k.val ≤ m then (⟨k.val, by omega⟩, ⟨0, by omega⟩)
+      else (⟨m, by omega⟩, ⟨k.val - m, by omega⟩)
+    have hp₀ : p₀ ∈ S k := by
+      dsimp only [p₀, S]
+      split_ifs with hkm <;> simp only [Finset.mem_filter, Finset.mem_univ, true_and] <;> omega
+    let _ : Std.Commutative ((· + ·) : F → F → F) := ⟨add_comm⟩
+    let _ : Std.Associative ((· + ·) : F → F → F) := ⟨add_assoc⟩
+    have hfold := Synthesis.finset_fold (I := I) ((· + ·) : F → F → F) 1
+      (fun f g ↦ Synthesis.arith_add (Set.mem_insert f {g}) (Set.mem_insert_of_mem f rfl))
+      ((S k).erase p₀) (f := prodF) (cost := fun _ ↦ 1) (hseed := hprod p₀)
+      (fun p _ ↦ hprod p)
+    have hfold_eq (t : Finset (Fin (m + 1) × Fin (m + 1))) (a : F) (ab : Fin (2 * (m + 1)) → F) :
+        t.fold ((· + ·) : F → F → F) a (fun p ↦ prodF p ab) = (∑ p ∈ t, prodF p ab) + a := by
+      induction t using Finset.induction_on with
+      | empty => simp
+      | @insert x s hx ih => simp [Finset.fold_insert hx, Finset.sum_insert hx, ih, add_assoc]
+    have hfun : (fun ab ↦ ((S k).erase p₀).fold ((· + ·) : F → F → F) (prodF p₀ ab)
+        (fun p ↦ prodF p ab)) = fun ab ↦ polyMulTarget F m ab k := by
+      funext ab
+      rw [hfold_eq, add_comm, Finset.add_sum_erase (S k) (fun p ↦ prodF p ab) hp₀]
       rfl
-    · simpa [Finset.length_toList] using hsl
-  choose cs hcs hsz using hout
-  have hpi : ∀ r : ℕ, (hr : r ≤ 2 * m + 1) →
-      ∃ cr : Circuit (arithSignature F) (2 * (m + 1)) r,
-        (∀ ab (j : Fin r), cr.eval (arithInterpretation F) ab j =
-          polyMulTarget F m ab ⟨j.val, by omega⟩) ∧
-        cr.size ≤ ∑ j : Fin r, 2 * (S ⟨j.val, by omega⟩).card := by
-    intro r
-    induction r with
-    | zero => intro _; exact ⟨Circuit.wiring _ Fin.elim0, fun _ j ↦ j.elim0, by simp⟩
-    | succ r ih =>
-      intro hr
-      obtain ⟨cr, hcr, hsr⟩ := ih (by omega)
-      refine ⟨cr.append (cs ⟨r, hr⟩), fun ab j ↦ ?_, ?_⟩
-      · rw [Circuit.eval_append]
-        refine Fin.addCases (fun i ↦ ?_) (fun i ↦ ?_) j
-        · simp [hcr ab i]
-        · fin_cases i
-          simpa using hcs ⟨r, hr⟩ ab
-      · rw [Circuit.size_append, Fin.sum_univ_castSucc]
-        exact Nat.add_le_add hsr (hsz ⟨r, hr⟩)
-  obtain ⟨c, hc, hs⟩ := hpi (2 * m + 1) le_rfl
-  refine ⟨c, fun ab ↦ funext fun j ↦ hc ab j, hs.trans ?_⟩
+    have hcost : (∑ _p ∈ (S k).erase p₀, (1 + 1)) + 1 ≤ 2 * (S k).card := by
+      rw [Finset.sum_const, smul_eq_mul, Finset.card_erase_of_mem hp₀]
+      have hpos : 1 ≤ (S k).card := Finset.card_pos.mpr ⟨p₀, hp₀⟩
+      omega
+    exact hfun ▸ hfold.mono Set.Subset.rfl Set.Subset.rfl hcost
+  have hfam := Synthesis.family (fun k ab ↦ polyMulTarget F m ab k) (fun k ↦ 2 * (S k).card) hout
+  obtain ⟨c, hc, hsz⟩ := hfam.exists_circuit_outputs
+  refine ⟨c, hc, hsz.trans ?_⟩
   rw [← Finset.mul_sum]
   refine Nat.mul_le_mul_left 2 ?_
-  have hsum_S : (∑ k : Fin (2 * m + 1), (S k).card) = (m + 1) ^ 2 := by
-    have hdisj : ∀ k₁ ∈ (Finset.univ : Finset (Fin (2 * m + 1))),
-        ∀ k₂ ∈ (Finset.univ : Finset (Fin (2 * m + 1))), k₁ ≠ k₂ → Disjoint (S k₁) (S k₂) := by
-      intro k₁ _ k₂ _ hne
-      rw [Finset.disjoint_left]
-      intro p hp1 hp2
-      have h1 := (Finset.mem_filter.mp hp1).2; have h2 := (Finset.mem_filter.mp hp2).2
-      exact hne (Fin.ext (by omega))
-    have hunion : Finset.univ.biUnion S =
-        (Finset.univ : Finset (Fin (m + 1) × Fin (m + 1))) := by
-      ext p
-      simp only [Finset.mem_biUnion, Finset.mem_univ, true_and, Finset.mem_filter, S, iff_true]
-      exact ⟨⟨p.1.val + p.2.val, by omega⟩, rfl⟩
-    have hcard := (Finset.card_biUnion hdisj).symm.trans (congrArg Finset.card hunion)
-    simpa [sq] using hcard
-  exact hsum_S.le
+  have hdisj : ∀ k₁ ∈ (Finset.univ : Finset (Fin (2 * m + 1))),
+      ∀ k₂ ∈ (Finset.univ : Finset (Fin (2 * m + 1))), k₁ ≠ k₂ → Disjoint (S k₁) (S k₂) := by
+    intro k₁ _ k₂ _ hne
+    rw [Finset.disjoint_left]
+    intro p hp1 hp2
+    have h1 := (Finset.mem_filter.mp hp1).2
+    have h2 := (Finset.mem_filter.mp hp2).2
+    exact hne (Fin.ext (by omega))
+  have hunion : Finset.univ.biUnion S =
+      (Finset.univ : Finset (Fin (m + 1) × Fin (m + 1))) := by
+    ext p
+    simp only [Finset.mem_biUnion, Finset.mem_univ, true_and, Finset.mem_filter, S, iff_true]
+    exact ⟨⟨p.1.val + p.2.val, by omega⟩, rfl⟩
+  have hcard := (Finset.card_biUnion hdisj).symm.trans (congrArg Finset.card hunion)
+  simpa [sq] using hcard.le
 
 /-- Univariate degree-$m$ polynomial multiplication complexity $M(m)$ over `F`: the minimum gate
 count of an arithmetic circuit over `F` computing `polyMulTarget F m`. -/
@@ -260,48 +157,12 @@ private lemma exists_polyMulTarget_min (F : Type*) [CommSemiring F] (m : ℕ) :
   exact Nat.sInf_mem (s := {s : ℕ | ∃ c : Circuit (arithSignature F) (2 * (m + 1)) (2 * m + 1),
     c.Computes (arithInterpretation F) (polyMulTarget F m) ∧ c.size = s}) ⟨c₀.size, c₀, hc₀, rfl⟩
 
-/-- Over any nontrivial commutative semiring `F`, multiplying degree-$m$ polynomials requires at
-least one arithmetic gate (`1 ≤ M(m)`). -/
-theorem one_le_polyMulComplexity (F : Type*) [CommSemiring F] [Nontrivial F] (m : ℕ) :
-    1 ≤ polyMulComplexity F m := by
-  obtain ⟨c, hc, hsize⟩ := exists_polyMulTarget_min F m
-  rw [← hsize]
-  by_contra hlt
-  have hz : c.size = 0 := by omega
-  cases c with
-  | @mk sz prog outs =>
-    dsimp only at hz
-    subst hz
-    cases prog
-    rcases houts0 : outs 0 with i | j
-    · have heval (ab : Fin (2 * (m + 1)) → F) :
-          ab i = ab ⟨0, by omega⟩ * ab ⟨m + 1, by omega⟩ := by
-        have h0 := congrFun (hc ab) 0
-        have hfilt : ((Finset.univ : Finset (Fin (m + 1) × Fin (m + 1))).filter
-            (fun p ↦ p.1.val + p.2.val = (0 : Fin (2 * m + 1)).val)) = {(0, 0)} := by
-          ext p
-          rw [Finset.mem_filter, Finset.mem_singleton, Prod.ext_iff, Fin.ext_iff, Fin.ext_iff,
-            Fin.val_zero, Fin.val_zero]
-          exact ⟨fun ⟨_, h⟩ ↦ ⟨by omega, by omega⟩, fun ⟨h1, h2⟩ ↦ ⟨Finset.mem_univ _, by omega⟩⟩
-        change Program.empty.trace (arithInterpretation F) ab (outs 0) =
-          polyMulTarget F m ab 0 at h0
-        rw [houts0, polyMulTarget, hfilt, Finset.sum_singleton] at h0
-        exact h0
-      by_cases hi0 : i.val = 0
-      · have h := heval (fun t ↦ if t.val = 0 then 1 else 0); simp [hi0] at h
-      · by_cases him : i.val = m + 1
-        · have h := heval (fun t ↦ if t.val = m + 1 then 1 else 0); simp [him] at h
-        · have h := heval (fun t ↦ if t.val = 0 ∨ t.val = m + 1 then 1 else 0)
-          simp [hi0, him] at h
-    · exact j.elim0
-
 /-- Schoolbook multiplication bounds `polyMulComplexity F m` by `2 * (m + 1) ^ 2 = O(m^2)`. -/
 theorem polyMulComplexity_le (F : Type*) [CommSemiring F] (m : ℕ) :
     polyMulComplexity F m ≤ 2 * (m + 1) ^ 2 := by
   obtain ⟨c, hc, hs⟩ := exists_computes_polyMulTarget F m
   exact (Nat.sInf_le (s := {s | ∃ c : Circuit (arithSignature F) (2 * (m + 1)) (2 * m + 1),
     c.Computes (arithInterpretation F) (polyMulTarget F m) ∧ c.size = s}) ⟨c, hc, rfl⟩).trans hs
-
 
 /-! ### Linear lower bound and algebra transfer for `polyMulComplexity` -/
 
@@ -362,42 +223,40 @@ theorem two_mul_add_one_le_polyMulComplexity (F : Type*) [CommSemiring F] [Nontr
       if i.val = aIdx ∨ i.val = m + 1 + bIdx then 1 else 0
     have heq_val : polyMulTarget F m ab k₁ = polyMulTarget F m ab k₂ := by
       rw [← congrFun (hc ab) k₁, ← congrFun (hc ab) k₂, circuit_eval_eq, circuit_eval_eq, hout_eq]
+    have hzero_of_ne (p : Fin (m + 1) × Fin (m + 1))
+        (hnp : p.1.val ≠ aIdx ∨ p.2.val ≠ bIdx) :
+        ab ⟨p.1.val, Nat.lt_of_lt_of_le p.1.isLt (Nat.le_mul_of_pos_left _ (by decide))⟩ *
+          ab ⟨m + 1 + p.2.val, (two_mul (m + 1)).symm ▸ Nat.add_lt_add_left p.2.isLt (m + 1)⟩ =
+          0 := by
+      rcases hnp with h | h
+      · rw [show ab ⟨p.1.val, _⟩ = 0 by dsimp only [ab]; rw [ite_eq_right (by omega)], zero_mul]
+      · rw [show ab ⟨m + 1 + p.2.val, _⟩ = 0 by dsimp only [ab]; rw [ite_eq_right (by omega)],
+          mul_zero]
     have hk1_val : polyMulTarget F m ab k₁ = 1 := by
-      rw [polyMulTarget_eq_sum]
-      rw [Finset.sum_eq_single (⟨aIdx, by omega⟩, ⟨bIdx, by omega⟩)]
+      rw [polyMulTarget_eq_sum, Finset.sum_eq_single (⟨aIdx, by omega⟩, ⟨bIdx, by omega⟩)]
       · simp [ab]
-      · intro p hp hne_p
-        have hsum := (Finset.mem_filter.mp hp).2
-        have hp1 : p.1.val ≠ aIdx ∨ p.2.val ≠ bIdx := by
-          by_contra h; push Not at h; apply hne_p
-          exact Prod.ext (Fin.ext h.1) (Fin.ext h.2)
-        have h1 : p.1.val ≠ m + 1 + bIdx := by omega
-        have h2 : m + 1 + p.2.val ≠ aIdx := by omega
-        rcases hp1 with h | h
-        · simp only [ab, h, h1, or_self, ↓reduceIte, zero_mul]
-        · have h3 : m + 1 + p.2.val ≠ m + 1 + bIdx := by omega
-          simp only [ab, h2, h3, or_self, ↓reduceIte, mul_zero]
+      · intro p _ hne_p
+        refine hzero_of_ne p ?_
+        by_contra h
+        push Not at h
+        exact hne_p (Prod.ext (Fin.ext h.1) (Fin.ext h.2))
       · intro hnot
         exact absurd (Finset.mem_filter.mpr ⟨Finset.mem_univ _, by dsimp only; omega⟩) hnot
     have hk2_val : polyMulTarget F m ab k₂ = 0 := by
       rw [polyMulTarget_eq_sum]
-      refine Finset.sum_eq_zero fun p hp ↦ ?_
+      refine Finset.sum_eq_zero fun p hp ↦ hzero_of_ne p ?_
       have hsum := (Finset.mem_filter.mp hp).2
-      have hne_pair : p.1.val ≠ aIdx ∨ p.2.val ≠ bIdx := by
-        by_contra h; push Not at h; apply hne; exact Fin.ext (by omega)
-      have h1 : p.1.val ≠ m + 1 + bIdx := by omega
-      have h2 : m + 1 + p.2.val ≠ aIdx := by omega
-      rcases hne_pair with h | h
-      · simp only [ab, h, h1, or_self, ↓reduceIte, zero_mul]
-      · have h3 : m + 1 + p.2.val ≠ m + 1 + bIdx := by omega
-        simp only [ab, h2, h3, or_self, ↓reduceIte, mul_zero]
+      by_contra h
+      push Not at h
+      exact hne (Fin.ext (by omega))
     rw [hk1_val, hk2_val] at heq_val
     exact one_ne_zero heq_val
   simpa using Fintype.card_le_of_injective f hinj
 
-/-- Over a field `F` of characteristic zero, an optimal degree-`m` polynomial multiplication circuit
+/-- Over an infinite integral domain `F`, an optimal degree-`m` polynomial multiplication circuit
 computes formal polynomial multiplication over every commutative `F`-algebra `A`. -/
-theorem exists_circuit_polyMulTarget_algebra (F : Type*) [Field F] [CharZero F] (m : ℕ) :
+theorem exists_circuit_polyMulTarget_algebra (F : Type*) [CommRing F] [IsDomain F] [Infinite F]
+    (m : ℕ) :
     ∃ c : Circuit (arithSignature F) (2 * (m + 1)) (2 * m + 1),
       c.size = polyMulComplexity F m ∧
       ∀ {A : Type*} [CommSemiring A] [Algebra F A] (ab : Fin (2 * (m + 1)) → A),
@@ -406,33 +265,25 @@ theorem exists_circuit_polyMulTarget_algebra (F : Type*) [Field F] [CharZero F] 
   obtain ⟨c, hc, hsize⟩ := exists_polyMulTarget_min F m
   have hpoly : ∀ k : Fin (2 * m + 1),
       c.eval (arithInterpretationWith F MvPolynomial.C) MvPolynomial.X k =
-        polyMulTarget (MvPolynomial (Fin (2 * (m + 1))) F) m MvPolynomial.X k := by
-    intro k
-    let P := c.eval (arithInterpretationWith F MvPolynomial.C) MvPolynomial.X k
-    let Q := polyMulTarget (MvPolynomial (Fin (2 * (m + 1))) F) m MvPolynomial.X k
-    suffices h : P - Q = 0 from sub_eq_zero.mp h
-    by_contra hne
-    let S : Finset F := (Finset.range ((P - Q).totalDegree + 1)).image (Nat.cast : ℕ → F)
-    have hcard : (P - Q).totalDegree < S.card := by
-      rw [Finset.card_image_of_injective _ Nat.cast_injective, Finset.card_range]
-      exact Nat.lt_succ_self _
-    obtain ⟨ab, _, hab⟩ := MvPolynomial.exists_eval_ne_zero_of_totalDegree_lt_card hne hcard
-    apply hab
-    rw [map_sub, sub_eq_zero]
-    have hP : MvPolynomial.eval ab P = c.eval (arithInterpretation F) ab k := by
-      simpa [P, arithInterpretation] using
-        c.eval_arithInterpretationWith_mvPolynomial id ab k
-    have hQ : MvPolynomial.eval ab Q = polyMulTarget F m ab k := by
-      simp only [Q, polyMulTarget_eq_sum, map_sum, map_mul, MvPolynomial.eval_X]
-    rw [hP, hQ, congrFun (hc ab) k]
+        polyMulTarget (MvPolynomial (Fin (2 * (m + 1))) F) m MvPolynomial.X k := fun k ↦
+    MvPolynomial.funext fun ab ↦ by
+      have hP : MvPolynomial.eval ab
+          (c.eval (arithInterpretationWith F MvPolynomial.C) MvPolynomial.X k) =
+          c.eval (arithInterpretation F) ab k := by
+        simpa [arithInterpretation] using c.eval_arithInterpretationWith_mvPolynomial id ab k
+      have hQ : MvPolynomial.eval ab
+          (polyMulTarget (MvPolynomial (Fin (2 * (m + 1))) F) m MvPolynomial.X k) =
+          polyMulTarget F m ab k := by
+        simp only [polyMulTarget_eq_sum, map_sum, map_mul, MvPolynomial.eval_X]
+      rw [hP, hQ, congrFun (hc ab) k]
   refine ⟨c, hsize, fun {A} _ _ ab ↦ funext fun k ↦ ?_⟩
   have hmap := c.map_eval_arith (MvPolynomial.aeval ab).toRingHom MvPolynomial.C MvPolynomial.X k
   have hcompC : ((MvPolynomial.aeval ab).toRingHom ∘
-      (MvPolynomial.C : F → MvPolynomial (Fin (2 * (m + 1))) F)) = algebraMap F A := by
-    funext a; simp
+      (MvPolynomial.C : F → MvPolynomial (Fin (2 * (m + 1))) F)) = algebraMap F A :=
+    funext fun a ↦ by simp
   have hcompX : ((MvPolynomial.aeval ab).toRingHom ∘
-      (MvPolynomial.X : Fin (2 * (m + 1)) → MvPolynomial (Fin (2 * (m + 1))) F)) = ab := by
-    funext i; simp
+      (MvPolynomial.X : Fin (2 * (m + 1)) → MvPolynomial (Fin (2 * (m + 1))) F)) = ab :=
+    funext fun i ↦ by simp
   rw [hcompC, hcompX] at hmap
   rw [← hmap, hpoly k]
   simp only [polyMulTarget_eq_sum, map_sum, map_mul, AlgHom.toRingHom_eq_coe, RingHom.coe_coe,
@@ -459,7 +310,8 @@ theorem isArithSLPFrom_inputs {F : Type*} [CommSemiring F] {σ : Type*}
     IsArithSLPFrom n x
       ((List.finRange n).map fun i ↦ (MvPolynomial.X (x i) : MvPolynomial σ F)) := by
   refine ⟨by simp, fun i _ ↦ by simp, fun k hk hge ↦ ?_⟩
-  simp only [List.length_map, List.length_finRange] at hk; omega
+  simp only [List.length_map, List.length_finRange] at hk
+  omega
 
 /-- Every variable `X (x i)` belongs to any `IsArithSLPFrom n x L`. -/
 theorem mem_of_isArithSLPFrom_input {F : Type*} [CommSemiring F] {σ : Type*}
@@ -497,9 +349,11 @@ private lemma isArithSLPFrom_append_singleton {F : Type*} [CommSemiring F] {σ :
       rcases hP with ⟨a, ha⟩ | ⟨i, hi, j, hj, hij⟩ | ⟨i, hi, j, hj, hij⟩
       · exact Or.inl ⟨a, ha⟩
       · refine Or.inr (Or.inl ⟨i, hi, j, hj, ?_⟩)
-        rw [List.getElem_append_left hi, List.getElem_append_left hj]; exact hij
+        rw [List.getElem_append_left hi, List.getElem_append_left hj]
+        exact hij
       · refine Or.inr (Or.inr ⟨i, hi, j, hj, ?_⟩)
-        rw [List.getElem_append_left hi, List.getElem_append_left hj]; exact hij
+        rw [List.getElem_append_left hi, List.getElem_append_left hj]
+        exact hij
 
 /-- Append a constant `C a` to an `IsArithSLPFrom`. -/
 theorem IsArithSLPFrom.extend_const {F : Type*} [CommSemiring F] {σ : Type*}
@@ -542,6 +396,21 @@ theorem IsArithSLPFrom.extend_sub {F : Type*} [CommRing F] {σ : Type*}
   have heq : P + MvPolynomial.C (-1 : F) * Q = P - Q := by simp [sub_eq_add_neg]
   exact ⟨L₃, hL₃, hp₁.trans (hp₂.trans hp₃), by omega, heq ▸ hsum⟩
 
+/-- Append a family of `k` pointwise sums `a j + b j` to an SLP `L` in at most `k` gates. -/
+theorem IsArithSLPFrom.extend_add_family {F : Type*} [CommSemiring F] {σ : Type*}
+    {n : ℕ} {x : Fin n → σ} {L : List (MvPolynomial σ F)} (hL : IsArithSLPFrom n x L)
+    {k : ℕ} (a b : Fin k → MvPolynomial σ F) (ha : ∀ j, a j ∈ L) (hb : ∀ j, b j ∈ L) :
+    ∃ L', IsArithSLPFrom n x L' ∧ L <+: L' ∧ L'.length ≤ L.length + k ∧
+      ∀ j : Fin k, a j + b j ∈ L' := by
+  induction k with
+  | zero => exact ⟨L, hL, List.prefix_refl L, by omega, fun j ↦ j.elim0⟩
+  | succ k ih =>
+    obtain ⟨La, hLa, hpa, hla, hma⟩ := ih (fun j ↦ a j.castSucc) (fun j ↦ b j.castSucc)
+      (fun j ↦ ha j.castSucc) (fun j ↦ hb j.castSucc)
+    obtain ⟨Lb, hLb, hpb, hlb, hmb⟩ :=
+      hLa.extend_add (hpa.subset (ha (Fin.last k))) (hpa.subset (hb (Fin.last k)))
+    refine ⟨Lb, hLb, hpa.trans hpb, by omega, Fin.lastCases hmb fun j ↦ hpb.subset (hma j)⟩
+
 /-- Execute an arbitrary arithmetic circuit `c : Circuit (arithSignature F) p q` on inputs
 `inp : Fin p → MvPolynomial σ F` already present in `L`, appending exactly `c.size` entries. -/
 theorem IsArithSLPFrom.extend_circuit {F : Type*} [CommSemiring F] {σ : Type*}
@@ -563,31 +432,27 @@ theorem IsArithSLPFrom.extend_circuit {F : Type*} [CommSemiring F] {σ : Type*}
     | @gate g prog line ih =>
       obtain ⟨L₁, hL₁, hp₁, hl₁, htr₁⟩ := ih
       rcases line with ⟨op, wires⟩
-      cases op with
-      | const a =>
-        obtain ⟨L₂, hL₂, hp₂, hl₂, hca⟩ := hL₁.extend_const a
-        refine ⟨L₂, hL₂, hp₁.trans hp₂, by omega, fun w ↦ ?_⟩
-        cases w using Wire.lastCases with
-        | castSucc w' => rw [Program.trace_gate_castSucc]; exact hp₂.subset (htr₁ w')
-        | last =>
-          rw [Program.trace_gate_last]
-          simpa [arithInterpretationWith] using hca
-      | add =>
-        obtain ⟨L₂, hL₂, hp₂, hl₂, hadd⟩ := hL₁.extend_add (htr₁ (wires 0)) (htr₁ (wires 1))
-        refine ⟨L₂, hL₂, hp₁.trans hp₂, by omega, fun w ↦ ?_⟩
-        cases w using Wire.lastCases with
-        | castSucc w' => rw [Program.trace_gate_castSucc]; exact hp₂.subset (htr₁ w')
-        | last =>
-          rw [Program.trace_gate_last]
-          simpa [arithInterpretationWith] using hadd
-      | mul =>
-        obtain ⟨L₂, hL₂, hp₂, hl₂, hmul⟩ := hL₁.extend_mul (htr₁ (wires 0)) (htr₁ (wires 1))
-        refine ⟨L₂, hL₂, hp₁.trans hp₂, by omega, fun w ↦ ?_⟩
-        cases w using Wire.lastCases with
-        | castSucc w' => rw [Program.trace_gate_castSucc]; exact hp₂.subset (htr₁ w')
-        | last =>
-          rw [Program.trace_gate_last]
-          simpa [arithInterpretationWith] using hmul
+      have hstep : ∃ L₂, IsArithSLPFrom n x L₂ ∧ L₁ <+: L₂ ∧ L₂.length = L₁.length + 1 ∧
+          (Program.gate prog ⟨op, wires⟩).trace (arithInterpretationWith F MvPolynomial.C) inp
+            (.gate (Fin.last g)) ∈ L₂ := by
+        cases op with
+        | const a =>
+          obtain ⟨L₂, hL₂, hp₂, hl₂, hca⟩ := hL₁.extend_const a
+          exact ⟨L₂, hL₂, hp₂, hl₂,
+            by rw [Program.trace_gate_last]; simpa [arithInterpretationWith] using hca⟩
+        | add =>
+          obtain ⟨L₂, hL₂, hp₂, hl₂, hadd⟩ := hL₁.extend_add (htr₁ (wires 0)) (htr₁ (wires 1))
+          exact ⟨L₂, hL₂, hp₂, hl₂,
+            by rw [Program.trace_gate_last]; simpa [arithInterpretationWith] using hadd⟩
+        | mul =>
+          obtain ⟨L₂, hL₂, hp₂, hl₂, hmul⟩ := hL₁.extend_mul (htr₁ (wires 0)) (htr₁ (wires 1))
+          exact ⟨L₂, hL₂, hp₂, hl₂,
+            by rw [Program.trace_gate_last]; simpa [arithInterpretationWith] using hmul⟩
+      obtain ⟨L₂, hL₂, hp₂, hl₂, hlast⟩ := hstep
+      refine ⟨L₂, hL₂, hp₁.trans hp₂, by omega, fun w ↦ ?_⟩
+      cases w using Wire.lastCases with
+      | castSucc w' => rw [Program.trace_gate_castSucc]; exact hp₂.subset (htr₁ w')
+      | last => exact hlast
   obtain ⟨L', hL', hp, hl, htr⟩ := hprog c.program
   exact ⟨L', hL', hp, hl, fun j ↦ htr (c.outputs j)⟩
 
@@ -603,65 +468,68 @@ theorem IsArithSLPFrom.toCircuit {F : Type*} [CommSemiring F] {σ : Type*}
   have hL_len := hL.1
   have hbuild : ∀ (g : ℕ) (hg : n + g ≤ L.length),
       ∃ prog : Program (arithSignature F) n g,
-        ∀ k (hk : k < n + g),
-          let w : Wire n g := if h : k < n then .input ⟨k, h⟩ else .gate ⟨k - n, by omega⟩
-          MvPolynomial.rename x
-            (prog.trace (arithInterpretationWith F MvPolynomial.C) MvPolynomial.X w) =
+        ∀ (k : ℕ) (hk : k < n + g),
+          MvPolynomial.rename x (prog.trace (arithInterpretationWith F MvPolynomial.C)
+            MvPolynomial.X (if h : k < n then .input ⟨k, h⟩ else .gate ⟨k - n, by omega⟩)) =
             L[k]'(lt_of_lt_of_le hk hg) := by
     intro g
     induction g with
     | zero =>
       intro hg
-      refine ⟨.empty, fun k hk ↦ ?_⟩
-      simp only [Nat.add_zero] at hk
-      simp only [hk, ↓reduceDIte, Program.trace_input, MvPolynomial.rename_X]
-      exact (hL.2.1 ⟨k, hk⟩ (lt_of_lt_of_le hk hL_len)).symm
+      refine ⟨Program.empty, fun k hk ↦ ?_⟩
+      have hkn : k < n := by omega
+      simp only [hkn, ↓reduceDIte, Program.trace_input, MvPolynomial.rename_X]
+      exact (hL.2.1 ⟨k, hkn⟩ (lt_of_lt_of_le hk hg)).symm
     | succ g ih =>
       intro hg
       obtain ⟨prog, htr⟩ := ih (by omega)
-      have hkn : n ≤ n + g := by omega
-      have hlt : n + g < L.length := by omega
-      let hwire (idx : ℕ) (hidx : idx < n + g) : Wire n g :=
-        if h : idx < n then .input ⟨idx, h⟩ else .gate ⟨idx - n, by omega⟩
+      have hk_lt : n + g < L.length := by omega
+      let mkWire (t : ℕ) (ht : t < n + g) : Wire n g :=
+        if h : t < n then .input ⟨t, h⟩ else .gate ⟨t - n, by omega⟩
       have hline : ∃ line : Line (arithSignature F) n g,
           MvPolynomial.rename x
-            (arithInterpretationWith F MvPolynomial.C line.op
-              fun a ↦ prog.trace (arithInterpretationWith F MvPolynomial.C) MvPolynomial.X
-                (line.wires a)) =
-            L[n + g]'hlt := by
-        rcases hL.2.2 (n + g) hlt hkn with ⟨a, ha⟩ | ⟨i, hi, j, hj, hij⟩ | ⟨i, hi, j, hj, hij⟩
+            ((Program.gate prog line).trace (arithInterpretationWith F MvPolynomial.C)
+              MvPolynomial.X (.gate (Fin.last g))) = L[n + g]'hk_lt := by
+        rcases hL.2.2 (n + g) hk_lt (by omega) with ⟨a, ha⟩ | ⟨i, hi, j, hj, hij⟩ |
+            ⟨i, hi, j, hj, hij⟩
         · refine ⟨⟨.const a, Fin.elim0⟩, ?_⟩
-          simp [arithInterpretationWith, ha]
-        · refine ⟨⟨.add, ![hwire i hi, hwire j hj]⟩, ?_⟩
-          simp only [arithInterpretationWith, Matrix.cons_val_zero, Matrix.cons_val_one,
-            Matrix.cons_val_fin_one, map_add, hij, hwire]
-          rw [htr i hi, htr j hj]
-        · refine ⟨⟨.mul, ![hwire i hi, hwire j hj]⟩, ?_⟩
-          simp only [arithInterpretationWith, Matrix.cons_val_zero, Matrix.cons_val_one,
-            Matrix.cons_val_fin_one, map_mul, hij, hwire]
-          rw [htr i hi, htr j hj]
+          rw [Program.trace_gate_last]
+          change MvPolynomial.rename x (MvPolynomial.C a) = _
+          rw [MvPolynomial.rename_C, ha]
+        · refine ⟨⟨.add, ![mkWire i hi, mkWire j hj]⟩, ?_⟩
+          rw [Program.trace_gate_last]
+          change MvPolynomial.rename x
+            (prog.trace (arithInterpretationWith F MvPolynomial.C) MvPolynomial.X (mkWire i hi) +
+             prog.trace (arithInterpretationWith F MvPolynomial.C) MvPolynomial.X (mkWire j hj)) = _
+          rw [map_add, htr i hi, htr j hj, hij]
+        · refine ⟨⟨.mul, ![mkWire i hi, mkWire j hj]⟩, ?_⟩
+          rw [Program.trace_gate_last]
+          change MvPolynomial.rename x
+            (prog.trace (arithInterpretationWith F MvPolynomial.C) MvPolynomial.X (mkWire i hi) *
+             prog.trace (arithInterpretationWith F MvPolynomial.C) MvPolynomial.X (mkWire j hj)) = _
+          rw [map_mul, htr i hi, htr j hj, hij]
       obtain ⟨line, hline_eq⟩ := hline
-      refine ⟨prog.gate line, fun k hk ↦ ?_⟩
-      have hk' : k < n + g + 1 := hk
-      rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hk') with hlt' | rfl
-      · by_cases hkn' : k < n
-        · simp only [hkn', ↓reduceDIte, Program.trace_input, MvPolynomial.rename_X]
-          exact (hL.2.1 ⟨k, hkn'⟩ (lt_of_lt_of_le hkn' hL_len)).symm
-        · have hkn_lt : k - n < g := by omega
-          have hcast : (Wire.gate (⟨k - n, by omega⟩ : Fin (g + 1)) : Wire n (g + 1)) =
-              Wire.castSucc (Wire.gate ⟨k - n, hkn_lt⟩) := rfl
-          simp only [hkn', ↓reduceDIte, hcast, Program.trace_gate_castSucc]
-          simpa [hkn'] using htr k hlt'
+      refine ⟨Program.gate prog line, fun k hk ↦ ?_⟩
+      rcases Nat.lt_succ_iff_lt_or_eq.mp (show k < (n + g) + 1 by omega) with hlt | rfl
+      · by_cases hkn : k < n
+        · simp only [hkn, ↓reduceDIte]
+          change MvPolynomial.rename x ((Program.gate prog line).trace _ _
+            (Wire.input ⟨k, hkn⟩).castSucc) = _
+          rw [Program.trace_gate_castSucc]
+          simpa [hkn] using htr k hlt
+        · simp only [hkn, ↓reduceDIte]
+          have hcast : (Wire.gate ⟨k - n, by omega⟩ : Wire n (g + 1)) =
+              (Wire.gate ⟨k - n, by omega⟩ : Wire n g).castSucc := rfl
+          rw [hcast, Program.trace_gate_castSucc]
+          simpa [hkn] using htr k hlt
       · have hnot : ¬ n + g < n := by omega
-        have hlast : (⟨n + g - n, by omega⟩ : Fin (g + 1)) = Fin.last g := Fin.ext (by simp)
-        change MvPolynomial.rename x
-          ((prog.gate line).trace (arithInterpretationWith F MvPolynomial.C) MvPolynomial.X
-            (if h : n + g < n then .input ⟨n + g, h⟩ else .gate ⟨n + g - n, by omega⟩)) =
-          L[n + g]'hlt
-        simp only [hnot, ↓reduceDIte, hlast, Program.trace_gate_last]
+        simp only [hnot, ↓reduceDIte]
+        have hlast : (Wire.gate ⟨n + g - n, by omega⟩ : Wire n (g + 1)) = .gate (Fin.last g) := by
+          congr 1; apply Fin.ext; dsimp; omega
+        rw [hlast]
         exact hline_eq
   obtain ⟨prog, htr⟩ := hbuild (L.length - n) (by omega)
-  have hidx : ∀ j : Fin q, ∃ k : ℕ, ∃ hk : k < L.length, L[k]'hk = out j := fun j ↦
+  have hidx : ∀ j : Fin q, ∃ k : ℕ, ∃ hk : k < L.length, L[k] = out j := fun j ↦
     List.getElem_of_mem (hout j)
   choose idx hidx_lt hidx_eq using hidx
   let outWire : Fin q → Wire n (L.length - n) := fun j ↦
@@ -670,8 +538,7 @@ theorem IsArithSLPFrom.toCircuit {F : Type*} [CommSemiring F] {σ : Type*}
   have hlt' : idx j < n + (L.length - n) := by have := hidx_lt j; omega
   simpa [outWire, Circuit.polynomial, circuit_eval_eq, hidx_eq j] using htr (idx j) hlt'
 
-/-- Every polynomial `P ∈ L` in an `IsArithSLPFrom n x L` satisfies `ComputedWithin P L.length`
-and hence `arithCircuitSize P ≤ L.length`. -/
+/-- Every polynomial `P ∈ L` in an `IsArithSLPFrom n x L` satisfies `ComputedWithin P L.length`. -/
 theorem IsArithSLPFrom.computedWithin {F : Type*} [CommSemiring F] {σ : Type*}
     {n : ℕ} {x : Fin n → σ} {L : List (MvPolynomial σ F)} (hL : IsArithSLPFrom n x L)
     {P : MvPolynomial σ F} (hP : P ∈ L) :
@@ -679,12 +546,12 @@ theorem IsArithSLPFrom.computedWithin {F : Type*} [CommSemiring F] {σ : Type*}
   obtain ⟨c, hsz, hc⟩ := hL.toCircuit (fun _ : Fin 1 ↦ P) (fun _ ↦ hP)
   exact ⟨n, x, c, by have := hL.1; omega, hc 0⟩
 
-/-- Substituting any `n` polynomials already present in `L` into a `ComputedWithin P s` polynomial
-on `Fin n` appends at most `s` entries to `L`. -/
-theorem IsArithSLPFrom.extend_aeval_computedWithin {F : Type*} [CommSemiring F] {σ : Type*}
-    {n m : ℕ} {x : Fin n → σ} {L : List (MvPolynomial σ F)} (hL : IsArithSLPFrom n x L)
-    {P : MvPolynomial (Fin m) F} {s : ℕ} (hP : ComputedWithin P s)
-    (sub : Fin m → MvPolynomial σ F) (hsub : ∀ j, sub j ∈ L) :
+/-- Substituting polynomials already present in `L` into a `ComputedWithin P s` polynomial
+on any variable type `τ` appends at most `s` entries to `L`. -/
+theorem IsArithSLPFrom.extend_aeval_computedWithin {F : Type*} [CommSemiring F] {σ τ : Type*}
+    {n : ℕ} {x : Fin n → σ} {L : List (MvPolynomial σ F)} (hL : IsArithSLPFrom n x L)
+    {P : MvPolynomial τ F} {s : ℕ} (hP : ComputedWithin P s)
+    (sub : τ → MvPolynomial σ F) (hsub : ∀ j, sub j ∈ L) :
     ∃ L', IsArithSLPFrom n x L' ∧ L <+: L' ∧ L'.length ≤ L.length + s ∧
       MvPolynomial.aeval sub P ∈ L' := by
   obtain ⟨l, hl_steps, k₀, hk₀, hlk₀⟩ := hP.exists_steps
@@ -728,163 +595,124 @@ theorem polyMulComplexity_le_add_one (F : Type*) [CommSemiring F] {m₁ m₂ : �
     Circuit.oneGate (σ := arithSignature F) (.const 0) Fin.elim0
   let pad : Circuit (arithSignature F) (2 * (m₁ + 1)) (2 * (m₂ + 1)) :=
     { program := g0.program
-      outputs := fun i ↦
-        if h1 : i.val < m₁ + 1 then .input ⟨i.val, by omega⟩
-        else if h2 : m₂ + 1 ≤ i.val ∧ i.val < m₂ + 1 + (m₁ + 1) then
-          .input ⟨m₁ + 1 + (i.val - (m₂ + 1)), by omega⟩
+      outputs := fun j ↦
+        if h1 : j.val < m₁ + 1 then .input ⟨j.val, by omega⟩
+        else if h2 : m₂ + 1 ≤ j.val ∧ j.val < m₂ + 1 + (m₁ + 1) then
+          .input ⟨m₁ + 1 + (j.val - (m₂ + 1)), by omega⟩
         else .gate ⟨0, by simp [g0]⟩ }
   let proj : Circuit (arithSignature F) (2 * m₂ + 1) (2 * m₁ + 1) :=
-    Circuit.wiring (σ := arithSignature F)
-      (fun k : Fin (2 * m₁ + 1) ↦ (⟨k.val, by omega⟩ : Fin (2 * m₂ + 1)))
-  let c₁ : Circuit (arithSignature F) (2 * (m₁ + 1)) (2 * m₁ + 1) := (proj.comp c).comp pad
+    Circuit.wiring (arithSignature F) (fun k : Fin (2 * m₁ + 1) ↦ ⟨k.val, by omega⟩)
+  let c₁ : Circuit (arithSignature F) (2 * (m₁ + 1)) (2 * m₁ + 1) := proj.comp (c.comp pad)
+  have hpad (ab : Fin (2 * (m₁ + 1)) → F) (j : Fin (2 * (m₂ + 1))) :
+      pad.eval (arithInterpretation F) ab j =
+        if h1 : j.val < m₁ + 1 then ab ⟨j.val, by omega⟩
+        else if h2 : m₂ + 1 ≤ j.val ∧ j.val < m₂ + 1 + (m₁ + 1) then
+          ab ⟨m₁ + 1 + (j.val - (m₂ + 1)), by omega⟩
+        else 0 := by
+    change g0.program.trace (arithInterpretation F) ab (pad.outputs j) = _
+    dsimp only [pad]
+    split_ifs with h1 h2
+    · exact Program.trace_input _ _ _ _
+    · exact Program.trace_input _ _ _ _
+    · change (g0.eval (arithInterpretation F) ab 0) = 0
+      simp [g0, Circuit.eval_oneGate, arithInterpretation]
   have hcomp : c₁.Computes (arithInterpretation F) (polyMulTarget F m₁) := by
     intro ab
     funext k
     simp only [c₁, Circuit.eval_comp, proj, Circuit.eval_wiring, Function.comp_apply]
-    rw [congrFun (hc (pad.eval (arithInterpretation F) ab)) ⟨k.val, by omega⟩]
-    have hpad : ∀ i : Fin (2 * (m₂ + 1)),
-        pad.eval (arithInterpretation F) ab i =
-          if h1 : i.val < m₁ + 1 then ab ⟨i.val, by omega⟩
-          else if h2 : m₂ + 1 ≤ i.val ∧ i.val < m₂ + 1 + (m₁ + 1) then
-            ab ⟨m₁ + 1 + (i.val - (m₂ + 1)), by omega⟩
-          else 0 := by
-      intro i
-      rw [circuit_eval_eq]
-      dsimp only [pad]
-      split_ifs
-      · simp
-      · simp
-      · change g0.eval (arithInterpretation F) ab 0 = 0
-        simp [g0, Circuit.eval_oneGate, arithInterpretation, arithInterpretationWith]
+    rw [hc]
     rw [polyMulTarget_eq_coeff_mul, polyMulTarget_eq_coeff_mul]
-    have hpoly_eq (f : Fin (m₂ + 1) → F) (g : Fin (m₁ + 1) → F)
-        (hfg : ∀ i : Fin (m₂ + 1),
-          f i = if hi : i.val < m₁ + 1 then g ⟨i.val, hi⟩ else 0) :
-        (∑ i : Fin (m₂ + 1), Polynomial.monomial i.val (f i)) =
-          ∑ i : Fin (m₁ + 1), Polynomial.monomial i.val (g i) := by
-      refine AddMonoidAlgebra.ext (Finsupp.ext fun d ↦ ?_)
-      change (∑ i : Fin (m₂ + 1), Polynomial.monomial i.val (f i)).coeff d =
-        (∑ i : Fin (m₁ + 1), Polynomial.monomial i.val (g i)).coeff d
-      simp only [Polynomial.finsetSum_coeff, Polynomial.coeff_monomial, hfg]
+    have hsum (f₂ : Fin (m₂ + 1) → F) (f₁ : Fin (m₁ + 1) → F)
+        (heq : ∀ i : Fin (m₂ + 1), f₂ i = if hi : i.val < m₁ + 1 then f₁ ⟨i.val, hi⟩ else 0) :
+        (∑ i : Fin (m₂ + 1), Polynomial.monomial i.val (f₂ i)) =
+          ∑ i : Fin (m₁ + 1), Polynomial.monomial i.val (f₁ i) := by
+      ext d
+      simp only [Polynomial.finsetSum_coeff, Polynomial.coeff_monomial, heq]
       by_cases hd : d < m₁ + 1
       · rw [Finset.sum_eq_single ⟨d, by omega⟩, Finset.sum_eq_single ⟨d, hd⟩]
         · simp [hd]
-        · exact fun b _ hbd ↦ by simp [show b.val ≠ d from fun he ↦ hbd (Fin.ext he)]
-        · exact fun hnot ↦ absurd (Finset.mem_univ _) hnot
-        · exact fun b _ hbd ↦ by simp [show b.val ≠ d from fun he ↦ hbd (Fin.ext he)]
-        · exact fun hnot ↦ absurd (Finset.mem_univ _) hnot
-      · rw [Finset.sum_eq_zero, Finset.sum_eq_zero]
-        · exact fun b _ ↦ by simp [show b.val ≠ d by omega]
-        · intro b _
-          by_cases hbd : b.val = d
-          · simp [hbd, hd]
-          · simp [hbd]
-    have hA := hpoly_eq (fun i ↦ pad.eval (arithInterpretation F) ab ⟨i.val, by omega⟩)
-      (fun i ↦ ab ⟨i.val, by omega⟩) fun i ↦ by
-        rw [hpad]
-        by_cases hi : i.val < m₁ + 1
-        · simp [hi]
-        · simp [hi, show ¬ m₂ < i.val by omega]
-    have hB := hpoly_eq (fun j ↦ pad.eval (arithInterpretation F) ab ⟨m₂ + 1 + j.val, by omega⟩)
-      (fun j ↦ ab ⟨m₁ + 1 + j.val, by omega⟩) fun j ↦ by
-        rw [hpad]
-        by_cases hj : j.val < m₁ + 1
-        · simp [hj, show ¬ m₂ + 1 + j.val < m₁ + 1 by omega,
-            show m₂ + 1 ≤ m₂ + 1 + j.val ∧ m₂ + 1 + j.val < m₂ + 1 + (m₁ + 1) by omega]
-        · simp [hj, show ¬ m₂ + 1 + j.val < m₁ + 1 by omega]
-    rw [hA, hB]
+        · exact fun b _ hb ↦ by simp [show b.val ≠ d from fun he ↦ hb (Fin.ext he)]
+        · exact fun hn ↦ absurd (Finset.mem_univ _) hn
+        · exact fun b _ hb ↦ by simp [show b.val ≠ d from fun he ↦ hb (Fin.ext he)]
+        · exact fun hn ↦ absurd (Finset.mem_univ _) hn
+      · rw [Finset.sum_eq_zero fun b _ ↦ by
+            by_cases hbd : b.val = d
+            · simp [hbd, hd]
+            · simp [hbd],
+          Finset.sum_eq_zero fun b _ ↦ by simp [show b.val ≠ d by omega]]
+    rw [hsum _ (fun i ↦ ab ⟨i.val, by omega⟩) fun i ↦ by
+          rw [hpad]
+          by_cases hi : i.val < m₁ + 1
+          · simp [hi]
+          · simp [hi, show ¬ m₂ + 1 ≤ i.val by omega],
+        hsum _ (fun j ↦ ab ⟨m₁ + 1 + j.val, by omega⟩) fun j ↦ by
+          rw [hpad]
+          by_cases hj : j.val < m₁ + 1
+          · simp [hj, show ¬ m₂ + 1 + j.val < m₁ + 1 by omega,
+              show m₂ + 1 ≤ m₂ + 1 + j.val ∧ m₂ + 1 + j.val < m₂ + 1 + (m₁ + 1) by omega]
+          · simp [hj, show ¬ m₂ + 1 + j.val < m₁ + 1 by omega]]
   refine Nat.sInf_le ⟨c₁, hcomp, ?_⟩
   simp only [c₁, Circuit.size_comp, proj, Circuit.size_wiring, hsize, pad, g0, Circuit.size_oneGate]
   omega
 
-/-- Monotonicity of `polyMulComplexity`: `M(m₁) ≤ 2 * M(m₂)` whenever `m₁ ≤ m₂` over a nontrivial
-semiring. -/
-theorem polyMulComplexity_le_two_mul (F : Type*) [CommSemiring F] [Nontrivial F]
-    {m₁ m₂ : ℕ} (h : m₁ ≤ m₂) :
-    polyMulComplexity F m₁ ≤ 2 * polyMulComplexity F m₂ := by
-  have h1 := polyMulComplexity_le_add_one F h
-  have h2 := one_le_polyMulComplexity F m₂
-  omega
+private lemma synthesis_of_circuit {σ : Signature} {U : Type*} {I : Interpretation σ U}
+    {n p q : ℕ} {s : Set ((Fin n → U) → U)}
+    (c : Circuit σ p q) (args : Fin p → (Fin n → U) → U) (hargs : ∀ i, args i ∈ s) :
+    Synthesis I s (Set.range fun j x ↦ c.eval I (fun i ↦ args i x) j) c.size := by
+  have hprog : ∀ {g : ℕ} (prog : Program σ p g),
+      Synthesis I s (Set.range fun w : Wire p g ↦ fun x ↦ prog.trace I (fun i ↦ args i x) w) g := by
+    intro g prog
+    induction prog with
+    | empty =>
+      refine Synthesis.of_subset ?_
+      rintro _ ⟨w, rfl⟩
+      cases w with
+      | input i => simpa using hargs i
+      | gate j => exact j.elim0
+    | @gate g prog line ih =>
+      rcases line with ⟨op, wires⟩
+      have hgate := Synthesis.gate (I := I)
+        (s := s ∪ Set.range fun w : Wire p g ↦ fun x ↦ prog.trace I (fun i ↦ args i x) w)
+        op (fun r x ↦ prog.trace I (fun i ↦ args i x) (wires r))
+        (fun r ↦ Set.mem_union_right _ ⟨wires r, rfl⟩)
+      refine (ih.comp hgate).mono Set.Subset.rfl ?_ le_rfl
+      rintro _ ⟨w, rfl⟩
+      cases w using Wire.lastCases with
+      | castSucc w' =>
+        exact Set.mem_union_left _
+          ⟨w', funext fun x ↦ (Program.trace_gate_castSucc _ _ _ _ _).symm⟩
+      | last =>
+        exact Set.mem_union_right _
+          (Set.mem_singleton_iff.mpr (funext fun x ↦ Program.eval_gate_last _ _ _ _))
+  refine (hprog c.program).mono Set.Subset.rfl ?_ le_rfl
+  rintro _ ⟨j, rfl⟩
+  exact ⟨c.outputs j, rfl⟩
 
-/-- Append a family of `k` pointwise sums `a j + b j` to an SLP `L` in at most `k` gates. -/
-theorem IsArithSLPFrom.extend_add_family {F : Type*} [CommSemiring F] {σ : Type*}
-    {n : ℕ} {x : Fin n → σ} {L : List (MvPolynomial σ F)} (hL : IsArithSLPFrom n x L)
-    {k : ℕ} (a b : Fin k → MvPolynomial σ F) (ha : ∀ j, a j ∈ L) (hb : ∀ j, b j ∈ L) :
-    ∃ L', IsArithSLPFrom n x L' ∧ L <+: L' ∧ L'.length ≤ L.length + k ∧
-      ∀ j : Fin k, a j + b j ∈ L' := by
-  induction k with
-  | zero => exact ⟨L, hL, List.prefix_refl L, by omega, fun j ↦ j.elim0⟩
-  | succ k ih =>
-    obtain ⟨La, hLa, hpa, hla, hma⟩ := ih (fun j ↦ a j.castSucc) (fun j ↦ b j.castSucc)
-      (fun j ↦ ha j.castSucc) (fun j ↦ hb j.castSucc)
-    obtain ⟨Lb, hLb, hpb, hlb, hmb⟩ :=
-      hLa.extend_add (hpa.subset (ha (Fin.last k))) (hpa.subset (hb (Fin.last k)))
-    refine ⟨Lb, hLb, hpa.trans hpb, by omega, Fin.lastCases hmb fun j ↦ hpb.subset (hma j)⟩
-
-/-- Doubling bound for polynomial multiplication over a characteristic-zero field:
-`polyMulComplexity F (2 * m + 1) ≤ 6 * polyMulComplexity F m`. -/
-theorem polyMulComplexity_two_mul_add_one (F : Type*) [Field F] [CharZero F] (m : ℕ) :
-    polyMulComplexity F (2 * m + 1) ≤ 6 * polyMulComplexity F m := by
+private lemma polyMulTarget_split_coeff {F : Type*} [CommSemiring F] (m : ℕ)
+    (ab : Fin (2 * (2 * m + 2)) → F) (k : Fin (2 * (2 * m + 1) + 1)) :
+    let mkInp (aOff bOff : ℕ) (ha : aOff + m + 1 ≤ 2 * (2 * m + 2))
+        (hb : bOff + m + 1 ≤ 2 * (2 * m + 2)) : Fin (2 * (m + 1)) → F := fun i ↦
+      if hi : i.val < m + 1 then ab ⟨aOff + i.val, by omega⟩
+      else ab ⟨bOff + (i.val - (m + 1)), by omega⟩
+    let P00 := polyMulTarget F m (mkInp 0 (2 * m + 2) (by omega) (by omega))
+    let P01 := polyMulTarget F m (mkInp 0 (3 * m + 3) (by omega) (by omega))
+    let P10 := polyMulTarget F m (mkInp (m + 1) (2 * m + 2) (by omega) (by omega))
+    let P11 := polyMulTarget F m (mkInp (m + 1) (3 * m + 3) (by omega) (by omega))
+    polyMulTarget F (2 * m + 1) ab k =
+      if h1 : k.val ≤ m then P00 ⟨k.val, by omega⟩
+      else if h2 : k.val ≤ 2 * m then
+        P00 ⟨k.val, by omega⟩ + (P01 ⟨k.val - (m + 1), by omega⟩ + P10 ⟨k.val - (m + 1), by omega⟩)
+      else if h3 : k.val = 2 * m + 1 then P01 ⟨m, by omega⟩ + P10 ⟨m, by omega⟩
+      else if h4 : k.val ≤ 3 * m + 1 then
+        (P01 ⟨k.val - (m + 1), by omega⟩ + P10 ⟨k.val - (m + 1), by omega⟩) +
+          P11 ⟨k.val - (2 * m + 2), by omega⟩
+      else P11 ⟨k.val - (2 * m + 2), by omega⟩ := by
   classical
-  obtain ⟨c, hc_sz, hc_alg⟩ := exists_circuit_polyMulTarget_algebra F m
-  let N := 2 * (2 * m + 2)
-  let R := MvPolynomial (Fin N) F
-  let L₀ : List R := (List.finRange N).map fun i ↦ MvPolynomial.X i
-  have hL₀ : IsArithSLPFrom N id L₀ := isArithSLPFrom_inputs N id
-  have hmemX (i : Fin N) : (MvPolynomial.X i : R) ∈ L₀ := mem_of_isArithSLPFrom_input hL₀ i
-  let mkInp (aOff bOff : ℕ) (ha : aOff + m + 1 ≤ N) (hb : bOff + m + 1 ≤ N) :
-      Fin (2 * (m + 1)) → R := fun i ↦
-    if hi : i.val < m + 1 then MvPolynomial.X ⟨aOff + i.val, by omega⟩
-    else MvPolynomial.X ⟨bOff + (i.val - (m + 1)), by omega⟩
-  have hmkInp {aOff bOff : ℕ} {ha : aOff + m + 1 ≤ N} {hb : bOff + m + 1 ≤ N} :
-      ∀ i, mkInp aOff bOff ha hb i ∈ L₀ := fun i ↦ by
-    dsimp only [mkInp]
-    split_ifs <;> exact hmemX _
-  let inp00 := mkInp 0 (2 * m + 2) (by omega) (by omega)
-  let inp01 := mkInp 0 (3 * m + 3) (by omega) (by omega)
-  let inp10 := mkInp (m + 1) (2 * m + 2) (by omega) (by omega)
-  let inp11 := mkInp (m + 1) (3 * m + 3) (by omega) (by omega)
-  obtain ⟨L₁, hL₁, hp₁, hl₁, hm₁⟩ :=
-    hL₀.extend_circuit c inp00 (hmkInp (ha := by omega) (hb := by omega))
-  obtain ⟨L₂, hL₂, hp₂, hl₂, hm₂⟩ :=
-    hL₁.extend_circuit c inp01 (fun i ↦ hp₁.subset (hmkInp (ha := by omega) (hb := by omega) i))
-  obtain ⟨L₃, hL₃, hp₃, hl₃, hm₃⟩ :=
-    hL₂.extend_circuit c inp10
-      (fun i ↦ hp₂.subset (hp₁.subset (hmkInp (ha := by omega) (hb := by omega) i)))
-  obtain ⟨L₄, hL₄, hp₄, hl₄, hm₄⟩ :=
-    hL₃.extend_circuit c inp11
-      (fun i ↦ hp₃.subset (hp₂.subset (hp₁.subset (hmkInp (ha := by omega) (hb := by omega) i))))
-  let P00 := polyMulTarget R m inp00
-  let P01 := polyMulTarget R m inp01
-  let P10 := polyMulTarget R m inp10
-  let P11 := polyMulTarget R m inp11
-  have hP {inp : Fin (2 * (m + 1)) → R} {L' : List R} (hp : L' <+: L₄)
-      (hm : ∀ j : Fin (2 * m + 1),
-        c.eval (arithInterpretationWith F (algebraMap F R)) inp j ∈ L')
-      (j : Fin (2 * m + 1)) : polyMulTarget R m inp j ∈ L₄ := by
-    have h1 := hm j
-    rw [hc_alg] at h1
-    exact hp.subset h1
-  have hP00 (j : Fin (2 * m + 1)) : P00 j ∈ L₄ := hP (hp₂.trans (hp₃.trans hp₄)) hm₁ j
-  have hP01 (j : Fin (2 * m + 1)) : P01 j ∈ L₄ := hP (hp₃.trans hp₄) hm₂ j
-  have hP10 (j : Fin (2 * m + 1)) : P10 j ∈ L₄ := hP hp₄ hm₃ j
-  have hP11 (j : Fin (2 * m + 1)) : P11 j ∈ L₄ := hP (List.prefix_refl L₄) hm₄ j
-  -- Combine `P00, P01, P10, P11` in `4 * m + 1` additions via three family-addition steps.
-  obtain ⟨L₅a, hL₅a, hp₅a, hl₅a, hm₅a⟩ := hL₄.extend_add_family P01 P10 hP01 hP10
-  obtain ⟨L₅b, hL₅b, hp₅b, hl₅b, hm₅b⟩ := hL₅a.extend_add_family
-    (fun j : Fin m ↦ P00 ⟨m + 1 + j.val, by omega⟩)
-    (fun j : Fin m ↦ P01 ⟨j.val, by omega⟩ + P10 ⟨j.val, by omega⟩)
-    (fun j ↦ hp₅a.subset (hP00 _)) (fun j ↦ hm₅a ⟨j.val, by omega⟩)
-  obtain ⟨L₅, hL₅, hp₅, hl₅, hm₅⟩ := hL₅b.extend_add_family
-    (fun j : Fin m ↦ P01 ⟨m + 1 + j.val, by omega⟩ + P10 ⟨m + 1 + j.val, by omega⟩)
-    (fun j : Fin m ↦ P11 ⟨j.val, by omega⟩)
-    (fun j ↦ hp₅b.subset (hm₅a ⟨m + 1 + j.val, by omega⟩))
-    (fun j ↦ hp₅b.subset (hp₅a.subset (hP11 _)))
-  let slice (off : ℕ) (h : off + m + 1 ≤ N) : Polynomial R :=
-    ∑ i : Fin (m + 1), Polynomial.monomial i.val (MvPolynomial.X ⟨off + i.val, by omega⟩)
-  have hslice_coeff (off : ℕ) (h : off + m + 1 ≤ N) (d : ℕ) :
-      (slice off h).coeff d =
-        if hd : d < m + 1 then MvPolynomial.X ⟨off + d, by omega⟩ else 0 := by
+  intro mkInp P00 P01 P10 P11
+  let slice (off : ℕ) (h : off + m + 1 ≤ 2 * (2 * m + 2)) : Polynomial F :=
+    ∑ i : Fin (m + 1), Polynomial.monomial i.val (ab ⟨off + i.val, by omega⟩)
+  have hslice_coeff (off : ℕ) (h : off + m + 1 ≤ 2 * (2 * m + 2)) (d : ℕ) :
+      (slice off h).coeff d = if hd : d < m + 1 then ab ⟨off + d, by omega⟩ else 0 := by
     simp only [slice, Polynomial.finsetSum_coeff, Polynomial.coeff_monomial]
     by_cases hd : d < m + 1
     · rw [Finset.sum_eq_single ⟨d, hd⟩]
@@ -893,9 +721,8 @@ theorem polyMulComplexity_two_mul_add_one (F : Type*) [Field F] [CharZero F] (m 
       · exact fun hnot ↦ absurd (Finset.mem_univ _) hnot
     · simp only [hd, ↓reduceDIte]
       exact Finset.sum_eq_zero fun b _ ↦ by simp [show b.val ≠ d by omega]
-  have hsplit (off : ℕ) (h : off + 2 * m + 2 ≤ N) :
-      (∑ i : Fin (2 * m + 2),
-        Polynomial.monomial i.val (MvPolynomial.X ⟨off + i.val, by omega⟩ : R)) =
+  have hsplit (off : ℕ) (h : off + 2 * m + 2 ≤ 2 * (2 * m + 2)) :
+      (∑ i : Fin (2 * m + 2), Polynomial.monomial i.val (ab ⟨off + i.val, by omega⟩)) =
       slice off (by omega) + Polynomial.X ^ (m + 1) * slice (off + m + 1) (by omega) := by
     ext d
     simp only [Polynomial.finsetSum_coeff, Polynomial.coeff_add, Polynomial.coeff_X_pow_mul',
@@ -910,115 +737,195 @@ theorem polyMulComplexity_two_mul_add_one (F : Type*) [Field F] [CharZero F] (m 
       · exact fun hnot ↦ absurd (Finset.mem_univ _) hnot
     · rw [Finset.sum_eq_zero fun b _ ↦ by simp [show b.val ≠ d by omega]]
       simp [show ¬ d < m + 1 by omega, show ¬ d - (m + 1) < m + 1 by omega]
-  have hcoeff_mk (aOff bOff : ℕ) (ha : aOff + m + 1 ≤ N) (hb : bOff + m + 1 ≤ N)
-      (j : Fin (2 * m + 1)) :
-      polyMulTarget R m (mkInp aOff bOff ha hb) j =
+  have hcoeff_mk (aOff bOff : ℕ) (ha : aOff + m + 1 ≤ 2 * (2 * m + 2))
+      (hb : bOff + m + 1 ≤ 2 * (2 * m + 2)) (j : Fin (2 * m + 1)) :
+      polyMulTarget F m (mkInp aOff bOff ha hb) j =
         (slice aOff ha * slice bOff hb).coeff j.val := by
     rw [polyMulTarget_eq_coeff_mul]
-    refine congrArg (fun p : Polynomial R ↦ p.coeff j.val) (congrArg₂ (· * ·)
+    refine congrArg (fun p : Polynomial F ↦ p.coeff j.val) (congrArg₂ (· * ·)
       (Finset.sum_congr rfl fun i _ ↦ by dsimp only [mkInp]; rw [dite_eq_left i.isLt])
       (Finset.sum_congr rfl fun i _ ↦ by
         dsimp only [mkInp]
         rw [dite_eq_right (show ¬ m + 1 + i.val < m + 1 by omega)]
-        exact congrArg (Polynomial.monomial i.val)
-          (congrArg MvPolynomial.X (Fin.ext (by dsimp; omega)))))
-  have hmul_zero (aOff bOff : ℕ) (ha : aOff + m + 1 ≤ N) (hb : bOff + m + 1 ≤ N)
-      (d : ℕ) (hd : 2 * m < d) : (slice aOff ha * slice bOff hb).coeff d = 0 := by
+        exact congrArg (Polynomial.monomial i.val) (congrArg ab (Fin.ext (by dsimp; omega)))))
+  have hmul_zero (aOff bOff : ℕ) (ha : aOff + m + 1 ≤ 2 * (2 * m + 2))
+      (hb : bOff + m + 1 ≤ 2 * (2 * m + 2)) (d : ℕ) (hd : 2 * m < d) :
+      (slice aOff ha * slice bOff hb).coeff d = 0 := by
     rw [Polynomial.coeff_mul]
     refine Finset.sum_eq_zero fun p hp ↦ ?_
     have hs := Finset.mem_antidiagonal.mp hp
     by_cases h1 : m < p.1
     · rw [hslice_coeff aOff ha, dite_eq_right (by omega), zero_mul]
     · rw [hslice_coeff bOff hb, dite_eq_right (by omega), mul_zero]
-  have hout_mem : ∀ k : Fin (2 * (2 * m + 1) + 1),
-      polyMulTarget R (2 * m + 1) MvPolynomial.X k ∈ L₅ := by
-    let Alo := slice 0 (by omega)
-    let Ahi := slice (m + 1) (by omega)
-    let Blo := slice (2 * m + 2) (by omega)
-    let Bhi := slice (3 * m + 3) (by omega)
-    have hA_split : (∑ i : Fin (2 * m + 2),
-          Polynomial.monomial i.val (MvPolynomial.X ⟨i.val, by omega⟩ : R)) =
-        Alo + Polynomial.X ^ (m + 1) * Ahi := by
-      simpa only [Nat.zero_add] using hsplit 0 (by omega)
-    have hB_split : (∑ j : Fin (2 * m + 2),
-          Polynomial.monomial j.val (MvPolynomial.X ⟨2 * m + 2 + j.val, by omega⟩ : R)) =
-        Blo + Polynomial.X ^ (m + 1) * Bhi := by
-      simpa only [show 2 * m + 2 + m + 1 = 3 * m + 3 by omega] using hsplit (2 * m + 2) (by omega)
-    have hexpand : (Alo + Polynomial.X ^ (m + 1) * Ahi) * (Blo + Polynomial.X ^ (m + 1) * Bhi) =
-        Alo * Blo + Polynomial.X ^ (m + 1) * (Alo * Bhi + Ahi * Blo) +
-          Polynomial.X ^ (2 * m + 2) * (Ahi * Bhi) := by
-      rw [show 2 * m + 2 = (m + 1) + (m + 1) by omega, pow_add]
-      ring
-    intro k
-    rw [polyMulTarget_eq_coeff_mul, hA_split, hB_split, hexpand]
-    simp only [Polynomial.coeff_add, Polynomial.coeff_X_pow_mul']
+  let Alo := slice 0 (by omega)
+  let Ahi := slice (m + 1) (by omega)
+  let Blo := slice (2 * m + 2) (by omega)
+  let Bhi := slice (3 * m + 3) (by omega)
+  have hexp :
+      (Alo + Polynomial.X ^ (m + 1) * Ahi) * (Blo + Polynomial.X ^ (m + 1) * Bhi) =
+      Alo * Blo + Polynomial.X ^ (m + 1) * (Alo * Bhi + Ahi * Blo) +
+        Polynomial.X ^ (2 * m + 2) * (Ahi * Bhi) := by
+    rw [show 2 * m + 2 = (m + 1) + (m + 1) by omega, pow_add]
+    ring
+  rw [polyMulTarget_eq_coeff_mul,
+    show (∑ i : Fin (2 * m + 2), Polynomial.monomial i.val (ab ⟨i.val, by omega⟩)) =
+        Alo + Polynomial.X ^ (m + 1) * Ahi by
+      simpa only [Nat.zero_add] using hsplit 0 (by omega),
+    show (∑ j : Fin (2 * m + 2), Polynomial.monomial j.val (ab ⟨2 * m + 2 + j.val, by omega⟩)) =
+        Blo + Polynomial.X ^ (m + 1) * Bhi by
+      simpa only [show 2 * m + 2 + m + 1 = 3 * m + 3 by omega] using hsplit (2 * m + 2) (by omega),
+    hexp]
+  simp only [Polynomial.coeff_add, Polynomial.coeff_X_pow_mul']
+  by_cases h1 : k.val ≤ m
+  · simp [h1, P00, Alo, Blo, hcoeff_mk, show ¬ m + 1 ≤ k.val by omega,
+      show ¬ 2 * m + 2 ≤ k.val by omega]
+  · by_cases h2 : k.val ≤ 2 * m
+    · simp [h1, h2, P00, P01, P10, Alo, Ahi, Blo, Bhi, hcoeff_mk, show m + 1 ≤ k.val by omega,
+        show ¬ 2 * m + 2 ≤ k.val by omega]
+    · by_cases h3 : k.val = 2 * m + 1
+      · rw [dite_eq_right h1, dite_eq_right h2, dite_eq_left h3]
+        simp [P01, P10, Alo, Ahi, Blo, Bhi, hcoeff_mk,
+          hmul_zero 0 (2 * m + 2) _ _ k.val (by omega),
+          show m + 1 ≤ k.val by omega, show ¬ 2 * m + 2 ≤ k.val by omega,
+          show k.val - (m + 1) = m by omega]
+      · by_cases h4 : k.val ≤ 3 * m + 1
+        · simp [h1, h2, h3, h4, P01, P10, P11, Alo, Ahi, Blo, Bhi, hcoeff_mk,
+            hmul_zero 0 (2 * m + 2) _ _ k.val (by omega),
+            show m + 1 ≤ k.val by omega, show 2 * m + 2 ≤ k.val by omega]
+        · simp [h1, h2, h3, h4, P11, Alo, Ahi, Blo, Bhi, hcoeff_mk,
+            hmul_zero 0 (2 * m + 2) _ _ k.val (by omega),
+            hmul_zero 0 (3 * m + 3) _ _ (k.val - (m + 1)) (by omega),
+            hmul_zero (m + 1) (2 * m + 2) _ _ (k.val - (m + 1)) (by omega),
+            show m + 1 ≤ k.val by omega, show 2 * m + 2 ≤ k.val by omega]
+
+private lemma polyMulComplexity_two_mul_add_one_tight (F : Type*) [CommSemiring F] (m : ℕ) :
+    polyMulComplexity F (2 * m + 1) ≤ 4 * polyMulComplexity F m + 4 * m + 1 := by
+  classical
+  obtain ⟨c, hc, hc_sz⟩ := exists_polyMulTarget_min F m
+  let N := 2 * (2 * m + 2)
+  let I := arithInterpretation F
+  let mkArgs (aOff bOff : ℕ) (ha : aOff + m + 1 ≤ N) (hb : bOff + m + 1 ≤ N) :
+      Fin (2 * (m + 1)) → (Fin N → F) → F := fun i ab ↦
+    if hi : i.val < m + 1 then ab ⟨aOff + i.val, by omega⟩
+    else ab ⟨bOff + (i.val - (m + 1)), by omega⟩
+  have hmkArgs {aOff bOff : ℕ} {ha : aOff + m + 1 ≤ N} {hb : bOff + m + 1 ≤ N} (i) :
+      mkArgs aOff bOff ha hb i ∈ inputs N := by
+    dsimp only [mkArgs]
+    split_ifs <;> exact ⟨_, rfl⟩
+  let P (aOff bOff : ℕ) (ha : aOff + m + 1 ≤ N) (hb : bOff + m + 1 ≤ N)
+      (j : Fin (2 * m + 1)) (ab : Fin N → F) : F :=
+    polyMulTarget F m (fun i ↦ mkArgs aOff bOff ha hb i ab) j
+  have hblock {aOff bOff : ℕ} (ha : aOff + m + 1 ≤ N) (hb : bOff + m + 1 ≤ N) :
+      Synthesis I (inputs N) (Set.range (P aOff bOff ha hb)) c.size := by
+    have hfun : (fun j x ↦ c.eval I (fun i ↦ mkArgs aOff bOff ha hb i x) j) = P aOff bOff ha hb :=
+      funext fun j ↦ funext fun x ↦ congrFun (hc (fun i ↦ mkArgs aOff bOff ha hb i x)) j
+    exact hfun ▸ synthesis_of_circuit (I := I) c (mkArgs aOff bOff ha hb)
+      (hmkArgs (ha := ha) (hb := hb))
+  let P00 := P 0 (2 * m + 2) (by omega) (by omega)
+  let P01 := P 0 (3 * m + 3) (by omega) (by omega)
+  let P10 := P (m + 1) (2 * m + 2) (by omega) (by omega)
+  let P11 := P (m + 1) (3 * m + 3) (by omega) (by omega)
+  have h4 : Synthesis I (inputs N)
+      ((Set.range P00 ∪ Set.range P01) ∪ (Set.range P10 ∪ Set.range P11)) (4 * c.size) := by
+    simpa [show c.size + c.size + (c.size + c.size) = 4 * c.size by omega] using
+      ((hblock (aOff := 0) (bOff := 2 * m + 2) (by omega) (by omega)).union
+        (hblock (aOff := 0) (bOff := 3 * m + 3) (by omega) (by omega))).union
+        ((hblock (aOff := m + 1) (bOff := 2 * m + 2) (by omega) (by omega)).union
+          (hblock (aOff := m + 1) (bOff := 3 * m + 3) (by omega) (by omega)))
+  let mid (j : Fin (2 * m + 1)) (ab : Fin N → F) : F := P01 j ab + P10 j ab
+  let lo (j : Fin m) (ab : Fin N → F) : F :=
+    P00 ⟨m + 1 + j.val, by omega⟩ ab + mid ⟨j.val, by omega⟩ ab
+  let hi (j : Fin m) (ab : Fin N → F) : F :=
+    mid ⟨m + 1 + j.val, by omega⟩ ab + P11 ⟨j.val, by omega⟩ ab
+  have hmid : Synthesis I (inputs N ∪
+      ((Set.range P00 ∪ Set.range P01) ∪ (Set.range P10 ∪ Set.range P11)))
+      (Set.range mid) (2 * m + 1) := by
+    simpa [Finset.sum_const, Fintype.card_fin] using
+      Synthesis.family (I := I) mid (fun _ ↦ 1) fun j ↦
+        Synthesis.arith_add (Set.mem_union_right _ (Or.inl (Or.inr ⟨j, rfl⟩)))
+          (Set.mem_union_right _ (Or.inr (Or.inl ⟨j, rfl⟩)))
+  have h4mid := h4.comp hmid
+  have hlo : Synthesis I (inputs N ∪
+      (((Set.range P00 ∪ Set.range P01) ∪ (Set.range P10 ∪ Set.range P11)) ∪ Set.range mid))
+      (Set.range lo) m := by
+    simpa [Finset.sum_const, Fintype.card_fin] using
+      Synthesis.family (I := I) lo (fun _ ↦ 1) fun j ↦
+        Synthesis.arith_add
+          (Set.mem_union_right _ (Or.inl (Or.inl (Or.inl ⟨⟨m + 1 + j.val, by omega⟩, rfl⟩))))
+          (Set.mem_union_right _ (Or.inr ⟨⟨j.val, by omega⟩, rfl⟩))
+  have hhi : Synthesis I (inputs N ∪
+      (((Set.range P00 ∪ Set.range P01) ∪ (Set.range P10 ∪ Set.range P11)) ∪ Set.range mid))
+      (Set.range hi) m := by
+    simpa [Finset.sum_const, Fintype.card_fin] using
+      Synthesis.family (I := I) hi (fun _ ↦ 1) fun j ↦
+        Synthesis.arith_add
+          (Set.mem_union_right _ (Or.inr ⟨⟨m + 1 + j.val, by omega⟩, rfl⟩))
+          (Set.mem_union_right _ (Or.inl (Or.inr (Or.inr ⟨⟨j.val, by omega⟩, rfl⟩))))
+  have hall := h4mid.comp (hlo.union hhi)
+  have hsub : Set.range (fun k ab ↦ polyMulTarget F (2 * m + 1) ab k) ⊆
+      ((((Set.range P00 ∪ Set.range P01) ∪ (Set.range P10 ∪ Set.range P11)) ∪ Set.range mid) ∪
+        (Set.range lo ∪ Set.range hi)) := by
+    rintro _ ⟨k, rfl⟩
     by_cases h1 : k.val ≤ m
-    · have heq := (hcoeff_mk 0 (2 * m + 2) (by omega) (by omega) ⟨k.val, by omega⟩).symm
-      simpa [show ¬ m + 1 ≤ k.val by omega, show ¬ 2 * m + 2 ≤ k.val by omega, Alo, Blo, heq]
-        using hp₅.subset (hp₅b.subset (hp₅a.subset (hP00 ⟨k.val, by omega⟩)))
+    · refine Or.inl (Or.inl (Or.inl (Or.inl ⟨⟨k.val, by omega⟩, funext fun ab ↦ ?_⟩)))
+      dsimp only
+      rw [polyMulTarget_split_coeff m ab k, dite_eq_left h1]
     · by_cases h2 : k.val ≤ 2 * m
-      · have hmem := hp₅.subset (hm₅b ⟨k.val - (m + 1), by omega⟩)
-        simpa [P00, P01, P10, inp00, inp01, inp10, hcoeff_mk, show m + 1 ≤ k.val by omega,
-          show ¬ 2 * m + 2 ≤ k.val by omega, show m + 1 + (k.val - (m + 1)) = k.val by omega,
-          Alo, Ahi, Blo, Bhi] using hmem
+      · refine Or.inr (Or.inl ⟨⟨k.val - (m + 1), by omega⟩, funext fun ab ↦ ?_⟩)
+        dsimp only
+        rw [polyMulTarget_split_coeff m ab k, dite_eq_right h1, dite_eq_left h2]
+        simp [lo, mid, P00, P01, P10, P, mkArgs, show m + 1 + (k.val - (m + 1)) = k.val by omega]
       · by_cases h3 : k.val = 2 * m + 1
-        · have hmem := hp₅.subset (hp₅b.subset (hm₅a ⟨m, by omega⟩))
-          simpa [P01, P10, inp01, inp10, hcoeff_mk, hmul_zero 0 (2 * m + 2) _ _ k.val (by omega),
-            show m + 1 ≤ k.val by omega, show ¬ 2 * m + 2 ≤ k.val by omega,
-            show k.val - (m + 1) = m by omega, Alo, Ahi, Blo, Bhi] using hmem
-        · by_cases h4 : k.val ≤ 3 * m + 1
-          · have hmem := hm₅ ⟨k.val - (2 * m + 2), by omega⟩
-            simpa [P01, P10, P11, inp01, inp10, inp11, hcoeff_mk,
-              hmul_zero 0 (2 * m + 2) _ _ k.val (by omega),
-              show m + 1 ≤ k.val by omega, show 2 * m + 2 ≤ k.val by omega,
-              show m + 1 + (k.val - (2 * m + 2)) = k.val - (m + 1) by omega,
-              Alo, Ahi, Blo, Bhi] using hmem
-          · have hmem := hp₅.subset (hp₅b.subset (hp₅a.subset
-              (hP11 ⟨k.val - (2 * m + 2), by omega⟩)))
-            simpa [P11, inp11, hcoeff_mk, hmul_zero 0 (2 * m + 2) _ _ k.val (by omega),
-              hmul_zero 0 (3 * m + 3) _ _ (k.val - (m + 1)) (by omega),
-              hmul_zero (m + 1) (2 * m + 2) _ _ (k.val - (m + 1)) (by omega),
-              show m + 1 ≤ k.val by omega, show 2 * m + 2 ≤ k.val by omega,
-              Alo, Ahi, Blo, Bhi] using hmem
-  obtain ⟨cBig, hcBig_sz, hcBig_poly⟩ := hL₅.toCircuit _ hout_mem
-  have hcomp : cBig.Computes (arithInterpretation F) (polyMulTarget F (2 * m + 1)) := by
-    intro ab
-    funext k
-    have hp := hcBig_poly k
-    simp only [MvPolynomial.rename_id, AlgHom.id_apply] at hp
-    have hev := cBig.eval_arithInterpretationWith_mvPolynomial id ab k
-    change MvPolynomial.eval ab (cBig.polynomial k) = cBig.eval (arithInterpretation F) ab k at hev
-    rw [← hev, hp]
-    simp only [polyMulTarget_eq_sum, map_sum, map_mul, MvPolynomial.eval_X]
-  have hsz_le : cBig.size ≤ 6 * polyMulComplexity F m := by
-    have hL₀_len : L₀.length = N := by simp [L₀]
-    have h2m : 2 * m + 1 ≤ polyMulComplexity F m := two_mul_add_one_le_polyMulComplexity F m
-    omega
+        · refine Or.inl (Or.inr ⟨⟨m, by omega⟩, funext fun ab ↦ ?_⟩)
+          dsimp only
+          rw [polyMulTarget_split_coeff m ab k, dite_eq_right h1, dite_eq_right h2, dite_eq_left h3]
+        · by_cases h4' : k.val ≤ 3 * m + 1
+          · refine Or.inr (Or.inr ⟨⟨k.val - (2 * m + 2), by omega⟩, funext fun ab ↦ ?_⟩)
+            dsimp only
+            rw [polyMulTarget_split_coeff m ab k, dite_eq_right h1, dite_eq_right h2,
+              dite_eq_right h3, dite_eq_left h4']
+            simp [hi, mid, P01, P10, P11, P, mkArgs,
+              show m + 1 + (k.val - (2 * m + 2)) = k.val - (m + 1) by omega]
+          · refine Or.inl (Or.inl (Or.inr (Or.inr ⟨⟨k.val - (2 * m + 2), by omega⟩,
+              funext fun ab ↦ ?_⟩)))
+            dsimp only
+            rw [polyMulTarget_split_coeff m ab k, dite_eq_right h1, dite_eq_right h2,
+              dite_eq_right h3, dite_eq_right h4']
+  obtain ⟨cBig, hcBig, hszBig⟩ := (hall.mono Set.Subset.rfl hsub le_rfl).exists_circuit_outputs
   exact (Nat.sInf_le (s := {s | ∃ c : Circuit (arithSignature F) (2 * (2 * m + 1 + 1))
       (2 * (2 * m + 1) + 1), c.Computes (arithInterpretation F) (polyMulTarget F (2 * m + 1)) ∧
-      c.size = s}) ⟨cBig, hcomp, rfl⟩).trans hsz_le
+      c.size = s}) ⟨cBig, hcBig, rfl⟩).trans (by omega)
 
-/-- Doubling bound for polynomial multiplication over a characteristic-zero field:
-`polyMulComplexity F (2 * m) ≤ 7 * polyMulComplexity F m`. -/
-theorem polyMulComplexity_two_mul (F : Type*) [Field F] [CharZero F] (m : ℕ) :
-    polyMulComplexity F (2 * m) ≤ 7 * polyMulComplexity F m := by
-  have h1 := polyMulComplexity_le_add_one F (show 2 * m ≤ 2 * m + 1 by omega)
-  have h2 := polyMulComplexity_two_mul_add_one F m
-  have h3 := one_le_polyMulComplexity F m
+/-- Doubling bound for polynomial multiplication over any nontrivial commutative semiring:
+`polyMulComplexity F (2 * m + 1) ≤ 6 * polyMulComplexity F m`. -/
+theorem polyMulComplexity_two_mul_add_one (F : Type*) [CommSemiring F] [Nontrivial F] (m : ℕ) :
+    polyMulComplexity F (2 * m + 1) ≤ 6 * polyMulComplexity F m := by
+  have h1 := polyMulComplexity_two_mul_add_one_tight F m
+  have h2 := two_mul_add_one_le_polyMulComplexity F m
   omega
 
-/-- Concrete non-vacuity checks over `ℚ`: linear lower bound, schoolbook upper bound, doubling
-bound `M(4) ≤ 7 M(2)`, and algebra transfer to `Polynomial ℚ`. -/
+/-- Doubling bound for polynomial multiplication over any nontrivial commutative semiring:
+`polyMulComplexity F (2 * m) ≤ 6 * polyMulComplexity F m`. -/
+theorem polyMulComplexity_two_mul (F : Type*) [CommSemiring F] [Nontrivial F] (m : ℕ) :
+    polyMulComplexity F (2 * m) ≤ 6 * polyMulComplexity F m := by
+  have h1 := polyMulComplexity_le_add_one F (show 2 * m ≤ 2 * m + 1 by omega)
+  have h2 := polyMulComplexity_two_mul_add_one_tight F m
+  have h3 := two_mul_add_one_le_polyMulComplexity F m
+  omega
+
+/-- Concrete non-vacuity checks over `ℕ` (nontrivial semiring, non-field) and `ℤ` (infinite
+integral domain, non-field): linear lower bound, schoolbook upper bound, doubling bound
+`M(4) ≤ 6 M(2)`, and algebra transfer to `Polynomial ℤ`. -/
 private example :
-    (5 ≤ polyMulComplexity ℚ 2 ∧ polyMulComplexity ℚ 2 ≤ 18) ∧
-      polyMulComplexity ℚ 4 ≤ 7 * polyMulComplexity ℚ 2 ∧
-      ∃ c : Circuit (arithSignature ℚ) 4 3,
-        c.size = polyMulComplexity ℚ 1 ∧
-        ∀ ab : Fin 4 → Polynomial ℚ,
-          c.eval (arithInterpretationWith ℚ (algebraMap ℚ (Polynomial ℚ))) ab =
-            polyMulTarget (Polynomial ℚ) 1 ab := by
-  obtain ⟨c, hsz, halg⟩ := exists_circuit_polyMulTarget_algebra ℚ 1
-  exact ⟨⟨two_mul_add_one_le_polyMulComplexity ℚ 2, polyMulComplexity_le ℚ 2⟩,
-    polyMulComplexity_two_mul ℚ 2, c, hsz, fun ab ↦ halg ab⟩
+    (5 ≤ polyMulComplexity ℕ 2 ∧ polyMulComplexity ℕ 2 ≤ 18) ∧
+      polyMulComplexity ℕ 4 ≤ 6 * polyMulComplexity ℕ 2 ∧
+      ∃ c : Circuit (arithSignature ℤ) 4 3,
+        c.size = polyMulComplexity ℤ 1 ∧
+        ∀ ab : Fin 4 → Polynomial ℤ,
+          c.eval (arithInterpretationWith ℤ (algebraMap ℤ (Polynomial ℤ))) ab =
+            polyMulTarget (Polynomial ℤ) 1 ab := by
+  obtain ⟨c, hsz, halg⟩ := exists_circuit_polyMulTarget_algebra ℤ 1
+  exact ⟨⟨two_mul_add_one_le_polyMulComplexity ℕ 2, polyMulComplexity_le ℕ 2⟩,
+    polyMulComplexity_two_mul ℕ 2, c, hsz, fun ab ↦ halg ab⟩
 
 end Cslib.Circuits.Arithmetic
