@@ -41,12 +41,9 @@ register_result "andreev-depth-two-threshold-quadratic-upper-bound" where
     Cslib.Circuits.Boolean.WeightedThreshold.lines_andreevCircuit_bottom_or_top
   ]
   review := .agentReviewed
-  reviewNote := "Library-original result; non-author agent statement and definition check \
-    (0 human reviews) at commit 654940697d on 2026-12-11. Opened Boolean.andreev, \
-    WeightedThreshold.Op, signature, interpretation, depthTwo, wireCount, andreevCircuit, and all \
-    six registered theorems in WeightedThreshold/Andreev.lean; confirmed exact gate/wire counts, \
-    integer weight bounds, and original := true classification (improves KaneWilliams2016 \
-    Theorem 1.2 background O(n^3 / log n) to (3/4) n^2 at balance)."
+  reviewNote := "Library-original result; independent non-author agent statement and definition \
+    check (0 human reviews) by sc-rev-2 on 2026-12-11 at commit 654940697d in \
+    https://github.com/cslib-community/cslib-frontier/pull/14985#issuecomment-7632200560."
   scope := "Library-original explicit construction for all b, m : ℕ on n = 2^b + b * m bits: \
     andreevCircuit b m is a depth-two weighted threshold circuit (depthTwo, depth ≤ 2) computing \
     Boolean.andreev b m on every input with 2 * 4^b + b * m * 2^b bottom gates (total size \
@@ -75,12 +72,9 @@ register_result "andreev-depth-two-threshold-windowed-average-upper-bound" where
     Cslib.Circuits.Boolean.WeightedThreshold.wireCount_andreevWindowedCircuit_le
   ]
   review := .agentReviewed
-  reviewNote := "Library-original result; non-author agent statement and definition check \
-    (0 human reviews) at commit 654940697d on 2026-12-11. Opened Boolean.andreev, \
-    WeightedThreshold.signature, interpretation, depthTwo, wireCount, andreevWindowedCircuit, \
-    andreevSubcubeEval, and all primary and corollary theorems in AndreevAverage.lean and \
-    AndreevWindowed.lean; confirmed finite Hoeffding tail bounds, central-binomial correlation \
-    terms, and original := true classification."
+  reviewNote := "Library-original result; independent non-author agent statement and definition \
+    check (0 human reviews) by sc-rev-2 on 2026-12-11 at commit 654940697d in \
+    https://github.com/cslib-community/cslib-frontier/pull/14985#issuecomment-7632200560."
   scope := "Library-original windowed depth-two weighted threshold circuit upper bounds for \
     Boolean.andreev b m on n = 2^b + b * m bits. For r ≤ b and window half-width B, \
     andreevWindowedCircuit b m r B has depth ≤ 2, 4 * 2^r * B + 1 gates, and at most \
@@ -106,12 +100,9 @@ register_result "andreev-depth-two-threshold-average-lower-bound" where
     Cslib.Circuits.Boolean.WeightedThreshold.wireCount_ge_of_computes_andreev
   ]
   review := .agentReviewed
-  reviewNote := "Library-original result; non-author agent statement and definition check \
-    (0 human reviews) at commit 654940697d on 2026-12-11. Opened Boolean.andreev, \
-    WeightedThreshold.Op, signature, interpretation, Circuit.wireCount, and all six registered \
-    theorems in WeightedThreshold/AndreevLowerBound.lean; confirmed explicit finite inequalities, \
-    hypotheses (0 < m, m ≤ 2^b, 3(b+2)/√(2^b) ≤ ε ≤ 1, depth ≤ 2), and original := true \
-    classification (improves KaneWilliams2016 ε^3 and log factors)."
+  reviewNote := "Library-original result; independent non-author agent statement and definition \
+    check (0 human reviews) by sc-rev-2 on 2026-12-11 at commit 654940697d in \
+    https://github.com/cslib-community/cslib-frontier/pull/14985#issuecomment-7632200560."
   scope := "Library-original explicit finite gate and active-wire lower bounds for arbitrary \
     real-weight depth-two threshold circuits (c.depth ≤ 2) agreeing with Boolean.andreev b m on \
     at least a 1/2 + ε fraction of n = 2^b + b * m bit inputs, for 0 < m and \
@@ -140,12 +131,9 @@ register_result "andreev-depth-two-threshold-approx-majority-lower-bound" where
     Cslib.Circuits.Boolean.WeightedThreshold.wireCount_ge_of_majorityVote_andreev_of_le_two_pow
   ]
   review := .agentReviewed
-  reviewNote := "Library-original result; non-author agent statement and definition check \
-    (0 human reviews) at commit 654940697d on 2026-12-11. Opened Boolean.andreev, \
-    WeightedThreshold.signature, interpretation, Circuit.wireCount, and all eight registered \
-    theorems in WeightedThreshold/AndreevApproxMajority.lean; confirmed pointwise vote-count \
-    modeling of votes, hypotheses, and original := true classification (improves KaneWilliams2016 \
-    Corollary 1.1 from n^(1/2) / s^(1/3) to n^(3/4) / (log n · √s))."
+  reviewNote := "Library-original result; independent non-author agent statement and definition \
+    check (0 human reviews) by sc-rev-2 on 2026-12-11 at commit 654940697d in \
+    https://github.com/cslib-community/cslib-frontier/pull/14985#issuecomment-7632200560."
   scope := "Library-original explicit finite lower bounds for families C : Fin t → Circuit \
     signature (2^b + b * m) 1 of depth-≤ 2 arbitrary-real-weight threshold circuits with each \
     member bounded by s gates or s active wires. If on every input at least t (1/2 + ε) members \
@@ -174,13 +162,9 @@ register_result "andreev-depth-two-threshold-sharp-upper-bound" where
     Cslib.Circuits.Boolean.WeightedThreshold.abs_threshold_andreevSharpCircuit_le
   ]
   review := .agentReviewed
-  reviewNote := "Library-original result; non-author agent statement and definition check \
-    (0 human reviews) at commit 654940697d on 2026-12-11. Opened Boolean.andreev, \
-    WeightedThreshold.depthTwoInputs, IsSignCoherent, andreevSharpCircuit, and all eight \
-    registered theorems in WeightedThreshold/AndreevSharp.lean; confirmed exact gate-count \
-    formulas, balanced and floor-balanced specializations, sign-coherence, cubic polynomial \
-    weight/threshold bounds, and original := true classification (unpublished draft labels in \
-    module comments are not publicly verifiable)."
+  reviewNote := "Library-original result; independent non-author agent statement and definition \
+    check (0 human reviews) by sc-rev-2 on 2026-12-11 at commit 654940697d in \
+    https://github.com/cslib-community/cslib-frontier/pull/14985#issuecomment-7632200560."
   scope := "Library-original explicit depth-two weighted threshold circuit andreevSharpCircuit b m \
     in the depthTwoInputs model (top gate reads both bottom gates and original inputs, depth ≤ 2) \
     computing Boolean.andreev b m for all b, m : ℕ on n = 2^b + b * m bits. With N = 2^b and \
@@ -208,12 +192,9 @@ register_result "andreev-depth-two-threshold-truncated-upper-bound" where
     WeightedThreshold.isSignCoherent_andreevTruncatedBottomOp
   ]
   review := .agentReviewed
-  reviewNote := "Library-original result; non-author agent statement and definition check \
-    (0 human reviews) at commit 654940697d on 2026-12-11. Opened Boolean.andreev, \
-    WeightedThreshold.depthTwoInputs, IsSignCoherent, andreevVarianceProxy, \
-    andreevTruncationRadius, andreevVoteLevel, andreevTruncatedCircuit, and all seven registered \
-    theorems in WeightedThreshold/AndreevTruncatedCircuit.lean; confirmed Part 1/Part 2 explicit \
-    bounds and original := true classification."
+  reviewNote := "Library-original result; independent non-author agent statement and definition \
+    check (0 human reviews) by sc-rev-2 on 2026-12-11 at commit 654940697d in \
+    https://github.com/cslib-community/cslib-frontier/pull/14985#issuecomment-7632200560."
   scope := "Library-original sign-coherent depthTwoInputs circuit family \
     andreevTruncatedCircuit b m r R (depth ≤ 2, 4 (2^r - 1)(R + 1) + 1 gates for r ≤ b) for \
     Boolean.andreev b m on n = 2^b + b * m bits, using reflected truncated staircases and \
@@ -240,12 +221,9 @@ register_result "andreev-depth-two-threshold-sign-coherent-lower-bound" where
     Cslib.Circuits.Boolean.WeightedThreshold.le_of_balanced_of_depthTwoInputs
   ]
   review := .agentReviewed
-  reviewNote := "Library-original result; non-author agent statement and definition check \
-    (0 human reviews) at commit 654940697d on 2026-12-11. Opened Boolean.andreev, \
-    WeightedThreshold.depthTwoInputs, IsSignCoherent, outputBottomGates, andreevCubeSplitBound, \
-    and all six registered theorems in WeightedThreshold/AndreevSignCoherent.lean; confirmed \
-    exact sign-coherence restriction on outputBottomGates, balanced Ω(n^2 / log^3 n) lower bound, \
-    and original := true classification."
+  reviewNote := "Library-original result; independent non-author agent statement and definition \
+    check (0 human reviews) by sc-rev-2 on 2026-12-11 at commit 654940697d in \
+    https://github.com/cslib-community/cslib-frontier/pull/14985#issuecomment-7632200560."
   scope := "Library-original exact-computation lower bound for depth-≤ 2 arbitrary-real-weight \
     threshold circuits computing Boolean.andreev b m whose output bottom gates \
     (outputBottomGates c 0, or all G bottom gates of a depthTwoInputs circuit) satisfy \
@@ -269,12 +247,9 @@ register_result "andreev-two-blocks-sign-coherent-upper-bound" where
     Cslib.Circuits.Boolean.WeightedThreshold.isSignCoherent_andreevTwoBlocksBottomOp
   ]
   review := .agentReviewed
-  reviewNote := "Library-original result; non-author agent statement and definition check \
-    (0 human reviews) at commit 654940697d on 2026-12-11. Opened Boolean.andreev, \
-    WeightedThreshold.depthTwoInputs, IsSignCoherent, andreevTwoBlocksCircuit, and all four \
-    registered theorems in WeightedThreshold/AndreevTwoBlocks.lean; confirmed all-m correctness, \
-    exact gate count 4 ⌈m / 2⌉ + m + 1, integer weights, sign-coherence, and original := true \
-    classification."
+  reviewNote := "Library-original result; independent non-author agent statement and definition \
+    check (0 human reviews) by sc-rev-2 on 2026-12-11 at commit 654940697d in \
+    https://github.com/cslib-community/cslib-frontier/pull/14985#issuecomment-7632200560."
   scope := "Library-original explicit depthTwoInputs circuit andreevTwoBlocksCircuit m (depth ≤ 2) \
     computing Boolean.andreev 2 m on all 4 + 2 m inputs for every m : ℕ, with 4 ⌈m / 2⌉ + m \
     bottom gates (total size 4 * ((m + 1) / 2) + m + 1) and integer weights throughout. Every \
@@ -293,12 +268,9 @@ register_result "andreev-two-blocks-sign-coherent-lower-bound" where
     Cslib.Circuits.Boolean.WeightedThreshold.sub_one_le_of_depthTwoInputs_andreev_two
   ]
   review := .agentReviewed
-  reviewNote := "Library-original result; non-author agent statement and definition check \
-    (0 human reviews) at commit 654940697d on 2026-12-11. Opened Boolean.andreev, \
-    WeightedThreshold.depthTwoInputs, IsSignCoherent, outputBottomGates, and both registered \
-    theorems in WeightedThreshold/AndreevTwoBlocksLowerBound.lean; confirmed exact m - 1 lower \
-    bound for sign-coherent depth-≤ 2 circuits computing andreev 2 m and original := true \
-    classification."
+  reviewNote := "Library-original result; independent non-author agent statement and definition \
+    check (0 human reviews) by sc-rev-2 on 2026-12-11 at commit 654940697d in \
+    https://github.com/cslib-community/cslib-frontier/pull/14985#issuecomment-7632200560."
   scope := "Library-original exact-computation lower bound for b = 2 address blocks: every \
     depth-≤ 2 real-weight threshold circuit computing Boolean.andreev 2 m whose output bottom \
     gates are sign-coherent (IsSignCoherent (andreevBlockVar 2 m) on outputBottomGates c 0, or \

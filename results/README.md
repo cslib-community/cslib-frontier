@@ -66,13 +66,22 @@ items from *Introduction to Modern Cryptography* (3rd ed., `KatzLindell2020`) ci
 and records their formalization status. The list is searchable on the
 [Books page](https://www.cslib.io/cslib-frontier/viz/textbooks.html#book=katz-lindell).
 
-## Source-pinned coverage audits
+## Source-pinned coverage audits and notes
 
-In addition to the notes above, `results/` holds source-pinned textbook, monograph, and paper
-coverage audits across areas (also browsable with per-chapter scorecards on the
-[Books page](https://www.cslib.io/cslib-frontier/viz/textbooks.html)):
+In addition to the notes above, `results/` holds source-pinned textbook and monograph coverage
+audits across areas, a citation index, and a paper proof note. The sixteen textbook/monograph
+audits listed in [tools/viz/audits.py](../tools/viz/audits.py) (`BOOKS`) are browsable with
+per-chapter scorecards on the
+[Books page](https://www.cslib.io/cslib-frontier/viz/textbooks.html);
+[katz-lindell-2020.md](katz-lindell-2020.md) is listed there under `CITATION_INDEXES` as a
+searchable citation index rather than a coverage scorecard, while
+[morin-2019.md](morin-2019.md) (coverage audit of all 75 numbered results,
+[#14794](https://github.com/cslib-community/cslib-frontier/pull/14794)) and
+[derandomization-without-stretch-growth.md](derandomization-without-stretch-growth.md) (paper
+proof note for [#5452](https://github.com/cslib-community/cslib-frontier/issues/5452), not a
+coverage audit) are not listed in `tools/viz/audits.py`:
 
-| Source | Area | Audit file |
+| Source | Area | File |
 |---|---|---|
 | Arora–Barak (2007 draft), *Computational Complexity* | Complexity | [arora-barak-2007.md](arora-barak-2007.md) ([exercises](arora-barak-2007-exercises.md)) |
 | Goldreich (2007 draft), *Computational Complexity* | Complexity | [goldreich-2007.md](goldreich-2007.md) ([exercises](goldreich-2007-exercises.md)) |
@@ -82,16 +91,17 @@ coverage audits across areas (also browsable with per-chapter scorecards on the
 | Guruswami–Rudra–Sudan (2025 draft), *Essential Coding Theory* | Coding theory | [guruswami-rudra-sudan-2025.md](guruswami-rudra-sudan-2025.md) |
 | Boneh–Shoup (v0.6, 2023), *A Graduate Course in Applied Cryptography* | Cryptography | [boneh-shoup-2023.md](boneh-shoup-2023.md) |
 | Chiesa–Yogev (2024), *Building Cryptographic Proofs from Hash Functions* | Cryptography | [chiesa-yogev-2024.md](chiesa-yogev-2024.md) |
-| Katz–Lindell (3rd ed., 2020), *Introduction to Modern Cryptography* (citation index) | Cryptography | [katz-lindell-2020.md](katz-lindell-2020.md) |
+| Katz–Lindell (3rd ed., 2020), *Introduction to Modern Cryptography* (citation index; no coverage denominators) | Cryptography | [katz-lindell-2020.md](katz-lindell-2020.md) |
 | Dwork–Roth (2014), *The Algorithmic Foundations of Differential Privacy* | Differential privacy | [dwork-roth-2014.md](dwork-roth-2014.md) |
 | Libkin (2004), *Elements of Finite Model Theory* | Finite model theory | [libkin-2004.md](libkin-2004.md) |
 | Immerman (1999), *Descriptive Complexity* (verified chapters) | Descriptive complexity | [immerman-1999.md](immerman-1999.md) |
 | Nisan–Roughgarden–Tardos–Vazirani (2007), *Algorithmic Game Theory* | Algorithmic game theory | [nrtv-2007.md](nrtv-2007.md) |
 | Williamson–Shmoys (2011), *The Design of Approximation Algorithms* | Approximation algorithms | [williamson-shmoys-2011.md](williamson-shmoys-2011.md) |
+| Morin (2019 source revision), *Open Data Structures* (coverage audit; not in `tools/viz/audits.py`) | Data structures | [morin-2019.md](morin-2019.md) |
 | Levin–Peres (2nd ed., 2017), *Markov Chains and Mixing Times* | Probability / Markov chains | [levin-peres-2017.md](levin-peres-2017.md) |
 | Shalev-Shwartz–Ben-David (2014), *Understanding Machine Learning* | Statistical learning | [shalev-shwartz-ben-david-2014.md](shalev-shwartz-ben-david-2014.md) |
 | Mohri–Rostamizadeh–Talwalkar (2nd ed., 2018), *Foundations of Machine Learning* | Statistical learning | [mohri-2018.md](mohri-2018.md) |
-| Derandomization without a stretch growth assumption (paper audit) | Pseudorandomness | [derandomization-without-stretch-growth.md](derandomization-without-stretch-growth.md) |
+| Derandomization without a stretch growth assumption (paper proof note for [#5452](https://github.com/cslib-community/cslib-frontier/issues/5452); not a coverage audit and not in `tools/viz/audits.py`) | Pseudorandomness | [derandomization-without-stretch-growth.md](derandomization-without-stretch-growth.md) |
 
 ## Authoring
 

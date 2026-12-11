@@ -521,9 +521,9 @@ name/number or precise locator has not yet been collected; it must not be guesse
 The results that the curated formal abstracts selected until their retirement on 2026-11-08,
 registered against the library theorems that the abstracts' bridges applied. A group whose
 theorems live in several modules is split into one entry per module. Bibliography keys come from
-the citations of the defining modules. The depth-two threshold bounds for Andreev's function are
-left out: they are original results, which `results/README.md` admits only once original results
-have an explicit representation.
+the citations of the defining modules. The library-original depth-two weighted threshold circuit
+bounds for Andreev's function are registered separately with `original := true` and
+`sources := []` in `CslibFrontierResults/Entries/AndreevThreshold.lean`.
 -/
 
 register_result "connectivity-evasiveness" where
