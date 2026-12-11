@@ -154,7 +154,9 @@ private theorem continuous_net_half_size_lower_bound {α β : Type*} {P : Finset
   have hmaster := continuous_net_size_lower_bound hD hK hε hKε
     ((hPcard.trans hcard_le).trans hNet_card)
   have hlog_num : (1 / 2 : ℝ) ≤ Real.log (1 / (K * ε)) := by
-    have h2le : (2 : ℝ) ≤ 1 / (K * ε) := by rw [le_div_iff₀ (by positivity)]; linarith
+    have h2le : (2 : ℝ) ≤ 1 / (K * ε) := by
+      rw [le_div_iff₀ (by positivity)]
+      linarith
     exact half_lt_log_two.le.trans (Real.log_le_log (by norm_num) h2le)
   have hden_pos : 0 < 2 * Real.log ((m : ℝ) + 1) + 32 * Real.log (1 + 4 * (D : ℝ) / ε) := by
     have hm0 : 0 ≤ Real.log ((m : ℝ) + 1) :=
@@ -201,6 +203,89 @@ end CountingHelpers
 
 section ContinuousU4LowerBounds
 
+private theorem exists_hard_continuous_u4_of_packing {α : Type*} {n a D c_log : ℕ}
+    {K c_den num ε : ℝ} (hn : 1 ≤ n) (hD_pos : 0 < D) (hK : 1 ≤ K) (hε : 0 < ε)
+    (hKε : K * ε ≤ 1 / 2) (hnum_pos : 0 < num) (hnum_le : num ≤ (D : ℝ) * (1 / 2))
+    (harg_le : 1 + 4 * (D : ℝ) / ε ≤ (2 : ℝ) ^ (c_log * n) / ε)
+    (hc_den_log : 32 * (c_log : ℝ) ≤ c_den) (hc_den_32 : 32 ≤ c_den)
+    (P : Finset α) (hPcard : (1 / (K * ε)) ^ D ≤ (P.card : ℝ))
+    (Approx ApproxNet : Circuit (n + a) → α → Prop)
+    (hperturb : ∀ x ∈ P, ∀ C D' : Circuit (n + a), Approx C x →
+      ‖(C.matrix : Matrix (Fin (n + a) → Bool) (Fin (n + a) → Bool) ℂ) - D'.matrix‖ ≤ ε →
+      ApproxNet D' x)
+    (hdisj : ∀ x ∈ P, ∀ y ∈ P, x ≠ y → ∀ D' : Circuit (n + a),
+      ApproxNet D' x → ApproxNet D' y → False) :
+    ∃ x ∈ P, ∀ C : Circuit (n + a), C.HasMaxArity 2 → Approx C x →
+      num / (c_den * ((n : ℝ) + Real.log ((n + a : ℝ) + 2) + Real.log (1 / ε))) ≤
+        (C.length : ℝ) := by
+  classical
+  set L : ℝ := num / (c_den * ((n : ℝ) + Real.log ((n + a : ℝ) + 2) + Real.log (1 / ε)))
+  have hε_lt_one : ε < 1 := by nlinarith
+  have hlog1_pos : 0 < Real.log ((n + a : ℝ) + 2) := by
+    apply Real.log_pos
+    have : (1 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn
+    have : (0 : ℝ) ≤ (a : ℝ) := Nat.cast_nonneg a
+    linarith
+  have hlog2_pos : 0 < Real.log (1 / ε) := by
+    apply Real.log_pos
+    rw [one_lt_div hε]
+    exact hε_lt_one
+  have hden_pos : 0 < (n : ℝ) + Real.log ((n + a : ℝ) + 2) + Real.log (1 / ε) := by
+    have : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.2 hn
+    linarith
+  have hL_pos : 0 < L := div_pos hnum_pos (mul_pos (by linarith) hden_pos)
+  have hbound : ∀ s : ℕ,
+      (∀ x ∈ P, ∃ C : Circuit (n + a), C.length ≤ s ∧ C.HasMaxArity 2 ∧ Approx C x) →
+      L ≤ (s : ℝ) := by
+    intro s hcov
+    obtain ⟨Net, hNet_card, hNet_cov⟩ := exists_circuit_net_arity_le_two (n + a) s hε
+    have hex_net : ∀ x ∈ P, ∃ D' ∈ Net, ApproxNet D' x := by
+      intro x hx
+      obtain ⟨C, hClen, hCarity, hCapprox⟩ := hcov x hx
+      obtain ⟨D', hD'mem, hCD'⟩ := hNet_cov C hClen hCarity
+      exact ⟨D', hD'mem, hperturb x hx C D' hCapprox hCD'⟩
+    choose! φ hφ_mem hφ_approx using hex_net
+    have hinj : Set.InjOn φ (P : Set α) := by
+      intro x hx y hy heq
+      by_contra hne
+      have h2 := hφ_approx y hy
+      rw [← heq] at h2
+      exact hdisj x hx y hy hne (φ x) (hφ_approx x hx) h2
+    have hmaster := continuous_net_half_size_lower_bound hD_pos hK hε hKε hφ_mem hinj
+      hPcard hNet_card
+    have hlog_arg : Real.log (1 + 4 * (D : ℝ) / ε) ≤ (c_log : ℝ) * (n : ℝ) + Real.log (1 / ε) := by
+      have hpow_div : (2 : ℝ) ^ (c_log * n) / ε = (2 : ℝ) ^ (c_log * n) * (1 / ε) := by ring
+      have hlog_le : Real.log (1 + 4 * (D : ℝ) / ε) ≤
+          Real.log ((2 : ℝ) ^ (c_log * n) * (1 / ε)) :=
+        Real.log_le_log (by positivity) (harg_le.trans_eq hpow_div)
+      rw [Real.log_mul (by positivity) (by positivity), Real.log_pow, Nat.cast_mul] at hlog_le
+      have hlog2_lt : Real.log 2 < 1 := Real.log_two_lt_one
+      nlinarith [mul_nonneg (Nat.cast_nonneg (α := ℝ) c_log) (Nat.cast_nonneg (α := ℝ) n)]
+    have hlog_m : Real.log (((n + a : ℕ) : ℝ) + 1) ≤ Real.log ((n + a : ℝ) + 2) := by
+      apply Real.log_le_log (by positivity)
+      push_cast
+      linarith
+    have hden_le :
+        2 * Real.log (((n + a : ℕ) : ℝ) + 1) + 32 * Real.log (1 + 4 * (D : ℝ) / ε) ≤
+          c_den * ((n : ℝ) + Real.log ((n + a : ℝ) + 2) + Real.log (1 / ε)) := by
+      have hn_nn : (0 : ℝ) ≤ (n : ℝ) := Nat.cast_nonneg n
+      nlinarith
+    have hden_small_pos :
+        0 < 2 * Real.log (((n + a : ℕ) : ℝ) + 1) + 32 * Real.log (1 + 4 * (D : ℝ) / ε) := by
+      have hm0 : 0 ≤ Real.log (((n + a : ℕ) : ℝ) + 1) :=
+        Real.log_nonneg (by linarith [Nat.cast_nonneg (α := ℝ) (n + a)])
+      have harg_gt1 : (1 : ℝ) < 1 + 4 * (D : ℝ) / ε := by
+        linarith [div_pos (by positivity : (0 : ℝ) < 4 * (D : ℝ)) hε]
+      linarith [Real.log_pos harg_gt1]
+    exact (div_le_div₀ (by positivity) hnum_le hden_small_pos hden_le).trans hmaster
+  obtain ⟨x, hxP, hx_hard⟩ := exists_hard_of_forall_size_bound
+    (P := P) List.length
+    (fun (C : Circuit (n + a)) x => C.HasMaxArity 2 ∧ Approx C x) hL_pos
+    (fun s hcov => hbound s fun x hx => by
+      obtain ⟨C, hlen, harity, happrox⟩ := hcov x hx
+      exact ⟨C, hlen, harity, happrox⟩)
+  exact ⟨x, hxP, fun C harity happrox => hx_hard C ⟨harity, happrox⟩⟩
+
 /-- **Knill exponential state-preparation lower bound over continuous `U(4)` circuits**
 ([Knill1995], [NielsenChuang2010]): for every `n ≥ 1`, ancilla count `a : ℕ`, and target
 trace-distance error `0 < ε ≤ 1 / 96`, there exists a unit `n`-qubit state `ψ` such that every
@@ -213,116 +298,62 @@ theorem exists_hard_state_continuous_u4 (n a : ℕ) (hn : 1 ≤ n) {ε : ℝ}
       ∀ C : Circuit (n + a), C.HasMaxArity 2 → ApproximatesState C ψ ε →
         (2 ^ n : ℝ) / (320 * ((n : ℝ) + Real.log ((n + a : ℝ) + 2) + Real.log (1 / ε))) ≤
           (C.length : ℝ) := by
-  classical
   obtain ⟨P, hPcard, hPnorm, hPsep, _⟩ := exists_state_packing n (ε := 4 * ε) (by positivity)
   set D : ℕ := 2 ^ (n + 1) - 2
-  set L : ℝ := (2 ^ n : ℝ) / (320 * ((n : ℝ) + Real.log ((n + a : ℝ) + 2) + Real.log (1 / ε)))
   have hD_pos : 0 < D := by
     dsimp only [D]
     nat_log
   have hD_ge : (2 ^ n : ℝ) ≤ (D : ℝ) := by
-    have : 2 ^ n ≤ D := by
+    have hnat : 2 ^ n ≤ D := by
       dsimp only [D]
       nat_log
-    exact_mod_cast this
-  have hden_pos : 0 < (n : ℝ) + Real.log ((n + a : ℝ) + 2) + Real.log (1 / ε) := by
-    have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.2 hn
-    have hlog1 : 0 < Real.log ((n + a : ℝ) + 2) := Real.log_pos (by linarith)
-    have hlog2 : 0 < Real.log (1 / ε) := Real.log_pos (by rw [one_lt_div hε]; linarith)
-    linarith
-  have hL_pos : 0 < L := div_pos (by positivity) (by positivity)
-  have hbound : ∀ s : ℕ,
-      (∀ ψ ∈ P, ∃ C : Circuit (n + a), C.length ≤ s ∧ C.HasMaxArity 2 ∧ ApproximatesState C ψ ε) →
-      L ≤ (s : ℝ) := by
-    intro s hcov
-    obtain ⟨Net, hNet_card, hNet_cov⟩ := exists_circuit_net_arity_le_two (n + a) s hε
-    have hex_net : ∀ ψ ∈ P, ∃ D' ∈ Net,
-        traceDistance (reducedOutputState n a D') (pureState ψ) ≤ 2 * ε := by
-      intro ψ hψ
-      obtain ⟨C, hClen, hCarity, hCapprox⟩ := hcov ψ hψ
-      obtain ⟨D', hD'mem, hCD'⟩ := hNet_cov C hClen hCarity
-      refine ⟨D', hD'mem, ?_⟩
+    exact_mod_cast hnat
+  have harg_le : 1 + 4 * (D : ℝ) / ε ≤ (2 : ℝ) ^ (5 * n) / ε := by
+    have hD_le : (D : ℝ) ≤ 2 * (2 ^ n : ℝ) := by
+      have hnat : D ≤ 2 * 2 ^ n := by
+        have : 2 ^ (n + 1) = 2 * 2 ^ n := by rw [Nat.pow_succ']
+        omega
+      exact_mod_cast hnat
+    have hpow_le : (16 : ℝ) * (2 ^ n : ℝ) ≤ (2 : ℝ) ^ (5 * n) := by
+      have h16 : (16 : ℝ) * (2 ^ n : ℝ) = (2 : ℝ) ^ (n + 4) := by
+        rw [pow_add]
+        norm_num
+        ring
+      rw [h16]
+      exact pow_le_pow_right₀ (by norm_num) (by omega)
+    have h1 : (1 : ℝ) ≤ (2 ^ n : ℝ) := one_le_pow₀ (by norm_num)
+    rw [le_div_iff₀ hε, add_mul, one_mul, div_mul_cancel₀ _ hε.ne']
+    nlinarith
+  obtain ⟨ψ, hψP, hhard⟩ := exists_hard_continuous_u4_of_packing
+    (c_log := 5) (K := 48) (c_den := 160) (num := (2 ^ n : ℝ) * (1 / 2))
+    hn hD_pos (by norm_num) hε (by linarith) (by positivity) (by linarith) harg_le
+    (by norm_num) (by norm_num) P
+    (by
+      have h12 : 12 * (4 * ε) = 48 * ε := by ring
+      rwa [h12] at hPcard)
+    (fun C ψ => ApproximatesState C ψ ε)
+    (fun D' ψ => traceDistance (reducedOutputState n a D') (pureState ψ) ≤ 2 * ε)
+    (fun ψ _ C D' hCapprox hCD' => by
       have htri := traceDistance_triangle (reducedOutputState n a D')
         (reducedOutputState n a C) (pureState ψ)
       have hlip := traceDistance_reducedOutputState_le n a C D'
       rw [traceDistance_comm (reducedOutputState n a D') (reducedOutputState n a C)] at htri
       unfold ApproximatesState at hCapprox
-      linarith
-    choose! φ hφ_mem hφ_dist using hex_net
-    have hinj : Set.InjOn φ (P : Set (Qubits n)) := by
-      intro ψ₁ hψ₁ ψ₂ hψ₂ heq
-      by_contra hne
+      linarith)
+    (fun ψ₁ hψ₁ ψ₂ hψ₂ hne D' h1 h2 => by
       have hsep := hPsep ψ₁ hψ₁ ψ₂ hψ₂ hne
       have htri := traceDistance_triangle (pureState ψ₁)
-        (reducedOutputState n a (φ ψ₁)) (pureState ψ₂)
-      rw [traceDistance_comm (pureState ψ₁) (reducedOutputState n a (φ ψ₁))] at htri
-      have h2 := hφ_dist ψ₂ hψ₂
-      rw [← heq] at h2
-      linarith [hφ_dist ψ₁ hψ₁]
-    have hmaster := continuous_net_half_size_lower_bound (K := 48) hD_pos (by norm_num) hε
-      (by linarith) hφ_mem hinj (by
-        have h12 : 12 * (4 * ε) = 48 * ε := by ring
-        rwa [h12] at hPcard) hNet_card
-    have hnum_ge : (2 ^ n : ℝ) * (1 / 2) ≤ (D : ℝ) * (1 / 2) :=
-      mul_le_mul_of_nonneg_right hD_ge (by norm_num)
-    have harg_le : 1 + 4 * (D : ℝ) / ε ≤ (2 ^ (n + 4) : ℝ) / ε := by
-      have hD_le : (D : ℝ) ≤ 2 * (2 ^ n : ℝ) := by
-        have hnat : D ≤ 2 * 2 ^ n := by
-          have : 2 ^ (n + 1) = 2 * 2 ^ n := by rw [Nat.pow_succ']
-          omega
-        exact_mod_cast hnat
-      have h2pow : (2 ^ (n + 4) : ℝ) = 16 * (2 ^ n : ℝ) := by
-        rw [pow_add]; norm_num; ring
-      rw [h2pow]
-      have h1 : (1 : ℝ) ≤ (2 ^ n : ℝ) / ε := by
-        rw [le_div_iff₀ hε, one_mul]
-        have : (1 : ℝ) ≤ (2 ^ n : ℝ) := one_le_pow₀ (by norm_num)
-        linarith
-      have h2 : 4 * (D : ℝ) / ε ≤ 8 * (2 ^ n : ℝ) / ε := by
-        rw [div_le_div_iff_of_pos_right hε]
-        linarith
-      have h3 : (2 ^ n : ℝ) / ε + 8 * (2 ^ n : ℝ) / ε ≤ 16 * (2 ^ n : ℝ) / ε := by
-        rw [← add_div, div_le_div_iff_of_pos_right hε]
-        have : (0 : ℝ) ≤ (2 ^ n : ℝ) := by positivity
-        linarith
-      linarith
-    have hlog_arg : Real.log (1 + 4 * (D : ℝ) / ε) ≤ 5 * (n : ℝ) + Real.log (1 / ε) := by
-      have hn1 : (1 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn
-      have := Real.log_two_lt_one
-      real_log [harg_le]
-    have hlog_m : Real.log (((n + a : ℕ) : ℝ) + 1) ≤ Real.log ((n + a : ℝ) + 2) := by
-      apply Real.log_le_log (by positivity)
-      push_cast; linarith
-    have hden_le :
-        2 * Real.log (((n + a : ℕ) : ℝ) + 1) + 32 * Real.log (1 + 4 * (D : ℝ) / ε) ≤
-          160 * ((n : ℝ) + Real.log ((n + a : ℝ) + 2) + Real.log (1 / ε)) := by
-      have hlog1_nn : 0 ≤ Real.log ((n + a : ℝ) + 2) := Real.log_nonneg (by linarith)
-      have hlog2_nn : 0 ≤ Real.log (1 / ε) :=
-        Real.log_nonneg (by rw [le_div_iff₀ hε, one_mul]; linarith)
-      linarith
-    have hL_le : L ≤
-        (D : ℝ) * (1 / 2) /
-          (2 * Real.log (((n + a : ℕ) : ℝ) + 1) + 32 * Real.log (1 + 4 * (D : ℝ) / ε)) := by
-      have hden_small_pos :
-          0 < 2 * Real.log (((n + a : ℕ) : ℝ) + 1) + 32 * Real.log (1 + 4 * (D : ℝ) / ε) := by
-        have hm0 : 0 ≤ Real.log (((n + a : ℕ) : ℝ) + 1) :=
-          Real.log_nonneg (by linarith [Nat.cast_nonneg (α := ℝ) (n + a)])
-        have harg_gt1 : (1 : ℝ) < 1 + 4 * (D : ℝ) / ε := by
-          linarith [div_pos (by positivity : (0 : ℝ) < 4 * (D : ℝ)) hε]
-        linarith [Real.log_pos harg_gt1]
-      have hL_eq : L = (2 ^ n : ℝ) * (1 / 2) /
-          (160 * ((n : ℝ) + Real.log ((n + a : ℝ) + 2) + Real.log (1 / ε))) := by
-        simp only [L]; field_simp [hden_pos.ne']; ring
-      rw [hL_eq]
-      exact div_le_div₀ (by positivity) hnum_ge hden_small_pos hden_le
-    exact hL_le.trans hmaster
-  obtain ⟨ψ, hψP, hψ_hard⟩ := exists_hard_of_forall_size_bound
-    (P := P) List.length
-    (fun (C : Circuit (n + a)) ψ => C.HasMaxArity 2 ∧ ApproximatesState C ψ ε) hL_pos
-    (fun s hcov => hbound s fun ψ hψ => by
-      obtain ⟨C, hlen, harity, happrox⟩ := hcov ψ hψ
-      exact ⟨C, hlen, harity, happrox⟩)
-  exact ⟨ψ, hPnorm ψ hψP, fun C harity happrox => hψ_hard C ⟨harity, happrox⟩⟩
+        (reducedOutputState n a D') (pureState ψ₂)
+      rw [traceDistance_comm (pureState ψ₁) (reducedOutputState n a D')] at htri
+      linarith)
+  refine ⟨ψ, hPnorm ψ hψP, fun C harity happrox => ?_⟩
+  have heq : (2 ^ n : ℝ) / (320 * ((n : ℝ) + Real.log ((n + a : ℝ) + 2) + Real.log (1 / ε))) =
+      (2 ^ n : ℝ) * (1 / 2) /
+        (160 * ((n : ℝ) + Real.log ((n + a : ℝ) + 2) + Real.log (1 / ε))) := by
+    rw [← div_div, ← div_div]
+    ring
+  rw [heq]
+  exact hhard C harity happrox
 
 /-- **Knill exponential unitary-synthesis lower bound over continuous `U(4)` circuits**
 ([Knill1995], [NielsenChuang2010]): for every `n ≥ 1`, ancilla count `a : ℕ`, and target
@@ -336,94 +367,47 @@ theorem exists_hard_unitary_continuous_u4 (n a : ℕ) (hn : 1 ≤ n) {ε : ℝ}
       ∀ C : Circuit (n + a), C.HasMaxArity 2 → ApproximatesUnitary C U ε →
         (4 ^ n : ℝ) / (384 * ((n : ℝ) + Real.log ((n + a : ℝ) + 2) + Real.log (1 / ε))) ≤
           (C.length : ℝ) := by
-  classical
   obtain ⟨P, hPcard, hPsep⟩ := exists_unitary_packing n (ε := 4 * ε) (by positivity)
   set D : ℕ := 4 ^ n - 1
-  set L : ℝ := (4 ^ n : ℝ) / (384 * ((n : ℝ) + Real.log ((n + a : ℝ) + 2) + Real.log (1 / ε)))
   have h4ge : 4 ≤ 4 ^ n := by nat_log
   have hD_pos : 0 < D := by omega
   have hD_ge : (3 / 4 : ℝ) * (4 ^ n : ℝ) ≤ (D : ℝ) := by
-    have hnat : 3 * 4 ^ n ≤ 4 * D := by omega
-    have hreal : (3 : ℝ) * (4 ^ n : ℝ) ≤ 4 * (D : ℝ) := by exact_mod_cast hnat
+    have hreal : (3 : ℝ) * (4 ^ n : ℝ) ≤ 4 * (D : ℝ) := by
+      exact_mod_cast (by omega : 3 * 4 ^ n ≤ 4 * D)
     linarith
-  have hden_pos : 0 < (n : ℝ) + Real.log ((n + a : ℝ) + 2) + Real.log (1 / ε) := by
-    have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.2 hn
-    have hlog1 : 0 < Real.log ((n + a : ℝ) + 2) := Real.log_pos (by linarith)
-    have hlog2 : 0 < Real.log (1 / ε) := Real.log_pos (by rw [one_lt_div hε]; linarith)
+  have harg_le : 1 + 4 * (D : ℝ) / ε ≤ (2 : ℝ) ^ (4 * n) / ε := by
+    have hD1 : (D : ℝ) + 1 = (4 ^ n : ℝ) := by exact_mod_cast (by omega : D + 1 = 4 ^ n)
+    have hpow_le : (4 : ℝ) * (4 ^ n : ℝ) ≤ (2 : ℝ) ^ (4 * n) := by
+      have h4eq : (4 : ℝ) * (4 ^ n : ℝ) = (2 : ℝ) ^ (2 * n + 2) := by
+        rw [pow_add, pow_mul]
+        norm_num
+        ring
+      rw [h4eq]
+      exact pow_le_pow_right₀ (by norm_num) (by omega)
+    rw [le_div_iff₀ hε, add_mul, one_mul, div_mul_cancel₀ _ hε.ne']
     linarith
-  have hL_pos : 0 < L := div_pos (by positivity) (by positivity)
-  have hbound : ∀ s : ℕ,
-      (∀ U ∈ P, ∃ C : Circuit (n + a), C.length ≤ s ∧ C.HasMaxArity 2 ∧ ApproximatesUnitary C U ε) →
-      L ≤ (s : ℝ) := by
-    intro s hcov
-    obtain ⟨Net, hNet_card, hNet_cov⟩ := exists_circuit_net_arity_le_two (n + a) s hε
-    have hex_net : ∀ U ∈ P, ∃ D' ∈ Net, ApproximatesUnitary D' U (2 * ε) := by
-      intro U hU
-      obtain ⟨C, hClen, hCarity, hCapprox⟩ := hcov U hU
-      obtain ⟨D', hD'mem, hCD'⟩ := hNet_cov C hClen hCarity
-      refine ⟨D', hD'mem, ?_⟩
-      simpa only [two_mul] using approximatesUnitary_of_close_matrix hCapprox hCD'
-    choose! φ hφ_mem hφ_approx using hex_net
-    have hinj : Set.InjOn φ (P : Set (Gate n)) := by
-      intro U₁ hU₁ U₂ hU₂ heq
-      by_contra hne
-      have h2 := hφ_approx U₂ hU₂
-      rw [← heq] at h2
-      obtain ⟨w, hw⟩ := exists_scalar_norm_sub_le_of_approximatesUnitary (hφ_approx U₁ hU₁) h2
-      have hsep := hPsep U₁ hU₁ U₂ hU₂ hne w
-      linarith
-    have hmaster := continuous_net_half_size_lower_bound (K := 160) hD_pos (by norm_num) hε
-      (by linarith) hφ_mem hinj (by
-        have h40 : 40 * (4 * ε) = 160 * ε := by ring
-        rwa [h40] at hPcard) hNet_card
-    have hnum_ge : (3 / 8 : ℝ) * (4 ^ n : ℝ) ≤ (D : ℝ) * (1 / 2) := by
-      linarith
-    have harg_le : 1 + 4 * (D : ℝ) / ε ≤ (4 ^ (n + 1) : ℝ) / ε := by
-      have hD_le : (D : ℝ) + 1 = (4 ^ n : ℝ) := by
-        have hnat : D + 1 = 4 ^ n := by omega
-        exact_mod_cast hnat
-      have h4pow : (4 ^ (n + 1) : ℝ) = 4 * (4 ^ n : ℝ) := by rw [pow_succ']
-      rw [h4pow, ← hD_le]
-      have h1 : (1 : ℝ) ≤ 4 / ε := by rw [le_div_iff₀ hε, one_mul]; linarith
-      have h2 : (4 * ((D : ℝ) + 1)) / ε = 4 * (D : ℝ) / ε + 4 / ε := by ring
-      linarith
-    have hlog_arg : Real.log (1 + 4 * (D : ℝ) / ε) ≤ 4 * (n : ℝ) + Real.log (1 / ε) := by
-      have hn1 : (1 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn
-      have := Real.log_two_lt_one
-      real_log [harg_le]
-    have hlog_m : Real.log (((n + a : ℕ) : ℝ) + 1) ≤ Real.log ((n + a : ℝ) + 2) := by
-      apply Real.log_le_log (by positivity)
-      push_cast; linarith
-    have hden_le :
-        2 * Real.log (((n + a : ℕ) : ℝ) + 1) + 32 * Real.log (1 + 4 * (D : ℝ) / ε) ≤
-          144 * ((n : ℝ) + Real.log ((n + a : ℝ) + 2) + Real.log (1 / ε)) := by
-      have hlog1_nn : 0 ≤ Real.log ((n + a : ℝ) + 2) := Real.log_nonneg (by linarith)
-      have hlog2_nn : 0 ≤ Real.log (1 / ε) :=
-        Real.log_nonneg (by rw [le_div_iff₀ hε, one_mul]; linarith)
-      linarith
-    have hL_le : L ≤
-        (D : ℝ) * (1 / 2) /
-          (2 * Real.log (((n + a : ℕ) : ℝ) + 1) + 32 * Real.log (1 + 4 * (D : ℝ) / ε)) := by
-      have hden_small_pos :
-          0 < 2 * Real.log (((n + a : ℕ) : ℝ) + 1) + 32 * Real.log (1 + 4 * (D : ℝ) / ε) := by
-        have hm0 : 0 ≤ Real.log (((n + a : ℕ) : ℝ) + 1) :=
-          Real.log_nonneg (by linarith [Nat.cast_nonneg (α := ℝ) (n + a)])
-        have harg_gt1 : (1 : ℝ) < 1 + 4 * (D : ℝ) / ε := by
-          linarith [div_pos (by positivity : (0 : ℝ) < 4 * (D : ℝ)) hε]
-        linarith [Real.log_pos harg_gt1]
-      have hL_eq : L = (3 / 8 : ℝ) * (4 ^ n : ℝ) /
-          (144 * ((n : ℝ) + Real.log ((n + a : ℝ) + 2) + Real.log (1 / ε))) := by
-        simp only [L]; field_simp [hden_pos.ne']; ring
-      rw [hL_eq]
-      exact div_le_div₀ (by positivity) hnum_ge hden_small_pos hden_le
-    exact hL_le.trans hmaster
-  obtain ⟨U, _, hU_hard⟩ := exists_hard_of_forall_size_bound
-    (P := P) List.length
-    (fun (C : Circuit (n + a)) U => C.HasMaxArity 2 ∧ ApproximatesUnitary C U ε) hL_pos
-    (fun s hcov => hbound s fun U hU => by
-      obtain ⟨C, hlen, harity, happrox⟩ := hcov U hU
-      exact ⟨C, hlen, harity, happrox⟩)
-  exact ⟨U, fun C harity happrox => hU_hard C ⟨harity, happrox⟩⟩
+  obtain ⟨U, _, hhard⟩ := exists_hard_continuous_u4_of_packing
+    (a := a) (c_log := 4) (K := 160) (c_den := 144) (num := (3 / 8 : ℝ) * (4 ^ n : ℝ))
+    hn hD_pos (by norm_num) hε (by linarith) (by positivity) (by linarith) harg_le
+    (by norm_num) (by norm_num) P
+    (by
+      have h40 : 40 * (4 * ε) = 160 * ε := by ring
+      rwa [h40] at hPcard)
+    (fun C U => ApproximatesUnitary C U ε)
+    (fun D' U => ApproximatesUnitary D' U (2 * ε))
+    (fun _ _ C D' hCapprox hCD' => by
+      simpa only [two_mul] using approximatesUnitary_of_close_matrix hCapprox hCD')
+    (fun U₁ hU₁ U₂ hU₂ hne D' h1 h2 => by
+      obtain ⟨w, hw⟩ := exists_scalar_norm_sub_le_of_approximatesUnitary h1 h2
+      linarith [hPsep U₁ hU₁ U₂ hU₂ hne w])
+  refine ⟨U, fun C harity happrox => ?_⟩
+  have heq : (4 ^ n : ℝ) / (384 * ((n : ℝ) + Real.log ((n + a : ℝ) + 2) + Real.log (1 / ε))) =
+      (3 / 8 : ℝ) * (4 ^ n : ℝ) /
+        (144 * ((n : ℝ) + Real.log ((n + a : ℝ) + 2) + Real.log (1 / ε))) := by
+    rw [← div_div, ← div_div]
+    ring
+  rw [heq]
+  exact hhard C harity happrox
 
 end ContinuousU4LowerBounds
 
@@ -494,7 +478,9 @@ theorem exists_hard_state_finite_basis (n a k_max : ℕ) (hn : 1 ≤ n)
             Real.log ((B.card * (n + a + 1) ^ k_max + 1 : ℕ) : ℝ) ≤ (C.length : ℝ) := by
   obtain ⟨P, hPcard, hPnorm, hPsep, _⟩ := exists_state_packing n (ε := 2 * ε) (by positivity)
   have hD_pos : 0 < 2 ^ (n + 1) - 2 := by nat_log
-  have h2le : (2 : ℝ) ≤ 1 / (12 * (2 * ε)) := by rw [le_div_iff₀ (by positivity)]; linarith
+  have h2le : (2 : ℝ) ≤ 1 / (12 * (2 * ε)) := by
+    rw [le_div_iff₀ (by positivity)]
+    linarith
   have hP2 : (2 : ℝ) ^ (2 ^ (n + 1) - 2) ≤ (P.card : ℝ) :=
     (pow_le_pow_left₀ (by norm_num) h2le _).trans hPcard
   obtain ⟨ψ, hψP, hhard⟩ := exists_hard_finite_basis_of_packing B hB_ne hB_arity hD_pos P hP2
@@ -523,7 +509,9 @@ theorem exists_hard_unitary_finite_basis (n a k_max : ℕ) (hn : 1 ≤ n)
   have h4ge : 4 ≤ 4 ^ n := by
     simpa only [pow_one] using Nat.pow_le_pow_right (by omega : 1 ≤ 4) hn
   have hD_pos : 0 < 4 ^ n - 1 := by omega
-  have h2le : (2 : ℝ) ≤ 1 / (40 * (2 * ε)) := by rw [le_div_iff₀ (by positivity)]; linarith
+  have h2le : (2 : ℝ) ≤ 1 / (40 * (2 * ε)) := by
+    rw [le_div_iff₀ (by positivity)]
+    linarith
   have hP2 : (2 : ℝ) ^ (4 ^ n - 1) ≤ (P.card : ℝ) :=
     (pow_le_pow_left₀ (by norm_num) h2le _).trans hPcard
   obtain ⟨U, _, hhard⟩ := exists_hard_finite_basis_of_packing B hB_ne hB_arity hD_pos P hP2
