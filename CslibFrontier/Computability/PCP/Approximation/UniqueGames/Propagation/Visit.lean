@@ -78,11 +78,11 @@ structure Step (S T : State α) : Prop where
   wpot : ∀ w, T.wpot w ≤ S.wpot w
 
 /-- `Step` is reflexive. -/
-theorem Step.refl (S : State α) : Step S S :=
+private theorem Step.refl (S : State α) : Step S S :=
   ⟨fun _ _ h => h, fun _ h => h, fun _ => Iff.rfl, rfl, fun _ h => Or.inl h, rfl, fun _ => le_rfl⟩
 
 /-- `Step` is transitive. -/
-theorem Step.trans {S T U : State α} (h₁ : Step S T) (h₂ : Step T U) : Step S U where
+private theorem Step.trans {S T U : State α} (h₁ : Step S T) (h₂ : Step T U) : Step S U where
   get v f h := h₂.get v f (h₁.get v f h)
   cand a h := h₁.cand a (h₂.cand a h)
   done v := (h₂.done v).trans (h₁.done v)

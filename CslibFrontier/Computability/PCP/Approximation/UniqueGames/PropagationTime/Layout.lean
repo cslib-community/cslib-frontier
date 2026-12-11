@@ -194,12 +194,6 @@ theorem edge_end_le_headBase {L j : ℕ} {g : Graph (Fin L → Fin L)}
     simpa only [Nat.succ_mul] using Nat.mul_le_mul_right (L + 2) hj
   wram_omega
 
-/-- Basic linear bound relating `|g.edges|`, `slots g`, and `L` to `wordBound g`. -/
-theorem edges_lt_wordBound {L : ℕ} (g : Graph (Fin L → Fin L)) :
-    g.edges.length + slots g + L + 4 ≤ wordBound g := by
-  simp only [wordBound]
-  nlinarith
-
 /-- Distinct slots `u ≠ w` occupy disjoint `L`-word rows in `tabBase g`. -/
 theorem not_in_tabRow {L u w a : ℕ} {g : Graph (Fin L → Fin L)}
     (huw : u ≠ w) (ha : a < L) :

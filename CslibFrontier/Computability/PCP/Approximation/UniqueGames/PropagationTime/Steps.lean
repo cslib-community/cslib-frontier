@@ -310,23 +310,21 @@ private theorem exploreCode_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (S : 
         by omega, hSy, hidxy.trans (hidx2.trans (Data.set_regs_of_ne (by decide) _))⟩
 
 private theorem creditRAM_start_le {L : ℕ} (g : Graph (Fin L → Fin L)) {S : State (Fin L)}
-    {s : ℕ} (hs : s < S.table.length) (hnone : S.get s = none)
-    (hcomp : S.comp = []) (hstk : S.stack = []) :
+    {s : ℕ} (hs : s < S.table.length) (hnone : S.get s = none) :
     creditRAM g (start S s) ≤ creditRAM g S := by
   have hun : (start S s).unvisited = _ := unvisited_push S s id
   have hsum := Finset.sum_erase_add _ (weightRAM g) (mem_unvisited hs hnone)
   unfold creditRAM State.wpot
   rw [hun]
-  simp only [start, hcomp, hstk, List.map_cons, List.map_nil,
-    List.sum_cons, List.sum_nil, List.length_nil, mul_zero, add_zero]
+  simp only [start, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
+    List.length_nil, mul_zero, add_zero]
   omega
 
 private theorem creditRAM_settle_eq {L : ℕ} [NeZero L] (g : Graph (Fin L → Fin L))
-    {S : State (Fin L)} (hstk : S.stack = []) :
+    (S : State (Fin L)) :
     creditRAM g (settle (List.finRange L) S) = S.wpot (weightRAM g) := by
   rw [creditRAM, State.wpot, unvisited_settle (List.finRange L) S]
-  simp only [settle, hstk, List.map_nil, List.sum_nil, List.length_nil, mul_zero,
-    add_zero, State.wpot]
+  simp only [settle, List.length_nil, mul_zero, add_zero, State.wpot]
 
 private theorem creditRAM_init_le {L : ℕ} (g : Graph (Fin L → Fin L)) :
     creditRAM g (init g) ≤ (5 * L + 38) * slots g + (88 * L + 112) * g.edges.length := by
@@ -342,14 +340,11 @@ private theorem creditRAM_init_le {L : ℕ} (g : Graph (Fin L → Fin L)) :
 
 private theorem stepBody_spec {L w : ℕ} [NeZero L] (g : Graph (Fin L → Fin L))
     (j : ℕ) (hj : j < g.edges.length) (S : State (Fin L)) (z : Data 34)
-    (hzT : TableStateAt g S z) (hzIdx : z.regs rOuterIdx = j)
-    (hzComp : S.comp = []) (hzStk : S.stack = []) (hw : Fits w (wordBound g)) :
+    (hzT : TableStateAt g S z) (hzIdx : z.regs rOuterIdx = j) (hw : Fits w (wordBound g)) :
     ∃ y t, Exec w stepBody z y t ∧
       t + creditRAM g (step (List.finRange L) g S g.edges[j]) ≤
         creditRAM g S + (18 * L + 38) ∧
       TableStateAt g (step (List.finRange L) g S g.edges[j]) y ∧
-      (step (List.finRange L) g S g.edges[j]).comp = [] ∧
-      (step (List.finRange L) g S g.edges[j]).stack = [] ∧
       y.regs rOuterIdx = j + 1 := by
   set e := g.edges[j]
   have hs_lt : e.src < slots g := src_lt_slots (List.getElem_mem hj)
@@ -382,7 +377,7 @@ private theorem stepBody_spec {L w : ℕ} [NeZero L] (g : Graph (Fin L → Fin L
     obtain ⟨hexi, hyT, hyIdx⟩ := hinc S z1 hz1T hz1Idx
     simp only [step, hgs]
     exact ⟨_, th + (1 + 2 + 1), hexh.seq ((Exec.branch_neg hc_br Exec.copy_self).seq hexi),
-      by omega, hyT, hzComp, hzStk, hyIdx⟩
+      by omega, hyT, hyIdx⟩
   | none =>
     have hc_br : (Cond.eq rTmp1 rZero).Holds z1 := by
       simp only [Cond.holds_eq, hz1T1, hzT.vis_none e.src hs_lt hgs, hz1T.consts.zero]
@@ -390,23 +385,15 @@ private theorem stepBody_spec {L w : ℕ} [NeZero L] (g : Graph (Fin L → Fin L
       startCode_spec (w := w) g S z1 e.src hz1T hz1S hs_lt hw
     obtain ⟨z3, te, hexe, hcred_e, hz3S, hz3Idx⟩ :=
       exploreCode_spec (w := w) g (start S e.src) z2 hz2S rfl hw
-    obtain ⟨z4, ⟨tf, htf, hexf⟩, hz4T, hz4Idx⟩ :=
-      settleCode_spec (w := w) g ((scan (List.finRange L) g)^[slots g] (start S e.src))
-        z3 hz3S hw
+    obtain ⟨z4, ⟨tf, htf, hexf⟩, hz4T, hz4Idx⟩ := settleCode_spec (w := w) g _ z3 hz3S hw
     obtain ⟨hexi, hyT, hyIdx⟩ :=
       hinc _ z4 hz4T (hz4Idx.trans (hz3Idx.trans (hz2Idx.trans hz1Idx)))
-    simp only [step, hgs]
-    set Tscan := (scan (List.finRange L) g)^[slots g] (start S e.src)
-    have hstk_end : Tscan.stack = [] :=
-      iterate_scan_eq_nil (List.finRange L) g
-        (by simp only [start, List.length_set, hzT.len_table, le_refl])
-        (hzT.len_table ▸ potential_start (hzT.len_table ▸ hs_lt))
-    have hcred_start := creditRAM_start_le g (hzT.len_table ▸ hs_lt) hgs hzComp hzStk
-    have hcred_settle := creditRAM_settle_eq g hstk_end
-    unfold creditRAM at hcred_e hcred_start hcred_settle ⊢
+    simp only [step, hgs, creditRAM_settle_eq]
+    have hcred_start := creditRAM_start_le g (hzT.len_table ▸ hs_lt) hgs
+    unfold creditRAM at hcred_e hcred_start ⊢
     exact ⟨_, th + ((ts + (te + tf) + 1) + 1),
       hexh.seq ((Exec.branch_pos hc_br (hexs.seq (hexe.seq hexf))).seq hexi),
-      by omega, hyT, rfl, hstk_end, hyIdx⟩
+      by omega, hyT, hyIdx⟩
 
 /-- Specification for `stepsLoop`. -/
 theorem stepsLoop_spec {L w : ℕ} [NeZero L] (g : Graph (Fin L → Fin L)) (x : Data 34)
@@ -417,17 +404,17 @@ theorem stepsLoop_spec {L w : ℕ} [NeZero L] (g : Graph (Fin L → Fin L)) (x :
       TableStateAt g (run (List.finRange L) g) y := by
   suffices hrem_edges : ∀ (m : ℕ) (hm : m ≤ g.edges.length)
       (S : State (Fin L)) (z : Data 34),
-      TableStateAt g S z → z.regs rOuterIdx = g.edges.length - m → S.comp = [] → S.stack = [] →
+      TableStateAt g S z → z.regs rOuterIdx = g.edges.length - m →
       ∃ y t, Exec w stepsLoop z y t ∧
         t + creditRAM g ((g.edges.drop (g.edges.length - m)).foldl (step (List.finRange L) g) S) ≤
           creditRAM g S + (18 * L + 40) * m + 2 ∧
         TableStateAt g ((g.edges.drop (g.edges.length - m)).foldl (step (List.finRange L) g) S) y by
     obtain ⟨y, t, hexl, hcred, hyT⟩ :=
-      hrem_edges g.edges.length le_rfl (init g) x hT (by rw [hidx0, Nat.sub_self]) rfl rfl
+      hrem_edges g.edges.length le_rfl (init g) x hT (by rw [hidx0, Nat.sub_self])
     simp only [Nat.sub_self, List.drop_zero] at hcred hyT
     have hinit_cred := creditRAM_init_le g
     exact ⟨y, ⟨t, by nlinarith, hexl⟩, hyT⟩
-  intro m hm S z hzT hzIdx hzComp hzStk
+  intro m hm S z hzT hzIdx
   induction m generalizing S z with
   | zero =>
     simp only [Nat.sub_zero, List.drop_length, List.foldl_nil] at hzIdx ⊢
@@ -438,10 +425,10 @@ theorem stepsLoop_spec {L w : ℕ} [NeZero L] (g : Graph (Fin L → Fin L)) (x :
     have hj : j < g.edges.length := by omega
     have hc_loop : (Cond.lt rOuterIdx rE).Holds z := by
       simp only [Cond.holds_lt, hzIdx, hzT.consts.regE]; omega
-    obtain ⟨z1, t1, hex1, hcred1, hz1T, hz1Comp, hz1Stk, hz1Idx⟩ :=
-      stepBody_spec (w := w) g j hj S z hzT hzIdx hzComp hzStk hw
+    obtain ⟨z1, t1, hex1, hcred1, hz1T, hz1Idx⟩ :=
+      stepBody_spec (w := w) g j hj S z hzT hzIdx hw
     obtain ⟨y, t2, hex2, hcred2, hyT⟩ :=
-      ih (by omega) (step (List.finRange L) g S g.edges[j]) z1 hz1T (by omega) hz1Comp hz1Stk
+      ih (by omega) (step (List.finRange L) g S g.edges[j]) z1 hz1T (by omega)
     have hj1 : j + 1 = g.edges.length - m := by omega
     rw [List.drop_eq_getElem_cons hj, hj1, List.foldl_cons]
     exact ⟨y, t1 + t2 + 2, .loop_iter hc_loop hex1 hex2,

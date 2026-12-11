@@ -529,8 +529,7 @@ private theorem poly_run (L : ℕ) [NeZero L] :
   | zero =>
     simp only [List.take_zero, List.foldl_nil, init, List.length_replicate, true_and]
     have htab : (encUGTable L (List.replicate (slots g) none)).length = slots g := by
-      rw [encUGTable, length_encList_replicate]
-      simp
+      simp [encUGTable, length_encList]
     have hcand := candBound_spec L (fun _ : Fin L => true)
     enc_len [length_encUGState_eq, htab, encUGVerts, runBound]
   | succ j ih =>

@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.PropagationTime.Layout
 import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
-import CslibFrontier.Foundations.Data.List.Lookup
 
 /-!
 # Component settlement (`settleCode`)
@@ -106,6 +105,12 @@ private theorem TableStateAt.freeze_slot {L : ℕ} {g : Graph (Fin L → Fin L)}
     obtain ⟨f₀, hf₀, rfl⟩ := hf
     exact ⟨(h.vis_some v hv f₀ hf₀).1, hrow f₀ hf₀⟩
 
+private theorem drop_cons {α : Type*} {l as : List α} {a : α} {k : ℕ}
+    (h : l.drop k = a :: as) : ∃ hk : k < l.length, l[k] = a ∧ l.drop (k + 1) = as := by
+  have hk : k < l.length :=
+    Nat.lt_of_not_le fun hle => List.cons_ne_nil a as (h.symm.trans (List.drop_eq_nil_of_le hle))
+  exact ⟨hk, List.cons_eq_cons.mp ((List.drop_eq_getElem_cons hk).symm.trans h)⟩
+
 private theorem pickChosenLoop_spec {L w : ℕ} [NeZero L] (g : Graph (Fin L → Fin L))
     (cand : Fin L → Bool) (x : Data 34) (hC : ConstRegs g x)
     (hcand : ∀ a (ha : a < L), x.mem (candBase g + a) = (cand ⟨a, ha⟩).toNat)
@@ -127,15 +132,14 @@ private theorem pickChosenLoop_spec {L w : ℕ} [NeZero L] (g : Graph (Fin L →
     Nat.not_lt_of_ge (by simpa [hC.regL] using List.drop_eq_nil_iff.mp hd)
   case step =>
     rintro a as v m ⟨hd, rfl, hpick⟩
-    obtain ⟨hk, rfl, hd'⟩ := List.drop_eq_cons_iff.mp hd
-    have hk' : v rLabIdx < L := by simpa using hk
-    refine ⟨hC.regL ▸ hk', ?_⟩
+    obtain ⟨hk, rfl, hd'⟩ := drop_cons hd
+    rw [List.length_finRange] at hk
+    refine ⟨hC.regL ▸ hk, ?_⟩
     rcases hpick with ⟨hf0, hc0, hfind⟩ | ⟨hf1, hc1⟩
-    · have hcell := hcand _ hk'
-      cases hck : cand ⟨v rLabIdx, hk'⟩ <;>
+    · cases hck : cand ⟨v rLabIdx, hk⟩ <;>
         simp only [List.getElem_finRange, Fin.cast_mk, hck, List.find?_cons,
-          Option.getD_some] at hcell hfind <;>
-        wram_exec * [pickChosenBody, hf0, hcell] <;>
+          Option.getD_some] at hfind <;>
+        wram_exec * [pickChosenBody, hf0, hcand _ hk, hck] <;>
         wram_simp [hd', hf0, hc0]
       · exact Or.inl hfind
       · exact Or.inr (congrArg Fin.val hfind)
@@ -143,8 +147,8 @@ private theorem pickChosenLoop_spec {L w : ℕ} [NeZero L] (g : Graph (Fin L →
       wram_simp [hd', hf1, hc1, or_true]
   case post =>
     rintro v m ⟨-, rfl, hpick⟩
-    refine ⟨by simp; omega, ?_, rfl⟩
-    exact hpick.elim (fun ⟨_, hc0, hf⟩ => by simp [← hf, hc0]) fun ⟨_, hc1⟩ => hc1
+    exact ⟨by simp [Nat.mul_comm],
+      hpick.elim (fun ⟨_, hc0, hf⟩ => by simp [← hf, hc0]) (·.2), rfl⟩
 
 /-- Specification for `settleCode`. -/
 theorem settleCode_spec {L w : ℕ} [NeZero L] (g : Graph (Fin L → Fin L))
@@ -154,11 +158,10 @@ theorem settleCode_spec {L w : ℕ} [NeZero L] (g : Graph (Fin L → Fin L))
       y.regs rOuterIdx = x.regs rOuterIdx := by
   have hC := hS.consts
   have htop := fits_top hw le_rfl
-  set chosen : Fin L := ((List.finRange L).find? S.cand).getD default
   wram_exec * [settleCode, settlePickInit]
   wram_call (pickChosenLoop_spec (w := w) g S.cand _ (hcand := hS.cand_mem) ..) framed
     with v m ⟨hch, hm⟩
-  change v rChosen = chosen.val at hch
+  set chosen : Fin L := ((List.finRange L).find? S.cand).getD default
   wram_exec * []
   -- Freeze the slots of the component in order, from the table left by the earlier ones.
   wram_fold (fun rest z => ∃ t, S.comp.drop (z.regs rRem) = rest ∧
@@ -174,32 +177,28 @@ theorem settleCode_spec {L w : ℕ} [NeZero L] (g : Graph (Fin L → Fin L))
     Nat.not_lt_of_ge (hS.comp_len ▸ List.drop_eq_nil_iff.mp hdrop)
   case step =>
     rintro a as v' m' ⟨t, hdrop, hT, hfold, hcm⟩
-    obtain ⟨hk, ha, hdrop'⟩ := List.drop_eq_cons_iff.mp hdrop
+    obtain ⟨hk, ha, hdrop'⟩ := drop_cons hdrop
     rw [List.foldl_cons] at hfold
     have hv : a < slots g := hS.comp_lt _ (ha ▸ List.getElem_mem hk)
     have hcomp := hS.comp_le
     have hrd : m' (compBase g + (S.comp.length - 1 - v' rRem)) = a := by
       rw [hcm.get _ (by simp; omega), List.getElem_reverse, ← ha]
-      congr 1
-      omega
+      exact getElem_congr_idx (by omega)
     refine ⟨hS.comp_len ▸ hk, ?_⟩
     cases hgv : t.getD a none with
     | none =>
-      have hvis : m' (visBase g + a) = 0 := by
-        simpa only [Data.havoc_mem] using hT.vis_none _ hv hgv
-      wram_exec * [freezeCompBody, freezeLoadV, hrd, hvis]
+      wram_exec * [freezeCompBody, freezeLoadV, hrd, Data.havoc_mem .. ▸ hT.vis_none _ hv hgv]
       exact ⟨_, by wram_simp [hdrop'], hT.freeze_slot chosen hv (by regs_frame)
         (fun f hf => by cases hgv.symm.trans hf) (fun _ _ _ => by wram_simp), hfold,
         by wram_simp [hcm]⟩
     | some fn =>
       obtain ⟨hvis, hrow⟩ := hT.vis_some _ hv fn hgv
-      have hrc := hrow chosen chosen.isLt
-      simp only [Data.havoc_mem, Fin.eta] at hvis hrc
+      have hrc : m' (tabBase g + a * L + chosen.val) = (fn chosen).val := by
+        simpa only [Data.havoc_mem] using hrow chosen chosen.isLt
       have hcb := tabRow_hi_le_candBase (g := g) hv
-      wram_exec * [freezeCompBody, freezeLoadV, freezePrep, hrd, hvis, hch, hrc]
-      wram_call (guessLoop_fill (w := w) (T := 3) (body := freezeSlotBody)
-        (d := tabBase g + a * L) (fun (_ : Fin L) => (fn chosen).val)
-        (hL := by wram_simp [hC.regL]) (step := fun _ _ hk _ => by
+      wram_exec * [freezeCompBody, freezeLoadV, freezePrep, hrd, Data.havoc_mem .. ▸ hvis, hch, hrc]
+      wram_call (guessLoop_fill (L := L) (w := w) (T := 3) (d := tabBase g + a * L)
+        (fun _ => (fn chosen).val) (hL := by wram_simp [hC.regL]) (step := fun _ _ hk _ => by
           wram_exec * [freezeSlotBody]
           wram_simp) ..) framed with v'' m'' ⟨hrow, hfr⟩
       wram_exec * []

@@ -27,8 +27,6 @@ import Mathlib.Data.List.OfFn
   `front.length` of `front ++ x :: back`, and the reads that do not depend on it.
 * `List.getD_take_drop`: reading an in-range entry of `(l.drop k).take w` reads index `k + i`
   of `l`.
-* `List.drop_eq_cons_iff`: splitting `l.drop k = a :: as` into the bounds check, head element, and
-  next suffix.
 * `List.getD_ofFn_of_lt`, `List.getD_ofFn`: reading `List.ofFn f` at a valid index returns `f`.
 * `List.set_ofFn`: updating `List.ofFn f` tabulates the updated function.
 * `List.forall_mem_set_of_forall_mem`, `List.getD_le_of_forall_le`: preserve invariants under
@@ -86,18 +84,6 @@ theorem List.getD_append_cons_of_ne {α : Type*} (front back : List α) (x y d :
 theorem List.getD_take_drop {α : Type*} (l : List α) (k : ℕ) {w i : ℕ} (hi : i < w) (d : α) :
     ((l.drop k).take w).getD i d = l.getD (k + i) d := by
   simp only [List.getD_eq_getElem?_getD, List.getElem?_take_of_lt hi, List.getElem?_drop]
-
-/-- Splitting `l.drop k = a :: as` into the bounds check `k < l.length`, the head `l[k] = a`,
-and the remaining tail `l.drop (k + 1) = as`. -/
-theorem List.drop_eq_cons_iff {α : Type*} {l as : List α} {a : α} {k : ℕ} :
-    l.drop k = a :: as ↔ ∃ hk : k < l.length, l[k] = a ∧ l.drop (k + 1) = as := by
-  constructor
-  · intro h
-    have hk : k < l.length :=
-      Nat.lt_of_not_le fun hle => List.cons_ne_nil a as (h.symm.trans (List.drop_eq_nil_of_le hle))
-    exact ⟨hk, List.cons_eq_cons.mp ((List.drop_eq_getElem_cons hk).symm.trans h)⟩
-  · rintro ⟨hk, rfl, rfl⟩
-    exact List.drop_eq_getElem_cons hk
 
 /-- Reading `List.ofFn f` at a valid index returns the function value, whatever the default. -/
 theorem List.getD_ofFn_of_lt {α : Type*} {n : ℕ} (f : Fin n → α) {i : ℕ} (hi : i < n)

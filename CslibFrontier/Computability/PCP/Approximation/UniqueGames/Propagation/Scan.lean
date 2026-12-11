@@ -87,9 +87,9 @@ private theorem get_iterate_scan (labels : List α) (g : Graph (α → α)) (k :
   | succ k ih => rw [Function.iterate_succ_apply']; exact get_scan labels g ih
 
 omit [DecidableEq α] in
-/-- With at least `slots g` slots, the incident edges of any slot have endpoints in range. -/
-theorem adj_bounds {g : Graph (α → α)} {S : State α} (hlen : slots g ≤ S.table.length)
-    (u : ℕ) : ∀ e ∈ adj g u, e.src < S.table.length ∧ e.dst < S.table.length := fun _ he =>
+/-- For any bound `n ≥ slots g`, the incident edges of any slot have endpoints below `n`. -/
+theorem adj_bounds {g : Graph (α → α)} {n : ℕ} (hlen : slots g ≤ n)
+    (u : ℕ) : ∀ e ∈ adj g u, e.src < n ∧ e.dst < n := fun _ he =>
   ⟨(src_lt_slots (mem_adj.1 he).1).trans_le hlen,
     (dst_lt_slots (mem_adj.1 he).1).trans_le hlen⟩
 
@@ -133,18 +133,11 @@ omit [DecidableEq α] in
 theorem potential_start {S : State α} {s : ℕ} (hs : s < S.table.length) :
     (start S s).potential ≤ S.table.length := by
   have hself : (start S s).get s = some id := List.getD_set_self hs
-  have hsub : (start S s).unvisited ⊆ (Finset.range S.table.length).erase s := by
-    intro v hv
-    simp only [State.unvisited, Finset.mem_filter, Finset.mem_range] at hv
-    refine Finset.mem_erase.2 ⟨?_, Finset.mem_range.2 (by simpa [start] using hv.1)⟩
-    rintro rfl
-    simp [hself] at hv
-  have hcard := (Finset.card_le_card hsub).trans_eq
-    (Finset.card_erase_of_mem (Finset.mem_range.2 hs))
-  simp only [Finset.card_range] at hcard
-  have : (start S s).stack.length = 1 := rfl
-  unfold State.potential
-  omega
+  have hlt : (start S s).unvisited ⊂ Finset.range S.table.length :=
+    (Finset.ssubset_iff_of_subset fun v hv => by
+      simp only [State.unvisited, Finset.mem_filter, start, List.length_set] at hv
+      exact hv.1).2 ⟨s, Finset.mem_range.2 hs, by simp [State.unvisited, hself]⟩
+  exact Nat.le_trans (Finset.card_lt_card hlt) (Finset.card_range _).le
 
 /-- Iterating `scan` at least `S.potential` times empties the stack. -/
 theorem iterate_scan_eq_nil (labels : List α) (g : Graph (α → α)) {S : State α}
@@ -226,15 +219,14 @@ private theorem get_step [DecidableEq α] [Inhabited α] (labels : List α) (g :
     have h1 : (start S e.src).get v = some f := by rw [← hf]; exact List.getD_set_ne hne
     rw [settle_isSome, get_iterate_scan labels g _ h1]; rfl
 
-/-- After a step on an edge of `g`, its source slot is visited. -/
+/-- After a step on an edge whose source slot is in range, its source slot is visited. -/
 theorem step_src [DecidableEq α] [Inhabited α] (labels : List α) (g : Graph (α → α))
-    {S : State α} (hlen : S.table.length = slots g) {e : Edge (α → α)} (he : e ∈ g.edges) :
+    {S : State α} {e : Edge (α → α)} (hlt : e.src < S.table.length) :
     ((step labels g S e).get e.src).isSome := by
   unfold step
   cases hs : S.get e.src with
   | some f => change (S.get e.src).isSome = true; rw [hs]; rfl
   | none =>
-    have hlt : e.src < S.table.length := hlen ▸ src_lt_slots he
     have h1 : (start S e.src).get e.src = some id := List.getD_set_self hlt
     rw [settle_isSome, get_iterate_scan labels g _ h1]; rfl
 

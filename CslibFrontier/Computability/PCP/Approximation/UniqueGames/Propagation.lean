@@ -285,7 +285,8 @@ private theorem foldl_step_good [Inhabited α] {labels : List α} (hlabels : ∀
     obtain ⟨τ1, h1⟩ := step_good hlabels hinj h (hl e (by simp))
     obtain ⟨τ2, h2, hsrc⟩ := ih (fun d hd => hl d (List.mem_cons_of_mem _ hd)) h1
     exact ⟨τ2, h2, List.forall_mem_cons.2
-      ⟨foldl_step_isSome labels g l (step_src labels g h.length (hl e (by simp))), hsrc⟩⟩
+      ⟨foldl_step_isSome labels g l (step_src labels g (h.length ▸ src_lt_slots (hl e (by simp)))),
+        hsrc⟩⟩
 
 omit [DecidableEq α] in
 private theorem good_init {g : Graph (α → α)} {τ : ℕ → α}
