@@ -53,10 +53,9 @@ high-bit separation theorems directly on the standalone games.
   `Cslib.Crypto.Protocols.MPC.SPDZ2k.ringMacCheckAuthentic_succWithin`: concrete `Game.SuccWithin`
   soundness bounds over arbitrary `{Resource}` and `{Within}`.
 * `Cslib.Crypto.Protocols.MPC.SPDZ2k.batchSoundnessBound_lt_cramer`: for all `s ≥ 1`,
-  `(s + 5) / (4 * 2 ^ s) < (s + 1) / 2 ^ s`, with exact gap `(3 * s - 1) / (4 * 2 ^ s)`
-  (`cramer_sub_batchSoundnessBound_eq`).
+  `(s + 5) / (4 * 2 ^ s) < (s + 1) / 2 ^ s`.
 * `Cslib.Crypto.Protocols.MPC.SPDZ2k.succProbability_ringSingleOpeningGame_one_zero`: exact
-  `(2 ^ s)⁻¹` single-opening tightness for `1 ≤ k`, composing directly with
+  `(2 ^ s)⁻¹` single-opening tightness for all `k s`, composing directly with
   `Game.SuccWithin.not_of_lt` to refute any stronger `Game.SuccWithin` bound.
 * `Cslib.Crypto.Protocols.MPC.SPDZ2k.succProbability_ringSingleOpeningGame_highBit_eq`: high-bit
   error `2 ^ (k + s - 1)` (`1 ≤ s`) attains `1 / 2` acceptance on `ringSingleOpeningGame` while
@@ -256,20 +255,11 @@ theorem batchSoundnessBound_lt_cramer {s : ℕ} (hs : 1 ≤ s) :
   have hmul := mul_lt_mul_of_pos_right hcast hpow
   simpa only [mul_assoc, mul_comm, mul_left_comm] using hmul
 
-/-- Exact `ℝ` advantage gap:
-`((s + 1) / 2 ^ s) - ((s + 5) / (4 * 2 ^ s)) = (3 * s - 1) / (4 * 2 ^ s)`. -/
-theorem cramer_sub_batchSoundnessBound_eq (s : ℕ) :
-    ((s : ℝ) + 1) / (2 : ℝ) ^ s - ((s : ℝ) + 5) / (4 * (2 : ℝ) ^ s) =
-      (3 * (s : ℝ) - 1) / (4 * (2 : ℝ) ^ s) := by
-  have hpow : (2 : ℝ) ^ s ≠ 0 := pow_ne_zero s (by norm_num)
-  field_simp [hpow]
-  ring
-
 /-! ### Single-opening tightness and high-bit `1 / 2` separation -/
 
-/-- Exact `(2 ^ s)⁻¹` cheating probability in `ringSingleOpeningGame k s 1 0` whenever `1 ≤ k`:
-`err = 1` changes the `k`-bit plaintext and is accepted only by `alpha = 0`. -/
-theorem succProbability_ringSingleOpeningGame_one_zero {k s : ℕ} (hk : 1 ≤ k) :
+/-- Exact `(2 ^ s)⁻¹` cheating probability in `ringSingleOpeningGame k s 1 0` for all `k s`:
+`err = 1` is accepted only by `alpha = 0`. -/
+theorem succProbability_ringSingleOpeningGame_one_zero (k s : ℕ) :
     Game.succProbability (ProbComp.eval (ringSingleOpeningGame k s 1 0)) =
       ((2 : ℝ≥0) ^ s)⁻¹ := by
   have hfilter :
@@ -299,7 +289,6 @@ theorem succProbability_ringSingleOpeningGame_one_zero {k s : ℕ} (hk : 1 ≤ k
       simp
     rw [hpre, PMF.toOuterMeasure_apply_singleton, PMF.uniformOfFintype_apply, ZMod.card]
     simp
-  have _ := hk
   ennreal_to_nnreal [Game.succProbability] using heval
 
 /-- **High-bit error `1 / 2` acceptance:** for `1 ≤ s`, the high-bit error
@@ -354,18 +343,9 @@ private theorem plaintextHom_halfShiftErr_zero_ne {k s T : ℕ} [NeZero T] (hk :
 private theorem card_filter_pow_dvd_mul_halfShift_row (s : ℕ) (c : ZMod (2 ^ s)) :
     #{alpha : ZMod (2 ^ s) | 2 ^ (s + 1) ∣ alpha.val * c.val} =
       1 + ∑ t : Fin s, (if 2 ^ (t.val + 2) ∣ c.val then 2 ^ t.val else 0) := by
-  have hpowsum (m : ℕ) (hm : m ≤ s) :
-      1 + ∑ t : Fin s, (if t.val < m then 2 ^ t.val else 0) = 2 ^ m := by
-    have hgeo := Nat.geomSum_eq (by omega : 2 ≤ 2) m
-    simp only [Nat.reduceSub, Nat.div_one] at hgeo
-    rw [Fin.sum_univ_eq_sum_range (fun i => if i < m then 2 ^ i else 0) s, ← Finset.sum_filter,
-      show (range s).filter (· < m) = range m by
-        ext i; simp only [mem_filter, mem_range]; omega]
-    have h1 : 1 ≤ 2 ^ m := Nat.one_le_pow m 2 (by omega)
-    omega
   by_cases hc : c.val = 0
   · simp only [hc, mul_zero, dvd_zero, Finset.filter_true, Finset.card_univ, ZMod.card, ↓reduceIte]
-    simpa only [Fin.is_lt, ↓reduceIte] using (hpowsum s le_rfl).symm
+    simpa only [Fin.is_lt, ↓reduceIte] using (one_add_sum_fin_pow (s := s) le_rfl).symm
   · set w := c.val.factorization 2
     have hw_lt : w < s := (Nat.pow_lt_pow_iff_right (by omega : 1 < 2)).mp
       ((Nat.ordProj_le 2 hc).trans_lt (ZMod.val_lt c))
@@ -382,7 +362,7 @@ private theorem card_filter_pow_dvd_mul_halfShift_row (s : ℕ) (c : ZMod (2 ^ s
       have hcond (t : Fin s) : 2 ^ (t.val + 2) ∣ c.val ↔ t.val < w - 1 := by
         rw [Nat.Prime.pow_dvd_iff_le_factorization Nat.prime_two hc]; omega
       simp only [hcond]
-      exact hpowsum (w - 1) (by omega)
+      exact one_add_sum_fin_pow (by omega)
     rw [hsum_eq]
     by_cases hw0 : w = 0
     · rw [hw0, Nat.zero_sub, pow_zero, Finset.card_eq_one]

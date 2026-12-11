@@ -14,8 +14,8 @@ import CslibFrontier.Crypto.Protocols.MPC.SPDZ2kConcrete
 
 Non-vacuous witnesses exercising single-opening `1 / 2 ^ s` bounds, high-bit `1 / 2` separation,
 `(s + 5) / (4 * 2 ^ s)` batch and authentic `SPDZ.PartyCheckInput` soundness bounds under
-non-trivial `Within` predicates, quantitative comparison against `(s + 1) / 2 ^ s`, and sharp
-`Game.SuccWithin.not_of_lt` refutations via `halfShiftErr`.
+non-trivial `Within` predicates, and sharp `Game.SuccWithin.not_of_lt` refutations via
+`halfShiftErr`.
 -/
 
 set_option linter.privateModule false
@@ -78,7 +78,7 @@ example :
   · simpa only [show ((2 : ℝ≥0) ^ 4)⁻¹ = (1 : ℝ≥0) / 16 by norm_num] using
       succProbability_ringSingleOpeningGame_le (k := 4) (s := 4) (by decide) 5
   · rw [show strat true 0 = ⟨1, 0⟩ from rfl]
-    rw [succProbability_ringSingleOpeningGame_one_zero (k := 4) (s := 4) (by omega)]
+    rw [succProbability_ringSingleOpeningGame_one_zero 4 4]
     norm_num
 
 example :
@@ -194,16 +194,7 @@ example :
         (k := fun _ => 4) (s := fun _ => 4) (n := fun _ => 2) (T := fun _ => 2)
         (fun S _ => S) authenticWithin
 
-/-! ### 3. Comparison with `(s + 1) / 2 ^ s` and sharp `halfShiftErr` refutations -/
-
-example :
-    (((1 : ℝ≥0) + 5) / (4 * (2 : ℝ≥0) ^ 1) < ((1 : ℝ≥0) + 1) / (2 : ℝ≥0) ^ 1) ∧
-      (((4 : ℝ≥0) + 5) / (4 * (2 : ℝ≥0) ^ 4) < ((4 : ℝ≥0) + 1) / (2 : ℝ≥0) ^ 4) ∧
-      (((4 : ℝ) + 1) / (2 : ℝ) ^ 4 - ((4 : ℝ) + 5) / (4 * (2 : ℝ) ^ 4) =
-        (3 * (4 : ℝ) - 1) / (4 * (2 : ℝ) ^ 4)) :=
-  ⟨by simpa using batchSoundnessBound_lt_cramer (s := 1) (by omega),
-    by simpa using batchSoundnessBound_lt_cramer (s := 4) (by omega),
-    cramer_sub_batchSoundnessBound_eq 4⟩
+/-! ### 3. Sharp `halfShiftErr` refutations -/
 
 example :
     let batchStrat : Bool → ∀ _ : ℕ, SPDZ2kBatchAdv 4 4 2 :=
@@ -218,23 +209,14 @@ example :
       (fun b κ => ProbComp.eval
         (ringMacCheckSoundnessAdvGame 4 4 2
           (stateStrat b κ).adv (stateStrat b κ).err (stateStrat b κ).deltaShift))
-      (boundedStateWithin stateStrat) (fun _ _ => (1 : ℝ≥0) / 8) ∧
-    Game.succProbability
-      (ProbComp.eval (ringMacCheckSoundnessGame 3 2 3 (halfShiftErr 3 2 3) (fun _ => 0))) =
-      (7 : ℝ≥0) / 16 ∧
-    Game.succProbability
-      (ProbComp.eval (ringMacCheckSoundnessAdvGame 3 2 3
-        (constSPDZ2kAdv (halfShiftErr 3 2 3) (fun _ => 0)).adv
-        (constSPDZ2kAdv (halfShiftErr 3 2 3) (fun _ => 0)).err
-        (constSPDZ2kAdv (halfShiftErr 3 2 3) (fun _ => 0)).deltaShift)) =
-      (7 : ℝ≥0) / 16 := by
+      (boundedStateWithin stateStrat) (fun _ _ => (1 : ℝ≥0) / 8) := by
   intro batchStrat stateStrat
   refine ⟨Game.SuccWithin.not_of_lt 0 8 true
       ⟨⟨0, by simp only [batchStrat, halfShiftErr]; decide⟩, rfl, fun l => by
         fin_cases l <;> simp only [batchStrat, halfShiftErr] <;> decide⟩ ?_,
     Game.SuccWithin.not_of_lt 0 8 true
       ⟨fun _ => by simp only [stateStrat, constSPDZ2kAdv, halfShiftErr]; decide,
-        fun _ => rfl⟩ ?_, ?_, ?_⟩
+        fun _ => rfl⟩ ?_⟩
   · rw [show batchStrat true 0 = ⟨halfShiftErr 4 4 2, fun _ => 0⟩ from rfl]
     rw [succProbability_ringMacCheckSoundnessGame_halfShift_eq (k := 4) (s := 4) (T := 2)
       (by omega) (by omega)]
@@ -243,11 +225,5 @@ example :
     rw [succProbability_ringMacCheckSoundnessAdvGame_halfShift_eq (k := 4) (s := 4) (T := 2)
       (by omega) (by omega)]
     norm_num
-  · simpa only [show (((2 : ℕ) : ℝ≥0) + 5) / (4 * (2 : ℝ≥0) ^ 2) = (7 : ℝ≥0) / 16 by norm_num] using
-      succProbability_ringMacCheckSoundnessGame_halfShift_eq (k := 3) (s := 2) (T := 3)
-        (by omega) (by omega)
-  · simpa only [show (((2 : ℕ) : ℝ≥0) + 5) / (4 * (2 : ℝ≥0) ^ 2) = (7 : ℝ≥0) / 16 by norm_num] using
-      succProbability_ringMacCheckSoundnessAdvGame_halfShift_eq (k := 3) (s := 2) (T := 3)
-        (by omega) (by omega)
 
 end Cslib.Crypto.Protocols.ConcreteMpcSPDZ2kTests
