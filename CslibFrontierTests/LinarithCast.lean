@@ -136,6 +136,72 @@ example (κ : ℝ≥0) (h : 0 < κ) (c : ℝ) (hc2 : c ^ 2 = 1 - (κ : ℝ) ^ 2)
   fail_if_success cast_linarith only [h, hc2]
   cast_nlinarith only [h, hc2]
 
+/-! ### Reducible wrappers, `let`-bound hypotheses, and standalone `castToField` -/
+
+private abbrev myCast (n : ℕ) : ℝ := ((n + 1 : ℕ) : ℝ)
+
+private noncomputable abbrev myDiv (x : ℝ) : ℝ := x / 2
+
+private abbrev myIneq (a b : ℕ) : Prop := (a : ℝ) ≤ (b : ℝ)
+
+-- Reducible `abbrev` hiding a cast works in `cast_linarith` (alone or beside bare casts) and
+-- standalone `castToField`.
+example (a b : ℕ) (h : a ≤ b) (x : ℝ) (hx : x ≤ myCast a) : x ≤ (b : ℝ) + 1 := by
+  cast_linarith
+
+example (a b c : ℕ) (h : a ≤ b) (x : ℝ) (hx : x + (c : ℝ) ≤ (c : ℝ) + myCast a) :
+    x ≤ (b : ℝ) + 1 := by
+  cast_linarith
+
+example (a b : ℕ) (h : a ≤ b) (x : ℝ) (hx : x ≤ myCast a) : x ≤ (b : ℝ) + 1 := by
+  linarith (config := { preprocessors :=
+    [Mathlib.Tactic.Linarith.filterComparisons,
+     Mathlib.Tactic.Linarith.castToField,
+     Mathlib.Tactic.Linarith.compWithZero] })
+
+-- Reducible `abbrev` hiding a denominator or comparison proposition, and opaque-atom division
+-- handled via the `Linarith.linarith` fallback path.
+example (b c : ℕ) (h : c ≤ b) (x y z : ℝ) (hx : x ≤ myDiv z) (hy : myDiv z + b ≤ y) :
+    x + c ≤ y := by
+  cast_linarith
+
+example (f : ℝ → ℝ) (a b : ℕ) (h : a ≤ b) (x : ℝ) (hx : f (1 / 2 + 1 / 2) + (b : ℝ) ≤ x) :
+    f 1 + (a : ℝ) ≤ x := by
+  cast_linarith
+
+example (a b : ℕ) (h : myIneq a b) (c : ℕ) (hbc : b ≤ c) : (a : ℝ) ≤ c := by
+  cast_linarith
+
+-- Nested casts (`ℕ → ℤ → ℝ`, `Fin.val`) and beta-redexes work cleanly.
+example (a b : ℕ) (h : a ≤ b) (x : ℝ) (hx : x ≤ (((a + 1 : ℕ) : ℤ) : ℝ)) : x ≤ (b : ℝ) + 1 := by
+  cast_linarith
+
+example (n : ℕ) (i : Fin n) (x : ℝ) (hx : x ≤ ((i.val + 1 : ℕ) : ℝ)) :
+    x ≤ (i : ℝ) + 1 := by
+  cast_linarith
+
+example (a b : ℕ) (h : a ≤ b) (x : ℝ) (hx : x ≤ (fun y : ℝ => y) ((a + 1 : ℕ) : ℝ)) :
+    x ≤ (b : ℝ) + 1 := by
+  cast_linarith
+
+-- `let`-bound `Prop` hypotheses and `let`-bound numeric variables.
+example (a b : ℕ) (hab : a ≤ b) : (a : ℝ) ≤ b + 1 := by
+  let h : (a : ℝ) ≤ b := Nat.cast_le.mpr hab
+  cast_linarith
+
+example (a b : ℕ) (h : a ≤ b) : (a : ℝ) ≤ b + 1 := by
+  let k : ℕ := a
+  have hk : k ≤ b := h
+  cast_linarith
+
+-- Standalone `castToField` on combined `ℚ` and `ℝ` comparisons (pushing casts inside `ℚ` first).
+example (a b : ℕ) (q : ℚ) (hq : ((a + b : ℕ) : ℚ) ≤ q) (x : ℝ) (hx : (q : ℝ) ≤ x) :
+    (a : ℝ) + b ≤ x := by
+  linarith (config := { preprocessors :=
+    [Mathlib.Tactic.Linarith.filterComparisons,
+     Mathlib.Tactic.Linarith.castToField,
+     Mathlib.Tactic.Linarith.compWithZero] })
+
 /-! ### Failures and other types -/
 
 -- A nonlinear fact about the naturals is not derived.

@@ -179,12 +179,13 @@ private def PushCastState.simplify (st : PushCastState) (prop : Expr) :
   let (r, simpSt) ← Simp.mainCore prop ctx st.state methods
   return (r, { st with state := simpSt })
 
-/-- Apply `push_cast` to `pf : prop` (`a rel b`) when `a` or `b` has a pushable cast, threading
-`PushCastState`. Returns `(pf', rel', a', b', st')`. -/
-private def pushCastsFast (st : PushCastState) (isRatTarget : Bool)
+/-- Apply `push_cast` to `pf : prop` (`a rel b`), threading `PushCastState`. When `useFastSkip`
+is `true` (used only inside the fallback-guarded fast path), skips `simp` when neither side matches
+`hasPushableCast`. Returns `(pf', rel', a', b', st')`. -/
+private def pushCastsFast (st : PushCastState) (useFastSkip isRatTarget : Bool)
     (pf prop : Expr) (rel : Ineq) (a b : Expr) :
     MetaM (Expr × Ineq × Expr × Expr × PushCastState) := do
-  unless hasPushableCast isRatTarget a || hasPushableCast isRatTarget b do
+  if useFastSkip && !hasPushableCast isRatTarget a && !hasPushableCast isRatTarget b then
     return (pf, rel, a, b, st)
   try
     let (r, st') ← st.simplify prop
@@ -309,8 +310,10 @@ private def intLt (a b : Expr) : Expr :=
   mkApp4 (mkConst ``LT.lt [Level.zero]) (mkConst ``Int) (mkConst ``Int.instLTInt) a b
 
 /-- Cast a pre-parsed comparison `(kind, rel, a, b, pf)` into `fc.info.type`, pushing casts with
-shared `PushCastState`. Returns `(some (pf', rel', a', b'), fc', st')` on success. -/
-private def castParsedComparison (fc : FieldCasters) (st : PushCastState)
+shared `PushCastState`. When `useFastSkip` is `true` (used only inside the fallback-guarded fast
+path), skips `simp` when neither side matches `hasPushableCast`. Returns
+`(some (pf', rel', a', b'), fc', st')` on success. -/
+private def castParsedComparison (fc : FieldCasters) (st : PushCastState) (useFastSkip : Bool)
     (kind : SrcKind) (rel : Ineq) (a b pf : Expr) :
     MetaM (Option (Expr × Ineq × Expr × Expr) × FieldCasters × PushCastState) := do
   let K := fc.info.type
@@ -428,7 +431,7 @@ private def castParsedComparison (fc : FieldCasters) (st : PushCastState)
       | .other => pure (none, fc)
     let some (castPf, prop, lhs, rhs) := built? | return (none, fc, st)
     let outRel := if (kind == .nat || kind == .int) && rel == .lt then .le else rel
-    if !hasPushableCast fc.info.isRat lhs && !hasPushableCast fc.info.isRat rhs then
+    if useFastSkip && !hasPushableCast fc.info.isRat lhs && !hasPushableCast fc.info.isRat rhs then
       return (some (castPf, outRel, lhs, rhs), fc, st)
     let (r, st') ← st.simplify prop
     let (pf', prop') ← Zify.applySimpResultToProp' castPf prop r
@@ -495,18 +498,25 @@ def castToField : GlobalPreprocessor where
       | none => out := out.push pf
       | some (rel, srcKind, fieldIdx?, a, b) =>
         let mut pf' := pf
+        let mut rel' := rel
+        let mut a' := a
+        let mut b' := b
         if let some idx := fieldIdx? then
-          let (pNew, _, _, _, st') ← pushCastsFast st fields[idx]!.info.isRat pf prop rel a b
+          let (pNew, rNew, aNew, bNew, st') ←
+            pushCastsFast st false fields[idx]!.info.isRat pf prop rel a b
           pf' := pNew
+          rel' := rNew
+          a' := aNew
+          b' := bNew
           st := st'
         out := out.push pf'
         if srcKind != .other then
-          castable := castable.push (srcKind, rel, a, b, pf')
+          castable := castable.push (srcKind, rel', a', b', pf')
     let mut cast : Array Expr := Array.mkEmpty (fields.size * castable.size)
     for i in [:fields.size] do
       let mut fc := fields[i]!
       for (srcKind, rel, a, b, pf) in castable do
-        let (res?, fc', st') ← castParsedComparison fc st srcKind rel a b pf
+        let (res?, fc', st') ← castParsedComparison fc st false srcKind rel a b pf
         fc := fc'
         st := st'
         if let some (pf', _, _, _) := res? then
@@ -934,7 +944,7 @@ private def solveFieldGoals (cfg : LinarithConfig) (nonlinear : Bool) (only : Bo
     let mut sharedTerms : Array (Expr × Expr) := Array.mkEmpty (nativeK.size + castable.size)
     -- Push casts in native `K` hypotheses first (exact `castToField` order).
     for c in nativeK do
-      let (pf', rel', a', b', st') ← pushCastsFast pushSt info.isRat c.pf c.prop c.rel c.a c.b
+      let (pf', rel', a', b', st') ← pushCastsFast pushSt true info.isRat c.pf c.prop c.rel c.a c.b
       pushSt := st'
       let (r0, lhs0, pf0) := ops.toCompZero rel' a' b' pf'
       let (r1, lhs1, pf1) ← cancelDenomsFast r0 lhs0 pf0
@@ -942,7 +952,7 @@ private def solveFieldGoals (cfg : LinarithConfig) (nonlinear : Bool) (only : Bo
       sharedTerms := sharedTerms.push (a', b')
     -- Append cast comparisons from `ℕ`, `ℤ`, `ℚ`, `ℚ≥0`, `ℝ≥0` (exact `castToField` order).
     for c in castable do
-      let (res?, fc', st') ← castParsedComparison fc pushSt c.kind c.rel c.a c.b c.pf
+      let (res?, fc', st') ← castParsedComparison fc pushSt true c.kind c.rel c.a c.b c.pf
       fc := fc'
       pushSt := st'
       if let some (pf', rel', a', b') := res? then
@@ -957,7 +967,7 @@ private def solveFieldGoals (cfg : LinarithConfig) (nonlinear : Bool) (only : Bo
           let vProp ← inferType v
           let vProp ← if vProp.hasExprMVar then instantiateMVars vProp else pure vProp
           let some (rel0, _, a0, b0) ← parseIneq? vProp | return false
-          let (vPf', rel', a', b', st') ← pushCastsFast pushSt info.isRat v vProp rel0 a0 b0
+          let (vPf', rel', a', b', st') ← pushCastsFast pushSt true info.isRat v vProp rel0 a0 b0
           pushSt := st'
           let (r0, lhs0, pf0) := ops.toCompZero rel' a' b' vPf'
           let (r1, lhs1, pf1) ← cancelDenomsFast r0 lhs0 pf0
