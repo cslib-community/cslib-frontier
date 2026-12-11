@@ -225,9 +225,24 @@ branch (`< branches.length`, 0-based). -/
 
 /-- The potential of node `k`: `0` for the ground `k = 0`, and `φ (k - 1)` for `1 ≤ k ≤ n`. (A
 well-formed netlist names no other node.) The values are real for the time-domain semantics and
-complex for the phasor semantics of `CslibFrontier.Languages.Electrical.PhasorCircuit`. -/
+complex for a phasor (frequency-domain) semantics. -/
 @[expose] def potential {α : Type*} [Zero α] {n : ℕ} (φ : Fin n → α) (k : ℕ) : α :=
   if h : k ≠ 0 ∧ k - 1 < n then φ ⟨k - 1, h.2⟩ else 0
+
+/-- The potential of node `p` as a sum over the nodes, one indicator term per node. -/
+theorem potential_eq_sum {K : Type*} [AddCommMonoid K] {n : ℕ} (φ : Fin n → K) (p : ℕ) :
+    potential φ p = ∑ k : Fin n, if p = k.val + 1 then φ k else 0 := by
+  unfold potential
+  split_ifs with h
+  · rw [Finset.sum_eq_single ⟨p - 1, h.2⟩]
+    · simp only [show (⟨p - 1, h.2⟩ : Fin n).val + 1 = p by simp only; omega, ↓reduceIte]
+    · intro j _ hj
+      have : p ≠ j.val + 1 := fun hp => hj (Fin.ext (by simp; omega))
+      simp [this]
+    · simp
+  · refine (Finset.sum_eq_zero fun j _ => ?_).symm
+    have : p ≠ j.val + 1 := fun hp => h ⟨by omega, by omega⟩
+    simp [this]
 
 /-- The value of an input port, `0` for `none`. -/
 @[expose] def inputValue {α : Type*} [Zero α] {m : ℕ} (w : Fin m → α) : Option ℕ → α
@@ -391,19 +406,8 @@ variable {K : Type*} [Field K] [CharZero K] {n nb : ℕ} (φ : Fin n → K) (i :
 
 private theorem sum_indicator_eq_potential (p : ℕ) :
     ∑ j : Fin n, ((if p = j.val + 1 then 1 else 0 : ℚ) : K) * φ j = potential φ p := by
-  unfold potential
-  split_ifs with h
-  · rw [Finset.sum_eq_single ⟨p - 1, h.2⟩]
-    · have hp : (if p = (⟨p - 1, h.2⟩ : Fin n).val + 1 then (1 : ℚ) else 0) = 1 := by
-        simp only [ite_eq_left_iff, zero_ne_one, imp_false, not_not]; omega
-      rw [hp, Rat.cast_one, one_mul]
-    · intro j _ hj
-      have : p ≠ j.val + 1 := fun hp => hj (Fin.ext (by simp; omega))
-      simp [this]
-    · simp
-  · refine Finset.sum_eq_zero fun j _ => ?_
-    have : p ≠ j.val + 1 := fun hp => h ⟨by omega, by omega⟩
-    simp [this]
+  rw [potential_eq_sum]
+  exact Finset.sum_congr rfl fun j _ => by split_ifs <;> simp
 
 /-- The voltage row `vrow n p q` applied to the unknowns `(φ, i)` is the voltage
 `φ_p - φ_q`, over any field of characteristic `0`. -/

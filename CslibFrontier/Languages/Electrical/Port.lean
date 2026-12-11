@@ -217,6 +217,16 @@ theorem get_withPorts_right (ports : Fin n → Port) (j : Fin n)
       ⟨(ports j).neg, (ports j).pos, .vccs 1 (c.portNode j) 0⟩ := by
   simp [withPorts, List.getElem_append_right]
 
+/-- A sum over the branches of `c.withPorts ports` splits into the branches of `c` and the port
+branches. -/
+theorem sum_withPorts {M : Type*} [AddCommMonoid M] (ports : Fin n → Port)
+    (f : Fin (c.withPorts ports).branches.length → M) :
+    ∑ b, f b = ∑ b : Fin c.branches.length, f ⟨b, lt_length_withPorts ports b⟩ +
+      ∑ k : Fin n, f ⟨c.branches.length + k, add_lt_length_withPorts ports k⟩ := by
+  rw [Fintype.sum_equiv (finCongr (length_withPorts ports)) f
+    (fun b => f (Fin.cast (length_withPorts ports).symm b)) fun b => rfl, Fin.sum_univ_add]
+  rfl
+
 /-! ### Affinity and the Thévenin and Norton theorems -/
 
 private theorem potential_affine {m : ℕ} (φ₁ φ₂ : Fin m → ℝ) (t : ℝ) (p : ℕ) :
