@@ -897,6 +897,7 @@ public import CslibFrontier.DataStructure.VanEmdeBoas.Successor
 public import CslibFrontier.Foundations.Analysis.Asymptotics.CostBound
 public import CslibFrontier.DataStructure.Rope.Split
 public import CslibFrontier.Logics.Propositional.CSP.SignWire
+public import CslibFrontier.Computability.Communication.TopDown.Correlation.Parity
 public import CslibFrontier.Computability.Complexity.Classes.S2P.Time
 public import CslibFrontier.Computability.LogSpaceDerandomization.HeavyCount
 public import CslibFrontier.DataStructure.SplayTree.Deque.SplayTheorem
@@ -1453,6 +1454,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.BarringtonClass
 public import CslibFrontier.Foundations.Combinatorics.Expander.PoincareSuperposition
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Cramer
 public import CslibFrontier.Algorithms.Lean.StableMatching.Basic
+public import CslibFrontier.Computability.Communication.TopDown.Correlation.Density
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.GapL.SharpLMul
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound.CertTop
 public import CslibFrontier.Foundations.Data.Nat.RecursionTree
@@ -6794,6 +6796,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.PolyTime.RoutingCorrectness
 public import CslibFrontier.Crypto.Computational.BulletproofIPA.Scheme.Extract
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.GMW2PC.Protocol
+public import CslibFrontier.Computability.Communication.Protocol.Balancing.Prune
 public import CslibFrontier.Crypto.Protocols.MPC.DamgardNielsen
 public import CslibFrontier.Algorithms.LinearAlgebra.GaussianRational
 public import CslibFrontier.Computability.Complexity.Problems.CMMSA

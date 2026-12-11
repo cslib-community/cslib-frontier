@@ -8,18 +8,17 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Data.BitString.Threshold
-public import Mathlib.Data.Fintype.Pi
-public import Mathlib.Data.Finset.Powerset
-public import Mathlib.Analysis.SpecialFunctions.Log.Base
+public import CslibFrontier.Computability.Communication.RoundProtocol
 public import CslibFrontier.Foundations.BooleanAnalysis.Fibers
-public import CslibFrontier.Computability.Communication.TopDown.Rectangle
+public import CslibFrontier.Foundations.BooleanAnalysis.MirrorSets
+public import CslibFrontier.Foundations.Data.BitString.Threshold
+public import Mathlib.Analysis.SpecialFunctions.Log.Base
+public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Computability.Communication.TopDown.Adversary
 import CslibFrontier.Foundations.Analysis.BernoulliInequality
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Data.Nat.LogRpow
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Data.Fintype.Powerset
 import Mathlib.Data.Nat.Choose.Sum
 
 /-!
@@ -50,7 +49,7 @@ Karchmer–Wigderson game of strict majority on `n` bits for large `n`
 * [O. Korten, *Top-Down Lower Bounds for All Depths*][Korten2026]
 -/
 
-@[expose] public section
+public section
 
 /-! ### Hamming layers and the initial majority deficit
 
@@ -66,7 +65,7 @@ open Filter
 
 /-- A common deficit and density-limit bound for the two majority boundary layers.
 The logarithmic term bounds their entropy deficit; `128` bounds the mask size. -/
-noncomputable def strictMajorityDeficitBound (n : ℕ) : ℝ :=
+@[expose] noncomputable def strictMajorityDeficitBound (n : ℕ) : ℝ :=
   128 + Real.logb 2 (2 * ((n : ℝ) + 1))
 
 /-! ### Absorbing the logarithmic initial deficit

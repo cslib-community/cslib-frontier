@@ -112,7 +112,7 @@ namespace Cslib.Communication
 
 namespace RoundProtocol
 
-variable {X Y M M' Z ι : Type*}
+variable {M M' ι : Type*}
 
 /-- Monotone Karchmer–Wigderson soundness in Korten's convention: Alice holds `x` with
 `f x = false`, Bob holds `y` with `f y = true`, and the protocol outputs `i` with
@@ -256,21 +256,14 @@ private theorem leafCount_padOne : ∀ {d : ℕ} (F : AltFormula n d),
 private theorem size_padOne : ∀ {d : ℕ} (F : AltFormula n d),
     AltFormula.size (padOne F) = AltFormula.size F + leafCount F
   | 0, _ => rfl
-  | d + 1, fs => by
+  | _ + 1, fs => by
     change 1 + ((fs.map padOne).map AltFormula.size).sum =
       (1 + (fs.map AltFormula.size).sum) + (fs.map leafCount).sum
     rw [List.map_map]
-    have hsum : ∀ ls : List (AltFormula n d),
-        (ls.map fun g => AltFormula.size (padOne g)).sum =
-          (ls.map AltFormula.size).sum + (ls.map leafCount).sum := by
-      intro ls
-      induction ls with
-      | nil => simp
-      | cons g gs ih =>
-        simp only [List.map_cons, List.sum_cons, size_padOne g, ih]
-        omega
-    change 1 + (fs.map fun g => AltFormula.size (padOne g)).sum = _
-    rw [hsum fs]
+    have hmap : (fs.map (AltFormula.size ∘ padOne)) =
+        fs.map fun g => AltFormula.size g + leafCount g :=
+      List.map_congr_left fun g _ => size_padOne g
+    rw [hmap, List.sum_map_add]
     omega
 
 private theorem isMonotone_padOne : ∀ {d : ℕ} {F : AltFormula n d},
@@ -359,6 +352,24 @@ private def rootOp : {d : ℕ} → RoundProtocol X Y M Z d → AltOp
   | _, .bob _ _ => .or
 
 open Classical in
+/-- Messages in `M` actually sent by at least one input in `S`. -/
+private noncomputable def activeMessages {α : Type*} [Fintype M] (S : Set α) (send : α → M) :
+    List M :=
+  (Finset.univ : Finset M).toList.filter fun m => decide (∃ x ∈ S, send x = m)
+
+open Classical in
+private theorem mem_activeMessages_iff {α : Type*} [Fintype M] {S : Set α} {send : α → M}
+    {m : M} : m ∈ activeMessages S send ↔ ∃ x ∈ S, send x = m := by
+  simp only [activeMessages, List.mem_filter, Finset.mem_toList, Finset.mem_univ, true_and,
+    decide_eq_true_eq]
+
+open Classical in
+private theorem length_activeMessages_le {α : Type*} [Fintype M] (S : Set α) (send : α → M) :
+    (activeMessages S send).length ≤ Fintype.card M := by
+  simpa only [activeMessages, Finset.length_toList, Finset.card_univ] using
+    List.length_filter_le (fun m => decide (∃ x ∈ S, send x = m)) (Finset.univ : Finset M).toList
+
+open Classical in
 /-- Internal compiler from a `d`-round `KWRoundProtocol` restricted to reachable input sets `(A, B)`
 into an exact-depth `AltFormula n d`. Only branches reachable from `A` (at Alice's turns) or `B`
 (at Bob's turns) are retained, keeping both sets nonempty down to every leaf. -/
@@ -368,13 +379,11 @@ private noncomputable def toAltFormulaOn {n : ℕ} [Fintype M] :
   | d + 1, .output i, A, B =>
       padOne (toAltFormulaOn (.output i : KWRoundProtocol (Fin n) M d) A B)
   | _ + 1, .alice send next, A, B =>
-      ((Finset.univ : Finset M).toList.filter fun m => decide (∃ x ∈ A, send x = m)).flatMap
-        fun m => liftToChild (next m).rootOp .and
-          (toAltFormulaOn (next m) (A ∩ {x | send x = m}) B)
+      (activeMessages A send).flatMap fun m =>
+        liftToChild (next m).rootOp .and (toAltFormulaOn (next m) (A ∩ {x | send x = m}) B)
   | _ + 1, .bob send next, A, B =>
-      ((Finset.univ : Finset M).toList.filter fun m => decide (∃ y ∈ B, send y = m)).flatMap
-        fun m => liftToChild (next m).rootOp .or
-          (toAltFormulaOn (next m) A (B ∩ {y | send y = m}))
+      (activeMessages B send).flatMap fun m =>
+        liftToChild (next m).rootOp .or (toAltFormulaOn (next m) A (B ∩ {y | send y = m}))
 
 private theorem solves_next_alice {d : ℕ} {R : X → Y → Z → Prop} {send : X → M}
     {next : M → RoundProtocol X Y M Z d} {A : Set X} {B : Set Y}
@@ -432,7 +441,7 @@ private theorem eval_toAltFormulaOn {n : ℕ} [Fintype M] :
   | d + 1, .alice send next, A, B, _, hB, hP => by
     refine ⟨fun x hx => ?_, fun y hy => ?_⟩
     · simp only [toAltFormulaOn, rootOp, AltFormula.eval, List.all_eq_false, List.mem_flatMap,
-        List.mem_filter, Finset.mem_toList, Finset.mem_univ, true_and, decide_eq_true_eq]
+        mem_activeMessages_iff]
       have ih := (eval_toAltFormulaOn (next (send x)) (A ∩ {x' | send x' = send x}) B
         ⟨x, hx, rfl⟩ hB (solves_next_alice hP (send x))).1 x ⟨hx, rfl⟩
       have hall := all_eval_liftToChild_and (next (send x)).rootOp
@@ -441,7 +450,7 @@ private theorem eval_toAltFormulaOn {n : ℕ} [Fintype M] :
       obtain ⟨g, hg, hgx⟩ := hall
       exact ⟨g, ⟨send x, ⟨x, hx, rfl⟩, hg⟩, hgx⟩
     · simp only [toAltFormulaOn, rootOp, AltFormula.eval, List.all_eq_true, List.mem_flatMap,
-        List.mem_filter, Finset.mem_toList, Finset.mem_univ, true_and, decide_eq_true_eq]
+        mem_activeMessages_iff]
       rintro g ⟨m, ⟨x', hx', hxm⟩, hg⟩
       have ih := (eval_toAltFormulaOn (next m) (A ∩ {x | send x = m}) B
         ⟨x', hx', hxm⟩ hB (solves_next_alice hP m)).2 y hy
@@ -452,7 +461,7 @@ private theorem eval_toAltFormulaOn {n : ℕ} [Fintype M] :
   | d + 1, .bob send next, A, B, hA, _, hP => by
     refine ⟨fun x hx => ?_, fun y hy => ?_⟩
     · simp only [toAltFormulaOn, rootOp, AltFormula.eval, List.any_eq_false, List.mem_flatMap,
-        List.mem_filter, Finset.mem_toList, Finset.mem_univ, true_and, decide_eq_true_eq]
+        mem_activeMessages_iff]
       rintro g ⟨m, ⟨y', hy', hym⟩, hg⟩
       have ih := (eval_toAltFormulaOn (next m) A (B ∩ {y | send y = m})
         hA ⟨y', hy', hym⟩ (solves_next_bob hP m)).1 x hx
@@ -461,7 +470,7 @@ private theorem eval_toAltFormulaOn {n : ℕ} [Fintype M] :
       rw [ih, List.any_eq_false] at hany
       exact hany g hg
     · simp only [toAltFormulaOn, rootOp, AltFormula.eval, List.any_eq_true, List.mem_flatMap,
-        List.mem_filter, Finset.mem_toList, Finset.mem_univ, true_and, decide_eq_true_eq]
+        mem_activeMessages_iff]
       have ih := (eval_toAltFormulaOn (next (send y)) A (B ∩ {y' | send y' = send y})
         hA ⟨y, hy, rfl⟩ (solves_next_bob hP (send y))).2 y ⟨hy, rfl⟩
       have hany := any_eval_liftToChild_or (next (send y)).rootOp
@@ -484,16 +493,14 @@ private theorem isMonotone_toAltFormulaOn {n : ℕ} [Fintype M] :
       (isMonotone_toAltFormulaOn (.output i : KWRoundProtocol (Fin n) M d) A B hA hB hP)
   | _ + 1, .alice send next, A, B, _, hB, hP => by
     intro g hg
-    simp only [toAltFormulaOn, List.mem_flatMap, List.mem_filter, Finset.mem_toList,
-      Finset.mem_univ, true_and, decide_eq_true_eq] at hg
+    simp only [toAltFormulaOn, List.mem_flatMap, mem_activeMessages_iff] at hg
     obtain ⟨m, ⟨x', hx', hxm⟩, hgm⟩ := hg
     exact isMonotone_liftToChild (next m).rootOp .and
       (isMonotone_toAltFormulaOn (next m) (A ∩ {x | send x = m}) B
         ⟨x', hx', hxm⟩ hB (solves_next_alice hP m)) g hgm
   | _ + 1, .bob send next, A, B, hA, _, hP => by
     intro g hg
-    simp only [toAltFormulaOn, List.mem_flatMap, List.mem_filter, Finset.mem_toList,
-      Finset.mem_univ, true_and, decide_eq_true_eq] at hg
+    simp only [toAltFormulaOn, List.mem_flatMap, mem_activeMessages_iff] at hg
     obtain ⟨m, ⟨y', hy', hym⟩, hgm⟩ := hg
     exact isMonotone_liftToChild (next m).rootOp .or
       (isMonotone_toAltFormulaOn (next m) A (B ∩ {y | send y = m})
@@ -559,19 +566,11 @@ private theorem leafCount_and_size_toAltFormulaOn_le {n : ℕ} [Fintype M] :
         _ = (d + 1) * (Fintype.card M + 1) ^ d := by ring
         _ ≤ (d + 1) * (Fintype.card M + 1) ^ (d + 1) := Nat.mul_le_mul_left _ hpow
   | _ + 1, .alice send next, A, B =>
-    leafCount_and_size_flatMap_le _
-      (by
-        simpa only [Finset.length_toList, Finset.card_univ] using
-          List.length_filter_le (fun m => decide (∃ x ∈ A, send x = m))
-            (Finset.univ : Finset M).toList)
+    leafCount_and_size_flatMap_le _ (length_activeMessages_le A send)
       .and (fun m => (next m).rootOp) (fun m => toAltFormulaOn (next m) (A ∩ {x | send x = m}) B)
       fun m => leafCount_and_size_toAltFormulaOn_le (next m) _ B
   | _ + 1, .bob send next, A, B =>
-    leafCount_and_size_flatMap_le _
-      (by
-        simpa only [Finset.length_toList, Finset.card_univ] using
-          List.length_filter_le (fun m => decide (∃ y ∈ B, send y = m))
-            (Finset.univ : Finset M).toList)
+    leafCount_and_size_flatMap_le _ (length_activeMessages_le B send)
       .or (fun m => (next m).rootOp) (fun m => toAltFormulaOn (next m) A (B ∩ {y | send y = m}))
       fun m => leafCount_and_size_toAltFormulaOn_le (next m) A _
 
