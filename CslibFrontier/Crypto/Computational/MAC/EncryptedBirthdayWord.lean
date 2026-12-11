@@ -47,7 +47,8 @@ guess.
 * `min_choose_div_eight_le_advantage_encryptedMACBirthdayForger` clips the sample
   count at the square root of the digest space. If the ideal reply space is at least as
   large as the digest space, it gives a quadratic lower bound up to a constant for every
-  budget of at least five.
+  budget of at least five. `isOraclePPTOn_cappedBirthdayDistinguisher` certifies the same
+  family uniformly in the unary security level and query budget.
 
 ## References
 
@@ -356,6 +357,61 @@ theorem isOraclePPTOn_macToPrfOnDistinguisher_encryptedMACBirthdayForger
   simp only [index, adversary, valid, Function.comp_apply, Nat.unpair_pair]
 
 open scoped NNReal in
+private theorem birthdaySuccess_sub_guess_le_advantage
+    {n d q : ℕ} {width cap outLen : ℕ → ℕ}
+    (PF F : List Bool → List Bool → List Bool)
+    (hCap : 3 ≤ cap n)
+    (hSpace : 4 * 2 ^ d ≤ 2 ^ (2 * width n)) (hQuerySize : q.choose 2 ≤ 2 ^ d)
+    (hInner : ∀ (key : BitString n) word, word.length = 2 * width n →
+      (PF (List.ofFn key) word).length = d)
+    (hExtend : ∀ (key : BitString n) left right block,
+      left.length = 2 * width n → right.length = 2 * width n → block.length = width n →
+      PF (List.ofFn key) left = PF (List.ofFn key) right →
+      PF (List.ofFn key) (left ++ block) = PF (List.ofFn key) (right ++ block))
+    (hOuter : ∀ key : BitString n, Set.InjOn (F (List.ofFn key)) {word | word.length = d})
+    (hReply : ∀ (key : BitString n × BitString n) word,
+      PRF.boundedBlockWordValid width cap n word = true →
+      (F (List.ofFn key.2) (PF (List.ofFn key.1) word)).length ≤ outLen n) :
+    let p : EncryptedMACBirthdayInput := ⟨q, width n, outLen n⟩
+    let valid := PRF.boundedBlockWordValid width cap
+    let D := macToPrfOnDistinguisher valid outLen (fun _ _ => encryptedMACBirthdayForger p)
+    (D n []).IsQueryBounded (p.sampleCount + 2) ∧
+      (q.choose 2 : ℝ≥0) / (4 * (2 : ℝ≥0) ^ d) - 1 / 2 ^ outLen n ≤
+        Game.advantage
+          (ProbComp.eval (PRF.hashThenPRFWordRealGame id valid (fun _ => PF) F D n))
+          ((ProbComp.eval (PRF.hashThenPRFWordIdealRun outLen valid D (n, []))).map Prod.fst) := by
+  intro p valid D
+  let A : Forger := fun _ _ => encryptedMACBirthdayForger p
+  have hQuery := encryptedMACBirthdayForger_queryBound p
+  refine ⟨isQueryBounded_macToPrfOnDistinguisher valid outLen A hQuery, ?_⟩
+  have hValid (m : List Bool) (hm : m.length = 2 * width n ∨ m.length = 3 * width n) :
+      valid n m = true := by
+    change PRF.boundedBlockWordValid width cap n m = true
+    rw [PRF.boundedBlockWordValid_spec]
+    rcases hm with h | h <;> rw [h] <;>
+      exact ⟨dvd_mul_left _ _, Nat.mul_le_mul_right _ (by omega)⟩
+  have hMac := choose_div_four_le_succProbability_encryptedMACBirthdayForger (q := q) PF F
+    (birthdayBitKeySetup n) hCap hSpace hQuerySize hInner hExtend hOuter
+    (fun key m hm => hReply key m (hValid m hm))
+  have hReal := eval_hashThenPRFWordRealGame_macToPrfOnDistinguisher
+    (valid := valid) (outLen := outLen) PF F A n hReply
+  have hIdeal :
+      (ProbComp.eval (PRF.hashThenPRFWordIdealRun outLen valid D (n, []))).map Prod.fst =
+      ProbComp.eval (prfIdealGameOn valid outLen D n) := by
+    simp only [PRF.hashThenPRFWordIdealRun, prfIdealGameOn, ProbComp.eval_map,
+      ProbOracleComp.runState]
+  let real := ProbComp.eval (PRF.hashThenPRFWordRealGame id valid (fun _ => PF) F D n)
+  let ideal := ProbComp.eval (prfIdealGameOn valid outLen D n)
+  have hSuccess : (q.choose 2 : ℝ≥0) / (4 * (2 : ℝ≥0) ^ d) ≤ Game.succProbability real := by
+    dsimp only [real]
+    rw [hReal]
+    exact hMac.2
+  have hGuess : Game.succProbability ideal ≤ (1 : ℝ≥0) / 2 ^ outLen n :=
+    succProbability_prfIdealGameOn_macToPrfOnDistinguisher_le valid outLen A n
+  rw [hIdeal]
+  exact Game.tsub_le_advantage_of_le hSuccess hGuess
+
+open scoped NNReal in
 /-- A finite guarded word-game lower bound by fresh-message forgery, a step toward the
 tightness discussion following Theorem 6.5 of [BonehShoup2023], v0.6, §6.5, printed p. 232.
 The distinguisher uses at most `q + 2` queries with unrestricted query prefixes. Uniform
@@ -390,39 +446,13 @@ theorem choose_div_eight_le_advantage_encryptedMACBirthdayForger
           (ProbComp.eval (PRF.hashThenPRFWordRealGame id valid (fun _ => PF) F D n))
           ((ProbComp.eval (PRF.hashThenPRFWordIdealRun outLen valid D (n, []))).map Prod.fst) := by
   intro p valid D
-  let A : Forger := fun _ _ => encryptedMACBirthdayForger p
-  have hQuery := encryptedMACBirthdayForger_queryBound p
-  refine ⟨isQueryBounded_macToPrfOnDistinguisher valid outLen A hQuery, ?_⟩
-  have hValid (m : List Bool) (hm : m.length = 2 * width n ∨ m.length = 3 * width n) :
-      valid n m = true := by
-    change PRF.boundedBlockWordValid width cap n m = true
-    rw [PRF.boundedBlockWordValid_spec]
-    rcases hm with h | h <;> rw [h] <;>
-      exact ⟨dvd_mul_left _ _, Nat.mul_le_mul_right _ (by omega)⟩
-  have hMac := choose_div_four_le_succProbability_encryptedMACBirthdayForger (q := q) PF F
-    (birthdayBitKeySetup n) hCap hSpace hQuerySize hInner hExtend hOuter
-    (fun key m hm => hReply key m (hValid m hm))
-  have hReal := eval_hashThenPRFWordRealGame_macToPrfOnDistinguisher
-    (valid := valid) (outLen := outLen) PF F A n hReply
-  have hIdeal :
-      (ProbComp.eval (PRF.hashThenPRFWordIdealRun outLen valid D (n, []))).map Prod.fst =
-      ProbComp.eval (prfIdealGameOn valid outLen D n) := by
-    simp only [PRF.hashThenPRFWordIdealRun, prfIdealGameOn, ProbComp.eval_map,
-      ProbOracleComp.runState]
   have hMargin : (q.choose 2 : ℝ≥0) / (8 * (2 : ℝ≥0) ^ d) ≤
       (q.choose 2 : ℝ≥0) / (4 * (2 : ℝ≥0) ^ d) - 1 / 2 ^ outLen n := by
     simpa only [Nat.cast_pow, Nat.cast_ofNat] using
       choose_div_eight_le_advantage_margin (by positivity) hReplySpace
-  let real := ProbComp.eval (PRF.hashThenPRFWordRealGame id valid (fun _ => PF) F D n)
-  let ideal := ProbComp.eval (prfIdealGameOn valid outLen D n)
-  have hSuccess : (q.choose 2 : ℝ≥0) / (4 * (2 : ℝ≥0) ^ d) ≤ Game.succProbability real := by
-    dsimp only [real]
-    rw [hReal]
-    exact hMac.2
-  have hGuess : Game.succProbability ideal ≤ (1 : ℝ≥0) / 2 ^ outLen n :=
-    succProbability_prfIdealGameOn_macToPrfOnDistinguisher_le valid outLen A n
-  rw [hIdeal]
-  exact hMargin.trans (Game.tsub_le_advantage_of_le hSuccess hGuess)
+  have h := birthdaySuccess_sub_guess_le_advantage (q := q) PF F
+    hCap hSpace hQuerySize hInner hExtend hOuter hReply
+  exact ⟨h.1, hMargin.trans h.2⟩
 
 open scoped NNReal in
 private example (q : ℕ) (hq : q = 5) :
@@ -505,7 +535,7 @@ private theorem capped_birthday_pair_range {D q : ℕ} (hD : 25 ≤ D) (hq : 5 �
     (Nat.choose_le_choose 2 (min_le_right q D.sqrt)).trans hPairs.2⟩
 
 open scoped NNReal in
-private theorem capped_birthday_advantage_arithmetic {D q : ℕ} (hD : 25 ≤ D) :
+private theorem capped_birthday_advantage_arithmetic {D q : ℕ} (hD : 16 ≤ D) :
     min ((q.choose 2 : ℝ≥0) / (8 * D)) (1 / 32) ≤
       ((min q D.sqrt).choose 2 : ℝ≥0) / (8 * D) := by
   by_cases h : q ≤ D.sqrt
@@ -515,7 +545,7 @@ private theorem capped_birthday_advantage_arithmetic {D q : ℕ} (hD : 25 ≤ D)
     refine (min_le_right _ _).trans ?_
     have hPos : (0 : ℝ≥0) < D := by exact_mod_cast (by omega : 0 < D)
     rw [div_le_div_iff₀ (by norm_num) (mul_pos (by norm_num) hPos), one_mul]
-    have hFour : D ≤ 4 * D.sqrt.choose 2 := (sqrt_choose_two_range (by omega)).1
+    have hFour : D ≤ 4 * D.sqrt.choose 2 := (sqrt_choose_two_range hD).1
     have hProduct : 8 * D ≤ D.sqrt.choose 2 * 32 := by
       calc
         8 * D ≤ 8 * (4 * D.sqrt.choose 2) := Nat.mul_le_mul_left 8 hFour
@@ -525,16 +555,17 @@ private theorem capped_birthday_advantage_arithmetic {D q : ℕ} (hD : 25 ≤ D)
 open scoped NNReal in
 /-- For digest space size `D` and ideal reply space size at least `D`, clipping the sample
 count at `floor(sqrt(D))` gives a finite guarded word-game advantage of at least
-`min (choose(q, 2) / (8D)) (1 / 32)`. For budgets `q ≥ 5` and `D ≥ 25`, the
+`min (choose(q, 2) / (8D)) (1 / 32)`. For budgets `q ≥ 5` and `D ≥ 16`, the
 distinguisher makes at most the clipped sample count plus two queries, hence at most
-`q + 2`. As in `choose_div_eight_le_advantage_encryptedMACBirthdayForger`, the inner
+`q + 2`. For uniform runtime see `isOraclePPTOn_cappedBirthdayDistinguisher`.
+As in `choose_div_eight_le_advantage_encryptedMACBirthdayForger`, the inner
 evaluator must preserve collisions under a common block extension, and the outer evaluator
 must be injective on digest words. This is a bounded-word step toward the tightness
 discussion after Theorem 6.5 of [BonehShoup2023], v0.6, §6.5, printed p. 232. -/
 theorem min_choose_div_eight_le_advantage_encryptedMACBirthdayForger
     {n d q : ℕ} {width cap outLen : ℕ → ℕ}
     (PF F : List Bool → List Bool → List Bool)
-    (hCap : 3 ≤ cap n) (hDigestSpace : 25 ≤ 2 ^ d) (hBudget : 5 ≤ q)
+    (hCap : 3 ≤ cap n) (hDigestSpace : 16 ≤ 2 ^ d) (hBudget : 5 ≤ q)
     (hSpace : 4 * 2 ^ d ≤ 2 ^ (2 * width n))
     (hReplyWidth : d ≤ outLen n)
     (hInner : ∀ (key : BitString n) word, word.length = 2 * width n →
@@ -557,7 +588,34 @@ theorem min_choose_div_eight_le_advantage_encryptedMACBirthdayForger
           (ProbComp.eval (PRF.hashThenPRFWordRealGame id valid (fun _ => PF) F D n))
           ((ProbComp.eval (PRF.hashThenPRFWordIdealRun outLen valid D (n, []))).map Prod.fst) := by
   intro s p valid D
-  have hPairs := capped_birthday_pair_range hDigestSpace hBudget
+  by_cases hFour : d = 4
+  · subst d
+    have hSqrt : (2 ^ 4 : ℕ).sqrt = 4 := (Nat.eq_sqrt'.mpr (by decide)).symm
+    have hs : s = 4 := by
+      change min q (Nat.sqrt (2 ^ 4)) = 4
+      rw [hSqrt, min_eq_right (by omega)]
+    have hPairs : s.choose 2 ≤ 2 ^ 4 := by
+      rw [hs]
+      decide
+    have h := birthdaySuccess_sub_guess_le_advantage (q := s) PF F
+      hCap hSpace hPairs hInner hExtend hOuter hReply
+    have hGuess : (1 : ℝ≥0) / 2 ^ outLen n ≤ 1 / 16 := by
+      refine one_div_le_one_div_of_le (by norm_num) ?_
+      exact_mod_cast (Nat.pow_le_pow_right (by decide) hReplyWidth : 2 ^ 4 ≤ 2 ^ outLen n)
+    have hMargin : (1 / 32 : ℝ≥0) ≤ (s.choose 2 : ℝ≥0) / (4 * (2 : ℝ≥0) ^ 4) -
+        1 / 2 ^ outLen n := by
+      apply le_tsub_of_add_le_right
+      refine (add_le_add_right hGuess _).trans ?_
+      rw [hs]
+      norm_num [Nat.choose_two_right]
+    exact ⟨h.1, (min_le_right _ _).trans (hMargin.trans h.2)⟩
+  have hFive : 5 ≤ d := by
+    by_contra! h
+    have hd : d < 4 := by omega
+    exact (not_lt_of_ge hDigestSpace) (Nat.pow_lt_pow_right (by decide) hd)
+  have hLarge : 25 ≤ 2 ^ d := (show 25 ≤ 2 ^ 5 by decide).trans
+    (Nat.pow_le_pow_right (by decide) hFive)
+  have hPairs := capped_birthday_pair_range hLarge hBudget
   have hReplySpace : 8 * 2 ^ d ≤ s.choose 2 * 2 ^ outLen n :=
     Nat.mul_le_mul hPairs.1 (Nat.pow_le_pow_right (by decide) hReplyWidth)
   have h := choose_div_eight_le_advantage_encryptedMACBirthdayForger (q := s) PF F
@@ -569,37 +627,38 @@ theorem min_choose_div_eight_le_advantage_encryptedMACBirthdayForger
   exact ⟨h.1, hRatio.trans h.2⟩
 
 open scoped NNReal in
-private example (q : ℕ) (hq : q = 100) :
-    let valid := PRF.boundedBlockWordValid (fun _ => 5) (fun _ => 3)
-    let s := min q (Nat.sqrt (2 ^ 5))
-    let B := macToPrfOnDistinguisher valid (fun _ => 5)
-      (fun _ _ => encryptedMACBirthdayForger ⟨s, 5, 5⟩)
-    (B 1 []).IsQueryBounded 7 ∧
+private example (w q : ℕ) (hw : w = 4 ∨ w = 5) (hq : q = 100) :
+    let valid := PRF.boundedBlockWordValid (fun _ => w) (fun _ => 3)
+    let s := min q (Nat.sqrt (2 ^ w))
+    let B := macToPrfOnDistinguisher valid (fun _ => w)
+      (fun _ _ => encryptedMACBirthdayForger ⟨s, w, w⟩)
+    (B 1 []).IsQueryBounded (w + 2) ∧
       (1 / 32 : ℝ≥0) ≤ Game.advantage
-        (ProbComp.eval (PRF.hashThenPRFWordRealGame id valid (fun _ => firstBlockDigest 5)
+        (ProbComp.eval (PRF.hashThenPRFWordRealGame id valid (fun _ => firstBlockDigest w)
           (fun _ value => value) B 1))
-        ((ProbComp.eval (PRF.hashThenPRFWordIdealRun (fun _ => 5) valid B (1, []))).map
+        ((ProbComp.eval (PRF.hashThenPRFWordIdealRun (fun _ => w) valid B (1, []))).map
           Prod.fst) := by
   intro valid s B
-  have hBudget : 5 ≤ q := hq ▸ (by decide : 5 ≤ 100)
+  have hBudget : 5 ≤ q := by omega
   have hChoose : q.choose 2 = 4950 :=
     hq ▸ (by norm_num [Nat.choose_two_right] : Nat.choose 100 2 = 4950)
-  have hCount : s = 5 := by
-    change min q (Nat.sqrt (2 ^ 5)) = 5
-    have hSqrt : (2 ^ 5 : ℕ).sqrt = 5 := (Nat.eq_sqrt'.mpr (by decide)).symm
-    rw [hq, hSqrt, min_eq_right (by decide)]
-  have h := min_choose_div_eight_le_advantage_encryptedMACBirthdayForger (n := 1) (d := 5) (q := q)
-    (width := fun _ => 5) (cap := fun _ => 3) (outLen := fun _ => 5)
-    (firstBlockDigest 5) (fun _ value => value) (Nat.le_refl 3) (by decide) hBudget
-    (by decide) le_rfl
-    (fun key word _ => firstBlockDigest_length 5 (List.ofFn key) word)
-    (fun key _ _ block hl hr _ he => firstBlockDigest_extend 5 (List.ofFn key) block hl hr he)
+  have hSqrt : (2 ^ w : ℕ).sqrt = w := by
+    rcases hw with rfl | rfl <;> exact (Nat.eq_sqrt'.mpr (by decide)).symm
+  have hCount : s = w := by
+    change min q (Nat.sqrt (2 ^ w)) = w
+    rw [hSqrt, min_eq_right (by omega)]
+  have hDigest : 16 ≤ 2 ^ w := by rcases hw with rfl | rfl <;> decide
+  have hSpace : 4 * 2 ^ w ≤ 2 ^ (2 * w) := by rcases hw with rfl | rfl <;> decide
+  have h := min_choose_div_eight_le_advantage_encryptedMACBirthdayForger (n := 1) (d := w) (q := q)
+    (width := fun _ => w) (cap := fun _ => 3) (outLen := fun _ => w)
+    (firstBlockDigest w) (fun _ value => value) (Nat.le_refl 3) hDigest hBudget hSpace le_rfl
+    (fun key word _ => firstBlockDigest_length w (List.ofFn key) word)
+    (fun key _ _ block hl hr _ he => firstBlockDigest_extend w (List.ofFn key) block hl hr he)
     (fun _ _ _ _ _ he => he) (fun _ word _ => List.length_take_le _ _)
-  have hmin : min ((q.choose 2 : ℝ≥0) / (8 * (2 : ℝ≥0) ^ 5)) (1 / 32) = 1 / 32 := by
+  have hmin : min ((q.choose 2 : ℝ≥0) / (8 * (2 : ℝ≥0) ^ w)) (1 / 32) = 1 / 32 := by
     rw [hChoose, min_eq_right]
-    norm_num [div_le_div_iff₀]
-  have hSeven : s + 2 = 7 := by omega
-  refine ⟨hSeven ▸ h.1, ?_⟩
+    rcases hw with rfl | rfl <;> norm_num [div_le_div_iff₀]
+  refine ⟨hCount ▸ h.1, ?_⟩
   rw [← hmin]
   exact h.2
 
