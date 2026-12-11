@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.Probability.Distributions.Gaussian.Real
 import CslibFrontier.Foundations.MeasureTheory.Integral.CauchySchwarz
 import CslibFrontier.Tactic.RealLog
-import Mathlib.MeasureTheory.Integral.Pi
 
 /-!
 # Hellinger affinity of densities and Le Cam's inequality

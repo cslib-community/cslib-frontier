@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.MeasureTheory.Constructions.Pi
 public import Mathlib.Probability.Distributions.Gaussian.Real
 import CslibFrontier.Foundations.MeasureTheory.Constructions.PiWithDensity
-import Mathlib.MeasureTheory.Integral.Pi
 
 /-!
 # The density of a Gaussian vector with independent coordinates
