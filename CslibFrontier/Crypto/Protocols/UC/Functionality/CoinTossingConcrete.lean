@@ -10,9 +10,13 @@ module
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.CoinTossing
+import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Concrete Security Bounds and Separations for `fcoin`
@@ -49,20 +53,16 @@ so callers refute bounds below `1` directly via `Game.SuccWithin.not_of_lt`.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.CoinTossMonitorState`,
-  `Cslib.Crypto.Protocols.UC.CoinTossMonitorState.input`,
-  `Cslib.Crypto.Protocols.UC.fcoinMonitor`,
+* `Cslib.Crypto.Protocols.UC.CoinTossMonitorState`, `Cslib.Crypto.Protocols.UC.fcoinMonitor`,
   `Cslib.Crypto.Protocols.UC.coinAgreementGame`: agreement monitor for `fcoin` and its
   disagreement game.
 * `Cslib.Crypto.Protocols.UC.coinEquivAttack`: `6`-query agreement-breaking environment against
   `fcoinMonitor true`.
-* `Cslib.Crypto.Protocols.UC.flipCoinOutput`, `Cslib.Crypto.Protocols.UC.flipCoinStatus`,
-  `Cslib.Crypto.Protocols.UC.flipCoinNetR`, `Cslib.Crypto.Protocols.UC.flipCoinPartyEnv`,
+* `Cslib.Crypto.Protocols.UC.flipCoinOutput`, `Cslib.Crypto.Protocols.UC.flipCoinPartyEnv`,
   `Cslib.Crypto.Protocols.UC.flipCoinAdv`: bit-flip symmetry transforms on `fcoin` ports.
-* `Cslib.Crypto.Protocols.UC.fcoinWith`, `Cslib.Crypto.Protocols.UC.fcoinWith_unifBool_eq`,
-  `Cslib.Crypto.Protocols.UC.coinGuessGame`, `Cslib.Crypto.Protocols.UC.coinGuessAttack`:
-  parameterized coin-draw functionality, pre-delivery guessing game, and `2`-query guessing
-  strategy.
+* `Cslib.Crypto.Protocols.UC.fcoinWith`, `Cslib.Crypto.Protocols.UC.coinGuessGame`,
+  `Cslib.Crypto.Protocols.UC.coinGuessAttack`: parameterized coin-draw functionality,
+  pre-delivery guessing game, and `2`-query guessing strategy.
 
 ## Main results
 
@@ -77,9 +77,10 @@ so callers refute bounds below `1` directly via `Game.SuccWithin.not_of_lt`.
   `Cslib.Crypto.Protocols.UC.fcoin_bitFlip_indistinguishableWithin`: exact bit-flip execution
   symmetry (`0`-error `Game.IndistinguishableWithin` for all `A`, `C`, `{Resource : Type*}`,
   `Within`, `z`).
-* `Cslib.Crypto.Protocols.UC.succProbability_coinGuessGame_le_half`,
-  `Cslib.Crypto.Protocols.UC.fcoin_guess_succWithin`: `1 / 2` pre-delivery unpredictability bound
-  whenever `(0 : Fin 2) ∉ C`.
+* `Cslib.Crypto.Protocols.UC.fcoinWith_unifBool_eq`,
+  `Cslib.Crypto.Protocols.UC.succProbability_coinGuessGame_le_half`,
+  `Cslib.Crypto.Protocols.UC.fcoin_guess_succWithin`: `fcoinWith unifBool = fcoin` law and
+  `1 / 2` pre-delivery unpredictability bound whenever `(0 : Fin 2) ∉ C`.
 * `Cslib.Crypto.Protocols.UC.coinGuessAttack_isQueryBounded`,
   `Cslib.Crypto.Protocols.UC.succProbability_coinGuessAttack_unifBool_eq_half`,
   `Cslib.Crypto.Protocols.UC.succProbability_coinGuessAttack_biased_eq_one`: `2`-query `1 / 2`
@@ -112,57 +113,43 @@ structure CoinTossMonitorState : Type where
   coin1 : Option Bool := none
   /-- Whether any party output a coin bit disagreeing with an earlier output on either party. -/
   disagreed : Bool := false
-  deriving DecidableEq, Repr
-
-/-- Party-port transition of `fcoinMonitor equivocate`: runs `fcoin.onInput`, optionally flips party
-`1`'s coin on `.query` when `equivocate = true`, and flags `disagreed` if a coin bit differs from
-either party's previously observed bit. -/
-@[expose] def CoinTossMonitorState.input (equivocate : Bool) (i : Fin 2) (x : CoinTossInput)
-    (s : CoinTossMonitorState) : ProbComp (Option CoinTossOutput × CoinTossMonitorState) := do
-  let (r, base') ← (fcoin.onInput i x).run s.base
-  let r' := if equivocate && i == 1 && x == .query then
-      r.map fun | .coin b => .coin (!b) | .abort => .abort
-    else r
-  let disagreed' := match r' with
-    | some (.coin b) => s.disagreed || s.coin0.any (· != b) || s.coin1.any (· != b)
-    | _ => s.disagreed
-  let coin0' := if i == 0 && s.coin0.isNone then
-      match r' with | some (.coin b) => some b | _ => none
-    else s.coin0
-  let coin1' := if i == 1 && s.coin1.isNone then
-      match r' with | some (.coin b) => some b | _ => none
-    else s.coin1
-  return (r', { base := base', coin0 := coin0', coin1 := coin1', disagreed := disagreed' })
 
 /-- Passive (`equivocate = false`) or equivocating (`equivocate = true`) monitored version of
-`fcoin`. -/
+`fcoin`: tracks the first coin bit emitted on each party port and sets `disagreed` if any two coin
+outputs differ, optionally flipping party `1`'s coin on `.query` when `equivocate = true`. -/
 @[expose] def fcoinMonitor (equivocate : Bool) :
     IdealFunctionality 2 CoinTossInput CoinTossOutput CoinTossBackdoor (Option CoinTossStatus) where
   State := CoinTossMonitorState
   init κ C := do
     let b ← fcoin.init κ C
     return { base := b }
-  onInput i x := StateT.mk (CoinTossMonitorState.input equivocate i x)
+  onInput i x := StateT.mk fun s => do
+    let p ← (fcoin.onInput i x).run s.base
+    let r' := if equivocate && i == 1 && x == .query then
+        p.1.map fun o => CoinTossOutput.casesOn (motive := fun _ => CoinTossOutput)
+          o (fun b => .coin (!b)) .abort
+      else p.1
+    let coinBit : Option Bool :=
+      r'.bind fun o => CoinTossOutput.casesOn (motive := fun _ => Option Bool) o some none
+    let disagreed' :=
+      s.disagreed || coinBit.any fun b => s.coin0.any (· != b) || s.coin1.any (· != b)
+    let coin0' := if i == 0 && s.coin0.isNone then coinBit else s.coin0
+    let coin1' := if i == 1 && s.coin1.isNone then coinBit else s.coin1
+    return (r', { base := p.2, coin0 := coin0', coin1 := coin1', disagreed := disagreed' })
   onBackdoor q := StateT.mk fun s => do
-    let (r, base') ← (fcoin.onBackdoor q).run s.base
-    return (r, { s with base := base' })
+    let p ← (fcoin.onBackdoor q).run s.base
+    return (p.1, { s with base := p.2 })
 
 private theorem fcoinMonitor_false_step (κ : ℕ) (C : Finset (Fin 2))
     (q : (Fin 2 × CoinTossInput) ⊕ CoinTossBackdoor) (s : CoinTossMonitorState) :
     ((fcoin.toProtocol κ C).handle q).run s.base =
       Prod.map _root_.id CoinTossMonitorState.base <$>
         (((fcoinMonitor false).toProtocol κ C).handle q).run s := by
-  rcases q with ⟨i, x⟩ | bq
-  · dsimp only [IdealFunctionality.toProtocol, fcoinMonitor, StateT.run, StateT.mk]
-    rw [← ProbOracleComp.sample_map (f := Prod.map _root_.id CoinTossMonitorState.base)]
-    congr 1
-    dsimp only [CoinTossMonitorState.input]
-    simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte, bind_pure_comp, Functor.map_map]
-    exact (id_map _).symm
-  · dsimp only [IdealFunctionality.toProtocol, fcoinMonitor, StateT.run, StateT.mk]
-    rw [← ProbOracleComp.sample_map (f := Prod.map _root_.id CoinTossMonitorState.base)]
-    congr 1
-    simp only [bind_pure_comp, Functor.map_map]
+  rcases q with ⟨i, x⟩ | bq <;>
+    dsimp only [IdealFunctionality.toProtocol, fcoinMonitor, StateT.run, StateT.mk] <;>
+    rw [← ProbOracleComp.sample_map (f := Prod.map _root_.id CoinTossMonitorState.base)] <;>
+    congr 1 <;>
+    simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte, bind_pure_comp, Functor.map_map] <;>
     exact (id_map _).symm
 
 /-- **Passive monitor faithfulness.** Running `fcoinMonitor false` produces the exact same
@@ -238,15 +225,12 @@ private def CoinMonitorInv (s : CoinTossMonitorState) : Prop :=
 
 private theorem CoinMonitorInv.input (i : Fin 2) (x : CoinTossInput) {s : CoinTossMonitorState}
     (h : CoinMonitorInv s) {p : Option CoinTossOutput × CoinTossMonitorState}
-    (hp : p ∈ (ProbComp.eval (CoinTossMonitorState.input false i x s)).support) :
+    (hp : p ∈ (ProbComp.eval (((fcoinMonitor false).onInput i x).run s)).support) :
     CoinMonitorInv p.2 := by
   rcases h with ⟨hdis, h0, h1⟩
-  dsimp only [CoinTossMonitorState.input] at hp
-  rw [ProbComp.eval_bind, PMF.mem_support_bind_iff] at hp
-  rcases hp with ⟨⟨r, (base' : CoinTossState)⟩, hrb, hp⟩
+  supp_cases hp [fcoinMonitor, StateT.run, StateT.mk] with ⟨⟨r, base'⟩, hrb, hp⟩
   have hinv := fcoin_onInput_support_inv i x s.base hrb
   simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hp
-  erw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hp
   cases hp
   by_cases hcoin : ∃ c, r = some (.coin c)
   · rcases hcoin with ⟨c, rfl⟩
@@ -267,6 +251,7 @@ private theorem CoinMonitorInv.input (i : Fin 2) (x : CoinTossInput) {s : CoinTo
         | coin c => exact absurd ⟨c, rfl⟩ hcoin
         | abort => exact Or.inr rfl
     rcases hr' with rfl | rfl <;>
+      (dsimp only [Option.bind, Option.any]; simp only [Bool.or_false]) <;>
       refine ⟨hdis, fun b hb => ?_, fun b hb => ?_⟩ <;>
       split_ifs at hb <;>
       first | cases hb | exact hinv.2.2.2.1 b (h0 b hb) | exact hinv.2.2.2.1 b (h1 b hb)
@@ -276,10 +261,10 @@ private theorem CoinMonitorInv.backdoor (q : CoinTossBackdoor) {s : CoinTossMoni
     (hp : p ∈ (ProbComp.eval ((fcoin.onBackdoor q).run s.base)).support) :
     CoinMonitorInv { s with base := p.2 } := by
   rcases h with ⟨hdis, h0, h1⟩
-  cases q <;> dsimp only [fcoin, StateT.run, StateT.pure] at hp
-  · erw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hp; cases hp; exact ⟨hdis, h0, h1⟩
-  all_goals (split_ifs at hp <;> erw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hp <;>
-    cases hp <;> exact ⟨hdis, h0, h1⟩)
+  cases q <;> supp_cases hp [fcoin, StateT.run, StateT.pure] <;>
+    first
+    | exact ⟨hdis, h0, h1⟩
+    | (split_ifs <;> exact ⟨hdis, h0, h1⟩)
 
 private theorem coinMonitorInv_single (κ : ℕ) (C : Finset (Fin 2))
     (q : (Fin 2 × CoinTossInput) ⊕ CoinTossBackdoor)
@@ -292,11 +277,7 @@ private theorem coinMonitorInv_single (κ : ℕ) (C : Finset (Fin 2))
     dsimp only [IdealFunctionality.toProtocol, fcoinMonitor, StateT.run, StateT.mk] at hr <;>
     rw [Machine.closeEval_sample] at hr
   · exact CoinMonitorInv.input i x hs hr
-  · erw [ProbComp.eval_bind, PMF.mem_support_bind_iff] at hr
-    rcases hr with ⟨p, hp, hr⟩
-    erw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hr
-    have hr2 : r.2 = { s with base := p.2 } := congrArg Prod.snd hr
-    rw [hr2]
+  · supp_cases hr with ⟨p, hp, rfl⟩
     exact CoinMonitorInv.backdoor q hs hp
 
 /-- **Agreement of `fcoin` (`coinAgreementGame`).** Under `fcoinMonitor false`, `coinAgreementGame`
@@ -306,22 +287,10 @@ theorem coinAgreementGame_false_eq_pure_false {AdvQ AdvR : Type} (A : FcoinAdver
     (Z : Environment 2 CoinTossInput CoinTossOutput AdvQ AdvR) (κ : ℕ) :
     coinAgreementGame false A C z Z κ = PMF.pure false := by
   refine PMF.map_eq_pure_iff.2 fun res hres => ?_
-  erw [Machine.closeEval_bind, PMF.mem_support_bind_iff] at hres
-  rcases hres with ⟨st₀, hst₀, hres⟩
-  erw [Machine.closeEval_sample] at hst₀
+  supp_cases hres [Machine.closeEval_bind, Machine.closeEval_sample] with ⟨st₀, hst₀, hres⟩
   have hInv₀ : CoinMonitorInv st₀.2 := by
-    dsimp only [execMachine, Machine.comp, corruptRouter, fcoinMonitor, fcoin,
-      IdealFunctionality.toProtocol] at hst₀
-    erw [ProbComp.eval_bind, PMF.mem_support_bind_iff] at hst₀
-    rcases hst₀ with ⟨sA, hsA, hst₀⟩
-    erw [ProbComp.eval_bind, PMF.mem_support_bind_iff] at hst₀
-    rcases hst₀ with ⟨sB, _, hst₀⟩
-    erw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hst₀
-    erw [ProbComp.eval_bind, PMF.mem_support_bind_iff] at hsA
-    rcases hsA with ⟨b, _, hsA⟩
-    erw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hsA
-    have hst : st₀.2 = { base := b } := (congrArg Prod.snd hst₀).trans hsA
-    rw [hst]
+    supp_cases hst₀ [execMachine, Machine.comp, corruptRouter, fcoinMonitor, fcoin,
+      IdealFunctionality.toProtocol]
     exact ⟨rfl, fun _ h => by simp at h, fun _ h => by simp at h⟩
   exact (execMachine_invariant_of_mem_support_runFrom ((fcoinMonitor false).toProtocol) A κ C
     (fun a b => CoinMonitorInv a → CoinMonitorInv b) (fun _ h => h)
@@ -363,89 +332,59 @@ theorem coinEquivAttack_isQueryBounded (κ : ℕ) (z : List Bool) :
             (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
               OracleComp.IsCostBounded.pure _ 0
 
-private theorem closeEval_runFrom_query_of_pure {ι α : Type} {E : ι → Type}
-    (M : Machine OracleSpec.empty E) {q : ι} {s s' : M.State} {r : E q}
-    {cont : E q → ProbOracleComp E α} (h : (M.handle q).run s = pure (r, s')) :
-    Machine.closeEval (M.runFrom (ProbOracleComp.query q >>= cont) s) =
-      Machine.closeEval (M.runFrom (cont r) s') :=
-  Machine.closeEval_runFrom_query_pure M q s r s' cont (congrArg Machine.closeEval h)
-
-private theorem coinEquivAttack_tail_eq (κ : ℕ) (c : Bool) :
-    let M := execMachine (fcoinMonitor true).toProtocol (dummyAdversary 2 _ _) κ ∅
-    let s2 : CoinTossState :=
-      { corrupt0 := false, corrupt1 := false, started0 := true, started1 := true, coin := some c }
-    (Machine.closeEval (M.runFrom (do
-      let _ ← queryAdv (.inr .deliver0)
-      let _ ← queryAdv (.inr .deliver1)
-      let _ ← queryParty 0 .query
-      let _ ← queryParty 1 .query
-      pure true) ((), { base := s2 }))).map (fun res => res.2.2.disagreed) = PMF.pure true := by
-  intro M s2
-  let s3 : CoinTossState := { s2 with deliv0 := true }
-  let s4 : CoinTossState := { s3 with deliv1 := true }
-  have hd0 : (M.handle (.inr (.inr .deliver0))).run ((), { base := s2 }) =
-      pure (.inr none, ((), { base := s3 })) := rfl
-  have hd1 : (M.handle (.inr (.inr .deliver1))).run ((), { base := s3 }) =
-      pure (.inr none, ((), { base := s4 })) := rfl
-  have hq0 : (M.handle (.inl (0, .query))).run ((), { base := s4 }) =
-      pure (some (.coin c), ((), { base := s4, coin0 := some c })) := rfl
-  have hq1 : (M.handle (.inl (1, .query))).run ((), { base := s4, coin0 := some c }) =
-      pure (some (.coin (!c)),
-        ((), { base := s4, coin0 := some c, coin1 := some (!c), disagreed := true })) := by
-    cases c <;> rfl
-  erw [closeEval_runFrom_query_of_pure M hd0, closeEval_runFrom_query_of_pure M hd1,
-    closeEval_runFrom_query_of_pure M hq0, closeEval_runFrom_query_of_pure M hq1,
-    Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-
 /-- Against the equivocating variant `fcoinMonitor true` (with `dummyAdversary` at `C = ∅`),
 `coinEquivAttack` forces disagreement with probability `1`. -/
 theorem succProbability_coinEquivAttack_eq_one (κ : ℕ) (z : List Bool) :
     Game.succProbability
         (coinAgreementGame true (dummyAdversary 2 _ _) ∅ z coinEquivAttack κ) = 1 := by
+  rw [Game.succProbability_eq_one_iff]
   let M := execMachine (fcoinMonitor true).toProtocol (dummyAdversary 2 _ _) κ ∅
   let s0 : CoinTossState := { corrupt0 := false, corrupt1 := false }
   let s1 : CoinTossState := { s0 with started0 := true }
-  have hrun :
-      coinAgreementGame true (dummyAdversary 2 _ _) ∅ z coinEquivAttack κ = PMF.pure true := by
-    dsimp only [coinAgreementGame, coinEquivAttack]
-    change (Machine.closeEval do
-      let s ← ProbOracleComp.sample M.init
-      M.runFrom _ s).map (fun res => res.2.2.disagreed) = PMF.pure true
-    have hinit : M.init = pure ((), { base := s0 }) := by
-      dsimp only [M, execMachine, Machine.comp, corruptRouter, fcoinMonitor, fcoin,
-        IdealFunctionality.toProtocol, dummyAdversary, liftAdversary]
-      simp only [pure_bind]; rfl
-    erw [Machine.closeEval_bind, hinit, Machine.closeEval_sample, ProbComp.eval_pure,
-      PMF.pure_bind]
-    have hs1 : (M.handle (.inl (0, .toss))).run ((), { base := s0 }) =
-        pure (none, ((), { base := s1 })) := rfl
-    erw [closeEval_runFrom_query_of_pure M hs1, Machine.runFrom_bind, Machine.runFrom_query,
-      Machine.closeEval_bind]
-    have hs2 :
-        Machine.closeEval ((M.handle (.inl (1, .toss))).run ((), { base := s1 })) =
-          unifBool.eval.map fun c =>
-            (none, ((), { base := { s1 with started1 := true, coin := some c } })) := by
-      dsimp only [M]
-      erw [execMachine_handle_inl_of_notMem _ _ _ _ (by simp), Machine.closeEval_map]
-      dsimp only [IdealFunctionality.toProtocol, fcoinMonitor, CoinTossMonitorState.input, fcoin,
-        StateT.run, StateT.mk]
-      erw [Machine.closeEval_sample]
-      have h10 : ((1 : Fin 2) = 0) = False := by decide
-      have h10b : ((1 : Fin 2) == 0) = false := by decide
-      have h11b : ((1 : Fin 2) == 1) = true := by decide
-      have htq : (CoinTossInput.toss == CoinTossInput.query) = false := by decide
-      simp only [s0, s1, h10, h10b, h11b, htq, Option.isNone_none, Option.any, ↓reduceIte,
-        Bool.false_eq_true, Bool.true_and, Bool.and_false, Bool.false_and, Bool.false_or,
-        ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, PMF.map_bind,
-        PMF.pure_map]
-      rw [← PMF.bind_pure_comp]
-      rfl
-    erw [hs2, PMF.bind_map, PMF.map_bind]
-    rw [← PMF.bind_const unifBool.eval (PMF.pure true)]
-    refine PMF.bind_congr_on_support unifBool.eval _ (fun _ => PMF.pure true) fun c _ => ?_
-    dsimp only [M, Function.comp, s0, s1]
-    exact coinEquivAttack_tail_eq κ c
-  simp [hrun, Game.succProbability]
+  let s2 : Bool → CoinTossState := fun c => { s1 with started1 := true, coin := some c }
+  let s3 : Bool → CoinTossState := fun c => { s2 c with deliv0 := true }
+  let s4 : Bool → CoinTossState := fun c => { s3 c with deliv1 := true }
+  have hinit : M.init = pure ((), { base := s0 }) := by
+    dsimp only [M, execMachine, Machine.comp, corruptRouter, fcoinMonitor, fcoin,
+      IdealFunctionality.toProtocol, dummyAdversary, liftAdversary]
+    simp only [pure_bind]; rfl
+  have hs1 : (M.handle (.inl (0, .toss))).run ((), { base := s0 }) =
+      pure (none, ((), { base := s1 })) := rfl
+  have hs2 :
+      Machine.closeEval ((M.handle (.inl (1, .toss))).run ((), { base := s1 })) =
+        unifBool.eval.map fun c => (none, ((), { base := s2 c })) := by
+    dsimp only [M]
+    erw [execMachine_handle_inl_of_notMem _ _ _ _ (by simp), Machine.closeEval_map]
+    dsimp only [IdealFunctionality.toProtocol, fcoinMonitor, fcoin, StateT.run, StateT.mk,
+      s0, s1, s2]
+    simp only [show (1 : Fin 2) ≠ 0 by decide, show ((1 : Fin 2) == 0) = false by decide,
+      show ((1 : Fin 2) == 1) = true by decide,
+      show (CoinTossInput.toss == CoinTossInput.query) = false by decide, Option.isNone_none,
+      Option.any, ↓reduceIte, Bool.false_eq_true, Bool.true_and, Bool.and_false, Bool.false_and,
+      Bool.false_or]
+    uc_norm [PMF.bind_pure_comp]
+  dsimp only [coinAgreementGame, coinEquivAttack]
+  change (Machine.closeEval do
+    let s ← ProbOracleComp.sample M.init
+    M.runFrom _ s).map (fun res => res.2.2.disagreed) = PMF.pure true
+  erw [Machine.closeEval_bind, hinit, Machine.closeEval_sample, ProbComp.eval_pure, PMF.pure_bind,
+    Machine.runFrom_query_bind_of_pure M hs1, Machine.closeEval_runFrom_query_bind, hs2,
+    PMF.bind_map, PMF.map_bind, ← PMF.bind_const unifBool.eval (PMF.pure true)]
+  refine PMF.bind_congr_on_support unifBool.eval _ (fun _ => PMF.pure true) fun c _ => ?_
+  dsimp only [Function.comp]
+  have hd0 : (M.handle (.inr (.inr .deliver0))).run ((), { base := s2 c }) =
+      pure (.inr none, ((), { base := s3 c })) := rfl
+  have hd1 : (M.handle (.inr (.inr .deliver1))).run ((), { base := s3 c }) =
+      pure (.inr none, ((), { base := s4 c })) := rfl
+  have hq0 : (M.handle (.inl (0, .query))).run ((), { base := s4 c }) =
+      pure (some (.coin c), ((), { base := s4 c, coin0 := some c })) := rfl
+  have hq1 : (M.handle (.inl (1, .query))).run ((), { base := s4 c, coin0 := some c }) =
+      pure (some (.coin (!c)),
+        ((), { base := s4 c, coin0 := some c, coin1 := some (!c), disagreed := true })) := by
+    cases c <;> rfl
+  erw [Machine.runFrom_query_bind_of_pure M hd0, Machine.runFrom_query_bind_of_pure M hd1,
+    Machine.runFrom_query_bind_of_pure M hq0, Machine.runFrom_query_bind_of_pure M hq1,
+    Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
 
 /-! ### Unconditional `0`-error bit-flip symmetry (`flipCoinPartyEnv`, `flipCoinAdv`) -/
 
@@ -454,16 +393,20 @@ theorem succProbability_coinEquivAttack_eq_one (κ : ℕ) (z : List Bool) :
   | .coin b => .coin (!b)
   | .abort => .abort
 
-/-- Invert the optional Boolean coin inside `CoinTossStatus`. -/
-@[expose] def flipCoinStatus (st : CoinTossStatus) : CoinTossStatus :=
+private def flipCoinStatus (st : CoinTossStatus) : CoinTossStatus :=
   { st with coin := st.coin.map Bool.not }
 
-/-- Invert coin outputs on both routed party replies and backdoor status replies. -/
-@[expose] def flipCoinNetR :
+private def flipCoinNetR :
     RoutedNetR CoinTossOutput (Option CoinTossStatus) →
       RoutedNetR CoinTossOutput (Option CoinTossStatus)
   | .inl r => .inl (r.map flipCoinOutput)
   | .inr s => .inr (s.map flipCoinStatus)
+
+private theorem flipCoinNetR_eq :
+    flipCoinNetR =
+      Sum.map (Option.map flipCoinOutput)
+        (Option.map fun s => { s with coin := s.coin.map Bool.not }) := by
+  funext x; cases x <;> rfl
 
 /-- Transform an environment `Z` by inverting coin bits returned from the party port. -/
 @[expose] def flipCoinPartyEnv {AdvQ AdvR : Type}
@@ -494,9 +437,12 @@ theorem succProbability_coinEquivAttack_eq_one (κ : ℕ) (z : List Bool) :
             (fun k => OracleComp.query (spec := probOracleSpec
               (netSpec (RoutedNetQ 2 CoinTossInput CoinTossBackdoor)
                 (RoutedNetR CoinTossOutput (Option CoinTossStatus)))) (.inl k))
-            (fun q => flipCoinNetR <$> ProbOracleComp.query (spec :=
-              netSpec (RoutedNetQ 2 CoinTossInput CoinTossBackdoor)
-                (RoutedNetR CoinTossOutput (Option CoinTossStatus))) q))
+            (fun q =>
+              Sum.map (Option.map flipCoinOutput)
+                (Option.map fun s => { s with coin := s.coin.map Bool.not }) <$>
+                ProbOracleComp.query (spec :=
+                  netSpec (RoutedNetQ 2 CoinTossInput CoinTossBackdoor)
+                    (RoutedNetR CoinTossOutput (Option CoinTossStatus))) q))
           (((A κ C).handle a).run s) }
 
 private def flipCoinBaseState (s : CoinTossState) : CoinTossState :=
@@ -664,17 +610,17 @@ private theorem flipCoin_exec_runFrom_eval {AdvQ AdvR α : Type}
     · exact (id_map _).symm
   rw [hinterp]
   erw [Machine.closeEval_runFrom, Machine.closeEval_runFrom]
-  let o1 := fun q t => Machine.closeEval
-    (((execMachine fcoin.toProtocol (flipCoinAdv A) κ C).handle q).run t)
+  let o1 :=
+    fun q t =>
+      Machine.closeEval (((execMachine fcoin.toProtocol (flipCoinAdv A) κ C).handle q).run t)
   let o2 := fun q t => Machine.closeEval (((execMachine fcoin.toProtocol A κ C).handle q).run t)
   change (ProbOracleComp.runWith o1 (OracleComp.interpret _ prog) (sA, sF)).map
       (fun p => (p.1, (p.2.1, flipCoinBaseState p.2.2))) =
     ProbOracleComp.runWith o2 prog (sA, flipCoinBaseState sF)
   refine ProbOracleComp.runWith_map_response_state resp o1 o2
     (Prod.map _root_.id flipCoinBaseState) (fun q ⟨sA', sF'⟩ => ?_) prog (sA, sF)
-  rcases q with ⟨i, x⟩ | a
-  · dsimp only [o1, o2, resp]
-    by_cases hi : i ∈ C
+  rcases q with ⟨i, x⟩ | a <;> dsimp only [o1, o2, resp]
+  · by_cases hi : i ∈ C
     · erw [execMachine_handle_inl_of_mem _ _ _ _ hi, StateT.run_pure, StateT.run_pure,
         Machine.closeEval_pure, Machine.closeEval_pure, PMF.pure_map]
       rfl
@@ -686,17 +632,16 @@ private theorem flipCoin_exec_runFrom_eval {AdvQ AdvR α : Type}
         (p.1, (sA', p.2))) (flipCoin_onInput_eval i x sF')
       dsimp only [StateT.run] at hfi
       rw [PMF.map_comp] at hfi
-      dsimp only [Function.comp, Prod.map] at hfi ⊢
       exact hfi
-  · dsimp only [o1, o2, resp]
-    erw [execMachine_handle_inr, Machine.closeEval_map, PMF.map_comp,
-      execMachine_handle_inr, Machine.closeEval_map]
+  · erw [execMachine_handle_inr, Machine.closeEval_map, PMF.map_comp,
+      execMachine_handle_inr, Machine.closeEval_map, Function.comp_def]
     have hln := congrArg (PMF.map (fun x :
         (execSpec 2 CoinTossInput CoinTossOutput AdvQ AdvR (.inr a) × (A κ C).State) ×
           CoinTossState => (x.1.1, x.1.2, x.2)))
       (flipCoin_liftNet_eval κ C (((A κ C).handle a).run sA') sF')
-    rw [PMF.map_comp] at hln
-    dsimp only [flipCoinAdv, liftAdversary, StateT.run, Function.comp, Prod.map, _root_.id] at hln ⊢
+    rw [PMF.map_comp, flipCoinNetR_eq, Function.comp_def] at hln
+    dsimp only [flipCoinAdv, liftAdversary, Machine.liftRight, StateT.run, Prod.map,
+      _root_.id] at hln ⊢
     exact hln
 
 /-- **Exact bit-flip symmetry of `fcoin`.** Inverting coin outputs on both the party port
@@ -767,7 +712,7 @@ theorem fcoin_bitFlip_indistinguishableWithin {AdvQ AdvR : Type} (A : FcoinAdver
   onBackdoor := fcoin.onBackdoor
 
 /-- `fcoinWith unifBool` is definitionally equal to `fcoin`. -/
-theorem fcoinWith_unifBool_eq : fcoinWith unifBool = fcoin := rfl
+@[simp] theorem fcoinWith_unifBool_eq : fcoinWith unifBool = fcoin := rfl
 
 /-- Pre-delivery coin-guessing game for `fcoinWith coinDraw`: the environment interacts with `A`
 and `C`, then outputs a Boolean guess `g`, winning iff `coin = some g` while `deliv0 = false`. -/
@@ -968,7 +913,7 @@ private theorem mask_runWith_flip {ι : Type} {E : ι → Type} {S β : Type}
           | some (r, s') => (ProbOracleComp.runWith h (cont r) (g s')).map mask := by
     rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, PMF.map_bind, PMF.bind_map]
     refine PMF.bind_congr_on_support _ _ _ fun ⟨r, s'⟩ _ => ?_
-    dsimp only [Function.comp_def]
+    dsimp only [Function.comp]
     by_cases hds' : done s'
     · simp only [hds', ↓reduceIte]
       exact hmask_done (cont r) s' hds'
@@ -1196,10 +1141,7 @@ theorem succProbability_coinGuessGame_le_half {AdvQ AdvR : Type} (A : FcoinAdver
           rw [← mul_assoc, ENNReal.inv_mul_cancel (by norm_num) (by norm_num), one_mul]
       _ ≤ (2 : ℝ≥0∞)⁻¹ * 1 := by gcongr
       _ = (2 : ℝ≥0∞)⁻¹ := mul_one _
-  obtain ⟨p, hp, hple⟩ := ENNReal.le_coe_iff.mp (hle_enn.trans_eq (by norm_num) :
-    (coinGuessGame unifBool A C z Z κ) true ≤ ((1 / 2 : ℝ≥0) : ℝ≥0∞))
-  change ((coinGuessGame unifBool A C z Z κ) true).toNNReal ≤ 1 / 2
-  simpa [hp] using hple
+  ennreal_to_nnreal [Game.succProbability, one_div] using hle_enn
 
 /-- **Concrete `1 / 2` pre-delivery unpredictability.** Whenever `(0 : Fin 2) ∉ C`,
 `coinGuessGame unifBool A C z` satisfies `Game.SuccWithin` with bound `1 / 2` over arbitrary
@@ -1235,44 +1177,32 @@ private theorem coinGuessAttack_run_eq (coinDraw : ProbComp Bool) (b : Bool) (C 
   let M := execMachine (fcoinWith coinDraw).toProtocol (dummyAdversary 2 _ _) κ C
   let s0 : CoinTossState := { corrupt0 := false, corrupt1 := false }
   let s1 : CoinTossState := { s0 with started0 := true }
-  dsimp only [coinGuessGame, coinGuessAttack]
   have hc0 : decide ((0 : Fin 2) ∈ C) = false := decide_eq_false hC0
   have hc1 : decide ((1 : Fin 2) ∈ C) = false := decide_eq_false hC1
   have hinit : M.init = pure ((), s0) := by
     dsimp only [M, execMachine, Machine.comp, corruptRouter, fcoinWith, fcoin,
       IdealFunctionality.toProtocol, dummyAdversary, liftAdversary]
-    simp only [hc0, hc1, pure_bind]
-    rfl
-  erw [Machine.closeEval_bind, hinit, Machine.closeEval_sample, ProbComp.eval_pure, PMF.pure_bind]
-  have hs1 : Machine.closeEval ((M.handle (.inl (0, .toss))).run ((), s0)) =
-      PMF.pure (none, ((), s1)) := by
+    simp only [hc0, hc1, pure_bind]; rfl
+  have hs1 : (M.handle (.inl (0, .toss))).run ((), s0) = pure (none, ((), s1)) := by
     dsimp only [M]
-    erw [execMachine_handle_inl_of_notMem _ _ _ _ hC0, Machine.closeEval_map]
-    dsimp only [IdealFunctionality.toProtocol, fcoinWith, fcoin, StateT.run]
-    erw [Machine.closeEval_sample]
-    simp only [s0, s1, Bool.false_and, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure,
-      PMF.pure_map]
-    rfl
-  erw [Machine.closeEval_runFrom_query_pure M (.inl (0, .toss)) ((), s0) none ((), s1) _ hs1,
-    Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind]
+    erw [execMachine_handle_inl_of_notMem _ _ _ _ hC0]
+    uc_norm [IdealFunctionality.toProtocol, fcoinWith, fcoin, StateT.run, s0, s1]
   have hs2 :
       Machine.closeEval ((M.handle (.inl (1, .toss))).run ((), s1)) =
         coinDraw.eval.map fun c => (none, ((), { s1 with started1 := true, coin := some c })) := by
     dsimp only [M]
     erw [execMachine_handle_inl_of_notMem _ _ _ _ hC1, Machine.closeEval_map]
-    dsimp only [IdealFunctionality.toProtocol, fcoinWith, fcoin, StateT.run]
-    erw [Machine.closeEval_sample]
-    have h10 : ((1 : Fin 2) = 0) = False := by decide
-    simp only [s0, s1, h10, Option.isNone_none, ↓reduceIte, Bool.false_eq_true, Bool.true_and,
-      ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
-    rw [← PMF.bind_pure_comp]
-    rfl
-  erw [hs2, PMF.bind_map]
-  simp only [Machine.runFrom_pure, Machine.closeEval_pure, PMF.map_bind]
-  dsimp only [M, Function.comp]
-  simp only [PMF.pure_map, s1, s0, Bool.not_false, Bool.and_true]
-  rw [← PMF.bind_pure_comp]
-  rfl
+    dsimp only [IdealFunctionality.toProtocol, fcoinWith, fcoin, StateT.run, s0, s1]
+    simp only [show (1 : Fin 2) ≠ 0 by decide, Option.isNone_none, ↓reduceIte,
+      Bool.false_eq_true, Bool.true_and]
+    uc_norm [PMF.bind_pure_comp]
+  dsimp only [coinGuessGame, coinGuessAttack]
+  erw [Machine.closeEval_bind, hinit, Machine.closeEval_sample, ProbComp.eval_pure, PMF.pure_bind,
+    Machine.runFrom_query_bind_of_pure M hs1, Machine.closeEval_runFrom_query_bind, hs2,
+    PMF.bind_map, PMF.map_bind]
+  uc_norm [Function.comp]
+  simp only [s1, s0, Bool.not_false, Bool.and_true]
+  rw [← PMF.bind_pure_comp]; rfl
 
 /-- Tightness at `1 / 2`: against honest `fcoin`, `coinGuessAttack b` achieves guessing probability
 exactly `1 / 2` whenever `C = ∅`. -/
@@ -1281,14 +1211,11 @@ theorem succProbability_coinGuessAttack_unifBool_eq_half (b : Bool) (κ : ℕ) (
       1 / 2 := by
   have hrun := coinGuessAttack_run_eq unifBool b ∅ κ z (by simp) (by simp)
   have hprob : (coinGuessGame unifBool (dummyAdversary 2 _ _) ∅ z (coinGuessAttack b) κ) true =
-      (2 : ℝ≥0∞)⁻¹ := by
+      ((1 / 2 : ℝ≥0) : ℝ≥0∞) := by
     rw [hrun, PMF.map_apply, tsum_eq_single b]
-    · simp
-    · intro c hc
-      simp [Ne.symm hc]
-  change ((coinGuessGame unifBool (dummyAdversary 2 _ _) ∅ z (coinGuessAttack b) κ) true).toNNReal =
-    1 / 2
-  rw [hprob, ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat, one_div]
+    · simp [one_div]
+    · intro c hc; simp [Ne.symm hc]
+  exact Game.succProbability_eq_iff_apply_true_eq.mpr hprob
 
 /-- **Sharp `2`-query guessing break against constant-coin `fcoinWith (pure b)`.** With
 `dummyAdversary` at `C = ∅`, `coinGuessAttack b` guesses the coin bit before delivery with
@@ -1296,7 +1223,7 @@ probability `1` (breaking any bound below `1`, including `1 / 2`). -/
 theorem succProbability_coinGuessAttack_biased_eq_one (b : Bool) (κ : ℕ) (z : List Bool) :
     Game.succProbability
         (coinGuessGame (pure b) (dummyAdversary 2 _ _) ∅ z (coinGuessAttack b) κ) = 1 := by
-  have hrun := coinGuessAttack_run_eq (pure b) b ∅ κ z (by simp) (by simp)
-  simp [hrun, ProbComp.eval_pure, PMF.pure_map, Game.succProbability]
+  rw [Game.succProbability_eq_one_iff, coinGuessAttack_run_eq (pure b) b ∅ κ z (by simp) (by simp)]
+  simp [ProbComp.eval_pure, PMF.pure_map]
 
 end Cslib.Crypto.Protocols.UC
