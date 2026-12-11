@@ -96,13 +96,16 @@ def sampleEnds : Fin 1 → Sym2 (Fin 2) := fun _ => s((0 : Fin 2), 1)
 def sampleCharge : Fin 2 → ZMod 3 := fun v => if v = 0 then 1 else 0
 
 example :
-    ¬ (CNF.mod3TseitinFormula sampleEnds sampleCharge).Satisfiable ∧
+    edgeExclClause (0 : Fin 1) ∈ CNF.mod3TseitinFormula sampleEnds sampleCharge ∧
+      ¬ (CNF.mod3TseitinFormula sampleEnds sampleCharge).Satisfiable ∧
       (CNF.mod3TseitinFormula sampleEnds sampleCharge).length ≤ 7 ∧
       ∀ cl ∈ CNF.mod3TseitinFormula sampleEnds sampleCharge,
         cl.length ≤ 2 ∧ (cl.map Prod.fst).Nodup := by
   have hdeg : ∀ v : Fin 2, #(Multigraph.incidence sampleEnds v) ≤ 1 := fun v =>
     (card_le_univ _).trans_eq (Fintype.card_fin 1)
-  refine ⟨CNF.not_satisfiable_mod3TseitinFormula (by decide), ?_, fun cl hcl =>
+  have hmem : edgeExclClause (0 : Fin 1) ∈ CNF.mod3TseitinFormula sampleEnds sampleCharge :=
+    List.mem_append.2 (Or.inl (List.mem_map.2 ⟨0, mem_toList.2 (mem_univ 0), rfl⟩))
+  refine ⟨hmem, CNF.not_satisfiable_mod3TseitinFormula (by decide), ?_, fun cl hcl =>
     ⟨CNF.length_le_of_mem_mod3TseitinFormula le_rfl hdeg hcl,
       CNF.nodup_vars_of_mem_mod3TseitinFormula hcl⟩⟩
   simpa using CNF.length_mod3TseitinFormula_le (χ := sampleCharge) hdeg

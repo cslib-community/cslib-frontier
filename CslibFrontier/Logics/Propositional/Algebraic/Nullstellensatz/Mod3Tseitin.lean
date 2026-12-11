@@ -11,13 +11,13 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.Multigraph
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF.Boolean
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF.ModQIncidence
+public import CslibFrontier.Logics.Propositional.CNF.Parity
 public import Mathlib.Data.ZMod.Defs
 import CslibFrontier.Foundations.Combinatorics.Expander.MultigraphExistence
 import CslibFrontier.Foundations.Combinatorics.Multigraph.CutSpace
 import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Logics.Propositional.Algebraic.CNF.Parity
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Tseitin
-import CslibFrontier.Logics.Propositional.CNF.Parity
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MonoidAlgebra.Basic
 import Mathlib.Algebra.MonoidAlgebra.Support
@@ -219,8 +219,10 @@ end Orientation
 
 section Mod3Encoding
 
-private def mod3Bit0 (t : ZMod 3) : Bool := decide (t = 1)
-private def mod3Bit1 (t : ZMod 3) : Bool := decide (t = 2)
+/-- First Boolean bit encoding of `t : ZMod 3` (`true` iff `t = 1`). -/
+@[expose] def mod3Bit0 (t : ZMod 3) : Bool := decide (t = 1)
+/-- Second Boolean bit encoding of `t : ZMod 3` (`true` iff `t = 2`). -/
+@[expose] def mod3Bit1 (t : ZMod 3) : Bool := decide (t = 2)
 private def decodeMod3 (b0 b1 : Bool) : ZMod 3 :=
   if b0 then 1 else if b1 then 2 else 0
 
@@ -232,13 +234,18 @@ private theorem mod3Bits_decode {b0 b1 : Bool} (h : ¬(b0 = true ∧ b1 = true))
   · decide
   · exact absurd ⟨rfl, rfl⟩ h
 
-private def mod3Assign {E : Type*} (b : E → ZMod 3) (p : E × Fin 2) : Bool :=
+/-- 2-bit Boolean encoding of an edge assignment `b : E → ZMod 3` on variables `E × Fin 2`. -/
+@[expose] def mod3Assign {E : Type*} (b : E → ZMod 3) (p : E × Fin 2) : Bool :=
   if p.2 = 0 then mod3Bit0 (b p.1) else mod3Bit1 (b p.1)
 
-private noncomputable def edgeExclClause {E : Type*} [DecidableEq E] (e : E) : Clause (E × Fin 2) :=
+/-- 2-clause forbidding `(e, 0) = true ∧ (e, 1) = true` in `CNF.mod3TseitinFormula`. -/
+@[expose] noncomputable def edgeExclClause {E : Type*} [DecidableEq E] (e : E) :
+    Clause (E × Fin 2) :=
   Clause.exclude ({(e, 0), (e, 1)} : Finset (E × Fin 2)) (fun _ => true)
 
-private noncomputable def vertexMod3Clauses {V E : Type*} [DecidableEq V] [Fintype E]
+/-- Exclusion clauses for all assignments to edges incident to `v` whose oriented `ZMod 3` sum
+differs from `c`. -/
+@[expose] noncomputable def vertexMod3Clauses {V E : Type*} [DecidableEq V] [Fintype E]
     [DecidableEq E] (ends : E → Sym2 V) (v : V) (c : ZMod 3) : CNF (E × Fin 2) :=
   let inc := Multigraph.incidence ends v
   let bad : Finset (inc → ZMod 3) :=
@@ -251,7 +258,7 @@ private noncomputable def vertexMod3Clauses {V E : Type*} [DecidableEq V] [Finty
 charges `χ : V → ZMod 3`: two Boolean variables `(e, 0), (e, 1)` per edge with exclusivity
 2-clauses forbidding `(1, 1)`, and at each vertex `v` an exclusion clause for every `ZMod 3`
 assignment to `Multigraph.incidence ends v` whose oriented sum differs from `χ v`. -/
-noncomputable def CNF.mod3TseitinFormula {V E : Type*} [Fintype V] [DecidableEq V]
+@[expose] noncomputable def CNF.mod3TseitinFormula {V E : Type*} [Fintype V] [DecidableEq V]
     [Fintype E] [DecidableEq E] (ends : E → Sym2 V) (χ : V → ZMod 3) : CNF (E × Fin 2) :=
   ((univ : Finset E).toList.map edgeExclClause) ++
     ((univ : Finset V).toList.flatMap fun v => vertexMod3Clauses ends v (χ v))
