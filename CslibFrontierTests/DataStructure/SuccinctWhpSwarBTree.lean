@@ -69,6 +69,7 @@ example (c n_max : ℕ) :
       largeSpaceWhp c (whpThreshold c) 16 64 (whpThreshold c) := by
   refine ⟨rfl, rfl, ?_, ?_⟩
   · have hlt : 16 < whpThreshold c := by
+      rw [whpThreshold_eq]
       have hbm := le_bMinWhp c
       calc 16 < 2 ^ 5 := by decide
         _ ≤ 2 ^ bMinWhp c := Nat.pow_le_pow_right (by decide) (by omega)
@@ -121,7 +122,7 @@ theorem sum_sub_capFront_nonvacuous (c : ℕ) :
     rwa [Nat.le_div_iff_mul_le hM_pos]
   have hsum_eq : (∑ b : Fin M, uniformOverflowLoad n_max b) =
       M * (capFrontWhp n_max + deltaWhp n_max) := by
-    simp [uniformOverflowLoad, sum_const, card_univ, Fintype.card_fin, smul_eq_mul]
+    simp [uniformOverflowLoad, sum_const, card_univ, Fintype.card_fin]
   have hsum_le : (∑ b : Fin M, uniformOverflowLoad n_max b) ≤ n_max := by
     rw [hsum_eq]
     have hcf : capFrontWhp n_max + deltaWhp n_max ≤ n_max / M := by

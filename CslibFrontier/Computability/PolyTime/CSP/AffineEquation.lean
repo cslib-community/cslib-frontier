@@ -14,7 +14,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 # Encoding affine parity equations
 
 An affine equation is encoded as the framed pair of its framed variable list and its right-hand
-side bit, the layout of `encPair (encList encV) encBool` (`encAffineEquation_apply`).
+side bit, the layout of `encProd (encList encV) encBool` (`encAffineEquation_apply`).
 `Cslib.Complexity.XORSAT.encoding` and the affine template compiler of
 `Cslib.Complexity.CSP.computableInPolyTime_instantiateAffine` both use it with binary labels.
 

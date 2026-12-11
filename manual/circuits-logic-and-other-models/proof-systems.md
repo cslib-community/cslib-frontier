@@ -1602,8 +1602,8 @@ Forest input projections use the generated encoding rules, including in the solv
 [Solver tests](../../CslibFrontierTests/EdgeCSPSolver.lean) give complete ordinary-import clients,
 including SAT/UNSAT units, nonempty blossom preparation, repeated original constraint copies,
 changed outside comparison values, `r=b`, multiple improvements, every model guard and sparse
-names up to `2^250`. [Buffer-only tests](../../CslibFrontierTests/EdgeCSPSolverBuffer.lean) check the
-shared width bridge. The guide checks the native P endpoint, all-raw solver certificate,
+names up to `2^250`. [Solver agreement](../../CslibFrontier/Computability/PolyTime/CSP/Edge/Solver/Agreement.lean) uses the
+shared width bridge to recover the input labeling. The guide checks the native P endpoint, all-raw solver certificate,
 optimality theorem and concrete decisions. Geometric realization/recognition, ordered planar
 hardness transfer and final dichotomy assembly remain open under
 [#3091](https://github.com/cslib-community/cslib-frontier/issues/3091).
@@ -1724,8 +1724,8 @@ It also checks literal flip/disequality bodies, empty and unused attachments, nu
 repeated constraints and mirrored-order rejection. The [boundary-join client](../../CslibFrontierTests/PlanarBoundaryJoin.lean)
 retains a degree-six cut vertex and nullary rows. The [scoped audit](../../CslibFrontierTests/PlanarConstructionAudit.lean)
 covers stored declarations, including private/generated ones, environment linters and public
-`Cslib.Init` reachability. The [projection import client](../../CslibFrontierTests/PlanarProjectionPublic.lean)
-checks the published injectivity lemma reused by these constructors.
+`Cslib.Init` reachability. The [unary attachment construction](../../CslibFrontier/Logics/Propositional/CSP/Planar/Embedding/UnaryAttachment.lean)
+uses projection injectivity to prove that relabeling preserves distinct ports.
 
 These are static finite constructors. Some inverse occurrence maps use finite choice, so
 general projection and cyclic constructors are intentionally `noncomputable`. Fixing a language

@@ -11,11 +11,10 @@ public import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization
 public import CslibFrontier.Computability.Complexity.FineGrained.FunctionRates
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.GreedyDesignSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListBinaryLookup
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # An exponential-time set system for the Nisan–Wigderson generator
@@ -85,13 +84,11 @@ private theorem two_pow_le_length (hq : 2 ≤ q) (hk : 10 * q ^ 2 + 1 ≤ k) :
   set B := 10 * q ^ 2 + 1
   set t := k / B
   have ht : 0 < t := Nat.div_pos hk (by omega)
-  have htB : t * B ≤ k := Nat.div_mul_le_self k B
   refine two_pow_succ_le_length_greedyMasks (by nlinarith) ?_
-  have : 10 * (q * t) ^ 2 < t * B * t := by
-    simp only [B]
-    nlinarith
-  calc 10 * (q * t) ^ 2 < t * B * t := this
-    _ ≤ k * t := Nat.mul_le_mul_right t htB
+  calc 10 * (q * t) ^ 2 < t * B * t := by
+        simp only [B]
+        nlinarith
+    _ ≤ k * t := Nat.mul_le_mul_right t (Nat.div_mul_le_self k B)
 
 private theorem mem_of_lt (hq : 2 ≤ q) (hk : 10 * q ^ 2 + 1 ≤ k)
     (hi : i < 2 ^ (k / (10 * q ^ 2 + 1) + 1)) :
@@ -142,36 +139,17 @@ private theorem paddedDesign_two_pow (q k i : ℕ) :
   simp only [paddedDesign, Nat.log_pow (by norm_num : 1 < 2), min_self, expDesign]
 
 private theorem computableInPolyTime_paddedDesign (q : ℕ) :
-    ComputableInPolyTime (paddedDesign q) (encPair (encPair encUnary encNat) encUnary) encBits := by
-  set enc := encPair (encPair encUnary encNat) encUnary
-  have hk : ComputableInPolyTime (fun x : (ℕ × ℕ) × ℕ => x.1.1) enc encUnary :=
-    (ComputableInPolyTime.fst encUnary encNat).comp (.fst _ _)
-  have hi : ComputableInPolyTime (fun x : (ℕ × ℕ) × ℕ => x.1.2) enc encNat :=
-    (ComputableInPolyTime.snd encUnary encNat).comp (.fst _ _)
-  have hN : ComputableInPolyTime (fun x : (ℕ × ℕ) × ℕ => x.2) enc encUnary := .snd _ _
-  have hs : ComputableInPolyTime (fun x : (ℕ × ℕ) × ℕ => min x.1.1 (Nat.log 2 x.2)) enc
-      encUnary :=
-    ComputableInPolyTime.unary_min' hk
-      (ComputableInPolyTime.binary_log_two.comp (ComputableInPolyTime.unary_to_binary.comp hN))
-  have ht := (ComputableInPolyTime.unary_div_const (10 * q ^ 2 + 1)).comp hs
-  have hblock := ComputableInPolyTime.unary_mul' (.const q) ht
-  have hmasks := computableInPolyTime_greedyMasks hs hblock ht ?_
-  · exact ComputableInPolyTime.listGetD_binary (encA := encBits) [] hmasks hi
-  · refine PolyBounded.self.mono fun x => ?_
-    calc 2 ^ min x.1.1 (Nat.log 2 x.2) ≤ 2 ^ Nat.log 2 x.2 :=
-          Nat.pow_le_pow_right (by norm_num) (min_le_right _ _)
-      _ ≤ x.2 + 1 := by
-          rcases Nat.eq_zero_or_pos x.2 with h | h
-          · simp [h]
-          · exact (Nat.pow_log_le_self 2 h.ne').trans (Nat.le_succ _)
-      _ ≤ (enc x).length := by simp [enc, length_frame]
+    ComputableInPolyTime (paddedDesign q) (encProd (encProd encUnary encNat) encUnary) encBits :=
+  ComputableInPolyTime.listGetD_binary (encA := encBits) []
+    (computableInPolyTime_greedyMasks (by polytime) (by polytime) (by polytime) (by growth_poly))
+    (by polytime)
 
 /-- **The greedy set system is exponential-time computable.** On inputs `(k, i)` with `k` in
 unary and `i` in binary, `expDesign q` is computable within time `O(2 ^ (δ k) (L + 1) ^ e)`, for
 some `δ`. -/
 theorem computableInExpTime_expDesign (q : ℕ) :
     ∃ δ : ℝ, Complexity.ComputableInExpTime (fun p : ℕ × ℕ => expDesign q p.1 p.2)
-      (encPair encUnary encNat) encBits (fun p => p.1) δ := by
+      (encProd encUnary encNat) encBits (fun p => p.1) δ := by
   obtain ⟨C, D, h⟩ := (computableInPolyTime_paddedDesign q).exists_computableInO_pad
     (ν := fun p : ℕ × ℕ => p.1) (.fst _ _)
   have heq : (fun p : ℕ × ℕ => expDesign q p.1 p.2) = fun p => paddedDesign q (p, 2 ^ p.1) :=
@@ -193,7 +171,7 @@ exponential-time computable set system `S` as in Condition 2 of Theorem 8.18, wi
 and `i` in binary. -/
 theorem exists_computableInExpTime_design {γ : ℝ} (hγ : 0 < γ) :
     ∃ (S : ℕ × ℕ → List Bool) (ℓ m : ℕ → ℕ) (δ c : ℝ) (k₀ : ℕ),
-      Complexity.ComputableInExpTime S (encPair encUnary encNat) encBits (fun p => p.1) δ ∧
+      Complexity.ComputableInExpTime S (encProd encUnary encNat) encBits (fun p => p.1) δ ∧
       (∀ k i, i < ℓ k → (S (k, i)).length = k ∧ #(maskBlock k (S (k, i))) = m k) ∧
       (∀ k i j, i < ℓ k → j < ℓ k → i ≠ j →
         (#(maskBlock k (S (k, i)) ∩ maskBlock k (S (k, j))) : ℝ) ≤ γ * m k) ∧
@@ -201,10 +179,10 @@ theorem exists_computableInExpTime_design {γ : ℝ} (hγ : 0 < γ) :
   set q := max 2 ⌈γ⁻¹⌉₊
   set B := 10 * q ^ 2 + 1
   have hq : 2 ≤ q := le_max_left _ _
-  have hγq : 1 ≤ γ * q := by
-    have : γ⁻¹ ≤ (q : ℝ) := (Nat.le_ceil _).trans (by exact_mod_cast le_max_right _ _)
+  have hγq : 1 ≤ γ * q :=
     calc (1 : ℝ) = γ * γ⁻¹ := (mul_inv_cancel₀ hγ.ne').symm
-      _ ≤ γ * q := mul_le_mul_of_nonneg_left this hγ.le
+      _ ≤ γ * q := mul_le_mul_of_nonneg_left
+        ((Nat.le_ceil _).trans (by exact_mod_cast le_max_right _ _)) hγ.le
   have hB : (0 : ℝ) < B := by positivity
   obtain ⟨δ, hδ⟩ := computableInExpTime_expDesign q
   refine ⟨fun p => expDesign q p.1 p.2, fun k => if B ≤ k then 2 ^ (k / B + 1) else 0,
@@ -215,32 +193,23 @@ theorem exists_computableInExpTime_design {γ : ℝ} (hγ : 0 < γ) :
     exact ⟨length_expDesign hq hk hi, card_maskBlock_expDesign hq hk hi⟩
   · have hk : B ≤ k := by by_contra h; simp [h] at hi
     simp only [hk, ite_true] at hi hj
-    have h := card_maskBlock_inter_expDesign_le hq hk hi hj hij
     calc (#(maskBlock k (expDesign q k i) ∩ maskBlock k (expDesign q k j)) : ℝ)
-        ≤ (k / B : ℕ) := by exact_mod_cast h
+        ≤ (k / B : ℕ) := mod_cast card_maskBlock_inter_expDesign_le hq hk hi hj hij
       _ ≤ γ * q * (k / B : ℕ) := le_mul_of_one_le_left (Nat.cast_nonneg _) hγq
-      _ = γ * ((q * (k / B) : ℕ) : ℝ) := by push_cast; ring
+      _ = γ * ((q * (k / B) : ℕ) : ℝ) := by
+        push_cast
+        ring
   · have hkB : B ≤ k := by omega
     simp only [hkB, ite_true]
     -- `⌊k / B⌋ ≥ k / (2 B)` once `k ≥ 2 B`
-    have hfloor : (k : ℝ) / B - 1 < (k / B : ℕ) := by
-      have hlt : k < (k / B + 1) * B := by
-        rw [Nat.add_mul, one_mul]
-        exact Nat.lt_div_mul_add (by omega)
-      have hlt' : (k : ℝ) < ((k / B : ℕ) + 1) * B := by exact_mod_cast hlt
-      rw [sub_lt_iff_lt_add, div_lt_iff₀ hB]
-      exact hlt'
-    have hk2 : (2 * B : ℝ) ≤ k := by exact_mod_cast hk
     have hhalf : 1 / (2 * B) * (k : ℝ) ≤ (k / B : ℕ) := by
-      have : 1 / (2 * B) * (k : ℝ) = (k : ℝ) / B - (k : ℝ) / (2 * B) := by field_simp; ring
-      rw [this]
-      have : (1 : ℝ) ≤ k / (2 * B) := by rw [le_div_iff₀ (by positivity)]; linarith
-      linarith
+      rw [one_div, mul_inv_rev, mul_assoc, inv_mul_le_iff₀ hB]
+      cast_linarith [Nat.lt_div_mul_add (a := k) (by omega : 0 < B)]
     refine ⟨hhalf.trans ?_, ?_⟩
     · push_cast
-      exact le_mul_of_one_le_left (Nat.cast_nonneg _) (by exact_mod_cast hq.trans' (by norm_num))
+      exact le_mul_of_one_le_left (Nat.cast_nonneg _) (by exact_mod_cast (by omega : 1 ≤ q))
     · push_cast
       rw [← Real.rpow_natCast]
-      exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (by push_cast; linarith)
+      exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (by cast_linarith)
 
 end Cslib.Crypto.PRG.NisanWigderson

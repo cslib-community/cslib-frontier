@@ -1,0 +1,5 @@
+* RC low-pass stage: 1 kOhm, 1 uF
+.subckt RCSTAGE in out ref
+R1 in out 1k
+C1 out ref 1u
+.ends RCSTAGE

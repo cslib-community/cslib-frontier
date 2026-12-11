@@ -54,7 +54,7 @@ namespace CslibFrontierTests.PrivateFunProp
 /-- The public padding certificate remains usable in composed plain polynomial-time goals. -/
 public theorem padMajority_composition :
     ComputableInPolyTime (fun p : CNF ℕ × ℕ => padMajority p.1 (p.2 + 1))
-    (encPair encCNF encUnary) encCNF := by
+    (encProd encCNF encUnary) encCNF := by
   fun_prop
 
 /-- The public search-width certificate remains usable after an ordinary module import. -/

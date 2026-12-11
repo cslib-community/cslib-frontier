@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Logics.Propositional.Algebraic.Boolean
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF
 public import Mathlib.Algebra.MvPolynomial.Monad
+import CslibFrontier.Foundations.Data.MvPolynomial.Support
+import CslibFrontier.Tactic.TotalDegree
 
 /-!
 # Refuting CNF formulas over the Boolean cube
@@ -77,7 +79,7 @@ variable {V : Type*}
 `Cslib.Logic.PL.Clause.toPoly` with every literal variable replaced by its truth value. -/
 @[expose] noncomputable def Clause.toBoolPoly (R : Type*) [CommRing R] (c : Clause V) :
     MvPolynomial V R :=
-  bind₁ (Literal.truthPoly R) (c.toPoly R)
+  aeval (Literal.truthPoly R) (c.toPoly R)
 
 /-- The clause polynomials of a CNF formula in the original variables. -/
 @[expose] noncomputable def CNF.toBoolPolys (R : Type*) [CommRing R] (φ : CNF V) :
@@ -112,34 +114,51 @@ theorem Literal.eval_truthPoly (x : V → Bool) (l : Literal V) :
 when it is falsified. -/
 theorem Clause.eval_toBoolPoly (x : V → Bool) (c : Clause V) :
     MvPolynomial.eval (bitPoint x) (c.toBoolPoly R) = if c.eval x then 0 else 1 := by
-  refine (eval₂Hom_bind₁ (RingHom.id R) (bitPoint x) (Literal.truthPoly R) (c.toPoly R)).trans ?_
-  have h : (fun l => eval₂Hom (RingHom.id R) (bitPoint x) (Literal.truthPoly R l)) =
+  have h : (fun l => MvPolynomial.eval (bitPoint x) (Literal.truthPoly R l)) =
       Literal.toPolyAssignment R x :=
     funext fun l => Literal.eval_truthPoly x l
-  rw [h]
+  have hC : (MvPolynomial.eval (bitPoint x)).comp (algebraMap R (MvPolynomial V R)) =
+      RingHom.id R :=
+    RingHom.ext eval_C
+  rw [Clause.toBoolPoly, map_aeval, h, hC]
   exact Clause.eval_toPoly c x
 
 /-- A literal's truth polynomial has total degree at most one. -/
 theorem Literal.totalDegree_truthPoly_le (l : Literal V) : (l.truthPoly R).totalDegree ≤ 1 := by
-  have hX : (X l.1 : MvPolynomial V R).totalDegree ≤ 1 :=
-    (totalDegree_monomial_le _ _).trans (by simp)
-  unfold Literal.truthPoly
-  split_ifs
-  · exact hX
-  · exact (totalDegree_sub _ _).trans (max_le (by rw [totalDegree_one]; omega) hX)
+  total_degree [Literal.truthPoly]
 
 /-- A clause polynomial has total degree at most the number of literals. -/
 theorem Clause.totalDegree_toBoolPoly_le (c : Clause V) :
     (c.toBoolPoly R).totalDegree ≤ c.length := by
   induction c with
   | nil => simp
+  | cons l c ih => total_degree [Clause.toBoolPoly_cons, List.length_cons,
+      Literal.totalDegree_truthPoly_le]
+
+/-- A literal's truth polynomial has at most two supported monomials. -/
+theorem Literal.card_support_truthPoly_le (l : Literal V) :
+    (l.truthPoly R).support.card ≤ 2 := by
+  obtain ⟨v, b⟩ := l
+  cases b
+  · rw [show Literal.truthPoly R (v, false) = 1 + -X v by simp [Literal.truthPoly, sub_eq_add_neg]]
+    refine (card_support_add_le _ _).trans (Nat.add_le_add (b := 1) (d := 1) ?_ ?_)
+    · rw [← C_1, C_apply]
+      exact card_support_monomial_le_one _ _
+    · rw [support_neg, X]
+      exact card_support_monomial_le_one _ _
+  · rw [show Literal.truthPoly R (v, true) = X v by simp [Literal.truthPoly], X]
+    exact (card_support_monomial_le_one _ _).trans (by decide)
+
+/-- A clause's Boolean polynomial has at most `2 ^ c.length` supported monomials. -/
+theorem Clause.card_support_toBoolPoly_le (c : Clause V) :
+    (c.toBoolPoly R).support.card ≤ 2 ^ c.length := by
+  induction c with
+  | nil =>
+    rw [Clause.toBoolPoly_nil, List.length_nil, pow_zero, ← C_1, C_apply]
+    exact card_support_monomial_le_one _ _
   | cons l c ih =>
-    rw [Clause.toBoolPoly_cons, List.length_cons]
-    have h1 : (1 - l.truthPoly R).totalDegree ≤ 1 :=
-      (totalDegree_sub _ _).trans (max_le (by rw [totalDegree_one]; omega)
-        (Literal.totalDegree_truthPoly_le l))
-    have := totalDegree_mul (1 - l.truthPoly R) (Clause.toBoolPoly R c)
-    omega
+    rw [Clause.toBoolPoly_cons, ← Literal.truthPoly_negate, List.length_cons, pow_succ']
+    exact (card_support_mul_le _ _).trans (Nat.mul_le_mul (Literal.card_support_truthPoly_le _) ih)
 
 /-- The Boolean solutions of the clause polynomials of a formula are its satisfying
 assignments. -/

@@ -125,10 +125,9 @@ noncomputable def uniformBitStringEncrypt (n : ℕ) (_pk : Unit) (_m : Fin (n + 
     ProbComp (Option (BitString (n + 1))) :=
   some <$> ProbComp.uniform (BitString (n + 1))
 
-theorem stronglyUnpredictable_uniformBitStringEncrypt :
-    StronglyUnpredictable uniformBitStringEncrypt := by
-  refine StronglyUnpredictable.of_bound (negligible_one_div_two_pow.shift 1) ?_
-  intro n _pk _m c
+theorem ciphertextHitBound_uniformBitStringEncrypt (n : ℕ) :
+    CiphertextHitBound (uniformBitStringEncrypt n) (1 / 2 ^ (n + 1)) := by
+  intro _pk _m c
   simp only [uniformBitStringEncrypt, ProbComp.eval_map,
     Cslib.Probability.PMF.map_apply_of_injective _ (Option.some_injective _),
     ProbComp.eval_uniform, PMF.uniformOfFintype_apply, Fintype.card_fun, Fintype.card_bool,
@@ -136,6 +135,11 @@ theorem stronglyUnpredictable_uniformBitStringEncrypt :
   have hcast : ((2 ^ (n + 1) : ℕ) : ℝ≥0∞)⁻¹ = (((1 / 2 ^ (n + 1) : ℝ≥0) : ℝ≥0∞)) := by
     simp [ENNReal.coe_inv]
   rw [hcast, ENNReal.toNNReal_coe]
+
+theorem stronglyUnpredictable_uniformBitStringEncrypt :
+    StronglyUnpredictable uniformBitStringEncrypt :=
+  StronglyUnpredictable.of_bound (negligible_one_div_two_pow.shift 1)
+    ciphertextHitBound_uniformBitStringEncrypt
 
 example :
     ∀ (pk : ∀ _n : ℕ, Unit) (m : ∀ n, Fin (n + 1)) (c : ∀ n, BitString (n + 1)),
@@ -187,10 +191,10 @@ theorem not_stronglyUnpredictable_schnorr_d23 :
         some <$> schnorrGroups.elGamalEncryptProb (fun _ x => x) (fun _ => d23) n pk m) := by
   rintro ⟨ε, hε, hbound⟩
   let u := schnorrGroups.encode d23 (schnorrGroups.generator d23)
-  let c0 := encPair encBits encBits
+  let c0 := encProd encBits encBits
     (schnorrGroups.encodeElGamalEncrypt (d23, u, u, 0))
   have hconst : ∀ n, ((1 : ℝ≥0) / 11) ≤ ε n + 1 / 2 ^ n := fun n => by
-    have hhit := hbound n (encPair encBits encBits ([], u)) u c0
+    have hhit := hbound n (encProd encBits encBits ([], u)) u c0
     rw [ProbComp.eval_map,
       Cslib.Probability.PMF.map_apply_of_injective _ (Option.some_injective _)] at hhit
     let gReal : Game := (ProbComp.eval (schnorrGroups.sampleExp n d23)).bind fun b =>
@@ -199,16 +203,16 @@ theorem not_stronglyUnpredictable_schnorr_d23 :
       fun β => PMF.pure (decide (β = 0))
     have h0 : gReal true ≤
         (ProbComp.eval (schnorrGroups.elGamalEncryptProb (fun _ x => x) (fun _ => d23) n
-          (encPair encBits encBits ([], u)) u)) c0 := by
+          (encProd encBits encBits ([], u)) u)) c0 := by
       dsimp only [gReal]
       unfold PrimeOrderGroupFamily.elGamalEncryptProb
       rw [ProbComp.eval_bind, PMF.bind_apply, PMF.bind_apply]
       refine tsum_le_tsum fun b => ?_
       by_cases hb : (b : ZMod (schnorrGroups.order d23)) = 0
       · have heq : schnorrGroups.encodeElGamalEncrypt
-            (d23, dropFrame (encPair encBits encBits ([], u)), u, b) =
+            (d23, dropDelimited (encProd encBits encBits ([], u)), u, b) =
             schnorrGroups.encodeElGamalEncrypt (d23, u, u, 0) := by
-          simp only [dropFrame_encPair_encBits, encodeElGamalEncrypt, encRand, encPk, encMsg, u]
+          simp only [dropDelimited_encProd_encBits, encodeElGamalEncrypt, encRand, encPk, encMsg, u]
           rw [schnorrGroups.smul_encode, schnorrGroups.smul_encode, hb]
           simp
         dsimp only [c0]
@@ -288,14 +292,21 @@ noncomputable def rejectEmptyKeyEncrypt (n : ℕ) (pk : List Bool) (m : List Boo
     ProbComp (Option (List Bool)) :=
   if pk.isEmpty then pure none else paddedRandomEncrypt n () m
 
-theorem stronglyUnpredictable_rejectEmptyKeyEncrypt :
-    StronglyUnpredictable rejectEmptyKeyEncrypt := by
-  refine StronglyUnpredictable.of_bound negligible_one_div_two_pow ?_
-  intro n pk m c
+theorem rejectEmptyKeyEncrypt_empty (n : ℕ) (m : List Bool) :
+    rejectEmptyKeyEncrypt n [] m = pure none := by
+  simp [rejectEmptyKeyEncrypt]
+
+theorem ciphertextHitBound_rejectEmptyKeyEncrypt (n : ℕ) :
+    CiphertextHitBound (rejectEmptyKeyEncrypt n) (1 / 2 ^ n) := by
+  intro pk m c
   by_cases hpk : pk.isEmpty
   · simp [rejectEmptyKeyEncrypt, hpk, ProbComp.eval_pure, PMF.pure_apply]
   · simp only [rejectEmptyKeyEncrypt, hpk]
     simpa using ciphertextHitBound_paddedRandomEncrypt n () m c
+
+theorem stronglyUnpredictable_rejectEmptyKeyEncrypt :
+    StronglyUnpredictable rejectEmptyKeyEncrypt :=
+  StronglyUnpredictable.of_bound negligible_one_div_two_pow ciphertextHitBound_rejectEmptyKeyEncrypt
 
 /-- Counterexample 4: `[∀ n, Nonempty (Msg n)]` is needed in
 `stronglyUnpredictable_iff_forall`: if `Msg 0 = Empty`, the `∀` quantifier over `∀ n, Msg n`

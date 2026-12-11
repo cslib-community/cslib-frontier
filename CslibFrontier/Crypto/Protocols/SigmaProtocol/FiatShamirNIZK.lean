@@ -14,6 +14,7 @@ public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Linear
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.SchnorrSignature
 public import CslibFrontier.Crypto.Protocols.Signature.RandomOracle
 public import CslibFrontier.Languages.Probabilistic.Forking
+import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Presample
@@ -233,14 +234,15 @@ theorem fiatShamirNIZK_verify_of_prove [DecidableEq Y] [DecidableEq T] [Fintype 
     verified.1 = true := by
   simp only [fiatShamirNIZKProve, fiatShamirNIZKVerify, interpret_map, interpret_query,
     StateT.run_map, PMF.monad_map_eq_map, PMF.mem_support_map_iff] at hproved hverified
-  obtain ⟨r, hr, rfl⟩ := hproved
+  obtain ⟨⟨c, cache₁⟩, hr, rfl⟩ := hproved
   obtain ⟨r', hr', rfl⟩ := hverified
-  have hlookup := lookup_of_mem_support_oracle hr
-  change r' ∈ (oracle C (y, coins.1) r.2).support at hr'
+  dsimp only [oracle, StateT.run] at hr
+  have hlookup := (RandomOracle.mem_support_memoize_lookup _ _ hr).1
+  change r' ∈ (oracle C (y, coins.1) cache₁).support at hr'
   rw [oracle, memoize_of_some _ _ _ _ hlookup, PMF.monad_pure_eq_pure,
     PMF.mem_support_pure_iff] at hr'
   subst hr'
-  exact hP.accepts_of_mem_support_commit hxy hcoins r.1
+  exact hP.accepts_of_mem_support_commit hxy hcoins c
 
 /-- **Perfect completeness** of Fiat–Shamir NIZK proofs in the lazy random-oracle model
 ([BonehShoup2023], Section 20.3.3): for any `(x, y)` satisfying `R x y` and any initial cache
@@ -424,20 +426,10 @@ private theorem nizkRealExtHandler_map_cache [DecidableEq Y] [DecidableEq T] [Fi
     (nizkRealExtHandler P valid q st).map (fun (a, s') => (a, s'.1)) =
       nizkRealHandler P valid q st.1 := by
   obtain ⟨cache, proved⟩ := st
-  cases q with
-  | inl xy =>
-    obtain ⟨x, y⟩ := xy
-    by_cases hv : valid x y = true
-    · simp only [nizkRealExtHandler, nizkRealHandler, hv, ↓reduceIte, PMF.monad_bind_eq_bind,
-        PMF.monad_pure_eq_pure, PMF.map_bind]
-      refine congrArg (PMF.bind _) (funext fun coins => ?_)
-      refine congrArg (PMF.bind _) (funext fun (prf, cache') => ?_)
-      simp only [PMF.pure_map]
-    · simp only [Bool.not_eq_true] at hv
-      simp only [nizkRealExtHandler, nizkRealHandler, hv, Bool.false_eq_true, ↓reduceIte,
-        PMF.pure_map]
-  | inr yt =>
-    simp only [nizkRealExtHandler, nizkRealHandler, PMF.map_comp]
+  rcases q with ⟨x, y⟩ | yt
+  · by_cases hv : valid x y = true <;>
+      simp [pmf_norm, nizkRealExtHandler, nizkRealHandler, hv]
+  · simp only [nizkRealExtHandler, nizkRealHandler, PMF.map_comp]
     exact PMF.map_id _
 
 /-- Projecting away the proved-pair log from `nizkSimExtHandler` recovers `nizkSimHandler`. -/
@@ -447,19 +439,10 @@ private theorem nizkSimExtHandler_map_cache [DecidableEq Y] [DecidableEq T] [Fin
     (nizkSimExtHandler simulate valid q st).map (fun (a, s') => (a, s'.1)) =
       nizkSimHandler simulate valid q st.1 := by
   obtain ⟨cache, proved⟩ := st
-  cases q with
-  | inl xy =>
-    obtain ⟨x, y⟩ := xy
-    by_cases hv : valid x y = true
-    · simp only [nizkSimExtHandler, nizkSimHandler, hv, ↓reduceIte, PMF.monad_bind_eq_bind,
-        PMF.monad_pure_eq_pure, PMF.map_bind]
-      refine congrArg (PMF.bind _) (funext fun (prf, cache') => ?_)
-      simp only [PMF.pure_map]
-    · simp only [Bool.not_eq_true] at hv
-      simp only [nizkSimExtHandler, nizkSimHandler, hv, Bool.false_eq_true, ↓reduceIte,
-        PMF.pure_map]
-  | inr yt =>
-    simp only [nizkSimExtHandler, nizkSimHandler, PMF.map_comp]
+  rcases q with ⟨x, y⟩ | yt
+  · by_cases hv : valid x y = true <;>
+      simp [pmf_norm, nizkSimExtHandler, nizkSimHandler, hv]
+  · simp only [nizkSimExtHandler, nizkSimHandler, PMF.map_comp]
     exact PMF.map_id _
 
 private theorem nizkRealExtHandler_eq_lazyProgramHandler [DecidableEq Y] [DecidableEq T] [Fintype C]
@@ -472,18 +455,13 @@ private theorem nizkRealExtHandler_eq_lazyProgramHandler [DecidableEq Y] [Decida
         (fun xy ts c proved =>
           (some (ts.1, P.respond xy.1 xy.2 ts.2 c), (xy.2, ts.1) :: proved)) := by
   funext q ⟨cache, proved⟩
-  cases q with
-  | inl xy =>
-    obtain ⟨x, y⟩ := xy
-    by_cases hv : valid x y = true
-    · simp only [pmf_norm, nizkRealExtHandler, fiatShamirNIZKProve,
-        RandomOracle.lazyProgramHandler, hv, ↓reduceIte, ↓reduceDIte, interpret_map,
-        interpret_query, StateT.run_map, oracle]
+  rcases q with ⟨x, y⟩ | yt
+  · by_cases hv : valid x y = true
+    · simp only [pmf_norm, nizkRealExtHandler, fiatShamirNIZKProve, RandomOracle.lazyProgramHandler,
+        hv, ↓reduceIte, ↓reduceDIte, interpret_map, interpret_query, StateT.run_map, oracle]
       rfl
-    · simp only [nizkRealExtHandler, RandomOracle.lazyProgramHandler, hv, Bool.false_eq_true,
-        ↓reduceIte, ↓reduceDIte, PMF.pure_map]
-  | inr yt =>
-    rfl
+    · simp [nizkRealExtHandler, RandomOracle.lazyProgramHandler, hv]
+  · rfl
 
 private theorem nizkSimExtHandler_eq_overwriteProgramHandler [DecidableEq Y] [DecidableEq T]
     [Fintype C] [Nonempty C] {P : SigmaProtocol X Y T C Z} {R : X → Y → Prop}
@@ -497,10 +475,8 @@ private theorem nizkSimExtHandler_eq_overwriteProgramHandler [DecidableEq Y] [De
         (fun xy ts c proved =>
           (some (ts.1, P.respond xy.1 xy.2 ts.2 c), (xy.2, ts.1) :: proved)) := by
   funext q ⟨cache, proved⟩
-  cases q with
-  | inl xy =>
-    obtain ⟨x, y⟩ := xy
-    by_cases hv : valid x y = true
+  rcases q with ⟨x, y⟩ | yt
+  · by_cases hv : valid x y = true
     · simp only [pmf_norm, nizkSimExtHandler, nizkSimProve, RandomOracle.overwriteProgramHandler,
         hv, ↓reduceIte, ↓reduceDIte]
       have htr := hHVZK.transcript_eq x y (hvalid x y hv)
@@ -509,10 +485,8 @@ private theorem nizkSimExtHandler_eq_overwriteProgramHandler [DecidableEq Y] [De
         rw [htr c, SigmaProtocol.transcript, PMF.bind_map]
       rw [PMF.bind_comm]
       rfl
-    · simp only [nizkSimExtHandler, RandomOracle.overwriteProgramHandler, hv, Bool.false_eq_true,
-        ↓reduceIte, ↓reduceDIte, PMF.pure_map]
-  | inr yt =>
-    rfl
+    · simp [nizkSimExtHandler, RandomOracle.overwriteProgramHandler, hv]
+  · rfl
 
 /-- Statistical closeness between `nizkRealExtHandler` and `nizkSimExtHandler` for any bounded
 program. -/
@@ -530,16 +504,16 @@ private theorem closeTo_nizkExtHandlers [DecidableEq Y] [DecidableEq T] [Fintype
       ((Qp * (Qp + Qro) : ℕ) * (δ : ℝ≥0∞)) := by
   rw [nizkRealExtHandler_eq_lazyProgramHandler,
     nizkSimExtHandler_eq_overwriteProgramHandler hvalid hHVZK]
-  have h := RandomOracle.closeTo_run_lazyProgramHandler_overwriteProgramHandler_of_isQueryBounded
-    (Reply := fun _ : X × Y => Option (T × Z))
-    (PMF.uniformOfFintype C) (fun xy => valid xy.1 xy.2)
-    (fun _ _ proved => PMF.pure (none, proved)) (fun xy => P.commit xy.1 xy.2)
-    (fun xy ts => (xy.2, ts.1))
-    (fun xy ts c proved => (some (ts.1, P.respond xy.1 xy.2 ts.2 c), (xy.2, ts.1) :: proved))
-    (fun xy hv k => RandomOracle.map_comp_apply_le_of_injective
-      (fun _ _ h => (Prod.mk.inj h).2) (hUnpred xy.1 xy.2 (hvalid xy.1 xy.2 hv)) k)
-    hcall.1 hcall.isQueryBounded [] []
-  rwa [List.length_nil, zero_add] at h
+  simpa only [List.length_nil, zero_add] using
+    RandomOracle.closeTo_run_lazyProgramHandler_overwriteProgramHandler_of_isQueryBounded
+      (Reply := fun _ : X × Y => Option (T × Z))
+      (PMF.uniformOfFintype C) (fun xy => valid xy.1 xy.2)
+      (fun _ _ proved => PMF.pure (none, proved)) (fun xy => P.commit xy.1 xy.2)
+      (fun xy ts => (xy.2, ts.1))
+      (fun xy ts c proved => (some (ts.1, P.respond xy.1 xy.2 ts.2 c), (xy.2, ts.1) :: proved))
+      (fun xy hv => RandomOracle.map_comp_apply_le_of_injective
+        (fun _ _ h => (Prod.mk.inj h).2) (hUnpred xy.1 xy.2 (hvalid xy.1 xy.2 hv)))
+      hcall.1 hcall.isQueryBounded [] []
 
 /-- Two-sided difference bound between continuing from `nizkRealExtHandler` and continuing from
 `nizkSimExtHandler`. -/
@@ -557,14 +531,9 @@ private theorem abs_sub_extHandlers_bind_le [DecidableEq Y] [DecidableEq T] [Fin
       Qp * (Qp + Qro) * δ := by
   have hclose := (closeTo_nizkExtHandlers hvalid hHVZK hUnpred hcall).bind_left next
   have hε : (0 : ℝ) ≤ (Qp : ℝ) * (Qp + Qro) * δ := by positivity
-  have heq : ((Qp * (Qp + Qro) : ℕ) : ℝ≥0∞) * (δ : ℝ≥0∞) =
-      ENNReal.ofReal ((Qp : ℝ) * (Qp + Qro) * δ) := by
-    rw [← ENNReal.coe_natCast, ← ENNReal.coe_mul, ← ENNReal.ofReal_coe_nnreal]
-    push_cast
-    rfl
-  rw [heq] at hclose
-  have h := hclose.abs_toReal_sub_le hε {b}
-  rwa [PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_apply_singleton] at h
+  rw [← ENNReal.coe_natCast, ← ENNReal.coe_mul, ← ENNReal.ofReal_coe_nnreal] at hclose
+  push_cast at hclose
+  simpa only [PMF.toOuterMeasure_apply_singleton] using hclose.abs_toReal_sub_le hε {b}
 
 /-- One-sided `ℝ≥0∞` bound between continuing from `nizkRealExtHandler` and continuing from
 `nizkSimExtHandler`. -/
@@ -608,15 +577,7 @@ theorem abs_sub_fiatShamirNIZKRealGame_simGame_le [DecidableEq Y] [DecidableEq T
     Prod.fst (nizkRealExtHandler_map_cache P valid) D ([], [])
   have hsim := run_interpret_map_state (nizkSimExtHandler simulate valid)
     (nizkSimHandler simulate valid) Prod.fst (nizkSimExtHandler_map_cache simulate valid) D ([], [])
-  have hrealEq : fiatShamirNIZKRealGame P valid D =
-      ((interpret (nizkRealExtHandler P valid) D).run ([], [])).bind
-        (fun (b, _) => PMF.pure b) := by
-    simp only [pmf_norm, fiatShamirNIZKRealGame, ← hreal]
-  have hsimEq : fiatShamirNIZKSimGame simulate valid D =
-      ((interpret (nizkSimExtHandler simulate valid) D).run ([], [])).bind
-        (fun (b, _) => PMF.pure b) := by
-    simp only [pmf_norm, fiatShamirNIZKSimGame, ← hsim]
-  rw [hrealEq, hsimEq]
+  simp only [pmf_norm, fiatShamirNIZKRealGame, fiatShamirNIZKSimGame, ← hreal, ← hsim]
   exact abs_sub_extHandlers_bind_le hvalid hHVZK hUnpred hD (fun (b, _) => PMF.pure b) true
 
 /-- `Game.advantage` form of the concrete zero-knowledge bound (20.9) for one Sigma protocol, a step
@@ -670,14 +631,11 @@ private theorem rejectsProgrammed [DecidableEq Y] [DecidableEq T] {S W : Type}
     (P : SigmaProtocol W Y T C Z) (valid : X → Y → Bool) (fallback : S)
     (simEval : S → ∀ x y, valid x y = true → T × C × Z) (admissible : Y → Bool) :
     ForkingReduction.RejectsProgrammed (signer valid fallback simEval) (check P admissible) := by
-  intro s q x c l hr y t log hpt hl
+  rintro s q _ c l hr y t log (rfl : (y, t) = _) hl
   simp only [signer] at hr
   split_ifs at hr with hv
-  simp only [Option.some.injEq, Prod.mk.injEq] at hr
-  obtain ⟨rfl, -, rfl⟩ := hr
-  simp only [check] at hpt ⊢
-  rw [hpt]
-  simp [hl]
+  obtain ⟨h1, -, rfl⟩ := Prod.mk.inj (Option.some.inj hr)
+  simp [check, ← h1, hl]
 
 /-- The signer of the plain proof-of-knowledge experiment, which has no prove calls. -/
 private abbrev plainSigner : ForkingReduction.Signer (Empty × Y) (Option (T × Z)) (Y × T) C (Y × T)
@@ -731,9 +689,10 @@ private def plainForkingProg [DecidableEq Y] [DecidableEq T] (P : SigmaProtocol 
   ForkingReduction.program FiatShamirNIZK.plainSigner
     (FiatShamirNIZK.check P fun y' => decide (y' = y)) (liftPlainProve y (A.prove y s)) []
 
-/-- **Plain ROM knowledge extractor** ([BonehShoup2023], Section 20.3.4; rewinding via
-[BellareNeven2006], Lemma 1): fork `A` across its at most `Qro + 1` hash queries on statement `y`
-and apply `extract` to the two accepting transcripts when the fork succeeds. -/
+/-- Query-only plain ROM rewinding extractor after [BonehShoup2023], Section 20.3.4 and
+[BellareNeven2006], Lemma 1 (no efficiency certificate; `#5293`): fork `A` across its at most
+`Qro + 1` hash queries on statement `y` and apply `extract` to the two accepting transcripts when
+the fork succeeds. -/
 noncomputable def fiatShamirNIZKExtract [DecidableEq Y] [DecidableEq T] [Fintype C]
     [Nonempty C] [DecidableEq C] {W : Type}
     (P : SigmaProtocol X Y T C Z) (extract : Y → T → C → Z → C → Z → W)
@@ -763,21 +722,14 @@ private theorem pokGame_eq_plainForkingProg [DecidableEq Y] [DecidableEq T] [Fin
   simp only [fiatShamirNIZKPokGame, plainForkingProg, ForkingReduction.map_run_program,
     PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
   refine congrArg A.coins.bind (funext fun s => ?_)
-  have hstep :
-      ∀ (yt : Y × T) (cache : List ((Y × T) × C)),
-        (oracle C yt cache).map
-          (fun (c, cache') => (c, ((cache', ([] : List (Y × T))), ([] : List Unit)))) =
-        withSampleList ()
-          (ForkingReduction.gameHandler (FiatShamirNIZK.plainSigner (Z := Z)))
-          (.inr yt) ((cache, []), []) := by
-    intro yt cache
-    simp only [pmf_norm, withSampleList, ForkingReduction.gameHandler, List.tail_nil]
   have hsim := run_interpret_map_state (oracle C)
     (fun yt st =>
       withSampleList () (ForkingReduction.gameHandler (FiatShamirNIZK.plainSigner (Z := Z)))
         (.inr yt) st)
     (fun cache => ((cache, ([] : List (Y × T))), ([] : List Unit)))
-    hstep (A.prove y s) []
+    (fun yt cache => by simp only [pmf_norm, withSampleList, ForkingReduction.gameHandler,
+      List.tail_nil])
+    (A.prove y s) []
   rw [liftPlainProve, run_interpret_map, interpret_interpret]
   simp only [PMF.monad_map_eq_map, PMF.bind_map, interpret_query]
   rw [← hsim]
@@ -812,12 +764,8 @@ private theorem fork_plain_le_extractGame [DecidableEq Y] [DecidableEq T] [Finty
     simp only [FiatShamirNIZK.check, Prod.mk.injEq, Bool.and_eq_true, decide_eq_true_eq]
       at hpt hv hv'
     obtain ⟨hy, ht⟩ := hpt
-    have hacc : P.Accepts y o.commitment o.challenge o.response := by
-      simpa only [SigmaProtocol.Accepts, hv.1] using hv.2
-    have hacc' : P.Accepts y o.commitment o'.challenge o'.response := by
-      simpa only [SigmaProtocol.Accepts, hv'.1, ht] using hv'.2
-    have hR := hsound _ _ _ _ _ hne hacc hacc'
-    simp [hR]
+    simp [hsound _ _ _ _ _ hne (by simpa only [SigmaProtocol.Accepts, hv.1] using hv.2)
+      (by simpa only [SigmaProtocol.Accepts, hv'.1, ht] using hv'.2)]
 
 /-- Concrete extraction bound for one Sigma protocol and statement, a step toward
 [BonehShoup2023], Theorem 20.2, not the cited result (proved via the general forking inequality of
@@ -869,13 +817,6 @@ theorem succProbability_fiatShamirNIZKPokKeyGen_le [DecidableEq Y] [DecidableEq 
               (fun w => w.getD (Classical.arbitrary X)))) := by
   set first : PMF ((X × Y) × A.Coins) :=
     keyGen.bind fun key => A.coins.map fun s => (key, s)
-  have hp : (keyGen.bind fun (_, y) => fiatShamirNIZKPokGame P A y) true ≤
-      first.bind (fun ks =>
-        ((interpret countingUniform (plainForkingProg P A ks.1.2 ks.2)).run 0).map
-          fun ((_, outcome), _) => outcome.won) true + 0 := by
-    rw [add_zero]
-    simp only [pmf_norm, first, pokGame_eq_plainForkingProg]
-    exact le_rfl
   have hD : (Forking.fork first (forkingAlgorithm (Classical.arbitrary C) (Qro + 1)
       fun ks => plainForkingProg P A ks.1.2 ks.2)).map Option.isSome true ≤
       oneWayGame keyGen R (fun y =>
@@ -883,11 +824,9 @@ theorem succProbability_fiatShamirNIZKPokKeyGen_le [DecidableEq Y] [DecidableEq 
           (fun w => w.getD (Classical.arbitrary X))) true := by
     have hfork : Forking.fork first (forkingAlgorithm (Classical.arbitrary C) (Qro + 1)
         fun ks => plainForkingProg P A ks.1.2 ks.2) =
-        keyGen.bind fun key =>
-          Forking.fork A.coins
-            (forkingAlgorithm (Classical.arbitrary C) (Qro + 1) (plainForkingProg P A key.2)) := by
-      simp only [pmf_norm, first, Forking.fork]
-      rfl
+        keyGen.bind fun key => Forking.fork A.coins
+          (forkingAlgorithm (Classical.arbitrary C) (Qro + 1) (plainForkingProg P A key.2)) := by
+      simp only [pmf_norm, first, Forking.fork]; rfl
     rw [hfork, PMF.map_bind]
     simp only [pmf_norm, oneWayGame]
     refine Probability.PMF.bind_apply_mono_on_support _ _ fun key hkey => ?_
@@ -895,15 +834,24 @@ theorem succProbability_fiatShamirNIZKPokKeyGen_le [DecidableEq Y] [DecidableEq 
     simp only [fiatShamirNIZKExtractGame, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
     refine Probability.PMF.bind_apply_mono_on_support _ _ fun res _ => ?_
     cases res <;> simp
-  have h := ForkingReduction.toReal_le_add_sqrt_fork_of_le first FiatShamirNIZK.plainSigner
+  have h := ForkingReduction.toReal_le_add_sqrt_fork_of_le
+    (p := (keyGen.bind fun (_, y) => fiatShamirNIZKPokGame P A y) true)
+    first FiatShamirNIZK.plainSigner
     (fun ks => FiatShamirNIZK.check P fun y' => decide (y' = ks.1.2))
     (fun _ => FiatShamirNIZK.rejectsProgrammed _ _ _ _ _)
     (fun ks => liftPlainProve ks.1.2 (A.prove ks.1.2 ks.2)) (fun _ => [])
-    (fun ks => isCostBounded_liftPlainProve (hQro ks.1.2 ks.2)) ENNReal.zero_ne_top hp hD
+    (fun ks => isCostBounded_liftPlainProve (hQro ks.1.2 ks.2)) ENNReal.zero_ne_top
+    (by simp only [pmf_norm, first, pokGame_eq_plainForkingProg, plainForkingProg, add_zero,
+      le_rfl]) hD
     (PMF.apply_ne_top _ _)
   simp only [Game.succProbability, ENNReal.coe_toNNReal_eq_toReal]
   push_cast at h ⊢
   linarith [ENNReal.toReal_zero]
+
+private theorem succProbability_bind_pure_eq_zero {α : Type} (μ : PMF α) (p : α → Bool)
+    (hfalse : ∀ a, p a = false) :
+    (Game.succProbability (do let a ← μ; return p a) : ℝ) = 0 := by
+  simp [Game.succProbability, hfalse]
 
 /-- Concrete soundness bound on one fixed false statement, a step toward [BonehShoup2023],
 Theorem 20.2, not the cited result: if `y` has no witness in `R`, any cheating prover making at most
@@ -923,22 +871,13 @@ theorem succProbability_fiatShamirNIZKPokGame_le_of_false [DecidableEq Y] [Decid
     (Game.succProbability (fiatShamirNIZKPokGame P A y) : ℝ) ≤
       (Qro + 1) / Fintype.card C := by
   classical
-  have h := succProbability_fiatShamirNIZKPokGame_le hsound A y hQro
   have hzero :
       (Game.succProbability
-        (fiatShamirNIZKExtractGame R (fiatShamirNIZKExtract P extract A Qro y) y) : ℝ) = 0 := by
-    have heq :
-        fiatShamirNIZKExtractGame R (fiatShamirNIZKExtract P extract A Qro y) y =
-          PMF.pure false := by
-      simp only [fiatShamirNIZKExtractGame, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-      refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false)
-        fun res _ => ?_).trans (PMF.bind_const _ _)
-      cases res with
+        (fiatShamirNIZKExtractGame R (fiatShamirNIZKExtract P extract A Qro y) y) : ℝ) = 0 :=
+    succProbability_bind_pure_eq_zero _ _ fun
       | none => rfl
-      | some w => simp [hfalse w]
-    simp [heq, Game.succProbability]
-  rw [hzero, mul_zero, Real.sqrt_zero, add_zero] at h
-  exact h
+      | some w => by simp [hfalse w]
+  simpa [hzero] using succProbability_fiatShamirNIZKPokGame_le hsound A y hQro
 
 /-! ### Simulation-extractability (adaptive multi-theorem proof of knowledge) -/
 
@@ -1057,9 +996,9 @@ private noncomputable def simForkCoins [Fintype C] [Nonempty C]
   let samples ← (PMF.iid src.coins Q).map List.ofFn
   return (s, samples)
 
-/-- **Witness-free simulation-extractability rewinding extractor** parameterized by an explicit
-`SimCoinSource` (derived adaptive multi-theorem reduction combining `SimCoinSource` presampling with
-[BellareNeven2006], Lemma 1). -/
+/-- Query-only witness-free simulation-extractability rewinding extractor parameterized by an
+explicit `SimCoinSource` (derived adaptive multi-theorem reduction combining `SimCoinSource`
+presampling with [BellareNeven2006], Lemma 1; no efficiency certificate, `#5293`). -/
 noncomputable def fiatShamirNIZKSimExtractWith [DecidableEq Y] [DecidableEq T]
     [Fintype C] [Nonempty C] [DecidableEq C] {W : Type}
     {simulate : Y → C → PMF (T × Z)} (P : SigmaProtocol X Y T C Z)
@@ -1076,9 +1015,9 @@ noncomputable def fiatShamirNIZKSimExtractWith [DecidableEq Y] [DecidableEq T]
             extract out.2.message out.2.commitment out.2.challenge out.2.response
               out'.2.challenge out'.2.response)
 
-/-- **Witness-free simulation-extractability rewinding extractor** over finite statement and
-transcript spaces (`admissible = true`), answering prove queries with `simulate` and rewinding hash
-queries via `Forking.fork`. -/
+/-- Query-only witness-free simulation-extractability rewinding extractor over finite statement
+and transcript spaces (`admissible = true`), answering prove queries with `simulate` and rewinding
+hash queries via `Forking.fork` (no efficiency certificate; `#5293`). -/
 noncomputable def fiatShamirNIZKSimExtract [DecidableEq Y] [DecidableEq T]
     [Fintype Y] [Finite T] [Finite Z] [Fintype C] [Nonempty C] [DecidableEq C] {W : Type}
     (P : SigmaProtocol X Y T C Z) (simulate : Y → C → PMF (T × Z))
@@ -1104,10 +1043,8 @@ private theorem gameHandler_bind_eq_nizkSimExtHandler [DecidableEq Y] [Decidable
     src.coins.bind (fun r => ForkingReduction.gameHandler (simSigner src valid) r q st) =
       nizkSimExtHandler simulate valid q st := by
   obtain ⟨cache, proved⟩ := st
-  cases q with
-  | inl xy =>
-    obtain ⟨x, y⟩ := xy
-    by_cases hv : valid x y = true
+  rcases q with ⟨x, y⟩ | yt
+  · by_cases hv : valid x y = true
     · simp only [pmf_norm, ForkingReduction.gameHandler, FiatShamirNIZK.signer, nizkSimExtHandler,
         nizkSimProve, hv, ↓reduceDIte, ↓reduceIte, ForkingReduction.recordGame]
       have hmap := congrArg
@@ -1116,11 +1053,9 @@ private theorem gameHandler_bind_eq_nizkSimExtHandler [DecidableEq Y] [Decidable
             (y, v.1) :: proved)))
         (src.map_eval y)
       simpa only [pmf_norm, simulateConversation] using hmap
-    · simp only [Bool.not_eq_true] at hv
-      simp only [ForkingReduction.gameHandler, FiatShamirNIZK.signer, hv, Bool.false_eq_true,
-        ↓reduceDIte, nizkSimExtHandler, ↓reduceIte, ForkingReduction.recordGame, PMF.bind_const]
-  | inr yt =>
-    simp only [ForkingReduction.gameHandler, nizkSimExtHandler, PMF.bind_const]
+    · simp [ForkingReduction.gameHandler, FiatShamirNIZK.signer, nizkSimExtHandler,
+        ForkingReduction.recordGame, hv]
+  · simp only [ForkingReduction.gameHandler, nizkSimExtHandler, PMF.bind_const]
 
 private theorem simExtGameOn_eq_simForkingProg [DecidableEq Y] [DecidableEq T] [Fintype C]
     [Nonempty C] {simulate : Y → C → PMF (T × Z)} (P : SigmaProtocol X Y T C Z)
@@ -1136,29 +1071,18 @@ private theorem simExtGameOn_eq_simForkingProg [DecidableEq Y] [DecidableEq T] [
   refine congrArg A.coins.bind (funext fun s => ?_)
   have hpre := (hA s).isQueryBounded.run_interpret_presample src.coins
     (simSigner src valid).fallback (ForkingReduction.gameHandler (simSigner src valid)) ([], [])
-  have hstep :
-      (fun q state =>
-        src.coins.bind fun value =>
-          ForkingReduction.gameHandler (simSigner src valid) value q state) =
-      nizkSimExtHandler simulate valid :=
-    funext fun q => funext fun state => gameHandler_bind_eq_nizkSimExtHandler src valid q state
-  rw [hstep] at hpre
-  have hfin :
-      ((interpret (nizkSimExtHandler simulate valid) (A.prove s)).run ([], [])).bind
-        (fun ((y, prf), (cache, proved)) =>
-          ((interpret (oracle C) (fiatShamirNIZKVerify P y prf)).run cache).bind
-            fun (acc, _) => PMF.pure (admissible y && acc && !proved.contains (y, prf.1))) =
-      ((interpret (nizkSimExtHandler simulate valid) (A.prove s)).run ([], [])).bind
-        (ForkingReduction.finishGame (FiatShamirNIZK.check P admissible)) := by
-    refine congrArg (PMF.bind _) (funext fun ((y, prf), (cache, proved)) => ?_)
+  simp only [gameHandler_bind_eq_nizkSimExtHandler src valid] at hpre
+  have hfin : (fun ((y, prf), (cache, proved)) =>
+        ((interpret (oracle C) (fiatShamirNIZKVerify P y prf)).run cache).bind
+          fun (acc, _) => PMF.pure (admissible y && acc && !proved.contains (y, prf.1))) =
+      ForkingReduction.finishGame (FiatShamirNIZK.check P admissible) := by
+    funext ((y, prf), (cache, proved))
     simp only [ForkingReduction.finishGame, FiatShamirNIZK.check, fiatShamirNIZKVerify,
       interpret_map, interpret_query, StateT.run_map, PMF.monad_map_eq_map, PMF.bind_map,
       Function.comp_def]
     exact (PMF.bind_pure_comp _ _).symm
   rw [hfin, ← hpre, PMF.bind_bind]
-  refine congrArg (PMF.bind _) (funext fun samples => ?_)
-  rw [PMF.bind_map]
-  rfl
+  exact congrArg (PMF.bind _) (funext fun _ => PMF.bind_map _ _ _)
 
 private theorem fork_sim_le_simExtractGame [DecidableEq Y] [DecidableEq T] [Fintype C]
     [Nonempty C] [DecidableEq C] {W : Type} {P : SigmaProtocol X Y T C Z} {R : W → Y → Prop}
@@ -1184,12 +1108,8 @@ private theorem fork_sim_le_simExtractGame [DecidableEq Y] [DecidableEq T] [Fint
       (fun s => A.prove s.1) (fun s => s.2) hresult
     simp only [FiatShamirNIZK.check, Prod.mk.injEq, Bool.and_eq_true] at hpt hv hv'
     obtain ⟨hy, ht⟩ := hpt
-    have hacc' :
-        P.Accepts o.message o.commitment o'.challenge o'.response := by
-      simpa only [SigmaProtocol.Accepts, hy, ht] using hv'.2
-    have hR := hsound _ _ _ _ _ _ hne hv.2 hacc'
-    have hadm := hv.1
-    simp [hadm, hR]
+    simp [hv.1, hsound _ _ _ _ _ _ hne hv.2
+      (by simpa only [SigmaProtocol.Accepts, hy, ht] using hv'.2)]
 
 /-- Concrete simulation-extraction bound against simulated proofs for one Sigma protocol, derived
 here and not a result of [BonehShoup2023] (general `SimCoinSource` and `admissible` form, via
@@ -1261,29 +1181,21 @@ theorem succProbability_fiatShamirNIZKRealExtGameOn_le [DecidableEq Y] [Decidabl
         √((Qro + 1) * Game.succProbability
           (fiatShamirNIZKSimExtractGame R admissible
             (fiatShamirNIZKSimExtractWith P src extract valid admissible A Qp Qro))) := by
-  let post : (Y × (T × Z)) × ExtGameState Y T C → PMF Bool :=
-    fun ((y, prf), (cache, proved)) =>
-      ((interpret (oracle C) (fiatShamirNIZKVerify P y prf)).run cache).bind
-        fun (acc, _) => PMF.pure (admissible y && acc && !proved.contains (y, prf.1))
   have hhop : fiatShamirNIZKRealExtGameOn admissible P valid A true ≤
       fiatShamirNIZKSimExtGameOn admissible P simulate valid A true +
         (Qp * (Qp + Qro) : ℕ) * (δ : ℝ≥0∞) := by
     simp only [fiatShamirNIZKRealExtGameOn, fiatShamirNIZKSimExtGameOn, PMF.monad_bind_eq_bind,
       PMF.monad_pure_eq_pure]
     exact Probability.PMF.bind_apply_le_add_const_on_support _ _ fun s _ =>
-      extHandlers_bind_apply_le hvalid hHVZK hUnpred (hA s) post true
+      extHandlers_bind_apply_le hvalid hHVZK hUnpred (hA s) _ true
   have hsim := succProbability_fiatShamirNIZKSimExtGameOn_le hsound src valid admissible hA
   have htop : ((Qp * (Qp + Qro) : ℕ) : ℝ≥0∞) * (δ : ℝ≥0∞) ≠ ⊤ :=
     ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) ENNReal.coe_ne_top
-  have hrealLe : (Game.succProbability (fiatShamirNIZKRealExtGameOn admissible P valid A) : ℝ) ≤
-      (Game.succProbability (fiatShamirNIZKSimExtGameOn admissible P simulate valid A) : ℝ) +
-        Qp * (Qp + Qro) * δ := by
-    simp only [Game.succProbability, ENNReal.coe_toNNReal_eq_toReal]
-    have hle := ENNReal.toReal_mono (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, htop⟩) hhop
-    rw [ENNReal.toReal_add (PMF.apply_ne_top _ _) htop, ENNReal.toReal_mul,
-      ENNReal.toReal_natCast, ENNReal.coe_toReal] at hle
-    push_cast at hle
-    linarith
+  have hle := ENNReal.toReal_mono (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, htop⟩) hhop
+  rw [ENNReal.toReal_add (PMF.apply_ne_top _ _) htop, ENNReal.toReal_mul,
+    ENNReal.toReal_natCast, ENNReal.coe_toReal] at hle
+  simp only [Game.succProbability, ENNReal.coe_toNNReal_eq_toReal] at hsim ⊢
+  push_cast at hle
   linarith
 
 /-- The concrete simulation-extraction bound of `succProbability_fiatShamirNIZKRealExtGameOn_le`
@@ -1326,33 +1238,24 @@ theorem succProbability_fiatShamirNIZKFreshStmtGameOn_le [DecidableEq Y] [Decida
         √((Qro + 1) * Game.succProbability
           (fiatShamirNIZKSimExtractGame R admissible
             (fiatShamirNIZKSimExtractWith P src extract valid admissible A Qp Qro))) := by
-  have hmono : fiatShamirNIZKFreshStmtGameOn admissible P valid A true ≤
-      fiatShamirNIZKRealExtGameOn admissible P valid A true := by
-    simp only [fiatShamirNIZKFreshStmtGameOn, fiatShamirNIZKRealExtGameOn, PMF.monad_bind_eq_bind,
-      PMF.monad_pure_eq_pure]
-    refine Probability.PMF.bind_apply_mono_on_support _ _ fun s _ => ?_
-    refine Probability.PMF.bind_apply_mono_on_support _ _ fun ((y, prf), (cache, proved)) _ => ?_
-    refine Probability.PMF.bind_apply_mono_on_support _ _ fun (acc, _) _ => ?_
-    by_cases hmem : (y, prf.1) ∈ proved
-    · have hy : y ∈ proved.map Prod.fst := List.mem_map_of_mem hmem
-      simp [hy]
-    · by_cases hacc : admissible y = true ∧ acc = true
-      · refine (PMF.coe_le_one _ _).trans_eq ?_
-        simp [hacc.1, hacc.2, hmem]
-      · cases hadm : admissible y <;> cases ha : acc
-        · simp
-        · simp
-        · simp
-        · exact absurd ⟨hadm, ha⟩ hacc
-  refine le_trans ?_
+  refine le_trans (NNReal.coe_le_coe.mpr (ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_))
     (succProbability_fiatShamirNIZKRealExtGameOn_le hvalid hsound hHVZK hUnpred src admissible hA)
-  simp only [Game.succProbability, ENNReal.coe_toNNReal_eq_toReal]
-  exact ENNReal.toReal_mono (PMF.apply_ne_top _ _) hmono
+  simp only [fiatShamirNIZKFreshStmtGameOn, fiatShamirNIZKRealExtGameOn, PMF.monad_bind_eq_bind,
+    PMF.monad_pure_eq_pure]
+  refine Probability.PMF.bind_apply_mono_on_support _ _ fun s _ =>
+    Probability.PMF.bind_apply_mono_on_support _ _ fun ((y, prf), (cache, proved)) _ =>
+      Probability.PMF.bind_apply_mono_on_support _ _ fun (acc, _) _ => ?_
+  cases admissible y && acc
+  · simp
+  · by_cases hmem : (y, prf.1) ∈ proved
+    · simp [List.mem_map_of_mem (f := Prod.fst) hmem]
+    · exact (PMF.coe_le_one _ _).trans_eq (by simp [hmem])
 
-/-- Concrete adaptive soundness bound on false statements for one Sigma protocol, derived here: if
-every statement accepted by `admissible` lacks a witness in `R`, then even after `Qp` adaptive
-prove queries on valid statements, `A` produces an accepted proof on an `admissible` false
-statement with probability at most `Qp * (Qp + Qro) * δ + (Qro + 1) / |C|`. -/
+/-- Concrete query-only adaptive false-statement soundness step for one Sigma protocol, derived
+here (no simulator or extractor efficiency claim; `#5293`): if every statement accepted by
+`admissible` lacks a witness in `R`, then even after `Qp` adaptive prove queries on valid
+statements, `A` produces an accepted proof on an `admissible` false statement with probability at
+most `Qp * (Qp + Qro) * δ + (Qro + 1) / |C|`. -/
 theorem succProbability_fiatShamirNIZKRealExtGameOn_le_of_false [DecidableEq Y] [DecidableEq T]
     [Fintype C] [Nonempty C] {W : Type} {P : SigmaProtocol X Y T C Z}
     {R_honest : X → Y → Prop} {R : W → Y → Prop}
@@ -1368,27 +1271,16 @@ theorem succProbability_fiatShamirNIZKRealExtGameOn_le_of_false [DecidableEq Y] 
     (Game.succProbability (fiatShamirNIZKRealExtGameOn admissible P valid A) : ℝ) ≤
       Qp * (Qp + Qro) * δ + (Qro + 1) / Fintype.card C := by
   classical
-  have h := succProbability_fiatShamirNIZKRealExtGameOn_le hvalid hsound hHVZK hUnpred src
-    admissible hA
   have hzero :
       (Game.succProbability
         (fiatShamirNIZKSimExtractGame R admissible
-          (fiatShamirNIZKSimExtractWith P src extract valid admissible A Qp Qro)) : ℝ) = 0 := by
-    have heq :
-        fiatShamirNIZKSimExtractGame R admissible
-          (fiatShamirNIZKSimExtractWith P src extract valid admissible A Qp Qro) =
-        PMF.pure false := by
-      simp only [fiatShamirNIZKSimExtractGame, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-      refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false)
-        fun res _ => ?_).trans (PMF.bind_const _ _)
-      rcases res with _ | ⟨y, w⟩
-      · rfl
-      · by_cases hadm : admissible y = true
-        · simp [hadm, hfalse y hadm w]
-        · simp [Bool.eq_false_iff.mpr hadm]
-    simp [heq, Game.succProbability]
-  rw [hzero, mul_zero, Real.sqrt_zero, add_zero] at h
-  exact h
+          (fiatShamirNIZKSimExtractWith P src extract valid admissible A Qp Qro)) : ℝ) = 0 :=
+    succProbability_bind_pure_eq_zero _ _ fun
+      | none => rfl
+      | some (y, w) => by
+        by_cases hadm : admissible y = true <;> simp [hadm, hfalse y]
+  simpa [hzero] using succProbability_fiatShamirNIZKRealExtGameOn_le hvalid hsound hHVZK hUnpred
+    src admissible hA
 
 /-! ### Specializations to `SigmaProtocol.linear` and `SigmaProtocol.schnorr` -/
 
@@ -1432,7 +1324,8 @@ theorem linear_unpredictableCommitments_of_injective (ψ : Y → M →ₗ[ZMod q
     simp only [pmf_norm, simulateConversation, linearSimulate]
     rfl
 
-/-- Adaptive multi-theorem NIZK zero-knowledge bound for `SigmaProtocol.linear`. -/
+/-- Concrete query-only adaptive multi-theorem NIZK zero-knowledge step for
+`SigmaProtocol.linear` (no simulator efficiency claim; `#5293`). -/
 theorem linear_advantage_fiatShamirNIZKRealGame_simGame_le [DecidableEq Y] [Fintype C]
     [Nonempty C] (ψ : Y → M →ₗ[ZMod q] N) (u : Y → N) (ι : C ↪ ZMod q)
     (hinj : ∀ x y, ψ y x = u y → Function.Injective (ψ y))
@@ -1442,15 +1335,15 @@ theorem linear_advantage_fiatShamirNIZKRealGame_simGame_le [DecidableEq Y] [Fint
       (fiatShamirNIZKRealGame (linear ψ u ι) (fun x y => decide (ψ y x = u y)) D)
       (fiatShamirNIZKSimGame (linearSimulate ψ u ι) (fun x y => decide (ψ y x = u y)) D) : ℝ) ≤
       Qp * (Qp + Qro) / Fintype.card M := by
-  have h := NNReal.coe_le_coe.mpr
-    (advantage_fiatShamirNIZKRealGame_simGame_le
-      (fun x y h => of_decide_eq_true h)
-      (linear_specialHVZK ψ u ι)
-      (linear_unpredictableCommitments_of_injective ψ u ι hinj) hD)
   simpa only [NNReal.coe_mul, NNReal.coe_add, NNReal.coe_inv, NNReal.coe_natCast,
-    div_eq_mul_inv] using h
+    div_eq_mul_inv] using NNReal.coe_le_coe.mpr
+      (advantage_fiatShamirNIZKRealGame_simGame_le
+        (fun x y h => of_decide_eq_true h)
+        (linear_specialHVZK ψ u ι)
+        (linear_unpredictableCommitments_of_injective ψ u ι hinj) hD)
 
-/-- Plain ROM proof-of-knowledge bound for `SigmaProtocol.linear` when `q` is prime. -/
+/-- Concrete query-only plain ROM extraction step for `SigmaProtocol.linear` when `q` is prime
+(no extractor efficiency claim; `#5293`). -/
 theorem linear_succProbability_fiatShamirNIZKPokGame_le [Fact q.Prime] [DecidableEq Y]
     [Fintype C] [Nonempty C] [DecidableEq C]
     (ψ : Y → M →ₗ[ZMod q] N) (u : Y → N) (ι : C ↪ ZMod q)
@@ -1463,8 +1356,9 @@ theorem linear_succProbability_fiatShamirNIZKPokGame_le [Fact q.Prime] [Decidabl
             (fiatShamirNIZKExtract (linear ψ u ι) (linearExtract ι) A Qro y) y)) :=
   succProbability_fiatShamirNIZKPokGame_le (linear_specialSoundness ψ u ι) A y hQro
 
-/-- Adaptive multi-theorem simulation-extractability bound for `SigmaProtocol.linear` when `q` is
-prime (requiring no finiteness on `Y` or `N`). -/
+/-- Concrete query-only adaptive multi-theorem simulation-extraction step for
+`SigmaProtocol.linear` when `q` is prime (requiring no finiteness on `Y` or `N`; no simulator or
+extractor efficiency claim, `#5293`). -/
 theorem linear_succProbability_fiatShamirNIZKRealExtGame_le [Fact q.Prime] [DecidableEq Y]
     [Fintype C] [Nonempty C] [DecidableEq C]
     (ψ : Y → M →ₗ[ZMod q] N) (u : Y → N) (ι : C ↪ ZMod q)
@@ -1479,13 +1373,13 @@ theorem linear_succProbability_fiatShamirNIZKRealExtGame_le [Fact q.Prime] [Deci
           (fiatShamirNIZKSimExtractGame (fun x y => ψ y x = u y) admissible
             (fiatShamirNIZKSimExtractWith (linear ψ u ι) (linearSimCoinSource ψ u ι)
               (linearExtract ι) (fun x y => decide (ψ y x = u y)) admissible A Qp Qro))) := by
-  have h := succProbability_fiatShamirNIZKRealExtGameOn_le
-    (fun x y hv => of_decide_eq_true hv)
-    (linear_specialSoundness ψ u ι)
-    (linear_specialHVZK ψ u ι)
-    (linear_unpredictableCommitments_of_injective ψ u ι hinj)
-    (linearSimCoinSource ψ u ι) admissible hA
-  simpa only [NNReal.coe_inv, NNReal.coe_natCast, div_eq_mul_inv] using h
+  simpa only [NNReal.coe_inv, NNReal.coe_natCast, div_eq_mul_inv] using
+    succProbability_fiatShamirNIZKRealExtGameOn_le
+      (fun x y hv => of_decide_eq_true hv)
+      (linear_specialSoundness ψ u ι)
+      (linear_specialHVZK ψ u ι)
+      (linear_unpredictableCommitments_of_injective ψ u ι hinj)
+      (linearSimCoinSource ψ u ι) admissible hA
 
 end Linear
 
@@ -1514,8 +1408,8 @@ theorem schnorr_fiatShamirNIZK_complete [Fintype C] [Nonempty C]
       return acc) = PMF.pure true :=
   fiatShamirNIZK_complete schnorr_complete hαu cache
 
-/-- Adaptive multi-theorem NIZK zero-knowledge bound `Qp * (Qp + Qro) / q` for Schnorr Fiat–Shamir
-NIZK proofs when `g ≠ 0`. -/
+/-- Concrete query-only adaptive multi-theorem NIZK zero-knowledge step `Qp * (Qp + Qro) / q` for
+Schnorr Fiat–Shamir NIZK proofs when `g ≠ 0` (no simulator efficiency claim; `#5293`). -/
 theorem schnorr_advantage_fiatShamirNIZKRealGame_simGame_le [Fintype C] [Nonempty C]
     (hg : g ≠ 0)
     {D : OracleComp (NIZKDistinguisherSpec (ZMod q) G G C (ZMod q)) Bool} {Qp Qro : ℕ}
@@ -1526,15 +1420,15 @@ theorem schnorr_advantage_fiatShamirNIZKRealGame_simGame_le [Fintype C] [Nonempt
         (linearSimulate (fun _ => LinearMap.toSpanSingleton (ZMod q) G g) id ι)
         (fun α u => decide (α • g = u)) D) : ℝ) ≤
       Qp * (Qp + Qro) / q := by
-  have h := NNReal.coe_le_coe.mpr
-    (advantage_fiatShamirNIZKRealGame_simGame_le
-      (fun α u hv => of_decide_eq_true hv)
-      schnorr_specialHVZK
-      (schnorr_unpredictableCommitments (ι := ι) hg) hD)
   simpa only [NNReal.coe_mul, NNReal.coe_add, NNReal.coe_inv, NNReal.coe_natCast,
-    div_eq_mul_inv] using h
+    div_eq_mul_inv] using NNReal.coe_le_coe.mpr
+      (advantage_fiatShamirNIZKRealGame_simGame_le
+        (fun α u hv => of_decide_eq_true hv)
+        schnorr_specialHVZK
+        (schnorr_unpredictableCommitments (ι := ι) hg) hD)
 
-/-- Plain ROM proof-of-knowledge bound for Schnorr Fiat–Shamir NIZK proofs. -/
+/-- Concrete query-only plain ROM extraction step for Schnorr Fiat–Shamir NIZK proofs (no
+extractor efficiency claim; `#5293`). -/
 theorem schnorr_succProbability_fiatShamirNIZKPokGame_le [Fintype C] [Nonempty C] [DecidableEq C]
     (A : NIZKProver G G C (ZMod q)) {Qro : ℕ} (u : G)
     (hQro : ∀ s, IsQueryBounded (A.prove u s) Qro) :
@@ -1545,9 +1439,10 @@ theorem schnorr_succProbability_fiatShamirNIZKPokGame_le [Fintype C] [Nonempty C
             (fiatShamirNIZKExtract (schnorr ι g) (linearExtract ι) A Qro u) u)) :=
   succProbability_fiatShamirNIZKPokGame_le schnorr_specialSoundness A u hQro
 
-/-- Adaptive multi-theorem simulation-extractability bound
+/-- Concrete query-only adaptive multi-theorem simulation-extraction step
 `Qp * (Qp + Qro) / q + (Qro + 1) / |C| + √((Qro + 1) * ε')` for Schnorr Fiat–Shamir NIZK proofs
-when `g ≠ 0` (requiring no finiteness assumption on `G`). -/
+when `g ≠ 0` (requiring no finiteness assumption on `G`; no simulator or extractor efficiency
+claim, `#5293`). -/
 theorem schnorr_succProbability_fiatShamirNIZKRealExtGame_le [Fintype C] [Nonempty C]
     [DecidableEq C] (hg : g ≠ 0) (admissible : G → Bool)
     {A : NIZKSimProver (ZMod q) G G C (ZMod q)} {Qp Qro : ℕ} (hA : A.CallBounded Qp Qro) :
@@ -1560,14 +1455,14 @@ theorem schnorr_succProbability_fiatShamirNIZKRealExtGame_le [Fintype C] [Nonemp
             (fiatShamirNIZKSimExtractWith (schnorr ι g)
               (linearSimCoinSource (fun _ => LinearMap.toSpanSingleton (ZMod q) G g) id ι)
               (linearExtract ι) (fun α u => decide (α • g = u)) admissible A Qp Qro))) := by
-  have h := succProbability_fiatShamirNIZKRealExtGameOn_le
-    (fun α u hv => of_decide_eq_true hv)
-    schnorr_specialSoundness
-    schnorr_specialHVZK
-    (schnorr_unpredictableCommitments (ι := ι) hg)
-    (linearSimCoinSource (fun _ => LinearMap.toSpanSingleton (ZMod q) G g) id ι)
-    admissible hA
-  simpa only [NNReal.coe_inv, NNReal.coe_natCast, div_eq_mul_inv] using h
+  simpa only [NNReal.coe_inv, NNReal.coe_natCast, div_eq_mul_inv] using
+    succProbability_fiatShamirNIZKRealExtGameOn_le
+      (fun α u hv => of_decide_eq_true hv)
+      schnorr_specialSoundness
+      schnorr_specialHVZK
+      (schnorr_unpredictableCommitments (ι := ι) hg)
+      (linearSimCoinSource (fun _ => LinearMap.toSpanSingleton (ZMod q) G g) id ι)
+      admissible hA
 
 end Schnorr
 

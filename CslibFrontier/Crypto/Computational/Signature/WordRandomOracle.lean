@@ -14,13 +14,11 @@ public import CslibFrontier.Crypto.Game
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.QueryBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.Substitution
 import CslibFrontier.Crypto.Game.Forgery
-import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Native word forgers in the typed random-oracle signature world
@@ -66,6 +64,9 @@ certify their native realization or the complete forking reduction.
   full guarded, truncated and decoded replay input.
 * `Cslib.Crypto.Protocols.ROMSignature.savedWordReplay_eq_interpret`: every guarded replay is the
   raw-call replay, interpreted by its channel calls.
+* `Cslib.Crypto.Protocols.ROMSignature.interpret_sumHandler_savedWordReplay`,
+  `Cslib.Crypto.Protocols.ROMSignature.runWith_savedWordReplay`: interpreting or running a native
+  guarded replay drops the unused private-sampling branch and runs the raw-call replay directly.
 * `Cslib.Crypto.Protocols.ROMSignature.isQueryBounded_savedWordReplay`,
   `Cslib.Crypto.Protocols.ROMSignature.callBounded_savedCoinForger`: every key and tape obey the
   parameter-only call budget, and the signing and hash budgets.
@@ -74,6 +75,13 @@ certify their native realization or the complete forking reduction.
 * `Cslib.Crypto.Protocols.ROMSignature.exists_eufCmaGame_savedCoinForger`,
   `Cslib.Crypto.Protocols.ROMSignature.exists_sufCmaGame_savedCoinForger`: equality of each native
   word game and its explicit-coin typed game.
+* `Cslib.Crypto.Protocols.ROMSignature.capRawWord`,
+  `Cslib.Crypto.Protocols.ROMSignature.isQueryBounded_capRawWord`,
+  `Cslib.Crypto.Protocols.ROMSignature.interpret_sumHandler_runCoins`,
+  `Cslib.Crypto.Protocols.ROMSignature.concreteCoinForger`,
+  `Cslib.Crypto.Protocols.ROMSignature.callBounded_concreteCoinForger`,
+  `Cslib.Crypto.Protocols.ROMSignature.wordEufCmaGame_eq_concreteCoinForger`: query-capped explicit
+  coin adapter for fixed-clock raw oracle machines.
 
 ## References
 
@@ -117,12 +125,11 @@ theorem run_interpret_routeWordProgram (digestEncoding : Digest ↪ List Bool)
         program s := by
   have hlift
       (p : OracleComp (ForgerSpec (List Bool) (List Bool) (List Bool) Digest) (List Bool)) :
-      liftOracleForger p = OracleComp.liftRight p := by
-    unfold liftOracleForger OracleComp.liftRight ProbOracleComp.query
-    exact (OracleComp.substitute_eq_interpret _ p).symm
+      liftOracleForger p = OracleComp.liftRight p :=
+    (OracleComp.substitute_eq_interpret _ p).symm
   simp only [routeWordProgram, hlift, runWith_norm]
-  apply congrArg (fun oracle => ProbOracleComp.runWith oracle program s)
-  funext request state
+  refine congrArg (ProbOracleComp.runWith · program s) ?_
+  funext _ state
   exact OracleComp.runWith_eq_run_interpret handler _ state
 
 /-- Native replay and typed routing commute as programs, before choosing any oracle world. -/
@@ -181,7 +188,7 @@ def EUFCMA {Digest : ℕ → Type} [∀ n, Fintype (Digest n)] [∀ n, Nonempty 
   Game.Indistinguishable
     (fun forger n => wordEufCmaGame (digestEncoding n) (scheme n) (forger n))
     (fun _ _ => PMF.pure false)
-    (IsOraclePPT (encPair encBits encBits))
+    (IsOraclePPT (encProd encBits encBits))
 
 /-- **Strong existential unforgeability under adaptive chosen-message attack in the random-oracle
 model** (SUF-CMA) of a family of word-interface schemes. The fresh-pair condition and negligible
@@ -205,7 +212,7 @@ def SUFCMA {Digest : ℕ → Type} [∀ n, Fintype (Digest n)] [∀ n, Nonempty 
   Game.Indistinguishable
     (fun forger n => wordSufCmaGame (digestEncoding n) (scheme n) (forger n))
     (fun _ _ => PMF.pure false)
-    (IsOraclePPT (encPair encBits encBits))
+    (IsOraclePPT (encProd encBits encBits))
 
 section EUFCMA
 
@@ -216,7 +223,7 @@ variable {Digest : ℕ → Type} [∀ n, Fintype (Digest n)] [∀ n, Nonempty (D
 /-- EUF-CMA security gives negligible forgery probability for every oracle-PPT word forger. -/
 theorem EUFCMA.negligible (h : EUFCMA digestEncoding scheme)
     (forger : ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool))
-    (hforger : IsOraclePPT (encPair encBits encBits) forger) :
+    (hforger : IsOraclePPT (encProd encBits encBits) forger) :
     Negligible fun n =>
       Game.succProbability (wordEufCmaGame (digestEncoding n) (scheme n) (forger n)) :=
   Game.Indistinguishable.negligible_succProbability h forger hforger
@@ -224,7 +231,7 @@ theorem EUFCMA.negligible (h : EUFCMA digestEncoding scheme)
 /-- Establish EUF-CMA security by bounding every oracle-PPT word forger's success probability. -/
 theorem EUFCMA.of_negligible
     (h : ∀ forger : ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool),
-      IsOraclePPT (encPair encBits encBits) forger →
+      IsOraclePPT (encProd encBits encBits) forger →
       Negligible fun n =>
         Game.succProbability (wordEufCmaGame (digestEncoding n) (scheme n) (forger n))) :
     EUFCMA digestEncoding scheme :=
@@ -242,7 +249,7 @@ variable {Digest : ℕ → Type} [∀ n, Fintype (Digest n)] [∀ n, Nonempty (D
 forger. -/
 theorem SUFCMA.negligible (h : SUFCMA digestEncoding scheme)
     (forger : ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool))
-    (hforger : IsOraclePPT (encPair encBits encBits) forger) :
+    (hforger : IsOraclePPT (encProd encBits encBits) forger) :
     Negligible fun n =>
       Game.succProbability (wordSufCmaGame (digestEncoding n) (scheme n) (forger n)) :=
   Game.Indistinguishable.negligible_succProbability h forger hforger
@@ -250,7 +257,7 @@ theorem SUFCMA.negligible (h : SUFCMA digestEncoding scheme)
 /-- Establish SUF-CMA security by bounding every oracle-PPT word forger's success probability. -/
 theorem SUFCMA.of_negligible
     (h : ∀ forger : ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool),
-      IsOraclePPT (encPair encBits encBits) forger →
+      IsOraclePPT (encProd encBits encBits) forger →
       Negligible fun n =>
         Game.succProbability (wordSufCmaGame (digestEncoding n) (scheme n) (forger n))) :
     SUFCMA digestEncoding scheme :=
@@ -267,26 +274,15 @@ theorem succProbability_wordEufCmaGame_le_wordSufCmaGame {SK : Type}
     (forger : List Bool → WordOracleComp Bool (List Bool × List Bool)) :
     Game.succProbability (wordEufCmaGame digestEncoding scheme forger) ≤
       Game.succProbability (wordSufCmaGame digestEncoding scheme forger) := by
-  apply Game.succProbability_mono
-  unfold wordEufCmaGame wordSufCmaGame worldGame
-  simp only [PMF.monad_bind_eq_bind]
-  refine PMF.bind_apply_mono_on_support _ true fun keys _ => ?_
-  rw [eval_world_worldRealize, eval_world_worldRealize]
-  simp only [PMF.monad_bind_eq_bind]
-  refine PMF.bind_apply_mono_on_support _ true fun ⟨⟨msig, pairs⟩, cache⟩ _ => ?_
-  refine PMF.bind_apply_mono_on_support _ true fun verified _ => ?_
-  by_cases hmsg : (pairs.map Prod.fst).contains msig.1 = true
-  · have hmem : msig.1 ∈ pairs.map Prod.fst := List.contains_iff_mem.mp hmsg
-    simp [hmem]
-  · have hnotmem : msig.1 ∉ pairs.map Prod.fst := fun hmem =>
-      hmsg (List.contains_iff_mem.mpr hmem)
-    have hnotPair : msig ∉ pairs := by
-      have hfreshMessage : freshMessage msig.1 msig.2 pairs = true := by
-        simp only [freshMessage, decide_eq_true_eq]
-        exact hnotmem
-      have hfreshPair := freshPair_of_freshMessage hfreshMessage
-      simpa only [freshPair, decide_eq_true_eq] using hfreshPair
-    simp [hnotmem, hnotPair]
+  simp only [wordEufCmaGame, wordSufCmaGame, worldGame, PMF.monad_bind_eq_bind]
+  refine Game.succProbability_bind_mono_on_support _ fun keys _ => ?_
+  simp only [eval_world_worldRealize, PMF.monad_bind_eq_bind]
+  refine Game.succProbability_bind_mono_on_support _ fun ⟨⟨msig, pairs⟩, _⟩ _ =>
+    Game.succProbability_bind_mono_on_support _ fun verified _ => ?_
+  by_cases hmem : msig.1 ∈ pairs.map Prod.fst
+  · simp [Game.succProbability, hmem]
+  · have hnotPair : msig ∉ pairs := fun h => hmem (List.mem_map_of_mem h)
+    simp [hmem, hnotPair]
 
 /-- Native ROM SUF-CMA security implies native ROM EUF-CMA security for the same scheme family. -/
 theorem SUFCMA.eufCma {Digest : ℕ → Type} [∀ n, Fintype (Digest n)]
@@ -304,7 +300,7 @@ theorem SUFCMA.eufCma {Digest : ℕ → Type} [∀ n, Fintype (Digest n)]
 in unary, then the public key and the saved coin tape as bit words. The parameter and the public
 key are framed. -/
 abbrev encReplayInput : ℕ × List Bool × List Bool ↪ List Bool :=
-  encPair encUnary (encPair encBits encBits)
+  encProd encUnary (encProd encBits encBits)
 
 /-- Guard the public input, truncate the saved tape, and decode the output, with the original
 external channels supplied explicitly. Malformed output uses the existing total pair decoder. -/
@@ -316,38 +312,19 @@ def savedWordReplay {k : ℕ} {Control Query : Type} {spec : OracleSpec Query}
     if pk.length ≤ keyC * (n + 1) ^ keyD then
       (Decoder.bits.pair Decoder.bits).decode <$>
         machine.runCoins query
-          (tape.take (c * ((encPair encUnary encBits (n, pk)).length + 1) ^ d))
-          (encPair encUnary encBits (n, pk))
+          (tape.take (c * ((encProd encUnary encBits (n, pk)).length + 1) ^ d))
+          (encProd encUnary encBits (n, pk))
     else pure ([], [])
 
 /-- The complete guarded, truncated, decoded replay is strict oracle-PPT in its full input,
 including the security parameter, public key, and arbitrary saved tape. -/
 @[fun_prop] theorem isOraclePPTOn_savedWordReplay {k : ℕ} {Control : Type} [Finite Control]
     (machine : MultiTapePTM k Bool Control Bool) (c d keyC keyD : ℕ) :
-    IsOraclePPTOn encReplayInput (encPair encBits encBits)
+    IsOraclePPTOn encReplayInput (encProd encBits encBits)
       (savedWordReplay machine (fun op word => ProbOracleComp.query (op, word)) c d keyC keyD) := by
-  change IsOraclePPTOn encReplayInput (encPair encBits encBits) fun p : ℕ × List Bool × List Bool =>
-    savedWordReplay machine (fun op word => ProbOracleComp.query (op, word)) c d keyC keyD
-      (p.1, p.2.1, p.2.2)
-  simp only [savedWordReplay]
-  apply IsOraclePPTOn.ite
-  · fun_prop
-  · apply IsOraclePPTOn.map _ (Decoder.bits.pair Decoder.bits).computableInPolyTime
-    apply machine.isOraclePPTOn_runCoins.preprocess
-      (prepare := fun p : ℕ × List Bool × List Bool =>
-      (p.2.2.take (c * ((encPair encUnary encBits (p.1, p.2.1)).length + 1) ^ d),
-        encPair encUnary encBits (p.1, p.2.1)))
-    have hin : ComputableInPolyTime
-        (fun p : ℕ × List Bool × List Bool => encPair encUnary encBits (p.1, p.2.1))
-        (encPair encUnary (encPair encBits encBits)) encBits := by
-      apply ComputableInPolyTime.encoding_comp
-      fun_prop
-    have hcut : ComputableInPolyTime
-        (fun p : ℕ × List Bool × List Bool =>
-          c * ((encPair encUnary encBits (p.1, p.2.1)).length + 1) ^ d)
-        (encPair encUnary (encPair encBits encBits)) encUnary := by fun_prop
-    exact (ComputableInPolyTime.bitsTakeWithInput (by fun_prop) hcut).prod hin
-  · fun_prop
+  have _ := machine.isOraclePPTOn_runCoins
+  have _ := (Decoder.bits.pair Decoder.bits).computableInPolyTime
+  realize_ppt [savedWordReplay]
 
 /-- The raw calls of a native word forger: a channel bit and a request word, answered by a word. -/
 abbrev RawWordSpec : OracleSpec (Bool × List Bool) := fun _ => List Bool
@@ -361,12 +338,42 @@ theorem savedWordReplay_eq_interpret {k : ℕ} {Control Query : Type} {spec : Or
       interpret (fun request => query request.1 request.2)
         (savedWordReplay machine (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
           c d keyC keyD input) := by
-  obtain ⟨n, pk, tape⟩ := input
+  rcases input with ⟨n, pk, tape⟩
   simp only [savedWordReplay]
-  split
-  · rw [interpret_map, interpret_runCoins]
-    simp only [interpret_query]
-  · rfl
+  split <;> simp [interpret_map, interpret_runCoins]
+
+/-- Interpreting a native guarded replay through a sum handler drops the unused private-sampling
+branch and interprets the raw-call replay directly through the external handler. -/
+theorem interpret_sumHandler_savedWordReplay {k : ℕ} {Control : Type}
+    {m : Type → Type} [Monad m] [LawfulMonad m]
+    (machine : MultiTapePTM k Bool Control Bool)
+    (left : (n : ℕ) → m (Fin (n + 1)))
+    (right : (q : Bool × List Bool) → m (List Bool))
+    (c d keyC keyD : ℕ) (input : ℕ × List Bool × List Bool) :
+    interpret (sumHandler left right)
+      (savedWordReplay machine (fun op word => ProbOracleComp.query (op, word))
+        c d keyC keyD input) =
+      interpret right
+        (savedWordReplay machine (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
+          c d keyC keyD input) := by
+  rw [savedWordReplay_eq_interpret, interpret_interpret]
+  congr 1 with q
+  exact ProbOracleComp.interpret_query left right (q.1, q.2)
+
+/-- Running a native guarded replay against a stateful PMF oracle drops the unused private-sampling
+branch and runs the raw-call replay directly under `OracleComp.runWith`. -/
+theorem runWith_savedWordReplay {k : ℕ} {Control Store : Type}
+    (machine : MultiTapePTM k Bool Control Bool) (c d keyC keyD : ℕ)
+    (input : ℕ × List Bool × List Bool)
+    (oracle : (q : Bool × List Bool) → StateT Store PMF (List Bool)) (s : Store) :
+    ProbOracleComp.runWith oracle
+      (savedWordReplay machine (fun op word => ProbOracleComp.query (op, word))
+        c d keyC keyD input) s =
+      OracleComp.runWith oracle
+        (savedWordReplay machine (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
+          c d keyC keyD input) s := by
+  rw [ProbOracleComp.runWith_eq_run_interpret, interpret_sumHandler_savedWordReplay,
+    OracleComp.runWith_eq_run_interpret]
 
 /-- A guarded replay whose channel calls each make at most one call makes at most
 `savedCoinBudget` calls, for every public key and every saved tape. -/
@@ -378,15 +385,11 @@ theorem isQueryBounded_savedWordReplay {k : ℕ} {Control Query : Type} {spec : 
     IsQueryBounded (savedWordReplay machine query c d keyC keyD (n, pk, coins))
       (savedCoinBudget c d keyC keyD n) := by
   dsimp only [savedWordReplay]
-  split
-  · rename_i hpk
-    apply (isCostBounded_map_iff _ _ _).mpr
-    have h := machine.isCostBounded_runCoins query 1 hquery
-      (coins.take (c * ((encPair encUnary encBits (n, pk)).length + 1) ^ d))
-      (encPair encUnary encBits (n, pk))
-    apply h.mono
-    simp only [List.length_take, Nat.mul_one]
-    exact (Nat.min_le_left _ _).trans (clock_le_savedCoinBudget c d keyC keyD n hpk)
+  split_ifs with hpk
+  · refine (isCostBounded_map_iff _ _ _).mpr
+      ((machine.isCostBounded_runCoins query 1 hquery _ _).mono ?_)
+    simpa only [List.length_take, Nat.mul_one] using
+      (Nat.min_le_left _ _).trans (clock_le_savedCoinBudget c d keyC keyD n hpk)
   · exact .pure _ _
 
 /-- Use the existing total pair decoder after native replay. Oversized keys make no calls; all
@@ -408,14 +411,9 @@ theorem routeWordProgram_savedWordReplay {k : ℕ} {Control : Type}
       (savedWordReplay machine (fun op word => ProbOracleComp.query (op, word))
         c d keyC keyD (n, pk, coins)) =
     liftOracleForger ((savedCoinForger machine digestEncoding c d keyC keyD n).forge pk coins) := by
-  unfold savedCoinForger
-  simp only [savedWordReplay]
+  simp only [savedCoinForger, savedWordReplay]
   split
-  · change interpret _ ((Decoder.bits.pair Decoder.bits).decode <$> _) = _
-    rw [interpret_map]
-    change (Decoder.bits.pair Decoder.bits).decode <$>
-      routeWordProgram digestEncoding (machine.runCoins _ _ _) = _
-    rw [routeWordProgram_runCoins]
+  · rw [routeWordProgram, interpret_map, ← routeWordProgram, routeWordProgram_runCoins]
     simp only [liftOracleForger, interpret_map]
   · simp only [routeWordProgram, liftOracleForger, interpret_pure]
 
@@ -444,7 +442,7 @@ private theorem run_interpret_decode_mixture (digestEncoding : Digest ↪ List B
     (replay : List Bool → WordOracleComp Bool (List Bool))
     (h : ∀ (Store : Type)
       (handler : Bool × List Bool → StateT Store PMF (List Bool)) s,
-      ProbOracleComp.runWith handler (encPair encBits encBits <$> program) s =
+      ProbOracleComp.runWith handler (encProd encBits encBits <$> program) s =
         coins.bind (fun r => ProbOracleComp.runWith handler (replay r) s))
     (Store : Type) (handler : (q : List Bool ⊕ List Bool) →
       StateT Store PMF (ForgerSpec (List Bool) (List Bool) (List Bool) Digest q)) (s : Store) :
@@ -456,11 +454,7 @@ private theorem run_interpret_decode_mixture (digestEncoding : Digest ↪ List B
     (h Store (fun request => interpret handler (wordQuery digestEncoding request.1 request.2)) s)
   simp only [PMF.map_bind, ← ProbOracleComp.runWith_map, Functor.map_map, Decoder.decode_enc,
     id_map'] at heq
-  have hmap (p : WordOracleComp Bool (List Bool)) :
-      (Decoder.bits.pair Decoder.bits).decode <$> routeWordProgram digestEncoding p =
-        routeWordProgram digestEncoding ((Decoder.bits.pair Decoder.bits).decode <$> p) :=
-    (interpret_map _ _ _).symm
-  simpa only [hmap, run_interpret_routeWordProgram] using heq
+  simpa only [ProbOracleComp.runWith_map, run_interpret_routeWordProgram] using heq
 
 /-- An actual uniform native forger has a key-independent saved-coin adapter. The key-size guard
 is a polynomial bound `keyC * (n + 1) ^ keyD` on the supported public keys, which a strict-PPT key
@@ -471,10 +465,10 @@ theorem exists_savedCoinForger
     (hgen : ∀ n keys, keys ∈ (ProbComp.eval (gen n)).support →
       keys.1.length ≤ keyC * (n + 1) ^ keyD)
     {program : ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool)}
-    (hprogram : IsOraclePPT (encPair encBits encBits) program) :
+    (hprogram : IsOraclePPT (encProd encBits encBits) program) :
     ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
       (machine : MultiTapePTM k Bool Control Bool) (c d : ℕ),
-      IsOraclePPTOn encReplayInput (encPair encBits encBits)
+      IsOraclePPTOn encReplayInput (encProd encBits encBits)
         (savedWordReplay machine (fun op word => ProbOracleComp.query (op, word)) c d keyC keyD) ∧
       ∀ n keys, keys ∈ (ProbComp.eval (gen n)).support →
         ∀ (Digest : Type) (digestEncoding : Digest ↪ List Bool) (Store : Type)
@@ -488,16 +482,14 @@ theorem exists_savedCoinForger
                 keys.1 coins)) s) := by
   obtain ⟨k, Control, hfinite, machine, c, d, _, _, hrun⟩ :=
     hprogram.exists_savedCoins_of_length_le keyC keyD
-  let := hfinite
   refine ⟨k, Control, hfinite, machine, c, d,
-    isOraclePPTOn_savedWordReplay machine c d keyC keyD, ?_⟩
-  intro n keys hkeys Digest digestEncoding Store handler s
+    isOraclePPTOn_savedWordReplay machine c d keyC keyD,
+    fun n keys hkeys Digest digestEncoding Store handler s => ?_⟩
   have hpk := hgen n keys hkeys
-  have h := run_interpret_decode_mixture digestEncoding (program n keys.1) _ _
-    (hrun n keys.1 hpk) Store handler s
   simpa only [savedCoinForger, savedWordReplay, savedCoinBudget, ite_eq_left hpk,
-    routeWordProgram_runCoins,
-    liftOracleForger, interpret_map] using h
+    routeWordProgram_runCoins, liftOracleForger, interpret_map] using
+    run_interpret_decode_mixture digestEncoding (program n keys.1) _ _
+      (hrun n keys.1 hpk) Store handler s
 
 /-- The native private-random word forger and its explicit-coin adapter give exactly the same
 EUF-CMA game: `wordEufCmaGame` of the forger is `eufCmaGame` of the adapter. Signing, hash queries,
@@ -511,10 +503,10 @@ theorem exists_eufCmaGame_savedCoinForger
     (hgen : ∀ n keys, keys ∈ (ProbComp.eval (gen n)).support →
       keys.1.length ≤ keyC * (n + 1) ^ keyD)
     {program : ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool)}
-    (hprogram : IsOraclePPT (encPair encBits encBits) program) :
+    (hprogram : IsOraclePPT (encProd encBits encBits) program) :
     ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
       (machine : MultiTapePTM k Bool Control Bool) (c d : ℕ),
-      IsOraclePPTOn encReplayInput (encPair encBits encBits)
+      IsOraclePPTOn encReplayInput (encProd encBits encBits)
         (savedWordReplay machine (fun op word => ProbOracleComp.query (op, word)) c d keyC keyD) ∧
       ∀ n (Digest : Type) [Fintype Digest] [Nonempty Digest]
         (digestEncoding : Digest ↪ List Bool)
@@ -526,19 +518,17 @@ theorem exists_eufCmaGame_savedCoinForger
           eufCmaGame scheme (savedCoinForger machine digestEncoding c d keyC keyD n) := by
   obtain ⟨k, Control, hfinite, machine, c, d, hefficient, hrun⟩ :=
     exists_savedCoinForger hgen hprogram
-  refine ⟨k, Control, hfinite, machine, c, d, hefficient, ?_⟩
-  intro n Digest _ _ digestEncoding scheme hgen'
-  refine ⟨callBounded_savedCoinForger machine digestEncoding c d keyC keyD n, ?_⟩
+  refine ⟨k, Control, hfinite, machine, c, d, hefficient,
+    fun n Digest _ _ digestEncoding scheme hgen' =>
+      ⟨callBounded_savedCoinForger machine digestEncoding c d keyC keyD n, ?_⟩⟩
   rw [eufCmaGame_eq_worldGame]
   unfold wordEufCmaGame worldGame
-  apply PMF.bind_congr_on_support
-  intro keys hkeys
+  refine PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_
   rw [hgen'] at hkeys
   have hcontains (pairs : List (List Bool × List Bool)) (msg : List Bool) :
       @List.contains (List Bool) instBEqOfDecidableEq (pairs.map Prod.fst) msg =
-        (pairs.map Prod.fst).contains msg := by
-    apply Bool.eq_iff_iff.mpr
-    simp
+        (pairs.map Prod.fst).contains msg :=
+    Bool.eq_iff_iff.mpr (by simp)
   simpa only [PMF.monad_bind_eq_bind, hcontains] using
     eval_worldRealize_eq_bind scheme keys.1 keys.2 _ _ _
       (hrun n keys hkeys Digest digestEncoding)
@@ -557,10 +547,10 @@ theorem exists_sufCmaGame_savedCoinForger
     (hgen : ∀ n keys, keys ∈ (ProbComp.eval (gen n)).support →
       keys.1.length ≤ keyC * (n + 1) ^ keyD)
     {program : ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool)}
-    (hprogram : IsOraclePPT (encPair encBits encBits) program) :
+    (hprogram : IsOraclePPT (encProd encBits encBits) program) :
     ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
       (machine : MultiTapePTM k Bool Control Bool) (c d : ℕ),
-      IsOraclePPTOn encReplayInput (encPair encBits encBits)
+      IsOraclePPTOn encReplayInput (encProd encBits encBits)
         (savedWordReplay machine (fun op word => ProbOracleComp.query (op, word)) c d keyC keyD) ∧
       ∀ n (Digest : Type) [Fintype Digest] [Nonempty Digest]
         (digestEncoding : Digest ↪ List Bool)
@@ -572,24 +562,250 @@ theorem exists_sufCmaGame_savedCoinForger
           sufCmaGame scheme (savedCoinForger machine digestEncoding c d keyC keyD n) := by
   obtain ⟨k, Control, hfinite, machine, c, d, hefficient, hrun⟩ :=
     exists_savedCoinForger hgen hprogram
-  refine ⟨k, Control, hfinite, machine, c, d, hefficient, ?_⟩
-  intro n Digest _ _ digestEncoding scheme hgen'
-  refine ⟨callBounded_savedCoinForger machine digestEncoding c d keyC keyD n, ?_⟩
+  refine ⟨k, Control, hfinite, machine, c, d, hefficient,
+    fun n Digest _ _ digestEncoding scheme hgen' =>
+      ⟨callBounded_savedCoinForger machine digestEncoding c d keyC keyD n, ?_⟩⟩
   unfold wordSufCmaGame sufCmaGame worldGame
-  apply PMF.bind_congr_on_support
-  intro keys hkeys
+  refine PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_
   rw [hgen'] at hkeys
-  have hcontains (pairs : List (List Bool × List Bool))
-      (msig : List Bool × List Bool) :
+  have hcontains (pairs : List (List Bool × List Bool)) (msig : List Bool × List Bool) :
       @List.contains (List Bool × List Bool)
-          (@instBEqProd (List Bool) (List Bool)
-            instBEqOfDecidableEq instBEqOfDecidableEq) pairs msig =
-        pairs.contains msig := by
-    apply Bool.eq_iff_iff.mpr
-    simp
+        (@instBEqProd (List Bool) (List Bool) instBEqOfDecidableEq instBEqOfDecidableEq)
+        pairs msig = pairs.contains msig :=
+    Bool.eq_iff_iff.mpr (by simp)
   simpa only [PMF.monad_bind_eq_bind, hcontains] using
     eval_worldRealize_eq_bind scheme keys.1 keys.2 _ _ _
       (hrun n keys hkeys Digest digestEncoding)
       (fun verified msig pairs => verified && !pairs.contains msig)
+
+section ConcreteCoinForger
+
+/-- Truncates every external oracle path of a raw-word computation to at most `q` queries,
+answering queries beyond the budget with `[]`. -/
+def capRawWord {α : Type} : ℕ → OracleComp RawWordSpec α → OracleComp RawWordSpec α
+  | _, .pure a => .pure a
+  | 0, .liftBind _ cont => capRawWord 0 (cont [])
+  | n + 1, .liftBind q cont => .liftBind q fun ans => capRawWord n (cont ans)
+
+/-- `capRawWord q p` makes at most `q` external oracle calls on every path. -/
+theorem isQueryBounded_capRawWord {α : Type} (q : ℕ) (p : OracleComp RawWordSpec α) :
+    (capRawWord q p).IsQueryBounded q := by
+  induction p generalizing q with
+  | pure a => exact .pure a q
+  | liftBind req cont ih =>
+    cases q with
+    | zero => exact ih [] 0
+    | succ n => exact .liftBind req (fun ans => capRawWord n (cont ans)) n (fun ans => ih ans n)
+
+private theorem capRawWord_eq_self {α : Type} {q : ℕ} {p : OracleComp RawWordSpec α}
+    (hp : (OracleComp.interpret (fun req : Bool × List Bool => ProbOracleComp.query req)
+      p).IsQueryBounded q) :
+    capRawWord q p = p := by
+  induction p generalizing q with
+  | pure a => rfl
+  | liftBind req cont ih =>
+    have hq_def : (PFunctor.FreeM.liftBind req cont : OracleComp RawWordSpec α) =
+        OracleComp.query req >>= cont := rfl
+    rw [hq_def, OracleComp.interpret_bind, OracleComp.interpret_query] at hp
+    obtain ⟨hle, hcont⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hp
+    cases q with
+    | zero => simp at hle
+    | succ q' =>
+      exact congrArg (PFunctor.FreeM.liftBind req)
+        (funext fun ans => ih ans (by simpa using hcont ans))
+
+/-- Interpreting saved-coin replay through a sum handler drops the unused private-sampling branch
+and interprets the raw-call replay directly through the external handler. -/
+theorem interpret_sumHandler_runCoins {k : ℕ} {Control : Type}
+    {m : Type → Type} [Monad m] [LawfulMonad m]
+    (machine : MultiTapePTM k Bool Control Bool)
+    (left : (n : ℕ) → m (Fin (n + 1)))
+    (right : (q : Bool × List Bool) → m (List Bool))
+    (coins input : List Bool) :
+    OracleComp.interpret (OracleComp.sumHandler left right)
+      (machine.runCoins (fun op word => ProbOracleComp.query (op, word)) coins input) =
+      OracleComp.interpret right
+        (machine.runCoins (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
+          coins input) := by
+  have hsub : machine.runCoins (fun op word => ProbOracleComp.query (op, word)) coins input =
+      OracleComp.interpret (fun req : Bool × List Bool => ProbOracleComp.query req)
+        (machine.runCoins (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
+          coins input) := by
+    rw [MultiTapePTM.interpret_runCoins]
+    simp only [OracleComp.interpret_query]
+  rw [hsub, OracleComp.interpret_interpret]
+  congr 1 with q
+  exact ProbOracleComp.interpret_query left right q
+
+private theorem runWith_machine_runOracle_eq_bind_runCoins {k : ℕ} {Control State : Type}
+    (machine : MultiTapePTM k Bool Control Bool)
+    (oracle : Bool × List Bool → StateT State PMF (List Bool))
+    (clock : ℕ) (input : List Bool) (s : State) :
+    ProbOracleComp.runWith oracle (machine.runOracle clock input) s =
+      (BitString.uniformList clock).bind fun coins =>
+        (OracleComp.interpret oracle (machine.runCoins (fun op word =>
+          OracleComp.query (spec := RawWordSpec) (op, word)) coins input)).run s := by
+  have hc := machine.run_interpret_runConfigFrom_eq_coins
+    (ProbOracleComp.sample (ProbComp.uniform Bool))
+    (fun op word => ProbOracleComp.query (op, word))
+    (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifOracle n)) oracle)
+    (fun _ => by simp only [ProbOracleComp.run_interpret_sample, ProbComp.eval_uniform])
+    clock (machine.initialConfig input) s
+  have hout := congrArg (PMF.map (fun result => (result.1.tapes.output, result.2))) hc
+  simp_rw [← interpret_sumHandler_runCoins machine (fun n => StateT.lift (ProbComp.unifOracle n))
+    oracle]
+  simpa only [ProbOracleComp.runWith_eq_run_interpret, MultiTapePTM.runOracle, MultiTapePTM.run,
+    MultiTapePTM.runFrom, runCoins, runFromCoins, OracleComp.interpret_map, StateT.run_map,
+    PMF.monad_map_eq_map, PMF.map_bind, pmf_norm] using hout
+
+private theorem runWith_eq_bind_capRawWord {k : ℕ} {Control : Type}
+    (machine : MultiTapePTM k Bool Control Bool)
+    {adv : WordOracleComp Bool (List Bool × List Bool)} {input : List Bool} {clock q : ℕ}
+    (hq : adv.IsQueryBounded q)
+    (hadv : ∀ (State : Type) (oracle : Bool × List Bool → StateT State PMF (List Bool)) (s : State),
+      ProbOracleComp.runWith oracle ((encProd encBits encBits) <$> adv) s =
+        ProbOracleComp.runWith oracle (machine.runOracle clock input) s)
+    {State : Type} (oracle : Bool × List Bool → StateT State PMF (List Bool)) (s : State) :
+    ProbOracleComp.runWith oracle ((encProd encBits encBits) <$> adv) s =
+      (BitString.uniformList clock).bind fun coins =>
+        (OracleComp.interpret oracle (capRawWord q
+          (machine.runCoins (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
+            coins input))).run s := by
+  rw [hadv State oracle s, runWith_machine_runOracle_eq_bind_runCoins]
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun coins hmem => ?_
+  have hprob_q : ProbOracleComp.IsQueryBounded
+      (machine.runCoins (fun op word => ProbOracleComp.query (spec := RawWordSpec) (op, word))
+        coins input) q := by
+    refine ProbOracleComp.isQueryBounded_of_length_transcript_le
+      fun TState toracle ts ts' result tr htr => ?_
+    have hmem' : (result, ts', tr) ∈ (ProbOracleComp.runWith (OracleComp.withTranscript toracle)
+        ((encProd encBits encBits) <$> adv) (ts, [])).support := by
+      rw [hadv (TState × OracleComp.Transcript RawWordSpec) (OracleComp.withTranscript toracle)
+          (ts, []),
+        runWith_machine_runOracle_eq_bind_runCoins, PMF.mem_support_bind_iff]
+      refine ⟨coins, hmem, ?_⟩
+      rw [ProbOracleComp.runWith_eq_run_interpret] at htr
+      rwa [interpret_sumHandler_runCoins] at htr
+    exact ProbOracleComp.IsQueryBounded.length_transcript_le
+      ((OracleComp.isCostBounded_map_iff _ _ _).mpr hq) toracle hmem'
+  have hcap : capRawWord q (machine.runCoins (fun op word =>
+      OracleComp.query (spec := RawWordSpec) (op, word)) coins input) =
+      machine.runCoins (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
+        coins input := by
+    refine capRawWord_eq_self ?_
+    rw [MultiTapePTM.interpret_runCoins]
+    simpa only [OracleComp.interpret_query] using hprob_q
+  rw [hcap]
+
+/-- Query-capped explicit-coin forger backed by a fixed native oracle machine `machine`, drawing
+`clock` private coin bits and forwarding at most `q` external oracle calls on keys of length at most
+`pkLen`. -/
+noncomputable def concreteCoinForger {Digest : Type} {k : ℕ} {Control : Type}
+    (machine : MultiTapePTM k Bool Control Bool) (digestEncoding : Digest ↪ List Bool)
+    (pkLen clock q n : ℕ) : Forger (List Bool) (List Bool) (List Bool) (List Bool) Digest where
+  Coins := List Bool
+  coins := BitString.uniformList clock
+  forge pk coins :=
+    if pk.length ≤ pkLen then
+      (Decoder.bits.pair Decoder.bits).decode <$>
+        OracleComp.interpret (fun req => wordQuery digestEncoding req.1 req.2)
+          (capRawWord q (machine.runCoins (fun op word =>
+            OracleComp.query (spec := RawWordSpec) (op, word))
+            coins (encProd encUnary encBits (n, pk))))
+    else pure ([], [])
+
+/-- Every concrete query-capped forger satisfies `(q, q)` call bounds unconditionally. -/
+theorem callBounded_concreteCoinForger {Digest : Type} {k : ℕ} {Control : Type}
+    (machine : MultiTapePTM k Bool Control Bool) (digestEncoding : Digest ↪ List Bool)
+    (pkLen clock q n : ℕ) :
+    (concreteCoinForger machine digestEncoding pkLen clock q n).CallBounded q q := by
+  intro pk coins
+  dsimp only [concreteCoinForger]
+  split_ifs
+  · have hq := isQueryBounded_capRawWord q (machine.runCoins
+      (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
+      coins (encProd encUnary encBits (n, pk)))
+    exact ⟨(OracleComp.isCostBounded_map_iff _ _ _).mpr
+        (hq.interpret fun req =>
+          (isQueryBounded_wordQuery digestEncoding req.1 req.2).of_le fun c => by
+            cases c <;> simp [signingCost]),
+      (OracleComp.isCostBounded_map_iff _ _ _).mpr
+        (hq.interpret fun req =>
+          (isQueryBounded_wordQuery digestEncoding req.1 req.2).of_le fun c => by
+            cases c <;> simp [hashCost])⟩
+  · exact ⟨.pure _ q, .pure _ q⟩
+
+/-- Exact equality between the native `wordEufCmaGame` of a query-bounded oracle machine and
+the explicit-coin `eufCmaGame` of `concreteCoinForger` whenever every generated public key has
+length at most `pkLen`. -/
+theorem wordEufCmaGame_eq_concreteCoinForger {Digest SK : Type}
+    [Fintype Digest] [Nonempty Digest] (digestEncoding : Digest ↪ List Bool)
+    (scheme : Scheme (List Bool) SK (List Bool) (List Bool) (List Bool) Digest)
+    {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Bool)
+    {pkLen clock q n : ℕ}
+    (hpk : ∀ keys ∈ scheme.keyGen.support, keys.1.length ≤ pkLen)
+    {adv : List Bool → WordOracleComp Bool (List Bool × List Bool)}
+    (hq : ∀ pk : List Bool, pk.length ≤ pkLen → (adv pk).IsQueryBounded q)
+    (hadv : ∀ pk : List Bool, pk.length ≤ pkLen → ∀ (State : Type)
+      (oracle : Bool × List Bool → StateT State PMF (List Bool)) (s : State),
+      ProbOracleComp.runWith oracle ((encProd encBits encBits) <$> adv pk) s =
+        ProbOracleComp.runWith oracle
+          (machine.runOracle clock (encProd encUnary encBits (n, pk))) s) :
+    wordEufCmaGame digestEncoding scheme adv =
+      eufCmaGame scheme (concreteCoinForger machine digestEncoding pkLen clock q n) := by
+  rw [wordEufCmaGame, eufCmaGame_eq_worldGame, worldGame]
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_
+  have hklen := hpk keys hkeys
+  rw [eval_worldRealize_eq_bind scheme keys.1 keys.2 (routeWordProgram digestEncoding (adv keys.1))
+    (BitString.uniformList clock)
+    (fun coins =>
+      (concreteCoinForger machine digestEncoding pkLen clock q n).forge keys.1 coins)]
+  · simp only [concreteCoinForger, Probability.PMF.monad_bind_eq_bind]
+    refine congrArg _ (funext fun r => congrArg _ (congrArg _ (funext fun v =>
+      funext fun x => funext fun pairs => ?_)))
+    congr 1
+    exact congrArg (!·) (Bool.eq_iff_iff.mpr (by simp))
+  intro Store h s
+  dsimp only [concreteCoinForger]
+  have hdec : (fun p : List Bool × List Bool =>
+      (Decoder.bits.pair Decoder.bits).decode (encProd encBits encBits p)) = id := by
+    funext p; exact (Decoder.bits.pair Decoder.bits).decode_enc p
+  have hrw : adv keys.1 = (Decoder.bits.pair Decoder.bits).decode <$>
+      ((encProd encBits encBits) <$> adv keys.1) := by
+    simp only [Functor.map_map, hdec, id_map]
+  rw [run_interpret_routeWordProgram, hrw, ProbOracleComp.runWith_map]
+  have hcap := runWith_eq_bind_capRawWord machine (hq keys.1 hklen) (hadv keys.1 hklen)
+    (fun req => OracleComp.interpret h (wordQuery digestEncoding req.1 req.2)) s
+  have hmap_cap : ProbOracleComp.runWith
+      (fun req => OracleComp.interpret h (wordQuery digestEncoding req.1 req.2))
+      ((encProd encBits encBits) <$> adv keys.1) s =
+      (BitString.uniformList clock).bind fun coins =>
+        (OracleComp.interpret h (OracleComp.interpret
+          (fun req => wordQuery digestEncoding req.1 req.2)
+          (capRawWord q (machine.runCoins (fun op word =>
+            OracleComp.query (spec := RawWordSpec) (op, word))
+            coins (encProd encUnary encBits (n, keys.1)))))).run s := by
+    rw [hcap]
+    refine Probability.PMF.bind_congr_on_support _ _ _ fun coins _ => ?_
+    rw [OracleComp.interpret_interpret]
+  rw [hmap_cap, PMF.map_bind]
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun coins _ => ?_
+  simp only [hklen, ite_true]
+  have hrun_dec : ∀ (p : OracleComp (ForgerSpec (List Bool) (List Bool) (List Bool) Digest)
+      (List Bool)),
+      PMF.map (Prod.map (Decoder.bits.pair Decoder.bits).decode id)
+        ((OracleComp.interpret h p).run s) =
+        ProbOracleComp.runWith h
+          (liftOracleForger ((Decoder.bits.pair Decoder.bits).decode <$> p)) s := by
+    intro p
+    rw [ProbOracleComp.runWith_eq_run_interpret]
+    unfold liftOracleForger
+    rw [OracleComp.interpret_interpret]
+    simp only [OracleComp.interpret_map, StateT.run_map, PMF.monad_map_eq_map,
+      ProbOracleComp.interpret_query]
+    rfl
+  exact hrun_dec _
+
+end ConcreteCoinForger
 
 end Cslib.Crypto.Protocols.ROMSignature

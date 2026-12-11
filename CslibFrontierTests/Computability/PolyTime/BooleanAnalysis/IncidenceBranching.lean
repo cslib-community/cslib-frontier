@@ -8,6 +8,7 @@ module
 
 public import CslibFrontier.Init
 import CslibFrontier.Computability.PolyTime.BooleanAnalysis.IncidenceBranching
+import CslibFrontier.Computability.PolyTime.BooleanAnalysis.SparseIncidenceEndpoint
 import CslibFrontier.Computability.GenericRAM.Native.ExhaustiveCountFallback
 import CslibFrontier.Computability.PolyTime.BooleanAnalysis.SparsePolyCounter
 
@@ -83,19 +84,30 @@ example : count exhaustive 7 sys7 = HeavyBranchFold.rootCount 7 sys7 :=
 -- by `2 ^ n'`, so the counter has a certificate charging `2 ^ |S| + 1` solver calls in time and
 -- one in space.
 example : ∃ K : ℕ, ∃ cs : NativeCertificate (fun p : ℕ × List (List (List ℕ)) =>
-      count exhaustive p.1 p.2) (encPair encUnary (encList (encList (encList encNat)))) encNat,
+      count exhaustive p.1 p.2) (encProd encUnary (encList (encList (encList encNat)))) encNat,
     ∀ (n : ℕ) (sys : List (List (List ℕ))) (R Q : ℕ),
       (∀ n' sys', IsReducedBranch n sys n' sys' →
         ExhaustiveCountFallback.countSystemExhaustiveCertificate.time (n', sys') ≤ R ∧
           ExhaustiveCountFallback.countSystemExhaustiveCertificate.space (n', sys') ≤ Q) →
       cs.time (n, sys) ≤ (2 ^ (branchVars n sys).length + 1) *
-          (K * ((encPair encUnary (encList (encList (encList encNat))) (n, sys)).length + 1) ^ K +
+          (K * ((encProd encUnary (encList (encList (encList encNat))) (n, sys)).length + 1) ^ K +
             R) ∧
         cs.space (n, sys) ≤
-          K * ((encPair encUnary (encList (encList (encList encNat))) (n, sys)).length + 1) ^ K +
+          K * ((encProd encUnary (encList (encList (encList encNat))) (n, sys)).length + 1) ^ K +
             Q := by
   obtain ⟨K, hK⟩ := exists_count_certificate
   exact ⟨K, hK exhaustive ExhaustiveCountFallback.countSystemExhaustiveCertificate
     fun n' sys' => (exhaustive_eq n' sys').trans_le (HeavyBranchFold.rootCount_le_two_pow n' sys')⟩
+
+-- The same native counter treats repeated variables and cancellation on the raw list and
+-- also counts the unique assignment of an empty declared domain.
+example : ∃ f : ℕ × List (List (List ℕ)) → ℕ,
+    f (3, [[[0, 0], [0], [1]]]) = 4 ∧ f (0, []) = 1 := by
+  obtain ⟨f, _, _, h⟩ := exists_sparsePolynomialCounter 2 3
+  refine ⟨f, ?_, ?_⟩
+  · have hm : 3 ≤ Nat.clog 2 3 ^ 3 := by decide
+    exact (h 3 [[[0, 0], [0], [1]]] (by simp) (by decide) (by simpa using hm) (by simp)).1.trans
+      (by decide)
+  · exact (h 0 [] (by simp) (by decide) (by simp) (by simp)).1.trans (by decide)
 
 end Cslib.Complexity.SubexponentialSAT.IncidenceBranching.Tests

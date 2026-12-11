@@ -58,10 +58,7 @@ open Turing.MultiTapeTM
 theorem digits_two_map_bne_zero (a : ℕ) :
     (Nat.digits 2 a).map (fun b => b != 0) = a.bits := by
   rw [Nat.digits_two_eq_bits, List.map_map]
-  have hfn : ((fun b : ℕ => b != 0) ∘ fun b : Bool => bif b then 1 else 0) = id := by
-    funext b
-    cases b <;> rfl
-  rw [hfn, List.map_id]
+  exact List.map_id'' (fun b => by cases b <;> rfl) _
 
 /-- `encodeNat a` is the unary length of `a.bits`, a `false` delimiter, and `a.bits`. -/
 theorem encodeNat_eq (a : ℕ) :
@@ -101,28 +98,28 @@ computable in polynomial time. -/
 @[fun_prop, program_certificate]
 theorem encodeDivInt_polytime :
     ComputableInPolyTime (fun p : ℤ × ℤ => encodeRat (Rat.divInt p.1 p.2))
-      (encPair encIntBin encIntBin) encBits := by
+      (encProd encIntBin encIntBin) encBits := by
   have ha0 : ComputableInPolyTime (fun p : ℤ × ℤ => decide (p.1 = 0))
-      (encPair encIntBin encIntBin) encBool := by fun_prop
+      (encProd encIntBin encIntBin) encBool := by fun_prop
   have hb0 : ComputableInPolyTime (fun p : ℤ × ℤ => decide (p.2 = 0))
-      (encPair encIntBin encIntBin) encBool := by fun_prop
+      (encProd encIntBin encIntBin) encBool := by fun_prop
   have hxor : ComputableInPolyTime
       (fun p : ℤ × ℤ => decide (p.1 < 0) ^^ decide (p.2 < 0))
-      (encPair encIntBin encIntBin) encBool := by fun_prop
+      (encProd encIntBin encIntBin) encBool := by fun_prop
   have hsign : ComputableInPolyTime
       (fun p : ℤ × ℤ =>
         if p.1 = 0 then false
         else if p.2 = 0 then false
         else (decide (p.1 < 0) ^^ decide (p.2 < 0)))
-      (encPair encIntBin encIntBin) encBool :=
+      (encProd encIntBin encIntBin) encBool :=
     ha0.ite_decide (.const false) (hb0.ite_decide (.const false) hxor)
   have hnum : ComputableInPolyTime
       (fun p : ℤ × ℤ => if p.2 = 0 then 0 else p.1.natAbs / Nat.gcd p.1.natAbs p.2.natAbs)
-      (encPair encIntBin encIntBin) encNat :=
+      (encProd encIntBin encIntBin) encNat :=
     hb0.ite_decide (.const 0) (by fun_prop)
   have hden : ComputableInPolyTime
       (fun p : ℤ × ℤ => if p.2 = 0 then 1 else p.2.natAbs / Nat.gcd p.1.natAbs p.2.natAbs)
-      (encPair encIntBin encIntBin) encNat :=
+      (encProd encIntBin encIntBin) encNat :=
     hb0.ite_decide (.const 1) (by fun_prop)
   have h := hsign.bitsCons
     ((encodeNat_polytime.comp hnum).bitsAppend (encodeNat_polytime.comp hden))

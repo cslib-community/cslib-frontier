@@ -1,0 +1,169 @@
+/-
+Copyright (c) 2026 Christian Reitwiessner, Matthew Doty. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Christian Reitwiessner, Matthew Doty
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Computability.Machines.Turing.TM2.PartrecToTM2
+public import CslibFrontier.Computability.Machines.Turing.TM2.Encoding
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Computable.Defs
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Bits
+public import Mathlib.Computability.Partrec
+import CslibFrontier.Foundations.Data.Nat.Primrec
+import CslibFrontier.Foundations.Computability.StateTransition
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Partrec
+import CslibFrontier.Computability.Machines.Turing.TM2.PolyTime
+import CslibFrontier.Computability.Machines.Turing.TM2.Simulation
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListToBits
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeOptionPrimitives
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeTermination
+import CslibFrontier.Tactic.PolyTime
+
+/-!
+# Computable functions are computed by multi-tape Turing machines
+
+Every function that is `Computable` in Mathlib's sense is computed by a total binary multi-tape
+Turing machine with finitely many states (`Computable.isComputable`), with the binary encoding
+`encNat` of the `Encodable` index of its input and output. This is the converse of
+`Turing.MultiTapeTM.IsComputable.computable`.
+
+The proof runs Mathlib's compiler of partial recursive codes to stack machines
+(`Turing.PartrecToTM2`), on the finite set of labels its runs visit
+(`Turing.PartrecToTM2.finProgram`). One step of a stack machine with finite labels, state and
+alphabets is computed in polynomial time on encoded configurations
+(`Turing.TM2.stepTotal_polyTime`).
+A native loop repeats it until the configuration halts (`Turing.TM2.isComputable_of_eval`). The
+loop needs no bound on the number of steps or the size of the stacks: it only uses that the run
+halts.
+
+## Main results
+
+* `Turing.TM2.isComputable_of_eval`: a halting run of a stack machine with finite labels, state
+  and alphabets, from a configuration computed in polynomial time, is computed by a total machine.
+* `Computable.isComputable`: computable functions are computable by total multi-tape machines.
+* `Turing.MultiTapeTM.isComputable_iff_computable`: with these encodings, computability by total
+  multi-tape machines is Mathlib's computability.
+-/
+
+public section
+
+namespace Turing.TM2
+
+open MultiTapeTM ComputableInPolyTime StateTransition
+
+variable {K : Type} [DecidableEq K] {Γ : K → Type} {Λ σ : Type} {M : Λ → Stmt Γ Λ σ}
+
+/-- **Halting stack-machine runs are natively computable.** Suppose a stack machine with finite
+labels, state and alphabets halts from a configuration `start a` computed in polynomial time, and a
+polynomial-time `read` of the halted configuration is the encoded value `f a`. Then `f` is computed
+by a total binary multi-tape machine. No bound on the running time or the stacks is assumed. -/
+theorem isComputable_of_eval [Fintype K] [Finite Λ] [Finite σ] [∀ k, Finite (Γ k)]
+    {α β : Type} {encIn : α ↪ List Bool} {encOut : β ↪ List Bool}
+    {f : α → β} {start : α → Cfg Γ Λ σ} {read : Cfg Γ Λ σ → List Bool}
+    (hstart : ComputableInPolyTime start encIn encCfg)
+    (hread : ComputableInPolyTime read encCfg encBits)
+    (hf : ∀ a, ∃ b ∈ StateTransition.eval (step M) (start a), read b = encOut (f a)) :
+    IsComputable f encIn encOut := by
+  choose b hb hread_eq using hf
+  have hrun (a : α) :
+      ∃ T, (stepTotal M)^[T] (start a) = b a ∧
+        ∀ n < T, ((stepTotal M)^[n] (start a)).l.isSome := by
+    obtain ⟨run⟩ := reaches_iff_nonempty_evalsTo.mp (mem_eval.1 (hb a)).1
+    rw [funext (stepTotal_of_step M)]
+    exact ⟨run.steps, run.iterate_getD.1, fun n hn =>
+      label_isSome_of_step (run.iterate_getD.2 n hn)⟩
+  choose T hT hlt using hrun
+  have hiter (a : α) := iterate_haltRound (M := M) (hlt a)
+  have hhalt (a : α) : (b a).l = none := by
+    rcases hba : b a with ⟨_ | _, _, _⟩
+    · rfl
+    · exact absurd (hba ▸ (mem_eval.1 (hb a)).2) (by simp [step])
+  let fin : Option (Cfg Γ Λ σ) → List Bool := fun o => (o.map read).getD []
+  have hfin : ComputableInPolyTime fin (encSilentOption encCfg) encBits :=
+    optionGetDWithInput (optionMapWithInput (f := fun _ c => read c) id'
+      (hread.comp (snd _ _))) (const [])
+  obtain ⟨c, d, hc⟩ := exists_computableInTimeAndSpace_iterateWhile
+    (init := fun a => some (start a)) (step := haltRound M) (fin := fin)
+    ((optionSome encCfg).comp hstart) haltRound_polyTime hfin (r := T)
+    (l := fun a => (Finset.range (T a + 1)).sup fun n =>
+      (encSilentOption encCfg ((haltRound M)^[n] (some (start a)))).length)
+    (fun a n hn => Finset.le_sup (f := fun n =>
+      (encSilentOption encCfg ((haltRound M)^[n] (some (start a)))).length)
+      (Finset.mem_range.2 (Nat.lt_succ_of_le hn)))
+    (fun a n hn => by rw [hiter a (n + 1) hn]; simp)
+    (fun a => by
+      rw [Function.iterate_succ_apply', hiter a (T a) le_rfl, hT a]
+      simp [haltRound, hhalt a])
+  obtain ⟨k, State, hState, tm, htm⟩ := hc
+  exact ComputableInTimeAndSpace.isComputable ⟨k, State, hState, tm, fun a => by
+    simpa [fin, hiter a (T a) le_rfl, hT a, hread_eq a] using htm a⟩
+
+end Turing.TM2
+
+open Turing Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime Turing.PartrecToTM2
+
+/-- The digits of an encoded number on the main stack, without the list separator. -/
+private def readDigits (c : ToPartrec.Code) :
+    TM2.Cfg (fun _ : K' => Γ') (Label c) (Option Γ') → List Bool :=
+  fun cfg => ((cfg.stk K'.main).filter fun x => x != Γ'.cons).map fun x => x == Γ'.bit1
+
+private theorem readDigits_halt (c : ToPartrec.Code) (n : ℕ)
+    (cfg : TM2.Cfg (fun _ : K' => Γ') (Label c) (Option Γ'))
+    (h : cfg.mapLabel Subtype.val = halt [n]) : readDigits c cfg = n.bits := by
+  have hstk : cfg.stk K'.main = trList [n] := by
+    simpa [halt, TM2.Cfg.mapLabel] using congrFun (congrArg TM2.Cfg.stk h) K'.main
+  rw [readDigits, hstk, trList, trList, trNat_eq_map_bits]
+  simp only [List.filter_append, List.map_append, List.filter_map, List.map_map]
+  rw [List.filter_eq_self.2 fun b _ => by cases b <;> rfl,
+    List.map_congr_left (g := id) fun b _ => by cases b <;> rfl]
+  simp
+
+/-- **Computable functions are computed by multi-tape Turing machines.** A function that is
+`Computable` in Mathlib's sense is computed by a total binary multi-tape Turing machine with
+finitely many states, from the binary digits `encNat` of the `Encodable` index of the input to
+those of the output. This is the converse of `Turing.MultiTapeTM.IsComputable.computable`. -/
+theorem Computable.isComputable {α β : Type} [Primcodable α] [Primcodable β] {f : α → β}
+    (hf : Computable f) :
+    IsComputable f ((Encodable.encode' α).trans encNat) ((Encodable.encode' β).trans encNat) := by
+  let g : ℕ → ℕ := fun n =>
+    ((Encodable.decode (α := α) n).map fun a => Encodable.encode (f a)).getD 0
+  have hg : Computable g :=
+    Computable.option_getD (Computable.option_map Computable.decode
+      ((Computable.encode.comp hf).comp Computable.snd).to₂) (Computable.const 0)
+  obtain ⟨c, hc⟩ := ToPartrec.Code.exists_code (Nat.Partrec'.part_iff₁.2 hg)
+  have heval (a : α) : c.eval [Encodable.encode a] = pure [Encodable.encode (f a)] := by
+    simpa [g, Encodable.encodek, List.Vector.head] using hc ⟨[Encodable.encode a], rfl⟩
+  refine Turing.TM2.isComputable_of_eval (M := finProgram c)
+    (start := fun a => finInit c [Encodable.encode a]) (read := readDigits c) ?_ ?_ fun a => ?_
+  · have hbits : ComputableInPolyTime (fun a : α => (Encodable.encode a).bits)
+        ((Encodable.encode' α).trans encNat) encBits := ComputableInPolyTime.of_eq fun _ => rfl
+    refine TM2.cfg_mk (by polytime [init]) (by polytime [init])
+      (ComputableInPolyTime.dpi fun k => ?_)
+    cases k
+    · simpa [finInit, init, TM2.Cfg.mapLabel, trList, trNat_eq_map_bits] using
+        (by polytime : ComputableInPolyTime
+          (fun a : α => (Encodable.encode a).bits.map (fun b => if b then Γ'.bit1 else Γ'.bit0) ++
+            [Γ'.cons]) ((Encodable.encode' α).trans encNat) (encList (encFinite Γ')))
+    all_goals polytime [init]
+  · polytime [readDigits]
+  · have h : halt [Encodable.encode (f a)] ∈ halt <$> c.eval [Encodable.encode a] := by
+      rw [heval a]
+      exact Part.mem_map halt (Part.mem_some _)
+    rw [← eval_finProgram] at h
+    obtain ⟨b, hb, hbhalt⟩ := (Part.mem_map_iff _).1 h
+    exact ⟨b, hb, readDigits_halt c _ b hbhalt⟩
+
+/-- **Computability by multi-tape machines is computability.** With the binary digits `encNat` of
+the `Encodable` index of the input and output, a function is computed by a total binary
+multi-tape Turing machine with finitely many states exactly when it is `Computable`. -/
+theorem Turing.MultiTapeTM.isComputable_iff_computable {α β : Type} [Primcodable α]
+    [Primcodable β] {f : α → β} :
+    IsComputable f ((Encodable.encode' α).trans encNat) ((Encodable.encode' β).trans encNat) ↔
+      Computable f := by
+  refine ⟨fun h => ?_, Computable.isComputable⟩
+  have hbits := h.computable_enc (primrec_bits.comp Primrec.encode).to_comp
+  exact Computable.encode_iff.1 ((Primrec.list_foldr_nat_bit.to_comp.comp hbits).of_eq fun a => by
+    simp [encNat_apply, Encodable.encode'])

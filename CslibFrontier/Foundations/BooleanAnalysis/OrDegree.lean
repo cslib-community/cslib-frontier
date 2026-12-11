@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.BooleanAnalysis.Mobius
 public import CslibFrontier.Foundations.BooleanAnalysis.MultilinearExtension
 public import Mathlib.Data.ZMod.Basic
+import CslibFrontier.Tactic.TotalDegree
 
 /-!
 # The degree of OR over a ring
@@ -65,9 +66,7 @@ private theorem subsetMobius_or_univ [DecidableEq ι] [Nonempty ι] :
     intro T
     rcases T.eq_empty_or_nonempty with rfl | ⟨i, hi⟩
     · simp [monomial]
-    · have hT : T ≠ ∅ := Finset.nonempty_iff_ne_empty.1 ⟨i, hi⟩
-      have hex : ∃ j, j ∈ T := ⟨i, hi⟩
-      simp [monomial, hT, hex]
+    · simp [monomial, Finset.ne_empty_iff_nonempty.2 ⟨i, hi⟩, show ∃ j, j ∈ T from ⟨i, hi⟩]
   simp only [subsetMobius] at hconst ⊢
   simp_rw [hor, smul_sub, Finset.sum_sub_distrib, hconst, smul_ite, smul_zero,
     Finset.sum_ite_eq' _ (∅ : Finset ι), Finset.empty_mem_powerset, ite_true, card_empty,
@@ -110,12 +109,7 @@ theorem eval_orPoly (x : ι → Bool) :
 
 /-- `1 - ∏ᵢ (1 - Xᵢ)` has total degree at most the number of variables. -/
 theorem totalDegree_orPoly_le : (orPoly ι R).totalDegree ≤ Fintype.card ι := by
-  refine (totalDegree_sub _ _).trans (max_le (by simp) ?_)
-  refine (totalDegree_finsetProd _ _).trans ?_
-  calc ∑ i, (1 - X i : MvPolynomial ι R).totalDegree ≤ ∑ _i : ι, 1 :=
-        Finset.sum_le_sum fun i _ => (totalDegree_sub _ _).trans
-          (max_le (by simp) ((totalDegree_monomial_le _ _).trans (by simp)))
-    _ = Fintype.card ι := by simp
+  total_degree [orPoly]
 
 /-- **The bound is attained**: over a nontrivial commutative ring, `1 - ∏ᵢ (1 - Xᵢ)` has total
 degree exactly the number of variables. -/

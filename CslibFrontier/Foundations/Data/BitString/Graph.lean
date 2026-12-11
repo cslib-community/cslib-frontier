@@ -23,13 +23,17 @@ clique containment and connectivity without importing either application.
 ## Main definitions
 
 * `Cslib.BitString.Graph.Edge`, `edgeCount`, `edgeEquiv`: the possible edges and their numbering.
+* `Cslib.BitString.Graph.cliqueEdges`: all possible edges with both endpoints in a vertex set.
 * `Cslib.BitString.Graph.graph`, `ofGraph`: graph/edge-word conversion.
 
 ## Main results
 
 * `Cslib.BitString.Graph.edgeCount_eq_choose`: the coordinate count is `n.choose 2`.
+* `Cslib.BitString.Graph.mem_cliqueEdges`, `edge_mem_cliqueEdges`: endpoint membership for
+  `cliqueEdges`.
 * `Cslib.BitString.Graph.graph_adj`: adjacency is the corresponding edge bit.
 * `Cslib.BitString.Graph.graph_ofGraph`, `ofGraph_graph`: both conversions are inverse.
+* `Cslib.BitString.Graph.graph_not`: negating the edge bits complements the graph.
 
 The encoding and its original lemmas were extracted from Samuel Schlesinger's clique module.
 -/
@@ -61,12 +65,26 @@ noncomputable def edgeEquiv (n : ℕ) : Edge n ≃ Fin (edgeCount n) := Fintype.
 @[expose] def edge {u v : Fin n} (h : u ≠ v) : Edge n := ⟨s(u, v), by simpa using h⟩
 
 /-- The endpoints of `edge h` are `{u, v}`. -/
-@[simp] theorem toFinset_edge {u v : Fin n} (h : u ≠ v) : (edge h).1.toFinset = {u, v} :=
+@[simp] theorem toFinset_edge {u v : Fin n} (h : u ≠ v) : (edge h).val.toFinset = {u, v} :=
   Sym2.toFinset_mk_eq
 
 /-- The edge between `u` and `v` is the edge between `v` and `u`. -/
 theorem edge_comm {u v : Fin n} (h : u ≠ v) : edge h = edge (Ne.symm h) :=
   Subtype.ext Sym2.eq_swap
+
+/-- All possible edges with both endpoints in `S`. -/
+@[expose] def cliqueEdges (S : Finset (Fin n)) : Finset (Edge n) :=
+  Finset.univ.filter fun e => e.val.toFinset ⊆ S
+
+/-- Membership in `cliqueEdges S` means both endpoints lie in `S`. -/
+@[simp] theorem mem_cliqueEdges {S : Finset (Fin n)} {e : Edge n} :
+    e ∈ cliqueEdges S ↔ e.val.toFinset ⊆ S := by
+  simp [cliqueEdges]
+
+/-- An explicit edge `edge h` lies in `cliqueEdges S` iff both endpoints lie in `S`. -/
+theorem edge_mem_cliqueEdges {S : Finset (Fin n)} {u v : Fin n} (h : u ≠ v) :
+    edge h ∈ cliqueEdges S ↔ u ∈ S ∧ v ∈ S := by
+  simp [mem_cliqueEdges, toFinset_edge, Finset.insert_subset_iff]
 
 /-- Two distinct vertices are adjacent in the graph of an input exactly when the input sets the
 edge between them. -/
@@ -77,72 +95,63 @@ theorem graph_adj {x : Fin (edgeCount n) → Bool} {u v : Fin n} (h : u ≠ v) :
 
 /-- A possible edge belongs to the encoded graph exactly when its bit is set. -/
 @[simp] theorem mem_edgeSet_graph (x : Fin (edgeCount n) → Bool) (e : Edge n) :
-    e.1 ∈ (graph x).edgeSet ↔ x (edgeEquiv n e) = true := by
+    e.val ∈ (graph x).edgeSet ↔ x (edgeEquiv n e) = true := by
   simp [graph, SimpleGraph.edgeSet_fromEdgeSet, e.property]
 
 /-- Distinct edge words encode distinct graphs. -/
-theorem graph_injective : Function.Injective (graph (n := n)) := by
-  intro x y h
-  funext i
-  have hi : x i = true ↔ y i = true := by
-    simpa only [Equiv.apply_symm_apply] using
-      (mem_edgeSet_graph x ((edgeEquiv n).symm i)).symm.trans
-        ((congrArg (fun G : SimpleGraph (Fin n) =>
-          ((edgeEquiv n).symm i).1 ∈ G.edgeSet) h).to_iff.trans
-          (mem_edgeSet_graph y ((edgeEquiv n).symm i)))
-  cases hx : x i <;> cases hy : y i <;> simp_all
+theorem graph_injective : Function.Injective (graph (n := n)) := fun _ _ h => funext fun i =>
+  Bool.eq_iff_iff.mpr <| by
+    simpa only [Equiv.apply_symm_apply, mem_edgeSet_graph] using
+      (congrArg (fun G : SimpleGraph (Fin n) => ((edgeEquiv n).symm i).val ∈ G.edgeSet) h).to_iff
 
 /-- Setting more edge bits preserves graph inclusion. -/
 theorem graph_mono {x y : Fin (edgeCount n) → Bool}
-    (h : ∀ i, x i = true → y i = true) : graph x ≤ graph y := by
-  intro u v huv
-  exact (graph_adj huv.ne).2 (h _ ((graph_adj huv.ne).1 huv))
+    (h : ∀ i, x i = true → y i = true) : graph x ≤ graph y :=
+  fun _ _ huv => (graph_adj huv.ne).2 (h _ ((graph_adj huv.ne).1 huv))
 
 @[simp] theorem graph_false : graph (n := n) (fun _ => false) = ⊥ := by
   ext u v
-  by_cases h : u = v
-  · subst v; simp
-  · simp [graph_adj h]
+  exact ⟨fun huv => by simp [graph_adj huv.ne] at huv, False.elim⟩
 
 @[simp] theorem graph_true : graph (n := n) (fun _ => true) = ⊤ := by
   ext u v
+  exact ⟨fun huv => huv.ne, fun h => (graph_adj h).2 rfl⟩
+
+/-- Negating every edge bit complements the graph. -/
+@[simp] theorem graph_not (x : Fin (edgeCount n) → Bool) :
+    graph (fun i => !x i) = (graph x)ᶜ := by
+  ext u v
   by_cases h : u = v
-  · subst v; simp
-  · simp [graph_adj h, h]
+  · subst h
+    simp
+  rw [graph_adj h, SimpleGraph.compl_adj, graph_adj h]
+  simp [h]
 
 /-- Clearing a coordinate deletes precisely that edge. -/
 theorem graph_update_false (x : Fin (edgeCount n) → Bool) (i : Fin (edgeCount n)) :
     graph (Function.update x i false) =
-      (graph x).deleteEdges {((edgeEquiv n).symm i).1} := by
+      (graph x).deleteEdges {((edgeEquiv n).symm i).val} := by
   apply SimpleGraph.edgeSet_injective
   ext e
   by_cases he : e.IsDiag
   · simp [he]
-  · rw [mem_edgeSet_graph _ ⟨e, he⟩, SimpleGraph.edgeSet_deleteEdges]
-    simp only [Set.mem_sdiff, Set.mem_singleton_iff, mem_edgeSet_graph x ⟨e, he⟩]
-    by_cases hi : edgeEquiv n ⟨e, he⟩ = i
-    · have hei : e = ((edgeEquiv n).symm i).1 :=
-        congrArg Subtype.val ((edgeEquiv n).injective (hi.trans (Equiv.apply_symm_apply _ _).symm))
-      simp [hei]
-    · have hei : e ≠ ((edgeEquiv n).symm i).1 := by
-        intro hh
-        apply hi
-        rw [show (⟨e, he⟩ : Edge n) = (edgeEquiv n).symm i from Subtype.ext hh,
-          Equiv.apply_symm_apply]
-      simp [hi, hei]
+  · simp only [mem_edgeSet_graph _ ⟨e, he⟩, SimpleGraph.edgeSet_deleteEdges,
+      Set.mem_sdiff, Set.mem_singleton_iff]
+    have hiff : edgeEquiv n ⟨e, he⟩ = i ↔ e = ((edgeEquiv n).symm i).val :=
+      (edgeEquiv n).eq_symm_apply.symm.trans Subtype.ext_iff
+    by_cases hi : edgeEquiv n ⟨e, he⟩ = i <;> simp [hi, ← hiff]
 
 /-- The edge word of a labelled simple graph, in the same numbering as `graph`. -/
 noncomputable def ofGraph (G : SimpleGraph (Fin n)) : BitString (edgeCount n) :=
-  fun i => @decide (((edgeEquiv n).symm i).1 ∈ G.edgeSet) (Classical.propDecidable _)
+  fun i => @decide (((edgeEquiv n).symm i).val ∈ G.edgeSet) (Classical.propDecidable _)
 
 /-- Encoding a graph and reading its edge word recovers the graph. -/
 @[simp] theorem graph_ofGraph (G : SimpleGraph (Fin n)) : graph (ofGraph G) = G := by
-  ext u v
-  by_cases huv : u = v
-  · subst v; simp
-  · rw [graph_adj huv]
-    simp only [ofGraph, Equiv.symm_apply_apply, decide_eq_true_eq]
-    exact G.mem_edgeSet
+  apply SimpleGraph.edgeSet_injective
+  ext e
+  by_cases he : e.IsDiag
+  · simp [he]
+  · simp only [mem_edgeSet_graph _ ⟨e, he⟩, ofGraph, Equiv.symm_apply_apply, decide_eq_true_eq]
 
 /-- Encoding an edge word's graph recovers the edge word. -/
 @[simp] theorem ofGraph_graph (x : BitString (edgeCount n)) : ofGraph (graph x) = x :=

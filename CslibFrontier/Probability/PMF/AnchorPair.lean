@@ -121,7 +121,7 @@ theorem rate_mul_sum_anchorPair_erase_right_le {X Y : Type*} [Fintype X] [Fintyp
   refine Finset.sum_le_sum fun x _ => ?_
   have hmass : (P (x, none)).toReal = (β : ℝ) * ((P.map Prod.fst) x).toReal := by
     rw [show P (x, none) = _ from anchorPair_apply_none_right μ α β x, ENNReal.toReal_mul,
-      ENNReal.toReal_ofReal β.2.1, mul_comm]
+      ENNReal.toReal_ofReal β.property.1, mul_comm]
   rw [← mul_assoc, ← hmass]
   exact Finset.single_le_sum (f := fun y : Option Y => (P (x, y)).toReal * score (x, y))
     (fun y _ => mul_nonneg ENNReal.toReal_nonneg (hscore (x, y))) (Finset.mem_univ none)

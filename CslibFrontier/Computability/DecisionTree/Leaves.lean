@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Computability.DecisionTree.Basic
 public import CslibFrontier.Foundations.Data.BitString.Weight
 public import Mathlib.Data.Nat.Choose.Sum
+import CslibFrontier.Foundations.Data.Finset.CardCover
+import CslibFrontier.Foundations.Data.Nat.Power
 
 /-!
 # Leaves, rank, decision lists, and energy of decision trees
@@ -32,7 +34,6 @@ of native weighted-threshold circuits.
 * `Cslib.DecisionTree.leafCount`: the number of structural leaves.
 * `Cslib.DecisionTree.nodeCount`: the number of internal query nodes.
 * `Cslib.DecisionTree.allQueries`: the variables at the internal nodes.
-* `Cslib.DecisionTree.path`: the answers along the path taken by an input.
 * `Cslib.DecisionTree.rank`: the Ehrenfeucht–Haussler rank of a binary decision tree.
 * `Cslib.DecisionTree.IsDecisionList`: trees in which every internal node has a leaf child.
 * `Cslib.DecisionTree.energy`: the maximum number of `true` branches on a root-to-leaf path.
@@ -50,7 +51,7 @@ of native weighted-threshold circuits.
   `Cslib.DecisionTree.card_allQueries_le_nodeCount`: every input's queries are among the variables
   at the internal nodes, of which there are at most `nodeCount`.
 * `Cslib.DecisionTree.card_biUnion_allQueries_le`: a family of `2 ^ r` trees of depth at most `q`
-  queries at most `2 ^ (q + r)` variables in all (Goldreich, Exercise 9.15).
+  queries at most `2 ^ (q + r)` variables in all.
 * `Cslib.DecisionTree.leafCount_le_sum_choose_rank`: a tree of depth `d` and rank `r` has at most
   `∑ j ≤ r, d.choose j` leaves.
 * `Cslib.DecisionTree.two_pow_rank_le_leafCount`: a tree of rank `r` has at least `2 ^ r` leaves.
@@ -62,8 +63,6 @@ of native weighted-threshold circuits.
 
 ## References
 
-* [O. Goldreich, *Computational Complexity: A Conceptual Perspective*, draft of April 2007,
-  Exercise 9.15][Goldreich2007DraftR5]
 * [*Threshold Circuits as Decision Trees and Finite-State Programs*, Section 2.2 and the
   ordered-tree construction in the proof of Theorem 4.1][ThresholdCircuitRepresentations2026]
 -/
@@ -79,11 +78,6 @@ def leafCount : DecisionTree ι β → ℕ
   | .leaf _ => 1
   | .node _ left right => left.leafCount + right.leafCount
 
-/-- The answers along the path to the reached leaf. -/
-def path : DecisionTree ι β → (ι → Bool) → List Bool
-  | .leaf _, _ => []
-  | .node i left right, x => x i :: cond (x i) (right.path x) (left.path x)
-
 /-- Every decision tree has at least one structural leaf. -/
 theorem leafCount_pos (t : DecisionTree ι β) : 0 < t.leafCount := by
   induction t with
@@ -94,10 +88,7 @@ theorem leafCount_pos (t : DecisionTree ι β) : 0 < t.leafCount := by
 theorem leafCount_le_two_pow_depth (t : DecisionTree ι β) : t.leafCount ≤ 2 ^ t.depth := by
   induction t with
   | leaf => exact le_refl 1
-  | node i t₀ t₁ ih₀ ih₁ =>
-    rw [leafCount, depth_node, Nat.pow_succ, Nat.mul_two]
-    exact Nat.add_le_add (ih₀.trans (Nat.pow_le_pow_right Nat.two_pos (Nat.le_max_left _ _)))
-      (ih₁.trans (Nat.pow_le_pow_right Nat.two_pos (Nat.le_max_right _ _)))
+  | node _ _ _ ih₀ ih₁ => exact Nat.add_le_two_pow_max_succ ih₀ ih₁
 
 /-- Inputs following the same path reach the same leaf label. -/
 theorem eval_eq_of_path_eq (t : DecisionTree ι β) {x y : ι → Bool}
@@ -123,18 +114,12 @@ theorem card_image_eval_le_leafCount [DecidableEq β] (t : DecisionTree ι β)
     obtain ⟨x, -, rfl⟩ := Finset.mem_image.mp hy
     exact Finset.mem_singleton_self _
   | node i left right ihl ihr =>
-    have hsub : S.image (node i left right).eval ⊆
-        (S.filter fun x => x i = false).image left.eval ∪
-          (S.filter fun x => x i = true).image right.eval := by
-      intro y hy
-      obtain ⟨x, hx, rfl⟩ := Finset.mem_image.mp hy
-      cases hxi : x i
-      · exact Finset.mem_union_left _
-          (Finset.mem_image.mpr ⟨x, Finset.mem_filter.mpr ⟨hx, hxi⟩, by simp [hxi]⟩)
-      · exact Finset.mem_union_right _
-          (Finset.mem_image.mpr ⟨x, Finset.mem_filter.mpr ⟨hx, hxi⟩, by simp [hxi]⟩)
-    exact (Finset.card_le_card hsub).trans ((Finset.card_union_le _ _).trans
-      (Nat.add_le_add (ihl _) (ihr _)))
+    refine (Finset.card_le_card_add_card fun y hy => ?_).trans
+      (Nat.add_le_add (ihl (S.filter fun x => x i = false)) (ihr (S.filter fun x => x i = true)))
+    obtain ⟨x, hx, rfl⟩ := Finset.mem_image.mp hy
+    cases hxi : x i
+    · exact Or.inl (Finset.mem_image.mpr ⟨x, Finset.mem_filter.mpr ⟨hx, hxi⟩, by simp [hxi]⟩)
+    · exact Or.inr (Finset.mem_image.mpr ⟨x, Finset.mem_filter.mpr ⟨hx, hxi⟩, by simp [hxi]⟩)
 
 /-- **Counting lower bound for recovery**: if a decision tree agrees on a finite set `S` of inputs
 with a function `F` that is injective on `S`, then `S` has at most `2 ^ depth` elements. -/
@@ -224,12 +209,11 @@ theorem card_allQueries_le_nodeCount (t : DecisionTree ι β) :
     exact (Finset.card_insert_le _ _).trans
       (Nat.add_le_add_right ((Finset.card_union_le _ _).trans (Nat.add_le_add ihl ihr)) 1)
 
-/-- **The effective length of adaptive PCP proofs**
-[Goldreich, Exercise 9.15][Goldreich2007DraftR5]: an oracle machine with `r` coins that makes at
-most `q` queries examines, over all its coin sequences and all answers it may receive, at most
-`2 ^ (q + r)` locations of its oracle. On coins `ρ` the machine is the decision tree `T ρ`, of
-depth at most `q`, over the oracle's locations; the locations it may examine are the variables at
-its internal nodes. -/
+/-- A family of `2 ^ r` decision trees of depth at most `q` indexed by `BitString r` contains at
+most `2 ^ (q + r)` distinct queried variables across all internal nodes of all trees. (This is a
+pure decision-tree counting bound, not an oracle-machine theorem; for the adaptive PCP verifier
+effective-length theorem see `Cslib.Complexity.exists_proofLocations_adaptive` in
+`CslibFrontier/Computability/Complexity/Classes/PCP/ProofLocations.lean`.) -/
 theorem card_biUnion_allQueries_le {r q : ℕ}
     (T : BitString r → DecisionTree ι β) (hT : ∀ ρ, (T ρ).depth ≤ q) :
     (Finset.univ.biUnion fun ρ => (T ρ).allQueries).card ≤ 2 ^ (q + r) := by
@@ -443,10 +427,6 @@ def energy : DecisionTree ι β → ℕ
 theorem energy_leaf (b : β) : (leaf b : DecisionTree ι β).energy = 0 :=
   rfl
 
-private theorem energy_node (i : ι) (left right : DecisionTree ι β) :
-    (node i left right).energy = max left.energy (right.energy + 1) :=
-  rfl
-
 /-- Relabelling queries preserves the energy. -/
 @[simp]
 theorem energy_mapQueries {κ : Type*} (f : ι → κ) (t : DecisionTree ι β) :
@@ -469,7 +449,7 @@ theorem leafCount_le_sum_choose_of_energy_le (t : DecisionTree ι β) {e d : ℕ
     (he : t.energy ≤ e) (hd : t.depth ≤ d) :
     t.leafCount ≤ ∑ j ∈ Finset.range (e + 1), d.choose j := by
   refine leafCount_le_sum_choose_of_measure energy (fun i left right => ?_) t he hd
-  rw [energy_node]
+  rw [energy]
   omega
 
 /-- A decision tree of depth `d` and energy `e` has at most

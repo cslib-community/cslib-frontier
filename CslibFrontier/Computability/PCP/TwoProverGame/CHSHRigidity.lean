@@ -69,12 +69,6 @@ namespace CommutingStrategy
 
 variable {X Y 𝒜 : Type*} [Ring 𝒜] [PartialOrder 𝒜] [Algebra ℂ 𝒜]
 
-/-- Alice's and Bob's observables commute. -/
-theorem commute_observable (S : CommutingStrategy X Y Bool Bool 𝒜) (x : X) (y : Y) :
-    Commute (S.alice x).observable (S.bob y).observable :=
-  ((S.commute x y false false).sub_right (S.commute x y false true)).sub_left
-    ((S.commute x y true false).sub_right (S.commute x y true true))
-
 /-- The CHSH expression of the observables is the CHSH combination of the correlations. -/
 theorem re_chshExpr (S : CommutingStrategy X Y Bool Bool 𝒜) (x₀ x₁ : X) (y₀ y₁ : Y) :
     (S.state (AlgState.chshExpr (S.alice x₀).observable (S.alice x₁).observable
@@ -83,7 +77,7 @@ theorem re_chshExpr (S : CommutingStrategy X Y Bool Bool 𝒜) (x₀ x₁ : X) (
   simp only [AlgState.chshExpr, correlation, map_add, map_sub, Complex.add_re, Complex.sub_re]
 
 variable [StarRing 𝒜] [StarOrderedRing 𝒜] [StarModule ℂ 𝒜] [SelfAdjointDecompose 𝒜]
-  [TopologicalSpace 𝒜] [ContinuousFunctionalCalculus ℝ 𝒜 IsSelfAdjoint] [NonnegSpectrumClass ℝ 𝒜]
+  [TopologicalSpace 𝒜] [ContinuousFunctionalCalculus ℝ 𝒜 IsSelfAdjoint]
 
 /-- **Rigidity of CHSH**: a commuting-operator strategy that wins CHSH with probability at least
 `cos²(π/8) - ε` has nearly anticommuting observables for Alice,

@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Algorithms.ExactTriangle.Hashing
 public import CslibFrontier.Algorithms.ExactTriangle.Lopsided
 public import CslibFrontier.Foundations.Data.Matrix.PairChunks
-public import CslibFrontier.Foundations.Data.Nat.SqrtRatio
+import CslibFrontier.Foundations.Data.Nat.SqrtRatio
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.FieldSimp
 
 /-!
 # Modular splitting of Exact Triangle into finite lopsided queries
@@ -247,12 +247,8 @@ private theorem one_le_gap_mul (D : ℕ) :
   have hsq : Real.sqrt D ^ 2 = D := Real.sq_sqrt (Nat.cast_nonneg D)
   have hle := sOf_le_sqrt D
   have hlt := sqrt_lt_sOf_add_one D
-  have hinteger : (D : ℝ) + 1 ≤ ((sOf D : ℝ) + 1) ^ 2 := by
-    have hreal : (D : ℝ) < ((sOf D : ℝ) + 1) ^ 2 :=
-      hsq ▸ pow_lt_pow_left₀ hlt (Real.sqrt_nonneg _) two_ne_zero
-    have hnat : D < (sOf D + 1) ^ 2 := by exact_mod_cast hreal
-    exact_mod_cast hnat
-  calc (1 : ℝ) ≤ ((sOf D : ℝ) + 1) ^ 2 - Real.sqrt D ^ 2 := by linarith [hinteger, hsq]
+  calc (1 : ℝ) ≤ ((sOf D : ℝ) + 1) ^ 2 - Real.sqrt D ^ 2 := by
+        cast_linarith [sq (sOf D + 1) ▸ Nat.lt_succ_sqrt D, hsq]
     _ = ((sOf D : ℝ) + 1 - Real.sqrt D) * ((sOf D : ℝ) + 1 + Real.sqrt D) := by ring
     _ ≤ ((sOf D : ℝ) + 1 - Real.sqrt D) * (2 * Real.sqrt D + 1) :=
         mul_le_mul_of_nonneg_left (by linarith) (by linarith)
@@ -387,9 +383,8 @@ theorem totalChunks_le (hD : 16 ≤ D) (hDn : D ≤ n) (hp : p ∈ Nat.sqrtPrime
     (totalChunks wAB D p : ℝ) ≤ (p : ℝ) + Real.sqrt D ∧
     (p : ℝ) + Real.sqrt D ≤ 2 * Real.sqrt D := by
   obtain ⟨hprime, hge, hlt⟩ := Nat.mem_sqrtPrimeWindow.mp hp
-  have hnat : (totalChunks wAB D p : ℝ) ≤ (p : ℝ) + (sOf D : ℝ) := by
-    exact_mod_cast totalChunks_le_add_sOf wAB hD hDn hprime.ne_zero hge
-  exact ⟨by linarith [sOf_le_sqrt D], by linarith⟩
+  exact ⟨by cast_linarith [totalChunks_le_add_sOf wAB hD hDn hprime.ne_zero hge, sOf_le_sqrt D],
+    by linarith⟩
 
 /-! ### The instances -/
 
@@ -439,7 +434,7 @@ theorem hasCommonNeighbor_lopInstance_iff (hp : p ≠ 0)
   constructor
   · -- A common neighbor `(c, σ)` carries the label `σ` of `(a,c)` and of `(b,c)`.
     rintro ⟨⟨c, σ⟩, hA, hB⟩
-    exact ⟨c, c.2, (weightSum_modEq_zero_iff wAB wBC wAC hϱ c).mpr (hA.symm.trans hB)⟩
+    exact ⟨c, c.property, (weightSum_modEq_zero_iff wAB wBC wAC hϱ c).mpr (hA.symm.trans hB)⟩
   · -- If the two labels agree, the vertex `c` with that label is a common neighbor.
     rintro ⟨c, hc, hS⟩
     have hB := resFin_modEq hp (-wBC q.2 c)
