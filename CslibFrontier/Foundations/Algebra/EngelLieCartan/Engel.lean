@@ -41,8 +41,10 @@ used by Lie's theorem and Cartan's criteria.
 * The action of a matrix Lie subalgebra `L ≤ gl_n(K)` on column vectors is packaged via the
   dedicated type wrapper `MatVec K n := Fin n → K` so that its `LieModule K L` instance does not
   collide with ambient module structures on `Fin n → K`.
-* Inductive triangularization factors through `exists_gl_col0_eq`, `conjLieEquiv`, `blockLiftGL`,
-  and `submatrixSuccLieHom`, which are exposed for reuse in Lie's theorem and Cartan's criteria.
+* Inductive triangularization factors through `exists_gl_col0_eq`, `conjLieEquiv`,
+  `conj_col0_of_eigenvector`, `blockLiftGL`, and `submatrixSuccLieHom`, while shifted
+  upper-triangular multiplication factors through `matrix_mul_vanish_of_shift`; all are exposed for
+  reuse in Lie's theorem and Cartan's criteria.
 -/
 
 public section
@@ -62,6 +64,19 @@ variable {K : Type u} [Field K] {n : ℕ}
 
 /-! ### Strictly upper-triangular matrices -/
 
+/-- If `A i m = 0` for `m < i + a` and `B m j = 0` for `j < m + b`, then `(A * B) i j = 0`
+whenever `j < i + (a + b)`. -/
+lemma matrix_mul_vanish_of_shift {A B : Matrix (Fin n) (Fin n) K} {a b : ℕ}
+    (hA : ∀ i m : Fin n, m.val < i.val + a → A i m = 0)
+    (hB : ∀ m j : Fin n, j.val < m.val + b → B m j = 0)
+    {i j : Fin n} (hij : j.val < i.val + (a + b)) :
+    (A * B) i j = 0 := by
+  rw [Matrix.mul_apply]
+  refine Finset.sum_eq_zero fun m _ => ?_
+  by_cases hm : m.val < i.val + a
+  · rw [hA i m hm, zero_mul]
+  · rw [hB m j (by omega), mul_zero]
+
 /-- Strictly upper-triangular `n × n` matrices over `K` as a Lie subalgebra of `gl_n(K)`. -/
 @[expose] def strictUpperTri (K : Type u) [Field K] (n : ℕ) :
     LieSubalgebra K (Matrix (Fin n) (Fin n) K) where
@@ -70,17 +85,16 @@ variable {K : Type u} [Field K] {n : ℕ}
   zero_mem' _ _ _ := rfl
   smul_mem' _ _ hx i j hij := by simp only [Matrix.smul_apply, hx i j hij, smul_zero]
   lie_mem' {X Y} hX hY i j hij := by
+    have hX' : ∀ r c : Fin n, c.val < r.val + 1 → X r c = 0 :=
+      fun r c hrc => hX r c (Fin.le_def.mpr (by omega))
+    have hY' : ∀ r c : Fin n, c.val < r.val + 1 → Y r c = 0 :=
+      fun r c hrc => hY r c (Fin.le_def.mpr (by omega))
+    have hij' : j.val < i.val + (1 + 1) := by
+      have := Fin.le_def.mp hij
+      omega
     change (X * Y - Y * X) i j = 0
-    simp only [Matrix.sub_apply, Matrix.mul_apply]
-    have h1 : ∑ m : Fin n, X i m * Y m j = 0 := Finset.sum_eq_zero fun m _ => by
-      by_cases hm : m ≤ i
-      · rw [hX i m hm, zero_mul]
-      · rw [hY m j (le_trans hij (le_of_not_ge hm)), mul_zero]
-    have h2 : ∑ m : Fin n, Y i m * X m j = 0 := Finset.sum_eq_zero fun m _ => by
-      by_cases hm : m ≤ i
-      · rw [hY i m hm, zero_mul]
-      · rw [hX m j (le_trans hij (le_of_not_ge hm)), mul_zero]
-    rw [h1, h2, sub_self]
+    rw [Matrix.sub_apply, matrix_mul_vanish_of_shift hX' hY' hij',
+      matrix_mul_vanish_of_shift hY' hX' hij', sub_self]
 
 /-! ### Matrix conjugation, block-lifting, and support dimension helpers -/
 
@@ -219,12 +233,10 @@ def blockLiftGL (Q : Matrix.GeneralLinearGroup (Fin n) K) :
     Matrix.GeneralLinearGroup (Fin (n + 1)) K where
   val := blockLiftMat Q.val
   inv := blockLiftMat (Q⁻¹).val
-  val_inv := by
-    have hmul : Q.val * (Q⁻¹).val = 1 := congrArg Units.val (mul_inv_cancel Q)
-    rw [blockLiftMat_mul, hmul, blockLiftMat_one]
-  inv_val := by
-    have hmul : (Q⁻¹).val * Q.val = 1 := congrArg Units.val (inv_mul_cancel Q)
-    rw [blockLiftMat_mul, hmul, blockLiftMat_one]
+  val_inv := (blockLiftMat_mul Q.val (Q⁻¹).val).trans
+    ((congrArg blockLiftMat (congrArg Units.val (mul_inv_cancel Q))).trans blockLiftMat_one)
+  inv_val := (blockLiftMat_mul (Q⁻¹).val Q.val).trans
+    ((congrArg blockLiftMat (congrArg Units.val (inv_mul_cancel Q))).trans blockLiftMat_one)
 
 private lemma submatrix_succ_mul_of_col0_zero
     {X Y : Matrix (Fin (n + 1)) (Fin (n + 1)) K}
@@ -274,12 +286,9 @@ lemma strictUpperTri_pow_eq_zero {X : Matrix (Fin n) (Fin n) K}
       omega
     | succ k ih =>
       intro i j hij
-      rw [pow_succ, Matrix.mul_apply]
-      refine Finset.sum_eq_zero fun m _ => ?_
-      by_cases hm : m.val < i.val + k
-      · rw [ih i m hm, zero_mul]
-      · have hmj : j ≤ m := Fin.le_def.mpr (by omega)
-        rw [hX m j hmj, mul_zero]
+      rw [pow_succ]
+      exact matrix_mul_vanish_of_shift ih
+        (fun m j hmj => hX m j (Fin.le_def.mpr (by omega))) hij
   ext i j
   exact hstep n i j (by omega)
 
@@ -295,22 +304,12 @@ private lemma strictUpperTri_lowerCentral_vanish (k : ℕ) {X : strictUpperTri K
       LieSubmodule.lieIdeal_oper_eq_linear_span] at hX
     refine Submodule.span_induction ?_ ?_ ?_ ?_ hX
     · rintro _ ⟨A, B, rfl⟩ i j hij
+      have hA : ∀ r c : Fin n, c.val < r.val + 1 → A.val.val r c = 0 :=
+        fun r c hrc => A.val.property r c (Fin.le_def.mpr (by omega))
       change (A.val.val * B.val.val - B.val.val * A.val.val) i j = 0
-      simp only [Matrix.sub_apply, Matrix.mul_apply]
-      have h1 : ∑ m : Fin n, A.val.val i m * B.val.val m j = 0 := by
-        refine Finset.sum_eq_zero fun m _ => ?_
-        by_cases hm : m ≤ i
-        · rw [A.val.property i m hm, zero_mul]
-        · have hlt : i.val < m.val := by
-            have hnot := Fin.le_def.not.mp hm
-            omega
-          rw [ih B.property m j (by omega), mul_zero]
-      have h2 : ∑ m : Fin n, B.val.val i m * A.val.val m j = 0 := by
-        refine Finset.sum_eq_zero fun m _ => ?_
-        by_cases hm : m.val < i.val + (k + 1)
-        · rw [ih B.property i m hm, zero_mul]
-        · rw [A.val.property m j (Fin.le_def.mpr (by omega)), mul_zero]
-      rw [h1, h2, sub_self]
+      rw [Matrix.sub_apply,
+        matrix_mul_vanish_of_shift hA (ih B.property) (by omega),
+        matrix_mul_vanish_of_shift (ih B.property) hA (by omega), sub_self]
     · intro _ _ _
       rfl
     · intro A B _ _ hA hB i j hij
@@ -482,6 +481,24 @@ lemma conjLieEquiv_apply (P : Matrix.GeneralLinearGroup (Fin n) K)
     Matrix.inv_eq_left_inv (congrArg Units.val (inv_mul_cancel P))
   simp only [conjLieEquiv, Matrix.lieConj_symm_apply, hinv]
 
+/-- If `P` sends `e₀` to an eigenvector `v` of `X` with eigenvalue `c`, then `conjLieEquiv P X`
+has `(0, 0)`-entry `c` and vanishes below the diagonal in column `0`. -/
+lemma conj_col0_of_eigenvector {P : Matrix.GeneralLinearGroup (Fin (n + 1)) K}
+    {X : Matrix (Fin (n + 1)) (Fin (n + 1)) K} {v : Fin (n + 1) → K} {c : K}
+    (hP : P.val.mulVec (Pi.single 0 1) = v) (hX : X.mulVec v = c • v) :
+    (conjLieEquiv P X) 0 0 = c ∧ ∀ i : Fin n, (conjLieEquiv P X) i.succ 0 = 0 := by
+  have hPP' : (P⁻¹).val * P.val = 1 := congrArg Units.val (inv_mul_cancel P)
+  have hPinv : (P⁻¹).val.mulVec v = Pi.single 0 1 := by
+    rw [← hP, Matrix.mulVec_mulVec, hPP', Matrix.one_mulVec]
+  have hvec : (conjLieEquiv P X).mulVec (Pi.single 0 1) = c • Pi.single 0 1 := by
+    rw [conjLieEquiv_apply, ← Matrix.mulVec_mulVec, hP, ← Matrix.mulVec_mulVec, hX,
+      Matrix.mulVec_smul, hPinv]
+  refine ⟨?_, fun i => ?_⟩
+  · simpa only [Matrix.mulVec_single_one, Matrix.col_apply, Pi.smul_apply, Pi.single_apply,
+      ↓reduceIte, smul_eq_mul, mul_one] using congrFun hvec 0
+  · simpa only [Matrix.mulVec_single_one, Matrix.col_apply, Pi.smul_apply, Pi.single_apply,
+      Fin.succ_ne_zero, ↓reduceIte, smul_zero] using congrFun hvec i.succ
+
 /-- Natural Lie module action of a matrix Lie subalgebra on `Fin n → K`. -/
 @[expose] def MatVec (K : Type u) (n : ℕ) : Type u := Fin n → K
 
@@ -618,12 +635,8 @@ private lemma engel_exists_gl :
       L.map (conjLieEquiv P₁).toLieHom
     have hL₁_col0 : ∀ Y ∈ L₁, ∀ i : Fin (n + 1), Y i 0 = 0 := by
       rintro _ ⟨X, hX, rfl⟩ i
-      have hvec : ((P₁⁻¹).val * X * P₁.val).mulVec (Pi.single 0 1) = 0 := by
-        rw [← Matrix.mulVec_mulVec, hP₁, ← Matrix.mulVec_mulVec, hv_zero X hX, Matrix.mulVec_zero]
-      have hi := congrFun hvec i
-      change (conjLieEquiv P₁ X) i 0 = 0
-      rw [conjLieEquiv_apply]
-      simpa only [Matrix.mulVec_single_one, Matrix.col_apply, Pi.zero_apply] using hi
+      have hcol := conj_col0_of_eigenvector hP₁ ((hv_zero X hX).trans (zero_smul K v).symm)
+      exact Fin.cases hcol.left hcol.right i
     -- Project to the trailing `n × n` block and apply the induction hypothesis.
     let subHom := submatrixSuccLieHom L₁ (fun Y hY i => hL₁_col0 Y hY i.succ)
     let L' : LieSubalgebra K (Matrix (Fin n) (Fin n) K) := subHom.range
