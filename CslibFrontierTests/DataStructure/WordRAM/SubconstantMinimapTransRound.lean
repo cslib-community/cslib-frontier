@@ -9,17 +9,15 @@ module
 
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInit.TransRound
 import CslibFrontierTests.DataStructure.WordRAM.KickTreeTestSupport
-import CslibFrontierTests.DataStructure.WordRAM.SubconstantMinimapPowChoose
 import CslibFrontierTests.DataStructure.WordRAM.SubconstantMinimapScanAct
 
 /-!
 # Native Word-RAM Tests for `MinimapInit.TransRound`
 
 Verifies stub-rejecting parameter-free (`¬ReadsWidth`) native `ExecWithin 64` execution for
-`transCommitLoopProg` and `transRunRoundLoopProg` on `U' = 4, n' = 2, idBits = 2, chooseUn = 6`
-and `X = 2` with replacement `(subIdx = 0, rOld = 0, xNew = 1)` writing `row = 0` of `relocTab`,
-certifying nonzero slot population in `relocTab`, `y.mem ≠ x.mem`, `y ≠ x`, and sentinel word
-`y.mem 80 = 42`.
+`transRunRoundLoopProg` on `U' = 4, n' = 2, idBits = 2, chooseUn = 6` and `X = 2` with replacement
+`(subIdx = 0, rOld = 0, xNew = 1)` writing `row = 0` of `relocTab`, certifying nonzero slot
+population in `relocTab`, `y.mem ≠ x.mem`, `y ≠ x`, and sentinel word `y.mem 80 = 42`.
 -/
 
 set_option linter.privateModule false
@@ -123,7 +121,6 @@ private theorem roundMem0_act0 (off : ℕ) (ho : off = 3300 ∨ off = 3302) :
   rcases ho with rfl | rfl
   all_goals
     dsimp only [baseSentinelMem, readBitsAt, readBitSlice]
-    rw [show 5 + 3300 / 64 = 56 by decide]
     decide
 
 private theorem roundMem0_actA (u : Fin 4) :
@@ -176,11 +173,6 @@ private theorem testRowArgs_fits :
     fin_cases i
     all_goals decide
 
-private theorem testCommitInput_fits :
-    ∀ i, Fits testBaseEnv.mm.w
-      (WordEncoding.encode (((testBaseEnv, (⟨⟨0, 0, 1⟩, 0⟩ : TransRowArgs)), 0), 2) i) :=
-  fits_prod (fits_prod (fits_prod testBaseEnv_fits testRowArgs_fits) fits_nat) fits_nat
-
 private theorem testRoundInput_fits :
     ∀ i, Fits testBaseEnv.mm.w
       (WordEncoding.encode (((testBaseEnv, (⟨⟨0, 0, 1⟩, 0⟩ : TransRowArgs)), 0), 4) i) :=
@@ -212,176 +204,6 @@ private theorem test_S0_props :
     rw [hS0, hx01.1]
     decide
   exact ⟨hS0, hx01.1, hx01.2, hS'_eq, hxn⟩
-
-private noncomputable def commitMem0 : ℕ → ℕ :=
-  writeBitsAt 5 3404 4 64 roundMem0 2
-
-private theorem commitMem0_wf : Memory.WellFormed 64 ⟨commitMem0, 90⟩ :=
-  ⟨roundMem0_wf.frontier_fits, fun a =>
-    writeBitsAt_lt_two_pow (base := 5) (bitPos := 3404) (k := 4) (w := 64) (by decide)
-      (fun addr => roundMem0_wf.mem_fits addr) 2 a⟩
-
-private theorem test_roundMatch_1 :
-    DynamicMatching.roundMatchOpt (U' := 4) (n' := 2) (Equiv.swap ⟨4, by decide⟩ ⟨5, by decide⟩)
-      ({1, 3} : Finset (Fin 4)) (Finset.univ : Finset (Fin 2)) 1 = none := by
-  refine Option.eq_none_iff_forall_ne_some.mpr fun b hb => ?_
-  rw [DynamicMatching.roundMatchOpt_eq_some_iff] at hb
-  rcases hb with ⟨_, _, ⟨_, hmin⟩ | ⟨hmax, _⟩⟩
-  · have hle := hmin (Fin.castAdd 2 (3 : Fin 4)) (Or.inl ⟨3, by decide, rfl⟩) (by decide)
-    fin_cases b
-    all_goals exact absurd hle (by decide)
-  · exact absurd (hmax (Fin.castAdd 2 (3 : Fin 4)) (Or.inl ⟨3, by decide, rfl⟩)) (by decide)
-
-private theorem test_roundMatch_3 :
-    DynamicMatching.roundMatchOpt (U' := 4) (n' := 2) (Equiv.swap ⟨4, by decide⟩ ⟨5, by decide⟩)
-      ({1, 3} : Finset (Fin 4)) (Finset.univ : Finset (Fin 2)) 3 = some ⟨1, by decide⟩ := by
-  rw [DynamicMatching.roundMatchOpt_eq_some_iff]
-  refine ⟨by decide, by decide, .inl ⟨by decide, fun z hz hlt => ?_⟩⟩
-  rcases hz with ⟨a', ha', rfl⟩ | ⟨b', _, rfl⟩
-  · simp only [Finset.mem_insert, Finset.mem_singleton] at ha'
-    rcases ha' with rfl | rfl
-    all_goals exact absurd hlt (by decide)
-  · have hb01 : b' = 0 ∨ b' = 1 := by
-      simp only [Fin.ext_iff]
-      omega
-    rcases hb01 with rfl | rfl
-    all_goals decide
-
-/-- Concrete native `ExecWithin 64` (`¬ReadsWidth`) test for `transCommitLoopProg` on `testBaseEnv`
-with replacement `(subIdx = 0, rOld = 0, xNew = 1, row = 0)`, exercising both `none` (`r = 0`) and
-`some 1` (`r = 1`), certifying `actA[3] = 0`, `actB[1] = 0`, `reloc[1] = 1`, `y.mem ≠ x.mem`,
-`y ≠ x`, and sentinel word preservation `y.mem 80 = 42`. -/
-theorem test_native_transCommitLoop :
-    ∃ (s₀ : Memory.State) (r C : ℕ) (frontier : Fin r) (src : Fin 27 → Fin r)
-      (c : Code .exact r) (x y : Data r),
-      ¬c.ReadsWidth ∧
-      x.regs ∘ src =
-        WordEncoding.encode (((testBaseEnv, (⟨⟨0, 0, 1⟩, 0⟩ : TransRowArgs)), 0), 2) ∧
-      memoryState frontier x = s₀ ∧
-      ExecWithin 64 c x y (C * (memoryCost (transCommitLoopProg
-        (((testBaseEnv, (⟨⟨0, 0, 1⟩, 0⟩ : TransRowArgs)), 0), 2)) s₀ + 1)) ∧
-      readBitsAt 5 3303 1 64 y.mem = 0 ∧
-      readBitsAt 5 3305 1 64 y.mem = 0 ∧
-      readBitsAt 5 1218 4 64 y.mem = 1 ∧
-      y.mem ≠ x.mem ∧ y ≠ x ∧ y.mem 80 = 42 := by
-  let S₀ : { S : Finset (Fin testBaseEnv.mm.uLeaf) // S.card = testBaseEnv.mm.nLeaf } :=
-    (Cslib.BitString.subsetEquiv testBaseEnv.mm.uLeaf testBaseEnv.mm.nLeaf).symm ⟨0, by decide⟩
-  let a₀ := S₀.val.orderEmbOfFin S₀.property ⟨0, by decide⟩
-  obtain ⟨_, _, ha1_eq, hS'_eq, hxn⟩ := test_S0_props
-  let π : DynamicMatching.RoundPerm 4 2 := Equiv.swap ⟨4, by decide⟩ ⟨5, by decide⟩
-  have helem : ElemTabRep testBaseEnv.scan.elem commitMem0 := fun si r => by
-    have hsi : si.val < 6 := (by decide : testBaseEnv.mm.uLeaf.choose testBaseEnv.mm.nLeaf = 6) ▸
-      si.isLt
-    have hr : r.val < 2 := r.isLt
-    dsimp only [commitMem0]
-    rw [readBitsAt_writeBitsAt_of_disjoint (base := 5) (bitPos := 3404) (k := 4) (w := 64)
-      (by decide) (Or.inr (by omega))]
-    exact roundMem0_elem si r
-  have hA0 : ∀ u : Fin 4, readBitsAt testBaseEnv.mm.streamBase (testBaseEnv.actOff + u.val) 1
-      testBaseEnv.mm.w commitMem0 = if u ∈ insert (1 : Fin 4) (S₀.val.erase a₀) then 1 else 0 :=
-    fun u => by
-      have hu : u.val < 4 := u.isLt
-      dsimp only [commitMem0, testBaseEnv, testScanEnv, MinimapBaseSubEnv.actOff,
-        MinimapBaseSubEnv.mm]
-      rw [readBitsAt_writeBitsAt_of_disjoint (w := 64) (by decide) (Or.inr (by omega))]
-      exact hS'_eq ▸ roundMem0_actA u
-  have hB0 : ∀ b : Fin 2, readBitsAt testBaseEnv.mm.streamBase
-      (testBaseEnv.actOff + testBaseEnv.mm.uLeaf + b.val) 1 testBaseEnv.mm.w commitMem0 =
-      if b ∈ (Finset.univ : Finset (Fin 2)) then 1 else 0 := fun b => by
-    have hb : b.val < 2 := b.isLt
-    dsimp only [commitMem0]
-    rw [readBitsAt_writeBitsAt_of_disjoint (w := 64) (by decide) (Or.inr (by
-      dsimp only [testBaseEnv, testScanEnv, testElemEnv, testInitEnv, testInitMm,
-        MinimapBaseSubEnv.actOff, MinimapBaseSubEnv.mm]
-      omega))]
-    simpa only [Finset.mem_univ, ↓reduceIte] using roundMem0_actB b
-  have hbuf0_0 : readBitsAt 5 3400 4 64 commitMem0 = 0 := by
-    dsimp only [commitMem0]
-    rw [readBitsAt_writeBitsAt_of_disjoint (by decide) (Or.inr (by decide))]
-    dsimp only [roundMem0]
-    rw [readBitsAt_writeSlice_disjoint (by decide) (Or.inr (by decide)),
-      readBitsAt_writeBitsAt_of_disjoint (by decide) (Or.inl (by decide)),
-      readBitsAt_writeSlice_disjoint (by decide) (Or.inl (by decide)),
-      readBitsAt_writeSlice_disjoint (by decide) (Or.inr (by decide))]
-    dsimp only [baseSentinelMem, readBitsAt, readBitSlice]
-    decide
-  have hbuf0_1 : readBitsAt 5 3404 4 64 commitMem0 = 2 := by
-    dsimp only [commitMem0]
-    rw [readBitsAt_writeBitsAt_self _ _ _ _ _ (by decide)]
-  have hft := transCommitLoopProg_ft (X := 2) (subIdx := 0) (row := 0) (env := testBaseEnv)
-    (π := π) (rOld := ⟨0, by decide⟩) (xNew := (1 : Fin 4)) (s := ⟨commitMem0, 90⟩)
-    testBaseValid commitMem0_wf (by decide) (by decide) helem hxn Finset.Subset.rfl hA0 hB0
-    (fun r => by
-      dsimp only [S₀, a₀]
-      dsimp only [testBaseEnv, testScanEnv, testElemEnv, testInitEnv, testInitMm,
-        MinimapBaseSubEnv.mm, MinimapBaseSubEnv.bufOff, MinimapBaseSubEnv.rep]
-      have hr01 : r = ⟨0, by decide⟩ ∨ r = ⟨1, by decide⟩ := by
-        have hrlt : r.val < 2 := r.isLt
-        simp only [Fin.ext_iff]
-        omega
-      rcases hr01 with rfl | rfl
-      · have h0_eq : (sPrimeElemEquiv ((Cslib.BitString.subsetEquiv 4 2).symm ⟨0, by decide⟩)
-            ⟨0, by decide⟩ hxn ⟨0, by decide⟩).val = (1 : Fin 4) :=
-          sPrimeElemEquiv_apply_val S₀ ⟨0, by decide⟩ hxn ⟨0, by decide⟩
-        rw [h0_eq, hS'_eq, test_roundMatch_1]
-        exact hbuf0_0
-      · have h1_eq : (sPrimeElemEquiv ((Cslib.BitString.subsetEquiv 4 2).symm ⟨0, by decide⟩)
-            ⟨0, by decide⟩ hxn ⟨1, by decide⟩).val = (3 : Fin 4) :=
-          (sPrimeElemEquiv_apply_val S₀ ⟨0, by decide⟩ hxn ⟨1, by decide⟩).trans ha1_eq
-        rw [h1_eq, hS'_eq, test_roundMatch_3]
-        exact hbuf0_1)
-  obtain ⟨r, C, frontier, src, _, c, hnw, hrun⟩ := runNativeShared realizes_transCommitLoop
-  obtain ⟨x, y, _, hsrc, hms, hex, hm, _⟩ := hrun testBaseEnv.mm.w
-    (((testBaseEnv, (⟨⟨0, 0, 1⟩, 0⟩ : TransRowArgs)), 0), 2) ⟨commitMem0, 90⟩
-    testCommitInput_fits commitMem0_wf hft.1 hft.2.validHistory
-  rw [(rfl : testBaseEnv.mm.w = 64)] at hex
-  have hmy : y.mem = ((Memory.spec 64).clientState ⟨commitMem0, 90⟩
-      (transCommitLoopProg (((testBaseEnv, (⟨⟨0, 0, 1⟩, 0⟩ : TransRowArgs)), 0), 2))).mem :=
-    congrArg Memory.State.mem hm
-  obtain ⟨_, _, hAu, hBb, hrel, _⟩ := hft.2.post
-  have hm3 : readBitsAt 5 3303 1 64 y.mem = 0 := by
-    have h1 := ((congrArg (readBitsAt 5 3303 1 64 ·) hmy).trans (hAu ⟨3, by decide⟩)).trans
-      (congrArg (fun T => if (3 : Fin 4) ∈ (DynamicMatching.roundStep π (T, Finset.univ)).1
-        then 1 else 0) hS'_eq)
-    rw [DynamicMatching.roundStep_fst] at h1
-    have hnf : (3 : Fin 4) ∉ Finset.filter (fun a => (DynamicMatching.roundMatchOpt π
-        ({1, 3} : Finset (Fin 4)) Finset.univ a).isNone) {1, 3} := fun hm => by
-      have h2 := (Finset.mem_filter.mp hm).2
-      rw [test_roundMatch_3] at h2
-      exact absurd h2 (by decide)
-    simpa only [hnf, ↓reduceIte] using h1
-  have hm5 : readBitsAt 5 3305 1 64 y.mem = 0 := by
-    have h1 := ((congrArg (readBitsAt 5 3305 1 64 ·) hmy).trans (hBb ⟨1, by decide⟩)).trans
-      (congrArg (fun T => if (⟨1, by decide⟩ : Fin 2) ∈
-        (DynamicMatching.roundStep π (T, Finset.univ)).2 then 1 else 0) hS'_eq)
-    rw [DynamicMatching.roundStep_snd] at h1
-    have hnf : (⟨1, by decide⟩ : Fin 2) ∉ Finset.filter
-        (fun b => ∀ a ∈ ({1, 3} : Finset (Fin 4)), DynamicMatching.roundMatchOpt π {1, 3}
-          Finset.univ a ≠ some b) Finset.univ := fun hm =>
-      (Finset.mem_filter.mp hm).2 3 (by decide) test_roundMatch_3
-    simpa only [hnf, ↓reduceIte] using h1
-  have hrl : readBitsAt 5 1218 4 64 y.mem = 1 := by
-    have h1 := (congrArg (readBitsAt 5 1218 4 64 ·) hmy).trans (hrel ⟨1, by decide⟩)
-    dsimp only [testBaseEnv, testScanEnv, testElemEnv, testInitEnv, testInitMm,
-      MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep] at h1
-    have h1_eq : (sPrimeElemEquiv ((Cslib.BitString.subsetEquiv 4 2).symm ⟨0, by decide⟩)
-        ⟨0, by decide⟩ hxn ⟨1, by decide⟩).val = (3 : Fin 4) :=
-      (sPrimeElemEquiv_apply_val S₀ ⟨0, by decide⟩ hxn ⟨1, by decide⟩).trans ha1_eq
-    rw [h1_eq, hS'_eq, test_roundMatch_3] at h1
-    exact h1
-  have hcm_reloc : readBitsAt 5 1218 4 64 commitMem0 = 0 :=
-    (readBitsAt_writeBitsAt_of_disjoint (base := 5) (bitPos := 3404) (k := 4) (w := 64)
-      (by decide) (Or.inr (by decide)) roundMem0 2).trans (roundMem0_reloc_zero 1218 (Or.inr rfl))
-  have hmn : y.mem ≠ x.mem := fun heq => absurd
-    (hrl.symm.trans ((congrArg (readBitsAt 5 1218 4 64 ·)
-      (heq.trans (congrArg Memory.State.mem hms))).trans hcm_reloc)) (by decide)
-  have hcm80 : commitMem0 80 = 42 :=
-    (writeBitsAt_outside (base := 5) (totalBits := 3408) (bitPos := 3404) (k := 4) (w := 64)
-      (by decide) (by decide) roundMem0 2 (by decide)).trans roundMem0_80
-  have h80 : y.mem 80 = 42 := (congrFun hmy 80).trans
-    ((hft.2.modifies.2 80 (by decide) not_mem_baseWriteRegion_80).trans hcm80)
-  exact ⟨⟨commitMem0, 90⟩, r, C, frontier, src, c, x, y, hnw, hsrc, hms, hex, hm3, hm5, hrl, hmn,
-    fun heq => hmn (congrArg Data.mem heq), h80⟩
 
 /-- Concrete native `ExecWithin 64` (`¬ReadsWidth`) test for `transRunRoundLoopProg` on
 `testBaseEnv` with `(subIdx = 0, rOld = 0, xNew = 1, row = 0)`, certifying nonzero `relocTab`

@@ -24,11 +24,13 @@ Intermediate Word-RAM realization step toward `#5349` ([LiLiangYuZhou2024];
 verifying Word-RAM transition-row indexing and round matching/commit over `MinimapBaseSubEnv`:
 transition-row indexing (`transRow`, `rowRelocEnv`) with slice bounds and disjointness
 (`transSub_entry_lt`, `transMeta_entry_lt`, `reloc_row_lt`, `rowRelocEnv_valid`,
-`transSub_disj_reloc`, `transMeta_disj_reloc`), round active-mask commit (`transCommitStepProg`,
-`transCommitLoopProg`), and the multi-round transition matching loop (`transRunRoundStepProg`,
-`transRunRoundLoopProg`) consumed by the downstream transition-table emitter
-(`MinimapInit.TransEmit` / `TransBuild`) under `#5349`. Target-array construction, relocation
-transition-table initialization remain open under `#5349`. The `TransRowArgs` wrapper,
+`transSub_disj_reloc`, `transMeta_disj_reloc`) and the multi-round transition matching loop
+(`transRunRoundStepProg`, `transRunRoundLoopProg`) consumed by the downstream transition-table
+emitter (`MinimapInit.TransEmit` / `TransBuild`) under `#5349`, staging `slotBits`-wide
+`DynamicMatching.matching` target slot indices in the low `slotBits` bits of the first `nLeaf`
+entries of `relocTab[row]` before downstream `emitRelocGenProg (rowRelocEnv env row)` overwrites row
+`row` with `(2 + 2 * slotBits)`-bit relocation instructions. Target-array construction and
+relocation/transition-table initialization remain open under `#5349`. The `TransRowArgs` wrapper,
 `MinimapBaseSubEnv` / `RelocEmitEnv` bridges, and Word-RAM realizations here are original
 intermediate formalization infrastructure.
 
@@ -40,12 +42,9 @@ intermediate formalization infrastructure.
   `(subIdx * nLeaf + rOld) * uLeaf + xNew` for transition tables.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.rowRelocEnv`: `RelocEmitEnv`
   descriptor targeting row `row` of `relocTab`.
-* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.transCommitStepProg`,
-  `TransCommitStepPre`, `transCommitLoopProg`: round active-mask commit and relocation target
-  recording step, precondition, and bounded loop.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.transRunRoundStepProg`,
   `TransRunRoundStepPre`, `transRunRoundLoopProg`: multi-round post-replacement matching/commit
-  step, precondition, and bounded loop.
+  step, precondition, and bounded loop staging `slotBits`-wide target slot indices in `relocTab`.
 
 ## Main results
 
@@ -53,12 +52,12 @@ intermediate formalization infrastructure.
   `transSub_entry_lt`, `transMeta_entry_lt`, `reloc_row_lt`, `rowRelocEnv_valid`,
   `transSub_disj_reloc`, `transMeta_disj_reloc`: layout bounds, `RelocEmitEnv.Valid` witness, and
   pairwise slice disjointness for transition-row slices.
-* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.realizes_transCommitLoop`,
-  `transCommitLoopProg_ft`: uniform `Realizes .exact` and `Memory.FramedTriple` certificates
-  committing matched balls/bins out of `act` and recording matched target slots into `relocTab`.
+* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.memoryCost_transRunRoundStep_pos`,
+  `frontier_transRunRoundStep`, `clientResult_transRunRoundStep`: step cost positivity, frontier
+  preservation, and step return-index lemmas for `transRunRoundStepProg`.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.realizes_transRunRoundLoop`,
   `transRunRoundLoopProg_ft`: uniform `Realizes .exact` and `Memory.FramedTriple` correctness
-  writing `DynamicMatching.matching` targets into row `row` of `relocTab`.
+  staging `DynamicMatching.matching` target slot indices in row `row` of `relocTab`.
 
 ## References
 
@@ -264,10 +263,8 @@ private theorem trans_reloc_pos_lt {env : MinimapBaseSubEnv} {X fr row r : ℕ}
   exact lt_of_lt_of_le (Nat.lt_add_of_pos_right hsb_pos)
     (hr_hi.trans (base_tablesEnd_le_writeEnd env))
 
-/-- Word-RAM commit step for post-replacement ball `r`: reads `a = S'[r]` and `buf[r]`, and when
-`1 ≤ v ≤ nLeaf`, clears `act[a]` and bin `act[uLeaf + (v - 1)]` and writes target `v - 1` into
-`relocTab[row, r]`. -/
-def transCommitStepProg : (MinimapBaseSubEnv × TransRowArgs) × ℕ → Memory.Prog ℕ
+private def transCommitStepProg : (MinimapBaseSubEnv × TransRowArgs) × ℕ → Memory.Prog ℕ := fun x =>
+  match x with
   | ((env, args), r) => do
     let a ← readTransElemProg ((env, args.replace), r)
     let v ← readBitsAtGenProg ⟨env.mm.streamBase,
@@ -282,8 +279,7 @@ def transCommitStepProg : (MinimapBaseSubEnv × TransRowArgs) × ℕ → Memory.
       pure (r + 1)
     else pure (r + 1)
 
-/-- Safety precondition for `transCommitStepProg` at machine word width `w`. -/
-@[expose] def TransCommitStepPre (w : ℕ) :
+private def TransCommitStepPre (w : ℕ) :
     (MinimapBaseSubEnv × TransRowArgs) × ℕ → Memory.State → Prop
   | ((env, args), r), s =>
     ∃ X, env.mm.w = w ∧ env.Valid X s.frontier ∧ args.replace.subIdx < env.chooseUn ∧
@@ -344,13 +340,11 @@ private theorem realizes_transCommitStep :
       | exact hr_bd.trans hwe_fits
       | omega
 
-/-- Bounded loop executing `fuel` steps of `transCommitStepProg` from index `r₀`. -/
-def transCommitLoopProg :
+private def transCommitLoopProg :
     ((MinimapBaseSubEnv × TransRowArgs) × ℕ) × ℕ → Memory.Prog ℕ
   | ((d, r₀), fuel) => iterate transCommitStepProg d fuel r₀
 
-/-- Uniform `Realizes .exact` certificate for `transCommitLoopProg`. -/
-theorem realizes_transCommitLoop :
+private theorem realizes_transCommitLoop :
     Realizes .exact transCommitLoopProg WordEncoding.encode WordEncoding.encode
       (fun w ((d, r₀), fuel) s =>
         iterationSafe transCommitStepProg TransCommitStepPre w d fuel r₀ s)
@@ -410,7 +404,7 @@ private abbrev CommitStepPost (env : MinimapBaseSubEnv) (row r : ℕ) (a : Fin e
       readBitsAt env.mm.streamBase off width env.mm.w s.mem)
 
 private theorem reloc_row_disj_tables {X row m off width : ℕ} {env : MinimapBaseSubEnv}
-    {s : Memory.State} (hv : env.Valid X s.frontier)
+    {fr : ℕ} (hv : env.Valid X fr)
     (hrow : row < env.chooseUn * env.mm.nLeaf * env.mm.uLeaf) (hm_le : m ≤ 2 * env.mm.nLeaf)
     (hm : off + width ≤ env.mm.mmTabBitOff ∨ mmTablesEndOff env.mm env.rep ≤ off) :
     off + width ≤ env.rep.relocOff + row * (2 * env.mm.nLeaf) * (2 + 2 * env.rep.slotBits) ∨
@@ -563,10 +557,7 @@ private abbrev TransCommitLoopInv (env : MinimapBaseSubEnv) (row : ℕ) (s₀ : 
     readBitsAt env.mm.streamBase off width env.mm.w t.mem =
       readBitsAt env.mm.streamBase off width env.mm.w s₀.mem)
 
-/-- `Memory.FramedTriple` specification for `transCommitLoopProg`, committing matched active
-balls/bins out of `act` and recording matched target slots into `relocTab[row]` in cost
-`16 * nLeaf` within `env.writeRegion`. -/
-theorem transCommitLoopProg_ft {X subIdx row : ℕ} {env : MinimapBaseSubEnv}
+private theorem transCommitLoopProg_ft {X subIdx row : ℕ} {env : MinimapBaseSubEnv}
     {rOld : Fin env.mm.nLeaf} {xNew : Fin env.mm.uLeaf}
     {π : DynamicMatching.RoundPerm env.mm.uLeaf env.mm.nLeaf}
     {A : Finset (Fin env.mm.uLeaf)} {B : Finset (Fin env.mm.nLeaf)} {s : Memory.State}
@@ -729,11 +720,22 @@ private theorem realizes_transRunRoundStep :
       | exact False.elim (by omega)
       | wram_omega
 
-/-- Bounded multi-round matching/commit loop populating `relocTab[row]` across `fuel` scheme
-rounds. -/
-def transRunRoundLoopProg :
+/-- Bounded multi-round matching/commit loop staging `slotBits`-wide target slot indices in the
+low `slotBits` bits of the first `nLeaf` entries of `relocTab[row]` across `fuel` scheme rounds. -/
+@[expose] def transRunRoundLoopProg :
     ((MinimapBaseSubEnv × TransRowArgs) × ℕ) × ℕ → Memory.Prog ℕ
   | ((d, r₀), fuel) => iterate transRunRoundStepProg d fuel r₀
+
+/-- `transRunRoundStepProg` executes at least one memory step. -/
+theorem memoryCost_transRunRoundStep_pos (d : MinimapBaseSubEnv × TransRowArgs)
+    (r : ℕ) (s : Memory.State) : 1 ≤ memoryCost (transRunRoundStepProg (d, r)) s := by
+  rcases d with ⟨env, ⟨replace, _⟩⟩
+  dsimp only [transRunRoundStepProg]
+  have := memoryCost_transMatchStep_pos (env, ⟨replace, r⟩) 0 s
+  split_ifs with h0
+  · prog_cost [memoryCost_readBitsAtGenProg]
+  · obtain ⟨k, hk⟩ := Nat.exists_eq_succ_of_ne_zero h0
+    prog_cost [transMatchLoopProg, hk, iterate]
 
 /-- Uniform `Realizes .exact` certificate for `transRunRoundLoopProg`. -/
 theorem realizes_transRunRoundLoop :
@@ -742,13 +744,39 @@ theorem realizes_transRunRoundLoop :
         iterationSafe transRunRoundStepProg TransRunRoundStepPre w d fuel r₀ s)
       (fun _ _ => 0) :=
   Realizes.iterate₀ WordEncoding.encode WordEncoding.encode realizes_transRunRoundStep
-    fun ⟨⟨env, ⟨replace, _⟩⟩, roundIdx⟩ s => by
-      dsimp only [transRunRoundStepProg]
-      have := memoryCost_transMatchStep_pos (env, ⟨replace, roundIdx⟩) 0 s
-      split_ifs with h0
-      · prog_cost [memoryCost_readBitsAtGenProg]
-      · obtain ⟨k, hk⟩ := Nat.exists_eq_succ_of_ne_zero h0
-        prog_cost [transMatchLoopProg, hk, iterate]
+    fun _ _ => memoryCost_transRunRoundStep_pos _ _ _
+
+/-- `transRunRoundStepProg` preserves the memory frontier. -/
+theorem frontier_transRunRoundStep {d a t} :
+    ((Memory.spec 0).clientState t (transRunRoundStepProg (d, a))).frontier = t.frontier := by
+  rcases d with ⟨env, args⟩
+  dsimp only [transRunRoundStepProg]
+  split_ifs
+  · rw [StateTransitionSpec.clientState_bind, clientState_readBitsAtGenProg,
+      StateTransitionSpec.clientState_pure]
+  · have hm : ∀ s', ((Memory.spec 0).clientState s'
+        (transMatchLoopProg (((env, ⟨args.replace, a⟩), 0), env.mm.nLeaf))).frontier =
+          s'.frontier := fun s' =>
+        iterate_invariant_of transMatchStepProg _ (fun _ _ u => u.frontier = s'.frontier)
+          (fun _ _ _ hu => frontier_transMatchStep.trans hu) rfl
+    have hc : ∀ s', ((Memory.spec 0).clientState s'
+        (transCommitLoopProg (((env, args), 0), env.mm.nLeaf))).frontier = s'.frontier :=
+      fun s' => iterate_invariant_of transCommitStepProg _
+        (fun _ _ u => u.frontier = s'.frontier)
+        (fun _ _ _ hu => frontier_transCommitStep.trans hu) rfl
+    rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_bind,
+      StateTransitionSpec.clientState_pure, hc, hm]
+
+/-- `transRunRoundStepProg` always returns `k + 1`. -/
+theorem clientResult_transRunRoundStep (d : MinimapBaseSubEnv × TransRowArgs)
+    (k : ℕ) (t : Memory.State) :
+    (Memory.spec 0).clientResult t (transRunRoundStepProg (d, k)) = k + 1 := by
+  rcases d with ⟨env, args⟩
+  dsimp only [transRunRoundStepProg]
+  split_ifs
+  · rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_pure]
+  · rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_bind,
+      StateTransitionSpec.clientResult_pure]
 
 private theorem transRunRoundStepProg_ft {X subIdx row roundIdx : ℕ} {env : MinimapBaseSubEnv}
     {scheme : DynamicMatching.Scheme env.mm.uLeaf env.mm.nLeaf}
@@ -768,23 +796,19 @@ private theorem transRunRoundStepProg_ft {X subIdx row roundIdx : ℕ} {env : Mi
       (DynamicMatching.stateAt scheme (insert xNew
         (S.val.erase (S.val.orderEmbOfFin S.property rOld))) Finset.univ roundIdx).1 ⊆
       insert xNew (S.val.erase (S.val.orderEmbOfFin S.property rOld)))
-    (hA : ∀ u : Fin env.mm.uLeaf, readBitsAt env.mm.streamBase (env.actOff + u.val) 1 env.mm.w
-      s.mem = if u ∈ (DynamicMatching.stateAt scheme (insert xNew
-        (((Cslib.BitString.subsetEquiv env.mm.uLeaf env.mm.nLeaf).symm
-          ⟨subIdx, hv.chooseUn_eq ▸ hsub⟩).val.erase (((Cslib.BitString.subsetEquiv env.mm.uLeaf
-            env.mm.nLeaf).symm ⟨subIdx, hv.chooseUn_eq ▸ hsub⟩).val.orderEmbOfFin
-            ((Cslib.BitString.subsetEquiv env.mm.uLeaf env.mm.nLeaf).symm
-              ⟨subIdx, hv.chooseUn_eq ▸ hsub⟩).property rOld))) Finset.univ roundIdx).1
-      then 1 else 0)
-    (hB : ∀ b : Fin env.mm.nLeaf, readBitsAt env.mm.streamBase
-      (env.actOff + env.mm.uLeaf + b.val) 1 env.mm.w s.mem =
-      if b ∈ (DynamicMatching.stateAt scheme (insert xNew
-        (((Cslib.BitString.subsetEquiv env.mm.uLeaf env.mm.nLeaf).symm
-          ⟨subIdx, hv.chooseUn_eq ▸ hsub⟩).val.erase (((Cslib.BitString.subsetEquiv env.mm.uLeaf
-            env.mm.nLeaf).symm ⟨subIdx, hv.chooseUn_eq ▸ hsub⟩).val.orderEmbOfFin
-            ((Cslib.BitString.subsetEquiv env.mm.uLeaf env.mm.nLeaf).symm
-              ⟨subIdx, hv.chooseUn_eq ▸ hsub⟩).property rOld))) Finset.univ roundIdx).2
-      then 1 else 0) :
+    (hA : let S := ((Cslib.BitString.subsetEquiv env.mm.uLeaf env.mm.nLeaf).symm
+        ⟨subIdx, hv.chooseUn_eq ▸ hsub⟩)
+      ∀ u : Fin env.mm.uLeaf, readBitsAt env.mm.streamBase (env.actOff + u.val) 1 env.mm.w
+        s.mem = if u ∈ (DynamicMatching.stateAt scheme (insert xNew
+          (S.val.erase (S.val.orderEmbOfFin S.property rOld))) Finset.univ roundIdx).1
+        then 1 else 0)
+    (hB : let S := ((Cslib.BitString.subsetEquiv env.mm.uLeaf env.mm.nLeaf).symm
+        ⟨subIdx, hv.chooseUn_eq ▸ hsub⟩)
+      ∀ b : Fin env.mm.nLeaf, readBitsAt env.mm.streamBase
+        (env.actOff + env.mm.uLeaf + b.val) 1 env.mm.w s.mem =
+        if b ∈ (DynamicMatching.stateAt scheme (insert xNew
+          (S.val.erase (S.val.orderEmbOfFin S.property rOld))) Finset.univ roundIdx).2
+        then 1 else 0) :
     let si : Fin (env.mm.uLeaf.choose env.mm.nLeaf) := ⟨subIdx, hv.chooseUn_eq ▸ hsub⟩
     let S := (Cslib.BitString.subsetEquiv env.mm.uLeaf env.mm.nLeaf).symm si
     let S' := insert xNew (S.val.erase (S.val.orderEmbOfFin S.property rOld))
@@ -879,10 +903,12 @@ private abbrev TransRunRoundInv (env : MinimapBaseSubEnv) (row : ℕ) (s₀ : Me
     readBitsAt env.mm.streamBase off width env.mm.w t.mem =
       readBitsAt env.mm.streamBase off width env.mm.w s₀.mem)
 
-/-- `Memory.FramedTriple` specification for `transRunRoundLoopProg`, writing the full-scheme
-`DynamicMatching.matching` slot targets of `S' = (S \ {xOld}) ∪ {xNew}` into row `row` of
-`relocTab` in cost `((4 * (uLeaf + nLeaf) + 16) * nLeaf + 16 * nLeaf) * uLeaf` within
-`env.writeRegion`. -/
+/-- `Memory.FramedTriple` specification for `transRunRoundLoopProg`, staging the full-scheme
+`slotBits`-wide `DynamicMatching.matching` target slot indices of `S' = (S \ {xOld}) ∪ {xNew}` in
+the low `slotBits` bits of the first `nLeaf` entries of `relocTab[row]` (before downstream
+`emitRelocGenProg (rowRelocEnv env row)` overwrites row `row` with `(2 + 2 * slotBits)`-bit
+relocation instructions) in cost `((4 * (uLeaf + nLeaf) + 16) * nLeaf + 16 * nLeaf) * uLeaf`
+within `env.writeRegion`. -/
 theorem transRunRoundLoopProg_ft {X subIdx row : ℕ} {env : MinimapBaseSubEnv}
     {scheme : DynamicMatching.Scheme env.mm.uLeaf env.mm.nLeaf}
     {rOld : Fin env.mm.nLeaf} {xNew : Fin env.mm.uLeaf} {s : Memory.State}
@@ -895,12 +921,11 @@ theorem transRunRoundLoopProg_ft {X subIdx row : ℕ} {env : MinimapBaseSubEnv}
     (hxNew : let S := ((Cslib.BitString.subsetEquiv env.mm.uLeaf env.mm.nLeaf).symm
         ⟨subIdx, hv.chooseUn_eq ▸ hsub⟩)
       xNew ∉ S.val.erase (S.val.orderEmbOfFin S.property rOld))
-    (hA0 : ∀ u : Fin env.mm.uLeaf, readBitsAt env.mm.streamBase (env.actOff + u.val) 1 env.mm.w
-      s.mem = if u ∈ insert xNew (((Cslib.BitString.subsetEquiv env.mm.uLeaf env.mm.nLeaf).symm
-        ⟨subIdx, hv.chooseUn_eq ▸ hsub⟩).val.erase (((Cslib.BitString.subsetEquiv env.mm.uLeaf
-          env.mm.nLeaf).symm ⟨subIdx, hv.chooseUn_eq ▸ hsub⟩).val.orderEmbOfFin
-          ((Cslib.BitString.subsetEquiv env.mm.uLeaf env.mm.nLeaf).symm
-            ⟨subIdx, hv.chooseUn_eq ▸ hsub⟩).property rOld)) then 1 else 0)
+    (hA0 : let S := ((Cslib.BitString.subsetEquiv env.mm.uLeaf env.mm.nLeaf).symm
+        ⟨subIdx, hv.chooseUn_eq ▸ hsub⟩)
+      ∀ u : Fin env.mm.uLeaf, readBitsAt env.mm.streamBase (env.actOff + u.val) 1 env.mm.w
+        s.mem = if u ∈ insert xNew (S.val.erase (S.val.orderEmbOfFin S.property rOld))
+        then 1 else 0)
     (hB0 : ∀ b : Fin env.mm.nLeaf, readBitsAt env.mm.streamBase
       (env.actOff + env.mm.uLeaf + b.val) 1 env.mm.w s.mem = 1) :
     let si : Fin (env.mm.uLeaf.choose env.mm.nLeaf) := ⟨subIdx, hv.chooseUn_eq ▸ hsub⟩
