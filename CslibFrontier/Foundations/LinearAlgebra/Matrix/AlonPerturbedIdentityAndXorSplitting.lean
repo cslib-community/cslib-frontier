@@ -201,7 +201,7 @@ theorem rank_hadamardPow_charP_le_prod_digits {K α β : Type*} [Field K] {p : �
           ext i j
           simp only [Af, Matrix.map_apply, Matrix.of_apply, frobenius_def, ← pow_mul, hkq, pow_add]
         rw [hhad]
-        exact (Matrix.rank_hadamard_le _ _).trans
+        exact (Cslib.ForMathlib.Matrix.rank_hadamard_le _ _).trans
           (Nat.mul_le_mul (rank_hadamardPow_le_choose A) hih)
   by_cases hk0 : k = 0
   · subst hk0

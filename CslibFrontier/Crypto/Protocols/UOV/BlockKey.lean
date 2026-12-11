@@ -255,7 +255,9 @@ private theorem toQuadraticForm'_blockMatrix_oilEmbed (O : Matrix (Fin v) (Fin m
       Matrix.dotProduct_transpose_mulVec, dotProduct_comm]
   have h2 : (O *ᵥ x) ⬝ᵥ (P2 *ᵥ x) = x ⬝ᵥ ((O.transpose * P2) *ᵥ x) := by
     rw [← Matrix.mulVec_mulVec, Matrix.dotProduct_transpose_mulVec, dotProduct_comm]
-  rw [Matrix.toQuadraticForm'_apply, Matrix.toQuadraticForm'_apply, Matrix.toQuadraticForm'_apply,
+  rw [Cslib.ForMathlib.Matrix.toQuadraticForm'_apply,
+    Cslib.ForMathlib.Matrix.toQuadraticForm'_apply,
+    Cslib.ForMathlib.Matrix.toQuadraticForm'_apply,
     oilEmbed_apply, append_dotProduct_blockMatrix_mulVec, h1, h2]
   simp only [Matrix.sub_mulVec, Matrix.neg_mul, Matrix.neg_mulVec, dotProduct_sub, dotProduct_neg]
   ring

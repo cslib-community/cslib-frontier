@@ -25,7 +25,7 @@ block diagonalization commutes with polynomial evaluation.
 
 * `Matrix.reindex_blockDiagonal`: relabel the blocks by an equivalence.
 * `Matrix.blockDiagonal_mulVec_apply`: blockwise action on vectors.
-* `Matrix.cfc_blockDiagonal`: blockwise evaluation in the functional calculus.
+* `Cslib.ForMathlib.Matrix.cfc_blockDiagonal`: blockwise evaluation in the functional calculus.
 -/
 
 public section
@@ -64,6 +64,14 @@ private def blockDiagonalAlgHom :
     simp only [Algebra.algebraMap_eq_smul_one]
     exact (blockDiagonal_smul z 1).trans (congrArg (z • ·) blockDiagonal_one)
 
+end Matrix
+
+namespace Cslib.ForMathlib.Matrix
+
+open _root_.Matrix Finset
+
+variable {ι X : Type*} [Fintype ι] [Fintype X] [DecidableEq X] [DecidableEq ι]
+
 /-- Evaluating a real function on a block-diagonal Hermitian matrix acts blockwise. -/
 theorem cfc_blockDiagonal (f : ℝ → ℝ) (A : X → Matrix ι ι ℂ)
     (hA : ∀ x, (A x).IsHermitian) :
@@ -85,4 +93,4 @@ theorem cfc_blockDiagonal (f : ℝ → ℝ) (A : X → Matrix ι ι ℂ)
     blockDiagonalAlgHom fun x => Polynomial.aeval (A x) P
   rw [Polynomial.aeval_algHom_apply, Polynomial.aeval_pi_apply]
 
-end Matrix
+end Cslib.ForMathlib.Matrix

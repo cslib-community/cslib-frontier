@@ -16,7 +16,7 @@ import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 # Hadamard-product, outer-product, and finite-sum matrix rank bounds
 
 Elementary submultiplicativity and subadditivity inequalities for `Matrix.rank` over a field `K`.
-`Matrix.rank_hadamard_le` is re-exported from
+`Cslib.ForMathlib.Matrix.rank_hadamard_le` is re-exported from
 `CslibFrontier.Foundations.LinearAlgebra.Matrix.DisjMod2RankSeparation`; this module adds:
 
 * `Matrix.rank_outer_le_one`: every outer-product matrix `i, j ↦ u i * v j` has rank at most `1`.

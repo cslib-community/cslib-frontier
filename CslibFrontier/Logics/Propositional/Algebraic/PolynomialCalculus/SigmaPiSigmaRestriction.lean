@@ -260,9 +260,10 @@ theorem PiSigma.finrank_map_mulLeft_lowDegree_le (f : PiSigma V) (k : ℕ) :
   have hmap : finrank (ZMod 2)
       ((lowDegree (ZMod 2) V k).map (LinearMap.mulLeft (ZMod 2) f.eval)) ≤
       finrank (ZMod 2) ((lowDegree (ZMod 2) V k).map C) := by
-    have h1 := LinearMap.finrank_map_add_finrank_inf_ker
+    have h1 := Cslib.ForMathlib.LinearMap.finrank_map_add_finrank_inf_ker
       (LinearMap.mulLeft (ZMod 2) f.eval) (lowDegree (ZMod 2) V k)
-    have h2 := LinearMap.finrank_map_add_finrank_inf_ker C (lowDegree (ZMod 2) V k)
+    have h2 := Cslib.ForMathlib.LinearMap.finrank_map_add_finrank_inf_ker C
+      (lowDegree (ZMod 2) V k)
     have h3 := Submodule.finrank_mono (show lowDegree (ZMod 2) V k ⊓ LinearMap.ker C ≤
       lowDegree (ZMod 2) V k ⊓ LinearMap.ker (LinearMap.mulLeft (ZMod 2) f.eval) from
         fun q hq => ⟨hq.1, LinearMap.mem_ker.mpr (hker q hq.1 (LinearMap.mem_ker.mp hq.2))⟩)

@@ -24,7 +24,8 @@ direction that stays in the polyhedron for small times, then `g` is a nonnegativ
 the constraints that are tight at `z`: some `μ ≥ 0` with complementary slackness has
 `μ ⬝ᵥ A d = g ⬝ᵥ d` for all `d`. These are the Karush–Kuhn–Tucker conditions for linear
 constraints, which need no constraint qualification; the proof is Farkas' lemma
-(`Matrix.exists_nonneg_mulVec_eq_iff`, [Schrijver1986], Corollary 7.1d) applied to the tight rows.
+(`Cslib.ForMathlib.Matrix.exists_nonneg_mulVec_eq_iff`, [Schrijver1986], Corollary 7.1d) applied to
+the tight rows.
 
 Clients state the constraint families of a concrete problem as one linear map and read the
 multipliers off by testing the identity on chosen directions `d`, never on matrix entries.
@@ -59,7 +60,8 @@ theorem exists_kkt_of_forall_tight_le (A : (κ → ℝ) →ₗ[ℝ] ι → ℝ) 
     rw [← toMatrix'_mulVec A y]
     simp [N, hi, mulVec, dotProduct]
   -- Farkas: `g` is a nonnegative combination of the tight rows
-  obtain ⟨μ, hμ0, hμ⟩ := (exists_nonneg_mulVec_eq_iff Nᵀ g).2 fun y hy => by
+  obtain ⟨μ, hμ0, hμ⟩ :=
+      (Cslib.ForMathlib.Matrix.exists_nonneg_mulVec_eq_iff Nᵀ g).2 fun y hy => by
     have h' := h (-y) fun i hi => by simpa [vecMul_transpose, hN y i hi] using hy i
     rw [dotProduct_neg] at h'
     rw [dotProduct_comm]
