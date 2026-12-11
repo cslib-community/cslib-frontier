@@ -2404,6 +2404,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.KtTournament.SurplusNo
 public import CslibFrontier.Crypto.Computational.Falcon.BaseSampler
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.Pass
 public import CslibFrontier.Computability.Streaming.AMS
+public import CslibFrontier.Computability.Circuit.Boolean.ACC0Thr.SplitCompare
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.BPP
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Ranked
 public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.Perceptron
@@ -3104,6 +3105,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Abs
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.SymmDiff
 public import CslibFrontier.Foundations.Data.BitString.ZModTwo
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.AssignmentLabels
+public import CslibFrontier.Computability.Circuit.Boolean.ACC0Thr.VerifyQuery
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Unit
 public import CslibFrontier.Computability.Circuit.Encoding.Check
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerRank
@@ -3593,6 +3595,7 @@ public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.Agnostic
 public import CslibFrontier.GameTheory.SocialChoice.SinglePeaked.Core
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder
 public import CslibFrontier.Foundations.BooleanAnalysis.SubsetZeta
+public import CslibFrontier.Computability.Circuit.Boolean.ACC0Thr.Basic
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Reduction
 public import CslibFrontier.Computability.QueryComplexity.Randomized.DistributionalCost
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Augmenting
