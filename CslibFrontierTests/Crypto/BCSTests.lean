@@ -768,6 +768,116 @@ example :
       isCostBounded_MT_verifier_bcsSRCheater)
     bcsSR_bound_lt_half
 
+/-! ### External-`module` Transparency and Direct `bcsToSRProver` / `bcsJointExec` API Checks -/
+
+example (P : OracleComp (BCSROMSpec Bool (Fin 16)) (Bool × BCSProof 1 Bool)) :
+    bcsToSRProver srIOP encSym decSym false 16 P = (do
+      let ((x, prf), st₁) ←
+        (OracleComp.interpret (bcsToSRHandler 1 1 decSym false 16) P).run ([], [])
+      let (chals, st₂) ←
+        (OracleComp.interpret (bcsToSRHandler 1 1 decSym false 16)
+          (OracleComp.liftRight (spec₁ := MerkleHashSpec) (bcsChallengesProg x prf.roots))).run st₁
+      let _ ←
+        (OracleComp.interpret (bcsToSRHandler 1 1 decSym false 16)
+          (OracleComp.liftLeft (spec₂ := BCSFSSpec Bool (Fin 16))
+            (bcsVerifyOpeningsProg srIOP encSym x prf chals))).run st₂
+      return (x,
+        { oracles := bcsExtractOracles decSym false st₁.1 1 prf.roots, chals := chals })) :=
+  rfl
+
+example : WellFormedFSQuery (Stmt := Bool) (Chal := Fin 16) 1 [] true [[false]] [] :=
+  ⟨le_rfl, le_rfl, rfl, ⟨rfl, fun _ hi => (Nat.not_lt_zero _ hi).elim⟩⟩
+
+example : ¬ WellFormedFSQuery (Stmt := Bool) (Chal := Fin 16) 1 [] true [] [] :=
+  fun h => Nat.not_succ_le_zero 0 h.roots_pos
+
+example (rt : List Bool) :
+    (bcsToSRHandler (Stmt := Bool) (Chal := Fin 16) 1 1 decSym false 16
+        (.inr (true, [rt], []))).run ([], []) = (do
+      let c ← ProbOracleComp.query
+        ⟨true, [], bcsExtractTable decSym false [] 1 rt⟩
+      pure (c, ([], [((true, [rt], []), c)]))) := by
+  have hwf : WellFormedFSQuery (Stmt := Bool) (Chal := Fin 16) 1 [] true [rt] [] :=
+    ⟨le_rfl, le_rfl, rfl, ⟨rfl, fun _ hi => (Nat.not_lt_zero _ hi).elim⟩⟩
+  dsimp only [bcsToSRHandler, StateT.run, List.lookup]
+  rw [dite_eq_left hwf]
+  rfl
+
+example :
+    (bcsToSRHandler (Stmt := Bool) (Chal := Fin 16) 1 1 decSym false 16
+        (.inr (true, [], []))).run ([], []) = (do
+      let c ← ProbOracleComp.sample (ProbComp.uniform (Fin 16))
+      pure (c, ([], [((true, [], []), c)]))) := by
+  have hnot : ¬ WellFormedFSQuery (Stmt := Bool) (Chal := Fin 16) 1 [] true [] [] :=
+    fun h => Nat.not_succ_le_zero 0 h.roots_pos
+  simp [bcsToSRHandler, StateT.run, hnot]
+
+example (q : List Bool ⊕ BCSFSQuery Bool (Fin 16)) (s : BCSSRState Bool Bool (Fin 16) 1 × Bool) :
+    bcsSRMemHandler 1 1 decSym false 16 q s =
+      withBadFlag (bcsSRStepWith 1 1 decSym false 16 fun x pref table unlocked =>
+        (PMF.uniformOfFintype (Fin 16)).map fun c =>
+          (c, (x, pref ++ [(table, c)]) :: unlocked)) q s :=
+  rfl
+
+example (q : List Bool ⊕ BCSFSQuery Bool (Fin 16)) (s : BCSSRState Bool Bool (Fin 16) 1 × Bool) :
+    bcsSRCoupledHandler 1 1 decSym false 16 q s =
+      withBadFlag (bcsSRStepWith 1 1 decSym false 16 fun x pref table unlocked =>
+        sriopHandler 1 1 Bool Bool (Fin 16) ⟨x, pref, table⟩ unlocked) q s :=
+  rfl
+
+example (z : BCSJointOutcome 1 1 Bool Bool (Fin 16)) :
+    z.extractedTranscript decSym false =
+      ⟨bcsExtractOracles decSym false z.proverState.1.mt 1 z.proof.roots, z.chals⟩ :=
+  rfl
+
+example (P : OracleComp (BCSROMSpec Bool (Fin 16)) (Bool × BCSProof 1 Bool))
+    (handler : (q : List Bool ⊕ BCSFSQuery Bool (Fin 16)) →
+      StateT (BCSSRState Bool Bool (Fin 16) 1 × Bool) PMF (BCSROMSpec Bool (Fin 16) q)) :
+    bcsJointExec srIOP encSym P handler = (do
+      let ((x, prf), s₁) ← (OracleComp.interpret handler P).run (BCSSRState.empty, false)
+      let (chals, s₂) ←
+        (OracleComp.interpret handler (OracleComp.liftRight (spec₁ := MerkleHashSpec)
+          (bcsChallengesProg x prf.roots))).run s₁
+      let (ok, s₃) ←
+        (OracleComp.interpret handler (OracleComp.liftLeft (spec₂ := BCSFSSpec Bool (Fin 16))
+          (bcsVerifyOpeningsProg srIOP encSym x prf chals))).run s₂
+      return ⟨x, prf, s₁, chals, s₂, ok, s₃⟩) :=
+  rfl
+
+example :
+    (bcsJointExec srIOP encSym bcsSRCheater (bcsSRMemHandler 1 1 decSym false 16)).toOuterMeasure
+        {z | z.accepted = true ∧ ¬ srRel z.stmt (srExtract z.stmt
+          (z.extractedTranscript decSym false).oracles)} ≤
+      (ProbOracleComp.runWith (sriopHandler 1 1 Bool Bool (Fin 16))
+          (bcsToSRProver srIOP encSym decSym false 16 bcsSRCheater) []).toOuterMeasure
+        {((x, tr), unlocked) |
+          SRTranscriptUnlocked unlocked x tr ∧
+          iopVerify srIOP x tr.chals tr.oracles = true ∧
+          ¬ srRel x (srExtract x tr.oracles)} +
+        ((1 + 1 : ℕ) : ℝ≥0∞) *
+          (((1 + 1 : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / Fintype.card (Fin 16))) +
+        ((2 + 2 : ℕ) : ℝ≥0∞) *
+          (((3 * (2 + 2) + 1 * (1 + 1) : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ 16)) :=
+  bcsJointExec_pred_le_bcsToSRProver srIOP decSym_encSym false 16
+    isCostBounded_FS_bcsSRCheater
+    (isCostBounded_bcsMTCost_bcsExecROM srIOP encSym isCostBounded_MT_bcsSRCheater
+      isCostBounded_MT_verifier_bcsSRCheater)
+    (fun x tr => ¬ srRel x (srExtract x tr.oracles))
+
+example :
+    (bcsJointExec srIOP encSym bcsSRCheater (bcsSRMemHandler 1 1 decSym false 16)).toOuterMeasure
+        {z | z.accepted = true ∧ z.stmt ∉ {x | ∃ w, srRel x w}} < 1 / 2 := by
+  refine lt_of_le_of_lt (bcsJointExec_pred_le srIOP decSym_encSym false 16
+    isCostBounded_FS_bcsSRCheater
+    (isCostBounded_bcsMTCost_bcsExecROM srIOP encSym isCostBounded_MT_bcsSRCheater
+      isCostBounded_MT_verifier_bcsSRCheater)
+    (fun x _ => x ∉ {x | ∃ w, srRel x w}) fun Q hQ => ?_) bcsSR_bound_lt_half
+  have hsr := srIOP_stateRestorationSoundness (1 + 1) Q hQ
+  rw [sriopSoundnessGame, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply] at hsr
+  refine hsr.trans_eq' (congrArg _ (Set.ext fun ⟨⟨_, _⟩, _⟩ => ?_))
+  simp only [Set.mem_preimage, Set.mem_singleton_iff, decide_eq_true_eq, Set.mem_ofPred_eq]
+  tauto
+
 /-! ### Subtle Boundary Witness: Zero-Round `PublicCoinIOP` (`r = 0`) -/
 
 /-- Zero-round IOP checking whether the statement `x` equals `true`. -/
@@ -819,6 +929,29 @@ example :
       exact isCostBounded_bcsMTCost_bcsVerifyROM_of_queries_le zeroRoundIOP encSym false _
         (q_iop := 0) (L_path := 0) (fun _ => by simp [zeroRoundIOP]) (fun _ ho => by simp at ho)
   simpa using hbound
+
+example :
+    ProbOracleComp.runWith (sriopHandler 0 0 Bool Bool (Fin 4))
+      (bcsToSRProver zeroRoundIOP encSym decSym false 8
+        (pure (false, { roots := Fin.elim0, openings := [] }))) [] =
+      PMF.pure ((false, ⟨Fin.elim0, Fin.elim0⟩), []) := by
+  rw [← map_bcsJointExec_coupled]
+  have htr :
+      bcsExtractOracles decSym false [] 0 (Fin.elim0 : Fin 0 → List Bool) = Fin.elim0 :=
+    funext fun j => Fin.elim0 j
+  simp [bcsJointExec, BCSJointOutcome.extractedTranscript, bcsChallengesProg_zero,
+    bcsVerifyOpeningsProg, zeroRoundIOP, BCSSRState.empty, htr,
+    Probability.PMF.monad_bind_eq_bind, Probability.PMF.monad_pure_eq_pure]
+
+example :
+    (OracleComp.interpret (bcsSRMemHandler 0 0 decSym false 8)
+      (bcsExecROM zeroRoundIOP encSym
+        (pure (false, { roots := Fin.elim0, openings := [] })))).run (BCSSRState.empty, false) =
+      PMF.pure (((false, { roots := Fin.elim0, openings := [] }), false),
+        (BCSSRState.empty, false)) := by
+  rw [← bcsJointExec_map_execROM]
+  simp [bcsJointExec, bcsChallengesProg_zero, bcsVerifyOpeningsProg, zeroRoundIOP,
+    Probability.PMF.monad_bind_eq_bind, Probability.PMF.monad_pure_eq_pure]
 
 end CslibFrontierTests.Crypto.BCSStateRestoration
 
