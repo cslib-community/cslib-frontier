@@ -56,7 +56,12 @@ the `xor` or `xnor` of input `0` with itself. Every gate of the mapped design is
 no flip-flop or output reads, since each gate leaks. The gates are written in chunks of 400. The
 module documentation lists the input ports with their signals and the flip-flops, in runs, with
 the RTL instance each belongs to and the net it drives: the register boundaries of the cones.
-The kernel checks that the netlist is well formed (`decide +kernel`).
+It also holds the **support certificate**: the glitch-extended probe of every signal (the inputs
+and flip-flop outputs in its combinational fan-in) as one packed number, written as 256-bit limbs
+(`Cslib.Digital.Netlist.ofLimbs`). The kernel checks that the netlist is well formed and that the
+certificate is valid (`Cslib.Digital.Netlist.supportCheck`), both by `decide +kernel`; the
+soundness of the certificate is `CslibFrontier/Languages/Digital/GlitchCone.lean`. For the S-box
+the whole module checks in about 5 s and 0.7 GB.
 
 | target | top | inputs | flip-flops | gates | Lean module |
 |---|---|---|---|---|---|
