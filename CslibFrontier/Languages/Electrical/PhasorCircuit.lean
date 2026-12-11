@@ -325,15 +325,15 @@ variable (c : Netlist)
 @[expose] def isLC : Bool := c.branches.all (·.elem.isLC)
 
 /-- `Σ_R R |i|²` over the resistors. -/
-noncomputable def lossSum (i : Fin c.branches.length → ℂ) : ℝ :=
+@[expose] noncomputable def lossSum (i : Fin c.branches.length → ℂ) : ℝ :=
   ∑ b, ((c.branches.get b).elem.resistance : ℝ) * ‖i b‖ ^ 2
 
 /-- `Σ_L L |i|²` over the inductors. -/
-noncomputable def inductorSum (i : Fin c.branches.length → ℂ) : ℝ :=
+@[expose] noncomputable def inductorSum (i : Fin c.branches.length → ℂ) : ℝ :=
   ∑ b, ((c.branches.get b).elem.inductance : ℝ) * ‖i b‖ ^ 2
 
 /-- `Σ_C C |v|²` over the capacitors, with `v` the branch voltages of the potentials `φ`. -/
-noncomputable def capacitorSum (φ : Fin c.nodes → ℂ) : ℝ :=
+@[expose] noncomputable def capacitorSum (φ : Fin c.nodes → ℂ) : ℝ :=
   ∑ b, ((c.branches.get b).elem.capacitance : ℝ) * ‖c.branchVoltage φ b‖ ^ 2
 
 variable {c} {n : ℕ} {ports : Fin n → Port}
@@ -422,7 +422,8 @@ theorem isRLC_of_isLC (hc : c.isLC = true) : c.isRLC = true :=
 /-! ### The energy identity -/
 
 /-- **The energy identity.** For a netlist of positive resistors, capacitors and inductors whose
-ports are driven, every phasor solution at `s` with zero input satisfies
+ports are driven, every phasor solution at `s`, with any input phasor (such a netlist has no
+sources, so the input is unused), satisfies
 
   `Σ_k V_k conj(I_k) = Σ_R R |i|² + s Σ_L L |i|² + conj(s) Σ_C C |v|²`,
 

@@ -225,7 +225,7 @@ branch (`< branches.length`, 0-based). -/
 
 /-- The potential of node `k`: `0` for the ground `k = 0`, and `φ (k - 1)` for `1 ≤ k ≤ n`. (A
 well-formed netlist names no other node.) The values are real for the time-domain semantics and
-complex for the phasor semantics of `CslibFrontier.Languages.Electrical.PhasorCircuit`. -/
+complex for a phasor (frequency-domain) semantics. -/
 @[expose] def potential {α : Type*} [Zero α] {n : ℕ} (φ : Fin n → α) (k : ℕ) : α :=
   if h : k ≠ 0 ∧ k - 1 < n then φ ⟨k - 1, h.2⟩ else 0
 

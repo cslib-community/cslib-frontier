@@ -12,7 +12,7 @@ import CslibFrontier.Languages.Electrical.PhasorCircuit
 import CslibFrontier.Languages.Electrical.TwoPort
 
 /-!
-# Ports of linear circuits: Thévenin–Norton and two-port parameters
+# Ports of linear circuits: Thévenin–Norton, two-port parameters, Tellegen and complex power
 -/
 
 register_result "dc-thevenin-norton-n-port" where
@@ -105,8 +105,10 @@ register_result "tellegen-theorem" where
     Cslib.Electrical.Netlist.sum_branchVoltage_mul_eq_zero
   ]
   review := .recorded
-  reviewNote := "The author checked the locator against the book. Not yet reviewed by a \
-    non-author."
+  reviewNote := "The author checked the locator against the book. The non-author review \
+    schoppmp-rev-14141-r2 checked the statements, hypotheses and sign conventions at \
+    9b9696d701 and spot-checked the chapter and sections by web search, not in the book. \
+    https://github.com/cslib-community/cslib-frontier/pull/14141"
   scope := "For a netlist (LinearCircuit.lean), any node potentials φ and any branch quantities \
     j with values in a field of characteristic 0 that satisfy KCL at every non-ground node, \
     Σ_b (φ_pos - φ_neg) j_b = 0. The book states it for branch voltages satisfying KVL and \
@@ -128,8 +130,10 @@ register_result "rlc-complex-power-identity" where
     Cslib.Electrical.Netlist.PhasorPortBehavior.re_sum_mul_conj_eq_zero
   ]
   review := .recorded
-  reviewNote := "The author checked the locators against the book. Not yet reviewed by a \
-    non-author."
+  reviewNote := "The author checked the locators against the book. The non-author review \
+    schoppmp-rev-14141-r2 checked the statements, hypotheses and sign conventions at \
+    9b9696d701 and spot-checked the chapter and sections by web search, not in the book. \
+    https://github.com/cslib-community/cslib-frontier/pull/14141"
   scope := "For a netlist of positive resistors, capacitors and inductors with n driven ports \
     (withPorts) and a phasor solution at any complex frequency s (PhasorCircuit.lean, the \
     Laplace-domain form of the Kirchhoff semantics with constant sources dropped): \
