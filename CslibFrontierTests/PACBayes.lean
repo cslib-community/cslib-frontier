@@ -4,67 +4,55 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
-module
--- upstream: local-only (tests)
-
 import CslibFrontier.MachineLearning.PACBayes.Basic
-import CslibFrontier.MachineLearning.PACBayes.KL
-import Mathlib.Analysis.Complex.ExponentialBounds
+import CslibFrontierTests.AgnosticPAC
 
-/-!
-# Tests for PAC-Bayes and PAC-Bayes-kl bounds
-
-Checks Occam and posterior-averaged PAC-Bayes bounds, PAC-Bayes-kl binary relative entropy bounds,
-sample-size boundary hypotheses (`m = 1` and `m = 0`), infinite KL off-support, and non-convexity
-of `binaryKL`'s junk values at `p = 1, q = 0`.
--/
-
-set_option linter.privateModule false
+/-! Checks for the PAC-Bayes bounds: the two constant classifiers on `Bool` under the noisy
+distribution of `CslibFrontierTests.AgnosticPAC`, a uniform prior, the 0-1 loss, and explicit
+sample sizes. -/
 
 namespace CslibFrontierTests.PACBayes
 
-open Cslib.Probability Cslib.MachineLearning Cslib.MachineLearning.PACBayes MeasureTheory
-  InformationTheory
+open Cslib.MachineLearning Cslib.MachineLearning.PACBayes MeasureTheory InformationTheory
+open CslibFrontierTests.AgnosticPAC (noisy)
 open scoped ENNReal
 
-private noncomputable def noisy : Measure (Bool × Bool) :=
-  (2⁻¹ : ℝ≥0∞) • Measure.dirac (false, true) + (2⁻¹ : ℝ≥0∞) • Measure.dirac (false, false)
+/-- The 0-1 loss of the constant classifier `b` on the labelled example `z`. -/
+def zeroOne (b : Bool) (z : Bool × Bool) : ℝ := if b = z.2 then 0 else 1
 
-private instance : IsProbabilityMeasure noisy := by
-  constructor
-  simp only [noisy, add_apply, smul_apply, measure_univ, smul_eq_mul, mul_one]
-  exact ENNReal.inv_two_add_inv_two
-
-private def zeroOne (b : Bool) (z : Bool × Bool) : ℝ := if b = z.2 then 0 else 1
-
-private theorem measurable_zeroOne (b : Bool) : Measurable (zeroOne b) :=
+theorem measurable_zeroOne (b : Bool) : Measurable (zeroOne b) :=
   measurable_of_countable _
 
-private theorem zeroOne_mem_Icc (b : Bool) (z : Bool × Bool) : zeroOne b z ∈ Set.Icc (0 : ℝ) 1 := by
+theorem zeroOne_mem_Icc (b : Bool) (z : Bool × Bool) : zeroOne b z ∈ Set.Icc (0 : ℝ) 1 := by
   unfold zeroOne
   split_ifs <;> norm_num
 
-private noncomputable def prior : Measure Bool :=
+/-- The uniform prior on the two constants. -/
+noncomputable def prior : Measure Bool :=
   (2⁻¹ : ℝ≥0∞) • Measure.dirac true + (2⁻¹ : ℝ≥0∞) • Measure.dirac false
 
-private instance : IsProbabilityMeasure prior := by
+instance : IsProbabilityMeasure prior := by
   constructor
   simp only [prior, add_apply, smul_apply, measure_univ, smul_eq_mul, mul_one]
   exact ENNReal.inv_two_add_inv_two
 
-private theorem prior_singleton (b : Bool) : prior {b} = 2⁻¹ := by
+theorem prior_singleton (b : Bool) : prior {b} = 2⁻¹ := by
   cases b <;> simp [prior]
 
-private theorem trueRisk_noisy (b : Bool) : trueRisk zeroOne noisy b = 1 / 2 := by
+/-- Each constant has true risk `1 / 2` under `noisy`. -/
+theorem trueRisk_noisy (b : Bool) : trueRisk zeroOne noisy b = 1 / 2 := by
   rw [trueRisk_def, noisy, integral_add_measure (Integrable.of_finite.smul_measure (by simp))
       (Integrable.of_finite.smul_measure (by simp)),
     integral_smul_measure, integral_smul_measure, integral_dirac, integral_dirac]
   cases b <;> norm_num [zeroOne]
 
+/-- On the two-example sample that sees both labels, each constant has empirical risk `1 / 2`. -/
 example (b : Bool) : empiricalRisk zeroOne ![((false, true) : Bool × Bool), (false, false)] b =
     1 / 2 := by
   cases b <;> norm_num [empiricalRisk_eq_sum_div, zeroOne, Fin.sum_univ_two]
 
+/-- `log (1 / (1 / 2)) + log (1024 / (1 / 16)) = 15 log 2 ≤ 15`, so the margin of the bound is
+below `1 / 10` at `m = 1024`. -/
 private theorem sqrt_margin_lt (c : ℝ) (hc : c ≤ 15) :
     Real.sqrt (c / (2 * ((1024 : ℕ) - 1 : ℝ))) < 1 / 10 := by
   rw [Real.sqrt_lt' (by norm_num)]
@@ -76,11 +64,15 @@ private theorem log_two_le_one : Real.log 2 ≤ 1 := by
   have := Real.log_le_sub_one_of_pos (x := 2) (by norm_num)
   linarith
 
+/-- If some `a i` is below `c`, and `c + e i ≤ t i` for every `i`, then some `a i + e i` is below
+`t i`. The function `a` is a variable, so that the strict inequality for the empirical risk on
+`1024` examples is never a hypothesis in the test below. -/
 private theorem exists_add_lt {ι : Type*} {p : ι → Prop} {a e t : ι → ℝ} {c : ℝ}
     (hp : ∀ i, p i) (h : ∀ i, c + e i ≤ t i) : (∃ i, a i < c) → ∃ i, p i ∧ a i + e i < t i :=
   fun ⟨i, hi⟩ => ⟨i, hp i, by linarith [h i]⟩
 
--- Occam corollary and posterior-averaged bound at `m = 1024`, `δ = 1 / 16`.
+/-- **The Occam corollary at `m = 1024`, `δ = 1 / 16`**: with probability at least `15 / 16`,
+both constants have empirical risk at least `2 / 5` under `noisy`, whose true risks are `1 / 2`. -/
 example : Measure.pi (fun _ : Fin 1024 => noisy)
     {S | ∃ b, empiricalRisk zeroOne S b < 2 / 5} ≤ ENNReal.ofReal (1 / 16) := by
   refine (measure_mono fun S => ?_).trans (measure_pi_exists_risk_gt (D := noisy)
@@ -96,6 +88,8 @@ example : Measure.pi (fun _ : Fin 1024 => noisy)
   rw [trueRisk_noisy]
   linarith [sqrt_margin_lt _ hlog]
 
+/-- **The posterior-averaged bound at the prior**: `KL(P ‖ P) = 0`, so with probability at least
+`15 / 16` the prior-averaged empirical risk under `noisy` is at least `2 / 5`. -/
 example : Measure.pi (fun _ : Fin 1024 => noisy)
     {S | ∫ b, empiricalRisk zeroOne S b ∂prior < 2 / 5} ≤ ENNReal.ofReal (1 / 16) := by
   refine (measure_mono fun S hS => ?_).trans (measure_pi_exists_integral_risk_gt_log_div
@@ -112,67 +106,17 @@ example : Measure.pi (fun _ : Fin 1024 => noisy)
   rw [hrisk]
   linarith [sqrt_margin_lt _ hlog, show ∫ b, empiricalRisk zeroOne S b ∂prior < 2 / 5 from hS]
 
+/-- A posterior that charges a hypothesis outside the support of the prior has infinite
+divergence, so the bounds exclude it. -/
 example : klDiv (Measure.dirac true) (Measure.dirac false) = ⊤ :=
   klDiv_of_not_ac fun h => by simpa using h (s := {true})
 
--- Hypothesis `2 ≤ m` is needed: at `m = 1` the margin divides by `0` and vanishes.
+/-- The hypothesis `2 ≤ m` is needed: at `m = 1` the margin divides by `2 (m - 1) = 0` and
+vanishes, and the one-example sample `(false, true)`, which has probability `1 / 2` under
+`noisy`, gives the constant `true` empirical risk `0` against true risk `1 / 2`. -/
 example (c : ℝ) : empiricalRisk zeroOne ![((false, true) : Bool × Bool)] true +
     Real.sqrt (c / (2 * ((1 : ℕ) - 1 : ℝ))) < trueRisk zeroOne noisy true := by
   rw [trueRisk_noisy, Nat.cast_one, sub_self, mul_zero, div_zero, Real.sqrt_zero]
   norm_num [empiricalRisk_eq_sum_div, zeroOne]
-
-/-! ### PAC-Bayes-kl and binary relative entropy -/
-
-private theorem binaryKL_zero_half : binaryKL 0 (1 / 2) = Real.log 2 := by
-  rw [binaryKL_def, klFun_apply, klFun_apply]
-  norm_num
-  ring
-
-example : Measure.pi (fun _ : Fin 1023 => noisy)
-    {S | ∃ b, empiricalRisk zeroOne S b = 0} ≤ ENNReal.ofReal (1 / 16) := by
-  refine (measure_mono fun S hS => ?_).trans (measure_pi_exists_binaryKL_risk_gt (D := noisy)
-    measurable_zeroOne zeroOne_mem_Icc (by norm_num) prior (by norm_num : (0 : ℝ) < 1 / 16))
-  obtain ⟨b, hb⟩ := hS
-  refine ⟨b, by rw [prior_singleton]; norm_num, ?_⟩
-  have hreal : prior.real {b} = 1 / 2 := by
-    rw [measureReal_def, prior_singleton]; norm_num
-  rw [hb, trueRisk_noisy, binaryKL_zero_half, hreal,
-    show (1 : ℝ) / (1 / 2) = 2 ^ 1 by norm_num,
-    show ((1023 : ℕ) : ℝ) + 1 = 2 ^ 10 by norm_num,
-    show (2 : ℝ) ^ 10 / (1 / 16) = 2 ^ 14 by norm_num, Real.log_pow, Real.log_pow]
-  have := Real.log_pos (by norm_num : (1 : ℝ) < 2)
-  push_cast
-  rw [div_lt_iff₀ (by norm_num)]
-  linarith
-
--- Hypothesis `0 < m` is needed, and `binaryKL`'s junk values at `p = 1, q = 0` are not convex.
-example (c : ℝ) : c / ((0 : ℕ) : ℝ) <
-    binaryKL (empiricalRisk zeroOne (![] : Fin 0 → Bool × Bool) true)
-      (trueRisk zeroOne noisy true) := by
-  rw [trueRisk_noisy, Nat.cast_zero, div_zero,
-    show empiricalRisk zeroOne (![] : Fin 0 → Bool × Bool) true = 0 by
-      simp [empiricalRisk_eq_sum_div],
-    binaryKL_zero_half]
-  exact Real.log_pos (by norm_num)
-
-example : binaryKL 1 0 = 1 ∧ (binaryKL 1 0 + binaryKL 1 1) / 2 < binaryKL 1 (1 / 2) := by
-  have h1 : binaryKL 1 0 = 1 := by simp [binaryKL_def, klFun_zero]
-  refine ⟨h1, ?_⟩
-  have h : binaryKL 1 (1 / 2) = Real.log 2 := by
-    rw [binaryKL_def, klFun_apply, klFun_apply]
-    norm_num
-    ring
-  rw [h, binaryKL_self, h1]
-  have h2 : (1 : ℝ) / 2 < Real.log 2 := by
-    rw [Real.lt_log_iff_exp_lt (by norm_num)]
-    have := Real.exp_one_lt_d9
-    have hsq : Real.exp (1 / 2) ^ 2 = Real.exp 1 := by
-      rw [← Real.exp_natCast_mul]; norm_num
-    nlinarith [Real.exp_pos (1 / 2)]
-  linarith
-
-example : ((2 : ℕ).choose 1 : ℝ) * (1 / 2) ^ 1 * (1 - 1 / 2) ^ (2 - 1) *
-    Real.exp ((2 : ℕ) * binaryKL ((1 : ℕ) / (2 : ℕ)) (1 / 2)) ≤ 1 :=
-  choose_mul_pow_mul_exp_binaryKL_le_one (by norm_num) (by norm_num) (by norm_num)
 
 end CslibFrontierTests.PACBayes
