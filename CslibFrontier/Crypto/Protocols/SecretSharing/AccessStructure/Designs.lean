@@ -11,8 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Basic
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Privacy
 import CslibFrontier.Foundations.Data.Finset.BiUnionFinTwo
-import CslibFrontier.Probability.PMF.Map
-import Mathlib.Data.Fin.Embedding
 
 /-!
 # Distribution Designs and Random-less Composition
@@ -52,6 +50,9 @@ reductions of ACOR22"):
 * `Cslib.Crypto.Protocols.SecretSharing.DistributionDesign.id`,
   `Cslib.Crypto.Protocols.SecretSharing.DistributionDesign.comp`: identity and sequential
   composition of distribution designs.
+* `Cslib.Crypto.Protocols.SecretSharing.DistributionDesign.projectView`,
+  `Cslib.Crypto.Protocols.SecretSharing.DistributionDesign.pullView`: projection from and
+  `Classical.choose` pullback to `s.biUnion assign` views.
 * `Cslib.Crypto.Protocols.SecretSharing.AccessScheme.composeDesign`: random-less scheme
   composition along a distribution design.
 * `Cslib.Crypto.Protocols.SecretSharing.ThresholdDesignOn`,
@@ -157,6 +158,18 @@ theorem pullback_eq {Party Party' : Type*} [DecidableEq Party']
     (i : s) → (j : assign i.val) → Share' j.val :=
   fun i j => v' ⟨j.val, Finset.mem_biUnion.mpr ⟨i.val, i.property, j.property⟩⟩
 
+/-- Pull back a composed coalition view on `s` to a view on `s.biUnion assign` by choosing a
+witness `i ∈ s` with `j ∈ assign i`. -/
+@[expose] noncomputable def pullView {Party Party' : Type*} {Share' : Party' → Type*}
+    [DecidableEq Party'] (assign : Party → Finset Party') (s : Finset Party)
+    (v : (i : s) → (j : assign i.val) → Share' j.val) :
+    (j : s.biUnion assign) → Share' j.val :=
+  fun j =>
+    let h := Finset.mem_biUnion.mp j.property
+    let i := Classical.choose h
+    let hi := Classical.choose_spec h
+    v ⟨i, hi.1⟩ ⟨j.val, hi.2⟩
+
 end DistributionDesign
 
 /-- Coalition view distributions under raw design postprocessing equal
@@ -186,11 +199,7 @@ class (checked for threshold designs in [Aggarwal2026], Section 5 and generalize
   sources := scheme'.sources
   share k secret _ j := scheme'.share k secret j.val
   reconstruct s v :=
-    scheme'.reconstruct (s.biUnion d.assign) fun j =>
-      let h := Finset.mem_biUnion.mp j.property
-      let i := Classical.choose h
-      let hi := Classical.choose_spec h
-      v ⟨i, hi.1⟩ ⟨j.val, hi.2⟩
+    scheme'.reconstruct (s.biUnion d.assign) (DistributionDesign.pullView d.assign s v)
   correct k secret s hs :=
     scheme'.correct k secret (s.biUnion d.assign) ((d.authorized_iff s).mp hs)
   view_indist P hP s hs secret₀ secret₁ := by

@@ -7,7 +7,6 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Concrete
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Designs
 import CslibFrontier.Probability.PMF.Support
@@ -55,7 +54,6 @@ public section
 namespace Cslib.Crypto.Protocols.SecretSharing
 
 open Cslib Cslib.Probability Cslib.Probability.PMF
-open scoped NNReal
 
 section DesignViewGames
 
@@ -105,16 +103,15 @@ private theorem threshold_two_two_unauth_composed
               rec (fun (i : s) (j : assign i.val) => scheme'.share k m₀ j.val) = m₀) ∧
             (∀ k ∈ P.support,
               rec (fun (i : s) (j : assign i.val) => scheme'.share k m₁ j.val) = m₁)) := by
-  refine ⟨fun κ _ D _ => ?_, fun rec ⟨h0, h1⟩ => ?_⟩
-  · simp only [shareViewGame, Bool.false_eq_true, ↓reduceIte, viewDistOf_composeDesign_eq_map,
-      scheme'.view_indist P hP (s.biUnion assign) hnot m₀ m₁, Game.advantage_self, le_rfl]
-  · have hview : AccessStructure.viewDistOf P
+  have hview : AccessStructure.viewDistOf P
         (fun k m (i : Fin n) (j : assign i) => scheme'.share k m j.val) s m₀ =
-        AccessStructure.viewDistOf P
-          (fun k m (i : Fin n) (j : assign i) => scheme'.share k m j.val) s m₁ := by
-      rw [viewDistOf_composeDesign_eq_map, viewDistOf_composeDesign_eq_map,
-        scheme'.view_indist P hP (s.biUnion assign) hnot m₀ m₁]
-    exact PMF.ne_of_map_eq_pure
+      AccessStructure.viewDistOf P
+        (fun k m (i : Fin n) (j : assign i) => scheme'.share k m j.val) s m₁ := by
+    rw [viewDistOf_composeDesign_eq_map, viewDistOf_composeDesign_eq_map,
+      scheme'.view_indist P hP (s.biUnion assign) hnot m₀ m₁]
+  refine ⟨fun κ _ D _ => ?_, fun rec ⟨h0, h1⟩ => ?_⟩
+  · simp only [shareViewGame, Bool.false_eq_true, ↓reduceIte, hview, Game.advantage_self, le_rfl]
+  · exact PMF.ne_of_map_eq_pure
       (by rw [AccessStructure.viewDistOf, PMF.map_comp]; exact PMF.map_eq_pure_iff.mpr h0)
       (by rw [AccessStructure.viewDistOf, PMF.map_comp]; exact PMF.map_eq_pure_iff.mpr h1)
       hm hview
@@ -143,11 +140,7 @@ theorem threshold_two_two_candidate_separation
       (∀ _κ, ((i : s) → (j : assign i.val) → Share' j.val) → Game) → Prop) :
     (∃ s : Finset (Fin n), s.card = t - 1 ∧
         let recOf : ((i : s) → (j : assign i.val) → Share' j.val) → Secret := fun v =>
-          scheme'.reconstruct (s.biUnion assign) fun j =>
-            let h := Finset.mem_biUnion.mp j.property
-            let i := Classical.choose h
-            let hi := Classical.choose_spec h
-            v ⟨i, hi.1⟩ ⟨j.val, hi.2⟩
+          scheme'.reconstruct (s.biUnion assign) (DistributionDesign.pullView assign s v)
         let D : ∀ _κ : ℕ, ((i : s) → (j : assign i.val) → Share' j.val) → Game := fun _ v =>
           ProbComp.eval (accessSchemeReconstructDistinguisher recOf m₁ v)
         ∀ κ : ℕ,
@@ -174,11 +167,7 @@ theorem threshold_two_two_candidate_separation
       rw [haccess, AccessStructure.threshold_authorized_iff]
       exact hbi
     let recOf : ((i : s) → (j : assign i.val) → Share' j.val) → Secret := fun v =>
-      scheme'.reconstruct (s.biUnion assign) fun j =>
-        let h := Finset.mem_biUnion.mp j.property
-        let i := Classical.choose h
-        let hi := Classical.choose_spec h
-        v ⟨i, hi.1⟩ ⟨j.val, hi.2⟩
+      scheme'.reconstruct (s.biUnion assign) (DistributionDesign.pullView assign s v)
     let D : ∀ _κ : ℕ, ((i : s) → (j : assign i.val) → Share' j.val) → Game := fun _ v =>
       ProbComp.eval (accessSchemeReconstructDistinguisher recOf m₁ v)
     refine Or.inl ⟨s, hs, fun κ => ?_⟩

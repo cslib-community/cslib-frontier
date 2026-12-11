@@ -199,7 +199,7 @@ theorem advantage_accessSchemeViewGame_authorized
 /-- **`StatisticallyPrivate` implies concrete `Game.IndistinguishableWithin` with bound `δ κ`**
 across every resource type `Resource` and predicate `Within`. -/
 theorem statisticallyPrivate_indistinguishableWithin
-    {Secret Key Party : ℕ → Type} {Share : ∀ κ, Party κ → Type} {Resource : Type*}
+    {Secret Key : ℕ → Type*} {Party : ℕ → Type} {Share : ∀ κ, Party κ → Type} {Resource : Type*}
     [∀ κ, DecidableEq (Party κ)] [∀ κ i, Fintype (Share κ i)]
     {A : ∀ κ, AccessStructure (Party κ)} {sources : ∀ κ, SourceClass (Key κ)}
     {share : ∀ κ, Key κ → Secret κ → (i : Party κ) → Share κ i} {δ : ℕ → ℝ≥0}
