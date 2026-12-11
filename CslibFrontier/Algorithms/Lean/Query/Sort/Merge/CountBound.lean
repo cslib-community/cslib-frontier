@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import Cslib.Algorithms.Lean.Query.Sort.Merge.Lemmas
+import CslibFrontier.Algorithms.Lean.Query.FreeM.CostHom
+import CslibFrontier.Algorithms.Lean.Query.FreeM.LiftM
 
 /-!
 # A sharper comparison bound for merge sort and arbitrary comparators
@@ -86,17 +88,12 @@ private theorem countQueries_liftM_le {F : Type → Type*} (oracle : {ι : Type}
     (le : α → α → FreeM F Bool) (hle : ∀ x y, (le x y).countQueries oracle ≤ 1)
     {β : Type} (p : FreeM (LEQuery α) β) :
     (p.liftM (m := FreeM F) (interpLE le)).countQueries oracle ≤
-      p.countQueries (LEQuery.oracleOf fun a b => (le a b).eval oracle) := by
-  induction p with
-  | pure _ => simp
-  | lift_bind op cont ih =>
-    cases op with
-    | le a b =>
-      simp only [FreeM.bind_eq_bind, FreeM.liftM_lift_bind, interpLE, countQueries_bind,
-        countQueries_lift, eval_lift, LEQuery.oracleOf_le]
-      have := hle a b
-      have := ih ((le a b).eval oracle)
-      omega
+      p.countQueries fun q => (interpLE le q).eval oracle := by
+  rw [countQueries_eq_cost_one, cost_liftM]
+  simpa only [one_mul] using
+    cost_le_mul_countQueries (c := 1) (fun q => (interpLE le q).eval oracle)
+      (fun q => (interpLE le q).cost oracle (fun _ => 1))
+      (fun | .le a b => hle a b) p
 
 /-- Merging two lists makes at most `xs.length + ys.length - 1` comparisons. -/
 theorem merge_countQueries_le_sub_one (oracle : {ι : Type} → LEQuery α ι → ι)

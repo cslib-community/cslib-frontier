@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.PCP.TwoProverGame
 public import Mathlib.Algebra.Star.StarAlgHom
 public import CslibFrontier.Foundations.Algebra.Star.FreeSelfAdjoint
 public import Mathlib.Algebra.RingQuot
-import Mathlib.Algebra.Star.BigOperators
 
 /-!
 # The algebra of a synchronous game
