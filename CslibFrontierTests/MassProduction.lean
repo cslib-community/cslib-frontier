@@ -8,15 +8,12 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Circuit.Boolean.Lookup
-import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Commuting
-import CslibFrontier.Computability.Circuit.Boolean.MassProduction.ConstantCopies
+import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Adaptive
 import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Fine
-import CslibFrontier.Computability.Circuit.Boolean.MassProduction.FineParameters
-import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Padding
 import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Uhlig
+import CslibFrontier.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Computability.Circuit.Simulation
 import CslibFrontier.Foundations.Data.BitString.Parity
-import Mathlib.Tactic.GCongr
 
 /-! # Circuit replication, commuting, constant-copy, fine, and Uhlig mass-production tests -/
 

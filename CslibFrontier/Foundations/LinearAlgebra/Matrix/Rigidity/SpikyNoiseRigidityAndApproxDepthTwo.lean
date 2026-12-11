@@ -19,8 +19,8 @@ public import Mathlib.Data.Nat.Factorial.Basic
 public import Mathlib.LinearAlgebra.Matrix.Rank
 public import Mathlib.Order.Interval.Finset.Nat
 
-import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.RootBound
 import CslibFrontier.Foundations.Combinatorics.KovariSosTuran
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Hadamard
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.HadamardRank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.TotallyRegular
 import Mathlib.Analysis.InnerProductSpace.PiL2
