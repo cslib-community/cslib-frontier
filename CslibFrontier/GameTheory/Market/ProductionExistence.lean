@@ -182,8 +182,8 @@ theorem isBounded_attainableProduction [Finite G] (E : ProductionEconomy I J G)
     have ⟨hx_k, _, hclear_k⟩ := hfeas (φ k)
     have hsum_lb := Finset.sum_le_sum fun i (_ : i ∈ Finset.univ) => hlb i (x (φ k) i) (hx_k i) g
     have hclear_g := E.totalSupply_eq (y (φ k)) g ▸ hclear_k g
-    change _ ≤ totalProduction (w (φ k)) g
-    rw [show totalProduction (w (φ k)) g = totalProduction (y (φ k)) g / μ (φ k) by
+    change _ ≤ ∑ j, w (φ k) j g
+    rw [show ∑ j, w (φ k) j g = totalProduction (y (φ k)) g / μ (φ k) by
       simp only [totalProduction_eq_sum, w, Pi.smul_apply, smul_eq_mul, ← Finset.mul_sum,
         div_eq_inv_mul]]
     exact div_le_div_of_nonneg_right (by linarith) (hμ_pos (φ k)).le
