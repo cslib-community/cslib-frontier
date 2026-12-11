@@ -52,6 +52,8 @@ the translation from Mathlib's `ContextFreeGrammar`.
 
 ## Main results
 
+* `Cslib.LTS.sMTr_map_some_iff`: saturated runs along `xs.map some` in an `Option Symbol`-labelled
+  `LTS` correspond to raw multistep runs whose labels reduce to `xs`.
 * `Cslib.Automata.MPDA.inputLTS_sMTr_iff`: saturated runs of `M.inputLTS` on `xs.map some`
   correspond to configuration runs whose non-ε input labels are `xs`.
 * `Cslib.Automata.PDA.language_toFinalState`, `Cslib.Automata.PDA.FinalState.language_toPDA`,
@@ -71,36 +73,34 @@ the translation from Mathlib's `ContextFreeGrammar`.
 
 public section
 
+namespace Cslib.LTS
+
+/-- A saturated multistep transition along `xs.map some` in an `LTS` over `Option Symbol` (where
+`none` is `HasTau.τ`) holds if and only if there is a raw multistep trace whose non-`none` labels
+reduce to `xs`. -/
+theorem sMTr_map_some_iff {State Symbol : Type*} {lts : LTS State (Option Symbol)}
+    {s s' : State} {xs : List Symbol} :
+    lts.SMTr s (xs.map some) s' ↔
+      ∃ νs : List (Option Symbol), νs.reduceOption = xs ∧ lts.MTr s νs s' := by
+  have hvis : ∀ μ ∈ xs.map some, μ ≠ (HasTau.τ : Option Symbol) := by
+    intro μ hμ
+    obtain ⟨x, -, rfl⟩ := List.mem_map.mp hμ
+    exact Option.some_ne_none x
+  rw [LTS.sMTr_iff_exists_mTr_filter hvis]
+  constructor
+  · rintro ⟨νs, hνs, hmtr⟩
+    rw [Automata.εNA.filter_ne_τ_eq_map_some] at hνs
+    exact ⟨νs, List.map_injective_iff.mpr (fun _ _ => Option.some.inj) hνs, hmtr⟩
+  · rintro ⟨νs, hred, hmtr⟩
+    exact ⟨νs, by rw [Automata.εNA.filter_ne_τ_eq_map_some, hred], hmtr⟩
+
+end Cslib.LTS
+
 namespace Cslib.Automata
 
 namespace MPDA
 
 variable {n : ℕ} {State Symbol Γ : Type*}
-
-/-- Finiteness of `MPDA.Op` when the stack alphabet is finite. -/
-instance [Finite Γ] : Finite (Op n Γ) := by
-  let f : Op n Γ → Unit ⊕ (Fin n × Γ) ⊕ (Fin n × Γ)
-    | .nop => .inl ()
-    | .push i γ => .inr (.inl (i, γ))
-    | .pop i γ => .inr (.inr (i, γ))
-  refine Finite.of_injective f fun x y h => ?_
-  cases x <;> cases y <;> simp [f] at h <;> simp [h]
-
-/-- Finiteness of `MPDA.Transition` when control states, symbols and stack symbols are finite. -/
-instance [Finite State] [Finite Symbol] [Finite Γ] : Finite (Transition n State Symbol Γ) := by
-  let f : Transition n State Symbol Γ → (State × Symbol) × (Op n Γ × State) :=
-    fun t => ((t.src, t.symbol), (t.op, t.dst))
-  refine Finite.of_injective f fun x y h => ?_
-  cases x; cases y
-  simp only [f, Prod.mk.injEq] at h
-  obtain ⟨⟨rfl, rfl⟩, ⟨rfl, rfl⟩⟩ := h
-  rfl
-
-/-- Every MPDA over finite control states, input alphabet and stack alphabet has finitely many
-transitions. -/
-theorem FiniteTransitions.of_finite [Finite State] [Finite Symbol] [Finite Γ]
-    (M : MPDA n State Symbol Γ) : M.FiniteTransitions :=
-  Set.toFinite _
 
 /-- A saturated run of `M.inputLTS` along `xs.map some` (treating `none` as `HasTau.τ`) is a
 configuration run whose input labels reduce to `xs` after dropping ε-transitions. -/
@@ -109,20 +109,13 @@ theorem inputLTS_sMTr_iff {M : MPDA n State (Option Symbol) Γ}
     M.inputLTS.SMTr c (xs.map some) c' ↔
       ∃ μs : List (Option Symbol × Op n Γ),
         (μs.map Prod.fst).reduceOption = xs ∧ M.configLTS.MTr c μs c' := by
-  have hvis : ∀ μ ∈ xs.map some, μ ≠ (HasTau.τ : Option Symbol) := by
-    intro μ hμ
-    obtain ⟨x, -, rfl⟩ := List.mem_map.mp hμ
-    exact Option.some_ne_none x
-  rw [LTS.sMTr_iff_exists_mTr_filter hvis]
+  rw [LTS.sMTr_map_some_iff]
   constructor
-  · rintro ⟨νs, hνs, hmtr⟩
+  · rintro ⟨νs, rfl, hmtr⟩
     obtain ⟨μs, rfl, hrun⟩ := inputLTS_mTr_iff.mp hmtr
-    refine ⟨μs, ?_, hrun⟩
-    rw [εNA.filter_ne_τ_eq_map_some] at hνs
-    exact List.map_injective_iff.mpr (fun _ _ => Option.some.inj) hνs
+    exact ⟨μs, rfl, hrun⟩
   · rintro ⟨μs, hμs, hrun⟩
-    refine ⟨μs.map Prod.fst, ?_, inputLTS_mTr_iff.mpr ⟨μs, rfl, hrun⟩⟩
-    rw [εNA.filter_ne_τ_eq_map_some, hμs]
+    exact ⟨μs.map Prod.fst, hμs, inputLTS_mTr_iff.mpr ⟨μs, rfl, hrun⟩⟩
 
 /-! ### Prepending an initial stack push -/
 
@@ -397,37 +390,26 @@ private theorem liftOp_apply {op : MPDA.Op 1 Γ} {s s' : List Γ} :
     (liftOp op).Apply (MPDA.Stacks.single (s.map some ++ [none]))
       (MPDA.Stacks.single (s'.map some ++ [none])) ↔
     op.Apply (MPDA.Stacks.single s) (MPDA.Stacks.single s') := by
+  have hinj : ∀ {a b : List Γ}, a.map some ++ [none] = b.map some ++ [none] → a = b := fun h =>
+    List.map_injective_iff.mpr (fun _ _ => Option.some.inj) (List.append_cancel_right h)
   cases op with
   | nop =>
     simp only [liftOp, MPDA.Op.apply_nop, MPDA.Stacks.eq_single_iff, MPDA.Stacks.single]
-    constructor
-    · intro h
-      exact List.map_injective_iff.mpr (fun _ _ => Option.some.inj)
-        (List.append_cancel_right h)
-    · rintro rfl; rfl
+    exact ⟨hinj, fun h => h ▸ rfl⟩
   | push i γ =>
     obtain rfl : i = 0 := Subsingleton.elim i 0
     simp only [liftOp, MPDA.Op.apply_push_single, MPDA.Stacks.eq_single_iff, MPDA.Stacks.single]
-    constructor
-    · intro h
-      have h' : s'.map some ++ [none] = (γ :: s).map some ++ [none] := by simpa using h
-      exact List.map_injective_iff.mpr (fun _ _ => Option.some.inj)
-        (List.append_cancel_right h')
-    · rintro rfl; simp
+    exact ⟨fun h => hinj (by simpa using h), fun h => by simp [h]⟩
   | pop i γ =>
     obtain rfl : i = 0 := Subsingleton.elim i 0
     simp only [liftOp, MPDA.Op.apply_pop_single, MPDA.Stacks.eq_single_iff, MPDA.Stacks.single]
-    constructor
-    · rintro ⟨t, ht, hst⟩
-      cases s with
-      | nil => simp at ht
-      | cons x xs =>
-        simp only [List.map_cons, List.cons_append, List.cons.injEq, Option.some.injEq] at ht
-        obtain ⟨rfl, rfl⟩ := ht
-        exact ⟨xs, rfl, List.map_injective_iff.mpr (fun _ _ => Option.some.inj)
-          (List.append_cancel_right hst)⟩
-    · rintro ⟨t, rfl, hst⟩
-      exact ⟨t.map some ++ [none], by simp, by simp [hst]⟩
+    refine ⟨fun ⟨t, ht, hst⟩ => ?_,
+      fun ⟨t, h, hst⟩ => ⟨t.map some ++ [none], by simp [h], by simp [hst]⟩⟩
+    cases s with
+    | nil => simp at ht
+    | cons x xs =>
+      simp only [List.map_cons, List.cons_append, List.cons.injEq, Option.some.injEq] at ht
+      exact ⟨xs, by rw [ht.1], hinj (ht.2 ▸ hst)⟩
 
 /-- Augment `M` with a fresh bottom marker `none : Option Γ` and a terminal state `none : Option
 State` entered by popping `none` from an accepting state of `M`. -/
@@ -465,14 +447,9 @@ private theorem withBottom_mTr_lift {M : PDA State Symbol Γ} {q q' : State}
   | @stepL c₁ μ c₂ μs c₃ htr _ ih =>
     subst hc₁
     obtain ⟨hctr, happ⟩ := MPDA.configLTS_tr.mp htr
-    have hσ₂ : c₂.contents = MPDA.Stacks.single (c₂.contents 0) :=
-      MPDA.Stacks.eq_single_iff.mpr rfl
-    rw [hσ₂] at happ
-    have hstep : (withBottom M).configLTS.Tr
-        ⟨some q, MPDA.Stacks.single (s.map some ++ [none])⟩ (μ.1, liftOp μ.2)
-        ⟨some c₂.state, MPDA.Stacks.single ((c₂.contents 0).map some ++ [none])⟩ :=
-      MPDA.configLTS_tr.mpr ⟨withBottom_tr_lift hctr, liftOp_apply.mpr happ⟩
-    exact .stepL hstep (ih (MPDA.Config.ext rfl hσ₂.symm) hc₂)
+    have hσ₂ : c₂.contents = MPDA.Stacks.single (c₂.contents 0) := MPDA.Stacks.eq_single_iff.mpr rfl
+    exact .stepL (MPDA.configLTS_tr.mpr ⟨withBottom_tr_lift hctr, liftOp_apply.mpr (hσ₂ ▸ happ)⟩)
+      (ih (MPDA.Config.ext rfl hσ₂.symm) hc₂)
 
 private theorem withBottom_step_combine {M : PDA State Symbol Γ}
     {q q₂ : State} {s s₂ : List Γ} {a : Option Symbol} {op : MPDA.Op 1 Γ}
@@ -498,6 +475,63 @@ private theorem withBottom_step_combine {M : PDA State Symbol Γ}
     rw [List.map_cons, List.map_cons]
     cases a <;> simp [hred]
 
+private theorem withBottom_tr_inv {M : PDA State Symbol Γ} {q : State} {s : List Γ}
+    {a : Option Symbol} {op : MPDA.Op 1 (Option Γ)} {c₂ : MPDA.Config 1 (Option State) (Option Γ)}
+    (htr : (withBottom M).configLTS.Tr
+      ⟨some q, MPDA.Stacks.single (s.map some ++ [none])⟩ (a, op) c₂) :
+    (a = none ∧ op = .pop 0 none ∧ s = [] ∧ q ∈ M.accept ∧ c₂ = ⟨none, MPDA.Stacks.empty⟩) ∨
+    (∃ q₂ s₂ op', op = liftOp op' ∧
+      c₂ = ⟨some q₂, MPDA.Stacks.single (s₂.map some ++ [none])⟩ ∧
+      M.configLTS.Tr ⟨q, MPDA.Stacks.single s⟩ (a, op') ⟨q₂, MPDA.Stacks.single s₂⟩) := by
+  obtain ⟨hctr, happ⟩ := MPDA.configLTS_tr.mp htr
+  rcases c₂ with ⟨st₂, σ₂⟩
+  cases st₂ with
+  | none =>
+    cases a with
+    | some _ => simp [withBottom] at hctr
+    | none =>
+      cases op with
+      | nop | push _ _ => simp [withBottom] at hctr
+      | pop i γ =>
+        obtain rfl : i = 0 := Subsingleton.elim i 0
+        cases γ with
+        | some _ => simp [withBottom] at hctr
+        | none =>
+          obtain ⟨t, ht, hσ₂⟩ := MPDA.Op.apply_pop_single.mp happ
+          cases s with
+          | cons _ _ => simp at ht
+          | nil =>
+            obtain rfl : t = [] := by simpa using ht
+            exact Or.inl ⟨rfl, rfl, rfl, hctr, MPDA.Config.ext rfl
+              (hσ₂.trans MPDA.Stacks.empty_eq_single.symm)⟩
+  | some q₂ =>
+    cases op with
+    | nop =>
+      rw [MPDA.Op.apply_nop] at happ
+      exact Or.inr ⟨q₂, s, .nop, rfl, MPDA.Config.ext rfl happ,
+        MPDA.configLTS_tr.mpr ⟨hctr, MPDA.Op.apply_nop.mpr rfl⟩⟩
+    | push i γ =>
+      obtain rfl : i = 0 := Subsingleton.elim i 0
+      cases γ with
+      | none => simp [withBottom] at hctr
+      | some γ =>
+        rw [MPDA.Op.apply_push_single] at happ
+        exact Or.inr ⟨q₂, γ :: s, .push 0 γ, rfl, MPDA.Config.ext rfl (by simpa using happ),
+          MPDA.configLTS_tr.mpr ⟨hctr, MPDA.Op.apply_push_single.mpr rfl⟩⟩
+    | pop i γ =>
+      obtain rfl : i = 0 := Subsingleton.elim i 0
+      cases γ with
+      | none => simp [withBottom] at hctr
+      | some γ =>
+        obtain ⟨t, ht, hσ₂⟩ := MPDA.Op.apply_pop_single.mp happ
+        cases s with
+        | nil => simp at ht
+        | cons x xs =>
+          obtain ⟨hx, rfl⟩ := List.cons.inj (by simpa using ht : some x :: _ = some γ :: t)
+          exact Or.inr ⟨q₂, xs, .pop 0 γ, rfl, MPDA.Config.ext rfl hσ₂,
+            MPDA.configLTS_tr.mpr ⟨hctr, MPDA.Op.apply_pop_single.mpr
+              ⟨xs, by rw [Option.some.inj hx], rfl⟩⟩⟩
+
 private theorem withBottom_mTr_inv {M : PDA State Symbol Γ} {q : State} {s : List Γ}
     {μs : List (Option Symbol × MPDA.Op 1 (Option Γ))}
     {c' : MPDA.Config 1 (Option State) (Option Γ)}
@@ -516,79 +550,14 @@ private theorem withBottom_mTr_inv {M : PDA State Symbol Γ} {q : State} {s : Li
     exact Or.inl ⟨q, s, [], rfl, rfl, .refl⟩
   | @stepL c₁ μ c₂ μs c₃ htr hrest ih =>
     subst hc
-    obtain ⟨hctr, happ⟩ := MPDA.configLTS_tr.mp htr
     rcases μ with ⟨a, op⟩
-    cases hs₂ : c₂.state with
-    | none =>
-      cases a with
-      | some _ => simp [withBottom, hs₂] at hctr
-      | none =>
-        cases op with
-        | nop | push _ _ => simp [withBottom, hs₂] at hctr
-        | pop i γ =>
-          obtain rfl : i = 0 := Subsingleton.elim i 0
-          cases γ with
-          | some _ => simp [withBottom, hs₂] at hctr
-          | none =>
-            simp only [withBottom, hs₂] at hctr
-            obtain ⟨t, ht, hc₂σ⟩ := MPDA.Op.apply_pop_single.mp happ
-            cases s with
-            | cons x xs => simp at ht
-            | nil =>
-              have ht_nil : t = [] := by
-                have ht' : ([none] : List (Option Γ)) = none :: t := by simpa using ht
-                exact (List.cons.inj ht').2.symm
-              subst ht_nil
-              have hnil : μs = [] := by
-                cases hrest with
-                | refl => rfl
-                | stepL htr' _ =>
-                  have htr'' := (MPDA.configLTS_tr.mp htr').1
-                  simp [withBottom, hs₂] at htr''
-              subst hnil
-              obtain rfl := LTS.MTr.nil_eq _ hrest
-              refine Or.inr ⟨q, hctr, [], ?_, rfl, ?_⟩
-              · exact MPDA.Config.ext hs₂ (hc₂σ.trans MPDA.Stacks.empty_eq_single.symm)
-              · rw [MPDA.Stacks.empty_eq_single]
-                exact .refl
-    | some q₂ =>
-      cases op with
-      | nop =>
-        simp only [withBottom, hs₂] at hctr
-        rw [MPDA.Op.apply_nop] at happ
-        have hstep : M.configLTS.Tr ⟨q, MPDA.Stacks.single s⟩ (a, .nop)
-            ⟨q₂, MPDA.Stacks.single s⟩ :=
-          MPDA.configLTS_tr.mpr ⟨hctr, MPDA.Op.apply_nop.mpr rfl⟩
-        exact withBottom_step_combine hstep (ih (MPDA.Config.ext hs₂.symm happ.symm))
-      | push i γ =>
-        obtain rfl : i = 0 := Subsingleton.elim i 0
-        cases γ with
-        | none => simp [withBottom, hs₂] at hctr
-        | some γ =>
-          simp only [withBottom, hs₂] at hctr
-          rw [MPDA.Op.apply_push_single] at happ
-          have hstep : M.configLTS.Tr ⟨q, MPDA.Stacks.single s⟩ (a, .push 0 γ)
-              ⟨q₂, MPDA.Stacks.single (γ :: s)⟩ :=
-            MPDA.configLTS_tr.mpr ⟨hctr, MPDA.Op.apply_push_single.mpr rfl⟩
-          exact withBottom_step_combine hstep
-            (ih (MPDA.Config.ext hs₂.symm (by simpa using happ.symm)))
-      | pop i γ =>
-        obtain rfl : i = 0 := Subsingleton.elim i 0
-        cases γ with
-        | none => simp [withBottom, hs₂] at hctr
-        | some γ =>
-          simp only [withBottom, hs₂] at hctr
-          obtain ⟨t, ht, hc₂σ⟩ := MPDA.Op.apply_pop_single.mp happ
-          cases s with
-          | nil => simp at ht
-          | cons x xs =>
-            have ht' : some x :: (xs.map some ++ [none]) = some γ :: t := by simpa using ht
-            obtain ⟨hx, rfl⟩ := List.cons.inj ht'
-            have hstep : M.configLTS.Tr ⟨q, MPDA.Stacks.single (x :: xs)⟩ (a, .pop 0 γ)
-                ⟨q₂, MPDA.Stacks.single xs⟩ :=
-              MPDA.configLTS_tr.mpr ⟨hctr,
-                MPDA.Op.apply_pop_single.mpr ⟨xs, by rw [Option.some.inj hx], rfl⟩⟩
-            exact withBottom_step_combine hstep (ih (MPDA.Config.ext hs₂.symm hc₂σ.symm))
+    rcases withBottom_tr_inv htr with ⟨rfl, rfl, rfl, hq, rfl⟩ | ⟨q₂, s₂, op', rfl, rfl, hstep⟩
+    · cases hrest with
+      | refl => exact Or.inr ⟨q, hq, [], rfl, rfl, by rw [MPDA.Stacks.empty_eq_single]; exact .refl⟩
+      | stepL htr' _ =>
+        have hbad := (MPDA.configLTS_tr.mp htr').1
+        simp [withBottom] at hbad
+    · exact withBottom_step_combine hstep (ih rfl)
 
 private theorem withBottom_accept_run {M : PDA State Symbol Γ} {s s' : State}
     {μs : List (Option Symbol × MPDA.Op 1 Γ)} {xs : List Symbol}
@@ -741,27 +710,21 @@ private theorem pushedBy_of_configLTS_mTr {M : FinalState State Symbol Γ}
     ∀ γ ∈ c'.contents 0, PushedBy M γ := by
   induction h with
   | refl => exact hc
-  | @stepL c₁ μ c₂ μs c₃ htr _ ih =>
+  | @stepL c₁ μ c₂ _ _ htr _ ih =>
     apply ih
     obtain ⟨hctr, happ⟩ := MPDA.configLTS_tr.mp htr
-    rcases μ with ⟨a, op⟩
-    cases op with
-    | nop =>
-      rw [MPDA.Op.apply_nop.mp happ]
-      exact hc
-    | push i γ =>
-      obtain rfl : i = 0 := Subsingleton.elim i 0
+    rcases μ with ⟨a, _ | ⟨i, γ⟩ | ⟨i, γ⟩⟩
+    · exact MPDA.Op.apply_nop.mp happ ▸ hc
+    · obtain rfl : i = 0 := Subsingleton.elim i 0
       rw [MPDA.Op.apply_push.mp happ, Function.update_self]
-      intro δ hδ
+      rintro δ hδ
       rcases List.mem_cons.mp hδ with rfl | hδ
       · exact ⟨c₁.state, a, c₂.state, hctr⟩
       · exact hc δ hδ
-    | pop i γ =>
-      obtain rfl : i = 0 := Subsingleton.elim i 0
+    · obtain rfl : i = 0 := Subsingleton.elim i 0
       have htop := congrFun (MPDA.Op.apply_pop.mp happ) 0
       rw [Function.update_self] at htop
-      intro δ hδ
-      exact hc δ (htop ▸ List.mem_cons_of_mem γ hδ)
+      exact fun δ hδ => hc δ (htop ▸ List.mem_cons_of_mem γ hδ)
 
 private theorem toPDA_drain {M : FinalState State Symbol Γ} :
     ∀ (s : List Γ), (∀ γ ∈ s, PushedBy M γ) →
@@ -816,33 +779,18 @@ private theorem toPDA_split {M : FinalState State Symbol Γ} {q : State} {σ : M
   generalize hc₁ : (⟨some q, σ⟩ : MPDA.Config 1 (Option State) Γ) = c₁ at h
   generalize hc₂ : (⟨none, σ'⟩ : MPDA.Config 1 (Option State) Γ) = c₂ at h
   induction h generalizing q σ with
-  | refl =>
-    have := congrArg MPDA.Config.state (hc₁.trans hc₂.symm)
-    simp at this
+  | refl => cases congrArg MPDA.Config.state (hc₁.trans hc₂.symm)
   | @stepL c₁ μ c₂ μs c₃ htr hrest ih =>
     subst hc₁
     obtain ⟨hctr, happ⟩ := MPDA.configLTS_tr.mp htr
-    rcases μ with ⟨a, op⟩
-    cases hs₂ : c₂.state with
-    | none =>
-      cases a with
-      | some _ => simp [toPDA, hs₂] at hctr
-      | none =>
-        cases op with
-        | push _ _ | pop _ _ => simp [toPDA, hs₂] at hctr
-        | nop =>
-          simp only [toPDA, hs₂] at hctr
-          have hc₂eq : c₂ = ⟨none, c₂.contents⟩ := MPDA.Config.ext hs₂ rfl
-          have hred := toPDA_from_none (σ := c₂.contents) (hc₂eq ▸ hrest)
-          refine ⟨q, hctr, σ, [], ?_, .refl⟩
-          rw [List.map_cons]
-          simpa using hred.symm
-    | some q₂ =>
-      simp only [toPDA, hs₂] at hctr
-      obtain ⟨s', hs', σ₁, νs, hred, hm⟩ :=
-        ih (q := q₂) (σ := c₂.contents) (MPDA.Config.ext hs₂.symm rfl) hc₂
-      refine ⟨s', hs', σ₁, (a, op) :: νs, ?_,
-        .stepL (MPDA.configLTS_tr.mpr ⟨hctr, happ⟩) hm⟩
+    rcases c₂ with ⟨_ | q₂, σ₂⟩
+    · rcases μ with ⟨_ | _, _ | ⟨_, _⟩ | ⟨_, _⟩⟩
+      · exact ⟨q, hctr, σ, [], by simpa [List.map_cons] using (toPDA_from_none hrest).symm, .refl⟩
+      all_goals exact False.elim hctr
+    · simp only [toPDA] at hctr
+      obtain ⟨s', hs', σ₁, νs, hred, hm⟩ := ih rfl hc₂
+      refine ⟨s', hs', σ₁, μ :: νs, ?_, .stepL (MPDA.configLTS_tr.mpr ⟨hctr, happ⟩) hm⟩
+      rcases μ with ⟨a, op⟩
       rw [List.map_cons, List.map_cons]
       cases a <;> simp [hred]
 
@@ -864,13 +812,13 @@ theorem language_toPDA (M : FinalState State Symbol Γ) :
     refine ⟨some s, ⟨s, hs, rfl⟩, none, rfl,
       μs ++ (none, .nop) :: ((σ 0).map fun γ => (none, MPDA.Op.pop 0 γ)), ?_,
       (toPDA_lift hrun).comp _ (.stepL hswitch (hσ ▸ toPDA_drain (σ 0) hpushed))⟩
-    have hdrain : ((σ 0).map (Prod.fst ∘ fun γ =>
-        ((none : Option Symbol), MPDA.Op.pop (0 : Fin 1) γ))).reduceOption =
-        ([] : List Symbol) := by
-      induction σ 0 with
+    have hdrain : ∀ l : List Γ,
+        (l.map fun _ => (none : Option Symbol)).reduceOption = [] := fun l => by
+      induction l with
       | nil => rfl
-      | cons _ _ ih => simpa using ih
-    simpa [List.map_append, List.reduceOption_append, List.map_map, hdrain] using hred
+      | cons _ _ _ => simp
+    simpa [List.map_append, List.reduceOption_append, List.map_map, Function.comp_def, hdrain]
+      using hred
 
 /-- `FinalState.toPDA` preserves finiteness of transitions when `M.accept` is finite. -/
 theorem toPDA_finiteTransitions (M : FinalState State Symbol Γ) (hacc : M.accept.Finite)
@@ -1245,14 +1193,7 @@ theorem compileMPDA_sMTr_iff (rules : Set (PushdownRule State Symbol Γ))
     obtain ⟨μs, rfl, hrun⟩ := MPDA.inputLTS_sMTr_iff.mp h
     exact compileMPDA_to_replaceLTS μs.length le_rfl hrun
   · intro h
-    have hvis : ∀ μ ∈ xs.map some, μ ≠ (HasTau.τ : Option Symbol) := by
-      intro μ hμ
-      obtain ⟨x, -, rfl⟩ := List.mem_map.mp hμ
-      exact Option.some_ne_none x
-    obtain ⟨νs, hνs, hmtr⟩ := (LTS.sMTr_iff_exists_mTr_filter hvis).mp h
-    rw [εNA.filter_ne_τ_eq_map_some] at hνs
-    have hred : νs.reduceOption = xs :=
-      List.map_injective_iff.mpr (fun _ _ => Option.some.inj) hνs
+    obtain ⟨νs, hred, hmtr⟩ := LTS.sMTr_map_some_iff.mp h
     rw [MPDA.inputLTS_sMTr_iff]
     suffices ∀ {c c' : MPDA.Config 1 State Γ} {νs : List (Option Symbol)},
         (replaceLTS rules).MTr c νs c' →
@@ -1342,6 +1283,77 @@ section BoundaryExamples
 
 open Cslib Cslib.Automata
 
+/-- A `PDA` with no accepting states, recognizing the empty language `∅`. -/
+private def emptyPDA : PDA Unit Bool Unit where
+  Tr _ _ _ := False
+  start := {()}
+  accept := ∅
+
+private example (xs : List Bool) : xs ∉ Acceptor.language emptyPDA.toEmptyStack := by
+  rw [PDA.language_toEmptyStack]
+  simp [Acceptor.mem_language, PDA.accepts_iff, emptyPDA]
+
+/-- An empty-stack PDA with no transitions, recognizing the empty language `∅`. -/
+private def emptyEmptyStack : PDA.EmptyStack Unit Bool Unit where
+  Tr _ _ _ := False
+  start := {()}
+  bottom := ()
+
+private example (xs : List Bool) : xs ∉ Acceptor.language emptyEmptyStack.toPDA := by
+  rw [PDA.EmptyStack.language_toPDA, Acceptor.mem_language, PDA.EmptyStack.accepts_iff]
+  rintro ⟨_, _, _, μs, -, hrun⟩
+  cases μs with
+  | nil =>
+    have hEq := congrFun (congrArg MPDA.Config.contents (LTS.MTr.nil_eq _ hrun)) 0
+    simp [MPDA.Stacks.single, MPDA.Stacks.empty] at hEq
+  | cons _ _ =>
+    obtain ⟨_, htr, -⟩ := LTS.MTr.cons_iff.mp hrun
+    exact (MPDA.configLTS_tr.mp htr).1
+
+/-- A `PDA` with no transitions whose start state is accepting, recognizing `{[]}`. -/
+private def epsPDA : PDA Unit Bool Unit where
+  Tr _ _ _ := False
+  start := {()}
+  accept := {()}
+
+private example : [] ∈ Acceptor.language epsPDA.toEmptyStack := by
+  rw [PDA.language_toEmptyStack, Acceptor.mem_language, PDA.accepts_iff]
+  exact ⟨(), rfl, (), rfl, [], rfl, .refl⟩
+
+private example : [true] ∉ Acceptor.language epsPDA.toEmptyStack := by
+  rw [PDA.language_toEmptyStack, Acceptor.mem_language, PDA.accepts_iff]
+  rintro ⟨_, _, _, _, μs, hred, hrun⟩
+  cases hrun with
+  | refl => simp [List.reduceOption] at hred
+  | stepL htr _ => exact (MPDA.configLTS_tr.mp htr).1
+
+/-- An empty-stack PDA that ε-pops its bottom symbol, recognizing `{[]}`. -/
+private def epsEmptyStack : PDA.EmptyStack Unit Bool Unit where
+  Tr _ μ _ := μ = (none, .pop 0 ())
+  start := {()}
+  bottom := ()
+
+private example : [] ∈ Acceptor.language epsEmptyStack.toPDA := by
+  rw [PDA.EmptyStack.language_toPDA, Acceptor.mem_language, PDA.EmptyStack.accepts_iff]
+  have hstep : epsEmptyStack.toMPDA.configLTS.Tr
+      ⟨(), MPDA.Stacks.single [()]⟩ (none, .pop 0 ()) ⟨(), MPDA.Stacks.empty⟩ :=
+    MPDA.configLTS_tr.mpr ⟨rfl, MPDA.Op.apply_pop_single.mpr
+      ⟨[], rfl, MPDA.Stacks.empty_eq_single.symm⟩⟩
+  exact ⟨(), rfl, (), [(none, .pop 0 ())], rfl, LTS.MTr.single _ hstep⟩
+
+private example : [true] ∉ Acceptor.language epsEmptyStack.toPDA := by
+  rw [PDA.EmptyStack.language_toPDA, Acceptor.mem_language, PDA.EmptyStack.accepts_iff]
+  rintro ⟨_, _, _, μs, hred, hrun⟩
+  have hnil : ∀ {c c' μs}, epsEmptyStack.toMPDA.configLTS.MTr c μs c' →
+      (μs.map Prod.fst).reduceOption = [] := by
+    intro c c' μs hm
+    induction hm with
+    | refl => rfl
+    | stepL htr _ ih =>
+      obtain ⟨rfl, -⟩ := MPDA.configLTS_tr.mp htr
+      simpa using ih
+  exact absurd ((hnil hrun).symm.trans hred) (by decide)
+
 /-- An empty-stack PDA that only accepts `[true]` by popping its initial stack symbol on `true`.
 Checks that the empty word `[]` is not vacuously accepted in empty-stack mode. -/
 private def oneStepEmptyStack : PDA.EmptyStack Unit Bool Unit where
@@ -1349,16 +1361,17 @@ private def oneStepEmptyStack : PDA.EmptyStack Unit Bool Unit where
   start := {()}
   bottom := ()
 
-private example : [true] ∈ Acceptor.language oneStepEmptyStack := by
-  rw [Acceptor.mem_language, PDA.EmptyStack.accepts_iff]
+private example : [true] ∈ Acceptor.language oneStepEmptyStack.toPDA := by
+  rw [PDA.EmptyStack.language_toPDA, Acceptor.mem_language, PDA.EmptyStack.accepts_iff]
   have hstep : oneStepEmptyStack.toMPDA.configLTS.Tr
       ⟨(), MPDA.Stacks.single [()]⟩ (some true, .pop 0 ()) ⟨(), MPDA.Stacks.empty⟩ :=
     MPDA.configLTS_tr.mpr ⟨rfl, MPDA.Op.apply_pop_single.mpr
       ⟨[], rfl, MPDA.Stacks.empty_eq_single.symm⟩⟩
   exact ⟨(), rfl, (), [(some true, .pop 0 ())], rfl, LTS.MTr.single _ hstep⟩
 
-private example : [] ∉ Acceptor.language oneStepEmptyStack := by
-  rw [Acceptor.mem_language, PDA.EmptyStack.accepts_iff]
+private example : [] ∉ Acceptor.language oneStepEmptyStack.toPDA.toEmptyStack := by
+  rw [PDA.language_toEmptyStack, PDA.EmptyStack.language_toPDA, Acceptor.mem_language,
+    PDA.EmptyStack.accepts_iff]
   rintro ⟨_, _, _, μs, hred, hrun⟩
   cases μs with
   | nil =>

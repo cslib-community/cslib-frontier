@@ -93,21 +93,25 @@ open scoped NNReal
   | .message _ _ _ :: rest => Schedule.oracleRounds rest
   | .oracle _ _ :: rest => Schedule.oracleRounds rest + 1
 
+/-- `Schedule.oracleRounds` is the unit-cost special case of `Schedule.oracleCost`. -/
+theorem Schedule.oracleRounds_eq_oracleCost {m : ℕ} {spec : MultiOracleSpec}
+    (sc : Schedule m spec) :
+    sc.oracleRounds = sc.oracleCost (fun _ => 1) := by
+  induction sc with
+  | nil => rfl
+  | cons r _ ih => cases r <;> simp [Schedule.oracleRounds, ih]
+
 /-- `Schedule.oracleRounds` distributes over schedule concatenation. -/
 theorem Schedule.oracleRounds_append {m : ℕ} {spec : MultiOracleSpec}
     (sc₁ sc₂ : Schedule m spec) :
     Schedule.oracleRounds (sc₁ ++ sc₂) = sc₁.oracleRounds + sc₂.oracleRounds := by
-  induction sc₁ with
-  | nil => simp [Schedule.oracleRounds]
-  | cons r _ ih => cases r <;> simp [Schedule.oracleRounds, ih, Nat.add_right_comm]
+  simp [Schedule.oracleRounds_eq_oracleCost, Schedule.oracleCost_append]
 
 /-- Lifting a schedule via `Round.embed parties` preserves `Schedule.oracleRounds`. -/
 theorem Schedule.oracleRounds_map_embed {k m : ℕ} {spec : MultiOracleSpec}
     (parties : Fin k ↪ Fin m) (sc : Schedule k spec) :
     Schedule.oracleRounds (sc.map (Round.embed parties)) = sc.oracleRounds := by
-  induction sc with
-  | nil => rfl
-  | cons r _ ih => cases r <;> simp [Round.embed, Schedule.oracleRounds, ih]
+  simp [Schedule.oracleRounds_eq_oracleCost]
 
 /-- Composing a schedule `sc₁` with subschedules `sc₂` each having `c` oracle rounds multiplies
 the oracle round count by `c`. -/

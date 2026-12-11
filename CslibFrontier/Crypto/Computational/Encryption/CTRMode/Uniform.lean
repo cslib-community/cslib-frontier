@@ -216,13 +216,14 @@ theorem computableInPolyTime_ctrWordDecrypt {family : List Bool → List Bool �
 `n` bits of the reply and append them to the keystream so far. -/
 @[expose]
 def ctrKeystreamStep (n : ℕ) (iv : List Bool) (state : ℕ × List Bool) :
-    WordOracleComp Unit (ℕ × List Bool) :=
+    FunctionOracleComp Unit (ℕ × List Bool) :=
   (fun block => (state.1 + 1, state.2 ++ block)) <$>
     (List.take n <$> ProbOracleComp.query ((), ctrWordCounter n iv state.1))
 
 /-- The keystream of `blocks` blocks from the function oracle, with one query per block. -/
 @[expose]
-def ctrKeystreamQueries (n : ℕ) (iv : List Bool) (blocks : ℕ) : WordOracleComp Unit (List Bool) :=
+def ctrKeystreamQueries (n : ℕ) (iv : List Bool) (blocks : ℕ) : FunctionOracleComp Unit
+    (List Bool) :=
   Prod.snd <$> OracleComp.iterate blocks (ctrKeystreamStep n iv) (0, [])
 
 /-- Computing `blocks` keystream blocks issues at most `blocks` function-oracle queries. -/

@@ -627,7 +627,7 @@ private theorem rankActStepProg_ft {X : ℕ} {st : RankActState} {env : MinimapB
       · have hxEq : S'.val.orderEmbOfFin S'.property
             ((S'.val.orderIsoOfFin S'.property).symm ⟨xNew, hxNew⟩) = xNew :=
           congrArg Subtype.val ((S'.val.orderIsoOfFin S'.property).apply_symm_apply ⟨xNew, hxNew⟩)
-        have hcard := Finset.card_filter_lt_orderEmbOfFin S'.val S'.property
+        have hcard := Cslib.ForMathlib.Finset.card_filter_lt_orderEmbOfFin S'.val S'.property
           ((S'.val.orderIsoOfFin S'.property).symm ⟨xNew, hxNew⟩)
         rw [hxEq] at hcard
         simp_rw [Fin.lt_def, heq] at hcard

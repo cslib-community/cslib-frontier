@@ -39,7 +39,6 @@ open Automata
 theorem IsDeterministicContextFree.isContextFree {Symbol : Type*} {L : Language Symbol}
     (h : IsDeterministicContextFree L) : L.IsContextFree := by
   obtain ⟨hSym, State, Γ, hS, hΓ, M, rfl⟩ := h
-  have : Finite M.toPushdownRules := M.toPushdownRules_finite.to_subtype
   rw [← M.language_toPDA]
   exact M.toPDA.isContextFree_language M.toPDA_finiteTransitions
 

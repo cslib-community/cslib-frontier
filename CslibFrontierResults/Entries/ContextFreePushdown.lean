@@ -63,6 +63,7 @@ register_result "chomsky-normal-form-conversion" where
     ContextFreeGrammar.exists_chomskyNormalFormGrammar,
     Language.isContextFree_iff_exists_chomskyNormalFormGrammar
   ]
-  scope := "Constructs a language-equivalent Cslib.ChomskyNormalFormGrammar (rules A → a and \
-    A → B C plus nilRule recording S → ε, with the start symbol absent from every right-hand \
-    side) for every Mathlib ContextFreeGrammar over an arbitrary terminal type T."
+  scope := "Proves classical existence of a language-equivalent Cslib.ChomskyNormalFormGrammar \
+    (rules A → a and A → B C plus nilRule recording S → ε, with the start symbol absent from \
+    every right-hand side) for every Mathlib ContextFreeGrammar over an arbitrary terminal type \
+    T; an executable/computable normalizer with a CYK client is left to follow-on work (#14911)."

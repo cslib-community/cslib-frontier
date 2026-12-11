@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Init
 public import Cslib.Computability.Automata.Acceptors.Acceptor
 public import Cslib.Foundations.Semantics.LTS.Basic
+import Mathlib.Basic.Finite.Sum
+import Mathlib.Basic.Finite.Prod
 
 /-! # Multistack pushdown automata
 
@@ -279,6 +281,32 @@ structure Transition (n : ℕ) (State Symbol Γ : Type*) where
 are finite, and still permits infinite alphabets when only finitely many transitions exist. -/
 @[expose] def FiniteTransitions (M : MPDA n State Symbol Γ) : Prop :=
   Set.Finite {t : Transition n State Symbol Γ | M.Tr t.src (t.symbol, t.op) t.dst}
+
+/-- Finiteness of `MPDA.Op` when the stack alphabet is finite. -/
+instance [Finite Γ] : Finite (Op n Γ) := by
+  let f : Op n Γ → Unit ⊕ (Fin n × Γ) ⊕ (Fin n × Γ)
+    | .nop => .inl ()
+    | .push i γ => .inr (.inl (i, γ))
+    | .pop i γ => .inr (.inr (i, γ))
+  refine Finite.of_injective f fun x y h => ?_
+  cases x <;> cases y <;> simp [f] at h <;> simp [h]
+
+/-- Finiteness of `MPDA.Transition` when control states, symbols and stack symbols are finite. -/
+instance [Finite State] [Finite Symbol] [Finite Γ] : Finite (Transition n State Symbol Γ) := by
+  let f : Transition n State Symbol Γ → (State × Symbol) × (Op n Γ × State) :=
+    fun t => ((t.src, t.symbol), (t.op, t.dst))
+  refine Finite.of_injective f fun x y h => ?_
+  cases x
+  cases y
+  simp only [f, Prod.mk.injEq] at h
+  obtain ⟨⟨rfl, rfl⟩, ⟨rfl, rfl⟩⟩ := h
+  rfl
+
+/-- Every MPDA over finite control states, input alphabet and stack alphabet has finitely many
+transitions. -/
+theorem FiniteTransitions.of_finite [Finite State] [Finite Symbol] [Finite Γ]
+    (M : MPDA n State Symbol Γ) : M.FiniteTransitions :=
+  Set.toFinite _
 
 /-! ### Repeating a transition -/
 

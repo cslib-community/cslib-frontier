@@ -64,6 +64,11 @@ theorem toPushdownRules_finite [Finite State] [Finite Symbol] [Finite Γ]
   exact Set.Finite.of_finite_image ((Set.finite_range f).subset hsub)
     (fun _ _ _ _ h => Option.some.inj h)
 
+/-- The subtype of pushdown rules of a finite `DPDA` is finite. -/
+instance [Finite State] [Finite Symbol] [Finite Γ] (M : DPDA State Symbol Γ) :
+    Finite M.toPushdownRules :=
+  M.toPushdownRules_finite.to_subtype
+
 /-- Single-step correspondence between `DPDA.Step` and `PushdownRule.replaceLTS`. -/
 theorem step_iff_replaceLTS_tr (M : DPDA State Symbol Γ)
     {q q' : State} {input input' : List Symbol} {s s' : List Γ} :
@@ -102,13 +107,15 @@ theorem step_iff_replaceLTS_tr (M : DPDA State Symbol Γ)
   · rintro (⟨rfl, htr⟩ | ⟨a, rfl, htr⟩)
     · obtain ⟨r, hr, rfl, hlab, rfl, tail, hs, hs'⟩ := PushdownRule.replaceLTS_tr.mp htr
       simp only [MPDA.Stacks.single] at hs hs'
-      subst hs; subst hs'
+      subst hs
+      subst hs'
       change M.transition r.src r.pop r.label = some ⟨r.dst, r.push⟩ at hr
       rw [hlab] at hr
       exact step_of_epsilon hr
     · obtain ⟨r, hr, rfl, hlab, rfl, tail, hs, hs'⟩ := PushdownRule.replaceLTS_tr.mp htr
       simp only [MPDA.Stacks.single] at hs hs'
-      subst hs; subst hs'
+      subst hs
+      subst hs'
       change M.transition r.src r.pop r.label = some ⟨r.dst, r.push⟩ at hr
       rw [hlab] at hr
       exact step_of_symbol hr
@@ -164,9 +171,7 @@ theorem relatesInSteps_iff_replaceLTS_mTr (M : DPDA State Symbol Γ)
           exact .head _ ⟨c₁.state, νs'.reduceOption, c₁.contents 0⟩ _ n
             ((step_iff_replaceLTS_tr M).mpr (Or.inl ⟨rfl, htr'⟩)) hsub
         | some a =>
-          have hred : (some a :: νs').reduceOption = a :: νs'.reduceOption := by
-            rw [← List.singleton_append, List.reduceOption_append]; rfl
-          rw [hred]
+          rw [List.reduceOption_cons_of_some]
           exact .head _ ⟨c₁.state, νs'.reduceOption, c₁.contents 0⟩ _ n
             ((step_iff_replaceLTS_tr M).mpr (Or.inr ⟨a, rfl, htr'⟩)) hsub
 
@@ -199,10 +204,6 @@ theorem language_toPDAFinalState (M : DPDA State Symbol Γ) :
   rw [Acceptor.mem_language, Acceptor.mem_language, DPDA.accepts_iff]
   simp only [Acceptor.Accepts, toPDAFinalState, MPDA.prependPush_start, MPDA.prependPush_accept,
     PushdownRule.compileMPDA_accept, Set.mem_singleton_iff, Set.mem_image]
-  have hvis : ∀ μ ∈ xs.map some, μ ≠ (HasTau.τ : Option Symbol) := by
-    intro μ hμ
-    obtain ⟨x, -, rfl⟩ := List.mem_map.mp hμ
-    exact Option.some_ne_none x
   constructor
   · rintro ⟨_, rfl, _, ⟨_, ⟨q', hq', rfl⟩, rfl⟩, σ, hrun⟩
     obtain ⟨_, hs₀, hrun'⟩ := MPDA.prependPush_inputLTS_sMTr_iff.mp hrun
@@ -211,13 +212,9 @@ theorem language_toPDAFinalState (M : DPDA State Symbol Γ) :
     have hsm : (PushdownRule.replaceLTS M.toPushdownRules).SMTr
         ⟨M.start, MPDA.Stacks.single [M.bottom]⟩ (xs.map some) ⟨q', σ⟩ :=
       (PushdownRule.compileMPDA_sMTr_iff M.toPushdownRules {M.start} M.accept).mp hrun'
-    obtain ⟨νs, hνs, hmtr⟩ := (LTS.sMTr_iff_exists_mTr_filter hvis).mp hsm
-    rw [εNA.filter_ne_τ_eq_map_some] at hνs
-    have hred : νs.reduceOption = xs :=
-      List.map_injective_iff.mpr (fun _ _ => Option.some.inj) hνs
+    obtain ⟨νs, hred, hmtr⟩ := LTS.sMTr_map_some_iff.mp hsm
     have hσ : σ = MPDA.Stacks.single (σ 0) := MPDA.Stacks.eq_single_iff.mpr rfl
-    have hsteps := (relatesInSteps_iff_replaceLTS_mTr M).mpr
-      ⟨νs, rfl, hred, hσ ▸ hmtr⟩
+    have hsteps := (relatesInSteps_iff_replaceLTS_mTr M).mpr ⟨νs, rfl, hred, hσ ▸ hmtr⟩
     exact ⟨q', hq', σ 0, hsteps.reflTransGen⟩
   · rintro ⟨q', hq', stack, hrun⟩
     obtain ⟨n, hsteps⟩ := hrun.relatesInSteps
@@ -225,8 +222,7 @@ theorem language_toPDAFinalState (M : DPDA State Symbol Γ) :
     have hsm : (PushdownRule.replaceLTS M.toPushdownRules).SMTr
         ⟨M.start, MPDA.Stacks.single [M.bottom]⟩ (xs.map some)
         ⟨q', MPDA.Stacks.single stack⟩ :=
-      (LTS.sMTr_iff_exists_mTr_filter hvis).mpr
-        ⟨νs, by rw [εNA.filter_ne_τ_eq_map_some, hred], hmtr⟩
+      LTS.sMTr_map_some_iff.mpr ⟨νs, hred, hmtr⟩
     have hcomp :=
       (PushdownRule.compileMPDA_sMTr_iff M.toPushdownRules {M.start} M.accept).mpr hsm
     refine ⟨none, rfl, some (.ready q'), ⟨.ready q', ⟨q', hq', rfl⟩, rfl⟩,
@@ -254,7 +250,6 @@ theorem language_toPDA (M : DPDA State Symbol Γ) :
 /-- `DPDA.toPDA` has finitely many transitions when `M` is finite. -/
 theorem toPDA_finiteTransitions [Finite State] [Finite Symbol] [Finite Γ]
     (M : DPDA State Symbol Γ) : M.toPDA.FiniteTransitions :=
-  have : Finite M.toPushdownRules := M.toPushdownRules_finite.to_subtype
   M.toPDAFinalState.toPDA_finiteTransitions (Set.toFinite _) M.toPDAFinalState_finiteTransitions
 
 end Cslib.Automata.DPDA

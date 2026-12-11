@@ -78,9 +78,9 @@ section
 
 variable {Op α : Type} (labelChannel comparisonChannel quotientChannel : Op)
   (prepare : α → BinaryAffineVerifierInput)
-  (checkLabeling checkQuotient : α × List Bool → WordOracleComp Op Bool)
+  (checkLabeling checkQuotient : α × List Bool → FunctionOracleComp Op Bool)
 
-private def binaryAffineCheckOnTape (a : α) (tape : List Bool) : WordOracleComp Op Bool := do
+private def binaryAffineCheckOnTape (a : α) (tape : List Bool) : FunctionOracleComp Op Bool := do
   let p := prepare a
   if ← checkLabeling (a, tape.take p.labelingWidth) then
     if ← (p.evaluationInput tape).checkVanishing comparisonChannel quotientChannel
@@ -94,7 +94,7 @@ private def binaryAffineCheckOnTape (a : α) (tape : List Bool) : WordOracleComp
 /-- Sample a fair-bit tape of the longest of the three prefix lengths, then run the labeling,
 vanishing and affine comparison phases. The supplied labeling and quotient callbacks receive
 their respective prefixes. -/
-noncomputable def binaryAffineRandomCheck (a : α) : WordOracleComp Op Bool := do
+noncomputable def binaryAffineRandomCheck (a : α) : FunctionOracleComp Op Bool := do
   let p := prepare a
   let tape ← ProbOracleComp.sample
     (BitString.sampleList (max p.labelingWidth (max p.quotientWidth p.pointWidth)))
@@ -105,7 +105,7 @@ noncomputable def binaryAffineRandomCheck (a : α) : WordOracleComp Op Bool := d
 program, even when the instance families have different index types. -/
 theorem binaryAffineRandomCheck_congr {β : Type}
     (prepare' : β → BinaryAffineVerifierInput)
-    (checkLabeling' checkQuotient' : β × List Bool → WordOracleComp Op Bool)
+    (checkLabeling' checkQuotient' : β × List Bool → FunctionOracleComp Op Bool)
     {a : α} {b : β} (hprepare : prepare a = prepare' b)
     (hlabeling : ∀ tape, checkLabeling (a, tape) = checkLabeling' (b, tape))
     (hquotient : ∀ tape, checkQuotient (a, tape) = checkQuotient' (b, tape)) :

@@ -26,7 +26,7 @@ requirement of that definition. The record is for one fixed scheme, as `PKE` and
 The three security notions of [BonehShoup2023], Sections 15.6.1–15.6.2, are asymptotic and
 word-level: they take a family `WordIBE Msg` of schemes whose identities, keys and ciphertexts are
 bit words, and adversaries whose stages query the key oracle `ibeKeyOracle` through
-`WordOracleComp Unit` with the efficiency predicate `IsOraclePPT`. Adversaries with a typed key
+`FunctionOracleComp Unit` with the efficiency predicate `IsOraclePPT`. Adversaries with a typed key
 oracle need a typed oracle-PPT predicate, which is not yet in the library (#4894).
 
 There is one experiment, `privateIBEGameOn`: experiment `bit` of Attack Game 15.6 (p. 646), in
@@ -166,10 +166,10 @@ structure PrivateIBEAdversaryOf (Msg : Type) where
   /-- Given the security parameter and the master public key, make key queries and choose the
   two pairs `((id₀, m₀), (id₁, m₁))` and a saved state. -/
   choose : ℕ → List Bool →
-    WordOracleComp Unit (((List Bool × Msg) × (List Bool × Msg)) × List Bool)
+    FunctionOracleComp Unit (((List Bool × Msg) × (List Bool × Msg)) × List Bool)
   /-- Given the security parameter, the saved state and the challenge ciphertext, make key
   queries and output a guess. -/
-  guess : ℕ → List Bool → List Bool → WordOracleComp Unit Bool
+  guess : ℕ → List Bool → List Bool → FunctionOracleComp Unit Bool
 
 /-- Uniform strict oracle PPT admissibility of both stages of a private-IBE adversary. -/
 structure PrivateIBEAdversaryOf.IsPPT {Msg : Type} (encMsg : Msg ↪ List Bool)
@@ -185,10 +185,10 @@ pp. 645–646): it chooses the challenge identity adaptively, after its key quer
 structure IBEAdversaryOf (Msg : Type) where
   /-- Given the security parameter and the master public key, make key queries and choose the
   challenge `(id, m₀, m₁)` and a saved state. -/
-  choose : ℕ → List Bool → WordOracleComp Unit ((List Bool × Msg × Msg) × List Bool)
+  choose : ℕ → List Bool → FunctionOracleComp Unit ((List Bool × Msg × Msg) × List Bool)
   /-- Given the security parameter, the saved state and the challenge ciphertext, make key
   queries and output a guess. -/
-  guess : ℕ → List Bool → List Bool → WordOracleComp Unit Bool
+  guess : ℕ → List Bool → List Bool → FunctionOracleComp Unit Bool
 
 /-- Uniform strict oracle PPT admissibility of both stages of a semantic-security adversary. -/
 structure IBEAdversaryOf.IsPPT {Msg : Type} (encMsg : Msg ↪ List Bool)
@@ -207,10 +207,10 @@ structure SelectiveIBEAdversaryOf (Msg : Type) where
   target : ℕ → ProbComp (List Bool × List Bool)
   /-- Given the security parameter, the saved state and the master public key, make key queries
   and choose the two messages and a new saved state. -/
-  choose : ℕ → List Bool → List Bool → WordOracleComp Unit ((Msg × Msg) × List Bool)
+  choose : ℕ → List Bool → List Bool → FunctionOracleComp Unit ((Msg × Msg) × List Bool)
   /-- Given the security parameter, the saved state and the challenge ciphertext, make key
   queries and output a guess. -/
-  guess : ℕ → List Bool → List Bool → WordOracleComp Unit Bool
+  guess : ℕ → List Bool → List Bool → FunctionOracleComp Unit Bool
 
 /-- Uniform strict (oracle) PPT admissibility of the three stages of a selective adversary. -/
 structure SelectiveIBEAdversaryOf.IsPPT {Msg : Type} (encMsg : Msg ↪ List Bool)
