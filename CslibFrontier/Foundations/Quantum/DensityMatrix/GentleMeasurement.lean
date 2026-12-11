@@ -13,10 +13,7 @@ public import CslibFrontier.Foundations.Quantum.DensityMatrix.TraceDistanceDataP
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
-import CslibFrontier.Foundations.Quantum.DensityMatrix.PurificationOverlap
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Analysis.Matrix.PosDef
-import Mathlib.Analysis.Matrix.Spectrum
 
 /-!
 # Gentle Measurement Lemma and Quantum Union Bound
@@ -133,11 +130,6 @@ private theorem posSemidef_sqrt_sub_self {Λ : Matrix ι ι ℂ}
       (by simpa [one_smul, Matrix.le_iff] using hΛ1) i
   conv_lhs => rw [id, ← Real.sqrt_mul_self hnn]
   exact Real.sqrt_le_sqrt (by nlinarith)
-
-omit [DecidableEq ι] in
-private theorem trace_mul_re_nonneg {A B : Matrix ι ι ℂ} (hA : A.PosSemidef) (hB : B.PosSemidef) :
-    0 ≤ (A * B).trace.re :=
-  (Complex.nonneg_iff.mp (hA.trace_mul_nonneg hB)).1
 
 private theorem sqrt_four_mul (x : ℝ) : Real.sqrt (4 * x) = 2 * Real.sqrt x := by
   rw [Real.sqrt_mul (by norm_num : (0 : ℝ) ≤ 4),
@@ -359,7 +351,8 @@ private theorem gentle_purification_identities {ρ Λ : Matrix ι ι ℂ}
   · rw [inner_canonicalPurification, hR_herm]
     calc (R * (S * R)).trace = (S * R * R).trace := by rw [trace_mul_comm]
       _ = (S * ρ).trace := by rw [Matrix.mul_assoc, hRR]
-  · have h1 := trace_mul_re_nonneg (posSemidef_sqrt_sub_self hΛ hΛ1) hρ.posSemidef
+  · have h1 : 0 ≤ ((CFC.sqrt Λ - Λ) * ρ).trace.re :=
+      (posSemidef_sqrt_sub_self hΛ hΛ1).re_trace_mul_nonneg hρ.posSemidef
     rw [sub_mul, trace_sub, Complex.sub_re] at h1
     linarith
 
@@ -376,9 +369,9 @@ theorem traceNorm_sub_sqrt_mul_sqrt_le {ρ Λ : Matrix ι ι ℂ} {ε : ℝ}
   obtain ⟨hptΦ, hptΨ, hnormΦ, hnormΨ, hinner, ht_le_S⟩ :=
     gentle_purification_identities hρ hΛ hΛ1
   set t : ℝ := (Λ * ρ).trace.re
-  have ht_nonneg : 0 ≤ t := trace_mul_re_nonneg hΛ hρ.posSemidef
+  have ht_nonneg : 0 ≤ t := hΛ.re_trace_mul_nonneg hρ.posSemidef
   have ht_le_one : t ≤ 1 := by
-    have h1 := trace_mul_re_nonneg hΛ1 hρ.posSemidef
+    have h1 : 0 ≤ ((1 - Λ) * ρ).trace.re := hΛ1.re_trace_mul_nonneg hρ.posSemidef
     rw [sub_mul, Matrix.one_mul, trace_sub, hρ.trace_eq_one, Complex.sub_re, Complex.one_re] at h1
     linarith
   have ht_le_norm : t ≤ ‖inner ℂ Φ Ψ‖ := by
@@ -495,7 +488,7 @@ private theorem re_inner_mulVec_nonneg {A : Matrix ι ι ℂ} (hA : A.PosSemidef
     (u : EuclideanSpace ℂ ι) :
     0 ≤ (inner ℂ u (WithLp.toLp 2 (A.mulVec u.ofLp))).re := by
   rw [← trace_mul_pureState_eq_inner A u]
-  exact trace_mul_re_nonneg hA (posSemidef_pureState u)
+  exact hA.re_trace_mul_nonneg (posSemidef_pureState u)
 
 omit [DecidableEq ι] in
 private theorem norm_sq_mulVec_of_hermitian {A : Matrix ι ι ℂ} (hA : A.IsHermitian)
@@ -718,7 +711,8 @@ theorem quantumUnionBound_le {ρ : Matrix ι ι ℂ} (hρ : IsDensityMatrix ρ)
       simp only [List.map_cons, List.sum_cons]
       have hΛ := hΛs Λ (List.mem_cons_self ..)
       have hle : ((1 - CFC.sqrt Λ) * ρ).trace.re ≤ ((1 - Λ) * ρ).trace.re := by
-        have hnn := trace_mul_re_nonneg (posSemidef_sqrt_sub_self hΛ.1 hΛ.2) hρ.posSemidef
+        have hnn : 0 ≤ ((CFC.sqrt Λ - Λ) * ρ).trace.re :=
+          (posSemidef_sqrt_sub_self hΛ.1 hΛ.2).re_trace_mul_nonneg hρ.posSemidef
         have hsub : (1 - Λ) * ρ - (1 - CFC.sqrt Λ) * ρ = (CFC.sqrt Λ - Λ) * ρ := by
           rw [← sub_mul]; congr 1; abel
         rw [← hsub, trace_sub, Complex.sub_re] at hnn

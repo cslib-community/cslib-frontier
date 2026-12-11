@@ -7,12 +7,15 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.MachineLearning.OnlineLearning.AdaGrad
 import CslibFrontier.MachineLearning.OnlineLearning.DynamicRegret
 import CslibFrontier.MachineLearning.OnlineLearning.OCOLowerBound
+import CslibFrontier.MachineLearning.OnlineLearning.OnlineGradientDescent
 import CslibFrontier.MachineLearning.OnlineLearning.OnlineMirrorDescent
 import CslibFrontier.Probability.BitString.Rademacher
+import Mathlib.Analysis.Convex.Mul
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -72,6 +75,76 @@ private theorem K_diam : ∀ x ∈ K, ∀ y ∈ K, ‖x - y‖ ≤ 2 := fun x hx
 private theorem K_proj : IsPythagoreanProjection K (clampProj (-1) 1) :=
   isPythagoreanProjection_clampProj (by norm_num)
 
+private theorem K_metricProj : IsPythagoreanProjection K (metricProjection K) :=
+  isPythagoreanProjection_metricProjection K_nonempty K_isComplete K_convex
+
+/-! ### Online Gradient Descent (`OnlineGradientDescent` & `FirstOrder`) -/
+
+example : metricProjection K 2 = 1 := by
+  rw [metricProjection_eq_iff K_isComplete K_convex (by norm_num)]
+  intro z hz
+  rw [real_inner_eq]
+  linarith [hz.2]
+
+example : metricProjection K (1 / 2) = 1 / 2 :=
+  metricProjection_eq_self K_isComplete K_convex (by norm_num)
+
+example : ogd (metricProjection K) (fun _ => 1) (fun _ _ => 1) 0 1 = -1 := by
+  simp only [ogd_succ, ogd_zero, one_smul, zero_sub]
+  exact metricProjection_eq_self K_isComplete K_convex (by norm_num)
+
+-- A constant map into `[-1, 1]` violates the Pythagorean inequality.
+example : ¬ IsPythagoreanProjection K (fun _ => -1) := fun h => by
+  have := h.norm_sub_le 1 1 (by norm_num)
+  norm_num at this
+
+-- First-order convexity and `2`-strong-convexity bridges on `x ^ 2`.
+example (x y : ℝ) : x ^ 2 + ⟪2 * x, y - x⟫ ≤ y ^ 2 := by
+  have hd : HasGradientAt (fun x : ℝ => x ^ 2) (2 * x) x := by
+    simpa using (hasDerivAt_pow 2 x).hasGradientAt'
+  exact (Even.convexOn_pow even_two).add_inner_le_of_hasGradientAt (mem_univ x) (mem_univ y) hd
+
+example (x y : ℝ) : x ^ 2 + ⟪2 * x, y - x⟫ + 2 / 2 * ‖y - x‖ ^ 2 ≤ y ^ 2 := by
+  have hd : HasGradientAt (fun x : ℝ => x ^ 2) (2 * x) x := by
+    simpa using (hasDerivAt_pow 2 x).hasGradientAt'
+  have hsc : StrongConvexOn univ 2 fun x : ℝ => x ^ 2 := by
+    refine strongConvexOn_iff_convex.mpr ?_
+    have e : (fun x : ℝ => x ^ 2 - 2 / 2 * ‖x‖ ^ 2) = fun _ => 0 := by
+      funext x
+      rw [Real.norm_eq_abs, sq_abs]
+      ring
+    rw [e]
+    exact convexOn_const 0 convex_univ
+  exact hsc.add_inner_add_le_of_hasGradientAt (mem_univ x) (mem_univ y) hd
+
+-- Hazan Theorems 3.1 & 3.3 and Zinkevich Theorem 1 on linear and strongly convex quadratic losses.
+example (c : ℕ → ℝ) (hc : ∀ t, |c t| ≤ 1) {u : ℝ} (hu : u ∈ K) (T : ℕ) :
+    ∑ t ∈ range T, (c t * ogd (metricProjection K) (fun t => 2 / (1 * √((t : ℝ) + 1)))
+        (fun t _ => c t) 0 t - c t * u) ≤ 3 / 2 * 1 * 2 * √(T : ℝ) :=
+  ogd_regret_le_three_halves (f := fun t x => c t * x) K_metricProj (by norm_num) two_pos one_pos
+    K_diam (fun t _ _ => by rw [Real.norm_eq_abs]; exact hc t)
+    (fun t x _ y _ => le_of_eq (by rw [real_inner_eq]; ring)) hu T
+
+example (c : ℕ → ℝ) (hc : ∀ t, |c t| ≤ 1) {u : ℝ} (hu : u ∈ K) {T : ℕ} (hT : 0 < T) :
+    ∑ t ∈ range T, (c t * ogd (metricProjection K) (fun t => 1 / √((t : ℝ) + 1))
+        (fun t _ => c t) 0 t - c t * u) ≤ 2 ^ 2 * √(T : ℝ) / 2 + (√(T : ℝ) - 1 / 2) * 1 ^ 2 :=
+  ogd_regret_le_zinkevich (f := fun t x => c t * x) K_metricProj (by norm_num) K_diam
+    (fun t _ _ => by rw [Real.norm_eq_abs]; exact hc t)
+    (fun t x _ y _ => le_of_eq (by rw [real_inner_eq]; ring)) hu hT
+
+example (c : ℕ → ℝ) (hc : ∀ t, c t ∈ K) {u : ℝ} (hu : u ∈ K) (T : ℕ) :
+    ∑ t ∈ range T, ((ogd (metricProjection K) (fun t => 1 / (1 * ((t : ℝ) + 1)))
+        (fun t x => x - c t) 0 t - c t) ^ 2 / 2 - (u - c t) ^ 2 / 2) ≤
+      2 ^ 2 / (2 * 1) * (1 + log T) :=
+  ogd_regret_le_log (f := fun t x => (x - c t) ^ 2 / 2) K_metricProj (by norm_num) one_pos
+    (fun t x hx => K_diam x hx (c t) (hc t))
+    (fun t x _ y _ => le_of_eq (by rw [real_inner_eq, Real.norm_eq_abs, sq_abs]; ring)) hu T
+
+example (c : ℝ) (hc : c ∈ K) {x y : ℝ} (hx : x ∈ K) (hy : y ∈ K) : ‖x - y‖ ≤ 2 * 2 / 1 :=
+  norm_sub_le_of_strongConvex (f := fun x => (x - c) ^ 2 / 2) (g := fun x => x - c) one_pos
+    (fun x hx => K_diam x hx c hc)
+    (fun x _ y _ => le_of_eq (by rw [real_inner_eq, Real.norm_eq_abs, sq_abs]; ring)) hx hy
+
 /-! ### Dynamic regret (`DynamicRegret`) -/
 
 /-- Alternating comparator `0, 1, 0, 1, …` has path length `2` over 3 rounds. -/
@@ -83,9 +156,6 @@ private theorem pathLength_switchSeq_three : pathLength switchSeq 3 = 2 := by
   norm_num
 
 example : pathLength switchSeq 3 = 2 := pathLength_switchSeq_three
-
-example : pathLength (fun _ : ℕ => (1 : ℝ)) 5 = 0 :=
-  pathLength_const 1 5
 
 /-- Fixed-step-size dynamic regret for linear losses on `[-1, 1]` with `D = 2`, `G = 1`. -/
 example (c : ℕ → ℝ) (hc : ∀ t, |c t| ≤ 1) (u : ℕ → ℝ) (hu : ∀ t, u t ∈ K)
@@ -249,18 +319,6 @@ example (T : ℕ) :
   simp [g, Fin.sum_univ_two]
 
 /-! ### Bregman divergence & Online Mirror Descent (`OnlineMirrorDescent`) -/
-
-example (x y : ℝ) :
-    bregmanDiv (fun z : ℝ => ‖z‖ ^ 2 / 2) id x y = ‖x - y‖ ^ 2 / 2 :=
-  bregmanDiv_sq_norm_half x y
-
-/-- Three-point identity check for `bregmanDiv_three_point` on the quadratic `ψ x = x ^ 2 / 2`. -/
-example (x y z : ℝ) :
-    bregmanDiv (fun w : ℝ => ‖w‖ ^ 2 / 2) id x y +
-        bregmanDiv (fun w : ℝ => ‖w‖ ^ 2 / 2) id y z -
-        bregmanDiv (fun w : ℝ => ‖w‖ ^ 2 / 2) id x z =
-      ⟪z - y, x - y⟫ :=
-  bregmanDiv_three_point (fun w : ℝ => ‖w‖ ^ 2 / 2) id x y z
 
 /-- Negative check: a strictly concave generator `ψ x = -x ^ 2` produces a negative Bregman
 divergence, showing why convexity of `ψ` is required for nonnegativity. -/

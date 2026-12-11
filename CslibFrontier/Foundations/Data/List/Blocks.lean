@@ -195,15 +195,20 @@ theorem sum_length_filter_mod {J : ℕ} (hJ : 0 < J) (l : List ℕ) :
     ∑ h ∈ Finset.range J, (l.filter (· % J = h)).length = l.length := by
   simpa using sum_filter_mod hJ l fun _ => 1
 
-/-- **A residue class below `m` has at most `m / J + 1` numbers.** -/
-theorem length_residueClass_le (J m g : ℕ) : (residueClass J m g).length ≤ m / J + 1 := by
+/-- **A residue class modulo `J > 0` below `m` has at most `m / J + 1` numbers.** -/
+theorem length_residueClass_le {J : ℕ} (hJ : 0 < J) (m g : ℕ) :
+    (residueClass J m g).length ≤ m / J + 1 := by
   rw [residueClass, ← List.toFinset_card_of_nodup (List.nodup_range.filter _)]
   calc #((List.range m).filter (· % J = g)).toFinset
       ≤ #(Finset.range (m / J + 1)) := by
         refine Finset.card_le_card_of_injOn (· / J) (fun x hx => ?_) (fun x hx y hy hxy => ?_)
         · simp only [Finset.mem_coe, List.mem_toFinset, List.mem_filter, List.mem_range,
             decide_eq_true_eq, Finset.coe_range, Set.mem_Iio] at hx ⊢
-          exact Nat.lt_succ_of_le (Nat.div_le_div_right hx.1.le)
+          rw [Nat.div_lt_iff_lt_mul hJ]
+          have hdm := Nat.div_add_mod m J
+          have hmod := Nat.mod_lt m hJ
+          rw [Nat.add_mul, Nat.one_mul, Nat.mul_comm]
+          omega
         · simp only [Finset.mem_coe, List.mem_toFinset, List.mem_filter, List.mem_range,
             decide_eq_true_eq] at hx hy
           rw [← Nat.div_add_mod x J, ← Nat.div_add_mod y J, hx.2, hy.2]
