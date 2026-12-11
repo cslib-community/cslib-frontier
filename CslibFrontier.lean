@@ -6612,6 +6612,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDra
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.Trigonometric.Bounds
 public import CslibFrontier.Foundations.Probability.Gaussian.Measure
 public import CslibFrontier.Computability.WangTile.Robinson.Reduction
+public import CslibFrontier.Computability.PCP.Approximation.LabelCover.Smooth
 public import CslibFrontier.Computability.Complexity.Classes.LogCFL.UniformScan
 public import CslibFrontier.Logics.Propositional.CSP.Boolean
 public import CslibFrontier.Probability.BernoulliComparison
