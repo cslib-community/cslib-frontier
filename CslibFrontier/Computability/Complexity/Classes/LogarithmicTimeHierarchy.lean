@@ -135,15 +135,16 @@ private theorem encodeString_mem_queryLanguage_iff (φ : (language (wordLanguage
     (w : List Bool) (hw : 2 ≤ w.length) :
     encodeString w ∈ queryLanguage stringVocabulary (wordInterpretation.onSentence φ) ↔
       φ.Realize (ofWord w hw) := by
-  let : Fact (2 ≤ (encodeString w).1) := ⟨hw⟩
+  let : Fact (2 ≤ (encodeString w).card) := ⟨hw⟩
   rw [FO.Ordered.mem_queryLanguage, and_iff_right (wellFormed_encodeString w)]
   let := stringVocabulary.decode (encodeString w)
   rw [wordInterpretation.realize_onSentence Nat.one_pos]
-  have heq : (⟨(encodeString w).1 ^ 1, FullTupleInterpretation.two_le_pow (k := 1) Nat.one_pos,
+  have heq : (⟨(encodeString w).card ^ 1, FullTupleInterpretation.two_le_pow (k := 1) Nat.one_pos,
       wordInterpretation.inputStructure⟩ : FO.Ordered.Structure (wordLanguage Bool)) =
       ofWord w hw := by
     refine FO.Ordered.Structure.ext (pow_one _) fun R xs => ?_
-    have hval (i) : ((FO.Ordered.lexEquiv.symm (xs i) 0 : Fin (encodeString w).1) : ℕ) = xs i := by
+    have hval (i) :
+        ((FO.Ordered.lexEquiv.symm (xs i) 0 : Fin (encodeString w).card) : ℕ) = xs i := by
       rw [FO.Ordered.lexEquiv_symm_apply_val]
       have := (xs i).isLt
       simp only [Fin.rev_zero, Fin.val_last, Nat.pow_zero, Nat.div_one]
@@ -178,8 +179,9 @@ private theorem encodeString_mem_queryLanguage_iff (φ : (language (wordLanguage
   rw [← heq]
 
 private theorem computableInLogSpace_encodeString {α : Type} (enc : α ↪ List Bool) :
-    ComputableInLogSpace (fun a => encodeString (enc a)) enc encStructure := by
-  logspace [encodeString]
+    ComputableInLogSpace (fun a => encodeString (enc a)) enc encStructure :=
+  ComputableInLogSpace.congr (encMid := encProd encUnary (encList encBits))
+    (f := fun a => ((enc a).length, [enc a])) (by logspace) fun _ => rfl
 
 /-- A problem that agrees, on inputs encoded by words of length at least two, with the preimage
 of a problem in `L` under a logspace map is in `L`, provided the target has a member and a
@@ -219,7 +221,7 @@ relation, and checked there by the logarithmic-space model checker of ordered fi
 (`Cslib.Logic.FO.Ordered.queryLanguage_mem_L`, after [Immerman1999, Theorem 3.1]). -/
 theorem LH_subset_L {α : Type} {enc : α ↪ List Bool} : LH enc ⊆ L enc := by
   rintro A ⟨φ, hφ⟩
-  have hno (ψ) : ((0, []) : EncodedStructure) ∉ queryLanguage stringVocabulary ψ :=
+  have hno (ψ) : (⟨0, []⟩ : EncodedStructure) ∉ queryLanguage stringVocabulary ψ :=
     FO.Ordered.notMem_queryLanguage_of_lt_two _ (by decide) ψ
   by_cases hT : ∃ y, y ∈ queryLanguage stringVocabulary (wordInterpretation.onSentence φ)
   · obtain ⟨y, hy⟩ := hT
@@ -230,7 +232,7 @@ theorem LH_subset_L {α : Type} {enc : α ↪ List Bool} : LH enc ⊆ L enc := b
         (wordInterpretation.onSentence ⊤) :=
       (encodeString_mem_queryLanguage_iff ⊤ _ le_rfl).2 (Sentence.realize_top _)
     refine mem_L_of_forall_two_le (FO.Ordered.queryLanguage_mem_L _ _)
-      (ComputableInLogSpace.const (0, [])) htop (hno _) fun a ha => ?_
+      (ComputableInLogSpace.const ⟨0, []⟩) htop (hno _) fun a ha => ?_
     exact iff_of_false (fun h => hT ⟨_, (encodeString_mem_queryLanguage_iff φ _ ha).2
       ((hφ a ha).1 h)⟩) (hno _)
 

@@ -423,7 +423,7 @@ private theorem getD_rawOneHot {n k i : ℕ} (hk : k < n) (hi : i < n) :
     simp [hd, hdlt, hki.ne']
 
 private def yesSTEncoded : EncodedStructure :=
-  (2, [ [false, false, false, false], [true, false], [true, false] ])
+  ⟨2, [ [false, false, false, false], [true, false], [true, false] ]⟩
 
 private theorem yesSTEncoded_mem_STReach :
     yesSTEncoded ∈ STReach.encodedLanguage stGraphVocabulary := by
@@ -437,7 +437,7 @@ private theorem yesSTEncoded_mem_STReach :
 
 private def stconToSTEncoded (I : STCONInstance) : EncodedStructure :=
   if I.n ≤ 1 then yesSTEncoded
-  else (I.n, [I.matrix, rawOneHot I.n I.t.val, rawOneHot I.n I.s.val])
+  else ⟨I.n, [I.matrix, rawOneHot I.n I.t.val, rawOneHot I.n I.s.val]⟩
 
 private theorem stconToSTEncoded_mem_iff (I : STCONInstance) :
     stconToSTEncoded I ∈ STReach.encodedLanguage stGraphVocabulary ↔ I ∈ STCON := by
@@ -448,12 +448,12 @@ private theorem stconToSTEncoded_mem_iff (I : STCONInstance) :
   · have hn2 : 2 ≤ I.n := by omega
     simp only [stconToSTEncoded, hn1, ↓reduceIte]
     let tables : List (List Bool) := [I.matrix, rawOneHot I.n I.t.val, rawOneHot I.n I.s.val]
-    have hwf : stGraphVocabulary.WellFormed (I.n, tables) := by
+    have hwf : stGraphVocabulary.WellFormed ⟨I.n, tables⟩ := by
       refine ⟨rfl, fun ⟨idx, hidx⟩ => ?_⟩
       match idx, hidx with
       | 0, _ => exact I.length_matrix.trans (sq I.n).symm
       | 1, _ | 2, _ => exact (length_rawOneHot I.n _).trans (pow_one I.n).symm
-    let M := decoded stGraphVocabulary (I.n, tables) hn2
+    let M := decoded stGraphVocabulary ⟨I.n, tables⟩ hn2
     refine (⟨fun ⟨_, _, h⟩ => h, fun h => ⟨hwf, hn2, h⟩⟩ : _ ↔ M ∈ STReach).trans ?_
     rw [mem_STReach, mem_STCON]
     have htuple1 (x : Fin I.n) : tupleIndex ![x] = x.val := by
@@ -484,8 +484,15 @@ private theorem stconToSTEncoded_mem_iff (I : STCONInstance) :
 
 private theorem computableInLogSpace_stconToSTEncoded :
     ComputableInLogSpace stconToSTEncoded encSTCON encStructure := by
-  unfold stconToSTEncoded rawOneHot
-  fun_prop
+  refine ComputableInLogSpace.congr (encMid := encProd encUnary (encList encBits))
+    (f := fun I : STCONInstance =>
+      if I.n ≤ 1 then (yesSTEncoded.card, yesSTEncoded.tables)
+      else (I.n, [I.matrix, rawOneHot I.n I.t.val, rawOneHot I.n I.s.val]))
+    ?_ fun I => ?_
+  · unfold rawOneHot
+    fun_prop
+  · unfold stconToSTEncoded
+    split_ifs <;> rfl
 
 end STCONToReach
 
