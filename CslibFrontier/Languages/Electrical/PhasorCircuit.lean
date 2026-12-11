@@ -45,14 +45,15 @@ theorem applied to `c.withPorts ports` and the conjugate currents gives the **en
 
   `Σ_k V_k conj(I_k) = Σ_R R |i|² + s Σ_L L |i|² + conj(s) Σ_C C |v|²`
 
-(`Netlist.lossSum`, `Netlist.inductorSum`, `Netlist.capacitorSum`). At `s = i ω` and one port,
-`Σ_C C |v|² = Σ_C |i|² / (ω² C)` and this is Desoer–Kuh's Eq. (5.5); for peak phasors the three
-sums are twice the average dissipated power and four times the average magnetic and electric
+(`Netlist.lossSum`, `Netlist.inductorSum`, `Netlist.capacitorSum`). At `s = i ω` with `ω ≠ 0` and
+one port, `Σ_C C |v|² = Σ_C |i|² / (ω² C)` and this is Desoer–Kuh's Eq. (5.5); for peak phasors the
+three sums are twice the average dissipated power and four times the average magnetic and electric
 energies (their Eq. (5.6)). Its real part (`Netlist.IsPhasor.re_sum_port_mul_conj`) is
-`Σ_R R |i|² + Re(s) (Σ_L L |i|² + Σ_C C |v|²)`, nonnegative for `Re s ≥ 0`, and `0` on the
-imaginary axis for a lossless (LC-only) netlist (`Netlist.isLC`). These are the starting points
-of Foster's reactance theorem and of the other necessity results of
-cslib-community/cslib-frontier#11877.
+`Σ_R R |i|² + Re(s) (Σ_L L |i|² + Σ_C C |v|²)`: the port behaviour is passive, with
+`Re Σ_k V_k conj(I_k) ≥ 0` for `Re s ≥ 0` (`Netlist.PhasorPortBehavior.re_sum_mul_conj_nonneg`), and
+a lossless (LC-only, `Netlist.isLC`) netlist absorbs no average power on the imaginary axis
+(`Netlist.PhasorPortBehavior.re_sum_mul_conj_eq_zero`). These are the starting points of Foster's
+reactance theorem and of the other necessity results of cslib-community/cslib-frontier#11877.
 
 ## Main definitions
 
@@ -70,6 +71,9 @@ cslib-community/cslib-frontier#11877.
 * `Cslib.Electrical.Netlist.sum_branchVoltage_mul_eq_zero`: Tellegen's theorem.
 * `Cslib.Electrical.Netlist.IsPhasor.sum_port_mul_conj`: the energy identity.
 * `Cslib.Electrical.Netlist.IsPhasor.re_sum_port_mul_conj`: its real part.
+* `Cslib.Electrical.Netlist.PhasorPortBehavior.re_sum_mul_conj_nonneg`: passivity;
+  `Cslib.Electrical.Netlist.PhasorPortBehavior.re_sum_mul_conj_eq_zero`: losslessness on the
+  imaginary axis.
 
 ## References
 
@@ -130,7 +134,7 @@ end Netlist
 /-! ### Phasor solutions are exponential trajectories -/
 
 /-- The potential of an image `f ∘ φ` is the image of the potential, for `f 0 = 0`. -/
-theorem potential_comp {α β : Type*} [Zero α] [Zero β] {n : ℕ} (f : α → β) (hf : f 0 = 0)
+private theorem potential_comp {α β : Type*} [Zero α] [Zero β] {n : ℕ} (f : α → β) (hf : f 0 = 0)
     (φ : Fin n → α) (k : ℕ) : potential (fun j => f (φ j)) k = f (potential φ k) := by
   unfold potential
   split_ifs <;> simp [hf]
@@ -321,15 +325,15 @@ variable (c : Netlist)
 @[expose] def isLC : Bool := c.branches.all (·.elem.isLC)
 
 /-- `Σ_R R |i|²` over the resistors. -/
-@[expose] noncomputable def lossSum (i : Fin c.branches.length → ℂ) : ℝ :=
+noncomputable def lossSum (i : Fin c.branches.length → ℂ) : ℝ :=
   ∑ b, ((c.branches.get b).elem.resistance : ℝ) * ‖i b‖ ^ 2
 
 /-- `Σ_L L |i|²` over the inductors. -/
-@[expose] noncomputable def inductorSum (i : Fin c.branches.length → ℂ) : ℝ :=
+noncomputable def inductorSum (i : Fin c.branches.length → ℂ) : ℝ :=
   ∑ b, ((c.branches.get b).elem.inductance : ℝ) * ‖i b‖ ^ 2
 
 /-- `Σ_C C |v|²` over the capacitors, with `v` the branch voltages of the potentials `φ`. -/
-@[expose] noncomputable def capacitorSum (φ : Fin c.nodes → ℂ) : ℝ :=
+noncomputable def capacitorSum (φ : Fin c.nodes → ℂ) : ℝ :=
   ∑ b, ((c.branches.get b).elem.capacitance : ℝ) * ‖c.branchVoltage φ b‖ ^ 2
 
 variable {c} {n : ℕ} {ports : Fin n → Port}
@@ -337,24 +341,24 @@ variable {c} {n : ℕ} {ports : Fin n → Port}
 /-! #### Branches of `withPorts` -/
 
 private theorem get_withPorts_inner (b : Fin c.branches.length) :
-    (c.withPorts ports).branches.get ⟨b, by rw [length_withPorts]; omega⟩ = c.branches.get b :=
+    (c.withPorts ports).branches.get ⟨b, lt_length_withPorts ports b⟩ = c.branches.get b :=
   get_withPorts_left ports b.isLt _
 
 private theorem get_withPorts_port (k : Fin n) :
-    (c.withPorts ports).branches.get ⟨c.branches.length + k, by rw [length_withPorts]; omega⟩ =
+    (c.withPorts ports).branches.get ⟨c.branches.length + k, add_lt_length_withPorts ports k⟩ =
       ⟨(ports k).neg, (ports k).pos, .vccs 1 (c.portNode k) 0⟩ :=
   get_withPorts_right ports k _
 
 private theorem sum_withPorts {M : Type*} [AddCommMonoid M]
     (f : Fin (c.withPorts ports).branches.length → M) :
-    ∑ b, f b = ∑ b : Fin c.branches.length, f ⟨b, by rw [length_withPorts]; omega⟩ +
-      ∑ k : Fin n, f ⟨c.branches.length + k, by rw [length_withPorts]; omega⟩ := by
+    ∑ b, f b = ∑ b : Fin c.branches.length, f ⟨b, lt_length_withPorts ports b⟩ +
+      ∑ k : Fin n, f ⟨c.branches.length + k, add_lt_length_withPorts ports k⟩ := by
   rw [Fintype.sum_equiv (finCongr (length_withPorts ports)) f
     (fun b => f (Fin.cast (length_withPorts ports).symm b)) fun b => rfl, Fin.sum_univ_add]
   rfl
 
 private theorem branchVoltage_withPorts_port (φ : Fin (c.withPorts ports).nodes → ℂ) (k : Fin n) :
-    (c.withPorts ports).branchVoltage φ ⟨c.branches.length + k, by rw [length_withPorts]; omega⟩ =
+    (c.withPorts ports).branchVoltage φ ⟨c.branches.length + k, add_lt_length_withPorts ports k⟩ =
       -(potential φ (ports k).pos - potential φ (ports k).neg) := by
   rw [branchVoltage, get_withPorts_port]; ring
 
@@ -364,41 +368,42 @@ private theorem withPorts_sum_weight (w : Element → ℚ) (hw : ∀ g p q, w (.
     (x : Fin (c.withPorts ports).branches.length → ℝ) :
     ∑ b, ((((c.withPorts ports).branches.get b).elem) |> w : ℝ) * x b =
       ∑ b : Fin c.branches.length, ((c.branches.get b).elem |> w : ℝ) *
-        x ⟨b, by rw [length_withPorts]; omega⟩ := by
+        x ⟨b, lt_length_withPorts ports b⟩ := by
   rw [sum_withPorts]
   simp only [get_withPorts_inner, get_withPorts_port, hw, Rat.cast_zero, zero_mul,
     Finset.sum_const_zero, add_zero]
 
-/-- The energy sums of a netlist of positive resistors, capacitors and inductors with driven
-ports are nonnegative. -/
+private theorem weightSum_withPorts_nonneg (hc : c.isRLC = true) (w : Element → ℚ)
+    (hw : ∀ g p q, w (.vccs g p q) = 0) (hpos : ∀ e : Element, e.isRLC = true → 0 ≤ w e)
+    (x : Fin (c.withPorts ports).branches.length → ℝ) (hx : ∀ b, 0 ≤ x b) :
+    0 ≤ ∑ b, ((((c.withPorts ports).branches.get b).elem) |> w : ℝ) * x b := by
+  rw [withPorts_sum_weight w hw]
+  exact Finset.sum_nonneg fun b _ => mul_nonneg
+    (by exact_mod_cast hpos _ (List.all_eq_true.1 hc _ (List.get_mem _ _))) (hx _)
+
+/-- The loss sum of a netlist of positive resistors, capacitors and inductors with driven ports
+is nonnegative. -/
 theorem lossSum_withPorts_nonneg (hc : c.isRLC = true)
-    (i : Fin (c.withPorts ports).branches.length → ℂ) :
-    0 ≤ (c.withPorts ports).lossSum i ∧ 0 ≤ (c.withPorts ports).inductorSum i := by
-  have hb : ∀ b : Fin c.branches.length, (c.branches.get b).elem.isRLC = true :=
-    fun b => List.all_eq_true.1 hc _ (List.get_mem _ _)
-  have key : ∀ (w : Element → ℚ), (∀ g p q, w (.vccs g p q) = 0) →
-      (∀ e : Element, e.isRLC = true → 0 ≤ w e) →
-      0 ≤ ∑ b, ((((c.withPorts ports).branches.get b).elem) |> w : ℝ) * ‖i b‖ ^ 2 := by
-    intro w hw hpos
-    rw [withPorts_sum_weight w hw]
-    exact Finset.sum_nonneg fun b _ =>
-      mul_nonneg (by exact_mod_cast hpos _ (hb b)) (sq_nonneg _)
-  refine ⟨key _ (fun _ _ _ => rfl) fun e he => ?_, key _ (fun _ _ _ => rfl) fun e he => ?_⟩ <;>
-    cases e <;> simp_all [Element.isRLC, Element.resistance, Element.inductance, le_of_lt]
+    (i : Fin (c.withPorts ports).branches.length → ℂ) : 0 ≤ (c.withPorts ports).lossSum i :=
+  weightSum_withPorts_nonneg hc _ (fun _ _ _ => rfl)
+    (fun e he => by cases e <;> simp_all [Element.isRLC, Element.resistance, le_of_lt]) _
+    fun _ => sq_nonneg _
+
+/-- The inductor sum of a netlist of positive resistors, capacitors and inductors with driven
+ports is nonnegative. -/
+theorem inductorSum_withPorts_nonneg (hc : c.isRLC = true)
+    (i : Fin (c.withPorts ports).branches.length → ℂ) : 0 ≤ (c.withPorts ports).inductorSum i :=
+  weightSum_withPorts_nonneg hc _ (fun _ _ _ => rfl)
+    (fun e he => by cases e <;> simp_all [Element.isRLC, Element.inductance, le_of_lt]) _
+    fun _ => sq_nonneg _
 
 /-- The capacitor sum of a netlist of positive resistors, capacitors and inductors with driven
 ports is nonnegative. -/
 theorem capacitorSum_withPorts_nonneg (hc : c.isRLC = true)
-    (φ : Fin (c.withPorts ports).nodes → ℂ) : 0 ≤ (c.withPorts ports).capacitorSum φ := by
-  have hb : ∀ b : Fin c.branches.length, (c.branches.get b).elem.isRLC = true :=
-    fun b => List.all_eq_true.1 hc _ (List.get_mem _ _)
-  rw [capacitorSum, withPorts_sum_weight Element.capacitance (fun _ _ _ => rfl)]
-  refine Finset.sum_nonneg fun b _ => mul_nonneg ?_ (sq_nonneg _)
-  have := hb b
-  cases h : (c.branches.get b).elem <;> rw [h] at this <;>
-    simp only [Element.isRLC, Element.capacitance, decide_eq_true_eq, Bool.false_eq_true,
-      Rat.cast_zero, le_refl] at this ⊢
-  exact_mod_cast this.le
+    (φ : Fin (c.withPorts ports).nodes → ℂ) : 0 ≤ (c.withPorts ports).capacitorSum φ :=
+  weightSum_withPorts_nonneg hc _ (fun _ _ _ => rfl)
+    (fun e he => by cases e <;> simp_all [Element.isRLC, Element.capacitance, le_of_lt]) _
+    fun _ => sq_nonneg _
 
 /-- The loss sum of a lossless netlist with driven ports is `0`. -/
 theorem lossSum_withPorts_eq_zero (hc : c.isLC = true)
@@ -424,7 +429,7 @@ ports are driven, every phasor solution at `s` with zero input satisfies
 with `V_k = φ_pos - φ_neg` and `I_k` the potential of the port node (the port current). -/
 theorem IsPhasor.sum_port_mul_conj (hc : c.isRLC = true) {s : ℂ}
     {φ : Fin (c.withPorts ports).nodes → ℂ} {i : Fin (c.withPorts ports).branches.length → ℂ}
-    (h : (c.withPorts ports).IsPhasor s 0 φ i) :
+    {U : Fin (c.withPorts ports).inputs → ℂ} (h : (c.withPorts ports).IsPhasor s U φ i) :
     ∑ k, (potential φ (ports k).pos - potential φ (ports k).neg) *
         conj (potential φ (c.portNode k)) =
       (c.withPorts ports).lossSum i + s * (c.withPorts ports).inductorSum i +
@@ -435,26 +440,26 @@ theorem IsPhasor.sum_port_mul_conj (hc : c.isRLC = true) {s : ℂ}
       simpa only [map_sum, map_mul, map_ratCast, map_zero] using this
   rw [sum_withPorts] at hT
   have hin : ∀ b : Fin c.branches.length,
-      (c.withPorts ports).branchVoltage φ ⟨b, by rw [length_withPorts]; omega⟩ *
-          conj (i ⟨b, by rw [length_withPorts]; omega⟩) =
+      (c.withPorts ports).branchVoltage φ ⟨b, lt_length_withPorts ports b⟩ *
+          conj (i ⟨b, lt_length_withPorts ports b⟩) =
         ((c.branches.get b).elem.resistance : ℂ) *
-            (‖i ⟨b, by rw [length_withPorts]; omega⟩‖ ^ 2 : ℝ) +
+            (‖i ⟨b, lt_length_withPorts ports b⟩‖ ^ 2 : ℝ) +
           s * (c.branches.get b).elem.inductance *
-            (‖i ⟨b, by rw [length_withPorts]; omega⟩‖ ^ 2 : ℝ) +
+            (‖i ⟨b, lt_length_withPorts ports b⟩‖ ^ 2 : ℝ) +
           conj s * (c.branches.get b).elem.capacitance *
             (‖(c.withPorts ports).branchVoltage φ
-              ⟨b, by rw [length_withPorts]; omega⟩‖ ^ 2 : ℝ) := by
+              ⟨b, lt_length_withPorts ports b⟩‖ ^ 2 : ℝ) := by
     intro b
-    have hl := h.law ⟨b, by rw [length_withPorts]; omega⟩
+    have hl := h.law ⟨b, lt_length_withPorts ports b⟩
     rw [get_withPorts_inner] at hl
     exact Element.mul_conj_eq (List.all_eq_true.1 hc _ (List.get_mem _ _)) hl
   have hport : ∀ k : Fin n,
-      (c.withPorts ports).branchVoltage φ ⟨c.branches.length + k, by rw [length_withPorts]; omega⟩ *
-          conj (i ⟨c.branches.length + k, by rw [length_withPorts]; omega⟩) =
+      (c.withPorts ports).branchVoltage φ ⟨c.branches.length + k, add_lt_length_withPorts ports k⟩ *
+          conj (i ⟨c.branches.length + k, add_lt_length_withPorts ports k⟩) =
         -((potential φ (ports k).pos - potential φ (ports k).neg) *
           conj (potential φ (c.portNode k))) := by
     intro k
-    have hl := h.law ⟨c.branches.length + k, by rw [length_withPorts]; omega⟩
+    have hl := h.law ⟨c.branches.length + k, add_lt_length_withPorts ports k⟩
     rw [get_withPorts_port] at hl
     simp only [Element.PhasorLaw] at hl
     rw [branchVoltage_withPorts_port, hl]
@@ -472,11 +477,12 @@ theorem IsPhasor.sum_port_mul_conj (hc : c.isRLC = true) {s : ℂ}
 
 /-- **The real part of the energy identity**:
 `Re Σ_k V_k conj(I_k) = Σ_R R |i|² + Re(s) (Σ_L L |i|² + Σ_C C |v|²)`. It is nonnegative for
-`Re s ≥ 0` (`lossSum_withPorts_nonneg`, `capacitorSum_withPorts_nonneg`), and for a lossless
-netlist (`lossSum_withPorts_eq_zero`) it is `0` on the imaginary axis. -/
+`Re s ≥ 0` (`lossSum_withPorts_nonneg`, `inductorSum_withPorts_nonneg`,
+`capacitorSum_withPorts_nonneg`), and for a lossless netlist (`lossSum_withPorts_eq_zero`) it is
+`0` on the imaginary axis. -/
 theorem IsPhasor.re_sum_port_mul_conj (hc : c.isRLC = true) {s : ℂ}
     {φ : Fin (c.withPorts ports).nodes → ℂ} {i : Fin (c.withPorts ports).branches.length → ℂ}
-    (h : (c.withPorts ports).IsPhasor s 0 φ i) :
+    {U : Fin (c.withPorts ports).inputs → ℂ} (h : (c.withPorts ports).IsPhasor s U φ i) :
     (∑ k, (potential φ (ports k).pos - potential φ (ports k).neg) *
         conj (potential φ (c.portNode k))).re =
       (c.withPorts ports).lossSum i + s.re * ((c.withPorts ports).inductorSum i +
@@ -485,6 +491,47 @@ theorem IsPhasor.re_sum_port_mul_conj (hc : c.isRLC = true) {s : ℂ}
   simp only [add_re, ofReal_re, mul_re, ofReal_im, mul_zero, sub_zero,
     conj_re]
   ring
+
+/-- **Passivity.** A netlist of positive resistors, capacitors and inductors absorbs
+nonnegative average power at its ports for `Re s ≥ 0`: `Re Σ_k V_k conj(I_k) ≥ 0`. -/
+theorem PhasorPortBehavior.re_sum_mul_conj_nonneg (hc : c.isRLC = true) {s : ℂ}
+    (hs : 0 ≤ s.re) {V I : Fin n → ℂ} (h : c.PhasorPortBehavior ports s V I) :
+    0 ≤ (∑ k, V k * conj (I k)).re := by
+  obtain ⟨φ, i, hφ, hV⟩ := h
+  simp only [fun k => (hV k).1, fun k => (hV k).2, hφ.re_sum_port_mul_conj hc]
+  have := lossSum_withPorts_nonneg hc i
+  have := inductorSum_withPorts_nonneg hc i
+  have := capacitorSum_withPorts_nonneg hc φ
+  positivity
+
+/-- **Losslessness.** On the imaginary axis a lossless netlist absorbs no average power at its
+ports: `Re Σ_k V_k conj(I_k) = 0` for `Re s = 0` (Desoer–Kuh, Ch. 9, §5.3, Case 4). -/
+theorem PhasorPortBehavior.re_sum_mul_conj_eq_zero (hc : c.isLC = true) {s : ℂ}
+    (hs : s.re = 0) {V I : Fin n → ℂ} (h : c.PhasorPortBehavior ports s V I) :
+    (∑ k, V k * conj (I k)).re = 0 := by
+  obtain ⟨φ, i, hφ, hV⟩ := h
+  simp only [fun k => (hV k).1, fun k => (hV k).2, hφ.re_sum_port_mul_conj (isRLC_of_isLC hc),
+    lossSum_withPorts_eq_zero hc, hs, zero_mul, add_zero]
+
+/-! ### A non-vacuity witness -/
+
+/-- A `3 Ω` resistor from node 1 to node 2 and a `2 H` inductor from node 2 to ground, driven at
+the port `(1, 0)`, has a phasor solution at every `s` with port current `I` and port voltage
+`(3 + 2 s) I`. -/
+private example (s I : ℂ) :
+    Netlist.PhasorPortBehavior ⟨2, 0, [⟨1, 2, .resistor 3⟩, ⟨2, 0, .inductor 2⟩]⟩
+      (fun _ : Fin 1 => ⟨1, 0⟩) s (fun _ => (3 + 2 * s) * I) (fun _ => I) := by
+  refine ⟨![(3 + 2 * s) * I, 2 * s * I, I], ![I, I, I], ⟨fun k => ?_, fun b => ?_⟩, fun _ => ?_⟩
+  · fin_cases k <;> erw [Fin.sum_univ_three] <;>
+      simp +decide [Branch.incidence, portNode]
+  · fin_cases b
+    · change (3 + 2 * s) * I - 2 * s * I = ((3 : ℚ) : ℂ) * I
+      push_cast; ring
+    · change 2 * s * I - 0 = s * ((2 : ℚ) : ℂ) * I
+      push_cast; ring
+    · change I = ((1 : ℚ) : ℂ) * (I - 0)
+      push_cast; ring
+  · simp [potential, portNode, withPorts]
 
 end Netlist
 
