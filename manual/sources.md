@@ -9495,6 +9495,14 @@ Kathleen Moriarty, Burt Kaliski, Jakob Jonsson and Andreas Rusch.
 `CslibFrontierTests/Crypto/HMACMGF1.lean` evaluates both functions on both sides of the digest-length boundary against values computed outside Lean; the RFC has no MGF1 test vectors.
 The module does not claim pseudorandomness, constant-time execution, RSA functionality or validation.
 
+<a id="richardsonrosulekxu2024"></a>
+## richardsonrosulekxu2024
+
+David Richardson, Mike Rosulek, and Jiayu Xu.
+"Fuzzy PSI via Oblivious Protocol Routing."
+*Cryptology ePrint Archive*, Paper 2024/1642, 2024 (bibliography key `RichardsonRosulekXu2024`). https://eprint.iacr.org/2024/1642 . Sections 4.1 and 4.4 of ePrint 2024/1642 describe bucket hashing and garbled distance comparisons rather than defining this maximal dyadic cover verbatim.
+[ObliviousRoutingPSI/DyadicCover.lean](../CslibFrontier/Crypto/Protocols/ObliviousRoutingPSI/DyadicCover.lean) provides a standalone canonical maximal dyadic interval decomposition (`DyadicBlock`, `dyadicCover`, `dyadicCover_partition`, `card_dyadicCover_le_log`) toward `#14000` (motivated by RRX24), bounding both candidate enumeration and output cardinality by `2 * (Nat.log 2 (hi - lo + 1) + 1)`.
+
 <a id="robertsonseymour1986"></a>
 ## robertsonseymour1986
 

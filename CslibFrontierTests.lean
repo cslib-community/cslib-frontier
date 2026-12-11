@@ -3325,6 +3325,7 @@ import CslibFrontierTests.WordRAMValidProg
 import CslibFrontierTests.WordRAMWilliamsTwoCSP
 import CslibFrontierTests.WordRAMWordSizeBitStream
 import CslibFrontierTests.WordRAMWordSizeCompile
+import CslibFrontierTests.WordRAMWordSizeDataStructure
 import CslibFrontierTests.WordTransducers
 import CslibFrontierTests.WordsAvoidability
 import CslibFrontierTests.WorstCaseHardness
