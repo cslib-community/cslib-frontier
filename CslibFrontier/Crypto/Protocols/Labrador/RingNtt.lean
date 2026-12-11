@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Protocols.Labrador.RingParams
 public import Mathlib.RingTheory.AdjoinRoot
 import CslibFrontier.Crypto.Computational.SIS.Polynomial
-import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring
 
@@ -20,12 +19,14 @@ import Mathlib.Tactic.Ring
 Constructs the explicit 2-layer radix-2 partial NTT over any commutative ring `R` containing an
 8th root `g8` with `g8^4 = -1` and `4 * inv4 = 1`, splitting `R[X]/(X^64 + 1)` into four
 independent degree-16 twisted cyclic slots `R[X]/(X^16 - ζ)` (`ζ ∈ {±g8, ±g8^3}`), together with
-certified constants modulo `labQ1`, `labQ2`, and `labQ3` (advancing #4987).
+certified `g8 ^ 4 = -1` and `4 * inv4 = 1` constants modulo the example 31-bit primes `labQ1`,
+`labQ2`, and `labQ3` (concrete modulus choices in [BeullensSeiler2023] were not verified against
+the paper text locally).
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.Labrador.labG8Q1`, `labG8Q2`, `labG8Q3`, `labInv4Q1`, `labInv4Q2`,
-  `labInv4Q3`: certified primitive 8th roots and `4⁻¹` constants modulo `labQ1..3`.
+  `labInv4Q3`: certified constants satisfying `g8 ^ 4 = -1` and `4 * inv4 = 1` modulo `labQ1..3`.
 * `Cslib.Crypto.Protocols.Labrador.twistCyclicMul`, `partialNttRoot`, `partialNttFwd`,
   `partialNttInv`: explicit 2-layer partial NTT transforms and degree-16 twisted cyclic
   convolution.
@@ -35,15 +36,15 @@ certified constants modulo `labQ1`, `labQ2`, and `labQ3` (advancing #4987).
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.Labrador.labNttParams_q1`, `labNttParams_q2`, `labNttParams_q3`:
-  verified `g8 ^ 4 = -1` and `4 * inv4 = 1` identities modulo `labQ1..3`.
 * `Cslib.Crypto.Protocols.Labrador.X_pow_64_add_one_factor`: exact 4-factor splitting of
   `X^64 + 1`.
 * `Cslib.Crypto.Protocols.Labrador.partialNttInv_partialNttFwd`, `partialNttFwd_partialNttInv`:
   two-sided inversion.
 * `Cslib.Crypto.Protocols.Labrador.partialNttSlotHom_ofCoeffs`,
   `partialNttFwd_negacyclicMul`: slot homomorphism formula and 2-layer partial NTT convolution
-  theorem.
+  theorem (without `[Nontrivial R]`).
+* `Cslib.Crypto.Protocols.Labrador.negacyclic64RingEquivSlots_ofCoeffs`,
+  `negacyclic64RingEquivSlots_symm_apply`: equation lemmas for the slot ring isomorphism.
 
 ## References
 
@@ -63,19 +64,22 @@ open scoped BigOperators
 
 section PartialNTT
 
-/-- Certified primitive 8th root `g8` modulo `labQ1`. -/
+/-- Certified 8th root `g8` satisfying `g8 ^ 4 = -1` modulo `labQ1` (characterizing a primitive 8th
+root in `ZMod labQ1` since `labQ1` is an odd prime; `IsPrimitiveRoot` is not proved here). -/
 @[expose] def labG8Q1 : ZMod labQ1 := 291288225
 
 /-- Certified inverse `4⁻¹` modulo `labQ1`. -/
 @[expose] def labInv4Q1 : ZMod labQ1 := 1610612623
 
-/-- Certified primitive 8th root `g8` modulo `labQ2`. -/
+/-- Certified 8th root `g8` satisfying `g8 ^ 4 = -1` modulo `labQ2` (characterizing a primitive 8th
+root in `ZMod labQ2` since `labQ2` is an odd prime; `IsPrimitiveRoot` is not proved here). -/
 @[expose] def labG8Q2 : ZMod labQ2 := 268892725
 
 /-- Certified inverse `4⁻¹` modulo `labQ2`. -/
 @[expose] def labInv4Q2 : ZMod labQ2 := 1610612515
 
-/-- Certified primitive 8th root `g8` modulo `labQ3`. -/
+/-- Certified 8th root `g8` satisfying `g8 ^ 4 = -1` modulo `labQ3` (characterizing a primitive 8th
+root in `ZMod labQ3` since `labQ3` is an odd prime; `IsPrimitiveRoot` is not proved here). -/
 @[expose] def labG8Q3 : ZMod labQ3 := 2135717435
 
 /-- Certified inverse `4⁻¹` modulo `labQ3`. -/
@@ -94,7 +98,7 @@ theorem labNttParams_q3 : labG8Q3 ^ 4 = -1 ∧ 4 * labInv4Q3 = 1 := by
   decide
 
 /-- Twisted cyclic convolution `u * v mod (X^n - ζ)` on degree-`< n` coefficient vectors. -/
-@[expose] def twistCyclicMul {n : ℕ} {R : Type*} [CommRing R] (ζ : R) (u v : Fin n → R) :
+@[expose] def twistCyclicMul {n : ℕ} {R : Type*} [Semiring R] (ζ : R) (u v : Fin n → R) :
     Fin n → R :=
   fun k =>
     ∑ i : Fin n, ∑ j : Fin n,
@@ -103,7 +107,7 @@ theorem labNttParams_q3 : labG8Q3 ^ 4 = -1 ∧ 4 * labInv4Q3 = 1 := by
       else 0
 
 /-- At `ζ = -1`, `twistCyclicMul (-1)` coincides with `Cslib.negacyclicMul`. -/
-theorem twistCyclicMul_neg_one {n : ℕ} {R : Type*} [CommRing R] (u v : Fin n → R) :
+theorem twistCyclicMul_neg_one {n : ℕ} {R : Type*} [Ring R] (u v : Fin n → R) :
     twistCyclicMul (-1 : R) u v = negacyclicMul u v := by
   funext k
   simp only [twistCyclicMul, negacyclicMul, Matrix.mulVec, dotProduct, rotMatrix, Matrix.of_apply]
@@ -115,9 +119,7 @@ theorem twistCyclicMul_neg_one {n : ℕ} {R : Type*} [CommRing R] (u v : Fin n �
     · simp only [show k.val - j.val + j.val = k.val by omega, ↓reduceIte]
     · intro i _ hne
       have h1 : i.val + j.val ≠ k.val := fun h =>
-        hne (Fin.ext (by
-          dsimp only
-          omega))
+        hne (Fin.ext (show i.val = k.val - j.val by omega))
       have h2 : i.val + j.val ≠ n + k.val := by omega
       simp only [h1, h2, ↓reduceIte]
     · exact fun h => (h (Finset.mem_univ _)).elim
@@ -125,14 +127,11 @@ theorem twistCyclicMul_neg_one {n : ℕ} {R : Type*} [CommRing R] (u v : Fin n �
     rw [Finset.sum_eq_single ⟨n + k.val - j.val, by omega⟩]
     · have h1 : ¬ (n + k.val - j.val + j.val = k.val) := by omega
       have h2 : n + k.val - j.val + j.val = n + k.val := by omega
-      simp only [ite_eq_right h1, ite_eq_left h2]
-      ring
+      simp only [ite_eq_right h1, ite_eq_left h2, neg_mul, one_mul]
     · intro i _ hne
       have h1 : i.val + j.val ≠ k.val := by omega
       have h2 : i.val + j.val ≠ n + k.val := fun h =>
-        hne (Fin.ext (by
-          dsimp only
-          omega))
+        hne (Fin.ext (show i.val = n + k.val - j.val by omega))
       simp only [h1, h2, ↓reduceIte]
     · exact fun h => (h (Finset.mem_univ _)).elim
 
@@ -217,24 +216,13 @@ theorem partialNttFwd_eq_sum {R : Type*} [CommRing R] {g8 : R} (hg8 : g8 ^ 4 = -
     (a : Fin 64 → R) (k : Fin 4) (j : Fin 16) :
     partialNttFwd g8 a k j =
       ∑ m : Fin 4, partialNttRoot g8 k ^ m.val * a ⟨16 * m.val + j.val, by omega⟩ := by
-  rw [Fin.sum_univ_four]
-  have h0 : a ⟨16 * (0 : Fin 4).val + j.val, by omega⟩ = a ⟨j.val, by omega⟩ :=
-    congrArg a (Fin.ext (by
-      dsimp only
-      omega))
-  have h1 : a ⟨16 * (1 : Fin 4).val + j.val, by omega⟩ = a ⟨j.val + 16, by omega⟩ :=
-    congrArg a (Fin.ext (by
-      dsimp only
-      omega))
-  have h2 : a ⟨16 * (2 : Fin 4).val + j.val, by omega⟩ = a ⟨j.val + 32, by omega⟩ :=
-    congrArg a (Fin.ext (by
-      dsimp only
-      omega))
-  have h3 : a ⟨16 * (3 : Fin 4).val + j.val, by omega⟩ = a ⟨j.val + 48, by omega⟩ :=
-    congrArg a (Fin.ext (by
-      dsimp only
-      omega))
-  rw [h0, h1, h2, h3]
+  have ha0 : a ⟨16 * (0 : Fin 4).val + j.val, by omega⟩ = a ⟨j.val, by omega⟩ :=
+    congrArg a (Fin.ext (show 16 * (0 : Fin 4).val + j.val = j.val by omega))
+  have ha (m : Fin 4) (c : ℕ) (hc : 16 * m.val = c) (h : j.val + c < 64) :
+      a ⟨16 * m.val + j.val, by omega⟩ = a ⟨j.val + c, h⟩ :=
+    congrArg a (Fin.ext (show 16 * m.val + j.val = j.val + c by omega))
+  rw [Fin.sum_univ_four, ha0, ha 1 16 rfl (by omega), ha 2 32 rfl (by omega),
+    ha 3 48 rfl (by omega)]
   simp only [Fin.val_zero, Fin.val_one, Fin.val_two,
     show (3 : Fin 4).val = 3 from rfl, pow_zero, one_mul, pow_one]
   fin_cases k <;> simp only [partialNttFwd, partialNttRoot]
@@ -245,130 +233,84 @@ theorem partialNttFwd_eq_sum {R : Type*} [CommRing R] {g8 : R} (hg8 : g8 ^ 4 = -
   · linear_combination -(a ⟨j.val + 32, by omega⟩ * g8 ^ 2 -
       a ⟨j.val + 48, by omega⟩ * g8 ^ 5) * hg8
 
+private theorem butterfly_inv_fwd_fst {R : Type*} [CommRing R] {inv2 : R}
+    (h2i : 2 * inv2 = 1) (x y ω : R) :
+    inv2 * ((x + ω * y) + (x - ω * y)) = x := by
+  linear_combination x * h2i
+
+private theorem butterfly_inv_fwd_snd {R : Type*} [CommRing R] {inv2 ω ωInv : R}
+    (h2i : 2 * inv2 = 1) (hω : ωInv * ω = 1) (x y : R) :
+    inv2 * ωInv * ((x + ω * y) - (x - ω * y)) = y := by
+  linear_combination y * h2i + 2 * inv2 * y * hω
+
+private theorem butterfly_fwd_inv_add {R : Type*} [CommRing R] {inv2 ω ωInv : R}
+    (h2i : 2 * inv2 = 1) (hω : ω * ωInv = 1) (u v : R) :
+    inv2 * (u + v) + ω * (inv2 * ωInv * (u - v)) = u := by
+  linear_combination u * h2i + inv2 * (u - v) * hω
+
+private theorem butterfly_fwd_inv_sub {R : Type*} [CommRing R] {inv2 ω ωInv : R}
+    (h2i : 2 * inv2 = 1) (hω : ω * ωInv = 1) (u v : R) :
+    inv2 * (u + v) - ω * (inv2 * ωInv * (u - v)) = v := by
+  linear_combination v * h2i - inv2 * (u - v) * hω
+
 /-- Left-inversion of the 2-layer partial NTT: `partialNttInv (partialNttFwd a) = a`. -/
 theorem partialNttInv_partialNttFwd {R : Type*} [CommRing R] {g8 inv4 : R}
     (hg8 : g8 ^ 4 = -1) (hinv4 : 4 * inv4 = 1) (a : Fin 64 → R) (i : Fin 64) :
     partialNttInv g8 inv4 (partialNttFwd g8 a) i = a i := by
-  dsimp only [partialNttInv]
+  dsimp only [partialNttInv, partialNttFwd]
   set j : Fin 16 := ⟨i.val % 16, Nat.mod_lt _ (by decide)⟩
-  have hq : i.val / 16 = 0 ∨ i.val / 16 = 1 ∨ i.val / 16 = 2 ∨ i.val / 16 = 3 := by omega
-  have ha0 : partialNttFwd g8 a 0 j =
-      (a ⟨j.val, by omega⟩ + g8 ^ 2 * a ⟨j.val + 32, by omega⟩) +
-        g8 * (a ⟨j.val + 16, by omega⟩ + g8 ^ 2 * a ⟨j.val + 48, by omega⟩) := rfl
-  have ha1 : partialNttFwd g8 a 1 j =
-      (a ⟨j.val, by omega⟩ + g8 ^ 2 * a ⟨j.val + 32, by omega⟩) -
-        g8 * (a ⟨j.val + 16, by omega⟩ + g8 ^ 2 * a ⟨j.val + 48, by omega⟩) := rfl
-  have ha2 : partialNttFwd g8 a 2 j =
-      (a ⟨j.val, by omega⟩ - g8 ^ 2 * a ⟨j.val + 32, by omega⟩) +
-        g8 ^ 3 * (a ⟨j.val + 16, by omega⟩ - g8 ^ 2 * a ⟨j.val + 48, by omega⟩) := rfl
-  have ha3 : partialNttFwd g8 a 3 j =
-      (a ⟨j.val, by omega⟩ - g8 ^ 2 * a ⟨j.val + 32, by omega⟩) -
-        g8 ^ 3 * (a ⟨j.val + 16, by omega⟩ - g8 ^ 2 * a ⟨j.val + 48, by omega⟩) := rfl
-  have hu0 : 2 * inv4 * (partialNttFwd g8 a 0 j + partialNttFwd g8 a 1 j) =
-      a ⟨j.val, by omega⟩ + g8 ^ 2 * a ⟨j.val + 32, by omega⟩ := by
-    rw [ha0, ha1]
-    linear_combination (a ⟨j.val, by omega⟩ + g8 ^ 2 * a ⟨j.val + 32, by omega⟩) * hinv4
-  have hu1 : 2 * inv4 * (partialNttFwd g8 a 2 j + partialNttFwd g8 a 3 j) =
-      a ⟨j.val, by omega⟩ - g8 ^ 2 * a ⟨j.val + 32, by omega⟩ := by
-    rw [ha2, ha3]
-    linear_combination (a ⟨j.val, by omega⟩ - g8 ^ 2 * a ⟨j.val + 32, by omega⟩) * hinv4
-  have hu0_hi : 2 * inv4 * -(g8 ^ 3) * (partialNttFwd g8 a 0 j - partialNttFwd g8 a 1 j) =
-      a ⟨j.val + 16, by omega⟩ + g8 ^ 2 * a ⟨j.val + 48, by omega⟩ := by
-    rw [ha0, ha1]
-    linear_combination
-      -(g8 ^ 4) * (a ⟨j.val + 16, by omega⟩ + g8 ^ 2 * a ⟨j.val + 48, by omega⟩) * hinv4 -
-      (a ⟨j.val + 16, by omega⟩ + g8 ^ 2 * a ⟨j.val + 48, by omega⟩) * hg8
-  have hu1_hi : 2 * inv4 * -g8 * (partialNttFwd g8 a 2 j - partialNttFwd g8 a 3 j) =
-      a ⟨j.val + 16, by omega⟩ - g8 ^ 2 * a ⟨j.val + 48, by omega⟩ := by
-    rw [ha2, ha3]
-    linear_combination
-      -(g8 ^ 4) * (a ⟨j.val + 16, by omega⟩ - g8 ^ 2 * a ⟨j.val + 48, by omega⟩) * hinv4 -
-      (a ⟨j.val + 16, by omega⟩ - g8 ^ 2 * a ⟨j.val + 48, by omega⟩) * hg8
+  have h2i : 2 * (2 * inv4) = 1 := by linear_combination hinv4
+  have hw1 : -(g8 ^ 3) * g8 = 1 := by linear_combination -hg8
+  have hw2 : -(g8 ^ 2) * g8 ^ 2 = 1 := by linear_combination -hg8
+  have hw3 : -g8 * g8 ^ 3 = 1 := by linear_combination -hg8
   have hai (m : ℕ) (hm : i.val / 16 = m) (h : j.val + 16 * m < 64) :
       a ⟨j.val + 16 * m, h⟩ = a i :=
     congrArg a (Fin.ext (by
       change i.val % 16 + 16 * m = i.val
       omega))
-  rcases hq with hq | hq | hq | hq
-  · simp only [hq]
-    rw [hu0, hu1, ← hai 0 hq (by omega)]
-    linear_combination a ⟨j.val, by omega⟩ * hinv4
-  · simp only [hq]
-    rw [hu0_hi, hu1_hi, ← hai 1 hq (by omega)]
-    linear_combination a ⟨j.val + 16, by omega⟩ * hinv4
-  · simp only [hq]
-    rw [hu0, hu1, ← hai 2 hq (by omega)]
-    linear_combination -(g8 ^ 4) * a ⟨j.val + 32, by omega⟩ * hinv4 -
-      a ⟨j.val + 32, by omega⟩ * hg8
-  · simp only [hq]
-    rw [hu0_hi, hu1_hi, ← hai 3 hq (by omega)]
-    linear_combination -(g8 ^ 4) * a ⟨j.val + 48, by omega⟩ * hinv4 -
-      a ⟨j.val + 48, by omega⟩ * hg8
+  have hq : i.val / 16 = 0 ∨ i.val / 16 = 1 ∨ i.val / 16 = 2 ∨ i.val / 16 = 3 := by omega
+  rcases hq with hq | hq | hq | hq <;> simp only [hq]
+  · rw [butterfly_inv_fwd_fst h2i, butterfly_inv_fwd_fst h2i, butterfly_inv_fwd_fst h2i]
+    exact hai 0 hq (by omega)
+  · rw [butterfly_inv_fwd_snd h2i hw1, butterfly_inv_fwd_snd h2i hw3, butterfly_inv_fwd_fst h2i]
+    exact hai 1 hq (by omega)
+  · rw [butterfly_inv_fwd_fst h2i, butterfly_inv_fwd_fst h2i, butterfly_inv_fwd_snd h2i hw2]
+    exact hai 2 hq (by omega)
+  · rw [butterfly_inv_fwd_snd h2i hw1, butterfly_inv_fwd_snd h2i hw3, butterfly_inv_fwd_snd h2i hw2]
+    exact hai 3 hq (by omega)
 
 /-- Right-inversion of the 2-layer partial NTT: `partialNttFwd (partialNttInv s) = s`. -/
 theorem partialNttFwd_partialNttInv {R : Type*} [CommRing R] {g8 inv4 : R}
     (hg8 : g8 ^ 4 = -1) (hinv4 : 4 * inv4 = 1) (s : Fin 4 → Fin 16 → R) (k : Fin 4)
     (j : Fin 16) :
     partialNttFwd g8 (partialNttInv g8 inv4 s) k j = s k j := by
-  have hj0 : (⟨j.val, by omega⟩ : Fin 64).val / 16 = 0 := Nat.div_eq_of_lt j.isLt
-  have hj1 : (⟨j.val + 16, by omega⟩ : Fin 64).val / 16 = 1 := by
-    change (j.val + 16) / 16 = 1
+  have hj0 : j.val / 16 = 0 := Nat.div_eq_of_lt j.isLt
+  have hj (m : ℕ) (h : j.val + 16 * m < 64) : (⟨j.val + 16 * m, h⟩ : Fin 64).val / 16 = m := by
+    change (j.val + 16 * m) / 16 = m
     omega
-  have hj2 : (⟨j.val + 32, by omega⟩ : Fin 64).val / 16 = 2 := by
-    change (j.val + 32) / 16 = 2
-    omega
-  have hj3 : (⟨j.val + 48, by omega⟩ : Fin 64).val / 16 = 3 := by
-    change (j.val + 48) / 16 = 3
-    omega
-  have hm0 :
-      (⟨(⟨j.val, by omega⟩ : Fin 64).val % 16, Nat.mod_lt _ (by decide)⟩ : Fin 16) = j :=
+  have hm0 : (⟨j.val % 16, Nat.mod_lt _ (by decide)⟩ : Fin 16) = j :=
     Fin.ext (Nat.mod_eq_of_lt j.isLt)
   have hm (m : ℕ) (h : j.val + 16 * m < 64) :
       (⟨(⟨j.val + 16 * m, h⟩ : Fin 64).val % 16, Nat.mod_lt _ (by decide)⟩ : Fin 16) = j :=
     Fin.ext (by
       change (j.val + 16 * m) % 16 = j.val
       omega)
-  set inv2 : R := 2 * inv4
-  set u0 := inv2 * (s 0 j + s 1 j)
-  set u0_hi := inv2 * -(g8 ^ 3) * (s 0 j - s 1 j)
-  set u1 := inv2 * (s 2 j + s 3 j)
-  set u1_hi := inv2 * -g8 * (s 2 j - s 3 j)
-  have h2i : 2 * inv2 = 1 := by linear_combination hinv4
-  have hlayer0 :
-      inv2 * (u0 + u1) + g8 ^ 2 * (inv2 * -(g8 ^ 2) * (u0 - u1)) = u0 := by
-    linear_combination u0 * h2i - inv2 * (u0 - u1) * hg8
-  have hlayer1 :
-      inv2 * (u0_hi + u1_hi) + g8 ^ 2 * (inv2 * -(g8 ^ 2) * (u0_hi - u1_hi)) = u0_hi := by
-    linear_combination u0_hi * h2i - inv2 * (u0_hi - u1_hi) * hg8
-  have hlayer2 :
-      inv2 * (u0 + u1) - g8 ^ 2 * (inv2 * -(g8 ^ 2) * (u0 - u1)) = u1 := by
-    linear_combination u1 * h2i + inv2 * (u0 - u1) * hg8
-  have hlayer3 :
-      inv2 * (u0_hi + u1_hi) - g8 ^ 2 * (inv2 * -(g8 ^ 2) * (u0_hi - u1_hi)) = u1_hi := by
-    linear_combination u1_hi * h2i + inv2 * (u0_hi - u1_hi) * hg8
+  have h2i : 2 * (2 * inv4) = 1 := by linear_combination hinv4
+  have hw1 : g8 * -(g8 ^ 3) = 1 := by linear_combination -hg8
+  have hw2 : g8 ^ 2 * -(g8 ^ 2) = 1 := by linear_combination -hg8
+  have hw3 : g8 ^ 3 * -g8 = 1 := by linear_combination -hg8
   fin_cases k <;>
-    simp only [partialNttFwd, partialNttInv, hj0, hj1, hj2, hj3,
-      hm0, hm 1 (by omega), hm 2 (by omega), hm 3 (by omega)]
-  · change (inv2 * (u0 + u1) + g8 ^ 2 * (inv2 * -(g8 ^ 2) * (u0 - u1))) +
-        g8 * (inv2 * (u0_hi + u1_hi) + g8 ^ 2 * (inv2 * -(g8 ^ 2) * (u0_hi - u1_hi))) = s 0 j
-    rw [hlayer0, hlayer1]
-    dsimp only [u0, u0_hi]
-    linear_combination s 0 j * h2i - inv2 * (s 0 j - s 1 j) * hg8
-  · change (inv2 * (u0 + u1) + g8 ^ 2 * (inv2 * -(g8 ^ 2) * (u0 - u1))) -
-        g8 * (inv2 * (u0_hi + u1_hi) + g8 ^ 2 * (inv2 * -(g8 ^ 2) * (u0_hi - u1_hi))) = s 1 j
-    rw [hlayer0, hlayer1]
-    dsimp only [u0, u0_hi]
-    linear_combination s 1 j * h2i + inv2 * (s 0 j - s 1 j) * hg8
-  · change (inv2 * (u0 + u1) - g8 ^ 2 * (inv2 * -(g8 ^ 2) * (u0 - u1))) +
-        g8 ^ 3 * (inv2 * (u0_hi + u1_hi) - g8 ^ 2 * (inv2 * -(g8 ^ 2) * (u0_hi - u1_hi))) = s 2 j
-    rw [hlayer2, hlayer3]
-    dsimp only [u1, u1_hi]
-    linear_combination s 2 j * h2i - inv2 * (s 2 j - s 3 j) * hg8
-  · change (inv2 * (u0 + u1) - g8 ^ 2 * (inv2 * -(g8 ^ 2) * (u0 - u1))) -
-        g8 ^ 3 * (inv2 * (u0_hi + u1_hi) - g8 ^ 2 * (inv2 * -(g8 ^ 2) * (u0_hi - u1_hi))) = s 3 j
-    rw [hlayer2, hlayer3]
-    dsimp only [u1, u1_hi]
-    linear_combination s 3 j * h2i + inv2 * (s 2 j - s 3 j) * hg8
+    simp only [partialNttFwd, partialNttInv, hj0, hm0,
+      hj 1 (by omega), hj 2 (by omega), hj 3 (by omega),
+      hm 1 (by omega), hm 2 (by omega), hm 3 (by omega)]
+  · rw [butterfly_fwd_inv_add h2i hw2, butterfly_fwd_inv_add h2i hw2, butterfly_fwd_inv_add h2i hw1]
+    rfl
+  · rw [butterfly_fwd_inv_add h2i hw2, butterfly_fwd_inv_add h2i hw2, butterfly_fwd_inv_sub h2i hw1]
+    rfl
+  · rw [butterfly_fwd_inv_sub h2i hw2, butterfly_fwd_inv_sub h2i hw2, butterfly_fwd_inv_add h2i hw3]
+    rfl
+  · rw [butterfly_fwd_inv_sub h2i hw2, butterfly_fwd_inv_sub h2i hw2, butterfly_fwd_inv_sub h2i hw3]
+    rfl
 
 section SlotAlgebra
 
@@ -503,52 +445,50 @@ theorem partialNttSlotHom_ofCoeffs {g8 : R} (hg8 : g8 ^ 4 = -1) (k : Fin 4) (a :
   rw [pow_add, pow_mul, hy16, ← map_pow, ← mul_assoc, ← AdjoinRoot.algebraMap_eq, ← map_mul,
     mul_comm (a _)]
 
-/-- **2-Layer Partial NTT Convolution Theorem**: `partialNttFwd` turns `Cslib.negacyclicMul`
-into 4 independent degree-16 `twistCyclicMul` slot multiplications. -/
-theorem partialNttFwd_negacyclicMul {g8 : R} (hg8 : g8 ^ 4 = -1)
-    (a b : Fin 64 → R) (k : Fin 4) :
-    partialNttFwd g8 (negacyclicMul a b) k =
-      twistCyclicMul (partialNttRoot g8 k) (partialNttFwd g8 a k) (partialNttFwd g8 b k) := by
-  apply (slotPolyEquiv (partialNttRoot g8 k)).injective
-  rw [slotPolyEquiv_mul, ← partialNttSlotHom_ofCoeffs hg8 k a,
-    ← partialNttSlotHom_ofCoeffs hg8 k b, ← partialNttSlotHom_ofCoeffs hg8 k (negacyclicMul a b),
-    Negacyclic.ofCoeffs_negacyclicMul, map_mul]
-
 /-- **2-Layer CRT / Partial NTT Ring Isomorphism**:
 `Negacyclic R 64 ≃+* ((k : Fin 4) → AdjoinRoot (X^16 - C (partialNttRoot g8 k)))`. -/
 @[expose] noncomputable def negacyclic64RingEquivSlots {g8 inv4 : R}
     (hg8 : g8 ^ 4 = -1) (hinv4 : 4 * inv4 = 1) :
     Negacyclic R 64 ≃+*
       ((k : Fin 4) → AdjoinRoot ((X : R[X]) ^ 16 - C (partialNttRoot g8 k))) :=
-  let fwd : Negacyclic R 64 →+*
-      ((k : Fin 4) → AdjoinRoot ((X : R[X]) ^ 16 - C (partialNttRoot g8 k))) :=
-    RingHom.pi (partialNttSlotHom hg8)
-  let inv : ((k : Fin 4) → AdjoinRoot ((X : R[X]) ^ 16 - C (partialNttRoot g8 k))) →
-      Negacyclic R 64 :=
-    fun s => Negacyclic.ofCoeffs
+  { RingHom.pi (partialNttSlotHom hg8) with
+    invFun := fun s => Negacyclic.ofCoeffs
       (partialNttInv g8 inv4 fun k => (slotPolyEquiv (partialNttRoot g8 k)).symm (s k))
-  { toFun := fwd
-    invFun := inv
     left_inv := fun x => by
-      dsimp only [fwd, inv]
-      have hx : x = Negacyclic.ofCoeffs x.coeffs := rfl
-      conv_lhs => rw [hx]
-      simp only [RingHom.pi_apply, partialNttSlotHom_ofCoeffs, LinearEquiv.symm_apply_apply]
+      change Negacyclic.ofCoeffs (partialNttInv g8 inv4 fun k =>
+        (slotPolyEquiv (partialNttRoot g8 k)).symm
+          (partialNttSlotHom hg8 k (Negacyclic.ofCoeffs x.coeffs))) = x
+      simp only [partialNttSlotHom_ofCoeffs, LinearEquiv.symm_apply_apply]
       ext i
       exact partialNttInv_partialNttFwd hg8 hinv4 x.coeffs i
     right_inv := fun s => by
-      dsimp only [fwd, inv]
       ext k
-      simp only [RingHom.pi_apply, partialNttSlotHom_ofCoeffs]
+      change partialNttSlotHom hg8 k (Negacyclic.ofCoeffs
+        (partialNttInv g8 inv4 fun k => (slotPolyEquiv (partialNttRoot g8 k)).symm (s k))) = s k
+      rw [partialNttSlotHom_ofCoeffs]
       have hfun : partialNttFwd g8
           (partialNttInv g8 inv4 fun k => (slotPolyEquiv (partialNttRoot g8 k)).symm (s k)) k =
           (slotPolyEquiv (partialNttRoot g8 k)).symm (s k) := by
         funext j
         exact partialNttFwd_partialNttInv hg8 hinv4 _ k j
       rw [hfun]
-      exact (slotPolyEquiv (partialNttRoot g8 k)).apply_symm_apply (s k)
-    map_mul' := fwd.map_mul
-    map_add' := fwd.map_add }
+      exact (slotPolyEquiv (partialNttRoot g8 k)).apply_symm_apply (s k) }
+
+/-- Forward evaluation of `negacyclic64RingEquivSlots` on coefficient vectors. -/
+@[simp] theorem negacyclic64RingEquivSlots_ofCoeffs {g8 inv4 : R}
+    (hg8 : g8 ^ 4 = -1) (hinv4 : 4 * inv4 = 1) (a : Fin 64 → R) (k : Fin 4) :
+    negacyclic64RingEquivSlots hg8 hinv4 (Negacyclic.ofCoeffs a) k =
+      slotPolyEquiv (partialNttRoot g8 k) (partialNttFwd g8 a k) :=
+  partialNttSlotHom_ofCoeffs hg8 k a
+
+/-- Inverse evaluation of `negacyclic64RingEquivSlots`. -/
+@[simp] theorem negacyclic64RingEquivSlots_symm_apply {g8 inv4 : R}
+    (hg8 : g8 ^ 4 = -1) (hinv4 : 4 * inv4 = 1)
+    (s : (k : Fin 4) → AdjoinRoot ((X : R[X]) ^ 16 - C (partialNttRoot g8 k))) :
+    (negacyclic64RingEquivSlots hg8 hinv4).symm s =
+      Negacyclic.ofCoeffs
+        (partialNttInv g8 inv4 fun k => (slotPolyEquiv (partialNttRoot g8 k)).symm (s k)) :=
+  rfl
 
 -- Concrete non-vacuous instantiation of the 2-layer partial NTT ring isomorphism modulo `labQ1`.
 private example (a : Fin 64 → ZMod labQ1) :
@@ -558,6 +498,20 @@ private example (a : Fin 64 → ZMod labQ1) :
   (negacyclic64RingEquivSlots labNttParams_q1.1 labNttParams_q1.2).symm_apply_apply _
 
 end SlotAlgebra
+
+/-- **2-Layer Partial NTT Convolution Theorem**: `partialNttFwd` turns `Cslib.negacyclicMul`
+into 4 independent degree-16 `twistCyclicMul` slot multiplications (without `[Nontrivial R]`). -/
+theorem partialNttFwd_negacyclicMul {R : Type*} [CommRing R] {g8 : R} (hg8 : g8 ^ 4 = -1)
+    (a b : Fin 64 → R) (k : Fin 4) :
+    partialNttFwd g8 (negacyclicMul a b) k =
+      twistCyclicMul (partialNttRoot g8 k) (partialNttFwd g8 a k) (partialNttFwd g8 b k) := by
+  rcases subsingleton_or_nontrivial R with _ | _
+  · funext _
+    exact Subsingleton.elim _ _
+  · apply (slotPolyEquiv (partialNttRoot g8 k)).injective
+    rw [slotPolyEquiv_mul, ← partialNttSlotHom_ofCoeffs hg8 k a,
+      ← partialNttSlotHom_ofCoeffs hg8 k b, ← partialNttSlotHom_ofCoeffs hg8 k (negacyclicMul a b),
+      Negacyclic.ofCoeffs_negacyclicMul, map_mul]
 
 end PartialNTT
 

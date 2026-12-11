@@ -11,22 +11,26 @@ public import CslibFrontier.Foundations.Algebra.Negacyclic.Map
 import CslibFrontier.Foundations.NumberTheory.Primality.Pratt
 
 /-!
-# LaBRADOR Splitting Primes, Pratt Certificates, and CRT Ring Isomorphisms
+# LaBRADOR-Style Splitting Primes, Pratt Certificates, and CRT Ring Isomorphisms
 
-Defines the three 31-bit splitting primes `q₁ = 2147483497`, `q₂ = 2147483353`, and
-`q₃ = 2147483033` (`q ≡ 9 mod 16`, `< 2^31`), composite moduli `Lab-62` (`q₁ * q₂`) and
-`Lab-93` (`q₁ * q₂ * q₃`), kernel-checked Pratt primality certificates via `Cslib.Pratt`
+Defines three example 31-bit splitting primes `q₁ = 2147483497`, `q₂ = 2147483353`, and
+`q₃ = 2147483033` (`q ≡ 9 mod 16`, `< 2^31`), composite moduli `lab62Q = q₁ * q₂` and
+`lab93Q = q₁ * q₂ * q₃`, a shared kernel-checked Pratt primality certificate via `Cslib.Pratt`
 (`decide +kernel`), and CRT ring isomorphisms for both scalar `ZMod` and
-`Cslib.Negacyclic (ZMod ·) 64` (advancing #4987).
+`Cslib.Negacyclic (ZMod ·) 64` (built on `Cslib.Negacyclic.mapPolyEquiv` and
+`Cslib.Negacyclic.prodRingEquiv`).
+
+**Source note:** `labQ1..3`, `lab62Q`, and `lab93Q` are example 31-bit `q ≡ 9 (mod 16)` splitting
+moduli matching the 2- and 3-prime CRT ring shape of LaBRADOR; exact concrete parameter choices in
+[BeullensSeiler2023] were not verified against the paper text locally.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.Labrador.labQ1`, `labQ2`, `labQ3`, `lab62Q`, `lab93Q`: 31-bit splitting
-  primes and composite moduli `q₁ * q₂` and `q₁ * q₂ * q₃`.
+* `Cslib.Crypto.Protocols.Labrador.labQ1`, `labQ2`, `labQ3`, `lab62Q`, `lab93Q`: example 31-bit
+  splitting primes (`q ≡ 9 mod 16`) and composite moduli `q₁ * q₂` and `q₁ * q₂ * q₃`.
 * `Cslib.Crypto.Protocols.Labrador.lab62CrtEquiv`, `lab93CrtEquiv`: CRT ring isomorphisms on
   scalar `ZMod` rings.
-* `Cslib.Crypto.Protocols.Labrador.negacyclicMapRingEquiv`, `negacyclicProdRingEquiv`,
-  `negacyclicTripleProdRingEquiv`, `lab62NegacyclicCrtEquiv`, `lab93NegacyclicCrtEquiv`: CRT ring
+* `Cslib.Crypto.Protocols.Labrador.lab62NegacyclicCrtEquiv`, `lab93NegacyclicCrtEquiv`: CRT ring
   isomorphisms lifted to `Cslib.Negacyclic (ZMod ·) 64`.
 
 ## Main results
@@ -62,10 +66,10 @@ section LockedPrimes
 /-- Third 31-bit splitting prime `q₃ = 2147483033` (`≡ 9 mod 16`). -/
 @[expose] def labQ3 : ℕ := 2147483033
 
-/-- `Lab-62` composite modulus `q₁ * q₂ = 4611685060649725441`. -/
+/-- Example 2-prime composite modulus `q₁ * q₂ = 4611685060649725441`. -/
 @[expose] def lab62Q : ℕ := labQ1 * labQ2
 
-/-- `Lab-93` composite modulus `q₁ * q₂ * q₃ = 9903515421284861340655942553`. -/
+/-- Example 3-prime composite modulus `q₁ * q₂ * q₃ = 9903515421284861340655942553`. -/
 @[expose] def lab93Q : ℕ := labQ1 * labQ2 * labQ3
 
 private def labPrattCert : List Cslib.Pratt.Step :=
@@ -96,17 +100,26 @@ private def labPrattCert : List Cslib.Pratt.Step :=
   , ⟨28627, 5, [2, 3, 13, 367]⟩
   , ⟨labQ3, 3, [2, 2, 2, 9377, 28627]⟩ ]
 
+private theorem labPrattCert_valid : Cslib.Pratt.check labPrattCert = true := by
+  decide +kernel
+
 /-- `labQ1 = 2147483497` is prime (certified via `Cslib.Pratt`, without `native_decide`). -/
 theorem labQ1_prime : Nat.Prime labQ1 :=
-  Cslib.Pratt.prime_of_certifies (cert := labPrattCert) (by decide +kernel)
+  Cslib.Pratt.prime_of_certifies (cert := labPrattCert) (by
+    simp only [Cslib.Pratt.Certifies, labPrattCert_valid, Bool.true_and]
+    decide)
 
 /-- `labQ2 = 2147483353` is prime (certified via `Cslib.Pratt`, without `native_decide`). -/
 theorem labQ2_prime : Nat.Prime labQ2 :=
-  Cslib.Pratt.prime_of_certifies (cert := labPrattCert) (by decide +kernel)
+  Cslib.Pratt.prime_of_certifies (cert := labPrattCert) (by
+    simp only [Cslib.Pratt.Certifies, labPrattCert_valid, Bool.true_and]
+    decide)
 
 /-- `labQ3 = 2147483033` is prime (certified via `Cslib.Pratt`, without `native_decide`). -/
 theorem labQ3_prime : Nat.Prime labQ3 :=
-  Cslib.Pratt.prime_of_certifies (cert := labPrattCert) (by decide +kernel)
+  Cslib.Pratt.prime_of_certifies (cert := labPrattCert) (by
+    simp only [Cslib.Pratt.Certifies, labPrattCert_valid, Bool.true_and]
+    decide)
 
 instance : Fact labQ1.Prime := ⟨labQ1_prime⟩
 instance : Fact labQ2.Prime := ⟨labQ2_prime⟩
@@ -139,66 +152,30 @@ theorem lab62Q_coprime_labQ3 : Nat.Coprime lab62Q labQ3 :=
   (ZMod.chineseRemainder lab62Q_coprime_labQ3).trans
     (RingEquiv.prodCongr lab62CrtEquiv (RingEquiv.refl _))
 
-/-- Functoriality of `Cslib.Negacyclic` along any ring isomorphism `R ≃+* S`. -/
-@[expose] def negacyclicMapRingEquiv {R S : Type*} [CommRing R] [CommRing S]
-    (e : R ≃+* S) (n : ℕ) : Negacyclic R n ≃+* Negacyclic S n :=
-  { Negacyclic.mapPoly e.toRingHom with
-    invFun := Negacyclic.mapPoly e.symm.toRingHom
-    left_inv := fun a => by
-      ext i
-      exact e.symm_apply_apply (a.coeffs i)
-    right_inv := fun b => by
-      ext i
-      exact e.apply_symm_apply (b.coeffs i) }
-
-/-- Distribution of `Cslib.Negacyclic` over a product ring `A × B`. -/
-@[expose] def negacyclicProdRingEquiv (A B : Type*) [CommRing A] [CommRing B] (n : ℕ) :
-    Negacyclic (A × B) n ≃+* Negacyclic A n × Negacyclic B n where
-  toFun x := (Negacyclic.ofCoeffs (Prod.fst ∘ x.coeffs), Negacyclic.ofCoeffs (Prod.snd ∘ x.coeffs))
-  invFun p := Negacyclic.ofCoeffs (fun i => (p.1.coeffs i, p.2.coeffs i))
-  left_inv x := by
-    ext i
-    · rfl
-    · rfl
-  right_inv p := by
-    ext i
-    · rfl
-    · rfl
-  map_mul' x y := by
-    ext i
-    · simp only [Prod.fst_mul, Negacyclic.coeffs_mul]
-      exact congrFun (Cslib.map_negacyclicMul (RingHom.fst A B) x.coeffs y.coeffs) i
-    · simp only [Prod.snd_mul, Negacyclic.coeffs_mul]
-      exact congrFun (Cslib.map_negacyclicMul (RingHom.snd A B) x.coeffs y.coeffs) i
-  map_add' x y := by
-    ext i
-    · rfl
-    · rfl
-
-/-- CRT ring isomorphism lifted to `Lab-62` negacyclic polynomial rings (`d = 64`). -/
-@[expose] noncomputable def lab62NegacyclicCrtEquiv :
+/-- CRT ring isomorphism lifted to 2-prime `lab62Q` negacyclic polynomial rings (`d = 64`). -/
+noncomputable def lab62NegacyclicCrtEquiv :
     Negacyclic (ZMod lab62Q) 64 ≃+* Negacyclic (ZMod labQ1) 64 × Negacyclic (ZMod labQ2) 64 :=
-  (negacyclicMapRingEquiv lab62CrtEquiv 64).trans
-    (negacyclicProdRingEquiv (ZMod labQ1) (ZMod labQ2) 64)
+  (Negacyclic.mapPolyEquiv lab62CrtEquiv).trans
+    (Negacyclic.prodRingEquiv (ZMod labQ1) (ZMod labQ2) 64)
 
-/-- Distribution of `Cslib.Negacyclic` over a left-associated triple product `(A × B) × C`. -/
-@[expose] def negacyclicTripleProdRingEquiv (A B C : Type*) [CommRing A] [CommRing B]
-    [CommRing C] (n : ℕ) :
-    Negacyclic ((A × B) × C) n ≃+* (Negacyclic A n × Negacyclic B n) × Negacyclic C n :=
-  (negacyclicProdRingEquiv (A × B) C n).trans
-    (RingEquiv.prodCongr (negacyclicProdRingEquiv A B n) (RingEquiv.refl (Negacyclic C n)))
+private def negacyclicTripleProdRingEquiv (A B C : Type*) [CommRing A] [CommRing B]
+    [CommRing C] (d : ℕ) :
+    Negacyclic ((A × B) × C) d ≃+* (Negacyclic A d × Negacyclic B d) × Negacyclic C d :=
+  (Negacyclic.prodRingEquiv (A × B) C d).trans
+    (RingEquiv.prodCongr (Negacyclic.prodRingEquiv A B d) (RingEquiv.refl (Negacyclic C d)))
 
-/-- CRT ring isomorphism lifted to `Lab-93` negacyclic polynomial rings (`d = 64`). -/
-@[expose] noncomputable def lab93NegacyclicCrtEquiv :
+/-- CRT ring isomorphism lifted to 3-prime `lab93Q` negacyclic polynomial rings (`d = 64`). -/
+noncomputable def lab93NegacyclicCrtEquiv :
     Negacyclic (ZMod lab93Q) 64 ≃+*
       (Negacyclic (ZMod labQ1) 64 × Negacyclic (ZMod labQ2) 64) × Negacyclic (ZMod labQ3) 64 :=
-  (negacyclicMapRingEquiv lab93CrtEquiv 64).trans
+  (Negacyclic.mapPolyEquiv lab93CrtEquiv).trans
     (negacyclicTripleProdRingEquiv (ZMod labQ1) (ZMod labQ2) (ZMod labQ3) 64)
 
 /-- Image of integer-coefficient negacyclic polynomials under `lab62NegacyclicCrtEquiv`. -/
 @[simp] theorem lab62NegacyclicCrtEquiv_ofCoeffs_int (f : Fin 64 → ℤ) :
-    lab62NegacyclicCrtEquiv (Negacyclic.ofCoeffs (Int.cast ∘ f)) =
-      (Negacyclic.ofCoeffs (Int.cast ∘ f), Negacyclic.ofCoeffs (Int.cast ∘ f)) := by
+    lab62NegacyclicCrtEquiv (Negacyclic.ofCoeffs fun i => (f i : ZMod lab62Q)) =
+      (Negacyclic.ofCoeffs fun i => (f i : ZMod labQ1),
+        Negacyclic.ofCoeffs fun i => (f i : ZMod labQ2)) := by
   ext i
   · change (lab62CrtEquiv (f i : ZMod lab62Q)).1 = (f i : ZMod labQ1)
     rw [map_intCast]
@@ -209,9 +186,10 @@ theorem lab62Q_coprime_labQ3 : Nat.Coprime lab62Q labQ3 :=
 
 /-- Image of integer-coefficient negacyclic polynomials under `lab93NegacyclicCrtEquiv`. -/
 @[simp] theorem lab93NegacyclicCrtEquiv_ofCoeffs_int (f : Fin 64 → ℤ) :
-    lab93NegacyclicCrtEquiv (Negacyclic.ofCoeffs (Int.cast ∘ f)) =
-      ((Negacyclic.ofCoeffs (Int.cast ∘ f), Negacyclic.ofCoeffs (Int.cast ∘ f)),
-        Negacyclic.ofCoeffs (Int.cast ∘ f)) := by
+    lab93NegacyclicCrtEquiv (Negacyclic.ofCoeffs fun i => (f i : ZMod lab93Q)) =
+      ((Negacyclic.ofCoeffs fun i => (f i : ZMod labQ1),
+          Negacyclic.ofCoeffs fun i => (f i : ZMod labQ2)),
+        Negacyclic.ofCoeffs fun i => (f i : ZMod labQ3)) := by
   have hmap (i : Fin 64) :
       lab93CrtEquiv (f i : ZMod lab93Q) =
         (((f i : ZMod labQ1), (f i : ZMod labQ2)), (f i : ZMod labQ3)) :=

@@ -1496,7 +1496,7 @@ It does not formalize `GF(16)` encoding, concrete MDS matrices `Z`/`E_{ij}`, key
 Ward Beullens and Gregor Seiler.
 "LaBRADOR: Compact Proofs for R1CS from Module-SIS."
 *Advances in Cryptology — CRYPTO 2023, Part V*, LNCS 14085, 518–548, Springer, 2023 (bibliography key `BeullensSeiler2023`). https://doi.org/10.1007/978-3-031-38554-4_17 . Bibliographic metadata only (`references.bib`); the raw paper text was not inspected locally and no internal theorem numbers or page locators are attributed here.
-Cited in [RingParams.lean](../CslibFrontier/Crypto/Protocols/Labrador/RingParams.lean) and [RingNtt.lean](../CslibFrontier/Crypto/Protocols/Labrador/RingNtt.lean) as background motivation for the 31-bit splitting primes, CRT ring decompositions, and 2-layer degree-64 partial NTT.
+Cited in [RingParams.lean](../CslibFrontier/Crypto/Protocols/Labrador/RingParams.lean) and [RingNtt.lean](../CslibFrontier/Crypto/Protocols/Labrador/RingNtt.lean) as background motivation for the example 31-bit splitting primes, CRT ring decompositions, and 2-layer degree-64 partial NTT (exact concrete parameter choices in the paper were not verified locally).
 
 <a id="beverlandcampbellhowardkliuchnikov2020"></a>
 ## beverlandcampbellhowardkliuchnikov2020
