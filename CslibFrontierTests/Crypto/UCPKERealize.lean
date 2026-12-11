@@ -412,45 +412,12 @@ private theorem fpkeWord_net_keyInv (κ : ℕ) (q : RoutedNetQ 2 PKEInput PKEBac
   · rw [fpkeWordNetOracle_inl, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
     exact hm.2 ▸ hs
   · rw [fpkeWordNetOracle_inr] at hm
+    simp only [fpkeWord, fpke, ProbComp.eval_pure, PMF.pure_map, PMF.mem_support_pure_iff,
+      Prod.mk.injEq] at hm
     obtain ⟨hdc, hp1, hr0⟩ := hs
-    cases bq with
-    | readPending0 =>
-      rcases hp0 : s.pending0 with _ | (_ | c) <;>
-        simp only [fpkeWord, fpke, hp0] at hm
-      · simp only [ProbComp.eval_pure, PMF.pure_map, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-        exact hm.2 ▸ ⟨hdc, hp1, hr0⟩
-      · simp only [ProbComp.eval_pure, PMF.pure_map, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-        exact hm.2 ▸ ⟨hdc, hp1, hr0⟩
-      · split_ifs at hm <;>
-        · simp only [ProbComp.eval_pure, PMF.pure_map, PMF.mem_support_pure_iff,
-            Prod.mk.injEq] at hm
-          exact hm.2 ▸ ⟨hdc, hp1, hr0⟩
-    | readPending1 =>
-      simp only [fpkeWord, fpke, hp1, ProbComp.eval_pure, PMF.pure_map,
-        PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-      exact hm.2 ▸ ⟨hdc, hp1, hr0⟩
-    | deliverKeyGen pk =>
-      dsimp only [fpkeWord, fpke] at hm
-      split_ifs at hm with hkg
-      · simp only [ProbComp.eval_pure, PMF.pure_map, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-        cases hm.2
-        refine ⟨hdc, hp1, fun h => ?_⟩
-        cases h; exact ⟨rfl, rfl⟩
-      · simp only [ProbComp.eval_pure, PMF.pure_map, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-        exact hm.2 ▸ ⟨hdc, hp1, hr0⟩
-    | deliverEncrypt _ =>
-      simp only [fpkeWord, fpke, hp1, ProbComp.eval_pure, PMF.pure_map,
-        PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-      exact hm.2 ▸ ⟨hdc, hp1, hr0⟩
-    | deliverDecrypt _ =>
-      rcases hp0 : s.pending0 with _ | (_ | c) <;>
-        simp only [fpkeWord, fpke, hp0, ProbComp.eval_pure, PMF.pure_map,
-          PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-      · exact hm.2 ▸ ⟨hdc, hp1, hr0⟩
-      · exact hm.2 ▸ ⟨hdc, hp1, hr0⟩
-      · cases hm.2
-        refine ⟨hdc, hp1, fun h => ?_⟩
-        dsimp only at h; split_ifs at h <;> cases h
+    rw [hm.2]
+    cases bq <;> simp only [PKEState.backdoor] <;> split <;> (try split_ifs) <;>
+      simp_all [KeyInv]
 
 private theorem fpkeWord_net_encInv (κ : ℕ) (q : RoutedNetQ 2 PKEInput PKEBackQ) (s : PKEState)
     (hs : EncInv s) :
@@ -464,43 +431,11 @@ private theorem fpkeWord_net_encInv (κ : ℕ) (q : RoutedNetQ 2 PKEInput PKEBac
     obtain ⟨_, rfl⟩ := Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp h)
     exact ⟨hdc, hpk, hp0, hp1⟩
   · rw [fpkeWordNetOracle_inr, fpkeWordNetOracle_inr]
-    cases bq with
-    | readPending0 | deliverKeyGen _ | deliverDecrypt _ =>
-      have hnone : ((none : Option PKEPending0) == some .keyGen) = false := rfl
-      simp only [fpkeWord, fpke, eraseMsg, hp0, hnone, Bool.and_false, Bool.false_eq_true,
-        ↓reduceIte, ProbComp.eval_pure, PMF.pure_map, Option.map_map, Function.comp_def,
-        List.length_replicate]
-      refine ⟨fun _ _ h => ?_, trivial⟩
-      obtain ⟨_, rfl⟩ := Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp h)
-      exact ⟨hdc, hpk, hp0, hp1⟩
-    | readPending1 =>
-      rcases h1 : s.pending1 with _ | ⟨pk', m⟩
-      · simp only [fpkeWord, fpke, eraseMsg, h1, Option.map_none, ProbComp.eval_pure, PMF.pure_map]
-        refine ⟨fun _ _ h => ?_, trivial⟩
-        obtain ⟨_, rfl⟩ := Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp h)
-        exact ⟨hdc, hpk, hp0, hp1⟩
-      · have hpeq : pk' = [true] := hp1 pk' m h1
-        subst hpeq
-        simp only [fpkeWord, fpke, eraseMsg, h1, hdc, hpk, Option.map_some, beq_self_eq_true,
-          Bool.not_false, Bool.and_self, ↓reduceIte, List.length_replicate,
-          ProbComp.eval_pure, PMF.pure_map]
-        refine ⟨fun _ _ h => ?_, trivial⟩
-        obtain ⟨_, rfl⟩ := Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp h)
-        exact ⟨hdc, hpk, hp0, hp1⟩
-    | deliverEncrypt c =>
-      rcases h1 : s.pending1 with _ | ⟨pk', m⟩
-      · simp only [fpkeWord, fpke, eraseMsg, h1, Option.map_none, ProbComp.eval_pure, PMF.pure_map]
-        refine ⟨fun _ _ h => ?_, trivial⟩
-        obtain ⟨_, rfl⟩ := Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp h)
-        exact ⟨hdc, hpk, hp0, hp1⟩
-      · have hpeq : pk' = [true] := hp1 pk' m h1
-        subst hpeq
-        simp only [fpkeWord, fpke, eraseMsg, h1, hdc, hpk, Option.map_some, Option.map_none,
-          beq_self_eq_true, Bool.not_false, Bool.and_self, ↓reduceIte, ProbComp.eval_pure,
-          PMF.pure_map]
-        refine ⟨fun _ _ h => ?_, trivial⟩
-        obtain ⟨_, rfl⟩ := Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp h)
-        exact ⟨rfl, rfl, hp0, fun _ _ hx => by cases hx⟩
+    simp only [fpkeWord, fpke, ProbComp.eval_pure, PMF.pure_map, PMF.mem_support_pure_iff,
+      Prod.mk.injEq]
+    refine ⟨fun _ _ h => h.2 ▸ ?_, congrArg PMF.pure ?_⟩ <;>
+      cases bq <;> simp only [PKEState.backdoor] <;> split <;> (try split_ifs) <;>
+      simp_all [EncInv, eraseMsg, Function.comp_def]
 
 private theorem fpkeWord_wordDist_sum_le_one
     (S : ExecAdversary 2 PKEInput PKEOutput PKEBackQ PKEBackR
@@ -577,7 +512,8 @@ private theorem fpkeWord_wordDist_sum_le_one
       change PMF.map (fun p : Option PKEOutput × PKEState => (p.1, sS1, p.2))
         ((fpkeWord.onInput 0 .poll).run sF1).eval = _
       rcases hr : sF1.ready0 with _ | (_ | _ | _) <;>
-        (simp only [fpkeWord, fpke, StateT.run, hr, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map]
+        (simp only [fpkeWord, fpke, PKEState.input, StateT.run, hr, ↓reduceIte, ProbComp.eval_pure,
+           PMF.pure_map]
          rfl)
     erw [ProbOracleComp.runWith_query, hpollEq] at hpoll
     have hpoll' : (pkOut, sS, sF) ∈ (PMF.pure (_, (sS1, sF1)) : PMF (_ × M.State)).support := hpoll
@@ -616,8 +552,8 @@ private theorem fpkeWord_wordDist_sum_le_one
           change PMF.map (fun p : Option PKEOutput × PKEState => (p.1, sS, p.2))
             ((fpkeWord.onInput 1 (.encrypt [true] [b, true])).run sF).eval = _
           dsimp only at hp1
-          simp only [fpkeWord, fpke, StateT.run, hp1, one_ne_zero, ↓reduceIte, Option.isNone_none,
-            Bool.and_self, ProbComp.eval_pure, PMF.pure_map]
+          simp only [fpkeWord, fpke, PKEState.input, StateT.run, hp1, one_ne_zero, ↓reduceIte,
+            Option.isNone_none, Bool.and_self, ProbComp.eval_pure, PMF.pure_map]
           rfl
         erw [henc, PMF.pure_bind, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
         have hpoll1 : ∀ st : M.State, o (.inl (1, .poll)) st = PMF.pure (st.2.ready1, st) :=
@@ -627,8 +563,8 @@ private theorem fpkeWord_wordDist_sum_le_one
               Machine.closeEval_map, Machine.closeEval_sample]
             change PMF.map (fun p : Option PKEOutput × PKEState => (p.1, sSa, p.2))
               ((fpkeWord.onInput 1 .poll).run sFa).eval = _
-            simp only [fpkeWord, fpke, StateT.run, one_ne_zero, ↓reduceIte, ProbComp.eval_pure,
-              PMF.pure_map]
+            simp only [fpkeWord, fpke, PKEState.input, StateT.run, one_ne_zero, ↓reduceIte,
+              ProbComp.eval_pure, PMF.pure_map]
             rfl
         have hcont : ∀ st : M.State,
             (ProbOracleComp.runWith o (do
