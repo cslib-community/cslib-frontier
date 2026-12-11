@@ -1079,6 +1079,7 @@ public import CslibFrontier.Computability.Complexity.Problems.TwoSAT.Completenes
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.BalancedParameters
 public import CslibFrontier.GameTheory.Strategic.StrongNash
 public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Structured.Search
+public import CslibFrontier.Computability.Complexity.FineGrained.DyadicBoxes
 public import CslibFrontier.Logics.Propositional.StabbingPlanes
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.PropositionQ.SAT
 public import CslibFrontier.Crypto.Computational.OneWay.BPP
