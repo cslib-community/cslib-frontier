@@ -353,7 +353,8 @@ theorem disjUniform_indistinguishableWithin_ideal {F : ℕ → Type*} {Resource 
       (disjIdealViewGame I) Within (fun _ _ => 0) := by
   intro κ _ D _
   have hview := disjUniform_viewDist_eq (comp κ) (hI κ) (if b then m₁ κ else m₀ κ)
-  dsimp only [accessSchemeViewGame, AccessScheme.viewDist, disjIdealViewGame] at hview ⊢
+  dsimp only [accessSchemeViewGame, shareViewGame, AccessScheme.viewDist,
+    disjIdealViewGame] at hview ⊢
   rw [hview, Game.advantage_self]
 
 /-- Uniform-secret guessing game on coalition `I κ`'s shares in scheme `S κ` under key
