@@ -85,27 +85,27 @@ private def shareEquiv (V : Type*) : Bool × V ≃ Share V where
   univ.filter fun i => i.val ∈ S
 
 /-- Embed a visible pattern back into the complete party set. -/
-@[expose] def liftPattern (j : Fin (n + 1)) (R : Finset (Others j)) :
+private def liftPattern (j : Fin (n + 1)) (R : Finset (Others j)) :
     Finset (Fin (n + 1)) := R.image Subtype.val
 
 @[simp] theorem mem_pattern (j : Fin (n + 1)) (S : Finset (Fin (n + 1)))
     (i : Others j) : i ∈ pattern j S ↔ i.val ∈ S := by simp [pattern]
 
-@[simp] theorem mem_liftPattern (j : Fin (n + 1)) (R : Finset (Others j))
+@[simp] private theorem mem_liftPattern (j : Fin (n + 1)) (R : Finset (Others j))
     (i : Others j) : i.val ∈ liftPattern j R ↔ i ∈ R := by
   simp [liftPattern, Subtype.val_injective.eq_iff]
 
-@[simp] theorem omitted_not_mem_liftPattern (j : Fin (n + 1)) (R : Finset (Others j)) :
+@[simp] private theorem omitted_not_mem_liftPattern (j : Fin (n + 1)) (R : Finset (Others j)) :
     j ∉ liftPattern j R := by
   simp only [liftPattern, mem_image, not_exists, not_and]
   exact fun i _ h => i.property h
 
 /-- A visible pattern has the same cardinality after embedding. -/
-theorem card_liftPattern (j : Fin (n + 1)) (R : Finset (Others j)) :
+private theorem card_liftPattern (j : Fin (n + 1)) (R : Finset (Others j)) :
     (liftPattern j R).card = R.card := card_image_of_injective _ Subtype.val_injective
 
 /-- Two full patterns with identical visible parts and parity are identical. -/
-theorem eq_of_pattern_parity (j : Fin (n + 1)) {S S' : Finset (Fin (n + 1))}
+private theorem eq_of_pattern_parity (j : Fin (n + 1)) {S S' : Finset (Fin (n + 1))}
     (h : pattern j S = pattern j S') (hp : Odd S.card ↔ Odd S'.card) : S = S' := by
   have he : S.erase j = S'.erase j := by
     ext i
@@ -135,19 +135,19 @@ theorem eq_of_pattern_parity (j : Fin (n + 1)) {S S' : Finset (Fin (n + 1))}
     simpa [hi, ne_comm] using (Iff.of_eq hh)
 
 /-- Complete a visible pattern with prescribed parity by choosing the omitted tag. -/
-@[expose] def completePattern (j : Fin (n + 1)) (R : Finset (Others j)) (odd : Bool) :
+private def completePattern (j : Fin (n + 1)) (R : Finset (Others j)) (odd : Bool) :
     Finset (Fin (n + 1)) :=
   if (Odd R.card ↔ odd = true) then liftPattern j R else insert j (liftPattern j R)
 
 /-- Completing a pattern does not change its visible part. -/
-@[simp] theorem pattern_completePattern (j : Fin (n + 1)) (R : Finset (Others j))
+@[simp] private theorem pattern_completePattern (j : Fin (n + 1)) (R : Finset (Others j))
     (odd : Bool) : pattern j (completePattern j R odd) = R := by
   ext i
   simp only [mem_pattern, completePattern]
   split_ifs <;> simp [i.property]
 
 /-- Completion has exactly the specified parity. -/
-@[simp] theorem odd_completePattern (j : Fin (n + 1)) (R : Finset (Others j))
+@[simp] private theorem odd_completePattern (j : Fin (n + 1)) (R : Finset (Others j))
     (odd : Bool) : Odd (completePattern j R odd).card ↔ odd = true := by
   simp only [completePattern]
   split_ifs with h
@@ -157,7 +157,7 @@ theorem eq_of_pattern_parity (j : Fin (n + 1)) {S S' : Finset (Fin (n + 1))}
     tauto
 
 /-- Completion is nonempty exactly when it can be an ambient branch. -/
-theorem completePattern_nonempty (j : Fin (n + 1)) (R : Finset (Others j))
+private theorem completePattern_nonempty (j : Fin (n + 1)) (R : Finset (Others j))
     (odd : Bool) (h : R.Nonempty ∨ odd = true) : (completePattern j R odd).Nonempty := by
   rcases h with h | h
   · obtain ⟨i, hi⟩ := h
@@ -285,7 +285,7 @@ private def viewEquiv (V : Type*) (j : Fin (n + 1)) :
   ⟨pattern j k.branch.val, fun i => (share γ m k i.val).value⟩
 
 /-- A nonempty activation set invisible to the coalition is exactly the omitted singleton. -/
-theorem pattern_eq_empty_iff (j : Fin (n + 1)) (S : Branch n) :
+private theorem pattern_eq_empty_iff (j : Fin (n + 1)) (S : Branch n) :
     pattern j S.val = ∅ ↔ S.val = {j} := by
   constructor
   · intro h
@@ -342,7 +342,7 @@ theorem view_injective_on [Field V] [Fintype V] [DecidableEq V]
     (x.active = ∅ ∧ x.values ∈ T.image (padProjection j))
 
 /-- A source-supported view belongs to equation (9). -/
-theorem view_mem_viewKeys [Field V] [Fintype V] [DecidableEq V]
+private theorem view_mem_viewKeys [Field V] [Fintype V] [DecidableEq V]
     (γ : Fin (n + 1) → V) (m : V) (j : Fin (n + 1)) (T : Finset (Index V n))
     (k : Key V n) (hk : k ∈ OddSources.keys (oddBranches n) T) :
     view γ m j k ∈ viewKeys j T := by
@@ -360,7 +360,7 @@ theorem view_mem_viewKeys [Field V] [Fintype V] [DecidableEq V]
     exact Or.inr ⟨he, hz ▸ mem_image.mpr ⟨k.index, ht, rfl⟩⟩
 
 /-- Every point of (9) is attained by a supported key, with no message constraint. -/
-theorem exists_key_of_mem_viewKeys [Field V] [Fintype V] [DecidableEq V]
+private theorem exists_key_of_mem_viewKeys [Field V] [Fintype V] [DecidableEq V]
     (γ : Fin (n + 1) → V) (m : V) (j : Fin (n + 1)) (T : Finset (Index V n))
     (x : View V j) (hx : x ∈ viewKeys j T) :
     ∃ k ∈ OddSources.keys (oddBranches n) T, view γ m j k = x := by
@@ -406,13 +406,14 @@ theorem image_view_keys [Field V] [Fintype V] [DecidableEq V]
     exact view_mem_viewKeys γ m j T k hk
   · exact fun hx => mem_image.mpr (exists_key_of_mem_viewKeys γ m j T x hx)
 
-/-- Equation (9) has a nonempty support for every source. -/
-theorem viewKeys_nonempty [Field V] [Fintype V] [DecidableEq V]
+/-- The nonempty visible patterns supply a supported view for every index set. -/
+theorem viewKeys_nonempty [AddCommGroup V] [Fintype V] [DecidableEq V]
     (hn : 1 ≤ n) (j : Fin (n + 1)) (T : Finset (Index V n)) :
     (viewKeys (V := V) j T).Nonempty := by
-  rw [← image_view_keys (fun _ => (0 : V)) 0 j T]
-  exact (OddSources.keys_nonempty (oddBranches n) (oddBranches_nonempty n)
-    (evenBranches_nonempty hn) T).image _
+  refine ⟨⟨univ, fun _ => 0⟩, mem_filter.mpr ⟨mem_univ _, Or.inl ?_⟩⟩
+  have hc := card_others j
+  rw [← card_pos, card_univ, hc]
+  omega
 
 open Cslib.Probability in
 /-- Lemma 5.3 as an equality of actual PMFs: the whole joint view is uniform on (9). -/
@@ -434,7 +435,7 @@ theorem view_privacy [Field V] [Fintype V] [DecidableEq V]
   rw [view_law, view_law]
 
 /-- Project a joint view to a coalition avoiding the omitted party. -/
-@[expose] def projectView (j : Fin (n + 1)) (J : Finset (Fin (n + 1)))
+private def projectView (j : Fin (n + 1)) (J : Finset (Fin (n + 1)))
     (hj : j ∉ J) (x : View V j) : J → Share V :=
   fun i =>
     let visible : Others j := ⟨i.val, fun he => hj (he ▸ i.property)⟩
@@ -563,7 +564,7 @@ theorem flat_sources_at_bit_size [Nonempty V] [Fintype V] [DecidableEq V]
   · simpa only [hc] using card_keys_bounds (V := V) T
 
 /-- The index space has even size, permitting the generic sharp balanced-index bound. -/
-theorem even_card_index [Fintype V] (hn : 1 ≤ n) {b : ℕ} (hb : 1 ≤ b)
+private theorem even_card_index [Fintype V] (hn : 1 ≤ n) {b : ℕ} (hb : 1 ≤ b)
     (hV : Fintype.card V = 2 ^ b) : Even (Fintype.card (Index V n)) := by
   have hc : Fintype.card (Index V n) = 2 ^ (n * b) := by
     simp [Index, hV, ← pow_mul, Nat.mul_comm]
@@ -584,7 +585,7 @@ theorem full_view_not_private [Field V] [Algebra (ZMod 2) V]
   simp [PMF.pure_apply, hmm', eq_comm] at hv
 
 /-- The branch alphabet has odd size, as required by the generic parity obstruction. -/
-theorem odd_card_branch (n : ℕ) : Odd (Fintype.card (Branch n)) := by
+private theorem odd_card_branch (n : ℕ) : Odd (Fintype.card (Branch n)) := by
   rw [card_branch]
   have he : Even (2 ^ (n + 1)) := even_two.pow_of_ne_zero (by omega)
   rw [Nat.odd_sub Nat.one_le_two_pow]
