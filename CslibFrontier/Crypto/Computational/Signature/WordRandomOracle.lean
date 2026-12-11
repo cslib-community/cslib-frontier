@@ -13,11 +13,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.De
 public import CslibFrontier.Crypto.Game
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.QueryBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.Substitution
-import CslibFrontier.Crypto.Game.Forgery
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -57,17 +55,23 @@ certify their native realization or the complete forking reduction.
 * `Cslib.Crypto.Protocols.ROMSignature.encReplayInput`: the encoding of a saved-coin replay's
   input.
 * `Cslib.Crypto.Protocols.ROMSignature.RawWordSpec`: the raw channel calls of a native forger.
+* `Cslib.Crypto.Protocols.ROMSignature.savedRawWordReplay`: guarded, truncated saved-coin replay
+  returning the machine's raw output word.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.ROMSignature.isOraclePPTOn_savedWordReplay`: native efficiency of the
-  full guarded, truncated and decoded replay input.
-* `Cslib.Crypto.Protocols.ROMSignature.savedWordReplay_eq_interpret`: every guarded replay is the
+* `Cslib.Crypto.Protocols.ROMSignature.isOraclePPTOn_savedRawWordReplay`,
+  `Cslib.Crypto.Protocols.ROMSignature.isOraclePPTOn_savedWordReplay`: native efficiency of the
+  full guarded, truncated (and decoded) replay input.
+* `Cslib.Crypto.Protocols.ROMSignature.savedRawWordReplay_eq_interpret`,
+  `Cslib.Crypto.Protocols.ROMSignature.savedWordReplay_eq_interpret`: every guarded replay is the
   raw-call replay, interpreted by its channel calls.
-* `Cslib.Crypto.Protocols.ROMSignature.interpret_sumHandler_savedWordReplay`,
+* `Cslib.Crypto.Protocols.ROMSignature.interpret_sumHandler_savedRawWordReplay`,
+  `Cslib.Crypto.Protocols.ROMSignature.interpret_sumHandler_savedWordReplay`,
   `Cslib.Crypto.Protocols.ROMSignature.runWith_savedWordReplay`: interpreting or running a native
   guarded replay drops the unused private-sampling branch and runs the raw-call replay directly.
-* `Cslib.Crypto.Protocols.ROMSignature.isQueryBounded_savedWordReplay`,
+* `Cslib.Crypto.Protocols.ROMSignature.isQueryBounded_savedRawWordReplay`,
+  `Cslib.Crypto.Protocols.ROMSignature.isQueryBounded_savedWordReplay`,
   `Cslib.Crypto.Protocols.ROMSignature.callBounded_savedCoinForger`: every key and tape obey the
   parameter-only call budget, and the signing and hash budgets.
 * `Cslib.Crypto.Protocols.ROMSignature.exists_savedCoinForger`: a polynomial length bound on the
@@ -302,32 +306,98 @@ key are framed. -/
 abbrev encReplayInput : ℕ × List Bool × List Bool ↪ List Bool :=
   encProd encUnary (encProd encBits encBits)
 
+/-- The raw calls of a native word forger: a channel bit and a request word, answered by a word. -/
+abbrev RawWordSpec : OracleSpec (Bool × List Bool) := fun _ => List Bool
+
+/-- Guard the public input and truncate the saved coin tape before replaying `machine` to its raw
+output word, returning `[]` on oversized public keys. -/
+def savedRawWordReplay {k : ℕ} {Control Query : Type} {spec : OracleSpec Query}
+    (machine : MultiTapePTM k Bool Control Bool)
+    (query : Bool → List Bool → OracleComp spec (List Bool)) (c d keyC keyD : ℕ) :
+    ℕ × List Bool × List Bool → OracleComp spec (List Bool)
+  | (n, pk, tape) =>
+    if pk.length ≤ keyC * (n + 1) ^ keyD then
+      machine.runCoins query
+        (tape.take (c * ((encProd encUnary encBits (n, pk)).length + 1) ^ d))
+        (encProd encUnary encBits (n, pk))
+    else pure []
+
+/-- The guarded, truncated raw replay is strict oracle-PPT in its full input, including the
+security parameter, public key, and arbitrary saved tape. -/
+@[fun_prop] theorem isOraclePPTOn_savedRawWordReplay {k : ℕ} {Control : Type} [Finite Control]
+    (machine : MultiTapePTM k Bool Control Bool) (c d keyC keyD : ℕ) :
+    IsOraclePPTOn encReplayInput encBits
+      (savedRawWordReplay machine
+        (fun op word => ProbOracleComp.query (op, word)) c d keyC keyD) := by
+  have _ := machine.isOraclePPTOn_runCoins
+  realize_ppt [savedRawWordReplay]
+
+/-- Every guarded raw replay is the raw-call replay interpreted by its channel calls. -/
+theorem savedRawWordReplay_eq_interpret {k : ℕ} {Control Query : Type} {spec : OracleSpec Query}
+    (machine : MultiTapePTM k Bool Control Bool)
+    (query : Bool → List Bool → OracleComp spec (List Bool)) (c d keyC keyD : ℕ)
+    (input : ℕ × List Bool × List Bool) :
+    savedRawWordReplay machine query c d keyC keyD input =
+      interpret (fun request => query request.1 request.2)
+        (savedRawWordReplay machine
+          (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
+          c d keyC keyD input) := by
+  rcases input with ⟨n, pk, tape⟩
+  simp only [savedRawWordReplay]
+  split <;> simp [interpret_runCoins]
+
+/-- Interpreting a guarded raw replay through a sum handler drops the unused private-sampling
+branch and interprets the raw-call replay directly through the external handler. -/
+theorem interpret_sumHandler_savedRawWordReplay {k : ℕ} {Control : Type}
+    {m : Type → Type} [Monad m] [LawfulMonad m]
+    (machine : MultiTapePTM k Bool Control Bool)
+    (left : (n : ℕ) → m (Fin (n + 1)))
+    (right : (q : Bool × List Bool) → m (List Bool))
+    (c d keyC keyD : ℕ) (input : ℕ × List Bool × List Bool) :
+    interpret (sumHandler left right)
+      (savedRawWordReplay machine (fun op word => ProbOracleComp.query (op, word))
+        c d keyC keyD input) =
+      interpret right
+        (savedRawWordReplay machine
+          (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
+          c d keyC keyD input) := by
+  rw [savedRawWordReplay_eq_interpret, interpret_interpret]
+  congr 1 with q
+  exact ProbOracleComp.interpret_query left right (q.1, q.2)
+
+/-- A guarded raw replay whose channel calls each make at most one call makes at most
+`savedCoinBudget` calls, for every public key and every saved tape. -/
+theorem isQueryBounded_savedRawWordReplay {k : ℕ} {Control Query : Type} {spec : OracleSpec Query}
+    (machine : MultiTapePTM k Bool Control Bool)
+    (query : Bool → List Bool → OracleComp spec (List Bool))
+    (hquery : ∀ op word, IsQueryBounded (query op word) 1) (c d keyC keyD n : ℕ)
+    (pk coins : List Bool) :
+    IsQueryBounded (savedRawWordReplay machine query c d keyC keyD (n, pk, coins))
+      (savedCoinBudget c d keyC keyD n) := by
+  dsimp only [savedRawWordReplay]
+  split_ifs with hpk
+  · refine (machine.isCostBounded_runCoins query 1 hquery _ _).mono ?_
+    simpa only [List.length_take, Nat.mul_one] using
+      (Nat.min_le_left _ _).trans (clock_le_savedCoinBudget c d keyC keyD n hpk)
+  · exact .pure _ _
+
 /-- Guard the public input, truncate the saved tape, and decode the output, with the original
 external channels supplied explicitly. Malformed output uses the existing total pair decoder. -/
 def savedWordReplay {k : ℕ} {Control Query : Type} {spec : OracleSpec Query}
     (machine : MultiTapePTM k Bool Control Bool)
-    (query : Bool → List Bool → OracleComp spec (List Bool)) (c d keyC keyD : ℕ) :
-    ℕ × List Bool × List Bool → OracleComp spec (List Bool × List Bool)
-  | (n, pk, tape) =>
-    if pk.length ≤ keyC * (n + 1) ^ keyD then
-      (Decoder.bits.pair Decoder.bits).decode <$>
-        machine.runCoins query
-          (tape.take (c * ((encProd encUnary encBits (n, pk)).length + 1) ^ d))
-          (encProd encUnary encBits (n, pk))
-    else pure ([], [])
+    (query : Bool → List Bool → OracleComp spec (List Bool)) (c d keyC keyD : ℕ)
+    (input : ℕ × List Bool × List Bool) : OracleComp spec (List Bool × List Bool) :=
+  (Decoder.bits.pair Decoder.bits).decode <$>
+    savedRawWordReplay machine query c d keyC keyD input
 
 /-- The complete guarded, truncated, decoded replay is strict oracle-PPT in its full input,
 including the security parameter, public key, and arbitrary saved tape. -/
 @[fun_prop] theorem isOraclePPTOn_savedWordReplay {k : ℕ} {Control : Type} [Finite Control]
     (machine : MultiTapePTM k Bool Control Bool) (c d keyC keyD : ℕ) :
     IsOraclePPTOn encReplayInput (encProd encBits encBits)
-      (savedWordReplay machine (fun op word => ProbOracleComp.query (op, word)) c d keyC keyD) := by
-  have _ := machine.isOraclePPTOn_runCoins
-  have _ := (Decoder.bits.pair Decoder.bits).computableInPolyTime
-  realize_ppt [savedWordReplay]
-
-/-- The raw calls of a native word forger: a channel bit and a request word, answered by a word. -/
-abbrev RawWordSpec : OracleSpec (Bool × List Bool) := fun _ => List Bool
+      (savedWordReplay machine (fun op word => ProbOracleComp.query (op, word)) c d keyC keyD) :=
+  (isOraclePPTOn_savedRawWordReplay machine c d keyC keyD).map
+    (Decoder.bits.pair Decoder.bits).computableInPolyTime
 
 /-- Every guarded replay is the replay with raw calls, interpreted by its channel calls. -/
 theorem savedWordReplay_eq_interpret {k : ℕ} {Control Query : Type} {spec : OracleSpec Query}
@@ -338,9 +408,7 @@ theorem savedWordReplay_eq_interpret {k : ℕ} {Control Query : Type} {spec : Or
       interpret (fun request => query request.1 request.2)
         (savedWordReplay machine (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
           c d keyC keyD input) := by
-  rcases input with ⟨n, pk, tape⟩
-  simp only [savedWordReplay]
-  split <;> simp [interpret_map, interpret_runCoins]
+  rw [savedWordReplay, savedWordReplay, savedRawWordReplay_eq_interpret, interpret_map]
 
 /-- Interpreting a native guarded replay through a sum handler drops the unused private-sampling
 branch and interprets the raw-call replay directly through the external handler. -/
@@ -383,14 +451,9 @@ theorem isQueryBounded_savedWordReplay {k : ℕ} {Control Query : Type} {spec : 
     (hquery : ∀ op word, IsQueryBounded (query op word) 1) (c d keyC keyD n : ℕ)
     (pk coins : List Bool) :
     IsQueryBounded (savedWordReplay machine query c d keyC keyD (n, pk, coins))
-      (savedCoinBudget c d keyC keyD n) := by
-  dsimp only [savedWordReplay]
-  split_ifs with hpk
-  · refine (isCostBounded_map_iff _ _ _).mpr
-      ((machine.isCostBounded_runCoins query 1 hquery _ _).mono ?_)
-    simpa only [List.length_take, Nat.mul_one] using
-      (Nat.min_le_left _ _).trans (clock_le_savedCoinBudget c d keyC keyD n hpk)
-  · exact .pure _ _
+      (savedCoinBudget c d keyC keyD n) :=
+  (isCostBounded_map_iff _ _ _).mpr
+    (isQueryBounded_savedRawWordReplay machine query hquery c d keyC keyD n pk coins)
 
 /-- Use the existing total pair decoder after native replay. Oversized keys make no calls; all
 coin tapes, including overlong ones outside the sampling support, are truncated before replay. -/
@@ -411,11 +474,11 @@ theorem routeWordProgram_savedWordReplay {k : ℕ} {Control : Type}
       (savedWordReplay machine (fun op word => ProbOracleComp.query (op, word))
         c d keyC keyD (n, pk, coins)) =
     liftOracleForger ((savedCoinForger machine digestEncoding c d keyC keyD n).forge pk coins) := by
-  simp only [savedCoinForger, savedWordReplay]
+  simp only [savedCoinForger, savedWordReplay, savedRawWordReplay]
   split
   · rw [routeWordProgram, interpret_map, ← routeWordProgram, routeWordProgram_runCoins]
     simp only [liftOracleForger, interpret_map]
-  · simp only [routeWordProgram, liftOracleForger, interpret_pure]
+  · simp only [routeWordProgram, liftOracleForger, interpret_map, interpret_pure]
 
 /-- Signing and hashing each cost at most one external call in the word routing. -/
 theorem isQueryBounded_wordQuery (digestEncoding : Digest ↪ List Bool) (op : Bool)
@@ -486,8 +549,8 @@ theorem exists_savedCoinForger
     isOraclePPTOn_savedWordReplay machine c d keyC keyD,
     fun n keys hkeys Digest digestEncoding Store handler s => ?_⟩
   have hpk := hgen n keys hkeys
-  simpa only [savedCoinForger, savedWordReplay, savedCoinBudget, ite_eq_left hpk,
-    routeWordProgram_runCoins, liftOracleForger, interpret_map] using
+  simpa only [savedCoinForger, savedWordReplay, savedRawWordReplay, savedCoinBudget,
+    ite_eq_left hpk, routeWordProgram_runCoins, liftOracleForger, interpret_map] using
     run_interpret_decode_mixture digestEncoding (program n keys.1) _ _
       (hrun n keys.1 hpk) Store handler s
 
