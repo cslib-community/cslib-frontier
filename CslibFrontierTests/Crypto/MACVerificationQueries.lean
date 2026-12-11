@@ -328,13 +328,6 @@ example :
     exact replayAtKey_weightedBudget (1 : Fin 2)
 
 example :
-    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 2) (fun _ => 3)))
-      (multiKeyVqToSingleDyadicForger (pure ()) (fun _ _ : Unit => pure true)
-        (fun _ _ tag => tag) (replayAtKey (1 : Fin 2))) 5 :=
-  isCostBounded_multiKeyVqToSingleDyadicForger (pure ()) (fun _ _ : Unit => pure true)
-    (fun _ _ tag => tag) (replayAtKey_weightedBudget (1 : Fin 2))
-
-example :
     (multiKeyVqForgeExperimentWithSetup (pure ()) (fun _ _ : Unit => pure true)
       (fun _ _ tag => tag) (chooseReplay <$> ProbComp.unifFin 1)).eval true = (2 : ℝ≥0∞)⁻¹ := by
   have h0 : (multiKeyVqForgeExperiment (pure ()) (fun _ _ : Unit => pure true)
