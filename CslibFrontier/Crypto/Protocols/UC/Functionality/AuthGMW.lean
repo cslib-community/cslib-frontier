@@ -81,15 +81,21 @@ theorem mentioning `fAuthGMW` depends on `AuthGMWGateOp`, `AuthGMWWireOp`, `Auth
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.AuthGMWGateOp`, `Cslib.Crypto.Protocols.UC.AuthGMWWireOp`,
-  `Cslib.Crypto.Protocols.UC.AuthGMWInput`, `Cslib.Crypto.Protocols.UC.AuthGMWOutput`,
-  `Cslib.Crypto.Protocols.UC.AuthGMWBackQ`, `Cslib.Crypto.Protocols.UC.AuthGMWBackR`,
-  `Cslib.Crypto.Protocols.UC.AuthGMWState`: request, reply, backdoor, and state types for
-  `fAuthGMW`.
+  `Cslib.Crypto.Protocols.UC.AuthGMWWireOp.deps`, `Cslib.Crypto.Protocols.UC.AuthGMWInput`,
+  `Cslib.Crypto.Protocols.UC.AuthGMWOutput`, `Cslib.Crypto.Protocols.UC.AuthGMWBackQ`,
+  `Cslib.Crypto.Protocols.UC.AuthGMWBackR`, `Cslib.Crypto.Protocols.UC.AuthGMWState`: request,
+  reply, backdoor, and state types for `fAuthGMW`.
 * `Cslib.Crypto.Protocols.UC.fAuthGMW`: the `n`-party authenticated committed-wire-share ideal
   functionality.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.AuthGMWWireOp.inBounds_iff_deps`,
+  `Cslib.Crypto.Protocols.UC.AuthGMWState.evalWireOp_isSome_iff_deps`,
+  `Cslib.Crypto.Protocols.UC.AuthGMWState.onInput_frame`,
+  `Cslib.Crypto.Protocols.UC.AuthGMWState.onBackdoor_fields`,
+  `Cslib.Crypto.Protocols.UC.AuthGMWState.onBackdoor_deliverOpen_eq_self`: shared transition frame
+  and wire-evaluation lemmas.
 * `Cslib.Crypto.Protocols.UC.fAuthGMW_isBounded`,
   `Cslib.Crypto.Protocols.UC.fAuthGMW_polyBounded`: zero-call budget bounds for `fAuthGMW`.
 
@@ -269,6 +275,180 @@ def fAuthGMW (n : ℕ) (cap : ℕ → ℕ) :
   init κ _ := pure { cap := cap κ }
   onInput i x s := pure (s.onInput i x)
   onBackdoor q s := pure (s.onBackdoor q)
+
+/-- Wire IDs whose values are read when evaluating an `AuthGMWWireOp`. -/
+def AuthGMWWireOp.deps {n : ℕ} : AuthGMWWireOp n → List ℕ
+  | .input _ => []
+  | .gate (.const _) => []
+  | .gate (.not w₁) => [w₁]
+  | .gate (.xor w₁ w₂) => [w₁, w₂]
+  | .gate (.and w₁ w₂) => [w₁, w₂]
+
+/-- `op.inBounds cap = true` iff every dependency wire of `op` is strictly below `cap`. -/
+theorem AuthGMWWireOp.inBounds_iff_deps {n : ℕ} (cap : ℕ) (op : AuthGMWWireOp n) :
+    op.inBounds cap = true ↔ ∀ u ∈ op.deps, u < cap := by
+  cases op with
+  | input _ => simp [AuthGMWWireOp.inBounds, AuthGMWWireOp.deps]
+  | gate g => cases g <;> simp [AuthGMWWireOp.inBounds, AuthGMWGateOp.inBounds, AuthGMWWireOp.deps]
+
+/-- `s.evalWireOp w op` succeeds iff the owner's input bit (for `.input`) or every dependency wire
+(for `.gate`) is defined in `s`. -/
+theorem AuthGMWState.evalWireOp_isSome_iff_deps {n : ℕ} (s : AuthGMWState n) (w : ℕ)
+    (op : AuthGMWWireOp n) :
+    (s.evalWireOp w op).isSome = true ↔
+      match op with
+      | .input owner => (s.inputVal w owner).isSome = true
+      | .gate _ => ∀ u ∈ op.deps, (s.wires u).isSome = true := by
+  cases op with
+  | input owner => simp [AuthGMWState.evalWireOp]
+  | gate g =>
+    cases g with
+    | const _ => simp [AuthGMWState.evalWireOp, AuthGMWWireOp.deps]
+    | not w₁ => simp [AuthGMWState.evalWireOp, AuthGMWWireOp.deps]
+    | xor w₁ w₂ =>
+      cases h₁ : s.wires w₁ <;> cases h₂ : s.wires w₂ <;>
+        simp [AuthGMWState.evalWireOp, AuthGMWWireOp.deps, h₁, h₂]
+    | and w₁ w₂ =>
+      cases h₁ : s.wires w₁ <;> cases h₂ : s.wires w₂ <;>
+        simp [AuthGMWState.evalWireOp, AuthGMWWireOp.deps, h₁, h₂]
+
+/-- Frame and monotonicity invariants of `AuthGMWState.onInput`: party `i`'s input preserves `cap`,
+`wires`, `opened`, `aborted`, all other parties' command/input/open-vote slots, never overwrites
+previously set `wireCmd` entries, and preserves `inputVal` monotonicity and the invariant that
+`wireCmd = none` implies `inputVal = none`. -/
+theorem AuthGMWState.onInput_frame {n : ℕ} (i : Fin n) (x : AuthGMWInput n)
+    (s : AuthGMWState n) :
+    let s' := (s.onInput i x).2
+    s'.cap = s.cap ∧ s'.wires = s.wires ∧ s'.opened = s.opened ∧ s'.aborted = s.aborted ∧
+    (∀ w j, j ≠ i → s'.wireCmd w j = s.wireCmd w j) ∧
+    (∀ w j, j ≠ i → s'.inputVal w j = s.inputVal w j) ∧
+    (∀ w r j, j ≠ i → s'.openVote w r j = s.openVote w r j) ∧
+    ((∀ w j, s.wireCmd w j = none → s.inputVal w j = none) →
+      (∀ w j b, s.inputVal w j = some b → s'.inputVal w j = some b) ∧
+      (∀ w j, s'.wireCmd w j = none → s'.inputVal w j = none)) ∧
+    (∀ w j op, s.wireCmd w j = some op → s'.wireCmd w j = some op) := by
+  have hcmd_step : ∀ (w : ℕ) (op : AuthGMWWireOp n), (s.wireCmd w i).isNone = true →
+      (∀ w' j op', s.wireCmd w' j = some op' →
+        (if w' = w ∧ j = i then some op else s.wireCmd w' j) = some op') ∧
+      (∀ (h0 : ∀ w' j, s.wireCmd w' j = none → s.inputVal w' j = none) w' j,
+        (if w' = w ∧ j = i then some op else s.wireCmd w' j) = none →
+        s.inputVal w' j = none) := fun w op hnone =>
+    ⟨fun w' j op' hop' => by
+      by_cases hwi : w' = w ∧ j = i
+      · obtain ⟨rfl, rfl⟩ := hwi
+        simp [hop'] at hnone
+      · simp [hwi, hop'],
+     fun h0 w' j hj => by
+      by_cases hwi : w' = w ∧ j = i
+      · simp [hwi] at hj
+      · simp only [hwi, ↓reduceIte] at hj
+        exact h0 w' j hj⟩
+  cases x with
+  | commitInput w owner b =>
+    dsimp only [AuthGMWState.onInput]
+    split_ifs with h1 h2
+    · subst h2
+      obtain ⟨hcm, hcn⟩ := hcmd_step w (.input i) h1.2
+      refine ⟨rfl, rfl, rfl, rfl, fun _ _ hne => by simp [hne], fun _ _ hne => by simp [hne],
+        fun _ _ _ _ => rfl, fun h0 => ⟨fun w' j b' hb' => ?_, fun w' j hj => ?_⟩, hcm⟩
+      · by_cases hwi : w' = w ∧ j = i
+        · obtain ⟨rfl, rfl⟩ := hwi
+          have hnil := h0 w' j (Option.isNone_iff_eq_none.mp h1.2)
+          rw [hnil] at hb'
+          cases hb'
+        · simp [hwi, hb']
+      · by_cases hwi : w' = w ∧ j = i
+        · simp [hwi] at hj
+        · simp only [hwi, ↓reduceIte] at hj ⊢
+          exact h0 w' j hj
+    · obtain ⟨hcm, hcn⟩ := hcmd_step w (.input owner) h1.2
+      exact ⟨rfl, rfl, rfl, rfl, fun _ _ hne => by simp [hne], fun _ _ _ => rfl,
+        fun _ _ _ _ => rfl, fun h0 => ⟨fun _ _ _ h => h, hcn h0⟩, hcm⟩
+    · exact ⟨rfl, rfl, rfl, rfl, fun _ _ _ => rfl, fun _ _ _ => rfl, fun _ _ _ _ => rfl,
+        fun h0 => ⟨fun _ _ _ h => h, h0⟩, fun _ _ _ h => h⟩
+  | gate w op =>
+    dsimp only [AuthGMWState.onInput]
+    split_ifs with h1
+    · obtain ⟨hcm, hcn⟩ := hcmd_step w (.gate op) h1.2.2
+      exact ⟨rfl, rfl, rfl, rfl, fun _ _ hne => by simp [hne], fun _ _ _ => rfl,
+        fun _ _ _ _ => rfl, fun h0 => ⟨fun _ _ _ h => h, hcn h0⟩, hcm⟩
+    · exact ⟨rfl, rfl, rfl, rfl, fun _ _ _ => rfl, fun _ _ _ => rfl, fun _ _ _ _ => rfl,
+        fun h0 => ⟨fun _ _ _ h => h, h0⟩, fun _ _ _ h => h⟩
+  | openTo w r =>
+    dsimp only [AuthGMWState.onInput]
+    split_ifs <;>
+      exact ⟨rfl, rfl, rfl, rfl, fun _ _ _ => rfl, fun _ _ _ => rfl,
+        fun _ _ _ hne => by simp [hne], fun h0 => ⟨fun _ _ _ h => h, h0⟩, fun _ _ _ h => h⟩
+  | queryWire _ | queryOpen _ =>
+    dsimp only [AuthGMWState.onInput]
+    split_ifs <;>
+      exact ⟨rfl, rfl, rfl, rfl, fun _ _ _ => rfl, fun _ _ _ => rfl, fun _ _ _ _ => rfl,
+        fun h0 => ⟨fun _ _ _ h => h, h0⟩, fun _ _ _ h => h⟩
+
+/-- Backdoor transitions never modify `cap`, `wireCmd`, `inputVal`, or `openVote`. -/
+theorem AuthGMWState.onBackdoor_fields {n : ℕ} (q : AuthGMWBackQ n) (s : AuthGMWState n) :
+    let s' := (s.onBackdoor q).2
+    s'.cap = s.cap ∧ s'.wireCmd = s.wireCmd ∧ s'.inputVal = s.inputVal ∧
+    s'.openVote = s.openVote := by
+  cases q with
+  | deliverWire _ _ =>
+    dsimp only [AuthGMWState.onBackdoor]
+    split_ifs
+    · cases s.evalWireOp _ _ <;> exact ⟨rfl, rfl, rfl, rfl⟩
+    · exact ⟨rfl, rfl, rfl, rfl⟩
+  | deliverOpen _ _ | queryWire _ _ | queryOpen _ _ =>
+    dsimp only [AuthGMWState.onBackdoor]
+    split_ifs <;> exact ⟨rfl, rfl, rfl, rfl⟩
+  | abort => exact ⟨rfl, rfl, rfl, rfl⟩
+
+/-- `queryOpen` never modifies the functionality state. -/
+theorem AuthGMWState.onInput_queryOpen_snd {n : ℕ} (i : Fin n) (w : ℕ) (s : AuthGMWState n) :
+    (s.onInput i (.queryOpen w)).2 = s := by
+  dsimp only [AuthGMWState.onInput]
+  split_ifs <;> rfl
+
+/-- `deliverOpen` always acknowledges with `AuthGMWBackR.ack`. -/
+theorem AuthGMWState.onBackdoor_deliverOpen_fst {n : ℕ} (w : ℕ) (r : Fin n) (s : AuthGMWState n) :
+    (s.onBackdoor (.deliverOpen w r)).1 = .ack := by
+  dsimp only [AuthGMWState.onBackdoor]
+  split_ifs <;> rfl
+
+/-- If `deliverOpen w r` flips `opened w r` from `false` to `true`, then all delivery guards hold
+and the resulting state updates only `opened w r` to `true`. -/
+theorem AuthGMWState.onBackdoor_deliverOpen_of_flip {n : ℕ} (s : AuthGMWState n)
+    (w : ℕ) (r : Fin n)
+    (h : ((s.onBackdoor (.deliverOpen w r)).2.opened w r && !s.opened w r) = true) :
+    (w < s.cap ∧ (!s.aborted) = true ∧ (s.wires w).isSome = true ∧
+      ∀ i : Fin n, s.openVote w r i = true) ∧
+    (s.onBackdoor (.deliverOpen w r)).2 = { s with
+      opened := fun w' r' => if w' = w ∧ r' = r then true else s.opened w' r' } := by
+  dsimp only [AuthGMWState.onBackdoor] at h ⊢
+  by_cases hcond : w < s.cap ∧ (!s.aborted) = true ∧ (s.wires w).isSome = true ∧
+      ∀ i : Fin n, s.openVote w r i = true
+  · rw [ite_eq_left hcond]
+    exact ⟨hcond, rfl⟩
+  · rw [ite_eq_right hcond] at h
+    cases s.opened w r <;> simp at h
+
+/-- If `deliverOpen w r` does not flip `opened w r` from `false` to `true`, the state is
+unchanged. -/
+theorem AuthGMWState.onBackdoor_deliverOpen_eq_self {n : ℕ} (s : AuthGMWState n)
+    (w : ℕ) (r : Fin n)
+    (h : ¬ ((s.onBackdoor (.deliverOpen w r)).2.opened w r && !s.opened w r) = true) :
+    (s.onBackdoor (.deliverOpen w r)).2 = s := by
+  dsimp only [AuthGMWState.onBackdoor] at h ⊢
+  split_ifs with hcond
+  · rw [ite_eq_left hcond] at h
+    have hop : s.opened w r = true := by
+      cases hs : s.opened w r <;> simp [hs] at h ⊢
+    cases hs2 : s
+    simp only [AuthGMWState.mk.injEq, true_and, and_true]
+    funext w' r'
+    by_cases hwr : w' = w ∧ r' = r
+    · obtain ⟨rfl, rfl⟩ := hwr
+      simpa [hs2] using hop.symm
+    · simp [hwr]
+  · rfl
 
 /-! ### Call-budget bounds -/
 
