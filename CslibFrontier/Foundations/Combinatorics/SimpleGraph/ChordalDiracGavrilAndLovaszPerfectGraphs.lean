@@ -7,46 +7,50 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Comparability
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.PerfectElimination
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Separator
 public import CslibFrontier.Init
 public import Mathlib.Combinatorics.SimpleGraph.Acyclic
 
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Acyclic
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.IndepNum
-import CslibFrontier.Foundations.Order.Mirsky
+import Mathlib.Combinatorics.SimpleGraph.Coloring.Constructions
 import Mathlib.LinearAlgebra.Dimension.Constructions
 import Mathlib.LinearAlgebra.Matrix.ToLin
 
 /-!
 # Chordal Graphs (Dirac, Fulkerson–Gross, Gavril) and Perfect Graphs (Lovász, Gasparian)
 
-Strictly zero-`Real`, zero-`Complex`, and zero-`noncomputable` (`0` `noncomputable` public
-declarations; `assert_not_exists Real`, `assert_not_exists Complex`) formalization of structural
-chordal and perfect graph theory atop `SimpleGraph`:
+Zero-`Real`, zero-`Complex` (`assert_not_exists Real`, `assert_not_exists Complex`) formalization
+of structural chordal and perfect graph theory atop `SimpleGraph`, unified onto the library's
+canonical `SimpleGraph.IsChordal`, `SimpleGraph.IsPerfectEliminationOrder`
+(`PerfectElimination.lean`), `SimpleGraph.IsPerfect`, `SimpleGraph.comparabilityGraph`
+(`Comparability.lean`), `SimpleGraph.IsVertexSeparator` (`Separator.lean`), and Mathlib's
+`SimpleGraph.cliqueNum`, `SimpleGraph.indepNum`, `SimpleGraph.chromaticNumber`, and
+`SimpleGraph.cycleGraph`:
 
 1. **Dirac (1961), Fulkerson–Gross (1965), tree Helly, and Gavril (1974):**
-   * Reuses `SimpleGraph.IsVertexSeparator` (`Separator.lean`) to prove G. A. Dirac's (1961)
-     minimal-vertex-separator clique characterization (`dirac_isChordalGraph_iff_minSep_isClique`)
-     and two-simplicial-vertices theorems (`dirac_two_nonadj_simplicial_in`,
-     `dirac_two_simplicial_vertices`).
+   * Reuses `SimpleGraph.IsVertexSeparator` (`Separator.lean`) and `SimpleGraph.IsChordal`
+     (`PerfectElimination.lean`) to prove G. A. Dirac's (1961) minimal-vertex-separator clique
+     characterization (`dirac_isChordal_iff_minSep_isClique`) and two-simplicial-vertices theorems
+     (`dirac_two_nonadj_simplicial_in`, `dirac_two_simplicial_vertices`).
    * Proves D. R. Fulkerson and O. A. Gross's (1965) three-way perfect elimination ordering
-     characterization (`dirac_fulkerson_gross_chordal_iff`).
+     characterization (`dirac_fulkerson_gross_chordal_iff`) in terms of
+     `SimpleGraph.IsPerfectEliminationOrder`.
    * Proves the Helly property for subtrees of a tree (`helly_subtrees_of_isTree`) and F. Gavril's
      (1974) subtree-intersection characterization of chordal graphs
      (`gavril_chordal_iff_subtree_intersection`).
-2. **Berge perfection, Lovász's Replication Lemma, and Gasparian's pure-`ℚ` Perfect Graph Theorem:**
-   * Defines computable `inducedCliqueNum`, `inducedIndepNum`, `inducedChromNum`, and
-     `IsBergePerfect` (with computable `Decidable` instance and a bridge
-     `inducedGraphInvariants_univ_eq_mathlib` to Mathlib's noncomputable `SimpleGraph.cliqueNum`,
-     `SimpleGraph.indepNum`, and `SimpleGraph.chromaticNumber`).
-   * Proves L. Lovász's (1972) Replication Lemma (`lovasz_replication_isBergePerfect`),
+2. **Lovász's Replication Lemma and Gasparian's pure-`ℚ` Perfect Graph Theorem:**
+   * Proves L. Lovász's (1972) Replication Lemma (`lovasz_replication_isPerfect`),
      product-inequality characterization `|S| ≤ ω(G[S]) α(G[S])`
-     (`lovasz_isBergePerfect_iff_card_le`, following G. S. Gasparian's 1996 invertible
+     (`lovasz_isPerfect_iff_card_le`, following G. S. Gasparian's 1996 invertible
      `(α ω + 1) × (α ω + 1)` `J - I` incidence proof over `ℚ`), and Perfect Graph Theorem
-     `IsBergePerfect G ↔ IsBergePerfect Gᶜ` (`lovasz_perfect_graph_theorem`).
+     `G.IsPerfect ↔ Gᶜ.IsPerfect` (`lovasz_perfect_graph_theorem`) without decidability hypotheses.
 3. **Classical perfect classes, Földes–Hammer split graphs, interval graphs, and odd holes:**
    * Proves perfection of chordal/co-chordal, bipartite/co-bipartite, and comparability /
-     co-comparability graphs (L. Mirsky 1971 / R. P. Dilworth 1950).
+     co-comparability graphs (reusing `SimpleGraph.isPerfect_comparabilityGraph` and Lovász's
+     Perfect Graph Theorem).
    * Proves S. Földes and P. L. Hammer's (1977) three-way `{2 K_2, C_4, C_5}`-free split-graph
      characterization (`foldes_hammer_split_graph_iff`).
    * Proves that integer interval graphs are chordal, perfect, co-comparability, and
@@ -59,30 +63,26 @@ chordal and perfect graph theory atop `SimpleGraph`:
 
 ## Main definitions
 
-* `Cslib.Combinatorics.ChordalAndPerfectGraphs.IsInducedHole`, `IsChordalGraph`,
-  `IsSimplicialIn`, `IsSimplicialVertex`, `IsPerfectElimOrder`, `IsMinVertexSeparator`,
-  `IsSubtreeFinset`, `HasSubtreeIntersectionRep`
-* `Cslib.Combinatorics.ChordalAndPerfectGraphs.inducedCliqueNum`, `inducedIndepNum`,
-  `inducedChromNum`, `IsBergePerfect`, `replicateVertexGraph`
+* `Cslib.Combinatorics.ChordalAndPerfectGraphs.IsSimplicialIn`, `IsSimplicialVertex`,
+  `IsMinVertexSeparator`, `IsSubtreeFinset`, `HasSubtreeIntersectionRep`
+* `Cslib.Combinatorics.ChordalAndPerfectGraphs.replicateVertexGraph`
 * `Cslib.Combinatorics.ChordalAndPerfectGraphs.IsComparabilityGraph`, `IsSplitGraph`,
   `IsTwoK2Free`, `IsIntervalGraph`, `IsAsteroidalTriple`, `subdividedClawGraph`
 
 ## Main results
 
-* `Cslib.Combinatorics.ChordalAndPerfectGraphs.dirac_isChordalGraph_iff_minSep_isClique`
+* `Cslib.Combinatorics.ChordalAndPerfectGraphs.dirac_isChordal_iff_minSep_isClique`
 * `Cslib.Combinatorics.ChordalAndPerfectGraphs.dirac_two_nonadj_simplicial_in`
 * `Cslib.Combinatorics.ChordalAndPerfectGraphs.dirac_two_simplicial_vertices`
 * `Cslib.Combinatorics.ChordalAndPerfectGraphs.dirac_fulkerson_gross_chordal_iff`
 * `Cslib.Combinatorics.ChordalAndPerfectGraphs.helly_subtrees_of_isTree`
 * `Cslib.Combinatorics.ChordalAndPerfectGraphs.gavril_chordal_iff_subtree_intersection`
-* `Cslib.Combinatorics.ChordalAndPerfectGraphs.inducedGraphInvariants_basic`
-* `Cslib.Combinatorics.ChordalAndPerfectGraphs.inducedGraphInvariants_univ_eq_mathlib`
-* `Cslib.Combinatorics.ChordalAndPerfectGraphs.lovasz_replication_isBergePerfect`
-* `Cslib.Combinatorics.ChordalAndPerfectGraphs.lovasz_isBergePerfect_iff_card_le`
+* `Cslib.Combinatorics.ChordalAndPerfectGraphs.lovasz_replication_isPerfect`
+* `Cslib.Combinatorics.ChordalAndPerfectGraphs.lovasz_isPerfect_iff_card_le`
 * `Cslib.Combinatorics.ChordalAndPerfectGraphs.lovasz_perfect_graph_theorem`
-* `Cslib.Combinatorics.ChordalAndPerfectGraphs.chordal_and_cochordal_isBergePerfect`
-* `Cslib.Combinatorics.ChordalAndPerfectGraphs.bipartite_and_cobipartite_isBergePerfect`
-* `Cslib.Combinatorics.ChordalAndPerfectGraphs.comparability_and_cocomparability_isBergePerfect`
+* `Cslib.Combinatorics.ChordalAndPerfectGraphs.chordal_and_cochordal_isPerfect`
+* `Cslib.Combinatorics.ChordalAndPerfectGraphs.bipartite_and_cobipartite_isPerfect`
+* `Cslib.Combinatorics.ChordalAndPerfectGraphs.comparability_and_cocomparability_isPerfect`
 * `Cslib.Combinatorics.ChordalAndPerfectGraphs.foldes_hammer_split_graph_iff`
 * `Cslib.Combinatorics.ChordalAndPerfectGraphs.intervalGraph_chordal_perfect_atFree_and_separation`
 * `Cslib.Combinatorics.ChordalAndPerfectGraphs.oddHole_and_oddAntihole_imperfect`
@@ -99,42 +99,6 @@ universe u
 
 /-! ### 1. G. A. Dirac (1961), Fulkerson–Gross (1965), & F. Gavril (1974) chordal graph theory -/
 
-/-- A list `L` of length at least `4` without duplicates forming an induced cycle (hole) in `G`. -/
-@[expose] def IsInducedHole {V : Type u} (G : SimpleGraph V) (L : List V) : Prop :=
-  4 ≤ L.length ∧ L.Nodup ∧
-    ∀ i j : Fin L.length, i ≠ j →
-      (G.Adj L[i.val] L[j.val] ↔
-        (i.val + 1) % L.length = j.val ∨ (j.val + 1) % L.length = i.val)
-
-/-- A graph `G` is chordal if it contains no induced cycle of length at least `4`. -/
-@[expose] def IsChordalGraph {V : Type u} (G : SimpleGraph V) : Prop :=
-  ∀ L : List V, ¬ IsInducedHole G L
-
-/-- Computable decidability of `IsChordalGraph G` on finite graphs. -/
-instance instDecidableIsChordalGraph {V : Type u} [Fintype V] [DecidableEq V]
-    (G : SimpleGraph V) [DecidableRel G.Adj] : Decidable (IsChordalGraph G) :=
-  decidable_of_iff
-    (∀ m : Fin (Fintype.card V + 1), 4 ≤ m.val → ∀ f : Fin m.val → V,
-      ¬ ((∀ a b : Fin m.val, f a = f b → a = b) ∧
-        ∀ i j : Fin m.val, i ≠ j →
-          (G.Adj (f i) (f j) ↔ (i.val + 1) % m.val = j.val ∨ (j.val + 1) % m.val = i.val)))
-    ⟨fun h L hL => by
-      have hlen_le : L.length ≤ Fintype.card V := by
-        have hcard := Finset.card_le_univ L.toFinset
-        rwa [List.toFinset_card_of_nodup hL.right.left] at hcard
-      let m : Fin (Fintype.card V + 1) := ⟨L.length, Nat.lt_succ_of_le hlen_le⟩
-      refine h m hL.left (fun i => L[i.val]) ⟨fun i j heq => ?_, hL.right.right⟩
-      exact Fin.ext ((List.Nodup.getElem_inj_iff hL.right.left).1 heq),
-    fun hG m hm f hf => by
-      apply hG (List.ofFn f)
-      refine ⟨by simpa using hm, List.nodup_ofFn.2 hf.left, fun i j hij => ?_⟩
-      have hi : i.val < m.val := by simpa using i.isLt
-      have hj : j.val < m.val := by simpa using j.isLt
-      have hne : (⟨i.val, hi⟩ : Fin m.val) ≠ ⟨j.val, hj⟩ := fun h =>
-        hij (Fin.ext (congrArg (Fin.val (n := m.val)) h))
-      have hlen : (List.ofFn f).length = m.val := List.length_ofFn
-      simpa only [List.getElem_ofFn, hlen] using hf.right ⟨i.val, hi⟩ ⟨j.val, hj⟩ hne⟩
-
 /-- `v` is simplicial in the induced subgraph `G[S]`: `v ∈ S` and its `S`-neighbors form a
 clique. -/
 @[expose] def IsSimplicialIn {V : Type u} (G : SimpleGraph V) (S : Finset V) (v : V) : Prop :=
@@ -143,13 +107,6 @@ clique. -/
 /-- `v` is a simplicial vertex of `G`: its neighborhood is a clique. -/
 @[expose] def IsSimplicialVertex {V : Type u} (G : SimpleGraph V) (v : V) : Prop :=
   ∀ x y : V, G.Adj v x → G.Adj v y → x ≠ y → G.Adj x y
-
-/-- A perfect elimination ordering `σ : Fin |V| ≃ V` of `G`: each `σ i` is simplicial among
-later vertices `{σ j | i ≤ j}`. -/
-@[expose] def IsPerfectElimOrder {V : Type u} [Fintype V] (G : SimpleGraph V)
-    (σ : Fin (Fintype.card V) ≃ V) : Prop :=
-  ∀ i j k : Fin (Fintype.card V), i < j → i < k → j ≠ k →
-    G.Adj (σ i) (σ j) → G.Adj (σ i) (σ k) → G.Adj (σ j) (σ k)
 
 /-- Inclusion-minimal `u`–`v` vertex separator in `G`, built directly atop
 `SimpleGraph.IsVertexSeparator`. -/
@@ -278,66 +235,6 @@ private theorem exists_isMinVertexSeparator_of_not_adj {V : Type u} [Finite V]
   exact ⟨K, hKsep, fun K' hsub hsep' =>
     Nat.find_min hex (hKcard ▸ Finset.card_lt_card hsub) ⟨K', rfl, hsep'⟩⟩
 
-private theorem isInducedHole_of_lt {V : Type u} {G : SimpleGraph V} {L : List V}
-    (hlen : 4 ≤ L.length) (hnd : L.Nodup)
-    (hlt : ∀ i j : Fin L.length, i.val < j.val →
-      (G.Adj (L[i.val]'i.isLt) (L[j.val]'j.isLt) ↔
-        i.val + 1 = j.val ∨ (i.val = 0 ∧ j.val + 1 = L.length))) :
-    IsInducedHole G L := by
-  have hmod_iff : ∀ i j : Fin L.length, i.val < j.val →
-      ((i.val + 1) % L.length = j.val ∨ (j.val + 1) % L.length = i.val ↔
-        i.val + 1 = j.val ∨ (i.val = 0 ∧ j.val + 1 = L.length)) := by
-    intro i j hij
-    have hi_lt := i.isLt
-    have hj_lt := j.isLt
-    have h1 : (i.val + 1) % L.length = i.val + 1 := Nat.mod_eq_of_lt (by omega)
-    by_cases hj : j.val + 1 = L.length
-    · rw [h1, hj, Nat.mod_self]
-      exact ⟨fun h => h.imp id fun h0 => ⟨h0.symm, rfl⟩,
-        fun h => h.imp id fun h0 => h0.left.symm⟩
-    · rw [h1, Nat.mod_eq_of_lt (by omega)]
-      exact ⟨fun h => h.imp id fun h0 => by omega,
-        fun h => h.imp id fun h0 => (hj h0.right).elim⟩
-  refine ⟨hlen, hnd, fun i j hij => ?_⟩
-  rcases lt_or_gt_of_ne (Fin.val_ne_of_ne hij) with hlt_ij | hgt_ij
-  · exact (hlt i j hlt_ij).trans (hmod_iff i j hlt_ij).symm
-  · exact (G.adj_comm _ _).trans <| (hlt j i hgt_ij).trans <|
-      (hmod_iff j i hgt_ij).symm.trans or_comm
-
-private theorem hole_getElem_ne {V : Type u} {G : SimpleGraph V} {L : List V}
-    (hL : IsInducedHole G L) {i j : Fin L.length} (hij : i ≠ j) :
-    L[i.val]'i.isLt ≠ L[j.val]'j.isLt :=
-  fun heq => hij (Fin.ext ((List.Nodup.getElem_inj_iff hL.right.left).1 heq))
-
-private theorem hole_adj_next {V : Type u} {G : SimpleGraph V} {L : List V}
-    (hL : IsInducedHole G L) (i : Fin L.length) :
-    G.Adj (L[i.val]'i.isLt)
-      (L[(i.val + 1) % L.length]'(Nat.mod_lt _ (by have := hL.left; omega))) := by
-  have hlen := hL.left
-  have hi_lt := i.isLt
-  let j : Fin L.length := ⟨(i.val + 1) % L.length, Nat.mod_lt _ (by omega)⟩
-  have hij : i ≠ j := by
-    intro heq
-    have hv : i.val = (i.val + 1) % L.length := congrArg Fin.val heq
-    by_cases htop : i.val + 1 = L.length
-    · rw [htop, Nat.mod_self] at hv; omega
-    · rw [Nat.mod_eq_of_lt (by omega)] at hv; omega
-  exact (hL.right.right i j hij).2 (Or.inl rfl)
-
-private theorem hole_adj_succ {V : Type u} {G : SimpleGraph V} {L : List V}
-    (hL : IsInducedHole G L) (i j : Fin L.length) (hij : i.val + 1 = j.val) :
-    G.Adj (L[i.val]'i.isLt) (L[j.val]'j.isLt) := by
-  have hmod : (i.val + 1) % L.length = j.val := by rw [hij, Nat.mod_eq_of_lt j.isLt]
-  simpa only [hmod] using hole_adj_next hL i
-
-private theorem hole_adj_last_zero {V : Type u} {G : SimpleGraph V} {L : List V}
-    (hL : IsInducedHole G L) :
-    G.Adj (L[L.length - 1]'(by have := hL.left; omega)) (L[0]'(by have := hL.left; omega)) := by
-  have hlen := hL.left
-  have hmod : (L.length - 1 + 1) % L.length = 0 := by
-    rw [show L.length - 1 + 1 = L.length by omega, Nat.mod_self]
-  simpa only [hmod] using hole_adj_next hL ⟨L.length - 1, by omega⟩
-
 private theorem exists_first_mem_walk {W : Type*} [DecidableEq W] {T : SimpleGraph W}
     {P : W → Prop} : ∀ {u v : W} (p : T.Walk u v), P v →
     ∃ (x : W) (hx : x ∈ p.support), P x ∧ ∀ z ∈ (p.takeUntil x hx).support, z ≠ x → ¬ P z
@@ -359,404 +256,168 @@ private theorem exists_first_mem_walk {W : Type*} [DecidableEq W] {T : SimpleGra
           List.mem_cons] at hz
         exact hz.elim (fun h => h ▸ hu) (fun hz' => hmin z hz' hzx)
 
-private theorem hole_not_adj_of_lt {V : Type u} {G : SimpleGraph V} {L : List V}
-    (hL : IsInducedHole G L) {i j : Fin L.length} (hgap : i.val + 1 < j.val)
-    (hwrap : ¬ (i.val = 0 ∧ j.val + 1 = L.length)) :
-    ¬ G.Adj (L[i.val]'i.isLt) (L[j.val]'j.isLt) := by
-  intro hadj
-  have hj_lt := j.isLt
-  have hij : i ≠ j := fun h => by have := congrArg Fin.val h; omega
-  rcases (hL.right.right i j hij).1 hadj with h1 | h2
-  · rw [Nat.mod_eq_of_lt (by omega)] at h1; omega
-  · by_cases htop : j.val + 1 = L.length
-    · rw [htop, Nat.mod_self] at h2; exact hwrap ⟨h2.symm, htop⟩
-    · rw [Nat.mod_eq_of_lt (by omega)] at h2; omega
-
-private theorem hole_prev_next_spec {V : Type u} {G : SimpleGraph V} {L : List V}
-    (hL : IsInducedHole G L) (i₀ : Fin L.length) :
-    ∃ iprev inext : Fin L.length,
-      i₀ ≠ iprev ∧ i₀ ≠ inext ∧ iprev ≠ inext ∧
-      G.Adj (L[i₀.val]'i₀.isLt) (L[iprev.val]'iprev.isLt) ∧
-      G.Adj (L[i₀.val]'i₀.isLt) (L[inext.val]'inext.isLt) ∧
-      ¬ G.Adj (L[iprev.val]'iprev.isLt) (L[inext.val]'inext.isLt) := by
-  have hk4 := hL.left
-  have hi0_lt := i₀.isLt
-  let iprev : Fin L.length := ⟨(i₀.val + L.length - 1) % L.length, Nat.mod_lt _ (by omega)⟩
-  let inext : Fin L.length := ⟨(i₀.val + 1) % L.length, Nat.mod_lt _ (by omega)⟩
-  have hprev_val : iprev.val = if i₀.val = 0 then L.length - 1 else i₀.val - 1 := by
-    change (i₀.val + L.length - 1) % L.length = _
-    split_ifs with h0
-    · rw [h0, zero_add]; exact Nat.mod_eq_of_lt (by omega)
-    · rw [show i₀.val + L.length - 1 = L.length + (i₀.val - 1) by omega, Nat.add_mod_left]
-      exact Nat.mod_eq_of_lt (by omega)
-  have hnext_val : inext.val = if i₀.val + 1 = L.length then 0 else i₀.val + 1 := by
-    change (i₀.val + 1) % L.length = _
-    split_ifs with htop
-    · rw [htop, Nat.mod_self]
-    · exact Nat.mod_eq_of_lt (by omega)
-  have hprev_eq : (iprev.val + 1) % L.length = i₀.val := by
-    rw [hprev_val]
-    split_ifs with h0
-    · rw [show L.length - 1 + 1 = L.length by omega, Nat.mod_self, h0]
-    · rw [show i₀.val - 1 + 1 = i₀.val by omega, Nat.mod_eq_of_lt hi0_lt]
-  have hadj_prev : G.Adj (L[i₀.val]'i₀.isLt) (L[iprev.val]'iprev.isLt) := by
-    have h := (hole_adj_next hL iprev).symm
-    have hget : L[(iprev.val + 1) % L.length]'(Nat.mod_lt _ (by omega)) = L[i₀.val]'i₀.isLt := by
-      simp only [hprev_eq]
-    rwa [hget] at h
-  have hadj_next : G.Adj (L[i₀.val]'i₀.isLt) (L[inext.val]'inext.isLt) := hole_adj_next hL i₀
-  have hi0_ne_prev : i₀ ≠ iprev := fun h => G.loopless.irrefl _ (h ▸ hadj_prev)
-  have hi0_ne_next : i₀ ≠ inext := fun h => G.loopless.irrefl _ (h ▸ hadj_next)
-  have hprev_ne_next : iprev ≠ inext := by
-    intro heq
-    have hval := congrArg Fin.val heq
-    rw [hprev_val, hnext_val] at hval
-    clear hadj_prev hadj_next hi0_ne_prev hi0_ne_next hprev_eq hprev_val hnext_val
-    split_ifs at hval <;> omega
-  have hnot_pn : ¬ G.Adj (L[iprev.val]'iprev.isLt) (L[inext.val]'inext.isLt) := by
-    intro hadj_pn
-    rcases (hL.right.right iprev inext hprev_ne_next).1 hadj_pn with h1 | h2
-    · exact hi0_ne_next (Fin.ext (hprev_eq.symm.trans h1))
-    · rw [hprev_val, hnext_val] at h2
-      clear hadj_prev hadj_next hi0_ne_prev hi0_ne_next hprev_ne_next hprev_eq hprev_val hnext_val
-        hadj_pn hL
-      split_ifs at h2 with h0 htop
-      · omega
-      · rw [Nat.mod_eq_of_lt (by omega)] at h2; omega
-      · rw [Nat.mod_eq_of_lt (by omega)] at h2; omega
-      · by_cases hlt2 : i₀.val + 1 + 1 < L.length
-        · rw [Nat.mod_eq_of_lt hlt2] at h2; omega
-        · rw [show i₀.val + 1 + 1 = L.length by omega, Nat.mod_self] at h2; omega
-  exact ⟨iprev, inext, hi0_ne_prev, hi0_ne_next, hprev_ne_next, hadj_prev, hadj_next, hnot_pn⟩
-
-/-- Construct an induced hole from two internal walks between non-adjacent `x, y` passing through
-disjoint sets `C₁, C₂` with no edges between them. -/
-private theorem exists_hole_of_two_internal_walks {V : Type u} {G : SimpleGraph V} {x y : V}
-    {K : Finset V} {C₁ C₂ : Set V}
-    (hxy : x ≠ y) (hnotadj : ¬ G.Adj x y)
-    (hxK : x ∈ K) (hyK : y ∈ K)
-    (hC₁K : ∀ w ∈ C₁, w ∉ K) (hC₂K : ∀ w ∈ C₂, w ∉ K)
-    (hdisj : ∀ w, w ∈ C₁ → w ∉ C₂)
-    (hnoedge : ∀ a ∈ C₁, ∀ b ∈ C₂, ¬ G.Adj a b)
-    (hex₁ : ∃ a b : V, G.Adj x a ∧ G.Adj b y ∧ ∃ q : G.Walk a b, ∀ w ∈ q.support, w ∈ C₁)
-    (hex₂ : ∃ a b : V, G.Adj y a ∧ G.Adj b x ∧ ∃ q : G.Walk a b, ∀ w ∈ q.support, w ∈ C₂) :
-    ∃ L : List V, IsInducedHole G L := by
+/-- Shortest internal walk between non-adjacent `u, v` through `C` is a chordless path of length
+at least `2`. -/
+private theorem exists_chordless_internal_path {V : Type u} {G : SimpleGraph V} {u v : V}
+    {C : Set V} (huv : u ≠ v) (hnotadj : ¬ G.Adj u v)
+    (hex : ∃ a b : V, G.Adj u a ∧ G.Adj b v ∧ ∃ q : G.Walk a b, ∀ w ∈ q.support, w ∈ C) :
+    ∃ p : G.Walk u v, p.IsPath ∧ p.IsChordless ∧ 2 ≤ p.length ∧
+      ∀ w ∈ p.support, w ≠ u → w ≠ v → w ∈ C := by
   classical
-  have hmin_walk : ∀ (u v : V) (C : Set V),
-      (∃ a b : V, G.Adj u a ∧ G.Adj b v ∧ ∃ q : G.Walk a b, ∀ w ∈ q.support, w ∈ C) →
-      ∃ (a b : V) (ha : G.Adj u a) (hb : G.Adj b v) (q : G.Walk a b),
-        (∀ w ∈ q.support, w ∈ C) ∧
-        q.support.Nodup ∧
-        (∀ i : Fin q.support.length, 0 < i.val → ¬ G.Adj u (q.support[i.val]'i.isLt)) ∧
-        (∀ i : Fin q.support.length, i.val + 1 < q.support.length →
-          ¬ G.Adj (q.support[i.val]'i.isLt) v) ∧
-        (∀ i j : Fin q.support.length, i.val + 1 < j.val →
-          ¬ G.Adj (q.support[i.val]'i.isLt) (q.support[j.val]'j.isLt)) := by
-    intro u v C hex
-    let P (len : ℕ) : Prop :=
-      ∃ a b : V, G.Adj u a ∧ G.Adj b v ∧
-        ∃ q : G.Walk a b, q.IsPath ∧ q.length = len ∧ ∀ w ∈ q.support, w ∈ C
-    have hP : ∃ len, P len := by
-      obtain ⟨a, b, ha, hb, q, hq⟩ := hex
-      exact ⟨q.bypass.length, a, b, ha, hb, q.bypass, q.bypass_isPath, rfl, fun w hw =>
-        hq w (q.support_bypass_subset_support hw)⟩
-    let len₀ := Nat.find hP
-    obtain ⟨a, b, ha, hb, q, hqpath, hqlen, hqC⟩ := Nat.find_spec hP
-    have hmin : ∀ a' b' : V, G.Adj u a' → G.Adj b' v →
-        ∀ q' : G.Walk a' b', (∀ w ∈ q'.support, w ∈ C) → len₀ ≤ q'.length :=
-      fun a' b' ha' hb' q' hq' =>
-      (Nat.find_min' hP ⟨a', b', ha', hb', q'.bypass, q'.bypass_isPath, rfl, fun w hw =>
-        hq' w (q'.support_bypass_subset_support hw)⟩).trans q'.length_bypass_le_length
-    have hnodup : q.support.Nodup := hqpath.support_nodup
-    have hsupp_len : q.support.length = q.length + 1 := SimpleGraph.Walk.length_support q
-    refine ⟨a, b, ha, hb, q, hqC, hnodup, ?_, ?_, ?_⟩
-    · intro i hi hadj
-      have hmem : q.support[i.val]'i.isLt ∈ q.support := List.getElem_mem i.isLt
-      have hge := hmin _ b hadj hb (q.dropUntil _ hmem) fun w hw =>
-        hqC w (q.support_dropUntil_subset_support hmem hw)
-      have hdrop : (q.dropUntil (q.support[i.val]'i.isLt) hmem).length = q.length - i.val := by
-        rw [SimpleGraph.Walk.length_dropUntil, hnodup.idxOf_getElem]
-      have := i.isLt
-      omega
-    · intro i hi hadj
-      have hmem : q.support[i.val]'i.isLt ∈ q.support := List.getElem_mem i.isLt
-      have hge := hmin a _ ha hadj (q.takeUntil _ hmem) fun w hw =>
-        hqC w (q.support_takeUntil_subset_support hmem hw)
-      have htake : (q.takeUntil (q.support[i.val]'i.isLt) hmem).length = i.val := by
-        rw [SimpleGraph.Walk.length_takeUntil, hnodup.idxOf_getElem]
-      omega
-    · intro i j hij hadj
-      have hmem_i : q.support[i.val]'i.isLt ∈ q.support := List.getElem_mem i.isLt
-      have hmem_j : q.support[j.val]'j.isLt ∈ q.support := List.getElem_mem j.isLt
-      let q₁ := q.takeUntil (q.support[i.val]'i.isLt) hmem_i
-      let q₂ := q.dropUntil (q.support[j.val]'j.isLt) hmem_j
-      let q' : G.Walk a b := q₁.append (SimpleGraph.Walk.cons hadj q₂)
-      have hq'C : ∀ w ∈ q'.support, w ∈ C := by
-        intro w hw
-        rcases (SimpleGraph.Walk.mem_support_append_iff _ _).1 hw with h1 | h2
-        · exact hqC w (q.support_takeUntil_subset_support hmem_i h1)
-        · simp only [SimpleGraph.Walk.support_cons, List.mem_cons] at h2
-          rcases h2 with rfl | h2'
-          · exact hqC _ hmem_i
-          · exact hqC w (q.support_dropUntil_subset_support hmem_j h2')
-      have hge := hmin a b ha hb q' hq'C
-      have hq₁_len : q₁.length = i.val := by
-        rw [SimpleGraph.Walk.length_takeUntil, hnodup.idxOf_getElem]
-      have hq₂_len : q₂.length = q.length - j.val := by
-        rw [SimpleGraph.Walk.length_dropUntil, hnodup.idxOf_getElem]
-      have hq'_len : q'.length = q₁.length + (q₂.length + 1) := by
-        simp only [q', SimpleGraph.Walk.length_append, SimpleGraph.Walk.length_cons]
-      have hj_lt := j.isLt
-      omega
-  obtain ⟨a₁, b₁, ha₁, hb₁, q₁, hq₁C, hq₁nd, hq₁u, hq₁v, hq₁ch⟩ := hmin_walk x y C₁ hex₁
-  obtain ⟨a₂, b₂, ha₂, hb₂, q₂, hq₂C, hq₂nd, hq₂u, hq₂v, hq₂ch⟩ := hmin_walk y x C₂ hex₂
-  let L₁ : List V := x :: q₁.support
-  let L₂ : List V := y :: q₂.support
-  let L : List V := L₁ ++ L₂
-  have hq₁_supp : q₁.support.length = q₁.length + 1 := SimpleGraph.Walk.length_support q₁
-  have hq₂_supp : q₂.support.length = q₂.length + 1 := SimpleGraph.Walk.length_support q₂
-  have hLlen : L.length = L₁.length + L₂.length := List.length_append
-  have hq₁_len : L₁.length = q₁.support.length + 1 := rfl
-  have hq₂_len : L₂.length = q₂.support.length + 1 := rfl
-  have hL_zero : L[0]'(by omega) = x := rfl
-  have hL_part1 : ∀ (k : ℕ) (hk0 : 0 < k) (hk1 : k < L₁.length),
-      L[k]'(by omega) = q₁.support[k - 1]'(by omega) := fun k hk0 hk1 => by
-    rw [List.getElem_append_left hk1]
-    rcases Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt hk0) with ⟨r, rfl⟩
-    rfl
-  have hL_mid : L[L₁.length]'(by omega) = y := by
-    simpa only [L, Nat.sub_self, L₂, List.getElem_cons_zero] using
-      List.getElem_append_right (as := L₁) (bs := L₂) (i := L₁.length) (h₁ := le_rfl)
-        (h₂ := by rw [List.length_append]; omega)
-  have hL_part2 : ∀ (k : ℕ) (hk1 : L₁.length < k) (hk2 : k < L.length),
-      L[k]'hk2 = q₂.support[k - L₁.length - 1]'(by omega) := fun k hk1 hk2 => by
-    rcases Nat.exists_eq_succ_of_ne_zero (by omega : k - L₁.length ≠ 0) with ⟨r, hr⟩
-    simpa only [L, hr, L₂, List.getElem_cons_succ, Nat.succ_sub_one] using
-      List.getElem_append_right (as := L₁) (bs := L₂) (i := k) (h₁ := hk1.le) (h₂ := hk2)
-  have hnodup_L : L.Nodup := by
-    rw [List.nodup_append]
-    refine ⟨List.nodup_cons.2 ⟨fun h => hC₁K x (hq₁C x h) hxK, hq₁nd⟩,
-      List.nodup_cons.2 ⟨fun h => hC₂K y (hq₂C y h) hyK, hq₂nd⟩, fun u hu₁ v hv₂ huv => ?_⟩
-    subst huv
-    simp only [L₁, L₂, List.mem_cons] at hu₁ hv₂
-    rcases hu₁ with rfl | hu₁ <;> rcases hv₂ with rfl | hv₂
-    · exact hxy rfl
-    · exact hC₂K _ (hq₂C _ hv₂) hxK
-    · exact hC₁K _ (hq₁C _ hu₁) hyK
-    · exact hdisj _ (hq₁C _ hu₁) (hq₂C _ hv₂)
-  have hwalk_adj : ∀ {a b : V} (q : G.Walk a b) (k : ℕ) (hk : k + 1 < q.support.length),
-      G.Adj (q.support[k]'(Nat.lt_of_succ_lt hk)) (q.support[k + 1]'hk) := fun q k hk => by
-    rw [SimpleGraph.Walk.support_getElem_eq_getVert, SimpleGraph.Walk.support_getElem_eq_getVert]
-    exact SimpleGraph.Walk.adj_getVert_succ q (by have := SimpleGraph.Walk.length_support q; omega)
-  have hwalk_end : ∀ {a b : V} (q : G.Walk a b),
-      q.support[q.support.length - 1]'(by simp) = b := fun q => by
-    rw [SimpleGraph.Walk.support_getElem_eq_getVert, SimpleGraph.Walk.length_support,
-      Nat.add_sub_cancel, SimpleGraph.Walk.getVert_length]
-  refine ⟨L, isInducedHole_of_lt (by omega) hnodup_L fun i j hij => ?_⟩
-  clear hmin_walk hC₁K hC₂K hdisj hnodup_L hxy hxK hyK hex₁ hex₂ hq₁nd hq₂nd
-  have hi_lt := i.isLt
-  have hj_lt := j.isLt
-  have hL_eq_x : ∀ {k : ℕ} (hk : k < L.length), k = 0 → L[k]'hk = x := fun _ h0 => by
-    subst h0
-    exact hL_zero
-  have hL_eq_y : ∀ {k : ℕ} (hk : k < L.length), k = L₁.length → L[k]'hk = y := fun _ hy => by
-    subst hy
-    exact hL_mid
-  constructor
-  · intro hadj
+  let P (len : ℕ) : Prop :=
+    ∃ p : G.Walk u v, p.IsPath ∧ p.length = len ∧ ∀ w ∈ p.support, w ≠ u → w ≠ v → w ∈ C
+  have hP : ∃ len, P len := by
+    obtain ⟨a, b, ha, hb, q, hqC⟩ := hex
+    let r : G.Walk u v := SimpleGraph.Walk.cons ha (q.concat hb)
+    refine ⟨r.bypass.length, r.bypass, r.bypass_isPath, rfl, fun w hw hwu hwv => ?_⟩
+    have hr := r.support_bypass_subset_support hw
+    simp only [r, SimpleGraph.Walk.support_cons, SimpleGraph.Walk.support_concat, List.mem_cons,
+      List.mem_append, List.not_mem_nil, or_false] at hr
+    exact hr.elim (fun h => (hwu h).elim) fun h => h.elim (hqC w) fun h => (hwv h).elim
+  obtain ⟨p, hppath, hplen, hpC⟩ := Nat.find_spec hP
+  have hcut : ∀ {a b : V} (ha : a ∈ p.support) (hb : b ∈ p.support), G.Adj a b →
+      p.support.idxOf a < p.support.idxOf b → s(a, b) ∈ p.edges := by
+    intro a b ha hb hab hlt
     by_contra hnot
-    push Not at hnot
-    have hij_gap : i.val + 1 < j.val := by omega
-    by_cases hi0 : i.val = 0
-    · rw [hL_eq_x hi_lt hi0] at hadj
-      by_cases hj1 : j.val < L₁.length
-      · rw [hL_part1 j.val (by omega) hj1] at hadj
-        exact hq₁u ⟨j.val - 1, by omega⟩ (by dsimp; omega) hadj
-      · by_cases hjy : j.val = L₁.length
-        · rw [hL_eq_y hj_lt hjy] at hadj
-          exact hnotadj hadj
-        · rw [hL_part2 j.val (by omega) hj_lt] at hadj
-          exact hq₂v ⟨j.val - L₁.length - 1, by omega⟩ (by dsimp; have := hnot.right hi0; omega)
-            hadj.symm
-    · by_cases hi1 : i.val < L₁.length
-      · rw [hL_part1 i.val (by omega) hi1] at hadj
-        by_cases hj1 : j.val < L₁.length
-        · rw [hL_part1 j.val (by omega) hj1] at hadj
-          exact hq₁ch ⟨i.val - 1, by omega⟩ ⟨j.val - 1, by omega⟩ (by dsimp; omega) hadj
-        · by_cases hjy : j.val = L₁.length
-          · rw [hL_eq_y hj_lt hjy] at hadj
-            exact hq₁v ⟨i.val - 1, by omega⟩ (by dsimp; omega) hadj
-          · rw [hL_part2 j.val (by omega) hj_lt] at hadj
-            exact hnoedge _ (hq₁C _ (List.getElem_mem _)) _ (hq₂C _ (List.getElem_mem _)) hadj
-      · by_cases hiy : i.val = L₁.length
-        · rw [hL_eq_y hi_lt hiy, hL_part2 j.val (by omega) hj_lt] at hadj
-          exact hq₂u ⟨j.val - L₁.length - 1, by omega⟩ (by dsimp; omega) hadj
-        · rw [hL_part2 i.val (by omega) hi_lt, hL_part2 j.val (by omega) hj_lt] at hadj
-          exact hq₂ch ⟨i.val - L₁.length - 1, by omega⟩ ⟨j.val - L₁.length - 1, by omega⟩
-            (by dsimp; omega) hadj
-  · rintro (hsucc | ⟨hi0, hjlast⟩)
-    · by_cases hi0 : i.val = 0
-      · rw [hL_eq_x hi_lt hi0, hL_part1 j.val (by omega) (by omega)]
-        simpa only [show j.val - 1 = 0 by omega, SimpleGraph.Walk.support_getElem_eq_getVert,
-          SimpleGraph.Walk.getVert_zero] using ha₁
-      · by_cases hj1 : j.val < L₁.length
-        · rw [hL_part1 i.val (by omega) (by omega), hL_part1 j.val (by omega) hj1]
-          simpa only [show j.val - 1 = (i.val - 1) + 1 by omega] using
-            hwalk_adj q₁ (i.val - 1) (by omega)
-        · by_cases hjy : j.val = L₁.length
-          · rw [hL_part1 i.val (by omega) (by omega), hL_eq_y hj_lt hjy]
-            simpa only [show i.val - 1 = q₁.support.length - 1 by omega, hwalk_end q₁] using hb₁
-          · by_cases hiy : i.val = L₁.length
-            · rw [hL_eq_y hi_lt hiy, hL_part2 j.val (by omega) hj_lt]
-              simpa only [show j.val - L₁.length - 1 = 0 by omega,
-                SimpleGraph.Walk.support_getElem_eq_getVert, SimpleGraph.Walk.getVert_zero] using
-                ha₂
-            · rw [hL_part2 i.val (by omega) hi_lt, hL_part2 j.val (by omega) hj_lt]
-              simpa only [show j.val - L₁.length - 1 = (i.val - L₁.length - 1) + 1 by omega] using
-                hwalk_adj q₂ (i.val - L₁.length - 1) (by omega)
-    · rw [hL_eq_x hi_lt hi0, hL_part2 j.val (by omega) hj_lt]
-      simpa only [show j.val - L₁.length - 1 = q₂.support.length - 1 by omega,
-        hwalk_end q₂] using hb₂.symm
-
-/-- Build a walk in `G` along consecutive indices `a ≤ b` of an induced hole `L`. -/
-private def holeArcWalk {V : Type u} {G : SimpleGraph V} {L : List V} (hL : IsInducedHole G L) :
-    ∀ (d : ℕ) (a b : Fin L.length), a.val + d = b.val →
-      G.Walk (L[a.val]'a.isLt) (L[b.val]'b.isLt)
-  | 0, a, b, h => by
-    have hab : a = b := Fin.ext (by omega)
-    subst hab
-    exact SimpleGraph.Walk.nil
-  | d + 1, a, b, h =>
-    have ha1_lt : a.val + 1 < L.length := by have := b.isLt; omega
-    let a' : Fin L.length := ⟨a.val + 1, ha1_lt⟩
-    SimpleGraph.Walk.cons (hole_adj_succ hL a a' rfl)
-      (holeArcWalk hL d a' b (by dsimp only [a']; omega))
-
-private theorem mem_support_holeArcWalk {V : Type u} {G : SimpleGraph V} {L : List V}
-    (hL : IsInducedHole G L) :
-    ∀ (d : ℕ) (a b : Fin L.length) (h : a.val + d = b.val) (w : V),
-      w ∈ (holeArcWalk hL d a b h).support →
-        ∃ c : Fin L.length, a.val ≤ c.val ∧ c.val ≤ b.val ∧ w = L[c.val]'c.isLt
-  | 0, a, b, h, w, hw => by
-    have hab : a = b := Fin.ext (by omega)
-    subst hab
-    simp only [holeArcWalk, SimpleGraph.Walk.support_nil, List.mem_singleton] at hw
-    exact ⟨a, le_rfl, le_rfl, hw⟩
-  | d + 1, a, b, h, w, hw => by
-    simp only [holeArcWalk, SimpleGraph.Walk.support_cons, List.mem_cons] at hw
-    rcases hw with rfl | hw'
-    · exact ⟨a, le_rfl, by omega, rfl⟩
-    · obtain ⟨c, hc1, hc2, rfl⟩ :=
-        mem_support_holeArcWalk hL d ⟨a.val + 1, by have := b.isLt; omega⟩ b (by dsimp; omega) w hw'
-      exact ⟨c, by dsimp at hc1; omega, hc2, rfl⟩
+    have hidx_b : p.support.idxOf b ≤ p.length :=
+      Nat.lt_succ_iff.1 (by
+        simpa only [SimpleGraph.Walk.length_support] using List.idxOf_lt_length_of_mem hb)
+    have hgap : p.support.idxOf a + 1 < p.support.idxOf b := by
+      by_contra hle
+      apply hnot
+      refine p.mk_mem_edges_iff_exists.mpr ⟨p.support.idxOf a, by omega, ?_⟩
+      rw [← SimpleGraph.Walk.support_getElem_eq_getVert p (List.idxOf_lt_length_of_mem ha),
+        show p.support.idxOf a + 1 = p.support.idxOf b by omega,
+        ← SimpleGraph.Walk.support_getElem_eq_getVert p (List.idxOf_lt_length_of_mem hb),
+        List.getElem_idxOf, List.getElem_idxOf]
+    let p' : G.Walk u v := (p.takeUntil a ha).append (SimpleGraph.Walk.cons hab (p.dropUntil b hb))
+    have hp'_len : p'.length < p.length := by
+      simp only [p', SimpleGraph.Walk.length_append, SimpleGraph.Walk.length_cons,
+        SimpleGraph.Walk.length_takeUntil, SimpleGraph.Walk.length_dropUntil]
+      omega
+    have hmin := Nat.find_min' hP ⟨p'.bypass, p'.bypass_isPath, rfl, fun w hw hwu hwv => by
+      rcases (SimpleGraph.Walk.mem_support_append_iff _ _).1
+          (p'.support_bypass_subset_support hw) with h1 | h2
+      · exact hpC w (p.support_takeUntil_subset_support ha h1) hwu hwv
+      · simp only [SimpleGraph.Walk.support_cons, List.mem_cons] at h2
+        exact h2.elim (fun hwa => hpC w (hwa ▸ ha) hwu hwv) fun h2' =>
+          hpC w (p.support_dropUntil_subset_support hb h2') hwu hwv⟩
+    have := p'.length_bypass_le_length
+    omega
+  refine ⟨p, hppath, SimpleGraph.Walk.isChordless_iff_forall_mem_edges.mpr fun a b ha hb hab => ?_,
+    ?_, hpC⟩
+  · rcases lt_or_gt_of_ne (fun heq => hab.ne ((List.idxOf_inj ha).1 heq)) with hlt | hgt
+    · exact hcut ha hb hab hlt
+    · simpa only [Sym2.eq_swap] using hcut hb ha hab.symm hgt
+  · rcases p with _ | ⟨h1, _ | ⟨_, _⟩⟩
+    · exact (huv rfl).elim
+    · exact (hnotadj h1).elim
+    · simp only [SimpleGraph.Walk.length_cons]
+      omega
 
 /-- **G. A. Dirac's (1961) Minimal-Vertex-Separator Clique Theorem (`iff`).** A finite graph `G`
 is chordal iff every inclusion-minimal `u`–`v` vertex separator of `G` is a clique. -/
-theorem dirac_isChordalGraph_iff_minSep_isClique {V : Type u} [Finite V] (G : SimpleGraph V) :
-    IsChordalGraph G ↔
+theorem dirac_isChordal_iff_minSep_isClique {V : Type u} [Finite V] (G : SimpleGraph V) :
+    G.IsChordal ↔
       ∀ u v : V, ∀ K : Finset V, IsMinVertexSeparator G u v K → G.IsClique (K : Set V) := by
   classical
-  cases nonempty_fintype V
   constructor
   · intro hG u v K hmin x hx y hy hxy
     by_contra hnotadj
-    let C₁ := G.reachAvoiding {u} (K : Set V)
-    let C₂ := G.reachAvoiding {v} (K : Set V)
-    have hC₁K : ∀ w ∈ C₁, w ∉ K := fun _ hw => SimpleGraph.notMem_of_mem_reachAvoiding hw
-    have hC₂K : ∀ w ∈ C₂, w ∉ K := fun _ hw => SimpleGraph.notMem_of_mem_reachAvoiding hw
-    have hdisj : ∀ w, w ∈ C₁ → w ∉ C₂ := fun _ =>
-      reachAvoiding_disjoint_of_isVertexSeparator hmin.left
-    have hnoedge : ∀ a ∈ C₁, ∀ b ∈ C₂, ¬ G.Adj a b := fun a ha b hb hadj =>
-      hdisj b (SimpleGraph.mem_reachAvoiding_of_adj ha hadj (hC₂K b hb)) hb
     have hmin_symm : IsMinVertexSeparator G v u K :=
       ⟨isVertexSeparator_symm hmin.left,
         fun K' hsub hsep' => hmin.right K' hsub (isVertexSeparator_symm hsep')⟩
-    obtain ⟨ax, haxC, hax⟩ := exists_adj_reachAvoiding_of_minSep hmin hx
-    obtain ⟨ay, hayC, hay⟩ := exists_adj_reachAvoiding_of_minSep hmin hy
-    obtain ⟨bx, hbxC, hbx⟩ := exists_adj_reachAvoiding_of_minSep hmin_symm hx
-    obtain ⟨by_, hbyC, hby⟩ := exists_adj_reachAvoiding_of_minSep hmin_symm hy
-    have hconn : ∀ {w a b : V}, a ∈ G.reachAvoiding {w} (K : Set V) →
-        b ∈ G.reachAvoiding {w} (K : Set V) →
-        ∃ q : G.Walk a b, ∀ z ∈ q.support, z ∈ G.reachAvoiding {w} (K : Set V) := by
-      intro w a b ha hb
-      obtain ⟨p₁, hp₁⟩ := mem_reachAvoiding_singleton_iff.1 ha
-      obtain ⟨p₂, hp₂⟩ := mem_reachAvoiding_singleton_iff.1 hb
-      refine ⟨p₁.reverse.append p₂, fun z hz => mem_reachAvoiding_singleton_iff.2 ?_⟩
-      rcases (SimpleGraph.Walk.mem_support_append_iff _ _).1 hz with h1 | h2
-      · have hz1 : z ∈ p₁.support := by
-          simpa only [SimpleGraph.Walk.support_reverse, List.mem_reverse] using h1
-        exact ⟨p₁.takeUntil z hz1,
-          fun t ht => hp₁ t (p₁.support_takeUntil_subset_support hz1 ht)⟩
-      · exact ⟨p₂.takeUntil z h2,
-          fun t ht => hp₂ t (p₂.support_takeUntil_subset_support h2 ht)⟩
-    obtain ⟨q₁, hq₁⟩ := hconn haxC hayC
-    obtain ⟨q₂, hq₂⟩ := hconn hbyC hbxC
-    obtain ⟨L, hL⟩ := exists_hole_of_two_internal_walks hxy hnotadj hx hy hC₁K hC₂K hdisj hnoedge
-      ⟨ax, ay, hax.symm, hay, q₁, hq₁⟩ ⟨by_, bx, hby.symm, hbx, q₂, hq₂⟩
-    exact hG L hL
-  · intro hclique L hL
-    have hk4 : 4 ≤ L.length := hL.left
-    let i0 : Fin L.length := ⟨0, by omega⟩
-    let i1 : Fin L.length := ⟨1, by omega⟩
-    let i2 : Fin L.length := ⟨2, by omega⟩
-    let ilast : Fin L.length := ⟨L.length - 1, by omega⟩
-    have huv : L[i0.val]'i0.isLt ≠ L[i2.val]'i2.isLt := hole_getElem_ne hL <| by
-      intro h; have := congrArg Fin.val h; dsimp only [i0, i2] at this; omega
-    have hnotadj : ¬ G.Adj (L[i0.val]'i0.isLt) (L[i2.val]'i2.isLt) :=
-      hole_not_adj_of_lt hL (by dsimp only [i0, i2]; omega) (by dsimp only [i0, i2]; omega)
-    obtain ⟨K, hmin⟩ := exists_isMinVertexSeparator_of_not_adj huv hnotadj
-    have hKsep := hmin.left
-    have hKclique := hclique _ _ K hmin
-    have hKwalk := (SimpleGraph.isVertexSeparator_iff_forall_walk.1 hKsep).right.right
-    have h01 : G.Adj (L[i0.val]'i0.isLt) (L[i1.val]'i1.isLt) := hole_adj_succ hL i0 i1 rfl
-    have h12 : G.Adj (L[i1.val]'i1.isLt) (L[i2.val]'i2.isLt) := hole_adj_succ hL i1 i2 rfl
-    have hL1K : L[i1.val]'i1.isLt ∈ K := by
-      obtain ⟨w, hw, hwK⟩ := hKwalk (SimpleGraph.Walk.cons h01
-        (SimpleGraph.Walk.cons h12 SimpleGraph.Walk.nil))
-      simp only [SimpleGraph.Walk.support_cons, SimpleGraph.Walk.support_nil,
-        List.mem_cons, List.not_mem_nil, or_false] at hw
-      rcases hw with rfl | rfl | rfl
-      · exact absurd hwK hKsep.left
-      · exact hwK
-      · exact absurd hwK hKsep.right.left
-    have h0last : G.Adj (L[i0.val]'i0.isLt) (L[ilast.val]'ilast.isLt) :=
-      (hole_adj_last_zero hL).symm
-    let p2 : G.Walk (L[i0.val]'i0.isLt) (L[i2.val]'i2.isLt) :=
-      SimpleGraph.Walk.cons h0last
-        (holeArcWalk hL (L.length - 3) i2 ilast (by dsimp only [i2, ilast]; omega)).reverse
-    obtain ⟨w, hw, hwK⟩ := hKwalk p2
-    simp only [p2, SimpleGraph.Walk.support_cons, List.mem_cons] at hw
-    rcases hw with rfl | hw'
-    · exact absurd hwK hKsep.left
-    · have hw'' : w ∈ (holeArcWalk hL (L.length - 3) i2 ilast
-          (by dsimp only [i2, ilast]; omega)).support := by
-        simpa only [SimpleGraph.Walk.support_reverse, List.mem_reverse] using hw'
-      obtain ⟨c, hc1, _, rfl⟩ :=
-        mem_support_holeArcWalk hL (L.length - 3) i2 ilast
-          (by dsimp only [i2, ilast]; omega) w hw''
-      have hc_ne2 : c ≠ i2 := fun heq => hKsep.right.left (heq ▸ hwK)
-      have hc_ge3 : 3 ≤ c.val := by
-        have : c.val ≠ 2 := fun h => hc_ne2 (Fin.ext h)
-        dsimp only [i2] at hc1; omega
-      have h1_ne : i1 ≠ c := fun e => by have := congrArg Fin.val e; dsimp only [i1] at this; omega
-      have hadj1c : G.Adj (L[i1.val]'i1.isLt) (L[c.val]'c.isLt) :=
-        hKclique hL1K hwK (hole_getElem_ne hL h1_ne)
-      exact hole_not_adj_of_lt hL (by dsimp only [i1]; omega) (by dsimp only [i1]; omega) hadj1c
+    have hex_in : ∀ {w w' s t : V}, IsMinVertexSeparator G w w' K → s ∈ K → t ∈ K →
+        ∃ a b : V, G.Adj s a ∧ G.Adj b t ∧
+          ∃ q : G.Walk a b, ∀ z ∈ q.support, z ∈ G.reachAvoiding {w} (K : Set V) := by
+      intro w w' s t hmw hs ht
+      obtain ⟨a, haR, has⟩ := exists_adj_reachAvoiding_of_minSep hmw hs
+      obtain ⟨b, hbR, hbt⟩ := exists_adj_reachAvoiding_of_minSep hmw ht
+      obtain ⟨p₁, hp₁⟩ := mem_reachAvoiding_singleton_iff.1 haR
+      obtain ⟨p₂, hp₂⟩ := mem_reachAvoiding_singleton_iff.1 hbR
+      refine ⟨a, b, has.symm, hbt, p₁.reverse.append p₂, fun z hz =>
+        mem_reachAvoiding_singleton_iff.2 <|
+          ((SimpleGraph.Walk.mem_support_append_iff _ _).1 hz).elim
+            (fun h1 => let hz1 := List.mem_reverse.1 (SimpleGraph.Walk.support_reverse p₁ ▸ h1)
+              ⟨p₁.takeUntil z hz1, fun c hc => hp₁ c (p₁.support_takeUntil_subset_support hz1 hc)⟩)
+            (fun h2 => ⟨p₂.takeUntil z h2,
+              fun c hc => hp₂ c (p₂.support_takeUntil_subset_support h2 hc)⟩)⟩
+    obtain ⟨p₁, hp₁_path, hp₁_ch, hp₁_len, hp₁_in⟩ :=
+      exists_chordless_internal_path hxy hnotadj (hex_in hmin hx hy)
+    obtain ⟨p₂, hp₂_path, hp₂_ch, hp₂_len, hp₂_in⟩ :=
+      exists_chordless_internal_path hxy.symm (fun h => hnotadj h.symm) (hex_in hmin_symm hy hx)
+    have hdisj_tail : p₁.support.tail.Disjoint p₂.support.tail := fun z hz1 hz2 =>
+      let hne {a b : V} {p : G.Walk a b} (hp : p.IsPath) {w} (hw : w ∈ p.support.tail) : w ≠ a :=
+        fun h => (List.nodup_cons.1
+          ((show p.support = a :: p.support.tail by cases p <;> rfl) ▸ hp.support_nodup)).1 (h ▸ hw)
+      reachAvoiding_disjoint_of_isVertexSeparator hmin.left
+        (hp₁_in z (List.mem_of_mem_tail hz1) (hne hp₁_path hz1) (hne hp₂_path hz2))
+        (hp₂_in z (List.mem_of_mem_tail hz2) (hne hp₂_path hz2) (hne hp₁_path hz1))
+    have hch : (p₁.append p₂).IsChordless :=
+      SimpleGraph.Walk.isChordless_iff_forall_mem_edges.2 fun a b ha hb hab => by
+        rw [SimpleGraph.Walk.edges_append, List.mem_append]
+        have hcross : ∀ {a b : V}, a ∈ p₁.support → b ∈ p₂.support → G.Adj a b →
+            s(a, b) ∈ p₁.edges ∨ s(a, b) ∈ p₂.edges := fun ha1 hb2 hab =>
+          by_cases (fun h => Or.inr (hp₂_ch.mem_edges h hb2 hab)) fun ha2 =>
+          by_cases (fun h => Or.inl (hp₁_ch.mem_edges ha1 h hab)) fun hb1 =>
+            let hbR := hp₂_in _ hb2 (fun h => hb1 (h ▸ p₁.end_mem_support))
+              (fun h => hb1 (h ▸ p₁.start_mem_support))
+            (reachAvoiding_disjoint_of_isVertexSeparator hmin.left
+              (SimpleGraph.mem_reachAvoiding_of_adj (hp₁_in _ ha1
+                (fun h => ha2 (h ▸ p₂.end_mem_support)) (fun h => ha2 (h ▸ p₂.start_mem_support)))
+                hab (SimpleGraph.notMem_of_mem_reachAvoiding hbR)) hbR).elim
+        rcases (SimpleGraph.Walk.mem_support_append_iff p₁ p₂).1 ha with ha1 | ha2 <;>
+          rcases (SimpleGraph.Walk.mem_support_append_iff p₁ p₂).1 hb with hb1 | hb2
+        · exact Or.inl (hp₁_ch.mem_edges ha1 hb1 hab)
+        · exact hcross ha1 hb2 hab
+        · simpa only [Sym2.eq_swap] using hcross hb1 ha2 hab.symm
+        · exact Or.inr (hp₂_ch.mem_edges ha2 hb2 hab)
+    exact hG (p₁.append p₂) (hp₁_path.isCycle_append hp₂_path hdisj_tail (Or.inl (by omega)))
+      ((SimpleGraph.Walk.length_append p₁ p₂).symm ▸ Nat.add_le_add hp₁_len hp₂_len) hch
+  · rw [SimpleGraph.isChordal_iff_not_cycleGraph_isIndContained]
+    intro hclique n hn ⟨f⟩
+    obtain ⟨m, rfl⟩ : ∃ m, n = m + 3 := ⟨n - 3, by omega⟩
+    let i1 : Fin (m + 3) := ⟨1, by omega⟩
+    let i2 : Fin (m + 3) := ⟨2, by omega⟩
+    have h02_nadj : ¬ G.Adj (f 0) (f i2) := by
+      rw [f.map_adj_iff, SimpleGraph.cycleGraph_adj_iff_val (by omega)]
+      grind
+    obtain ⟨K, hmin⟩ := exists_isMinVertexSeparator_of_not_adj
+      (f.injective.ne (by simp [Fin.ext_iff, i2])) h02_nadj
+    have hKwalk := (SimpleGraph.isVertexSeparator_iff_forall_walk.1 hmin.left).right.right
+    have h1K : f i1 ∈ K := by
+      have hs (a b : Fin (m + 3)) (h : a.val + 1 = b.val) : G.Adj (f a) (f b) :=
+        f.map_adj_iff.2 ((SimpleGraph.cycleGraph_adj_iff_val (by omega)).2 (Or.inl h))
+      obtain ⟨z, hz, hzK⟩ := hKwalk (.cons (hs 0 i1 rfl) (.cons (hs i1 i2 rfl) .nil))
+      simp only [SimpleGraph.Walk.support_cons, SimpleGraph.Walk.support_nil, List.mem_cons,
+        List.not_mem_nil, or_false] at hz
+      exact hz.elim (fun h => (hmin.left.left (h ▸ hzK)).elim) fun h =>
+        h.elim (· ▸ hzK) fun h => (hmin.left.right.left (h ▸ hzK)).elim
+    let c := SimpleGraph.cycleGraph.cycle m
+    have hi2 : i2 ∈ c.support := SimpleGraph.cycleGraph.mem_support_cycle i2
+    have htake_le : (c.takeUntil i2 hi2).length ≤ m + 1 := Nat.le_of_not_lt fun hgt =>
+      SimpleGraph.Walk.getVert_lt_length_takeUntil_ne hi2 hgt <| by
+        rw [SimpleGraph.cycleGraph.getVert_cycle (by omega)]
+        exact Fin.ext (by simp [i2, Nat.mod_eq_of_lt (by omega : 2 < m + 3)])
+    obtain ⟨_, hz, hzK⟩ := hKwalk ((c.takeUntil i2 hi2).map f.toHom)
+    obtain ⟨j, hj, rfl⟩ := List.mem_map.1 (SimpleGraph.Walk.support_map f.toHom _ ▸ hz)
+    obtain ⟨t, hjt, ht⟩ := SimpleGraph.Walk.mem_support_iff_exists_getVert.1 hj
+    have hj_val : j.val = (m + 3 - t) % (m + 3) := by
+      rw [← hjt, SimpleGraph.Walk.getVert_takeUntil hi2 ht,
+        SimpleGraph.cycleGraph.getVert_cycle (by omega)]
+    have hj_ge : 3 ≤ j.val := by
+      have hj0 : j.val ≠ 0 := fun h => hmin.left.left ((Fin.ext h : j = 0) ▸ hzK)
+      have hj2 : j.val ≠ 2 := fun h => hmin.left.right.left ((Fin.ext h : j = i2) ▸ hzK)
+      have ht0 : t ≠ 0 := fun h => hj0 (by simpa [h] using hj_val)
+      rw [Nat.mod_eq_of_lt (by omega)] at hj_val
+      omega
+    have hadj := (SimpleGraph.cycleGraph_adj_iff_val (by omega)).1 <| f.map_adj_iff.1 <|
+      hclique (f 0) (f i2) K hmin h1K hzK
+        (f.injective.ne (Fin.ne_of_val_ne (show (1 : ℕ) ≠ j.val by omega)))
+    dsimp only [i1] at hadj
+    omega
 
 /-! #### Dirac's two-simplicial theorems and Fulkerson–Gross PEO equivalence -/
-
-private theorem isChordalGraph_induce {V : Type u} {G : SimpleGraph V} (hG : IsChordalGraph G)
-    (S : Set V) : IsChordalGraph (G.induce S) := by
-  intro L hL
-  apply hG (L.map Subtype.val)
-  refine ⟨by simpa using hL.left, hL.right.left.map Subtype.val_injective, fun i j hij => ?_⟩
-  have hlen : (L.map Subtype.val).length = L.length := List.length_map _
-  have hi : i.val < L.length := hlen ▸ i.isLt
-  have hj : j.val < L.length := hlen ▸ j.isLt
-  have hne : (⟨i.val, hi⟩ : Fin L.length) ≠ ⟨j.val, hj⟩ := fun h =>
-    hij (Fin.ext (congrArg (Fin.val (n := L.length)) h))
-  have h := hL.right.right ⟨i.val, hi⟩ ⟨j.val, hj⟩ hne
-  simpa only [List.getElem_map, hlen, SimpleGraph.induce_adj] using h
 
 private theorem isClique_map_subtype_val {V : Type u} {G : SimpleGraph V} {S : Finset V}
     {K' : Finset (S : Set V)}
@@ -773,11 +434,10 @@ private theorem isClique_map_subtype_val {V : Type u} {G : SimpleGraph V} {S : F
 /-- **Dirac's Induced Two-Non-Adjacent-Simplicial Lemma (1961).** In any chordal graph `G`, every
 vertex subset `S` that is not a clique contains two distinct non-adjacent vertices simplicial in
 `G[S]`. -/
-theorem dirac_two_nonadj_simplicial_in {V : Type u} [Finite V] {G : SimpleGraph V}
-    (hG : IsChordalGraph G) {S : Finset V} (hnotclique : ¬ G.IsClique (S : Set V)) :
+theorem dirac_two_nonadj_simplicial_in {V : Type u} {G : SimpleGraph V}
+    (hG : G.IsChordal) {S : Finset V} (hnotclique : ¬ G.IsClique (S : Set V)) :
     ∃ x y : V, x ≠ y ∧ ¬ G.Adj x y ∧ IsSimplicialIn G S x ∧ IsSimplicialIn G S y := by
   classical
-  cases nonempty_fintype V
   have hmain : ∀ m : ℕ, ∀ S : Finset V, S.card ≤ m → ¬ G.IsClique (S : Set V) →
       ∃ x y : V, x ≠ y ∧ ¬ G.Adj x y ∧ IsSimplicialIn G S x ∧ IsSimplicialIn G S y := by
     intro m
@@ -794,14 +454,14 @@ theorem dirac_two_nonadj_simplicial_in {V : Type u} [Finite V] {G : SimpleGraph 
         exact hnc fun a ha b hb hab => hall a ha b hb hab
       obtain ⟨a, haS, b, hbS, hab, hnotadj⟩ := hpair
       let G' := G.induce (S : Set V)
-      have hG' : IsChordalGraph G' := isChordalGraph_induce hG (S : Set V)
+      have hG' : G'.IsChordal := hG.induce (S : Set V)
       let a' : (S : Set V) := ⟨a, haS⟩
       let b' : (S : Set V) := ⟨b, hbS⟩
       have hab' : a' ≠ b' := fun h => hab (congrArg Subtype.val h)
       obtain ⟨K', hmin⟩ := exists_isMinVertexSeparator_of_not_adj (G := G') hab' hnotadj
       have hK'sep := hmin.left
       have hK'clique : G'.IsClique (K' : Set (S : Set V)) :=
-        (dirac_isChordalGraph_iff_minSep_isClique G').1 hG' a' b' K' hmin
+        (dirac_isChordal_iff_minSep_isClique G').1 hG' a' b' K' hmin
       let K : Finset V := K'.map ⟨Subtype.val, Subtype.val_injective⟩
       obtain ⟨hK_sub, hK_clique⟩ := isClique_map_subtype_val (G := G)
         (fun u hu w hw huw => hK'clique hu hw huw)
@@ -830,7 +490,8 @@ theorem dirac_two_nonadj_simplicial_in {V : Type u} [Finite V] {G : SimpleGraph 
         have hAK_sub : A ∪ K ⊆ S := by
           intro z hz
           rcases Finset.mem_union.1 hz with hA | hK
-          · obtain ⟨w, _, rfl⟩ := Finset.mem_map.1 hA; exact w.property
+          · obtain ⟨w, _, rfl⟩ := Finset.mem_map.1 hA
+            exact w.property
           · exact hK_sub hK
         have hAK_lt : (A ∪ K).card < S.card :=
           Finset.card_lt_card (Finset.ssubset_iff_subset_ne.2 ⟨hAK_sub, fun heq =>
@@ -880,7 +541,7 @@ theorem dirac_two_nonadj_simplicial_in {V : Type u} [Finite V] {G : SimpleGraph 
 vertices has two distinct simplicial vertices, and if not complete (`G ≠ ⊤`), two non-adjacent
 simplicial vertices. -/
 theorem dirac_two_simplicial_vertices {V : Type u} [Fintype V] {G : SimpleGraph V}
-    (hG : IsChordalGraph G) (hcard : 2 ≤ Fintype.card V) :
+    (hG : G.IsChordal) (hcard : 2 ≤ Fintype.card V) :
     (∃ x y : V, x ≠ y ∧ IsSimplicialVertex G x ∧ IsSimplicialVertex G y) ∧
       (G ≠ ⊤ →
         ∃ x y : V, x ≠ y ∧ ¬ G.Adj x y ∧ IsSimplicialVertex G x ∧ IsSimplicialVertex G y) := by
@@ -907,13 +568,14 @@ theorem dirac_two_simplicial_vertices {V : Type u} [Fintype V] {G : SimpleGraph 
     exact ⟨x, y, hxy, hx, hy⟩
 
 /-- **Dirac (1961) — Fulkerson–Gross (1965) 3-Way Chordal Equivalence (`iff`).** A finite graph is
-chordal iff it admits a perfect elimination ordering iff every nonempty induced subgraph contains
-a simplicial vertex. -/
-theorem dirac_fulkerson_gross_chordal_iff {V : Type u} [Fintype V] (G : SimpleGraph V) :
-    (IsChordalGraph G ↔ ∃ σ : Fin (Fintype.card V) ≃ V, IsPerfectElimOrder G σ) ∧
-      (IsChordalGraph G ↔ ∀ S : Finset V, S.Nonempty → ∃ v ∈ S, IsSimplicialIn G S v) := by
+chordal iff it admits a full-vertex `SimpleGraph.IsPerfectEliminationOrder` iff every nonempty
+induced subgraph contains a simplicial vertex. -/
+theorem dirac_fulkerson_gross_chordal_iff {V : Type u} [Finite V] (G : SimpleGraph V) :
+    (G.IsChordal ↔ ∃ σ : List V, G.IsPerfectEliminationOrder σ ∧ ∀ v, v ∈ σ) ∧
+      (G.IsChordal ↔ ∀ S : Finset V, S.Nonempty → ∃ v ∈ S, IsSimplicialIn G S v) := by
   classical
-  have h1_to_3 : IsChordalGraph G → ∀ S : Finset V, S.Nonempty → ∃ v ∈ S, IsSimplicialIn G S v := by
+  cases nonempty_fintype V
+  have h1_to_3 : G.IsChordal → ∀ S : Finset V, S.Nonempty → ∃ v ∈ S, IsSimplicialIn G S v := by
     intro hG S hSne
     by_cases hcl : G.IsClique (S : Set V)
     · obtain ⟨v, hv⟩ := hSne
@@ -921,90 +583,52 @@ theorem dirac_fulkerson_gross_chordal_iff {V : Type u} [Fintype V] (G : SimpleGr
     · obtain ⟨x, _, _, _, hx, _⟩ := dirac_two_nonadj_simplicial_in hG hcl
       exact ⟨x, hx.left, hx⟩
   have h3_to_2 : (∀ S : Finset V, S.Nonempty → ∃ v ∈ S, IsSimplicialIn G S v) →
-      ∃ σ : Fin (Fintype.card V) ≃ V, IsPerfectElimOrder G σ := by
+      ∃ σ : List V, G.IsPerfectEliminationOrder σ ∧ ∀ v, v ∈ σ := by
     intro hall
     have hbuild : ∀ (n : ℕ) (S : Finset V), S.card = n →
-        ∃ f : Fin n ≃ {x // x ∈ S},
-          ∀ i j k : Fin n, i < j → i < k → j ≠ k →
-            G.Adj (f i).val (f j).val → G.Adj (f i).val (f k).val → G.Adj (f j).val (f k).val := by
+        ∃ σ : List V, G.IsPerfectEliminationOrder σ ∧ ∀ x, x ∈ σ ↔ x ∈ S := by
       intro n
       induction n with
       | zero =>
         intro S hS
-        have hSe : S = ∅ := Finset.card_eq_zero.1 hS
-        refine ⟨⟨fun i => i.elim0, fun x => False.elim (by simpa [hSe] using x.property),
-          fun i => i.elim0, fun x => False.elim (by simpa [hSe] using x.property)⟩,
-          fun i => i.elim0⟩
+        refine ⟨[], SimpleGraph.isPerfectEliminationOrder_iff_fin.2 ⟨List.nodup_nil,
+          fun i => i.elim0⟩, fun x => by simp [Finset.card_eq_zero.1 hS]⟩
       | succ n ih =>
         intro S hS
         obtain ⟨v, hvS, hvsimp⟩ := hall S (Finset.card_pos.1 (by omega))
-        have herase : (S.erase v).card = n := by rw [Finset.card_erase_of_mem hvS, hS]; omega
-        obtain ⟨f', hf'⟩ := ih (S.erase v) herase
-        let toF : Fin (n + 1) → {x // x ∈ S} := fun i =>
-          Fin.cases ⟨v, hvS⟩ (fun j => ⟨(f' j).val, Finset.mem_of_mem_erase (f' j).property⟩) i
-        have htoF_inj : Function.Injective toF := by
-          intro i₁ i₂
-          refine Fin.cases ?_ (fun j₁ => ?_) i₁ <;>
-            refine Fin.cases ?_ (fun j₂ => ?_) i₂ <;> intro heq
-          · rfl
-          · exfalso
-            have hv_eq : v = (f' j₂).val := by simpa [toF] using congrArg Subtype.val heq
-            exact (Finset.mem_erase.1 (f' j₂).property).left hv_eq.symm
-          · exfalso
-            have hv_eq : (f' j₁).val = v := by simpa [toF] using congrArg Subtype.val heq
-            exact (Finset.mem_erase.1 (f' j₁).property).left hv_eq
-          · have hsub : f' j₁ = f' j₂ :=
-              Subtype.ext (by simpa [toF] using congrArg Subtype.val heq)
-            exact congrArg Fin.succ (f'.injective hsub)
-        have hcard_eq : Fintype.card (Fin (n + 1)) = Fintype.card {x // x ∈ S} := by
-          rw [Fintype.card_fin, Fintype.card_coe, hS]
-        let f : Fin (n + 1) ≃ {x // x ∈ S} :=
-          Equiv.ofBijective toF
-            ((Fintype.bijective_iff_injective_and_card toF).2 ⟨htoF_inj, hcard_eq⟩)
-        refine ⟨f, fun i j k => ?_⟩
-        refine Fin.cases ?_ (fun i' => ?_) i <;> intro hij hik hjk hadj1 hadj2
-        · obtain ⟨j', rfl⟩ := Fin.exists_succ_eq.2 (ne_of_gt hij)
-          obtain ⟨k', rfl⟩ := Fin.exists_succ_eq.2 (ne_of_gt hik)
-          have hne_val : (f j'.succ).val ≠ (f k'.succ).val := fun heq =>
-            hjk (f.injective (Subtype.ext heq))
-          exact hvsimp.right _ (f j'.succ).property _ (f k'.succ).property
-            (by simpa [f, toF] using hadj1) (by simpa [f, toF] using hadj2) hne_val
-        · have hj0 : j ≠ 0 := fun h => by subst h; exact Nat.not_lt_zero _ hij
-          have hk0 : k ≠ 0 := fun h => by subst h; exact Nat.not_lt_zero _ hik
-          obtain ⟨j', rfl⟩ := Fin.exists_succ_eq.2 hj0
-          obtain ⟨k', rfl⟩ := Fin.exists_succ_eq.2 hk0
-          exact hf' i' j' k' (Fin.succ_lt_succ_iff.1 hij) (Fin.succ_lt_succ_iff.1 hik)
-            (fun h => hjk (congrArg Fin.succ h))
-            (by simpa [f, toF] using hadj1) (by simpa [f, toF] using hadj2)
-    obtain ⟨f, hf⟩ := hbuild (Fintype.card V) Finset.univ Finset.card_univ
-    let eUniv : {x : V // x ∈ (Finset.univ : Finset V)} ≃ V :=
-      { toFun := Subtype.val
-        invFun := fun x => ⟨x, Finset.mem_univ x⟩
-        left_inv := fun _ => rfl
-        right_inv := fun _ => rfl }
-    exact ⟨f.trans eUniv, fun i j k hij hik hjk h1 h2 => hf i j k hij hik hjk h1 h2⟩
-  have h2_to_1 : (∃ σ : Fin (Fintype.card V) ≃ V, IsPerfectElimOrder G σ) → IsChordalGraph G := by
-    rintro ⟨σ, hσ⟩ L hL
-    have hk4 : 4 ≤ L.length := hL.left
-    have hne_univ : (Finset.univ : Finset (Fin L.length)).Nonempty :=
-      ⟨⟨0, by omega⟩, Finset.mem_univ _⟩
-    obtain ⟨i₀, _, hi₀_min⟩ := Finset.exists_min_image Finset.univ
-      (fun i : Fin L.length => (σ.symm (L[i.val]'i.isLt)).val) hne_univ
-    obtain ⟨iprev, inext, hi0_ne_prev, hi0_ne_next, hprev_ne_next, hadj_prev, hadj_next,
-      hnot_pn⟩ := hole_prev_next_spec hL i₀
-    have hlt_min : ∀ j : Fin L.length, i₀ ≠ j →
-        σ.symm (L[i₀.val]'i₀.isLt) < σ.symm (L[j.val]'j.isLt) := fun j hj =>
-      lt_of_le_of_ne (hi₀_min j (Finset.mem_univ _)) fun h =>
-        hole_getElem_ne hL hj (σ.symm.injective h)
-    have hne_pn : σ.symm (L[iprev.val]'iprev.isLt) ≠ σ.symm (L[inext.val]'inext.isLt) :=
-      fun h => hole_getElem_ne hL hprev_ne_next (σ.symm.injective h)
-    have hadj_pn := hσ (σ.symm (L[i₀.val]'i₀.isLt)) (σ.symm (L[iprev.val]'iprev.isLt))
-      (σ.symm (L[inext.val]'inext.isLt))
-      (hlt_min iprev hi0_ne_prev) (hlt_min inext hi0_ne_next) hne_pn
-      (by simpa only [Equiv.apply_symm_apply] using hadj_prev)
-      (by simpa only [Equiv.apply_symm_apply] using hadj_next)
-    simp only [Equiv.apply_symm_apply] at hadj_pn
-    exact hnot_pn hadj_pn
+        obtain ⟨σ', hσ', hmem'⟩ := ih (S.erase v) (by rw [Finset.card_erase_of_mem hvS, hS]; omega)
+        refine ⟨v :: σ', SimpleGraph.isPerfectEliminationOrder_iff_fin.2 ⟨?_, ?_⟩, fun x => ?_⟩
+        · exact List.nodup_cons.2
+            ⟨fun h => (Finset.mem_erase.1 ((hmem' v).1 h)).left rfl, hσ'.nodup⟩
+        · intro i j k hij hik hjk hadj1 hadj2
+          cases i using Fin.cases with
+          | zero =>
+            obtain ⟨j', rfl⟩ := Fin.exists_succ_eq.2 (ne_of_gt hij)
+            obtain ⟨k', rfl⟩ := Fin.exists_succ_eq.2 (ne_of_gt hik)
+            have hjS : σ'[j'] ∈ S := Finset.mem_of_mem_erase ((hmem' _).1 (List.getElem_mem _))
+            have hkS : σ'[k'] ∈ S := Finset.mem_of_mem_erase ((hmem' _).1 (List.getElem_mem _))
+            have hne : σ'[j'] ≠ σ'[k'] := fun h =>
+              hjk (congrArg Fin.succ (Fin.ext (hσ'.nodup.getElem_inj_iff.1 h)))
+            exact hvsimp.right _ hjS _ hkS hadj1 hadj2 hne
+          | succ i' =>
+            have hj0 : j ≠ 0 := fun h => by
+              subst h
+              exact Nat.not_lt_zero _ hij
+            have hk0 : k ≠ 0 := fun h => by
+              subst h
+              exact Nat.not_lt_zero _ hik
+            obtain ⟨j', rfl⟩ := Fin.exists_succ_eq.2 hj0
+            obtain ⟨k', rfl⟩ := Fin.exists_succ_eq.2 hk0
+            exact hσ'.adj i'.val j'.val k'.val j'.isLt k'.isLt (Fin.succ_lt_succ_iff.1 hij)
+              (Fin.succ_lt_succ_iff.1 hik) (fun h => hjk (congrArg Fin.succ (Fin.ext h)))
+              hadj1 hadj2
+        · simp only [List.mem_cons, hmem', Finset.mem_erase]
+          exact ⟨fun h => h.elim (fun e => e ▸ hvS) And.right, fun hx =>
+            (eq_or_ne x v).imp id fun hne => ⟨hne, hx⟩⟩
+    obtain ⟨σ, hσ, hmem⟩ := hbuild (Fintype.card V) Finset.univ Finset.card_univ
+    exact ⟨σ, hσ, fun v => (hmem v).2 (Finset.mem_univ v)⟩
+  have h2_to_1 : (∃ σ : List V, G.IsPerfectEliminationOrder σ ∧ ∀ v, v ∈ σ) → G.IsChordal :=
+    fun ⟨_, hσ, hmem⟩ => hσ.isChordal hmem
   exact ⟨⟨fun h => h3_to_2 (h1_to_3 h), h2_to_1⟩, ⟨h1_to_3, fun h => h2_to_1 (h3_to_2 h)⟩⟩
 
 /-! #### Tree Helly and F. Gavril's (1974) subtree-intersection characterization -/
@@ -1243,13 +867,12 @@ private theorem attachLeafGraph_isTree {m : ℕ} {T : SimpleGraph (Fin m)} (hT :
 /-- **F. Gavril's (1974) Subtree-Intersection Characterization (`iff`).** A finite graph `G` is
 chordal iff it is the intersection graph of nonempty connected subtrees of a finite tree. -/
 theorem gavril_chordal_iff_subtree_intersection {V : Type u} [Finite V] (G : SimpleGraph V) :
-    IsChordalGraph G ↔ HasSubtreeIntersectionRep G := by
+    G.IsChordal ↔ HasSubtreeIntersectionRep G := by
   classical
   cases nonempty_fintype V
   constructor
-  · -- `(→)` Induct on `Fintype.card V`.
-    have hmain : ∀ n : ℕ, ∀ (W : Type u) [Fintype W] (H : SimpleGraph W),
-        Fintype.card W = n → IsChordalGraph H → HasSubtreeIntersectionRep H := by
+  · have hmain : ∀ n : ℕ, ∀ (W : Type u) [Fintype W] (H : SimpleGraph W),
+        Fintype.card W = n → H.IsChordal → HasSubtreeIntersectionRep H := by
       intro n
       induction n with
       | zero =>
@@ -1269,7 +892,7 @@ theorem gavril_chordal_iff_subtree_intersection {V : Type u} [Finite V] (G : Sim
             (Finset.card_pos.1 (by simp [hcard]))
         let W' := {u : W // u ≠ v₀}
         let H' : SimpleGraph W' := H.induce {u : W | u ≠ v₀}
-        have hH' : IsChordalGraph H' := isChordalGraph_induce hH _
+        have hH' : H'.IsChordal := hH.induce _
         have hcard' : Fintype.card W' = n := by
           have h1 := Fintype.card_subtype_compl (fun u : W => u = v₀)
           simp only [Fintype.card_unique] at h1
@@ -1286,7 +909,8 @@ theorem gavril_chordal_iff_subtree_intersection {V : Type u} [Finite V] (G : Sim
           · obtain ⟨w₀, hw₀⟩ := helly_subtrees_of_isTree hT' (fun u : N => S' u.val)
               (fun u => hS'_sub u.val) (fun u₁ u₂ => by
                 by_cases heq : u₁.val = u₂.val
-                · rw [heq, Finset.inter_self]; exact (hS'_sub u₂.val).left
+                · rw [heq, Finset.inter_self]
+                  exact (hS'_sub u₂.val).left
                 · have hadj' : H'.Adj u₁.val u₂.val :=
                     hv₀_simp.right _ (Finset.mem_univ _) _ (Finset.mem_univ _)
                       u₁.property u₂.property (fun h => heq (Subtype.ext h))
@@ -1408,416 +1032,136 @@ theorem gavril_chordal_iff_subtree_intersection {V : Type u} [Finite V] (G : Sim
                       ⟨(hcast_iff u hu w').1 (hw_eq ▸ (Finset.mem_inter.1 hw).left),
                        (hcast_iff v hv w').1 (hw_eq ▸ (Finset.mem_inter.1 hw).right)⟩⟩
     exact fun hG => hmain (Fintype.card V) V G rfl hG
-  · -- `(←)` Subtree-intersection graphs are chordal (contradicting `hT.isAcyclic`).
-    rintro ⟨m, T, hT, S, hS_sub, hS_adj⟩ L hL
-    have hk4 : 4 ≤ L.length := hL.left
-    have hstep_inter : ∀ i : Fin L.length,
-        (S (L[i.val]'i.isLt) ∩
-          S (L[(i.val + 1) % L.length]'(Nat.mod_lt _ (by omega)))).Nonempty := fun i =>
-      (hS_adj _ _ (G.ne_of_adj (hole_adj_next hL i))).1 (hole_adj_next hL i)
-    have hdisj_lt : ∀ {i j : Fin L.length}, i.val + 1 < j.val →
-        ¬ (i.val = 0 ∧ j.val + 1 = L.length) →
-        Disjoint (S (L[i.val]'i.isLt)) (S (L[j.val]'j.isLt)) := fun {i j} hgap hwrap => by
-      rw [Finset.disjoint_iff_inter_eq_empty]
-      by_contra hne
-      have hij : i ≠ j := fun h => by have := congrArg Fin.val h; omega
-      exact hole_not_adj_of_lt hL hgap hwrap
-        ((hS_adj _ _ (hole_getElem_ne hL hij)).2 (Finset.ne_empty_iff_nonempty.1 hne))
-    choose w hw using hstep_inter
-    let i0 : Fin L.length := ⟨0, by omega⟩
-    let i1 : Fin L.length := ⟨1, by omega⟩
-    let i2 : Fin L.length := ⟨2, by omega⟩
-    let ilast : Fin L.length := ⟨L.length - 1, by omega⟩
-    have hw_next : ∀ (i j : Fin L.length), i.val + 1 = j.val → w i ∈ S (L[j.val]'j.isLt) :=
-      fun i j hij => by
-        have hmod : (i.val + 1) % L.length = j.val := by rw [hij, Nat.mod_eq_of_lt j.isLt]
-        simpa only [hmod] using (Finset.mem_inter.1 (hw i)).right
-    have hw_last0 : w ilast ∈ S (L[i0.val]'i0.isLt) := by
-      have hmod : (ilast.val + 1) % L.length = i0.val := by
-        dsimp only [ilast, i0]
-        rw [show L.length - 1 + 1 = L.length by omega, Nat.mod_self]
-      simpa only [hmod] using (Finset.mem_inter.1 (hw ilast)).right
-    have hw_00 : w i0 ∈ S (L[i0.val]'i0.isLt) := (Finset.mem_inter.1 (hw i0)).left
-    have hw_01 : w i0 ∈ S (L[i1.val]'i1.isLt) := hw_next i0 i1 rfl
-    have hw_11 : w i1 ∈ S (L[i1.val]'i1.isLt) := (Finset.mem_inter.1 (hw i1)).left
-    have hw_12 : w i1 ∈ S (L[i2.val]'i2.isLt) := hw_next i1 i2 rfl
-    -- First vertex `x` on `P(w ilast, w i0) ⊆ S L[0]` lying in `S L[1]`.
-    let p0 : T.Walk (w ilast) (w i0) := hT.pathTo (w i0) (w ilast)
-    obtain ⟨x, hx_p0, hx_S1, hpref_notS1⟩ :=
-      exists_first_mem_walk p0 (P := (· ∈ S (L[i1.val]'i1.isLt))) hw_01
-    have hx_S0 : x ∈ S (L[i0.val]'i0.isLt) :=
-      pathTo_subset_of_isSubtree hT (hS_sub (L[i0.val]'i0.isLt)) hw_last0 hw_00 x hx_p0
-    have hdisj02 : Disjoint (S (L[i0.val]'i0.isLt)) (S (L[i2.val]'i2.isLt)) :=
-      hdisj_lt (by dsimp only [i0, i2]; omega) (by dsimp only [i0, i2]; omega)
-    have hxy : x ≠ w i1 := fun h => Finset.disjoint_left.1 hdisj02 hx_S0 (h ▸ hw_12)
-    cases hpxy : hT.pathTo (w i1) x with
-    | nil => exact (hxy rfl).elim
-    | @cons _ x' _ hxx' rxy =>
-      have hx'_S1 : x' ∈ S (L[i1.val]'i1.isLt) :=
-        pathTo_subset_of_isSubtree hT (hS_sub (L[i1.val]'i1.isLt)) hx_S1 hw_11 x'
-          (by rw [hpxy]; exact List.mem_cons_of_mem _ (SimpleGraph.Walk.start_mem_support _))
-      have hstep_arc : ∀ (a : Fin L.length), 2 ≤ a.val →
-          ∃ q : T.Walk (w ⟨a.val - 1, by omega⟩) (w a), s(x, x') ∉ q.edges := fun a ha2 => by
-        have hmem_l : w ⟨a.val - 1, by omega⟩ ∈ S (L[a.val]'a.isLt) :=
-          hw_next ⟨a.val - 1, by omega⟩ a (by dsimp; omega)
-        refine ⟨hT.pathTo (w a) (w ⟨a.val - 1, by omega⟩), fun hedge => ?_⟩
-        have hsub_Sa := pathTo_subset_of_isSubtree hT (hS_sub (L[a.val]'a.isLt)) hmem_l
-          (Finset.mem_inter.1 (hw a)).left
-        by_cases ha_eq2 : a.val = 2
-        · have hx_in := hsub_Sa x (SimpleGraph.Walk.fst_mem_support_of_mem_edges _ hedge)
-          exact Finset.disjoint_left.1 hdisj02 hx_S0 (by simpa only [i2, ha_eq2] using hx_in)
-        · have hx'_in := hsub_Sa x' (SimpleGraph.Walk.snd_mem_support_of_mem_edges _ hedge)
-          have hdisj1a : Disjoint (S (L[i1.val]'i1.isLt)) (S (L[a.val]'a.isLt)) :=
-            hdisj_lt (by dsimp only [i1]; omega) (by dsimp only [i1]; omega)
-          exact Finset.disjoint_left.1 hdisj1a hx'_S1 hx'_in
-      have hwalk_arc : ∀ (d : ℕ) (a : Fin L.length), a.val = 2 + d →
-          ∃ q : T.Walk (w i1) (w a), s(x, x') ∉ q.edges := by
-        intro d
-        induction d with
-        | zero =>
-          intro a ha
-          have hprev : (⟨a.val - 1, by omega⟩ : Fin L.length) = i1 :=
-            Fin.ext (by dsimp only [i1]; omega)
-          rw [← hprev]
-          exact hstep_arc a (by omega)
-        | succ d ih =>
-          intro a ha
-          let a' : Fin L.length := ⟨a.val - 1, by omega⟩
-          obtain ⟨q₁, hq₁⟩ := ih a' (by dsimp only [a']; omega)
-          obtain ⟨q₂, hq₂⟩ := hstep_arc a (by omega)
-          refine ⟨q₁.append q₂, fun hedge => ?_⟩
-          rcases List.mem_append.1 (SimpleGraph.Walk.edges_append q₁ q₂ ▸ hedge) with h1 | h2
-          · exact hq₁ h1
-          · exact hq₂ h2
-      obtain ⟨qarc', hqarc'⟩ := hwalk_arc (L.length - 3) ilast (by dsimp only [ilast]; omega)
-      have hpref_edge : s(x, x') ∉ (p0.takeUntil x hx_p0).edges := fun hedge =>
-        hpref_notS1 x' (SimpleGraph.Walk.snd_mem_support_of_mem_edges _ hedge) hxx'.ne' hx'_S1
-      have hrxy_edge : s(x, x') ∉ rxy.edges := by
-        have hnd := (hT.isPath_pathTo (w i1) x).edges_nodup
-        rw [hpxy, SimpleGraph.Walk.edges_cons, List.nodup_cons] at hnd
-        exact hnd.left
-      let w_back : T.Walk x' x := (rxy.append qarc').append (p0.takeUntil x hx_p0)
-      have hw_back_edge : s(x, x') ∉ w_back.edges := by
-        simp only [w_back, SimpleGraph.Walk.edges_append, List.mem_append, not_or]
-        exact ⟨⟨hrxy_edge, hqarc'⟩, hpref_edge⟩
-      have hbyp_edge : s(x, x') ∉ w_back.bypass.edges := fun h =>
-        hw_back_edge (SimpleGraph.Walk.edges_bypass_subset_edges _ h)
-      exact hT.isAcyclic _ ((SimpleGraph.Walk.cons_isCycle_iff w_back.bypass hxx').mpr
-        ⟨w_back.bypass_isPath, hbyp_edge⟩)
+  · rintro ⟨m, T, hT, S, hS_sub, hS_adj⟩
+    rw [(dirac_fulkerson_gross_chordal_iff G).right]
+    obtain ⟨r⟩ := hT.connected.nonempty
+    let depth : Fin m → ℕ := fun w => (hT.pathTo r w).length
+    have htop_ex : ∀ v : V, ∃ t ∈ S v, ∀ z ∈ S v, depth t ≤ depth z := fun v =>
+      Finset.exists_min_image (S v) depth (hS_sub v).left
+    choose top htop_mem htop_min using htop_ex
+    have htop_on_path : ∀ v : V, ∀ z ∈ S v, top v ∈ (hT.pathTo r z).support := by
+      intro v z hz
+      let pz := hT.pathTo r z
+      let pt := hT.pathTo r (top v)
+      obtain ⟨w, hwz, hwt, hfirst⟩ :=
+        exists_first_mem_walk pz (P := (· ∈ pt.support)) pt.end_mem_support
+      have hpath : ((pz.takeUntil w hwz).append (pt.takeUntil w hwt).reverse).IsPath := by
+        rw [SimpleGraph.Walk.isPath_def, SimpleGraph.Walk.support_append, List.nodup_append]
+        refine ⟨((hT.isPath_pathTo r z).takeUntil hwz).support_nodup,
+          (((hT.isPath_pathTo r (top v)).takeUntil hwt).reverse).support_nodup.tail,
+          fun a ha b hb hab => ?_⟩
+        subst hab
+        have hbw : a ≠ w := fun h => by
+          have hnd := (((hT.isPath_pathTo r (top v)).takeUntil hwt).reverse).support_nodup
+          have hcons : ((hT.pathTo r (top v)).takeUntil w hwt).reverse.support =
+              w :: ((hT.pathTo r (top v)).takeUntil w hwt).reverse.support.tail := by
+            cases ((hT.pathTo r (top v)).takeUntil w hwt).reverse <;> rfl
+          rw [hcons, List.nodup_cons] at hnd
+          exact hnd.left (h ▸ hb)
+        exact hfirst a ha hbw (pt.support_takeUntil_subset_support hwt
+          (by simpa only [SimpleGraph.Walk.support_reverse, List.mem_reverse] using
+            List.mem_of_mem_tail hb))
+      have hwS : w ∈ S v := pathTo_subset_of_isSubtree hT (hS_sub v) hz (htop_mem v) w <| by
+        rw [← hT.eq_pathTo (top v) hpath, SimpleGraph.Walk.mem_support_append_iff]
+        exact Or.inl (SimpleGraph.Walk.end_mem_support _)
+      have hwt_eq : w = top v := by_contra fun hne => by
+        have hlt : depth w < depth (top v) := by
+          have hdrop : pt.dropUntil w hwt = hT.pathTo r w :=
+            hT.eq_pathTo r ((hT.isPath_pathTo r (top v)).dropUntil hwt)
+          dsimp only [depth]
+          rw [← hdrop]
+          exact pt.length_dropUntil_lt_length hwt hne
+        exact not_le_of_gt hlt (htop_min v w hwS)
+      exact hwt_eq ▸ hwz
+    intro U hUne
+    obtain ⟨v, hvU, hvmax⟩ := Finset.exists_max_image U (fun u => depth (top u)) hUne
+    have htop_in_nbr : ∀ u ∈ U, G.Adj v u → top v ∈ S u := fun u huU hvu => by
+      obtain ⟨z, hz⟩ := (hS_adj v u (G.ne_of_adj hvu)).1 hvu
+      have hzv : top v ∈ (hT.pathTo r z).support := htop_on_path v z (Finset.mem_inter.1 hz).left
+      have hzu : top u ∈ (hT.pathTo r z).support := htop_on_path u z (Finset.mem_inter.1 hz).right
+      have htake : top v ∈ ((hT.pathTo r z).takeUntil (top u) hzu).support := by
+        by_contra hnot
+        have hne : top v ≠ top u := fun h => by
+          rw [h] at hnot
+          exact hnot (SimpleGraph.Walk.end_mem_support _)
+        have hdrop_mem : top v ∈ ((hT.pathTo r z).dropUntil (top u) hzu).support := by
+          have hsp := (hT.pathTo r z).take_spec hzu
+          rw [← hsp, SimpleGraph.Walk.mem_support_append_iff] at hzv
+          exact hzv.resolve_left hnot
+        have h1 : (hT.pathTo r z).dropUntil (top u) hzu = hT.pathTo r (top u) :=
+          hT.eq_pathTo r ((hT.isPath_pathTo r z).dropUntil hzu)
+        have h2 : ((hT.pathTo r z).dropUntil (top u) hzu).dropUntil (top v) hdrop_mem =
+            hT.pathTo r (top v) :=
+          hT.eq_pathTo r (((hT.isPath_pathTo r z).dropUntil hzu).dropUntil hdrop_mem)
+        have hlt : depth (top v) < depth (top u) := by
+          dsimp only [depth]
+          rw [← h1, ← h2]
+          exact SimpleGraph.Walk.length_dropUntil_lt_length hdrop_mem hne
+        exact not_le_of_gt hlt (hvmax u huU)
+      have heq : (hT.pathTo r z).takeUntil (top u) hzu = hT.pathTo (top u) z :=
+        hT.eq_pathTo (top u) ((hT.isPath_pathTo r z).takeUntil hzu)
+      exact pathTo_subset_of_isSubtree hT (hS_sub u) (Finset.mem_inter.1 hz).right (htop_mem u)
+        (top v) (heq ▸ htake)
+    exact ⟨v, hvU, hvU, fun x hx y hy hvx hvy hxy =>
+      (hS_adj x y hxy).2 ⟨top v, Finset.mem_inter.2 ⟨htop_in_nbr x hx hvx, htop_in_nbr y hy hvy⟩⟩⟩
 
-/-! ### 2. C. Berge (1961) perfect graphs & L. Lovász's (1972) Perfect Graph Theorem -/
+/-! ### 2. L. Lovász's (1972) Replication Lemma & Perfect Graph Theorem -/
 
-/-- Computable induced clique number `ω(G[S])` (`0` when `S = ∅`). -/
-@[expose] def inducedCliqueNum {V : Type u} [DecidableEq V] (G : SimpleGraph V)
-    [DecidableRel G.Adj] (S : Finset V) : ℕ :=
-  (S.powerset.filter (fun C => ∀ x ∈ C, ∀ y ∈ C, x ≠ y → G.Adj x y)).sup Finset.card
+private theorem induce_compl {V : Type*} (G : SimpleGraph V) (s : Set V) :
+    Gᶜ.induce s = (G.induce s)ᶜ := by
+  ext ⟨a, ha⟩ ⟨b, hb⟩
+  simp only [SimpleGraph.induce_adj, SimpleGraph.compl_adj, ne_eq, Subtype.mk.injEq]
 
-/-- Computable induced independence number `α(G[S])` (`0` when `S = ∅`). -/
-@[expose] def inducedIndepNum {V : Type u} [DecidableEq V] (G : SimpleGraph V)
-    [DecidableRel G.Adj] (S : Finset V) : ℕ :=
-  (S.powerset.filter (fun I => ∀ x ∈ I, ∀ y ∈ I, x ≠ y → ¬ G.Adj x y)).sup Finset.card
+private theorem card_le_indepNum_mul_of_colorable {V : Type*} [Fintype V] {G : SimpleGraph V}
+    {k : ℕ} (hc : G.Colorable k) : Fintype.card V ≤ G.indepNum * k := by
+  classical
+  obtain ⟨c⟩ := hc
+  have hfib : ∀ i : Fin k, (Finset.univ.filter fun v : V => c v = i).card ≤ G.indepNum := fun i =>
+    SimpleGraph.IsIndepSet.card_le_indepNum fun u hu v hv _ hadj =>
+      c.valid hadj ((Finset.mem_filter.1 hu).right.trans (Finset.mem_filter.1 hv).right.symm)
+  calc Fintype.card V
+      = ∑ i : Fin k, (Finset.univ.filter fun v : V => c v = i).card := by
+          rw [← Finset.card_univ]
+          exact Finset.card_eq_sum_card_fiberwise (fun _ _ => Finset.mem_univ _)
+    _ ≤ ∑ _ : Fin k, G.indepNum := Finset.sum_le_sum fun i _ => hfib i
+    _ = G.indepNum * k := by
+          rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, Nat.mul_comm]
 
-/-- Computable induced chromatic number `χ(G[S])` (`0` when `S = ∅`). -/
-@[expose] def inducedChromNum {V : Type u} [DecidableEq V] (G : SimpleGraph V)
-    [DecidableRel G.Adj] (S : Finset V) : ℕ :=
-  ((Finset.range (S.card + 1)).filter (fun k =>
-    ∃ c : {x // x ∈ S} → Fin k,
-      ∀ x y : {x // x ∈ S}, G.Adj x.val y.val → c x ≠ c y)).fold min S.card id
-
-/-- C. Berge (1961) perfection: `χ(G[S]) = ω(G[S])` for every finite induced subgraph `G[S]`
-(`S : Finset V`). -/
-@[expose] def IsBergePerfect {V : Type u} [DecidableEq V] (G : SimpleGraph V)
-    [DecidableRel G.Adj] : Prop :=
-  ∀ S : Finset V, inducedChromNum G S = inducedCliqueNum G S
-
-/-- Computable decidability of `IsBergePerfect G` on finite graphs. -/
-instance instDecidableIsBergePerfect {V : Type u} [Fintype V] [DecidableEq V]
-    (G : SimpleGraph V) [DecidableRel G.Adj] : Decidable (IsBergePerfect G) :=
-  inferInstanceAs (Decidable (∀ S : Finset V, inducedChromNum G S = inducedCliqueNum G S))
-
-private theorem fold_min_pred {s : Finset ℕ} {b : ℕ} {P : ℕ → Prop}
-    (hb : P b) (hs : ∀ k ∈ s, P k) : P (s.fold min b id) := by
-  induction s using Finset.induction_on with
-  | empty => simpa using hb
-  | insert a s ha ih =>
-    rw [Finset.fold_insert ha]
-    change P (min a (s.fold min b id))
-    rcases le_total a (s.fold min b id) with hle | hle
-    · rw [min_eq_left hle]
-      exact hs a (Finset.mem_insert_self a s)
-    · rw [min_eq_right hle]
-      exact ih fun k hk => hs k (Finset.mem_insert_of_mem hk)
-
-private theorem exists_subset_card_eq_powerset_sup {V : Type u} [DecidableEq V]
-    (S : Finset V) (R : V → V → Prop) [DecidableRel R] :
-    ∃ A ⊆ S, (∀ x ∈ A, ∀ y ∈ A, x ≠ y → R x y) ∧
-      A.card = (S.powerset.filter (fun A => ∀ x ∈ A, ∀ y ∈ A, x ≠ y → R x y)).sup Finset.card := by
-  let F := S.powerset.filter (fun A => ∀ x ∈ A, ∀ y ∈ A, x ≠ y → R x y)
-  have hFne : F.Nonempty := ⟨∅, Finset.mem_filter.2 ⟨Finset.mem_powerset.2 (Finset.empty_subset S),
-    fun _ hx => (Finset.notMem_empty _ hx).elim⟩⟩
-  obtain ⟨A, hAF, hAeq⟩ := Finset.exists_mem_eq_sup F hFne Finset.card
-  rw [Finset.mem_filter, Finset.mem_powerset] at hAF
-  exact ⟨A, hAF.left, hAF.right, hAeq.symm⟩
-
-private theorem card_le_inducedCliqueNum {V : Type u} [DecidableEq V] {G : SimpleGraph V}
-    [DecidableRel G.Adj] {S C : Finset V} (hCS : C ⊆ S) (hC : G.IsClique (C : Set V)) :
-    C.card ≤ inducedCliqueNum G S := by
-  unfold inducedCliqueNum
-  exact Finset.le_sup (f := Finset.card)
-    (Finset.mem_filter.2 ⟨Finset.mem_powerset.2 hCS, fun x hx y hy hne => hC hx hy hne⟩)
-
-private theorem exists_clique_card_eq_inducedCliqueNum {V : Type u} [DecidableEq V]
-    (G : SimpleGraph V) [DecidableRel G.Adj] (S : Finset V) :
-    ∃ C ⊆ S, G.IsClique (C : Set V) ∧ C.card = inducedCliqueNum G S := by
-  obtain ⟨C, hCS, hC, hcard⟩ := exists_subset_card_eq_powerset_sup S G.Adj
-  exact ⟨C, hCS, fun x hx y hy hne => hC x hx y hy hne, hcard⟩
-
-private theorem card_le_inducedIndepNum {V : Type u} [DecidableEq V] {G : SimpleGraph V}
-    [DecidableRel G.Adj] {S I : Finset V} (hIS : I ⊆ S) (hI : G.IsIndepSet (I : Set V)) :
-    I.card ≤ inducedIndepNum G S := by
-  unfold inducedIndepNum
-  exact Finset.le_sup (f := Finset.card)
-    (Finset.mem_filter.2 ⟨Finset.mem_powerset.2 hIS, fun x hx y hy hne => hI hx hy hne⟩)
-
-private theorem exists_indep_card_eq_inducedIndepNum {V : Type u} [DecidableEq V]
-    (G : SimpleGraph V) [DecidableRel G.Adj] (S : Finset V) :
-    ∃ I ⊆ S, G.IsIndepSet (I : Set V) ∧ I.card = inducedIndepNum G S := by
-  obtain ⟨I, hIS, hI, hcard⟩ := exists_subset_card_eq_powerset_sup S (fun x y => ¬ G.Adj x y)
-  exact ⟨I, hIS, fun x hx y hy hne => hI x hx y hy hne, hcard⟩
-
-private theorem inducedCliqueNum_mono {V : Type u} [DecidableEq V] {G : SimpleGraph V}
-    [DecidableRel G.Adj] {T S : Finset V} (hTS : T ⊆ S) :
-    inducedCliqueNum G T ≤ inducedCliqueNum G S := by
-  obtain ⟨C, hCT, hC, hcard⟩ := exists_clique_card_eq_inducedCliqueNum G T
-  rw [← hcard]
-  exact card_le_inducedCliqueNum (hCT.trans hTS) hC
-
-private theorem two_le_inducedCliqueNum_of_adj {V : Type u} [DecidableEq V] {G : SimpleGraph V}
-    [DecidableRel G.Adj] {S : Finset V} {x y : V} (hx : x ∈ S) (hy : y ∈ S) (hxy : G.Adj x y) :
-    2 ≤ inducedCliqueNum G S := by
-  have hclq : G.IsClique (({x, y} : Finset V) : Set V) := by
-    rw [Finset.coe_insert, Finset.coe_singleton, SimpleGraph.isClique_insert]
-    exact ⟨by simp, fun _ hz _ => (Set.mem_singleton_iff.1 hz).symm ▸ hxy⟩
-  have hle := card_le_inducedCliqueNum (Finset.insert_subset hx (Finset.singleton_subset_iff.2 hy))
-    hclq
-  rwa [Finset.card_pair (G.ne_of_adj hxy)] at hle
-
-private theorem colorable_inducedChromNum {V : Type u} [DecidableEq V]
-    (G : SimpleGraph V) [DecidableRel G.Adj] (S : Finset V) :
-    (G.induce (S : Set V)).Colorable (inducedChromNum G S) := by
-  unfold inducedChromNum
-  refine fold_min_pred ?_ fun k hk => ?_
-  · simpa only [Finset.coe_sort_coe, Fintype.card_coe] using
-      (G.induce (S : Set V)).colorable_of_fintype
-  · obtain ⟨c, hc⟩ := (Finset.mem_filter.1 hk).right
-    exact ⟨SimpleGraph.Coloring.mk c fun hadj => hc _ _ hadj⟩
-
-private theorem inducedChromNum_le_of_colorable {V : Type u} [DecidableEq V]
-    {G : SimpleGraph V} [DecidableRel G.Adj] {S : Finset V} {k : ℕ}
-    (hc : (G.induce (S : Set V)).Colorable k) : inducedChromNum G S ≤ k := by
-  unfold inducedChromNum
-  by_cases hk : k ≤ S.card
-  · obtain ⟨c⟩ := hc
-    exact (Finset.fold_min_le k).2 (Or.inr ⟨k, Finset.mem_filter.2
-      ⟨Finset.mem_range.2 (Nat.lt_succ_of_le hk), c, fun _ _ hadj => c.valid hadj⟩, le_rfl⟩)
-  · exact (Finset.fold_min_le k).2 (Or.inl (by omega))
-
-private theorem inducedChromNum_le_iff {V : Type u} [DecidableEq V]
-    {G : SimpleGraph V} [DecidableRel G.Adj] {S : Finset V} {k : ℕ} :
-    inducedChromNum G S ≤ k ↔ (G.induce (S : Set V)).Colorable k :=
-  ⟨fun h => (colorable_inducedChromNum G S).mono h, inducedChromNum_le_of_colorable⟩
-
-private theorem colorable_succ_of_indep_sdiff {V : Type u} [DecidableEq V]
-    {G : SimpleGraph V} {S I : Finset V} {k : ℕ}
-    (hI : G.IsIndepSet (I : Set V))
-    (hcol : (G.induce ((S \ I : Finset V) : Set V)).Colorable k) :
-    (G.induce (S : Set V)).Colorable (k + 1) := by
+private theorem colorable_succ_of_indep_compl {V : Type*} {G : SimpleGraph V}
+    {I : Finset V} {k : ℕ} (hI : G.IsIndepSet (I : Set V))
+    (hcol : (G.induce (I : Set V)ᶜ).Colorable k) : G.Colorable (k + 1) := by
+  classical
   obtain ⟨c⟩ := hcol
   refine ⟨SimpleGraph.Coloring.mk (fun x =>
-    if hxI : x.val ∈ I then ⟨k, Nat.lt_succ_self k⟩
-    else ⟨(c ⟨x.val, Finset.mem_sdiff.2 ⟨x.prop, hxI⟩⟩).val,
-      Nat.lt_succ_of_lt (c ⟨x.val, Finset.mem_sdiff.2 ⟨x.prop, hxI⟩⟩).isLt⟩) ?_⟩
+    if hx : x ∈ I then Fin.last k else (c ⟨x, hx⟩).castSucc) ?_⟩
   intro x y hadj heq
-  by_cases hxI : x.val ∈ I <;> by_cases hyI : y.val ∈ I <;>
-    simp only [hxI, hyI, ↓reduceDIte] at heq
-  · exact hI hxI hyI (G.ne_of_adj hadj) hadj
-  · exact Nat.ne_of_gt (c ⟨y.val, Finset.mem_sdiff.2 ⟨y.prop, hyI⟩⟩).isLt (congrArg Fin.val heq)
-  · exact Nat.ne_of_lt (c ⟨x.val, Finset.mem_sdiff.2 ⟨x.prop, hxI⟩⟩).isLt (congrArg Fin.val heq)
-  · exact c.valid (v := ⟨x.val, Finset.mem_sdiff.2 ⟨x.prop, hxI⟩⟩)
-      (w := ⟨y.val, Finset.mem_sdiff.2 ⟨y.prop, hyI⟩⟩) hadj
-      (Fin.ext (congrArg (Fin.val (n := k + 1)) heq))
+  by_cases hx : x ∈ I <;> by_cases hy : y ∈ I <;> simp only [hx, hy, ↓reduceDIte] at heq
+  · exact hI hx hy (G.ne_of_adj hadj) hadj
+  · exact Fin.castSucc_ne_last _ heq.symm
+  · exact Fin.castSucc_ne_last _ heq
+  · exact c.valid (v := ⟨x, hx⟩) (w := ⟨y, hy⟩) hadj (Fin.castSucc_injective k heq)
 
-private theorem inducedInvariants_congr {V W : Type u} [DecidableEq V] [DecidableEq W]
-    {G : SimpleGraph V} [DecidableRel G.Adj] {H : SimpleGraph W} [DecidableRel H.Adj]
-    {S : Finset V} {T : Finset W} (e : {x // x ∈ S} ≃ {y // y ∈ T})
-    (hadj : ∀ a b : {x // x ∈ S}, G.Adj a.val b.val ↔ H.Adj (e a).val (e b).val) :
-    inducedCliqueNum G S = inducedCliqueNum H T ∧
-      inducedChromNum G S = inducedChromNum H T := by
-  have hle : ∀ {A B : Type u} [DecidableEq A] [DecidableEq B]
-      {G₁ : SimpleGraph A} [DecidableRel G₁.Adj] {G₂ : SimpleGraph B} [DecidableRel G₂.Adj]
-      {S₁ : Finset A} {S₂ : Finset B} (f : {x // x ∈ S₁} ≃ {y // y ∈ S₂}),
-      (∀ a b, G₁.Adj a.val b.val ↔ G₂.Adj (f a).val (f b).val) →
-      inducedCliqueNum G₁ S₁ ≤ inducedCliqueNum G₂ S₂ ∧
-        inducedChromNum G₁ S₁ ≤ inducedChromNum G₂ S₂ := by
-    intro A B _ _ G₁ _ G₂ _ S₁ S₂ f hf
-    constructor
-    · obtain ⟨C, hCS₁, hC, hcard⟩ := exists_clique_card_eq_inducedCliqueNum G₁ S₁
-      let C' : Finset B := C.attach.image fun x => (f ⟨x.val, hCS₁ x.prop⟩).val
-      have hC'sub : C' ⊆ S₂ := by
-        intro y hy
-        rcases Finset.mem_image.1 hy with ⟨x, _, rfl⟩
-        exact (f ⟨x.val, hCS₁ x.prop⟩).prop
-      have hC'clq : G₂.IsClique (C' : Set B) := by
-        intro y₁ hy₁ y₂ hy₂ hne
-        rcases Finset.mem_image.1 hy₁ with ⟨x₁, _, rfl⟩
-        rcases Finset.mem_image.1 hy₂ with ⟨x₂, _, rfl⟩
-        have hxne : x₁.val ≠ x₂.val := fun h => hne (by
-          have : (⟨x₁.val, hCS₁ x₁.prop⟩ : {x // x ∈ S₁}) = ⟨x₂.val, hCS₁ x₂.prop⟩ := Subtype.ext h
-          rw [this])
-        exact (hf ⟨x₁.val, hCS₁ x₁.prop⟩ ⟨x₂.val, hCS₁ x₂.prop⟩).1 (hC x₁.prop x₂.prop hxne)
-      have hC'card : C'.card = C.card := by
-        rw [Finset.card_image_of_injective]
-        · exact Finset.card_attach
-        · intro x₁ x₂ heq
-          exact Subtype.ext
-            (congrArg (fun z : {x // x ∈ S₁} => z.val) (f.injective (Subtype.ext heq)))
-      rw [← hcard, ← hC'card]
-      exact card_le_inducedCliqueNum hC'sub hC'clq
-    · obtain ⟨c⟩ := colorable_inducedChromNum G₂ S₂
-      exact inducedChromNum_le_of_colorable
-        ⟨SimpleGraph.Coloring.mk (fun x => c (f x)) fun {a b} hab => c.valid ((hf a b).1 hab)⟩
-  have hadj_symm : ∀ a b : {y // y ∈ T},
-      H.Adj a.val b.val ↔ G.Adj (e.symm a).val (e.symm b).val := fun a b => by
-    have := hadj (e.symm a) (e.symm b)
-    simpa only [Equiv.apply_symm_apply] using this.symm
-  obtain ⟨hω1, hχ1⟩ := hle e hadj
-  obtain ⟨hω2, hχ2⟩ := hle e.symm hadj_symm
-  exact ⟨le_antisymm hω1 hω2, le_antisymm hχ1 hχ2⟩
-
-/-- Empty-set boundary values, `ω ≤ χ`, `|S| ≤ α * χ`, and complement duality `α(G) = ω(Gᶜ)`. -/
-theorem inducedGraphInvariants_basic {V : Type u} [DecidableEq V]
-    (G : SimpleGraph V) [DecidableRel G.Adj] (S : Finset V) :
-    inducedCliqueNum G ∅ = 0 ∧
-      inducedIndepNum G ∅ = 0 ∧
-      inducedChromNum G ∅ = 0 ∧
-      inducedCliqueNum G S ≤ inducedChromNum G S ∧
-      S.card ≤ inducedIndepNum G S * inducedChromNum G S ∧
-      inducedCliqueNum Gᶜ S = inducedIndepNum G S ∧
-      inducedIndepNum Gᶜ S = inducedCliqueNum G S := by
-  have hω0 : inducedCliqueNum G ∅ = 0 := by
-    obtain ⟨C, hC, _, hcard⟩ := exists_clique_card_eq_inducedCliqueNum G ∅
-    rw [Finset.subset_empty.1 hC, Finset.card_empty] at hcard
-    exact hcard.symm
-  have hα0 : inducedIndepNum G ∅ = 0 := by
-    obtain ⟨I, hI, _, hcard⟩ := exists_indep_card_eq_inducedIndepNum G ∅
-    rw [Finset.subset_empty.1 hI, Finset.card_empty] at hcard
-    exact hcard.symm
-  have hχ0 : inducedChromNum G ∅ = 0 := Nat.eq_zero_of_le_zero <|
-    inducedChromNum_le_of_colorable ⟨SimpleGraph.Coloring.mk
-      (fun x => (Finset.notMem_empty _ x.prop).elim)
-      fun {x} => (Finset.notMem_empty _ x.prop).elim⟩
-  have hωχ : inducedCliqueNum G S ≤ inducedChromNum G S := by
-    obtain ⟨C, hCS, hC, hcard⟩ := exists_clique_card_eq_inducedCliqueNum G S
-    let C' : Finset (S : Set V) := C.attach.map
-      ⟨fun x => ⟨x.val, hCS x.prop⟩, fun _ _ h => Subtype.ext (Subtype.mk.inj h)⟩
-    have hC' : (G.induce (S : Set V)).IsClique (C' : Set (S : Set V)) := by
-      rintro x hx y hy hne
-      obtain ⟨a, _, rfl⟩ := Finset.mem_map.1 (Finset.mem_coe.1 hx)
-      obtain ⟨b, _, rfl⟩ := Finset.mem_map.1 (Finset.mem_coe.1 hy)
-      exact hC a.prop b.prop fun h => hne (Subtype.ext h)
-    have hle := hC'.card_le_of_colorable (colorable_inducedChromNum G S)
-    simpa only [C', Finset.card_map, Finset.card_attach, hcard] using hle
-  have hcard : S.card ≤ inducedIndepNum G S * inducedChromNum G S := by
-    obtain ⟨c⟩ := colorable_inducedChromNum G S
-    let k := inducedChromNum G S
-    have hfib : ∀ i : Fin k,
-        (Finset.univ.filter (fun x : {v // v ∈ S} => c x = i)).card ≤ inducedIndepNum G S := by
-      intro i
-      let I : Finset V :=
-        (Finset.univ.filter (fun x : {v // v ∈ S} => c x = i)).image Subtype.val
-      have hIS : I ⊆ S := by
-        intro v hv
-        rcases Finset.mem_image.1 hv with ⟨x, _, rfl⟩
-        exact x.prop
-      have hI : G.IsIndepSet (I : Set V) := by
-        intro u hu v hv _ hadj
-        rcases Finset.mem_image.1 hu with ⟨x, hx, rfl⟩
-        rcases Finset.mem_image.1 hv with ⟨y, hy, rfl⟩
-        exact c.valid hadj
-          ((Finset.mem_filter.1 hx).right.trans (Finset.mem_filter.1 hy).right.symm)
-      rw [← Finset.card_image_of_injective _ Subtype.val_injective]
-      exact card_le_inducedIndepNum hIS hI
-    have hsum : S.card =
-        ∑ i : Fin k, (Finset.univ.filter (fun x : {v // v ∈ S} => c x = i)).card := by
-      rw [← Fintype.card_coe, ← Finset.card_univ]
-      exact Finset.card_eq_sum_card_fiberwise
-        (s := (Finset.univ : Finset {v // v ∈ S})) (t := (Finset.univ : Finset (Fin k)))
-        (f := c) (fun _ _ => Finset.mem_univ _)
-    calc S.card
-        = ∑ i : Fin k, (Finset.univ.filter (fun x : {v // v ∈ S} => c x = i)).card := hsum
-      _ ≤ ∑ _i : Fin k, inducedIndepNum G S := Finset.sum_le_sum fun i _ => hfib i
-      _ = k * inducedIndepNum G S := by
-          rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
-      _ = inducedIndepNum G S * inducedChromNum G S := Nat.mul_comm _ _
-  have hcompl1 : inducedCliqueNum Gᶜ S = inducedIndepNum G S :=
-    Finset.sup_congr (Finset.ext fun C => by
-      simp only [Finset.mem_filter, Finset.mem_powerset, SimpleGraph.compl_adj]
-      exact ⟨fun ⟨hCS, h⟩ => ⟨hCS, fun x hx y hy hne => (h x hx y hy hne).right⟩,
-        fun ⟨hCS, h⟩ => ⟨hCS, fun x hx y hy hne => ⟨hne, h x hx y hy hne⟩⟩⟩) fun _ _ => rfl
-  have hcompl2 : inducedIndepNum Gᶜ S = inducedCliqueNum G S :=
-    Finset.sup_congr (Finset.ext fun C => by
-      simp only [Finset.mem_filter, Finset.mem_powerset, SimpleGraph.compl_adj]
-      exact ⟨fun ⟨hCS, h⟩ => ⟨hCS, fun x hx y hy hne =>
-          by_contra fun hnadj => h x hx y hy hne ⟨hne, hnadj⟩⟩,
-        fun ⟨hCS, h⟩ => ⟨hCS, fun x hx y hy hne hp => hp.right (h x hx y hy hne)⟩⟩) fun _ _ => rfl
-  exact ⟨hω0, hα0, hχ0, hωχ, hcard, hcompl1, hcompl2⟩
-
-/-- Bridge between the computable invariants on `Finset.univ` and Mathlib's noncomputable
-`SimpleGraph.cliqueNum`, `SimpleGraph.indepNum`, and `SimpleGraph.chromaticNumber`. -/
-theorem inducedGraphInvariants_univ_eq_mathlib {V : Type u} [Fintype V] [DecidableEq V]
-    (G : SimpleGraph V) [DecidableRel G.Adj] :
-    inducedCliqueNum G Finset.univ = G.cliqueNum ∧
-      inducedIndepNum G Finset.univ = G.indepNum ∧
-      (inducedChromNum G Finset.univ : ℕ∞) = G.chromaticNumber := by
-  have hω : inducedCliqueNum G Finset.univ = G.cliqueNum := by
-    apply le_antisymm
-    · obtain ⟨C, _, hC, hcard⟩ := exists_clique_card_eq_inducedCliqueNum G Finset.univ
-      rw [← hcard]
-      exact hC.card_le_cliqueNum
-    · obtain ⟨C, hC⟩ := G.exists_isNClique_cliqueNum
-      rw [← hC.card_eq]
-      exact card_le_inducedCliqueNum (Finset.subset_univ C) hC.isClique
-  have hα : inducedIndepNum G Finset.univ = G.indepNum := by
-    apply le_antisymm
-    · obtain ⟨I, _, hI, hcard⟩ := exists_indep_card_eq_inducedIndepNum G Finset.univ
-      rw [← hcard]
-      exact hI.card_le_indepNum
-    · obtain ⟨I, hI⟩ := G.exists_isNIndepSet_indepNum
-      rw [← hI.card_eq]
-      exact card_le_inducedIndepNum (Finset.subset_univ I) hI.isIndepSet
-  have hχ : (inducedChromNum G Finset.univ : ℕ∞) = G.chromaticNumber := by
-    have hcol_iff : ∀ k : ℕ,
-        (G.induce ((Finset.univ : Finset V) : Set V)).Colorable k ↔ G.Colorable k := by
-      intro k
-      constructor
-      · rintro ⟨c⟩
-        exact ⟨SimpleGraph.Coloring.mk (fun v => c ⟨v, Finset.mem_univ v⟩)
-          fun hadj => c.valid hadj⟩
-      · rintro ⟨c⟩
-        exact ⟨SimpleGraph.Coloring.mk (fun x => c x.val) fun hadj => c.valid hadj⟩
-    apply le_antisymm
-    · have hfin : G.chromaticNumber ≠ ⊤ :=
-        (G.chromaticNumber_le_card.trans_lt (ENat.natCast_lt_top (Fintype.card V))).ne
-      have hcol : G.Colorable G.chromaticNumber.toNat :=
-        SimpleGraph.colorable_chromaticNumber_of_fintype G
-      have hle : inducedChromNum G Finset.univ ≤ G.chromaticNumber.toNat :=
-        inducedChromNum_le_of_colorable ((hcol_iff _).2 hcol)
-      calc (inducedChromNum G Finset.univ : ℕ∞)
-          ≤ (G.chromaticNumber.toNat : ℕ∞) := Nat.cast_le.2 hle
-        _ = G.chromaticNumber := ENat.natCast_toNat hfin
-    · exact SimpleGraph.chromaticNumber_le_iff_colorable.2
-        ((hcol_iff _).1 (colorable_inducedChromNum G Finset.univ))
-  exact ⟨hω, hα, hχ⟩
+private theorem induce_induce_invariants {V : Type*} (G : SimpleGraph V) (S : Finset V)
+    (T : Finset (S : Set V)) :
+    ((G.induce (S : Set V)).induce (T : Set (S : Set V))).cliqueNum =
+      (G.induce ((T.map ⟨Subtype.val, Subtype.val_injective⟩ : Finset V) : Set V)).cliqueNum ∧
+    ((G.induce (S : Set V)).induce (T : Set (S : Set V))).indepNum =
+      (G.induce ((T.map ⟨Subtype.val, Subtype.val_injective⟩ : Finset V) : Set V)).indepNum := by
+  let f : ↥(T : Set (S : Set V)) →
+      ↥((T.map ⟨Subtype.val, Subtype.val_injective⟩ : Finset V) : Set V) :=
+    fun x => ⟨x.val.val, Finset.mem_map.2 ⟨x.val, x.prop, rfl⟩⟩
+  let e : (G.induce (S : Set V)).induce (T : Set (S : Set V)) ≃g
+      G.induce ((T.map ⟨Subtype.val, Subtype.val_injective⟩ : Finset V) : Set V) :=
+    { toEquiv := Equiv.ofBijective f
+        ⟨fun ⟨⟨a, _⟩, _⟩ ⟨⟨b, _⟩, _⟩ h => by
+           have : a = b := congrArg Subtype.val h
+           subst this
+           rfl,
+         fun ⟨y, hy⟩ => by
+           obtain ⟨a, haT, rfl⟩ := Finset.mem_map.1 hy
+           exact ⟨⟨a, haT⟩, rfl⟩⟩
+      map_rel_iff' := Iff.rfl }
+  exact ⟨e.cliqueNum_eq, e.indepNum_eq⟩
 
 /-- L. Lovász's (1972) vertex replication of `v₀` in `G`, adjoining twin `none` adjacent to
 `some v₀` and all neighbors `some u` of `v₀`. -/
@@ -1850,298 +1194,232 @@ instance instDecidableRelReplicateVertexGraphAdj {V : Type u} [DecidableEq V]
     | none, none => inferInstanceAs (Decidable False)
 
 /-- **L. Lovász's (1972) Replication Lemma.** Replicating any vertex of a perfect graph preserves
-Berge perfection. -/
-theorem lovasz_replication_isBergePerfect {V : Type u} [DecidableEq V]
-    {G : SimpleGraph V} [DecidableRel G.Adj] (hG : IsBergePerfect G) (v₀ : V) :
-    IsBergePerfect (replicateVertexGraph G v₀) := by
+perfection (`SimpleGraph.IsPerfect`). -/
+theorem lovasz_replication_isPerfect {V : Type u} {G : SimpleGraph V}
+    (hG : G.IsPerfect) (v₀ : V) : (replicateVertexGraph G v₀).IsPerfect := by
+  classical
   let G' := replicateVertexGraph G v₀
+  rw [SimpleGraph.isPerfect_iff_forall_colorable]
   intro S
-  let S₀ : Finset V := S.biUnion fun o => Option.elim o ∅ singleton
-  have hmemS₀ : ∀ a : V, a ∈ S₀ ↔ some a ∈ S := fun a => by
-    simp only [S₀, Finset.mem_biUnion]
-    exact ⟨fun ⟨o, ho, ha⟩ => by
-        cases o with
-        | none => simp at ha
-        | some b => exact (Finset.mem_singleton.1 ha) ▸ ho,
-      fun h => ⟨some a, h, Finset.mem_singleton_self a⟩⟩
-  by_cases hnone : none ∈ S
-  · by_cases hv₀ : some v₀ ∈ S
-    · -- Both `none` and `some v₀` lie in `S`.
-      have hv₀S₀ : v₀ ∈ S₀ := (hmemS₀ v₀).2 hv₀
-      let ω := inducedCliqueNum G S₀
-      have hω_pos : 1 ≤ ω := by
-        simpa using card_le_inducedCliqueNum (G := G) (S := S₀) (C := {v₀})
-          (Finset.singleton_subset_iff.2 hv₀S₀) (by simp)
-      have hS₀_sub : S₀.image some ⊆ S := fun _ hx => by
-        rcases Finset.mem_image.1 hx with ⟨a, ha, rfl⟩
-        exact (hmemS₀ a).1 ha
-      have hlift_col : ∀ {T : Finset V} {J : Finset (Option V)} {k : ℕ},
-          none ∈ J → (∀ a : V, some a ∈ S \ J → a ∈ T) →
-          (G.induce (T : Set V)).Colorable k →
-          (G'.induce ((S \ J : Finset (Option V)) : Set (Option V))).Colorable k := by
-        rintro T J k hJ hmap ⟨c⟩
-        refine ⟨SimpleGraph.Coloring.mk (fun x => match x with
-          | ⟨none, hx⟩ => ((Finset.mem_sdiff.1 hx).right hJ).elim
-          | ⟨some a, ha⟩ => c ⟨a, hmap a ha⟩) ?_⟩
-        rintro ⟨_ | a, hx⟩ ⟨_ | b, hy⟩ hadj
-        · exact hadj.elim
-        · exact ((Finset.mem_sdiff.1 hx).right hJ).elim
-        · exact ((Finset.mem_sdiff.1 hy).right hJ).elim
-        · exact c.valid (v := ⟨a, hmap a hx⟩) (w := ⟨b, hmap b hy⟩) hadj
-      have hcol₀ : (G.induce (S₀ : Set V)).Colorable ω := by
-        rw [show ω = inducedChromNum G S₀ from (hG S₀).symm]
-        exact colorable_inducedChromNum G S₀
-      obtain ⟨c₀⟩ := hcol₀
-      by_cases hex : ∃ C ⊆ S₀, G.IsClique (C : Set V) ∧ C.card = ω ∧ v₀ ∈ C
-      · -- Case 1: `v₀` lies in some maximum clique `C` of `G[S₀]`.
-        obtain ⟨C, hCS₀, hC, hcard, hv₀C⟩ := hex
-        let C' : Finset (Option V) := insert none (C.image some)
-        have hC'clq : G'.IsClique (C' : Set (Option V)) := by
-          rw [Finset.coe_insert, SimpleGraph.isClique_insert]
-          refine ⟨fun x hx y hy hne => ?_, fun y hy _ => ?_⟩
-          · rcases Finset.mem_image.1 (Finset.mem_coe.1 hx) with ⟨a, ha, rfl⟩
-            rcases Finset.mem_image.1 (Finset.mem_coe.1 hy) with ⟨b, hb, rfl⟩
-            exact hC ha hb fun h => hne (congrArg some h)
-          · rcases Finset.mem_image.1 (Finset.mem_coe.1 hy) with ⟨b, hb, rfl⟩
-            exact (eq_or_ne b v₀).imp id fun hbv => hC hv₀C hb hbv.symm
-        have hω1_le : ω + 1 ≤ inducedCliqueNum G' S := by
-          have hle := card_le_inducedCliqueNum
-            (Finset.insert_subset hnone ((Finset.image_subset_image hCS₀).trans hS₀_sub)) hC'clq
-          rwa [Finset.card_insert_of_notMem (by simp),
-            Finset.card_image_of_injective _ (Option.some_injective V), hcard] at hle
-        have hcol' : (G'.induce (S : Set (Option V))).Colorable (ω + 1) :=
-          colorable_succ_of_indep_sdiff (I := {none}) (by simp)
-            (hlift_col (Finset.mem_singleton_self none)
-              (fun a ha => (hmemS₀ a).2 (Finset.mem_sdiff.1 ha).left) ⟨c₀⟩)
-        exact le_antisymm ((inducedChromNum_le_of_colorable hcol').trans hω1_le)
-          (inducedGraphInvariants_basic G' S).right.right.right.left
-      · -- Case 2: `v₀` lies in no `ω`-clique of `G[S₀]`.
-        have hω_le : ω ≤ inducedCliqueNum G' S := by
-          obtain ⟨C, hCS₀, hC, hcard⟩ := exists_clique_card_eq_inducedCliqueNum G S₀
-          have hle := card_le_inducedCliqueNum ((Finset.image_subset_image hCS₀).trans hS₀_sub)
-            (G := G') fun x hx y hy hne => by
-              rcases Finset.mem_image.1 hx with ⟨a, ha, rfl⟩
-              rcases Finset.mem_image.1 hy with ⟨b, hb, rfl⟩
-              exact hC ha hb fun h => hne (congrArg some h)
-          rwa [Finset.card_image_of_injective _ (Option.some_injective V), hcard] at hle
-        let col0 : Fin ω := c₀ ⟨v₀, hv₀S₀⟩
-        let I' : Finset V := (S₀.filter fun a => ∃ ha : a ∈ S₀, c₀ ⟨a, ha⟩ = col0).erase v₀
-        have hω_rem : inducedCliqueNum G (S₀ \ I') ≤ ω - 1 := by
-          obtain ⟨C, hCsub, hC, hcard⟩ := exists_clique_card_eq_inducedCliqueNum G (S₀ \ I')
-          have hCS₀ : C ⊆ S₀ := hCsub.trans Finset.sdiff_subset
-          have hCle : C.card ≤ ω := card_le_inducedCliqueNum hCS₀ hC
-          by_contra hgt
-          have hCeq : C.card = ω := by omega
-          let f : {x // x ∈ C} → Fin ω := fun x => c₀ ⟨x.val, hCS₀ x.prop⟩
-          have hfinj : Function.Injective f := fun x y hxy => by_contra fun hne =>
-            c₀.valid (v := ⟨x.val, hCS₀ x.prop⟩) (w := ⟨y.val, hCS₀ y.prop⟩)
-              (hC x.prop y.prop fun h => hne (Subtype.ext h)) hxy
-          obtain ⟨⟨a, haC⟩, ha_col⟩ := ((Fintype.bijective_iff_injective_and_card f).2
-            ⟨hfinj, by rw [Fintype.card_coe, Fintype.card_fin, hCeq]⟩).surjective col0
-          exact (Finset.mem_sdiff.1 (hCsub haC)).right <|
-            Finset.mem_erase.2 ⟨fun h => hex ⟨C, hCS₀, hC, hCeq, h ▸ haC⟩,
-              Finset.mem_filter.2 ⟨hCS₀ haC, hCS₀ haC, ha_col⟩⟩
-        have hcol_rem : (G.induce ((S₀ \ I' : Finset V) : Set V)).Colorable (ω - 1) :=
-          inducedChromNum_le_iff.1 ((hG (S₀ \ I')).symm ▸ hω_rem)
-        let I_opt : Finset (Option V) := insert none (I'.image some)
-        have hnone_nadj : ∀ b ∈ I', ¬ G'.Adj none (some b) := fun b hbI' hadj =>
-          hadj.elim (fun h => (Finset.mem_erase.1 hbI').left h) fun hadj => by
-            obtain ⟨hbS₀, hceq⟩ := (Finset.mem_filter.1 (Finset.mem_erase.1 hbI').right).right
-            exact c₀.valid (v := ⟨v₀, hv₀S₀⟩) (w := ⟨b, hbS₀⟩) hadj hceq.symm
-        have hI_opt_ind : G'.IsIndepSet (I_opt : Set (Option V)) := fun x hx y hy _ hadj => by
-          rcases Finset.mem_insert.1 (Finset.mem_coe.1 hx) with rfl | hx' <;>
-            rcases Finset.mem_insert.1 (Finset.mem_coe.1 hy) with rfl | hy'
-          · exact hadj
-          · rcases Finset.mem_image.1 hy' with ⟨b, hbI', rfl⟩
-            exact hnone_nadj b hbI' hadj
-          · rcases Finset.mem_image.1 hx' with ⟨a, haI', rfl⟩
-            exact hnone_nadj a haI' hadj.symm
-          · rcases Finset.mem_image.1 hx' with ⟨a, haI', rfl⟩
-            rcases Finset.mem_image.1 hy' with ⟨b, hbI', rfl⟩
-            obtain ⟨haS₀, ha_col⟩ := (Finset.mem_filter.1 (Finset.mem_erase.1 haI').right).right
-            obtain ⟨hbS₀, hb_col⟩ := (Finset.mem_filter.1 (Finset.mem_erase.1 hbI').right).right
-            exact c₀.valid (v := ⟨a, haS₀⟩) (w := ⟨b, hbS₀⟩) hadj (ha_col.trans hb_col.symm)
-        have hcol' : (G'.induce (S : Set (Option V))).Colorable ω := by
-          simpa only [Nat.sub_add_cancel hω_pos] using colorable_succ_of_indep_sdiff hI_opt_ind
-            (hlift_col (Finset.mem_insert_self _ _) (fun a ha =>
-              Finset.mem_sdiff.2 ⟨(hmemS₀ a).2 (Finset.mem_sdiff.1 ha).left, fun haI' =>
-                (Finset.mem_sdiff.1 ha).right
-                  (Finset.mem_insert_of_mem (Finset.mem_image_of_mem _ haI'))⟩) hcol_rem)
-        exact le_antisymm ((inducedChromNum_le_of_colorable hcol').trans hω_le)
-          (inducedGraphInvariants_basic G' S).right.right.right.left
-    · -- `none ∈ S` and `some v₀ ∉ S`: `G'[S]` is isomorphic to `G[insert v₀ S₀]`.
-      let T : Finset V := insert v₀ S₀
-      let e : {x // x ∈ S} ≃ {y // y ∈ T} :=
-        { toFun := fun x => match x with
-            | ⟨none, _⟩ => ⟨v₀, Finset.mem_insert_self v₀ S₀⟩
-            | ⟨some a, ha⟩ => ⟨a, Finset.mem_insert_of_mem ((hmemS₀ a).2 ha)⟩
-          invFun := fun y =>
-            if hy : y.val = v₀ then ⟨none, hnone⟩
-            else ⟨some y.val, (hmemS₀ y.val).1 ((Finset.mem_insert.1 y.prop).resolve_left hy)⟩
-          left_inv := fun ⟨x, hx⟩ => by
-            cases x with
-            | none => simp
-            | some a => simp [show a ≠ v₀ from fun h => hv₀ (h ▸ hx)]
-          right_inv := fun y => by
-            by_cases hy : y.val = v₀
-            · simp only [hy, ↓reduceDIte]
-              exact Subtype.ext hy.symm
-            · simp [hy] }
-      have he_adj : ∀ a b : {x // x ∈ S}, G'.Adj a.val b.val ↔ G.Adj (e a).val (e b).val :=
-        fun ⟨a, ha⟩ ⟨b, hb⟩ => by
-          cases a with
-          | none =>
-            cases b with
-            | none => exact ⟨fun h => h.elim, fun h => (G.loopless.irrefl v₀ h).elim⟩
-            | some b =>
-              change (b = v₀ ∨ G.Adj v₀ b) ↔ G.Adj v₀ b
-              simp [show b ≠ v₀ from fun h => hv₀ (h ▸ hb)]
-          | some a =>
-            cases b with
-            | none =>
-              change (a = v₀ ∨ G.Adj a v₀) ↔ G.Adj a v₀
-              simp [show a ≠ v₀ from fun h => hv₀ (h ▸ ha)]
-            | some b => rfl
-      have ⟨hω_eq, hχ_eq⟩ := inducedInvariants_congr e he_adj
-      rw [hχ_eq, hω_eq, hG T]
-  · -- `none ∉ S`: `G'[S]` is isomorphic to `G[S₀]`.
-    let e : {x // x ∈ S} ≃ {y // y ∈ S₀} :=
-      { toFun := fun x => match x with
-          | ⟨none, hx⟩ => (hnone hx).elim
-          | ⟨some a, ha⟩ => ⟨a, (hmemS₀ a).2 ha⟩
-        invFun := fun y => ⟨some y.val, (hmemS₀ y.val).1 y.prop⟩
-        left_inv := fun ⟨x, hx⟩ => by cases x with | none => exact (hnone hx).elim | some _ => rfl
-        right_inv := fun _ => rfl }
-    have ⟨hω_eq, hχ_eq⟩ := inducedInvariants_congr (G := G') (H := G) e fun ⟨a, ha⟩ ⟨b, hb⟩ => by
-      cases a with
-      | none => exact (hnone ha).elim
-      | some _ => cases b with | none => exact (hnone hb).elim | some _ => rfl
-    rw [hχ_eq, hω_eq, hG S₀]
+  let H' := G'.induce (S : Set (Option V))
+  by_cases hboth : none ∈ S ∧ some v₀ ∈ S
+  · obtain ⟨hnone, hv₀⟩ := hboth
+    let S₀ : Finset V := S.preimage some (Option.some_injective V).injOn
+    let H₀ := G.induce (S₀ : Set V)
+    let ω := H₀.cliqueNum
+    have hv₀S₀ : v₀ ∈ S₀ := Finset.mem_preimage.2 hv₀
+    have hω_pos : 1 ≤ ω :=
+      Nat.one_le_iff_ne_zero.2 (@SimpleGraph.cliqueNum_ne_zero_of_finite _ H₀ ⟨⟨v₀, hv₀S₀⟩⟩ _)
+    obtain ⟨c₀⟩ := SimpleGraph.isPerfect_iff_forall_colorable.1 hG S₀
+    let incl : H₀ ↪g H' := ⟨⟨fun x => ⟨some x.val, Finset.mem_preimage.1 x.prop⟩,
+      fun _ _ h => Subtype.ext (Option.some_injective V (congrArg Subtype.val h))⟩, Iff.rfl⟩
+    have hcolor_ext (I₀ : Finset (S₀ : Set V)) {k : ℕ}
+        (hI : H'.IsIndepSet ((insert ⟨none, hnone⟩ (I₀.map incl.toEmbedding) : Finset _) : Set _)) :
+        (H₀.induce (I₀ : Set (S₀ : Set V))ᶜ).Colorable k → H'.Colorable (k + 1) := fun ⟨c⟩ =>
+      have hsub : ∀ x : (((insert ⟨none, hnone⟩ (I₀.map incl.toEmbedding) : Finset _) : Set _)ᶜ :
+          Set _), ∃ a : ((I₀ : Set (S₀ : Set V))ᶜ : Set _), incl a.val = x.val := fun x =>
+        match h : x.val.val with
+        | none => (x.prop ((Subtype.ext h : x.val = ⟨none, hnone⟩).symm ▸
+            Finset.mem_insert_self _ _)).elim
+        | some a =>
+          let a' : (S₀ : Set V) := ⟨a, Finset.mem_preimage.2 (h ▸ x.val.prop)⟩
+          ⟨⟨a', fun ha => x.prop (Finset.mem_insert_of_mem
+            (Finset.mem_map.2 ⟨a', ha, Subtype.ext h.symm⟩))⟩, Subtype.ext h.symm⟩
+      colorable_succ_of_indep_compl hI ⟨c.comp ⟨fun x => (hsub x).choose, fun {x y} hadj => by
+        rwa [SimpleGraph.induce_adj, ← incl.map_adj_iff,
+          (hsub x).choose_spec, (hsub y).choose_spec]⟩⟩
+    by_cases hex : ∃ C : Finset (S₀ : Set V), H₀.IsClique (C : Set (S₀ : Set V)) ∧ C.card = ω ∧
+        ⟨v₀, hv₀S₀⟩ ∈ C
+    · obtain ⟨C, hC, hcard, hv₀C⟩ := hex
+      have hω1_le : ω + 1 ≤ H'.cliqueNum := by
+        let C' : Finset (S : Set (Option V)) := insert ⟨none, hnone⟩ (C.map incl.toEmbedding)
+        have hC' : H'.IsClique (C' : Set (S : Set (Option V))) := by
+          rw [Finset.coe_insert, SimpleGraph.isClique_insert, Finset.coe_map]
+          refine ⟨by rintro _ ⟨a, ha, rfl⟩ _ ⟨b, hb, rfl⟩ hne
+                     exact hC ha hb fun h => hne (congrArg incl h),
+            by rintro _ ⟨b, hb, rfl⟩ _
+               exact (eq_or_ne b.val v₀).imp id fun hbv =>
+                 hC hv₀C hb fun h => hbv (congrArg Subtype.val h).symm⟩
+        have hnot : (⟨none, hnone⟩ : (S : Set _)) ∉ C.map incl.toEmbedding := by simp [incl]
+        simpa only [C', Finset.card_insert_of_notMem hnot, Finset.card_map, hcard] using
+          hC'.card_le_cliqueNum
+      exact (hcolor_ext ∅ (by simp) ⟨c₀.comp (SimpleGraph.Embedding.induce _).toHom⟩).mono hω1_le
+    · let col0 : Fin ω := c₀ ⟨v₀, hv₀S₀⟩
+      let I₀ : Finset (S₀ : Set V) := (Finset.univ.filter fun a => c₀ a = col0).erase ⟨v₀, hv₀S₀⟩
+      have hω_rem : (H₀.induce (I₀ : Set (S₀ : Set V))ᶜ).cliqueNum ≤ ω - 1 := by
+        obtain ⟨C, hC⟩ := (H₀.induce (I₀ : Set (S₀ : Set V))ᶜ).exists_isNClique_cliqueNum
+        let C₀ : Finset (S₀ : Set V) := C.map ⟨Subtype.val, Subtype.val_injective⟩
+        have hC₀ : H₀.IsClique (C₀ : Set (S₀ : Set V)) := by
+          rw [Finset.coe_map]
+          rintro _ ⟨a, ha, rfl⟩ _ ⟨b, hb, rfl⟩ hne
+          exact hC.isClique ha hb (hne ∘ congrArg Subtype.val)
+        by_contra hgt
+        have hCeq : C₀.card = ω := (Finset.card_map _).trans <| hC.card_eq.trans <|
+          le_antisymm (H₀.cliqueNum_induce_le _) (by omega)
+        obtain ⟨a, haC₀, hacol⟩ := c₀.surjOn_of_card_le_isClique hC₀
+          (Fintype.card_fin ω ▸ hCeq.ge) (Set.mem_univ col0)
+        obtain ⟨a', _, rfl⟩ := Finset.mem_map.1 haC₀
+        exact a'.prop (Finset.mem_erase.2 ⟨fun h => hex ⟨C₀, hC₀, hCeq, h ▸ haC₀⟩,
+          Finset.mem_filter.2 ⟨Finset.mem_univ _, hacol⟩⟩)
+      have hI : H'.IsIndepSet
+          ((insert ⟨none, hnone⟩ (I₀.map incl.toEmbedding) : Finset _) : Set _) := by
+        rw [← SimpleGraph.isClique_compl, Finset.coe_insert, SimpleGraph.isClique_insert,
+          Finset.coe_map]
+        have hI₀ {a} (ha : a ∈ I₀) : a ≠ ⟨v₀, hv₀S₀⟩ ∧ c₀ a = col0 :=
+          ⟨(Finset.mem_erase.1 ha).1, (Finset.mem_filter.1 (Finset.mem_erase.1 ha).2).2⟩
+        refine ⟨by rintro _ ⟨a, ha, rfl⟩ _ ⟨b, hb, rfl⟩ hne
+                   exact ⟨hne, fun hadj => c₀.valid hadj ((hI₀ ha).2.trans (hI₀ hb).2.symm)⟩,
+          by rintro _ ⟨b, hb, rfl⟩ hne
+             exact ⟨hne, fun hadj => hadj.elim (fun h => (hI₀ hb).1 (Subtype.ext h)) fun h =>
+               c₀.valid (v := ⟨v₀, hv₀S₀⟩) (w := b) h (hI₀ hb).2.symm⟩⟩
+      refine (hcolor_ext I₀ hI (SimpleGraph.chromaticNumber_le_iff_colorable.1 ?_)).mono
+        (Nat.le_trans (Nat.sub_add_cancel hω_pos).le incl.cliqueNum_le)
+      rw [((hG.induce (S₀ : Set V)).induce (I₀ : Set (S₀ : Set V))ᶜ).chromaticNumber_eq_cliqueNum]
+      exact_mod_cast hω_rem
+  · let T : Finset V := S.image (fun o => Option.elim o v₀ id)
+    let e : H' ≃g G.induce (T : Set V) :=
+      { toEquiv := Equiv.ofBijective
+          (fun x : ↥(S : Set (Option V)) =>
+            (⟨Option.elim x.val v₀ id, Finset.mem_image.2 ⟨x.val, x.prop, rfl⟩⟩ : ↥(T : Set V)))
+          ⟨by rintro ⟨_ | a, ha⟩ ⟨_ | b, hb⟩ heq
+              · rfl
+              · exact (hboth ⟨ha, (show v₀ = b from congrArg Subtype.val heq) ▸ hb⟩).elim
+              · exact (hboth ⟨hb, (show a = v₀ from congrArg Subtype.val heq) ▸ ha⟩).elim
+              · exact Subtype.ext (congrArg some (congrArg Subtype.val heq)),
+           fun ⟨_, hy⟩ => (Finset.mem_image.1 hy).elim fun o ⟨ho, h⟩ => ⟨⟨o, ho⟩, Subtype.ext h⟩⟩
+        map_rel_iff' := by
+          rintro ⟨_ | a, ha⟩ ⟨_ | b, hb⟩
+          · exact iff_of_false (G.loopless.irrefl v₀) id
+          · exact (or_iff_right fun h : b = v₀ => hboth ⟨ha, h ▸ hb⟩).symm
+          · exact (or_iff_right fun h : a = v₀ => hboth ⟨hb, h ▸ ha⟩).symm
+          · exact Iff.rfl }
+    rw [SimpleGraph.colorable_congr e, e.cliqueNum_eq]
+    exact SimpleGraph.isPerfect_iff_forall_colorable.1 hG T
 
 /-- **L. Lovász's (1972) Product Inequality Characterization (`iff`, via G. S. Gasparian 1996).**
-A graph `G` is Berge-perfect iff every finite `S : Finset V` satisfies
-`S.card ≤ ω(G[S]) * α(G[S])`. Proved over `ℚ` with zero `Real` imports. -/
-theorem lovasz_isBergePerfect_iff_card_le {V : Type u} [DecidableEq V]
-    (G : SimpleGraph V) [DecidableRel G.Adj] :
-    IsBergePerfect G ↔ ∀ S : Finset V, S.card ≤ inducedCliqueNum G S * inducedIndepNum G S := by
+A graph `G` is perfect iff every finite `S : Finset V` satisfies
+`S.card ≤ (G.induce (S : Set V)).cliqueNum * (G.induce (S : Set V)).indepNum`. Proved over `ℚ`
+with zero `Real` imports. -/
+theorem lovasz_isPerfect_iff_card_le {V : Type u} (G : SimpleGraph V) :
+    G.IsPerfect ↔
+      ∀ S : Finset V,
+        S.card ≤ (G.induce (S : Set V)).cliqueNum * (G.induce (S : Set V)).indepNum := by
+  classical
   refine ⟨fun hG S => by
-      have hle := (inducedGraphInvariants_basic G S).right.right.right.right.left
-      rwa [hG S, Nat.mul_comm] at hle,
-    fun hbound S => ?_⟩
-  have hmain : ∀ n : ℕ, ∀ S : Finset V, S.card = n →
-      inducedChromNum G S = inducedCliqueNum G S := fun n => by
+      have hcol := SimpleGraph.isPerfect_iff_forall_colorable.1 hG S
+      have h := card_le_indepNum_mul_of_colorable hcol
+      simpa only [Finset.coe_sort_coe, Fintype.card_coe, Nat.mul_comm] using h,
+    fun hbound => SimpleGraph.isPerfect_iff_forall_colorable.2 fun S => ?_⟩
+  have hmain : ∀ n : ℕ, ∀ (W : Type u) [Fintype W] (H : SimpleGraph W),
+      Fintype.card W = n →
+      (∀ T : Finset W,
+        T.card ≤ (H.induce (T : Set W)).cliqueNum * (H.induce (T : Set W)).indepNum) →
+      H.Colorable H.cliqueNum := fun n => by
     induction n using Nat.strong_induction_on with
     | ind n ih =>
-      intro S hScard
-      by_contra hne
-      have hbasic := inducedGraphInvariants_basic G S
-      let ω := inducedCliqueNum G S
-      let α := inducedIndepNum G S
-      have hω_lt_χ : ω < inducedChromNum G S :=
-        lt_of_le_of_ne hbasic.right.right.right.left (Ne.symm hne)
-      obtain ⟨v_any, hv_any⟩ : S.Nonempty := by_contra fun hempty => by
-        rw [Finset.not_nonempty_iff_eq_empty] at hempty
-        subst hempty
-        exact hne (hbasic.right.right.left.trans hbasic.left.symm)
-      have hω_pos : 1 ≤ ω := by
-        simpa using card_le_inducedCliqueNum (G := G) (S := S) (C := {v_any})
-          (Finset.singleton_subset_iff.2 hv_any) (by simp)
-      have hα_pos : 1 ≤ α := by
-        simpa using card_le_inducedIndepNum (G := G) (S := S) (I := {v_any})
-          (Finset.singleton_subset_iff.2 hv_any) (by simp)
-      have hproper : ∀ T : Finset V, T ⊂ S → inducedChromNum G T = inducedCliqueNum G T :=
-        fun T hTS => ih T.card (hScard ▸ Finset.card_lt_card hTS) T rfl
-      -- Criticality: for every independent set `I ⊆ S`, `ω(G[S \ I]) = ω`.
-      have hcrit : ∀ I : Finset V, I ⊆ S → G.IsIndepSet (I : Set V) →
-          inducedCliqueNum G (S \ I) = ω := fun I hIS hI => by
+      intro W _ H hWcard hHbound
+      by_contra hnotcol
+      let ω := H.cliqueNum
+      let α := H.indepNum
+      have : Nonempty W := not_isEmpty_iff.1 fun _ => hnotcol (SimpleGraph.Colorable.of_isEmpty _)
+      have hω_pos : 1 ≤ ω := Nat.one_le_iff_ne_zero.2 H.cliqueNum_ne_zero_of_finite
+      have hα_pos : 1 ≤ α := SimpleGraph.one_le_indepNum
+      have hproper : ∀ T : Finset W, T.card < n →
+          (H.induce (T : Set W)).Colorable (H.induce (T : Set W)).cliqueNum := fun T hTlt =>
+        ih T.card hTlt (T : Set W) (H.induce (T : Set W)) (Fintype.card_coe T) fun U => by
+          obtain ⟨hω, hα⟩ := induce_induce_invariants H T U
+          rw [hω, hα, ← Finset.card_map ⟨Subtype.val, Subtype.val_injective⟩]
+          exact hHbound _
+      let eUniv : H.induce ((Finset.univ : Finset W) : Set W) ≃g H :=
+        ⟨⟨Subtype.val, fun x => ⟨x, Finset.mem_univ x⟩, fun _ => rfl, fun _ => rfl⟩, Iff.rfl⟩
+      have hcrit : ∀ I : Finset W, H.IsIndepSet (I : Set W) →
+          (H.induce (I : Set W)ᶜ).cliqueNum = ω := fun I hI => by
+        have hcoe : ((Finset.univ \ I : Finset W) : Set W) = (I : Set W)ᶜ := by
+          rw [Finset.coe_sdiff, Finset.coe_univ, Set.compl_eq_univ_sdiff]
+        rw [← hcoe]
         by_cases hIne : I.Nonempty
-        · have hss : S \ I ⊂ S := Finset.ssubset_iff_subset_ne.2 ⟨Finset.sdiff_subset, fun heq => by
-            obtain ⟨x, hxI⟩ := hIne
-            exact (Finset.mem_sdiff.1 (heq.symm ▸ hIS hxI)).right hxI⟩
-          have hle : inducedCliqueNum G (S \ I) ≤ ω := inducedCliqueNum_mono Finset.sdiff_subset
-          by_contra hne'
-          have hcol : (G.induce ((S \ I : Finset V) : Set V)).Colorable (ω - 1) :=
-            inducedChromNum_le_iff.1 ((hproper (S \ I) hss).symm ▸ by omega)
-          have hcolS : (G.induce (S : Set V)).Colorable ω := by
-            simpa only [Nat.sub_add_cancel hω_pos] using colorable_succ_of_indep_sdiff hI hcol
-          exact absurd (inducedChromNum_le_of_colorable hcolS) (not_le_of_gt hω_lt_χ)
+        · have hle : (H.induce ((Finset.univ \ I : Finset W) : Set W)).cliqueNum ≤ ω :=
+            H.cliqueNum_induce_le _
+          by_contra hne
+          have hIc_lt : (Finset.univ \ I).card < n := by
+            have h1 := Finset.card_sdiff_add_card_eq_card (Finset.subset_univ I)
+            rw [Finset.card_univ, hWcard] at h1
+            have := hIne.card_pos
+            omega
+          have hcol : (H.induce (I : Set W)ᶜ).Colorable (ω - 1) := by
+            rw [← hcoe]
+            exact (hproper _ hIc_lt).mono (by omega)
+          exact hnotcol ((colorable_succ_of_indep_compl hI hcol).mono (by omega))
         · rw [Finset.not_nonempty_iff_eq_empty.1 hIne, Finset.sdiff_empty]
-      obtain ⟨A₀, hA₀S, hA₀_ind, hA₀_card⟩ := exists_indep_card_eq_inducedIndepNum G S
+          exact eUniv.cliqueNum_eq
+      obtain ⟨A₀, hA₀⟩ := H.exists_isNIndepSet_indepNum
       let e₀ : Fin α ≃ {x // x ∈ A₀} :=
-        (Fintype.equivFinOfCardEq (by rw [Fintype.card_coe]; exact hA₀_card)).symm
-      have hcol_er : ∀ r : Fin α,
-          (G.induce ((S.erase (e₀ r).val : Finset V) : Set V)).Colorable ω := fun r =>
-        inducedChromNum_le_iff.1 <|
-          (hproper _ (Finset.erase_ssubset (hA₀S (e₀ r).prop))).symm ▸
-            inducedCliqueNum_mono (Finset.erase_subset _ S)
+        (Fintype.equivFinOfCardEq ((Fintype.card_coe A₀).trans hA₀.card_eq)).symm
+      have hcol_er : ∀ r : Fin α, (H.induce (Finset.univ.erase (e₀ r).val : Set W)).Colorable ω :=
+        fun r => (hproper _ (by
+            simpa only [Finset.card_univ, hWcard] using
+              Finset.card_erase_lt_of_mem (Finset.mem_univ (e₀ r).val))).mono
+          (H.cliqueNum_induce_le _)
       let c_er := fun r : Fin α => Classical.choice (hcol_er r)
       let ι := Unit ⊕ (Fin α × Fin ω)
-      let B : Fin α → Fin ω → Finset V := fun r t =>
-        (S.erase (e₀ r).val).filter fun x => ∃ hx : x ∈ S.erase (e₀ r).val, c_er r ⟨x, hx⟩ = t
-      let A : ι → Finset V := fun i => match i with
-        | Sum.inl () => A₀
-        | Sum.inr (r, t) => B r t
-      have hA_sub : ∀ i : ι, A i ⊆ S := by
+      let B : Fin α → Fin ω → Finset W := fun r t =>
+        (Finset.univ.erase (e₀ r).val).filter fun x =>
+          ∃ hx : x ∈ Finset.univ.erase (e₀ r).val, c_er r ⟨x, hx⟩ = t
+      let A : ι → Finset W := Sum.elim (fun _ => A₀) fun p => B p.1 p.2
+      have hA_ind : ∀ i : ι, H.IsIndepSet (A i : Set W) := by
         rintro (⟨⟩ | ⟨r, t⟩)
-        · exact hA₀S
-        · exact (Finset.filter_subset _ _).trans (Finset.erase_subset _ S)
-      have hA_ind : ∀ i : ι, G.IsIndepSet (A i : Set V) := by
-        rintro (⟨⟩ | ⟨r, t⟩)
-        · exact hA₀_ind
+        · exact hA₀.isIndepSet
         · intro _ hx _ hy _ hadj
           obtain ⟨hx', hcx⟩ := (Finset.mem_filter.1 hx).right
           obtain ⟨hy', hcy⟩ := (Finset.mem_filter.1 hy).right
           exact (c_er r).valid (v := ⟨_, hx'⟩) (w := ⟨_, hy'⟩) hadj (hcx.trans hcy.symm)
-      -- Every vertex `v ∈ S` belongs to exactly `α` sets `A i`.
-      have hcover : ∀ v ∈ S, (Finset.univ.filter (fun i : ι => v ∈ A i)).card = α := fun v hvS => by
+      have hcover : ∀ v : W, (Finset.univ.filter fun i : ι => v ∈ A i).card = α := fun v => by
         have hinner : ∀ r : Fin α,
             ∑ t : Fin ω, (if v ∈ B r t then 1 else 0) =
               if v = (e₀ r).val then 0 else 1 := fun r => by
           by_cases hve : v = (e₀ r).val
-          · simp only [hve, ↓reduceIte]
-            refine Finset.sum_eq_zero fun t _ => by
-              have hnot : (e₀ r).val ∉ B r t := fun h =>
-                (Finset.mem_erase.1 (Finset.mem_filter.1 h).left).left rfl
-              simp only [hnot, ↓reduceIte]
-          · have hve' : v ∈ S.erase (e₀ r).val := Finset.mem_erase.2 ⟨hve, hvS⟩
+          · simp [hve, B]
+          · have hve' : v ∈ Finset.univ.erase (e₀ r).val :=
+              Finset.mem_erase.2 ⟨hve, Finset.mem_univ v⟩
             simp only [hve, ↓reduceIte]
             rw [Finset.sum_eq_single (c_er r ⟨v, hve'⟩)]
-            · have hmem : v ∈ B r (c_er r ⟨v, hve'⟩) := Finset.mem_filter.2 ⟨hve', hve', rfl⟩
-              simp only [hmem, ↓reduceIte]
-            · intro t _ htne
-              have hnot : v ∉ B r t := fun h => htne (Finset.mem_filter.1 h).right.choose_spec.symm
-              simp only [hnot, ↓reduceIte]
+            · simp [B, hve]
+            · exact fun t _ htne => by
+                have hnot : v ∉ B r t := fun h =>
+                  htne (Finset.mem_filter.1 h).right.choose_spec.symm
+                simp only [hnot, ↓reduceIte]
             · exact fun h => (h (Finset.mem_univ _)).elim
         rw [← Nat.cast_id (Finset.card _), ← Finset.sum_boole, Fintype.sum_sum_type,
           Fintype.sum_unique, Fintype.sum_prod_type]
-        simp_rw [A, hinner]
+        change (if v ∈ A₀ then 1 else 0) +
+            ∑ r : Fin α, ∑ t : Fin ω, (if v ∈ B r t then 1 else 0) = α
+        simp_rw [hinner]
         by_cases hvA₀ : v ∈ A₀
         · let r₀ : Fin α := e₀.symm ⟨v, hvA₀⟩
           have hcond : ∀ r : Fin α, v = (e₀ r).val ↔ r = r₀ := fun r =>
             ⟨fun h => (e₀.symm_apply_eq.2 (Subtype.ext h)).symm,
              fun h => h ▸ (congrArg Subtype.val (e₀.apply_symm_apply ⟨v, hvA₀⟩)).symm⟩
-          simp only [hvA₀, ↓reduceIte]
-          rw [← Finset.add_sum_erase _ _ (Finset.mem_univ r₀),
-            show (if v = (e₀ r₀).val then 0 else 1) = 0 by simp only [(hcond r₀).2 rfl, ↓reduceIte],
-            zero_add, Finset.sum_congr rfl fun r hr => show (if v = (e₀ r).val then 0 else 1) = 1 by
-              have hne : v ≠ (e₀ r).val := fun h => (Finset.mem_erase.1 hr).left ((hcond r).1 h)
-              simp only [hne, ↓reduceIte],
-            Finset.sum_const, smul_eq_mul, mul_one,
-            Finset.card_erase_of_mem (Finset.mem_univ r₀), Finset.card_univ, Fintype.card_fin]
+          simp only [hvA₀, ↓reduceIte, hcond]
+          rw [Finset.sum_congr rfl fun r _ => (ite_not (r = r₀) 1 0).symm]
+          simp only [Finset.sum_boole, Nat.cast_id, Finset.filter_ne',
+            Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ, Fintype.card_fin]
           omega
-        · simp only [hvA₀, ↓reduceIte, zero_add]
-          rw [Finset.sum_congr rfl fun r _ => show (if v = (e₀ r).val then 0 else 1) = 1 by
-              have hne : v ≠ (e₀ r).val := fun h => hvA₀ (h ▸ (e₀ r).prop)
-              simp only [hne, ↓reduceIte],
-            Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_one]
-      have hexK : ∀ i : ι, ∃ K ⊆ S \ A i, G.IsClique (K : Set V) ∧ K.card = ω := fun i => by
-        obtain ⟨K, hKsub, hK, hKcard⟩ := exists_clique_card_eq_inducedCliqueNum G (S \ A i)
-        exact ⟨K, hKsub, hK, hKcard.trans (hcrit (A i) (hA_sub i) (hA_ind i))⟩
-      choose K hK_sub hK_clq hK_card using hexK
+        · have hne : ∀ r : Fin α, v ≠ (e₀ r).val := fun r h => hvA₀ (h ▸ (e₀ r).prop)
+          simp [hvA₀, hne]
+      have hexK : ∀ i : ι, ∃ K : Finset W, Disjoint K (A i) ∧ H.IsClique (K : Set W) ∧ K.card = ω :=
+        fun i => by
+          obtain ⟨K', hK'⟩ := (H.induce (A i : Set W)ᶜ).exists_isNClique_cliqueNum
+          refine ⟨K'.map ⟨Subtype.val, Subtype.val_injective⟩,
+            Finset.disjoint_left.2 fun _ hv =>
+              (Finset.mem_map.1 hv).choose_spec.2 ▸ (Finset.mem_map.1 hv).choose.prop,
+            fun _ hx _ hy hne => by
+              obtain ⟨a, ha, rfl⟩ := Finset.mem_map.1 (Finset.mem_coe.1 hx)
+              obtain ⟨b, hb, rfl⟩ := Finset.mem_map.1 (Finset.mem_coe.1 hy)
+              exact hK'.isClique ha hb fun h => hne (congrArg Subtype.val h),
+            by rw [Finset.card_map, hK'.card_eq, hcrit (A i) (hA_ind i)]⟩
+      choose K hK_disj hK_clq hK_card using hexK
       have hAK_diag : ∀ j : ι, (A j ∩ K j).card = 0 := fun j =>
-        Finset.card_eq_zero.2 (Finset.eq_empty_iff_forall_notMem.2 fun _ hv =>
-          (Finset.mem_sdiff.1 (hK_sub j (Finset.mem_inter.1 hv).right)).right
-            (Finset.mem_inter.1 hv).left)
+        Finset.card_eq_zero.2 (Finset.disjoint_iff_inter_eq_empty.1 (hK_disj j).symm)
       have hAK_le1 : ∀ i j : ι, (A i ∩ K j).card ≤ 1 := fun i j =>
         Finset.inter_comm (A i) (K j) ▸
           SimpleGraph.card_inter_le_one_of_isClique_of_isIndepSet (hK_clq j) (hA_ind i)
@@ -2150,24 +1428,25 @@ theorem lovasz_isBergePerfect_iff_card_le {V : Type u} [DecidableEq V]
           Fintype.card_fin, Nat.add_comm]
       have hAK_off : ∀ i j : ι, i ≠ j → (A i ∩ K j).card = 1 := fun i₀ j hij => by
         have hsum_all : ∑ i : ι, (A i ∩ K j).card = ω * α := by
-          have h1 : ∀ i : ι, (A i ∩ K j).card = ∑ v ∈ K j, (if v ∈ A i then 1 else 0) := fun i => by
-            rw [Finset.inter_comm, ← Finset.filter_mem_eq_inter, Finset.sum_boole, Nat.cast_id]
-          simp_rw [h1]
-          rw [Finset.sum_comm]
-          calc ∑ v ∈ K j, ∑ i : ι, (if v ∈ A i then 1 else 0)
-              = ∑ v ∈ K j, α := Finset.sum_congr rfl fun v hv => by
+          calc ∑ i : ι, (A i ∩ K j).card
+              = ∑ i : ι, ∑ v ∈ K j, (if v ∈ A i then 1 else 0) :=
+                Finset.sum_congr rfl fun i _ => by
+                  rw [Finset.inter_comm, ← Finset.filter_mem_eq_inter, Finset.sum_boole,
+                    Nat.cast_id]
+            _ = ∑ v ∈ K j, ∑ i : ι, (if v ∈ A i then 1 else 0) := Finset.sum_comm
+            _ = ∑ _ ∈ K j, α := Finset.sum_congr rfl fun v _ => by
                   rw [Finset.sum_boole, Nat.cast_id]
-                  exact hcover v (Finset.sdiff_subset (hK_sub j hv))
+                  exact hcover v
             _ = ω * α := by rw [Finset.sum_const, smul_eq_mul, hK_card j]
-        have hsum_er : ∑ i ∈ Finset.univ.erase j, (A i ∩ K j).card = ω * α := by
-          have := Finset.add_sum_erase Finset.univ (fun i => (A i ∩ K j).card) (Finset.mem_univ j)
-          rw [hAK_diag j, zero_add] at this
-          rw [this, hsum_all]
         by_contra hne1
-        have h0 : (A i₀ ∩ K j).card = 0 := by have := hAK_le1 i₀ j; omega
+        have h0 : (A i₀ ∩ K j).card = 0 :=
+          Nat.lt_one_iff.1 (lt_of_le_of_ne (hAK_le1 i₀ j) hne1)
         have hi₀_mem : i₀ ∈ Finset.univ.erase j := Finset.mem_erase.2 ⟨hij, Finset.mem_univ i₀⟩
-        have hsplit := Finset.add_sum_erase (Finset.univ.erase j)
-          (fun i => (A i ∩ K j).card) hi₀_mem
+        have hsplit :=
+          Finset.add_sum_erase (Finset.univ.erase j) (fun i => (A i ∩ K j).card) hi₀_mem
+        have hsum_er := Finset.add_sum_erase Finset.univ (fun i => (A i ∩ K j).card)
+          (Finset.mem_univ j)
+        rw [hAK_diag j, zero_add, hsum_all] at hsum_er
         rw [h0, zero_add, hsum_er] at hsplit
         have hle_rem : ω * α ≤ ((Finset.univ.erase j).erase i₀).card :=
           hsplit.symm ▸ (Finset.sum_le_sum fun i _ => hAK_le1 i j).trans_eq
@@ -2176,259 +1455,173 @@ theorem lovasz_isBergePerfect_iff_card_le {V : Type u} [DecidableEq V]
           Finset.card_univ, hcard_ι, Nat.mul_comm ω α] at hle_rem
         have := Nat.mul_pos hα_pos hω_pos
         omega
-      -- Build `{0, 1}` incidence matrices over `ℚ`: `M * Nᵀ = J - 1`.
-      let M : Matrix ι {v // v ∈ S} ℚ := Matrix.of fun i v => if v.val ∈ A i then 1 else 0
-      let N : Matrix ι {v // v ∈ S} ℚ := Matrix.of fun j v => if v.val ∈ K j then 1 else 0
+      let M : Matrix ι W ℚ := Matrix.of fun i v => if v ∈ A i then 1 else 0
+      let N : Matrix ι W ℚ := Matrix.of fun j v => if v ∈ K j then 1 else 0
       let J : Matrix ι ι ℚ := Matrix.of fun _ _ => 1
       have hMN : M * N.transpose = J - 1 := by
         ext i j
-        simp only [Matrix.mul_apply, Matrix.transpose_apply, Matrix.of_apply,
-          Matrix.sub_apply, Matrix.one_apply, M, N, J]
-        have hsum_q : (∑ v : {v // v ∈ S},
-            (if v.val ∈ A i then (1 : ℚ) else 0) * (if v.val ∈ K j then 1 else 0)) =
-            ((A i ∩ K j).card : ℚ) := by
-          rw [Finset.sum_congr rfl fun v _ => show
-              (if v.val ∈ A i then (1 : ℚ) else 0) * (if v.val ∈ K j then 1 else 0) =
-                if v.val ∈ A i ∩ K j then 1 else 0 by
-              by_cases h1 : v.val ∈ A i <;> by_cases h2 : v.val ∈ K j <;>
-                simp only [h1, h2, Finset.mem_inter, and_self, and_false, false_and, ↓reduceIte,
-                  mul_one, mul_zero],
-            Finset.sum_boole]
-          congr 1
-          have hsub : A i ∩ K j ⊆ S := Finset.inter_subset_left.trans (hA_sub i)
-          exact (Finset.card_image_of_injective _ Subtype.val_injective).symm.trans <|
-            congrArg Finset.card <| Finset.ext fun x => by
-              simp only [Finset.mem_image, Finset.mem_filter, Finset.mem_univ, true_and]
-              exact ⟨fun ⟨_, hv, hxv⟩ => hxv ▸ hv, fun hx => ⟨⟨x, hsub hx⟩, hx, rfl⟩⟩
-        rw [hsum_q]
+        have hprod : ∀ v : W,
+            (if v ∈ A i then (1 : ℚ) else 0) * (if v ∈ K j then 1 else 0) =
+              if v ∈ A i ∩ K j then 1 else 0 := fun v => by
+          by_cases ha : v ∈ A i <;> by_cases hk : v ∈ K j <;> simp [ha, hk, Finset.mem_inter]
+        simp only [Matrix.mul_apply, Matrix.transpose_apply, Matrix.of_apply, Matrix.sub_apply,
+          Matrix.one_apply, M, N, J, hprod, Finset.sum_boole, Finset.filter_mem_eq_inter,
+          Finset.univ_inter]
         by_cases hij : i = j
         · subst hij
           simp only [hAK_diag i, Nat.cast_zero, ↓reduceIte, sub_self]
         · simp only [hAK_off i j hij, Nat.cast_one, hij, ↓reduceIte, sub_zero]
-      -- Invert `J - 1` explicitly over `ℚ` via `R = ((α * ω : ℚ)⁻¹) • J - 1`.
       let c : ℚ := ((α * ω : ℕ) : ℚ)
       have hc_ne : c ≠ 0 := Nat.cast_ne_zero.2 (Nat.ne_of_gt (Nat.mul_pos hα_pos hω_pos))
       have hJJ : J * J = (c + 1) • J := by
         ext i j
-        simp only [Matrix.mul_apply, Matrix.smul_apply, Matrix.of_apply, mul_one,
-          Finset.sum_const, Finset.card_univ, nsmul_eq_mul, hcard_ι, Nat.cast_add, Nat.cast_one,
-          smul_eq_mul, J, c]
+        simp only [Matrix.mul_apply, Matrix.smul_apply, Matrix.of_apply, mul_one, Finset.sum_const,
+          Finset.card_univ, nsmul_eq_mul, hcard_ι, Nat.cast_add, Nat.cast_one, smul_eq_mul, J, c]
       let R : Matrix ι ι ℚ := c⁻¹ • J - 1
       have hRJ : R * (J - 1) = 1 := by
+        have hcoeff : c⁻¹ * (c + 1) - c⁻¹ - 1 = 0 := by
+          rw [mul_add, mul_one, inv_mul_cancel₀ hc_ne]
+          ring
         calc R * (J - 1)
             = c⁻¹ • (J * J) - c⁻¹ • J - J + 1 := by
-                dsimp only [R]
-                simp only [sub_mul, mul_sub, Matrix.smul_mul, Matrix.mul_one, Matrix.one_mul]
+                simp only [R, sub_mul, mul_sub, Matrix.smul_mul, Matrix.mul_one, Matrix.one_mul]
                 abel
           _ = (c⁻¹ * (c + 1) - c⁻¹ - 1) • J + 1 := by
                 rw [hJJ, smul_smul]
                 simp only [sub_smul, one_smul]
-          _ = 1 := by
-                have hcoeff : c⁻¹ * (c + 1) - c⁻¹ - 1 = 0 := by
-                  rw [mul_add, mul_one, inv_mul_cancel₀ hc_ne]
-                  ring
-                rw [hcoeff, zero_smul, zero_add]
+          _ = 1 := by rw [hcoeff, zero_smul, zero_add]
       have hinj : Function.Injective (Matrix.mulVecLin N.transpose) := fun x y hxy => by
-        have h1 := congrArg (Matrix.mulVec (R * M)) hxy
         simpa only [Matrix.mulVecLin_apply, Matrix.mulVec_mulVec, Matrix.mul_assoc, hMN, hRJ,
-          Matrix.one_mulVec] using h1
+          Matrix.one_mulVec] using congrArg (Matrix.mulVec (R * M)) hxy
       have hdim := LinearMap.finrank_le_finrank_of_injective hinj
-      rw [Module.finrank_pi, Module.finrank_pi, Fintype.card_coe, hcard_ι] at hdim
-      have hSbound : S.card ≤ ω * α := hbound S
-      have hcomm : ω * α = α * ω := Nat.mul_comm ω α
+      rw [Module.finrank_pi, Module.finrank_pi, hcard_ι] at hdim
+      have hWbound := hHbound Finset.univ
+      rw [Finset.card_univ, eUniv.cliqueNum_eq, eUniv.indepNum_eq, Nat.mul_comm] at hWbound
+      dsimp only [α, ω] at hdim
       omega
-  exact hmain S.card S rfl
+  exact hmain S.card (S : Set V) (G.induce (S : Set V)) (Fintype.card_coe S) fun T => by
+    obtain ⟨hω, hα⟩ := induce_induce_invariants G S T
+    rw [hω, hα, ← Finset.card_map ⟨Subtype.val, Subtype.val_injective⟩]
+    exact hbound _
 
-/-- **L. Lovász's (1972) Perfect Graph Theorem (`0 Real`, `0 noncomputable`).** A simple graph is
-Berge-perfect iff its complement is Berge-perfect. -/
-theorem lovasz_perfect_graph_theorem {V : Type u} [DecidableEq V]
-    (G : SimpleGraph V) [DecidableRel G.Adj] :
-    IsBergePerfect G ↔ IsBergePerfect Gᶜ := by
-  rw [lovasz_isBergePerfect_iff_card_le G, lovasz_isBergePerfect_iff_card_le Gᶜ]
+/-- **L. Lovász's (1972) Perfect Graph Theorem (`0 Real`).** A simple graph is perfect iff its
+complement is perfect. -/
+theorem lovasz_perfect_graph_theorem {V : Type u} (G : SimpleGraph V) :
+    G.IsPerfect ↔ Gᶜ.IsPerfect := by
+  rw [lovasz_isPerfect_iff_card_le G, lovasz_isPerfect_iff_card_le Gᶜ]
   refine forall_congr' fun S => ?_
-  have hbasic := inducedGraphInvariants_basic G S
-  rw [hbasic.right.right.right.right.right.left, hbasic.right.right.right.right.right.right,
-    Nat.mul_comm]
+  rw [induce_compl, SimpleGraph.cliqueNum_compl, SimpleGraph.indepNum_compl, Nat.mul_comm]
 
 /-! ### 3. Classical perfect classes, Földes–Hammer split graphs, interval graphs, & odd holes -/
 
 /-- **Perfection of all chordal and co-chordal graphs** (yielding minimum clique cover `= α`). -/
-theorem chordal_and_cochordal_isBergePerfect {V : Type u} [DecidableEq V]
-    {G : SimpleGraph V} [DecidableRel G.Adj] (hG : IsChordalGraph G) :
-    IsBergePerfect G ∧ IsBergePerfect Gᶜ ∧
-      ∀ S : Finset V, inducedChromNum Gᶜ S = inducedIndepNum G S := by
-  have hperf : IsBergePerfect G := by
-    have hmain : ∀ n : ℕ, ∀ S : Finset V, S.card = n →
-        inducedChromNum G S = inducedCliqueNum G S := by
-      intro n
-      induction n using Nat.strong_induction_on with
-      | ind n ih =>
-        intro S hScard
+theorem chordal_and_cochordal_isPerfect {V : Type u} {G : SimpleGraph V} (hG : G.IsChordal) :
+    G.IsPerfect ∧ Gᶜ.IsPerfect ∧
+      ∀ S : Finset V,
+        (Gᶜ.induce (S : Set V)).chromaticNumber = (G.induce (S : Set V)).indepNum := by
+  classical
+  have hperf : G.IsPerfect := by
+    rw [SimpleGraph.isPerfect_iff_forall_colorable]
+    have hmain : ∀ n (S : Finset V), S.card = n →
+        (G.induce (S : Set V)).Colorable (G.induce (S : Set V)).cliqueNum := fun n =>
+      Nat.strong_induction_on n fun n ih S hScard => by
         by_cases hSne : S.Nonempty
-        · -- `G.induce (S : Set V)` is a finite chordal graph, so `S` has a simplicial vertex `v`.
-          let H : SimpleGraph {x // x ∈ S} := G.induce (S : Set V)
-          have hH : IsChordalGraph H := isChordalGraph_induce hG (S : Set V)
-          have huniv_ne : (Finset.univ : Finset {x // x ∈ S}).Nonempty := by
-            obtain ⟨x, hx⟩ := hSne
-            exact ⟨⟨x, hx⟩, Finset.mem_univ _⟩
-          obtain ⟨v, -, hv_simp⟩ :=
-            ((dirac_fulkerson_gross_chordal_iff H).right.1 hH) Finset.univ huniv_ne
-          -- `insert v.val N` is a clique in `S`, so `N.card < ω(G[S])`.
-          let N : Finset V := (S.erase v.val).filter (G.Adj v.val)
-          have hv_notN : v.val ∉ N := fun h =>
-            (Finset.mem_erase.1 (Finset.mem_filter.1 h).left).left rfl
-          have hclq_sub : insert v.val N ⊆ S := by
-            intro x hx
-            rcases Finset.mem_insert.1 hx with rfl | hxN
-            · exact v.prop
-            · exact Finset.mem_of_mem_erase (Finset.mem_filter.1 hxN).left
-          have hclq : G.IsClique ((insert v.val N : Finset V) : Set V) := by
+        · let H := G.induce (S : Set V)
+          obtain ⟨v, -, hv_simp⟩ := ((dirac_fulkerson_gross_chordal_iff H).right.1 (hG.induce _))
+            Finset.univ ⟨⟨hSne.choose, hSne.choose_spec⟩, Finset.mem_univ _⟩
+          let N : Finset (S : Set V) := (Finset.univ.erase v).filter (H.Adj v)
+          have hclq : H.IsClique ((insert v N : Finset (S : Set V)) : Set (S : Set V)) := by
             rw [Finset.coe_insert, SimpleGraph.isClique_insert]
-            refine ⟨fun x hx y hy hne => ?_, fun y hy _ => (Finset.mem_filter.1 hy).right⟩
-            have hxS := Finset.mem_of_mem_erase (Finset.mem_filter.1 hx).left
-            have hyS := Finset.mem_of_mem_erase (Finset.mem_filter.1 hy).left
-            exact hv_simp.right ⟨x, hxS⟩ (Finset.mem_univ _) ⟨y, hyS⟩ (Finset.mem_univ _)
-              (Finset.mem_filter.1 hx).right (Finset.mem_filter.1 hy).right
-              (fun h => hne (congrArg Subtype.val h))
-          let ω := inducedCliqueNum G S
-          have hN_lt_ω : N.card < ω := by
-            have hle := card_le_inducedCliqueNum hclq_sub hclq
-            rw [Finset.card_insert_of_notMem hv_notN] at hle
-            exact hle
-          -- Color `S.erase v.val` using `ω` colors by IH.
-          have her_card : (S.erase v.val).card < n := by
-            rw [← hScard]
-            exact Finset.card_erase_lt_of_mem v.prop
-          have hcol_er : (G.induce ((S.erase v.val : Finset V) : Set V)).Colorable ω := by
-            have hle : inducedChromNum G (S.erase v.val) ≤ ω := by
-              rw [ih _ her_card (S.erase v.val) rfl]
-              exact inducedCliqueNum_mono (Finset.erase_subset v.val S)
-            exact inducedChromNum_le_iff.1 hle
-          obtain ⟨c⟩ := hcol_er
-          -- Pick a color in `Fin ω` unused on `N`.
-          let used : Finset (Fin ω) := N.attach.image fun x =>
-            c ⟨x.val, (Finset.mem_filter.1 x.prop).left⟩
-          have hused_lt : used.card < (Finset.univ : Finset (Fin ω)).card := by
-            have h1 : used.card ≤ N.attach.card := Finset.card_image_le
-            rw [Finset.card_attach] at h1
-            rw [Finset.card_univ, Fintype.card_fin]
-            exact lt_of_le_of_lt h1 hN_lt_ω
-          obtain ⟨col, -, hcol_not_used⟩ := Finset.exists_mem_notMem_of_card_lt_card hused_lt
-          have hcolS : (G.induce (S : Set V)).Colorable ω := by
-            refine ⟨SimpleGraph.Coloring.mk (fun x =>
-              if hxv : x.val = v.val then col
-              else c ⟨x.val, Finset.mem_erase.2 ⟨hxv, x.prop⟩⟩) ?_⟩
-            intro x y hadj heq
-            dsimp at heq
-            by_cases hxv : x.val = v.val <;> by_cases hyv : y.val = v.val <;>
-              simp only [hxv, hyv, ↓reduceDIte] at heq
-            · exact G.ne_of_adj hadj (hxv.trans hyv.symm)
-            · have hyN : y.val ∈ N := Finset.mem_filter.2
-                ⟨Finset.mem_erase.2 ⟨hyv, y.prop⟩, hxv ▸ hadj⟩
-              exact hcol_not_used
-                (Finset.mem_image.2 ⟨⟨y.val, hyN⟩, Finset.mem_attach _ _, heq.symm⟩)
-            · have hxN : x.val ∈ N := Finset.mem_filter.2
-                ⟨Finset.mem_erase.2 ⟨hxv, x.prop⟩, hyv ▸ hadj.symm⟩
-              exact hcol_not_used (Finset.mem_image.2 ⟨⟨x.val, hxN⟩, Finset.mem_attach _ _, heq⟩)
-            · exact c.valid (v := ⟨x.val, Finset.mem_erase.2 ⟨hxv, x.prop⟩⟩)
-                (w := ⟨y.val, Finset.mem_erase.2 ⟨hyv, y.prop⟩⟩) hadj heq
-          exact le_antisymm (inducedChromNum_le_of_colorable hcolS)
-            (inducedGraphInvariants_basic G S).right.right.right.left
-        · rw [Finset.not_nonempty_iff_eq_empty] at hSne
-          subst hSne
-          have hbasic := inducedGraphInvariants_basic G ∅
-          exact hbasic.right.right.left.trans hbasic.left.symm
-    intro S
-    exact hmain S.card S rfl
-  have hperf_compl : IsBergePerfect Gᶜ := (lovasz_perfect_graph_theorem G).1 hperf
+            refine ⟨fun x hx y hy hne => hv_simp.right x (Finset.mem_univ _) y (Finset.mem_univ _)
+                (Finset.mem_filter.1 hx).right (Finset.mem_filter.1 hy).right hne,
+              fun _ hy _ => (Finset.mem_filter.1 hy).right⟩
+          have hN_lt_ω : N.card < H.cliqueNum := by
+            have hle := hclq.card_le_cliqueNum
+            rw [Finset.card_insert_of_notMem (by simp [N])] at hle
+            omega
+          have her_le : (G.induce ((S.erase v.val : Finset V) : Set V)).cliqueNum ≤ H.cliqueNum :=
+            SimpleGraph.Embedding.cliqueNum_le
+              { toFun := fun x => ⟨x.val, Finset.mem_of_mem_erase x.prop⟩
+                inj' := fun ⟨a, _⟩ ⟨b, _⟩ h => Subtype.ext (show a = b from congrArg Subtype.val h)
+                map_rel_iff' := Iff.rfl }
+          obtain ⟨c⟩ :=
+            (ih _ (hScard ▸ Finset.card_erase_lt_of_mem v.prop) (S.erase v.val) rfl).mono her_le
+          let used : Finset (Fin H.cliqueNum) :=
+            N.attach.image fun x => c ⟨x.val.val, Finset.mem_erase.2
+              ⟨fun h => (Finset.mem_erase.1 (Finset.mem_filter.1 x.prop).left).left (Subtype.ext h),
+                x.val.prop⟩⟩
+          obtain ⟨col, -, hcol_not_used⟩ := Finset.exists_mem_notMem_of_card_lt_card <|
+            (show used.card ≤ N.card from
+              Finset.card_image_le.trans_eq (Finset.card_attach (s := N))).trans_lt
+              (by simpa only [Finset.card_univ, Fintype.card_fin] using hN_lt_ω :
+                N.card < (Finset.univ : Finset (Fin H.cliqueNum)).card)
+          refine ⟨SimpleGraph.Coloring.mk (fun x =>
+            if hxv : x = v then col
+            else c ⟨x.val, Finset.mem_erase.2 ⟨fun h => hxv (Subtype.ext h), x.prop⟩⟩) ?_⟩
+          intro x y hadj heq
+          by_cases hxv : x = v <;> by_cases hyv : y = v <;> simp only [hxv, hyv, ↓reduceDIte] at heq
+          · subst hxv hyv
+            exact H.loopless.irrefl _ hadj
+          · subst hxv
+            exact hcol_not_used (Finset.mem_image.2 ⟨⟨y, Finset.mem_filter.2
+              ⟨Finset.mem_erase.2 ⟨hyv, Finset.mem_univ _⟩, hadj⟩⟩, Finset.mem_attach _ _,
+              heq.symm⟩)
+          · subst hyv
+            exact hcol_not_used (Finset.mem_image.2 ⟨⟨x, Finset.mem_filter.2
+              ⟨Finset.mem_erase.2 ⟨hxv, Finset.mem_univ _⟩, hadj.symm⟩⟩, Finset.mem_attach _ _,
+              heq⟩)
+          · exact c.valid (v := ⟨x.val, Finset.mem_erase.2 ⟨fun h => hxv (Subtype.ext h), x.prop⟩⟩)
+              (w := ⟨y.val, Finset.mem_erase.2 ⟨fun h => hyv (Subtype.ext h), y.prop⟩⟩) hadj heq
+        · have : IsEmpty (S : Set V) :=
+            Set.isEmpty_coe_sort.2 (Finset.coe_eq_empty.2 (Finset.not_nonempty_iff_eq_empty.1 hSne))
+          exact SimpleGraph.Colorable.of_isEmpty _
+    exact fun S => hmain S.card S rfl
+  have hperf_compl : Gᶜ.IsPerfect := (lovasz_perfect_graph_theorem G).1 hperf
   refine ⟨hperf, hperf_compl, fun S => ?_⟩
-  rw [hperf_compl S]
-  exact (inducedGraphInvariants_basic G S).right.right.right.right.right.left
+  rw [SimpleGraph.isPerfect_iff.1 hperf_compl S, induce_compl, SimpleGraph.cliqueNum_compl]
 
 /-- **Perfection of all bipartite and co-bipartite graphs.** -/
-theorem bipartite_and_cobipartite_isBergePerfect {V : Type u} [DecidableEq V]
-    {G : SimpleGraph V} [DecidableRel G.Adj] (hG : G.Colorable 2) :
-    IsBergePerfect G ∧ IsBergePerfect Gᶜ := by
-  obtain ⟨c⟩ := hG
-  have hperf : IsBergePerfect G := by
+theorem bipartite_and_cobipartite_isPerfect {V : Type u} {G : SimpleGraph V}
+    (hG : G.Colorable 2) : G.IsPerfect ∧ Gᶜ.IsPerfect := by
+  classical
+  have hperf : G.IsPerfect := by
+    rw [SimpleGraph.isPerfect_iff_forall_colorable]
     intro S
     by_cases hSne : S.Nonempty
-    · by_cases hedge : ∃ x ∈ S, ∃ y ∈ S, G.Adj x y
-      · obtain ⟨x, hx, y, hy, hxy⟩ := hedge
-        have h2_le_ω : 2 ≤ inducedCliqueNum G S := two_le_inducedCliqueNum_of_adj hx hy hxy
-        have hχ_le_2 : inducedChromNum G S ≤ 2 :=
-          inducedChromNum_le_of_colorable
-            ⟨SimpleGraph.Coloring.mk (fun v => c v.val) fun hadj => c.valid hadj⟩
-        exact le_antisymm (hχ_le_2.trans h2_le_ω)
-          (inducedGraphInvariants_basic G S).right.right.right.left
-      · obtain ⟨v, hv⟩ := hSne
-        have h1_le_ω : 1 ≤ inducedCliqueNum G S := by
-          simpa using card_le_inducedCliqueNum (G := G) (S := S) (C := {v})
-            (Finset.singleton_subset_iff.2 hv) (by simp)
-        have hχ_le_1 : inducedChromNum G S ≤ 1 :=
-          inducedChromNum_le_of_colorable
-            ⟨SimpleGraph.Coloring.mk (fun _ => ⟨0, Nat.zero_lt_one⟩)
-              fun {u v} hadj _ => hedge ⟨u.val, u.prop, v.val, v.prop, hadj⟩⟩
-        exact le_antisymm (hχ_le_1.trans h1_le_ω)
-          (inducedGraphInvariants_basic G S).right.right.right.left
-    · rw [Finset.not_nonempty_iff_eq_empty] at hSne
-      subst hSne
-      have hbasic := inducedGraphInvariants_basic G ∅
-      exact hbasic.right.right.left.trans hbasic.left.symm
+    · by_cases hedge : ∃ x y : (S : Set V), (G.induce (S : Set V)).Adj x y
+      · obtain ⟨x, y, hxy⟩ := hedge
+        have h2 : 2 ≤ (G.induce (S : Set V)).cliqueNum := by
+          have hclq : (G.induce (S : Set V)).IsClique
+              (({x, y} : Finset (S : Set V)) : Set (S : Set V)) := by
+            rw [Finset.coe_insert, Finset.coe_singleton, SimpleGraph.isClique_insert]
+            exact ⟨by simp, fun _ hz _ => (Set.mem_singleton_iff.1 hz).symm ▸ hxy⟩
+          simpa only [Finset.card_pair (G.ne_of_adj hxy ∘ congrArg Subtype.val)] using
+            hclq.card_le_cliqueNum
+        exact (hG.of_hom (SimpleGraph.Embedding.induce (S : Set V)).toHom).mono h2
+      · have h1 : 1 ≤ (G.induce (S : Set V)).cliqueNum := by
+          obtain ⟨v, hv⟩ := hSne
+          have : Nonempty (S : Set V) := ⟨⟨v, hv⟩⟩
+          exact Nat.one_le_iff_ne_zero.2 (G.induce (S : Set V)).cliqueNum_ne_zero_of_finite
+        exact SimpleGraph.Colorable.mono h1 ⟨SimpleGraph.Coloring.mk (fun _ => (0 : Fin 1))
+          fun {u v} hadj _ => hedge ⟨u, v, hadj⟩⟩
+    · rw [Finset.not_nonempty_iff_eq_empty.1 hSne, Finset.coe_empty]
+      have : IsEmpty (∅ : Set V) := Set.isEmpty_coe_sort.2 rfl
+      exact SimpleGraph.Colorable.of_isEmpty _
   exact ⟨hperf, (lovasz_perfect_graph_theorem G).1 hperf⟩
 
-/-- Poset comparability graph: admits an irreflexive transitive orientation. -/
+/-- Poset comparability graph: `G` is the comparability graph (`SimpleGraph.comparabilityGraph`)
+of some partial order on `V`. -/
 @[expose] def IsComparabilityGraph {V : Type u} (G : SimpleGraph V) : Prop :=
-  ∃ R : V → V → Prop,
-    (∀ x : V, ¬ R x x) ∧
-    (∀ x y z : V, R x y → R y z → R x z) ∧
-    (∀ x y : V, G.Adj x y ↔ R x y ∨ R y x)
+  ∃ _ : PartialOrder V, G = SimpleGraph.comparabilityGraph V
 
 /-- **Perfection of all comparability and co-comparability graphs** (L. Mirsky 1971 via
-`exists_antichain_coloring_iff` & R. P. Dilworth 1950 via Lovász's Perfect Graph Theorem). -/
-theorem comparability_and_cocomparability_isBergePerfect {V : Type u} [DecidableEq V]
-    {G : SimpleGraph V} [DecidableRel G.Adj] (hG : IsComparabilityGraph G) :
-    IsBergePerfect G ∧ IsBergePerfect Gᶜ := by
-  obtain ⟨R, hirr, htrans, hadj⟩ := hG
-  have hasym : ∀ x y : V, R x y → ¬ R y x := fun x y hxy hyx => hirr x (htrans x y x hxy hyx)
-  have hperf : IsBergePerfect G := by
-    intro S
-    let instPO : PartialOrder (S : Set V) :=
-      { le := fun a b => a = b ∨ R a.val b.val
-        lt := fun a b => R a.val b.val
-        le_refl := fun _ => Or.inl rfl
-        le_trans := fun _ _ _ hab hbc => by
-          rcases hab with rfl | hab
-          · exact hbc
-          · rcases hbc with rfl | hbc
-            · exact Or.inr hab
-            · exact Or.inr (htrans _ _ _ hab hbc)
-        lt_iff_le_not_ge := fun a b =>
-          ⟨fun h => ⟨Or.inr h, fun h' => h'.elim (fun e => hirr _ (e ▸ h)) (hasym _ _ h)⟩,
-           fun ⟨h1, h2⟩ => h1.resolve_left fun e => h2 (Or.inl e.symm)⟩
-        le_antisymm := fun a b hab hba =>
-          hab.elim id fun h1 => hba.elim Eq.symm fun h2 => (hasym _ _ h1 h2).elim }
-    have hchain : ∀ C : Finset (S : Set V),
-        IsChain instPO.le (C : Set (S : Set V)) → C.card ≤ inducedCliqueNum G S := by
-      intro C hC
-      obtain ⟨hC'sub, hC'clq⟩ := isClique_map_subtype_val (G := G) (K' := C) fun a ha b hb hab => by
-        rcases hC ha hb hab with (rfl | hR) | (rfl | hR)
-        · exact (hab rfl).elim
-        · exact (hadj a.val b.val).2 (Or.inl hR)
-        · exact (hab rfl).elim
-        · exact (hadj a.val b.val).2 (Or.inr hR)
-      simpa only [Finset.card_map] using card_le_inducedCliqueNum hC'sub hC'clq
-    obtain ⟨f, hf⟩ := (@exists_antichain_coloring_iff (S : Set V) instPO _ _).2 hchain
-    have hcol : (G.induce (S : Set V)).Colorable (inducedCliqueNum G S) := by
-      refine ⟨SimpleGraph.Coloring.mk f fun {x y} hxy => ?_⟩
-      intro hfx
-      have hne : x ≠ y := fun h => G.ne_of_adj hxy (congrArg Subtype.val h)
-      rcases (hadj x.val y.val).1 hxy with hR | hR
-      · exact hf (f x) rfl hfx.symm hne (Or.inr hR)
-      · exact hf (f x) hfx.symm rfl hne.symm (Or.inr hR)
-    exact le_antisymm (inducedChromNum_le_of_colorable hcol)
-      (inducedGraphInvariants_basic G S).right.right.right.left
-  exact ⟨hperf, (lovasz_perfect_graph_theorem G).1 hperf⟩
+`SimpleGraph.isPerfect_comparabilityGraph` & R. P. Dilworth 1950 via Lovász's Perfect Graph
+Theorem). -/
+theorem comparability_and_cocomparability_isPerfect {V : Type u} {G : SimpleGraph V}
+    (hG : IsComparabilityGraph G) : G.IsPerfect ∧ Gᶜ.IsPerfect := by
+  obtain ⟨_, rfl⟩ := hG
+  exact ⟨SimpleGraph.isPerfect_comparabilityGraph,
+    (lovasz_perfect_graph_theorem _).1 SimpleGraph.isPerfect_comparabilityGraph⟩
 
 /-- Split graph: vertex partition into a finite clique `C : Finset V` and an independent set
 `V \ C`. -/
@@ -2443,132 +1636,138 @@ theorem comparability_and_cocomparability_isBergePerfect {V : Type u} [Decidable
     a ≠ c → a ≠ d → b ≠ c → b ≠ d → G.Adj a b → G.Adj c d →
       G.Adj a c ∨ G.Adj a d ∨ G.Adj b c ∨ G.Adj b d
 
-private theorem isInducedHole_four {V : Type u} {G : SimpleGraph V} {a b c d : V}
+private theorem cycleGraph_emb_four {V : Type u} {G : SimpleGraph V} {a b c d : V}
     (hab : a ≠ b) (hac : a ≠ c) (had : a ≠ d) (hbc : b ≠ c) (hbd : b ≠ d) (hcd : c ≠ d)
     (e1 : G.Adj a b) (e2 : G.Adj b c) (e3 : G.Adj c d) (e4 : G.Adj d a)
     (n1 : ¬ G.Adj a c) (n2 : ¬ G.Adj b d) :
-    IsInducedHole G [a, b, c, d] :=
-  isInducedHole_of_lt (by simp)
-      (by simp [hab, hac, had, hbc, hbd, hcd]) fun ⟨i, hi⟩ ⟨j, hj⟩ hij => by
-    dsimp only at hij; simp only [List.length_cons, List.length_nil] at hi hj
-    rcases i with _ | _ | _ | _ | i <;> rcases j with _ | _ | _ | _ | j <;>
-      first | omega | simp only [List.getElem_cons_zero, List.getElem_cons_succ, List.length_cons,
-        List.length_nil, Nat.reduceAdd, Nat.reduceEqDiff, false_and, true_and, or_false, or_true,
-        and_self, e1, e2, e3, e4.symm, n1, n2, iff_self]
+    SimpleGraph.IsIndContained (SimpleGraph.cycleGraph 4) G := by
+  let f : Fin 4 → V := fun i => match i with | 0 => a | 1 => b | 2 => c | 3 => d
+  have n1' : ¬ G.Adj c a := fun h => n1 h.symm
+  have n2' : ¬ G.Adj d b := fun h => n2 h.symm
+  refine ⟨{ toFun := f, inj' := ?_, map_rel_iff' := ?_ }⟩
+  · intro i j hij
+    fin_cases i <;> fin_cases j <;> simp_all [f]
+  · intro i j
+    change G.Adj (f i) (f j) ↔ (SimpleGraph.cycleGraph 4).Adj i j
+    rw [SimpleGraph.cycleGraph_adj_iff_val (by omega)]
+    fin_cases i <;> fin_cases j <;>
+      simp [f, e1, e1.symm, e2, e2.symm, e3, e3.symm, e4, e4.symm, n1, n1', n2, n2']
 
-private theorem isInducedHole_five {V : Type u} {G : SimpleGraph V} {a b c d e : V}
+private theorem cycleGraph_emb_five {V : Type u} {G : SimpleGraph V} {a b c d e : V}
     (hab : a ≠ b) (hac : a ≠ c) (had : a ≠ d) (hae : a ≠ e)
     (hbc : b ≠ c) (hbd : b ≠ d) (hbe : b ≠ e)
     (hcd : c ≠ d) (hce : c ≠ e) (hde : d ≠ e)
     (e1 : G.Adj a b) (e2 : G.Adj b c) (e3 : G.Adj c d) (e4 : G.Adj d e) (e5 : G.Adj e a)
     (n1 : ¬ G.Adj a c) (n2 : ¬ G.Adj a d) (n3 : ¬ G.Adj b d) (n4 : ¬ G.Adj b e)
-    (n5 : ¬ G.Adj c e) :
-    IsInducedHole G [a, b, c, d, e] :=
-  isInducedHole_of_lt (by simp)
-      (by simp [hab, hac, had, hae, hbc, hbd, hbe, hcd, hce, hde]) fun ⟨i, hi⟩ ⟨j, hj⟩ hij => by
-    dsimp only at hij; simp only [List.length_cons, List.length_nil] at hi hj
-    rcases i with _ | _ | _ | _ | _ | i <;> rcases j with _ | _ | _ | _ | _ | j <;>
-      first | omega | simp only [List.getElem_cons_zero, List.getElem_cons_succ, List.length_cons,
-        List.length_nil, Nat.reduceAdd, Nat.reduceEqDiff, false_and, true_and, or_false, or_true,
-        and_self, e1, e2, e3, e4, e5.symm, n1, n2, n3, n4, n5, iff_self]
+    (n5 : ¬ G.Adj c e) : SimpleGraph.IsIndContained (SimpleGraph.cycleGraph 5) G := by
+  let f : Fin 5 → V := fun i => match i with | 0 => a | 1 => b | 2 => c | 3 => d | 4 => e
+  have n1' : ¬ G.Adj c a := fun h => n1 h.symm
+  have n2' : ¬ G.Adj d a := fun h => n2 h.symm
+  have n3' : ¬ G.Adj d b := fun h => n3 h.symm
+  have n4' : ¬ G.Adj e b := fun h => n4 h.symm
+  have n5' : ¬ G.Adj e c := fun h => n5 h.symm
+  refine ⟨{ toFun := f, inj' := ?_, map_rel_iff' := ?_ }⟩
+  · intro i j hij
+    fin_cases i <;> fin_cases j <;> simp_all [f]
+  · intro i j
+    change G.Adj (f i) (f j) ↔ (SimpleGraph.cycleGraph 5).Adj i j
+    rw [SimpleGraph.cycleGraph_adj_iff_val (by omega)]
+    fin_cases i <;> fin_cases j <;>
+      simp [f, e1, e1.symm, e2, e2.symm, e3, e3.symm, e4, e4.symm, e5, e5.symm, n1, n1', n2, n2',
+        n3, n3', n4, n4', n5, n5']
 
-private theorem isChordalGraph_of_isSplitGraph {V : Type u} {G : SimpleGraph V}
-    (hsplit : IsSplitGraph G) : IsChordalGraph G := by
+private theorem isChordal_of_isSplitGraph {V : Type u} {G : SimpleGraph V}
+    (hsplit : IsSplitGraph G) : G.IsChordal := by
   obtain ⟨C, hC_clq, hC_ind⟩ := hsplit
-  intro L hL
-  have hlen : 4 ≤ L.length := hL.left
-  have hconsec : ∀ i : Fin L.length,
-      L[i.val]'i.isLt ∈ C ∨
-        L[(i.val + 1) % L.length]'(Nat.mod_lt _ (by omega)) ∈ C := by
-    intro i
-    by_contra hneither
-    push Not at hneither
-    exact hC_ind _ hneither.left _ hneither.right (hole_adj_next hL i)
-  have hconsec_succ : ∀ (i j : Fin L.length), i.val + 1 = j.val →
-      L[i.val]'i.isLt ∈ C ∨ L[j.val]'j.isLt ∈ C := by
-    intro i j hij
-    have hmod : (i.val + 1) % L.length = j.val := by rw [hij, Nat.mod_eq_of_lt j.isLt]
-    simpa only [hmod] using hconsec i
-  have hnonadj_lt : ∀ (i j : Fin L.length), i.val + 1 < j.val →
-      ¬ (i.val = 0 ∧ j.val + 1 = L.length) →
-      ¬ (L[i.val]'i.isLt ∈ C ∧ L[j.val]'j.isLt ∈ C) := by
-    intro i j hgap hwrap ⟨hiC, hjC⟩
-    have hij : i ≠ j := fun h => by have := congrArg Fin.val h; omega
-    exact hole_not_adj_of_lt hL hgap hwrap (hC_clq _ hiC _ hjC (hole_getElem_ne hL hij))
-  let i0 : Fin L.length := ⟨0, by omega⟩
-  let i1 : Fin L.length := ⟨1, by omega⟩
-  let i2 : Fin L.length := ⟨2, by omega⟩
-  let i3 : Fin L.length := ⟨3, by omega⟩
-  have h01 := hconsec_succ i0 i1 rfl
-  have h12 := hconsec_succ i1 i2 rfl
-  have h23 := hconsec_succ i2 i3 rfl
-  have hnot02 := hnonadj_lt i0 i2 (by dsimp only [i0, i2]; omega) (by dsimp only [i0, i2]; omega)
-  have hnot13 := hnonadj_lt i1 i3 (by dsimp only [i1, i3]; omega) (by dsimp only [i1, i3]; omega)
-  by_cases h4 : L.length = 4
-  · have h30 : L[i3.val]'i3.isLt ∈ C ∨ L[i0.val]'i0.isLt ∈ C := by
-      have hmod : (i3.val + 1) % L.length = i0.val := by dsimp only [i3, i0]; rw [h4]
-      simpa only [hmod] using hconsec i3
+  rw [SimpleGraph.isChordal_iff_not_cycleGraph_isIndContained]
+  rintro n hn ⟨f⟩
+  have hconsec : ∀ i j : Fin n, (SimpleGraph.cycleGraph n).Adj i j → f i ∈ C ∨ f j ∈ C :=
+    fun i j hij => by_contra fun h => by
+      push Not at h
+      exact hC_ind _ h.left _ h.right (f.map_adj_iff.2 hij)
+  have hnonadj : ∀ (i j : ℕ) (hi : i < n) (hj : j < n),
+      i + 1 < j → ¬ (i = 0 ∧ j + 1 = n) → ¬ (f ⟨i, hi⟩ ∈ C ∧ f ⟨j, hj⟩ ∈ C) :=
+    fun i j hi hj hgap hwrap ⟨hiC, hjC⟩ => by
+      have hij : (⟨i, hi⟩ : Fin n) ≠ ⟨j, hj⟩ := fun h => absurd (Fin.mk.inj h) (by omega)
+      have hadj := (SimpleGraph.cycleGraph_adj_iff_val (by omega)).1
+        (f.map_adj_iff.1 (hC_clq _ hiC _ hjC (f.injective.ne hij)))
+      dsimp only at hadj
+      omega
+  let i0 : Fin n := ⟨0, by omega⟩
+  let i1 : Fin n := ⟨1, by omega⟩
+  let i2 : Fin n := ⟨2, by omega⟩
+  let i3 : Fin n := ⟨3, by omega⟩
+  have h01 := hconsec i0 i1 ((SimpleGraph.cycleGraph_adj_iff_val (by omega)).2 (Or.inl rfl))
+  have h12 := hconsec i1 i2 ((SimpleGraph.cycleGraph_adj_iff_val (by omega)).2 (Or.inl rfl))
+  have h23 := hconsec i2 i3 ((SimpleGraph.cycleGraph_adj_iff_val (by omega)).2 (Or.inl rfl))
+  have hnot02 := hnonadj 0 2 (by omega) (by omega) (by omega) (by omega)
+  have hnot13 := hnonadj 1 3 (by omega) (by omega) (by omega) (by omega)
+  by_cases h4 : n = 4
+  · have h30 := hconsec i3 i0 ((SimpleGraph.cycleGraph_adj_iff_val (by omega)).2
+      (Or.inr (Or.inr (Or.inr ⟨rfl, by dsimp [i3]; omega⟩))))
     rcases h01 with h0 | h1
     · exact h23.elim (fun h2 => hnot02 ⟨h0, h2⟩) fun h3 =>
         h12.elim (fun h1 => hnot13 ⟨h1, h3⟩) fun h2 => hnot02 ⟨h0, h2⟩
-    · exact h23.elim (fun h2 =>
-        h30.elim (fun h3 => hnot13 ⟨h1, h3⟩) fun h0 => hnot02 ⟨h0, h2⟩)
+    · exact h23.elim (fun h2 => h30.elim (fun h3 => hnot13 ⟨h1, h3⟩) fun h0 => hnot02 ⟨h0, h2⟩)
         fun h3 => hnot13 ⟨h1, h3⟩
-  · have h5 : 5 ≤ L.length := by omega
-    let i4 : Fin L.length := ⟨4, by omega⟩
-    have h34 := hconsec_succ i3 i4 rfl
-    have hnot03 := hnonadj_lt i0 i3 (by dsimp only [i0, i3]; omega) (by dsimp only [i0, i3]; omega)
-    have hnot14 := hnonadj_lt i1 i4 (by dsimp only [i1, i4]; omega) (by dsimp only [i1, i4]; omega)
+  · let i4 : Fin n := ⟨4, by omega⟩
+    have h34 := hconsec i3 i4 ((SimpleGraph.cycleGraph_adj_iff_val (by omega)).2 (Or.inl rfl))
+    have hnot03 := hnonadj 0 3 (by omega) (by omega) (by omega) (by omega)
+    have hnot14 := hnonadj 1 4 (by omega) (by omega) (by omega) (by omega)
     rcases h01 with h0 | h1
     · exact h23.elim (fun h2 => hnot02 ⟨h0, h2⟩) fun h3 => hnot03 ⟨h0, h3⟩
-    · exact h23.elim (fun h2 =>
-        h34.elim (fun h3 => hnot13 ⟨h1, h3⟩) fun h4 => hnot14 ⟨h1, h4⟩)
+    · exact h23.elim (fun h2 => h34.elim (fun h3 => hnot13 ⟨h1, h3⟩) fun h4 => hnot14 ⟨h1, h4⟩)
         fun h3 => hnot13 ⟨h1, h3⟩
 
 /-- **S. Földes & P. L. Hammer's (1977) Split Graph Theorem (`iff`).** `G` is a split graph iff
 both `G` and `Gᶜ` are chordal iff `G` is `{2 K_2, C_4, C_5}`-free; every split graph is perfect. -/
-theorem foldes_hammer_split_graph_iff {V : Type u} [Finite V] [DecidableEq V]
-    (G : SimpleGraph V) [DecidableRel G.Adj] :
-    (IsSplitGraph G ↔ IsChordalGraph G ∧ IsChordalGraph Gᶜ) ∧
+theorem foldes_hammer_split_graph_iff {V : Type u} [Finite V] (G : SimpleGraph V) :
+    (IsSplitGraph G ↔ G.IsChordal ∧ Gᶜ.IsChordal) ∧
       (IsSplitGraph G ↔
-        IsTwoK2Free G ∧ ∀ L : List V, IsInducedHole G L → L.length ≠ 4 ∧ L.length ≠ 5) ∧
-      (IsSplitGraph G → IsBergePerfect G) := by
+        IsTwoK2Free G ∧ ¬ SimpleGraph.IsIndContained (SimpleGraph.cycleGraph 4) G ∧
+          ¬ SimpleGraph.IsIndContained (SimpleGraph.cycleGraph 5) G) ∧
+      (IsSplitGraph G → G.IsPerfect) := by
+  classical
   cases nonempty_fintype V
-  have h12 : IsSplitGraph G → IsChordalGraph G ∧ IsChordalGraph Gᶜ := by
+  have h12 : IsSplitGraph G → G.IsChordal ∧ Gᶜ.IsChordal := by
     intro hsplit
-    refine ⟨isChordalGraph_of_isSplitGraph hsplit, ?_⟩
+    refine ⟨isChordal_of_isSplitGraph hsplit, ?_⟩
     obtain ⟨C, hC_clq, hC_ind⟩ := hsplit
-    refine isChordalGraph_of_isSplitGraph ⟨Finset.univ \ C, ?_, ?_⟩
+    refine isChordal_of_isSplitGraph ⟨Finset.univ \ C, ?_, ?_⟩
     · intro x hx y hy hne
       exact ⟨hne, hC_ind x (Finset.mem_sdiff.1 hx).right y (Finset.mem_sdiff.1 hy).right⟩
     · intro x hx y hy hpair
       have hxC : x ∈ C := by_contra fun h => hx (Finset.mem_sdiff.2 ⟨Finset.mem_univ x, h⟩)
       have hyC : y ∈ C := by_contra fun h => hy (Finset.mem_sdiff.2 ⟨Finset.mem_univ y, h⟩)
       exact hpair.right (hC_clq x hxC y hyC hpair.left)
-  have h23 : IsChordalGraph G ∧ IsChordalGraph Gᶜ →
-      IsTwoK2Free G ∧ ∀ L : List V, IsInducedHole G L → L.length ≠ 4 ∧ L.length ≠ 5 := by
+  have h23 : G.IsChordal ∧ Gᶜ.IsChordal →
+      IsTwoK2Free G ∧ ¬ SimpleGraph.IsIndContained (SimpleGraph.cycleGraph 4) G ∧
+        ¬ SimpleGraph.IsIndContained (SimpleGraph.cycleGraph 5) G := by
     rintro ⟨hG, hGc⟩
-    refine ⟨?_, fun L hL => (hG L hL).elim⟩
+    refine ⟨?_, SimpleGraph.isChordal_iff_not_cycleGraph_isIndContained.1 hG 4 (by omega),
+      SimpleGraph.isChordal_iff_not_cycleGraph_isIndContained.1 hG 5 (by omega)⟩
     intro a b c d hac had hbc hbd hab hcd
     by_contra hno
     push Not at hno
     obtain ⟨hnac, hnad, hnbc, hnbd⟩ := hno
-    exact hGc [a, c, b, d] <|
-      isInducedHole_four hac (G.ne_of_adj hab) had hbc.symm (G.ne_of_adj hcd) hbd
+    exact SimpleGraph.isChordal_iff_not_cycleGraph_isIndContained.1 hGc 4 (by omega) <|
+      cycleGraph_emb_four hac (G.ne_of_adj hab) had hbc.symm (G.ne_of_adj hcd) hbd
         ⟨hac, hnac⟩ ⟨hbc.symm, fun h => hnbc h.symm⟩ ⟨hbd, hnbd⟩
         ⟨had.symm, fun h => hnad h.symm⟩ (fun h => h.right hab) (fun h => h.right hcd)
-  have h31 : (IsTwoK2Free G ∧ ∀ L : List V, IsInducedHole G L → L.length ≠ 4 ∧ L.length ≠ 5) →
+  have h31 : (IsTwoK2Free G ∧ ¬ SimpleGraph.IsIndContained (SimpleGraph.cycleGraph 4) G ∧
+        ¬ SimpleGraph.IsIndContained (SimpleGraph.cycleGraph 5) G) →
       IsSplitGraph G := by
-    rintro ⟨h2k2, hno45⟩
-    let ω := inducedCliqueNum G Finset.univ
+    rintro ⟨h2k2, hno4, hno5⟩
+    let ω := G.cliqueNum
     let deg : V → ℕ := fun v => (Finset.univ.filter (G.Adj v)).card
     let degSum : Finset V → ℕ := fun C => ∑ c ∈ C, deg c
     let maxCliques : Finset (Finset V) :=
       Finset.univ.filter fun C : Finset V =>
         (∀ x ∈ C, ∀ y ∈ C, x ≠ y → G.Adj x y) ∧ C.card = ω
     have hmax_ne : maxCliques.Nonempty := by
-      obtain ⟨C, _, hC, hcard⟩ := exists_clique_card_eq_inducedCliqueNum G Finset.univ
-      exact ⟨C, Finset.mem_filter.2 ⟨Finset.mem_univ C, fun x hx y hy hne => hC hx hy hne, hcard⟩⟩
+      obtain ⟨C, hC⟩ := G.exists_isNClique_cliqueNum
+      exact ⟨C, Finset.mem_filter.2
+        ⟨Finset.mem_univ C, fun x hx y hy hne => hC.isClique hx hy hne, hC.card_eq⟩⟩
     obtain ⟨C, hCmem, hCdeg_max⟩ := Finset.exists_max_image maxCliques degSum hmax_ne
     have hCclq : G.IsClique (C : Set V) := fun x hx y hy hne =>
       (Finset.mem_filter.1 hCmem).right.left x hx y hy hne
@@ -2580,12 +1779,10 @@ theorem foldes_hammer_split_graph_iff {V : Type u} [Finite V] [DecidableEq V]
       have hins_clq : G.IsClique ((insert v C : Finset V) : Set V) := by
         rw [Finset.coe_insert, SimpleGraph.isClique_insert]
         exact ⟨hCclq, fun y hy _ => hall y hy⟩
-      have hle := card_le_inducedCliqueNum (Finset.subset_univ (insert v C)) hins_clq
+      have hle := hins_clq.card_le_cliqueNum
       rw [Finset.card_insert_of_notMem hvC, hCcard] at hle
       omega
     have hneC : ∀ {u v : V}, u ∉ C → v ∈ C → u ≠ v := fun hu hv h => hu (h ▸ hv)
-    -- Core asymmetric case: `x, y ∉ C`, `G.Adj x y`, `a, b ∈ C`, `a ≠ b`,
-    -- `¬ G.Adj x a`, `¬ G.Adj y b`, `G.Adj x b`, `¬ G.Adj y a` yields contradiction.
     have hstep : ∀ x y a b : V, x ∉ C → y ∉ C → G.Adj x y →
         a ∈ C → b ∈ C → a ≠ b → ¬ G.Adj x a → ¬ G.Adj y b → G.Adj x b → ¬ G.Adj y a → False := by
       intro x y a b hxC hyC hxy haC hbC hab hxa hyb hxb hya
@@ -2593,10 +1790,9 @@ theorem foldes_hammer_split_graph_iff {V : Type u} [Finite V] [DecidableEq V]
       by_cases hex2 : ∃ a₂ ∈ C, a₂ ≠ a ∧ ¬ G.Adj x a₂
       · obtain ⟨a₂, ha₂C, ha₂a, hxa₂⟩ := hex2
         by_cases hya₂ : G.Adj y a₂
-        · exact (hno45 [x, y, a₂, b] <|
-            isInducedHole_four hxy_ne (hneC hxC ha₂C) (hneC hxC hbC) (hneC hyC ha₂C)
-              (hneC hyC hbC) (fun h => hxa₂ (h ▸ hxb))
-              hxy hya₂ (hCclq ha₂C hbC (fun h => hxa₂ (h ▸ hxb))) hxb.symm hxa₂ hyb).left rfl
+        · exact hno4 <| cycleGraph_emb_four hxy_ne (hneC hxC ha₂C) (hneC hxC hbC) (hneC hyC ha₂C)
+            (hneC hyC hbC) (fun h => hxa₂ (h ▸ hxb))
+            hxy hya₂ (hCclq ha₂C hbC (fun h => hxa₂ (h ▸ hxb))) hxb.symm hxa₂ hyb
         · rcases h2k2 x y a a₂ (hneC hxC haC) (hneC hxC ha₂C) (hneC hyC haC) (hneC hyC ha₂C)
             hxy (hCclq haC ha₂C ha₂a.symm) with h | h | h | h
           · exact hxa h
@@ -2604,7 +1800,6 @@ theorem foldes_hammer_split_graph_iff {V : Type u} [Finite V] [DecidableEq V]
           · exact hya h
           · exact hya₂ h
       · push Not at hex2
-        -- Every `c ∈ C.erase a` is adjacent to `x`, so `C' = insert x (C.erase a)` is a max clique.
         let C' : Finset V := insert x (C.erase a)
         have hx_not_er : x ∉ C.erase a := fun h => hxC (Finset.mem_of_mem_erase h)
         have hC'clq : G.IsClique (C' : Set V) := by
@@ -2622,7 +1817,6 @@ theorem foldes_hammer_split_graph_iff {V : Type u} [Finite V] [DecidableEq V]
           dsimp only [degSum, C'] at hdeg_le
           rw [Finset.sum_insert hx_not_er, ← Finset.add_sum_erase C deg haC] at hdeg_le
           omega
-        -- Since `y ∈ N(x) \ N(a)` and `deg x ≤ deg a`, `N(a) \ N(x)` must be nonempty!
         obtain ⟨z, haz, hxz⟩ : ∃ z : V, G.Adj a z ∧ ¬ G.Adj x z := by
           by_contra hsub
           push Not at hsub
@@ -2645,13 +1839,11 @@ theorem foldes_hammer_split_graph_iff {V : Type u} [Finite V] [DecidableEq V]
         have hac : G.Adj a c := hCclq haC hcC hca.symm
         by_cases hyz : G.Adj y z
         · by_cases hyc : G.Adj y c
-          · exact (hno45 [y, z, a, c] <|
-              isInducedHole_four hzy_ne (hneC hyC haC) (hneC hyC hcC) hza_ne (hneC hzC hcC)
-                hca.symm hyz haz.symm hac hyc.symm hya hzc).left rfl
-          · exact (hno45 [x, y, z, a, c] <|
-              isInducedHole_five hxy_ne hzx_ne (hneC hxC haC) (hneC hxC hcC)
-                hzy_ne (hneC hyC haC) (hneC hyC hcC) hza_ne (hneC hzC hcC) hca.symm
-                hxy hyz haz.symm hac hxc.symm hxz hxa hya hyc hzc).right rfl
+          · exact hno4 <| cycleGraph_emb_four hzy_ne (hneC hyC haC) (hneC hyC hcC) hza_ne
+              (hneC hzC hcC) hca.symm hyz haz.symm hac hyc.symm hya hzc
+          · exact hno5 <| cycleGraph_emb_five hxy_ne hzx_ne (hneC hxC haC) (hneC hxC hcC)
+              hzy_ne (hneC hyC haC) (hneC hyC hcC) hza_ne (hneC hzC hcC) hca.symm
+              hxy hyz haz.symm hac hxc.symm hxz hxa hya hyc hzc
         · rcases h2k2 x y a z (hneC hxC haC) hzx_ne (hneC hyC haC) hzy_ne hxy haz with
             h | h | h | h
           · exact hxa h
@@ -2686,16 +1878,15 @@ theorem foldes_hammer_split_graph_iff {V : Type u} [Finite V] [DecidableEq V]
             have hy_not_er : y ∉ C.erase a₀ := fun h => hyC (Finset.mem_of_mem_erase h)
             have hx_not_in : x ∉ insert y (C.erase a₀) := fun h =>
               (Finset.mem_insert.1 h).elim hxy_ne fun hx' => hxC (Finset.mem_of_mem_erase hx')
-            have hle := card_le_inducedCliqueNum (Finset.subset_univ C₁) hC₁clq
+            have hle := hC₁clq.card_le_cliqueNum
             rw [Finset.card_insert_of_notMem hx_not_in, Finset.card_insert_of_notMem hy_not_er,
               Finset.card_erase_of_mem ha₀C, hCcard] at hle
             have hpos : 1 ≤ ω := hCcard ▸ Finset.card_pos.2 ⟨a₀, ha₀C⟩
             omega
     by_cases hxb : G.Adj x b
     · by_cases hya : G.Adj y a
-      · exact (hno45 [x, y, a, b] <|
-          isInducedHole_four hxy_ne (hneC hxC haC) (hneC hxC hbC) (hneC hyC haC) (hneC hyC hbC) hab
-            hxy hya (hCclq haC hbC hab) hxb.symm hxa hyb).left rfl
+      · exact hno4 <| cycleGraph_emb_four hxy_ne (hneC hxC haC) (hneC hxC hbC) (hneC hyC haC)
+          (hneC hyC hbC) hab hxy hya (hCclq haC hbC hab) hxb.symm hxa hyb
       · exact hstep x y a b hxC hyC hxy haC hbC hab hxa hyb hxb hya
     · by_cases hya : G.Adj y a
       · exact hstep y x b a hyC hxC hxy.symm hbC haC hab.symm hyb hxa hya hxb
@@ -2706,7 +1897,7 @@ theorem foldes_hammer_split_graph_iff {V : Type u} [Finite V] [DecidableEq V]
         · exact hya h
         · exact hyb h
   exact ⟨⟨h12, fun h => h31 (h23 h)⟩, ⟨fun h => h23 (h12 h), h31⟩,
-    fun h => (chordal_and_cochordal_isBergePerfect (h12 h).left).left⟩
+    fun h => (chordal_and_cochordal_isPerfect (h12 h).left).left⟩
 
 /-- Integer interval intersection graph (`[l v, r v] ⊆ ℤ`). -/
 @[expose] def IsIntervalGraph {V : Type u} (G : SimpleGraph V) : Prop :=
@@ -2752,53 +1943,6 @@ instance instDecidableRelSubdividedClawGraphAdj : DecidableRel subdividedClawGra
     (u.val = 2 ∧ v.val = 5) ∨ (v.val = 2 ∧ u.val = 5) ∨
     (u.val = 3 ∧ v.val = 6) ∨ (v.val = 3 ∧ u.val = 6)))
 
-private theorem holeArcWalk_isPath {V : Type u} {G : SimpleGraph V} {L : List V}
-    (hL : IsInducedHole G L) :
-    ∀ (d : ℕ) (a b : Fin L.length) (h : a.val + d = b.val),
-      (holeArcWalk hL d a b h).IsPath
-  | 0, a, b, h => by
-    have hab : a = b := Fin.ext (by omega)
-    subst hab
-    exact SimpleGraph.Walk.IsPath.nil
-  | d + 1, a, b, h => by
-    have ha1_lt : a.val + 1 < L.length := by have := b.isLt; omega
-    let a' : Fin L.length := ⟨a.val + 1, ha1_lt⟩
-    have hih := holeArcWalk_isPath hL d a' b (by dsimp only [a']; omega)
-    refine SimpleGraph.Walk.IsPath.cons hih fun hmem => ?_
-    obtain ⟨c, hc1, _, hceq⟩ := mem_support_holeArcWalk hL d a' b (by dsimp only [a']; omega) _ hmem
-    have hca : a.val = c.val := (List.Nodup.getElem_inj_iff hL.right.left).1 hceq
-    dsimp only [a'] at hc1
-    omega
-
-private theorem isChordalGraph_of_isAcyclic {V : Type u} {G : SimpleGraph V} (hG : G.IsAcyclic) :
-    IsChordalGraph G := by
-  intro L hL
-  have hlen : 4 ≤ L.length := hL.left
-  let i0 : Fin L.length := ⟨0, by omega⟩
-  let i1 : Fin L.length := ⟨1, by omega⟩
-  let ilast : Fin L.length := ⟨L.length - 1, by omega⟩
-  have hlast0 : G.Adj (L[ilast.val]'ilast.isLt) (L[i0.val]'i0.isLt) := hole_adj_last_zero hL
-  have h01 : G.Adj (L[i0.val]'i0.isLt) (L[i1.val]'i1.isLt) := hole_adj_succ hL i0 i1 rfl
-  let q := holeArcWalk hL (L.length - 2) i1 ilast (by dsimp only [i1, ilast]; omega)
-  have hq_not0 : L[i0.val]'i0.isLt ∉ q.support := fun hmem => by
-    obtain ⟨c, hc1, _, hceq⟩ :=
-      mem_support_holeArcWalk hL (L.length - 2) i1 ilast (by dsimp only [i1, ilast]; omega) _ hmem
-    have := (List.Nodup.getElem_inj_iff hL.right.left).1 hceq
-    dsimp only [i0, i1] at this hc1
-    omega
-  let p : G.Walk (L[i0.val]'i0.isLt) (L[ilast.val]'ilast.isLt) := SimpleGraph.Walk.cons h01 q
-  have hp_path : p.IsPath :=
-    (holeArcWalk_isPath hL (L.length - 2) i1 ilast (by dsimp only [i1, ilast]; omega)).cons hq_not0
-  have hedge_not_mem : s(L[ilast.val]'ilast.isLt, L[i0.val]'i0.isLt) ∉ p.edges := by
-    rw [SimpleGraph.Walk.edges_cons, List.mem_cons]
-    rintro (hfirst | htail)
-    · rw [Sym2.eq_iff] at hfirst
-      rcases hfirst with ⟨h1, _⟩ | ⟨h2, _⟩
-      · exact hole_getElem_ne hL (Fin.ne_of_val_ne (by dsimp only [ilast, i0]; omega)) h1
-      · exact hole_getElem_ne hL (Fin.ne_of_val_ne (by dsimp only [ilast, i1]; omega)) h2
-    · exact hq_not0 (SimpleGraph.Walk.snd_mem_support_of_mem_edges _ htail)
-  exact hG _ ((SimpleGraph.Walk.cons_isCycle_iff p hlast0).mpr ⟨hp_path, hedge_not_mem⟩)
-
 private theorem subdividedClawGraph_isTree : subdividedClawGraph.IsTree := by
   let p : Fin 7 → Fin 7 := fun i =>
     match i with | 0 => 0 | 1 => 0 | 2 => 0 | 3 => 0 | 4 => 1 | 5 => 2 | 6 => 3
@@ -2811,70 +1955,73 @@ private theorem subdividedClawGraph_isTree : subdividedClawGraph.IsTree := by
   rw [heq]
   exact SimpleGraph.parentTree_isTree hlt
 
-private theorem intervalGraph_props {W : Type*} [DecidableEq W]
-    (H : SimpleGraph W) [DecidableRel H.Adj] (hH : IsIntervalGraph H) :
-    IsChordalGraph H ∧ IsBergePerfect H ∧ IsComparabilityGraph Hᶜ ∧
+private theorem intervalGraph_props {W : Type u} (H : SimpleGraph W) (hH : IsIntervalGraph H) :
+    H.IsChordal ∧ H.IsPerfect ∧ IsComparabilityGraph Hᶜ ∧
     ∀ a b c : W, ¬ IsAsteroidalTriple H a b c := by
   obtain ⟨l, r, hlr, hadj⟩ := hH
-  have hchord : IsChordalGraph H := by
-    intro L hL
-    have hlen : 4 ≤ L.length := hL.left
-    have hne : L.toFinset.Nonempty :=
-      ⟨L[0]'(by omega), List.mem_toFinset.2 (List.getElem_mem _)⟩
-    obtain ⟨v, hv_mem, hv_min⟩ := Finset.exists_min_image L.toFinset r hne
-    obtain ⟨i, hi_lt, hi_eq⟩ := List.mem_iff_getElem.1 (List.mem_toFinset.1 hv_mem)
-    let i₀ : Fin L.length := ⟨i, hi_lt⟩
-    obtain ⟨iprev, inext, _, _, hpn_ne, hadj_prev, hadj_next, hnot_pn⟩ :=
-      hole_prev_next_spec hL i₀
-    have hmin_prev : r (L[i₀.val]'i₀.isLt) ≤ r (L[iprev.val]'iprev.isLt) :=
-      hi_eq.symm ▸ hv_min _ (List.mem_toFinset.2 (List.getElem_mem iprev.isLt))
-    have hmin_next : r (L[i₀.val]'i₀.isLt) ≤ r (L[inext.val]'inext.isLt) :=
-      hi_eq.symm ▸ hv_min _ (List.mem_toFinset.2 (List.getElem_mem inext.isLt))
-    have hp_int := (hadj _ _ (H.ne_of_adj hadj_prev)).1 hadj_prev
-    have hn_int := (hadj _ _ (H.ne_of_adj hadj_next)).1 hadj_next
-    have hadj_pn : H.Adj (L[iprev.val]'iprev.isLt) (L[inext.val]'inext.isLt) := by
-      refine (hadj _ _ (hole_getElem_ne hL hpn_ne)).2 ?_
-      have h1 : l (L[iprev.val]'iprev.isLt) ≤ r (L[i₀.val]'i₀.isLt) :=
-        (le_max_right _ _).trans (hp_int.trans (min_le_left _ _))
-      have h2 : l (L[inext.val]'inext.isLt) ≤ r (L[i₀.val]'i₀.isLt) :=
-        (le_max_right _ _).trans (hn_int.trans (min_le_left _ _))
-      exact (max_le h1 h2).trans (le_min hmin_prev hmin_next)
-    exact hnot_pn hadj_pn
-  have hperf : IsBergePerfect H := (chordal_and_cochordal_isBergePerfect hchord).left
-  have hdisj : ∀ u v : W, u ≠ v → ¬ H.Adj u v → r u < l v ∨ r v < l u := by
-    intro u v huv hnadj
+  have hchord : H.IsChordal := by
+    rw [SimpleGraph.isChordal_iff_not_cycleGraph_isIndContained]
+    rintro n hn ⟨f⟩
+    obtain ⟨i₀, -, hi₀⟩ := Finset.exists_min_image Finset.univ (fun i : Fin n => r (f i))
+      ⟨⟨0, by omega⟩, Finset.mem_univ _⟩
+    let prev : Fin n := if h0 : i₀.val = 0 then ⟨n - 1, by omega⟩ else ⟨i₀.val - 1, by omega⟩
+    let next : Fin n := if hn1 : i₀.val + 1 = n then ⟨0, by omega⟩ else ⟨i₀.val + 1, by omega⟩
+    have hi₀_lt := i₀.isLt
+    have hprev_v : prev.val = if i₀.val = 0 then n - 1 else i₀.val - 1 := by
+      by_cases h0 : i₀.val = 0 <;> simp [prev, h0]
+    have hnext_v : next.val = if i₀.val + 1 = n then 0 else i₀.val + 1 := by
+      by_cases hn1 : i₀.val + 1 = n <;> simp [next, hn1]
+    have hprev_adj : (SimpleGraph.cycleGraph n).Adj i₀ prev := by
+      rw [SimpleGraph.cycleGraph_adj_iff_val (by omega), hprev_v]
+      split_ifs <;> omega
+    have hnext_adj : (SimpleGraph.cycleGraph n).Adj i₀ next := by
+      rw [SimpleGraph.cycleGraph_adj_iff_val (by omega), hnext_v]
+      split_ifs <;> omega
+    have hpn_ne : prev ≠ next := fun h => by
+      have hv := congrArg Fin.val h
+      rw [hprev_v, hnext_v] at hv
+      split_ifs at hv <;> omega
+    have hpn_not : ¬ (SimpleGraph.cycleGraph n).Adj prev next := fun h => by
+      rw [SimpleGraph.cycleGraph_adj_iff_val (by omega)] at h
+      grind
+    have hp_int :=
+      (hadj _ _ (H.ne_of_adj (f.map_adj_iff.2 hprev_adj))).1 (f.map_adj_iff.2 hprev_adj)
+    have hn_int :=
+      (hadj _ _ (H.ne_of_adj (f.map_adj_iff.2 hnext_adj))).1 (f.map_adj_iff.2 hnext_adj)
+    exact hpn_not <| f.map_adj_iff.1 <| (hadj _ _ (f.injective.ne hpn_ne)).2 <|
+      (max_le ((le_max_right _ _).trans (hp_int.trans (min_le_left _ _)))
+        ((le_max_right _ _).trans (hn_int.trans (min_le_left _ _)))).trans
+        (le_min (hi₀ prev (Finset.mem_univ _)) (hi₀ next (Finset.mem_univ _)))
+  have hperf : H.IsPerfect := (chordal_and_cochordal_isPerfect hchord).left
+  have hdisj : ∀ u v : W, u ≠ v → ¬ H.Adj u v → r u < l v ∨ r v < l u := fun u v huv hnadj => by
     rw [hadj u v huv] at hnadj
     by_contra hneither
     push Not at hneither
     exact hnadj (max_le (le_min (hlr u) hneither.right) (le_min hneither.left (hlr v)))
-  have hsep_compl : ∀ u v : W, r u < l v → u ≠ v ∧ ¬ H.Adj u v := by
-    intro u v h
-    have hu := hlr u
-    have hv := hlr v
-    have huv : u ≠ v := fun heq => by subst heq; omega
-    refine ⟨huv, fun hA => ?_⟩
-    have h1 : l v ≤ r u :=
-      (le_max_right _ _).trans (((hadj u v huv).1 hA).trans (min_le_left _ _))
-    omega
+  have hsep_compl : ∀ u v : W, r u < l v → u ≠ v ∧ ¬ H.Adj u v := fun u v h =>
+    ⟨fun e => by grind [hlr u], fun hA => by
+      have h1 : l v ≤ r u :=
+        (le_max_right _ _).trans (((hadj u v (H.ne_of_adj hA)).1 hA).trans (min_le_left _ _))
+      omega⟩
   have hcomp : IsComparabilityGraph Hᶜ := by
-    refine ⟨fun u v => r u < l v, fun x hx => by have := hlr x; omega,
-      fun x y z hxy hyz => by have := hlr y; omega, fun u v => ?_⟩
-    simp only [SimpleGraph.compl_adj]
-    refine ⟨fun ⟨huv, hnadj⟩ => hdisj u v huv hnadj, ?_⟩
-    rintro (h | h)
-    · exact hsep_compl u v h
-    · exact ⟨(hsep_compl v u h).left.symm, fun hA => (hsep_compl v u h).right hA.symm⟩
+    let instPO : PartialOrder W :=
+      { le := fun u v => u = v ∨ r u < l v
+        lt := fun u v => r u < l v
+        le_refl := fun _ => Or.inl rfl
+        le_trans := fun _ y _ hab hbc => by grind [hlr y]
+        lt_iff_le_not_ge := fun a b => by grind [hlr a, hlr b]
+        le_antisymm := fun a b _ _ => by grind [hlr a, hlr b] }
+    refine ⟨instPO, ?_⟩
+    ext u v
+    simp only [SimpleGraph.compl_adj, SimpleGraph.comparabilityGraph_adj]
+    exact ⟨fun ⟨huv, hnadj⟩ => hdisj u v huv hnadj, fun h => h.elim (hsep_compl u v) fun h =>
+      ⟨(hsep_compl v u h).left.symm, fun hA => (hsep_compl v u h).right hA.symm⟩⟩
   have hnoAT : ∀ a b c : W, ¬ IsAsteroidalTriple H a b c := by
-    -- Along any walk from `u` (`r u < l m`) to `v` (`r m < l v`), some vertex hits `N[m]`.
     have hno_cross : ∀ (m : W) {u v : W} (p : H.Walk u v),
         (∀ w ∈ p.support, w ≠ m ∧ ¬ H.Adj w m) → r u < l m → r m < l v → False := by
       intro m u v p
       induction p with
-      | @nil u₀ =>
-        intro _ h1 h2
-        have hu := hlr u₀
-        have hm := hlr m
-        omega
+      | @nil u₀ => intro _ _ _; grind [hlr u₀, hlr m]
       | @cons u x v hux q ih =>
         intro hp h1 h2
         by_cases hx : r x < l m
@@ -2882,46 +2029,42 @@ private theorem intervalGraph_props {W : Type*} [DecidableEq W]
         · have hx_av := hp x (List.mem_cons_of_mem _ (SimpleGraph.Walk.start_mem_support q))
           have hux_int := (hadj u x (H.ne_of_adj hux)).1 hux
           have hle_lx : l x ≤ r u := (le_max_right _ _).trans (hux_int.trans (min_le_left _ _))
-          have hm := hlr m
-          have hx' := hlr x
-          exact hx_av.right <|
-            (hadj x m hx_av.left).2 (max_le (le_min hx' (by omega)) (le_min (by omega) hm))
+          exact hx_av.right <| (hadj x m hx_av.left).2
+            (max_le (le_min (hlr x) (by grind [hlr m, hlr x]))
+              (le_min (by grind [hlr m, hlr x]) (hlr m)))
     have hno_cross_rev : ∀ (m : W) {u v : W} (p : H.Walk u v),
         (∀ w ∈ p.support, w ≠ m ∧ ¬ H.Adj w m) → r v < l m → r m < l u → False :=
-      fun m _ _ p hp =>
-        hno_cross m p.reverse (fun w hw =>
-          hp w (by simpa only [SimpleGraph.Walk.support_reverse, List.mem_reverse] using hw))
+      fun m _ _ p hp => hno_cross m p.reverse fun w hw =>
+        hp w (by simpa only [SimpleGraph.Walk.support_reverse, List.mem_reverse] using hw)
     intro a b c ⟨hab, hac, hbc, hnab, hnac, hnbc, ⟨pab, hpab⟩, ⟨pac, hpac⟩, ⟨pbc, hpbc⟩⟩
     rcases hdisj a b hab hnab with h_ab | h_ba <;>
       rcases hdisj a c hac hnac with h_ac | h_ca <;>
       rcases hdisj b c hbc hnbc with h_bc | h_cb
     · exact hno_cross b pac hpac h_ab h_bc
     · exact hno_cross c pab hpab h_ac h_cb
-    · have ha := hlr a; have hb := hlr b; have hc := hlr c; omega
+    · grind [hlr a, hlr b, hlr c]
     · exact hno_cross_rev a pbc hpbc h_ca h_ab
     · exact hno_cross a pbc hpbc h_ba h_ac
-    · have ha := hlr a; have hb := hlr b; have hc := hlr c; omega
+    · grind [hlr a, hlr b, hlr c]
     · exact hno_cross_rev c pab hpab h_bc h_ca
     · exact hno_cross_rev b pac hpac h_cb h_ba
   exact ⟨hchord, hperf, hcomp, hnoAT⟩
 
 /-- **Integer-interval-graph hierarchy and asteroidal-triple separation.** Every integer interval
-graph (`IsIntervalGraph`) is chordal, Berge-perfect, co-comparability, and asteroidal-triple-free;
-whereas `subdividedClawGraph` is a tree (hence chordal and Berge-perfect) with asteroidal triple
+graph (`IsIntervalGraph`) is chordal, perfect, co-comparability, and asteroidal-triple-free;
+whereas `subdividedClawGraph` is a tree (hence chordal and perfect) with asteroidal triple
 `(4, 5, 6)`, so strictly not an integer interval graph. -/
-theorem intervalGraph_chordal_perfect_atFree_and_separation {V : Type u} [DecidableEq V]
-    (G : SimpleGraph V) [DecidableRel G.Adj] :
+theorem intervalGraph_chordal_perfect_atFree_and_separation {V : Type u} (G : SimpleGraph V) :
     (IsIntervalGraph G →
-      IsChordalGraph G ∧ IsBergePerfect G ∧ IsComparabilityGraph Gᶜ ∧
+      G.IsChordal ∧ G.IsPerfect ∧ IsComparabilityGraph Gᶜ ∧
       ∀ a b c : V, ¬ IsAsteroidalTriple G a b c) ∧
-    (subdividedClawGraph.IsTree ∧ IsChordalGraph subdividedClawGraph ∧
-      IsBergePerfect subdividedClawGraph ∧
+    (subdividedClawGraph.IsTree ∧ subdividedClawGraph.IsChordal ∧
+      subdividedClawGraph.IsPerfect ∧
       IsAsteroidalTriple subdividedClawGraph 4 5 6 ∧ ¬ IsIntervalGraph subdividedClawGraph) := by
   have htree : subdividedClawGraph.IsTree := subdividedClawGraph_isTree
-  have hclaw_chord : IsChordalGraph subdividedClawGraph :=
-    isChordalGraph_of_isAcyclic htree.isAcyclic
-  have hclaw_perf : IsBergePerfect subdividedClawGraph :=
-    (chordal_and_cochordal_isBergePerfect hclaw_chord).left
+  have hclaw_chord : subdividedClawGraph.IsChordal := fun _ p hp _ _ => htree.isAcyclic p hp
+  have hclaw_perf : subdividedClawGraph.IsPerfect :=
+    (chordal_and_cochordal_isPerfect hclaw_chord).left
   have hclaw_AT : IsAsteroidalTriple subdividedClawGraph 4 5 6 := by
     have hwalk4 : ∀ (a u v b c : Fin 7),
         subdividedClawGraph.Adj a u → subdividedClawGraph.Adj u 0 →
@@ -2943,76 +2086,56 @@ theorem intervalGraph_chordal_perfect_atFree_and_separation {V : Type u} [Decida
   exact ⟨intervalGraph_props G, htree, hclaw_chord, hclaw_perf, hclaw_AT, hclaw_not_int⟩
 
 /-- **Exact Imperfection of All Odd Holes `C_{2k+1}` and Odd Antiholes `C_{2k+1}ᶜ` (`k ≥ 2`)**
-(contrasted with even hole `C_4`, which is Berge-perfect yet not chordal), stated directly on
-Mathlib's `SimpleGraph.cycleGraph`. -/
+(contrasted with even hole `C_4`, which is perfect yet not chordal), stated directly on Mathlib's
+`SimpleGraph.cycleGraph`, `cliqueNum`, `indepNum`, `chromaticNumber`, `IsPerfect`, and
+`IsChordal`. -/
 theorem oddHole_and_oddAntihole_imperfect {k : ℕ} (hk : 2 ≤ k) :
-    inducedCliqueNum (SimpleGraph.cycleGraph (2 * k + 1)) Finset.univ = 2 ∧
-      inducedIndepNum (SimpleGraph.cycleGraph (2 * k + 1)) Finset.univ = k ∧
-      inducedChromNum (SimpleGraph.cycleGraph (2 * k + 1)) Finset.univ = 3 ∧
-      ¬ IsBergePerfect (SimpleGraph.cycleGraph (2 * k + 1)) ∧
-      inducedCliqueNum (SimpleGraph.cycleGraph (2 * k + 1))ᶜ Finset.univ = k ∧
-      inducedIndepNum (SimpleGraph.cycleGraph (2 * k + 1))ᶜ Finset.univ = 2 ∧
-      inducedChromNum (SimpleGraph.cycleGraph (2 * k + 1))ᶜ Finset.univ = k + 1 ∧
-      ¬ IsBergePerfect (SimpleGraph.cycleGraph (2 * k + 1))ᶜ ∧
-      (IsBergePerfect (SimpleGraph.cycleGraph 4) ∧
-        ¬ IsChordalGraph (SimpleGraph.cycleGraph 4)) := by
+    (SimpleGraph.cycleGraph (2 * k + 1)).cliqueNum = 2 ∧
+      (SimpleGraph.cycleGraph (2 * k + 1)).indepNum = k ∧
+      (SimpleGraph.cycleGraph (2 * k + 1)).chromaticNumber = 3 ∧
+      ¬ (SimpleGraph.cycleGraph (2 * k + 1)).IsPerfect ∧
+      (SimpleGraph.cycleGraph (2 * k + 1))ᶜ.cliqueNum = k ∧
+      (SimpleGraph.cycleGraph (2 * k + 1))ᶜ.indepNum = 2 ∧
+      (SimpleGraph.cycleGraph (2 * k + 1))ᶜ.chromaticNumber = (k + 1 : ℕ) ∧
+      ¬ (SimpleGraph.cycleGraph (2 * k + 1))ᶜ.IsPerfect ∧
+      ((SimpleGraph.cycleGraph 4).IsPerfect ∧
+        ¬ (SimpleGraph.cycleGraph 4).IsChordal) := by
   let n := 2 * k + 1
   let Cn := SimpleGraph.cycleGraph n
-  have hadj_iff : ∀ u v : Fin n,
-      Cn.Adj u v ↔
-        (u.val + 1 = v.val ∨ v.val + 1 = u.val ∨
-          (u.val = 0 ∧ v.val = n - 1) ∨ (v.val = 0 ∧ u.val = n - 1)) := fun u v => by
-    have hsub : ∀ a b : Fin n,
-        (a - b).val = 1 ↔ b.val + 1 = a.val ∨ (a.val = 0 ∧ b.val = n - 1) := fun a b => by
-      have ha := a.isLt
-      have hb := b.isLt
-      rw [Fin.val_sub]
-      by_cases hab : b.val ≤ a.val
-      · rw [show (n - b.val + a.val) % n = a.val - b.val by
-          rw [show n - b.val + a.val = (a.val - b.val) + n by omega, Nat.add_mod_right,
-            Nat.mod_eq_of_lt (by omega)]]
-        exact ⟨fun h => Or.inl (by omega), fun h => by rcases h with h | ⟨h1, h2⟩ <;> omega⟩
-      · rw [Nat.mod_eq_of_lt (by omega)]
-        exact ⟨fun h => Or.inr ⟨by omega, by omega⟩,
-          fun h => by rcases h with h | ⟨h1, h2⟩ <;> omega⟩
-    rw [SimpleGraph.cycleGraph_adj', hsub u v, hsub v u]
-    tauto
-  -- 1. `ω(C_n) = 2`.
-  have hω : inducedCliqueNum Cn Finset.univ = 2 := le_antisymm
+  have hadj_iff : ∀ u v : Fin n, Cn.Adj u v ↔
+      u.val + 1 = v.val ∨ v.val + 1 = u.val ∨ (u.val = 0 ∧ v.val + 1 = n) ∨
+        (v.val = 0 ∧ u.val + 1 = n) := fun _ _ => SimpleGraph.cycleGraph_adj_iff_val (by omega)
+  have hω : Cn.cliqueNum = 2 := le_antisymm
     (by
-      obtain ⟨C, _, hC, hcard⟩ := exists_clique_card_eq_inducedCliqueNum Cn Finset.univ
-      rw [← hcard]
+      obtain ⟨C, hC⟩ := Cn.exists_isNClique_cliqueNum
+      rw [← hC.card_eq]
       by_contra hgt
       obtain ⟨x, hxC, y, hyC, z, hzC, hxy, hxz, hyz⟩ := Finset.two_lt_card.1 (by omega : 2 < C.card)
-      have h1 := (hadj_iff x y).1 (hC hxC hyC hxy)
-      have h2 := (hadj_iff x z).1 (hC hxC hzC hxz)
-      have h3' := (hadj_iff y z).1 (hC hyC hzC hyz)
-      have hxlt := x.isLt
-      have hylt := y.isLt
-      have hzlt := z.isLt
-      have hxyv : x.val ≠ y.val := Fin.val_ne_of_ne hxy
-      have hxzv : x.val ≠ z.val := Fin.val_ne_of_ne hxz
-      have hyzv : y.val ≠ z.val := Fin.val_ne_of_ne hyz
-      clear hadj_iff hC hcard hgt hxC hyC hzC hxy hxz hyz
-      rcases h1 with h1 | h1 | ⟨h1a, h1b⟩ | ⟨h1a, h1b⟩ <;> omega)
-    (two_le_inducedCliqueNum_of_adj (Finset.mem_univ ⟨0, by omega⟩) (Finset.mem_univ ⟨1, by omega⟩)
-      ((hadj_iff ⟨0, by omega⟩ ⟨1, by omega⟩).2 (Or.inl rfl)))
-  -- 2. `α(C_n) = k`.
-  have hα : inducedIndepNum Cn Finset.univ = k := by
-    clear hω
+      have h1 := (hadj_iff x y).1 (hC.isClique hxC hyC hxy)
+      have h2 := (hadj_iff x z).1 (hC.isClique hxC hzC hxz)
+      have h3 := (hadj_iff y z).1 (hC.isClique hyC hzC hyz)
+      grind)
+    (by
+      have h01 : Cn.Adj ⟨0, by omega⟩ ⟨1, by omega⟩ := (hadj_iff _ _).2 (Or.inl rfl)
+      have hclq :
+          Cn.IsClique (({⟨0, by omega⟩, ⟨1, by omega⟩} : Finset (Fin n)) : Set (Fin n)) := by
+        rw [Finset.coe_insert, Finset.coe_singleton, SimpleGraph.isClique_insert]
+        exact ⟨by simp, fun _ hz _ => (Set.mem_singleton_iff.1 hz).symm ▸ h01⟩
+      simpa only [Finset.card_pair (Cn.ne_of_adj h01)] using hclq.card_le_cliqueNum)
+  have hα : Cn.indepNum = k := by
     refine le_antisymm ?_ ?_
-    · obtain ⟨I, _, hI, hcard⟩ := exists_indep_card_eq_inducedIndepNum Cn Finset.univ
-      rw [← hcard]
-      let f : Fin n → Fin n := fun v => v + 1
-      have hdisj : Disjoint I (I.image f) := Finset.disjoint_left.2 fun v hvI hvIm => by
-        rcases Finset.mem_image.1 hvIm with ⟨u, huI, rfl⟩
+    · obtain ⟨I, hI⟩ := Cn.exists_isNIndepSet_indepNum
+      rw [← hI.card_eq]
+      have hdisj : Disjoint I (I.image (· + (1 : Fin n))) :=
+        Finset.disjoint_left.2 fun v hvI hvIm => by
+        obtain ⟨u, huI, rfl⟩ := Finset.mem_image.1 hvIm
         have hadj_uv : Cn.Adj u (u + 1) := by
           rw [SimpleGraph.cycleGraph_adj']
           refine Or.inr ?_
           rw [add_sub_cancel_left, Fin.val_one']
           exact Nat.mod_eq_of_lt (by omega)
-        exact hI huI hvI (Cn.ne_of_adj hadj_uv) hadj_uv
-      have hle_n : (I ∪ I.image f).card ≤ n :=
+        exact hI.isIndepSet huI hvI (Cn.ne_of_adj hadj_uv) hadj_uv
+      have hle_n : (I ∪ I.image (· + (1 : Fin n))).card ≤ n :=
         (Finset.card_le_univ _).trans_eq (Fintype.card_fin n)
       rw [Finset.card_union_of_disjoint hdisj,
         Finset.card_image_of_injective _ (add_left_injective (1 : Fin n))] at hle_n
@@ -3025,85 +2148,54 @@ theorem oddHole_and_oddAntihole_imperfect {k : ℕ} (hk : 2 ≤ k) :
           dsimp only at this
           omega)), Finset.card_univ, Fintype.card_fin]
       rw [← hI₀_card]
-      exact card_le_inducedIndepNum (Finset.subset_univ I₀) fun u hu v hv _ hadj => by
-        rcases Finset.mem_image.1 hu with ⟨a, _, rfl⟩
-        rcases Finset.mem_image.1 hv with ⟨b, _, rfl⟩
+      exact SimpleGraph.IsIndepSet.card_le_indepNum fun u hu v hv _ hadj => by
+        obtain ⟨a, _, rfl⟩ := Finset.mem_image.1 hu
+        obtain ⟨b, _, rfl⟩ := Finset.mem_image.1 hv
         rw [hadj_iff] at hadj
-        dsimp only at hadj
         have ha := a.isLt
         have hb := b.isLt
+        dsimp only at hadj
         omega
-  -- 3. `χ(C_n) = 3`.
-  have hχ : inducedChromNum Cn Finset.univ = 3 := le_antisymm
-    (inducedChromNum_le_of_colorable ⟨SimpleGraph.Coloring.mk (fun x =>
-      if x.val.val = 0 then ⟨2, by decide⟩
-      else ⟨x.val.val % 2, Nat.lt_trans (Nat.mod_lt _ (by decide)) (by decide)⟩)
-      fun {x y} hadj heq => by
-      have hadj' := (hadj_iff x.val y.val).1 hadj
-      have hxv := congrArg Fin.val heq
-      by_cases hx0 : x.val.val = 0 <;> by_cases hy0 : y.val.val = 0 <;>
-        simp only [hx0, hy0, ↓reduceIte] at hxv
-      · omega
-      · have hmod := Nat.mod_lt y.val.val (by decide : 0 < 2)
-        omega
-      · have hmod := Nat.mod_lt x.val.val (by decide : 0 < 2)
-        omega
-      · clear hadj_iff hadj
-        rcases hadj' with h | h | ⟨h, _⟩ | ⟨h, _⟩ <;> omega⟩)
-    (by
-      have hcard_le := (inducedGraphInvariants_basic Cn Finset.univ).right.right.right.right.left
-      rw [Finset.card_univ, Fintype.card_fin, hα] at hcard_le
-      by_contra hlt
-      have hmul : k * inducedChromNum Cn Finset.univ ≤ k * 2 := Nat.mul_le_mul_left k (by omega)
-      omega)
-  have hnot_perf : ¬ IsBergePerfect Cn := fun hperf => by
-    have := hperf Finset.univ
+  have hχ : Cn.chromaticNumber = 3 :=
+    SimpleGraph.chromaticNumber_cycleGraph_of_odd n (by omega) ⟨k, rfl⟩
+  have hnot_perf : ¬ Cn.IsPerfect := fun hperf => by
+    have := hperf.chromaticNumber_eq_cliqueNum
     rw [hχ, hω] at this
-    omega
-  -- 4. Complement `C_nᶜ`: `ω = k`, `α = 2`, `χ = k + 1`, `¬ IsBergePerfect C_nᶜ`.
-  have hbasic_c := inducedGraphInvariants_basic Cn Finset.univ
-  have hωc : inducedCliqueNum Cnᶜ Finset.univ = k :=
-    hbasic_c.right.right.right.right.right.left.trans hα
-  have hαc : inducedIndepNum Cnᶜ Finset.univ = 2 :=
-    hbasic_c.right.right.right.right.right.right.trans hω
-  have hχc : inducedChromNum Cnᶜ Finset.univ = k + 1 := by
-    clear hω hα hχ hnot_perf hbasic_c hωc
-    refine le_antisymm
-      (inducedChromNum_le_of_colorable ⟨SimpleGraph.Coloring.mk (fun x =>
-        if x.val.val = 0 then ⟨k, Nat.lt_succ_self k⟩
-        else ⟨(x.val.val - 1) / 2, by have := x.val.isLt; omega⟩) fun {x y} hadj heq => by
+    norm_num at this
+  have hωc : Cnᶜ.cliqueNum = k := (SimpleGraph.cliqueNum_compl (G := Cn)).trans hα
+  have hαc : Cnᶜ.indepNum = 2 := (SimpleGraph.indepNum_compl (G := Cn)).trans hω
+  have hχc : Cnᶜ.chromaticNumber = (k + 1 : ℕ) := le_antisymm
+    (SimpleGraph.chromaticNumber_le_iff_colorable.2 ⟨SimpleGraph.Coloring.mk (fun x =>
+      if x.val = 0 then ⟨k, Nat.lt_succ_self k⟩
+      else ⟨(x.val - 1) / 2, by have := x.isLt; omega⟩) fun {x y} hadj heq => by
         have hxv := congrArg Fin.val heq
-        have hxlt := x.val.isLt
-        have hylt := y.val.isLt
-        have hne : x.val.val ≠ y.val.val := Fin.val_ne_of_ne hadj.left
-        by_cases hx0 : x.val.val = 0 <;> by_cases hy0 : y.val.val = 0 <;>
+        have hxlt := x.isLt
+        have hylt := y.isLt
+        have hne : x.val ≠ y.val := Fin.val_ne_of_ne hadj.left
+        by_cases hx0 : x.val = 0 <;> by_cases hy0 : y.val = 0 <;>
           simp only [hx0, hy0, ↓reduceIte] at hxv
         · exact hne (hx0.trans hy0.symm)
         · omega
         · omega
-        · have hconsec : x.val.val + 1 = y.val.val ∨ y.val.val + 1 = x.val.val := by
+        · have hconsec : x.val + 1 = y.val ∨ y.val + 1 = x.val := by
             clear hadj_iff hadj heq
             omega
-          exact hadj.right ((hadj_iff x.val y.val).2 (hconsec.imp id Or.inl))⟩)
-      (by
-        have hcard_le := (inducedGraphInvariants_basic Cnᶜ Finset.univ).right.right.right.right.left
-        rw [Finset.card_univ, Fintype.card_fin, hαc] at hcard_le
-        omega)
-  have hnot_perfc : ¬ IsBergePerfect Cnᶜ := fun hperf => by
-    have := hperf Finset.univ
-    rw [hχc, hωc] at this
+          exact hadj.right ((hadj_iff x y).2 (hconsec.imp id Or.inl))⟩)
+    (SimpleGraph.le_chromaticNumber_iff_colorable.2 fun m hm => by
+      have hcard := card_le_indepNum_mul_of_colorable hm
+      rw [Fintype.card_fin, hαc] at hcard
+      omega)
+  have hnot_perfc : ¬ Cnᶜ.IsPerfect := fun hperf => by
+    have h := hperf.chromaticNumber_eq_cliqueNum
+    rw [hχc, hωc] at h
+    have h' : k + 1 = k := Nat.cast_injective h
     omega
-  -- 5. Even hole `C_4`: Berge-perfect (bipartite!) yet not chordal.
-  have hC4_perf : IsBergePerfect (SimpleGraph.cycleGraph 4) :=
-    (bipartite_and_cobipartite_isBergePerfect ⟨SimpleGraph.Coloring.mk
-      (fun v => ⟨v.val % 2, Nat.mod_lt _ (by decide)⟩) fun {u v} hadj =>
-        (by decide : ∀ u v : Fin 4, (SimpleGraph.cycleGraph 4).Adj u v →
-          (⟨u.val % 2, Nat.mod_lt _ (by decide)⟩ : Fin 2) ≠
-            ⟨v.val % 2, Nat.mod_lt _ (by decide)⟩) u v hadj⟩).left
-  have hC4_not_chord : ¬ IsChordalGraph (SimpleGraph.cycleGraph 4) := fun hchord =>
-    hchord [0, 1, 2, 3] <|
-      isInducedHole_four (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-        (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+  have hC4_perf : (SimpleGraph.cycleGraph 4).IsPerfect :=
+    (bipartite_and_cobipartite_isPerfect
+      (SimpleGraph.IsBipartite.cycleGraph_of_even ⟨2, rfl⟩)).left
+  have hC4_not_chord : ¬ (SimpleGraph.cycleGraph 4).IsChordal := fun h =>
+    SimpleGraph.isChordal_iff_not_cycleGraph_isIndContained.1 h 4 le_rfl
+      ⟨SimpleGraph.Embedding.refl⟩
   exact ⟨hω, hα, hχ, hnot_perf, hωc, hαc, hχc, hnot_perfc, hC4_perf, hC4_not_chord⟩
 
 end Cslib.Combinatorics.ChordalAndPerfectGraphs

@@ -32,9 +32,9 @@ public section
 namespace Nat
 
 /-- Multiplication followed by division maps an input below `M` into the range below `d`. -/
-theorem mul_div_lt_of_lt {M d u : ℕ} (hM : 0 < M) (hd : 0 < d) (hu : u < M) :
+theorem mul_div_lt_of_lt {M d u : ℕ} (hd : 0 < d) (hu : u < M) :
     u * d / M < d := by
-  rw [Nat.div_lt_iff_lt_mul hM]
+  rw [Nat.div_lt_iff_lt_mul (Nat.zero_lt_of_lt hu)]
   exact (Nat.mul_lt_mul_of_pos_right hu hd).trans_eq (Nat.mul_comm M d)
 
 private theorem mul_div_eq_iff {M d k u : ℕ} (hM : 0 < M) (hd : 0 < d) :
@@ -45,9 +45,12 @@ private theorem mul_div_eq_iff {M d k u : ℕ} (hM : 0 < M) (hd : 0 < d) :
 
 /-- The fibre of `u ↦ u * d / M` over `k < d` is the interval between consecutive scaled
 ceiling divisions. -/
-theorem card_mul_div_fiber {M d : ℕ} (hM : 0 < M) (hd : 0 < d) (k : Fin d) :
+theorem card_mul_div_fiber {M d : ℕ} (k : Fin d) :
     Nat.card {u : Fin M // u.val * d / M = k.val} =
       (((k.val + 1) * M) ⌈/⌉ d) - ((k.val * M) ⌈/⌉ d) := by
+  rcases Nat.eq_zero_or_pos M with rfl | hM
+  · simp
+  have hd : 0 < d := Nat.zero_lt_of_lt k.isLt
   have hupper : ((k.val + 1) * M) ⌈/⌉ d ≤ M :=
     (ceilDiv_le_iff_le_mul hd).mpr (Nat.mul_le_mul_right M k.isLt)
   rw [Nat.card_eq_fintype_card, Fintype.card_subtype, ← Finset.card_map (f := Fin.valEmbedding)]
@@ -61,10 +64,11 @@ theorem card_mul_div_fiber {M d : ℕ} (hM : 0 < M) (hd : 0 < d) (k : Fin d) :
   rw [hfiber, Nat.card_Ico]
 
 /-- Every multiply-high fibre has either the floor-size count or at most one more input. -/
-theorem card_mul_div_fiber_bounds {M d : ℕ} (hM : 0 < M) (hd : 0 < d) (k : Fin d) :
+theorem card_mul_div_fiber_bounds {M d : ℕ} (k : Fin d) :
     M / d ≤ Nat.card {u : Fin M // u.val * d / M = k.val} ∧
       Nat.card {u : Fin M // u.val * d / M = k.val} ≤ M / d + 1 := by
-  rw [card_mul_div_fiber hM hd k, Nat.ceilDiv_eq_add_pred_div, Nat.ceilDiv_eq_add_pred_div]
+  have hd : 0 < d := Nat.zero_lt_of_lt k.isLt
+  rw [card_mul_div_fiber k, Nat.ceilDiv_eq_add_pred_div, Nat.ceilDiv_eq_add_pred_div]
   let A := k.val * M + (d - 1)
   have h0 : k.val * M + d - 1 = A := by omega
   have h1 : (k.val + 1) * M + d - 1 = A + M := by
