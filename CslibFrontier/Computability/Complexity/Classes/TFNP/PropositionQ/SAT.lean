@@ -34,11 +34,13 @@ version, Theorems 1 and 3):
   (`Cslib.Complexity.propositionQ'_iff_SAT_translate`, Theorem 3, (1) ⇔ (5)).
 
 A satisfying assignment is a witness of `Cslib.Complexity.SAT.npRelation`, and an NP machine
-accepting `SAT` is an NP relation over formulas with language `SAT`. Every witness of `φ` for
-`SAT.npRelation` has length `(encCNF φ).length ≥ 1`, so `w.take 1` is always a single bit; for
-every formula with at least one variable, that bit is the truth value of its first occurring
-variable. Both pairs of equivalences are proved through the cycles (1) ⇒ (6) ⇒ (4) ⇒ (1) and
-(1) ⇒ (5) ⇒ (4) ⇒ (1).
+accepting `SAT` is an NP relation over formulas with language `SAT`. A witness `w` of `φ` for
+`SAT.npRelation` has length `(encCNF φ).length`. For the empty formula `φ = []`, `encCNF [] = []`,
+so its unique witness is `w = []` and `w.take 1 = []` (length 0, matching the empty-word convention
+of `PropositionQ'`). For every nonempty formula `φ ≠ []`, `(encCNF φ).length ≥ 1`, so `w.take 1`
+has length 1 (a single bit `[b]`), and since every satisfiable nonempty formula has at least one
+variable occurrence, `b` is the truth value of its first occurring variable. Both pairs of
+equivalences are proved through the cycles (1) ⇒ (6) ⇒ (4) ⇒ (1) and (1) ⇒ (5) ⇒ (4) ⇒ (1).
 
 The source derives (1) from either condition through the range of Cook's reduction, which it notes
 is in `P`. Here the Cook–Levin formula `Cslib.Complexity.CookLevin.reduce` for `x` is first padded
@@ -204,33 +206,15 @@ private theorem exists_npRelation_SAT_of_P {S : Set (CNF ℕ)} (hS : S ∈ P enc
     obtain ⟨hcl, hc⟩ := SAT.isWitness_npRelation_iff.1 hc
     exact ⟨c, by simpa [R] using hcl, by simp [R, hc]⟩
 
-/-- **(6) ⇒ (4) for Q.** If accepting computations of every NP machine accepting `SAT` translate
-into satisfying assignments, then satisfying assignments of every polynomial-time subset of `SAT`
-are computable in polynomial time. -/
-private theorem exists_SAT_witness_of_translate
+/-- **(6) ⇒ (4) for Q and (5) ⇒ (4) for Q′.** If accepting computations of every NP machine
+accepting `SAT` translate in polynomial time into an output satisfying `Q φ`, then the same output
+is computable in polynomial time on every polynomial-time subset of `SAT`. -/
+private theorem exists_SAT_of_translate {Q : CNF ℕ → List Bool → Prop}
     (h : ∀ R : NPRelation encCNF, R.language = SAT → ∃ f : CNF ℕ × List Bool → List Bool,
       ComputableInPolyTime f (encProd encCNF encBits) encBits ∧
-        ∀ φ c, R.IsWitness φ c → SAT.npRelation.IsWitness φ (f (φ, c)))
+        ∀ φ c, R.IsWitness φ c → Q φ (f (φ, c)))
     {S : Set (CNF ℕ)} (hS : S ∈ P encCNF) (hSSAT : S ⊆ SAT) :
-    ∃ g : CNF ℕ → List Bool, ComputableInPolyTime g encCNF encBits ∧
-      ∀ φ ∈ S, SAT.npRelation.IsWitness φ (g φ) := by
-  obtain ⟨R, hR, hRw⟩ := exists_npRelation_SAT_of_P hS hSSAT
-  obtain ⟨f, hf, hfR⟩ := h R hR
-  have henc : ComputableInPolyTime (fun φ : CNF ℕ => encCNF φ) encCNF encBits :=
-    ComputableInPolyTime.id'.encoding_comp
-  exact ⟨fun φ => f (φ, List.replicate (encCNF φ).length false),
-    hf.comp' (ComputableInPolyTime.id'.prod (by fun_prop)), fun φ hφ => hfR _ _ (hRw φ hφ)⟩
-
-/-- **(5) ⇒ (4) for Q′.** If accepting computations of every NP machine accepting `SAT` translate
-into the first bit of a satisfying assignment, then the same holds for every polynomial-time subset
-of `SAT`. -/
-private theorem exists_SAT_firstBit_of_translate
-    (h : ∀ R : NPRelation encCNF, R.language = SAT → ∃ f : CNF ℕ × List Bool → List Bool,
-      ComputableInPolyTime f (encProd encCNF encBits) encBits ∧
-        ∀ φ c, R.IsWitness φ c → ∃ w, SAT.npRelation.IsWitness φ w ∧ w.take 1 = f (φ, c))
-    {S : Set (CNF ℕ)} (hS : S ∈ P encCNF) (hSSAT : S ⊆ SAT) :
-    ∃ g : CNF ℕ → List Bool, ComputableInPolyTime g encCNF encBits ∧
-      ∀ φ ∈ S, ∃ w, SAT.npRelation.IsWitness φ w ∧ w.take 1 = g φ := by
+    ∃ g : CNF ℕ → List Bool, ComputableInPolyTime g encCNF encBits ∧ ∀ φ ∈ S, Q φ (g φ) := by
   obtain ⟨R, hR, hRw⟩ := exists_npRelation_SAT_of_P hS hSSAT
   obtain ⟨f, hf, hfR⟩ := h R hR
   have henc : ComputableInPolyTime (fun φ : CNF ℕ => encCNF φ) encCNF encBits :=
@@ -290,7 +274,7 @@ theorem propositionQ_iff_SAT_translate {O : Set (List Bool)} (hO : O ∈ P encBi
         ComputableInPolyTime f (encProd encCNF encBits) encBits ∧
           ∀ φ c, R.IsWitness φ c → SAT.npRelation.IsWitness φ (f (φ, c)) := by
   refine ⟨fun hQ R hR => ?_,
-    fun h => propositionQ_of_SAT hO fun _ => exists_SAT_witness_of_translate h⟩
+    fun h => propositionQ_of_SAT hO fun _ => exists_SAT_of_translate h⟩
   have hT : satTranslateRel R ∈ TFNPWithOracle O encBits := satTranslateRel_mem_TFNPWithOracle hR
   obtain ⟨g, hg, hgT⟩ := (mem_FPSearchWithOracle_iff_polyTimeSelectable hT.1 hT.2).1
     (propositionQ_iff_TFNP_subset_FPSearch.1 hQ hT)
@@ -311,7 +295,7 @@ theorem propositionQ_iff_SAT {O : Set (List Bool)} (hO : O ∈ P encBits) :
       ∃ g : CNF ℕ → List Bool, ComputableInPolyTime g encCNF encBits ∧
         ∀ φ ∈ S, SAT.npRelation.IsWitness φ (g φ) :=
   ⟨fun hQ _ hS hSSAT =>
-    exists_SAT_witness_of_translate ((propositionQ_iff_SAT_translate hO).1 hQ) hS hSSAT,
+    exists_SAT_of_translate ((propositionQ_iff_SAT_translate hO).1 hQ) hS hSSAT,
     propositionQ_of_SAT hO⟩
 
 /-- **Q′ holds exactly when accepting computations of NP machines accepting `SAT` translate into
@@ -324,7 +308,8 @@ theorem propositionQ'_iff_SAT_translate {O : Set (List Bool)} (hO : O ∈ P encB
         ComputableInPolyTime f (encProd encCNF encBits) encBits ∧
           ∀ φ c, R.IsWitness φ c → ∃ w, SAT.npRelation.IsWitness φ w ∧ w.take 1 = f (φ, c) := by
   refine ⟨fun hQ R hR => ?_,
-    fun h => propositionQ'_of_SAT hO fun _ => exists_SAT_firstBit_of_translate h⟩
+    fun h => propositionQ'_of_SAT hO fun _ =>
+      exists_SAT_of_translate (Q := fun φ u => ∃ w, SAT.npRelation.IsWitness φ w ∧ w.take 1 = u) h⟩
   obtain ⟨g, hg, hgT⟩ := propositionQ'_iff_TFNP.1 hQ _ (satTranslateRel_mem_TFNPWithOracle hR)
   have henc : ComputableInPolyTime (fun φ : CNF ℕ => encCNF φ) encCNF encBits :=
     ComputableInPolyTime.id'.encoding_comp
@@ -343,7 +328,8 @@ theorem propositionQ'_iff_SAT {O : Set (List Bool)} (hO : O ∈ P encBits) :
       ∃ g : CNF ℕ → List Bool, ComputableInPolyTime g encCNF encBits ∧
         ∀ φ ∈ S, ∃ w, SAT.npRelation.IsWitness φ w ∧ w.take 1 = g φ :=
   ⟨fun hQ _ hS hSSAT =>
-    exists_SAT_firstBit_of_translate ((propositionQ'_iff_SAT_translate hO).1 hQ) hS hSSAT,
+    exists_SAT_of_translate (Q := fun φ u => ∃ w, SAT.npRelation.IsWitness φ w ∧ w.take 1 = u)
+      ((propositionQ'_iff_SAT_translate hO).1 hQ) hS hSSAT,
     propositionQ'_of_SAT hO⟩
 
 end Cslib.Complexity
