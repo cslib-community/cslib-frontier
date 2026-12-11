@@ -660,7 +660,8 @@ theorem eval_prfIdealGameOn_prefixFreeBatchReduction_le
     exact hCalls.interpret_congr fun
       | .inl _, _ => rfl
       | .inr _, hreq => funext fun _ => ite_eq_left hreq
-  let send (word : List Bool) : WordOracleComp Unit (List Bool) := ProbOracleComp.query ((), word)
+  let send (word : List Bool) : FunctionOracleComp Unit (List Bool) := ProbOracleComp.query
+      ((), word)
   have hSim : ProbOracleComp.simulate send program =
       words.mapM fun word => List.take (outLen n) <$> send word := by
     simp only [program, ProbOracleComp.simulate_mapM, ProbOracleComp.simulate_map,
