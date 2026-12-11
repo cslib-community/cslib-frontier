@@ -1022,6 +1022,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Alternation.LogSpac
 public import CslibFrontier.Crypto.Computational.DiscreteLog.CyclicGroupFamily
 public import CslibFrontier.Privacy.DifferentialPrivacy.FingerprintingLowerBound
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Overmars
+public import CslibFrontier.Computability.Circuit.Boolean.Threshold.GoldenRatioParity
 public import CslibFrontier.Languages.Electrical.ReturnRatio
 public import CslibFrontier.DataStructure.SplayTree.Geometry.UniformGridCounting
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.RootDecision
