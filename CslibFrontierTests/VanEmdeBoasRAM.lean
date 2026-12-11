@@ -196,15 +196,16 @@ theorem fixture_minimum_call :
 def sampleAdaptiveClient : (spec 1 8).Client (Option ℕ) :=
   .liftBind (.insert 1) fun _ =>
     .liftBind (.insert 3) fun _ =>
-      .liftBind (.successor 0) fun s0 =>
-        let nextKey := match s0 with
-          | some 1 => 2
-          | _ => 0
-        .liftBind (.insert nextKey) fun _ =>
-          .liftBind .minimum fun m =>
-            .liftBind (.erase (m.getD 0)) fun _ =>
-              .liftBind (.predecessor 3) fun p3 =>
-                .pure p3
+      .liftBind (.member 1) fun m1 =>
+        .liftBind (.successor 0) fun s0 =>
+          let nextKey := match m1, s0 with
+            | true, some 1 => 2
+            | _, _ => 0
+          .liftBind (.insert nextKey) fun _ =>
+            .liftBind .minimum fun m =>
+              .liftBind (.erase (m.getD 0)) fun _ =>
+                .liftBind (.predecessor 3) fun p3 =>
+                  .pure p3
 
 /-- Non-vacuous instantiation of `run_initialized` combining `initProgram` with the adaptive
 six-operation client `sampleAdaptiveClient` on hostile initial memory. -/
@@ -227,7 +228,7 @@ theorem sampleAdaptiveClient_run_initialized :
         DataStructure.StateTransitionSpec.ValidHistory,
         sampleAdaptiveClient, OrderedSet.least, OrderedSet.successor, OrderedSet.predecessor,
         OrderedSet.greatest]
-      refine ⟨by decide, by decide, ?_, by decide, trivial, ?_, ?_, trivial⟩
+      refine ⟨by decide, by decide, by decide, ?_, by decide, trivial, ?_, ?_, trivial⟩
       · change 0 < 2 ^ 8; decide
       · change (OrderedSet.least {2, 1, 3}).getD 0 < 2 ^ 8; decide
       · change 3 < 2 ^ 8; decide)
