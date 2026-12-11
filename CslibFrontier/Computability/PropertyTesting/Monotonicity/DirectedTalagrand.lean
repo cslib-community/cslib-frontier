@@ -1568,4 +1568,89 @@ theorem relDistMonotone_bipartite_eq {ι₁ ι₂ : Type*} [Fintype ι₁] [Deci
 
 end BipartiteDistance
 
+/-- Concrete evaluated non-triviality check for
+`relDistMonotone_le_three_hundred_twenty_mul_expect_sqrt_violatedEdges` on 1-bit antitone
+negation: `relDistMonotone f = 1 / 2`, `𝔼[√(sens⁻_f)] = 1 / 2`, and
+`0 < 1 / 2 ≤ 320 * (1 / 2)`. -/
+private example :
+    let f : (Fin 1 → Bool) → Bool := fun x => !x 0
+    relDistMonotone f = 1 / 2 ∧
+      (𝔼 x, √(#{i : Fin 1 | x ∈ violatedEdges f i} : ℝ)) = 1 / 2 ∧
+      (0 : ℝ) < 1 / 2 ∧ (1 / 2 : ℝ) ≤ 320 * (1 / 2) := by
+  intro f
+  have hdist : relDistMonotone f = 1 / 2 := by
+    refine le_antisymm ?_ (le_relDistMonotone_iff.mpr fun g hg => ?_)
+    · have hle := (le_relDistMonotone_iff (f := f)).mp le_rfl (fun _ => false) (fun _ _ _ => le_rfl)
+      have hhd : hammingDist f (fun _ => false) = 1 := by decide
+      rw [hhd] at hle
+      simpa using hle
+    · have hhd : 1 ≤ hammingDist f g := by
+        have hle := hg (a := fun _ => false) (b := fun _ => true) (fun _ => Bool.false_le _)
+        by_contra hlt
+        have heq : f = g := hammingDist_eq_zero.mp (by omega)
+        have h1 : true ≤ false := by simpa [← heq, f] using hle
+        exact Bool.noConfusion (Bool.le_iff_imp.mp h1 rfl)
+      have hcast : (1 : ℝ) ≤ (hammingDist f g : ℝ) := by exact_mod_cast hhd
+      have h2 : (2 ^ Fintype.card (Fin 1) : ℝ) = 2 := by norm_num
+      rw [h2]
+      linarith
+  have hsens : (𝔼 x, √(#{i : Fin 1 | x ∈ violatedEdges f i} : ℝ)) = 1 / 2 := by
+    rw [Fintype.expect_eq_sum_div_card]
+    have hcard : (Fintype.card (Fin 1 → Bool) : ℝ) = 2 := by norm_num
+    have hpt (x : Fin 1 → Bool) :
+        √(#{i : Fin 1 | x ∈ violatedEdges f i} : ℝ) = if x 0 = false then 1 else 0 := by
+      cases h0 : x 0
+      · have hall : ∀ i : Fin 1, x ∈ violatedEdges f i := fun i => by
+          rw [Fin.eq_zero i]
+          simp [f, violatedEdges, h0]
+        simp [hall]
+      · have hnone : ∀ i : Fin 1, x ∉ violatedEdges f i := fun i => by
+          rw [Fin.eq_zero i]
+          simp [f, violatedEdges, h0]
+        simp [hnone]
+    simp_rw [hpt]
+    have hcnt : #{x : Fin 1 → Bool | x 0 = false} = 1 := by decide
+    rw [hcard, sum_boole, hcnt]
+    norm_num
+  have hbound := relDistMonotone_le_three_hundred_twenty_mul_expect_sqrt_violatedEdges f
+  rw [hdist, hsens] at hbound
+  exact ⟨hdist, hsens, by norm_num, hbound⟩
+
+/-- Concrete evaluation of `relDistMonotone_bipartite_eq` on `Fin 1 ⊕ Fin 1`:
+`w (Sum.inl 0) && !w (Sum.inr 0)` has `relDistMonotone = 1 / 4`. -/
+private example :
+    relDistMonotone (fun w : Fin 1 ⊕ Fin 1 → Bool => w (Sum.inl 0) && !w (Sum.inr 0)) = 1 / 4 := by
+  rw [relDistMonotone_bipartite_eq
+    (f := fun w : Fin 1 ⊕ Fin 1 → Bool => w (Sum.inl 0) && !w (Sum.inr 0))
+    (fun y x₁ x₂ hx => by
+      have h0 : x₁ 0 ≤ x₂ 0 := hx 0
+      cases h1 : x₁ 0 <;> cases h2 : x₂ 0 <;> cases y 0 <;> simp_all [Bool.le_iff_imp])
+    (fun x y₁ y₂ hy => by
+      have h0 : y₁ 0 ≤ y₂ 0 := hy 0
+      cases x 0 <;> cases h1 : y₁ 0 <;> cases h2 : y₂ 0 <;> simp_all [Bool.le_iff_imp])]
+  rw [Fintype.expect_eq_sum_div_card]
+  have hcard : (Fintype.card (Fin 1 → Bool) : ℝ) = 2 := by norm_num
+  have h2 : (2 ^ Fintype.card (Fin 1) : ℝ) = 2 := by norm_num
+  rw [hcard, h2]
+  have hpt (x : Fin 1 → Bool) :
+      min ((hammingDist (fun y : Fin 1 → Bool => x 0 && !y 0) (fun _ => false) : ℝ) / 2)
+          ((hammingDist (fun y : Fin 1 → Bool => x 0 && !y 0) (fun _ => true) : ℝ) / 2) =
+        if x 0 = true then 1 / 2 else 0 := by
+    cases h0 : x 0
+    · simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+      have hf : hammingDist (fun _ : Fin 1 → Bool => false) (fun _ => false) = 0 := by decide
+      have ht : hammingDist (fun _ : Fin 1 → Bool => false) (fun _ => true) = 2 := by decide
+      rw [hf, ht]
+      norm_num
+    · simp only [Bool.true_and]
+      have hf : hammingDist (fun y : Fin 1 → Bool => !y 0) (fun _ => false) = 1 := by decide
+      have ht : hammingDist (fun y : Fin 1 → Bool => !y 0) (fun _ => true) = 1 := by decide
+      rw [hf, ht]
+      norm_num
+  simp only [Sum.elim_inl, Sum.elim_inr]
+  simp_rw [hpt]
+  have hcnt : #{x : Fin 1 → Bool | x 0 = true} = 1 := by decide
+  rw [sum_ite, sum_const_zero, add_zero, sum_const, nsmul_eq_mul, hcnt]
+  norm_num
+
 end Cslib.BitString

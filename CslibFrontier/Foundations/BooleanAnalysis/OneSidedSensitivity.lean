@@ -387,4 +387,56 @@ theorem expect_sub_expect_sq_signVal_le_thirty_two_mul_expect_sqrt_oneSided
           (mul_le_mul_of_nonneg_left (sum_inv_sqrt_two_pow_le_four _) (by norm_num)) hE_nn
     _ = 32 * E := by ring
 
+/-- Concrete evaluated non-triviality check for
+`expect_sub_expect_sq_signVal_le_thirty_two_mul_expect_sqrt_oneSided` on 2-bit conjunction:
+`Var[F] = 3 / 4`, `𝔼[√(sens^{1→0}_f)] = √2 / 4`, and `0 < 3 / 4 ≤ 32 * (√2 / 4)`. -/
+private example :
+    let f : (Fin 2 → Bool) → Bool := fun x => x 0 && x 1
+    (𝔼 x, (signVal (f x) - 𝔼 y, signVal (f y)) ^ 2) = 3 / 4 ∧
+      (𝔼 x, √(#{i : Fin 2 | f x = true ∧ f (update x i (!x i)) = false} : ℝ)) = √2 / 4 ∧
+      (0 : ℝ) < 3 / 4 ∧ (3 / 4 : ℝ) ≤ 32 * (√2 / 4) := by
+  intro f
+  have hcard : (Fintype.card (Fin 2 → Bool) : ℝ) = 4 := by norm_num
+  have ht : #{x : Fin 2 → Bool | x 0 = true ∧ x 1 = true} = 1 := by decide
+  have hf : #{x : Fin 2 → Bool | ¬(x 0 = true ∧ x 1 = true)} = 3 := by decide
+  have hmean : (𝔼 x : Fin 2 → Bool, signVal (f x)) = 1 / 2 := by
+    rw [Fintype.expect_eq_sum_div_card]
+    have hpt (x : Fin 2 → Bool) :
+        signVal (f x) = if x 0 = true ∧ x 1 = true then (-1 : ℝ) else 1 := by
+      cases h0 : x 0 <;> cases h1 : x 1 <;> simp [f, h0, h1, signVal]
+    simp_rw [hpt]
+    rw [hcard, sum_ite, sum_const, sum_const, nsmul_eq_mul, nsmul_eq_mul, ht, hf]
+    norm_num
+  have hvar : (𝔼 x, (signVal (f x) - 𝔼 y, signVal (f y)) ^ 2) = 3 / 4 := by
+    rw [hmean, Fintype.expect_eq_sum_div_card]
+    have hpt (x : Fin 2 → Bool) :
+        (signVal (f x) - 1 / 2) ^ 2 = if x 0 = true ∧ x 1 = true then (9 / 4 : ℝ) else 1 / 4 := by
+      cases h0 : x 0 <;> cases h1 : x 1 <;> simp [f, h0, h1, signVal] <;> norm_num
+    simp_rw [hpt]
+    rw [hcard, sum_ite, sum_const, sum_const, nsmul_eq_mul, nsmul_eq_mul, ht, hf]
+    norm_num
+  have hsens :
+      (𝔼 x, √(#{i : Fin 2 | f x = true ∧ f (update x i (!x i)) = false} : ℝ)) = √2 / 4 := by
+    rw [Fintype.expect_eq_sum_div_card]
+    have hpt (x : Fin 2 → Bool) :
+        √(#{i : Fin 2 | f x = true ∧ f (update x i (!x i)) = false} : ℝ) =
+          if x 0 = true ∧ x 1 = true then √2 else 0 := by
+      cases h0 : x 0 <;> cases h1 : x 1
+      · simp [f, h0, h1]
+      · simp [f, h0, h1]
+      · simp [f, h0, h1]
+      · have hall : ∀ i : Fin 2, f x = true ∧ f (update x i (!x i)) = false := fun i => by
+          match i with
+          | ⟨0, _⟩ => simp [f, h0, h1]
+          | ⟨1, _⟩ => simp [f, h0, h1]
+        have h2 : #{i : Fin 2 | f x = true ∧ f (update x i (!x i)) = false} = 2 := by
+          simp [hall, f, h0, h1]
+        simp only [h2, and_self, ite_true, Nat.cast_ofNat]
+    simp_rw [hpt]
+    rw [hcard, sum_ite, sum_const_zero, add_zero, sum_const, nsmul_eq_mul, ht]
+    norm_num
+  have hbound := expect_sub_expect_sq_signVal_le_thirty_two_mul_expect_sqrt_oneSided f
+  rw [hvar, hsens] at hbound
+  exact ⟨hvar, hsens, by norm_num, hbound⟩
+
 end Cslib.BitString
