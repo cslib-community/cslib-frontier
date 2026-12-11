@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.Algebraic.Boolean
 public import Mathlib.Data.Sym.Card
 
-import CslibFrontier.Foundations.Data.MvPolynomial.CoefficientDegree
+import CslibFrontier.Logics.Propositional.Algebraic.Nullstellensatz.SupportEval
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.TotalDegree
 
@@ -333,115 +333,21 @@ private noncomputable def lonelyMatchWeight (m : ℕ) (R : Type*) [CommRing R]
     (S : Finset (LonelyVar m)) : R :=
   if IsMatching S then ((2 ^ (m - S.card) * (m - S.card).factorial : ℕ) : R) else 0
 
-private noncomputable def lonelyMatchEval (m : ℕ) (R : Type*) [CommRing R] :
-    MvPolynomial (LonelyVar m) R →ₗ[R] R where
-  toFun p := ∑ μ ∈ p.support, p.coeff μ * lonelyMatchWeight m R μ.support
-  map_add' p q := by
-    classical
-    have h1 : ∑ μ ∈ (p + q).support, (p + q).coeff μ * lonelyMatchWeight m R μ.support =
-        ∑ μ ∈ p.support ∪ q.support, (p + q).coeff μ * lonelyMatchWeight m R μ.support :=
-      Finset.sum_subset MvPolynomial.support_add fun μ _ h => by
-        rw [notMem_support_iff.mp h, zero_mul]
-    have h2 : ∑ μ ∈ p.support, p.coeff μ * lonelyMatchWeight m R μ.support =
-        ∑ μ ∈ p.support ∪ q.support, p.coeff μ * lonelyMatchWeight m R μ.support :=
-      Finset.sum_subset Finset.subset_union_left fun μ _ h => by
-        rw [notMem_support_iff.mp h, zero_mul]
-    have h3 : ∑ μ ∈ q.support, q.coeff μ * lonelyMatchWeight m R μ.support =
-        ∑ μ ∈ p.support ∪ q.support, q.coeff μ * lonelyMatchWeight m R μ.support :=
-      Finset.sum_subset Finset.subset_union_right fun μ _ h => by
-        rw [notMem_support_iff.mp h, zero_mul]
-    rw [h1, h2, h3, ← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun μ _ => by
-      rw [show (p + q).coeff μ = p.coeff μ + q.coeff μ from (lcoeff R μ).map_add p q, add_mul]
-  map_smul' r p := by
-    classical
-    rw [RingHom.id_apply, smul_eq_mul, Finset.mul_sum]
-    have hsub : (r • p).support ⊆ p.support := fun μ hμ => by
-      rw [mem_support_iff] at hμ ⊢
-      intro h0; exact hμ (by simp [h0])
-    have h1 : ∑ μ ∈ (r • p).support, (r • p).coeff μ * lonelyMatchWeight m R μ.support =
-        ∑ μ ∈ p.support, (r • p).coeff μ * lonelyMatchWeight m R μ.support :=
-      Finset.sum_subset hsub fun μ _ h => by rw [notMem_support_iff.mp h, zero_mul]
-    rw [h1]
-    refine Finset.sum_congr rfl fun μ _ => by rw [AddMonoidAlgebra.coeff_smul_apply, smul_eq_mul,
-        mul_assoc]
-
-private theorem lonelyMatchEval_monomial (μ : LonelyVar m →₀ ℕ) (c : R) :
-    lonelyMatchEval m R (monomial μ c) = c * lonelyMatchWeight m R μ.support := by
-  classical
-  dsimp only [lonelyMatchEval, LinearMap.coe_mk, AddHom.coe_mk]
-  have h1 : ∑ s ∈ (monomial μ c).support,
-        (monomial μ c).coeff s * lonelyMatchWeight m R s.support =
-      ∑ s ∈ ({μ} : Finset (LonelyVar m →₀ ℕ)),
-        (monomial μ c).coeff s * lonelyMatchWeight m R s.support :=
-    Finset.sum_subset support_monomial_subset fun s _ h => by
-      rw [notMem_support_iff.mp h, zero_mul]
-  rw [h1, Finset.sum_singleton, coeff_monomial, ite_eq_left rfl]
-
 private theorem lonelyMatchEval_one :
-    lonelyMatchEval m R (1 : MvPolynomial (LonelyVar m) R) =
+    NS.supportEval (lonelyMatchWeight m R) (1 : MvPolynomial (LonelyVar m) R) =
       ((2 ^ m * m.factorial : ℕ) : R) := by
-  classical
-  rw [show (1 : MvPolynomial (LonelyVar m) R) = monomial 0 1 from rfl,
-    lonelyMatchEval_monomial, one_mul, Finsupp.support_zero, lonelyMatchWeight,
-    ite_eq_left isMatching_empty, Finset.card_empty, Nat.sub_zero]
-
-private theorem support_add_single_eq (e : LonelyVar m) (μ : LonelyVar m →₀ ℕ) :
-    (Finsupp.single e 1 + μ).support = insert e μ.support := by
-  classical
-  ext w
-  simp only [Finsupp.mem_support_iff, Finsupp.add_apply, Finsupp.single_apply, Finset.mem_insert]
-  by_cases hew : e = w
-  · subst hew; simp
-  · simp [hew, eq_comm]
-
-private theorem support_add_single_two_eq (e : LonelyVar m) (μ : LonelyVar m →₀ ℕ) :
-    (Finsupp.single e 2 + μ).support = insert e μ.support := by
-  classical
-  ext w
-  simp only [Finsupp.mem_support_iff, Finsupp.add_apply, Finsupp.single_apply, Finset.mem_insert]
-  by_cases hew : e = w
-  · subst hew; simp
-  · simp [hew, eq_comm]
-
-private theorem lonelyMatchEval_boolAxiom_mul (e : LonelyVar m)
-    (P : MvPolynomial (LonelyVar m) R) :
-    lonelyMatchEval m R (boolAxiom e * P) = 0 := by
-  induction P using MvPolynomial.induction_on' with
-  | monomial μ c =>
-    have hmul : boolAxiom e * monomial μ c =
-        monomial (Finsupp.single e 2 + μ) c - monomial (Finsupp.single e 1 + μ) c := by
-      rw [boolAxiom, sq, sub_mul, mul_assoc, X, monomial_mul_monomial, one_mul,
-        monomial_mul_monomial, one_mul, ← add_assoc, ← Finsupp.single_add]
-    rw [hmul, map_sub, lonelyMatchEval_monomial, lonelyMatchEval_monomial,
-      support_add_single_two_eq, support_add_single_eq, sub_self]
-  | add p q hp hq => rw [mul_add, map_add, hp, hq, add_zero]
+  rw [NS.supportEval_one, lonelyMatchWeight, ite_eq_left isMatching_empty, Finset.card_empty,
+    Nat.sub_zero]
 
 private theorem lonelyMatchEval_conflict_mul {e₁ e₂ : LonelyVar m} (hne : e₁ ≠ e₂)
     {u : Fin (2 * m + 1)} (h₁ : u ∈ e₁.val) (h₂ : u ∈ e₂.val)
     (P : MvPolynomial (LonelyVar m) R) :
-    lonelyMatchEval m R (X e₁ * X e₂ * P) = 0 := by
-  classical
-  induction P using MvPolynomial.induction_on' with
-  | monomial μ c =>
-    have hmul : X e₁ * X e₂ * monomial μ c =
-        monomial (Finsupp.single e₁ 1 + (Finsupp.single e₂ 1 + μ)) c := by
-      rw [X, X, mul_assoc, monomial_mul_monomial, one_mul, monomial_mul_monomial, one_mul]
-    rw [hmul, lonelyMatchEval_monomial, support_add_single_eq, support_add_single_eq,
-      lonelyMatchWeight]
-    have hnot : ¬ IsMatching (insert e₁ (insert e₂ μ.support)) := fun hm =>
-      hne (hm e₁ (Finset.mem_insert_self _ _) e₂
-        (Finset.mem_insert_of_mem (Finset.mem_insert_self _ _)) u h₁ h₂)
-    rw [ite_eq_right hnot, mul_zero]
-  | add p q hp hq => rw [mul_add, map_add, hp, hq, add_zero]
-
-private theorem card_support_le_degree (μ : LonelyVar m →₀ ℕ) :
-    μ.support.card ≤ μ.degree := by
-  change μ.support.card ≤ μ.sum fun _ k => k
-  rw [Finsupp.sum]
-  calc μ.support.card = ∑ _e ∈ μ.support, 1 := by simp
-    _ ≤ ∑ e ∈ μ.support, μ e := Finset.sum_le_sum fun e he =>
-        Nat.one_le_iff_ne_zero.mpr (Finsupp.mem_support_iff.mp he)
+    NS.supportEval (lonelyMatchWeight m R) (X e₁ * X e₂ * P) = 0 :=
+  NS.supportEval_X_mul_X_mul_eq_zero
+    (fun S hS₁ hS₂ => by
+      rw [lonelyMatchWeight]
+      exact ite_eq_right fun hm => hne (hm e₁ hS₁ e₂ hS₂ u h₁ h₂))
+    P
 
 private theorem other_mem_of_mem {e : LonelyVar m} {u : Fin (2 * m + 1)} (hu : u ∈ e.val) :
     hu.other ∈ e.val := by
@@ -508,7 +414,7 @@ private theorem card_extEdges_eq_card_freeVerts {m : ℕ} (u : Fin (2 * m + 1))
 
 private theorem lonelyMatchEval_vertexPoly_mul_monomial (u : Fin (2 * m + 1))
     {μ : LonelyVar m →₀ ℕ} (hdeg : μ.degree + 1 ≤ m) (c : R) :
-    lonelyMatchEval m R (lonelyVertexPoly u * monomial μ c) = 0 := by
+    NS.supportEval (lonelyMatchWeight m R) (lonelyVertexPoly u * monomial μ c) = 0 := by
   classical
   have hmul : lonelyVertexPoly u * monomial μ c =
       monomial μ c - ∑ e ∈ incidentEdges m u, monomial (Finsupp.single e 1 + μ) c := by
@@ -516,13 +422,13 @@ private theorem lonelyMatchEval_vertexPoly_mul_monomial (u : Fin (2 * m + 1))
     congr 1
     refine Finset.sum_congr rfl fun e _ => ?_
     simp only [X, monomial_mul_monomial, one_mul]
-  rw [hmul, map_sub, map_sum, lonelyMatchEval_monomial]
+  rw [hmul, map_sub, map_sum, NS.supportEval_monomial]
   have hsum : ∑ e ∈ incidentEdges m u,
-        lonelyMatchEval m R (monomial (Finsupp.single e 1 + μ) c) =
+        NS.supportEval (lonelyMatchWeight m R) (monomial (Finsupp.single e 1 + μ) c) =
       c * ∑ e ∈ incidentEdges m u, lonelyMatchWeight m R (insert e μ.support) := by
     rw [Finset.mul_sum]
     refine Finset.sum_congr rfl fun e _ => ?_
-    rw [lonelyMatchEval_monomial, support_add_single_eq]
+    rw [NS.supportEval_monomial, NS.support_add_single_eq one_ne_zero]
   rw [hsum, ← mul_sub]
   suffices h : lonelyMatchWeight m R μ.support -
       ∑ e ∈ incidentEdges m u, lonelyMatchWeight m R (insert e μ.support) = 0 by
@@ -542,7 +448,7 @@ private theorem lonelyMatchEval_vertexPoly_mul_monomial (u : Fin (2 * m + 1))
         · intro hnot; exact absurd (mem_incidentEdges.mpr hue₀) hnot
       rw [hsingle, sub_self]
     · have hcard_lt : μ.support.card < m :=
-        lt_of_le_of_lt (card_support_le_degree μ) (by omega)
+        lt_of_le_of_lt (NS.card_support_le_degree μ) (by omega)
       let freeVerts : Finset (Fin (2 * m + 1)) := (Finset.univ \ coveredVerts μ.support).erase u
       have hu_sdiff : u ∈ (Finset.univ \ coveredVerts μ.support : Finset (Fin (2 * m + 1))) :=
         Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hu⟩
@@ -594,7 +500,7 @@ private theorem lonelyMatchEval_vertexPoly_mul_monomial (u : Fin (2 * m + 1))
 
 private theorem lonelyMatchEval_vertexPoly_mul (u : Fin (2 * m + 1))
     {P : MvPolynomial (LonelyVar m) R} (hdeg : P.totalDegree + 1 ≤ m) :
-    lonelyMatchEval m R (lonelyVertexPoly u * P) = 0 := by
+    NS.supportEval (lonelyMatchWeight m R) (lonelyVertexPoly u * P) = 0 := by
   classical
   rw [P.as_sum, Finset.mul_sum, map_sum]
   refine Finset.sum_eq_zero fun μ hμ => ?_
@@ -607,7 +513,7 @@ private theorem not_refutableInDegree_lonelyPolys (hm : 1 ≤ m)
   have : Nontrivial R := ⟨⟨((2 ^ m * m.factorial : ℕ) : R), 0, hfac⟩⟩
   rintro ⟨P, hP, hdeg⟩
   rw [NS.degree_le_iff] at hdeg
-  have hzero : lonelyMatchEval m R
+  have hzero : NS.supportEval (lonelyMatchWeight m R)
       (∑ k : Fin (lonelyPolys m R).length, (lonelyPolys m R).get k * P k) = 0 := by
     rw [map_sum]
     refine Finset.sum_eq_zero fun k _ => ?_
@@ -623,7 +529,7 @@ private theorem not_refutableInDegree_lonelyPolys (hm : 1 ≤ m)
         · rw [← hcf]
           exact lonelyMatchEval_conflict_mul hne h₁ h₂ (P k)
       · rw [← he]
-        exact lonelyMatchEval_boolAxiom_mul e (P k)
+        exact NS.supportEval_boolAxiom_mul _ e (P k)
   rw [hP, lonelyMatchEval_one] at hzero
   exact hfac hzero
 
