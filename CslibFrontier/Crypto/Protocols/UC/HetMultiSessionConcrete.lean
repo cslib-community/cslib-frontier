@@ -95,17 +95,6 @@ open scoped ENNReal NNReal
 
 /-! ### Explicit concrete call-budget helpers and bounds -/
 
-private theorem isCostBounded_pi_sum {ι : Type} {spec : ι → Type} {cost : ι → ℕ} {m : ℕ}
-    {β : Fin m → Type} {programs : (i : Fin m) → OracleComp spec (β i)} {c : Fin m → ℕ}
-    (h : ∀ i, OracleComp.IsCostBounded cost (programs i) (c i)) :
-    OracleComp.IsCostBounded cost (OracleComp.pi programs) (∑ i : Fin m, c i) := by
-  induction m with
-  | zero => exact .pure _ _
-  | succ m ih =>
-    rw [OracleComp.pi_succ, Fin.sum_univ_succ]
-    exact (h 0).bind fun _ =>
-      (OracleComp.isCostBounded_map_iff _ _ _).mpr (ih fun i => h i.succ)
-
 /-- Concrete pointwise-at-`κ` call budget for `hetSessionRouter`: independent heterogeneous
 sessions with per-session budgets `bσ j` have total initialization/activation budget
 `∑ j : Fin m, bσ j` (strictly tighter than `m * Finset.univ.sup bσ` for non-uniform `bσ`). -/
@@ -113,7 +102,19 @@ theorem hetSessionRouter_isBounded {m n κ : ℕ} {SubIn SubOut NQ NR : Fin m �
     {C : Finset (Fin n)} {σ : (j : Fin m) → Protocol n (SubIn j) (SubOut j) (NQ j) (NR j)}
     {bσ : Fin m → ℕ} (hσ : ∀ j, (σ j κ C).IsBounded (bσ j)) :
     (hetSessionRouter C fun j => σ j κ C).IsBounded (∑ j : Fin m, bσ j) := by
-  refine ⟨isCostBounded_pi_sum fun j => (hσ j).1, fun ⟨j, q⟩ s => ?_⟩
+  refine ⟨?_, fun ⟨j, q⟩ s => ?_⟩
+  · have hpi : ∀ {ι : Type} {spec : ι → Type} {cost : ι → ℕ} {k : ℕ}
+        {β : Fin k → Type} {ps : (i : Fin k) → OracleComp spec (β i)} {c : Fin k → ℕ},
+        (∀ i, OracleComp.IsCostBounded cost (ps i) (c i)) →
+        OracleComp.IsCostBounded cost (OracleComp.pi ps) (∑ i : Fin k, c i) := by
+      intro _ _ _ k
+      induction k with
+      | zero => intro _ _ _ _; exact .pure _ _
+      | succ k ih =>
+        intro _ ps c hc
+        simpa only [OracleComp.pi_succ, Fin.sum_univ_succ] using
+          (hc 0).bind fun _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr (ih fun i => hc i.succ)
+    exact hpi fun j => (hσ j).1
   have hrc := isBounded_routeCorrupt C (hσ j)
   exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr (hrc.2 q (s j))).mono
     (Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.mem_univ j))
@@ -604,6 +605,28 @@ private theorem runFrom_hetSessionRouter_queryAnySharp {m n : ℕ} (C : Finset (
         simp [Nat.mod_eq_of_lt]
       uc_norm [hb, h1, hp]
 
+private theorem eval_hetSharpOuter_of_handle {m n : ℕ} (C : Finset (Fin n)) {i₀ : Fin n}
+    (hi₀ : i₀ ∉ C)
+    (sub : (j : Fin m) → Protocol n (Fin (j + 1)) (Fin (j + 2)) (Fin (j + 1)) Unit)
+    (κ : ℕ) (z : List Bool)
+    (out : (hetSessionRouter C fun j => sub j κ C).State → Fin m → Bool)
+    (hstep : ∀ s j,
+      ((hetSessionRouter C fun j => sub j κ C).handle ⟨j, Sum.inl (i₀, 0)⟩).run s =
+        pure (some (if out s j then 1 else 0), s)) :
+    (exec (composeHetFamily (hetSharpOuter m n) sub) (dummyAdversary n _ _) C
+      (hetSharpEnv i₀) κ z).eval =
+      (hetSessionRouter C fun j => sub j κ C).init.eval.bind fun s =>
+        PMF.pure (anyFail (out s) m) := by
+  rw [exec_composeHetFamily_dummy,
+    eval_absorb_hetSharpOuter C hi₀ (fun j => Fin (j + 1)) (fun _ => Unit) κ z,
+    Machine.run, Machine.link]
+  have hrun : ∀ s, (hetSessionRouter C fun j => sub j κ C).runFrom
+      (liftHetMultiParty (queryAnySharp i₀ m (le_refl m))) s = pure (anyFail (out s) m, s) :=
+    fun s => runFrom_hetSessionRouter_queryAnySharp C i₀ _ s (out s)
+      (fun j => by simpa using hstep s j) m (le_refl m)
+  simp only [hrun, map_pure, Machine.closeProgram_bind, Machine.closeProgram_sample,
+    Machine.closeProgram_pure, ProbComp.eval_bind, ProbComp.eval_pure]
+
 private theorem eval_hetSharpOuter_ideal {m n : ℕ} (C : Finset (Fin n)) {i₀ : Fin n}
     (hi₀ : i₀ ∉ C) {AdvQ AdvR : Type}
     (S : ExecAdversary n Unit Bool
@@ -612,31 +635,18 @@ private theorem eval_hetSharpOuter_ideal {m n : ℕ} (C : Finset (Fin n)) {i₀ 
     (κ : ℕ) (z : List Bool) :
     (exec (composeHetFamily (hetSharpOuter m n) fun j => (hetSharpIdeal n j).toProtocol)
       S C (hetSharpEnv i₀) κ z).eval = PMF.pure false := by
-  rw [eval_exec_hetSharpEnv, exec_composeHetFamily_dummy,
-    eval_absorb_hetSharpOuter C hi₀ (fun j => Fin (j + 1)) (fun _ => Unit) κ z,
-    Machine.run, Machine.link]
-  have hrun : ∀ s : (hetSessionRouter C
-      (fun j : Fin m => (hetSharpIdeal n j).toProtocol κ C)).State,
-      (hetSessionRouter C (fun j : Fin m => (hetSharpIdeal n j).toProtocol κ C)).runFrom
-        (liftHetMultiParty (queryAnySharp i₀ m (le_refl m))) s = pure (false, s) := by
-    intro s
-    have hstep : ∀ j : Fin m,
-        ((hetSessionRouter C (fun j : Fin m => (hetSharpIdeal n j).toProtocol κ C)).handle
-          ⟨j, Sum.inl (i₀, 0)⟩).run s = pure (some 0, s) := by
-      intro j
-      let s' : (SSP.parFinDep fun j : Fin m =>
-          corruptRouter C ((hetSharpIdeal n j).toProtocol κ C)).State := s
-      change ((SSP.parFinDep fun j : Fin m =>
-          corruptRouter C ((hetSharpIdeal n j).toProtocol κ C)).handle
-          ⟨j, Sum.inl (i₀, 0)⟩).run s' = pure (some 0, s')
-      rw [SSP.parFinDep_handle, corruptRouter_handle_inl_of_notMem C _ hi₀]
-      uc_norm [hetSharpIdeal, IdealFunctionality.toProtocol, StateT.run, Function.update_eq_self]
-    have hfalse : anyFail (fun _ : Fin m => false) m = false :=
+  rw [eval_exec_hetSharpEnv, eval_hetSharpOuter_of_handle C hi₀ _ κ z (fun _ _ => false) ?_]
+  · have hfalse : anyFail (fun _ : Fin m => false) m = false :=
       (anyFail_eq_false_iff (fun _ : Fin m => false) m (le_refl m)).mpr fun _ _ => rfl
-    exact (runFrom_hetSessionRouter_queryAnySharp C i₀ _ s (fun _ => false)
-      (fun j => by simpa using hstep j) m (le_refl m)).trans (by simp [hfalse])
-  simp only [hrun, map_pure, Machine.closeProgram_bind, Machine.closeProgram_sample,
-    Machine.closeProgram_pure, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_const]
+    simp [hfalse]
+  · intro s j
+    let s' : (SSP.parFinDep fun j : Fin m =>
+        corruptRouter C ((hetSharpIdeal n j).toProtocol κ C)).State := s
+    change ((SSP.parFinDep fun j : Fin m =>
+        corruptRouter C ((hetSharpIdeal n j).toProtocol κ C)).handle
+        ⟨j, Sum.inl (i₀, 0)⟩).run s' = pure (some 0, s')
+    rw [SSP.parFinDep_handle, corruptRouter_handle_inl_of_notMem C _ hi₀]
+    uc_norm [hetSharpIdeal, IdealFunctionality.toProtocol, StateT.run, Function.update_eq_self]
 
 private theorem eval_hetSharpOuter_real {m n : ℕ} (w : Fin m → ℕ) (D : ℕ) (hD : 0 < D)
     (C : Finset (Fin n)) {i₀ : Fin n} (hi₀ : i₀ ∉ C) (κ : ℕ) (z : List Bool) :
@@ -644,33 +654,24 @@ private theorem eval_hetSharpOuter_real {m n : ℕ} (w : Fin m → ℕ) (D : ℕ
       (dummyAdversary n _ _) C (hetSharpEnv i₀) κ z).eval =
       (PMF.piFin fun j : Fin m => (bernoulliFail (w j) D hD).eval).map
         (fun s => anyFail s m) := by
-  rw [exec_composeHetFamily_dummy,
-    eval_absorb_hetSharpOuter C hi₀ (fun j => Fin (j + 1)) (fun _ => Unit) κ z,
-    Machine.run, Machine.link]
-  have hrun : ∀ s : (hetSessionRouter C (fun j : Fin m => hetSharpReal n w D hD j κ C)).State,
-      (hetSessionRouter C (fun j : Fin m => hetSharpReal n w D hD j κ C)).runFrom
-        (liftHetMultiParty (queryAnySharp i₀ m (le_refl m))) s =
-        pure (anyFail s m, s) := by
-    intro s
-    refine runFrom_hetSessionRouter_queryAnySharp C i₀ _ s s (fun j => ?_) m (le_refl m)
+  rw [eval_hetSharpOuter_of_handle C hi₀ _ κ z (fun s => s) ?_]
+  · have hinit' : (hetSessionRouter C fun j : Fin m => hetSharpReal n w D hD j κ C).init.eval =
+        PMF.piFin fun j : Fin m => (bernoulliFail (w j) D hD).eval :=
+      ProbComp.eval_pi_eq_piFin _
+    rw [hinit']
+    rfl
+  · intro s j
     let sb : Fin m → Bool := s
     let s' : (SSP.parFinDep fun j : Fin m =>
         corruptRouter C (hetSharpReal n w D hD j κ C)).State := s
     change ((SSP.parFinDep fun j : Fin m =>
         corruptRouter C (hetSharpReal n w D hD j κ C)).handle
-        ⟨j, Sum.inl (i₀, 0)⟩).run s' = pure (some (if sb j then 1 else 0), s')
+        ⟨j, Sum.inl (i₀, 0)⟩).run s' = pure (some (if sb j = true then 1 else 0), s')
     rw [SSP.parFinDep_handle, corruptRouter_handle_inl_of_notMem C _ hi₀]
     uc_norm [hetSharpReal, StateT.run]
     change pure (some (if sb j = true then 1 else 0), Function.update sb j (sb j)) =
       pure (some (if sb j = true then 1 else 0), sb)
     rw [Function.update_eq_self]
-  have hinit' :
-      (hetSessionRouter C fun j : Fin m => hetSharpReal n w D hD j κ C).init.eval =
-        PMF.piFin fun j : Fin m => (bernoulliFail (w j) D hD).eval :=
-    ProbComp.eval_pi_eq_piFin _
-  simp only [hrun, map_pure, Machine.closeProgram_bind, Machine.closeProgram_sample,
-    Machine.closeProgram_pure, ProbComp.eval_bind, ProbComp.eval_pure, hinit']
-  rfl
 
 /-- **Exact heterogeneous multi-session sharpness (independent-session OR regime):** for any
 `m`-session heterogeneous failure weights `w j ≤ D` (`0 < D`), honest party `i₀ ∉ C`, and **every**
