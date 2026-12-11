@@ -136,7 +136,7 @@ def Unambiguous : Prop :=
 
 /-- The edges of step `t`, each given by its source state, its label, and its target state. -/
 def edges (t : ℕ) : Set (M × (P.newly t → U) × M) :=
-  {e | P.Edge t e.1 e.2.1 e.2.2}
+  {e | Function.uncurry (fun u => Function.uncurry (P.Edge t u)) e}
 
 /-- The *size* of a program with finitely many edges at each used step: its number of edges.
 The ambient state type need not be finite. -/

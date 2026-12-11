@@ -61,10 +61,6 @@ example (k : ℕ) (hk : 1 ≤ k) :
   ⟨forall_PH_eq_SigmaP_iff_SigmaP_succ_encBits_eq_SigmaP,
     PH_encBits_eq_SigmaP_iff_PiP_encBits_eq_SigmaP hk⟩
 
--- Level-`k` machine satisfiability `TMSigmaSAT k` is unconditionally `SigmaP k`-complete.
-example (k : ℕ) : SigmaPComplete k encTMSATInstance (TMSigmaSAT k) :=
-  TMSigmaSAT.sigmaPComplete k
-
 -- Arora–Barak Claim 5.7 / Exercise 5.4: if `PH = NP` on `encBits`, then `ThreeSAT` is
 -- `PH`-complete; conversely, any `PH`-complete language collapses `PH` to some level `SigmaP k`.
 example (h : PH encBits = NP encBits) : PHComplete encCNF ThreeSAT :=

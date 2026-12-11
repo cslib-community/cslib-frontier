@@ -11,9 +11,8 @@ public import CslibFrontier.Computability.Circuit.Boolean.Comparison
 public import CslibFrontier.Computability.Circuit.Boolean.Comparison.OrderPolyTime
 public import CslibFrontier.Computability.Circuit.Boolean.CodeTemplate
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Native generation of multiplexers and minimum selectors
@@ -70,12 +69,9 @@ theorem computableInPolyTime_muxBit {α : Type} {enc : α ↪ List Bool}
 theorem computableInPolyTime_muxCircuit :
     ComputableInPolyTime (fun w => (muxCircuit w).code) encUnary encCode := by
   unfold muxCircuit
-  have hwb : ComputableInPolyTime (fun w : ℕ => w) encUnary encNat := unary_to_binary
-  have hn : ComputableInPolyTime (fun w : ℕ => 1 + (w + w)) encUnary encNat := by fun_prop
-  have hn1 : ComputableInPolyTime (fun w : ℕ => 1 + (w + w) + 1) encUnary encNat := by fun_prop
   have hbits : Circuit.ComputableCircuitCode
       (fun w => Circuit.pi fun i : Fin w => (muxBit i).toCircuit) encUnary encOp := by
-    apply Circuit.computableCircuitCode_pi hn1 id'
+    apply Circuit.computableCircuitCode_pi (by polytime) id'
     apply Circuit.computableCircuitCode_of_computableInPolyTime
     let encQ := Circuit.encWithFinUnary encUnary id
     exact computableInPolyTime_muxBit
@@ -86,8 +82,8 @@ theorem computableInPolyTime_muxCircuit :
         fun _ => Fin.castAdd (w + w) (0 : Fin 1)) encUnary encOp :=
     Circuit.computableCircuitCode_of_computableInPolyTime
       (Circuit.computableInPolyTime_code_oneGate (σ := signature) (encOp := encOp)
-        Op.not hn fun _ => const 0)
-  fun_prop
+        Op.not (by polytime) fun _ => by polytime)
+  polytime
 
 /-- `@[fun_prop]` rule for `muxCircuit` in typed circuit compositions. -/
 @[fun_prop] theorem computableCircuitCode_muxCircuit {α : Type} {enc : α ↪ List Bool}
@@ -99,9 +95,7 @@ theorem computableInPolyTime_muxCircuit :
 /-- The minimum selector `minCircuit w` has a polynomial-time code generator in unary `w`. -/
 theorem computableInPolyTime_minCircuit :
     ComputableInPolyTime (fun w => (minCircuit w).code) encUnary encCode := by
-  unfold minCircuit
-  have hwb : ComputableInPolyTime (fun w : ℕ => w) encUnary encNat := unary_to_binary
-  fun_prop
+  polytime [minCircuit]
 
 /-- `@[fun_prop]` rule for `minCircuit` in typed circuit compositions. -/
 @[fun_prop] theorem computableCircuitCode_minCircuit {α : Type} {enc : α ↪ List Bool}
@@ -124,22 +118,13 @@ theorem computableInPolyTime_keyedMinCircuit :
     ComputableInPolyTime (fun q : ℕ × ℕ => (keyedMinCircuit q.1 q.2).code)
       (encProd encUnary encUnary) encCode := by
   unfold keyedMinCircuit
-  have hk : ComputableInPolyTime (fun q : ℕ × ℕ => q.1) (encProd encUnary encUnary) encNat :=
-    unary_to_binary.comp (fst encUnary encUnary)
-  have hp : ComputableInPolyTime (fun q : ℕ × ℕ => q.2) (encProd encUnary encUnary) encNat :=
-    unary_to_binary.comp (snd encUnary encUnary)
   have hkey : Circuit.ComputableCircuitCode
       (fun q : ℕ × ℕ => Circuit.wiring signature (keyBits q.1 q.2))
       (encProd encUnary encUnary) encOp := by
-    apply Circuit.computableCircuitCode_wiring
-    · fun_prop
-    · let encQ := Circuit.encWithFinUnary (encProd encUnary encUnary) fun q => q.1 + q.1
-      have hk' := hk.comp (Circuit.computableInPolyTime_withFinUnary_fst (id' (encIn := encQ)))
-      have hp' := hp.comp (Circuit.computableInPolyTime_withFinUnary_fst (id' (encIn := encQ)))
-      have hi' := Circuit.computableInPolyTime_withFinUnary_val_binary (id' (encIn := encQ))
-      simp only [val_keyBits]
-      fun_prop
-  fun_prop
+    apply Circuit.computableCircuitCode_wiring (by polytime)
+    simp only [val_keyBits]
+    polytime
+  polytime
 
 /-- `@[fun_prop]` rule for `keyedMinCircuit` in typed circuit compositions. -/
 @[fun_prop] theorem computableCircuitCode_keyedMinCircuit {α : Type} {enc : α ↪ List Bool}

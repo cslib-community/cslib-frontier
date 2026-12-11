@@ -68,12 +68,12 @@ example : Term.evalTokenStack 8 [] [.inr (.inr (.inl ())), .inl 3] [] = none := 
 
 -- The step certificate takes a natural-rank token at runtime.
 example : ComputableInPolyTime (fun token => Term.evalTokenStep 8 [] token [3])
-    encTermToken (encOption (encList encNat)) :=
+    encTermToken (encSilentOption (encList encNat)) :=
   Term.evalTokenStep_polyTime (.const 8) (.const []) (.const [3]) .id'
 
 -- The fold certificate charges the entire input token list, even for a composite modulus.
 example : ComputableInPolyTime (fun tokens => Term.evalTokenStack 8 [3] tokens [])
-    (encList encTermToken) (encOption (encList encNat)) :=
+    (encList encTermToken) (encSilentOption (encList encNat)) :=
   Term.evalTokenStack_polyTime (.const 8) (fun _ => by decide) (.const [3]) .id'
 
 -- Decoding the word needs no ambient dimension to recover the variable rank.

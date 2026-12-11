@@ -8,15 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.Constructible
-public import CslibFrontier.Computability.Complexity.Classes.Hierarchy
+public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.Cutoff
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.ShortDesc
-public import CslibFrontier.Computability.Complexity.Classes.Time
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.BitLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 
 /-!
 # The time hierarchy theorem
@@ -69,8 +65,9 @@ polynomial in the description and in the clock. `Hierarchy.TimePolylog` uses the
 universal simulation instead and narrows the gap to a polylogarithmic factor: `g` need only
 eventually exceed `n + (log (n + 1) + 1) ^ k * (J n + 1) * (log (J n + 1) + 1)` for an absolute
 constant `k`, or `(f n + 1) * (log (f n + 1) + 1) ^ k` for a time-constructible `f`. The textbook
-gap `f n * log (f n) = o(g n)` needs the diagonal to clock the universal machine's own steps and is
-not claimed. `Hierarchy.LogClock` reduces the clock inflation to `f n * (Nat.size (f n) + 1)`.
+gap `f n * log (f n) = o(g n)` is `Hierarchy.TimeLittleO`, which diagonalizes over descriptions
+below a slowly growing cutoff (`Hierarchy.Cutoff`, `Hierarchy.TimeCutoff`).
+`Hierarchy.LogClock` reduces the clock inflation to `f n * (Nat.size (f n) + 1)`.
 `Hierarchy.Polynomial` uses native padding to prove strictness between every pair of distinct
 positive integer polynomial degrees, despite this interpreter overhead.
 
@@ -229,6 +226,12 @@ end Diagonal
 def timeDiagonal (J : ℕ → ℕ) (x : List Bool) : Bool :=
   if Diagonal.shortDesc x then clockedDiagonal J x else false
 
+/-- The clocked diagonal on short descriptions is the diagonal below the cutoff `Nat.size`:
+`2 ^ L ≤ n` exactly when `L < Nat.size n`. -/
+theorem timeDiagonal_eq_cutDiagonal (J : ℕ → ℕ) : timeDiagonal J = cutDiagonal Nat.size J := by
+  funext x
+  simp only [timeDiagonal, cutDiagonal, Diagonal.shortDesc, decide_eq_true_eq, Nat.lt_size]
+
 open Diagonal in
 /-- **The clocked diagonal is computable within the time of the universal machine**: within time
 and space `O((n + 1) ^ 5 * (J n + 1) ^ 3)` on inputs of length `n`, for a time-constructible clock
@@ -279,31 +282,9 @@ length, so the diagonal argument does not require eventual domination or monoton
 theorem setOf_timeDiagonal_notMem_DTIME_of_frequently_le {f J : ℕ → ℕ}
     (hJ : ∀ c, ∃ᶠ n in atTop, c * f n + c ≤ J n) :
     {x | timeDiagonal J x = true} ∉ DTIME encBits f := by
-  rintro ⟨c₁, c₂, s, hA⟩
-  obtain ⟨g, ⟨k, State, hfinite, tm, htm⟩, hg⟩ := decidableInTimeAndSpace_iff.mp hA
-  have := Fintype.ofFinite State
-  let eS : State ↪ ℕ := (Fintype.equivFin State).toEmbedding.trans Fin.valEmbedding
-  let code := eDesc (desc eS eBit tm)
-  obtain ⟨n, hn, htime⟩ := frequently_atTop.mp (hJ (max c₁ c₂))
-    (2 * code.length + 1 + 2 ^ code.length)
-  have hbase : 2 * code.length + 1 ≤ n := (Nat.le_add_right _ _).trans hn
-  have hcode : 2 ^ code.length ≤ n := (Nat.le_add_left _ _).trans hn
-  let pad := List.replicate (n - (2 * code.length + 1)) false
-  have hlen : (delimit code ++ pad).length = n := by
-    simp only [List.length_append, length_delimit, pad, List.length_replicate]; omega
-  have hshort : Diagonal.shortDesc (delimit (eDesc (desc eS eBit tm)) ++ pad) = true := by
-    grind [Diagonal.shortDesc, undelimit_delimit_append]
-  have htime : c₁ * f (delimit (eDesc (desc eS eBit tm)) ++ pad).length + c₂ ≤
-      J (delimit (eDesc (desc eS eBit tm)) ++ pad).length := by
-    rw [hlen]
-    exact (Nat.add_le_add (Nat.mul_le_mul_right _ (le_max_left _ _))
-      (le_max_right _ _)).trans htime
-  obtain ⟨hhalt, hout⟩ := (htm _).runFrom_of_le htime
-  have hd := clockedDiagonal_desc eS tm pad J hhalt hout
-  have hgx := hg (delimit (eDesc (desc eS eBit tm)) ++ pad)
-  simp only [Set.mem_ofPred_eq, timeDiagonal, hshort, ↓reduceIte, hd] at hgx
-  revert hgx
-  cases g (delimit (eDesc (desc eS eBit tm)) ++ pad) <;> decide
+  rw [timeDiagonal_eq_cutDiagonal]
+  exact setOf_cutDiagonal_notMem_DTIME
+    (fun L => (eventually_ge_atTop (2 ^ L)).mono fun _ h => Nat.lt_size.mpr h) hJ
 
 /-- **The diagonal argument for time.** Eventual domination of every linear time bound is a
 sufficient special case of diagonalization at arbitrarily large favorable lengths. -/

@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.ObliviousTransfer
+import CslibFrontier.Crypto.Protocols.UC.Norm
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Ideal UC Secure Function Evaluation with Abort
@@ -341,8 +343,7 @@ private theorem fsfe_single_step_monotone {n : ℕ} {In Out : Type}
           rw [hj] at hi
           cases hi
         · dsimp only
-          rw [Function.update_of_ne hji]
-          exact hj
+          update_simp using hj
       · exact SFEState.Monotone.refl s
     | query => exact SFEState.Monotone.refl s
   · rw [fsfe_handle_inr_run] at hr
@@ -357,8 +358,7 @@ private theorem fsfe_single_step_monotone {n : ℕ} {In Out : Type}
         · subst hji
           simp [Function.update_self]
         · dsimp only
-          rw [Function.update_of_ne hji]
-          exact hj
+          update_simp using hj
       · exact SFEState.Monotone.refl s
     | abort => exact ⟨fun _ _ h => h, fun _ h => h, fun _ => rfl⟩
 
@@ -426,9 +426,8 @@ private theorem runFrom_submitSFEPrefix {n : ℕ} {In Out : Type}
         pure ((), { inputs := fun i => if i.val < k then some (x i) else none,
                     delivered := fun _ => false, aborted := false })
   | 0, _ => by
-    dsimp only [submitSFEPrefix]
-    erw [Machine.runFrom_pure]
-    simp only [Nat.not_lt_zero, ↓reduceIte]
+    simp only [submitSFEPrefix, Nat.not_lt_zero, ↓reduceIte]
+    rfl
   | k + 1, hk => by
     dsimp only [submitSFEPrefix]
     erw [Machine.runFrom_bind, runFrom_submitSFEPrefix f κ x k (Nat.le_of_succ_le hk), pure_bind,
@@ -616,57 +615,46 @@ private theorem eval_runFrom_fsfe_corrupt_invariant {n : ℕ} {In Out α : Type}
       Prod.fst <$> M.runFrom (liftNet program) s₂ := by
     induction program using OracleComp.induction with
     | pure a =>
-      intro s₁ s₂ _; rfl
+      intro _ _ _
+      rfl
     | query_bind q cont ih =>
       intro s₁ s₂ hR'
       have hq := OracleComp.QueriesSatisfy.liftBind_iff.mp hprog
       rw [PFunctor.FreeM.bind_eq_bind]
-      dsimp only [liftNet]
       rcases q with k | nq
-      · rw [Machine.liftRightProgram_bind]
-        have hs : Machine.liftRightProgram (partySpec n (SFEInput In) (SFEOutput Out))
+      · have hs : Machine.liftRightProgram (partySpec n (SFEInput In) (SFEOutput Out))
             (OracleComp.query (spec := probOracleSpec
               (netSpec (RoutedNetQ n (SFEInput In) (SFEBackdoor n))
                 (RoutedNetR (SFEOutput Out) (SFEBackdoorReply n)))) (Sum.inl k)) =
-            ProbOracleComp.sample (ProbComp.unifFin k) := by
-          rw [← Machine.liftRightProgram_sample (partySpec n (SFEInput In) (SFEOutput Out))]
-          rfl
-        erw [Machine.runFrom_bind, hs, Machine.runFrom_sample, bind_map_left, map_bind]
+            ProbOracleComp.sample (ProbComp.unifFin k) := rfl
+        uc_norm [liftNet, hs]
         exact bind_congr fun c => ih c (hq.2 c) hR'
       · obtain ⟨r, s₁', s₂', hr₁, hr₂, hR''⟩ := hstep nq s₁ s₂ hq.1 hR'
-        have hrun_nq : ∀ (s : SFEState n In),
-            M.runFrom (Machine.liftRightProgram (partySpec n (SFEInput In) (SFEOutput Out))
-              (OracleComp.query (spec := probOracleSpec
-                (netSpec (RoutedNetQ n (SFEInput In) (SFEBackdoor n))
-                  (RoutedNetR (SFEOutput Out) (SFEBackdoorReply n)))) (Sum.inr nq) >>= cont))
-              s =
-            ((corruptRouter C ((fsfe f).toProtocol κ C)).handle (.inr nq)).run s >>= fun x =>
-              M.runFrom (liftNet (cont x.1)) x.2 := fun s => by
-          rw [Machine.liftRightProgram_bind]
-          erw [Machine.runFrom_bind, Machine.liftRightProgram_query, Machine.runFrom_query]
-        erw [hrun_nq s₁, hrun_nq s₂, hr₁, hr₂, pure_bind, pure_bind]
+        have hq' : OracleComp.query (spec := probOracleSpec
+              (netSpec (RoutedNetQ n (SFEInput In) (SFEBackdoor n))
+                (RoutedNetR (SFEOutput Out) (SFEBackdoorReply n)))) (Sum.inr nq) =
+            ProbOracleComp.query nq := rfl
+        uc_norm [liftNet, hq', M, hr₁, hr₂]
         exact ih r (hq.2 r) hR''
   have hclose := congrArg (fun p => (Machine.closeProgram p).eval) (hfst hR)
   simpa only [Machine.closeProgram_map] using hclose
 
 /-- A network-port activation of the routed `fsfe f` at a corrupted party returns
 `SFEState.input`. -/
-private theorem corruptRouter_fsfe_handle_inl_run {n : ℕ} {In Out : Type} {C : Finset (Fin n)}
+theorem corruptRouter_fsfe_handle_inl_run {n : ℕ} {In Out : Type} {C : Finset (Fin n)}
     (f : (Fin n → In) → (Fin n → Out)) (κ : ℕ) {i : Fin n} (hi : i ∈ C) (x : SFEInput In)
     (s : SFEState n In) :
     ((corruptRouter C ((fsfe f).toProtocol κ C)).handle (.inr (.inl (i, x)))).run s =
       pure (.inl (SFEState.input f i x s).fst, (SFEState.input f i x s).snd) := by
   rw [corruptRouter_handle_inr_inl_of_mem C _ hi]
-  erw [StateT.run_map, fsfe_handle_inl_run, map_pure]
   rfl
 
 /-- A backdoor activation of the routed `fsfe f` returns `SFEState.backdoor`. -/
-private theorem corruptRouter_fsfe_handle_inr_run {n : ℕ} {In Out : Type} (C : Finset (Fin n))
+theorem corruptRouter_fsfe_handle_inr_run {n : ℕ} {In Out : Type} (C : Finset (Fin n))
     (f : (Fin n → In) → (Fin n → Out)) (κ : ℕ) (b : SFEBackdoor n) (s : SFEState n In) :
     ((corruptRouter C ((fsfe f).toProtocol κ C)).handle (.inr (.inr b))).run s =
       pure (.inr (SFEState.backdoor b s).fst, (SFEState.backdoor b s).snd) := by
   rw [corruptRouter_handle_inr_inr]
-  erw [StateT.run_map, fsfe_handle_inr_run, map_pure]
   rfl
 
 /-- Every `input` activation of `fsfe f` replies `none`. -/
@@ -733,14 +721,12 @@ private theorem sfeCorrupt_input_branch {n : ℕ} {In Out : Type} {C : Finset (F
       · subst hji
         simp [Function.update_self]
       · dsimp only
-        rw [Function.update_of_ne hji, Function.update_of_ne hji]
-        exact h_corrupt j hj
+        update_simp using h_corrupt j hj
     · by_cases hji : j = i
       · subst hji
         simp [Function.update_self]
       · dsimp only
-        rw [Function.update_of_ne hji, Function.update_of_ne hji]
-        exact h_sub j
+        update_simp using h_sub j
   · exact h_refl
 
 private theorem sfeCorruptEquiv_step {n : ℕ} {In Out : Type}
@@ -810,11 +796,13 @@ theorem eval_runFrom_fsfe_corrupt_eq {n : ℕ} {In Out α : Type}
     (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) program) h
 
 /-- **Honest-input privacy (input-vector form):** two full input vectors `x₁, x₂ : Fin n → In`
-agreeing on `C` and producing identical `f`-outputs on `C` induce identical `C`-and-backdoor
-behavior across every network-port program `liftNet program`. -/
+producing identical `f`-outputs on `C` induce identical `C`-and-backdoor behavior across every
+network-port program `liftNet program` (even when `x₁` and `x₂` differ on `C`, since every
+party slot is already populated so `.input` activations are no-ops, status exposes only flags,
+and polls reveal only `f`-outputs on `C`). -/
 theorem eval_runFrom_fsfe_corrupt_inputs_eq {n : ℕ} {In Out α : Type}
     (C : Finset (Fin n)) (f : (Fin n → In) → (Fin n → Out)) (κ : ℕ)
-    {x₁ x₂ : Fin n → In} (hxC : ∀ i ∈ C, x₁ i = x₂ i) (hfC : ∀ i ∈ C, f x₁ i = f x₂ i)
+    {x₁ x₂ : Fin n → In} (hfC : ∀ i ∈ C, f x₁ i = f x₂ i)
     (delivered : Fin n → Bool) (aborted : Bool)
     (program : ProbOracleComp
       (netSpec (RoutedNetQ n (SFEInput In) (SFEBackdoor n))
@@ -826,12 +814,25 @@ theorem eval_runFrom_fsfe_corrupt_inputs_eq {n : ℕ} {In Out α : Type}
         ((corruptRouter C ((fsfe f).toProtocol κ C)).runFrom (liftNet program)
           { inputs := fun i => some (x₂ i),
             delivered := delivered, aborted := aborted })).eval := by
-  refine eval_runFrom_fsfe_corrupt_eq C f κ ?_ program
-  refine ⟨fun i hi => by simp [hxC i hi], fun _ => rfl, rfl, rfl, fun y₁ y₂ hy₁ hy₂ _ i hi => ?_⟩
-  have heq₁ : y₁ = x₁ := funext fun j => hy₁ j (x₁ j) rfl
-  have heq₂ : y₂ = x₂ := funext fun j => hy₂ j (x₂ j) rfl
-  subst heq₁ heq₂
-  exact hfC i hi
+  refine eval_runFrom_fsfe_corrupt_invariant C f κ (fun _ => True)
+    (fun s₁ s₂ => s₁.inputs = (fun i => some (x₁ i)) ∧ s₂.inputs = (fun i => some (x₂ i)) ∧
+      s₁.delivered = s₂.delivered ∧ s₁.aborted = s₂.aborted)
+    (fun q s₁ s₂ _ ⟨hs1, hs2, hdel, hab⟩ => by
+      refine fsfe_net_step f κ q _ ⟨hs1, hs2, hdel, hab⟩ (fun i hi x _ => ?_) (fun b _ => ?_)
+      · cases x with
+        | input _ => simp [SFEState.input, hs1, hs2, hdel, hab]
+        | query =>
+          have h1 : s₁.eval? f = some (f x₁) := by simp [SFEState.eval?, hs1]
+          have h2 : s₂.eval? f = some (f x₂) := by simp [SFEState.eval?, hs2]
+          simp [SFEState.input, SFEState.partyOutput, h1, h2, hs1, hs2, hdel, hab, hfC i hi]
+      · cases b with
+        | query => simp [SFEState.backdoor, SFEState.status, hs1, hs2, hdel, hab]
+        | deliver _ =>
+          cases ha : s₂.aborted <;>
+            simp [SFEState.backdoor, SFEState.allSubmitted, hs1, hs2, hdel, hab, ha]
+        | abort => simp [SFEState.backdoor, hs1, hs2, hdel])
+    program (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) program)
+    ⟨rfl, rfl, rfl, rfl⟩
 
 private theorem sfePreOutputEquiv_step {n : ℕ} {In Out : Type}
     {C : Finset (Fin n)} (f : (Fin n → In) → (Fin n → Out)) (κ : ℕ)
@@ -893,8 +894,7 @@ private theorem sfePreOutputEquiv_step {n : ℕ} {In Out : Type}
           · subst hkj
             simp [Function.update_self]
           · dsimp only
-            rw [Function.update_of_ne hkj, Function.update_of_ne hkj]
-            exact h.honest_delivered_eq k hk
+            update_simp using h.honest_delivered_eq k hk
       · exact ⟨h, fun _ _ => rfl⟩
     | abort =>
       exact ⟨rfl, ⟨h.inputs_corrupt, h.submitted_eq, h.corrupt_undelivered₁,
@@ -1257,11 +1257,18 @@ private theorem OTInSFECoupling.init {M : Type} (C : Finset (Fin 2)) :
 private theorem OTInSFECoupling.sub_eq {M : Type} {C : Finset (Fin 2)}
     {sfe : SFEState 2 (OTMessages M ⊕ Bool)} {sim : OTInSFESimState M} {ot : OTState M}
     (h : OTInSFECoupling C sfe sim ot) (i : Fin 2) :
-    (if i ∈ C then (sim.corruptIn i).isSome else (ot.sfeInput i).isSome) =
+    (if i = 0 then (if (0 : Fin 2) ∈ C then sim.corruptIn0.isSome else ot.senderMsgs.isSome)
+      else (if (1 : Fin 2) ∈ C then sim.corruptIn1.isSome else ot.receiverChoice.isSome)) =
       (sfe.inputs i).isSome := by
-  by_cases hi : i ∈ C
-  · simp only [hi, ↓reduceIte, (h.in_corrupt i hi).1]
-  · simp only [hi, ↓reduceIte, h.in_honest i hi]
+  by_cases hi : i ∈ C <;> rcases fin2_eq_zero_or_one i with rfl | rfl
+  · simpa only [OTInSFESimState.corruptIn, ↓reduceIte, hi] using
+      congrArg Option.isSome (h.in_corrupt 0 hi).1
+  · simpa only [OTInSFESimState.corruptIn, (by decide : (1 : Fin 2) ≠ 0), ↓reduceIte, hi] using
+      congrArg Option.isSome (h.in_corrupt 1 hi).1
+  · simpa only [OTState.sfeInput, ↓reduceIte, hi, Option.isSome_map] using
+      congrArg Option.isSome (h.in_honest 0 hi).symm
+  · simpa only [OTState.sfeInput, (by decide : (1 : Fin 2) ≠ 0), ↓reduceIte, hi,
+      Option.isSome_map] using congrArg Option.isSome (h.in_honest 1 hi).symm
 
 private theorem OTInSFECoupling.allSub_eq {M : Type} {C : Finset (Fin 2)}
     {sfe : SFEState 2 (OTMessages M ⊕ Bool)} {sim : OTInSFESimState M} {ot : OTState M}
@@ -1269,16 +1276,11 @@ private theorem OTInSFECoupling.allSub_eq {M : Type} {C : Finset (Fin 2)}
     ((if (0 : Fin 2) ∈ C then sim.corruptIn0.isSome else ot.senderMsgs.isSome) &&
       (if (1 : Fin 2) ∈ C then sim.corruptIn1.isSome else ot.receiverChoice.isSome)) =
       sfe.allSubmitted := by
-  have h0 : (if (0 : Fin 2) ∈ C then sim.corruptIn0.isSome else ot.senderMsgs.isSome) =
-      (sfe.inputs 0).isSome := by
-    simpa only [OTInSFESimState.corruptIn, OTState.sfeInput, ↓reduceIte,
-      Option.isSome_map] using h.sub_eq 0
-  have h1 : (if (1 : Fin 2) ∈ C then sim.corruptIn1.isSome else ot.receiverChoice.isSome) =
-      (sfe.inputs 1).isSome := by
-    simpa only [OTInSFESimState.corruptIn, OTState.sfeInput, (by decide : (1 : Fin 2) ≠ 0),
-      ↓reduceIte, Option.isSome_map] using h.sub_eq 1
-  rw [h0, h1]
-  simp only [SFEState.allSubmitted, Fin.forall_fin_two, Bool.decide_and, Bool.decide_eq_true]
+  have h0 := h.sub_eq 0
+  have h1 := h.sub_eq 1
+  simp only [↓reduceIte, (by decide : (1 : Fin 2) ≠ 0)] at h0 h1
+  simp only [h0, h1, SFEState.allSubmitted, Fin.forall_fin_two, Bool.decide_and,
+    Bool.decide_eq_true]
 
 private theorem OTInSFECoupling.wf_eq {M : Type} {C : Finset (Fin 2)}
     {sfe : SFEState 2 (OTMessages M ⊕ Bool)} {sim : OTInSFESimState M} {ot : OTState M}
@@ -1301,7 +1303,19 @@ private theorem OTInSFECoupling.wf_eq {M : Type} {C : Finset (Fin 2)}
     rcases fin2_eq_zero_or_one i with rfl | rfl <;>
       · simp only [OTInSFESimState.wf0, OTInSFESimState.wf1, OTState.sfeInput, ↓reduceIte, h10,
           hi] at hhon ⊢
-        rw [hhon, Option.isSome_map] at hsub; exact hsub.symm
+        rw [hhon, Option.isSome_map] at hsub
+        exact hsub.symm
+
+private theorem OTInSFECoupling.wf_and_eq {M : Type} {C : Finset (Fin 2)}
+    {sfe : SFEState 2 (OTMessages M ⊕ Bool)} {sim : OTInSFESimState M} {ot : OTState M}
+    (h : OTInSFECoupling C sfe sim ot) (hall : sfe.allSubmitted = true) :
+    (sim.wf0 C && sim.wf1 C) = (ot.senderMsgs.isSome && ot.receiverChoice.isSome) := by
+  have hall' : ∀ j : Fin 2, (sfe.inputs j).isSome = true := by
+    simpa only [SFEState.allSubmitted, decide_eq_true_eq] using hall
+  have hwf0 := h.wf_eq (hall' 0)
+  have hwf1 := h.wf_eq (hall' 1)
+  simp only [↓reduceIte, (by decide : (1 : Fin 2) ≠ 0)] at hwf0 hwf1
+  rw [hwf0, hwf1]
 
 private theorem OTInSFECoupling.sfeInput_some_iff {M : Type} {C : Finset (Fin 2)}
     {sfe : SFEState 2 (OTMessages M ⊕ Bool)} {sim : OTInSFESimState M} {ot : OTState M}
@@ -1350,13 +1364,14 @@ private theorem otSFE_partyOutput_one_of_delivered {M : Type}
     Option.get_some]
   cases v0 <;> cases v1 <;> rfl
 
-private theorem OTInSFECoupling.partyOutput_one_map {M : Type} {C : Finset (Fin 2)}
+private theorem OTInSFECoupling.partyOutput_one_eq {M : Type} {C : Finset (Fin 2)}
     {sfe : SFEState 2 (OTMessages M ⊕ Bool)} {sim : OTInSFESimState M} {ot : OTState M}
     (h : OTInSFECoupling C sfe sim ot) :
-    (match sfe.partyOutput (otEvalFn M) 1 with
-      | some (.output (.inr m)) => some (.delivered m)
+    sfe.partyOutput (otEvalFn M) 1 =
+      match ot.receiverOutput with
+      | some (.delivered m) => some (.output (.inr m))
       | some .aborted => some .aborted
-      | _ => none) = ot.receiverOutput := by
+      | none => if sfe.delivered 1 then some (.output (.inl ())) else none := by
   cases hd1 : sfe.delivered 1 with
   | false =>
     simp only [SFEState.partyOutput, OTState.receiverOutput, h.ot_delivered_eq, h.ot_aborted_eq,
@@ -1375,18 +1390,16 @@ private theorem OTInSFECoupling.partyOutput_one_map {M : Type} {C : Finset (Fin 
       have hot0 : ot.senderMsgs = some msgs := (h.senderMsgs_some_iff msgs).mpr hs0
       cases v1 with
       | inl _ =>
-        have hot1 : ot.receiverChoice = none :=
-          Option.eq_none_iff_forall_ne_some.mpr fun b hr => by
-            have := (h.receiverChoice_some_iff b).mp hr; rw [hs1] at this; cases this
-        simp [hot0, hot1]
+        cases hot1 : ot.receiverChoice with
+        | none => simp [hot0]
+        | some b => exact absurd ((h.receiverChoice_some_iff b).mp hot1) (by simp [hs1])
       | inr b =>
         have hot1 : ot.receiverChoice = some b := (h.receiverChoice_some_iff b).mpr hs1
         simp [hot0, hot1]
     | inr _ =>
-      have hot0 : ot.senderMsgs = none :=
-        Option.eq_none_iff_forall_ne_some.mpr fun msgs hm => by
-          have := (h.senderMsgs_some_iff msgs).mp hm; rw [hs0] at this; cases this
-      simp [hot0]
+      cases hot0 : ot.senderMsgs with
+      | none => simp
+      | some msgs => exact absurd ((h.senderMsgs_some_iff msgs).mp hot0) (by simp [hs0])
 
 private theorem OTInSFECoupling.delivered_false_of_input_none {M : Type} {C : Finset (Fin 2)}
     {sfe : SFEState 2 (OTMessages M ⊕ Bool)} {sim : OTInSFESimState M} {ot : OTState M}
@@ -1403,245 +1416,23 @@ private theorem OTInSFECoupling.delivered_false_of_input_none {M : Type} {C : Fi
     | false => rfl
     | true => have := h.del1_allSub h1; rw [hnotAll] at this; cases this
 
-private theorem sfe_runFrom_pure {M α : Type} (κ : ℕ) (C : Finset (Fin 2))
-    (a : α) (sfe : SFEState 2 (OTMessages M ⊕ Bool)) :
-    (corruptRouter C ((otSFE M).toProtocol κ C)).runFrom (pure a) sfe = pure (a, sfe) :=
-  Machine.runFrom_pure (corruptRouter C ((otSFE M).toProtocol κ C)) a sfe
-
-private theorem sfe_runFrom_bind {M α β : Type} (κ : ℕ) (C : Finset (Fin 2))
-    (p : ProbOracleComp
-      (protocolSpec 2 (SFEInput (OTMessages M ⊕ Bool)) (SFEOutput (Unit ⊕ M))
-        (RoutedNetQ 2 (SFEInput (OTMessages M ⊕ Bool)) (SFEBackdoor 2))
-        (RoutedNetR (SFEOutput (Unit ⊕ M)) (SFEBackdoorReply 2))) α)
-    (k : α → ProbOracleComp
-      (protocolSpec 2 (SFEInput (OTMessages M ⊕ Bool)) (SFEOutput (Unit ⊕ M))
-        (RoutedNetQ 2 (SFEInput (OTMessages M ⊕ Bool)) (SFEBackdoor 2))
-        (RoutedNetR (SFEOutput (Unit ⊕ M)) (SFEBackdoorReply 2))) β)
-    (sfe : SFEState 2 (OTMessages M ⊕ Bool)) :
-    (corruptRouter C ((otSFE M).toProtocol κ C)).runFrom (p >>= k) sfe =
-      (corruptRouter C ((otSFE M).toProtocol κ C)).runFrom p sfe >>= fun x =>
-        (corruptRouter C ((otSFE M).toProtocol κ C)).runFrom (k x.1) x.2 :=
-  Machine.runFrom_bind (corruptRouter C ((otSFE M).toProtocol κ C)) p k sfe
-
-private theorem sfe_runFrom_map {M α β : Type} (κ : ℕ) (C : Finset (Fin 2))
-    (f : α → β)
-    (p : ProbOracleComp
-      (protocolSpec 2 (SFEInput (OTMessages M ⊕ Bool)) (SFEOutput (Unit ⊕ M))
-        (RoutedNetQ 2 (SFEInput (OTMessages M ⊕ Bool)) (SFEBackdoor 2))
-        (RoutedNetR (SFEOutput (Unit ⊕ M)) (SFEBackdoorReply 2))) α)
-    (sfe : SFEState 2 (OTMessages M ⊕ Bool)) :
-    (corruptRouter C ((otSFE M).toProtocol κ C)).runFrom (f <$> p) sfe =
-      Prod.map f _root_.id <$> (corruptRouter C ((otSFE M).toProtocol κ C)).runFrom p sfe :=
-  Machine.runFrom_map (corruptRouter C ((otSFE M).toProtocol κ C)) f p sfe
-
-private theorem fot_runFrom_pure {M α : Type} (κ : ℕ) (C : Finset (Fin 2))
-    (a : α) (ot : OTState M) :
-    (corruptRouter C ((fot M).toProtocol κ C)).runFrom (pure a) ot = pure (a, ot) :=
-  Machine.runFrom_pure (corruptRouter C ((fot M).toProtocol κ C)) a ot
-
-private theorem fot_runFrom_liftNet_pure {M α : Type} (κ : ℕ) (C : Finset (Fin 2))
-    (a : α) (ot : OTState M) :
-    (corruptRouter C ((fot M).toProtocol κ C)).runFrom (liftNet (pure a)) ot = pure (a, ot) := by
-  rw [liftNet, Machine.liftRightProgram_pure]
-  exact fot_runFrom_pure κ C a ot
-
-private theorem fot_map_runFrom_liftNet_pure {M : Type} (κ : ℕ) (C : Finset (Fin 2))
-    {r : RoutedNetR (OTOutput M)
-      (Unit ⊕ RoutedNetR (SFEOutput (Unit ⊕ M)) (SFEBackdoorReply 2))}
-    (sim : OTInSFESimState M) (ot : OTState M) :
-    (fun (((r', sA), sP) : (_ × OTInSFESimState M) × OTState M) => (r', (sA, sP))) <$>
-      (corruptRouter C ((fot M).toProtocol κ C)).runFrom (liftNet (pure (r, sim))) ot =
-    pure (r, (sim, ot)) := by
-  rw [fot_runFrom_liftNet_pure]
-  exact map_pure _ _
-
-private theorem fot_runFrom_bind {M α β : Type} (κ : ℕ) (C : Finset (Fin 2))
-    (p : ProbOracleComp
-      (protocolSpec 2 (OTInput M) (OTOutput M)
-        (RoutedNetQ 2 (OTInput M) OTBackdoor)
-        (RoutedNetR (OTOutput M) OTBackdoorReply)) α)
-    (k : α → ProbOracleComp
-      (protocolSpec 2 (OTInput M) (OTOutput M)
-        (RoutedNetQ 2 (OTInput M) OTBackdoor)
-        (RoutedNetR (OTOutput M) OTBackdoorReply)) β)
-    (ot : OTState M) :
-    (corruptRouter C ((fot M).toProtocol κ C)).runFrom (p >>= k) ot =
-      (corruptRouter C ((fot M).toProtocol κ C)).runFrom p ot >>= fun x =>
-        (corruptRouter C ((fot M).toProtocol κ C)).runFrom (k x.1) x.2 :=
-  Machine.runFrom_bind (corruptRouter C ((fot M).toProtocol κ C)) p k ot
-
-private theorem real_otInSFE_liftParty_pure {M : Type} (κ : ℕ) (C : Finset (Fin 2))
-    (out : Option (OTOutput M)) (sfe : SFEState 2 (OTMessages M ⊕ Bool)) :
-    Equiv.prodAssoc _ _ _ <$> (corruptRouter C ((otSFE M).toProtocol κ C)).runFrom
-        (liftParty (pure (out, ()))) sfe =
-      pure (out, ((), sfe)) := by
-  rw [liftParty, OracleComp.interpret_pure, sfe_runFrom_pure]
-  exact map_pure _ _
-
-private theorem real_otInSFE_liftParty_query_bind {M : Type} (κ : ℕ) (C : Finset (Fin 2))
-    (i : Fin 2) (inp : SFEInput (OTMessages M ⊕ Bool))
-    (f : Option (SFEOutput (Unit ⊕ M)) → Option (OTOutput M))
-    (sfe : SFEState 2 (OTMessages M ⊕ Bool)) :
-    Equiv.prodAssoc _ _ _ <$> (corruptRouter C ((otSFE M).toProtocol κ C)).runFrom
-        (liftParty (do
-          let r ← ProbOracleComp.query
-            (spec := partySpec 2 (SFEInput (OTMessages M ⊕ Bool)) (SFEOutput (Unit ⊕ M)))
-            (i, inp)
-          return (f r, ()))) sfe =
-      (fun p => (f p.1, ((), p.2))) <$>
-        ((corruptRouter C ((otSFE M).toProtocol κ C)).handle (.inl (i, inp))).run sfe := by
-  simp only [liftParty, OracleComp.interpret_bind, OracleComp.interpret_pure,
-    ProbOracleComp.interpret_query, queryParty, sfe_runFrom_bind, Machine.runFrom_pure]
-  erw [Machine.runFrom_query, ← bind_pure_comp, ← bind_pure_comp, bind_assoc]
-  simp only [pure_bind]
-  rfl
-
-private theorem real_otInSFE_handle_inl_of_notMem {M : Type} (κ : ℕ) (C : Finset (Fin 2))
-    {i : Fin 2} (hi : i ∉ C) (x : OTInput M) (sfe : SFEState 2 (OTMessages M ⊕ Bool)) :
-    ((corruptRouter C (compose (otInSFEHybrid M) (otSFE M).toProtocol κ C)).handle
-        (.inl (i, x))).run ((), sfe) =
-      Equiv.prodAssoc _ _ _ <$> (corruptRouter C ((otSFE M).toProtocol κ C)).runFrom
-        (liftParty (((otInSFEHybrid M κ C).handle (.inl (i, x))).run ())) sfe := by
-  rw [corruptRouter_handle_inl_of_notMem C _ hi]; rfl
-
-private theorem real_otInSFE_handle_inr_inl {M : Type} (κ : ℕ) (C : Finset (Fin 2))
-    (i : Fin 2) (x : OTInput M) (sfe : SFEState 2 (OTMessages M ⊕ Bool)) :
-    ((corruptRouter C (compose (otInSFEHybrid M) (otSFE M).toProtocol κ C)).handle
-        (.inr (.inl (i, x)))).run ((), sfe) =
-      pure (.inl none, ((), sfe)) := by
-  by_cases hi : i ∈ C
-  · rw [corruptRouter_handle_inr_inl_of_mem C _ hi]
-    erw [StateT.run_map]
-    change Prod.map Sum.inl _root_.id <$> (Equiv.prodAssoc _ _ _ <$>
-      (corruptRouter C ((otSFE M).toProtocol κ C)).runFrom
-        (liftParty (((otInSFEHybrid M κ C).handle (.inl (i, x))).run ())) sfe) = _
-    rcases fin2_eq_zero_or_one i with rfl | rfl <;> cases x
-    · erw [real_otInSFE_liftParty_query_bind κ C 0 _ (fun _ => none) sfe,
-        corruptRouter_handle_inl_of_mem C _ hi, StateT.run_pure, map_pure]; rfl
-    · erw [real_otInSFE_liftParty_pure κ C none sfe, map_pure]; rfl
-    · erw [real_otInSFE_liftParty_pure κ C none sfe, map_pure]; rfl
-    · erw [real_otInSFE_liftParty_pure κ C none sfe, map_pure]; rfl
-    · erw [real_otInSFE_liftParty_query_bind κ C 1 _ (fun _ => none) sfe,
-        corruptRouter_handle_inl_of_mem C _ hi, StateT.run_pure, map_pure]; rfl
-    · erw [real_otInSFE_liftParty_query_bind κ C 1 _ _ sfe,
-        corruptRouter_handle_inl_of_mem C _ hi, StateT.run_pure, map_pure]; rfl
-  · rw [corruptRouter_handle_inr_inl_of_notMem C _ hi]; rfl
-
-private theorem real_otInSFE_handle_inr_inr_inr {M : Type} (κ : ℕ) (C : Finset (Fin 2))
-    (subQ : RoutedNetQ 2 (SFEInput (OTMessages M ⊕ Bool)) (SFEBackdoor 2))
+private theorem real_otInSFE_subParty_mem {M : Type} (κ : ℕ) (C : Finset (Fin 2))
+    {i : Fin 2} (hi : i ∈ C) (inp : SFEInput (OTMessages M ⊕ Bool))
     (sfe : SFEState 2 (OTMessages M ⊕ Bool)) :
     ((corruptRouter C (compose (otInSFEHybrid M) (otSFE M).toProtocol κ C)).handle
-        (.inr (.inr (.inr subQ)))).run ((), sfe) =
-      (fun p => (.inr (.inr p.1), ((), p.2))) <$>
-        ((corruptRouter C ((otSFE M).toProtocol κ C)).handle (.inr subQ)).run sfe := by
-  rw [corruptRouter_handle_inr_inr]
-  erw [StateT.run_map]
-  change Prod.map Sum.inr _root_.id <$> (Equiv.prodAssoc _ _ _ <$>
-    (corruptRouter C ((otSFE M).toProtocol κ C)).runFrom
-      ((StateT.lift (Sum.inr <$> queryAdv subQ)).run ()) sfe) = _
-  simp only [StateT.run_lift, queryAdv, bind_pure_comp, Functor.map_map, sfe_runFrom_map]
-  erw [Machine.runFrom_query]
-  rfl
+        (.inr (.inr (.inr (.inl (i, inp)))))).run ((), sfe) =
+      pure (.inr (.inr (.inl (SFEState.input (otEvalFn M) i inp sfe).fst)),
+        ((), (SFEState.input (otEvalFn M) i inp sfe).snd)) := by
+  uc_norm [corruptRouter_handle_inr_inr, compose, hybridWrap, Machine.comp, queryAdv, otSFE,
+    corruptRouter_handle_inr_inl_of_mem C _ hi]
 
-private theorem ideal_otInSFE_handle_inl_of_notMem {M : Type} (κ : ℕ) (C : Finset (Fin 2))
-    {i : Fin 2} (hi : i ∉ C) (x : OTInput M) (sim : OTInSFESimState M) (ot : OTState M) :
-    ((execMachine (fot M).toProtocol (otInSFESim M) κ C).handle (.inl (i, x))).run (sim, ot) =
-      (fun p => (p.1, (sim, p.2))) <$> (((fot M).toProtocol κ C).handle (.inl (i, x))).run ot :=
-  execMachine_handle_inl_of_notMem (fot M).toProtocol (otInSFESim M) κ C hi x (sim, ot)
-
-private theorem ideal_otInSFE_handle_inr {M : Type} (κ : ℕ) (C : Finset (Fin 2))
-    (q : RoutedNetQ 2 (OTInput M)
-      (Unit ⊕ RoutedNetQ 2 (SFEInput (OTMessages M ⊕ Bool)) (SFEBackdoor 2)))
-    (sim : OTInSFESimState M) (ot : OTState M) :
-    ((execMachine (fot M).toProtocol (otInSFESim M) κ C).handle (.inr q)).run (sim, ot) =
-      (fun (((r, sA), sP) : (_ × OTInSFESimState M) × OTState M) => (r, (sA, sP))) <$>
-        (corruptRouter C ((fot M).toProtocol κ C)).runFrom
-          (liftNet (((otInSFESim M κ C).handle q).run sim)) ot :=
-  rfl
-
-private theorem fot_runFrom_liftNet_queryNet_bind {M α : Type} (κ : ℕ) (C : Finset (Fin 2))
-    (nq : RoutedNetQ 2 (OTInput M) OTBackdoor)
-    (k : RoutedNetR (OTOutput M) OTBackdoorReply →
-      ProbOracleComp (netSpec (RoutedNetQ 2 (OTInput M) OTBackdoor)
-        (RoutedNetR (OTOutput M) OTBackdoorReply)) α)
-    {ot ot₁ : OTState M} {r₀ : RoutedNetR (OTOutput M) OTBackdoorReply}
-    (hstep : ((corruptRouter C ((fot M).toProtocol κ C)).handle (.inr nq)).run ot =
-      pure (r₀, ot₁)) :
-    (corruptRouter C ((fot M).toProtocol κ C)).runFrom
-        (liftNet (queryNet (NetR := RoutedNetR (OTOutput M) OTBackdoorReply) nq >>= k)) ot =
-      (corruptRouter C ((fot M).toProtocol κ C)).runFrom (liftNet (k r₀)) ot₁ := by
-  rw [liftNet, queryNet, Machine.liftRightProgram_bind, Machine.liftRightProgram_query,
-    fot_runFrom_bind]
-  erw [Machine.runFrom_query, hstep, pure_bind]
-
-private theorem fot_handle_backdoor_query {M : Type} (κ : ℕ) (C : Finset (Fin 2)) (ot : OTState M) :
-    ((corruptRouter C ((fot M).toProtocol κ C)).handle (.inr (.inr .query))).run ot =
-      pure (.inr (.status ot.status), ot) := rfl
-
-private theorem fot_handle_backdoor_deliver {M : Type} (κ : ℕ) (C : Finset (Fin 2))
-    (ot : OTState M) :
-    ((corruptRouter C ((fot M).toProtocol κ C)).handle (.inr (.inr .deliver))).run ot =
-      pure (.inr .ack,
-        if ot.senderMsgs.isSome && ot.receiverChoice.isSome && !ot.aborted then
-          { ot with delivered := true }
-        else ot) := by
-  rw [corruptRouter_handle_inr_inr]
-  erw [StateT.run_map]
-  simp only [IdealFunctionality.toProtocol, fot, StateT.run]
-  split_ifs <;> rfl
-
-private theorem fot_handle_backdoor_abort {M : Type} (κ : ℕ) (C : Finset (Fin 2))
-    (ot : OTState M) :
-    ((corruptRouter C ((fot M).toProtocol κ C)).handle (.inr (.inr .abort))).run ot =
-      pure (.inr .ack, if !ot.delivered then { ot with aborted := true } else ot) := by
-  rw [corruptRouter_handle_inr_inr]
-  erw [StateT.run_map]
-  simp only [IdealFunctionality.toProtocol, fot, StateT.run]
-  split_ifs <;> rfl
-
-private theorem real_otInSFE_liftParty_input {M : Type} (κ : ℕ) (C : Finset (Fin 2))
-    {i : Fin 2} (hi : i ∉ C) (val : OTMessages M ⊕ Bool)
-    (sfe : SFEState 2 (OTMessages M ⊕ Bool)) :
-    Equiv.prodAssoc _ _ _ <$> (corruptRouter C ((otSFE M).toProtocol κ C)).runFrom
-        (liftParty (do
-          let _ ← ProbOracleComp.query
-            (spec := partySpec 2 (SFEInput (OTMessages M ⊕ Bool)) (SFEOutput (Unit ⊕ M)))
-            (i, .input val)
-          return ((none : Option (OTOutput M)), ()))) sfe =
-      pure ((none : Option (OTOutput M)), ((),
-        if (sfe.inputs i).isNone then
-          { sfe with inputs := Function.update sfe.inputs i (some val) }
-        else sfe)) := by
-  rw [real_otInSFE_liftParty_query_bind κ C i (.input val) (fun _ => none) sfe,
-    corruptRouter_handle_inl_of_notMem C _ hi]
-  simp only [otSFE, IdealFunctionality.toProtocol, fsfe, SFEState.input, SFEState.backdoor,
-    StateT.run]
-  split_ifs <;> rfl
-
-private theorem real_otInSFE_subParty_input_none {M : Type} (κ : ℕ) (C : Finset (Fin 2))
-    {i : Fin 2} (hi : i ∈ C) (val : OTMessages M ⊕ Bool)
-    {sfe : SFEState 2 (OTMessages M ⊕ Bool)} (hnone : (sfe.inputs i).isNone = true) :
+private theorem real_otInSFE_subBackdoor {M : Type} (κ : ℕ) (C : Finset (Fin 2))
+    (bq : SFEBackdoor 2) (sfe : SFEState 2 (OTMessages M ⊕ Bool)) :
     ((corruptRouter C (compose (otInSFEHybrid M) (otSFE M).toProtocol κ C)).handle
-        (.inr (.inr (.inr (.inl (i, .input val)))))).run ((), sfe) =
-      pure (.inr (.inr (.inl none)),
-        ((), { sfe with inputs := Function.update sfe.inputs i (some val) })) := by
-  rw [real_otInSFE_handle_inr_inr_inr, corruptRouter_handle_inr_inl_of_mem C _ hi]
-  erw [StateT.run_map]
-  simp only [otSFE, IdealFunctionality.toProtocol, fsfe, SFEState.input, SFEState.backdoor,
-    StateT.run, hnone, ↓reduceIte, ProbOracleComp.sample_pure]
-  rfl
-
-private theorem real_otInSFE_subParty_input_some {M : Type} (κ : ℕ) (C : Finset (Fin 2))
-    {i : Fin 2} (hi : i ∈ C) (val : OTMessages M ⊕ Bool)
-    {sfe : SFEState 2 (OTMessages M ⊕ Bool)} (hnone : (sfe.inputs i).isNone = false) :
-    ((corruptRouter C (compose (otInSFEHybrid M) (otSFE M).toProtocol κ C)).handle
-        (.inr (.inr (.inr (.inl (i, .input val)))))).run ((), sfe) =
-      pure (.inr (.inr (.inl none)), ((), sfe)) := by
-  rw [real_otInSFE_handle_inr_inr_inr, corruptRouter_handle_inr_inl_of_mem C _ hi]
-  erw [StateT.run_map]
-  simp only [otSFE, IdealFunctionality.toProtocol, fsfe, SFEState.input, SFEState.backdoor,
-    StateT.run, hnone, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.sample_pure]
-  rfl
+        (.inr (.inr (.inr (.inr bq))))).run ((), sfe) =
+      pure (.inr (.inr (.inr (SFEState.backdoor bq sfe).fst)),
+        ((), (SFEState.backdoor bq sfe).snd)) := by
+  uc_norm [corruptRouter_handle_inr_inr, compose, hybridWrap, Machine.comp, queryAdv, otSFE]
 
 private theorem OTInSFECoupling.update_input {M : Type} {C : Finset (Fin 2)}
     {sfe : SFEState 2 (OTMessages M ⊕ Bool)} {sim : OTInSFESimState M} {ot : OTState M}
@@ -1699,7 +1490,7 @@ private theorem otInSFE_step_party_honest_input {M : Type} (κ : ℕ) (C : Finse
     (hm : otInputMatches i val = true)
     {sfe : SFEState 2 (OTMessages M ⊕ Bool)} {sim : OTInSFESimState M} {ot : OTState M}
     (h : OTInSFECoupling C sfe sim ot)
-    (hrealHyb : ((otInSFEHybrid M κ C).handle (.inl (i, x))).run () = do
+    (hrealHyb : (otInSFEHybrid M κ C).handle (.inl (i, x)) () = do
       let _ ← ProbOracleComp.query
         (spec := partySpec 2 (SFEInput (OTMessages M ⊕ Bool)) (SFEOutput (Unit ⊕ M)))
         (i, .input val)
@@ -1718,14 +1509,17 @@ private theorem otInSFE_step_party_honest_input {M : Type} (κ : ℕ) (C : Finse
           (.inl (i, x))).run ((), sfe) =
         pure (none, ((), if (sfe.inputs i).isNone then
           { sfe with inputs := Function.update sfe.inputs i (some val) } else sfe)) := by
-    rw [real_otInSFE_handle_inl_of_notMem κ C hi, hrealHyb]
-    exact real_otInSFE_liftParty_input κ C hi val sfe
+    rw [corruptRouter_handle_inl_of_notMem C _ hi]
+    uc_norm [compose, hybridWrap, Machine.comp, StateT.run, hrealHyb, otSFE,
+      corruptRouter_handle_inl_of_notMem C _ hi, IdealFunctionality.toProtocol, fsfe,
+      SFEState.input]
+    split_ifs <;> rfl
   have hideal0 :
       ((execMachine (fot M).toProtocol (otInSFESim M) κ C).handle
           (.inl (i, x))).run (sim, ot) =
         pure (none, (sim, if (ot.sfeInput i).isNone then ot.setInput i val else ot)) := by
-    rw [ideal_otInSFE_handle_inl_of_notMem κ C hi, hidealFot]
-    exact map_pure _ _
+    erw [execMachine_handle_inl_of_notMem _ _ _ _ hi, hidealFot]
+    rfl
   have hin : (sfe.inputs i).isNone = (ot.sfeInput i).isNone := by rw [h.in_honest i hi]
   by_cases hnone : (ot.sfeInput i).isNone
   · have hnoneSfe : (sfe.inputs i).isNone = true := hin.trans hnone
@@ -1755,53 +1549,46 @@ private theorem otInSFE_step_party {M : Type} (κ : ℕ) (C : Finset (Fin 2))
   have h10 : (1 : Fin 2) ≠ 0 := by decide
   by_cases hi : i ∈ C
   · refine ⟨none, sfe, sim, ot, ?_, ?_, h⟩
-    · rw [corruptRouter_handle_inl_of_mem C _ hi]; rfl
-    · rw [execMachine_handle_inl_of_mem _ _ _ _ hi]; rfl
+    · rw [corruptRouter_handle_inl_of_mem C _ hi]
+      rfl
+    · rw [execMachine_handle_inl_of_mem _ _ _ _ hi]
+      rfl
   · rcases fin2_eq_zero_or_one i with rfl | rfl
-    · have h0 : (0 : Fin 2) ∉ C := hi
-      cases x with
+    · cases x with
       | send msgs =>
-        refine otInSFE_step_party_honest_input κ C h0 (.send msgs) (.inl msgs) rfl h rfl ?_
+        refine otInSFE_step_party_honest_input κ C hi (.send msgs) (.inl msgs) rfl h rfl ?_
         simp only [IdealFunctionality.toProtocol, fot, StateT.run, OTState.sfeInput,
           OTState.setInput, ↓reduceIte, Option.isNone_map]
         split_ifs <;> rfl
       | choose _ | query =>
         refine ⟨none, sfe, sim, ot, ?_, ?_, h⟩
-        · rw [real_otInSFE_handle_inl_of_notMem κ C h0]
-          exact real_otInSFE_liftParty_pure κ C none sfe
-        · rw [ideal_otInSFE_handle_inl_of_notMem κ C h0]
-          simp only [IdealFunctionality.toProtocol, fot, StateT.run, ↓reduceIte,
-            ProbOracleComp.sample_pure, map_pure]; rfl
-    · have h1 : (1 : Fin 2) ∉ C := hi
-      cases x with
+        · rw [corruptRouter_handle_inl_of_notMem C _ hi]
+          rfl
+        · erw [execMachine_handle_inl_of_notMem _ _ _ _ hi]
+          rfl
+    · cases x with
       | send _ =>
         refine ⟨none, sfe, sim, ot, ?_, ?_, h⟩
-        · rw [real_otInSFE_handle_inl_of_notMem κ C h1]
-          exact real_otInSFE_liftParty_pure κ C none sfe
-        · rw [ideal_otInSFE_handle_inl_of_notMem κ C h1]
-          simp only [IdealFunctionality.toProtocol, fot, StateT.run, h10, ↓reduceIte,
-            ProbOracleComp.sample_pure, map_pure]; rfl
+        · rw [corruptRouter_handle_inl_of_notMem C _ hi]
+          rfl
+        · erw [execMachine_handle_inl_of_notMem _ _ _ _ hi]
+          rfl
       | choose b =>
-        refine otInSFE_step_party_honest_input κ C h1 (.choose b) (.inr b) rfl h rfl ?_
+        refine otInSFE_step_party_honest_input κ C hi (.choose b) (.inr b) rfl h rfl ?_
         simp only [IdealFunctionality.toProtocol, fot, StateT.run, OTState.sfeInput,
           OTState.setInput, h10, ↓reduceIte, Option.isNone_map]
         split_ifs <;> rfl
       | query =>
         refine ⟨ot.receiverOutput, sfe, sim, ot, ?_, ?_, h⟩
-        · rw [real_otInSFE_handle_inl_of_notMem κ C h1]
-          erw [real_otInSFE_liftParty_query_bind κ C 1 _ _ sfe,
-            corruptRouter_handle_inl_of_notMem C _ h1]
-          simp only [otSFE, IdealFunctionality.toProtocol, fsfe, StateT.run,
-            ProbOracleComp.sample_pure]
-          erw [map_pure]
-          change pure ((match sfe.partyOutput (otEvalFn M) 1 with
-            | some (.output (.inr m)) => some (.delivered m)
-            | some .aborted => some .aborted
-            | _ => none), ((), sfe)) = pure (ot.receiverOutput, ((), sfe))
-          rw [h.partyOutput_one_map]
-        · rw [ideal_otInSFE_handle_inl_of_notMem κ C h1]
-          simp only [IdealFunctionality.toProtocol, fot, StateT.run, h10, ↓reduceIte,
-            ProbOracleComp.sample_pure, map_pure]; rfl
+        · rw [corruptRouter_handle_inl_of_notMem C _ hi]
+          uc_norm [compose, hybridWrap, Machine.comp, otInSFEHybrid, otSFE,
+            corruptRouter_handle_inl_of_notMem C _ hi, IdealFunctionality.toProtocol, fsfe,
+            StateT.run, SFEState.input, h.partyOutput_one_eq]
+          cases ot.receiverOutput with
+          | none => split_ifs <;> rfl
+          | some out => cases out <;> rfl
+        · erw [execMachine_handle_inl_of_notMem _ _ _ _ hi]
+          rfl
 
 private theorem ideal_otInSFE_subParty_input_none {M : Type} (κ : ℕ) (C : Finset (Fin 2))
     {i : Fin 2} (hi : i ∈ C) (val : OTMessages M ⊕ Bool)
@@ -1811,32 +1598,31 @@ private theorem ideal_otInSFE_subParty_input_none {M : Type} (κ : ℕ) (C : Fin
         (.inr (.inr (.inr (.inl (i, .input val)))))).run (sim, ot) =
       pure (.inr (.inr (.inl none)), (sim.setCorruptIn i (some val), ot.setInput i val)) := by
   have h10 : (1 : Fin 2) ≠ 0 := by decide
-  rw [ideal_otInSFE_handle_inr]
   rcases fin2_eq_zero_or_one i with rfl | rfl
   · simp only [OTInSFESimState.corruptIn, ↓reduceIte] at hsim
     simp only [OTState.sfeInput, ↓reduceIte, Option.map_eq_none_iff] at hot
+    erw [execMachine_handle_inr]
     dsimp only [otInSFESim, StateT.run]
-    simp only [hi, ↓reduceIte, hsim, OTInSFESimState.setCorruptIn, OTState.setInput]
-    cases val with
-    | inl msgs =>
-      rw [fot_runFrom_liftNet_queryNet_bind κ C (.inl (0, .send msgs)) _ (ot := ot) (by
-        rw [corruptRouter_handle_inr_inl_of_mem C _ hi]; erw [StateT.run_map]
-        simp only [IdealFunctionality.toProtocol, fot, StateT.run, ↓reduceIte, hot,
-          Option.isNone_none, ProbOracleComp.sample_pure]; rfl)]
-      exact fot_map_runFrom_liftNet_pure κ C _ _
-    | inr b => exact fot_map_runFrom_liftNet_pure κ C _ _
+    cases val
+    · uc_norm [hi, ↓reduceIte, hsim, OTInSFESimState.setCorruptIn, OTState.setInput, liftNet,
+        queryNet, corruptRouter_handle_inr_inl_of_mem C _ hi]
+      simp only [IdealFunctionality.toProtocol, fot, StateT.run, hot, Option.isNone_none,
+        ↓reduceIte]
+      rfl
+    · simp only [hi, ↓reduceIte, hsim, OTInSFESimState.setCorruptIn, OTState.setInput]
+      rfl
   · simp only [OTInSFESimState.corruptIn, h10, ↓reduceIte] at hsim
     simp only [OTState.sfeInput, h10, ↓reduceIte, Option.map_eq_none_iff] at hot
+    erw [execMachine_handle_inr]
     dsimp only [otInSFESim, StateT.run]
-    simp only [hi, h10, ↓reduceIte, hsim, OTInSFESimState.setCorruptIn, OTState.setInput]
-    cases val with
-    | inr b =>
-      rw [fot_runFrom_liftNet_queryNet_bind κ C (.inl (1, .choose b)) _ (ot := ot) (by
-        rw [corruptRouter_handle_inr_inl_of_mem C _ hi]; erw [StateT.run_map]
-        simp only [IdealFunctionality.toProtocol, fot, StateT.run, h10, ↓reduceIte, hot,
-          Option.isNone_none, ProbOracleComp.sample_pure]; rfl)]
-      exact fot_map_runFrom_liftNet_pure κ C _ _
-    | inl msgs => exact fot_map_runFrom_liftNet_pure κ C _ _
+    cases val
+    · simp only [hi, h10, ↓reduceIte, hsim, OTInSFESimState.setCorruptIn, OTState.setInput]
+      rfl
+    · uc_norm [hi, h10, ↓reduceIte, hsim, OTInSFESimState.setCorruptIn, OTState.setInput,
+        liftNet, queryNet, corruptRouter_handle_inr_inl_of_mem C _ hi]
+      simp only [IdealFunctionality.toProtocol, fot, StateT.run, h10, hot, Option.isNone_none,
+        ↓reduceIte]
+      rfl
 
 private theorem otInSFE_step_subParty {M : Type} (κ : ℕ) (C : Finset (Fin 2))
     (i : Fin 2) (inp : SFEInput (OTMessages M ⊕ Bool))
@@ -1859,39 +1645,31 @@ private theorem otInSFE_step_subParty {M : Type} (κ : ℕ) (C : Finset (Fin 2))
       · obtain ⟨hc, hot⟩ := h.in_corrupt i hi
         have hsim : (sim.corruptIn i).isNone = true := hc.symm ▸ hnone
         have hotNone : ot.sfeInput i = none := by
-          rw [Option.isNone_iff_eq_none] at hnone; rw [hot, hnone]; rfl
+          rw [Option.isNone_iff_eq_none] at hnone
+          rw [hot, hnone]
+          rfl
         have hupd := h.update_input hnone val (fun hin => absurd hi hin)
         simp only [hi, ↓reduceIte] at hupd
         exact ⟨.inr (.inr (.inl none)),
           { sfe with inputs := Function.update sfe.inputs i (some val) },
           sim.setCorruptIn i (some val), ot.setInput i val,
-          real_otInSFE_subParty_input_none κ C hi val hnone,
+          by simpa only [SFEState.input, hnone, ↓reduceIte] using
+            real_otInSFE_subParty_mem κ C hi (.input val) sfe,
           ideal_otInSFE_subParty_input_none κ C hi val hsim hotNone, hupd⟩
       · have hnoneF : (sfe.inputs i).isNone = false := Bool.eq_false_iff.mpr hnone
         have hsim : (sim.corruptIn i).isNone = false := (h.in_corrupt i hi).1.symm ▸ hnoneF
         refine ⟨.inr (.inr (.inl none)), sfe, sim, ot,
-          real_otInSFE_subParty_input_some κ C hi val hnoneF, ?_, h⟩
-        rw [ideal_otInSFE_handle_inr]
-        rcases fin2_eq_zero_or_one i with rfl | rfl
-        · simp only [OTInSFESimState.corruptIn, ↓reduceIte] at hsim
-          simp only [otInSFESim, StateT.run, hi, ↓reduceIte, hsim, Bool.false_eq_true]
-          exact fot_map_runFrom_liftNet_pure κ C _ _
-        · simp only [OTInSFESimState.corruptIn, h10, ↓reduceIte] at hsim
-          simp only [otInSFESim, StateT.run, hi, h10, ↓reduceIte, hsim, Bool.false_eq_true]
-          exact fot_map_runFrom_liftNet_pure κ C _ _
+          by simpa only [SFEState.input, hnoneF, Bool.false_eq_true, ↓reduceIte] using
+            real_otInSFE_subParty_mem κ C hi (.input val) sfe, ?_, h⟩
+        erw [execMachine_handle_inr]
+        rcases fin2_eq_zero_or_one i with rfl | rfl <;>
+          simp only [OTInSFESimState.corruptIn, h10, ↓reduceIte] at hsim <;>
+          simp only [otInSFESim, StateT.run, hi, h10, ↓reduceIte, hsim, Bool.false_eq_true] <;> rfl
     | query =>
-      have hrealQ :
-          ((corruptRouter C (compose (otInSFEHybrid M) (otSFE M).toProtocol κ C)).handle
-            (.inr (.inr (.inr (.inl (i, .query)))))).run ((), sfe) =
-            pure (.inr (.inr (.inl (sfe.partyOutput (otEvalFn M) i))), ((), sfe)) := by
-        rw [real_otInSFE_handle_inr_inr_inr, corruptRouter_handle_inr_inl_of_mem C _ hi]
-        erw [StateT.run_map]
-        simp only [otSFE, IdealFunctionality.toProtocol, fsfe, StateT.run,
-          ProbOracleComp.sample_pure]
-        rfl
+      refine ⟨.inr (.inr (.inl (sfe.partyOutput (otEvalFn M) i))), sfe, sim, ot,
+        real_otInSFE_subParty_mem κ C hi .query sfe, ?_, h⟩
       rcases fin2_eq_zero_or_one i with rfl | rfl
-      · have h0 : (0 : Fin 2) ∈ C := hi
-        have hout0 : sfe.partyOutput (otEvalFn M) 0 =
+      · have hout0 : sfe.partyOutput (otEvalFn M) 0 =
             if sim.sfeDel0 then some (.output (.inl ()))
             else if sim.sfeAborted then some .aborted
             else none := by
@@ -1901,87 +1679,48 @@ private theorem otInSFE_step_subParty {M : Type} (κ : ℕ) (C : Finset (Fin 2))
           | true =>
             simpa only [↓reduceIte] using
               otSFE_partyOutput_zero_of_delivered hd0 (h.del0_allSub hd0)
-        refine ⟨.inr (.inr (.inl (sfe.partyOutput (otEvalFn M) 0))), sfe, sim, ot, hrealQ, ?_, h⟩
-        rw [ideal_otInSFE_handle_inr, hout0]
-        simp only [otInSFESim, StateT.run, h0, ↓reduceIte]
-        exact fot_map_runFrom_liftNet_pure κ C _ _
-      · have h1 : (1 : Fin 2) ∈ C := hi
-        cases hd1 : sfe.delivered 1 with
+        erw [execMachine_handle_inr]
+        simp only [otInSFESim, StateT.run, hi, ↓reduceIte, hout0]
+        rfl
+      · cases hd1 : sfe.delivered 1 with
         | false =>
-          have hsimD1 : sim.sfeDel1 = false := h.del1_eq.trans hd1
-          refine ⟨.inr (.inr (.inl (sfe.partyOutput (otEvalFn M) 1))), sfe, sim, ot, hrealQ, ?_, h⟩
-          rw [ideal_otInSFE_handle_inr]
-          simp only [otInSFESim, StateT.run, h1, h10, ↓reduceIte, hsimD1, Bool.false_eq_true,
-            SFEState.partyOutput, hd1, h.aborted_eq]
-          cases sfe.aborted <;>
-            · simp only [Bool.false_eq_true, ↓reduceIte]
-              exact fot_map_runFrom_liftNet_pure κ C _ _
+          erw [execMachine_handle_inr]
+          cases hab : sfe.aborted <;>
+            simp only [otInSFESim, StateT.run, hi, h10, ↓reduceIte, h.del1_eq, hd1,
+              Bool.false_eq_true, SFEState.partyOutput, h.aborted_eq, hab] <;> rfl
         | true =>
           have hsimD1 : sim.sfeDel1 = true := h.del1_eq.trans hd1
-          have hall : ∀ j : Fin 2, (sfe.inputs j).isSome = true := by
-            simpa only [SFEState.allSubmitted, decide_eq_true_eq] using h.del1_allSub hd1
-          have hwf0 : sim.wf0 C = ot.senderMsgs.isSome := by
-            simpa only [↓reduceIte] using h.wf_eq (hall 0)
-          have hwf1 : sim.wf1 C = ot.receiverChoice.isSome := by
-            simpa only [h10, ↓reduceIte] using h.wf_eq (hall 1)
-          by_cases hwf : sim.wf0 C && sim.wf1 C
-          · have hboth : (ot.senderMsgs.isSome && ot.receiverChoice.isSome) = true := by
-              rwa [hwf0, hwf1] at hwf
-            cases hot0 : ot.senderMsgs with
-            | none => simp [hot0] at hboth
-            | some msgs =>
-              cases hot1 : ot.receiverChoice with
-              | none => simp [hot1] at hboth
-              | some b =>
-                have hs0 : sfe.inputs 0 = some (.inl msgs) := (h.senderMsgs_some_iff msgs).mp hot0
-                have hs1 : sfe.inputs 1 = some (.inr b) := (h.receiverChoice_some_iff b).mp hot1
-                have hotDel : ot.delivered = true := by
-                  simpa only [hd1, hot0, hot1, Option.isSome_some, Bool.and_self] using
-                    h.ot_delivered_eq
-                have hotAb : ot.aborted = false := by
-                  simpa only [hd1, Bool.not_true, Bool.and_false] using h.ot_aborted_eq
-                have hout1 :
-                    sfe.partyOutput (otEvalFn M) 1 = some (.output (.inr (msgs.select b))) :=
-                  otSFE_partyOutput_one_of_delivered hd1 hs0 hs1
-                refine ⟨.inr (.inr (.inl (sfe.partyOutput (otEvalFn M) 1))), sfe, sim, ot,
-                  hrealQ, ?_, h⟩
-                rw [ideal_otInSFE_handle_inr, hout1]
-                dsimp only [otInSFESim, StateT.run]
-                simp only [h1, h10, ↓reduceIte, hsimD1, hwf]
-                rw [fot_runFrom_liftNet_queryNet_bind κ C (.inl (1, .query)) _ (by
-                  rw [corruptRouter_handle_inr_inl_of_mem C _ h1]; erw [StateT.run_map]
-                  simp only [IdealFunctionality.toProtocol, fot, StateT.run, h10, ↓reduceIte,
-                    OTState.receiverOutput, hotAb, hotDel, hot0, hot1, Bool.false_eq_true,
-                    ProbOracleComp.sample_pure]; rfl)]
-                exact fot_map_runFrom_liftNet_pure κ C _ _
-          · have hwfF : (sim.wf0 C && sim.wf1 C) = false := Bool.eq_false_iff.mpr hwf
-            have hnotBoth : (ot.senderMsgs.isSome && ot.receiverChoice.isSome) = false := by
-              rwa [hwf0, hwf1] at hwfF
-            have hout1 : sfe.partyOutput (otEvalFn M) 1 = some (.output (.inl ())) := by
-              obtain ⟨v0, hs0⟩ := Option.isSome_iff_exists.mp (hall 0)
-              obtain ⟨v1, hs1⟩ := Option.isSome_iff_exists.mp (hall 1)
-              rw [otSFE_partyOutput_one_of_delivered hd1 hs0 hs1]
-              cases v0 with
-              | inr _ => rfl
-              | inl msgs =>
-                cases v1 with
-                | inl _ => rfl
-                | inr b =>
-                  have := (h.senderMsgs_some_iff msgs).mpr hs0
-                  have := (h.receiverChoice_some_iff b).mpr hs1
-                  simp_all
-            refine ⟨.inr (.inr (.inl (sfe.partyOutput (otEvalFn M) 1))), sfe, sim, ot,
-              hrealQ, ?_, h⟩
-            rw [ideal_otInSFE_handle_inr, hout1]
-            simp only [otInSFESim, StateT.run, h1, h10, ↓reduceIte, hsimD1, hwfF,
-              Bool.false_eq_true]
-            exact fot_map_runFrom_liftNet_pure κ C _ _
+          have hwfAnd := h.wf_and_eq (h.del1_allSub hd1)
+          cases hwf : sim.wf0 C && sim.wf1 C with
+          | true =>
+            have hboth : (ot.senderMsgs.isSome && ot.receiverChoice.isSome) = true :=
+              hwfAnd.symm.trans hwf
+            obtain ⟨msgs, hot0⟩ :=
+              Option.isSome_iff_exists.mp (Bool.and_eq_true _ _ |>.mp hboth).1
+            obtain ⟨b, hot1⟩ :=
+              Option.isSome_iff_exists.mp (Bool.and_eq_true _ _ |>.mp hboth).2
+            have hotOut : ot.receiverOutput = some (.delivered (msgs.select b)) := by
+              simp [OTState.receiverOutput, h.ot_aborted_eq, h.ot_delivered_eq, hd1, hot0, hot1]
+            erw [execMachine_handle_inr]
+            dsimp only [otInSFESim, StateT.run]
+            uc_norm [h.partyOutput_one_eq, hotOut, hi, h10, ↓reduceIte, hsimD1, hwf, liftNet,
+              queryNet, corruptRouter_handle_inr_inl_of_mem C _ hi]
+            simp only [IdealFunctionality.toProtocol, fot, StateT.run, h10, ↓reduceIte, hotOut]
+            rfl
+          | false =>
+            have hnotBoth : (ot.senderMsgs.isSome && ot.receiverChoice.isSome) = false :=
+              hwfAnd.symm.trans hwf
+            have hotOut : ot.receiverOutput = none := by
+              simp [OTState.receiverOutput, h.ot_aborted_eq, h.ot_delivered_eq, hd1, hnotBoth]
+            erw [execMachine_handle_inr]
+            simp only [otInSFESim, StateT.run, hi, h10, ↓reduceIte, hsimD1, hwf, Bool.false_eq_true,
+              h.partyOutput_one_eq, hotOut, hd1]
+            rfl
   · refine ⟨.inr (.inr (.inl none)), sfe, sim, ot, ?_, ?_, h⟩
-    · rw [real_otInSFE_handle_inr_inr_inr, corruptRouter_handle_inr_inl_of_notMem C _ hi]; rfl
-    · rw [ideal_otInSFE_handle_inr]
-      cases inp <;>
-        · simp only [otInSFESim, StateT.run, hi, ↓reduceIte]
-          exact fot_map_runFrom_liftNet_pure κ C _ _
+    · uc_norm [corruptRouter_handle_inr_inr, compose, hybridWrap, Machine.comp, queryAdv,
+        corruptRouter_handle_inr_inl_of_notMem C _ hi]
+    · erw [execMachine_handle_inr]
+      cases inp <;> simp only [otInSFESim, StateT.run, hi, ↓reduceIte] <;> rfl
 
 private theorem otInSFE_step_subBackdoor {M : Type} (κ : ℕ) (C : Finset (Fin 2))
     (bq : SFEBackdoor 2)
@@ -1997,175 +1736,99 @@ private theorem otInSFE_step_subBackdoor {M : Type} (κ : ℕ) (C : Finset (Fin 
           (.inr (.inr (.inr (.inr bq))))).run (sim, ot) = pure (r, (sim', ot')) ∧
       OTInSFECoupling C sfe' sim' ot' := by
   have h10 : (1 : Fin 2) ≠ 0 := by decide
-  have h01 : (0 : Fin 2) ≠ 1 := by decide
+  have hfotQ : ((corruptRouter C ((fot M).toProtocol κ C)).handle (.inr (.inr .query))).run
+      (ot : (corruptRouter C ((fot M).toProtocol κ C)).State) =
+      pure (.inr (.status ot.status), ot) := rfl
   cases bq with
   | query =>
-    have hst :
-        ({ submitted := fun i : Fin 2 =>
-            if i = 0 then
-              if (0 : Fin 2) ∈ C then sim.corruptIn0.isSome else ot.status.senderReady
-            else
-              if (1 : Fin 2) ∈ C then sim.corruptIn1.isSome else ot.status.receiverReady
-           delivered := fun i : Fin 2 => if i = 0 then sim.sfeDel0 else sim.sfeDel1
-           aborted := sim.sfeAborted } : SFEStatus 2) = sfe.status := by
-      cases sfe with | mk inputs del ab =>
-      simp only [SFEState.status, OTState.status] at h ⊢
-      congr 1
-      · funext i; rcases fin2_eq_zero_or_one i with rfl | rfl
-        · simpa only [OTInSFESimState.corruptIn, OTState.sfeInput, ↓reduceIte,
-            Option.isSome_map] using h.sub_eq 0
-        · simpa only [OTInSFESimState.corruptIn, OTState.sfeInput, h10, ↓reduceIte,
-            Option.isSome_map] using h.sub_eq 1
-      · funext i; rcases fin2_eq_zero_or_one i with rfl | rfl
-        · simpa only [↓reduceIte] using h.del0_eq
-        · simpa only [h10, ↓reduceIte] using h.del1_eq
-      · exact h.aborted_eq
-    refine ⟨.inr (.inr (.inr (.status sfe.status))), sfe, sim, ot, ?_, ?_, h⟩
-    · rw [real_otInSFE_handle_inr_inr_inr, corruptRouter_handle_inr_inr]
-      erw [StateT.run_map]
-      simp only [otSFE, IdealFunctionality.toProtocol, fsfe, StateT.run, ProbOracleComp.sample_pure]
-      rfl
-    · rw [ideal_otInSFE_handle_inr]
-      dsimp only [otInSFESim, StateT.run]
-      rw [fot_runFrom_liftNet_queryNet_bind κ C (.inr .query) _ (fot_handle_backdoor_query κ C ot)]
-      simp only [hst]
-      exact fot_map_runFrom_liftNet_pure κ C _ _
+    refine ⟨.inr (.inr (.inr (.status sfe.status))), sfe, sim, ot,
+      real_otInSFE_subBackdoor κ C .query sfe, ?_, h⟩
+    erw [execMachine_handle_inr]
+    dsimp only [otInSFESim, StateT.run]
+    uc_norm [liftNet, queryNet, hfotQ]
+    congr 6
+    cases sfe
+    simp only [SFEState.status, OTState.status, h.aborted_eq]
+    exact congrArg₂ (SFEStatus.mk · · _) (funext h.sub_eq)
+      (funext fun i => by fin_cases i <;> simp [h.del0_eq, h.del1_eq])
   | deliver j =>
-    have hcondSim :
-        ((if (0 : Fin 2) ∈ C then sim.corruptIn0.isSome else ot.status.senderReady) &&
-          (if (1 : Fin 2) ∈ C then sim.corruptIn1.isSome else ot.status.receiverReady) &&
-          !sim.sfeAborted) = (sfe.allSubmitted && !sfe.aborted) := by
-      simp only [OTState.status, h.allSub_eq, h.aborted_eq]
-    have hidealStep :
-        ((execMachine (fot M).toProtocol (otInSFESim M) κ C).handle
-            (.inr (.inr (.inr (.inr (.deliver j)))))).run (sim, ot) =
-          (fun (((r, sA), sP) : (_ × OTInSFESimState M) × OTState M) => (r, (sA, sP))) <$>
-            (corruptRouter C ((fot M).toProtocol κ C)).runFrom
-              (liftNet (if sfe.allSubmitted && !sfe.aborted then
-                if j = 0 then pure (.inr (.inr (.inr .ack)), { sim with sfeDel0 := true })
-                else if sim.wf0 C && sim.wf1 C then do
-                  let _ ← queryNet (NetR := RoutedNetR (OTOutput M) OTBackdoorReply) (.inr .deliver)
-                  return (.inr (.inr (.inr .ack)), { sim with sfeDel1 := true })
-                else pure (.inr (.inr (.inr .ack)), { sim with sfeDel1 := true })
-              else pure (.inr (.inr (.inr .ack)), sim))) ot := by
-      rw [ideal_otInSFE_handle_inr]
-      dsimp only [otInSFESim, StateT.run]
-      rw [fot_runFrom_liftNet_queryNet_bind κ C (.inr .query) _ (fot_handle_backdoor_query κ C ot)]
-      dsimp only
-      rw [hcondSim]
-    have hrealStep :
-        ((corruptRouter C (compose (otInSFEHybrid M) (otSFE M).toProtocol κ C)).handle
-            (.inr (.inr (.inr (.inr (.deliver j)))))).run ((), sfe) =
-          pure (.inr (.inr (.inr .ack)),
-            ((), if sfe.allSubmitted && !sfe.aborted then
-              { sfe with delivered := Function.update sfe.delivered j true } else sfe)) := by
-      rw [real_otInSFE_handle_inr_inr_inr, corruptRouter_handle_inr_inr]
-      erw [StateT.run_map]
-      simp only [otSFE, IdealFunctionality.toProtocol, fsfe, SFEState.input, SFEState.backdoor,
-        StateT.run]
-      split_ifs <;> rfl
-    by_cases hcond : sfe.allSubmitted && !sfe.aborted
-    · obtain ⟨hall, hnotAb'⟩ := (Bool.and_eq_true _ _).mp hcond
-      have hnotAb : sfe.aborted = false := by simpa using hnotAb'
-      simp only [hcond, ↓reduceIte] at hrealStep hidealStep
-      rcases fin2_eq_zero_or_one j with rfl | rfl
-      · refine ⟨.inr (.inr (.inr .ack)),
-          { sfe with delivered := Function.update sfe.delivered 0 true },
-          { sim with sfeDel0 := true }, ot, hrealStep, ?_, ?_⟩
-        · rw [hidealStep]
-          simp only [↓reduceIte]
-          exact fot_map_runFrom_liftNet_pure κ C _ _
-        · refine ⟨h.in_corrupt, h.in_honest, by simp [Function.update_self],
-            by simpa only [Function.update_of_ne h10] using h.del1_eq,
-            h.aborted_eq, fun _ => hall,
-            fun h1d => h.del1_allSub (by simpa only [Function.update_of_ne h10] using h1d),
-            by simpa only [Function.update_of_ne h10] using h.ot_delivered_eq,
-            by simpa only [Function.update_of_ne h10] using h.ot_aborted_eq⟩
-      · have hall' : ∀ i : Fin 2, (sfe.inputs i).isSome = true := by
-          simpa only [SFEState.allSubmitted, decide_eq_true_eq] using hall
-        have hwf0 : sim.wf0 C = ot.senderMsgs.isSome := by
-          simpa only [↓reduceIte] using h.wf_eq (hall' 0)
-        have hwf1 : sim.wf1 C = ot.receiverChoice.isSome := by
-          simpa only [h10, ↓reduceIte] using h.wf_eq (hall' 1)
-        have hotAb : ot.aborted = false := by
-          simpa only [hnotAb, Bool.false_and] using h.ot_aborted_eq
-        by_cases hwf : sim.wf0 C && sim.wf1 C
-        · have hboth : (ot.senderMsgs.isSome && ot.receiverChoice.isSome) = true := by
-            rwa [hwf0, hwf1] at hwf
-          refine ⟨.inr (.inr (.inr .ack)),
-            { sfe with delivered := Function.update sfe.delivered 1 true },
-            { sim with sfeDel1 := true }, { ot with delivered := true }, hrealStep, ?_, ?_⟩
-          · rw [hidealStep]
-            simp only [h10, ↓reduceIte, hwf]
-            rw [fot_runFrom_liftNet_queryNet_bind κ C (.inr .deliver) _
-              (fot_handle_backdoor_deliver κ C ot)]
-            simp only [hboth, hotAb, Bool.not_false, Bool.and_self, ↓reduceIte]
-            exact fot_map_runFrom_liftNet_pure κ C _ _
-          · refine ⟨h.in_corrupt, h.in_honest,
-              by simpa only [Function.update_of_ne h01] using h.del0_eq,
-              by simp [Function.update_self], h.aborted_eq,
-              fun h0d => h.del0_allSub (by simpa only [Function.update_of_ne h01] using h0d),
-              fun _ => hall, by simp [Function.update_self, hboth],
-              by simp [Function.update_self, hotAb]⟩
-        · have hwfF : (sim.wf0 C && sim.wf1 C) = false := Bool.eq_false_iff.mpr hwf
-          have hnotBoth : (ot.senderMsgs.isSome && ot.receiverChoice.isSome) = false := by
-            rwa [hwf0, hwf1] at hwfF
-          have hotDelF : ot.delivered = false := by
-            have := h.ot_delivered_eq
-            rw [Bool.and_assoc, hnotBoth, Bool.and_false] at this; exact this
-          refine ⟨.inr (.inr (.inr .ack)),
-            { sfe with delivered := Function.update sfe.delivered 1 true },
-            { sim with sfeDel1 := true }, ot, hrealStep, ?_, ?_⟩
-          · rw [hidealStep]
-            simp only [h10, ↓reduceIte, hwfF, Bool.false_eq_true]
-            exact fot_map_runFrom_liftNet_pure κ C _ _
-          · refine ⟨h.in_corrupt, h.in_honest,
-              by simpa only [Function.update_of_ne h01] using h.del0_eq,
-              by simp [Function.update_self], h.aborted_eq,
-              fun h0d => h.del0_allSub (by simpa only [Function.update_of_ne h01] using h0d),
-              fun _ => hall, by simp [Function.update_self, hnotBoth, hotDelF],
-              by simp [Function.update_self, hotAb]⟩
-    · have hcondF : (sfe.allSubmitted && !sfe.aborted) = false := Bool.eq_false_iff.mpr hcond
-      simp only [hcondF, Bool.false_eq_true, ↓reduceIte] at hrealStep hidealStep
-      refine ⟨.inr (.inr (.inr .ack)), sfe, sim, ot, hrealStep, ?_, h⟩
-      rw [hidealStep]
-      exact fot_map_runFrom_liftNet_pure κ C _ _
-  | abort =>
-    have hrealAb :
-        ((corruptRouter C (compose (otInSFEHybrid M) (otSFE M).toProtocol κ C)).handle
-            (.inr (.inr (.inr (.inr .abort))))).run ((), sfe) =
-          pure (.inr (.inr (.inr .ack)), ((), { sfe with aborted := true })) := by
-      rw [real_otInSFE_handle_inr_inr_inr, corruptRouter_handle_inr_inr]
-      erw [StateT.run_map]
-      simp only [otSFE, IdealFunctionality.toProtocol, fsfe, StateT.run, ProbOracleComp.sample_pure]
-      rfl
-    cases hd1 : sfe.delivered 1 with
+    cases hcond : sfe.allSubmitted && !sfe.aborted with
     | false =>
-      have hsimD1 : sim.sfeDel1 = false := h.del1_eq.trans hd1
-      have hotDelF : ot.delivered = false := by
-        simpa only [hd1, Bool.false_and] using h.ot_delivered_eq
-      refine ⟨.inr (.inr (.inr .ack)), { sfe with aborted := true },
-        { sim with sfeAborted := true }, { ot with aborted := true }, hrealAb, ?_, ?_⟩
-      · rw [ideal_otInSFE_handle_inr]
-        dsimp only [otInSFESim, StateT.run]
-        simp only [hsimD1, Bool.not_false, ↓reduceIte]
-        rw [fot_runFrom_liftNet_queryNet_bind κ C (.inr .abort) _
-          (fot_handle_backdoor_abort κ C ot)]
-        simp only [hotDelF, Bool.not_false, ↓reduceIte]
-        exact fot_map_runFrom_liftNet_pure κ C _ _
-      · refine ⟨h.in_corrupt, h.in_honest, h.del0_eq, h.del1_eq,
-          rfl, h.del0_allSub, h.del1_allSub, h.ot_delivered_eq, by simp [hd1]⟩
+      refine ⟨.inr (.inr (.inr .ack)), sfe, sim, ot,
+        by simpa only [SFEState.backdoor, hcond, Bool.false_eq_true, ↓reduceIte] using
+          real_otInSFE_subBackdoor κ C (.deliver j) sfe, ?_, h⟩
+      erw [execMachine_handle_inr]
+      dsimp only [otInSFESim, StateT.run]
+      uc_norm [liftNet, queryNet, hfotQ, OTState.status, h.allSub_eq, h.aborted_eq, hcond,
+        Bool.false_eq_true, ↓reduceIte]
     | true =>
-      have hsimD1 : sim.sfeDel1 = true := h.del1_eq.trans hd1
-      have hotAbF : ot.aborted = false := by
-        simpa only [hd1, Bool.not_true, Bool.and_false] using h.ot_aborted_eq
-      refine ⟨.inr (.inr (.inr .ack)), { sfe with aborted := true },
-        { sim with sfeAborted := true }, ot, hrealAb, ?_, ?_⟩
-      · rw [ideal_otInSFE_handle_inr]
-        simp only [otInSFESim, StateT.run, hsimD1, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-        exact fot_map_runFrom_liftNet_pure κ C _ _
-      · refine ⟨h.in_corrupt, h.in_honest, h.del0_eq, h.del1_eq,
-          rfl, h.del0_allSub, h.del1_allSub, h.ot_delivered_eq, by simp [hd1, hotAbF]⟩
+      obtain ⟨hall, hnotAb'⟩ := (Bool.and_eq_true _ _).mp hcond
+      have hnotAb : sfe.aborted = false := by simpa using hnotAb'
+      have hwfAnd := h.wf_and_eq hall
+      let sfe' := { sfe with delivered := Function.update sfe.delivered j true }
+      let sim' := if j = 0 then { sim with sfeDel0 := true } else { sim with sfeDel1 := true }
+      let ot' := if j = 0 then ot
+        else if sim.wf0 C && sim.wf1 C then { ot with delivered := true } else ot
+      refine ⟨.inr (.inr (.inr .ack)), sfe', sim', ot',
+        by simpa only [SFEState.backdoor, hcond, ↓reduceIte] using
+          real_otInSFE_subBackdoor κ C (.deliver j) sfe, ?_, ?_⟩
+      · erw [execMachine_handle_inr]
+        dsimp only [otInSFESim, StateT.run]
+        uc_norm [liftNet, queryNet, hfotQ]
+        rcases fin2_eq_zero_or_one j with rfl | rfl
+        · simp only [OTState.status, h.allSub_eq, h.aborted_eq, hcond, ↓reduceIte, sim', ot']
+          rfl
+        · cases hwf : sim.wf0 C && sim.wf1 C with
+          | false =>
+            simp only [OTState.status, h.allSub_eq, h.aborted_eq, hcond, h10, hwf,
+              Bool.false_eq_true, ↓reduceIte, sim', ot']
+            rfl
+          | true =>
+            have hboth : (ot.senderMsgs.isSome && ot.receiverChoice.isSome) = true :=
+              hwfAnd.symm.trans hwf
+            have hotAb : ot.aborted = false := by
+              simpa only [hnotAb, Bool.false_and] using h.ot_aborted_eq
+            uc_norm [OTState.status, h.allSub_eq, h.aborted_eq, hcond, h10, hwf, ↓reduceIte,
+              corruptRouter_handle_inr_inr]
+            simp only [IdealFunctionality.toProtocol, fot, StateT.run, hboth, hotAb, Bool.not_false,
+              Bool.and_self, h10, hwf, h.aborted_eq, ↓reduceIte, sim', ot']
+            rfl
+      · rcases fin2_eq_zero_or_one j with rfl | rfl
+        · simp only [sim', ot', ↓reduceIte]
+          exact ⟨h.in_corrupt, h.in_honest, by simp [sfe'],
+            by simpa only [sfe', Function.update_of_ne h10] using h.del1_eq, h.aborted_eq,
+            fun _ => hall, fun _ => hall,
+            by simpa only [sfe', Function.update_of_ne h10] using h.ot_delivered_eq,
+            by simpa only [sfe', Function.update_of_ne h10] using h.ot_aborted_eq⟩
+        · cases hwf : sim.wf0 C && sim.wf1 C <;>
+            · simp only [sim', ot', h10, ↓reduceIte, hwf, Bool.false_eq_true]
+              exact ⟨h.in_corrupt, h.in_honest,
+                by simpa only [sfe', Cslib.Tactic.UpdateSimp.reduceUpdate] using h.del0_eq,
+                by simp [sfe'], h.aborted_eq, fun _ => hall, fun _ => hall,
+                by simp [sfe', hwfAnd.symm.trans hwf, h.ot_delivered_eq, Bool.and_assoc],
+                by simp [sfe', hnotAb, h.ot_aborted_eq]⟩
+  | abort =>
+    let ot' := if !sfe.delivered 1 then { ot with aborted := true } else ot
+    refine ⟨.inr (.inr (.inr .ack)), { sfe with aborted := true },
+      { sim with sfeAborted := true }, ot', real_otInSFE_subBackdoor κ C .abort sfe, ?_, ?_⟩
+    · erw [execMachine_handle_inr]
+      dsimp only [otInSFESim, StateT.run]
+      cases hd1 : sfe.delivered 1 with
+      | false =>
+        have hotDelF : ot.delivered = false := by
+          simpa only [hd1, Bool.false_and] using h.ot_delivered_eq
+        uc_norm [liftNet, queryNet, corruptRouter_handle_inr_inr, h.del1_eq, hd1, Bool.not_false,
+          ↓reduceIte]
+        simp only [IdealFunctionality.toProtocol, fot, StateT.run, hotDelF, hd1, Bool.not_false,
+          ↓reduceIte, ot']
+        rfl
+      | true =>
+        simp only [h.del1_eq, hd1, Bool.not_true, Bool.false_eq_true, ↓reduceIte, ot']
+        rfl
+    · cases hd1 : sfe.delivered 1 <;>
+        · simp only [ot', hd1, Bool.not_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+          exact ⟨h.in_corrupt, h.in_honest, h.del0_eq, h.del1_eq, rfl,
+            h.del0_allSub, h.del1_allSub, h.ot_delivered_eq, by simp [hd1, h.ot_aborted_eq]⟩
 
 private theorem otInSFE_handle_step {M : Type} (κ : ℕ) (C : Finset (Fin 2))
     (q : (Fin 2 × OTInput M) ⊕
@@ -2187,19 +1850,23 @@ private theorem otInSFE_handle_step {M : Type} (κ : ℕ) (C : Finset (Fin 2))
       OTInSFECoupling C sfe' sim' ot' := by
   rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨⟨⟩ | ⟨⟨i, inp⟩ | bq⟩⟩⟩
   · exact otInSFE_step_party κ C i x h
-  · refine ⟨.inl none, sfe, sim, ot, real_otInSFE_handle_inr_inl κ C i x sfe, ?_, h⟩
-    rw [ideal_otInSFE_handle_inr]
-    exact fot_map_runFrom_liftNet_pure κ C _ _
+  · refine ⟨.inl none, sfe, sim, ot, ?_, ?_, h⟩
+    · by_cases hi : i ∈ C
+      · rw [corruptRouter_handle_inr_inl_of_mem C _ hi]
+        rcases fin2_eq_zero_or_one i with rfl | rfl <;> cases x <;>
+          first
+          | rfl
+          | uc_norm [compose, hybridWrap, Machine.comp, otInSFEHybrid,
+              corruptRouter_handle_inl_of_mem C _ hi, StateT.run_map, StateT.run]
+      · rw [corruptRouter_handle_inr_inl_of_notMem C _ hi]
+        rfl
+    · erw [execMachine_handle_inr]
+      rfl
   · refine ⟨.inr (.inl ()), sfe, sim, ot, ?_, ?_, h⟩
     · rw [corruptRouter_handle_inr_inr]
-      erw [StateT.run_map]
-      change Prod.map Sum.inr _root_.id <$> (Equiv.prodAssoc _ _ _ <$>
-        (corruptRouter C ((otSFE M).toProtocol κ C)).runFrom
-          (liftParty ((Sum.inl <$> (otInSFEHybrid M κ C).handle (.inr ())).run ())) sfe) = _
-      simp only [otInSFEHybrid, StateT.run, liftParty]
       rfl
-    · rw [ideal_otInSFE_handle_inr]
-      exact fot_map_runFrom_liftNet_pure κ C _ _
+    · erw [execMachine_handle_inr]
+      rfl
   · exact otInSFE_step_subParty κ C i inp h
   · exact otInSFE_step_subBackdoor κ C bq h
 
@@ -2216,17 +1883,16 @@ theorem exec_compose_otInSFEHybrid_eq (M : Type) (C : Finset (Fin 2))
     (κ : ℕ) (z : List Bool) :
     exec (compose (otInSFEHybrid M) (otSFE M).toProtocol) (dummyAdversary 2 _ _) C Z κ z =
       exec (fot M).toProtocol (otInSFESim M) C Z κ z := by
-  rw [exec_dummyAdversary]
-  dsimp only [exec, Machine.run, Machine.link]
-  congr 1
   have hinitR :
       (corruptRouter C (compose (otInSFEHybrid M) (otSFE M).toProtocol κ C)).init =
         pure ((), ({} : SFEState 2 (OTMessages M ⊕ Bool))) := rfl
   have hinitI :
       (execMachine (fot M).toProtocol (otInSFESim M) κ C).init =
         pure (({} : OTInSFESimState M), ({} : OTState M)) := rfl
-  erw [hinitR, hinitI, ProbOracleComp.sample_pure, ProbOracleComp.sample_pure,
-    pure_bind, pure_bind]
+  rw [exec_dummyAdversary]
+  dsimp only [exec, Machine.run, Machine.link]
+  congr 1
+  uc_norm [hinitR, hinitI]
   rw [← bind_pure_comp, ← bind_pure_comp]
   refine Machine.runFrom_intertwine
     (corruptRouter C (compose (otInSFEHybrid M) (otSFE M).toProtocol κ C))
@@ -2239,7 +1905,7 @@ theorem exec_compose_otInSFEHybrid_eq (M : Type) (C : Finset (Fin 2))
     (fun x => pure x.1) (fun x => pure x.1) (fun _ _ _ _ => rfl)
     fun q ⟨⟨⟩, sfe⟩ ⟨sim, ot⟩ k₁ k₂ _ hR hcont => ?_
   obtain ⟨r, sfe', sim', ot', hrR, hrI, hR'⟩ := otInSFE_handle_step κ C q hR
-  erw [hrR, hrI, pure_bind, pure_bind]
+  uc_norm [hrR, hrI]
   exact hcont r ((), sfe') (sim', ot') hR'
 
 /-- **Zero-error UC realization of `fot M` via `otInSFEHybrid M` and `otSFE M`:** for every message
@@ -2297,22 +1963,12 @@ theorem otSFE_selective_deliver_zero {M : Type} (msgs : OTMessages M) (b : Bool)
     { inputs := Function.update (Function.update (fun _ : Fin 2 => none) 0
         (some (Sum.inl msgs))) 1 (some (Sum.inr b)) }
   have hall : sAll.allSubmitted = true := by
-    simp [sAll, SFEState.allSubmitted, Fin.forall_fin_two, Function.update_self,
-      Function.update_of_ne]
-  let sDel0 : SFEState 2 (OTMessages M ⊕ Bool) :=
-    { sAll with delivered := Function.update (fun _ : Fin 2 => false) 0 true }
-  let sDel0Ab : SFEState 2 (OTMessages M ⊕ Bool) := { sDel0 with aborted := true }
-  simp only [Machine.run, Machine.link, otSFE, IdealFunctionality.toProtocol, fsfe, SFEState.input,
-    SFEState.backdoor, StateT.run, ProbOracleComp.sample_pure, Option.isNone_none, ↓reduceIte,
-    Function.update_of_ne (by decide : (1 : Fin 2) ≠ 0), pure_bind, Machine.runFrom_bind,
-    Machine.runFrom_query, Machine.runFrom_pure, Machine.closeProgram_map,
-    Machine.closeProgram_pure, ProbComp.eval_map, ProbComp.eval_pure]
-  erw [hall]
-  simp only [Bool.not_false, Bool.and_self, ↓reduceIte, PMF.pure_map]
-  simp only [SFEState.partyOutput, Function.update_self,
-    Function.update_of_ne (by decide : (1 : Fin 2) ≠ 0),
-    Function.update_of_ne (by decide : (0 : Fin 2) ≠ 1), SFEState.eval?, Fin.forall_fin_two,
-    Option.isSome_some, and_self, ↓reduceDIte, otEvalFn, ↓reduceIte, Option.map_some]
-  rfl
+    simp [sAll, SFEState.allSubmitted, Fin.forall_fin_two]
+  rw [Machine.eval_run_eq_bind_closeEval]
+  uc_norm [otSFE, IdealFunctionality.toProtocol, fsfe, SFEState.input, SFEState.backdoor,
+    StateT.run, Option.isNone_none, ↓reduceIte, Cslib.Tactic.UpdateSimp.reduceUpdate,
+    show sAll.allSubmitted = true from hall, Bool.not_false, Bool.and_self, SFEState.partyOutput,
+    SFEState.eval?, Fin.forall_fin_two, Option.isSome_some, and_self, ↓reduceDIte, otEvalFn,
+    Option.map_some]
 
 end Cslib.Crypto.Protocols.UC

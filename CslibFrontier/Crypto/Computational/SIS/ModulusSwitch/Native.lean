@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.SIS.ModulusSwitch
 public import CslibFrontier.Computability.PolyTime.ZMod.ModulusSwitch
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Native modulus switching of encoded ciphertext rows
@@ -51,24 +51,8 @@ theorem computableInPolyTime_modulusSwitchRows :
       (fun a : (ℕ × ℕ) × List (List ℕ) => modulusSwitchRows a.1.1 a.1.2 a.2)
       (encProd (encProd encNat encNat) (encList (encList encNat)))
       (encList (encList encNat)) := by
-  have hinput : ComputableInPolyTime
-      (fun a : (((ℕ × ℕ) × List (List ℕ)) × List ℕ) × ℕ =>
-        (a.1.1.1, (a.2 : ℤ)))
-      (encProd
-        (encProd (encProd (encProd encNat encNat) (encList (encList encNat)))
-          (encList encNat)) encNat)
-      (encProd (encProd encNat encNat) encIntBin) := by fun_prop
-  have hcoeff := ComputableInPolyTime.modulusSwitchResidue.comp hinput
-  have hrow := ComputableInPolyTime.mapWithInput
-    (f := fun (a : ((ℕ × ℕ) × List (List ℕ)) × List ℕ) (x : ℕ) =>
-      ZMod.modulusSwitchResidue a.1.1.1 a.1.1.2 (x : ℤ))
-    (ComputableInPolyTime.snd
-      (encProd (encProd encNat encNat) (encList (encList encNat))) (encList encNat)) hcoeff
-  have h := ComputableInPolyTime.mapWithInput
-    (f := fun (a : (ℕ × ℕ) × List (List ℕ)) (row : List ℕ) => row.map fun (x : ℕ) =>
-      ZMod.modulusSwitchResidue a.1.1 a.1.2 (x : ℤ))
-    (ComputableInPolyTime.snd (encProd encNat encNat) (encList (encList encNat))) hrow
-  simpa only [modulusSwitchRows, Function.comp_def] using h
+  have _ := ComputableInPolyTime.modulusSwitchResidue
+  realize_ppt [modulusSwitchRows]
 
 /-- Applying the native row operation and existing binary encoding gives exactly the existing
 switched ciphertext encoding. Neither modulus nor either matrix dimension is fixed by the

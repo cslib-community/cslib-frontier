@@ -13,7 +13,6 @@ public import CslibFrontier.Crypto.Primitives.PRP.Finite
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Languages.Probabilistic.QueryCount
 public import CslibFrontier.Probability.HashFamily
-public import CslibFrontier.Probability.HashFamily.Uniform
 public import Mathlib.Data.Fintype.Perm
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
@@ -27,12 +26,11 @@ import CslibFrontier.Languages.Probabilistic.UntilBad
 import CslibFrontier.Languages.Probabilistic.UntilBad.ChooseTwo
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.BitString
+import CslibFrontier.Probability.HashFamily.Uniform
 import CslibFrontier.Probability.IID
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.Union
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.ENNRealToReal
@@ -81,9 +79,9 @@ Summary of contents:
    $$\binom{Q}{2} \cdot \varepsilon + \binom{Q}{2} \cdot \frac{1}{|G|}$$
    (`advantage_feistel3HashIdealGame_randomFunctionGame_le`).
 2. **Classical three-round information-theoretic bound**: a uniform random function on `G` is
-   `|G|⁻¹`-Δ-universal (`isDeltaUniversalHash_uniformOfFintype`), so three independent uniform
-   random round functions have distinguishing advantage against a uniform random function on
-   `G × G` at most
+   `|G|⁻¹`-Δ-universal (`isDeltaUniversalHash_uniformOfFintype`, from
+   `CslibFrontier.Probability.HashFamily.Uniform`), so three independent uniform random round
+   functions have distinguishing advantage against a uniform random function on `G × G` at most
    $$\frac{2 \binom{Q}{2}}{|G|} = \frac{Q (Q - 1)}{|G|}$$
    (`advantage_feistel3RandomRoundsGame_randomFunctionGame_le`).
 3. **PRP switching and the concrete keyed three-round steps**: the PRP/PRF switching bound on
@@ -172,9 +170,6 @@ Summary of contents:
 
 * `Cslib.Crypto.LubyRackoff.prodComm_trans_feistelNetwork_reverse_trans_prodComm`: swap-reversal
   conjugation identity for Feistel decryption over groups of exponent two.
-* `Cslib.Probability.isDeltaUniversalHash_uniformOfFintype`,
-  `Cslib.Probability.isDeltaUniversalHash_neg_uniformOfFintype`: a uniform random function
-  into `G` and its negation are `|G|⁻¹`-Δ-universal.
 * `Cslib.Crypto.LubyRackoff.feistel3HashIdealGame_apply_le`,
   `Cslib.Crypto.LubyRackoff.randomFunctionGame_apply_le_feistel3HashIdealGame`: two-sided
   probability comparisons for 3-round Luby–Rackoff with Δ-universal Round 1.
@@ -572,8 +567,8 @@ private theorem TwoStepParams.realStep_agree_idealStep (p : TwoStepParams G)
               PMF.pure (p.outer (k₂, p.inner₂ x.1), (x.2, (cache.lookup (!p.tag, k₂)).isSome)) := by
       simp only [pmf_norm, TwoStepParams.realStep, memoize_of_none _ _ _ h₁, h₁,
         Option.isSome_none, Bool.false_or]
-      rw [← Probability.PMF.uniformOfFintype_bind_equiv p.inner₁.symm]
-      simp only [Equiv.apply_symm_apply]
+      relabel_uniform p.inner₁
+      simp only [Equiv.symm_apply_apply]
     have hideal : p.idealStep cache =
         (PMF.uniformOfFintype G).bind fun k₂ =>
           (PMF.uniformOfFintype G).bind fun y₂ =>
@@ -581,12 +576,9 @@ private theorem TwoStepParams.realStep_agree_idealStep (p : TwoStepParams G)
               (((!p.tag, k₂), y₂) :: ((p.tag, p.key₁), p.inner₁.symm k₂) :: cache,
                 (cache.lookup (!p.tag, k₂)).isSome)) := by
       simp only [pmf_norm, TwoStepParams.idealStep, h₁, Option.isSome_none, Bool.false_or]
-      rw [← Probability.PMF.uniformOfFintype_bind_equiv p.outer,
-        ← Probability.PMF.uniformOfFintype_prod]
-      simp only [pmf_norm, Equiv.symm_apply_apply]
-      congr 1 with k₂ : 1
-      rw [← Probability.PMF.uniformOfFintype_bind_equiv p.inner₂]
-      simp only [Equiv.symm_apply_apply]
+      relabel_uniform ← ((Equiv.prodCongr (.refl G) p.inner₂).trans p.outer)
+      simp only [Equiv.trans_apply, Equiv.prodCongr_apply, Prod.map_def, Equiv.refl_apply,
+        Equiv.symm_apply_apply]
     rw [hreal, hideal, PMF.bind_apply, PMF.bind_apply]
     refine tsum_congr fun k₂ => congrArg (_ * ·) ?_
     cases h₂ : cache.lookup (!p.tag, k₂) with
@@ -1116,9 +1108,8 @@ theorem advantage_feistel3HashIdealGame_idealPermGame_le
       (idealPermGame program) : ℝ) ≤
       (Q.choose 2 : ℝ) * ε.toReal + (Q.choose 2 : ℝ) * (Fintype.card G : ℝ)⁻¹ +
         (Q.choose 2 : ℝ) * ((Fintype.card G : ℝ)⁻¹) ^ 2 := by
-  game_trans [randomFunctionGame program] using
-    [advantage_feistel3HashIdealGame_randomFunctionGame_le hh₁ hε hQ,
-      advantage_idealPermGame_randomFunctionGame_le hQ]
+  game_trans using [advantage_feistel3HashIdealGame_randomFunctionGame_le hh₁ hε hQ,
+    advantage_idealPermGame_randomFunctionGame_le hQ]
 
 /-- **Classical 3-round Luby–Rackoff PRP bound**: three Feistel rounds with independent uniform
 random round functions on `G` are indistinguishable from a uniform random permutation on `G × G`
@@ -1130,9 +1121,8 @@ theorem advantage_feistel3RandomRoundsGame_idealPermGame_le
       (idealPermGame program) : ℝ) ≤
       2 * (Q.choose 2 : ℝ) * (Fintype.card G : ℝ)⁻¹ +
         (Q.choose 2 : ℝ) * ((Fintype.card G : ℝ)⁻¹) ^ 2 := by
-  game_trans [randomFunctionGame program] using
-    [advantage_feistel3RandomRoundsGame_randomFunctionGame_le hQ,
-      advantage_idealPermGame_randomFunctionGame_le hQ]
+  game_trans using [advantage_feistel3RandomRoundsGame_randomFunctionGame_le hQ,
+    advantage_idealPermGame_randomFunctionGame_le hQ]
 
 /-- Concrete instantiation of the information-theoretic 3-round Feistel bound on `BitString n`
 (block size `2n`): the information-theoretic collision error is at most `2 * Q.choose 2 / 2 ^ n`. -/
@@ -2084,11 +2074,10 @@ theorem strongAdvantage_feistel4Cipher_le (F : K → G → G) {A : PRP.StrongAdv
       ∑ j ∈ Finset.range 4, (PRF.advantage F (feistel4StrongReduction F j A) : ℝ) +
         (2 * (Q.choose 2 : ℝ) * (Fintype.card G : ℝ)⁻¹ +
           2 * (Q.choose 2 : ℝ) * ((Fintype.card G : ℝ)⁻¹) ^ 2) := by
-  refine Game.coe_advantage_triangle_add _ _ _ ?_
-    (advantage_feistel4StrongRandomRounds_strongIdealExperiment_le hQ)
-  rw [← multiKeyRealExperiment_feistel4StrongMultiKeyAdversary, ← NNReal.coe_sum,
-    NNReal.coe_le_coe]
-  exact PRF.multiKeyAdvantage_le_sum F (feistel4StrongMultiKeyAdversary A)
+  have h1 := PRF.multiKeyAdvantage_le_sum F (feistel4StrongMultiKeyAdversary A)
+  simp only [PRF.multiKeyAdvantage, multiKeyRealExperiment_feistel4StrongMultiKeyAdversary] at h1
+  rw [PRP.strongAdvantage, ← NNReal.coe_sum]
+  game_trans using [h1, advantage_feistel4StrongRandomRounds_strongIdealExperiment_le hQ]
 
 end Keyed4
 

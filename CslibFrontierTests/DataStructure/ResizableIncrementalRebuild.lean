@@ -431,4 +431,147 @@ theorem stepAppend_stepPopBack_smoke (arr : ℕ → ℕ) :
   rw [hv₂ _ false 279 ((hvl₂_o false (by decide)).symm ▸ h279)]
   exact (hv₁ arr false 279 h279).trans (by rw [ite_eq_left ⟨rfl, rfl⟩]; rfl)
 
+def swapPagesEff (p₁ p₂ P _ : ℕ) : ℕ :=
+  if P = p₁ then p₂ else if P = p₂ then p₁ else P
+
+def swapPageAtOffEff (p₁ p₂ cur P off : ℕ) : ℕ :=
+  if off = cur then swapPagesEff p₁ p₂ P off else P
+
+theorem shared_interface_concrete :
+    iterSwaps (fun n : ℕ => (n + 1, [⟨n, n + 1⟩])) 3 0 = (3, [⟨0, 1⟩, ⟨1, 2⟩, ⟨2, 3⟩]) ∧
+    wrapArena.toPhys false 5 = 5 ∧
+    wrapArena.toPhysWith (swapPagesEff 0 6) false 5 = 197 ∧
+    wrapArena.toPhysWith (swapPagesEff 0 6) true 5 = 5 ∧
+    wrapArena.toPhysWith (swapPageAtOffEff 0 6 5) false 5 = 197 ∧
+    wrapArena.toPhysWith (swapPageAtOffEff 0 6 5) false 6 = 6 ∧
+    wrapArena.toPhysWith (swapPagesEff 0 6) false 242 = 338 ∧
+    (wrapArena.swapPhysPages 0 6).pageOf false 0 = 6 ∧
+    (wrapArena.swapPhysPages 0 6).pageOf true 0 = 0 ∧
+    (wrapArena.swapPhysPages 0 6).ownerSide 0 = true ∧
+    (wrapArena.swapPhysPages 0 6).ownerSide 6 = false ∧
+    (wrapArena.swapPhysPages 0 6).ownerVp 0 = 0 ∧
+    (wrapArena.swapPhysPages 0 6).ownerVp 6 = 0 := by
+  refine ⟨rfl, ?_⟩
+  decide
+
+theorem toPhysWith_nonId_contracts :
+    swapPagesEff 0 6 (wrapArena.pageOf false (5 / wrapArena.pageSize)) (5 % wrapArena.pageSize) *
+        wrapArena.pageSize + 5 % wrapArena.pageSize < wrapArena.totalPages * wrapArena.pageSize ∧
+    wrapArena.toPhysWith (swapPagesEff 0 6) false 5 < wrapArena.totalItems ∧
+    (∀ side₁ side₂ idx₁ idx₂, idx₁ < wrapArena.virtLen side₁ → idx₂ < wrapArena.virtLen side₂ →
+      wrapArena.toPhysWith (swapPagesEff 0 6) side₁ idx₁ =
+        wrapArena.toPhysWith (swapPagesEff 0 6) side₂ idx₂ →
+      side₁ = side₂ ∧ idx₁ = idx₂) := by
+  have hv := wrapArena_wellBalanced.valid
+  have heff_lt : ∀ P < wrapArena.totalPages, ∀ off < wrapArena.pageSize,
+      swapPagesEff 0 6 P off < wrapArena.totalPages := by
+    intro P hP off _
+    unfold swapPagesEff
+    split_ifs
+    · decide
+    · decide
+    · exact hP
+  have heff_inj : ∀ P₁ < wrapArena.totalPages, ∀ P₂ < wrapArena.totalPages,
+      ∀ off < wrapArena.pageSize,
+      swapPagesEff 0 6 P₁ off = swapPagesEff 0 6 P₂ off → P₁ = P₂ := by
+    intro P₁ _ P₂ _ off _ h
+    unfold swapPagesEff at h
+    split_ifs at h <;> omega
+  refine ⟨hv.toPhysWith_fullSlot_lt (swapPagesEff 0 6) heff_lt (by decide),
+    hv.toPhysWith_lt (swapPagesEff 0 6) heff_lt (by decide),
+    fun _ _ _ _ h₁ h₂ heq => hv.toPhysWith_inj (swapPagesEff 0 6) heff_lt heff_inj h₁ h₂ heq⟩
+
+theorem swapPhysPages_and_pageSwapSlot_smoke (arr : ℕ → ℕ) :
+    let st' := wrapArena.swapPhysPages 0 6
+    let sw : PhysSwap := ⟨0 * wrapArena.pageSize + 5, 6 * wrapArena.pageSize + 5⟩
+    st'.Valid ∧
+    st'.toPhysWith (fun P _ => P) false 5 = wrapArena.toPhysWith (swapPagesEff 0 6) false 5 ∧
+    sw.p₁ < wrapArena.totalItems ∧
+    sw.p₂ < wrapArena.totalItems ∧
+    sw.apply arr (wrapArena.toPhysWith (swapPageAtOffEff 0 6 5) false 5) =
+      arr (wrapArena.toPhysWith (fun P _ => P) false 5) := by
+  obtain ⟨hv', _, _, _, _, _, _, _, hto⟩ :=
+    wrapArena_wellBalanced.valid.swapPhysPages_spec (p₁ := 0) (p₂ := 6) (by decide) (by decide)
+  obtain ⟨⟨hp₁, hp₂⟩, hslot⟩ := wrapArena.pageSwapSlot_virtAt (P₁ := 0) (P₂ := 6) (cur := 5)
+    (fun P _ => P) (swapPageAtOffEff 0 6 5) (by decide) (by decide) (by decide)
+    (fun _ => rfl) (fun _ => by simp [swapPageAtOffEff, swapPagesEff])
+    (fun _ _ hne => by simp [swapPageAtOffEff, hne])
+  refine ⟨hv', hto (fun P _ => P) (swapPagesEff 0 6) (fun _ _ _ _ => rfl)
+    (fun _ _ _ _ => rfl) false 5, hp₁, hp₂, hslot arr false 5⟩
+
+theorem primitives_and_iterSwaps_smoke (arr : ℕ → ℕ) :
+    let stA := wrapArena.rawAppend false
+    let stM := stA.maybeStartJob
+    let rPop := wrapArena.rawPopBack true
+    let rSw := wrapArena.swapTailSlots 338 405
+    let rTick := iterSwaps PagePairState.tick 5 promMidArena
+    stA.Valid ∧
+    stM.WellBalanced ∧
+    stM.toPhys false 5 = stA.toPhys false 5 ∧
+    stM.totalItems = 417 ∧
+    stA.toPhysWith (swapPagesEff 0 6) false 279 = 416 ∧
+    stA.toPhysWith (swapPagesEff 0 6) false 5 = 197 ∧
+    rPop.1.Valid ∧
+    rPop.1.totalItems = 415 ∧
+    rPop.2.length ≤ 1 ∧
+    rPop.1.virtAt (applySwaps rPop.2 arr) true 126 = wrapArena.virtAt arr true 126 ∧
+    rSw.1.Valid ∧
+    rSw.1.pageOf = wrapArena.pageOf ∧
+    rSw.1.tailPhys false 50 = 405 ∧
+    rSw.1.virtAt (applySwaps rSw.2 arr) false 242 = wrapArena.virtAt arr false 242 ∧
+    rTick.1.WellBalanced ∧
+    rTick.2.length ≤ 5 ∧
+    rTick.1.virtAt (applySwaps rTick.2 arr) false 100 = promMidArena.virtAt arr false 100 := by
+  have hv := wrapArena_wellBalanced.valid
+  obtain ⟨hvA, hphiA, hpsA, _, _, _, _, hjA, hvlA_f, _, htiA, _, _⟩ :=
+    PagePairState.rawAppend_valid_spec hv (side := false) (by decide)
+  have hphi_wrap : wrapArena.phi = 46 := by
+    unfold PagePairState.phi PagePairState.dev wrapArena mkLinearTailArena
+    decide
+  have hps_wrap : wrapArena.pageSize = 32 := rfl
+  have hphi_bound :
+      16 * (wrapArena.rawAppend false).phi ≤ 26 * (wrapArena.rawAppend false).pageSize - 2 := by
+    rw [hpsA, hps_wrap]
+    omega
+  have hwbM : (wrapArena.rawAppend false).maybeStartJob.WellBalanced :=
+    PagePairState.maybeStartJob_wellBalanced hvA (hpsA.symm ▸ (by decide : 32 ≤ wrapArena.pageSize))
+      hjA hphi_bound
+  obtain ⟨_, _, _, _, _, htiM⟩ := PagePairState.maybeStartJob_meta (wrapArena.rawAppend false)
+  have h279A : 279 < (wrapArena.rawAppend false).virtLen false := by
+    rw [hvlA_f]
+    decide
+  have h5A : 5 < (wrapArena.rawAppend false).virtLen false := by
+    rw [hvlA_f]
+    decide
+  have hvA_new : (wrapArena.rawAppend false).toPhysWith (swapPagesEff 0 6) false 279 = 416 := by
+    rw [hv.rawAppend_toPhysWith (side := false) (by decide)
+      (swapPagesEff 0 6) (swapPagesEff 0 6) (fun _ _ _ _ => rfl) false 279 h279A]
+    rw [ite_eq_left ⟨rfl, by decide⟩]
+    rfl
+  have hvA_old : (wrapArena.rawAppend false).toPhysWith (swapPagesEff 0 6) false 5 = 197 := by
+    rw [hv.rawAppend_toPhysWith (side := false) (by decide)
+      (swapPagesEff 0 6) (swapPagesEff 0 6) (fun _ _ _ _ => rfl) false 5 h5A]
+    rw [ite_eq_right (by decide)]
+    rfl
+  obtain ⟨hvPop, _, _, _, _, _, _, _, _, hvlPop_t, _, htiPop, hlenPop, _, _, hvPop_at⟩ :=
+    PagePairState.rawPopBack_valid_spec hv (side := true) (by decide)
+  have h126P : 126 < (wrapArena.rawPopBack true).1.virtLen true := by
+    rw [hvlPop_t]
+    decide
+  obtain ⟨hvSw, _, _, _, _, hpoSw, _, _, _, _, _, htpSw, hvSw_at⟩ :=
+    PagePairState.swapTailSlots_spec hv (p₁ := 338) (p₂ := 405)
+      (by decide) (by decide) (by decide) (by decide)
+  obtain ⟨hd5, _, _, _, hlen5, _, hv5⟩ :=
+    iterSwaps_spec PagePairState.tick PagePairState.DriftInv (fun n => n - 1)
+      PagePairState.pageSize PagePairState.virtLen PagePairState.totalItems
+      (fun st arr side idx => st.virtAt arr side idx)
+      (fun hd => PagePairState.tick_driftInv hd) 5 promMidArena_wellBalanced
+  have hzero : (fun n : ℕ => n - 1)^[5] 0 = 0 := by decide
+  rw [hzero] at hd5
+  refine ⟨hvA, hwbM, PagePairState.maybeStartJob_toPhys _ false 5, htiM.trans htiA, hvA_new,
+    hvA_old, hvPop, htiPop, hlenPop, hvPop_at arr true 126 h126P, hvSw, hpoSw, ?_,
+    hvSw_at arr false 242 (by decide), hd5, hlen5, hv5 arr false 100 (by decide)⟩
+  rw [htpSw false 50 (by decide)]
+  rw [ite_eq_left (by decide)]
+
 end CslibFrontierTests.DataStructure.ResizableIncrementalRebuild

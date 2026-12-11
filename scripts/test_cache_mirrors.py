@@ -318,9 +318,41 @@ class MirrorTests(MirrorFixture):
         result = self.fetch("/primary", "/fallback", missing=True)
         self.assertIn("0 of them are not current", result.stdout)
         self.assertIn("cache origin 1/2: completed", result.stdout)
-        self.assertEqual(len(self.events()), 1)
+        self.assertEqual(len(self.events()), 0)
         self.assertFalse(any(request.endswith(".art") or "/fallback/" in request
                              for request in self.requests))
+
+        # Direct one_origin call also skips writing header-only missing.jsonl and invoking lake.
+        with tempfile.TemporaryDirectory() as work_dir:
+            work = Path(work_dir)
+            self.assertEqual(restore.one_origin(self.root, self.base + "/primary", work, True), 0)
+            self.assertFalse((work / "missing.jsonl").exists())
+            self.assertEqual(len(self.events()), 0)
+
+    def test_one_without_work_and_invalid_toolchain_are_rejected_cleanly(self):
+        res = subprocess.run(
+            [sys.executable, "-B", str(REPO / "scripts/cache/restore.py"),
+             "--one", self.base + "/primary", "--checkout", str(self.root)],
+            cwd=self.root, env=self.env, capture_output=True, text=True, timeout=20,
+        )
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("--one requires --work", res.stderr)
+        with self.assertRaises(ValueError):
+            restore.one_origin(self.root, self.base + "/primary", None, False)
+
+        for bad_tc in ("", "../../etc/passwd", "foo..bar", "leanprover/lean4:v4?x=1",
+                       "/leading-slash", "lean 4"):
+            with self.subTest(bad_tc=bad_tc):
+                (self.root / "lean-toolchain").write_text(bad_tc + "\n", encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    restore.read_toolchain_scope(self.root)
+                self.requests.clear()
+                with tempfile.TemporaryDirectory() as work_dir:
+                    self.assertEqual(
+                        restore.one_origin(self.root, self.base + "/primary", Path(work_dir), False),
+                        1,
+                    )
+                self.assertEqual(self.requests, [])
 
     def test_duplicate_inputs_fall_back_even_if_filtered_as_current(self):
         trace = self.root / ".lake/build/Current.trace"
@@ -610,6 +642,161 @@ class RealLakeMirrorTests(MirrorFixture):
                                   for path in cache.rglob("*.ltar")}, payloads)
 
 
+@unittest.skipUnless(os.name == "posix" and shutil.which("curl") and shutil.which("git"),
+                     "mirror integration requires POSIX, curl and git")
+class OtherBranchTests(MirrorFixture):
+    """`--origin URL --from-branch bump/next`: the first build of `main` on new pins."""
+
+    MAPPING = b'"2026-03-17"\n["0000000000000001","0000000000000001.ltar"]\n'
+
+    def commit_pins(self, mathlib, message, timestamp):
+        manifest = {"version": "1.1.0", "packages": [
+            {"name": "cslib", "rev": "c" * 40}, {"name": "mathlib", "rev": mathlib}]}
+        (self.root / "lake-manifest.json").write_text(json.dumps(manifest))
+        self.git("add", "lake-manifest.json")
+        self.git("commit", "-qm", message, "--allow-empty", timestamp=timestamp)
+        return self.git("rev-parse", "HEAD")
+
+    def branches(self, *, branch_mathlib="b" * 40, main_mathlib="b" * 40):
+        """`origin` with a two-commit `bump/next`; the checkout on an unrelated `main` commit.
+        Returns the branch's commits, oldest first."""
+        self.git("checkout", "-q", "--orphan", "bump/next")
+        older = self.commit_pins(branch_mathlib, "bump/next: pin", 1_700_001_000)
+        (self.root / "repair.txt").write_text("repair\n")
+        self.git("add", "repair.txt")
+        self.git("commit", "-qm", "bump/next: repair", timestamp=1_700_002_000)
+        newer = self.git("rev-parse", "HEAD")
+        remote = self.root.parent / (self.root.name + " origin.git")
+        self.addCleanup(shutil.rmtree, remote, True)
+        self.git("clone", "-q", "--bare", str(self.root), str(remote))
+        self.git("remote", "add", "origin", remote.as_uri())
+        # `main` is a squash: the same pins on a commit that is no descendant of the branch.
+        self.git("checkout", "-q", "--orphan", "main")
+        self.commit_pins(main_mathlib, "main: land the bump", 1_700_003_000)
+        self.git("branch", "-q", "-D", "bump/next")
+        return older, newer
+
+    def from_branch(self, *suffixes, branch="bump/next", expect=0, **changes):
+        args = [sys.executable, "-B", str(REPO / "scripts/cache/restore.py"), "--missing",
+                "--checkout", str(self.root), "--from-branch", branch]
+        for suffix in suffixes:
+            args += ["--origin", self.base + suffix]
+        # The configured origins must never be asked for another branch's outputs.
+        env = {**self.env, "COMPLEXITYLIB_CACHE_URLS": self.base + "/configured",
+               "COMPLEXITYLIB_CACHE_EXTRA_URLS": self.base + "/extra", **changes}
+        result = subprocess.run(args, cwd=self.root, env=env, capture_output=True, text=True,
+                                timeout=30)
+        self.assertEqual(result.returncode, expect, result.stdout + result.stderr)
+        return result
+
+    def test_restores_the_branch_head_from_the_named_origin_only(self):
+        _, head = self.branches()
+        self.revision_mappings = {head: self.MAPPING}
+        result = self.from_branch("/by-rev")
+        self.assertIn(f"Remote cache: {head} (candidate 1/2)", result.stdout)
+        self.assertEqual([p.name for p in self.artifacts.iterdir()], ["0000000000000001.art"])
+        self.assertTrue(all("/by-rev/" in request for request in self.requests), self.requests)
+
+    def test_unpublished_head_falls_back_to_a_first_parent_with_the_same_pins(self):
+        older, head = self.branches()
+        self.revision_mappings = {older: self.MAPPING}
+        result = self.from_branch("/by-rev")
+        self.assertIn(f"Remote cache: {older} (candidate 2/2)", result.stdout)
+        self.assertIn(head, self.requests[0])
+
+    def test_branch_on_other_pins_is_never_requested(self):
+        _, head = self.branches(main_mathlib="d" * 40)
+        self.revision_mappings = {head: self.MAPPING}
+        result = self.from_branch("/by-rev", "/by-rev-403")
+        self.assertIn("bump/next is not on this checkout's pins", result.stdout)
+        self.assertNotIn("origin 2/2", result.stdout)
+        self.assertEqual(self.requests, [])
+
+    def test_toolchain_is_a_pin_too(self):
+        _, head = self.branches()
+        self.revision_mappings = {head: self.MAPPING}
+        (self.root / "lean-toolchain").write_text("leanprover/lean4:other\n")
+        self.from_branch("/by-rev")
+        self.assertEqual(self.requests, [])
+
+    def test_revoked_public_read_malformed_mapping_and_misses_only_cost_time(self):
+        _, head = self.branches()
+        for suffix, expected in (("/forbidden", "last lookup HTTP 403"),
+                                 ("/miss", "last lookup HTTP 404"),
+                                 ("/html", "Unusable cached mapping"),
+                                 ("/server-error", "last lookup HTTP 501")):
+            with self.subTest(origin=suffix):
+                result = self.from_branch(suffix)
+                self.assertIn(expected, result.stdout)
+                self.assertFalse(self.artifacts.exists() and any(self.artifacts.iterdir()))
+
+    def test_missing_branch_costs_no_request(self):
+        self.branches()
+        result = self.from_branch("/by-rev", branch="bump/gone")
+        self.assertIn("could not fetch bump/gone", result.stdout)
+        self.assertEqual(self.requests, [])
+
+    def test_recovery_switch_and_argument_checks(self):
+        self.branches()
+        self.from_branch("/by-rev", DISABLE_CACHE_RESTORE="1")
+        self.assertEqual(self.requests, [])
+        self.assertIn("--from-branch needs --origin", self.from_branch(expect=2).stderr)
+        self.assertIn("plain branch name",
+                      self.from_branch("/by-rev", branch="../x", expect=2).stderr)
+        for bad_branch in (
+            "foo..bar",
+            "bump/a..b",
+            "bump/next.lock",
+            "bump.lock/next",
+            "foo.lock",
+            "-flag",
+            "--upload-pack",
+            "bump/-next",
+            ".hidden",
+            "bump.",
+            "bump/next\n",
+        ):
+            with self.subTest(bad_branch=bad_branch):
+                self.assertIsNone(restore.BRANCH_NAME.fullmatch(bad_branch))
+                with self.assertRaises(ValueError):
+                    restore.branch_ref(bad_branch)
+        for good_branch in ("bump/next", "main", "release/v1.2.3", "foo.locked"):
+            with self.subTest(good_branch=good_branch):
+                self.assertIsNotNone(restore.BRANCH_NAME.fullmatch(good_branch))
+        self.assertEqual(self.requests, [])
+
+    def test_unconfirmed_shutdown_is_exit_125_for_the_workflow_to_stop_on(self):
+        argv = ["restore.py", "--missing", "--origin", "https://bump.invalid",
+                "--from-branch", "bump/next"]
+        with patch.object(sys, "argv", argv), \
+                patch.object(restore, "restore", side_effect=bounded.UnsafeShutdown("alive")):
+            self.assertEqual(restore.main(), 125)
+        # An ordinary failure of the optional restoration stays exit 0.
+        with patch.object(sys, "argv", argv), \
+                patch.object(restore, "restore", side_effect=OSError("network")):
+            self.assertEqual(restore.main(), 0)
+
+    def test_extra_origins_precede_the_configured_ones_for_ancestors(self):
+        self.assertEqual(
+            restore.origins({"COMPLEXITYLIB_CACHE_EXTRA_URLS": "https://bump.invalid/"}),
+            ["https://bump.invalid", *restore.DEFAULT_URLS])
+        self.assertEqual(
+            restore.origins({"COMPLEXITYLIB_CACHE_EXTRA_URLS": "https://bump.invalid",
+                             "COMPLEXITYLIB_CACHE_URLS": "https://other.invalid"}),
+            ["https://bump.invalid", "https://other.invalid"])
+        # The single-origin override stays authoritative, and so does `--origin`.
+        self.assertEqual(
+            restore.origins({"COMPLEXITYLIB_CACHE_EXTRA_URLS": "https://bump.invalid",
+                             "COMPLEXITYLIB_CACHE_URL": ""}), [])
+        self.assertEqual(
+            restore.origins({"COMPLEXITYLIB_CACHE_EXTRA_URLS": "https://bump.invalid"},
+                            ["https://named.invalid"]), ["https://named.invalid"])
+        with self.assertRaises(ValueError):
+            restore.origins({"COMPLEXITYLIB_CACHE_EXTRA_URLS": "https://user:pw@bump.invalid"})
+        result = self.fetch("/miss", COMPLEXITYLIB_CACHE_EXTRA_URLS=self.base + "/primary")
+        self.assertRegex(result.stdout, r"origin 1/2: completed in .*?/primary")
+
+
 class CandidateRevisionsTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory(prefix="cache candidates ")
@@ -719,6 +906,44 @@ class CandidateRevisionsTests(unittest.TestCase):
         revs = restore.candidate_revisions(self.root, limit=4, stalled_limit=5)
         self.assertLess(revs.index(mid2), revs.index(extra1))
         self.assertLess(revs.index(extra1), revs.index(base))
+
+    def test_candidate_revisions_zero_limit_and_deep_branch_clock_skew_invariants(self):
+        # Zero limit returns empty immediately without spawning git.
+        with patch.object(restore.subprocess, "check_output",
+                          side_effect=AssertionError("must not invoke git")):
+            self.assertEqual(restore.candidate_revisions(self.root, limit=0), [])
+
+        # Merge-parent non-starvation at small limit on a 110-commit side branch.
+        old_base = self.commit("base", "0", "B", timestamp=1_700_009_000)
+        self.git("checkout", "-qb", "feature")
+        for i in range(110):
+            self.commit("feat", str(i), f"F{i}", timestamp=1_700_005_000 + i)
+        self.git("checkout", "-q", "main")
+        new_main = self.commit("main", "1", "M", timestamp=1_700_001_000)
+        self.git("checkout", "-q", "feature")
+        self.git("merge", "-q", "--no-ff", "-m", "merge main", "main", timestamp=1_700_010_000)
+
+        revs = restore.candidate_revisions(self.root, limit=10, stalled_limit=5)
+        self.assertIn(new_main, revs)
+        self.assertLessEqual(revs.index(new_main), 2)
+
+        # Clock-skew topological invariant at small limit: ancestor `old_base` (with a newer
+        # timestamp than `main`) must never precede its own descendants on `main`.
+        self.git("checkout", "-qb", "skew-short", old_base)
+        self.commit("short", "1", "S1", timestamp=1_700_005_000)
+        self.git("checkout", "-qb", "skew-long", old_base)
+        descendants = []
+        for i in range(70):
+            descendants.append(self.commit("long", str(i), f"L{i}", timestamp=1_700_001_000 + i))
+        self.git("checkout", "-q", "skew-short")
+        self.git("merge", "-q", "--no-ff", "-m", "merge skew", "skew-long", timestamp=1_700_010_000)
+
+        skew_revs = restore.candidate_revisions(self.root, limit=10, stalled_limit=5)
+        self.assertIn(descendants[-2], skew_revs)
+        if old_base in skew_revs:
+            for desc in descendants:
+                if desc in skew_revs:
+                    self.assertLess(skew_revs.index(desc), skew_revs.index(old_base))
 
 
 @unittest.skipUnless(os.name == "posix", "owned process-group shutdown requires POSIX")
@@ -848,12 +1073,48 @@ class OriginConfigurationTests(unittest.TestCase):
 
 
 class PublicationPermissionTests(unittest.TestCase):
-    def test_oidc_is_exclusive_to_main_push_gcs_publisher(self):
+    def test_oidc_is_exclusive_to_the_two_gcs_publishers(self):
         workflow = (REPO / ".github/workflows/lean_action_ci.yml").read_text()
         blocks = re.split(r"^  ([a-z][a-z0-9-]*):\n", workflow.split("jobs:\n", 1)[1], flags=re.M)
         jobs = dict(zip(blocks[1::2], blocks[2::2]))
         self.assertEqual([name for name, block in jobs.items() if "id-token: write" in block],
-                         ["publish-gcs-cache"])
+                         ["publish-gcs-cache", "publish-bump-cache"])
+        # Each publisher reaches only its own bucket, identity and staged publication, and the
+        # bump publisher runs only for manual runs on `bump/next`.
+        bump = jobs["publish-bump-cache"]
+        self.assertIn("github.event_name == 'workflow_dispatch' &&\n"
+                      "          github.ref == 'refs/heads/bump/next'", bump)
+        self.assertIn("needs.ci-checks.result == 'success'", bump)
+        self.assertIn("artifact-ids: ${{ needs.ci-checks.outputs.bump-publication }}", bump)
+        self.assertLess(bump.index('verify "$RUNNER_TEMP/lake-publication" --revision "$GITHUB_SHA"'),
+                        bump.index("uses: google-github-actions/auth@"))
+        self.assertNotIn("refs/heads/main", bump)
+        for variable in ("LAKE_CACHE_BUCKET", "LAKE_CACHE_SERVICE_ACCOUNT",
+                         "LAKE_CACHE_WIF_PROVIDER", "outputs.publication "):
+            self.assertNotIn(variable, bump)
+        for variable in ("BUMP_CACHE_BUCKET", "BUMP_CACHE_SERVICE_ACCOUNT",
+                         "BUMP_CACHE_WIF_PROVIDER", "bump-publication"):
+            self.assertNotIn(variable, jobs["publish-gcs-cache"])
+            self.assertNotIn(variable, jobs["publish-mit-cache"])
+        # `main` reads the bump bucket in one switchable step, and only without a snapshot.
+        lean_job = jobs["lean-checks"]
+        step = lean_job.split("- name: Restore build outputs published by bump/next\n", 1)[1]
+        step = step.split("\n      - name:", 1)[0]
+        for condition in ("github.event_name == 'push' && github.ref == 'refs/heads/main'",
+                          "vars.DISABLE_BUMP_CACHE_ON_MAIN != 'true'",
+                          "steps.lake-cache.outputs.cache-matched-key == ''",
+                          "steps.main-handoff.outputs.restored != 'true'",
+                          "continue-on-error: true", "--from-branch bump/next",
+                          'echo "exit-status=$status" >> "$GITHUB_OUTPUT"'):
+            self.assertIn(condition, step)
+        # An unconfirmed downloader shutdown (exit 125) stops the job before `lake build`.
+        stop = lean_job.split("- name: Stop after an unconfirmed bump-cache shutdown\n", 1)[1]
+        stop = stop.split("\n      - name:", 1)[0]
+        self.assertIn("if: steps.bump-cache.outputs.exit-status == '125'", stop)
+        self.assertIn("exit 125", stop)
+        self.assertNotIn("continue-on-error", stop)
+        self.assertLess(lean_job.index("Stop after an unconfirmed bump-cache shutdown"),
+                        lean_job.index('- name: "lake build"'))
         gcs = jobs["publish-gcs-cache"]
         self.assertIn("github.event_name == 'push' && github.ref == 'refs/heads/main'", gcs)
         self.assertIn("needs.ci-checks.result == 'success'", gcs)

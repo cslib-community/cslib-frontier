@@ -58,6 +58,11 @@ abelian groups, including trivial groups, without computational representation c
 Its companion [exercise inventory](goldreich-2007-exercises.md) classifies the end-of-chapter
 exercises of chapters 2 and 5–10 as establishing new theory, covered, a source issue or routine.
 
+The [Katz–Lindell citation index](katz-lindell-2020.md), contributed by Jonathan Katz, lists
+items from *Introduction to Modern Cryptography* (3rd ed., `KatzLindell2020`) cited in Lean
+and records their formalization status. The list is searchable on the
+[Books page](https://www.cslib.io/cslib-frontier/viz/textbooks.html#book=katz-lindell).
+
 ## Authoring
 
 For example, an entry records the source paper's theorem name or number separately from its
@@ -93,7 +98,10 @@ Four optional clauses extend `register_result` while keeping existing entries un
 - **`review := .recorded | .agentReviewed | .externalAgentReviewed | .humanReviewed`** (default
   `.recorded`) and **`reviewNote := "..."`**: explicit source-review provenance. Every tier above
   `.recorded` requires a non-empty `reviewNote` naming who checked the statement and what source
-  version was read; agent reviews are never recorded as `.humanReviewed`.
+  version was read; agent reviews are never recorded as `.humanReviewed`. Every tier above
+  `.recorded` also requires verified `theorem` and `locator` fields for every entry in `sources`
+  (keep paywalled or unverified historical credit in `scope` or `reviewNote`, not `sources`, and
+  move `pagination unverified` caveats out of `locator`).
 
 Elaboration also records the declaring registry file and 1-based line (`registry_file`,
 `registry_line`) so rendered catalogues and audit packets link straight to the entry.
@@ -120,6 +128,7 @@ Run from the repository root:
 ```bash
 lake build CslibFrontierResults
 python3 scripts/results_registry.py                  # collection and bibliography checks
+python3 scripts/results_registry.py --from-source    # source-only metadata and locator checks
 python3 scripts/results_registry.py --markdown       # results grouped by canonical topic
 python3 scripts/results_registry.py --papers         # grouped by cited bibliography key
 python3 scripts/results_registry.py --topics         # area taxonomy, topic merges and review counts
@@ -145,9 +154,14 @@ python3 scripts/audit_packet.py --id subexponential-sat      # packet by registr
 python3 scripts/audit_packet.py --theorem GapIndependentSet_npHard --depth 2
 python3 scripts/audit_packet.py --module CslibFrontier.Computability.PCP.Approximation.IndependentSet
 python3 scripts/audit_packet.py --id accepted-certificate-measure --compiled  # include .olean types
+python3 scripts/audit_packet.py --meaning-hash --id subexponential-sat        # deterministic meaning hash
+python3 scripts/audit_packet.py --check-stale                                 # audited entries vs recorded audit commits
+python3 scripts/audit_packet.py --check-stale --since HEAD~20                 # compare headlines against a git ref
+python3 scripts/audit_packet.py --write-hashes /tmp/hashes.json               # export external snapshot (not committed)
 ```
 
-Each packet combines (1) explicit human-versus-agent review status, module/registry `#L` links,
+Each packet combines (1) explicit human-versus-agent review status, deterministic meaning hash,
+module/registry `#L` links,
 and downstream library reach; (2) verbatim `references.bib` entries with DOI/arXiv/ePrint links,
 edition-pinning notes, matching [sources.md](../manual/sources.md) entries and textbook-audit rows;
 (3) theorem docstrings, signatures, active `variable` binders and a hypothesis table for
@@ -158,6 +172,31 @@ hits, nearby `CslibFrontierTests/` witnesses and `scope`; and (6) a pasteable ch
 the six-point correspondence check of [policy/statements.md](../policy/statements.md). It falls
 back to reading `CslibFrontierResults/` from source when `--from-source` is passed or build outputs
 are absent.
+
+`--meaning-hash` and `--check-stale` compute deterministic SHA-256 meaning hashes over each
+headline's normalized theorem signature(s), active `variable` binders, and definitions resolved
+across the full transitive `CslibFrontier` import closure (plus pinned `Cslib.*` from
+`.lake/packages/cslib` when present). Normalization strips line comments, nested block comments,
+docstrings, trailing horizontal whitespace, blank lines, and theorem proof bodies **while
+preserving line breaks and significant leading indentation**, so layout-sensitive Lean constructs
+(such as nested `do` blocks) change hash when indentation changes. Any non-primitive identifier
+that cannot be resolved to a hashed definition (such as `Mathlib.*` declarations, absent `Cslib.*`
+packages, or unresolved names) is listed in `untracked_deps`; entries whose tracked definitions
+match but have non-empty `untracked_deps` are reported as `unchanged_partial`
+(`unchanged (N untracked)`), never unqualified `fresh`. Implicit typeclass instances and notation
+macros are not resolved in source-only mode.
+
+There is no committed meaning-hash baseline file. By default, `--check-stale` (exiting `0` unless
+`--fail-on-stale` is set) compares every audited entry (`review_status != "recorded"`) dynamically
+against its recorded audit commit—the newest explicit commit SHA in `reviewNote` that is an
+ancestor of `HEAD`, or otherwise the newest commit from `git blame` on the entry's
+`review`/`reviewNote` (or legacy check) lines in `registry_file`—and reports `recorded` entries as
+`unaudited`. Introduce a digit-only abbreviated SHA with `commit`, as in
+`re-audited at commit 9494601326`. Git must resolve the prefix uniquely to a commit.
+Pass `--since REF` to compare all headlines
+against any git commit, or `--hashes-file PATH` to compare against an external snapshot emitted by
+`--write-hashes PATH`. `--queue` preserves its reach/risk priority order and shows staleness only
+as an informational column when `--since` or `--hashes-file` is passed.
 
 The generated Markdown contains declaration links into the API documentation, scope notes,
 recorded source theorem names or numbers, additional locators and bibliography links. Links

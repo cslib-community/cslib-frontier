@@ -67,7 +67,7 @@ private theorem isSimple_of_pairs {n : ℕ} {es : List (IndexedEdge n)}
         (Sym2.eq_iff.mp h_sym.symm)
 
 private theorem edgePartitionFrom_fin1_eq {xs : List (WeightedEdge 1 ℕ)}
-    (p : Partition 1) : edgePartitionFrom p xs = p := by
+    (p : DisjointSet.Partition 1) : edgePartitionFrom p xs = p := by
   induction xs generalizing p with
   | nil => rfl
   | cons e rest ih =>

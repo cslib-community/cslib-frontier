@@ -58,14 +58,6 @@ def config (cfg : Config k Bool State Empty input) (tape : ℤ → Option Bool) 
   workTapePos := Fin.lastCases position cfg.tapes.workTapePos
   output := cfg.tapes.output
 
-/-- Move only the coin head and update the controller. -/
-def idle (next : Option (Option State)) (move : SignType) :
-    Turing.Action (k + 1) Bool (Option State) where
-  inputTape := 0
-  workTapes := Fin.lastCases (none, move) (fun _ => (none, 0))
-  output := none
-  state := next
-
 /-- Simulate an ordinary source action while advancing the coin head. -/
 def liftAction (action : Turing.Action k Bool State) :
     Turing.Action (k + 1) Bool (Option State) where
@@ -88,17 +80,13 @@ theorem apply_liftAction (cfg : Config k Bool State Empty input)
   tm_step [config, liftAction, Config.step]
 
 /-- Once the source halts, only the saved-coin head moves. -/
-theorem apply_tick (cfg : Config k Bool State Empty input)
+private theorem apply_tick (cfg : Config k Bool State Empty input)
     (tape : ℤ → Option Bool) (position : ℤ) :
-    (idle (some cfg.tapes.state) 1).apply (config cfg tape position) =
+    (liftAction (Turing.Action.idle cfg.tapes.state)).apply (config cfg tape position) =
       config cfg tape (position + 1) := by
-  tm_step [idle, config]
-
-/-- Halting preserves every tape and head position. -/
-theorem apply_stop (cfg : Config k Bool State Empty input)
-    (tape : ℤ → Option Bool) (position : ℤ) :
-    (idle none 0).apply (config cfg tape position) = stopped cfg tape position := by
-  tm_step [idle, stopped]
+  simpa only [Config.step_idle, Cfg.withState] using
+    apply_liftAction cfg tape position (Turing.Action.idle cfg.tapes.state) (fun _ => none)
+      (fun _ => 0)
 
 @[simp] theorem config_inputSymbol (cfg : Config k Bool State Empty input)
     (tape : ℤ → Option Bool) (position : ℤ) :
@@ -120,9 +108,9 @@ end Replay
 def replay (machine : MultiTapePTM k Bool State) : MultiTapeTM (k + 1) Bool (Option State) :=
   MultiTapeTM.ofTr (some machine.initial) fun state symbol work =>
     match work (Fin.last k) with
-    | none => Replay.idle none 0
+    | none => Turing.Action.idle none
     | some bit => match state with
-      | none => Replay.idle (some none) 1
+      | none => Replay.liftAction (Turing.Action.idle none)
       | some state => Replay.liftAction
           (Action.emptyOracleEquiv
             (machine.tr state symbol (fun i => work i.castSucc) Empty.elim bit))
@@ -153,8 +141,8 @@ theorem step_none (machine : MultiTapePTM k Bool State) (cfg : Config k Bool Sta
     machine.replay.step (config cfg tape position) = stopped cfg tape position := by
   rw [MultiTapeTM.step_of_state (show (config cfg tape position).state = some cfg.tapes.state
     from rfl)]
-  simpa only [replay, MultiTapeTM.tr_ofTr, config_workTapeSymbols_last, hcell] using
-    apply_stop cfg tape position
+  simp only [replay, MultiTapeTM.tr_ofTr, config_workTapeSymbols_last, hcell,
+    Turing.Action.apply_idle, stopped]
 
 /-- Replay a stored sequence starting at any coin position. The source may halt early or remain
 live when the supplied sequence ends; the controller reaches the following blank in either case. -/

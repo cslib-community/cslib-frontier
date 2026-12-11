@@ -11,12 +11,13 @@ public import CslibFrontier.Computability.Interactive.GKR.DelegatedLine
 public import CslibFrontier.Computability.Complexity.Classes.IP
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
+import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Multiplexing delegated line queries with ordinary GKR messages
@@ -41,7 +42,7 @@ namespace LineEquation
 /-- A delegated request. The absence of a payload asks the prover whether it endorses the
 equation. A present payload is one of the subprotocol's ordinary word requests. -/
 def requestWord (q : LineEquation I) (msg : Option (List Bool)) : List Bool :=
-  delimit [false] ++ encProd (encLineEquation I encI) (encOption encBits) (q, msg) ++ [false]
+  delimit [false] ++ encProd (encLineEquation I encI) (encSilentOption encBits) (q, msg) ++ [false]
 
 theorem requestWord_injective : Function.Injective
     (fun x : LineEquation I × Option (List Bool) => requestWord encI x.1 x.2) := by
@@ -74,14 +75,6 @@ theorem requestWord_ne_encNatList (q : LineEquation I) (msg : Option (List Bool)
     have heq := (delimit_append_inj h).1
     exact last_bits_ne_false n (by rw [← heq]; rfl)
 
-open ComputableInPolyTime in
-private theorem requestWord_pt {α : Type} {enc : α ↪ List Bool} {q : α → LineEquation I}
-    {msg : α → Option (List Bool)} (hq : ComputableInPolyTime q enc (encLineEquation I encI))
-    (hm : ComputableInPolyTime msg enc (encOption encBits)) :
-    ComputableInPolyTime (fun a => requestWord encI (q a) (msg a)) enc encBits := by
-  unfold requestWord
-  exact bitsAppend (bitsAppend (const _) (hq.prod hm).encoding_comp) (const [false])
-
 /-- Forward a verifier request to the line prover and read its bounded reply. -/
 private noncomputable def queryMsg (q : LineEquation I) (lim : ℕ) (msg : Unit × List Bool) :
     WordOracleComp Unit (List Bool) :=
@@ -97,36 +90,18 @@ noncomputable def withMessages (V : LineEquation I → WordOracleComp Unit Bool)
   else
     pure false
 
-open ComputableInPolyTime in
 theorem isOraclePPTOn_withMessages {V : LineEquation I → WordOracleComp Unit Bool}
     {limit : LineEquation I → ℕ} (hV : IsOraclePPTOn (encLineEquation I encI) encBool V)
     (hl : ComputableInPolyTime limit (encLineEquation I encI) encUnary) :
     IsOraclePPTOn (encLineEquation I encI) encBool (withMessages encI V limit) := by
   let eqEnc := encLineEquation I encI
-  let src := encProd eqEnc (encProd (encFinEnum Unit) encBits)
-  have hsend : IsOraclePPTOn src encBits
+  have hsend : IsOraclePPTOn (encProd eqEnc (encProd (encFinEnum Unit) encBits)) encBits
       (fun p : LineEquation I × (Unit × List Bool) => queryMsg encI p.1 (limit p.1) p.2) := by
-    apply IsOraclePPTOn.query_take
-    · apply requestWord_pt
-      · exact fst _ _
-      · dsimp only [src]
-        fun_prop
-    · exact hl.comp (fst _ _)
+    realize_ppt [queryMsg, requestWord, eqEnc]
   have hbody : IsOraclePPTOn eqEnc encBool
-      (fun q => ProbOracleComp.simulate (queryMsg encI q (limit q)) (V q)) := by
-    simpa only [eqEnc, id_eq, ProbOracleComp.simulate, OracleComp.substitute_eq_interpret] using
-      hV.interpret_preprocess_open' (operationEncoding := encFinEnum Unit) (prepare := id)
-        (resources := fun q _ => limit q) id' hsend (hl.comp (fst _ _)) (by
-          intro a req answer h
-          obtain ⟨reply, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp h
-          exact List.length_take_le _ _)
-  have hendorse : IsOraclePPTOn eqEnc encBits
-      (fun q => List.take 1 <$> ProbOracleComp.query ((), requestWord encI q none)) :=
-    IsOraclePPTOn.query_take () (requestWord_pt encI id' (const none)) (const 1)
-  apply hendorse.bind_with
-  simpa only [decide_eq_true_eq] using IsOraclePPTOn.cond
-    (decide_eq' (snd eqEnc encBits) (const [true]))
-    (hbody.preprocess (fst _ _)) ((const false).isOraclePPTOn)
+      (fun q => ProbOracleComp.simulate (queryMsg encI q (limit q)) (V q)) :=
+    hV.isOraclePPTOn_simulate (operationEncoding := encFinEnum Unit) (prepare := id) .id' hsend
+  realize_ppt [withMessages, requestWord]
 
 /-- Framing preserves soundness, including for a prover which changes its state when asked
 whether it endorses the equation. -/
@@ -151,10 +126,9 @@ open Classical in
 noncomputable def combinedRespond (C : I → LayeredCircuit)
     (answer : LineEquation I → List Bool → List Bool) (P : Complexity.Prover Unit) :
     Unit × List Bool → StateT P.State PMF (List Bool) := fun (op, word) s =>
-  if h : ∃ a : LineEquation I × Option (List Bool), requestWord encI a.1 a.2 = word then
-    let (q, msg) := h.choose
-    PMF.pure (msg.elim [decide (q.Correct C)] (answer q), s)
-  else P.respond (op, word) s
+  Function.extend (fun a : LineEquation I × Option (List Bool) => requestWord encI a.1 a.2)
+    (fun a => PMF.pure (a.2.elim [decide (a.1.Correct C)] (answer a.1), s))
+    (fun w => P.respond (op, w) s) word
 
 /-- Use the original prover for GKR exchanges. Answer each framed request using its own
 equation, leaving the outer prover state unchanged. -/
@@ -169,21 +143,19 @@ theorem combinedProver_request (C : I → LayeredCircuit)
     (q : LineEquation I) (msg : Option (List Bool)) (s : P.State) :
     combinedRespond encI C answer P ((), requestWord encI q msg) s =
       PMF.pure (msg.elim [decide (q.Correct C)] (answer q), s) := by
-  have h : ∃ a : LineEquation I × Option (List Bool), requestWord encI a.1 a.2 =
-      requestWord encI q msg := ⟨(q, msg), rfl⟩
-  have heq : h.choose = (q, msg) := requestWord_injective encI h.choose_spec
-  simp [combinedRespond, h, heq]
+  unfold combinedRespond
+  exact (requestWord_injective encI).extend_apply _ _ (q, msg)
 
 theorem combinedProver_ordinary (C : I → LayeredCircuit)
     (answer : LineEquation I → List Bool → List Bool) (P : Complexity.Prover Unit) (w : List Bool)
     (hw : (∃ n, encNat n = w) ∨ ∃ ns, encNatList ns = w) (s : P.State) :
     combinedRespond encI C answer P ((), w) s = P.respond ((), w) s := by
-  have h : ¬ ∃ a : LineEquation I × Option (List Bool), requestWord encI a.1 a.2 = w := by
-    rintro ⟨a, ha⟩
-    obtain ⟨n, rfl⟩ | ⟨ns, rfl⟩ := hw
-    · exact requestWord_ne_encNat encI _ _ _ ha
-    · exact requestWord_ne_encNatList encI _ _ _ ha
-  simp [combinedRespond, h]
+  unfold combinedRespond
+  refine Function.extend_apply' _ _ _ ?_
+  rintro ⟨a, ha⟩
+  obtain ⟨n, rfl⟩ | ⟨ns, rfl⟩ := hw
+  · exact requestWord_ne_encNat encI _ _ _ ha
+  · exact requestWord_ne_encNatList encI _ _ _ ha
 
 open Classical in
 /-- A line check run against the combined prover returns the truth value of the equation with

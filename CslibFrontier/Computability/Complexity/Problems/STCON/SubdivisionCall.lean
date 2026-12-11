@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import Mathlib.Logic.Equiv.Fin.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 import CslibFrontier.Foundations.Data.Fin.Prod
+import CslibFrontier.Tactic.Space
 
 /-!
 # Original adjacency requests for subdivided STCON graphs
@@ -63,6 +64,7 @@ theorem subdivisionLayeredCall_eq {k : ℕ} {State : Type} [Fintype State]
   · exact finProdFinEquiv_val_div _
   · exact finProdFinEquiv_val_mod _
 
+open scoped QueryMachine.Subdivision in
 /-- Preparing the original adjacency call uses native workspace linear in the encoded
 subdivision request when the graph parameters can be projected in linear workspace. -/
 theorem subdivisionLayeredCall_inSpace {Context : Type} (encContext : Context ↪ List Bool)
@@ -71,18 +73,7 @@ theorem subdivisionLayeredCall_inSpace {Context : Type} (encContext : Context �
       (fun ctx => (encContext ctx).length)) :
     ComputableInSpace (subdivisionLayeredCall graph) (QueryMachine.Subdivision.encQuery encContext)
       encLayeredCallback (fun q => (QueryMachine.Subdivision.encQuery encContext q).length) := by
-  let encQ := QueryMachine.Subdivision.encQuery encContext
-  have hid := budget_id (enc := encQ) (S := fun q => (encQ q).length) (.refl _)
-  have hp := budget_comp_linear hgraph
-    (QueryMachine.Subdivision.encQuery_context_budget encContext hid)
-  have hw := encLayeredParameters_width_budget hp
-  have hf := QueryMachine.Subdivision.encQuery_fromLabel_budget encContext hid
-  have ht := QueryMachine.Subdivision.encQuery_toLabel_budget encContext hid
-  have hq := encLayeredQuery_mk_budget (encLayeredParameters_radix_budget hp)
-    (encLayeredParameters_inputLength_budget hp) (budget_natDiv hf hw) (budget_natMod hf hw)
-    (budget_natDiv ht hw) (budget_natMod ht hw) (budget_const none)
-  have hinl := of_inO (ComputableInO.inl encLayeredQuery encBool)
-  have hcall := budget_comp_linear hinl hq
-  exact hcall
+  unfold encLayeredCallback
+  space [subdivisionLayeredCall]
 
 end Cslib.Complexity.STCON

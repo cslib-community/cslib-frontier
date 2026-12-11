@@ -10,11 +10,10 @@ module
 public import CslibFrontier.Foundations.Analysis.InnerProductSpace.MetricProjection
 public import CslibFrontier.Probability.Minimax
 import CslibFrontier.Foundations.Topology.NonnegSumCompact
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Analysis.SpecialFunctions.Sqrt
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 import Mathlib.Topology.Algebra.InfiniteSum.Basic
@@ -676,8 +675,7 @@ theorem blackwell_expect_dist_sq_le {S : Set E} (hc : IsComplete S) (hS : Convex
             mul_left_comm (strat.prob h _) 2, ← mul_sum, hlin] at hsum
           linarith
         · rw [expectHistory_add, expectHistory_const]
-          push_cast
-          linarith
+          cast_linarith
   have hTpos : (0 : ℝ) < (T : ℝ) := Nat.cast_pos.mpr hT
   have hscale :
       expectHistory strat T []

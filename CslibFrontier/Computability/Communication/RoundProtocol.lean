@@ -46,8 +46,9 @@ solves, as a round protocol, the game of the negated function in Korten's conven
 
 * `Cslib.Communication.RoundProtocol`: protocols with at most `d` messages from `M`.
 * `Cslib.Communication.RoundProtocol.run`, `Cslib.Communication.RoundProtocol.Solves`.
-* `Cslib.Communication.RoundProtocol.swapPlayers`, `Cslib.Communication.RoundProtocol.comap`:
-  exchanging the players and relabelling the inputs.
+* `Cslib.Communication.RoundProtocol.swapPlayers`, `Cslib.Communication.RoundProtocol.comap`,
+  `Cslib.Communication.RoundProtocol.mapOutput`, `Cslib.Communication.RoundProtocol.embedAlphabet`:
+  exchanging the players and relabelling inputs, outputs, and message alphabets.
 * `Cslib.Communication.RoundProtocol.ofProtocol`: a bit protocol as a round protocol.
 * `Cslib.Communication.KWRoundProtocol`, `Cslib.Communication.RoundProtocol.SolvesKW`: round
   protocols for Karchmer–Wigderson games.
@@ -55,7 +56,10 @@ solves, as a round protocol, the game of the negated function in Korten's conven
 ## Main results
 
 * `Cslib.Communication.RoundProtocol.run_swapPlayers`,
-  `Cslib.Communication.RoundProtocol.run_comap`: exchanging the players and relabelling the inputs.
+  `Cslib.Communication.RoundProtocol.run_comap`,
+  `Cslib.Communication.RoundProtocol.run_mapOutput`,
+  `Cslib.Communication.RoundProtocol.run_embedAlphabet`: exchanging the players and relabelling
+  inputs, outputs, and message alphabets.
 * `Cslib.Communication.RoundProtocol.run_ofProtocol`,
   `Cslib.Communication.RoundProtocol.solvesKW_not_ofProtocol`: bit protocols as round protocols.
 
@@ -168,6 +172,41 @@ theorem Solves.comap {d : ℕ} {P : RoundProtocol X Y M Z d} {R : X → Y → Z 
     (P.comap φ ψ).Solves (fun x y => R (φ x) (ψ y)) (φ ⁻¹' A) (ψ ⁻¹' B) :=
   fun x hx y hy => by simpa using h (φ x) hx (ψ y) hy
 
+/-- Post-process the output of a round protocol by `f`. -/
+def mapOutput {Z' : Type*} (f : Z → Z') :
+    {d : ℕ} → RoundProtocol X Y M Z d → RoundProtocol X Y M Z' d
+  | _, .output z => .output (f z)
+  | _, .alice send next => .alice send fun a => (next a).mapOutput f
+  | _, .bob send next => .bob send fun a => (next a).mapOutput f
+
+/-- Post-processing the output applies `f` to `run`. -/
+@[simp] theorem run_mapOutput {Z' : Type*} (f : Z → Z') :
+    ∀ {d : ℕ} (P : RoundProtocol X Y M Z d) (x : X) (y : Y),
+      (P.mapOutput f).run x y = f (P.run x y)
+  | _, .output _, _, _ => rfl
+  | _, .alice send next, x, y => run_mapOutput f (next (send x)) x y
+  | _, .bob send next, x, y => run_mapOutput f (next (send y)) x y
+
+/-- Embed the message alphabet `M` into `M'` via `emb` with retraction `ret`. -/
+def embedAlphabet {M' : Type*} (emb : M → M') (ret : M' → M) :
+    {d : ℕ} → RoundProtocol X Y M Z d → RoundProtocol X Y M' Z d
+  | _, .output z => .output z
+  | _, .alice send next => .alice (emb ∘ send) fun a' => (next (ret a')).embedAlphabet emb ret
+  | _, .bob send next => .bob (emb ∘ send) fun a' => (next (ret a')).embedAlphabet emb ret
+
+/-- Embedding the alphabet with a left inverse `ret ∘ emb = id` preserves `run`. -/
+theorem run_embedAlphabet {M' : Type*} (emb : M → M') (ret : M' → M)
+    (hret : ∀ a, ret (emb a) = a) :
+    ∀ {d : ℕ} (P : RoundProtocol X Y M Z d) (x : X) (y : Y),
+      (P.embedAlphabet emb ret).run x y = P.run x y
+  | _, .output _, _, _ => rfl
+  | _, .alice send next, x, y => by
+    simp only [embedAlphabet, run_alice, Function.comp_apply, hret]
+    exact run_embedAlphabet emb ret hret (next (send x)) x y
+  | _, .bob send next, x, y => by
+    simp only [embedAlphabet, run_bob, Function.comp_apply, hret]
+    exact run_embedAlphabet emb ret hret (next (send y)) x y
+
 /-- A bit protocol of depth at most `d` as a round protocol with `d` messages of one bit. -/
 def ofProtocol : (p : Protocol X Y Z) → (d : ℕ) → p.depth ≤ d → RoundProtocol X Y Bool Z d
   | .output z, _, _ => .output z
@@ -234,6 +273,14 @@ theorem SolvesKW.comap_compl {P : KWRoundProtocol ι M d} {f : (ι → Bool) →
   rw [run_comap]
   intro hxy
   exact h _ _ hx hy (by simp [hxy])
+
+/-- Embedding the message alphabet with a left inverse preserves `SolvesKW`. -/
+theorem SolvesKW.embedAlphabet {M' : Type*} {P : KWRoundProtocol ι M d} {f : (ι → Bool) → Bool}
+    (h : P.SolvesKW f) (emb : M → M') (ret : M' → M) (hret : ∀ a, ret (emb a) = a) :
+    (P.embedAlphabet emb ret).SolvesKW f := by
+  intro x y hx hy
+  rw [run_embedAlphabet emb ret hret]
+  exact h x y hx hy
 
 /-- A bit protocol for the Karchmer–Wigderson game of `f` with Alice holding the input where `f` is
 true solves, as a round protocol, the game of the negation of `f` in Korten's convention. -/

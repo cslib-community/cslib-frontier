@@ -10,19 +10,15 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.Cipher
 public import CslibFrontier.Crypto.Computational.Encryption.Hybrid
 public import CslibFrontier.Languages.Probabilistic.UniformNat
-import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Fin
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
-import CslibFrontier.Crypto.Game.FourHop
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Security against guessing Internet roulette outcomes
@@ -33,7 +29,7 @@ Semantic security gives security for single-zero Internet roulette (`Fin 37`, ou
 making the universal statements over all players stronger. Each bet wins on `18` nonzero
 wheel outcomes and loses on `0` and the remaining `18` outcomes, so an adversary betting against an
 encrypted wheel outcome has concrete Internet roulette advantage
-`nndist Pr[W(r, bet) = 1] (18 / 37)` (`|Pr[W(r, bet) = 1] - 18 / 37|`, p. 22).
+`nnDist Pr[W(r, bet) = 1] (18 / 37)` (`|Pr[W(r, bet) = 1] - 18 / 37|`, p. 22).
 
 In the concrete single-cipher model (`Cipher.oneTimeExperiment`), the explicit `TwoStage` reduction
 `rouletteReduction` asks to distinguish a uniform `r : Fin 37` from `0`, equating the roulette
@@ -169,10 +165,8 @@ theorem succProbability_idealRouletteExperiment {K C : Type}
       ProbComp.eval (idealRouletteExperiment E sampleKey A) =
         (ProbComp.eval (sampleKey >>= fun k => E.encrypt k 0 >>= A)).bind fun bet =>
           (PMF.uniformOfFintype (Fin 37)).map fun r => rouletteWin r bet := by
-    simp only [idealRouletteExperiment, ← bind_assoc, ProbComp.eval_bind, ProbComp.eval_uniform,
-      ProbComp.eval_pure]
-    rw [PMF.bind_comm]
-    rfl
+    simp only [idealRouletteExperiment, ← bind_assoc, ProbComp.eval_uniform, pmf_norm]
+    pmf_swap
   have htrue :
       (ProbComp.eval (idealRouletteExperiment E sampleKey A)) true =
         ENNReal.ofReal (18 / 37) := by
@@ -185,11 +179,11 @@ theorem succProbability_idealRouletteExperiment {K C : Type}
   rw [htrue, ENNReal.toReal_ofReal hnn]
 
 /-- Internet roulette advantage `IRadv[A] := |Pr[W(r, bet) = 1] - 18 / 37|` ([BonehShoup2023],
-Section 2.2.4, p. 22), packaged as a nonnegative real via `nndist`. -/
+Section 2.2.4, p. 22), packaged as a nonnegative real via `nnDist`. -/
 @[expose] noncomputable def rouletteAdvantage {K C : Type}
     (E : Cipher K (Fin 37) C) (sampleKey : ProbComp K)
     (A : C → ProbComp RouletteBet) : ℝ≥0 :=
-  nndist Pr[rouletteExperiment E sampleKey A] (18 / 37 : ℝ)
+  nnDist Pr[rouletteExperiment E sampleKey A] (18 / 37 : ℝ)
 
 private theorem rouletteAdvantage_eq_advantage_ideal {K C : Type}
     (E : Cipher K (Fin 37) C) (sampleKey : ProbComp K)
@@ -198,7 +192,7 @@ private theorem rouletteAdvantage_eq_advantage_ideal {K C : Type}
       Experiment.advantage (rouletteExperiment E sampleKey A)
         (idealRouletteExperiment E sampleKey A) := by
   apply NNReal.eq
-  rw [rouletteAdvantage, coe_nndist, Real.dist_eq, Experiment.coe_advantage,
+  rw [rouletteAdvantage, coe_nnDist, Real.dist_eq, Experiment.coe_advantage,
     succProbability_idealRouletteExperiment]
 
 /-- Explicit `TwoStage` semantic-security reduction for Internet roulette, parameterized by the
@@ -223,12 +217,11 @@ private theorem eval_oneTimeExperiment_rouletteReduction {K C : Type}
       (rouletteReduction (ProbComp.uniform (Fin 37)) A) b) =
       ProbComp.eval (if b then idealRouletteExperiment E sampleKey A
         else rouletteExperiment E sampleKey A) := by
-  simp only [Cipher.oneTimeExperiment, lrExperiment, rouletteReduction,
-    ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind]
-  rw [PMF.bind_comm]
+  simp only [Cipher.oneTimeExperiment, lrExperiment, rouletteReduction, pmf_norm]
   cases b <;>
-    simp [idealRouletteExperiment, rouletteExperiment, ProbComp.eval_bind, PMF.map,
-      Function.comp_def, hvalid]
+    simp only [idealRouletteExperiment, rouletteExperiment, hvalid, Bool.false_eq_true, ↓reduceIte,
+      pmf_norm] <;>
+    pmf_swap
 
 /-- Display (2.7) ([BonehShoup2023], Section 2.2.4, p. 23, and cf. (2.8)): whenever `valid` admits
 every pair `(r, 0)` on `Fin 37`, `rouletteAdvantage` equals the semantic-security distinguishing
@@ -261,7 +254,7 @@ defined directly through `rouletteDEMExperiment`. -/
 @[expose] noncomputable def rouletteDEMAdvantage (keyLen : ℕ → ℕ)
     (encryptSym : ℕ → List Bool → Fin 37 → ProbComp (List Bool))
     (A : ℕ → List Bool → ProbComp RouletteBet) (n : ℕ) : ℝ≥0 :=
-  nndist Pr[rouletteDEMExperiment keyLen encryptSym A n] (18 / 37 : ℝ)
+  nnDist Pr[rouletteDEMExperiment keyLen encryptSym A n] (18 / 37 : ℝ)
 
 /-- Word-level `AdversaryOf (Fin 37)` wrapper around `rouletteReduction`: phase 1 invokes
 `rouletteReduction` with `sampleModNat (width n) 37` and stores `r.val` in the unary state length;
@@ -277,54 +270,6 @@ phase 2 recovers `r` from `state.length % 37`, runs `A n ct`, and evaluates `rou
     let bet ← A n ct
     pure (rouletteWin ⟨state.length % 37, Nat.mod_lt _ (by decide)⟩ bet)
 
-private theorem isPPT_rouletteToDEMAdversary_choose {encIndex : Fin 37 ↪ List Bool}
-    {width : ℕ → ℕ} (hwidth : ComputableInPolyTime width encUnary encUnary)
-    (A : ℕ → List Bool → ProbComp RouletteBet) :
-    Probability.IsPPT (encChoiceOut encIndex)
-      (rouletteToDEMAdversary width A).choose := by
-  have hsample :
-      IsPPTOn (encProd encUnary encBits) encNat
-        (fun p : ℕ × List Bool => ProbComp.sampleModNat (width p.1) 37) :=
-    isPPTOn_sampleModNat (hwidth.comp (ComputableInPolyTime.fst encUnary encBits))
-      (ComputableInPolyTime.const 37)
-  have hmod_unary :
-      ComputableInPolyTime (fun x : ℕ => x % 37) encNat encUnary :=
-    ComputableInPolyTime.binary_to_unary_bounded
-      (ComputableInPolyTime.binary_mod.comp
-        (ComputableInPolyTime.id'.prod (ComputableInPolyTime.const 37)))
-      (ComputableInPolyTime.const 36) (fun x => by omega)
-  have hfin :
-      ComputableInPolyTime
-        (fun x : ℕ => (⟨x % 37, Nat.mod_lt _ (by decide)⟩ : Fin 37))
-        encNat encIndex :=
-    ((ComputableInPolyTime.unary_finMod (by decide : 0 < 37) encIndex).comp hmod_unary).of_enc_eq
-      (fun x => congrArg encIndex (Fin.ext (Nat.mod_mod x 37).symm))
-  exact IsPPTOn.isPPT (by
-    simpa [rouletteToDEMAdversary, rouletteReduction, bind_assoc, pure_bind,
-      Function.comp_def] using hsample.map
-        ((ComputableInPolyTime.of_finite (encOut := encChoiceOut encIndex)
-          fun r : Fin 37 => ((r, (0 : Fin 37)), encUnary r.val)).comp hfin))
-
-private theorem isPPT_rouletteToDEMAdversary_guess (width : ℕ → ℕ)
-    {encBet : RouletteBet ↪ List Bool}
-    {A : ℕ → List Bool → ProbComp RouletteBet} (hA : Probability.IsPPT encBet A) :
-    IsPPTOn encGuessInput encBool
-      (fun p => (rouletteToDEMAdversary width A).guess p.1 p.2.1 p.2.2) := by
-  let encFin37 : Fin 37 ↪ List Bool := encFinite (Fin 37)
-  have hfirst :
-      IsPPTOn encGuessInput encBet (fun p : ℕ × List Bool × List Bool => A p.1 p.2.2) :=
-    hA.on.preprocess (prepare := fun p : ℕ × List Bool × List Bool => (p.1, p.2.2)) (by fun_prop)
-  have hidx :
-      ComputableInPolyTime
-        (fun p : (ℕ × List Bool × List Bool) × RouletteBet =>
-          (⟨p.1.2.1.length % 37, Nat.mod_lt _ (by decide)⟩ : Fin 37))
-        (encProd encGuessInput encBet) encFin37 :=
-    (ComputableInPolyTime.unary_finMod (by decide : 0 < 37) encFin37).comp
-      (ComputableInPolyTime.length_bits_comp (by fun_prop))
-  simpa [rouletteToDEMAdversary] using hfirst.map_with
-    ((ComputableInPolyTime.of_finite (encOut := encBool)
-      fun q : Fin 37 × RouletteBet => rouletteWin q.1 q.2).comp (hidx.prod (by fun_prop)))
-
 /-- Whenever `width` is polynomial-time computable in unary and `A` is uniform strict PPT,
 `rouletteToDEMAdversary width A` is a uniform strict PPT `AdversaryOf (Fin 37)`. -/
 theorem isPPT_rouletteToDEMAdversary {encIndex : Fin 37 ↪ List Bool}
@@ -332,8 +277,23 @@ theorem isPPT_rouletteToDEMAdversary {encIndex : Fin 37 ↪ List Bool}
     (hwidth : ComputableInPolyTime width encUnary encUnary)
     {A : ℕ → List Bool → ProbComp RouletteBet} (hA : Probability.IsPPT encBet A) :
     AdversaryOf.IsPPT encIndex (rouletteToDEMAdversary width A) where
-  choose := isPPT_rouletteToDEMAdversary_choose hwidth A
-  guess := isPPT_rouletteToDEMAdversary_guess width hA
+  choose := by
+    have _ : IsPPTOn (encProd encUnary encBits) encNat fun p : ℕ × List Bool =>
+        ProbComp.sampleModNat (width p.1) 37 :=
+      isPPTOn_sampleModNat (by realize_ppt) (.const 37)
+    have hfin : ComputableInPolyTime
+        (fun x : ℕ => (⟨x % 37, Nat.mod_lt _ (by decide)⟩ : Fin 37)) encNat encIndex :=
+      ((ComputableInPolyTime.unary_finMod (by decide : 0 < 37) encIndex).comp
+        (ComputableInPolyTime.binary_to_unary_bounded (by realize_ppt) (.const 36)
+          (fun x => by omega))).of_enc_eq fun x =>
+        congrArg encIndex (Fin.ext (Nat.mod_mod x 37).symm)
+    have _ := (ComputableInPolyTime.of_finite (encOut := encChoiceOut encIndex)
+      fun r : Fin 37 => ((r, (0 : Fin 37)), encUnary r.val)).comp hfin
+    simp only [rouletteToDEMAdversary, rouletteReduction, bind_assoc, pure_bind]
+    realize_ppt
+  guess := by
+    have _ := ComputableInPolyTime.unary_finMod (by decide : 0 < 37) (encFinite (Fin 37))
+    realize_ppt [rouletteToDEMAdversary]
 
 private noncomputable def rouletteModGame (keyLen : ℕ → ℕ)
     (encryptSym : ℕ → List Bool → Fin 37 → ProbComp (List Bool))
@@ -353,17 +313,15 @@ private theorem eval_demKeyGame_rouletteToDEMAdversary (width keyLen : ℕ → �
       (ProbComp.eval (ProbComp.sampleModNat (width n) 37)).bind
         (rouletteModGame keyLen encryptSym A n b) := by
   simp only [demKeyGame, demKeyGameOn, rouletteToDEMAdversary, rouletteReduction,
-    ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.msgs, ↓reduceIte, ProbComp.eval_bind,
-    ProbComp.eval_pure, PMF.bind_bind]
-  rw [PMF.bind_comm]
-  congr 1; funext x
+    ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.msgs, ↓reduceIte, pmf_norm]
+  pmf_swap with x
   have hlen :
       (⟨(encUnary (x % 37)).length % 37, Nat.mod_lt _ (by decide)⟩ : Fin 37) =
         ⟨x % 37, Nat.mod_lt _ (by decide)⟩ := by
     apply Fin.ext
     simp only [encUnary_apply, List.length_replicate]
     exact Nat.mod_eq_of_lt (Nat.mod_lt x (by decide))
-  simp only [PMF.pure_bind, hlen, rouletteModGame, ProbComp.eval_bind, ProbComp.eval_pure]
+  simp only [hlen, rouletteModGame, pmf_norm]
 
 private theorem eval_uniform_rouletteModGame (keyLen : ℕ → ℕ)
     (encryptSym : ℕ → List Bool → Fin 37 → ProbComp (List Bool))
@@ -408,15 +366,13 @@ theorem rouletteDEMAdvantage_le_demKeyGame_add (width keyLen : ℕ → ℕ)
         (demKeyGame keyLen encryptSym (rouletteToDEMAdversary width A) false n)
         (demKeyGame keyLen encryptSym (rouletteToDEMAdversary width A) true n) +
         (74 : ℝ≥0) / 2 ^ width n := by
-  let E : Cipher (List Bool) (Fin 37) (List Bool) := wordCipher encryptSym (fun _ _ _ => none) n
-  let sampleKey := BitString.sampleList (keyLen n)
-  have h0 := (Game.advantage_comm _ _).trans_le
-    (advantage_demKeyGame_rouletteMod_le width keyLen encryptSym A false n)
-  have h1 := (Game.advantage_comm _ _).trans_le
-    (advantage_demKeyGame_rouletteMod_le width keyLen encryptSym A true n)
-  change rouletteAdvantage E sampleKey (A n) ≤ _
+  have h0 := advantage_demKeyGame_rouletteMod_le width keyLen encryptSym A false n
+  have h1 := advantage_demKeyGame_rouletteMod_le width keyLen encryptSym A true n
+  simp only [Bool.false_eq_true, ↓reduceIte, rouletteDEMExperiment] at h0 h1
+  change rouletteAdvantage (wordCipher encryptSym (fun _ _ _ => none) n)
+    (BitString.sampleList (keyLen n)) (A n) ≤ _
   rw [rouletteAdvantage_eq_advantage_ideal]
-  exact (Game.advantage_four_hop_le h0 h1).trans_eq (by ring)
+  game_trans using [h0, le_rfl, h1]
 
 /-- Asymptotic Theorem 2.9 ([BonehShoup2023], Section 2.2.4, p. 23): under
 `DEMOneTimeKeyINDCPAOf encIndex keyLen encryptSym`, every uniform strict PPT adversary
@@ -427,14 +383,8 @@ theorem DEMOneTimeKeyINDCPAOf.negligible_rouletteDEMAdvantage
     (hdem : DEMOneTimeKeyINDCPAOf encIndex keyLen encryptSym)
     {A : ℕ → List Bool → ProbComp RouletteBet} (hA : Probability.IsPPT encBet A) :
     Negligible (rouletteDEMAdvantage keyLen encryptSym A) := by
-  have hadv :
-      Negligible (fun n => Experiment.advantage
-        (demKeyGame keyLen encryptSym (rouletteToDEMAdversary id A) false n)
-        (demKeyGame keyLen encryptSym (rouletteToDEMAdversary id A) true n)) :=
-    hdem (rouletteToDEMAdversary id A)
-      (isPPT_rouletteToDEMAdversary ComputableInPolyTime.id' hA)
-  exact negligible_of_le
-    (hadv.add_fun (by simpa only [Nat.cast_ofNat, id_eq] using negligible_const_div_two_pow 74))
-    (rouletteDEMAdvantage_le_demKeyGame_add id keyLen encryptSym A)
+  have _ := hdem (rouletteToDEMAdversary id A)
+    (isPPT_rouletteToDEMAdversary ComputableInPolyTime.id' hA)
+  negligible using rouletteDEMAdvantage_le_demKeyGame_add id keyLen encryptSym A
 
 end Cslib.Crypto.Encryption

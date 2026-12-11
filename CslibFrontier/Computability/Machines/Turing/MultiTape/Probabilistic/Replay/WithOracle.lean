@@ -52,9 +52,9 @@ namespace ReplayWithOracle
 abbrev Control (State : Type) := Option Bool × Option State
 
 /-- Change replay control and move only the saved-coin head, leaving all channels untouched. -/
-@[expose] def advance (next : Option (Control State)) (move : SignType) :
+@[expose] def advance (next : Option (Control State)) :
     MultiTapeMachine.Action (k + 1) Bool (Control State) Oracle :=
-  .step (AuxiliaryTape.move next move) (fun _ => none) (fun _ => 0)
+  .step (AuxiliaryTape.move next 1) (fun _ => none) (fun _ => 0)
 
 /-- Extend a source instruction to the saved-coin tape and return to the read phase.
 The instruction's query buffers and answer-head moves are retained verbatim. -/
@@ -72,9 +72,9 @@ source instruction. The controller ignores its own private random bits. -/
   initial := (none, some machine.initial)
   tr state symbol work answer _ := match state with
     | (none, source) => match work (Fin.last k) with
-      | none => ReplayWithOracle.advance none 0
-      | some bit => ReplayWithOracle.advance (some (some bit, source)) 1
-    | (some _, none) => ReplayWithOracle.advance (some (none, none)) 0
+      | none => .step (Turing.Action.idle none) (fun _ => none) (fun _ => 0)
+      | some bit => ReplayWithOracle.advance (some (some bit, source))
+    | (some _, none) => .step (Turing.Action.idle (some (none, none))) (fun _ => none) (fun _ => 0)
     | (some bit, some source) => ReplayWithOracle.execute
         (machine.tr source symbol (fun i => work i.castSucc) answer bit)
 
@@ -96,7 +96,7 @@ theorem run_two [DecidableEq Oracle] {Query : Type} {spec : OracleSpec Query}
   cases hs : cfg.tapes.state with
   | none =>
     simp only [map_pure]
-    exact congrArg pure (by simpa [hs] using step_move cfg tape (position + 1) (some bit) none 0)
+    simp only [Config.step_idle, config, Cfg.withState, hs, SignType.coe_one]
   | some state =>
     dsimp only
     cases ht : machine.tr state cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols
@@ -116,7 +116,7 @@ theorem run_stop [DecidableEq Oracle] {Query : Type} {spec : OracleSpec Query}
       pure (stopped cfg tape position) := by
   simp only [runConfigFrom, MultiTapeMachine.runConfigFrom, config_state,
     config_inputSymbol, config_workTapeSymbols_last,
-    config_answerSymbols, replayWithOracle, hcell, advance, map_pure, pure_bind]
+    config_answerSymbols, replayWithOracle, hcell, map_pure, pure_bind]
   rw [step_stop]
 
 /-- Replay a stored sequence in `2 * coins.length + 1` transitions, including the final stop.

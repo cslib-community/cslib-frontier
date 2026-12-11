@@ -1,17 +1,15 @@
 /-
-Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Copyright (c) 2026 Mayank Rathee, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Mayank Rathee, Phillipp Schoppmann
 -/
 
 module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.SIS.MR07Asymptotic
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
-import CslibFrontier.Foundations.Analysis.Lattice.Minimum
-import CslibFrontier.Probability.PMF.Event
-import Mathlib.Data.Fintype.Pigeonhole
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Tests for `CslibFrontier/Crypto/Computational/SIS/MR07Asymptotic.lean`
@@ -19,11 +17,12 @@ import Mathlib.Data.Fintype.Pigeonhole
 Non-vacuity and boundary checks across the `module` boundary:
 
 1. **Positive non-vacuity (`mr07AjtaiParams`):** concrete parameter evaluation at `κ = 0, 1`,
-   instantiation of `collisionResistantForOn_ajtaiWordHash_mr07AjtaiParams` (showing every
-   hypothesis of `collisionResistantForOn_ajtaiWordHash_of_worstCaseSIVPHard` is discharged by
-   `mr07AjtaiParams` with only `WorstCaseSIVPHard` remaining), and an explicit pigeonhole proof
-   that every key `d = ⟨κ, A⟩` admits two distinct `m`-bit words with the same
-   `ajtaiWordHash mr07AjtaiParams` digest (so collision resistance is non-vacuous).
+   instantiation of `collisionResistantForOn_ajtaiWordHash_mr07AjtaiParams`,
+   `SISEll2_of_worstCaseSIVPHard`, and `mr07GIVPReduction_solves_{givp,sivp}_frequently` at
+   concrete `γ κ = n κ · (log (n κ + 2))²` (plus the `P₀` boundary `m 0 = 4, β 0 = 0 < √(m 0)`),
+   and an explicit pigeonhole proof that every key `d = ⟨κ, A⟩` admits two distinct `m`-bit
+   words with the same `ajtaiWordHash mr07AjtaiParams` digest (so collision resistance is
+   non-vacuous).
 2. **Negative witness (`not_worstCaseSIVPHard_dim_one`):** `¬ WorstCaseSIVPHard (fun _ => 1)
    (fun _ => 1)`, witnessed by the strict-PPT identity program `fun inp => pure inp.basisB`
    returning the input `1 × 1` integer basis directly as an exact `SIVP_1` solution.
@@ -57,29 +56,110 @@ private example :
   simp only [mr07AjtaiParams, Nat.reduceAdd, hclog2, Nat.reduceMul, hsq]
   decide
 
-/-- Positive instantiation: concrete `γ κ = n · (log (n + 2))²` discharges the `ω(n log n)`
-approximation-factor hypothesis of `collisionResistantForOn_ajtaiWordHash_mr07AjtaiParams`,
-yielding collision resistance of `ajtaiWordHash mr07AjtaiParams` from worst-case
-`SIVP_{n log² n}`. -/
-private example
-    (hSIVP : WorstCaseSIVPHard mr07AjtaiParams.n
-      fun κ => (mr07AjtaiParams.n κ : ℝ) * (Real.log ((mr07AjtaiParams.n κ : ℝ) + 2)) ^ 2) :
-    CollisionResistantForOn mr07AjtaiParams.encInput (ajtaiSetup mr07AjtaiParams)
-      (ajtaiWordHash mr07AjtaiParams)
-      (fun _ d s => s.length == mr07AjtaiParams.m d.secParam) := by
-  refine collisionResistantForOn_ajtaiWordHash_mr07AjtaiParams (fun C => ?_) hSIVP
+private theorem mr07AjtaiParams_log_sq_omega (C : ℝ) :
+    ∀ᶠ κ : ℕ in atTop,
+      C * (mr07AjtaiParams.n κ : ℝ) * Real.log ((mr07AjtaiParams.n κ : ℝ) + 2) ≤
+        (mr07AjtaiParams.n κ : ℝ) * (Real.log ((mr07AjtaiParams.n κ : ℝ) + 2)) ^ 2 := by
   have htend : Tendsto (fun κ : ℕ => Real.log (((κ + 1 : ℕ) : ℝ) + 2)) atTop atTop :=
     Real.tendsto_log_atTop.comp
       ((tendsto_natCast_atTop_atTop.comp (tendsto_add_atTop_nat 1)).atTop_add tendsto_const_nhds)
   filter_upwards [htend.eventually_ge_atTop C] with κ hκ
   have hlog_nn : 0 ≤ Real.log ((mr07AjtaiParams.n κ : ℝ) + 2) :=
-    Real.log_nonneg (by dsimp only [mr07AjtaiParams]; push_cast; linarith)
+    Real.log_nonneg (by dsimp only [mr07AjtaiParams]; cast_linarith)
   calc C * (mr07AjtaiParams.n κ : ℝ) * Real.log ((mr07AjtaiParams.n κ : ℝ) + 2)
       ≤ Real.log ((mr07AjtaiParams.n κ : ℝ) + 2) * (mr07AjtaiParams.n κ : ℝ) *
           Real.log ((mr07AjtaiParams.n κ : ℝ) + 2) := by
         have hκ' : C ≤ Real.log ((mr07AjtaiParams.n κ : ℝ) + 2) := hκ
         gcongr
     _ = (mr07AjtaiParams.n κ : ℝ) * (Real.log ((mr07AjtaiParams.n κ : ℝ) + 2)) ^ 2 := by ring
+
+private theorem mr07AjtaiParams_sivp_omega_of {γ : ℕ → ℝ}
+    (hγ : ∀ C : ℝ, ∀ᶠ κ : ℕ in atTop,
+      C * (mr07AjtaiParams.n κ : ℝ) * Real.log ((mr07AjtaiParams.n κ : ℝ) + 2) ≤ γ κ) (C : ℝ) :
+    ∀ᶠ κ : ℕ in atTop,
+      C * Real.sqrt (Real.log ((κ : ℝ) + 2)) * (mr07AjtaiParams.β κ : ℝ) *
+        Real.sqrt (mr07AjtaiParams.n κ) ≤ γ κ := by
+  filter_upwards [hγ (18 * max C 0)] with κ hκ
+  have hnn : 0 ≤ Real.sqrt (Real.log ((κ : ℝ) + 2)) * (mr07AjtaiParams.β κ : ℝ) *
+      Real.sqrt (mr07AjtaiParams.n κ) := by positivity
+  rw [show C * Real.sqrt (Real.log ((κ : ℝ) + 2)) * (mr07AjtaiParams.β κ : ℝ) *
+      Real.sqrt (mr07AjtaiParams.n κ) = C * (Real.sqrt (Real.log ((κ : ℝ) + 2)) *
+        (mr07AjtaiParams.β κ : ℝ) * Real.sqrt (mr07AjtaiParams.n κ)) by ring]
+  exact (mul_le_mul_of_nonneg_right (le_max_left C 0) hnn).trans
+    ((mul_le_mul_of_nonneg_left (mr07AjtaiParams_smoothing_bound κ) (le_max_right C 0)).trans
+      (by simpa only [mul_assoc, mul_left_comm] using hκ))
+
+/-- Positive instantiations: concrete `γ κ = n · (log (n + 2))²` discharges the `ω(n log n)`
+approximation-factor hypothesis of `collisionResistantForOn_ajtaiWordHash_mr07AjtaiParams` and
+`SISEll2_of_worstCaseSIVPHard`, yielding both `SISEll2 mr07AjtaiParams` and collision resistance
+of `ajtaiWordHash mr07AjtaiParams` from worst-case `SIVP_{n log² n}`. -/
+private example
+    (hSIVP : WorstCaseSIVPHard mr07AjtaiParams.n
+      fun κ => (mr07AjtaiParams.n κ : ℝ) * (Real.log ((mr07AjtaiParams.n κ : ℝ) + 2)) ^ 2) :
+    SISEll2 mr07AjtaiParams ∧
+      CollisionResistantForOn mr07AjtaiParams.encInput (ajtaiSetup mr07AjtaiParams)
+        (ajtaiWordHash mr07AjtaiParams)
+        (fun _ d s => s.length == mr07AjtaiParams.m d.secParam) := by
+  refine ⟨SISEll2_of_worstCaseSIVPHard mr07ParamPolyTime_mr07AjtaiParams
+    (Eventually.of_forall Nat.succ_pos) (Eventually.of_forall mr07AjtaiParams_hq_bound)
+    (mr07AjtaiParams_sivp_omega_of mr07AjtaiParams_log_sq_omega) hSIVP, ?_⟩
+  exact collisionResistantForOn_ajtaiWordHash_mr07AjtaiParams mr07AjtaiParams_log_sq_omega hSIVP
+
+/-- Boundary witness: `collisionResistantForOn_ajtaiWordHash_of_worstCaseSIVPHard` and both
+`mr07GIVPReduction_solves_{givp,sivp}_frequently` require neither `1 ≤ P.m` nor `1 ≤ P.β`
+(and CR needs `√(P.m κ) ≤ P.β κ` only eventually); patching `κ = 0` to `m 0 = 4`, `β 0 = 0`
+preserves Ajtai collision resistance and both worst-case reduction consequences. -/
+private example {γ : ℕ → ℝ}
+    (hγ : ∀ C : ℝ, ∀ᶠ κ : ℕ in atTop,
+      C * (mr07AjtaiParams.n κ : ℝ) * Real.log ((mr07AjtaiParams.n κ : ℝ) + 2) ≤ γ κ)
+    (hSIVP : WorstCaseSIVPHard mr07AjtaiParams.n γ)
+    {F : ({ mr07AjtaiParams with
+        m := fun κ => if κ = 0 then 4 else mr07AjtaiParams.m κ
+        β := fun κ => if κ = 0 then 0 else mr07AjtaiParams.β κ } : SISParams).Solver}
+    (hF : F.IsPPT)
+    (hadv : ¬ Negligible fun κ => sisEll2Advantage (mr07AjtaiParams.q κ)
+      ((if κ = 0 then 0 else mr07AjtaiParams.β κ : ℕ) : ℝ) (F κ)) :
+    let P₀ : SISParams :=
+      { mr07AjtaiParams with
+        m := fun κ => if κ = 0 then 4 else mr07AjtaiParams.m κ
+        β := fun κ => if κ = 0 then 0 else mr07AjtaiParams.β κ }
+    CollisionResistantForOn P₀.encInput (ajtaiSetup P₀) (ajtaiWordHash P₀)
+        (fun _ d s => s.length == P₀.m d.secParam) ∧
+      (∃ c : ℕ, IsPPTOn GIVPInput.enc IntTable.enc (mr07GIVPReduction P₀ c F) ∧
+        ∃ᶠ κ in atTop, ∀ (B : Matrix (Fin (P₀.n κ)) (Fin (P₀.n κ)) ℤ) (hB : B.det ≠ 0),
+          1 - (1 / 4 : ℝ) * (2 : ℝ) ^ (-(κ : ℤ)) ≤
+            ((ProbComp.eval (mr07GIVPReduction P₀ c F ⟨κ, RowTable.ofMatrix B⟩)).toOuterMeasure
+              {T | ∃ S : Matrix (Fin (P₀.n κ)) (Fin (P₀.n κ)) ℤ, T = RowTable.ofMatrix S ∧
+                GIVP.IsSolution
+                  (fun L => ZLattice.smoothingParameter L (mr07Eps (P₀.m κ) (P₀.β κ) κ c))
+                  (8 * (P₀.β κ : ℝ) * Real.sqrt (P₀.n κ))
+                  (intLattice B) (intColCast B S hB)}).toReal) ∧
+      (∃ c : ℕ, IsPPTOn GIVPInput.enc IntTable.enc (mr07GIVPReduction P₀ c F) ∧
+        ∃ᶠ κ in atTop, ∀ (B : Matrix (Fin (P₀.n κ)) (Fin (P₀.n κ)) ℤ) (hB : B.det ≠ 0),
+          1 - (1 / 4 : ℝ) * (2 : ℝ) ^ (-(κ : ℤ)) ≤
+            ((ProbComp.eval (mr07GIVPReduction P₀ c F ⟨κ, RowTable.ofMatrix B⟩)).toOuterMeasure
+              {T | ∃ S : Matrix (Fin (P₀.n κ)) (Fin (P₀.n κ)) ℤ, T = RowTable.ofMatrix S ∧
+                SIVP.IsSolution (γ κ) (intLattice B) (intColCast B S hB)}).toReal) := by
+  intro P₀
+  have _ := mr07ParamPolyTime_mr07AjtaiParams.hm
+  have _ := mr07ParamPolyTime_mr07AjtaiParams.hβ
+  have hP₀ : MR07ParamPolyTime P₀ :=
+    ⟨mr07ParamPolyTime_mr07AjtaiParams.hn, by dsimp only [P₀]; realize_ppt,
+      by dsimp only [P₀]; realize_ppt, mr07ParamPolyTime_mr07AjtaiParams.hq⟩
+  have hn₀ : ∀ᶠ κ in atTop, 1 ≤ P₀.n κ := Eventually.of_forall Nat.succ_pos
+  have hq₀ : ∀ᶠ κ in atTop, 64 * (P₀.n κ) ^ 2 * P₀.m κ * (P₀.β κ) ^ 2 ≤ (P₀.q κ) ^ 2 := by
+    filter_upwards [eventually_ge_atTop 1] with κ hκ
+    simpa [P₀, Nat.ne_of_gt hκ] using mr07AjtaiParams_hq_bound κ
+  have hγ₀ : ∀ C : ℝ, ∀ᶠ κ : ℕ in atTop,
+      C * Real.sqrt (Real.log ((κ : ℝ) + 2)) * (P₀.β κ : ℝ) * Real.sqrt (P₀.n κ) ≤ γ κ := by
+    intro C
+    filter_upwards [mr07AjtaiParams_sivp_omega_of hγ C, eventually_ge_atTop 1] with κ hκ hκ1
+    simpa [P₀, Nat.ne_of_gt hκ1] using hκ
+  refine ⟨collisionResistantForOn_ajtaiWordHash_of_worstCaseSIVPHard hP₀ hn₀ hq₀ ?_ hγ₀ hSIVP,
+    mr07GIVPReduction_solves_givp_frequently hP₀ hn₀ hq₀ hF hadv,
+    mr07GIVPReduction_solves_sivp_frequently hP₀ hn₀ hq₀ hγ₀ hF hadv⟩
+  filter_upwards [eventually_ge_atTop 1] with κ hκ
+  simpa [P₀, Nat.ne_of_gt hκ] using mr07AjtaiParams_sqrt_m_le_β κ
 
 /-- Explicit pigeonhole collision witness: because `q^n < 2^m` (`mr07AjtaiParams_compresses`),
 every key `d = ⟨κ, A⟩` of `ajtaiWordHash mr07AjtaiParams` has two distinct `m`-bit words with the
@@ -126,9 +206,8 @@ private theorem sivp_one_of_dim_one (B : Matrix (Fin 1) (Fin 1) ℤ) (hB : B.det
     rw [Submodule.mem_span_singleton] at hv_span
     obtain ⟨k, rfl⟩ := hv_span
     have hk : k ≠ 0 := fun h => hv0 (by simp [h])
-    have hk1 : (1 : ℝ) ≤ |(k : ℝ)| := by exact_mod_cast Int.one_le_abs hk
     rw [← Int.cast_smul_eq_zsmul ℝ, norm_smul, Real.norm_eq_abs]
-    nlinarith [norm_nonneg (intCol B 0)]
+    cast_nlinarith [Int.one_le_abs hk, norm_nonneg (intCol B 0)]
   have hlam_ge :
       ‖intCol B 0‖ ≤
         ZLattice.successiveMinimum (intLattice B) (Module.finrank ℤ (intLattice B)) :=
@@ -145,8 +224,8 @@ by the strict-PPT identity algorithm `fun inp => pure inp.basisB`. -/
 private theorem not_worstCaseSIVPHard_dim_one :
     ¬ WorstCaseSIVPHard (fun _ => 1) (fun _ => 1) := by
   intro hHard
-  have hPPT : IsPPTOn GIVPInput.enc IntTable.enc (fun inp : GIVPInput => pure inp.basisB) :=
-    (by fun_prop : ComputableInPolyTime GIVPInput.basisB GIVPInput.enc IntTable.enc).isPPTOn
+  have hPPT : IsPPTOn GIVPInput.enc IntTable.enc (fun inp : GIVPInput => pure inp.basisB) := by
+    realize_ppt
   refine hHard (fun inp => pure inp.basisB) hPPT (Frequently.of_forall fun κ B hB => ?_)
   have hmem :
       RowTable.ofMatrix B ∈

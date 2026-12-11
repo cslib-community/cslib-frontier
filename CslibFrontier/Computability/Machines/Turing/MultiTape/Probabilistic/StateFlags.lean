@@ -13,9 +13,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Nond
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.AcceptCount
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ReplayInput
+import CslibFrontier.Tactic.Space
 
 /-!
 # Replaying the state of a fair-coin table
@@ -122,14 +122,12 @@ theorem lastFlag (machine : MultiTapePTM k Bool State) (φ : Option State → Bo
       (fun p : List Bool × List Bool =>
         φ (machine.stepCoins p.1 (Cfg.init machine.initial p.2)).state)
       (encProd encBits encBits) encBool fun p => (encProd encBits encBits p).length := by
-  have hrun := of_inO (MultiTapePTM.computableInDegree_runClosedCoins (machine.flag φ)).inO_one
-  have hrev := budget_comp_linear bitsReverse hrun
-  have hbits : ComputableInSpace (fun l : List Bool => l) encBits (encList encBool)
-      fun l => (encBits l).length :=
-    of_inO ComputableInDegree.bitsToList.inO_one
-  refine (budget_headD (φ (some machine.initial)) (budget_comp_linear hbits hrev)).of_enc_eq
-    fun p => congrArg encBool ?_
-  rw [← MultiTapePTM.getLastD_runClosedCoins_flag machine φ]
-  simp
+  have := of_inO (MultiTapePTM.computableInDegree_runClosedCoins (machine.flag φ)).inO_one
+  refine (by space : ComputableInSpace (fun p : List Bool × List Bool =>
+      ((machine.flag φ).runClosedCoins p.1 p.2).reverse.getD 0 (φ (some machine.initial)))
+      (encProd encBits encBits) encBool fun p => (encProd encBits encBits p).length).of_enc_eq
+    fun p => congrArg encBool <| by
+      rw [← MultiTapePTM.getLastD_runClosedCoins_flag machine φ]
+      simp [List.getD_eq_getElem?_getD, ← List.head?_eq_getElem?]
 
 end Turing.MultiTapeTM.ComputableInSpace

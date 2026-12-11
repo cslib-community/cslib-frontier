@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Deterministic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ToSingleTape.Defs
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.Palindrome
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WordsCfg
 import CslibFrontier.Computability.Machines.Turing.MultiTape.TapeLemmas
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ToSingleTape.Correct
-import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.WordsCfg
 import Mathlib.Tactic.Ring
 
 /-!
@@ -127,20 +127,6 @@ private lemma moveInputPos_neg_one_val {n : ℕ} (p : Fin (n + 2)) (h : p.val �
   rw [show (-1 : SignType) = .neg from rfl,
     moveInputPos_neg_of_ne_left p fun h' => h (by subst h'; rfl)]
 
-private lemma update_tapeOfList_take {i : ℕ} (hi : i < x.length) :
-    Function.update (tapeOfList (x.take i)) (i : ℤ) (some x[i]) = tapeOfList (x.take (i + 1)) := by
-  funext z
-  rcases z with m | m
-  · by_cases hm : m = i
-    · subst hm
-      simp [Function.update]
-    · have : (Int.ofNat m) ≠ (i : ℤ) := by simpa using hm
-      rw [Function.update_of_ne this]
-      change (x.take i)[m]? = (x.take (i + 1))[m]?
-      simp only [List.getElem?_take]
-      split_ifs <;> first | rfl | omega
-  · rfl
-
 private lemma inputSymbol_palCfg {q : Option PalState} {tape : ℤ → Option Bool} {pos : ℤ}
     {out : List Bool} {p : Fin (x.length + 2)} {i : ℕ} (hp : p.val = i + 1) (hi : i < x.length) :
     (palCfg x q p tape pos out).inputSymbol = some x[i] :=
@@ -165,7 +151,7 @@ private lemma runFrom_copy {i : ℕ} (hi : i ≤ x.length) :
     have hi' : i < x.length := by omega
     rw [runFrom_succ, ih hi'.le, step_palCfg, inputSymbol_palCfg rfl hi', apply_palCfg]
     simp only [palTr, Option.elim_some, List.append_nil, Option.toList_none]
-    rw [update_tapeOfList_take hi']
+    rw [update_tapeOfList_take x hi']
     congr 1
     · exact Fin.ext (moveInputPos_one_val _ (by simp; omega))
 

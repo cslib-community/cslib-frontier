@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.AcceptCount
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ReplayVerdict
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.StateFlags
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Alternating time within deterministic space
@@ -125,7 +126,9 @@ theorem gameValue_eq_true_iff (input : List Bool) (n : ℕ) (u : List Bool) :
 private theorem haltedAfter_of_runsInTime {input : List Bool} {t : ℕ}
     (h : atm.toPTM.toNTM.RunsInTime input t) {u : List Bool} (hu : u.length = t) :
     atm.haltedAfter (input, u) = true := by
-  rw [haltedAfter, cfgAfter, state_stepCoins_eq_none h (by simpa using hu)]
+  have hhalted := atm.toPTM.halted_stepCoins (coins := u.reverse) h
+    (by simpa only [List.length_reverse] using hu.ge)
+  rw [haltedAfter, cfgAfter, hhalted]
   rfl
 
 /-- **Membership is the value of the game.** Under a time bound `t`, `a ∈ A` exactly when the
@@ -194,7 +197,6 @@ theorem computableInSpace_gameValue {m : α → ℕ}
     fun a u hu => ?_).weaken (.of_le_linear 7 3 fun a => by
       have := Nat.log2_le_self (enc a).length
       omega)
-  simp only [encProd_apply, List.length_append, length_delimit, encBits_apply]
-  omega
+  enc_len
 
 end Turing.MultiTapeATM

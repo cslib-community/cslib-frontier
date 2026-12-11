@@ -10,9 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation.Circuit
 public import Mathlib.Analysis.Asymptotics.Defs
 import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Exponentially small correlation below `(1 + 1/(2A)) n` gates
@@ -62,13 +60,8 @@ universe v
 
 /-- From a squared bound to an absolute bound with half the exponent. -/
 theorem abs_le_two_rpow_of_sq_le {y γ : ℝ} {n : ℕ}
-    (h : y ^ 2 ≤ (2 : ℝ) ^ (-(2 * γ) * n)) : |y| ≤ (2 : ℝ) ^ (-γ * n) := by
-  apply abs_le_of_sq_le_sq _ (by positivity)
-  have hsq : ((2 : ℝ) ^ (-γ * n)) ^ 2 = (2 : ℝ) ^ (-(2 * γ) * n) := by
-    rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num)]
-    push_cast
-    ring_nf
-  rwa [hsq]
+    (h : y ^ 2 ≤ (2 : ℝ) ^ (-(2 * γ) * n)) : |y| ≤ (2 : ℝ) ^ (-γ * n) :=
+  abs_le_of_sq_le_sq (h.trans_eq (by real_log)) (by positivity)
 
 /-- The rate in two forms: `2 (c* - c)/(2L) = (1/2 - A (c - 1)) / (1 + A)`, where
 `c* = 1 + 1/(2A)` and `L = 1 + 1/A`. -/

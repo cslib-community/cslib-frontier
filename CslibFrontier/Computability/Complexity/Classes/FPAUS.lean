@@ -70,7 +70,7 @@ precision `q` (since the failure probability `≤ 1 / 2` may vary with `q`). -/
 structure IsFPAUS (enc : α ↪ List Bool) (W : α → Finset (List Bool))
     (S : α → ℕ → ProbComp (Option (List Bool))) : Prop where
   /-- The sampler runs in strict polynomial time on the encoded instance and unary precision. -/
-  isPPTOn : IsPPTOn (encProd enc encUnary) (encOption encBits) (Function.uncurry S)
+  isPPTOn : IsPPTOn (encProd enc encUnary) (encSilentOption encBits) (Function.uncurry S)
   /-- A successful run always outputs a witness. -/
   valid : ∀ x q w, w ∉ W x → ProbComp.eval (S x q) (some w) = 0
   /-- On a nonempty instance the probability of failure is at most one half. -/

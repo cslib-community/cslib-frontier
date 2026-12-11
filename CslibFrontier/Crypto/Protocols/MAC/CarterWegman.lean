@@ -8,29 +8,19 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction
-public import CslibFrontier.Crypto.Encoding
-public import CslibFrontier.Crypto.Game.Forgery
-public import CslibFrontier.Foundations.Data.BitString.List.Operations
 public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
-public import CslibFrontier.Languages.Probabilistic.Simulation
 public import CslibFrontier.Probability.HashFamily
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Crypto.Game.Forgery
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Simulation
 import CslibFrontier.Probability.HashFamily.UniformOffset
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Carter–Wegman message authentication codes from Δ-universal hashing
@@ -49,11 +39,10 @@ Theorem 7.12). Because each `(k, r, m)` admits a unique valid tag, strong and or
 unforgeability coincide.
 
 This module develops the core information-theoretic Carter–Wegman experiments (zero-query, one-time,
-and adaptive multi-query issued-counter MACs with zero query degradation [WegmanCarter1981]), the
-arbitrary-pad and single-query PRF-pad hybrid bounds, and the shared word-level stateful
-`prfLogDistinguisher` reduction framework consumed by the stateful nonce-based
-(`CarterWegman.Nonce`), randomized-nonce (`CarterWegman.RandomNonce`), and concrete hash
-(`CarterWegman.Instantiations`) modules.
+and adaptive multi-query issued-counter MACs with zero query degradation [WegmanCarter1981]) and
+the shared word-level stateful `prfLogDistinguisher` reduction framework consumed by the stateful
+nonce-based (`CarterWegman.Nonce`), randomized-nonce (`CarterWegman.RandomNonce`), and concrete
+hash (`CarterWegman.Instantiations`) modules.
 
 ## Main definitions
 
@@ -75,17 +64,6 @@ arbitrary-pad and single-query PRF-pad hybrid bounds, and the shared word-level 
   `Cslib.Crypto.Protocols.CarterWegman.counterGame`,
   `Cslib.Crypto.Protocols.CarterWegman.counterStrongGame`: adaptive multi-query issued-counter
   handlers, verification predicates, and experiments.
-* `Cslib.Crypto.Protocols.CarterWegman.maskedOneTimeGame`,
-  `Cslib.Crypto.Protocols.CarterWegman.maskedOneTimeStrongGame`,
-  `Cslib.Crypto.Protocols.CarterWegman.padDistinguisher`,
-  `Cslib.Crypto.Protocols.CarterWegman.probPadTest`,
-  `Cslib.Crypto.Protocols.CarterWegman.encForgeInput`,
-  `Cslib.Crypto.Protocols.CarterWegman.wordProbPadTest`,
-  `Cslib.Crypto.Protocols.CarterWegman.prfPadDist`,
-  `Cslib.Crypto.Protocols.CarterWegman.prfOneTimeGame`,
-  `Cslib.Crypto.Protocols.CarterWegman.prfOneTimeStrongGame`,
-  `Cslib.Crypto.Protocols.CarterWegman.prfPadDistinguisher`: arbitrary-pad and single-query PRF-pad
-  experiments and distinguishers.
 * `Cslib.Crypto.Protocols.CarterWegman.carterWegmanKeyGen`,
   `Cslib.Crypto.Protocols.CarterWegman.encLogCaller`,
   `Cslib.Crypto.Protocols.CarterWegman.prfLogDistinguisher`: shared `(k, prfKey)` key generator,
@@ -109,16 +87,6 @@ arbitrary-pad and single-query PRF-pad hybrid bounds, and the shared word-level 
   `Cslib.Crypto.Protocols.CarterWegman.counterGame_le`,
   `Cslib.Crypto.Protocols.CarterWegman.counterStrongGame_le`: multi-query issued-counter simulation
   and `≤ ε` security.
-* `Cslib.Crypto.Protocols.CarterWegman.maskedOneTimeGame_toReal_le`,
-  `Cslib.Crypto.Protocols.CarterWegman.maskedOneTimeGame_toReal_le_add_advantage`,
-  `Cslib.Crypto.Protocols.CarterWegman.maskedOneTimeStrongGame_toReal_le_add_advantage`,
-  `Cslib.Crypto.Protocols.CarterWegman.prfOneTimeGame_le`,
-  `Cslib.Crypto.Protocols.CarterWegman.prfOneTimeGame_ofProbComp_le`,
-  `Cslib.Crypto.Protocols.CarterWegman.prfOneTimeStrongGame_ofProbComp_le`,
-  `Cslib.Crypto.Protocols.CarterWegman.isOraclePPT_prfPadDistinguisher`,
-  `Cslib.Crypto.Protocols.CarterWegman.isPPTOn_wordProbPadTest`,
-  `Cslib.Crypto.Protocols.CarterWegman.isOraclePPT_prfPadDistinguisher_wordProbPadTest`:
-  arbitrary-pad and single-query PRF-pad bounds and `IsOraclePPT` certificates.
 * `Cslib.Crypto.Protocols.CarterWegman.isPPTOn_carterWegmanKeyGen`,
   `Cslib.Crypto.Protocols.CarterWegman.isOraclePPT_prfLogDistinguisher`,
   `Cslib.Crypto.Protocols.CarterWegman.eval_prfRealGame_prfLogDistinguisher`,
@@ -139,7 +107,7 @@ public section
 namespace Cslib.Crypto.Protocols.CarterWegman
 
 open Cslib.Probability Cslib.Probability.PMF Turing.MultiTapeTM
-open scoped NNReal ENNReal
+open scoped ENNReal
 
 /-! ### Core Carter–Wegman signing, verification, and pad resampling -/
 
@@ -279,9 +247,8 @@ because each `(k, r, m)` admits a unique valid tag. -/
 theorem oneTimeStrongGame_eq_oneTimeGame (seed : PMF K) (hash : K → M → Y)
     (forger : OneTimeForger M Y) :
     oneTimeStrongGame seed hash forger = oneTimeGame seed hash forger := by
-  simp only [oneTimeStrongGame, oneTimeForgeExperiment, oneTimeGame, PMF.monad_bind_eq_bind,
-    PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.bind_map, Function.comp_def, PMF.pure_bind,
-    freshPair, List.mem_singleton, decide_ne_pair_and_verify_eq]
+  simp only [oneTimeStrongGame, oneTimeForgeExperiment, oneTimeGame, pmf_norm, freshPair,
+    List.mem_singleton, decide_ne_pair_and_verify_eq]
 
 /-- The queried message `m`, uniform tag `t`, and candidate forgery `p = (m', t')` can be sampled
 independently of the hash key `k`, which is drawn last to test
@@ -391,10 +358,7 @@ variable [DecidableEq M] [DecidableEq Y]
 @[expose]
 def checkCounterSlot (hash : K → M → Y) (k : K) (pads : List (M × Y))
     (out : ℕ × M × Y) : Bool :=
-  let idx := out.1
-  let cand := out.2
-  let m' := cand.1
-  let t' := cand.2
+  let (idx, m', t') := out
   match pads[idx]? with
   | none => false
   | some (m_idx, r_idx) => decide (m' ≠ m_idx) && verify hash k r_idx m' t'
@@ -405,10 +369,7 @@ indices), `m'` was never queried in any issued slot (`!(pads.map Prod.fst).conta
 `verify hash k r_idx m' t' = true`. -/
 def checkCounterEUF (hash : K → M → Y) (k : K) (pads : List (M × Y))
     (out : ℕ × M × Y) : Bool :=
-  let idx := out.1
-  let cand := out.2
-  let m' := cand.1
-  let t' := cand.2
+  let (idx, m', t') := out
   match pads[idx]? with
   | none => false
   | some (_, r_idx) =>
@@ -421,10 +382,7 @@ was issued (`pads[idx]? = some (m_idx, r_idx)`, returning `false` on unissued in
 @[expose]
 def checkCounterSUF (hash : K → M → Y) (k : K) (pads : List (M × Y))
     (out : ℕ × M × Y) : Bool :=
-  let idx := out.1
-  let cand := out.2
-  let m' := cand.1
-  let t' := cand.2
+  let (idx, m', t') := out
   match pads[idx]? with
   | none => false
   | some (m_idx, r_idx) =>
@@ -436,18 +394,20 @@ output. -/
 theorem checkCounterSUF_eq_checkCounterSlot (hash : K → M → Y) (k : K) (pads : List (M × Y))
     (out : ℕ × M × Y) :
     checkCounterSUF hash k pads out = checkCounterSlot hash k pads out := by
+  rcases out with ⟨idx, m', t'⟩
   dsimp only [checkCounterSUF, checkCounterSlot]
-  cases pads[out.1]? with
+  cases pads[idx]? with
   | none => rfl
-  | some p => exact decide_ne_pair_and_verify_eq hash k p.2 p.1 out.2
+  | some p => exact decide_ne_pair_and_verify_eq hash k p.2 p.1 (m', t')
 
 /-- Issued-counter global message freshness implies issued-slot message freshness at the target
 counter `idx`. -/
 theorem checkCounterEUF_imp_checkCounterSlot (hash : K → M → Y) (k : K) (pads : List (M × Y))
     (out : ℕ × M × Y) :
     checkCounterEUF hash k pads out = true → checkCounterSlot hash k pads out = true := by
+  rcases out with ⟨idx, m', t'⟩
   dsimp only [checkCounterEUF, checkCounterSlot]
-  cases hget : pads[out.1]? with
+  cases hget : pads[idx]? with
   | none => simp
   | some p =>
     simp only [Bool.and_eq_true, Bool.not_eq_true', List.contains_eq_mem, decide_eq_false_iff_not,
@@ -546,378 +506,6 @@ theorem counterStrongGame_le {seed : PMF K} {hash : K → M → Y} {ε : ℝ≥0
   exact counterSlotGame_le hh forger
 
 end Counter
-
-/-! ### Pseudorandom-pad hybrid decomposition (after Boneh–Shoup Section 7.4) -/
-
-section MaskedPad
-
-variable {K M Y : Type} [AddGroup Y] [DecidableEq M] [DecidableEq Y]
-
-/-- The one-time Carter–Wegman experiment with an arbitrary pad distribution `padDist : PMF Y`
-(such as a pseudorandom function output `F(k₂, nonce)`). -/
-noncomputable def maskedOneTimeGame (seed : PMF K) (padDist : PMF Y) (hash : K → M → Y)
-    (forger : OneTimeForger M Y) : PMF Bool := do
-  let k ← seed
-  let r ← padDist
-  let m ← forger.query
-  let p ← forger.forge m (sign hash k r m)
-  return (decide (p.1 ≠ m) && verify hash k r p.1 p.2)
-
-/-- The strong one-time Carter–Wegman experiment with an arbitrary pad distribution
-`padDist : PMF Y`. -/
-noncomputable def maskedOneTimeStrongGame (seed : PMF K) (padDist : PMF Y) (hash : K → M → Y)
-    (forger : OneTimeForger M Y) : PMF Bool := do
-  let k ← seed
-  let r ← padDist
-  let m ← forger.query
-  let t := sign hash k r m
-  let p ← forger.forge m t
-  return (decide (p ≠ (m, t)) && verify hash k r p.1 p.2)
-
-@[simp]
-theorem maskedOneTimeGame_uniform [Fintype Y] [Nonempty Y] (seed : PMF K) (hash : K → M → Y)
-    (forger : OneTimeForger M Y) :
-    maskedOneTimeGame seed (PMF.uniformOfFintype Y) hash forger =
-      oneTimeGame seed hash forger := by
-  rfl
-
-theorem maskedOneTimeStrongGame_eq_maskedOneTimeGame (seed : PMF K) (padDist : PMF Y)
-    (hash : K → M → Y) (forger : OneTimeForger M Y) :
-    maskedOneTimeStrongGame seed padDist hash forger =
-      maskedOneTimeGame seed padDist hash forger := by
-  simp only [maskedOneTimeStrongGame, maskedOneTimeGame, decide_ne_pair_and_verify_eq]
-
-/-- The induced pad distinguisher `Y → PMF Bool` that samples `k ← seed`, simulates the one-time
-Carter–Wegman experiment using the supplied pad `r : Y`, and outputs `true` iff the forger
-produces a valid forgery. -/
-@[expose]
-noncomputable def padDistinguisher (seed : PMF K) (hash : K → M → Y)
-    (forger : OneTimeForger M Y) (r : Y) : PMF Bool := do
-  let k ← seed
-  let m ← forger.query
-  let p ← forger.forge m (sign hash k r m)
-  return (decide (p.1 ≠ m) && verify hash k r p.1 p.2)
-
-/-- `maskedOneTimeGame` is equivalent to sampling `r ← padDist` and running
-`padDistinguisher seed hash forger r`. -/
-theorem maskedOneTimeGame_eq_bind_padDistinguisher (seed : PMF K) (padDist : PMF Y)
-    (hash : K → M → Y) (forger : OneTimeForger M Y) :
-    maskedOneTimeGame seed padDist hash forger =
-      padDist.bind (padDistinguisher seed hash forger) :=
-  PMF.bind_comm seed padDist _
-
-/-- `Game.advantage` form of the pseudorandom-pad Carter–Wegman bound (after [BonehShoup2023],
-Section 7.4): if `hash` is `ε`-almost-Δ-universal (`ε ≠ ⊤`), the real-valued forgery probability
-under `padDist` is bounded by `ε.toReal` plus `Game.advantage` between
-`padDist.bind (padDistinguisher seed hash forger)` and
-`(PMF.uniformOfFintype Y).bind (padDistinguisher seed hash forger)`. -/
-theorem maskedOneTimeGame_toReal_le_add_advantage [Fintype Y] [Nonempty Y] {seed : PMF K}
-    {hash : K → M → Y} {ε : ℝ≥0∞} (hh : IsDeltaUniversalHash seed hash ε) (hε : ε ≠ ⊤)
-    (padDist : PMF Y) (forger : OneTimeForger M Y) :
-    (maskedOneTimeGame seed padDist hash forger true).toReal ≤
-      ε.toReal +
-        (Game.advantage (padDist.bind (padDistinguisher seed hash forger))
-          ((PMF.uniformOfFintype Y).bind (padDistinguisher seed hash forger)) : ℝ) := by
-  rw [maskedOneTimeGame_eq_bind_padDistinguisher, ← Game.coe_succProbability]
-  refine (Game.coe_succProbability_le_add_of_advantage_le le_rfl).trans (add_le_add ?_ le_rfl)
-  rw [Game.coe_succProbability, ← maskedOneTimeGame_eq_bind_padDistinguisher,
-    maskedOneTimeGame_uniform]
-  exact ENNReal.toReal_mono hε (oneTimeGame_le hh forger)
-
-/-- **Pseudorandom-pad Carter–Wegman bound** (after [BonehShoup2023], Section 7.4):
-if `hash` is `ε`-almost-Δ-universal (`ε ≠ ⊤`), then the real-valued forgery probability under any
-pad distribution `padDist : PMF Y` is bounded by `ε.toReal` plus the distinguishing gap of
-`padDistinguisher` between `padDist` and `PMF.uniformOfFintype Y`. -/
-theorem maskedOneTimeGame_toReal_le [Fintype Y] [Nonempty Y] {seed : PMF K} {hash : K → M → Y}
-    {ε : ℝ≥0∞} (hh : IsDeltaUniversalHash seed hash ε) (hε : ε ≠ ⊤) (padDist : PMF Y)
-    (forger : OneTimeForger M Y) :
-    (maskedOneTimeGame seed padDist hash forger true).toReal ≤
-      ε.toReal +
-        |((padDist.bind (padDistinguisher seed hash forger)) true).toReal -
-          (((PMF.uniformOfFintype Y).bind (padDistinguisher seed hash forger)) true).toReal| := by
-  simpa only [Game.coe_advantage, Game.coe_succProbability] using
-    maskedOneTimeGame_toReal_le_add_advantage hh hε padDist forger
-
-/-- Strong-unforgeability version of `maskedOneTimeGame_toReal_le_add_advantage`. -/
-theorem maskedOneTimeStrongGame_toReal_le_add_advantage [Fintype Y] [Nonempty Y] {seed : PMF K}
-    {hash : K → M → Y} {ε : ℝ≥0∞} (hh : IsDeltaUniversalHash seed hash ε) (hε : ε ≠ ⊤)
-    (padDist : PMF Y) (forger : OneTimeForger M Y) :
-    (maskedOneTimeStrongGame seed padDist hash forger true).toReal ≤
-      ε.toReal +
-        (Game.advantage (padDist.bind (padDistinguisher seed hash forger))
-          ((PMF.uniformOfFintype Y).bind (padDistinguisher seed hash forger)) : ℝ) := by
-  rw [maskedOneTimeStrongGame_eq_maskedOneTimeGame]
-  exact maskedOneTimeGame_toReal_le_add_advantage hh hε padDist forger
-
-/-- Construct a `OneTimeForger` from `ProbComp` query and forgery programs. -/
-@[expose]
-noncomputable def OneTimeForger.ofProbComp (query : ProbComp M)
-    (forge : M → Y → ProbComp (M × Y)) : OneTimeForger M Y where
-  query := ProbComp.eval query
-  forge m t := ProbComp.eval (forge m t)
-
-/-- Executable `ProbComp` simulation of the one-time Carter–Wegman experiment with a supplied pad
-`r : Y`, given `ProbComp` samplers for the hash key `seed`, signing query `query`, and forgery
-attempt `forge`. -/
-def probPadTest (seed : ProbComp K) (hash : K → M → Y) (query : ProbComp M)
-    (forge : M → Y → ProbComp (M × Y)) (r : Y) : ProbComp Bool := do
-  let k ← seed
-  let m ← query
-  let p ← forge m (sign hash k r m)
-  return (decide (p.1 ≠ m) && verify hash k r p.1 p.2)
-
-@[simp]
-theorem eval_probPadTest (seed : ProbComp K) (hash : K → M → Y) (query : ProbComp M)
-    (forge : M → Y → ProbComp (M × Y)) (r : Y) :
-    ProbComp.eval (probPadTest seed hash query forge r) =
-      padDistinguisher (ProbComp.eval seed) hash (OneTimeForger.ofProbComp query forge) r := by
-  simp [probPadTest, padDistinguisher, OneTimeForger.ofProbComp, PMF.monad_bind_eq_bind,
-    PMF.monad_pure_eq_pure, PMF.map, Function.comp_def]
-
-end MaskedPad
-
-/-! ### One-query, fixed-nonce PRF-pad reduction (after Boneh–Shoup Section 7.4) -/
-
-section PRFPad
-
-variable {K M : Type} [DecidableEq M]
-
-/-- The one-time pad distribution on `BitString n` obtained by sampling a uniform `n`-bit PRF key
-`key ← BitString.uniformList n` and evaluating `family key (List.replicate n false)`. -/
-@[expose]
-noncomputable def prfPadDist (family : List Bool → List Bool → List Bool) (n : ℕ) :
-    PMF (BitString n) :=
-  (BitString.uniformList n).map fun key =>
-    BitString.ofList n (family key (List.replicate n false))
-
-/-- The one-query, fixed-nonce PRF-masked Carter–Wegman EUF-CMA experiment (after
-[BonehShoup2023], Section 7.4): the pad `r : BitString n` is generated by evaluating `family` on a
-uniform `n`-bit PRF key at the fixed nonce `List.replicate n false`. -/
-@[expose]
-noncomputable def prfOneTimeGame (seed : PMF K) (family : List Bool → List Bool → List Bool)
-    (n : ℕ) (hash : K → M → BitString n) (forger : OneTimeForger M (BitString n)) : PMF Bool :=
-  maskedOneTimeGame seed (prfPadDist family n) hash forger
-
-/-- The one-query, fixed-nonce PRF-masked Carter–Wegman SUF-CMA experiment (after
-[BonehShoup2023], Section 7.4). -/
-noncomputable def prfOneTimeStrongGame (seed : PMF K)
-    (family : List Bool → List Bool → List Bool) (n : ℕ) (hash : K → M → BitString n)
-    (forger : OneTimeForger M (BitString n)) : PMF Bool :=
-  maskedOneTimeStrongGame seed (prfPadDist family n) hash forger
-
-theorem prfOneTimeStrongGame_eq_prfOneTimeGame (seed : PMF K)
-    (family : List Bool → List Bool → List Bool) (n : ℕ) (hash : K → M → BitString n)
-    (forger : OneTimeForger M (BitString n)) :
-    prfOneTimeStrongGame seed family n hash forger =
-      prfOneTimeGame seed family n hash forger :=
-  maskedOneTimeStrongGame_eq_maskedOneTimeGame seed (prfPadDist family n) hash forger
-
-/-- Single-query PRF `OracleDistinguisher` induced by a family of `ProbComp` pad tests
-`test : (k : ℕ) → BitString k → ProbComp Bool`: at security parameter `n`, query the oracle once at
-the fixed nonce `List.replicate n false` and run `test n` on the `n`-bit view of the reply. -/
-def prfPadDistinguisher (test : (k : ℕ) → BitString k → ProbComp Bool) :
-    OracleDistinguisher := fun n _ => do
-  let reply ← ProbOracleComp.query ((), List.replicate n false)
-  ProbOracleComp.sample (test n (BitString.ofList n reply))
-
-/-- In `prfRealGame`, `prfPadDistinguisher test` evaluates `test n` on a pad drawn from
-`prfPadDist family n`. -/
-theorem eval_prfRealGame_prfPadDistinguisher (family : List Bool → List Bool → List Bool)
-    (test : (k : ℕ) → BitString k → ProbComp Bool) (n : ℕ) :
-    ProbComp.eval (prfRealGame id family (prfPadDistinguisher test) n) =
-      (prfPadDist family n).bind (fun r => ProbComp.eval (test n r)) := by
-  simp only [pmf_norm, prfRealGame, id_eq, prfPadDistinguisher, prfPadDist,
-    BitString.eval_sampleList]
-  congr 1
-  funext key
-  simp [prfOracle]
-
-/-- In `prfIdealGame`, `prfPadDistinguisher test` evaluates `test n` on a uniform pad
-`r ← PMF.uniformOfFintype (BitString n)`. -/
-theorem eval_prfIdealGame_prfPadDistinguisher (test : (k : ℕ) → BitString k → ProbComp Bool)
-    (n : ℕ) :
-    ProbComp.eval (prfIdealGame id id (prfPadDistinguisher test) n) =
-      (PMF.uniformOfFintype (BitString n)).bind (fun r => ProbComp.eval (test n r)) := by
-  conv_rhs =>
-    rw [← PMF.pi_map_eval (fun _ => PMF.uniformOfFintype (BitString n))
-        (BitString.ofList n (List.replicate n false)),
-      PMF.pi_uniformOfFintype, PMF.bind_map]
-  simp only [prfIdealGame, id_eq, prfPadDistinguisher, ProbComp.eval_bind, ProbComp.eval_uniform,
-    Function.comp_def]
-  congr 1
-  funext table
-  simp [randomFunctionOracle]
-
-/-- **Exact single-query PRF-pad reduction for `prfOneTimeGame`** in the one-query, fixed-nonce
-case (after [BonehShoup2023], Section 7.4): replacing the uniform pad
-`r ← PMF.uniformOfFintype (BitString n)` with the fixed-nonce PRF pad `prfPadDist family n` bounds
-the real-valued one-time forgery probability at parameter `n` by `ε.toReal` plus the concrete PRF
-distinguishing advantage of `prfPadDistinguisher test` between `prfRealGame` and `prfIdealGame`.
-This is a concrete lemma: the caller supplies the pad test together with the equation `htest` that
-it realizes `padDistinguisher seed hash forger`. -/
-theorem prfOneTimeGame_le {n : ℕ} {seed : PMF K} {hash : K → M → BitString n} {ε : ℝ≥0∞}
-    (hh : IsDeltaUniversalHash seed hash ε) (hε : ε ≠ ⊤)
-    (family : List Bool → List Bool → List Bool)
-    (forger : OneTimeForger M (BitString n))
-    (test : (k : ℕ) → BitString k → ProbComp Bool)
-    (htest : ∀ r, padDistinguisher seed hash forger r = ProbComp.eval (test n r)) :
-    (prfOneTimeGame seed family n hash forger true).toReal ≤
-      ε.toReal +
-        (Game.advantage
-          (ProbComp.eval (prfRealGame id family (prfPadDistinguisher test) n))
-          (ProbComp.eval (prfIdealGame id id (prfPadDistinguisher test) n)) : ℝ) := by
-  simp only [eval_prfRealGame_prfPadDistinguisher, eval_prfIdealGame_prfPadDistinguisher, ← htest]
-  exact maskedOneTimeGame_toReal_le_add_advantage hh hε (prfPadDist family n) forger
-
-/-- **Exact single-query PRF-pad reduction for `ProbComp` samplers and forgers** in the one-query,
-fixed-nonce case (after [BonehShoup2023], Section 7.4): at parameter `n`, any `ProbComp` hash-key
-sampler `seed`, query program `query`, and forgery program `forge` induce the single-query PRF
-distinguisher via `probPadTest`, without asserting `IsOraclePPT encBool` admissibility or an
-asymptotic `PseudorandomFunction` corollary. -/
-theorem prfOneTimeGame_ofProbComp_le {n : ℕ} {seed : ProbComp K}
-    {hash : K → M → BitString n} {ε : ℝ≥0∞}
-    (hh : IsDeltaUniversalHash (ProbComp.eval seed) hash ε) (hε : ε ≠ ⊤)
-    (family : List Bool → List Bool → List Bool)
-    (query : ProbComp M) (forge : M → BitString n → ProbComp (M × BitString n)) :
-    (prfOneTimeGame (ProbComp.eval seed) family n hash
-      (OneTimeForger.ofProbComp query forge) true).toReal ≤
-      ε.toReal +
-        (Game.advantage
-          (ProbComp.eval (prfRealGame id family
-            (prfPadDistinguisher fun _ r =>
-              probPadTest seed hash query forge (BitString.ofList n (List.ofFn r))) n))
-          (ProbComp.eval (prfIdealGame id id
-            (prfPadDistinguisher fun _ r =>
-              probPadTest seed hash query forge (BitString.ofList n (List.ofFn r))) n)) : ℝ) := by
-  refine prfOneTimeGame_le hh hε family (OneTimeForger.ofProbComp query forge) _ fun r => ?_
-  simp
-
-/-- Strong-unforgeability version of `prfOneTimeGame_ofProbComp_le`. -/
-theorem prfOneTimeStrongGame_ofProbComp_le {n : ℕ} {seed : ProbComp K}
-    {hash : K → M → BitString n} {ε : ℝ≥0∞}
-    (hh : IsDeltaUniversalHash (ProbComp.eval seed) hash ε) (hε : ε ≠ ⊤)
-    (family : List Bool → List Bool → List Bool)
-    (query : ProbComp M) (forge : M → BitString n → ProbComp (M × BitString n)) :
-    (prfOneTimeStrongGame (ProbComp.eval seed) family n hash
-      (OneTimeForger.ofProbComp query forge) true).toReal ≤
-      ε.toReal +
-        (Game.advantage
-          (ProbComp.eval (prfRealGame id family
-            (prfPadDistinguisher fun _ r =>
-              probPadTest seed hash query forge (BitString.ofList n (List.ofFn r))) n))
-          (ProbComp.eval (prfIdealGame id id
-            (prfPadDistinguisher fun _ r =>
-              probPadTest seed hash query forge (BitString.ofList n (List.ofFn r))) n)) : ℝ) := by
-  rw [prfOneTimeStrongGame_eq_prfOneTimeGame]
-  exact prfOneTimeGame_ofProbComp_le hh hε family query forge
-
-/-- `prfPadDistinguisher test` is uniformly strict oracle-PPT (`IsOraclePPT encBool`) whenever
-running `test n` on the `n`-bit view of a raw pad word is uniformly strict PPT in `(n, word)`. -/
-theorem isOraclePPT_prfPadDistinguisher
-    {test : (k : ℕ) → BitString k → ProbComp Bool}
-    (htest : IsPPTOn (encProd encUnary encBits) encBool
-      (fun p : ℕ × List Bool => test p.1 (BitString.ofList p.1 p.2))) :
-    IsOraclePPT encBool (prfPadDistinguisher test) := by
-  have heq : prfPadDistinguisher test =
-      (fun n _ => do
-        let reply ← List.take n <$> ProbOracleComp.query ((), List.replicate n false)
-        ProbOracleComp.sample (test n (BitString.ofList n reply))) := by
-    funext n _; simp [prfPadDistinguisher, BitString.ofList_take]
-  rw [heq]
-  exact ((IsOraclePPTOn.query_take () (by fun_prop) (by fun_prop)).bind_with
-    ((htest.preprocess (prepare := fun p : (ℕ × List Bool) × List Bool => (p.1.1, p.2))
-      (by fun_prop)).isOraclePPTOn)).isOraclePPT
-
-/-- Input `(1ⁿ, m, t)` of the forgery program of `wordProbPadTest`: the security parameter `n` in
-unary, then the queried message and its tag as bit words. The parameter and the message are
-framed. -/
-abbrev encForgeInput : ℕ × List Bool × List Bool ↪ List Bool :=
-  encProd encUnary (encProd encBits encBits)
-
-/-- Executable `ProbComp` one-time pad test induced by a uniform word-level hash-key sampler `seed`,
-hash evaluator `hash`, signing query `query`, and forgery program `forge`: at security parameter `n`
-and pad `r : BitString n`, it runs `probPadTest` with digest `BitString.ofList n (hash n k m)` and
-candidate tag `BitString.ofList n p.2`. -/
-def wordProbPadTest (seed : ℕ → ProbComp (List Bool))
-    (hash : ℕ → List Bool → List Bool → List Bool)
-    (query : ℕ → ProbComp (List Bool))
-    (forge : ℕ → List Bool → List Bool → ProbComp (List Bool × List Bool))
-    (n : ℕ) (r : BitString n) : ProbComp Bool :=
-  probPadTest (seed n) (fun k m => BitString.ofList n (hash n k m)) (query n)
-    (fun m t => do
-      let p ← forge n m (List.ofFn t)
-      return (p.1, BitString.ofList n p.2)) r
-
-@[simp]
-theorem eval_wordProbPadTest (seed : ℕ → ProbComp (List Bool))
-    (hash : ℕ → List Bool → List Bool → List Bool)
-    (query : ℕ → ProbComp (List Bool))
-    (forge : ℕ → List Bool → List Bool → ProbComp (List Bool × List Bool))
-    (n : ℕ) (r : BitString n) :
-    ProbComp.eval (wordProbPadTest seed hash query forge n r) =
-      padDistinguisher (ProbComp.eval (seed n))
-        (fun k m => BitString.ofList n (hash n k m))
-        (OneTimeForger.ofProbComp (query n) (fun m t => do
-          let p ← forge n m (List.ofFn t)
-          return (p.1, BitString.ofList n p.2))) r := by
-  exact eval_probPadTest _ _ _ _ r
-
-/-- If `seed`, `hash`, `query`, and `forge` are uniformly polynomial-time / strict PPT in their
-encoded inputs, then `wordProbPadTest` on the `n`-bit view of a raw pad word is uniformly strict
-PPT. -/
-theorem isPPTOn_wordProbPadTest
-    {seed : ℕ → ProbComp (List Bool)}
-    {hash : ℕ → List Bool → List Bool → List Bool}
-    {query : ℕ → ProbComp (List Bool)}
-    {forge : ℕ → List Bool → List Bool → ProbComp (List Bool × List Bool)}
-    (hseed : IsPPTOn encUnary encBits seed)
-    (hhash : ComputableInPolyTime
-      (fun ((n, k, m) : ℕ × List Bool × List Bool) => hash n k m)
-      (encKeyedInput encBits) encBits)
-    (hquery : IsPPTOn encUnary encBits query)
-    (hforge : IsPPTOn encForgeInput (encProd encBits encBits) (fun (n, m, t) => forge n m t)) :
-    IsPPTOn (encProd encUnary encBits) encBool
-      (fun p : ℕ × List Bool =>
-        wordProbPadTest seed hash query forge p.1 (BitString.ofList p.1 p.2)) := by
-  have heq : (fun p : ℕ × List Bool =>
-      wordProbPadTest seed hash query forge p.1 (BitString.ofList p.1 p.2)) =
-      fun p : ℕ × List Bool => do
-        let k ← seed p.1
-        let m ← query p.1
-        let out ← forge p.1 m (BitString.listXor p.1 [hash p.1 k m, p.2])
-        return (!(out.1 == m) &&
-          (BitString.listXor p.1 [hash p.1 k out.1, p.2] ==
-            BitString.listRow p.1 0 out.2)) := by
-    funext ⟨n, rawPad⟩
-    simp only [wordProbPadTest, probPadTest, sign, verify, bind_assoc, pure_bind,
-      BitString.listXor_pair, BitString.listRow_zero, _root_.decide_not,
-      Bool.beq_eq_decide_eq, List.ofFn_injective.eq_iff]
-  rw [heq]
-  exact (hseed.preprocess (by fun_prop)).bind_with
-    ((hquery.preprocess (by fun_prop)).bind_with
-      ((hforge.preprocess
-        (prepare := fun q : ((ℕ × List Bool) × List Bool) × List Bool =>
-          (q.1.1.1, q.2, BitString.listXor q.1.1.1 [hash q.1.1.1 q.1.2 q.2, q.1.1.2]))
-        (by fun_prop)).bind_with (ComputableInPolyTime.isPPTOn (by fun_prop))))
-
-/-- `prfPadDistinguisher (wordProbPadTest seed hash query forge)` is uniformly strict oracle-PPT
-(`IsOraclePPT encBool`) for any uniform polynomial-time / strict-PPT family `(seed, hash, query,
-forge)`. -/
-theorem isOraclePPT_prfPadDistinguisher_wordProbPadTest
-    {seed : ℕ → ProbComp (List Bool)}
-    {hash : ℕ → List Bool → List Bool → List Bool}
-    {query : ℕ → ProbComp (List Bool)}
-    {forge : ℕ → List Bool → List Bool → ProbComp (List Bool × List Bool)}
-    (hseed : IsPPTOn encUnary encBits seed)
-    (hhash : ComputableInPolyTime
-      (fun ((n, k, m) : ℕ × List Bool × List Bool) => hash n k m)
-      (encKeyedInput encBits) encBits)
-    (hquery : IsPPTOn encUnary encBits query)
-    (hforge : IsPPTOn encForgeInput (encProd encBits encBits) (fun (n, m, t) => forge n m t)) :
-    IsOraclePPT encBool (prfPadDistinguisher (wordProbPadTest seed hash query forge)) :=
-  isOraclePPT_prfPadDistinguisher (isPPTOn_wordProbPadTest hseed hhash hquery hforge)
-
-end PRFPad
 
 /-! ### Shared stateful log-handler PRF reduction -/
 
@@ -1034,9 +622,7 @@ noncomputable def carterWegmanKeyGen (seed : ℕ → ProbComp (List Bool)) (n : 
 theorem isPPTOn_carterWegmanKeyGen {seed : ℕ → ProbComp (List Bool)}
     (hseed : IsPPTOn encUnary encBits seed) :
     IsPPTOn encUnary encBits (carterWegmanKeyGen seed) := by
-  refine hseed.bind_with ((ComputableInPolyTime.sampleList (by fun_prop)).bind_with ?_)
-  apply ComputableInPolyTime.isPPTOn
-  fun_prop
+  realize_ppt [carterWegmanKeyGen]
 
 /-- Caller context encoding `((n, aux), k)` for `prfLogDistinguisher`, pairing the distinguisher's
 `(n, aux)` input with the sampled hash key `k`. -/
@@ -1110,10 +696,7 @@ theorem isOraclePPT_prfLogDistinguisher {Entry Out : Type}
     intro ⟨np, k⟩ request log _ result hresult
     obtain ⟨h1, h2⟩ := hpreserve np k request log result hresult
     exact ⟨trivial, h1, h2⟩
-  exact (((hseed.preprocess (ComputableInPolyTime.fst _ _)).isOraclePPTOn).bind_with
-    (hrun.bind_with
-      ((IsOraclePPTOn.query_take () (hcand.comp (ComputableInPolyTime.snd _ _))
-        (by fun_prop)).map_with haccept))).isOraclePPT
+  realize_ppt [prfLogDistinguisher]
 
 /-- Real-game simulation for `prfLogDistinguisher`: when `prfKey` has length `n`, if interpreting
 `prfOracle family n prfKey` into each `logHandler n k` step agrees in `ProbComp.eval` with

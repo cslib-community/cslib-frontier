@@ -5,6 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Computability.Circuit.Arithmetic.Hessian
+import CslibFrontier.Computability.Circuit.Arithmetic.Pairing
 import CslibFrontier.Computability.Circuit.Pi
 import Mathlib.Algebra.Field.ZMod
 
@@ -120,5 +121,75 @@ example (x : Fin 2 → ZMod 2) :
         simp [vanishingPolynomial, hessian, pow_two, ZModModule.add_self, ZModModule.neg_eq_self]
     rw [h, ← hessian_product x]
     exact rank_hessian_product x
+
+/-! ### Supplied polynomial inputs and bilinear pairing -/
+
+section RelativeAndPairing
+
+private noncomputable def helper : MvPolynomial (Fin 2) ℚ := X 0 * X 1
+
+private def reuseHelper : Circuit (arithSignature ℚ) 1 1 := Circuit.oneGate .add ![0, 0]
+
+private def helperOutputs : Circuit (arithSignature ℚ) (2 + 1) 2 :=
+  Circuit.wiring _ ![2, 2]
+
+example {K : Type*} [Field K] (point : Fin 2 → ℚ) (j : Fin 2) (pointK : Fin 3 → K)
+    (p q : MvPolynomial (Fin 3) K) :
+    (hessian (fun _ => (0 : ℚ)) helper).rank = 2 ∧
+      (Circuit.id (arithSignature ℚ) 1).program.cost ArithOp.mulCost = 0 ∧
+      (∃ a : Fin 1 → ℚ,
+        (hessian point helper - ∑ i, a i • hessian point helper).rank ≤ 0) ∧
+      (hessian point helper - ∑ _i : Fin 1, (1 : ℚ) • hessian point helper).rank = 0 ∧
+      (∃ a : Fin 1 → ℚ,
+        (hessian point (helper + helper) - ∑ i, a i • hessian point helper).rank ≤ 0) ∧
+      (hessian point (helper + helper) -
+        ∑ _i : Fin 1, (2 : ℚ) • hessian point helper).rank = 0 ∧
+      (∃ a : Fin 1 → ℚ,
+        (hessian point helper - ∑ i, a i • hessian point helper).rank ≤ 0) ∧
+      ∃ a : Fin 2 → K,
+        (hessian pointK (p * q) - ∑ i, a i • hessian pointK (![p, q] i)).rank ≤ 2 := by
+  refine ⟨rank_hessian_product _, rfl,
+    (Circuit.id (arithSignature ℚ) 1).exists_hessian_residual id point (fun _ => helper) 0
+      helper rfl,
+    by simp,
+    reuseHelper.exists_hessian_residual id point (fun _ => helper) 0 _ rfl,
+    by simp [two_smul],
+    ?_,
+    (Circuit.oneGate (n := 2) (.mul : ArithOp K) id).exists_hessian_residual
+      id pointK ![p, q] 0 (p * q) rfl⟩
+  · apply helperOutputs.exists_helper_hessian_residual id point (fun _ => helper) j helper
+    fin_cases j <;> rfl
+
+private def pairingCircuit (K : Type*) [Zero K] : Circuit (arithSignature K) (2 + 2) 2 where
+  size := 4
+  program := ((((Program.empty : Program (arithSignature K) 4 0).gate
+    ⟨.mul, ![.input 0, .input 2]⟩).gate ⟨.mul, ![.input 1, .input 3]⟩).gate
+      ⟨.add, ![.gate 0, .gate 1]⟩).gate ⟨.const 0, Fin.elim0⟩
+  outputs := ![.gate 2, .gate 0]
+
+private theorem pairingCircuit_computes {K : Type*} [Field K] :
+    (pairingCircuit K).eval (arithInterpretationWith K MvPolynomial.C)
+      (Fin.append (fun i => X (Sum.inl i)) (fun i => X (Sum.inr i))) 0 =
+        ∑ i : Fin 2, X (Sum.inl i) * X (Sum.inr i) := by
+  change X (Sum.inl (0 : Fin 2)) * X (Sum.inr (0 : Fin 2)) +
+    X (Sum.inl (1 : Fin 2)) * X (Sum.inr (1 : Fin 2)) = _
+  simp [Fin.sum_univ_two]
+
+private def emptyPairing : Circuit (arithSignature ℚ) (0 + 0) 1 :=
+  Circuit.oneGate (.const 0) Fin.elim0
+
+example {K : Type*} [Field K] :
+    (pairingCircuit K).program.cost ArithOp.mulCost = 2 ∧
+      2 ≤ (pairingCircuit K).program.cost ArithOp.mulCost ∧
+      2 ≤ (pairingCircuit (ZMod 2)).program.cost ArithOp.mulCost ∧
+      emptyPairing.program.cost ArithOp.mulCost = 0 ∧
+      0 ≤ emptyPairing.program.cost ArithOp.mulCost :=
+  ⟨rfl,
+    (pairingCircuit K).pairing_le_mulCost id 0 pairingCircuit_computes,
+    (pairingCircuit (ZMod 2)).pairing_le_mulCost id 0 pairingCircuit_computes,
+    rfl,
+    by apply emptyPairing.pairing_le_mulCost id 0; simp [emptyPairing]⟩
+
+end RelativeAndPairing
 
 end CslibFrontierTests.ArithmeticHessian

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.MPC.Advantage
 public import CslibFrontier.Crypto.Protocols.MPC.Composition
+import CslibFrontier.Languages.Probabilistic.Norm
 
 /-!
 # Concrete semi-honest advantage of a composed protocol
@@ -128,9 +129,8 @@ theorem Protocol.bind_realJoint_compose {P : Protocol m spec₁ sc₁ In Coins�
     (((P.compose Sub).realJoint W₂ I x).bind fun r => ProbComp.eval (D r)) =
       (P.realJoint W₁ I x).bind fun r => ProbComp.eval (composeDistinguisher P S₂ I x D r) := by
   rw [Protocol.realJoint_compose hSub I x, PMF.bind_bind]
-  refine congrArg (P.realJoint W₁ I x).bind (funext fun r => ?_)
-  obtain ⟨v₁, y⟩ := r
-  simp only [composeDistinguisher, ProbComp.eval_bind, PMF.bind_map, Function.comp_def]
+  refine congrArg (P.realJoint W₁ I x).bind (funext fun ⟨v₁, y⟩ => ?_)
+  simp only [composeDistinguisher, pmf_norm]
 
 /-- **Concrete composition bound.** For every outer protocol `P` in the oracle world `W₁`, outer
 simulator `S₁` for coalition `I`, subprotocols `Sub` in `W₂` and subprotocol simulators `S₂`, the
@@ -200,11 +200,10 @@ theorem Protocol.bind_realJoint_composeDistinguisher_eq_kernelRun
               (D (fun i : I => ⟨x i.val, (c₁ i.val, (res.1 i).1), (res.1 i).2⟩, res.2)) := by
   have h := congrArg (fun p => p.bind fun r => ProbComp.eval (D r))
     (Protocol.realJoint_bind_expandSimSteps_eq_kernelRun P W₁ S₂ I x)
-  simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def] at h
+  simp only [pmf_norm] at h
   rw [← h]
-  refine congrArg (P.realJoint W₁ I x).bind (funext fun r => ?_)
-  obtain ⟨v₁, y⟩ := r
-  simp only [composeDistinguisher, ProbComp.eval_bind]
+  refine congrArg (P.realJoint W₁ I x).bind (funext fun ⟨v₁, y⟩ => ?_)
+  simp only [composeDistinguisher, pmf_norm]
 
 /-- **The subprotocol-replacement gap is a kernel gap.** The replacement gap of
 `semiHonestAdvantage_compose_le` is the advantage of one test between two runs of the same kernel
@@ -239,6 +238,6 @@ theorem advantage_replacement_eq_kernelRun (P : Protocol m spec₁ sc₁ In Coin
                 (D (fun i : I => ⟨x i.val, (c₁ i.val, (res.1 i).1), (res.1 i).2⟩, res.2))) := by
   rw [Protocol.bind_realJoint_composeDistinguisher_eq_kernelRun,
     Protocol.realJoint_compose_eq_kernelRun]
-  simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def]
+  simp only [pmf_norm]
 
 end Cslib.Crypto.Protocols.MPC

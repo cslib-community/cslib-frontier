@@ -14,8 +14,9 @@ public import Mathlib.Data.Fintype.Fin
 # Counting the indices of `Fin n` above a threshold
 
 Mathlib's `Fin.card_filter_val_lt` counts the indices of `Fin n` below a threshold `m` as
-`min n m`. `Fin.card_filter_le_val` is the complementary count, `n - m`, in truncated
-subtraction, so it needs no hypothesis relating `m` and `n`.
+`min n m`; `Fin.card_filter_val_lt_of_le` simplifies this to `m` when `m ≤ n`.
+`Fin.card_filter_le_val` is the complementary count, `n - m`, in truncated subtraction, so it
+needs no hypothesis relating `m` and `n`.
 -/
 
 public section
@@ -29,5 +30,10 @@ theorem card_filter_le_val {n : ℕ} (m : ℕ) : #{i : Fin n | m ≤ (i : ℕ)} 
   have h := card_filter_add_card_filter_not (s := (univ : Finset (Fin n))) fun i => (i : ℕ) < m
   simp only [not_lt, card_filter_val_lt, card_univ, Fintype.card_fin] at h
   omega
+
+/-- The indices of `Fin n` strictly below `m ≤ n` number `m`. -/
+theorem card_filter_val_lt_of_le {n m : ℕ} (hmn : m ≤ n) :
+    #{i : Fin n | (i : ℕ) < m} = m := by
+  rw [card_filter_val_lt, min_eq_right hmn]
 
 end Fin

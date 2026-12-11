@@ -9,17 +9,17 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Farkas
+public import CslibFrontier.Probability.PMF.Variance
 public import Mathlib.Analysis.Convex.Hull
-public import Mathlib.Probability.ProbabilityMassFunction.Constructions
 public import Mathlib.Topology.Compactness.Compact
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Probability.PMF.Simplex
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Lavi–Swamy LP-Based Randomized Truthful-in-Expectation Mechanisms
@@ -55,8 +55,6 @@ theorems of §12.3.
 
 ## Main definitions
 
-* `Cslib.GameTheory.Mechanism.LaviSwamy.expectedVal`: expectation of a real function under a `PMF`
-  on a finite type.
 * `Cslib.GameTheory.Mechanism.LaviSwamy.RandomizedLinearMechanism`: randomized outcome rule
   `outcomeDist : (ι → κ → ℝ) → PMF Ω` with outcome-dependent payments `payment b ω i`.
 * `Cslib.GameTheory.Mechanism.LaviSwamy.VerifiesIntegralityGap`: `0 < α` and every real linear
@@ -98,7 +96,7 @@ public section
 
 namespace Cslib.GameTheory.Mechanism.LaviSwamy
 
-open Finset Matrix
+open Finset Matrix Cslib.Probability
 
 /-! ### Finite `PMF` Expectations -/
 
@@ -106,34 +104,12 @@ section ExpectedVal
 
 variable {Ω κ : Type*} [Fintype Ω]
 
-/-- Expectation `∑ ω, (p ω).toReal * g ω` of `g : Ω → ℝ` under a `PMF Ω` on a finite type. -/
-@[expose] noncomputable def expectedVal (p : PMF Ω) (g : Ω → ℝ) : ℝ :=
-  ∑ ω : Ω, (p ω).toReal * g ω
-
-theorem expectedVal_const (p : PMF Ω) (c : ℝ) : expectedVal p (fun _ => c) = c := by
-  simp only [expectedVal, ← Finset.sum_mul, Cslib.Probability.PMF.sum_toReal, one_mul]
-
-theorem expectedVal_sub (p : PMF Ω) (g₁ g₂ : Ω → ℝ) :
-    expectedVal p (fun ω => g₁ ω - g₂ ω) = expectedVal p g₁ - expectedVal p g₂ := by
-  simp only [expectedVal, mul_sub, Finset.sum_sub_distrib]
-
-theorem expectedVal_mul_const (p : PMF Ω) (g : Ω → ℝ) (c : ℝ) :
-    expectedVal p (fun ω => g ω * c) = expectedVal p g * c := by
-  simp only [expectedVal, Finset.sum_mul, mul_assoc]
-
-theorem expectedVal_sum {ι : Type*} [Fintype ι] (p : PMF Ω) (g : ι → Ω → ℝ) :
-    expectedVal p (fun ω => ∑ i : ι, g i ω) = ∑ i : ι, expectedVal p (g i) :=
-  (Finset.sum_congr rfl fun _ _ => Finset.mul_sum _ _ _).trans Finset.sum_comm
-
 /-- Expectation of a linear functional `ω ↦ v ⬝ᵥ embed ω` equals `v` dotted with the expected
 vector `∑ ω, (p ω).toReal • embed ω`. -/
-theorem expectedVal_dotProduct [Fintype κ] (p : PMF Ω) (embed : Ω → κ → ℝ) (v : κ → ℝ) :
-    expectedVal p (fun ω => v ⬝ᵥ embed ω) =
+theorem expect_dotProduct [Fintype κ] (p : PMF Ω) (embed : Ω → κ → ℝ) (v : κ → ℝ) :
+    PMF.expect p (fun ω => v ⬝ᵥ embed ω) =
       v ⬝ᵥ (∑ ω : Ω, (p ω).toReal • embed ω) := by
-  simp only [expectedVal, dotProduct, Finset.sum_apply, Pi.smul_apply, smul_eq_mul,
-    Finset.mul_sum]
-  rw [Finset.sum_comm]
-  exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
+  sum_ring [PMF.expect, dotProduct, Finset.sum_apply, Pi.smul_apply, smul_eq_mul]
 
 end ExpectedVal
 
@@ -250,7 +226,7 @@ structure RandomizedLinearMechanism (ι Ω κ : Type*) where
 @[expose] noncomputable def RandomizedLinearMechanism.expectedUtility
     (M : RandomizedLinearMechanism ι Ω κ) (embed : Ω → κ → ℝ) (i : ι)
     (v : κ → ℝ) (b : ι → κ → ℝ) : ℝ :=
-  expectedVal (M.outcomeDist b) fun ω => v ⬝ᵥ embed ω - M.payment b ω i
+  PMF.expect (M.outcomeDist b) fun ω => v ⬝ᵥ embed ω - M.payment b ω i
 
 /-- **Truthfulness in expectation** on a domain `D` of linear valuation profiles: truthful
 reporting maximizes every agent's expected quasilinear utility. -/
@@ -277,7 +253,7 @@ nonnegative. -/
 mechanism on reported profile `b`. -/
 @[expose] noncomputable def RandomizedLinearMechanism.expectedWelfare
     (M : RandomizedLinearMechanism ι Ω κ) (embed : Ω → κ → ℝ) (b : ι → κ → ℝ) : ℝ :=
-  expectedVal (M.outcomeDist b) fun ω => ∑ i : ι, b i ⬝ᵥ embed ω
+  PMF.expect (M.outcomeDist b) fun ω => ∑ i : ι, b i ⬝ᵥ embed ω
 
 /-- The domain of nonnegative linear valuation profiles `b i k ≥ 0`. -/
 @[expose] def nonnegValProfiles : Set (ι → κ → ℝ) :=
@@ -352,12 +328,12 @@ theorem decompDist_expectation {P : Set (κ → ℝ)} {embed : Ω → κ → ℝ
     (fun w => hgap.2 w (xStar b) (hx b).1)).choose_spec
 
 omit [DecidableEq ι] in
-theorem decompDist_expectedVal_dotProduct {P : Set (κ → ℝ)} {embed : Ω → κ → ℝ} {α : ℝ}
+theorem decompDist_expect_dotProduct {P : Set (κ → ℝ)} {embed : Ω → κ → ℝ} {α : ℝ}
     {xStar : (ι → κ → ℝ) → κ → ℝ} (hx : IsFracWelfareMax P xStar)
     (hgap : VerifiesIntegralityGap P embed α) (b : ι → κ → ℝ) (v : κ → ℝ) :
-    expectedVal (decompDist hx hgap b) (fun ω => v ⬝ᵥ embed ω) =
+    PMF.expect (decompDist hx hgap b) (fun ω => v ⬝ᵥ embed ω) =
       (1 / α) * (v ⬝ᵥ xStar b) := by
-  rw [expectedVal_dotProduct, decompDist_expectation, dotProduct_smul, smul_eq_mul]
+  rw [expect_dotProduct, decompDist_expectation, dotProduct_smul, smul_eq_mul]
 
 /-- The **Lavi–Swamy randomized mechanism with deterministic scaled VCG payments**
 ([LaviSwamy2011]; [NisanRoughgardenTardosVazirani2007], Chapter 12, Definition 12.15, locator not
@@ -379,8 +355,8 @@ theorem laviSwamyDet_isTruthfulInExpectation {P : Set (κ → ℝ)} {embed : Ω 
     (hgap : VerifiesIntegralityGap P embed α) :
     (laviSwamyDet hx othersMax hgap).IsTruthfulInExpectationOn embed Set.univ := by
   intro b _ i v _
-  simp only [RandomizedLinearMechanism.expectedUtility, laviSwamyDet, expectedVal_sub,
-    expectedVal_const, decompDist_expectedVal_dotProduct]
+  simp only [RandomizedLinearMechanism.expectedUtility, laviSwamyDet, PMF.expect_sub,
+    PMF.expect_const, decompDist_expect_dotProduct]
   linarith [mul_le_mul_of_nonneg_left (fracVcg_dsic_ineq hx ho b i v)
     (div_nonneg zero_le_one hgap.1.le)]
 
@@ -392,8 +368,8 @@ theorem laviSwamyDet_expectedWelfare_eq {P : Set (κ → ℝ)} {embed : Ω → �
     (hgap : VerifiesIntegralityGap P embed α) (b : ι → κ → ℝ) :
     (laviSwamyDet hx othersMax hgap).expectedWelfare embed b =
       (1 / α) * (∑ i : ι, b i ⬝ᵥ xStar b) := by
-  simp only [RandomizedLinearMechanism.expectedWelfare, laviSwamyDet, expectedVal_sum,
-    decompDist_expectedVal_dotProduct, Finset.mul_sum]
+  simp only [RandomizedLinearMechanism.expectedWelfare, laviSwamyDet, PMF.expect_sum,
+    decompDist_expect_dotProduct, Finset.mul_sum]
 
 /-- **`α`-approximation to every integral outcome for `laviSwamyDet`**: when every integral
 outcome lies in `P`, expected welfare is at least `(1 / α)` times the welfare of every `ω : Ω`. -/
@@ -427,14 +403,14 @@ private theorem laviSwamyExPost_expectedPayment_eq {P : Set (κ → ℝ)} {embed
     {othersMax : ι → (ι → κ → ℝ) → κ → ℝ} (ho : IsOthersFracWelfareMax P othersMax)
     (hgap : VerifiesIntegralityGap P embed α) (hP_nonneg : ∀ x ∈ P, 0 ≤ x)
     {b : ι → κ → ℝ} (hb : b ∈ nonnegValProfiles) (i : ι) :
-    expectedVal (decompDist hx hgap b)
+    PMF.expect (decompDist hx hgap b)
         (fun ω => (laviSwamyExPost hx othersMax hgap).payment b ω i) =
       (1 / α) * fracVcgPayment xStar othersMax b i := by
   simp only [laviSwamyExPost]
   split_ifs with hpos
-  · rw [expectedVal_mul_const, decompDist_expectedVal_dotProduct]
+  · rw [PMF.expect_mul_const, decompDist_expect_dotProduct]
     field_simp [hpos.ne']
-  · rw [expectedVal_const, le_antisymm ((fracVcgPayment_le_val hx ho i
+  · rw [PMF.expect_const, le_antisymm ((fracVcgPayment_le_val hx ho i
       (dotProduct_nonneg_of_nonneg (hb i) (hP_nonneg _ (ho.1 i b).1))).trans (not_lt.mp hpos))
       (fracVcgPayment_nonneg hx ho b i), mul_zero]
 
@@ -448,10 +424,10 @@ theorem laviSwamyExPost_isTruthfulInExpectationOn {P : Set (κ → ℝ)} {embed 
     (laviSwamyExPost hx othersMax hgap).IsTruthfulInExpectationOn embed nonnegValProfiles := by
   intro b hb i v hv
   have hout : (laviSwamyExPost hx othersMax hgap).outcomeDist = decompDist hx hgap := rfl
-  simp only [RandomizedLinearMechanism.expectedUtility, expectedVal_sub, hout,
+  simp only [RandomizedLinearMechanism.expectedUtility, PMF.expect_sub, hout,
     laviSwamyExPost_expectedPayment_eq hx ho hgap hP_nonneg hb i,
     laviSwamyExPost_expectedPayment_eq hx ho hgap hP_nonneg hv i,
-    decompDist_expectedVal_dotProduct]
+    decompDist_expect_dotProduct]
   linarith [mul_le_mul_of_nonneg_left (fracVcg_dsic_ineq hx ho b i v)
     (div_nonneg zero_le_one hgap.1.le)]
 
@@ -495,8 +471,8 @@ theorem laviSwamyExPost_expectedWelfare_eq {P : Set (κ → ℝ)} {embed : Ω �
     (hgap : VerifiesIntegralityGap P embed α) (b : ι → κ → ℝ) :
     (laviSwamyExPost hx othersMax hgap).expectedWelfare embed b =
       (1 / α) * (∑ i : ι, b i ⬝ᵥ xStar b) := by
-  simp only [RandomizedLinearMechanism.expectedWelfare, laviSwamyExPost, expectedVal_sum,
-    decompDist_expectedVal_dotProduct, Finset.mul_sum]
+  simp only [RandomizedLinearMechanism.expectedWelfare, laviSwamyExPost, PMF.expect_sum,
+    decompDist_expect_dotProduct, Finset.mul_sum]
 
 /-- **`α`-approximation to every integral outcome for `laviSwamyExPost`**. -/
 theorem laviSwamyExPost_approx_integral {P : Set (κ → ℝ)} {embed : Ω → κ → ℝ} {α : ℝ}
@@ -528,9 +504,7 @@ theorem exists_laviSwamyExPost_of_isCompact {P : Set (κ → ℝ)} {embed : Ω �
       (∀ b : ι → κ → ℝ, ∀ ω : Ω,
         (1 / α) * (∑ i : ι, b i ⬝ᵥ embed ω) ≤ M.expectedWelfare embed b) := by
   have hsum_dot (s : Finset ι) (f : ι → κ → ℝ) (y : κ → ℝ) :
-      (∑ i ∈ s, f i) ⬝ᵥ y = ∑ i ∈ s, f i ⬝ᵥ y := by
-    simp only [dotProduct, Finset.sum_apply, Finset.sum_mul]
-    exact Finset.sum_comm
+      (∑ i ∈ s, f i) ⬝ᵥ y = ∑ i ∈ s, f i ⬝ᵥ y := by sum_ring [dotProduct, Finset.sum_apply]
   choose opt hoptP hoptMax using fun w : κ → ℝ =>
     hP_compact.exists_isMaxOn (f := fun x => w ⬝ᵥ x) hP_ne
       (continuous_finsetSum _ fun k _ => continuous_const.mul (continuous_apply k)).continuousOn

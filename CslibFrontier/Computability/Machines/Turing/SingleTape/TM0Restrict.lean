@@ -117,8 +117,24 @@ def restrict (M : Machine Γ Λ) {S : Set Λ} (hS : Supports M S) [Inhabited S] 
     Machine Γ S := fun q a =>
   (M q.val a).pmap (fun x hx => (⟨x.1, hS.2 hx q.property⟩, x.2)) fun _ h => h
 
+omit [Inhabited Γ] in
+/-- Defining equation for the state-restricted machine `restrict`. -/
+@[simp]
+theorem restrict_apply (M : Machine Γ Λ) {S : Set Λ} (hS : Supports M S) [Inhabited S]
+    (q : S) (a : Γ) :
+    restrict M hS q a =
+      (M q.val a).pmap (fun x hx => (⟨x.1, hS.2 hx q.property⟩, x.2)) fun _ h => h := by
+  simp only [restrict]
+
 /-- The configuration of the original machine underlying a configuration of the restriction. -/
 def liftCfg {S : Set Λ} (c : Cfg Γ S) : Cfg Γ Λ := ⟨c.q.val, c.Tape⟩
+
+omit [Inhabited Λ] in
+/-- Defining equation for `liftCfg` on an explicit configuration. -/
+@[simp]
+theorem liftCfg_mk {S : Set Λ} (q : S) (T : Tape Γ) :
+    liftCfg (⟨q, T⟩ : Cfg Γ S) = ⟨q.val, T⟩ := by
+  simp only [liftCfg]
 
 omit [Inhabited Λ] in
 private theorem map_pmap_val {S : Set Λ} {β : Type*} (o : Option (Λ × β))

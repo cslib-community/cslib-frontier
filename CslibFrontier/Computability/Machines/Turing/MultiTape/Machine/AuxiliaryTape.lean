@@ -144,8 +144,8 @@ def stopped (cfg : Config k Bool State Oracle input) (tape : ℤ → Option Bool
 /-- A stationary head update can stop the controller, preserving all data. -/
 theorem step_stop (cfg : Config k Bool State Oracle input) (tape : ℤ → Option Bool)
     (position : ℤ) (phase : Phase) :
-    (config cfg tape position phase).step (move none 0) (fun _ => none) (fun _ => 0) =
+    (config cfg tape position phase).step (Turing.Action.idle none) (fun _ => none) (fun _ => 0) =
       stopped cfg tape position := by
-  tm_step [config, stopped, move, Config.step]
+  simp only [Config.step_idle, config, stopped, Cfg.withState]
 
 end Turing.MultiTapeMachine.AuxiliaryTape

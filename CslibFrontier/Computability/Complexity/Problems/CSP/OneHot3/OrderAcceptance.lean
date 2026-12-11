@@ -12,8 +12,8 @@ public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem
 import CslibFrontier.Computability.Complexity.Problems.CSP.IncidenceUniform
 import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.ArityOccurrence
 import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.OccurrenceTransport
-import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CertificateLookup
 import Mathlib.Tactic.FinCases
+import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.VertexFibers
 
 /-!
 # Acceptance of the executed ternary scope alignment

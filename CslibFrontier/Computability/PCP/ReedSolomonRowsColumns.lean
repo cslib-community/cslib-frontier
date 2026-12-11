@@ -18,6 +18,7 @@ import CslibFrontier.Foundations.RingTheory.Polynomial.BivariateDegreeSplitting
 import CslibFrontier.Foundations.RingTheory.Polynomial.BivariateResultant
 import Mathlib.FieldTheory.Finiteness
 import Mathlib.LinearAlgebra.Lagrange
+import Mathlib.Tactic.ComputeDegree
 
 /-!
 # Reed–Solomon rows and columns extending a word
@@ -55,10 +56,9 @@ variable {F : Type*} [Field F]
 private theorem degree_eval_C_lt_of_coeff_degree_lt (Q : F[X][Y]) (y : F) {d : ℕ}
     (hcoeff : ∀ i, (Q.coeff i).degree < d) : (Q.eval (C y)).degree < d := by
   rw [eval_eq_sum, Polynomial.sum]
-  refine (degree_sum_le _ _).trans_lt ((Finset.sup_lt_iff (WithBot.bot_lt_coe d)).2 ?_)
-  intro i _
-  rw [← map_pow]
-  exact ((degree_mul_le _ _).trans (add_le_of_nonpos_right degree_C_le)).trans_lt (hcoeff i)
+  refine (degree_sum_le _ _).trans_lt ((Finset.sup_lt_iff (WithBot.bot_lt_coe d)).2 fun i _ => ?_)
+  have := hcoeff i
+  compute_degree!
 
 open Classical in
 /-- Transfer a bivariate fit on the common columns `A` to the enlarged row `B`, using a
@@ -139,7 +139,8 @@ private theorem two_pow_div_eight_eq {k : ℕ} (hk : 5 ≤ k) :
   have hdvd : 8 ∣ 2 ^ (k - k / 2) := Nat.pow_dvd_pow 2 (by omega : 3 ≤ k - k / 2)
   rw [← Nat.mul_div_assoc _ hdvd, ← pow_add, hsplit]
 
-private theorem additive_rowColumn_cutoffs [Algebra (ZMod 2) F]
+/-- The one-eighth cutoffs for the additive split, expressed in terms of the input dimension. -/
+theorem additive_rowColumn_cutoffs [Algebra (ZMod 2) F]
     [FiniteDimensional (ZMod 2) F] {k : ℕ} (v : Fin k → F)
     (hv : LinearIndependent (ZMod 2) v) (hk : 5 ≤ k) :
     let split := reedSolomonSplitOfBasis v hk
@@ -228,16 +229,14 @@ theorem exists_bivariate_of_reedSolomon_rows_columns (A B : Finset F) (a b : ℕ
     refine (degree_sum_le _ _).trans_lt ((Finset.sup_lt_iff (WithBot.bot_lt_coe a)).2 ?_)
     intro x hx
     rw [← hcard]
-    exact ((degree_mul_le _ _).trans (add_le_of_nonpos_right degree_C_le)).trans_lt
-      (by
-        rw [Lagrange.degree_basis hid hx, Nat.cast_withBot, WithBot.coe_lt_coe]
-        exact Nat.sub_lt (Finset.card_pos.mpr ⟨x, hx⟩) Nat.zero_lt_one)
+    compute_degree
+    rw [Lagrange.degree_basis hid hx]
+    exact WithBot.coe_lt_coe.mpr (Nat.sub_lt (Finset.card_pos.mpr ⟨x, hx⟩) Nat.zero_lt_one)
   · unfold Q
     rw [Nat.cast_withBot]
     refine (degree_sum_le _ _).trans_lt ((Finset.sup_lt_iff (WithBot.bot_lt_coe b)).2 ?_)
     intro x hx
-    apply ((degree_mul_le _ _).trans (add_le_of_nonpos_left degree_C_le)).trans_lt
-    apply degree_map_le.trans_lt
+    compute_degree
     simpa only [P, dite_eq_left (hSA hx), Nat.cast_withBot] using hcolDegree ⟨x, hSA hx⟩
   · intro x hx y hy
     obtain ⟨row, hdegree, heval⟩ := mem_reedSolomon.mp (hrow ⟨y, hy⟩)
@@ -299,10 +298,6 @@ theorem exists_bivariate_locator_mul_slices [DecidableEq F] (A B : Finset F) (ro
     intro y hy
     rw [map_evalRingHom_eval, hN x hx y hy]
     exact hagree x hx y hy
-
-private theorem natDegree_le_pred_of_degree_lt {R : Type*} [Semiring R] {p : R[X]} {d : ℕ}
-    (h : p.degree < d) : p.natDegree ≤ d - 1 :=
-  natDegree_le_pred (natDegree_le_of_degree_le h.le) (coeff_eq_zero_of_degree_lt h)
 
 /-- If the row and column fits disagree at fewer than `eX * eY` grid points, the
 same bivariate polynomial fits all but at most `eY - 1` rows and `eX - 1` columns,
@@ -513,14 +508,9 @@ theorem mem_reedSolomon_additiveGraph_of_rows_columns [Algebra (ZMod 2) F]
   have hA {x : F} : x ∈ A ↔ x ∈ split.columnLabels := Set.Finite.mem_toFinset _
   have hB {y : F} : y ∈ B ↔ y ∈ split.columnSpace := Set.Finite.mem_toFinset _
   have hW (label : F) : split.columnLabels ≤ split.rowSpace label := le_sup_left
-  have hcard : 2 ^ (k / 2) ≤ A.card := by
-    change _ ≤ (Set.toFinite (split.columnLabels : Set F)).toFinset.card
-    rw [← Set.ncard_eq_toFinset_card, ← Nat.card_coe_set_eq,
-      Module.natCard_eq_pow_finrank (K := ZMod 2), Nat.card_zmod]
-    change _ ≤ 2 ^ finrank (ZMod 2) split.columnLabels
-    rw [show finrank (ZMod 2) split.columnLabels = k / 2 + 2 from
-        (finrank_reedSolomonSplitOfBasis_labels v hv hk).2]
-    exact Nat.pow_le_pow_right (by decide) (by omega)
+  have hcardA : A.card = 4 * 2 ^ (k / 2) :=
+    card_toFinset_reedSolomonSplitOfBasis_columnLabels v hv hk
+  have hcard : 2 ^ (k / 2) ≤ A.card := by omega
   obtain ⟨hrowCutoff, hcolCutoff⟩ := additive_rowColumn_cutoffs v hv hk
   choose row hdeg heval using fun label => mem_reedSolomon.mp (hrow label)
   have hrows (y : B) : (fun x : A => table x y) ∈ reedSolomon Subtype.val (2 ^ (k / 2)) := by

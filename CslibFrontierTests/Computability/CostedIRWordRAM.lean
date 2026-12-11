@@ -185,7 +185,7 @@ example :
   intro S₀ BRep hp dst len cur zero one hd tl x₀
   have h10 : ValRep BRep (x₀.regs hp) x₀.mem .nat 10 (x₀.regs hd) := ⟨rfl, by decide⟩
   have hnil : ValRep BRep (x₀.regs hp) x₀.mem (.list .nat) [] (x₀.regs tl) := .nil
-  obtain ⟨y₁, hy₁, hy₁hp, hext1, hy₁rep, hy₁regs⟩ :=
+  obtain ⟨y₁, hy₁, hy₁hp, hext1, hy₁rep, -, -, hy₁regs⟩ :=
     ValRep.allocCons_execWithin (BRep := BRep) hp dst len cur zero one hd tl x₀
       (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
       (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
@@ -202,7 +202,7 @@ example :
     ⟨by simp [x₁, hd, tl], by decide⟩
   have htl1 : ValRep BRep (x₁.regs hp) x₁.mem (.list .nat) [10] (x₁.regs tl) := by
     simpa [x₁, hx₁hp, hy₁hp', tl] using hy₁rep
-  obtain ⟨y₂, hy₂, hy₂hp, hext2, hy₂rep, hy₂regs⟩ :=
+  obtain ⟨y₂, hy₂, hy₂hp, hext2, hy₂rep, -, -, hy₂regs⟩ :=
     ValRep.allocCons_execWithin (BRep := BRep) hp dst len cur zero one hd tl x₁
       (by omega) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
       (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)

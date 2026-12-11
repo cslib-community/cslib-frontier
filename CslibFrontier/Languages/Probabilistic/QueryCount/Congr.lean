@@ -55,6 +55,17 @@ end OracleComp
 
 namespace ProbOracleComp
 
+universe uQuery
+
+/-- A zero external-query budget excludes all external requests, including on paths with
+private samples. -/
+theorem IsQueryBounded.queriesSatisfy_false {Query : Type uQuery} {α : Type}
+    {spec : Query → Type} {program : ProbOracleComp spec α}
+    (h : program.IsQueryBounded 0) : program.QueriesSatisfy (fun _ => False) := by
+  unfold QueriesSatisfy OracleComp.QueriesSatisfy
+  refine h.of_le ?_
+  rintro (_ | _) <;> simp
+
 variable {Query α : Type} {spec : Query → Type}
 
 /-- Runs of a program whose external requests all satisfy `p` have the same output law under two
@@ -68,6 +79,12 @@ theorem QueriesSatisfy.eval_run_congr {p : Query → Prop} {program : ProbOracle
   cases q with
   | inl _ => rfl
   | inr q => exact hagree q hq
+
+/-- With no external queries, every oracle gives the same output law, including private samples. -/
+theorem IsQueryBounded.eval_run_eq_of_zero {program : ProbOracleComp spec α}
+    (h : program.IsQueryBounded 0) (oracle oracle' : (q : Query) → ProbComp (spec q)) :
+    ProbComp.eval (program.run oracle) = ProbComp.eval (program.run oracle') :=
+  h.queriesSatisfy_false.eval_run_congr fun _ impossible => impossible.elim
 
 end ProbOracleComp
 

@@ -44,7 +44,13 @@ example :
       (MultiTapeNTM.RunPath.ofDeterministic tm init 15).visitedByTapeHead 0 ⊆
         Finset.Icc (-2) 0 := by
   have h := applyAction_run (physical (-1) []) (w := 2) (by decide) logical (-1) (some none, 1)
-    (WidthAt.unary 2) rfl rfl (by intro v hv; cases hv; exact ⟨rfl, rfl⟩)
+    (WidthAt.unary 2) rfl rfl (by
+      intro v hv
+      cases hv
+      intro j _ _
+      change tapeOfList _ (0 + j) = _
+      rw [zero_add]
+      rfl)
   refine ⟨h.haltsAt, ?_⟩
   erw [h.reaches]
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -84,7 +90,13 @@ example :
       f.workTapes 0 1 = some true ∧ f.workTapePos = c.workTapePos ∧
       f.workTapes 1 = c.workTapes 1 := by
   have h := applyAction_run (physical 0 [true, true]) (w := 2) (by decide) logical 0
-    (some (some 1), 0) (WidthAt.unary 2) rfl rfl (by intro v hv; cases hv; exact ⟨rfl, rfl⟩)
+    (some (some 1), 0) (WidthAt.unary 2) rfl rfl (by
+      intro v hv
+      cases hv
+      intro j _ _
+      change tapeOfList _ (0 + j) = _
+      rw [zero_add]
+      rfl)
   refine ⟨applyAction_tr_eq _ _ _ _, h.haltsAt, ?_⟩
   erw [h.reaches]
   refine ⟨by decide, Function.update_eq_self _ _, ?_⟩
