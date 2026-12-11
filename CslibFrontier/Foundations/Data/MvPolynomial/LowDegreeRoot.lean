@@ -359,7 +359,7 @@ theorem totalDegree_root_le {R : Type*} [CommRing R] [IsDomain R] {k : ℕ}
     rw [hfun, aeval_X_left_apply]
   have hdegG : g.totalDegree ≤ A.totalDegree := by
     rw [← totalDegree_neg, ← hspec]
-    refine totalDegree_aeval_le (fun u => ?_) A
+    refine Cslib.ForMathlib.MvPolynomial.totalDegree_aeval_le (fun u => ?_) A
     refine Fin.lastCases ?_ (fun i => ?_) u
     · simp
     · simpa only [Fin.lastCases_castSucc] using (totalDegree_X i).le

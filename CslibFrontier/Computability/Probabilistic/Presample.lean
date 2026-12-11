@@ -44,7 +44,7 @@ theorem IsOraclePPTOn.run_interpret_withSampleList
     {source : α ↪ List Bool} {input : Caller ↪ List Bool} {output : β ↪ List Bool}
     {operationEncoding : Operation ↪ List Bool}
     {stateEncoding : State ↪ List Bool} {valueEncoding : Value ↪ List Bool}
-    {program : α → WordOracleComp Operation β}
+    {program : α → FunctionOracleComp Operation β}
     {oracle : Caller → Value → Operation × List Bool → State → ProbComp (List Bool × State)}
     {prepare : Caller → α} {initial : Caller → State} {values : Caller → List Value}
     {resources : Caller → List Bool → ℕ} (hprogram : IsOraclePPTOn source output program)
@@ -99,7 +99,7 @@ theorem IsOraclePPT.run_interpret_withSampleList
     {input : Caller ↪ List Bool} {output : β ↪ List Bool}
     {operationEncoding : Operation ↪ List Bool}
     {stateEncoding : State ↪ List Bool} {valueEncoding : Value ↪ List Bool}
-    {program : ℕ → List Bool → WordOracleComp Operation β}
+    {program : ℕ → List Bool → FunctionOracleComp Operation β}
     {oracle : Caller → Value → Operation × List Bool → State → ProbComp (List Bool × State)}
     {prepare : Caller → ℕ × List Bool} {initial : Caller → State} {values : Caller → List Value}
     {resources : Caller → List Bool → ℕ} (hprogram : IsOraclePPT output program)

@@ -47,7 +47,7 @@ formalization motivated by [FreedmanIshaiPinkasReingold2005], combining the Naor
   `negligible_advantage_oprfPSIDDHOTProb_of_ne_receiver_of_DDH`).
 * `CslibFrontier.Crypto.Protocols.OPRF.FIPR.PSIAsymptotic`: ideal-sampling,
   unrestricted-simulator non-receiver and receiver OPRF-hybrid PSI bounds in `batchOPRFWorld`
-  from `F.DDH setup` and an `OraclePSITestMatch` word oracle (`#5293`, not
+  from `F.DDH setup` and an `OraclePSITestMatch` function oracle (`#5293`, not
   `ProtocolFamily.SemiHonestSecure`; `advantage_oprfPSI_setup_ne_receiver_le`,
   `advantage_oprfPSI_setup_receiver_le`, `negligible_oprfPSI_hybrid_ideal_of_DDH_of_oracle`).
 * `CslibFrontier.Crypto.Protocols.OPRF.FIPR.PSIOraclePPT`: structured `PSIWords` encoding
@@ -80,7 +80,7 @@ formalization motivated by [FreedmanIshaiPinkasReingold2005], combining the Naor
   `Cslib.Crypto.Protocols.OPRF.FIPR.OraclePSITestMatch`,
   `Cslib.Crypto.Protocols.OPRF.FIPR.PSIWords`,
   `Cslib.Crypto.Protocols.OPRF.FIPR.psiReceiverWords`,
-  `Cslib.Crypto.Protocols.OPRF.FIPR.psiWordAdversary`: word-oracle test matching and `PSIWords`
+  `Cslib.Crypto.Protocols.OPRF.FIPR.psiWordAdversary`: function-oracle test matching and `PSIWords`
   receiver-view encoding.
 
 ## Main results

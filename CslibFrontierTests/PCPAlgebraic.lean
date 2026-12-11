@@ -255,7 +255,7 @@ example (B : Module.Basis (Fin 1) (ZMod 2) (ZMod 2)) (bit : Bool) :
         (fun _ => 1) (fun _ => 2) (fun _ => BitString.ofList 1) (fun _ => BitString.ofList 2)
         (k := 0) 1 Fin.elim0 Fin.elim0 {0} 0 0 0 (fun _ => 1)
         (proofBit (0 : Fin 1)) (proofBit (1 : Fin 2))).run
-      ((affineProximityOracleCodec B labelCodec quotientCodec).wordOracle oracle)) =
+      ((affineProximityOracleCodec B labelCodec quotientCodec).functionOracle oracle)) =
       PMF.pure bit := by
   dsimp only
   rw [eval_run_affineProximityWordCheck, ProbOracleComp.eval_run_eq_evalWith]
