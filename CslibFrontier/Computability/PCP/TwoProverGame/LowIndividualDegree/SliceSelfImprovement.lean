@@ -88,7 +88,7 @@ private theorem rightMeasurement_completedPaste
 omit [DecidableEq F] in
 private theorem average_slice_budget
     (εs δs : F → ℝ) (ε δ r : ℝ)
-    (hε : 0 ≤ ε) (hδ : 0 ≤ δ) (hr : 0 ≤ r) (he : ∀ x, 0 ≤ εs x) (hd : ∀ x, 0 ≤ δs x)
+    (hδ : 0 ≤ δ) (hr : 0 ≤ r) (he : ∀ x, 0 ≤ εs x) (hd : ∀ x, 0 ≤ δs x)
     (haxis : (n + 1 : ℝ) * (𝔼 x, εs x) ≤ (n + 2 : ℝ) * ε)
     (hcons : (𝔼 x, δs x) ≤ δ) :
     (𝔼 x, 3000 * (n + 1 : ℝ) *
@@ -96,9 +96,9 @@ private theorem average_slice_budget
     3000 * (n + 2 : ℝ) * (ε ^ (1 / 32 : ℝ) + δ ^ (1 / 32 : ℝ) + r ^ (1 / 32 : ℝ)) := by
   have hm : (0 : ℝ) < n + 1 := by positivity
   have hmM : (n + 1 : ℝ) ≤ n + 2 := by linarith
-  have hscale := Fintype.mul_expect_rpow_le_of_mul_expect_le he hm hmM hε
+  have hscale := Fintype.mul_expect_rpow_le_of_mul_expect_le he hm hmM
     (p := 1 / 32) (by norm_num) (by norm_num) haxis
-  have hscaleδ := Fintype.mul_expect_rpow_le_of_mul_expect_le hd hm hmM hδ
+  have hscaleδ := Fintype.mul_expect_rpow_le_of_mul_expect_le hd hm hmM
     (p := 1 / 32) (by norm_num) (by norm_num)
     ((mul_le_mul_of_nonneg_left hcons hm.le).trans (mul_le_mul_of_nonneg_right hmM hδ))
   have hscaler := mul_le_mul_of_nonneg_right hmM (Real.rpow_nonneg hr (1 / 32 : ℝ))
@@ -190,7 +190,6 @@ theorem exists_paste_of_slice_agreement
     (commute_kroneckerOne_oneKronecker (Z y) ((P x).effect a)).symm
   have hbudget : (𝔼 x, ζs x) ≤ ζ := by
     apply average_slice_budget εs δs ε δ r
-      (sub_nonneg.mpr (TwoProverGame.commutingWinProb_le_one _ _))
       (sub_nonneg.mpr (TwoProverGame.commutingWinProb_le_one _ _))
       (by dsimp only [r]; positivity)
       (fun _ => sub_nonneg.mpr (TwoProverGame.commutingWinProb_le_one _ _))
