@@ -17,11 +17,12 @@ fi
 printf 'Outputs: %s\n' "$out"
 if command -v sha256sum >/dev/null 2>&1; then sha="sha256sum"; else sha="shasum -a 256"; fi
 commit=$(sed -n 's/^- Commit: `\([0-9a-f]*\)`.*/\1/p' "$here/UPSTREAM.md")
+[ -n "$commit" ] || { echo "no commit in UPSTREAM.md" >&2; exit 1; }
 # the unmodified copy, checked against its hashes, then the patch stack
 (cd "$here/upstream" && $sha -c --quiet "$here/upstream.sha256")
 rm -rf "$out/src"; cp -R "$here/upstream" "$out/src"
 : > "$out/patches-sha256.txt"
-while read -r p; do
+while IFS= read -r p || [ -n "$p" ]; do
     [ -n "$p" ] || continue
     patch --quiet -p1 -d "$out/src" < "$here/patches/$stack/$p"
     (cd "$here/patches/$stack" && $sha "$p") >> "$out/patches-sha256.txt"
@@ -44,8 +45,10 @@ npatches=$(wc -l < patches-sha256.txt | tr -d ' ')
     echo "-- Derived from lowRISC/opentitan $commit"
     echo '-- (Apache-2.0, lowRISC contributors), see NOTICE.'
     echo "-- Patch stack \`$stack\`: $npatches patch(es)."
+    sed 's/^/-- SHA-256 /' patches-sha256.txt
     echo "-- $sv2v_version; $yosys_version; $python_version."
 } > header.txt
+rm -rf lean
 python3 -I "$here/wddl.py" aes_cipher_core.json aes_cipher_core lean \
     CslibFrontierTests.AesWddl header.txt
 if [ "${OPENTITAN_AES_INSTALL:-0}" = 1 ]; then

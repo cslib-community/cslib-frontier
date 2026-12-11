@@ -5,6 +5,7 @@
 set -eu
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 commit=$(sed -n 's/^- Commit: `\([0-9a-f]*\)`.*/\1/p' "$here/UPSTREAM.md")
+[ -n "$commit" ] || { echo "no commit in UPSTREAM.md" >&2; exit 1; }
 if command -v sha256sum >/dev/null 2>&1; then sha="sha256sum"; else sha="shasum -a 256"; fi
 work=$(mktemp -d "${TMPDIR:-/tmp}/opentitan-aes-fetch.XXXXXX")
 printf 'Fetching lowRISC/opentitan %s into %s\n' "$commit" "$work"

@@ -31,10 +31,11 @@ certificates of its three algorithms as fields. The state of the simulator is it
 which no activation changes, and each reply is the reply of `fsig`, read up to the reply bound
 of the parameter, or `()`.
 
-This is the word-interface and certificate layer that a computational realization statement
-needs. The statement that the signature protocol realizes `fsig` for an unforgeable scheme, in
-the sense of `Cslib.Crypto.Protocols.UC.Computational.EmulatesOn` between `sigSource` and
-`sigTarget`, and its converse are not proved here; they are tracked in #6043, #5293 and #8377.
+This is the word-interface and certificate layer consumed by the computational realization
+(`sig_emulatesOn`, `sig_dummy_witness` between `sigSource` and `sigTarget`) in
+`CslibFrontier/Crypto/Protocols/UC/Constructions/UCSignature/Realize.lean` and the EUF-CMA
+converse (`eufCma_of_emulatesOn`) in
+`CslibFrontier/Crypto/Protocols/UC/Constructions/UCSignature/Converse.lean`.
 
 ## Main definitions
 
@@ -81,7 +82,7 @@ private abbrev SigIdealR : Type := RoutedNetR SigOutput SigBackR
 
 /-- One call to the network port of `fsig`, lowered to words with the reply cut at `limit`
 bits. -/
-private abbrev simCall (limit : ℕ) (q : SigIdealQ) : WordOracleComp Unit SigIdealR :=
+private abbrev simCall (limit : ℕ) (q : SigIdealQ) : FunctionOracleComp Unit SigIdealR :=
   ProbOracleComp.lowerWith (WordInterface.net sigIdealNetPort) limit (queryNet q)
 
 /-- The reply of `sigSim` to an input of a corrupted party, from the reply of `fsig`. -/
@@ -92,7 +93,7 @@ private def simPartyReply : SigIdealR → SigRealR
 /-- The calls of a scheduling activation of `sigSim S` with the key pair `keys`, at the word
 level, with replies cut at `limit` bits. -/
 private def simTick (S : WordSignatureScheme) (limit : ℕ) (keys : List Bool × List Bool) :
-    SigNetQ → WordOracleComp Unit Unit
+    SigNetQ → FunctionOracleComp Unit Unit
   | .tickKeyGen => (fun _ => ()) <$> simCall limit (Sum.inr (SigBackQ.deliverKeyGen keys.1))
   | .tickSign => do
     let r ← simCall limit (Sum.inr SigBackQ.pollSign)
@@ -107,7 +108,7 @@ private def simTick (S : WordSignatureScheme) (limit : ℕ) (keys : List Bool ×
 /-- The reply of an activation of `sigSim S` with the key pair `keys`, at the word level, with
 replies cut at `limit` bits. -/
 private def simWord (S : WordSignatureScheme) (limit : ℕ) (keys : List Bool × List Bool) :
-    SigRealQ → WordOracleComp Unit SigRealR
+    SigRealQ → FunctionOracleComp Unit SigRealR
   | .inl p => simPartyReply <$> simCall limit (Sum.inl p)
   | .inr t => (fun _ => Sum.inr ()) <$> simTick S limit keys t
 

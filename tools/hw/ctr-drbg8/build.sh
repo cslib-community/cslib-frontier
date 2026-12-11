@@ -1,10 +1,10 @@
 #!/bin/sh
 # Build the dual-rail (WDDL) netlist of ctr_drbg8 for the iCE40 HX8K (ct256):
 #   RTL -> sv2v -> Yosys (two-input gates) -> wddl.py (WDDL substitution, precharge gating,
-#   Lean data, iCE40 primitives) -> nextpnr-ice40 -> icepack, icetime.
+#   Lean data, iCE40 primitives) -> nextpnr-ice40 -> icetime (timing only).
 # Usage: build.sh [output-directory]. With CTR_DRBG8_INSTALL=1 the Lean modules are also copied to
-# CslibFrontierTests/CtrDrbg8/. Needs sv2v, yosys, python3, nextpnr-ice40, icepack and icetime.
-# Nothing is uploaded to any device.
+# CslibFrontierTests/CtrDrbg8/. Needs sv2v, yosys, python3, nextpnr-ice40 and icetime.
+# No bitstream is built (no icepack), and nothing is uploaded to any device.
 set -eu
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 root=$(CDPATH= cd -- "$here/../../.." && pwd)
@@ -55,7 +55,6 @@ BASE_BELS=base_bels.json PAIRS="$npairs,$nin,$((nin + nreg))" nextpnr-ice40 --hx
     --package ct256 --json ctr_drbg8_wddl.json --pre-place "$here/pair_place.py" \
     --pre-route "$here/mirror.py" --write routed.json --asc ctr_drbg8_wddl.asc \
     --pcf-allow-unconstrained --seed 1 --report nextpnr_report.json -l nextpnr.log > mirror.log
-icepack ctr_drbg8_wddl.asc ctr_drbg8_wddl.bin
 python3 -I "$here/routing_sig.py" routed0.json "$npairs" "$nin" "$nreg" | sed 's/^/unconstrained: /'
 python3 -I "$here/routing_sig.py" routed.json "$npairs" "$nin" "$nreg" lean/Routing.lean header.txt \
     | sed 's/^/symmetric: /'

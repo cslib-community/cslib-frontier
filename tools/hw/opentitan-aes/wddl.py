@@ -17,7 +17,10 @@ folded away; a gate whose operands are one pair is reduced to a function of that
 
 Output: Lean modules in the canonical numbering of `Cslib.Digital.Netlist.canonicalDualRail`
 (pair `k` is the signals `2 k`, `2 k + 1`): the input pairs (one per input bit, in port order,
-without the clock), the register pairs, then the gate pairs in topological order. The gates are
+without the clock), the register pairs, then the gate pairs in topological order: the cones of the
+flip-flop inputs, then those of the output ports, so a combinational output that feeds no
+flip-flop is in the netlist too. Constant net bits other than `0` and `1`, more than one clock,
+`inout` ports, nets with two drivers and combinational loops are rejected. The gates are
 written in chunks of at most `CHUNK` entries (`CHUNK / 2` gate pairs), each checked by
 `decide +kernel` in its own declaration, `MODULE_CHUNKS` chunks per module, and joined by
 `gatesCheck_append` in the last module.
@@ -97,7 +100,11 @@ class Converter:
         ports = self.module["ports"]
         cells = self.module["cells"]
         clocks = {c["connections"]["C"][0] for c in cells.values() if c["type"] == "$_DFF_P_"}
+        if len(clocks) > 1:
+            raise SystemExit("more than one clock")
         for name, port in ports.items():
+            if port["direction"] not in ("input", "output"):
+                raise SystemExit("unsupported port direction %r" % (port["direction"],))
             if port["direction"] != "input":
                 continue
             bits = [b for b in port["bits"] if b not in clocks]
@@ -126,7 +133,12 @@ class Converter:
         driver = {}
         for c in cells.values():
             if c["type"] in GATES or c["type"] in ("$_NOT_", "$_BUF_"):
-                driver[c["connections"]["Y"][0]] = c
+                if any(len(v) != 1 for v in c["connections"].values()):
+                    raise SystemExit("multi-bit pin on cell " + c["type"])
+                y = c["connections"]["Y"][0]
+                if y in driver or y in self.handle:
+                    raise SystemExit("net %r has more than one driver" % (y,))
+                driver[y] = c
             elif c["type"] not in ("$_DFF_P_", "$scopeinfo"):
                 raise SystemExit("unsupported cell " + c["type"])
         for c in dffs:
@@ -140,14 +152,18 @@ class Converter:
                 self.outputs.append((name, [self.resolve(b, driver) for b in port["bits"]]))
 
     def resolve(self, bit, driver):
-        """The handle of a net bit, converting its cone first (iteratively)."""
+        """The handle of a net bit, converting its cone first (iteratively). A net met again
+        while its own cone is being converted is a combinational loop."""
         stack = [bit]
+        expanded = set()
         while stack:
             b = stack[-1]
             if b in self.handle:
                 stack.pop()
                 continue
             if isinstance(b, str):
+                if b not in ("0", "1"):
+                    raise SystemExit("unsupported constant net bit %r" % (b,))
                 self.handle[b] = ("const", 1 if b == "1" else 0)
                 stack.pop()
                 continue
@@ -157,6 +173,9 @@ class Converter:
             ins = [c["connections"][k][0] for k in ("A", "B") if k in c["connections"]]
             todo = [i for i in ins if i not in self.handle]
             if todo:
+                if b in expanded:
+                    raise SystemExit("combinational loop through net %r" % (b,))
+                expanded.add(b)
                 stack.extend(todo)
                 continue
             stack.pop()
@@ -263,6 +282,8 @@ def main():
     module = json.load(open(src))["modules"][top]
     conv = Converter(module, precharge="--precharge" in opts)
     conv.run()
+    if not conv.gates:
+        raise SystemExit("no gates")
     if "--verilog" in opts:
         write_verilog(conv, top, opts[opts.index("--verilog") + 1])
     header = Path(header_file).read_text().rstrip("\n")

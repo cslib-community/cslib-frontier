@@ -73,6 +73,14 @@ def tapeDecoder : Decoder eTape :=
     (fun (head, left, right) => ⟨head, left, right⟩)
     (fun t => (t.head, t.left, t.right)) (fun _ => rfl) fun _ => rfl
 
+/-- Simulated machine configurations, from their control state, input head position, and work
+tapes. -/
+def cfgDecoder : Decoder eCfg :=
+  (Decoder.pair symDecoder (.pair .nat (.list tapeDecoder))).map
+    (fun (state, inputPos, workTapes) => ⟨state, inputPos, workTapes⟩)
+    (fun c => (c.state, c.inputPos, c.workTapes))
+    (fun _ => rfl) fun _ => rfl
+
 /-- Keys of transitions, from their fields. -/
 def keyDecoder : Decoder eKey :=
   (Decoder.pair .unary (.pair symDecoder (.list symDecoder))).map

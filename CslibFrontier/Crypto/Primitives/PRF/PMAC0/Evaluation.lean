@@ -273,7 +273,7 @@ theorem computableInPolyTime_pmac0MessageWordValid {p ℓ width : ℕ → ℕ}
 /-- Split a flat message and evaluate the XOR digest through position-tagged calls.
 The caller checks the message domain; this program takes only complete blocks up to the cap. -/
 @[expose] def pmac0DigestQueries (ℓ width digestWidth : ℕ) (word : List Bool) :
-    WordOracleComp Unit (List Bool) :=
+    FunctionOracleComp Unit (List Bool) :=
   UHF.xorHashWordQueries ℓ digestWidth (BitString.listRows (word.length / width) width word)
 
 /-- A retained block and its index produce a tag and block of the scheduled total width. -/
@@ -346,7 +346,7 @@ private theorem boundedBlockWordRows {ℓ width : ℕ} {word : List Bool}
   simpa only [rows, BitString.length_listRows] using
     boundedBlockWordValid_blockCount_le hword
 
-/-- With the fixed-table word oracle the digest program computes the table digest of
+/-- With the fixed-table function oracle the digest program computes the table digest of
 the first `ℓ` complete blocks, including on words outside the PMAC0 message domain. -/
 theorem run_pmac0DigestQueries_randomFunctionOracle {ℓ width digestWidth : ℕ}
     {word : List Bool}
