@@ -276,9 +276,7 @@ theorem uniformBids_apply_of_pos {M : LinearFisherMarket I G} {i : I} {g : G}
     uniformBids M i g =
       M.budget i / ((Finset.univ.filter fun h : G => 0 < M.utility i h).card : ℝ) := by
   dsimp only [uniformBids]
-  rw [ite_eq_left hu]
-  exact congrArg (fun S : Finset G => M.budget i / (S.card : ℝ))
-    (Finset.filter_congr fun _ _ => Iff.rfl)
+  exact ite_eq_left hu
 
 omit [Fintype I] in
 theorem uniformBids_apply_of_nonpos {M : LinearFisherMarket I G} {i : I} {g : G}
@@ -436,7 +434,8 @@ private theorem shmyrevObjective_sub_eq_priceKL_add {M : LinearFisherMarket I G}
     rw [← Finset.sum_add_distrib]
     refine Finset.sum_congr rfl fun g _ => ?_
     rcases (shmyrevPrice_nonneg hb'.1 g).eq_or_lt with hp'0 | hp'pos
-    · rw [← hp'0]
+    · have h0 : p' g = 0 := hp'0.symm
+      rw [h0]
       simp only [zero_mul, zero_sub]
       ring
     · rw [Real.log_div hp'pos.ne' (hb.price_pos g).ne']
@@ -1572,7 +1571,9 @@ theorem shmyrevObjective_proportionalResponse_le_div {M : LinearFisherMarket I G
   have hstep : ∀ t < T,
       IsOMDStep K bidNegEntropyGrad 1 (shmyrevGradEuc M (x t)) (x t) (x (t + 1)) := fun t _ => by
     have hbase := isOMDStep_proportionalResponseStep (hb_mem t)
-    rwa [supportFace_eq_of_proportionalResponse hb₀ t] at hbase
+    dsimp only [b] at hbase
+    rw [supportFace_eq_of_proportionalResponse hb₀ t] at hbase
+    exact hbase
   have hconv := bregman_relative_smooth_convergence_le (K := K) (ψ := bidNegEntropy)
     (gradψ := bidNegEntropyGrad) (f := shmyrevObjectiveEuc M)
     (gradf := fun v => shmyrevGradEuc M v) (L := 1) (η := 1) (x := x) (u := u) (T := T)
