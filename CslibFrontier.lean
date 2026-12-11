@@ -3831,6 +3831,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.B
 public import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.SloaneBerlekamp
 public import CslibFrontier.Algorithms.Karger.Graph
 public import CslibFrontier.Crypto.Protocols.Threshold.BLS
+public import CslibFrontier.Computability.Communication.Lifting.DagLifting.Defs
 public import CslibFrontier.Foundations.Quantum.POVM.Optimization
 public import CslibFrontier.Foundations.Data.Nat.SubPow
 public import CslibFrontier.Algorithms.Reachability.InductiveCounting.Progress
@@ -3855,6 +3856,7 @@ public import CslibFrontier.Computability.Distributed.MutualExclusion.FilterLock
 public import CslibFrontier.Computability.Complexity.Problems.Bipartite
 public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Minkowski
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating.WordGame
+public import CslibFrontier.Computability.Communication.Lifting.DagLifting.Lifting
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.FoldCompiler
 public import CslibFrontier.Foundations.Data.Fin.BalancedBlocks
 public import CslibFrontier.Crypto.Primitives.Garbling.BinaryToOneHot
@@ -5730,6 +5732,7 @@ public import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 public import CslibFrontier.Foundations.Data.Code.IndividualDegreeSoundness
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ReplayInput
 public import CslibFrontier.Computability.Complexity.Problems.NCL.PSPACE.EdgeToEdge
+public import CslibFrontier.Computability.Communication.Lifting.DagLifting.CuttingPlanes
 public import CslibFrontier.DataStructure.StateTransition.Amortized
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Equivalence
 public import CslibFrontier.Foundations.Data.BitString.FiniteEncoding
@@ -6580,6 +6583,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.MachineGa
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.PlaneWord.Reachability
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating.DeterministicTime
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.GramLaw
+public import CslibFrontier.Computability.Communication.Lifting.DagLifting.MonotoneCircuits
 public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.Complexity
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.PageArenaUnpermProg
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.Conditional
@@ -12907,6 +12911,7 @@ public import CslibFrontier.Foundations.Probability.Gaussian.OffMedian
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.SeedAmplification
 public import CslibFrontier.Probability.Entropy.BitString
 public import CslibFrontier.Foundations.Data.List.WordsLe
+public import CslibFrontier.Computability.Communication.Lifting.DagLifting.TseitinLowerBounds
 public import CslibFrontier.Foundations.Combinatorics.LineCode.Menu.Collision
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PathBounds
 public import CslibFrontier.Crypto.Protocols.LinkableRingSig
