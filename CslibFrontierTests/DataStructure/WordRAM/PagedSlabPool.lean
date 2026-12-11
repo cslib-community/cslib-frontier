@@ -426,9 +426,16 @@ private theorem testSlabEnv : SlabPoolEnv 16 testSlabCfg :=
   SlabPoolConfig.packed_env (by decide) (by decide) (by decide) (by decide)
     (by decide) (by decide) (by decide) (by decide) (by decide)
 
-private theorem testSlabGeomValid : GeomValid testSlabCfg testSlabGeom := fun cl hcl => by
-  dsimp [testSlabGeom, testSlabCfg, SlabPoolConfig.packed] at hcl ⊢
-  split_ifs <;> decide
+private theorem testSlabGeomValid : GeomValid testSlabCfg testSlabGeom where
+  spp_pos cl hcl := by
+    dsimp [testSlabGeom, testSlabCfg, SlabPoolConfig.packed] at hcl ⊢
+    split_ifs <;> decide
+  spp_le cl hcl := by
+    dsimp [testSlabGeom, testSlabCfg, SlabPoolConfig.packed] at hcl ⊢
+    split_ifs <;> decide
+  cells_le cl hcl := by
+    dsimp [testSlabGeom, testSlabCfg, SlabPoolConfig.packed] at hcl ⊢
+    split_ifs <;> decide
 
 private theorem testSlabWF0 : Memory.WellFormed 16 testSlabState0 :=
   wf_testMem0 testSlabTotal (by decide)
@@ -444,9 +451,12 @@ private theorem testSlabRep0 :
   SlabPoolRep.of_zero (by decide)
     (zero_lt_mem_eq (SlabPoolConfig.packed_footprint_subset 10 16 4 4 8 2 2 4 2) (by decide))
 
-private def SlabOk (sl : ℕ → List SlabEntry) (s : Memory.State) : Prop :=
-  SlabPoolRep testSlabCfg testSlabGeom sl s.mem ∧ s.frontier = 10 + testSlabTotal ∧
-    Memory.WellFormed 16 s ∧ s.mem 0 = 777 ∧ s.mem (10 + testSlabTotal) = 999
+private structure SlabOk (sl : ℕ → List SlabEntry) (s : Memory.State) : Prop where
+  rep : SlabPoolRep testSlabCfg testSlabGeom sl s.mem
+  frontier_eq : s.frontier = 10 + testSlabTotal
+  wf : Memory.WellFormed 16 s
+  sentinel_lo : s.mem 0 = 777
+  sentinel_hi : s.mem (10 + testSlabTotal) = 999
 
 private theorem slabOk0 : SlabOk (fun _ => []) testSlabState0 :=
   ⟨testSlabRep0, rfl, testSlabWF0, by decide, by decide⟩
@@ -563,15 +573,16 @@ private theorem slab_step_trace :
 private theorem slab_quota_res {sl : ℕ → List SlabEntry} {s : Memory.State} (hok : SlabOk sl s) :
     (Memory.spec 16).clientResult s (hasPageQuotaProg testSlabCfg) =
       if totalPages 2 testSlabGeom sl < 2 then 1 else 0 :=
-  (framedTriple_hasPageQuotaProg testSlabEnv (testSlabAlloc0.mono (le_of_eq hok.2.1.symm))
-    hok.1).post.1
+  (framedTriple_hasPageQuotaProg testSlabEnv (testSlabAlloc0.mono (le_of_eq hok.frontier_eq.symm))
+    hok.rep).post.1
 
 private theorem slab_owner_res {sl : ℕ → List SlabEntry} {s : Memory.State} (hok : SlabOk sl s)
     (cl k : ℕ) (hcl : cl < 2) (hk : k < (sl cl).length) :
     (Memory.spec 16).clientResult s (readOwnerProg ⟨testSlabCfg, cl, (testSlabGeom cl).1, k⟩) =
       (sl cl)[k].owner :=
   (framedTriple_readOwnerProg (a := ⟨testSlabCfg, cl, (testSlabGeom cl).1, k⟩) testSlabEnv
-    (testSlabAlloc0.mono (le_of_eq hok.2.1.symm)) hok.1 testSlabGeomValid hcl rfl hk).post.1
+    (testSlabAlloc0.mono (le_of_eq hok.frontier_eq.symm)) hok.rep testSlabGeomValid hcl rfl
+    hk).post.1
 
 private theorem slab_cell_res {sl : ℕ → List SlabEntry} {s : Memory.State} (hok : SlabOk sl s)
     (cl k j : ℕ) (hcl : cl < 2) (hk : k < (sl cl).length) (hj : j < (sl cl)[k].cells.length) :
@@ -580,7 +591,8 @@ private theorem slab_cell_res {sl : ℕ → List SlabEntry} {s : Memory.State} (
       (sl cl)[k].cells[j] :=
   (framedTriple_readCellProg
     (a := ⟨testSlabCfg, cl, (testSlabGeom cl).1, (testSlabGeom cl).2, k, j⟩) testSlabEnv
-    (testSlabAlloc0.mono (le_of_eq hok.2.1.symm)) hok.1 testSlabGeomValid hcl rfl rfl hk hj).post.1
+    (testSlabAlloc0.mono (le_of_eq hok.frontier_eq.symm)) hok.rep testSlabGeomValid hcl rfl rfl hk
+    hj).post.1
 
 /-- End-to-end 16-bit concrete test of `PagedSlabPool` (`packed 10 16 4 4 8 2 2 4 2`) covering
 `of_zero`, page quota exhaustion on 3 class-0 slabs across 2 pages, cell/owner read/write,
@@ -645,7 +657,7 @@ theorem test_slab_pool_16bit_ops :
   simp only [Function.update_self, hlen61, List.getElem_append_right, le_refl, tsub_self,
     List.getElem_cons_zero] at hkC1 ho7
   exact ⟨hq0, hk0, hk2, hq5, ho5, hc50, hc51, hsr, ho6, hc60, hc61, hq6, hkC1, ho7,
-    hok7.2.2.2.1, hok7.2.2.2.2⟩
+    hok7.sentinel_lo, hok7.sentinel_hi⟩
 
 /-- Native `ExecWithin 16` (`¬ReadsWidth`, `y ≠ x`) tests for `PagedSlabPool`
 (`allocSlabProg` and `swapRemoveSlabProg`) at nonzero base `10`. -/
@@ -690,8 +702,8 @@ theorem test_slab_pool_16bit_native :
       (fun i => by fin_cases i <;> decide) testSlabWF0 testSlabEnv hv0
     refine ⟨r, C, f, src, res, c, hnw, x, y, hsrc, hx, hex, hy, hres 0, fun heq => ?_⟩
     have hmem := mem_eq_of_state_eq hx hy heq
-    have h0 := testSlabRep0.2.1 0 (by decide)
-    have h1 := hok1.1.2.1 0 (by decide)
+    have h0 := testSlabRep0.clsCount_eq 0 (by decide)
+    have h1 := hok1.rep.clsCount_eq 0 (by decide)
     have heq' := congrArg (fun m => readPacked (testSlabCfg.base + testSlabCfg.clsCountOff)
       testSlabCfg.ptrBits testSlabCfg.w m 0) hmem
     have hcontra : ([] : List SlabEntry).length = (sl1 0).length :=
@@ -701,11 +713,11 @@ theorem test_slab_pool_16bit_native :
   · obtain ⟨r, C, f, src, res, c, hnw, hrun⟩ :=
       runNativeExplicit slabRemoveArgsWords realizes_swapRemoveSlabProg
     obtain ⟨x, y, _, hsrc, hx, hex, hy, hres⟩ := hrun 16 ⟨testSlabCfg, 0, 2, 2, 0⟩ _
-      (fun i => by fin_cases i <;> decide) hok5.2.2.1 testSlabEnv hv5
+      (fun i => by fin_cases i <;> decide) hok5.wf testSlabEnv hv5
     refine ⟨r, C, f, src, res, c, hnw, x, y, hsrc, hx, hex, hy, hres, fun heq => ?_⟩
     have hmem := mem_eq_of_state_eq hx hy heq
-    have h5 := hok5.1.2.1 0 (by decide)
-    have h6 := hok6.1.2.1 0 (by decide)
+    have h5 := hok5.rep.clsCount_eq 0 (by decide)
+    have h6 := hok6.rep.clsCount_eq 0 (by decide)
     have heq' := congrArg (fun m => readPacked (testSlabCfg.base + testSlabCfg.clsCountOff)
       testSlabCfg.ptrBits testSlabCfg.w m 0) hmem
     have hcontra : (sl5 0).length = (sl6 0).length := h5.symm.trans (heq'.trans h6)

@@ -10,13 +10,8 @@ module
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Core
 import CslibFrontier.Foundations.Data.Array.QSort
 import CslibFrontier.Logics.Propositional.PseudoBoolean.CuttingPlanes
+import CslibFrontier.Logics.Propositional.PseudoBoolean.Fast
 import Mathlib.Tactic.Ring
--- The proofs unfold the unexposed canonical-form operations and merge helper (`keyOf`,
--- `mergeTerms`, `fadd`, …).
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Core
--- The proofs reuse the private linear-form accumulator and distinct-variable linear form
--- (`PBConstr.LinAcc.Rep`, `PBConstr.LinAcc.Rep.linStep`, `PBConstr.toLinear_of_nodup`).
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Fast
 
 /-!
 # The canonical forms of the VeriPB elaborator agree with the kernel
@@ -32,10 +27,7 @@ on constraints with distinct variables in the case of addition; and on constrain
 the case of the parsed-constraint fast paths).
 
 The main predicates and agreement theorems are public, for downstream proofs of elaborator
-faithfulness (#8782) under ordinary imports. The proofs use `import all` on `Elaborate.Core` to
-unfold the unexposed canonical-form operations and private merge helper (`mergeTerms`), and on
-`Fast` to reuse the private linear-form accumulator (`PBConstr.LinAcc.Rep`) and
-`PBConstr.toLinear_of_nodup`.
+faithfulness (#8782) under ordinary imports.
 
 ## Main definitions
 
