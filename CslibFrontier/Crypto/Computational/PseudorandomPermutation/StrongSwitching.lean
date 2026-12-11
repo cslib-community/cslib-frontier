@@ -36,7 +36,8 @@ The bound is information-theoretic: nothing is claimed about running time.
 
 ## Main results
 
-* `strongBitStringCodec_wordOracle_evalPerm`: a permutation table presents `strongRandomPermOracle`.
+* `strongBitStringCodec_functionOracle_evalPerm`: a permutation table presents
+  `strongRandomPermOracle`.
 * `advantage_strongPRPIdealGame_forgetful_le`: a distinguisher making at most `Q` calls has
   advantage at most `Q.choose 2 / 2 ^ blockLen n` between the ideal strong-PRP game and its run
   against the forgetful sampler.
@@ -54,35 +55,36 @@ def strongBitStringCodec (m : ℕ) :
   (OracleCodec.withOp Bool (OracleCodec.bitString m)).comap (PermQuery.equivBoolProd (BitString m))
     (fun _ => Function.Embedding.refl _)
 
-/-- On a request of the block length, the word oracle of `strongBitStringCodec` asks the typed query
-and writes the reply as a word. -/
-theorem strongBitStringCodec_wordOracle_of_length {M : Type → Type} [Monad M] {m : ℕ}
+/-- On a request of the block length, the function oracle of `strongBitStringCodec` asks the typed
+query and writes the reply as a word. -/
+theorem strongBitStringCodec_functionOracle_of_length {M : Type → Type} [Monad M] {m : ℕ}
     (oracle : (q : PermQuery (BitString m)) → M (BitString m)) (inverse : Bool)
     {word : List Bool} (hword : word.length = m) :
-    (strongBitStringCodec m).wordOracle oracle (inverse, word) =
+    (strongBitStringCodec m).functionOracle oracle (inverse, word) =
       (List.ofFn : BitString m → List Bool) <$>
         oracle (PermQuery.ofBoolProd (inverse, BitString.ofList m word)) := by
-  simp [strongBitStringCodec, OracleCodec.wordOracle, OracleCodec.comap, OracleCodec.withOp,
+  simp [strongBitStringCodec, OracleCodec.functionOracle, OracleCodec.comap, OracleCodec.withOp,
     OracleCodec.bitString, hword]
 
-/-- On any other request, the word oracle of `strongBitStringCodec` answers `[]`. -/
-theorem strongBitStringCodec_wordOracle_of_length_ne {M : Type → Type} [Monad M] {m : ℕ}
+/-- On any other request, the function oracle of `strongBitStringCodec` answers `[]`. -/
+theorem strongBitStringCodec_functionOracle_of_length_ne {M : Type → Type} [Monad M] {m : ℕ}
     (oracle : (q : PermQuery (BitString m)) → M (BitString m)) (inverse : Bool)
     {word : List Bool} (hword : word.length ≠ m) :
-    (strongBitStringCodec m).wordOracle oracle (inverse, word) = pure [] := by
-  simp [strongBitStringCodec, OracleCodec.wordOracle, OracleCodec.comap, OracleCodec.withOp,
+    (strongBitStringCodec m).functionOracle oracle (inverse, word) = pure [] := by
+  simp [strongBitStringCodec, OracleCodec.functionOracle, OracleCodec.comap, OracleCodec.withOp,
     OracleCodec.bitString, hword]
 
 /-- A permutation table presents `strongRandomPermOracle` on the word channels. -/
-theorem strongBitStringCodec_wordOracle_evalPerm {M : Type → Type} [Monad M] [LawfulMonad M] (m : ℕ)
+theorem strongBitStringCodec_functionOracle_evalPerm {M : Type → Type} [Monad M] [LawfulMonad M]
+    (m : ℕ)
     (π : Equiv.Perm (BitString m)) :
-    (strongBitStringCodec m).wordOracle (fun q => (pure (evalPerm π q) : M (BitString m))) =
+    (strongBitStringCodec m).functionOracle (fun q => (pure (evalPerm π q) : M (BitString m))) =
       fun request => pure (strongRandomPermOracle m π request) := by
   funext ⟨inverse, word⟩
   by_cases hword : word.length = m
-  · rw [strongBitStringCodec_wordOracle_of_length _ _ hword]
+  · rw [strongBitStringCodec_functionOracle_of_length _ _ hword]
     cases inverse <;> simp [strongRandomPermOracle, hword, PermQuery.ofBoolProd]
-  · rw [strongBitStringCodec_wordOracle_of_length_ne _ _ hword]
+  · rw [strongBitStringCodec_functionOracle_of_length_ne _ _ hword]
     simp [strongRandomPermOracle, hword]
 
 /-- The ideal strong-PRP game is the typed ideal chosen-ciphertext experiment
@@ -93,7 +95,7 @@ theorem strongPRPIdealGame_eq_strongIdealExperiment (blockLen : ℕ → ℕ)
     strongPRPIdealGame blockLen adversary n =
       PRP.strongIdealExperiment ((strongBitStringCodec (blockLen n)).adapt (adversary n [])) := by
   simp only [PRP.strongIdealExperiment, OracleCodec.run_adapt,
-    strongBitStringCodec_wordOracle_evalPerm]
+    strongBitStringCodec_functionOracle_evalPerm]
   rfl
 
 /-- **A strong-PRP distinguisher against the forgetful sampler**: a distinguisher making at most
@@ -104,7 +106,7 @@ through `strongBitStringCodec (blockLen n)`. -/
 theorem advantage_strongPRPIdealGame_forgetful_le (blockLen : ℕ → ℕ)
     (adversary : StrongPRPDistinguisher) (n Q : ℕ) (hQ : (adversary n []).IsQueryBounded Q) :
     (Game.advantage (ProbComp.eval (strongPRPIdealGame blockLen adversary n))
-      ((ProbOracleComp.runWith ((strongBitStringCodec (blockLen n)).wordOracle forgetfulAnswer)
+      ((ProbOracleComp.runWith ((strongBitStringCodec (blockLen n)).functionOracle forgetfulAnswer)
         (adversary n []) []).map Prod.fst) : ℝ) ≤
       (Q.choose 2 : ℝ) * ((2 : ℝ) ^ blockLen n)⁻¹ := by
   have h := PRP.advantage_strongIdealExperiment_forgetful_le

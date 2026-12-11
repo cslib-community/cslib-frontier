@@ -281,7 +281,7 @@ theorem firstHalting_walk_return {τ : Type} (ctx : Context)
   obtain ⟨remaining, rest, hread, hrest, hdone⟩ :=
     (M.successful_call_iff walk input (fun s => .inr (.inl (r, s))) result
       (fun rem => .inl (r.record rem)) (.inr (.inr none)) (.inr (.inr (some hit)))
-      rfl (by simp) rfl (fun _ => rfl)
+      rfl (by simp) (fun _ => rfl)
       (step_pending_live ctx walk enter result input r)
       (fun s bit hh => by
         cases bit <;> cases hr : result s <;>

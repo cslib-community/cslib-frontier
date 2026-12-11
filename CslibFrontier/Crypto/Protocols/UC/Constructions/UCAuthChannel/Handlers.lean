@@ -30,11 +30,14 @@ These equations and call bounds are library infrastructure only; UC emulation/re
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.authRealMachine_handle_sender`,
-  `Cslib.Crypto.Protocols.UC.authRealMachine_handle_net`: the non-trivial activations of the
-  protocol machine.
-* `Cslib.Crypto.Protocols.UC.authIdealMachine_handle_net`: the network activation of the
-  simulator machine.
+* `Cslib.Crypto.Protocols.UC.authRealMachine_init`,
+  `Cslib.Crypto.Protocols.UC.authRealMachine_handle_sender`,
+  `Cslib.Crypto.Protocols.UC.authRealMachine_handle_net`: initial state and non-trivial
+  activations of the protocol machine.
+* `Cslib.Crypto.Protocols.UC.authIdealMachine_init`,
+  `Cslib.Crypto.Protocols.UC.authIdealMachine_handle_inr_inl`,
+  `Cslib.Crypto.Protocols.UC.authIdealMachine_handle_net`: initial state and network activations
+  of the simulator machine.
 * `Cslib.Crypto.Protocols.UC.authChannelSim_polyBounded`: the simulator makes at most three calls
   in each activation.
 * `Cslib.Crypto.Protocols.UC.authChanStep_rejects_unsigned`: unforgeability step law rejecting
@@ -60,6 +63,18 @@ abbrev authRealMachine (D : AuthChanDomains) (κ : ℕ) (C : Finset (Fin 2)) :
 section Real
 
 variable (D : AuthChanDomains) (κ : ℕ) (C : Finset (Fin 2))
+
+/-- Library infrastructure (no cited result): the initial state distribution of `authRealMachine`
+is the point mass at the clean initial protocol state and initial `fsig` state. -/
+theorem authRealMachine_init :
+    (authRealMachine D κ C).init.eval =
+      PMF.pure (({ reg := { secParam := κ } } : AuthChanState),
+        ({ signerCorrupt := decide ((0 : Fin 2) ∈ C) } : SigState)) := by
+  change ProbComp.eval ((pure ({ signerCorrupt := decide ((0 : Fin 2) ∈ C) } : SigState) :
+      ProbComp SigState) >>= fun sP =>
+    (pure ({ reg := { secParam := κ } } : AuthChanState) : ProbComp AuthChanState) >>= fun sA =>
+      pure (sA, sP)) = _
+  simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
 
 /-- Library infrastructure (no cited result): the program of a script of an honest party, run
 against `fsig` behind the routing, computes `SigScript.run`. -/
@@ -249,6 +264,27 @@ copies and of `fauth`: it brings the copies up to date with the recorded word, a
 section Ideal
 
 variable (D : AuthChanDomains) (κ : ℕ) (C : Finset (Fin 2))
+
+/-- Library infrastructure (no cited result): the initial state distribution of `authIdealMachine`
+is the point mass at the initial simulator copies and initial `fauth` state. -/
+theorem authIdealMachine_init :
+    (authIdealMachine D κ C).init.eval =
+      PMF.pure ((({ reg := { secParam := κ } } : AuthChanState),
+        ({ signerCorrupt := decide ((0 : Fin 2) ∈ C) } : SigState)),
+        ({ secParam := κ } : AuthState)) := by
+  change ProbComp.eval ((pure ({ secParam := κ } : AuthState) : ProbComp AuthState) >>= fun sP =>
+    (pure (({ reg := { secParam := κ } } : AuthChanState),
+      ({ signerCorrupt := decide ((0 : Fin 2) ∈ C) } : SigState)) :
+        ProbComp AuthChanSimState) >>= fun sA => pure (sA, sP)) = _
+  simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
+
+/-- A query routed by the adversary to a party in the ideal execution returns `none` and changes
+nothing. -/
+theorem authIdealMachine_handle_inr_inl (q : Fin 2 × AuthInput) (s : AuthChanSimState)
+    (f : AuthState) :
+    ((authIdealMachine D κ C).handle (.inr (.inl q))).run (s, f) =
+      pure ((Sum.inl none : AuthChanRealR), (s, f)) :=
+  rfl
 
 /-- An input of an honest party in the ideal execution is the party step of `fauth`. -/
 theorem authIdealMachine_handle_inl_of_notMem {i : Fin 2} (hi : i ∉ C) (x : AuthInput)

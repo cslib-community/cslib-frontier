@@ -16,25 +16,25 @@ import CslibFrontier.Tactic.RealizePPT
 /-!
 # Computational oracle codecs and typed-to-word simulation
 
-`Cslib.OracleCodec` (`CslibFrontier.Languages.Probabilistic.Oracle.Codec`) adapts word-oracle
-programs `WordOracleComp Op α` to typed oracles via `OracleCodec.adapt` and
-`OracleCodec.wordOracle`. This module supplies the dual typed-to-word direction and strict
+`Cslib.OracleCodec` (`CslibFrontier.Languages.Probabilistic.Oracle.Codec`) adapts function-oracle
+programs `FunctionOracleComp Op α` to typed oracles via `OracleCodec.adapt` and
+`OracleCodec.functionOracle`. This module supplies the dual typed-to-word direction and strict
 `IsOraclePPTOn` composition rules, with explicit reply caps, reply decoders, and fallback queries
 (no hidden encoding typeclasses):
 
 1. **Fixed-width bit-string codecs (`OracleCodec.bitStrings`)**: `n`-bit queries with `w`-bit
    replies on the single word channel, specializing at `w = n` to `OracleCodec.bitString n`.
 2. **Typed-to-word lifting (`OracleCodec.queryWord`, `OracleCodec.toWord`)**: translates a typed
-   program `ProbOracleComp spec α` into `WordOracleComp Op α` by charging a prefix
-   `List.take (replyCap q)` of each word reply and applying `decodeReply q`. Under `c.wordOracle`,
-   `runWith_wordOracle_toWord` and `run_wordOracle_toWord` establish exact joint-state and output
-   bisimulation whenever supported replies fit in `replyCap q`; `adapt_toWord` gives the syntactic
-   round-trip when the cap holds for all replies; and `isCostBounded_toWord` /
-   `isQueryBounded_toWord` preserve query budgets.
+   program `ProbOracleComp spec α` into `FunctionOracleComp Op α` by charging a prefix
+   `List.take (replyCap q)` of each word reply and applying `decodeReply q`. Under
+   `c.functionOracle`, `runWith_functionOracle_toWord` and `run_functionOracle_toWord` establish
+   exact joint-state and output bisimulation whenever supported replies fit in `replyCap q`;
+   `adapt_toWord` gives the syntactic round-trip when the cap holds for all replies; and
+   `isCostBounded_toWord` / `isQueryBounded_toWord` preserve query budgets.
 3. **Strict `IsOraclePPTOn` composition (`IsOraclePPTOn.queryWord`,
-   `IsOraclePPTOn.wordOracle_state`, `IsOraclePPTOn.run_wordOracle_open`)**: certifies
+   `IsOraclePPTOn.functionOracle_state`, `IsOraclePPTOn.run_functionOracle_open`)**: certifies
    typed-to-word calls across multi-channel `Op` via `IsOraclePPTOn.finite_cases`, lifts typed
-   stateful handlers to word handlers via `c.wordOracle`, and substitutes them into strict
+   stateful handlers to word handlers via `c.functionOracle`, and substitutes them into strict
    oracle-PPT word programs via `IsOraclePPTOn.run_interpret_preprocess_open` while restricting
    invariant obligations to valid typed queries.
 
@@ -46,15 +46,15 @@ programs `WordOracleComp Op α` to typed oracles via `OracleCodec.adapt` and
 
 ## Main results
 
-* `Cslib.OracleCodec.adapt_toWord`, `Cslib.OracleCodec.runWith_wordOracle_toWord`,
-  `Cslib.OracleCodec.run_wordOracle_toWord`: syntactic round-trip and stateful/stateless
-  bisimulation against `c.wordOracle`.
+* `Cslib.OracleCodec.adapt_toWord`, `Cslib.OracleCodec.runWith_functionOracle_toWord`,
+  `Cslib.OracleCodec.run_functionOracle_toWord`: syntactic round-trip and stateful/stateless
+  bisimulation against `c.functionOracle`.
 * `Cslib.OracleCodec.isCostBounded_toWord`, `Cslib.OracleCodec.isQueryBounded_toWord`: query-budget
   preservation for `toWord`.
 * `Cslib.Probability.IsOraclePPTOn.queryWord`,
-  `Cslib.Probability.IsOraclePPTOn.wordOracle_state`,
-  `Cslib.Probability.IsOraclePPTOn.run_wordOracle_open`: strict `IsOraclePPTOn` certificates for
-  typed-to-word calls and open stateful `wordOracle` substitution.
+  `Cslib.Probability.IsOraclePPTOn.functionOracle_state`,
+  `Cslib.Probability.IsOraclePPTOn.run_functionOracle_open`: strict `IsOraclePPTOn` certificates for
+  typed-to-word calls and open stateful `functionOracle` substitution.
 -/
 
 public section
@@ -88,15 +88,15 @@ variable {Op Q α β : Type} {spec : OracleSpec Q} (c : OracleCodec Op Q spec)
 /-- Perform one typed query `q : Q` on the word channel `Op`: send `c.encodeQuery q`, read at most
 `replyCap q` bits of the word reply, and decode them with `decodeReply q`. -/
 @[expose] def queryWord (replyCap : Q → ℕ) (decodeReply : (q : Q) → List Bool → spec q) (q : Q) :
-    WordOracleComp Op (spec q) :=
+    FunctionOracleComp Op (spec q) :=
   decodeReply q <$> (List.take (replyCap q) <$> ProbOracleComp.query (c.encodeQuery q))
 
 /-- Translate a typed oracle program `ProbOracleComp spec α` into a
-`WordOracleComp Op α` program using `c.queryWord replyCap decodeReply`, forwarding private coin
+`FunctionOracleComp Op α` program using `c.queryWord replyCap decodeReply`, forwarding private coin
 draws unchanged. -/
 @[expose] def toWord (replyCap : Q → ℕ) (decodeReply : (q : Q) → List Bool → spec q)
     (program : ProbOracleComp spec α) :
-    WordOracleComp Op α :=
+    FunctionOracleComp Op α :=
   ProbOracleComp.simulate (c.queryWord replyCap decodeReply) program
 
 @[simp] theorem toWord_pure (replyCap : Q → ℕ)
@@ -136,32 +136,32 @@ theorem adapt_toWord {replyCap : Q → ℕ} {decodeReply : (q : Q) → List Bool
     (program : ProbOracleComp spec α) :
     c.adapt (c.toWord replyCap decodeReply program) = program := by
   rw [adapt, toWord, ProbOracleComp.simulate_simulate]
-  have hid : (fun q => ProbOracleComp.simulate (c.wordOracle ProbOracleComp.query)
+  have hid : (fun q => ProbOracleComp.simulate (c.functionOracle ProbOracleComp.query)
       (c.queryWord replyCap decodeReply q)) = ProbOracleComp.query := by
     funext q
     simp only [queryWord, ProbOracleComp.simulate_map, ProbOracleComp.simulate_query,
-      wordOracle_encodeQuery, Functor.map_map, List.take_of_length_le (hcap q _), hdec]
+      functionOracle_encodeQuery, Functor.map_map, List.take_of_length_le (hcap q _), hdec]
     exact id_map _
   rw [hid, ProbOracleComp.simulate_query_self]
 
 /-- **Stateful `runWith` bisimulation**: running `c.toWord replyCap decodeReply program` against
-`c.wordOracle oracle` has the exact same joint `(α × State)` distribution as running `program`
+`c.functionOracle oracle` has the exact same joint `(α × State)` distribution as running `program`
 directly against `oracle`, provided every supported reply of `oracle` has encoded length at most
 `replyCap q` and `decodeReply q` left-inverts `c.encodeReply q`. -/
-theorem runWith_wordOracle_toWord {State : Type}
+theorem runWith_functionOracle_toWord {State : Type}
     (oracle : (q : Q) → StateT State PMF (spec q))
     {replyCap : Q → ℕ} {decodeReply : (q : Q) → List Bool → spec q}
     (hcap : ∀ q s r s', (r, s') ∈ (oracle q s).support → (c.encodeReply q r).length ≤ replyCap q)
     (hdec : ∀ q r, decodeReply q (c.encodeReply q r) = r)
     (program : ProbOracleComp spec α) (s : State) :
-    ProbOracleComp.runWith (c.wordOracle oracle) (c.toWord replyCap decodeReply program) s =
+    ProbOracleComp.runWith (c.functionOracle oracle) (c.toWord replyCap decodeReply program) s =
       ProbOracleComp.runWith oracle program s := by
   rw [toWord, ProbOracleComp.runWith_simulate]
-  have hstep : (fun q => ProbOracleComp.runWith (c.wordOracle oracle)
+  have hstep : (fun q => ProbOracleComp.runWith (c.functionOracle oracle)
       (c.queryWord replyCap decodeReply q)) = oracle := by
     funext q st
     simp only [queryWord, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-      wordOracle_encodeQuery]
+      functionOracle_encodeQuery]
     rw [show (c.encodeReply q <$> oracle q) st = ((c.encodeReply q <$> oracle q)).run st from rfl,
       StateT.run_map, PMF.monad_map_eq_map, PMF.map_comp, PMF.map_comp]
     refine (PMF.map_congr_on_support (oracle q st) _ _root_.id fun ⟨r, s'⟩ hmem => ?_).trans
@@ -171,20 +171,20 @@ theorem runWith_wordOracle_toWord {State : Type}
   rw [hstep]
 
 /-- **Stateless `ProbComp` bisimulation**: evaluating `(c.toWord replyCap decodeReply program).run
-(c.wordOracle oracle)` matches `program.run oracle` whenever every supported reply of `oracle` fits
-in `replyCap q`. -/
-theorem run_wordOracle_toWord (oracle : (q : Q) → ProbComp (spec q))
+(c.functionOracle oracle)` matches `program.run oracle` whenever every supported reply of `oracle`
+fits in `replyCap q`. -/
+theorem run_functionOracle_toWord (oracle : (q : Q) → ProbComp (spec q))
     {replyCap : Q → ℕ} {decodeReply : (q : Q) → List Bool → spec q}
     (hcap : ∀ q r, r ∈ (ProbComp.eval (oracle q)).support → (c.encodeReply q r).length ≤ replyCap q)
     (hdec : ∀ q r, decodeReply q (c.encodeReply q r) = r)
     (program : ProbOracleComp spec α) :
-    ProbComp.eval ((c.toWord replyCap decodeReply program).run (c.wordOracle oracle)) =
+    ProbComp.eval ((c.toWord replyCap decodeReply program).run (c.functionOracle oracle)) =
       ProbComp.eval (program.run oracle) := by
   let stOracle (q : Q) : StateT Unit PMF (spec q) := fun s => (ProbComp.eval (oracle q)).map (·, s)
-  have hstate : c.wordOracle stOracle =
-      fun req (s : Unit) => (ProbComp.eval (c.wordOracle oracle req)).map (·, s) := by
+  have hstate : c.functionOracle stOracle =
+      fun req (s : Unit) => (ProbComp.eval (c.functionOracle oracle req)).map (·, s) := by
     funext req ⟨⟩
-    unfold wordOracle
+    unfold functionOracle
     cases c.decodeQuery req with
     | none =>
       change ((pure [] : StateT Unit PMF (List Bool))).run () = _
@@ -195,7 +195,7 @@ theorem run_wordOracle_toWord (oracle : (q : Q) → ProbComp (spec q))
       rw [StateT.run_map]
       simp [stOracle, StateT.run, PMF.monad_map_eq_map, ProbComp.eval_map, PMF.map_comp,
         Function.comp_def]
-  have hrun := c.runWith_wordOracle_toWord stOracle
+  have hrun := c.runWith_functionOracle_toWord stOracle
     (replyCap := replyCap) (decodeReply := decodeReply)
     (fun q _ r _ hmem => by
       obtain ⟨r', hr', heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hmem
@@ -273,16 +273,16 @@ theorem IsOraclePPTOn.queryWord {Op Q R α : Type} [DecidableEq Op] [Finite Op]
     (f := fun a w => decodeReply (q a) w) hdec
 
 /-- Lifting a strict oracle-PPT typed stateful handler `typed : Caller → Q → StateT State
-(WordOracleComp External) R` through `c.wordOracle` produces a strict oracle-PPT word handler on
-`encHandlerCall`. The explicit `defaultQuery : Q` is used only as the dead fallback of `Option.getD`
-after testing `(c.decodeQuery request).isSome`. -/
-theorem IsOraclePPTOn.wordOracle_state
+(FunctionOracleComp External) R` through `c.functionOracle` produces a strict oracle-PPT word
+handler on `encHandlerCall`. The explicit `defaultQuery : Q` is used only as the dead fallback of
+`Option.getD` after testing `(c.decodeQuery request).isSome`. -/
+theorem IsOraclePPTOn.functionOracle_state
     {Op External Q R Caller State : Type} [DecidableEq External]
     (c : OracleCodec Op Q fun _ => R) (defaultQuery : Q)
     {input : Caller ↪ List Bool} {opEncoding : Op ↪ List Bool}
     {queryEncoding : Q ↪ List Bool} {replyEncoding : R ↪ List Bool}
     {stateEncoding : State ↪ List Bool}
-    {typed : Caller → Q → StateT State (WordOracleComp External) R}
+    {typed : Caller → Q → StateT State (FunctionOracleComp External) R}
     (hdecode : ComputableInPolyTime c.decodeQuery
       (encProd opEncoding encBits) (encSilentOption queryEncoding))
     (hencodeReply : ComputableInPolyTime (fun p : Q × R => c.encodeReply p.1 p.2)
@@ -293,7 +293,7 @@ theorem IsOraclePPTOn.wordOracle_state
       (fun p => typed p.1 p.2.1 p.2.2)) :
     IsOraclePPTOn (encHandlerCall input opEncoding stateEncoding)
       (encProd encBits stateEncoding)
-      (fun ⟨caller, request, state⟩ => c.wordOracle (typed caller) request state) := by
+      (fun ⟨caller, request, state⟩ => c.functionOracle (typed caller) request state) := by
   have : Finite External := htyped.finite_operations
   refine (by realize_ppt : IsOraclePPTOn (encHandlerCall input opEncoding stateEncoding)
       (encProd encBits stateEncoding)
@@ -304,7 +304,7 @@ theorem IsOraclePPTOn.wordOracle_state
         else pure ([], x.2.2))).congr ?_
   rintro ⟨caller, request, state⟩ ExtState oracle ext
   refine congrArg (fun p => ProbOracleComp.runWith oracle p ext) ?_
-  dsimp only [OracleCodec.wordOracle]
+  dsimp only [OracleCodec.functionOracle]
   cases c.decodeQuery request with
   | none => rfl
   | some q =>
@@ -314,17 +314,17 @@ theorem IsOraclePPTOn.wordOracle_state
       StateT.run_map]
     rfl
 
-/-- Open stateful substitution through `c.wordOracle`: certify running an `IsOraclePPTOn` word
-program against `c.wordOracle (typed a)` from `initial a`, checking invariant preservation and
+/-- Open stateful substitution through `c.functionOracle`: certify running an `IsOraclePPTOn` word
+program against `c.functionOracle (typed a)` from `initial a`, checking invariant preservation and
 reply/state size bounds only on valid typed queries `q : Q` (with `request = c.encodeQuery q`). -/
-theorem IsOraclePPTOn.run_wordOracle_open
+theorem IsOraclePPTOn.run_functionOracle_open
     {Op External Q R α β Caller State : Type} [DecidableEq Op] [DecidableEq External]
     (c : OracleCodec Op Q fun _ => R) (defaultQuery : Q)
     {source : α ↪ List Bool} {input : Caller ↪ List Bool} {output : β ↪ List Bool}
     {opEncoding : Op ↪ List Bool} {queryEncoding : Q ↪ List Bool} {replyEncoding : R ↪ List Bool}
     {stateEncoding : State ↪ List Bool}
-    {program : α → WordOracleComp Op β}
-    {typed : Caller → Q → StateT State (WordOracleComp External) R}
+    {program : α → FunctionOracleComp Op β}
+    {typed : Caller → Q → StateT State (FunctionOracleComp External) R}
     {prepare : Caller → α} {initial : Caller → State} {resources : Caller → List Bool → ℕ}
     (hprogram : IsOraclePPTOn source output program)
     (hprepare : ComputableInPolyTime prepare input source)
@@ -350,13 +350,13 @@ theorem IsOraclePPTOn.run_wordOracle_open
       (OracleComp.interpret
         (OracleComp.sumHandler
           (fun n => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n)))
-          (c.wordOracle (typed a)))
+          (c.functionOracle (typed a)))
         (program (prepare a))).run (initial a)) := by
   refine hprogram.run_interpret_preprocess_open hprepare
-    (IsOraclePPTOn.wordOracle_state c defaultQuery hdecode hencodeReply htyped)
+    (IsOraclePPTOn.functionOracle_state c defaultQuery hdecode hencodeReply htyped)
     hinitial invariant hinit hresources ?_
   intro a request state hinv result hresult
-  unfold OracleCodec.wordOracle at hresult
+  unfold OracleCodec.functionOracle at hresult
   cases hd : c.decodeQuery request with
   | none =>
     simp only [hd] at hresult

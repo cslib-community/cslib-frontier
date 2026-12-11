@@ -254,7 +254,7 @@ private theorem permCode_lt {e : ℕ} (p : Equiv.Perm (Fin e)) : permCode p < e 
 
 private theorem permCode_digit {e : ℕ} (p : Equiv.Perm (Fin e)) {i : ℕ} (hi : i < e) :
     (permCode p / e ^ i) % e = (p ⟨i, hi⟩).val := by
-  have h := BitString.packRadix_field (Nat.zero_lt_of_lt hi)
+  have h := BitString.packRadix_field
     (fun j => if hj : j < e then (p ⟨j, hj⟩).val else 0)
     (fun j hj => by simpa only [dite_eq_left hj] using (p ⟨j, hj⟩).isLt) hi
   simpa only [permCode, dite_eq_left hi] using h

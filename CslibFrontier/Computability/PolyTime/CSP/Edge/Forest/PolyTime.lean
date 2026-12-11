@@ -30,7 +30,7 @@ public section
 namespace Cslib.Complexity.CSP.EdgeForest
 
 open Cslib.Logic.PL Cslib.Logic.PL.CSP Turing.MultiTapeTM
-open EdgeAugmenting (Record encRecord)
+open EdgeAugmenting (encRecord)
 
 attribute [local fun_prop] EdgeAugmenting.poly_idxOf EdgeAugmenting.poly_flip
   EdgeAugmenting.poly_validWith EdgeAugmenting.poly_inconsistentWith
@@ -76,14 +76,14 @@ private theorem poly_root : ComputableInPolyTime (fun p : WorkLog × ℕ => root
   rintro p v ⟨⟨constraint, port, parentVariable⟩, outputs⟩ he
   have hb := length_le_encList_of_mem encWorkExpansion he
   have hr : (encNat parentVariable).length ≤
-      (encWorkExpansion ⟨(constraint, port, parentVariable), outputs⟩).length := by
-    enc_len [encWorkExpansion_apply, encWorkExpansionFields, encRecord, encOccurrenceRecord]
+      (encWorkExpansion ⟨⟨constraint, port, parentVariable⟩, outputs⟩).length := by
+    enc_len [encWorkExpansion_apply, encWorkExpansionFields, encRecord, encOccurrenceRecord_apply]
   dsimp only [encWorkLog]
   split <;> omega
 
 @[local fun_prop]
 private theorem poly_partners : ComputableInPolyTime
-    (fun p : Input × Record => partners p.1 p.2)
+    (fun p : Input × OccurrenceRecord ℕ => partners p.1 p.2)
     (encProd encInput encRecord) (encList encRecord) := by
   fun_prop [partners]
 
@@ -94,19 +94,20 @@ private structure ScanArgs where
   /-- Completed older work log. -/
   log : WorkLog
   /-- Input positional record being expanded. -/
-  input : Record
+  input : OccurrenceRecord ℕ
 
 /-- Roots and older log are framed in order, followed by the input record. -/
 private enc_structure encScanArgs : ScanArgs where
   roots : (encList encNat), log : encWorkLog, input : encRecord
 
 private theorem poly_scanStep : ComputableInPolyTime
-    (fun p : (ScanArgs × ScanState) × Record =>
+    (fun p : (ScanArgs × ScanState) × OccurrenceRecord ℕ =>
       scanStep p.1.1.roots p.1.1.log p.1.1.input p.1.2 p.2)
     (encProd (encProd encScanArgs encScanState) encRecord) encScanState := by
   fun_prop [scanStep]
 
-private theorem scanStep_size (rs : List ℕ) (es : WorkLog) (a b : Record) (s : ScanState) :
+private theorem scanStep_size (rs : List ℕ) (es : WorkLog) (a b : OccurrenceRecord ℕ)
+    (s : ScanState) :
     (encScanState (scanStep rs es a s b)).length ≤
       (encScanState s).length + 2 * (2 * (encRecord b).length + 1) := by
   unfold scanStep
@@ -121,18 +122,21 @@ private theorem scanStep_size (rs : List ℕ) (es : WorkLog) (a b : Record) (s :
 
 @[local fun_prop]
 private theorem poly_scan : ComputableInPolyTime
-    (fun p : List ℕ × WorkLog × Record × List Record × List Record =>
+    (fun p : List ℕ × WorkLog × OccurrenceRecord ℕ ×
+        List (OccurrenceRecord ℕ) × List (OccurrenceRecord ℕ) =>
       scan p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2)
     (encProd (encList encNat) (encProd encWorkLog
       (encProd encRecord (encProd (encList encRecord) (encList encRecord))))) encScanState := by
   unfold scan
   have hlist : ComputableInPolyTime
-      (fun p : List ℕ × WorkLog × Record × List Record × List Record => p.2.2.2.2)
+      (fun p : List ℕ × WorkLog × OccurrenceRecord ℕ ×
+          List (OccurrenceRecord ℕ) × List (OccurrenceRecord ℕ) => p.2.2.2.2)
       (encProd (encList encNat) (encProd encWorkLog
         (encProd encRecord (encProd (encList encRecord) (encList encRecord)))))
       (encList encRecord) := by fun_prop
   refine ComputableInPolyTime.foldlWith_of_bounded_growth
-    (par := fun p : List ℕ × WorkLog × Record × List Record × List Record =>
+    (par := fun p : List ℕ × WorkLog × OccurrenceRecord ℕ ×
+        List (OccurrenceRecord ℕ) × List (OccurrenceRecord ℕ) =>
       ⟨p.1, p.2.1, p.2.2.1⟩)
     (step := fun p s b => scanStep p.roots p.log p.input s b)
     (encP := encScanArgs) (encA := encRecord) (encL := encList encRecord)
@@ -146,8 +150,8 @@ private theorem poly_step : ComputableInPolyTime (fun p : Input × State => step
     (encProd encInput encState) encState := by
   fun_prop [step]
 
-private theorem scan_size (rs : List ℕ) (es : WorkLog) (a : Record)
-    (bs : List Record) (s : ScanState) :
+private theorem scan_size (rs : List ℕ) (es : WorkLog) (a : OccurrenceRecord ℕ)
+    (bs : List (OccurrenceRecord ℕ)) (s : ScanState) :
     (encScanState (bs.foldl (scanStep rs es a) s)).length ≤
       (encScanState s).length + 2 * (encList encRecord bs).length := by
   induction bs generalizing s with
@@ -165,7 +169,7 @@ private theorem step_size (input : Input) (s : State) :
   simp only [step]
   split
   · omega
-  · cases hn : remaining.find? (fun (_, _, vertex) => visited (roots input) log vertex) with
+  · cases hn : remaining.find? (fun r => visited (roots input) log r.var) with
     | none => simp [encState_apply, encStateFields]; omega
     | some a =>
       simp only [Option.elim_some]
@@ -198,7 +202,7 @@ private theorem step_size (input : Input) (s : State) :
           have hb : (encRecord b).length ≤ 2 * B + 2 := by
             enc_len [encScanState_apply, encScanStateFields] at hs
           simp [encState_apply, encStateFields, encEvent_apply, encEventFields,
-            -Cslib.Encoding.length_encList]
+            -Cslib.Encoding.length_encList, -encOccurrenceRecord_apply]
           omega
       next => simp [encState_apply, encStateFields]; omega
 
@@ -214,7 +218,7 @@ private theorem poly_loop : ComputableInPolyTime
 /-- Compute an occurrence record's binary output position by scanning the actual occurrence
 list; an absent record returns the actual list length, also encoded in binary. -/
 @[scoped fun_prop] theorem poly_binaryIndex {α : Type} {e : α ↪ List Bool}
-    {F : α → CSP Table ℕ} {o : α → Record}
+    {F : α → CSP Table ℕ} {o : α → OccurrenceRecord ℕ}
     (hF : ComputableInPolyTime F e (encCSP encTable encNat))
     (ho : ComputableInPolyTime o e encRecord) :
     ComputableInPolyTime (fun x => (CSP.occurrences (F x)).idxOf (o x)) e encNat :=

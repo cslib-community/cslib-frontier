@@ -240,7 +240,7 @@ theorem prod_finGaussSum_eq_jacobi_master {F : Type u} {L : Type v} [Field F] [F
     simp_rw [gaussSum]
     rw [Fintype.prod_sum]
     refine Finset.sum_congr rfl fun x _ => ?_
-    rw [Finset.prod_mul_distrib, AddChar.map_sum_eq_prod]
+    rw [Finset.prod_mul_distrib, Cslib.ForMathlib.AddChar.map_sum_eq_prod]
   have hgroup : ∑ x : Fin k → F, (∏ i : Fin k, χ i (x i)) * ψ (∑ i : Fin k, x i) =
       ∑ c : F, finJacobiSumAt c χ * ψ c := by
     unfold finJacobiSumAt

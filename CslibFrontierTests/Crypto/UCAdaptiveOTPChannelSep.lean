@@ -19,6 +19,7 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.Conc
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.Core
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingMid
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingPre
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingSim
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.Separation
 import CslibFrontier.Crypto.Protocols.UC.DynamicMultiSessionConcrete
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
@@ -107,21 +108,22 @@ example (wK wC : List Bool) :
 
 -- Write-once coin extraction: returns `none` on `none`/empty tape and extracts the first logged
 -- `ProbComp.unifFin` draw on a one-record tape.
-example : bhExtractFirstCoin none = none := rfl
+example : firstLoggedCoin (In := SmtInput) (Out := List Bool) (View := BHView) none = none := rfl
 
-example : bhExtractFirstCoin (some []) = none := rfl
+example :
+    firstLoggedCoin (In := SmtInput) (Out := List Bool) (View := BHView) (some []) = none := rfl
 
 example :
     let r : PartyActivationRecord SmtInput (List Bool) BHView :=
       { input := .recv, output := none, coins := [⟨10, ⟨3, by decide⟩⟩],
         postView := .receiver none none }
-    bhExtractFirstCoin (some [r]) = some 3 := rfl
+    firstLoggedCoin (some [r]) = some 3 := rfl
 
 -- `bhSepCheck` rejects an `.erasing` report (`tape := none`).
 example :
     bhSepCheck schnorrDecodableGroups d23 false [] [] []
       { current := { current := .receiver none none, tape := none }, history := none } = false := by
-  simp only [bhSepCheck, bhSepCheckElem, bhExtractFirstCoin]
+  simp only [bhSepCheck, bhSepCheckElem, firstLoggedCoin]
   cases schnorrDecodableGroups.decode d23 [] <;> rfl
 
 -- Concrete DH exclusivity witness on `d23`: for the actual honest transcript `(A, B, c)` produced
@@ -146,7 +148,7 @@ private theorem bhSepCheck_honestStateC_exclusivity (F : DecodablePrimeOrderGrou
         F.generator desc) := fun h => by
     rw [smul_smul, smul_smul, mul_comm] at h
     exact F.generator_ne_zero desc (add_right_cancel (h.symm.trans (zero_add _).symm))
-  simp only [bhSepCheck, bhSepCheckElem, bhExtractFirstCoin, wA, wB, wC, st, bhHonestStateC,
+  simp only [bhSepCheck, bhSepCheckElem, firstLoggedCoin, wA, wB, wC, st, bhHonestStateC,
     Option.getD_some, r, rep, F.decode_encode, ↓reduceIte, Bool.false_eq_true, zero_add,
     decide_eq_true_eq, decide_eq_false_iff_not, not_and]
   exact ⟨⟨trivial, by rw [smul_smul, smul_smul, mul_comm]⟩, fun _ => hne⟩
@@ -300,6 +302,54 @@ example :
       (schnorrDecodableGroups.order (constD23 0) : ℝ≥0) ^ 2 = (10 / 121 : ℝ≥0) by
     change ((11 - 1 : ℕ) : ℝ≥0) / (11 : ℝ≥0) ^ 2 = (10 / 121 : ℝ≥0)
     norm_num] at hddh
+
+/-! ### `ErasingSim`: concrete lazy `c - m` equivocation against live `adaptiveRouter` on `d23` -/
+
+-- Concrete lazy equivocation (`lazyRecvKey = true`) on `d23` (`q = 11`) against the real
+-- `adaptiveRouter .adaptive (fsmtGroupAdaptive ...)` from a live undelivered `SmtState`: given
+-- simulated ciphertext `c = 2•g` and live ideal plaintext `m = 7•g`, `bhSimBody (.corrupt 1)`
+-- corrupts party `1` on the router, triggers `.net .deliver`, reads `m` via `.party 1 .recv`
+-- (exercising both `1 ∈ corrupted` and `delivered = true`), computes the wrap-around key
+-- `2•g - 7•g = 6•g (mod 11)`, clears `lazyRecvKey := false`, and leaves `corrupted = {1}` and
+-- `delivered = true` on the router.
+example :
+    let g := schnorrDecodableGroups.generator d23
+    let q := schnorrDecodableGroups.order d23
+    let wC := schnorrDecodableGroups.encode d23 ((2 : ZMod q) • g)
+    let wM := schnorrDecodableGroups.encode d23 ((7 : ZMod q) • g)
+    let wK := schnorrDecodableGroups.encode d23 ((6 : ZMod q) • g)
+    let stLazy : BHSimState :=
+      { bh := { pubC := some wC, senderSent := true }, lazyRecvKey := true }
+    let smt0 : SmtState :=
+      { secParam := 0, msg := some wM, armed := true, live := true,
+        receiverActive := true, delivered := false }
+    let rs0 : AdaptiveRouterState
+        ((fsmtGroupAdaptive schnorrDecodableGroups constD23).machine 0).State
+        (Option (List Bool)) 2 :=
+      { inner := smt0, corrupted := ∅, trace := fun _ => [] }
+    (Machine.closeEval
+      ((adaptiveRouter .adaptive (fsmtGroupAdaptive schnorrDecodableGroups constD23) 0 ∅).runFrom
+        (liftAdaptiveNet (bhSimBody schnorrDecodableGroups d23 (.corrupt 1) stLazy))
+        rs0)).map (fun (res, rs') => (res, rs'.corrupted, rs'.inner.delivered)) =
+      PMF.pure
+        ((.corrupt (some { current := .receiver (some wK) none, history := none }),
+          { bh := { pubC := some wC, senderSent := true, corrupted := {1}, recvKey := some wK },
+            lazyRecvKey := false }),
+         ({1} : Finset (Fin 2)), true) := by
+  intro g q wC wM wK stLazy smt0 rs0
+  have h10 : (1 : Fin 2) ≠ 0 := by decide
+  have hsub : ((2 : ZMod q) • g) - ((7 : ZMod q) • g) = ((6 : ZMod q) • g) := by
+    rw [← sub_smul]
+    congr 1
+  simp only [bhSimBody, stLazy, rs0, smt0, bhViewOf, queryNet, liftAdaptiveNet,
+    Machine.liftRightProgram_bind, Machine.liftRightProgram_pure, Machine.liftRightProgram_query,
+    Finset.notMem_empty, Finset.insert_empty, Finset.mem_singleton,
+    h10, ↓reduceIte, Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure,
+    adaptiveRouter, fsmtGroupAdaptive, fsmt, IdealFunctionality.toAdaptive,
+    AdaptiveProtocol.recordSnapshot, SmtState.backdoor, SmtState.input, StateT.run,
+    ProbOracleComp.sample_pure, pure_bind, Option.bind_some,
+    schnorrDecodableGroups.decode_encode, fsmtPartyOutOf, hsub,
+    Machine.closeEval_pure, PMF.pure_map, wK, wC, wM]
 
 end CslibFrontierTests.Crypto.UCAdaptiveOTPErasingDDH
 

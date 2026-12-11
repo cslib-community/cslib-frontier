@@ -8,11 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.ExactTriangle.Hashing
-public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.Bounds
+public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.Monotone
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PrimeSelection.Program
 public import Mathlib.Data.Nat.Sqrt
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.Exec
-import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.Monotone
+import CslibFrontier.Computability.GenericRAM.Signed.Fits
 import CslibFrontier.Computability.WordRAM.Record
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Tactic.StrideOmega
