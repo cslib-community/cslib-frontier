@@ -27,6 +27,7 @@ public section
 namespace Turing.MultiTapePTM.BlockComputation.Initializer
 
 open MultiTapeTM MultiTapeTM.ComputableInSpace Cslib.TreeEval.Ary.Packed
+open scoped ConcreteSupplier RawController RawController.Query
 
 /-- Actual runtime arguments and selected chunk width/count, alphabet and field modulus. -/
 structure Metadata where
@@ -88,8 +89,8 @@ enc_structure encState : State where
     RawController.Query.Context ConcreteSupplier.Context :=
   let args := state.metadata.args
   let (m, r, alphabet, p) := state.metadata.parameters
-  ((args.inputLength, args.blockWidth, args.schedule, args.horizon, m, alphabet, state.limit),
-    (p, k * 3 + 1, r), state.bank, [], some (1, 0))
+  ⟨⟨args.inputLength, args.blockWidth, args.schedule, args.horizon, m, alphabet, state.limit⟩,
+    ⟨p, k * 3 + 1, r⟩, ⟨state.bank, [], some (1, 0)⟩⟩
 
 attribute [local fun_prop] ScheduleSearch.encStartArgs_inputLength_budget
   ScheduleSearch.encStartArgs_blockWidth_budget ScheduleSearch.encStartArgs_schedule_budget

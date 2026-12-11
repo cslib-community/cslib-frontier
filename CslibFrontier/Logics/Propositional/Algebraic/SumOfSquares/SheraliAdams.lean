@@ -16,7 +16,6 @@ public import CslibFrontier.Logics.Propositional.Tseitin
 import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Pigeonhole
 import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Tseitin
 import CslibFrontier.Logics.Propositional.Resolution.TseitinExpander
-import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MvPolynomial.Variables
@@ -2107,17 +2106,18 @@ namespace SheraliAdams
 open SOS.Psatz
 
 /-- **Linear Sherali–Adams degree lower bound for Tseitin CNF formulas**: on a connected
-multigraph with maximum non-loop vertex degree `K`, every static Sherali–Adams refutation over a
-strictly ordered commutative ring of `CNF.tseitinFormula ends χ` has degree `d` satisfying
-`Multigraph.minBalancedCut ends ≤ 2 * K * d`. -/
+multigraph with at least two vertices and maximum non-loop vertex degree `K`, every static
+Sherali–Adams refutation over a strictly ordered commutative ring of `CNF.tseitinFormula ends χ`
+has degree `d` satisfying `Multigraph.minBalancedCut ends ≤ 2 * K * d`. -/
 theorem minBalancedCut_le_of_tseitinFormula
     {V E : Type*} [Fintype V] [DecidableEq V] [Fintype E] [DecidableEq E]
-    {ends : E → Sym2 V} (hG : (Multigraph.toSimpleGraph ends).Connected) {K : ℕ}
+    {ends : E → Sym2 V} (hG : (Multigraph.toSimpleGraph ends).Connected)
+    (hV : 2 ≤ Fintype.card V) {K : ℕ}
     (hdeg : ∀ v, #(Multigraph.incidence ends v) ≤ K) {χ : V → Bool}
     {R : Type*} [CommRing R] [LinearOrder R] [IsStrictOrderedRing R] {d : ℕ}
     (h : RefutableInDegree (cnfIneqs (CNF.tseitinFormula ends χ)) (booleanAxioms E R) d) :
     Multigraph.minBalancedCut ends ≤ 2 * K * d :=
-  SOS.Psatz.minBalancedCut_le_of_tseitinFormula hG hdeg
+  SOS.Psatz.minBalancedCut_le_of_tseitinFormula hG hV hdeg
     (SOS.Psatz.RefutableInDegree.of_sheraliAdams_cnf h)
 
 /-- **Linear Sherali–Adams degree lower bound on constant-degree expanders**: for every `n ≥ 2`
@@ -2134,8 +2134,11 @@ theorem exists_forall_refutableInDegree_tseitin_le :
   obtain ⟨m, hm, ends, χ, hdeg, hG, he, hlen, -, hw, hunsat⟩ :=
     Tseitin.exists_expander_tseitinFormula n hn
   refine ⟨m, hm, CNF.tseitinFormula ends χ, hlen, hw, hunsat, fun R _ _ _ d hd => ?_⟩
-  have hcut := minBalancedCut_le_of_tseitinFormula hG hdeg hd
-  cast_linarith [hcut, he]
+  have hcut := minBalancedCut_le_of_tseitinFormula hG (by simpa using hn) hdeg hd
+  have hmul : (n : ℕ∞) ≤ 18000 * (2 * 120 * (d : ℕ∞)) :=
+    he.trans (mul_le_mul_right hcut 18000)
+  have hnat : n ≤ 18000 * (2 * 120 * d) := by exact_mod_cast hmul
+  omega
 
 end SheraliAdams
 
