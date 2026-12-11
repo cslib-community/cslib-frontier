@@ -1728,6 +1728,7 @@ public import CslibFrontier.Crypto.Computational.ModulusGeneration.Concrete
 public import CslibFrontier.DataStructure.NearNeighbor.LSH
 public import CslibFrontier.Foundations.GroupTheory.SLTower.Chain
 public import CslibFrontier.Computability.Complexity.Classes.RP.Amplification
+public import CslibFrontier.Crypto.Protocols.VOLE.PSI.SlackOPRF
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Basic
 public import CslibFrontier.Computability.WordRAM.Realization.RandomCost
 public import CslibFrontier.Logics.Propositional.Resolution.TreeLikePigeonhole
