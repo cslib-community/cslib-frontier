@@ -93,7 +93,7 @@ abbrev ExtensiveTree.ReducedStrategy [DecidableEq ι]
 
 /-- Canonical bijection between reduced pure strategies of player `i` and pure realization plans
 `Set.range (T.pureToRealizationPlan i)` ([vonStengel2007], §§3.9–3.10). -/
-noncomputable def ExtensiveTree.reducedStrategyEquivRange [DecidableEq ι]
+@[expose] noncomputable def ExtensiveTree.reducedStrategyEquivRange [DecidableEq ι]
     (T : ExtensiveTree ι H Act) (i : ι) :
     T.ReducedStrategy i ≃ Set.range (T.pureToRealizationPlan i) :=
   Equiv.ofBijective
@@ -175,7 +175,7 @@ private theorem DelayedInfoSet.eq_of_fields {L : ℕ} {i : Bool}
   exact DelayedInfoSet.mk_eq_mk hd hv
 
 /-- Equivalence decomposing `DelayedInfoSet L i` into depth and visible history. -/
-def DelayedInfoSet.equivSigma (L : ℕ) (i : Bool) :
+@[expose] def DelayedInfoSet.equivSigma (L : ℕ) (i : Bool) :
     DelayedInfoSet L i ≃
       Σ d : {d : Fin L // decide (d.val % 2 = 1) = i}, (Fin (d.val.val - 1) → Bool) where
   toFun h := ⟨⟨⟨h.depth, h.depth_lt⟩, h.turn⟩, h.visible⟩
@@ -193,7 +193,7 @@ instance DelayedInfoSet.instFintype (L : ℕ) (i : Bool) : Fintype (DelayedInfoS
 abbrev DelayedAct (L : ℕ) : ∀ i : Bool, DelayedInfoSet L i → Type := fun _ _ => Bool
 
 /-- Append a Boolean move `a` to a history prefix `hist : Fin d → Bool`. -/
-private def snocBool {d : ℕ} (hist : Fin d → Bool) (a : Bool) : Fin (d + 1) → Bool :=
+@[expose] def snocBool {d : ℕ} (hist : Fin d → Bool) (a : Bool) : Fin (d + 1) → Bool :=
   fun k => if hk : k.val < d then hist ⟨k.val, hk⟩ else a
 
 private theorem snocBool_lt {d : ℕ} (hist : Fin d → Bool) (a : Bool) (k : Fin (d + 1))
@@ -209,7 +209,7 @@ private theorem snocBool_last {d : ℕ} (hist : Fin d → Bool) (a : Bool) :
   simp [snocBool]
 
 /-- Subtree of the depth-`L` alternating delayed-information binary game after history `hist`. -/
-private def delayedInfoSubtree (L : ℕ) (payoff : (Fin L → Bool) → Bool → ℝ) :
+@[expose] def delayedInfoSubtree (L : ℕ) (payoff : (Fin L → Bool) → Bool → ℝ) :
     (d : ℕ) → (hd : d ≤ L) → (Fin d → Bool) →
     ExtensiveTree Bool (DelayedInfoSet L) (DelayedAct L)
   | d, hd, hist =>
@@ -222,7 +222,8 @@ private def delayedInfoSubtree (L : ℕ) (payoff : (Fin L → Bool) → Bool →
         .leaf (payoff (fun k => hist ⟨k.val, by have := k.isLt; omega⟩))
 termination_by d _ _ => L - d
 
-private theorem delayedInfoSubtree_of_lt (L : ℕ) (payoff : (Fin L → Bool) → Bool → ℝ)
+/-- Unfolding `delayedInfoSubtree` at a nonterminal depth `d < L`. -/
+theorem delayedInfoSubtree_of_lt (L : ℕ) (payoff : (Fin L → Bool) → Bool → ℝ)
     {d : ℕ} (hlt : d < L) (hist : Fin d → Bool) :
     delayedInfoSubtree L payoff d hlt.le hist =
       .decision (decide (d % 2 = 1))
@@ -231,7 +232,8 @@ private theorem delayedInfoSubtree_of_lt (L : ℕ) (payoff : (Fin L → Bool) �
   rw [delayedInfoSubtree]
   simp [hlt]
 
-private theorem delayedInfoSubtree_of_eq (L : ℕ) (payoff : (Fin L → Bool) → Bool → ℝ)
+/-- Evaluating `delayedInfoSubtree` at terminal depth `L`. -/
+theorem delayedInfoSubtree_of_eq (L : ℕ) (payoff : (Fin L → Bool) → Bool → ℝ)
     (hist : Fin L → Bool) :
     delayedInfoSubtree L payoff L le_rfl hist = .leaf (payoff hist) := by
   rw [delayedInfoSubtree]
@@ -241,7 +243,7 @@ private theorem delayedInfoSubtree_of_eq (L : ℕ) (payoff : (Fin L → Bool) �
 ([vonStengel2007], Exercise 3.12, p. 78): complete binary tree of depth `L` (`2^L` leaves) in
 which player `false` moves at even depths and player `true` moves at odd depths, each observing all
 past moves except the opponent's immediately preceding move. -/
-def delayedInfoTree (L : ℕ) (payoff : (Fin L → Bool) → Bool → ℝ) :
+@[expose] def delayedInfoTree (L : ℕ) (payoff : (Fin L → Bool) → Bool → ℝ) :
     ExtensiveTree Bool (DelayedInfoSet L) (DelayedAct L) :=
   delayedInfoSubtree L payoff 0 (Nat.zero_le L) Fin.elim0
 
