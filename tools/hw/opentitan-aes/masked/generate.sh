@@ -62,7 +62,7 @@ for t in $targets; do
         # operation ports and the cycle counter (the flip-flops of the top module)
         python3 -I "$here/netlist.py" "$t/$top.json" "$top" lean/SBox.lean \
             CslibFrontierTests.AesMasked aesSBoxDom header.txt lean/SBoxCones.lean \
-            rst_ni,en_i,out_ack_i,op_i "(top)"
+            rst_ni,en_i,out_ack_i,op_i "(top)" lean/SBoxModelChecks
     else
         grep -E 'cells$|\$_' "$t/stat.txt"
     fi

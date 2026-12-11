@@ -77,6 +77,13 @@ the stage-by-stage matching against the DOM model compares. For the S-box: 137 g
 variables and 84 gates per group; the closure checks take about 100 s, the tables of the largest
 group a few seconds per cycle.
 
+**The register model.** With a last argument, `netlist.py` also writes `SBoxModelChecks0.lean` to
+`SBoxModelChecks3.lean`: for each register group and each cycle of the protocol, the kernel checks
+that every flip-flop input has the truth table of the input that the DOM register model
+(`CslibFrontier/Crypto/Primitives/BlockCipher/AES/DomSBox.lean`, transcribed from the RTL) gives
+it. The file also lists the flip-flops by RTL instance (`aesSBoxDomRegisterMap`), which ties the
+model's registers to the netlist's. The four modules take about a minute each.
+
 | target | top | inputs | flip-flops | gates | Lean module |
 |---|---|---|---|---|---|
 | `sbox` | `aes_sbox_dom` | 49 | 139 | 1529 | `CslibFrontierTests.AesMasked.SBox` |

@@ -1531,6 +1531,58 @@ def aesSBoxDomGroup136 : List ℕ × List ℕ × List ℕ :=
 theorem aesSBoxDomGroup136_closed : aesSBoxDom.coneClosed [] aesSBoxDomGroup136.2.1 = true := by
   decide +kernel
 
+/-- The flip-flops by RTL instance (below the top module), with the signals of their
+bits `0, 1, …` (`q_o[k]`). -/
+def aesSBoxDomRegisterMap : List (String × List ℕ) := [
+  ("u_aes_dom_inverse_gf2p8.gen_prim_flop_ab_y10.u_prim_flop_ab_y10",
+    [67, 66, 65, 64, 63, 62, 61, 60, 59, 58, 57, 56, 55, 54, 53, 52]),
+  ("u_aes_dom_inverse_gf2p8.u_aes_dom_inverse_gf2p4.gen_prim_flop_omega_gamma10" ++
+    ".u_prim_flop_ab_gamma10_q",
+    [75, 74, 73, 72, 71, 70, 69, 68]),
+  ("u_aes_dom_inverse_gf2p8.u_aes_dom_inverse_gf2p4.gen_prim_flop_omega_gamma10" ++
+    ".u_prim_flop_ab_omega_buf",
+    [79, 78, 77, 76]),
+  ("u_aes_dom_inverse_gf2p8.u_aes_dom_inverse_gf2p4.u_aes_dom_mul_gamma1_gamma0" ++
+    ".u_prim_flop_ab_yz0",
+    [83, 82, 81, 80]),
+  ("u_aes_dom_inverse_gf2p8.u_aes_dom_inverse_gf2p4.u_aes_dom_mul_gamma1_gamma0" ++
+    ".u_prim_flop_abxz0_z1",
+    [87, 86, 85, 84]),
+  ("u_aes_dom_inverse_gf2p8.u_aes_dom_inverse_gf2p4.u_aes_dom_mul_omega_gamma0" ++
+    ".u_prim_flop_ab_yz0",
+    [91, 90, 89, 88]),
+  ("u_aes_dom_inverse_gf2p8.u_aes_dom_inverse_gf2p4.u_aes_dom_mul_omega_gamma0" ++
+    ".u_prim_flop_abxz0_z1",
+    [95, 94, 93, 92]),
+  ("u_aes_dom_inverse_gf2p8.u_aes_dom_inverse_gf2p4.u_aes_dom_mul_omega_gamma1" ++
+    ".u_prim_flop_ab_yz0",
+    [99, 98, 97, 96]),
+  ("u_aes_dom_inverse_gf2p8.u_aes_dom_inverse_gf2p4.u_aes_dom_mul_omega_gamma1" ++
+    ".u_prim_flop_abxz0_z1",
+    [103, 102, 101, 100]),
+  ("u_aes_dom_inverse_gf2p8.u_aes_dom_inverse_gf2p4.u_prim_flop_ab_gamma10",
+    [111, 110, 109, 108, 107, 106, 105, 104]),
+  ("u_aes_dom_inverse_gf2p8.u_aes_dom_inverse_gf2p4.u_prim_flop_ab_gamma_ss",
+    [115, 114, 113, 112]),
+  ("u_aes_dom_inverse_gf2p8.u_aes_dom_mul_theta_y0.gen_pipeline" ++
+    ".u_prim_flop_mul_abx_aby",
+    [123, 122, 121, 120, 119, 118, 117, 116]),
+  ("u_aes_dom_inverse_gf2p8.u_aes_dom_mul_theta_y0.u_prim_flop_abq_z0",
+    [131, 130, 129, 128, 127, 126, 125, 124]),
+  ("u_aes_dom_inverse_gf2p8.u_aes_dom_mul_theta_y1.gen_pipeline" ++
+    ".u_prim_flop_mul_abx_aby",
+    [139, 138, 137, 136, 135, 134, 133, 132]),
+  ("u_aes_dom_inverse_gf2p8.u_aes_dom_mul_theta_y1.u_prim_flop_abq_z0",
+    [147, 146, 145, 144, 143, 142, 141, 140]),
+  ("u_aes_dom_inverse_gf2p8.u_aes_dom_mul_y1_y0.u_prim_flop_ab_yz0",
+    [155, 154, 153, 152, 151, 150, 149, 148]),
+  ("u_aes_dom_inverse_gf2p8.u_aes_dom_mul_y1_y0.u_prim_flop_abxz0_z1",
+    [163, 162, 161, 160, 159, 158, 157, 156]),
+  ("u_aes_dom_inverse_gf2p8.u_prim_flop_ab_y10_qqq",
+    [179, 178, 177, 176, 175, 174, 173, 172, 171, 170, 169, 168, 167, 166, 165, 164]),
+  ("u_aes_dom_inverse_gf2p8.u_prim_flop_ab_y_ss",
+    [187, 186, 185, 184, 183, 182, 181, 180])]
+
 /-- All register groups. -/
 def aesSBoxDomGroups : List (List ℕ × List ℕ × List ℕ) :=
   [aesSBoxDomGroup0, aesSBoxDomGroup1, aesSBoxDomGroup2, aesSBoxDomGroup3, aesSBoxDomGroup4,

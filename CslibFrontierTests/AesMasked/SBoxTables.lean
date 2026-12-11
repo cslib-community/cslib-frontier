@@ -27,7 +27,7 @@ no acknowledgement, the forward operation, the cycle counter at `c`).
   seconds in the kernel.
 -/
 
-public section
+@[expose] public section
 
 namespace CslibFrontierTests.AesMasked
 

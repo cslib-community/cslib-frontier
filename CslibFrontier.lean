@@ -11915,6 +11915,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.SheraliA
 public import CslibFrontier.Computability.CostedIR.Widths
 public import CslibFrontier.Probability.Divergence.HellingerDensity
 public import CslibFrontier.Logics.SecondOrder.Horn.BoundedTreewidth
+public import CslibFrontier.Languages.Digital.BoolExpr
 public import CslibFrontier.Computability.Complexity.Problems.QuantifiedSAT.Evaluation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.RunsBetween
 public import CslibFrontier.Crypto.Computational.CMAC.Cascade
@@ -12383,6 +12384,7 @@ public import CslibFrontier.Computability.Machines.Memory.SingleTape
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Jacobi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 public import CslibFrontier.Computability.Probabilistic.DistributionalSearch
+public import CslibFrontier.Crypto.Primitives.BlockCipher.AES.DomSBox
 public import CslibFrontier.Algorithms.Lean.Query.Matroid.Greedy
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WindowedParts
 public import CslibFrontier.Crypto.Protocols.ORAM.PathORAM

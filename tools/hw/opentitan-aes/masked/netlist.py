@@ -307,6 +307,61 @@ def register_groups(conv, control):
     return out
 
 
+def register_map(conv):
+    """The flip-flops by RTL instance: for each instance whose flip-flops all drive a named
+    `q_o[k]`, the signals of bits `0, 1, …`."""
+    regs = conv.register_names()
+    first = conv.base() - len(regs)
+    by_inst = {}
+    for i, (inst, net) in enumerate(regs):
+        m = re.fullmatch(re.escape(inst) + r"\.q_o\[(\d+)\]", net)
+        if m:
+            by_inst.setdefault(inst, {})[int(m.group(1))] = first + i
+    out = []
+    for inst in sorted(by_inst):
+        bits = by_inst[inst]
+        if sorted(bits) == list(range(len(bits))):
+            out.append((inst, [bits[k] for k in range(len(bits))]))
+    return out
+
+
+def write_model_checks(conv, control, prefix, namespace, name, header, modules=4):
+    """Modules `prefix0.lean`, … with one kernel check per register group of the register model
+    against the netlist (`groupModelCheck`, in every cycle `c < 5`), the groups spread over the
+    modules by the size `2 ^ (variables)` of their tables."""
+    groups = register_groups(conv, control)
+    bins = [[] for _ in range(modules)]
+    load = [0] * modules
+    for i in sorted(range(len(groups)), key=lambda i: -(2 ** len(groups[i][0]))):
+        k = load.index(min(load))
+        bins[k].append(i)
+        load[k] += 2 ** len(groups[i][0]) + 1
+    base = prefix.split("/")[-1]
+    for k, idx in enumerate(bins):
+        L = [header, "", "module", "-- upstream: local-only (tests)", "",
+             "public import %s.SBoxModel" % namespace, "",
+             "/-! # The register model against the netlist: groups, part %d of %d" % (k + 1, modules),
+             "",
+             "For each register group of `%s`, in each cycle `c < 5` of the protocol, every" % name,
+             "flip-flop input has the truth table of the model's input (`groupModelCheck`),",
+             "checked by `decide +kernel`, one declaration per group.",
+             "-/", "", "public section", "", "namespace %s" % namespace, ""]
+        for i in sorted(idx):
+            g = "%sGroup%d" % (name, i)
+            L += ["/-- Register group %d (%d variables): the model in every cycle. -/"
+                  % (i, len(groups[i][0])),
+                  "theorem %s_model :" % g,
+                  "    (List.range 5).all (fun c => groupModelCheck c %s) = true := by" % g,
+                  "  decide +kernel", ""]
+        L += ["end %s" % namespace, ""]
+        text = "\n".join(L)
+        for line in text.split("\n"):
+            if len(line) > 100:
+                raise SystemExit("generated line too long: " + line[:60])
+        Path("%s%d.lean" % (prefix, k)).write_text(text)
+    print("model checks %d groups in %d modules" % (len(groups), modules))
+
+
 def write_cones(conv, control, outf, namespace, name, header):
     """The Lean module of the register groups of the netlist `name`, with their closure checks."""
     groups = register_groups(conv, control)
@@ -346,6 +401,22 @@ def write_cones(conv, control, outf, namespace, name, header):
               "theorem %s_closed : %s.coneClosed [] %s.2.1 = true := by" % (g, name, g),
               "  decide +kernel",
               ""]
+    L += ["/-- The flip-flops by RTL instance (below the top module), with the signals of their",
+          "bits `0, 1, …` (`q_o[k]`). -/",
+          "def %sRegisterMap : List (String × List ℕ) := [" % name]
+    rm = register_map(conv)
+    for i, (inst, sigs) in enumerate(rm):
+        parts, rest = [], inst
+        while len(rest) > 80 and "." in rest[:80]:
+            cut = rest.rindex(".", 0, 80)
+            parts.append(rest[:cut])
+            rest = rest[cut:]
+        parts.append(rest)
+        L.append("  (\"%s\"" % parts[0] + ("," if len(parts) == 1 else " ++"))
+        for j, part in enumerate(parts[1:]):
+            L.append("    \"%s\"" % part + ("," if j + 2 == len(parts) else " ++"))
+        L += wrap_list("    [", [str(s) for s in sigs], "])" + ("," if i + 1 < len(rm) else "]"))[0]
+    L += [""]
     L += ["/-- All register groups. -/",
           "def %sGroups : List (List ℕ × List ℕ × List ℕ) :=" % name]
     L += wrap_list("  [", names, "]")[0]
@@ -368,6 +439,7 @@ def main():
     cones_out = sys.argv[7] if len(sys.argv) > 7 else None
     control_ports = sys.argv[8].split(",") if len(sys.argv) > 8 else []
     control_insts = sys.argv[9].split(",") if len(sys.argv) > 9 else []
+    checks_prefix = sys.argv[10] if len(sys.argv) > 10 else None
     if not lean_name_ok(name):
         raise SystemExit("bad Lean name")
     module = json.load(open(src))["modules"][top]
@@ -453,6 +525,8 @@ def main():
         first = base - len(regs)
         control |= {first + i for i, (inst, _) in enumerate(regs) if inst in control_insts}
         write_cones(conv, control, cones_out, namespace, name, header)
+        if checks_prefix:
+            write_model_checks(conv, control, checks_prefix, namespace, name, header)
     print("inputs %d, flip-flops %d, gates %d, chunks %d"
           % (conv.inputs, len(conv.dffs), len(conv.gates), len(chunks)))
 
