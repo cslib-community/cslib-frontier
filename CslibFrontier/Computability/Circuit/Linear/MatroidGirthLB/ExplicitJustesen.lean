@@ -102,7 +102,8 @@ private lemma card_zmod2_hammingWeight_le (m r : ℕ) :
     · intro s hs
       have hfilt : (Finset.univ.filter fun i : Fin m =>
           (if i ∈ s then (1 : ZMod 2) else 0) ≠ 0) = s := by
-        ext i; simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+        ext i
+        simp only [Finset.mem_filter, Finset.mem_univ, true_and]
         by_cases hi : i ∈ s <;> simp [hi]
       exact ⟨fun i => if i ∈ s then 1 else 0, Finset.mem_filter.mpr
         ⟨Finset.mem_univ _, by simp only [hammingWeight, hfilt, (Finset.mem_powersetCard.mp hs).2]⟩,
@@ -256,7 +257,10 @@ private lemma zmod2_proj_fiber_card {k b : ℕ} (hbk : b ≤ k) (w : Fin b → Z
       dsimp only [e]
       split_ifs with ht
       · simpa only [Fin.eta] using (congr_fun (Finset.mem_filter.mp hy).2 ⟨t.val, ht⟩).symm
-      · congr 1; exact Fin.ext (by dsimp; omega)
+      · congr 1
+        exact Fin.ext (by
+          dsimp
+          omega)
   rw [hcard, Finset.card_univ, Fintype.card_fun, ZMod.card, Fintype.card_fin]
 
 private lemma polyOfCoeff_coeff {F : Type*} [Field F] {K : ℕ} (a : Fin K → F) (m : ℕ) :
@@ -312,58 +316,21 @@ private lemma card_eval_eq_zero_le_natDegree {F : Type*} [Field F] [DecidableEq 
     _ ≤ p.roots.card := Multiset.toFinset_card_le _
     _ ≤ p.natDegree := Polynomial.card_roots' p
 
-/-- **Explicit Square `F₂` Punctured-Justesen Girth Bound:** For every `j ≥ 25`, setting
-`n = 15 * j * 2^(3*j - 3)`, there exists an explicit square binary matrix `M ∈ F₂^{n × n}` with
-`g(M_M) ≥ (7 / 600) * n`. -/
-theorem explicit_punctured_justesen_girth {j : ℕ} (hj : 25 ≤ j) :
-    let n := 15 * j * 2 ^ (3 * j - 3)
-    ∃ M : Matrix (Fin n) (Fin n) (ZMod 2),
-      (7 * (n : ℝ)) / 600 ≤ (matroidGirth M : ℝ) := by
+private lemma exists_systematic_rs_eval {F : Type*} [Field F] [Fintype F] [DecidableEq F]
+    {K_dim N : ℕ} (hK_le_N : K_dim ≤ N) (hN_le : N ≤ Fintype.card F - 1) :
+    ∃ (α : Fin N → F) (rsEval : (Fin K_dim → F) →ₗ[F] (Fin N → F)),
+      Function.Injective α ∧
+      (∀ (x : Fin K_dim → F) (i : Fin K_dim),
+        rsEval x ⟨i.val, lt_of_lt_of_le i.isLt hK_le_N⟩ = x i) ∧
+      (∀ x : Fin K_dim → F, x ≠ 0 →
+        N - K_dim + 1 ≤ (Finset.univ.filter fun i : Fin N => rsEval x i ≠ 0).card) := by
   classical
-  dsimp only
-  set k : ℕ := 3 * j
-  set b : ℕ := 2 * j
-  set N : ℕ := 6 * 2 ^ (3 * j - 3)
-  set K_dim : ℕ := 5 * 2 ^ (3 * j - 3)
-  set n : ℕ := 15 * j * 2 ^ (3 * j - 3)
-  have hk_ne : k ≠ 0 := by omega
-  have hbk : b ≤ k := by omega
-  have hkb : k - b = j := by omega
-  have hK_le_N : K_dim ≤ N := by dsimp only [K_dim, N]; omega
-  have hN_sub_K : N - K_dim = 2 ^ (3 * j - 3) := by dsimp only [K_dim, N]; omega
-  have hn_in : K_dim * k = n := by dsimp only [K_dim, k, n]; ring
-  have hn_out : (N - K_dim) * k + N * b = n := by
-    rw [hN_sub_K]
-    dsimp only [k, b, N, n]
-    ring
-  have hN_le_pow : N ≤ 2 ^ k - 1 := by
-    have hpow : 2 ^ k = 8 * 2 ^ (3 * j - 3) := by
-      have hk3 : k = 3 + (3 * j - 3) := by omega
-      rw [hk3, pow_add]
-      norm_num
-    have hpos : 1 ≤ 2 ^ (3 * j - 3) := Nat.one_le_two_pow
-    dsimp only [N]
-    omega
-  -- Finite field `F := GaloisField 2 k` of size `2^k` and `ZMod 2`-dimension `k`
-  let F := GaloisField 2 k
-  let : Fintype F := Fintype.ofFinite F
-  have hcardF : Fintype.card F = 2 ^ k := by
-    rw [Fintype.card_eq_nat_card]
-    exact GaloisField.card 2 k hk_ne
-  have hfinrankF : Module.finrank (ZMod 2) F = k := by
-    have h := Module.card_eq_pow_finrank (K := ZMod 2) (V := F)
-    rw [hcardF, ZMod.card] at h
-    exact (Nat.pow_right_injective (by norm_num : 2 ≤ 2) h).symm
-  let eF : F ≃ₗ[ZMod 2] (Fin k → ZMod 2) :=
-    LinearEquiv.ofFinrankEq F (Fin k → ZMod 2) (by rw [hfinrankF, Module.finrank_fin_fun])
-  -- Choose `N` distinct nonzero evaluation points `α : Fin N → F`
   have hcard_nz : Fintype.card (Fin N) ≤ Fintype.card {a : F // a ≠ 0} := by
-    rw [Fintype.card_fin, Fintype.card_subtype_compl, Fintype.card_subtype_eq, hcardF]
-    exact hN_le_pow
+    rw [Fintype.card_fin, Fintype.card_subtype_compl, Fintype.card_subtype_eq]
+    exact hN_le
   obtain ⟨emb⟩ := Function.Embedding.nonempty_of_card_le hcard_nz
   let α : Fin N → F := fun i => (emb i).val
   have hα_inj : Function.Injective α := fun _ _ h => emb.injective (Subtype.ext h)
-  -- Reed–Solomon systematic interpolation `rsEval : (Fin K_dim → F) →ₗ[F] (Fin N → F)`
   let evalK : (Fin K_dim → F) →ₗ[F] (Fin K_dim → F) :=
     { toFun := fun a i => (polyOfCoeff K_dim a).eval (α ⟨i.val, lt_of_lt_of_le i.isLt hK_le_N⟩)
       map_add' := fun a₁ a₂ => by
@@ -381,7 +348,7 @@ theorem explicit_punctured_justesen_girth {j : ℕ} (hj : 25 ≤ j) :
       hane (polyOfCoeff_injective K_dim (by simpa only [p, map_zero] using h))
     have hdeg : p.natDegree < K_dim := polyOfCoeff_natDegree_lt hane
     let αK : Fin K_dim → F := fun i => α ⟨i.val, lt_of_lt_of_le i.isLt hK_le_N⟩
-    have hαK_inj : Function.Injective αK := fun i₁ i₂ h =>
+    have hαK_inj : Function.Injective αK := fun _ _ h =>
       Fin.ext (by simpa only [Fin.val_mk] using congr_arg Fin.val (hα_inj h))
     have hle := card_eval_eq_zero_le_natDegree αK hαK_inj hp0
     have hall : (Finset.univ.filter fun i : Fin K_dim => p.eval (αK i) = 0) = Finset.univ := by
@@ -390,10 +357,8 @@ theorem explicit_punctured_justesen_girth {j : ℕ} (hj : 25 ≤ j) :
       exact congr_fun ha i
     rw [hall, Finset.card_univ, Fintype.card_fin] at hle
     omega
-  have hevalK_bij : Function.Bijective evalK :=
-    ⟨hevalK_inj, LinearMap.injective_iff_surjective.mp hevalK_inj⟩
   let interpEquiv : (Fin K_dim → F) ≃ₗ[F] (Fin K_dim → F) :=
-    LinearEquiv.ofBijective evalK hevalK_bij
+    LinearEquiv.ofBijective evalK ⟨hevalK_inj, LinearMap.injective_iff_surjective.mp hevalK_inj⟩
   let rsEval : (Fin K_dim → F) →ₗ[F] (Fin N → F) :=
     { toFun := fun x i => (polyOfCoeff K_dim (interpEquiv.symm x)).eval (α i)
       map_add' := fun x₁ x₂ => by
@@ -402,245 +367,341 @@ theorem explicit_punctured_justesen_girth {j : ℕ} (hj : 25 ≤ j) :
       map_smul' := fun c x => by
         ext i
         simp only [map_smul, Polynomial.eval_smul, Pi.smul_apply, RingHom.id_apply] }
-  have hrs_sys : ∀ (x : Fin K_dim → F) (i : Fin K_dim),
-      rsEval x ⟨i.val, lt_of_lt_of_le i.isLt hK_le_N⟩ = x i := fun x i =>
-    congr_fun (interpEquiv.apply_symm_apply x) i
-  have hrs_wt : ∀ x : Fin K_dim → F, x ≠ 0 →
-      2 ^ (3 * j - 3) + 1 ≤ (Finset.univ.filter fun i : Fin N => rsEval x i ≠ 0).card := by
-    intro x hx
-    have hax : interpEquiv.symm x ≠ 0 := fun h =>
-      hx (by rw [← interpEquiv.apply_symm_apply x, h, map_zero])
-    let p := polyOfCoeff K_dim (interpEquiv.symm x)
-    have hp0 : p ≠ 0 := fun h => hax (polyOfCoeff_injective K_dim (h.trans (map_zero _).symm))
-    have hdeg : p.natDegree < K_dim := polyOfCoeff_natDegree_lt hax
-    have hZ_le := card_eval_eq_zero_le_natDegree α hα_inj hp0
-    have hpart : (Finset.univ.filter fun i : Fin N => rsEval x i = 0).card +
-        (Finset.univ.filter fun i : Fin N => rsEval x i ≠ 0).card = N := by
-      rw [Finset.card_filter, Finset.card_filter, ← Finset.sum_add_distrib]
-      trans ∑ _i : Fin N, 1
-      · refine Finset.sum_congr rfl fun i _ => ?_
-        by_cases hi : rsEval x i = 0 <;> simp [hi]
-      · simp
-    change (Finset.univ.filter fun i : Fin N => rsEval x i = 0).card ≤ p.natDegree at hZ_le
-    omega
-  -- Bit-level equivalences for input `Fin n` and output `Fin n`
-  let eIn : Fin n ≃ Fin K_dim × Fin k := (finProdFinEquiv.trans (finCongr hn_in)).symm
-  let eOut : Fin n ≃ (Fin (N - K_dim) × Fin k) ⊕ (Fin N × Fin b) :=
-    (((finProdFinEquiv.sumCongr finProdFinEquiv).trans finSumFinEquiv).trans (finCongr hn_out)).symm
-  let projB : (Fin k → ZMod 2) →ₗ[ZMod 2] (Fin b → ZMod 2) :=
-    { toFun := fun v t => v ⟨t.val, lt_of_lt_of_le t.isLt hbk⟩
-      map_add' := fun _ _ => rfl
-      map_smul' := fun _ _ => rfl }
-  let decodeIn : (Fin n → ZMod 2) →ₗ[ZMod 2] (Fin K_dim → F) :=
-    { toFun := fun x i => eF.symm (fun t => x (eIn.symm (i, t)))
-      map_add' := fun x₁ x₂ => by
-        funext i
-        exact map_add eF.symm (fun t => x₁ (eIn.symm (i, t))) (fun t => x₂ (eIn.symm (i, t)))
-      map_smul' := fun c x => by
-        funext i
-        exact map_smul eF.symm c (fun t => x (eIn.symm (i, t))) }
-  let T : (Fin n → ZMod 2) →ₗ[ZMod 2] (Fin n → ZMod 2) :=
-    { toFun := fun x r =>
-        let c := rsEval (decodeIn x)
-        match eOut r with
-        | Sum.inl (i_tail, t) => eF (c ⟨K_dim + i_tail.val, by omega⟩) t
-        | Sum.inr (i, t) => projB (eF (α i * c i)) t
-      map_add' := fun x₁ x₂ => by
-        funext r
-        dsimp only [Pi.add_apply]
-        cases h : eOut r with
-        | inl p => simp only [map_add, Pi.add_apply]
-        | inr p => simp only [map_add, Pi.add_apply, mul_add]
-      map_smul' := fun s x => by
-        funext r
-        dsimp only [Pi.smul_apply, RingHom.id_apply]
-        have hsmul_rs : ∀ v : Fin K_dim → F, rsEval (s • v) = s • rsEval v := by
-          intro v
-          have h1 : s • v = (algebraMap (ZMod 2) F s) • v := by
-            funext i
-            simp only [Pi.smul_apply, Algebra.smul_def, Algebra.algebraMap_self, RingHom.id_apply]
-          rw [h1, map_smul]
-          funext i
-          simp only [Pi.smul_apply, Algebra.smul_def, Algebra.algebraMap_self, RingHom.id_apply]
-        cases h : eOut r with
-        | inl p =>
-          simp only [map_smul, hsmul_rs, Pi.smul_apply]
-        | inr p =>
-          have hmul : α p.1 * (s • rsEval (decodeIn x) p.1) =
-              s • (α p.1 * rsEval (decodeIn x) p.1) := by
-            simp only [Algebra.smul_def]
-            ring
-          simp only [map_smul, hsmul_rs, Pi.smul_apply, hmul] }
-  let M : Matrix (Fin n) (Fin n) (ZMod 2) := LinearMap.toMatrix' T
-  refine ⟨M, ?_⟩
+  refine ⟨α, rsEval, hα_inj, fun x i => congr_fun (interpEquiv.apply_symm_apply x) i, ?_⟩
+  intro x hx
+  have hax : interpEquiv.symm x ≠ 0 := fun h =>
+    hx (by rw [← interpEquiv.apply_symm_apply x, h, map_zero])
+  let p := polyOfCoeff K_dim (interpEquiv.symm x)
+  have hp0 : p ≠ 0 := fun h => hax (polyOfCoeff_injective K_dim (h.trans (map_zero _).symm))
+  have hdeg : p.natDegree < K_dim := polyOfCoeff_natDegree_lt hax
+  have hZ_le := card_eval_eq_zero_le_natDegree α hα_inj hp0
+  have hpart := Finset.card_filter_add_card_filter_not
+    (s := (Finset.univ : Finset (Fin N))) (p := fun i => rsEval x i = 0)
+  simp only [Finset.card_univ, Fintype.card_fin] at hpart
+  change (Finset.univ.filter fun i : Fin N => rsEval x i = 0).card +
+      (Finset.univ.filter fun i : Fin N => rsEval x i ≠ 0).card = N at hpart
+  change (Finset.univ.filter fun i : Fin N => rsEval x i = 0).card ≤ p.natDegree at hZ_le
+  omega
+
+private def justesenInEquiv {K_dim k n : ℕ} (hn_in : K_dim * k = n) :
+    Fin n ≃ Fin K_dim × Fin k :=
+  (finProdFinEquiv.trans (finCongr hn_in)).symm
+
+private def justesenOutEquiv {K_dim N k b n : ℕ} (hn_out : (N - K_dim) * k + N * b = n) :
+    Fin n ≃ (Fin (N - K_dim) × Fin k) ⊕ (Fin N × Fin b) :=
+  (((finProdFinEquiv.sumCongr finProdFinEquiv).trans finSumFinEquiv).trans (finCongr hn_out)).symm
+
+private def justesenBlockEquiv {k b m : ℕ} (hkb : k + b = m) :
+    Fin m ≃ Fin k ⊕ Fin b :=
+  (finSumFinEquiv.trans (finCongr hkb)).symm
+
+private def projPrefix {k b : ℕ} (hbk : b ≤ k) :
+    (Fin k → ZMod 2) →ₗ[ZMod 2] (Fin b → ZMod 2) where
+  toFun v t := v ⟨t.val, lt_of_lt_of_le t.isLt hbk⟩
+  map_add' _ _ := rfl
+  map_smul' _ _ := rfl
+
+private def justesenDecodeIn {F : Type*} [Field F] [Algebra (ZMod 2) F] {k K_dim n : ℕ}
+    (eF : F ≃ₗ[ZMod 2] (Fin k → ZMod 2)) (hn_in : K_dim * k = n) :
+    (Fin n → ZMod 2) →ₗ[ZMod 2] (Fin K_dim → F) where
+  toFun x i := eF.symm (fun t => x ((justesenInEquiv hn_in).symm (i, t)))
+  map_add' x₁ x₂ := by
+    funext i
+    exact map_add eF.symm (fun t => x₁ ((justesenInEquiv hn_in).symm (i, t)))
+      (fun t => x₂ ((justesenInEquiv hn_in).symm (i, t)))
+  map_smul' c x := by
+    funext i
+    exact map_smul eF.symm c (fun t => x ((justesenInEquiv hn_in).symm (i, t)))
+
+private def justesenLinearMap {F : Type*} [Field F] [Algebra (ZMod 2) F] {k b K_dim N n : ℕ}
+    (hbk : b ≤ k) (hK_le_N : K_dim ≤ N) (hn_in : K_dim * k = n)
+    (hn_out : (N - K_dim) * k + N * b = n)
+    (eF : F ≃ₗ[ZMod 2] (Fin k → ZMod 2)) (α : Fin N → F)
+    (rsEval : (Fin K_dim → F) →ₗ[F] (Fin N → F)) :
+    (Fin n → ZMod 2) →ₗ[ZMod 2] (Fin n → ZMod 2) where
+  toFun x r :=
+    let c := rsEval (justesenDecodeIn eF hn_in x)
+    match justesenOutEquiv hn_out r with
+    | Sum.inl (i_tail, t) => eF (c ⟨K_dim + i_tail.val, by omega⟩) t
+    | Sum.inr (i, t) => projPrefix hbk (eF (α i * c i)) t
+  map_add' x₁ x₂ := by
+    funext r
+    dsimp only [Pi.add_apply]
+    cases justesenOutEquiv hn_out r with
+    | inl p => simp only [map_add, Pi.add_apply]
+    | inr p => simp only [map_add, Pi.add_apply, mul_add]
+  map_smul' s x := by
+    funext r
+    dsimp only [Pi.smul_apply, RingHom.id_apply]
+    have hsmul_rs : ∀ v : Fin K_dim → F, rsEval (s • v) = s • rsEval v := fun v =>
+      (rsEval.restrictScalars (ZMod 2)).map_smul s v
+    cases justesenOutEquiv hn_out r with
+    | inl p => simp only [map_smul, hsmul_rs, Pi.smul_apply]
+    | inr p =>
+      have hmul : α p.1 * (s • rsEval (justesenDecodeIn eF hn_in x) p.1) =
+          s • (α p.1 * rsEval (justesenDecodeIn eF hn_in x) p.1) := by
+        simp only [Algebra.smul_def]
+        ring
+      simp only [map_smul, hsmul_rs, Pi.smul_apply, hmul]
+
+private def justesenBlockVec {F : Type*} [Field F] [Algebra (ZMod 2) F] {k b N m : ℕ}
+    (hbk : b ≤ k) (hkb : k + b = m) (eF : F ≃ₗ[ZMod 2] (Fin k → ZMod 2))
+    (α : Fin N → F) (c : Fin N → F) (i : Fin N) : Fin m → ZMod 2 :=
+  fun r =>
+    match justesenBlockEquiv hkb r with
+    | Sum.inl t => eF (c i) t
+    | Sum.inr t => projPrefix hbk (eF (α i * c i)) t
+
+private lemma justesen_decodeIn_ne_zero {F : Type*} [Field F] [Algebra (ZMod 2) F]
+    {k K_dim n : ℕ} (eF : F ≃ₗ[ZMod 2] (Fin k → ZMod 2)) (hn_in : K_dim * k = n)
+    {x : Fin n → ZMod 2} (hx : x ≠ 0) :
+    justesenDecodeIn eF hn_in x ≠ 0 := fun h0 => hx <| funext fun r => by
+  let eIn := justesenInEquiv hn_in
+  have h1 : (fun t => x (eIn.symm ((eIn r).1, t))) = 0 := by
+    have hi := congr_arg eF (congr_fun h0 (eIn r).1)
+    change eF (eF.symm (fun t => x (eIn.symm ((eIn r).1, t)))) = eF 0 at hi
+    rwa [LinearEquiv.apply_symm_apply, map_zero] at hi
+  have h2 := congr_fun h1 (eIn r).2
+  rwa [Prod.mk.eta, Equiv.symm_apply_apply] at h2
+
+private lemma justesen_total_weight_eq_sum_blocks {F : Type*} [Field F] [Algebra (ZMod 2) F]
+    {k b K_dim N n m : ℕ} (hbk : b ≤ k) (hkb : k + b = m) (hK_le_N : K_dim ≤ N)
+    (hn_in : K_dim * k = n) (hn_out : (N - K_dim) * k + N * b = n)
+    (eF : F ≃ₗ[ZMod 2] (Fin k → ZMod 2)) (α : Fin N → F)
+    (rsEval : (Fin K_dim → F) →ₗ[F] (Fin N → F))
+    (hrs_sys : ∀ (x : Fin K_dim → F) (i : Fin K_dim),
+      rsEval x ⟨i.val, lt_of_lt_of_le i.isLt hK_le_N⟩ = x i)
+    (x : Fin n → ZMod 2) :
+    let c := rsEval (justesenDecodeIn eF hn_in x)
+    hammingWeight x +
+        hammingWeight (justesenLinearMap hbk hK_le_N hn_in hn_out eF α rsEval x) =
+      ∑ i : Fin N, hammingWeight (justesenBlockVec hbk hkb eF α c i) := by
+  classical
+  intro c
+  let T := justesenLinearMap hbk hK_le_N hn_in hn_out eF α rsEval
+  have hwt_x : hammingWeight x =
+      ∑ i : Fin K_dim, hammingWeight (eF (c ⟨i.val, lt_of_lt_of_le i.isLt hK_le_N⟩)) := by
+    rw [hammingWeight_eq_card_filter_equiv (justesenInEquiv hn_in) x, Finset.card_filter,
+      Fintype.sum_prod_type]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    have hci : eF (c ⟨i.val, lt_of_lt_of_le i.isLt hK_le_N⟩) =
+        fun t => x ((justesenInEquiv hn_in).symm (i, t)) := by
+      dsimp only [c]
+      rw [hrs_sys]
+      simp only [justesenDecodeIn, LinearMap.coe_mk, AddHom.coe_mk, LinearEquiv.apply_symm_apply]
+    rw [hci, hammingWeight, Finset.card_filter]
+    refine Finset.sum_congr rfl fun _ _ => by split_ifs <;> rfl
+  have hwt_Tx : hammingWeight (T x) =
+      (∑ i_tail : Fin (N - K_dim), hammingWeight (eF (c ⟨K_dim + i_tail.val, by omega⟩))) +
+      (∑ i : Fin N, hammingWeight (projPrefix hbk (eF (α i * c i)))) := by
+    rw [hammingWeight_eq_card_filter_equiv (justesenOutEquiv hn_out) (T x), Finset.card_filter,
+      Fintype.sum_sum_type, Fintype.sum_prod_type, Fintype.sum_prod_type]
+    refine congrArg₂ (· + ·) ?_ ?_ <;>
+    · refine Finset.sum_congr rfl fun _ _ => ?_
+      rw [hammingWeight, Finset.card_filter]
+      refine Finset.sum_congr rfl fun _ _ => ?_
+      simp only [T, justesenLinearMap, c, LinearMap.coe_mk, AddHom.coe_mk, Equiv.apply_symm_apply]
+      split_ifs <;> rfl
+  have hsum_N :
+      (∑ i : Fin K_dim, hammingWeight (eF (c ⟨i.val, lt_of_lt_of_le i.isLt hK_le_N⟩))) +
+      (∑ i_tail : Fin (N - K_dim), hammingWeight (eF (c ⟨K_dim + i_tail.val, by omega⟩))) =
+      ∑ i : Fin N, hammingWeight (eF (c i)) := by
+    let eN : Fin K_dim ⊕ Fin (N - K_dim) ≃ Fin N :=
+      finSumFinEquiv.trans (finCongr (by omega : K_dim + (N - K_dim) = N))
+    rw [← Equiv.sum_comp eN, Fintype.sum_sum_type]
+    exact congrArg₂ (· + ·)
+      (Finset.sum_congr rfl fun _ _ => rfl) (Finset.sum_congr rfl fun _ _ => rfl)
+  have hblock_wt : ∀ i : Fin N,
+      hammingWeight (justesenBlockVec hbk hkb eF α c i) =
+        hammingWeight (eF (c i)) + hammingWeight (projPrefix hbk (eF (α i * c i))) := by
+    intro i
+    rw [hammingWeight_eq_card_filter_equiv (justesenBlockEquiv hkb)
+        (justesenBlockVec hbk hkb eF α c i),
+      Finset.card_filter, Fintype.sum_sum_type]
+    refine congrArg₂ (· + ·) ?_ ?_ <;>
+    · rw [hammingWeight, Finset.card_filter]
+      refine Finset.sum_congr rfl fun _ _ => by
+        simp only [justesenBlockVec, Equiv.apply_symm_apply]
+        split_ifs <;> rfl
+  rw [hwt_x, hwt_Tx, ← add_assoc, hsum_N, ← Finset.sum_add_distrib]
+  exact Finset.sum_congr rfl fun i _ => (hblock_wt i).symm
+
+private lemma justesen_blockVec_fiber_card_le {F : Type*} [Field F] [DecidableEq F]
+    [Algebra (ZMod 2) F] {k b N m : ℕ} (hbk : b ≤ k) (hkb : k + b = m)
+    (eF : F ≃ₗ[ZMod 2] (Fin k → ZMod 2)) {α : Fin N → F} (hα_inj : Function.Injective α)
+    (c : Fin N → F) (u : Fin m → ZMod 2) :
+    ((Finset.univ.filter fun i : Fin N => c i ≠ 0).filter
+      fun i => justesenBlockVec hbk hkb eF α c i = u).card ≤ 2 ^ (k - b) := by
+  classical
+  let eBlock := justesenBlockEquiv hkb
+  let w : Fin b → ZMod 2 := fun t => u (eBlock.symm (Sum.inr t))
+  let Fib := Finset.univ.filter fun y : Fin k → ZMod 2 => projPrefix hbk y = w
+  have hFib_card : Fib.card = 2 ^ (k - b) := by
+    dsimp only [Fib, projPrefix, LinearMap.coe_mk, AddHom.coe_mk]
+    exact zmod2_proj_fiber_card hbk w
+  rw [← hFib_card]
+  refine Finset.card_le_card_of_injOn (fun i => eF (α i * c i)) ?_ ?_
+  · intro i hi
+    simp only [Fib, Finset.mem_coe, Finset.mem_filter] at hi ⊢
+    refine ⟨Finset.mem_univ _, ?_⟩
+    funext t
+    have := congr_fun hi.2 (eBlock.symm (Sum.inr t))
+    simpa only [justesenBlockVec, eBlock, w, Equiv.apply_symm_apply] using this
+  · intro i₁ hi₁ i₂ hi₂ hmap
+    simp only [Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and] at hi₁ hi₂
+    have hci : c i₁ = c i₂ := by
+      apply eF.injective
+      funext t
+      have h1 := congr_fun hi₁.2 (eBlock.symm (Sum.inl t))
+      have h2 := congr_fun hi₂.2 (eBlock.symm (Sum.inl t))
+      simp only [justesenBlockVec, eBlock, Equiv.apply_symm_apply] at h1 h2
+      exact h1.trans h2.symm
+    have hmul : α i₁ * c i₁ = α i₂ * c i₂ := eF.injective hmap
+    rw [hci] at hmul
+    exact hα_inj (mul_right_cancel₀ hi₂.1 hmul)
+
+private lemma justesen_sum_block_weight_ge {j N : ℕ} (hj : 25 ≤ j)
+    (I_pos : Finset (Fin N)) (hIpos_ge : 2 ^ (3 * j - 3) + 1 ≤ I_pos.card)
+    (blockVec : Fin N → (Fin (5 * j) → ZMod 2))
+    (hfiber : ∀ u : Fin (5 * j) → ZMod 2, (I_pos.filter fun i => blockVec i = u).card ≤ 2 ^ j) :
+    2 ^ (3 * j - 4) * (7 * j) ≤ 20 * ∑ i : Fin N, hammingWeight (blockVec i) := by
+  classical
+  let S_bad := Finset.univ.filter fun u : Fin (5 * j) → ZMod 2 => 20 * hammingWeight u < 7 * j
+  let I_bad := I_pos.filter fun i => 20 * hammingWeight (blockVec i) < 7 * j
+  have hIbad_le : I_bad.card ≤ 2 ^ (3 * j - 4) := by
+    have hpart : I_bad.card = ∑ u ∈ S_bad, (I_pos.filter fun i => blockVec i = u).card := by
+      have heq : I_bad = S_bad.biUnion (fun u => I_pos.filter fun i => blockVec i = u) := by
+        ext i
+        simp only [I_bad, S_bad, Finset.mem_filter, Finset.mem_biUnion, Finset.mem_univ, true_and]
+        constructor
+        · rintro ⟨hi, hlt⟩
+          exact ⟨blockVec i, hlt, hi, rfl⟩
+        · rintro ⟨u, hlt, hi, rfl⟩
+          exact ⟨hi, hlt⟩
+      rw [heq, Finset.card_biUnion]
+      intro u₁ _ u₂ _ hne
+      dsimp only [Function.onFun]
+      rw [Finset.disjoint_left]
+      intro i h1 h2
+      simp only [Finset.mem_filter] at h1 h2
+      exact hne (h1.2.symm.trans h2.2)
+    have hSbad_lt : S_bad.card < 2 ^ (2 * j - 4) := zmod2_small_weight_card_lt hj
+    have hpow_mul : 2 ^ (2 * j - 4) * 2 ^ j = 2 ^ (3 * j - 4) := by
+      rw [← pow_add]
+      congr 1
+      omega
+    calc I_bad.card = ∑ u ∈ S_bad, (I_pos.filter fun i => blockVec i = u).card := hpart
+      _ ≤ ∑ _u ∈ S_bad, 2 ^ j := Finset.sum_le_sum fun u _ => hfiber u
+      _ = S_bad.card * 2 ^ j := by rw [Finset.sum_const, smul_eq_mul]
+      _ ≤ 2 ^ (2 * j - 4) * 2 ^ j := Nat.mul_le_mul_right _ (le_of_lt hSbad_lt)
+      _ = 2 ^ (3 * j - 4) := hpow_mul
   have hpow2 : 2 ^ (3 * j - 3) = 2 * 2 ^ (3 * j - 4) := by
     have h1 : 3 * j - 3 = (3 * j - 4) + 1 := by omega
     rw [h1, pow_succ]
     ring
-  -- Prove `7 * n ≤ 600 * (wt(x) + wt(M x))` for every nonzero `x`
+  let I_good := I_pos \ I_bad
+  have hIgood_ge : 2 ^ (3 * j - 4) ≤ I_good.card := by
+    have hcard_sdiff : I_good.card = I_pos.card - I_bad.card :=
+      Finset.card_sdiff_of_subset (Finset.filter_subset _ _)
+    omega
+  rw [Finset.mul_sum]
+  calc 2 ^ (3 * j - 4) * (7 * j)
+      ≤ I_good.card * (7 * j) := Nat.mul_le_mul_right _ hIgood_ge
+    _ = ∑ _i ∈ I_good, 7 * j := by rw [Finset.sum_const, smul_eq_mul]
+    _ ≤ ∑ i ∈ I_good, 20 * hammingWeight (blockVec i) := by
+        refine Finset.sum_le_sum fun i hi => ?_
+        simp only [I_good, I_bad, Finset.mem_sdiff, Finset.mem_filter] at hi
+        by_contra hlt
+        exact hi.2 ⟨hi.1, by omega⟩
+    _ ≤ ∑ i : Fin N, 20 * hammingWeight (blockVec i) :=
+        Finset.sum_le_sum_of_subset (Finset.subset_univ _)
+
+private noncomputable def galoisField2Equiv (k : ℕ) (hk : k ≠ 0) :
+    GaloisField 2 k ≃ₗ[ZMod 2] (Fin k → ZMod 2) :=
+  LinearEquiv.ofFinrankEq (GaloisField 2 k) (Fin k → ZMod 2) <| by
+    let : Fintype (GaloisField 2 k) := Fintype.ofFinite (GaloisField 2 k)
+    have hcard : Fintype.card (GaloisField 2 k) = 2 ^ k := by
+      rw [Fintype.card_eq_nat_card]
+      exact GaloisField.card 2 k hk
+    have h := Module.card_eq_pow_finrank (K := ZMod 2) (V := GaloisField 2 k)
+    rw [hcard, ZMod.card] at h
+    rw [(Nat.pow_right_injective (by norm_num : 2 ≤ 2) h).symm, Module.finrank_fin_fun]
+
+/-- **Explicit Square `F₂` Punctured-Justesen Girth Bound:** For every `j ≥ 25`, setting
+`n = 15 * j * 2^(3*j - 3)`, there exists an explicit square binary matrix `M ∈ F₂^{n × n}` with
+`g(M_M) ≥ (7 / 600) * n`. -/
+theorem explicit_punctured_justesen_girth {j : ℕ} (hj : 25 ≤ j) :
+    let n := 15 * j * 2 ^ (3 * j - 3)
+    ∃ M : Matrix (Fin n) (Fin n) (ZMod 2),
+      (7 * (n : ℝ)) / 600 ≤ (matroidGirth M : ℝ) := by
+  classical
+  dsimp only
+  let k : ℕ := 3 * j
+  let b : ℕ := 2 * j
+  let N : ℕ := 6 * 2 ^ (3 * j - 3)
+  let K_dim : ℕ := 5 * 2 ^ (3 * j - 3)
+  let n : ℕ := 15 * j * 2 ^ (3 * j - 3)
+  have hbk : b ≤ k := by omega
+  have hkb_sum : k + b = 5 * j := by omega
+  have hK_le_N : K_dim ≤ N := by omega
+  have hN_sub_K : N - K_dim = 2 ^ (3 * j - 3) := by omega
+  have hn_in : K_dim * k = n := by
+    change (5 * 2 ^ (3 * j - 3)) * (3 * j) = 15 * j * 2 ^ (3 * j - 3)
+    ring
+  have hn_out : (N - K_dim) * k + N * b = n := by
+    rw [hN_sub_K]
+    change 2 ^ (3 * j - 3) * (3 * j) + (6 * 2 ^ (3 * j - 3)) * (2 * j) = 15 * j * 2 ^ (3 * j - 3)
+    ring
+  have hN_le_pow : N ≤ 2 ^ k - 1 := by
+    have hpow : 2 ^ k = 8 * 2 ^ (3 * j - 3) := by
+      rw [show k = 3 + (3 * j - 3) by omega, pow_add]
+      norm_num
+    have hpos : 1 ≤ 2 ^ (3 * j - 3) := Nat.one_le_two_pow
+    omega
+  let F := GaloisField 2 k
+  let : Fintype F := Fintype.ofFinite F
+  have hcardF : Fintype.card F = 2 ^ k := by
+    rw [Fintype.card_eq_nat_card]
+    exact GaloisField.card 2 k (by omega)
+  let eF := galoisField2Equiv k (by omega)
+  obtain ⟨α, rsEval, hα_inj, hrs_sys, hrs_wt⟩ :=
+    exists_systematic_rs_eval (F := F) hK_le_N (hcardF ▸ hN_le_pow)
+  let T := justesenLinearMap hbk hK_le_N hn_in hn_out eF α rsEval
+  let M : Matrix (Fin n) (Fin n) (ZMod 2) := LinearMap.toMatrix' T
+  refine ⟨M, ?_⟩
   have hwt_lower : ∀ x : Fin n → ZMod 2, x ≠ 0 →
       7 * n ≤ 600 * (hammingWeight x + hammingWeight (M.mulVec x)) := by
     intro x hx
-    have hMx : M.mulVec x = T x := LinearMap.toMatrix'_mulVec T x
-    rw [hMx]
-    let xF : Fin K_dim → F := decodeIn x
-    have hxF_ne : xF ≠ 0 := fun h0 => hx <| funext fun r => by
-      have h1 : (fun t => x (eIn.symm ((eIn r).1, t))) = 0 := by
-        have hi := congr_arg eF (congr_fun h0 (eIn r).1)
-        change eF (eF.symm (fun t => x (eIn.symm ((eIn r).1, t)))) = eF 0 at hi
-        rwa [LinearEquiv.apply_symm_apply, map_zero] at hi
-      have h2 := congr_fun h1 (eIn r).2
-      rwa [Prod.mk.eta, Equiv.symm_apply_apply] at h2
-    let c : Fin N → F := rsEval xF
-    -- Express `wt(x) + wt(T x)` as the sum of `N` punctured Wozencraft block weights
-    have hwt_x : hammingWeight x =
-        ∑ i : Fin K_dim, hammingWeight (eF (c ⟨i.val, lt_of_lt_of_le i.isLt hK_le_N⟩)) := by
-      rw [hammingWeight_eq_card_filter_equiv eIn x, Finset.card_filter, Fintype.sum_prod_type]
-      refine Finset.sum_congr rfl fun i _ => ?_
-      have hci : eF (c ⟨i.val, lt_of_lt_of_le i.isLt hK_le_N⟩) = fun t => x (eIn.symm (i, t)) := by
-        dsimp only [c]
-        rw [hrs_sys xF i]
-        simp only [xF, decodeIn, LinearMap.coe_mk, AddHom.coe_mk, LinearEquiv.apply_symm_apply]
-      rw [hci, hammingWeight, Finset.card_filter]
-      refine Finset.sum_congr rfl fun t _ => by split_ifs <;> rfl
-    have hwt_Tx : hammingWeight (T x) =
-        (∑ i_tail : Fin (N - K_dim), hammingWeight (eF (c ⟨K_dim + i_tail.val, by omega⟩))) +
-        (∑ i : Fin N, hammingWeight (projB (eF (α i * c i)))) := by
-      rw [hammingWeight_eq_card_filter_equiv eOut (T x), Finset.card_filter,
-        Fintype.sum_sum_type, Fintype.sum_prod_type, Fintype.sum_prod_type]
-      refine congrArg₂ (· + ·) ?_ ?_
-      · refine Finset.sum_congr rfl fun i_tail _ => ?_
-        rw [hammingWeight, Finset.card_filter]
-        refine Finset.sum_congr rfl fun t _ => ?_
-        simp only [T, c, xF, LinearMap.coe_mk, AddHom.coe_mk, Equiv.apply_symm_apply]
-        split_ifs <;> rfl
-      · refine Finset.sum_congr rfl fun i _ => ?_
-        rw [hammingWeight, Finset.card_filter]
-        refine Finset.sum_congr rfl fun t _ => ?_
-        simp only [T, c, xF, LinearMap.coe_mk, AddHom.coe_mk, Equiv.apply_symm_apply]
-        split_ifs <;> rfl
-    have hsum_N :
-        (∑ i : Fin K_dim, hammingWeight (eF (c ⟨i.val, lt_of_lt_of_le i.isLt hK_le_N⟩))) +
-        (∑ i_tail : Fin (N - K_dim), hammingWeight (eF (c ⟨K_dim + i_tail.val, by omega⟩))) =
-        ∑ i : Fin N, hammingWeight (eF (c i)) := by
-      let eN : Fin K_dim ⊕ Fin (N - K_dim) ≃ Fin N :=
-        finSumFinEquiv.trans (finCongr (by omega : K_dim + (N - K_dim) = N))
-      rw [← Equiv.sum_comp eN, Fintype.sum_sum_type]
-      exact congrArg₂ (· + ·)
-        (Finset.sum_congr rfl fun i _ => rfl) (Finset.sum_congr rfl fun i_tail _ => rfl)
-    let eBlock : Fin (5 * j) ≃ Fin k ⊕ Fin b :=
-      (finSumFinEquiv.trans (finCongr (by omega : k + b = 5 * j))).symm
-    let blockVec : Fin N → (Fin (5 * j) → ZMod 2) := fun i r =>
-      match eBlock r with
-      | Sum.inl t => eF (c i) t
-      | Sum.inr t => projB (eF (α i * c i)) t
-    have hblock_wt : ∀ i : Fin N,
-        hammingWeight (blockVec i) =
-          hammingWeight (eF (c i)) + hammingWeight (projB (eF (α i * c i))) := by
-      intro i
-      rw [hammingWeight_eq_card_filter_equiv eBlock (blockVec i), Finset.card_filter,
-        Fintype.sum_sum_type]
-      refine congrArg₂ (· + ·) ?_ ?_
-      · rw [hammingWeight, Finset.card_filter]
-        refine Finset.sum_congr rfl fun t _ => by
-          simp only [blockVec, Equiv.apply_symm_apply]
-          split_ifs <;> rfl
-      · rw [hammingWeight, Finset.card_filter]
-        refine Finset.sum_congr rfl fun t _ => by
-          simp only [blockVec, Equiv.apply_symm_apply]
-          split_ifs <;> rfl
-    have htotal_wt :
-        hammingWeight x + hammingWeight (T x) = ∑ i : Fin N, hammingWeight (blockVec i) := by
-      rw [hwt_x, hwt_Tx, ← add_assoc, hsum_N, ← Finset.sum_add_distrib]
-      refine Finset.sum_congr rfl fun i _ => (hblock_wt i).symm
-    -- Fiber bound: at most `2^j` indices `i ∈ I_pos` share the same `blockVec i`
-    let I_pos := Finset.univ.filter fun i : Fin N => c i ≠ 0
-    have hIpos_ge : 2 ^ (3 * j - 3) + 1 ≤ I_pos.card := hrs_wt xF hxF_ne
-    have hfiber : ∀ u : Fin (5 * j) → ZMod 2,
-        (I_pos.filter fun i => blockVec i = u).card ≤ 2 ^ j := by
-      intro u
-      let w : Fin b → ZMod 2 := fun t => u (eBlock.symm (Sum.inr t))
-      let Fib := Finset.univ.filter fun y : Fin k → ZMod 2 => projB y = w
-      have hFib_card : Fib.card = 2 ^ j := by
-        dsimp only [Fib, projB, LinearMap.coe_mk, AddHom.coe_mk]
-        simpa only [hkb] using zmod2_proj_fiber_card hbk w
-      rw [← hFib_card]
-      refine Finset.card_le_card_of_injOn (fun i => eF (α i * c i)) ?_ ?_
-      · intro i hi
-        simp only [Fib, Finset.mem_coe, Finset.mem_filter] at hi ⊢
-        refine ⟨Finset.mem_univ _, ?_⟩
-        funext t
-        have := congr_fun hi.2 (eBlock.symm (Sum.inr t))
-        simpa only [blockVec, w, Equiv.apply_symm_apply] using this
-      · intro i₁ hi₁ i₂ hi₂ hmap
-        simp only [Finset.mem_coe, Finset.mem_filter, I_pos, Finset.mem_univ, true_and] at hi₁ hi₂
-        have hci : c i₁ = c i₂ := by
-          apply eF.injective
-          funext t
-          have h1 := congr_fun hi₁.2 (eBlock.symm (Sum.inl t))
-          have h2 := congr_fun hi₂.2 (eBlock.symm (Sum.inl t))
-          simp only [blockVec, Equiv.apply_symm_apply] at h1 h2
-          exact h1.trans h2.symm
-        have hmul : α i₁ * c i₁ = α i₂ * c i₂ := eF.injective hmap
-        rw [hci] at hmul
-        exact hα_inj (mul_right_cancel₀ hi₂.1 hmul)
-    -- Count bad blocks in `I_pos`
-    let S_bad := Finset.univ.filter fun u : Fin (5 * j) → ZMod 2 => 20 * hammingWeight u < 7 * j
-    let I_bad := I_pos.filter fun i => 20 * hammingWeight (blockVec i) < 7 * j
-    have hIbad_le : I_bad.card ≤ 2 ^ (3 * j - 4) := by
-      have hpart : I_bad.card = ∑ u ∈ S_bad, (I_pos.filter fun i => blockVec i = u).card := by
-        have heq : I_bad = S_bad.biUnion (fun u => I_pos.filter fun i => blockVec i = u) := by
-          ext i
-          simp only [I_bad, S_bad, Finset.mem_filter, Finset.mem_biUnion, Finset.mem_univ, true_and]
-          constructor
-          · rintro ⟨hi, hlt⟩; exact ⟨blockVec i, hlt, hi, rfl⟩
-          · rintro ⟨u, hlt, hi, rfl⟩; exact ⟨hi, hlt⟩
-        rw [heq, Finset.card_biUnion]
-        intro u₁ _ u₂ _ hne
-        dsimp only [Function.onFun]
-        rw [Finset.disjoint_left]
-        intro i h1 h2
-        simp only [Finset.mem_filter] at h1 h2
-        exact hne (h1.2.symm.trans h2.2)
-      have hSbad_lt : S_bad.card < 2 ^ (2 * j - 4) := zmod2_small_weight_card_lt hj
-      have hpow_mul : 2 ^ (2 * j - 4) * 2 ^ j = 2 ^ (3 * j - 4) := by
-        rw [← pow_add]
-        congr 1
-        omega
-      calc I_bad.card = ∑ u ∈ S_bad, (I_pos.filter fun i => blockVec i = u).card := hpart
-        _ ≤ ∑ _u ∈ S_bad, 2 ^ j := Finset.sum_le_sum fun u _ => hfiber u
-        _ = S_bad.card * 2 ^ j := by rw [Finset.sum_const, smul_eq_mul]
-        _ ≤ 2 ^ (2 * j - 4) * 2 ^ j := Nat.mul_le_mul_right _ (le_of_lt hSbad_lt)
-        _ = 2 ^ (3 * j - 4) := hpow_mul
-    let I_good := I_pos \ I_bad
-    have hIgood_ge : 2 ^ (3 * j - 4) ≤ I_good.card := by
-      have hsub : I_bad ⊆ I_pos := Finset.filter_subset _ _
-      have hcard_sdiff : I_good.card = I_pos.card - I_bad.card := Finset.card_sdiff_of_subset hsub
-      omega
-    have h20 : 2 ^ (3 * j - 4) * (7 * j) ≤ 20 * (hammingWeight x + hammingWeight (T x)) := by
-      rw [htotal_wt, Finset.mul_sum]
-      calc 2 ^ (3 * j - 4) * (7 * j)
-          ≤ I_good.card * (7 * j) := Nat.mul_le_mul_right _ hIgood_ge
-        _ = ∑ _i ∈ I_good, 7 * j := by rw [Finset.sum_const, smul_eq_mul]
-        _ ≤ ∑ i ∈ I_good, 20 * hammingWeight (blockVec i) := by
-            refine Finset.sum_le_sum fun i hi => ?_
-            simp only [I_good, I_bad, Finset.mem_sdiff, Finset.mem_filter] at hi
-            by_contra hlt
-            exact hi.2 ⟨hi.1, by omega⟩
-        _ ≤ ∑ i : Fin N, 20 * hammingWeight (blockVec i) :=
-            Finset.sum_le_sum_of_subset (Finset.subset_univ _)
+    rw [LinearMap.toMatrix'_mulVec T x]
+    let xF := justesenDecodeIn eF hn_in x
+    let c := rsEval xF
+    have htotal := justesen_total_weight_eq_sum_blocks hbk hkb_sum hK_le_N hn_in hn_out eF α
+      rsEval hrs_sys x
+    have hIpos_ge : 2 ^ (3 * j - 3) + 1 ≤ (Finset.univ.filter fun i : Fin N => c i ≠ 0).card := by
+      simpa only [hN_sub_K] using hrs_wt xF (justesen_decodeIn_ne_zero eF hn_in hx)
+    have h20 := justesen_sum_block_weight_ge hj _ hIpos_ge
+      (justesenBlockVec hbk hkb_sum eF α c) fun u => by
+        simpa only [show k - b = j by omega] using
+          justesen_blockVec_fiber_card_le hbk hkb_sum eF hα_inj c u
+    rw [← htotal] at h20
     have hn_eq : n = 30 * j * 2 ^ (3 * j - 4) := by
-      dsimp only [n]
+      have hpow2 : 2 ^ (3 * j - 3) = 2 * 2 ^ (3 * j - 4) := by
+        rw [show 3 * j - 3 = (3 * j - 4) + 1 by omega, pow_succ]
+        ring
+      change 15 * j * 2 ^ (3 * j - 3) = 30 * j * 2 ^ (3 * j - 4)
       rw [hpow2]
       ring
-    calc 7 * n = 30 * (2 ^ (3 * j - 4) * (7 * j)) := by rw [hn_eq]; ring
+    calc 7 * n = 30 * (2 ^ (3 * j - 4) * (7 * j)) := by
+          rw [hn_eq]
+          ring
       _ ≤ 30 * (20 * (hammingWeight x + hammingWeight (T x))) := Nat.mul_le_mul_left 30 h20
       _ = 600 * (hammingWeight x + hammingWeight (T x)) := by ring
-  have hn_pos : 1 ≤ n := Nat.mul_pos (by omega) (Nat.two_pow_pos _)
-  obtain ⟨x_min, hx_ne, hx_eq⟩ := matroidGirth_mem_of_pos hn_pos M
+  obtain ⟨x_min, hx_ne, hx_eq⟩ :=
+    matroidGirth_mem_of_pos (Nat.mul_pos (by omega) (Nat.two_pow_pos _)) M
   have hg_R : (7 : ℝ) * (n : ℝ) ≤ 600 * (matroidGirth M : ℝ) := by
     exact_mod_cast (hx_eq ▸ hwt_lower x_min hx_ne : 7 * n ≤ 600 * matroidGirth M)
-  exact (div_le_iff₀ (by norm_num)).mpr (by rw [mul_comm (matroidGirth M : ℝ)]; exact hg_R)
+  rw [div_le_iff₀ (by norm_num), mul_comm (matroidGirth M : ℝ)]
+  exact hg_R
 
 end Cslib.Circuits.Linear.MatroidGirthLB
 

@@ -118,11 +118,19 @@ theorem sum_Icc_pow_le_two_mul {a : ℝ} (ha0 : 0 ≤ a) (ha1 : a ≤ 1 / 2)
     ∑ s ∈ Finset.Icc m M, a ^ s
         = ∑ j ∈ Finset.range (M - m + 1), a ^ (m + j) := by
           refine Finset.sum_bij (fun s _ => s - m) ?_ ?_ ?_ ?_
-          · intro s hs; rw [Finset.mem_Icc] at hs; exact Finset.mem_range.mpr (by omega)
-          · intro x hx y hy hxy; rw [Finset.mem_Icc] at hx hy; omega
-          · intro j hj; rw [Finset.mem_range] at hj
+          · intro s hs
+            rw [Finset.mem_Icc] at hs
+            exact Finset.mem_range.mpr (by omega)
+          · intro x hx y hy hxy
+            rw [Finset.mem_Icc] at hx hy
+            omega
+          · intro j hj
+            rw [Finset.mem_range] at hj
             exact ⟨m + j, Finset.mem_Icc.mpr ⟨by omega, by omega⟩, by omega⟩
-          · intro s hs; rw [Finset.mem_Icc] at hs; congr 1; omega
+          · intro s hs
+            rw [Finset.mem_Icc] at hs
+            congr 1
+            omega
     _ ≤ 2 * a ^ m := geom_sum_le_two_mul ha0 ha1 m (M - m + 1)
 
 /-- Binomial-weight cancellation bound `C(n, sw) * (e n / sw)^{-2 sw} ≤ (e n / sw)^{-sw}`. -/
@@ -147,7 +155,8 @@ theorem sum_Icc_choose_le_mul_exp_pow {n s_lo s_hi : ℕ}
     ∑ sw ∈ Finset.Icc s_lo s_hi, (Nat.choose n sw : ℝ) ≤
       (s_hi : ℝ) * (Real.exp 1 * (n : ℝ) / (s_hi : ℝ)) ^ s_hi := by
   have hcard : ((Finset.Icc s_lo s_hi).card : ℝ) ≤ (s_hi : ℝ) := by
-    rw [Nat.card_Icc]; exact_mod_cast (by omega : s_hi + 1 - s_lo ≤ s_hi)
+    rw [Nat.card_Icc]
+    exact_mod_cast (by omega : s_hi + 1 - s_lo ≤ s_hi)
   calc ∑ sw ∈ Finset.Icc s_lo s_hi, (Nat.choose n sw : ℝ)
       ≤ ∑ _sw ∈ Finset.Icc s_lo s_hi, (Nat.choose n s_hi : ℝ) :=
         Finset.sum_le_sum fun sw hsw => Nat.cast_le.mpr (hle_each sw hsw)
@@ -433,7 +442,9 @@ private lemma primitive3_union_bound {k n c s : ℕ}
     let S : Finset (Fin n) := Finset.univ.filter (fun j => x j ≠ 0)
     have hScard : S.card = s := by rw [← hammingWeight_eq_card_filter x, hxs]
     have hUle : (S.biUnion (fun j => (f j).val)).card ≤ ms := by
-      have h := colSupport_union_card_le f x (by rw [hxs]; exact hwt)
+      have h := colSupport_union_card_le f x (by
+        rw [hxs]
+        exact hwt)
       simpa only [S, hxs, ms] using h
     have hms_card : ms ≤ Fintype.card (Fin k) := by simpa only [Fintype.card_fin] using hms_le_k
     obtain ⟨T, hUT, hTcard⟩ := Finset.exists_superset_card_eq hUle hms_card
@@ -505,7 +516,8 @@ theorem primitive3_single_weight_bound {k n c s : ℕ}
   intro hck
   set ms : ℕ := (3 * c * s) / 4 with hms_def
   have hms_ge_c : c ≤ ms := by
-    rw [hms_def]; have : 4 * c ≤ 3 * c * s := by nlinarith
+    rw [hms_def]
+    have : 4 * c ≤ 3 * c * s := by nlinarith
     omega
   have hms_pos : 1 ≤ ms := by omega
   have hms_le_M : (ms : ℝ) ≤ (3 / 4 : ℝ) * (c : ℝ) * (s : ℝ) := by
@@ -598,8 +610,10 @@ theorem primitive3_bucket_bound {n s_lo s_hi c : ℕ} {u : ℝ}
       refine FinDist.prob_congr _ fun f => ⟨fun ⟨x, hlo, hhi, hwt⟩ => ?_, False.elim⟩
       have h1 : hammingWeight x = 1 := by omega
       have hcwt := colSupportMatrix_weight_one f h1
-      rw [h1, hcwt] at hwt; omega
-    rw [hprob0]; positivity
+      rw [h1, hcwt] at hwt
+      omega
+    rw [hprob0]
+    positivity
   · push Not at hms
     have himp : ∀ f : Fin n → ColSupport k c,
         (∃ x : Fin n → ZMod 2,
@@ -611,7 +625,8 @@ theorem primitive3_bucket_bound {n s_lo s_hi c : ℕ} {u : ℝ}
       intro f ⟨x, hlo, hhi, hwt⟩
       by_cases h1 : hammingWeight x = 1
       · have hcwt := colSupportMatrix_weight_one f h1
-        rw [h1, hcwt] at hwt; omega
+        rw [h1, hcwt] at hwt
+        omega
       · exact ⟨hammingWeight x, Finset.mem_Icc.mpr ⟨by omega, hhi⟩, x, rfl, hwt⟩
     calc (uniformColDist k n c hck).prob
             (fun f => ∃ x : Fin n → ZMod 2,
@@ -629,7 +644,10 @@ theorem primitive3_bucket_bound {n s_lo s_hi c : ℕ} {u : ℝ}
           FinDist.prob_exists_finset_le _ _ _
       _ ≤ ∑ s ∈ Finset.Icc m s_hi, base ^ s :=
           Finset.sum_le_sum fun s hs =>
-            primitive3_bucket_per_weight (by have := (Finset.mem_Icc.mp hs).1; omega)
+            primitive3_bucket_per_weight
+              (by
+                have := (Finset.mem_Icc.mp hs).1
+                omega)
               (Finset.mem_Icc.mp hs).2 hhi_n hc hu huc hk_ge hck
       _ ≤ 2 * base ^ m := sum_Icc_pow_le_two_mul hbase_nonneg hbase_le hms
 

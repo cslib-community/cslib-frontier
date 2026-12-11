@@ -91,14 +91,18 @@ theorem matroidConnectivity_univ {m n : ℕ} {F : Type*} [Field F]
 /-- A nonzero element of `ZMod 2` equals `1`. -/
 theorem zmod2_ne_zero_iff (a : ZMod 2) : a ≠ 0 ↔ a = 1 := by
   fin_cases a
-  · change (0 : ZMod 2) ≠ 0 ↔ (0 : ZMod 2) = 1; decide
-  · change (1 : ZMod 2) ≠ 0 ↔ (1 : ZMod 2) = 1; decide
+  · change (0 : ZMod 2) ≠ 0 ↔ (0 : ZMod 2) = 1
+    decide
+  · change (1 : ZMod 2) ≠ 0 ↔ (1 : ZMod 2) = 1
+    decide
 
 /-- Every element of `ZMod 2` satisfies `a + a = 0`. -/
 theorem zmod2_add_self (a : ZMod 2) : a + a = 0 := by
   fin_cases a
-  · change (0 : ZMod 2) + 0 = 0; decide
-  · change (1 : ZMod 2) + 1 = 0; decide
+  · change (0 : ZMod 2) + 0 = 0
+    decide
+  · change (1 : ZMod 2) + 1 = 0
+    decide
 
 /-! ## BranchTree Centroid and Descent Lemmas -/
 
@@ -123,8 +127,10 @@ private lemma branchTree_nodup_node_iff {α : Type*} [DecidableEq α] (l r : Bra
   simp only [BranchTree.leavesList, List.nodup_append, BranchTree.leaves, Finset.disjoint_left,
     List.mem_toFinset]
   constructor
-  · rintro ⟨hl, hr, hdisj⟩; exact ⟨hl, hr, fun x hx hxr => hdisj x hx x hxr rfl⟩
-  · rintro ⟨hl, hr, hdisj⟩; exact ⟨hl, hr, fun a ha b hb hab => hdisj ha (hab ▸ hb)⟩
+  · rintro ⟨hl, hr, hdisj⟩
+    exact ⟨hl, hr, fun x hx hxr => hdisj x hx x hxr rfl⟩
+  · rintro ⟨hl, hr, hdisj⟩
+    exact ⟨hl, hr, fun a ha b hb hab => hdisj ha (hab ▸ hb)⟩
 
 private lemma branchTree_card_node_of_nodup {α : Type*} [DecidableEq α] {l r : BranchTree α}
     (h : (BranchTree.node l r).leavesList.Nodup) :
@@ -166,9 +172,12 @@ private lemma branchTree_leaves_left_eq_compl {α : Type*} [Fintype α] [Decidab
   ext x
   simp only [Finset.mem_compl]
   constructor
-  · intro hx hxr; exact Finset.disjoint_left.mp h1.2.2 hx hxr
+  · intro hx hxr
+    exact Finset.disjoint_left.mp h1.2.2 hx hxr
   · intro hxr
-    have hx : x ∈ l.leaves ∪ r.leaves := by rw [h2]; exact Finset.mem_univ x
+    have hx : x ∈ l.leaves ∪ r.leaves := by
+      rw [h2]
+      exact Finset.mem_univ x
     rcases Finset.mem_union.mp hx with hl | hr
     · exact hl
     · exact absurd hr hxr
@@ -249,13 +258,19 @@ private lemma exists_centroid_subtree_aux {α : Type*} [Fintype α] [DecidableEq
             by_cases hsub :
                 l₁.leaves.card ≤ Fintype.card α / 2 ∧ l₂.leaves.card ≤ Fintype.card α / 2
             · by_cases h1 : (Fintype.card α + 2) / 3 ≤ l₁.leaves.card
-              · exact ⟨l₁, hnd_l.1, by rw [← hLR_w]; simp only [BranchTree.width]; omega,
-                  h1, hsub.1⟩
+              · exact ⟨l₁, hnd_l.1, by
+                  rw [← hLR_w]
+                  simp only [BranchTree.width]
+                  omega, h1, hsub.1⟩
               · by_cases h2 : (Fintype.card α + 2) / 3 ≤ l₂.leaves.card
-                · exact ⟨l₂, hnd_l.2.1, by rw [← hLR_w]; simp only [BranchTree.width]; omega,
-                    h2, hsub.2⟩
-                · exact ⟨R, hLR_nd.2.1, by rw [← hLR_w]; simp only [BranchTree.width]; omega,
-                    by omega, by omega⟩
+                · exact ⟨l₂, hnd_l.2.1, by
+                    rw [← hLR_w]
+                    simp only [BranchTree.width]
+                    omega, h2, hsub.2⟩
+                · exact ⟨R, hLR_nd.2.1, by
+                    rw [← hLR_w]
+                    simp only [BranchTree.width]
+                    omega, by omega, by omega⟩
             · have hrot : ∀ (A B : BranchTree α),
                   (BranchTree.node (BranchTree.node A B) R).IsValid →
                   (BranchTree.node (BranchTree.node A B) R).width conn =
@@ -303,7 +318,7 @@ private lemma exists_centroid_subtree_aux {α : Type*} [Fintype α] [DecidableEq
         by_cases hl_big : Fintype.card α / 2 < l.leaves.card
         · exact hstep l r hvalid rfl hmeas hl_big
         · exact hstep r l (branchTree_swap_valid hvalid) (branchTree_swap_width conn l r)
-            (by rw [max_comm]; exact hmeas) (by omega)
+            (max_comm r.leaves.card l.leaves.card ▸ hmeas) (by omega)
 
 private lemma exists_bounded_subtree {α : Type*} [DecidableEq α]
     (conn : Finset α → ℕ) (d : ℕ) (hd : 2 ≤ d) :
@@ -370,7 +385,10 @@ private lemma primalCode_minWeight {m n : ℕ} {F : Type*} [Field F]
     matroidGirth M ≤ codeWeight v := by
   rcases hv with ⟨x, rfl⟩
   have hx : x ≠ 0 := by
-    intro h0; apply hne; ext k; cases k <;> simp [h0]
+    intro h0
+    apply hne
+    ext k
+    cases k <;> simp [h0]
   have hw : codeWeight (Sum.elim (M.mulVec x) x) =
       hammingWeight x + hammingWeight (M.mulVec x) := by
     rw [codeWeight_sum_elim, add_comm]
@@ -384,7 +402,10 @@ private lemma dualCode_minWeight {m n : ℕ} {F : Type*} [Field F]
     matroidCogirth M ≤ codeWeight v := by
   rcases hv with ⟨c, rfl⟩
   have hc : c ≠ 0 := by
-    intro h0; apply hne; ext k; cases k <;> simp [h0]
+    intro h0
+    apply hne
+    ext k
+    cases k <;> simp [h0]
   have hw : codeWeight (Sum.elim (-c) (M.transpose.mulVec c)) =
       hammingWeight c + hammingWeight (M.transpose.mulVec c) := by
     rw [codeWeight_sum_elim, hammingWeight_neg]
@@ -490,7 +511,9 @@ private lemma finrank_le_one_and_ind_of_card_eq_minWeight {α : Type*} [Fintype 
       Nat.pow_le_pow_right (by norm_num) (by omega)
     omega
   refine ⟨hfr_le, fun h1 => ?_⟩
-  have hne_bot : V ≠ ⊥ := fun hbot => by rw [hbot, finrank_bot] at h1; omega
+  have hne_bot : V ≠ ⊥ := fun hbot => by
+    rw [hbot, finrank_bot] at h1
+    omega
   obtain ⟨v, hv, hvne⟩ := Submodule.exists_mem_ne_zero_of_ne_bot hne_bot
   change indA ∈ V
   rwa [← heq_ind v hv hvne]
@@ -504,7 +527,8 @@ private lemma linear_plotkin_bound_zmod2 {α : Type*} [Fintype α]
   classical
   set k := Module.finrank (ZMod 2) ↥V
   by_cases hk0 : k = 0
-  · rw [hk0, pow_zero, one_mul]; omega
+  · rw [hk0, pow_zero, one_mul]
+    omega
   have hcardV : Fintype.card ↥V = 2 ^ k := card_submodule_zmod2 V
   have hcoord : ∀ i ∈ A, 2 * (Finset.univ.filter (fun v : ↥V => v.val i ≠ 0)).card ≤ 2 ^ k := by
     intro i _
@@ -584,7 +608,9 @@ private lemma linear_plotkin_bound_zmod2 {α : Type*} [Fintype α]
 private lemma two_mul_lt_two_pow {k : ℕ} (hk : 3 ≤ k) : 2 * k < 2 ^ k := by
   induction k, hk using Nat.le_induction with
   | base => norm_num
-  | succ m hm ih => rw [pow_succ]; omega
+  | succ m hm ih =>
+    rw [pow_succ]
+    omega
 
 private lemma plotkin_nat_arith (d L k : ℕ) (hd : 3 ≤ d) (hL1 : d + 1 ≤ L) (hL2 : L ≤ 2 * d - 2)
     (hk : 2 ^ k * (2 * d - L) ≤ 2 * d) :
@@ -599,7 +625,9 @@ private lemma plotkin_nat_arith (d L k : ℕ) (hd : 3 ≤ d) (hL1 : d + 1 ≤ L)
     push Not at hbad
     match k with
     | 0 | 1 => omega
-    | 2 => norm_num at hk; omega
+    | 2 =>
+      norm_num at hk
+      omega
     | k' + 3 =>
       have hpow : 2 * (k' + 3) < 2 ^ (k' + 3) := two_mul_lt_two_pow (by omega)
       by_cases h2k : d ≤ 2 * (k' + 3)
@@ -620,10 +648,14 @@ private lemma plotkin_nat_arith (d L k : ℕ) (hd : 3 ≤ d) (hL1 : d + 1 ≤ L)
     have hd34 : d = 3 ∨ d = 4 := by omega
     rcases hd34 with rfl | rfl
     · have hL4 : L = 4 := by omega
-      subst hL4; have := hlt_of_pow hk (by norm_num : 2 * 3 < 2 ^ 2 * (2 * 3 - 4)); omega
+      subst hL4
+      have := hlt_of_pow hk (by norm_num : 2 * 3 < 2 ^ 2 * (2 * 3 - 4))
+      omega
     · rcases (by omega : L = 5 ∨ L = 6) with rfl | rfl
-      · have := hlt_of_pow hk (by norm_num : 2 * 4 < 2 ^ 2 * (2 * 4 - 5)); omega
-      · have := hlt_of_pow hk (by norm_num : 2 * 4 < 2 ^ 3 * (2 * 4 - 6)); omega
+      · have := hlt_of_pow hk (by norm_num : 2 * 4 < 2 ^ 2 * (2 * 4 - 5))
+        omega
+      · have := hlt_of_pow hk (by norm_num : 2 * 4 < 2 ^ 3 * (2 * 4 - 6))
+        omega
 
 /-! ## Main Theorem -/
 
@@ -683,10 +715,11 @@ theorem plotkin_centroid_branchwidth_bound {m n : ℕ}
       · have := hconn_eq_card A (by omega)
         omega
       · by_cases hL2 : L = d
-        · have h1 := finrank_le_one_and_ind_of_card_eq_minWeight A (primalCode M ⊓ supportedOn A)
-            inf_le_right (fun v hv hne => by rw [← hL_eq, hL2]; exact hmin_primal A v hv hne)
+        · have hAd : d = A.card := hL2.symm.trans hL_eq
+          have h1 := finrank_le_one_and_ind_of_card_eq_minWeight A (primalCode M ⊓ supportedOn A)
+            inf_le_right (fun v hv hne => hAd ▸ hmin_primal A v hv hne)
           have h2 := finrank_le_one_and_ind_of_card_eq_minWeight A (dualCode M ⊓ supportedOn A)
-            inf_le_right (fun v hv hne => by rw [← hL_eq, hL2]; exact hmin_dual A v hv hne)
+            inf_le_right (fun v hv hne => hAd ▸ hmin_dual A v hv hne)
           by_cases hodd : d % 2 = 1
           · have hnotboth : ¬ (Module.finrank (ZMod 2) ↥(primalCode M ⊓ supportedOn A) = 1 ∧
                 Module.finrank (ZMod 2) ↥(dualCode M ⊓ supportedOn A) = 1) := by
@@ -703,7 +736,8 @@ theorem plotkin_centroid_branchwidth_bound {m n : ℕ}
                 rw [← hL_eq, hL2]
               rw [hdot] at horth
               have hne0 : (d : ZMod 2) ≠ 0 := by
-                rw [Ne, ZMod.natCast_eq_zero_iff]; omega
+                rw [Ne, ZMod.natCast_eq_zero_iff]
+                omega
               exact hne0 horth
             omega
           · omega
@@ -718,12 +752,12 @@ theorem plotkin_centroid_branchwidth_bound {m n : ℕ}
           have hpk : 2 ^ k * (2 * d - L) ≤ 2 * d := by
             rw [hk_eq]
             rcases le_total k₁ k₂ with h | h
-            · rw [max_eq_right h]; exact hp2
-            · rw [max_eq_left h]; exact hp1
+            · simpa only [max_eq_right h] using hp2
+            · simpa only [max_eq_left h] using hp1
           have harith := plotkin_nat_arith d L k hd (by omega) hSe_hi hpk
           omega
-    have hwSe : matroidConnectivity M A + 1 ≤ Se.width (matroidConnectivity M) := by
-      rw [hA_eq]; exact branchTree_conn_le_width (matroidConnectivity M) Se
+    have hwSe : matroidConnectivity M A + 1 ≤ Se.width (matroidConnectivity M) :=
+      hA_eq ▸ branchTree_conn_le_width (matroidConnectivity M) Se
     have hmin_le : min ((m + n + 2) / 3) (d - 2 + d % 2) ≤ d - 2 + d % 2 := min_le_right _ _
     omega
 

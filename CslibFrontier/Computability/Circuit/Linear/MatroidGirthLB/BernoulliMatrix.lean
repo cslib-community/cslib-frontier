@@ -45,7 +45,10 @@ theorem one_sub_two_mul_pow_le_exp {p : ℝ} (hp1 : p ≤ 1 / 2) (w : ℕ) :
   have h1 : 1 - 2 * p ≤ Real.exp (-2 * p) := by linarith [Real.add_one_le_exp (-2 * p)]
   calc
     (1 - 2 * p) ^ w ≤ (Real.exp (-2 * p)) ^ w := pow_le_pow_left₀ (by linarith) h1 w
-    _ = Real.exp (-2 * p * (w : ℝ)) := by rw [← Real.exp_natCast_mul]; congr 1; ring
+    _ = Real.exp (-2 * p * (w : ℝ)) := by
+          rw [← Real.exp_natCast_mul]
+          congr 1
+          ring
 
 /-- Additive character `ZMod 2 → {±1}` (`0 ↦ 1`, `1 ↦ -1`). -/
 @[expose] def zmodSign (x : ZMod 2) : ℝ :=
@@ -206,7 +209,9 @@ theorem bernoulliVecDist_prob_dotProduct_eq {k : ℕ} {p : ℝ} (hp0 : 0 ≤ p) 
     have hprob : μ.prob (fun r => dotProduct r b + c = y) =
         μ.prob (fun r => dotProduct r b ≠ 0) := by
       refine μ.prob_congr fun r => ⟨fun h => ?_, fun h => ?_⟩
-      · have hsub : dotProduct r b = 1 := by rw [← hyc1]; exact eq_sub_of_add_eq h
+      · have hsub : dotProduct r b = 1 := by
+          rw [← hyc1]
+          exact eq_sub_of_add_eq h
         rw [hsub]
         decide
       · exact add_eq_of_eq_sub ((ZMod.eq_one_of_ne_zero h).trans hyc1.symm)
