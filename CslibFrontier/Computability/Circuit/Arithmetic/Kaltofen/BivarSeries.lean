@@ -38,7 +38,6 @@ $R = F[X_1, \dots, X_n]$ over an infinite integral domain $F$:
   bivariate degree truncation operators.
 * `Cslib.Circuits.Arithmetic.BivarInSLP`: membership of all $(t, Y)$-coefficients of a truncated
   bivariate polynomial in a straight-line list.
-* `Cslib.Circuits.Arithmetic.revPoly`: degree-$N$ reversal of a univariate polynomial.
 
 ## Main results
 
@@ -671,7 +670,7 @@ computes `Q` (`Y`-degree `< K`) and `Rem` (`Y`-degree `< D`) with
 `O(M(M) * M(max (D + 1) K))` gates. -/
 theorem barrettDivRem_inSLP {F : Type*} [CommRing F] [IsDomain F] [Infinite F] {σ : Type*}
     {n M D K : ℕ} {x : Fin n → σ} {L : List (MvPolynomial σ F)} (hL : IsArithSLPFrom n x L)
-    (hK : 1 ≤ K) {B W P : Polynomial (Polynomial (MvPolynomial σ F))}
+    {B W P : Polynomial (Polynomial (MvPolynomial σ F))}
     (hB_deg : ∀ j > D, B.coeff j = 0)
     (hB : BivarInSLP M (D + 1) L B) (hW : BivarInSLP M K L W) (hP : BivarInSLP M (D + K) L P)
     (hW_inv : truncBivar M K (W * Polynomial.reflect D B) = truncBivar M K 1) :
@@ -684,6 +683,12 @@ theorem barrettDivRem_inSLP {F : Type*} [CommRing F] [IsDomain F] [Infinite F] {
       truncBivar M K Q = Q ∧ truncBivar M D Rem = Rem ∧
       truncBivar M (D + K) (Q * B + Rem) = truncBivar M (D + K) P := by
   classical
+  rcases Nat.eq_zero_or_pos K with rfl | hK
+  · refine ⟨0, truncBivar M D P, L, hL, List.prefix_refl _, by omega,
+      fun j hj _ _ ↦ absurd hj (Nat.not_lt_zero _),
+      hP.of_truncBivar_eq (truncBivar_idem M D P).symm,
+      bivar_ext fun j i ↦ by simp, truncBivar_idem M D P, ?_⟩
+    rw [Nat.add_zero, zero_mul, zero_add, truncBivar_idem]
   let R := MvPolynomial σ F
   let RT := Polynomial R
   let S := max (D + 1) K
@@ -888,7 +893,7 @@ private example :
     refine truncBivar_eq_of_coeff_eq fun j hj i _ ↦ ?_
     rcases (by omega : j = 0 ∨ j = 1) with rfl | rfl <;> simp [Polynomial.coeff_mul_X_pow']
   obtain ⟨Q, Rem, L₄, hL₄, _, _, hQm, hRm, _, hRtr, hdiv⟩ :=
-    barrettDivRem_inSLP (M := 2) (D := 1) (K := 2) hL₃ (by decide) hB_deg
+    barrettDivRem_inSLP (M := 2) (D := 1) (K := 2) hL₃ hB_deg
       (hB₁.mono_list (hp₂.trans hp₃)) (hW₂.mono_list hp₃) hP₃ hW_inv
   rw [show (1 + 2 : ℕ) = 3 by decide] at hdiv
   have hR1 : Rem.coeff 1 = 0 := by simpa using congrArg (fun Z ↦ Z.coeff 1) hRtr.symm

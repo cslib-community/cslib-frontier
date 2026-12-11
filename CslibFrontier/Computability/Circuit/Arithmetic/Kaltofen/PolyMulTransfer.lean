@@ -46,8 +46,8 @@ lists (`Cslib.Circuits.Arithmetic.IsArithSLPFrom`) bridging
 * `Cslib.Circuits.Arithmetic.polyMulComplexity_le_add_one`,
   `Cslib.Circuits.Arithmetic.polyMulComplexity_two_mul_add_one`,
   `Cslib.Circuits.Arithmetic.polyMulComplexity_two_mul`: monotonicity and doubling bounds
-  $M(m_1) \le M(m_2) + 1$, $M(2m + 1) \le 6 M(m)$, and $M(2m) \le 6 M(m)$ over any nontrivial
-  commutative semiring.
+  $M(m_1) \le M(m_2) + 1$, $M(2m + 1) \le 6 M(m)$, and $M(2m) \le 6 M(m)$ over any commutative
+  semiring.
 
 ## References
 
@@ -799,22 +799,32 @@ private lemma polyMulComplexity_two_mul_add_one_tight (F : Type*) [CommSemiring 
       (2 * (2 * m + 1) + 1), c.Computes (arithInterpretation F) (polyMulTarget F (2 * m + 1)) ∧
       c.size = s}) ⟨cBig, hcBig, rfl⟩).trans (by omega)
 
-/-- Doubling bound for polynomial multiplication over any nontrivial commutative semiring:
-`polyMulComplexity F (2 * m + 1) ≤ 6 * polyMulComplexity F m`. -/
-theorem polyMulComplexity_two_mul_add_one (F : Type*) [CommSemiring F] [Nontrivial F] (m : ℕ) :
-    polyMulComplexity F (2 * m + 1) ≤ 6 * polyMulComplexity F m := by
-  have h1 := polyMulComplexity_two_mul_add_one_tight F m
-  have h2 := two_mul_add_one_le_polyMulComplexity F m
-  omega
+private lemma polyMulComplexity_eq_zero_of_subsingleton (F : Type*) [CommSemiring F]
+    [Subsingleton F] (m : ℕ) : polyMulComplexity F m = 0 :=
+  Nat.eq_zero_of_le_zero <| Nat.sInf_le
+    ⟨Circuit.wiring (arithSignature F) (fun _ : Fin (2 * m + 1) ↦ ⟨0, by omega⟩),
+      fun _ ↦ funext fun _ ↦ Subsingleton.elim _ _, Circuit.size_wiring _⟩
 
-/-- Doubling bound for polynomial multiplication over any nontrivial commutative semiring:
+/-- Doubling bound for polynomial multiplication over any commutative semiring:
+`polyMulComplexity F (2 * m + 1) ≤ 6 * polyMulComplexity F m`. -/
+theorem polyMulComplexity_two_mul_add_one (F : Type*) [CommSemiring F] (m : ℕ) :
+    polyMulComplexity F (2 * m + 1) ≤ 6 * polyMulComplexity F m := by
+  rcases subsingleton_or_nontrivial F with _ | _
+  · simp [polyMulComplexity_eq_zero_of_subsingleton]
+  · have h1 := polyMulComplexity_two_mul_add_one_tight F m
+    have h2 := two_mul_add_one_le_polyMulComplexity F m
+    omega
+
+/-- Doubling bound for polynomial multiplication over any commutative semiring:
 `polyMulComplexity F (2 * m) ≤ 6 * polyMulComplexity F m`. -/
-theorem polyMulComplexity_two_mul (F : Type*) [CommSemiring F] [Nontrivial F] (m : ℕ) :
+theorem polyMulComplexity_two_mul (F : Type*) [CommSemiring F] (m : ℕ) :
     polyMulComplexity F (2 * m) ≤ 6 * polyMulComplexity F m := by
-  have h1 := polyMulComplexity_le_add_one F (show 2 * m ≤ 2 * m + 1 by omega)
-  have h2 := polyMulComplexity_two_mul_add_one_tight F m
-  have h3 := two_mul_add_one_le_polyMulComplexity F m
-  omega
+  rcases subsingleton_or_nontrivial F with _ | _
+  · simp [polyMulComplexity_eq_zero_of_subsingleton]
+  · have h1 := polyMulComplexity_le_add_one F (show 2 * m ≤ 2 * m + 1 by omega)
+    have h2 := polyMulComplexity_two_mul_add_one_tight F m
+    have h3 := two_mul_add_one_le_polyMulComplexity F m
+    omega
 
 /-- Concrete non-vacuity checks over `ℕ` (nontrivial semiring, non-field) and `ℤ` (infinite
 integral domain, non-field): linear lower bound, schoolbook upper bound, doubling bound
