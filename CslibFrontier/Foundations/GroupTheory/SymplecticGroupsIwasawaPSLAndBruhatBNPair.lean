@@ -66,3 +66,6 @@ The development is split along clean mathematical boundaries into ten cohesive s
 `CslibFrontier/Foundations/GroupTheory/SymplecticBruhat/`. The `TitsBNPair` and `GL_*` Bruhat
 modules are decoupled from the symplectic modules.
 -/
+
+assert_not_exists Real
+assert_not_exists Complex
