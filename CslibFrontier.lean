@@ -12532,6 +12532,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.HeadCounters
 public import CslibFrontier.Privacy.DifferentialPrivacy.Gaussian
 public import CslibFrontier.Computability.PCP.TwoProverGame.AnticommutationTest
 public import CslibFrontier.Crypto.Computational.KeyExchange
+public import CslibFrontier.Computability.Circuit.Boolean.ACC0.ThresholdClass
 public import CslibFrontier.Computability.TreeEval.Space
 public import CslibFrontier.Crypto.Protocols.Signcryption.Concrete
 public import CslibFrontier.Computability.Circuit.Boolean.CarrySave.Reduce
