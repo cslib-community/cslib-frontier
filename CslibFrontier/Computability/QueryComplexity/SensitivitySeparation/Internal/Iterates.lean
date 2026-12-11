@@ -7,30 +7,30 @@ Authors: OpenAI, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Composition
-public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Reindex
+public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Defs
+import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Basic
+import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Composition
+import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Reindex
 
 /-!
 # Superquadratic sensitivity separation: iterates
 
-Repeated disjoint composition `iterateCompose f m` of a Boolean function with itself, on the
-explicit coordinate type `IterateCoord I m` with `Fintype.card I ^ m` elements, and its reindexing
-`iterateFin f m` onto `Fin (Fintype.card I ^ m)`. The sensitivity of the `m`-fold iterate is at most
+Repeated disjoint composition of a Boolean function with itself, reindexed onto
+`Fin (Fintype.card I ^ m)` as `iterateFin f m`. The sensitivity of the `m`-fold iterate is at most
 `sensitivity f ^ m`, while its block sensitivity at the all-false input is at least the `m`-th power
 of that of `f`.
 
 ## Main definitions
 
-* `IterateCoord`: coordinates `I × (I × (⋯ × Unit))` of the `m`-fold iterate.
-* `iterateCompose`: the `m`-fold block composition of `f` with itself.
-* `iterateFin`: `iterateCompose f m` reindexed onto `Fin (Fintype.card I ^ m)`.
+* `iterateFin`: the `m`-fold block composition of `f` reindexed onto `Fin (Fintype.card I ^ m)`.
 
 ## Main results
 
-* `iterateCoord_card`: `IterateCoord I m` has `Fintype.card I ^ m` elements.
+* `iterateFin_zero`: if `f` rejects the all-false input, so does `iterateFin f m`.
 * `sensitivity_iterateFin_le`: `sensitivity (iterateFin f m) ≤ sensitivity f ^ m`.
 * `blockSensitivityAt_iterateFin_zero`: the block sensitivity of `iterateFin f m` at the all-false
   input is at least the `m`-th power of that of `f`.
+* `nonconstant_of_blockSensitivityAt_pos`: positive block sensitivity implies nonconstancy.
 * `iterateFin_nonconstant`: every iterate of a function with positive block sensitivity at the
   all-false input is nonconstant.
 
@@ -42,7 +42,7 @@ of that of `f`.
   [Schlesinger2026Sensitivity] at revision add0aca8ee0d71e68969f2cb45cf91554a50f787.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.QueryComplexity.SensitivitySeparation
 
@@ -51,12 +51,12 @@ noncomputable section
 namespace Internal
 
 /-- Coordinates of an iterated block composition, starting with a singleton. -/
-abbrev IterateCoord (I : Type) : ℕ → Type
+private abbrev IterateCoord (I : Type) : ℕ → Type
   | 0 => Unit
   | m + 1 => I × IterateCoord I m
 
 /-- `IterateCoord I m` is finite whenever `I` is. -/
-instance iterateCoordFintype {I : Type} [Fintype I] :
+private instance iterateCoordFintype {I : Type} [Fintype I] :
     (m : ℕ) → Fintype (IterateCoord I m)
   | 0 => inferInstanceAs (Fintype Unit)
   | m + 1 =>
@@ -64,7 +64,7 @@ instance iterateCoordFintype {I : Type} [Fintype I] :
     inferInstanceAs (Fintype (I × IterateCoord I m))
 
 /-- Repeated block composition of a Boolean function. -/
-def iterateCompose {I : Type} (f : (I → Bool) → Bool) :
+private def iterateCompose {I : Type} (f : (I → Bool) → Bool) :
     (m : ℕ) → (IterateCoord I m → Bool) → Bool
   | 0 => fun x => x ()
   | m + 1 => compose f (iterateCompose f m)
@@ -80,7 +80,7 @@ private theorem iterateCompose_zero {I : Type} (f : (I → Bool) → Bool)
 variable {I : Type} [Fintype I]
 
 /-- `IterateCoord I m` has `Fintype.card I ^ m` elements. -/
-theorem iterateCoord_card (m : ℕ) :
+private theorem iterateCoord_card (m : ℕ) :
     Fintype.card (IterateCoord I m) = Fintype.card I ^ m := by
   induction m with
   | zero => exact Fintype.card_unique
@@ -132,8 +132,8 @@ def iterateFin (f : (I → Bool) → Bool) (m : ℕ) :
 /-- If `f` rejects the all-false input, then so does `iterateFin f m`. -/
 theorem iterateFin_zero (f : (I → Bool) → Bool)
     (hf : f (fun _ => false) = false) (m : ℕ) :
-    iterateFin f m (fun _ => false) = false :=
-  iterateCompose_zero f hf m
+    iterateFin f m (fun _ => false) = false := by
+  simp [iterateFin, iterateCompose_zero f hf m]
 
 /-- Sensitivity of reindexed iterates: `sensitivity (iterateFin f m) ≤ sensitivity f ^ m`. -/
 theorem sensitivity_iterateFin_le (f : (I → Bool) → Bool) (m : ℕ) :
@@ -150,10 +150,10 @@ theorem blockSensitivityAt_iterateFin_zero (f : (I → Bool) → Bool)
   rw [iterateFin, blockSensitivityAt_reindex]
   exact blockSensitivityAt_iterateCompose_zero f hf m
 
-open scoped Classical in
 /-- A Boolean function with positive block sensitivity at some input takes two distinct values. -/
 theorem nonconstant_of_blockSensitivityAt_pos (f : (I → Bool) → Bool) (x : I → Bool)
     (h : 0 < blockSensitivityAt f x) : ∃ y z, f y ≠ f z := by
+  classical
   obtain ⟨blocks, hc, _, hb⟩ := exists_blockSensitivityAt_family f x
   obtain ⟨B, hB⟩ := Finset.card_pos.mp (hc.symm ▸ h)
   exact ⟨BitString.flipOn B x, x, (hb B hB).2⟩

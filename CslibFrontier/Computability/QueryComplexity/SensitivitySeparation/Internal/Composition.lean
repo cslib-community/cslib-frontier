@@ -7,8 +7,9 @@ Authors: OpenAI, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Basic
-public import Mathlib.Data.Fintype.BigOperators
+public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Defs
+public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
+import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
@@ -26,6 +27,7 @@ the all-false input.
 
 ## Main results
 
+* `compose_apply`: evaluating `compose f g` applies `f` to the row evaluations of `g`.
 * `compose_flip_sensitive_iff`: coordinate `(i, j)` is sensitive for `compose f g` iff `j` is
   sensitive for `g` on row `i` and `i` is sensitive for `f` on the row values.
 * `sensitivityAt_compose`: the sensitivity of `compose f g` at `x` is the sum of the inner
@@ -42,13 +44,9 @@ the all-false input.
   [Schlesinger2026Sensitivity] at revision add0aca8ee0d71e68969f2cb45cf91554a50f787.
 -/
 
-@[expose] public section
+public section
 
-namespace Cslib.QueryComplexity.SensitivitySeparation
-
-noncomputable section
-
-namespace Internal
+namespace Cslib.QueryComplexity.SensitivitySeparation.Internal
 
 variable {I J : Type}
 
@@ -57,11 +55,16 @@ def compose (f : (I → Bool) → Bool) (g : (J → Bool) → Bool) :
     (I × J → Bool) → Bool :=
   fun x => f (fun i => g (fun j => x (i, j)))
 
-open scoped Classical in
+/-- Evaluating `compose f g` at `x` applies `f` to the vector of row evaluations of `g`. -/
+@[simp] theorem compose_apply (f : (I → Bool) → Bool) (g : (J → Bool) → Bool)
+    (x : I × J → Bool) :
+    compose f g x = f (fun i => g (fun j => x (i, j))) := by
+  rfl
+
 /-- Flipping coordinate `(i, j)` changes `compose f g x` iff flipping `j` changes the value of `g`
 on row `i` of `x`, and flipping `i` changes the value of `f` on the vector of row values
 `fun k => g (fun a => x (k, a))`. -/
-theorem compose_flip_sensitive_iff [DecidableEq (I × J)]
+theorem compose_flip_sensitive_iff [DecidableEq I] [DecidableEq J]
     (f : (I → Bool) → Bool) (g : (J → Bool) → Bool)
     (x : I × J → Bool) (i : I) (j : J) :
     compose f g (BitString.flipOn {(i, j)} x) ≠ compose f g x ↔
@@ -93,11 +96,10 @@ theorem compose_zero (f : (I → Bool) → Bool) (g : (J → Bool) → Bool)
     compose f g (fun _ => false) = f (fun _ => false) := by
   simp [compose, hg]
 
-open scoped Classical in
 /-- If `g` rejects the all-false input and flipping the block `D` changes its value there, then
 flipping the product block `C ×ˢ D` in the all-false input of `compose f g` gives the value of `f`
 on the all-false input with `C` flipped. -/
-private theorem compose_flip_product_zero [DecidableEq (I × J)]
+private theorem compose_flip_product_zero [DecidableEq I] [DecidableEq J]
     (f : (I → Bool) → Bool) (g : (J → Bool) → Bool)
     (C : Finset I) (D : Finset J) (hg : g (fun _ => false) = false)
     (hD : g (BitString.flipOn D (fun _ => false)) ≠ g (fun _ => false)) :
@@ -131,6 +133,7 @@ theorem sensitivityAt_compose (f : (I → Bool) → Bool) (g : (J → Bool) → 
           f (fun k => g (fun a => x (k, a)))),
         sensitivityAt g (fun a => x (i, a)) := by
   simp only [sensitivityAt, Finset.card_eq_sum_ones, Finset.sum_filter,
+    BitString.flipOn_congr_decidableEq (inst₂ := instDecidableEqProd),
     compose_flip_sensitive_iff, Fintype.sum_prod_type]
   refine Finset.sum_congr rfl fun i _ => ?_
   by_cases hi : f (BitString.flipOn {i} (fun k => g (fun a => x (k, a)))) ≠
@@ -179,13 +182,9 @@ theorem blockSensitivityAt_compose_zero_le (f : (I → Bool) → Bool)
         · exact Finset.disjoint_left.mp
             (hdS _ p.1.property _ q.1.property fun h => hs (Subtype.ext h)) ha₁ hq₁)
       fun p => by
-        rw [BitString.flipOn_congr_decidableEq,
-          compose_flip_product_zero f g _ _ hg (hbT p.2.val p.2.property).2, compose_zero f g hg]
+        rw [compose_flip_product_zero f g _ _ hg (hbT p.2.val p.2.property).2, compose_zero f g hg]
         exact (hbS p.1.val p.1.property).2
 
 end Finite
-end Internal
 
-end
-
-end Cslib.QueryComplexity.SensitivitySeparation
+end Cslib.QueryComplexity.SensitivitySeparation.Internal

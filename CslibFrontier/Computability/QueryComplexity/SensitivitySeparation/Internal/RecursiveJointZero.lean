@@ -7,9 +7,10 @@ Authors: OpenAI, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.RecursiveCandidates
-public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.RecursiveRepair
-public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.RecursiveSets
+public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.RecursiveDefinitions
+import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.RecursiveCandidates
+import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.RecursiveFlips
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
 # Superquadratic sensitivity separation: recursive joint zero
@@ -38,13 +39,8 @@ single child.
 
 public section
 
-namespace Cslib.QueryComplexity.SensitivitySeparation
+namespace Cslib.QueryComplexity.SensitivitySeparation.Internal
 
-noncomputable section
-
-namespace Internal
-
-open scoped Classical in
 /-- For a good labeling `A`, a nested family `F`, `0 < r` and indices `q < q'` at which
 `recursiveFamily T A.label F` is `false` on `x`, the joint sensitivity of the two predicates at `x`
 is at most `15 * sideSensitivity F false + 3 * jointSensitivity F true`. -/
@@ -56,38 +52,30 @@ theorem recursive_joint_zero_at {k r h : ℕ} {I : Type} [Fintype I]
     (hx' : recursiveFamily T A.label F q' x = false) :
     jointSensitivityAt (recursiveFamily T A.label F q) (recursiveFamily T A.label F q') x ≤
       15 * sideSensitivity F false + 3 * jointSensitivity F true := by
-  let TC := targetCandidates T A.label F q x
-  let GC := gateCandidates T A.label F q x
-  let w := gateWitness T A.label F q x
-  let U := TC.biUnion fun i => childChanges F (Fin.last h) x i (targetWitness F x hr i)
-  let V := GC.biUnion fun i =>
-    childJointChanges F (gateIndex q') (gateIndex q) x (w i) (A.label i (w i))
+  classical
+  let V := (gateCandidates T A.label F q x).biUnion fun i =>
+    childJointChanges F (gateIndex q') (gateIndex q) x
+      (gateWitness T A.label F q x i) (A.label i (gateWitness T A.label F q x i))
   have hsub : (Finset.univ.filter fun p =>
       recursiveFamily T A.label F q (BitString.flipOn {p} x) ≠ recursiveFamily T A.label F q x ∧
       recursiveFamily T A.label F q' (BitString.flipOn {p} x) ≠
-        recursiveFamily T A.label F q' x) ⊆ U ∪ V := by
+        recursiveFamily T A.label F q' x) ⊆ targetCandidateChanges T A.label F hr q x ∪ V := by
     rintro ⟨⟨j, c⟩, a⟩ hp
     obtain ⟨i, hi'⟩ := (recursiveFamily_eq_true_iff T A.label F q' _).mp <|
       Bool.eq_true_of_not_eq_false (by simpa only [hx'] using (Finset.mem_filter.mp hp).2.2)
     have hi := rowClause_nested T A.label F hF hqq.le _ i hi'
-    have hioff := (recursiveFamily_eq_false_iff T A.label F q x).mp hx i
-    rcases rowClause_repair_cases T A.label F q x i j c a hioff hi with
-      ⟨hit, hji, htoff, hton⟩ | ⟨hig, hij, rfl, hgon, hgoff⟩
-    · subst j
-      exact Finset.mem_union_left _
-        (mem_targetCandidates_biUnion_of_flip T A.label F hr q x hit htoff hton)
-    · have hj := gateWitness_unique T A.label F q x i hig j hij hgon
-      have hgon' := hF.accepts_of_le (gateIndex_strictAnti hqq).le hgon
+    rcases rowClause_repair_mem_targetCandidates_or_gateWitness T A.label F hr q x hx hi with
+      hU | ⟨hig, hij, rfl, hj, hgon, hgoff⟩
+    · exact Finset.mem_union_left _ hU
+    · have hgon' := hF.accepts_of_le (gateIndex_strictAnti hqq).le hgon
       have hgoff' := ((rowClause_eq_true_iff T A.label F q' _ i).mp hi').2 j hij
       rw [recursiveChild_flip_same] at hgoff'
       refine Finset.mem_union_right _ (Finset.mem_biUnion.mpr ⟨i, hig, ?_⟩)
-      simp [childJointChanges, w, ← hj, hgon, hgoff, hgon', hgoff']
-  have hU : U.card ≤ 15 * sideSensitivity F false :=
-    targetCandidates_biUnion_card_le T A F hF hr q x
+      simp [← hj, hgon, hgoff, hgon', hgoff']
   have hV : V.card ≤ 3 * jointSensitivity F true := by
     calc
-      V.card ≤ GC.card * jointSensitivity F true :=
-        Finset.card_biUnion_le_card_mul GC _ _ (fun i hi => by
+      V.card ≤ (gateCandidates T A.label F q x).card * jointSensitivity F true :=
+        Finset.card_biUnion_le_card_mul _ _ _ (fun i hi => by
           rw [childJointChanges_card]
           have hg := (gateWitness_spec T A.label F q x i hi).2
           exact jointSensitivityAt_le_jointSensitivity F true _ _ _
@@ -96,11 +84,11 @@ theorem recursive_joint_zero_at {k r h : ℕ} {I : Type} [Fintype I]
         Nat.mul_le_mul_right _ (gateCandidates_card T A.label F hF q x)
   calc
     jointSensitivityAt (recursiveFamily T A.label F q) (recursiveFamily T A.label F q') x ≤
-        (U ∪ V).card := by
+        (targetCandidateChanges T A.label F hr q x ∪ V).card := by
       unfold jointSensitivityAt
       convert Finset.card_le_card hsub
-    _ ≤ U.card + V.card := Finset.card_union_le _ _
-    _ ≤ _ := Nat.add_le_add hU hV
+    _ ≤ (targetCandidateChanges T A.label F hr q x).card + V.card := Finset.card_union_le _ _
+    _ ≤ _ := Nat.add_le_add (targetCandidateChanges_card_le T A F hF hr q x) hV
 
 /-- Joint zero-side recurrence: for a good labeling, a nested family `F` and `0 < r`,
 `jointSensitivity (recursiveFamily T A.label F) false` is at most
@@ -113,8 +101,4 @@ theorem recursive_joint_zero {k r h : ℕ} {I : Type} [Fintype I]
   apply jointSensitivity_le
   exact fun q q' x hqq hx hx' => recursive_joint_zero_at T A F hF hr q q' hqq x hx hx'
 
-end Internal
-
-end
-
-end Cslib.QueryComplexity.SensitivitySeparation
+end Cslib.QueryComplexity.SensitivitySeparation.Internal

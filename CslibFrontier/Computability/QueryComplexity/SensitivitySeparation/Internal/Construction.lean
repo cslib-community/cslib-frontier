@@ -7,11 +7,15 @@ Authors: OpenAI, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.InitialPredicates
-public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.TowerProfiles
-public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.QuantitativeProfiles
-public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Or
-public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Reindex
+public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Defs
+public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Tournament
+public import Mathlib.Basic.Real.Basic
+import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Basic
+import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.InitialPredicates
+import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Or
+import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.ProfileArithmetic
+import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Reindex
+import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.TowerProfiles
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -19,34 +23,27 @@ import Mathlib.Tactic.Ring
 # Superquadratic sensitivity separation: construction
 
 Assembly of the separating function. The nested Hamming-ball family `initialFamily` is extended to
-all index counts, pushed through `d` recursive tournament levels to obtain `terminalPredicate`, and
-`M` disjoint copies are combined by an OR and reindexed onto `Fin (constructionDimension d M r)`.
-Under the budget `max r 16 / M * 3 ^ (d + 1) ≤ 2`, the result has sensitivity at most
-`2 * (d + 2) * M ^ (d + 1)` and block sensitivity at least `M ^ 2 * (2 * M ^ 2 + 1) ^ d` at the
-all-false input.
+all index counts, pushed through `d` recursive tournament levels to obtain the terminal predicate,
+and `M` disjoint copies are combined by an OR and reindexed onto
+`Fin (constructionDimension d M r)`. Under the budget `max r 16 / M * 3 ^ (d + 1) ≤ 2`, the result
+has sensitivity at most `2 * (d + 2) * M ^ (d + 1)` and block sensitivity at least
+`M ^ 2 * (2 * M ^ 2 + 1) ^ d` at the all-false input.
 
 ## Main definitions
 
-* `constructionBase`: the initial family, extended to all index counts.
-* `ConstructionCoordinates`: the coordinate type after a given number of recursive levels.
-* `terminalPredicate`: the single predicate remaining after `d` recursive levels.
-* `finalBoolean`: the OR of `M` disjoint copies of `terminalPredicate`.
 * `constructionDimension`: the number `(d + 2) * M ^ 2 * ((2 * M ^ 2 + 1) * r) ^ d` of coordinates
   of the final function.
-* `finalWitness`: `finalBoolean` reindexed onto `Fin (constructionDimension d M r)`.
+* `finalWitness`: the reindexed separating Boolean function on `Fin (constructionDimension d M r)`.
 
 ## Main results
 
-* `construction_profiles`: under the budget, the zero- and one-side sensitivities at level `n ≤ d`
-  are at most `2 * (d + 2) * M ^ n` and `2 * (d + 2) * M ^ (n + 1)`.
-* `terminalPredicate_blockSensitivity`: the terminal predicate has block sensitivity at least
-  `M * (2 * M ^ 2 + 1) ^ d` at the all-false input.
+* `constructionDimension_eq`: closed-form formula for `constructionDimension d M r`.
+* `constructionDimension_pos`: `0 < constructionDimension d M r` for `0 < M` and `0 < r`.
+* `finalWitness_zero`: the final witness rejects the all-false input.
 * `finalWitness_sensitivity`: under the budget,
   `sensitivity (finalWitness d T A) ≤ 2 * (d + 2) * M ^ (d + 1)`.
 * `finalWitness_blockSensitivity`: the final witness has block sensitivity at least
   `M ^ 2 * (2 * M ^ 2 + 1) ^ d` at the all-false input.
-* `final_coordinates_card`: the final function has exactly `constructionDimension d M r`
-  coordinates.
 
 ## References
 
@@ -56,7 +53,7 @@ all-false input.
   [Schlesinger2026Sensitivity] at revision add0aca8ee0d71e68969f2cb45cf91554a50f787.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.QueryComplexity.SensitivitySeparation
 
@@ -65,15 +62,15 @@ noncomputable section
 namespace Internal
 
 /-- Extend the initial Hamming-ball predicates to all index counts. -/
-def constructionBase (d M : ℕ) : (h : ℕ) → Fin h → (Fin M × Fin (d + 2) → Bool) → Bool :=
+private def constructionBase (d M : ℕ) : (h : ℕ) → Fin h → (Fin M × Fin (d + 2) → Bool) → Bool :=
   baseExtension (d + 1) (initialFamily d M)
 
 /-- Coordinates for the regular-tournament construction at a given level. -/
-abbrev ConstructionCoordinates (d M r n : ℕ) :=
+private abbrev ConstructionCoordinates (d M r n : ℕ) :=
   TowerCoordinates (2 * M ^ 2 + 1) r (Fin M × Fin (d + 2)) n
 
 /-- The single remaining predicate after all recursive levels. -/
-def terminalPredicate {M r : ℕ} (d : ℕ) (T : RegularTournament M)
+private def terminalPredicate {M r : ℕ} (d : ℕ) (T : RegularTournament M)
     (A : GoodLabeling T.toTournament r) : (ConstructionCoordinates d M r d → Bool) → Bool :=
   towerFamily T.toTournament A.label (constructionBase d M) d 1 0
 
@@ -81,25 +78,24 @@ def terminalPredicate {M r : ℕ} (d : ℕ) (T : RegularTournament M)
 private theorem construction_base_nested (d M : ℕ) :
     NestedFamily (constructionBase d M (d + 1)) := by
   simpa only [constructionBase, baseExtension_same] using
-      initialFamily_nested d M
+    initialFamily_nested d M
 
 /-- Every predicate of the base family at index count `1 + d` rejects the all-false input. -/
 private theorem construction_base_zero (d M : ℕ) :
     ∀ q, constructionBase d M (1 + d) q (fun _ => false) = false := by
   rw [Nat.add_comm 1 d]
   simpa only [constructionBase, baseExtension_same] using
-      initialFamily_zero d M
+    initialFamily_zero d M
 
 /-- Every predicate of the base family at index count `1 + d` accepts the all-false input with any
 row block `baseBlock b` flipped. -/
-private theorem construction_base_blocks (d M : ℕ) {inst : DecidableEq (Fin M × Fin (d + 2))} :
+private theorem construction_base_blocks (d M : ℕ) :
     ∀ b q, constructionBase d M (1 + d) q
-      (@BitString.flipOn _ inst (baseBlock b) (fun _ => false)) = true := by
+      (BitString.flipOn (baseBlock b) (fun _ => false)) = true := by
   rw [Nat.add_comm 1 d]
   intro b q
-  rw [BitString.flipOn_congr_decidableEq]
   simpa only [constructionBase, baseExtension_same] using
-      initialFamily_baseBlock d M q b
+    initialFamily_baseBlock d M q b
 
 /-- For `0 < r`, the terminal predicate rejects the all-false input. -/
 private theorem terminalPredicate_zero {M r : ℕ} (d : ℕ) (T : RegularTournament M)
@@ -108,7 +104,6 @@ private theorem terminalPredicate_zero {M r : ℕ} (d : ℕ) (T : RegularTournam
   towerFamily_zero T.toTournament A.label (constructionBase d M) hr d 1
     (construction_base_zero d M) 0
 
-open scoped Classical in
 /-- For `0 < r`, the terminal predicate accepts the all-false input with any lifted base block
 `towerBlocks baseBlock d b` flipped. -/
 private theorem terminalPredicate_blocks {M r : ℕ} (d : ℕ) (T : RegularTournament M)
@@ -122,7 +117,7 @@ private theorem terminalPredicate_blocks {M r : ℕ} (d : ℕ) (T : RegularTourn
 
 /-- For `0 < r`, the terminal predicate has block sensitivity at least `M * (2 * M ^ 2 + 1) ^ d` at
 the all-false input. -/
-theorem terminalPredicate_blockSensitivity {M r : ℕ} (d : ℕ)
+private theorem terminalPredicate_blockSensitivity {M r : ℕ} (d : ℕ)
     (T : RegularTournament M) (A : GoodLabeling T.toTournament r) (hr : 0 < r) :
     M * (2 * M ^ 2 + 1) ^ d ≤ blockSensitivityAt (terminalPredicate d T A) (fun _ => false) := by
   have h := le_blockSensitivityAt_of_family (terminalPredicate d T A) (fun _ => false)
@@ -136,7 +131,7 @@ theorem terminalPredicate_blockSensitivity {M r : ℕ} (d : ℕ)
 /-- Under the budget `max r 16 / M * 3 ^ (d + 1) ≤ 2`, for every level `n ≤ d` the tower side
 sensitivity is at most `2 * (d + 2) * M ^ n` on rejected inputs and at most
 `2 * (d + 2) * M ^ (n + 1)` on accepted inputs. -/
-theorem construction_profiles {M r : ℕ} (d : ℕ) (T : RegularTournament M)
+private theorem construction_profiles {M r : ℕ} (d : ℕ) (T : RegularTournament M)
     (A : GoodLabeling T.toTournament r) (hM : 0 < M) (hr : 0 < r)
     (hbudget : ((max r 16 : ℕ) : ℝ) / M * 3 ^ (d + 1) ≤ 2) :
     ∀ n ≤ d,
@@ -174,13 +169,12 @@ private theorem terminalPredicate_sensitivityAt {M r : ℕ} (d : ℕ) (T : Regul
       sensitivityAt (terminalPredicate d T A) x ≤ 2 * (d + 2) * M ^ (d + 1)) := by
   have hs := construction_profiles d T A hM hr hbudget d (le_refl d)
   have he : d + 1 - d = 1 := by omega
-  simp only [towerSide] at hs
-  rw [he] at hs
+  rw [towerSide_eq, towerSide_eq, he] at hs
   exact ⟨fun x hx => (sensitivityAt_le_sideSensitivity _ false 0 x hx).trans hs.1,
     fun x hx => (sensitivityAt_le_sideSensitivity _ true 0 x hx).trans hs.2⟩
 
 /-- Disjoin `M` independent copies of the terminal predicate. -/
-def finalBoolean {M r : ℕ} (d : ℕ) (T : RegularTournament M)
+private def finalBoolean {M r : ℕ} (d : ℕ) (T : RegularTournament M)
     (A : GoodLabeling T.toTournament r) : (Fin M × ConstructionCoordinates d M r d → Bool) → Bool :=
   orCopies (K := Fin M) (terminalPredicate d T A)
 
@@ -219,8 +213,13 @@ private theorem finalBoolean_blockSensitivity {M r : ℕ} (d : ℕ) (T : Regular
 def constructionDimension (d M r : ℕ) : ℕ :=
   (d + 2) * M ^ 2 * ((2 * M ^ 2 + 1) * r) ^ d
 
+/-- Closed-form expression for `constructionDimension d M r`. -/
+theorem constructionDimension_eq (d M r : ℕ) :
+    constructionDimension d M r = (d + 2) * M ^ 2 * ((2 * M ^ 2 + 1) * r) ^ d := by
+  rfl
+
 /-- The coordinate type of `finalBoolean` has exactly `constructionDimension d M r` elements. -/
-theorem final_coordinates_card (d M r : ℕ) :
+private theorem final_coordinates_card (d M r : ℕ) :
     Fintype.card (Fin M × ConstructionCoordinates d M r d) = constructionDimension d M r := by
   rw [Fintype.card_prod, tower_coordinates_card]
   simp only [Fintype.card_prod, Fintype.card_fin, constructionDimension]
@@ -234,7 +233,8 @@ def finalWitness {M r : ℕ} (d : ℕ) (T : RegularTournament M)
 /-- For `0 < r`, the final witness rejects the all-false input. -/
 theorem finalWitness_zero {M r : ℕ} (d : ℕ) (T : RegularTournament M)
     (A : GoodLabeling T.toTournament r) (hr : 0 < r) :
-    finalWitness d T A (fun _ => false) = false := finalBoolean_zero d T A hr
+    finalWitness d T A (fun _ => false) = false := by
+  simp [finalWitness, finalBoolean_zero d T A hr]
 
 /-- Under the budget `max r 16 / M * 3 ^ (d + 1) ≤ 2`,
 `sensitivity (finalWitness d T A) ≤ 2 * (d + 2) * M ^ (d + 1)`. -/

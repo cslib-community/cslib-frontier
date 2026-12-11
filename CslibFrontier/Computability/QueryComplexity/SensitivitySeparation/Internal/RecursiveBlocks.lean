@@ -24,6 +24,7 @@ disjointness, which yields the block sensitivity lower bound.
 
 ## Main results
 
+* `mem_rowLift`: membership characterization for `rowLift i B`.
 * `rowLift_family_disjoint`: pairwise disjoint child blocks lift to pairwise disjoint blocks indexed
   by `Fin k × K`.
 * `recursiveFamily_rowLift`: flipping a lifted block in the all-false input makes every next-level
@@ -37,13 +38,9 @@ disjointness, which yields the block sensitivity lower bound.
   [Schlesinger2026Sensitivity] at revision add0aca8ee0d71e68969f2cb45cf91554a50f787.
 -/
 
-@[expose] public section
+public section
 
-namespace Cslib.QueryComplexity.SensitivitySeparation
-
-noncomputable section
-
-namespace Internal
+namespace Cslib.QueryComplexity.SensitivitySeparation.Internal
 
 /-- Lift a sensitive block to every column of the specified row. -/
 def rowLift {k r : ℕ} {I : Type} (i : Fin k) (B : Finset I) :
@@ -54,11 +51,10 @@ def rowLift {k r : ℕ} {I : Type} (i : Fin k) (B : Finset I) :
       exact Prod.ext (congrArg (fun z => z.1.2) hpq)
         (congrArg (fun z : (Fin k × Fin r) × I => z.2) hpq)⟩
 
-/-- A coordinate `p` lies in `rowLift i B` iff its row is `i` and its child coordinate lies in `B`.
--/
-@[simp] private theorem mem_rowLift {k r : ℕ} {I : Type} (i : Fin k) (B : Finset I)
-    (p : (Fin k × Fin r) × I) : p ∈ rowLift (r := r) i B ↔ p.1.1 = i ∧ p.2 ∈ B := by
-  rcases p with ⟨⟨j, c⟩, a⟩
+/-- A coordinate `((j, c), a)` lies in `rowLift i B` iff its row is `i` and `a ∈ B`. -/
+@[simp] theorem mem_rowLift {k r : ℕ} {I : Type} (i : Fin k) (B : Finset I)
+    (j : Fin k) (c : Fin r) (a : I) :
+    ((j, c), a) ∈ rowLift (r := r) i B ↔ j = i ∧ a ∈ B := by
   unfold rowLift
   rw [Finset.mem_map]
   constructor
@@ -73,19 +69,19 @@ def rowLift {k r : ℕ} {I : Type} (i : Fin k) (B : Finset I) :
 theorem rowLift_nonempty {k r : ℕ} {I : Type} (i : Fin k) (B : Finset I)
     (hr : 0 < r) (hB : B.Nonempty) : (rowLift (r := r) i B).Nonempty := by
   obtain ⟨a, ha⟩ := hB
-  exact ⟨((i, ⟨0, hr⟩), a), (mem_rowLift i B _).mpr ⟨rfl, ha⟩⟩
+  exact ⟨((i, ⟨0, hr⟩), a), (mem_rowLift i B i ⟨0, hr⟩ a).mpr ⟨rfl, ha⟩⟩
 
 /-- Blocks lifted to distinct rows are disjoint. -/
 private theorem rowLift_disjoint_of_ne {k r : ℕ} {I : Type} (i j : Fin k)
     (B C : Finset I) (hij : i ≠ j) : Disjoint (rowLift (r := r) i B) (rowLift j C) :=
-  Finset.disjoint_left.mpr fun p hp hq =>
-    hij (((mem_rowLift i B p).mp hp).1.symm.trans ((mem_rowLift j C p).mp hq).1)
+  Finset.disjoint_left.mpr fun ⟨⟨m, c⟩, a⟩ hp hq =>
+    hij (((mem_rowLift i B m c a).mp hp).1.symm.trans ((mem_rowLift j C m c a).mp hq).1)
 
 /-- Lifts of disjoint child blocks are disjoint, whichever rows they are lifted to. -/
 private theorem rowLift_disjoint {k r : ℕ} {I : Type} (i j : Fin k) (B C : Finset I)
     (hBC : Disjoint B C) : Disjoint (rowLift (r := r) i B) (rowLift j C) :=
-  Finset.disjoint_left.mpr fun p hp hq =>
-    Finset.disjoint_left.mp hBC ((mem_rowLift i B p).mp hp).2 ((mem_rowLift j C p).mp hq).2
+  Finset.disjoint_left.mpr fun ⟨⟨m, c⟩, a⟩ hp hq =>
+    Finset.disjoint_left.mp hBC ((mem_rowLift i B m c a).mp hp).2 ((mem_rowLift j C m c a).mp hq).2
 
 /-- If the blocks `blocks a` are pairwise disjoint, then the lifts `rowLift a.1 (blocks a.2)`
 indexed by `a : Fin k × K` are pairwise disjoint. -/
@@ -101,31 +97,27 @@ theorem rowLift_family_disjoint {k r : ℕ} {I K : Type} (blocks : K → Finset 
     exact hab (Prod.ext hrow hcol)
   · exact rowLift_disjoint_of_ne _ _ _ _ hrow
 
-open scoped Classical in
 /-- After flipping `rowLift i B` in the all-false input, every child of row `i` is the all-false
 child input with `B` flipped. -/
-private theorem recursiveChild_rowLift_same {k r : ℕ} {I : Type}
-    [DecidableEq ((Fin k × Fin r) × I)]
+private theorem recursiveChild_rowLift_same {k r : ℕ} {I : Type} [DecidableEq I]
     (i : Fin k) (B : Finset I) (c : Fin r) :
     recursiveChild (BitString.flipOn (rowLift (r := r) i B) (fun _ => false)) i c =
       BitString.flipOn B (fun _ => false) := by
   funext a
-  simp [recursiveChild, BitString.flipOn_apply]
+  simp [BitString.flipOn_apply]
 
 /-- After flipping `rowLift i B` in the all-false input, every child outside row `i` is still
 all-false. -/
-private theorem recursiveChild_rowLift_other {k r : ℕ} {I : Type}
-    [DecidableEq ((Fin k × Fin r) × I)]
+private theorem recursiveChild_rowLift_other {k r : ℕ} {I : Type} [DecidableEq I]
     (i j : Fin k) (B : Finset I) (c : Fin r) (hji : j ≠ i) :
     recursiveChild (BitString.flipOn (rowLift (r := r) i B) (fun _ => false)) j c =
       fun _ => false := by
   funext a
-  simp [recursiveChild, BitString.flipOn_apply, hji]
+  simp [BitString.flipOn_apply, hji]
 
-open scoped Classical in
 /-- If every member of `F` rejects the all-false input and accepts the all-false input with `B`
 flipped, then every next-level predicate accepts the all-false input with `rowLift i B` flipped. -/
-theorem recursiveFamily_rowLift {k r h : ℕ} {I : Type} [DecidableEq ((Fin k × Fin r) × I)]
+theorem recursiveFamily_rowLift {k r h : ℕ} {I : Type} [DecidableEq I]
     (T : Tournament k)
     (label : Fin k → Fin k → Fin r) (F : Fin (h + 1) → (I → Bool) → Bool)
     (hzero : ∀ q, F q (fun _ => false) = false) (B : Finset I)
@@ -139,8 +131,4 @@ theorem recursiveFamily_rowLift {k r h : ℕ} {I : Type} [DecidableEq ((Fin k ×
   · rw [recursiveChild_rowLift_other _ _ _ _ (T.ne_of_adj hij).symm]
     exact hzero _
 
-end Internal
-
-end
-
-end Cslib.QueryComplexity.SensitivitySeparation
+end Cslib.QueryComplexity.SensitivitySeparation.Internal

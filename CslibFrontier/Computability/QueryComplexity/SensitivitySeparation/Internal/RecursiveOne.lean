@@ -7,7 +7,9 @@ Authors: OpenAI, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.RecursiveSets
+public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.RecursiveDefinitions
+import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.RecursiveFlips
+import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.RecursiveSets
 import CslibFrontier.Foundations.Data.Finset.CardCover
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
@@ -40,18 +42,14 @@ expression with `jointSensitivity F false` in place of `sideSensitivity F false`
 
 public section
 
-namespace Cslib.QueryComplexity.SensitivitySeparation
-
-noncomputable section
-
-namespace Internal
+namespace Cslib.QueryComplexity.SensitivitySeparation.Internal
 
 open scoped Classical in
 /-- Counting step shared by the bounds at output `true`. Let every target child of row `i` accept,
 and let each coordinate satisfying `P` either change the target value of a target child of row `i`
 or lie in the set `S j` of an out-neighbour `j` of `i`, where each such `S j` has at most `s`
 elements. Then at most `o * s + r * sideSensitivity F true` coordinates satisfy `P`. -/
-private theorem card_filter_le_of_acceptedRow {k r h : ℕ} {I : Type} [Fintype I]
+private theorem card_filter_le_of_acceptedRow {k r h : ℕ} {I : Type} [Fintype I] [DecidableEq I]
     (T : Tournament k) (F : Fin (h + 1) → (I → Bool) → Bool) (o s : ℕ)
     (ho : ∀ i, (Finset.univ.filter (T.Adj i)).card = o)
     (x : ((Fin k × Fin r) × I) → Bool) (i : Fin k)
@@ -67,7 +65,7 @@ private theorem card_filter_le_of_acceptedRow {k r h : ℕ} {I : Type} [Fintype 
   have hcard : (Finset.univ.filter P).card ≤ U.card + V.card := by
     refine Finset.card_le_card_add_card fun ⟨⟨j, c⟩, a⟩ hp => ?_
     rcases hP j c a (Finset.mem_filter.mp hp).2 with ⟨rfl, ht⟩ | ⟨hij, hjS⟩
-    · exact Or.inl (Finset.mem_biUnion.mpr ⟨c, Finset.mem_univ _, by simpa [childChanges] using ht⟩)
+    · exact Or.inl (Finset.mem_biUnion.mpr ⟨c, Finset.mem_univ _, by simpa using ht⟩)
     · exact Or.inr (Finset.mem_biUnion.mpr
         ⟨j, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hij⟩, hjS⟩)
   have hU : U.card ≤ r * sideSensitivity F true := by
@@ -94,14 +92,18 @@ theorem recursive_sensitivity_one_at {k r h : ℕ} {I : Type} [Fintype I]
       o * sideSensitivity F false + r * sideSensitivity F true := by
   obtain ⟨i, hi⟩ := (recursiveFamily_eq_true_iff T label F q x).mp hx
   have hcond := (rowClause_eq_true_iff T label F q x i).mp hi
-  refine card_filter_le_of_acceptedRow T F o _ ho x i hcond.1
+  have hcard := card_filter_le_of_acceptedRow T F o _ ho x i hcond.1
     (fun j => childChanges F (gateIndex q) x j (label i j)) (fun j hij => by
       rw [childChanges_card]
-      exact sensitivityAt_le_sideSensitivity F false _ _ (hcond.2 j hij)) _ fun j c a hchange => ?_
-  have hif := (recursiveFamily_eq_false_iff T label F q
-    (BitString.flipOn {((j, c), a)} x)).mp (by grind) i
-  exact (rowClause_flip_change T label F q x i j c a (by simp [hi, hif])).imp id
-    fun ⟨hij, rfl, hg⟩ => ⟨hij, by simpa [childChanges] using hg⟩
+      exact sensitivityAt_le_sideSensitivity F false _ _ (hcond.2 j hij))
+    (fun p => recursiveFamily T label F q (BitString.flipOn {p} x) ≠
+      recursiveFamily T label F q x) fun j c a hchange => by
+    have hif := (recursiveFamily_eq_false_iff T label F q
+      (BitString.flipOn {((j, c), a)} x)).mp (by grind) i
+    exact (rowClause_flip_change T label F q x i j c a (by simp [hi, hif])).imp id
+      fun ⟨hij, rfl, hg⟩ => ⟨hij, by simpa using hg⟩
+  simpa only [sensitivityAt,
+    BitString.flipOn_congr_decidableEq (inst₂ := instDecidableEqProd)] using hcard
 
 open scoped Classical in
 /-- If every vertex of `T` has outdegree `o`, then the side profile of the next-level family at
@@ -132,18 +134,24 @@ theorem recursive_joint_one_at {k r h : ℕ} {I : Type} [Fintype I]
   have hi := rowClause_nested T label F hF hqq.le x i hi'
   have hcond := (rowClause_eq_true_iff T label F q x i).mp hi
   have hcond' := (rowClause_eq_true_iff T label F q' x i).mp hi'
-  refine card_filter_le_of_acceptedRow T F o _ ho x i hcond.1
+  have hcard := card_filter_le_of_acceptedRow T F o _ ho x i hcond.1
     (fun j => childJointChanges F (gateIndex q') (gateIndex q) x j (label i j)) (fun j hij => by
       rw [childJointChanges_card]
       exact jointSensitivityAt_le_jointSensitivity F false _ _ _
-        (gateIndex_strictAnti hqq) (hcond'.2 j hij) (hcond.2 j hij)) _ fun j c a hchange => ?_
-  have hif := (recursiveFamily_eq_false_iff T label F q
-    (BitString.flipOn {((j, c), a)} x)).mp (by grind) i
-  have hif' := (recursiveFamily_eq_false_iff T label F q'
-    (BitString.flipOn {((j, c), a)} x)).mp (by grind) i
-  exact (rowClause_joint_flip_change T label F q q' x i j c a
-    (by simp [hi, hif]) (by simp [hi', hif'])).imp id
-    fun ⟨hij, rfl, hg, hg'⟩ => ⟨hij, by simpa [childJointChanges] using ⟨hg', hg⟩⟩
+        (gateIndex_strictAnti hqq) (hcond'.2 j hij) (hcond.2 j hij))
+    (fun p =>
+      recursiveFamily T label F q (BitString.flipOn {p} x) ≠ recursiveFamily T label F q x ∧
+      recursiveFamily T label F q' (BitString.flipOn {p} x) ≠ recursiveFamily T label F q' x)
+    fun j c a hchange => by
+      have hif := (recursiveFamily_eq_false_iff T label F q
+        (BitString.flipOn {((j, c), a)} x)).mp (by grind) i
+      have hif' := (recursiveFamily_eq_false_iff T label F q'
+        (BitString.flipOn {((j, c), a)} x)).mp (by grind) i
+      exact (rowClause_joint_flip_change T label F q q' x i j c a
+        (by simp [hi, hif]) (by simp [hi', hif'])).imp id
+        fun ⟨hij, rfl, hg, hg'⟩ => ⟨hij, by simpa using ⟨hg', hg⟩⟩
+  simpa only [jointSensitivityAt, BitString.flipOn_congr_decidableEq (inst₂ := instDecidableEqProd)]
+    using hcard
 
 open scoped Classical in
 /-- If `F` is nested and every vertex of `T` has outdegree `o`, then the joint profile of the
@@ -158,8 +166,4 @@ theorem recursive_joint_one {k r h : ℕ} {I : Type} [Fintype I]
   apply jointSensitivity_le
   exact fun q q' x hqq hx hx' => recursive_joint_one_at T label F hF o ho q q' hqq x hx hx'
 
-end Internal
-
-end
-
-end Cslib.QueryComplexity.SensitivitySeparation
+end Cslib.QueryComplexity.SensitivitySeparation.Internal

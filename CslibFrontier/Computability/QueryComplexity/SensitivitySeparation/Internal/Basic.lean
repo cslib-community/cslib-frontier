@@ -35,11 +35,7 @@ positive sensitivity.
 
 public section
 
-namespace Cslib.QueryComplexity.SensitivitySeparation
-
-noncomputable section
-
-namespace Internal
+namespace Cslib.QueryComplexity.SensitivitySeparation.Internal
 
 variable {I K : Type}
 
@@ -52,87 +48,114 @@ theorem sensitivityAt_le_card (f : (I → Bool) → Bool) (x : I → Bool) :
     sensitivityAt f x ≤ Fintype.card I :=
   Finset.card_le_card (Finset.filter_subset _ _)
 
-open scoped Classical in
 /-- The sensitivity at any input is at most `sensitivity f`. -/
 theorem sensitivityAt_le_sensitivity (f : (I → Bool) → Bool) (x : I → Bool) :
-    sensitivityAt f x ≤ sensitivity f :=
-  Finset.le_sup (Finset.mem_univ x)
+    sensitivityAt f x ≤ sensitivity f := by
+  classical
+  exact Finset.le_sup (Finset.mem_univ x)
 
 /-- If `sensitivityAt f x ≤ n` for every input `x`, then `sensitivity f ≤ n`. -/
 theorem sensitivity_le (f : (I → Bool) → Bool) {n : ℕ}
     (h : ∀ x, sensitivityAt f x ≤ n) : sensitivity f ≤ n :=
   Finset.sup_le fun x _ => h x
 
-open scoped Classical in
 /-- `sensitivityAt f x = 0` iff no single-coordinate flip changes the value `f x`. -/
-private theorem sensitivityAt_eq_zero_iff (f : (I → Bool) → Bool) (x : I → Bool) :
+private theorem sensitivityAt_eq_zero_iff [inst : DecidableEq I] (f : (I → Bool) → Bool)
+    (x : I → Bool) :
     sensitivityAt f x = 0 ↔ ∀ i, f (BitString.flipOn {i} x) = f x := by
-  simp [sensitivityAt, Finset.card_eq_zero, Finset.filter_eq_empty_iff]
+  simp only [sensitivityAt, Finset.card_eq_zero, Finset.filter_eq_empty_iff, Finset.mem_univ,
+    true_implies, not_not]
+  exact forall_congr' fun i => by rw [BitString.flipOn_congr_decidableEq (inst₂ := inst)]
 
-open scoped Classical in
 /-- The block sensitivity at any input is at most `blockSensitivity f`. -/
 theorem blockSensitivityAt_le_blockSensitivity (f : (I → Bool) → Bool) (x : I → Bool) :
-    blockSensitivityAt f x ≤ blockSensitivity f :=
-  Finset.le_sup (Finset.mem_univ x)
+    blockSensitivityAt f x ≤ blockSensitivity f := by
+  classical
+  exact Finset.le_sup (Finset.mem_univ x)
 
-open scoped Classical in
 /-- Every family of pairwise disjoint nonempty blocks, each of whose flips changes `f x`,
 has cardinality at most `blockSensitivityAt f x`. -/
-theorem le_blockSensitivityAt (f : (I → Bool) → Bool) (x : I → Bool)
+theorem le_blockSensitivityAt [inst : DecidableEq I] (f : (I → Bool) → Bool) (x : I → Bool)
     (blocks : Finset (Finset I))
     (hd : ∀ A ∈ blocks, ∀ B ∈ blocks, A ≠ B → Disjoint A B)
     (hb : ∀ B ∈ blocks, B.Nonempty ∧ f (BitString.flipOn B x) ≠ f x) :
     blocks.card ≤ blockSensitivityAt f x := by
+  have hb' : ∀ B ∈ blocks, B.Nonempty ∧
+      f (@BitString.flipOn I (Classical.decEq I) B x) ≠ f x := fun B hB =>
+    ⟨(hb B hB).1, by
+      rw [BitString.flipOn_congr_decidableEq (inst₂ := inst)]
+      exact (hb B hB).2⟩
+  clear inst hb
+  classical
   have hv : (∀ A ∈ blocks, ∀ B ∈ blocks, A ≠ B → Disjoint A B) ∧
-      (∀ B ∈ blocks, B.Nonempty ∧ f (BitString.flipOn B x) ≠ f x) := ⟨hd, hb⟩
+      (∀ B ∈ blocks, B.Nonempty ∧ f (BitString.flipOn B x) ≠ f x) := ⟨hd, hb'⟩
   simpa only [blockSensitivityAt, ite_eq_left hv] using
     Finset.le_sup (s := (Finset.univ : Finset (Finset (Finset I))))
       (f := fun blocks => if (∀ A ∈ blocks, ∀ B ∈ blocks, A ≠ B → Disjoint A B) ∧
         (∀ B ∈ blocks, B.Nonempty ∧ f (BitString.flipOn B x) ≠ f x)
         then blocks.card else 0) (Finset.mem_univ blocks)
 
-open scoped Classical in
 /-- If every family of pairwise disjoint nonempty blocks whose flips all change `f x` has
 at most `n` members, then `blockSensitivityAt f x ≤ n`. -/
-theorem blockSensitivityAt_le (f : (I → Bool) → Bool) (x : I → Bool) {n : ℕ}
+theorem blockSensitivityAt_le [inst : DecidableEq I] (f : (I → Bool) → Bool) (x : I → Bool) {n : ℕ}
     (h : ∀ blocks : Finset (Finset I),
       (∀ A ∈ blocks, ∀ B ∈ blocks, A ≠ B → Disjoint A B) →
       (∀ B ∈ blocks, B.Nonempty ∧ f (BitString.flipOn B x) ≠ f x) → blocks.card ≤ n) :
     blockSensitivityAt f x ≤ n := by
+  have h' : ∀ blocks : Finset (Finset I),
+      (∀ A ∈ blocks, ∀ B ∈ blocks, A ≠ B → Disjoint A B) →
+      (∀ B ∈ blocks, B.Nonempty ∧ f (@BitString.flipOn I (Classical.decEq I) B x) ≠ f x) →
+      blocks.card ≤ n := fun blocks hd hb =>
+    h blocks hd fun B hB =>
+      ⟨(hb B hB).1, by
+        rw [BitString.flipOn_congr_decidableEq (inst₂ := Classical.decEq I)]
+        exact (hb B hB).2⟩
+  clear inst h
+  classical
   refine Finset.sup_le fun blocks _ => ?_
   split_ifs with hb
-  · exact h blocks hb.1 hb.2
+  · exact h' blocks hb.1 hb.2
   · exact Nat.zero_le _
 
-open scoped Classical in
 /-- The block sensitivity at `x` is attained by a family of pairwise disjoint nonempty
 blocks, each of whose flips changes `f x`. -/
-theorem exists_blockSensitivityAt_family (f : (I → Bool) → Bool) (x : I → Bool) :
+theorem exists_blockSensitivityAt_family [inst : DecidableEq I] (f : (I → Bool) → Bool)
+    (x : I → Bool) :
     ∃ blocks : Finset (Finset I), blocks.card = blockSensitivityAt f x ∧
       (∀ A ∈ blocks, ∀ B ∈ blocks, A ≠ B → Disjoint A B) ∧
       (∀ B ∈ blocks, B.Nonempty ∧ f (BitString.flipOn B x) ≠ f x) := by
-  obtain ⟨blocks, _, hb⟩ := Finset.exists_mem_eq_sup
-    (Finset.univ : Finset (Finset (Finset I))) (by simp) fun blocks =>
-      if (∀ A ∈ blocks, ∀ B ∈ blocks, A ≠ B → Disjoint A B) ∧
-          (∀ B ∈ blocks, B.Nonempty ∧ f (BitString.flipOn B x) ≠ f x)
-      then blocks.card else 0
-  by_cases hv : (∀ A ∈ blocks, ∀ B ∈ blocks, A ≠ B → Disjoint A B) ∧
-      (∀ B ∈ blocks, B.Nonempty ∧ f (BitString.flipOn B x) ≠ f x)
-  · exact ⟨blocks, by simpa only [blockSensitivityAt, ite_eq_left hv] using hb.symm, hv⟩
-  · have hz : blockSensitivityAt f x = 0 := by
-      simpa only [blockSensitivityAt, ite_eq_right hv] using hb
-    exact ⟨∅, by simp [hz], by simp, by simp⟩
+  have hex : ∃ blocks : Finset (Finset I), blocks.card = blockSensitivityAt f x ∧
+      (∀ A ∈ blocks, ∀ B ∈ blocks, A ≠ B → Disjoint A B) ∧
+      (∀ B ∈ blocks, B.Nonempty ∧ f (@BitString.flipOn I (Classical.decEq I) B x) ≠ f x) := by
+    clear inst
+    classical
+    obtain ⟨blocks, _, hb⟩ := Finset.exists_mem_eq_sup
+      (Finset.univ : Finset (Finset (Finset I))) (by simp) fun blocks =>
+        if (∀ A ∈ blocks, ∀ B ∈ blocks, A ≠ B → Disjoint A B) ∧
+            (∀ B ∈ blocks, B.Nonempty ∧ f (BitString.flipOn B x) ≠ f x)
+        then blocks.card else 0
+    by_cases hv : (∀ A ∈ blocks, ∀ B ∈ blocks, A ≠ B → Disjoint A B) ∧
+        (∀ B ∈ blocks, B.Nonempty ∧ f (BitString.flipOn B x) ≠ f x)
+    · exact ⟨blocks, by simpa only [blockSensitivityAt, ite_eq_left hv] using hb.symm, hv⟩
+    · have hz : blockSensitivityAt f x = 0 := by
+        simpa only [blockSensitivityAt, ite_eq_right hv] using hb
+      exact ⟨∅, by simp [hz], by simp, by simp⟩
+  obtain ⟨blocks, hcard, hd, hb⟩ := hex
+  exact ⟨blocks, hcard, hd, fun B hB =>
+    ⟨(hb B hB).1, by
+      rw [BitString.flipOn_congr_decidableEq (inst₂ := Classical.decEq I)]
+      exact (hb B hB).2⟩⟩
 
-open scoped Classical in
 /-- Indexed form of `le_blockSensitivityAt`: if `blocks : K → Finset I` consists of
 nonempty, pairwise disjoint blocks whose flips all change `f x`, then
 `Fintype.card K ≤ blockSensitivityAt f x`. -/
-theorem le_blockSensitivityAt_of_family [Fintype K]
+theorem le_blockSensitivityAt_of_family [DecidableEq I] [Fintype K]
     (f : (I → Bool) → Bool) (x : I → Bool) (blocks : K → Finset I)
     (hne : ∀ k, (blocks k).Nonempty)
     (hd : Pairwise fun k l => Disjoint (blocks k) (blocks l))
     (hb : ∀ k, f (BitString.flipOn (blocks k) x) ≠ f x) :
     Fintype.card K ≤ blockSensitivityAt f x := by
+  classical
   have hinj : Function.Injective blocks := fun k l hkl => by_contra fun hnekl =>
     let ⟨i, hi⟩ := hne k
     Finset.disjoint_left.mp (hd hnekl) hi (by simpa [← hkl] using hi)
@@ -159,8 +182,5 @@ theorem sensitivity_pos_of_nonconstant (f : (I → Bool) → Bool)
   exact hxy (BitString.eq_of_singleton_invariant f hi x y)
 
 end Finite
-end Internal
 
-end
-
-end Cslib.QueryComplexity.SensitivitySeparation
+end Cslib.QueryComplexity.SensitivitySeparation.Internal
