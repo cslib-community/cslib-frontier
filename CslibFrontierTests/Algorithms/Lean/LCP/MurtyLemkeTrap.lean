@@ -22,7 +22,8 @@ Exercises:
 2. Kernel evaluation (`decide +kernel`) of Lemke's complementary pivot algorithm (`lemkeRun`,
    directly invoking `Dictionary.pivot` and `Dictionary.blandLeaving`) on `(murtyLCP 2 n, 1)` over
    `ℚ` for `n = 3, 4`, confirming exact pivot counts `8, 16`, exact intermediate
-   `z_0(k) = 2 ^ (n - 1) / k`, and recovery of the unique solution.
+   `z_0(k) = 2 ^ (n - 1) / k`, and recovery of the unique solution `z = (0, 0, 1)`,
+   `w = (4, 2, 0)` at `n = 3` and `z_0 = 0`, `z_3 = 1`, `w_0 = 8` at `n = 4`.
 3. External-module unfolding check for `@[expose] def lemkeBasis`.
 -/
 
@@ -32,7 +33,7 @@ open Cslib.Algorithms.Lean.LCP Cslib.Algorithms.Lean.Simplex
 
 /-! ### 1. Kernel execution of principal pivoting and Kostreva block pivoting -/
 
--- Kernel check: Bard and most-negative rules take exact `2 ^ n - 1` pivots (`1, 3, 7, 15`),
+-- Kernel check: Bard and most-negative rules take exact `2 ^ n - 1` pivots (`1, 3, 7`),
 -- Kostreva block pivoting takes exact `n` steps (`1, 2, 3, 4`), and an abstaining rule returns
 -- `.stuck` at an infeasible basis on `murtyLCP (2 : ℚ) n`.
 example :
@@ -91,6 +92,24 @@ example :
         (false, 4 / 5), (false, 2 / 3), (false, 4 / 7), (true, 0)] := by
   decide +kernel
 
+-- Kernel check: at the solved state `f = 8` on `(murtyLCP (2 : ℚ) 3, 1)`, the unique solution
+-- has `z = (0, 0, 1)` and `w = (4, 2, 0)`.
+private example :
+    let L := murtyLCP (2 : ℚ) 3
+    let d : Fin 3 → ℚ := fun _ => 1
+    let getZW (o : LemkeOutcome 3 ℚ) : Option (ℚ × ℚ × ℚ × ℚ × ℚ × ℚ) :=
+      match o with
+      | .solved D => some
+          (D.basicSolution (lemkeZVar ⟨0, by decide⟩),
+           D.basicSolution (lemkeZVar ⟨1, by decide⟩),
+           D.basicSolution (lemkeZVar ⟨2, by decide⟩),
+           D.basicSolution (lemkeWVar ⟨0, by decide⟩),
+           D.basicSolution (lemkeWVar ⟨1, by decide⟩),
+           D.basicSolution (lemkeWVar ⟨2, by decide⟩))
+      | _ => none
+    getZW (lemkeRun L d 8) = some (0, 0, 1, 4, 2, 0) := by
+  decide +kernel
+
 -- Kernel check: Lemke's algorithm on `(murtyLCP (2 : ℚ) 4, 1)` exhausts fuel at `f = 15` with
 -- `z_0 = 8 / 15` and solves at `f = 16` with `z_0 = 0`, `z_3 = 1`, `w_0 = 8`.
 example :
@@ -103,6 +122,21 @@ example :
       | .rayTermination _ _ => (false, -1)
     z0At (lemkeRun L d 15) = (false, 8 / 15) ∧
       z0At (lemkeRun L d 16) = (true, 8) := by
+  decide +kernel
+
+-- Kernel check: at the solved state `f = 16` on `(murtyLCP (2 : ℚ) 4, 1)`, the unique solution
+-- has `z_0 = 0`, `z_3 = 1`, and `w_0 = 8`.
+private example :
+    let L := murtyLCP (2 : ℚ) 4
+    let d : Fin 4 → ℚ := fun _ => 1
+    let getZ0Z3W0 (o : LemkeOutcome 4 ℚ) : Option (ℚ × ℚ × ℚ) :=
+      match o with
+      | .solved D => some
+          (D.basicSolution (lemkeZVar ⟨0, by decide⟩),
+           D.basicSolution (lemkeZVar ⟨3, by decide⟩),
+           D.basicSolution (lemkeWVar ⟨0, by decide⟩))
+      | _ => none
+    getZ0Z3W0 (lemkeRun L d 16) = some (0, 1, 8) := by
   decide +kernel
 
 /-! ### 3. External-module unfolding check -/
