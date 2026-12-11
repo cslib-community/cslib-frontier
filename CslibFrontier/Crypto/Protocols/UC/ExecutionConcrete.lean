@@ -321,6 +321,9 @@ theorem closeTo_eval_exec_of_protocol
   exact Machine.closeTo_eval_run_of_isQueryBounded
     (execMachine π₁ A κ C) (execMachine π₂ A κ C) (Prod.map _root_.id rep) hinitM hstepM hZ
 
+/-- Statistical closeness of `exec` when replacing adversary `A₁` by `A₂` against a fixed
+protocol `π` along a state map `repA`, charging only adversary port queries `.inr a` in `qAdv`
+(private coins and `.inl` party queries of `Z` are free). -/
 theorem closeTo_eval_exec_of_adversary
     (π : Protocol n In Out NetQ NetR)
     (A₁ A₂ : ExecAdversary n In Out NetQ NetR AdvQ AdvR)
