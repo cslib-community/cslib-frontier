@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.Classes.BQP.Amplification
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.BooleanAnalysis.Bernoulli
 import CslibFrontier.Foundations.Combinatorics.BinomialTail
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # `BQP` from any constant gap
@@ -93,8 +94,7 @@ theorem acceptProb_threshold_le_exp (F : UniformCircuitFamily) {k t : ℕ → �
       (mul_nonneg (Nat.cast_nonneg K) hδ)).trans_eq (exp_sq_div_eq K δ))
   rw [mem_filter] at hj ⊢
   refine ⟨hj.1, ?_⟩
-  have : ((t x.length : ℕ) : ℝ) + 1 ≤ j := by exact_mod_cast hj.2
-  nlinarith
+  cast_nlinarith [hj.2]
 
 /-- **Hoeffding bound for acceptance**: if the threshold `t` is at most `k (p - δ)`, with `0 ≤ δ`,
 then the threshold vote accepts with probability at least `1 - exp (-2 k δ²)`. -/
@@ -114,8 +114,7 @@ theorem one_sub_exp_le_acceptProb_threshold (F : UniformCircuitFamily) {k t : �
         (mul_nonneg (Nat.cast_nonneg K) hδ)).trans_eq (exp_sq_div_eq K δ))
     rw [mem_filter] at hj ⊢
     refine ⟨hj.1, ?_⟩
-    have : (j : ℝ) ≤ t x.length := by exact_mod_cast not_lt.mp hj.2
-    nlinarith
+    cast_nlinarith [not_lt.mp hj.2]
   have htotal := sum_filter_add_sum_filter_not (range (K + 1)) (fun j => t x.length < j)
     fun j => (K.choose j : ℝ) * p ^ j * (1 - p) ^ (K - j)
   rw [sum_choose_mul_pow_eq_one] at htotal

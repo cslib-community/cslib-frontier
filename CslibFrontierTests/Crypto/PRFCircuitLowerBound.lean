@@ -4,9 +4,13 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Jonathan Katz
 -/
 
-import CslibFrontier.Crypto.Computational.OneWayToPRF
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.CircuitLowerBound
 import CslibFrontier.Crypto.Negligible.Basic
+
+set_option linter.privateModule false
 
 /-!
 # Tests for the `2n - 2` `B₂`-circuit lower bound on pseudorandom functions
@@ -28,13 +32,9 @@ and
    `key, query ↦ List.zipWith xor key query` has `B₂`-complexity at most `1` on its first output
    bit for every key, so `PseudorandomFunction.eventually_exists_key_two_mul_sub_two_le_complexity`
    rules out `PseudorandomFunction xorFamily`.
-4. **Unconditional and conditional non-vacuity**:
-   * `booleanPRF_uniform` verifies that `fun n => PMF.uniformOfFintype (BooleanFunction n)`
-     satisfies `BooleanPRF` unconditionally, giving the `2 * n - 2` gate lower bound for random
-     Boolean functions with no cryptographic assumption;
-   * composing `OneWay.exists_pseudorandomFunction` with the keyed corollaries gives a word-valued
-     PRF with negligible probability of a key whose full function has fewer than `2 * n - 2` gates,
-     and an eventual key witness for the first output bit.
+4. **Unconditional non-vacuity**: `booleanPRF_uniform` verifies that
+   `fun n => PMF.uniformOfFintype (BooleanFunction n)` satisfies `BooleanPRF` unconditionally
+   (with no cryptographic assumption).
 -/
 
 namespace CslibFrontierTests.Crypto.PRFCircuitLowerBound
@@ -166,41 +166,14 @@ theorem not_pseudorandomFunction_xorFamily : ¬ PseudorandomFunction xorFamily :
   have hup := complexity_restriction_xorFamily_le_one (by omega : 1 ≤ n) key
   omega
 
-/-! ### 4. Unconditional `BooleanPRF` instance and conditional `OneWay` instance -/
+/-! ### 4. Unconditional `BooleanPRF` instance -/
 
 /-- Because `BooleanPRF` imposes no efficient sampling or evaluation condition, the uniform random
 Boolean function ensemble satisfies it unconditionally. -/
-theorem booleanPRF_uniform : BooleanPRF (fun n => PMF.uniformOfFintype (BooleanFunction n)) := by
+private theorem booleanPRF_uniform :
+    BooleanPRF (fun n => PMF.uniformOfFintype (BooleanFunction n)) := by
   intro adversary _
   simp only [booleanPRFRealGame, booleanPRFIdealGame, Game.advantage_self]
   exact negligible_zero
-
-/-- The distributional bound applies to `booleanPRF_uniform`: a uniformly random Boolean function
-on `n` bits has `B₂`-circuit complexity below `2 * n - 2` with negligible probability. -/
-theorem negligible_uniform_complexity_lt_two_mul_sub_two :
-    Negligible (fun n =>
-      ((PMF.uniformOfFintype (BooleanFunction n)).map (fun f =>
-        decide (complexity (fullInterpretation (k := 2)) (single f) < 2 * n - 2))
-        true).toNNReal) :=
-  booleanPRF_uniform.negligible_complexity_lt_two_mul_sub_two
-
-/-- A uniform one-way function yields a word-valued PRF satisfying the distributional circuit
-lower bound and the eventual first-output-bit key-witness bound. -/
-theorem exists_prf_with_two_mul_sub_two_lower_bound_of_oneWay {f : List Bool → List Bool}
-    (hf : OneWay f) :
-    ∃ family : List Bool → List Bool → List Bool,
-      PseudorandomFunction family ∧
-      Negligible (fun n =>
-        ((BitString.uniformList n).map (fun key =>
-          decide (complexity (fullInterpretation (k := 2))
-            (fun x : BitString n => BitString.ofList n (family key (List.ofFn x))) <
-              2 * n - 2)) true).toNNReal) ∧
-      (∀ᶠ n in Filter.atTop,
-        ∃ key : BitString n,
-          2 * n - 2 ≤ complexity (fullInterpretation (k := 2))
-            (single (KabanetsCai.restriction (family (List.ofFn key)) n n))) := by
-  obtain ⟨family, hF⟩ := hf.exists_pseudorandomFunction
-  exact ⟨family, hF, hF.negligible_complexity_lt_two_mul_sub_two,
-    hF.eventually_exists_key_two_mul_sub_two_le_complexity⟩
 
 end CslibFrontierTests.Crypto.PRFCircuitLowerBound

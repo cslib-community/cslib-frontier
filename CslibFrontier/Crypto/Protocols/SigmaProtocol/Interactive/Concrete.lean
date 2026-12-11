@@ -10,9 +10,12 @@ module
 public import CslibFrontier.Computability.Interactive.Sequential
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Interactive
 import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Concrete Security and Attacks for Interactive Sigma Protocols
@@ -183,9 +186,7 @@ theorem advantage_interactiveHVZK_accept_rejecting_sim_eq_one {R : X → Y → P
       Game.succProbability
         (P.interactiveHVZKSimGame simComp y (P.interactiveAcceptDistinguisher y) n) = 0 := by
     simp [hsim, Game.succProbability]
-  apply NNReal.coe_inj.mp
-  rw [Game.coe_advantage, hreal1, hsim0]
-  norm_num
+  rw [Game.advantage_eq_tsub_of_le (hsim0 ▸ zero_le), hreal1, hsim0, tsub_zero]
 
 end Distinguishers
 
@@ -344,13 +345,9 @@ theorem succProbability_soundGame_fixedProver_of_specialSoundness
   classical
   have hiff : ∀ c, P.Accepts y t₀ c z₀ ↔ c = c₀ := fun c =>
     ⟨fun hc => by by_contra hne; exact hy (h.exists_witness hne hc hacc), fun hc => hc ▸ hacc⟩
-  rw [P.soundGame_interactiveFixedProver]
-  have hmap :
-      ((PMF.uniformOfFintype C).map fun c => decide (P.Accepts y t₀ c z₀)) =
-        (PMF.uniformOfFintype C).map fun c => decide (c = c₀) :=
-    congrArg ((PMF.uniformOfFintype C).map) (funext fun c => decide_eq_decide.mpr (hiff c))
-  rw [hmap, Game.succProbability, PMF.map_apply,
-    tsum_eq_single c₀ fun c hc => by simp [hc]]
+  rw [P.soundGame_interactiveFixedProver, Game.succProbability,
+    Probability.PMF.map_apply_eq_of_unique _ (a₀ := c₀) (decide_eq_true ((hiff c₀).mpr rfl))
+      fun c _ hc => (hiff c).mp (of_decide_eq_true hc)]
   simp [PMF.uniformOfFintype_apply]
 
 /-- **Exact `1 / |C|` simulator-backed guessing attack**: when `simComp y c₀` emits accepting
@@ -366,17 +363,14 @@ theorem succProbability_soundGame_simGuessProver
   have hfixed : ∀ tz ∈ (ProbComp.eval (simComp y c₀)).support,
       P.soundGame y (P.interactiveFixedProver tz.1 tz.2) n true = (Fintype.card C : ℝ≥0∞)⁻¹ := by
     intro tz htz
-    have hsucc := P.succProbability_soundGame_fixedProver_of_specialSoundness h hy (hacc tz htz) n
-    rw [← Game.coe_succProbability_ennreal, hsucc,
-      ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), ENNReal.coe_natCast]
-  have htrue :
-      P.soundGame y (P.interactiveSimGuessProver simComp y c₀) n true =
-        (Fintype.card C : ℝ≥0∞)⁻¹ := by
-    rw [P.soundGame_interactiveSimGuessProver]
-    exact le_antisymm
-      (Probability.PMF.bind_apply_le_on_support _ fun tz htz => (hfixed tz htz).le)
-      (Probability.PMF.le_bind_apply_on_support _ fun tz htz => (hfixed tz htz).ge)
-  rw [Game.succProbability, htrue, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
+    ennreal_to_nnreal [Game.succProbability]
+    exact P.succProbability_soundGame_fixedProver_of_specialSoundness h hy (hacc tz htz) n
+  ennreal_to_nnreal [Game.succProbability, P.soundGame_interactiveSimGuessProver] using
+    le_antisymm
+      (Probability.PMF.bind_apply_le_on_support (ProbComp.eval (simComp y c₀)) fun tz htz =>
+        (hfixed tz htz).le)
+      (Probability.PMF.le_bind_apply_on_support (ProbComp.eval (simComp y c₀)) fun tz htz =>
+        (hfixed tz htz).ge)
 
 /-- **Exact `= 1` honest witness-knowing prover**: on a complete protocol with realized
 commitment sampler `sampleCommit` and valid witness-statement pair `R x y`,

@@ -8,18 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.Complexity.Classes.Counting.GapSubring
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Counting
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized
 import Mathlib.Algebra.Order.Group.Int
-public import Mathlib.Algebra.Ring.Subring.Defs
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.Complement
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.Hoza
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.CoinReplay
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FindCode
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Deterministic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.InputLength
@@ -32,6 +29,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 import CslibFrontier.Foundations.Data.Nat.FindCode
+import CslibFrontier.Tactic.Space
 import Mathlib.Algebra.Ring.Subsemiring.Basic
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Data.Rat.Cast.Defs
@@ -1636,49 +1634,9 @@ theorem natCast_sub_natCast_mem {f₁ f₂ : α → ℕ} (hf₁ : f₁ ∈ Sharp
 theorem natCast_mem {f : α → ℕ} (hf : f ∈ SharpL enc) : (fun a => (f a : ℤ)) ∈ GapL enc :=
   ⟨f, hf, 0, SharpL.zero_mem, fun a => by simp only [Pi.zero_apply, Nat.cast_zero, sub_zero]⟩
 
-/-- `0 ∈ GapL`. -/
-theorem zero_mem : (0 : α → ℤ) ∈ GapL enc :=
-  ⟨0, SharpL.zero_mem, 0, SharpL.zero_mem, fun _ => by simp only [Pi.zero_apply, Nat.cast_zero,
-    sub_self]⟩
-
-/-- `1 ∈ GapL`. -/
-theorem one_mem : (1 : α → ℤ) ∈ GapL enc :=
-  ⟨1, SharpL.one_mem, 0, SharpL.zero_mem, fun _ => by simp only [Pi.one_apply, Pi.zero_apply,
-    Nat.cast_one, Nat.cast_zero, sub_zero]⟩
-
-/-- `GapL` is closed under negation. -/
-theorem neg_mem {g : α → ℤ} (hg : g ∈ GapL enc) : (-g) ∈ GapL enc :=
-  let ⟨f₁, hf₁, f₂, hf₂, h⟩ := hg
-  ⟨f₂, hf₂, f₁, hf₁, fun a => by rw [Pi.neg_apply, h a, neg_sub]⟩
-
-/-- `GapL` is closed under addition. -/
-theorem add_mem {g₁ g₂ : α → ℤ} (hg₁ : g₁ ∈ GapL enc) (hg₂ : g₂ ∈ GapL enc) :
-    (g₁ + g₂) ∈ GapL enc := by
-  obtain ⟨a₁, ha₁, b₁, hb₁, h₁⟩ := hg₁
-  obtain ⟨a₂, ha₂, b₂, hb₂, h₂⟩ := hg₂
-  refine ⟨a₁ + a₂, SharpL.add_mem ha₁ ha₂, b₁ + b₂, SharpL.add_mem hb₁ hb₂, fun a => ?_⟩
-  simp only [Pi.add_apply, h₁ a, h₂ a, Nat.cast_add]
-  ring
-
-/-- `GapL` is closed under multiplication. -/
-theorem mul_mem {g₁ g₂ : α → ℤ} (hg₁ : g₁ ∈ GapL enc) (hg₂ : g₂ ∈ GapL enc) :
-    (g₁ * g₂) ∈ GapL enc := by
-  obtain ⟨a₁, ha₁, b₁, hb₁, h₁⟩ := hg₁
-  obtain ⟨a₂, ha₂, b₂, hb₂, h₂⟩ := hg₂
-  refine ⟨a₁ * a₂ + b₁ * b₂, SharpL.add_mem (SharpL.mul_mem ha₁ ha₂) (SharpL.mul_mem hb₁ hb₂),
-    a₁ * b₂ + b₁ * a₂, SharpL.add_mem (SharpL.mul_mem ha₁ hb₂) (SharpL.mul_mem hb₁ ha₂),
-    fun a => ?_⟩
-  simp only [Pi.mul_apply, Pi.add_apply, h₁ a, h₂ a, Nat.cast_add, Nat.cast_mul]
-  ring
-
 /-- `GapL` as a subring of the functions to `ℤ`. -/
-@[expose] def subring (enc : α ↪ List Bool) : Subring (α → ℤ) where
-  carrier := GapL enc
-  mul_mem' := mul_mem
-  one_mem' := one_mem
-  add_mem' := add_mem
-  zero_mem' := zero_mem
-  neg_mem' := neg_mem
+@[expose] def subring (enc : α ↪ List Bool) : Subring (α → ℤ) :=
+  gapSubring (SharpL.subsemiring enc)
 
 @[simp]
 theorem coe_subring : (subring enc : Set (α → ℤ)) = GapL enc :=
@@ -1687,6 +1645,26 @@ theorem coe_subring : (subring enc : Set (α → ℤ)) = GapL enc :=
 @[simp]
 theorem mem_subring {g : α → ℤ} : g ∈ subring enc ↔ g ∈ GapL enc :=
   Iff.rfl
+
+/-- `0 ∈ GapL`. -/
+theorem zero_mem : (0 : α → ℤ) ∈ GapL enc := (subring enc).zero_mem
+
+/-- `1 ∈ GapL`. -/
+theorem one_mem : (1 : α → ℤ) ∈ GapL enc := (subring enc).one_mem
+
+/-- `GapL` is closed under negation. -/
+theorem neg_mem {g : α → ℤ} (hg : g ∈ GapL enc) : (-g) ∈ GapL enc :=
+  (subring enc).neg_mem hg
+
+/-- `GapL` is closed under addition. -/
+theorem add_mem {g₁ g₂ : α → ℤ} (hg₁ : g₁ ∈ GapL enc) (hg₂ : g₂ ∈ GapL enc) :
+    (g₁ + g₂) ∈ GapL enc :=
+  (subring enc).add_mem hg₁ hg₂
+
+/-- `GapL` is closed under multiplication. -/
+theorem mul_mem {g₁ g₂ : α → ℤ} (hg₁ : g₁ ∈ GapL enc) (hg₂ : g₂ ∈ GapL enc) :
+    (g₁ * g₂) ∈ GapL enc :=
+  (subring enc).mul_mem hg₁ hg₂
 
 /-- `GapL` is closed under subtraction. -/
 theorem sub_mem {g₁ g₂ : α → ℤ} (hg₁ : g₁ ∈ GapL enc) (hg₂ : g₂ ∈ GapL enc) :
@@ -1953,17 +1931,13 @@ private theorem plClockNQM_exists_routines {k : ℕ} {State : Type} [Fintype Sta
     queryIndex_budget (k := k) (encPLClockState_radix_budget hidS) (encPLClockState_id_budget hidS)
   have hnext : ComputableInSpace Q.next (encProd encPLClockState encReadChoice) encPLClockState
       fun p => (encProd encPLClockState encReadChoice p).length := by
-    have hp := budget_id (enc := encProd encPLClockState encReadChoice) (.refl _)
-    have hs := fst' hp
-    have hrc := snd' hp
-    have hB := encPLClockState_radix_budget hs
-    have hn := encPLClockState_len_budget hs
-    exact encPLClockState_mk_budget hB hn
-      (coinSuccID_budget M hB hn (encPLClockState_id_budget hs) (fst' hrc) (snd' hrc))
-      (budget_natSub (encPLClockState_rem_budget hs) (budget_const 1))
+    have hs := fst encPLClockState encReadChoice
+    have hrc := snd encPLClockState encReadChoice
+    have := coinSuccID_budget M (encPLClockState_radix_budget hs) (encPLClockState_len_budget hs)
+      (encPLClockState_id_budget hs) (fst' hrc) (snd' hrc)
+    space [Q, plClockNQM]
   have hhalted : ComputableInSpace Q.halted encPLClockState encBool
-      fun s => (encPLClockState s).length :=
-    budget_natEq (encPLClockState_rem_budget hidS) (budget_const 0)
+      fun s => (encPLClockState s).length := by space [Q, plClockNQM]
   have haccept : ComputableInSpace Q.accept encPLClockState encBool
       fun s => (encPLClockState s).length := by
     cases acceptAll
@@ -1974,11 +1948,8 @@ private theorem plClockNQM_exists_routines {k : ℕ} {State : Type} [Fintype Sta
       fun a => Nat.log2 (enc a).length + 1 := by
     have hlen := inputLength_inSpace enc
     have hB := radix_budget (radixExponent State c) hlen
-    have hrem : ComputableInSpace (fun a => polyClock d (enc a).length) enc encNat
-        fun a => Nat.log2 (enc a).length + 1 :=
-      budget_natMul (budget_const 2)
-        (budget_natPow (budget_natMul (budget_const 2) (budget_natAdd hlen (budget_const 1))) d)
-    exact encPLClockState_mk_budget hB hlen (startID_budget M.toNTM hB) hrem
+    have := startID_budget M.toNTM hB
+    space [start, polyClock]
   have hsize : ∃ K, ∀ a choices,
       (encPLClockState ((Q.withInit (start a)).run (enc a) choices)).length ≤
         K * (Nat.log2 (enc a).length + 1) := by
@@ -2590,9 +2561,8 @@ private theorem branchSuccIDBound_budget {k : ℕ} {State : Type} [Fintype State
   induction m with
   | zero => exact budget_const 0
   | succ m ih =>
-    simpa only [branchSuccIDBound, decide_eq_true_eq] using
-      budget_ite (budget_natEq hidx (budget_const m))
-        (branchSuccID_fixed_budget M m hB hn hu hs) ih
+    have := branchSuccID_fixed_budget M m hB hn hu hs
+    space [branchSuccIDBound]
 
 /-- Registers of the `GapL`-positivity fair-coin query machine comparing two `#L` machines. -/
 private structure GapPosState where
@@ -2647,34 +2617,15 @@ private theorem gapSimStep_budget {k : ℕ} {State : Type} [Fintype State]
     (hbit : ComputableInSpace bit encB encBool SB) :
     ComputableInSpace (fun x => gapSimStep M b doneMode (B x) (s x) (sym x) (bit x))
       encB encGapPosState SB := by
-  have hm := encGapPosState_mode_budget hs
-  have hr1 := encGapPosState_radix1_budget hs
-  have hr2 := encGapPosState_radix2_budget hs
-  have hlen := encGapPosState_len_budget hs
-  have hid := encGapPosState_id_budget hs
-  have hrem := encGapPosState_rem_budget hs
-  have hsub := encGapPosState_sub_budget hs
-  have hacc := encGapPosState_acc_budget hs
-  have hbad := bad_budget (k := k) (State := State) hB hlen hid
-  have hctrl := budget_natEq (readRegisters_budget (k := k) hB hid .control)
-    (budget_const (stateCode (none : Option State)))
-  have hcoin := encGapPosState_mk_budget (budget_const 3) hr1 hr2 hlen hid hrem hsub hacc
-  have hdone := encGapPosState_mk_budget (budget_const doneMode) hr1 hr2 hlen hid hrem hsub hacc
-  have hrem1 := budget_natSub hrem (budget_const 1)
-  have hhaltStay := encGapPosState_mk_budget hm hr1 hr2 hlen hid hrem1 hsub hacc
+  have := bad_budget (k := k) (State := State) hB (encGapPosState_len_budget hs)
+    (encGapPosState_id_budget hs)
+  have := readRegisters_budget (k := k) hB (encGapPosState_id_budget hs) .control
   have hbitNat : ComputableInSpace (fun x => (bit x).toNat) encB encNat SB :=
     budget_finite (encC := encNat) Bool.toNat hbit
-  have hacc' := budget_natAdd (budget_natMul (budget_const 2) hacc) hbitNat
-  have hsub1 := budget_natAdd hsub (budget_const 1)
-  have hmid := encGapPosState_mk_budget hm hr1 hr2 hlen hid hrem1 hsub1 hacc'
-  have hsucc := branchSuccIDBound_budget M (2 ^ b) hB hlen hid hsym hacc'
-  have hstepEnd := encGapPosState_mk_budget hm hr1 hr2 hlen hsucc hrem1
-    (budget_const 0) (budget_const 0)
-  have hbr0 := budget_ite hbad hdone hcoin
-  have hbrH := budget_ite (budget_boolAnd hbad (budget_boolNot hbit)) hhaltStay hcoin
-  have hbrL := budget_ite (budget_natLt hsub1 (budget_const b)) hmid hstepEnd
-  simpa only [gapSimStep, decide_eq_true_eq] using
-    budget_ite (budget_natEq hrem (budget_const 0)) hbr0 (budget_ite hctrl hbrH hbrL)
+  have := branchSuccIDBound_budget M (2 ^ b) hB (encGapPosState_len_budget hs)
+    (encGapPosState_id_budget hs) hsym
+    (by space : ComputableInSpace (fun x => 2 * (s x).acc + (bit x).toNat) encB encNat SB)
+  space [gapSimStep]
 
 /-- Fair-coin binary-choice query machine comparing `f₁` (`M₁`) against `f₂` (`M₂`) with bias
 `(f₁(w) - f₂(w)) / 2 ^ (b * T₀ + 1)`. -/
@@ -3582,52 +3533,29 @@ private theorem gapPosNQM_exists_routines {k₁ k₂ : ℕ} {S₁ S₂ : Type} [
   have hidS := budget_id (enc := encGapPosState) (.refl _)
   have hquery : ComputableInSpace Q.query encGapPosState encNat
       fun s => (encGapPosState s).length := by
-    simpa only [Q, gapPosNQM, decide_eq_true_eq] using
-      budget_ite (budget_natEq (encGapPosState_mode_budget hidS) (budget_const 1))
-        (queryIndex_budget (k := k₁) (encGapPosState_radix1_budget hidS)
-          (encGapPosState_id_budget hidS))
-        (queryIndex_budget (k := k₂) (encGapPosState_radix2_budget hidS)
-          (encGapPosState_id_budget hidS))
+    have := queryIndex_budget (k := k₁) (encGapPosState_radix1_budget hidS)
+      (encGapPosState_id_budget hidS)
+    have := queryIndex_budget (k := k₂) (encGapPosState_radix2_budget hidS)
+      (encGapPosState_id_budget hidS)
+    space [Q, gapPosNQM]
   have hnext : ComputableInSpace Q.next (encProd encGapPosState encReadChoice) encGapPosState
       fun p => (encProd encGapPosState encReadChoice p).length := by
-    have hp := budget_id (enc := encProd encGapPosState encReadChoice) (.refl _)
-    have hs := fst' hp
-    have hrc := snd' hp
-    have hm := encGapPosState_mode_budget hs
+    have hs := fst encGapPosState encReadChoice
+    have hrc := snd encGapPosState encReadChoice
     have hr1 := encGapPosState_radix1_budget hs
     have hr2 := encGapPosState_radix2_budget hs
-    have hlen := encGapPosState_len_budget hs
-    have hid := encGapPosState_id_budget hs
-    have hrem := encGapPosState_rem_budget hs
-    have hsub := encGapPosState_sub_budget hs
-    have hacc := encGapPosState_acc_budget hs
-    have hbr0 := budget_ite (snd' hrc)
-      (encGapPosState_mk_budget (budget_const 2) hr1 hr2 hlen
-        (startID_budget M₂.toNTM hr2) hrem (budget_const 0) (budget_const 0))
-      (encGapPosState_mk_budget (budget_const 1) hr1 hr2 hlen
-        (startID_budget M₁.toNTM hr1) hrem (budget_const 0) (budget_const 0))
-    have hbr3 := budget_ite (snd' hrc)
-      (encGapPosState_mk_budget (budget_const 4) hr1 hr2 hlen hid hrem hsub hacc)
-      (encGapPosState_mk_budget (budget_const 5) hr1 hr2 hlen hid hrem hsub hacc)
-    have hbr1 := gapSimStep_budget M₁ b 4 hr1 hs (fst' hrc) (snd' hrc)
-    have hbr2 := gapSimStep_budget M₂ b 5 hr2 hs (fst' hrc) (snd' hrc)
-    simpa only [Q, gapPosNQM, decide_eq_true_eq] using
-      budget_ite (budget_natEq hm (budget_const 0)) hbr0
-        (budget_ite (budget_natEq hm (budget_const 1)) hbr1
-          (budget_ite (budget_natEq hm (budget_const 2)) hbr2
-            (budget_ite (budget_natEq hm (budget_const 3)) hbr3 hs)))
+    have := startID_budget M₁.toNTM hr1
+    have := startID_budget M₂.toNTM hr2
+    have := gapSimStep_budget M₁ b 4 hr1 hs (fst' hrc) (snd' hrc)
+    have := gapSimStep_budget M₂ b 5 hr2 hs (fst' hrc) (snd' hrc)
+    space [Q, gapPosNQM]
   have hstart : ComputableInSpace start enc encGapPosState
       fun a => Nat.log2 (enc a).length + 1 := by
     have hlen := inputLength_inSpace enc
-    have hrem := budget_natMul (budget_const b)
-      (budget_natMul (budget_const 2)
-        (budget_natPow (budget_natMul (budget_const 2) (budget_natAdd hlen (budget_const 1))) d))
-    exact encGapPosState_mk_budget (budget_const 0) (radix_budget (radixExponent S₁ c₁) hlen)
-      (radix_budget (radixExponent S₂ c₂) hlen) hlen (budget_const 0) hrem
-      (budget_const 0) (budget_const 0)
-  exact Q.exists_routines hquery hnext
-    (budget_natLe (budget_const 4) (encGapPosState_mode_budget hidS))
-    (budget_natEq (encGapPosState_mode_budget hidS) (budget_const 4))
+    have := radix_budget (radixExponent S₁ c₁) hlen
+    have := radix_budget (radixExponent S₂ c₂) hlen
+    space [start, polyClock]
+  exact Q.exists_routines hquery hnext (by space [Q, gapPosNQM]) (by space [Q, gapPosNQM])
     start (fun a => Nat.log2 (enc a).length + 1) (fun _ => le_rfl) hstart
     (gapPosNQM_enc_length_le M₁ M₂ enc b c₁ c₂ d)
 

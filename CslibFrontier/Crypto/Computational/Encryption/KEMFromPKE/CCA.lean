@@ -9,9 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Computational.Encryption.KEMFromPKE
 public import CslibFrontier.Crypto.Computational.Encryption.Hybrid.CCA
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # CCA security of encrypted-key encapsulation
@@ -80,7 +81,7 @@ theorem isPPT_kemToCCAAdversary {keyLen : ℕ → ℕ} {distinguisher : OracleDi
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
     (hdist : IsOraclePPT encBool distinguisher) :
     (kemToCCAAdversary keyLen distinguisher).IsPPT encBits :=
-  ⟨(isPPTOn_kemToPKEChoose hkeyLen).isOraclePPTOn.isOraclePPT, by ppt [kemToCCAAdversary]⟩
+  ⟨(isPPTOn_kemToPKEChoose hkeyLen).isOraclePPTOn.isOraclePPT, by realize_ppt [kemToCCAAdversary]⟩
 
 private theorem eval_cca2GameOn_kemToCCAAdversary (ctSpace : ℕ → List Bool → Bool)
     (keyLen : ℕ → ℕ)
@@ -142,10 +143,7 @@ theorem eval_cca2GameOn_kemToCCAAdversary_true (ctSpace : ℕ → List Bool → 
   rw [eval_cca2GameOn_kemToCCAAdversary]
   simp only [pmf_norm, kemCCAIdealGame, kemIdealGameWith, kemRealGameWith, encryptKeyEncaps,
     BitString.eval_sampleList, ↓reduceIte]
-  congr 1 with keys : 1
-  rw [PMF.bind_comm]
-  congr 1 with k : 1
-  rw [PMF.bind_comm]
+  pmf_swap
 
 /-- Loss one in the adaptive CCA experiment restricted to `ctSpace`. There is no correctness premise
 and no error term: the reduction preserves both output distributions. -/
@@ -224,24 +222,10 @@ theorem isPPTOn_kemCCAGames_encryptKeyEncaps
     IsPPTOn encUnary encBool
       (kemCCAIdealGame ctSpace keyLen keyGen (encryptKeyEncaps keyLen encrypt) decrypt
         distinguisher) := by
-  have hvalid : ComputableInPolyTime
-      (fun p : ℕ × List Bool × List Bool × List Bool => p.2.2.1.length == p.2.2.2.length)
-      (encProd encUnary (encProd encBits (encProd encBits encBits))) encBool := by fun_prop
-  have hspace : ComputableInPolyTime
-      (fun p : ℕ × List Bool × List Bool => ctSpace p.1 p.2.2)
-      (encProd encUnary (encProd encBits encBits)) encBool :=
-    hctSpace.comp (show ComputableInPolyTime
-      (fun p : ℕ × List Bool × List Bool => (p.1, p.2.2))
-      (encProd encUnary (encProd encBits encBits)) (encProd encUnary encBits) by fun_prop)
-  have hdecOn : ComputableInPolyTime
-      (fun p : ℕ × List Bool × List Bool => if ctSpace p.1 p.2.2 then decrypt p.1 p.2.1 p.2.2
-        else none)
-      (encProd encUnary (encProd encBits encBits)) (encSilentOption encBits) :=
-    ComputableInPolyTime.ite hspace hdecrypt (.const none)
   have hgame := isPPTOn_cca2GameOn
     (valid := fun _ _ (m₀ m₁ : List Bool) => m₀.length == m₁.length)
     (decrypt := fun n sk ct => if ctSpace n ct then decrypt n sk ct else none)
-    hvalid hkeyGen hencrypt hdecOn
+    (by realize_ppt) hkeyGen hencrypt (by realize_ppt)
     (isPPT_kemToCCAAdversary hkeyLen hdist)
   exact ⟨(hgame false).congr (fun n => eval_cca2GameOn_kemToCCAAdversary_false _ _ _ _ _ _ n),
     (hgame true).congr (fun n => eval_cca2GameOn_kemToCCAAdversary_true _ _ _ _ _ _ n)⟩
@@ -256,10 +240,7 @@ theorem decrypt_encryptKeyEncaps_some {keyLen : ℕ → ℕ}
       c ∈ (ProbComp.eval (encrypt n pk m)).support → decrypt n sk c = some m)
     (h : (k, ct) ∈ (ProbComp.eval (encryptKeyEncaps keyLen encrypt n pk)).support) :
     decrypt n sk ct = some k := by
-  simp only [encryptKeyEncaps, ProbComp.eval_bind, ProbComp.eval_pure,
-    BitString.eval_sampleList, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at h
-  obtain ⟨k', hk, ct', hct, heq⟩ := h
-  cases heq
+  supp_cases h [encryptKeyEncaps, BitString.eval_sampleList] with ⟨k', hk, ct', hct, rfl, rfl⟩
   exact hcorrect _ _ (BitString.length_of_mem_support_uniformList hk) hct
 
 end Cslib.Crypto.Encryption

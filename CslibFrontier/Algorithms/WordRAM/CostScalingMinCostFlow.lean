@@ -15,6 +15,7 @@ public import CslibFrontier.Computability.WordRAM.ListOutput
 public import CslibFrontier.Computability.WordRAM.Signed.Encoding
 import CslibFrontier.Computability.GenericRAM.Signed.Fits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.WordRAM.Allocation
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.Notation
@@ -22,14 +23,14 @@ import CslibFrontier.Computability.WordRAM.Signed.Comparison
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.Turing.ListOutput
 import CslibFrontier.Foundations.Data.Finset.OrderedFilter
+import CslibFrontier.Foundations.Data.List.Finset
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Foundations.Data.List.RowMajorFinRange
 import CslibFrontier.Foundations.Data.List.TakeQuantifiers
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Nat.Log
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.Fits
+import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.UpdateSimp
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Deterministic Integer Cost-Scaling Minimum-Cost Flow on the Word RAM
@@ -684,51 +685,55 @@ cycle arcs `(i, (i + 1) % n)` have cost `-ε`, unit capacities, and zero balance
 @[expose] def sharpCycleZeroFlow (n : ℕ) (ε : ℤ) : (sharpCycleNetwork n ε).Flow :=
   CostNetwork.Flow.zero (sharpCycleNetwork n ε) fun _ => rfl
 
+private theorem sharpCycleUnitFlow_balance_eq (n : ℕ) (hn : 2 ≤ n) (v : Fin n) :
+    (∑ w : Fin n, ((if w.val = (v.val + 1) % n then 1 else 0 : ℕ) : ℤ)) -
+      (∑ u : Fin n, ((if v.val = (u.val + 1) % n then 1 else 0 : ℕ) : ℤ)) = 0 := by
+  have hn0 : 0 < n := by omega
+  let nxt : Fin n := ⟨(v.val + 1) % n, Nat.mod_lt _ hn0⟩
+  let prv : Fin n := ⟨(v.val + n - 1) % n, Nat.mod_lt _ hn0⟩
+  have hout : (∑ w : Fin n, ((if w.val = (v.val + 1) % n then 1 else 0 : ℕ) : ℤ)) = 1 := by
+    rw [Finset.sum_eq_single nxt]
+    · simp [nxt]
+    · intro w _ hne
+      have hval : w.val ≠ (v.val + 1) % n := fun h => hne (Fin.ext h)
+      simp [hval]
+    · intro h
+      exact absurd (Finset.mem_univ nxt) h
+  have hin : (∑ u : Fin n, ((if v.val = (u.val + 1) % n then 1 else 0 : ℕ) : ℤ)) = 1 := by
+    rw [Finset.sum_eq_single prv]
+    · have hmod : (prv.val + 1) % n = v.val := by
+        dsimp only [prv]
+        by_cases hv0 : v.val = 0
+        · rw [hv0, Nat.zero_add, Nat.mod_eq_of_lt (by omega : n - 1 < n),
+            Nat.sub_add_cancel (by omega : 1 ≤ n), Nat.mod_self]
+        · have h1 : (v.val + n - 1) % n = v.val - 1 := by
+            rw [show v.val + n - 1 = (v.val - 1) + n by omega, Nat.add_mod_right,
+              Nat.mod_eq_of_lt (by omega)]
+          rw [h1, Nat.sub_add_cancel (by omega), Nat.mod_eq_of_lt v.isLt]
+      simp only [hmod, ↓reduceIte, Nat.cast_one]
+    · intro u _ hne
+      have hval : v.val ≠ (u.val + 1) % n := by
+        intro heq
+        apply hne
+        apply Fin.ext
+        dsimp only [prv]
+        by_cases hu : u.val + 1 < n
+        · rw [Nat.mod_eq_of_lt hu] at heq
+          rw [heq, show u.val + 1 + n - 1 = u.val + n by omega, Nat.add_mod_right,
+            Nat.mod_eq_of_lt u.isLt]
+        · have hun : u.val = n - 1 := by omega
+          rw [hun, Nat.sub_add_cancel (by omega : 1 ≤ n), Nat.mod_self] at heq
+          rw [heq, Nat.zero_add, Nat.mod_eq_of_lt (by omega : n - 1 < n), hun]
+      simp only [hval, ↓reduceIte, Nat.cast_zero]
+    · intro h
+      exact absurd (Finset.mem_univ prv) h
+  rw [hout, hin, sub_self]
+
 /-- Unit circulation around the cycle of `sharpCycleNetwork n ε`. -/
 @[expose] def sharpCycleUnitFlow (n : ℕ) (hn : 2 ≤ n) (ε : ℤ) : (sharpCycleNetwork n ε).Flow where
   toFun u v := if v.val = (u.val + 1) % n then 1 else 0
   le_cap u v := le_rfl
-  balance_eq v := by
-    have hn0 : 0 < n := by omega
-    let nxt : Fin n := ⟨(v.val + 1) % n, Nat.mod_lt _ hn0⟩
-    let prv : Fin n := ⟨(v.val + n - 1) % n, Nat.mod_lt _ hn0⟩
-    have hout : (∑ w : Fin n, ((if w.val = (v.val + 1) % n then 1 else 0 : ℕ) : ℤ)) = 1 := by
-      rw [Finset.sum_eq_single nxt]
-      · simp [nxt]
-      · intro w _ hne
-        have hval : w.val ≠ (v.val + 1) % n := fun h => hne (Fin.ext h)
-        simp [hval]
-      · intro h; exact absurd (Finset.mem_univ nxt) h
-    have hin : (∑ u : Fin n, ((if v.val = (u.val + 1) % n then 1 else 0 : ℕ) : ℤ)) = 1 := by
-      rw [Finset.sum_eq_single prv]
-      · have hmod : (prv.val + 1) % n = v.val := by
-          dsimp only [prv]
-          by_cases hv0 : v.val = 0
-          · rw [hv0, Nat.zero_add, Nat.mod_eq_of_lt (by omega : n - 1 < n),
-              Nat.sub_add_cancel (by omega : 1 ≤ n), Nat.mod_self]
-          · have h1 : (v.val + n - 1) % n = v.val - 1 := by
-              rw [show v.val + n - 1 = (v.val - 1) + n by omega, Nat.add_mod_right,
-                Nat.mod_eq_of_lt (by omega)]
-            rw [h1, Nat.sub_add_cancel (by omega), Nat.mod_eq_of_lt v.isLt]
-        simp only [hmod, ↓reduceIte, Nat.cast_one]
-      · intro u _ hne
-        have hval : v.val ≠ (u.val + 1) % n := by
-          intro heq
-          apply hne
-          apply Fin.ext
-          dsimp only [prv]
-          by_cases hu : u.val + 1 < n
-          · rw [Nat.mod_eq_of_lt hu] at heq
-            rw [heq, show u.val + 1 + n - 1 = u.val + n by omega, Nat.add_mod_right,
-              Nat.mod_eq_of_lt u.isLt]
-          · have hun : u.val = n - 1 := by omega
-            rw [hun, Nat.sub_add_cancel (by omega : 1 ≤ n), Nat.mod_self] at heq
-            rw [heq, Nat.zero_add, Nat.mod_eq_of_lt (by omega : n - 1 < n), hun]
-        simp only [hval, ↓reduceIte, Nat.cast_zero]
-      · intro h; exact absurd (Finset.mem_univ prv) h
-    change (∑ w : Fin n, ((if w.val = (v.val + 1) % n then 1 else 0 : ℕ) : ℤ)) -
-      (∑ u : Fin n, ((if v.val = (u.val + 1) % n then 1 else 0 : ℕ) : ℤ)) = 0
-    rw [hout, hin, sub_self]
+  balance_eq v := by exact sharpCycleUnitFlow_balance_eq n hn v
 
 /-- **Sharpness of the `(n - 1) * ε` arc-fixing threshold:** on `sharpCycleNetwork n ε`
 (`n ≥ 2`, `0 < ε`), the zero flow is `ε`-optimal with `π = 0`, arc `(0, 1)` attains exact equality
@@ -1185,10 +1190,8 @@ private theorem admissible_ne_endpoints {n : ℕ} {M : CostNetwork (Fin n) ℤ}
   exact Nat.lt_irrefl _ hlt
 
 private theorem ord_length_eq {n : ℕ} {ord : List (Fin n)} (hnd : ord.Nodup)
-    (hmem : ∀ v : Fin n, v ∈ ord) : ord.length = n := by
-  have hfs : ord.toFinset = Finset.univ :=
-    Finset.eq_univ_iff_forall.mpr fun v => List.mem_toFinset.mpr (hmem v)
-  rw [← List.toFinset_card_of_nodup hnd, hfs, Finset.card_univ, Fintype.card_fin]
+    (hmem : ∀ v : Fin n, v ∈ ord) : ord.length = n :=
+  (hnd.length_eq_card_of_forall_mem hmem).trans (Fintype.card_fin n)
 
 private theorem moveToFront_eq_cons {α : Type*} {ord : List α} {pos : ℕ} {u : α}
     (hget : ord[pos]? = some u) :
@@ -1980,19 +1983,11 @@ private theorem refine_step_inv {n : ℕ} {M : CostNetwork (Fin n) ℤ} {ε : �
         rw [moveToFront_eq_cons hget] at hgx
         simp only [List.getElem?_cons_zero, Option.some.injEq] at hgx
         exact hgx ▸ hex_u_le)
-      (by
-        have h1 := Nat.mul_le_mul_right (n - 1) hsum_inc
-        rw [Nat.add_mul, one_mul] at h1
-        have := hinv.nspBound
-        omega)
+      (by stride_omega [hinv.nspBound])
     obtain ⟨htw1, htw2⟩ := htw_eq (moveToFront st.ord st.pos) 1
     refine ⟨hinv', ?_, htw1, htw2, by simp only [remRel]; omega⟩
-    have hmul := Nat.mul_le_mul_right n
-      (show 3 * n * (n - 1) - ∑ v : Fin n, res.relCount v + 1 ≤
-        3 * n * (n - 1) - ∑ v : Fin n, st.relCount v by omega)
-    rw [Nat.add_mul, one_mul] at hmul
-    simp only [refineRank]
-    omega
+    unfold refineRank
+    stride_omega
 
 private theorem refineLoop_spec {n : ℕ} {M : CostNetwork (Fin n) ℤ} {ε : ℕ} (hε : 0 < ε)
     {f₀ : M.Flow} {π₀ : Fin n → ℤ} (hopt₀ : IsEpsOptimal M f₀ π₀ (2 * (ε : ℤ))) :
@@ -2444,81 +2439,86 @@ private theorem phase1_totalCost_eq (inst : CostFlowInstance)
   rw [hA, hB, Finset.sum_add_distrib]
   omega
 
+private abbrev extendFlowToPhase1Fn (inst : CostFlowInstance) (f : inst.toCostNetwork.Flow)
+    (u v : Fin (inst.n + 1)) : ℕ :=
+  if hu : u.val < inst.n then
+    if hv : v.val < inst.n then f ⟨u.val, hu⟩ ⟨v.val, hv⟩
+    else if inst.balance ⟨u.val, hu⟩ < 0 then (-inst.balance ⟨u.val, hu⟩).toNat else 0
+  else
+    if hv : v.val < inst.n then
+      if 0 < inst.balance ⟨v.val, hv⟩ then (inst.balance ⟨v.val, hv⟩).toNat else 0
+    else 0
+
+private theorem extendFlowToPhase1_le_cap (inst : CostFlowInstance) (f : inst.toCostNetwork.Flow)
+    (u v : Fin (inst.n + 1)) :
+    extendFlowToPhase1Fn inst f u v ≤ (phase1Network inst).cap u v := by
+  dsimp only [extendFlowToPhase1Fn, phase1Network]
+  split_ifs
+  · exact f.le_cap _ _
+  · exact le_rfl
+  · exact le_rfl
+  · exact le_rfl
+  · exact le_rfl
+  · exact le_rfl
+
+private theorem net_extend_of_lt {n : ℕ} (g : Fin (n + 1) → Fin (n + 1) → ℕ)
+    (f : Fin n → Fin n → ℕ)
+    (hagree : ∀ u v : Fin n, g u.castSucc v.castSucc = f u v)
+    (x : Fin (n + 1)) (hx : x.val < n) :
+    (∑ w : Fin (n + 1), (g x w : ℤ)) - (∑ u : Fin (n + 1), (g u x : ℤ)) =
+      ((∑ w : Fin n, (f ⟨x.val, hx⟩ w : ℤ)) + (g x (Fin.last n) : ℤ)) -
+        ((∑ u : Fin n, (f u ⟨x.val, hx⟩ : ℤ)) + (g (Fin.last n) x : ℤ)) := by
+  have hx_eq : x = (⟨x.val, hx⟩ : Fin n).castSucc := Fin.ext rfl
+  rw [Fin.sum_univ_castSucc, Fin.sum_univ_castSucc]
+  congr 1
+  · congr 1
+    exact Finset.sum_congr rfl fun w _ =>
+      (congrArg (fun z => (g z w.castSucc : ℤ)) hx_eq).trans (congrArg Nat.cast (hagree _ _))
+  · congr 1
+    exact Finset.sum_congr rfl fun u _ =>
+      (congrArg (fun z => (g u.castSucc z : ℤ)) hx_eq).trans (congrArg Nat.cast (hagree _ _))
+
+private theorem extendFlowToPhase1_balance_eq (inst : CostFlowInstance)
+    (f : inst.toCostNetwork.Flow) (x : Fin (inst.n + 1)) :
+    (∑ w : Fin (inst.n + 1), (extendFlowToPhase1Fn inst f x w : ℤ)) -
+      (∑ u : Fin (inst.n + 1), (extendFlowToPhase1Fn inst f u x : ℤ)) =
+        (phase1Network inst).balance x := by
+  have hbal0 : (∑ v : Fin inst.n, inst.balance v) = 0 :=
+    (decide_eq_true_eq.mp (balanceCheck_of_flow inst f)).1
+  by_cases hx : x.val < inst.n
+  · let xv : Fin inst.n := ⟨x.val, hx⟩
+    rw [net_extend_of_lt (extendFlowToPhase1Fn inst f) (fun u v => f u v)
+      (fun u v => by simp [extendFlowToPhase1Fn, u.isLt, v.isLt]) x hx]
+    have hfb := f.balance_eq xv
+    simp only [CostFlowInstance.toCostNetwork] at hfb
+    simp only [extendFlowToPhase1Fn, Fin.val_last, Nat.lt_irrefl, ↓reduceDIte, hx, phase1Network]
+    change (∑ w : Fin inst.n, (f xv w : ℤ)) +
+        ((if inst.balance xv < 0 then (-inst.balance xv).toNat else 0 : ℕ) : ℤ) -
+      ((∑ u : Fin inst.n, (f u xv : ℤ)) +
+        ((if 0 < inst.balance xv then (inst.balance xv).toNat else 0 : ℕ) : ℤ)) = 0
+    split_ifs <;> omega
+  · have hxn : x.val = inst.n := by omega
+    rw [Fin.sum_univ_castSucc, Fin.sum_univ_castSucc]
+    have hsum_eq :
+        (∑ w : Fin inst.n,
+          ((if 0 < inst.balance w then (inst.balance w).toNat else 0 : ℕ) : ℤ)) -
+        (∑ u : Fin inst.n,
+          ((if inst.balance u < 0 then (-inst.balance u).toNat else 0 : ℕ) : ℤ)) = 0 := by
+      rw [← Finset.sum_sub_distrib]
+      have hpt : ∀ v : Fin inst.n,
+          ((if 0 < inst.balance v then (inst.balance v).toNat else 0 : ℕ) : ℤ) -
+            ((if inst.balance v < 0 then (-inst.balance v).toNat else 0 : ℕ) : ℤ) =
+            inst.balance v := fun v => by split_ifs <;> omega
+      rw [Finset.sum_congr rfl fun v _ => hpt v, hbal0]
+    simp only [extendFlowToPhase1Fn, phase1Network, hxn, Nat.lt_irrefl, ↓reduceDIte, Fin.val_last,
+      Fin.val_castSucc, Fin.is_lt, Nat.cast_zero, add_zero]
+    exact hsum_eq
+
 private def extendFlowToPhase1 (inst : CostFlowInstance) (f : inst.toCostNetwork.Flow) :
     (phase1Network inst).Flow where
-  toFun u v :=
-    if hu : u.val < inst.n then
-      if hv : v.val < inst.n then f ⟨u.val, hu⟩ ⟨v.val, hv⟩
-      else if inst.balance ⟨u.val, hu⟩ < 0 then (-inst.balance ⟨u.val, hu⟩).toNat else 0
-    else
-      if hv : v.val < inst.n then
-        if 0 < inst.balance ⟨v.val, hv⟩ then (inst.balance ⟨v.val, hv⟩).toNat else 0
-      else 0
-  le_cap u v := by
-    dsimp only [phase1Network]
-    split_ifs
-    · exact f.le_cap _ _
-    · exact le_rfl
-    · exact le_rfl
-    · exact le_rfl
-    · exact le_rfl
-    · exact le_rfl
-  balance_eq x := by
-    have hbal0 : (∑ v : Fin inst.n, inst.balance v) = 0 := by
-      have h : (∑ v : Fin inst.n, inst.balance v) =
-          ∑ v : Fin inst.n, ((∑ w : Fin inst.n, (f v w : ℤ)) - ∑ u : Fin inst.n, (f u v : ℤ)) :=
-        Finset.sum_congr rfl fun v _ => (f.balance_eq v).symm
-      rw [h, Finset.sum_sub_distrib, Finset.sum_comm, sub_self]
-    by_cases hx : x.val < inst.n
-    · let xv : Fin inst.n := ⟨x.val, hx⟩
-      rw [Fin.sum_univ_castSucc, Fin.sum_univ_castSucc]
-      have hout_i :
-          (∑ w : Fin inst.n,
-            ((if hu : x.val < inst.n then
-                if hv : w.castSucc.val < inst.n then f ⟨x.val, hu⟩ ⟨w.castSucc.val, hv⟩
-                else if inst.balance ⟨x.val, hu⟩ < 0 then (-inst.balance ⟨x.val, hu⟩).toNat else 0
-              else
-                if hv : w.castSucc.val < inst.n then
-                  if 0 < inst.balance ⟨w.castSucc.val, hv⟩ then
-                    (inst.balance ⟨w.castSucc.val, hv⟩).toNat else 0
-                else 0 : ℕ) : ℤ)) = ∑ w : Fin inst.n, (f xv w : ℤ) :=
-        Finset.sum_congr rfl fun w _ => by simp [hx, w.isLt, xv]
-      have hin_i :
-          (∑ u : Fin inst.n,
-            ((if hu : u.castSucc.val < inst.n then
-                if hv : x.val < inst.n then f ⟨u.castSucc.val, hu⟩ ⟨x.val, hv⟩
-                else if inst.balance ⟨u.castSucc.val, hu⟩ < 0 then
-                  (-inst.balance ⟨u.castSucc.val, hu⟩).toNat else 0
-              else
-                if hv : x.val < inst.n then
-                  if 0 < inst.balance ⟨x.val, hv⟩ then (inst.balance ⟨x.val, hv⟩).toNat else 0
-                else 0 : ℕ) : ℤ)) = ∑ u : Fin inst.n, (f u xv : ℤ) :=
-        Finset.sum_congr rfl fun u _ => by simp [hx, u.isLt, xv]
-      have hfb := f.balance_eq xv
-      simp only [CostFlowInstance.toCostNetwork] at hfb
-      rw [hout_i, hin_i]
-      simp only [Fin.val_last, Nat.lt_irrefl, ↓reduceDIte, hx, phase1Network]
-      change (∑ w : Fin inst.n, (f xv w : ℤ)) +
-          ((if inst.balance xv < 0 then (-inst.balance xv).toNat else 0 : ℕ) : ℤ) -
-        ((∑ u : Fin inst.n, (f u xv : ℤ)) +
-          ((if 0 < inst.balance xv then (inst.balance xv).toNat else 0 : ℕ) : ℤ)) = 0
-      split_ifs <;> omega
-    · have hxn : x.val = inst.n := by omega
-      rw [Fin.sum_univ_castSucc, Fin.sum_univ_castSucc]
-      have hsum_eq :
-          (∑ w : Fin inst.n,
-            ((if 0 < inst.balance w then (inst.balance w).toNat else 0 : ℕ) : ℤ)) -
-          (∑ u : Fin inst.n,
-            ((if inst.balance u < 0 then (-inst.balance u).toNat else 0 : ℕ) : ℤ)) = 0 := by
-        rw [← Finset.sum_sub_distrib]
-        have hpt : ∀ v : Fin inst.n,
-            ((if 0 < inst.balance v then (inst.balance v).toNat else 0 : ℕ) : ℤ) -
-              ((if inst.balance v < 0 then (-inst.balance v).toNat else 0 : ℕ) : ℤ) =
-              inst.balance v := fun v => by split_ifs <;> omega
-        rw [Finset.sum_congr rfl fun v _ => hpt v, hbal0]
-      simp only [phase1Network, hxn, Nat.lt_irrefl, ↓reduceDIte, Fin.val_last, Fin.val_castSucc,
-        Fin.is_lt, Nat.cast_zero, add_zero]
-      exact hsum_eq
+  toFun := extendFlowToPhase1Fn inst f
+  le_cap := extendFlowToPhase1_le_cap inst f
+  balance_eq := extendFlowToPhase1_balance_eq inst f
 
 private def restrictPhase1Flow (inst : CostFlowInstance) (g : (phase1Network inst).Flow)
     (hsat : ∀ v : Fin inst.n,
@@ -2584,11 +2584,11 @@ theorem CostFlowInstance.solve_eq_none_iff (inst : CostFlowInstance) :
         have he1 : ∀ v : Fin inst.n,
             (extendFlowToPhase1 inst f) r ⟨v.val, Nat.lt_succ_of_lt v.isLt⟩ =
               M₁.cap r ⟨v.val, Nat.lt_succ_of_lt v.isLt⟩ := fun v => by
-          simp [extendFlowToPhase1, M₁, phase1Network, r, v.isLt]
+          simp [extendFlowToPhase1, extendFlowToPhase1Fn, M₁, phase1Network, r, v.isLt]
         have he2 : ∀ v : Fin inst.n,
             (extendFlowToPhase1 inst f) ⟨v.val, Nat.lt_succ_of_lt v.isLt⟩ r =
               M₁.cap ⟨v.val, Nat.lt_succ_of_lt v.isLt⟩ r := fun v => by
-          simp [extendFlowToPhase1, M₁, phase1Network, r, v.isLt]
+          simp [extendFlowToPhase1, extendFlowToPhase1Fn, M₁, phase1Network, r, v.isLt]
         have hcap_art : ∀ v : Fin inst.n,
             (g r ⟨v.val, Nat.lt_succ_of_lt v.isLt⟩ : ℤ) ≤
               (M₁.cap r ⟨v.val, Nat.lt_succ_of_lt v.isLt⟩ : ℤ) ∧
@@ -3205,31 +3205,28 @@ private def curAddr (n : ℕ) : ℕ := piAddr n + (n + 1)
 private def ordAddr (n : ℕ) : ℕ := curAddr n + (n + 1)
 private def outAddr (n : ℕ) : ℕ := ordAddr n + (n + 1)
 
-private theorem capAddr_le_scCost (n : ℕ) : capAddr n ≤ scCostAddr n := by
-  unfold scCostAddr; omega
-private theorem capAddr_le_flow (n : ℕ) : capAddr n ≤ flowAddr n := by
-  unfold flowAddr scCostAddr; omega
-private theorem capAddr_le_ex (n : ℕ) : capAddr n ≤ exAddr n := by
-  unfold exAddr flowAddr scCostAddr; omega
-private theorem capAddr_le_pi (n : ℕ) : capAddr n ≤ piAddr n := by
-  unfold piAddr exAddr flowAddr scCostAddr; omega
-private theorem capAddr_le_cur (n : ℕ) : capAddr n ≤ curAddr n := by
-  unfold curAddr piAddr exAddr flowAddr scCostAddr; omega
-private theorem capAddr_le_ord (n : ℕ) : capAddr n ≤ ordAddr n := by
-  unfold ordAddr curAddr piAddr exAddr flowAddr scCostAddr; omega
+attribute [local wram_arith]
+  inCostAddr inBalAddr capAddr scCostAddr flowAddr exAddr piAddr curAddr ordAddr outAddr
+
+private theorem capAddr_le_scCost (n : ℕ) : capAddr n ≤ scCostAddr n := by wram_omega
+private theorem capAddr_le_flow (n : ℕ) : capAddr n ≤ flowAddr n := by wram_omega
+private theorem capAddr_le_ex (n : ℕ) : capAddr n ≤ exAddr n := by wram_omega
+private theorem capAddr_le_pi (n : ℕ) : capAddr n ≤ piAddr n := by wram_omega
+private theorem capAddr_le_cur (n : ℕ) : capAddr n ≤ curAddr n := by wram_omega
+private theorem capAddr_le_ord (n : ℕ) : capAddr n ≤ ordAddr n := by wram_omega
 
 private theorem cap_ne_scCost {n a b : ℕ} (ha : a < (n + 1) * (n + 1)) :
-    capAddr n + a ≠ scCostAddr n + b := by unfold scCostAddr; omega
+    capAddr n + a ≠ scCostAddr n + b := by wram_omega
 private theorem cap_ne_flow {n a b : ℕ} (ha : a < (n + 1) * (n + 1)) :
-    capAddr n + a ≠ flowAddr n + b := by unfold flowAddr scCostAddr; omega
+    capAddr n + a ≠ flowAddr n + b := by wram_omega
 private theorem scCost_ne_flow {n a b : ℕ} (ha : a < (n + 1) * (n + 1)) :
-    scCostAddr n + a ≠ flowAddr n + b := by unfold flowAddr scCostAddr; omega
+    scCostAddr n + a ≠ flowAddr n + b := by wram_omega
 private theorem ex_ne_cur {n a b : ℕ} (ha : a < n + 1) :
-    exAddr n + a ≠ curAddr n + b := by unfold curAddr piAddr; omega
+    exAddr n + a ≠ curAddr n + b := by wram_omega
 private theorem ex_ne_ord {n a b : ℕ} (ha : a < n + 1) :
-    exAddr n + a ≠ ordAddr n + b := by unfold ordAddr curAddr piAddr; omega
+    exAddr n + a ≠ ordAddr n + b := by wram_omega
 private theorem cur_ne_ord {n a b : ℕ} (ha : a < n + 1) :
-    curAddr n + a ≠ ordAddr n + b := by unfold ordAddr; omega
+    curAddr n + a ≠ ordAddr n + b := by wram_omega
 
 private theorem init_mem_n (inst : CostFlowInstance) :
     (Data.init inst.encode : Data 38).mem 1 = inst.n := rfl
@@ -3334,7 +3331,7 @@ private theorem signed_fits_cost_bound {inst : CostFlowInstance} {w : ℕ}
   have hB : (12 * inst.n + 14) * (inst.n + 2) * (inst.maxAbsCost + 1) ≤
       (24 * inst.n + 2) * (inst.n + 2) * (inst.maxAbsCost + 1) := by gcongr
   have hC : (24 * inst.n + 2) * (inst.n + 2) * (inst.maxAbsCost + 1) + 1 ≤
-      (24 * inst.n + 2) * (inst.n + 2) * (inst.maxAbsCost + 2) := by nlinarith
+      (24 * inst.n + 2) * (inst.n + 2) * (inst.maxAbsCost + 2) := by nlinarith only []
   have hD : 8 * (z.natAbs + 1) ≤
       8 * ((24 * inst.n + 2) * (inst.n + 2) * (inst.maxAbsCost + 2)) :=
     Nat.mul_le_mul_left 8 (by omega)
@@ -3350,7 +3347,7 @@ private theorem signed_fits_ex_bound {inst : CostFlowInstance} {w : ℕ}
   unfold CostFlowInstance.wordBound
   have h1 : 1 ≤ (inst.n + 1) ^ 2 := Nat.one_le_pow 2 _ (Nat.succ_pos _)
   have h2 : 8 * (2 * (inst.n + 1) ^ 2 * inst.maxCap + 1) ≤
-      16 * (inst.n + 1) ^ 2 * (inst.maxCap + 2) := by nlinarith
+      16 * (inst.n + 1) ^ 2 * (inst.maxCap + 2) := by nlinarith only [h1]
   omega
 
 private theorem fits_val_of_ex_bound {inst : CostFlowInstance} {w k : ℕ}
@@ -3359,7 +3356,7 @@ private theorem fits_val_of_ex_bound {inst : CostFlowInstance} {w k : ℕ}
   refine hw.of_le ?_
   unfold CostFlowInstance.wordBound
   have h1 : 1 ≤ (inst.n + 1) ^ 2 := Nat.one_le_pow 2 _ (Nat.succ_pos _)
-  nlinarith
+  nlinarith only [hk, h1]
 
 private theorem fits_val_of_cost_bound {inst : CostFlowInstance} {w k : ℕ}
     (hw : Fits w inst.wordBound) (hn : 0 < inst.n)
@@ -3465,49 +3462,57 @@ private theorem CtxInv.mem_cost {inst : CostFlowInstance} {x : Data 38} (hx : Ct
     x.mem (inCostAddr inst.n + (u.val * inst.n + v.val)) = Signed.encode (inst.cost u v) := by
   have hlt : u.val * inst.n + v.val < inst.n * inst.n := List.mul_add_lt_sq u.isLt v.isLt
   have h2 : 2 * inst.n * inst.n = inst.n * inst.n + inst.n * inst.n := by ring
-  rw [hx.mem_input _ (by unfold inCostAddr capAddr; omega)]
+  rw [hx.mem_input _ (by wram_omega)]
   exact init_mem_cost inst u v
 
 private theorem CtxInv.mem_bal {inst : CostFlowInstance} {x : Data 38} (hx : CtxInv inst x)
     (v : Fin inst.n) : x.mem (inBalAddr inst.n + v.val) = Signed.encode (inst.balance v) := by
-  rw [hx.mem_input _ (by unfold inBalAddr capAddr; have := v.isLt; omega)]
+  rw [hx.mem_input _ (by wram_omega [v.isLt])]
   exact init_mem_bal inst v
 
-private theorem capAddr_le_outAddr (n : ℕ) : capAddr n ≤ outAddr n := by
-  unfold outAddr ordAddr curAddr piAddr exAddr flowAddr scCostAddr capAddr; omega
+private theorem capAddr_le_outAddr (n : ℕ) : capAddr n ≤ outAddr n := by wram_omega
+
+private theorem fits_addr_of_le_2n {inst : CostFlowInstance} {w k : ℕ} (hw : Fits w inst.wordBound)
+    (hk : k ≤ 2 * inst.n + 2) : Fits w k :=
+  fits_addr hw (by nlinarith only [hk])
+
+private theorem fits_addr_of_le_sq {inst : CostFlowInstance} {w k : ℕ} (hw : Fits w inst.wordBound)
+    (hk : k ≤ (inst.n + 1) * (inst.n + 1)) : Fits w k :=
+  fits_addr hw (by nlinarith only [hk])
 
 private theorem fits_capAddr_add {inst : CostFlowInstance} {w k : ℕ} (hw : Fits w inst.wordBound)
     (hk : k ≤ (inst.n + 1) * (inst.n + 1)) : Fits w (capAddr inst.n + k) :=
-  fits_addr hw (by unfold capAddr; nlinarith)
+  fits_addr hw (by unfold capAddr; nlinarith only [hk])
 
 private theorem fits_scCostAddr_add {inst : CostFlowInstance} {w k : ℕ} (hw : Fits w inst.wordBound)
     (hk : k ≤ (inst.n + 1) * (inst.n + 1)) : Fits w (scCostAddr inst.n + k) :=
-  fits_addr hw (by unfold scCostAddr capAddr; nlinarith)
+  fits_addr hw (by unfold scCostAddr capAddr; nlinarith only [hk])
 
 private theorem fits_flowAddr_add {inst : CostFlowInstance} {w k : ℕ} (hw : Fits w inst.wordBound)
     (hk : k ≤ (inst.n + 1) * (inst.n + 1)) : Fits w (flowAddr inst.n + k) :=
-  fits_addr hw (by unfold flowAddr scCostAddr capAddr; nlinarith)
+  fits_addr hw (by unfold flowAddr scCostAddr capAddr; nlinarith only [hk])
 
 private theorem fits_exAddr_add {inst : CostFlowInstance} {w k : ℕ} (hw : Fits w inst.wordBound)
     (hk : k ≤ inst.n + 1) : Fits w (exAddr inst.n + k) :=
-  fits_addr hw (by unfold exAddr flowAddr scCostAddr capAddr; nlinarith)
+  fits_addr hw (by unfold exAddr flowAddr scCostAddr capAddr; nlinarith only [hk])
 
 private theorem fits_piAddr_add {inst : CostFlowInstance} {w k : ℕ} (hw : Fits w inst.wordBound)
     (hk : k ≤ inst.n + 1) : Fits w (piAddr inst.n + k) :=
-  fits_addr hw (by unfold piAddr exAddr flowAddr scCostAddr capAddr; nlinarith)
+  fits_addr hw (by unfold piAddr exAddr flowAddr scCostAddr capAddr; nlinarith only [hk])
 
 private theorem fits_curAddr_add {inst : CostFlowInstance} {w k : ℕ} (hw : Fits w inst.wordBound)
     (hk : k ≤ inst.n + 1) : Fits w (curAddr inst.n + k) :=
-  fits_addr hw (by unfold curAddr piAddr exAddr flowAddr scCostAddr capAddr; nlinarith)
+  fits_addr hw (by unfold curAddr piAddr exAddr flowAddr scCostAddr capAddr; nlinarith only [hk])
 
 private theorem fits_ordAddr_add {inst : CostFlowInstance} {w k : ℕ} (hw : Fits w inst.wordBound)
     (hk : k ≤ inst.n + 1) : Fits w (ordAddr inst.n + k) :=
-  fits_addr hw (by unfold ordAddr curAddr piAddr exAddr flowAddr scCostAddr capAddr; nlinarith)
+  fits_addr hw (by
+    unfold ordAddr curAddr piAddr exAddr flowAddr scCostAddr capAddr; nlinarith only [hk])
 
 private theorem fits_outAddr_add {inst : CostFlowInstance} {w k : ℕ} (hw : Fits w inst.wordBound)
     (hk : k ≤ inst.n * inst.n + inst.n + 4) : Fits w (outAddr inst.n + k) :=
   fits_addr hw (by
-    unfold outAddr ordAddr curAddr piAddr exAddr flowAddr scCostAddr capAddr; nlinarith)
+    unfold outAddr ordAddr curAddr piAddr exAddr flowAddr scCostAddr capAddr; nlinarith only [hk])
 
 private theorem exec_loop_count_zero (w : ℕ) {rLim : Fin 38} {bound : ℕ}
     (body : Code .standard 38) (rIdx : Fin 38) (stepB : ℕ)
@@ -3547,15 +3552,11 @@ private theorem setupCode_spec (inst : CostFlowInstance) {w : ℕ} (hw : Fits w 
   have h8 : piAddr inst.n + (inst.n + 1) = curAddr inst.n := rfl
   have h9 : curAddr inst.n + (inst.n + 1) = ordAddr inst.n := rfl
   have h10 : ordAddr inst.n + (inst.n + 1) = outAddr inst.n := rfl
-  refine WP.exists_execWithin ?_
+  have _ := fits_addr hw le_rfl
   wram_exec [setupCode, init_mem_n inst, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10,
-    fits_addr hw (by omega : 0 ≤ _), fits_addr hw (by omega : 1 ≤ _),
-    fits_addr hw (by omega : 2 ≤ _), fits_addr hw (by nlinarith : inst.n * inst.n ≤ _),
-    fits_addr hw (by unfold inCostAddr; nlinarith : inCostAddr inst.n ≤ _),
-    fits_addr hw (by unfold inBalAddr; nlinarith : inBalAddr inst.n ≤ _),
+    fits_addr hw (by unfold inCostAddr; nlinarith only [] : inCostAddr inst.n ≤ _),
+    fits_addr hw (by unfold inBalAddr; nlinarith only [] : inBalAddr inst.n ≤ _),
     (by simpa using fits_capAddr_add hw (Nat.zero_le _) : Fits w (capAddr inst.n)),
-    fits_addr hw (by nlinarith : inst.n + 1 ≤ _),
-    fits_addr hw (by nlinarith : (inst.n + 1) * (inst.n + 1) ≤ _),
     (by simpa using fits_scCostAddr_add hw (Nat.zero_le _) : Fits w (scCostAddr inst.n)),
     (by simpa using fits_flowAddr_add hw (Nat.zero_le _) : Fits w (flowAddr inst.n)),
     (by simpa using fits_exAddr_add hw (Nat.zero_le _) : Fits w (exAddr inst.n)),
@@ -3601,7 +3602,7 @@ private theorem fits_balance_parts (inst : CostFlowInstance) {w k : ℕ}
   have hbal_fit : Fits w (Signed.encode (inst.balance u)) :=
     hin.2 _ (List.mem_cons_of_mem _ (List.mem_append_right _ (List.mem_map.mpr
       ⟨u, List.mem_finRange u, rfl⟩)))
-  exact ⟨fits_addr hw (by unfold inBalAddr; nlinarith),
+  exact ⟨fits_addr hw (by unfold inBalAddr; nlinarith only [hlt]),
     hbal_fit.of_le (by rw [← Signed.encode_div_two]; exact Nat.div_le_self _ 2),
     by split_ifs <;> exact fits_addr hw (by omega)⟩
 
@@ -3619,31 +3620,26 @@ private theorem triple_write_step {m : ℕ → ℕ} {b1 b2 b3 L k v1 v2 v3 : ℕ
   dsimp only [m']
   rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hi) with hi' | hik
   · refine ⟨?_, ?_, ?_⟩
-    · rw [Function.update_of_ne (h13 i k (by omega) hk),
-        Function.update_of_ne (h12 i k (by omega) hk), Function.update_of_ne (by omega)]
+    · update_simp [h13 i k (by omega) hk, h12 i k (by omega) hk]
       exact (hprev i hi').1
-    · rw [Function.update_of_ne (h23 i k (by omega) hk), Function.update_of_ne (by omega),
-        Function.update_of_ne (Ne.symm (h12 k i hk (by omega)))]
+    · update_simp [h23 i k (by omega) hk, h12 k i hk (by omega)]
       exact (hprev i hi').2.1
-    · rw [Function.update_of_ne (by omega),
-        Function.update_of_ne (Ne.symm (h23 k i hk (by omega))),
-        Function.update_of_ne (Ne.symm (h13 k i hk (by omega)))]
+    · update_simp [h23 k i hk (by omega), h13 k i hk (by omega)]
       exact (hprev i hi').2.2
   · subst hik
     refine ⟨?_, ?_, ?_⟩
-    · rw [Function.update_of_ne (h13 i i hk hk), Function.update_of_ne (h12 i i hk hk),
-        Function.update_self, hk1]
-    · rw [Function.update_of_ne (h23 i i hk hk), Function.update_self, hk2]
-    · rw [Function.update_self, hk3]
+    · update_simp [h13 i i hk hk, h12 i i hk hk]
+      exact hk1
+    · update_simp [h23 i i hk hk]
+      exact hk2
+    · update_simp
+      exact hk3
 
 private theorem zeroNOutCode_spec (inst : CostFlowInstance) {w : ℕ} (hw : Fits w inst.wordBound)
     (hn0 : inst.n = 0) {x : Data 38} (hx : CtxInv inst x) :
     ∃ y, ExecWithin w zeroNOutCode x y 3 ∧ CtxInv inst y ∧
       outputList y.mem (y.regs outBase) = inst.answerWords := by
-  have hf_o1 : Fits w (outAddr inst.n + 1) :=
-    fits_addr hw (by
-      unfold outAddr ordAddr curAddr piAddr exAddr flowAddr scCostAddr capAddr; nlinarith)
-  refine WP.exists_execWithin ?_
+  have hf_o1 : Fits w (outAddr inst.n + 1) := fits_outAddr_add hw (by omega)
   wram_exec [zeroNOutCode, hx.houtBase, hx.hcOne, hf_o1]
   have hge := capAddr_le_outAddr inst.n
   have hy_ctx : CtxInv inst
@@ -3663,7 +3659,6 @@ private theorem infeasOutCode_spec (inst : CostFlowInstance) {w : ℕ} {x : Data
     (hx : CtxInv inst x) :
     ∃ y, ExecWithin w infeasOutCode x y 1 ∧ CtxInv inst y ∧
       outputList y.mem (y.regs outBase) = [] := by
-  refine WP.exists_execWithin ?_
   wram_exec [infeasOutCode, hx.houtBase, hx.hcZero]
   have hy_ctx : CtxInv inst (x.write (outAddr inst.n) 0) :=
     hx.write_ge (capAddr_le_outAddr inst.n) 0
@@ -3700,7 +3695,8 @@ private theorem capSumLoop_spec (inst : CostFlowInstance) {w : ℕ} (hw : Fits w
       have hsum_le : t.regs rPos + entry v ≤ inst.n * inst.maxCap := by
         rw [htpos]; exact fin_filter_insert_sum_le entry inst.maxCap hcap_le hjlt
       obtain ⟨t', ht'ex, ht'c, ht'm, ht'u, ht'rel, ht'del, ht'rc, ht'exr, ht'pos, ht'v⟩ :=
-        hbody t v htc htu hj (fits_val_of_ex_bound hw (by nlinarith)) (fits_addr hw (by nlinarith))
+        hbody t v htc htu hj (fits_val_of_ex_bound hw (by nlinarith only [hsum_le]))
+          (fits_addr_of_le_2n hw (by omega))
       exact ⟨t', ht'ex, ⟨ht'c, ht'm.trans htmem, ht'u, ht'rel.trans htrel, ht'del.trans htdel,
         ht'rc.trans htrc, ht'exr.trans htex,
         by rw [ht'pos, Finset.filter_fin_lt_succ hjlt, Finset.sum_insert hnv, htpos]; omega⟩, ht'v⟩)
@@ -3718,13 +3714,9 @@ private theorem rowCapLoop_spec (inst : CostFlowInstance) {w : ℕ} (hw : Fits w
       y.regs rPos = ∑ v : Fin inst.n, inst.cap u v :=
   capSumLoop_spec inst hw u rowCapBody (inst.cap u) (inst.cap_le_maxCap u)
     (fun t v htc htu htv hf_pos hf_j1 => by
-      have hlt_u := u.isLt; have hlt_v := v.isLt
-      have hf1 : Fits w (u.val * inst.n) := fits_addr hw (by nlinarith)
-      have hf2 : Fits w (u.val * inst.n + v.val) := fits_addr hw (by nlinarith)
-      have hf3 : Fits w (2 + (u.val * inst.n + v.val)) := fits_addr hw (by nlinarith)
-      refine WP.exists_execWithin ?_
+      have _ := fits_addr hw le_rfl
       wram_exec [rowCapBody, htv, htc.hrNOrig, htu, htc.hcTwo, htc.mem_cap u v, htc.hcOne,
-        hf1, hf2, hf3, hf_pos, hf_j1]
+        hf_pos, hf_j1]
       exact ⟨(((((htc.set (by decide) _).set (by decide) _).set (by decide) _).set
           (by decide) _).set (by decide) _).set (by decide) _, rfl, by wram_simp [htu],
         by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp⟩)
@@ -3740,13 +3732,9 @@ private theorem colCapLoop_spec (inst : CostFlowInstance) {w : ℕ} (hw : Fits w
       y.regs rPos = ∑ v : Fin inst.n, inst.cap v u :=
   capSumLoop_spec inst hw u colCapBody (fun v => inst.cap v u) (fun v => inst.cap_le_maxCap v u)
     (fun t v htc htu htv hf_pos hf_j1 => by
-      have hlt_u := u.isLt; have hlt_v := v.isLt
-      have hf1 : Fits w (v.val * inst.n) := fits_addr hw (by nlinarith)
-      have hf2 : Fits w (v.val * inst.n + u.val) := fits_addr hw (by nlinarith)
-      have hf3 : Fits w (2 + (v.val * inst.n + u.val)) := fits_addr hw (by nlinarith)
-      refine WP.exists_execWithin ?_
+      have _ := fits_addr hw le_rfl
       wram_exec [colCapBody, htv, htc.hrNOrig, htu, htc.hcTwo, htc.mem_cap v u, htc.hcOne,
-        hf1, hf2, hf3, hf_pos, hf_j1]
+        hf_pos, hf_j1]
       exact ⟨(((((htc.set (by decide) _).set (by decide) _).set (by decide) _).set
           (by decide) _).set (by decide) _).set (by decide) _, rfl, by wram_simp [htu],
         by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp⟩)
@@ -3819,7 +3807,7 @@ private theorem balCheckBranch_tail_spec (inst : CostFlowInstance) {w : ℕ}
   · have hle_cap : (inst.balance u).natAbs ≤ capSum := not_lt.mp hlt_cap
     have hacc_u : accPart u = (inst.balance u).natAbs := by rw [hacc_eq, ite_eq_left hle_cap]
     have hf_add : Fits w (s₁.regs rAcc + (inst.balance u).natAbs) :=
-      fits_val_of_ex_bound hw (by rw [← hacc_u]; nlinarith)
+      fits_val_of_ex_bound hw (by rw [← hacc_u]; nlinarith only [hsum_le])
     have hadd_ex : ExecWithin (B := .standard) w (ram[ rAcc ← rAcc + rEx ]) t₁
         (t₁.set rAcc (s₁.regs rAcc + (inst.balance u).natAbs)) 1 := by
       have h := ExecWithin.bin (w := w) (x := t₁) (f := .add) (d := rAcc) (i := rAcc) (j := rEx)
@@ -3917,14 +3905,13 @@ private theorem balCheckBody_spec (inst : CostFlowInstance) {w : ℕ}
     · exact Nat.zero_le _
   have hbal_mem : s.mem (inBalAddr inst.n + k) = Signed.encode (inst.balance u) := hsc.mem_bal u
   obtain ⟨hf_ibk, hf_mag, hf_sgn⟩ := fits_balance_parts inst hw hin hlt
-  have hf_k1 : Fits w (k + 1) := fits_addr hw (by nlinarith)
+  have hf_k1 : Fits w (k + 1) := fits_addr_of_le_2n hw (by omega)
   have hpre : ∃ s₁, ExecWithin w balCheckPre s s₁ 6 ∧
       CtxInv inst s₁ ∧ s₁.mem = s.mem ∧ s₁.regs rU = k ∧
       s₁.regs rRel = s.regs rRel ∧ s₁.regs rDelta = s.regs rDelta ∧ s₁.regs rRc = s.regs rRc ∧
       s₁.regs rEx = (inst.balance u).natAbs ∧
       s₁.regs rCur = (if inst.balance u < 0 then 1 else 0) ∧
       s₁.regs rPos = 0 ∧ s₁.regs rV = 0 := by
-    refine WP.exists_execWithin ?_
     wram_exec [balCheckPre, hk, hsc.hrInBal, hbal_mem, hsc.hcTwo, hsc.hcZero,
       Signed.encode_div_two, Signed.encode_mod_two, hf_ibk, hf_mag, hf_sgn]
     exact ⟨(((((hsc.set (by decide) _).set (by decide) _).set (by decide) _).set
@@ -3962,7 +3949,6 @@ private theorem balCheckCode_spec (inst : CostFlowInstance) {w : ℕ}
     s.regs rDelta = ∑ u ∈ Finset.univ.filter (fun u : Fin inst.n => u.val < k), posBalPart inst u ∧
     s.regs rRc = ∑ u ∈ Finset.univ.filter (fun u : Fin inst.n => u.val < k), negBalPart inst u
   have hinit : ∃ x₁, ExecWithin w balCheckInit x x₁ 4 ∧ BInv 0 x₁ ∧ x₁.regs rU = 0 := by
-    refine WP.exists_execWithin ?_
     wram_exec [balCheckInit, hx.hcOne, hx.hcZero]
     refine ⟨⟨(((hx.set (by decide) _).set (by decide) _).set (by decide) _).set (by decide) _,
       rfl, by simp [Data.set_regs_of_ne, Data.set_regs_self],
@@ -4048,11 +4034,11 @@ private theorem WorkRep.of_agree_lt_ex {n N : ℕ} {M : CostNetwork (Fin N) ℤ}
   have hsq : N * N ≤ (n + 1) * (n + 1) := Nat.mul_le_mul hN hN
   refine ⟨fun u v => ?_, fun u v => ?_, fun u v => ?_⟩
   · have := List.mul_add_lt_sq u.isLt v.isLt
-    rw [hlt _ (by unfold exAddr flowAddr scCostAddr; omega)]; exact hrep.hcap u v
+    rw [hlt _ (by wram_omega)]; exact hrep.hcap u v
   · have := List.mul_add_lt_sq u.isLt v.isLt
-    rw [hlt _ (by unfold exAddr flowAddr; omega)]; exact hrep.hcost u v
+    rw [hlt _ (by wram_omega)]; exact hrep.hcost u v
   · have := List.mul_add_lt_sq u.isLt v.isLt
-    rw [hlt _ (by unfold exAddr; omega)]; exact hrep.hflow u v
+    rw [hlt _ (by wram_omega)]; exact hrep.hflow u v
 
 private theorem phase1ZeroLoop_spec (inst : CostFlowInstance) {w : ℕ} (hw : Fits w inst.wordBound)
     {x : Data 38} (hx : CtxInv inst x)
@@ -4073,10 +4059,9 @@ private theorem phase1ZeroLoop_spec (inst : CostFlowInstance) {w : ℕ} (hw : Fi
     (fun s _ hs => hs.2.2.2.1)
     (fun k s hlt hk ⟨hsc, hsn, hs2n, hsrc, hsm⟩ => by
       have hkm : k < (inst.n + 1) * (inst.n + 1) := hlt
-      refine WP.exists_execWithin ?_
       wram_exec [phase1ZeroBody, hk, hsc.hbaseCap, hsc.hbaseScCost, hsc.hbaseFlow, hsc.hcZero,
         hsc.hcOne, fits_capAddr_add hw hkm.le, fits_scCostAddr_add hw hkm.le,
-        fits_flowAddr_add hw hkm.le, fits_addr hw (by nlinarith : k + 1 ≤ _)]
+        fits_flowAddr_add hw hkm.le, fits_addr_of_le_sq hw hkm]
       refine ⟨⟨((((((hsc.set (by decide) _).write_ge (by omega) _).set (by decide) _).write_ge
           ((capAddr_le_scCost inst.n).trans (Nat.le_add_right _ _)) _).set (by decide) _).write_ge
           ((capAddr_le_flow inst.n).trans (Nat.le_add_right _ _)) _).set (by decide) _,
@@ -4127,20 +4112,13 @@ private theorem phase1CopyLoop_spec (inst : CostFlowInstance) {w : ℕ} (hw : Fi
         exec_loop_count_zero w phase1CopyRowBody rV 9 InnerP
         (fun t _ ht => ht.1.hrNOrig)
         (fun kv t hvlt hkv ⟨htc, htn, ht2n, htu, htge, htcap⟩ => by
-          have hf1 : Fits w (ku * inst.n) := fits_addr hw (by nlinarith)
-          have hf2 : Fits w (ku * inst.n + kv) := fits_addr hw (by nlinarith)
-          have hf3 : Fits w (2 + (ku * inst.n + kv)) := fits_addr hw (by nlinarith)
-          have hf4 : Fits w (ku * (inst.n + 1)) := fits_addr hw (by nlinarith)
-          have hf5 : Fits w (ku * (inst.n + 1) + kv) := fits_addr hw (by nlinarith)
-          have hf6 : Fits w (capAddr inst.n + (ku * (inst.n + 1) + kv)) :=
-            fits_addr hw (by unfold capAddr; nlinarith)
-          have hf_kv1 : Fits w (kv + 1) := fits_addr hw (by nlinarith)
-          refine WP.exists_execWithin ?_
-          wram_exec [phase1CopyRowBody, htu, htc.hrNOrig, hkv, htc.hcTwo,
-            htc.mem_cap ⟨ku, hult⟩ ⟨kv, hvlt⟩, htn, htc.hbaseCap, htc.hcOne,
-            hf1, hf2, hf3, hf4, hf5, hf6, hf_kv1]
+          have _ := fits_addr hw le_rfl
           have hlt_sq : ku * (inst.n + 1) + kv < (inst.n + 1) * (inst.n + 1) :=
             List.mul_add_lt_sq (by omega : ku < inst.n + 1) (by omega : kv < inst.n + 1)
+          have hf6 : Fits w (capAddr inst.n + (ku * (inst.n + 1) + kv)) :=
+            fits_capAddr_add hw hlt_sq.le
+          wram_exec [phase1CopyRowBody, htu, htc.hrNOrig, hkv, htc.hcTwo,
+            htc.mem_cap ⟨ku, hult⟩ ⟨kv, hvlt⟩, htn, htc.hbaseCap, htc.hcOne, hf6]
           refine ⟨⟨((((((((htc.set (by decide) _).set (by decide) _).set (by decide) _).set
               (by decide) _).set (by decide) _).set (by decide) _).set (by decide) _).write_ge
               (by omega) _).set (by decide) _,
@@ -4168,7 +4146,7 @@ private theorem phase1CopyLoop_spec (inst : CostFlowInstance) {w : ℕ} (hw : Fi
             have hm := hscap u v
             simp only [Data.set_mem, hm]
             split_ifs <;> first | rfl | omega⟩
-      have hinc := exec_inc_reg ht₁_c rU ht₁_u (fits_addr hw (by nlinarith))
+      have hinc := exec_inc_reg ht₁_c rU ht₁_u (fits_addr_of_le_2n hw (by omega))
       refine ⟨t₁.set rU (ku + 1), (hv0.seq (ht₁_ex.seq hinc)).mono (by ring_nf; omega),
         ⟨ht₁_c.set (by decide) _, by wram_simp [ht₁_n], by wram_simp [ht₁_2n], ht₁_ge,
           fun u v => by
@@ -4267,8 +4245,8 @@ private theorem phase1Art_write_mem (inst : CostFlowInstance) {k r_w c_w : ℕ}
       · rw [show u.val * (inst.n + 1) + w'.val = off by dsimp only [off]; rw [heq.1, heq.2],
           Function.update_self]
         exact ((hcell u w').1 heq).2
-      · rw [Function.update_of_ne (by have := hne_off u w' heq; omega),
-          Function.update_of_ne (Ne.symm (cap_ne_scCost hlt_off)), hcost u w']
+      · update_simp [hne_off u w' heq, hlt_off]
+        rw [hcost u w']
         exact ((hcell u w').2 heq).2⟩
 
 private theorem phase1Art_write_post (inst : CostFlowInstance) {k r_w c_w : ℕ}
@@ -4345,8 +4323,7 @@ private theorem phase1ArtLoop_spec (inst : CostFlowInstance) {w : ℕ}
       let v : Fin inst.n := ⟨k, hlt⟩
       have hbal_mem : s.mem (inBalAddr inst.n + k) = Signed.encode (inst.balance v) := hsc.mem_bal v
       obtain ⟨hf_ibk, hf_mag, hf_sgn⟩ := fits_balance_parts inst hw hin hlt
-      have hf_k1 : Fits w (k + 1) := fits_addr hw (by nlinarith)
-      refine WP.exists_execWithin ?_
+      have _ := fits_addr hw le_rfl
       unfold phase1ArtBody
       by_cases hpos : 0 < inst.balance v
       · have hmag_pos : 0 < (inst.balance v).natAbs := by omega
@@ -4354,11 +4331,9 @@ private theorem phase1ArtLoop_spec (inst : CostFlowInstance) {w : ℕ}
         have hmag_toNat : (inst.balance v).natAbs = (inst.balance v).toNat := by omega
         wram_exec [hk, hsc.hrInBal, hbal_mem, hsc.hcTwo, hsc.hcZero, hsc.hrNOrig, hsn,
           hsc.hbaseCap, hsc.hbaseScCost, hsdel, hsc.hcOne,
-          Signed.encode_div_two, Signed.encode_mod_two, hnot_neg, hmag_pos,
-          hf_ibk, hf_mag, hf_sgn, fits_addr hw (by nlinarith : inst.n * (inst.n + 1) ≤ _),
-          fits_addr hw (by nlinarith : inst.n * (inst.n + 1) + k ≤ _),
-          fits_capAddr_add hw (by nlinarith : inst.n * (inst.n + 1) + k ≤ _),
-          fits_scCostAddr_add hw (by nlinarith : inst.n * (inst.n + 1) + k ≤ _), hf_k1]
+          Signed.encode_div_two, Signed.encode_mod_two, hnot_neg, hmag_pos, hf_ibk, hf_mag, hf_sgn,
+          fits_capAddr_add hw (by nlinarith only [hlt] : inst.n * (inst.n + 1) + k ≤ _),
+          fits_scCostAddr_add hw (by nlinarith only [hlt] : inst.n * (inst.n + 1) + k ≤ _)]
         exact phase1Art_write_post inst (by omega) (by omega) _ _ _ _ hsc hsn hs2n hsdel
           hsfl hscap hscost fun u w' =>
           ⟨fun ⟨hu, hw'⟩ => ⟨by rw [hmag_toNat]; simp [phase1CapFn, hu, hw', hlt, hpos, v],
@@ -4370,11 +4345,9 @@ private theorem phase1ArtLoop_spec (inst : CostFlowInstance) {w : ℕ}
           have hmag_toNat : (inst.balance v).natAbs = (-inst.balance v).toNat := by omega
           wram_exec [hk, hsc.hrInBal, hbal_mem, hsc.hcTwo, hsc.hcZero, hsc.hrNOrig, hsn,
             hsc.hbaseCap, hsc.hbaseScCost, hsdel, hsc.hcOne,
-            Signed.encode_div_two, Signed.encode_mod_two, hneg, hmag_pos,
-            hf_ibk, hf_mag, hf_sgn, fits_addr hw (by nlinarith : k * (inst.n + 1) ≤ _),
-            fits_addr hw (by nlinarith : k * (inst.n + 1) + inst.n ≤ _),
-            fits_capAddr_add hw (by nlinarith : k * (inst.n + 1) + inst.n ≤ _),
-            fits_scCostAddr_add hw (by nlinarith : k * (inst.n + 1) + inst.n ≤ _), hf_k1]
+            Signed.encode_div_two, Signed.encode_mod_two, hneg, hmag_pos, hf_ibk, hf_mag, hf_sgn,
+            fits_capAddr_add hw (by nlinarith only [hlt] : k * (inst.n + 1) + inst.n ≤ _),
+            fits_scCostAddr_add hw (by nlinarith only [hlt] : k * (inst.n + 1) + inst.n ≤ _)]
           exact phase1Art_write_post inst (by omega) (by omega) _ _ _ _ hsc hsn hs2n hsdel
             hsfl hscap hscost fun u w' =>
             ⟨fun ⟨hu, hw'⟩ => ⟨by rw [hmag_toNat]; simp [phase1CapFn, hu, hw', hlt, hneg, v],
@@ -4383,8 +4356,7 @@ private theorem phase1ArtLoop_spec (inst : CostFlowInstance) {w : ℕ}
                (fun ⟨h1, h2, _⟩ => hne ⟨h1, h2⟩)⟩
         · have hmag0 : (inst.balance v).natAbs = 0 := by rw [show inst.balance v = 0 by omega]; rfl
           wram_exec [hk, hsc.hrInBal, hbal_mem, hsc.hcTwo, hsc.hcZero, hsc.hcOne,
-            Signed.encode_div_two, Signed.encode_mod_two, hneg, hmag0, hf_ibk, hf_mag, hf_sgn,
-            hf_k1]
+            Signed.encode_div_two, Signed.encode_mod_two, hneg, hmag0, hf_ibk, hf_mag, hf_sgn]
           refine ⟨⟨((((((hsc.set (by decide) _).set (by decide) _).set (by decide) _).set
               (by decide) _).set (by decide) _).set (by decide) _),
             by wram_simp [hsn], by wram_simp [hs2n], by wram_simp [hsdel], hsfl,
@@ -4429,15 +4401,12 @@ private theorem phase1PrepCode_spec (inst : CostFlowInstance) {w : ℕ}
       CtxInv inst y ∧ y.regs rN = inst.n + 1 ∧ y.regs rTwoN = 2 * (inst.n + 1) ∧
       WorkRep inst.n (inst.n + 1) (phase1Network inst)
         ⟨fun _ _ => 0, fun _ _ => Nat.zero_le _⟩ y.mem := by
-  have hf_n1 : Fits w (inst.n + 1) := fits_addr hw (by nlinarith)
-  have hf_2n1 : Fits w (2 * (inst.n + 1)) := fits_addr hw (by nlinarith)
-  have hf_sq : Fits w ((inst.n + 1) * (inst.n + 1)) := fits_addr hw (by nlinarith)
+  have _ := fits_addr hw le_rfl
   have h1 : ∃ x₁, ExecWithin w phase1PrepInit x x₁ 4 ∧ CtxInv inst x₁ ∧
       x₁.regs rN = inst.n + 1 ∧ x₁.regs rTwoN = 2 * (inst.n + 1) ∧
       x₁.regs rRc = (inst.n + 1) * (inst.n + 1) ∧ x₁.regs rIdx = 0 := by
-    refine WP.exists_execWithin ?_
-    wram_exec [phase1PrepInit, hx.hrNOrig, hx.hcOne, hx.hcZero, hf_n1,
-      show inst.n + 1 + (inst.n + 1) = 2 * (inst.n + 1) by omega, hf_2n1, hf_sq]
+    wram_exec [phase1PrepInit, hx.hrNOrig, hx.hcOne, hx.hcZero,
+      show inst.n + 1 + (inst.n + 1) = 2 * (inst.n + 1) by omega]
     exact ⟨(((hx.set (by decide) _).set (by decide) _).set (by decide) _).set (by decide) _,
       by wram_simp, by wram_simp, by wram_simp, by wram_simp⟩
   obtain ⟨x₁, hx₁_ex, hx₁_c, hx₁_n, hx₁_2n, hx₁_rc, hx₁_idx⟩ := h1
@@ -4450,16 +4419,12 @@ private theorem phase1PrepCode_spec (inst : CostFlowInstance) {w : ℕ}
     phase1CopyLoop_spec inst hw (x := x₂.set rU 0) (hx₂_c.set (by decide) _)
       (by wram_simp [hx₂_n]) (by wram_simp [hx₂_2n]) (by simp)
       fun u v => (hx₂_z _ (List.mul_add_lt_sq u.isLt v.isLt)).1
-  have hf_n2 : Fits w (inst.n + 2) := fits_addr hw (by nlinarith)
-  have hf_2n2 : Fits w (2 * (inst.n + 2)) := fits_addr hw (by nlinarith)
-  have hf_2n21 : Fits w (2 * (inst.n + 2) + 1) := fits_addr hw (by nlinarith)
   have h4 : ∃ x₄, ExecWithin w phase1ArtInit x₃ x₄ 4 ∧ CtxInv inst x₄ ∧ x₄.mem = x₃.mem ∧
       x₄.regs rN = inst.n + 1 ∧ x₄.regs rTwoN = 2 * (inst.n + 1) ∧
       x₄.regs rDelta = 2 * (inst.n + 2) + 1 ∧ x₄.regs rV = 0 := by
-    refine WP.exists_execWithin ?_
     wram_exec [phase1ArtInit, hx₃_n, hx₃_c.hcOne, hx₃_c.hcZero,
       show inst.n + 1 + 1 = inst.n + 2 by omega,
-      show inst.n + 2 + (inst.n + 2) = 2 * (inst.n + 2) by omega, hf_n2, hf_2n2, hf_2n21]
+      show inst.n + 2 + (inst.n + 2) = 2 * (inst.n + 2) by omega]
     exact ⟨(((hx₃_c.set (by decide) _).set (by decide) _).set (by decide) _).set (by decide) _,
       rfl, by wram_simp [hx₃_n], by wram_simp [hx₃_2n], by wram_simp, by wram_simp⟩
   obtain ⟨x₄, hx₄_ex, hx₄_c, hx₄_mem, hx₄_n, hx₄_2n, hx₄_del, hx₄_v⟩ := h4
@@ -4470,11 +4435,11 @@ private theorem phase1PrepCode_spec (inst : CostFlowInstance) {w : ℕ}
         rw [hx₄_mem, hx₃_ge _ (by omega)]
         exact (hx₂_z _ (List.mul_add_lt_sq u.isLt v.isLt)).2.1)
       (fun u v => by
-        rw [hx₄_mem, hx₃_ge _ (by unfold flowAddr scCostAddr; omega)]
+        rw [hx₄_mem, hx₃_ge _ (by wram_omega)]
         exact (hx₂_z _ (List.mul_add_lt_sq u.isLt v.isLt)).2.2)
   refine ⟨y, (hx₁_ex.seq (hx₂_ex.seq (hu0.seq (hx₃_ex.seq (hx₄_ex.seq hy_ex))))).mono ?_,
     hy_c, hy_n, hy_2n, hy_rep⟩
-  nlinarith
+  nlinarith only []
 
 private theorem phase1SatCheckCode_spec (inst : CostFlowInstance) {w : ℕ}
     (hw : Fits w inst.wordBound) {f : Pseudoflow (phase1Network inst)} {x : Data 38}
@@ -4496,7 +4461,6 @@ private theorem phase1SatCheckCode_spec (inst : CostFlowInstance) {w : ℕ}
     s.regs rRel = if ∀ v : Fin inst.n, v.val < k → satAt v then 1 else 0
   have hinit : ∃ x₁, ExecWithin (B := .standard) w (ram[ rRel ← cOne; rV ← cZero ]) x x₁ 2 ∧
       P 0 x₁ ∧ x₁.regs rV = 0 := by
-    refine WP.exists_execWithin ?_
     wram_exec [hx.hcOne, hx.hcZero]
     refine ⟨⟨(hx.set (by decide) _).set (by decide) _, rfl, by wram_simp [hrN], ?_⟩, by wram_simp⟩
     wram_simp; simp
@@ -4518,18 +4482,18 @@ private theorem phase1SatCheckCode_spec (inst : CostFlowInstance) {w : ℕ}
       have hf_cell : ∀ (a b : ℕ), a ≤ inst.n → b ≤ inst.n →
           Fits w (a * (inst.n + 1)) ∧ Fits w (a * (inst.n + 1) + b) ∧
           Fits w (flowAddr inst.n + (a * (inst.n + 1) + b)) ∧
-          Fits w (capAddr inst.n + (a * (inst.n + 1) + b)) := fun a b ha hb =>
-        ⟨fits_addr hw (by nlinarith), fits_addr hw (by nlinarith),
-          fits_flowAddr_add hw (by nlinarith), fits_capAddr_add hw (by nlinarith)⟩
+          Fits w (capAddr inst.n + (a * (inst.n + 1) + b)) := fun a b ha hb => by
+        have hle : a * (inst.n + 1) + b ≤ (inst.n + 1) * (inst.n + 1) := by nlinarith only [ha, hb]
+        exact ⟨fits_addr_of_le_sq hw (by omega), fits_addr_of_le_sq hw hle,
+          fits_flowAddr_add hw hle, fits_capAddr_add hw hle⟩
       obtain ⟨hf1, hf2, hf3, hf4⟩ := hf_cell inst.n k le_rfl (by omega)
       obtain ⟨hf5, hf6, hf7, hf8⟩ := hf_cell k inst.n (by omega) le_rfl
-      refine WP.exists_execWithin ?_
       unfold phase1SatCheckBody
       by_cases h1 : f.toFun r v' = (phase1Network inst).cap r v' <;>
         by_cases h2 : f.toFun v' r = (phase1Network inst).cap v' r <;>
         (wram_exec [hk, hsc.hrNOrig, hsn, hsc.hbaseFlow, hsc.hbaseCap, hsc.hcZero, hsc.hcOne,
           hm1, hm2, hm3, hm4, h1, h2, hf1, hf2, hf3, hf4, hf5, hf6, hf7, hf8,
-          fits_addr hw (by nlinarith : k + 1 ≤ _)]
+          fits_addr_of_le_2n hw (by omega : k + 1 ≤ _)]
          refine ⟨⟨hsc.of_regs_mem (fun i _ hi2 => by
              wram_simp [reg_ne_of_le_22 hi2 (by decide : 23 ≤ rV.val),
                reg_ne_of_le_22 hi2 (by decide : 23 ≤ rRel.val),
@@ -4598,17 +4562,12 @@ private theorem phase2CompactFlowPart_spec (inst : CostFlowInstance) {w : ℕ}
     ht_todo u₀ v₀ (Or.inr ⟨rfl, le_rfl⟩)
   have hcap_in : t.mem (2 + (ku * inst.n + kv)) = inst.cap u₀ v₀ := htc.mem_cap u₀ v₀
   have hlt_dst := mul_add_lt_succ_sq hult hvlt
-  refine WP.exists_execWithin ?_
+  have _ := fits_addr hw le_rfl
   wram_exec [phase2CompactFlowPart, htu, htn, htv, htc.hbaseFlow, hfl_src, htc.hrNOrig,
     htc.hcTwo, hcap_in, htc.hbaseCap,
-    fits_addr hw (by nlinarith : ku * (inst.n + 1) ≤ _),
-    fits_addr hw (by nlinarith : ku * (inst.n + 1) + kv ≤ _),
-    fits_flowAddr_add hw (by nlinarith : ku * (inst.n + 1) + kv ≤ _),
-    fits_addr hw (by nlinarith : ku * inst.n ≤ _),
-    fits_addr hw (by nlinarith : ku * inst.n + kv ≤ _),
-    fits_flowAddr_add hw (by nlinarith : ku * inst.n + kv ≤ _),
-    fits_addr hw (by nlinarith : 2 + (ku * inst.n + kv) ≤ _),
-    fits_capAddr_add hw (by nlinarith : ku * inst.n + kv ≤ _)]
+    fits_flowAddr_add hw (List.mul_add_lt_sq (by omega : ku < inst.n + 1)
+      (by omega : kv < inst.n + 1)).le,
+    fits_flowAddr_add hw hlt_dst.le, fits_capAddr_add hw hlt_dst.le]
   refine ⟨htc.of_regs_mem (fun i _ hi2 => by
       wram_simp [reg_ne_of_le_22 hi2 (by decide : 23 ≤ rAddr.val),
         reg_ne_of_le_22 hi2 (by decide : 23 ≤ rAddr2.val),
@@ -4624,12 +4583,8 @@ private theorem phase2CompactFlowPart_spec (inst : CostFlowInstance) {w : ℕ}
     · obtain rfl : u = u₀ := Fin.ext heq.1
       obtain rfl : v = v₀ := Fin.ext heq.2
       refine ⟨by rw [Data.write_mem_of_ne (Ne.symm (cap_ne_flow hlt_dst)),
-          Data.set_mem, Data.set_mem, Data.set_mem, Data.write_mem_self], ?_⟩
-      rw [Data.write_mem_self, Data.write_mem_of_ne (by
-          unfold flowAddr scCostAddr capAddr
-          have : ku * inst.n + kv < inst.n * inst.n := List.mul_add_lt_sq hult hvlt
-          nlinarith)]
-      simpa only [Data.set_mem] using hcap_in
+          Data.set_mem, Data.set_mem, Data.set_mem, Data.write_mem_self],
+        by rw [Data.write_mem_self]⟩
     · have hne : u.val * inst.n + v.val ≠ ku * inst.n + kv := fun h => heq (by
         have h1 : u = u₀ ∧ v = v₀ := List.fin_mul_add_inj.mp h
         exact ⟨congrArg Fin.val h1.1, congrArg Fin.val h1.2⟩)
@@ -4646,10 +4601,9 @@ private theorem phase2CompactFlowPart_spec (inst : CostFlowInstance) {w : ℕ}
     simpa only [Data.set_mem] using (ht_done u v huv).2.2
   · have hgt_dst : ku * inst.n + kv < u.val * (inst.n + 1) + v.val := by
       rcases huv with hgt | ⟨hu_eq, hge⟩
-      · have h1 : (ku + 1) * inst.n ≤ u.val * inst.n := Nat.mul_le_mul_right _ hgt
-        nlinarith
+      · stride_omega
       · rw [hu_eq]
-        nlinarith
+        nlinarith only [hge]
     rw [Data.write_mem_of_ne (Ne.symm (cap_ne_flow hlt_dst)),
       Data.set_mem, Data.set_mem, Data.set_mem, Data.write_mem_of_ne (by omega)]
     simpa only [Data.set_mem] using ht_todo u v (by omega)
@@ -4688,24 +4642,25 @@ private theorem phase2ScaleCostPart_spec (inst : CostFlowInstance) {w : ℕ}
   have hfac_ge : 2 * ((inst.n + 2) * (inst.maxAbsCost + 1)) ≤
       2 * (12 * inst.n + 14) * (inst.n + 2) * (inst.maxAbsCost + 1) := by
     have h2 := Nat.mul_le_mul_right (inst.maxAbsCost + 1)
-      (by nlinarith : 2 * (inst.n + 2) ≤ 2 * (12 * inst.n + 14) * (inst.n + 2))
+      (by nlinarith only [] : 2 * (inst.n + 2) ≤ 2 * (12 * inst.n + 14) * (inst.n + 2))
     linarith
   have hlt_dst := mul_add_lt_succ_sq hult hvlt
   have hf11 : Fits w (if inst.cost u₀ v₀ < 0 then 1 else 0) := by
     split_ifs <;> exact fits_addr hw (by omega)
   have hf13 : Fits w ((inst.cost u₀ v₀).natAbs * (inst.n + 1) +
       (inst.cost u₀ v₀).natAbs * (inst.n + 1)) := fits_val_of_cost_bound hw hn (by omega)
-  refine WP.exists_execWithin ?_
   wram_exec [phase2ScaleCostPart, ht₁_c.hrInCost, ht₁_idx, hcost_in₁, ht₁_c.hcTwo,
     ht₁_n, ht₁_c.hbaseScCost, ht₁_v, ht₁_c.hcOne, Signed.encode_div_two, Signed.encode_mod_two,
-    fits_addr hw (by unfold inCostAddr; nlinarith : inCostAddr inst.n + (ku * inst.n + kv) ≤ _),
-    fits_val_of_cost_bound hw hn (by nlinarith : (inst.cost u₀ v₀).natAbs ≤ _), hf11,
+    fits_addr hw (by unfold inCostAddr; nlinarith only [hlt_dst] :
+      inCostAddr inst.n + (ku * inst.n + kv) ≤ _),
+    fits_val_of_cost_bound hw hn ((Nat.le_mul_of_pos_right _ (Nat.succ_pos inst.n)).trans
+      (by nlinarith only [hprod_le, hfac_ge]) : (inst.cost u₀ v₀).natAbs ≤ _), hf11,
     fits_val_of_cost_bound hw hn (by omega : (inst.cost u₀ v₀).natAbs * (inst.n + 1) ≤ _), hf13,
     fits_val_of_cost_bound hw hn (by split_ifs <;> omega :
       (inst.cost u₀ v₀).natAbs * (inst.n + 1) + (inst.cost u₀ v₀).natAbs * (inst.n + 1) +
         (if inst.cost u₀ v₀ < 0 then 1 else 0) ≤ _),
     fits_scCostAddr_add hw hlt_dst.le,
-    fits_addr hw (by nlinarith : kv + 1 ≤ _)]
+    fits_addr_of_le_2n hw (by omega : kv + 1 ≤ _)]
   refine ⟨ht₁_c.of_regs_mem (fun i _ hi2 => by
       wram_simp [reg_ne_of_le_22 hi2 (by decide : 23 ≤ rV.val),
         reg_ne_of_le_22 hi2 (by decide : 23 ≤ rAddr.val),
@@ -4818,7 +4773,7 @@ private theorem phase2PrepCode_spec (inst : CostFlowInstance) {w : ℕ}
         (x := s.set rV 0) (by simp)
         ⟨hsc.set (by decide) _, by wram_simp [hsn], by wram_simp [hku],
           fun u v huv => hs_done u v (by omega), fun u v huv => hs_todo u v (by omega)⟩
-      have hinc := exec_inc_reg ht₁_c rU ht₁_u (fits_addr hw (by nlinarith))
+      have hinc := exec_inc_reg ht₁_c rU ht₁_u (fits_addr_of_le_2n hw (by omega))
       exact ⟨t₁.set rU (ku + 1), (hv0.seq (ht₁_ex.seq hinc)).mono (by ring_nf; omega),
         ⟨ht₁_c.set (by decide) _, by wram_simp [ht₁_n],
           fun u v huv => ht₁_done u v (by have := v.isLt; omega),
@@ -4826,10 +4781,9 @@ private theorem phase2PrepCode_spec (inst : CostFlowInstance) {w : ℕ}
     (x := x.set rU 0) (by simp)
     ⟨hx.set (by decide) _, by wram_simp [hrN], fun _ _ h => by omega,
       fun u v _ => hrep.hflow ⟨u.val, Nat.lt_succ_of_lt u.isLt⟩ ⟨v.val, Nat.lt_succ_of_lt v.isLt⟩⟩
-  have hf_2n : Fits w (2 * inst.n) := fits_addr hw (by nlinarith)
+  have hf_2n : Fits w (2 * inst.n) := fits_addr_of_le_2n hw (by omega)
   have htail : ∃ y, ExecWithin w phase2PrepTail x₁ y 2 ∧ CtxInv inst y ∧ y.mem = x₁.mem ∧
       y.regs rN = inst.n ∧ y.regs rTwoN = 2 * inst.n := by
-    refine WP.exists_execWithin ?_
     wram_exec [phase2PrepTail, hx₁_c.hrNOrig, show inst.n + inst.n = 2 * inst.n by omega, hf_2n]
     exact ⟨(hx₁_c.set (by decide) _).set (by decide) _, rfl, by wram_simp, by wram_simp⟩
   obtain ⟨y, hy_ex, hy_c, hy_mem, hy_n, hy_2n⟩ := htail
@@ -4904,18 +4858,15 @@ private theorem writeOutCode_spec (inst : CostFlowInstance) {w : ℕ} (hw : Fits
   have hbase_lt : flowAddr inst.n + inst.n * inst.n ≤ outAddr inst.n ∧
       piAddr inst.n + inst.n ≤ outAddr inst.n := by
     unfold outAddr ordAddr curAddr piAddr exAddr
-    exact ⟨by nlinarith, by omega⟩
+    exact ⟨by nlinarith only [], by omega⟩
   have hf_out : ∀ a b, a + b ≤ inst.n * inst.n + inst.n + 4 → Fits w (outAddr inst.n + a + b) :=
     fun a b h => by rw [Nat.add_assoc]; exact fits_outAddr_add hw h
   have hhdr : ∃ x₁, ExecWithin w writeOutHdr x x₁ 7 ∧ CtxInv inst x₁ ∧
       x₁.regs rRc = inst.n * inst.n ∧ x₁.regs rIdx = 0 ∧
       x₁.mem (outAddr inst.n) = 1 + inst.n * inst.n + inst.n ∧
       x₁.mem (outAddr inst.n + 1) = 1 ∧ (∀ a < outAddr inst.n, x₁.mem a = x.mem a) := by
-    refine WP.exists_execWithin ?_
+    have _ := fits_addr hw le_rfl
     wram_exec [writeOutHdr, hx.hrNOrig, hx.hcOne, hx.houtBase, hx.hcZero,
-      fits_addr hw (by nlinarith : inst.n * inst.n ≤ _),
-      fits_addr hw (by nlinarith : inst.n * inst.n + inst.n ≤ _),
-      fits_addr hw (by nlinarith : inst.n * inst.n + inst.n + 1 ≤ _),
       fits_outAddr_add hw (by omega : 1 ≤ _)]
     refine ⟨((((((hx.set (by decide) _).set (by decide) _).set (by decide) _).write_ge
         hge_out _).set (by decide) _).write_ge (by omega) _).set (by decide) _,
@@ -4942,10 +4893,10 @@ private theorem writeOutCode_spec (inst : CostFlowInstance) {w : ℕ} (hw : Fits
         simpa [u, v, Nat.mul_comm] using Nat.div_add_mod k inst.n
       have hfl_val : s.mem (flowAddr inst.n + k) = f u v := by
         rw [hslow _ (by omega), hx₁_low _ (by omega), ← hk_eq, hflow]
-      refine WP.exists_execWithin ?_
       wram_exec [copyFlowOutBody, hk, hsc.hbaseFlow, hfl_val, hsc.houtBase, hsc.hcTwo, hsc.hcOne,
-        fits_flowAddr_add hw (by nlinarith : k ≤ _), fits_outAddr_add hw (by omega : 2 ≤ _),
-        hf_out 2 k (by omega), fits_addr hw (by nlinarith : k + 1 ≤ _)]
+        fits_flowAddr_add hw (by nlinarith only [hlt] : k ≤ _),
+        fits_outAddr_add hw (by omega : 2 ≤ _),
+        hf_out 2 k (by omega), fits_addr_of_le_sq hw (by nlinarith only [hlt] : k + 1 ≤ _)]
       refine ⟨⟨((((((hsc.set (by decide) _).set (by decide) _).set (by decide) _).set
           (by decide) _).write_ge (by omega) _).set (by decide) _),
         by wram_simp [hsrc],
@@ -4971,10 +4922,9 @@ private theorem writeOutCode_spec (inst : CostFlowInstance) {w : ℕ} (hw : Fits
       have hf4 : Fits w (outAddr inst.n + 2 + inst.n * inst.n + k) := by
         rw [Nat.add_assoc, Nat.add_assoc]
         exact fits_outAddr_add hw (by omega)
-      refine WP.exists_execWithin ?_
       wram_exec [copyPiOutBody, hk, hsc.hbasePi, hpi_val, hsc.houtBase, hsc.hcTwo, hsrc, hsc.hcOne,
         fits_piAddr_add hw (by omega : k ≤ _), fits_outAddr_add hw (by omega : 2 ≤ _),
-        hf_out 2 (inst.n * inst.n) (by omega), hf4, fits_addr hw (by nlinarith : k + 1 ≤ _)]
+        hf_out 2 (inst.n * inst.n) (by omega), hf4, fits_addr_of_le_2n hw (by omega : k + 1 ≤ _)]
       refine ⟨⟨(((((((hsc.set (by decide) _).set (by decide) _).set (by decide) _).set
           (by decide) _).set (by decide) _).write_ge (by omega) _).set (by decide) _),
         by wram_simp [hsrc],
@@ -4986,7 +4936,7 @@ private theorem writeOutCode_spec (inst : CostFlowInstance) {w : ℕ} (hw : Fits
           · exact (Data.write_mem_of_ne (by omega) _).trans (hspi w' (by omega))⟩, by wram_simp⟩)
     (x := x₂.set rIdx 0) (by simp)
     ⟨hx₂_c.set (by decide) _, by wram_simp [hx₂_rc], fun _ _ => rfl, fun _ h => by omega⟩
-  refine ⟨y, (hx₁_ex.seq (hx₂_ex.seq (hidx0.seq hy_ex))).mono (by nlinarith), hyc, ?_⟩
+  refine ⟨y, (hx₁_ex.seq (hx₂_ex.seq (hidx0.seq hy_ex))).mono (by nlinarith only []), hyc, ?_⟩
   rw [hyc.houtBase]
   exact outputList_eq_flowPi inst.n (outAddr inst.n) f π y.mem
     (by rw [hylow _ (by omega), hx₂_low _ (by omega), hx₁_m0])
@@ -5041,13 +4991,13 @@ private theorem RefineMemRep.of_agree_lt_pi {n N : ℕ} {M : CostNetwork (Fin N)
   have hsq : N * N ≤ (n + 1) * (n + 1) := Nat.mul_le_mul hN hN
   refine ⟨fun p q => ?_, fun p q => ?_, fun p q => ?_, fun z => ?_, hpi', hcur', hord'⟩
   · have := List.mul_add_lt_sq p.isLt q.isLt
-    rw [hlt _ (by unfold piAddr exAddr flowAddr scCostAddr; omega)]; exact hrep.hcap p q
+    rw [hlt _ (by wram_omega)]; exact hrep.hcap p q
   · have := List.mul_add_lt_sq p.isLt q.isLt
-    rw [hlt _ (by unfold piAddr exAddr flowAddr scCostAddr; omega)]; exact hrep.hcost p q
+    rw [hlt _ (by wram_omega)]; exact hrep.hcost p q
   · have := List.mul_add_lt_sq p.isLt q.isLt
-    rw [hlt _ (by unfold piAddr exAddr; omega)]; exact hrep.hflow p q
+    rw [hlt _ (by wram_omega)]; exact hrep.hflow p q
   · have := z.isLt
-    rw [hlt _ (by unfold piAddr; omega)]; exact hrep.hex z
+    rw [hlt _ (by wram_omega)]; exact hrep.hex z
 
 private theorem RefineMemRep.update_cur {n N : ℕ} {M : CostNetwork (Fin N) ℤ}
     {f : Pseudoflow (scaledNetwork M)} {π : Fin N → ℤ} {cur : Fin N → ℕ}
@@ -5063,7 +5013,7 @@ private theorem RefineMemRep.update_cur {n N : ℕ} {M : CostNetwork (Fin N) ℤ
     (fun z => by
       by_cases hzu : z = u
       · subst hzu; simp
-      · rw [Function.update_of_ne (fun h => hzu (Fin.ext (by omega))), Function.update_of_ne hzu]
+      · update_simp
         exact hrep.hcur z)
     (fun i hi z hget => by
       rw [Function.update_of_ne (by unfold ordAddr; omega)]; exact hrep.hord i hi z hget)
@@ -5075,8 +5025,9 @@ private theorem fits_of_le_two_maxScaledCost {inst : CostFlowInstance} {N : ℕ}
   have h1 := hctx.hmaxSc_bound
   have h2 : 2 * ((inst.n + 2) * (inst.maxAbsCost + 1)) + 1 ≤
       2 * (12 * inst.n + 14) * (inst.n + 2) * (inst.maxAbsCost + 1) := by
-    have : 2 * (inst.n + 2) + 1 ≤ 2 * (12 * inst.n + 14) * (inst.n + 2) := by nlinarith
-    have := Nat.mul_le_mul_right (inst.maxAbsCost + 1) this; nlinarith
+    have h0 : 2 * (inst.n + 2) + 1 ≤ 2 * (12 * inst.n + 14) * (inst.n + 2) := by nlinarith only []
+    have hmul := Nat.mul_le_mul_right (inst.maxAbsCost + 1) h0
+    nlinarith only [hmul]
   exact fits_val_of_cost_bound hw hctx.hn_pos (by omega)
 
 private theorem signedOp_ctx_frame {inst : CostFlowInstance} {x₁ y₁ : Data 38}
@@ -5117,12 +5068,11 @@ private theorem fits_arc_addrs (inst : CostFlowInstance) {N : ℕ} {M : CostNetw
     Fits w (flowAddr inst.n + (a.val * N + b.val)) ∧
     Fits w (piAddr inst.n + a.val) ∧ Fits w (piAddr inst.n + b.val) := by
   have hN1 := hctx.hN_le; have ha := a.isLt; have hb := b.isLt
-  exact ⟨fits_addr hw (by nlinarith), fits_addr hw (by nlinarith),
-    fits_addr hw (by unfold capAddr; nlinarith),
-    fits_addr hw (by unfold scCostAddr capAddr; nlinarith),
-    fits_addr hw (by unfold flowAddr scCostAddr capAddr; nlinarith),
-    fits_addr hw (by unfold piAddr exAddr flowAddr scCostAddr capAddr; nlinarith),
-    fits_addr hw (by unfold piAddr exAddr flowAddr scCostAddr capAddr; nlinarith)⟩
+  have hidx : a.val * N + b.val ≤ (inst.n + 1) * (inst.n + 1) :=
+    (List.mul_add_lt_sq ha hb).le.trans (Nat.mul_le_mul hN1 hN1)
+  exact ⟨fits_addr_of_le_sq hw (by omega), fits_addr_of_le_sq hw hidx,
+    fits_capAddr_add hw hidx, fits_scCostAddr_add hw hidx, fits_flowAddr_add hw hidx,
+    fits_piAddr_add hw (by omega), fits_piAddr_add hw (by omega)⟩
 
 private theorem exec_signedSub_pi_mod2 (inst : CostFlowInstance) {w : ℕ}
     (hw : Fits w inst.wordBound) {x₁ : Data 38} (hx₁ : CtxInv inst x₁)
@@ -5139,7 +5089,6 @@ private theorem exec_signedSub_pi_mod2 (inst : CostFlowInstance) {w : ℕ}
       (∀ r : Fin 38, 9 ≤ r.val → r ≠ rAddr → r ≠ rEx → y.regs r = x₁.regs r) ∧
       y.regs Signed.result = Signed.encode (r1 - pv) ∧
       y.regs rEx = if r1 - pv < 0 then 1 else 0 := by
-  refine WP.exists_execWithin ?_
   wram_exec [hres, hx₁.hbasePi, hv, hpv_m, hf_piv]
   refine WP.name fun x₂ hx₂ => ?_
   obtain ⟨y₂, hy₂_ex, hy₂_ctx, hy₂_mem, hy₂_res, hf₂⟩ := exec_signedSub_ctx_3set hw hx₁
@@ -5159,8 +5108,7 @@ private theorem curAddr_fits_ge (inst : CostFlowInstance) {N : ℕ} {M : CostNet
     {w : ℕ} (hw : Fits w inst.wordBound) (hctx : ScalingCtx inst N M) (u : Fin N) :
     Fits w (curAddr inst.n + u.val) ∧ capAddr inst.n ≤ curAddr inst.n + u.val := by
   have hN1 := hctx.hN_le; have hu := u.isLt
-  exact ⟨fits_addr hw (by unfold curAddr piAddr exAddr flowAddr scCostAddr capAddr; nlinarith),
-    by unfold curAddr piAddr exAddr flowAddr scCostAddr; omega⟩
+  exact ⟨fits_curAddr_add hw (by omega), by wram_omega⟩
 
 private theorem signed_fits_of_scaling_cost {inst : CostFlowInstance} {N : ℕ}
     {M : CostNetwork (Fin N) ℤ} {w : ℕ} (hw : Fits w inst.wordBound)
@@ -5210,24 +5158,18 @@ private theorem satInitLoop_spec (inst : CostFlowInstance) {N : ℕ} (M : CostNe
   obtain ⟨y, hy_ex, hyc, hyn, hy2n, hye, hyee, hyrep, hypi, hym⟩ :=
     exec_loop_count_zero w satInitBody rIdx 7 P (fun s _ hs => hs.2.1)
     (fun k s hlt hk ⟨hsc, hsn, hs2n, hse, hsee, hsrep, hspi, hsm⟩ => by
-      refine WP.exists_execWithin ?_
       wram_exec [satInitBody, hk, hsc.hbaseEx, hsc.hbaseCur, hsc.hbaseOrd, hsc.hcZero, hsc.hcOne,
         fits_exAddr_add hw (by omega : k ≤ _), fits_curAddr_add hw (by omega : k ≤ _),
-        fits_ordAddr_add hw (by omega : k ≤ _), fits_addr hw (by nlinarith : k + 1 ≤ _)]
+        fits_ordAddr_add hw (by omega : k ≤ _), fits_addr_of_le_2n hw (by omega : k + 1 ≤ _)]
       refine ⟨⟨((((((hsc.set (by decide) _).write_ge
             ((capAddr_le_ex inst.n).trans (Nat.le_add_right _ _)) _).set (by decide) _).write_ge
             ((capAddr_le_cur inst.n).trans (Nat.le_add_right _ _)) _).set (by decide) _).write_ge
             ((capAddr_le_ord inst.n).trans (Nat.le_add_right _ _)) _).set (by decide) _,
         by wram_simp [hsn], by wram_simp [hs2n], by wram_simp [hse], by wram_simp [hsee],
-        hsrep.of_agree_lt_ex hN1 fun a ha => by
-          rw [Data.set_mem, Data.write_mem_of_ne (by unfold ordAddr curAddr piAddr; omega),
-            Data.set_mem, Data.write_mem_of_ne (by unfold curAddr piAddr; omega),
-            Data.set_mem, Data.write_mem_of_ne (by omega), Data.set_mem],
+        hsrep.of_agree_lt_ex hN1 fun a ha => by update_simp,
         fun v => by
           have hv := v.isLt
-          rw [Data.set_mem, Data.write_mem_of_ne (by unfold ordAddr curAddr; omega),
-            Data.set_mem, Data.write_mem_of_ne (by unfold curAddr; omega),
-            Data.set_mem, Data.write_mem_of_ne (by unfold piAddr; omega)]
+          update_simp
           exact hspi v,
         fun i hi => by
           simpa only [Data.set_mem, Data.write_mem] using
@@ -5291,7 +5233,6 @@ private theorem satCellCalc_spec (inst : CostFlowInstance) {N : ℕ} (M : CostNe
   have hpu := hrep.hpi u
   have hpv := hrep.hpi v
   obtain ⟨hc_sf, hpu_sf, hsum_sf, -, hpv_sf⟩ := signed_fits_arc_rc_parts hw hctx hpi_abs u v u v
-  refine WP.exists_execWithin ?_
   wram_exec [satCellCalc, hrU, hrN, hrV, hx.hbaseScCost, hmc, hx.hbasePi, hpu,
     hf1, hf2, hf3, hf4]
   refine WP.name fun x₁ hx₁ => ?_
@@ -5340,7 +5281,6 @@ private theorem exec_exCellSignedOp (inst : CostFlowInstance) {w k : ℕ}
     unfold Signed.encode
     rw [ite_eq_right (by omega : ¬ ((δ : ℤ) < 0)), Int.natAbs_natCast]
     omega
-  refine WP.exists_execWithin ?_
   wram_exec [exUpdateCode, hx.hbaseEx, hv, hmem, hdel, hf_ex, hf_2d]
   refine WP.name fun x₁ hx₁ => ?_
   obtain ⟨y₁, hy₁_ex, hy₁_ctx, hy₁_mem, hy₁_res, hf₁⟩ := exec_signedOp_with_ctx
@@ -5390,7 +5330,7 @@ private theorem satCellExUpdate_spec (inst : CostFlowInstance) {N : ℕ} (M : Co
   have hN1 := hctx.hN_le
   have hf_exu : Fits w (exAddr inst.n + u.val) := fits_exAddr_add hw (by have := u.isLt; omega)
   have hf_exv : Fits w (exAddr inst.n + v.val) := fits_exAddr_add hw (by have := v.isLt; omega)
-  have hf_2d : Fits w (δ + δ) := fits_val_of_ex_bound hw (by nlinarith)
+  have hf_2d : Fits w (δ + δ) := fits_val_of_ex_bound hw (by linarith only [hδ_bound])
   have hexu_sf : GenericRAM.Signed.Fits (w - 2) (f.excess u) :=
     signed_fits_ex_bound hw (hctx.hex_bound f u)
   have hexv_sf : GenericRAM.Signed.Fits (w - 2) (f.excess v) :=
@@ -5424,11 +5364,7 @@ private theorem satCellExUpdate_spec (inst : CostFlowInstance) {N : ℕ} (M : Co
     have hreg : ∀ r : Fin 38, 9 ≤ r.val → r ≠ rAddr → y₂.regs r = x.regs r :=
       fun r hr hne => (hf₂ r hr hne).trans (hf₁ r hr hne)
     have hmout : ∀ a, a < exAddr inst.n ∨ piAddr inst.n ≤ a → y₂.mem a = x.mem a := fun a ha => by
-      have hu := u.isLt
-      have hv := v.isLt
-      unfold piAddr at ha
-      rw [hy₂_mem, Function.update_of_ne (by rcases ha with h | h <;> omega), hy₁_mem,
-        Function.update_of_ne (by rcases ha with h | h <;> omega)]
+      update_simp [hy₂_mem, hy₁_mem, u.isLt, v.isLt]
     have hwrep : WorkRep inst.n N M
         ⟨(setArcFlow f u v val hval).toFun, (setArcFlow f u v val hval).le_cap⟩ y₂.mem :=
       WorkRep.of_agree_lt_ex ⟨hcap, hcost, hflow⟩ hN1 fun a ha => hmout a (Or.inl ha)
@@ -5438,9 +5374,9 @@ private theorem satCellExUpdate_spec (inst : CostFlowInstance) {N : ℕ} (M : Co
       (hreg rU (by decide) (by decide)).trans hrU, (hreg rV (by decide) (by decide)).trans hrV,
       ⟨hwrep.hcap, hwrep.hcost, hwrep.hflow, fun z => ?_,
         fun z => by rw [hmout _ (Or.inr (by omega))]; exact hpi z,
-        fun z => by rw [hmout _ (Or.inr (by unfold curAddr; omega))]; exact hcur z,
+        fun z => by rw [hmout _ (Or.inr (by wram_omega))]; exact hcur z,
         fun i hi z hget => by
-          rw [hmout _ (Or.inr (by unfold ordAddr curAddr; omega))]
+          rw [hmout _ (Or.inr (by wram_omega))]
           exact hord i hi z hget⟩⟩
     rw [setArcFlow_excess f u v val hval z, hdiff, hy₂_mem]
     by_cases hzv : z = v
@@ -5487,18 +5423,18 @@ private theorem satCellWriteFlow_aux (inst : CostFlowInstance) {N : ℕ} (M : Co
   refine ⟨fun a b => ?_, fun a b => ?_, fun a b => ?_, fun z => ?_, fun z => ?_, fun z => ?_,
     fun i hi z hget => ?_⟩
   · have := List.mul_add_lt_sq a.isLt b.isLt
-    rw [Function.update_of_ne (by unfold flowAddr scCostAddr; omega)]; exact hrep.hcap a b
+    rw [Function.update_of_ne (by wram_omega)]; exact hrep.hcap a b
   · have := List.mul_add_lt_sq a.isLt b.isLt
-    rw [Function.update_of_ne (by unfold flowAddr; omega)]; exact hrep.hcost a b
+    rw [Function.update_of_ne (by wram_omega)]; exact hrep.hcost a b
   · unfold setArcFlow; dsimp only
     by_cases heq : a = u ∧ b = v
     · rcases heq with ⟨rfl, rfl⟩; simp
     · have hne : a.val * N + b.val ≠ u.val * N + v.val := fun h => heq (List.fin_mul_add_inj.mp h)
       rw [Function.update_of_ne (by omega), ite_eq_right heq]; exact hrep.hflow a b
-  · rw [Function.update_of_ne (by unfold exAddr; omega)]; exact hrep.hex z
-  · rw [Function.update_of_ne (by unfold piAddr exAddr; omega)]; exact hrep.hpi z
-  · rw [Function.update_of_ne (by unfold curAddr piAddr exAddr; omega)]; exact hrep.hcur z
-  · rw [Function.update_of_ne (by unfold ordAddr curAddr piAddr exAddr; omega)]
+  · rw [Function.update_of_ne (by wram_omega)]; exact hrep.hex z
+  · rw [Function.update_of_ne (by wram_omega)]; exact hrep.hpi z
+  · rw [Function.update_of_ne (by wram_omega)]; exact hrep.hcur z
+  · rw [Function.update_of_ne (by wram_omega)]
     exact hrep.hord i hi z hget
 
 private theorem satCellBranch_spec (inst : CostFlowInstance) {N : ℕ} (M : CostNetwork (Fin N) ℤ)
@@ -5555,14 +5491,13 @@ private theorem satCellNeg_spec (inst : CostFlowInstance) {N : ℕ} (M : CostNet
   have hle_cap : f.toFun u v ≤ M.cap u v := f.le_cap u v
   have hcap_bound := hctx.hcap_bound u v
   have hf_sub : Fits w (M.cap u v - f.toFun u v) :=
-    fits_val_of_ex_bound hw ((Nat.sub_le _ _).trans (by nlinarith))
+    fits_val_of_ex_bound hw ((Nat.sub_le _ _).trans (by linarith only [hcap_bound]))
   have hpre : ∃ x₂, ExecWithin w satCellNegPre x₁ x₂ 6 ∧
       CtxInv inst x₂ ∧ x₂.regs rN = N ∧ x₂.regs rTwoN = x₁.regs rTwoN ∧
       x₂.regs rEps = x₁.regs rEps ∧ x₂.regs rEpsEnc = x₁.regs rEpsEnc ∧
       x₂.regs rU = u.val ∧ x₂.regs rV = v.val ∧
       x₂.regs rDelta = M.cap u v - f.toFun u v ∧
       x₂.mem = Function.update x₁.mem (flowAddr inst.n + (u.val * N + v.val)) (M.cap u v) := by
-    refine WP.exists_execWithin ?_
     wram_exec [satCellNegPre, hx₁_c.hbaseCap, hx₁_idx, hrep.hcap u v, hx₁_c.hbaseFlow,
       hrep.hflow u v, hf_cap, hf_fl, hf_sub]
     exact ⟨(((((hx₁_c.set (by decide) _).set (by decide) _).set (by decide) _).set
@@ -5595,7 +5530,6 @@ private theorem satCellPos_spec (inst : CostFlowInstance) {N : ℕ} (M : CostNet
       x₂.regs rEps = x₁.regs rEps ∧ x₂.regs rEpsEnc = x₁.regs rEpsEnc ∧
       x₂.regs rU = u.val ∧ x₂.regs rV = v.val ∧ x₂.regs rDelta = f.toFun u v ∧
       x₂.mem = Function.update x₁.mem (flowAddr inst.n + (u.val * N + v.val)) 0 := by
-    refine WP.exists_execWithin ?_
     wram_exec [satCellPosPre, hx₁_c.hbaseFlow, hx₁_idx, hrep.hflow u v, hx₁_c.hcZero, hf_fl]
     exact ⟨((hx₁_c.set (by decide) _).set (by decide) _).write_ge
         ((capAddr_le_flow inst.n).trans (Nat.le_add_right _ _)) _,
@@ -5762,7 +5696,7 @@ private theorem saturateCode_spec (inst : CostFlowInstance) {N : ℕ} (M : CostN
           obtain ⟨t₁, ht₁_ex, ht₁_c, ht₁_n, ht₁_2n, ht₁_e, ht₁_ee, ht₁_u, ht₁_v, ht₁_rep⟩ :=
             satCellCode_spec inst M hw hctx hpi_abs ⟨ku, hult⟩ ⟨kv, hvlt⟩ htc htrep htn htu hkv
           rw [satUpdateArc_satPrefix M π₀ (ofFlow f₀) hult hvlt] at ht₁_rep
-          have hinc := exec_inc_reg ht₁_c rV ht₁_v (fits_addr hw (by nlinarith))
+          have hinc := exec_inc_reg ht₁_c rV ht₁_v (fits_addr_of_le_2n hw (by omega))
           exact ⟨t₁.set rV (kv + 1), (ht₁_ex.seq hinc).mono (by omega),
             ⟨ht₁_c.set (by decide) _, by wram_simp [ht₁_n], by wram_simp [ht₁_2n.trans ht2n],
               by wram_simp [ht₁_e.trans hte], by wram_simp [ht₁_ee.trans htee],
@@ -5770,7 +5704,7 @@ private theorem saturateCode_spec (inst : CostFlowInstance) {N : ℕ} (M : CostN
         (x := s.set rV 0) (by simp)
         ⟨hsc.set (by decide) _, by wram_simp [hsn], by wram_simp [hs2n], by wram_simp [hse],
           by wram_simp [hsee], by wram_simp [hku], by simpa only [Data.set_mem] using hsrep⟩
-      have hinc := exec_inc_reg ht₁_c rU ht₁_u (fits_addr hw (by nlinarith))
+      have hinc := exec_inc_reg ht₁_c rU ht₁_u (fits_addr_of_le_2n hw (by omega))
       have hpref_eq : satPrefix M π₀ (ofFlow f₀) ku N = satPrefix M π₀ (ofFlow f₀) (ku + 1) 0 := by
         apply pseudoflow_ext
         funext a b
@@ -5916,7 +5850,7 @@ private theorem loadSlotFwdCode_spec (inst : CostFlowInstance) {N : ℕ} (M : Co
   let a : ResArc (Fin N) := ⟨u, v, true⟩
   obtain ⟨hf1, hf2, hf3, hf5, hf4, hf6, hf7⟩ := fits_arc_addrs inst hw hctx u v
   have hf_rc : Fits w (M.cap u v - f.toFun u v) :=
-    fits_val_of_ex_bound hw ((Nat.sub_le _ _).trans (by have := hctx.hcap_bound u v; nlinarith))
+    fits_val_of_ex_bound hw ((Nat.sub_le _ _).trans (by linarith only [hctx.hcap_bound u v]))
   have hcap_m : x.mem (capAddr inst.n + (u.val * N + c)) = M.cap u v := hrep.hcap u v
   have hfl_m : x.mem (flowAddr inst.n + (u.val * N + c)) = f.toFun u v := hrep.hflow u v
   have hcost_m : x.mem (scCostAddr inst.n + (u.val * N + c)) =
@@ -5924,7 +5858,6 @@ private theorem loadSlotFwdCode_spec (inst : CostFlowInstance) {N : ℕ} (M : Co
   have hpu_m : x.mem (piAddr inst.n + u.val) = Signed.encode (π u) := hrep.hpi u
   have hpv_m : x.mem (piAddr inst.n + c) = Signed.encode (π v) := hrep.hpi v
   have hrc_eq : f.resCap a = M.cap u v - f.toFun u v := rfl
-  refine WP.exists_execWithin ?_
   unfold loadSlotFwdCode
   by_cases hpos : 0 < M.cap u v - f.toFun u v
   · obtain ⟨hc_sf, hpu_sf, hsum_sf, -, hpv_sf⟩ := signed_fits_arc_rc_parts hw hctx hpi_abs u v u v
@@ -5996,7 +5929,7 @@ private theorem loadSlotBwdCode_spec (inst : CostFlowInstance) {N : ℕ} (M : Co
   let v : Fin N := ⟨c - N, by omega⟩
   let a : ResArc (Fin N) := ⟨u, v, false⟩
   have hv := v.isLt
-  have hf0 : Fits w (c - N) := fits_addr hw (by nlinarith)
+  have hf0 : Fits w (c - N) := fits_addr_of_le_2n hw (by omega)
   obtain ⟨hf1, hf2, -, hf5, hf3, hf6, hf4⟩ := fits_arc_addrs inst hw hctx v u
   have hfl_m : x.mem (flowAddr inst.n + ((c - N) * N + u.val)) = f.toFun v u := hrep.hflow v u
   have hcost_m : x.mem (scCostAddr inst.n + ((c - N) * N + u.val)) =
@@ -6007,7 +5940,6 @@ private theorem loadSlotBwdCode_spec (inst : CostFlowInstance) {N : ℕ} (M : Co
   have hcost_eq : resReducedCost (scaledNetwork M) π a =
       π u - (scaledNetwork M).cost v u - π v := by
     simp only [resReducedCost, CostNetwork.resCost, a, Bool.false_eq_true, ↓reduceIte]; omega
-  refine WP.exists_execWithin ?_
   unfold loadSlotBwdCode
   by_cases hpos : 0 < f.toFun v u
   · obtain ⟨hc_sf, hpu_sf, -, hdiff_sf, hpv_sf⟩ := signed_fits_arc_rc_parts hw hctx hpi_abs v u u v
@@ -6114,7 +6046,6 @@ private theorem pushFlowLoadCode_spec (inst : CostFlowInstance) {w idx flVal : �
     ∃ x₁, ExecWithin w pushFlowLoadCode x x₁ 2 ∧ CtxInv inst x₁ ∧ x₁.mem = x.mem ∧
       (∀ r : Fin 38, r ≠ rAddr → r ≠ rEx → x₁.regs r = x.regs r) ∧
       x₁.regs rAddr = flowAddr inst.n + idx ∧ x₁.regs rEx = flVal := by
-  refine WP.exists_execWithin ?_
   wram_exec [pushFlowLoadCode, hx.hbaseFlow, hrIdx, hm, hf_fl]
   exact ⟨(hx.set (by decide) _).set (by decide) _, rfl,
     fun r h1 h2 => by rw [Data.set_regs_of_ne h2, Data.set_regs_of_ne h1],
@@ -6161,7 +6092,6 @@ private theorem pushFlowExUTail_spec (inst : CostFlowInstance) {w idx flNew exNa
       x₁.regs rDelta = exNat - δ ∧
       x₁.mem = Function.update (Function.update x.mem (flowAddr inst.n + idx) flNew)
         (exAddr inst.n + uVal) ((exNat - δ) + (exNat - δ)) := by
-  refine WP.exists_execWithin ?_
   wram_exec [pushFlowExUTail, hrAddr, hrEx, hrDel, hrA2, hx.hbaseEx, hrU,
     hf_sub, hf_2exu, hf_exu]
   refine ⟨((((hx.write_ge hge_fl _).set (by decide) _).set (by decide) _).set
@@ -6351,24 +6281,12 @@ private theorem refineMemRep_after_push (inst : CostFlowInstance) {N : ℕ}
   have ha_dst : a.dst = v := rfl
   have hu := u.isLt
   have hv := v.isLt
-  have hcap_fl : capAddr inst.n + N * N ≤ flowAddr inst.n := by
-    unfold flowAddr scCostAddr
-    omega
-  have hsc_fl : scCostAddr inst.n + N * N ≤ flowAddr inst.n := by
-    unfold flowAddr
-    omega
-  have hfl_ex : flowAddr inst.n + N * N ≤ exAddr inst.n := by
-    unfold exAddr
-    omega
-  have hex_pi : exAddr inst.n + N ≤ piAddr inst.n := by
-    unfold piAddr
-    omega
-  have hpi_cur : piAddr inst.n ≤ curAddr inst.n := by
-    unfold curAddr
-    omega
-  have hpi_ord : piAddr inst.n ≤ ordAddr inst.n := by
-    unfold ordAddr curAddr
-    omega
+  have hcap_fl : capAddr inst.n + N * N ≤ flowAddr inst.n := by wram_omega
+  have hsc_fl : scCostAddr inst.n + N * N ≤ flowAddr inst.n := by wram_omega
+  have hfl_ex : flowAddr inst.n + N * N ≤ exAddr inst.n := by wram_omega
+  have hex_pi : exAddr inst.n + N ≤ piAddr inst.n := by wram_omega
+  have hpi_cur : piAddr inst.n ≤ curAddr inst.n := by wram_omega
+  have hpi_ord : piAddr inst.n ≤ ordAddr inst.n := by wram_omega
   have hex_v_eq : f'.excess v = f.excess v + (δ : ℤ) := by
     have h := pseudoflow_excess_pushArc f hne δ hδ v
     simpa only [ha_src, ha_dst, huv.symm, ↓reduceIte, sub_zero] using h
@@ -6378,9 +6296,8 @@ private theorem refineMemRep_after_push (inst : CostFlowInstance) {N : ℕ}
         (exAddr inst.n + u.val) (Signed.encode (f'.excess u)))
         (exAddr inst.n + v.val) (Signed.encode (f.excess v + (δ : ℤ))) addr = m0 addr := by
     intro addr h
-    rw [Function.update_of_ne (by rcases h with h | h <;> omega),
-      Function.update_of_ne (by rcases h with h | h <;> omega),
-      Function.update_of_ne (by rcases h with h | h <;> omega)]
+    rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
+      Function.update_of_ne (by omega)]
   change RefineMemRep inst.n N M f' π cur ord
     (Function.update (Function.update (Function.update m0 (flowAddr inst.n + idx)
       (if a.isFwd then f'.toFun u v else f'.toFun v u))
@@ -6418,8 +6335,9 @@ private theorem refineMemRep_after_push (inst : CostFlowInstance) {N : ℕ}
         rw [Function.update_self]
       · have h := pseudoflow_excess_pushArc f hne δ hδ z
         simp only [ha_src, ha_dst, hzu, hzv, ↓reduceIte, sub_zero, add_zero] at h
-        rw [Function.update_of_ne (fun h => hzu (Fin.ext (by omega))),
-          Function.update_of_ne (by omega), h]
+        have hzu' := Fin.val_ne_of_ne hzu
+        rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
+        rw [h]
         exact hrep.hex z
 
 private theorem pushExVCode_spec (inst : CostFlowInstance) {N : ℕ} (M : CostNetwork (Fin N) ℤ)
@@ -6435,11 +6353,9 @@ private theorem pushExVCode_spec (inst : CostFlowInstance) {N : ℕ} (M : CostNe
       y.mem = Function.update x.mem (exAddr inst.n + v.val) (Signed.encode (exv + (δ : ℤ))) := by
   have hN1 := hctx.hN_le
   have hv := v.isLt
-  have hf_exv : Fits w (exAddr inst.n + v.val) :=
-    fits_addr hw (by unfold exAddr flowAddr scCostAddr capAddr; nlinarith)
-  have hf_2d : Fits w (δ + δ) := fits_val_of_ex_bound hw (by nlinarith)
-  have hge_exv : capAddr inst.n ≤ exAddr inst.n + v.val := by
-    unfold exAddr flowAddr scCostAddr; omega
+  have hf_exv : Fits w (exAddr inst.n + v.val) := fits_exAddr_add hw (by omega)
+  have hf_2d : Fits w (δ + δ) := fits_val_of_ex_bound hw (by linarith only [hδ_b])
+  have hge_exv : capAddr inst.n ≤ exAddr inst.n + v.val := by wram_omega
   have h2d_enc : δ + δ = Signed.encode (δ : ℤ) := by
     unfold Signed.encode
     rw [ite_eq_right (by omega : ¬ ((δ : ℤ) < 0)), Int.natAbs_natCast]
@@ -6447,7 +6363,6 @@ private theorem pushExVCode_spec (inst : CostFlowInstance) {N : ℕ} (M : CostNe
   have hexv_sf : GenericRAM.Signed.Fits (w - 2) exv := signed_fits_ex_bound hw hexv_b
   have hd_sf : GenericRAM.Signed.Fits (w - 2) (δ : ℤ) :=
     signed_fits_ex_bound hw (by simpa using hδ_b)
-  refine WP.exists_execWithin ?_
   wram_exec [pushExVCode, hx.hbaseEx, hrV, hmv, hrA2, hf_exv, hf_2d]
   refine WP.name fun x₂ hx₂ => ?_
   have hx₂_l : x₂.regs Signed.left = Signed.encode exv := by
@@ -6490,7 +6405,7 @@ private theorem pushCurUpdateCode_spec (inst : CostFlowInstance) {N : ℕ} (M : 
   have hN1 := hctx.hN_le
   have hsq : N * N ≤ (inst.n + 1) * (inst.n + 1) := Nat.mul_le_mul hN1 hN1
   have hu := u.isLt
-  have hf_c1 : Fits w (c + 1) := fits_addr hw (by nlinarith)
+  have hf_c1 : Fits w (c + 1) := fits_addr_of_le_2n hw (by omega)
   obtain ⟨hf_curu, hge_curu⟩ := curAddr_fits_ge inst hw hctx u
   by_cases hsat : δ = rcCap
   · have hbr_body : ∃ y, ExecWithin w
@@ -6499,7 +6414,6 @@ private theorem pushCurUpdateCode_spec (inst : CostFlowInstance) {N : ℕ} (M : 
         (∀ r : Fin 38, r ≠ rCur → r ≠ rAddr → r ≠ rEx → y.regs r = x.regs r) ∧
         y.regs rCur = c + 1 ∧
         y.mem = Function.update x.mem (curAddr inst.n + u.val) (c + 1) := by
-      refine WP.exists_execWithin ?_
       wram_exec [hrCur, hx.hcOne, hx.hbaseCur, hrU, hf_c1, hf_curu]
       exact ⟨((hx.set (by decide) _).set (by decide) _).write_ge hge_curu _,
         fun r hr1 hr2 _ => by
@@ -6572,9 +6486,8 @@ private theorem pushStepCode_spec (inst : CostFlowInstance) {N : ℕ} (M : CostN
   have hx₁_rc' : x₁.regs rRc = rcCap := hx₁_rc.trans ((hx₀_r rRc (by decide)).trans hrRc)
   have hmv : x₁.mem (exAddr inst.n + v.val) = Signed.encode (f.excess v) := by
     have hsq : N * N ≤ (inst.n + 1) * (inst.n + 1) := Nat.mul_le_mul hctx.hN_le hctx.hN_le
-    rw [hx₁_mem, hx₀_mem, Function.update_of_ne (by omega),
-      Function.update_of_ne (by unfold exAddr; omega)]
-    exact hrep.hex v
+    update_simp [hx₁_mem]
+    exact hx₀_mem ▸ hrep.hex v
   obtain ⟨x₂, hx₂_ex, hx₂_c, hx₂_r, hx₂_mem⟩ :=
     pushExVCode_spec inst M hw hctx v (f.excess v) (hctx.hex_bound f v) δ hδ_b hx₁_c hx₁_v
       hx₁_a2 hmv
@@ -6626,15 +6539,12 @@ private theorem relabelStepCode_spec (inst : CostFlowInstance) {N : ℕ} (M : Co
   have hN1 := hctx.hN_le
   have hsq : N * N ≤ (inst.n + 1) * (inst.n + 1) := Nat.mul_le_mul hN1 hN1
   have hu := u.isLt
-  have hf_piu : Fits w (piAddr inst.n + u.val) :=
-    fits_addr hw (by unfold piAddr exAddr flowAddr scCostAddr capAddr; nlinarith)
-  have hf_curu : Fits w (curAddr inst.n + u.val) :=
-    fits_addr hw (by unfold curAddr piAddr exAddr flowAddr scCostAddr capAddr; nlinarith)
+  have hf_piu : Fits w (piAddr inst.n + u.val) := fits_piAddr_add hw (by omega)
+  have hf_curu : Fits w (curAddr inst.n + u.val) := fits_curAddr_add hw (by omega)
   have hpu_sf : GenericRAM.Signed.Fits (w - 2) (π u) :=
     signed_fits_of_scaling_cost hw hctx ((hpi_abs u).trans (by omega))
   have hε_sf : GenericRAM.Signed.Fits (w - 2) (ε : ℤ) :=
     signed_fits_of_scaling_cost hw hctx (by simpa using hε_le.trans (by omega))
-  refine WP.exists_execWithin ?_
   wram_exec [relabelStepCode, hx.hbasePi, hrU, hrep.hpi u, hrEpsEnc, hf_piu]
   refine WP.name fun x₁ hx₁ => ?_
   obtain ⟨y₁, hy₁_ex, hy₁_ctx, hy₁_mem, hy₁_res, hf₁⟩ := exec_signedSub_ctx_3set hw hx
@@ -6685,9 +6595,8 @@ private theorem relabelStepCode_spec (inst : CostFlowInstance) {N : ℕ} (M : Co
           Function.update_of_ne hzu]
         exact hrep.hcur z)
     (fun i hi z hget => by
-      rw [Data.set_mem, Data.write_mem_of_ne (by unfold ordAddr; omega), Data.set_mem, Data.set_mem,
-        Data.write_mem_of_ne (by unfold ordAddr curAddr; omega), hy₁_mem]
-      exact hrep.hord i hi z hget)
+      update_simp
+      exact hy₁_mem ▸ hrep.hord i hi z hget)
 
 /-! #### `dischargeCode`, `shiftOrderCode`, and `refineCode` specs -/
 
@@ -6706,9 +6615,8 @@ private theorem advanceCurCode_spec (inst : CostFlowInstance) {N : ℕ} (M : Cos
   have hN1 := hctx.hN_le
   have hsq : N * N ≤ (inst.n + 1) * (inst.n + 1) := Nat.mul_le_mul hN1 hN1
   have hu := u.isLt
-  have hf_c1 : Fits w (c + 1) := fits_addr hw (by nlinarith)
+  have hf_c1 : Fits w (c + 1) := fits_addr_of_le_2n hw (by omega)
   obtain ⟨hf_curu, hge_curu⟩ := curAddr_fits_ge inst hw hctx u
-  refine WP.exists_execWithin ?_
   wram_exec [advanceCurCode, hrCur, hx.hcOne, hx.hbaseCur, hrU, hf_c1, hf_curu]
   refine ⟨((hx.set (by decide) _).set (by decide) _).write_ge hge_curu _,
     by wram_simp [hrN], by wram_simp, by wram_simp, by wram_simp, by wram_simp,
@@ -6784,15 +6692,12 @@ private theorem dischargeInitCode_spec (inst : CostFlowInstance) {N : ℕ}
       y.regs rRel = 0 ∧ y.regs rCur = cur u ∧ y.regs rDelta = (f.excess u).toNat := by
   have hN1 := hctx.hN_le
   have hu := u.isLt
-  have hf_curu : Fits w (curAddr inst.n + u.val) :=
-    fits_addr hw (by unfold curAddr piAddr exAddr flowAddr scCostAddr capAddr; nlinarith)
-  have hf_exu : Fits w (exAddr inst.n + u.val) :=
-    fits_addr hw (by unfold exAddr flowAddr scCostAddr capAddr; nlinarith)
+  have hf_curu : Fits w (curAddr inst.n + u.val) := fits_curAddr_add hw (by omega)
+  have hf_exu : Fits w (exAddr inst.n + u.val) := fits_exAddr_add hw (by omega)
   have hf_mod : Fits w (if f.excess u < 0 then 1 else 0) := by
     split_ifs <;> exact fits_addr hw (by omega)
   have hf_div : Fits w (f.excess u).natAbs :=
-    fits_val_of_ex_bound hw (by have := hctx.hex_bound f u; nlinarith)
-  refine WP.exists_execWithin ?_
+    fits_val_of_ex_bound hw (by nlinarith only [hctx.hex_bound f u])
   unfold dischargeInitCode
   by_cases hneg : f.excess u < 0
   · wram_exec [hx.hcZero, hx.hbaseCur, hrU, hrep.hcur u, hx.hbaseEx, hrep.hex u, hx.hcTwo,
@@ -6858,9 +6763,7 @@ private theorem dischargeLoop_spec (inst : CostFlowInstance) {N : ℕ} (M : Cost
         have h1 := Int.natAbs_sub_le (π₀ z) ((r.relCount z : ℤ) * (ε : ℤ))
         have h2 : ((r.relCount z : ℤ) * (ε : ℤ)).natAbs = r.relCount z * ε := by
           rw [Int.natAbs_mul, Int.natAbs_natCast, Int.natAbs_natCast]
-        have h3 : r.relCount z * ε ≤ 3 * (N - 1) * ε := Nat.mul_le_mul_right ε (hinv.relBound z)
-        have h4 := hpi0_bound z
-        omega
+        stride_omega [hinv.relBound z, hpi0_bound z]
       let r₁ := discharge (scaledNetwork M) ε u 1 r
       obtain ⟨hinv₁, hrank₁, hdrop_or_done, huw₁, _⟩ :=
         discharge_step_inv hε hopt₀ hget r hinv hact
@@ -7017,18 +6920,14 @@ private theorem shiftOrderLoop_spec (inst : CostFlowInstance) {N : ℕ}
     set z0 := ord[k]'hlt_k
     have hget_k : ord[k]? = some z0 := List.getElem?_eq_getElem hlt_k
     have hmk : x.mem (ordAddr inst.n + k) = z0.val := hlo k (by omega) z0 hget_k
-    have hf_a1 : Fits w (ordAddr inst.n + k) :=
-      fits_addr hw (by unfold ordAddr curAddr piAddr exAddr flowAddr scCostAddr capAddr; nlinarith)
-    have hf_a2 : Fits w (ordAddr inst.n + (k + 1)) :=
-      fits_addr hw (by unfold ordAddr curAddr piAddr exAddr flowAddr scCostAddr capAddr; nlinarith)
-    have hf_k : Fits w k := fits_addr hw (by nlinarith)
-    have hge_w : capAddr inst.n ≤ ordAddr inst.n + (k + 1) := by
-      unfold ordAddr curAddr piAddr exAddr flowAddr scCostAddr; omega
+    have hf_a1 : Fits w (ordAddr inst.n + k) := fits_ordAddr_add hw (by omega)
+    have hf_a2 : Fits w (ordAddr inst.n + (k + 1)) := fits_ordAddr_add hw (by omega)
+    have hf_k : Fits w k := fits_addr_of_le_2n hw (by omega)
+    have hge_w : capAddr inst.n ≤ ordAddr inst.n + (k + 1) := by wram_omega
     have hstep : ∃ x₁, ExecWithin w shiftOrderBody x x₁ 6 ∧ CtxInv inst x₁ ∧
         x₁.regs rIdx = k ∧ x₁.regs rN = x.regs rN ∧ x₁.regs rTwoN = x.regs rTwoN ∧
         x₁.regs rEps = x.regs rEps ∧ x₁.regs rEpsEnc = x.regs rEpsEnc ∧ x₁.regs rU = x.regs rU ∧
         x₁.mem = Function.update x.mem (ordAddr inst.n + (k + 1)) z0.val := by
-      refine WP.exists_execWithin ?_
       wram_exec [shiftOrderBody, hidx, hx.hcOne, show k + 1 - 1 = k by omega, hx.hbaseOrd, hmk,
         hf_k, hf_a1, hf_a2]
       refine ⟨hx.of_regs_mem (fun i _ hi2 => by
@@ -7094,8 +6993,7 @@ private theorem shiftOrderCode_spec (inst : CostFlowInstance) {N : ℕ} (M : Cos
     Data.set_regs_of_ne (by decide : rEps ≠ rIdx),
     Data.set_regs_of_ne (by decide : rEpsEnc ≠ rIdx),
     Data.set_regs_of_ne (by decide : rU ≠ rIdx)] at hx₁_n hx₁_2n hx₁_e hx₁_ee hx₁_u
-  have hge_ord : capAddr inst.n ≤ ordAddr inst.n := by
-    unfold ordAddr curAddr piAddr exAddr flowAddr scCostAddr; omega
+  have hge_ord : capAddr inst.n ≤ ordAddr inst.n := by wram_omega
   have hst : ExecWithin (B := .standard) w (ram[ *baseOrd ← rU ]) x₁
       (x₁.write (ordAddr inst.n) u.val) 1 := by
     simpa only [hx₁_c.hbaseOrd, hx₁_u, hrU] using
@@ -7112,14 +7010,14 @@ private theorem shiftOrderCode_spec (inst : CostFlowInstance) {N : ℕ} (M : Cos
     rw [Data.set_mem, Data.write_mem_of_ne (by omega)]
     exact hx₁_out a (Or.inl ha)
   refine hrep.of_agree_lt_pi hN1
-    (fun a ha => hmem_eq a (by unfold ordAddr curAddr; omega))
+    (fun a ha => hmem_eq a (by wram_omega))
     (fun z => by
       have := z.isLt
-      rw [hmem_eq _ (by unfold ordAddr curAddr; omega)]
+      rw [hmem_eq _ (by wram_omega)]
       exact hrep.hpi z)
     (fun z => by
       have := z.isLt
-      rw [hmem_eq _ (by unfold ordAddr; omega)]
+      rw [hmem_eq _ (by wram_omega)]
       exact hrep.hcur z)
     (fun i hi z hg => ?_)
   rw [moveToFront_getElem? hget i] at hg
@@ -7159,8 +7057,7 @@ private theorem outerRefineBody_spec (inst : CostFlowInstance) {N : ℕ}
   let u := st.ord[st.pos]'(hlen.symm ▸ hpos)
   have hget : st.ord[st.pos]? = some u := refineInv_cur_getElem? hinv hpos
   have hord_u : x.mem (ordAddr inst.n + st.pos) = u.val := hrep.hord st.pos hpos u hget
-  have hf_ord : Fits w (ordAddr inst.n + st.pos) :=
-    fits_addr hw (by unfold ordAddr curAddr piAddr exAddr flowAddr scCostAddr capAddr; nlinarith)
+  have hf_ord : Fits w (ordAddr inst.n + st.pos) := fits_ordAddr_add hw (by omega)
   have h1 : ExecWithin (B := .standard) w (ram[ rAddr ← baseOrd + rPos ]) x
       (x.set rAddr (ordAddr inst.n + st.pos)) 1 := by
     have h := ExecWithin.bin (w := w) (x := x) (f := .add) (d := rAddr) (i := baseOrd) (j := rPos)
@@ -7199,7 +7096,7 @@ private theorem outerRefineBody_spec (inst : CostFlowInstance) {N : ℕ}
   · have hx₂_rel0 : x₂.regs rRel = 0 := by
       simpa only [res, u, r₀, hdid, Bool.false_eq_true, ↓reduceIte] using hx₂_rel
     simp only [hdid, Bool.false_eq_true, ↓reduceIte, refineNext] at hrem_step hst1_eq
-    have hf_p1 : Fits w (st.pos + 1) := fits_addr hw (by nlinarith)
+    have hf_p1 : Fits w (st.pos + 1) := fits_addr_of_le_2n hw (by omega)
     have hinc := exec_inc_reg hx₂_c rPos hx₂_pos hf_p1
     have hbr := ExecWithin.branch_neg (cond := .eq rRel cOne) (pos := shiftOrderCode)
       (by simp [Cond.holds_eq, hx₂_rel0, hx₂_c.hcOne]) hinc
@@ -7351,9 +7248,10 @@ private theorem refineCode_spec (inst : CostFlowInstance) {N : ℕ} (M : CostNet
     have h9 : 99 * (6 * N * N * N + 5 * N * N) + 125 * (3 * N * N * N + N) +
         (24 * N * N * N + 36 * N * N) = 993 * N * N * N + 531 * N * N + 125 * N := by ring
     omega
-  have hN2 : N * N ≤ N * N * N := by nlinarith
-  have hN1_le : N ≤ N * N * N := by nlinarith
-  refine ⟨y, (hx₁_ex.seq (hpos0.seq hy_ex)).mono (by nlinarith), hy_c, hy_n, hy_2n,
+  have hN2 : N * N ≤ N * N * N := Nat.le_mul_of_pos_right _ hN_pos
+  have hN1_le : N ≤ N * N * N := (Nat.le_mul_of_pos_right _ hN_pos).trans hN2
+  refine ⟨y, (hx₁_ex.seq (hpos0.seq hy_ex)).mono (by linarith only [hpot_bound, hN2, hN1_le]),
+    hy_c, hy_n, hy_2n,
     by simpa only [Data.set_regs_of_ne (by decide : rEps ≠ rPos)] using
       hy_e.trans (by wram_simp [hx₁_e]),
     hy_ee, ⟨hy_rep.hcap, hy_rep.hcost, hy_rep.hflow⟩, hy_rep.hpi⟩
@@ -7386,9 +7284,9 @@ private theorem pow_loop_spec (inst : CostFlowInstance) {N : ℕ} (M : CostNetwo
       have h2 : 2 ^ j + 2 ^ j ≤ 2 * ((inst.n + 2) * (inst.maxAbsCost + 1)) := by omega
       have h3 : 2 * ((inst.n + 2) * (inst.maxAbsCost + 1)) ≤
           2 * (12 * inst.n + 14) * (inst.n + 2) * (inst.maxAbsCost + 1) := by
-        have : 2 * (inst.n + 2) ≤ 2 * (12 * inst.n + 14) * (inst.n + 2) := by nlinarith
-        have := Nat.mul_le_mul_right (inst.maxAbsCost + 1) this
-        linarith
+        have h0 : 2 * (inst.n + 2) ≤ 2 * (12 * inst.n + 14) * (inst.n + 2) := by nlinarith only []
+        have hmul := Nat.mul_le_mul_right (inst.maxAbsCost + 1) h0
+        linarith only [hmul]
       exact fits_val_of_cost_bound hw hctx.hn_pos (by omega)
     have hstep : ExecWithin (B := .standard) w (ram[ rEps ← rEps + rEps ]) x
         (x.set rEps (2 ^ (j + 1))) 1 := by
@@ -7417,9 +7315,8 @@ private theorem zeroPiLoop_spec (inst : CostFlowInstance) {N : ℕ} (M : CostNet
   obtain ⟨x₁, hx₁_ex, hx₁_P⟩ := exec_loop_count_zero w zeroPiBody rIdx 3 PZ
     (fun s _ hs => hs.2.1)
     (fun k s hlt hk ⟨hsc, hsn, hs2n, hsrep, hspi⟩ => by
-      refine WP.exists_execWithin ?_
       wram_exec [zeroPiBody, hsc.hbasePi, hk, hsc.hcZero, hsc.hcOne,
-        fits_piAddr_add hw (by omega : k ≤ _), fits_addr hw (by nlinarith : k + 1 ≤ _)]
+        fits_piAddr_add hw (by omega : k ≤ _), fits_addr_of_le_2n hw (by omega : k + 1 ≤ _)]
       refine ⟨⟨((hsc.set (by decide) _).write_ge
           ((capAddr_le_pi inst.n).trans (Nat.le_add_right _ _)) _).set (by decide) _,
         by wram_simp [hsn], by wram_simp [hs2n],
@@ -7457,16 +7354,14 @@ private theorem maxScCostBody_spec (inst : CostFlowInstance) {N : ℕ} (M : Cost
       Signed.encode ((scaledNetwork M).cost u v) := by rw [← hk_eq]; exact hcost u v
   have hcost_b : ((scaledNetwork M).cost u v).natAbs ≤ maxScaledCost M :=
     scaledCost_natAbs_le_maxScaledCost M u v
-  have hf1 : Fits w (scCostAddr inst.n + k) :=
-    fits_addr hw (by unfold scCostAddr capAddr; nlinarith)
+  have hf1 : Fits w (scCostAddr inst.n + k) := fits_scCostAddr_add hw (by omega)
   have hf2 : Fits w ((scaledNetwork M).cost u v).natAbs :=
     fits_of_le_two_maxScaledCost hw hctx (by omega)
-  have hf_k1 : Fits w (k + 1) := fits_addr hw (by nlinarith)
+  have hf_k1 : Fits w (k + 1) := fits_addr_of_le_sq hw (by omega)
   have hload : ∃ x₁, ExecWithin w maxScCostLoad x x₁ 3 ∧ CtxInv inst x₁ ∧ x₁.mem = x.mem ∧
       x₁.regs rN = x.regs rN ∧ x₁.regs rTwoN = x.regs rTwoN ∧ x₁.regs rRc = x.regs rRc ∧
       x₁.regs rDelta = x.regs rDelta ∧ x₁.regs rIdx = k ∧
       x₁.regs rEx = ((scaledNetwork M).cost u v).natAbs := by
-    refine WP.exists_execWithin ?_
     wram_exec [maxScCostLoad, hx.hbaseScCost, hrIdx, hcost_m, hx.hcTwo, Signed.encode_div_two,
       hf1, hf2]
     exact ⟨((hx.set (by decide) _).set (by decide) _).set (by decide) _, rfl,
@@ -7515,11 +7410,10 @@ private theorem initScaleCode_spec (inst : CostFlowInstance) {N : ℕ} (M : Cost
     zeroPiLoop_spec inst M hw hctx (x := x.set rIdx 0) (hx.set (by decide) _)
       (by wram_simp [hrN]) (by wram_simp [hr2N]) (by simp)
       (by simpa only [Data.set_mem] using hrep)
-  have hf_nn : Fits w (N * N) := fits_addr hw (by nlinarith)
+  have hf_nn : Fits w (N * N) := fits_addr_of_le_sq hw hsq
   have hmid : ∃ x₂, ExecWithin w initScaleMid x₁ x₂ 3 ∧ CtxInv inst x₂ ∧ x₂.mem = x₁.mem ∧
       x₂.regs rN = N ∧ x₂.regs rTwoN = 2 * N ∧ x₂.regs rRc = N * N ∧ x₂.regs rDelta = 0 ∧
       x₂.regs rIdx = 0 := by
-    refine WP.exists_execWithin ?_
     wram_exec [initScaleMid, hx₁_n, hx₁_c.hcZero, hf_nn]
     exact ⟨((hx₁_c.set (by decide) _).set (by decide) _).set (by decide) _, rfl,
       by wram_simp [hx₁_n], by wram_simp [hx₁_2n], by wram_simp, by wram_simp, by wram_simp⟩
@@ -7561,7 +7455,6 @@ private theorem initScaleCode_spec (inst : CostFlowInstance) {N : ℕ} (M : Cost
   have htail : ∃ x₄, ExecWithin w initScaleTail x₃ x₄ 2 ∧ CtxInv inst x₄ ∧ x₄.mem = x₁.mem ∧
       x₄.regs rN = N ∧ x₄.regs rTwoN = 2 * N ∧ x₄.regs rDelta = maxScaledCost M + 1 ∧
       x₄.regs rEps = 1 := by
-    refine WP.exists_execWithin ?_
     wram_exec [initScaleTail, hx₃_del', hx₃_c.hcOne, hf_m1]
     exact ⟨(hx₃_c.set (by decide) _).set (by decide) _, hx₃_mem, by wram_simp [hx₃_n],
       by wram_simp [hx₃_2n], by wram_simp, by wram_simp⟩
@@ -7615,7 +7508,6 @@ private theorem costScaleLoopCode_spec (inst : CostFlowInstance) {N : ℕ}
     have hpre : ∃ x₁, ExecWithin w (ram[ rEps ← rEps / cTwo; rEpsEnc ← rEps + rEps ]) x x₁ 2 ∧
         CtxInv inst x₁ ∧ x₁.mem = x.mem ∧ x₁.regs rN = N ∧ x₁.regs rTwoN = 2 * N ∧
         x₁.regs rEps = 2 ^ k ∧ x₁.regs rEpsEnc = Signed.encode ((2 ^ k : ℕ) : ℤ) := by
-      refine WP.exists_execWithin ?_
       wram_exec [hrEps, hx.hcTwo, hdiv, hf_2k, hf_2k2]
       exact ⟨(hx.set (by decide) _).set (by decide) _, rfl, by wram_simp [hrN], by wram_simp [hr2N],
         by wram_simp, by wram_simp [henc_2k]⟩
@@ -7702,15 +7594,15 @@ private theorem costScaleCode_spec (inst : CostFlowInstance) {N : ℕ} (M : Cost
   obtain ⟨y, hy_ex, hy_c, hy_n, hy_2n, hy_rep, hy_pi⟩ :=
     costScaleLoopCode_spec inst M hw hctx (maxScaledCost M).size le_rfl f₀Sc (fun _ => 0)
       hinit_opt hpi_inv0 x₁ hx₁_c hx₁_n hx₁_2n hx₁_e hx₁_rep hx₁_pi
-  have h1 : 1 ≤ N * N * N := by nlinarith
+  have h1 : 1 ≤ N * N * N := Nat.mul_pos (Nat.mul_pos hctx.hN_pos hctx.hN_pos) hctx.hN_pos
   have h2 : (maxScaledCost M).size * (1800 * N * N * N + 26) + 3 * (maxScaledCost M).size ≤
       1900 * N * N * N * (maxScaledCost M).size := by
-    have hcoeff : 1800 * N * N * N + 29 ≤ 1900 * N * N * N := by nlinarith
+    have hcoeff : 1800 * N * N * N + 29 ≤ 1900 * N * N * N := by linarith only [h1]
     calc (maxScaledCost M).size * (1800 * N * N * N + 26) + 3 * (maxScaledCost M).size
         = (maxScaledCost M).size * (1800 * N * N * N + 29) := by ring
       _ ≤ (maxScaledCost M).size * (1900 * N * N * N) := Nat.mul_le_mul_left _ hcoeff
       _ = 1900 * N * N * N * (maxScaledCost M).size := by ring
-  have h10 : 10 * N * N ≤ 15 * N * N := by nlinarith
+  have h10 : 10 * N * N ≤ 15 * N * N := Nat.mul_le_mul_right N (Nat.mul_le_mul_right N (by decide))
   exact ⟨y, (hx₁_ex.seq hy_ex).mono (by omega), hy_c, hy_n, hy_2n, hy_rep, hy_pi⟩
 
 private theorem balance_natAbs_le_of_balanceCheck (inst : CostFlowInstance)
@@ -7762,15 +7654,15 @@ private theorem scalingCtx_phase1 (inst : CostFlowInstance) (hn : 0 < inst.n)
       _ = (inst.n + 2) * 1 := (Nat.mul_one _).symm
       _ ≤ (inst.n + 2) * (inst.maxAbsCost + 1) := Nat.mul_le_mul_left _ (by omega)
   · have hm : maxScaledCost (phase1Network inst) ≤ (inst.n + 2) * (inst.maxAbsCost + 1) :=
-      hmax.trans (by nlinarith)
+      hmax.trans (Nat.le_mul_of_pos_right _ (Nat.succ_pos _))
     have h1 : k + maxScaledCost (phase1Network inst) ≤
-        (6 * (inst.n + 1) + 1) * maxScaledCost (phase1Network inst) := by nlinarith
+        (6 * (inst.n + 1) + 1) * maxScaledCost (phase1Network inst) := by nlinarith only [hk]
     have h2 : (6 * (inst.n + 1) + 1) * maxScaledCost (phase1Network inst) ≤
         (12 * inst.n + 14) * ((inst.n + 2) * (inst.maxAbsCost + 1)) :=
       Nat.mul_le_mul (by omega) hm
-    linarith
+    linarith only [h1, h2]
   · calc (phase1Network inst).cap u v ≤ inst.n * inst.maxCap := hcap_le u v
-      _ ≤ 2 * (inst.n + 1) ^ 2 * inst.maxCap := Nat.mul_le_mul_right _ (by nlinarith)
+      _ ≤ 2 * (inst.n + 1) ^ 2 * inst.maxCap := Nat.mul_le_mul_right _ (by nlinarith only [])
   · unfold Pseudoflow.excess
     have hbal0 : (scaledNetwork (phase1Network inst)).balance v = 0 := rfl
     rw [hbal0, zero_add]
@@ -7783,7 +7675,7 @@ private theorem scalingCtx_phase1 (inst : CostFlowInstance) (hn : 0 < inst.n)
     have hnn2 : (0 : ℤ) ≤ ∑ w : Fin (inst.n + 1), (f.toFun v w : ℤ) :=
       Finset.sum_nonneg fun _ _ => Int.natCast_nonneg _
     have hsq : (inst.n + 1) * (inst.n * inst.maxCap) ≤ 2 * (inst.n + 1) ^ 2 * inst.maxCap := by
-      have : (inst.n + 1) * inst.n ≤ 2 * (inst.n + 1) ^ 2 := by nlinarith
+      have : (inst.n + 1) * inst.n ≤ 2 * (inst.n + 1) ^ 2 := by nlinarith only []
       calc (inst.n + 1) * (inst.n * inst.maxCap) = (inst.n + 1) * inst.n * inst.maxCap := by ring
         _ ≤ 2 * (inst.n + 1) ^ 2 * inst.maxCap := Nat.mul_le_mul_right _ this
     have hsub_abs : (∑ u : Fin (inst.n + 1), (f.toFun u v : ℤ) -
@@ -7804,11 +7696,11 @@ private theorem scalingCtx_phase2 (inst : CostFlowInstance) (hn : 0 < inst.n)
     hmax.trans (Nat.mul_le_mul (by omega) (by omega))
   refine ⟨hn, hn, Nat.le_succ _, hm_le, fun k hk => ?_, fun u v => ?_, fun f v => ?_⟩
   · have h1 : k + maxScaledCost inst.toCostNetwork ≤
-        (6 * inst.n + 1) * maxScaledCost inst.toCostNetwork := by nlinarith
+        (6 * inst.n + 1) * maxScaledCost inst.toCostNetwork := by nlinarith only [hk]
     have h2 : (6 * inst.n + 1) * maxScaledCost inst.toCostNetwork ≤
         (12 * inst.n + 14) * ((inst.n + 2) * (inst.maxAbsCost + 1)) :=
       Nat.mul_le_mul (by omega) hm_le
-    linarith
+    linarith only [h1, h2]
   · exact (inst.cap_le_maxCap u v).trans (Nat.le_mul_of_pos_left _ (by positivity))
   · unfold Pseudoflow.excess
     have hb := balance_natAbs_le_of_balanceCheck inst hbc v
@@ -7829,7 +7721,7 @@ private theorem scalingCtx_phase2 (inst : CostFlowInstance) (hn : 0 < inst.n)
             ∑ w : Fin inst.n, (f.toFun v w : ℤ)).natAbs
         ≤ 2 * (inst.n * inst.maxCap) := habs
       _ = 2 * inst.n * inst.maxCap := by ring
-      _ ≤ 2 * (inst.n + 1) ^ 2 * inst.maxCap := Nat.mul_le_mul_right _ (by nlinarith)
+      _ ≤ 2 * (inst.n + 1) ^ 2 * inst.maxCap := Nat.mul_le_mul_right _ (by nlinarith only [])
 
 private theorem nat_size_le_log_add_one (m : ℕ) : m.size ≤ Nat.log 2 (m + 1) + 1 :=
   Nat.size_le.mpr (lt_of_lt_of_le (Nat.lt_succ_self m)
@@ -7896,11 +7788,12 @@ private theorem phase2SolveCode_spec (inst : CostFlowInstance) {w : ℕ}
       exact Nat.mul_le_mul_left _ (inst.cost_natAbs_le_maxAbsCost p.fst p.snd)
   have hK2 : (maxScaledCost inst.toCostNetwork).size ≤
       Nat.log 2 ((inst.n + 1) * (inst.maxAbsCost + 1) + 2) + 1 :=
-    (nat_size_le_log_add_one _).trans (Nat.add_le_add_right (Nat.log_mono_right (by nlinarith)) 1)
+    (nat_size_le_log_add_one _).trans
+      (Nat.add_le_add_right (Nat.log_mono_right (by nlinarith only [hm2])) 1)
   have hmul2 : 1900 * inst.n * inst.n * inst.n * (maxScaledCost inst.toCostNetwork).size ≤
       1900 * (inst.n + 1) ^ 3 * (Nat.log 2 ((inst.n + 1) * (inst.maxAbsCost + 1) + 2) + 1) := by
     have hn3 : inst.n * inst.n * inst.n ≤ (inst.n + 1) ^ 3 := by
-      have : inst.n * inst.n ≤ (inst.n + 1) ^ 2 := by nlinarith
+      have : inst.n * inst.n ≤ (inst.n + 1) ^ 2 := by nlinarith only []
       rw [pow_succ]
       exact Nat.mul_le_mul this (Nat.le_succ _)
     rw [show 1900 * inst.n * inst.n * inst.n = 1900 * (inst.n * inst.n * inst.n) by ring]
@@ -7940,7 +7833,7 @@ private theorem solveNonZeroCode_spec (inst : CostFlowInstance) {w : ℕ}
         simp only [scaledNetwork, Fintype.card_fin, Int.natAbs_mul, Int.natAbs_natCast]
         exact (Nat.mul_le_mul_left _ (phase1_cost_le_one inst p.fst p.snd)).trans (by omega)
       exact (nat_size_le_log_add_one _).trans
-        (Nat.add_le_add_right (Nat.log_mono_right (by nlinarith)) 1)
+        (Nat.add_le_add_right (Nat.log_mono_right (by nlinarith only [hm1])) 1)
     obtain ⟨x₂, hx₂_ex, hx₂_c, hx₂_n, hx₂_2n, hx₂_rep⟩ := phase1PrepCode_spec inst hw hin hbc hx₁_c
     let fz1 : (phase1Network inst).Flow := CostNetwork.Flow.zero _ fun _ => rfl
     have hfz_eq : ofFlow fz1 = ⟨fun _ _ => 0, fun _ _ => Nat.zero_le _⟩ := rfl
@@ -8037,8 +7930,7 @@ theorem program_spec (inst : CostFlowInstance) {w : ℕ}
         List.length_map, List.length_finRange]; omega
   have hfit : Fits w (y.regs outBase + (outputList y.mem (y.regs outBase)).length) := by
     rw [hy_out, hy_c.houtBase]
-    exact fits_addr hw (by
-      unfold outAddr ordAddr curAddr piAddr exAddr flowAddr scCostAddr capAddr; nlinarith)
+    exact fits_outAddr_add hw (by omega)
   have hexL : ExecutesList w program (.init inst.encode) inst.answerWords (steps + 1) := by
     have h := hex.executesList outBase hfit
     rw [hy_out] at h
@@ -8137,8 +8029,7 @@ theorem turingComputableInPolyTime_costScaling :
         split_ifs <;> omega
       omega
   obtain ⟨width, hwidth_tm, hwidth_ge⟩ := exists_unary_majorant
-    (((PolyBounded.const 3).mul PolyBounded.self).add (PolyBounded.const 16) :
-      PolyBounded L (fun inst => 3 * L inst + 16))
+    (show PolyBounded L (fun inst => 3 * L inst + 16) by growth_poly)
   have hallowed : ∀ inst : CostFlowInstance, Fits (width inst) inst.wordBound := fun inst => by
     set P := 2 ^ L inst
     have h2pos : 1 ≤ P := Nat.one_le_two_pow
@@ -8156,7 +8047,7 @@ theorem turingComputableInPolyTime_costScaling :
     have hwb_lt : inst.wordBound < 2 ^ (3 * L inst + 16) := by
       unfold CostFlowInstance.wordBound
       rw [hpow]
-      nlinarith
+      nlinarith only [ht1, ht2, hP3]
     exact lt_of_lt_of_le hwb_lt (Nat.pow_le_pow_right (by decide) (hwidth_ge inst))
   have hfits : ∀ inst : CostFlowInstance, InputFits (width inst) inst.encode := fun inst =>
     inputFits_of_length_encList_le (by have := hwidth_ge inst; change L inst ≤ width inst; omega)
@@ -8164,9 +8055,8 @@ theorem turingComputableInPolyTime_costScaling :
       encCostFlowInstance (encList encNat) :=
     (Turing.MultiTapeTM.ComputableInPolyTime.id' (encIn := encCostFlowInstance)).of_enc_eq
       fun _ => rfl
-  have htime : PolyBounded L (fun inst => mcfTime inst.n inst.maxAbsCost) := by
-    refine (((PolyBounded.const 250000).mul
-      ((PolyBounded.self.add (PolyBounded.const 1)).pow 4))).mono fun inst => ?_
+  have hlog (inst : CostFlowInstance) :
+      Nat.log 2 ((inst.n + 1) * (inst.maxAbsCost + 1) + 2) ≤ 2 * L inst + 3 := by
     have hn := hn_le inst
     have hC := hcost_lt inst
     have hL1 : 1 ≤ L inst := by have := hlen_enc inst; omega
@@ -8179,24 +8069,13 @@ theorem turingComputableInPolyTime_costScaling :
         rw [pow_add, two_mul, pow_add]
         ring
       rw [hpow]
-      nlinarith
-    have hlog : Nat.log 2 ((inst.n + 1) * (inst.maxAbsCost + 1) + 2) ≤ 2 * L inst + 3 :=
-      (Nat.log_lt_of_lt_pow (by omega) harg).le
+      nlinarith only [hmul, h2ge2]
+    exact (Nat.log_lt_of_lt_pow (by omega) harg).le
+  have htime : PolyBounded L (fun inst => mcfTime inst.n inst.maxAbsCost) := by
     unfold mcfTime
-    have hm1 : 50000 * (inst.n + 1) ^ 3 *
-        (Nat.log 2 ((inst.n + 1) * (inst.maxAbsCost + 1) + 2) + 1) ≤
-        50000 * (L inst + 1) ^ 3 * (3 * (L inst + 1)) := by
-      gcongr
-      omega
-    have hm2 : (inst.n + 1) ^ 3 ≤ (L inst + 1) ^ 4 :=
-      (Nat.pow_le_pow_left (by omega) 3).trans (Nat.pow_le_pow_right (Nat.succ_pos _) (by decide))
-    have h4 : 50000 * (L inst + 1) ^ 3 * (3 * (L inst + 1)) = 150000 * (L inst + 1) ^ 4 := by ring
-    omega
-  have hlen : PolyBounded L (fun inst => inst.answerWords.length) :=
-    (PolyBounded.self.add (PolyBounded.const 1)).mono fun inst => by
-      have h1 := length_answerWords_le inst
-      have h2 := hlen_enc inst
-      nlinarith
+    growth_poly [hn_le, hlog]
+  have hlen : PolyBounded L (fun inst => inst.answerWords.length) := by
+    growth_poly [length_answerWords_le, hn_le]
   exact computesListInTime_costScalingMinCostFlow.turingComputableInPolyTime_of_width
     Cslib.WordRAM.checkedOp_polyTime hwidth_tm hallowed hfits hencode htime hlen
 
@@ -8250,7 +8129,7 @@ private theorem inputFits_ofMaxFlowInstance {n : ℕ} (N : Network (Fin n)) {w :
   refine ⟨hw.of_le hlen, fun x hx => ?_⟩
   unfold CostFlowInstance.encode at hx
   rcases List.mem_cons.mp hx with rfl | hx
-  · exact hw.of_le (by omega)
+  · fits
   · rcases List.mem_append.mp hx with hx | hx
     · rcases List.mem_append.mp hx with hx | hx
       · obtain ⟨u, _, hu⟩ := List.mem_flatMap.mp hx
@@ -8334,114 +8213,110 @@ private theorem totalCost_ofMaxFlowInstance {n : ℕ} (N : Network (Fin n)) (hst
     simp [ofMaxFlowInstance, CostFlowInstance.toCostNetwork, hne]
   · intro h; exact absurd (Finset.mem_univ r) h
 
+private abbrev extendMaxFlowFn {n : ℕ} (N : Network (Fin n)) (f : N.Flow)
+    (u v : Fin (n + 1)) : ℕ :=
+  if hu : u.val < n then
+    if hv : v.val < n then f ⟨u.val, hu⟩ ⟨v.val, hv⟩
+    else if u.val = N.t.val then f.value.toNat else 0
+  else
+    if v.val = N.s.val then f.value.toNat else 0
+
+private theorem extendMaxFlow_le_cap {n : ℕ} (N : Network (Fin n)) (hst : N.s ≠ N.t)
+    (f : N.Flow) (hnonneg : 0 ≤ f.value) (u v : Fin (n + 1)) :
+    extendMaxFlowFn N f u v ≤ (ofMaxFlowInstance N).toCostNetwork.cap u v := by
+  have hval_le : f.value.toNat ≤ ∑ w : Fin n, N.cap N.s w := by
+    have hout : (∑ w : Fin n, (f N.s w : ℤ)) ≤
+        ((∑ w : Fin n, N.cap N.s w : ℕ) : ℤ) := by
+      rw [Nat.cast_sum]
+      exact Finset.sum_le_sum fun w _ => Nat.cast_le.mpr (f.le_cap N.s w)
+    have hin : (0 : ℤ) ≤ ∑ x : Fin n, (f x N.s : ℤ) :=
+      Finset.sum_nonneg fun _ _ => Int.natCast_nonneg _
+    have hv : f.value = (∑ w : Fin n, (f N.s w : ℤ)) -
+        ∑ x : Fin n, (f x N.s : ℤ) := rfl
+    have hcast : (f.value.toNat : ℤ) = f.value := Int.toNat_of_nonneg hnonneg
+    exact Nat.cast_le (α := ℤ).mp (by omega)
+  dsimp only [extendMaxFlowFn, ofMaxFlowInstance, CostFlowInstance.toCostNetwork]
+  by_cases hu : u.val < n
+  · simp only [hu, ↓reduceDIte]
+    by_cases hv : v.val < n
+    · simp only [hv, ↓reduceDIte]
+      exact f.le_cap _ _
+    · simp only [hv, ↓reduceDIte]
+      by_cases hut : u.val = N.t.val
+      · simp only [hut, hst, ne_eq, not_false_eq_true, and_self, ↓reduceIte]
+        exact hval_le
+      · simp [hut]
+  · simp only [hu, ↓reduceDIte]
+    by_cases hv : v.val < n
+    · simp only [hv, ↓reduceIte]
+      by_cases hvs : v.val = N.s.val
+      · simp only [hvs, hst, ne_eq, not_false_eq_true, and_self, ↓reduceIte]
+        exact hval_le
+      · simp [hvs]
+    · have hne : v.val ≠ N.s.val := by
+        have := N.s.isLt
+        omega
+      simp [hv, hne]
+
+private theorem extendMaxFlow_balance_eq {n : ℕ} (N : Network (Fin n)) (hst : N.s ≠ N.t)
+    (f : N.Flow) (hnonneg : 0 ≤ f.value) (x : Fin (n + 1)) :
+    (∑ w : Fin (n + 1), (extendMaxFlowFn N f x w : ℤ)) -
+      (∑ u : Fin (n + 1), (extendMaxFlowFn N f u x : ℤ)) =
+        (ofMaxFlowInstance N).toCostNetwork.balance x := by
+  have htot_net : (∑ y : Fin n, f.netOut y) = 0 := by
+    simp only [Network.Flow.netOut, Finset.sum_sub_distrib]
+    exact sub_eq_zero.mpr Finset.sum_comm
+  have ht_net : f.netOut N.t = -f.value := by
+    have h1 := Fintype.sum_eq_add N.s N.t hst fun y hy => f.netOut_eq_zero hy.1 hy.2
+    have hs : f.netOut N.s = f.value := rfl
+    omega
+  change (∑ w : Fin (n + 1), (extendMaxFlowFn N f x w : ℤ)) -
+    (∑ u : Fin (n + 1), (extendMaxFlowFn N f u x : ℤ)) = 0
+  by_cases hx : x.val < n
+  · let xv : Fin n := ⟨x.val, hx⟩
+    rw [net_extend_of_lt (extendMaxFlowFn N f) (fun u v => f u v)
+      (fun u v => by simp [extendMaxFlowFn, u.isLt, v.isLt]) x hx]
+    simp only [extendMaxFlowFn, Fin.val_last, Nat.lt_irrefl, ↓reduceDIte, hx]
+    have hnet_eq : (∑ w : Fin n, (f ⟨x.val, hx⟩ w : ℤ)) - (∑ u : Fin n, (f u ⟨x.val, hx⟩ : ℤ)) =
+        f.netOut xv := rfl
+    have hval_cast : (f.value.toNat : ℤ) = f.value := Int.toNat_of_nonneg hnonneg
+    by_cases hxs : xv = N.s
+    · have hnet_s : f.netOut xv = f.value := hxs ▸ rfl
+      rw [ite_eq_right (fun h => hst (hxs ▸ Fin.ext h)), ite_eq_left (congrArg Fin.val hxs)]
+      simp only [Nat.cast_zero, add_zero]
+      omega
+    · have hxs_val : x.val ≠ N.s.val := fun h => hxs (Fin.ext h)
+      by_cases hxt : xv = N.t
+      · have hnet_t : f.netOut xv = -f.value := hxt ▸ ht_net
+        rw [ite_eq_left (congrArg Fin.val hxt), ite_eq_right hxs_val]
+        simp only [Nat.cast_zero, add_zero]
+        omega
+      · have hnet0 : f.netOut xv = 0 := f.netOut_eq_zero hxs hxt
+        rw [ite_eq_right (fun h => hxt (Fin.ext h)), ite_eq_right hxs_val]
+        simp only [Nat.cast_zero, add_zero]
+        omega
+  · have hxn : x.val = n := by
+      have hlt : x.val < n + 1 := x.isLt
+      omega
+    rw [Fin.sum_univ_castSucc, Fin.sum_univ_castSucc]
+    simp only [extendMaxFlowFn, hxn, Nat.lt_irrefl, ↓reduceDIte, Fin.val_last, Fin.val_castSucc,
+      Fin.is_lt, show n ≠ N.s.val by have := N.s.isLt; omega, ↓reduceIte, Nat.cast_zero,
+      add_zero]
+    have hsum_eq : ∀ (a : Fin n),
+        (∑ w : Fin n, ((if w.val = a.val then f.value.toNat else 0 : ℕ) : ℤ)) =
+          (f.value.toNat : ℤ) := fun a => by
+      rw [Finset.sum_eq_single a
+        (fun w _ hne => by simp [show w.val ≠ a.val from fun h => hne (Fin.ext h)])
+        (fun h => absurd (Finset.mem_univ a) h)]
+      simp
+    rw [hsum_eq N.s, hsum_eq N.t, sub_self]
+
 private def extendMaxFlow {n : ℕ} (N : Network (Fin n)) (hst : N.s ≠ N.t)
     (f : N.Flow) (hnonneg : 0 ≤ f.value) :
     (ofMaxFlowInstance N).toCostNetwork.Flow where
-  toFun u v :=
-    if hu : u.val < n then
-      if hv : v.val < n then f ⟨u.val, hu⟩ ⟨v.val, hv⟩
-      else if u.val = N.t.val then f.value.toNat else 0
-    else
-      if v.val = N.s.val then f.value.toNat else 0
-  le_cap u v := by
-    have hval_le : f.value.toNat ≤ ∑ w : Fin n, N.cap N.s w := by
-      have hout : (∑ w : Fin n, (f N.s w : ℤ)) ≤
-          ((∑ w : Fin n, N.cap N.s w : ℕ) : ℤ) := by
-        rw [Nat.cast_sum]
-        exact Finset.sum_le_sum fun w _ => Nat.cast_le.mpr (f.le_cap N.s w)
-      have hin : (0 : ℤ) ≤ ∑ x : Fin n, (f x N.s : ℤ) :=
-        Finset.sum_nonneg fun _ _ => Int.natCast_nonneg _
-      have hv : f.value = (∑ w : Fin n, (f N.s w : ℤ)) -
-          ∑ x : Fin n, (f x N.s : ℤ) := rfl
-      have hcast : (f.value.toNat : ℤ) = f.value := Int.toNat_of_nonneg hnonneg
-      exact Nat.cast_le (α := ℤ).mp (by omega)
-    dsimp only [ofMaxFlowInstance, CostFlowInstance.toCostNetwork]
-    by_cases hu : u.val < n
-    · simp only [hu, ↓reduceDIte]
-      by_cases hv : v.val < n
-      · simp only [hv, ↓reduceDIte]; exact f.le_cap _ _
-      · simp only [hv, ↓reduceDIte]
-        by_cases hut : u.val = N.t.val
-        · simp only [hut, hst, ne_eq, not_false_eq_true, and_self, ↓reduceIte]
-          exact hval_le
-        · simp [hut]
-    · simp only [hu, ↓reduceDIte]
-      by_cases hv : v.val < n
-      · simp only [hv, ↓reduceIte]
-        by_cases hvs : v.val = N.s.val
-        · simp only [hvs, hst, ne_eq, not_false_eq_true, and_self, ↓reduceIte]
-          exact hval_le
-        · simp [hvs]
-      · have hne : v.val ≠ N.s.val := by have := N.s.isLt; omega
-        simp [hv, hne]
-  balance_eq x := by
-    have htot_net : (∑ y : Fin n, f.netOut y) = 0 := by
-      simp only [Network.Flow.netOut, Finset.sum_sub_distrib]
-      exact sub_eq_zero.mpr Finset.sum_comm
-    have ht_net : f.netOut N.t = -f.value := by
-      have h1 := Fintype.sum_eq_add N.s N.t hst fun y hy => f.netOut_eq_zero hy.1 hy.2
-      have hs : f.netOut N.s = f.value := rfl
-      omega
-    change (∑ w : Fin (n + 1),
-        ((if hu : x.val < n then
-            if hv : w.val < n then f ⟨x.val, hu⟩ ⟨w.val, hv⟩
-            else if x.val = N.t.val then f.value.toNat else 0
-          else if w.val = N.s.val then f.value.toNat else 0 : ℕ) : ℤ)) -
-      (∑ u : Fin (n + 1),
-        ((if hu : u.val < n then
-            if hv : x.val < n then f ⟨u.val, hu⟩ ⟨x.val, hv⟩
-            else if u.val = N.t.val then f.value.toNat else 0
-          else if x.val = N.s.val then f.value.toNat else 0 : ℕ) : ℤ)) = 0
-    by_cases hx : x.val < n
-    · let xv : Fin n := ⟨x.val, hx⟩
-      rw [Fin.sum_univ_castSucc, Fin.sum_univ_castSucc]
-      have hout_i :
-          (∑ w : Fin n,
-            ((if hu : x.val < n then
-                if hv : w.castSucc.val < n then f ⟨x.val, hu⟩ ⟨w.castSucc.val, hv⟩
-                else if x.val = N.t.val then f.value.toNat else 0
-              else if w.castSucc.val = N.s.val then f.value.toNat else 0 : ℕ) : ℤ)) =
-          ∑ w : Fin n, (f xv w : ℤ) :=
-        Finset.sum_congr rfl fun w _ => by simp [hx, w.isLt, xv]
-      have hin_i :
-          (∑ u : Fin n,
-            ((if hu : u.castSucc.val < n then
-                if hv : x.val < n then f ⟨u.castSucc.val, hu⟩ ⟨x.val, hv⟩
-                else if u.castSucc.val = N.t.val then f.value.toNat else 0
-              else if x.val = N.s.val then f.value.toNat else 0 : ℕ) : ℤ)) =
-          ∑ u : Fin n, (f u xv : ℤ) :=
-        Finset.sum_congr rfl fun u _ => by simp [hx, u.isLt, xv]
-      rw [hout_i, hin_i]
-      simp only [Fin.val_last, Nat.lt_irrefl, ↓reduceDIte, hx]
-      have hnet_eq : (∑ w : Fin n, (f xv w : ℤ)) - (∑ u : Fin n, (f u xv : ℤ)) =
-          f.netOut xv := rfl
-      have hval_cast : (f.value.toNat : ℤ) = f.value := Int.toNat_of_nonneg hnonneg
-      by_cases hxs : xv = N.s
-      · have hnet_s : f.netOut xv = f.value := hxs ▸ rfl
-        rw [ite_eq_right (fun h => hst (hxs ▸ Fin.ext h)), ite_eq_left (congrArg Fin.val hxs)]
-        simp only [Nat.cast_zero, add_zero]; omega
-      · have hxs_val : x.val ≠ N.s.val := fun h => hxs (Fin.ext h)
-        by_cases hxt : xv = N.t
-        · have hnet_t : f.netOut xv = -f.value := hxt ▸ ht_net
-          rw [ite_eq_left (congrArg Fin.val hxt), ite_eq_right hxs_val]
-          simp only [Nat.cast_zero, add_zero]; omega
-        · have hnet0 : f.netOut xv = 0 := f.netOut_eq_zero hxs hxt
-          rw [ite_eq_right (fun h => hxt (Fin.ext h)), ite_eq_right hxs_val]
-          simp only [Nat.cast_zero, add_zero]; omega
-    · have hxn : x.val = n := by
-        have hlt : x.val < n + 1 := x.isLt
-        omega
-      rw [Fin.sum_univ_castSucc, Fin.sum_univ_castSucc]
-      simp only [hxn, Nat.lt_irrefl, ↓reduceDIte, Fin.val_last, Fin.val_castSucc, Fin.is_lt,
-        show n ≠ N.s.val by have := N.s.isLt; omega, ↓reduceIte, Nat.cast_zero,
-        add_zero]
-      have hsum_eq : ∀ (a : Fin n),
-          (∑ w : Fin n, ((if w.val = a.val then f.value.toNat else 0 : ℕ) : ℤ)) =
-            (f.value.toNat : ℤ) := fun a => by
-        rw [Finset.sum_eq_single a
-          (fun w _ hne => by simp [show w.val ≠ a.val from fun h => hne (Fin.ext h)])
-          (fun h => absurd (Finset.mem_univ a) h)]; simp
-      rw [hsum_eq N.s, hsum_eq N.t, sub_self]
+  toFun := extendMaxFlowFn N f
+  le_cap := extendMaxFlow_le_cap N hst f hnonneg
+  balance_eq := extendMaxFlow_balance_eq N hst f hnonneg
 
 /-- **Exact `O(n³ log(n + 2))` deterministic Word-RAM maximum flow via cost scaling:**
 running `program` on `ofMaxFlowInstance N` halts in `mcfTime (n + 1) 1` instructions
@@ -8500,7 +8375,7 @@ theorem maxFlow_of_costScaling {n : ℕ} (N : Network (Fin n)) {w : ℕ}
           have hext_rs :
               (extendMaxFlow N hst h hnonneg).toFun ⟨n, Nat.lt_succ_self _⟩
                 ⟨N.s.val, Nat.lt_succ_of_lt N.s.isLt⟩ = h.value.toNat := by
-            simp [extendMaxFlow]
+            simp [extendMaxFlow, extendMaxFlowFn]
           have hcast : (h.value.toNat : ℤ) = h.value := Int.toNat_of_nonneg hnonneg
           dsimp only [r, s'] at hval_f
           have hcmp' : -(g.toFun ⟨n, Nat.lt_succ_self _⟩

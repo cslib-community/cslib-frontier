@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.Graphical.TreeNash
 public import Mathlib.Combinatorics.SimpleGraph.CycleGraph
+import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Algebra.BigOperators.Finsupp.Basic
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
@@ -342,21 +343,6 @@ theorem thirdTreeGame_degree_le : ∀ i : Fin 2, thirdTreeGame.graph.degree i �
   intro i
   fin_cases i <;> decide
 
-private theorem sum_fin2_bool (f : (Fin 2 → Bool) → ℝ) :
-    ∑ s : Fin 2 → Bool, f s =
-      f ![false, false] + f ![false, true] + f ![true, false] + f ![true, true] := by
-  have huniv : (univ : Finset (Fin 2 → Bool)) =
-      {![false, false], ![false, true], ![true, false], ![true, true]} := by
-    ext s
-    simp only [mem_univ, mem_insert, mem_singleton, true_iff]
-    cases hs0 : s 0 <;> cases hs1 : s 1
-    · left; ext k; fin_cases k <;> simp [hs0, hs1]
-    · right; left; ext k; fin_cases k <;> simp [hs0, hs1]
-    · right; right; left; ext k; fin_cases k <;> simp [hs0, hs1]
-    · right; right; right; ext k; fin_cases k <;> simp [hs0, hs1]
-  rw [huniv, sum_insert (by decide), sum_insert (by decide), sum_insert (by decide), sum_singleton]
-  ring
-
 /-- `thirdProfile` (`p i false = 1 / 3, p i true = 2 / 3`) is an exact mixed Nash equilibrium of
 `thirdTreeGame`, and does not lie on `binaryTauGrid 2`. -/
 theorem thirdTreeGame_isMixedNash_thirdProfile :
@@ -368,8 +354,8 @@ theorem thirdTreeGame_isMixedNash_thirdProfile :
       norm_num [thirdProfile]⟩
   refine ⟨⟨hmix, fun i a => ?_⟩, ?_⟩
   · simp only [GraphicalGame.toCostGame_expectedCost, GraphicalGame.toCostGame_deviationCost,
-      GraphicalGame.expectedPayoff_def, GraphicalGame.deviationPayoff_def, sum_fin2_bool,
-      productWeight_def, Fin.prod_univ_two]
+      GraphicalGame.expectedPayoff_def, GraphicalGame.deviationPayoff_def,
+      Fin.sum_univ_cons_bool, Fintype.sum_unique, productWeight_def, Fin.prod_univ_two]
     fin_cases i <;> cases a <;>
       simp [thirdTreeGame, thirdProfile, update] <;> norm_num
   · rintro ⟨_, k, hk_le, hk_eq⟩
@@ -401,9 +387,9 @@ theorem thirdTreeGame_rounded_approx_not_exact :
   · intro hexact
     have h0 := hexact.2 0 false
     simp only [GraphicalGame.toCostGame_expectedCost, GraphicalGame.toCostGame_deviationCost,
-      GraphicalGame.expectedPayoff_def, GraphicalGame.deviationPayoff_def, sum_fin2_bool,
-      productWeight_def, Fin.prod_univ_two] at h0
-    simp only [Matrix.cons_val_zero, Matrix.cons_val_one,
+      GraphicalGame.expectedPayoff_def, GraphicalGame.deviationPayoff_def,
+      Fin.sum_univ_cons_bool, Fintype.sum_unique, productWeight_def, Fin.prod_univ_two] at h0
+    simp only [Fin.cons_zero, Fin.cons_one,
       (hq_vals 0).1, (hq_vals 0).2, (hq_vals 1).1, (hq_vals 1).2, thirdTreeGame,
       GraphicalGame.payoff_eq_localPayoff, update] at h0
     norm_num at h0

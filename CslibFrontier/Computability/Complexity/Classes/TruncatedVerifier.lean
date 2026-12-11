@@ -12,10 +12,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Li
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import Mathlib.Algebra.Polynomial.Eval.Defs
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.Data.BitString.WordCount
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Verifiers reading a prefix of their random string
@@ -75,12 +73,9 @@ theorem exists_truncated_verifier {encC : γ ↪ List Bool} {f : α → β}
       ComputableInPolyTime V' (encProd enc encBits) encC ∧
       (∀ a, q.eval (encB (f a)).length ≤ P.eval (enc a).length) ∧
       ∀ a w, V' (a, w) = V (f a, w.take (q.eval (encB (f a)).length)) := by
-  have hq : ComputableInPolyTime (fun a => q.eval (encB (f a)).length) enc encUnary :=
-    (ComputableInPolyTime.unary_eval q).comp ((ComputableInPolyTime.encoding_length encB).comp hf)
+  have hq : ComputableInPolyTime (fun a => q.eval (encB (f a)).length) enc encUnary := by polytime
   obtain ⟨P, hP⟩ := hq.polyBounded.exists_polynomial
-  exact ⟨P, fun x => V (f x.1, x.2.take (q.eval (encB (f x.1)).length)),
-    hV.comp ((hf.comp (.fst enc encBits)).prod
-      (.bitsTakeWithInput (.snd enc encBits) (hq.comp (.fst enc encBits)))),
+  exact ⟨P, fun x => V (f x.1, x.2.take (q.eval (encB (f x.1)).length)), by polytime,
     hP, fun _ _ => rfl⟩
 
 /-- **Counting through a prefix.** If `V'` runs `V` on the first `k` bits, it accepts `2 ^ (K - k)`

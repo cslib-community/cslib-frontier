@@ -143,9 +143,9 @@ theorem exists_isGreatest_isLeast_coreLP [DecidableEq A] (G : CostSharingGame A)
 
 /-- The common optimal value of the cost-recovery LP `(15.1)` and the fractional balanced-weights
 LP `(15.2)` ([JainMahdian2007], Section 15.2). -/
-noncomputable def lpOpt (G : CostSharingGame A) : ℝ := by
-  classical
-  exact G.exists_isGreatest_isLeast_coreLP.choose
+noncomputable def lpOpt (G : CostSharingGame A) : ℝ :=
+  open scoped Classical in
+  G.exists_isGreatest_isLeast_coreLP.choose
 
 theorem isGreatest_coreFeasible_lpOpt (G : CostSharingGame A) :
     IsGreatest ((fun α : A → ℝ => ∑ j : A, α j) '' {α | G.IsCoreFeasible α}) G.lpOpt := by

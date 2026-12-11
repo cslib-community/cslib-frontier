@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Reverse-heap indexing for complete binary trees (`revHeapNode`)
@@ -49,12 +50,8 @@ theorem revHeapNode_add_one (r lvl q : ℕ) :
 
 theorem revHeapNode_lt {r lvl q : ℕ} (hlvl : lvl ≤ r) (hq : q < 2 ^ (r - lvl)) :
     revHeapNode r lvl q < 2 * 2 ^ r - 1 := by
-  have h1 : 2 ^ (r - lvl + 1) = 2 * 2 ^ (r - lvl) := Nat.pow_succ' ..
-  have h2 : 2 ^ (r - lvl + 1) ≤ 2 * 2 ^ r := by
-    rw [← Nat.pow_succ']; exact Nat.pow_le_pow_right Nat.two_pos (by omega)
-  have h3 : 1 ≤ 2 ^ (r - lvl) := Nat.one_le_two_pow
   dsimp only [revHeapNode]
-  omega
+  nat_log
 
 theorem revHeapNode_top_eq (r : ℕ) : revHeapNode r r 0 = 2 * 2 ^ r - 2 := by
   dsimp only [revHeapNode]
@@ -62,24 +59,20 @@ theorem revHeapNode_top_eq (r : ℕ) : revHeapNode r r 0 = 2 * 2 ^ r - 2 := by
 
 theorem revHeapNode_top {r : ℕ} (hr : 1 ≤ r) :
     revHeapNode r r 0 = 2 ^ r + (2 ^ r - 2) := by
-  have h2 : 2 ≤ 2 ^ r := by
-    simpa only [Nat.pow_one] using Nat.pow_le_pow_right Nat.two_pos hr
+  have h2 : 2 ≤ 2 ^ r := by nat_log
   rw [revHeapNode_top_eq]
   omega
 
 theorem revHeapNode_succ_ge {r lvl q : ℕ} (hlvl : lvl + 1 ≤ r) :
     2 ^ r ≤ revHeapNode r (lvl + 1) q := by
-  have hle : 2 ^ (r - (lvl + 1) + 1) ≤ 2 ^ r := Nat.pow_le_pow_right Nat.two_pos (by omega)
   dsimp only [revHeapNode]
-  omega
+  nat_log
 
 theorem revHeapNode_succ_sub_lt {r lvl q : ℕ} (hlvl : lvl + 1 ≤ r)
     (hq : q < 2 ^ (r - (lvl + 1))) :
     revHeapNode r (lvl + 1) q - 2 ^ r < 2 ^ r - 1 := by
   have hlt := revHeapNode_lt hlvl hq
-  have h2r : 2 ≤ 2 ^ r := by
-    simpa only [Nat.pow_one] using Nat.pow_le_pow_right Nat.two_pos (by omega : 1 ≤ r)
-  omega
+  nat_log
 
 theorem two_mul_revHeapNode_succ_sub {r lvl q : ℕ} (hlvl : lvl + 1 ≤ r) :
     2 * (revHeapNode r (lvl + 1) q - 2 ^ r) = revHeapNode r lvl (2 * q) := by

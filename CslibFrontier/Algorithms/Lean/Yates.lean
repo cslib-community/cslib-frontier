@@ -41,6 +41,8 @@ on `ℕ` and `ℤ` tables, see `CslibFrontier.Algorithms.WordRAM.Yates`.
   computes `subsetZeta`.
 * `Cslib.Algorithms.Lean.Yates.getElem_mobius`, `getElem_mobius_maskIndex`: the fast Möbius
   transform computes `subsetMobius`.
+* `Cslib.Algorithms.Lean.Yates.testBit_even_odd_block`, `xor_two_pow_of_block`: butterfly
+  index-bit arithmetic pairing `2 ^ i * (2 * q) + j` with `2 ^ i * (2 * q + 1) + j`.
 
 ## References
 
@@ -107,6 +109,38 @@ theorem getElem_eq_maskIndex_maskSet {α : Type*} {n : ℕ} (t : Vector α (2 ^ 
     (hk : k < 2 ^ n) : t[k] = t[(maskIndex (maskSet n k) : ℕ)] := by
   have := maskIndex_maskSet (⟨k, hk⟩ : Fin (2 ^ n))
   simp only [this]
+
+/-! ### Butterfly index arithmetic -/
+
+/-- Bit `r` of the even-block (`2 ^ i * (2 * q) + j`) and odd-block (`2 ^ i * (2 * q + 1) + j`)
+butterfly partner indices when `j < 2 ^ i`. -/
+theorem testBit_even_odd_block {i q j : ℕ} (hj : j < 2 ^ i) (r : ℕ) :
+    (2 ^ i * (2 * q) + j).testBit r =
+        (if r < i then j.testBit r else if r = i then false else q.testBit (r - i - 1)) ∧
+      (2 ^ i * (2 * q + 1) + j).testBit r =
+        (if r < i then j.testBit r else if r = i then true else q.testBit (r - i - 1)) := by
+  rw [Nat.testBit_two_pow_mul_add _ hj, Nat.testBit_two_pow_mul_add _ hj]
+  split_ifs with hlt heq
+  · exact ⟨rfl, rfl⟩
+  · subst heq
+    simp [Nat.testBit_zero]
+  · have hsucc : r - i = (r - i - 1).succ := by omega
+    have hd0 : 2 * q / 2 = q := by omega
+    have hd1 : (2 * q + 1) / 2 = q := by omega
+    rw [hsucc, Nat.testBit_succ, Nat.testBit_succ, hd0, hd1]
+    exact ⟨rfl, rfl⟩
+
+/-- Flipping bit `i` of an odd-block butterfly index `2 ^ i * (2 * q + 1) + j` (`j < 2 ^ i`)
+yields its even-block partner `2 ^ i * (2 * q) + j`. -/
+theorem xor_two_pow_of_block {i q j : ℕ} (hj : j < 2 ^ i) :
+    (2 ^ i * (2 * q + 1) + j) ^^^ 2 ^ i = 2 ^ i * (2 * q) + j := by
+  refine Nat.eq_of_testBit_eq fun r => ?_
+  obtain ⟨heven, hodd⟩ := testBit_even_odd_block hj r
+  rw [Nat.testBit_xor, Nat.testBit_two_pow, hodd, heven]
+  split_ifs with hlt heq
+  · simp [Nat.ne_of_gt hlt]
+  · simp [heq]
+  · simp [Ne.symm heq]
 
 /-! ### The passes -/
 

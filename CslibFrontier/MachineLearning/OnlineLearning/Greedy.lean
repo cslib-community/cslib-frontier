@@ -11,11 +11,11 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.NumberTheory.Harmonic.Defs
 import CslibFrontier.Foundations.NumberTheory.Harmonic
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.NumberTheory.Harmonic.Bounds
 import Mathlib.Order.ConditionallyCompleteLattice.Finset
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -344,10 +344,8 @@ theorem randGreedy_loss_le_harmonic [Nonempty ι] {ℓ : ℕ → ι → ℝ} {T 
         have h1 := le_antisymm ((le_add_of_nonneg_right (hℓ_nn i)).trans_eq hi)
           (minCumLoss_le ℓ t i)
         exact ⟨h1, by linarith⟩
-      have hharm : ((S.card : ℝ) - A.card) / S.card ≤ (harmonic S.card : ℝ) - harmonic A.card := by
-        exact_mod_cast sub_div_le_harmonic_sub (card_filter_le S _)
       rw [hm_eq, hS'_eq]
-      linarith
+      cast_linarith [sub_div_le_harmonic_sub (show A.card ≤ S.card from card_filter_le S _)]
     · have hA1 (i : ι) (hi : i ∈ S) : ℓ t i = 1 :=
         (hℓ_t i).resolve_left fun h0 => hA ⟨i, mem_filter.mpr ⟨hi, h0⟩⟩
       rw [not_nonempty_iff_eq_empty.mp hA, card_empty, Nat.cast_zero, sub_zero,
@@ -361,12 +359,8 @@ theorem randGreedy_loss_le_harmonic [Nonempty ι] {ℓ : ℕ → ι → ℝ} {T 
           by_cases hmem : i ∈ S
           · rw [mem_leaders.mp hmem, hA1 i hmem]
           · linarith [add_one_le_sum_of_notMem_leaders hℓ_prev hmem, hℓ_nn i]
-      have h1_le_HS : (1 : ℝ) ≤ harmonic S.card :=
-        mod_cast one_le_harmonic (card_pos.mpr ⟨i₀, hi₀⟩).ne'
-      have hHS'_le : (harmonic S'.card : ℝ) ≤ harmonic (Fintype.card ι) :=
-        mod_cast harmonic_mono (card_le_univ S')
       rw [hm_eq, mul_add, mul_one]
-      linarith
+      cast_linarith [one_le_harmonic (card_pos.mpr ⟨i₀, hi₀⟩).ne', harmonic_mono (card_le_univ S')]
 
 /-- **Logarithmic bound for Randomized Greedy** [BlumMansour2007AGT, Theorem 4.4, p. 84]: on
 `{0, 1}` loss sequences, `L_RG^T ≤ ln N + (1 + ln N) * L_min^T`. -/
@@ -374,10 +368,9 @@ theorem randGreedy_loss_le_log [Nonempty ι] {ℓ : ℕ → ι → ℝ} {T : ℕ
     (hℓ : ∀ t < T, ∀ i, ℓ t i = 0 ∨ ℓ t i = 1) :
     ∑ t ∈ range T, ∑ i, randGreedyProb ℓ t i * ℓ t i ≤
       log (Fintype.card ι) + (1 + log (Fintype.card ι)) * minCumLoss ℓ T := by
-  have h1 : (1 : ℝ) ≤ harmonic (leaders ℓ T).card :=
-    mod_cast one_le_harmonic (leaders_nonempty ℓ T).card_pos.ne'
   have hm_nn : 0 ≤ minCumLoss ℓ T :=
     minCumLoss_nonneg fun s hs i => by rcases hℓ s hs i with h0 | h1 <;> linarith
-  nlinarith [randGreedy_loss_le_harmonic hℓ, harmonic_le_one_add_log (Fintype.card ι)]
+  cast_nlinarith [one_le_harmonic (leaders_nonempty ℓ T).card_pos.ne',
+    randGreedy_loss_le_harmonic hℓ, harmonic_le_one_add_log (Fintype.card ι)]
 
 end Cslib.MachineLearning.OnlineLearning.Experts
