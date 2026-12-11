@@ -19,9 +19,12 @@ public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.ComponentBounds
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Foundations.Data.BitString.ZModTwo
 import CslibFrontier.Foundations.Data.List.OfFn
+import CslibFrontier.Foundations.Data.List.SumBounds
 import Mathlib.Data.List.GetD
 
 /-!
@@ -786,9 +789,7 @@ theorem length_equationVars_le {k : ℕ} {eq : List (List ℕ)} (hk : ∀ m ∈ 
     (equationVars eq).length ≤ k * eq.length := by
   refine (length_sortDedup_le _).trans ?_
   rw [List.length_flatten, mul_comm]
-  exact (List.sum_le_length_nsmul _ k fun x hx => by
-    obtain ⟨m, hm, rfl⟩ := List.mem_map.mp hx; exact hk m hm).trans_eq (by
-      rw [List.length_map, smul_eq_mul])
+  exact List.sum_map_le_length_mul hk
 
 /-- `findHeavyVar n b₀ sys = some v` iff `v < n` is minimal with `varDegree v sys > b₀`. -/
 theorem findHeavyVar_eq_some_iff {n b₀ : ℕ} {sys : List (List (List ℕ))} {v : ℕ} :
@@ -928,13 +929,12 @@ theorem computableInPolyTime_reduceEquation :
     (const []) ⟨id', by have := computableInPolyTime_toggleMonomial; realize_ppt,
       inferInstance, inferInstance⟩
     (growth := fun eq => 2 * (eEq eq).length + 1)
-    ⟨((PolyBounded.const 2).mul .self).add (.const 1), fun eq state m hm => by
+    ⟨by growth_poly, fun eq state m hm => by
       have hmem : (eM m).length ≤ (eEq eq).length := by
         simp only [enc_component, hm]
       unfold toggleMonomial; split_ifs
       · exact (length_encList_sublist eM List.filter_sublist).trans (Nat.le_add_right _ _)
-      · simp only [eEq, eM, encList_append, encList_cons, encList_nil, List.append_nil,
-          List.length_append, length_delimit] at hmem ⊢; omega⟩
+      · enc_len [eEq, eM, encList_append, List.append_nil] at hmem ⊢⟩
 
 /-- Mod-2 equation symmetric difference `xorEquation` is polynomial-time. -/
 @[fun_prop]
@@ -961,8 +961,7 @@ theorem computableInPolyTime_sortDedup :
   exact foldl' (encA := encNat) (encL := eM) (encB := eM)
     (list := fun x => x) (init := fun _ => []) (step := insertSorted)
     id' (const []) computableInPolyTime_insertSorted
-    (B := fun vs => (eM vs).length * (2 * (eM vs).length + 1))
-    (PolyBounded.self.mul (((PolyBounded.const 2).mul .self).add (.const 1)))
+    (B := fun vs => (eM vs).length * (2 * (eM vs).length + 1)) (by growth_poly)
     (fun vs i _ => by
       change (eM (sortDedup (vs.take i))).length ≤ _
       have htake := length_encList_sublist encNat (List.take_sublist i vs)
@@ -1057,11 +1056,7 @@ theorem computableInPolyTime_compileClauseBounded (k : ℕ) :
       (init := fun c : Clause ℕ => [negVars (c.take k)])
       (step := fun acc v => acc ++ acc.map fun m => insertSorted m v)
       hp ((snoc eM).comp ((const []).prod hn)) hstep
-      (B := fun c => 2 ^ k * (2 * ((2 * k) * (2 * (eC c).length + 1)) + 1))
-      ((PolyBounded.const (2 ^ k)).mul
-        (((PolyBounded.const 2).mul
-          ((PolyBounded.const (2 * k)).mul
-            (((PolyBounded.const 2).mul .self).add (.const 1)))).add (.const 1)))
+      (B := fun c => 2 ^ k * (2 * ((2 * k) * (2 * (eC c).length + 1)) + 1)) (by growth_poly)
       (fun c i hi => by
         have hlen_c' : (c.take k).length ≤ k := List.length_take_le k c
         exact expandPosVars_size_aux (negVars (c.take k)) (posVars (c.take k)) k (eC c).length
@@ -1095,8 +1090,7 @@ theorem length_enc_reduceEquation_le (l : List (List ℕ)) :
       calc (eEq ((m :: ms).foldl toggleMonomial acc)).length
           ≤ (eEq (toggleMonomial acc m)).length + (eEq ms).length := ih _
         _ ≤ (eEq acc).length + (delimit (eM m)).length + (eEq ms).length := by gcongr
-        _ = (eEq acc).length + (eEq (m :: ms)).length := by
-            simp only [eEq, encList_cons, List.length_append]; omega
+        _ = (eEq acc).length + (eEq (m :: ms)).length := by enc_len [eEq]
   simpa only [reduceEquation, eEq, encList_nil, List.length_nil, Nat.zero_add] using hred l []
 
 private theorem length_encEq_xorEquation_le (eq1 eq2 : List (List ℕ)) :
@@ -1171,11 +1165,7 @@ theorem computableInPolyTime_compileParityRowBounded (k : ℕ)
     (const []) ⟨by realize_ppt, hstep, inferInstance, inferInstance⟩
     (growth := fun p =>
       2 ^ k * (2 * (k * (2 * (encProd (encList eC) encRow p).length + 1)) + 1))
-    ⟨((PolyBounded.const (2 ^ k)).mul
-      (((PolyBounded.const 2).mul
-        ((PolyBounded.const k).mul
-          (((PolyBounded.const 2).mul .self).add (.const 1)))).add (.const 1))),
-      fun p acc e he => by
+    ⟨by growth_poly, fun p acc e he => by
         split_ifs
         · have he_lt : e < p.1.length := List.mem_range.mp he
           have hc_sz : (eC (p.1.getD e [])).length ≤ (encProd (encList eC) encRow p).length := by

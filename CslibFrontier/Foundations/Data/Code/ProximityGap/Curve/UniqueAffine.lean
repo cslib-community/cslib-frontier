@@ -14,7 +14,7 @@ import CslibFrontier.Foundations.Data.Code.ProximityGap.Curve.AffineLift
 import CslibFrontier.Foundations.Data.Code.ProximityGap.Curve.AffineReduce
 import CslibFrontier.Foundations.Data.Code.ProximityGap.Curve.Internal
 import CslibFrontier.Foundations.Data.Code.ProximityGap.Curve.UniqueCurve
-import Mathlib.Data.Fintype.Pi
+import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 
 /-!
 # Sharp Unique-Decoding Affine-Space Correlated Agreement and Dichotomies
@@ -50,31 +50,15 @@ private theorem card_zero_affine_le
     (hne : a₀ ≠ 0 ∨ ∃ j : Fin ℓ, a j ≠ 0) :
     (Finset.univ.filter fun z : Fin ℓ → F => a₀ + ∑ j : Fin ℓ, z j * a j = 0).card ≤
       (Fintype.card F) ^ (ℓ - 1) := by
-  classical
-  set S := Finset.univ.filter fun z : Fin ℓ → F => a₀ + ∑ j : Fin ℓ, z j * a j = 0
-  by_cases hall0 : ∀ j : Fin ℓ, a j = 0
-  · have ha₀ := hne.resolve_right (by push Not; exact hall0)
-    have hemp : S = ∅ := Finset.eq_empty_iff_forall_notMem.2 fun z hz =>
-      ha₀ <| by simpa [hall0] using (mem_filter.1 hz).2
+  by_cases ha : a = 0
+  · have ha₀ : a₀ ≠ 0 := hne.resolve_right (by simp [ha])
+    have hemp : (Finset.univ.filter fun z : Fin ℓ → F => a₀ + ∑ j : Fin ℓ, z j * a j = 0) = ∅ :=
+      Finset.eq_empty_iff_forall_notMem.2 fun z hz => ha₀ <| by simpa [ha] using (mem_filter.1 hz).2
     simp [hemp]
-  · push Not at hall0; obtain ⟨j₀, hj₀⟩ := hall0
-    let proj : (Fin ℓ → F) → ({j : Fin ℓ // j ≠ j₀} → F) := fun z j => z j.val
-    have hinj : Set.InjOn proj (S : Set (Fin ℓ → F)) := fun z₁ hz₁ z₂ hz₂ hproj => by
-      have hne_eq : ∀ j : Fin ℓ, j ≠ j₀ → z₁ j = z₂ j := fun j hj => congrFun hproj ⟨j, hj⟩
-      have h1 := (mem_filter.1 hz₁).2; have h2 := (mem_filter.1 hz₂).2
-      rw [← Finset.add_sum_erase _ _ (mem_univ j₀)] at h1 h2
-      have hsum : ∑ j ∈ Finset.univ.erase j₀, z₁ j * a j =
-          ∑ j ∈ Finset.univ.erase j₀, z₂ j * a j :=
-        Finset.sum_congr rfl fun j hj => by rw [hne_eq j (mem_erase.1 hj).1]
-      have hz₀ : z₁ j₀ = z₂ j₀ := by
-        rw [hsum] at h1
-        exact mul_right_cancel₀ hj₀ (add_right_cancel (add_left_cancel (h1.trans h2.symm)))
-      exact funext fun j => if hj : j = j₀ then hj ▸ hz₀ else hne_eq j hj
-    have hcard_sub : Fintype.card {j : Fin ℓ // j ≠ j₀} = ℓ - 1 := by
-      simpa only [Fintype.card_fin, Fintype.card_unique] using
-        Fintype.card_subtype_compl (fun j : Fin ℓ => j = j₀)
-    exact (Finset.card_image_of_injOn hinj).symm ▸ (Finset.card_le_univ _).trans_eq (by
-      rw [Fintype.card_fun, hcard_sub])
+  · have heq : (Finset.univ.filter fun z : Fin ℓ → F => a₀ + ∑ j : Fin ℓ, z j * a j = 0) =
+        Finset.univ.filter fun z : Fin ℓ → F => z ⬝ᵥ a = -a₀ :=
+      Finset.filter_congr fun z _ => add_eq_zero_iff_neg_eq.trans eq_comm
+    rw [heq, Finset.card_filter_dotProduct_eq ha (-a₀), Fintype.card_fin]
 
 /-- Private helper: the parameters `z` at which some disagreeing coordinate `i ∈ badI` of two
 affine spaces collides lie in a union of nonzero affine zero sets, so there are at most

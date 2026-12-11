@@ -12,17 +12,11 @@ public import CslibFrontier.Computability.Complexity.Classes.IP.TQBF.AnchoredLan
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.TQBF
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Partial
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.Circuit.Boolean.Combinators
+import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
 import CslibFrontier.Computability.Complexity.Problems.TQBF.Closed
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Downward self-reducibility and hardness of the anchored language
@@ -67,6 +61,8 @@ not proved here (open under #889).
 * `Cslib.Complexity.QBFProtocol.computableInPolyTime_dsrDecide`,
   `Cslib.Complexity.QBFProtocol.dsrDecide_iff`,
   `Cslib.Complexity.QBFProtocol.exists_dsr_anchoredLanguage`: downward self-reducibility.
+* `Cslib.Complexity.QBFProtocol.exists_smoothGrowth_anchoredLanguage`: single-step linear
+  circuit-size growth of `anchoredLanguage` from its non-adaptive downward self-reduction.
 * `Cslib.Complexity.QBFProtocol.mem_TQBF_iff_tqbfToAnchored`,
   `Cslib.Complexity.QBFProtocol.anchoredLanguage_pspaceHard`: `PSPACE`-hardness.
 
@@ -222,10 +218,10 @@ attribute [local fun_prop] computableInPolyTime_firstLen
 variable {γ : Type} {encIn : γ ↪ List Bool}
 
 /-- The instance of raw fields is computable in polynomial time. -/
+@[local fun_prop]
 private theorem computableInPolyTime_toInstance :
     ComputableInPolyTime RawInstance.toInstance encRaw encAnchoredUnary := by
-  unfold RawInstance.toInstance
-  fun_prop
+  polytime [RawInstance.toInstance]
 
 /-- **Reading the instance of a word is polynomial-time.** -/
 theorem computableInPolyTime_withInstance {δ : Type} {encOut : δ ↪ List Bool} {u : γ → List Bool}
@@ -234,38 +230,30 @@ theorem computableInPolyTime_withInstance {δ : Type} {encOut : δ ↪ List Bool
     (hf : ComputableInPolyTime (fun p : γ × AnchoredInstance => f p.1 p.2)
       (encProd encIn encAnchoredUnary) encOut) :
     ComputableInPolyTime (fun x => withInstance (u x) (d x) (f x)) encIn encOut := by
-  unfold withInstance
-  have hdec : ComputableInPolyTime (fun x => rawDecoder.decode (u x)) encIn
-      (encSilentOption encRaw) := rawDecoder.computable.comp hu
-  refine optionElimWithInput (body := fun a r => f a r.toInstance) hdec hd ?_
-  exact hf.comp
-    ((fst encIn encRaw).prod (computableInPolyTime_toInstance.comp (snd encIn encRaw)))
+  have := rawDecoder.computable
+  polytime [withInstance]
 
 /-- A padded number is computable in polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_padUnary {m v : γ → ℕ} (hm : ComputableInPolyTime m encIn encUnary)
     (hv : ComputableInPolyTime v encIn encUnary) :
     ComputableInPolyTime (fun x => padUnary (m x) (v x)) encIn encBits := by
-  unfold padUnary
-  exact bitsAppend ((bitsReplicate true).comp hv) ((bitsReplicate false).comp (unary_sub' hm hv))
+  polytime [padUnary]
 
 /-- A word padded to a length is computable in polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_padTo {k : γ → ℕ} {w : γ → List Bool}
     (hk : ComputableInPolyTime k encIn encUnary) (hw : ComputableInPolyTime w encIn encBits) :
     ComputableInPolyTime (fun x => padTo (k x) (w x)) encIn encBits := by
-  unfold padTo
-  exact bitsAppend ((bitsReplicate true).comp (unary_sub' hk (length_bits_comp hw))) hw
+  polytime [padTo]
 
 /-- The word of an anchored instance is computable in polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_encAnchored {I : γ → AnchoredInstance}
     (hI : ComputableInPolyTime I encIn encAnchoredUnary) :
     ComputableInPolyTime (fun x => encAnchored (I x)) encIn encBits := by
-  have h : ComputableInPolyTime (fun x => encRaw (I x).rawOf) encIn encBits := by
-    unfold AnchoredInstance.rawOf
-    fun_prop
-  exact h
+  change ComputableInPolyTime (fun x => encRaw (I x).rawOf) encIn encBits
+  polytime [AnchoredInstance.rawOf]
 
 /-- **The value from the answers on the children is computable in polynomial time**, given a
 polynomial-time evaluator. -/
@@ -279,29 +267,15 @@ theorem computableInPolyTime_queryValue {ev : List Bool → Bool}
     ComputableInPolyTime (fun x => queryValue ev (c x) (k x) (ψ x) (s x) (l x) (pt x)) encIn
       encUnary := by
   unfold queryValue
-  have hm : ComputableInPolyTime (fun x => modulus (ψ x)) encIn encUnary :=
-    computableInPolyTime_modulus hψ
-  have hx : ComputableInPolyTime (fun p : γ × ℕ => p.1) (encProd encIn encUnary) encIn :=
-    fst encIn encUnary
-  have hI := encAnchoredUnary_mk_polyTime (hψ.comp hx) (hs.comp hx) (hl.comp hx) (hpt.comp hx)
-    (snd encIn encUnary)
-  have hw : ComputableInPolyTime (fun p : γ × ℕ => c p.1 ++ padTo (k p.1)
-      (false :: encAnchored ⟨ψ p.1, s p.1, l p.1, pt p.1, p.2⟩)) (encProd encIn encUnary)
-      encBits :=
-    bitsAppend (hc.comp hx) (computableInPolyTime_padTo (hk.comp hx)
-      (bitsCons (const false) (computableInPolyTime_encAnchored hI)))
-  exact bitsBoundedBinaryValueWithInput (unary_sub' hm (const 1))
-    (mapToBitsWithInput ((listReverse encUnary).comp (range.comp hm)) (hev.comp hw))
+  exact bitsBoundedBinaryValueWithInput (by polytime) (mapToBitsWithInput (by polytime)
+    (hev.comp (by polytime)))
 
 /-- The token at the start of a block is computable in polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_headTok {ψ : γ → QBF ℕ} {s : γ → ℕ}
     (hψ : ComputableInPolyTime ψ encIn encQBF) (hs : ComputableInPolyTime s encIn encUnary) :
     ComputableInPolyTime (fun x => headTok (ψ x) (s x)) encIn encArithToken := by
-  unfold headTok
-  have h : ComputableInPolyTime (fun x => (loopInput (ψ x)).tokens) encIn
-      (encList encArithToken) := by fun_prop
-  exact listGetDWithInput h hs _
+  polytime [headTok]
 
 /-- The length of the first argument at the start of a block is computable in polynomial
 time. -/
@@ -309,10 +283,7 @@ time. -/
 theorem computableInPolyTime_leftLen {ψ : γ → QBF ℕ} {s : γ → ℕ}
     (hψ : ComputableInPolyTime ψ encIn encQBF) (hs : ComputableInPolyTime s encIn encUnary) :
     ComputableInPolyTime (fun x => leftLen (ψ x) (s x)) encIn encUnary := by
-  unfold leftLen
-  have h : ComputableInPolyTime (fun x => (loopInput (ψ x)).tokens) encIn
-      (encList encArithToken) := by fun_prop
-  exact computableInPolyTime_firstLen.comp (listDropWithInput h (unary_add' hs (const 1)))
+  polytime [leftLen]
 
 /-- Setting a variable of the point of a value instance is computable in polynomial time. -/
 @[fun_prop]
@@ -321,14 +292,13 @@ theorem computableInPolyTime_setPoint {J : γ → ValueInstance} {v z : γ → �
     (hpt : ComputableInPolyTime (fun x => (J x).point) encIn (encList encUnary))
     (hv : ComputableInPolyTime v encIn encNat) (hz : ComputableInPolyTime z encIn encUnary) :
     ComputableInPolyTime (fun x => (J x).setPoint (v x) (z x)) encIn (encList encUnary) := by
-  unfold ValueInstance.setPoint
-  have hzip : ComputableInPolyTime (fun x => (J x).input.xs.zip (J x).point) encIn
-      (encList (encProd encNat encUnary)) := (zip encNat encUnary).comp (hxs.prod hpt)
-  exact mapWithInput (f := fun x q => if q.1 = v x then z x else q.2) hzip (by fun_prop)
+  have := zip encNat encUnary
+  polytime [ValueInstance.setPoint]
 
 attribute [local fun_prop] computableInPolyTime_connectiveMod computableInPolyTime_operatorMod
 
 /-- The combination of the values of the arguments is computable in polynomial time. -/
+@[local fun_prop]
 private theorem computableInPolyTime_combineVal {m pv c₁ cL cR cA cB : γ → ℕ}
     {k : γ → ArithQBF.Kind} (hm : ComputableInPolyTime m encIn encUnary)
     (hk : ComputableInPolyTime k encIn (encFinEnum ArithQBF.Kind))
@@ -343,7 +313,7 @@ private theorem computableInPolyTime_combineVal {m pv c₁ cL cR cA cB : γ → 
 
 /-- **The value of an anchored instance from the circuit's answers is computable in
 polynomial time**, given a polynomial-time evaluator. -/
-@[fun_prop]
+@[local fun_prop]
 private theorem computableInPolyTime_anchoredValue {ev : List Bool → Bool}
     (hev : ComputableInPolyTime ev encBits encBool) {c : γ → List Bool} {k s l : γ → ℕ}
     {ψ : γ → QBF ℕ} {pt : γ → List ℕ} (hc : ComputableInPolyTime c encIn encBits)
@@ -352,77 +322,41 @@ private theorem computableInPolyTime_anchoredValue {ev : List Bool → Bool}
     (hpt : ComputableInPolyTime pt encIn (encList encUnary)) :
     ComputableInPolyTime (fun x => anchoredValue ev (c x) (k x) (ψ x) (s x) (l x) (pt x)) encIn
       encUnary := by
-  unfold anchoredValue
-  have hxs : ComputableInPolyTime (fun x => (loopInput (ψ x)).xs) encIn (encList encNat) := by
-    fun_prop
-  have hh : ComputableInPolyTime (fun x => headTok (ψ x) (s x)) encIn encArithToken := by
-    fun_prop
-  have hkind : ComputableInPolyTime (fun x => (headTok (ψ x) (s x)).1) encIn
-      (encFinEnum ArithQBF.Kind) := (fst _ _).comp hh
-  have hvar : ComputableInPolyTime (fun x => (headTok (ψ x) (s x)).2) encIn encNat :=
-    (snd _ _).comp hh
-  have hzip : ComputableInPolyTime (fun x => (loopInput (ψ x)).xs.zip (pt x)) encIn
-      (encList (encProd encNat encUnary)) := (zip encNat encUnary).comp (hxs.prod hpt)
-  have hm : ComputableInPolyTime (fun x => modulus (ψ x)) encIn encUnary := by fun_prop
-  have hll : ComputableInPolyTime (fun x => leftLen (ψ x) (s x)) encIn encUnary := by fun_prop
-  have hs1 : ComputableInPolyTime (fun x => s x + 1) encIn encUnary := by fun_prop
-  have hl1 : ComputableInPolyTime (fun x => l x - 1) encIn encUnary := by fun_prop
-  refine computableInPolyTime_combineVal hm hkind ?_ ?_ ?_ ?_ ?_ ?_
-  · exact computableInPolyTime_lookupPt hzip hvar
-  · exact computableInPolyTime_queryValue hev hc hk hψ hs1 hl1 hpt
-  · exact computableInPolyTime_queryValue hev hc hk hψ hs1 hll hpt
-  · exact computableInPolyTime_queryValue hev hc hk hψ (unary_add' hs1 hll)
-      (unary_sub' hl1 hll) hpt
-  · exact computableInPolyTime_queryValue hev hc hk hψ hs1 hl1
-      (computableInPolyTime_setPoint (J := fun x => ⟨loopInput (ψ x), pt x, 0⟩) hxs hpt hvar
-        (const 0))
-  · exact computableInPolyTime_queryValue hev hc hk hψ hs1 hl1
-      (computableInPolyTime_setPoint (J := fun x => ⟨loopInput (ψ x), pt x, 0⟩) hxs hpt hvar
-        (const 1))
+  have := zip encNat encUnary
+  polytime [anchoredValue]
 
 /-- **Validity is decided in polynomial time.** -/
 @[fun_prop]
 theorem computableInPolyTime_validB {I : γ → AnchoredInstance}
     (hI : ComputableInPolyTime I encIn encAnchoredUnary) :
     ComputableInPolyTime (fun x => validB (I x)) encIn encBool := by
-  unfold validB
-  refine bool_and' (bool_and' (bool_and' (bool_and' (bool_and' ?_ ?_) ?_) ?_) ?_) ?_
-  · exact TQBF.computableInPolyTime_decide_closed.comp (by fun_prop)
-  all_goals fun_prop
+  have hcl : ComputableInPolyTime (fun x => decide (I x).formula.Closed) encIn encBool :=
+    TQBF.computableInPolyTime_decide_closed.comp (by polytime)
+  polytime [validB]
 
 /-- The verdict on an instance is computable in polynomial time. -/
+@[local fun_prop]
 private theorem computableInPolyTime_dsrOnInstance {ev : List Bool → Bool}
     (hev : ComputableInPolyTime ev encBits encBool) {c u : γ → List Bool}
     {I : γ → AnchoredInstance} (hc : ComputableInPolyTime c encIn encBits)
     (hu : ComputableInPolyTime u encIn encBits)
     (hI : ComputableInPolyTime I encIn encAnchoredUnary) :
     ComputableInPolyTime (fun x => dsrOnInstance ev (c x) (u x) (I x)) encIn encBool := by
-  unfold dsrOnInstance
-  fun_prop
+  polytime [dsrOnInstance]
 
 /-- The verdict on a word is computable in polynomial time. -/
+@[local fun_prop]
 private theorem computableInPolyTime_dsrStep {ev : List Bool → Bool}
     (hev : ComputableInPolyTime ev encBits encBool) {c u : γ → List Bool}
     (hc : ComputableInPolyTime c encIn encBits) (hu : ComputableInPolyTime u encIn encBits) :
-    ComputableInPolyTime (fun x => dsrStep ev (c x) (u x)) encIn encBool := by
-  unfold dsrStep
-  refine computableInPolyTime_withInstance hu (const false) ?_
-  exact computableInPolyTime_dsrOnInstance hev (hc.comp (fst _ _)) (hu.comp (fst _ _))
-    (snd _ _)
+    ComputableInPolyTime (fun x => dsrStep ev (c x) (u x)) encIn encBool :=
+  computableInPolyTime_withInstance hu (const false) (by polytime)
 
 /-- **The downward self-reduction is computable in polynomial time.** -/
 private theorem computableInPolyTime_dsrDecideWith {ev : List Bool → Bool}
     (hev : ComputableInPolyTime ev encBits encBool) :
     ComputableInPolyTime (dsrDecideWith ev) (encProd encBits encBits) encBool := by
-  unfold dsrDecideWith
-  have h1 : ComputableInPolyTime (fun q : List Bool × List Bool => q.1)
-      (encProd encBits encBits) encBits := fst encBits encBits
-  have h2 : ComputableInPolyTime (fun q : List Bool × List Bool => q.2)
-      (encProd encBits encBits) encBits := snd encBits encBits
-  have h3 : ComputableInPolyTime (fun q : List Bool × List Bool => q.2.tail)
-      (encProd encBits encBits) encBits := bitsTail.comp h2
-  exact ite' (bitsHeadDWithInput h2 (const false))
-    (hev.comp (bitsAppend h1 h3)) (computableInPolyTime_dsrStep hev h1 h3)
+  polytime [dsrDecideWith]
 
 end PolyTime
 
@@ -673,6 +607,270 @@ theorem exists_dsr_anchoredLanguage : ∃ F : List Bool × List Bool → Bool,
 
 end SelfReduction
 
+/-! ### Linear circuit-size growth -/
+
+section SmoothGrowth
+
+open Cslib.Circuits Cslib.Circuits.Boolean ComputableInPolyTime
+
+attribute [local fun_prop] computableInPolyTime_combineVal
+
+/-- Coordinates selecting one bit of one non-adaptive child query of `anchoredValue`. -/
+private structure QueryCoord where
+  /-- Which of the five child slots (`0` through `4`) to query. -/
+  slot : ℕ
+  /-- Which bit index of the child's value to ask for. -/
+  valBit : ℕ
+  /-- Which bit position of the padded query word to read. -/
+  wordPos : ℕ
+
+/-- Unary encoding of `QueryCoord`: `(slot, valBit, wordPos)` framed in field order by `encProd`. -/
+private enc_structure encQueryCoord : QueryCoord where
+  slot : encUnary,
+  valBit : encUnary,
+  wordPos : encUnary
+
+/-- The `slot`-th child instance queried by `anchoredValue` at value bit `j`. -/
+private def childInstance (I : AnchoredInstance) (slot j : ℕ) : AnchoredInstance :=
+  if slot = 0 then ⟨I.formula, I.start + 1, I.len - 1, I.point, j⟩
+  else if slot = 1 then ⟨I.formula, I.start + 1, leftLen I.formula I.start, I.point, j⟩
+  else if slot = 2 then
+    ⟨I.formula, I.start + 1 + leftLen I.formula I.start,
+      I.len - 1 - leftLen I.formula I.start, I.point, j⟩
+  else if slot = 3 then
+    ⟨I.formula, I.start + 1, I.len - 1,
+      ValueInstance.setPoint ⟨loopInput I.formula, I.point, 0⟩
+        (headTok I.formula I.start).2 0, j⟩
+  else
+    ⟨I.formula, I.start + 1, I.len - 1,
+      ValueInstance.setPoint ⟨loopInput I.formula, I.point, 0⟩
+        (headTok I.formula I.start).2 1, j⟩
+
+/-- Bit `q.wordPos` of the padded query word for child slot `q.slot` and value bit `q.valBit` of
+the instance decoded from `u`, defaulting to `false` on decode failure or out-of-range index. -/
+private noncomputable def childQueryBit (p : QueryCoord × List Bool) : Bool :=
+  withInstance p.2 false fun I =>
+    (padTo p.2.length (false :: encAnchored (childInstance I p.1.slot p.1.valBit))).getD
+      p.1.wordPos false
+
+/-- Read the binary value of child slot `slot` from a flat answer vector of blocks of width `ℓ`,
+capped at `m - 1`. -/
+private def readSlotValue (ans : List Bool) (ℓ slot m : ℕ) : ℕ :=
+  Cslib.BitString.boundedBinaryValue (m - 1)
+    ((List.range m).reverse.map fun j => ans.getD (slot * ℓ + j) false)
+
+/-- Decide whether `u` lies in `anchoredBase` from the `5 * |u|` non-adaptive answers to its five
+child-slot queries at length `|u|`. -/
+private noncomputable def baseCombine (p : List Bool × List Bool) : Bool :=
+  withInstance p.1 false fun I =>
+    validB I && decide (encAnchored I = p.1) &&
+      (combineVal (modulus I.formula) (headTok I.formula I.start).1
+        (lookupPt ((loopInput I.formula).xs.zip I.point) (headTok I.formula I.start).2)
+        (readSlotValue p.2 p.1.length 0 (modulus I.formula))
+        (readSlotValue p.2 p.1.length 1 (modulus I.formula))
+        (readSlotValue p.2 p.1.length 2 (modulus I.formula))
+        (readSlotValue p.2 p.1.length 3 (modulus I.formula))
+        (readSlotValue p.2 p.1.length 4 (modulus I.formula))).testBit I.bit
+
+@[local fun_prop]
+private theorem computableInPolyTime_childInstance {γ : Type} {encIn : γ ↪ List Bool}
+    {I : γ → AnchoredInstance} {slot j : γ → ℕ}
+    (hI : ComputableInPolyTime I encIn encAnchoredUnary)
+    (hslot : ComputableInPolyTime slot encIn encUnary)
+    (hj : ComputableInPolyTime j encIn encUnary) :
+    ComputableInPolyTime (fun x => childInstance (I x) (slot x) (j x)) encIn encAnchoredUnary := by
+  polytime [childInstance]
+
+private theorem computableInPolyTime_childQueryBit :
+    ComputableInPolyTime childQueryBit (encProd encQueryCoord encBits) encBool :=
+  computableInPolyTime_withInstance (by polytime) (const false) (by polytime)
+
+@[local fun_prop]
+private theorem computableInPolyTime_readSlotValue {γ : Type} {encIn : γ ↪ List Bool}
+    {ans : γ → List Bool} {ℓ slot m : γ → ℕ}
+    (hans : ComputableInPolyTime ans encIn encBits)
+    (hℓ : ComputableInPolyTime ℓ encIn encUnary)
+    (hslot : ComputableInPolyTime slot encIn encUnary)
+    (hm : ComputableInPolyTime m encIn encUnary) :
+    ComputableInPolyTime (fun x => readSlotValue (ans x) (ℓ x) (slot x) (m x)) encIn encUnary := by
+  unfold readSlotValue
+  exact bitsBoundedBinaryValueWithInput (by polytime)
+    (mapToBitsWithInput (by polytime) (by polytime))
+
+private theorem computableInPolyTime_baseCombine :
+    ComputableInPolyTime baseCombine (encProd encBits encBits) encBool := by
+  have := zip encNat encUnary
+  exact computableInPolyTime_withInstance (by polytime) (const false) (by polytime)
+
+/-- The `5 * ℓ` answers of `anchoredLanguage.slice ℓ` on the non-adaptive child queries of `u`. -/
+private noncomputable def childAnswers {ℓ : ℕ} (u : BitString ℓ) : BitString (5 * ℓ) :=
+  fun idx => anchoredLanguage.slice ℓ fun k =>
+    childQueryBit (⟨idx.val / ℓ, idx.val % ℓ, k.val⟩, List.ofFn u)
+
+/-- Reading slot `slot` from `childAnswers u` matches `queryValue` against the length-`ℓ` truncating
+oracle `w ↦ anchoredLanguage.slice ℓ (fun k => w.getD k false)`. -/
+private theorem readSlotValue_childAnswers_eq {ℓ slot s l : ℕ} {pt : List ℕ} {u : BitString ℓ}
+    {r : RawInstance} (hdec : rawDecoder.decode (List.ofFn u) = some r)
+    (hmod : modulus r.toInstance.formula ≤ ℓ) (hslot : slot < 5)
+    (hchild : ∀ j, childInstance r.toInstance slot j = ⟨r.toInstance.formula, s, l, pt, j⟩) :
+    readSlotValue (List.ofFn (childAnswers u)) ℓ slot (modulus r.toInstance.formula) =
+      queryValue (fun w => anchoredLanguage.slice ℓ fun k => w.getD k.val false) [] ℓ
+        r.toInstance.formula s l pt := by
+  unfold readSlotValue queryValue
+  congr 1
+  refine List.map_congr_left fun j hj => ?_
+  rw [List.mem_reverse, List.mem_range] at hj
+  have hjℓ : j < ℓ := hj.trans_le hmod
+  have hidx : slot * ℓ + j < 5 * ℓ := by nlinarith
+  have hdiv : (slot * ℓ + j) / ℓ = slot := by
+    rw [Nat.mul_comm, Nat.mul_add_div (by omega), Nat.div_eq_of_lt hjℓ, add_zero]
+  have hrem : (slot * ℓ + j) % ℓ = j := by
+    rw [Nat.mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt hjℓ]
+  rw [List.getD_eq_getElem _ _ (by simpa only [List.length_ofFn] using hidx), List.getElem_ofFn]
+  simp only [childAnswers, hdiv, hrem, childQueryBit, withInstance, hdec, Option.elim_some,
+    List.length_ofFn, hchild j, List.nil_append]
+
+private theorem baseCombine_childAnswers_iff {ℓ : ℕ} (u : BitString ℓ) :
+    baseCombine (List.ofFn u, List.ofFn (childAnswers u)) = true ↔
+      List.ofFn u ∈ anchoredBase := by
+  let ev : List Bool → Bool := fun w => anchoredLanguage.slice ℓ fun k => w.getD k.val false
+  have hD : ∀ w : List Bool, w.length = (List.ofFn u).length →
+      (ev ([] ++ w) = true ↔ w ∈ anchoredLanguage) := by
+    intro w hw
+    rw [List.length_ofFn] at hw
+    simp only [ev, List.nil_append, Language.slice_eq_true_iff]
+    have hof : (List.ofFn fun k : Fin ℓ => w.getD k.val false) = w :=
+      List.ext_getElem (by simp [hw]) fun k _ hk => by
+        rw [List.getElem_ofFn, List.getD_eq_getElem _ _ hk]
+    rw [hof]
+  rw [← dsrStep_eq_true_iff hD]
+  suffices baseCombine (List.ofFn u, List.ofFn (childAnswers u)) = dsrStep ev [] (List.ofFn u) by
+    rw [this]
+  simp only [baseCombine, dsrStep, withInstance, dsrOnInstance, List.length_ofFn]
+  cases hdec : rawDecoder.decode (List.ofFn u) with
+  | none => rfl
+  | some r =>
+    simp only [Option.elim_some]
+    by_cases hv : validB r.toInstance = true ∧ encAnchored r.toInstance = List.ofFn u
+    · obtain ⟨hvb, henc⟩ := hv
+      have hmod : modulus r.toInstance.formula ≤ ℓ := by
+        have hlen := length_encAnchored (validB_iff.1 hvb)
+        rw [henc, List.length_ofFn, anchoredLength] at hlen
+        omega
+      simp only [hvb, henc, decide_true, Bool.true_and, anchoredValue, ev]
+      rw [readSlotValue_childAnswers_eq hdec hmod (by omega : 0 < 5) (fun _ => rfl),
+        readSlotValue_childAnswers_eq hdec hmod (by omega : 1 < 5) (fun _ => rfl),
+        readSlotValue_childAnswers_eq hdec hmod (by omega : 2 < 5) (fun _ => rfl),
+        readSlotValue_childAnswers_eq hdec hmod (by omega : 3 < 5) (fun _ => rfl),
+        readSlotValue_childAnswers_eq hdec hmod (by omega : 4 < 5) (fun _ => rfl)]
+    · cases hvb : validB r.toInstance <;>
+        by_cases henc : encAnchored r.toInstance = List.ofFn u <;> simp_all
+
+private theorem complexity_childAnswers_le {Lq : Language Bool} {cq ℓ : ℕ}
+    (hq : ∀ p, childQueryBit p = true ↔ encProd encQueryCoord encBits p ∈ Lq)
+    (hcq : Lq ∈ SIZE fun n => cq * (n + 1) ^ cq) :
+    complexity interpretation (childAnswers (ℓ := ℓ)) ≤
+      5 * ℓ * (ℓ * (cq * (7 * ℓ + 22) ^ cq + 2) +
+        complexity interpretation (single (anchoredLanguage.slice ℓ))) := by
+  set qBound := cq * (7 * ℓ + 22) ^ cq + 2
+  set S := complexity interpretation (single (anchoredLanguage.slice ℓ))
+  have hbit : ∀ {slot j k : ℕ}, slot < 5 → j < ℓ → k < ℓ →
+      complexity interpretation
+        (single fun u : BitString ℓ => childQueryBit (⟨slot, j, k⟩, List.ofFn u)) ≤ qBound := by
+    intro slot j k hslot hj hk
+    let pre := delimit (encQueryCoord ⟨slot, j, k⟩)
+    have hpre : pre.length + ℓ + 1 ≤ 7 * ℓ + 22 := by
+      dsimp only [pre, encQueryCoord_apply, encQueryCoordFields]
+      enc_len
+    refine (complexity_le_of_append_take Lq pre le_rfl fun u => by
+      rw [List.take_of_length_le (by simp), hq, encProd_apply, encBits_apply]).trans ?_
+    exact Nat.add_le_add_right
+      ((hcq _).trans (Nat.mul_le_mul_left cq (Nat.pow_le_pow_left hpre cq))) 2
+  refine (complexity_pi_le (I := interpretation) fun idx u => childAnswers u idx).trans ?_
+  refine (Finset.sum_le_sum (g := fun _ => ℓ * qBound + S) fun idx _ => ?_).trans_eq (by simp)
+  have hℓpos : 0 < ℓ := Nat.pos_of_mul_pos_left ((Nat.zero_le _).trans_lt idx.isLt)
+  let qFn : BitString ℓ → BitString ℓ := fun u k =>
+    childQueryBit (⟨idx.val / ℓ, idx.val % ℓ, k.val⟩, List.ofFn u)
+  have hqFn : complexity interpretation qFn ≤ ℓ * qBound :=
+    (complexity_pi_le (I := interpretation) fun k u => qFn u k).trans <|
+      (Finset.sum_le_sum fun k _ =>
+        hbit ((Nat.div_lt_iff_lt_mul hℓpos).2 idx.isLt) (Nat.mod_lt _ hℓpos) k.isLt).trans_eq
+        (by simp)
+  exact (complexity_comp_le (I := interpretation) qFn
+    (single (anchoredLanguage.slice ℓ))).trans (Nat.add_le_add_right hqFn S)
+
+/-- **Single-step linear circuit-size growth of `anchoredLanguage`**: there is a fixed exponent
+`c` such that for every `m ≥ 1`, the De Morgan circuit complexity of `anchoredLanguage.slice m` is
+at most `(m + 1) ^ c` times one plus the complexity of `anchoredLanguage.slice (m - 1)`.
+
+Unlike hardwiring an encoded circuit into `dsrDecide` (which incurs a polynomial blowup in the
+smaller circuit's size), this bound is linear in the length-`(m - 1)` complexity because the
+downward self-reduction makes `1 + 5 * (m - 1)` non-adaptive queries of exact length `m - 1`. -/
+theorem exists_smoothGrowth_anchoredLanguage :
+    ∃ c : ℕ, ∀ m ≥ 1,
+      complexity interpretation (single (anchoredLanguage.slice m)) ≤
+        (m + 1) ^ c *
+          (complexity interpretation (single (anchoredLanguage.slice (m - 1))) + 1) := by
+  obtain ⟨Lq, hLq, hq⟩ := PPoly.exists_of_polyTime computableInPolyTime_childQueryBit
+  obtain ⟨cq, hcq⟩ := mem_PPoly_iff_exists_mem_SIZE.mp hLq
+  obtain ⟨Lc, hLc, hc⟩ := PPoly.exists_of_polyTime computableInPolyTime_baseCombine
+  obtain ⟨cc, hcc⟩ := mem_PPoly_iff_exists_mem_SIZE.mp hLc
+  let qBound : ℕ → ℕ := fun ℓ => cq * (7 * ℓ + 22) ^ cq + 2
+  let cBound : ℕ → ℕ := fun ℓ => cc * (2 * ℓ + 1 + 5 * ℓ + 1) ^ cc + 2
+  let overhead : ℕ → ℕ := fun ℓ => (5 * ℓ + 1) + (5 * ℓ * (ℓ * qBound ℓ) + cBound ℓ + 4)
+  obtain ⟨C, d, hCd⟩ := polynomiallyBounded_iff_le.1 (show PolynomiallyBounded overhead by
+    dsimp only [overhead, qBound, cBound]
+    fun_prop)
+  refine ⟨C + d, fun m hm => ?_⟩
+  obtain ⟨ℓ, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.one_le_iff_ne_zero.1 hm)
+  change complexity interpretation (single (anchoredLanguage.slice (ℓ + 1))) ≤
+    (ℓ + 2) ^ (C + d) * (complexity interpretation (single (anchoredLanguage.slice ℓ)) + 1)
+  set S := complexity interpretation (single (anchoredLanguage.slice ℓ))
+  let baseFn : BooleanFunction ℓ := fun u =>
+    framedSlice Lc ℓ (5 * ℓ) (Fin.append u (childAnswers u))
+  have hvec : complexity interpretation (fun u : BitString ℓ => Fin.append u (childAnswers u)) ≤
+      5 * ℓ * (ℓ * qBound ℓ + S) :=
+    (complexity_append_le (I := interpretation) (· ∘ id) childAnswers).trans <|
+      (Nat.add_le_add (complexity_wiring id).le (complexity_childAnswers_le hq hcq)).trans_eq
+        (zero_add _)
+  have hcomb : complexity interpretation (single (framedSlice Lc ℓ (5 * ℓ))) ≤ cBound ℓ :=
+    (complexity_substitute_le (frameWiring ℓ (5 * ℓ)) (Lc.slice (2 * ℓ + 1 + 5 * ℓ))).trans
+      (Nat.add_le_add_right (hcc _) 2)
+  have hbase : complexity interpretation (single baseFn) ≤
+      5 * ℓ * (ℓ * qBound ℓ + S) + cBound ℓ :=
+    (complexity_comp_le (I := interpretation) _ (single (framedSlice Lc ℓ (5 * ℓ)))).trans
+      (Nat.add_le_add hvec hcomb)
+  have hslice : anchoredLanguage.slice (ℓ + 1) = fun y =>
+      if y 0 then anchoredLanguage.slice ℓ (y ∘ Fin.succ) else baseFn (y ∘ Fin.succ) := by
+    funext y
+    rw [Bool.eq_iff_iff, Language.slice_eq_true_iff, List.ofFn_succ]
+    cases y 0
+    · simp only [Bool.false_eq_true, ↓reduceIte, cons_false_mem_anchoredLanguage, baseFn]
+      exact (baseCombine_childAnswers_iff (y ∘ Fin.succ)).symm.trans
+        (verifier_eq_true_iff hc (a := List.ofFn (y ∘ Fin.succ)) rfl _ _ rfl)
+    · simp only [↓reduceIte, cons_true_mem_anchoredLanguage, Language.slice_eq_true_iff]
+      rfl
+  have htail (f : BooleanFunction ℓ) :
+      complexity interpretation (single fun y : BitString (ℓ + 1) => f (y ∘ Fin.succ)) ≤
+        complexity interpretation (single f) := by
+    have h := complexity_comp_le (I := interpretation) (· ∘ Fin.succ) (single f)
+    rwa [complexity_wiring, zero_add] at h
+  have hite := complexity_ite_le (fun y : BitString (ℓ + 1) => y 0)
+    (fun y => anchoredLanguage.slice ℓ (y ∘ Fin.succ)) (fun y => baseFn (y ∘ Fin.succ))
+  rw [complexity_single_proj] at hite
+  have h1 : _ ≤ S := htail (anchoredLanguage.slice ℓ)
+  have h2 := (htail baseFn).trans hbase
+  have hov : overhead ℓ ≤ (ℓ + 2) ^ (C + d) :=
+    (hCd ℓ).trans <| (Nat.mul_le_mul
+      (Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_left (by omega) C))
+      (Nat.pow_le_pow_left (by omega) d)).trans_eq (pow_add _ _ _).symm
+  rw [hslice]
+  refine le_trans ?_ (Nat.mul_le_mul_right (S + 1) hov)
+  simp only [overhead, Nat.mul_add, Nat.add_mul, Nat.mul_one, Nat.one_mul] at h2 ⊢
+  omega
+
+end SmoothGrowth
+
 /-! ### Hardness -/
 
 section Hardness
@@ -691,9 +889,8 @@ fixed word outside the anchored language. -/
 /-- The reduction from `TQBF` is computable in polynomial time. -/
 theorem computableInPolyTime_tqbfToAnchored :
     ComputableInPolyTime tqbfToAnchored encQBF encBits := by
-  unfold tqbfToAnchored
-  exact ComputableInPolyTime.ite_decide TQBF.computableInPolyTime_decide_closed
-    (by fun_prop) (by fun_prop)
+  have := TQBF.computableInPolyTime_decide_closed
+  polytime [tqbfToAnchored]
 
 /-- The instance of the reduction is the block of the whole arithmetization. -/
 private theorem root_isFor {ψ : QBF ℕ} {R : AnchoredInstance}

@@ -13,8 +13,10 @@ public import Mathlib.Data.Fintype.Perm
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.UntilBad.ChooseTwo
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformSubset
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Nat.Choose.Basic
@@ -1031,16 +1033,8 @@ theorem answer_complete (q : PermQuery α) (cache : Cache α) (hcache : IsPartia
     rw [answer_of_cachedAnswer_eq_none hq hne]
     simp only [PMF.bind_map, Function.comp_def]
     ext ⟨a, π⟩
-    rw [map_pair_apply, PMF.bind_apply]
-    have hterm (b : α) :
-        PMF.uniformOfFinset _ hne b *
-          ((complete (PermQuery.toCacheEntry ⟨q, b⟩ :: cache)).map (b, ·)) (a, π) =
-        if b = a then
-          PMF.uniformOfFinset _ hne a * complete (PermQuery.toCacheEntry ⟨q, a⟩ :: cache) π
-        else 0 := by
-      rw [map_pair_apply]
-      split_ifs with hba <;> simp_all [eq_comm]
-    simp_rw [hterm, tsum_ite_eq]
+    rw [map_pair_apply, Probability.PMF.bind_apply_eq_of_unique _ (a₀ := a) fun b _ hba => by
+      rw [map_pair_apply, ite_eq_right fun h => hba h.symm], map_pair_apply, ite_eq_left rfl]
     by_cases hπ : π ∈ extPerms cache ∧ a = evalPerm π q
     · obtain ⟨hπ_mem, rfl⟩ := hπ
       have ha := (mem_extPerms_iff.mp hπ_mem).evalPerm_mem_freshAnswers hq
@@ -1546,11 +1540,8 @@ theorem abs_sub_uniformPerm_forgetful_le {β γ : Type}
   refine hdiff.trans ?_
   have hbad := toOuterMeasure_bad_forgetfulWithBad_le hQ []
   simp only [List.length_nil, mul_zero, zero_add] at hbad
-  have htop : ((Q.choose 2 : ℕ) : ℝ≥0∞) * (Fintype.card α : ℝ≥0∞)⁻¹ ≠ ⊤ :=
-    ENNReal.mul_ne_top (ENNReal.natCast_ne_top _)
-      (ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr Fintype.card_ne_zero))
-  simpa only [ENNReal.toReal_mul, ENNReal.toReal_natCast, ENNReal.toReal_inv] using
-    ENNReal.toReal_mono htop hbad
+  have hne : (Fintype.card α : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+  ennreal_to_real using hbad
 
 /-- **The ideal-experiment PRP/PRF switching lemma (`ℝ`, two-sided, [BonehShoup2023], Section 4.4.3,
 Attack Game 4.3 and Theorem 4.6)**: for any `Q`-query forward-only adaptive program
@@ -1583,33 +1574,18 @@ theorem uniformPerm_swap_eq_uniform (x₀ : α) :
       (PMF.uniformOfFintype α).map fun y => Equiv.swap (π x₀) y * π) =
       PMF.uniformOfFintype (Equiv.Perm α) := by
   ext σ
-  simp only [PMF.bind_apply, PMF.map_apply, PMF.uniformOfFintype_apply]
   have hfiber (π : Equiv.Perm α) :
-      (∑' y : α, (if σ = Equiv.swap (π x₀) y * π then
-          (Fintype.card α : ℝ≥0∞)⁻¹ else 0)) =
+      ((PMF.uniformOfFintype α).map fun y => Equiv.swap (π x₀) y * π) σ =
         if Equiv.swap (π x₀) (σ x₀) * π = σ then (Fintype.card α : ℝ≥0∞)⁻¹ else 0 := by
-    rw [tsum_fintype]
-    refine (Finset.sum_eq_single (σ x₀) ?_ ?_).trans ?_
-    · intro y _ hy
-      have hne : σ ≠ Equiv.swap (π x₀) y * π := fun h => by
-        have hx := congrArg (fun p : Equiv.Perm α => p x₀) h
-        simp only [Equiv.Perm.mul_apply, Equiv.swap_apply_left] at hx
-        exact hy hx.symm
-      simp [hne]
-    · intro hmem
-      exact absurd (Finset.mem_univ _) hmem
-    · have hiff : (σ = Equiv.swap (π x₀) (σ x₀) * π) ↔ (Equiv.swap (π x₀) (σ x₀) * π = σ) := eq_comm
-      simp only [hiff]
-  have hsum :
-      (∑' π : Equiv.Perm α,
-        (Fintype.card (Equiv.Perm α) : ℝ≥0∞)⁻¹ *
-          ∑' y : α, (if σ = Equiv.swap (π x₀) y * π then
-            (Fintype.card α : ℝ≥0∞)⁻¹ else 0)) =
-      (∑' π : Equiv.Perm α,
-        (Fintype.card (Equiv.Perm α) : ℝ≥0∞)⁻¹ *
-          (if Equiv.swap (π x₀) (σ x₀) * π = σ then (Fintype.card α : ℝ≥0∞)⁻¹ else 0)) :=
-    tsum_congr fun π => congrArg _ (hfiber π)
-  rw [hsum, ENNReal.tsum_mul_left, tsum_fintype]
+    have hinj (y : α) (hy : Equiv.swap (π x₀) y * π = σ) : y = σ x₀ := by
+      simpa [Equiv.Perm.mul_apply] using congrArg (fun p : Equiv.Perm α => p x₀) hy
+    split_ifs with h
+    · rw [Probability.PMF.map_apply_eq_of_unique _ (a₀ := σ x₀) h fun y _ hy => hinj y hy,
+        PMF.uniformOfFintype_apply]
+    · exact Probability.PMF.map_apply_eq_zero_of_forall_ne _ fun y _ hy => h (hinj y hy ▸ hy)
+  rw [PMF.bind_apply]
+  simp_rw [hfiber, PMF.uniformOfFintype_apply]
+  rw [ENNReal.tsum_mul_left, tsum_fintype]
   have hcount :
       (∑ π ∈ Finset.univ,
         if Equiv.swap (π x₀) (σ x₀) * π = σ then (Fintype.card α : ℝ≥0∞)⁻¹ else 0) = 1 := by

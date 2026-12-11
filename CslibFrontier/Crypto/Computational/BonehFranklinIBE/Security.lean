@@ -1229,8 +1229,9 @@ private theorem realROMOracle_preserves_entry (P : PairingGroupFamily) (d : P.G�
     rw [PMF.mem_support_iff, PMF.uniformOfFintype_apply]
     simp
   rw [hca']
-  exact (OracleComp.mem_support_answer_invariant dist req.2 (fun q' v' _ => hdist q' v') hca).2.1
-    idStar qStar hs
+  rw [← ProbOracleComp.runWith_query (RandomOracle.answer dist) req.2 s.1] at hca
+  exact (OracleComp.mem_support_runWith_answer_invariant dist (OracleComp.query req.2)
+    (fun q' v' _ => hdist q' v') hca).1 idStar qStar hs
 
 /-- For fixed `(d, idStar, st₀, α)`, replacing lazy `H₁(idStar)` by preloaded uniform `γ • g₁`
 and switching to `idealSimOracle` is exact. -/

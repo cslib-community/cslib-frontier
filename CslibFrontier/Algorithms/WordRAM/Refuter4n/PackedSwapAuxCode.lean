@@ -100,7 +100,6 @@ private theorem exec_pmLoop {w N R : ℕ} (l : List (ℕ × ℕ)) (z : Data 32)
   have h2N : 2 * N < 2 ^ w := Nat.lt_of_lt_of_le
     ((by omega : 2 * N < 2 * N + 4).trans_le (two_mul_add_four_le N))
     (Nat.pow_le_pow_right (by decide) hw)
-  refine WP.exists_execWithin ?_
   unfold pmLoop
   wram_exec * [hR]
   wram_fold (fun rest y => y.mem = z.mem ∧ y.regs qI + rest.length = l.length ∧
@@ -217,7 +216,6 @@ private theorem exec_saMain {w b N E n G a bb : ℕ} {P : PackedState} (x : Data
   have hfaux : Fits w P.aux := Fits.mono hP.aux_lt (by omega)
   have hNw : 2 ^ N ≤ 2 ^ w := Nat.pow_le_pow_right (by decide) (by omega)
   have hN2 : Fits w (N + 2) := (fits_self w).of_le hw
-  refine WP.exists_execWithin ?_
   unfold saMain
   wram_exec *
   wram_call (exec_findAffineRepCode (b := b) (N := N) (E := E) (n := n) (a := a) (P := P))
@@ -393,8 +391,6 @@ theorem exec_swapAuxInCode {w G : ℕ} {L : Layout} {P : PackedState} (x : Data 
   have hfaux : Fits w P.aux := Fits.mono hP.aux_lt (by omega)
   have hN2 : Fits w (N + 2) := (fits_self w).of_le hw
   obtain ⟨-, hrl2, hrr2⟩ := hrl
-  have hbt₁ := Bool.toNat_le (P.aux.testBit (row.left - 2))
-  have hbt₂ := Bool.toNat_le (P.aux.testBit (row.right - 2))
   wram_exec * -split [saBits, show ¬ row.left < 2 by omega, show ¬ row.right < 2 by omega,
     hI.aux, Nat.shiftRight_and_one]
   by_cases ha₁ : P.aux.testBit (row.left - 2) = true

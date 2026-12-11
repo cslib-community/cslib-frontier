@@ -18,6 +18,8 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.CutRank
 public import Mathlib.Algebra.Polynomial.Degree.Defs
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Foundations.Combinatorics.Expander.Mixing
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Lindsey
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.RankSupport
@@ -34,7 +36,6 @@ import Mathlib.Data.List.Nodup
 import Mathlib.LinearAlgebra.Dimension.Constructions
 import Mathlib.LinearAlgebra.Dimension.StrongRankCondition
 import Mathlib.LinearAlgebra.Matrix.Rank
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum.Prime
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -950,7 +951,7 @@ theorem segEnd_cons_succ {n : ℕ} {P : NBP ι α n} (v : Fin n) (e : Edge P)
 
 /-- Any walk from `u` to `v` can be greedily cut into segments each having `≤ d` reachable
 variables, separated by transition edges each crossing `d` from the previous checkpoint. -/
-private theorem exists_greedyCut [DecidableEq α] {m n : ℕ} (P : NBP (Fin m) α n) (d : ℕ) :
+theorem exists_greedyCut [DecidableEq α] {m n : ℕ} (P : NBP (Fin m) α n) (d : ℕ) :
     ∀ (L : ℕ) {u v : Fin n} (π : Walk P u v), π.length ≤ L →
       ∃ edges : List (Edge P),
         (∀ a : Fin (edges.length + 1),
@@ -1002,7 +1003,7 @@ private theorem exists_greedyCut [DecidableEq α] {m n : ℕ} (P : NBP (Fin m) �
 /-- Soundness of segment-and-transition reconstruction: if every transition edge in `edges` is
 active on `x` and every segment has an active walk on `x`, then `u` has an active walk to `v`
 on `x`. -/
-private theorem exists_active_walk_of_segments [DecidableEq α] {n : ℕ} (P : NBP ι α n)
+theorem exists_active_walk_of_segments [DecidableEq α] {n : ℕ} (P : NBP ι α n)
     (x : ι → α) :
     ∀ (edges : List (Edge P)) (u v : Fin n),
       (∀ e ∈ edges, e.on x = true) →
@@ -1080,7 +1081,7 @@ private theorem cutNode_chain_props {m n : ℕ} (P : NBP (Fin m) α n) (edges : 
 
 /-- A syntactic read-`k` greedy cut sequence has length strictly less than `4 * k ^ 2` and every
 variable appears in at most `k` segments. -/
-private theorem greedyCut_length_and_freq {m n k : ℕ} (P : NBP (Fin m) α n)
+theorem greedyCut_length_and_freq {m n k : ℕ} (P : NBP (Fin m) α n)
     (hk : 1 ≤ k) (hread : P.IsReadK k) (edges : List (Edge P))
     (hcross : ∀ a : Fin edges.length,
       m / (4 * k) < #(P.reachVars (segStart P.sourceNode edges a.castSucc) (edges[a.val]).head))
@@ -1845,17 +1846,8 @@ theorem quadForm_split_three {m : ℕ} (Q : Matrix (Fin m) (Fin m) (ZMod 2))
       ∑ i : Fin m, f i = (∑ i : A, f i.val) + (∑ j : B, f j.val) + (∑ k : ↥(A ∪ B)ᶜ, f k.val) := by
     rw [Finset.sum_coe_sort A, Finset.sum_coe_sort B, Finset.sum_coe_sort (A ∪ B)ᶜ,
       ← Finset.sum_union hAB, ← Finset.sum_union disjoint_compl_right, union_compl]
-  have hswap {S T : Finset (Fin m)} (f : S → ZMod 2) (g : T → ZMod 2) :
-      ∑ j : T, ∑ i : S, g j * Q j.val i.val * f i =
-        ∑ i : S, ∑ j : T, f i * Q j.val i.val * g j :=
-    Finset.sum_comm.trans <| Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
-  calc v ⬝ᵥ Q *ᵥ v = ∑ i : Fin m, ∑ j : Fin m, v i * Q i j * v j := by
-        simp only [dotProduct, mulVec, Finset.mul_sum, mul_assoc]
-    _ = _ := by
-        simp only [hsplit, dotProduct, mulVec, submatrix_apply, Matrix.add_apply, transpose_apply,
-          Finset.mul_sum, mul_add, add_mul, Finset.sum_add_distrib, ← mul_assoc, hvA, hvB, hvC,
-          hswap u w, hswap u z, hswap w z]
-        ring
+  sum_ring [dotProduct, mulVec, hsplit, submatrix_apply, Matrix.add_apply, transpose_apply,
+    hvA, hvB, hvC]
 
 /-- **Balanced rectangle bound for quadratic forms via Lindsey's lemma**: if a balanced
 `s`-rectangle `R` is contained in `{x | BitString.quadForm Q x = true}`, then
@@ -2201,6 +2193,7 @@ theorem blockRank_toSimpleGraph_pow_ge {m t s : ℕ} {D : Type*} [Fintype D] [No
       exact mul_nonneg (pow_nonneg G.spectralExpansion_nonneg _) (sq_nonneg _)
     · set P : ℝ := (#A : ℝ) * #B₁
       have hP_pos : 0 < P := by positivity
+      have : Nonempty (Fin m) := Fin.pos_iff_nonempty.1 (by exact_mod_cast hm_pos)
       have hmix := Gt.abs_card_interedges_sub_le_mul_sqrt A B₁
       rw [hinter, card_empty, Nat.cast_zero, zero_sub, abs_neg, Fintype.card_fin,
         abs_of_nonneg (by positivity)] at hmix
@@ -2231,10 +2224,8 @@ theorem blockRank_toSimpleGraph_pow_ge {m t s : ℕ} {D : Type*} [Fintype D] [No
       exact mul_le_mul (by exact_mod_cast hA) (by exact_mod_cast hB) (by positivity) (by positivity)
     exact hB₁_bound.trans (hspec.trans (div_le_div_of_nonneg_right hAB_ge zero_le_two))
   have hB_le_two_B₀ : (#B : ℝ) ≤ 2 * #B₀ := by
-    have hsplitR : (#A : ℝ) * #B₁ + (#A : ℝ) * #B₀ = (#A : ℝ) * #B := by
-      rw [← mul_add]
-      exact_mod_cast congrArg (#A * ·) hB_split
-    have hmul : (#A : ℝ) * #B ≤ (#A : ℝ) * (2 * #B₀) := by linarith
+    have hmul : (#A : ℝ) * #B ≤ (#A : ℝ) * (2 * #B₀) := by
+      cast_linarith [congrArg (#A * ·) hB_split]
     exact le_of_mul_le_mul_left hmul (Nat.cast_pos.mpr hA_pos)
   have hB_le_nat : s ≤ 2 * (Fintype.card D) ^ t * M.rank := by
     have h1 : #B ≤ 2 * #B₀ := by exact_mod_cast hB_le_two_B₀

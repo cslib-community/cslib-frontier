@@ -7,55 +7,65 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 public import CslibFrontier.Crypto.Computational.Nonuniform.Basic
+public import CslibFrontier.Crypto.Computational.Pseudoentropy.SeedExtraction
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.WordExtraction
-public import CslibFrontier.Crypto.Computational.Pseudoentropy.WordSeedExtraction
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Repeat
-import CslibFrontier.Computability.Probabilistic.Sampling
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Probabilistic.LinearHash
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Probability.BitString.UniformSplit
 import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Tactic.PolyTime.Init
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# Combining the three pseudoentropy extractors
+# Combining the three pseudoentropy extractors and deterministic seeded extraction
 
 One collection of sampler seeds supplies the observations, hidden labels, and remaining seed
 randomness. Each extractor keeps its independent public matrix seed. The security argument
-replaces the remaining-seed component, then the labels, then the observations by uniform bits.
-The middle transition uses a strict PPT test; the other two are statistical transitions.
-The indexed theorem allows any valid choice from a polynomial-size family. The choice belongs
-only to the security argument; the efficient test handles all indices uniformly.
+replaces the remaining-seed component, then the labels (using a strict PPT test), then the
+observations by uniform bits. `ThreeSource.generate` splits a single flat seed into the sampler
+coins and three matrix seeds and agrees in distribution with `ThreeSource.extract`.
 
 ## Main definitions
 
-* `ThreeSource.extract`: sample once and hash observations, labels, and retained sampler seeds.
-* `ThreeSource.seedLength`, `ThreeSource.outputLength`: exact input and output budgets.
-* `ThreeSource.Efficient`: the shared uniformity contract for the extraction schedules.
+* `Cslib.Crypto.Pseudoentropy.ThreeSource.extract`: sample once and hash observations, labels, and
+  retained sampler seeds.
+* `Cslib.Crypto.Pseudoentropy.ThreeSource.seedLength`,
+  `Cslib.Crypto.Pseudoentropy.ThreeSource.outputLength`: exact input and output budgets.
+* `Cslib.Crypto.Pseudoentropy.ThreeSource.Efficient`: the shared uniformity contract for the
+  extraction schedules.
+* `Cslib.Crypto.Pseudoentropy.ThreeSource.hashSamples`,
+  `Cslib.Crypto.Pseudoentropy.ThreeSource.generate`: deterministic hashing with supplied keys and
+  seeded generator parsing one flat input tape.
 
 ## Main results
 
-* `ThreeSource.isPolyTime_seedLength`, `ThreeSource.isPolyTime_outputLength`: extraction ledger
-  lengths are computable in polynomial time.
-* `ThreeSource.replace_remaining`, `ThreeSource.replace_observations`,
-  `ThreeSource.replace_indexed_labels_withAdvice`: hybrid reductions replacing each source
-  component with uniform bits.
-* `ThreeSource.isPPTOn_extract`: the composed program has a strict PPT certificate.
-* `SamplablePair.HasGapWithAdvice.extract_indexed_three`: security for any valid candidate
-  choice.
-* `SamplablePair.HasGapWithAdvice.extract_three`: the single-candidate computational interface.
+* `Cslib.Crypto.Pseudoentropy.ThreeSource.isPolyTime_seedLength`,
+  `Cslib.Crypto.Pseudoentropy.ThreeSource.isPolyTime_outputLength`,
+  `Cslib.Crypto.Pseudoentropy.ThreeSource.isPPTOn_extract`: length and strict PPT certificates.
+* `Cslib.Crypto.Pseudoentropy.ThreeSource.replace_remaining`,
+  `Cslib.Crypto.Pseudoentropy.ThreeSource.replace_observations`,
+  `Cslib.Crypto.Pseudoentropy.ThreeSource.replace_indexed_labels_withAdvice`: hybrid reductions
+  replacing each source component with uniform bits.
+* `Cslib.Crypto.Pseudoentropy.SamplablePair.HasGapWithAdvice.extract_indexed_three`,
+  `Cslib.Crypto.Pseudoentropy.SamplablePair.HasGapWithAdvice.extract_three`: indexed and
+  single-candidate computational three-source security.
+* `Cslib.Crypto.Pseudoentropy.ThreeSource.isPolyTime_hashSamples`,
+  `Cslib.Crypto.Pseudoentropy.ThreeSource.isPolyTime_generate`,
+  `Cslib.Crypto.Pseudoentropy.ThreeSource.generate_distribution`,
+  `Cslib.Crypto.Pseudoentropy.ThreeSource.eval_generate`,
+  `Cslib.Crypto.Pseudoentropy.ThreeSource.eval_generate_of_realization`,
+  `Cslib.Crypto.Pseudoentropy.ThreeSource.length_generate`: deterministic generator certificates,
+  exact equivalence with `extract`, and output length.
 
 ## References
 
 * Thomas Holenstein, *Pseudorandom Generators from One-Way Functions: A Simple Construction for
-  Any Hardness*, TCC 2006, Section 5, Lemma 5 and the final proof of Theorem 1.
-  [Holenstein2006].
-  We use the shared Boolean-matrix family and make the three component transitions explicit.
+  Any Hardness*, TCC 2006, Section 5, Lemma 5 and the final proof of Theorem 1. [Holenstein2006].
+  We use the shared Boolean-matrix family and retain each matrix seed in full so seed lengths
+  cancel from the expansion budget.
 
-Adapted from the cslib `crypto` branch at
-`5ff69ca93402e7c947208dc56396d6d86203ccd8`. Statistical transitions quantify over all randomized
-Boolean tests of the complete output; only the middle transition restricts tests to strict PPT.
+Adapted from the cslib `crypto` branch at `5ff69ca93402e7c947208dc56396d6d86203ccd8`.
 -/
 
 @[expose] public section
@@ -82,11 +92,8 @@ theorem isPPTOn_finish {α : Type} {input : α ↪ List Bool} {bound observation
     (hbound : ComputableInPolyTime bound input encUnary)
     (hobservation : ComputableInPolyTime observationBits input encUnary)
     (hmiddle : ComputableInPolyTime middle input encWordExtractionOutput) :
-    IsPPTOn input encBits (fun a => finish (bound a) (observationBits a) (middle a)) :=
-  let hmid := (ComputableInPolyTime.fst input encBits).trans hmiddle.snd'
-  (isPPTOn_extractWordObservations hbound hobservation hmiddle.fst').bind_with
-    (ComputableInPolyTime.bitsAppend (.snd input encBits)
-      (ComputableInPolyTime.bitsAppend hmid.fst' hmid.snd')).isPPTOn
+    IsPPTOn input encBits (fun a => finish (bound a) (observationBits a) (middle a)) := by
+  realize_ppt [finish, extractedSeed, extractedDigest]
 
 attribute [program_certificate] isPPTOn_finish
 
@@ -112,25 +119,8 @@ theorem isPPTOn_extract {α : Type} {input : α ↪ List Bool}
     (hlabel : ComputableInPolyTime labelBits input encUnary)
     (hremaining : ComputableInPolyTime remainingBits input encUnary) :
     IsPPTOn input encBits (fun a => extract (count a) (seedBits a) (bound a)
-      (observationBits a) (labelBits a) (remainingBits a) (source a)) :=
-  let eSamples := encList (encProd (encProd encBits encBool) encBits)
-  let eThird := encProd (encList (encProd encBits encBool)) (encProd encBits encBits)
-  let eMid := encProd (encList encBits) (encProd encBits encBits)
-  let hparam := ComputableInPolyTime.fst input eSamples
-  let hthird := isPPTOn_extractWordSeeds (hparam.trans hcount) (hparam.trans hseed)
-    (hparam.trans hremaining) (.snd input eSamples)
-  let hroot := (ComputableInPolyTime.fst (encProd input eSamples) eThird).fst'
-  let hthirdVal := ComputableInPolyTime.snd (encProd input eSamples) eThird
-  let hmiddle := isPPTOn_extractWordLabels (hroot.trans hcount) (hroot.trans hlabel) hthirdVal.fst'
-  let hroot3 := (ComputableInPolyTime.fst (encProd (encProd input eSamples) eThird) eMid).fst'.fst'
-  let hfinish := isPPTOn_finish (hroot3.trans hbound) (hroot3.trans hobservation) (.snd _ eMid)
-  let hlastThird :=
-    (ComputableInPolyTime.fst (encProd (encProd (encProd input eSamples) eThird) eMid)
-      encBits).fst'.snd'
-  let hlast := hfinish.bind_with
-    (ComputableInPolyTime.bitsAppend (.snd _ encBits)
-      (ComputableInPolyTime.bitsAppend hlastThird.snd'.fst' hlastThird.snd'.snd')).isPPTOn
-  (hsource.replicate hcount).bind_with (hthird.bind_with (hmiddle.bind_with hlast))
+      (observationBits a) (labelBits a) (remainingBits a) (source a)) := by
+  realize_ppt [extract, extractedSeed, extractedDigest]
 
 attribute [program_certificate] isPPTOn_extract
 
@@ -206,23 +196,14 @@ include hcount hseed hbound hobservation hlabel hremaining
 /-- The exact seed ledger can be computed in unary from efficient dimensions. -/
 theorem isPolyTime_seedLength :
     ComputableInPolyTime (fun a => seedLength (count a) (seedBits a) (bound a)
-      (observationBits a) (labelBits a) (remainingBits a)) input encUnary :=
-  let hcs := hcount.unary_mul' hseed
-  let hobs := hobservation.unary_mul'
-    (hcount.unary_mul' (((ComputableInPolyTime.const 2).unary_mul' hbound).unary_add' (.const 1)))
-  hcs.unary_add'
-    ((hremaining.unary_mul' hcs).unary_add' ((hlabel.unary_mul' hcount).unary_add' hobs))
+      (observationBits a) (labelBits a) (remainingBits a)) input encUnary := by
+  realize_ppt [seedLength]
 
 /-- The exact output ledger can be computed in unary from efficient dimensions. -/
 theorem isPolyTime_outputLength :
     ComputableInPolyTime (fun a => outputLength (count a) (seedBits a) (bound a)
-      (observationBits a) (labelBits a) (remainingBits a)) input encUnary :=
-  let hcs := hcount.unary_mul' hseed
-  let hobs := hobservation.unary_mul'
-    (hcount.unary_mul' (((ComputableInPolyTime.const 2).unary_mul' hbound).unary_add' (.const 1)))
-  ((hobs.unary_add' hobservation).unary_add'
-    ((hlabel.unary_mul' hcount).unary_add' hlabel)).unary_add'
-    ((hremaining.unary_mul' hcs).unary_add' hremaining)
+      (observationBits a) (labelBits a) (remainingBits a)) input encUnary := by
+  realize_ppt [outputLength]
 
 end Lengths
 
@@ -385,24 +366,15 @@ theorem replace_indexed_labels_withAdvice {pair : SamplablePair} {gap : ℕ → 
     let suffix ← BitString.sampleList
       (remainingBits a.1 i * (count a.1 * saved.length a.1) + remainingBits a.1 i)
     adversary a i (front ++ suffix)
-  let eAI := encProd (encProd encUnary encBits) encUnary
-  let eMid := encProd (encList encBits) (encProd encBits encBits)
-  let eIn := encProd eAI eMid
-  have hni := (ComputableInPolyTime.fst eAI eMid).fst'.fst'.prod
-    (ComputableInPolyTime.fst eAI eMid).snd'
-  have hfinish := isPPTOn_finish
-    ((ComputableInPolyTime.fst eAI eMid).fst'.fst'.trans efficient.bound_isPolyTime)
-    (hni.trans efficient.observation_isPolyTime) (.snd eAI eMid)
-  have hrem := ((ComputableInPolyTime.fst eIn encBits).trans hni).trans
-    efficient.remaining_isPolyTime
-  have hcs := (ComputableInPolyTime.fst eIn encBits).fst'.fst'.fst'.trans
-    (hcount.unary_mul' saved.length_isPolyTime)
-  have hsuffix := ((hrem.unary_mul' hcs).unary_add' hrem).sampleList
-  have hp1 := ComputableInPolyTime.fst (encProd eIn encBits) encBits
-  have hadv := hadversary.preprocess
-    (hp1.fst'.fst'.prod (ComputableInPolyTime.bitsAppend hp1.snd' (.snd _ encBits)))
-  have htest : IsPPTOn eIn encBool (fun ((a, i), middle) => test a i middle) :=
-    hfinish.bind_with (hsuffix.bind_with hadv)
+  have htest : IsPPTOn
+      (encProd (encProd (encProd encUnary encBits) encUnary)
+        (encProd (encList encBits) (encProd encBits encBits)))
+      encBool (fun ((a, i), middle) => test a i middle) := by
+    have _ := efficient.bound_isPolyTime
+    have _ := efficient.observation_isPolyTime
+    have _ := efficient.remaining_isPolyTime
+    have _ := saved.length_isPolyTime
+    realize_ppt [test]
   refine (hpair.extract_indexed_word_labels saved choose efficient.candidates_isPolyTime
     efficient.label_isPolyTime efficient.slack_isPolyTime efficient.numerator_isPolyTime
     efficient.density_isPolyTime hchoose hvalid hbudget test htest).congr fun n => ?_
@@ -525,10 +497,9 @@ theorem SamplablePair.HasGapWithAdvice.extract_three {pair : SamplablePair} {gap
         (observationBits n) (labelBits n) (remainingBits n))) := by
   dsimp only
   intro adversary hadversary
-  let p0 := ComputableInPolyTime.fst (encProd (encProd encUnary encBits) encUnary) encBits
   have htest : IsPPTOn (encProd (encProd (encProd encUnary encBits) encUnary) encBits)
-      encBool (fun ((a, _), word) => adversary (a, word)) :=
-    hadversary.preprocess (p0.fst'.prod (.snd _ encBits))
+      encBool (fun ((a, _), word) => adversary (a, word)) := by
+    realize_ppt
   simpa only [distinguishingGame_eq_bind, PMF.monad_bind_eq_bind, ProbComp.eval_bind,
     BitString.eval_sampleList] using hpair.extract_indexed_three saved (fun _ => 0)
       (candidates := fun _ => 1) (observationBits := fun n _ => observationBits n)
@@ -538,3 +509,204 @@ theorem SamplablePair.HasGapWithAdvice.extract_three {pair : SamplablePair} {gap
       (fun a _ word => adversary (a, word)) htest
 
 end Cslib.Crypto.Pseudoentropy
+
+end
+
+@[expose] public section
+
+namespace Cslib.Crypto.Pseudoentropy.ThreeSource
+
+open Probability BitString Turing.MultiTapeTM
+
+/-- Evaluate the three hashes using supplied matrix seeds, preserving all three seeds. -/
+def hashSamples (count seedBits bound observationBits labelBits remainingBits : ℕ)
+    (samples : List ((List Bool × Bool) × List Bool))
+    (firstKey middleKey lastKey : List Bool) : List Bool :=
+  let observations := ((samples.map sampleObservation).map (padWord bound)).flatten
+  let labels := listRow count 0 (samples.map sampleLabel)
+  let seeds := listRow (count * seedBits) 0 (samples.map Prod.snd).flatten
+  ((firstKey ++ LinearHash.wordHash observationBits firstKey observations) ++
+    (middleKey ++ LinearHash.wordHash labelBits middleKey labels)) ++
+      (lastKey ++ LinearHash.wordHash remainingBits lastKey seeds)
+
+attribute [local fun_prop] LinearHash.computableInPolyTime_wordHash
+
+/-- Deterministic hashing composes the same efficient word operations as the sampled program. -/
+theorem isPolyTime_hashSamples {α : Type} {input : α ↪ List Bool}
+    {count seedBits bound observationBits labelBits remainingBits : α → ℕ}
+    {samples : α → List ((List Bool × Bool) × List Bool)}
+    {firstKey middleKey lastKey : α → List Bool}
+    (hcount : ComputableInPolyTime count input encUnary)
+    (hseed : ComputableInPolyTime seedBits input encUnary)
+    (hbound : ComputableInPolyTime bound input encUnary)
+    (hobservation : ComputableInPolyTime observationBits input encUnary)
+    (hlabel : ComputableInPolyTime labelBits input encUnary)
+    (hremaining : ComputableInPolyTime remainingBits input encUnary)
+    (hsamples : ComputableInPolyTime samples input
+      (encList (encProd (encProd encBits encBool) encBits)))
+    (hfirst : ComputableInPolyTime firstKey input encBits)
+    (hmiddle : ComputableInPolyTime middleKey input encBits)
+    (hlast : ComputableInPolyTime lastKey input encBits) :
+    ComputableInPolyTime (fun a => hashSamples (count a) (seedBits a) (bound a)
+      (observationBits a) (labelBits a) (remainingBits a) (samples a)
+      (firstKey a) (middleKey a) (lastKey a)) input encBits := by
+  have _ : ComputableInPolyTime
+      (fun a => ((samples a).map sampleObservation).map (padWord (bound a)))
+      input (encList encBits) := by
+    simp only [List.map_map, Function.comp_def, sampleObservation]
+    realize_ppt
+  have _ : ComputableInPolyTime
+      (fun a => (samples a).map sampleLabel) input encBits :=
+    ComputableInPolyTime.mapToBitsWithInput hsamples (by realize_ppt [sampleLabel])
+  realize_ppt [hashSamples]
+
+attribute [program_certificate, local fun_prop] isPolyTime_hashSamples
+
+/-- Evaluate from one seed: sampler coins, remaining-seed matrix, label matrix, observation matrix.
+Parsing is total even on short input tapes; exact sampling laws use `seedLength` input bits. -/
+def generate (count seedBits bound observationBits labelBits remainingBits : ℕ)
+    (evaluate : List Bool → List Bool × Bool) (tape : List Bool) : List Bool :=
+  let coins := tape.take (count * seedBits)
+  let tape := tape.drop (count * seedBits)
+  let lastKey := tape.take (remainingBits * (count * seedBits))
+  let tape := tape.drop (remainingBits * (count * seedBits))
+  let middleKey := tape.take (labelBits * count)
+  let firstKey := tape.drop (labelBits * count)
+  let samples := (listRows count seedBits coins).map (fun seed => (evaluate seed, seed))
+  hashSamples count seedBits bound observationBits labelBits remainingBits samples
+    firstKey middleKey lastKey
+
+/-- Runtime dimensions, parsing, and every evaluator call are charged through ordinary
+polynomial-time combinators. The callback may capture the original input. -/
+theorem isPolyTime_generate {α : Type} {input : α ↪ List Bool}
+    {count seedBits bound observationBits labelBits remainingBits : α → ℕ}
+    {evaluate : α → List Bool → List Bool × Bool} {tape : α → (List Bool)}
+    (hcount : ComputableInPolyTime count input encUnary)
+    (hseed : ComputableInPolyTime seedBits input encUnary)
+    (hbound : ComputableInPolyTime bound input encUnary)
+    (hobservation : ComputableInPolyTime observationBits input encUnary)
+    (hlabel : ComputableInPolyTime labelBits input encUnary)
+    (hremaining : ComputableInPolyTime remainingBits input encUnary)
+    (hevaluate : ComputableInPolyTime (fun a => evaluate a.1 a.2)
+      (encProd input encBits) (encProd encBits encBool))
+    (htape : ComputableInPolyTime tape input encBits) :
+    ComputableInPolyTime (fun a => generate (count a) (seedBits a) (bound a)
+      (observationBits a) (labelBits a) (remainingBits a) (evaluate a) (tape a)) input encBits := by
+  realize_ppt [generate]
+
+attribute [program_certificate] isPolyTime_generate
+
+/-- Uniform input bits supply independent sampler coins and matrix seeds, with no padding
+coins added by an execution clock. -/
+theorem generate_distribution (count seedBits bound observationBits labelBits remainingBits : ℕ)
+    (evaluate : List Bool → List Bool × Bool) :
+    (uniformList (seedLength count seedBits bound observationBits labelBits remainingBits)).map
+        (generate count seedBits bound observationBits labelBits remainingBits evaluate) =
+      (do
+        let coins ← uniformList (count * seedBits)
+        let lastKey ← uniformList (remainingBits * (count * seedBits))
+        let middleKey ← uniformList (labelBits * count)
+        (uniformList (observationBits * (count * (2 * bound + 1)))).map fun firstKey =>
+          hashSamples count seedBits bound observationBits labelBits remainingBits
+            ((listRows count seedBits coins).map (fun seed => (evaluate seed, seed)))
+            firstKey middleKey lastKey) := by
+  unfold seedLength generate
+  dsimp only
+  rw [uniformList_map_split (count * seedBits) _ fun coins rest =>
+    hashSamples count seedBits bound observationBits labelBits remainingBits
+      ((listRows count seedBits coins).map fun seed => (evaluate seed, seed))
+      ((rest.drop (remainingBits * (count * seedBits))).drop (labelBits * count))
+      ((rest.drop (remainingBits * (count * seedBits))).take (labelBits * count))
+      (rest.take (remainingBits * (count * seedBits)))]
+  congr 1 with coins : 1
+  exact uniformList_map_split3 (remainingBits * (count * seedBits)) (labelBits * count)
+    (observationBits * (count * (2 * bound + 1))) fun lastKey middleKey firstKey =>
+      hashSamples count seedBits bound observationBits labelBits remainingBits
+        ((listRows count seedBits coins).map fun seed => (evaluate seed, seed))
+        firstKey middleKey lastKey
+
+/-- Supplying independent uniform keys to the deterministic hash core realizes the three
+probabilistic hashing calls exactly. Only the observation padding requires a size bound. -/
+theorem eval_hashSamples (count seedBits bound observationBits labelBits remainingBits : ℕ)
+    (samples : List ((List Bool × Bool) × List Bool)) (hcount : samples.length = count)
+    (hbound : ∀ sample ∈ samples, (sampleObservation sample).length ≤ bound) :
+    ProbComp.eval (do
+      let third ← extractWordSeeds count seedBits remainingBits samples
+      let middle ← extractWordLabels count labelBits third.1
+      let front ← finish bound observationBits middle
+      return front ++ (extractedSeed third ++ extractedDigest third)) =
+      (do
+        let lastKey ← uniformList (remainingBits * (count * seedBits))
+        let middleKey ← uniformList (labelBits * count)
+        (uniformList (observationBits * (count * (2 * bound + 1)))).map fun firstKey =>
+          hashSamples count seedBits bound observationBits labelBits remainingBits samples
+            firstKey middleKey lastKey) := by
+  have hlength := length_flatten_padWord bound (samples.map fun s => s.1.1) (fun _ hobs => by
+    obtain ⟨sample, hsample, rfl⟩ := List.mem_map.mp hobs
+    exact hbound sample hsample)
+  simp only [List.length_map, hcount, List.map_map, Function.comp_def] at hlength
+  simp only [ProbComp.eval_bind, extractWordSeeds, extractWordLabels, extractMatrixLabels,
+    extractLabels, finish, extractWordObservations, LinearHash.extract,
+    ProbComp.eval_pure, BitString.eval_sampleList, hashSamples, List.map_map, Function.comp_def,
+    hlength, PMF.pure_bind, PMF.map, PMF.bind_bind, id_eq]
+  rfl
+
+/-- A uniform seed of exactly `seedLength` bits realizes the complete sampled extractor.
+The only size premise is the observation bound on correctly sized sampler seeds. -/
+theorem eval_generate (count seedBits bound observationBits labelBits remainingBits : ℕ)
+    (evaluate : List Bool → List Bool × Bool)
+    (hbound : ∀ seed, seed.length = seedBits → (evaluate seed).1.length ≤ bound) :
+    (uniformList (seedLength count seedBits bound observationBits labelBits remainingBits)).map
+        (generate count seedBits bound observationBits labelBits remainingBits evaluate) =
+      ProbComp.eval (extract count seedBits bound observationBits labelBits remainingBits (do
+        let seed ← BitString.sampleList seedBits
+        return (evaluate seed, seed))) := by
+  rw [generate_distribution, extract, ProbComp.eval_bind,
+    ProbComp.eval_replicate_of_uniformList count seedBits _ (fun seed => (evaluate seed, seed))
+      (by simp only [bind_pure_comp, ProbComp.eval_map, BitString.eval_sampleList])]
+  simp only [PMF.bind_map, Function.comp_def]
+  congr 1 with coins : 1
+  refine (eval_hashSamples _ _ _ _ _ _ _ (by simp [length_listRows]) fun _ hsample => ?_).symm
+  obtain ⟨seed, hseed, rfl⟩ := List.mem_map.mp hsample
+  exact hbound seed (length_of_mem_listRows hseed)
+
+/-- Every correctly sized seed produces the advertised fixed output length. -/
+theorem length_generate (count seedBits bound observationBits labelBits remainingBits : ℕ)
+    (evaluate : List Bool → List Bool × Bool)
+    (hbound : ∀ seed, seed.length = seedBits → (evaluate seed).1.length ≤ bound)
+    {tape : List Bool}
+    (htape : tape.length =
+      seedLength count seedBits bound observationBits labelBits remainingBits) :
+    (generate count seedBits bound observationBits labelBits remainingBits evaluate tape).length =
+      outputLength count seedBits bound observationBits labelBits remainingBits := by
+  refine length_extract count seedBits bound observationBits labelBits remainingBits
+    (do
+      let seed ← BitString.sampleList seedBits
+      return (evaluate seed, seed))
+    ?_ ?_
+  · simp only [bind_pure_comp, ProbComp.eval_map, BitString.eval_sampleList,
+      PMF.support_map, Set.forall_mem_image, mem_support_uniformList_iff]
+    exact hbound
+  · rw [← eval_generate count seedBits bound observationBits labelBits remainingBits
+      evaluate hbound]
+    exact (PMF.mem_support_map_iff _ _ _).mpr
+      ⟨tape, mem_support_uniformList_iff.mpr htape, rfl⟩
+
+/-- The sampler's saved-seed evaluator implements the exact ensemble in the security theorem.
+The observation bound only concerns outcomes in the support of the finite pair. -/
+theorem eval_generate_of_realization {pair : SamplablePair} (saved : pair.SeedRealization)
+    (n count bound observationBits labelBits remainingBits : ℕ)
+    (hbound : ∀ observation ∈ ((pair.joint n).map Prod.fst).support,
+      (pair.encode n observation).length ≤ bound) :
+    (uniformList (seedLength count (saved.length n) bound
+        observationBits labelBits remainingBits)).map
+        (generate count (saved.length n) bound observationBits labelBits remainingBits
+          (saved.evaluate n)) =
+      ProbComp.eval (extract count (saved.length n) bound observationBits labelBits remainingBits
+        (saved.sampleWithSeed n)) :=
+  eval_generate count (saved.length n) bound observationBits labelBits remainingBits
+    (saved.evaluate n) (fun _ h => saved.observation_length_le n bound hbound h)
+
+end Cslib.Crypto.Pseudoentropy.ThreeSource
+
+end

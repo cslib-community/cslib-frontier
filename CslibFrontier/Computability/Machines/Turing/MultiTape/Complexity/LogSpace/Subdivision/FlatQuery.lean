@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 public import Mathlib.Logic.Equiv.Fin.Basic
 import CslibFrontier.Foundations.Data.Fin.Prod
+import CslibFrontier.Tactic.Space
 
 /-!
 # Flat IDs for subdivision edge requests
@@ -48,9 +49,8 @@ theorem rootID_eq_flatIndex {n : ℕ} (label : Fin n) (bound : ℕ) :
 /-- Computing a root ID takes linear space in the binary label and chain bound. -/
 theorem rootID_inSpace :
     ComputableInSpace (fun p : ℕ × ℕ => rootID p.1 p.2) (encProd encNat encNat) encNat
-      (fun p => (encProd encNat encNat p).length) :=
-  (budget_natMul (budget_natSucc (snd encNat encNat)) (fst encNat encNat)).of_enc_eq
-    (fun _ => rfl)
+      (fun p => (encProd encNat encNat p).length) := by
+  space [rootID]
 
 /-- An edge request carrying two flat scan IDs and the subdivision chain bound. -/
 structure FlatQuery (Context : Type) where
@@ -87,13 +87,7 @@ theorem decodeFlatQuery_flatIndex {n : ℕ} (ctx : Context) (bound : ℕ)
 theorem decodeFlatQuery_inSpace (encContext : Context ↪ List Bool) :
     ComputableInSpace decodeFlatQuery (encFlatQuery encContext) (encQuery encContext)
       (fun q => (encFlatQuery encContext q).length) := by
-  have hid := of_inO (ComputableInDegree.id' (enc := encFlatQuery encContext)).inO_one
-  have hslots := budget_natSucc (encFlatQuery_bound_budget encContext hid)
-  have ha := encFlatQuery_fromID_budget encContext hid
-  have hb := encFlatQuery_toID_budget encContext hid
-  exact (encQuery_mk_budget encContext (encFlatQuery_context_budget encContext hid)
-    (budget_natDiv ha hslots) (budget_natDiv hb hslots) (budget_natMod ha hslots)
-    (budget_natMod hb hslots)).of_enc_eq (fun _ => rfl)
+  space [decodeFlatQuery]
 
 /-- Decode the flat request and enter the subdivision callback in its pending caller state. -/
 @[expose] def flatCallbackStart {τ : Type} (q : FlatQuery Context) :
@@ -105,11 +99,8 @@ theorem flatCallbackStart_inSpace {τ : Type} (encContext : Context ↪ List Boo
     (encT : τ ↪ List Bool) :
     ComputableInSpace flatCallbackStart (encFlatQuery encContext) (encCallback encContext encT)
       (fun q => (encFlatQuery encContext q).length) := by
-  let encC := encCaller encContext
-  have hcaller := of_inO (ComputableInO.inl (encQuery encContext) encBool)
-  have hcall := of_inO (ComputableInO.inl encC (encProd encC encT))
-  have h := budget_comp_linear hcall
-    (budget_comp_linear hcaller (decodeFlatQuery_inSpace encContext))
-  exact h
+  have := decodeFlatQuery_inSpace encContext
+  unfold encCallback encCaller
+  space [flatCallbackStart]
 
 end Turing.QueryMachine.Subdivision

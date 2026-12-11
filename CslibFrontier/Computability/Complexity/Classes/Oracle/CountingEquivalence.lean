@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.PP
 public import CslibFrontier.Computability.Complexity.Classes.PP.Bit
 import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # PP and counting oracles have the same polynomial-time power
@@ -68,11 +67,8 @@ theorem PWithPPOracle_subset_PWithSharpPOracle :
   let request : List Bool → List Bool :=
     fun w => encProd encBits encNat (w, p.eval w.length)
   have hrequest : ComputableInPolyTime request encBits encBits :=
-    ComputableInPolyTime.encoding_comp
-      (ComputableInPolyTime.id'.prod
-        (ComputableInPolyTime.unary_to_binary.comp
-          (by fun_prop : ComputableInPolyTime
-            (fun w : List Bool => p.eval w.length) encBits encUnary)))
+    ComputableInPolyTime.encoding_comp (ComputableInPolyTime.id'.prod
+      (ComputableInPolyTime.unary_to_binary.comp (by polytime)))
   let handler : Unit × List Bool → WordQueryComp Unit (List Bool) :=
     fun q => List.take 1 <$> OracleComp.query ((), request q.2)
   refine ⟨β, encβ, f, hf, fun a => OracleComp.interpret handler (program a),

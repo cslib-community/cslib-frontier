@@ -19,6 +19,8 @@ public import Mathlib.Algebra.Order.Archimedean.Real.Basic
 * `Nat.ceil_div_eq_ceilDiv`: real quotient ceilings equal natural ceiling division.
 * `Nat.le_ceilDiv_mul`, `Nat.ceilDiv_mul_lt`: covering and overshoot bounds.
 * `Nat.ceilDiv_ceilDiv`: iterated ceiling division `(a ⌈/⌉ b) ⌈/⌉ c = a ⌈/⌉ (b * c)`.
+* `Nat.mul_ceilDiv_mul_le_two_mul_ceilDiv`: `d * (m ⌈/⌉ (D * d)) ≤ 2 * (m ⌈/⌉ D)` when
+  `d ≤ m ⌈/⌉ D`.
 
 ## References
 
@@ -59,5 +61,16 @@ theorem ceilDiv_ceilDiv {a b c : ℕ} (hb : 0 < b) (hc : 0 < c) :
   refine eq_of_forall_ge_iff fun q => ?_
   rw [ceilDiv_le_iff_le_mul hc, ceilDiv_le_iff_le_mul hb,
     ceilDiv_le_iff_le_mul (Nat.mul_pos hb hc), Nat.mul_assoc]
+
+/-- Coarsening a ceiling quotient by factor `d ≤ m ⌈/⌉ D` at most doubles the bound after
+multiplying by `d`. -/
+theorem mul_ceilDiv_mul_le_two_mul_ceilDiv {m D d : ℕ} (hD : 0 < D) (hd : 0 < d)
+    (hfactor : d ≤ m ⌈/⌉ D) :
+    d * (m ⌈/⌉ (D * d)) ≤ 2 * (m ⌈/⌉ D) := by
+  rw [← Nat.ceilDiv_ceilDiv hD hd]
+  have hmul : d * ((m ⌈/⌉ D) ⌈/⌉ d) < (m ⌈/⌉ D) + d := by
+    rw [Nat.mul_comm]
+    exact Nat.ceilDiv_mul_lt hd
+  omega
 
 end Nat

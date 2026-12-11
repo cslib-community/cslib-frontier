@@ -244,9 +244,7 @@ theorem exists_standard_init_program_state_from_words
   · simpa only [Nat.zero_add, State.init, code] using hr
   · rw [← hout i]
     exact step_halt (by simp [prog, Code.program])
-  · have := Nat.mul_le_mul_left (2 * k + 5) (Nat.le_add_left 1
-      (memoryCost (p d) (Memory.State.init words) + work d (Memory.State.init words)))
-    rw [Nat.add_mul]
+  · rw [Nat.add_mul, Nat.mul_add (2 * k + 5), Nat.mul_one]
     omega
 
 /-- One statically laid-out flat program includes charged input installation and its halt.
@@ -354,9 +352,7 @@ theorem exists_standard_basis_init_program_state_from_words
   · simpa only [Nat.zero_add, State.init, codeStd, code] using hr
   · rw [← hout i]
     exact step_halt (by simp [prog, Code.program])
-  · have := Nat.mul_le_mul_left (2 * k + 5) (Nat.le_add_left 1
-      (memoryCost (p d) (Memory.State.init words) + work d (Memory.State.init words)))
-    rw [Nat.add_mul]
+  · rw [Nat.add_mul, Nat.mul_add (2 * k + 5), Nat.mul_one]
     omega
 
 end Realizes

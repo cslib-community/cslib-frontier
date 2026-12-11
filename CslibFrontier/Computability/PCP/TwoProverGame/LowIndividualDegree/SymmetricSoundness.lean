@@ -166,7 +166,7 @@ private theorem exists_polynomial_POVM_of_symmetric_in_range
     have hdiag : m * (𝔼 x, g x) ≤ M * γ := by
       simpa only [m, M, g, ht] using average_slice_diagonal_loss_le C d D
     obtain ⟨hε, hδ, hγ⟩ := losses_mem_Icc C d D
-    have hav := mul_expect_inductionLossTerm_le (show 0 < m by linarith) hmM hε.1 hδ.1 hγ.1 hr.1
+    have hav := mul_expect_inductionLossTerm_le (show 0 < m by linarith) hmM hδ.1 hr.1
       (fun _ => sub_nonneg.mpr (TwoProverGame.commutingWinProb_le_one _ _))
       (fun _ => sub_nonneg.mpr (TwoProverGame.commutingWinProb_le_one _ _))
       (fun _ => sub_nonneg.mpr (TwoProverGame.commutingWinProb_le_one _ _)) haxis hcons hdiag

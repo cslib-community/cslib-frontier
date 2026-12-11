@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 public import Mathlib.RingTheory.AdjoinRoot
+import CslibFrontier.Foundations.RingTheory.AdjoinRoot
 import Mathlib.Data.List.GetD
 
 /-!
@@ -43,6 +44,8 @@ an exhaustive search over codes finds the irreducible polynomial of least code
 
 ## Main results
 
+* `Cslib.bits_dropLast_polyOfCode_spec`: the lower coefficient word has length equal to the degree
+  and reconstructs the coded polynomial after appending one.
 * `Cslib.mk_polyOfBits_modBits`: `modBits g f` is congruent to `f` modulo `g`.
 * `Cslib.polyOfBits_modBits`: the returned word is the canonical polynomial remainder.
 * `Cslib.modBits_all_false_iff`: the divisibility test.
@@ -205,12 +208,22 @@ theorem exists_bits_eq_append_true {m : ℕ} (hm : m ≠ 0) : ∃ l, m.bits = l 
     · obtain ⟨l, hl⟩ := ih hn0
       exact ⟨b :: l, by rw [hl, List.cons_append]⟩
 
+/-- Appending the leading one makes the coefficient-list polynomial monic. -/
+theorem monic_polyOfBits_append_true (l : List Bool) : (polyOfBits (l ++ [true])).Monic :=
+  monic_of_ne_zero (polyOfBits_ne_zero_of_mem (by simp))
+
 theorem natDegree_polyOfBits_append_true (l : List Bool) :
     (polyOfBits (l ++ [true])).natDegree = l.length := by
   simp only [polyOfBits_append, polyOfBits_cons, bitEquiv_symm_true, map_one, polyOfBits_nil,
     mul_zero, add_zero, mul_one]
   rw [add_comm, natDegree_add_eq_left_of_degree_lt
     ((degree_polyOfBits_lt l).trans_eq (degree_X_pow _).symm), natDegree_X_pow]
+
+/-- The quotient by a monic binary modulus has two choices for each power-basis coordinate. -/
+theorem BinaryField.natCard_adjoinRoot_append_true (l : List Bool) :
+    Nat.card (AdjoinRoot (polyOfBits (l ++ [true]))) = 2 ^ l.length := by
+  rw [AdjoinRoot.natCard_of_monic (monic_polyOfBits_append_true l), Nat.card_zmod,
+    natDegree_polyOfBits_append_true]
 
 /-! ### Reduction modulo a binary polynomial -/
 
@@ -326,16 +339,29 @@ theorem modMulBits_spec (l a b : List Bool) (ha : a.length = l.length) :
     List.length_replicate
   simpa [modMulBits] using And.intro hshift (And.intro hprod hmul)
 
-private theorem mk_polyOfBits_one (l : List Bool) :
+/-- The constant-one word still represents one after truncation to the modulus degree.
+For the empty tail, the modulus is one and the quotient is the zero ring. -/
+theorem mk_polyOfBits_take_one (l : List Bool) :
+    AdjoinRoot.mk (polyOfBits (l ++ [true])) (polyOfBits ([true].take l.length)) = 1 := by
+  have hone : polyOfBits [true] = 1 := by
+    simpa only [List.replicate_zero, List.nil_append, pow_zero] using
+      polyOfBits_replicate_append_true 0
+  cases l with
+  | nil =>
+    change AdjoinRoot.mk (polyOfBits [true]) 0 = 1
+    rw [map_zero, ← map_one (AdjoinRoot.mk _), ← hone, AdjoinRoot.mk_self]
+  | cons b l =>
+    have hwidth : [true].length ≤ (b :: l).length := by simp
+    rw [List.take_of_length_le hwidth, hone, map_one]
+
+private theorem mk_polyOfBits_padded_one (l : List Bool) :
     AdjoinRoot.mk (polyOfBits (l ++ [true]))
       (polyOfBits ((true :: List.replicate ((l ++ [true]).length - 2) false).take l.length)) =
       1 := by
-  rcases l.eq_nil_or_concat with rfl | ⟨l', b, rfl⟩
-  · have h1 : polyOfBits ([] ++ [true]) = 1 := by simp [bitEquiv_symm_true]
-    rw [h1, ← map_one (AdjoinRoot.mk (1 : (ZMod 2)[X])), AdjoinRoot.mk_eq_mk]
-    exact one_dvd _
-  · rw [List.length_append, List.length_singleton, List.length_concat, List.take_succ_cons]
-    simp [bitEquiv_symm_true]
+  change AdjoinRoot.mk _ (polyOfBits
+    (([true] ++ List.replicate ((l ++ [true]).length - 2) false).take l.length)) = 1
+  simpa only [List.take_append, List.take_replicate, polyOfBits_append, polyOfBits_replicate_false,
+    mul_zero, add_zero] using mk_polyOfBits_take_one l
 
 /-- For a coefficient list `g = l ++ [true]` with top coefficient one, `modBits g f` is congruent
 to `f` modulo the polynomial of `g`: both have the same image in `AdjoinRoot (polyOfBits g)`. -/
@@ -345,13 +371,13 @@ theorem mk_polyOfBits_modBits (l f : List Bool) :
   have hlen : (l ++ [true]).length - 1 = l.length := by simp
   unfold modBits
   rw [hlen, (modStep_foldl l f _ _ (by simp; omega) List.length_replicate).2.2.2, map_add, map_mul,
-    mk_polyOfBits_one]
+    mk_polyOfBits_padded_one]
   simp
 
 /-- For a monic modulus, reducing coefficient words computes the canonical polynomial remainder. -/
 theorem polyOfBits_modBits (l f : List Bool) :
     polyOfBits (modBits (l ++ [true]) f) = polyOfBits f %ₘ polyOfBits (l ++ [true]) := by
-  have hp := monic_of_ne_zero (polyOfBits_ne_zero_of_mem (by simp : true ∈ l ++ [true]))
+  have hp := monic_polyOfBits_append_true l
   have hlt : (polyOfBits (modBits (l ++ [true]) f)).degree <
       (polyOfBits (l ++ [true])).degree := by
     rw [degree_eq_natDegree hp.ne_zero, natDegree_polyOfBits_append_true, ← length_modBits l f]
@@ -363,8 +389,8 @@ theorem polyOfBits_modBits (l f : List Bool) :
 with coefficient list `f` exactly when the remainder `modBits` vanishes. -/
 theorem modBits_all_false_iff (l f : List Bool) :
     (∀ b ∈ modBits (l ++ [true]) f, b = false) ↔ polyOfBits (l ++ [true]) ∣ polyOfBits f := by
-  have hp := monic_of_ne_zero (polyOfBits_ne_zero_of_mem (by simp : true ∈ l ++ [true]))
-  rw [← polyOfBits_eq_zero_iff, polyOfBits_modBits, modByMonic_eq_zero_iff_dvd hp]
+  rw [← polyOfBits_eq_zero_iff, polyOfBits_modBits,
+    modByMonic_eq_zero_iff_dvd (monic_polyOfBits_append_true l)]
 
 private theorem natDegree_polyOfCode_eq_log (m : ℕ) : (polyOfCode m).natDegree = Nat.log 2 m := by
   rcases eq_or_ne m 0 with rfl | hm
@@ -378,6 +404,23 @@ theorem any_modBits_bits_iff {d : ℕ} (hd : d ≠ 0) (f : List Bool) :
   obtain ⟨l, hl⟩ := exists_bits_eq_append_true hd
   rw [← polyOfBits_bits, hl, ← modBits_all_false_iff]
   simp [List.any_eq_true]
+
+/-- For a nonzero binary polynomial code, dropping the final bit leaves one coefficient per
+degree below the leading term. Restoring the final one recovers the original word and
+polynomial. -/
+theorem bits_dropLast_polyOfCode_spec {code : ℕ} (hcode : code ≠ 0) :
+    let tail := code.bits.dropLast
+    code.bits = tail ++ [true] ∧ polyOfBits (tail ++ [true]) = polyOfCode code ∧
+      tail.length = (polyOfCode code).natDegree := by
+  intro tail
+  obtain ⟨l, hl⟩ := exists_bits_eq_append_true hcode
+  have htail : tail = l := by
+    change code.bits.dropLast = l
+    rw [hl, List.dropLast_concat]
+  have hpoly : polyOfBits (l ++ [true]) = polyOfCode code := hl ▸ polyOfBits_bits code
+  rw [htail]
+  exact ⟨hl, hpoly,
+    (natDegree_polyOfBits_append_true l).symm.trans (congrArg natDegree hpoly)⟩
 
 /-- One trial divisor passes when its degree is outside the tested range or its remainder
 is nonzero. Both codes use their little-endian binary coefficient words. -/

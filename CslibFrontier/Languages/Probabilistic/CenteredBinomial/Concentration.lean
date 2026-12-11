@@ -11,6 +11,7 @@ public import CslibFrontier.Languages.Probabilistic.CenteredBinomial
 public import CslibFrontier.Languages.Probabilistic.Concentration
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Probability.PMF.UniformEval
 
 /-!
 # Concentration of the centered-binomial program
@@ -44,10 +45,8 @@ theorem sampleCenteredBinomial_tail_le {η : ℕ} (hη : 0 < η) {B : ℝ} (hB :
   have hcount : μ.toOuterMeasure {a | B / 2 ≤ |(a : ℝ) - η / 2|} ≤
       ENNReal.ofReal C := by
     rw [ENNReal.le_ofReal_iff_toReal_le (PMF.toOuterMeasure_ne_top _ _) hC]
-    have h := countTrue_deviation η (uniform Bool) (ε := B / 2) (by positivity)
-    have hmean : (eval (uniform Bool) true).toReal = 1 / 2 := by
-      norm_num [eval_uniform, PMF.uniformOfFintype_apply]
-    simpa only [hmean, mul_one_div,
+    have h := countTrue_deviation η hη (uniform Bool) (ε := B / 2) (by positivity)
+    simpa only [eval_uniform, PMF.uniformOfFintype_bool_apply_toReal, mul_one_div,
       show -2 * (B / 2) ^ 2 / (η : ℝ) = -B ^ 2 / (2 * η) by field_simp] using h
   have hlaw : eval (sampleCenteredBinomial η) =
       μ.bind (fun a => μ.map (fun b : ℕ => (a : ℤ) - (b : ℤ))) := by

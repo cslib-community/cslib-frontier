@@ -468,14 +468,19 @@ theorem bogomolnaiaMoulin_impossibility {n : ℕ} (hn : 4 ≤ n) (φ : Assignmen
       ⟨j.val, j.isLt.trans_le hn⟩ (by simp only [padProfile, i.isLt, j.isLt, ↓reduceDIte, hij]))
       ⟨o.val, o.isLt.trans_le hn⟩
   have hψ_sp : IsSDStrategyProof ψ := by
-    intro p i π' k
-    have hdom := hsp (padProfile hn p) ⟨i.val, by omega⟩ (padPerm hn π') ⟨k.val, by omega⟩
+    intro p i π' a
+    obtain ⟨k, rfl⟩ := (p i).surjective a
+    have hdom := hsp (padProfile hn p) ⟨i.val, by omega⟩ (padPerm hn π')
+      (padProfile hn p ⟨i.val, by omega⟩ ⟨k.val, by omega⟩)
     rw [← padProfile_update hn p i π'] at hdom
     have huc_eq (q : Profile 4) :
-        upperContourSum (p i) (ψ q i) k =
-          upperContourSum (padProfile hn p ⟨i.val, by omega⟩)
-            (φ (padProfile hn q) ⟨i.val, by omega⟩) ⟨k.val, by omega⟩ :=
-      Finset.sum_nbij (Fin.castLE hn)
+        SocialChoice.upperMass (SocialChoice.Ranking.ofPerm (p i)) (ψ q i) (p i k) =
+          SocialChoice.upperMass
+            (SocialChoice.Ranking.ofPerm (padProfile hn p ⟨i.val, by omega⟩))
+            (φ (padProfile hn q) ⟨i.val, by omega⟩)
+            (padProfile hn p ⟨i.val, by omega⟩ ⟨k.val, by omega⟩) := by
+      rw [SocialChoice.upperMass_ofPerm_apply, SocialChoice.upperMass_ofPerm_apply]
+      exact Finset.sum_nbij (Fin.castLE hn)
         (fun r hr => by simpa only [Finset.mem_Iic, Fin.le_def, Fin.val_castLE] using hr)
         (fun _ _ _ _ h => Fin.castLE_injective hn h)
         (fun r hr => by

@@ -85,9 +85,7 @@ private theorem valid_layoutWords_fits {w : ℕ} {L : Stack.Memory.Layout} {e : 
     ∀ j, Fits w (layoutWords L j) := by
   have h₁ : L.count.base + L.count.length ≤ e.frontier := hi.count_allocated
   have h₂ : L.items.base + L.items.length ≤ e.frontier := hi.items_allocated
-  exact layoutWords_fits
-    (blockWords_fits (hw.frontier_fits.of_le (by omega)) (hw.frontier_fits.of_le (by omega)))
-    (blockWords_fits (hw.frontier_fits.of_le (by omega)) (hw.frontier_fits.of_le (by omega)))
+  exact layoutWords_fits (blockWords_fits (by fits) (by fits)) (blockWords_fits (by fits) (by fits))
 
 /-- The backend runs the methods of `Stack.Memory`. -/
 public theorem implements {w C : ℕ} {L : Stack.Memory.Layout} (hL : L.Valid w C) :

@@ -13,9 +13,10 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Finset.Card
 
 import CslibFrontier.Foundations.Data.Fin.Counting
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.MeanInequalities
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -275,9 +276,8 @@ private theorem kk_induction_alg {N k : ℕ} (hk2 : 2 ≤ k) (hkN : k < N)
   · set t : ℝ := b₀ ^ (((k - 1 : ℕ) : ℝ)⁻¹)
     have htpos : 0 < t := Real.rpow_pos_of_pos hb₀pos _
     have htpow : t ^ (k - 1) = b₀ := by
-      dsimp only [t]
-      rw [← Real.rpow_natCast, ← Real.rpow_mul hb₀pos.le,
-        inv_mul_cancel₀ (Nat.cast_ne_zero.2 (by omega)), Real.rpow_one]
+      have : ((k - 1 : ℕ) : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (by omega)
+      real_log [t]
     have ha₀_le : a₀ ≤ b₀ * t :=
       le_of_pow_le_pow_left₀ (by omega : k - 1 ≠ 0) (by positivity) <| by
         rw [mul_pow, htpow, ← pow_succ, show k - 1 + 1 = k by omega]
@@ -481,10 +481,8 @@ private theorem lowerShadow_pow_le :
           _ ≤ (((n + 1 : ℕ) : ℝ) * sliceMeasure (n + 1) (k - 1) B) ^ k := halg
           _ = ((n + 1 : ℕ) : ℝ) ^ k * sliceMeasure (n + 1) (k - 1) B ^ k := mul_pow _ _ _
 
-private theorem one_sub_inv_pos {m : ℕ} (hm : 2 ≤ m) : 0 < 1 - (m : ℝ)⁻¹ := by
-  have hm2 : (2 : ℝ) ≤ (m : ℝ) := by exact_mod_cast hm
-  have : (m : ℝ)⁻¹ ≤ 1 / 2 := by rw [inv_eq_one_div]; gcongr
-  linarith
+private theorem one_sub_inv_pos {m : ℕ} (hm : 2 ≤ m) : 0 < 1 - (m : ℝ)⁻¹ :=
+  sub_pos.2 (inv_lt_one_of_one_lt₀ (by cast_linarith))
 
 /-- Sharp lower-shadow Kruskal–Katona density corollary ([ODonnellWimmer2013], §1.2, p. 3,
 footnote 5; strictly weaker consequence of [Kruskal1963; Katona1968]): for `2 ≤ k ≤ n` and any
@@ -539,11 +537,7 @@ private theorem add_mul_log_div_le_rpow {μ d : ℝ} (hμ : 0 ≤ μ) :
   · have hlin := Real.add_one_le_exp (Real.log (1 / μ) / d)
     have hmul := mul_le_mul_of_nonneg_left hlin hμpos.le
     have hlhs : μ * (Real.log (1 / μ) / d + 1) = μ + μ * Real.log (1 / μ) / d := by ring
-    have hrhs : μ * Real.exp (Real.log (1 / μ) / d) = μ ^ (1 - d⁻¹) := by
-      conv_lhs => arg 1; rw [← Real.exp_log hμpos]
-      rw [← Real.exp_add, one_div, Real.log_inv, Real.rpow_def_of_pos hμpos]
-      congr 1
-      ring
+    have hrhs : μ * Real.exp (Real.log (1 / μ) / d) = μ ^ (1 - d⁻¹) := by real_log
     linarith [hlhs ▸ hrhs ▸ hmul]
 
 /-- Additive-logarithmic upper-shadow Kruskal–Katona density corollary ([ODonnellWimmer2013],

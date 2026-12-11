@@ -11,8 +11,8 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.Chebyshev
 public import Mathlib.Algebra.BigOperators.Ring.Finset
 public import Mathlib.Order.Interval.Finset.Fin
-public import Mathlib.Tactic.Linarith
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
+import Mathlib.Tactic.Linarith
 
 /-!
 # Unions of sets with few pairwise intersections

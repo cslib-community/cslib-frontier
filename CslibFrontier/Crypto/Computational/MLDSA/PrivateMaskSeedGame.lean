@@ -12,8 +12,8 @@ import CslibFrontier.Crypto.Game.CloseTo.UntilBad
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Game.Statistical
 import CslibFrontier.Languages.Probabilistic.Presample
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -373,11 +373,10 @@ private theorem fixed_rows_bound (C : QuantumSigningForger) (s : Level) (base : 
       congrArg (PMF.bind · right) (base.background_sampleSigningMaskSeeds s seed t ha hb rows)
   simp only [joint, PMF.map, PMF.bind_bind, PMF.pure_bind, PMF.bind_pure, Function.comp_def, eq,
     PMF.bind_const, ← PMF.toOuterMeasure_map_apply] at close
-  simpa only [ENNReal.coe_toReal, joint, PMF.bind_bind, PMF.bind_map, Function.comp_def,
-    tapes, draw, right] using
-    (ENNReal.toReal_mono (PMF.toOuterMeasure_ne_top _ _)
-      (Game.closeTo_iff_coe_advantage_le.mp close)).trans
-      (base.prob_representative_ne_sampleSigningMaskSeeds s seed ha hb hsize rows)
+  have hclose := Game.closeTo_iff_coe_advantage_le.mp close
+  ennreal_to_real at hclose
+  simpa only [joint, PMF.bind_bind, PMF.bind_map, Function.comp_def, tapes, draw, right] using
+    hclose.trans (base.prob_representative_ne_sampleSigningMaskSeeds s seed ha hb hsize rows)
 
 /-- Replacing Algorithm 7's mask-seed hash with one fresh private seed per signing call in
 the background-device fresh-digest game costs at most the signing budget divided by

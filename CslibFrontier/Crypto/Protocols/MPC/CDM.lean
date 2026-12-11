@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.MPC.AllToAll
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Linear
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # Multiplicative linear secret sharing and one-round multiplication step
@@ -167,10 +167,8 @@ theorem threshold_isQ2_iff [Fintype Party] (t : ℕ) :
       by_contra hi
       rw [Finset.mem_union, not_or] at hi
       exact hcover ⟨i, hi⟩
-    have hcard := (Finset.card_le_card hsub).trans (Finset.card_union_le s u)
-    rw [Finset.card_univ] at hcard
     rw [threshold_authorized_iff] at hs hu
-    omega
+    finset_card
 
 /-- The `t`-threshold access structure is `Q3` iff `3 * t ≤ card + 2`: three coalitions of at
 most `t - 1` parties each cannot cover the parties. -/
@@ -211,11 +209,8 @@ theorem threshold_isQ3_iff [Fintype Party] (t : ℕ) :
       by_contra hi
       rw [Finset.mem_union, Finset.mem_union, not_or, not_or] at hi
       exact hcover ⟨i, hi.left.left, hi.left.right, hi.right⟩
-    have hcard := (Finset.card_le_card hsub).trans
-      ((Finset.card_union_le _ w).trans (Nat.add_le_add_right (Finset.card_union_le s u) _))
-    rw [Finset.card_univ] at hcard
     rw [threshold_authorized_iff] at hs hu hw
-    omega
+    finset_card
 
 end Q2
 

@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.AffineLabelReads
 public import CslibFrontier.Computability.PolyTime.BinaryFieldPolynomial
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # The affine consistency comparison on word oracles
@@ -32,7 +31,7 @@ public section
 
 namespace Cslib.PCP
 
-open BinaryField BitString Module Probability Turing.MultiTapeTM ComputableInPolyTime
+open BinaryField BitString Module Probability Turing.MultiTapeTM
 
 /-- The word inputs to the fixed-point affine comparison. -/
 structure AffineWordComparison where
@@ -67,6 +66,17 @@ def check {Op : Type} (labelChannel comparisonChannel : Op) (p : AffineWordCompa
   let labels ← readAffineLabels labelChannel p.slots p.modulusTail p.point
   p.agrees labels <$> (List.take p.table.length <$>
     ProbOracleComp.query (comparisonChannel, p.point))
+
+/-- The comparison reads each affine label and the comparison word once. -/
+theorem isCostBounded_check {Op : Type} (coinCost : ℕ → ℕ) (queryCost : ℕ)
+    (labelChannel comparisonChannel : Op) (p : AffineWordComparison) :
+    OracleComp.IsCostBounded (Sum.elim coinCost (fun _ => queryCost))
+      (p.check labelChannel comparisonChannel) ((p.slots.length + 1) * queryCost) := by
+  rw [check, Nat.add_mul, Nat.one_mul]
+  refine (isCostBounded_readAffineLabels coinCost queryCost labelChannel p.slots
+    p.modulusTail p.point).bind fun labels => ?_
+  simp only [OracleComp.isCostBounded_map_iff, ProbOracleComp.query]
+  exact OracleComp.IsCostBounded.query (Sum.inr (comparisonChannel, p.point))
 
 /-- For fixed raw replies and a correct multiplication table, the check compares the decoded
 comparison symbol with the constraint evaluated on the decoded labeling replies and point.
@@ -106,18 +116,9 @@ explicit encoded data, including the cost of making requests and reading the bou
 theorem isOraclePPTOn_check {Op : Type} [DecidableEq Op] [Finite Op]
     (labelChannel comparisonChannel : Op) :
     IsOraclePPTOn enc encBool (check labelChannel comparisonChannel) := by
-  let labels := encList encBits
-  have hread := isOraclePPTOn_readAffineLabels labelChannel
-    (enc_slots_polyTime id') (enc_modulusTail_polyTime id') (enc_point_polyTime id')
-  have hquery : IsOraclePPTOn (encProd enc labels) encBits (fun p =>
-      List.take p.1.table.length <$> ProbOracleComp.query (comparisonChannel, p.1.point)) :=
-    IsOraclePPTOn.query_take comparisonChannel (by fun_prop) (by fun_prop)
-  have hagrees : ComputableInPolyTime
-      (fun p : (AffineWordComparison × List (List Bool)) × List Bool =>
-        p.1.1.agrees p.1.2 p.2) (encProd (encProd enc labels) encBits) encBool := by
-    unfold agrees
-    fun_prop
-  exact IsOraclePPTOn.bind_with hread (hquery.map_with hagrees)
+  have _ := isOraclePPTOn_readAffineLabels labelChannel
+    (enc_slots_polyTime .id') (enc_modulusTail_polyTime .id') (enc_point_polyTime .id')
+  realize_ppt [check, agrees]
 
 end AffineWordComparison
 
