@@ -46,4 +46,53 @@ example : packetSymbols 2 2 1 0 = (0, 1) ∧ packetSymbols 2 2 1 1 = (0, 0) ∧
     packetSymbols 2 2 3 0 = (1, 1) := by
   decide +kernel
 
+/-! ### Encoding word-preservation checks (#4385, Rule 5) -/
+
+section Encodings
+
+open Turing.MultiTapeTM
+
+example (a r : ℕ) :
+    encWordParams ⟨a, r⟩ = encProd encUnary encNat (a, r) := rfl
+
+example (a r : ℕ) (inc : List (ℕ × ℕ)) :
+    encLabelParams ⟨⟨a, r⟩, inc⟩ =
+      encProd (encProd encUnary encNat) (encList (encProd encNat encNat)) ((a, r), inc) := rfl
+
+example (nR nC a : ℕ) :
+    encPackingDims ⟨nR, nC, a⟩ =
+      encProd encUnary (encProd encUnary encUnary) (nR, (nC, a)) := rfl
+
+example (nR nC a r : ℕ) (edges : List (ℕ × ℕ)) :
+    encPackingInput ⟨⟨nR, nC, a⟩, r, edges⟩ =
+      encProd (encProd encUnary (encProd encUnary encUnary))
+        (encProd encNat (encList (encProd encNat encNat)))
+        ((nR, (nC, a)), (r, edges)) := rfl
+
+example (a r : ℕ) (rowWords colWords : List (List ℕ)) :
+    encWordsHeader ⟨⟨a, r⟩, rowWords, colWords⟩ =
+      encProd (encProd encUnary encNat)
+        (encProd (encList (encList encNat)) (encList (encList encNat)))
+        ((a, r), (rowWords, colWords)) := rfl
+
+example (a r : ℕ) (rowWords colWords : List (List ℕ)) (edges : List (ℕ × ℕ)) :
+    encWordsInput ⟨⟨⟨a, r⟩, rowWords, colWords⟩, edges⟩ =
+      encProd
+        (encProd (encProd encUnary encNat)
+          (encProd (encList (encList encNat)) (encList (encList encNat))))
+        (encList (encProd encNat encNat))
+        (((a, r), (rowWords, colWords)), edges) := rfl
+
+example (a r : ℕ) (inc : List (ℕ × ℕ)) (vs fs : List (Option (List ℕ)))
+    (isCol : Bool) (idx : ℕ) :
+    encStepIn ((⟨⟨a, r⟩, inc⟩, ⟨vs, fs⟩), (isCol, idx)) =
+      encProd
+        (encProd (encProd (encProd encUnary encNat) (encList (encProd encNat encNat)))
+          (encProd (encList (encSilentOption (encList encNat)))
+            (encList (encSilentOption (encList encNat)))))
+        (encProd encBool encUnary)
+        ((((a, r), inc), (vs, fs)), (isCol, idx)) := rfl
+
+end Encodings
+
 end CslibFrontierTests.PacketPackingNative
