@@ -865,13 +865,6 @@ private def bitLenValid (κ : ℕ) (m : List Bool) : Bool :=
 
 private def zeroMask (_ : ℕ) (_ : List Bool) : List Bool := [false]
 
-private theorem fpkeLeaky_onInput_eq_pure (validMsg : ℕ → List Bool → Bool)
-    (dummy : ℕ → List Bool → List Bool) (b : Bool) (i : Fin 2) (x : PKEChallengeInput)
-    (s : PKEState) :
-    ((fpkeChallenge validMsg dummy b).onInput i x).run s =
-      pure (PKEState.challengeInput validMsg dummy b i x s) :=
-  rfl
-
 private def fpkeLeakyChallenge (validMsg : ℕ → List Bool → Bool)
     (dummy : ℕ → List Bool → List Bool) (b : Bool) :
     IdealFunctionality 2 PKEChallengeInput PKEOutput PKEBackQ PKEBackR where
