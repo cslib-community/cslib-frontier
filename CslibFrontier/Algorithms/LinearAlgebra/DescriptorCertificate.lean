@@ -286,14 +286,7 @@ system. -/
     simp only [check, Bool.and_eq_true, rowsMulNZ_eq] at h
     simp only [realOfRows_mul, realOfRows_add]
     exact realOfRows_eq_one (h.1.1.1.2)
-  Q₁'_Q₁ := by
-    simp only [check, Bool.and_eq_true, rowsMulNZ_eq] at h
-    simp only [realOfRows_mul]
-    exact realOfRows_eq_one (h.1.1.2)
-  Q₁'_Q₂ := by
-    simp only [check, Bool.and_eq_true, rowsMulNZ_eq] at h
-    simp only [realOfRows_mul]
-    exact realOfRows_eq_zero (h.1.2)
+
 
 /-- The state matrix of the decoupling is the matrix of the checked `DecouplingCert.A`. -/
 theorem A_toDecoupling (h : c.check N E F = true) :

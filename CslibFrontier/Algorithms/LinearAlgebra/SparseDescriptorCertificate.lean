@@ -462,7 +462,7 @@ index-one decoupling of `S`, by `DescriptorSystem.IndexOneDecoupling.ofSchur`. -
 @[expose] noncomputable def toDecoupling (hE : S.E = realOfSparse N N E)
     (hF : S.F = realOfSparse N N F) (h : c.check N E F = true) :
     S.IndexOneDecoupling (Fin c.k) (Fin c.r) :=
-  DescriptorSystem.IndexOneDecoupling.ofSchur (blockEquiv (spec h).hN)
+  DescriptorSystem.IndexOneDecoupling.ofSchur
     _ _ _ _ _ _ _ _ _ _ (spec h).hT (spec h).hU (hE ▸ (spec h).hE) (hF ▸ (spec h).hF)
     (spec h).hE₁₁ (spec h).hF₂₂ (spec h).hK
 
@@ -516,7 +516,7 @@ theorem exists_decoupling_of_add (h : c.check N E F = true) {Δ : List (List (�
       Matrix.map_zero _ Rat.cast_zero, fromBlocks_smul, fromBlocks_add, smul_zero, add_zero]
   have hF' : (realOfSparse N N c.T).submatrix (blockEquiv hs.hN).symm id * S.F *
       (realOfSparse N N c.U).submatrix id (blockEquiv hs.hN).symm = _ := hF ▸ hs.hF
-  refine ⟨DescriptorSystem.IndexOneDecoupling.ofSchur (blockEquiv hs.hN) _ _ _ _ _ _ _ _ _ _
+  refine ⟨DescriptorSystem.IndexOneDecoupling.ofSchur _ _ _ _ _ _ _ _ _ _
     hs.hT hs.hU hE' hF' hu hs.hF₂₂ hs.hK, DescriptorSystem.IndexOneDecoupling.A_ofSchur .., ?_⟩
   refine (DescriptorSystem.IndexOneDecoupling.Q₁'_ofSchur ..).trans ?_
   ext i j
