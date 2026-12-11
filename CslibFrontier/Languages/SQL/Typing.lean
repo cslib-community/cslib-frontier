@@ -93,7 +93,7 @@ theorem evalUnOp_ok_of_typeOf {op : UnOp} {τ τ' : SqlType} (h : op.typeOf τ =
     exact ⟨t.not.toDatum, by simp [evalUnOp, ht], Truth.toDatum_hasType _⟩
   | .neg, .int, rfl =>
     obtain ⟨x, hx⟩ := Datum.exists_asInt_eq_ok_iff.mpr hd
-    refine ⟨x.map fun z => .int (negInt z), by simp [evalUnOp, hx], ?_⟩
+    refine ⟨x.map fun z => .int (-z), by simp [evalUnOp, hx], ?_⟩
     cases x <;> simp
   | .isNull, _, rfl | .isNotNull, _, rfl => exact ⟨_, rfl, rfl⟩
 
@@ -128,7 +128,7 @@ theorem evalBinOp_ok_or_divisionByZero {op : BinOp} {τ₁ τ₂ τ : SqlType}
   | .concat, .text, .text, rfl =>
     obtain ⟨_ | x, hx⟩ := Datum.exists_asText_eq_ok_iff.mpr ha <;>
       obtain ⟨_ | y, hy⟩ := Datum.exists_asText_eq_ok_iff.mpr hb
-    case some.some => exact .inl ⟨some (.text (concatText x y)), by simp [evalBinOp, hx, hy], rfl⟩
+    case some.some => exact .inl ⟨some (.text (x ++ y)), by simp [evalBinOp, hx, hy], rfl⟩
     all_goals exact .inl ⟨none, by simp [evalBinOp, hx, hy], trivial⟩
 
 namespace Expr

@@ -170,7 +170,8 @@ theorem PWithOracle_subset_SigmaP_succ (hA : A ∈ SigmaP k encBits) :
 of the transcript simulation. Thus `NP^A ⊆ Σₖ₊₁` for `A ∈ Σₖ`. -/
 theorem NPWithOracle_subset_SigmaP_succ (hA : A ∈ SigmaP k encBits) :
     NPWithOracle A enc ⊆ SigmaP (k + 1) enc := by
-  rintro L ⟨p, V, hV, hL⟩
+  intro L hL
+  obtain ⟨p, V, hV, hL⟩ := mem_NPWithOracle.1 hL
   have hB : {x | V x = true} ∈ PWithOracle A (encProd enc encBits) :=
     ⟨V, hV, fun _ => Iff.rfl⟩
   convert mem_SigmaP_of_exists (by omega) (PWithOracle_subset_SigmaP_succ hA hB) p using 1
@@ -201,8 +202,8 @@ theorem SigmaP_succ_eq_iUnion_NPWithOracle (k : ℕ) (enc : α ↪ List Bool) :
     obtain ⟨p, B, hB, rfl⟩ := mem_SigmaP_succ_iff.mp hL
     obtain ⟨O, hO, V, hV, hBV⟩ := Set.mem_iUnion₂.mp
       (SigmaP_union_PiP_subset_iUnion_PWithOracle k (encProd enc encBits) (Or.inr hB))
-    exact Set.mem_iUnion₂.mpr ⟨O, hO, p, V, hV, fun a => by
-      simp only [Set.mem_ofPred_eq, hBV]⟩
+    exact Set.mem_iUnion₂.mpr ⟨O, hO, mem_NPWithOracle.2 ⟨p, V, hV, fun a => by
+      simp only [Set.mem_ofPred_eq, hBV]⟩⟩
   · exact Set.iUnion₂_subset fun O hO => NPWithOracle_subset_SigmaP_succ hO
 
 /-- **Goldreich Exercise 3.9:** deterministic access to a `Σₖ` oracle contains `Σₖ ∪ Πₖ`

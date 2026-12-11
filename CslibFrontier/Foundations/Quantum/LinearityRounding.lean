@@ -8,41 +8,56 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Quantum.Algebra.FourierMeasurement
-public import CslibFrontier.Foundations.Quantum.LocalOrthogonalization
+public import CslibFrontier.Foundations.Quantum.Algebra.MaxEntangled
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Order
 import CslibFrontier.Foundations.Quantum.Algebra.Consistency
 import CslibFrontier.Foundations.Quantum.Algebra.Expect
+import CslibFrontier.Foundations.Quantum.Algebra.LinearityTest
+import CslibFrontier.Foundations.Quantum.Orthogonalization
 
 /-!
-# Rounding approximately linear observables
+# Local orthogonalization and rounding approximately linear observables
 
-Let `A(a)`, for `a ∈ {0,1}ⁿ`, be `±1` observables on `ℂ^ι` that are linear on average in a state
-`φ`: `E_{a,b} Re φ(A(a) A(b) A(a + b)) ≥ 1 - δ`. Then there are observables `χ(a)` on the same
-space that are unitary and **exactly linear**, `χ(a) χ(a') = χ(a + a')`, and close on average:
-`E_a ‖A(a) - χ(a)‖²_φ ≤ 40δ` (`Cslib.Quantum.exists_isProjective_charObs_of_linear`). They are the
-character observables of a projective measurement with outcomes in `{0,1}ⁿ`.
+This module collects local orthogonalization in tensor-product strategies, same-space rounding of
+approximately linear observables, and the combined linearity-and-consistency test bound:
 
-This is a **same-space variant with constant `40`** of
-[Natarajan and Vidick, §3, Theorem 10][NatarajanVidick2017] (arXiv:1610.03574v1), not that theorem
-itself. The source's conclusion is `E_a ‖A(a) - χ(a)‖² ≤ 2δ` in our normalization, for observables
-on a dilated space `ℂ^ι ⊗ ℂ^{ι'}`: it dilates the Fourier measurement of `A`
-(`Cslib.Quantum.fourierMeasurement`) to a projective measurement with an ancilla (Naimark). Here
-the Fourier measurement, which is almost projective, is orthogonalized in place by de la Salle's
-theorem, at the cost of the constant. So the rounded observables stay on `ℂ^ι`, and since the
-estimate holds in every state, they stay on one party's factor in a tensor-product strategy
-(`Cslib.Quantum.exists_isProjective_charObs_kroneckerOne_of_linear`).
-
-The same-space construction extends to self-adjoint contractions with error `48δ`.
-The Fourier squares can have total mass below the identity. Distributing the remaining
-effect equally among the outcomes gives a measurement that is still nearly projective.
+* **Local orthogonalization:** De la Salle's theorem holds in every state of a factor, so pulling
+  back a joint state along a monotone star-algebra homomorphism carries orthogonalization into its
+  image (`Cslib.Quantum.Measurement.exists_isProjective_sum_norm_map_sub_sq_le`), orthogonalizing
+  both parties of a tensor-product strategy into commuting projective measurements
+  (`Cslib.Quantum.Measurement.exists_isProjective_local`) and yielding local character observables
+  (`Cslib.Quantum.Measurement.exists_isProjective_charObs_kroneckerOne`).
+* **Rounding approximately linear observables:** Let `A(a)`, for `a ∈ {0,1}ⁿ`, be `±1` observables
+  on `ℂ^ι` that are linear on average in a state `φ`:
+  `E_{a,b} Re φ(A(a) A(b) A(a + b)) ≥ 1 - δ`. Then there are observables `χ(a)` on the same space
+  that are unitary and **exactly linear**, `χ(a) χ(a') = χ(a + a')`, and close on average:
+  `E_a ‖A(a) - χ(a)‖²_φ ≤ 40δ` (`Cslib.Quantum.exists_isProjective_charObs_of_linear`). This is a
+  **same-space variant with constant `40`** of
+  [Natarajan and Vidick, §3, Theorem 10][NatarajanVidick2017] (arXiv:1610.03574v1), not that
+  theorem itself; it extends to self-adjoint contractions with error `48δ`
+  (`Cslib.Quantum.exists_isProjective_charObs_of_linear_contractions`) and applies to one party of
+  a tensor-product strategy (`Cslib.Quantum.exists_isProjective_charObs_kroneckerOne_of_linear`).
+* **Linearity and consistency tests:** Composing linearity from consistency
+  (`Cslib.Quantum.one_sub_le_expect_re_apply_mul_mul`) with same-space rounding yields exactly
+  linear unitaries on one player's factor
+  (`Cslib.Quantum.exists_isProjective_charObs_of_linearityTest`, with remaining steps toward
+  `MIP* = RE` tracked in cslib-community/cslib-frontier#6149).
 
 ## Main results
 
+* `Cslib.Quantum.Measurement.exists_isProjective_sum_norm_map_sub_sq_le`: orthogonalization
+  through a star-algebra homomorphism.
+* `Cslib.Quantum.Measurement.exists_isProjective_local`: simultaneous local orthogonalization of
+  both parties' measurements, with commuting projective measurements.
+* `Cslib.Quantum.Measurement.exists_isProjective_charObs_kroneckerOne`: unitary, exactly linear
+  local character observables.
 * `Cslib.Quantum.exists_isProjective_charObs_of_linear`: rounding to exactly linear unitaries.
 * `Cslib.Quantum.exists_isProjective_charObs_of_linear_contractions`: rounding self-adjoint
   contractions on the original matrix space.
 * `Cslib.Quantum.exists_isProjective_charObs_kroneckerOne_of_linear`: the same for one party of a
   tensor-product strategy.
+* `Cslib.Quantum.exists_isProjective_charObs_of_linearityTest`: exactly linear unitaries from the
+  linearity and consistency tests, on one player's factor.
 
 ## References
 
@@ -180,5 +195,114 @@ theorem exists_isProjective_charObs_kroneckerOne_of_linear
   obtain ⟨P, hP, hU, hmul, h⟩ := exists_isProjective_charObs_of_linear
     (φ.comap kroneckerOne (OrderHomClass.mono _)) A hA hA2 hδ
   exact ⟨P, hP, hU, hmul, by simpa only [AlgState.norm_comap, kroneckerOne_apply] using h⟩
+
+end Cslib.Quantum
+
+namespace Cslib.Quantum
+
+section LocalOrthogonalization
+
+open Matrix Finset
+open scoped Kronecker MatrixOrder ComplexOrder BigOperators
+
+variable {ι κ : Type*} [Fintype ι] [DecidableEq ι] [Fintype κ] [DecidableEq κ]
+
+namespace Measurement
+
+variable {α β : Type*} [Fintype α] [Fintype β]
+
+/-- **Orthogonalization through a homomorphism.** If `f` is a star-algebra homomorphism
+out of `M_ι(ℂ)` and the measurement `M` on `ℂ^ι` has `φ(f(∑_a M_a²)) ≥ 1 - ε`, then a projective
+measurement `P` on `ℂ^ι` has `∑_a ‖f (M_a - P_a)‖²_φ ≤ 9ε`. -/
+theorem exists_isProjective_sum_norm_map_sub_sq_le {B : Type*} [Ring B] [StarRing B]
+    [PartialOrder B] [StarOrderedRing B] [Algebra ℂ B] [StarModule ℂ B] [SelfAdjointDecompose B]
+    (φ : AlgState B) (f : Matrix ι ι ℂ →⋆ₐ[ℂ] B)
+    (M : Measurement α (Matrix ι ι ℂ)) {ε : ℝ}
+    (hε : 1 - ε ≤ ∑ a, (φ (f (M.effect a * M.effect a))).re) :
+    ∃ P : Measurement α (Matrix ι ι ℂ), P.IsProjective ∧
+      ∑ a, φ.norm (f (M.effect a - P.effect a)) ^ 2 ≤ 9 * ε := by
+  obtain ⟨P, hP, h⟩ :=
+    exists_isProjective_sum_norm_sub_sq_le_of_le (φ.comap f (OrderHomClass.mono f)) M hε
+  exact ⟨P, hP, by simpa only [AlgState.norm_comap] using h⟩
+
+/-- **Local orthogonalization** in a tensor-product strategy. If, in the joint state `φ` on
+`ℂ^ι ⊗ ℂ^κ`, the first party's measurement `M` has `φ(∑_a M_a² ⊗ 1) ≥ 1 - ε` and the second
+party's measurement `N` has `φ(∑_b 1 ⊗ N_b²) ≥ 1 - ε'`, then projective measurements `P` on `ℂ^ι`
+and `R` on `ℂ^κ` have `∑_a ‖(M_a - P_a) ⊗ 1‖²_φ ≤ 9ε` and `∑_b ‖1 ⊗ (N_b - R_b)‖²_φ ≤ 9ε'`, and
+the operators `P_a ⊗ 1` and `1 ⊗ R_b` commute. -/
+theorem exists_isProjective_local (φ : AlgState (Matrix (ι × κ) (ι × κ) ℂ))
+    (M : Measurement α (Matrix ι ι ℂ)) (N : Measurement β (Matrix κ κ ℂ)) {ε ε' : ℝ}
+    (hε : 1 - ε ≤ ∑ a, (φ ((M.effect a * M.effect a) ⊗ₖ 1)).re)
+    (hε' : 1 - ε' ≤ ∑ b, (φ (1 ⊗ₖ (N.effect b * N.effect b))).re) :
+    ∃ (P : Measurement α (Matrix ι ι ℂ)) (R : Measurement β (Matrix κ κ ℂ)),
+      P.IsProjective ∧ R.IsProjective ∧
+      ∑ a, φ.norm ((M.effect a - P.effect a) ⊗ₖ 1) ^ 2 ≤ 9 * ε ∧
+      ∑ b, φ.norm (1 ⊗ₖ (N.effect b - R.effect b)) ^ 2 ≤ 9 * ε' ∧
+      ∀ a b, Commute (P.effect a ⊗ₖ (1 : Matrix κ κ ℂ)) ((1 : Matrix ι ι ℂ) ⊗ₖ R.effect b) := by
+  obtain ⟨P, hP, hMP⟩ := exists_isProjective_sum_norm_map_sub_sq_le φ kroneckerOne M hε
+  obtain ⟨R, hR, hNR⟩ := exists_isProjective_sum_norm_map_sub_sq_le φ oneKronecker N hε'
+  exact ⟨P, R, hP, hR, by simpa only [kroneckerOne_apply] using hMP,
+    by simpa only [oneKronecker_apply] using hNR,
+    fun _ _ => commute_kroneckerOne_oneKronecker _ _⟩
+
+open scoped Matrix.Norms.L2Operator in
+/-- **Local unitary, exactly linear observables.** If, in the joint state `φ` on `ℂ^ι ⊗ ℂ^κ`, the
+first party's measurement `M` with bit-string outcomes has `φ(∑_x M_x² ⊗ 1) ≥ 1 - ε`, a projective
+measurement `P` on `ℂ^ι` has unitary, exactly linear character observables `χ_P(a)` with
+`E_a ‖(χ_M(a) - χ_P(a)) ⊗ 1‖²_φ ≤ 9ε`. -/
+theorem exists_isProjective_charObs_kroneckerOne {n : Type*} [Fintype n] [DecidableEq n]
+    (φ : AlgState (Matrix (ι × κ) (ι × κ) ℂ)) (M : Measurement (n → Bool) (Matrix ι ι ℂ)) {ε : ℝ}
+    (hε : 1 - ε ≤ ∑ x, (φ ((M.effect x * M.effect x) ⊗ₖ 1)).re) :
+    ∃ P : Measurement (n → Bool) (Matrix ι ι ℂ), P.IsProjective ∧
+      (∀ a, P.charObs a ∈ unitary (Matrix ι ι ℂ)) ∧
+      (∀ a a', P.charObs a * P.charObs a' = P.charObs (a + a')) ∧
+      𝔼 a, φ.norm ((M.charObs a - P.charObs a) ⊗ₖ 1) ^ 2 ≤ 9 * ε := by
+  obtain ⟨P, hP, hU, hmul, h⟩ :=
+    exists_isProjective_charObs (φ.comap kroneckerOne (OrderHomClass.mono _)) M hε
+  exact ⟨P, hP, hU, hmul, by simpa only [AlgState.norm_comap, kroneckerOne_apply] using h⟩
+
+end Measurement
+
+end LocalOrthogonalization
+
+section LinearityTest
+
+open Matrix Finset
+open scoped Kronecker MatrixOrder ComplexOrder BigOperators Matrix.Norms.L2Operator
+
+variable {ι κ n : Type*} [Fintype ι] [DecidableEq ι] [Fintype κ] [DecidableEq κ] [Fintype n]
+  [DecidableEq n]
+
+/-- **Exactly linear observables from the linearity and consistency tests**, on the first player's
+factor of a tensor-product strategy. -/
+theorem exists_isProjective_charObs_of_linearityTest (φ : AlgState (Matrix (ι × κ) (ι × κ) ℂ))
+    (A : (n → Bool) → Matrix ι ι ℂ) (hA : ∀ a, IsSelfAdjoint (A a)) (hA2 : ∀ a, A a * A a = 1)
+    (N₁ N₂ : (n → Bool) → (n → Bool) → Matrix κ κ ℂ) (hN₁ : ∀ a b, N₁ a b ∈ unitary (Matrix κ κ ℂ))
+    {ε η₁ η₂ : ℝ}
+    (hL : 1 - ε ≤ 𝔼 a, 𝔼 b, (φ ((1 ⊗ₖ N₁ a b) * (1 ⊗ₖ N₂ a b) * (A (a + b) ⊗ₖ 1))).re)
+    (hC₁ : 𝔼 a, 𝔼 b, φ.norm (A a ⊗ₖ 1 - 1 ⊗ₖ N₁ a b) ^ 2 ≤ η₁)
+    (hC₂ : 𝔼 a, 𝔼 b, φ.norm (A b ⊗ₖ 1 - 1 ⊗ₖ N₂ a b) ^ 2 ≤ η₂) :
+    ∃ P : Measurement (n → Bool) (Matrix ι ι ℂ), P.IsProjective ∧
+      (∀ a, P.charObs a ∈ unitary (Matrix ι ι ℂ)) ∧
+      (∀ a a', P.charObs a * P.charObs a' = P.charObs (a + a')) ∧
+      𝔼 a, φ.norm ((A a - P.charObs a) ⊗ₖ 1) ^ 2 ≤ 40 * (ε + √η₁ + √η₂) := by
+  have hAu : ∀ a, A a ∈ unitary (Matrix ι ι ℂ) := fun a => (hA a).mem_unitary_of_mul_self (hA2 a)
+  have hlin := one_sub_le_expect_re_apply_mul_mul φ (fun c => kroneckerOne (κ := κ) (A c))
+    (fun a b => oneKronecker (ι := ι) (N₁ a b)) (fun a b => oneKronecker (ι := ι) (N₂ a b))
+    (fun a => (Unitary.star_mul_self_of_mem (Unitary.map_mem _ (hAu a))).le)
+    (fun a b => (Unitary.star_mul_self_of_mem (Unitary.map_mem _ (hN₁ a b))).le)
+    (fun a b c => (commute_kroneckerOne_oneKronecker _ _).symm)
+    (fun a b c => (commute_kroneckerOne_oneKronecker _ _).symm)
+    (by simpa only [kroneckerOne_apply, oneKronecker_apply] using hL)
+    (by simpa only [kroneckerOne_apply, oneKronecker_apply] using hC₁)
+    (by simpa only [kroneckerOne_apply, oneKronecker_apply] using hC₂)
+  refine exists_isProjective_charObs_kroneckerOne_of_linear φ A hA hA2 ?_
+  have e : ∀ a b, (A a * A b * A (a + b)) ⊗ₖ (1 : Matrix κ κ ℂ) =
+      kroneckerOne (A a) * kroneckerOne (A b) * kroneckerOne (A (a + b)) := fun a b => by
+    rw [← map_mul, ← map_mul, kroneckerOne_apply]
+  simp only [e]
+  linarith
+
+end LinearityTest
 
 end Cslib.Quantum

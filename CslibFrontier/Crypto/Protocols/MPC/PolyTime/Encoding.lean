@@ -113,7 +113,7 @@ end FamilyInputEncodings
 
 /-- Serialize party `i`'s `twoPartyMulProtocol` subcoins along any `sharedMulSpec 2` schedule `sc`:
 appends `[c_head 0 h]` at each `.oracle () parties` round where `parties 0 = i`. -/
-private def encOTSubCoins {m : ℕ} :
+@[expose] def encOTSubCoins {m : ℕ} :
     (sc : Schedule m (sharedMulSpec 2)) → (i : Fin m) →
       Schedule.SubCoins (spec₁ := sharedMulSpec 2)
         (fun _ : Unit => Fin.cases Bool (fun _ => Unit)) sc i → List Bool
@@ -125,7 +125,7 @@ private def encOTSubCoins {m : ℕ} :
 /-- Serialize party `i`'s received `ot14Spec` oracle answers along
 `Schedule.compose (fun _ => twoPartyMulSchedule) sc`: appends `[r_head 1 h]` at each
 `.oracle () parties` round where `parties 1 = i`. -/
-private def encOTOracleAnswers {m : ℕ} :
+@[expose] def encOTOracleAnswers {m : ℕ} :
     (sc : Schedule m (sharedMulSpec 2)) → (i : Fin m) →
       (Schedule.compose (fun _ => twoPartyMulSchedule) sc).Received i → List Bool
   | [], _, () => []
@@ -135,14 +135,14 @@ private def encOTOracleAnswers {m : ℕ} :
 
 /-- Double schedule composition from `sharedMulSpec m` to `ot14Spec` via `multiPartyMulSchedule m`
 and `twoPartyMulSchedule`. -/
-@[reducible] private def otMulCompose {m : ℕ} (sc : Schedule m (sharedMulSpec m)) :
+abbrev otMulCompose {m : ℕ} (sc : Schedule m (sharedMulSpec m)) :
     Schedule m ot14Spec :=
   Schedule.compose (fun _ => twoPartyMulSchedule)
     (Schedule.compose (fun _ => multiPartyMulSchedule m) sc)
 
 /-- Split a received transcript along `((pairsSchedule L).map (Round.embed parties) ++ rest₁)`
 composed with `twoPartyMulSchedule`. -/
-private def splitPairsOTReceived {m : ℕ} {α : Type} (parties : Fin m ↪ Fin m) (i : Fin m) :
+@[expose] def splitPairsOTReceived {m : ℕ} {α : Type} (parties : Fin m ↪ Fin m) (i : Fin m) :
     (L : List (OrderedPair m)) → {rest₁ rest₂ : Schedule m (sharedMulSpec 2)} →
       ((Schedule.compose (fun _ => twoPartyMulSchedule) rest₁).Received i →
         (Schedule.compose (fun _ => twoPartyMulSchedule) rest₂).Received i × α) →
@@ -157,7 +157,7 @@ private def splitPairsOTReceived {m : ℕ} {α : Type} (parties : Fin m ↪ Fin 
 
 /-- Split a received transcript along `otMulCompose (a ++ b)` into transcripts along
 `otMulCompose a` and `otMulCompose b`. -/
-private def splitOTMulCompose {m : ℕ} :
+@[expose] def splitOTMulCompose {m : ℕ} :
     (a b : Schedule m (sharedMulSpec m)) → (i : Fin m) →
       (otMulCompose (a ++ b)).Received i →
       (otMulCompose a).Received i × (otMulCompose b).Received i
@@ -170,7 +170,7 @@ private def splitOTMulCompose {m : ℕ} :
 
 /-- Serialize party `i`'s Step 1 received share messages along
 `msgSchedule (BitString N) L`. -/
-private def encPairsMsgReceived {m N : ℕ} (i : Fin m) :
+@[expose] def encPairsMsgReceived {m N : ℕ} (i : Fin m) :
     (L : List (Fin m × Fin m)) →
       (otMulCompose (msgSchedule (spec := sharedMulSpec m) (BitString N) L)).Received i →
       List Bool
@@ -179,7 +179,7 @@ private def encPairsMsgReceived {m N : ℕ} (i : Fin m) :
     (if h : i = p.2 then List.ofFn (r_head h) else []) ++ encPairsMsgReceived i L r_tail
 
 /-- Skip one expanded `multiPartyMulSchedule m` block of `ot14Spec` oracle answers. -/
-private def dropPairsOTReceived {m : ℕ} (parties : Fin m ↪ Fin m) (i : Fin m) :
+@[expose] def dropPairsOTReceived {m : ℕ} (parties : Fin m ↪ Fin m) (i : Fin m) :
     (L : List (OrderedPair m)) → {rest : Schedule m (sharedMulSpec 2)} →
       (Schedule.compose (fun _ => twoPartyMulSchedule)
         ((pairsSchedule L).map (Round.embed parties) ++ rest)).Received i →
@@ -188,7 +188,7 @@ private def dropPairsOTReceived {m : ℕ} (parties : Fin m ↪ Fin m) (i : Fin m
   | _ :: L, _, (_, r_tail) => dropPairsOTReceived parties i L r_tail
 
 /-- Serialize party `i`'s received bits along `gatherSchedule m recipient S`. -/
-private def encGatherOTReceived {m : ℕ} (recipient i : Fin m) :
+@[expose] def encGatherOTReceived {m : ℕ} (recipient i : Fin m) :
     (S : List (Fin m)) →
       (otMulCompose (GMWCircuit.gatherSchedule m recipient S)).Received i → List Bool
   | [], () => []
@@ -196,7 +196,7 @@ private def encGatherOTReceived {m : ℕ} (recipient i : Fin m) :
     (if h : i = recipient then [r_head h] else []) ++ encGatherOTReceived recipient i S r_tail
 
 /-- Serialize party `i`'s Step 3 received output-share messages along `outCoordsSchedule m L`. -/
-private def encOutCoordsMsgReceived {m k : ℕ} (i : Fin m) :
+@[expose] def encOutCoordsMsgReceived {m k : ℕ} (i : Fin m) :
     (L : List (Fin m × Fin k)) →
       (otMulCompose (GMWCircuit.outCoordsSchedule m L)).Received i → List Bool
   | [], () => []
@@ -212,7 +212,7 @@ private def encOutCoordsMsgReceived {m k : ℕ} (i : Fin m) :
 /-- The view word of a `gmwOT14RandomizedProtocol` party from its seven component words: input,
 wrapper coins, Step 1 coins, $\text{OT}_1^4$ sender coins, Step 1 received shares,
 $\text{OT}_1^4$ answers and Step 3 received shares. -/
-private def gmwViewWord
+@[expose] def gmwViewWord
     (input coins circuitCoins otCoins inShares otAnswers outShares : List Bool) : List Bool :=
   encProd
     (encProd (encProd encBits encBits) (encProd encBits encBits))
@@ -228,7 +228,7 @@ private def gmwViewWord
 - Step 1 received input shares (`encPairsMsgReceived`)
 - Step 2 & Step 3 received $\text{OT}_1^4$ receiver answers (`encOTOracleAnswers`)
 - Step 3 received output-reconstruction shares (`encOutCoordsMsgReceived`). -/
-def encGMWPartyView (m coins n k : ℕ)
+@[expose] def encGMWPartyView (m coins n k : ℕ)
     (C : Cslib.Circuits.Circuit Boolean.signature (m * n + coins) (m * k)) (i : Fin m)
     (v : PartyView (fun _ => BitString n)
       (fun j => BitString coins ×

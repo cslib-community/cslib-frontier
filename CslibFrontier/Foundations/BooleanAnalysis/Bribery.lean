@@ -88,12 +88,6 @@ Every theorem takes `hf : Monotone f`, and all but the one-bribe step take
   `CslibFrontier.Probability.Resilience`) is at least `1 - ε`. The directed influences it adds up
   are in `CslibFrontier.Foundations.BooleanAnalysis.CoalitionalInfluence`.
 
-The checked client
-[CslibFrontierTests/BooleanAnalysisBribery.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisBribery.lean)
-applies every theorem to the conjunction of two voters `threshold 2 2` and the majority of three
-voters, and checks for each bribed set or coalition that the empty set fails, so the set provided
-is nonempty.
-
 ## References
 
 * [R. O'Donnell, *Analysis of Boolean Functions*][ODonnell2014]

@@ -187,7 +187,7 @@ public theorem exp_le_of_pcr_refutableInSize {V E K : Type*} [Fintype V] [Decida
       exact (totalDegree_boolAxiom_le l).trans (le_max_right _ _)
   have hD : ∀ e, PC.RefutableInDegree ((CNF.tseitinFormula ends χ).toPCRPolys K) e →
       (Multigraph.minBalancedCut ends + 1) / 2 ≤ e := fun e he => by
-    have := minBalancedCut_le_two_mul_of_pcr_refutableInDegree h2 hG hdeg he
+    have := minBalancedCut_le_two_mul_of_pcr_refutableInDegree h2 hG he
     omega
   have hlb := (hls.exp_sq_div_le_size h1
     (fun l => (CNF.tseitinFormula ends χ).axioms_subset_toPCRPolys (PCR.boolAxiom_mem_axioms l))

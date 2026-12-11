@@ -177,9 +177,9 @@ theorem head_isMerlinArthurZeroVerifier :
   · have hwfalse : w.headD false = false := Bool.eq_false_iff.mpr hw
     simp only [hwfalse, Bool.false_and]
 
-example : IsVerifier encBits (1 + 1)
-    (fun (w, yr) => w.headD false && (yr.drop 1).headD false)
-    {w : List Bool | w.headD false = true} :=
+example : ∀ a, a ∈ {w : List Bool | w.headD false = true} ↔ ∃ w : List Bool,
+    w.length = (1 + 1 : Polynomial ℕ).eval (encBits a).length ∧
+      (a.headD false && (w.drop 1).headD false) = true :=
   head_isMerlinArthurZeroVerifier.isVerifier
 
 section Games

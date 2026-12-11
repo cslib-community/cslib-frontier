@@ -1173,7 +1173,8 @@ theorem exists_lowDegree_rectangleBias {p : ℕ} (hp : 1 ≤ p) (n : ℕ) {b : �
       _ ≤ 2 * 2 ^ Fintype.card (Fin s × Fin s) *
             exp (-(2 * (b₀ * #(Finset.univ : Finset (Fin s × Fin s))) ^ 2 /
               #(Finset.univ : Finset (Fin s × Fin s)))) :=
-          BitString.card_filter_le_abs_card_filter_sub_half_le Finset.univ (by positivity)
+          BitString.card_filter_le_abs_card_filter_sub_half_le Finset.univ
+            ⟨(⟨0, by omega⟩, ⟨0, by omega⟩), Finset.mem_univ _⟩ (by positivity)
       _ = 2 * 2 ^ (s * s) * exp (-(2 * b₀ ^ 2 * (s * s : ℕ))) := by
           simp only [card_univ, Fintype.card_prod, Fintype.card_fin]
           have hss_ne : ((s * s : ℕ) : ℝ) ≠ 0 := by positivity

@@ -8,15 +8,17 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.MPC.PolyTime.Certificates
+import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Compilation
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Polynomial-Time Completeness of $\text{OT}_1^4$ for Semi-Honest Multi-Party Computation
 
 This module formalizes a proper-coalition variant of Goldreich's semi-honest multi-party
-completeness theorem for 1-out-of-4 bit oblivious transfer $\text{OT}_1^4$ (Section 7.5.2.4,
-Theorem 7.5.12, print p. 707; generalizing Section 7.3.4, Theorem 7.3.11, print p. 648), with
-uniform efficiency certificates for the joint word-level runner and coalition simulators.
+completeness theorem for 1-out-of-4 bit oblivious transfer $\text{OT}_1^4$ ([Goldreich2004],
+Section 7.5.2.4, Theorem 7.5.12, print p. 707; generalizing Section 7.3.4, Theorem 7.3.11, print
+p. 648; locator not verified), with uniform efficiency certificates for the joint word-level
+runner and coalition simulators.
 Given any polynomial-time computable family of $m$-party randomized functionalities specified
 by a word-level evaluator
 `F : α × List Bool → List Bool` with polynomial-time unary input width `n : α → ℕ`, output width
@@ -40,24 +42,25 @@ by a word-level evaluator
    than separate per-party local PPT strategies), and `familyIsPPT_gmwOT14RandomizedSim`
    certifies that for every static coalition `I : Finset (Fin m)`, the encoded view simulator
    `gmwOT14RandomizedSim` is uniformly PPT (`CoalitionSimulator.Family.IsPPT`). Because
-   `gmwCircuitProtocol` (Construction 7.5.10, p. 706) includes one `sharedMulSpec m` share-refresh
-   call per output coordinate `(r, j) : Fin m × Fin k a` in Step 3 in addition to one call per
-   `.and`/`.or` gate in Step 2, composing with `multiPartyMulProtocol m` (Construction 7.5.8,
-   p. 704) and `twoPartyMulProtocol` (Construction 7.3.7, pp. 643–644) expands each
+   `gmwCircuitProtocol` (Construction 7.5.10, p. 706, locator not verified) includes one
+   `sharedMulSpec m` share-refresh call per output coordinate `(r, j) : Fin m × Fin k a` in
+   Step 3 in addition to one call per `.and`/`.or` gate in Step 2, composing with
+   `multiPartyMulProtocol m` (Construction 7.5.8, p. 704, locator not verified) and
+   `twoPartyMulProtocol` (Construction 7.3.7, pp. 643–644, locator not verified) expands each
    `sharedMulSpec m` call into $m(m-1)/2$ pairwise `ot14Spec` calls (adding
    $m \cdot k(a) \cdot m(m-1)/2$ calls in Step 3, polynomial in
    $m, n(a), k(a), (C\,a).\text{size}$).
 4. **End-to-End Completeness (`exists_perfectSemiHonestPrivate_ot14_of_polyTime`):** Formalizes a
-   **proper-coalition variant** of Goldreich's Theorem 7.5.12, combining uniform circuit
-   compilation, proper-coalition perfect semi-honest privacy in `ot14World`
+   **proper-coalition variant** of Goldreich's Theorem 7.5.12 (locator not verified), combining
+   uniform circuit compilation, proper-coalition perfect semi-honest privacy in `ot14World`
    (`PerfectSemiHonestPrivateProper`), and the uniform efficiency predicates above. The
    proper-coalition quantifier `I ≠ Finset.univ` is narrower than Goldreich's Definition 7.5.1 and
    Theorem 7.5.12 (which quantify over all `I ⊆ [m]`, p. 696; Goldreich's text on pp. 697 and 703
    treats `I = [m]` as trivial without restricting that remark to deterministic functionalities or
-   to the view-only Eq. 7.39). Under the joint view-and-output equation Eq. 7.40 for randomized
-   functionalities, `I = Finset.univ` is not vacuous: the canonical independent-coin-share simulator
-   `randomizedWrapperSim` is refuted at `I = Finset.univ` by
-   `not_perfectSemiHonestPrivate_coinEchoRandomizedWrapper_univ` in
+   to the view-only Eq. 7.39; locator not verified). Under the joint view-and-output equation
+   Eq. 7.40 (locator not verified) for randomized functionalities, `I = Finset.univ` is not
+   vacuous: the canonical independent-coin-share simulator `randomizedWrapperSim` is refuted at
+   `I = Finset.univ` by `not_perfectSemiHonestPrivate_coinEchoRandomizedWrapper_univ` in
    [CslibFrontierTests/Crypto/MPC.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/Crypto/MPC.lean),
    and any full-coalition simulator receiving only `(x, y)` would have to sample coin shares whose
    XOR `r` satisfies `g(r, x) = y`.
@@ -75,9 +78,10 @@ The development is split by stage:
 ## Main results
 
 * `Cslib.Crypto.Protocols.MPC.exists_perfectSemiHonestPrivate_ot14_of_polyTime`: proper-coalition
-  variant of Theorem 7.5.12 (Section 7.5.2.4, print p. 707; generalizing Theorem 7.3.11, Section
-  7.3.4, print p. 648), establishing polynomial-time completeness of $\text{OT}_1^4$ for $m$-party
-  semi-honest computation against every proper coalition `I ≠ Finset.univ`.
+  variant of Theorem 7.5.12 ([Goldreich2004], Section 7.5.2.4, print p. 707; generalizing
+  Theorem 7.3.11, Section 7.3.4, print p. 648; locator not verified), establishing polynomial-time
+  completeness of $\text{OT}_1^4$ for $m$-party semi-honest computation against every proper
+  coalition `I ≠ Finset.univ`.
 
 ## References
 
@@ -85,7 +89,8 @@ The development is split by stage:
   Section 7.3.2 (Eq. 7.20, p. 640), Section 7.3.3 (Construction 7.3.7, pp. 643–644),
   Section 7.3.4 (Theorem 7.3.11, p. 648), Section 7.5.1.2 (Definition 7.5.1, Eqs. 7.39–7.40,
   p. 696; p. 697), Section 7.5.2.1 (p. 703), Section 7.5.2.2 (Construction 7.5.8, p. 704),
-  Section 7.5.2.3 (Construction 7.5.10, p. 706), and Section 7.5.2.4 (Theorem 7.5.12, p. 707).
+  Section 7.5.2.3 (Construction 7.5.10, p. 706), and Section 7.5.2.4 (Theorem 7.5.12, p. 707)
+  (locator not verified).
 -/
 
 public section
@@ -96,21 +101,22 @@ open Cslib.Probability Cslib.ProbComp Cslib.Circuits Turing.MultiTapeTM
 
 open Turing.MultiTapeTM Cslib.Circuits
 
-/-- Proper-coalition variant of Theorem 7.5.12 (Goldreich Section 7.5.2.4, p. 707; generalizing
-Theorem 7.3.11, Section 7.3.4, p. 648): every polynomial-time `m`-party randomized functionality
-family `F` is privately reducible to $\text{OT}_1^4$ in the semi-honest model against every proper
-static coalition `I ≠ Finset.univ`, with uniform polynomial-time circuit family `C`, uniform
-`IsOraclePPTOn` joint word-level protocol execution via `Protocol.runEncoded` (linked to
-`Protocol.evalWith ot14World` by `Protocol.eval_runEncoded_eq_evalWith_map`), and uniform
-`IsPPTOn` coalition simulators.
+/-- Proper-coalition variant of Theorem 7.5.12 ([Goldreich2004], Section 7.5.2.4, p. 707;
+generalizing Theorem 7.3.11, Section 7.3.4, p. 648; locator not verified): every polynomial-time
+`m`-party randomized functionality family `F` is privately reducible to $\text{OT}_1^4$ in the
+semi-honest model against every proper static coalition `I ≠ Finset.univ`, with uniform
+polynomial-time circuit family `C`, uniform `IsOraclePPTOn` joint word-level protocol execution
+via `Protocol.runEncoded` (linked to `Protocol.evalWith ot14World` by
+`Protocol.eval_runEncoded_eq_evalWith_map`), and uniform `IsPPTOn` coalition simulators.
 
 Note that the proper-coalition quantifier `I ≠ Finset.univ` (`PerfectSemiHonestPrivateProper`) is
 narrower than Goldreich's Definition 7.5.1 and Theorem 7.5.12 (which quantify over all `I ⊆ [m]`,
 p. 696; Goldreich's text on pp. 697 and 703 treats `I = [m]` as trivial without restricting that
-remark to deterministic functionalities or to the view-only Eq. 7.39). Under the joint
-view-and-output equation Eq. 7.40 for randomized functionalities, `I = Finset.univ` is not vacuous:
-the canonical independent-coin-share simulator `randomizedWrapperSim` is refuted at
-`I = Finset.univ` by `not_perfectSemiHonestPrivate_coinEchoRandomizedWrapper_univ` in
+remark to deterministic functionalities or to the view-only Eq. 7.39; locator not verified). Under
+the joint view-and-output equation Eq. 7.40 (locator not verified) for randomized functionalities,
+`I = Finset.univ` is not vacuous: the canonical independent-coin-share simulator
+`randomizedWrapperSim` is refuted at `I = Finset.univ` by
+`not_perfectSemiHonestPrivate_coinEchoRandomizedWrapper_univ` in
 [CslibFrontierTests/Crypto/MPC.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/Crypto/MPC.lean),
 and any full-coalition simulator receiving only `(x, y)` would have to sample coin shares whose
 XOR `r` satisfies `g(r, x) = y`. -/

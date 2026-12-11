@@ -23,7 +23,7 @@ import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# Blum–Goldwasser encryption on binary words
+# Goldreich–Levin Blum–Goldwasser encryption variant on binary words
 
 This module instantiates the Goldreich–Levin inner-product variant of Blum–Goldwasser public-key
 encryption (`CslibFrontier/Crypto/Computational/BlumGoldwasser.lean`) on binary words over a
@@ -44,7 +44,7 @@ Blum-modulus generator `gen : ℕ → ProbComp BlumDesc`:
 * `Cslib.Crypto.BlumGoldwasser.bgStream`, `Cslib.Crypto.BlumGoldwasser.decryptNat`: elementary
   stream encryption/decryption on natural numbers and bit lists.
 * `Cslib.Crypto.BlumGoldwasser.keyGen`, `Cslib.Crypto.BlumGoldwasser.encrypt`,
-  `Cslib.Crypto.BlumGoldwasser.decrypt`: the word-level Blum–Goldwasser scheme.
+  `Cslib.Crypto.BlumGoldwasser.decrypt`: the word-level Goldreich–Levin Blum–Goldwasser variant.
 
 ## Main results
 
@@ -212,16 +212,17 @@ theorem decryptNat_bgStream {p q : ℕ} (h : IsBlumModulus p q) (mask : List Boo
 
 /-! ### The scheme on binary words -/
 
-/-- **Blum–Goldwasser key generation** over a Blum-modulus generator `gen`: draw `d ← gen n` and
-output public key `N = d.p * d.q` and secret key `⟨d.p, d.q⟩`. -/
+/-- Key generation for the Goldreich–Levin Blum–Goldwasser variant over a Blum-modulus generator
+`gen`: draw `d ← gen n` and output public key `N = d.p * d.q` and secret key `⟨d.p, d.q⟩`. -/
 @[expose] noncomputable def keyGen (gen : ℕ → ProbComp BlumDesc) (n : ℕ) :
     ProbComp (List Bool × List Bool) := do
   let d ← gen n
   return (encNat d.modulus, encProd encNat encNat (d.p, d.q))
 
-/-- **Blum–Goldwasser encryption** of `m : List Bool` under public key `pk = N`: sample `r < N`
-from `n + |N|` fair coins, replace non-units by `1`, sample a uniform `|N|`-bit mask, run
-`bgStream N mask (powMod N s₀ 2) m`, and encode `(mask, finalState, ctBits)`. -/
+/-- Encryption for the Goldreich–Levin Blum–Goldwasser variant of `m : List Bool` under public key
+`pk = N`: sample `r < N` from `n + |N|` fair coins, replace non-units by `1`, sample a uniform
+`|N|`-bit mask, run `bgStream N mask (powMod N s₀ 2) m`, and encode
+`(mask, finalState, ctBits)`. -/
 @[expose] noncomputable def encrypt (n : ℕ) (pk : List Bool) (m : List Bool) :
     ProbComp (List Bool) := do
   let N := ofBits pk
@@ -231,8 +232,8 @@ from `n + |N|` fair coins, replace non-units by `1`, sample a uniform `|N|`-bit 
   let res := bgStream N mask (powMod N s₀ 2) m
   return encProd encBits (encProd encNat encBits) (mask, res.1, res.2)
 
-/-- **Blum–Goldwasser decryption** of `ct = ⟨mask, ⟨finalState, ctBits⟩⟩` under secret key
-`sk = ⟨p, q⟩`. -/
+/-- Decryption for the Goldreich–Levin Blum–Goldwasser variant of
+`ct = ⟨mask, ⟨finalState, ctBits⟩⟩` under secret key `sk = ⟨p, q⟩`. -/
 @[expose] def decrypt (sk ct : List Bool) : List Bool :=
   let p := ofBits (undelimit sk)
   let q := ofBits (dropDelimited sk)
@@ -357,9 +358,9 @@ theorem exists_of_mem_support_encrypt {n N : ℕ} {m ct : List Bool}
   obtain ⟨r, _, mask, _, rfl⟩ := hct
   exact ⟨unitOrOne N r, mask, coprime_unitOrOne N r, rfl⟩
 
-/-- **Perfect correctness of word-level Blum–Goldwasser encryption**: for every key pair in the
-support of `keyGen gen n`, every bit-word message `m`, and every ciphertext `ct` in the support
-of `encrypt n pk m`, decryption recovers `m`. -/
+/-- Perfect correctness of the word-level Goldreich–Levin Blum–Goldwasser variant: for every key
+pair in the support of `keyGen gen n`, every bit-word message `m`, and every ciphertext `ct` in the
+support of `encrypt n pk m`, decryption recovers `m`. -/
 theorem decrypt_encrypt {gen : ℕ → ProbComp BlumDesc} {n : ℕ} {keys : List Bool × List Bool}
     (hkeys : keys ∈ (ProbComp.eval (keyGen gen n)).support) (m : List Bool)
     {ct : List Bool} (hct : ct ∈ (ProbComp.eval (encrypt n keys.1 m)).support) :

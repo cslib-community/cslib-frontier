@@ -9,37 +9,18 @@ module
 
 -- Narrowly scoped `import all` solely to verify bit-for-bit encoding invariance
 -- of private `enc_structure` declarations against their former tuple layouts.
-import all CslibFrontier.Computability.Complexity.Classes.BQP.Counting
 import all CslibFrontier.Computability.Complexity.Classes.Oracle.ParallelNP
 import all CslibFrontier.Computability.Complexity.Classes.Oracle.QuantumPathSum
 import all CslibFrontier.Computability.Complexity.Classes.Oracle.ZPPNP
 
 /-!
-# Encoding-word regression tests for `Oracle` and `BQP.Counting` internal records
+# Encoding-word regression tests for `Oracle` internal records
 
 Checked `rfl` equalities verifying that private `enc_structure` encodings agree bit-for-bit
 with their former nested `encProd` tuple encodings.
 -/
 
 set_option linter.privateModule false
-namespace CslibFrontierTests.BQPCountingEnc
-
-open Cslib.Quantum Turing.MultiTapeTM
-
-example (reg path : List Bool) (phase : Bool) :
-    encPathState ⟨reg, path, phase⟩ =
-      encProd encBits (encProd encBits encBool) (reg, path, phase) := rfl
-
-example (isH : Bool) (t : ℕ) (cs : List ℕ) :
-    encGateFields ⟨isH, t, cs⟩ = encGateCode (isH, t, cs) := rfl
-
-example (reg path : List Bool) (phase isH : Bool) (t : ℕ) (cs : List ℕ) :
-    encPathStepIn ⟨⟨reg, path, phase⟩, ⟨isH, t, cs⟩⟩ =
-      encProd (encProd encBits (encProd encBits encBool)) encGateCode
-        ((reg, path, phase), (isH, t, cs)) := rfl
-
-end CslibFrontierTests.BQPCountingEnc
-
 namespace CslibFrontierTests.OracleQuantumPathLoopState
 
 open Cslib.Complexity Turing.MultiTapeTM

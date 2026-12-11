@@ -20,16 +20,19 @@ register_result "ffnr-q-npmv" where
   ]
   theorems := [
     Cslib.Complexity.propositionQ_iff_NPMV,
-    Cslib.Complexity.propositionQ_iff_TFNP_subset_FPSearch
+    Cslib.Complexity.propositionQ_iff_TFNP_subset_FPSearch,
+    Cslib.Complexity.propositionQ_iff_verifier
   ]
   review := .agentReviewed
   reviewNote := "Independent source check on PR #12795 (issuecomment-7531124242) against the \
     6 Nov 1995 preliminary version."
   scope := "Stated relative to every oracle language; the source is unrelativized, which is the \
     case of an oracle in P. NPMV is represented by its standard characterization: polynomially \
-    balanced relations with graph in NP. The second theorem identifies Q with TFNP ⊆ FPSearch. \
-    Numbering follows the 6 Nov 1995 preliminary version; in the 2003 journal version this is \
-    Theorem 2."
+    balanced relations with graph in NP. Q is defined over NP machines given as polynomially \
+    balanced witness sets in P; the third theorem restates it with the source's NP machines as \
+    verifiers with certificates of polynomial length. The second theorem identifies Q with \
+    TFNP ⊆ FPSearch. Numbering follows the 6 Nov 1995 preliminary version; in the 2003 journal \
+    version this is Theorem 2."
 
 register_result "ffnr-q-prime-characterizations" where
   title := "Characterizations of Proposition Q′: total NPbV functions and P-separability of \
@@ -45,17 +48,20 @@ register_result "ffnr-q-prime-characterizations" where
     Cslib.Complexity.propositionQ'_iff_NPbV,
     Cslib.Complexity.propositionQ'_iff_separable,
     Cslib.Complexity.propositionQ'_iff_TFNP,
+    Cslib.Complexity.propositionQ'_iff_verifier,
     Cslib.Complexity.PWithOracle_eq_NPWithOracle_inter_coNPWithOracle_of_propositionQ'
   ]
   review := .agentReviewed
   reviewNote := "Independent source check on PR #12795 (issuecomment-7531124242) against the \
     6 Nov 1995 preliminary version."
   scope := "Stated relative to every oracle language; the source is unrelativized, which is the \
-    case of an oracle in P. Theorem 3 (7) is credited there to Fortnow and Rogers \
-    (FortnowRogers1994). The first bit of a word is its prefix of length at most one, so an \
-    empty accepting computation or solution has the empty first bit; the source does not \
-    consider empty ones. Numbering follows the 6 Nov 1995 preliminary version; in the 2003 \
-    journal version Theorem 3 is Theorem 4."
+    case of an oracle in P. Q′ is defined over NP machines given as polynomially balanced \
+    witness sets in P; propositionQ'_iff_verifier restates it with the source's NP machines as \
+    verifiers. Theorem 3 (7) is credited there to Fortnow and Rogers (FortnowRogers1994). The \
+    first bit of a word is its prefix of length at most one, so an empty accepting computation \
+    or solution has the empty first bit; the source does not consider empty ones. Numbering \
+    follows the 6 Nov 1995 preliminary version; in the 2003 journal version Theorem 3 is \
+    Theorem 4."
 
 register_result "ffnr-q-prime-npsv" where
   title := "Under Proposition Q′, total single-valued NP functions are computable in polynomial \

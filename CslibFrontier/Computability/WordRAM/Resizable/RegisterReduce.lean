@@ -446,12 +446,14 @@ inductive ExecRCodeDistAbove {B : Basis} {r : ℕ} (w base : ℕ) :
       (∀ z, I z → cond.Holds z.toData →
         ExecRCodeDistAbove w base body z (μ_body z) (T_body z) L_peak) →
       (∀ z, I z → cond.Holds z.toData → T_body z ≤ B_body) →
-      (∀ z, I z → cond.Holds z.toData → ∀ y ∈ (μ_body z).support, RLoopStateInv cond I Q y) →
+      (∀ z, I z → cond.Holds z.toData → ∀ y ∈ (μ_body z).support,
+        Probability.PMF.LoopStateInv (fun u => cond.Holds u.toData) I Q y) →
       (∀ z, I z → cond.Holds z.toData →
         p_exit ≤ (μ_body z).toOuterMeasure {y : RData r | ¬cond.Holds y.toData}) →
       (∀ z, ¬cond.Holds z.toData → Q z → z.frontier ≤ L_peak) →
-      RLoopStateInv cond I Q x →
-      ExecRCodeDistAbove w base (.loop cond body) x (loopExitRPMF cond μ_body x)
+      Probability.PMF.LoopStateInv (fun u => cond.Holds u.toData) I Q x →
+      ExecRCodeDistAbove w base (.loop cond body) x
+        (Probability.PMF.loopExit (fun u => cond.Holds u.toData) μ_body x)
         ((B_body + 2) / p_exit + 2) L_peak
 
 namespace ExecRCodeDistAbove
@@ -511,35 +513,6 @@ theorem of_isShrinkFree {B : Basis} {r w base L_peak : ℕ} {c : RCode B r}
 end ExecRCodeDistAbove
 
 /-! ## §5. Primitive lifting helpers -/
-
-private theorem op_of_evalResizable {B : Basis} {r w : ℕ} {o : Op B r} {x y : RData r}
-    (he : evalResizable w o x = some y) :
-    o.BoundedAccess x.frontier x.toData ∧ o.eval w x.toData = some y.toData ∧
-      y.frontier = x.frontier := by
-  cases o with
-  | const d v =>
-    dsimp only [evalResizable, RData.put] at he
-    split_ifs at he with hf
-    cases he
-    exact ⟨trivial, by simp [Op.eval, Data.put_of_fits hf], rfl⟩
-  | copy d s => cases he; exact ⟨trivial, rfl, rfl⟩
-  | alu f d args =>
-    simp only [evalResizable, Option.bind_eq_bind, Option.bind_eq_some_iff] at he
-    obtain ⟨v, hv, hput⟩ := he
-    dsimp only [RData.put] at hput
-    split_ifs at hput with hf
-    cases hput
-    exact ⟨trivial, by simp [Op.eval, hv, Data.put_of_fits hf], rfl⟩
-  | load d a =>
-    dsimp only [evalResizable] at he
-    split_ifs at he with hlt
-    cases he
-    exact ⟨hlt, rfl, rfl⟩
-  | store a s =>
-    dsimp only [evalResizable] at he
-    split_ifs at he with hlt
-    cases he
-    exact ⟨hlt, rfl, rfl⟩
 
 private theorem layout_at {r w base off slots L_peak fr : ℕ}
     (hoff : off + r ≤ slots) (hfit : Fits w (L_peak + slots))
@@ -779,7 +752,7 @@ private theorem compileRCode_demonic_full {B : Basis} {r w base L_peak off slots
     exact ⟨.skip (by simp only [embR_frontier]; omega) ⟨_, hp, hbase, hL, rfl⟩,
       fun _ _ => nofun, fun _ _ => nofun⟩
   | @op o x y P hL he hp =>
-    obtain ⟨hb, hoe, hyf⟩ := op_of_evalResizable he
+    obtain ⟨hb, hoe, hyf⟩ := evalResizable_eq_some he
     obtain ⟨_, hn, heb⟩ := compileOp_execBoundedExact φ (hArity := hArity) (subWidth := false)
       nofun (layout_at hoff hfit hbase hL) (door := door) hb hoe
     exact ⟨(lift_eb (L_peak := L_peak) hbase hL hyf heb).mono (by omega) fun _ hz =>

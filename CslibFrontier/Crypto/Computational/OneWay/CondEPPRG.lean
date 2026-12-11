@@ -12,7 +12,7 @@ public import CslibFrontier.Crypto.Computational.OneWay
 public import CslibFrontier.Probability.Entropy.BitString
 import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Crypto.Computational.OneWay.Normalize
-import CslibFrontier.Crypto.Computational.Pseudoentropy.WordReduction
+import CslibFrontier.Crypto.Computational.Pseudoentropy.OneWay
 import CslibFrontier.Crypto.Computational.GeneratorReindex
 import CslibFrontier.Computability.Probabilistic.LinearHash
 import CslibFrontier.Computability.Probabilistic.UniformNat
@@ -991,6 +991,7 @@ private theorem entropy_fullGen_condSeedSet_ge (g : List Bool → List Bool) (im
     (r : ∀ k, Fin (k + 1)) {n k : ℕ}
     (hk : k = GeneratorReindex.parameter (coreSeedLen imgLen d γ_core) n)
     (hfits : coreSeedLen imgLen d γ_core k ≤ n)
+    (hlhl_pos : 1 ≤ lhlPrefixLen d k n)
     (hk_2d : 2 * (d * Nat.log 2 k) ≤ k)
     (hg_len : ∀ x : BitString k, (g (List.ofFn x)).length = imgLen k)
     (hS_eq : S k = regularityBucket
@@ -1049,7 +1050,7 @@ private theorem entropy_fullGen_condSeedSet_ge (g : List Bool → List Bool) (im
         ((unifCoreDist k (imgLen k) m1 m2 c2).bind packWord).map (ofList m_lhl) from
         (PMF.map_bind ..).symm,
       unifCoreDist_bind_pad_append, hlen, Cslib.BitString.uniformList_ofList]
-  refine (entropy_ge_of_dist_uniform_le D_lhl (by
+  refine (entropy_ge_of_dist_uniform_le hlhl_pos D_lhl (by
     rw [hreal_lhl, ← hunif_lhl]
     exact (PMF.dist_bind_le _ _ packLHL).trans hdist)).trans ?_
   have hmap : D_lhl = ((PMF.uniformOfFinset (condSeedSet imgLen d γ_core S r n)
@@ -2359,7 +2360,7 @@ private theorem fullGen_condSeedSet_entropy_ge
           exact_mod_cast ((Nat.pow_le_pow_left hlhl_le_n 2).trans
             (Nat.pow_le_pow_right hn_pos (Nat.le_add_left 2 δ))).trans (by omega :
               n ^ (δ + 2) ≤ 4 * n ^ (δ + 2))
-  have hent := entropy_fullGen_condSeedSet_ge g imgLen d γ_core γ S hS r rfl hfits hk_2d
+  have hent := entropy_fullGen_condSeedSet_ge g imgLen d γ_core γ S hS r rfl hfits hlhl_pos hk_2d
     (fun x => by simp only [himgLen, List.length_ofFn]) (hS_eq k) hdist_core
   have hlog_kn := Nat.log_mono_right (b := 2) hk_lt_n.le
   refine le_trans ?_ hent

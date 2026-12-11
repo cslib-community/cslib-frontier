@@ -1153,7 +1153,7 @@ private theorem finDim_module_equiv_pi_simple {K : Type u} {Δ : Type v} {M : Ty
       have : IsScalarTower K R W :=
         { smul_assoc := fun c r x => Subtype.ext (smul_assoc c r x.val) }
       have hWfd : @FiniteDimensional K W _ _ instWK :=
-        inferInstanceAs (FiniteDimensional K (W.restrictScalars K))
+        FiniteDimensional.finiteDimensional_submodule (W.restrictScalars K)
       obtain ⟨s, ⟨eW⟩⟩ := @ih (Module.finrank K (W.restrictScalars K)) (by omega) W _ _ instWK
         ‹IsScalarTower K R W› hWfd rfl
       -- Assemble `N ≃ₗ[R] S × W ≃ₗ[R] V × (Fin s → V) ≃ₗ[R] (Fin (s + 1) → V)`.
@@ -1197,19 +1197,21 @@ theorem csa_double_centralizer {K : Type u} {A : Type v} [Field K] [Ring A] [Alg
       { smul_assoc := fun c r x => by
           change (actHom (c • r)) x = c • (actHom r x)
           rw [map_smul]; rfl }
+    have hsmul : ∀ (c : K) (r : R) (x : A), r • (c • x) = c • (r • x) := fun c r x =>
+      map_smul (actHom r) c x
     -- `C ≃ₐ[K] Module.End R A` via `c ↦ (x ↦ c * x)`.
     let : Algebra K (Module.End R A) :=
       { smul := fun c f =>
           { toFun := fun x => c • f x
             map_add' := fun x y => by rw [map_add, smul_add]
             map_smul' := fun r x => by
-              simp only [RingHom.id_apply, map_smul]; rw [smul_algebra_smul_comm] }
+              change c • f (r • x) = r • (c • f x)
+              rw [map_smul, hsmul] }
         algebraMap :=
           { toFun := fun c =>
               { toFun := fun x => c • x
                 map_add' := fun x y => smul_add c x y
-                map_smul' := fun r x => by
-                  simp only [RingHom.id_apply]; rw [smul_algebra_smul_comm] }
+                map_smul' := fun r x => (hsmul c r x).symm }
             map_one' := LinearMap.ext fun x => one_smul K x
             map_mul' := fun c₁ c₂ => LinearMap.ext fun x => mul_smul c₁ c₂ x
             map_zero' := LinearMap.ext fun x => zero_smul K x
@@ -1281,8 +1283,6 @@ theorem csa_double_centralizer {K : Type u} {A : Type v} [Field K] [Ring A] [Alg
     have hr : 1 ≤ r := Nat.pos_of_ne_zero hr0.out
     have hΔfd : FiniteDimensional K Δ := Module.Finite.equiv eΔ.toLinearEquiv
     let eR : R ≃ₐ[K] Matrix (Fin r) (Fin r) Δ := eR₀.trans eΔ.mapMatrix
-    let : DivisionRing Δ := instΔ
-    let : Algebra K Δ := instAlgΔ
     let MΔ := Matrix (Fin r) (Fin r) Δ
     let V := Fin r → Δ
     let instModMΔA : Module MΔ A := Module.compHom A eR.symm.toRingHom
@@ -1347,15 +1347,12 @@ theorem csa_double_centralizer {K : Type u} {A : Type v} [Field K] [Ring A] [Alg
           apply eA.injective
           dsimp only
           ext i
-          have hx : eA x = ∑ j : Fin s, (Pi.single j (eA x j) : Fin s → V) := by
-            ext k t
-            simp only [Finset.sum_apply, Pi.single_apply]
-            rw [Finset.sum_eq_single k]
-            · simp
-            · intro j _ hj; simp [hj.symm]
-            · intro hk; exact absurd (Finset.mem_univ k) hk
+          have hx : eA x = ∑ j : Fin s, (Pi.single j (eA x j) : Fin s → V) :=
+            (Finset.univ_sum_single (eA x)).symm
           have hx' : x = ∑ j : Fin s, eA.symm (Pi.single j (eA x j) : Fin s → V) := by
-            apply eA.injective; rw [map_sum]; simpa using hx
+            apply eA.injective
+            rw [map_sum]
+            simpa only [LinearEquiv.apply_symm_apply] using hx
           conv_rhs => rw [hx', map_sum, map_sum]
           simp only [LinearEquiv.apply_symm_apply, Matrix.of_apply, Finset.sum_apply,
             AlgEquiv.symm_apply_apply, LinearMap.coe_mk, AddHom.coe_mk]
@@ -1380,17 +1377,14 @@ theorem csa_double_centralizer {K : Type u} {A : Type v} [Field K] [Ring A] [Alg
               (eA (g (eA.symm (Pi.single k v : Fin s → V))) j) : Fin s → V))) i
           have hg : eA (g (eA.symm (Pi.single k v : Fin s → V))) =
               ∑ j : Fin s, (Pi.single j
-                (eA (g (eA.symm (Pi.single k v : Fin s → V))) j) : Fin s → V) := by
-            ext l t
-            simp only [Finset.sum_apply, Pi.single_apply]
-            rw [Finset.sum_eq_single l]
-            · simp
-            · intro j _ hj; simp [hj.symm]
-            · intro hl; exact absurd (Finset.mem_univ l) hl
+                (eA (g (eA.symm (Pi.single k v : Fin s → V))) j) : Fin s → V) :=
+            (Finset.univ_sum_single _).symm
           have hg' : g (eA.symm (Pi.single k v : Fin s → V)) =
               ∑ j : Fin s, eA.symm (Pi.single j
                 (eA (g (eA.symm (Pi.single k v : Fin s → V))) j) : Fin s → V) := by
-            apply eA.injective; rw [map_sum]; simpa using hg
+            apply eA.injective
+            rw [map_sum]
+            simpa only [LinearEquiv.apply_symm_apply] using hg
           conv_lhs => rw [hg', map_sum, map_sum, Finset.sum_apply]
         map_add' := fun f g => by
           ext i j; simp only [Matrix.of_apply, Matrix.add_apply, ← map_add]
@@ -2018,20 +2012,60 @@ private theorem quat_normSq_eq {K : Type u} [CommRing K] {a b : K} (x : ℍ[K,a,
     QuaternionAlgebra.imJ_star, QuaternionAlgebra.imK_star]
   ring
 
+/-- Square of a pure quaternion `p` (`p.re = 0`) in `ℍ[K, a, b]`. -/
+private theorem quat_pure_sq {K : Type u} [CommRing K] {a b : K} (p : ℍ[K,a,b]) (hp : p.re = 0) :
+    p * p = algebraMap K (ℍ[K,a,b]) (a * p.imI ^ 2 + b * p.imJ ^ 2 - a * b * p.imK ^ 2) := by
+  rw [QuaternionAlgebra.algebraMap_eq]
+  ext <;> simp only [QuaternionAlgebra.re_mul, QuaternionAlgebra.imI_mul,
+    QuaternionAlgebra.imJ_mul, QuaternionAlgebra.imK_mul, hp] <;> ring
+
+/-- Orthogonal pure quaternions in `ℍ[K, a, b]` anticommute. -/
+private theorem quat_pure_anticomm {K : Type u} [CommRing K] {a b : K} (p q : ℍ[K,a,b])
+    (hp : p.re = 0) (hq : q.re = 0)
+    (horth : a * p.imI * q.imI + b * p.imJ * q.imJ - a * b * p.imK * q.imK = 0) :
+    p * q = -(q * p) := by
+  ext <;> simp only [QuaternionAlgebra.re_mul, QuaternionAlgebra.imI_mul, QuaternionAlgebra.imJ_mul,
+    QuaternionAlgebra.imK_mul, QuaternionAlgebra.re_neg, QuaternionAlgebra.imI_neg,
+    QuaternionAlgebra.imJ_neg, QuaternionAlgebra.imK_neg, hp, hq]
+  · linear_combination 2 * horth
+  · ring
+  · ring
+  · ring
+
+/-- If `q ^ 2` is a scalar `s` in `ℍ[K, a, b]` (`2 ≠ 0`) and `q.re ≠ 0`, then `q.re ^ 2 = s`. -/
+private theorem quat_re_sq_of_sq_eq_algebraMap {K : Type u} [Field K] {a b s : K}
+    (h2 : (2 : K) ≠ 0) {q : ℍ[K,a,b]} (hq2 : q * q = algebraMap K (ℍ[K,a,b]) s)
+    (hre : q.re ≠ 0) : q.re ^ 2 = s := by
+  have h2re : 2 * q.re ≠ 0 := mul_ne_zero h2 hre
+  have hi0 : q.imI = 0 := (mul_eq_zero.mp (by
+    have h := congrArg QuaternionAlgebra.imI hq2
+    simp only [QuaternionAlgebra.imI_mul, QuaternionAlgebra.algebraMap_eq] at h
+    linear_combination h)).resolve_left h2re
+  have hj0 : q.imJ = 0 := (mul_eq_zero.mp (by
+    have h := congrArg QuaternionAlgebra.imJ hq2
+    simp only [QuaternionAlgebra.imJ_mul, QuaternionAlgebra.algebraMap_eq] at h
+    linear_combination h)).resolve_left h2re
+  have hk0 : q.imK = 0 := (mul_eq_zero.mp (by
+    have h := congrArg QuaternionAlgebra.imK hq2
+    simp only [QuaternionAlgebra.imK_mul, QuaternionAlgebra.algebraMap_eq] at h
+    linear_combination h)).resolve_left h2re
+  have h := congrArg QuaternionAlgebra.re hq2
+  simp only [QuaternionAlgebra.re_mul, QuaternionAlgebra.algebraMap_eq, hi0, hj0, hk0] at h
+  linear_combination h
+
 /-- Over any linearly ordered field, `(x * star x).re = 0` forces `x = 0` in `ℍ[R]`. -/
 private theorem quat_eq_zero_of_normSq_eq_zero {R : Type u} [Field R] [LinearOrder R]
     [IsStrictOrderedRing R] {x : ℍ[R]} (hx : (x * star x).re = 0) : x = 0 := by
   have hsq : x.re ^ 2 + x.imI ^ 2 + x.imJ ^ 2 + x.imK ^ 2 = 0 := by
-    rw [quat_normSq_eq] at hx; linarith
-  have h0 : x.re = 0 := by
-    nlinarith [sq_nonneg x.re, sq_nonneg x.imI, sq_nonneg x.imJ, sq_nonneg x.imK]
-  have h1 : x.imI = 0 := by
-    nlinarith [sq_nonneg x.re, sq_nonneg x.imI, sq_nonneg x.imJ, sq_nonneg x.imK]
-  have h2 : x.imJ = 0 := by
-    nlinarith [sq_nonneg x.re, sq_nonneg x.imI, sq_nonneg x.imJ, sq_nonneg x.imK]
-  have h3 : x.imK = 0 := by
-    nlinarith [sq_nonneg x.re, sq_nonneg x.imI, sq_nonneg x.imJ, sq_nonneg x.imK]
-  ext <;> assumption
+    rw [quat_normSq_eq] at hx
+    linear_combination hx
+  have h012 := (add_eq_zero_iff_of_nonneg (add_nonneg (add_nonneg (sq_nonneg _) (sq_nonneg _))
+    (sq_nonneg _)) (sq_nonneg _)).mp hsq
+  have h01 := (add_eq_zero_iff_of_nonneg (add_nonneg (sq_nonneg _) (sq_nonneg _))
+    (sq_nonneg _)).mp h012.1
+  have h0 := (add_eq_zero_iff_of_nonneg (sq_nonneg _) (sq_nonneg _)).mp h01.1
+  exact QuaternionAlgebra.ext (sq_eq_zero_iff.mp h0.1) (sq_eq_zero_iff.mp h0.2)
+    (sq_eq_zero_iff.mp h01.2) (sq_eq_zero_iff.mp h012.2)
 
 /-- Central simplicity and reduced-norm multiplicativity of Mathlib's `ℍ[K, a, b]` whenever
 `(2 : K) ≠ 0`, `a ≠ 0`, and `b ≠ 0`. -/
@@ -2334,19 +2368,7 @@ theorem quaternionAlgebra_brauer_two_torsion_and_bilinear {K : Type u} [Field K]
     brauerClass K ℍ[K, a, b₁] ^ 2 = 1 ∧
       brauerClass K ℍ[K, a, b₁] = brauerClass K ℍ[K, b₁, a] ∧
       brauerClass K ℍ[K, a, b₁ * b₂] = brauerClass K ℍ[K, a, b₁] * brauerClass K ℍ[K, a, b₂] := by
-  let _ : IsSimpleRing ℍ[K, a, b₁] := (quaternionAlgebra_csa_and_norm_mul h2 ha hb₁).left
-  let _ : Algebra.IsCentral K ℍ[K, a, b₁] :=
-    (quaternionAlgebra_csa_and_norm_mul h2 ha hb₁).right.left
-  let _ : IsSimpleRing ℍ[K, a, b₂] := (quaternionAlgebra_csa_and_norm_mul h2 ha hb₂).left
-  let _ : Algebra.IsCentral K ℍ[K, a, b₂] :=
-    (quaternionAlgebra_csa_and_norm_mul h2 ha hb₂).right.left
-  let _ : IsSimpleRing ℍ[K, b₁, a] := (quaternionAlgebra_csa_and_norm_mul h2 hb₁ ha).left
-  let _ : Algebra.IsCentral K ℍ[K, b₁, a] :=
-    (quaternionAlgebra_csa_and_norm_mul h2 hb₁ ha).right.left
-  let _ : IsSimpleRing ℍ[K, a, b₁ * b₂] :=
-    (quaternionAlgebra_csa_and_norm_mul h2 ha (mul_ne_zero hb₁ hb₂)).left
-  let _ : Algebra.IsCentral K ℍ[K, a, b₁ * b₂] :=
-    (quaternionAlgebra_csa_and_norm_mul h2 ha (mul_ne_zero hb₁ hb₂)).right.left
+  intro _ _ _ _ _ _ _ _
   have htor : brauerClass K ℍ[K, a, b₁] ^ 2 = 1 := by
     have hinv : brauerClass K ℍ[K, a, b₁] = (brauerClass K ℍ[K, a, b₁])⁻¹ :=
       Quotient.sound (isBrauerEquivalent_of_algEquiv QuaternionAlgebra.starAe)
@@ -2372,16 +2394,16 @@ theorem quaternionAlgebra_brauer_two_torsion_and_bilinear {K : Type u} [Field K]
     let i₂ : ℍ[K, a, b₂] := ⟨0, 1, 0, 0⟩
     let j₂ : ℍ[K, a, b₂] := ⟨0, 0, 1, 0⟩
     let k₂ : ℍ[K, a, b₂] := ⟨0, 0, 0, 1⟩
-    have hi1sq : i₁ * i₁ = algebraMap K _ a := by
-      ext <;> simp [i₁, QuaternionAlgebra.algebraMap_eq]
-    have hj1sq : j₁ * j₁ = algebraMap K _ b₁ := by
-      ext <;> simp [j₁, QuaternionAlgebra.algebraMap_eq]
-    have hj2sq : j₂ * j₂ = algebraMap K _ b₂ := by
-      ext <;> simp [j₂, QuaternionAlgebra.algebraMap_eq]
-    have hk2sq : k₂ * k₂ = algebraMap K _ (-(a * b₂)) := by
-      ext <;> simp [k₂, QuaternionAlgebra.algebraMap_eq]
-    have hji1 : j₁ * i₁ = -(i₁ * j₁) := by ext <;> simp [i₁, j₁]
-    have hkj2 : k₂ * j₂ = -(j₂ * k₂) := by ext <;> simp [j₂, k₂]
+    have hi1sq : i₁ * i₁ = algebraMap K _ a :=
+      (quat_pure_sq i₁ rfl).trans (congrArg _ (by simp [i₁]))
+    have hj1sq : j₁ * j₁ = algebraMap K _ b₁ :=
+      (quat_pure_sq j₁ rfl).trans (congrArg _ (by simp [j₁]))
+    have hj2sq : j₂ * j₂ = algebraMap K _ b₂ :=
+      (quat_pure_sq j₂ rfl).trans (congrArg _ (by simp [j₂]))
+    have hk2sq : k₂ * k₂ = algebraMap K _ (-(a * b₂)) :=
+      (quat_pure_sq k₂ rfl).trans (congrArg _ (by simp [k₂]))
+    have hji1 : j₁ * i₁ = -(i₁ * j₁) := quat_pure_anticomm j₁ i₁ rfl rfl (by ring)
+    have hkj2 : k₂ * j₂ = -(j₂ * k₂) := quat_pure_anticomm k₂ j₂ rfl rfl (by ring)
     let I₁ : TensorProduct K ℍ[K, a, b₁] ℍ[K, a, b₂] := i₁ ⊗ₜ[K] (1 : ℍ[K, a, b₂])
     let J₁ : TensorProduct K ℍ[K, a, b₁] ℍ[K, a, b₂] := j₁ ⊗ₜ[K] j₂
     let I₂ : TensorProduct K ℍ[K, a, b₁] ℍ[K, a, b₂] := (1 : ℍ[K, a, b₁]) ⊗ₜ[K] j₂
@@ -2509,7 +2531,11 @@ theorem hamiltonRatQuat_brauer_ne_one :
     have := e.toLinearEquiv.finrank_eq
     rw [QuaternionAlgebra.finrank_eq_four, finrank_matrix_eq, Module.finrank_self, mul_one] at this
     exact this
-  have hn2 : n = 2 := by nlinarith
+  have hn2 : n = 2 := by
+    rcases Nat.lt_or_ge n 3 with hlt | hge
+    · interval_cases n <;> first | rfl | omega
+    · have := Nat.mul_le_mul hge hge
+      omega
   subst hn2
   have hdiv : IsDivisionRingProp ℍ[ℚ] := ⟨inferInstance, fun x hx => isUnit_iff_ne_zero.mpr hx⟩
   exact ((quaternionAlgebra_four_way_dichotomy h2 hm1 hm1).right.right.mp hdiv) ⟨e⟩
@@ -2529,37 +2555,8 @@ private theorem quat_exists_pure_nilp_of_split {K : Type u} [Field K] {r s u v :
     apply e.injective; rw [map_mul, map_zero]
     simp only [p, AlgEquiv.apply_symm_apply]
     ext i j; fin_cases i <;> fin_cases j <;> simp [Matrix.mul_apply, Fin.sum_univ_two]
-  have hp_re : p.re = 0 := by
-    by_contra hre
-    have hchar : p * p = (2 * p.re) • p - algebraMap K ℍ[K, r, s] (p * star p).re := by
-      rw [QuaternionAlgebra.algebraMap_eq, quat_normSq_eq]
-      ext <;> simp only [QuaternionAlgebra.re_mul, QuaternionAlgebra.imI_mul,
-        QuaternionAlgebra.imJ_mul, QuaternionAlgebra.imK_mul, QuaternionAlgebra.re_sub,
-        QuaternionAlgebra.imI_sub, QuaternionAlgebra.imJ_sub, QuaternionAlgebra.imK_sub,
-        QuaternionAlgebra.re_smul, QuaternionAlgebra.imI_smul, QuaternionAlgebra.imJ_smul,
-        QuaternionAlgebra.imK_smul, smul_eq_mul] <;> ring
-    rw [hp_sq0] at hchar
-    have h2re : 2 * p.re ≠ 0 := mul_ne_zero h2 hre
-    have hi0 : p.imI = 0 := (mul_eq_zero.mp (by
-      have h := congrArg QuaternionAlgebra.imI hchar
-      simp only [QuaternionAlgebra.imI_zero, QuaternionAlgebra.imI_sub, QuaternionAlgebra.imI_smul,
-        QuaternionAlgebra.algebraMap_eq, sub_zero, smul_eq_mul] at h
-      exact h.symm)).resolve_left h2re
-    have hj0 : p.imJ = 0 := (mul_eq_zero.mp (by
-      have h := congrArg QuaternionAlgebra.imJ hchar
-      simp only [QuaternionAlgebra.imJ_zero, QuaternionAlgebra.imJ_sub, QuaternionAlgebra.imJ_smul,
-        QuaternionAlgebra.algebraMap_eq, sub_zero, smul_eq_mul] at h
-      exact h.symm)).resolve_left h2re
-    have hk0 : p.imK = 0 := (mul_eq_zero.mp (by
-      have h := congrArg QuaternionAlgebra.imK hchar
-      simp only [QuaternionAlgebra.imK_zero, QuaternionAlgebra.imK_sub, QuaternionAlgebra.imK_smul,
-        QuaternionAlgebra.algebraMap_eq, sub_zero, smul_eq_mul] at h
-      exact h.symm)).resolve_left h2re
-    have hsq0 : p.re ^ 2 = 0 := by
-      have h := congrArg QuaternionAlgebra.re hp_sq0
-      simp only [QuaternionAlgebra.re_mul, QuaternionAlgebra.re_zero, hi0, hj0, hk0] at h
-      linear_combination h
-    exact hre (sq_eq_zero_iff.mp hsq0)
+  have hp_re : p.re = 0 := by_contra fun hre =>
+    hre (sq_eq_zero_iff.mp (quat_re_sq_of_sq_eq_algebraMap h2 (by simpa using hp_sq0) hre))
   exact ⟨p, hp_ne, hp_re, hp_sq0⟩
 
 /-- **A. A. Albert's (1932) 6-variable biquaternion quadratic form**
@@ -2594,15 +2591,9 @@ theorem albert_biquaternion_division_iff {K : Type u} [Field K] {a b c d : K}
     let p : ℍ[K, a, b] := ⟨0, u 0, u 1, u 2⟩
     let q : ℍ[K, c, d] := ⟨0, u 3, u 4, u 5⟩
     have hp_sq : p * p = algebraMap K (ℍ[K, a, b])
-        (a * u 0 ^ 2 + b * u 1 ^ 2 - a * b * u 2 ^ 2) := by
-      rw [QuaternionAlgebra.algebraMap_eq]
-      ext <;> simp only [p, QuaternionAlgebra.re_mul, QuaternionAlgebra.imI_mul,
-        QuaternionAlgebra.imJ_mul, QuaternionAlgebra.imK_mul] <;> ring
+        (a * u 0 ^ 2 + b * u 1 ^ 2 - a * b * u 2 ^ 2) := quat_pure_sq p rfl
     have hq_sq : q * q = algebraMap K (ℍ[K, c, d])
-        (c * u 3 ^ 2 + d * u 4 ^ 2 - c * d * u 5 ^ 2) := by
-      rw [QuaternionAlgebra.algebraMap_eq]
-      ext <;> simp only [q, QuaternionAlgebra.re_mul, QuaternionAlgebra.imI_mul,
-        QuaternionAlgebra.imJ_mul, QuaternionAlgebra.imK_mul] <;> ring
+        (c * u 3 ^ 2 + d * u 4 ^ 2 - c * d * u 5 ^ 2) := quat_pure_sq q rfl
     have hs_eq : a * u 0 ^ 2 + b * u 1 ^ 2 - a * b * u 2 ^ 2 =
         c * u 3 ^ 2 + d * u 4 ^ 2 - c * d * u 5 ^ 2 := by
       dsimp only [albertBiquatForm] at hu; linear_combination hu
@@ -2663,41 +2654,31 @@ theorem albert_biquaternion_division_iff {K : Type u} [Field K] {a b c d : K}
           one_smul] at h
         exact h
       exact ⟨hr0, hs0⟩
-    rcases hdom x₁ x₂ hprod0 with h1 | h2'
-    · have hneg : p ⊗ₜ[K] (1 : ℍ[K, c, d]) + (1 : ℍ[K, a, b]) ⊗ₜ[K] (-q) = 0 := by
-        simpa [x₁, TensorProduct.tmul_neg, sub_eq_add_neg] using h1
-      obtain ⟨hp0, hq0⟩ := hlin_zero p (-q) rfl (by simp [q]) hneg
-      have hq0' : q = 0 := neg_eq_zero.mp hq0
-      apply hune; funext i; fin_cases i
-      · exact congrArg QuaternionAlgebra.imI hp0
-      · exact congrArg QuaternionAlgebra.imJ hp0
-      · exact congrArg QuaternionAlgebra.imK hp0
-      · exact congrArg QuaternionAlgebra.imI hq0'
-      · exact congrArg QuaternionAlgebra.imJ hq0'
-      · exact congrArg QuaternionAlgebra.imK hq0'
-    · obtain ⟨hp0, hq0⟩ := hlin_zero p q rfl rfl h2'
-      apply hune; funext i; fin_cases i
+    have hzero : p = 0 → q = 0 → False := fun hp0 hq0 => hune <| funext fun i => by
+      fin_cases i
       · exact congrArg QuaternionAlgebra.imI hp0
       · exact congrArg QuaternionAlgebra.imJ hp0
       · exact congrArg QuaternionAlgebra.imK hp0
       · exact congrArg QuaternionAlgebra.imI hq0
       · exact congrArg QuaternionAlgebra.imJ hq0
       · exact congrArg QuaternionAlgebra.imK hq0
+    rcases hdom x₁ x₂ hprod0 with h1 | h2'
+    · have hneg : p ⊗ₜ[K] (1 : ℍ[K, c, d]) + (1 : ℍ[K, a, b]) ⊗ₜ[K] (-q) = 0 := by
+        simpa only [x₁, TensorProduct.tmul_neg, sub_eq_add_neg] using h1
+      obtain ⟨hp0, hq0⟩ := hlin_zero p (-q) rfl
+        (by simp only [q, QuaternionAlgebra.re_neg, neg_zero]) hneg
+      exact hzero hp0 (neg_eq_zero.mp hq0)
+    · obtain ⟨hp0, hq0⟩ := hlin_zero p q rfl rfl h2'
+      exact hzero hp0 hq0
   · -- `(←)`: If `albertBiquatForm` is anisotropic, both quaternion factors are division rings, and
     -- if the biquaternion tensor product is not a division ring then Wedderburn yields an `8`-dim
     -- `K`-module `V` (`dim_{Q₁} V = 2`), producing an explicit nonzero zero of `albertBiquatForm`.
     intro haniso
-    have hpure_sq : ∀ {r s : K} (p : ℍ[K, r, s]), p.re = 0 →
-        p * p = algebraMap K (ℍ[K, r, s])
-          (r * p.imI ^ 2 + s * p.imJ ^ 2 - r * s * p.imK ^ 2) := fun p hp => by
-      rw [QuaternionAlgebra.algebraMap_eq]
-      ext <;> simp only [QuaternionAlgebra.re_mul, QuaternionAlgebra.imI_mul,
-        QuaternionAlgebra.imJ_mul, QuaternionAlgebra.imK_mul, hp] <;> ring
     have hQ1_div : IsDivisionRingProp ℍ[K, a, b] := by
       refine (quaternionAlgebra_four_way_dichotomy h2 ha hb).right.left.mpr fun u v huv => ?_
       obtain ⟨p, hp_ne, hp_re, hp_sq0⟩ := quat_exists_pure_nilp_of_split h2 ha hb huv
       have hal0 : albertBiquatForm a b c d ![p.imI, p.imJ, p.imK, 0, 0, 0] = 0 := by
-        have h := congrArg QuaternionAlgebra.re (hp_sq0.symm.trans (hpure_sq p hp_re))
+        have h := congrArg QuaternionAlgebra.re (hp_sq0.symm.trans (quat_pure_sq p hp_re))
         simp only [QuaternionAlgebra.re_zero, QuaternionAlgebra.algebraMap_eq] at h
         simp only [albertBiquatForm, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
         linear_combination -h
@@ -2711,7 +2692,7 @@ theorem albert_biquaternion_division_iff {K : Type u} [Field K] {a b c d : K}
       refine (quaternionAlgebra_four_way_dichotomy h2 hc hd).right.left.mpr fun u v huv => ?_
       obtain ⟨q, hq_ne, hq_re, hq_sq0⟩ := quat_exists_pure_nilp_of_split h2 hc hd huv
       have hal0 : albertBiquatForm a b c d ![0, 0, 0, q.imI, q.imJ, q.imK] = 0 := by
-        have h := congrArg QuaternionAlgebra.re (hq_sq0.symm.trans (hpure_sq q hq_re))
+        have h := congrArg QuaternionAlgebra.re (hq_sq0.symm.trans (quat_pure_sq q hq_re))
         simp only [QuaternionAlgebra.re_zero, QuaternionAlgebra.algebraMap_eq] at h
         simp only [albertBiquatForm, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
         linear_combination h
@@ -2728,31 +2709,11 @@ theorem albert_biquaternion_division_iff {K : Type u} [Field K] {a b c d : K}
       have h2r : 2 * r ≠ 0 := mul_ne_zero h2 hr0
       field_simp [h2, h2r]
       linear_combination (d - 1) ^ 2 * hr
-    -- Equip `ℍ[K, a, b`] with `DivisionRing` so `Module.finrank (ℍ[K, a, b]) V = 2`.
-    let _ := Classical.decEq (ℍ[K, a, b])
-    have hQ1_inv : ∀ x : ℍ[K, a, b], x ≠ 0 → ∃ y : ℍ[K, a, b], x * y = 1 :=
-      fun x hx => by
-        obtain ⟨u, hu⟩ := hQ1_div.right x hx
-        exact ⟨u.inv, hu ▸ u.val_inv⟩
-    let instDivQ1 : DivisionRing (ℍ[K, a, b]) :=
-      { (inferInstance : Ring (ℍ[K, a, b])) with
-        inv := fun x => if h : x = 0 then 0 else Classical.choose (hQ1_inv x h)
-        exists_pair_ne := hQ1_div.left.exists_pair_ne
-        mul_inv_cancel := fun x hx => by
-          change x * (if h : x = 0 then 0 else Classical.choose (hQ1_inv x h)) = 1
-          simp only [hx, ↓reduceDIte]
-          exact Classical.choose_spec (hQ1_inv x hx)
-        inv_zero := by
-          change (if h : (0 : ℍ[K, a, b]) = 0 then 0 else Classical.choose (hQ1_inv 0 h)) = 0
-          simp only [↓reduceDIte]
-        nnqsmul := _
-        qsmul := _ }
     -- Apply Wedderburn to `T`: `T ≃ₐ[K] M_n(Δ)` with `n ^ 2 * finrank K Δ = 16`.
     obtain ⟨Δ, instΔ, instAlgΔ, n, hn1, _, hΔfd, ⟨eT⟩⟩ :=
       wedderburn_csa_structure (K := K) (A := TensorProduct K ℍ[K, a, b] ℍ[K, c, d])
     let : DivisionRing Δ := instΔ
     let : Algebra K Δ := instAlgΔ
-    
     by_cases hn_eq1 : n = 1
     · -- `n = 1`: `T ≃ₐ[K] M_1(Δ) ≃ₐ[K] Δ` IS a division ring!
       subst hn_eq1
@@ -2771,13 +2732,36 @@ theorem albert_biquaternion_division_iff {K : Type u} [Field K] {a b c d : K}
       · apply e1.injective; simp [inv_mul_cancel₀ hx']
     · -- `n ≥ 2`: construct an `8`-dimensional `K`-vector space `V` with left `T`-action.
       exfalso
+      -- Equip `ℍ[K, a, b]` with `DivisionRing` so `Module.finrank (ℍ[K, a, b]) V = 2`.
+      let _ := Classical.decEq (ℍ[K, a, b])
+      have hQ1_inv : ∀ x : ℍ[K, a, b], x ≠ 0 → ∃ y : ℍ[K, a, b], x * y = 1 :=
+        fun x hx => by
+          obtain ⟨u, hu⟩ := hQ1_div.right x hx
+          exact ⟨u.inv, hu ▸ u.val_inv⟩
+      let instDivQ1 : DivisionRing (ℍ[K, a, b]) :=
+        { (inferInstance : Ring (ℍ[K, a, b])) with
+          inv := fun x => if h : x = 0 then 0 else Classical.choose (hQ1_inv x h)
+          exists_pair_ne := hQ1_div.left.exists_pair_ne
+          mul_inv_cancel := fun x hx => by
+            change x * (if h : x = 0 then 0 else Classical.choose (hQ1_inv x h)) = 1
+            simp only [hx, ↓reduceDIte]
+            exact Classical.choose_spec (hQ1_inv x hx)
+          inv_zero := by
+            change (if h : (0 : ℍ[K, a, b]) = 0 then 0 else Classical.choose (hQ1_inv 0 h)) = 0
+            simp only [↓reduceDIte]
+          nnqsmul := _
+          qsmul := _ }
       have hdim_eq : n * n * Module.finrank K Δ = 16 := by
         have h := eT.toLinearEquiv.finrank_eq
         rw [hfinT, finrank_matrix_eq] at h
         linarith
       have hΔpos : 1 ≤ Module.finrank K Δ := Module.finrank_pos
       have hn_cases : (n = 2 ∧ Module.finrank K Δ = 4) ∨ (n = 4 ∧ Module.finrank K Δ = 1) := by
-        have hn_le4 : n ≤ 4 := by nlinarith
+        have hn_le4 : n ≤ 4 := by
+          by_contra hgt
+          have : 5 * 5 * 1 ≤ n * n * Module.finrank K Δ :=
+            Nat.mul_le_mul (Nat.mul_le_mul (by omega) (by omega)) hΔpos
+          omega
         have hn_ge2 : 2 ≤ n := by omega
         interval_cases n
         · left; exact ⟨rfl, by omega⟩
@@ -2806,7 +2790,7 @@ theorem albert_biquaternion_division_iff {K : Type u} [Field K] {a b c d : K}
             rw [map_add, Matrix.add_mulVec]
           zero_smul := fun v => funext fun k => by
             change (eT 0).mulVec (v k) = 0; rw [map_zero, Matrix.zero_mulVec] }
-      have : IsScalarTower K (TensorProduct K (ℍ[K, a, b]) (ℍ[K, c, d])) V :=
+      have instTowerTV : IsScalarTower K (TensorProduct K (ℍ[K, a, b]) (ℍ[K, c, d])) V :=
         { smul_assoc := fun r t v => by
             ext k i
             change ((eT (r • t)).mulVec (v k)) i = r • ((eT t).mulVec (v k)) i
@@ -2814,7 +2798,7 @@ theorem albert_biquaternion_division_iff {K : Type u} [Field K] {a b c d : K}
       let instModQ1V : Module (ℍ[K, a, b]) V :=
         Module.compHom V (Algebra.TensorProduct.includeLeft :
           ℍ[K, a, b] →ₐ[K] TensorProduct K (ℍ[K, a, b]) (ℍ[K, c, d])).toRingHom
-      have : IsScalarTower K (ℍ[K, a, b]) V :=
+      have instTowerQ1V : IsScalarTower K (ℍ[K, a, b]) V :=
         { smul_assoc := fun r q v => by
             change ((r • q) ⊗ₜ[K] (1 : ℍ[K, c, d])) • v =
               r • ((q ⊗ₜ[K] (1 : ℍ[K, c, d])) • v)
@@ -2823,7 +2807,7 @@ theorem albert_biquaternion_division_iff {K : Type u} [Field K] {a b c d : K}
         simp only [V, Module.finrank_pi_fintype, Finset.sum_const, Finset.card_univ,
           Fintype.card_fin, smul_eq_mul]
         linarith
-      have : FiniteDimensional (ℍ[K, a, b]) V :=
+      have hfinDV : FiniteDimensional (ℍ[K, a, b]) V :=
         Module.Finite.of_restrictScalars_finite K (ℍ[K, a, b]) V
       have hfinQ1V : Module.finrank (ℍ[K, a, b]) V = 2 := by
         have h := Module.finrank_mul_finrank K (ℍ[K, a, b]) V
@@ -2853,9 +2837,11 @@ theorem albert_biquaternion_division_iff {K : Type u} [Field K] {a b c d : K}
             ((algebraMap K (ℍ[K, a, b]) r) ⊗ₜ[K] (1 : ℍ[K, c, d])) • v
           rw [Algebra.algebraMap_eq_smul_one, Algebra.algebraMap_eq_smul_one,
             TensorProduct.smul_tmul]
-      have hi2_sq : i₂ * i₂ = algebraMap K (ℍ[K, c, d]) c := by ext <;> simp [i₂]
-      have hj2_sq : j₂ * j₂ = algebraMap K (ℍ[K, c, d]) d := by ext <;> simp [j₂]
-      have hji2 : j₂ * i₂ = -(i₂ * j₂) := by ext <;> simp [i₂, j₂]
+      have hi2_sq : i₂ * i₂ = algebraMap K (ℍ[K, c, d]) c :=
+        (quat_pure_sq i₂ rfl).trans (congrArg _ (by simp [i₂]))
+      have hj2_sq : j₂ * j₂ = algebraMap K (ℍ[K, c, d]) d :=
+        (quat_pure_sq j₂ rfl).trans (congrArg _ (by simp [j₂]))
+      have hji2 : j₂ * i₂ = -(i₂ * j₂) := quat_pure_anticomm j₂ i₂ rfl rfl (by ring)
       have hV_nt : Nontrivial V :=
         Module.nontrivial_of_finrank_pos (R := K) (by omega : 0 < Module.finrank K V)
       obtain ⟨v₀, hv₀⟩ := exists_ne (0 : V)
@@ -2869,31 +2855,10 @@ theorem albert_biquaternion_division_iff {K : Type u} [Field K] {a b c d : K}
           have hsub : (q * q - algebraMap K (ℍ[K, a, b]) c) • v₀ = 0 := by
             rw [sub_smul, sub_eq_zero]; exact h1.symm
           exact sub_eq_zero.mp ((smul_eq_zero.mp hsub).resolve_right hv₀)
-        have hq_re : q.re = 0 := by
-          by_contra hre
-          have him : (2 * q.re) * q.imI = 0 ∧ (2 * q.re) * q.imJ = 0 ∧ (2 * q.re) * q.imK = 0 := by
-            refine ⟨?_, ?_, ?_⟩
-            · have h := congrArg QuaternionAlgebra.imI hq2_eq
-              simp only [QuaternionAlgebra.imI_mul, QuaternionAlgebra.algebraMap_eq] at h
-              linear_combination h
-            · have h := congrArg QuaternionAlgebra.imJ hq2_eq
-              simp only [QuaternionAlgebra.imJ_mul, QuaternionAlgebra.algebraMap_eq] at h
-              linear_combination h
-            · have h := congrArg QuaternionAlgebra.imK hq2_eq
-              simp only [QuaternionAlgebra.imK_mul, QuaternionAlgebra.algebraMap_eq] at h
-              linear_combination h
-          have h2re : 2 * q.re ≠ 0 := mul_ne_zero h2 hre
-          have hi0 := (mul_eq_zero.mp him.left).resolve_left h2re
-          have hj0 := (mul_eq_zero.mp him.right.left).resolve_left h2re
-          have hk0 := (mul_eq_zero.mp him.right.right).resolve_left h2re
-          have hsq : q.re ^ 2 = c := by
-            have h := congrArg QuaternionAlgebra.re hq2_eq
-            simp only [QuaternionAlgebra.re_mul, QuaternionAlgebra.algebraMap_eq,
-              hi0, hj0, hk0] at h
-            linear_combination h
-          exact hc_nsq q.re hsq
+        have hq_re : q.re = 0 := by_contra fun hre =>
+          hc_nsq q.re (quat_re_sq_of_sq_eq_algebraMap h2 hq2_eq hre)
         have hal0 : albertBiquatForm a b c d ![q.imI, q.imJ, q.imK, 1, 0, 0] = 0 := by
-          have h := congrArg QuaternionAlgebra.re (hq2_eq.symm.trans (hpure_sq q hq_re))
+          have h := congrArg QuaternionAlgebra.re (hq2_eq.symm.trans (quat_pure_sq q hq_re))
           simp only [QuaternionAlgebra.algebraMap_eq] at h
           simp only [albertBiquatForm, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
           linear_combination -h
@@ -2967,6 +2932,11 @@ theorem albert_biquaternion_division_iff {K : Type u} [Field K] {a b c d : K}
             algebraMap K (ℍ[K, a, b]) d :=
           sub_eq_zero.mp (hlin0 0)
         have hαβ_comm : α * β = β * α := sub_eq_zero.mp (hlin0 1)
+        clear_value α β
+        clear hlin0 hrel hdd hj2w hj2v basV hind w₀ hdep hv₀ v₀ hV_nt hji2 hj2_sq hi2_sq
+          hact2_scal hact2_add hact2_mul hact2_Q1 act2 j₂ i₂ hfinQ1V hfinDV hfinKV
+          instTowerQ1V instModQ1V instTowerTV instModTV V hmn m hn_cases hΔpos hdim_eq
+          instDivQ1 hQ1_inv
         by_cases hβ_scal : β.imI = 0 ∧ β.imJ = 0 ∧ β.imK = 0
         · let y := β.re
           have hβ_eq : β = algebraMap K (ℍ[K, a, b]) y := by
@@ -2975,29 +2945,11 @@ theorem albert_biquaternion_division_iff {K : Type u} [Field K] {a b c d : K}
             have h1 : α * α = algebraMap K (ℍ[K, a, b]) d +
                 algebraMap K (ℍ[K, a, b]) c * (β * β) := eq_add_of_sub_eq hαβ_eq
             rw [h1, hβ_eq, ← map_mul, ← map_mul, ← map_add, sq, add_comm]
-          have hα_re : α.re = 0 := by
-            by_contra hre
-            have h2re : 2 * α.re ≠ 0 := mul_ne_zero h2 hre
-            have hi0 : α.imI = 0 := (mul_eq_zero.mp (by
-              have h := congrArg QuaternionAlgebra.imI hα2
-              simp only [QuaternionAlgebra.imI_mul, QuaternionAlgebra.algebraMap_eq] at h
-              linear_combination h)).resolve_left h2re
-            have hj0 : α.imJ = 0 := (mul_eq_zero.mp (by
-              have h := congrArg QuaternionAlgebra.imJ hα2
-              simp only [QuaternionAlgebra.imJ_mul, QuaternionAlgebra.algebraMap_eq] at h
-              linear_combination h)).resolve_left h2re
-            have hk0 : α.imK = 0 := (mul_eq_zero.mp (by
-              have h := congrArg QuaternionAlgebra.imK hα2
-              simp only [QuaternionAlgebra.imK_mul, QuaternionAlgebra.algebraMap_eq] at h
-              linear_combination h)).resolve_left h2re
-            have hsq : α.re ^ 2 - c * y ^ 2 = d := by
-              have h := congrArg QuaternionAlgebra.re hα2
-              simp only [QuaternionAlgebra.re_mul, QuaternionAlgebra.algebraMap_eq,
-              hi0, hj0, hk0] at h
-              linear_combination h
-            exact (quaternionAlgebra_four_way_dichotomy h2 hc hd).right.left.mp hQ2_div α.re y hsq
+          have hα_re : α.re = 0 := by_contra fun hre =>
+            (quaternionAlgebra_four_way_dichotomy h2 hc hd).right.left.mp hQ2_div α.re y
+              (by linear_combination quat_re_sq_of_sq_eq_algebraMap h2 hα2 hre)
           have hal0 : albertBiquatForm a b c d ![α.imI, α.imJ, α.imK, y, 1, 0] = 0 := by
-            have h := congrArg QuaternionAlgebra.re (hα2.symm.trans (hpure_sq α hα_re))
+            have h := congrArg QuaternionAlgebra.re (hα2.symm.trans (quat_pure_sq α hα_re))
             simp only [QuaternionAlgebra.algebraMap_eq] at h
             simp only [albertBiquatForm, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
             linear_combination -h
@@ -3311,7 +3263,10 @@ theorem frobenius_real_closed_div_alg_classification {R : Type u} [Field R] [IsR
       have h1 : (x - algebraMap R D z.re) ^ 2 = -(algebraMap R D (z.im ^ 2)) := by
         have hq_exp :
             x ^ 2 - algebraMap R D (2 * z.re) * x + algebraMap R D (z.re ^ 2 + z.im ^ 2) = 0 := by
-          simpa [q, map_add, map_sub, map_mul, map_pow] using hqx0
+          dsimp only [q] at hqx0
+          rw [map_add, map_sub, map_mul, map_pow, Polynomial.aeval_X, Polynomial.aeval_C,
+            Polynomial.aeval_C] at hqx0
+          exact hqx0
         have hcomm : x * algebraMap R D z.re = algebraMap R D z.re * x :=
           (Algebra.commutes z.re x).symm
         calc (x - algebraMap R D z.re) ^ 2
@@ -3390,71 +3345,59 @@ theorem frobenius_real_closed_div_alg_classification {R : Type u} [Field R] [IsR
       have hDp_C : Nonempty (Dplus ≃ₐ[R] C) :=
         hcentral_C (⟨i, hi_mem⟩ : Dplus) (Subtype.ext hi2) fun y => Subtype.ext (y.property i rfl)
       obtain ⟨eDpC⟩ := hDp_C
+      clear instDivDp
+      have hCi : (eDpC ⟨i, hi_mem⟩ : QuadraticAlgebra R (-1) 0) = ⟨0, 1⟩ ∨
+          (eDpC ⟨i, hi_mem⟩ : QuadraticAlgebra R (-1) 0) = ⟨0, -1⟩ := by
+        let ci : QuadraticAlgebra R (-1) 0 := eDpC ⟨i, hi_mem⟩
+        have hsq : ci * ci = -(1 : QuadraticAlgebra R (-1) 0) := by
+          change (eDpC ⟨i, hi_mem⟩) * (eDpC ⟨i, hi_mem⟩) = -1
+          rw [← sq, ← map_pow, show (⟨i, hi_mem⟩ : Dplus) ^ 2 = -1 from Subtype.ext hi2,
+            map_neg, map_one]
+        have hre : ci.re * ci.re - ci.im * ci.im = -1 := by
+          have h1 := congrArg QuadraticAlgebra.re hsq
+          simp only [QuadraticAlgebra.re_mul, QuadraticAlgebra.re_neg,
+            QuadraticAlgebra.re_one] at h1
+          linear_combination h1
+        have him : ci.re * ci.im + ci.im * ci.re = 0 := by
+          have h1 := congrArg QuadraticAlgebra.im hsq
+          simp only [QuadraticAlgebra.im_mul, QuadraticAlgebra.im_neg, QuadraticAlgebra.im_one,
+            neg_zero] at h1
+          linear_combination h1
+        have hre0 : ci.re = 0 := by
+          by_contra hne
+          have him0 : ci.im = 0 :=
+            (mul_eq_zero.mp (by linear_combination him : (2 * ci.re) * ci.im = 0)).resolve_left
+              (mul_ne_zero h2R hne)
+          have hsq0 : ci.re ^ 2 = -1 := by rw [him0] at hre; linear_combination hre
+          linarith [sq_nonneg ci.re]
+        rw [hre0] at hre
+        have him1 : ci.im = 1 ∨ ci.im = -1 := by
+          have : (ci.im - 1) * (ci.im + 1) = 0 := by linear_combination -hre
+          rcases mul_eq_zero.mp this with h | h <;> [left; right] <;> linarith
+        rcases him1 with h | h
+        · left; exact QuadraticAlgebra.ext hre0 h
+        · right; exact QuadraticAlgebra.ext hre0 h
       have hDp_eq : ∀ z : D, i * z = z * i → ∃ a b : R, z = algebraMap R D a + b • i :=
         fun z hz => by
         have hz_mem : z ∈ Dplus := by rw [Subalgebra.mem_centralizer_iff]; rintro _ rfl; exact hz
         let w : QuadraticAlgebra R (-1) 0 := eDpC ⟨z, hz_mem⟩
-        have hCi : (eDpC ⟨i, hi_mem⟩ : QuadraticAlgebra R (-1) 0) = ⟨0, 1⟩ ∨
-            (eDpC ⟨i, hi_mem⟩ : QuadraticAlgebra R (-1) 0) = ⟨0, -1⟩ := by
-          have hsq : (eDpC ⟨i, hi_mem⟩ : QuadraticAlgebra R (-1) 0) *
-              (eDpC ⟨i, hi_mem⟩ : QuadraticAlgebra R (-1) 0) =
-              -(1 : QuadraticAlgebra R (-1) 0) := by
-            change (eDpC ⟨i, hi_mem⟩) * (eDpC ⟨i, hi_mem⟩) = -1
-            rw [← sq, ← map_pow]
-            have : (⟨i, hi_mem⟩ : Dplus) ^ 2 = -1 := Subtype.ext hi2
-            rw [this, map_neg, map_one]
-          have hre := congrArg QuadraticAlgebra.re hsq
-          have him := congrArg QuadraticAlgebra.im hsq
-          let ci : QuadraticAlgebra R (-1) 0 := eDpC ⟨i, hi_mem⟩
-          have hre' : ci.re * ci.re - ci.im * ci.im = -1 := by
-            have h1 : (ci * ci).re = -1 := by
-              simpa only [ci, QuadraticAlgebra.re_neg, QuadraticAlgebra.re_one] using hre
-            simp only [QuadraticAlgebra.re_mul] at h1
-            linear_combination h1
-          have him' : ci.re * ci.im + ci.im * ci.re = 0 := by
-            have h1 : (ci * ci).im = 0 := by
-              simpa only [ci, QuadraticAlgebra.im_neg, QuadraticAlgebra.im_one, neg_zero] using him
-            simp only [QuadraticAlgebra.im_mul] at h1
-            linear_combination h1
-          clear hre him
-          rename' hre' => hre, him' => him
-          have hre0 : (eDpC ⟨i, hi_mem⟩).re = 0 := by
-            by_contra hne
-            have him0 : (eDpC ⟨i, hi_mem⟩).im = 0 := by
-              have hprod : (2 * (eDpC ⟨i, hi_mem⟩).re) * (eDpC ⟨i, hi_mem⟩).im = 0 := by
-                linarith [him]
-              exact (mul_eq_zero.mp hprod).resolve_left (mul_ne_zero h2R hne)
-            rw [him0] at hre; nlinarith [sq_nonneg (eDpC ⟨i, hi_mem⟩).re]
-          rw [hre0] at hre
-          have him1 : (eDpC ⟨i, hi_mem⟩).im = 1 ∨ (eDpC ⟨i, hi_mem⟩).im = -1 := by
-            have : ((eDpC ⟨i, hi_mem⟩).im - 1) * ((eDpC ⟨i, hi_mem⟩).im + 1) = 0 := by nlinarith
-            rcases mul_eq_zero.mp this with h | h <;> [left; right] <;> linarith
-          rcases him1 with h | h
-          · left; exact QuadraticAlgebra.ext hre0 h
-          · right; exact QuadraticAlgebra.ext hre0 h
+        have hstep : ∀ (s : R), (eDpC ⟨i, hi_mem⟩ : QuadraticAlgebra R (-1) 0) = ⟨0, s⟩ →
+            s * s = 1 → ∃ a b : R, z = algebraMap R D a + b • i := fun s hs hs2 => by
+          refine ⟨w.re, s * w.im, ?_⟩
+          have hw_eq :
+              eDpC ⟨z, hz_mem⟩ = algebraMap R C w.re + (s * w.im) • eDpC ⟨i, hi_mem⟩ := by
+            change w = algebraMap R (QuadraticAlgebra R (-1) 0) w.re +
+              (s * w.im) • (eDpC ⟨i, hi_mem⟩ : QuadraticAlgebra R (-1) 0)
+            rw [hs, QuadraticAlgebra.algebraMap_eq]
+            exact QuadraticAlgebra.ext
+              (by change w.re = w.re + (s * w.im) * 0; ring)
+              (by change w.im = 0 + (s * w.im) * s; linear_combination -w.im * hs2)
+          have hback := congrArg (fun u => (eDpC.symm u).val) hw_eq
+          simp only [AlgEquiv.symm_apply_apply, map_add, map_smul, AlgEquiv.commutes] at hback
+          exact hback
         rcases hCi with hiC | hiC
-        · refine ⟨w.re, w.im, ?_⟩
-          have hw_eq : eDpC ⟨z, hz_mem⟩ = algebraMap R C w.re + w.im • eDpC ⟨i, hi_mem⟩ := by
-            change w = algebraMap R (QuadraticAlgebra R (-1) 0) w.re +
-              w.im • (eDpC ⟨i, hi_mem⟩ : QuadraticAlgebra R (-1) 0)
-            rw [hiC, QuadraticAlgebra.algebraMap_eq]
-            exact QuadraticAlgebra.ext
-              (by change w.re = w.re + w.im * 0; ring)
-              (by change w.im = 0 + w.im * 1; ring)
-          have hback := congrArg (fun u => (eDpC.symm u).val) hw_eq
-          simp only [AlgEquiv.symm_apply_apply, map_add, map_smul, AlgEquiv.commutes] at hback
-          exact hback
-        · refine ⟨w.re, -w.im, ?_⟩
-          have hw_eq : eDpC ⟨z, hz_mem⟩ = algebraMap R C w.re + (-w.im) • eDpC ⟨i, hi_mem⟩ := by
-            change w = algebraMap R (QuadraticAlgebra R (-1) 0) w.re +
-              (-w.im) • (eDpC ⟨i, hi_mem⟩ : QuadraticAlgebra R (-1) 0)
-            rw [hiC, QuadraticAlgebra.algebraMap_eq]
-            exact QuadraticAlgebra.ext
-              (by change w.re = w.re + (-w.im) * 0; ring)
-              (by change w.im = 0 + (-w.im) * (-1); ring)
-          have hback := congrArg (fun u => (eDpC.symm u).val) hw_eq
-          simp only [AlgEquiv.symm_apply_apply, map_add, map_smul, AlgEquiv.commutes] at hback
-          exact hback
+        · exact hstep 1 hiC (mul_one 1)
+        · exact hstep (-1) hiC (by ring)
       let j₀ : D := y₀ + i * y₀ * i
       have hi_mul_i : i * i = -1 := by rw [← sq, hi2]
       have hj0_ne : j₀ ≠ 0 := fun h0 => hy₀ (by
@@ -3571,7 +3514,11 @@ private theorem brauerClass_quat_ne_one_of_isRealClosed {R : Type u} [Field R] [
     have := e.toLinearEquiv.finrank_eq
     rw [QuaternionAlgebra.finrank_eq_four, finrank_matrix_eq, Module.finrank_self, mul_one] at this
     exact this
-  have hn2 : n = 2 := by nlinarith
+  have hn2 : n = 2 := by
+    rcases Nat.lt_or_ge n 3 with hlt | hge
+    · interval_cases n <;> first | rfl | omega
+    · have := Nat.mul_le_mul hge hge
+      omega
   subst hn2
   have hH_div := (frobenius_real_closed_div_alg_classification (R := R) R).right.left
   exact ((quaternionAlgebra_four_way_dichotomy h2R hm1R hm1R).right.right.mp hH_div) ⟨e⟩

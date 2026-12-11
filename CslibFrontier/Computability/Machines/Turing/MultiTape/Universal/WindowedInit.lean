@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WindowedBound
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Reverse
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TakeDropUnary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.Degree
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Tactic.Linarith
@@ -53,9 +52,9 @@ open ComputableInO
 
 /-- The windows of radius `t` of the initial configuration. -/
 private lemma extract_initWin (d : Desc) (x : List ℕ) (t : ℕ) :
-    extract t (initWin d x) = (some d.q₀,
+    extract t (initWin d x) = ⟨some d.q₀,
       ⟨0, [some 0].take t, (x.map fun a => some (a + 1)).take (t + 1)⟩ ::
-        List.replicate d.tapes ⟨0, [], []⟩) := by
+        List.replicate d.tapes ⟨0, [], []⟩⟩ := by
   simp [extract, initWin, cut, List.map_replicate]
 
 /-- Taking the first `n` elements of a list, with `n` in unary, in linear time. All uses go through
@@ -230,8 +229,8 @@ private lemma mid_inO : ComputableInO
 /-- The first problem from the intermediate value, in time linear in its encoding plus cubic in the
 length of the description. -/
 private lemma fin_inO : ComputableInO (fun m : MidState =>
-      (⟨m.desc, m.steps, (some m.desc.q₀, ⟨0, [some 0].take m.steps, m.cells.take (m.steps + 1)⟩ ::
-        List.replicate m.desc.tapes ⟨0, [], []⟩)⟩ : Prob))
+      (⟨m.desc, m.steps, ⟨some m.desc.q₀, ⟨0, [some 0].take m.steps, m.cells.take (m.steps + 1)⟩ ::
+        List.replicate m.desc.tapes ⟨0, [], []⟩⟩⟩ : Prob))
     eMid eProb (fun m => (eMid m).length + (descLen m.desc + 1) ^ 3)
     fun m => (eMid m).length + (descLen m.desc + 1) ^ 3 := by
   have pd := eMid_desc_inO
@@ -264,8 +263,8 @@ private lemma fin_inO : ComputableInO (fun m : MidState =>
       (⟨0, if decide (m.steps = 0) then [] else [some 0], m.cells.take (m.steps + 1)⟩ : Tape) ::
         List.replicate m.desc.tapes ⟨0, [], []⟩)
     fun m => rfl
-  refine (((eProb_mk_inO pd pt (hq.prod hw)).mono 512 (fun m => ?_) fun m => ?_).of_enc_eq
-    fun ⟨_, t, _⟩ => by cases t <;> simp [eProb_apply, eProbFields])
+  refine (((eProb_mk_inO pd pt (eWin_mk_inO hq hw)).mono 512 (fun m => ?_) fun m => ?_).of_enc_eq
+    fun ⟨_, t, _⟩ => by cases t <;> simp [eProb_apply, eProbFields, eWin_apply, eWinFields])
   all_goals
     have htapes : m.desc.tapes ≤ descLen m.desc := by
       enc_len [descLen, eDesc_apply]

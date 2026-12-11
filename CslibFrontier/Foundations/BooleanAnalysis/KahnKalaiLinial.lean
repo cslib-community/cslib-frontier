@@ -107,10 +107,7 @@ coordinate `i` with `exp (-(10 * I / V)) ≤ fourierCoeff (fun x => signVal (f x
 `I = totalInfluence (fun x => signVal (f x))` and `V` is the variance. Both hypotheses are
 needed: a constant function has `V = 0`, so the bound reads `exp 0 = 1`, while every degree-one
 coefficient is `0`; the parity of two bits is nonconstant and has no nonzero degree-one
-coefficient. The checked client
-[CslibFrontierTests/BooleanAnalysisMonotoneCoefficient.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisMonotoneCoefficient.lean)
-applies it to the conjunction of two bits, with `V = 3 / 4` and `I ≤ 2`, and gets a squared
-degree-one coefficient of at least `exp(-27)`.
+coefficient.
 
 ## References
 
