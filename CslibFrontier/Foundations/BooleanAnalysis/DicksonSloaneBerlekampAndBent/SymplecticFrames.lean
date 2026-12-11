@@ -8,13 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.AlternatingForms
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 
--- Accesses private `ZMod 2`, alternating-form, and submodule-cardinality helpers.
-import all CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.Basic
-import all CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.AlternatingForms
 import CslibFrontier.Tactic.SumRing
 import Mathlib.LinearAlgebra.Dimension.Constructions
+import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.Tactic.Ring
 
 /-!
@@ -70,6 +69,13 @@ private theorem swapBit_swapBit (k : ℕ) : swapBit (swapBit k) = k := by
 
 private theorem swapBit_injective : Function.Injective swapBit :=
   Function.Involutive.injective swapBit_swapBit
+
+private def altRad {n : ℕ} {B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2}
+    (hB : IsAltSymBilin B) : Submodule (ZMod 2) (Fin n → ZMod 2) where
+  carrier := {u | ∀ v, B u v = 0}
+  zero_mem' v := isAltSymBilin_zero_left hB v
+  add_mem' {u₁ u₂} hu₁ hu₂ v := by rw [isAltSymBilin_add_left hB, hu₁ v, hu₂ v, add_zero]
+  smul_mem' c {u} hu v := by rw [isAltSymBilin_smul_left hB, hu v, mul_zero]
 
 private def IsSympFrameOf {n h : ℕ}
     (B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2)
@@ -916,7 +922,7 @@ private theorem card_altBilin_mul_frames {n h : ℕ} (hh : 2 * h ≤ n) :
       exact ⟨⟨B, v⟩, Finset.mem_sigma.mpr ⟨hBfr.1, mem_filter.mpr ⟨mem_univ _, hBfr.2⟩⟩, rfl⟩
   rw [← h1, ← h2, hbij]
 
-private theorem sloaneBerlekamp_double_count_factor {n h : ℕ} (hh : 2 * h ≤ n) :
+theorem sloaneBerlekamp_double_count_factor {n h : ℕ} (hh : 2 * h ≤ n) :
     (univ.filter fun B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2 =>
       IsAltSymBilin B ∧
       (univ.filter fun u : Fin n → ZMod 2 => ∀ w, B u w = 0).card = 2 ^ (n - 2 * h)).card *

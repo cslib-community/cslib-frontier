@@ -10,9 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.Basic
 public import Mathlib.Data.Nat.Choose.Basic
+public import Mathlib.LinearAlgebra.Dimension.Finrank
 
--- Accesses private `ZMod 2`, Walsh, ANF, and polar-form helpers from `Basic`.
-import all CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.Basic
 import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.DicksonClassification
 import CslibFrontier.Tactic.SumRing
 import Mathlib.LinearAlgebra.Dimension.Constructions
@@ -126,13 +125,16 @@ theorem card_boolAlgDeg_le_two (n : ℕ) :
   simp [hS2_card]
 
 /-- Predicate characterizing an alternating symmetric `𝔽₂`-bilinear form on `𝔽₂ⁿ`. -/
-private structure IsAltSymBilin {n : ℕ}
+structure IsAltSymBilin {n : ℕ}
     (B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2) : Prop where
+  /-- Additivity in the second argument. -/
   add_right : ∀ u v₁ v₂, B u (v₁ + v₂) = B u v₁ + B u v₂
+  /-- Symmetry. -/
   symm : ∀ u v, B u v = B v u
+  /-- Vanishing on the diagonal. -/
   self_zero : ∀ u, B u u = 0
 
-private instance instDecidableIsAltSymBilin {n : ℕ}
+instance instDecidableIsAltSymBilin {n : ℕ}
     (B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2) : Decidable (IsAltSymBilin B) :=
   decidable_of_iff
     ((∀ u v₁ v₂, B u (v₁ + v₂) = B u v₁ + B u v₂) ∧
@@ -140,7 +142,7 @@ private instance instDecidableIsAltSymBilin {n : ℕ}
      (∀ u, B u u = 0))
     ⟨fun ⟨h1, h2, h3⟩ => ⟨h1, h2, h3⟩, fun ⟨h1, h2, h3⟩ => ⟨h1, h2, h3⟩⟩
 
-private theorem isAltSymBilin_add_left {n : ℕ}
+theorem isAltSymBilin_add_left {n : ℕ}
     {B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2} (hB : IsAltSymBilin B)
     (u₁ u₂ v : Fin n → ZMod 2) : B (u₁ + u₂) v = B u₁ v + B u₂ v := by
   rw [hB.symm, hB.add_right, hB.symm v u₁, hB.symm v u₂]
@@ -154,25 +156,25 @@ private theorem isAltSymBilin_zero_right {n : ℕ}
   simp only [zmod2_add_self, zero_add] at h'
   exact h'.symm
 
-private theorem isAltSymBilin_zero_left {n : ℕ}
+theorem isAltSymBilin_zero_left {n : ℕ}
     {B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2} (hB : IsAltSymBilin B)
     (v : Fin n → ZMod 2) : B 0 v = 0 := by
   rw [hB.symm]
   exact isAltSymBilin_zero_right hB v
 
-private theorem isAltSymBilin_smul_left {n : ℕ}
+theorem isAltSymBilin_smul_left {n : ℕ}
     {B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2} (hB : IsAltSymBilin B)
     (c : ZMod 2) (u v : Fin n → ZMod 2) : B (c • u) v = c * B u v := by
   rcases zmod2_eq_zero_or_one c with rfl | rfl
   · simp [isAltSymBilin_zero_left hB]
   · simp
 
-private theorem isAltSymBilin_smul_right {n : ℕ}
+theorem isAltSymBilin_smul_right {n : ℕ}
     {B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2} (hB : IsAltSymBilin B)
     (c : ZMod 2) (u v : Fin n → ZMod 2) : B u (c • v) = c * B u v := by
   rw [hB.symm, isAltSymBilin_smul_left hB, hB.symm]
 
-private theorem isAltSymBilin_sum_left {n : ℕ} {ι : Type*}
+theorem isAltSymBilin_sum_left {n : ℕ} {ι : Type*}
     {B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2} (hB : IsAltSymBilin B)
     (s : Finset ι) (g : ι → Fin n → ZMod 2) (v : Fin n → ZMod 2) :
     B (∑ i ∈ s, g i) v = ∑ i ∈ s, B (g i) v := by
@@ -182,21 +184,14 @@ private theorem isAltSymBilin_sum_left {n : ℕ} {ι : Type*}
   | @insert a s ha ih =>
     rw [Finset.sum_insert ha, Finset.sum_insert ha, isAltSymBilin_add_left hB, ih]
 
-private theorem isAltSymBilin_sum_right {n : ℕ} {ι : Type*}
+theorem isAltSymBilin_sum_right {n : ℕ} {ι : Type*}
     {B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2} (hB : IsAltSymBilin B)
     (u : Fin n → ZMod 2) (s : Finset ι) (g : ι → Fin n → ZMod 2) :
     B u (∑ i ∈ s, g i) = ∑ i ∈ s, B u (g i) := by
   rw [hB.symm, isAltSymBilin_sum_left hB]
   exact sum_congr rfl fun i _ => hB.symm _ _
 
-private def altRad {n : ℕ} {B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2}
-    (hB : IsAltSymBilin B) : Submodule (ZMod 2) (Fin n → ZMod 2) where
-  carrier := {u | ∀ v, B u v = 0}
-  zero_mem' v := isAltSymBilin_zero_left hB v
-  add_mem' {u₁ u₂} hu₁ hu₂ v := by rw [isAltSymBilin_add_left hB, hu₁ v, hu₂ v, add_zero]
-  smul_mem' c {u} hu v := by rw [isAltSymBilin_smul_left hB, hu v, mul_zero]
-
-private theorem card_submodule_eq_pow_finrank {n : ℕ}
+theorem card_submodule_eq_pow_finrank {n : ℕ}
     (S : Submodule (ZMod 2) (Fin n → ZMod 2)) [DecidablePred (· ∈ S)] :
     (univ.filter fun u : Fin n → ZMod 2 => u ∈ S).card =
       2 ^ Module.finrank (ZMod 2) S := by
@@ -327,7 +322,7 @@ private theorem quadPolarForm_quadOfAlt {n : ℕ}
   rw [hswap]
   sum_ring
 
-private theorem card_fiber_weight_of_alt {n h : ℕ} (hh1 : 1 ≤ h) (hhn : 2 * h ≤ n)
+theorem card_fiber_weight_of_alt {n h : ℕ} (hh1 : 1 ≤ h) (hhn : 2 * h ≤ n)
     (B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2) (hB : IsAltSymBilin B)
     (hrad : (univ.filter fun u : Fin n → ZMod 2 => ∀ v, B u v = 0).card = 2 ^ (n - 2 * h)) :
     (univ.filter fun f : (Fin n → ZMod 2) → ZMod 2 =>
