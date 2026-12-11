@@ -11049,6 +11049,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Hastad.Sharp
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ROABP
 public import CslibFrontier.Computability.RandomizedCost
 public import CslibFrontier.Foundations.Combinatorics.Words.Zimin
+public import CslibFrontier.Foundations.Combinatorics.Additive.FiniteFieldSumProduct
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.CuttingPlanes
 public import CslibFrontier.Crypto.Protocols.ChaumBlindRSA.Concrete
 public import CslibFrontier.Algorithms.Lean.CombinatorialAuction.SingleMindedProcurement
@@ -12635,6 +12636,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.
 public import CslibFrontier.Crypto.Protocols.BCS.Basic
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpProg.DelMoveLiveOm
 public import CslibFrontier.Languages.Electrical.NetlistDecomposition
+public import CslibFrontier.Foundations.Combinatorics.Additive.KneserVosperAndMannSchnirelmann
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Ramsey.Interval
 public import CslibFrontier.Foundations.Combinatorics.Sunflower.Implication
 public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Native.Encoding
