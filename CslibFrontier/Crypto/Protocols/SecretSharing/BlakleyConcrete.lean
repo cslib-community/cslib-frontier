@@ -31,12 +31,12 @@ uniform-view privacy, uniform-secret guessing security, and sharp threshold/rank
   vectors are linearly independent (`IsUnit det`), contrasted with `= 1` failure via
   `blakleyConstOneSecretAdv` when `det = 0`
   (`succProbability_blakleySolveOnErrorGame_of_det_eq_zero`).
-* **Concrete threshold privacy (`blakleyAccessScheme_indistinguishableWithin`,
-  `blakleyMSPView_indistinguishableWithin`, `blakleyUniformGuessGame`,
-  `succWithin_blakleyUniformGuess`):** `0`-advantage concrete view indistinguishability for any
-  `T.card ≤ t` over arbitrary `{Resource : Type*} {Within}` (delegating to
-  `accessSchemeView_indistinguishableWithin`), together with exact `|F|⁻¹` uniform-secret guessing
-  security via `Game.succProbability_uniform_bind_le_of_closeTo`.
+* **Concrete uniform-secret guessing (`blakleyUniformGuessGame`,
+  `succWithin_blakleyUniformGuess`):** exact `|F|⁻¹` uniform-secret guessing security for any
+  `T.card ≤ t` over arbitrary `{Resource : Type*} {Within}` via
+  `Game.succProbability_uniform_bind_le_of_closeTo` (concrete view privacy for unauthorized
+  coalitions of `blakleyAccessScheme` and `blakleyMSP` follows directly from
+  `AccessStructure.Concrete.accessSchemeView_indistinguishableWithin`).
 * **Computable separations (`dotProduct_blakley_share_eq`, `blakleyLinearDistinguisher`,
   `blakleyLinearPredictAdversary`, `blakleyShareViewGame`,
   `advantage_blakleyUniformView_authorized`, `advantage_blakleyShareView_of_span_e0`,
@@ -167,53 +167,7 @@ theorem succProbability_blakleySolveOnErrorGame_of_det_eq_zero
 
 end ConcreteReconstruction
 
-section ConcreteViewPrivacy
-
-/-- Concrete `0`-advantage view privacy for `blakleyAccessScheme` under arbitrary
-translation-invariant key sources `Q κ ∈ SourceClass.translationInvariant (Fin (t κ) → F κ)`. -/
-theorem blakleyAccessScheme_indistinguishableWithin {Resource : Type*}
-    {F : ℕ → Type*} [∀ κ, Field (F κ)] {t n : ℕ → ℕ}
-    (params : ∀ κ, BlakleyParams (F κ) (t κ) (n κ))
-    (Q : ∀ κ, PMF (Fin (t κ) → F κ))
-    (hQ : ∀ κ, Q κ ∈ SourceClass.translationInvariant (Fin (t κ) → F κ))
-    (T : ∀ κ, Finset (Fin (n κ))) (hT : ∀ κ, (T κ).card ≤ t κ)
-    (s₀ s₁ : ∀ κ, F κ)
-    (Within : ℕ → Resource → (∀ κ, ((i : T κ) → F κ) → Game) → Prop) :
-    Game.IndistinguishableWithin
-      (accessSchemeViewGame (fun κ => blakleyAccessScheme (params κ)) Q T s₀ s₁ false)
-      (accessSchemeViewGame (fun κ => blakleyAccessScheme (params κ)) Q T s₀ s₁ true)
-      Within (fun _ _ => 0) :=
-  accessSchemeView_indistinguishableWithin
-    (fun κ => blakleyAccessScheme (params κ)) Q T hQ
-    (fun κ => by
-      simp only [blakleyAccessScheme, AccessStructure.threshold_authorized_iff]
-      exact Nat.not_le.mpr (Nat.lt_succ_of_le (hT κ)))
-    s₀ s₁ Within
-
-/-- Concrete `0`-advantage view privacy for the MSP embedding `linearUniformAccessScheme
-(blakleyMSP (params κ))` on any coalition with `(T κ).card ≤ t κ`. -/
-theorem blakleyMSPView_indistinguishableWithin {Resource : Type*}
-    {F : ℕ → Type*} [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)] {t n : ℕ → ℕ}
-    (params : ∀ κ, BlakleyParams (F κ) (t κ) (n κ))
-    (T : ∀ κ, Finset (Fin (n κ))) (hT : ∀ κ, (T κ).card ≤ t κ)
-    (s₀ s₁ : ∀ κ, F κ)
-    (Within : ℕ → Resource →
-      (∀ κ, ((i : T κ) → LinearShare (blakleyMSP (params κ)) i.val) → Game) → Prop) :
-    Game.IndistinguishableWithin
-      (accessSchemeViewGame (fun κ => linearUniformAccessScheme (blakleyMSP (params κ)))
-        (fun κ => PMF.uniformOfFintype (LinearKey (blakleyMSP (params κ)))) T s₀ s₁ false)
-      (accessSchemeViewGame (fun κ => linearUniformAccessScheme (blakleyMSP (params κ)))
-        (fun κ => PMF.uniformOfFintype (LinearKey (blakleyMSP (params κ)))) T s₀ s₁ true)
-      Within (fun _ _ => 0) :=
-  accessSchemeView_indistinguishableWithin
-    (fun κ => linearUniformAccessScheme (blakleyMSP (params κ)))
-    (fun κ => PMF.uniformOfFintype _) T
-    (fun _ => Set.mem_singleton _)
-    (fun κ => by
-      rw [linearUniformAccessScheme_access, blakleyMSP_accessStructure,
-        AccessStructure.threshold_authorized_iff]
-      exact Nat.not_le.mpr (Nat.lt_succ_of_le (hT κ)))
-    s₀ s₁ Within
+section ConcreteGuessing
 
 /-- Uniform-secret guessing game for unbundled normal vectors `normal` and randomness source `Q`:
 samples a uniform secret `s ← uniformOfFintype F` and key `r ← Q κ`, gives the adversary
@@ -257,7 +211,7 @@ theorem succWithin_blakleyUniformGuess {Resource : Type*}
         (blakleyShare (params κ)) (T κ))
       (PMF.uniformOfFintype (↥(T κ) → F κ)) hclose (fun v => ProbComp.eval (adversary κ v))
 
-end ConcreteViewPrivacy
+end ConcreteGuessing
 
 section ConcreteSeparations
 
