@@ -12,9 +12,10 @@ public import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAn
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 
 import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.DicksonNormalForm
+import CslibFrontier.Foundations.Data.ZMod.Two
 import Mathlib.Algebra.CharP.Two
 import Mathlib.LinearAlgebra.Dimension.Constructions
-import Mathlib.LinearAlgebra.Dual.Lemmas
+import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.Tactic.Ring
 
 /-!
@@ -79,7 +80,7 @@ private theorem exists_dicksonNormalForm (n : ℕ) :
                 = (f (u + v) + f u + f v + f 0) + (f 0 + f 0) := by ring
               _ = 0 := by rw [h0, CharTwo.add_self_eq_zero, add_zero]
           map_smul' := fun c u => by
-            rcases zmod2_eq_zero_or_one c with rfl | rfl
+            rcases ZMod.eq_zero_or_one c with rfl | rfl
             · simp [CharTwo.add_self_eq_zero]
             · simp }
       by_cases hℓ : ∀ u, ℓ u = 0
@@ -89,7 +90,7 @@ private theorem exists_dicksonNormalForm (n : ℕ) :
       · -- Subcase 1b: `ℓ` is a nonzero linear functional, so change basis to `⟨u₀⟩ ⊕ ker ℓ`.
         push Not at hℓ
         obtain ⟨u₀, hu₀⟩ := hℓ
-        have hu₀1 : ℓ u₀ = 1 := (zmod2_eq_zero_or_one _).resolve_left hu₀
+        have hu₀1 : ℓ u₀ = 1 := ZMod.eq_one_of_ne_zero hu₀
         have hn : 1 ≤ n := by
           by_contra h0
           have hn0 : n = 0 := by omega
@@ -98,7 +99,7 @@ private theorem exists_dicksonNormalForm (n : ℕ) :
           rw [hu0_zero, map_zero] at hu₀1
           exact zero_ne_one hu₀1
         have hsurj : Function.Surjective ℓ := fun y => by
-          rcases zmod2_eq_zero_or_one y with rfl | rfl
+          rcases ZMod.eq_zero_or_one y with rfl | rfl
           · exact ⟨0, map_zero ℓ⟩
           · exact ⟨u₀, hu₀1⟩
         have hker_dim : Module.finrank (ZMod 2) (LinearMap.ker ℓ) = n - 1 := by
@@ -164,7 +165,7 @@ private theorem exists_dicksonNormalForm (n : ℕ) :
     · -- Case 2: Nonzero polar form; pick a hyperbolic pair `(u, v)` and split off `⟨u, v⟩ ⊕ W`.
       push Not at hzero
       obtain ⟨u, v, huv_ne⟩ := hzero
-      have huv : quadPolarForm f u v = 1 := (zmod2_eq_zero_or_one _).resolve_left huv_ne
+      have huv : quadPolarForm f u v = 1 := ZMod.eq_one_of_ne_zero huv_ne
       let φ : (Fin n → ZMod 2) →ₗ[ZMod 2] (ZMod 2 × ZMod 2) :=
         { toFun := fun w => (quadPolarForm f w v, quadPolarForm f w u)
           map_add' := fun _ _ => by ext <;> simp [quadPolarForm_add_left hf]
@@ -335,11 +336,11 @@ private theorem exists_dicksonNormalForm (n : ℕ) :
           rw [quadPolarForm_smul_left, quadPolarForm_symm, quadPolarForm_smul_left,
             quadPolarForm_symm f v u, huv, mul_one]
         have hfa : f (a • u) = a * α + f 0 := by
-          rcases zmod2_eq_zero_or_one a with ha | ha
+          rcases ZMod.eq_zero_or_one a with ha | ha
           · simp [ha]
           · simp [ha, α, CharTwo.add_cancel_right]
         have hfb : f (b • v) = b * β + f 0 := by
-          rcases zmod2_eq_zero_or_one b with hb | hb
+          rcases ZMod.eq_zero_or_one b with hb | hb
           · simp [hb]
           · simp [hb, β, CharTwo.add_cancel_right]
         unfold quadPolarForm at hp
@@ -452,8 +453,8 @@ theorem existsUnique_dicksonNormalForm {n : ℕ} (f : (Fin n → ZMod 2) → ZMo
         simp only [Bool.false_eq_true, ↓reduceIte] at hw₁ hw₂
         have hpos : 0 < 2 ^ (n - 1 - h₂) := Nat.pow_pos (by omega)
         have hle : 2 ^ (n - 1 - h₂) ≤ 2 ^ (n - 1) := Nat.pow_le_pow_right (by omega) (by omega)
-        rcases zmod2_eq_zero_or_one c₁ with rfl | rfl <;>
-          rcases zmod2_eq_zero_or_one c₂ with rfl | rfl
+        rcases ZMod.eq_zero_or_one c₁ with rfl | rfl <;>
+          rcases ZMod.eq_zero_or_one c₂ with rfl | rfl
         · rfl
         · exfalso
           simp only [↓reduceIte, one_ne_zero] at hw₁ hw₂
@@ -515,9 +516,9 @@ theorem quadratic_boolWalshSum_spectrum {n h : ℕ} {f : (Fin n → ZMod 2) → 
     · intro hall
       rw [ite_eq_left hall]
       refine mul_ne_zero (mul_ne_zero ?_ (pow_ne_zero _ (by decide))) ?_
-      · rcases zmod2_eq_zero_or_one c with rfl | rfl <;> decide
+      · rcases ZMod.eq_zero_or_one c with rfl | rfl <;> decide
       · exact Finset.prod_ne_zero_iff.mpr fun i _ => by
-          rcases zmod2_eq_zero_or_one (β ⟨2 * i.val, by omega⟩ * β ⟨2 * i.val + 1, by omega⟩)
+          rcases ZMod.eq_zero_or_one (β ⟨2 * i.val, by omega⟩ * β ⟨2 * i.val + 1, by omega⟩)
             with h' | h' <;> rw [h'] <;> decide
   have hg_rad_val : ∀ v ∈ polarRadical g hg,
       g v + g 0 = if ε then if hε : 2 * h < n then v ⟨2 * h, hε⟩ else 0 else 0 := fun v hv' => by
@@ -628,7 +629,7 @@ theorem quadratic_boolWalshSum_spectrum {n h : ℕ} {f : (Fin n → ZMod 2) → 
     let β := (dualLinearEquiv L).symm α
     have hα : dualLinearEquiv L β = α := (dualLinearEquiv L).apply_symm_apply α
     have hsign_ne : zmod2Sign (dotProduct b β) ≠ 0 := by
-      rcases zmod2_eq_zero_or_one (dotProduct b β) with h' | h' <;> rw [h'] <;> decide
+      rcases ZMod.eq_zero_or_one (dotProduct b β) with h' | h' <;> rw [h'] <;> decide
     rw [hwf_eq α, mul_ne_zero_iff, and_iff_right hsign_ne, hg_nz β]
     constructor
     · intro hall u hu
@@ -665,7 +666,7 @@ theorem quadratic_boolWalshSum_spectrum {n h : ℕ} {f : (Fin n → ZMod 2) → 
       refine ⟨mem_univ _, ?_⟩
       rw [boolWalshSum_affine L b hfg β]
       refine mul_ne_zero ?_ hβ.2
-      rcases zmod2_eq_zero_or_one (dotProduct b β) with h' | h' <;> rw [h'] <;> decide
+      rcases ZMod.eq_zero_or_one (dotProduct b β) with h' | h' <;> rw [h'] <;> decide
   have hf_sq : ∀ α : Fin n → ZMod 2,
       boolWalshSum f α ≠ 0 → boolWalshSum f α ^ 2 = (2 : ℤ) ^ (2 * n - 2 * h) := fun α hne => by
     have hw := hwf_eq α

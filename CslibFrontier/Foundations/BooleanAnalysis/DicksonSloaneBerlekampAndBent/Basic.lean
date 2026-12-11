@@ -112,7 +112,7 @@ instance instDecidableIsBent {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2) : Dec
 private theorem zmod2_add_self (a : ZMod 2) : a + a = 0 := by
   fin_cases a <;> rfl
 
-theorem zmod2_eq_zero_or_one (a : ZMod 2) : a = 0 ∨ a = 1 := by
+private theorem zmod2_eq_zero_or_one (a : ZMod 2) : a = 0 ∨ a = 1 := by
   fin_cases a
   · exact Or.inl rfl
   · exact Or.inr rfl

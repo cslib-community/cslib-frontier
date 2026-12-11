@@ -13,11 +13,10 @@ public import Mathlib.Data.Nat.Choose.Basic
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 
 import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.DicksonClassification
+import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.CharP.Two
 import Mathlib.FieldTheory.Finiteness
-import Mathlib.LinearAlgebra.Dimension.Constructions
-import Mathlib.LinearAlgebra.Dual.Lemmas
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -167,7 +166,7 @@ theorem isAltSymBilin_zero_left {n : ℕ}
 theorem isAltSymBilin_smul_left {n : ℕ}
     {B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2} (hB : IsAltSymBilin B)
     (c : ZMod 2) (u v : Fin n → ZMod 2) : B (c • u) v = c * B u v := by
-  rcases zmod2_eq_zero_or_one c with rfl | rfl
+  rcases ZMod.eq_zero_or_one c with rfl | rfl
   · simp [isAltSymBilin_zero_left hB]
   · simp
 
@@ -399,7 +398,7 @@ theorem card_fiber_weight_of_alt {n h : ℕ} (hh1 : 1 ≤ h) (hhn : 2 * h ≤ n)
           | @insert i s hi ih =>
             rw [Finset.sum_insert hi, Finset.sum_insert hi, hlin, ih]
             congr 1
-            rcases zmod2_eq_zero_or_one (x i) with h0 | h1
+            rcases ZMod.eq_zero_or_one (x i) with h0 | h1
             · simp [h0, CharTwo.add_self_eq_zero]
             · simp [h1, α]
         conv_lhs => rw [hx]
@@ -516,7 +515,7 @@ theorem card_fiber_weight_of_alt {n h : ℕ} (hh1 : 1 ≤ h) (hhn : 2 * h ≤ n)
       rw [hfeq x]
       congr 1
       have h2pos : (0 : ℤ) < (2 : ℤ) ^ (n - h) := by positivity
-      rcases zmod2_eq_zero_or_one c with rfl | rfl
+      rcases ZMod.eq_zero_or_one c with rfl | rfl
       · rw [zmod2Sign_zero, one_mul] at hws
         simp [hws]
       · rw [zmod2Sign_one, neg_one_mul] at hws

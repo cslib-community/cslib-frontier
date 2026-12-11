@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.Basic
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 
+import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.CharP.Two
 import Mathlib.LinearAlgebra.Dimension.Constructions
@@ -688,7 +689,7 @@ theorem dicksonNormalForm_weight (hv : ValidDicksonTriple n h ε c) (hn : 1 ≤ 
         zmod2Sign c * (2 : ℤ) ^ (n - h) := by
       simpa [zmod2Sign_zero] using boolWalshSum_dicksonNormalForm hv 0
     have hsub_eq : n - 1 - h = (n - h) - 1 := by omega
-    rcases zmod2_eq_zero_or_one c with rfl | rfl
+    rcases ZMod.eq_zero_or_one c with rfl | rfl
     · simp only [zmod2Sign_zero, one_mul] at hval
       simp only [Bool.false_eq_true, ↓reduceIte]
       rw [hsub_eq]

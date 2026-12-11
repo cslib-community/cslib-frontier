@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.AlternatingForms
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 
+import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.CharP.Two
 import Mathlib.LinearAlgebra.Dimension.Constructions
@@ -119,13 +120,13 @@ private theorem card_sympFrames_of_alt {n h : ℕ} (hh : 2 * h ≤ n) :
     have hfiber_e0 : ∀ e₀ : Fin n → ZMod 2, (∃ w, B e₀ w ≠ 0) →
         (univ.filter fun d₀ : Fin n → ZMod 2 => B e₀ d₀ = 1).card = 2 ^ (n - 1) := by
       rintro e₀ ⟨w₀, hw₀⟩
-      have hw₀1 : B e₀ w₀ = 1 := (zmod2_eq_zero_or_one _).resolve_left hw₀
+      have hw₀1 : B e₀ w₀ = 1 := ZMod.eq_one_of_ne_zero hw₀
       let ℓ : (Fin n → ZMod 2) →ₗ[ZMod 2] ZMod 2 :=
         { toFun := fun w => B e₀ w
           map_add' := fun w₁ w₂ => hB.add_right e₀ w₁ w₂
           map_smul' := fun c w => isAltSymBilin_smul_right hB c e₀ w }
       have hsurj : Function.Surjective ℓ := fun y => by
-        rcases zmod2_eq_zero_or_one y with rfl | rfl
+        rcases ZMod.eq_zero_or_one y with rfl | rfl
         · exact ⟨0, map_zero ℓ⟩
         · exact ⟨w₀, hw₀1⟩
       have hker : Module.finrank (ZMod 2) (LinearMap.ker ℓ) = n - 1 := by
@@ -449,7 +450,7 @@ private theorem card_linearIndependent_tuples (n m : ℕ) (hm : m ≤ n)
             rw [Fin.sum_univ_castSucc] at hg
             have hgw : g (Fin.last k) = 0 := by
               by_contra hne
-              have h1 : g (Fin.last k) = 1 := (zmod2_eq_zero_or_one _).resolve_left hne
+              have h1 : g (Fin.last k) = 1 := ZMod.eq_one_of_ne_zero hne
               rw [h1, one_smul] at hg
               have hw_eq : w = ∑ i : Fin k, g i.castSucc • u i := by
                 ext j
