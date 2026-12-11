@@ -6136,6 +6136,7 @@ public import CslibFrontier.Foundations.Analysis.Lattice.Covolume
 public import CslibFrontier.GameTheory.Strategic.Universality.Realize
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Restriction
 public import CslibFrontier.Foundations.Combinatorics.PermutationPattern.ColumnPattern
+public import CslibFrontier.Languages.Electrical.PhasorCircuit
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Host.Slow
 public import CslibFrontier.Computability.Distributed.SetAgreement.AtomicSnapshot.TraceSteps
 public import CslibFrontier.Crypto.Computational.RLWE.BFV.Basic
@@ -6887,6 +6888,7 @@ public import CslibFrontier.Computability.WordRAM.Power
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Degree
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.MXCircuit
 public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Confluence
+public import CslibFrontier.Languages.Electrical.LosslessModes
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.Input
 public import CslibFrontier.Crypto.Computational.GoldreichLevin.WordListDecoder
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Version2

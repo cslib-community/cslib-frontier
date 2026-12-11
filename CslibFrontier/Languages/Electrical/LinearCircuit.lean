@@ -224,12 +224,28 @@ branch (`< branches.length`, 0-based). -/
 /-! ### Kirchhoff semantics -/
 
 /-- The potential of node `k`: `0` for the ground `k = 0`, and `φ (k - 1)` for `1 ≤ k ≤ n`. (A
-well-formed netlist names no other node.) -/
-@[expose] def potential {n : ℕ} (φ : Fin n → ℝ) (k : ℕ) : ℝ :=
+well-formed netlist names no other node.) The values are real for the time-domain semantics and
+complex for a phasor (frequency-domain) semantics. -/
+@[expose] def potential {α : Type*} [Zero α] {n : ℕ} (φ : Fin n → α) (k : ℕ) : α :=
   if h : k ≠ 0 ∧ k - 1 < n then φ ⟨k - 1, h.2⟩ else 0
 
+/-- The potential of node `p` as a sum over the nodes, one indicator term per node. -/
+theorem potential_eq_sum {K : Type*} [AddCommMonoid K] {n : ℕ} (φ : Fin n → K) (p : ℕ) :
+    potential φ p = ∑ k : Fin n, if p = k.val + 1 then φ k else 0 := by
+  unfold potential
+  split_ifs with h
+  · rw [Finset.sum_eq_single ⟨p - 1, h.2⟩]
+    · simp only [show (⟨p - 1, h.2⟩ : Fin n).val + 1 = p by simp only; omega, ↓reduceIte]
+    · intro j _ hj
+      have : p ≠ j.val + 1 := fun hp => hj (Fin.ext (by simp; omega))
+      simp [this]
+    · simp
+  · refine (Finset.sum_eq_zero fun j _ => ?_).symm
+    have : p ≠ j.val + 1 := fun hp => h ⟨by omega, by omega⟩
+    simp [this]
+
 /-- The value of an input port, `0` for `none`. -/
-@[expose] def inputValue {m : ℕ} (w : Fin m → ℝ) : Option ℕ → ℝ
+@[expose] def inputValue {α : Type*} [Zero α] {m : ℕ} (w : Fin m → α) : Option ℕ → α
   | none => 0
   | some k => if h : k < m then w ⟨k, h⟩ else 0
 
@@ -386,28 +402,20 @@ end Netlist
 
 section Rows
 
-variable {n nb : ℕ} (φ : Fin n → ℝ) (i : Fin nb → ℝ)
+variable {K : Type*} [Field K] [CharZero K] {n nb : ℕ} (φ : Fin n → K) (i : Fin nb → K)
 
+omit [CharZero K] in
 private theorem sum_indicator_eq_potential (p : ℕ) :
-    ∑ j : Fin n, ((if p = j.val + 1 then 1 else 0 : ℚ) : ℝ) * φ j = potential φ p := by
-  unfold potential
-  split_ifs with h
-  · rw [Finset.sum_eq_single ⟨p - 1, h.2⟩]
-    · have hp : (if p = (⟨p - 1, h.2⟩ : Fin n).val + 1 then (1 : ℚ) else 0) = 1 := by
-        simp only [ite_eq_left_iff, zero_ne_one, imp_false, not_not]; omega
-      rw [hp, Rat.cast_one, one_mul]
-    · intro j _ hj
-      have : p ≠ j.val + 1 := fun hp => hj (Fin.ext (by simp; omega))
-      simp [this]
-    · simp
-  · refine Finset.sum_eq_zero fun j _ => ?_
-    have : p ≠ j.val + 1 := fun hp => h ⟨by omega, by omega⟩
-    simp [this]
+    ∑ j : Fin n, ((if p = j.val + 1 then 1 else 0 : ℚ) : K) * φ j = potential φ p := by
+  rw [potential_eq_sum]
+  exact Finset.sum_congr rfl fun j _ => by split_ifs <;> simp
 
-private theorem sum_vrow (p q : ℕ) :
-    ∑ j : Fin (n + nb), (vrow n p q j : ℝ) * Fin.append φ i j = potential φ p - potential φ q := by
+/-- The voltage row `vrow n p q` applied to the unknowns `(φ, i)` is the voltage
+`φ_p - φ_q`, over any field of characteristic `0`. -/
+theorem sum_vrow (p q : ℕ) :
+    ∑ j : Fin (n + nb), (vrow n p q j : K) * Fin.append φ i j = potential φ p - potential φ q := by
   rw [Fin.sum_univ_add, Finset.sum_eq_zero (s := Finset.univ) (f := fun j : Fin nb =>
-    (vrow n p q (Fin.natAdd n j) : ℝ) * Fin.append φ i (Fin.natAdd n j)), add_zero,
+    (vrow n p q (Fin.natAdd n j) : K) * Fin.append φ i (Fin.natAdd n j)), add_zero,
     ← sum_indicator_eq_potential φ p, ← sum_indicator_eq_potential φ q, ← Finset.sum_sub_distrib]
   · refine Finset.sum_congr rfl fun j _ => ?_
     simp only [Fin.append_left, vrow, Fin.val_castAdd, j.is_lt, ↓reduceIte, Rat.cast_sub,
@@ -415,8 +423,10 @@ private theorem sum_vrow (p q : ℕ) :
   · intro j _
     simp [vrow]
 
-private theorem sum_crow (b : Fin nb) :
-    ∑ j : Fin (n + nb), (crow n b j : ℝ) * Fin.append φ i j = i b := by
+/-- The current row `crow n b` applied to the unknowns `(φ, i)` is the current `i b`, over any
+field of characteristic `0`. -/
+theorem sum_crow (b : Fin nb) :
+    ∑ j : Fin (n + nb), (crow n b j : K) * Fin.append φ i j = i b := by
   rw [Fin.sum_univ_add, Finset.sum_eq_zero, zero_add, Finset.sum_eq_single b]
   · simp [crow]
   · intro j _ hj
