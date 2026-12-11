@@ -15,6 +15,7 @@ public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Foundations.Data.BitString.Parity
 public import CslibFrontier.Foundations.Data.BitString.Threshold
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import CslibFrontier.Computability.Circuit.Boolean.PopulationCount
 import CslibFrontier.Computability.Circuit.FanIn
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Tactic.FinIndex
@@ -44,7 +45,8 @@ projections `bregmanProject δ' w x = min (1 / (δ' 2 ^ n)) (c * w x)` yields:
    a `2 δ`-dense hard-core measure (`exists_isHardCoreMeasure_two_mul`), cutting the boosting round
    complexity from `1 / (ε² δ²)` to `log(1 / δ) / ε²`.
 2. **Factor-of-`2` optimal density:** a `δ`-hard function against circuits of size
-   `T s + 2 + 2 T (T + 2)` yields a hard-core measure of density `2 δ` (`IsHardCoreMeasure`) and,
+   `T s + min (2(T+1)²) (476(T+1))` yields a hard-core measure of density `2 δ`
+   (`IsHardCoreMeasure`) and,
    via `CslibFrontier/Computability/Circuit/Boolean/HardCore/Set.lean`, a hard-core `Finset` of
    density `2 δ` (`exists_isHardCoreSet_two_mul`), as well as a `(1 - 2 δ) ^ k` Yao XOR lemma
    (`card_eq_xorPower_div_le_two_mul`).
@@ -1080,7 +1082,7 @@ theorem le_card_eq_bregmanBoostBestThreshold (f : BooleanFunction n) {T : ℕ}
     (nonempty_range_iff.2 (by omega))).2 j (mem_range.mpr (by omega))
 
 /-- Core boosting step combining per-round strict-advantage predictors into a threshold predictor
-with complexity `≤ T s + (2 + T (2 (T + 2)))` beating `1 - δ` overall. -/
+with complexity `≤ T s + min (2(T+1)²) (476(T+1))` beating `1 - δ` overall. -/
 private theorem bregmanBoost_threshold_of_round_spec (f : BooleanFunction n)
     (next : (BitString n → ℝ) → BooleanFunction n) {s T : ℕ} {δ ε : ℝ} (hδ0 : 0 < δ)
     (hδ1 : δ ≤ 1 / 2) (hε : 0 < ε) (hT0 : 1 ≤ T) (hT : 2 * Real.log (1 / (2 * δ)) ≤ ε ^ 2 * T)
@@ -1093,7 +1095,8 @@ private theorem bregmanBoost_threshold_of_round_spec (f : BooleanFunction n)
       (fun l : Fin T => bregmanBoostPredictor f next (2 * δ) ε l.val)
     let g : BooleanFunction n := fun x =>
       threshold T j fun l : Fin T => bregmanBoostPredictor f next (2 * δ) ε l.val x
-    j ≤ T + 1 ∧ complexity interpretation (single g) ≤ T * s + (2 + T * (2 * (T + 2))) ∧
+    j ≤ T + 1 ∧
+      complexity interpretation (single g) ≤ T * s + min (2 + T * (2 * (T + 2))) (476 * (T + 1)) ∧
       1 - δ < (#{x | g x = f x} : ℝ) / 2 ^ n := by
   have hδ'0 : 0 < 2 * δ := by positivity
   have hδ'1 : 2 * δ ≤ 1 := by linarith
@@ -1105,20 +1108,20 @@ private theorem bregmanBoost_threshold_of_round_spec (f : BooleanFunction n)
   let j := bregmanBoostBestThreshold f hvec
   let g : BooleanFunction n := fun x => threshold T j fun l => hvec l x
   exact ⟨bregmanBoostBestThreshold_le f hvec,
-    complexity_threshold_pi_le_of_le hvec fun l => (hround l.val l.isLt).1,
+    complexity_threshold_pi_le_min_of_le hvec fun l => (hround l.val l.isLt).1,
     lt_of_lt_of_le hgt₀ (div_le_div_of_nonneg_right
       (Nat.cast_le.mpr (le_card_eq_bregmanBoostBestThreshold f hvec hj₀)) (by positivity))⟩
 
 /-- **Holenstein's optimal-density hard-core lemma** ([Holenstein2005], Lemma 2.1;
 [BarakHardtKale2009]), measure form: let `0 < δ ≤ 1 / 2`, `0 < ε`, and `1 ≤ T` with
 `2 log (1 / (2 δ)) ≤ ε ^ 2 * T`. If every De Morgan circuit of complexity at most
-`T s + (2 + T (2 (T + 2)))` agrees with `f` on at most a `1 - δ` fraction of the inputs, then `f`
+`T s + min (2(T+1)²) (476(T+1))` agrees with `f` on at most a `1 - δ` fraction of inputs, then `f`
 has a hard-core measure of **optimal density `2 δ`** against circuits of size `s` with advantage
 `ε`. -/
 theorem exists_isHardCoreMeasure_two_mul {f : BooleanFunction n} {s T : ℕ} {δ ε : ℝ} (hδ : 0 < δ)
     (hδ1 : δ ≤ 1 / 2) (hε : 0 < ε) (hT0 : 1 ≤ T) (hT : 2 * Real.log (1 / (2 * δ)) ≤ ε ^ 2 * T)
     (hf : ∀ g : BooleanFunction n,
-      complexity interpretation (single g) ≤ T * s + (2 + T * (2 * (T + 2))) →
+      complexity interpretation (single g) ≤ T * s + min (2 + T * (2 * (T + 2))) (476 * (T + 1)) →
         (#{x | g x = f x} : ℝ) / 2 ^ n ≤ 1 - δ) :
     ∃ M, IsHardCoreMeasure f s (2 * δ) ε M := by
   by_contra hno
@@ -1147,7 +1150,7 @@ theorem exists_isHardCoreSet_two_mul {f : BooleanFunction n} {s T : ℕ} {δ ε 
     (hδ1 : δ < 1 / 2) (hε : 0 < ε) (hγ : 0 < γ) (hγ1 : γ ≤ 1)
     (hT : 2 * Real.log (1 / (2 * δ)) ≤ ε ^ 2 * T)
     (hf : ∀ g : BooleanFunction n,
-      complexity interpretation (single g) ≤ T * s + (2 + T * (2 * (T + 2))) →
+      complexity interpretation (single g) ≤ T * s + min (2 + T * (2 * (T + 2))) (476 * (T + 1)) →
         (#{x | g x = f x} : ℝ) / 2 ^ n ≤ 1 - δ)
     (hcount : ((computableFunctions n s).ncard + 1) *
       Real.exp (-2 * (γ * (2 * δ) * (1 - 2 * δ)) ^ 2 * 2 ^ n) < 1) :
@@ -1171,7 +1174,8 @@ theorem card_eq_xorPower_div_le_two_mul {f : BooleanFunction n} {s T : ℕ} {δ 
     (hδ1 : δ ≤ 1 / 2) (hε : 0 < ε) (hε' : ε ≤ 1 / 2) (hT0 : 1 ≤ T)
     (hT : 2 * Real.log (1 / (2 * δ)) ≤ ε ^ 2 * T)
     (hf : ∀ g : BooleanFunction n,
-      complexity interpretation (single g) ≤ T * (s + 3) + (2 + T * (2 * (T + 2))) →
+      complexity interpretation (single g) ≤
+        T * (s + 3) + min (2 + T * (2 * (T + 2))) (476 * (T + 1)) →
         (#{x | g x = f x} : ℝ) / 2 ^ n ≤ 1 - δ)
     (k : ℕ) {g : BooleanFunction (k * n)} (hg : complexity interpretation (single g) ≤ s) :
     (#{x | g x = xorPower f k x} : ℝ) / 2 ^ (k * n) ≤
@@ -1185,7 +1189,8 @@ theorem isAverageCaseHard_xorPower_two_mul {f : BooleanFunction n} {s T : ℕ} {
     (hδ : 0 < δ) (hδ1 : δ ≤ 1 / 2) (hε : 0 < ε) (hε' : ε ≤ 1 / 2) (hT0 : 1 ≤ T)
     (hT : 2 * Real.log (1 / (2 * δ)) ≤ ε ^ 2 * T)
     (hf : ∀ g : BooleanFunction n,
-      complexity interpretation (single g) ≤ T * (s + 3) + (2 + T * (2 * (T + 2))) →
+      complexity interpretation (single g) ≤
+        T * (s + 3) + min (2 + T * (2 * (T + 2))) (476 * (T + 1)) →
         (#{x | g x = f x} : ℝ) / 2 ^ n ≤ 1 - δ)
     {k : ℕ} (hk : (ε + (1 / 2 - ε) * (1 - 2 * δ) ^ k) * s ≤ 1) :
     IsAverageCaseHard (xorPower f k) s := fun _ hg => by
@@ -1323,7 +1328,7 @@ theorem bregmanBoost_exists_threshold_agree_gt (f : BooleanFunction n)
 complexity at most `s` beating `1 / 2 + ε` on `M`, the first `T` round measures of
 Bregman-projected smooth boosting (`2 log (1 / (2 δ)) ≤ ε ^ 2 * T`) either include a `2 δ`-dense
 `IsHardCoreMeasure`, or the threshold of the `T` round predictors at the index
-`bregmanBoostBestThreshold` has complexity at most `T s + (2 + T (2 (T + 2)))` and beats `1 - δ`
+`bregmanBoostBestThreshold` costs at most `T s + min (2(T+1)²) (476(T+1))` and beats `1 - δ`
 overall. -/
 theorem exists_isHardCoreMeasure_or_bregmanBoost (f : BooleanFunction n)
     (next : (BitString n → ℝ) → BooleanFunction n) {s T : ℕ} {δ ε : ℝ} (hδ0 : 0 < δ)
@@ -1337,7 +1342,8 @@ theorem exists_isHardCoreMeasure_or_bregmanBoost (f : BooleanFunction n)
         (fun l : Fin T => bregmanBoostPredictor f next (2 * δ) ε l.val)
       let g : BooleanFunction n := fun x =>
         threshold T j fun l : Fin T => bregmanBoostPredictor f next (2 * δ) ε l.val x
-      j ≤ T + 1 ∧ complexity interpretation (single g) ≤ T * s + (2 + T * (2 * (T + 2))) ∧
+      j ≤ T + 1 ∧
+        complexity interpretation (single g) ≤ T * s + min (2 + T * (2 * (T + 2))) (476 * (T + 1)) ∧
         1 - δ < (#{x | g x = f x} : ℝ) / 2 ^ n := by
   by_cases hhc : ∃ t < T, IsHardCoreMeasure f s (2 * δ) ε (bregmanBoostMeasure f next (2 * δ) ε t)
   · exact Or.inl hhc
