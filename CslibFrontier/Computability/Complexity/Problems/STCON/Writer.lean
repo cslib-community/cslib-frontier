@@ -126,33 +126,14 @@ private theorem reachesOut_rows {N : ℕ}
       ((List.range N).flatMap fun r =>
         (List.range N).map (entryOf guard₁ pos₁ guard₂ pos₂ test I r)) ∧
       ∀ x ∈ regs, x ≤ B := by
-  have hreg : ∀ {r c : ℕ}, r ≤ B → c ≤ B → ∀ z ∈ [I.n, (I.s : ℕ), (I.t : ℕ), r, c], z ≤ B :=
-    fun hr hc => I.regs_le hnB hr hc
-  have hcode₁ : (W).CodeAt 21 (forCode 21 3 numV 24 34) := codeAt_of_prefix ⟨_, rfl⟩
-  have hcode₂ : (W).CodeAt 24 (forCode 24 4 numV 27 23) := codeAt_of_prefix ⟨_, rfl⟩
-  obtain ⟨regs, hreach, x, rfl, -, hx⟩ := reachesOut_forCode (w := I.encode)
-    (N := N) (o := fun r => (List.range N).map (entryOf guard₁ pos₁ guard₂ pos₂ test I r))
-    hcode₁ (fun r regs => ∃ x, regs = [I.n, I.s, I.t, r, x] ∧ r ≤ N ∧ x ≤ N) hB
-    (by
-      rintro r regs ⟨x, rfl, hr, hx⟩
-      exact ⟨rfl, hN r x, by simp, hreg (hr.trans hB) (hx.trans hB)⟩)
-    (by
-      rintro r hr regs ⟨x, rfl, -, hx⟩
-      obtain ⟨regs', hreach, rfl, -⟩ := reachesOut_forCode (w := I.encode)
-        (N := N) (o := fun c => [entryOf guard₁ pos₁ guard₂ pos₂ test I r c]) hcode₂
-        (fun c regs => regs = [I.n, I.s, I.t, r, c] ∧ c ≤ N) hB
-        (by
-          rintro c regs ⟨rfl, hc⟩
-          exact ⟨rfl, hN r c, by simp, hreg (hr.le.trans hB) (hc.trans hB)⟩)
-        (by
-          rintro c hc regs ⟨rfl, -⟩
-          have hb := hreg (hr.le.trans hB) (hc.le.trans hB)
-          exact ⟨_, reachesOut_entry I hb, rfl, hb, by simp, by omega⟩)
-        [I.n, I.s, I.t, r, x] (hreg (hr.le.trans hB) (hx.trans hB)) ⟨by simp, by omega⟩
-      refine ⟨_, ?_, rfl, hreg (hr.le.trans hB) hB, N, by simp, by omega, le_rfl⟩
-      rwa [← List.map_eq_flatMap] at hreach)
-    [I.n, I.s, I.t, i₀, 0] (hreg hi₀ (Nat.zero_le _)) ⟨0, by simp, by omega, by omega⟩
-  exact ⟨_, hreach, hreg hB (hx.trans hB)⟩
+  simpa only [List.map_eq_flatMap] using reachesOut_nestedForCode
+    (fun r c => [I.n, I.s, I.t, r, c])
+    (fun r c => [entryOf guard₁ pos₁ guard₂ pos₂ test I r c])
+    (codeAt_of_prefix ⟨_, rfl⟩) (codeAt_of_prefix ⟨_, rfl⟩)
+    (fun _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ => rfl) (fun _ _ _ => rfl) hN
+    (fun hr hc => I.regs_le hnB (hr.trans hB) (hc.trans hB))
+    (fun r hr c hc => reachesOut_entry I (I.regs_le hnB (hr.le.trans hB) (hc.le.trans hB)))
+    (I.regs_le hnB hi₀ (Nat.zero_le _))
 
 /-- A loop at `b` whose body emits `true` writes the unary number `M`. -/
 private theorem reachesOut_ones {b M : ℕ} {e : Expr} (hc : (W).CodeAt b (forCode b 3 e (b + 3)
@@ -160,21 +141,10 @@ private theorem reachesOut_ones {b M : ℕ} {e : Expr} (hc : (W).CodeAt b (forCo
     (he : ∀ u, e.eval [I.n, I.s, I.t, u, 0] = M) (hnB : I.n ≤ B) (hM : M ≤ B) {i : ℕ}
     (hi : i ≤ B) :
     (W).ReachesOut I.encode ((W).Active B) (b, [I.n, I.s, I.t, i, 0])
-      (b + 4, [I.n, I.s, I.t, M, 0]) (List.replicate M true) := by
-  have hreg : ∀ {u : ℕ}, u ≤ B → ∀ z ∈ [I.n, (I.s : ℕ), (I.t : ℕ), u, 0], z ≤ B :=
-    fun hu => I.regs_le hnB hu (Nat.zero_le _)
-  obtain ⟨_, hr, rfl, -⟩ := reachesOut_forCode (w := I.encode) (N := M)
-    (o := fun _ => [true]) hc (fun u regs => regs = [I.n, I.s, I.t, u, 0] ∧ u ≤ M) hM
-    (by
-      rintro u regs ⟨rfl, hu⟩
-      exact ⟨rfl, he u, by simp, hreg (hu.trans hM)⟩)
-    (by
-      rintro u hu regs ⟨rfl, -⟩
-      exact ⟨_, ReachesOut.emit hemit (hreg (hu.le.trans hM)) (ReachesOut.refl _), rfl,
-        hreg (hu.le.trans hM), by simp, by omega⟩)
-    [I.n, I.s, I.t, i, 0] (hreg hi) ⟨by simp, by omega⟩
-  simpa only [List.flatMap_def, List.map_const', List.length_range,
-    List.flatten_replicate_singleton] using hr
+      (b + 4, [I.n, I.s, I.t, M, 0]) (List.replicate M true) :=
+  reachesOut_forCode_emit (fun u => [I.n, I.s, I.t, u, 0]) hc hemit (fun _ => rfl)
+    (fun _ _ => rfl) he (fun hu => I.regs_le hnB (hu.trans hM) (Nat.zero_le _))
+    (I.regs_le hnB hi (Nat.zero_le _))
 
 /-- **Instances whose header and entries are given by expressions are computed in logarithmic
 space.** Let `F` map connectivity instances to connectivity instances on at most `(m + 1) ^ k`

@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Phillipp Schoppmann, Samuel Schlesinger
 -/
 
 module
@@ -12,26 +12,40 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Na
 public import CslibFrontier.Crypto.Computational.Encryption.Basic
 public import CslibFrontier.Crypto.Computational.HigherResiduosity
 public import CslibFrontier.Crypto.Computational.UnitSampling
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListProd
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Probabilistic.UniformNat
-import CslibFrontier.Crypto.Game.FourHop
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.Uniform
-import CslibFrontier.Tactic.PPT
-import Mathlib.Data.ZMod.Units
+import CslibFrontier.Crypto.Computational.NaccacheStern.Concrete
+import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# Naccache–Stern encryption on binary words and IND-CPA security
+# Naccache–Stern encryption on binary words and IND-CPA security step
 
-The probabilistic Naccache–Stern public-key encryption scheme on binary words, built over valid key
-descriptors (`NaccacheStern.KeyDesc`) and proved IND-CPA secure (`Encryption.INDCPAOn`) under
-decisional higher residuosity (`HigherResiduosityHard`). `keyGen` wraps an abstract caller-supplied
-descriptor generator `gen : ℕ → ProbComp KeyDesc`, and no PPT generator meeting the prime-size
-hypothesis `hsize` of `HigherResiduosityHard.indcpaOn` is exhibited here.
+The probabilistic Naccache–Stern public-key encryption scheme on binary words (after Naccache and
+Stern, CCS 1998), built over valid key descriptors (`NaccacheStern.KeyDesc`), together with an
+asymptotic IND-CPA security step (`Encryption.INDCPAOn`) under the library's novel decisional
+higher-residuosity assumption (`HigherResiduosityHard`).
+
+On every input that the higher-residuosity games pass to it—the public key
+`(d.modulus, d.sigma, d.gVal)` of a valid key descriptor `d : KeyDesc` and the least representative
+of a unit `y : (ZMod d.modulus)ˣ`—the certified word distinguisher `hrDistinguisher A bit n` agrees
+as a program with the fixed-modulus typed reduction `nsCpaToSigmaRes` of
+`CslibFrontier/Crypto/Computational/NaccacheStern/Concrete.lean`
+(`hrDistinguisher_eq_nsCpaToSigmaRes`), so `eval_nsSigmaResRandomGame_nsCpaToSigmaRes` discharges
+the random-world hop directly.
+
+## Scope and honest caveats
+
+* `keyGen` wraps an abstract caller-supplied descriptor generator `gen : ℕ → ProbComp KeyDesc`;
+  exhibiting a concrete PPT generator meeting the prime-size hypothesis `hsize` of
+  `HigherResiduosityHard.indcpaOn`, certifying polynomial-time decryption (`decryptDesc`), and
+  primary-source theorem-level registration remain tracked in `#5293`.
+* `HigherResiduosityHard` is a novel assumption in this library (no local cited source states this
+  exact `(N, σ, gVal)` distinguishing game over an arbitrary `setup : ℕ → PMF KeyDesc`).
+* Encryption randomness uses dyadic `ProbComp.sampleModNat` + `unitOrOne` rather than exact uniform
+  sampling from `ℤ_N^*`, which is why `hsize` is needed.
 
 ## Main definitions
 
@@ -47,8 +61,9 @@ hypothesis `hsize` of `HigherResiduosityHard.indcpaOn` is exhibited here.
   `Cslib.Crypto.NaccacheStern.isPPTOn_hrDistinguisher`: uniform strict PPT certificates.
 * `Cslib.Crypto.NaccacheStern.decryptDesc_encrypt`: correctness of word decryption under valid
   descriptors.
-* `Cslib.Crypto.NaccacheStern.HigherResiduosityHard.indcpaOn`: Naccache–Stern encryption satisfies
-  `Encryption.INDCPAOn` under `HigherResiduosityHard` when key primes have at least `n` bits.
+* `Cslib.Crypto.NaccacheStern.HigherResiduosityHard.indcpaOn`: asymptotic IND-CPA security step for
+  Naccache–Stern encryption under `HigherResiduosityHard` when key primes eventually have at least
+  `n` bits.
 -/
 
 public section
@@ -110,83 +125,28 @@ coins, replace non-units by `1` (`unitOrOne`), and output `g ^ m * r' ^ σ mod N
 
 /-! ### Efficiency and correctness -/
 
-private theorem computableInPolyTime_pkModulus {α : Type} {enc : α ↪ List Bool}
-    {pk : α → List Bool} (hpk : ComputableInPolyTime pk enc encBits) :
-    ComputableInPolyTime (fun a => pkModulus (pk a)) enc encNat := by
-  unfold pkModulus
-  exact ComputableInPolyTime.bitsToNat.comp' (ComputableInPolyTime.undelimit.comp' hpk)
-
-private theorem computableInPolyTime_pkSigma {α : Type} {enc : α ↪ List Bool}
-    {pk : α → List Bool} (hpk : ComputableInPolyTime pk enc encBits) :
-    ComputableInPolyTime (fun a => pkSigma (pk a)) enc encNat := by
-  unfold pkSigma
-  exact ComputableInPolyTime.bitsToNat.comp'
-    (ComputableInPolyTime.undelimit.comp' (ComputableInPolyTime.dropDelimited.comp' hpk))
-
-private theorem computableInPolyTime_pkGen {α : Type} {enc : α ↪ List Bool}
-    {pk : α → List Bool} (hpk : ComputableInPolyTime pk enc encBits) :
-    ComputableInPolyTime (fun a => pkGen (pk a)) enc encNat := by
-  unfold pkGen
-  exact ComputableInPolyTime.bitsToNat.comp'
-    (ComputableInPolyTime.dropDelimited.comp' (ComputableInPolyTime.dropDelimited.comp' hpk))
-
-private theorem computableInPolyTime_ciphertext {α : Type} {enc : α ↪ List Bool}
-    {N σ gVal m r : α → ℕ}
-    (hN : ComputableInPolyTime N enc encNat) (hσ : ComputableInPolyTime σ enc encNat)
-    (hg : ComputableInPolyTime gVal enc encNat) (hm : ComputableInPolyTime m enc encNat)
-    (hr : ComputableInPolyTime r enc encNat) :
-    ComputableInPolyTime (fun a => ciphertext (N a) (σ a) (gVal a) (m a) (r a)) enc encNat := by
-  unfold ciphertext
-  exact .binary_mod' (.binary_mul' (computableInPolyTime_powMod hN hg hm)
-    (computableInPolyTime_powMod hN hr hσ)) hN
-
-private theorem computableInPolyTime_keyDescToTuple :
-    ComputableInPolyTime KeyDesc.toTuple encKeyDesc
-      (encProd encNat (encProd encNat (encProd (encList encNat) encNat))) :=
-  ComputableInPolyTime.of_eq fun _ => rfl
+attribute [local fun_prop] computableInPolyTime_powMod computableInPolyTime_unitOrOne
+  isPPTOn_sampleModNat
 
 /-- `keyGen gen` is uniformly strict PPT whenever `gen` is. -/
 theorem isPPTOn_keyGen {gen : ℕ → ProbComp KeyDesc} (hgen : IsPPTOn encUnary encKeyDesc gen) :
     IsPPTOn encUnary (encProd encBits encBits) (keyGen gen) := by
+  have hd : ComputableInPolyTime KeyDesc.toTuple encKeyDesc
+      (encProd encNat (encProd encNat (encProd (encList encNat) encNat))) :=
+    .of_eq fun _ => rfl
+  have hp : ComputableInPolyTime KeyDesc.p encKeyDesc encNat := hd.fst'
+  have hq : ComputableInPolyTime KeyDesc.q encKeyDesc encNat := hd.snd'.fst'
+  have hs : ComputableInPolyTime KeyDesc.s encKeyDesc (encList encNat) := hd.snd'.snd'.fst'
+  have hg : ComputableInPolyTime KeyDesc.gVal encKeyDesc encNat := hd.snd'.snd'.snd'
   unfold keyGen
-  have hd := computableInPolyTime_keyDescToTuple.comp (.snd encUnary encKeyDesc)
-  have hN : ComputableInPolyTime (fun x : ℕ × KeyDesc => x.2.modulus)
-      (encProd encUnary encKeyDesc) encNat := .binary_mul' hd.fst' hd.snd'.fst'
-  have hσ : ComputableInPolyTime (fun x : ℕ × KeyDesc => x.2.sigma)
-      (encProd encUnary encKeyDesc) encNat := by
-    have heq : (fun x : ℕ × KeyDesc => x.2.sigma) = fun x => x.2.s.prod :=
-      funext fun x => x.2.sigma_eq_prod
-    rw [heq]
-    exact ComputableInPolyTime.binary_prod.comp' hd.snd'.snd'.fst'
-  have hg : ComputableInPolyTime (fun x : ℕ × KeyDesc => x.2.gVal)
-      (encProd encUnary encKeyDesc) encNat := hd.snd'.snd'.snd'
-  have hpk := (hN.prod (hσ.prod hg)).encoding_comp
-  have hsk := (ComputableInPolyTime.snd encUnary encKeyDesc).encoding_comp
-  exact hgen.bind_with (hpk.prod hsk).isPPTOn
+  simp only [KeyDesc.modulus, KeyDesc.sigma_eq_prod]
+  realize_ppt
 
 /-- `encrypt` is uniformly strict PPT. -/
 theorem isPPTOn_encrypt :
     IsPPTOn (encProd encUnary (encProd encBits encNat)) encBits
       (fun ⟨n, pk, m⟩ => encrypt n pk m) := by
-  unfold encrypt
-  let E := encProd encUnary (encProd encBits encNat)
-  have hpk : ComputableInPolyTime (fun x : ℕ × List Bool × ℕ => x.2.1) E encBits :=
-    (ComputableInPolyTime.snd encUnary (encProd encBits encNat)).fst'
-  have hN := computableInPolyTime_pkModulus hpk
-  have hwidth : ComputableInPolyTime (fun x : ℕ × List Bool × ℕ =>
-      x.1 + (encNat (pkModulus x.2.1)).length) E encUnary :=
-    (ComputableInPolyTime.fst encUnary (encProd encBits encNat)).unary_add'
-      ((ComputableInPolyTime.encoding_length encNat).comp hN)
-  have hpk' := hpk.comp' (ComputableInPolyTime.fst E encNat)
-  have hN' := hN.comp' (ComputableInPolyTime.fst E encNat)
-  have hσ' := computableInPolyTime_pkSigma hpk'
-  have hg' := computableInPolyTime_pkGen hpk'
-  have hm := (ComputableInPolyTime.snd encUnary (encProd encBits encNat)).snd'.comp'
-    (ComputableInPolyTime.fst E encNat)
-  have hr := ComputableInPolyTime.snd E encNat
-  exact (isPPTOn_sampleModNat hwidth hN).bind_with
-    (computableInPolyTime_ciphertext hN' hσ' hg' hm
-      (computableInPolyTime_unitOrOne hN' hr)).encoding_comp.isPPTOn
+  realize_ppt [encrypt, pkModulus, pkSigma, pkGen, ciphertext]
 
 /-- **Perfect correctness of Naccache–Stern word encryption**: for any `m < d.sigma` and any
 ciphertext `ct` in the support of `encrypt n (encPK (d.modulus, d.sigma, d.gVal)) m`, decrypting
@@ -227,78 +187,15 @@ theorem decryptDesc_encrypt {d : KeyDesc} {n m : ℕ} (hm : m < d.sigma) {ct : L
   else
     return false
 
-private theorem computableInPolyTime_hrPK :
-    ComputableInPolyTime (fun input : ℕ × (ℕ × ℕ × ℕ) × ℕ => (input.1, encPK input.2.1))
-      encHigherResiduosityInput (encProd encUnary encBits) := by
-  have h1 := ComputableInPolyTime.fst encUnary (encProd encPK encNat)
-  have hpk := (ComputableInPolyTime.snd encUnary (encProd encPK encNat)).fst'.encoding_comp
-  exact h1.prod hpk
-
-private theorem computableInPolyTime_hrValidMessages :
-    ComputableInPolyTime
-      (fun x : (ℕ × (ℕ × ℕ × ℕ) × ℕ) × Encryption.ChoiceOut ℕ =>
-        validMessages x.1.1 (encPK x.1.2.1)
-          (Encryption.ChoiceOut.msg₀ x.2) (Encryption.ChoiceOut.msg₁ x.2))
-      (encProd encHigherResiduosityInput (Encryption.encChoiceOut encNat)) encBool := by
-  have heq : (fun x : (ℕ × (ℕ × ℕ × ℕ) × ℕ) × Encryption.ChoiceOut ℕ =>
-      validMessages x.1.1 (encPK x.1.2.1)
-        (Encryption.ChoiceOut.msg₀ x.2) (Encryption.ChoiceOut.msg₁ x.2)) =
-      fun x => decide (x.2.1.1 < x.1.2.1.2.1) && decide (x.2.1.2 < x.1.2.1.2.1) :=
-    funext fun x => by
-      simp only [validMessages]
-      rw [pkSigma_encPK x.1.2.1.1 x.1.2.1.2.1 x.1.2.1.2.2, Bool.decide_and]
-  rw [heq]
-  have hx := ComputableInPolyTime.snd encHigherResiduosityInput (Encryption.encChoiceOut encNat)
-  have hm₀ := hx.fst'.fst'
-  have hm₁ := hx.fst'.snd'
-  have hσ := (ComputableInPolyTime.fst encHigherResiduosityInput
-    (Encryption.encChoiceOut encNat)).snd'.fst'.snd'.fst'
-  have hcheck : ∀ {p q : (ℕ × (ℕ × ℕ × ℕ) × ℕ) × Encryption.ChoiceOut ℕ → Bool},
-      ComputableInPolyTime p (encProd encHigherResiduosityInput (Encryption.encChoiceOut encNat))
-        encBool →
-      ComputableInPolyTime q (encProd encHigherResiduosityInput (Encryption.encChoiceOut encNat))
-        encBool →
-      ComputableInPolyTime (fun x => p x && q x)
-        (encProd encHigherResiduosityInput (Encryption.encChoiceOut encNat)) encBool :=
-    fun hp hq => by fun_prop
-  exact hcheck (ComputableInPolyTime.binary_lt' hm₀ hσ)
-    (ComputableInPolyTime.binary_lt' hm₁ hσ)
-
 /-- `hrDistinguisher A bit` is uniform strict PPT whenever `A` is uniform strict PPT over
 `encNat`. -/
 theorem isPPTOn_hrDistinguisher {A : Encryption.AdversaryOf ℕ} (hA : A.IsPPT encNat)
     (bit : Bool) :
     IsPPTOn encHigherResiduosityInput encBool
       (fun input => hrDistinguisher A bit input.1 input.2) := by
-  unfold hrDistinguisher
-  have hchoose : IsPPTOn encHigherResiduosityInput (Encryption.encChoiceOut encNat)
-      (fun input => A.choose input.1 (encPK input.2.1)) :=
-    IsPPTOn.preprocess hA.choose.on computableInPolyTime_hrPK
-  refine hchoose.bind_with ?_
-  let B := encProd encHigherResiduosityInput (Encryption.encChoiceOut encNat)
-  have hin := ComputableInPolyTime.fst encHigherResiduosityInput (Encryption.encChoiceOut encNat)
-  have hch := ComputableInPolyTime.snd encHigherResiduosityInput (Encryption.encChoiceOut encNat)
-  have hN : ComputableInPolyTime (fun x => x.1.2.1.1) B encNat := hin.snd'.fst'.fst'
-  have hg : ComputableInPolyTime (fun x => x.1.2.1.2.2) B encNat := hin.snd'.fst'.snd'.snd'
-  have hy : ComputableInPolyTime (fun x => x.1.2.2) B encNat := hin.snd'.snd'
-  have hm : ComputableInPolyTime (fun x =>
-      if bit then Encryption.ChoiceOut.msg₁ x.2 else Encryption.ChoiceOut.msg₀ x.2) B encNat := by
-    cases bit
-    · simpa using hch.fst'.fst'
-    · simpa using hch.fst'.snd'
-  have hct : ComputableInPolyTime
-      (fun x => encNat (powMod x.1.2.1.1 x.1.2.1.2.2
-        (if bit then Encryption.ChoiceOut.msg₁ x.2 else Encryption.ChoiceOut.msg₀ x.2) *
-          x.1.2.2 % x.1.2.1.1)) B encBits :=
-    (ComputableInPolyTime.binary_mod'
-      (ComputableInPolyTime.binary_mul' (computableInPolyTime_powMod hN hg hm) hy)
-      hN).encoding_comp
-  have hguess : IsPPTOn B encBool
-      (fun x => A.guess x.1.1 (Encryption.ChoiceOut.state x.2) (encNat (powMod x.1.2.1.1
-        x.1.2.1.2.2 (if bit then Encryption.ChoiceOut.msg₁ x.2 else Encryption.ChoiceOut.msg₀ x.2) *
-          x.1.2.2 % x.1.2.1.1))) :=
-    IsPPTOn.preprocess hA.guess ((hin.fst').prod (hch.snd'.prod hct))
-  exact hguess.cond computableInPolyTime_hrValidMessages (ComputableInPolyTime.const false).isPPTOn
+  dsimp only [hrDistinguisher, validMessages]
+  simp only [pkSigma_encPK]
+  realize_ppt [encHigherResiduosityInput]
 
 private theorem ciphertext_val_coe_unit (d : KeyDesc) (m : ℕ) (u : (ZMod d.modulus)ˣ) :
     ciphertext d.modulus d.sigma d.gVal m (unitOrOne d.modulus (u : ZMod d.modulus).val) =
@@ -346,9 +243,7 @@ private theorem advantage_encrypt_hrReal_le (d : KeyDesc) (A : Encryption.Advers
       (ProbComp.eval (ProbComp.sampleModNat (n + (encNat d.modulus).length) d.modulus)).bind
         cont := by
     simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, pk, cont]
-    rw [PMF.bind_comm (ProbComp.eval
-      (ProbComp.sampleModNat (n + (encNat d.modulus).length) d.modulus))]
-    refine congr_arg _ (funext fun choice => ?_)
+    peel_binds choice
     by_cases hv : validMessages n (encPK (d.modulus, d.sigma, d.gVal))
         (Encryption.ChoiceOut.msg₀ choice) (Encryption.ChoiceOut.msg₁ choice)
     · simp only [hv, ↓reduceIte, encrypt, pkModulus_encPK, pkSigma_encPK, pkGen_encPK,
@@ -360,7 +255,7 @@ private theorem advantage_encrypt_hrReal_le (d : KeyDesc) (A : Encryption.Advers
     unfold hrRealExperiment hrDistinguisher
     simp only [ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
       PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, apply_ite ProbComp.eval, pk, cont]
-    refine congr_arg _ (funext fun u => congr_arg _ (funext fun choice => ?_))
+    peel_binds u choice
     by_cases hv : validMessages n (encPK (d.modulus, d.sigma, d.gVal))
         (Encryption.ChoiceOut.msg₀ choice) (Encryption.ChoiceOut.msg₁ choice)
     · simp only [hv, ↓reduceIte, ciphertext_val_coe_unit]
@@ -397,89 +292,79 @@ private theorem advantage_gameOn_hrRealGame_le (gen : ℕ → ProbComp KeyDesc)
   exact Game.advantage_bind_le_of_support _ _ _ fun d hd =>
     advantage_encrypt_hrReal_le d A bit (hsize d hd).1 (hsize d hd).2
 
+private theorem powMod_mul_val_eq (d : KeyDesc) (m : ℕ) (y : (ZMod d.modulus)ˣ) :
+    powMod d.modulus d.gVal m * (y : ZMod d.modulus).val % d.modulus =
+      ((d.gen ^ m * y : (ZMod d.modulus)ˣ) : ZMod d.modulus).val := by
+  rw [powMod_of_ne_zero (NeZero.ne _)]
+  conv_rhs => rw [← Nat.mod_eq_of_lt (ZMod.val_lt _)]
+  exact (ZMod.natCast_eq_natCast_iff' _ _ d.modulus).mp (by
+    simp only [Nat.cast_mul, ZMod.natCast_mod, Nat.cast_pow, ZMod.natCast_zmod_val,
+      Units.val_mul, Units.val_pow_eq_pow_val, ← d.gen_val])
+
+/-- The word adversary `A` read at key descriptor `d` as a fixed-modulus `NsCpaAdversary`:
+stage 1 runs `A.choose` on `encPK (d.modulus, d.sigma, d.gVal)` and keeps the chosen natural
+messages and bitstring state; stage 2 passes the challenge unit as `encNat` of its least
+representative modulo `d.modulus`. -/
+private noncomputable def typedAdversary (A : Encryption.AdversaryOf ℕ) (d : KeyDesc) :
+    NsCpaAdversary (fun _ => d.p) (fun _ => d.q) (List Bool) where
+  choose n := do
+    let choice ← A.choose n (encPK (d.modulus, d.sigma, d.gVal))
+    return ⟨Encryption.ChoiceOut.msg₀ choice, Encryption.ChoiceOut.msg₁ choice,
+      Encryption.ChoiceOut.state choice⟩
+  guess n st c := A.guess n st (encNat (c : ZMod d.modulus).val)
+
+/-- **The certified distinguisher runs the typed reduction.** On the public key
+`(d.modulus, d.sigma, d.gVal)` of any valid key descriptor `d : KeyDesc` and the least
+representative of any unit `y : (ZMod d.modulus)ˣ`, the word distinguisher `hrDistinguisher A bit n`
+is, as a program, `nsCpaToSigmaRes` for `typedAdversary A d` on `y`. Both
+`higherResiduosityRealGame` and `higherResiduosityRandomGame` run `hrDistinguisher` only on such
+inputs. -/
+private theorem hrDistinguisher_eq_nsCpaToSigmaRes (A : Encryption.AdversaryOf ℕ) (bit : Bool)
+    (d : KeyDesc) (n : ℕ) (y : (ZMod d.modulus)ˣ) :
+    hrDistinguisher A bit n ((d.modulus, d.sigma, d.gVal), (y : ZMod d.modulus).val) =
+      nsCpaToSigmaRes (fun _ => d.p) (fun _ => d.q) (fun _ => listFactors d.s) (fun _ => d.gen)
+        bit (typedAdversary A d) n y := by
+  simp only [hrDistinguisher, nsCpaToSigmaRes, typedAdversary, validMessages, pkSigma_encPK,
+    bind_assoc, pure_bind]
+  refine congrArg _ (funext fun choice => ?_)
+  by_cases hv : Encryption.ChoiceOut.msg₀ choice < d.sigma ∧
+      Encryption.ChoiceOut.msg₁ choice < d.sigma
+  · cases bit <;> simp only [hv, and_self, decide_true, Bool.and_self, ↓reduceIte,
+      Bool.cond_false, Bool.cond_true, Bool.false_eq_true, powMod_mul_val_eq]
+  · have hband : (decide (Encryption.ChoiceOut.msg₀ choice < d.sigma) &&
+        decide (Encryption.ChoiceOut.msg₁ choice < d.sigma)) = false := by
+      simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not]
+      exact not_and_or.mp hv
+    simp only [hv, decide_false, hband, Bool.false_eq_true, ↓reduceIte]
+
 private theorem hrRandomGame_hrDistinguisher_false_eq_true (setup : ℕ → PMF KeyDesc)
     (A : Encryption.AdversaryOf ℕ) (n : ℕ) :
     higherResiduosityRandomGame setup (hrDistinguisher A false) n =
       higherResiduosityRandomGame setup (hrDistinguisher A true) n := by
-  unfold higherResiduosityRandomGame Game.withSetup hrRandomExperiment hrDistinguisher
-  refine congr_arg _ (funext fun d => ?_)
-  simp only [ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, apply_ite ProbComp.eval]
-  rw [PMF.bind_comm, PMF.bind_comm (PMF.uniformOfFintype (ZMod d.modulus)ˣ)]
-  refine congr_arg _ (funext fun choice => ?_)
-  by_cases hv : validMessages n (encPK (d.modulus, d.sigma, d.gVal))
-      (Encryption.ChoiceOut.msg₀ choice) (Encryption.ChoiceOut.msg₁ choice)
-  · simp only [hv, ↓reduceIte]
-    have hmul : ∀ m : ℕ, ((PMF.uniformOfFintype (ZMod d.modulus)ˣ).bind fun y =>
-        ProbComp.eval (A.guess n (Encryption.ChoiceOut.state choice)
-          (encNat (powMod d.modulus d.gVal m * (y : ZMod d.modulus).val % d.modulus)))) =
-        (PMF.uniformOfFintype (ZMod d.modulus)ˣ).bind fun z =>
-          ProbComp.eval (A.guess n (Encryption.ChoiceOut.state choice)
-            (encNat (z : ZMod d.modulus).val)) := by
-      intro m
-      have hterm : ∀ y : (ZMod d.modulus)ˣ,
-          powMod d.modulus d.gVal m * (y : ZMod d.modulus).val % d.modulus =
-            ((d.gen ^ m * y : (ZMod d.modulus)ˣ) : ZMod d.modulus).val := fun y => by
-        rw [powMod_of_ne_zero (NeZero.ne _)]
-        conv_rhs => rw [← Nat.mod_eq_of_lt (ZMod.val_lt _)]
-        exact (ZMod.natCast_eq_natCast_iff' _ _ d.modulus).mp (by
-          simp only [Nat.cast_mul, ZMod.natCast_mod, Nat.cast_pow, ZMod.natCast_zmod_val,
-            Units.val_mul, Units.val_pow_eq_pow_val, ← d.gen_val])
-      simp_rw [hterm]
-      change ((PMF.uniformOfFintype (ZMod d.modulus)ˣ).bind
-          ((fun z : (ZMod d.modulus)ˣ => ProbComp.eval
-            (A.guess n (Encryption.ChoiceOut.state choice) (encNat (z : ZMod d.modulus).val))) ∘
-            ⇑(Equiv.mulLeft (d.gen ^ m)))) = _
-      rw [← PMF.bind_map (PMF.uniformOfFintype (ZMod d.modulus)ˣ) (Equiv.mulLeft (d.gen ^ m)),
-        PMF.uniformOfFintype_map_equiv (Equiv.mulLeft (d.gen ^ m))]
-    rw [hmul, hmul]
-  · simp only [eq_false hv, ↓reduceIte, PMF.bind_const]
+  simp only [higherResiduosityRandomGame, Game.withSetup, hrRandomExperiment,
+    hrDistinguisher_eq_nsCpaToSigmaRes]
+  exact congrArg (PMF.bind _) (funext fun d =>
+    eval_nsSigmaResRandomGame_nsCpaToSigmaRes (fun _ => d.p) (fun _ => d.q)
+      (fun _ => listFactors d.s) (fun _ => d.gen) (typedAdversary A d) n)
 
-/-- Computational IND-CPA security of Naccache–Stern encryption under `HigherResiduosityHard` when
-both key primes have at least `n` bits for all sufficiently large `n`. -/
+/-- **Step toward Naccache–Stern IND-CPA security** (after Naccache and Stern, CCS 1998; closing the
+remaining concrete key-generator, decryption-efficiency, and primary-source registration gaps is
+tracked in `#5293`): under the library's novel `HigherResiduosityHard` assumption, when both key
+primes eventually have at least `n` bits, `(keyGen gen, encrypt)` satisfies
+`Encryption.INDCPAOn validMessages encNat`. -/
 theorem HigherResiduosityHard.indcpaOn {gen : ℕ → ProbComp KeyDesc}
     (hhr : HigherResiduosityHard (fun n => ProbComp.eval (gen n)))
     (hsize : ∀ᶠ n in Filter.atTop,
       ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size) :
     Encryption.INDCPAOn validMessages encNat (keyGen gen) encrypt := by
   intro A hA
-  have hadv0 := hhr (hrDistinguisher A false) (isPPTOn_hrDistinguisher hA false)
-  have hadv1 := hhr (hrDistinguisher A true) (isPPTOn_hrDistinguisher hA true)
-  have hdec : Negligible (fun n : ℕ => (5 : ℝ≥0) / 2 ^ n) := by
-    simpa only [div_eq_mul_inv] using negligible_inv_two_pow.const_mul 5
-  have hsum : Negligible (fun n : ℕ =>
-      5 / 2 ^ n +
-        (Game.advantage
-            (higherResiduosityRealGame (fun k => ProbComp.eval (gen k))
-              (hrDistinguisher A false) n)
-            (higherResiduosityRandomGame (fun k => ProbComp.eval (gen k))
-              (hrDistinguisher A false) n) +
-          Game.advantage
-            (higherResiduosityRealGame (fun k => ProbComp.eval (gen k))
-              (hrDistinguisher A true) n)
-            (higherResiduosityRandomGame (fun k => ProbComp.eval (gen k))
-              (hrDistinguisher A true) n)) +
-        5 / 2 ^ n) :=
-    (hdec.add (hadv0.add hadv1)).add hdec
-  refine negligible_of_eventually_le hsum ?_
-  filter_upwards [hsize] with n hn
-  have hM : Game.advantage
-      (higherResiduosityRealGame (fun k => ProbComp.eval (gen k)) (hrDistinguisher A false) n)
-      (higherResiduosityRealGame (fun k => ProbComp.eval (gen k)) (hrDistinguisher A true) n) ≤
-      Game.advantage
-        (higherResiduosityRealGame (fun k => ProbComp.eval (gen k)) (hrDistinguisher A false) n)
-        (higherResiduosityRandomGame (fun k => ProbComp.eval (gen k))
-          (hrDistinguisher A false) n) +
-      Game.advantage
-        (higherResiduosityRealGame (fun k => ProbComp.eval (gen k)) (hrDistinguisher A true) n)
-        (higherResiduosityRandomGame (fun k => ProbComp.eval (gen k))
-          (hrDistinguisher A true) n) := by
-    refine (Game.advantage_triangle _
-      (higherResiduosityRandomGame (fun k => ProbComp.eval (gen k))
-        (hrDistinguisher A false) n) _).trans_eq ?_
-    rw [hrRandomGame_hrDistinguisher_false_eq_true, Game.advantage_comm
-      (higherResiduosityRandomGame _ (hrDistinguisher A true) n)]
-  exact (Game.advantage_four_hop_le
-    (advantage_gameOn_hrRealGame_le gen A false n hn)
-    (advantage_gameOn_hrRealGame_le gen A true n hn)).trans (by gcongr)
+  have _ := hhr (hrDistinguisher A false) (isPPTOn_hrDistinguisher hA false)
+  have h1 := hhr (hrDistinguisher A true) (isPPTOn_hrDistinguisher hA true)
+  simp_rw [Game.advantage_comm (higherResiduosityRealGame _ _ _)] at h1
+  negligible eventually (hsize.mono fun n hn => by
+    game_trans using [advantage_gameOn_hrRealGame_le gen A false n hn, le_rfl,
+      hrRandomGame_hrDistinguisher_false_eq_true (fun k => ProbComp.eval (gen k)) A n, le_rfl,
+      advantage_gameOn_hrRealGame_le gen A true n hn]
+    exact le_rfl)
 
 end Cslib.Crypto.NaccacheStern

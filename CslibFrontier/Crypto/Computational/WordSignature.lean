@@ -8,16 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Signature
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Stateless digital signature schemes on arbitrary-length bit words
@@ -56,6 +49,8 @@ any security parameter:
   security predicate for unrestricted `List Bool` messages.
 * `Cslib.Crypto.WordSignatureScheme.toSignatureScheme`: restriction of a `WordSignatureScheme` to
   `SignatureScheme`'s `n`-bit message interface.
+* `Cslib.Crypto.WordSignatureScheme.fixedPairForger`: generic 1-query fixed-pair replay forger
+  against any `WordSignatureScheme`.
 
 ## Main results
 
@@ -67,6 +62,9 @@ any security parameter:
 * `Cslib.Crypto.WordSignatureScheme.succProbability_toSignatureScheme_eufCmaGame_le`,
   `Cslib.Crypto.WordSignatureScheme.EUFCMA.toSignatureScheme`: `WordSignatureScheme.EUFCMA` implies
   `SignatureScheme.EUFCMA` on the induced `n`-bit `SignatureScheme`.
+* `Cslib.Crypto.WordSignatureScheme.isQueryBounded_fixedPairForger`,
+  `Cslib.Crypto.WordSignatureScheme.isOraclePPT_fixedPairForger`: 1-query bound and uniform strict
+  oracle-PPT certificate for `fixedPairForger`.
 
 ## References
 
@@ -175,18 +173,9 @@ any oracle-PPT forger. -/
 theorem isPPTOn_eufCmaGame (S : WordSignatureScheme) {adversary : Forger}
     (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     IsPPTOn encUnary encBool (S.eufCmaGame adversary) := by
-  let P := (ℕ × (List Bool × List Bool)) × ((List Bool × List Bool) × List (List Bool))
-  let encP : P ↪ List Bool :=
-    encProd (encProd encUnary (encProd encBits encBits))
-      (encProd (encProd encBits encBits) (encList encBits))
-  have hfresh : ComputableInPolyTime (fun pair : P => !pair.2.2.contains pair.2.1.1)
-      encP encBool := by
-    refine (ComputableInPolyTime.decide_not (ComputableInPolyTime.decide_mem
-      (encIn := encP) (encA := encBits) (list := fun p : P => p.2.2)
-      (value := fun p : P => p.2.1.1) (by fun_prop) (by fun_prop))).of_enc_eq fun _ => ?_
-    simp
-  exact S.keyGen_ppt.bind_with ((S.isPPTOn_run_signingOracle hadversary).bind_with
-    (hfresh.bool_and' (by fun_prop)).isPPTOn)
+  have _ := S.keyGen_ppt
+  have _ := S.isPPTOn_run_signingOracle hadversary
+  realize_ppt [eufCmaGame]
 
 /-- The unrestricted-message EUF-CMA experiment is uniformly strict PPT, independently of unused
 auxiliary input. -/
@@ -257,16 +246,14 @@ theorem succProbability_toSignatureScheme_eufCmaGame_le (S : WordSignatureScheme
     Game.succProbability (ProbComp.eval (S.toSignatureScheme.eufCmaGame adversary n)) ≤
       Game.succProbability (ProbComp.eval (S.eufCmaGame
         (SignatureScheme.restrictQueries (fun n m => m.length == n) bound adversary) n)) := by
-  apply Game.succProbability_mono
   simp only [SignatureScheme.eufCmaGame, eufCmaGame, toSignatureScheme_keyGen,
     toSignatureScheme_verify, ProbComp.eval_bind, ProbComp.eval_pure]
-  refine PMF.bind_apply_mono_on_support _ _ fun keys hkeys => ?_
+  refine Game.succProbability_bind_mono_on_support _ fun keys hkeys => ?_
   rw [show S.signingOracle keys.2 = SignatureScheme.signingOracleOf S.sign keys.2 from rfl,
     SignatureScheme.run_restrictQueries_eq_signingOracleOn _ S.sign bound n keys.1 keys.2
       (hbound n keys hkeys)]
-  refine PMF.bind_apply_mono_on_support _ _ fun ⟨⟨msg, sig⟩, queried⟩ _ => ?_
-  dsimp only
-  cases msg.length == n <;> simp
+  refine Game.succProbability_bind_mono_on_support _ fun ⟨⟨msg, sig⟩, queried⟩ _ => ?_
+  cases msg.length == n <;> simp [Game.succProbability]
 
 /-- Unrestricted-message `EUFCMA` security implies `SignatureScheme.EUFCMA` security on `n`-bit
 messages. -/
@@ -279,6 +266,28 @@ theorem EUFCMA.toSignatureScheme {S : WordSignatureScheme} (h : S.EUFCMA) :
       (adm := fun n m => m.length == n) (by fun_prop)
       hbound_poly hadversary))
     (S.succProbability_toSignatureScheme_eufCmaGame_le hbound adversary)
+
+/-- Explicit 1-query stateless forger against a `WordSignatureScheme`: queries `m₀`, truncates
+the reply to `bound n` bits, and outputs it replayed as a forgery on `m₁`. -/
+def fixedPairForger (bound : ℕ → ℕ) (m₀ m₁ : List Bool) : Forger :=
+  fun n _ => do
+    let sig ← List.take (bound n) <$> ProbOracleComp.query ((), m₀)
+    return (m₁, sig)
+
+/-- `fixedPairForger` makes at most `1` signing-oracle query on every input `(n, pk)`. -/
+theorem isQueryBounded_fixedPairForger (bound : ℕ → ℕ) (m₀ m₁ : List Bool)
+    (n : ℕ) (pk : List Bool) :
+    (fixedPairForger bound m₀ m₁ n pk).IsQueryBounded 1 := by
+  unfold fixedPairForger
+  rw [bind_map_left]
+  exact (ProbOracleComp.IsQueryBounded.query _).bind fun _ => OracleComp.IsCostBounded.pure _ 0
+
+/-- `fixedPairForger` is uniformly strict oracle PPT whenever `bound` is computable in plain
+polynomial time on unary `n`. -/
+theorem isOraclePPT_fixedPairForger {bound : ℕ → ℕ}
+    (hbound : ComputableInPolyTime bound encUnary encUnary) (m₀ m₁ : List Bool) :
+    IsOraclePPT (encProd encBits encBits) (fixedPairForger bound m₀ m₁) := by
+  realize_ppt [fixedPairForger]
 
 end WordSignatureScheme
 

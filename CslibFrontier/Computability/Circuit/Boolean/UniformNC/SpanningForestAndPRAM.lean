@@ -19,30 +19,28 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Na
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.WordRAM.Structured
 import CslibFrontier.Algorithms.Lean.Scheduling.Brent
-import CslibFrontier.Computability.Circuit.Boolean.DepthTime
-import CslibFrontier.Computability.Circuit.Boolean.UniformNC.MatrixSquaring
+import CslibFrontier.Computability.Circuit.Boolean.Encoding.LogSpace
+import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Computability.Circuit.Boolean.UniformNC.NondeterministicLogSpace
-import CslibFrontier.Computability.Circuit.Encoding.Evaluation
+import CslibFrontier.Computability.Circuit.Encoding.LogSpace
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.USTCON
-import CslibFrontier.Computability.Machines.ReadMachine.VirtualWord.Native
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Context
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.StoredLoop
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.BitsGetElem
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Equality
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Words
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.MapRange
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Tabulation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
-import CslibFrontier.Computability.Machines.Turing.MultiTape.HaltsAt
 import Mathlib.Data.Nat.Bits
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.LogSpace
+import CslibFrontier.Tactic.NatLog
+import CslibFrontier.Tactic.Space
+import CslibFrontier.Tactic.WramOmega
 import Mathlib.Data.Nat.Size
 
 /-!
@@ -84,7 +82,7 @@ static-addressing 1-bit Boolean `CREW`-to-`LogspaceUniformNC` circuit compilatio
   four cell addresses `condCell`, `writeCell`, `arg1`, `arg2` are fixed functions of `(n, t, p)`)
   with runtime conditional writes (`DisjointWrites`) and `O((log₂ n)^k)` stages, yielding
   `LogspaceUniformNC (k + 1)` circuits via
-  `Cslib.Circuits.Boolean.MatrixSquaring.computableInLogSpace_encCircuit`. Full arbitrary-word-width
+  `Cslib.Circuits.Circuit.LinearSpaceCode.computableInLogSpace`. Full arbitrary-word-width
   indirect-addressing PRAM-to-`LogspaceUniformNC` compilation is not claimed by this theorem.
 
 ## Main definitions
@@ -1053,9 +1051,6 @@ private theorem natLtStep_inSpace :
   have hcov : CoversContext (encProd encNat encBool) (encProd encNat encNat)
       (fun p => (encProd encNat encBool p.fst).length +
         Nat.log2 (encProd encNat encNat p.snd).length) := .refl _
-  have hreg := budget_registers hcov
-  have hk := fst' hreg
-  have hlt := snd' hreg
   have hbit {f : ℕ × ℕ → ℕ}
       (hf : ComputableInLogSpace f (encProd encNat encNat) encNat) :
       ComputableInSpace (fun p : (ℕ × Bool) × (ℕ × ℕ) => (encNat (f p.snd))[p.fst.fst]?)
@@ -1064,32 +1059,14 @@ private theorem natLtStep_inSpace :
           Nat.log2 (encProd encNat encNat p.snd).length) := by
     have hlog : ComputableInLogSpace
         (fun p : (ℕ × Bool) × (ℕ × ℕ) => (encNat (f p.snd), p.fst.fst))
-        (encProd (encProd encNat encBool) (encProd encNat encNat)) (encProd encBits encNat) :=
-      ComputableInLogSpace.pair
-        ((ComputableInLogSpace.of_eq (f := fun n : ℕ => encNat n) fun _ => rfl).comp
-          (hf.comp (ComputableInLogSpace.snd (encProd encNat encBool) (encProd encNat encNat))))
-        ((ComputableInLogSpace.fst encNat encBool).comp
-          (ComputableInLogSpace.fst (encProd encNat encBool) (encProd encNat encNat)))
+        (encProd (encProd encNat encBool) (encProd encNat encNat)) (encProd encBits encNat) := by
+      logspace
     exact (computableInLogSpace_bitsGetElem?.comp hlog).inSpace_context ⟨2, fun p => by
       have ho := length_encOption_encBool_le ((encNat (f p.snd))[p.fst.fst]?)
-      simp only [Function.comp_apply, length_encProd, encBool_apply, List.length_singleton]
-      omega⟩
+      enc_len [Function.comp_apply]⟩
   have hba := hbit (ComputableInLogSpace.fst encNat encNat)
   have hbb := hbit (ComputableInLogSpace.snd encNat encNat)
-  have hstop : ComputableInSpace
-      (fun p : (ℕ × Bool) × (ℕ × ℕ) =>
-        (encNat p.snd.fst)[p.fst.fst]?.isNone && (encNat p.snd.snd)[p.fst.fst]?.isNone)
-      (encProd (encProd encNat encBool) (encProd encNat encNat)) encBool
-      (fun p => (encProd encNat encBool p.fst).length +
-        Nat.log2 (encProd encNat encNat p.snd).length) :=
-    budget_boolAnd (budget_finite Option.isNone hba) (budget_finite Option.isNone hbb)
-  have hx := budget_finite (encC := encBool) (fun o : Option Bool => o.getD false) hba
-  have hy := budget_finite (encC := encBool) (fun o : Option Bool => o.getD false) hbb
-  have hnextLt := budget_ite
-    (budget_finite (encC := encBool) (fun q : Bool × Bool => q.fst != q.snd) (budget_prod hx hy))
-    hy hlt
-  have hnext := budget_optionSome (budget_prod (budget_natSucc hk) hnextLt)
-  exact (budget_ite hstop (budget_const none) hnext).of_enc_eq fun _ => rfl
+  space [natLtStep]
 
 private theorem computableInLogSpace_natLt :
     ComputableInLogSpace (fun p : ℕ × ℕ => decide (p.fst < p.snd))
@@ -1130,16 +1107,9 @@ private theorem computableInLogSpace_natLt :
       have h2 : p.snd.bits[steps p]? = none := List.getElem?_eq_none (le_max_right _ _)
       simp [h1, h2])
     (fun p j hj => by
-      have hj_le : j ≤ (encProd encNat encNat p).length := by
-        have hlen := length_encProd (enc₁ := encNat) (enc₂ := encNat) p
-        dsimp only [steps] at hj
-        simp only [encNat_apply] at hlen
-        omega
+      have hj_le : j ≤ (encProd encNat encNat p).length := by enc_len [steps, encNat_apply] at hj ⊢
       have hnat := length_encNat_le_log2 hj_le
-      dsimp only [traj]
-      rw [length_encProd (enc₁ := encNat) (enc₂ := encBool)]
-      simp only [encBool_apply, List.length_singleton]
-      omega)
+      enc_len [traj] at hnat ⊢)
   have hres : ComputableInSpace (fun p : ℕ × ℕ => (traj p (steps p)).snd)
       (encProd encNat encNat) encBool (fun p => Nat.log2 (encProd encNat encNat p).length) :=
     (snd' hloop).weaken ⟨10, fun p => by dsimp only; omega⟩
@@ -1153,24 +1123,24 @@ private theorem computableInLogSpace_natLt :
       (by rw [← Nat.size_eq_bits_len]; exact le_max_right _ _))
   rw [Nat.mod_eq_of_lt h1, Nat.mod_eq_of_lt h2]
 
+@[local fun_prop]
+private theorem natLt_logSpace {α : Type} {encIn : α ↪ List Bool} {f g : α → ℕ}
+    (hf : ComputableInLogSpace f encIn encNat) (hg : ComputableInLogSpace g encIn encNat) :
+    ComputableInLogSpace (fun a => decide (f a < g a)) encIn encBool :=
+  computableInLogSpace_natLt.comp (ComputableInLogSpace.pair hf hg)
+
 private theorem computableInLogSpace_listGetElem?_nat {β : Type} (enc : β ↪ List Bool) :
     ComputableInLogSpace (fun p : List β × ℕ => p.fst[p.snd]?)
       (encProd (encList enc) encNat) (encOption enc) := by
   have hlenU : ComputableInLogSpace (fun p : List β × ℕ => p.fst.length)
       (encProd (encList enc) encNat) encUnary :=
-    ComputableInLogSpace.listLength.comp (ComputableInLogSpace.fst (encList enc) encNat)
+    ComputableInLogSpace.listLength.comp' (by logspace)
   have hlenN : ComputableInLogSpace (fun p : List β × ℕ => p.fst.length)
       (encProd (encList enc) encNat) encNat :=
     hlenU.unaryToBinary_inSpace.computableInLogSpace
-  have hinB : ComputableInLogSpace (fun p : List β × ℕ => decide (p.snd < p.fst.length))
-      (encProd (encList enc) encNat) encBool :=
-    computableInLogSpace_natLt.comp (ComputableInLogSpace.pair
-      (ComputableInLogSpace.snd (encList enc) encNat) hlenN)
   have hclampN : ComputableInLogSpace
       (fun p : List β × ℕ => if p.snd < p.fst.length then p.snd else 0)
-      (encProd (encList enc) encNat) encNat :=
-    ComputableInLogSpace.ite_decide hinB (ComputableInLogSpace.snd (encList enc) encNat)
-      (ComputableInLogSpace.const 0)
+      (encProd (encList enc) encNat) encNat := by logspace
   have hclamp_poly : PolyBounded (fun p : List β × ℕ => (encProd (encList enc) encNat p).length)
       (fun p : List β × ℕ => if p.snd < p.fst.length then p.snd else 0) :=
     PolyBounded.of_forall_le 1 1 fun p => by
@@ -1178,7 +1148,7 @@ private theorem computableInLogSpace_listGetElem?_nat {β : Type} (enc : β ↪ 
         induction p.fst with
         | nil => simp
         | cons a l ih =>
-          simp only [List.length_cons, encList_cons, List.length_append, length_delimit]; omega
+          enc_len
       have hp := length_le_encProd_left (encList enc) encNat p
       split_ifs
       · simp; omega
@@ -1191,387 +1161,12 @@ private theorem computableInLogSpace_listGetElem?_nat {β : Type} (enc : β ↪ 
       (fun p : List β × ℕ => p.fst[if p.snd < p.fst.length then p.snd else 0]?)
       (encProd (encList enc) encNat) (encOption enc) :=
     ComputableInLogSpace.getElem?' (ComputableInLogSpace.fst (encList enc) encNat) hclampU
-  refine (ComputableInLogSpace.ite_decide hinB hget (ComputableInLogSpace.const none)).congr_fun
-    fun p => ?_
+  refine (by logspace : ComputableInLogSpace (fun p : List β × ℕ =>
+      if p.snd < p.fst.length then p.fst[if p.snd < p.fst.length then p.snd else 0]? else none)
+      (encProd (encList enc) encNat) (encOption enc)).congr_fun fun p => ?_
   by_cases h : p.snd < p.fst.length
   · simp [h]
   · simp only [h, ↓reduceIte, List.getElem?_eq_none (Nat.le_of_not_gt h)]
-
-private structure StreamRangeState where
-  idx : ℕ
-  bound : ℕ
-  pre : List Bool
-  cfg : Universal.SCfg
-
-private enc_structure encStreamRangeState : StreamRangeState where
-  idx : encNat, bound : encNat, pre : encBits, cfg : Universal.eCfg
-
-private def srVpos (s : StreamRangeState) : ℕ := s.cfg.inputPos - 1
-
-private def srQuery (s : StreamRangeState) : ℕ := srVpos s - s.pre.length
-
-private def srSymbol (s : StreamRangeState) (b : Option Bool) : Option Bool :=
-  if srVpos s < s.pre.length then some (s.pre.getD (srVpos s) false) else b
-
-private def srMachine (d : Universal.Desc) : QueryMachine StreamRangeState where
-  init := ⟨0, 0, delimit [], Universal.init d⟩
-  query := srQuery
-  next p :=
-    if p.fst.cfg.state.isNone then
-      ⟨p.fst.idx + 1, p.fst.bound, delimit (encNat (p.fst.idx + 1)), Universal.init d⟩
-    else
-      ⟨p.fst.idx, p.fst.bound, p.fst.pre,
-        (VirtualWord.Native.machine d).next (p.fst.cfg, srSymbol p.fst p.snd)⟩
-  emit p :=
-    if p.fst.cfg.state.isNone then []
-    else (VirtualWord.Native.machine d).emit (p.fst.cfg, srSymbol p.fst p.snd)
-  halted s := decide (s.bound ≤ s.idx)
-  finish _ := []
-
-private theorem srSymbol_read (w : List Bool) (s : StreamRangeState) :
-    srSymbol s (w[srQuery s]?) = (s.pre ++ w)[srVpos s]? := by
-  unfold srSymbol srQuery
-  split_ifs with h
-  · rw [List.getElem?_append_left h, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h]; rfl
-  · rw [List.getElem?_append_right (Nat.le_of_not_gt h)]
-
-private theorem sr_parts_inSpace (d : Universal.Desc) :
-    ComputableInSpace (srMachine d).query encStreamRangeState encNat
-      (fun s => (encStreamRangeState s).length) ∧
-    ComputableInSpace (srMachine d).next (QueryMachine.encStateRead encStreamRangeState)
-      encStreamRangeState (fun p => (QueryMachine.encStateRead encStreamRangeState p).length) ∧
-    ComputableInSpace (srMachine d).emit (QueryMachine.encStateRead encStreamRangeState) encBits
-      (fun p => (QueryMachine.encStateRead encStreamRangeState p).length) ∧
-    ComputableInSpace (srMachine d).halted encStreamRangeState encBool
-      (fun s => (encStreamRangeState s).length) ∧
-    ComputableInSpace (srMachine d).finish encStreamRangeState encBits
-      (fun s => (encStreamRangeState s).length) := by
-  obtain ⟨-, hn, he, hh, -⟩ := VirtualWord.Native.components_inSpace d
-  have hbitsLen : ComputableInSpace (fun l : List Bool => l.length) encBits encNat
-      (fun l => (encBits l).length) := of_inO ComputableInO.lengthNat
-  have hid := budget_id (enc := encStreamRangeState) (.refl _)
-  have hq : ComputableInSpace (srMachine d).query encStreamRangeState encNat
-      (fun s => (encStreamRangeState s).length) :=
-    budget_natSub
-      (budget_natPred (Universal.eCfg_inputPos_budget (encStreamRangeState_cfg_budget hid)))
-      (budget_comp_linear hbitsLen (encStreamRangeState_pre_budget hid))
-  have hhlt : ComputableInSpace (srMachine d).halted encStreamRangeState encBool
-      (fun s => (encStreamRangeState s).length) :=
-    budget_natLe (encStreamRangeState_bound_budget hid) (encStreamRangeState_idx_budget hid)
-  have hfin : ComputableInSpace (srMachine d).finish encStreamRangeState encBits
-      (fun s => (encStreamRangeState s).length) := budget_const []
-  have hp := fst encStreamRangeState (encOption encBool)
-  have hb := snd encStreamRangeState (encOption encBool)
-  have hidx := encStreamRangeState_idx_budget hp
-  have hbound := encStreamRangeState_bound_budget hp
-  have hpre := encStreamRangeState_pre_budget hp
-  have hcfg := encStreamRangeState_cfg_budget hp
-  have hvpos := budget_natPred (Universal.eCfg_inputPos_budget hcfg)
-  have hlt := budget_natLt hvpos (budget_comp_linear hbitsLen hpre)
-  have hsym : ComputableInSpace (fun p : StreamRangeState × Option Bool => srSymbol p.fst p.snd)
-      (QueryMachine.encStateRead encStreamRangeState) (encOption encBool)
-      (fun p => (QueryMachine.encStateRead encStreamRangeState p).length) :=
-    (budget_ite hlt (budget_optionSome (budget_comp_linear (bitsGetD false)
-      (budget_prod hpre hvpos))) hb).of_enc_eq fun p => by
-      unfold srSymbol srVpos
-      by_cases h : p.fst.cfg.inputPos - 1 < p.fst.pre.length <;> simp [h]
-  have hin := budget_prod hcfg hsym
-  have hidx1 := budget_natSucc hidx
-  have hnext_done := encStreamRangeState_mk_budget hidx1 hbound
-    (budget_comp_linear (ComputableInSpace.delimit encNat) hidx1) (budget_const (Universal.init d))
-  have hnext_run := encStreamRangeState_mk_budget hidx hbound hpre (budget_comp_linear hn hin)
-  have hnext := (budget_ite (budget_comp_linear hh hcfg) hnext_done hnext_run).of_enc_eq
-    fun _ => rfl
-  have hemit := (budget_ite (budget_comp_linear hh hcfg) (budget_const [])
-    (budget_comp_linear he hin)).of_enc_eq fun _ => rfl
-  exact ⟨hq, hnext, hemit, hhlt, hfin⟩
-
-private theorem srMachine_run_spec {α : Type} {encA : α ↪ List Bool}
-    (d : Universal.Desc) (count : α → ℕ) (τ : α → ℕ → ℕ)
-    (hrun_f : ∀ a i t, t < τ a i →
-      ((VirtualWord.Native.machine d).run (delimit (encNat i) ++ encA a) t).state.isNone = false)
-    (hhalt_f : ∀ a i,
-      ((VirtualWord.Native.machine d).run (delimit (encNat i) ++ encA a) (τ a i)).state.isNone =
-        true) :
-    let M := srMachine d
-    let stageState (a : α) (i t : ℕ) : StreamRangeState :=
-      ⟨i, count a, delimit (encNat i),
-        (VirtualWord.Native.machine d).run (delimit (encNat i) ++ encA a) t⟩
-    let prefixTime (a : α) (m : ℕ) : ℕ := ∑ i ∈ Finset.range m, (τ a i + 1)
-    (∀ a m, m ≤ count a →
-      M.runFrom (encA a) (stageState a 0 0) (prefixTime a m) = stageState a m 0) ∧
-    (∀ a u, u < prefixTime a (count a) →
-      ∃ i < count a, ∃ t ≤ τ a i, u = prefixTime a i + t) ∧
-    (∀ a i, i < count a → ∀ t ≤ τ a i,
-      M.runFrom (encA a) (stageState a 0 0) (prefixTime a i + t) = stageState a i t) := by
-  intro M stageState prefixTime
-  have hstep_inner (a : α) {i : ℕ} (hi : i < count a) (t : ℕ) (ht : t ≤ τ a i) :
-      M.runFrom (encA a) (stageState a i 0) t = stageState a i t := by
-    induction t with
-    | zero => rfl
-    | succ t ih =>
-      rw [QueryMachine.runFrom_succ, ih (by omega), QueryMachine.step]
-      have hnh : M.halted (stageState a i t) = false := by
-        change decide (count a ≤ i) = false
-        simp [Nat.not_le.mpr hi]
-      have hnr := hrun_f a i t (by omega)
-      rw [ite_eq_right (Bool.eq_false_iff.mp hnh)]
-      change (srMachine d).next (stageState a i t, (encA a)[srQuery (stageState a i t)]?) = _
-      dsimp only [srMachine, stageState]
-      rw [ite_eq_right (Bool.eq_false_iff.mp hnr), srSymbol_read,
-        QueryMachine.run_succ, QueryMachine.step]
-      have hmh : (VirtualWord.Native.machine d).halted
-          ((VirtualWord.Native.machine d).run (delimit (encNat i) ++ encA a) t) = false := hnr
-      rw [ite_eq_right (Bool.eq_false_iff.mp hmh)]
-      rfl
-  have hrun_prefix (a : α) (m : ℕ) (hm : m ≤ count a) :
-      M.runFrom (encA a) (stageState a 0 0) (prefixTime a m) = stageState a m 0 := by
-    induction m with
-    | zero => rfl
-    | succ m ih =>
-      have hpt : prefixTime a (m + 1) = prefixTime a m + (τ a m + 1) :=
-        Finset.sum_range_succ _ m
-      rw [hpt, QueryMachine.runFrom_add, ih (by omega), QueryMachine.runFrom_succ,
-        hstep_inner a (by omega) (τ a m) le_rfl, QueryMachine.step]
-      have hnh : M.halted (stageState a m (τ a m)) = false := by
-        change decide (count a ≤ m) = false
-        simp [Nat.not_le.mpr (by omega : m < count a)]
-      rw [ite_eq_right (Bool.eq_false_iff.mp hnh)]
-      dsimp only [M, srMachine, stageState]
-      rw [ite_eq_left (hhalt_f a m)]
-      rfl
-  have hdecomp (a : α) {u : ℕ} (hu : u < prefixTime a (count a)) :
-      ∃ i < count a, ∃ t ≤ τ a i, u = prefixTime a i + t := by
-    have haux : ∀ m ≤ count a, u < prefixTime a m →
-        ∃ i < m, ∃ t ≤ τ a i, u = prefixTime a i + t := by
-      intro m
-      induction m with
-      | zero =>
-        intro _ h
-        simp [prefixTime] at h
-      | succ m ih =>
-        intro hm hlt
-        have hpt : prefixTime a (m + 1) = prefixTime a m + (τ a m + 1) :=
-          Finset.sum_range_succ _ m
-        by_cases hlow : u < prefixTime a m
-        · obtain ⟨i, hi, t, ht, heq⟩ := ih (by omega) hlow
-          exact ⟨i, by omega, t, ht, heq⟩
-        · exact ⟨m, Nat.lt_succ_self m, u - prefixTime a m, by omega, by omega⟩
-    exact haux (count a) le_rfl hu
-  refine ⟨hrun_prefix, fun a u hu => hdecomp a hu, fun a i hi t ht => ?_⟩
-  rw [QueryMachine.runFrom_add, hrun_prefix a i hi.le, hstep_inner a hi t ht]
-
-private theorem srMachine_output_eq {α : Type} {encA : α ↪ List Bool}
-    (d : Universal.Desc) (count : α → ℕ) (f : ℕ × α → Bool) (τ : α → ℕ → ℕ)
-    (hrun_f : ∀ a i t, t < τ a i →
-      ((VirtualWord.Native.machine d).run (delimit (encNat i) ++ encA a) t).state.isNone = false)
-    (hhalt_f : ∀ a i,
-      ((VirtualWord.Native.machine d).run (delimit (encNat i) ++ encA a) (τ a i)).state.isNone =
-        true)
-    (hout_f : ∀ a i,
-      (VirtualWord.Native.machine d).output (delimit (encNat i) ++ encA a) (τ a i) = [f (i, a)])
-    (hrun_any : ∀ a i, i < count a → ∀ t ≤ τ a i,
-      (srMachine d).runFrom (encA a)
-        ⟨0, count a, delimit (encNat 0),
-          (VirtualWord.Native.machine d).run (delimit (encNat 0) ++ encA a) 0⟩
-        ((∑ j ∈ Finset.range i, (τ a j + 1)) + t) =
-        ⟨i, count a, delimit (encNat i),
-          (VirtualWord.Native.machine d).run (delimit (encNat i) ++ encA a) t⟩)
-    (a : α) :
-    (srMachine d).outputFrom (encA a)
-      ⟨0, count a, delimit (encNat 0),
-        (VirtualWord.Native.machine d).run (delimit (encNat 0) ++ encA a) 0⟩
-      (∑ j ∈ Finset.range (count a), (τ a j + 1)) =
-      (List.range (count a)).map fun i => f (i, a) := by
-  let M := srMachine d
-  let stageState (i t : ℕ) : StreamRangeState :=
-    ⟨i, count a, delimit (encNat i),
-      (VirtualWord.Native.machine d).run (delimit (encNat i) ++ encA a) t⟩
-  let prefixTime (m : ℕ) : ℕ := ∑ j ∈ Finset.range m, (τ a j + 1)
-  have hout_stage (m : ℕ) (hm : m ≤ count a) :
-      M.outputFrom (encA a) (stageState 0 0) (prefixTime m) =
-        (List.range m).map fun i => f (i, a) := by
-    induction m with
-    | zero => simp [QueryMachine.outputFrom, QueryMachine.output, prefixTime, M, srMachine]
-    | succ m ih =>
-      have hpt : prefixTime (m + 1) = prefixTime m + (τ a m + 1) := Finset.sum_range_succ _ m
-      have hsplit : M.outputFrom (encA a) (stageState 0 0) (prefixTime (m + 1)) =
-          M.outputFrom (encA a) (stageState 0 0) (prefixTime m) ++
-            ((List.range (τ a m + 1)).map fun t =>
-              let s := M.runFrom (encA a) (stageState 0 0) (prefixTime m + t)
-              if M.halted s then [] else M.emit (s, M.read (encA a) s)).flatten := by
-        simp only [QueryMachine.outputFrom, QueryMachine.output, M, srMachine, List.append_nil,
-          hpt, List.range_add, List.map_append, List.flatten_append, List.map_map]
-        rfl
-      rw [hsplit, ih (by omega), List.range_succ, List.map_append, List.map_singleton,
-        List.range_succ, List.map_append, List.flatten_append, List.map_singleton,
-        List.flatten_singleton]
-      have hlast_em : (let s := M.runFrom (encA a) (stageState 0 0) (prefixTime m + τ a m);
-          if M.halted s then [] else M.emit (s, M.read (encA a) s)) = [] := by
-        dsimp only
-        rw [hrun_any a m (by omega) (τ a m) le_rfl]
-        have hnh : M.halted (stageState m (τ a m)) = false := by
-          change decide (count a ≤ m) = false
-          simp [Nat.not_le.mpr (by omega : m < count a)]
-        rw [ite_eq_right (Bool.eq_false_iff.mp hnh)]
-        dsimp only [M, srMachine, stageState]
-        rw [ite_eq_left (hhalt_f a m)]
-      rw [hlast_em, List.append_nil]
-      have hpre_em : ((List.range (τ a m)).map fun t =>
-          let s := M.runFrom (encA a) (stageState 0 0) (prefixTime m + t)
-          if M.halted s then [] else M.emit (s, M.read (encA a) s)).flatten =
-          (VirtualWord.Native.machine d).output (delimit (encNat m) ++ encA a) (τ a m) := by
-        rw [QueryMachine.output]
-        change _ = _ ++ []
-        rw [List.append_nil]
-        congr 1
-        refine List.map_congr_left fun t ht => ?_
-        have ht_lt : t < τ a m := List.mem_range.mp ht
-        dsimp only
-        rw [hrun_any a m (by omega) t ht_lt.le]
-        have hnh : M.halted (stageState m t) = false := by
-          change decide (count a ≤ m) = false
-          simp [Nat.not_le.mpr (by omega : m < count a)]
-        have hnr := hrun_f a m t ht_lt
-        rw [ite_eq_right (Bool.eq_false_iff.mp hnh)]
-        have hmh : (VirtualWord.Native.machine d).halted
-            ((VirtualWord.Native.machine d).run (delimit (encNat m) ++ encA a) t) = false := hnr
-        rw [ite_eq_right (Bool.eq_false_iff.mp hmh)]
-        dsimp only [M, srMachine, stageState]
-        rw [ite_eq_right (Bool.eq_false_iff.mp hnr)]
-        change (VirtualWord.Native.machine d).emit
-          ((VirtualWord.Native.machine d).run (delimit (encNat m) ++ encA a) t,
-            srSymbol (stageState m t) ((encA a)[srQuery (stageState m t)]?)) = _
-        rw [srSymbol_read]
-        rfl
-      rw [hpre_em, hout_f a m]
-  exact hout_stage (count a) le_rfl
-
-private theorem srMachine_cfg_length_le {α : Type} {encA : α ↪ List Bool}
-    {k : ℕ} {Q : Type} [Fintype Q] (eS : Q ↪ ℕ) (tm : MultiTapeTM k Bool Q)
-    (cf K_cnt : ℕ)
-    (hsp : ∀ a i, tm.RunsInSpace (delimit (encNat i) ++ encA a)
-      (cf * (Nat.log2 (delimit (encNat i) ++ encA a).length + 1))) :
-    ∃ C_nat : ℕ, ∀ (a : α) (i t : ℕ),
-      (encNat i).length ≤ K_cnt * (Nat.log2 (encA a).length + 1) →
-      (Universal.eCfg ((VirtualWord.Native.machine (Universal.desc eS Universal.eBit tm)).run
-        (delimit (encNat i) ++ encA a) t)).length ≤
-        C_nat * (cf * (2 * K_cnt + 4) + 2 * K_cnt + 4) * (Nat.log2 (encA a).length + 1) := by
-  obtain ⟨C_nat, hC_nat⟩ := VirtualWord.Native.budget_le eS tm
-  refine ⟨C_nat, fun a i t hli => ?_⟩
-  let v := delimit (encNat i) ++ encA a
-  have hL1 : 1 ≤ Nat.log2 (encA a).length + 1 := Nat.le_add_left _ _
-  have hcfg_sp := VirtualWord.Native.length_native_run_le_of_space eS tm v t
-    (cf * (Nat.log2 v.length + 1)) (hsp a i)
-  have hbud := hC_nat v.length (cf * (Nat.log2 v.length + 1))
-  have hlog_v : Nat.log2 v.length ≤ 2 * (encNat i).length + Nat.log2 (encA a).length + 2 := by
-    simpa only [v, encProd_apply] using log2_length_encProd_le encNat encA (i, a)
-  have hinner : cf * (Nat.log2 v.length + 1) + Nat.log2 v.length + 1 ≤
-      (cf * (2 * K_cnt + 4) + 2 * K_cnt + 4) * (Nat.log2 (encA a).length + 1) := by
-    have hlog_v' : Nat.log2 v.length + 1 ≤
-        2 * (encNat i).length + (Nat.log2 (encA a).length + 1) + 2 := by omega
-    generalize Nat.log2 (encA a).length + 1 = L0 at hL1 hli hlog_v' ⊢
-    generalize Nat.log2 v.length = Lv at hlog_v' ⊢
-    have hlv : Lv + 1 ≤ (2 * K_cnt + 4) * L0 := by nlinarith
-    have hcf : cf * (Lv + 1) ≤ cf * ((2 * K_cnt + 4) * L0) := Nat.mul_le_mul_left cf hlv
-    nlinarith
-  exact (hcfg_sp.trans hbud).trans (by
-    rw [Nat.mul_assoc]
-    exact Nat.mul_le_mul_left C_nat hinner)
-
-private theorem computableInLogSpace_mapRangeBool {α : Type} {encA : α ↪ List Bool}
-    {count : α → ℕ} {f : ℕ × α → Bool}
-    (hcount : ComputableInLogSpace count encA encNat)
-    (hpoly : PolyBounded (fun a => (encA a).length) count)
-    (hf : ComputableInLogSpace f (encProd encNat encA) encBool) :
-    ComputableInLogSpace (fun a => (List.range (count a)).map fun i => f (i, a)) encA encBits := by
-  classical
-  obtain ⟨Ac, Dc, hAc⟩ := hpoly.exists_le
-  obtain ⟨tf, cf, k, Q, _, tm, htm⟩ := hf
-  let : Fintype Q := Fintype.ofFinite Q
-  let eS : Q ↪ ℕ := (Fintype.equivFin Q).toEmbedding.trans Fin.valEmbedding
-  set d := Universal.desc eS Universal.eBit tm
-  set M := srMachine d
-  let vinput (i : ℕ) (a : α) : List Bool := delimit (encNat i) ++ encA a
-  choose τ _ hτ using fun (a : α) (i : ℕ) => exists_haltsAt_of_runsInTime (htm (i, a)).2.1
-  have hrun_f (a : α) (i t : ℕ) (ht : t < τ a i) :
-      ((VirtualWord.Native.machine d).run (vinput i a) t).state.isNone = false :=
-    (VirtualWord.Native.halted_native eS tm _ t).trans
-      (Bool.eq_false_iff.mpr (Option.isNone_iff_eq_none.not.mpr ((hτ a i).not_halted ht)))
-  have hhalt_f (a : α) (i : ℕ) :
-      ((VirtualWord.Native.machine d).run (vinput i a) (τ a i)).state.isNone = true :=
-    (VirtualWord.Native.halted_native eS tm _ (τ a i)).trans
-      (Option.isNone_iff_eq_none.mpr (hτ a i).halted)
-  have hout_f (a : α) (i : ℕ) :
-      (VirtualWord.Native.machine d).output (vinput i a) (τ a i) = [f (i, a)] := by
-    rw [VirtualWord.Native.output_native]
-    exact output_haltsAt (htm (i, a)).1 (hτ a i)
-  let stageState (a : α) (i t : ℕ) : StreamRangeState :=
-    ⟨i, count a, delimit (encNat i), (VirtualWord.Native.machine d).run (vinput i a) t⟩
-  let prefixTime (a : α) (m : ℕ) : ℕ := ∑ i ∈ Finset.range m, (τ a i + 1)
-  obtain ⟨hrun_prefix, hdecomp, hrun_any⟩ := srMachine_run_spec d count τ hrun_f hhalt_f
-  have hout_all : ∀ a, M.outputFrom (encA a) (stageState a 0 0) (prefixTime a (count a)) =
-      (List.range (count a)).map fun i => f (i, a) :=
-    srMachine_output_eq d count f τ hrun_f hhalt_f hout_f hrun_any
-  obtain ⟨hq, hnext, hemit, hhlt, hfin⟩ := sr_parts_inSpace d
-  set K_cnt := Nat.size Ac + 2 * Dc + 2
-  have hcount_sp : ComputableInSpace count encA encNat
-      (fun a => Nat.log2 (encA a).length + 1) :=
-    (hcount.inSpace_of_length_log ⟨K_cnt, fun a => by
-      have hlen := length_encNat_le_of_le_mul_pow (hAc a)
-      have hL : 1 ≤ Nat.log2 (encA a).length + 1 := Nat.le_add_left _ _
-      dsimp only [K_cnt]
-      nlinarith⟩).mono_le (fun _ => Nat.le_succ _)
-  have hstart : ComputableInSpace (fun a => stageState a 0 0) encA encStreamRangeState
-      (fun a => Nat.log2 (encA a).length + 1) :=
-    encStreamRangeState_mk_budget (budget_const 0) hcount_sp (budget_const (delimit []))
-      (budget_const (Universal.init d))
-  obtain ⟨C_nat, hcfg_nat⟩ := srMachine_cfg_length_le eS tm cf K_cnt fun a i => (htm (i, a)).2.2
-  have hlen_cnt : ∀ (a : α) (i : ℕ), i ≤ count a →
-      (encNat i).length ≤ K_cnt * (Nat.log2 (encA a).length + 1) := fun a i hi => by
-    have h1 : (encNat i).length ≤ (encNat (count a)).length := length_encNat_mono hi
-    have h2 := length_encNat_le_of_le_mul_pow (hAc a)
-    dsimp only [K_cnt]
-    nlinarith
-  have hsize : ∃ C, ∀ (a : α) (u : ℕ), u ≤ prefixTime a (count a) →
-      (encStreamRangeState (M.runFrom (encA a) (stageState a 0 0) u)).length ≤
-        C * (Nat.log2 (encA a).length + 1) := by
-    refine ⟨10 * K_cnt + 2 * C_nat * (cf * (2 * K_cnt + 4) + 2 * K_cnt + 4) + 20 +
-        (Universal.eCfg (Universal.init d)).length, fun a u hu => ?_⟩
-    have hL1 : 1 ≤ Nat.log2 (encA a).length + 1 := Nat.le_add_left _ _
-    rcases lt_or_eq_of_le hu with hlt | rfl
-    · obtain ⟨i, hi, t, ht, rfl⟩ := hdecomp a u hlt
-      rw [hrun_any a i hi t ht]
-      have hli := hlen_cnt a i hi.le
-      have hlc := hlen_cnt a (count a) le_rfl
-      have hcfg_le := hcfg_nat a i t hli
-      simp only [encStreamRangeState_apply, encStreamRangeStateFields, length_encProd,
-        encBits_apply, length_delimit]
-      nlinarith
-    · rw [hrun_prefix a (count a) le_rfl]
-      have hlc := hlen_cnt a (count a) le_rfl
-      simp only [encStreamRangeState_apply, encStreamRangeStateFields, length_encProd,
-        encBits_apply, length_delimit]
-      have hrun0 : (VirtualWord.Native.machine d).run (vinput (count a) a) 0 = Universal.init d :=
-        rfl
-      rw [hrun0]
-      have hinit : (Universal.eCfg (Universal.init d)).length ≤
-          (Universal.eCfg (Universal.init d)).length * (Nat.log2 (encA a).length + 1) :=
-        Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
-      have hnonneg : 0 ≤ 2 * C_nat * (cf * (2 * K_cnt + 4) + 2 * K_cnt + 4) *
-          (Nat.log2 (encA a).length + 1) := Nat.zero_le _
-      nlinarith
-  obtain ⟨t_out, c_out, hres⟩ := M.computableInSpaceFrom hq hnext hemit hhlt hfin
-    (fun a => prefixTime a (count a)) (fun a => Nat.log2 (encA a).length + 1) hstart
-    (fun a => by rw [hrun_prefix a (count a) le_rfl]; simp [M, srMachine])
-    (fun a u hu => by
-      obtain ⟨i, hi, t, ht, rfl⟩ := hdecomp a u hu
-      rw [hrun_any a i hi t ht]
-      change decide (count a ≤ i) = false
-      simp [Nat.not_le.mpr hi])
-    (fun a => by rw [encBits_apply, hout_all a])
-    (fun _ => le_rfl) hsize
-  exact ⟨t_out, c_out, hres⟩
 
 private theorem computableInLogSpace_natDivMod_bounded {α : Type} {encA : α ↪ List Bool}
     {N : α → ℕ} (hN : ComputableInLogSpace N encA encNat)
@@ -1588,13 +1183,12 @@ private theorem computableInLogSpace_natDivMod_bounded {α : Type} {encA : α �
         have := length_encNat_le_of_le_mul_pow (hAN a)
         have h1 : 1 ≤ Nat.log2 (encA a).length + 1 := Nat.le_add_left _ _
         nlinarith⟩).mono_le (fun _ => Nat.le_succ _)
-    exact budget_natMul hNs hNs
+    space
   have hN2_log : ComputableInLogSpace (fun a => N a * N a) encA encNat :=
     (hN2_sp.weaken ⟨2, fun _ => by dsimp only; omega⟩).computableInLogSpace
   have hcond : ComputableInLogSpace (fun p : ℕ × α => decide (p.fst < N p.snd * N p.snd))
       (encProd encNat encA) encBool :=
-    computableInLogSpace_natLt.comp (ComputableInLogSpace.pair
-      (ComputableInLogSpace.fst encNat encA) (hN2_log.comp (ComputableInLogSpace.snd encNat encA)))
+    natLt_logSpace (by logspace) (hN2_log.comp' (by logspace))
   have hN2_poly : PolyBounded (fun a => (encA a).length) (fun a => N a * N a) := by
     refine PolyBounded.of_forall_le (AN * AN) (2 * DN) fun a => ?_
     have h := hAN a
@@ -1684,6 +1278,16 @@ private def thresholdAdjEntry (p : ℕ × WeightedGraphEdgeQuery) : Bool :=
           decide (ab.fst / 2 < p.snd.queryIdx)))
   else false
 
+@[local fun_prop]
+private theorem rawEdgeValid_logSpace {α : Type} {encIn : α ↪ List Bool}
+    {n : α → ℕ} {e : α → RawWeightedEdge}
+    (hn : ComputableInLogSpace n encIn encNat)
+    (he : ComputableInLogSpace e encIn encRawWeightedEdge) :
+    ComputableInLogSpace (fun a => rawEdgeValid (n a) (e a)) encIn encBool :=
+  (by logspace : ComputableInLogSpace (fun a => decide ((e a).u < n a) &&
+      (decide ((e a).v < n a) && !decide ((e a).u = (e a).v))) encIn encBool).congr_fun fun _ => by
+    simp [rawEdgeValid]
+
 private theorem computableInLogSpace_thresholdAdjEntry
     (hN_N : ComputableInLogSpace (fun q : WeightedGraphEdgeQuery => 2 * q.edges.length)
       encWeightedGraphEdgeQuery encNat)
@@ -1694,55 +1298,40 @@ private theorem computableInLogSpace_thresholdAdjEntry
   have hab := computableInLogSpace_natDivMod_bounded hN_N hN_poly
   have ha_f := ComputableInLogSpace.fst' hab
   have hb_f := ComputableInLogSpace.snd' hab
-  have hq_snd := ComputableInLogSpace.snd encNat encWeightedGraphEdgeQuery
-  have hes_p := encWeightedGraphEdgeQuery_edges_logSpace.comp hq_snd
-  have hnv_p := encWeightedGraphEdgeQuery_numVerts_logSpace.comp hq_snd
-  have hqi_p := encWeightedGraphEdgeQuery_queryIdx_logSpace.comp hq_snd
-  have ha_div := computableInLogSpace_natDiv2.comp ha_f
-  have hb_div := computableInLogSpace_natDiv2.comp hb_f
+  have hes_p : ComputableInLogSpace (fun p : ℕ × WeightedGraphEdgeQuery => p.2.edges)
+      (encProd encNat encWeightedGraphEdgeQuery) encWeightedEdgeList := by logspace
+  have ha_div := computableInLogSpace_natDiv2.comp' ha_f
+  have hb_div := computableInLogSpace_natDiv2.comp' hb_f
   have hea := computableInLogSpace_rawEdgeAt hes_p ha_div
   have heb := computableInLogSpace_rawEdgeAt hes_p hb_div
-  have hei := computableInLogSpace_rawEdgeAt hes_p hqi_p
+  have hei := computableInLogSpace_rawEdgeAt hes_p (idx := fun p => p.2.queryIdx) (by logspace)
   have hep {idx : ℕ × WeightedGraphEdgeQuery → ℕ}
       (hidx : ComputableInLogSpace idx (encProd encNat encWeightedGraphEdgeQuery) encNat)
       (he : ComputableInLogSpace (fun p => p.snd.edges.getD (idx p / 2) ⟨0, 0, 0⟩)
         (encProd encNat encWeightedGraphEdgeQuery) encRawWeightedEdge) :
       ComputableInLogSpace (fun p => rawEdgeEndpoint p.snd.edges (idx p))
-        (encProd encNat encWeightedGraphEdgeQuery) encNat :=
-    (ComputableInLogSpace.ite_decide (computableInLogSpace_natMod2Eq0.comp hidx)
-      (encRawWeightedEdge_u_logSpace.comp he)
-      (encRawWeightedEdge_v_logSpace.comp he)).congr_fun fun _ => rfl
+        (encProd encNat encWeightedGraphEdgeQuery) encNat := by
+    have := computableInLogSpace_natMod2Eq0.comp hidx
+    logspace [rawEdgeEndpoint]
   have hep_a := hep ha_f hea
   have hep_b := hep hb_f heb
-  have hval_a : ComputableInLogSpace
-      (fun p : ℕ × WeightedGraphEdgeQuery =>
-        rawEdgeValid p.snd.numVerts
-          (p.snd.edges.getD
-            ((if p.fst < (2 * p.snd.edges.length) * (2 * p.snd.edges.length)
-              then (p.fst / (2 * p.snd.edges.length), p.fst % (2 * p.snd.edges.length))
-              else (0, 0)).fst / 2) ⟨0, 0, 0⟩))
-      (encProd encNat encWeightedGraphEdgeQuery) encBool := by
-    have hu := encRawWeightedEdge_u_logSpace.comp hea
-    have hv := encRawWeightedEdge_v_logSpace.comp hea
-    have h1 := computableInLogSpace_natLt.comp (ComputableInLogSpace.pair hu hnv_p)
-    have h2 := computableInLogSpace_natLt.comp (ComputableInLogSpace.pair hv hnv_p)
-    have h3 := ComputableInLogSpace.bool_not (ComputableInLogSpace.equal hu hv)
-    exact (ComputableInLogSpace.bool_and h1 (ComputableInLogSpace.bool_and h2 h3)).congr_fun
-      fun _ => by simp [rawEdgeValid]
-  have hlight_a :=
-    have hwa := encRawWeightedEdge_weight_logSpace.comp hea
-    have hwi := encRawWeightedEdge_weight_logSpace.comp hei
-    ComputableInLogSpace.bool_or
-      (computableInLogSpace_natLt.comp (ComputableInLogSpace.pair hwa hwi))
-      (ComputableInLogSpace.bool_and (ComputableInLogSpace.equal hwa hwi)
-        (computableInLogSpace_natLt.comp (ComputableInLogSpace.pair ha_div hqi_p)))
-  exact ComputableInLogSpace.ite_decide (ComputableInLogSpace.equal ha_f hb_f)
+  let ab (p : ℕ × WeightedGraphEdgeQuery) :=
+    if p.1 < 2 * p.2.edges.length * (2 * p.2.edges.length)
+    then (p.1 / (2 * p.2.edges.length), p.1 % (2 * p.2.edges.length)) else (0, 0)
+  have hbr : ComputableInLogSpace (fun p =>
+      rawEdgeValid p.2.numVerts (p.2.edges.getD ((ab p).1 / 2) ⟨0, 0, 0⟩) &&
+        (decide ((p.2.edges.getD ((ab p).1 / 2) ⟨0, 0, 0⟩).weight <
+            (p.2.edges.getD p.2.queryIdx ⟨0, 0, 0⟩).weight) ||
+          (decide ((p.2.edges.getD ((ab p).1 / 2) ⟨0, 0, 0⟩).weight =
+            (p.2.edges.getD p.2.queryIdx ⟨0, 0, 0⟩).weight) &&
+            decide ((ab p).1 / 2 < p.2.queryIdx))))
+      (encProd encNat encWeightedGraphEdgeQuery) encBool := by logspace
+  exact (ComputableInLogSpace.ite_decide (ComputableInLogSpace.equal ha_f hb_f)
     (ComputableInLogSpace.const false)
     (ComputableInLogSpace.ite_decide (ComputableInLogSpace.equal hep_a hep_b)
       (ComputableInLogSpace.const true)
-      (ComputableInLogSpace.ite_decide (ComputableInLogSpace.equal ha_div hb_div)
-        (ComputableInLogSpace.bool_and hval_a hlight_a)
-        (ComputableInLogSpace.const false)))
+      (ComputableInLogSpace.ite_decide (ComputableInLogSpace.equal ha_div hb_div) hbr
+        (ComputableInLogSpace.const false)))).congr_fun fun _ => rfl
 
 private theorem thresholdAdjEntry_eq_matrix (q : WeightedGraphEdgeQuery)
     (hi : q.queryIdx < q.edges.length) :
@@ -1805,8 +1394,9 @@ private theorem computableInLogSpace_thresholdUSTCON :
       rw [pow_one]
       have := hm_le q
       omega
-  have hinBounds := computableInLogSpace_natLt.comp (ComputableInLogSpace.pair hqIdx hmN)
-  have hclamp_N := ComputableInLogSpace.ite_decide hinBounds hqIdx (ComputableInLogSpace.const 0)
+  have hclamp_N : ComputableInLogSpace
+      (fun q : WeightedGraphEdgeQuery => if q.queryIdx < q.edges.length then q.queryIdx else 0)
+      encWeightedGraphEdgeQuery encNat := by logspace
   have hclamp_poly : PolyBounded (fun q => (encWeightedGraphEdgeQuery q).length)
       (fun q => if q.queryIdx < q.edges.length then q.queryIdx else 0) :=
     PolyBounded.of_forall_le 1 1 fun q => by
@@ -1818,9 +1408,7 @@ private theorem computableInLogSpace_thresholdUSTCON :
       (fun q : WeightedGraphEdgeQuery =>
         2 * (if q.queryIdx < q.edges.length then q.queryIdx else 0))
       encWeightedGraphEdgeQuery encUnary :=
-    (ComputableInLogSpace.unaryMulConst 2 hclamp_U).congr_fun fun q => by
-      dsimp only
-      omega
+    (ComputableInLogSpace.unaryMulConst 2 hclamp_U).congr_fun fun q => by omega
   have ht_U := ComputableInLogSpace.unaryAdd hs_U (ComputableInLogSpace.const 1)
   have hN2_sp : ComputableInSpace
       (fun q : WeightedGraphEdgeQuery => (2 * q.edges.length) * (2 * q.edges.length))
@@ -1837,7 +1425,7 @@ private theorem computableInLogSpace_thresholdUSTCON :
           have := Nat.lt_log2_self (n := (encWeightedGraphEdgeQuery q).length)
           exact Nat.size_le.mpr (by rw [pow_succ, pow_succ]; omega)
         omega⟩).mono_le (fun _ => Nat.le_succ _)
-    exact budget_natMul hNs hNs
+    space
   have hN2_N := (hN2_sp.weaken ⟨2, fun _ => by dsimp only; omega⟩).computableInLogSpace
   have hN2_poly : PolyBounded (fun q => (encWeightedGraphEdgeQuery q).length)
       (fun q => (2 * q.edges.length) * (2 * q.edges.length)) :=
@@ -1846,26 +1434,16 @@ private theorem computableInLogSpace_thresholdUSTCON :
       nlinarith
   have hmat := computableInLogSpace_mapRangeBool hN2_N hN2_poly
     (computableInLogSpace_thresholdAdjEntry hN_N hN_poly)
-  have hheader : ComputableInLogSpace
-      (fun q : WeightedGraphEdgeQuery =>
-        List.replicate (2 * q.edges.length) true ++
-          false :: (List.replicate (2 * (if q.queryIdx < q.edges.length then q.queryIdx else 0))
-            true ++ false ::
+  have hfull : ComputableInLogSpace (fun q : WeightedGraphEdgeQuery =>
+      if q.queryIdx < q.edges.length then
+        (List.replicate (2 * q.edges.length) true ++
+          [false] ++ (List.replicate (2 * (if q.queryIdx < q.edges.length then q.queryIdx else 0))
+            true ++ [false] ++
             (List.replicate (2 * (if q.queryIdx < q.edges.length then q.queryIdx else 0) + 1) true
-              ++ [false])))
-      encWeightedGraphEdgeQuery encBits := by
-    have h1 := ComputableInLogSpace.of_eq (f := fun n : ℕ => List.replicate n true)
-      (encIn := encUnary) (encMid := encBits) fun _ => rfl
-    have hfal := ComputableInLogSpace.const (encIn := encWeightedGraphEdgeQuery)
-      (encMid := encBits) [false]
-    exact (ComputableInLogSpace.bitsAppend (h1.comp hN_U)
-      (ComputableInLogSpace.bitsAppend hfal
-        (ComputableInLogSpace.bitsAppend (h1.comp hs_U)
-          (ComputableInLogSpace.bitsAppend hfal
-            (ComputableInLogSpace.bitsAppend (h1.comp ht_U) hfal))))).congr_fun fun _ => by simp
-  have hfull := ComputableInLogSpace.ite_decide hinBounds
-    (ComputableInLogSpace.bitsAppend hheader hmat)
-    (ComputableInLogSpace.const (encUSTCON USTCONInstance.edgeTwo))
+              ++ [false]))) ++
+          (List.range ((2 * q.edges.length) * (2 * q.edges.length))).map
+            (fun k => thresholdAdjEntry (k, q))
+      else encUSTCON USTCONInstance.edgeTwo) encWeightedGraphEdgeQuery encBits := by logspace
   refine hfull.congr fun q => ?_
   by_cases hi : q.queryIdx < q.edges.length
   · rw [ite_eq_left hi, ite_eq_left hi]
@@ -1890,27 +1468,13 @@ private theorem computableInLogSpace_canonicalMSFEdgeSelected :
   have hmN : ComputableInLogSpace (fun q : WeightedGraphEdgeQuery => q.edges.length)
       encWeightedGraphEdgeQuery encNat :=
     (ComputableInLogSpace.listLength.comp hedges).unaryToBinary_inSpace.computableInLogSpace
-  have hinB := computableInLogSpace_natLt.comp (ComputableInLogSpace.pair hqIdx hmN)
-  have heq := computableInLogSpace_rawEdgeAt hedges hqIdx
-  have hval : ComputableInLogSpace
-      (fun q : WeightedGraphEdgeQuery =>
-        rawEdgeValid q.numVerts (q.edges.getD q.queryIdx ⟨0, 0, 0⟩))
-      encWeightedGraphEdgeQuery encBool := by
-    have hu := encRawWeightedEdge_u_logSpace.comp heq
-    have hv := encRawWeightedEdge_v_logSpace.comp heq
-    have h1 := computableInLogSpace_natLt.comp (ComputableInLogSpace.pair hu hnumV)
-    have h2 := computableInLogSpace_natLt.comp (ComputableInLogSpace.pair hv hnumV)
-    have h3 := ComputableInLogSpace.bool_not (ComputableInLogSpace.equal hu hv)
-    refine (ComputableInLogSpace.bool_and h1 (ComputableInLogSpace.bool_and h2 h3)).congr_fun
-      fun _ => by simp [rawEdgeValid]
-  have hust : ComputableInLogSpace
-      (fun q : WeightedGraphEdgeQuery =>
-        !(decide (thresholdUSTCON q.numVerts q.edges q.queryIdx ∈ USTCON)))
-      encWeightedGraphEdgeQuery encBool :=
-    ComputableInLogSpace.bool_not
-      (Cslib.USTCON.computableInLogSpace_decide.comp computableInLogSpace_thresholdUSTCON)
-  refine (ComputableInLogSpace.bool_and hinB (ComputableInLogSpace.bool_and hval hust)).congr_fun
-    fun q => ?_
+  have := computableInLogSpace_rawEdgeAt hedges hqIdx
+  have := Cslib.USTCON.computableInLogSpace_decide.comp computableInLogSpace_thresholdUSTCON
+  refine (by logspace : ComputableInLogSpace (fun q : WeightedGraphEdgeQuery =>
+    decide (q.queryIdx < q.edges.length) &&
+      (rawEdgeValid q.numVerts (q.edges.getD q.queryIdx ⟨0, 0, 0⟩) &&
+        !(decide (thresholdUSTCON q.numVerts q.edges q.queryIdx ∈ USTCON))))
+    encWeightedGraphEdgeQuery encBool).congr_fun fun q => ?_
   by_cases hi : q.queryIdx < q.edges.length
   · dsimp only [canonicalMSFEdgeSelected, Function.comp_apply]
     rw [dite_eq_left hi, decide_eq_true hi, Bool.true_and]
@@ -1995,33 +1559,32 @@ private theorem computableInLogSpace_msfColSum :
         length_le_encProd_right encNat encWeightedGraphWeightBound p
       omega
   have hi := ComputableInLogSpace.fst encNat encIn
-  have hp := ComputableInLogSpace.snd encNat encIn
-  have hk := (ComputableInLogSpace.fst encNat encWeightedGraphWeightBound).comp hp
-  have hinst' := (ComputableInLogSpace.snd encNat encWeightedGraphWeightBound).comp hp
-  have hnv := encWeightedGraphWeightBound_numVerts_logSpace.comp hinst'
-  have hes := encWeightedGraphWeightBound_edges_logSpace.comp hinst'
+  have hes : ComputableInLogSpace (fun q : ℕ × (ℕ × WeightedGraphWeightBound) => q.2.2.edges)
+      (encProd encNat encIn) encWeightedEdgeList := by logspace
   have htoQ : ComputableInLogSpace
       (fun q : ℕ × (ℕ × WeightedGraphWeightBound) =>
         WeightedGraphEdgeQuery.mk q.snd.snd.numVerts q.snd.snd.edges q.fst)
       (encProd encNat encIn) encWeightedGraphEdgeQuery :=
-    (ComputableInLogSpace.pair hnv (ComputableInLogSpace.pair hes hi)).congr fun _ => rfl
-  have hsel : ComputableInLogSpace
-      (fun q : ℕ × (ℕ × WeightedGraphWeightBound) =>
-        canonicalMSFEdgeSelected q.snd.snd.numVerts q.snd.snd.edges q.fst)
-      (encProd encNat encIn) encBool :=
-    computableInLogSpace_canonicalMSFEdgeSelected.comp htoQ
+    (by logspace : ComputableInLogSpace (fun q : ℕ × (ℕ × WeightedGraphWeightBound) =>
+      (q.2.2.numVerts, q.2.2.edges, q.1)) (encProd encNat encIn)
+      (encProd encNat (encProd encWeightedEdgeList encNat))).congr fun _ => rfl
+  have hsel := computableInLogSpace_canonicalMSFEdgeSelected.comp htoQ
   have hw := encRawWeightedEdge_weight_logSpace.comp (computableInLogSpace_rawEdgeAt hes hi)
   have hbit : ComputableInLogSpace
       (fun q : ℕ × (ℕ × WeightedGraphWeightBound) =>
         (q.snd.snd.edges.getD q.fst ⟨0, 0, 0⟩).weight.testBit q.snd.fst)
       (encProd encNat encIn) encBool := by
-    have hget := computableInLogSpace_bitsGetElem?.comp
-      (ComputableInLogSpace.pair
-        ((ComputableInLogSpace.of_eq (f := fun n : ℕ => encNat n) fun _ => rfl).comp hw) hk)
-    exact ((ComputableInLogSpace.optionGetD false).comp hget).congr_fun fun q =>
-      (bits_getElem?_getD_eq_testBit _ _).symm
+    have := computableInLogSpace_bitsGetElem?.comp' (by logspace : ComputableInLogSpace
+      (fun q : ℕ × (ℕ × WeightedGraphWeightBound) =>
+        (encNat (q.2.2.edges.getD q.1 ⟨0, 0, 0⟩).weight, q.2.1))
+      (encProd encNat encIn) (encProd encBits encNat))
+    exact (by logspace : ComputableInLogSpace (fun q : ℕ × (ℕ × WeightedGraphWeightBound) =>
+      ((encNat (q.2.2.edges.getD q.1 ⟨0, 0, 0⟩).weight)[q.2.1]?).getD false)
+      (encProd encNat encIn) encBool).congr_fun fun q => (bits_getElem?_getD_eq_testBit _ _).symm
   have hbits := computableInLogSpace_mapRangeBool hmN hm_poly
-    (ComputableInLogSpace.bool_and hsel hbit)
+    (by logspace : ComputableInLogSpace (fun q : ℕ × (ℕ × WeightedGraphWeightBound) =>
+      canonicalMSFEdgeSelected q.2.2.numVerts q.2.2.edges q.1 &&
+        (q.2.2.edges.getD q.1 ⟨0, 0, 0⟩).weight.testBit q.2.1) (encProd encNat encIn) encBool)
   exact (computableInLogSpace_bitsCountTrue.comp hbits).congr_fun fun p => by
     simp only [Function.comp_apply, msfColSum]
     exact (list_count_true_map _ _).symm
@@ -2119,18 +1682,15 @@ private theorem msfWeightLeStep_inSpace :
       (fun p => (encMSFReg p.fst).length + Nat.log2 (encWeightedGraphWeightBound p.snd).length) :=
     .refl _
   have hreg := budget_registers hcov
-  have hkc := fst' hreg
-  have hk := fst' hkc
-  have hcarry := snd' hkc
-  have hle := snd' hreg
   have hlen_log : ComputableInLogSpace
       (fun p : ((ℕ × ℕ) × Bool) × WeightedGraphWeightBound =>
         (encWeightedGraphWeightBound p.snd).length)
       (encProd encMSFReg encWeightedGraphWeightBound) encNat :=
     (computableInLogSpace_bitsLength.comp
-      ((ComputableInLogSpace.of_eq (f := fun inst : WeightedGraphWeightBound =>
-          encWeightedGraphWeightBound inst) fun _ => rfl).comp
-        (ComputableInLogSpace.snd encMSFReg encWeightedGraphWeightBound))).congr_fun fun _ => rfl
+      (by logspace : ComputableInLogSpace
+        (fun p : ((ℕ × ℕ) × Bool) × WeightedGraphWeightBound =>
+          encWeightedGraphWeightBound p.snd)
+        (encProd encMSFReg encWeightedGraphWeightBound) encBits)).congr_fun fun _ => rfl
   have hL : ComputableInSpace
       (fun p : ((ℕ × ℕ) × Bool) × WeightedGraphWeightBound =>
         (encWeightedGraphWeightBound p.snd).length)
@@ -2140,22 +1700,14 @@ private theorem msfWeightLeStep_inSpace :
       dsimp only
       have hnat := length_encNat_le_log2 (le_refl (encWeightedGraphWeightBound p.snd).length)
       omega⟩
-  have hlim := budget_natAdd (budget_natMul (budget_const 2) hL) (budget_const 1)
-  have hstop := budget_natLe hlim hk
-  have hpair_k : ComputableInLogSpace
-      (fun p : ((ℕ × ℕ) × Bool) × WeightedGraphWeightBound => (p.fst.fst.fst, p.snd))
-      (encProd encMSFReg encWeightedGraphWeightBound)
-      (encProd encNat encWeightedGraphWeightBound) :=
-    ComputableInLogSpace.pair
-      ((ComputableInLogSpace.fst encNat encNat).comp
-        ((ComputableInLogSpace.fst (encProd encNat encNat) encBool).comp
-          (ComputableInLogSpace.fst encMSFReg encWeightedGraphWeightBound)))
-      (ComputableInLogSpace.snd encMSFReg encWeightedGraphWeightBound)
   have hcol_log : ComputableInLogSpace
       (fun p : ((ℕ × ℕ) × Bool) × WeightedGraphWeightBound =>
         msfColSum p.snd.numVerts p.snd.edges p.fst.fst.fst)
       (encProd encMSFReg encWeightedGraphWeightBound) encNat :=
-    (computableInLogSpace_msfColSum.comp hpair_k).congr_fun fun _ => rfl
+    (computableInLogSpace_msfColSum.comp
+      (by logspace : ComputableInLogSpace (fun p : ((ℕ × ℕ) × Bool) × WeightedGraphWeightBound =>
+        (p.fst.fst.fst, p.snd)) (encProd encMSFReg encWeightedGraphWeightBound)
+        (encProd encNat encWeightedGraphWeightBound))).congr_fun fun _ => rfl
   have hcol : ComputableInSpace
       (fun p : ((ℕ × ℕ) × Bool) × WeightedGraphWeightBound =>
         msfColSum p.snd.numVerts p.snd.edges p.fst.fst.fst)
@@ -2169,19 +1721,10 @@ private theorem msfWeightLeStep_inSpace :
       have h3 := encWeightedGraphWeightBound_edges_length_le p.snd
       have hnat := length_encNat_le_log2 (h1.trans (h2.trans h3))
       omega⟩
-  have htot := budget_natAdd hcarry hcol
-  have hsBit := budget_natLe (budget_const 1) (budget_natMod htot (budget_const 2))
   have hwb_log : ComputableInLogSpace
       (fun p : ((ℕ × ℕ) × Bool) × WeightedGraphWeightBound =>
         (encNat p.snd.weightBound, p.fst.fst.fst))
-      (encProd encMSFReg encWeightedGraphWeightBound) (encProd encBits encNat) :=
-    (ComputableInLogSpace.pair
-      ((ComputableInLogSpace.of_eq (f := fun n : ℕ => encNat n) fun _ => rfl).comp
-        (encWeightedGraphWeightBound_weightBound_logSpace.comp
-          (ComputableInLogSpace.snd encMSFReg encWeightedGraphWeightBound)))
-      ((ComputableInLogSpace.fst encNat encNat).comp
-        ((ComputableInLogSpace.fst (encProd encNat encNat) encBool).comp
-          (ComputableInLogSpace.fst encMSFReg encWeightedGraphWeightBound)))).congr_fun fun _ => rfl
+      (encProd encMSFReg encWeightedGraphWeightBound) (encProd encBits encNat) := by logspace
   have hbOpt : ComputableInSpace
       (fun p : ((ℕ × ℕ) × Bool) × WeightedGraphWeightBound =>
         (encNat p.snd.weightBound)[p.fst.fst.fst]?)
@@ -2191,20 +1734,9 @@ private theorem msfWeightLeStep_inSpace :
       ⟨2, fun p => by
         dsimp only
         have ho := length_encOption_encBool_le ((encNat p.snd.weightBound)[p.fst.fst.fst]?)
-        dsimp only [encMSFReg]
-        rw [length_encProd (enc₁ := encProd encNat encNat) (enc₂ := encBool)]
-        simp only [Function.comp_apply, encBool_apply, List.length_singleton]
-        omega⟩
+        enc_len [encMSFReg, Function.comp_apply]⟩
   have hbBit := budget_finite (encC := encBool) (fun o : Option Bool => o.getD false) hbOpt
-  have hnextLe := budget_ite
-    (budget_finite (encC := encBool) (fun q : Bool × Bool => q.fst != q.snd)
-      (budget_prod hsBit hbBit)) hbBit hle
-  have hnext := budget_optionSome
-    (budget_prod (budget_prod (budget_natSucc hk) (budget_natDiv htot (budget_const 2))) hnextLe)
-  exact (budget_ite hstop (budget_const none) hnext).of_enc_eq fun _ => by
-    congr 1
-    simp only [decide_eq_true_eq]
-    rfl
+  space [msfWeightLeStep]
 
 private theorem msfWeightList_sum_lt (inst : WeightedGraphWeightBound) :
     let wList := (List.range inst.edges.length).map fun i =>
@@ -2339,11 +1871,7 @@ private theorem computableInLogSpace_msfWeightLe :
         have h3 := encWeightedGraphWeightBound_edges_length_le inst
         omega
       have hsz_c := length_encNat_le_log2 hc_le
-      dsimp only [traj, encMSFReg]
-      rw [length_encProd (enc₁ := encProd encNat encNat) (enc₂ := encBool),
-        length_encProd (enc₁ := encNat) (enc₂ := encNat)]
-      simp only [encBool_apply, List.length_singleton]
-      omega)
+      enc_len [traj, encMSFReg])
   have hres : ComputableInSpace (fun inst => (traj inst (steps inst)).snd)
       encWeightedGraphWeightBound encBool
       (fun inst => Nat.log2 (encWeightedGraphWeightBound inst).length) :=
@@ -2724,12 +2252,10 @@ theorem computableInLogSpace_canonicalMSFMask :
   have htoQ : ComputableInLogSpace
       (fun p : ℕ × RawWeightedMultigraph =>
         WeightedGraphEdgeQuery.mk p.snd.numVerts p.snd.edges p.fst)
-      (encProd encNat encWeightedMultigraph) encWeightedGraphEdgeQuery := by
-    have hi := ComputableInLogSpace.fst encNat encWeightedMultigraph
-    have hG := ComputableInLogSpace.snd encNat encWeightedMultigraph
-    have hn := encWeightedMultigraph_numVerts_logSpace.comp hG
-    have hes := encWeightedMultigraph_edges_logSpace.comp hG
-    exact (ComputableInLogSpace.pair hn (ComputableInLogSpace.pair hes hi)).congr fun _ => rfl
+      (encProd encNat encWeightedMultigraph) encWeightedGraphEdgeQuery :=
+    (by logspace : ComputableInLogSpace (fun p : ℕ × RawWeightedMultigraph =>
+      (p.2.numVerts, p.2.edges, p.1)) (encProd encNat encWeightedMultigraph)
+      (encProd encNat (encProd encWeightedEdgeList encNat))).congr fun _ => rfl
   have hsel : ComputableInLogSpace
       (fun p : ℕ × RawWeightedMultigraph =>
         canonicalMSFEdgeSelected p.snd.numVerts p.snd.edges p.fst)
@@ -2981,7 +2507,7 @@ private theorem card_activeTask {P M T : ℕ} (sched : Fin T → CREWStage P M) 
   simp only [h3, crewActiveWork, Fin.sum_univ_def]
 
 private theorem span_crewPrec_le {P M T : ℕ} (sched : Fin T → CREWStage P M) :
-    span (crewPrec sched) (fun _ => 1) ≤ T := by
+    span (crewPrec sched) (fun _ => 1) ≤ (T : ℕ∞) := by
   obtain ⟨c, hc, heq⟩ := exists_chain_sum_eq_span (wellFounded_crewPrec sched) (fun _ => 1)
   have hsum : (c.map fun _ => (1 : ℕ)).sum = c.length := by simp
   have hpw : (c.map fun x => x.val.fst).Pairwise (· < ·) := by
@@ -2995,7 +2521,8 @@ private theorem span_crewPrec_le {P M T : ℕ} (sched : Fin T → CREWStage P M)
   have hnd : (c.map fun x => x.val.fst).Nodup := hpw.imp fun h => ne_of_lt h
   have hlen : c.length ≤ T := by
     simpa only [List.length_map, Fintype.card_fin] using hnd.length_le_card
-  omega
+  rw [← heq, hsum]
+  exact_mod_cast hlen
 
 /-- **Brent greedy makespan bound for `CREW` schedules** ([Brent1974], Lemma 2; [CLRS2009],
 Theorem 27.1): any greedy `p`-processor schedule of the active-task DAG of `sched` completes within
@@ -3004,9 +2531,11 @@ theorem greedy_makespan_le_of_crewSchedule {P M T p : ℕ}
     (sched : Fin T → CREWStage P M) (hp : 0 < p) {s : ActiveTask sched → ℕ}
     (hg : IsGreedy p (crewPrec sched) (fun _ => 1) s) :
     makespan (fun _ => 1) s ≤ crewActiveWork sched / p + T := by
-  have h := hg.makespan_le_card_div_add_span (wellFounded_crewPrec sched) hp
+  have h := hg.makespan_le_card_div_add_span hp
   rw [card_activeTask] at h
-  exact h.trans (Nat.add_le_add_left (span_crewPrec_le sched) _)
+  have hle : (makespan (fun _ => 1) s : ℕ∞) ≤ (crewActiveWork sched / p : ℕ) + (T : ℕ∞) :=
+    h.trans (add_le_add_right (span_crewPrec_le sched) _)
+  exact_mod_cast hle
 
 /-- **Brent's scheduling lemma for `CREW` schedules** ([Brent1974], Lemma 2): for every processor
 count `p ≥ 1`, the active-task DAG of `sched` admits a feasible `p`-processor schedule satisfying
@@ -3018,8 +2547,10 @@ theorem exists_brentSchedule_of_crewSchedule {P M T p : ℕ}
       p * makespan (fun _ => 1) s ≤ crewActiveWork sched + (p - 1) * T := by
   obtain ⟨s, hfeas, hle⟩ := exists_isFeasible_mul_makespan_le p hp (wellFounded_crewPrec sched)
   rw [card_activeTask] at hle
-  exact ⟨s, hfeas, hle.trans (Nat.add_le_add_left
-    (Nat.mul_le_mul_left (p - 1) (span_crewPrec_le sched)) _)⟩
+  have hbound : ((p * makespan (fun _ => 1) s : ℕ) : ℕ∞) ≤
+      (crewActiveWork sched : ℕ∞) + ((p - 1 : ℕ) : ℕ∞) * (T : ℕ∞) :=
+    hle.trans (add_le_add_right (mul_le_mul_right (span_crewPrec_le sched) _) _)
+  exact ⟨s, hfeas, by exact_mod_cast hbound⟩
 
 /-- Shared-memory representation invariant: cells `[0, M)` of `WordRAM.Data 12` hold `w`-bit
 words. -/
@@ -3220,8 +2751,8 @@ private theorem execWithin_compilePass1 {P M w : ℕ} (stage : CREWStage P M)
   | cons pk rest ih =>
     rcases pk with ⟨p, k⟩
     have hpk := hact (p, k) List.mem_cons_self
-    have hM_fit : Fits w M := by unfold Fits; omega
-    have hMk_fit : Fits w (M + k) := by unfold Fits; omega
+    have hM_fit : Fits w M := by wram_omega
+    have hMk_fit : Fits w (M + k) := by wram_omega
     have hop_d : (stage.op p).FitsOn w d.mem := (CREWOp.fitsOn_congr hd).mpr (hfits p hpk.1)
     obtain ⟨d_op, hex_op, hmem_op, hval_op⟩ := execWithin_compileCREWOp hM_fit (stage.op p) d hop_d
     have hval_mem0 : d_op.regs rVal = (stage.op p).eval mem₀ :=
@@ -3296,12 +2827,8 @@ private theorem execWithin_compilePass2 {P M w : ℕ} (stage : CREWStage P M)
     refine ⟨d.set 0 (d.regs 0), ExecWithin.copy, (fun _ h => by cases h), fun _ _ => rfl⟩
   | cons pk rest ih =>
     rcases pk with ⟨p, k⟩
-    have hMk_fit : Fits w (M + k) := by
-      have := hk_lt (p, k) List.mem_cons_self
-      unfold Fits; omega
-    have hw_fit : Fits w (stage.writeAddr p).val := by
-      have := (stage.writeAddr p).isLt
-      unfold Fits; omega
+    have hMk_fit : Fits w (M + k) := by wram_omega [hk_lt (p, k) List.mem_cons_self]
+    have hw_fit : Fits w (stage.writeAddr p).val := by wram_omega [(stage.writeAddr p).isLt]
     let d₁ := d.set rAddr (M + k)
     let d₂ := d₁.set rVal (d₁.mem (d₁.regs rAddr))
     let d₃ := d₂.set rAddr (stage.writeAddr p).val
@@ -3734,1131 +3261,291 @@ structure UniformBoolCREWFamily (k : ℕ) where
 
 section StockmeyerVishkin
 
-open Cslib.Circuits.Boolean.MatrixSquaring Cslib.Complexity.CircuitValue
-open _root_.Turing.MultiTapeTM.ComputableInSpace
+open Cslib.Circuits.Circuit _root_.Turing.MultiTapeTM.ComputableInSpace
 
-private def crewOpGate (op : Op) (w₁ w₂ : ℕ) : Op × List ℕ :=
+private def svCell (M : ℕ) (hM : 0 < M) (c : ℕ) : Fin M :=
+  if h : c < M then ⟨c, h⟩ else ⟨0, hM⟩
+
+private theorem svCell_eq {M : ℕ} (hM : 0 < M) {c : ℕ} (hc : c < M) :
+    svCell M hM c = ⟨c, hc⟩ := by
+  simp [svCell, hc]
+
+private theorem memCells_pos {k : ℕ} (F : UniformBoolCREWFamily k) (n : ℕ) :
+    0 < F.memCells n :=
+  lt_of_lt_of_le Nat.zero_lt_one ((le_max_right n 1).trans (F.memCells_ge n))
+
+private def svOpFormula {M : ℕ} (op : Op) (w₁ w₂ : Fin M) : Formula signature M :=
   match op with
-  | .const c => (.const c, [])
-  | .not => (.not, [w₁])
-  | .and => (.and, [w₁, w₂])
-  | .or => (.or, [w₁, w₂])
+  | .const b => Formula.const b
+  | .not => Formula.not (.input w₁)
+  | .and => Formula.and (.input w₁) (.input w₂)
+  | .or => Formula.or (.input w₁) (.input w₂)
 
-private def svCellBlock (P : ℕ) : ℕ :=
-  2 * treeSize P + 3
+private theorem eval_svOpFormula {M : ℕ} (op : Op) (w₁ w₂ : Fin M) (x : BitString M) :
+    (svOpFormula op w₁ w₂).eval interpretation x = evalBoolOp op (x w₁) (x w₂) := by
+  cases op <;> rfl
 
-private def svStageSize (M P : ℕ) : ℕ :=
-  2 * P + M * svCellBlock P
+private theorem size_svOpFormula {M : ℕ} (op : Op) (w₁ w₂ : Fin M) :
+    (svOpFormula op w₁ w₂).size = 1 := by
+  cases op <;> simp [svOpFormula]
 
-private def svNumGates (M P T : ℕ) : ℕ :=
-  M + T * svStageSize M P
+@[local circuit_bound]
+private theorem depth_svOpFormula_le {M : ℕ} (op : Op) (w₁ w₂ : Fin M) :
+    (svOpFormula op w₁ w₂).depth ≤ 1 := by
+  cases op <;> simp [svOpFormula]
 
-private def svMemGateIdx (M P t a : ℕ) : ℕ :=
-  if t = 0 then a
-  else M + (t - 1) * svStageSize M P + 2 * P + a * svCellBlock P + (2 * treeSize P + 2)
+private def svOrPair : Circuit signature (2 + 2) 2 :=
+  (Formula.or (.input 0) (.input 2)).toCircuit.append
+    (Formula.or (.input 1) (.input 3)).toCircuit
 
-private def svMemWire (n M P t a : ℕ) : ℕ :=
-  n + svMemGateIdx M P t a
+private theorem eval_svOrPair (u v : BitString 2) (j : Fin 2) :
+    svOrPair.eval interpretation (Fin.append u v) j = (u j || v j) := by
+  fin_cases j <;> simp [svOrPair, Fin.append, Fin.addCases]
 
-private def svFireWire (n M P t p : ℕ) : ℕ :=
-  n + (M + t * svStageSize M P + p)
+@[local circuit_bound]
+private theorem depth_svOrPair_le : svOrPair.depth ≤ 1 := by
+  circuit_bound [svOrPair]
 
-private def svValWire (n M P t p : ℕ) : ℕ :=
-  n + (M + t * svStageSize M P + P + p)
+private theorem gateOutputs_svOrPair : svOrPair.GateOutputs :=
+  GateOutputs.append (GateOutputs.formula_gate (σ := signature) Op.or _)
+    (GateOutputs.formula_gate (σ := signature) Op.or _)
 
-private def svGateCode {k : ℕ} (F : UniformBoolCREWFamily k) (n i : ℕ) : Op × List ℕ :=
-  let M := F.memCells n
-  let P := F.numProcs n
-  let L := leafCount P
-  let ts := treeSize P
-  let cb := svCellBlock P
-  let ss := svStageSize M P
-  if i < M then
-    if i < n then (.or, [i, i]) else (.const false, [])
+private def svFalsePair (M : ℕ) : Circuit signature M 2 :=
+  (Formula.const false).toCircuit.append (Formula.const false).toCircuit
+
+private theorem eval_svFalsePair (M : ℕ) (x : BitString M) (j : Fin 2) :
+    (svFalsePair M).eval interpretation x j = false := by
+  fin_cases j <;> simp [svFalsePair, Fin.append, Fin.addCases]
+
+@[local circuit_bound]
+private theorem depth_svFalsePair_le (M : ℕ) : (svFalsePair M).depth ≤ 1 := by
+  circuit_bound [svFalsePair]
+
+private theorem eval_balanced_svOrPair_eq_true {M P : ℕ}
+    (cs : Fin P → Circuit signature M 2) (x : BitString M) (j : Fin 2) :
+    (Circuit.balanced svOrPair (svFalsePair M) (List.ofFn cs)).eval interpretation x j = true ↔
+      ∃ p : Fin P, (cs p).eval interpretation x j = true := by
+  rw [Circuit.eval_balanced]
+  have h := List.balancedFold_induction
+    (op := fun u v => svOrPair.eval interpretation (Fin.append u v))
+    (e := (svFalsePair M).eval interpretation x)
+    (f := fun c : Circuit signature M 2 => c.eval interpretation x)
+    (p := fun l v => v j = true ↔ ∃ c ∈ l, c.eval interpretation x j = true)
+    (by simp [eval_svFalsePair])
+    (fun c => by simp)
+    (fun _ _ u v _ _ hu hv => by
+      simp only [eval_svOrPair, Bool.or_eq_true, hu, hv, List.mem_append, or_and_right, exists_or])
+    (List.ofFn cs)
+  simpa [List.mem_ofFn] using h
+
+private def svProcLeaf {k : ℕ} (F : UniformBoolCREWFamily k) (n t a p : ℕ) :
+    Circuit signature (F.memCells n) 2 :=
+  let hM := memCells_pos F n
+  if F.active n t p && decide (F.writeCell n t p = a) then
+    let c := svCell (F.memCells n) hM (F.condCell n t p)
+    (Formula.input c).toCircuit.append
+      (Formula.and (.input c)
+        (svOpFormula (F.valOp n t p)
+          (svCell (F.memCells n) hM (F.arg1 n t p))
+          (svCell (F.memCells n) hM (F.arg2 n t p)))).toCircuit
   else
-    let i' := i - M
-    let t := i' / ss
-    let r := i' % ss
-    let stageBase := M + t * ss
-    if r < P then
-      if F.active n t r then
-        let cw := svMemWire n M P t (F.condCell n t r)
-        (.or, [cw, cw])
-      else (.const false, [])
-    else if r < 2 * P then
-      let p := r - P
-      crewOpGate (F.valOp n t p)
-        (svMemWire n M P t (F.arg1 n t p)) (svMemWire n M P t (F.arg2 n t p))
-    else
-      let u := r - 2 * P
-      let a := u / cb
-      let j := u % cb
-      let cellBase := stageBase + 2 * P + a * cb
-      if j < ts then
-        if j < L then
-          if j < P then
-            if F.writeCell n t j = a then
-              let fw := svFireWire n M P t j
-              (.or, [fw, fw])
-            else (.const false, [])
-          else (.const false, [])
-        else
-          let m := j - L
-          (.or, [n + cellBase + 2 * m, n + cellBase + 2 * m + 1])
-      else if j < 2 * ts then
-        let j' := j - ts
-        if j' < L then
-          if j' < P then
-            if F.writeCell n t j' = a then
-              (.and, [svFireWire n M P t j', svValWire n M P t j'])
-            else (.const false, [])
-          else (.const false, [])
-        else
-          let m := j' - L
-          (.or, [n + cellBase + ts + 2 * m, n + cellBase + ts + 2 * m + 1])
-      else if j = 2 * ts then
-        (.not, [n + cellBase + (ts - 1)])
-      else if j = 2 * ts + 1 then
-        (.and, [n + cellBase + 2 * ts, svMemWire n M P t a])
-      else
-        (.or, [n + cellBase + (2 * ts - 1), n + cellBase + (2 * ts + 1)])
+    svFalsePair (F.memCells n)
 
-private def svGates {k : ℕ} (F : UniformBoolCREWFamily k) (n : ℕ) : List (Op × List ℕ) :=
-  (List.range (svNumGates (F.memCells n) (F.numProcs n) (F.numStages n))).map (svGateCode F n)
+private theorem size_svProcLeaf {k : ℕ} (F : UniformBoolCREWFamily k) (n t a p : ℕ) :
+    (svProcLeaf F n t a p).size = 2 := by
+  dsimp only [svProcLeaf, svFalsePair]
+  split_ifs <;> simp [size_svOpFormula]
 
-private theorem svMemGateIdx_lt_stageBase {M P t a : ℕ} (ha : a < M) :
-    svMemGateIdx M P t a < M + t * svStageSize M P := by
-  dsimp only [svMemGateIdx]
-  split_ifs with ht
-  · subst ht; omega
-  · have ht1 : 1 ≤ t := by omega
-    have hmul : (t - 1) * svStageSize M P + svStageSize M P = t * svStageSize M P := by
-      calc (t - 1) * svStageSize M P + svStageSize M P
-          = (t - 1 + 1) * svStageSize M P := by ring
-        _ = t * svStageSize M P := by rw [Nat.sub_add_cancel ht1]
-    have ha1 : (a + 1) * svCellBlock P ≤ M * svCellBlock P :=
-      Nat.mul_le_mul_right _ ha
-    dsimp only [svStageSize, svCellBlock] at hmul ha1 ⊢
-    rw [Nat.succ_mul] at ha1
-    omega
+@[local circuit_bound]
+private theorem depth_svProcLeaf_le {k : ℕ} (F : UniformBoolCREWFamily k) (n t a p : ℕ) :
+    (svProcLeaf F n t a p).depth ≤ 2 := by
+  circuit_bound [svProcLeaf]
 
-private theorem svMemGateIdx_lt_numGates {M P T t a : ℕ} (ht : t ≤ T) (ha : a < M) :
-    svMemGateIdx M P t a < svNumGates M P T :=
-  (svMemGateIdx_lt_stageBase ha).trans_le
-    (Nat.add_le_add_left (Nat.mul_le_mul_right _ ht) M)
+private theorem eval_svProcLeaf_eq_true {k n t a : ℕ} (F : UniformBoolCREWFamily k)
+    (x : BitString n) (ht : t < F.numStages n) (p : Fin (F.numProcs n)) :
+    let mem : BitString (F.memCells n) := fun i => F.evalMem x t i.val
+    ((svProcLeaf F n t a p.val).eval interpretation mem 0 = true ↔
+      F.active n t p.val = true ∧ F.evalMem x t (F.condCell n t p.val) = true ∧
+        F.writeCell n t p.val = a) ∧
+    ((svProcLeaf F n t a p.val).eval interpretation mem 1 = true ↔
+      F.active n t p.val = true ∧ F.evalMem x t (F.condCell n t p.val) = true ∧
+        F.writeCell n t p.val = a ∧
+        evalBoolOp (F.valOp n t p.val)
+          (F.evalMem x t (F.arg1 n t p.val)) (F.evalMem x t (F.arg2 n t p.val)) = true) := by
+  intro mem
+  have hc := F.cells_lt n t p.val ht p.isLt
+  have hM := memCells_pos F n
+  dsimp only [svProcLeaf]
+  by_cases hact : F.active n t p.val && decide (F.writeCell n t p.val = a)
+  · simp only [hact, ↓reduceIte, Circuit.eval_append]
+    have hact' : F.active n t p.val = true ∧ F.writeCell n t p.val = a := by
+      simpa only [Bool.and_eq_true, decide_eq_true_eq] using hact
+    refine ⟨?_, ?_⟩
+    · change (Formula.input _).toCircuit.eval interpretation mem 0 = true ↔ _
+      simp [svCell_eq hM hc.1, mem, hact'.1, hact'.2]
+    · change (Formula.and _ _).toCircuit.eval interpretation mem 0 = true ↔ _
+      simp [svCell_eq hM hc.1, svCell_eq hM hc.2.2.1, svCell_eq hM hc.2.2.2,
+        eval_svOpFormula, mem, hact'.1, hact'.2]
+  · simp only [hact, Bool.false_eq_true, ↓reduceIte, eval_svFalsePair, Bool.false_eq_true,
+      false_iff]
+    have hno : ¬ (F.active n t p.val = true ∧ F.writeCell n t p.val = a) := fun h =>
+      hact (by simp [h.1, h.2])
+    exact ⟨fun ⟨h1, _, h2⟩ => hno ⟨h1, h2⟩, fun ⟨h1, _, h2, _⟩ => hno ⟨h1, h2⟩⟩
 
-private theorem svStageSize_pos {M P : ℕ} (hP : 1 ≤ P) : 0 < svStageSize M P := by
-  dsimp only [svStageSize]; omega
+private def svMuxFormula : Formula signature (2 + 1) :=
+  Formula.or (.input 1) (Formula.and (Formula.not (.input 0)) (.input 2))
 
-private theorem svCellBlock_pos (P : ℕ) : 0 < svCellBlock P := by
-  dsimp only [svCellBlock]; omega
+private def svCellCircuit {k : ℕ} (F : UniformBoolCREWFamily k) (n t : ℕ)
+    (a : Fin (F.memCells n)) : Circuit signature (F.memCells n) 1 :=
+  svMuxFormula.toCircuit.comp
+    ((Circuit.balanced svOrPair (svFalsePair (F.memCells n))
+        (List.ofFn fun p : Fin (F.numProcs n) => svProcLeaf F n t a.val p.val)).append
+      (Formula.input a).toCircuit)
 
-private theorem two_le_leafCount {P : ℕ} (hP : 1 ≤ P) : 2 ≤ leafCount P := by
-  have : P < leafCount P := Nat.lt_size_self P
-  omega
+private theorem size_svCellCircuit {k : ℕ} (F : UniformBoolCREWFamily k) (n t : ℕ)
+    (a : Fin (F.memCells n)) :
+    (svCellCircuit F n t a).size = 2 * F.numProcs n + 2 * (F.numProcs n - 1) + 3 := by
+  have hne : (List.ofFn fun p : Fin (F.numProcs n) => svProcLeaf F n t a.val p.val) ≠ [] := by
+    simp [Nat.ne_of_gt (F.numProcs_pos n)]
+  simp only [svCellCircuit, svMuxFormula, svOrPair, Circuit.size_comp, Circuit.size_append,
+    Circuit.size_balanced _ _ hne, List.map_ofFn, List.sum_ofFn, List.length_ofFn,
+    size_svProcLeaf, Function.comp_apply, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
+    smul_eq_mul, Formula.size_toCircuit, Formula.size_or, Formula.size_and, Formula.size_not,
+    Formula.size_input]
+  ring
 
-private theorem treeSize_pos_sv {P : ℕ} (hP : 1 ≤ P) : 1 ≤ treeSize P := by
-  have := two_le_leafCount hP
-  dsimp only [treeSize]; omega
+@[local circuit_bound]
+private theorem depth_svCellCircuit_le {k : ℕ} (F : UniformBoolCREWFamily k) (n t : ℕ)
+    (a : Fin (F.memCells n)) :
+    (svCellCircuit F n t a).depth ≤ Nat.clog 2 (F.numProcs n) + 5 := by
+  circuit_bound [svCellCircuit, svMuxFormula]
 
-private theorem svCellGate_wf {k : ℕ} (F : UniformBoolCREWFamily k) {n i t a j : ℕ}
-    (ha_lt : a < F.memCells n) (hj_lt : j < svCellBlock (F.numProcs n))
-    (hi_cell : i = F.memCells n + t * svStageSize (F.memCells n) (F.numProcs n) +
-      2 * F.numProcs n + a * svCellBlock (F.numProcs n) + j) :
-    let M := F.memCells n
-    let P := F.numProcs n
-    let L := leafCount P
-    let ts := treeSize P
-    let cellBase := M + t * svStageSize M P + 2 * P + a * svCellBlock P
-    let g : Op × List ℕ :=
-      if j < ts then
-        if j < L then
-          if j < P then
-            if F.writeCell n t j = a then (.or, [svFireWire n M P t j, svFireWire n M P t j])
-            else (.const false, [])
-          else (.const false, [])
-        else (.or, [n + cellBase + 2 * (j - L), n + cellBase + 2 * (j - L) + 1])
-      else if j < 2 * ts then
-        let j' := j - ts
-        if j' < L then
-          if j' < P then
-            if F.writeCell n t j' = a then (.and, [svFireWire n M P t j', svValWire n M P t j'])
-            else (.const false, [])
-          else (.const false, [])
-        else (.or, [n + cellBase + ts + 2 * (j' - L), n + cellBase + ts + 2 * (j' - L) + 1])
-      else if j = 2 * ts then (.not, [n + cellBase + (ts - 1)])
-      else if j = 2 * ts + 1 then (.and, [n + cellBase + 2 * ts, svMemWire n M P t a])
-      else (.or, [n + cellBase + (2 * ts - 1), n + cellBase + (2 * ts + 1)])
-    g.snd.length = signature.Arity g.fst ∧ ∀ w ∈ g.snd, w < n + i := by
-  intro M P L ts cellBase
-  have ha_lt' : a < M := ha_lt
-  have hj_lt' : j < svCellBlock P := hj_lt
-  have hi_eq : i = cellBase + j := hi_cell
-  have hP : 1 ≤ P := F.numProcs_pos n
-  have hL2 : 2 ≤ L := two_le_leafCount hP
-  have hts : 1 ≤ ts := treeSize_pos_sv hP
-  have hheap_wf (base j' : ℕ) (hbase : base + j' = n + i) (hj' : j' < ts)
-      {gActive : Op × List ℕ}
-      (hactive : j' < P → gActive.snd.length = signature.Arity gActive.fst ∧
-        ∀ w ∈ gActive.snd, w < n + i) :
-      let g := if j' < L then
-          if j' < P then
-            if F.writeCell n t j' = a then gActive else (.const false, [])
-          else (.const false, [])
-        else (.or, [base + 2 * (j' - L), base + 2 * (j' - L) + 1])
-      g.snd.length = signature.Arity g.fst ∧ ∀ w ∈ g.snd, w < n + i := by
-    dsimp only
-    by_cases hjL : j' < L
-    · rw [ite_eq_left hjL]
-      by_cases hjP : j' < P
-      · rw [ite_eq_left hjP]
-        split_ifs
-        · exact hactive hjP
-        · exact ⟨rfl, fun _ h => by cases h⟩
-      · rw [ite_eq_right hjP]
-        exact ⟨rfl, fun _ h => by cases h⟩
-    · rw [ite_eq_right hjL]
-      refine ⟨rfl, fun w hw => ?_⟩
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
-      have hts_def : ts = 2 * L - 1 := rfl
-      rcases hw with rfl | rfl <;> omega
-  dsimp only
-  by_cases hj1 : j < ts
-  · rw [ite_eq_left hj1]
-    exact hheap_wf (n + cellBase) j (by omega) hj1 fun hjP => by
-      refine ⟨rfl, fun w hw => ?_⟩
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
-      rcases hw with rfl | rfl <;> dsimp only [svFireWire] <;> omega
-  · rw [ite_eq_right hj1]
-    by_cases hj2 : j < 2 * ts
-    · rw [ite_eq_left hj2]
-      exact hheap_wf (n + cellBase + ts) (j - ts) (by omega) (by omega) fun hjP => by
-        refine ⟨rfl, fun w hw => ?_⟩
-        simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
-        rcases hw with rfl | rfl <;> dsimp only [svFireWire, svValWire] <;> omega
-    · rw [ite_eq_right hj2]
-      by_cases hj3 : j = 2 * ts
-      · rw [ite_eq_left hj3]
-        refine ⟨rfl, fun w hw => ?_⟩
-        simp only [List.mem_singleton] at hw
-        subst hw
-        omega
-      · rw [ite_eq_right hj3]
-        by_cases hj4 : j = 2 * ts + 1
-        · rw [ite_eq_left hj4]
-          refine ⟨rfl, fun w hw => ?_⟩
-          simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
-          have hma := svMemGateIdx_lt_stageBase (P := P) (t := t) ha_lt'
-          rcases hw with rfl | rfl
-          · omega
-          · dsimp only [svMemWire]
-            omega
-        · rw [ite_eq_right hj4]
-          refine ⟨rfl, fun w hw => ?_⟩
-          simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
-          have hcb_def : svCellBlock P = 2 * ts + 3 := rfl
-          rcases hw with rfl | rfl <;> omega
+private theorem gateOutputs_svCellCircuit {k : ℕ} (F : UniformBoolCREWFamily k) (n t : ℕ)
+    (a : Fin (F.memCells n)) : (svCellCircuit F n t a).GateOutputs :=
+  GateOutputs.comp (GateOutputs.formula_gate (σ := signature) Op.or _)
 
-private theorem isCodeFrom_svGates {k : ℕ} (F : UniformBoolCREWFamily k) (n : ℕ) :
-    Program.IsCodeFrom signature n 0 (svGates F n) := by
-  refine Program.isCodeFrom_of_getElem fun i hi => ?_
-  simp only [svGates, List.length_map, List.length_range] at hi
-  simp only [svGates, List.getElem_map, List.getElem_range, Nat.add_zero]
-  dsimp only [svGateCode]
-  set M := F.memCells n
-  set P := F.numProcs n
-  set T := F.numStages n
-  have hP : 1 ≤ P := F.numProcs_pos n
-  have hss_pos : 0 < svStageSize M P := svStageSize_pos hP
-  have hcb_pos : 0 < svCellBlock P := svCellBlock_pos P
-  by_cases hiM : i < M
-  · rw [ite_eq_left hiM]
-    split_ifs with hin
-    · refine ⟨rfl, fun w hw => ?_⟩
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
-      rcases hw with rfl | rfl <;> omega
-    · exact ⟨rfl, fun _ h => by cases h⟩
-  · rw [ite_eq_right hiM]
-    set i' := i - M
-    set t := i' / svStageSize M P
-    set r := i' % svStageSize M P
-    have hi_decomp : i = M + t * svStageSize M P + r := by
-      have hdiv : t * svStageSize M P + r = i' := by
-        simpa only [Nat.mul_comm] using Nat.div_add_mod i' (svStageSize M P)
-      omega
-    have ht_lt : t < T := by
-      have hi' : i' < T * svStageSize M P := by
-        dsimp only [svNumGates] at hi
-        omega
-      exact (Nat.div_lt_iff_lt_mul hss_pos).mpr hi'
-    have hr_lt : r < svStageSize M P := Nat.mod_lt i' hss_pos
-    have hbase_le : M + t * svStageSize M P ≤ i := by omega
-    by_cases hrP : r < P
-    · rw [ite_eq_left hrP]
-      split_ifs with hact
-      · refine ⟨rfl, fun w hw => ?_⟩
-        simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
-        have hcw := (F.cells_lt n t r ht_lt hrP).1
-        have hlt := svMemGateIdx_lt_stageBase (P := P) (t := t) hcw
-        rcases hw with rfl | rfl <;>
-          exact Nat.add_lt_add_left (hlt.trans_le hbase_le) n
-      · exact ⟨rfl, fun _ h => by cases h⟩
-    · rw [ite_eq_right hrP]
-      by_cases hr2P : r < 2 * P
-      · rw [ite_eq_left hr2P]
-        set p := r - P
-        have hp_lt : p < P := by omega
-        have h1 := svMemGateIdx_lt_stageBase (P := P) (t := t) (F.cells_lt n t p ht_lt hp_lt).2.2.1
-        have h2 := svMemGateIdx_lt_stageBase (P := P) (t := t) (F.cells_lt n t p ht_lt hp_lt).2.2.2
-        cases F.valOp n t p <;> simp only [crewOpGate]
-        · exact ⟨rfl, fun _ h => by cases h⟩
-        · refine ⟨rfl, fun w hw => ?_⟩
-          simp only [List.mem_singleton] at hw
-          subst hw
-          exact Nat.add_lt_add_left (h1.trans_le hbase_le) n
-        · refine ⟨rfl, fun w hw => ?_⟩
-          simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
-          rcases hw with rfl | rfl
-          · exact Nat.add_lt_add_left (h1.trans_le hbase_le) n
-          · exact Nat.add_lt_add_left (h2.trans_le hbase_le) n
-        · refine ⟨rfl, fun w hw => ?_⟩
-          simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
-          rcases hw with rfl | rfl
-          · exact Nat.add_lt_add_left (h1.trans_le hbase_le) n
-          · exact Nat.add_lt_add_left (h2.trans_le hbase_le) n
-      · rw [ite_eq_right hr2P]
-        set u := r - 2 * P
-        set a := u / svCellBlock P
-        set j := u % svCellBlock P
-        have hu_decomp : u = a * svCellBlock P + j := by
-          have hdiv := Nat.div_add_mod u (svCellBlock P)
-          rw [Nat.mul_comm] at hdiv
-          exact hdiv.symm
-        have ha_lt : a < M := by
-          have hu_lt : u < M * svCellBlock P := by
-            dsimp only [svStageSize] at hr_lt
-            omega
-          exact (Nat.div_lt_iff_lt_mul hcb_pos).mpr hu_lt
-        exact svCellGate_wf F ha_lt (Nat.mod_lt u hcb_pos) (show i = M + t * svStageSize M P +
-          2 * P + a * svCellBlock P + j by omega)
-
-private def svCircuit {k : ℕ} (F : UniformBoolCREWFamily k) (n : ℕ) : Circuit signature n 1 :=
-  (Circuit.ofCode n 1 (svGates F n,
-    [svMemWire n (F.memCells n) (F.numProcs n) (F.numStages n) (F.outCell n)])).get <| by
-    rw [Circuit.isSome_ofCode_iff]
-    refine ⟨isCodeFrom_svGates F n, rfl, fun w hw => ?_⟩
-    simp only [List.mem_singleton] at hw
-    subst hw
-    simp only [svGates, List.length_map, List.length_range, svMemWire]
-    exact Nat.add_lt_add_left (svMemGateIdx_lt_numGates le_rfl (F.outCell_lt n)) n
-
-private theorem code_svCircuit {k : ℕ} (F : UniformBoolCREWFamily k) (n : ℕ) :
-    (svCircuit F n).code =
-      (svGates F n,
-        [svMemWire n (F.memCells n) (F.numProcs n) (F.numStages n) (F.outCell n)]) :=
-  Circuit.code_of_ofCode_eq_some (Option.some_get _).symm
-
-private theorem svGateCode_stage0 {k : ℕ} (F : UniformBoolCREWFamily k) {n a : ℕ}
-    (ha : a < F.memCells n) :
-    svGateCode F n a = if a < n then (.or, [a, a]) else (.const false, []) := by
-  dsimp only [svGateCode]; rw [ite_eq_left ha]
-
-private theorem svGateCode_fire {k : ℕ} (F : UniformBoolCREWFamily k) {n t p : ℕ}
-    (hp : p < F.numProcs n) :
-    svGateCode F n (F.memCells n + t * svStageSize (F.memCells n) (F.numProcs n) + p) =
-      if F.active n t p then
-        let cw := svMemWire n (F.memCells n) (F.numProcs n) t (F.condCell n t p)
-        (.or, [cw, cw])
-      else (.const false, []) := by
-  have hss : p < svStageSize (F.memCells n) (F.numProcs n) := by dsimp only [svStageSize]; omega
-  have hsub : F.memCells n + t * svStageSize (F.memCells n) (F.numProcs n) + p - F.memCells n =
-      t * svStageSize (F.memCells n) (F.numProcs n) + p := by omega
-  have hdiv : (t * svStageSize (F.memCells n) (F.numProcs n) + p) /
-      svStageSize (F.memCells n) (F.numProcs n) = t := by
-    rw [Nat.mul_comm, Nat.mul_add_div (by omega), Nat.div_eq_of_lt hss, Nat.add_zero]
-  have hmod : (t * svStageSize (F.memCells n) (F.numProcs n) + p) %
-      svStageSize (F.memCells n) (F.numProcs n) = p := by
-    rw [Nat.mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt hss]
-  dsimp only [svGateCode]
-  rw [ite_eq_right (by omega : ¬ F.memCells n + t * svStageSize (F.memCells n) (F.numProcs n) + p <
-    F.memCells n), hsub, hdiv, hmod, ite_eq_left hp]
-
-private theorem svGateCode_val {k : ℕ} (F : UniformBoolCREWFamily k) {n t p : ℕ}
-    (hp : p < F.numProcs n) :
-    svGateCode F n (F.memCells n + t * svStageSize (F.memCells n) (F.numProcs n) + F.numProcs n + p)
-      = crewOpGate (F.valOp n t p)
-          (svMemWire n (F.memCells n) (F.numProcs n) t (F.arg1 n t p))
-          (svMemWire n (F.memCells n) (F.numProcs n) t (F.arg2 n t p)) := by
-  have hss : F.numProcs n + p < svStageSize (F.memCells n) (F.numProcs n) := by
-    dsimp only [svStageSize]; omega
-  have hsub : F.memCells n + t * svStageSize (F.memCells n) (F.numProcs n) + F.numProcs n + p -
-      F.memCells n = t * svStageSize (F.memCells n) (F.numProcs n) + (F.numProcs n + p) := by omega
-  have hdiv : (t * svStageSize (F.memCells n) (F.numProcs n) + (F.numProcs n + p)) /
-      svStageSize (F.memCells n) (F.numProcs n) = t := by
-    rw [Nat.mul_comm, Nat.mul_add_div (by omega), Nat.div_eq_of_lt hss, Nat.add_zero]
-  have hmod : (t * svStageSize (F.memCells n) (F.numProcs n) + (F.numProcs n + p)) %
-      svStageSize (F.memCells n) (F.numProcs n) = F.numProcs n + p := by
-    rw [Nat.mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt hss]
-  dsimp only [svGateCode]
-  rw [ite_eq_right (by omega : ¬ F.memCells n + t * svStageSize (F.memCells n) (F.numProcs n) +
-    F.numProcs n + p < F.memCells n), hsub, hdiv, hmod,
-    ite_eq_right (by omega : ¬ F.numProcs n + p < F.numProcs n),
-    ite_eq_left (by omega : F.numProcs n + p < 2 * F.numProcs n), Nat.add_sub_cancel_left]
-
-private theorem svGateCode_cell {k : ℕ} (F : UniformBoolCREWFamily k) {n t a j : ℕ}
-    (ha : a < F.memCells n) (hj : j < svCellBlock (F.numProcs n)) :
-    let M := F.memCells n
-    let P := F.numProcs n
-    let L := leafCount P
-    let ts := treeSize P
-    let cb := svCellBlock P
-    let cellBase := M + t * svStageSize M P + 2 * P + a * cb
-    svGateCode F n (cellBase + j) =
-      if j < ts then
-        if j < L then
-          if j < P then
-            if F.writeCell n t j = a then
-              let fw := svFireWire n M P t j
-              (.or, [fw, fw])
-            else (.const false, [])
-          else (.const false, [])
-        else
-          let m := j - L
-          (.or, [n + cellBase + 2 * m, n + cellBase + 2 * m + 1])
-      else if j < 2 * ts then
-        let j' := j - ts
-        if j' < L then
-          if j' < P then
-            if F.writeCell n t j' = a then
-              (.and, [svFireWire n M P t j', svValWire n M P t j'])
-            else (.const false, [])
-          else (.const false, [])
-        else
-          let m := j' - L
-          (.or, [n + cellBase + ts + 2 * m, n + cellBase + ts + 2 * m + 1])
-      else if j = 2 * ts then
-        (.not, [n + cellBase + (ts - 1)])
-      else if j = 2 * ts + 1 then
-        (.and, [n + cellBase + 2 * ts, svMemWire n M P t a])
-      else
-        (.or, [n + cellBase + (2 * ts - 1), n + cellBase + (2 * ts + 1)]) := by
-  intro M P L ts cb cellBase
-  have hcb_pos : 0 < svCellBlock (F.numProcs n) := svCellBlock_pos (F.numProcs n)
-  have hu_lt : a * svCellBlock (F.numProcs n) + j <
-      F.memCells n * svCellBlock (F.numProcs n) := by
-    have h1 : (a + 1) * svCellBlock (F.numProcs n) ≤
-        F.memCells n * svCellBlock (F.numProcs n) :=
-      Nat.mul_le_mul_right _ ha
-    rw [Nat.succ_mul] at h1; omega
-  have hr_lt : 2 * F.numProcs n + a * svCellBlock (F.numProcs n) + j <
-      svStageSize (F.memCells n) (F.numProcs n) := by
-    dsimp only [svStageSize]; omega
-  have hsub : cellBase + j - F.memCells n =
-      t * svStageSize (F.memCells n) (F.numProcs n) +
-        (2 * F.numProcs n + a * svCellBlock (F.numProcs n) + j) := by
-    dsimp only [cellBase, M, P, cb]; omega
-  have hdiv : (t * svStageSize (F.memCells n) (F.numProcs n) +
-      (2 * F.numProcs n + a * svCellBlock (F.numProcs n) + j)) /
-      svStageSize (F.memCells n) (F.numProcs n) = t := by
-    rw [Nat.mul_comm, Nat.mul_add_div (by omega), Nat.div_eq_of_lt hr_lt, Nat.add_zero]
-  have hmod : (t * svStageSize (F.memCells n) (F.numProcs n) +
-      (2 * F.numProcs n + a * svCellBlock (F.numProcs n) + j)) %
-      svStageSize (F.memCells n) (F.numProcs n) =
-      2 * F.numProcs n + a * svCellBlock (F.numProcs n) + j := by
-    rw [Nat.mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt hr_lt]
-  have hu_sub : 2 * F.numProcs n + a * svCellBlock (F.numProcs n) + j - 2 * F.numProcs n =
-      a * svCellBlock (F.numProcs n) + j := by omega
-  have ha_div : (a * svCellBlock (F.numProcs n) + j) / svCellBlock (F.numProcs n) = a := by
-    rw [Nat.mul_comm, Nat.mul_add_div hcb_pos, Nat.div_eq_of_lt hj, Nat.add_zero]
-  have hj_mod : (a * svCellBlock (F.numProcs n) + j) % svCellBlock (F.numProcs n) = j := by
-    rw [Nat.mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt hj]
-  dsimp only [svGateCode]
-  rw [ite_eq_right (by dsimp only [cellBase, M]; omega), hsub, hdiv, hmod,
-    ite_eq_right (by omega : ¬ 2 * F.numProcs n + a * svCellBlock (F.numProcs n) + j <
-      F.numProcs n),
-    ite_eq_right (by omega : ¬ 2 * F.numProcs n + a * svCellBlock (F.numProcs n) + j <
-      2 * F.numProcs n),
-    hu_sub, ha_div, hj_mod]
-
-private def svHeapIdx (P lvl q : ℕ) : ℕ :=
-  2 * leafCount P - 2 ^ (roundCount P - lvl + 1) + q
-
-private theorem svHeapIdx_zero (P q : ℕ) : svHeapIdx P 0 q = q := by
-  dsimp only [svHeapIdx, leafCount]
-  rw [Nat.sub_zero, pow_succ']
-  omega
-
-private theorem svHeapIdx_top {P : ℕ} (hP : 1 ≤ P) :
-    svHeapIdx P (roundCount P) 0 = treeSize P - 1 := by
-  have := two_le_leafCount hP
-  dsimp only [svHeapIdx, treeSize]
-  rw [Nat.sub_self, Nat.zero_add, pow_one, Nat.add_zero]
-  omega
-
-private theorem svHeapIdx_succ_ge {P lvl q : ℕ} (hlvl : lvl + 1 ≤ roundCount P) :
-    ¬ svHeapIdx P (lvl + 1) q < leafCount P := by
-  have hle : 2 ^ (roundCount P - (lvl + 1) + 1) ≤ leafCount P :=
-    Nat.pow_le_pow_right two_pos (by omega)
-  dsimp only [svHeapIdx]
-  omega
-
-private theorem svHeapIdx_succ_lt {P lvl q : ℕ} (hP : 1 ≤ P)
-    (hlvl : lvl + 1 ≤ roundCount P) (hq : q < 2 ^ (roundCount P - (lvl + 1))) :
-    svHeapIdx P (lvl + 1) q < treeSize P := by
-  have hle : 2 * 2 ^ (roundCount P - (lvl + 1)) ≤ leafCount P := by
-    rw [← pow_succ']
-    exact Nat.pow_le_pow_right two_pos (by omega)
-  have h2P := two_le_leafCount hP
-  rw [svHeapIdx, treeSize, pow_succ']
-  omega
-
-private theorem two_mul_svHeapIdx_sub {P lvl q : ℕ} (hlvl : lvl + 1 ≤ roundCount P) :
-    2 * (svHeapIdx P (lvl + 1) q - leafCount P) = svHeapIdx P lvl (2 * q) := by
-  have hle : 2 ^ (roundCount P - (lvl + 1) + 1) ≤ leafCount P :=
-    Nat.pow_le_pow_right two_pos (by omega)
-  rw [svHeapIdx, svHeapIdx,
-    show roundCount P - lvl + 1 = (roundCount P - (lvl + 1) + 1) + 1 by omega, pow_succ']
-  omega
-
-private theorem svHeapOrTree_eval_iff {ev : List Bool} {P base : ℕ} {Q : ℕ → Prop}
-    (hleaf : ∀ q < leafCount P, ev.getD (base + q) false = true ↔ q < P ∧ Q q)
-    (hnode : ∀ lvl q, lvl + 1 ≤ roundCount P → q < 2 ^ (roundCount P - (lvl + 1)) →
-      ev.getD (base + svHeapIdx P (lvl + 1) q) false =
-        (ev.getD (base + svHeapIdx P lvl (2 * q)) false ||
-          ev.getD (base + svHeapIdx P lvl (2 * q + 1)) false)) :
-    ∀ lvl ≤ roundCount P, ∀ q < 2 ^ (roundCount P - lvl),
-      ev.getD (base + svHeapIdx P lvl q) false = true ↔
-        ∃ p < P, q * 2 ^ lvl ≤ p ∧ p < (q + 1) * 2 ^ lvl ∧ Q p := by
-  intro lvl hlvl
-  induction lvl with
-  | zero =>
-    intro q hq
-    have hqL : q < leafCount P := by simpa only [Nat.sub_zero, leafCount] using hq
-    rw [svHeapIdx_zero, hleaf q hqL]
-    constructor
-    · rintro ⟨hqP, hQ⟩; exact ⟨q, hqP, by simp, by simp, hQ⟩
-    · rintro ⟨p, hpP, hp1, hp2, hQ⟩
-      have hpq : p = q := by simp at hp1 hp2; omega
-      exact hpq ▸ ⟨hpP, hQ⟩
-  | succ lvl ihlvl =>
-    intro q hq
-    have hq_bound : 2 * q + 1 < 2 ^ (roundCount P - lvl) := by
-      have : 2 ^ (roundCount P - lvl) = 2 * 2 ^ (roundCount P - (lvl + 1)) := by
-        rw [show roundCount P - lvl = roundCount P - (lvl + 1) + 1 by omega, pow_succ']
-      omega
-    rw [hnode lvl q hlvl hq, Bool.or_eq_true,
-      ihlvl (by omega) (2 * q) (by omega), ihlvl (by omega) (2 * q + 1) hq_bound]
-    have hmulA : (2 * q) * 2 ^ lvl = q * (2 * 2 ^ lvl) := by ring
-    have hmulB : (2 * q + 1 + 1) * 2 ^ lvl = (q + 1) * (2 * 2 ^ lvl) := by ring
-    constructor
-    · rintro (⟨p, hpP, h1, h2, hr⟩ | ⟨p, hpP, h1, h2, hr⟩)
-      · exact ⟨p, hpP, by rw [pow_succ']; linarith, by rw [pow_succ']; linarith, hr⟩
-      · exact ⟨p, hpP, by rw [pow_succ']; linarith, by rw [pow_succ']; linarith, hr⟩
-    · rintro ⟨p, hpP, h1, h2, hr⟩
-      rw [pow_succ'] at h1 h2
-      by_cases hmid : p < (2 * q + 1) * 2 ^ lvl
-      · exact Or.inl ⟨p, hpP, by linarith, hmid, hr⟩
-      · exact Or.inr ⟨p, hpP, by linarith, by linarith, hr⟩
-
-private theorem svHeapOrTree_depth_le {dp : List ℕ} {P base D : ℕ}
-    (hleaf : ∀ j < leafCount P, dp.getD (base + j) 0 ≤ D)
-    (hnode : ∀ j, leafCount P ≤ j → j < treeSize P →
-      dp.getD (base + j) 0 =
-        max (dp.getD (base + 2 * (j - leafCount P)) 0)
-            (dp.getD (base + (2 * (j - leafCount P) + 1)) 0) + 1) :
-    ∀ lvl ≤ roundCount P, ∀ j < 2 * leafCount P - 2 ^ (roundCount P - lvl),
-      dp.getD (base + j) 0 ≤ D + lvl := by
-  intro lvl hlvl
-  induction lvl with
-  | zero =>
-    intro j hj
-    have hjL : j < leafCount P := by
-      have hpow : 2 ^ (roundCount P - 0) = leafCount P := by rw [Nat.sub_zero]; rfl
-      omega
-    exact hleaf j hjL
-  | succ lvl ihlvl =>
-    intro j hj
-    by_cases hjL : j < leafCount P
-    · have hpow : 2 ^ (roundCount P - lvl) ≤ leafCount P :=
-        Nat.pow_le_pow_right two_pos (Nat.sub_le _ lvl)
-      exact (ihlvl (by omega) j (by omega)).trans (Nat.le_succ _)
-    · have hpow_pos : 1 ≤ 2 ^ (roundCount P - (lvl + 1)) := Nat.one_le_two_pow
-      have hj_ts : j < treeSize P := by dsimp only [treeSize]; omega
-      rw [hnode j (by omega) hj_ts]
-      have hsub_pow : 2 ^ (roundCount P - lvl) = 2 * 2 ^ (roundCount P - (lvl + 1)) := by
-        rw [show roundCount P - lvl = roundCount P - (lvl + 1) + 1 by omega, pow_succ']
-      have hc1 := ihlvl (by omega) (2 * (j - leafCount P)) (by omega)
-      have hc2 := ihlvl (by omega) (2 * (j - leafCount P) + 1) (by omega)
-      omega
-
-private theorem svGates_getElem? {k : ℕ} (F : UniformBoolCREWFamily k) {n idx : ℕ}
-    (hi : idx < svNumGates (F.memCells n) (F.numProcs n) (F.numStages n)) :
-    (svGates F n)[idx]? = some (svGateCode F n idx) := by
-  rw [svGates, List.getElem?_map, List.getElem?_range hi]
-  rfl
-
-private theorem svStage_idx_lt {M P T t off : ℕ} (ht1 : t + 1 ≤ T)
-    (hoff : off < svStageSize M P) :
-    M + t * svStageSize M P + off < svNumGates M P T := by
-  have hmul : (t + 1) * svStageSize M P ≤ T * svStageSize M P := Nat.mul_le_mul_right _ ht1
-  rw [Nat.succ_mul] at hmul
-  unfold svNumGates
-  omega
-
-private theorem svCell_idx_lt {M P T t a j : ℕ} (ht1 : t + 1 ≤ T) (ha : a < M)
-    (hj : j < svCellBlock P) :
-    M + t * svStageSize M P + 2 * P + a * svCellBlock P + j < svNumGates M P T := by
-  have h1 : (a + 1) * svCellBlock P ≤ M * svCellBlock P := Nat.mul_le_mul_right _ ha
-  rw [Nat.succ_mul] at h1
-  have h2 : 2 * P + a * svCellBlock P + j < svStageSize M P := by
-    unfold svStageSize
-    omega
-  have h3 := svStage_idx_lt (M := M) (P := P) ht1 h2
-  omega
-
-private theorem eval_svGates_cellLeaf_iff {P q : ℕ} {cond : Prop} [Decidable cond]
-    {ev : List Bool} {gActive : Op × List ℕ} {Q : Prop}
-    (hact : q < P → cond →
-      (interpretation gActive.fst
-        (fun k => gActive.snd[k.val]?.elim false fun w => ev.getD w false) = true ↔ Q)) :
-    let g : Op × List ℕ :=
-      if q < P then if cond then gActive else (.const false, []) else (.const false, [])
-    interpretation g.fst (fun k => g.snd[k.val]?.elim false fun w => ev.getD w false) = true ↔
-      q < P ∧ cond ∧ Q := by
-  dsimp only
-  by_cases hqP : q < P
-  · by_cases hcond : cond
-    · rw [ite_eq_left hqP, ite_eq_left hcond, hact hqP hcond]
-      exact ⟨fun h => ⟨hqP, hcond, h⟩, fun ⟨_, _, h⟩ => h⟩
-    · rw [ite_eq_left hqP, ite_eq_right hcond]
-      exact ⟨Bool.noConfusion, fun ⟨_, hc, _⟩ => absurd hc hcond⟩
-  · rw [ite_eq_right hqP]
-    exact ⟨Bool.noConfusion, fun ⟨hq, _⟩ => absurd hq hqP⟩
-
-private theorem eval_svGates_cellOrTree_root {ev : List Bool} {P base : ℕ} {Q : ℕ → Prop}
-    (hP : 1 ≤ P)
-    (hleaf : ∀ q < leafCount P, ev.getD (base + q) false = true ↔ q < P ∧ Q q)
-    (hnode : ∀ j, leafCount P ≤ j → j < treeSize P →
-      ev.getD (base + j) false =
-        (ev.getD (base + 2 * (j - leafCount P)) false ||
-          ev.getD (base + 2 * (j - leafCount P) + 1) false)) :
-    ev.getD (base + (treeSize P - 1)) false = true ↔ ∃ p < P, Q p := by
-  have htree := svHeapOrTree_eval_iff (ev := ev) (P := P) (base := base) (Q := Q) hleaf
-    fun lvl q hlvl hq => by
-      have hj_ge : leafCount P ≤ svHeapIdx P (lvl + 1) q :=
-        Nat.le_of_not_lt (svHeapIdx_succ_ge hlvl)
-      have hj_ts : svHeapIdx P (lvl + 1) q < treeSize P := svHeapIdx_succ_lt hP hlvl hq
-      rw [hnode _ hj_ge hj_ts, two_mul_svHeapIdx_sub hlvl,
-        show base + svHeapIdx P lvl (2 * q) + 1 = base + svHeapIdx P lvl (2 * q + 1) by
-          dsimp only [svHeapIdx]
-          omega]
-  have htop := htree (roundCount P) le_rfl 0 (by simp)
-  rw [svHeapIdx_top hP] at htop
-  have hPL : P < leafCount P := Nat.lt_size_self P
-  refine htop.trans ⟨fun ⟨p, hpP, _, _, h⟩ => ⟨p, hpP, h⟩, fun ⟨p, hpP, h⟩ => ?_⟩
-  refine ⟨p, hpP, by simp, ?_, h⟩
-  simpa only [Nat.zero_add, one_mul] using (hpP.trans hPL : p < 2 ^ roundCount P)
-
-private theorem eval_svGates_fire_and_val {k n t : ℕ} (F : UniformBoolCREWFamily k)
-    (x : BitString n) (ht_lt : t < F.numStages n)
-    (hprev : ∀ a < F.memCells n,
-      (evalCode interpretation false (List.ofFn x) (svGates F n)).getD
-        (svMemWire n (F.memCells n) (F.numProcs n) t a) false = F.evalMem x t a) :
-    let ev := evalCode interpretation false (List.ofFn x) (svGates F n)
-    let M := F.memCells n
-    let P := F.numProcs n
-    (∀ p < P, ev.getD (svFireWire n M P t p) false =
-      (F.active n t p && F.evalMem x t (F.condCell n t p))) ∧
-    (∀ p < P, ev.getD (svValWire n M P t p) false =
-      evalBoolOp (F.valOp n t p)
-        (F.evalMem x t (F.arg1 n t p)) (F.evalMem x t (F.arg2 n t p))) := by
-  intro ev M P
-  have hwf : Program.IsCodeFrom signature (List.ofFn x).length 0 (svGates F n) := by
-    simpa only [List.length_ofFn] using isCodeFrom_svGates F n
-  refine ⟨fun p hp => ?_, fun p hp => ?_⟩
-  · have hidx : M + t * svStageSize M P + p < svNumGates M P (F.numStages n) :=
-      svStage_idx_lt ht_lt (by unfold svStageSize; omega)
-    have hg := getD_evalCode interpretation false (List.ofFn x) hwf (svGates_getElem? F hidx)
-    rw [List.length_ofFn, svGateCode_fire F hp] at hg
-    dsimp only [ev, svFireWire]
-    rw [hg]
-    cases F.active n t p
-    · rfl
-    · simp only [↓reduceIte, Bool.true_and]
-      change (ev.getD (svMemWire n M P t (F.condCell n t p)) false ||
-        ev.getD (svMemWire n M P t (F.condCell n t p)) false) = _
-      rw [hprev _ (F.cells_lt n t p ht_lt hp).1, Bool.or_self]
-  · have hoff : P + p < svStageSize M P := by
-      unfold svStageSize
-      omega
-    have hidx : M + t * svStageSize M P + P + p < svNumGates M P (F.numStages n) := by
-      have h := svStage_idx_lt (M := M) (P := P) ht_lt hoff
-      omega
-    have hg := getD_evalCode interpretation false (List.ofFn x) hwf (svGates_getElem? F hidx)
-    rw [List.length_ofFn, svGateCode_val F hp] at hg
-    dsimp only [ev, svValWire]
-    rw [hg]
-    have ha1 := hprev _ (F.cells_lt n t p ht_lt hp).2.2.1
-    have ha2 := hprev _ (F.cells_lt n t p ht_lt hp).2.2.2
-    cases F.valOp n t p <;> simp only [crewOpGate, evalBoolOp]
-    · rfl
-    · change (ev.getD (svMemWire n M P t (F.arg1 n t p)) false).not = _
-      rw [ha1]
-    · change (ev.getD (svMemWire n M P t (F.arg1 n t p)) false &&
-        ev.getD (svMemWire n M P t (F.arg2 n t p)) false) = _
-      rw [ha1, ha2]
-    · change (ev.getD (svMemWire n M P t (F.arg1 n t p)) false ||
-        ev.getD (svMemWire n M P t (F.arg2 n t p)) false) = _
-      rw [ha1, ha2]
-
-private theorem eval_svGates_cell_gate {k n t a j : ℕ} (F : UniformBoolCREWFamily k)
-    (x : BitString n) (ht_lt : t < F.numStages n) (ha : a < F.memCells n)
-    (hj : j < svCellBlock (F.numProcs n)) :
-    let ev := evalCode interpretation false (List.ofFn x) (svGates F n)
-    let cellBase := F.memCells n + t * svStageSize (F.memCells n) (F.numProcs n) +
-      2 * F.numProcs n + a * svCellBlock (F.numProcs n)
-    ev.getD (n + cellBase + j) false =
-      interpretation (svGateCode F n (cellBase + j)).fst
-        (fun m => (svGateCode F n (cellBase + j)).snd[m.val]?.elim false fun w =>
-          ev.getD w false) := by
-  have hwf : Program.IsCodeFrom signature (List.ofFn x).length 0 (svGates F n) := by
-    simpa only [List.length_ofFn] using isCodeFrom_svGates F n
-  have hg := getD_evalCode interpretation false (List.ofFn x) hwf
-    (svGates_getElem? F (svCell_idx_lt ht_lt ha hj))
-  simpa only [List.length_ofFn, ← Nat.add_assoc] using hg
-
-private theorem eval_svGates_cellTrees {k n t a : ℕ} (F : UniformBoolCREWFamily k)
-    (x : BitString n) (ht_lt : t < F.numStages n) (ha : a < F.memCells n)
-    (hfire : ∀ p < F.numProcs n,
-      (evalCode interpretation false (List.ofFn x) (svGates F n)).getD
-        (svFireWire n (F.memCells n) (F.numProcs n) t p) false =
-        (F.active n t p && F.evalMem x t (F.condCell n t p)))
-    (hval : ∀ p < F.numProcs n,
-      (evalCode interpretation false (List.ofFn x) (svGates F n)).getD
-        (svValWire n (F.memCells n) (F.numProcs n) t p) false =
-        evalBoolOp (F.valOp n t p)
-          (F.evalMem x t (F.arg1 n t p)) (F.evalMem x t (F.arg2 n t p))) :
-    let ev := evalCode interpretation false (List.ofFn x) (svGates F n)
-    let M := F.memCells n
-    let P := F.numProcs n
-    let ts := treeSize P
-    let cellBase := M + t * svStageSize M P + 2 * P + a * svCellBlock P
-    (ev.getD (n + cellBase + (ts - 1)) false = true ↔
-      ∃ p < P, F.active n t p = true ∧ F.evalMem x t (F.condCell n t p) = true ∧
-        F.writeCell n t p = a) ∧
-    (ev.getD (n + cellBase + (2 * ts - 1)) false = true ↔
-      ∃ p < P, F.active n t p = true ∧ F.evalMem x t (F.condCell n t p) = true ∧
-        F.writeCell n t p = a ∧
-        evalBoolOp (F.valOp n t p)
-          (F.evalMem x t (F.arg1 n t p)) (F.evalMem x t (F.arg2 n t p)) = true) := by
-  intro ev M P ts cellBase
-  have hP : 1 ≤ P := F.numProcs_pos n
-  have hL2 : 2 ≤ leafCount P := two_le_leafCount hP
-  have hts : 1 ≤ ts := treeSize_pos_sv hP
-  have hcell_eval := fun j hj => eval_svGates_cell_gate F x ht_lt ha (j := j) hj
-  refine ⟨?_, ?_⟩
-  · refine (eval_svGates_cellOrTree_root (ev := ev) (base := n + cellBase)
-      (Q := fun p => F.writeCell n t p = a ∧
-        F.active n t p = true ∧ F.evalMem x t (F.condCell n t p) = true) hP ?_ ?_).trans
-      ⟨fun ⟨p, hp, hwc, h1, h2⟩ => ⟨p, hp, h1, h2, hwc⟩,
-        fun ⟨p, hp, h1, h2, hwc⟩ => ⟨p, hp, hwc, h1, h2⟩⟩
-    · intro q hqL
-      have hq_ts : q < ts := by
-        dsimp only [ts, treeSize]
-        omega
-      have hq_cb : q < svCellBlock P := by
-        dsimp only [svCellBlock]
-        omega
-      rw [hcell_eval q hq_cb, svGateCode_cell F ha hq_cb, ite_eq_left hq_ts, ite_eq_left hqL]
-      exact eval_svGates_cellLeaf_iff fun hqP _ => by
-        change (ev.getD (svFireWire n M P t q) false ||
-          ev.getD (svFireWire n M P t q) false) = true ↔ _
-        rw [Bool.or_self, hfire q hqP, Bool.and_eq_true]
-    · intro j hjL hj_ts
-      have hj_cb : j < svCellBlock P := by
-        dsimp only [svCellBlock]
-        omega
-      rw [hcell_eval j hj_cb, svGateCode_cell F ha hj_cb, ite_eq_left hj_ts,
-        ite_eq_right (Nat.not_lt.mpr hjL)]
-      rfl
-  · have hroot_eq : n + cellBase + (2 * ts - 1) = n + cellBase + ts + (ts - 1) := by omega
-    rw [hroot_eq]
-    refine (eval_svGates_cellOrTree_root (ev := ev) (base := n + cellBase + ts)
-      (Q := fun p => F.writeCell n t p = a ∧
-        (F.active n t p = true ∧ F.evalMem x t (F.condCell n t p) = true) ∧
-        evalBoolOp (F.valOp n t p)
-          (F.evalMem x t (F.arg1 n t p)) (F.evalMem x t (F.arg2 n t p)) = true) hP ?_ ?_).trans
-      ⟨fun ⟨p, hp, hwc, ⟨h1, h2⟩, h3⟩ => ⟨p, hp, h1, h2, hwc, h3⟩,
-        fun ⟨p, hp, h1, h2, hwc, h3⟩ => ⟨p, hp, hwc, ⟨h1, h2⟩, h3⟩⟩
-    · intro q hqL
-      have hq_cb : ts + q < svCellBlock P := by
-        dsimp only [svCellBlock, ts, treeSize]
-        omega
-      rw [Nat.add_assoc (n + cellBase), hcell_eval (ts + q) hq_cb, svGateCode_cell F ha hq_cb,
-        ite_eq_right (by omega : ¬ ts + q < ts),
-        ite_eq_left (by dsimp only [ts, treeSize]; omega : ts + q < 2 * ts),
-        Nat.add_sub_cancel_left ts q, ite_eq_left hqL]
-      exact eval_svGates_cellLeaf_iff fun hqP _ => by
-        change (ev.getD (svFireWire n M P t q) false &&
-          ev.getD (svValWire n M P t q) false) = true ↔ _
-        rw [Bool.and_eq_true, hfire q hqP, hval q hqP, Bool.and_eq_true]
-    · intro j hjL hj_ts
-      have hj_cb : ts + j < svCellBlock P := by
-        dsimp only [svCellBlock]
-        omega
-      rw [Nat.add_assoc (n + cellBase), hcell_eval (ts + j) hj_cb, svGateCode_cell F ha hj_cb,
-        ite_eq_right (by omega : ¬ ts + j < ts), ite_eq_left (by omega : ts + j < 2 * ts),
-        Nat.add_sub_cancel_left ts j, ite_eq_right (Nat.not_lt.mpr hjL)]
-      rfl
-
-private theorem eval_svGates_stage_step {k n t : ℕ} (F : UniformBoolCREWFamily k)
-    (hdisj : F.DisjointWrites) (x : BitString n) (ht_lt : t < F.numStages n)
-    (hprev : ∀ a < F.memCells n,
-      (evalCode interpretation false (List.ofFn x) (svGates F n)).getD
-        (svMemWire n (F.memCells n) (F.numProcs n) t a) false = F.evalMem x t a)
-    {a : ℕ} (ha : a < F.memCells n) :
-    (evalCode interpretation false (List.ofFn x) (svGates F n)).getD
-      (svMemWire n (F.memCells n) (F.numProcs n) (t + 1) a) false = F.evalMem x (t + 1) a := by
-  let ev := evalCode interpretation false (List.ofFn x) (svGates F n)
-  set M := F.memCells n
-  set P := F.numProcs n
-  set ts := treeSize P
-  set cb := svCellBlock P
-  set cellBase := M + t * svStageSize M P + 2 * P + a * cb
-  obtain ⟨hfire, hval⟩ := eval_svGates_fire_and_val F x ht_lt hprev
-  obtain ⟨hany_root, hval_root⟩ := eval_svGates_cellTrees F x ht_lt ha hfire hval
-  have hcell := fun j hj => eval_svGates_cell_gate F x ht_lt ha (j := j) hj
-  have hnot : ev.getD (n + cellBase + 2 * ts) false =
-      !(ev.getD (n + cellBase + (ts - 1)) false) := by
-    have hj : 2 * ts < cb := by
-      dsimp only [cb, svCellBlock]
-      omega
-    rw [hcell _ hj, svGateCode_cell F ha hj, ite_eq_right (by omega : ¬ 2 * ts < ts),
-      ite_eq_right (by omega : ¬ 2 * ts < 2 * ts), ite_eq_left rfl]
-    rfl
-  have hkeep : ev.getD (n + cellBase + (2 * ts + 1)) false =
-      (!(ev.getD (n + cellBase + (ts - 1)) false) && F.evalMem x t a) := by
-    have hj : 2 * ts + 1 < cb := by
-      dsimp only [cb, svCellBlock]
-      omega
-    rw [hcell _ hj, svGateCode_cell F ha hj, ite_eq_right (by omega : ¬ 2 * ts + 1 < ts),
-      ite_eq_right (by omega : ¬ 2 * ts + 1 < 2 * ts),
-      ite_eq_right (by omega : ¬ 2 * ts + 1 = 2 * ts), ite_eq_left rfl]
-    change (ev.getD (n + cellBase + 2 * ts) false && ev.getD (svMemWire n M P t a) false) = _
-    rw [hnot, hprev a ha]
-  have hwire : svMemWire n M P (t + 1) a = n + cellBase + (2 * ts + 2) := by
-    dsimp only [svMemWire, svMemGateIdx, cellBase, cb, ts]
-    rw [ite_eq_right (Nat.succ_ne_zero t), Nat.add_sub_cancel]
-    omega
-  have hj2 : 2 * ts + 2 < cb := by
-    dsimp only [cb, svCellBlock]
-    omega
-  change ev.getD (svMemWire n M P (t + 1) a) false = _
-  rw [hwire, hcell _ hj2, svGateCode_cell F ha hj2,
-    ite_eq_right (by omega : ¬ 2 * ts + 2 < ts),
-    ite_eq_right (by omega : ¬ 2 * ts + 2 < 2 * ts),
-    ite_eq_right (by omega : ¬ 2 * ts + 2 = 2 * ts),
-    ite_eq_right (by omega : ¬ 2 * ts + 2 = 2 * ts + 1)]
-  change (ev.getD (n + cellBase + (2 * ts - 1)) false ||
-    ev.getD (n + cellBase + (2 * ts + 1)) false) = _
-  rw [hkeep]
+private theorem eval_svCellCircuit {k n t : ℕ} (F : UniformBoolCREWFamily k)
+    (hdisj : F.DisjointWrites) (x : BitString n) (ht : t < F.numStages n)
+    (a : Fin (F.memCells n)) :
+    (svCellCircuit F n t a).eval interpretation (fun i => F.evalMem x t i.val) 0 =
+      F.evalMem x (t + 1) a.val := by
+  let mem : BitString (F.memCells n) := fun i => F.evalMem x t i.val
+  let tree := Circuit.balanced svOrPair (svFalsePair (F.memCells n))
+    (List.ofFn fun p : Fin (F.numProcs n) => svProcLeaf F n t a.val p.val)
+  have hany : tree.eval interpretation mem 0 = true ↔
+      ∃ p : Fin (F.numProcs n), F.active n t p.val = true ∧
+        F.evalMem x t (F.condCell n t p.val) = true ∧ F.writeCell n t p.val = a.val :=
+    (eval_balanced_svOrPair_eq_true _ _ _).trans <|
+      exists_congr fun p => (eval_svProcLeaf_eq_true F x ht p).1
+  have hval : tree.eval interpretation mem 1 = true ↔
+      ∃ p : Fin (F.numProcs n), F.active n t p.val = true ∧
+        F.evalMem x t (F.condCell n t p.val) = true ∧ F.writeCell n t p.val = a.val ∧
+        evalBoolOp (F.valOp n t p.val)
+          (F.evalMem x t (F.arg1 n t p.val)) (F.evalMem x t (F.arg2 n t p.val)) = true :=
+    (eval_balanced_svOrPair_eq_true _ _ _).trans <|
+      exists_congr fun p => (eval_svProcLeaf_eq_true F x ht p).2
+  have hev : (svCellCircuit F n t a).eval interpretation mem 0 =
+      (tree.eval interpretation mem 1 ||
+        (!(tree.eval interpretation mem 0) && F.evalMem x t a.val)) := by
+    simp [svCellCircuit, svMuxFormula, tree, mem, Fin.append, Fin.addCases]
+  rw [hev]
   dsimp only [UniformBoolCREWFamily.evalMem]
-  cases hfind : (List.range P).find? fun p =>
-      F.active n t p && F.evalMem x t (F.condCell n t p) && decide (F.writeCell n t p = a) with
+  cases hfind : (List.range (F.numProcs n)).find? fun p =>
+      F.active n t p && F.evalMem x t (F.condCell n t p) && decide (F.writeCell n t p = a.val) with
   | some p =>
-    have hp_mem : p < P := List.mem_range.mp (List.mem_of_find?_eq_some hfind)
+    have hp_mem : p < F.numProcs n := List.mem_range.mp (List.mem_of_find?_eq_some hfind)
     have hp_cond := List.find?_some hfind
     simp only [Bool.and_eq_true, decide_eq_true_eq] at hp_cond
-    have hany_t : ev.getD (n + cellBase + (ts - 1)) false = true :=
-      hany_root.mpr ⟨p, hp_mem, hp_cond.1.1, hp_cond.1.2, hp_cond.2⟩
-    rw [hany_t, Bool.not_true, Bool.false_and, Bool.or_false, Bool.eq_iff_iff, hval_root]
-    refine ⟨?_, fun h => ⟨p, hp_mem, hp_cond.1.1, hp_cond.1.2, hp_cond.2, h⟩⟩
-    rintro ⟨q, hqP, hqa, hqc, hqw, hqv⟩
-    have hqp : q = p := hdisj n x t ht_lt q p hqP hp_mem hqa hqc hp_cond.1.1 hp_cond.1.2
+    have hany_t : tree.eval interpretation mem 0 = true :=
+      hany.mpr ⟨⟨p, hp_mem⟩, hp_cond.1.1, hp_cond.1.2, hp_cond.2⟩
+    rw [hany_t, Bool.not_true, Bool.false_and, Bool.or_false, Bool.eq_iff_iff, hval]
+    refine ⟨?_, fun h => ⟨⟨p, hp_mem⟩, hp_cond.1.1, hp_cond.1.2, hp_cond.2, h⟩⟩
+    rintro ⟨q, hqa, hqc, hqw, hqv⟩
+    have hqp : q.val = p := hdisj n x t ht q.val p q.isLt hp_mem hqa hqc hp_cond.1.1 hp_cond.1.2
       (hqw.trans hp_cond.2.symm)
     exact hqp ▸ hqv
   | none =>
-    have hno : ∀ p < P, ¬ (F.active n t p = true ∧ F.evalMem x t (F.condCell n t p) = true ∧
-        F.writeCell n t p = a) := fun p hpP h => by
-      have hne := List.find?_eq_none.mp hfind p (List.mem_range.mpr hpP)
-      simp only [h.1, h.2.1, h.2.2, decide_true, Bool.and_self] at hne
-      exact absurd trivial hne
-    have hany_f : ev.getD (n + cellBase + (ts - 1)) false = false :=
+    have hno : ∀ p : Fin (F.numProcs n), ¬ (F.active n t p.val = true ∧
+        F.evalMem x t (F.condCell n t p.val) = true ∧ F.writeCell n t p.val = a.val) :=
+      fun p h => by
+        have hne := List.find?_eq_none.mp hfind p.val (List.mem_range.mpr p.isLt)
+        simp only [h.1, h.2.1, h.2.2, decide_true, Bool.and_self] at hne
+        exact absurd trivial hne
+    have hany_f : tree.eval interpretation mem 0 = false :=
       Bool.eq_false_iff.mpr fun h => by
-        obtain ⟨p, hpP, hp⟩ := hany_root.mp h
-        exact hno p hpP hp
-    have hval_f : ev.getD (n + cellBase + (2 * ts - 1)) false = false :=
+        obtain ⟨p, hp⟩ := hany.mp h
+        exact hno p hp
+    have hval_f : tree.eval interpretation mem 1 = false :=
       Bool.eq_false_iff.mpr fun h => by
-        obtain ⟨p, hpP, h1, h2, h3, _⟩ := hval_root.mp h
-        exact hno p hpP ⟨h1, h2, h3⟩
+        obtain ⟨p, h1, h2, h3, _⟩ := hval.mp h
+        exact hno p ⟨h1, h2, h3⟩
     rw [hany_f, hval_f, Bool.not_false, Bool.true_and, Bool.false_or]
+
+private def svStageCircuit {k : ℕ} (F : UniformBoolCREWFamily k) (n t : ℕ) :
+    Circuit signature (F.memCells n) (F.memCells n) :=
+  Circuit.pi fun a : Fin (F.memCells n) => svCellCircuit F n t a
+
+private theorem size_svStageCircuit {k : ℕ} (F : UniformBoolCREWFamily k) (n t : ℕ) :
+    (svStageCircuit F n t).size =
+      F.memCells n * (2 * F.numProcs n + 2 * (F.numProcs n - 1) + 3) := by
+  simp [svStageCircuit, Circuit.size_pi, size_svCellCircuit]
+
+@[local circuit_bound]
+private theorem depth_svStageCircuit_le {k : ℕ} (F : UniformBoolCREWFamily k) (n t : ℕ) :
+    (svStageCircuit F n t).depth ≤ Nat.clog 2 (F.numProcs n) + 5 := by
+  circuit_bound [svStageCircuit]
+
+private theorem gateOutputs_svStageCircuit {k : ℕ} (F : UniformBoolCREWFamily k) (n t : ℕ) :
+    (svStageCircuit F n t).GateOutputs :=
+  GateOutputs.pi fun a => gateOutputs_svCellCircuit F n t a
+
+private def svInitCircuit {k : ℕ} (F : UniformBoolCREWFamily k) (n : ℕ) :
+    Circuit signature n (F.memCells n) :=
+  (Circuit.wiring signature fun a : Fin (F.memCells n) =>
+      if h : a.val < n then Fin.castAdd 1 ⟨a.val, h⟩ else Fin.natAdd n 0).comp
+    ((Circuit.id signature n).append (Formula.const false).toCircuit)
+
+private theorem size_svInitCircuit {k : ℕ} (F : UniformBoolCREWFamily k) (n : ℕ) :
+    (svInitCircuit F n).size = 1 := by
+  simp [svInitCircuit]
+
+@[local circuit_bound]
+private theorem depth_svInitCircuit_le {k : ℕ} (F : UniformBoolCREWFamily k) (n : ℕ) :
+    (svInitCircuit F n).depth ≤ 1 := by
+  circuit_bound [svInitCircuit]
+
+private theorem eval_svInitCircuit {k n : ℕ} (F : UniformBoolCREWFamily k) (x : BitString n) :
+    (svInitCircuit F n).eval interpretation x =
+      fun a : Fin (F.memCells n) => F.evalMem x 0 a.val := by
+  funext a
+  simp only [svInitCircuit, Circuit.eval_comp, Circuit.eval_wiring, Circuit.eval_append,
+    Function.comp_apply, UniformBoolCREWFamily.evalMem]
+  split_ifs with h
+  · simp [Fin.append, Fin.addCases, h]
+  · simp
+
+private def svCircuit {k : ℕ} (F : UniformBoolCREWFamily k) (n : ℕ) : Circuit signature n 1 :=
+  (Circuit.wiring signature fun _ : Fin 1 => ⟨F.outCell n, F.outCell_lt n⟩).comp
+    ((Circuit.stepChain (svStageCircuit F n) (F.numStages n)).comp (svInitCircuit F n))
 
 private theorem eval_svCircuit_eq {k : ℕ} (F : UniformBoolCREWFamily k) (hdisj : F.DisjointWrites)
     {n : ℕ} (x : BitString n) :
-    (svCircuit F n).eval interpretation x 0 =
-      F.evalMem x (F.numStages n) (F.outCell n) := by
-  set M := F.memCells n
-  set P := F.numProcs n
-  set T := F.numStages n
-  have hwf : Program.IsCodeFrom signature (List.ofFn x).length 0 (svGates F n) := by
-    simpa only [List.length_ofFn] using isCodeFrom_svGates F n
-  let ev := evalCode interpretation false (List.ofFn x) (svGates F n)
-  have hmem : ∀ t ≤ T, ∀ a < M, ev.getD (svMemWire n M P t a) false = F.evalMem x t a := by
+    (svCircuit F n).eval interpretation x 0 = F.evalMem x (F.numStages n) (F.outCell n) := by
+  have hchain : ∀ t ≤ F.numStages n,
+      (Circuit.stepChain (svStageCircuit F n) t).eval interpretation
+        ((svInitCircuit F n).eval interpretation x) = fun a => F.evalMem x t a.val := by
     intro t
     induction t with
     | zero =>
-      intro _ a ha
-      have hidx : a < svNumGates M P T := ha.trans_le (Nat.le_add_right _ _)
-      have hg := getD_evalCode interpretation false (List.ofFn x) hwf (svGates_getElem? F hidx)
-      rw [List.length_ofFn, svGateCode_stage0 F ha] at hg
-      dsimp only [ev, svMemWire, svMemGateIdx, UniformBoolCREWFamily.evalMem]
-      rw [ite_eq_left rfl, hg]
-      by_cases han : a < n
-      · rw [ite_eq_left han, dite_eq_left han]
-        change (ev.getD a false || ev.getD a false) = x ⟨a, han⟩
-        have hin : ev.getD a false = x ⟨a, han⟩ := by
-          have hpre := getD_evalCode_of_lt interpretation false (List.ofFn x) (svGates F n)
-            (show a < (List.ofFn x).length by
-              rw [List.length_ofFn]
-              exact han)
-          rw [hpre, List.getD_eq_getElem?_getD, List.getElem?_ofFn, dite_eq_left han]
-          rfl
-        rw [hin, Bool.or_self]
-      · rw [ite_eq_right han, dite_eq_right han]
-        rfl
+      intro _
+      rw [eval_stepChain_zero, eval_svInitCircuit]
     | succ t ih =>
-      intro ht1 a ha
-      exact eval_svGates_stage_step F hdisj x (by omega) (ih (by omega)) ha
-  rw [Circuit.eval_eq_getD _ interpretation false x 0]
-  have hout : ((svCircuit F n).outputs 0).toNat = svMemWire n M P T (F.outCell n) := by
-    have hc := congrArg Prod.snd (code_svCircuit F n)
-    simp only [Circuit.code, List.ofFn_succ, List.ofFn_zero, Fin.isValue, List.cons.injEq,
-      and_true] at hc
-    exact hc
-  have hcode1 : (svCircuit F n).code.fst = svGates F n := congrArg Prod.fst (code_svCircuit F n)
-  rw [hout, hcode1]
-  exact hmem T le_rfl (F.outCell n) (F.outCell_lt n)
-
-private theorem depth_not_apply (v : Fin 1 → ℕ) :
-    depthInterpretation (σ := signature) 1 Op.not v = v 0 + 1 := by
-  simp only [depthInterpretation, Pi.one_apply, Fin.foldl_succ_last, Fin.foldl_zero, Nat.zero_max]
-  rfl
-
-private theorem depth_bin_apply (op : Op) (hop : op = Op.and ∨ op = Op.or)
-    (v : Fin (signature.Arity op) → ℕ) :
-    depthInterpretation (σ := signature) 1 op v =
-      max (v ⟨0, by rcases hop with rfl | rfl <;> decide⟩)
-        (v ⟨1, by rcases hop with rfl | rfl <;> decide⟩) + 1 := by
-  rcases hop with rfl | rfl <;>
-    simp only [depthInterpretation, Pi.one_apply, Fin.foldl_succ_last, Fin.foldl_zero, Nat.zero_max]
-  · rfl
-  · rfl
-
-private theorem depth_svGates_fire_and_val {k n t D : ℕ} (F : UniformBoolCREWFamily k)
-    (ht_lt : t < F.numStages n)
-    (hprev : ∀ a < F.memCells n,
-      (evalCode (depthInterpretation (σ := signature) 1) 0 (List.replicate n 0) (svGates F n)).getD
-        (svMemWire n (F.memCells n) (F.numProcs n) t a) 0 ≤ D) :
-    let dp := evalCode (depthInterpretation (σ := signature) 1) 0 (List.replicate n 0) (svGates F n)
-    let M := F.memCells n
-    let P := F.numProcs n
-    (∀ p < P, dp.getD (svFireWire n M P t p) 0 ≤ D + 1) ∧
-    (∀ p < P, dp.getD (svValWire n M P t p) 0 ≤ D + 1) := by
-  intro dp M P
-  have hwf : Program.IsCodeFrom signature (List.replicate n (0 : ℕ)).length 0 (svGates F n) := by
-    simpa only [List.length_replicate] using isCodeFrom_svGates F n
-  refine ⟨fun p hp => ?_, fun p hp => ?_⟩
-  · have hidx : M + t * svStageSize M P + p < svNumGates M P (F.numStages n) :=
-      svStage_idx_lt ht_lt (by unfold svStageSize; omega)
-    have hg := getD_evalCode (depthInterpretation (σ := signature) 1) 0 (List.replicate n 0)
-      hwf (svGates_getElem? F hidx)
-    rw [List.length_replicate, svGateCode_fire F hp] at hg
-    dsimp only [dp, svFireWire]
-    rw [hg]
-    cases F.active n t p
-    · change 1 ≤ D + 1
-      omega
-    · rw [ite_eq_left rfl, depth_bin_apply .or (Or.inr rfl)]
-      have hc : dp.getD (svMemWire n M P t (F.condCell n t p)) 0 ≤ D :=
-        hprev _ (F.cells_lt n t p ht_lt hp).1
-      change max (dp.getD (svMemWire n M P t (F.condCell n t p)) 0)
-        (dp.getD (svMemWire n M P t (F.condCell n t p)) 0) + 1 ≤ D + 1
-      omega
-  · have hoff : P + p < svStageSize M P := by
-      unfold svStageSize
-      omega
-    have hidx : M + t * svStageSize M P + P + p < svNumGates M P (F.numStages n) := by
-      have h := svStage_idx_lt (M := M) (P := P) ht_lt hoff
-      omega
-    have hg := getD_evalCode (depthInterpretation (σ := signature) 1) 0 (List.replicate n 0)
-      hwf (svGates_getElem? F hidx)
-    rw [List.length_replicate, svGateCode_val F hp] at hg
-    dsimp only [dp, svValWire]
-    rw [hg]
-    have ha1 : dp.getD (svMemWire n M P t (F.arg1 n t p)) 0 ≤ D :=
-      hprev _ (F.cells_lt n t p ht_lt hp).2.2.1
-    have ha2 : dp.getD (svMemWire n M P t (F.arg2 n t p)) 0 ≤ D :=
-      hprev _ (F.cells_lt n t p ht_lt hp).2.2.2
-    have hbin (op : Op) (hop : op = .and ∨ op = .or) :
-        depthInterpretation (σ := signature) 1 op
-          (fun m => [svMemWire n M P t (F.arg1 n t p),
-            svMemWire n M P t (F.arg2 n t p)][m.val]?.elim 0 (fun w => dp.getD w 0)) ≤ D + 1 := by
-      rw [depth_bin_apply op hop]
-      change max (dp.getD (svMemWire n M P t (F.arg1 n t p)) 0)
-        (dp.getD (svMemWire n M P t (F.arg2 n t p)) 0) + 1 ≤ D + 1
-      omega
-    cases F.valOp n t p <;> simp only [crewOpGate]
-    · change 1 ≤ D + 1
-      omega
-    · rw [depth_not_apply]
-      change dp.getD (svMemWire n M P t (F.arg1 n t p)) 0 + 1 ≤ D + 1
-      omega
-    · exact hbin .and (Or.inl rfl)
-    · exact hbin .or (Or.inr rfl)
-
-private theorem depth_svGates_cellTree_le {k n t a D base : ℕ} (F : UniformBoolCREWFamily k)
-    (op : Op) (hop : op = .and ∨ op = .or) (w₁ w₂ : ℕ → ℕ)
-    (hw₁ : ∀ j < F.numProcs n,
-      (evalCode (depthInterpretation (σ := signature) 1) 0 (List.replicate n 0) (svGates F n)).getD
-        (w₁ j) 0 ≤ D + 1)
-    (hw₂ : ∀ j < F.numProcs n,
-      (evalCode (depthInterpretation (σ := signature) 1) 0 (List.replicate n 0) (svGates F n)).getD
-        (w₂ j) 0 ≤ D + 1)
-    (hgate : ∀ j < treeSize (F.numProcs n),
-      let dp :=
-        evalCode (depthInterpretation (σ := signature) 1) 0 (List.replicate n 0) (svGates F n)
-      let g : Op × List ℕ :=
-        if j < leafCount (F.numProcs n) then
-          if j < F.numProcs n then
-            if F.writeCell n t j = a then (op, [w₁ j, w₂ j]) else (.const false, [])
-          else (.const false, [])
-        else (.or, [base + 2 * (j - leafCount (F.numProcs n)),
-          base + 2 * (j - leafCount (F.numProcs n)) + 1])
-      dp.getD (base + j) 0 =
-        depthInterpretation (σ := signature) 1 g.fst
-          (fun m => g.snd[m.val]?.elim 0 fun x => dp.getD x 0)) :
-    (evalCode (depthInterpretation (σ := signature) 1) 0 (List.replicate n 0) (svGates F n)).getD
-      (base + (treeSize (F.numProcs n) - 1)) 0 ≤ D + 2 + roundCount (F.numProcs n) := by
-  let dp := evalCode (depthInterpretation (σ := signature) 1) 0 (List.replicate n 0) (svGates F n)
-  set P := F.numProcs n
-  set L := leafCount P
-  set ts := treeSize P
-  have hL2 : 2 ≤ L := two_le_leafCount (F.numProcs_pos n)
-  have htree := svHeapOrTree_depth_le (dp := dp) (P := P) (base := base) (D := D + 2)
-    (fun j hjL => by
-      have hj_ts : j < ts := by
-        dsimp only [ts, treeSize]
-        omega
-      rw [hgate j hj_ts, ite_eq_left hjL]
-      by_cases hjP : j < P
-      · rw [ite_eq_left hjP]
-        by_cases hwc : F.writeCell n t j = a
-        · rw [ite_eq_left hwc, depth_bin_apply op hop]
-          have h1 : dp.getD (w₁ j) 0 ≤ D + 1 := hw₁ j hjP
-          have h2 : dp.getD (w₂ j) 0 ≤ D + 1 := hw₂ j hjP
-          change max (dp.getD (w₁ j) 0) (dp.getD (w₂ j) 0) + 1 ≤ D + 2
-          omega
-        · rw [ite_eq_right hwc]
-          change 1 ≤ D + 2
-          omega
-      · rw [ite_eq_right hjP]
-        change 1 ≤ D + 2
-        omega)
-    (fun j hjL hj_ts => by
-      rw [hgate j hj_ts, ite_eq_right (Nat.not_lt.mpr hjL), depth_bin_apply .or (Or.inr rfl)]
-      change max (dp.getD (base + 2 * (j - L)) 0)
-        (dp.getD (base + 2 * (j - L) + 1) 0) + 1 = _
-      rw [Nat.add_assoc base])
-  refine htree (roundCount P) le_rfl (ts - 1) ?_
-  simp only [Nat.sub_self, pow_zero, ts, treeSize]
-  omega
-
-private theorem depth_svGates_stage_step {k n t D : ℕ} (F : UniformBoolCREWFamily k)
-    (ht_lt : t < F.numStages n)
-    (hprev : ∀ a < F.memCells n,
-      (evalCode (depthInterpretation (σ := signature) 1) 0 (List.replicate n 0) (svGates F n)).getD
-        (svMemWire n (F.memCells n) (F.numProcs n) t a) 0 ≤ D)
-    {a : ℕ} (ha : a < F.memCells n) :
-    (evalCode (depthInterpretation (σ := signature) 1) 0 (List.replicate n 0) (svGates F n)).getD
-      (svMemWire n (F.memCells n) (F.numProcs n) (t + 1) a) 0 ≤
-        D + 5 + roundCount (F.numProcs n) := by
-  let dp := evalCode (depthInterpretation (σ := signature) 1) 0 (List.replicate n 0) (svGates F n)
-  set M := F.memCells n
-  set P := F.numProcs n
-  set ts := treeSize P
-  set cb := svCellBlock P
-  set cellBase := M + t * svStageSize M P + 2 * P + a * cb
-  have hts : 1 ≤ ts := treeSize_pos_sv (F.numProcs_pos n)
-  have hwf : Program.IsCodeFrom signature (List.replicate n (0 : ℕ)).length 0 (svGates F n) := by
-    simpa only [List.length_replicate] using isCodeFrom_svGates F n
-  obtain ⟨hfire_dp, hval_dp⟩ := depth_svGates_fire_and_val F ht_lt hprev
-  have hcell_dp (j : ℕ) (hj : j < cb) :
-      dp.getD (n + cellBase + j) 0 =
-        depthInterpretation (σ := signature) 1 (svGateCode F n (cellBase + j)).fst
-          (fun m => (svGateCode F n (cellBase + j)).snd[m.val]?.elim 0 fun x => dp.getD x 0) := by
-    have hg := getD_evalCode (depthInterpretation (σ := signature) 1) 0 (List.replicate n 0)
-      hwf (svGates_getElem? F (svCell_idx_lt ht_lt ha hj))
-    rw [List.length_replicate, show n + (cellBase + j) = n + cellBase + j from
-      (Nat.add_assoc ..).symm] at hg
-    exact hg
-  have hany_dp : dp.getD (n + cellBase + (ts - 1)) 0 ≤ D + 2 + roundCount P :=
-    depth_svGates_cellTree_le F (t := t) (a := a) (D := D) (base := n + cellBase)
-      .or (Or.inr rfl) (svFireWire n M P t) (svFireWire n M P t) hfire_dp hfire_dp fun j hj_ts => by
-        dsimp only
-        have hj_ts' : j < ts := hj_ts
-        have hj_cb : j < cb := by
-          dsimp only [cb, svCellBlock]
-          omega
-        change dp.getD (n + cellBase + j) 0 = _
-        rw [hcell_dp j hj_cb, svGateCode_cell F ha hj_cb, ite_eq_left hj_ts']
-  have hval_root_dp : dp.getD (n + cellBase + (2 * ts - 1)) 0 ≤ D + 2 + roundCount P := by
-    have h := depth_svGates_cellTree_le F (t := t) (a := a) (D := D) (base := n + cellBase + ts)
-      .and (Or.inl rfl) (svFireWire n M P t) (svValWire n M P t) hfire_dp hval_dp fun j' hj_ts => by
-        dsimp only
-        have hj_ts' : j' < ts := hj_ts
-        have hj_cb : ts + j' < cb := by
-          dsimp only [cb, svCellBlock]
-          omega
-        change dp.getD (n + cellBase + ts + j') 0 = _
-        rw [Nat.add_assoc (n + cellBase), hcell_dp (ts + j') hj_cb, svGateCode_cell F ha hj_cb,
-          ite_eq_right (by omega : ¬ ts + j' < ts), ite_eq_left (by omega : ts + j' < 2 * ts),
-          Nat.add_sub_cancel_left ts j']
-    rwa [show n + cellBase + ts + (ts - 1) = n + cellBase + (2 * ts - 1) by omega] at h
-  have hnot_dp : dp.getD (n + cellBase + 2 * ts) 0 ≤ D + 3 + roundCount P := by
-    have hj : 2 * ts < cb := by
-      dsimp only [cb, svCellBlock]
-      omega
-    rw [hcell_dp _ hj, svGateCode_cell F ha hj, ite_eq_right (by omega : ¬ 2 * ts < ts),
-      ite_eq_right (by omega : ¬ 2 * ts < 2 * ts), ite_eq_left rfl, depth_not_apply]
-    change dp.getD (n + cellBase + (ts - 1)) 0 + 1 ≤ D + 3 + roundCount P
-    omega
-  have hkeep_dp : dp.getD (n + cellBase + (2 * ts + 1)) 0 ≤ D + 4 + roundCount P := by
-    have hj : 2 * ts + 1 < cb := by
-      dsimp only [cb, svCellBlock]
-      omega
-    rw [hcell_dp _ hj, svGateCode_cell F ha hj, ite_eq_right (by omega : ¬ 2 * ts + 1 < ts),
-      ite_eq_right (by omega : ¬ 2 * ts + 1 < 2 * ts),
-      ite_eq_right (by omega : ¬ 2 * ts + 1 = 2 * ts), ite_eq_left rfl,
-      depth_bin_apply .and (Or.inl rfl)]
-    have hold : dp.getD (svMemWire n M P t a) 0 ≤ D := hprev a ha
-    change max (dp.getD (n + cellBase + 2 * ts) 0) (dp.getD (svMemWire n M P t a) 0) + 1 ≤ _
-    omega
-  have hj2 : 2 * ts + 2 < cb := by
-    dsimp only [cb, svCellBlock]
-    omega
-  have hwire : svMemWire n M P (t + 1) a = n + cellBase + (2 * ts + 2) := by
-    dsimp only [svMemWire, svMemGateIdx, cellBase, cb, ts]
-    rw [ite_eq_right (Nat.succ_ne_zero t), Nat.add_sub_cancel]
-    omega
-  change dp.getD (svMemWire n M P (t + 1) a) 0 ≤ _
-  rw [hwire, hcell_dp _ hj2, svGateCode_cell F ha hj2,
-    ite_eq_right (by omega : ¬ 2 * ts + 2 < ts),
-    ite_eq_right (by omega : ¬ 2 * ts + 2 < 2 * ts),
-    ite_eq_right (by omega : ¬ 2 * ts + 2 = 2 * ts),
-    ite_eq_right (by omega : ¬ 2 * ts + 2 = 2 * ts + 1), depth_bin_apply .or (Or.inr rfl)]
-  change max (dp.getD (n + cellBase + (2 * ts - 1)) 0)
-    (dp.getD (n + cellBase + (2 * ts + 1)) 0) + 1 ≤ _
-  omega
+      intro ht
+      rw [eval_stepChain_succ, ih (by omega)]
+      funext a
+      simpa [svStageCircuit] using eval_svCellCircuit F hdisj x (by omega) a
+  simp only [svCircuit, Circuit.eval_comp, Circuit.eval_wiring, Function.comp_apply,
+    hchain (F.numStages n) le_rfl]
 
 private theorem depth_svCircuit_le {k : ℕ} (F : UniformBoolCREWFamily k) :
     ∃ C : ℕ, ∀ n : ℕ, (svCircuit F n).depth ≤ C * (Nat.log 2 n + 1) ^ (k + 1) := by
@@ -4866,344 +3553,217 @@ private theorem depth_svCircuit_le {k : ℕ} (F : UniformBoolCREWFamily k) :
   set Bp := Nat.size (A + 1) + d + 2
   set C := (F.stageConst + 1) * (Bp + 5) + 1
   refine ⟨C, fun n => ?_⟩
-  set M := F.memCells n
-  set P := F.numProcs n
-  set T := F.numStages n
-  set r := roundCount P
-  have hwf : Program.IsCodeFrom signature (List.replicate n (0 : ℕ)).length 0 (svGates F n) := by
-    simpa only [List.length_replicate] using isCodeFrom_svGates F n
-  let dp := evalCode (depthInterpretation (σ := signature) 1) 0 (List.replicate n 0) (svGates F n)
-  have hdp_in : ∀ a < n, dp.getD a 0 = 0 := fun a ha => by
-    have hpre := getD_evalCode_of_lt (depthInterpretation (σ := signature) 1) 0
-      (List.replicate n 0) (svGates F n) (by rw [List.length_replicate]; exact ha)
-    rw [hpre, List.getD_eq_getElem?_getD, List.getElem?_replicate]
-    simp [ha]
-  have hmem_dp : ∀ t ≤ T, ∀ a < M, dp.getD (svMemWire n M P t a) 0 ≤ 1 + t * (r + 5) := by
-    intro t
-    induction t with
-    | zero =>
-      intro _ a ha
-      have hidx : a < svNumGates M P T := ha.trans_le (Nat.le_add_right _ _)
-      have hg := getD_evalCode (depthInterpretation (σ := signature) 1) 0 (List.replicate n 0)
-        hwf (svGates_getElem? F hidx)
-      rw [List.length_replicate, svGateCode_stage0 F ha] at hg
-      dsimp only [dp, svMemWire, svMemGateIdx]
-      rw [ite_eq_left rfl, hg]
-      by_cases han : a < n
-      · rw [ite_eq_left han, depth_bin_apply .or (Or.inr rfl)]
-        change max (dp.getD a 0) (dp.getD a 0) + 1 ≤ _
-        rw [hdp_in a han]
-        omega
-      · rw [ite_eq_right han]
-        change 1 ≤ 1 + 0 * (r + 5)
-        omega
-    | succ t ih =>
-      intro ht1 a ha
-      have hstep : dp.getD (svMemWire n M P (t + 1) a) 0 ≤ 1 + t * (r + 5) + 5 + r :=
-        depth_svGates_stage_step F (by omega) (ih (by omega)) ha
-      have harith : 1 + t * (r + 5) + 5 + r = 1 + (t + 1) * (r + 5) := by ring
-      omega
-  have hdepth_eq : (svCircuit F n).depth = dp.getD (svMemWire n M P T (F.outCell n)) 0 := by
-    rw [← depthCode_code, code_svCircuit]
-    simp only [depthCode, List.foldl_cons, List.foldl_nil, Nat.zero_max]
-    rfl
-  rw [hdepth_eq]
-  have hbound := hmem_dp T le_rfl (F.outCell n) (F.outCell_lt n)
+  have hdepth : (svCircuit F n).depth ≤
+      1 + F.numStages n * (Nat.clog 2 (F.numProcs n) + 5) := by
+    have hstep := depth_stepChain_le (svStageCircuit F n) (t := F.numStages n)
+      (fun s _ => depth_svStageCircuit_le F n s)
+    circuit_bound [svCircuit]
   set logN := Nat.log 2 n + 1
   have hlog_pos : 1 ≤ logN := Nat.succ_pos _
-  have hr_le : r ≤ Bp * logN := by
-    have hn1 : n + 1 ≤ 2 ^ logN := Nat.lt_pow_succ_log_self one_lt_two n
-    have hpow : (n + 1) ^ d ≤ 2 ^ (d * logN) := by
-      calc (n + 1) ^ d ≤ (2 ^ logN) ^ d := Nat.pow_le_pow_left hn1 d
-        _ = 2 ^ (logN * d) := (pow_mul 2 logN d).symm
-        _ = 2 ^ (d * logN) := by rw [Nat.mul_comm]
-    have hP_lt : P < 2 ^ (Nat.size (A + 1) + d * logN) := by
-      calc P ≤ A * (n + 1) ^ d := hP_poly n
-        _ < (A + 1) * (n + 1) ^ d := Nat.mul_lt_mul_of_pos_right (Nat.lt_succ_self A)
-            (Nat.pow_pos (Nat.succ_pos n))
-        _ < 2 ^ Nat.size (A + 1) * 2 ^ (d * logN) :=
-            Nat.mul_lt_mul_of_lt_of_le (Nat.lt_size_self _) hpow (Nat.two_pow_pos _)
-        _ = 2 ^ (Nat.size (A + 1) + d * logN) := (pow_add ..).symm
-    have hsz : r ≤ Nat.size (A + 1) + d * logN := Nat.size_le.mpr hP_lt
+  have hclog_le : Nat.clog 2 (F.numProcs n) ≤ Bp * logN := by
+    have hA : A < 2 ^ Nat.size (A + 1) := (Nat.lt_succ_self A).trans (Nat.lt_size_self _)
+    have hP_lt : F.numProcs n < 2 ^ (Nat.size (A + 1) + d * logN) :=
+      (hP_poly n).trans_lt (by
+        dsimp only [logN]
+        nat_log)
+    have hsz : (F.numProcs n).size ≤ Nat.size (A + 1) + d * logN := Nat.size_le.mpr hP_lt
+    have hcl : Nat.clog 2 (F.numProcs n) ≤ (F.numProcs n).size :=
+      (Nat.clog_le_iff_le_pow (by decide)).mpr (Nat.lt_size_self _).le
     dsimp only [Bp]
     nlinarith
-  have hT_le : T ≤ F.stageConst * logN ^ k := F.numStages_le n
+  have hT_le : F.numStages n ≤ F.stageConst * logN ^ k := F.numStages_le n
+  have hmul : F.numStages n * (Nat.clog 2 (F.numProcs n) + 5) ≤
+      (F.stageConst * (Bp + 5)) * logN ^ (k + 1) :=
+    (Nat.mul_le_mul hT_le (by nlinarith : Nat.clog 2 (F.numProcs n) + 5 ≤ (Bp + 5) * logN)).trans_eq
+      (by
+        rw [pow_succ]
+        ring)
   have h1_le : 1 ≤ logN ^ (k + 1) := Nat.one_le_pow (k + 1) logN hlog_pos
-  have hmul : T * (r + 5) ≤ (F.stageConst * logN ^ k) * ((Bp + 5) * logN) :=
-    Nat.mul_le_mul hT_le (by nlinarith)
-  have heq_pow : (F.stageConst * logN ^ k) * ((Bp + 5) * logN) =
-      (F.stageConst * (Bp + 5)) * logN ^ (k + 1) := by
-    rw [pow_succ]
-    ring
-  rw [heq_pow] at hmul
   have hC : F.stageConst * (Bp + 5) + 1 ≤ C := by
     dsimp only [C]
     nlinarith
   nlinarith
 
-private theorem singletonNatList_inSpace {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
-    {f : α → ℕ} (hf : ComputableInSpace f encIn encNat Bs) :
-    ComputableInSpace (fun x => [f x]) encIn (encList encNat) Bs :=
-  (budget_comp_linear (ComputableInSpace.delimit encNat) hf).of_enc_eq fun _ => by
-    simp only [encList_cons, encList_nil, List.append_nil, encBits_apply]
+private theorem linearSpaceCodeOn_svOpFormula {α : Type} {enc : α ↪ List Bool}
+    {P : α → Prop} {n : α → ℕ}
+    (hn : ComputableInSpace n enc encNat fun a => (enc a).length)
+    {op : α → Op} (hop : ComputableInSpace op enc encOp fun a => (enc a).length)
+    {w₁ w₂ : (a : α) → P a → Fin (n a)} {f₁ f₂ : α → ℕ}
+    (hf₁ : ComputableInSpace f₁ enc encNat fun a => (enc a).length)
+    (hf₂ : ComputableInSpace f₂ enc encNat fun a => (enc a).length)
+    (heq₁ : ∀ a (h : P a), f₁ a = (w₁ a h).val)
+    (heq₂ : ∀ a (h : P a), f₂ a = (w₂ a h).val) :
+    LinearSpaceCodeOn P (fun a h => (svOpFormula (op a) (w₁ a h) (w₂ a h)).toCircuit)
+      enc encOp := by
+  have h1 : ∀ {Q : α → Prop} (hQ : ∀ a, Q a → P a),
+      LinearSpaceCodeOn Q (fun a h => (Formula.input (σ := signature) (w₁ a (hQ a h))).toCircuit)
+        enc encOp := fun hQ =>
+    LinearSpaceCodeOn.formula_input (fun a h => w₁ a (hQ a h)) hn f₁ hf₁
+      (fun a h => heq₁ a (hQ a h))
+  have h2 : ∀ {Q : α → Prop} (hQ : ∀ a, Q a → P a),
+      LinearSpaceCodeOn Q (fun a h => (Formula.input (σ := signature) (w₂ a (hQ a h))).toCircuit)
+        enc encOp := fun hQ =>
+    LinearSpaceCodeOn.formula_input (fun a h => w₂ a (hQ a h)) hn f₂ hf₂
+      (fun a h => heq₂ a (hQ a h))
+  refine (LinearSpaceCodeOn.dite (by space : ComputableInSpace
+      (fun a => decide (op a = .const false)) enc encBool fun a => (enc a).length)
+    (LinearSpaceCodeOn.formula_const false hn)
+    (LinearSpaceCodeOn.dite (by space : ComputableInSpace
+        (fun a => decide (op a = .const true)) enc encBool fun a => (enc a).length)
+      (LinearSpaceCodeOn.formula_const true hn)
+      (LinearSpaceCodeOn.dite (by space : ComputableInSpace
+          (fun a => decide (op a = .not)) enc encBool fun a => (enc a).length)
+        ((h1 fun _ h => h.1.1.1).formula_not)
+        (LinearSpaceCodeOn.dite (by space : ComputableInSpace
+            (fun a => decide (op a = .and)) enc encBool fun a => (enc a).length)
+          ((h1 fun _ h => h.1.1.1.1).formula_and (h2 fun _ h => h.1.1.1.1))
+          ((h1 fun _ h => h.1.1.1.1).formula_or (h2 fun _ h => h.1.1.1.1)))))).of_code_eq
+    fun a _ => ?_
+  cases op a with
+  | const c => cases c <;> rfl
+  | not => rfl
+  | and => rfl
+  | or => rfl
 
-private theorem crewOpGate_inSpace {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
-    {op : α → Op} {w₁ w₂ : α → ℕ}
-    (hop : ComputableInSpace op encIn encOp Bs)
-    (hw₁ : ComputableInSpace w₁ encIn encNat Bs)
-    (hw₂ : ComputableInSpace w₂ encIn encNat Bs) :
-    ComputableInSpace (fun x => crewOpGate (op x) (w₁ x) (w₂ x)) encIn encGate Bs := by
-  have hconst_f : ComputableInSpace (fun _ : α => (Op.const false, ([] : List ℕ)))
-      encIn encGate Bs := budget_const _
-  have hconst_t : ComputableInSpace (fun _ : α => (Op.const true, ([] : List ℕ)))
-      encIn encGate Bs := budget_const _
-  have hnot := budget_prod (budget_const (encB := encOp) Op.not) (singletonNatList_inSpace hw₁)
-  have hand := binaryGate_inSpace .and hw₁ hw₂
-  have hor := binaryGate_inSpace .or hw₁ hw₂
-  have his_cf : ComputableInSpace (fun x => decide (op x = .const false)) encIn encBool Bs :=
-    budget_finite (encC := encBool) (fun o : Op => decide (o = .const false)) hop
-  have his_ct : ComputableInSpace (fun x => decide (op x = .const true)) encIn encBool Bs :=
-    budget_finite (encC := encBool) (fun o : Op => decide (o = .const true)) hop
-  have his_not : ComputableInSpace (fun x => decide (op x = .not)) encIn encBool Bs :=
-    budget_finite (encC := encBool) (fun o : Op => decide (o = .not)) hop
-  have his_and : ComputableInSpace (fun x => decide (op x = .and)) encIn encBool Bs :=
-    budget_finite (encC := encBool) (fun o : Op => decide (o = .and)) hop
-  refine (budget_ite his_cf hconst_f
-    (budget_ite his_ct hconst_t
-      (budget_ite his_not hnot
-        (budget_ite his_and hand hor)))).of_enc_eq fun x => ?_
-  cases op x with
-  | const c => cases c <;> simp [crewOpGate]
-  | not => simp [crewOpGate]
-  | and => simp [crewOpGate]
-  | or => simp [crewOpGate]
+private theorem linearSpaceCodeOn_svProcLeaf {k : ℕ} (F : UniformBoolCREWFamily k) :
+    LinearSpaceCodeOn
+      (fun q : ((ℕ × ℕ) × ℕ) × ℕ =>
+        ((True ∧ q.1.1.2 < F.numStages q.1.1.1) ∧ q.1.2 < F.memCells q.1.1.1) ∧
+          q.2 < F.numProcs q.1.1.1)
+      (fun q _ => svProcLeaf F q.1.1.1 q.1.1.2 q.1.2 q.2)
+      (encProd (encProd (encProd encNat encNat) encNat) encNat) encOp := by
+  let encQ := encProd (encProd (encProd encNat encNat) encNat) encNat
+  let Pq : ((ℕ × ℕ) × ℕ) × ℕ → Prop := fun q =>
+    ((True ∧ q.1.1.2 < F.numStages q.1.1.1) ∧ q.1.2 < F.memCells q.1.1.1) ∧
+      q.2 < F.numProcs q.1.1.1
+  let svC (q : ((ℕ × ℕ) × ℕ) × ℕ) (c : ℕ) : Fin (F.memCells q.1.1.1) :=
+    svCell (F.memCells q.1.1.1) (memCells_pos F q.1.1.1) c
+  have hM : ComputableInSpace (fun q : ((ℕ × ℕ) × ℕ) × ℕ => F.memCells q.1.1.1)
+      encQ encNat fun q => (encQ q).length :=
+    budget_comp_linear F.inSpace_memCells (by space)
+  have hidx : ComputableInSpace
+      (fun q : ((ℕ × ℕ) × ℕ) × ℕ => CREWIndex.mk q.1.1.1 q.1.1.2 q.2)
+      encQ encCREWIndex fun q => (encQ q).length :=
+    encCREWIndex_mk_budget (by space) (by space) (by space)
+  have hact := budget_comp_linear F.inSpace_active hidx
+  have hwc := budget_comp_linear F.inSpace_writeCell hidx
+  let cond : ((ℕ × ℕ) × ℕ) × ℕ → Bool :=
+    fun q => F.active q.1.1.1 q.1.1.2 q.2 && decide (F.writeCell q.1.1.1 q.1.1.2 q.2 = q.1.2)
+  have hcond_in : ComputableInSpace cond encQ encBool fun q => (encQ q).length := by
+    space [cond]
+  have hcin : LinearSpaceCodeOn (fun q => Pq q ∧ cond q = true)
+      (fun q _ => (Formula.input (σ := signature)
+        (svC q (F.condCell q.1.1.1 q.1.1.2 q.2))).toCircuit) encQ encOp :=
+    LinearSpaceCodeOn.formula_input _ hM _ (budget_comp_linear F.inSpace_condCell hidx) fun q h =>
+      by simp only [svC, svCell_eq (memCells_pos F q.1.1.1) (F.cells_lt _ _ _ h.1.1.1.2 h.1.2).1]
+  have hop : LinearSpaceCodeOn (fun q => Pq q ∧ cond q = true)
+      (fun q _ => (svOpFormula (F.valOp q.1.1.1 q.1.1.2 q.2)
+        (svC q (F.arg1 q.1.1.1 q.1.1.2 q.2)) (svC q (F.arg2 q.1.1.1 q.1.1.2 q.2))).toCircuit)
+      encQ encOp :=
+    linearSpaceCodeOn_svOpFormula hM (budget_comp_linear F.inSpace_valOp hidx)
+      (budget_comp_linear F.inSpace_arg1 hidx) (budget_comp_linear F.inSpace_arg2 hidx)
+      (fun q h => by
+        simp only [svC, svCell_eq (memCells_pos F q.1.1.1)
+          (F.cells_lt _ _ _ h.1.1.1.2 h.1.2).2.2.1])
+      (fun q h => by
+        simp only [svC, svCell_eq (memCells_pos F q.1.1.1)
+          (F.cells_lt _ _ _ h.1.1.1.2 h.1.2).2.2.2])
+  have htrue := LinearSpaceCodeOn.append arity_le_two hcin (hcin.formula_and hop)
+  have hfalse : LinearSpaceCodeOn (fun q => Pq q ∧ cond q = false)
+      (fun q _ => svFalsePair (F.memCells q.1.1.1)) encQ encOp :=
+    LinearSpaceCodeOn.append arity_le_two
+      (LinearSpaceCodeOn.formula_const false hM) (LinearSpaceCodeOn.formula_const false hM)
+  refine (LinearSpaceCodeOn.dite hcond_in htrue hfalse).of_code_eq fun q _ => ?_
+  dsimp only [svProcLeaf, cond]
+  split_ifs <;> rfl
 
-private theorem svStepIn_projs :
-    ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => p.fst.snd.fst)
-        WriterSpec.encStepIn encNat (fun p => wBudget p.fst) ∧
-      ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => p.fst.snd.snd)
-        WriterSpec.encStepIn encNat (fun p => wBudget p.fst) := by
-  have hin : (fun p => (WriterSpec.encStepIn p).length) ≼ fun p => wBudget p.fst :=
-    .of_le_linear 2 0 fun p => by
-      rw [length_encProd, encBool_apply, List.length_singleton]
-      dsimp only [wBudget]
-      omega
-  have hs := (ComputableInSpace.fst encNat3 encBool).weaken hin
-  exact ⟨ComputableInSpace.fst' (ComputableInSpace.snd' hs),
-    ComputableInSpace.snd' (ComputableInSpace.snd' hs)⟩
+private theorem linearSpaceCodeOn_svCellCircuit {k : ℕ} (F : UniformBoolCREWFamily k) :
+    LinearSpaceCodeOn
+      (fun p : (ℕ × ℕ) × ℕ =>
+        (True ∧ p.1.2 < F.numStages p.1.1) ∧ p.2 < F.memCells p.1.1)
+      (fun p h => svCellCircuit F p.1.1 p.1.2 ⟨p.2, h.2⟩)
+      (encProd (encProd encNat encNat) encNat) encOp := by
+  let encP := encProd (encProd encNat encNat) encNat
+  let Pp : (ℕ × ℕ) × ℕ → Prop := fun p =>
+    (True ∧ p.1.2 < F.numStages p.1.1) ∧ p.2 < F.memCells p.1.1
+  have hM : ComputableInSpace (fun p : (ℕ × ℕ) × ℕ => F.memCells p.1.1)
+      encP encNat fun p => (encP p).length :=
+    budget_comp_linear F.inSpace_memCells (by space)
+  have hP : ComputableInSpace (fun p : (ℕ × ℕ) × ℕ => F.numProcs p.1.1)
+      encP encNat fun p => (encP p).length :=
+    budget_comp_linear F.inSpace_numProcs (by space)
+  have hIn (m : ℕ) (i : Fin m) : LinearSpaceCodeOn Pp
+      (fun _ _ => (Formula.input (σ := signature) i).toCircuit) encP encOp :=
+    LinearSpaceCodeOn.formula_input (fun _ _ => i) (budget_const m) (fun _ => i.val)
+      (budget_const i.val) (fun _ _ => rfl)
+  have horPair : LinearSpaceCodeOn Pp (fun _ _ => svOrPair) encP encOp :=
+    LinearSpaceCodeOn.append arity_le_two
+      ((hIn 4 0).formula_or (hIn 4 2)) ((hIn 4 1).formula_or (hIn 4 3))
+  have hfalsePair : LinearSpaceCodeOn Pp (fun p _ => svFalsePair (F.memCells p.1.1)) encP encOp :=
+    LinearSpaceCodeOn.append arity_le_two
+      (LinearSpaceCodeOn.formula_const false hM) (LinearSpaceCodeOn.formula_const false hM)
+  have hbal := LinearSpaceCodeOn.balanced arity_le_two hP horPair hfalsePair
+    (leaf := fun p _ j => svProcLeaf F p.1.1 p.1.2 p.2 j.val)
+    (linearSpaceCodeOn_svProcLeaf F)
+    (fun _ _ _ _ => by simp only [size_svProcLeaf])
+    (fun _ _ => gateOutputs_svOrPair)
+  have hmux : LinearSpaceCodeOn Pp (fun _ _ => svMuxFormula.toCircuit) encP encOp :=
+    (hIn 3 1).formula_or ((hIn 3 0).formula_not.formula_and (hIn 3 2))
+  have ha : LinearSpaceCodeOn Pp
+      (fun p h => (Formula.input (σ := signature) (⟨p.2, h.2⟩ : Fin (F.memCells p.1.1))).toCircuit)
+      encP encOp :=
+    LinearSpaceCodeOn.formula_input _ hM (fun p => p.2) (by space) (fun _ _ => rfl)
+  exact LinearSpaceCodeOn.comp arity_le_two hmux (LinearSpaceCodeOn.append arity_le_two hbal ha)
 
-private theorem svGeom_inSpace {k : ℕ} (F : UniformBoolCREWFamily k) :
-    ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => F.memCells p.fst.snd.fst)
-        WriterSpec.encStepIn encNat (fun p => wBudget p.fst) ∧
-      ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => F.numProcs p.fst.snd.fst)
-        WriterSpec.encStepIn encNat (fun p => wBudget p.fst) ∧
-      ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => leafCount (F.numProcs p.fst.snd.fst))
-        WriterSpec.encStepIn encNat (fun p => wBudget p.fst) ∧
-      ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => treeSize (F.numProcs p.fst.snd.fst))
-        WriterSpec.encStepIn encNat (fun p => wBudget p.fst) ∧
-      ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => svCellBlock (F.numProcs p.fst.snd.fst))
-        WriterSpec.encStepIn encNat (fun p => wBudget p.fst) ∧
-      ComputableInSpace
-        (fun p : (ℕ × ℕ × ℕ) × Bool => svStageSize (F.memCells p.fst.snd.fst)
-          (F.numProcs p.fst.snd.fst))
-        WriterSpec.encStepIn encNat (fun p => wBudget p.fst) := by
-  have hn := svStepIn_projs.1
-  have hM := budget_comp_linear F.inSpace_memCells hn
-  have hP := budget_comp_linear F.inSpace_numProcs hn
-  have hL := leafCount_inSpace hP
-  have hts : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => treeSize (F.numProcs p.fst.snd.fst))
-      WriterSpec.encStepIn encNat (fun p => wBudget p.fst) :=
-    budget_natSub (budget_natMul (budget_const 2) hL) (budget_const 1)
-  have hcb : ComputableInSpace
-      (fun p : (ℕ × ℕ × ℕ) × Bool => svCellBlock (F.numProcs p.fst.snd.fst))
-      WriterSpec.encStepIn encNat (fun p => wBudget p.fst) :=
-    budget_natAdd (budget_natMul (budget_const 2) hts) (budget_const 3)
-  have hss : ComputableInSpace
-      (fun p : (ℕ × ℕ × ℕ) × Bool => svStageSize (F.memCells p.fst.snd.fst)
-        (F.numProcs p.fst.snd.fst))
-      WriterSpec.encStepIn encNat (fun p => wBudget p.fst) :=
-    budget_natAdd (budget_natMul (budget_const 2) hP) (budget_natMul hM hcb)
-  exact ⟨hM, hP, hL, hts, hcb, hss⟩
-
-private theorem svMemWire_inSpace {k : ℕ} (F : UniformBoolCREWFamily k)
-    {t a : (ℕ × ℕ × ℕ) × Bool → ℕ}
-    (ht : ComputableInSpace t WriterSpec.encStepIn encNat fun p => wBudget p.fst)
-    (ha : ComputableInSpace a WriterSpec.encStepIn encNat fun p => wBudget p.fst) :
-    ComputableInSpace (fun x => svMemWire x.fst.snd.fst (F.memCells x.fst.snd.fst)
-        (F.numProcs x.fst.snd.fst) (t x) (a x))
-      WriterSpec.encStepIn encNat fun p => wBudget p.fst := by
-  have hn := svStepIn_projs.1
-  obtain ⟨hM, hP, _, hts, hcb, hss⟩ := svGeom_inSpace F
-  have h2P := budget_natMul (budget_const 2) hP
-  have hgt := budget_natAdd
-    (budget_natAdd
-      (budget_natAdd
-        (budget_natAdd hM (budget_natMul (budget_natSub ht (budget_const 1)) hss)) h2P)
-      (budget_natMul ha hcb))
-    (budget_natAdd (budget_natMul (budget_const 2) hts) (budget_const 2))
-  have hidx : ComputableInSpace (fun x => svMemGateIdx (F.memCells x.fst.snd.fst)
-      (F.numProcs x.fst.snd.fst) (t x) (a x))
-      WriterSpec.encStepIn encNat fun p => wBudget p.fst := by
-    simpa only [svMemGateIdx, decide_eq_true_eq] using
-      budget_ite (budget_natEq ht (budget_const 0)) ha hgt
-  exact budget_natAdd hn hidx
-
-private def svCellGate {k : ℕ} (F : UniformBoolCREWFamily k) (n t a j : ℕ) : Op × List ℕ :=
-  let M := F.memCells n
-  let P := F.numProcs n
-  let L := leafCount P
-  let ts := treeSize P
-  let cb := svCellBlock P
-  let cellBase := M + t * svStageSize M P + 2 * P + a * cb
-  if j < ts then
-    if j < L then
-      if j < P then
-        if F.writeCell n t j = a then (.or, [svFireWire n M P t j, svFireWire n M P t j])
-        else (.const false, [])
-      else (.const false, [])
-    else (.or, [n + cellBase + 2 * (j - L), n + cellBase + 2 * (j - L) + 1])
-  else if j < 2 * ts then
-    let j' := j - ts
-    if j' < L then
-      if j' < P then
-        if F.writeCell n t j' = a then (.and, [svFireWire n M P t j', svValWire n M P t j'])
-        else (.const false, [])
-      else (.const false, [])
-    else (.or, [n + cellBase + ts + 2 * (j' - L), n + cellBase + ts + 2 * (j' - L) + 1])
-  else if j = 2 * ts then (.not, [n + cellBase + (ts - 1)])
-  else if j = 2 * ts + 1 then (.and, [n + cellBase + 2 * ts, svMemWire n M P t a])
-  else (.or, [n + cellBase + (2 * ts - 1), n + cellBase + (2 * ts + 1)])
-
-private theorem svCellGate_inSpace {k : ℕ} (F : UniformBoolCREWFamily k)
-    {t a j : (ℕ × ℕ × ℕ) × Bool → ℕ}
-    (ht : ComputableInSpace t WriterSpec.encStepIn encNat fun p => wBudget p.fst)
-    (ha : ComputableInSpace a WriterSpec.encStepIn encNat fun p => wBudget p.fst)
-    (hj : ComputableInSpace j WriterSpec.encStepIn encNat fun p => wBudget p.fst) :
-    ComputableInSpace (fun x => svCellGate F x.fst.snd.fst (t x) (a x) (j x))
-      WriterSpec.encStepIn encGate fun p => wBudget p.fst := by
-  have hn := svStepIn_projs.1
-  obtain ⟨hM, hP, hL, hts, hcb, hss⟩ := svGeom_inSpace F
-  have h2ts := budget_natMul (budget_const 2) hts
-  have h2P := budget_natMul (budget_const 2) hP
-  have hstageBase := budget_natAdd hM (budget_natMul ht hss)
-  have hcellBase := budget_natAdd (budget_natAdd hstageBase h2P) (budget_natMul ha hcb)
-  have htri {p : (ℕ × ℕ × ℕ) × Bool → ℕ}
-      (hp : ComputableInSpace p WriterSpec.encStepIn encNat fun q => wBudget q.fst) :=
-    encCREWIndex_mk_budget hn ht hp
-  have hfireW {p : (ℕ × ℕ × ℕ) × Bool → ℕ}
-      (hp : ComputableInSpace p WriterSpec.encStepIn encNat fun q => wBudget q.fst) :=
-    budget_natAdd hn (budget_natAdd hstageBase hp)
-  have hvalW {p : (ℕ × ℕ × ℕ) × Bool → ℕ}
-      (hp : ComputableInSpace p WriterSpec.encStepIn encNat fun q => wBudget q.fst) :=
-    budget_natAdd hn (budget_natAdd (budget_natAdd hstageBase hP) hp)
-  have hfalse : ComputableInSpace (fun _ : (ℕ × ℕ × ℕ) × Bool => (Op.const false, ([] : List ℕ)))
-      WriterSpec.encStepIn encGate fun p => wBudget p.fst := budget_const _
-  have hwc_j := budget_comp_linear F.inSpace_writeCell (htri hj)
-  have hfw_j := hfireW hj
-  have hbase1 := budget_natAdd (budget_natAdd hn hcellBase)
-    (budget_natMul (budget_const 2) (budget_natSub hj hL))
-  have htree1 := budget_ite (budget_natLt hj hL)
-    (budget_ite (budget_natLt hj hP)
-      (budget_ite (budget_natEq hwc_j ha) (binaryGate_inSpace .or hfw_j hfw_j) hfalse) hfalse)
-    (binaryGate_inSpace .or hbase1 (budget_natAdd hbase1 (budget_const 1)))
-  have hj' := budget_natSub hj hts
-  have hwc_j' := budget_comp_linear F.inSpace_writeCell (htri hj')
-  have hbase2 := budget_natAdd (budget_natAdd (budget_natAdd hn hcellBase) hts)
-    (budget_natMul (budget_const 2) (budget_natSub hj' hL))
-  have htree2 := budget_ite (budget_natLt hj' hL)
-    (budget_ite (budget_natLt hj' hP)
-      (budget_ite (budget_natEq hwc_j' ha)
-        (binaryGate_inSpace .and (hfireW hj') (hvalW hj')) hfalse) hfalse)
-    (binaryGate_inSpace .or hbase2 (budget_natAdd hbase2 (budget_const 1)))
-  have hnot_gate := budget_prod (budget_const (encB := encOp) Op.not)
-    (singletonNatList_inSpace
-      (budget_natAdd (budget_natAdd hn hcellBase) (budget_natSub hts (budget_const 1))))
-  have hkeep_gate := binaryGate_inSpace .and
-    (budget_natAdd (budget_natAdd hn hcellBase) h2ts) (svMemWire_inSpace F ht ha)
-  have hnew_gate := binaryGate_inSpace .or
-    (budget_natAdd (budget_natAdd hn hcellBase) (budget_natSub h2ts (budget_const 1)))
-    (budget_natAdd (budget_natAdd hn hcellBase) (budget_natAdd h2ts (budget_const 1)))
-  refine (budget_ite (budget_natLt hj hts) htree1
-    (budget_ite (budget_natLt hj h2ts) htree2
-      (budget_ite (budget_natEq hj h2ts) hnot_gate
-        (budget_ite (budget_natEq hj (budget_natAdd h2ts (budget_const 1)))
-          hkeep_gate hnew_gate)))).of_enc_eq fun x => ?_
-  congr 1
-  simp only [decide_eq_true_eq]
-  rfl
-
-private theorem svGateCode_inSpace {k : ℕ} (F : UniformBoolCREWFamily k) :
-    ComputableInSpace
-      (fun p : (ℕ × ℕ × ℕ) × Bool => svGateCode F p.fst.snd.fst p.fst.snd.snd)
-      WriterSpec.encStepIn encGate fun p => wBudget p.fst := by
-  obtain ⟨hn, hi⟩ := svStepIn_projs
-  obtain ⟨hM, hP, _, _, hcb, hss⟩ := svGeom_inSpace F
-  have h2P := budget_natMul (budget_const 2) hP
-  have hi' := budget_natSub hi hM
-  have ht := budget_natDiv hi' hss
-  have hr := budget_natMod hi' hss
-  have htri {p : (ℕ × ℕ × ℕ) × Bool → ℕ}
-      (hp : ComputableInSpace p WriterSpec.encStepIn encNat fun q => wBudget q.fst) :=
-    encCREWIndex_mk_budget hn ht hp
-  have hstage0 := budget_ite (budget_natLt hi hn)
-    (binaryGate_inSpace .or hi hi) (budget_const (encB := encGate) (.const false, []))
-  have hact_r := budget_comp_linear F.inSpace_active (htri hr)
-  have hcw_r := svMemWire_inSpace F ht (budget_comp_linear F.inSpace_condCell (htri hr))
-  have hbr_fire := budget_ite hact_r (binaryGate_inSpace .or hcw_r hcw_r)
-    (budget_const (encB := encGate) (.const false, []))
-  have hp_val := budget_natSub hr hP
-  have hbr_val := crewOpGate_inSpace
-    (budget_comp_linear F.inSpace_valOp (htri hp_val))
-    (svMemWire_inSpace F ht (budget_comp_linear F.inSpace_arg1 (htri hp_val)))
-    (svMemWire_inSpace F ht (budget_comp_linear F.inSpace_arg2 (htri hp_val)))
-  have hu := budget_natSub hr h2P
-  have hcell_br := svCellGate_inSpace F ht (budget_natDiv hu hcb) (budget_natMod hu hcb)
-  have hbody := budget_ite (budget_natLt hr hP) hbr_fire
-    (budget_ite (budget_natLt hr h2P) hbr_val hcell_br)
-  refine (budget_ite (budget_natLt hi hM) hstage0 hbody).of_enc_eq fun x => ?_
-  congr 1
-  simp only [decide_eq_true_eq]
-  rfl
+private theorem linearSpaceCode_svInitCircuit {k : ℕ} (F : UniformBoolCREWFamily k) :
+    LinearSpaceCode (svInitCircuit F) encNat encOp :=
+  LinearSpaceCodeOn.comp arity_le_two
+    (LinearSpaceCodeOn.wiring _ (by space) F.inSpace_memCells
+      (fun p => if p.2 < p.1 then p.2 else p.1) (by space)
+      (fun _ _ a => by split_ifs <;> rfl))
+    (LinearSpaceCodeOn.append arity_le_two
+      (LinearSpaceCodeOn.id (by space))
+      (LinearSpaceCodeOn.formula_const false (by space)))
 
 private theorem computableInLogSpace_svCircuit {k : ℕ} (F : UniformBoolCREWFamily k) :
     ComputableInLogSpace (fun n => (⟨n, svCircuit F n⟩ : Σ n, Circuit signature n 1))
       encUnary (encCircuit 1) := by
-  have hn := svStepIn_projs.1
-  obtain ⟨hM, _, _, _, _, hss⟩ := svGeom_inSpace F
-  have hT := budget_comp_linear F.inSpace_numStages hn
-  have hout := budget_comp_linear F.inSpace_outCell hn
-  have hnumG := budget_natAdd hM (budget_natMul hT hss)
+  have hstage : LinearSpaceCodeOn (fun p : ℕ × ℕ => True ∧ p.2 < F.numStages p.1)
+      (fun p _ => svStageCircuit F p.1 p.2) (encProd encNat encNat) encOp :=
+    LinearSpaceCodeOn.pi_uniform arity_le_two
+      (budget_comp_linear F.inSpace_memCells (by space))
+      (linearSpaceCodeOn_svCellCircuit F)
+      (fun _ _ _ _ => by simp only [size_svCellCircuit])
+  have hchain : LinearSpaceCode (fun n => Circuit.stepChain (svStageCircuit F n) (F.numStages n))
+      encNat encOp :=
+    LinearSpaceCodeOn.stepChain arity_le_two F.inSpace_numStages hstage
+      (fun _ _ _ _ => by simp only [size_svStageCircuit])
+      (fun n _ s _ => gateOutputs_svStageCircuit F n s)
+  have hwiring : LinearSpaceCode
+      (fun n => Circuit.wiring signature fun _ : Fin 1 => ⟨F.outCell n, F.outCell_lt n⟩)
+      encNat encOp :=
+    LinearSpaceCodeOn.wiring _ F.inSpace_memCells (budget_const 1)
+      (fun p => F.outCell p.1) (budget_comp_linear F.inSpace_outCell (by space))
+      (fun _ _ _ => rfl)
+  have hlsc : LinearSpaceCode (svCircuit F) encNat encOp :=
+    LinearSpaceCodeOn.comp arity_le_two hwiring
+      (LinearSpaceCodeOn.comp arity_le_two hchain (linearSpaceCode_svInitCircuit F))
   have hpoly_T : PolynomiallyBounded F.numStages := by
     have hdom : PolynomiallyBounded fun n => F.stageConst * (n + 1) ^ k := by fun_prop
     refine hdom.mono_of_le fun n => (F.numStages_le n).trans ?_
     exact Nat.mul_le_mul_left _
       (Nat.pow_le_pow_left (Nat.add_le_add_right (Nat.log_le_self 2 n) 1) k)
-  have hpoly_numG : PolynomiallyBounded
-      fun n => svNumGates (F.memCells n) (F.numProcs n) (F.numStages n) := by
+  have hpoly_size : PolynomiallyBounded fun n => (svCircuit F n).size := by
     have hM_p := F.poly_memCells
     have hP_p := F.poly_numProcs
     have hdom : PolynomiallyBounded fun n =>
-        F.memCells n + F.numStages n *
-          (2 * F.numProcs n + F.memCells n * (8 * F.numProcs n + 3)) :=
-      by fun_prop
+        1 + F.numStages n * (F.memCells n * (4 * F.numProcs n + 3)) := by fun_prop
     refine hdom.mono_of_le fun n => ?_
-    have hL_le : leafCount (F.numProcs n) ≤ 2 * F.numProcs n :=
-      leafCount_le_two_mul (F.numProcs_pos n)
-    have hcb_le : svCellBlock (F.numProcs n) ≤ 8 * F.numProcs n + 3 := by
-      dsimp only [svCellBlock, treeSize]
-      omega
-    dsimp only [svNumGates, svStageSize]
+    rw [svCircuit, Circuit.size_comp, Circuit.size_wiring, Nat.add_zero, Circuit.size_comp,
+      size_svInitCircuit, Circuit.size_stepChain _ (fun s _ => size_svStageCircuit F n s)]
     exact Nat.add_le_add_left
-      (Nat.mul_le_mul_left _ (Nat.add_le_add_left (Nat.mul_le_mul_left _ hcb_le) _)) _
-  exact computableInLogSpace_encCircuit (svCircuit F)
-    (fun n => svNumGates (F.memCells n) (F.numProcs n) (F.numStages n))
-    (svGateCode F)
-    (fun n => svMemWire n (F.memCells n) (F.numProcs n) (F.numStages n) (F.outCell n))
-    (fun n => code_svCircuit F n)
-    hpoly_numG
-    (by simpa only [svNumGates] using hnumG)
-    (svGateCode_inSpace F)
-    (svMemWire_inSpace F hT hout)
+      (Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ (by omega))) _
+  exact hlsc.computableInLogSpace hpoly_size
 
 end StockmeyerVishkin
 

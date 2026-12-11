@@ -31,8 +31,9 @@ visible history `G` to a single-direction `RightwardGridStep` contraction inequa
 * `Cslib.DataStructure.SplayTree.Geometry.RightRaysDisjoint`: disjointness of rightward rays
   `(accessColAt X p, p.1]` and `(accessColAt X q, q.1]`.
 * `Cslib.DataStructure.SplayTree.Geometry.sourceBand`,
-  `Cslib.DataStructure.SplayTree.Geometry.sourceVertex`: coarse previous-date band and
-  `(timeBand, gapIndex)` source vertex.
+  `Cslib.DataStructure.SplayTree.Geometry.sourceCell`,
+  `Cslib.DataStructure.SplayTree.Geometry.sourceVertex`: coarse previous-date band,
+  `(keyBand, sourceBand)` cell, and `(timeBand, gapIndex)` source vertex.
 * `Cslib.DataStructure.SplayTree.Geometry.IsCoarseRightwardFamily`, `rightwardFamilies`,
   `rightwardProfile`, `twoDirectionProfile`: admissible coarse rightward families and their
   extremal profiles.
@@ -41,6 +42,13 @@ visible history `G` to a single-direction `RightwardGridStep` contraction inequa
 
 ## Main results
 
+* `Cslib.DataStructure.SplayTree.Geometry.right_representatives_separated`,
+  `Cslib.DataStructure.SplayTree.Geometry.raw_between_of_rightRaysDisjoint`: ray separation and
+  containment lemmas.
+* `Cslib.DataStructure.SplayTree.Geometry.sourceBand_mul`: coarsening division identity for
+  `sourceBand`.
+* `Cslib.DataStructure.SplayTree.Geometry.IsCoarseRightwardFamily.mono`: monotonicity under
+  subsetting.
 * `Cslib.DataStructure.SplayTree.Geometry.mem_rightwardFamilies`: membership characterization for
   the opaque `rightwardFamilies` finset.
 * `Cslib.DataStructure.SplayTree.Geometry.exists_card_le_mul_length_of_rightward_grid_step`:
@@ -58,9 +66,43 @@ lying strictly right of their accessed columns. -/
 @[expose] def RightRaysDisjoint {n : ℕ} (X : List (Fin n)) (p q : Point n) : Prop :=
   p.1 ≤ accessColAt X q ∨ q.1 ≤ accessColAt X p
 
+/-- Representatives with the same source date have separated rightward rays: a source point at `x`
+blocks every raw at or left of `x` from strictly seeing a farther representative `y > x`. -/
+theorem right_representatives_separated {n : ℕ} {G : History n}
+    {raw x y : Fin n} {s t : ℤ}
+    (hxy : x < y) (hsource : (x, s) ∈ G) (hst : s < t)
+    (hydate : colHeightBelow G y t = s)
+    (hyrecord : StrictPreviousRecord G raw y t) :
+    x < raw := by
+  by_contra h
+  have hrawx : raw ≤ x := le_of_not_gt h
+  have hrawy : raw < y := lt_of_le_of_lt hrawx hxy
+  have hkey : keyBetween raw y x :=
+    (keyBetween_iff_of_le (le_of_lt hrawy)).mpr ⟨hrawx, le_of_lt hxy⟩
+  have hlt := hyrecord.2.2 x hkey (ne_of_lt hxy)
+  have hle := le_colHeightBelow_of_mem hsource hst
+  omega
+
+/-- Two disjoint rightward rays ending at increasing keys force the raw of the farther ray between
+the two target keys. -/
+theorem raw_between_of_rightRaysDisjoint {n : ℕ} {X : List (Fin n)}
+    {p q : Point n} (hp : accessColAt X p < p.1) (hq : accessColAt X q < q.1)
+    (hpq : p.1 < q.1) (hdisj : RightRaysDisjoint X p q) :
+    p.1 ≤ accessColAt X q ∧ accessColAt X q < q.1 :=
+  ⟨hdisj.resolve_right (not_le_of_gt (lt_trans hp hpq)), hq⟩
+
 /-- Time band of the previous contact date `colHeightBelow G p.1 p.2`. -/
 @[expose] def sourceBand {n : ℕ} (G : History n) (D : ℕ) (p : Point n) : ℕ :=
   uniformTimeBand D (colHeightBelow G p.1 p.2)
+
+/-- Coarsening band width by factor `d` divides `sourceBand G D p` by `d`. -/
+theorem sourceBand_mul {n : ℕ} (G : History n) (D d : ℕ) (p : Point n) :
+    sourceBand G (D * d) p = sourceBand G D p / d := by
+  simp only [sourceBand, uniformTimeBand_mul]
+
+/-- The coarse `(keyBand, sourceBand)` cell of a point in history `G`. -/
+@[expose] def sourceCell {n : ℕ} (G : History n) (D : ℕ) (p : Point n) : ℕ × ℕ :=
+  (uniformKeyBand D p.1, sourceBand G D p)
 
 /-- Coarse `(timeBand, gapIndex)` source vertex of `p` in `G` relative to `X` at width `D`. -/
 @[expose] def sourceVertex {n : ℕ} (X : List (Fin n)) (D : ℕ) (G : History n) (p : Point n) :
@@ -77,8 +119,7 @@ structure IsCoarseRightwardFamily {n : ℕ} (X : List (Fin n)) (D : ℕ) (G : Hi
   /-- Every member lies strictly right of its accessed column. -/
   rightward : ∀ p ∈ E, accessColAt X p < p.1
   /-- Every member's coarse source cell is unoccupied in `uniformOccupied X D`. -/
-  source_empty : ∀ p ∈ E,
-    (uniformKeyBand D p.1, sourceBand G D p) ∉ uniformOccupied X D
+  source_empty : ∀ p ∈ E, sourceCell G D p ∉ uniformOccupied X D
   /-- Every member's receipt time band strictly exceeds its source time band. -/
   receipt_after : ∀ p ∈ E, sourceBand G D p < uniformTimeBand D p.2
   /-- Distinct members sharing a `sourceVertex` have disjoint rightward rays. -/
@@ -88,6 +129,19 @@ structure IsCoarseRightwardFamily {n : ℕ} (X : List (Fin n)) (D : ℕ) (G : Hi
   key_band_inj : ∀ p ∈ E, ∀ q ∈ E,
     sourceVertex X D G p = sourceVertex X D G q →
     uniformKeyBand D p.1 = uniformKeyBand D q.1 → p = q
+
+/-- Any subset of an admissible coarse rightward family remains admissible. -/
+theorem IsCoarseRightwardFamily.mono {n : ℕ} {X : List (Fin n)} {D : ℕ}
+    {G : History n} {E E' : Finset (Point n)}
+    (hE : IsCoarseRightwardFamily X D G E) (hsub : E' ⊆ E) :
+    IsCoarseRightwardFamily X D G E' where
+  width_pos := hE.width_pos
+  subset_strictlyVisible := hsub.trans hE.subset_strictlyVisible
+  rightward := fun p hp => hE.rightward p (hsub hp)
+  source_empty := fun p hp => hE.source_empty p (hsub hp)
+  receipt_after := fun p hp => hE.receipt_after p (hsub hp)
+  rays_disjoint := fun p hp q hq => hE.rays_disjoint p (hsub hp) q (hsub hq)
+  key_band_inj := fun p hp q hq => hE.key_band_inj p (hsub hp) q (hsub hq)
 
 private theorem empty_coarseRightwardFamily {n : ℕ} (X : List (Fin n)) {D : ℕ}
     (hD : 0 < D) (G : History n) : IsCoarseRightwardFamily X D G ∅ where

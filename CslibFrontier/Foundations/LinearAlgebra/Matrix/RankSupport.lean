@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.LinearAlgebra.Matrix.Rank
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import Mathlib.LinearAlgebra.LinearIndependent.Lemmas
 
 /-!
@@ -59,32 +59,26 @@ theorem card_nonzero_columns_le_rank_mul (M : Matrix m n K) (d : ℕ)
   have := Fintype.ofFinite κ
   have hrank : M.rank = Fintype.card κ := by
     rw [← finrank_span_range_row, ← hspan, finrank_span_eq_card hli]
-  have hcover : ({j | ∃ i, M i j ≠ 0} : Finset n) ⊆
-      univ.biUnion (fun k : κ ↦ {j | M (a k) j ≠ 0}) := by
-    intro j hj
-    by_contra hj'
-    have hzero (k : κ) : M (a k) j = 0 := by
-      by_contra hk
-      exact hj' (mem_biUnion.mpr ⟨k, mem_univ k, mem_filter.mpr ⟨mem_univ j, hk⟩⟩)
-    have heval (v : n → K) (hv : v ∈ span K (Set.range (M.row ∘ a))) : v j = 0 := by
-      induction hv using Submodule.span_induction with
-      | mem v hv =>
-        obtain ⟨k, rfl⟩ := hv
-        exact hzero k
-      | zero => rfl
-      | add v w _ _ hv hw => simp [hv, hw]
-      | smul c v _ hv => simp [hv]
-    obtain ⟨i, hi⟩ := (mem_filter.mp hj).2
-    apply hi
-    apply heval
-    rw [hspan]
-    exact subset_span ⟨i, rfl⟩
-  calc
-    #{j | ∃ i, M i j ≠ 0} ≤ #(univ.biUnion (fun k : κ ↦ {j | M (a k) j ≠ 0})) :=
-      card_le_card hcover
-    _ ≤ #(@univ κ _) * d :=
-      card_biUnion_le_card_mul _ _ _ fun k _ ↦ hrow (a k)
-    _ = M.rank * d := by rw [card_univ, hrank]
+  refine (card_le_card_mul_of_forall_exists (t := (@univ κ _))
+    (fun k : κ ↦ {j | M (a k) j ≠ 0}) (fun j hj ↦ ?_) fun k _ ↦ hrow (a k)).trans_eq
+    (by rw [card_univ, hrank])
+  by_contra hj'
+  have hzero (k : κ) : M (a k) j = 0 := by
+    by_contra hk
+    exact hj' ⟨k, mem_univ k, mem_filter.mpr ⟨mem_univ j, hk⟩⟩
+  have heval (v : n → K) (hv : v ∈ span K (Set.range (M.row ∘ a))) : v j = 0 := by
+    induction hv using Submodule.span_induction with
+    | mem v hv =>
+      obtain ⟨k, rfl⟩ := hv
+      exact hzero k
+    | zero => rfl
+    | add v w _ _ hv hw => simp [hv, hw]
+    | smul c v _ hv => simp [hv]
+  obtain ⟨i, hi⟩ := (mem_filter.mp hj).2
+  apply hi
+  apply heval
+  rw [hspan]
+  exact subset_span ⟨i, rfl⟩
 
 /-- If rows have at most `d` and columns at most `e` nonzero entries, the matrix has at most
 `rank * d * e` nonzero entries. This generalizes

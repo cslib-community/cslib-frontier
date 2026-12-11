@@ -14,13 +14,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Logics.Propositional.CNF.GraphCountingEncodings
 public import CslibFrontier.Logics.Propositional.CNF.ModelCount.Declared
 import CslibFrontier.Foundations.Data.List.Counting
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Set splitting
@@ -138,7 +133,9 @@ theorem computableInPolyTime_verifier :
   computableInPolyTime_subsetVerifier (encγ := encNat) (by fun_prop) computableInPolyTime_check
 
 /-- `SetSplitting.verifier` verifies `SetSplitting` with linear certificate length. -/
-theorem isVerifier : IsVerifier encSetSplitting Polynomial.X verifier SetSplitting := by
+theorem isVerifier : ∀ a, a ∈ SetSplitting ↔
+    ∃ w : List Bool, w.length = Polynomial.X.eval (encSetSplitting a).length ∧
+    verifier (a, w) = true := by
   refine isVerifier_subsetVerifier (fun x => ?_) fun x l _ _ => ?_
   · rw [encSetSplitting_apply]
     have hle := length_le_length_encList encNat x.ground
@@ -148,7 +145,7 @@ theorem isVerifier : IsVerifier encSetSplitting Polynomial.X verifier SetSplitti
 
 /-- **`SetSplitting` belongs to `NP`.** -/
 theorem mem_NP : SetSplitting ∈ NP encSetSplitting :=
-  ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end SetSplitting
 
@@ -338,15 +335,12 @@ theorem computableInPolyTime_toCNF :
 theorem computableInPolyTime_toDeclaredCNF :
     ComputableInPolyTime toDeclaredCNF encSetSplitting encDeclaredCNF := by
   unfold toDeclaredCNF CNF.relabel Clause.relabel Prod.map
-  refine encDeclaredCNF_mk_polyTime (by fun_prop)
-    (ComputableInPolyTime.mapWithInput computableInPolyTime_toCNF
-      (ComputableInPolyTime.mapWithInput (ComputableInPolyTime.snd _ _) ?_))
-  have hv : ComputableInPolyTime
-      (fun p : (SetSplittingInstance × Clause ℕ) × Literal ℕ => p.1.1.distinctGround.idxOf p.2.1)
-      (encProd (encProd encSetSplitting (encClause encNat)) (encProd encNat encBool)) encNat :=
-    ComputableInPolyTime.unary_to_binary.comp
-      (ComputableInPolyTime.idxOfWithInput (by fun_prop) (by fun_prop))
-  fun_prop
+  refine encDeclaredCNF_mk_polyTime (by polytime) ?_
+  have _ {α : Type} {enc : α ↪ List Bool} {l : α → List ℕ} {v : α → ℕ}
+      (hl : ComputableInPolyTime l enc (encList encNat)) (hv : ComputableInPolyTime v enc encNat) :
+      ComputableInPolyTime (fun a => (l a).idxOf (v a)) enc encNat :=
+    ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.idxOfWithInput hl hv)
+  polytime
 
 end SetSplittingInstance
 

@@ -268,7 +268,7 @@ private abbrev ArithmeticLabel := RotationMap.AffinePlaneFamilyLabel (ZMod 257) 
 local instance : FinEnum (ZMod 257) :=
   FinEnum.ofEquiv (Fin 257) (ZMod.finEquiv 257).toEquiv.symm
 
-private def completeRound (g : Graph Bool) :=
+private noncomputable def completeRound (g : Graph Bool) :=
   g.amplify unitEval false RotationMap.arithmeticExpanderRotate 4 2
 
 example : ComputableInPolyTime completeRound (Graph.encoding encBool)

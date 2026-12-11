@@ -11,15 +11,16 @@ public import CslibFrontier.Crypto.Protocols.UC.Computational
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Certificates
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Ports
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Security
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Probabilistic.Oracle.RunState
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.HidingSteps
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Computational UC emulation for the dual-mode DDH commitment in the CRS-hybrid model
@@ -179,7 +180,7 @@ private noncomputable def partyStep (F : PrimeOrderGroupFamily) (desc : F.Desc) 
     { sent := g.sent || commitNow C iq g.sent
       opened := g.opened || openNow C iq g.sent g.opened
       msg := if commitNow C iq g.sent then
-          dualModeCommit F desc (clampCRS (elemLenBound F desc) crs) (commitBit iq.2) r
+          dualModeCommit F desc (clampCRS (F.elemLenBound desc) crs) (commitBit iq.2) r
         else g.msg
       opening := if commitNow C iq g.sent then { bit := commitBit iq.2, rand := r }
         else g.opening
@@ -245,14 +246,14 @@ private noncomputable def netReplyOf (F : PrimeOrderGroupFamily) (desc : F.Desc)
     Fin 7 → RoutedNetR CommitmentOutput CRSCommitFullNetR
   | 0 => .inl none
   | 1 => .inr (.inl (.commitMsg (if g.sent then
-      some ⟨clampWord (elemLenBound F desc) g.msg.c₁, clampWord (elemLenBound F desc) g.msg.c₂⟩
+      some ⟨clampWord (F.elemLenBound desc) g.msg.c₁, clampWord (F.elemLenBound desc) g.msg.c₂⟩
       else none)))
   | 2 => .inr (.inl (.openMsg (if g.opened then
       some ⟨g.opening.bit, g.opening.rand % F.order desc⟩ else none)))
   | 3 => .inr (.inl .ack)
   | 4 => .inr (.inl .ack)
-  | 5 => .inr (.inr (.inl (if i ∈ C then some (clampCRS (elemLenBound F desc) crs) else none)))
-  | 6 => .inr (.inr (.inr (clampCRS (elemLenBound F desc) crs)))
+  | 5 => .inr (.inr (.inl (if i ∈ C then some (clampCRS (F.elemLenBound desc) crs) else none)))
+  | 6 => .inr (.inr (.inr (clampCRS (F.elemLenBound desc) crs)))
 
 /-- Whether a network request of kind `k` makes the honest receiver record the delivered
 commitment `c`. -/
@@ -268,7 +269,7 @@ private noncomputable def deliverOpenNow (F : PrimeOrderGroupFamily) (desc : F.D
     Bool :=
   decide (k = 4) && decide ((1 : Fin 2) ∉ C) && g.got &&
     (decide ((0 : Fin 2) ∈ C) || (g.opened && o == g.opening)) &&
-    dualModeVerify F desc (clampCRS (elemLenBound F desc) crs) g.recMsg o
+    dualModeVerify F desc (clampCRS (F.elemLenBound desc) crs) g.recMsg o
 
 /-- One activation on the network port, on flat records: the reply word and the next record. -/
 private noncomputable def netStep (F : PrimeOrderGroupFamily) (desc : F.Desc) (crs : CRSTriple)
@@ -319,7 +320,7 @@ private theorem map_fixedCRSStep_net (F : PrimeOrderGroupFamily) (desc : F.Desc)
     · simp [*]
     · rcases rs with _ | c' | _
       · simp [*]
-      · cases hv : dualModeVerify F desc (clampCRS (elemLenBound F desc) crs) c' o <;>
+      · cases hv : dualModeVerify F desc (clampCRS (F.elemLenBound desc) crs) c' o <;>
           by_cases h0 : (0 : Fin 2) ∈ C <;> rcases cs with _ | ⟨c₀, o₀⟩ | ⟨c₀, o₀⟩ <;>
           solve
           | simp [*]
@@ -384,12 +385,13 @@ private theorem computable_partyStep (F : PrimeOrderGroupFamily) (C : Finset (Fi
   have hcN : ComputableInPolyTime (fun a => commitNow C (iq a) (g a).sent) enc encBool :=
     (ComputableInPolyTime.of_finite
       (fun t : (Fin 2 × CommitmentInput) × Bool => commitNow C t.1 t.2)).comp
-      (hiq.prod (by fun_prop))
+      (hiq.prod (by polytime))
   have hoN : ComputableInPolyTime (fun a => openNow C (iq a) (g a).sent (g a).opened)
       enc encBool :=
     (ComputableInPolyTime.of_finite
       (fun t : (Fin 2 × CommitmentInput) × Bool × Bool => openNow C t.1 t.2.1 t.2.2)).comp
-      (hiq.prod ((encFixedCRSFlat_sent_polyTime hg).prod (encFixedCRSFlat_opened_polyTime hg)))
+      (by polytime : ComputableInPolyTime (fun a => (iq a, (g a).sent, (g a).opened)) enc
+        (encProd fcomPartyPort.query (encProd encBool encBool)))
   have hcb : ComputableInPolyTime (fun a => commitBit (iq a).2) enc encBool :=
     (ComputableInPolyTime.of_finite (fun p : Fin 2 × CommitmentInput => commitBit p.2)).comp hiq
   have hreply : ComputableInPolyTime
@@ -397,10 +399,9 @@ private theorem computable_partyStep (F : PrimeOrderGroupFamily) (C : Finset (Fi
     (ComputableInPolyTime.of_finite
       (fun t : (Fin 2 × CommitmentInput) × Bool × Bool × Bool =>
         partyReplyWord C t.1 t.2.1 t.2.2.1 t.2.2.2)).comp
-      (hiq.prod ((encFixedCRSFlat_got_polyTime hg).prod
-        ((encFixedCRSFlat_done_polyTime hg).prod (encFixedCRSFlat_bit_polyTime hg))))
-  unfold partyStep
-  fun_prop
+      (by polytime : ComputableInPolyTime (fun a => (iq a, (g a).got, (g a).done, (g a).bit)) enc
+        (encProd fcomPartyPort.query (encProd encBool (encProd encBool encBool))))
+  polytime [partyStep]
 
 /-- The reply word to a network request of a computed kind is computable in polynomial time. -/
 private theorem computable_netReply (F : PrimeOrderGroupFamily) (C : Finset (Fin 2))
@@ -416,14 +417,12 @@ private theorem computable_netReply (F : PrimeOrderGroupFamily) (C : Finset (Fin
   let eCRS := encSum (encSilentOption encCRSTriple) encCRSTriple
   have hraw {r : α → CRSCommitNetR} (hr : ComputableInPolyTime r enc crsCommitRawNetPort.reply) :
       ComputableInPolyTime (fun a => crsCommitRealNetPort.reply (.inr (.inl (r a)))) enc encBits :=
-    ((ComputableInPolyTime.sumInr fcomPartyPort.reply
-        (encSum crsCommitRawNetPort.reply eCRS)).comp
-      ((ComputableInPolyTime.sumInl crsCommitRawNetPort.reply eCRS).comp hr)).encoding_comp
+    (by polytime [crsCommitRealNetPort, WordPort.sum] : ComputableInPolyTime
+      (fun a => (Sum.inr (.inl (r a)) : _)) enc crsCommitRealNetPort.reply).encoding_comp
   have hcrsR {r : α → Option CRSTriple ⊕ CRSTriple} (hr : ComputableInPolyTime r enc eCRS) :
       ComputableInPolyTime (fun a => crsCommitRealNetPort.reply (.inr (.inr (r a)))) enc encBits :=
-    ((ComputableInPolyTime.sumInr fcomPartyPort.reply
-        (encSum crsCommitRawNetPort.reply eCRS)).comp
-      ((ComputableInPolyTime.sumInr crsCommitRawNetPort.reply eCRS).comp hr)).encoding_comp
+    (by polytime [crsCommitRealNetPort, WordPort.sum] : ComputableInPolyTime
+      (fun a => (Sum.inr (.inr (r a)) : _)) enc crsCommitRealNetPort.reply).encoding_comp
   have hmem : ComputableInPolyTime (fun a => decide (i a ∈ C)) enc encBool :=
     (ComputableInPolyTime.of_finite (fun j : Fin 2 => decide (j ∈ C))).comp hi
   refine ComputableInPolyTime.finite_cases
@@ -431,12 +430,12 @@ private theorem computable_netReply (F : PrimeOrderGroupFamily) (C : Finset (Fin
       (netReplyOf F (desc a) (crs a) C (g a) (i a) c)) hk fun c => ?_
   fin_cases c
   · exact .const (crsCommitRealNetPort.reply (.inl none))
-  · exact hraw (by fun_prop)
-  · exact hraw (by fun_prop)
+  · exact hraw (by polytime)
+  · exact hraw (by polytime)
   · exact .const (crsCommitRealNetPort.reply (.inr (.inl .ack)))
   · exact .const (crsCommitRealNetPort.reply (.inr (.inl .ack)))
-  · exact hcrsR (by fun_prop)
-  · exact hcrsR (by fun_prop)
+  · exact hcrsR (by polytime)
+  · exact hcrsR (by polytime)
 
 /-- `netStep` is computable in polynomial time from computed arguments. -/
 private theorem computable_netStep (F : PrimeOrderGroupFamily) (C : Finset (Fin 2))
@@ -462,23 +461,22 @@ private theorem computable_netStep (F : PrimeOrderGroupFamily) (C : Finset (Fin 
     (ComputableInPolyTime.of_finite (fun k : Fin 7 => decide (k = 4))).comp hk
   have hdc : ComputableInPolyTime
       (fun a => deliverCommitNow C (netKind (nq a)) (g a) (netCommit (nq a))) enc encBool := by
-    unfold deliverCommitNow; fun_prop
+    polytime [deliverCommitNow]
   have hdo : ComputableInPolyTime
       (fun a => deliverOpenNow F (desc a) (crs a) C (netKind (nq a)) (g a) (netOpen (nq a)))
       enc encBool := by
-    unfold deliverOpenNow; fun_prop
+    polytime [deliverOpenNow]
   have hrep := computable_netReply F C hdesc hcrs hg hi hk
-  unfold netStep
-  fun_prop
+  polytime [netStep]
 
 /-! ### Sizes of an activation -/
 
 /-- Every reply to a network request carries only clamped words and reduced exponents. -/
 private theorem crsCommitReplyFits_netReplyOf (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (crs : CRSTriple) (C : Finset (Fin 2)) (g : FixedCRSFlat) (i : Fin 2) (k : Fin 7) :
-    CRSCommitReplyFits (elemLenBound F desc) (encNat (F.order desc)).length
+    CRSCommitReplyFits (F.elemLenBound desc) (encNat (F.order desc)).length
       (netReplyOf F desc crs C g i k) := by
-  have hcrs := length_clampCRS_le (elemLenBound F desc) crs
+  have hcrs := length_clampCRS_le (F.elemLenBound desc) crs
   match k with
   | 0 => trivial
   | 1 =>
@@ -505,7 +503,7 @@ the length of the binary word of the group order. -/
 private theorem length_flatStep_fst_le (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (crs : CRSTriple) (C : Finset (Fin 2)) (q : CRSExecQ) (g : FixedCRSFlat) (r : ℕ) :
     (flatStep F desc crs C q g r).1.length ≤
-      5 * elemLenBound F desc + (encNat (F.order desc)).length + 8 := by
+      5 * F.elemLenBound desc + (encNat (F.order desc)).length + 8 := by
   rcases q with iq | nq
   · exact (length_fcomPartyPort_reply_le _).trans (by omega)
   · exact length_crsCommitRealNetPort_reply_le (crsCommitReplyFits_netReplyOf F desc crs C g _ _)
@@ -521,7 +519,7 @@ a bound `K` on commitments, twice the binary word of the group order, twice the 
 commitment, and a constant. -/
 private theorem length_enc_flatStep_snd_le (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (crs : CRSTriple) (C : Finset (Fin 2)) (q : CRSExecQ) (g : FixedCRSFlat) (r : ℕ) {K : ℕ}
-    (hK : ∀ b, (encCRSCommitMsg (dualModeCommit F desc (clampCRS (elemLenBound F desc) crs) b
+    (hK : ∀ b, (encCRSCommitMsg (dualModeCommit F desc (clampCRS (F.elemLenBound desc) crs) b
       (r % F.order desc))).length ≤ K) :
     (encFixedCRSFlat (flatStep F desc crs C q g (r % F.order desc)).2).length ≤
       (encFixedCRSFlat g).length + 2 * K + 2 * (encNat (F.order desc)).length +
@@ -567,30 +565,30 @@ the clamped triple produces encoded group elements fitting in `3 * elemLenBound 
 private theorem length_encCRSCommitMsg_dualModeCommit_ddhCRS_le (F : PrimeOrderGroupFamily)
     (x : F.DDHInput) (b : Bool) (r : ℕ) :
     (encCRSCommitMsg (dualModeCommit F x.groupParameters
-      (clampCRS (elemLenBound F x.groupParameters) (ddhCRS F x)) b r)).length ≤
-      3 * elemLenBound F x.groupParameters + 1 := by
-  have hcl : clampCRS (elemLenBound F x.groupParameters) (ddhCRS F x) = ddhCRS F x := by
-    simp only [clampCRS, ddhCRS, clampWord_of_le (length_encode_le_elemLenBound F _ _)]
+      (clampCRS (F.elemLenBound x.groupParameters) (ddhCRS F x)) b r)).length ≤
+      3 * F.elemLenBound x.groupParameters + 1 := by
+  have hcl : clampCRS (F.elemLenBound x.groupParameters) (ddhCRS F x) = ddhCRS F x := by
+    simp only [clampCRS, ddhCRS, clampWord_of_le (F.length_encode_le_elemLenBound _ _)]
   rw [hcl]
   have h1 : (dualModeCommit F x.groupParameters (ddhCRS F x) b r).c₁.length ≤
-      elemLenBound F x.groupParameters := by
+      F.elemLenBound x.groupParameters := by
     cases b <;> simp only [dualModeCommit, ddhCRS, Bool.false_eq_true, ↓reduceIte,
-      F.smul_encode, F.add_encode] <;> exact length_encode_le_elemLenBound F _ _
+      F.smul_encode, F.add_encode] <;> exact F.length_encode_le_elemLenBound _ _
   have h2 : (dualModeCommit F x.groupParameters (ddhCRS F x) b r).c₂.length ≤
-      elemLenBound F x.groupParameters := by
+      F.elemLenBound x.groupParameters := by
     cases b <;> simp only [dualModeCommit, ddhCRS, Bool.false_eq_true, ↓reduceIte,
-      F.smul_encode, F.add_encode] <;> exact length_encode_le_elemLenBound F _ _
+      F.smul_encode, F.add_encode] <;> exact F.length_encode_le_elemLenBound _ _
   rw [length_encCRSCommitMsg]
   omega
 
 /-- Reply-length bound for `fixedCRSOracle` at a DDH input `x`. -/
 private noncomputable def ddhReplyBound (F : PrimeOrderGroupFamily) (x : F.DDHInput) : ℕ :=
-  5 * elemLenBound F x.groupParameters + (encNat (F.order x.groupParameters)).length + 8
+  5 * F.elemLenBound x.groupParameters + (encNat (F.order x.groupParameters)).length + 8
 
 /-- Resource allowance for `fixedCRSOracle` on a DDH input `x` and request word `req`. -/
 private noncomputable def ddhResources (F : PrimeOrderGroupFamily) (x : F.DDHInput)
     (req : List Bool) : ℕ :=
-  6 * elemLenBound F x.groupParameters +
+  6 * F.elemLenBound x.groupParameters +
     2 * (encNat (F.order x.groupParameters)).length + 2 * req.length + 10
 
 /-- Stateful word oracle answering `crsExecWire` queries for `fixedCRSMachine` on `FixedCRSFlat`
@@ -614,20 +612,7 @@ private theorem isPPTOn_fixedCRSOracle (F : PrimeOrderGroupFamily) (C : Finset (
     encFixedCRSFlat
   have hx : ComputableInPolyTime
       (fun p : (F.DDHInput × List Bool) × (crsExecWire.Channel × List Bool) × FixedCRSFlat =>
-        p.1.1) eH F.encDDHInput := by
-    unfold eH encHandlerCall; fun_prop
-  have hchan : ComputableInPolyTime
-      (fun p : (F.DDHInput × List Bool) × (crsExecWire.Channel × List Bool) × FixedCRSFlat =>
-        p.2.1.1) eH (encFinite crsExecWire.Channel) := by
-    unfold eH encHandlerCall; fun_prop
-  have hreq : ComputableInPolyTime
-      (fun p : (F.DDHInput × List Bool) × (crsExecWire.Channel × List Bool) × FixedCRSFlat =>
-        p.2.1.2) eH encBits := by
-    unfold eH encHandlerCall; fun_prop
-  have hg : ComputableInPolyTime
-      (fun p : (F.DDHInput × List Bool) × (crsExecWire.Channel × List Bool) × FixedCRSFlat =>
-        p.2.2) eH encFixedCRSFlat := by
-    unfold eH encHandlerCall; fun_prop
+        p.1.1) eH F.encDDHInput := by polytime [eH, encHandlerCall]
   have hstep : ComputableInPolyTime
       (fun z : ((F.DDHInput × List Bool) × (crsExecWire.Channel × List Bool) ×
           FixedCRSFlat) × ℕ =>
@@ -635,29 +620,31 @@ private theorem isPPTOn_fixedCRSOracle (F : PrimeOrderGroupFamily) (C : Finset (
           (crsExecWire.decodeQuery z.1.2.1.1 z.1.2.1.2) z.1.2.2
           (z.2 % F.order z.1.1.1.groupParameters))
       (encProd eH encNat) (encProd encBits encFixedCRSFlat) := by
-    have hx' := hx.comp (ComputableInPolyTime.fst eH encNat)
+    have hx' : ComputableInPolyTime
+        (fun z : ((F.DDHInput × List Bool) × (crsExecWire.Channel × List Bool) ×
+            FixedCRSFlat) × ℕ => z.1.1.1) (encProd eH encNat) F.encDDHInput := by
+      polytime [eH, encHandlerCall]
     have hdesc := F.encDDHInput_groupParameters_polyTime hx'
     have hcrs : ComputableInPolyTime (fun z => ddhCRS F z.1.1.1) (encProd eH encNat)
         encCRSTriple :=
       encCRSTriple_mk_polyTime (F.encDDHInput_leftPublic_polyTime hx')
         (F.encDDHInput_rightPublic_polyTime hx') (F.encDDHInput_candidateShared_polyTime hx')
-    have hreq' := hreq.comp (ComputableInPolyTime.fst eH encNat)
-    have hg' := hg.comp (ComputableInPolyTime.fst eH encNat)
-    have hρ : ComputableInPolyTime
-        (fun z : ((F.DDHInput × List Bool) × (crsExecWire.Channel × List Bool) ×
-            FixedCRSFlat) × ℕ => z.2 % F.order z.1.1.1.groupParameters)
-        (encProd eH encNat) encNat := by fun_prop
+    have _ := fcomPartyPort.queryDecoder.computableInPolyTime
+    have _ := crsCommitRealNetPort.queryDecoder.computableInPolyTime
+    have _ := PrimeOrderGroupFamily.computableInPolyTime_order_comp hdesc
     refine ComputableInPolyTime.finite_cases
       (tag := fun z : ((F.DDHInput × List Bool) × (crsExecWire.Channel × List Bool) ×
           FixedCRSFlat) × ℕ => z.1.2.1.1)
       (branch := fun c z => flatStep F z.1.1.1.groupParameters (ddhCRS F z.1.1.1) C
         (crsExecWire.decodeQuery c z.1.2.1.2) z.1.2.2 (z.2 % F.order z.1.1.1.groupParameters))
-      (hchan.comp (ComputableInPolyTime.fst eH encNat)) fun c => ?_
+      (by polytime [eH, encHandlerCall]) fun c => ?_
     rcases c with ⟨⟨⟩⟩ | ⟨⟨⟩⟩
     · exact computable_partyStep F C hdesc hcrs
-        (fcomPartyPort.queryDecoder.computableInPolyTime.comp hreq') hg' hρ
+        (by polytime [WordInterface.net, eH, encHandlerCall])
+        (by polytime [eH, encHandlerCall]) (by polytime [eH, encHandlerCall])
     · exact computable_netStep F C hdesc hcrs
-        (crsCommitRealNetPort.queryDecoder.computableInPolyTime.comp hreq') hg'
+        (by polytime [WordInterface.net, eH, encHandlerCall])
+        (by polytime [eH, encHandlerCall])
   exact (F.isPPTOn_sampleExp (F.encDDHInput_secParam_polyTime hx)
     (F.encDDHInput_groupParameters_polyTime hx)).map_with hstep
 
@@ -758,15 +745,11 @@ theorem isPPT_fixedCRSRun (F : PrimeOrderGroupFamily) (C : Finset (Fin 2))
     (hdraw : IsPPTOn encUnary encBits draw) :
     (fixedCRSRun F C Z draw).IsPPT := by
   let pairEnc := encProd F.encDDHInput encBits
-  have hsec : ComputableInPolyTime (fun a : F.DDHInput × List Bool => a.1.secParam)
-      pairEnc encUnary :=
-    F.encDDHInput_secParam_polyTime (ComputableInPolyTime.fst F.encDDHInput encBits)
-  have hdesc : ComputableInPolyTime (fun a : F.DDHInput × List Bool => a.1.groupParameters)
-      pairEnc F.encDesc :=
-    F.encDDHInput_groupParameters_polyTime (ComputableInPolyTime.fst F.encDDHInput encBits)
-  have hB : ComputableInPolyTime (fun a : F.DDHInput × List Bool =>
-      elemLenBound F a.1.groupParameters) pairEnc encUnary :=
-    computableInPolyTime_elemLenBound F hdesc
+  have hfst : ComputableInPolyTime (Prod.fst : F.DDHInput × List Bool → F.DDHInput)
+      pairEnc F.encDDHInput := by polytime
+  have hsec := F.encDDHInput_secParam_polyTime hfst
+  have hdesc := F.encDDHInput_groupParameters_polyTime hfst
+  have hB := F.computableInPolyTime_elemLenBound hdesc
   have hqLen : ComputableInPolyTime (fun a : F.DDHInput × List Bool =>
       (encNat (F.order a.1.groupParameters)).length) pairEnc encUnary :=
     (ComputableInPolyTime.encoding_length encNat).comp
@@ -775,7 +758,7 @@ theorem isPPT_fixedCRSRun (F : PrimeOrderGroupFamily) (C : Finset (Fin 2))
       (fun a : F.DDHInput × List Bool =>
         ({ secParam := a.1.secParam, replyBound := ddhReplyBound F a.1, aux := a.2 } :
           EnvParam)) pairEnc encEnvParam := by
-    unfold ddhReplyBound; fun_prop
+    polytime [ddhReplyBound]
   have hres : ComputableInPolyTime
       (fun p : (F.DDHInput × List Bool) × List Bool => ddhResources F p.1.1 p.2)
       (encProd pairEnc encBits) encUnary := by
@@ -784,7 +767,8 @@ theorem isPPT_fixedCRSRun (F : PrimeOrderGroupFamily) (C : Finset (Fin 2))
     have hw : ComputableInPolyTime
         (fun p : (F.DDHInput × List Bool) × List Bool => p.2.length)
         (encProd pairEnc encBits) encUnary := by fun_prop
-    unfold ddhResources; fun_prop
+    unfold ddhResources
+    fun_prop
   have hrun := hZ.isPPTOn_runState (oracle := fixedCRSOracle F C)
     (initial := fun _ => FixedCRSFlat.ofState (.idle, .waiting))
     (resources := fun a req => ddhResources F a.1 req)
@@ -802,7 +786,7 @@ theorem isPPT_fixedCRSRun (F : PrimeOrderGroupFamily) (C : Finset (Fin 2))
   have hclosed : IsPPTOn pairEnc encBool (fun a : F.DDHInput × List Bool =>
       (fixedCRSMachine F a.1.groupParameters (ddhCRS F a.1) a.1.secParam C).run
         (Z a.1.secParam a.2)) := by
-    refine (hrun.map (ComputableInPolyTime.fst encBool encFixedCRSFlat)).congr fun a => ?_
+    refine (hrun.map (f := Prod.fst) (by polytime)).congr fun a => ?_
     let M := fixedCRSMachine F a.1.groupParameters (ddhCRS F a.1) a.1.secParam C
     let toFlat : M.State → FixedCRSFlat := FixedCRSFlat.ofState
     let init0 : M.State := (.idle, .waiting)
@@ -892,9 +876,8 @@ private theorem crsCommit_close_dummy (F : PrimeOrderGroupFamily) (d : ℕ → F
     · simp only [h0, h1, ↓reduceIte] at hle
       exact negligible_of_le negligible_zero hle
     · simp only [h0, h1, ↓reduceIte] at hle
-      have hord : Negligible (fun κ => (F.order (d κ) : ℝ≥0)⁻¹) :=
-        hddh.negligible_expected_inv_order.congr fun κ => by simp [PMF.pure_apply]
-      exact negligible_of_le (hord.add negligible_one_div_two_pow) hle
+      have := hddh.negligible_inv_order
+      negligible using hle
   · simp only [h0, ↓reduceIte] at hle
     exact negligible_of_le ((hddh _ (hD draw hdraw)).add negligible_seven_div_two_pow) hle
 

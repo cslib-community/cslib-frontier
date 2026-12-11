@@ -16,6 +16,7 @@ public import CslibFrontier.Foundations.Data.Nat.Radix.Reversal
 import CslibFrontier.Foundations.Data.Code.HammingBound
 import CslibFrontier.Foundations.Data.Nat.Radix
 import CslibFrontier.Probability.Minimax
+import CslibFrontier.Tactic.StrideOmega
 import Mathlib.Data.ZMod.Basic
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
@@ -411,10 +412,7 @@ private theorem card_laterCells_fsSeg_le (X : FSInput β L) (t : Fin (β ^ L)) (
   rw [hdrop_eq, ← hrun.1, ← hrun.2]
   have hlt : t.val - s₀ ≤ β ^ h := by
     rw [hs₀]
-    have := Nat.mod_lt t.val (pow_pos hβ h)
-    have hdm := Nat.div_add_mod t.val (β ^ h)
-    rw [mul_comm] at hdm
-    omega
+    stride_omega [pow_pos hβ h]
   have htake2 : ((fsUpdates hβ hn X).drop s₀).take (t.val - s₀) =
       (((fsUpdates hβ hn X).drop s₀).take (β ^ h)).take (t.val - s₀) := by
     rw [List.take_take, Nat.min_eq_left hlt]
@@ -438,25 +436,13 @@ private def segOffset (β h c idx : ℕ) : ℕ :=
 private theorem segIdx_lt {β h c m : ℕ} (hβ : 0 < β) (hm : m < c * β ^ h) :
     segIdx β h c m < c * β ^ h := by
   unfold segIdx
-  have hc0 : 0 < c := by
-    rcases Nat.eq_zero_or_pos c with rfl | hpos
-    · simp at hm
-    · exact hpos
-  have hdiv : m / β ^ h < c := Nat.div_lt_of_lt_mul (by rwa [mul_comm])
-  have hrev : rev β h (m % β ^ h) + 1 ≤ β ^ h := rev_lt hβ h _
-  calc rev β h (m % β ^ h) * c + m / β ^ h
-      < (rev β h (m % β ^ h) + 1) * c := by rw [add_mul, one_mul]; omega
-    _ ≤ β ^ h * c := Nat.mul_le_mul_right c hrev
-    _ = c * β ^ h := mul_comm _ _
+  have hdiv : m / β ^ h < c := by stride_omega [pow_pos hβ h]
+  stride_omega [pow_pos hβ h, rev_lt hβ h (m % β ^ h)]
 
 private theorem segOffset_lt {β h c idx : ℕ} (hβ : 0 < β) (hc : 0 < c) :
     segOffset β h c idx < c * β ^ h := by
   unfold segOffset
-  have hmod : idx % c + 1 ≤ c := Nat.mod_lt idx hc
-  have hrev : rev β h (idx / c) < β ^ h := rev_lt hβ h _
-  calc (idx % c) * β ^ h + rev β h (idx / c)
-      < (idx % c + 1) * β ^ h := by rw [add_mul, one_mul]; omega
-    _ ≤ c * β ^ h := Nat.mul_le_mul_right _ hmod
+  stride_omega [pow_pos hβ h, rev_lt hβ h (idx / c)]
 
 private theorem segOffset_segIdx {β h c m : ℕ} (hβ : 0 < β) (hm : m < c * β ^ h) :
     segOffset β h c (segIdx β h c m) = m := by
@@ -916,34 +902,15 @@ private theorem fsQMap_injective {β L : ℕ} (hβ : 0 < β) (t : Fin (β ^ L)) 
     exact (Nat.mod_lt _ hβ).le
   have hval := congrArg Fin.val hq
   dsimp only [fsQMap] at hval
-  have hd : d₁ = d₂ := Fin.ext (by
-    have hmod := congrArg (· % M) hval
-    rw [mul_comm _ M, mul_comm _ M, Nat.mul_add_mod, Nat.mul_add_mod,
-      Nat.mod_eq_of_lt d₁.isLt, Nat.mod_eq_of_lt d₂.isLt] at hmod
-    exact hmod)
-  have hdiv_step (a b : ℕ) (hb : b < M) : (a * M + b) / M = a := by
-    rw [mul_comm, Nat.mul_add_div (pow_pos hβ k.val), Nat.div_eq_of_lt hb, add_zero]
+  have hd : d₁ = d₂ := Fin.ext (by stride_omega)
   have htop : (i₁.val + r₀) / c * β + (i₁.val + r₀) % c =
-      (i₂.val + r₀) / c * β + (i₂.val + r₀) % c := by
-    have hdiv := congrArg (· / M) hval
-    rw [hdiv_step _ _ d₁.isLt, hdiv_step _ _ d₂.isLt] at hdiv
-    exact hdiv
-  have hmod1 : (i₁.val + r₀) % c < β := (Nat.mod_lt _ (by omega)).trans_le hcβ
-  have hmod2 : (i₂.val + r₀) % c < β := (Nat.mod_lt _ (by omega)).trans_le hcβ
+      (i₂.val + r₀) / c * β + (i₂.val + r₀) % c :=
+    Nat.mul_right_cancel (pow_pos hβ k.val) (Nat.add_right_cancel (congrArg Fin.val hd ▸ hval))
   have hdivc : (i₁.val + r₀) / c = (i₂.val + r₀) / c := by
-    have h1 := congrArg (· / β) htop
-    rw [mul_comm _ β, Nat.mul_add_div hβ, Nat.div_eq_of_lt hmod1, add_zero,
-      mul_comm _ β, Nat.mul_add_div hβ, Nat.div_eq_of_lt hmod2, add_zero] at h1
-    exact h1
+    stride_omega [show 0 < c by omega]
   have hmodc : (i₁.val + r₀) % c = (i₂.val + r₀) % c := by
-    have h1 := congrArg (· % β) htop
-    rw [mul_comm _ β, Nat.mul_add_mod, Nat.mod_eq_of_lt hmod1,
-      mul_comm _ β, Nat.mul_add_mod, Nat.mod_eq_of_lt hmod2] at h1
-    exact h1
-  have hi : i₁ = i₂ := Fin.ext (by
-    have hm₁ := Nat.div_add_mod (i₁.val + r₀) c
-    have hm₂ := Nat.div_add_mod (i₂.val + r₀) c
-    rw [hdivc, hmodc] at hm₁; omega)
+    stride_omega [show 0 < c by omega]
+  have hi : i₁ = i₂ := Fin.ext (by stride_omega)
   exact Prod.ext hi hd
 
 private theorem initVec_prefixParity_eq_sum {K : ℕ} (z : Fin K → ZMod 2) (i : Fin (K - 1)) :
@@ -1258,11 +1225,7 @@ private theorem baseDigit_add_half_mul_pow {β L : ℕ} (hβ : 0 < β) (hβ2 : 2
   change t / β ^ h % β < m at hnot
   change m ≤ (t + m * β ^ h) / β ^ h % β
   rw [Nat.add_mul_div_right _ _ (pow_pos hβ h)]
-  have h1 := Nat.div_add_mod (t / β ^ h) β
-  have h2 : (t / β ^ h) % β + m < β := by omega
-  have heq : t / β ^ h + m = β * ((t / β ^ h) / β) + ((t / β ^ h) % β + m) := by omega
-  rw [heq, Nat.mul_add_mod, Nat.mod_eq_of_lt h2]
-  omega
+  stride_omega
 
 private theorem baseDigit_sub_half_mul_pow {β L : ℕ} (hβ : 0 < β) (hβ2 : 2 ∣ β) (k : Fin L)
     (t' : ℕ) (hmle : β / 2 ≤ baseDigit β L t' k.val) :
@@ -1273,24 +1236,12 @@ private theorem baseDigit_sub_half_mul_pow {β L : ℕ} (hβ : 0 < β) (hβ2 : 2
   have hm2 : 2 * m = β := Nat.mul_div_cancel' hβ2
   rw [baseDigit, Cslib.Radix.digit_eq_div_pow_mod] at hmle ⊢
   set q' := t' / β ^ h
-  have hm_le_q : m ≤ q' := le_trans hmle (Nat.mod_le _ _)
-  have hlt_pow : m * β ^ h ≤ t' := (Nat.le_div_iff_mul_le (pow_pos hβ h)).mp hm_le_q
-  refine ⟨hlt_pow, ?_⟩
-  have hqm := Nat.div_add_mod q' β
-  have hdm := Nat.div_add_mod t' (β ^ h)
-  have hsub_eq : t' - m * β ^ h = (q' - m) * β ^ h + t' % β ^ h := by
-    have h1 : (q' - m) * β ^ h + m * β ^ h = q' * β ^ h := by
-      rw [← add_mul, Nat.sub_add_cancel hm_le_q]
-    have h2 : q' * β ^ h + t' % β ^ h = t' := by rw [mul_comm]; exact hdm
-    omega
+  have hpow : 0 < β ^ h := pow_pos hβ h
+  have hm_le_q : m ≤ q' := by stride_omega
+  refine ⟨by stride_omega, ?_⟩
   change ¬ m ≤ (t' - m * β ^ h) / β ^ h % β
-  rw [hsub_eq, mul_comm (q' - m) (β ^ h), Nat.mul_add_div (pow_pos hβ h),
-    Nat.div_eq_of_lt (Nat.mod_lt _ (pow_pos hβ h)), add_zero]
-  have hltq := Nat.mod_lt q' hβ
-  have hsubq : q' - m = β * (q' / β) + (q' % β - m) := by omega
-  have hltm : q' % β - m < β := by omega
-  rw [hsubq, Nat.mul_add_mod, Nat.mod_eq_of_lt hltm]
-  dsimp only [m] at *; omega
+  rw [Nat.mul_comm m (β ^ h), Nat.sub_mul_div]
+  stride_omega
 
 private theorem pow_le_two_mul_card_goodDigit {β L : ℕ} (hβ : 0 < β) (hβ2 : 2 ∣ β)
     (k : Fin L) :

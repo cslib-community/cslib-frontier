@@ -17,7 +17,9 @@ import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.Entropy.Fano
 import CslibFrontier.Probability.MutualInformation.DataProcessing
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Convex.Jensen
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -149,7 +151,6 @@ private theorem entropy_sub_binEntropy_div_log_two_le_holevoInformation_bool
       ENNReal.toReal_mul, POVM.measureDensity_apply,
       ENNReal.toReal_ofReal (M.densityProb_nonneg (hσ b).posSemidef y)]
   have herr : (J'.toOuterMeasure {z | z.1 ≠ z.2}).toReal = 1 - p := by
-    have hcomp := PMF.toOuterMeasure_toReal_add_compl J' {z : Bool × Bool | z.1 = z.2}
     have hdiag : (J'.toOuterMeasure {z : Bool × Bool | z.1 = z.2}).toReal = p := by
       rw [PMF.toOuterMeasure_apply_toReal, Fintype.sum_prod_type]
       refine Finset.sum_congr rfl fun b _ => ?_
@@ -158,9 +159,7 @@ private theorem entropy_sub_binEntropy_div_log_two_le_holevoInformation_bool
         simpa only [J', Prod.swap_prod_mk] using
           PMF.map_apply_of_injective J Prod.swap_injective (b, b)
       simp only [Set.mem_ofPred_eq, ↓reduceIte, hswap_app, hJ_apply]
-    change (J'.toOuterMeasure {z : Bool × Bool | z.1 = z.2}).toReal +
-      (J'.toOuterMeasure {z : Bool × Bool | z.1 ≠ z.2}).toReal = 1 at hcomp
-    linarith
+    rw [← hdiag, ← PMF.toOuterMeasure_toReal_compl]; rfl
   have hsym : Real.binEntropy (1 - p) = Real.binEntropy p := by
     rw [Real.binEntropy_eq_negMulLog_add_negMulLog_one_sub,
       Real.binEntropy_eq_negMulLog_add_negMulLog_one_sub, sub_sub_cancel, add_comm]
@@ -472,11 +471,9 @@ theorem card_subset_le_of_qrac_avg {ι P : Type*} [Fintype ι] [Fintype P] [Deci
     Real.logb 2 (E.card : ℝ) ≤
       (a : ℝ) + (Fintype.card ι : ℝ) * (Real.binEntropy p / Real.log 2) := by
   obtain ⟨_, _, hcardP⟩ := card_pos_and_le_one_of_qrac_avg hE hρ M hp havg
+  have hP_pos : (0 : ℝ) < Fintype.card P := Nat.cast_pos.mpr hcardP
   have hlog : Real.logb 2 (Fintype.card P) ≤ a := by
-    calc Real.logb 2 (Fintype.card P)
-        ≤ Real.logb 2 ((2 : ℝ) ^ a) :=
-          Real.logb_le_logb_of_le one_lt_two (Nat.cast_pos.mpr hcardP) (by exact_mod_cast hdim)
-      _ = a := by rw [Real.logb_pow, Real.logb_self_eq_one one_lt_two, mul_one]
+    real_log [Real.logb, show (Fintype.card P : ℝ) ≤ (2 : ℝ) ^ a by exact_mod_cast hdim]
   exact (card_subset_le_logb_card_of_qrac_avg hE hρ M hp havg).trans (by linarith)
 
 /-- Pinsker's quadratic lower bound on the binary entropy gap in nats (`CoverThomas2006`),
@@ -512,22 +509,12 @@ theorem card_subset_le_of_qrac_pinsker {ι P : Type*} [Fintype ι]
   · simp only [Finset.card_empty, Nat.cast_zero]
     positivity
   · obtain ⟨_, hp1, hcardP⟩ := card_pos_and_le_one_of_qrac_avg hE hρ M hp havg
-    have hlog2 : 0 < Real.log 2 := Real.log_pos one_lt_two
     have hE_pos : (0 : ℝ) < (E.card : ℝ) := Nat.cast_pos.mpr hE.card_pos
     have hP_pos : (0 : ℝ) < (Fintype.card P : ℝ) := Nat.cast_pos.mpr hcardP
-    have hlog := mul_le_mul_of_nonneg_right
-      (card_subset_le_logb_card_of_qrac_avg hE hρ M hp havg) hlog2.le
-    rw [Real.logb, div_mul_cancel₀ _ hlog2.ne', add_mul, Real.logb, div_mul_cancel₀ _ hlog2.ne',
-      mul_assoc, div_mul_cancel₀ _ hlog2.ne'] at hlog
+    have hι : (0 : ℝ) ≤ Fintype.card ι := Nat.cast_nonneg _
+    have hlog := card_subset_le_logb_card_of_qrac_avg hE hρ M hp havg
     have hpinsker := two_mul_sub_half_sq_le_log_two_sub_binEntropy (by linarith) hp1
-    have hmul := mul_le_mul_of_nonneg_left hpinsker (Nat.cast_nonneg (Fintype.card ι))
-    have hln_le : Real.log (E.card : ℝ) ≤
-        Real.log (Fintype.card P) + (Fintype.card ι : ℝ) * Real.log 2 +
-          (-2 * (p - 1 / 2) ^ 2 * Fintype.card ι) := by
-      linarith
-    have hexp := Real.exp_le_exp.mpr hln_le
-    rwa [Real.exp_log hE_pos, Real.exp_add, Real.exp_add, Real.exp_log hP_pos,
-      ← Real.log_pow, Real.exp_log (pow_pos two_pos _)] at hexp
+    real_log [Real.logb, hlog]
 
 end SubsetCounting
 

@@ -10,12 +10,10 @@ module
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Efficient.Verifier
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Ports
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.SimBounds
 import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.SimStep
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Strict-PPT Certificates for UC Sigma Zero-Knowledge
@@ -177,6 +175,73 @@ private theorem queryPayloadPred_decode (decX : Decoder encX) (decW : Decoder en
     · trivial
     · trivial
 
+private theorem sigmaZKSimCertificate_handle (cfg : SigmaZKParams W X T E Z)
+    [DecidableEq X] [DecidableEq T] [DecidableEq Z] (simComp : ℕ → X → E → ProbComp (T × Z))
+    (decX : Decoder encX) (decW : Decoder encW) (decT : Decoder encT)
+    (decE : Decoder encE) (decZ : Decoder encZ)
+    (h : cfg.IsPPT simComp encX encT encE encZ) (padK ds : ℕ) :
+    let realP := sigmaZKRealNetPort decX decW decT decE decZ
+    let wc := simStateWordCodec padK ds decX decT decE decZ
+    IsOraclePPTOn
+      (encHandlerCall (encPPTParam 2) (encFinite (WordInterface.net realP).Channel) encBits)
+      (encProd encBits encBits)
+      (fun x => wordHandle (sigmaZKSim cfg simComp) (WordInterface.net (zkIdealNetPort decX decW))
+        (WordInterface.net realP) (fun _ _ => wc) x.1 x.2.1 x.2.2) := by
+  let realP := sigmaZKRealNetPort decX decW decT decE decZ
+  let wc := simStateWordCodec padK ds decX decT decE decZ
+  have _ := realP.queryDecoder.computableInPolyTime
+  have _ := computable_decodeToRaw padK ds decX decT decE decZ
+  have _ := computable_rawToPadded (encX := encX) (encT := encT) (encE := encE) (encZ := encZ)
+    padK ds
+  exact (((isOraclePPTOn_sigmaZKSim_step decX decW decT decE decZ cfg
+      (computable_verify h.verify) h.sampleChallenge (isPPTOn_simComp h.sim)).preprocess
+      (input := encHandlerCall (encPPTParam 2) (encFinite Unit) encBits)
+      (prepare := fun x : PPTParam 2 × (Unit × List Bool) × List Bool =>
+        ⟨x.1, realP.queryDecoder.decode x.2.1.2, wc.decode x.2.2⟩)
+      (by open scoped SigmaZKInternal in polytime [wc, encHandlerCall])).map
+    (f := fun y : SigmaZKRealR X T E Z × SigmaZKSimState X T E Z =>
+      (realP.reply y.1, wc.enc y.2))
+    ((ComputableInPolyTime.fst _ _).encoding_comp.prod
+      (by polytime [wc]))).congr fun _ _ _ _ => rfl
+
+private theorem sigmaZKSimCertificate_preserve (cfg : SigmaZKParams W X T E Z)
+    [DecidableEq X] [DecidableEq T] [DecidableEq Z] (simComp : ℕ → X → E → ProbComp (T × Z))
+    (decX : Decoder encX) (decW : Decoder encW) (decT : Decoder encT)
+    (decE : Decoder encE) (decZ : Decoder encZ)
+    (B : SimBounds cfg simComp decX decW encT encE encZ) (cq dq : ℕ)
+    (hq : ∀ w : List Bool,
+      ((sigmaZKRealNetPort decX decW decT decE decZ).query
+        ((sigmaZKRealNetPort decX decW decT decE decZ).queryDecoder.decode w)).length ≤
+        cq * (w.length + 1) ^ dq)
+    (p : PPTParam 2)
+    (req : (WordInterface.net (sigmaZKRealNetPort decX decW decT decE decZ)).Channel × List Bool)
+    (s : (sigmaZKSim cfg simComp p.secParam p.corrupted).State)
+    (res : List Bool × List Bool)
+    (hres : res ∈ OracleComp.support
+      (wordHandle (sigmaZKSim cfg simComp) (WordInterface.net (zkIdealNetPort decX decW))
+        (WordInterface.net (sigmaZKRealNetPort decX decW decT decE decZ))
+        (fun _ _ => simStateWordCodec B.padK B.ds decX decT decE decZ) p req
+        ((simStateWordCodec B.padK B.ds decX decT decE decZ).enc s))) :
+    res.2.length ≤ ((simStateWordCodec B.padK B.ds decX decT decE decZ).enc s).length +
+      B.growth p (cq * (req.2.length + 1) ^ dq) := by
+  let realP := sigmaZKRealNetPort decX decW decT decE decZ
+  let wc := simStateWordCodec B.padK B.ds decX decT decE decZ
+  unfold wordHandle at hres
+  dsimp only at hres
+  obtain ⟨y, hy0, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hres
+  have hy : y ∈ OracleComp.support
+      (ProbOracleComp.lowerWith (WordInterface.net (zkIdealNetPort decX decW)) p.replyBound
+        (((sigmaZKSim cfg simComp p.secParam p.corrupted).handle
+          (realP.queryDecoder.decode req.2)).run s)) := by
+    let s' : SigmaZKSimState X T E Z := s
+    have hy0' : y ∈ OracleComp.support
+        (ProbOracleComp.lowerWith (WordInterface.net (zkIdealNetPort decX decW)) p.replyBound
+          (((sigmaZKSim cfg simComp p.secParam p.corrupted).handle
+            (realP.queryDecoder.decode req.2)).run (wc.decode (wc.enc s')))) := hy0
+    rwa [wc.decode_enc s'] at hy0'
+  exact length_encSimState_of_rel (simStep_bounds decT decE decZ B p _ _
+    (queryPayloadPred_decode decX decW decT decE decZ cq dq hq req.2) s y hy).1
+
 /-- Uniform strict-PPT `PPTCertificate` for the straight-line simulator `sigmaZKSim cfg simComp`
 over `zkIdealNetPort` and `sigmaZKRealNetPort` in this library's static-corruption, two-party,
 pull-based word model (#8377, #5293; not Definition 6 of [Canetti2020]). Uses the pre-padded
@@ -192,59 +257,25 @@ private noncomputable def sigmaZKSimCertificate (cfg : SigmaZKParams W X T E Z)
   let B := mkSimBounds decX decW h
   let realP := sigmaZKRealNetPort decX decW decT decE decZ
   let hqb := realP.queryDecoder.computableInPolyTime.polyBounded_length.exists_le
-  let cq := hqb.choose; let dq := hqb.choose_spec.choose
+  let cq := hqb.choose
+  let dq := hqb.choose_spec.choose
   let wc := simStateWordCodec B.padK B.ds decX decT decE decZ
   { codec _ _ := wc
     init := (ComputableInPolyTime.const (wc.enc {})).isPPTOn.congr fun _ => by
-      simp [sigmaZKSim]; rfl
+      simp only [sigmaZKSim]
+      rfl
     normalize := (computable_rawToPadded B.padK B.ds).comp
       ((computable_decodeToRaw B.padK B.ds decX decT decE decZ).comp
         (ComputableInPolyTime.snd (encPPTParam 2) encBits))
-    handle := by
-      let eH := encHandlerCall (encPPTParam 2) (encFinite Unit) encBits
-      have h1 : ComputableInPolyTime (fun x : PPTParam 2 × (Unit × List Bool) × List Bool => x.1)
-          eH (encPPTParam 2) := by unfold eH encHandlerCall; fun_prop
-      have h2 := realP.queryDecoder.computableInPolyTime.comp
-        (by unfold eH encHandlerCall; fun_prop :
-          ComputableInPolyTime (fun x : PPTParam 2 × (Unit × List Bool) × List Bool => x.2.1.2)
-            eH encBits)
-      have h3 := (computable_decodeToRaw B.padK B.ds decX decT decE decZ).comp
-        (by unfold eH encHandlerCall; fun_prop :
-          ComputableInPolyTime (fun x : PPTParam 2 × (Unit × List Bool) × List Bool => x.2.2)
-            eH encBits)
-      have hpost : ComputableInPolyTime
-          (fun y : SigmaZKRealR X T E Z × SigmaZKSimState X T E Z => (realP.reply y.1, wc.enc y.2))
-          (encProd realP.reply (encRawState encX encT encE encZ)) (encProd encBits encBits) :=
-        (ComputableInPolyTime.fst _ _).encoding_comp.prod
-          ((computable_rawToPadded B.padK B.ds).comp (ComputableInPolyTime.snd _ _))
-      exact (((isOraclePPTOn_sigmaZKSim_step decX decW decT decE decZ cfg
-          (computable_verify h.verify) h.sampleChallenge (isPPTOn_simComp h.sim)).preprocess
-          (h1.prod (h2.prod h3))).map
-        hpost).congr fun _ _ _ _ => rfl
+    handle := sigmaZKSimCertificate_handle cfg simComp decX decW decT decE decZ h B.padK B.ds
     growth p req := B.growth p (cq * (req.length + 1) ^ dq)
     growth_poly := by
-      have hmw : ComputableInPolyTime
-          (fun x : PPTParam 2 × List Bool => cq * (x.2.length + 1) ^ dq)
-          (encProd (encPPTParam 2) encBits) encUnary := by fun_prop
-      have hg :=
-        (computable_simBounds_growth B (ComputableInPolyTime.fst _ _) hmw).polyBounded_length
-      simpa only [encUnary_apply, List.length_replicate] using hg
-    preserve p req s res hres := by
-      unfold wordHandle at hres; dsimp only at hres
-      obtain ⟨y, hy0, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hres
-      have hy : y ∈ OracleComp.support
-          (ProbOracleComp.lowerWith (WordInterface.net (zkIdealNetPort decX decW)) p.replyBound
-            (((sigmaZKSim cfg simComp p.secParam p.corrupted).handle
-              (realP.queryDecoder.decode req.2)).run s)) := by
-        let s' : SigmaZKSimState X T E Z := s
-        have hy0' : y ∈ OracleComp.support
-            (ProbOracleComp.lowerWith (WordInterface.net (zkIdealNetPort decX decW)) p.replyBound
-              (((sigmaZKSim cfg simComp p.secParam p.corrupted).handle
-                (realP.queryDecoder.decode req.2)).run (wc.decode (wc.enc s')))) := hy0
-        rwa [wc.decode_enc s'] at hy0'
-      exact length_encSimState_of_rel (simStep_bounds decT decE decZ B p _ _
-        (queryPayloadPred_decode decX decW decT decE decZ cq dq hqb.choose_spec.choose_spec req.2)
-        s y hy).1 }
+      have hg := computable_simBounds_growth B (enc := encProd (encPPTParam 2) encBits)
+        (fp := Prod.fst) (fmw := fun x : PPTParam 2 × List Bool => cq * (x.2.length + 1) ^ dq)
+        (by polytime) (by polytime)
+      simpa only [encUnary_apply, List.length_replicate] using hg.polyBounded_length
+    preserve := sigmaZKSimCertificate_preserve cfg simComp decX decW decT decE decZ B cq dq
+      hqb.choose_spec.choose_spec }
 
 /-- `sigmaZKSim cfg simComp` is uniform strict PPT over `zkIdealNetPort` and `sigmaZKRealNetPort`
 for arbitrary total decoders and any `cfg.IsPPT` (static-corruption, pull-based word model,
@@ -322,7 +353,7 @@ theorem sigmaZKAdversaryAdmissible_dummy (decX : Decoder encX) (decW : Decoder e
     obtain ⟨cq, dq, hq⟩ :=
       (sigmaZKRealNetPort decX decW decT decE decZ).queryDecoder.computableInPolyTime
         |>.polyBounded_length.exists_le
-    refine ⟨fun _ req => cq * (req.length + 1) ^ dq, by fun_prop, fun _ _ req _ => ?_⟩
+    refine ⟨fun _ req => cq * (req.length + 1) ^ dq, by polytime, fun _ _ req _ => ?_⟩
     exact OracleComp.QueriesSatisfy.bind
       (OracleComp.QueriesSatisfy.query
         (queryPayloadPred_decode decX decW decT decE decZ cq dq hq req))
@@ -347,13 +378,9 @@ theorem isPPT_compSim_sigmaZKSim {AdvQ AdvR : Type}
   obtain ⟨sendCap, hsendPoly, hsend⟩ := hA.sends
   let d := sigmaZKSimCertificate cfg simComp decX decW decT decE decZ h
   let B := mkSimBounds decX decW h
-  have hsc : ComputableInPolyTime
-      (fun x : PPTParam 2 × List Bool => sendCap x.1.secParam x.2)
-      (encProd (encPPTParam 2) encBits) encUnary :=
-    hsendPoly.comp ((by fun_prop :
-      ComputableInPolyTime (fun x : PPTParam 2 × List Bool => x.1.secParam)
-        (encProd (encPPTParam 2) encBits) encUnary).prod (ComputableInPolyTime.snd _ _))
-  have hbg := computable_simBounds_growth B (ComputableInPolyTime.fst _ _) hsc
+  have hbg := computable_simBounds_growth B (enc := encProd (encPPTParam 2) encBits)
+    (fp := Prod.fst) (fmw := fun x : PPTParam 2 × List Bool => sendCap x.1.secParam x.2)
+    (by polytime) (by polytime)
   have hbgPoly : PolyBounded
       (fun x : PPTParam 2 × List Bool => (encProd (encPPTParam 2) encBits x).length)
       (fun x => B.growth x.1 (sendCap x.1.secParam x.2)) := by

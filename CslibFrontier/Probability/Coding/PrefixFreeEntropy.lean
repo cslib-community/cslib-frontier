@@ -15,6 +15,8 @@ import CslibFrontier.Probability.MinEntropy
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.RealLog
 import Mathlib.InformationTheory.Coding.Kraft
 
 /-!
@@ -210,10 +212,7 @@ private theorem toReal_map_conditionalSnd_event_le {Ω α : Type*}
       ENNReal.le_div_iff_mul_le (Or.inl hW0) (Or.inl hWt),
       mul_comm, ← hfst, marginal_mul_conditionalSnd, ← hsnd]
     exact le_map_apply joint Prod.snd (true, ω)
-  rw [← ENNReal.toReal_inv, ← ENNReal.toReal_mul]
-  exact ENNReal.toReal_mono
-    (ENNReal.mul_ne_top (ENNReal.inv_ne_top.mpr hW0) (PMF.apply_ne_top _ _))
-    (map_apply_le_mul hscale f x)
+  ennreal_to_real using map_apply_le_mul hscale f x
 
 open Classical in
 /-- Lower bound on conditional entropy under an event `W` of conditional probability
@@ -308,9 +307,7 @@ theorem logb_prob_add_logb_le_conditionalEntropy_of_fiber_le {Ω ObsT TgtT : Typ
           _ = (q o).toReal := by field_simp
       have hlog : Real.logb 2 (pW * (r o).toReal * M / (q o).toReal) =
           Real.logb 2 pW + Real.logb 2 M - PMF.surprisal r o + PMF.surprisal q o := by
-        rw [Real.logb_div (mul_pos (mul_pos hpW_pos hro) hM).ne' hqo.ne',
-          Real.logb_mul (mul_pos hpW_pos hro).ne' hM.ne', Real.logb_mul hpW_pos.ne' hro.ne']
-        dsimp only [PMF.surprisal]; ring
+        real_log [PMF.surprisal, Real.logb, Real.log_pos one_lt_two]
       linarith [mul_le_mul_of_nonneg_left (hlog ▸ hmin) hro.le]
     · simp [(_root_.PMF.apply_eq_zero_iff r o).mpr ho]
   have hsum := Finset.sum_le_sum (s := Finset.univ) fun (o : ObsT) _ => hterm o

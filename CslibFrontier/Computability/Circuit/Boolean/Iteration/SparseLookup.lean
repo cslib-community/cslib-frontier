@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.SharedDictionary
 import CslibFrontier.Computability.Circuit.Boolean.Minterms
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Sparse hardwired lookup
@@ -148,9 +149,7 @@ theorem synthesis_tableMatches (s : Set (BooleanFunction a)) (bits : BitString a
     fun i => hb ⟨i, rfl⟩).mono .rfl ?_ ?_
   · rintro _ ⟨j, rfl⟩
     exact ⟨j, funext fun x => congrFun (hd (bits x)) j⟩
-  · have := Nat.pow_le_pow_right (by decide : 0 < 2) hl
-    have := Nat.pow_le_pow_right (by decide : 0 < 2) hr
-    lia
+  · nat_log
 
 /-- Emit a full payload word in two halves. The minterm budget is exponential only in a
 half-word, even with arbitrary flags or repeated payloads. -/
@@ -165,9 +164,7 @@ theorem synthesis_tablePayload (s : Set (BooleanFunction a)) (marked : Fin M →
     (synthesis_payloadBlock s marked hm fun j => values j ∘ Fin.natAdd l)).mono .rfl ?_ ?_
   · rintro _ ⟨i, rfl⟩
     exact Fin.addCases (fun i => Or.inl ⟨i, rfl⟩) (fun i => Or.inr ⟨i, rfl⟩) i
-  · have := Nat.pow_le_pow_right (by decide : 0 < 2) hl
-    have := Nat.pow_le_pow_right (by decide : 0 < 2) hr
-    lia
+  · nat_log
 
 private theorem synthesis_singleLookupOr {k : ℕ} (s : Set (BooleanFunction a))
     (key : BitString a → BitString n) (hk : wires key ⊆ s) (keys : Fin M → BitString n)

@@ -9,11 +9,11 @@ module
 
 public import CslibFrontier.Crypto.Game.Experiment
 public import Mathlib.Algebra.Module.ZMod
-import CslibFrontier.Crypto.Game.Hop
-import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Discrete-logarithm and Diffie–Hellman experiments in a fixed group
@@ -214,16 +214,16 @@ variable {G : Type} [AddCommGroup G] [DecidableEq G] (q : ℕ) [NeZero q] [Modul
 `a • (b • g) = (a * b) • g`. No hypothesis on `G`, `q` or `g` is needed. -/
 theorem dlAdvantage_le_cdhAdvantage_dlToCDH (A : G → ProbComp (ZMod q)) :
     dlAdvantage q g A ≤ cdhAdvantage q g (dlToCDH A) := by
-  refine Game.succProbability_mono ?_
-  simp only [dlExperiment, cdhExperiment, dlToCDH, ProbComp.eval_bind, ProbComp.eval_pure,
-    ProbComp.eval_uniform, PMF.bind_bind, PMF.pure_bind]
-  refine PMF.bind_apply_mono_on_support _ _ fun a _ => ?_
+  simp only [dlAdvantage, cdhAdvantage, Experiment.succProbability, dlExperiment, cdhExperiment,
+    dlToCDH, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform, PMF.bind_bind,
+    PMF.pure_bind]
+  refine Game.succProbability_bind_mono_on_support _ fun a _ => ?_
   rw [← PMF.bind_const (PMF.uniformOfFintype (ZMod q)) (PMF.bind _ _)]
-  refine PMF.bind_apply_mono_on_support _ _ fun b _ => ?_
-  refine PMF.bind_apply_mono_on_support _ _ fun guess _ => ?_
+  refine Game.succProbability_bind_mono_on_support _ fun b _ =>
+    Game.succProbability_bind_mono_on_support _ fun guess _ => ?_
   by_cases h : guess = a
-  · simp [h, smul_smul]
-  · simp [h]
+  · simp [Game.succProbability, h, smul_smul]
+  · simp [Game.succProbability, h]
 
 /-- In the real DDH world, `cdhToDDH A` runs the CDH experiment for `A`. -/
 @[simp] theorem ddhRealExperiment_cdhToDDH (A : G → G → ProbComp G) :
@@ -255,14 +255,11 @@ has order `q`, the CDH advantage of `A` is at most the DDH advantage of `cdhToDD
 theorem cdhAdvantage_le_ddhAdvantage_cdhToDDH_add
     (hg : Function.Injective fun c : ZMod q => c • g) (A : G → G → ProbComp G) :
     cdhAdvantage q g A ≤ ddhAdvantage q g (cdhToDDH A) + 1 / q := by
-  have hrandom := probability_ddhRandomExperiment_cdhToDDH_le q g hg A
+  have hsub : (cdhAdvantage q g A : ℝ) - 1 / q ≤ ddhAdvantage q g (cdhToDDH A) :=
+    Game.sub_le_coe_advantage_of_le (g₁ := ProbComp.eval (ddhRealExperiment q g (cdhToDDH A)))
+      le_rfl (probability_ddhRandomExperiment_cdhToDDH_le q g hg A)
   rw [← NNReal.coe_le_coe]
-  push_cast
-  calc Pr[cdhExperiment q g A]
-      = Pr[ddhRealExperiment q g (cdhToDDH A)] := rfl
-    _ ≤ Pr[ddhRandomExperiment q g (cdhToDDH A)] + ddhAdvantage q g (cdhToDDH A) :=
-        (Game.approxEq_advantage _ _).le_add
-    _ ≤ ddhAdvantage q g (cdhToDDH A) + 1 / q := by linarith
+  cast_linarith
 
 end Bounds
 

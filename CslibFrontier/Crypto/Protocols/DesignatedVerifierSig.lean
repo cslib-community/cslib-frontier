@@ -12,7 +12,7 @@ public import Cslib.Probability.PMF
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Foundations.Algebra.Module.TwoRepresentations
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.FieldTheory.Finite.Basic
 
 /-!
@@ -22,8 +22,9 @@ This module formalizes the compact four-scalar Fiat–Shamir Schnorr OR-proof fo
 **designated-verifier signature (DVS)** over an additive `ZMod q`-module `G` with generator
 `g : G` and explicit challenge function `H : G → G → G → G → M → ZMod q`. It contains the
 definitions, completeness, unconditional perfect non-transferability
-(`signDist_eq_simSignDist`) and algebraic two-fork extraction. It does not prove unforgeability
-(EUF-CMA) or any other computational security property.
+(`signDist_eq_simSignDist`) and algebraic two-fork extraction (game-level non-transferability
+lives in `CslibFrontier/Crypto/Protocols/DesignatedVerifierSig/Concrete.lean`). It does not prove
+unforgeability (EUF-CMA) or any other computational security property (tracked under #5293).
 
 Designated-verifier proofs were introduced by Jakobsson, Sako, and Impagliazzo (EUROCRYPT 1996),
 who build them from the OR-proofs of [CramerDamgardSchoenmakers1994] and give a non-interactive
@@ -67,7 +68,7 @@ construction with commitment recovery and direct `H`-binding.
 * No section or theorem numbers of Jakobsson, Sako, and Impagliazzo (EUROCRYPT 1996) are cited.
 * Strong designated-verifier signatures (SDVS, hiding signatures from third parties via
   verifier-keyed verification), computational EUF-CMA unforgeability, random-oracle rewinding /
-  forking lemmas, and PPT word-level encodings are outside the scope of this module.
+  forking lemmas, and PPT word-level encodings are outside the scope of this module (#5293).
 
 ## Main definitions
 
@@ -352,10 +353,7 @@ theorem signDist_eq_simSignDist (g : G) (H : G → G → G → G → M → ZMod 
     (skS skV : ZMod q) (m : M) :
     signDist g H skS (skV • g) m = simSignDist g H (skS • g) skV m := by
   rw [signDist, simSignDist]
-  conv_rhs =>
-    rw [← Probability.PMF.uniformOfFintype_map_equiv (swapBranchEquiv g H skS skV m), PMF.map_comp]
-  congr 1
-  funext rand
+  relabel_uniform (swapBranchEquiv g H skS skV m) with rand
   exact (simSign_toSimRand g H skS skV m rand).symm
 
 /-- Exact point mass of any produced signature under `signDist`: `((q : ℝ≥0∞) ^ 3)⁻¹`. -/

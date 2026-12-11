@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.PCP.TwoProverGame
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
 
 /-!
@@ -133,17 +134,15 @@ theorem weighted_rejection_le_of_bind_seed {I : Type*} [Finite I] (law : PMF I)
   have h := Finset.single_le_sum (f := fun j => (law j).toReal * (1 - score j))
     (fun j _ => mul_nonneg ENNReal.toReal_nonneg
       (sub_nonneg.mpr (answersWinProb_le_one _ _))) (Finset.mem_univ i)
-  simp only [mul_sub, mul_one, Finset.sum_sub_distrib, Cslib.Probability.PMF.sum_toReal] at h
-  rw [answersWinProb_bind_seed]
-  simpa only [mul_sub, mul_one, score] using h
+  rwa [Cslib.Probability.PMF.sum_toReal_mul_one_sub, ← answersWinProb_bind_seed] at h
 
 /-- Over a finite seed type, rejection is the sum of the seed-weighted rejection
 probabilities for deterministic seeds. -/
 theorem rejection_eq_sum [Fintype R] (ans : X → Y → PMF (A × B)) :
     1 - G.answersWinProb ans =
       ∑ r, (G.seed r).toReal * (1 - ({ G with seed := PMF.pure r }).answersWinProb ans) := by
-  have h := (PMF.bind_pure G.seed) ▸ G.answersWinProb_bind_seed G.seed PMF.pure ans
-  simp only [mul_sub, mul_one, Finset.sum_sub_distrib, Cslib.Probability.PMF.sum_toReal, ← h]
+  rw [Cslib.Probability.PMF.sum_toReal_mul_one_sub]
+  simpa only [PMF.bind_pure] using congrArg (1 - ·) (G.answersWinProb_bind_seed G.seed PMF.pure ans)
 
 /-- An injective restriction of a uniform seed retains at most the total rejection
 budget, after weighting by the proportion of seeds retained. -/

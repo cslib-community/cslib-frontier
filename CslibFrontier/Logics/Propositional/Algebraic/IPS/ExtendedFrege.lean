@@ -11,7 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.ExtendedFrege
 public import CslibFrontier.Logics.Propositional.Algebraic.IPS.PolynomialCalculus
 import CslibFrontier.Computability.Circuit.Program
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
+import CslibFrontier.Tactic.TotalDegree
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.Ring
 
 /-!
@@ -400,14 +401,6 @@ private theorem DAGState.addSqBoolComb {m : ℕ} (st : DAGState V R m)
 
 /-! ### 3. Degree and `IsLinearInAxioms` closure helpers -/
 
-private theorem totalDegree_one_sub_le {σ : Type*} {P : MvPolynomial σ R} {d : ℕ}
-    (hP : P.totalDegree ≤ d) : (1 - P).totalDegree ≤ d :=
-  totalDegree_sub_le (by simp) hP
-
-private theorem totalDegree_neg_le {σ : Type*} {P : MvPolynomial σ R} {d : ℕ}
-    (hP : P.totalDegree ≤ d) : (-P).totalDegree ≤ d := by
-  rwa [totalDegree_neg]
-
 private theorem rename_one_sub {m : ℕ} (p : MvPolynomial V R) :
     (1 : MvPolynomial (V ⊕ Fin m) R) - rename Sum.inl p = rename Sum.inl (1 - p) := by
   simp
@@ -546,15 +539,7 @@ private theorem compileClauseDedup_step_mem {F : List (MvPolynomial V R)}
       IPS.substAxioms_X_inr, hidx, Clause.toBoolPoly_cons,
       toBoolPoly_eq_mul_erase (R := R) hlc, ← one_sub_truthPoly_sq_sub (R := R) l]
     ring
-  · rw [hev_w₅]
-    refine totalDegree_sub_le ?_ ?_
-    · simp only [List.length_cons] at hqdeg
-      omega
-    · have hd1 : (rename (Sum.inl : V → V ⊕ Fin F.length)
-          (p * Clause.toBoolPoly R (c.erase l))).totalDegree ≤ dp + (c.length - 1) :=
-        (totalDegree_rename_le _ _).trans
-          (totalDegree_mul_le hpdeg ((Clause.totalDegree_toBoolPoly_le _).trans (by omega)))
-      exact (totalDegree_mul_le hd1 (totalDegree_X_le _)).trans (by omega)
+  · total_degree [hev_w₅, Clause.totalDegree_toBoolPoly_le]
 
 private theorem compileClauseDedupAux [DecidableEq V] {F : List (MvPolynomial V R)}
     (c : Clause V)
@@ -600,8 +585,8 @@ private theorem compileClauseDedupAux [DecidableEq V] {F : List (MvPolynomial V 
       have hqsub' : IPS.substAxioms F (st₂.eval (ext₁.lift qw)) =
           p' * Clause.toBoolPoly R c := by
         rw [ext₁.eval_lift, hqsub, Clause.toBoolPoly_cons, mul_assoc]
-      have hp'deg : p'.totalDegree ≤ dp + 1 :=
-        totalDegree_mul_le hpdeg (totalDegree_one_sub_le (Literal.totalDegree_truthPoly_le l))
+      have hp'deg : p'.totalDegree ≤ dp + 1 := by
+        total_degree [Literal.totalDegree_truthPoly_le]
       have hqdeg' : (st₂.eval (ext₁.lift qw)).totalDegree ≤ (dp + 1) + c.length + 1 := by
         rw [ext₁.eval_lift]
         simp only [List.length_cons] at hqdeg
@@ -636,9 +621,7 @@ private theorem compileClauseDedup [DecidableEq V] {F : List (MvPolynomial V R)}
     exact IPS.isLinearInAxioms_X_inr idx
   have hqsub : IPS.substAxioms F (st₂.eval w₂) = 1 * c.toBoolPoly R := by
     rw [hw₂, IPS.substAxioms_X_inr, hidx, one_mul]
-  have hqdeg : (st₂.eval w₂).totalDegree ≤ 0 + c.length + 1 := by
-    rw [hw₂]
-    exact (totalDegree_X_le _).trans (by omega)
+  have hqdeg : (st₂.eval w₂).totalDegree ≤ 0 + c.length + 1 := by total_degree [hw₂]
   obtain ⟨st', ext₁, qw', hn, hlin, hsub, hdeg⟩ :=
     compileClauseDedupAux c hbool st₂ 1 0 (by simp) (e₂.lift w₁) w₂ hpw hqlin hqsub hqdeg
   refine ⟨st', (e₁.trans e₂).trans ext₁, qw', by omega, hlin, ?_, by omega⟩
@@ -864,9 +847,8 @@ private theorem compileProp_atom [DecidableEq V] {φ : CNF V} {F : List (MvPolyn
       have hbsub : IPS.substAxioms F (st₃.eval res.bool) = X v * (1 - X v) := by
         rw [hbool, substAxioms_neg, IPS.substAxioms_X_inr, hidx, boolAxiom]
         ring
-      have hbd : (st₃.eval res.val).totalDegree ≤ 1 ∧ (st₃.eval res.bool).totalDegree ≤ 1 := by
-        rw [hval, hbool, rename_X]
-        exact ⟨totalDegree_X_le _, totalDegree_neg_le (totalDegree_X_le _)⟩
+      have hbd : (st₃.eval res.val).totalDegree ≤ 1 ∧ (st₃.eval res.bool).totalDegree ≤ 1 :=
+        ⟨by total_degree [hval], by total_degree [hbool]⟩
       obtain ⟨h1, h2, h3, h4⟩ := env_update_invariants ext henv hunbound hlookup res
         ⟨hρv ▸ hval, hblin, hρv ▸ hbsub, fun _ => hbd⟩
       refine ⟨st₃, ext, _, res, ?_, h1, h2,
@@ -929,17 +911,8 @@ private theorem compileProp_and [DecidableEq V] {φ : CNF V} {F : List (MvPolyno
       substAxioms_rename_inl, substAxioms_rename_inl, hbsubA, hbsubB, Proposition.truthPoly,
       map_mul]
     ring
-  · intro hb
-    obtain ⟨hdA1, hdA2⟩ := hbdA hb
-    obtain ⟨hdB1, hdB2⟩ := hbdB hb
-    simp only [Proposition.size]
-    constructor
-    · rw [hval_res]
-      exact (totalDegree_mul_le hdA1 hdB1).trans (by omega)
-    · rw [hbool_res]
-      exact totalDegree_add_le
-        ((totalDegree_mul_le (totalDegree_mul_le hdB1 hdB1) hdA2).trans (by omega))
-        ((totalDegree_mul_le hdA1 hdB2).trans (by omega))
+  · exact fun hb => ⟨by total_degree [hval_res, Proposition.size, hbdA hb, hbdB hb],
+      by total_degree [hbool_res, Proposition.size, hbdA hb, hbdB hb]⟩
 
 private theorem compileProp_or [DecidableEq V] {φ : CNF V} {F : List (MvPolynomial V R)}
     {boundDeg : Bool} {st : DAGState V R F.length} {ρ : V → MvPolynomial V R}
@@ -986,21 +959,8 @@ private theorem compileProp_or [DecidableEq V] {φ : CNF V} {F : List (MvPolynom
       substAxioms_rename_inl, hbsubA, hbsubB, Proposition.truthPoly,
       map_sub, map_one, map_mul, map_sub, map_one, map_sub, map_one]
     ring
-  · intro hb
-    obtain ⟨hdA1, hdA2⟩ := hbdA hb
-    obtain ⟨hdB1, hdB2⟩ := hbdB hb
-    simp only [Proposition.size]
-    constructor
-    · rw [hval_res]
-      exact totalDegree_one_sub_le
-        ((totalDegree_mul_le (totalDegree_one_sub_le hdA1) (totalDegree_one_sub_le hdB1)).trans
-          (by omega))
-    · rw [hbool_res]
-      exact totalDegree_add_le
-        ((totalDegree_mul_le
-          (totalDegree_mul_le (totalDegree_one_sub_le hdB1) (totalDegree_one_sub_le hdB1))
-          hdA2).trans (by omega))
-        ((totalDegree_mul_le (totalDegree_one_sub_le hdA1) hdB2).trans (by omega))
+  · exact fun hb => ⟨by total_degree [hval_res, Proposition.size, hbdA hb, hbdB hb],
+      by total_degree [hbool_res, Proposition.size, hbdA hb, hbdB hb]⟩
 
 private theorem compileProp_imp [DecidableEq V] {φ : CNF V} {F : List (MvPolynomial V R)}
     {boundDeg : Bool} {st : DAGState V R F.length} {ρ : V → MvPolynomial V R}
@@ -1044,20 +1004,8 @@ private theorem compileProp_imp [DecidableEq V] {φ : CNF V} {F : List (MvPolyno
       substAxioms_rename_inl, hbsubA, hbsubB, Proposition.truthPoly,
       map_sub, map_one, map_mul, map_sub, map_one]
     ring
-  · intro hb
-    obtain ⟨hdA1, hdA2⟩ := hbdA hb
-    obtain ⟨hdB1, hdB2⟩ := hbdB hb
-    simp only [Proposition.size]
-    constructor
-    · rw [hval_res]
-      exact totalDegree_one_sub_le
-        ((totalDegree_mul_le hdA1 (totalDegree_one_sub_le hdB1)).trans (by omega))
-    · rw [hbool_res]
-      exact totalDegree_add_le
-        ((totalDegree_mul_le
-          (totalDegree_mul_le (totalDegree_one_sub_le hdB1) (totalDegree_one_sub_le hdB1))
-          hdA2).trans (by omega))
-        ((totalDegree_mul_le hdA1 hdB2).trans (by omega))
+  · exact fun hb => ⟨by total_degree [hval_res, Proposition.size, hbdA hb, hbdB hb],
+      by total_degree [hbool_res, Proposition.size, hbdA hb, hbdB hb]⟩
 
 private theorem compileProp [DecidableEq V] {φ : CNF V} {F : List (MvPolynomial V R)}
     (hboolF : ∀ u ∈ φ.vars, (boolAxiom u : MvPolynomial V R) ∈ F)
@@ -1142,45 +1090,6 @@ private theorem compileAxiomS_build {F : List (MvPolynomial V R)}
     e13.eval_lift, hw12, e4_11.eval_lift, hs4, e11.eval_lift, e10.eval_lift, e09.eval_lift,
     ← map_mul, ← map_mul, ← map_mul]
 
-private theorem compileAxiomS_deg {m : ℕ} {a b c : MvPolynomial V R}
-    {ba bb bc : MvPolynomial (V ⊕ Fin m) R} {dA dB dC : ℕ}
-    (ha : (rename (Sum.inl : V → V ⊕ Fin m) a).totalDegree ≤ dA)
-    (hb : (rename (Sum.inl : V → V ⊕ Fin m) b).totalDegree ≤ dB)
-    (hc : (rename (Sum.inl : V → V ⊕ Fin m) c).totalDegree ≤ dC)
-    (hba : ba.totalDegree ≤ 2 * dA) (hbb : bb.totalDegree ≤ 2 * dB)
-    (hbc : bc.totalDegree ≤ 2 * dC) :
-    (rename (Sum.inl : V → V ⊕ Fin m) ((1 - a * b * (1 - c)) * (1 - c) * (1 - b)) * ba +
-      rename Sum.inl ((1 - c) * (1 - c)) *
-        (rename Sum.inl (b * b) * ba + rename Sum.inl a * bb) +
-      rename Sum.inl (a * b) * bc).totalDegree ≤ 3 * dA + 2 * dB + 2 * dC := by
-  have hnb : (rename (Sum.inl : V → V ⊕ Fin m) (1 - b)).totalDegree ≤ dB := by
-    rw [map_sub, map_one]
-    exact totalDegree_one_sub_le hb
-  have hnc : (rename (Sum.inl : V → V ⊕ Fin m) (1 - c)).totalDegree ≤ dC := by
-    rw [map_sub, map_one]
-    exact totalDegree_one_sub_le hc
-  have hab : (rename (Sum.inl : V → V ⊕ Fin m) (a * b)).totalDegree ≤ dA + dB := by
-    rw [map_mul]
-    exact totalDegree_mul_le ha hb
-  have ht1 : (rename (Sum.inl : V → V ⊕ Fin m)
-      ((1 - a * b * (1 - c)) * (1 - c) * (1 - b))).totalDegree ≤ dA + 2 * dB + 2 * dC := by
-    rw [map_mul, map_mul, map_sub, map_one, map_mul]
-    exact (totalDegree_mul_le (totalDegree_mul_le
-      (totalDegree_one_sub_le (totalDegree_mul_le hab hnc)) hnc) hnb).trans (by omega)
-  have ht2 :
-      (rename (Sum.inl : V → V ⊕ Fin m) ((1 - c) * (1 - c))).totalDegree ≤ 2 * dC := by
-    rw [map_mul]
-    exact (totalDegree_mul_le hnc hnc).trans (by omega)
-  have hbb' : (rename (Sum.inl : V → V ⊕ Fin m) (b * b)).totalDegree ≤ 2 * dB := by
-    rw [map_mul]
-    exact (totalDegree_mul_le hb hb).trans (by omega)
-  refine totalDegree_add_le (totalDegree_add_le ?_ ?_) ?_
-  · exact (totalDegree_mul_le ht1 hba).trans (by omega)
-  · exact (totalDegree_mul_le ht2 (totalDegree_add_le (d := 2 * dA + 2 * dB)
-      ((totalDegree_mul_le hbb' hba).trans (by omega))
-      ((totalDegree_mul_le ha hbb).trans (by omega)))).trans (by omega)
-  · exact (totalDegree_mul_le hab hbc).trans (by omega)
-
 private theorem compileAxiomS {F : List (MvPolynomial V R)} {boundDeg : Bool}
     (st : DAGState V R F.length) {a b c : MvPolynomial V R} {dA dB dC : ℕ}
     (rA rB rC : VarWires st.n st.g)
@@ -1214,9 +1123,8 @@ private theorem compileAxiomS {F : List (MvPolynomial V R)} {boundDeg : Bool}
   · rw [hev]
     simp only [substAxioms_add, substAxioms_mul, substAxioms_rename_inl, hbaS, hbbS, hbcS]
     ring
-  · rw [hev]
-    exact compileAxiomS_deg (hA ▸ (hdA hb).1) (hB ▸ (hdB hb).1) (hC ▸ (hdC hb).1)
-      (hdA hb).2 (hdB hb).2 (hdC hb).2
+  · total_degree [hev, map_mul, map_sub, map_one, hA.symm, hB.symm, hC.symm, hdA hb, hdB hb,
+      hdC hb]
 
 private theorem compileAxiomOrElim_build {F : List (MvPolynomial V R)}
     (st : DAGState V R F.length) {a b c : MvPolynomial V R}
@@ -1272,45 +1180,6 @@ private theorem compileAxiomOrElim_build {F : List (MvPolynomial V R)}
     e05.eval_lift, e05.eval_lift, hA, e05.eval_lift, hw12, e11.eval_lift, hs10, hw11,
     e3_10.eval_lift, hs3, e010.eval_lift, e010.eval_lift, hB, e010.eval_lift]
 
-private theorem compileAxiomOrElim_deg {m : ℕ} {a b c : MvPolynomial V R}
-    {ba bb bc : MvPolynomial (V ⊕ Fin m) R} {dA dB dC : ℕ}
-    (ha : (rename (Sum.inl : V → V ⊕ Fin m) a).totalDegree ≤ dA)
-    (hb : (rename (Sum.inl : V → V ⊕ Fin m) b).totalDegree ≤ dB)
-    (hc : (rename (Sum.inl : V → V ⊕ Fin m) c).totalDegree ≤ dC)
-    (hba : ba.totalDegree ≤ 2 * dA) (hbb : bb.totalDegree ≤ 2 * dB)
-    (hbc : bc.totalDegree ≤ 2 * dC) :
-    (rename (Sum.inl : V → V ⊕ Fin m) (1 - b * (1 - c)) *
-        (rename Sum.inl ((1 - c) * (1 - c)) * ba + rename Sum.inl a * bc) +
-      rename Sum.inl ((1 - a * (1 - c)) * (1 - a)) *
-        (rename Sum.inl ((1 - c) * (1 - c)) * bb + rename Sum.inl b * bc)).totalDegree ≤
-      2 * dA + 2 * dB + 3 * dC := by
-  have hna : (rename (Sum.inl : V → V ⊕ Fin m) (1 - a)).totalDegree ≤ dA := by
-    rw [map_sub, map_one]
-    exact totalDegree_one_sub_le ha
-  have hnc : (rename (Sum.inl : V → V ⊕ Fin m) (1 - c)).totalDegree ≤ dC := by
-    rw [map_sub, map_one]
-    exact totalDegree_one_sub_le hc
-  have hnc2 :
-      (rename (Sum.inl : V → V ⊕ Fin m) ((1 - c) * (1 - c))).totalDegree ≤ 2 * dC := by
-    rw [map_mul]
-    exact (totalDegree_mul_le hnc hnc).trans (by omega)
-  have h1bc :
-      (rename (Sum.inl : V → V ⊕ Fin m) (1 - b * (1 - c))).totalDegree ≤ dB + dC := by
-    rw [map_sub, map_one, map_mul]
-    exact totalDegree_one_sub_le (totalDegree_mul_le hb hnc)
-  have h1ac : (rename (Sum.inl : V → V ⊕ Fin m)
-      ((1 - a * (1 - c)) * (1 - a))).totalDegree ≤ 2 * dA + dC := by
-    rw [map_mul, map_sub, map_one, map_mul]
-    exact (totalDegree_mul_le (totalDegree_one_sub_le (totalDegree_mul_le ha hnc)) hna).trans
-      (by omega)
-  refine totalDegree_add_le ?_ ?_
-  · exact (totalDegree_mul_le h1bc (totalDegree_add_le (d := 2 * dA + 2 * dC)
-      ((totalDegree_mul_le hnc2 hba).trans (by omega))
-      ((totalDegree_mul_le ha hbc).trans (by omega)))).trans (by omega)
-  · exact (totalDegree_mul_le h1ac (totalDegree_add_le (d := 2 * dB + 2 * dC)
-      ((totalDegree_mul_le hnc2 hbb).trans (by omega))
-      ((totalDegree_mul_le hb hbc).trans (by omega)))).trans (by omega)
-
 private theorem compileAxiomOrElim {F : List (MvPolynomial V R)} {boundDeg : Bool}
     (st : DAGState V R F.length) {a b c : MvPolynomial V R} {dA dB dC : ℕ}
     (rA rB rC : VarWires st.n st.g)
@@ -1343,9 +1212,8 @@ private theorem compileAxiomOrElim {F : List (MvPolynomial V R)} {boundDeg : Boo
   · rw [hev]
     simp only [substAxioms_add, substAxioms_mul, substAxioms_rename_inl, hbaS, hbbS, hbcS]
     ring
-  · rw [hev]
-    exact compileAxiomOrElim_deg (hA ▸ (hdA hb).1) (hB ▸ (hdB hb).1) (hC ▸ (hdC hb).1)
-      (hdA hb).2 (hdB hb).2 (hdC hb).2
+  · total_degree [hev, map_mul, map_sub, map_one, hA.symm, hB.symm, hC.symm, hdA hb, hdB hb,
+      hdC hb]
 
 private def AxiomCompiled [DecidableEq V] (φ : CNF V) (F : List (MvPolynomial V R))
     (boundDeg : Bool) (st : DAGState V R F.length) (ρ : V → MvPolynomial V R)
@@ -1394,8 +1262,7 @@ private theorem compileAxiom_binMul [DecidableEq V] {φ : CNF V} {F : List (MvPo
       exact hlA.rename_inl_mul _
     · rw [hw₃, hvB, e₂.eval_lift, substAxioms_mul, substAxioms_rename_inl, hsA, hpoly]
       rfl
-    · rw [hw₃, e₂.eval_lift]
-      exact (totalDegree_mul_le (hbdB hb).1 (hbdA hb).2).trans (by omega)
+    · total_degree [hw₃, e₂.eval_lift, hbdB hb, hbdA hb]
   | true =>
     obtain ⟨st₃, e₃, w₃, hn₃, hw₃⟩ := st₂.addOneSub rB.val
     obtain ⟨st₄, e₄, w₄, hn₄, hw₄⟩ := st₃.addMul w₃ (e₃.lift (e₂.lift rA.bool))
@@ -1407,8 +1274,7 @@ private theorem compileAxiom_binMul [DecidableEq V] {φ : CNF V} {F : List (MvPo
     · rw [hw₄, hw₃, hvB, e₃.eval_lift, e₂.eval_lift, rename_one_sub, substAxioms_mul,
         substAxioms_rename_inl, hsA, hpoly]
       rfl
-    · rw [hw₄, hw₃, e₃.eval_lift, e₂.eval_lift]
-      exact (totalDegree_mul_le (totalDegree_one_sub_le (hbdB hb).1) (hbdA hb).2).trans (by omega)
+    · total_degree [hw₄, hw₃, e₃.eval_lift, e₂.eval_lift, hbdB hb, hbdA hb]
 
 private theorem compileAxiom_andIntro [DecidableEq V] {φ : CNF V} {F : List (MvPolynomial V R)}
     (hboolF : ∀ u ∈ φ.vars, (boolAxiom u : MvPolynomial V R) ∈ F)
@@ -1439,11 +1305,7 @@ private theorem compileAxiom_andIntro [DecidableEq V] {φ : CNF V} {F : List (Mv
     simp only [Proposition.truthPoly, map_sub, map_one, map_mul]
     ring
   · rw [hw₃, e₂.eval_lift, e₂.eval_lift]
-    simp only [Proposition.size]
-    exact totalDegree_add_le
-      ((totalDegree_mul_le (totalDegree_mul_le (hbdB hb).1 (hbdB hb).1) (hbdA hb).2).trans
-        (by omega))
-      ((totalDegree_mul_le (hbdA hb).1 (hbdB hb).2).trans (by omega))
+    total_degree [Proposition.size, hbdA hb, hbdB hb]
 
 private theorem compileAxiom_tern_combine {F : List (MvPolynomial V R)} {boundDeg : Bool}
     (st₃ : DAGState V R F.length) (ρ : V → MvPolynomial V R) (A B C : Frege.Formula V)
@@ -1786,8 +1648,7 @@ private theorem compileEF_ext [DecidableEq V] {φ : CNF V} {F : List (MvPolynomi
   let env' : VarEnv V st₇.n st₇.g := Function.update (liftEnv eTail env₁) v (some (rψ.lift eTail))
   have htψ_congr : aeval ρ' (ψ.truthPoly R) = tψ :=
     Proposition.aeval_truthPoly_congr fun u hu => by
-      have huv : u ≠ v := fun h => hvψ (h ▸ hu)
-      simp only [ρ', Function.update_of_ne huv]
+      update_simp [ρ', fun h : u = v => hvψ (h ▸ hu)]
   have hsub_new : IPS.substAxioms F (st₇.eval w₇) =
       aeval ρ' ((Frege.Formula.iff (Frege.Formula.var v) ψ).falsityPoly R) := by
     rw [hev_w7, substAxioms_mul, substAxioms_rename_inl, hv_bsub, Proposition.falsityPoly,
@@ -1800,9 +1661,7 @@ private theorem compileEF_ext [DecidableEq V] {φ : CNF V} {F : List (MvPolynomi
   · simp only [Frege.proofSize_cons, Frege.Formula.size_iff, Proposition.size]
     omega
   · intro u hu
-    have huv : u ≠ v := fun h => hvφ (h ▸ hu)
-    simp only [ρ', Function.update_of_ne huv]
-    exact hρφ u hu
+    update_simp [ρ', fun h : u = v => hvφ (h ▸ hu)] using hρφ u hu
   · intro u hu
     by_cases huv : u = v
     · subst huv
@@ -1818,16 +1677,14 @@ private theorem compileEF_ext [DecidableEq V] {φ : CNF V} {F : List (MvPolynomi
       rintro rfl
       simp [env'] at hu
     simp only [env', Function.update_of_ne huv, liftEnv, Option.map_eq_none_iff] at hu
-    simp only [ρ', Function.update_of_ne huv]
-    exact hub₁ u hu
+    update_simp [ρ'] using hub₁ u hu
   · intro k
     refine Fin.cases ⟨hev_w7 ▸ hv_blin.rename_inl_mul _, hsub_new⟩ (fun k' => ?_) k
     obtain ⟨hlk, hsk⟩ := hinv k'
     refine ⟨by simpa only [Fin.cases_succ, ext.eval_lift] using hlk, ?_⟩
     simp only [Fin.cases_succ, ext.eval_lift, hsk]
     exact Proposition.aeval_falsityPoly_congr fun u hu => by
-      have huv : u ≠ v := fun h => hvL _ (List.get_mem L k') (h ▸ hu)
-      simp only [ρ', Function.update_of_ne huv]
+      update_simp [ρ', fun h : u = v => hvL _ (List.get_mem L k') (h ▸ hu)]
 
 private theorem compileEF_program [DecidableEq V] {φ : CNF V} {F : List (MvPolynomial V R)}
     (hboolF : ∀ u ∈ φ.vars, (boolAxiom u : MvPolynomial V R) ∈ F)
@@ -1942,10 +1799,7 @@ private theorem compileFrege_mp [DecidableEq V] {φ : CNF V} {F : List (MvPolyno
     simp only [map_sub, map_one, map_mul]
     ring
   have hdeg_new : (st₄.eval w₄).totalDegree ≤ Frege.proofSize (χ :: L) + baseDeg := by
-    rw [hev, Frege.proofSize_cons]
-    exact totalDegree_add_le
-      ((totalDegree_mul_le (totalDegree_one_sub_le (hbdχ rfl).1) hd₁).trans (by omega))
-      (hd₂.trans (by omega))
+    total_degree [hev, Frege.proofSize_cons, hbdχ rfl]
   refine ⟨st₄, e₀.trans ext, liftEnv eTail env₁, Fin.cases w₄ (fun k => ext.lift (out k)),
     ?_, envOK_lift eTail henv₁, fun k => ?_⟩
   · have hpos := prop_size_pos χ
@@ -2011,8 +1865,7 @@ private theorem nodup_clause_handler [DecidableEq V] {φ : CNF V} {F : List (MvP
     exact IPS.isLinearInAxioms_X_inr idx
   · rw [hw, IPS.substAxioms_X_inr, hidx,
       Clause.falsityPoly_toFormula_of_nodup (hnodup c hc)]
-  · rw [hw]
-    exact totalDegree_X_le _
+  · total_degree [hw]
 
 private theorem precompiled_clause_handler [DecidableEq V] {φ : CNF V}
     {F : List (MvPolynomial V R)} {st₀ : DAGState V R F.length}

@@ -13,6 +13,7 @@ public import CslibFrontier.MachineLearning.PACLearning.DoubleSample
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.Combinatorics.Hoeffding
 import CslibFrontier.MachineLearning.PACLearning.VCUpperBound
+import CslibFrontier.Tactic.RealLog
 
 /-! # Uniform convergence from the growth function on countable domains
 
@@ -102,12 +103,16 @@ private theorem card_filter_le_abs_sum_mul_sub_half_le_of_abs_le {m : ℕ} (w : 
     (hw : ∀ i, |w i| ≤ 2) {ε : ℝ} (hε : 0 ≤ ε) :
     (#{σ : Fin m → Bool | m * ε / 2 ≤ |∑ i, w i * (((σ i).toNat : ℝ) - 1 / 2)|} : ℝ) ≤
       2 * 2 ^ m * Real.exp (-(m * ε ^ 2 / 8)) := by
+  rcases Nat.eq_zero_or_pos m with rfl | hm
+  · simp only [Nat.cast_zero, zero_mul, pow_zero, zero_div, neg_zero, Real.exp_zero, mul_one]
+    exact_mod_cast ((Finset.card_le_univ _).trans_eq (by simp)).trans (by norm_num : 1 ≤ 2)
+  have hc_pos : 0 < ∑ _i : Fin m, (2 : ℝ) ^ 2 := by
+    rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
+    positivity
   have h := Cslib.BitString.card_filter_le_abs_sum_mul_sub_half_le_of_abs_le w (fun _ => 2) hw
-    (t := m * ε / 2) (by positivity)
+    hc_pos (t := m * ε / 2) (by positivity)
   have hexp : 2 * ((m : ℝ) * ε / 2) ^ 2 / (m * 2 ^ 2) = m * ε ^ 2 / 8 := by
-    rcases eq_or_ne m 0 with rfl | hm
-    · simp
-    · field_simp [Nat.cast_ne_zero.mpr hm]; ring
+    field_simp [Nat.cast_ne_zero.mpr hm.ne']; ring
   simpa only [Fintype.card_fin, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, hexp] using h
 
 /-- The double-sample event: some `g ∈ G` has counts on the two samples that differ by at least
@@ -335,21 +340,14 @@ theorem four_mul_growthFunction_mul_exp_le_of_uniformConvergenceSampleSize_le
   have hexp : ((m + m : ℕ) : ℝ) / (10 / ε) ^ 2 = m * ε ^ 2 / 50 := by
     push_cast
     field_simp; ring
-  have hmε : 0 ≤ (m : ℝ) * ε ^ 2 := by positivity
-  rw [uniformConvergenceSampleSize, div_mul_eq_mul_div, div_le_iff₀ (by positivity),
-    Real.log_div (by norm_num) hδ.ne'] at hm
   calc 4 * (growthFunction G (m + m) : ℝ) * Real.exp (-(m * ε ^ 2 / 8))
       ≤ 4 * (Real.exp (((m + m : ℕ) : ℝ) / (10 / ε) ^ 2) * ((10 / ε) ^ 2) ^ d) *
           Real.exp (-(m * ε ^ 2 / 8)) := by
         gcongr
         exact growthFunction_le_exp_mul_pow hG _ hT
     _ ≤ δ := by
-        rw [hexp, ← Real.log_le_log_iff (by positivity) hδ,
-          Real.log_mul (by positivity) (Real.exp_pos _).ne',
-          Real.log_mul (by norm_num : (4 : ℝ) ≠ 0) (by positivity),
-          Real.log_mul (Real.exp_pos _).ne' (by positivity), Real.log_exp, Real.log_exp,
-          Real.log_pow, Real.log_pow]
-        push_cast; linarith
+        rw [hexp]
+        real_log [uniformConvergenceSampleSize, hm]
 
 end SampleSize
 

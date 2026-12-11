@@ -29,6 +29,7 @@ distributions used in `CslibFrontier.Probability.Minimax` and
 ## Main definitions
 
 * `Cslib.GameTheory.IsMixedStrategy`: a probability vector.
+* `Cslib.GameTheory.boolMixed`: binary mixed strategy with `false ↦ p`, `true ↦ 1 - p`.
 
 ## Main results
 
@@ -38,6 +39,12 @@ distributions used in `CslibFrontier.Probability.Minimax` and
   of the points of `Convexity.StdSimplex ℝ ι`.
 * `Cslib.GameTheory.IsMixedStrategy.dotProduct_le_of_forall_le`,
   `Cslib.GameTheory.IsMixedStrategy.dotProduct_eq_of_forall_pos`: averages under a mixed strategy.
+* `Cslib.GameTheory.IsMixedStrategy.bool_apply_false`,
+  `Cslib.GameTheory.IsMixedStrategy.bool_apply_true`,
+  `Cslib.GameTheory.boolMixed_sum_eq_one`,
+  `Cslib.GameTheory.isMixedStrategy_boolMixed_iff`,
+  `Cslib.GameTheory.forall_pos_boolMixed_iff`,
+  `Cslib.GameTheory.eq_boolMixed_of_isMixedStrategy`: binary mixed strategy normalization.
 -/
 
 public section
@@ -146,5 +153,49 @@ theorem IsMixedStrategy.forall_dotProduct_le_iff (hx : IsMixedStrategy x) :
     obtain ⟨i₀, hi₀⟩ := hx.exists_pos
     rw [hx.dotProduct_eq_of_forall_pos fun i hi => le_antisymm (h i₀ hi₀ i) (h i hi i₀)]
     exact hx'.dotProduct_le_of_forall_le (h i₀ hi₀)
+
+/-! ### Binary mixed strategy parameterization -/
+
+/-- Parameterization of a binary mixed strategy by `p ∈ [0, 1]`: plays `false` (action `0` in
+[Kearns2007], §7.2, p. 162) with probability `p` and `true` (action `1`) with probability
+`1 - p`. -/
+@[expose] def boolMixed (p : ℝ) : Bool → ℝ :=
+  fun b => if b then 1 - p else p
+
+@[simp] theorem boolMixed_false (p : ℝ) : boolMixed p false = p := rfl
+
+@[simp] theorem boolMixed_true (p : ℝ) : boolMixed p true = 1 - p := rfl
+
+theorem boolMixed_sum_eq_one (p : ℝ) : ∑ b, boolMixed p b = 1 := by
+  simp only [Fintype.sum_bool, boolMixed_true, boolMixed_false]
+  linarith
+
+theorem IsMixedStrategy.bool_apply_false {x : Bool → ℝ} (hx : IsMixedStrategy x) :
+    x false = 1 - x true := by
+  have hsum : x true + x false = 1 := by simpa only [Fintype.sum_bool] using hx.sum_eq_one
+  linarith
+
+theorem IsMixedStrategy.bool_apply_true {x : Bool → ℝ} (hx : IsMixedStrategy x) :
+    x true = 1 - x false := by
+  linarith [hx.bool_apply_false]
+
+theorem isMixedStrategy_boolMixed_iff {p : ℝ} :
+    IsMixedStrategy (boolMixed p) ↔ 0 ≤ p ∧ p ≤ 1 := by
+  simp only [isMixedStrategy_iff, boolMixed_sum_eq_one, and_true, Bool.forall_bool,
+    boolMixed_false, boolMixed_true, sub_nonneg]
+
+theorem forall_pos_boolMixed_iff {p : ℝ} :
+    (∀ b, 0 < boolMixed p b) ↔ 0 < p ∧ p < 1 := by
+  simp only [Bool.forall_bool, boolMixed_false, boolMixed_true, sub_pos]
+
+theorem eq_boolMixed_of_isMixedStrategy {x : Bool → ℝ} (hx : IsMixedStrategy x) :
+    x = boolMixed (x false) := by
+  funext b
+  cases b
+  · rfl
+  · exact hx.bool_apply_true
+
+theorem boolMixed_injective : Function.Injective boolMixed := fun _ _ h => by
+  simpa using congrFun h false
 
 end Cslib.GameTheory

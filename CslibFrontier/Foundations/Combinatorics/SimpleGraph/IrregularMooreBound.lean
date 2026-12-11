@@ -12,12 +12,13 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Combinatorics.SimpleGraph.DegreeSum
 public import Mathlib.Combinatorics.SimpleGraph.Girth
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogSum
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Calculus.Deriv.Inv
 import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Convex.Deriv
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -88,10 +89,7 @@ open Finset
 private theorem mooreBound_two_mul_add_one_eq_add_sums (d : ℝ) (r : ℕ) :
     mooreBound d (2 * r + 1) =
       (∑ i ∈ range (r + 1), (d - 1) ^ i) + ∑ i ∈ range r, (d - 1) ^ i := by
-  rw [mooreBound_two_mul_add_one, sum_range_succ', pow_zero, add_comm _ (1 : ℝ), add_assoc,
-    ← sum_add_distrib, mul_sum]
-  congr 1
-  exact sum_congr rfl fun i _ => by rw [pow_succ]; ring
+  sum_ring [mooreBound_two_mul_add_one, sum_range_succ', pow_succ]
 
 /-! ### Convexity of `x ↦ x * log (x - 1)` on `[2, ∞)` -/
 
@@ -425,8 +423,7 @@ private theorem dwalkProb_pos (hmin : ∀ v, 2 ≤ G.degree v) (hD : 0 < Fintype
   | l + 1, w => by
     let p := dwalkSnocEquiv G l w
     have hdeg : (1 : ℝ) ≤ (G.degree (dwalkLast p.fst).snd : ℝ) - 1 := by
-      have : (2 : ℝ) ≤ G.degree (dwalkLast p.fst).snd := by exact_mod_cast hmin _
-      linarith
+      cast_linarith [hmin (dwalkLast p.fst).snd]
     exact mul_pos (dwalkProb_pos hmin hD p.fst) (inv_pos.mpr (by linarith))
 
 private def dwalkZeroEquiv (G : SimpleGraph V) : DWalk G 0 ≃ G.Dart where
@@ -445,9 +442,7 @@ private theorem sum_dwalkProb_last (hmin : ∀ v, 2 ≤ G.degree v) :
       (fun e => if e = f then (Fintype.card G.Dart : ℝ)⁻¹ else 0) (fun _ => rfl)).trans ?_
     simp
   | l + 1, f => by
-    have hdeg : (G.degree f.fst : ℝ) - 1 ≠ 0 := by
-      have : (2 : ℝ) ≤ G.degree f.fst := by exact_mod_cast hmin f.fst
-      linarith
+    have hdeg : (G.degree f.fst : ℝ) - 1 ≠ 0 := by cast_linarith [hmin f.fst]
     have hstep : (∑ w : DWalk G (l + 1) with dwalkLast w = f, dwalkProb w) =
         ∑ w : DWalk G l, if (dwalkLast w).snd = f.fst ∧ f.snd ≠ (dwalkLast w).fst then
           dwalkProb w * ((G.degree f.fst : ℝ) - 1)⁻¹ else 0 := by
@@ -513,9 +508,7 @@ private theorem sum_dwalkProb_mul_log (hmin : ∀ v, 2 ≤ G.degree v)
       zero_mul, sub_zero, mul_neg, ← mul_assoc, Fintype.card_congr (dwalkZeroEquiv G),
       mul_inv_cancel₀ hD0, one_mul]
   | l + 1 => by
-    have hdeg_pos (v : V) : (0 : ℝ) < (G.degree v : ℝ) - 1 := by
-      have : (2 : ℝ) ≤ G.degree v := by exact_mod_cast hmin v
-      linarith
+    have hdeg_pos (v : V) : (0 : ℝ) < (G.degree v : ℝ) - 1 := by cast_linarith [hmin v]
     have heqv := Fintype.sum_equiv (dwalkSnocEquiv G l)
       (fun w : DWalk G (l + 1) => dwalkProb w * Real.log (dwalkProb w))
       (fun p => (dwalkProb p.fst * ((G.degree (dwalkLast p.fst).snd : ℝ) - 1)⁻¹) *
@@ -587,7 +580,7 @@ private theorem card_dart_mul_pow_le_card_dwalk [Nonempty V] (hmin : ∀ v, 2 �
   have hlog : Real.log ((Fintype.card G.Dart : ℝ) * (d - 1) ^ l) ≤
       Real.log (Fintype.card (DWalk G l)) := by
     rw [Real.log_mul hD_pos.ne' hpow_pos.ne', Real.log_pow]
-    nlinarith [mul_le_mul_of_nonneg_left hj (Nat.cast_nonneg l)]
+    cast_nlinarith [hj]
   exact (Real.log_le_log_iff (mul_pos hD_pos hpow_pos) hW_pos).mp hlog
 
 omit [DecidableEq V] in
@@ -680,12 +673,9 @@ theorem mooreBound_le_card_of_le_egirth {V : Type*} [Fintype V] (G : SimpleGraph
           simp [W', Fintype.card_subtype_compl, hcard]
         have hsum : (∑ v : W', (H'.degree v : ℝ)) =
             (∑ v : W, (H.degree v : ℝ)) - 2 * (H.degree u : ℝ) := by
-          have hcast : (∑ v : W', (H'.degree v : ℝ)) + 2 * (H.degree u : ℝ) =
-              ∑ v : W, (H.degree v : ℝ) := by exact_mod_cast sum_degree_induce_ne H u
-          linarith
+          cast_linarith [sum_degree_induce_ne H u]
         have hsum_ge : d * Fintype.card W ≤ ∑ v : W, (H.degree v : ℝ) :=
           (le_div_iff₀ (Nat.cast_pos.mpr hn_pos)).mp hHavg
-        have hdu : (H.degree u : ℝ) ≤ 1 := by exact_mod_cast Nat.le_of_lt_succ hu
         have hn2 : 2 ≤ n := by
           by_contra hlt
           have hn1 : Fintype.card W = 1 := by omega
@@ -697,10 +687,9 @@ theorem mooreBound_le_card_of_le_egirth {V : Type*} [Fintype V] (G : SimpleGraph
           rw [hcard', hcard, Nat.cast_sub (by omega : 1 ≤ n), Nat.cast_one]
         have hW'_pos : (0 : ℝ) < Fintype.card W' := by
           rw [hcard'_cast, hcard]
-          have : (2 : ℝ) ≤ n := by exact_mod_cast hn2
-          linarith
+          cast_linarith
         have havg' : d ≤ (∑ v : W', (H'.degree v : ℝ)) / Fintype.card W' := by
-          rw [le_div_iff₀ hW'_pos, hsum, hcard'_cast]; linarith
+          rw [le_div_iff₀ hW'_pos, hsum, hcard'_cast]; cast_linarith [Nat.le_of_lt_succ hu]
         have hg' : (g : ℕ∞) ≤ H'.egirth :=
           hHg.trans (IsContained.egirth_le ⟨(Embedding.induce {x : W | x ≠ u}).toCopy⟩)
         exact (ih (n - 1) (by omega) H' hcard' havg' hg').trans (Nat.cast_le.mpr (by omega))
