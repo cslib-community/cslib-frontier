@@ -80,39 +80,12 @@ private def shareEquiv (V : Type*) : Bool × V ≃ Share V where
 @[expose] def oddBranches (n : ℕ) : Finset (Branch n) :=
   univ.filter fun S => Odd S.val.card
 
-/-- The activation pattern visible to all parties except `j`. -/
-@[expose] def pattern (j : Fin (n + 1)) (S : Finset (Fin (n + 1))) : Finset (Others j) :=
-  univ.filter fun i => i.val ∈ S
-
-/-- Embed a visible pattern back into the complete party set. -/
-private def liftPattern (j : Fin (n + 1)) (R : Finset (Others j)) :
-    Finset (Fin (n + 1)) := R.image Subtype.val
-
-@[simp] theorem mem_pattern (j : Fin (n + 1)) (S : Finset (Fin (n + 1)))
-    (i : Others j) : i ∈ pattern j S ↔ i.val ∈ S := by simp [pattern]
-
-@[simp] private theorem mem_liftPattern (j : Fin (n + 1)) (R : Finset (Others j))
-    (i : Others j) : i.val ∈ liftPattern j R ↔ i ∈ R := by
-  simp [liftPattern, Subtype.val_injective.eq_iff]
-
-@[simp] private theorem omitted_not_mem_liftPattern (j : Fin (n + 1)) (R : Finset (Others j)) :
-    j ∉ liftPattern j R := by
-  simp only [liftPattern, mem_image, not_exists, not_and]
-  exact fun i _ h => i.property h
-
-/-- A visible pattern has the same cardinality after embedding. -/
-private theorem card_liftPattern (j : Fin (n + 1)) (R : Finset (Others j)) :
-    (liftPattern j R).card = R.card := card_image_of_injective _ Subtype.val_injective
-
 /-- Two full patterns with identical visible parts and parity are identical. -/
 private theorem eq_of_pattern_parity (j : Fin (n + 1)) {S S' : Finset (Fin (n + 1))}
-    (h : pattern j S = pattern j S') (hp : Odd S.card ↔ Odd S'.card) : S = S' := by
+    (h : S.subtype (· ≠ j) = S'.subtype (· ≠ j)) (hp : Odd S.card ↔ Odd S'.card) : S = S' := by
   have he : S.erase j = S'.erase j := by
-    ext i
-    by_cases hi : i = j
-    · simp [hi]
-    · have hh := congrArg (fun R => (⟨i, hi⟩ : Others j) ∈ R) h
-      simpa [hi, ne_comm] using (Iff.of_eq hh)
+    simpa only [subtype_map, filter_ne'] using
+      congrArg (fun R => R.map (Function.Embedding.subtype (· ≠ j))) h
   have hj : j ∈ S ↔ j ∈ S' := by
     have hc := congrArg Finset.card he
     by_cases hs : j ∈ S <;> by_cases hs' : j ∈ S'
@@ -137,13 +110,14 @@ private theorem eq_of_pattern_parity (j : Fin (n + 1)) {S S' : Finset (Fin (n + 
 /-- Complete a visible pattern with prescribed parity by choosing the omitted tag. -/
 private def completePattern (j : Fin (n + 1)) (R : Finset (Others j)) (odd : Bool) :
     Finset (Fin (n + 1)) :=
-  if (Odd R.card ↔ odd = true) then liftPattern j R else insert j (liftPattern j R)
+  let lifted := R.map (Function.Embedding.subtype (· ≠ j))
+  if (Odd R.card ↔ odd = true) then lifted else insert j lifted
 
 /-- Completing a pattern does not change its visible part. -/
 @[simp] private theorem pattern_completePattern (j : Fin (n + 1)) (R : Finset (Others j))
-    (odd : Bool) : pattern j (completePattern j R odd) = R := by
+    (odd : Bool) : (completePattern j R odd).subtype (· ≠ j) = R := by
   ext i
-  simp only [mem_pattern, completePattern]
+  simp only [Finset.mem_subtype, completePattern]
   split_ifs <;> simp [i.property]
 
 /-- Completion has exactly the specified parity. -/
@@ -151,9 +125,10 @@ private def completePattern (j : Fin (n + 1)) (R : Finset (Others j)) (odd : Boo
     (odd : Bool) : Odd (completePattern j R odd).card ↔ odd = true := by
   simp only [completePattern]
   split_ifs with h
-  · simpa only [card_liftPattern] using h
-  · rw [card_insert_of_notMem (omitted_not_mem_liftPattern j R), card_liftPattern,
-      Nat.odd_add_one]
+  · simpa only [Finset.card_map] using h
+  · have hj : j ∉ R.map (Function.Embedding.subtype (· ≠ j)) :=
+      notMem_map_subtype_of_not_property R (by simp)
+    rw [card_insert_of_notMem hj, Finset.card_map, Nat.odd_add_one]
     tauto
 
 /-- Completion is nonempty exactly when it can be an ambient branch. -/
@@ -161,9 +136,9 @@ private theorem completePattern_nonempty (j : Fin (n + 1)) (R : Finset (Others j
     (odd : Bool) (h : R.Nonempty ∨ odd = true) : (completePattern j R odd).Nonempty := by
   rcases h with h | h
   · obtain ⟨i, hi⟩ := h
-    have := (mem_pattern j (completePattern j R odd) i).mp
+    have hi' : i.val ∈ completePattern j R odd := Finset.mem_subtype.mp
       (by simpa only [pattern_completePattern] using hi)
-    exact ⟨i, this⟩
+    exact ⟨i, hi'⟩
   · have ho := (odd_completePattern j R odd).mpr h
     by_contra he
     rw [not_nonempty_iff_eq_empty.mp he, card_empty] at ho
@@ -174,7 +149,7 @@ theorem card_oddBranches (n : ℕ) : (oddBranches n).card = 2 ^ n := by
   classical
   let j := Fin.last n
   have hcard : (oddBranches n).card = (univ : Finset (Finset (Others j))).card := by
-    apply card_bij (fun S _ => pattern j S.val)
+    apply card_bij (fun S _ => S.val.subtype (· ≠ j))
     · simp
     · intro S hS S' hS' h
       apply Subtype.ext
@@ -282,24 +257,24 @@ private def viewEquiv (V : Type*) (j : Fin (n + 1)) :
 /-- Joint observation of every party except `j`. This records every share and tag. -/
 @[expose] def view [Field V] (γ : Fin (n + 1) → V) (m : V) (j : Fin (n + 1))
     (k : Key V n) : View V j :=
-  ⟨pattern j k.branch.val, fun i => (share γ m k i.val).value⟩
+  ⟨k.branch.val.subtype (· ≠ j), fun i => (share γ m k i.val).value⟩
 
 /-- A nonempty activation set invisible to the coalition is exactly the omitted singleton. -/
 private theorem pattern_eq_empty_iff (j : Fin (n + 1)) (S : Branch n) :
-    pattern j S.val = ∅ ↔ S.val = {j} := by
+    S.val.subtype (· ≠ j) = ∅ ↔ S.val = {j} := by
   constructor
   · intro h
     apply subset_antisymm
     · intro i hi
       by_cases hij : i = j
       · simp [hij]
-      · have hm : (⟨i, hij⟩ : Others j) ∈ pattern j S.val := by simpa using hi
+      · have hm : (⟨i, hij⟩ : Others j) ∈ S.val.subtype (· ≠ j) := by simpa using hi
         rw [h] at hm
         exact False.elim (notMem_empty _ hm)
     · obtain ⟨i, hi⟩ := S.property
       have hij : i = j := by
         by_contra hij
-        have hm : (⟨i, hij⟩ : Others j) ∈ pattern j S.val := by simpa using hi
+        have hm : (⟨i, hij⟩ : Others j) ∈ S.val.subtype (· ≠ j) := by simpa using hi
         rw [h] at hm
         exact notMem_empty _ hm
       simpa [hij] using hi
@@ -312,12 +287,13 @@ theorem view_injective_on [Field V] [Fintype V] [DecidableEq V]
     (γ : Fin (n + 1) → V) (m : V) (j : Fin (n + 1)) (T : Finset (Index V n)) :
     Set.InjOn (view γ m j) (OddSources.keys (oddBranches n) T) := by
   intro k hk k' hk' h
-  have hp : pattern j k.branch.val = pattern j k'.branch.val := congrArg View.active h
+  have hp : k.branch.val.subtype (· ≠ j) = k'.branch.val.subtype (· ≠ j) :=
+    congrArg View.active h
   have hu : k.index = k'.index := by
     apply padProjection_injective j
     funext i
     have hm : i.val ∈ k.branch.val ↔ i.val ∈ k'.branch.val := by
-      simpa only [mem_pattern] using
+      simpa only [Finset.mem_subtype] using
         Iff.of_eq (congrArg (fun R => i ∈ R) hp)
     have hz := congrFun (congrArg View.values h) i
     simp only [view, share] at hz
@@ -346,9 +322,9 @@ private theorem view_mem_viewKeys [Field V] [Fintype V] [DecidableEq V]
     (γ : Fin (n + 1) → V) (m : V) (j : Fin (n + 1)) (T : Finset (Index V n))
     (k : Key V n) (hk : k ∈ OddSources.keys (oddBranches n) T) :
     view γ m j k ∈ viewKeys j T := by
-  by_cases hp : (pattern j k.branch.val).Nonempty
+  by_cases hp : ((k.branch.val.subtype (· ≠ j))).Nonempty
   · simp [viewKeys, view, hp]
-  · have he : pattern j k.branch.val = ∅ := not_nonempty_iff_eq_empty.mp hp
+  · have he : (k.branch.val.subtype (· ≠ j)) = ∅ := not_nonempty_iff_eq_empty.mp hp
     have hs := (pattern_eq_empty_iff j k.branch).mp he
     have ht : k.index ∈ T := by
       have hh := (OddSources.mem_keys (oddBranches n) T k).mp hk
@@ -387,7 +363,7 @@ private theorem exists_key_of_mem_viewKeys [Field V] [Fintype V] [DecidableEq V]
     · exact pattern_completePattern j x.active _
     · funext i
       have hi : i.val ∈ S.val ↔ i ∈ x.active := by
-        rw [← mem_pattern, show pattern j S.val = x.active from
+        rw [← Finset.mem_subtype, show S.val.subtype (· ≠ j) = x.active from
           pattern_completePattern j x.active _]
       have hui := congrFun hu i
       simp only [padProjection] at hui

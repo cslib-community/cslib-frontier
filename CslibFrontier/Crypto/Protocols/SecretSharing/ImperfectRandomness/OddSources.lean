@@ -132,7 +132,8 @@ theorem keys_nonempty [Nonempty I] (A : Finset B) (hA : A.Nonempty)
   PMF.uniformOfFinset (keys A T) (keys_nonempty A hA hAc T)
 
 /-- Summation over an actual source, grouped by index and branch class. -/
-theorem sum_keys (A : Finset B) (T : Finset I) (f : Key B I → ℝ) :
+private theorem sum_keys {M : Type*} [AddCommMonoid M]
+    (A : Finset B) (T : Finset I) (f : Key B I → M) :
     (∑ k ∈ keys A T, f k) =
       ∑ i, if i ∈ T then ∑ b ∈ A, f ⟨b, i⟩ else ∑ b ∈ univ \ A, f ⟨b, i⟩ := by
   rw [keys_eq_map_union_product, sum_map,
@@ -338,16 +339,11 @@ theorem no_string_extractor [Nonempty I] (A : Finset B) (hA : A.Nonempty)
   ∑ i ∈ S, if i ∈ T then A.card else (univ \ A).card
 
 /-- The index counts of any partition add to the full support size. -/
-theorem indexCount_add_compl (A : Finset B) (T S : Finset I) :
+private theorem indexCount_add_compl (A : Finset B) (T S : Finset I) :
     indexCount A T S + indexCount A T (univ \ S) = (keys A T).card := by
   rw [add_comm, indexCount, indexCount, sum_sdiff (subset_univ S)]
-  have hs := sum_keys A T (fun _ => (1 : ℝ))
-  simp only [sum_const, nsmul_eq_mul, mul_one] at hs
-  have he : (∑ i, if i ∈ T then (A.card : ℝ) else ((univ \ A).card : ℝ)) =
-      ((∑ i, if i ∈ T then A.card else (univ \ A).card : ℕ) : ℝ) := by
-    simp only [Nat.cast_sum, Nat.cast_ite]
-  rw [he] at hs
-  exact_mod_cast hs.symm
+  simpa using
+    (sum_keys A T (fun _ => (1 : ℕ))).symm
 
 /-- Boolean index extractors have probability equal to a normalized index count. -/
 theorem source_index_probability [Nonempty I] (A : Finset B) (hA : A.Nonempty)
@@ -371,7 +367,7 @@ theorem source_index_probability [Nonempty I] (A : Finset B) (hA : A.Nonempty)
 
 omit [Fintype I] in
 /-- Bounds on the count of source keys at a set of indices. -/
-theorem indexCount_bounds (A : Finset B) (T S : Finset I) (a : ℕ)
+private theorem indexCount_bounds (A : Finset B) (T S : Finset I) (a : ℕ)
     (ha : a ≤ A.card ∧ A.card ≤ a + 1)
     (hac : a ≤ (univ \ A).card ∧ (univ \ A).card ≤ a + 1) :
     a * S.card ≤ indexCount A T S ∧ indexCount A T S ≤ (a + 1) * S.card := by

@@ -350,7 +350,7 @@ private theorem binary_construction (n b : ℕ) (hn : 2 ≤ n) (hb : n < 2 ^ b) 
 
 
 /-- The generic odd-branch constant is exactly the constant in Theorem 4.1. -/
-theorem extraction_constant {n : ℕ} (hn : 2 ≤ n) :
+private theorem extraction_constant {n : ℕ} (hn : 2 ≤ n) :
     (1 : ℝ) / (2 * Fintype.card (Branch n)) = 1 / (4 * (n : ℝ) - 2) := by
   rw [card_branch hn, Nat.cast_sub (by omega), Nat.cast_mul, Nat.cast_ofNat, Nat.cast_one]
   congr 1
