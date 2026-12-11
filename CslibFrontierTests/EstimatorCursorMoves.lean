@@ -339,10 +339,12 @@ example :
       replayRowPlace badDefault ((arg none 0).current, none) = some 7 ∧
       ((resolveUpdateController 3 0 1 1 4).script readExplicit).run oracle 5 = (.inr zeroDig, 5) ∧
       readDefault.expressionEnabled 0 1 4 quarter quarter.root.2 = false ∧
+      ({ readDefault with replayedPlace := some ⟨0, false⟩ } : Parameters 3 1).expressionEnabled
+        0 1 1024 quarter quarter.root.2 = false ∧
       (arg (some 7) 0).clampShift = (arg none 0).clampShift + 4 ∧
       ((clampController 3 1 4).script (arg none 1)).run oracle 5 = (.inr zeroDig, 5) := by
   intro task row inv arg oracle invalid badExplicit badDefault readExplicit readDefault quarter
-  refine ⟨rfl, rfl, rfl, rfl, rfl, ?_, rfl, rfl⟩
+  refine ⟨rfl, rfl, rfl, rfl, rfl, ?_, rfl, rfl, rfl⟩
   cases h : readDefault.expressionEnabled 0 1 4 quarter quarter.root.2 with
   | false => rfl
   | true =>
