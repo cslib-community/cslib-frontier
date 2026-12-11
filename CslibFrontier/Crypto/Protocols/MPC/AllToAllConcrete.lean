@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.Broadcast
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 
 /-!
 # Concrete Communication Budgets, Closeness, and Separations for `MPC.AllToAll` and `Broadcast`
@@ -22,19 +23,18 @@ and `CslibFrontier/Crypto/Protocols/MPC/Broadcast.lean` with exact round/communi
 budgets, `Received` non-interference, `CloseTo` world stability, and sharp point-to-point vs
 broadcast equivocation and coalition-inbox separations:
 
-1. **Concrete round, communication, and oracle-cost formulas (`allPairs_length`,
-   `allToAllSchedule_length`, `mem_allPairs`, `allPairs_receiver_count`,
+1. **Concrete round, communication, and oracle-cost formulas (`allPairs_length`, `mem_allPairs`,
    `receivedScheduleOfInbox_eq_iff`, `receivedAt`, `receivedAt_receivedScheduleOfInbox`,
    `isCostBounded_msgStepsWith_run`, `isCostBounded_oracleBroadcastProtocol_run`):**
-   * `allPairs m` and `allToAllSchedule m Msg` have exact length `m * m`, contain every ordered pair
-     `(s, r) : Fin m × Fin m`, and deliver exactly `m` incoming rounds to each receiver `i : Fin m`.
+   * `allPairs m` has exact length `m * m` and contains every ordered pair `(s, r) : Fin m × Fin m`.
    * Party `i`'s `Received` transcript `receivedScheduleOfInbox i inbox L` ignores messages
      to `r ≠ i` (`receivedScheduleOfInbox_eq_iff`), while `receivedAt` recovers each sender's
      payload along `allPairs m`.
    * Running `msgStepsWith` (and hence `allToAllStepsWith` and `broadcastSteps`) costs `0` queries
      and `0` private samples under arbitrary `OracleComp.IsCostBounded` cost functions, while
-     `oracleBroadcastProtocol op query payload finish` costs exact
-     `cost (.inr ⟨op, fun i => query i (x i)⟩)`.
+     `oracleBroadcastProtocol op query payload finish` performs at most one external call
+     `(.inr ⟨op, fun i => query i (x i)⟩)` and zero private coin samples, satisfying
+     `OracleComp.IsCostBounded cost _ n ↔ cost (.inr ⟨op, fun i => query i (x i)⟩) ≤ n`.
 2. **Coalition non-interference, broadcast characterization, and `CloseTo` stability
    (`allToAllStepsWith_restrict_evalWith_eq_of_eq_on`,
    `allToAllStepsWith_restrict_indistinguishableWithin`,
@@ -80,9 +80,7 @@ broadcast equivocation and coalition-inbox separations:
 ## Main results
 
 * `Cslib.Crypto.Protocols.MPC.allPairs_length`,
-  `Cslib.Crypto.Protocols.MPC.allToAllSchedule_length`,
-  `Cslib.Crypto.Protocols.MPC.mem_allPairs`,
-  `Cslib.Crypto.Protocols.MPC.allPairs_receiver_count`
+  `Cslib.Crypto.Protocols.MPC.mem_allPairs`
 * `Cslib.Crypto.Protocols.MPC.receivedScheduleOfInbox_eq_iff`,
   `Cslib.Crypto.Protocols.MPC.receivedAt_receivedScheduleOfInbox`
 * `Cslib.Crypto.Protocols.MPC.isCostBounded_msgStepsWith_run`,
@@ -108,7 +106,7 @@ open scoped ENNReal NNReal
 /-! ### Round, communication, and `Received` projection formulas -/
 
 /-- Exact total ordered-pair count `(allPairs m).length = m * m`. -/
-theorem allPairs_length (m : ℕ) : (allPairs m).length = m * m := by
+@[simp] theorem allPairs_length (m : ℕ) : (allPairs m).length = m * m := by
   rw [allPairs, List.length_flatMap]
   have hmap :
       (List.finRange m).map (fun s => ((List.finRange m).map fun r => (s, r)).length) =
@@ -116,44 +114,10 @@ theorem allPairs_length (m : ℕ) : (allPairs m).length = m * m := by
     simp only [List.length_map, List.length_finRange, List.map_const']
   rw [hmap, List.sum_replicate, smul_eq_mul]
 
-/-- Exact round count `(allToAllSchedule m Msg).length = m * m`. -/
-theorem allToAllSchedule_length (m : ℕ) {spec : MultiOracleSpec} (Msg : Type) :
-    (allToAllSchedule m (spec := spec) Msg).length = m * m :=
-  (List.length_map _).trans (allPairs_length m)
-
 /-- Every ordered sender-receiver pair `p : Fin m × Fin m` appears in `allPairs m`. -/
 theorem mem_allPairs {m : ℕ} (p : Fin m × Fin m) : p ∈ allPairs m := by
   simp only [allPairs, List.mem_flatMap, List.mem_map, List.mem_finRange, true_and]
   exact ⟨p.1, p.2, rfl⟩
-
-private theorem countP_flatMap {α β : Type*} (l : List α) (f : α → List β) (p : β → Bool) :
-    (l.flatMap f).countP p = (l.map fun x => (f x).countP p).sum := by
-  induction l with
-  | nil => rfl
-  | cons a l ih => simp only [List.flatMap_cons, List.countP_append, List.map_cons,
-      List.sum_cons, ih]
-
-/-- Along `allPairs m`, every receiver `i : Fin m` receives exactly `m` messages. -/
-theorem allPairs_receiver_count (m : ℕ) (i : Fin m) :
-    (allPairs m).countP (fun p => decide (p.2 = i)) = m := by
-  rw [allPairs, countP_flatMap]
-  have hrow (s : Fin m) :
-      ((List.finRange m).map fun r => (s, r)).countP (fun p => decide (p.2 = i)) = 1 := by
-    rw [List.countP_map]
-    change (List.finRange m).countP (· == i) = 1
-    have hnd : ((List.finRange m).filter (· == i)).Nodup := (List.nodup_finRange m).filter _
-    have hset : ((List.finRange m).filter (· == i)).toFinset = {i} := by
-      ext x
-      simp only [List.mem_toFinset, List.mem_filter, List.mem_finRange, true_and,
-        beq_iff_eq, Finset.mem_singleton]
-    rw [List.countP_eq_length_filter, ← List.toFinset_card_of_nodup hnd, hset,
-      Finset.card_singleton]
-  have hmap :
-      (List.finRange m).map
-          (fun s => ((List.finRange m).map fun r => (s, r)).countP (fun p => decide (p.2 = i))) =
-        List.replicate m 1 := by
-    simp only [hrow, List.map_const', List.length_finRange]
-  rw [hmap, List.sum_replicate, smul_eq_mul, mul_one]
 
 /-- Non-interference characterization of `receivedScheduleOfInbox` along any pair schedule `L`:
 party `i`'s transcripts for `inbox₁` and `inbox₂` coincide iff `inbox₁` and `inbox₂` agree on
@@ -226,50 +190,35 @@ theorem isCostBounded_msgStepsWith_run {m : ℕ} {spec : MultiOracleSpec} {Msg :
     rw [Steps.run_mapState, ← Nat.add_zero 0]
     exact (ih _).bind fun _ => OracleComp.IsCostBounded.pure _ 0
 
-private theorem pi_pure_eq {m : ℕ} {ι : Type*} {spec : OracleSpec ι} {α : Fin m → Type*}
-    (a : (i : Fin m) → α i) :
-    OracleComp.pi (spec := spec) (fun i => pure (a i)) = pure a := by
-  induction m with
-  | zero => exact congrArg pure (funext fun i => i.elim0)
-  | succ m ih =>
-    rw [OracleComp.pi_succ, pure_bind, ih (fun i => a i.succ), map_pure]
-    exact congrArg pure (funext fun i => by cases i using Fin.cases <;> rfl)
-
 /-- Running `oracleBroadcastProtocol op query payload finish` on input `x` uses zero private coin
-samples and makes exactly one oracle call `(.inr ⟨op, fun i => query i (x i)⟩)`, yielding exact
-`OracleComp.IsCostBounded` budget `cost (.inr ⟨op, fun i => query i (x i)⟩)`. -/
+samples and makes at most one oracle call `(.inr ⟨op, fun i => query i (x i)⟩)`: it satisfies
+`OracleComp.IsCostBounded cost _ n` iff `cost (.inr ⟨op, fun i => query i (x i)⟩) ≤ n`. -/
 theorem isCostBounded_oracleBroadcastProtocol_run {spec : MultiOracleSpec} (op : spec.Op)
     {Input Msg Out : Type} [AddCommMonoid Msg]
     (cost : (ℕ ⊕ Σ op' : spec.Op, (s : Fin (spec.arity op')) → spec.Query op' s) → ℕ)
     (query : (i : Fin (spec.arity op)) → Input → spec.Query op i)
     (payload : (i : Fin (spec.arity op)) → Input → spec.Answer op i → Msg)
     (finish : (i : Fin (spec.arity op)) → (Fin (spec.arity op) → Msg) → spec.Answer op i → Out)
-    (x : Fin (spec.arity op) → Input) :
+    (x : Fin (spec.arity op) → Input) (n : ℕ) :
     OracleComp.IsCostBounded cost
-      ((oracleBroadcastProtocol op query payload finish).run x)
-      (cost (.inr ⟨op, fun i => query i (x i)⟩)) := by
+      ((oracleBroadcastProtocol op query payload finish).run x) n ↔
+      cost (.inr ⟨op, fun i => query i (x i)⟩) ≤ n := by
   dsimp only [Protocol.run, Protocol.sampleCoins, Protocol.steps, oracleBroadcastProtocol]
-  rw [pi_pure_eq (fun _ => ()), ProbOracleComp.sample_pure, pure_bind]
+  rw [OracleComp.pi_pure, ProbOracleComp.sample_pure, pure_bind]
   dsimp only [Steps.run]
+  refine ⟨fun h => (OracleComp.IsCostBounded.liftBind_iff.mp h).1, fun hle => ?_⟩
   have hq :
       OracleComp.IsCostBounded cost
         (ProbOracleComp.query (spec := spec.toOracleSpec) ⟨op, fun i => query i (x i)⟩)
         (cost (.inr ⟨op, fun i => query i (x i)⟩)) :=
     OracleComp.IsCostBounded.query (cost := cost) (.inr ⟨op, fun i => query i (x i)⟩)
-  rw [← Nat.add_zero (cost (.inr ⟨op, fun i => query i (x i)⟩)),
-    ← Nat.add_zero (cost (.inr ⟨op, fun i => query i (x i)⟩))]
-  refine (hq.bind fun _ => ?_).bind fun _ => OracleComp.IsCostBounded.pure _ 0
-  rw [← Nat.add_zero 0, broadcastSteps, allToAllStepsWith, Steps.run_mapState]
+  refine ((hq.bind (m := 0) fun _ => ?_).bind (m := 0) fun _ =>
+    OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+  rw [broadcastSteps, allToAllStepsWith, Steps.run_mapState, ← Nat.add_zero 0]
   exact (isCostBounded_msgStepsWith_run cost _ _ (allPairs (spec.arity op)) _).bind fun _ =>
     OracleComp.IsCostBounded.pure _ 0
 
 /-! ### Coalition non-interference, broadcast characterization, and `CloseTo` stability -/
-
-private theorem eq_advantage_le_zero_of_pmf_eq {α : Type} (p q : PMF α) (hpq : p = q)
-    (D : α → ProbComp Bool) :
-    Game.advantage (p.bind fun r => ProbComp.eval (D r))
-      (q.bind fun r => ProbComp.eval (D r)) ≤ 0 := by
-  rw [hpq, Game.advantage_self]
 
 /-- **Coalition non-interference for `allToAllStepsWith`:** messages sent to honest parties `r ∉ I`
 do not appear in coalition `I`'s received transcript distribution, even across distinct `finish`
@@ -292,8 +241,9 @@ theorem allToAllStepsWith_restrict_evalWith_eq_of_eq_on {m : ℕ} {spec : MultiO
 
 /-- **Concrete `0`-error coalition non-interference (`Game.IndistinguishableWithin`):**
 over arbitrary `{Resource : Type*}` and arbitrary `Within`, no distinguisher observing only
-coalition `I`'s views can distinguish two `allToAllStepsWith` runs whose messages to `r ∈ I`
-coincide, regardless of differences on honest receivers `r ∉ I` or oracle worlds `W₁, W₂`. -/
+coalition `I`'s received transcripts can distinguish two `allToAllStepsWith` runs whose messages
+to `r ∈ I` coincide, regardless of differences on honest receivers `r ∉ I` or oracle worlds
+`W₁, W₂`. -/
 theorem allToAllStepsWith_restrict_indistinguishableWithin {Resource : Type*} {m : ℕ}
     {spec : MultiOracleSpec} {Msg : Type} [AddCommMonoid Msg]
     {State : ℕ → Fin m → Type} {Out₁ Out₂ : ℕ → Fin m → Type}
@@ -313,11 +263,10 @@ theorem allToAllStepsWith_restrict_indistinguishableWithin {Resource : Type*} {m
       (fun D κ =>
         (((allToAllStepsWith m (send₂ κ) (finish₂ κ)).evalWith (W₂ κ) (st κ)).map
           I.restrict).bind (fun r => ProbComp.eval (D κ r)))
-      Within (fun _ _ => 0) := fun κ _ D _ =>
-  eq_advantage_le_zero_of_pmf_eq _ _
-    (allToAllStepsWith_restrict_evalWith_eq_of_eq_on (send₁ κ) (send₂ κ) (finish₁ κ) (finish₂ κ)
-      (W₁ κ) (W₂ κ) (st κ) I (hI κ))
-    (D κ)
+      Within (fun _ _ => 0) := fun κ _ D _ => by
+  dsimp only
+  rw [allToAllStepsWith_restrict_evalWith_eq_of_eq_on (send₁ κ) (send₂ κ) (finish₁ κ) (finish₂ κ)
+    (W₁ κ) (W₂ κ) (st κ) I (hI κ), Game.advantage_self]
 
 /-- **Receiver-independence characterization of `broadcastSteps`:** `allToAllStepsWith` matches
 some `broadcastSteps m payload finish` under `evalWith W st` iff every sender sends the same value
@@ -334,17 +283,8 @@ theorem exists_broadcastSteps_evalWith_eq_iff {m : ℕ} {spec : MultiOracleSpec}
   constructor
   · rintro ⟨payload, heq⟩ s r₁ r₂
     rw [evalWith_allToAllStepsWith, evalWith_broadcastSteps] at heq
-    have hfun : (fun i => receivedScheduleOfInbox (spec := spec) i
-        (fun s => send s (st s) i) (allPairs m)) =
-        (fun i => receivedScheduleOfInbox (spec := spec) i
-          (fun s => payload s (st s)) (allPairs m)) := by
-      by_contra hne
-      have hpt := congrArg (fun μ => μ (fun i => receivedScheduleOfInbox (spec := spec) i
-        (fun s => send s (st s) i) (allPairs m))) heq
-      simp only [PMF.pure_apply, ↓reduceIte] at hpt
-      split_ifs at hpt with h2
-      · exact hne h2
-      · exact one_ne_zero hpt
+    have hfun := Set.singleton_eq_singleton_iff.mp
+      (by simpa only [PMF.support_pure] using congrArg PMF.support heq)
     have h1 := ((receivedScheduleOfInbox_eq_iff (spec := spec) r₁ _ _ (allPairs m)).mp
       (congrFun hfun r₁)) (s, r₁) (mem_allPairs (s, r₁)) rfl
     have h2 := ((receivedScheduleOfInbox_eq_iff (spec := spec) r₂ _ _ (allPairs m)).mp
@@ -389,13 +329,17 @@ theorem allToAllStepsWith_indistinguishableWithin_broadcast {Resource : Type*} {
         ((broadcastSteps m (payload κ) (finish₂ κ)).evalWith (W₂ κ) (st κ)).bind
           (fun r => ProbComp.eval (D κ r)))
       Within (fun _ _ => 0) := fun κ _ D _ => by
-  refine eq_advantage_le_zero_of_pmf_eq _ _ ?_ (D κ)
-  rw [evalWith_allToAllStepsWith, evalWith_broadcastSteps]
-  refine congrArg PMF.pure (funext fun i => ?_)
-  rw [receivedScheduleOfInbox_eq_iff]
-  intro p _ hp
-  rw [← hp]
-  exact hEq κ p.1 p.2
+  have hpq :
+      (allToAllStepsWith m (send κ) (finish₁ κ)).evalWith (W₁ κ) (st κ) =
+        (broadcastSteps m (payload κ) (finish₂ κ)).evalWith (W₂ κ) (st κ) := by
+    rw [evalWith_allToAllStepsWith, evalWith_broadcastSteps]
+    refine congrArg PMF.pure (funext fun i => ?_)
+    rw [receivedScheduleOfInbox_eq_iff]
+    intro p _ hp
+    rw [← hp]
+    exact hEq κ p.1 p.2
+  dsimp only
+  rw [hpq, Game.advantage_self]
 
 /-- **Statistical world-perturbation bound for `oracleBroadcastProtocol`:** two oracle worlds within
 statistical distance `ε` at `(fun i => query i (x i))` induce `(views, outputs)` distributions
@@ -445,7 +389,7 @@ theorem oracleBroadcastProtocol_indistinguishableWithin_of_closeTo {Resource : T
       ((oracleBroadcastProtocol op query payload finish).realJoint (W₂ κ) I (x κ)) (ε κ) := by
     dsimp only [Protocol.realJoint]
     exact hev.map _
-  exact Game.closeTo_iff_advantage_le.mp (hreal.bind_left fun r => ProbComp.eval (D κ r))
+  exact Game.advantage_bind_le_of_closeTo hreal _
 
 /-- **`semiHonestAdvantage` world-perturbation bound for `oracleBroadcastProtocol`:** shifting the
 world `W₁ ↦ W₂` by statistical distance `ε` at `op` adds at most `ε` to `semiHonestAdvantage`. -/
@@ -474,13 +418,7 @@ theorem semiHonestAdvantage_oracleBroadcastProtocol_le_add {spec : MultiOracleSp
       ((oracleBroadcastProtocol op query payload finish).realJoint W₁ I x)
       ((oracleBroadcastProtocol op query payload finish).realJoint W₂ I x) ε :=
     (oracleBroadcastProtocol_evalWith_closeTo op query payload finish W₁ W₂ x hclose).map _
-  have hle :
-      Game.advantage
-        (((oracleBroadcastProtocol op query payload finish).realJoint W₁ I x).bind
-          fun r => ProbComp.eval (D r))
-        (((oracleBroadcastProtocol op query payload finish).realJoint W₂ I x).bind
-          fun r => ProbComp.eval (D r)) ≤ ε :=
-    Game.closeTo_iff_advantage_le.mp (hreal.bind_left fun r => ProbComp.eval (D r))
+  have hle := Game.advantage_bind_le_of_closeTo hreal (fun r => ProbComp.eval (D r))
   dsimp only [semiHonestAdvantage]
   exact (Game.advantage_triangle _ _ _).trans (add_le_add le_rfl hle)
 

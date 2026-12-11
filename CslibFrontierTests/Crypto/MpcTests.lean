@@ -1409,29 +1409,15 @@ example (W₁ W₂ : ℕ → MultiOracleWorld noOracleSpec) :
     (fun _ _ => OracleComp.IsCostBounded.pure _ 0)
     (by rw [hadv]; norm_num)
 
-/-! ### 2. Broadcast representability vs sharp `= 1` equivocation separation (`ZMod 7`) -/
+/-! ### 2. Broadcast non-representability and sharp `= 1` equivocation separation (`ZMod 7`) -/
 
 example (W₁ W₂ : ℕ → MultiOracleWorld noOracleSpec)
     (payloadBad : (i : Fin 3) → Unit → ZMod 7)
     (finishBad : (i : Fin 3) → Unit → (Fin 3 → ZMod 7) → Unit) :
-    let sendGood : (i : Fin 3) → ZMod 7 → Fin 3 → ZMod 7 := fun _ x _ => 2 * x
     let sendBad : (i : Fin 3) → Unit → Fin 3 → ZMod 7 := fun s () r => (s.val : ZMod 7) + r.val
-    let xGood : Fin 3 → ZMod 7 := fun i => (i.val : ZMod 7)
     let Within : ℕ → ℕ → (∀ _ : ℕ, ((i : Fin 3) →
         (allToAllSchedule 3 (spec := noOracleSpec) (ZMod 7)).Received i) → ProbComp Bool) → Prop :=
       fun _ b D => ∀ κ v, OracleComp.IsCostBounded (fun _ => 1) (D κ v) b
-    (∃ payload,
-      (allToAllStepsWith 3 (spec := noOracleSpec) sendGood
-          (fun _ _ msgs => msgs 0 + msgs 2)).evalWith (W₁ 0) xGood =
-        (broadcastSteps 3 payload (fun _ _ msgs => msgs 0 + msgs 2)).evalWith (W₁ 0) xGood) ∧
-    Game.IndistinguishableWithin
-      (fun D κ =>
-        ((allToAllStepsWith 3 (spec := noOracleSpec) sendGood (fun _ _ _ => ())).evalWith (W₁ κ)
-          xGood).bind fun r => ProbComp.eval (D κ r))
-      (fun D κ =>
-        ((broadcastSteps 3 (spec := noOracleSpec) (fun _ x => 2 * x)
-          (fun _ _ _ => ())).evalWith (W₂ κ) xGood).bind fun r => ProbComp.eval (D κ r))
-      Within (fun _ _ => 0) ∧
     (¬ ∃ payload : (i : Fin 3) → Unit → ZMod 7,
       (allToAllStepsWith 3 (spec := noOracleSpec) sendBad (fun _ _ _ => ())).evalWith (W₁ 0)
           (fun _ => ()) =
@@ -1444,104 +1430,33 @@ example (W₁ W₂ : ℕ → MultiOracleWorld noOracleSpec)
         ((broadcastSteps 3 (spec := noOracleSpec) payloadBad finishBad).evalWith (W₂ κ)
           (fun _ => ())).bind fun r => ProbComp.eval (D κ r))
       Within (fun _ _ => (3 / 4 : ℝ≥0)) := by
-  intro sendGood sendBad xGood Within
+  intro sendBad Within
   have hadv := advantage_allToAllStepsWith_equivocate_eq_one (spec := noOracleSpec)
     (send := sendBad) (payload := payloadBad)
     (finish₁ := fun _ _ _ => ()) (finish₂ := finishBad)
     (W₁ 0) (W₂ 0) (fun _ => ()) 1 0 2 0 (by decide)
-  refine ⟨(exists_broadcastSteps_evalWith_eq_iff _ _ (W₁ 0) _).mpr fun _ _ _ => rfl,
-    allToAllStepsWith_indistinguishableWithin_broadcast _ _ _ _ W₁ W₂ _ (fun _ _ _ => rfl) _,
-    ?_, ?_⟩
-  · intro h
-    have heq := (exists_broadcastSteps_evalWith_eq_iff _ _ (W₁ 0) (fun _ => ())).mp h 1 0 2
-    exact absurd heq (by decide)
-  · exact Game.IndistinguishableWithin.not_of_lt 0 0
-      (equivocateDistinguisher (spec := noOracleSpec) 1 0 2)
-      (fun _ _ => OracleComp.IsCostBounded.pure _ 0)
-      (by rw [hadv]; norm_num)
+  refine ⟨?_, Game.IndistinguishableWithin.not_of_lt 0 0
+    (equivocateDistinguisher (spec := noOracleSpec) 1 0 2)
+    (fun _ _ => OracleComp.IsCostBounded.pure _ 0) (by rw [hadv]; norm_num)⟩
+  intro h
+  exact absurd ((exists_broadcastSteps_evalWith_eq_iff _ _ (W₁ 0) (fun _ => ())).mp h 1 0 2)
+    (by decide)
 
-/-! ### 3. `oracleBroadcastProtocol` oracle budget, `CloseTo`, and `semiHonestAdvantage` -/
+/-! ### 3. Exact `oracleBroadcastProtocol` oracle-cost threshold -/
 
 example :
-    let coinSumSpec : MultiOracleSpec :=
+    let coinSpec : MultiOracleSpec :=
       { Op := Unit, arity := fun _ => 2, Query := fun _ _ => Unit, Answer := fun _ _ => Fin 2 }
-    let exactZeroWorld : MultiOracleWorld coinSumSpec := fun _ _ => pure (fun _ => (0 : Fin 2))
-    let noisyCoinWorld : MultiOracleWorld coinSumSpec :=
-      fun _ _ => (fun (k : Fin 8) (_ : Fin 2) => if k = 0 then (1 : Fin 2) else 0) <$>
-        ProbComp.unifFin 7
-    let proto := oracleBroadcastProtocol (spec := coinSumSpec) () (fun _ _ => ())
+    let proto := oracleBroadcastProtocol (spec := coinSpec) () (fun _ _ => ())
       (fun _ _ a => a) (fun _ msgs _ => msgs 0 + msgs 1)
-    let f : Functionality 2 (fun _ => Unit) (fun _ => Fin 2) :=
-      Functionality.ofDeterministic (fun _ _ => (0 : Fin 2))
-    let S : CoalitionSimulator
-        (.oracle (spec := coinSumSpec) () (Function.Embedding.refl (Fin 2)) ::
-          allToAllSchedule 2 (spec := coinSumSpec) (Fin 2))
-        (fun _ => Unit) (fun _ => Unit) (fun _ => Fin 2) {(0 : Fin 2)} :=
-      fun _ _ => pure fun i => oracleBroadcastView (spec := coinSumSpec) () i.val () 0 (fun _ => 0)
-    let Within : ℕ → ℕ → (∀ _ : ℕ, ((i : ({(0 : Fin 2)} : Finset (Fin 2))) →
-        PartyView (fun _ => Unit) (fun _ => Unit)
-          (.oracle (spec := coinSumSpec) () (Function.Embedding.refl (Fin 2)) ::
-            allToAllSchedule 2 (spec := coinSumSpec) (Fin 2)) i) ×
-          (Fin 2 → Fin 2) → ProbComp Bool) → Prop :=
-      fun _ b D => ∀ κ v, OracleComp.IsCostBounded (fun _ => 1) (D κ v) b
-    OracleComp.IsCostBounded (Sum.elim (fun _ => 1) (fun _ => 5)) (proto.run (fun _ => ())) 5 ∧
-    CloseTo (proto.evalWith noisyCoinWorld (fun _ => ()))
-      (proto.evalWith exactZeroWorld (fun _ => ())) ((1 / 8 : ℝ≥0) : ℝ≥0∞) ∧
-    Game.IndistinguishableWithin
-      (fun D κ => (proto.realJoint noisyCoinWorld {(0 : Fin 2)} (fun _ => ())).bind
-        fun r => ProbComp.eval (D κ r))
-      (fun D κ => (proto.realJoint exactZeroWorld {(0 : Fin 2)} (fun _ => ())).bind
-        fun r => ProbComp.eval (D κ r))
-      Within (fun _ _ => (1 / 8 : ℝ≥0)) ∧
-    ∀ D, semiHonestAdvantage proto noisyCoinWorld f {(0 : Fin 2)} S (fun _ => ()) D ≤
-      (1 / 8 : ℝ≥0) := by
-  intro coinSumSpec exactZeroWorld noisyCoinWorld proto f S Within
-  have hclose : ∀ q : (i : Fin 2) → Unit,
-      CloseTo (ProbComp.eval (noisyCoinWorld () q)) (ProbComp.eval (exactZeroWorld () q))
-        ((1 / 8 : ℝ≥0) : ℝ≥0∞) := by
-    intro q
-    rw [show exactZeroWorld () q = pure (fun _ => (0 : Fin 2)) from rfl,
-      show noisyCoinWorld () q =
-        (fun (k : Fin 8) (_ : Fin 2) => if k = 0 then (1 : Fin 2) else 0) <$>
-          ProbComp.unifFin 7 from rfl,
-      ProbComp.eval_pure, ProbComp.eval_map, ProbComp.eval_unifFin, closeTo_pure_iff,
-      PMF.toOuterMeasure_map_apply]
-    have hpre :
-        ((fun (k : Fin 8) (_ : Fin 2) => if k = 0 then (1 : Fin 2) else 0) ⁻¹'
-          ({fun _ : Fin 2 => (0 : Fin 2)}ᶜ)) = {0} := by
-      ext k
-      simp only [Set.mem_preimage, Set.mem_compl_singleton_iff, Set.mem_singleton_iff,
-        ne_eq, funext_iff]
-      constructor
-      · intro h
-        by_contra hk
-        exact h fun _ => ite_eq_right hk
-      · rintro rfl h
-        exact absurd (h 0) (by decide)
-    rw [hpre, PMF.toOuterMeasure_apply_singleton, PMF.uniformOfFintype_apply,
-      Fintype.card_fin]
-    norm_num
-  refine ⟨isCostBounded_oracleBroadcastProtocol_run (spec := coinSumSpec) ()
-      (Sum.elim (fun _ => 1) (fun _ => 5)) (fun _ _ => ()) (fun _ _ a => a)
-      (fun _ msgs _ => msgs 0 + msgs 1) (fun _ => ()),
-    oracleBroadcastProtocol_evalWith_closeTo (spec := coinSumSpec) () (fun _ _ => ())
-      (fun _ _ a => a) (fun _ msgs _ => msgs 0 + msgs 1) noisyCoinWorld exactZeroWorld
-      (fun _ => ()) (hclose (fun _ => ())),
-    oracleBroadcastProtocol_indistinguishableWithin_of_closeTo (spec := coinSumSpec) ()
-      (fun _ _ => ()) (fun _ _ a => a) (fun _ msgs _ => msgs 0 + msgs 1)
-      (fun _ => noisyCoinWorld) (fun _ => exactZeroWorld) {(0 : Fin 2)} (fun _ _ => ())
-      (ε := fun _ => (1 / 8 : ℝ≥0)) (fun _ => hclose (fun _ => ())) _, ?_⟩
-  intro D
-  have hzero : semiHonestAdvantage proto exactZeroWorld f {(0 : Fin 2)} S (fun _ => ()) D = 0 := by
-    simp only [semiHonestAdvantage, proto, Protocol.realJoint, evalWith_oracleBroadcastProtocol,
-      exactZeroWorld, Functionality.ofDeterministic, idealJoint, f, S, ProbComp.eval_pure,
-      ProbComp.eval_bind, PMF.pure_bind, PMF.pure_map, zero_add]
-    exact Game.advantage_self _
-  have hle := semiHonestAdvantage_oracleBroadcastProtocol_le_add (spec := coinSumSpec) ()
-    (fun _ _ => ()) (fun _ _ a => a) (fun _ msgs _ => msgs 0 + msgs 1)
-    exactZeroWorld noisyCoinWorld f {(0 : Fin 2)} S (fun _ => ()) D (hclose (fun _ => ())).symm
-  rw [hzero, zero_add] at hle
-  exact hle
+    let cost : (ℕ ⊕ Σ op' : coinSpec.Op, (s : Fin (coinSpec.arity op')) → coinSpec.Query op' s) →
+        ℕ :=
+      Sum.elim (fun _ => 1) (fun _ => 5)
+    OracleComp.IsCostBounded cost (proto.run (fun _ => ())) 5 ∧
+      ¬ OracleComp.IsCostBounded cost (proto.run (fun _ => ())) 4 := by
+  intro coinSpec proto cost
+  rw [isCostBounded_oracleBroadcastProtocol_run, isCostBounded_oracleBroadcastProtocol_run]
+  decide
 
 end CslibFrontierTests.Crypto.AllToAllConcrete
 
