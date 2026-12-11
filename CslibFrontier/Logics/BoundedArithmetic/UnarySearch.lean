@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.P
 public import CslibFrontier.Computability.Kolmogorov.TimeBounded
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.UnboundedSearch
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -50,11 +51,9 @@ theorem exists_unary_search_program {ξ : ℕ → List Bool}
   let := Fintype.ofFinite S
   let eS := (Fintype.equivFin S).toEmbedding.trans Fin.valEmbedding
   refine ⟨eDesc (desc eS eBit tm), c, d, fun x i hi => ?_⟩
-  have hex : ∃ j, V (x, ξ j) = true := ⟨i, (hmem _).mp hi⟩
-  let j := Nat.find hex
-  have hj : V (x, ξ j) = true := Nat.find_spec hex
-  have hji : j ≤ i := Nat.find_min' hex ((hmem _).mp hi)
-  have hr := hfirst x j (ξ j) (fun m hm => by simp [stage, Nat.find_min hex hm])
+  obtain ⟨j, hji, hj, hmin⟩ :=
+    Nat.exists_least_le (P := fun j => V (x, ξ j) = true) (b := i) ((hmem _).mp hi)
+  have hr := hfirst x j (ξ j) (fun m hm => by simp [stage, hmin m hm])
     (by simp [stage, hj])
   have hle : c * (j + x.length + 1) ^ d ≤ c * (i + x.length + 1) ^ d := by gcongr
   refine ⟨ξ j, ?_, (hmem _).mpr hj⟩

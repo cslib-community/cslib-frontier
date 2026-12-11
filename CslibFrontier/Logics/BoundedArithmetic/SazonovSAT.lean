@@ -85,25 +85,22 @@ theorem standard_clockedSearch_sat_iff :
     refine ⟨polyBalanced_of_length_eq (p := Polynomial.X) ?_, satWitnesses_mem_P⟩
     rintro p ⟨φ, _, hlen, _⟩
     simpa using hlen
-  have toSAT (h : searchDomain R ∈ P encBits) : SAT ∈ P encCNF := by
-    obtain ⟨D, hD, hdec⟩ := mem_P.mp h
-    refine ⟨fun φ => D (encCNF φ), hD.comp (.of_eq fun _ => rfl), fun φ => ?_⟩
-    rw [← hdec]
+  have hred : PolyTimeReducible encCNF encBits SAT (searchDomain R) := by
+    refine ⟨encCNF, .of_eq fun _ => rfl, fun φ => ?_⟩
     change φ ∈ SAT ↔ ∃ w, (encCNF φ, w) ∈ satWitnesses
     rw [exists_satWitness_iff, encCNF.injective.mem_set_image]
   constructor
   · rintro ⟨f, hf, hfind⟩
     apply CookLevin.SAT_npComplete.P_eq_NP_of_mem_P
-    apply toSAT
-    obtain ⟨V, hV, hmem⟩ := mem_P.mp satWitnesses_mem_P
-    refine ⟨fun x => V (x, f x), hV.comp (.prod .id' hf), fun x => ?_⟩
-    rw [← hmem]
+    apply hred.mem_P
+    refine PolyTimeReducible.mem_P ⟨fun x => (x, f x), .prod .id' hf, fun x => ?_⟩
+      satWitnesses_mem_P
     exact ⟨fun ⟨w, hw⟩ => hfind x w hw, fun hw => ⟨f x, hw⟩⟩
   · intro h
     have hdom := searchDomain_mem_NP hFNP
     rw [← h] at hdom
     obtain ⟨_, f, hf, hsol⟩ :=
-      FNP_subset_FPSearch_iff_SAT_mem_P.mpr (toSAT hdom) encBits hFNP
+      FNP_subset_FPSearch_iff_SAT_mem_P.mpr (hred.mem_P hdom) encBits hFNP
     refine ⟨_, hf.optionGetDWithInput (.const []), fun x y hy => ?_⟩
     change R x ((f x).getD [])
     cases hx : f x with

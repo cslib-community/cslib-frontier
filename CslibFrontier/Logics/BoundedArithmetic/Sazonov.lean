@@ -119,11 +119,10 @@ private noncomputable def hull : language.Substructure Power where
     exact (Ultraproduct.funMap_cast (M := fun _ : ℕ => List Bool)
       (u := hyperfilter ℕ) (L := language) f (fun i => (g i).val)).symm
 
-private noncomputable def mk (g : Seq) : hull := ⟨liftSeq g, g, rfl⟩
+private noncomputable def mk : Seq → hull := Set.rangeFactorization liftSeq
 
-private theorem mk_surjective : Function.Surjective mk := by
-  rintro ⟨_, g, rfl⟩
-  exact ⟨g, rfl⟩
+private theorem mk_surjective : Function.Surjective mk :=
+  Set.rangeFactorization_surjective (f := liftSeq)
 
 private def seed : Seq := ⟨encUnary, .of_eq fun _ => rfl⟩
 
