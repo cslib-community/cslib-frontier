@@ -197,14 +197,6 @@ theorem mul_choose_le_choose_of_isDesign {L : Type*} [Fintype L] [DecidableEq L]
     simp only [hterm, sum_const, card_univ, Fintype.card_fin, smul_eq_mul]
   exact hsum ▸ hcard
 
-/-- Descending factorial as a product over `Finset.range k`. -/
-private theorem descFactorial_eq_prod_range (u k : ℕ) :
-    u.descFactorial k = ∏ j ∈ range k, (u - j) := by
-  induction k with
-  | zero => simp
-  | succ k ih =>
-    rw [Nat.descFactorial_succ, prod_range_succ, ih, mul_comm]
-
 /-- Single-factor Johnson ratio inequality: for `j ≤ a < m ≤ u`,
 `(u - j) * (m - a) ≤ (u - a) * (m - j)`. -/
 private theorem sub_mul_sub_le_of_le {u m a j : ℕ} (hja : j ≤ a) (ham : a < m) (hmu : m ≤ u) :
@@ -217,7 +209,7 @@ private theorem sub_mul_sub_le_of_le {u m a j : ℕ} (hja : j ≤ a) (ham : a < 
 private theorem descFactorial_mul_pow_le {u m a : ℕ} (ham : a < m) (hmu : m ≤ u) :
     u.descFactorial (a + 1) * (m - a) ^ (a + 1) ≤
       (u - a) ^ (a + 1) * m.descFactorial (a + 1) := by
-  rw [descFactorial_eq_prod_range u (a + 1), descFactorial_eq_prod_range m (a + 1)]
+  rw [Nat.descFactorial_eq_prod_range u (a + 1), Nat.descFactorial_eq_prod_range m (a + 1)]
   have hpow1 : (m - a) ^ (a + 1) = ∏ _j ∈ range (a + 1), (m - a) := by
     rw [prod_const, card_range]
   have hpow2 : (u - a) ^ (a + 1) = ∏ _j ∈ range (a + 1), (u - a) := by
