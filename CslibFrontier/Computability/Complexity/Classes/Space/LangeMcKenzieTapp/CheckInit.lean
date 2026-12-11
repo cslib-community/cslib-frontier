@@ -723,7 +723,7 @@ theorem lmt_checkInit_cInit (hne : 1 ≤ input.length) (S : ℕ)
 
 /-- `checkInit` at any non-`c_init` `.init` leaf (`heads ≠ 0 ∨ inPos ≠ 1 ∨ ∃ i, ¬ TapeBlankOn S`):
 bounces cleanly via `checkInit⁻¹` straight into `atChild .init 0 f`. -/
-theorem lmt_checkInit_ne_cInit (hne : 1 ≤ input.length) (S : ℕ) (inPos : Fin (input.length + 2))
+theorem lmt_checkInit_ne_cInit (S : ℕ) (inPos : Fin (input.length + 2))
     (hin_lo : 1 ≤ inPos.val) (hin_hi : inPos.val ≤ input.length)
     (dTapes : Fin (k + 1) → ℤ → Option Bool) (heads : Fin (k + 1) → ℤ) (f : Option Bool)
     (hheads_in : ∀ i : Fin (k + 1), -(S : ℤ) ≤ heads i ∧ heads i ≤ (S : ℤ))
@@ -734,6 +734,7 @@ theorem lmt_checkInit_ne_cInit (hne : 1 ≤ input.length) (S : ℕ) (inPos : Fin
       (lmtCfg M (some (.atChild .init (initZeroIdx M) f)) inPos dTapes
         (fun _ => fenceTape S) heads []) := by
   classical
+  have hne : 1 ≤ input.length := hin_lo.trans hin_hi
   let mF : Fin (k + 1) → ℤ → Option Bool := fun _ => fenceTape S
   have hir_h : ∀ (st : Option (LmtState (k + 1) State M)) (p : Fin (input.length + 2)),
       InRange (S + 1) (lmtCfg M st p dTapes mF heads []) :=

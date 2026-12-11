@@ -522,7 +522,7 @@ private theorem inRange_lmtCfg_fcHeads (u : FencedCfg (k + 1) State input S)
 
 /-- Pre-image reconstruction from a matching `probeMatchBool`: constructs the unique in-fence
 child `v` of `u` transitioning via `r` and records its head coordinates and input/work symbols. -/
-private theorem fcParent?_of_probeMatch (hne : 1 ≤ input.length)
+private theorem fcParent?_of_probeMatch
     (u : FencedCfg (k + 1) State input S) (r : LmtStep (k + 1) State) (f : Option Bool)
     (hq_r : lmtStepNext M r = u.q) (hwk : BdWeakQ u.q u.inPos)
     (hmat : probeMatchBool M r (probeCfg M u r (some (.fromProbe r f))).inputSymbol
@@ -536,7 +536,7 @@ private theorem fcParent?_of_probeMatch (hne : 1 ≤ input.length)
   let act := r.action M
   let pos' := probeInPos M u r
   let heads' := probeHeads M u r
-  have hbw := bdWeakQ_backward M hne r (by rwa [hq_r])
+  have hbw := bdWeakQ_backward M r (by rwa [hq_r])
   have hmat' : (∀ i : Fin (k + 1), (fenceTape S (heads' i)).isSome = true) ∧
       inputAt input pos'.val = r.input ∧
       ∀ i : Fin (k + 1), fcTape u i (heads' i) = lmtPostWork M r i := by
@@ -623,7 +623,7 @@ private theorem fcParent?_of_probeMatch (hne : 1 ≤ input.length)
 
 /-- Probe-hit branch of `lmt_euler_probe_step`: when `probeMatchBool` holds at `probeCfg`,
 constructs the in-fence child `v` with `fcParent? M v = some u` and reaches child entry. -/
-private theorem lmt_euler_probe_hit (hne : 1 ≤ input.length) (u : FencedCfg (k + 1) State input S)
+private theorem lmt_euler_probe_hit (u : FencedCfg (k + 1) State input S)
     (r : LmtStep (k + 1) State) (f : Option Bool) (hq_r : lmtStepNext M r = u.q)
     (hwk : BdWeakQ u.q u.inPos)
     (hmat : probeMatchBool M r (probeCfg M u r (some (.fromProbe r f))).inputSymbol
@@ -636,7 +636,7 @@ private theorem lmt_euler_probe_hit (hne : 1 ≤ input.length) (u : FencedCfg (k
           | .init => .chk0 f
           | q => .atChild q ⟨0, Nat.succ_pos _⟩ f)) v) := by
   obtain ⟨v, hv_par, hv_q, hv_pos, hv_inp, hv_sym, hv_wk, hv_hd, hpw, hv_tape⟩ :=
-    fcParent?_of_probeMatch M hne u r f hq_r hwk hmat
+    fcParent?_of_probeMatch M u r f hq_r hwk hmat
   have hs3 := lmt_reaches_noop M emptyAns (q := .fromProbe r f) (q' := .enterChild r f)
     (inRange_probeCfg M u r _) (by
       dsimp only [lmtTr]
@@ -693,7 +693,7 @@ private theorem lmt_euler_probe_miss (hne : 1 ≤ input.length)
   let r := (inSteps M u.q)[j.val]'j.isLt
   have hq_r : lmtStepNext M r = u.q := (mem_inSteps M u.q r).mp (List.getElem_mem j.isLt)
   have hj_r : (stepIdx M r).val = j.val := stepIdx_getElem M u.q j
-  have hbw := bdWeakQ_backward M hne r (by rwa [hq_r])
+  have hbw := bdWeakQ_backward M r (by rwa [hq_r])
   let act := r.action M
   let pos' := probeInPos M u r
   let heads' := probeHeads M u r
@@ -799,7 +799,7 @@ private theorem lmt_euler_probe_step (hne : 1 ≤ input.length)
   by_cases hmat : probeMatchBool M r cfgP.inputSymbol cfgP.workTapeSymbols = true
   · left
     obtain ⟨v, hv_par, hv_q, hv_inp, hv_sym, hv_wk, hhit⟩ :=
-      lmt_euler_probe_hit M emptyAns hne u r f hq_r hwk hmat
+      lmt_euler_probe_hit M emptyAns u r f hq_r hwk hmat
     exact ⟨v, hv_par, hv_q, hv_inp, hv_sym, hv_wk, (hs1.trans hs2).trans hhit⟩
   · right
     obtain ⟨hno, hmiss⟩ := lmt_euler_probe_miss M emptyAns hne u hwk j f hmat
@@ -1061,7 +1061,7 @@ private theorem lmt_euler_init_leaf_bounce (hne : 1 ≤ input.length)
       (fcLift M (some (.atChild v.q ⟨(inSteps M v.q).length, Nat.lt_succ_self _⟩ fl)) v) := by
   have hbd : 1 ≤ v.inPos.val ∧ v.inPos.val ≤ input.length := by
     simpa only [hvq, BdWeakQ] using hv_wk
-  have hchk := lmt_checkInit_ne_cInit M emptyAns hne S v.inPos hbd.1 hbd.2 (fcTape v) (fcHeads v)
+  have hchk := lmt_checkInit_ne_cInit M emptyAns S v.inPos hbd.1 hbd.2 (fcTape v) (fcHeads v)
     fl (fun i => fcToInt_bounds S (v.head i))
     (not_cInit_of_ne_fcInit hne hvq fun heq => hv_noInit ⟨0, heq ▸ rfl⟩)
   have hz : LmtState.atChild (M := M) .init (initZeroIdx M) fl =

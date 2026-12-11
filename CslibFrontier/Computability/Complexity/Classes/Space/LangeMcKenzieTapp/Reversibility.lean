@@ -667,7 +667,7 @@ private def LmtInv (M : MultiTapeTM (k + 1) Bool State) {input : List Bool}
   | some _ => 1 ≤ c.inputPos.val ∧ c.inputPos.val ≤ input.length
 
 private theorem lmtInv_noInputClamp (M : MultiTapeTM (k + 1) Bool State) (emptyAns : Bool)
-    {input : List Bool} (hne : 1 ≤ input.length)
+    {input : List Bool}
     {c : Cfg ((k + 1) + (k + 1)) Bool (LmtState (k + 1) State M) input}
     (hinv : LmtInv M c) : (lmtTM M emptyAns).NoInputClamp c := by
   cases hst : c.state with
@@ -710,7 +710,7 @@ private theorem lmtInv_noInputClamp (M : MultiTapeTM (k + 1) Bool State) (emptyA
       dsimp only [lmtTr, lockstepMoveAct]
       exact ⟨fun _ => by decide, fun hp => by omega⟩
     | moveFwd r _ => exact hinv.1
-    | moveBack r _ => exact (bdWeakQ_backward M hne r hinv).neg_noClamp
+    | moveBack r _ => exact (bdWeakQ_backward M r hinv).neg_noClamp
 
 private theorem lmtInv_step_scanExit (M : MultiTapeTM (k + 1) Bool State) {input : List Bool}
     {c : Cfg ((k + 1) + (k + 1)) Bool (LmtState (k + 1) State M) input}
@@ -747,7 +747,7 @@ private theorem lmtInv_step_fromUp (M : MultiTapeTM (k + 1) Bool State) (emptyAn
     exact hinv
 
 private theorem lmtInv_step_fromProbe (M : MultiTapeTM (k + 1) Bool State) (emptyAns : Bool)
-    {input : List Bool} (hne : 1 ≤ input.length)
+    {input : List Bool}
     {c : Cfg ((k + 1) + (k + 1)) Bool (LmtState (k + 1) State M) input}
     {r : LmtStep (k + 1) State} {f : Option Bool}
     (hnc : (c.inputPos.val = 0 → (r.action M).inputTape ≠ .neg) ∧
@@ -763,7 +763,7 @@ private theorem lmtInv_step_fromProbe (M : MultiTapeTM (k + 1) Bool State) (empt
       obtain ⟨_, hinp, _⟩ := hm
       exact hinp
     rw [Cfg.inputSymbol_eq_inputAt] at hinp
-    have hbw := bdWeakQ_backward M hne r hnext
+    have hbw := bdWeakQ_backward M r hnext
     have hpos_eq := moveInputPos_neg_cancel_eq c.inputPos (r.action M).inputTape hnc
     have hmat' := hbw.bdWeakQ_pre
     rw [hpos_eq] at hmat'
@@ -856,12 +856,12 @@ private theorem lmtInv_step (M : MultiTapeTM (k + 1) Bool State) (emptyAns : Boo
       exact hinv.2
     | moveBack r _ =>
       simp only [lmtTr, LmtInv, Action.apply_state, Action.apply_inputPos]
-      have hbw := bdWeakQ_backward M hne r hinv
+      have hbw := bdWeakQ_backward M r hinv
       refine ⟨hbw.fwd_noClamp, ?_⟩
       dsimp only [lockstepMoveAct]
       rw [hbw.move_cancel]
       exact hinv
-    | fromProbe _ _ => exact lmtInv_step_fromProbe M emptyAns hne hinv.1 hinv.2
+    | fromProbe _ _ => exact lmtInv_step_fromProbe M emptyAns hinv.1 hinv.2
     | enterChild r _ =>
       dsimp only [lmtTr]
       split_ifs
@@ -925,7 +925,7 @@ private theorem lmtTM_noInputClamp (M : MultiTapeTM (k + 1) Bool State) (emptyAn
       | succ m ih =>
         rw [runFrom, Function.iterate_succ_apply', ← runFrom]
         exact lmtInv_step M emptyAns hne ih
-    exact lmtInv_noInputClamp M emptyAns hne (hinv t)
+    exact lmtInv_noInputClamp M emptyAns (hinv t)
 
 private theorem lmtTM_halt_iff (M : MultiTapeTM (k + 1) Bool State) (emptyAns : Bool)
     (q : LmtState (k + 1) State M) (inp : Option Bool)

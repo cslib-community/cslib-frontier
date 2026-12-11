@@ -1113,7 +1113,7 @@ private theorem bdWeakQ_backward_wall {input : List Bool}
 probing `-(r.action M).inputTape` never clamps, stepping back never clamps, and if the landed input
 symbol matches `r.input` then the landed position satisfies `BdWeakQ r.state`. -/
 theorem bdWeakQ_backward (M : MultiTapeTM K Bool State) {input : List Bool}
-    (hne : 1 ≤ input.length) (r : LmtStep K State) {pos : Fin (input.length + 2)}
+    (r : LmtStep K State) {pos : Fin (input.length + 2)}
     (hwk : BdWeakQ (lmtStepNext M r) pos) :
     BackwardSafe r.state r.input (r.action M).inputTape pos := by
   have hlt := pos.isLt
