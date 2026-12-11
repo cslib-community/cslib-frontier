@@ -7,13 +7,13 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Probability.PMF.Uniform
 public import CslibFrontier.Probability.MinEntropy
 public import CslibFrontier.Probability.StatisticalDistance
 public import CslibFrontier.Foundations.Data.BitString.Sign
 import Mathlib.Algebra.BigOperators.ModEq
 import CslibFrontier.Probability.Extractor.TwoSource
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Uniform
 
 /-!
 # Source classes from complementary branch sets

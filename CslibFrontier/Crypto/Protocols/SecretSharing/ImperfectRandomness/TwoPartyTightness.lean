@@ -7,7 +7,8 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomnessBinary
+public import CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomness
+public import Mathlib.FieldTheory.Finite.GaloisField
 
 /-!
 # Exact two-party extraction error

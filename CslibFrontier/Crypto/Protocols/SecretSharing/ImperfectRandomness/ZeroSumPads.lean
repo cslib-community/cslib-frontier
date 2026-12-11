@@ -57,13 +57,16 @@ abbrev Others (j : Fin (n + 1)) := {i : Fin (n + 1) // i ≠ j}
 theorem padProjection_injective [AddCommGroup V] (j : Fin (n + 1)) :
     Function.Injective (padProjection (V := V) j) := by
   intro u v h
-  have he : (univ.erase j).restrict (pad u) = (univ.erase j).restrict (pad v) :=
-    funext fun i => congrFun h ⟨i.val, (mem_erase.mp i.property).1⟩
+  have he : (∑ i ∈ univ.erase j, pad u i) = ∑ i ∈ univ.erase j, pad v i :=
+    sum_congr rfl fun i hi => congrFun h ⟨i, (mem_erase.mp hi).1⟩
   have hp : pad u = pad v := by
-    calc
-      pad u = ProbComp.completeSharesErase j 0 ((univ.erase j).restrict (pad u)) :=
-        (ProbComp.completeSharesErase_restrict_erase j (sum_pad u)).symm
-      _ = pad v := by rw [he, ProbComp.completeSharesErase_restrict_erase j (sum_pad v)]
+    funext i
+    by_cases hi : i = j
+    · subst i
+      apply add_right_cancel (b := ∑ i ∈ univ.erase j, pad v i)
+      rw [← he, add_sum_erase _ _ (mem_univ j), sum_pad,
+        he, add_sum_erase _ _ (mem_univ j), sum_pad]
+    · exact congrFun h ⟨i, hi⟩
   simpa only [pad, ProbComp.initOfShares_completeShares] using
     congrArg (ProbComp.initOfShares (n + 1)) hp
 

@@ -12,8 +12,6 @@ import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Shamir
 import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.Uniform.Translate
 import Mathlib.Algebra.Field.ZMod
-import Mathlib.Data.ZMod.Basic
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomness.TwoOutOfN
 import Mathlib.Tactic.NormNum
 import CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomness.AllOutOfR

@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomness.OddSources
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.UniformImage
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -240,11 +239,11 @@ theorem paddedSource_eq_map [Fintype V] [DecidableEq V] [Nonempty V]
   exact (PMF.map_uniformOfFinset_of_injOn (keys T) (keys_nonempty T) pad_injective.injOn).symm
 
 /-- Perfect reconstruction also holds on the unused fourth branch. -/
-def paddedFirst [Field V] (m : V) (k : PaddedKey V) : Share V :=
+@[expose] def paddedFirst [Field V] (m : V) (k : PaddedKey V) : Share V :=
   first m ⟨k.branch.getD .central, k.index⟩
 
 /-- The unsupported fourth branch sends the untagged central share. -/
-def paddedSecond [Field V] (α m : V) (k : PaddedKey V) : Share V :=
+@[expose] def paddedSecond [Field V] (α m : V) (k : PaddedKey V) : Share V :=
   second α m ⟨k.branch.getD .central, k.index⟩
 
 /-- Correctness on the complete four-branch key alphabet. -/

@@ -177,12 +177,6 @@ theorem card_key {n : ℕ} (hn : 2 ≤ n) (V : Type*) [Fintype V] :
     Fintype.card (Key n V) = (2 * n - 1) * Fintype.card V := by
   rw [OddSources.card_key, card_branch hn]
 
-/-- Every source is flat on exactly the advertised support. -/
-theorem source_flat {n : ℕ} (hn : 2 ≤ n) {V : Type*}
-    [Fintype V] [DecidableEq V] [Nonempty V] (T : Finset V) :
-    source hn T = PMF.uniformOfFinset (OddSources.keys (central n) T)
-      (OddSources.keys_nonempty _ (central_nonempty hn) (side_nonempty hn) T) := rfl
-
 private theorem side_mem {n : ℕ} (j : Fin n) : Sum.inr j ∈ univ \ central n := by
   simp
 
@@ -428,7 +422,7 @@ theorem binary_theorem4_1 (n b : ℕ) (hn : 2 ≤ n) (hb : n < 2 ^ b) :
   obtain ⟨_, hev, _⟩ := binary_index_parameters n b hn hb
   obtain ⟨g, _, hu, ht⟩ := exists_tight_index_extractor hn hev
   exact ⟨scheme, haccess, hsources, hk,
-    fun T => ⟨source_flat hn T, (hs T).1, (hs T).2⟩, he,
+    fun T => ⟨rfl, (hs T).1, (hs T).2⟩, he,
     fun ℓ hℓ ext => no_string_extractor hn ℓ hℓ ext, g, hu, ht⟩
 
 end Cslib.Crypto.Protocols.SecretSharing.ImperfectRandomness.TwoOutOfN

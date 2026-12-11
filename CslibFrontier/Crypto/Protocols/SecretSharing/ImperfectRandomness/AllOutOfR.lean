@@ -67,13 +67,13 @@ structure Share (V : Type*) where
   deriving DecidableEq
 
 /-- A share represented by its activation tag and field element. -/
-def shareEquiv (V : Type*) : Bool × V ≃ Share V where
+private def shareEquiv (V : Type*) : Bool × V ≃ Share V where
   toFun x := ⟨x.1, x.2⟩
   invFun x := (x.active, x.value)
   left_inv _ := rfl
   right_inv _ := rfl
 
-instance [Fintype V] : Fintype (Share V) :=
+@[no_expose] instance [Fintype V] : Fintype (Share V) :=
   Fintype.ofEquiv _ (shareEquiv V)
 
 /-- The odd class used by the common complementary source family. -/
@@ -266,17 +266,17 @@ theorem reconstruct_shares [Field V] [Algebra (ZMod 2) V]
   values : Others j → V
 
 /-- A view represented by its active set and observed field elements. -/
-def viewEquiv (V : Type*) (j : Fin (n + 1)) :
+private def viewEquiv (V : Type*) (j : Fin (n + 1)) :
     Finset (Others j) × (Others j → V) ≃ View V j where
   toFun x := ⟨x.1, x.2⟩
   invFun x := (x.active, x.values)
   left_inv _ := rfl
   right_inv _ := rfl
 
-instance [Fintype V] (j : Fin (n + 1)) : Fintype (View V j) :=
+@[no_expose] instance [Fintype V] (j : Fin (n + 1)) : Fintype (View V j) :=
   Fintype.ofEquiv _ (viewEquiv V j)
 
-instance [DecidableEq V] (j : Fin (n + 1)) : DecidableEq (View V j) :=
+@[no_expose] instance [DecidableEq V] (j : Fin (n + 1)) : DecidableEq (View V j) :=
   (viewEquiv V j).symm.decidableEq
 
 /-- Joint observation of every party except `j`. This records every share and tag. -/
