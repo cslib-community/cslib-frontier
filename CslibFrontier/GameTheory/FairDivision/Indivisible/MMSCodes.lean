@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.GameTheory.FairDivision.Indivisible.MMSAsymptotic
 public import CslibFrontier.Foundations.Data.Code.HammingBound
-import CslibFrontier.Foundations.Data.Code.HammingBallBounds
 import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Data.Nat.Log
 import Mathlib.Tactic.Positivity
@@ -31,7 +30,7 @@ namespace Cslib.GameTheory.FairDivision.Indivisible.MMSCodes
 open scoped BigOperators
 
 /-- A binary code of positive rate and positive relative distance for each s. -/
-theorem exists_binary_code (s : ℕ) (hs : 1 ≤ s) :
+private theorem exists_binary_code (s : ℕ) (hs : 1 ≤ s) :
     ∃ C : Finset (Fin (32 * s) → Bool), 2 ^ (16 * s) ≤ C.card ∧
       ∀ a ∈ C, ∀ b ∈ C, a ≠ b → s + 1 ≤ hammingDist a b := by
   classical
@@ -40,10 +39,31 @@ theorem exists_binary_code (s : ℕ) (hs : 1 ≤ s) :
     (fun _ => Fintype.card_bool) (Nat.succ_pos s)
   simp only [Fintype.card_fin, Nat.add_one_sub_one, one_pow, mul_one] at hsize
   have hb : (∑ j ∈ Finset.range (s + 1), (32 * s).choose j) ≤ 2 ^ (16 * s) := by
-    have h := Code.sum_range_choose_two_mul_sixteen_mul_le hs
-    have he : 2 * (16 * s) = 32 * s := by omega
-    rw [he] at h
-    exact h.trans (Nat.pow_le_pow_right (by decide) (Nat.sub_le _ _))
+    have hpow : (2 ^ (8 * s) : ℕ) ^ 4 = 2 ^ (32 * s) := by
+      rw [← pow_mul]
+      congr 1
+      omega
+    have hvol := Code.c_mul_sum_choose_mul_le hpow.le hpow.le
+    have hmul : (2 : ℕ) ^ (8 * s) * 2 ^ (8 * s) = 2 ^ (16 * s) := by
+      rw [← pow_add]
+      congr 1
+      omega
+    have hsq : (2 : ℕ) ^ (16 * s) * 2 ^ (16 * s) = 2 ^ (32 * s) := by
+      rw [← pow_add]
+      congr 1
+      omega
+    have hbound : (∑ j ∈ Finset.range (s + 1), (32 * s).choose j) * 2 ^ (16 * s) ≤
+        2 ^ (16 * s) * 2 ^ (16 * s) := by
+      rw [hsq]
+      let V := ∑ j ∈ Finset.range (32 * s / 16 + 1), (32 * s).choose j
+      have hmono : (∑ j ∈ Finset.range (s + 1), (32 * s).choose j) ≤ V :=
+        Finset.sum_le_sum_of_subset_of_nonneg
+          (Finset.range_mono (by omega)) (fun _ _ _ => Nat.zero_le _)
+      calc
+        _ ≤ V * 2 ^ (16 * s) := Nat.mul_le_mul_right _ hmono
+        _ = 2 ^ (8 * s) * (V * 2 ^ (8 * s)) := by rw [← hmul]; ac_rfl
+        _ ≤ _ := hvol
+    exact Nat.le_of_mul_le_mul_right hbound (by positivity)
   refine ⟨C, ?_, fun a ha b hb hab => ?_⟩
   · apply Nat.le_of_mul_le_mul_right (c := 2 ^ (16 * s)) _ (by positivity)
     calc 2 ^ (16 * s) * 2 ^ (16 * s) = 2 ^ (32 * s) := by rw [← pow_add]; congr 1; omega

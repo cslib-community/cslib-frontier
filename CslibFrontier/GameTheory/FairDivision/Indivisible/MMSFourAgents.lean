@@ -71,6 +71,28 @@ private theorem bundleOfMask_surjective : Function.Surjective bundleOfMask := by
   ext i
   simp [bundleOfMask]
 
+private theorem secondGroup_complement (a : Fin 11 → Fin 4) :
+    Finset.univ \ (assignmentFiber a 0 ∪ assignmentFiber a 1) =
+      assignmentFiber a 2 ∪ assignmentFiber a 3 := by
+  ext g
+  simp only [Finset.mem_sdiff, Finset.mem_univ, true_and, Finset.mem_union, mem_assignmentFiber]
+  generalize a g = j
+  fin_cases j <;> simp
+
+private theorem group_sum (a : Fin 11 → Fin 4) {i j : Fin 4} (hne : i ≠ j)
+    (value : Fin 11 → ℕ) :
+    ∑ g ∈ assignmentFiber a i ∪ assignmentFiber a j, value g =
+      (∑ g ∈ assignmentFiber a i, value g) + ∑ g ∈ assignmentFiber a j, value g :=
+  Finset.sum_union ((BundleAllocation.ofAssignment a).pairwiseDisjoint hne)
+
+private theorem group_split (a : Fin 11 → Fin 4) {i j : Fin 4} (hne : i ≠ j)
+    {P : Finset (Fin 11) → Prop} (hi : P (assignmentFiber a i)) (hj : P (assignmentFiber a j)) :
+    ∃ u ∈ (assignmentFiber a i ∪ assignmentFiber a j).powerset,
+      P u ∧ P ((assignmentFiber a i ∪ assignmentFiber a j) \ u) :=
+  ⟨_, Finset.mem_powerset.mpr Finset.subset_union_left, hi,
+    (Finset.union_sdiff_cancel_left ((BundleAllocation.ofAssignment a).pairwiseDisjoint hne)).symm ▸
+      hj⟩
+
 namespace MMSImpossibility
 
 /-- The source's type-1 and type-2 valuations, respectively. -/
@@ -154,39 +176,33 @@ theorem guarantees_iff (t : Bool) (n : ℕ) : Guarantees t n ↔ n ≤ 21 := by
 theorem unavoidable_loss (a : Allocation) :
     ∃ i, value (agentType i) ((BundleAllocation.ofAssignment a).bundle i) ≤ 20 := by
   by_contra! h
-  let B := (BundleAllocation.ofAssignment a).bundle
-  let s := B 0 ∪ B 1
-  have disj := (BundleAllocation.ofAssignment a).pairwiseDisjoint
-  have hs (t : Bool) : value t s = value t (B 0) + value t (B 1) := by
-    exact Finset.sum_union (disj (i := 0) (j := 1) (by decide))
-  have hc : Finset.univ \ s = B 2 ∪ B 3 := by
-    ext g
-    simp only [s, B, Finset.mem_sdiff, Finset.mem_univ, true_and, Finset.mem_union,
-      BundleAllocation.mem_ofAssignment]
-    generalize a g = j
-    fin_cases j <;> simp
-  have hv : value true (Finset.univ \ s) =
-      value true (B 2) + value true (B 3) := by
-    rw [hc]
-    exact Finset.sum_union (disj (i := 2) (j := 3) (by decide))
-  have h0 : 21 ≤ value false (B 0) := h 0
-  have h1 : 21 ≤ value false (B 1) := h 1
-  have h2 : 21 ≤ value true (B 2) := h 2
-  have h3 : 21 ≤ value true (B 3) := h 3
-  have lower : 42 ≤ value false s := by rw [hs]; omega
-  have upper : value true s ≤ 42 := by
-    have ht := split_value true s
+  let s := assignmentFiber a 0 ∪ assignmentFiber a 1
+  have hb (i : Fin 4) : 21 ≤ value (agentType i) (assignmentFiber a i) := Nat.succ_le_of_lt (h i)
+  have hs : value false s = value false (assignmentFiber a 0) +
+      value false (assignmentFiber a 1) :=
+    group_sum a (i := 0) (j := 1) (by decide) (itemValue false)
+  have hc : value true (Finset.univ \ s) = value true (assignmentFiber a 2) +
+      value true (assignmentFiber a 3) := by
+    rw [secondGroup_complement a]
+    exact group_sum a (i := 2) (j := 3) (by decide) (itemValue true)
+  have h0 := hb 0
+  have h1 := hb 1
+  have h2 := hb 2
+  have h3 := hb 3
+  change 21 ≤ value false (assignmentFiber a 0) at h0
+  change 21 ≤ value false (assignmentFiber a 1) at h1
+  change 21 ≤ value true (assignmentFiber a 2) at h2
+  change 21 ≤ value true (assignmentFiber a 3) at h3
+  have hfirst : 42 ≤ value false s := by omega
+  have hsecond : value true s ≤ 42 := by
+    have := split_value true s
     omega
-  apply split_certificate s lower upper
-  constructor
-  · refine ⟨B 0, Finset.mem_powerset.mpr Finset.subset_union_left, h0, ?_⟩
-    change 21 ≤ value false ((B 0 ∪ B 1) \ B 0)
-    rw [Finset.union_sdiff_cancel_left (disj (i := 0) (j := 1) (by decide))]
-    exact h1
-  · rw [hc]
-    refine ⟨B 2, Finset.mem_powerset.mpr Finset.subset_union_left, h2, ?_⟩
-    rw [Finset.union_sdiff_cancel_left (disj (i := 2) (j := 3) (by decide))]
-    exact h3
+  apply split_certificate s hfirst hsecond
+  refine ⟨group_split a (i := 0) (j := 1) (by decide)
+    (P := fun b => 21 ≤ value false b) h0 h1, ?_⟩
+  rw [secondGroup_complement a]
+  exact group_split a (i := 2) (j := 3) (by decide)
+    (P := fun b => 21 ≤ value true b) h2 h3
 
 end MMSImpossibility
 
@@ -264,47 +280,34 @@ theorem caps_iff (t : Bool) (n : ℕ) : Caps t n ↔ 90 ≤ n := by
 theorem unavoidable_loss (a : Allocation) :
     ∃ i, 93 ≤ cost (agentType i) ((BundleAllocation.ofAssignment a).bundle i) := by
   by_contra! h
-  let B := (BundleAllocation.ofAssignment a).bundle
-  let s := B 0 ∪ B 1
-  have disj := (BundleAllocation.ofAssignment a).pairwiseDisjoint
-  have hs (t : Bool) : cost t s = cost t (B 0) + cost t (B 1) := by
-    exact Finset.sum_union (disj (i := 0) (j := 1) (by decide))
-  have hc : Finset.univ \ s = B 2 ∪ B 3 := by
-    ext g
-    simp only [s, B, Finset.mem_sdiff, Finset.mem_univ, true_and, Finset.mem_union,
-      BundleAllocation.mem_ofAssignment]
-    generalize a g = j
-    fin_cases j <;> simp
-  have hv : cost true (Finset.univ \ s) =
-      cost true (B 2) + cost true (B 3) := by
-    rw [hc]
-    exact Finset.sum_union (disj (i := 2) (j := 3) (by decide))
-  have h0 : cost false (B 0) ≤ 92 := by
-    have hi : cost false (B 0) < 93 := h 0
+  let s := assignmentFiber a 0 ∪ assignmentFiber a 1
+  have hb (i : Fin 4) : cost (agentType i) (assignmentFiber a i) ≤ 92 :=
+    Nat.le_of_lt_succ (h i)
+  have hs : cost false s = cost false (assignmentFiber a 0) +
+      cost false (assignmentFiber a 1) :=
+    group_sum a (i := 0) (j := 1) (by decide) (itemCost false)
+  have hc : cost true (Finset.univ \ s) = cost true (assignmentFiber a 2) +
+      cost true (assignmentFiber a 3) := by
+    rw [secondGroup_complement a]
+    exact group_sum a (i := 2) (j := 3) (by decide) (itemCost true)
+  have h0 := hb 0
+  have h1 := hb 1
+  have h2 := hb 2
+  have h3 := hb 3
+  change cost false (assignmentFiber a 0) ≤ 92 at h0
+  change cost false (assignmentFiber a 1) ≤ 92 at h1
+  change cost true (assignmentFiber a 2) ≤ 92 at h2
+  change cost true (assignmentFiber a 3) ≤ 92 at h3
+  have hfirst : cost false s ≤ 184 := by omega
+  have hsecond : 176 ≤ cost true s := by
+    have := split_cost true s
     omega
-  have h1 : cost false (B 1) ≤ 92 := by
-    have hi : cost false (B 1) < 93 := h 1
-    omega
-  have h2 : cost true (B 2) ≤ 92 := by
-    have hi : cost true (B 2) < 93 := h 2
-    omega
-  have h3 : cost true (B 3) ≤ 92 := by
-    have hi : cost true (B 3) < 93 := h 3
-    omega
-  have lower : cost false s ≤ 184 := by rw [hs]; omega
-  have upper : 176 ≤ cost true s := by
-    have ht := split_cost true s
-    omega
-  apply split_certificate s lower upper
-  constructor
-  · refine ⟨B 0, Finset.mem_powerset.mpr Finset.subset_union_left, h0, ?_⟩
-    change cost false ((B 0 ∪ B 1) \ B 0) ≤ 92
-    rw [Finset.union_sdiff_cancel_left (disj (i := 0) (j := 1) (by decide))]
-    exact h1
-  · rw [hc]
-    refine ⟨B 2, Finset.mem_powerset.mpr Finset.subset_union_left, h2, ?_⟩
-    rw [Finset.union_sdiff_cancel_left (disj (i := 2) (j := 3) (by decide))]
-    exact h3
+  apply split_certificate s hfirst hsecond
+  refine ⟨group_split a (i := 0) (j := 1) (by decide)
+    (P := fun b => cost false b ≤ 92) h0 h1, ?_⟩
+  rw [secondGroup_complement a]
+  exact group_split a (i := 2) (j := 3) (by decide)
+    (P := fun b => cost true b ≤ 92) h2 h3
 
 /-- Appendix B.2's minimum possible maximum cost is exactly 93. -/
 theorem allocation_cap_iff (c : ℕ) :

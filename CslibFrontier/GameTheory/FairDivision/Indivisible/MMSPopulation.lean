@@ -102,11 +102,11 @@ theorem population_hardness (n : ℕ) (hn : 65536 ≤ n) :
       (∀ i t, (Guarantees k d (S i) t ↔ t ≤ 204 * (k : ℤ) ^ 3) ∧
         (Caps k d (S i) t ↔ 204 * (k : ℤ) ^ 3 ≤ t)) ∧
       (∀ a : Allocation k d, ∃ i,
-        ((∑ g ∈ bundle k d a i, goodsValue k d (S i) g : ℤ) : ℝ) <
+        ((∑ g ∈ assignmentFiber a i, goodsValue k d (S i) g : ℤ) : ℝ) <
           (1 - populationGap n) * (204 * (k : ℝ) ^ 3)) ∧
       (∀ a : Allocation k d, ∃ i,
         (1 + populationGap n) * (204 * (k : ℝ) ^ 3) <
-          ((∑ g ∈ bundle k d a i, choreCost k d (S i) g : ℤ) : ℝ)) ∧
+          ((∑ g ∈ assignmentFiber a i, choreCost k d (S i) g : ℤ) : ℝ)) ∧
       (∀ i, (∑ g, goodsValue k d (S i) g) = (n : ℤ) * (204 * (k : ℤ) ^ 3) ∧
         (∑ g, choreCost k d (S i) g) = (n : ℤ) * (204 * (k : ℤ) ^ 3)) ∧
       Fintype.card (Good k d) ≤ n + 640 * Nat.log 2 n := by
@@ -135,6 +135,7 @@ theorem population_hardness (n : ℕ) (hn : 65536 ≤ n) :
     rw [hid]
     dsimp only [l, r]
     omega
+  have hgap : populationGap n * (204 * (k : ℝ) ^ 3) ≤ (l : ℝ) := gap_le_loss n hn
   refine ⟨S, fun i g => ⟨goodsValue_pos k d hk _ g, choreCost_pos k d hk _ g⟩,
     ?_, ?_, ?_, ?_, ?_⟩
   · intro i t
@@ -146,26 +147,21 @@ theorem population_hardness (n : ℕ) (hn : 65536 ≤ n) :
   · intro a
     obtain ⟨i, hi⟩ := universal_goods_loss hk S hS hU l hl hdist a
     refine ⟨i, ?_⟩
-    have hgap := gap_le_loss n hn
-    have hc : ((∑ g ∈ bundle k d a i, goodsValue k d (S i) g : ℤ) : ℝ) <
+    have hc : ((∑ g ∈ assignmentFiber a i, goodsValue k d (S i) g : ℤ) : ℝ) <
         204 * (k : ℝ) ^ 3 - (l : ℝ) := by exact_mod_cast hi
-    change populationGap n * (204 * (k : ℝ) ^ 3) ≤ (l : ℝ) at hgap
     nlinarith
   · intro a
     obtain ⟨i, hi⟩ := universal_chores_loss hk S hS hU l hl hdist a
     refine ⟨i, ?_⟩
-    have hgap := gap_le_loss n hn
     have hc : 204 * (k : ℝ) ^ 3 + (l : ℝ) <
-        ((∑ g ∈ bundle k d a i, choreCost k d (S i) g : ℤ) : ℝ) := by exact_mod_cast hi
-    change populationGap n * (204 * (k : ℝ) ^ 3) ≤ (l : ℝ) at hgap
+        ((∑ g ∈ assignmentFiber a i, choreCost k d (S i) g : ℤ) : ℝ) := by exact_mod_cast hi
     nlinarith
   · intro i
     have hpop : (2 * (k : ℤ) + 2 + d) = n := by
-      have hn' : 2 * k + 2 + d = n := by
-        have hi := MMSCodes.high_items_le_population n hn
-        dsimp only [k, d, populationDummies, populationLength]
-        omega
-      exact_mod_cast hn'
+      have hn' := card_population n hn
+      change Fintype.card (HighGood k d) = n at hn'
+      simp only [HighGood, Fintype.card_sum, Fintype.card_fin] at hn'
+      exact_mod_cast (show 2 * k + 2 + d = n by omega)
     constructor
     · rw [goodsValue_total k d (S i) (hS i), hpop]
       ring
@@ -232,11 +228,11 @@ theorem no_inverse_polynomial_guarantee (ε C : ℝ) (hε : 0 < ε) (hC : 0 ≤ 
         (∀ i t, (Guarantees k d (S i) t ↔ t ≤ 204 * (k : ℤ) ^ 3) ∧
           (Caps k d (S i) t ↔ 204 * (k : ℤ) ^ 3 ≤ t)) ∧
         (∀ a : Allocation k d, ∃ i,
-          ((∑ g ∈ bundle k d a i, goodsValue k d (S i) g : ℤ) : ℝ) <
+          ((∑ g ∈ assignmentFiber a i, goodsValue k d (S i) g : ℤ) : ℝ) <
             (1 - C * (n : ℝ) ^ (-ε)) * (204 * (k : ℝ) ^ 3)) ∧
         (∀ a : Allocation k d, ∃ i,
           (1 + C * (n : ℝ) ^ (-ε)) * (204 * (k : ℝ) ^ 3) <
-            ((∑ g ∈ bundle k d a i, choreCost k d (S i) g : ℤ) : ℝ)) ∧
+            ((∑ g ∈ assignmentFiber a i, choreCost k d (S i) g : ℤ) : ℝ)) ∧
         Fintype.card (Good k d) ≤ n + 640 * Nat.log 2 n := by
   obtain ⟨N, hN⟩ := inverse_polynomial_lt_gap ε C hε hC
   refine ⟨max N 65536, fun n hn => ?_⟩

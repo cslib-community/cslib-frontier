@@ -7,7 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
+public import CslibFrontier.GameTheory.FairDivision.Indivisible.Assignment
 public import Mathlib.Data.Fintype.Sum
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Finset.Card
@@ -21,9 +21,9 @@ import Mathlib.Tactic.Ring
 import Mathlib.Tactic.Linarith
 
 /-!
-# The asymptotic MMS construction: items and low-bundle rigidity
+# Item weights and witness partitions for the asymptotic MMS construction
 
-[EzraGarbuz2027], Section 2.1 and Lemma 7 (PDF pp. 8–9). These are the actual
+[EzraGarbuz2027], Section 2.1 and the proof steps in Section 2.2 (PDF pp. 8–9). These are the actual
 parameterized item weights and type-dependent goods/chores values, with d dummy
 items and n=2k+2+d agents. The total item count is exactly n+5k.
 
@@ -32,7 +32,7 @@ subset of the actual low goods: weight 17k^2 occurs exactly for a singleton
 G-good or a matched pair X_j,Y_j. It uses weight ranges, not finite enumeration
 at a selected parameter. `guarantees_iff` and `caps_iff` prove the exact goods and chores MMS under
 the two explicit source label invariants (cardinality and X-weight sum), by
-constructing the actual equal-bundle partitions of Lemma 6. Total valuations
+constructing the equal-bundle partitions used to prove the exact MMS. Total valuations
 equal n times that MMS target. The allocation-loss argument is in `MMSAllocationLoss`;
 uniform population bounds and inverse-polynomial exclusion are in `MMSPopulation`.
 The exact-existence obstructions are in `MMSExistence`.
@@ -292,7 +292,7 @@ private theorem pair_weight (k : ℕ) (hk : 0 < k) (a b : LowGood k) :
   · simp [lowWeight]
     nlinarith
 
-/-- Lemma 7: every weight-H subset of low goods is a singleton G or matched X/Y.
+/-- Every weight-H subset of low goods is a singleton G or matched X/Y.
 The converse is included, so there are no missing low-bundle configurations. -/
 theorem low_bundle_rigidity (k : ℕ) (hk : 0 < k) (B : Finset (LowGood k)) :
     (∑ g ∈ B, lowWeight k g) = 17 * k * k ↔
@@ -431,10 +431,6 @@ theorem labelSet_x_weight {k : ℕ} (a : Fin k → Bool) (hk : 2 ∣ k)
 /-- Source partition slots: one for every high item. -/
 abbrev Allocation (k d : ℕ) := Good k d → HighGood k d
 
-/-- The complete bundle received by a partition slot. -/
-@[expose] def bundle (k d : ℕ) (a : Allocation k d) (i : HighGood k d) : Finset (Good k d) :=
-  Finset.univ.filter fun g => a g = i
-
 /-- A type's witness partition from Lemma 6. The bijection assigns a distinct G
 item to every selected Z label; it supplies no assumption about bundle values. -/
 @[expose] def witness (k d : ℕ) (S : Finset (Fin (2 * k)))
@@ -446,7 +442,7 @@ item to every selected Z label; it supplies no assumption about bundle values. -
 
 private theorem witness_high (k d : ℕ) (S : Finset (Fin (2 * k))) (e : Fin k ≃ S)
     (f : Good k d → ℤ) (i : HighGood k d) :
-    (∑ g ∈ bundle k d (witness k d S e) i, f g) =
+    (∑ g ∈ assignmentFiber (witness k d S e) i, f g) =
       (∑ j : Fin (2 * k), if (if j ∈ S then Sum.inr (Sum.inl (0 : Fin 2))
         else Sum.inl j) = i then f (.inl (.inl j)) else 0) +
       (∑ j : Fin (2 * k), if (if j ∈ S then Sum.inr (Sum.inl (1 : Fin 2))
@@ -454,7 +450,7 @@ private theorem witness_high (k d : ℕ) (S : Finset (Fin (2 * k))) (e : Fin k �
       (∑ h : Fin k, if Sum.inl (e h).val = i then f (.inl (.inr (.inr h))) else 0) +
       f (.inr i) := by
   classical
-  unfold bundle
+  unfold assignmentFiber
   rw [Finset.sum_filter]
   simp only [Good, LowGood, HighGood, Fintype.sum_sum_type]
   dsimp +instances only [witness]
@@ -477,11 +473,17 @@ private theorem g_fiber (k : ℕ) (S : Finset (Fin (2 * k))) (e : Fin k ≃ S)
       exact hj (h ▸ x.property)
     simp [he, hj]
 
+private theorem sum_unselected {k : ℕ} (S : Finset (Fin (2 * k))) (j : Fin (2 * k))
+    (f : Fin (2 * k) → ℤ) :
+    (∑ x, if x ∉ S ∧ x = j then f x else 0) = if j ∈ S then 0 else f j := by
+  have he (x : Fin (2 * k)) : (x ∉ S ∧ x = j) ↔ (x = j ∧ j ∉ S) := by aesop
+  by_cases hj : j ∈ S <;> simp [he, hj]
+
 /-- Each source witness bundle has exactly common auxiliary weight T. -/
 theorem witness_weight (k d : ℕ) (S : Finset (Fin (2 * k))) (e : Fin k ≃ S)
     (hS : S.card = k) (hU : (∑ j ∈ S, (k * (6 * k + j.val) : ℕ)) =
       7 * k * k * k - k * k / 2) (i : HighGood k d) :
-    (∑ g ∈ bundle k d (witness k d S e) i, (weight k d g : ℤ)) =
+    (∑ g ∈ assignmentFiber (witness k d S e) i, (weight k d g : ℤ)) =
       68 * (k : ℤ) * k * k := by
   have hcast : (∑ j ∈ S, (k : ℤ) * (6 * k + j.val)) =
       ((7 * k * k * k - k * k / 2 : ℕ) : ℤ) := by exact_mod_cast hU
@@ -500,12 +502,7 @@ theorem witness_weight (k d : ℕ) (S : Finset (Fin (2 * k))) (e : Fin k ≃ S)
   rcases i with j | j | j
   · simp only [weight, lowWeight]
     simp only [ite_eq_iff, Sum.inr_ne_inl, Sum.inl.injEq, false_or, and_false]
-    have hf (f : Fin (2 * k) → ℤ) :
-        (∑ x, if x ∉ S ∧ x = j then f x else 0) = if j ∈ S then 0 else f j := by
-      have he (x : Fin (2 * k)) : (x ∉ S ∧ x = j) ↔ (x = j ∧ j ∉ S) := by
-        aesop
-      by_cases hj : j ∈ S <;> simp [he, hj]
-    rw [hf, hf, g_fiber]
+    rw [sum_unselected, sum_unselected, g_fiber]
     split_ifs <;> push_cast [Nat.cast_sub hz, Nat.cast_sub (hx j)] <;> ring
   · fin_cases j
     · simp only [weight, lowWeight, ite_eq_iff]
@@ -526,16 +523,12 @@ theorem witness_weight (k d : ℕ) (S : Finset (Fin (2 * k))) (e : Fin k ≃ S)
 /-- Every bundle of the source's type-specific partition has correction zero. -/
 theorem witness_correction (k d : ℕ) (S : Finset (Fin (2 * k))) (e : Fin k ≃ S)
     (hS : S.card = k) (i : HighGood k d) :
-    (∑ g ∈ bundle k d (witness k d S e) i, correction k d S g) = 0 := by
+    (∑ g ∈ assignmentFiber (witness k d S e) i, correction k d S g) = 0 := by
   rw [witness_high]
   rcases i with j | j | j
   · simp only [correction, ite_eq_iff, Sum.inr_ne_inl, Sum.inl.injEq, and_false,
       false_or]
-    have hf (f : Fin (2 * k) → ℤ) :
-        (∑ x, if x ∉ S ∧ x = j then f x else 0) = if j ∈ S then 0 else f j := by
-      have he (x : Fin (2 * k)) : (x ∉ S ∧ x = j) ↔ (x = j ∧ j ∉ S) := by aesop
-      by_cases hj : j ∈ S <;> simp [he, hj]
-    rw [hf, hf]
+    rw [sum_unselected, sum_unselected]
     rw [g_fiber]
     split_ifs <;> norm_num
   · fin_cases j <;>
@@ -546,7 +539,7 @@ theorem witness_correction (k d : ℕ) (S : Finset (Fin (2 * k))) (e : Fin k ≃
 theorem witness_goodsValue (k d : ℕ) (S : Finset (Fin (2 * k))) (e : Fin k ≃ S)
     (hS : S.card = k) (hU : (∑ j ∈ S, (k * (6 * k + j.val) : ℕ)) =
       7 * k * k * k - k * k / 2) (i : HighGood k d) :
-    (∑ g ∈ bundle k d (witness k d S e) i, goodsValue k d S g) =
+    (∑ g ∈ assignmentFiber (witness k d S e) i, goodsValue k d S g) =
       204 * (k : ℤ) * k * k := by
   simp only [goodsValue, Finset.sum_add_distrib, ← Finset.mul_sum]
   rw [witness_weight k d S e hS hU, witness_correction k d S e hS]
@@ -556,7 +549,7 @@ theorem witness_goodsValue (k d : ℕ) (S : Finset (Fin (2 * k))) (e : Fin k ≃
 theorem witness_choreCost (k d : ℕ) (S : Finset (Fin (2 * k))) (e : Fin k ≃ S)
     (hS : S.card = k) (hU : (∑ j ∈ S, (k * (6 * k + j.val) : ℕ)) =
       7 * k * k * k - k * k / 2) (i : HighGood k d) :
-    (∑ g ∈ bundle k d (witness k d S e) i, choreCost k d S g) =
+    (∑ g ∈ assignmentFiber (witness k d S e) i, choreCost k d S g) =
       204 * (k : ℤ) * k * k := by
   simp only [choreCost, Finset.sum_sub_distrib, ← Finset.mul_sum]
   rw [witness_weight k d S e hS hU, witness_correction k d S e hS]
@@ -564,18 +557,18 @@ theorem witness_choreCost (k d : ℕ) (S : Finset (Fin (2 * k))) (e : Fin k ≃ 
 
 /-- Goods MMS convention: a lower bound achievable by some complete partition. -/
 @[expose] def Guarantees (k d : ℕ) (S : Finset (Fin (2 * k))) (t : ℤ) : Prop :=
-  ∃ a : Allocation k d, ∀ i, t ≤ ∑ g ∈ bundle k d a i, goodsValue k d S g
+  ∃ a : Allocation k d, ∀ i, t ≤ ∑ g ∈ assignmentFiber a i, goodsValue k d S g
 
 /-- Chores MMS convention: an upper cost cap achievable by some complete partition. -/
 @[expose] def Caps (k d : ℕ) (S : Finset (Fin (2 * k))) (t : ℤ) : Prop :=
-  ∃ a : Allocation k d, ∀ i, (∑ g ∈ bundle k d a i, choreCost k d S g) ≤ t
+  ∃ a : Allocation k d, ∀ i, (∑ g ∈ assignmentFiber a i, choreCost k d S g) ≤ t
 
 /-- Every complete allocation partitions the total additive value among its fibers. -/
 theorem allocation_total (k d : ℕ) (a : Allocation k d) (f : Good k d → ℤ) :
-    (∑ i : HighGood k d, ∑ g ∈ bundle k d a i, f g) = ∑ g, f g :=
+    (∑ i : HighGood k d, ∑ g ∈ assignmentFiber a i, f g) = ∑ g, f g :=
   Finset.sum_fiberwise Finset.univ a f
 
-/-- Lemma 6: exact goods MMS, with no assumed equal-bundle or rigidity premise.
+/-- Exact goods MMS for the constructed type, given its label invariants.
 The two label invariants are cardinality k and the explicit sum of X weights U. -/
 theorem guarantees_iff (k d : ℕ) (S : Finset (Fin (2 * k))) (hS : S.card = k)
     (hU : (∑ j ∈ S, (k * (6 * k + j.val) : ℕ)) =
@@ -612,7 +605,7 @@ theorem caps_iff (k d : ℕ) (S : Finset (Fin (2 * k))) (hS : S.card = k)
     let e : Fin k ≃ S := (Finset.equivFinOfCardEq hS).symm
     exact ⟨witness k d S e, fun i => (witness_choreCost k d S e hS hU i).symm ▸ ht⟩
 
-/-- Lemma 6 for every actual balanced even-length word, deriving both source
+/-- Exact goods MMS for a balanced even-length word, deriving both source
 label invariants rather than requiring their weight sum as an input. -/
 theorem balanced_guarantees_iff {k : ℕ} (d : ℕ) (a : Fin k → Bool) (hk : 2 ∣ k)
     (ha : (Finset.univ.filter fun h => a h).card = k / 2) (t : ℤ) :

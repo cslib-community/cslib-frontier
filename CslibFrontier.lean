@@ -3108,7 +3108,6 @@ public import CslibFrontier.Algorithms.WordRAM.OrthogonalVectors.SplitZetaPartia
 public import CslibFrontier.DataStructure.ApproximateMembership.WordRAM.QuotientFilter.Cluster
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.ClosedSubgroup.LieAlgebra
 public import CslibFrontier.Computability.QueryComplexity.Quantum.CollisionLowerBound
-public import CslibFrontier.Foundations.Data.Code.HammingBallBounds
 public import CslibFrontier.Computability.Complexity.FineGrained.Assignment
 public import CslibFrontier.Computability.Circuit.Boolean.Braverman.Fooling
 public import CslibFrontier.MachineLearning.PACLearning.HausslerPacking
@@ -4924,6 +4923,7 @@ public import CslibFrontier.Tactic.LogSpace.Init
 public import CslibFrontier.MachineLearning.StatisticalQuery.Basic
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.CanonicalReplay
 public import CslibFrontier.Foundations.Data.List.MaskSelect
+public import CslibFrontier.GameTheory.FairDivision.Indivisible.Assignment
 public import CslibFrontier.Crypto.Primitives.PRG.SpectrallyScheduledINW
 public import CslibFrontier.Crypto.Protocols.PerfectSecrecy.ShannonCiphers
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Characterization

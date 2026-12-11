@@ -17,13 +17,12 @@ import Mathlib.Tactic.Positivity
 /-!
 # Allocation structure in the asymptotic MMS construction
 
-The structural steps of [EzraGarbuz2027], Proposition 8 (PDF pp. 9–12).
+Distance-conditional proof steps for the goods and chores bounds in
+[EzraGarbuz2027] (PDF pp. 9–14).
 All bundles below are fibers of complete allocations of the actual item type.
 
 ## Main results
 
-- `allocation_label_distance`: equal-weight allocations with corrections at least -l
-  force the P/Q recipients' one-sided label distance to be at most 5l.
 - `universal_goods_loss`: every goods allocation loses more than l below exact MMS
   when the actual label sets have distance greater than 5l.
 - `universal_chores_loss`: the reversed-correction chores construction forces cost
@@ -44,20 +43,20 @@ private def lows {k d : ℕ} (a : Allocation k d) (i : HighGood k d) : Finset (L
 
 private theorem fiber_sum {k d : ℕ} (a : Allocation k d) (i : HighGood k d)
     (f : Good k d → ℤ) :
-    (∑ g ∈ bundle k d a i, f g) =
+    (∑ g ∈ assignmentFiber a i, f g) =
       (∑ g ∈ lows a i, f (.inl g)) +
       ∑ h : HighGood k d, if a (.inr h) = i then f (.inr h) else 0 := by
-  simp only [bundle, lows, Finset.sum_filter, Fintype.sum_sum_type]
+  simp only [assignmentFiber, lows, Finset.sum_filter, Fintype.sum_sum_type]
 
 private theorem fixed_fiber {k d : ℕ} (a : Allocation k d)
     (ha : ∀ h, a (.inr h) = h) (i : HighGood k d) (f : Good k d → ℤ) :
-    (∑ g ∈ bundle k d a i, f g) = (∑ g ∈ lows a i, f (.inl g)) + f (.inr i) := by
+    (∑ g ∈ assignmentFiber a i, f g) = (∑ g ∈ lows a i, f (.inl g)) + f (.inr i) := by
   rw [fiber_sum]
   simp [ha]
 
 private theorem low_weight_fixed {k d : ℕ} (a : Allocation k d)
     (ha : ∀ h, a (.inr h) = h)
-    (hw : ∀ i, (∑ g ∈ bundle k d a i, (weight k d g : ℤ)) = 68 * (k : ℤ) ^ 3)
+    (hw : ∀ i, (∑ g ∈ assignmentFiber a i, (weight k d g : ℤ)) = 68 * (k : ℤ) ^ 3)
     (i : HighGood k d) :
     (∑ g ∈ lows a i, (lowWeight k g : ℤ)) = 68 * (k : ℤ) ^ 3 - weight k d (.inr i) := by
   have h := hw i
@@ -66,7 +65,7 @@ private theorem low_weight_fixed {k d : ℕ} (a : Allocation k d)
 
 private theorem z_lows {k d : ℕ} (hk : 0 < k) (a : Allocation k d)
     (ha : ∀ h, a (.inr h) = h)
-    (hw : ∀ i, (∑ g ∈ bundle k d a i, (weight k d g : ℤ)) = 68 * (k : ℤ) ^ 3)
+    (hw : ∀ i, (∑ g ∈ assignmentFiber a i, (weight k d g : ℤ)) = 68 * (k : ℤ) ^ 3)
     (j : Fin (2 * k)) :
     (∃ h : Fin k, lows a (.inl j) = {Sum.inr (Sum.inr h)}) ∨
       ∃ t : Fin (2 * k), lows a (.inl j) = {Sum.inl t, Sum.inr (Sum.inl t)} := by
@@ -81,7 +80,7 @@ private theorem z_lows {k d : ℕ} (hk : 0 < k) (a : Allocation k d)
 
 private theorem d_lows {k d : ℕ} (hk : 0 < k) (a : Allocation k d)
     (ha : ∀ h, a (.inr h) = h)
-    (hw : ∀ i, (∑ g ∈ bundle k d a i, (weight k d g : ℤ)) = 68 * (k : ℤ) ^ 3)
+    (hw : ∀ i, (∑ g ∈ assignmentFiber a i, (weight k d g : ℤ)) = 68 * (k : ℤ) ^ 3)
     (j : Fin d) : lows a (.inr (.inr j)) = ∅ := by
   have h := low_weight_fixed a ha hw (.inr (.inr j))
   simp only [weight] at h
@@ -100,7 +99,7 @@ private theorem d_lows {k d : ℕ} (hk : 0 < k) (a : Allocation k d)
 allocated together. This follows from low-bundle rigidity, not an allocation premise. -/
 private theorem matched_outside_distinguished {k d : ℕ} (hk : 0 < k) (a : Allocation k d)
     (ha : ∀ h, a (.inr h) = h)
-    (hw : ∀ i, (∑ g ∈ bundle k d a i, (weight k d g : ℤ)) = 68 * (k : ℤ) ^ 3)
+    (hw : ∀ i, (∑ g ∈ assignmentFiber a i, (weight k d g : ℤ)) = 68 * (k : ℤ) ^ 3)
     (j : Fin (2 * k)) :
     (a (.inl (.inl j)) = P k d ∨ a (.inl (.inl j)) = Q k d) ↔
       (a (.inl (.inr (.inl j))) = P k d ∨ a (.inl (.inr (.inl j))) = Q k d) := by
@@ -147,7 +146,7 @@ private theorem low_sum {k d : ℕ} (a : Allocation k d) (i : HighGood k d)
 
 private theorem correction_fixed {k d : ℕ} (a : Allocation k d)
     (ha : ∀ h, a (.inr h) = h) (S : Finset (Fin (2 * k))) (i : HighGood k d) :
-    (∑ g ∈ bundle k d a i, correction k d S g) =
+    (∑ g ∈ assignmentFiber a i, correction k d S g) =
       ((ys a i ∩ S).card : ℤ) - (xs a i \ S).card - (gs a i).card + correction k d S (.inr i) := by
   rw [fixed_fiber a ha, low_sum]
   simp only [correction, Finset.sum_ite, Finset.sum_const_zero, zero_add,
@@ -156,16 +155,6 @@ private theorem correction_fixed {k d : ℕ} (a : Allocation k d)
   have hy : (ys a i).filter (fun j => j ∈ S) = ys a i ∩ S := by ext; simp
   rw [hx, hy]
   ring
-
-private theorem y_range (k : ℕ) (j : Fin (2 * k)) :
-    0 ≤ (17 * k * k - k * (6 * k + j.val) : ℕ) ∧
-      (17 * k * k - k * (6 * k + j.val) : ℕ) ≤ 11 * k * k := by
-  have hj := j.isLt
-  constructor
-  · omega
-  · have hx : 6 * k * k ≤ k * (6 * k + j.val) := by nlinarith
-    have he : 17 * k * k = 6 * k * k + 11 * k * k := by ring
-    omega
 
 private theorem sum_y {k : ℕ} (S : Finset (Fin (2 * k))) (hS : S.card = k)
     (hU : (∑ j ∈ S, k * (6 * k + j.val)) = 7 * k * k * k - k * k / 2) :
@@ -181,7 +170,7 @@ private theorem sum_y {k : ℕ} (S : Finset (Fin (2 * k))) (hS : S.card = k)
 
 private theorem q_x_count {k d : ℕ} (a : Allocation k d)
     (ha : ∀ h, a (.inr h) = h)
-    (hw : ∀ i, (∑ g ∈ bundle k d a i, (weight k d g : ℤ)) = 68 * (k : ℤ) ^ 3)
+    (hw : ∀ i, (∑ g ∈ assignmentFiber a i, (weight k d g : ℤ)) = 68 * (k : ℤ) ^ 3)
     (hk : 0 < k) (S : Finset (Fin (2 * k))) (hS : S.card = k)
     (hU : (∑ j ∈ S, k * (6 * k + j.val)) = 7 * k * k * k - k * k / 2) :
     (xs a (Q k d)).card ≤ 2 * (S \ ys a (Q k d)).card := by
@@ -199,7 +188,12 @@ private theorem q_x_count {k d : ℕ} (a : Allocation k d)
       (S \ ys a (Q k d)).card * (11 * (k : ℤ) * k) := by
     calc
       _ ≤ ∑ _j ∈ S \ ys a (Q k d), 11 * (k : ℤ) * k :=
-        Finset.sum_le_sum fun j _ => by dsimp only [Y]; exact_mod_cast (y_range k j).2
+        Finset.sum_le_sum fun j _ => by
+          have hx : 6 * k * k ≤ k * (6 * k + j.val) := by nlinarith
+          have he : 17 * k * k = 6 * k * k + 11 * k * k := by ring
+          have hy : 17 * k * k - k * (6 * k + j.val) ≤ 11 * k * k := by omega
+          dsimp only [Y]
+          exact_mod_cast hy
       _ = _ := by simp
   have hx : (xs a (Q k d)).card * (6 * (k : ℤ) * k) ≤
       ∑ j ∈ xs a (Q k d), (k : ℤ) * (6 * k + j.val) := by
@@ -222,7 +216,7 @@ private theorem q_x_count {k d : ℕ} (a : Allocation k d)
 
 private theorem distinguished_y_count {k d : ℕ} (hk : 0 < k) (a : Allocation k d)
     (ha : ∀ h, a (.inr h) = h)
-    (hw : ∀ i, (∑ g ∈ bundle k d a i, (weight k d g : ℤ)) = 68 * (k : ℤ) ^ 3) :
+    (hw : ∀ i, (∑ g ∈ assignmentFiber a i, (weight k d g : ℤ)) = 68 * (k : ℤ) ^ 3) :
     (ys a (P k d)).card + (ys a (Q k d)).card ≤ k := by
   have hpair (j : Fin (2 * k)) := matched_outside_distinguished hk a ha hw j
   have he (j : Fin (2 * k)) :
@@ -276,16 +270,15 @@ private theorem sdiff_bound {α : Type*} [DecidableEq α] (S X Y : Finset α) :
     _ ≤ ((S \ (X ∪ Y)) ∪ Y).card := Finset.card_le_card (by intro j hj; simp_all; tauto)
     _ ≤ _ := Finset.card_union_le _ _
 
-/-- Proposition 8's distance estimate on the forced, equal-weight allocation
-structure. The premises describe actual item fibers, without assuming any loss. -/
-theorem allocation_label_distance {k d : ℕ} (hk : 0 < k) (a : Allocation k d)
+/-- The distance estimate for the reindexed, equal-weight allocation. -/
+private theorem allocation_label_distance {k d : ℕ} (hk : 0 < k) (a : Allocation k d)
     (ha : ∀ h, a (.inr h) = h)
-    (hw : ∀ i, (∑ g ∈ bundle k d a i, (weight k d g : ℤ)) = 68 * (k : ℤ) ^ 3)
+    (hw : ∀ i, (∑ g ∈ assignmentFiber a i, (weight k d g : ℤ)) = 68 * (k : ℤ) ^ 3)
     (S : HighGood k d → Finset (Fin (2 * k)))
     (hS : ∀ i, (S i).card = k)
     (hU : ∀ i, (∑ j ∈ S i, k * (6 * k + j.val)) = 7 * k * k * k - k * k / 2)
     (l : ℤ)
-    (hc : ∀ i, -l ≤ ∑ g ∈ bundle k d a i, correction k d (S i) g) :
+    (hc : ∀ i, -l ≤ ∑ g ∈ assignmentFiber a i, correction k d (S i) g) :
     (((S (.inr (.inl 1))) \ S (.inr (.inl 0))).card : ℤ) ≤ 5 * l := by
   let p := P k d
   let q := Q k d
@@ -368,7 +361,7 @@ private theorem high_weight_lower (k d : ℕ) (hk : 0 < k) (h : HighGood k d) :
 private theorem goods_high_surjective {k d : ℕ} (hk : 0 < k) (a : Allocation k d)
     (S : HighGood k d → Finset (Fin (2 * k))) (hS : ∀ i, (S i).card = k)
     (l : ℤ) (hl : l < k)
-    (hv : ∀ i, 204 * (k : ℤ) ^ 3 - l ≤ ∑ g ∈ bundle k d a i, goodsValue k d (S i) g) :
+    (hv : ∀ i, 204 * (k : ℤ) ^ 3 - l ≤ ∑ g ∈ assignmentFiber a i, goodsValue k d (S i) g) :
     Function.Surjective (fun h : HighGood k d => a (.inr h)) := by
   intro i
   by_contra hn
@@ -393,15 +386,15 @@ private theorem goods_high_surjective {k d : ℕ} (hk : 0 < k) (a : Allocation k
 
 private theorem chores_high_injective {k d : ℕ} (hk : 0 < k) (a : Allocation k d)
     (S : HighGood k d → Finset (Fin (2 * k))) (l : ℤ) (hl : l < k)
-    (hv : ∀ i, (∑ g ∈ bundle k d a i, choreCost k d (S i) g) ≤ 204 * (k : ℤ) ^ 3 + l) :
+    (hv : ∀ i, (∑ g ∈ assignmentFiber a i, choreCost k d (S i) g) ≤ 204 * (k : ℤ) ^ 3 + l) :
     Function.Injective (fun h : HighGood k d => a (.inr h)) := by
   intro h j he
   by_contra hn
   let i := a (.inr h)
-  have hsub : {Sum.inr h, Sum.inr j} ⊆ bundle k d a i := by
+  have hsub : {Sum.inr h, Sum.inr j} ⊆ assignmentFiber a i := by
     intro g hg
     simp only [Finset.mem_insert, Finset.mem_singleton] at hg
-    rcases hg with rfl | rfl <;> simp [bundle, i, he]
+    rcases hg with rfl | rfl <;> simp [assignmentFiber, i, he]
   have hb := Finset.sum_le_sum_of_subset_of_nonneg hsub
     (f := choreCost k d (S i)) (by intro g _ _; exact (choreCost_pos k d hk (S i) g).le)
   rw [Finset.sum_pair (by simpa using hn)] at hb
@@ -412,7 +405,7 @@ private theorem chores_high_injective {k d : ℕ} (hk : 0 < k) (a : Allocation k
   have hi := hv i
   have hk' : (1 : ℤ) ≤ k := by exact_mod_cast hk
   have hcub : (k : ℤ) ≤ (k : ℤ) ^ 3 := by nlinarith [sq_nonneg ((k : ℤ) - 1)]
-  change _ ≤ ∑ g ∈ bundle k d a i, choreCost k d (S i) g at hb
+  change _ ≤ ∑ g ∈ assignmentFiber a i, choreCost k d (S i) g at hb
   simp only [choreCost] at hb hi
   nlinarith
 
@@ -439,7 +432,7 @@ private theorem weight_dvd {k d : ℕ} (S : Finset (Fin (2 * k)))
 private theorem fixed_correction_le {k d : ℕ} (a : Allocation k d)
     (ha : ∀ h, a (.inr h) = h) (S : Finset (Fin (2 * k))) (hS : S.card = k)
     (hk : 0 < k) (i : HighGood k d) :
-    (∑ g ∈ bundle k d a i, correction k d S g) ≤ k + 1 := by
+    (∑ g ∈ assignmentFiber a i, correction k d S g) ≤ k + 1 := by
   rw [fixed_fiber a ha]
   have := low_correction_le a i S hS
   have := (correction_bounds k d hk S (.inr i)).2
@@ -450,10 +443,10 @@ private theorem fixed_weights {k d : ℕ} (hk : 0 < k) (a : Allocation k d)
     (S : HighGood k d → Finset (Fin (2 * k))) (hS : ∀ i, (S i).card = k)
     (hU : ∀ i, (∑ j ∈ S i, k * (6 * k + j.val)) = 7 * k * k * k - k * k / 2)
     (l : ℤ) (hl : l < k)
-    (hv : (∀ i, 204 * (k : ℤ) ^ 3 - l ≤ ∑ g ∈ bundle k d a i, goodsValue k d (S i) g) ∨
-      (∀ i, (∑ g ∈ bundle k d a i, choreCost k d (S i) g) ≤ 204 * (k : ℤ) ^ 3 + l)) :
-    ∀ i, (∑ g ∈ bundle k d a i, (weight k d g : ℤ)) = 68 * (k : ℤ) ^ 3 := by
-  let W := fun i => ∑ g ∈ bundle k d a i, (weight k d g : ℤ)
+    (hv : (∀ i, 204 * (k : ℤ) ^ 3 - l ≤ ∑ g ∈ assignmentFiber a i, goodsValue k d (S i) g) ∨
+      (∀ i, (∑ g ∈ assignmentFiber a i, choreCost k d (S i) g) ≤ 204 * (k : ℤ) ^ 3 + l)) :
+    ∀ i, (∑ g ∈ assignmentFiber a i, (weight k d g : ℤ)) = 68 * (k : ℤ) ^ 3 := by
+  let W := fun i => ∑ g ∈ assignmentFiber a i, (weight k d g : ℤ)
   have hd (i) : (k : ℤ) ∣ W i := by
     apply Finset.dvd_sum
     intro g _
@@ -498,79 +491,78 @@ private theorem fixed_weights {k d : ℕ} (hk : 0 < k) (a : Allocation k d)
     exact (hh.mp hs) i (Finset.mem_univ i)
 
 private theorem reindex_bundle {k d : ℕ} (a : Allocation k d) (e : HighGood k d ≃ HighGood k d)
-    (i : HighGood k d) : bundle k d (e.symm ∘ a) i = bundle k d a (e i) := by
+    (i : HighGood k d) : assignmentFiber (e.symm ∘ a) i = assignmentFiber a (e i) := by
   ext g
-  simp [bundle, Equiv.symm_apply_eq]
+  simp [assignmentFiber, Equiv.symm_apply_eq]
 
-/-- Proposition 8, with its distance/loss tradeoff explicit: every allocation of
-these actual goods loses more than l for some agent whenever distinct label sets
-are more than 5l apart. No universal allocation-loss premise is used. -/
+private theorem near_mms_impossible {k d : ℕ} (hk : 0 < k)
+    (S : HighGood k d → Finset (Fin (2 * k))) (hS : ∀ i, (S i).card = k)
+    (hU : ∀ i, (∑ j ∈ S i, k * (6 * k + j.val)) = 7 * k * k * k - k * k / 2)
+    (l : ℤ) (hl : l < k)
+    (hdist : ∀ i j, i ≠ j → 5 * l < ((S i \ S j).card : ℤ))
+    (a : Allocation k d)
+    (hv : (∀ i, 204 * (k : ℤ) ^ 3 - l ≤ ∑ g ∈ assignmentFiber a i, goodsValue k d (S i) g) ∨
+      (∀ i, (∑ g ∈ assignmentFiber a i, choreCost k d (S i) g) ≤ 204 * (k : ℤ) ^ 3 + l)) :
+    False := by
+  classical
+  have hbij : Function.Bijective (fun h : HighGood k d => a (.inr h)) := by
+    rcases hv with hg | hc
+    · have hsurj := goods_high_surjective hk a S hS l hl hg
+      exact ⟨Finite.injective_iff_surjective.mpr hsurj, hsurj⟩
+    · have hinj := chores_high_injective hk a S l hl hc
+      exact ⟨hinj, Finite.injective_iff_surjective.mp hinj⟩
+  let e := Equiv.ofBijective _ hbij
+  let b : Allocation k d := e.symm ∘ a
+  have hb (h : HighGood k d) : b (.inr h) = h := e.symm_apply_apply h
+  have hv' :
+      (∀ i, 204 * (k : ℤ) ^ 3 - l ≤ ∑ g ∈ assignmentFiber b i, goodsValue k d (S (e i)) g) ∨
+      (∀ i, (∑ g ∈ assignmentFiber b i, choreCost k d (S (e i)) g) ≤ 204 * (k : ℤ) ^ 3 + l) := by
+    rcases hv with hg | hc
+    · exact Or.inl fun i => (reindex_bundle a e i).symm ▸ hg (e i)
+    · exact Or.inr fun i => (reindex_bundle a e i).symm ▸ hc (e i)
+  have hw := fixed_weights hk b hb (S ∘ e) (fun i => hS (e i)) (fun i => hU (e i)) l hl hv'
+  have hg (i : HighGood k d) :
+      204 * (k : ℤ) ^ 3 - l ≤ ∑ g ∈ assignmentFiber b i, goodsValue k d (S (e i)) g := by
+    rcases hv' with hg | hc
+    · exact hg i
+    · have hsum : (∑ g ∈ assignmentFiber b i, goodsValue k d (S (e i)) g) +
+          (∑ g ∈ assignmentFiber b i, choreCost k d (S (e i)) g) =
+          6 * ∑ g ∈ assignmentFiber b i, (weight k d g : ℤ) :=
+        goodsValue_add_choreCost k d (S (e i)) (assignmentFiber b i)
+      rw [hw i] at hsum
+      linarith [hc i]
+  have hc (i : HighGood k d) :
+      -l ≤ ∑ g ∈ assignmentFiber b i, correction k d (S (e i)) g := by
+    have hi := hg i
+    simp only [goodsValue, Finset.sum_add_distrib, ← Finset.mul_sum] at hi
+    rw [hw i] at hi
+    linarith
+  have hbound := allocation_label_distance hk b hb hw (S ∘ e)
+    (fun i => hS (e i)) (fun i => hU (e i)) l hc
+  exact (not_le_of_gt (hdist (e (Q k d)) (e (P k d)) (e.injective.ne (by simp [P, Q])))) hbound
+
+/-- Distance-conditional goods loss used by `population_hardness`. -/
 theorem universal_goods_loss {k d : ℕ} (hk : 0 < k)
     (S : HighGood k d → Finset (Fin (2 * k))) (hS : ∀ i, (S i).card = k)
     (hU : ∀ i, (∑ j ∈ S i, k * (6 * k + j.val)) = 7 * k * k * k - k * k / 2)
     (l : ℤ) (hl : l < k)
     (hdist : ∀ i j, i ≠ j → 5 * l < ((S i \ S j).card : ℤ))
     (a : Allocation k d) :
-    ∃ i, (∑ g ∈ bundle k d a i, goodsValue k d (S i) g) < 204 * (k : ℤ) ^ 3 - l := by
-  classical
+    ∃ i, (∑ g ∈ assignmentFiber a i, goodsValue k d (S i) g) < 204 * (k : ℤ) ^ 3 - l := by
   by_contra hn
-  have hv : ∀ i, 204 * (k : ℤ) ^ 3 - l ≤ ∑ g ∈ bundle k d a i, goodsValue k d (S i) g := by
-    simpa only [not_exists, not_lt] using hn
-  have hsurj := goods_high_surjective hk a S hS l hl hv
-  let e := Equiv.ofBijective (fun h : HighGood k d => a (.inr h))
-    ⟨Finite.injective_iff_surjective.mpr hsurj, hsurj⟩
-  let b : Allocation k d := e.symm ∘ a
-  have hb : ∀ h, b (.inr h) = h := fun h => e.symm_apply_apply h
-  have hv' : ∀ i, 204 * (k : ℤ) ^ 3 - l ≤ ∑ g ∈ bundle k d b i, goodsValue k d (S (e i)) g := by
-    intro i
-    rw [reindex_bundle]
-    exact hv (e i)
-  have hw := fixed_weights hk b hb (S ∘ e) (fun i => hS (e i)) (fun i => hU (e i)) l hl (Or.inl hv')
-  have hc : ∀ i, -l ≤ ∑ g ∈ bundle k d b i, correction k d (S (e i)) g := by
-    intro i
-    have h := hv' i
-    simp only [goodsValue, Finset.sum_add_distrib, ← Finset.mul_sum] at h
-    rw [hw i] at h
-    nlinarith
-  have hbound := allocation_label_distance hk b hb hw (S ∘ e)
-    (fun i => hS (e i)) (fun i => hU (e i)) l hc
-  have hne : e (Q k d) ≠ e (P k d) := e.injective.ne (by simp [P, Q])
-  have hstrict := hdist (e (Q k d)) (e (P k d)) hne
-  exact (not_le_of_gt hstrict) hbound
+  exact near_mms_impossible hk S hS hU l hl hdist a
+    (Or.inl (by simpa only [not_exists, not_lt] using hn))
 
-/-- The chores reduction of Section 4, with the same explicit distance/loss
-tradeoff. Every allocation incurs more than MMS+l for some agent. -/
+/-- Distance-conditional chores loss used by `population_hardness`. -/
 theorem universal_chores_loss {k d : ℕ} (hk : 0 < k)
     (S : HighGood k d → Finset (Fin (2 * k))) (hS : ∀ i, (S i).card = k)
     (hU : ∀ i, (∑ j ∈ S i, k * (6 * k + j.val)) = 7 * k * k * k - k * k / 2)
     (l : ℤ) (hl : l < k)
     (hdist : ∀ i j, i ≠ j → 5 * l < ((S i \ S j).card : ℤ))
     (a : Allocation k d) :
-    ∃ i, 204 * (k : ℤ) ^ 3 + l < ∑ g ∈ bundle k d a i, choreCost k d (S i) g := by
-  classical
+    ∃ i, 204 * (k : ℤ) ^ 3 + l < ∑ g ∈ assignmentFiber a i, choreCost k d (S i) g := by
   by_contra hn
-  have hv : ∀ i, (∑ g ∈ bundle k d a i, choreCost k d (S i) g) ≤ 204 * (k : ℤ) ^ 3 + l := by
-    simpa only [not_exists, not_lt] using hn
-  have hinj := chores_high_injective hk a S l hl hv
-  let e := Equiv.ofBijective (fun h : HighGood k d => a (.inr h))
-    ⟨hinj, Finite.injective_iff_surjective.mp hinj⟩
-  let b : Allocation k d := e.symm ∘ a
-  have hb : ∀ h, b (.inr h) = h := fun h => e.symm_apply_apply h
-  have hv' : ∀ i, (∑ g ∈ bundle k d b i, choreCost k d (S (e i)) g) ≤ 204 * (k : ℤ) ^ 3 + l := by
-    intro i
-    rw [reindex_bundle]
-    exact hv (e i)
-  have hw := fixed_weights hk b hb (S ∘ e) (fun i => hS (e i)) (fun i => hU (e i)) l hl (Or.inr hv')
-  have hc : ∀ i, -l ≤ ∑ g ∈ bundle k d b i, correction k d (S (e i)) g := by
-    intro i
-    have h := hv' i
-    simp only [choreCost, Finset.sum_sub_distrib, ← Finset.mul_sum] at h
-    rw [hw i] at h
-    nlinarith
-  have hbound := allocation_label_distance hk b hb hw (S ∘ e)
-    (fun i => hS (e i)) (fun i => hU (e i)) l hc
-  have hne : e (Q k d) ≠ e (P k d) := e.injective.ne (by simp [P, Q])
-  have hstrict := hdist (e (Q k d)) (e (P k d)) hne
-  exact (not_le_of_gt hstrict) hbound
+  exact near_mms_impossible hk S hS hU l hl hdist a
+    (Or.inr (by simpa only [not_exists, not_lt] using hn))
 
 end Cslib.GameTheory.FairDivision.Indivisible.MMSAsymptotic

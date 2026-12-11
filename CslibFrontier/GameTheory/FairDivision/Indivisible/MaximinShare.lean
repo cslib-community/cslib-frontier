@@ -7,7 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
+public import CslibFrontier.GameTheory.FairDivision.Indivisible.Assignment
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
@@ -39,9 +39,9 @@ open scoped BigOperators
 namespace Cslib.GameTheory.FairDivision.Indivisible
 
 /-- Additive value of the complete fiber assigned to an agent. -/
-@[expose] noncomputable def bundleValue {Item Agent : Type*} [Fintype Item] [DecidableEq Agent]
-    (v : Item → ℝ) (a : Item → Agent) (i : Agent) : ℝ :=
-  ∑ g ∈ Finset.univ.filter (fun g => a g = i), v g
+@[expose] def bundleValue {Item Agent R : Type*} [Fintype Item] [DecidableEq Agent]
+    [AddCommMonoid R] (v : Item → R) (a : Item → Agent) (i : Agent) : R :=
+  ∑ g ∈ assignmentFiber a i, v g
 
 /-- Every competing partition has a bundle worth at most the recipient's bundle;
 this is exactly the goods MMS condition, quantified over all partitions. -/

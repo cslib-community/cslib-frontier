@@ -40,13 +40,15 @@ example : ¬ GoodsMMSAllocation (fun (_ : Fin 2) (_ : Fin 2) => (1 : ℝ)) (fun 
   intro h
   obtain ⟨j, hj⟩ := h 1 id
   fin_cases j <;>
-    norm_num [bundleValue, Finset.sum_filter, Fin.sum_univ_two, Finset.filter_eq'] at hj
+    norm_num [bundleValue, assignmentFiber, Finset.sum_filter, Fin.sum_univ_two,
+      Finset.filter_eq'] at hj
 
 example : ¬ ChoresMMSAllocation (fun (_ : Fin 2) (_ : Fin 2) => (1 : ℝ)) (fun _ => 0) := by
   intro h
   obtain ⟨j, hj⟩ := h 0 id
   fin_cases j <;>
-    norm_num [bundleValue, Finset.sum_filter, Fin.sum_univ_two, Finset.filter_eq'] at hj
+    norm_num [bundleValue, assignmentFiber, Finset.sum_filter, Fin.sum_univ_two,
+      Finset.filter_eq'] at hj
 
 -- The real-exponent corollary applies to 17n^(-1/3), not just integer powers.
 example : ∃ N : ℕ, ∀ n ≥ N, (17 : ℝ) * (n : ℝ) ^ (-(1 / 3 : ℝ)) < populationGap n :=

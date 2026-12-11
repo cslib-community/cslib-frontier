@@ -52,9 +52,17 @@ private theorem target_pos (n : ℕ) : 0 < 204 * (populationLength n : ℝ) ^ 3 
   have hk : 0 < populationLength n := by dsimp [populationLength]; omega
   positivity
 
-private theorem cast_bundle {k d : ℕ} (f : Good k d → ℤ) (a : Allocation k d) (i : HighGood k d) :
-    bundleValue (fun g => (f g : ℝ)) a i = ((∑ g ∈ bundle k d a i, f g : ℤ) : ℝ) := by
-  simp [bundleValue, bundle]
+private theorem not_mms_of_partition {Item Agent : Type*} [Fintype Item] [DecidableEq Agent]
+    (f : Item → ℤ) (a p : Item → Agent) (i : Agent) (target : ℤ)
+    (r : ℤ → ℤ → Prop) (compare : ℝ → ℝ → Prop)
+    (of_cast : ∀ x y : ℤ, compare (x : ℝ) (y : ℝ) → r x y)
+    (trans : ∀ {x y z}, r x y → r y z → r x z)
+    (hpart : ∀ j, r target (bundleValue f p j)) (hbad : ¬ r target (bundleValue f a i)) :
+    ¬ ∃ j, compare (bundleValue (fun g => (f g : ℝ)) p j)
+      (bundleValue (fun g => (f g : ℝ)) a i) := by
+  rintro ⟨j, hj⟩
+  simp only [bundleValue, ← Int.cast_sum] at hj
+  exact hbad (trans (hpart j) (of_cast _ _ hj))
 
 /-- For every sufficiently large n, no universal exact-MMS goods guarantee can
 cover n+640 floor(log₂ n) items. This ranges over all finite real additive instances. -/
@@ -68,13 +76,14 @@ theorem not_goodsExistenceBudget (n : ℕ) (hn : 65536 ≤ n) :
     (fun i g => (goodsValue k d (S i) g : ℝ)) (by intro i g; exact_mod_cast (hp i g).1.le)
   obtain ⟨i, hi⟩ := hg a
   obtain ⟨p, hpart⟩ := ((hM i (204 * (k : ℤ) ^ 3)).1).mpr le_rfl
-  obtain ⟨j, hj⟩ := ha i p
-  rw [cast_bundle, cast_bundle] at hj
-  have hb : (204 * (k : ℝ) ^ 3) ≤ ((∑ g ∈ bundle k d p j, goodsValue k d (S i) g : ℤ) : ℝ) := by
-    exact_mod_cast hpart j
-  have hgap := gap_pos n hn
-  have ht := target_pos n
-  nlinarith
+  apply not_mms_of_partition (goodsValue k d (S i)) a p i (204 * (k : ℤ) ^ 3)
+    (· ≤ ·) (· ≤ ·) (by intro x y hxy; exact_mod_cast hxy) (fun h₁ h₂ => le_trans h₁ h₂) hpart
+    ?_ (ha i p)
+  change ¬ (204 * (k : ℤ) ^ 3 ≤ ∑ g ∈ assignmentFiber a i, goodsValue k d (S i) g)
+  intro hcap
+  have hc : (204 * (k : ℝ) ^ 3 ≤
+      ((∑ g ∈ assignmentFiber a i, goodsValue k d (S i) g : ℤ) : ℝ)) := by exact_mod_cast hcap
+  nlinarith [mul_pos (gap_pos n hn) (target_pos n)]
 
 /-- The same quantified item-budget obstruction for chores. -/
 theorem not_choresExistenceBudget (n : ℕ) (hn : 65536 ≤ n) :
@@ -87,12 +96,13 @@ theorem not_choresExistenceBudget (n : ℕ) (hn : 65536 ≤ n) :
     (fun i g => (choreCost k d (S i) g : ℝ)) (by intro i g; exact_mod_cast (hp i g).2.le)
   obtain ⟨i, hi⟩ := hc a
   obtain ⟨p, hpart⟩ := ((hM i (204 * (k : ℤ) ^ 3)).2).mpr le_rfl
-  obtain ⟨j, hj⟩ := ha i p
-  rw [cast_bundle, cast_bundle] at hj
-  have hb : ((∑ g ∈ bundle k d p j, choreCost k d (S i) g : ℤ) : ℝ) ≤ 204 * (k : ℝ) ^ 3 := by
-    exact_mod_cast hpart j
-  have hgap := gap_pos n hn
-  have ht := target_pos n
-  nlinarith
+  apply not_mms_of_partition (choreCost k d (S i)) a p i (204 * (k : ℤ) ^ 3)
+    (· ≥ ·) (· ≥ ·) (by intro x y hxy; exact_mod_cast hxy) (fun h₁ h₂ => ge_trans h₁ h₂) hpart
+    ?_ (ha i p)
+  change ¬ (204 * (k : ℤ) ^ 3 ≥ ∑ g ∈ assignmentFiber a i, choreCost k d (S i) g)
+  intro hcap
+  have hc : (204 * (k : ℝ) ^ 3 ≥
+      ((∑ g ∈ assignmentFiber a i, choreCost k d (S i) g : ℤ) : ℝ)) := by exact_mod_cast hcap
+  nlinarith [mul_pos (gap_pos n hn) (target_pos n)]
 
 end Cslib.GameTheory.FairDivision.Indivisible
