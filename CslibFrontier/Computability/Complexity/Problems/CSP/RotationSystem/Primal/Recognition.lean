@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Rotation
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Equivalence
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Equality
-import CslibFrontier.Foundations.GroupTheory.Perm.SumCycles
+import CslibFrontier.Foundations.GroupTheory.Perm.ListCycles
 
 /-!
 # Recovering incidence rotations from scope faces

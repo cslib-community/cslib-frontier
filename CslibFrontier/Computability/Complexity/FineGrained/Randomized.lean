@@ -900,9 +900,7 @@ theorem exists_solvesWithErrorInTimeO_poly_iff {Q : PromiseProblem α} {E : Erro
         omega
       have h2 : cp * (L + 1) ^ dp ≤ cp * (L + 1) ^ (dp + 1) :=
         Nat.mul_le_mul_left cp (Nat.pow_le_pow_right hL1 (Nat.le_succ dp))
-      simp only [length_encProd, encBits, Function.Embedding.refl_apply,
-        Nat.add_mul, Nat.mul_assoc]
-      dsimp only [L] at *; omega
+      enc_len [Nat.add_mul, Nat.mul_assoc, L] at *
     have hTv : ((encProd enc encBits (a, w)).length + 1) ^ dV ≤
         (2 * cp + 5) ^ dV * (L + 1) ^ D := by
       calc ((encProd enc encBits (a, w)).length + 1) ^ dV
@@ -1363,9 +1361,7 @@ theorem computableInO_amplifySeededMajority {ℓ r : α → ℕ} {V : α × List
     (fun p w hw => hR p.1 w hw)
   obtain ⟨f, _, hmajority⟩ := ComputableInPolyTime.bitsStrictMajority.exists_degree
   have hsize (a : α) :
-      (encProd encUnary encUnary (2 * r a, ℓ a)).length + 1 = 4 * r a + ℓ a + 2 := by
-    simp only [length_encProd, encUnary_apply, List.length_replicate]
-    omega
+      (encProd encUnary encUnary (2 * r a, ℓ a)).length + 1 = 4 * r a + ℓ a + 2 := by enc_len
   simp only [hsize] at hseed
   have hcert := hmajority.inO.comp hvotes
   refine ⟨d, e, f, _, _, hseed, hcert.mono_time 1 (fun p => ?_), ?_⟩

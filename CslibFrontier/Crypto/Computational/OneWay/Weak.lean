@@ -10,18 +10,13 @@ module
 public import CslibFrontier.Crypto.Computational.GeneratorReindex
 public import CslibFrontier.Crypto.Computational.OneWay
 public import CslibFrontier.Crypto.Computational.OneWay.Normalize
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Search
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 import CslibFrontier.Computability.Probabilistic.CoinTape
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import Cslib.Foundations.Data.Polynomial.Monotone
 
 /-!
@@ -247,7 +242,7 @@ theorem WeakOneWayAt.normalize {f : List Bool → List Bool} {α : ℕ → ℝ}
   refine ⟨OneWayNormalization.computableInPolyTime_normalize hf.polyTime hbound,
     fun adversary hPPT => ?_⟩
   have hreduce : IsPPT encBits (fun n image =>
-      adversary n (BitString.padWord (bound n) image)) := by ppt
+      adversary n (BitString.padWord (bound n) image)) := by realize_ppt
   filter_upwards [hf.weak _ hreduce] with n hn
   exact (mod_cast OneWayNormalization.inversion_le f bound adversary n : _ ≤ _).trans_lt hn
 
@@ -303,14 +298,7 @@ theorem computableInPolyTime_reindex {m : ℕ → ℕ} {core : ℕ → List Bool
     (hcore : ComputableInPolyTime (fun p : ℕ × List Bool => core p.1 p.2)
       (encProd encUnary encBits) encBits) :
     ComputableInPolyTime (reindex m core) encBits encBits := by
-  have hparam : ComputableInPolyTime
-      (fun x : List Bool => GeneratorReindex.parameter m x.length) encBits encUnary :=
-    GeneratorReindex.isPolyTime_parameter hm
-      (ComputableInPolyTime.encoding_length encBits)
-  have htake : ComputableInPolyTime
-      (fun x : List Bool => x.take (m (GeneratorReindex.parameter m x.length))) encBits encBits :=
-    ComputableInPolyTime.bitsTakeWithInput ComputableInPolyTime.id' (hm.comp hparam)
-  exact (hparam.prod (hcore.comp (hparam.prod htake))).of_enc_eq fun _ => rfl
+  realize_ppt [reindex, wrappedImage]
 
 /-- The parameter-indexed inversion game for `core` at input length `m n`.
 Scores `core n (candidate.take (m n)) == core n input` by truncating the inverter's candidate to
@@ -377,33 +365,11 @@ private theorem isPPT_familyInverter {m : ℕ → ℕ} {core : ℕ → List Bool
     (heval : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool => evaluate p.1 p.2)
       (encProd (encProd encUnary encBits) encBits) encBits) :
     IsPPT encBits (familyInverter m core c d evaluate) := by
-  apply IsPPTOn.isPPT
-  let E1 := encProd encUnary encBits
-  let E2 := encProd E1 encBits
-  have hwrap : ComputableInPolyTime
-      (fun p : ℕ × List Bool => wrappedImage p.1 p.2) E1 encBits :=
-    ComputableInPolyTime.of_enc_eq ComputableInPolyTime.id' fun _ => rfl
-  have hbudget : ComputableInPolyTime
-      (fun p : ℕ × List Bool => coinBudget m c d p.1 p.2) E1 encUnary := by
-    unfold coinBudget
-    have hlen := (ComputableInPolyTime.encoding_length encBits).comp hwrap
-    fun_prop
-  have htry : ComputableInPolyTime
-      (fun q : ((ℕ × List Bool) × List Bool) × ℕ =>
-        decide (tryLength m core evaluate q.1.1.1 q.1.1.2 q.1.2 q.2 = true))
-      (encProd E2 encUnary) encBool := by
-    simp only [tryLength]
-    fun_prop
-  have hbest : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × List Bool =>
-        bestLength m core evaluate p.1.1 p.1.2 p.2) E2 encUnary :=
-    ComputableInPolyTime.findGreatest (by fun_prop) htry
-  have hsearch : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × List Bool =>
-        searchCandidate m core evaluate p.1.1 p.1.2 p.2) E2 encBits :=
-    heval.comp ((hbest.prod (hwrap.comp (ComputableInPolyTime.fst E1 encBits))).prod
-      (ComputableInPolyTime.snd E1 encBits))
-  exact IsPPTOn.map_with hbudget.sampleList hsearch
+  have _ : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool =>
+      bestLength m core evaluate p.1.1 p.1.2 p.2)
+      (encProd (encProd encUnary encBits) encBits) encUnary :=
+    ComputableInPolyTime.findGreatest (by realize_ppt) (by realize_ppt [tryLength, wrappedImage])
+  realize_ppt [familyInverter, searchCandidate, coinBudget, wrappedImage]
 
 /-- **Fundamental schedule-reindexing reduction
 (`OneWayReindex.exists_familyInverter_inversion_le`).**

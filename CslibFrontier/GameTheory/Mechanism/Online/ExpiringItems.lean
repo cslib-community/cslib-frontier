@@ -13,6 +13,7 @@ public import Mathlib.Data.Finset.Lattice.Fold
 public import Mathlib.Data.Fintype.Option
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+import CslibFrontier.GameTheory.Mechanism.PriorityOrder
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Data.Finset.Card
@@ -124,70 +125,11 @@ section TopKHelpers
 
 variable {ι : Type*} [LinearOrder ι] {T : ℕ}
 
-/-- Strict priority order for greedy expiring-items allocation: higher reported value wins, with
-ties broken in favor of the smaller agent index. -/
-private def Beats (θ : ι → AgentType (Fin T)) (i j : ι) : Prop :=
-  (θ j).value < (θ i).value ∨ ((θ j).value = (θ i).value ∧ i < j)
+private abbrev Beats (θ : ι → AgentType (Fin T)) (i j : ι) : Prop :=
+  PriorityOrder.Beats (fun k => (θ k).value) i j
 
-private theorem beats_irrefl (θ : ι → AgentType (Fin T)) (i : ι) : ¬ Beats θ i i := by
-  rintro (h | ⟨_, h⟩) <;> exact lt_irrefl _ h
-
-private theorem beats_trans {θ : ι → AgentType (Fin T)} {i j k : ι}
-    (h1 : Beats θ i j) (h2 : Beats θ j k) : Beats θ i k := by
-  rcases h1 with h1 | ⟨he1, hl1⟩ <;> rcases h2 with h2 | ⟨he2, hl2⟩
-  · exact Or.inl (h2.trans h1)
-  · exact Or.inl (he2 ▸ h1)
-  · exact Or.inl (he1.symm ▸ h2)
-  · exact Or.inr ⟨he2.trans he1, hl1.trans hl2⟩
-
-private theorem beats_trichotomy (θ : ι → AgentType (Fin T)) {i j : ι} (hne : i ≠ j) :
-    Beats θ i j ∨ Beats θ j i := by
-  rcases lt_trichotomy (θ j).value (θ i).value with hlt | heq | hgt
-  · exact Or.inl (Or.inl hlt)
-  · rcases lt_or_gt_of_ne hne with h | h
-    · exact Or.inl (Or.inr ⟨heq, h⟩)
-    · exact Or.inr (Or.inr ⟨heq.symm, h⟩)
-  · exact Or.inr (Or.inl hgt)
-
-private theorem value_le_of_beats {θ : ι → AgentType (Fin T)} {i j : ι} (h : Beats θ i j) :
-    (θ j).value ≤ (θ i).value := by
-  rcases h with h | ⟨h, _⟩ <;> exact h.le
-
-open Classical in
-/-- The rank of agent `i` inside candidate set `A`: the number of agents in `A` that strictly
-beat `i`. -/
-private noncomputable def rankIn (θ : ι → AgentType (Fin T)) (A : Finset ι) (i : ι) : ℕ :=
-  (A.filter fun j => Beats θ j i).card
-
-private theorem rankIn_lt_of_beats {θ : ι → AgentType (Fin T)} {A : Finset ι} {i j : ι}
-    (hi : i ∈ A) (h : Beats θ i j) : rankIn θ A i < rankIn θ A j := by
-  classical
-  refine Finset.card_lt_card <| (Finset.ssubset_iff_of_subset fun x hx => ?_).mpr
-    ⟨i, Finset.mem_filter.mpr ⟨hi, h⟩, fun hm => beats_irrefl θ i (Finset.mem_filter.mp hm).2⟩
-  exact Finset.mem_filter.mpr ((Finset.mem_filter.mp hx).imp_right fun hxi => beats_trans hxi h)
-
-private theorem rankIn_injOn (θ : ι → AgentType (Fin T)) (A : Finset ι) :
-    Set.InjOn (rankIn θ A) (A : Set ι) := by
-  intro i hi j hj heq
-  by_contra hne
-  rcases beats_trichotomy θ hne with h | h
-  · exact ne_of_lt (rankIn_lt_of_beats hi h) heq
-  · exact ne_of_gt (rankIn_lt_of_beats hj h) heq
-
-private theorem rankIn_lt_card {θ : ι → AgentType (Fin T)} {A : Finset ι} {i : ι} (hi : i ∈ A) :
-    rankIn θ A i < A.card := by
-  classical
-  apply Finset.card_lt_card
-  rw [Finset.ssubset_iff_of_subset (Finset.filter_subset _ _)]
-  exact ⟨i, hi, fun hm => beats_irrefl θ i (Finset.mem_filter.mp hm).2⟩
-
-private theorem image_rankIn_eq_range (θ : ι → AgentType (Fin T)) (A : Finset ι) :
-    A.image (rankIn θ A) = Finset.range A.card := by
-  apply Finset.eq_of_subset_of_card_le
-  · intro n hn
-    obtain ⟨i, hi, rfl⟩ := Finset.mem_image.mp hn
-    exact Finset.mem_range.mpr (rankIn_lt_card hi)
-  · rw [Finset.card_range, Finset.card_image_of_injOn (rankIn_injOn θ A)]
+private noncomputable abbrev rankIn (θ : ι → AgentType (Fin T)) (A : Finset ι) (i : ι) : ℕ :=
+  PriorityOrder.rankIn (fun k => (θ k).value) A i
 
 open Classical in
 /-- The top `k` candidates of `A` under `Beats θ`. -/
@@ -199,18 +141,8 @@ private theorem topK_subset (θ : ι → AgentType (Fin T)) (k : ℕ) (A : Finse
   Finset.filter_subset _ _
 
 private theorem card_topK (θ : ι → AgentType (Fin T)) (k : ℕ) (A : Finset ι) :
-    (topK θ k A).card = min k A.card := by
-  classical
-  have hinj : Set.InjOn (rankIn θ A) (topK θ k A : Set ι) :=
-    (rankIn_injOn θ A).mono (by exact_mod_cast topK_subset θ k A)
-  have himg : (topK θ k A).image (rankIn θ A) = Finset.range (min k A.card) := by
-    ext n
-    simp only [Finset.mem_image, topK, Finset.mem_filter, Finset.mem_range, lt_min_iff]
-    refine ⟨fun ⟨i, ⟨hi, hlt⟩, hri⟩ => hri ▸ ⟨hlt, rankIn_lt_card hi⟩, fun ⟨hnk, hna⟩ => ?_⟩
-    have hmem : n ∈ A.image (rankIn θ A) := image_rankIn_eq_range θ A ▸ Finset.mem_range.mpr hna
-    obtain ⟨i, hi, rfl⟩ := Finset.mem_image.mp hmem
-    exact ⟨i, ⟨hi, hnk⟩, rfl⟩
-  rw [← Finset.card_image_of_injOn hinj, himg, Finset.card_range]
+    (topK θ k A).card = min k A.card :=
+  PriorityOrder.card_filter_rankIn_lt (fun j => (θ j).value) A k
 
 private theorem card_topK_le (θ : ι → AgentType (Fin T)) (k : ℕ) (A : Finset ι) :
     (topK θ k A).card ≤ k := by
@@ -222,8 +154,8 @@ private theorem beats_of_mem_topK_of_not_mem {θ : ι → AgentType (Fin T)} {k 
     Beats θ g i := by
   have hrg : rankIn θ A g < k := (Finset.mem_filter.mp hg).2
   have hri : k ≤ rankIn θ A i := not_lt.1 fun h => hni (Finset.mem_filter.mpr ⟨hi, h⟩)
-  exact (beats_trichotomy θ fun h : g = i => hni (h ▸ hg)).resolve_right fun h =>
-    not_lt_of_ge (hri.trans_lt (rankIn_lt_of_beats hi h)).le hrg
+  exact (PriorityOrder.beats_trichotomous fun h : g = i => hni (h ▸ hg)).resolve_right fun h =>
+    not_lt_of_ge (hri.trans_lt (PriorityOrder.rankIn_lt_of_beats hi h)).le hrg
 
 /-- Auxiliary lemma for `topK` invariance when an agent `i` is not among the top `k` winners. -/
 private theorem topK_eq_erase_of_not_mem {θ : ι → AgentType (Fin T)} {k : ℕ} {A : Finset ι}
@@ -242,7 +174,7 @@ private theorem topK_eq_erase_of_not_mem {θ : ι → AgentType (Fin T)} {k : �
     exact fun _ => hri
   -- Erasing `i` lowers the rank of `j` by one exactly when `i` beats `j`.
   have hrank : rankIn θ (A.erase i) j + (if Beats θ i j then 1 else 0) = rankIn θ A j := by
-    unfold rankIn
+    unfold rankIn PriorityOrder.rankIn
     rw [Finset.filter_erase]
     split_ifs with h
     · exact Finset.card_erase_add_one (Finset.mem_filter.2 ⟨hiA, h⟩)
@@ -251,7 +183,7 @@ private theorem topK_eq_erase_of_not_mem {θ : ι → AgentType (Fin T)} {k : �
   simp only [topK, Finset.mem_filter, Finset.mem_erase, ne_eq, hji, not_false_eq_true, true_and]
   refine and_congr_right fun _ => ?_
   split_ifs at hrank with h
-  · have := rankIn_lt_of_beats hiA h
+  · have : rankIn θ A i < rankIn θ A j := PriorityOrder.rankIn_lt_of_beats hiA h
     omega
   · omega
 
@@ -260,7 +192,8 @@ private theorem topK_congr {θ θ' : ι → AgentType (Fin T)} {k : ℕ} {A : Fi
     (h : ∀ j ∈ A, θ j = θ' j) : topK θ k A = topK θ' k A := by
   classical
   have hr : ∀ j ∈ A, rankIn θ A j = rankIn θ' A j := fun j hj =>
-    congrArg Finset.card (Finset.filter_congr fun x hx => by simp only [Beats, h x hx, h j hj])
+    congrArg Finset.card (Finset.filter_congr fun x hx => by
+      simp only [PriorityOrder.Beats, h x hx, h j hj])
   exact Finset.filter_congr fun j hj => by rw [hr j hj]
 
 end TopKHelpers
@@ -394,9 +327,9 @@ theorem greedyPolicy_alloc_eq_some_iff_priority (cap : Fin T → ℕ)
         ∀ s : Fin T, s < t → (greedyPolicy cap).alloc θ j ≠ some s := fun j => by
     simp only [mem_greedyAllocatedBefore_iff, not_exists, not_and, Fin.lt_def, ne_eq,
       greedyPolicy_alloc_eq_some_iff]
-  unfold greedyWinnersAt topK rankIn
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.filter_filter, hprev, Beats,
-    and_assoc]
+  unfold greedyWinnersAt topK rankIn PriorityOrder.rankIn
+  simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.filter_filter, hprev,
+    PriorityOrder.Beats, and_assoc]
 
 /-- Greedy `Auction 2` is capacity-feasible for expiring items. -/
 theorem greedyPolicy_isExpiringFeasible (cap : Fin T → ℕ) :
@@ -510,12 +443,13 @@ theorem greedyPolicy_isMonotone (cap : Fin T → ℕ) : (greedyPolicy (ι := ι)
     intro j hj
     rw [Finset.mem_filter] at hj ⊢
     rcases hj with ⟨hjA, hbj⟩
-    have hne : j ≠ i := fun h => beats_irrefl θ'₂ i (h ▸ hbj)
+    have hne : j ≠ i := fun h => PriorityOrder.beats_irrefl _ i (h ▸ hbj)
     rw [Finset.mem_filter] at hjA ⊢
     refine ⟨⟨Finset.mem_univ j, hprev_star.symm ▸ hjA.2.1, ?_⟩, ?_⟩
     · simpa only [θ'₁, θ'₂, Function.update_of_ne hne] using hjA.2.2
-    · have hle := value_le_of_beats hbj
-      simp only [Beats, θ'₁, θ'₂, Function.update_self, Function.update_of_ne hne] at hle ⊢
+    · have hle := PriorityOrder.le_of_beats hbj
+      simp only [PriorityOrder.Beats, θ'₁, θ'₂, Function.update_self,
+        Function.update_of_ne hne] at hle ⊢
       exact Or.inl (hv.trans_le hle)
   exact hno₂ tstar (Finset.mem_filter.mpr
     ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ i, hi_not_prev₂, hi_in_win₂⟩,
@@ -606,7 +540,7 @@ theorem optWelfare_le_two_mul_welfare_greedy (cap : Fin T → ℕ) (θ : ι → 
       have hrank : cap t ≤ rankIn θ active i₀ := not_lt.1 fun h =>
         (hUt i₀ hi₀).2 (Finset.mem_filter.mpr ⟨(hUt i₀ hi₀).1, h⟩)
       exact (card_topK θ (cap t) active).trans
-        (min_eq_left (hrank.trans (rankIn_lt_card (hUt i₀ hi₀).1).le))
+        (min_eq_left (hrank.trans (PriorityOrder.rankIn_lt_card _ (hUt i₀ hi₀).1).le))
     have hUt_card : Ut.card ≤ (greedyWinnersAt cap θ t).card :=
       hGt_card ▸ (Finset.card_le_card fun i hi =>
         Finset.mem_filter.mpr ⟨Finset.mem_univ i, (Finset.mem_filter.mp hi).2⟩).trans (hf.2 t)
@@ -617,8 +551,9 @@ theorem optWelfare_le_two_mul_welfare_greedy (cap : Fin T → ℕ) (θ : ι → 
       _ ≤ (greedyWinnersAt cap θ t).card • (θ i_max).value :=
           nsmul_le_nsmul_left (θ i_max).value_nonneg hUt_card
       _ ≤ ∑ g ∈ greedyWinnersAt cap θ t, (θ g).value :=
-          Finset.card_nsmul_le_sum _ _ _ fun g hg => value_le_of_beats
-            (beats_of_mem_topK_of_not_mem hg (hUt i_max hi_max_mem).1 (hUt i_max hi_max_mem).2)
+          Finset.card_nsmul_le_sum _ _ _ fun g hg =>
+            PriorityOrder.le_of_beats (s := fun k => (θ k).value)
+              (beats_of_mem_topK_of_not_mem hg (hUt i_max hi_max_mem).1 (hUt i_max hi_max_mem).2)
   linarith
 
 end GreedyAuction

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.STCON.JustesenSourceContext
 public import CslibFrontier.Computability.Complexity.Problems.STCON.SeedScheduler
+import CslibFrontier.Tactic.Space
 
 /-!
 # Source loop entry from a scheduler request
@@ -55,11 +56,7 @@ theorem justesenSourceContextOfRequest_budget {α : Type} {enc : α ↪ List Boo
     (hfield : ComputableInSpace field enc encFieldContext S) :
     ComputableInSpace (fun a => justesenSourceContextOfRequest (request a) (field a))
       enc encJustesenSourceContext S := by
-  have hsetup := encSeedScanRequest_setup_budget hrequest
-  have hadj := encJustesenSubdivisionContext_mk_budget
-    (encSeedSearchSetup_parameters_budget hsetup) hfield (encSeedScanRequest_seed_budget hrequest)
-  exact encJustesenSourceContext_mk_budget hadj (encSeedScanRequest_sourceID_budget hrequest)
-    (encSeedSearchSetup_targetID_budget hsetup)
+  space [justesenSourceContextOfRequest]
 
 /-- A request from the initialized setup uses exactly the original word's adjacency context,
 independently of which source was requested. -/

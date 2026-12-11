@@ -240,11 +240,11 @@ the stored values. -/
 
 variable (mk : Call T → State → ℕ × DescribedNetwork (VertexDesc T))
 
-/-- **The child call** at a cursor state `c = (i, k, β, g)`: the rows and the network given by the
+/-- **The child call** at a cursor state `c = ⟨i, k, β, g⟩`: the rows and the network given by the
 child builder `mk`, at depth `d + 1`, with the parent's number of edges as its bound and the
 node's precision `p_i`. -/
 @[expose] def child (c : State) : Call T :=
-  ((x.scale, x.depth + 1, x.edges, nodePrec x c.1, x.fl, (mk x c).1), (mk x c).2)
+  ((x.scale, x.depth + 1, x.edges, nodePrec x c.node, x.fl, (mk x c).1), (mk x c).2)
 
 /-- The accumulator of a call: the cursor state of the next child, if any, and the accumulator of
 the cursor. -/
@@ -359,10 +359,10 @@ child at the `c`-th cursor state, absorbing it gives the next frame, and the las
 theorem walk {x : Call T} (h : active x = true) (vals : State → List ℕ) :
     frameAt x vals 0 = (scheme ev mk).start x ∧
       (∀ c < (children x).length, (scheme ev mk).next x (frameAt x vals c) =
-        some (child x mk ((children x).getD c (0, 0, [], 0)))) ∧
+        some (child x mk ((children x).getD c ⟨0, 0, [], 0⟩))) ∧
       (scheme ev mk).next x (frameAt x vals (children x).length) = none ∧
       (∀ c < (children x).length, (scheme ev mk).absorb x (frameAt x vals c)
-        (x.depth + 1, vals ((children x).getD c (0, 0, [], 0))) = frameAt x vals (c + 1)) ∧
+        (x.depth + 1, vals ((children x).getD c ⟨0, 0, [], 0⟩)) = frameAt x vals (c + 1)) ∧
       runLoop x vals = (frameAt x vals (children x).length).2 := by
   have hM := one_le_edges_of_active h
   have hT : 0 < (nodes x).length := List.length_pos_iff.mpr (nodes_ne_nil_of_active h)
@@ -407,7 +407,7 @@ theorem exists_eval (x₀ : Call T) (x : Call T) (hx : (inv ev mk x₀).node x) 
     obtain ⟨h0, hnext, hdone, habs, hfin⟩ := walk ev mk hl' fun c => value ev mk (child x mk c)
     have hd (s) : (child x mk s).depth = x.depth + 1 := rfl
     refine ⟨(children x).length, frameAt x fun c => value ev mk (child x mk c),
-      fun c => child x mk ((children x).getD c (0, 0, [], 0)), h0, hnext, hdone,
+      fun c => child x mk ((children x).getD c ⟨0, 0, [], 0⟩), h0, hnext, hdone,
       fun c hc => by dsimp only; rw [hd]; exact habs c hc, fun c _ => ⟨trivial,
         fun h : x.depth + 1 = 0 => (nomatch h), edges_lt_bound_of_active hl'⟩, ?_⟩
     simp only [scheme, value_of_active ev mk hl', hfin]
@@ -465,7 +465,7 @@ theorem val_table_runLoop (h : active x = true) (vals : State → List ℕ) {j :
         (((table x (let (_, _, stored) := runLoop x vals; stored)).getD ((nodes x)[j]) []).getD
           i []) =
       ((Cslib.BudgetTuples.budgetTuples (weights x j) (nodePrec x j)).map fun β =>
-        ((List.range 64).map fun g => val (nodePrec x j) x.fl (vals (j, i, β, g))).prod).sum := by
+        ((List.range 64).map fun g => val (nodePrec x j) x.fl (vals ⟨j, i, β, g⟩)).prod).sum := by
   have hM := one_le_edges_of_active h
   obtain ⟨qs, hqs, hrun⟩ := runAcc_cursorList (ws := weights x) (ps := nodePrec x)
     (T := (nodes x).length) (n := numPoints x) (r := 64) (mul (wide x) x.fl) (add (wide x) x.fl)
@@ -508,8 +508,8 @@ active call, if the values `vals` of the children are their contractions in `A_{
 recovered value is the contraction of the call's network in `A_p`. -/
 @[expose] def StepCorrect (WF : Call T → Prop) : Prop :=
   ∀ x, WF x → active x = true → ∀ vals : State → List ℕ,
-    (∀ c ∈ children x, val (nodePrec x c.1) x.fl (vals c) =
-      (mk x c).2.contraction fun t bs => val (nodePrec x c.1) x.fl (VertexDesc.entry ev t bs)) →
+    (∀ c ∈ children x, val (nodePrec x c.node) x.fl (vals c) =
+      (mk x c).2.contraction fun t bs => val (nodePrec x c.node) x.fl (VertexDesc.entry ev t bs)) →
     val x.prec x.fl (finishValue x (runLoop x vals)) =
       x.net.contraction fun t bs => val x.prec x.fl (VertexDesc.entry ev t bs)
 

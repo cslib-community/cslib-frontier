@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.FineGrained.PPZ
 public import Mathlib.GroupTheory.Perm.Fin
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # PPZ rounds in a lazily sampled order
@@ -106,13 +107,10 @@ theorem roundOn_succ {m : ℕ} (g : Fin (m + 1) → Fin n) (τ : Fin n → Optio
       (Cslib.Probability.PMF.uniformOfFintype (Fin (m + 1) × Equiv.Perm (Fin m))).map
         Equiv.Perm.decomposeFin.symm :=
     (Cslib.Probability.PMF.uniformOfFintype_map_equiv _).symm
-  rw [roundOn, Probability.PMF.monad_bind_eq_bind, hunif,
-    ← Cslib.Probability.PMF.uniformOfFintype_prod, PMF.bind_map, PMF.bind_bind]
-  refine congrArg _ (funext fun p => ?_)
-  simp only [PMF.bind_map, Function.comp_def, List.ofFn_succ,
-    Equiv.Perm.decomposeFin_symm_apply_zero, Equiv.Perm.decomposeFin_symm_apply_succ,
-    runList_cons, roundOn, Probability.PMF.monad_bind_eq_bind]
-  exact PMF.bind_comm _ _ _
+  rw [roundOn, hunif, ← Cslib.Probability.PMF.uniformOfFintype_prod]
+  simp only [pmf_norm, List.ofFn_succ, Equiv.Perm.decomposeFin_symm_apply_zero,
+    Equiv.Perm.decomposeFin_symm_apply_succ, runList_cons, roundOn]
+  pmf_swap
 
 /-- **A round is `roundOn` on all variables** from the empty assignment. -/
 theorem roundWith_eq_roundOn : roundWith O = roundOn O id fun _ => none := by

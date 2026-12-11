@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.BranchingProgram.ReadOnce
 public import CslibFrontier.Probability.Extractor.Basic
 import CslibFrontier.Foundations.Data.List.FoldlIdx
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -87,13 +88,10 @@ private theorem dist_uniform_graph_bool_eq_half {r : ℕ} (f : BitString r → B
         rw [ite_eq_right (fun h => hs' (congrArg Prod.fst h).symm)])]
       by_cases hb : b = f s
       · rw [ite_eq_left (show (s, b) = (s, f s) from Prod.ext rfl hb), ite_eq_left hb,
-          PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast, hcard_r]
+          PMF.uniformOfFintype_apply_toReal, hcard_r]
       · rw [ite_eq_right (fun h => hb (congrArg Prod.snd h)), ite_eq_right hb, ENNReal.toReal_zero]
-    have hu_val : ∀ b : Bool,
-        ((PMF.uniformOfFintype (BitString r × Bool)) (s, b)).toReal =
-          (2 * (2 : ℝ) ^ r)⁻¹ := fun b => by
-      rw [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast, hcard_rb]
-    rw [Fintype.sum_bool, hmap_val true, hmap_val false, hu_val true, hu_val false]
+    rw [Fintype.sum_bool, hmap_val true, hmap_val false, PMF.uniformOfFintype_apply_toReal,
+      PMF.uniformOfFintype_apply_toReal, hcard_rb]
     have h2r_pos : (0 : ℝ) < (2 : ℝ) ^ r := by positivity
     have hdiff_nonneg : 0 ≤ ((2 : ℝ) ^ r)⁻¹ - (2 * (2 : ℝ) ^ r)⁻¹ := by
       rw [mul_inv]

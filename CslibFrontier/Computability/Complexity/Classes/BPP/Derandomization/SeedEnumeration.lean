@@ -15,11 +15,10 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Un
 public import CslibFrontier.Foundations.Data.BitString.Enumeration
 public import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Derandomization by enumerating the seeds of a generator
@@ -111,11 +110,8 @@ private theorem majority_iff_of_abs_sub_lt {m ℓ Z R : ℕ} {P : Prop}
   rw [div_sub_div _ _ h2ℓ.ne' h2m.ne', div_lt_iff₀ (by positivity)] at h1
   rw [div_sub_div _ _ h2m.ne' h2ℓ.ne', div_lt_iff₀ (by positivity)] at h2
   refine ⟨fun hP => (Nat.div_lt_iff_lt_mul two_pos).2 ?_, fun hlt => by_contra fun hP => ?_⟩
-  · have hR' : (2 : ℝ) * 2 ^ m ≤ 3 * R := by exact_mod_cast hdec.1 hP
-    exact_mod_cast (show (2 : ℝ) ^ ℓ < Z * 2 by nlinarith)
-  · have hR' : (3 : ℝ) * R ≤ 2 ^ m := by exact_mod_cast hdec.2 hP
-    have hlt' : (2 : ℝ) ^ ℓ < Z * 2 := by exact_mod_cast (Nat.div_lt_iff_lt_mul two_pos).1 hlt
-    nlinarith
+  · exact_mod_cast (show (2 : ℝ) ^ ℓ < Z * 2 by cast_nlinarith [hdec.1 hP])
+  · cast_nlinarith [hdec.2 hP, (Nat.div_lt_iff_lt_mul two_pos).1 hlt]
 
 /-- **Seed enumeration is correct when the generator fools the verifier on the instance.** Let `V`
 answer whether `x ∈ A` with bounded error on random strings of `m` bits: it accepts at least two
@@ -183,10 +179,8 @@ theorem exists_computableInO_seedDecider {V : α × List Bool → Bool}
       (fun x => C * 2 ^ (D * seed x) * ((enc x).length + 1) ^ D) := by
   -- the decider on padded instances `(x, N)`, with seeds of `⌊log₂ N⌋` bits
   set encP := encProd enc encUnary
-  have hfst : ComputableInPolyTime (fun p : (α × ℕ) × List Bool => p.1.1)
-      (encProd encP encBits) enc := (fst enc encUnary).comp (fst encP encBits)
   have hV' : ComputableInPolyTime (fun p : (α × ℕ) × List Bool => V (p.1.1, p.2))
-      (encProd encP encBits) encBool := hV.comp (hfst.prod (snd encP encBits))
+      (encProd encP encBits) encBool := by polytime
   have hlog : ComputableInPolyTime (fun q : α × ℕ => Nat.log 2 q.2) encP encUnary :=
     binary_log_two.comp (unary_to_binary.comp (snd enc encUnary))
   have hbudget : PolyBounded (fun q : α × ℕ => (encP q).length) fun q => 2 ^ Nat.log 2 q.2 := by

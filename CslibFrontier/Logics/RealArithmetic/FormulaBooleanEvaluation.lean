@@ -10,11 +10,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Logics.RealArithmetic.FormulaWordValidation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Backward Boolean evaluation of formula words
@@ -61,10 +58,10 @@ theorem formulaGateSuffixValue_polyTime {α : Type} {input : α ↪ List Bool}
     (hgate : ComputableInPolyTime gateIndex input encNat)
     (hchild : ComputableInPolyTime childIndex input encNat) :
     ComputableInPolyTime (fun a => formulaGateSuffixValue (suffix a) (gateIndex a) (childIndex a))
-      input encBool :=
-  ite_decide (binary_lt' hgate hchild)
-    (listGetD_binary false hsuffix (binary_sub' hchild (binary_add' hgate (const 1))))
-    (const false)
+      input encBool := by
+  have _ := listGetD_binary (encA := encBool) false hsuffix
+    (by polytime : ComputableInPolyTime (fun a => childIndex a - (gateIndex a + 1)) input encNat)
+  polytime [formulaGateSuffixValue]
 
 /-- Prepend the value of an indexed gate to its computed suffix, given the answer to its
 comparison request. The answer is ignored at gates without a comparison request. -/
@@ -74,6 +71,7 @@ def formulaWordGateUpdate (word : List Bool) (index : ℕ) (answer : Bool)
 
 /-- The Boolean gate update is polynomial time in the raw word, binary position,
 comparison-answer bit, and raw suffix. -/
+@[local fun_prop]
 theorem formulaWordGateUpdate_polyTime {α : Type} {input : α ↪ List Bool}
     {word : α → List Bool} {index : α → ℕ} {answer : α → Bool} {suffix : α → List Bool}
     (hword : ComputableInPolyTime word input encBits)
@@ -82,9 +80,9 @@ theorem formulaWordGateUpdate_polyTime {α : Type} {input : α ↪ List Bool}
     (hsuffix : ComputableInPolyTime suffix input encBits) :
     ComputableInPolyTime (fun a => formulaWordGateUpdate (word a) (index a) (answer a) (suffix a))
       input encBits := by
-  have hread := formulaGateSuffixValue_polyTime (hsuffix.comp (fst input encNat))
-    (hindex.comp (fst input encNat)) (snd input encNat)
-  exact bitsCons (formulaWordGateValueWithAnswer_polyTime hword hindex hanswer hread) hsuffix
+  have _ := formulaWordGateValueWithAnswer_polyTime hword hindex hanswer
+    (value := fun a => formulaGateSuffixValue (suffix a) (index a)) (by polytime)
+  polytime [formulaWordGateUpdate]
 
 /-- Supplying the comparison answer from the term signs gives the scan's next suffix. -/
 theorem formulaWordGateUpdate_eq_cons (word : List Bool) (index : ℕ)
@@ -167,18 +165,15 @@ theorem formulaWordGateValuesWithAnswers_polySpace {α : Type} [Inhabited α]
     let index := count a - (k + 1)
     formulaWordGateUpdate (word a) index (answer a index) suffix
   have htokens := formulaWordTokens_polyTime.comp hword
-  have hcount : ComputableInPolyTime count input encNat := length_list_binary' htokens
-  let tail := encProd encNat encBits
-  let args := encProd input tail
-  have hcontext := fst input tail
-  have hrest := snd input tail
-  have hround := (fst encNat encBits).comp hrest
-  have hsuffix := (snd encNat encBits).comp hrest
-  have hindex := binary_sub' (hcount.comp hcontext) (binary_add' hround (const 1))
-  have hbit := hanswer.comp (ComputableInPolySpace.of_polyTime (hcontext.prod hindex))
-  have hkeep := fst args encBool
-  have hfinish := formulaWordGateUpdate_polyTime ((hword.comp hcontext).comp hkeep)
-    (hindex.comp hkeep) (snd args encBool) (hsuffix.comp hkeep)
+  have hcount : ComputableInPolyTime count input encNat := by polytime
+  let args := encProd input (encProd encNat encBits)
+  have hbit := hanswer.comp (ComputableInPolySpace.of_polyTime
+    (by polytime : ComputableInPolyTime
+      (fun p : α × ℕ × List Bool => (p.1, count p.1 - (p.2.1 + 1))) args (encProd input encNat)))
+  have hfinish : ComputableInPolyTime
+      (fun q : (α × ℕ × List Bool) × Bool =>
+        formulaWordGateUpdate (word q.1.1) (count q.1.1 - (q.1.2.1 + 1)) q.2 q.1.2.2)
+      (encProd args encBool) encBits := by polytime
   have hstep : ComputableInPolySpace (fun p : α × ℕ × List Bool => step p.1 p.2.1 p.2.2)
       args encBits :=
     (ComputableInPolySpace.of_polyTime hfinish).comp (ComputableInPolySpace.id'.prod hbit)

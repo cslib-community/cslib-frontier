@@ -240,8 +240,10 @@ private theorem ofLp_intervalIntegral (g : ℝ → EuclideanSpace ℝ n) (a b : 
   simp only [intervalIntegral, WithLp.ofLp_sub]
   exact congrArg₂ _ (h _).symm (h _).symm
 
-/-- The Euclidean variation-of-constants curve in coordinates. -/
-private theorem ofLp_variationOfConstants (A : Matrix n n ℝ) (g : ℝ → n → ℝ) (x₀ : n → ℝ)
+/-- The Euclidean variation-of-constants curve in coordinates: transported back from
+`EuclideanSpace ℝ n`, the curve of `Matrix.toEuclideanCLM A` with forcing `g` is the matrix curve
+`exp (t • A) *ᵥ x₀ + ∫ s in 0..t, exp ((t - s) • A) *ᵥ g s`. -/
+theorem ofLp_variationOfConstants (A : Matrix n n ℝ) (g : ℝ → n → ℝ) (x₀ : n → ℝ)
     (t : ℝ) :
     (exp (t • toEuclideanCLM (𝕜 := ℝ) A) (WithLp.toLp 2 x₀) + ∫ s in 0..t,
       exp ((t - s) • toEuclideanCLM (𝕜 := ℝ) A) (WithLp.toLp 2 (g s))).ofLp =

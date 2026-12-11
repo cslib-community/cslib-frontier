@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Crypto.Computational.CramerShoup.Decodable
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Certificates
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Hybrid
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Probabilistic.Oracle.Replay
 import CslibFrontier.Computability.Probabilistic.Oracle.ReplayParameter
 import CslibFrontier.Crypto.Computational.DiffieHellman.Order
@@ -21,7 +19,8 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Reduction
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.UniformNat
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Admissible-Tester UC Emulation of Public-Key Encryption from IND-CCA2
@@ -232,15 +231,12 @@ private theorem close_pkeProtocol_of_notMem {E : WordPKEScheme} (hPPT : E.IsPPT)
   obtain ⟨hZ_ppt, hZ_adm⟩ := hZ
   obtain ⟨hcapA, ⟨LR, hLR, hfitR⟩, ⟨LI, hLI, hfitI⟩⟩ := hZ_adm h0
   let LH : EnvParam → ℕ := fun e => max (LR e) (LI e)
-  have hLH : ComputableInPolyTime LH encEnvParam encUnary :=
-    ComputableInPolyTime.unary_max.comp (hLR.prod hLI)
   have hZ'_ppt : (absorbAdversary C A Z).IsPPT pkePartyPort pkeRealNetPort :=
     hZ_ppt.absorbAdversary_of_reachable hA C hcapA
   have hprog : IsOraclePPTOn (encProd encUnary encBits) encBool
       (fun p => (absorbAdversary C A Z p.1 p.2).lowerWith pkeExecWire (LH ⟨p.1, 0, p.2⟩)) :=
-    hZ'_ppt.preprocess (by fun_prop : ComputableInPolyTime
-      (fun p : ℕ × List Bool => (⟨p.1, LH ⟨p.1, 0, p.2⟩, p.2⟩ : EnvParam))
-      (encProd encUnary encBits) encEnvParam)
+    hZ'_ppt.preprocess (input := encProd encUnary encBits)
+      (prepare := fun p : ℕ × List Bool => ⟨p.1, LH ⟨p.1, 0, p.2⟩, p.2⟩) (by realize_ppt [LH])
   obtain ⟨cq, dq, hqProg⟩ := hprog.query_bounds
   obtain ⟨k, Control, _, machine, cm, dm, _, hsaved⟩ := hprog.exists_savedCoins
   obtain ⟨decBound, hdecB, hdecSat⟩ :=
@@ -249,8 +245,8 @@ private theorem close_pkeProtocol_of_notMem {E : WordPKEScheme} (hPPT : E.IsPPT)
     fun κ aux => cm * ((encProd encUnary encBits (κ, aux)).length + 1) ^ dm
   have hclk : ComputableInPolyTime (fun p : ℕ × List Bool => clk p.1 p.2)
       (encProd encUnary encBits) encUnary := by
-    have := ComputableInPolyTime.encoding_length (encProd encUnary encBits)
-    dsimp only [clk]; polytime
+    have _ := ComputableInPolyTime.encoding_length (encProd encUnary encBits)
+    realize_ppt [clk]
   intro draw hdraw
   obtain ⟨cz, dz, hauxLen⟩ := hdraw.length_le
   let hops : ℕ → ℕ := savedCoinBudget cq dq cz dz
@@ -368,10 +364,7 @@ theorem emulatesOn_pkeProtocol_wordINDCCA2_admissibleTesters
   let E : WordPKEScheme := { keyGen, encrypt, decrypt }
   have hPPT : E.IsPPT := ⟨hKeyGen, hEncrypt, hDecrypt⟩
   have hLeak : E.LeakagePPT :=
-    ⟨.const true,
-     (ComputableInPolyTime.bitsReplicate false).comp
-       (ComputableInPolyTime.length_bits.comp (ComputableInPolyTime.snd encUnary encBits)),
-     fun _ _ _ => rfl, fun _ m _ => by simp [E]⟩
+    ⟨.const true, by realize_ppt [E], fun _ _ _ => rfl, fun _ m _ => by simp [E]⟩
   have hval : E.validPair = fun _ _ m₀ m₁ => m₀.length == m₁.length := by
     funext _ _ m₀ m₁
     simp only [WordPKEScheme.validPair, E, Bool.true_and]
@@ -411,13 +404,9 @@ the group-description selector `d` is computable in polynomial time. -/
 theorem cramerShoupWordPKEScheme_leakagePPT {F : DecodablePrimeOrderGroupFamily}
     (H : F.withKey.Desc × List Bool → List Bool) {d : ℕ → F.Desc} (keyLen : ℕ → ℕ)
     (hd : ComputableInPolyTime d encUnary F.encDesc) :
-    (cramerShoupWordPKEScheme F H d keyLen).LeakagePPT :=
-  ⟨F.computableInPolyTime_isElem.comp
-     ((hd.comp (ComputableInPolyTime.fst encUnary encBits)).prod
-       (ComputableInPolyTime.snd encUnary encBits)),
-   (F.computableInPolyTime_generator.comp hd).comp (ComputableInPolyTime.fst encUnary encBits),
-   fun n _ _ => (F.isElem_eq_true_iff (d n) _).mpr ⟨F.generator (d n), rfl⟩,
-   fun _ _ _ => rfl⟩
+    (cramerShoupWordPKEScheme F H d keyLen).LeakagePPT := by
+  exact ⟨by realize_ppt [cramerShoupWordPKEScheme], by realize_ppt [cramerShoupWordPKEScheme],
+    fun n _ _ => (F.isElem_eq_true_iff (d n) _).mpr ⟨F.generator (d n), rfl⟩, fun _ _ _ => rfl⟩
 
 /-- Perfect decryption correctness (`WordPKEScheme.Correct`) for `cramerShoupWordPKEScheme` on all
 supported keys and valid encoded group elements. -/
@@ -427,12 +416,8 @@ theorem cramerShoupWordPKEScheme_correct (F : DecodablePrimeOrderGroupFamily)
   intro n keys hkeys m hm c hc
   dsimp only [cramerShoupWordPKEScheme] at hkeys hm hc ⊢
   obtain ⟨mVal, rfl⟩ := (F.isElem_eq_true_iff (d n) m).mp hm
-  simp only [PrimeOrderGroupFamily.cramerShoupKeyGenProb, ProbComp.eval_bind,
-    ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hkeys
-  obtain ⟨hk, _, a, _, sk, _, rfl⟩ := hkeys
-  simp only [PrimeOrderGroupFamily.cramerShoupEncryptProb, ProbComp.eval_bind,
-    ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hc
-  obtain ⟨b, _, rfl⟩ := hc
+  supp_cases hkeys [PrimeOrderGroupFamily.cramerShoupKeyGenProb] with ⟨hk, -, a, -, sk, -, rfl⟩
+  supp_cases hc [PrimeOrderGroupFamily.cramerShoupEncryptProb] with ⟨b, -, rfl⟩
   simp only [DecodablePrimeOrderGroupFamily.cramerShoupDecryptOpt,
     PrimeOrderGroupFamily.cramerShoupDecryptOpt, PrimeOrderGroupFamily.cramerShoupADDecryptOpt,
     encProd_apply, encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append,
@@ -489,8 +474,7 @@ theorem emulatesOn_cramerShoup_admissibleTesters {F : DecodablePrimeOrderGroupFa
         (fun n _ => F.encode (d n) (F.generator (d n)))).toProtocol := by
   let E := cramerShoupWordPKEScheme F H d keyLen
   have hinv : Negligible fun n => (1 / F.order (d n) : ℝ≥0) := by
-    refine hDDH.negligible_expected_inv_order.congr fun n => ?_
-    simp [PMF.pure_apply, one_div]
+    simpa only [one_div] using hDDH.negligible_inv_order
   have hCCA := DecodablePrimeOrderGroupFamily.DDH.indcca2On_cramerShoup
     hH hd hkeyLen hDDH hCR (fun n => (F.prime_order (d n)).pos) (fun _ => le_rfl) hinv
   have hval : E.validPair = F.cramerShoupValid d := by

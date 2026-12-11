@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.WireExponent
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Data.EReal.Operations
 public import Mathlib.Topology.MetricSpace.Pseudo.Defs
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Prices of tensors placed in a space
@@ -92,7 +93,7 @@ of points, whose prices `scale z * log (point z t)` are unchanged by grouping le
 with one-dimensional slots, and in which a wire costs at most its length. The scale is nonnegative
 for every placement. In the model of [OpenAI2026HamiltonianPermanent, Section 2.1], the scale is
 the diagonal rate of the occupied sites, and the wire prices equal the distances. -/
-structure PricedSpace (K : Type) [Field K] (X : Type*) [PseudoMetricSpace X] where
+structure PricedSpace (K : Type*) [Field K] (X : Type*) [PseudoMetricSpace X] where
   /-- The spectral point on the tensors placed at a finite family of points. -/
   point : ∀ {I : Type} [Fintype I] [DecidableEq I], (I → X) → SpectralPoint K I
   /-- The scale `D_z` of the prices at a finite family of points. -/
@@ -114,13 +115,13 @@ open Classical in
 /-- The *sector* `[t^{⊗h}]_w` of the `h`-th grouped power of `t`, for weights `wt` on the letters
 of the legs: each leg `p` projected onto the words of weight `w p`, the weight of a word being the
 sum of the weights of its letters. -/
-@[expose] noncomputable def sector {K : Type} [CommSemiring K] {I : Type} (t : PartyTensor K I)
+@[expose] noncomputable def sector {K : Type*} [CommSemiring K] {I : Type} (t : PartyTensor K I)
     (wt : ∀ p, t.Index p → ℝ) (h : ℕ) (w : I → ℝ) : PartyTensor K I :=
   (t ^ h).withEntry fun x =>
     if ∀ p, ∑ e : Fin h, wt p (x p e) = w p then (t ^ h).entry x else 0
 
 -- Even with no parties, a nonzero entry has a reciprocal that produces a restriction of unit value.
-private theorem UpperFunctional.pos_of_entry_ne_zero {K I : Type} [Field K] [Fintype I]
+private theorem UpperFunctional.pos_of_entry_ne_zero {K : Type*} {I : Type} [Field K] [Fintype I]
     [DecidableEq I] (F : UpperFunctional K I) {t : PartyTensor K I} {y : ∀ p, t.Index p}
     (hy : t.entry y ≠ 0) : 0 < F t := by
   let u := t.withEntry fun _ => (t.entry y)⁻¹
@@ -132,7 +133,7 @@ private theorem UpperFunctional.pos_of_entry_ne_zero {K I : Type} [Field K] [Fin
 
 namespace PricedSpace
 
-variable {K : Type} [Field K] {X : Type*} [PseudoMetricSpace X] (P : PricedSpace K X)
+variable {K : Type*} [Field K] {X : Type*} [PseudoMetricSpace X] (P : PricedSpace K X)
   {I J : Type} [Fintype I] [DecidableEq I] [Fintype J] [DecidableEq J]
 
 /-- The *price* `H(t; z) = D_z log φ_z(t)` of a tensor whose party `p` is placed at `z p`. -/
@@ -263,19 +264,13 @@ theorem price_le_of_coveredBy (z : I → X) {L : ℕ} {s : PartyTensor K I}
     · rw [F.toUpperFunctional.eq_zero hzero]
       exact (Real.exp_pos _).le
     · by_cases hp : 0 < F (b k)
-      · rw [← Real.exp_log hp]
-        exact Real.exp_le_exp.2 ((le_div_iff₀ hrpos).2 (by rwa [mul_comm]))
+      · real_log [hk]
       · exact (not_lt.1 hp).trans (Real.exp_pos _).le
   have hbound : F s ≤ L * Real.exp (c / r) := by
     refine hsum.trans ?_
     simpa using Finset.sum_le_sum fun k (_ : k ∈ univ) => hF k
-  have hL := (pos_of_mul_pos_left (hpos.trans_le hbound) (Real.exp_pos _).le).ne'
-  calc
-    r * Real.log (F s) ≤ r * Real.log (L * Real.exp (c / r)) :=
-      mul_le_mul_of_nonneg_left (Real.log_le_log hpos hbound) hrpos.le
-    _ = c + r * Real.log L := by
-      rw [Real.log_mul hL (Real.exp_pos _).ne', Real.log_exp, mul_add,
-        mul_div_cancel₀ _ hrpos.ne', add_comm]
+  have hL : (0 : ℝ) < L := pos_of_mul_pos_left (hpos.trans_le hbound) (Real.exp_pos _).le
+  real_log [hbound]
 
 /-- The *weighted price* of `t` with weights `wt` on the letters of its legs, placed at `z`
 [OpenAI2026HamiltonianPermanent, Equation (11.1)]: the supremum over `h ≥ 1` and `w` of

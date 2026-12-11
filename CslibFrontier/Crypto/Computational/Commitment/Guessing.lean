@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.TwoStage
 public import CslibFrontier.Crypto.Game.HiddenBit
 public import CslibFrontier.Crypto.Game.Inversion
 import CslibFrontier.Foundations.Data.BitString.ShortWords
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Guessing a committed bit
@@ -67,9 +68,7 @@ theorem PseudorandomGenerator.naorCommit_guessing_and_binding {generator : List 
     let R : CommitmentReceiver :=
       { choose := fun n _ => (fun rs => ((rs.1, false, true), rs.2)) <$> (receiver n).choose ()
         guess := fun n => (receiver n).guess }
-    have hchoose := hR.choose.preprocess
-      ((ComputableInPolyTime.fst encUnary encBits).prod (ComputableInPolyTime.const (b := ())))
-    have hR' : R.IsPPT := ⟨IsPPTOn.map hchoose (by fun_prop), hR.guess⟩
+    have hR' : R.IsPPT := ⟨by have := hR.choose; realize_ppt [R], hR.guess⟩
     apply negligible_of_le (hG.naorGenerableStatefulHiding.empty R hR')
     intro n
     let worlds b := commitmentHidingGame (naorCommit generator) R [] b n

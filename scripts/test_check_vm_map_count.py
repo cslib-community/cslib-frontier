@@ -38,6 +38,11 @@ class CheckVmMapCountTests(unittest.TestCase):
             self.assertEqual(count, 2)
             self.assertGreaterEqual(needed, vma.DEFAULT_MIN_MAP_COUNT)
 
+        self.assertIsNotNone(vma.IMPORT_LINE.match("  public import CslibFrontier.Init  "))
+        for bad_line in ("import Init\n", "import\nInit", "public\nimport Init", "import Init\r"):
+            with self.subTest(bad_line=bad_line):
+                self.assertIsNone(vma.IMPORT_LINE.match(bad_line))
+
     def test_preflight_rejects_default_65530_limit_with_actionable_guidance(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -85,24 +90,94 @@ class CheckVmMapCountTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp, \
              patch.object(vma, "measure_importer", return_value=fake):
             root = Path(temp)
+            fake_maps = root / "self_maps"
+            fake_maps.write_text("", encoding="utf-8")
             out_ok = io.StringIO()
             self.assertEqual(
                 vma.run_measure(["CslibFrontierResults"], root=root, out=out_ok,
-                                max_map_count=100_000),
+                                max_map_count=100_000, maps_path=fake_maps),
                 0,
             )
             self.assertIn("Child `lean` VMAs (`/proc/self/maps`): 8", out_ok.getvalue())
             out_low = io.StringIO()
             self.assertEqual(
                 vma.run_measure(["CslibFrontierResults"], root=root, out=out_low,
-                                max_map_count=10),
+                                max_map_count=10, maps_path=fake_maps),
                 1,
             )
             self.assertIn("measured 8 VMAs", out_low.getvalue())
 
     def test_measure_rejects_invalid_module_names(self):
-        with self.assertRaises(ValueError):
-            vma.measure_importer(["CslibFrontier; rm -rf /"])
+        for bad in (
+            "CslibFrontier; rm -rf /",
+            "Init\n",
+            "CslibFrontier.Init\n",
+            "Init\n#eval 1",
+            "\nInit",
+            "",
+            "Foo..Bar",
+        ):
+            with self.subTest(bad=bad):
+                self.assertIsNone(vma.MODULE_NAME.match(bad))
+                with self.assertRaises(ValueError):
+                    vma.measure_importer([bad])
+
+    def test_classify_maps_only_counts_shared_library_suffixes(self):
+        maps = "\n".join([
+            "7f000001-7f000002 r-xp 0000 00:00 1 /home/user/.source/foo.lean",
+            "7f000002-7f000003 r-xp 0000 00:00 2 /home/user/.so/bar.bin",
+            "7f000003-7f000004 r-xp 0000 00:00 3 /home/user/.so",
+            "7f000004-7f000005 r-xp 0000 00:00 4 /home/user/foo.source",
+            "7f000005-7f000006 r-xp 0000 00:00 5 /home/user/foo.so.txt",
+            "7f000006-7f000007 r-xp 0000 00:00 6 /usr/lib/libfoo.so",
+            "7f000007-7f000008 r-xp 0000 00:00 7 /usr/lib/libc.so.6",
+            "7f000008-7f000009 r-xp 0000 00:00 8 /usr/lib/libgmp.so.10.5.0",
+            "7f000009-7f00000a r-xp 0000 00:00 9 /usr/lib/libc.so.6 (deleted)",
+        ])
+        summary = vma.classify_maps(maps)
+        self.assertEqual(summary["total_vmas"], 9)
+        self.assertEqual(summary[".so"], 4)
+        self.assertEqual(summary["other"], 5)
+
+    def test_run_measure_handles_unreadable_proc_missing_maps_and_timeout(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            bad_proc = root / "bad_max_map_count"
+            bad_proc.write_text("not-an-int\n", encoding="utf-8")
+            fake_maps = root / "self_maps"
+            fake_maps.write_text("", encoding="utf-8")
+
+            out_err = io.StringIO()
+            self.assertEqual(
+                vma.run_measure(["Init"], root=root, out=out_err,
+                                proc_path=bad_proc, maps_path=fake_maps),
+                1,
+            )
+            self.assertIn("cannot read", out_err.getvalue())
+
+            # Even when --max-map-count is passed, missing /proc/self/maps exits 2 without running Lean.
+            missing_maps = root / "no_such_maps"
+            out_nonlinux = io.StringIO()
+            with patch.object(vma, "measure_importer") as mock_measure:
+                self.assertEqual(
+                    vma.run_measure(["Init"], root=root, out=out_nonlinux,
+                                    max_map_count=100_000, maps_path=missing_maps),
+                    2,
+                )
+            mock_measure.assert_not_called()
+            self.assertIn("/proc/self/maps", out_nonlinux.getvalue())
+
+            # Subprocess timeout is passed through and reported cleanly.
+            with patch.object(vma.subprocess, "run",
+                              side_effect=subprocess.TimeoutExpired(["lake"], 5)) as mock_run:
+                out_timeout = io.StringIO()
+                self.assertEqual(
+                    vma.run_measure(["Init"], root=root, out=out_timeout,
+                                    max_map_count=100_000, maps_path=fake_maps, timeout=5),
+                    1,
+                )
+            self.assertEqual(mock_run.call_args.kwargs["timeout"], 5)
+            self.assertIn("timed out after 5s", out_timeout.getvalue())
 
 
 if __name__ == "__main__":

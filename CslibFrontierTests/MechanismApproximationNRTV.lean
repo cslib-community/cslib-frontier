@@ -37,7 +37,7 @@ Concrete non-vacuous witnesses exercising:
 namespace CslibFrontierTests.MechanismApproximationNRTV
 
 open Finset Matrix
-open Cslib.GameTheory.Mechanism
+open Cslib.GameTheory.Mechanism Cslib.Probability
 
 private theorem fin2_cases (i : Fin 2) : i = 0 ∨ i = 1 := by
   fin_cases i
@@ -74,7 +74,7 @@ public theorem triangle_explicit_decomposition (v : Fin 3 → ℝ) :
     xStar ∈ trianglePolytope ∧
       ∃ p : PMF (Option (Fin 3)),
         (∑ ω, (p ω).toReal • triangleEmbed ω) = (1 / (3 / 2 : ℝ)) • xStar ∧
-        expectedVal p (fun ω => v ⬝ᵥ triangleEmbed ω) = (1 / (3 / 2 : ℝ)) * (v ⬝ᵥ xStar) := by
+        PMF.expect p (fun ω => v ⬝ᵥ triangleEmbed ω) = (1 / (3 / 2 : ℝ)) * (v ⬝ᵥ xStar) := by
   intro xStar
   have hx : xStar ∈ trianglePolytope := by
     refine ⟨fun _ => by norm_num [xStar], ?_, ?_, ?_⟩ <;> norm_num [xStar]
@@ -94,7 +94,7 @@ public theorem triangle_explicit_decomposition (v : Fin 3 → ℝ) :
     rcases fin3_cases k with rfl | rfl | rfl <;>
       simp [μ, triangleEmbed, xStar] <;> norm_num
   refine ⟨hx, p, hdecomp, ?_⟩
-  rw [expectedVal_dotProduct, hdecomp, dotProduct_smul, smul_eq_mul]
+  rw [expect_dotProduct, hdecomp, dotProduct_smul, smul_eq_mul]
 
 /-- The triangle polytope satisfies `VerifiesIntegralityGap trianglePolytope triangleEmbed (3/2)`
 and yields a non-vacuous instance of `exists_laviSwamyExPost_of_isCompact`. -/

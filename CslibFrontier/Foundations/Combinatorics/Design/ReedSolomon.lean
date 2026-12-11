@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Aviv Bar Natan. All rights reserved.
+Copyright (c) 2026 Aviv Bar Natan, Edward Lockhart. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Aviv Bar Natan, Samuel Schlesinger
+Authors: Aviv Bar Natan, Samuel Schlesinger, Edward Lockhart
 -/
 
 module
@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Field.ZMod
+import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
+import Mathlib.Data.Finset.Card
 import Mathlib.LinearAlgebra.Lagrange
 import Mathlib.RingTheory.Polynomial.Basic
 
@@ -46,6 +48,11 @@ degree less than `k` is given by its `k` coefficients, so the family is indexed 
   than `k` share at most `k - 1` points.
 * `Cslib.isDesign_rsDesign`: for a prime `q` and `m ≤ q`, the graphs form a design with sets of
   size `m` and intersections of size at most `k - 1`.
+* `Cslib.card_polynomialBlock_containing_eq`: exact count `Fintype.card F ^ (d - S.card)` of
+  coefficient vectors `c : Fin d → F` whose graph contains a set `S` of at most `d` points with
+  distinct first coordinates.
+* `Cslib.card_polynomialBlock_containing_le`: upper bound `≤ Fintype.card F ^ (d - S.card)` on
+  coefficient vectors `c : Fin d → F` for an arbitrary point set `S` of cardinality at most `d`.
 
 ## References
 
@@ -147,5 +154,78 @@ theorem isDesign_rsDesign {q m k : ℕ} [Fact q.Prime] (hm : m ≤ q) :
   refine (card_le_card_of_injOn φ (fun x hx => ?_) hinj).trans (card_polynomialBlock_inter_le hne)
   rw [mem_coe, mem_inter] at hx ⊢
   exact ⟨hmaps c x hx.1, hmaps c' x hx.2⟩
+
+/-! ### Polynomial block interpolation counting -/
+
+/-- Over a finite field `F`, for any set `S ⊆ F × F` of at most `d` points with pairwise distinct
+first coordinates, exactly `Fintype.card F ^ (d - S.card)` coefficient vectors `c : Fin d → F` have
+`S ⊆ Cslib.polynomialBlock F d c`. -/
+theorem card_polynomialBlock_containing_eq {F : Type*} [Field F] [Fintype F] [DecidableEq F]
+    {d : ℕ} (S : Finset (F × F)) (hS : S.card ≤ d)
+    (hrow : ∀ p ∈ S, ∀ p' ∈ S, p.fst = p'.fst → p = p') :
+    (Finset.univ.filter fun c : Fin d → F => S ⊆ Cslib.polynomialBlock F d c).card =
+      Fintype.card F ^ (d - S.card) := by
+  classical
+  let ev : (Fin d → F) →ₗ[F] (S → F) :=
+    { toFun := fun c p => ∑ i : Fin d, c i * p.val.fst ^ (i : ℕ)
+      map_add' := fun c₁ c₂ => by
+        funext p
+        simp only [Pi.add_apply, add_mul, Finset.sum_add_distrib]
+      map_smul' := fun r c => by
+        funext p
+        simp only [Pi.smul_apply, smul_eq_mul, RingHom.id_apply, mul_assoc, Finset.mul_sum] }
+  have hsurj : Function.Surjective ev := by
+    intro y
+    have hinj : Set.InjOn (fun p : S => p.val.fst) ((Finset.univ : Finset S) : Set S) :=
+      fun p _ p' _ h => Subtype.ext (hrow p.val p.property p'.val p'.property h)
+    let P : F[X] := Lagrange.interpolate Finset.univ (fun p : S => p.val.fst) y
+    have hdeg : P.degree < (d : WithBot ℕ) := by
+      have h1 : P.degree < ((Finset.univ : Finset S).card : WithBot ℕ) :=
+        Lagrange.degree_interpolate_lt y hinj
+      have hcard : (Finset.univ : Finset S).card = S.card := by simp
+      rw [hcard] at h1
+      exact h1.trans_le (by exact_mod_cast hS)
+    let c : Fin d → F := Polynomial.degreeLTEquiv F d ⟨P, Polynomial.mem_degreeLT.2 hdeg⟩
+    refine ⟨c, ?_⟩
+    funext p
+    have hev : ∑ i : Fin d, c i * p.val.fst ^ (i : ℕ) = P.eval p.val.fst := by
+      have h1 := Polynomial.eval_eq_sum_degreeLTEquiv
+        (Polynomial.mem_degreeLT.2 hdeg) p.val.fst
+      simpa [c] using h1.symm
+    change ∑ i : Fin d, c i * p.val.fst ^ (i : ℕ) = y p
+    rw [hev]
+    exact Lagrange.eval_interpolate_at_node y hinj (mem_univ p)
+  let target : S → F := fun p => p.val.snd
+  have hfilter : (Finset.univ.filter fun c : Fin d → F => S ⊆ Cslib.polynomialBlock F d c) =
+      Finset.univ.filter fun c : Fin d → F => ev c = target :=
+    Finset.filter_congr fun c _ => ⟨fun hsub => funext fun p =>
+      (Cslib.mem_polynomialBlock.1 (hsub p.property)).symm, fun heq p hp =>
+      Cslib.mem_polynomialBlock.2 (congrFun heq ⟨p, hp⟩).symm⟩
+  rw [hfilter, LinearMap.card_filter_eq_card_ker ev (hsurj target),
+    LinearMap.card_ker_eq_pow_sub_finrank, LinearMap.range_eq_top.2 hsurj, finrank_top,
+    Module.finrank_pi, Module.finrank_pi, Fintype.card_fin, Fintype.card_coe]
+
+/-- Over a finite field `F`, for any set `S ⊆ F × F` of cardinality at most `d`, at most
+`Fintype.card F ^ (d - S.card)` coefficient vectors `c : Fin d → F` satisfy
+`S ⊆ Cslib.polynomialBlock F d c`. -/
+theorem card_polynomialBlock_containing_le {F : Type*} [Field F] [Fintype F] [DecidableEq F]
+    {d : ℕ} (S : Finset (F × F)) (hS : S.card ≤ d) :
+    (Finset.univ.filter fun c : Fin d → F => S ⊆ Cslib.polynomialBlock F d c).card ≤
+      Fintype.card F ^ (d - S.card) := by
+  by_cases hrow : ∀ p ∈ S, ∀ p' ∈ S, p.fst = p'.fst → p = p'
+  · exact (card_polynomialBlock_containing_eq S hS hrow).le
+  · push Not at hrow
+    obtain ⟨p, hp, p', hp', h1, hne⟩ := hrow
+    have hempty : (Finset.univ.filter fun c : Fin d → F =>
+        S ⊆ Cslib.polynomialBlock F d c) = ∅ := by
+      rw [Finset.eq_empty_iff_forall_notMem]
+      intro c hc
+      have hsub := (mem_filter.1 hc).2
+      have h2 := Cslib.mem_polynomialBlock.1 (hsub hp)
+      have h2' := Cslib.mem_polynomialBlock.1 (hsub hp')
+      rw [h1] at h2
+      exact hne (Prod.ext h1 (h2.trans h2'.symm))
+    rw [hempty, card_empty]
+    exact Nat.zero_le _
 
 end Cslib

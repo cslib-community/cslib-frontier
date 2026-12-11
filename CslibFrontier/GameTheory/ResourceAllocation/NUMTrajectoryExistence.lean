@@ -10,6 +10,7 @@ module
 public import CslibFrontier.GameTheory.ResourceAllocation.NetworkUtilityMax
 public import Mathlib.Algebra.Module.LinearMap.Defs
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Calculus.LocalExtr.Basic
 import Mathlib.Analysis.Convex.Deriv
 import Mathlib.LinearAlgebra.FiniteDimensional.Defs
@@ -803,12 +804,9 @@ private theorem sum_linear_eq {L S : Type*} [Fintype L] (ctx : CompactSelEuler L
         ctx.hn n * (ctx.g (ctx.seq n k) l - (ctx.c₀ l + ctx.svc (ctx.sel (ctx.seq n k)) l)) =
       ctx.hn n * ((∑ k ∈ Finset.Ico (ctx.k₁ t n) (ctx.k₂ t δ n), ctx.g (ctx.seq n k) l) -
         ((ctx.k₂ t δ n - ctx.k₁ t n : ℕ) : ℝ) * (ctx.c₀ l + ctx.svc (ctx.fAvg t δ n) l)) := by
-  have hsum_c : ∑ _k ∈ Finset.Ico (ctx.k₁ t n) (ctx.k₂ t δ n), ctx.c₀ l =
-      ((ctx.k₂ t δ n - ctx.k₁ t n : ℕ) : ℝ) * ctx.c₀ l := by
-    rw [Finset.sum_const, Nat.card_Ico, nsmul_eq_mul]
-  rw [← Finset.mul_sum, Finset.sum_sub_distrib, Finset.sum_add_distrib, hsum_c,
-    ctx.sum_svc_fAvg_eq hlt l]
-  ring
+  rw [mul_add ((ctx.k₂ t δ n - ctx.k₁ t n : ℕ) : ℝ), ← ctx.sum_svc_fAvg_eq hlt l,
+    ← Nat.card_Ico (ctx.k₁ t n) (ctx.k₂ t δ n), ← nsmul_eq_mul, ← Finset.sum_const]
+  sum_ring
 
 private theorem bilinear_maxWeight_approx {L S : Type*} [Fintype L] (ctx : CompactSelEuler L S)
     {t δ : ℝ} (ht : 0 < t) (hδ : 0 < δ) {N₀ : ℕ} (hN₀ : ∀ n ≥ N₀, ctx.hn n < δ / 3)

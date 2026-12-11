@@ -7,10 +7,12 @@ Authors: Ryan Anderson
 module
 -- upstream: local-only (test)
 
-public import CslibFrontier.Algorithms.WordRAM.Refuter4n.RunCode
-public meta import CslibFrontier.Algorithms.WordRAM.Refuter4n.RunCode
-public import CslibFrontierTests.Refuter4nCircuits
-public meta import CslibFrontierTests.Refuter4nCircuits
+import CslibFrontier.Algorithms.WordRAM.Refuter4n.RunCode
+meta import CslibFrontier.Algorithms.WordRAM.Refuter4n.RunCode
+import CslibFrontier.Computability.WordRAM.Structured.FastEval
+meta import CslibFrontier.Computability.WordRAM.Structured.FastEval
+import CslibFrontierTests.Refuter4nCircuits
+meta import CslibFrontierTests.Refuter4nCircuits
 
 /-!
 # Tests for the run of the packed `4n - 9d` refuter

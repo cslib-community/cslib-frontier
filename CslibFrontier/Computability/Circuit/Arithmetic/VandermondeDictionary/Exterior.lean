@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeCuts
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.ColumnOrder
+import CslibFrontier.Tactic.FinIndex
 
 /-!
 # Exterior forms of a matrix and the parity of their signs
@@ -140,13 +141,9 @@ noncomputable def exteriorForm (C : Matrix (Fin k) (Fin n) K) (h : ℕ)
 position has the earlier copy and the later column. -/
 private theorem copyKey_lt_and_slotKey_lt_iff (a b : Fin n × Fin h) :
     (copyKey a < copyKey b ∧ slotKey b < slotKey a) ↔ (a.2 < b.2 ∧ b.1 < a.1) := by
-  rw [copyKey, slotKey]
-  simp only [Function.Embedding.coeFn_mk, Equiv.trans_apply, Equiv.prodComm_apply,
-    finProdFinEquiv_lt_iff]
-  obtain ⟨l, e⟩ := a
-  obtain ⟨l', e'⟩ := b
-  simp only [Prod.fst_swap, Prod.snd_swap, Fin.lt_def, Fin.ext_iff]
-  omega
+  simp only [copyKey, slotKey, Function.Embedding.coeFn_mk, Equiv.trans_apply,
+    Equiv.prodComm_apply, finProdFinEquiv_lt_iff]
+  fin_index [Prod.fst_swap, Prod.snd_swap]
 
 /-- The occupied positions are counted copy by copy. -/
 private theorem card_occupied (x : Fin n → Fin h → Bool) :

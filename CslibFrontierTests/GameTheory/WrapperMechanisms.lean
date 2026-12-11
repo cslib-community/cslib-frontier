@@ -9,7 +9,6 @@ module
 
 import CslibFrontier.GameTheory.Mechanism.Approximation.Wrapper
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.IntervalCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -58,6 +57,56 @@ private theorem finset_sort_eq {α : Type*} {s : Finset α} {r : α → α → P
   ((List.perm_ext_iff_of_nodup (s.sort_nodup r) hnodup).2 fun x => by
     rw [Finset.mem_sort, hmem]).eq_of_pairwise
     (fun _ _ _ _ h1 h2 => ha.antisymm _ _ h1 h2) (s.pairwise_sort r) hpair
+
+private theorem termRound_eq {N M Strat : Type*} [Fintype N] [DecidableEq N]
+    {P : WrapperProc N M Strat} {σ : N → Strat} {k : ℕ}
+    (hk : TerminatedAt P σ k) (hprev : ∀ j < k, ¬ TerminatedAt P σ j) :
+    termRound P σ = k :=
+  Nat.le_antisymm (termRound_le_of_terminatedAt hk)
+    (not_lt.1 fun hlt => hprev _ hlt (termRound_spec ⟨k, hk⟩))
+
+private theorem utility_of_mem_winners {N M Strat : Type*} [Fintype N] [DecidableEq N]
+    {P : WrapperProc N M Strat} {σ : N → Strat} {p : SingleValuePlayer M} {i : N} {k : ℕ}
+    (hT : TerminatedAt P σ k) (hJ : termRound P σ = k)
+    (hi : i ∈ (wrapperState P σ k).winners) :
+    P.utility σ p i =
+      p.eval ((wrapperState P σ k).bundle i) - ((wrapperState P σ k).val i : ℝ) := by
+  classical
+  simp [WrapperProc.utility, WrapperProc.alloc, WrapperProc.payment,
+    show Terminates P σ from ⟨k, hT⟩, hJ, hi]
+
+private theorem utility_of_notMem_winners {N M Strat : Type*} [Fintype N] [DecidableEq N]
+    {P : WrapperProc N M Strat} {σ : N → Strat} {p : SingleValuePlayer M} {i : N} {k : ℕ}
+    (hT : TerminatedAt P σ k) (hJ : termRound P σ = k)
+    (hi : i ∉ (wrapperState P σ k).winners) :
+    P.utility σ p i = 0 := by
+  classical
+  simp [WrapperProc.utility, WrapperProc.alloc, WrapperProc.payment,
+    show Terminates P σ from ⟨k, hT⟩, hJ, hi]
+
+private theorem wrapperState_succ_eq_mk {N M Strat : Type*} [Fintype N] [DecidableEq N]
+    {P : WrapperProc N M Strat} {σ : N → Strat} {k : ℕ} {st : WrapperState N M}
+    {past : List (WrapperState N M)} {W' L' : Finset N} {b' : N → Finset M} {v' : N → ℕ}
+    (hst : wrapperState P σ k = st)
+    (hproc : P.proc σ past st = (W', b')) (hpast : (wrapperRunHist P σ k).2 = past)
+    (hnt : st.winners ∪ st.losers ≠ Finset.univ)
+    (hv : ∀ i, (if i ∈ W' ∪ st.losers then st.val i
+      else if P.chooseDouble (σ i) past st W' b' then 2 * st.val i else 0) = v' i)
+    (hL : ∀ i, v' i = 0 ↔ i ∈ L') :
+    wrapperState P σ (k + 1) = ⟨v', b', W', L'⟩ := by
+  change wrapperNext P σ (wrapperRunHist P σ k).2 (wrapperState P σ k) = _
+  rw [hst, hpast, wrapperNext, ite_eq_right hnt, hproc]
+  simp only [WrapperState.mk.injEq]
+  refine ⟨funext hv, trivial, trivial, Finset.ext fun i => ?_⟩
+  simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+  rw [hv i, hL i]
+
+private theorem double_decide_spec (v k : ℕ) :
+    ((k : ℝ) < 2 * (v : ℝ) → decide (2 * v < k) = false) ∧
+      (2 * (v : ℝ) < (k : ℝ) → decide (2 * v < k) = true) := by
+  have hiff : 2 * v < k ↔ 2 * (v : ℝ) < (k : ℝ) := by exact_mod_cast Iff.rfl
+  exact ⟨fun h => decide_eq_false (hiff.not.2 (not_lt.2 h.le)),
+    fun h => decide_eq_true (hiff.2 h)⟩
 
 /-! ### 1. Basic `SingleValuePlayer` and `IsFeasibleAlloc` witnesses -/
 
@@ -373,14 +422,12 @@ example :
     · ext i; fin_cases i <;> decide
   have h3T : TerminatedAt P ksmCompStrat 3 := by
     rw [TerminatedAt, hst3]; decide
-  have hJ : termRound P ksmCompStrat = 3 := by
-    have hle : termRound P ksmCompStrat ≤ 3 := termRound_le_of_terminatedAt h3T
-    have hsp : TerminatedAt P ksmCompStrat (termRound P ksmCompStrat) := termRound_spec ⟨3, h3T⟩
-    interval_cases h : termRound P ksmCompStrat
-    · exact absurd (h ▸ hsp) h0T
-    · exact absurd (h ▸ hsp) h1T
-    · exact absurd (h ▸ hsp) h2T
-    · rfl
+  have hJ : termRound P ksmCompStrat = 3 :=
+    termRound_eq h3T fun
+      | 0, _ => h0T
+      | 1, _ => h1T
+      | 2, _ => h2T
+      | _ + 3, hj => absurd hj (by omega)
   exact ⟨h0T, h1T, h2T, h3T, hJ, by rw [hst3], by rw [hst3], by rw [hst3]; rfl⟩
 
 /-! ### 3. Concrete multi-minded `1-CA-PROC` auction (weak dominance & Theorem 12.51) -/
@@ -416,101 +463,95 @@ private def oneCaGoodStrat : Fin 3 → OneCaStrategy (Fin 3) (Fin 4)
         else none
       double := fun _ st _ _ => decide (2 * st.val 2 < 2) }
 
+private theorem sqrt_fin4 : Nat.sqrt (Fintype.card (Fin 4)) = 2 := by
+  rw [Fintype.card_fin]
+  exact (Nat.eq_sqrt.2 ⟨by norm_num, by norm_num⟩).symm
+
 private theorem oneCaGoodStrat_mem (i : Fin 3) :
     oneCaGoodStrat i ∈ oneCaStrategyClass (oneCaPlayers i) i := by
-  have hsqrt4 : Nat.sqrt (Fintype.card (Fin 4)) = 2 := by
-    rw [Fintype.card_fin]
-    exact (Nat.eq_sqrt.2 ⟨by norm_num, by norm_num⟩).symm
   match i with
   | 0 =>
-    refine ⟨?_, ?_, ?_⟩
+    refine ⟨?_, ?_, fun _ st _ _ => double_decide_spec (st.val 0) 4⟩
     · intro view b hsh _
       simp only [oneCaGoodStrat] at hsh
-      split_ifs at hsh with h1 h2
-      · cases hsh; exact Or.inl Finset.Subset.rfl
-      · cases hsh; exact Or.inr Finset.Subset.rfl
+      split_ifs at hsh <;> cases hsh
+      · exact Or.inl Finset.Subset.rfl
+      · exact Or.inr Finset.Subset.rfl
     · intro view _ ⟨b, hvb, hdes⟩
-      have hsub : ({0, 1} : Finset (Fin 4)) ⊆ b ∨ ({2, 3} : Finset (Fin 4)) ⊆ b := hdes
-      rcases hsub with h01 | h23
+      rcases hdes with h01 | h23
       · have hv01 : IsValidShrink view.currentGreedy view.currentBundles
             (view.state.bundle 0) {0, 1} :=
-          ⟨by decide, h01.trans hvb.2.1, by rw [hsqrt4]; decide⟩
+          ⟨by decide, h01.trans hvb.2.1, by rw [sqrt_fin4]; decide⟩
         exact ⟨{0, 1}, by simp only [oneCaGoodStrat, hv01, ↓reduceIte], hv01,
           Or.inl Finset.Subset.rfl⟩
       · have hv23 : IsValidShrink view.currentGreedy view.currentBundles
             (view.state.bundle 0) {2, 3} :=
-          ⟨by decide, h23.trans hvb.2.1, by rw [hsqrt4]; decide⟩
+          ⟨by decide, h23.trans hvb.2.1, by rw [sqrt_fin4]; decide⟩
         by_cases hv01 : IsValidShrink view.currentGreedy view.currentBundles
             (view.state.bundle 0) {0, 1}
         · exact ⟨{0, 1}, by simp only [oneCaGoodStrat, hv01, ↓reduceIte], hv01,
             Or.inl Finset.Subset.rfl⟩
         · exact ⟨{2, 3}, by simp only [oneCaGoodStrat, hv01, hv23, ↓reduceIte], hv23,
             Or.inr Finset.Subset.rfl⟩
-    · intro _ st _ _
-      change ((4 : ℝ) < 2 * (st.val 0 : ℝ) → decide (2 * st.val 0 < 4) = false) ∧
-        (2 * (st.val 0 : ℝ) < 4 → decide (2 * st.val 0 < 4) = true)
-      constructor
-      · intro hgt
-        rw [decide_eq_false_iff_not]
-        intro hlt
-        have : ((2 * st.val 0 : ℕ) : ℝ) < (4 : ℕ) := by exact_mod_cast hlt
-        push_cast at this; linarith
-      · intro hlt
-        rw [decide_eq_true_iff]
-        have : ((2 * st.val 0 : ℕ) : ℝ) < (4 : ℕ) := by push_cast; linarith
-        exact_mod_cast this
   | 1 =>
-    refine ⟨?_, ?_, ?_⟩
+    refine ⟨?_, ?_, fun _ st _ _ => double_decide_spec (st.val 1) 3⟩
     · intro view b hsh _
       simp only [oneCaGoodStrat] at hsh
-      split_ifs at hsh with h1
-      · cases hsh; exact Finset.Subset.rfl
+      split_ifs at hsh; cases hsh; exact Finset.Subset.rfl
     · intro view _ ⟨b, hvb, hdes⟩
       have hv01 : IsValidShrink view.currentGreedy view.currentBundles
           (view.state.bundle 1) {0, 1} :=
-        ⟨by decide, hdes.trans hvb.2.1, by rw [hsqrt4]; decide⟩
+        ⟨by decide, hdes.trans hvb.2.1, by rw [sqrt_fin4]; decide⟩
       exact ⟨{0, 1}, by simp only [oneCaGoodStrat, hv01, ↓reduceIte], hv01, Finset.Subset.rfl⟩
-    · intro _ st _ _
-      change ((3 : ℝ) < 2 * (st.val 1 : ℝ) → decide (2 * st.val 1 < 3) = false) ∧
-        (2 * (st.val 1 : ℝ) < 3 → decide (2 * st.val 1 < 3) = true)
-      constructor
-      · intro hgt
-        rw [decide_eq_false_iff_not]
-        intro hlt
-        have : ((2 * st.val 1 : ℕ) : ℝ) < (3 : ℕ) := by exact_mod_cast hlt
-        push_cast at this; linarith
-      · intro hlt
-        rw [decide_eq_true_iff]
-        have : ((2 * st.val 1 : ℕ) : ℝ) < (3 : ℕ) := by push_cast; linarith
-        exact_mod_cast this
   | 2 =>
-    refine ⟨?_, ?_, ?_⟩
+    refine ⟨?_, ?_, fun _ st _ _ => double_decide_spec (st.val 2) 2⟩
     · intro view b hsh _
       simp only [oneCaGoodStrat] at hsh
-      split_ifs at hsh with h1
-      · cases hsh; exact Finset.Subset.rfl
+      split_ifs at hsh; cases hsh; exact Finset.Subset.rfl
     · intro view _ ⟨b, hvb, hdes⟩
       have hv23 : IsValidShrink view.currentGreedy view.currentBundles
           (view.state.bundle 2) {2, 3} :=
-        ⟨by decide, hdes.trans hvb.2.1, by rw [hsqrt4]; decide⟩
+        ⟨by decide, hdes.trans hvb.2.1, by rw [sqrt_fin4]; decide⟩
       exact ⟨{2, 3}, by simp only [oneCaGoodStrat, hv23, ↓reduceIte], hv23, Finset.Subset.rfl⟩
-    · intro _ st _ _
-      change ((2 : ℝ) < 2 * (st.val 2 : ℝ) → decide (2 * st.val 2 < 2) = false) ∧
-        (2 * (st.val 2 : ℝ) < 2 → decide (2 * st.val 2 < 2) = true)
-      constructor
-      · intro hgt
-        rw [decide_eq_false_iff_not]
-        intro hlt
-        have : ((2 * st.val 2 : ℕ) : ℝ) < (2 : ℕ) := by exact_mod_cast hlt
-        push_cast at this; linarith
-      · intro hlt
-        rw [decide_eq_true_iff]
-        have : ((2 * st.val 2 : ℕ) : ℝ) < (2 : ℕ) := by push_cast; linarith
-        exact_mod_cast this
 
-private theorem sqrt_fin4 : Nat.sqrt (Fintype.card (Fin 4)) = 2 := by
-  rw [Fintype.card_fin]
-  exact (Nat.eq_sqrt.2 ⟨by norm_num, by norm_num⟩).symm
+private theorem subset_freeItems_iff {N M : Type*} [Fintype M] [DecidableEq M]
+    {b : Finset M} {A : Finset N} {s : N → Finset M} :
+    b ⊆ freeItems A s ↔ ∀ a ∈ A, Disjoint b (s a) := by
+  simp only [freeItems, Finset.subset_sdiff, Finset.subset_univ, true_and,
+    Finset.disjoint_biUnion_right]
+
+private theorem isValidShrink_fin34_iff {G : Finset (Fin 3)} {s : Fin 3 → Finset (Fin 4)}
+    {cur b : Finset (Fin 4)} :
+    IsValidShrink G s cur b ↔
+      b.Nonempty ∧ (∀ a ∈ G, Disjoint b (s a)) ∧ b ⊆ cur ∧ b.card ≤ 2 := by
+  simp only [IsValidShrink, Finset.subset_inter_iff, subset_freeItems_iff, sqrt_fin4, and_assoc]
+
+private theorem oneCaStep_noop_fin34 {σ : Fin 3 → OneCaStrategy (Fin 3) (Fin 4)}
+    {past : List (WrapperState (Fin 3) (Fin 4))} {st : WrapperState (Fin 3) (Fin 4)}
+    {acc : OneCaAcc (Fin 3) (Fin 4)} {i : Fin 3}
+    (hpick : oneCaPickBundle σ past st acc i = acc.bundles i)
+    (hbig : ¬ (acc.bundles i).card ≤ 2) :
+    oneCaStep σ past st acc i = acc := by
+  simp only [oneCaStep, hpick, Function.update_eq_self, sqrt_fin4, hbig, ↓reduceIte]
+
+private theorem oneCaStep_small_fin34 {σ : Fin 3 → OneCaStrategy (Fin 3) (Fin 4)}
+    {past : List (WrapperState (Fin 3) (Fin 4))} {st : WrapperState (Fin 3) (Fin 4)}
+    {acc : OneCaAcc (Fin 3) (Fin 4)} {i : Fin 3} {b : Finset (Fin 4)}
+    {b' : Fin 3 → Finset (Fin 4)} {w' m' g' : Finset (Fin 3)}
+    (hpick : oneCaPickBundle σ past st acc i = b)
+    (hupd : Function.update acc.bundles i b = b') (hcard : b.card ≤ 2)
+    (hw : (if ∀ a ∈ acc.wSet, Disjoint b (b' a) then insert i acc.wSet else acc.wSet) = w')
+    (hm : (if ∀ a ∈ acc.mSet, Disjoint b (b' a) then insert i acc.mSet else acc.mSet) = m')
+    (hg : (if ∀ a ∈ acc.gSet, Disjoint b (b' a) then insert i acc.gSet else acc.gSet) = g') :
+    oneCaStep σ past st acc i = ⟨w', m', g', b'⟩ := by
+  simp only [oneCaStep, hpick, hupd, sqrt_fin4, hcard, ↓reduceIte, subset_freeItems_iff,
+    hw, hm, hg]
+
+private theorem singleton0_notMem_desired :
+    ({0} : Finset (Fin 4)) ∉ (oneCaPlayers 0).desired := by
+  rintro (h | h)
+  · exact absurd (h (by decide : (1 : Fin 4) ∈ ({0, 1} : Finset (Fin 4)))) (by decide)
+  · exact absurd (h (by decide : (2 : Fin 4) ∈ ({2, 3} : Finset (Fin 4)))) (by decide)
 
 /-- Exact multi-round trace of `Wrapper + 1-CA-PROC` on the 3-bidder, 4-item multi-minded auction:
 * Round 0: bidders `0` and `2` first-time-shrink to disjoint bundles `{0, 1}` and `{2, 3}` and win
@@ -540,239 +581,114 @@ example :
   have hst0 : wrapperState oneCaProc oneCaGoodStrat 0 = st0 := by
     simp only [wrapperState, wrapperRunHist, initState, oneCaProc_initBundle, st0]
   have h0T : ¬ TerminatedAt oneCaProc oneCaGoodStrat 0 := by
-    rw [TerminatedAt, hst0]; decide
+    rw [TerminatedAt, hst0]
+    decide
   -- Round 0 → 1: active order is `[0, 1, 2]`.
   have hst1 : wrapperState oneCaProc oneCaGoodStrat 1 = st1 := by
-    have hstep : wrapperState oneCaProc oneCaGoodStrat 1 =
-        wrapperNext oneCaProc oneCaGoodStrat [] (wrapperState oneCaProc oneCaGoodStrat 0) := rfl
-    rw [hstep, hst0, wrapperNext]
-    have hnt : st0.winners ∪ st0.losers ≠ Finset.univ := by decide
-    simp only [hnt, ↓reduceIte]
-    have hstep0 : oneCaStep oneCaGoodStrat [] st0 ⟨∅, {0}, ∅, st0.bundle⟩ 0 =
-        ⟨{0}, {0}, {0}, b01⟩ := by
-      have hv0 : IsValidShrink (∅ : Finset (Fin 3)) st0.bundle (st0.bundle 0) {0, 1} := by
-        simp only [IsValidShrink, freeItems, sqrt_fin4]; decide
-      have hu : Function.update st0.bundle 0 {0, 1} = b01 := by funext i; fin_cases i <;> rfl
-      have hfw : ({0, 1} : Finset (Fin 4)) ⊆ freeItems (∅ : Finset (Fin 3)) b01 := by
-        simp only [freeItems]; decide
-      have hfm : ¬ ({0, 1} : Finset (Fin 4)) ⊆ freeItems ({0} : Finset (Fin 3)) b01 := by
-        intro h
-        have := h (by decide : (0 : Fin 4) ∈ ({0, 1} : Finset (Fin 4)))
-        simp only [freeItems, Finset.mem_sdiff, Finset.mem_biUnion, Finset.mem_singleton,
-          exists_eq_left] at this
-        exact this.2 (by decide)
-      dsimp only [oneCaStep, oneCaPickBundle, oneCaGoodStrat]
-      simp only [show (0 : Fin 3) ∉ st0.winners by decide, hv0, ↓reduceIte, hu, sqrt_fin4,
-        show ({0, 1} : Finset (Fin 4)).card ≤ 2 by decide, hfw, hfm]
-      rfl
-    have hstep1 : oneCaStep oneCaGoodStrat [] st0 ⟨{0}, {0}, {0}, b01⟩ 1 =
-        ⟨{0}, {0}, {0}, b01⟩ := by
-      have hv1 : ¬ IsValidShrink ({0} : Finset (Fin 3)) b01 (st0.bundle 1) {0, 1} := by
-        intro ⟨_, hsub, _⟩
-        have := hsub (by decide : (0 : Fin 4) ∈ ({0, 1} : Finset (Fin 4)))
-        simp only [freeItems, Finset.mem_inter, Finset.mem_sdiff, Finset.mem_biUnion,
-          Finset.mem_singleton, exists_eq_left] at this
-        exact this.1.2 (by decide)
-      dsimp only [oneCaStep, oneCaPickBundle, oneCaGoodStrat]
-      simp only [show (1 : Fin 3) ∉ st0.winners by decide, hv1, ↓reduceIte,
-        Function.update_eq_self, sqrt_fin4, show ¬ (b01 1).card ≤ 2 by decide]
-    have hstep2 : oneCaStep oneCaGoodStrat [] st0 ⟨{0}, {0}, {0}, b01⟩ 2 =
-        ⟨{0, 2}, {0, 2}, {0, 2}, b02⟩ := by
-      have hv2 : IsValidShrink ({0} : Finset (Fin 3)) b01 (st0.bundle 2) {2, 3} := by
-        refine ⟨by decide, fun x hx => ?_, by rw [sqrt_fin4]; decide⟩
-        simp only [freeItems, Finset.mem_inter, Finset.mem_sdiff, Finset.mem_univ, true_and,
-          Finset.mem_biUnion, Finset.mem_singleton, exists_eq_left]
-        fin_cases x <;> simp_all [b01, st0]
-      have hv2' : IsValidShrink ({0} : Finset (Fin 3)) b01 (b01 2) {2, 3} := hv2
-      have hu : Function.update b01 2 {2, 3} = b02 := by funext i; fin_cases i <;> rfl
-      have hf2 : ({2, 3} : Finset (Fin 4)) ⊆ freeItems ({0} : Finset (Fin 3)) b02 := by
-        intro x hx
-        simp only [freeItems, Finset.mem_sdiff, Finset.mem_univ, true_and, Finset.mem_biUnion,
-          Finset.mem_singleton, exists_eq_left]
-        fin_cases x <;> simp_all [b02]
-      dsimp only [oneCaStep, oneCaPickBundle, oneCaGoodStrat]
-      simp only [show (2 : Fin 3) ∉ st0.winners by decide, hv2, hv2', ↓reduceIte, hu, sqrt_fin4,
-        show ({2, 3} : Finset (Fin 4)).card ≤ 2 by decide, hf2]
-      have hins : insert (2 : Fin 3) ({0} : Finset (Fin 3)) = {0, 2} := by decide
-      rw [hins]
-    have hfold0 : ([0, 1, 2] : List (Fin 3)).foldl (oneCaStep oneCaGoodStrat [] st0)
-        ⟨st0.winners, {0}, ∅, st0.bundle⟩ = ⟨{0, 2}, {0, 2}, {0, 2}, b02⟩ := by
-      rw [List.foldl_cons, hstep0, List.foldl_cons, hstep1, List.foldl_cons, hstep2,
-        List.foldl_nil]
     have hproc : oneCaProc.proc oneCaGoodStrat [] st0 = ({0, 2}, b02) := by
       rw [oneCaProc_proc_of_order oneCaGoodStrat [] st0 (iMax := 0) (tl := [1, 2])
         (by decide) (fun x => by fin_cases x <;> decide) (by decide)]
-      rw [hfold0]
+      have h0 : oneCaStep oneCaGoodStrat [] st0 ⟨∅, {0}, ∅, st0.bundle⟩ 0 =
+          ⟨{0}, {0}, {0}, b01⟩ := by
+        have hv : IsValidShrink (∅ : Finset (Fin 3)) st0.bundle (st0.bundle 0) {0, 1} :=
+          isValidShrink_fin34_iff.2 (by decide)
+        exact oneCaStep_small_fin34 (b := {0, 1})
+          (by simp [oneCaPickBundle, oneCaGoodStrat, st0, hv])
+          (funext fun i => by fin_cases i <;> rfl) (by decide) (by decide) (by decide) (by decide)
+      have h1 : oneCaStep oneCaGoodStrat [] st0 ⟨{0}, {0}, {0}, b01⟩ 1 =
+          ⟨{0}, {0}, {0}, b01⟩ := by
+        have hv : ¬ IsValidShrink ({0} : Finset (Fin 3)) b01 Finset.univ {0, 1} :=
+          mt isValidShrink_fin34_iff.1 (by decide)
+        exact oneCaStep_noop_fin34 (by simp [oneCaPickBundle, oneCaGoodStrat, st0, b01, hv])
+          (by decide)
+      have h2 : oneCaStep oneCaGoodStrat [] st0 ⟨{0}, {0}, {0}, b01⟩ 2 =
+          ⟨{0, 2}, {0, 2}, {0, 2}, b02⟩ := by
+        have hv : IsValidShrink ({0} : Finset (Fin 3)) b01 Finset.univ {2, 3} :=
+          isValidShrink_fin34_iff.2 (by decide)
+        exact oneCaStep_small_fin34 (b := {2, 3})
+          (by simp [oneCaPickBundle, oneCaGoodStrat, st0, b01, hv])
+          (funext fun i => by fin_cases i <;> rfl) (by decide) (by decide) (by decide) (by decide)
+      rw [List.foldl_cons, h0, List.foldl_cons, h1, List.foldl_cons, h2, List.foldl_nil]
       simp only [le_refl, and_self, ↓reduceIte]
-    simp only [hproc, oneCaProc_chooseDouble, st1, WrapperState.mk.injEq]
-    refine ⟨?_, trivial, trivial, ?_⟩
-    · funext i; fin_cases i <;> decide
-    · ext i; fin_cases i <;> decide
+    exact wrapperState_succ_eq_mk hst0 hproc rfl (by decide)
+      (fun i => by
+        simp only [oneCaProc_chooseDouble]
+        fin_cases i <;> decide)
+      (fun i => by fin_cases i <;> decide)
   have h1T : ¬ TerminatedAt oneCaProc oneCaGoodStrat 1 := by
-    rw [TerminatedAt, hst1]; decide
+    rw [TerminatedAt, hst1]
+    decide
   -- Round 1 → 2: active order is `[1, 0, 2]` since `val 1 = 2 > 1`.
   have hst2 : wrapperState oneCaProc oneCaGoodStrat 2 = st2 := by
-    have hstep : wrapperState oneCaProc oneCaGoodStrat 2 =
-        wrapperNext oneCaProc oneCaGoodStrat (wrapperRunHist oneCaProc oneCaGoodStrat 1).2
-          (wrapperState oneCaProc oneCaGoodStrat 1) := rfl
-    rw [hstep, hst1, wrapperNext]
     set past1 := (wrapperRunHist oneCaProc oneCaGoodStrat 1).2
-    have hnt : st1.winners ∪ st1.losers ≠ Finset.univ := by decide
-    simp only [hnt, ↓reduceIte]
-    have hnotfW01 : ¬ ({0, 1} : Finset (Fin 4)) ⊆ freeItems ({0, 2} : Finset (Fin 3)) b12 := by
-      intro h
-      have := h (by decide : (0 : Fin 4) ∈ ({0, 1} : Finset (Fin 4)))
-      simp only [freeItems, Finset.mem_sdiff, Finset.mem_biUnion] at this
-      exact this.2 ⟨0, by decide, by decide⟩
-    have hnotfM01 : ¬ ({0, 1} : Finset (Fin 4)) ⊆ freeItems ({1} : Finset (Fin 3)) b12 := by
-      intro h
-      have := h (by decide : (0 : Fin 4) ∈ ({0, 1} : Finset (Fin 4)))
-      simp only [freeItems, Finset.mem_sdiff, Finset.mem_biUnion, Finset.mem_singleton,
-        exists_eq_left] at this
-      exact this.2 (by decide)
-    have hstep1 : oneCaStep oneCaGoodStrat past1 st1 ⟨{0, 2}, {1}, ∅, b02⟩ 1 =
-        ⟨{0, 2}, {1}, {1}, b12⟩ := by
-      have hv1 : IsValidShrink (∅ : Finset (Fin 3)) b02 (st1.bundle 1) {0, 1} := by
-        simp only [IsValidShrink, freeItems, sqrt_fin4, st1, b02]; decide
-      have hv1' : IsValidShrink (∅ : Finset (Fin 3)) b02 (b02 1) {0, 1} := hv1
-      have hu : Function.update b02 1 {0, 1} = b12 := by funext i; fin_cases i <;> rfl
-      have hfg : ({0, 1} : Finset (Fin 4)) ⊆ freeItems (∅ : Finset (Fin 3)) b12 := by
-        simp only [freeItems]; decide
-      dsimp only [oneCaStep, oneCaPickBundle, oneCaGoodStrat]
-      simp only [show (1 : Fin 3) ∉ st1.winners by decide, hv1, hv1', ↓reduceIte, hu, sqrt_fin4,
-        show ({0, 1} : Finset (Fin 4)).card ≤ 2 by decide, hnotfW01, hnotfM01, hfg]
-      rfl
-    have hstep0 : oneCaStep oneCaGoodStrat past1 st1 ⟨{0, 2}, {1}, {1}, b12⟩ 0 =
-        ⟨{0, 2}, {1}, {1}, b12⟩ := by
-      have hu : Function.update b12 0 {0, 1} = b12 := Function.update_eq_self 0 b12
-      dsimp only [oneCaStep, oneCaPickBundle]
-      simp only [show (0 : Fin 3) ∈ st1.winners by decide, ↓reduceIte, sqrt_fin4,
-        show (b12 0 : Finset (Fin 4)) = {0, 1} from rfl, hu,
-        show ({0, 1} : Finset (Fin 4)).card ≤ 2 by decide, hnotfW01, hnotfM01]
-    have hstep2 : oneCaStep oneCaGoodStrat past1 st1 ⟨{0, 2}, {1}, {1}, b12⟩ 2 =
-        ⟨{0, 2}, {1, 2}, {1, 2}, b12⟩ := by
-      have hu : Function.update b12 2 {2, 3} = b12 := Function.update_eq_self 2 b12
-      have hnotfW2 : ¬ ({2, 3} : Finset (Fin 4)) ⊆ freeItems ({0, 2} : Finset (Fin 3)) b12 := by
-        intro h
-        have := h (by decide : (2 : Fin 4) ∈ ({2, 3} : Finset (Fin 4)))
-        simp only [freeItems, Finset.mem_sdiff, Finset.mem_biUnion] at this
-        exact this.2 ⟨2, by decide, by decide⟩
-      have hfMG2 : ({2, 3} : Finset (Fin 4)) ⊆ freeItems ({1} : Finset (Fin 3)) b12 := by
-        intro x hx
-        simp only [freeItems, Finset.mem_sdiff, Finset.mem_univ, true_and, Finset.mem_biUnion,
-          Finset.mem_singleton, exists_eq_left]
-        fin_cases x <;> simp_all [b12]
-      dsimp only [oneCaStep, oneCaPickBundle]
-      simp only [show (2 : Fin 3) ∈ st1.winners by decide, ↓reduceIte, sqrt_fin4,
-        show (b12 2 : Finset (Fin 4)) = {2, 3} from rfl, hu,
-        show ({2, 3} : Finset (Fin 4)).card ≤ 2 by decide, hnotfW2, hfMG2]
-      have hins : insert (2 : Fin 3) ({1} : Finset (Fin 3)) = {1, 2} := by decide
-      rw [hins]
-    have hfold1 : ([1, 0, 2] : List (Fin 3)).foldl (oneCaStep oneCaGoodStrat past1 st1)
-        ⟨st1.winners, {1}, ∅, st1.bundle⟩ = ⟨{0, 2}, {1, 2}, {1, 2}, b12⟩ := by
-      rw [List.foldl_cons, hstep1, List.foldl_cons, hstep0, List.foldl_cons, hstep2,
-        List.foldl_nil]
-    have hproc1 : oneCaProc.proc oneCaGoodStrat past1 st1 = ({1, 2}, b12) := by
+    have hproc : oneCaProc.proc oneCaGoodStrat past1 st1 = ({1, 2}, b12) := by
       rw [oneCaProc_proc_of_order oneCaGoodStrat past1 st1 (iMax := 1) (tl := [0, 2])
         (by decide) (fun x => by fin_cases x <;> decide) (by decide)]
-      rw [hfold1]
-      have hsumW : ∑ k ∈ ({0, 2} : Finset (Fin 3)), st1.val k = 2 := by decide
-      have hsumM : ∑ k ∈ ({1, 2} : Finset (Fin 3)), st1.val k = 3 := by decide
-      simp only [hsumW, hsumM, show ¬ (3 : ℕ) ≤ 2 by decide, false_and, le_refl, ↓reduceIte]
-    simp only [hproc1, oneCaProc_chooseDouble, st2, WrapperState.mk.injEq]
-    refine ⟨?_, trivial, trivial, ?_⟩
-    · funext i; fin_cases i <;> decide
-    · ext i; fin_cases i <;> decide
+      have h1 : oneCaStep oneCaGoodStrat past1 st1 ⟨{0, 2}, {1}, ∅, b02⟩ 1 =
+          ⟨{0, 2}, {1}, {1}, b12⟩ := by
+        have hv : IsValidShrink (∅ : Finset (Fin 3)) b02 (b02 1) {0, 1} :=
+          isValidShrink_fin34_iff.2 (by decide)
+        exact oneCaStep_small_fin34 (b := {0, 1})
+          (by simp [oneCaPickBundle, oneCaGoodStrat, st1, hv])
+          (funext fun i => by fin_cases i <;> rfl) (by decide) (by decide) (by decide) (by decide)
+      have h0 : oneCaStep oneCaGoodStrat past1 st1 ⟨{0, 2}, {1}, {1}, b12⟩ 0 =
+          ⟨{0, 2}, {1}, {1}, b12⟩ :=
+        oneCaStep_small_fin34 (b := {0, 1}) (by simp [oneCaPickBundle, st1, b12])
+          (Function.update_eq_self 0 b12) (by decide) (by decide) (by decide) (by decide)
+      have h2 : oneCaStep oneCaGoodStrat past1 st1 ⟨{0, 2}, {1}, {1}, b12⟩ 2 =
+          ⟨{0, 2}, {1, 2}, {1, 2}, b12⟩ :=
+        oneCaStep_small_fin34 (b := {2, 3}) (by simp [oneCaPickBundle, st1, b12])
+          (Function.update_eq_self 2 b12) (by decide) (by decide) (by decide) (by decide)
+      rw [List.foldl_cons, h1, List.foldl_cons, h0, List.foldl_cons, h2, List.foldl_nil]
+      exact Prod.ext (by decide) rfl
+    exact wrapperState_succ_eq_mk hst1 hproc rfl (by decide)
+      (fun i => by
+        simp only [oneCaProc_chooseDouble]
+        fin_cases i <;> decide)
+      (fun i => by fin_cases i <;> decide)
   have h2T : ¬ TerminatedAt oneCaProc oneCaGoodStrat 2 := by
-    rw [TerminatedAt, hst2]; decide
-  -- Round 2 → 3: active order is `[0, 1, 2]`, `sum W = sum M = sum G = 3`, `W = {1, 2}` wins tie,
-  -- bidder `0` retires (`2 * 2 = 4 ≥ 4`).
+    rw [TerminatedAt, hst2]
+    decide
+  -- Round 2 → 3: active order is `[0, 1, 2]`, `W = {1, 2}` wins tie, bidder `0` retires.
   have hst3 : wrapperState oneCaProc oneCaGoodStrat 3 = ⟨![0, 2, 1], b12, {1, 2}, {0}⟩ := by
-    have hstep : wrapperState oneCaProc oneCaGoodStrat 3 =
-        wrapperNext oneCaProc oneCaGoodStrat (wrapperRunHist oneCaProc oneCaGoodStrat 2).2
-          (wrapperState oneCaProc oneCaGoodStrat 2) := rfl
-    rw [hstep, hst2, wrapperNext]
     set past2 := (wrapperRunHist oneCaProc oneCaGoodStrat 2).2
-    have hnt : st2.winners ∪ st2.losers ≠ Finset.univ := by decide
-    simp only [hnt, ↓reduceIte]
-    have hnotfW01 : ¬ ({0, 1} : Finset (Fin 4)) ⊆ freeItems ({1, 2} : Finset (Fin 3)) b12 := by
-      intro h
-      have := h (by decide : (0 : Fin 4) ∈ ({0, 1} : Finset (Fin 4)))
-      simp only [freeItems, Finset.mem_sdiff, Finset.mem_biUnion] at this
-      exact this.2 ⟨1, by decide, by decide⟩
-    have hnotfM01 : ¬ ({0, 1} : Finset (Fin 4)) ⊆ freeItems ({0} : Finset (Fin 3)) b12 := by
-      intro h
-      have := h (by decide : (0 : Fin 4) ∈ ({0, 1} : Finset (Fin 4)))
-      simp only [freeItems, Finset.mem_sdiff, Finset.mem_biUnion, Finset.mem_singleton,
-        exists_eq_left] at this
-      exact this.2 (by decide)
-    have hstep0 : oneCaStep oneCaGoodStrat past2 st2 ⟨{1, 2}, {0}, ∅, b12⟩ 0 =
-        ⟨{1, 2}, {0}, {0}, b12⟩ := by
-      have hv0 : IsValidShrink (∅ : Finset (Fin 3)) b12 (st2.bundle 0) {0, 1} := by
-        simp only [IsValidShrink, freeItems, sqrt_fin4, st2, b12]; decide
-      have hv0' : IsValidShrink (∅ : Finset (Fin 3)) b12 (b12 0) {0, 1} := hv0
-      have hu : Function.update b12 0 {0, 1} = b12 := Function.update_eq_self 0 b12
-      have hfg : ({0, 1} : Finset (Fin 4)) ⊆ freeItems (∅ : Finset (Fin 3)) b12 := by
-        simp only [freeItems]; decide
-      dsimp only [oneCaStep, oneCaPickBundle, oneCaGoodStrat]
-      simp only [show (0 : Fin 3) ∉ st2.winners by decide, hv0, hv0', ↓reduceIte, hu, sqrt_fin4,
-        show ({0, 1} : Finset (Fin 4)).card ≤ 2 by decide, hnotfW01, hnotfM01, hfg]
-      rfl
-    have hstep1 : oneCaStep oneCaGoodStrat past2 st2 ⟨{1, 2}, {0}, {0}, b12⟩ 1 =
-        ⟨{1, 2}, {0}, {0}, b12⟩ := by
-      have hu : Function.update b12 1 {0, 1} = b12 := Function.update_eq_self 1 b12
-      dsimp only [oneCaStep, oneCaPickBundle]
-      simp only [show (1 : Fin 3) ∈ st2.winners by decide, ↓reduceIte, sqrt_fin4,
-        show (b12 1 : Finset (Fin 4)) = {0, 1} from rfl, hu,
-        show ({0, 1} : Finset (Fin 4)).card ≤ 2 by decide, hnotfW01, hnotfM01]
-    have hstep2 : oneCaStep oneCaGoodStrat past2 st2 ⟨{1, 2}, {0}, {0}, b12⟩ 2 =
-        ⟨{1, 2}, {0, 2}, {0, 2}, b12⟩ := by
-      have hu : Function.update b12 2 {2, 3} = b12 := Function.update_eq_self 2 b12
-      have hnotfW2 : ¬ ({2, 3} : Finset (Fin 4)) ⊆ freeItems ({1, 2} : Finset (Fin 3)) b12 := by
-        intro h
-        have := h (by decide : (2 : Fin 4) ∈ ({2, 3} : Finset (Fin 4)))
-        simp only [freeItems, Finset.mem_sdiff, Finset.mem_biUnion] at this
-        exact this.2 ⟨2, by decide, by decide⟩
-      have hfMG2 : ({2, 3} : Finset (Fin 4)) ⊆ freeItems ({0} : Finset (Fin 3)) b12 := by
-        intro x hx
-        simp only [freeItems, Finset.mem_sdiff, Finset.mem_univ, true_and, Finset.mem_biUnion,
-          Finset.mem_singleton, exists_eq_left]
-        fin_cases x <;> simp_all [b12]
-      dsimp only [oneCaStep, oneCaPickBundle]
-      simp only [show (2 : Fin 3) ∈ st2.winners by decide, ↓reduceIte, sqrt_fin4,
-        show (b12 2 : Finset (Fin 4)) = {2, 3} from rfl, hu,
-        show ({2, 3} : Finset (Fin 4)).card ≤ 2 by decide, hnotfW2, hfMG2]
-      have hins : insert (2 : Fin 3) ({0} : Finset (Fin 3)) = {0, 2} := by decide
-      rw [hins]
-    have hfold2 : ([0, 1, 2] : List (Fin 3)).foldl (oneCaStep oneCaGoodStrat past2 st2)
-        ⟨st2.winners, {0}, ∅, st2.bundle⟩ = ⟨{1, 2}, {0, 2}, {0, 2}, b12⟩ := by
-      rw [List.foldl_cons, hstep0, List.foldl_cons, hstep1, List.foldl_cons, hstep2,
-        List.foldl_nil]
-    have hproc2 : oneCaProc.proc oneCaGoodStrat past2 st2 = ({1, 2}, b12) := by
+    have hproc : oneCaProc.proc oneCaGoodStrat past2 st2 = ({1, 2}, b12) := by
       rw [oneCaProc_proc_of_order oneCaGoodStrat past2 st2 (iMax := 0) (tl := [1, 2])
         (by decide) (fun x => by fin_cases x <;> decide) (by decide)]
-      rw [hfold2]
-      have hsumW : ∑ k ∈ ({1, 2} : Finset (Fin 3)), st2.val k = 3 := by decide
-      have hsumM : ∑ k ∈ ({0, 2} : Finset (Fin 3)), st2.val k = 3 := by decide
-      simp only [hsumW, hsumM, le_refl, and_self, ↓reduceIte]
-    simp only [hproc2, oneCaProc_chooseDouble, WrapperState.mk.injEq]
-    refine ⟨?_, trivial, trivial, ?_⟩
-    · funext i; fin_cases i <;> decide
-    · ext i; fin_cases i <;> decide
+      have h0 : oneCaStep oneCaGoodStrat past2 st2 ⟨{1, 2}, {0}, ∅, b12⟩ 0 =
+          ⟨{1, 2}, {0}, {0}, b12⟩ := by
+        have hv : IsValidShrink (∅ : Finset (Fin 3)) b12 {0, 1} {0, 1} :=
+          isValidShrink_fin34_iff.2 (by decide)
+        exact oneCaStep_small_fin34 (b := {0, 1})
+          (by simp [oneCaPickBundle, oneCaGoodStrat, st2, show b12 0 = {0, 1} from rfl, hv])
+          (Function.update_eq_self 0 b12) (by decide) (by decide) (by decide) (by decide)
+      have h1 : oneCaStep oneCaGoodStrat past2 st2 ⟨{1, 2}, {0}, {0}, b12⟩ 1 =
+          ⟨{1, 2}, {0}, {0}, b12⟩ :=
+        oneCaStep_small_fin34 (b := {0, 1}) (by simp [oneCaPickBundle, st2, b12])
+          (Function.update_eq_self 1 b12) (by decide) (by decide) (by decide) (by decide)
+      have h2 : oneCaStep oneCaGoodStrat past2 st2 ⟨{1, 2}, {0}, {0}, b12⟩ 2 =
+          ⟨{1, 2}, {0, 2}, {0, 2}, b12⟩ :=
+        oneCaStep_small_fin34 (b := {2, 3}) (by simp [oneCaPickBundle, st2, b12])
+          (Function.update_eq_self 2 b12) (by decide) (by decide) (by decide) (by decide)
+      rw [List.foldl_cons, h0, List.foldl_cons, h1, List.foldl_cons, h2, List.foldl_nil]
+      exact Prod.ext (by decide) rfl
+    exact wrapperState_succ_eq_mk hst2 hproc rfl (by decide)
+      (fun i => by
+        simp only [oneCaProc_chooseDouble]
+        fin_cases i <;> decide)
+      (fun i => by fin_cases i <;> decide)
   have h3T : TerminatedAt oneCaProc oneCaGoodStrat 3 := by
-    rw [TerminatedAt, hst3]; decide
-  have hJ : termRound oneCaProc oneCaGoodStrat = 3 := by
-    have hle : termRound oneCaProc oneCaGoodStrat ≤ 3 := termRound_le_of_terminatedAt h3T
-    have hsp : TerminatedAt oneCaProc oneCaGoodStrat (termRound oneCaProc oneCaGoodStrat) :=
-      termRound_spec ⟨3, h3T⟩
-    interval_cases h : termRound oneCaProc oneCaGoodStrat
-    · exact absurd (h ▸ hsp) h0T
-    · exact absurd (h ▸ hsp) h1T
-    · exact absurd (h ▸ hsp) h2T
-    · rfl
-  exact ⟨by rw [hst1], by rw [hst1]; rfl, by rw [hst1]; rfl, by rw [hst1]; rfl,
-    by rw [hst2], by rw [hst2]; rfl, by rw [hst2]; rfl,
-    h2T, h3T, hJ, by rw [hst3], by rw [hst3]⟩
+    rw [TerminatedAt, hst3]
+    decide
+  have hJ : termRound oneCaProc oneCaGoodStrat = 3 :=
+    termRound_eq h3T fun
+      | 0, _ => h0T
+      | 1, _ => h1T
+      | 2, _ => h2T
+      | _ + 3, hj => absurd hj (by omega)
+  exact ⟨congrArg (·.winners) hst1, congrArg (·.bundle 0) hst1, congrArg (·.bundle 2) hst1,
+    congrArg (·.val 1) hst1, congrArg (·.winners) hst2, congrArg (·.bundle 1) hst2,
+    congrArg (·.val 0) hst2, h2T, h3T, hJ, congrArg (·.winners) hst3, congrArg (·.losers) hst3⟩
 
 /-- An out-of-`D` strategy for bidder `0` that shrinks to the undesired singleton `{0}` and always
 doubles. -/
@@ -784,15 +700,9 @@ example : badOneCaStrat ∉ oneCaStrategyClass (oneCaPlayers 0) 0 := by
   intro hmem
   let st : WrapperState (Fin 3) (Fin 4) := initState (fun _ => Finset.univ)
   let view : OneCaShrinkView (Fin 3) (Fin 4) := ⟨[], st, ∅, {0}, ∅, st.bundle⟩
-  have hsqrt4 : Nat.sqrt (Fintype.card (Fin 4)) = 2 := by
-    rw [Fintype.card_fin]
-    exact (Nat.eq_sqrt.2 ⟨by norm_num, by norm_num⟩).symm
   have hval : IsValidShrink view.currentGreedy view.currentBundles (view.state.bundle 0) {0} :=
-    ⟨by decide, by decide, by rw [hsqrt4]; decide⟩
-  have hdes : ({0} : Finset (Fin 4)) ∈ (oneCaPlayers 0).desired := hmem.1 view {0} rfl hval
-  rcases hdes with h | h
-  · exact absurd (h (by decide : (1 : Fin 4) ∈ ({0, 1} : Finset (Fin 4)))) (by decide)
-  · exact absurd (h (by decide : (2 : Fin 4) ∈ ({2, 3} : Finset (Fin 4)))) (by decide)
+    ⟨by decide, by decide, by rw [sqrt_fin4]; decide⟩
+  exact singleton0_notMem_desired (hmem.1 view {0} rfl hval)
 
 /-- Strict weak dominance (`WeaklyDominates`, with explicit strict-improvement opponent profile)
 of `dominateOneCaStrategy` over `badOneCaStrat`, and the intermediate step
@@ -812,178 +722,97 @@ example :
     let σOpp : Fin 3 → OneCaStrategy (Fin 3) (Fin 4) := fun _ => stSilent
     refine ⟨σOpp, ?_⟩
     set P := oneCaProc (N := Fin 3) (M := Fin 4)
-    set σBad := Function.update σOpp 0 badOneCaStrat
     let st0 : WrapperState (Fin 3) (Fin 4) := ⟨fun _ => 1, fun _ => Finset.univ, ∅, ∅⟩
     let b0 : Fin 3 → Finset (Fin 4) := ![{0}, Finset.univ, Finset.univ]
+    have hstep_silent : ∀ (σ' : Fin 3 → OneCaStrategy (Fin 3) (Fin 4))
+        (acc : OneCaAcc (Fin 3) (Fin 4)) (i : Fin 3),
+        i ≠ 0 → σ' i = stSilent → acc.bundles i = Finset.univ →
+        oneCaStep σ' [] st0 acc i = acc := fun σ' acc i _ hσ hbi =>
+      oneCaStep_noop_fin34 (by simp [oneCaPickBundle, st0, hσ, stSilent])
+        (hbi.symm ▸ by decide)
+    -- Under `badOneCaStrat`, bidder `0` shrinks to `{0}` and wins it at price `1` (`utility = -1`).
+    set σBad := Function.update σOpp 0 badOneCaStrat
     have hst0 : wrapperState P σBad 0 = st0 := by
       simp only [wrapperState, wrapperRunHist, initState, P, oneCaProc_initBundle, st0]
-    have h0T : ¬ TerminatedAt P σBad 0 := by rw [TerminatedAt, hst0]; decide
+    have h0T : ¬ TerminatedAt P σBad 0 := by
+      rw [TerminatedAt, hst0]
+      decide
     have hst1 : wrapperState P σBad 1 = ⟨![1, 0, 0], b0, {0}, {1, 2}⟩ := by
-      have hstep : wrapperState P σBad 1 = wrapperNext P σBad [] (wrapperState P σBad 0) := rfl
-      rw [hstep, hst0, wrapperNext]
-      have hnt : st0.winners ∪ st0.losers ≠ Finset.univ := by decide
-      simp only [hnt, ↓reduceIte]
-      have hstep0 : oneCaStep σBad [] st0 ⟨∅, {0}, ∅, st0.bundle⟩ 0 = ⟨{0}, {0}, {0}, b0⟩ := by
-        have hv0 : IsValidShrink (∅ : Finset (Fin 3)) st0.bundle (st0.bundle 0) {0} := by
-          simp only [IsValidShrink, freeItems, sqrt_fin4]; decide
-        have hu : Function.update st0.bundle 0 {0} = b0 := by funext i; fin_cases i <;> rfl
-        have hfw : ({0} : Finset (Fin 4)) ⊆ freeItems (∅ : Finset (Fin 3)) b0 := by
-          simp only [freeItems]; decide
-        have hfm : ¬ ({0} : Finset (Fin 4)) ⊆ freeItems ({0} : Finset (Fin 3)) b0 := by
-          intro h
-          have := h (by decide : (0 : Fin 4) ∈ ({0} : Finset (Fin 4)))
-          simp only [freeItems, Finset.mem_sdiff, Finset.mem_biUnion, Finset.mem_singleton,
-            exists_eq_left] at this
-          exact this.2 (by decide)
-        dsimp only [oneCaStep, oneCaPickBundle]
-        have hσ0 : σBad 0 = badOneCaStrat := Function.update_self 0 badOneCaStrat σOpp
-        simp only [show (0 : Fin 3) ∉ st0.winners by decide, hσ0, badOneCaStrat, hv0, ↓reduceIte,
-          hu, sqrt_fin4, show ({0} : Finset (Fin 4)).card ≤ 2 by decide, hfw, hfm]
-        rfl
-      have hstep1 : oneCaStep σBad [] st0 ⟨{0}, {0}, {0}, b0⟩ 1 = ⟨{0}, {0}, {0}, b0⟩ := by
-        have hσ1 : σBad 1 = stSilent :=
-          Function.update_of_ne (show (1 : Fin 3) ≠ 0 by decide) badOneCaStrat σOpp
-        dsimp only [oneCaStep, oneCaPickBundle]
-        simp only [show (1 : Fin 3) ∉ st0.winners by decide, hσ1, stSilent, ↓reduceIte,
-          Function.update_eq_self, sqrt_fin4, show ¬ (b0 1).card ≤ 2 by decide]
-      have hstep2 : oneCaStep σBad [] st0 ⟨{0}, {0}, {0}, b0⟩ 2 = ⟨{0}, {0}, {0}, b0⟩ := by
-        have hσ2 : σBad 2 = stSilent :=
-          Function.update_of_ne (show (2 : Fin 3) ≠ 0 by decide) badOneCaStrat σOpp
-        dsimp only [oneCaStep, oneCaPickBundle]
-        simp only [show (2 : Fin 3) ∉ st0.winners by decide, hσ2, stSilent, ↓reduceIte,
-          Function.update_eq_self, sqrt_fin4, show ¬ (b0 2).card ≤ 2 by decide]
-      have hfold0 : ([0, 1, 2] : List (Fin 3)).foldl (oneCaStep σBad [] st0)
-          ⟨st0.winners, {0}, ∅, st0.bundle⟩ = ⟨{0}, {0}, {0}, b0⟩ := by
-        rw [List.foldl_cons, hstep0, List.foldl_cons, hstep1, List.foldl_cons, hstep2,
-          List.foldl_nil]
       have hproc : P.proc σBad [] st0 = ({0}, b0) := by
         rw [oneCaProc_proc_of_order σBad [] st0 (iMax := 0) (tl := [1, 2])
           (by decide) (fun x => by fin_cases x <;> decide) (by decide)]
-        rw [hfold0]
+        have hv0 : IsValidShrink (∅ : Finset (Fin 3)) st0.bundle (st0.bundle 0) {0} :=
+          isValidShrink_fin34_iff.2 (by decide)
+        have h0 : oneCaStep σBad [] st0 ⟨∅, {0}, ∅, st0.bundle⟩ 0 = ⟨{0}, {0}, {0}, b0⟩ :=
+          oneCaStep_small_fin34 (b := {0})
+            (by simp [oneCaPickBundle, st0, σBad, badOneCaStrat, hv0])
+            (funext fun i => by fin_cases i <;> rfl) (by decide) (by decide) (by decide) (by decide)
+        rw [List.foldl_cons, h0, List.foldl_cons,
+          hstep_silent σBad _ 1 (by decide) (by simp [σBad, σOpp]) rfl, List.foldl_cons,
+          hstep_silent σBad _ 2 (by decide) (by simp [σBad, σOpp]) rfl, List.foldl_nil]
         simp only [le_refl, and_self, ↓reduceIte]
-      have hσ1 : σBad 1 = stSilent :=
-        Function.update_of_ne (show (1 : Fin 3) ≠ 0 by decide) badOneCaStrat σOpp
-      have hσ2 : σBad 2 = stSilent :=
-        Function.update_of_ne (show (2 : Fin 3) ≠ 0 by decide) badOneCaStrat σOpp
-      simp only [hproc, P, oneCaProc_chooseDouble, WrapperState.mk.injEq]
-      refine ⟨?_, trivial, trivial, ?_⟩
-      · funext i
-        fin_cases i
-        · simp [st0]
-        · simp [hσ1, stSilent, st0]
-        · simp [hσ2, stSilent, st0]
-      · ext i
-        fin_cases i
-        · simp [st0]
-        · simp [hσ1, stSilent, st0]
-        · simp [hσ2, stSilent, st0]
-    have h1T : TerminatedAt P σBad 1 := by rw [TerminatedAt, hst1]; decide
-    have hJ : termRound P σBad = 1 := by
-      have hle : termRound P σBad ≤ 1 := termRound_le_of_terminatedAt h1T
-      have hsp : TerminatedAt P σBad (termRound P σBad) := termRound_spec ⟨1, h1T⟩
-      interval_cases h : termRound P σBad
-      · exact absurd (h ▸ hsp) h0T
-      · rfl
+      exact wrapperState_succ_eq_mk hst0 hproc rfl (by decide)
+        (fun i => by
+          simp only [P, oneCaProc_chooseDouble]
+          fin_cases i <;> simp [st0, σBad, σOpp, stSilent])
+        (fun i => by fin_cases i <;> decide)
+    have h1T : TerminatedAt P σBad 1 := by
+      rw [TerminatedAt, hst1]
+      decide
+    have hJ : termRound P σBad = 1 :=
+      termRound_eq h1T fun j hj => (Nat.lt_one_iff.1 hj) ▸ h0T
     have hutil_bad : P.utility σBad (oneCaPlayers 0) 0 = -1 := by
-      classical
-      simp only [WrapperProc.utility, WrapperProc.alloc, WrapperProc.payment,
-        show Terminates P σBad from ⟨1, h1T⟩, ↓reduceIte, hJ, hst1, Finset.mem_singleton]
-      have hnotDes : ({0} : Finset (Fin 4)) ∉ (oneCaPlayers 0).desired := by
-        rintro (h | h)
-        · exact absurd (h (by decide : (1 : Fin 4) ∈ ({0, 1} : Finset (Fin 4)))) (by decide)
-        · exact absurd (h (by decide : (2 : Fin 4) ∈ ({2, 3} : Finset (Fin 4)))) (by decide)
-      have heval : (oneCaPlayers 0).eval (b0 0) = 0 := (oneCaPlayers 0).eval_of_not_mem hnotDes
-      simp only [heval, Matrix.cons_val_zero, Nat.cast_one, zero_sub]
-    -- Meanwhile `dominateOneCaStrategy` stays silent at `view` (since `0 ∈ currentMax`, so
-    -- `IsLoserIfSilent` is false) and wins `Finset.univ` at price `1`, earning utility `4 - 1 = 3`.
+      rw [utility_of_mem_winners h1T hJ (by simp [hst1]), hst1]
+      simp only [b0, Matrix.cons_val_zero,
+        (oneCaPlayers 0).eval_of_not_mem singleton0_notMem_desired]
+      norm_num
+    -- `dominateOneCaStrategy` stays silent and wins `Finset.univ` at price `1` (`utility = 3`).
     set σDom := Function.update σOpp 0 (dominateOneCaStrategy (oneCaPlayers 0) 0 badOneCaStrat)
     have hst0' : wrapperState P σDom 0 = st0 := by
       simp only [wrapperState, wrapperRunHist, initState, P, oneCaProc_initBundle, st0]
-    have h0T' : ¬ TerminatedAt P σDom 0 := by rw [TerminatedAt, hst0']; decide
+    have h0T' : ¬ TerminatedAt P σDom 0 := by
+      rw [TerminatedAt, hst0']
+      decide
     have hst1' : wrapperState P σDom 1 = ⟨![1, 0, 0], st0.bundle, {0}, {1, 2}⟩ := by
-      have hstep : wrapperState P σDom 1 = wrapperNext P σDom [] (wrapperState P σDom 0) := rfl
-      rw [hstep, hst0', wrapperNext]
-      have hnt : st0.winners ∪ st0.losers ≠ Finset.univ := by decide
-      simp only [hnt, ↓reduceIte]
-      have hnotDes0 : ({0} : Finset (Fin 4)) ∉ (oneCaPlayers 0).desired := by
-        rintro (h | h)
-        · exact absurd (h (by decide : (1 : Fin 4) ∈ ({0, 1} : Finset (Fin 4)))) (by decide)
-        · exact absurd (h (by decide : (2 : Fin 4) ∈ ({2, 3} : Finset (Fin 4)))) (by decide)
-      have hnotLis0 : ¬ IsLoserIfSilent (oneCaPlayers 0) 0
-          ⟨[], st0, ∅, {0}, ∅, st0.bundle⟩ := by
-        intro hlis
-        exact hlis.2.2.1 (Finset.mem_singleton_self 0)
-      have hdom_sh : (dominateOneCaStrategy (oneCaPlayers 0) 0 badOneCaStrat).shrink
-          ⟨[], st0, ∅, {0}, ∅, st0.bundle⟩ = none := by
-        classical
-        simp only [dominateOneCaStrategy, badOneCaStrat, hnotDes0, and_false, ↓reduceIte,
-          hnotLis0]
-      have hstep0 : oneCaStep σDom [] st0 ⟨∅, {0}, ∅, st0.bundle⟩ 0 =
-          ⟨∅, {0}, ∅, st0.bundle⟩ := by
-        have hσ0 : σDom 0 = dominateOneCaStrategy (oneCaPlayers 0) 0 badOneCaStrat :=
-          Function.update_self 0 _ σOpp
-        dsimp only [oneCaStep, oneCaPickBundle]
-        simp only [show (0 : Fin 3) ∉ st0.winners by decide, hσ0, hdom_sh, ↓reduceIte,
-          Function.update_eq_self, sqrt_fin4, show ¬ (st0.bundle 0).card ≤ 2 by decide]
-      have hσ1 : σDom 1 = stSilent :=
-        Function.update_of_ne (show (1 : Fin 3) ≠ 0 by decide) _ σOpp
-      have hσ2 : σDom 2 = stSilent :=
-        Function.update_of_ne (show (2 : Fin 3) ≠ 0 by decide) _ σOpp
-      have hstep1 : oneCaStep σDom [] st0 ⟨∅, {0}, ∅, st0.bundle⟩ 1 =
-          ⟨∅, {0}, ∅, st0.bundle⟩ := by
-        dsimp only [oneCaStep, oneCaPickBundle]
-        simp only [show (1 : Fin 3) ∉ st0.winners by decide, hσ1, stSilent, ↓reduceIte,
-          Function.update_eq_self, sqrt_fin4, show ¬ (st0.bundle 1).card ≤ 2 by decide]
-      have hstep2 : oneCaStep σDom [] st0 ⟨∅, {0}, ∅, st0.bundle⟩ 2 =
-          ⟨∅, {0}, ∅, st0.bundle⟩ := by
-        dsimp only [oneCaStep, oneCaPickBundle]
-        simp only [show (2 : Fin 3) ∉ st0.winners by decide, hσ2, stSilent, ↓reduceIte,
-          Function.update_eq_self, sqrt_fin4, show ¬ (st0.bundle 2).card ≤ 2 by decide]
-      have hfold0 : ([0, 1, 2] : List (Fin 3)).foldl (oneCaStep σDom [] st0)
-          ⟨st0.winners, {0}, ∅, st0.bundle⟩ = ⟨∅, {0}, ∅, st0.bundle⟩ := by
-        rw [List.foldl_cons, hstep0, List.foldl_cons, hstep1, List.foldl_cons, hstep2,
-          List.foldl_nil]
       have hproc : P.proc σDom [] st0 = ({0}, st0.bundle) := by
         rw [oneCaProc_proc_of_order σDom [] st0 (iMax := 0) (tl := [1, 2])
           (by decide) (fun x => by fin_cases x <;> decide) (by decide)]
-        rw [hfold0]
-        simp only [st0, Finset.sum_empty, Finset.sum_singleton, show ¬ (1 : ℕ) ≤ 0 by decide,
-          false_and, Nat.zero_le, ↓reduceIte]
-      simp only [hproc, P, oneCaProc_chooseDouble, WrapperState.mk.injEq]
-      refine ⟨?_, trivial, trivial, ?_⟩
-      · funext i
-        fin_cases i
-        · simp [st0]
-        · simp [hσ1, stSilent, st0]
-        · simp [hσ2, stSilent, st0]
-      · ext i
-        fin_cases i
-        · simp [st0]
-        · simp [hσ1, stSilent, st0]
-        · simp [hσ2, stSilent, st0]
-    have h1T' : TerminatedAt P σDom 1 := by rw [TerminatedAt, hst1']; decide
-    have hJ' : termRound P σDom = 1 := by
-      have hle : termRound P σDom ≤ 1 := termRound_le_of_terminatedAt h1T'
-      have hsp : TerminatedAt P σDom (termRound P σDom) := termRound_spec ⟨1, h1T'⟩
-      interval_cases h : termRound P σDom
-      · exact absurd (h ▸ hsp) h0T'
-      · rfl
+        have hdom_sh : (dominateOneCaStrategy (oneCaPlayers 0) 0 badOneCaStrat).shrink
+            ⟨[], st0, ∅, {0}, ∅, st0.bundle⟩ = none := by
+          classical
+          have hnotLis : ¬ IsLoserIfSilent (oneCaPlayers 0) 0 ⟨[], st0, ∅, {0}, ∅, st0.bundle⟩ :=
+            fun h => h.2.2.1 (Finset.mem_singleton_self 0)
+          simp only [dominateOneCaStrategy, badOneCaStrat, singleton0_notMem_desired, and_false,
+            ↓reduceIte, hnotLis]
+        have h0 : oneCaStep σDom [] st0 ⟨∅, {0}, ∅, st0.bundle⟩ 0 =
+            ⟨∅, {0}, ∅, st0.bundle⟩ :=
+          oneCaStep_noop_fin34 (by simp [oneCaPickBundle, st0, σDom, hdom_sh]) (by decide)
+        rw [List.foldl_cons, h0, List.foldl_cons,
+          hstep_silent σDom _ 1 (by decide) (by simp [σDom, σOpp]) rfl, List.foldl_cons,
+          hstep_silent σDom _ 2 (by decide) (by simp [σDom, σOpp]) rfl, List.foldl_nil]
+        exact Prod.ext (by decide) rfl
+      exact wrapperState_succ_eq_mk hst0' hproc rfl (by decide)
+        (fun i => by
+          simp only [P, oneCaProc_chooseDouble]
+          fin_cases i <;> simp [st0, σDom, σOpp, stSilent])
+        (fun i => by fin_cases i <;> decide)
+    have h1T' : TerminatedAt P σDom 1 := by
+      rw [TerminatedAt, hst1']
+      decide
+    have hJ' : termRound P σDom = 1 :=
+      termRound_eq h1T' fun j hj => (Nat.lt_one_iff.1 hj) ▸ h0T'
     have hutil_dom : P.utility σDom (oneCaPlayers 0) 0 = 3 := by
-      classical
-      simp only [WrapperProc.utility, WrapperProc.alloc, WrapperProc.payment,
-        show Terminates P σDom from ⟨1, h1T'⟩, ↓reduceIte, hJ', hst1', Finset.mem_singleton]
-      have heval : (oneCaPlayers 0).eval (st0.bundle 0) = 4 :=
-        (oneCaPlayers 0).eval_of_mem (oneCaPlayers 0).univ_mem
-      simp only [heval, Matrix.cons_val_zero, Nat.cast_one]
-      norm_num
+      rw [utility_of_mem_winners h1T' hJ' (by simp [hst1']), hst1']
+      simp only [st0, Matrix.cons_val_zero,
+        (oneCaPlayers 0).eval_of_mem (oneCaPlayers 0).univ_mem]
+      norm_num [oneCaPlayers, multiMindedPlayer]
     linarith
   · have h := oneCaProc_isVeryWeaklyDominatedClassImpl oneCaPlayers oneCaPlayers_le_four
     have hlog : Nat.log 2 ⌊(4 : ℝ)⌋₊ = 2 := by
-      have hf : ⌊(4 : ℝ)⌋₊ = 4 := by norm_num
-      rw [hf]; decide
+      rw [show ⌊(4 : ℝ)⌋₊ = 4 by norm_num]
+      decide
     have hsqrt : Real.sqrt (Fintype.card (Fin 4) : ℝ) = 2 := by
-      rw [Fintype.card_fin]
-      rw [show ((4 : ℕ) : ℝ) = 2 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
+      rw [Fintype.card_fin, show ((4 : ℕ) : ℝ) = 2 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
     simpa only [hlog, hsqrt, Nat.cast_ofNat,
       show (1 : ℝ) + 2 * (2 * 2 + 1) * (2 * 2 + 2) * (3 + 2 * 2) = 421 by norm_num] using h
 
@@ -1010,17 +839,7 @@ private theorem unitStrat_mem (i : Fin 2) : unitStrat i ∈ oneCaStrategyClass (
     omega
   · intro _ st _ _
     have hval : (unitPlayers i).value = 1 := by fin_cases i <;> rfl
-    simp only [unitStrat, hval]
-    constructor
-    · intro hgt
-      rw [decide_eq_false_iff_not]
-      intro hlt
-      have : ((2 * st.val i : ℕ) : ℝ) < (1 : ℕ) := by exact_mod_cast hlt
-      push_cast at this; linarith
-    · intro hlt
-      rw [decide_eq_true_iff]
-      have : ((2 * st.val i : ℕ) : ℝ) < (1 : ℕ) := by push_cast; linarith
-      exact_mod_cast this
+    simpa only [unitStrat, hval, Nat.cast_one] using double_decide_spec (st.val i) 1
 
 /-- At `v_max = 1` (`Nat.log 2 ⌊1⌋₊ = 0`), Lemma 12.38 gives the sharp bound `termRound ≤ 1`:
 our 2-bidder `unitPlayers` instance does not terminate at `j = 0` and terminates at `j = 1`,
@@ -1070,13 +889,8 @@ example :
     · ext i; fin_cases i <;> decide
   have h1 : TerminatedAt oneCaProc unitStrat 1 := by
     rw [TerminatedAt, hst1]; decide
-  have hJ : termRound oneCaProc unitStrat = 1 := by
-    have hle : termRound oneCaProc unitStrat ≤ 1 := termRound_le_of_terminatedAt h1
-    have hsp : TerminatedAt oneCaProc unitStrat (termRound oneCaProc unitStrat) :=
-      termRound_spec ⟨1, h1⟩
-    interval_cases h : termRound oneCaProc unitStrat
-    · exact absurd (h ▸ hsp) h0
-    · rfl
+  have hJ : termRound oneCaProc unitStrat = 1 :=
+    termRound_eq h1 fun j hj => (Nat.lt_one_iff.1 hj) ▸ h0
   have himpl : (oneCaProc (N := Fin 2) (M := Fin 2)).IsVeryWeaklyDominatedClassImpl unitPlayers
       (fun i => oneCaStrategyClass (unitPlayers i) i) (13 + 8 * Real.sqrt 2) := by
     have h := oneCaProc_isVeryWeaklyDominatedClassImpl unitPlayers (v_max := 1) fun i => by
@@ -1205,6 +1019,68 @@ private theorem oneCaStep_fin1 (σ : Fin 2 → OneCaStrategy (Fin 2) (Fin 1))
       · exact fin1_nonempty_eq_univ hval.1
       · simp only [hb]
 
+private theorem oneCaStep_fin1_eq (σ : Fin 2 → OneCaStrategy (Fin 2) (Fin 1))
+    (past : List (WrapperState (Fin 2) (Fin 1))) (st : WrapperState (Fin 2) (Fin 1))
+    (acc : OneCaAcc (Fin 2) (Fin 1)) (i : Fin 2)
+    (hb : acc.bundles = fun _ => Finset.univ) :
+    oneCaStep σ past st acc i =
+      ⟨if acc.wSet = ∅ then {i} else acc.wSet,
+       if acc.mSet = ∅ then {i} else acc.mSet,
+       if acc.gSet = ∅ then {i} else acc.gSet,
+       fun _ => Finset.univ⟩ := by
+  have hpk := oneCaStep_fin1 σ past st acc i hb
+  have hupd : Function.update acc.bundles i Finset.univ = fun _ => Finset.univ := by
+    rw [hb]; funext x; by_cases hx : x = i <;> simp [hx]
+  have hfree_iff : ∀ A : Finset (Fin 2),
+      ((Finset.univ : Finset (Fin 1)) ⊆ freeItems A (fun _ => Finset.univ)) ↔ A = ∅ := by
+    intro A
+    refine ⟨fun hsub => by_contra fun hne => ?_, fun hA => by simp [hA, freeItems]⟩
+    obtain ⟨a, ha⟩ := Finset.ne_empty_iff_nonempty.1 hne
+    have := hsub (Finset.mem_univ (0 : Fin 1))
+    simp only [freeItems, Finset.mem_sdiff, Finset.mem_biUnion] at this
+    exact this.2 ⟨a, ha, Finset.mem_univ 0⟩
+  have hcard : (Finset.univ : Finset (Fin 1)).card ≤ Nat.sqrt (Fintype.card (Fin 1)) := by
+    simp
+  simp only [oneCaStep, hpk, hupd, hcard, ↓reduceIte, hfree_iff]
+  congr 1 <;> split_ifs with h <;> simp [h]
+
+private theorem oneCaProc_fin1_of_order (σ : Fin 2 → OneCaStrategy (Fin 2) (Fin 1))
+    (past : List (WrapperState (Fin 2) (Fin 1))) (st : WrapperState (Fin 2) (Fin 1))
+    (hb : st.bundle = fun _ => Finset.univ) (iMax : Fin 2) (tl : List (Fin 2))
+    (hnodup : (iMax :: tl).Nodup)
+    (hmem : ∀ x, x ∈ iMax :: tl ↔ 0 < st.val x)
+    (hpair : (iMax :: tl).Pairwise fun a b => st.val b < st.val a ∨ (st.val b = st.val a ∧ a ≤ b)) :
+    let W₁ : Finset (Fin 2) := if st.winners = ∅ then {iMax} else st.winners
+    (oneCaProc (N := Fin 2) (M := Fin 1)).proc σ past st =
+      (if st.val iMax ≤ ∑ k ∈ W₁, st.val k then W₁ else {iMax}, fun _ => Finset.univ) := by
+  intro W₁
+  rw [oneCaProc_proc_of_order σ past st hnodup (fun x => by simp [hmem]) hpair]
+  have hfold_noop : ∀ (xs : List (Fin 2)) (acc : OneCaAcc (Fin 2) (Fin 1)),
+      acc.wSet ≠ ∅ → acc.mSet ≠ ∅ → acc.gSet ≠ ∅ → acc.bundles = (fun _ => Finset.univ) →
+      xs.foldl (oneCaStep σ past st) acc = acc := by
+    intro xs
+    induction xs with
+    | nil => intro _ _ _ _ _; rfl
+    | cons a l ih =>
+      intro acc hw hm hg hbu
+      cases acc
+      simp only at hw hm hg hbu
+      subst hbu
+      rw [List.foldl_cons, oneCaStep_fin1_eq σ past st _ a rfl, ite_eq_right hw, ite_eq_right hm,
+        ite_eq_right hg]
+      exact ih _ hw hm hg rfl
+  have hne_s : ({iMax} : Finset (Fin 2)) ≠ ∅ := (Finset.singleton_nonempty iMax).ne_empty
+  have hstep1 : oneCaStep σ past st ⟨st.winners, {iMax}, ∅, st.bundle⟩ iMax =
+      ⟨W₁, {iMax}, {iMax}, fun _ => Finset.univ⟩ := by
+    rw [oneCaStep_fin1_eq σ past st _ iMax hb]
+    simp only [W₁, hne_s, ↓reduceIte]
+  have hW₁_ne : W₁ ≠ ∅ := by
+    dsimp only [W₁]; split_ifs with h
+    · exact hne_s
+    · exact h
+  rw [List.foldl_cons, hstep1, hfold_noop tl _ hW₁_ne hne_s hne_s rfl]
+  simp only [Finset.sum_singleton, le_refl, and_self, ↓reduceIte]
+
 /-- Even for non-power-of-two `p.value = 3 > 1` (`N = Fin 2, M = Fin 1`), retiring at the reachable
 forced-loss state `val = [1, 2], W₂ = {1}` (`st.val 0 = 1 < 3 / 2`) yields a strategy `stForced`
 outside `oneCaStrategyClass p0 0` that is nonetheless a **dominant** (hence genuinely undominated)
@@ -1224,9 +1100,6 @@ example :
         (dominateOneCaStrategy p0 0 stForced) stForced := by
   intro p0 stForced
   set P := oneCaProc (N := Fin 2) (M := Fin 1)
-  have hsqrt1 : Nat.sqrt (Fintype.card (Fin 1)) = 1 := by
-    rw [Fintype.card_fin]
-    exact (Nat.eq_sqrt.2 ⟨by norm_num, by norm_num⟩).symm
   have hnotMem : stForced ∉ oneCaStrategyClass p0 0 := by
     intro hmem
     let st : WrapperState (Fin 2) (Fin 1) := ⟨![1, 2], fun _ => Finset.univ, {0}, ∅⟩
@@ -1234,62 +1107,24 @@ example :
       SingleValuePlayer.singleMinded])
     simp only [stForced, st, Matrix.cons_val_zero, Matrix.cons_val_one, and_self, ↓reduceIte,
       Bool.false_eq_true] at htrue
-  -- Compute round-0, round-1, and round-2 transitions uniformly for any profile on `Fin 2, Fin 1`.
-  have hstep_fin1 : ∀ (σ : Fin 2 → OneCaStrategy (Fin 2) (Fin 1)) past st acc i,
-      acc.bundles = (fun _ => Finset.univ) →
-      oneCaStep σ past st acc i =
-        ⟨if acc.wSet = ∅ then {i} else acc.wSet,
-         if acc.mSet = ∅ then {i} else acc.mSet,
-         if acc.gSet = ∅ then {i} else acc.gSet,
-         fun _ => Finset.univ⟩ := by
-    intro σ past st acc i hb
-    have hpk := oneCaStep_fin1 σ past st acc i hb
-    have hupd : Function.update acc.bundles i Finset.univ = fun _ => Finset.univ := by
-      rw [hb]; funext x; by_cases hx : x = i <;> simp [hx]
-    have hfree_iff : ∀ A : Finset (Fin 2),
-        ((Finset.univ : Finset (Fin 1)) ⊆ freeItems A (fun _ => Finset.univ)) ↔ A = ∅ := by
-      intro A
-      constructor
-      · intro hsub
-        by_contra hne
-        obtain ⟨a, ha⟩ := Finset.ne_empty_iff_nonempty.1 hne
-        have := hsub (Finset.mem_univ (0 : Fin 1))
-        simp only [freeItems, Finset.mem_sdiff, Finset.mem_biUnion] at this
-        exact this.2 ⟨a, ha, Finset.mem_univ 0⟩
-      · intro hA
-        simp only [hA, freeItems, Finset.biUnion_empty, Finset.sdiff_empty, Finset.Subset.rfl]
-    have hcard : (Finset.univ : Finset (Fin 1)).card ≤ Nat.sqrt (Fintype.card (Fin 1)) := by
-      rw [hsqrt1, Finset.card_univ, Fintype.card_fin]
-    simp only [oneCaStep, hpk, hupd, hcard, ↓reduceIte, hfree_iff]
-    congr 1 <;> split_ifs with h <;> simp [h]
-  have hne0 : ({0} : Finset (Fin 2)) ≠ ∅ := (Finset.singleton_nonempty 0).ne_empty
-  have hne1 : ({1} : Finset (Fin 2)) ≠ ∅ := (Finset.singleton_nonempty 1).ne_empty
   have hproc0 : ∀ (σ : Fin 2 → OneCaStrategy (Fin 2) (Fin 1)),
-      P.proc σ [] ⟨fun _ => 1, fun _ => Finset.univ, ∅, ∅⟩ = ({0}, fun _ => Finset.univ) := by
-    intro σ
-    rw [oneCaProc_proc_of_order σ [] _ (iMax := 0) (tl := [1])
-      (by decide) (fun x => by fin_cases x <;> decide) (by decide)]
-    rw [List.foldl_cons, hstep_fin1 σ _ _ _ 0 rfl, List.foldl_cons, hstep_fin1 σ _ _ _ 1 rfl,
-      List.foldl_nil]
-    simp only [hne0, ↓reduceIte, Finset.sum_singleton, le_refl, and_self]
+      P.proc σ [] ⟨fun _ => 1, fun _ => Finset.univ, ∅, ∅⟩ = ({0}, fun _ => Finset.univ) :=
+    fun σ => by
+    rw [oneCaProc_fin1_of_order σ [] _ rfl 0 [1] (by decide) (fun x => by fin_cases x <;> decide)
+      (by decide)]
+    exact Prod.ext (by decide) rfl
   have hproc1 : ∀ (σ : Fin 2 → OneCaStrategy (Fin 2) (Fin 1)) past,
-      P.proc σ past ⟨![1, 2], fun _ => Finset.univ, {0}, ∅⟩ = ({1}, fun _ => Finset.univ) := by
-    intro σ past
-    rw [oneCaProc_proc_of_order σ past _ (iMax := 1) (tl := [0])
-      (by decide) (fun x => by fin_cases x <;> decide) (by decide)]
-    rw [List.foldl_cons, hstep_fin1 σ _ _ _ 1 rfl, List.foldl_cons, hstep_fin1 σ _ _ _ 0 rfl,
-      List.foldl_nil]
-    simp only [hne0, hne1, ↓reduceIte, Finset.sum_singleton,
-      Matrix.cons_val_zero, Matrix.cons_val_one, show ¬ (2 : ℕ) ≤ 1 by decide, false_and, le_refl]
+      P.proc σ past ⟨![1, 2], fun _ => Finset.univ, {0}, ∅⟩ = ({1}, fun _ => Finset.univ) :=
+    fun σ past => by
+      rw [oneCaProc_fin1_of_order σ past _ rfl 1 [0] (by decide)
+        (fun x => by fin_cases x <;> decide) (by decide)]
+      exact Prod.ext (by decide) rfl
   have hproc2 : ∀ (σ : Fin 2 → OneCaStrategy (Fin 2) (Fin 1)) past,
-      P.proc σ past ⟨![2, 2], fun _ => Finset.univ, {1}, ∅⟩ = ({1}, fun _ => Finset.univ) := by
-    intro σ past
-    rw [oneCaProc_proc_of_order σ past _ (iMax := 0) (tl := [1])
-      (by decide) (fun x => by fin_cases x <;> decide) (by decide)]
-    rw [List.foldl_cons, hstep_fin1 σ _ _ _ 0 rfl, List.foldl_cons, hstep_fin1 σ _ _ _ 1 rfl,
-      List.foldl_nil]
-    simp only [hne0, hne1, ↓reduceIte, Finset.sum_singleton,
-      Matrix.cons_val_zero, Matrix.cons_val_one, le_refl, and_self]
+      P.proc σ past ⟨![2, 2], fun _ => Finset.univ, {1}, ∅⟩ = ({1}, fun _ => Finset.univ) :=
+    fun σ past => by
+      rw [oneCaProc_fin1_of_order σ past _ rfl 0 [1] (by decide)
+        (fun x => by fin_cases x <;> decide) (by decide)]
+      exact Prod.ext (by decide) rfl
   have hdom : P.IsDominantStrategy p0 0 stForced := by
     intro st σ
     set σ₁ := Function.update σ 0 st
@@ -1297,323 +1132,180 @@ example :
     have hst0_eq : ∀ σ' : Fin 2 → OneCaStrategy (Fin 2) (Fin 1),
         wrapperState P σ' 0 = ⟨fun _ => 1, fun _ => Finset.univ, ∅, ∅⟩ := fun _ => by
       simp only [wrapperState, wrapperRunHist, initState, P, oneCaProc_initBundle]
-    have hst0_1 := hst0_eq σ₁
-    have hst0_2 := hst0_eq σ₂
-    have h0T_1 : ¬ TerminatedAt P σ₁ 0 := by rw [TerminatedAt, hst0_1]; decide
-    have h0T_2 : ¬ TerminatedAt P σ₂ 0 := by rw [TerminatedAt, hst0_2]; decide
-    have hσ1_eq : σ₁ 1 = σ 1 := Function.update_of_ne (show (1 : Fin 2) ≠ 0 by decide) st σ
-    have hσ2_eq : σ₂ 1 = σ 1 := Function.update_of_ne (show (1 : Fin 2) ≠ 0 by decide) stForced σ
+    have h0T : ∀ σ', ¬ TerminatedAt P σ' 0 := fun σ' => by rw [TerminatedAt, hst0_eq σ']; decide
+    have hσ1_eq : σ₁ 1 = σ 1 := Function.update_of_ne (by decide : (1 : Fin 2) ≠ 0) st σ
+    have hσ2_eq : σ₂ 1 = σ 1 := Function.update_of_ne (by decide : (1 : Fin 2) ≠ 0) stForced σ
     cases h1ch : (σ 1).double [] ⟨fun _ => 1, fun _ => Finset.univ, ∅, ∅⟩ {0}
         (fun _ => Finset.univ) with
     | false =>
-      -- Opponent retires at round 0: both profiles terminate at round 1 with utility `3 - 1 = 2`.
-      have hst1_eq : ∀ σ' : Fin 2 → OneCaStrategy (Fin 2) (Fin 1), σ' 1 = σ 1 →
-          wrapperState P σ' 1 = ⟨![1, 0], fun _ => Finset.univ, {0}, {1}⟩ := by
-        intro σ' h1
-        have hstep : wrapperState P σ' 1 = wrapperNext P σ' [] (wrapperState P σ' 0) := rfl
-        rw [hstep, hst0_eq σ', wrapperNext]
-        have hnt : (∅ : Finset (Fin 2)) ∪ ∅ ≠ Finset.univ := by decide
-        simp only [hnt, ↓reduceIte, hproc0 σ', P, oneCaProc_chooseDouble, WrapperState.mk.injEq]
-        refine ⟨?_, trivial, trivial, ?_⟩
-        · funext i; fin_cases i <;> simp [h1, h1ch, -Finset.univ_unique]
-        · ext i; fin_cases i <;> simp [h1, h1ch, -Finset.univ_unique]
+      have hst1_eq : ∀ σ', σ' 1 = σ 1 →
+          wrapperState P σ' 1 = ⟨![1, 0], fun _ => Finset.univ, {0}, {1}⟩ := fun σ' h1 =>
+        wrapperState_succ_eq_mk (hst0_eq σ') (hproc0 σ') rfl (by decide)
+          (Fin.forall_fin_two.2 ⟨by simp,
+            by simp [P, oneCaProc_chooseDouble, h1, h1ch, -Finset.univ_unique]⟩)
+          (fun i => by fin_cases i <;> decide)
       have h1_1 := hst1_eq σ₁ hσ1_eq
       have h1_2 := hst1_eq σ₂ hσ2_eq
       have hT1 : TerminatedAt P σ₁ 1 := by rw [TerminatedAt, h1_1]; decide
       have hT2 : TerminatedAt P σ₂ 1 := by rw [TerminatedAt, h1_2]; decide
-      have hJ1 : termRound P σ₁ = 1 := by
-        have hle := termRound_le_of_terminatedAt hT1
-        have hsp := termRound_spec ⟨1, hT1⟩
-        interval_cases h : termRound P σ₁
-        · exact absurd hsp h0T_1
-        · rfl
-      have hJ2 : termRound P σ₂ = 1 := by
-        have hle := termRound_le_of_terminatedAt hT2
-        have hsp := termRound_spec ⟨1, hT2⟩
-        interval_cases h : termRound P σ₂
-        · exact absurd hsp h0T_2
-        · rfl
-      classical
-      simp only [WrapperProc.utility, WrapperProc.alloc, WrapperProc.payment,
-        show Terminates P σ₁ from ⟨1, hT1⟩, show Terminates P σ₂ from ⟨1, hT2⟩,
-        ↓reduceIte, hJ1, hJ2, h1_1, h1_2, le_refl]
+      have hJ1 := termRound_eq hT1 fun j hj => (Nat.lt_one_iff.1 hj) ▸ h0T σ₁
+      have hJ2 := termRound_eq hT2 fun j hj => (Nat.lt_one_iff.1 hj) ▸ h0T σ₂
+      rw [utility_of_mem_winners hT1 hJ1 (by rw [h1_1]; simp),
+        utility_of_mem_winners hT2 hJ2 (by rw [h1_2]; simp), h1_1, h1_2]
     | true =>
-      -- Opponent doubles at round 0: state 1 is `⟨![1, 2], univ, {0}, ∅⟩`, `W₂ = {1}`.
-      have hst1_eq : ∀ σ' : Fin 2 → OneCaStrategy (Fin 2) (Fin 1), σ' 1 = σ 1 →
-          wrapperState P σ' 1 = ⟨![1, 2], fun _ => Finset.univ, {0}, ∅⟩ := by
-        intro σ' h1
-        have hstep : wrapperState P σ' 1 = wrapperNext P σ' [] (wrapperState P σ' 0) := rfl
-        rw [hstep, hst0_eq σ', wrapperNext]
-        have hnt : (∅ : Finset (Fin 2)) ∪ ∅ ≠ Finset.univ := by decide
-        simp only [hnt, ↓reduceIte, hproc0 σ', P, oneCaProc_chooseDouble, WrapperState.mk.injEq]
-        refine ⟨?_, trivial, trivial, ?_⟩
-        · funext i; fin_cases i <;> simp [h1, h1ch, -Finset.univ_unique]
-        · ext i; fin_cases i <;> simp [h1, h1ch, -Finset.univ_unique]
+      have hst1_eq : ∀ σ', σ' 1 = σ 1 →
+          wrapperState P σ' 1 = ⟨![1, 2], fun _ => Finset.univ, {0}, ∅⟩ := fun σ' h1 =>
+        wrapperState_succ_eq_mk (hst0_eq σ') (hproc0 σ') rfl (by decide)
+          (Fin.forall_fin_two.2 ⟨by simp,
+            by simp [P, oneCaProc_chooseDouble, h1, h1ch, -Finset.univ_unique]⟩)
+          (fun i => by fin_cases i <;> decide)
       have h1_1 := hst1_eq σ₁ hσ1_eq
       have h1_2 := hst1_eq σ₂ hσ2_eq
       have h1T_1 : ¬ TerminatedAt P σ₁ 1 := by rw [TerminatedAt, h1_1]; decide
       have h1T_2 : ¬ TerminatedAt P σ₂ 1 := by rw [TerminatedAt, h1_2]; decide
-      -- Under `stForced`, player `0` retires at round 1 and earns `utility = 0`.
-      have hst2_2 : wrapperState P σ₂ 2 = ⟨![0, 2], fun _ => Finset.univ, {1}, {0}⟩ := by
-        have hstep : wrapperState P σ₂ 2 =
-            wrapperNext P σ₂ (wrapperRunHist P σ₂ 1).2 (wrapperState P σ₂ 1) := rfl
-        rw [hstep, h1_2, wrapperNext]
-        have hnt : ({0} : Finset (Fin 2)) ∪ ∅ ≠ Finset.univ := by decide
-        have hσ20 : σ₂ 0 = stForced := Function.update_self 0 stForced σ
-        simp only [hnt, ↓reduceIte, hproc1 σ₂, P, oneCaProc_chooseDouble, WrapperState.mk.injEq]
-        refine ⟨?_, trivial, trivial, ?_⟩
-        · funext i; fin_cases i <;> simp [hσ20, stForced, -Finset.univ_unique]
-        · ext i; fin_cases i <;> simp [hσ20, stForced, -Finset.univ_unique]
+      have hst2_2 : wrapperState P σ₂ 2 = ⟨![0, 2], fun _ => Finset.univ, {1}, {0}⟩ :=
+        wrapperState_succ_eq_mk h1_2 (hproc1 σ₂ _) rfl (by decide)
+          (Fin.forall_fin_two.2
+            ⟨by simp [P, oneCaProc_chooseDouble, σ₂, stForced, -Finset.univ_unique], by simp⟩)
+          (fun i => by fin_cases i <;> decide)
       have h2T_2 : TerminatedAt P σ₂ 2 := by rw [TerminatedAt, hst2_2]; decide
-      have hJ2 : termRound P σ₂ = 2 := by
-        have hle := termRound_le_of_terminatedAt h2T_2
-        have hsp := termRound_spec ⟨2, h2T_2⟩
-        interval_cases h : termRound P σ₂
-        · exact absurd hsp h0T_2
-        · exact absurd hsp h1T_2
-        · rfl
-      have hu2 : P.utility σ₂ p0 0 = 0 := by
-        classical
-        simp only [WrapperProc.utility, WrapperProc.alloc, WrapperProc.payment,
-          show Terminates P σ₂ from ⟨2, h2T_2⟩, ↓reduceIte, hJ2, hst2_2, Finset.mem_singleton,
-          show (0 : Fin 2) ≠ 1 by decide, SingleValuePlayer.eval_empty, sub_zero]
-      rw [hu2]
-      -- Under any `st`, player `0` either retires at round 1 (`utility = 0`), retires at round 2
-      -- (`utility = 0`), or doubles to `val 0 = 4 > 3 = p0.value` (`utility ≤ 0`).
+      have hJ2 := termRound_eq h2T_2 fun
+        | 0, _ => h0T σ₂
+        | 1, _ => h1T_2
+        | _ + 2, hj => absurd hj (by omega)
+      rw [utility_of_notMem_winners h2T_2 hJ2 (by rw [hst2_2]; decide)]
       set past1 := (wrapperRunHist P σ₁ 1).2
-      have hσ10 : σ₁ 0 = st := Function.update_self 0 st σ
       cases hst1 : st.double past1 ⟨![1, 2], fun _ => Finset.univ, {0}, ∅⟩ {1}
           (fun _ => Finset.univ) with
       | false =>
-        have hst2_1 : wrapperState P σ₁ 2 = ⟨![0, 2], fun _ => Finset.univ, {1}, {0}⟩ := by
-          have hstep : wrapperState P σ₁ 2 = wrapperNext P σ₁ past1 (wrapperState P σ₁ 1) := rfl
-          rw [hstep, h1_1, wrapperNext]
-          have hnt : ({0} : Finset (Fin 2)) ∪ ∅ ≠ Finset.univ := by decide
-          simp only [hnt, ↓reduceIte, hproc1 σ₁, P, oneCaProc_chooseDouble, WrapperState.mk.injEq]
-          refine ⟨?_, trivial, trivial, ?_⟩
-          · funext i; fin_cases i <;> simp [hσ10, hst1, -Finset.univ_unique]
-          · ext i; fin_cases i <;> simp [hσ10, hst1, -Finset.univ_unique]
+        have hst2_1 : wrapperState P σ₁ 2 = ⟨![0, 2], fun _ => Finset.univ, {1}, {0}⟩ :=
+          wrapperState_succ_eq_mk h1_1 (hproc1 σ₁ past1) rfl (by decide)
+            (Fin.forall_fin_two.2
+              ⟨by simp [P, oneCaProc_chooseDouble, σ₁, hst1, -Finset.univ_unique], by simp⟩)
+            (fun i => by fin_cases i <;> decide)
         have h2T_1 : TerminatedAt P σ₁ 2 := by rw [TerminatedAt, hst2_1]; decide
-        have hJ1 : termRound P σ₁ = 2 := by
-          have hle := termRound_le_of_terminatedAt h2T_1
-          have hsp := termRound_spec ⟨2, h2T_1⟩
-          interval_cases h : termRound P σ₁
-          · exact absurd hsp h0T_1
-          · exact absurd hsp h1T_1
-          · rfl
-        classical
-        simp only [WrapperProc.utility, WrapperProc.alloc, WrapperProc.payment,
-          show Terminates P σ₁ from ⟨2, h2T_1⟩, ↓reduceIte, hJ1, hst2_1, Finset.mem_singleton,
-          show (0 : Fin 2) ≠ 1 by decide, SingleValuePlayer.eval_empty, sub_zero, le_refl]
+        have hJ1 := termRound_eq h2T_1 fun
+          | 0, _ => h0T σ₁
+          | 1, _ => h1T_1
+          | _ + 2, hj => absurd hj (by omega)
+        rw [utility_of_notMem_winners h2T_1 hJ1 (by rw [hst2_1]; decide)]
       | true =>
-        have hst2_1 : wrapperState P σ₁ 2 = ⟨![2, 2], fun _ => Finset.univ, {1}, ∅⟩ := by
-          have hstep : wrapperState P σ₁ 2 = wrapperNext P σ₁ past1 (wrapperState P σ₁ 1) := rfl
-          rw [hstep, h1_1, wrapperNext]
-          have hnt : ({0} : Finset (Fin 2)) ∪ ∅ ≠ Finset.univ := by decide
-          simp only [hnt, ↓reduceIte, hproc1 σ₁, P, oneCaProc_chooseDouble, WrapperState.mk.injEq]
-          refine ⟨?_, trivial, trivial, ?_⟩
-          · funext i; fin_cases i <;> simp [hσ10, hst1, -Finset.univ_unique]
-          · ext i; fin_cases i <;> simp [hσ10, hst1, -Finset.univ_unique]
+        have hst2_1 : wrapperState P σ₁ 2 = ⟨![2, 2], fun _ => Finset.univ, {1}, ∅⟩ :=
+          wrapperState_succ_eq_mk h1_1 (hproc1 σ₁ past1) rfl (by decide)
+            (Fin.forall_fin_two.2
+              ⟨by simp [P, oneCaProc_chooseDouble, σ₁, hst1, -Finset.univ_unique], by simp⟩)
+            (fun i => by fin_cases i <;> decide)
         have h2T_1 : ¬ TerminatedAt P σ₁ 2 := by rw [TerminatedAt, hst2_1]; decide
         set past2 := (wrapperRunHist P σ₁ 2).2
         cases hst2 : st.double past2 ⟨![2, 2], fun _ => Finset.univ, {1}, ∅⟩ {1}
             (fun _ => Finset.univ) with
         | false =>
-          have hst3_1 : wrapperState P σ₁ 3 = ⟨![0, 2], fun _ => Finset.univ, {1}, {0}⟩ := by
-            have hstep : wrapperState P σ₁ 3 = wrapperNext P σ₁ past2 (wrapperState P σ₁ 2) := rfl
-            rw [hstep, hst2_1, wrapperNext]
-            have hnt : ({1} : Finset (Fin 2)) ∪ ∅ ≠ Finset.univ := by decide
-            simp only [hnt, ↓reduceIte, hproc2 σ₁, P, oneCaProc_chooseDouble, WrapperState.mk.injEq]
-            refine ⟨?_, trivial, trivial, ?_⟩
-            · funext i; fin_cases i <;> simp [hσ10, hst2, -Finset.univ_unique]
-            · ext i; fin_cases i <;> simp [hσ10, hst2, -Finset.univ_unique]
+          have hst3_1 : wrapperState P σ₁ 3 = ⟨![0, 2], fun _ => Finset.univ, {1}, {0}⟩ :=
+            wrapperState_succ_eq_mk hst2_1 (hproc2 σ₁ past2) rfl (by decide)
+              (Fin.forall_fin_two.2
+                ⟨by simp [P, oneCaProc_chooseDouble, σ₁, hst2, -Finset.univ_unique], by simp⟩)
+              (fun i => by fin_cases i <;> decide)
           have h3T_1 : TerminatedAt P σ₁ 3 := by rw [TerminatedAt, hst3_1]; decide
-          have hJ1 : termRound P σ₁ = 3 := by
-            have hle := termRound_le_of_terminatedAt h3T_1
-            have hsp := termRound_spec ⟨3, h3T_1⟩
-            interval_cases h : termRound P σ₁
-            · exact absurd hsp h0T_1
-            · exact absurd hsp h1T_1
-            · exact absurd hsp h2T_1
-            · rfl
-          classical
-          simp only [WrapperProc.utility, WrapperProc.alloc, WrapperProc.payment,
-            show Terminates P σ₁ from ⟨3, h3T_1⟩, ↓reduceIte, hJ1, hst3_1, Finset.mem_singleton,
-            show (0 : Fin 2) ≠ 1 by decide, SingleValuePlayer.eval_empty, sub_zero, le_refl]
+          have hJ1 := termRound_eq h3T_1 fun
+            | 0, _ => h0T σ₁
+            | 1, _ => h1T_1
+            | 2, _ => h2T_1
+            | _ + 3, hj => absurd hj (by omega)
+          rw [utility_of_notMem_winners h3T_1 hJ1 (by rw [hst3_1]; decide)]
         | true =>
-          -- Player `0` doubles to `val 0 = 4` at round 2; any future win pays `≥ 4 > 3 = p0.value`.
-          have hst3_1 : wrapperState P σ₁ 3 = ⟨![4, 2], fun _ => Finset.univ, {1}, ∅⟩ := by
-            have hstep : wrapperState P σ₁ 3 = wrapperNext P σ₁ past2 (wrapperState P σ₁ 2) := rfl
-            rw [hstep, hst2_1, wrapperNext]
-            have hnt : ({1} : Finset (Fin 2)) ∪ ∅ ≠ Finset.univ := by decide
-            simp only [hnt, ↓reduceIte, hproc2 σ₁, P, oneCaProc_chooseDouble, WrapperState.mk.injEq]
-            refine ⟨?_, trivial, trivial, ?_⟩
-            · funext i; fin_cases i <;> simp [hσ10, hst2, -Finset.univ_unique]
-            · ext i; fin_cases i <;> simp [hσ10, hst2, -Finset.univ_unique]
-          have hval_ge4 : ∀ k, 3 ≤ k →
-              (wrapperState P σ₁ k).val 0 = 0 ∨ 4 ≤ (wrapperState P σ₁ k).val 0 := by
+          have hst3_1 : wrapperState P σ₁ 3 = ⟨![4, 2], fun _ => Finset.univ, {1}, ∅⟩ :=
+            wrapperState_succ_eq_mk hst2_1 (hproc2 σ₁ past2) rfl (by decide)
+              (Fin.forall_fin_two.2
+                ⟨by simp [P, oneCaProc_chooseDouble, σ₁, hst2, -Finset.univ_unique], by simp⟩)
+              (fun i => by fin_cases i <;> decide)
+          -- Combined invariant for `k ≥ 3`: bundles stay `univ`, zero bids lie in `losers`, and
+          -- player `0` either has bid `≥ 4` or has bid `0` and is not a winner.
+          have hinv : ∀ k, 3 ≤ k →
+              (wrapperState P σ₁ k).bundle = (fun _ => Finset.univ) ∧
+              (∀ i, (wrapperState P σ₁ k).val i = 0 → i ∈ (wrapperState P σ₁ k).losers) ∧
+              (((wrapperState P σ₁ k).val 0 = 0 ∧ 0 ∉ (wrapperState P σ₁ k).winners) ∨
+                4 ≤ (wrapperState P σ₁ k).val 0) := by
             intro k hk
             induction k, hk using Nat.le_induction with
-            | base => exact Or.inr (by rw [hst3_1]; decide)
+            | base =>
+              refine ⟨by rw [hst3_1], fun i hi => by rw [hst3_1] at hi; fin_cases i <;> simp at hi,
+                Or.inr (by rw [hst3_1]; decide)⟩
             | succ m hm ih =>
-              by_cases ht : TerminatedAt P σ₁ m
-              · have hstEq : wrapperState P σ₁ (m + 1) = wrapperState P σ₁ m := by
-                  simp only [wrapperState, wrapperRunHist, wrapperNext, TerminatedAt] at ht ⊢
-                  simp only [ht, ↓reduceIte]
-                rwa [hstEq]
-              · simp only [wrapperState, wrapperRunHist, wrapperNext, TerminatedAt] at ht ih ⊢
-                simp only [ht, ↓reduceIte]
-                rcases ih with h0 | h4
-                · split_ifs
-                  · exact Or.inl h0
-                  · exact Or.inl (by omega)
-                  · exact Or.inl rfl
-                · split_ifs
+              rcases ih with ⟨hb, hlos, h0⟩
+              by_cases htm : TerminatedAt P σ₁ m
+              · have heq : wrapperState P σ₁ (m + 1) = wrapperState P σ₁ m := by
+                  simp only [wrapperState, wrapperRunHist, wrapperNext, TerminatedAt] at htm ⊢
+                  simp only [htm, ↓reduceIte]
+                rw [heq]; exact ⟨hb, hlos, h0⟩
+              · set st_m := wrapperState P σ₁ m
+                set past_m := (wrapperRunHist P σ₁ m).2
+                have hproc_prop : (P.proc σ₁ past_m st_m).2 = (fun _ => Finset.univ) ∧
+                    (0 ∉ st_m.winners → st_m.val 0 = 0 → 0 ∉ (P.proc σ₁ past_m st_m).1) := by
+                  by_cases h0p : 0 < st_m.val 0 <;> by_cases h1p : 0 < st_m.val 1
+                  · by_cases hge : st_m.val 1 ≤ st_m.val 0
+                    · rw [oneCaProc_fin1_of_order σ₁ past_m st_m hb 0 [1] (by decide)
+                        (fun x => by fin_cases x <;> simp [h0p, h1p])
+                        (List.pairwise_pair.2 (by
+                          rcases lt_or_eq_of_le hge with hlt | heq
+                          · exact Or.inl hlt
+                          · exact Or.inr ⟨heq, by decide⟩))]
+                      exact ⟨rfl, fun _ h0z => absurd h0z h0p.ne'⟩
+                    · rw [oneCaProc_fin1_of_order σ₁ past_m st_m hb 1 [0] (by decide)
+                        (fun x => by fin_cases x <;> simp [h0p, h1p])
+                        (List.pairwise_pair.2 (Or.inl (Nat.lt_of_not_ge hge)))]
+                      exact ⟨rfl, fun _ h0z => absurd h0z h0p.ne'⟩
+                  · rw [oneCaProc_fin1_of_order σ₁ past_m st_m hb 0 [] (by decide)
+                      (fun x => by fin_cases x <;> simp [h0p, h1p]) (List.pairwise_singleton _ _)]
+                    exact ⟨rfl, fun _ h0z => absurd h0z h0p.ne'⟩
+                  · rw [oneCaProc_fin1_of_order σ₁ past_m st_m hb 1 [] (by decide)
+                      (fun x => by fin_cases x <;> simp [h0p, h1p]) (List.pairwise_singleton _ _)]
+                    refine ⟨rfl, fun hnw _ => ?_⟩
+                    dsimp only
+                    split_ifs <;> simp [hnw]
+                  · exfalso; apply htm
+                    rw [TerminatedAt, Finset.eq_univ_iff_forall]
+                    intro i
+                    exact Finset.mem_union_right _ (hlos i
+                      (by rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl <;> omega))
+                have hst_next : wrapperState P σ₁ (m + 1) = wrapperNext P σ₁ past_m st_m := rfl
+                rw [hst_next, wrapperNext,
+                  ite_eq_right (show st_m.winners ∪ st_m.losers ≠ Finset.univ from htm)]
+                refine ⟨hproc_prop.1, fun i hi => Finset.mem_filter.2 ⟨Finset.mem_univ i, hi⟩, ?_⟩
+                rcases h0 with ⟨h0z, hnw⟩ | h4
+                · left
+                  have hnw' := hproc_prop.2 hnw h0z
+                  have h0l : (0 : Fin 2) ∈ st_m.losers := hlos 0 h0z
+                  exact ⟨by simp [h0l, h0z], hnw'⟩
+                · dsimp only
+                  split_ifs with h1 h2
                   · exact Or.inr h4
                   · exact Or.inr (by omega)
-                  · exact Or.inl rfl
+                  · exact Or.inl ⟨rfl, fun hw => h1 (Finset.mem_union_left _ hw)⟩
           classical
           simp only [WrapperProc.utility, WrapperProc.alloc, WrapperProc.payment]
           split_ifs with hT hW
-          · have hJ_ge3 : 3 ≤ termRound P σ₁ := by
-              by_contra hlt
+          · have hJ_ge3 : 3 ≤ termRound P σ₁ := not_lt.1 fun hlt => by
               have hsp := termRound_spec hT
-              interval_cases h : termRound P σ₁
-              · exact h0T_1 hsp
-              · exact h1T_1 hsp
-              · exact h2T_1 hsp
-            rcases hval_ge4 (termRound P σ₁) hJ_ge3 with h0 | h4
-            · -- Cannot both be a winner and have `val 0 = 0`, because `1-CA-PROC` only puts
-              -- active (`0 < val`) players into `winners`.
-              have hlos_iff : ∀ t (i : Fin 2),
-                  i ∈ (wrapperState P σ₁ t).losers ↔ (wrapperState P σ₁ t).val i = 0 := by
-                intro t i
-                induction t with
-                | zero => simp [wrapperState, wrapperRunHist, initState]
-                | succ r ihr =>
-                  by_cases htr : TerminatedAt P σ₁ r
-                  · have hstEq : wrapperState P σ₁ (r + 1) = wrapperState P σ₁ r := by
-                      simp only [wrapperState, wrapperRunHist, wrapperNext, TerminatedAt] at htr ⊢
-                      simp only [htr, ↓reduceIte]
-                    rwa [hstEq]
-                  · simp only [wrapperState, wrapperRunHist, wrapperNext, TerminatedAt] at htr ⊢
-                    simp only [htr, ↓reduceIte, Finset.mem_filter, Finset.mem_univ, true_and]
-              have hbun_univ : ∀ t, (wrapperState P σ₁ t).bundle = fun _ => Finset.univ := by
-                intro t
-                induction t with
-                | zero =>
-                  simp only [wrapperState, wrapperRunHist, initState, P, oneCaProc_initBundle]
-                | succ r ihr =>
-                  by_cases htr : TerminatedAt P σ₁ r
-                  · have hstEq : wrapperState P σ₁ (r + 1) = wrapperState P σ₁ r := by
-                      simp only [wrapperState, wrapperRunHist, wrapperNext, TerminatedAt] at htr ⊢
-                      simp only [htr, ↓reduceIte]
-                    rwa [hstEq]
-                  · have hact_ne : ∃ i : Fin 2, 0 < (wrapperState P σ₁ r).val i := by
-                      by_contra hall
-                      push Not at hall
-                      apply htr
-                      rw [TerminatedAt, Finset.eq_univ_iff_forall]
-                      intro k
-                      exact Finset.mem_union_right _ ((hlos_iff r k).2 (Nat.le_zero.1 (hall k)))
-                    simp only [wrapperState, wrapperRunHist, wrapperNext, TerminatedAt] at htr ⊢
-                    simp only [htr, ↓reduceIte]
-                    set st_r := (wrapperRunHist P σ₁ r).1
-                    set past_r := (wrapperRunHist P σ₁ r).2
-                    have hbr : st_r.bundle = fun _ => Finset.univ := ihr
-                    have hfold_b : ∀ (xs : List (Fin 2)) (acc : OneCaAcc (Fin 2) (Fin 1)),
-                        acc.bundles = (fun _ => Finset.univ) →
-                        (xs.foldl (oneCaStep σ₁ past_r st_r) acc).bundles =
-                          fun _ => Finset.univ := by
-                      intro xs
-                      induction xs with
-                      | nil => intro acc hb; exact hb
-                      | cons a l ihl =>
-                        intro acc hb
-                        rw [List.foldl_cons]
-                        exact ihl _ (by rw [hstep_fin1 σ₁ past_r st_r acc a hb])
-                    by_cases h0p : 0 < st_r.val 0 <;> by_cases h1p : 0 < st_r.val 1
-                    · by_cases hge : st_r.val 1 ≤ st_r.val 0
-                      · rw [oneCaProc_proc_of_order σ₁ past_r st_r (iMax := 0) (tl := [1])
-                          (by decide) (fun x => by fin_cases x <;> simp [h0p, h1p])
-                          (List.pairwise_pair.2 (by
-                            rcases lt_or_eq_of_le hge with hlt | heq
-                            · exact Or.inl hlt
-                            · exact Or.inr ⟨heq, by decide⟩))]
-                        exact hfold_b [0, 1] _ hbr
-                      · rw [oneCaProc_proc_of_order σ₁ past_r st_r (iMax := 1) (tl := [0])
-                          (by decide) (fun x => by fin_cases x <;> simp [h0p, h1p])
-                          (List.pairwise_pair.2 (Or.inl (Nat.lt_of_not_ge hge)))]
-                        exact hfold_b [1, 0] _ hbr
-                    · rw [oneCaProc_proc_of_order σ₁ past_r st_r (iMax := 0) (tl := [])
-                        (by decide) (fun x => by fin_cases x <;> simp [h0p, h1p])
-                        (List.pairwise_singleton _ _)]
-                      exact hfold_b [0] _ hbr
-                    · rw [oneCaProc_proc_of_order σ₁ past_r st_r (iMax := 1) (tl := [])
-                        (by decide) (fun x => by fin_cases x <;> simp [h0p, h1p])
-                        (List.pairwise_singleton _ _)]
-                      exact hfold_b [1] _ hbr
-                    · obtain ⟨i, hi⟩ := hact_ne
-                      fin_cases i
-                      · exact absurd hi h0p
-                      · exact absurd hi h1p
-              have hval_pos_step : ∀ t, (wrapperState P σ₁ t).val 0 = 0 →
-                  0 ∉ (wrapperState P σ₁ t).winners := by
-                intro t
-                induction t with
-                | zero => intro h; simp [wrapperState, wrapperRunHist, initState] at h
-                | succ r ihr =>
-                  intro h0r
-                  by_cases htr : TerminatedAt P σ₁ r
-                  · have hstEq : wrapperState P σ₁ (r + 1) = wrapperState P σ₁ r := by
-                      simp only [wrapperState, wrapperRunHist, wrapperNext, TerminatedAt] at htr ⊢
-                      simp only [htr, ↓reduceIte]
-                    rw [hstEq] at h0r ⊢
-                    exact ihr h0r
-                  · intro hWr
-                    have hprev0 : (wrapperState P σ₁ r).val 0 = 0 := by
-                      simp only [wrapperState, wrapperRunHist, wrapperNext, TerminatedAt]
-                        at htr h0r hWr
-                      simp only [htr, ↓reduceIte] at h0r hWr
-                      simp only [Finset.mem_union, hWr, true_or, ↓reduceIte] at h0r
-                      exact h0r
-                    have hnotWr : 0 ∉ (wrapperState P σ₁ r).winners := ihr hprev0
-                    have h1pos : 0 < (wrapperState P σ₁ r).val 1 := by
-                      by_contra h10
-                      apply htr
-                      rw [TerminatedAt, Finset.eq_univ_iff_forall]
-                      intro k
-                      fin_cases k
-                      · exact Finset.mem_union_right _ ((hlos_iff r 0).2 hprev0)
-                      · exact Finset.mem_union_right _
-                          ((hlos_iff r 1).2 (Nat.le_zero.1 (not_lt.1 h10)))
-                    simp only [wrapperState, wrapperRunHist, wrapperNext, TerminatedAt] at htr hWr
-                    simp only [htr, ↓reduceIte] at hWr
-                    set st_r := (wrapperRunHist P σ₁ r).1
-                    set past_r := (wrapperRunHist P σ₁ r).2
-                    have hprev0' : st_r.val 0 = 0 := hprev0
-                    have h1pos' : 0 < st_r.val 1 := h1pos
-                    have hproc_r := oneCaProc_proc_of_order σ₁ past_r st_r (iMax := 1) (tl := [])
-                      (by decide) (fun x => by fin_cases x <;> simp [hprev0', h1pos'])
-                      (List.pairwise_singleton _ _)
-                    rw [hproc_r] at hWr
-                    dsimp only at hWr
-                    rw [List.foldl_cons, hstep_fin1 σ₁ past_r st_r _ 1 (hbun_univ r),
-                      List.foldl_nil] at hWr
-                    dsimp only at hWr
-                    split_ifs at hWr <;>
-                      first
-                      | exact hnotWr hWr
-                      | exact Finset.notMem_empty 0 hWr
-                      | exact (show (0 : Fin 2) ≠ 1 by decide) (Finset.mem_singleton.1 hWr)
-              exact absurd hW (hval_pos_step (termRound P σ₁) h0)
+              match h : termRound P σ₁ with
+              | 0 =>
+                rw [h] at hsp
+                exact h0T σ₁ hsp
+              | 1 =>
+                rw [h] at hsp
+                exact h1T_1 hsp
+              | 2 =>
+                rw [h] at hsp
+                exact h2T_1 hsp
+              | _ + 3 => omega
+            rcases (hinv (termRound P σ₁) hJ_ge3).2.2 with ⟨_, hnw⟩ | h4
+            · exact absurd hW hnw
             · have h4R : (4 : ℝ) ≤ ((wrapperState P σ₁ (termRound P σ₁)).val 0 : ℝ) := by
                 exact_mod_cast h4
               have heval : p0.eval ((wrapperState P σ₁ (termRound P σ₁)).bundle 0) ≤ 3 :=
                 p0.eval_le_value _
               linarith
-          · simp only [SingleValuePlayer.eval_empty, sub_zero, le_refl]
-          · simp only [SingleValuePlayer.eval_empty, sub_zero, le_refl]
+          · simp
+          · simp
   exact ⟨hnotMem, hdom, hdom.isUndominated, fun h => hdom.isUndominated ⟨_, h⟩⟩
 
 /-! ### 6. Positive non-vacuous `WrapperProc.IsUndominatedImpl` witness (`KSM-PROC`) -/
@@ -1697,6 +1389,15 @@ private theorem ksm2_proc24 (σ : Fin 2 → KsmStrategy (Fin 2) (Fin 2))
 private def ksm2Players : Fin 2 → SingleValuePlayer (Fin 2) := fun _ =>
   SingleValuePlayer.singleMinded {0, 1} (by decide) 3 (by norm_num)
 
+private theorem ksm2Players_eval (i : Fin 2) : (ksm2Players i).eval (ksm2Bundle i) = 3 :=
+  (ksm2Players i).eval_of_mem Finset.Subset.rfl
+
+private theorem ksmProc_chooseDouble {N M : Type*} [Fintype N] [LinearOrder N]
+    [DecidableEq M] (b : N → Finset M) (alg : (N → ℝ) → Finset N)
+    (s : KsmStrategy N M) (past : List (WrapperState N M)) (st : WrapperState N M)
+    (W' : Finset N) (s' : N → Finset M) :
+    (ksmProc b alg).chooseDouble s past st W' s' = s past st W' s' := rfl
+
 private def ksm2AlwaysRetire : KsmStrategy (Fin 2) (Fin 2) := fun _ _ _ _ => false
 
 private theorem wrapperRunHist_length {N M Strat : Type*} [Fintype N] [DecidableEq N]
@@ -1705,10 +1406,6 @@ private theorem wrapperRunHist_length {N M Strat : Type*} [Fintype N] [Decidable
   induction j with
   | zero => rfl
   | succ j ih => simp [wrapperRunHist, ih]
-
-private theorem wrapperState_succ_eq {N M Strat : Type*} [Fintype N] [DecidableEq N]
-    (P : WrapperProc N M Strat) (σ : N → Strat) (j : ℕ) :
-    wrapperState P σ (j + 1) = wrapperNext P σ (wrapperRunHist P σ j).2 (wrapperState P σ j) := rfl
 
 private theorem ksm2_ret0_lt (s : KsmStrategy (Fin 2) (Fin 2))
     (hs0 : s [] ⟨fun _ => 1, ksm2Bundle, ∅, ∅⟩ {0} ksm2Bundle = false) :
@@ -1725,74 +1422,38 @@ private theorem ksm2_ret0_lt (s : KsmStrategy (Fin 2) (Fin 2))
     rw [TerminatedAt]; simp only [wrapperState, wrapperRunHist, initState]; decide
   have h0B : ¬ TerminatedAt P σB 0 := by
     rw [TerminatedAt]; simp only [wrapperState, wrapperRunHist, initState]; decide
-  have h1A : wrapperState P σA 1 = ⟨![1, 0], ksm2Bundle, {0}, {1}⟩ := by
-    have hstep : wrapperState P σA 1 = wrapperNext P σA [] (wrapperState P σA 0) := rfl
-    have h0 : wrapperState P σA 0 = ⟨fun _ => 1, ksm2Bundle, ∅, ∅⟩ := rfl
-    rw [hstep, h0, wrapperNext]
-    have hnt : (∅ : Finset (Fin 2)) ∪ ∅ ≠ Finset.univ := by decide
-    have hσA1 : σA 1 = s := Function.update_self (1 : Fin 2) s (fun _ => ksm2AlwaysRetire)
-    simp only [hnt, ↓reduceIte, P, ksm2_proc0]
-    simp only [ksmProc, WrapperState.mk.injEq]
-    refine ⟨?_, trivial, trivial, ?_⟩
-    · funext i; fin_cases i <;> simp [hσA1, hs0]
-    · ext i; fin_cases i <;> simp [hσA1, hs0]
+  have h1A : wrapperState P σA 1 = ⟨![1, 0], ksm2Bundle, {0}, {1}⟩ :=
+    wrapperState_succ_eq_mk (show wrapperState P σA 0 = ⟨fun _ => 1, ksm2Bundle, ∅, ∅⟩ from rfl)
+      (ksm2_proc0 σA []) rfl (by decide)
+      (Fin.forall_fin_two.2 ⟨by simp, by simp [P, ksmProc_chooseDouble, σA, hs0]⟩)
+      (fun i => by fin_cases i <;> decide)
   have h1TA : TerminatedAt P σA 1 := by rw [TerminatedAt, h1A]; decide
-  have hJA : termRound P σA = 1 := by
-    have hle := termRound_le_of_terminatedAt h1TA
-    have hsp := termRound_spec ⟨1, h1TA⟩
-    interval_cases h : termRound P σA
-    · exact absurd hsp h0A
-    · rfl
-  have huA : P.utility σA (ksm2Players 1) 1 = 0 := by
-    classical
-    simp only [WrapperProc.utility, WrapperProc.alloc, WrapperProc.payment,
-      show Terminates P σA from ⟨1, h1TA⟩, ↓reduceIte, hJA, h1A, Finset.mem_singleton,
-      show (1 : Fin 2) ≠ 0 by decide, SingleValuePlayer.eval_empty, sub_zero]
+  have hJA := termRound_eq h1TA fun j hj => (Nat.lt_one_iff.1 hj) ▸ h0A
+  have huA : P.utility σA (ksm2Players 1) 1 = 0 :=
+    utility_of_notMem_winners h1TA hJA (by rw [h1A]; decide)
   have hstar0 : ksmDominantStrategy (M := Fin 2) 1 3 []
       ⟨fun _ => 1, ksm2Bundle, ∅, ∅⟩ {0} ksm2Bundle = true := by
     classical
     simp only [ksmDominantStrategy, decide_eq_true_eq]
     norm_num
-  have h1B : wrapperState P σB 1 = ⟨![1, 2], ksm2Bundle, {0}, ∅⟩ := by
-    have hstep : wrapperState P σB 1 = wrapperNext P σB [] (wrapperState P σB 0) := rfl
-    have h0 : wrapperState P σB 0 = ⟨fun _ => 1, ksm2Bundle, ∅, ∅⟩ := rfl
-    rw [hstep, h0, wrapperNext]
-    have hnt : (∅ : Finset (Fin 2)) ∪ ∅ ≠ Finset.univ := by decide
-    have hσB1 : σB 1 = ksmDominantStrategy (M := Fin 2) 1 3 :=
-      Function.update_self (1 : Fin 2) _ (fun _ => ksm2AlwaysRetire)
-    simp only [hnt, ↓reduceIte, P, ksm2_proc0]
-    simp only [ksmProc, WrapperState.mk.injEq]
-    refine ⟨?_, trivial, trivial, ?_⟩
-    · funext i; fin_cases i <;> simp [hσB1, hstar0]
-    · ext i; fin_cases i <;> simp [hσB1, hstar0]
+  have h1B : wrapperState P σB 1 = ⟨![1, 2], ksm2Bundle, {0}, ∅⟩ :=
+    wrapperState_succ_eq_mk (show wrapperState P σB 0 = ⟨fun _ => 1, ksm2Bundle, ∅, ∅⟩ from rfl)
+      (ksm2_proc0 σB []) rfl (by decide)
+      (Fin.forall_fin_two.2 ⟨by simp, by simp [P, ksmProc_chooseDouble, σB, hstar0]⟩)
+      (fun i => by fin_cases i <;> decide)
   have h1TB : ¬ TerminatedAt P σB 1 := by rw [TerminatedAt, h1B]; decide
-  have h2B : wrapperState P σB 2 = ⟨![0, 2], ksm2Bundle, {1}, {0}⟩ := by
-    have hstep : wrapperState P σB 2 =
-        wrapperNext P σB (wrapperRunHist P σB 1).2 (wrapperState P σB 1) := rfl
-    rw [hstep, h1B, wrapperNext]
-    have hnt : ({0} : Finset (Fin 2)) ∪ ∅ ≠ Finset.univ := by decide
-    have hσB0 : σB 0 = ksm2AlwaysRetire :=
-      Function.update_of_ne (show (0 : Fin 2) ≠ 1 by decide) _ _
-    simp only [hnt, ↓reduceIte, P, ksm2_proc12]
-    simp only [ksmProc, WrapperState.mk.injEq]
-    refine ⟨?_, trivial, trivial, ?_⟩
-    · funext i; fin_cases i <;> simp [hσB0, ksm2AlwaysRetire]
-    · ext i; fin_cases i <;> simp [hσB0, ksm2AlwaysRetire]
+  have h2B : wrapperState P σB 2 = ⟨![0, 2], ksm2Bundle, {1}, {0}⟩ :=
+    wrapperState_succ_eq_mk h1B (ksm2_proc12 σB _) rfl (by decide)
+      (Fin.forall_fin_two.2 ⟨by simp [P, ksmProc_chooseDouble, σB, ksm2AlwaysRetire], by simp⟩)
+      (fun i => by fin_cases i <;> decide)
   have h2TB : TerminatedAt P σB 2 := by rw [TerminatedAt, h2B]; decide
-  have hJB : termRound P σB = 2 := by
-    have hle := termRound_le_of_terminatedAt h2TB
-    have hsp := termRound_spec ⟨2, h2TB⟩
-    interval_cases h : termRound P σB
-    · exact absurd hsp h0B
-    · exact absurd hsp h1TB
-    · rfl
+  have hJB := termRound_eq h2TB fun
+    | 0, _ => h0B
+    | 1, _ => h1TB
+    | _ + 2, hj => absurd hj (by omega)
   have huB : P.utility σB (ksm2Players 1) 1 = 1 := by
-    classical
-    simp only [WrapperProc.utility, WrapperProc.alloc, WrapperProc.payment,
-      show Terminates P σB from ⟨2, h2TB⟩, ↓reduceIte, hJB, h2B, Finset.mem_singleton]
-    have heval : (ksm2Players 1).eval (ksm2Bundle 1) = 3 :=
-      (ksm2Players 1).eval_of_mem Finset.Subset.rfl
-    simp only [heval, Matrix.cons_val_one]
+    rw [utility_of_mem_winners h2TB hJB (by rw [h2B]; simp), h2B]
+    simp only [ksm2Players_eval, Matrix.cons_val_one]
     norm_num
   rw [huA, huB]; norm_num
 
@@ -1807,16 +1468,14 @@ private theorem ksm2_not_double2 (σ : Fin 2 → KsmStrategy (Fin 2) (Fin 2))
   set P := ksmProc ksm2Bundle ksm2Alg
   set past2 := (wrapperRunHist P σ 2).2
   by_contra hne
-  have h1t : σ 1 past2 ⟨![2, 2], ksm2Bundle, {1}, ∅⟩ {0} ksm2Bundle = true := by
-    cases h : σ 1 past2 ⟨![2, 2], ksm2Bundle, {1}, ∅⟩ {0} ksm2Bundle
-    · exact absurd h hne
-    · rfl
+  have h1t : σ 1 past2 ⟨![2, 2], ksm2Bundle, {1}, ∅⟩ {0} ksm2Bundle = true :=
+    Bool.eq_true_of_not_eq_false hne
   let s0Ret : KsmStrategy (Fin 2) (Fin 2) := fun past st W' s' =>
     if past.length ≤ 1 then σ 0 past st W' s' else false
   let τ : Fin 2 → KsmStrategy (Fin 2) (Fin 2) := fun _ => s0Ret
   set σBad : Fin 2 → KsmStrategy (Fin 2) (Fin 2) := Function.update τ 1 (σ 1)
-  have hσB0 : σBad 0 = s0Ret := Function.update_of_ne (show (0 : Fin 2) ≠ 1 by decide) (σ 1) τ
-  have hσB1 : σBad 1 = σ 1 := Function.update_self (1 : Fin 2) (σ 1) τ
+  have hσBad0 : σBad 0 = s0Ret := Function.update_of_ne (by decide : (0 : Fin 2) ≠ 1) (σ 1) τ
+  have hσBad1 : σBad 1 = σ 1 := Function.update_self 1 (σ 1) τ
   have hst1' : wrapperRunHist P σBad 1 = wrapperRunHist P σ 1 := by
     change (wrapperNext P σBad [] (wrapperState P σBad 0), [wrapperState P σBad 0]) =
       (wrapperNext P σ [] (wrapperState P σ 0), [wrapperState P σ 0])
@@ -1824,16 +1483,12 @@ private theorem ksm2_not_double2 (σ : Fin 2 → KsmStrategy (Fin 2) (Fin 2))
     have h0' : wrapperState P σ 0 = ⟨fun _ => 1, ksm2Bundle, ∅, ∅⟩ := rfl
     have hnt : (∅ : Finset (Fin 2)) ∪ ∅ ≠ Finset.univ := by decide
     refine Prod.ext ?_ rfl
-    rw [h0, h0', wrapperNext, wrapperNext]
-    simp only [hnt, ↓reduceIte, P, ksm2_proc0]
-    simp only [ksmProc, WrapperState.mk.injEq]
-    refine ⟨?_, trivial, trivial, ?_⟩
-    · funext i; fin_cases i
-      · rfl
-      · simp [hσB1]
-    · ext i; fin_cases i
-      · rfl
-      · simp [hσB1]
+    rw [h0, h0', wrapperNext, wrapperNext, ite_eq_right hnt, ite_eq_right hnt,
+      show P.proc σBad [] _ = ({0}, ksm2Bundle) from ksm2_proc0 σBad [],
+      show P.proc σ [] _ = ({0}, ksm2Bundle) from ksm2_proc0 σ []]
+    simp only [WrapperState.mk.injEq]
+    refine ⟨funext (Fin.forall_fin_two.2 ⟨rfl, by simp only [hσBad1]⟩), trivial, trivial,
+      Finset.ext (Fin.forall_fin_two.2 ⟨Iff.rfl, by simp only [Finset.mem_filter, hσBad1]⟩)⟩
   have hst2' : wrapperRunHist P σBad 2 = wrapperRunHist P σ 2 := by
     change (wrapperNext P σBad (wrapperRunHist P σBad 1).2 (wrapperRunHist P σBad 1).1,
         (wrapperRunHist P σBad 1).1 :: (wrapperRunHist P σBad 1).2) =
@@ -1842,103 +1497,72 @@ private theorem ksm2_not_double2 (σ : Fin 2 → KsmStrategy (Fin 2) (Fin 2))
     rw [hst1']
     refine Prod.ext ?_ rfl
     have hcur1 : (wrapperRunHist P σ 1).1 = ⟨![1, 2], ksm2Bundle, {0}, ∅⟩ := hst1
-    set past1 := (wrapperRunHist P σ 1).2
     have hnt : ({0} : Finset (Fin 2)) ∪ ∅ ≠ Finset.univ := by decide
-    have hlen1 : past1.length = 1 := wrapperRunHist_length P σ 1
-    rw [hcur1, wrapperNext, wrapperNext]
-    simp only [hnt, ↓reduceIte, P, ksm2_proc12]
-    simp only [ksmProc, WrapperState.mk.injEq]
-    refine ⟨?_, trivial, trivial, ?_⟩
-    · funext i; fin_cases i
-      · simp [hσB0, s0Ret, hlen1]
-      · rfl
-    · ext i; fin_cases i
-      · simp [hσB0, s0Ret, hlen1]
-      · rfl
-  have hst3' : wrapperState P σBad 3 = ⟨![2, 4], ksm2Bundle, {0}, ∅⟩ := by
-    have hcur2 : wrapperState P σBad 2 = ⟨![2, 2], ksm2Bundle, {1}, ∅⟩ :=
-      (congrArg Prod.fst hst2').trans hst2
-    have hp2 : (wrapperRunHist P σBad 2).2 = past2 := congrArg Prod.snd hst2'
-    rw [wrapperState_succ_eq, hcur2, hp2, wrapperNext]
-    have hnt : ({1} : Finset (Fin 2)) ∪ ∅ ≠ Finset.univ := by decide
-    simp only [hnt, ↓reduceIte, P, ksm2_proc22]
-    simp only [ksmProc, WrapperState.mk.injEq]
-    refine ⟨?_, trivial, trivial, ?_⟩
-    · funext i; fin_cases i <;> simp [hσB1, h1t]
-    · ext i; fin_cases i <;> simp [hσB1, h1t]
-  have hst4' : wrapperState P σBad 4 = ⟨![0, 4], ksm2Bundle, {1}, {0}⟩ := by
-    rw [wrapperState_succ_eq, hst3']
-    set past3 := (wrapperRunHist P σBad 3).2
-    have hlen3 : past3.length = 3 := wrapperRunHist_length P σBad 3
-    rw [wrapperNext]
-    have hnt : ({0} : Finset (Fin 2)) ∪ ∅ ≠ Finset.univ := by decide
-    simp only [hnt, ↓reduceIte, P, ksm2_proc24]
-    simp only [ksmProc, WrapperState.mk.injEq]
-    refine ⟨?_, trivial, trivial, ?_⟩
-    · funext i; fin_cases i <;> simp [hσB0, s0Ret, hlen3]
-    · ext i; fin_cases i <;> simp [hσB0, s0Ret, hlen3]
+    have hlen1 : (wrapperRunHist P σ 1).2.length = 1 := wrapperRunHist_length P σ 1
+    rw [hcur1, wrapperNext, wrapperNext, ite_eq_right hnt, ite_eq_right hnt,
+      show P.proc σBad _ _ = ({1}, ksm2Bundle) from ksm2_proc12 σBad _,
+      show P.proc σ _ _ = ({1}, ksm2Bundle) from ksm2_proc12 σ _]
+    have hcd0 : P.chooseDouble (σBad 0) (wrapperRunHist P σ 1).2
+        ⟨![1, 2], ksm2Bundle, {0}, ∅⟩ {1} ksm2Bundle =
+        P.chooseDouble (σ 0) (wrapperRunHist P σ 1).2
+        ⟨![1, 2], ksm2Bundle, {0}, ∅⟩ {1} ksm2Bundle := by
+      rw [hσBad0]
+      simp only [P, ksmProc_chooseDouble, s0Ret, hlen1, le_refl, ↓reduceIte]
+    simp only [WrapperState.mk.injEq]
+    refine ⟨funext (Fin.forall_fin_two.2 ⟨by simp only [hcd0], by simp only [hσBad1]⟩),
+      trivial, trivial,
+      Finset.ext (Fin.forall_fin_two.2
+        ⟨by simp only [Finset.mem_filter, hcd0], by simp only [Finset.mem_filter, hσBad1]⟩)⟩
+  have hcur2 : wrapperState P σBad 2 = ⟨![2, 2], ksm2Bundle, {1}, ∅⟩ :=
+    (congrArg Prod.fst hst2').trans hst2
+  have hp2 : (wrapperRunHist P σBad 2).2 = past2 := congrArg Prod.snd hst2'
+  have hst3' : wrapperState P σBad 3 = ⟨![2, 4], ksm2Bundle, {0}, ∅⟩ :=
+    wrapperState_succ_eq_mk hcur2 (ksm2_proc22 σBad past2) hp2 (by decide)
+      (Fin.forall_fin_two.2 ⟨by simp, by simp [P, ksmProc_chooseDouble, hσBad1, h1t]⟩)
+      (fun i => by fin_cases i <;> decide)
+  set past3 := (wrapperRunHist P σBad 3).2
+  have hlen3 : past3.length = 3 := wrapperRunHist_length P σBad 3
+  have hst4' : wrapperState P σBad 4 = ⟨![0, 4], ksm2Bundle, {1}, {0}⟩ :=
+    wrapperState_succ_eq_mk hst3' (ksm2_proc24 σBad past3) rfl (by decide)
+      (Fin.forall_fin_two.2 ⟨by simp [P, ksmProc_chooseDouble, hσBad0, s0Ret, hlen3], by simp⟩)
+      (fun i => by fin_cases i <;> decide)
   have h0T' : ¬ TerminatedAt P σBad 0 := by
     rw [TerminatedAt]; simp only [wrapperState, wrapperRunHist, initState]; decide
   have h1T' : ¬ TerminatedAt P σBad 1 := by
     rw [TerminatedAt, show wrapperState P σBad 1 = ⟨![1, 2], ksm2Bundle, {0}, ∅⟩ from
       (congrArg Prod.fst hst1').trans hst1]; decide
-  have h2T' : ¬ TerminatedAt P σBad 2 := by
-    rw [TerminatedAt, show wrapperState P σBad 2 = ⟨![2, 2], ksm2Bundle, {1}, ∅⟩ from
-      (congrArg Prod.fst hst2').trans hst2]; decide
+  have h2T' : ¬ TerminatedAt P σBad 2 := by rw [TerminatedAt, hcur2]; decide
   have h3T' : ¬ TerminatedAt P σBad 3 := by rw [TerminatedAt, hst3']; decide
   have h4T' : TerminatedAt P σBad 4 := by rw [TerminatedAt, hst4']; decide
-  have hJ' : termRound P σBad = 4 := by
-    have hle := termRound_le_of_terminatedAt h4T'
-    have hsp := termRound_spec ⟨4, h4T'⟩
-    interval_cases h : termRound P σBad
-    · exact absurd hsp h0T'
-    · exact absurd hsp h1T'
-    · exact absurd hsp h2T'
-    · exact absurd hsp h3T'
-    · rfl
+  have hJ' := termRound_eq h4T' fun
+    | 0, _ => h0T'
+    | 1, _ => h1T'
+    | 2, _ => h2T'
+    | 3, _ => h3T'
+    | _ + 4, hj => absurd hj (by omega)
   have huBad : P.utility σBad (ksm2Players 1) 1 = -1 := by
-    classical
-    simp only [WrapperProc.utility, WrapperProc.alloc, WrapperProc.payment,
-      show Terminates P σBad from ⟨4, h4T'⟩, ↓reduceIte, hJ', hst4', Finset.mem_singleton]
-    have heval : (ksm2Players 1).eval (ksm2Bundle 1) = 3 :=
-      (ksm2Players 1).eval_of_mem Finset.Subset.rfl
-    simp only [heval, Matrix.cons_val_one]
+    rw [utility_of_mem_winners h4T' hJ' (by rw [hst4']; simp), hst4']
+    simp only [ksm2Players_eval, Matrix.cons_val_one]
     norm_num
-  have hge0 : 0 ≤ P.utility (Function.update τ 1 (ksmDominantStrategy (M := Fin 2) 1 3))
-      (ksm2Players 1) 1 := by
-    have hret : P.utility (Function.update τ 1 ksm2AlwaysRetire) (ksm2Players 1) 1 = 0 := by
-      set σR : Fin 2 → KsmStrategy (Fin 2) (Fin 2) := Function.update τ 1 ksm2AlwaysRetire
-      have h0R : ¬ TerminatedAt P σR 0 := by
-        rw [TerminatedAt]; simp only [wrapperState, wrapperRunHist, initState]; decide
-      have h1R : wrapperState P σR 1 = ⟨![1, 0], ksm2Bundle, {0}, {1}⟩ := by
-        have hstep : wrapperState P σR 1 = wrapperNext P σR [] (wrapperState P σR 0) := rfl
-        have h0 : wrapperState P σR 0 = ⟨fun _ => 1, ksm2Bundle, ∅, ∅⟩ := rfl
-        rw [hstep, h0, wrapperNext]
-        have hnt : (∅ : Finset (Fin 2)) ∪ ∅ ≠ Finset.univ := by decide
-        have hσR1 : σR 1 = ksm2AlwaysRetire := Function.update_self (1 : Fin 2) ksm2AlwaysRetire τ
-        simp only [hnt, ↓reduceIte, P, ksm2_proc0]
-        simp only [ksmProc, WrapperState.mk.injEq]
-        refine ⟨?_, trivial, trivial, ?_⟩
-        · funext i; fin_cases i <;> simp [hσR1, ksm2AlwaysRetire]
-        · ext i; fin_cases i <;> simp [hσR1, ksm2AlwaysRetire]
-      have h1TR : TerminatedAt P σR 1 := by rw [TerminatedAt, h1R]; decide
-      have hJR : termRound P σR = 1 := by
-        have hle := termRound_le_of_terminatedAt h1TR
-        have hsp := termRound_spec ⟨1, h1TR⟩
-        interval_cases h : termRound P σR
-        · exact absurd hsp h0R
-        · rfl
-      classical
-      simp only [WrapperProc.utility, WrapperProc.alloc, WrapperProc.payment,
-        show Terminates P σR from ⟨1, h1TR⟩, ↓reduceIte, hJR, h1R, Finset.mem_singleton,
-        show (1 : Fin 2) ≠ 0 by decide, SingleValuePlayer.eval_empty, sub_zero]
-    have hdom1 : P.utility (Function.update τ 1 ksm2AlwaysRetire) (ksm2Players 1) 1 ≤
-        P.utility (Function.update τ 1 (ksmDominantStrategy (M := Fin 2) 1 3))
-          (ksm2Players 1) 1 :=
-      ksmDominantStrategy_isDominant ksm2Bundle ksm2Alg ksm2Alg_feas 1
-        (ksm2Players 1) Finset.Subset.rfl ksm2AlwaysRetire τ
-    linarith
-  linarith [hopt1 τ]
+  have hret : P.utility (Function.update τ 1 ksm2AlwaysRetire) (ksm2Players 1) 1 = 0 := by
+    set σR : Fin 2 → KsmStrategy (Fin 2) (Fin 2) := Function.update τ 1 ksm2AlwaysRetire
+    have h0R : ¬ TerminatedAt P σR 0 := by
+      rw [TerminatedAt]; simp only [wrapperState, wrapperRunHist, initState]; decide
+    have h1R : wrapperState P σR 1 = ⟨![1, 0], ksm2Bundle, {0}, {1}⟩ :=
+      wrapperState_succ_eq_mk (show wrapperState P σR 0 = ⟨fun _ => 1, ksm2Bundle, ∅, ∅⟩ from rfl)
+        (ksm2_proc0 σR []) rfl (by decide)
+        (Fin.forall_fin_two.2 ⟨by simp, by simp [P, ksmProc_chooseDouble, σR, ksm2AlwaysRetire]⟩)
+        (fun i => by fin_cases i <;> decide)
+    have h1TR : TerminatedAt P σR 1 := by rw [TerminatedAt, h1R]; decide
+    exact utility_of_notMem_winners h1TR
+      (termRound_eq h1TR fun j hj => (Nat.lt_one_iff.1 hj) ▸ h0R) (by rw [h1R]; decide)
+  have hdom1 : P.utility (Function.update τ 1 ksm2AlwaysRetire) (ksm2Players 1) 1 ≤
+      P.utility (Function.update τ 1 (ksmDominantStrategy (M := Fin 2) 1 3)) (ksm2Players 1) 1 :=
+    ksmDominantStrategy_isDominant ksm2Bundle ksm2Alg ksm2Alg_feas 1
+      (ksm2Players 1) Finset.Subset.rfl ksm2AlwaysRetire τ
+  have hopt_bad : P.utility (Function.update τ 1 (ksmDominantStrategy (M := Fin 2) 1 3))
+      (ksm2Players 1) 1 ≤ P.utility σBad (ksm2Players 1) 1 := hopt1 τ
+  linarith
 
 /-- Positive non-vacuous witness of genuine `WrapperProc.IsUndominatedImpl`: on a 2-bidder
 overlapping KSM auction with `v₀ = v₁ = 3`, letting `D i` be the payoff-optimal strategies for
@@ -1982,6 +1606,23 @@ example :
     · norm_num [ksm2Players, SingleValuePlayer.singleMinded]
     · norm_num [ksm2Players, SingleValuePlayer.singleMinded]
     · norm_num
+  have hwin_ok : ∀ {σ k} {w : Fin 2} {v : Fin 2 → ℕ} {L : Finset (Fin 2)},
+      wrapperState P σ k = ⟨v, ksm2Bundle, {w}, L⟩ → TerminatedAt P σ k → termRound P σ = k →
+      Terminates P σ ∧ IsFeasibleAlloc (P.alloc σ) ∧
+        optWelfare ksm2Players ≤ 1 * P.socialWelfare σ ksm2Players := by
+    intro σ k w v L hstk hkT hJ
+    refine ⟨⟨k, hkT⟩, fun a b hab => ?_, ?_⟩
+    · classical
+      simp only [WrapperProc.alloc, show Terminates P σ from ⟨k, hkT⟩, ↓reduceIte, hJ, hstk,
+        Finset.mem_singleton]
+      fin_cases a <;> fin_cases b <;> fin_cases w <;> first | exact (hab rfl).elim | simp
+    · have hSW : P.socialWelfare σ ksm2Players = 3 := by
+        classical
+        simp only [WrapperProc.socialWelfare, WrapperProc.alloc,
+          show Terminates P σ from ⟨k, hkT⟩, ↓reduceIte, hJ, hstk, huniv_pair,
+          Finset.sum_pair (show (0 : Fin 2) ≠ 1 by decide), Finset.mem_singleton]
+        fin_cases w <;> simp [ksm2Players_eval]
+      rw [hSW, one_mul]; exact hopt_le3
   have himpl : P.IsUndominatedImpl ksm2Players D 1 := by
     refine ⟨fun σ hσ => ?_, fun i st hnot => ⟨σStar i, fun _ => le_rfl, hdom i st, ?_⟩⟩
     · have h0T : ¬ TerminatedAt P σ 0 := by
@@ -1990,98 +1631,43 @@ example :
         cases h : σ 1 [] ⟨fun _ => 1, ksm2Bundle, ∅, ∅⟩ {0} ksm2Bundle
         · exact absurd (hσ 1 fun _ => ksm2AlwaysRetire) (ksm2_ret0_lt (σ 1) h).not_ge
         · rfl
-      have hst1 : wrapperState P σ 1 = ⟨![1, 2], ksm2Bundle, {0}, ∅⟩ := by
-        have hstep : wrapperState P σ 1 = wrapperNext P σ [] (wrapperState P σ 0) := rfl
-        have h0 : wrapperState P σ 0 = ⟨fun _ => 1, ksm2Bundle, ∅, ∅⟩ := rfl
-        rw [hstep, h0, wrapperNext]
-        have hnt : (∅ : Finset (Fin 2)) ∪ ∅ ≠ Finset.univ := by decide
-        simp only [hnt, ↓reduceIte, P, ksm2_proc0]
-        simp only [ksmProc, WrapperState.mk.injEq]
-        refine ⟨?_, trivial, trivial, ?_⟩
-        · funext i; fin_cases i <;> simp [h1true]
-        · ext i; fin_cases i <;> simp [h1true]
+      have hst1 : wrapperState P σ 1 = ⟨![1, 2], ksm2Bundle, {0}, ∅⟩ :=
+        wrapperState_succ_eq_mk (show wrapperState P σ 0 = ⟨fun _ => 1, ksm2Bundle, ∅, ∅⟩ from rfl)
+          (ksm2_proc0 σ []) rfl (by decide)
+          (Fin.forall_fin_two.2 ⟨by simp, by simp [P, ksmProc_chooseDouble, h1true]⟩)
+          (fun i => by fin_cases i <;> decide)
       have h1T : ¬ TerminatedAt P σ 1 := by rw [TerminatedAt, hst1]; decide
       set past1 := (wrapperRunHist P σ 1).2
       cases h0ch : σ 0 past1 ⟨![1, 2], ksm2Bundle, {0}, ∅⟩ {1} ksm2Bundle with
       | false =>
-        have hst2 : wrapperState P σ 2 = ⟨![0, 2], ksm2Bundle, {1}, {0}⟩ := by
-          have hstep : wrapperState P σ 2 = wrapperNext P σ past1 (wrapperState P σ 1) := rfl
-          rw [hstep, hst1, wrapperNext]
-          have hnt : ({0} : Finset (Fin 2)) ∪ ∅ ≠ Finset.univ := by decide
-          simp only [hnt, ↓reduceIte, P, ksm2_proc12]
-          simp only [ksmProc, WrapperState.mk.injEq]
-          refine ⟨?_, trivial, trivial, ?_⟩
-          · funext i; fin_cases i <;> simp [h0ch]
-          · ext i; fin_cases i <;> simp [h0ch]
+        have hst2 : wrapperState P σ 2 = ⟨![0, 2], ksm2Bundle, {1}, {0}⟩ :=
+          wrapperState_succ_eq_mk hst1 (ksm2_proc12 σ past1) rfl (by decide)
+            (Fin.forall_fin_two.2 ⟨by simp [P, ksmProc_chooseDouble, h0ch], by simp⟩)
+            (fun i => by fin_cases i <;> decide)
         have h2T : TerminatedAt P σ 2 := by rw [TerminatedAt, hst2]; decide
-        have hJ : termRound P σ = 2 := by
-          have hle := termRound_le_of_terminatedAt h2T
-          have hsp := termRound_spec ⟨2, h2T⟩
-          interval_cases h : termRound P σ
-          · exact absurd hsp h0T
-          · exact absurd hsp h1T
-          · rfl
-        refine ⟨⟨2, h2T⟩, ?_, ?_⟩
-        · intro a b hab
-          classical
-          simp only [WrapperProc.alloc, show Terminates P σ from ⟨2, h2T⟩, ↓reduceIte, hJ, hst2,
-            Finset.mem_singleton]
-          fin_cases a <;> fin_cases b <;> first | exact (hab rfl).elim | simp
-        · have hSW : P.socialWelfare σ ksm2Players = 3 := by
-            classical
-            simp only [WrapperProc.socialWelfare, WrapperProc.alloc,
-              show Terminates P σ from ⟨2, h2T⟩, ↓reduceIte, hJ, hst2, huniv_pair,
-              Finset.sum_pair (show (0 : Fin 2) ≠ 1 by decide), Finset.mem_singleton,
-              show (0 : Fin 2) ≠ 1 by decide, SingleValuePlayer.eval_empty, zero_add]
-            exact (ksm2Players 1).eval_of_mem Finset.Subset.rfl
-          rw [hSW, one_mul]; exact hopt_le3
+        exact hwin_ok hst2 h2T (termRound_eq h2T fun
+          | 0, _ => h0T
+          | 1, _ => h1T
+          | _ + 2, hj => absurd hj (by omega))
       | true =>
-        have hst2 : wrapperState P σ 2 = ⟨![2, 2], ksm2Bundle, {1}, ∅⟩ := by
-          have hstep : wrapperState P σ 2 = wrapperNext P σ past1 (wrapperState P σ 1) := rfl
-          rw [hstep, hst1, wrapperNext]
-          have hnt : ({0} : Finset (Fin 2)) ∪ ∅ ≠ Finset.univ := by decide
-          simp only [hnt, ↓reduceIte, P, ksm2_proc12]
-          simp only [ksmProc, WrapperState.mk.injEq]
-          refine ⟨?_, trivial, trivial, ?_⟩
-          · funext i; fin_cases i <;> simp [h0ch]
-          · ext i; fin_cases i <;> simp [h0ch]
+        have hst2 : wrapperState P σ 2 = ⟨![2, 2], ksm2Bundle, {1}, ∅⟩ :=
+          wrapperState_succ_eq_mk hst1 (ksm2_proc12 σ past1) rfl (by decide)
+            (Fin.forall_fin_two.2 ⟨by simp [P, ksmProc_chooseDouble, h0ch], by simp⟩)
+            (fun i => by fin_cases i <;> decide)
         have h2T : ¬ TerminatedAt P σ 2 := by rw [TerminatedAt, hst2]; decide
         set past2 := (wrapperRunHist P σ 2).2
         have h1false : σ 1 past2 ⟨![2, 2], ksm2Bundle, {1}, ∅⟩ {0} ksm2Bundle = false :=
           ksm2_not_double2 σ hst1 hst2 (hσ 1)
-        have hst3 : wrapperState P σ 3 = ⟨![2, 0], ksm2Bundle, {0}, {1}⟩ := by
-          have hstep : wrapperState P σ 3 = wrapperNext P σ past2 (wrapperState P σ 2) :=
-            wrapperState_succ_eq P σ 2
-          rw [hstep, hst2, wrapperNext]
-          have hnt : ({1} : Finset (Fin 2)) ∪ ∅ ≠ Finset.univ := by decide
-          simp only [hnt, ↓reduceIte, P, ksm2_proc22]
-          simp only [ksmProc, WrapperState.mk.injEq]
-          refine ⟨?_, trivial, trivial, ?_⟩
-          · funext i; fin_cases i <;> simp [h1false]
-          · ext i; fin_cases i <;> simp [h1false]
+        have hst3 : wrapperState P σ 3 = ⟨![2, 0], ksm2Bundle, {0}, {1}⟩ :=
+          wrapperState_succ_eq_mk hst2 (ksm2_proc22 σ past2) rfl (by decide)
+            (Fin.forall_fin_two.2 ⟨by simp, by simp [P, ksmProc_chooseDouble, h1false]⟩)
+            (fun i => by fin_cases i <;> decide)
         have h3T : TerminatedAt P σ 3 := by rw [TerminatedAt, hst3]; decide
-        have hJ : termRound P σ = 3 := by
-          have hle := termRound_le_of_terminatedAt h3T
-          have hsp := termRound_spec ⟨3, h3T⟩
-          interval_cases h : termRound P σ
-          · exact absurd hsp h0T
-          · exact absurd hsp h1T
-          · exact absurd hsp h2T
-          · rfl
-        refine ⟨⟨3, h3T⟩, ?_, ?_⟩
-        · intro a b hab
-          classical
-          simp only [WrapperProc.alloc, show Terminates P σ from ⟨3, h3T⟩, ↓reduceIte, hJ, hst3,
-            Finset.mem_singleton]
-          fin_cases a <;> fin_cases b <;> first | exact (hab rfl).elim | simp
-        · have hSW : P.socialWelfare σ ksm2Players = 3 := by
-            classical
-            simp only [WrapperProc.socialWelfare, WrapperProc.alloc,
-              show Terminates P σ from ⟨3, h3T⟩, ↓reduceIte, hJ, hst3, huniv_pair,
-              Finset.sum_pair (show (0 : Fin 2) ≠ 1 by decide), Finset.mem_singleton,
-              show (1 : Fin 2) ≠ 0 by decide, SingleValuePlayer.eval_empty, add_zero]
-            exact (ksm2Players 0).eval_of_mem Finset.Subset.rfl
-          rw [hSW, one_mul]; exact hopt_le3
+        exact hwin_ok hst3 h3T (termRound_eq h3T fun
+          | 0, _ => h0T
+          | 1, _ => h1T
+          | 2, _ => h2T
+          | _ + 3, hj => absurd hj (by omega))
     · simp only [D, Set.mem_ofPred_eq, not_forall, not_le] at hnot
       exact hnot
   exact ⟨hnotD1, hwdom, himpl,

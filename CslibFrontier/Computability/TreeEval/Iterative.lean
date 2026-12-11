@@ -7,21 +7,22 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.TreeEval.CookMertz
+public import CslibFrontier.Init
+public import Mathlib.Algebra.Field.ZMod
 
 /-!
 # Frames of the iterative Cook–Mertz procedure
 
-`Cslib.TreeEval.proc` is recursive. Unravelled into a loop, its state is the three registers, a
+`Cslib.TreeEval.Ary.proc` is recursive. Unravelled into a loop, its state is the three registers, a
 stack with one frame per level, and a mode. A frame records only the round, the phase within the
 round, the sign and the target register of its level, which is what makes the procedure
 space-efficient: the path to the current node is read off the phases of the frames.
 
 In mode `call neg t`, the procedure is about to add `±` the value of the node at the current path
 to register `t`. In mode `ret`, it continues the round of the top frame, which calls the children
-in the order left, right, left, right, with signs `+, +, -, -`, as in `Cslib.TreeEval.gateRound`,
-and moves on to the next round or returns. The read machine `Cslib.TreeEval.Reader.machine` runs
-this loop over `ZMod p` with the units `1, …, p - 1`.
+in the order left, right, left, right, with signs `+, +, -, -`, as in
+`Cslib.TreeEval.Ary.gateRound` at fan-in `2`, and moves on to the next round or returns. The read
+machine `Cslib.TreeEval.Reader.machine` runs this loop over `ZMod p` with the units `1, …, p - 1`.
 
 ## Main definitions
 

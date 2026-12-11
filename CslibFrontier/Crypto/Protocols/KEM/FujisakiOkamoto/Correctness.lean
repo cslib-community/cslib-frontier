@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Game.CloseTo
 public import CslibFrontier.Crypto.Protocols.PKE.ExplicitCoin
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
@@ -74,12 +75,10 @@ theorem advantage_bind_keyGen_le [Fintype M] [Nonempty M]
         ((ProbComp.eval P.keyGen).bind fun keys => real keys.1 keys.2)
         ((ProbComp.eval P.keyGen).bind fun keys => simulated keys.1 keys.2) : ℝ≥0∞) ≤
       (loss : ℝ≥0∞) * E := by
-    refine Game.closeTo_iff_coe_advantage_le.mp <|
-      (CloseTo.bind_right_tsum _ (err := fun keys : PK × SK =>
-        (loss : ℝ≥0∞) * ENNReal.ofReal (P.keyPairMaxFailProb keys.1 keys.2))
-        fun keys _ => hclose keys.1 keys.2).mono (le_of_eq ?_)
-    rw [hE, ProbComp.expect, ← ENNReal.tsum_mul_left]
-    exact tsum_congr fun keys => by ring
+    simpa only [zero_add, hE, ProbComp.expect] using
+      Game.coe_advantage_bind_le_affine_tsum (ProbComp.eval P.keyGen) _ _
+        (b := 0) (c := (loss : ℝ≥0∞)) fun keys _ => by
+          simpa only [zero_add] using Game.closeTo_iff_coe_advantage_le.mp (hclose keys.1 keys.2)
   ennreal_to_real at hadv
   exact hadv.trans (mul_le_mul_of_nonneg_left hδ (Nat.cast_nonneg _))
 

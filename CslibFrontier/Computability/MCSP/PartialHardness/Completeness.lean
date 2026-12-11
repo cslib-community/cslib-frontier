@@ -10,15 +10,11 @@ module
 public import CslibFrontier.Computability.MCSP.PartialHardness.Construction
 import Cslib.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Computability.Circuit.Boolean.Lookup
-import CslibFrontier.Computability.Circuit.Boolean.MassProduction.ConstantCopies
+import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Uhlig
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.Nat.AlignedPacking
 import CslibFrontier.Foundations.Data.Nat.Log
-import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Yes completeness of the CMMSA table

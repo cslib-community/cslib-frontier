@@ -119,7 +119,7 @@ example :
   constructor
   · refine ⟨⟨fun i => if i.val = 0 then 1 / 2 else 1,
       fun i => by dsimp only; split_ifs <;> norm_num,
-      ⟨⟨1, by simp⟩, by norm_num⟩, fun ω => ?_⟩, ?_⟩
+      ⟨⟨1, by simp⟩, by simp [o₂]⟩, fun ω => ?_⟩, ?_⟩
     · rw [auctioneerPayoff_pair]
       simp only [orderPayoff, o₁, o₂, CNF.eval_cons, CNF.eval_nil, Clause.eval_cons,
         Clause.eval_nil, Literal.eval_mk, Bool.or_false, Bool.and_true, ↓reduceIte]
@@ -148,8 +148,10 @@ example :
     rcases h0 with h0 | h0 <;> rcases h1 with h1 | h1
     · have : k = 0 ∨ k = 1 := by omega
       rcases this with rfl | rfl
-      · change α 0 = 1 at hi₀; linarith
-      · change α 1 = 1 at hi₀; linarith
+      · change 0 < α 0 * |(o₁.quantity : ℝ)| at hi₀
+        simp only [h0, zero_mul, lt_self_iff_false] at hi₀
+      · change 0 < α 1 * |(o₂.quantity : ℝ)| at hi₀
+        simp only [h1, zero_mul, lt_self_iff_false] at hi₀
     · linarith
     · linarith
     · linarith
@@ -166,7 +168,7 @@ example :
     yesBook ∈ IndivisibleOrderMatching ∧ noBook ∉ IndivisibleOrderMatching := by
   intro yesBook noBook
   constructor
-  · refine ⟨fun _ => 1, fun _ => Or.inr rfl, ⟨⟨0, by decide⟩, rfl⟩, fun ω => ?_⟩
+  · refine ⟨fun _ => 1, fun _ => Or.inr rfl, ⟨⟨0, by decide⟩, by simp [yesBook]⟩, fun ω => ?_⟩
     rw [auctioneerPayoff_triple]
     simp only [orderPayoff, CNF.eval_cons, CNF.eval_nil, Clause.eval_cons, Clause.eval_nil,
       Literal.eval_mk, Bool.or_false, Bool.and_true, ↓reduceIte]
@@ -182,7 +184,8 @@ example :
     have h1 := h01 1
     have h2 := h01 ⟨2, by decide⟩
     rcases h0 with h0 | h0 <;> rcases h1 with h1 | h1 <;> rcases h2 with h2 | h2
-    · fin_cases i₀ <;> simp only [Fin.zero_eta, Fin.mk_one] at hi₀ <;> linarith
+    · fin_cases i₀ <;>
+        simp only [Fin.zero_eta, Fin.mk_one, h0, h1, h2, zero_mul, lt_self_iff_false] at hi₀
     all_goals linarith
 
 /-- Ordinary `module` client access to Theorem 26.6(i) LP reduction, `NP ∩ coNP` membership, and

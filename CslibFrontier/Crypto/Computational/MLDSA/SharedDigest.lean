@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.MLDSA.MatrixOracle
 public import CslibFrontier.Crypto.Computational.MLDSA.MatrixSampling
 public import CslibFrontier.Crypto.Computational.SIS.Hermite
+import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Memoize
 import CslibFrontier.Languages.Probabilistic.Norm
@@ -267,12 +268,8 @@ abbrev GridPoint (s : Level) := BitString 512 × {v : Fin s.params.k → Poly //
           s.commitmentInputBits :=
       commitmentInput_length s (highBitsVec s.params v) (μ := List.ofFn m) List.length_ofFn
     have he : commitmentInput s (highBitsVec s.params x) (List.ofFn mx) =
-        commitmentInput s (highBitsVec s.params y) (List.ofFn my) := by
-      simpa only [BitString.ofFn_ofList (len mx x), BitString.ofFn_ofList (len my y)] using
-        congrArg List.ofFn (show BitString.ofList _
-            (commitmentInput s (highBitsVec s.params x) (List.ofFn mx)) =
-          BitString.ofList _
-            (commitmentInput s (highBitsVec s.params y) (List.ofFn my)) from h)
+        commitmentInput s (highBitsVec s.params y) (List.ofFn my) :=
+      BitString.ofList_injOn s.commitmentInputBits (len mx x) (len my y) h
     have decode_raw {μ : List Bool} {v : Fin s.params.k → Poly}
         (hμ : μ.length = 512) (hv : OnCommitmentGrid s v) :
         decodePoint s (commitmentInput s (highBitsVec s.params v) μ) = (μ, v) :=

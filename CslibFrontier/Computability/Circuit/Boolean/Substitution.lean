@@ -13,8 +13,8 @@ public import CslibFrontier.Foundations.Data.BitString.PartialAssignment
 public import CslibFrontier.Computability.Languages.Slice
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Foundations.Data.BitString.Basic
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Tactic.Linarith
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 
 /-!
@@ -336,19 +336,12 @@ theorem exists_complexity_le_of_agree_prefix (hle : n ≤ N) (E : BooleanFunctio
       refine ⟨funext fun j => ?_, heq_of_eq (funext (hleft x z))⟩
       simp only [Fin.cast_cast, Fin.cast_eq_self, Fin.append_right]
   -- some fixing carries at least the average agreement
-  have hex : ∃ z : BitString p, δ * 2 ^ n < #{x | g (substitute (ρ z) x) = E x} := by
-    by_contra hall
-    push Not at hall
-    have hsum : (#{y | g y = E fun i => y (Fin.castLE hle i)} : ℝ) ≤
-        ∑ _z : BitString p, δ * 2 ^ n := by
-      rw [hsplit, Nat.cast_sum]
-      exact sum_le_sum fun z _ => hall z
-    rw [sum_const, card_univ, nsmul_eq_mul] at hsum
-    have hcard : (Fintype.card (BitString p) : ℝ) * (δ * 2 ^ n) = δ * 2 ^ N := by
-      rw [BitString.card, Nat.cast_pow, Nat.cast_ofNat]
-      rw [mul_left_comm, ← pow_add, ← hN, add_comm]
-    linarith
-  obtain ⟨z, hz⟩ := hex
+  obtain ⟨z, -, hz⟩ := exists_lt_of_card_mul_lt_sum (s := (univ : Finset (BitString p)))
+    (f := fun z => (#{x | g (substitute (ρ z) x) = E x} : ℝ)) (c := δ * 2 ^ n) <| by
+      have hcard : (Fintype.card (BitString p) : ℝ) * (δ * 2 ^ n) = δ * 2 ^ N := by
+        rw [BitString.card, Nat.cast_pow, Nat.cast_ofNat, mul_left_comm, ← pow_add, add_comm, ← hN]
+      rw [← Nat.cast_sum, ← hsplit, card_univ, hcard]
+      exact hagree
   exact ⟨fun x => g (substitute (ρ z) x), complexity_substitute_le (ρ z) g, hz⟩
 
 
