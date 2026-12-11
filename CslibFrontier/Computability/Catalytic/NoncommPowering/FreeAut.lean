@@ -180,14 +180,11 @@ end FreeAut
   refine freeAlg_algHom_ext (by simp [FreeAut.symm, sigmaAut]) fun j => ?_
   simp [FreeAut.symm, sigmaAut]
 
-lemma sigmaAut_hom_comp (φ ψ : Fin (m + 1) → K) :
-    (sigmaAut φ).hom.comp (sigmaAut ψ).hom = (sigmaAut (φ + ψ)).hom :=
-  congrArg FreeAut.hom (sigmaAut_comp φ ψ)
-
 lemma sigmaAut_hom_comp_neg_self (ψ : Fin (m + 1) → K) :
     (sigmaAut (-ψ)).hom.comp (sigmaAut ψ).hom = AlgHom.id K (FreeAlg K m) := by
-  rw [sigmaAut_hom_comp, neg_add_cancel, sigmaAut_zero]
-  rfl
+  have h := congrArg FreeAut.hom (sigmaAut_comp (-ψ) ψ)
+  rw [neg_add_cancel, sigmaAut_zero] at h
+  exact h
 
 lemma sigmaAut_inAugPow_one (φ : Fin (m + 1) → K) (j : Fin (m + 1)) :
     InAugPow 1 ((sigmaAut φ).hom (genTau K j)) := by
@@ -222,15 +219,6 @@ lemma killXHom_comp_sigmaAut (φ : Fin (m + 1) → K) :
     (outAut (K := K) (m := m) k).hom (genTau K j) = genTau K j := by
   simp [outAut, Function.update_of_ne hj]
 
-lemma outAut_inAugPow_one {k : ℕ} (hk : 1 ≤ k) (j : Fin (m + 1)) :
-    InAugPow 1 ((outAut (K := K) (m := m) k).hom (genTau K j)) := by
-  by_cases hj : j = 0
-  · subst hj
-    rw [outAut_hom_genTau_zero]
-    exact inAugPow_add (inAugPow_genTau 0) (inAugPow_mono hk (pow_genX_inAugPow k))
-  · rw [outAut_hom_genTau_of_ne k hj]
-    exact inAugPow_genTau j
-
 lemma killXHom_comp_outAut {k : ℕ} (hk : 1 ≤ k) :
     (killXHom (K := K) (m := m)).comp (outAut (K := K) (m := m) k).hom = killXHom := by
   refine freeAlg_algHom_ext (by simp [outAut]) fun j => ?_
@@ -243,7 +231,6 @@ lemma killXHom_comp_outAut {k : ℕ} (hk : 1 ≤ k) :
 lemma outAut_modAugEq_self {k : ℕ} (hk : 2 ≤ k) {u : FreeAlg K m} (hu : InAugPow 2 u) :
     ModAugEq (k + 1) ((outAut (K := K) (m := m) k).hom u) u := by
   have hsub := algHom_sub_inAugPow (Φ := (outAut (K := K) (m := m) k).hom) (d := k - 1)
-    (by simpa using inAugPow_genX) (outAut_inAugPow_one (by omega))
     (by rw [(outAut k).hom_X, sub_self]; exact inAugPow_zero_elem _)
     (fun j => by
       by_cases hj : j = 0
@@ -335,14 +322,12 @@ lemma isUnipotentAut_comp {G₁ G₂ : FreeAut K m}
 lemma unipotentAut_word_sub_inAugPow {G : FreeAut K m} (hG : IsUnipotentAut G) (w : Word m) :
     InAugPow (wordLen w + 1)
       (G.hom (MonoidAlgebra.of K (Word m) w) - MonoidAlgebra.of K (Word m) w) :=
-  algHom_word_sub_inAugPow (d := 1) (by simpa [G.hom_X] using inAugPow_genX)
-    (unipotentAut_inAugPow_one hG)
+  algHom_word_sub_inAugPow (d := 1)
     (by rw [G.hom_X, sub_self]; exact inAugPow_zero_elem 2) hG.2 w
 
 lemma unipotentAut_sub_inAugPow {G : FreeAut K m} (hG : IsUnipotentAut G) {q : ℕ}
     {P : FreeAlg K m} (hP : InAugPow q P) : InAugPow (q + 1) (G.hom P - P) :=
-  algHom_sub_inAugPow (d := 1) (by simpa [G.hom_X] using inAugPow_genX)
-    (unipotentAut_inAugPow_one hG)
+  algHom_sub_inAugPow (d := 1)
     (by rw [G.hom_X, sub_self]; exact inAugPow_zero_elem 2) hG.2 hP
 
 lemma unipotentCall_inAugPow_one {G : FreeAut K m} (hG : IsUnipotentAut G)

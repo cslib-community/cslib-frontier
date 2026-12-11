@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Catalytic.NoncommPowering.FreeAut
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Tactic.Abel
 
 /-!

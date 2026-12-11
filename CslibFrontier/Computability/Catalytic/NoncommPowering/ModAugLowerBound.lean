@@ -178,7 +178,7 @@ private lemma unipotent_inv_pureTau_augOne {G0 : FreeAut K m} (hG0 : IsUnipotent
 
 /-- Core modulo-`𝔪^{k+1}` impossibility for any `C ≤ k` tuple of unipotent calls (`2 ≤ k`).
     All `2 ≤ C ≤ k` are unified under split index `q = 1`. -/
-lemma no_clean_pow_modAug_from_calls [Nontrivial K] {C k : ℕ}
+private lemma no_clean_pow_modAug_from_calls [Nontrivial K] {C k : ℕ}
     (hk : 2 ≤ k) (hCk : C ≤ k)
     (G : Fin C → FreeAut K m) (φ : Fin C → (Fin (m + 1) → K))
     (hG : ∀ r, IsUnipotentAut (G r))
@@ -260,41 +260,38 @@ lemma no_clean_pow_modAug_from_calls [Nontrivial K] {C k : ℕ}
         dsimp only [Ω, Ψ]
         rw [tensorLeftPow_comp_sigmaAut, ell_comp_sigmaAut, zero_add, pullFunc_comp,
           sigmaAut_hom_comp_neg_self, pullFunc_id, hre]
-      have hΩ_h0 : Ω (T₁.hom ((G r0).hom (genTau K 0) - genTau K 0 -
-          ((G ⟨C - 1, Nat.sub_lt hCpos Nat.one_pos⟩).hom (genTau K 0) - genTau K 0))) = 0 := by
+      let fhat : Fin C → FreeAlg K m := fun r => (G r).hom (genTau K 0) - genTau K 0
+      let he : Fin (C - 1) → FreeAlg K m :=
+        fun e => fhat ⟨e.val + 1, by omega⟩ - fhat ⟨e.val, by omega⟩
+      have hΩ_h0 : Ω (T₁.hom (fhat r0 - fhat ⟨C - 1, Nat.sub_lt hCpos Nat.one_pos⟩)) = 0 := by
         obtain ⟨hp, ha⟩ := unipotent_inv_pureTau_augOne (hG r0) hh0P hh0A
         change pullFunc Ω (sigmaAut ψ₁).hom _ = 0
         rw [hpull_Ω]
         dsimp only [baseAnn]
         split_ifs
         · exact (hAnn Φ_pre hΦ_pre _ hp ha).1
-        · exact ctensor_ell0_right_annihilates_pureTau hΦ_pre hp ha
+        · exact ctensor_ell0_right_annihilates_pureTau hΦ_pre hp
       have hΩ_sum : ∀ e : Fin (C - 1),
-          Ω (T₁.hom (if e.val < 1 then (prefixAut U (e.val + 1)).hom
-              ((G ⟨e.val + 1, by omega⟩).hom (genTau K 0) - genTau K 0 -
-                ((G ⟨e.val, by omega⟩).hom (genTau K 0) - genTau K 0))
-            else (suffixInvAut U (e.val + 1)).hom
-              ((G ⟨e.val + 1, by omega⟩).hom (genTau K 0) - genTau K 0 -
-                ((G ⟨e.val, by omega⟩).hom (genTau K 0) - genTau K 0)))) = 0 := by
+          Ω (T₁.hom (if e.val < 1 then (prefixAut U (e.val + 1)).hom (he e)
+            else (suffixInvAut U (e.val + 1)).hom (he e))) = 0 := by
         intro e
-        set he_e := (G ⟨e.val + 1, by omega⟩).hom (genTau K 0) - genTau K 0 -
-          ((G ⟨e.val, by omega⟩).hom (genTau K 0) - genTau K 0)
         split_ifs with he1
         · have hp1 : prefixAut U (e.val + 1) = U r0 := by
             rw [show e.val = 0 by omega]
             simpa [r0] using prefixAut_succ U r0
           rw [hp1]
-          change Ω ((T₁.comp (U r0)).hom he_e) = 0
+          change Ω ((T₁.comp (U r0)).hom (he e)) = 0
           rw [firstCallInv_comp_call (G r0) (φ r0)]
-          obtain ⟨hp, ha⟩ := unipotent_inv_pureTau_augOne (hG r0) (hhe e).1 (hhe e).2
-          exact ctensor_ell0_left_annihilates_pureTau (tensorLeftPow_inLPlus hΨ0 (k - C)) hp ha
+          have hp := algHom_preserves_isPureTau (isUnipotentAut_symm (hG r0)).1.1 (hhe e).1
+          exact ctensor_ell0_left_annihilates_pureTau (tensorLeftPow_inLPlus hΨ0 (k - C)) hp
         · have hC3 : 3 ≤ C := by omega
           let j := e.val - 1
           have hj_le : j ≤ C - 3 := by omega
           rw [show e.val + 1 = j + 2 by omega]
-          have hT_suf : T₁.hom ((suffixInvAut U (j + 2)).hom he_e) =
-              (sigmaAut ψ₁).hom (rightChain α Gseq j (C - 3) ((G ⟨j + 2, by omega⟩).inv he_e)) := by
-            change (sigmaAut ψ₁).hom (((G r0).inv.comp (suffixInvAut U (j + 2)).hom) he_e) = _
+          have hT_suf : T₁.hom ((suffixInvAut U (j + 2)).hom (he e)) =
+              (sigmaAut ψ₁).hom
+                (rightChain α Gseq j (C - 3) ((G ⟨j + 2, by omega⟩).inv (he e))) := by
+            change (sigmaAut ψ₁).hom (((G r0).inv.comp (suffixInvAut U (j + 2)).hom) (he e)) = _
             rw [suffixInvAut_eq_rightChain_ge3 hC3 G φ j hj_le]
             rfl
           rw [hT_suf]

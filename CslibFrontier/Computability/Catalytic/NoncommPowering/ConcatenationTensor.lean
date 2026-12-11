@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Catalytic.NoncommPowering.FreeAut
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Tactic.Ring
 
 /-!
@@ -323,7 +322,7 @@ private lemma leftMulFunc_ctensorFull (Φ Ψ : FreeAlg K m →ₗ[K] K) (s : Sym
   simp only [leftMulFunc_apply, LinearMap.add_apply, LinearMap.smul_apply, smul_eq_mul,
     ← map_mul, ctensorFull_cons]
 
-lemma ctensorFull_of_mul (Φ Ψ : FreeAlg K m →ₗ[K] K) (s : Sym m) (Q : FreeAlg K m) :
+private lemma ctensorFull_of_mul (Φ Ψ : FreeAlg K m →ₗ[K] K) (s : Sym m) (Q : FreeAlg K m) :
     ctensorFull Φ Ψ (MonoidAlgebra.of K (Word m) (FreeMonoid.of s) * Q) =
       Φ 1 * Ψ (MonoidAlgebra.of K (Word m) (FreeMonoid.of s) * Q) +
       ctensorFull (leftMulFunc Φ (MonoidAlgebra.of K (Word m) (FreeMonoid.of s))) Ψ Q :=
@@ -361,12 +360,6 @@ theorem ctensor_assoc {Φ₁ Φ₂ Φ₃ : FreeAlg K m →ₗ[K] K}
   rw [ctensor_eq_ctensorFull (ctensor_inLPlus _ _) h₃, ctensor_eq_ctensorFull h₁ h₂,
     ctensor_eq_ctensorFull h₁ (ctensor_inLPlus _ _), ctensor_eq_ctensorFull h₂ h₃]
   exact ctensorFull_assoc Φ₁ Φ₂ Φ₃
-
-lemma ctensor_of_wordLen_le_one (Φ Ψ : FreeAlg K m →ₗ[K] K) {w : Word m}
-    (hw : wordLen w ≤ 1) : ctensor Φ Ψ (MonoidAlgebra.of K (Word m) w) = 0 := by
-  simp only [ctensor, evalFunc_of]
-  have hL : (FreeMonoid.toList w).length ≤ 1 := hw
-  rw [Finset.Ico_eq_empty_of_le hL, Finset.sum_empty]
 
 /-! ### 4. Single-Letter Factorizations and Distributivity of `sigmaAut` -/
 
@@ -595,13 +588,14 @@ lemma ctensor_ell_vanishes_on_augPow {θ : Fin (m + 1) → K} {Ψ : FreeAlg K m 
     rw [hΨ _ hws, mul_zero]
 
 lemma ctensor_ell0_left_annihilates_pureTau {Ψ : FreeAlg K m →ₗ[K] K} (hΨ : InLPlus Ψ)
-    {h : FreeAlg K m} (hPure : IsPureTau h) (hAug1 : InAugPow 1 h) :
+    {h : FreeAlg K m} (hPure : IsPureTau h) :
     ctensor (ell 0) Ψ h = 0 := by
   refine linearFunc_eq_zero_of_support fun w hw => ?_
-  have hw1 : 1 ≤ wordLen w := mem_support_wordLen_ge hAug1 hw
   have hnw : (none : Sym m) ∉ FreeMonoid.toList w := hPure w hw
   cases w using FreeMonoid.mulCasesOn with
-  | one => simp at hw1
+  | one =>
+    rw [map_one]
+    exact ctensor_one _ _
   | of_mul s ws =>
     rw [FreeMonoid.toList_of_mul, List.mem_cons, not_or] at hnw
     cases s with
@@ -612,18 +606,21 @@ lemma ctensor_ell0_left_annihilates_pureTau {Ψ : FreeAlg K m →ₗ[K] K} (hΨ 
       simp
 
 lemma ctensor_ell0_right_annihilates_pureTau {Φ : FreeAlg K m →ₗ[K] K} (hΦ : InLPlus Φ)
-    {h : FreeAlg K m} (hPure : IsPureTau h) (hAug1 : InAugPow 1 h) :
+    {h : FreeAlg K m} (hPure : IsPureTau h) :
     ctensor Φ (ell 0) h = 0 := by
   refine linearFunc_eq_zero_of_support fun w hw => ?_
-  obtain ⟨ws, s, rfl⟩ := word_snoc_of_pos (mem_support_wordLen_ge hAug1 hw)
-  have hnw := hPure _ hw
-  rw [FreeMonoid.toList_mul, List.mem_append, not_or] at hnw
-  cases s with
-  | none => exact (hnw.2 (by simp)).elim
-  | some j =>
-    rw [(MonoidAlgebra.of K (Word m)).map_mul, ctensor_mul_ell_of hΦ 0 _ (some j)]
-    change _ * ell 0 (genTau K j) = 0
-    simp
+  rcases Nat.eq_zero_or_pos (wordLen w) with h0 | hpos
+  · rw [wordLen_eq_zero_iff.mp h0, map_one]
+    exact ctensor_one _ _
+  · obtain ⟨ws, s, rfl⟩ := word_snoc_of_pos hpos
+    have hnw := hPure _ hw
+    rw [FreeMonoid.toList_mul, List.mem_append, not_or] at hnw
+    cases s with
+    | none => exact (hnw.2 (by simp)).elim
+    | some j =>
+      rw [(MonoidAlgebra.of K (Word m)).map_mul, ctensor_mul_ell_of hΦ 0 _ (some j)]
+      change _ * ell 0 (genTau K j) = 0
+      simp
 
 /-- Iterated left tensor power `Φ^{⊗ n} ⊗ Ψ` (`n = 0` returns `Ψ`). -/
 @[expose] def tensorLeftPow (Φ : FreeAlg K m →ₗ[K] K) :

@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Catalytic.NoncommPowering.FreeAlg
 public import CslibFrontier.Computability.Catalytic.NoncommPowering.FreeAut
 public import CslibFrontier.Computability.Catalytic.NoncommPowering.UnipotentFactorization
 public import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Tactic.Abel
 
 /-!

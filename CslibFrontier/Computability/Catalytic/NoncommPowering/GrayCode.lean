@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Data.Fin.Tuple.Basic
-import Mathlib.Data.List.Nodup
-import Mathlib.Data.Nat.Basic
 
 /-!
 # Binary Reflected Gray Code
@@ -21,8 +19,7 @@ bit-vectors `Fin d → Bool` and proves its combinatorial properties without any
 - Duplicate-freeness and index injectivity (`grayCode_nodup`, `grayCode_getElem_inj`),
 - Initial all-`false` codeword (`grayCode_zero`) and non-zero witness at positive indices
   (`grayCode_nonzero_at_pos`),
-- Exact half-index access equations (`grayCode_succ_getElem_left`, `grayCode_succ_getElem_right`)
-  and single-coordinate `±1` step transitions (`grayCode_step_diff`).
+- Single-coordinate `±1` step transitions (`grayCode_step_diff`).
 -/
 
 public section
@@ -72,7 +69,7 @@ lemma grayCode_nodup : ∀ d : ℕ, (grayCode d).Nodup
     simp at h0
 
 /-- Left-half lookup in `grayCode (d + 1)`: indices `< (grayCode d).length` prepend `false`. -/
-lemma grayCode_succ_getElem_left {d u : ℕ} (hu : u < (grayCode d).length)
+private lemma grayCode_succ_getElem_left {d u : ℕ} (hu : u < (grayCode d).length)
     (hu' : u < (grayCode (d + 1)).length) :
     (grayCode (d + 1))[u]'hu' = Fin.cons (α := fun _ => Bool) false ((grayCode d)[u]'hu) := by
   simp only [grayCode]
@@ -80,7 +77,7 @@ lemma grayCode_succ_getElem_left {d u : ℕ} (hu : u < (grayCode d).length)
 
 /-- Right-half lookup in `grayCode (d + 1)`: indices `≥ (grayCode d).length` prepend `true` to the
     reflected codeword. -/
-lemma grayCode_succ_getElem_right {d u : ℕ} (hge : (grayCode d).length ≤ u)
+private lemma grayCode_succ_getElem_right {d u : ℕ} (hge : (grayCode d).length ≤ u)
     (hu' : u < (grayCode (d + 1)).length) :
     (grayCode (d + 1))[u]'hu' =
       Fin.cons (α := fun _ => Bool) true

@@ -21,9 +21,7 @@ Umbrella module re-exporting `UnipotentTelescoping`, `ConcatenationTensor`, and
 1. `Lemma 4.1` (`lemma_4_1_recursive_right_chain`): all-`R` recursive right-chain dual
    annihilator `psiChain` and forward right-chain operator `rightChain` (with `rightChain_diag`
    and `rightChain_comp_step`).
-2. `pullFunc_inv_of_vanishes_augPow3`: exact closed-form expansion of `Ξ ∘ G⁻¹` for any
-   functional `Ξ` vanishing on `𝔪^3` and unipotent `G`.
-3. `Theorem 34.2` (`thm_34_2_closed_form_omega5`): closed-form two-length annihilator `Ω_k^{(5)}`
+2. `Theorem 34.2` (`thm_34_2_closed_form_omega5`): closed-form two-length annihilator `Ω_k^{(5)}`
    at `C = 5`.
 -/
 
@@ -133,18 +131,18 @@ private lemma psiChain_genX_pow (α : ℕ → (Fin (m + 1) → K))
 private lemma psiChain_annihilates (α : ℕ → (Fin (m + 1) → K))
     (G : ℕ → FreeAut K m) (hG : ∀ r, IsUnipotentAut (G r)) :
     ∀ (r : ℕ) (Φ_pre : FreeAlg K m →ₗ[K] K), InLPlus Φ_pre →
-      ∀ (h : FreeAlg K m), IsPureTau h → InAugPow 1 h →
+      ∀ (h : FreeAlg K m), IsPureTau h →
         ctensor Φ_pre (ctensor (ell 0) (psiChain α G r)) h = 0 ∧
         ∀ j ≤ r, ctensor Φ_pre (ctensor (ell 0) (psiChain α G r))
           (rightChain α G j r h) = 0
-  | 0, Φ_pre, hΦ, h, hPure, hAug1 => by
+  | 0, Φ_pre, hΦ, h, hPure => by
     refine ⟨ctensor_ell0_annihilates_isPureTau hΦ (ell_inLPlus _) hPure, ?_⟩
     intro j hj
     have hj0 : j = 0 := Nat.eq_zero_of_le_zero hj
     subst hj0
     rw [rightChain, psiChain, AlgHom.comp_apply]
-    exact psiChain_annihilates_zero_step (α 0) (hG 0) hΦ hPure hAug1
-  | r + 1, Φ_pre, hΦ, h, hPure, hAug1 => by
+    exact psiChain_annihilates_zero_step (α 0) (hG 0) hΦ hPure
+  | r + 1, Φ_pre, hΦ, h, hPure => by
     refine ⟨ctensor_ell0_annihilates_isPureTau hΦ (psiChain_inLPlus α G (r + 1)) hPure, ?_⟩
     intro j hj
     obtain ⟨Ξ, hΞ_def⟩ : ∃ Ξ, Ξ = ctensor (ell (-α (r + 1)))
@@ -170,7 +168,7 @@ private lemma psiChain_annihilates (α : ℕ → (Fin (m + 1) → K))
         hΞ_sig, hΦ'_def,
         ← ctensor_assoc (pullFunc_inLPlus (pullFunc_inLPlus hΦ _) _)
           (ell_inLPlus _) (ctensor_inLPlus _ _)]
-    have hIH := psiChain_annihilates α G hG r Φ'_pre hΦ' h hPure hAug1
+    have hIH := psiChain_annihilates α G hG r Φ'_pre hΦ' h hPure
     rw [rightChain]
     split_ifs with hj_top
     · rw [AlgHom.comp_apply]
@@ -200,13 +198,14 @@ theorem lemma_4_1_recursive_right_chain (α : ℕ → (Fin (m + 1) → K))
         ∀ j ≤ r, ctensor Φ_pre (ctensor (ell 0) (psiChain α G r))
           (rightChain α G j r h) = 0) :=
   ⟨psiChain_inLPlus α G r, psiChain_vanishes_on_augPow α G hG r,
-    psiChain_genX_pow α G r, psiChain_annihilates α G hG r⟩
+    psiChain_genX_pow α G r,
+    fun Φ_pre hΦ h hPure _ => psiChain_annihilates α G hG r Φ_pre hΦ h hPure⟩
 
 /-! ### 2. Closed-Form Pullback Expansion & `Theorem 34.2` (`Ω_k^{(5)}`) -/
 
 /-- Exact pullback expansion of a functional `Ξ` vanishing on `𝔪^3` along the inverse of a
     unipotent automorphism `G`: `Ξ ∘ G⁻¹ = Ξ + (ℓ_c - ℓ_0)` where `c_j = -Ξ(G(τ_j) - τ_j)`. -/
-lemma pullFunc_inv_of_vanishes_augPow3 {Ξ : FreeAlg K m →ₗ[K] K}
+private lemma pullFunc_inv_of_vanishes_augPow3 {Ξ : FreeAlg K m →ₗ[K] K}
     (hΞ3 : ∀ P : FreeAlg K m, InAugPow 3 P → Ξ P = 0)
     {G : FreeAut K m} (hG : IsUnipotentAut G) :
     pullFunc Ξ G.inv = Ξ + (ell (fun j => -Ξ (G.hom (genTau K j) - genTau K j)) - ell 0) := by

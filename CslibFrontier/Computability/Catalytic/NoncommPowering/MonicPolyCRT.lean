@@ -65,15 +65,6 @@ lemma natDegree_lt_of_coeff_eq_zero {R : Type*} [Semiring R] {P : R[X]} {d : ℕ
     natDegree_le_iff_coeff_eq_zero.mpr fun m hm => h m (by omega)
   omega
 
-/-- If all coefficients of `P` at degrees `≥ d` (`0 < d`) vanish, then `P.degree < d`. -/
-lemma degree_lt_of_coeff_eq_zero {R : Type*} [Semiring R] {P : R[X]} {d : ℕ}
-    (hd : 0 < d) (h : ∀ m : ℕ, d ≤ m → P.coeff m = 0) : P.degree < (d : WithBot ℕ) := by
-  by_cases hP : P = 0
-  · rw [hP, degree_zero]
-    exact WithBot.bot_lt_coe d
-  · rw [degree_eq_natDegree hP]
-    exact WithBot.coe_lt_coe.mpr (natDegree_lt_of_coeff_eq_zero hd h)
-
 /-- Constant polynomials are fixed under `modByMonic` modulo any monic polynomial of positive
     `natDegree`. -/
 lemma C_modByMonic_of_pos {R : Type*} [CommRing R] {Φ : R[X]} (hΦ : Φ.Monic)
@@ -84,18 +75,18 @@ lemma C_modByMonic_of_pos {R : Type*} [CommRing R] {Φ : R[X]} (hΦ : Φ.Monic)
     exact lt_of_le_of_lt degree_C_le (WithBot.coe_lt_coe.mpr hd)
 
 /-- Any polynomial with coefficients vanishing at degrees `≥ d` is fixed modulo a monic degree-`d`
-    (`0 < d`) polynomial. -/
-lemma modByMonic_eq_self_of_coeff_ge_zero {R : Type*} [CommRing R] {d : ℕ} (hd : 0 < d)
+    polynomial. -/
+lemma modByMonic_eq_self_of_coeff_ge_zero {R : Type*} [CommRing R] {d : ℕ}
     {Φ P : R[X]} (hΦ : Φ.Monic) (hdeg : Φ.natDegree = d)
     (hP : ∀ m : ℕ, d ≤ m → P.coeff m = 0) : P %ₘ Φ = P := by
   rcases subsingleton_or_nontrivial R with _ | _
   · exact Subsingleton.elim _ _
   · rw [modByMonic_eq_self_iff hΦ, degree_eq_natDegree hΦ.ne_zero, hdeg]
-    exact degree_lt_of_coeff_eq_zero hd hP
+    exact (degree_lt_iff_coeff_zero P d).mpr hP
 
 /-- Any polynomial whose coefficients vanish at degrees `≥ d` expands in the power basis
     `1, X, …, X^{d-1}`. -/
-lemma poly_eq_sum_fin_of_natDegree_lt {R : Type*} [CommRing R] {d : ℕ} {P : R[X]}
+lemma poly_eq_sum_fin_of_natDegree_lt {R : Type*} [Semiring R] {d : ℕ} {P : R[X]}
     (h : ∀ m : ℕ, d ≤ m → P.coeff m = 0) :
     P = ∑ i : Fin d, C (P.coeff i.val) * X ^ i.val := by
   ext m
@@ -104,19 +95,17 @@ lemma poly_eq_sum_fin_of_natDegree_lt {R : Type*} [CommRing R] {d : ℕ} {P : R[
   · rfl
   · exact h m (Nat.le_of_not_lt hm)
 
-/-- Reduction modulo a monic degree-`d` (`0 < d`) polynomial kills all coefficients at degrees
-    `≥ d`. -/
+/-- Reduction modulo a monic degree-`d` polynomial kills all coefficients at degrees `≥ d`. -/
 lemma modByMonic_coeff_ge_zero {R : Type*} [CommRing R]
-    {d : ℕ} (hd : 0 < d) {Φ : R[X]} (hΦ : Φ.Monic) (hdeg : Φ.natDegree = d)
+    {d : ℕ} {Φ : R[X]} (hΦ : Φ.Monic) (hdeg : Φ.natDegree = d)
     (P : R[X]) {m : ℕ} (hm : d ≤ m) :
     (P %ₘ Φ).coeff m = 0 := by
-  have hΦ_ne1 : Φ ≠ 1 := by
-    intro h1
-    rw [h1, natDegree_one] at hdeg
-    omega
-  have hlt := natDegree_modByMonic_lt P hΦ hΦ_ne1
-  rw [hdeg] at hlt
-  exact coeff_eq_zero_of_natDegree_lt (lt_of_lt_of_le hlt hm)
+  rcases subsingleton_or_nontrivial R with _ | _
+  · exact Subsingleton.elim _ _
+  · have hlt : (P %ₘ Φ).degree < (d : WithBot ℕ) := by
+      rw [← hdeg, ← degree_eq_natDegree hΦ.ne_zero]
+      exact degree_modByMonic_lt P hΦ
+    exact (degree_lt_iff_coeff_zero (P %ₘ Φ) d).mp hlt m hm
 
 /-! ### 2. Monic Irreducible Polynomials over `ZMod p` & Inductive CRT Lift -/
 
@@ -132,7 +121,7 @@ private lemma exists_monic_irred_zmod (p d : ℕ) [Fact p.Prime] (hd : 0 < d) :
 private def liftMonicZMod (p d : ℕ) (ψ : (ZMod p)[X]) : ℤ[X] :=
   X ^ d + ∑ i : Fin d, C ((ZMod.val (ψ.coeff i.val) : ℕ) : ℤ) * X ^ i.val
 
-private lemma liftMonicZMod_monic_and_deg {p d : ℕ} [Fact p.Prime] (hd : 0 < d)
+private lemma liftMonicZMod_monic_and_deg {p d : ℕ} [Fact p.Prime]
     {ψ : (ZMod p)[X]} (hmon : ψ.Monic) (hdeg : ψ.natDegree = d) :
     (liftMonicZMod p d ψ).Monic ∧ (liftMonicZMod p d ψ).natDegree = d ∧
       (liftMonicZMod p d ψ).map (Int.castRingHom (ZMod p)) = ψ := by
@@ -141,7 +130,7 @@ private lemma liftMonicZMod_monic_and_deg {p d : ℕ} [Fact p.Prime] (hd : 0 < d
     rw [coeff_sum_C_mul_X_pow, dite_eq_right_iff.mpr fun h => (by omega : False).elim]
   have hdeg_lt : R_low.degree < (X ^ d : ℤ[X]).degree := by
     rw [degree_X_pow]
-    exact degree_lt_of_coeff_eq_zero hd hlow_coeff
+    exact (degree_lt_iff_coeff_zero R_low d).mpr hlow_coeff
   refine ⟨(monic_X_pow d).add_of_left hdeg_lt, ?_, ?_⟩
   · change (X ^ d + R_low).natDegree = d
     rw [natDegree_add_eq_left_of_degree_lt hdeg_lt, natDegree_X_pow]
@@ -183,7 +172,7 @@ lemma exists_crt_monic_irred_int_poly {d : ℕ} (hd : 0 < d) :
       exists_crt_monic_irred_int_poly hd rest hnodup.2
         (fun q hq => hprimes q (List.mem_cons_of_mem _ hq))
     obtain ⟨ψ, hψ_mon, hψ_irr, hψ_deg⟩ := @exists_monic_irred_zmod p d hp_fact hd
-    obtain ⟨hΨ_mon, hΨ_deg, hΨ_map⟩ := @liftMonicZMod_monic_and_deg p d hp_fact hd ψ hψ_mon hψ_deg
+    obtain ⟨hΨ_mon, hΨ_deg, hΨ_map⟩ := @liftMonicZMod_monic_and_deg p d hp_fact ψ hψ_mon hψ_deg
     set Ψ := liftMonicZMod p d ψ
     set Q : ℕ := rest.prod
     have hcop : Nat.Coprime Q p := by
@@ -214,7 +203,7 @@ lemma exists_crt_monic_irred_int_poly {d : ℕ} (hd : 0 < d) :
           coeff_eq_zero_of_natDegree_lt (by omega), sub_self, mul_zero]
     have hdeg_lt : (C u * (Ψ - Φ₀)).degree < Φ₀.degree := by
       rw [degree_eq_natDegree hmon₀.ne_zero, hdeg₀]
-      exact degree_lt_of_coeff_eq_zero hd hdiff_coeff
+      exact (degree_lt_iff_coeff_zero (C u * (Ψ - Φ₀)) d).mpr hdiff_coeff
     refine ⟨Φ, hmon₀.add_of_left hdeg_lt,
       by rw [natDegree_add_eq_left_of_degree_lt hdeg_lt, hdeg₀], fun q hq hq_fact => ?_⟩
     rcases List.mem_cons.mp hq with rfl | hq_rest

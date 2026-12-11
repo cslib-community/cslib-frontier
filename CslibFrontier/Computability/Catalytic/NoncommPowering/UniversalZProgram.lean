@@ -11,8 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Catalytic.NoncommPowering.LowerBound -- shake: keep
 public import CslibFrontier.Computability.Catalytic.NoncommPowering.GraySylvesterProg
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Tactic.Ring
 
 /-!
@@ -107,10 +105,7 @@ private lemma bckls14CacheProg_props (k : ℕ) (sgn : ℤ) :
       set st := evalProgInAlg x (bckls14CacheProg k sgn n (Nat.le_of_succ_le hn)) regs
       have hev_shear :
           evalShearInAlg (MonoidAlgebra.single w sgn) st = sgn • (regs 1) ^ (n + 1) := by
-        unfold evalShearInAlg
-        rw [MonoidAlgebra.lift_single, zsmul_eq_mul, zsmul_eq_mul,
-          freeMonoid_lift_replicate (fun u : OtherReg (k + 1) dst => st u.val) src_other (n + 1)]
-        simp [src_other, h1]
+        simp [evalShearInAlg, w, FreeMonoid.lift_ofList, src_other, h1, zsmul_eq_mul]
       rw [hev_shear]
       refine ⟨by rw [Function.update_of_ne (fin_k2_zero_ne_add_two k n dst.isLt), h0],
         by rw [Function.update_of_ne (fin_k2_one_ne_add_two k n dst.isLt), h1], fun j => ?_⟩
@@ -199,11 +194,12 @@ private lemma bckls14Prog_cleanlyComputesPowInAlg (k : ℕ) (R : Type*) [CommRin
     congr 1
     · cases b
       · simp
-      · simp only [↓reduceIte, MonoidAlgebra.lift_single, freeMonoid_lift_replicate, zsmul_eq_mul]
+      · simp only [↓reduceIte, MonoidAlgebra.lift_single, FreeMonoid.lift_ofList,
+          List.map_replicate, List.prod_replicate, zsmul_eq_mul]
     · refine Finset.sum_congr rfl fun j _ => ?_
       simp only [MonoidAlgebra.lift_single, FreeMonoid.ofList_append, map_mul,
-        freeMonoid_lift_replicate, FreeMonoid.ofList_singleton, FreeMonoid.lift_eval_of,
-        zsmul_eq_mul]
+        FreeMonoid.lift_ofList, List.map_replicate, List.prod_replicate,
+        FreeMonoid.ofList_singleton, FreeMonoid.lift_eval_of, zsmul_eq_mul]
   rcases hBlk1 x tau with ⟨hst3_0, hst3_1, hst3_c⟩
   set st3 := evalProgInAlg x (bckls14CacheBlock k 1) tau
   set st4 := evalInstrInAlg x (bckls14OutShear k true 1) st3

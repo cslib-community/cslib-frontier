@@ -13,7 +13,6 @@ public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Catalytic.NoncommPowering.MonicPolyCRT
 import CslibFrontier.Computability.Catalytic.NoncommPowering.SylvesterCRT
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Tactic.Abel
 import Mathlib.Tactic.Ring
 
@@ -135,19 +134,8 @@ private lemma evalShear_single_tupleOtherWord {R : Type*} [Ring R] {k d : ℕ}
     (idx : Fin k → Fin d) (w : ℤ) (regs : Fin (d + 1) → R) :
     evalShearInAlg (MonoidAlgebra.single (tupleOtherWord idx) w) regs =
       w • (List.ofFn fun i : Fin k => regs (idx i).succ).prod := by
-  unfold evalShearInAlg tupleOtherWord
-  rw [MonoidAlgebra.lift_single, zsmul_eq_mul, zsmul_eq_mul]
-  congr 1
-  have hlift : ∀ l : List (OtherReg d 0),
-      FreeMonoid.lift (fun u : OtherReg d 0 => regs u.val) (FreeMonoid.ofList l) =
-        (l.map fun u => regs u.val).prod := by
-    intro l
-    induction l with
-    | nil => rfl
-    | cons u rest ih =>
-      rw [FreeMonoid.ofList_cons, map_mul, FreeMonoid.lift_eval_of, List.map_cons,
-        List.prod_cons, ih]
-  simp only [hlift, List.map_ofFn, Function.comp_def, workOtherReg]
+  simp [evalShearInAlg, tupleOtherWord, FreeMonoid.lift_ofList, List.map_ofFn,
+    Function.comp_def, workOtherReg, zsmul_eq_mul]
 
 /-- Epoch `u` shear instruction on passive output `R_0` (`Section 5`). -/
 private def grayEpochShear {k d : ℕ} (weight : ℕ → ℤ) : RegInstr ℤ d :=
@@ -482,6 +470,15 @@ private lemma graySylvesterProg_cleanlyComputesPowInAlg {k d : ℕ}
   refine ⟨?_, hWork_r⟩
   rw [hOut_r, hOut_w]
   congr 1
+  let branchSum (mask : Fin k → Bool)
+      (tauChoice : { i : Fin k // mask i = false } → Fin d)
+      (f : Fin (k + 1) → ℕ → ℤ) : ℤ :=
+    ∑ u : Fin (k + 1), ∑ xChoice : { i : Fin k // mask i = true } → Fin d,
+      (∏ i : { i : Fin k // mask i = true },
+        ((Bool.toNat (((grayCode d)[u.val]'(lt_of_lt_of_le u.isLt hk_lt))
+          (xChoice i)) : ℕ) : ℤ)) *
+      f u ((∑ i : { i : Fin k // mask i = false }, (tauChoice i).val) +
+        (∑ i : { i : Fin k // mask i = true }, (xChoice i).val))
   have hexp : (∑ v : Fin (k + 1), ∑ idx : Fin k → Fin d,
       (wFn v (∑ i : Fin k, (idx i).val)) •
         (List.ofFn fun i : Fin k =>
@@ -489,12 +486,7 @@ private lemma graySylvesterProg_cleanlyComputesPowInAlg {k d : ℕ}
             ((Bool.toNat (((grayCode d)[v.val]'(by omega)) (idx i)) : ℕ) : ℤ) • x).prod) =
       ∑ mask : Fin k → Bool,
         ∑ tauChoice : { i : Fin k // mask i = false } → Fin d,
-          (∑ u : Fin (k + 1), ∑ xChoice : { i : Fin k // mask i = true } → Fin d,
-            (∏ i : { i : Fin k // mask i = true },
-              ((Bool.toNat (((grayCode d)[u.val]'(lt_of_lt_of_le u.isLt hk_lt))
-                (xChoice i)) : ℕ) : ℤ)) *
-            wFn u ((∑ i : { i : Fin k // mask i = false }, (tauChoice i).val) +
-              (∑ i : { i : Fin k // mask i = true }, (xChoice i).val))) •
+          branchSum mask tauChoice wFn •
             (List.ofFn fun i : Fin k =>
               if h : mask i = true then x
               else tau (tauChoice ⟨i, Bool.eq_false_iff.mpr h⟩).succ).prod := by
@@ -505,6 +497,7 @@ private lemma graySylvesterProg_cleanlyComputesPowInAlg {k d : ℕ}
     refine Finset.sum_congr rfl fun mask _ => ?_
     conv_lhs => rw [← Equiv.sum_comp (splitIdxEquiv mask), Fintype.sum_prod_type]
     refine Finset.sum_congr rfl fun tauChoice _ => ?_
+    dsimp only [branchSum]
     rw [Finset.sum_comm, Finset.sum_smul]
     refine Finset.sum_congr rfl fun u _ => ?_
     rw [Finset.sum_smul]
@@ -535,31 +528,15 @@ private lemma graySylvesterProg_cleanlyComputesPowInAlg {k d : ℕ}
   rw [hexp]
   have hmask_eval : ∀ (mask : Fin k → Bool)
       (tauChoice : { i : Fin k // mask i = false } → Fin d),
-      (∑ u : Fin (k + 1), ∑ xChoice : { i : Fin k // mask i = true } → Fin d,
-        (∏ i : { i : Fin k // mask i = true },
-          ((Bool.toNat (((grayCode d)[u.val]'(lt_of_lt_of_le u.isLt hk_lt))
-            (xChoice i)) : ℕ) : ℤ)) *
-        wFn u ((∑ i : { i : Fin k // mask i = false }, (tauChoice i).val) +
-          (∑ i : { i : Fin k // mask i = true }, (xChoice i).val))) =
-      if ∀ i : Fin k, mask i = true then 1 else 0 := by
+      branchSum mask tauChoice wFn = if ∀ i : Fin k, mask i = true then 1 else 0 := by
     intro mask tauChoice
-    have hlin : (∑ u : Fin (k + 1), ∑ xChoice : { i : Fin k // mask i = true } → Fin d,
-        (∏ i : { i : Fin k // mask i = true },
-          ((Bool.toNat (((grayCode d)[u.val]'(lt_of_lt_of_le u.isLt hk_lt))
-            (xChoice i)) : ℕ) : ℤ)) *
-        wFn u ((∑ i : { i : Fin k // mask i = false }, (tauChoice i).val) +
-          (∑ i : { i : Fin k // mask i = true }, (xChoice i).val))) =
-        a₁ * (∑ u : Fin (k + 1), ∑ xChoice : { i : Fin k // mask i = true } → Fin d,
-          (∏ i, ((Bool.toNat (((grayCode d)[u.val]'(lt_of_lt_of_le u.isLt hk_lt))
-            (xChoice i)) : ℕ) : ℤ)) *
-          ((lamPoly1 u * X ^ ((∑ i, (tauChoice i).val) + (∑ i, (xChoice i).val))) %ₘ Φ₁).coeff 0) +
-        a₂ * (∑ u : Fin (k + 1), ∑ xChoice : { i : Fin k // mask i = true } → Fin d,
-          (∏ i, ((Bool.toNat (((grayCode d)[u.val]'(lt_of_lt_of_le u.isLt hk_lt))
-            (xChoice i)) : ℕ) : ℤ)) *
-          ((lamPoly2 u * X ^ ((∑ i, (tauChoice i).val) +
-            (∑ i, (xChoice i).val))) %ₘ Φ₂).coeff 0) := by
-      sum_ring [wFn]
-    rw [hlin, single_branch_mask_sum hd hk_lt hΦ₁_mon hΦ₁_deg hLag₁ mask tauChoice,
+    have hlin : branchSum mask tauChoice wFn =
+        a₁ * branchSum mask tauChoice (fun u S => ((lamPoly1 u * X ^ S) %ₘ Φ₁).coeff 0) +
+        a₂ * branchSum mask tauChoice (fun u S => ((lamPoly2 u * X ^ S) %ₘ Φ₂).coeff 0) := by
+      sum_ring [branchSum, wFn]
+    rw [hlin]
+    dsimp only [branchSum]
+    rw [single_branch_mask_sum hd hk_lt hΦ₁_mon hΦ₁_deg hLag₁ mask tauChoice,
       single_branch_mask_sum hd hk_lt hΦ₂_mon hΦ₂_deg hLag₂ mask tauChoice]
     split_ifs <;> [exact hbez; ring]
   simp_rw [hmask_eval]

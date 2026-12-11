@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Catalytic.NoncommPowering.ModAugLowerBound
-import Mathlib.Algebra.BigOperators.Ring.Finset
 
 /-!
 # Section 4b: All-`C` Lower Bound `Thm 34.3` & Finite-Dimensional Matrix Obstruction `Cor 34.4`

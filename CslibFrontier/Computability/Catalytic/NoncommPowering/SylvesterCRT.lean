@@ -15,13 +15,8 @@ public import Mathlib.Data.Nat.Log
 public import Mathlib.RingTheory.AdjoinRoot
 import CslibFrontier.Computability.Catalytic.NoncommPowering.MonicPolyCRT
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Associated
 import Mathlib.Algebra.Field.ZMod
-import Mathlib.Data.Int.GCD
-import Mathlib.Data.Nat.Factors
 import Mathlib.Data.Nat.Prime.Int
-import Mathlib.LinearAlgebra.Matrix.Adjugate
-import Mathlib.RingTheory.PrincipalIdealDomain
 import Mathlib.Tactic.Ring
 
 /-!
@@ -59,7 +54,7 @@ lemma modByMonic_eq_iff_mk_eq {R : Type*} [CommRing R] {Φ P Q : R[X]} (hΦ : Φ
       AdjoinRoot.mk_leftInverse hΦ, AdjoinRoot.mk_leftInverse hΦ] at this
   · exact congrArg (AdjoinRoot.modByMonicHom hΦ) h
 
-private lemma mk_mul_sum_basis {R : Type*} [CommRing R] {d : ℕ} (hd : 0 < d)
+private lemma mk_mul_sum_basis {R : Type*} [CommRing R] {d : ℕ}
     {Φ : R[X]} (hΦ : Φ.Monic) (hdeg : Φ.natDegree = d) (δ : R[X]) (v : Fin d → R) :
     AdjoinRoot.mk Φ (δ * ∑ j : Fin d, C (v j) * X ^ j.val) =
       AdjoinRoot.mk Φ (∑ i : Fin d, C (∑ j : Fin d, mulMat Φ δ d i j * v j) * X ^ i.val) := by
@@ -69,11 +64,11 @@ private lemma mk_mul_sum_basis {R : Type*} [CommRing R] {d : ℕ} (hd : 0 < d)
       ∑ i : Fin d, AdjoinRoot.mk Φ (C (v j) * (C (mulMat Φ δ d i j) * X ^ i.val)) := by
     intro j
     have hexp : (δ * X ^ j.val) %ₘ Φ = ∑ i : Fin d, C (mulMat Φ δ d i j) * X ^ i.val :=
-      poly_eq_sum_fin_of_natDegree_lt fun m hm => modByMonic_coeff_ge_zero hd hΦ hdeg _ hm
+      poly_eq_sum_fin_of_natDegree_lt fun m hm => modByMonic_coeff_ge_zero hΦ hdeg _ hm
     have hmk : AdjoinRoot.mk Φ (δ * X ^ j.val) =
         AdjoinRoot.mk Φ (∑ i : Fin d, C (mulMat Φ δ d i j) * X ^ i.val) :=
       (modByMonic_eq_iff_mk_eq hΦ).mp (by
-        rw [hexp, modByMonic_eq_self_of_coeff_ge_zero hd hΦ hdeg fun m hm => by
+        rw [hexp, modByMonic_eq_self_of_coeff_ge_zero hΦ hdeg fun m hm => by
           rw [coeff_sum_C_mul_X_pow]
           simp [show ¬ m < d by omega]])
     have hcomm : δ * (C (v j) * X ^ j.val) = C (v j) * (δ * X ^ j.val) := by ring
@@ -85,24 +80,24 @@ private lemma mk_mul_sum_basis {R : Type*} [CommRing R] {d : ℕ} (hd : 0 < d)
   congr 1
   sum_ring [map_sum, map_mul]
 
-private lemma mulMat_mul {R : Type*} [CommRing R] {d : ℕ} (hd : 0 < d)
+private lemma mulMat_mul {R : Type*} [CommRing R] {d : ℕ}
     {Φ : R[X]} (hΦ : Φ.Monic) (hdeg : Φ.natDegree = d) (δ₁ δ₂ : R[X]) :
     mulMat Φ (δ₁ * δ₂) d = mulMat Φ δ₁ d * mulMat Φ δ₂ d := by
   ext i k
   have hcol : (δ₂ * X ^ k.val) %ₘ Φ = ∑ j : Fin d, C (mulMat Φ δ₂ d j k) * X ^ j.val :=
-    poly_eq_sum_fin_of_natDegree_lt fun m hm => modByMonic_coeff_ge_zero hd hΦ hdeg _ hm
+    poly_eq_sum_fin_of_natDegree_lt fun m hm => modByMonic_coeff_ge_zero hΦ hdeg _ hm
   have hmk₂ : AdjoinRoot.mk Φ (δ₂ * X ^ k.val) =
       AdjoinRoot.mk Φ (∑ j : Fin d, C (mulMat Φ δ₂ d j k) * X ^ j.val) := by
     rw [← hcol, ← AdjoinRoot.modByMonicHom_mk hΦ, AdjoinRoot.mk_leftInverse hΦ]
   have hmk : AdjoinRoot.mk Φ ((δ₁ * δ₂) * X ^ k.val) =
       AdjoinRoot.mk Φ
         (∑ r : Fin d, C (∑ j : Fin d, mulMat Φ δ₁ d r j * mulMat Φ δ₂ d j k) * X ^ r.val) := by
-    rw [mul_assoc, map_mul, hmk₂, ← map_mul, mk_mul_sum_basis hd hΦ hdeg]
+    rw [mul_assoc, map_mul, hmk₂, ← map_mul, mk_mul_sum_basis hΦ hdeg]
   have hmod := (modByMonic_eq_iff_mk_eq hΦ).mpr hmk
   have hrhs : (∑ r : Fin d,
       C (∑ j : Fin d, mulMat Φ δ₁ d r j * mulMat Φ δ₂ d j k) * X ^ r.val) %ₘ Φ =
       ∑ r : Fin d, C (∑ j : Fin d, mulMat Φ δ₁ d r j * mulMat Φ δ₂ d j k) * X ^ r.val :=
-    modByMonic_eq_self_of_coeff_ge_zero hd hΦ hdeg fun m hm => by
+    modByMonic_eq_self_of_coeff_ge_zero hΦ hdeg fun m hm => by
       rw [coeff_sum_C_mul_X_pow]
       simp [show ¬ m < d by omega]
   rw [hrhs] at hmod
@@ -114,9 +109,8 @@ private lemma mulMat_one {R : Type*} [CommRing R] {d : ℕ}
     {Φ : R[X]} (hΦ : Φ.Monic) (hdeg : Φ.natDegree = d) :
     mulMat Φ 1 d = 1 := by
   ext i k
-  have hd : 0 < d := Nat.zero_lt_of_lt k.isLt
   have hmod : (X ^ k.val : R[X]) %ₘ Φ = X ^ k.val :=
-    modByMonic_eq_self_of_coeff_ge_zero hd hΦ hdeg fun m hm => by
+    modByMonic_eq_self_of_coeff_ge_zero hΦ hdeg fun m hm => by
       rw [coeff_X_pow, ite_eq_right_iff.mpr fun h => (by omega : m ≠ k.val) h |>.elim]
   have hik : (i.val = k.val) ↔ (i = k) := ⟨Fin.ext, congrArg Fin.val⟩
   simp [mulMat, hmod, coeff_X_pow, hik, Matrix.one_apply]
@@ -139,7 +133,7 @@ private lemma bezoutInvPoly_modByMonic {R : Type*} [CommRing R]
     (δ * bezoutInvPoly Φ δ d hd) %ₘ Φ = C (mulMat Φ δ d).det := by
   have hmk : AdjoinRoot.mk Φ (δ * bezoutInvPoly Φ δ d hd) =
       AdjoinRoot.mk Φ (C (mulMat Φ δ d).det) := by
-    rw [bezoutInvPoly, mk_mul_sum_basis hd hΦ hdeg]
+    rw [bezoutInvPoly, mk_mul_sum_basis hΦ hdeg]
     congr 1
     have hmul : ∀ i : Fin d,
         (∑ j : Fin d, mulMat Φ δ d i j * Matrix.adjugate (mulMat Φ δ d) j ⟨0, hd⟩) =
@@ -166,7 +160,7 @@ private lemma mulMat_map {R S : Type*} [CommRing R] [CommRing S] (f : R →+* S)
   simp only [RingHom.mapMatrix_apply, Matrix.map_apply, mulMat, Matrix.of_apply,
     ← coeff_map, map_modByMonic _ hΦ, Polynomial.map_mul, Polynomial.map_pow, map_X]
 
-private lemma mulMat_det_ne_zero_of_irred {K : Type*} [Field K] {d : ℕ} (hd : 0 < d)
+private lemma mulMat_det_ne_zero_of_irred {K : Type*} [Field K] {d : ℕ}
     {ψ δ : K[X]} (hψ_mon : ψ.Monic) (hψ_irr : Irreducible ψ) (hψ_deg : ψ.natDegree = d)
     (hδ_ne : δ ≠ 0) (hδ_deg : δ.natDegree < d) :
     (mulMat ψ δ d).det ≠ 0 := by
@@ -175,7 +169,7 @@ private lemma mulMat_det_ne_zero_of_irred {K : Type*} [Field K] {d : ℕ} (hd : 
   have hmk1 : AdjoinRoot.mk ψ (δ * V) = AdjoinRoot.mk ψ 1 :=
     AdjoinRoot.mk_eq_mk.mpr ⟨-U, by linear_combination hUV⟩
   have hprod : mulMat ψ δ d * mulMat ψ V d = 1 := by
-    rw [← mulMat_mul hd hψ_mon hψ_deg, mulMat_congr_mk hψ_mon hmk1, mulMat_one hψ_mon hψ_deg]
+    rw [← mulMat_mul hψ_mon hψ_deg, mulMat_congr_mk hψ_mon hmk1, mulMat_one hψ_mon hψ_deg]
   intro hdet0
   have h1 := congrArg Matrix.det hprod
   rw [Matrix.det_mul, hdet0, zero_mul, Matrix.det_one] at h1
@@ -298,7 +292,7 @@ private theorem modular_lagrange_for_phi {k d : ℕ} (hd : 0 < d)
           ((γ u - γ v).map (Int.castRingHom (ZMod p))) d).det := by
       change (Int.castRingHom (ZMod p)) (mulMat Φ (γ u - γ v) d).det = _
       rw [RingHom.map_det, mulMat_map _ hΦ_mon]
-    exact mulMat_det_ne_zero_of_irred hd hΦp_mon hΦp_irr hΦp_deg hδ_ne hδ_deg (hmap.symm.trans h0)
+    exact mulMat_det_ne_zero_of_irred hΦp_mon hΦp_irr hΦp_deg hδ_ne hδ_deg (hmap.symm.trans h0)
   have hM_not_dvd : ∀ (p : ℕ) [Fact p.Prime],
       Irreducible (Φ.map (Int.castRingHom (ZMod p))) → ¬ ((p : ℤ) ∣ M) := by
     intro p hp_fact hΦp_irr hdvd
@@ -327,8 +321,7 @@ private theorem modular_lagrange_for_phi {k d : ℕ} (hd : 0 < d)
       ∀ v ∈ (Finset.univ : Finset (Fin (k + 1))), u ≠ v →
       ∀ z : A, (x_node u - x_node v) * z = 0 → z = 0 := fun u _ v _ huv z hz =>
     adjoinRoot_int_smul_eq_zero hΦ_mon (hr_ne huv) (by
-      rw [← hbez_A]
-      linear_combination b_pair u v * hz)
+      rw [← hbez_A, mul_comm (x_node u - x_node v), mul_assoc, hz, mul_zero])
   let L_poly : Fin (k + 1) → A[X] := fun u =>
     C (M_other u : A) * ∏ v ∈ Finset.univ.erase u, (C (b_pair u v) * (X - C (x_node v)))
   let H_q : A[X] := (∑ u : Fin (k + 1), L_poly u * C (x_node u ^ q)) - C (M : A) * X ^ q
@@ -349,8 +342,8 @@ private theorem modular_lagrange_for_phi {k d : ℕ} (hd : 0 < d)
         Finset.prod_eq_zero (Finset.mem_erase.mpr ⟨hwu, Finset.mem_univ w⟩) (by simp), mul_zero]
   have hHq_roots : ∀ w ∈ (Finset.univ : Finset (Fin (k + 1))), H_q.eval (x_node w) = 0 :=
     fun w _ => by
-      dsimp [H_q]
-      simp [eval_finsetSum, hL_eval]
+      simp only [H_q, eval_sub, eval_finsetSum, eval_mul, eval_C, eval_pow, eval_X, hL_eval,
+        ite_mul, zero_mul, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte, sub_self]
   have hHq_high_zero : ∀ m : ℕ, k < m → H_q.coeff m = 0 := fun m hm => by
     dsimp [H_q]
     rw [finsetSum_coeff, coeff_C_mul, coeff_X_pow,
@@ -390,8 +383,7 @@ private theorem modular_lagrange_for_phi {k d : ℕ} (hd : 0 < d)
         map_mul, map_prod]
       simp [b_pair, M_other]
     dsimp [L_poly]
-    rw [mul_comm, coeff_C_mul, coeff_C_mul, htop, map_mul, map_pow, hΛmk]
-    ring
+    rw [mul_comm, coeff_C_mul, coeff_C_mul, htop, map_mul, map_pow, hΛmk, mul_comm]
   rw [hsum_top, show ((M : A) * if k = q then 1 else 0) =
       AdjoinRoot.mk Φ (if q = k then C M else 0) by
     by_cases h : q = k <;> simp [h, Ne.symm]] at hcoeff_k

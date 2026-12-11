@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Catalytic.NoncommPowering.Basic
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Tactic.Abel
 
 /-!
@@ -318,15 +317,20 @@ lemma modAugEq_algHom {Φ : FreeAlg K m →ₐ[K] FreeAlg K m}
   rw [← map_sub]
   exact algHom_preserves_inAugPow hX hTau h
 
-/-- If `Φ` shifts every generator by an element of `𝔪^{d+1}` and sends generators into `𝔪`, then
+/-- If `Φ` shifts every generator by an element of `𝔪^{d+1}`, then
     `Φ(of w) - of w ∈ 𝔪^{|w| + d}` for every word `w`. -/
 lemma algHom_word_sub_inAugPow {Φ : FreeAlg K m →ₐ[K] FreeAlg K m} {d : ℕ}
-    (hX1 : InAugPow 1 (Φ (genX K m))) (hTau1 : ∀ j, InAugPow 1 (Φ (genTau K j)))
     (hXd : InAugPow (d + 1) (Φ (genX K m) - genX K m))
     (hTaud : ∀ j, InAugPow (d + 1) (Φ (genTau K j) - genTau K j))
     (w : Word m) :
     InAugPow (wordLen w + d)
       (Φ (MonoidAlgebra.of K (Word m) w) - MonoidAlgebra.of K (Word m) w) := by
+  have hX1 : InAugPow 1 (Φ (genX K m)) := by
+    rw [show Φ (genX K m) = (Φ (genX K m) - genX K m) + genX K m by abel]
+    exact inAugPow_add (inAugPow_mono (by omega) hXd) inAugPow_genX
+  have hTau1 : ∀ j, InAugPow 1 (Φ (genTau K j)) := fun j => by
+    rw [show Φ (genTau K j) = (Φ (genTau K j) - genTau K j) + genTau K j by abel]
+    exact inAugPow_add (inAugPow_mono (by omega) (hTaud j)) (inAugPow_genTau j)
   induction w using FreeMonoid.mulRecOn with
   | one =>
     rw [map_one, map_one, sub_self]
@@ -356,7 +360,6 @@ lemma algHom_word_sub_inAugPow {Φ : FreeAlg K m →ₐ[K] FreeAlg K m} {d : ℕ
 /-- Lifted shift lemma: under the hypotheses of `algHom_word_sub_inAugPow`, `Φ P - P ∈ 𝔪^{q + d}`
     whenever `P ∈ 𝔪^q`. -/
 lemma algHom_sub_inAugPow {Φ : FreeAlg K m →ₐ[K] FreeAlg K m} {d q : ℕ}
-    (hX1 : InAugPow 1 (Φ (genX K m))) (hTau1 : ∀ j, InAugPow 1 (Φ (genTau K j)))
     (hXd : InAugPow (d + 1) (Φ (genX K m) - genX K m))
     (hTaud : ∀ j, InAugPow (d + 1) (Φ (genTau K j) - genTau K j))
     {P : FreeAlg K m} (hP : InAugPow q P) : InAugPow (q + d) (Φ P - P) := by
@@ -372,7 +375,7 @@ lemma algHom_sub_inAugPow {Φ : FreeAlg K m →ₐ[K] FreeAlg K m} {d q : ℕ}
   rw [MonoidAlgebra.single_eq_algebraMap_mul_of, map_mul, AlgHom.commutes, ← mul_sub,
     ← Algebra.smul_def]
   exact inAugPow_smul _ (inAugPow_mono (by omega)
-    (algHom_word_sub_inAugPow hX1 hTau1 hXd hTaud w))
+    (algHom_word_sub_inAugPow hXd hTaud w))
 
 lemma algHom_modAugEq_of_gen {q : ℕ} {Φ₁ Φ₂ : FreeAlg K m →ₐ[K] FreeAlg K m}
     (hX : ModAugEq q (Φ₁ (genX K m)) (Φ₂ (genX K m)))
@@ -484,7 +487,7 @@ lemma isPureTau_mul {A B : FreeAlg K m} (hA : IsPureTau A) (hB : IsPureTau B) :
   rw [FreeMonoid.toList_mul, List.mem_append, not_or]
   exact ⟨hA w₁ hw₁, hB w₂ hw₂⟩
 
-lemma algHom_eq_on_isPureTau {A : Type*} [Ring A] [Algebra K A]
+private lemma algHom_eq_on_isPureTau {A : Type*} [Ring A] [Algebra K A]
     {Φ₁ Φ₂ : FreeAlg K m →ₐ[K] A}
     (hTau : ∀ j : Fin (m + 1), Φ₁ (genTau K j) = Φ₂ (genTau K j))
     {P : FreeAlg K m} (hP : IsPureTau P) : Φ₁ P = Φ₂ P := by

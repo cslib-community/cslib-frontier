@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Catalytic.NoncommPowering.Basic
-import Mathlib.Algebra.BigOperators.Ring.Finset
 
 /-!
 # Section 5 (Support): Ring-Generic Register-Program Execution & Scalar Transport
@@ -20,7 +19,6 @@ register programs (`RegProg`), depending only on `NoncommPowering.Basic`:
 - Passivity and unit-call closure lemmas, including the type-level bypass `isPassive_shear_zero`
   (any shear targeting `R_0` is automatically passive because `OtherReg m 0` excludes `0`),
 - Linear register shears (`linRegShear`, `eval_linRegShear`, `linRegShear_isPassive`),
-- Monoid-lift power helper `freeMonoid_lift_replicate`,
 - Scalar transport `mapProgInt` from `ℤ`-programs to arbitrary commutative rings `K`.
 -/
 
@@ -89,14 +87,6 @@ lemma isUnitCall_call {K : Type*} [CommRing K] {m : ℕ} (dst : Fin (m + 1)) {la
     RegProg.IsUnitCall ([RegInstr.call dst lam] : RegProg K m) :=
   fun _ hI => (List.mem_singleton.mp hI) ▸ hlam
 
-/-- Lifting a repeated single-letter word through `FreeMonoid.lift` produces a power. -/
-lemma freeMonoid_lift_replicate {α M : Type*} [Monoid M] (f : α → M) (a : α) :
-    ∀ n : ℕ, FreeMonoid.lift f (FreeMonoid.ofList (List.replicate n a)) = (f a) ^ n
-  | 0 => by simp
-  | n + 1 => by
-    rw [List.replicate_succ, FreeMonoid.ofList_cons, map_mul, FreeMonoid.lift_eval_of,
-      freeMonoid_lift_replicate f a n, pow_succ']
-
 /-! ### 2. Linear Register Shears and `ℤ`-Algebra Uniqueness -/
 
 /-- Embed work register `j : Fin d` into `OtherReg d 0 = {r : Fin (d + 1) // r ≠ 0}`. -/
@@ -161,7 +151,7 @@ lemma cleanlyComputesPowInAlg_int_inst {A : Type*} [Ring A] (inst : Algebra ℤ 
 @[expose] def mapProgInt (K : Type*) [CommRing K] {m : ℕ} (P : RegProg ℤ m) : RegProg K m :=
   P.map (mapInstrInt K)
 
-lemma evalShearInAlg_mapShearPolyInt (K A : Type*) [CommRing K] [Ring A] [Algebra K A]
+private lemma evalShearInAlg_mapShearPolyInt (K A : Type*) [CommRing K] [Ring A] [Algebra K A]
     {m : ℕ} {dst : Fin (m + 1)} (p : ShearPoly ℤ m dst) (regs : Fin (m + 1) → A) :
     evalShearInAlg (mapShearPolyInt K p) regs = evalShearInAlg p regs := by
   unfold evalShearInAlg mapShearPolyInt

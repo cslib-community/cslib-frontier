@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Catalytic.NoncommPowering.ConcatenationTensor
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Tactic.Abel
 
 /-!
@@ -170,7 +169,8 @@ lemma ctensor_ell0_annihilates_isPureTau {A Ψ : FreeAlg K m →ₗ[K] K}
 /-! ### 2. Unified Endpoint Annihilation (`Lemma 3.1` and Right-Suffix Mirror Twin) -/
 
 private lemma annihilates_unipotent_sigma_of_factor
-    {Ω : FreeAlg K m →ₗ[K] K} (φ : Fin (m + 1) → K) {G : FreeAut K m} (hG : IsUnipotentAut G)
+    {Ω : FreeAlg K m →ₗ[K] K} (hΩ : InLPlus Ω) (φ : Fin (m + 1) → K)
+    {G : FreeAut K m} (hG : IsUnipotentAut G)
     (op : FreeAlg K m → FreeAlg K m → FreeAlg K m)
     (hop_add : ∀ a b c, op (a + b) c = op a c + op b c)
     (hdecomp : ∀ w : Word m, 1 ≤ wordLen w → (none : Sym m) ∉ FreeMonoid.toList w →
@@ -180,18 +180,21 @@ private lemma annihilates_unipotent_sigma_of_factor
     (hlin : ∀ (j : Fin (m + 1)) (W : FreeAlg K m),
       Ω (op (genTau K j + (φ j) • genX K m) W) = 0)
     (haug2 : ∀ (g W : FreeAlg K m), IsPureTau g → InAugPow 2 g → Ω (op g W) = 0)
-    {h : FreeAlg K m} (hPure : IsPureTau h) (hAug1 : InAugPow 1 h) :
+    {h : FreeAlg K m} (hPure : IsPureTau h) :
     Ω (G.hom ((sigmaAut φ).hom h)) = 0 := by
   refine linearFunc_eq_zero_of_support
     (Λ := pullFunc Ω (G.hom.comp (sigmaAut φ).hom)) fun w hw => ?_
-  obtain ⟨j, W, hfac⟩ := hdecomp w (mem_support_wordLen_ge hAug1 hw) (hPure w hw)
-  set g := G.hom (genTau K j) - genTau K j
-  have h1 : G.hom ((sigmaAut φ).hom (genTau K j)) = (genTau K j + (φ j) • genX K m) + g := by
-    simp only [sigmaAut, mkEndo_genTau, map_add, map_smul, G.hom_X, g]
-    abel
-  change Ω (G.hom ((sigmaAut φ).hom (MonoidAlgebra.of K (Word m) w))) = 0
-  rw [hfac, h1, hop_add, map_add, hlin j W,
-    haug2 g W (isPureTau_sub (hG.1.1 j) (isPureTau_genTau j)) (hG.2 j), add_zero]
+  rcases Nat.eq_zero_or_pos (wordLen w) with h0 | hpos
+  · rw [wordLen_eq_zero_iff.mp h0, pullFunc_apply, map_one, map_one]
+    exact hΩ
+  · obtain ⟨j, W, hfac⟩ := hdecomp w hpos (hPure w hw)
+    set g := G.hom (genTau K j) - genTau K j
+    have h1 : G.hom ((sigmaAut φ).hom (genTau K j)) = (genTau K j + (φ j) • genX K m) + g := by
+      simp only [sigmaAut, mkEndo_genTau, map_add, map_smul, G.hom_X, g]
+      abel
+    change Ω (G.hom ((sigmaAut φ).hom (MonoidAlgebra.of K (Word m) w))) = 0
+    rw [hfac, h1, hop_add, map_add, hlin j W,
+      haug2 g W (isPureTau_sub (hG.1.1 j) (isPureTau_genTau j)) (hG.2 j), add_zero]
 
 /-- **`Lemma 3.1` (Universal Left-Prefix Annihilation Law):**
     For any `φ₂ : Fin (m + 1) → K`, unipotent pure-`τ` automorphism `Ĝ₂`, and `Θ ∈ ℒ_+`,
@@ -199,12 +202,13 @@ private lemma annihilates_unipotent_sigma_of_factor
 theorem lemma_3_1_left_prefix_annihilation (φ₂ : Fin (m + 1) → K)
     {G₂ : FreeAut K m} (hG₂ : IsUnipotentAut G₂)
     {Θ : FreeAlg K m →ₗ[K] K} (hΘ : InLPlus Θ)
-    {h : FreeAlg K m} (hPure : IsPureTau h) (hAug1 : InAugPow 1 h) :
+    {h : FreeAlg K m} (hPure : IsPureTau h) (_hAug1 : InAugPow 1 h) :
     let Ω := ctensor (ell (-φ₂)) (ctensor (ell 0) Θ)
     Ω h = 0 ∧ Ω (G₂.hom ((sigmaAut φ₂).hom h)) = 0 := by
   intro Ω
   refine ⟨ctensor_ell0_annihilates_isPureTau (ell_inLPlus _) hΘ hPure, ?_⟩
-  refine annihilates_unipotent_sigma_of_factor φ₂ hG₂ (· * ·) add_mul ?_ ?_ ?_ hPure hAug1
+  refine annihilates_unipotent_sigma_of_factor (ctensor_inLPlus _ _) φ₂ hG₂ (· * ·) add_mul
+    ?_ ?_ ?_ hPure
   · intro w hw1 hnw
     cases w using FreeMonoid.mulCasesOn with
     | one => simp at hw1
@@ -253,11 +257,11 @@ theorem lemma_3_1_left_prefix_annihilation (φ₂ : Fin (m + 1) → K)
 lemma psiChain_annihilates_zero_step (α₀ : Fin (m + 1) → K)
     {G₀ : FreeAut K m} (hG₀ : IsUnipotentAut G₀)
     {Φ_pre : FreeAlg K m →ₗ[K] K} (hΦ : InLPlus Φ_pre)
-    {h : FreeAlg K m} (hPure : IsPureTau h) (hAug1 : InAugPow 1 h) :
+    {h : FreeAlg K m} (hPure : IsPureTau h) :
     ctensor Φ_pre (ctensor (ell 0) (ell (-α₀))) (G₀.hom ((sigmaAut α₀).hom h)) = 0 := by
   rw [← ctensor_assoc hΦ (ell_inLPlus 0) (ell_inLPlus (-α₀))]
-  refine annihilates_unipotent_sigma_of_factor α₀ hG₀ (fun a b => b * a)
-    (fun a b c => mul_add c a b) ?_ ?_ ?_ hPure hAug1
+  refine annihilates_unipotent_sigma_of_factor (ctensor_inLPlus _ _) α₀ hG₀ (fun a b => b * a)
+    (fun a b c => mul_add c a b) ?_ ?_ ?_ hPure
   · intro w hw1 hnw
     obtain ⟨ws, s, rfl⟩ := word_snoc_of_pos hw1
     rw [FreeMonoid.toList_mul, List.mem_append, not_or] at hnw
