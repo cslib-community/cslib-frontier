@@ -424,6 +424,7 @@ import CslibFrontierResults.Entries.PalindromicFactors
 import CslibFrontierResults.Entries.BarendregtBetaConfluence
 import CslibFrontierResults.Entries.UtilityGame
 import CslibFrontierResults.Entries.BlackWhitePebbling
+import CslibFrontierResults.Entries.EarleyRecognition
 import CslibFrontierResults.Entries.GoldenThompson
 import CslibFrontierResults.Entries.HigherTypePolyTime
 import CslibFrontierResults.Entries.FiniteSampleEstimation

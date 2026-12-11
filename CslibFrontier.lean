@@ -540,6 +540,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Ker
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Basic
 public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.CoreEngine
 public import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridProg
+public import CslibFrontier.Algorithms.Lean.Earley.Chart
 public import CslibFrontier.Computability.Complexity.Classes.Ladner.Stages
 public import CslibFrontier.Computability.PCP.Encoded.AssignmentTester.Enumeration
 public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.TrieRep
@@ -3772,6 +3773,7 @@ public import CslibFrontier.Crypto.Protocols.KEM.MLKEM
 public import CslibFrontier.Algorithms.Lean.Huffman.Optimality
 public import CslibFrontier.MachineLearning.Replicable.Composition
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.BasicSolution
+public import CslibFrontier.Algorithms.Lean.Earley.Basic
 public import CslibFrontier.Crypto.Computational.GoldwasserMicali
 public import CslibFrontier.Computability.Distributed.CausalBroadcast.Causal
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Pentagon
