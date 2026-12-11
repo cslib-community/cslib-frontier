@@ -38,7 +38,7 @@ This module establishes:
      to `ApproximatedWithin` and `HasBorderDeterminantalRepresentation`.
 2. **Dual `Matrix` / `GL` linear action on test polynomials ([Grochow2015]):**
    - `testLinearAct A : MvPolynomial (σ →₀ ℕ) K →ₐ[K] MvPolynomial (σ →₀ ℕ) K` and `glTestAct`,
-     reusing `MvPolynomial.linearSubst`.
+     reusing `Cslib.ForMathlib.MvPolynomial.linearSubst`.
    - Exact duality `evalTestAlg_testLinearAct` over every `K`-algebra `R`, and formal left-action
      laws `testLinearAct_one` and `testLinearAct_mul` over every commutative ring `K`.
 3. **Test `G`-modules, separating modules, invariant correspondence, and pullback functoriality
@@ -111,6 +111,7 @@ public section
 namespace Cslib.Circuits.Arithmetic
 
 open Finset MvPolynomial Matrix
+open Cslib.ForMathlib.MvPolynomial (linearSubst linearSubst_one)
 open scoped PowerSeries LaurentSeries
 
 /-! ### Test-polynomial evaluation and border persistence -/

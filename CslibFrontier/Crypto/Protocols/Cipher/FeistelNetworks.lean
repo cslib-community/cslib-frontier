@@ -25,55 +25,60 @@ import Mathlib.Tactic.Ring
 # Block cipher networks: SPNs, unbalanced Feistel networks, periodicity, and Feistel distinguishers
 
 This module complements `CslibFrontier.Crypto.Protocols.Cipher.LubyRackoff` with structural and
-concrete-security results on block cipher networks from [KatzLindell2020] and original extensions:
+concrete-security results on block cipher networks from [KatzLindell2020] (Chapters 7–8 locators
+below not verified at source) and original extensions:
 
-1. **Substitution–permutation networks (SPNs)** ([KatzLindell2020], Section 7.2.1, Proposition 7.3):
+1. **Substitution–permutation networks (SPNs)** ([KatzLindell2020], Section 7.2.1, Proposition 7.3;
+   locator not verified):
    in `Cslib.Crypto.SPN`, key mixing (`spnKeyMixEquiv`), S-box substitution (`spnSubstituteEquiv`),
    sub-block and wire permutations (`spnPermuteEquiv`, `spnBitPermuteEquiv`), single rounds
    (`spnRoundEquiv`), and multi-round SPNs (`spnNetworkEquiv`) are permutations with an explicit
    round-by-round inverse (`spnRoundEquiv_symm`, `spnNetworkEquiv_symm_cons`,
    `bijective_spnNetworkEquiv`).
 2. **Unbalanced Feistel networks** (original construction generalizing the balanced Feistel network
-   of [KatzLindell2020], Section 7.2.2, Proposition 7.4): alternating rounds on `A × B`
-   (`unbalancedFeistelLeftEquiv`, `unbalancedFeistelRightEquiv`), 2- and 4-round networks
+   of [KatzLindell2020], Section 7.2.2, Proposition 7.4; locator not verified): alternating rounds
+   on `A × B` (`unbalancedFeistelLeftEquiv`, `unbalancedFeistelRightEquiv`), 2- and 4-round networks
    (`unbalancedFeistel2`, `unbalancedFeistel4`), agreement with balanced Feistel (`feistel4`), and
    lifting to `Equiv.Perm (BitString n)` for any block length `n` (`unbalancedFeistel4BitString`,
    through the split `BitString.halfSplitEquiv`).
-3. **Degenerate round-function periodicity** ([KatzLindell2020], Exercise 7.10(a),(b)): general
-   periodicity reduction (`feistelNetwork_replicate_mod`), period-2 law for `0 : G → G`
-   (`feistelNetwork_replicate_zero`), and period-3 law for `id : G → G` when `∀ a : G, -a = a`
-   (`feistelNetwork_replicate_id`).
+3. **Degenerate round-function periodicity** ([KatzLindell2020], Exercise 7.10(a),(b); locator not
+   verified): general periodicity reduction (`feistelNetwork_replicate_mod`), period-2 law for
+   `0 : G → G` (`feistelNetwork_replicate_zero`), and period-3 law for `id : G → G` when
+   `∀ a : G, -a = a` (`feistelNetwork_replicate_id`).
 4. **Explicit 1- and 2-round CPA, 3-round repeated-key CPA, and 3-round CCA distinguishers**
-   (attacks from [KatzLindell2020], Section 8.6 and Exercises 8.16–8.18; concrete bounds are
-   original):
+   (attacks from [KatzLindell2020], Section 8.6 and Exercises 8.16–8.18, locator not verified;
+   concrete bounds are original):
    - **Permutation-fiber counts**: the one-, two- and three-point bounds below specialize the
      `k`-point falling-factorial bound `RandomPermutation.card_extPerms_ofFn_mul_descFactorial_le`
      from `CslibFrontier.Languages.Probabilistic.RandomPermutation.ExtPermsCard`.
-   - **1-round CPA** (`feistel1CPAAttack`, [KatzLindell2020], Section 8.6): accepts
-     `feistelRoundEquiv f` w.p. `1`, `randomFunctionGame` w.p. `|G|⁻¹`, and `idealPermGame` w.p.
-     `≤ |G|⁻¹` (original advantage bound `≥ 1 - |G|⁻¹`).
-   - **2-round CPA** (`feistel2CPAAttack`, [KatzLindell2020], Exercise 8.16): accepts
-     `feistelNetwork [f₁, f₂]` w.p. `1` and `idealPermGame` (`|G| ≥ 2`) w.p.
+   - **1-round CPA** (`feistel1CPAAttack`, [KatzLindell2020], Section 8.6; locator not verified):
+     accepts `feistelRoundEquiv f` w.p. `1`, `randomFunctionGame` w.p. `|G|⁻¹`, and `idealPermGame`
+     w.p. `≤ |G|⁻¹` (original advantage bound `≥ 1 - |G|⁻¹`).
+   - **2-round CPA** (`feistel2CPAAttack`, [KatzLindell2020], Exercise 8.16; locator not verified):
+     accepts `feistelNetwork [f₁, f₂]` w.p. `1` and `idealPermGame` (`|G| ≥ 2`) w.p.
      `≤ |G| / (|G| ^ 2 - 1) ≤ 2 / 3` (original bound).
    - **3-round repeated-key (`[f, f, f]`) CPA** (`feistel3RepeatedKeyCPAAttack`, [KatzLindell2020],
-     Exercise 8.18): accepts `feistel3 f f f` (`∀ a : G, -a = a`) w.p. `1` and `idealPermGame`
-     (`|G| ≥ 2`) w.p. `≤ 2 / |G| ^ 2 ≤ 1 / 2` (original bound).
+     Exercise 8.18; locator not verified): accepts `feistel3 f f f` (`∀ a : G, -a = a`) w.p. `1`
+     and `idealPermGame` (`|G| ≥ 2`) w.p. `≤ 2 / |G| ^ 2 ≤ 1 / 2` (original bound).
    - **Sharper permutation-fiber bound for 3-round CCA** (attack from [KatzLindell2020],
-     Exercise 8.17; original bound `idealStrongGame_feistel3CCAAttack_true_le_inv_card_sub_one`,
+     Exercise 8.17, locator not verified; original bound
+     `idealStrongGame_feistel3CCAAttack_true_le_inv_card_sub_one`,
      `le_advantage_feistel3CCAAttack_idealStrongGame_of_two_le_card`): refines the lazy-sampling
      bound on `feistel3CCAAttack l₀ l₁ r₀` to `(|G| + 1) / (|G| ^ 2 - 1) = (|G| - 1)⁻¹`.
 
 ## Implementation notes
 
-In [KatzLindell2020], Section 8.6 and Exercises 8.16–8.18 state the distinguishers against Feistel
-networks instantiated with keyed PRFs `F_{k_i}`. Proving acceptance with probability `1` for every
-fixed tuple of round functions `f₁, f₂, f₃ : G → G` immediately implies acceptance with probability
+In [KatzLindell2020], Section 8.6 and Exercises 8.16–8.18 (locator not verified) state the
+distinguishers against Feistel networks instantiated with keyed PRFs `F_{k_i}`. Proving acceptance
+with probability `1` for every fixed tuple of round functions `f₁, f₂, f₃ : G → G` immediately
+implies acceptance with probability
 `1` under any key distribution (such as the keys of `feistel3Cipher` in `LubyRackoff`).
 
 ## References
 
 * [J. Katz and Y. Lindell, *Introduction to Modern Cryptography*, 3rd ed.][KatzLindell2020],
-  Sections 7.2.1–7.2.2, Propositions 7.3–7.4, Exercise 7.10, Section 8.6, and Exercises 8.16–8.18.
+  Sections 7.2.1–7.2.2, Propositions 7.3–7.4, Exercise 7.10, Section 8.6, and Exercises 8.16–8.18
+  (locator not verified).
 * [D. Boneh and V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023],
   Section 4.5 and Exercise 4.15.
 -/
@@ -150,8 +155,8 @@ def spnKeyMixEquiv (subkey : SPNState boxes G) : Equiv.Perm (SPNState boxes G) w
 @[simp] theorem spnKeyMixEquiv_symm_apply (subkey state : SPNState boxes G) :
     (spnKeyMixEquiv subkey).symm state = state - subkey := rfl
 
-/-- A single round of a substitution–permutation network ([KatzLindell2020], Section 7.2.1):
-mix in `subkey`, apply parallel S-boxes `sboxes`, and apply `mixLayer`. -/
+/-- A single round of a substitution–permutation network ([KatzLindell2020], Section 7.2.1;
+locator not verified): mix in `subkey`, apply parallel S-boxes `sboxes`, and apply `mixLayer`. -/
 def spnRoundEquiv (sboxes : Fin boxes → Equiv.Perm G)
     (mixLayer : Equiv.Perm (SPNState boxes G)) (subkey : SPNState boxes G) :
     Equiv.Perm (SPNState boxes G) :=
@@ -208,9 +213,9 @@ def spnRoundsEquiv (sboxes : Fin boxes → Equiv.Perm G)
   | nil => rfl
   | cons k ks₁ ih => simp only [List.cons_append, spnRoundsEquiv_cons, ih]; rfl
 
-/-- Full substitution–permutation network ([KatzLindell2020], Section 7.2.1, Proposition 7.3):
-execute `spnRoundsEquiv sboxes mixLayer roundKeys` followed by a final post-whitening key-mixing
-step `spnKeyMixEquiv finalKey`. -/
+/-- Full substitution–permutation network ([KatzLindell2020], Section 7.2.1, Proposition 7.3;
+locator not verified): execute `spnRoundsEquiv sboxes mixLayer roundKeys` followed by a final
+post-whitening key-mixing step `spnKeyMixEquiv finalKey`. -/
 def spnNetworkEquiv (sboxes : Fin boxes → Equiv.Perm G)
     (mixLayer : Equiv.Perm (SPNState boxes G)) (roundKeys : List (SPNState boxes G))
     (finalKey : SPNState boxes G) : Equiv.Perm (SPNState boxes G) :=
@@ -236,10 +241,11 @@ theorem spnNetworkEquiv_symm_cons (sboxes : Fin boxes → Equiv.Perm G)
         (spnRoundEquiv sboxes mixLayer k).symm := by
   ext state; simp [spnNetworkEquiv]
 
-/-- **Proposition 7.3 of [KatzLindell2020]**: for any bijective S-boxes `sboxes`, any bijective
-mixing layer `mixLayer`, and any subkey schedule `(roundKeys, finalKey)`, the resulting
-substitution–permutation network `spnNetworkEquiv sboxes mixLayer roundKeys finalKey` is a bijection
-on `SPNState boxes G`. -/
+/-- **Bijectivity of a substitution–permutation network** ([KatzLindell2020], Section 7.2.1,
+Proposition 7.3; locator not verified): for any bijective S-boxes `sboxes`, any bijective mixing
+layer `mixLayer`, and any subkey schedule `(roundKeys, finalKey)`, the resulting
+substitution–permutation network `spnNetworkEquiv sboxes mixLayer roundKeys finalKey` is a
+bijection on `SPNState boxes G`. -/
 theorem bijective_spnNetworkEquiv (sboxes : Fin boxes → Equiv.Perm G)
     (mixLayer : Equiv.Perm (SPNState boxes G)) (roundKeys : List (SPNState boxes G))
     (finalKey : SPNState boxes G) :
@@ -312,8 +318,8 @@ theorem prodComm_trans_unbalancedFeistelLeftEquiv_trans_prodComm [AddGroup A] (f
   ext ⟨b, a⟩ <;> rfl
 
 /-- A balanced Feistel round `feistelRoundEquiv f` ([KatzLindell2020], Section 7.2.2,
-Proposition 7.4) is a left-updating unbalanced round followed by swapping halves
-`Equiv.prodComm G G`. -/
+Proposition 7.4; locator not verified) is a left-updating unbalanced round followed by swapping
+halves `Equiv.prodComm G G`. -/
 theorem feistelRoundEquiv_eq_unbalancedFeistelLeftEquiv_trans_prodComm [AddGroup G] (f : G → G) :
     feistelRoundEquiv f = (unbalancedFeistelLeftEquiv f).trans (Equiv.prodComm G G) := by
   ext ⟨l, r⟩ <;> rfl
@@ -414,9 +420,9 @@ theorem feistelNetwork_replicate_mod {k : ℕ} {f : G → G}
     feistelNetwork (List.replicate 2 (0 : G → G)) = Equiv.refl (G × G) := by
   ext ⟨l, r⟩ <;> simp [List.replicate]
 
-/-- **Period-2 law for zero Feistel rounds** ([KatzLindell2020], Exercise 7.10(a)):
-running `r` Feistel rounds with the identically zero round function `0 : G → G` acts as the
-identity when `r` is even and swaps the two halves `(l, r) ↦ (r, l)` when `r` is odd. -/
+/-- **Period-2 law for zero Feistel rounds** ([KatzLindell2020], Exercise 7.10(a); locator not
+verified): running `r` Feistel rounds with the identically zero round function `0 : G → G` acts as
+the identity when `r` is even and swaps the two halves `(l, r) ↦ (r, l)` when `r` is odd. -/
 theorem feistelNetwork_replicate_zero (r : ℕ) (p : G × G) :
     feistelNetwork (List.replicate r (0 : G → G)) p =
       if r % 2 = 0 then p else p.swap := by
@@ -432,15 +438,15 @@ private theorem add_self_cancel_left_of_neg_eq_self (hneg : ∀ a : G, -a = a) (
 
 /-- Over any group of exponent two (`∀ a : G, -a = a`), three Feistel rounds with the identity
 round function `id : G → G` compose to the identity permutation on `G × G`
-([KatzLindell2020], Exercise 7.10(b)). -/
+([KatzLindell2020], Exercise 7.10(b); locator not verified). -/
 theorem feistelNetwork_replicate_three_id (hneg : ∀ a : G, -a = a) :
     feistelNetwork (List.replicate 3 (id : G → G)) = Equiv.refl (G × G) := by
   ext ⟨l, r⟩ <;>
     simp [List.replicate, feistelRound, add_self_cancel_left_of_neg_eq_self hneg, add_assoc]
 
-/-- **Period-3 law for identity Feistel rounds** ([KatzLindell2020], Exercise 7.10(b)):
-over any group of exponent two (`∀ a : G, -a = a`, such as `BitString n`), running `r` Feistel
-rounds with the identity round function `id : G → G` has period `3`:
+/-- **Period-3 law for identity Feistel rounds** ([KatzLindell2020], Exercise 7.10(b); locator not
+verified): over any group of exponent two (`∀ a : G, -a = a`, such as `BitString n`), running `r`
+Feistel rounds with the identity round function `id : G → G` has period `3`:
 - `r % 3 = 0`: `(l, r') ↦ (l, r')`,
 - `r % 3 = 1`: `(l, r') ↦ (r', l + r')`,
 - `r % 3 = 2`: `(l, r') ↦ (l + r', l)`. -/
@@ -550,7 +556,7 @@ variable {G : Type} [AddGroup G] [Fintype G] [DecidableEq G]
 /-! #### 1-round Feistel CPA distinguisher -/
 
 /-- **The 1-query chosen-plaintext distinguisher against 1-round Feistel** ([KatzLindell2020],
-Section 8.6): query `(l₀, r₀)` to obtain `(v, w)` and accept iff `v = r₀`. -/
+Section 8.6; locator not verified): query `(l₀, r₀)` to obtain `(v, w)` and accept iff `v = r₀`. -/
 def feistel1CPAAttack (l₀ r₀ : G) :
     OracleComp (fun _ : G × G => G × G) Bool := do
   let vw ← OracleComp.query (spec := fun _ : G × G => G × G) (l₀, r₀)
@@ -564,8 +570,8 @@ theorem isQueryBounded_feistel1CPAAttack (l₀ r₀ : G) :
 
 omit [Fintype G] in
 /-- **Every 1-round Feistel network `feistelRoundEquiv f` is accepted with probability `1` by
-`feistel1CPAAttack l₀ r₀`** ([KatzLindell2020], Section 8.6), for any round function
-`f : G → G`. -/
+`feistel1CPAAttack l₀ r₀`** ([KatzLindell2020], Section 8.6; locator not verified), for any round
+function `f : G → G`. -/
 theorem eval_feistelRoundEquiv_feistel1CPAAttack (f : G → G) (l₀ r₀ : G) :
     OracleComp.interpret (fun p => PMF.pure (feistelRoundEquiv f p))
       (feistel1CPAAttack l₀ r₀) = PMF.pure true := by
@@ -625,9 +631,8 @@ theorem le_advantage_feistel1CPAAttack_idealPermGame [Nonempty G] (f : G → G) 
 /-! #### 2-round Feistel CPA distinguisher -/
 
 /-- **The 2-query chosen-plaintext distinguisher against 2-round Feistel** ([KatzLindell2020],
-Exercise 8.16):
-query `(l₀, r₀)` to obtain `(v₀, w₀)`, query `(l₁, r₀)` to obtain `(v₁, w₁)`, and accept iff
-`v₀ - v₁ = l₀ - l₁`. -/
+Exercise 8.16; locator not verified): query `(l₀, r₀)` to obtain `(v₀, w₀)`, query `(l₁, r₀)` to
+obtain `(v₁, w₁)`, and accept iff `v₀ - v₁ = l₀ - l₁`. -/
 def feistel2CPAAttack (l₀ l₁ r₀ : G) :
     OracleComp (fun _ : G × G => G × G) Bool := do
   let vw₀ ← OracleComp.query (spec := fun _ : G × G => G × G) (l₀, r₀)
@@ -643,8 +648,8 @@ theorem isQueryBounded_feistel2CPAAttack (l₀ l₁ r₀ : G) :
 
 omit [Fintype G] in
 /-- **Every 2-round Feistel network `feistelNetwork [f₁, f₂]` is accepted with probability `1` by
-`feistel2CPAAttack l₀ l₁ r₀`** ([KatzLindell2020], Exercise 8.16), for any round functions
-`f₁, f₂ : G → G` and any `l₀, l₁, r₀ : G`. -/
+`feistel2CPAAttack l₀ l₁ r₀`** ([KatzLindell2020], Exercise 8.16; locator not verified), for any
+round functions `f₁, f₂ : G → G` and any `l₀, l₁, r₀ : G`. -/
 theorem eval_feistel2_feistel2CPAAttack (f₁ f₂ : G → G) (l₀ l₁ r₀ : G) :
     OracleComp.interpret (fun p => PMF.pure (feistelNetwork [f₁, f₂] p))
       (feistel2CPAAttack l₀ l₁ r₀) = PMF.pure true := by
@@ -676,8 +681,8 @@ theorem idealPermGame_feistel2CPAAttack_true_le [Nonempty G] {l₀ l₁ : G} (r�
 
 /-- When `l₀ ≠ l₁` and `2 ≤ Fintype.card G`, `feistel2CPAAttack l₀ l₁ r₀` distinguishes any
 2-round Feistel network `feistelNetwork [f₁, f₂]` from `idealPermGame` with advantage at least
-`1 - |G| / (|G| ^ 2 - 1)` (`≥ 1 / 3`; attack from [KatzLindell2020], Exercise 8.16, original
-bound). -/
+`1 - |G| / (|G| ^ 2 - 1)` (`≥ 1 / 3`; attack from [KatzLindell2020], Exercise 8.16, locator not
+verified; original bound). -/
 theorem le_advantage_feistel2CPAAttack_idealPermGame [Nonempty G] (f₁ f₂ : G → G)
     {l₀ l₁ : G} (r₀ : G) (h01 : l₀ ≠ l₁) (hG : 2 ≤ Fintype.card G) :
     1 - (Fintype.card G : ℝ) / ((Fintype.card G : ℝ) ^ 2 - 1) ≤
@@ -691,9 +696,8 @@ theorem le_advantage_feistel2CPAAttack_idealPermGame [Nonempty G] (f₁ f₂ : G
 /-! #### 3-round repeated-key (`[f, f, f]`) Feistel CPA distinguisher -/
 
 /-- **The 2-query chosen-plaintext distinguisher against 3-round Feistel with a repeated round
-function `[f, f, f]`** ([KatzLindell2020], Exercise 8.18):
-query `(x, x)` to obtain `vw`, query `vw.swap = (vw.2, vw.1)` to obtain `lr`, and accept iff
-`lr = (x, x)`. -/
+function `[f, f, f]`** ([KatzLindell2020], Exercise 8.18; locator not verified): query `(x, x)` to
+obtain `vw`, query `vw.swap = (vw.2, vw.1)` to obtain `lr`, and accept iff `lr = (x, x)`. -/
 def feistel3RepeatedKeyCPAAttack (x : G) :
     OracleComp (fun _ : G × G => G × G) Bool := do
   let vw ← OracleComp.query (spec := fun _ : G × G => G × G) (x, x)
@@ -710,7 +714,7 @@ theorem isQueryBounded_feistel3RepeatedKeyCPAAttack (x : G) :
 omit [Fintype G] in
 /-- **Over any group of exponent two (`∀ a : G, -a = a`), every repeated-key 3-round Feistel
 network `feistel3 f f f` is accepted with probability `1` by `feistel3RepeatedKeyCPAAttack x`**
-([KatzLindell2020], Exercise 8.18). -/
+([KatzLindell2020], Exercise 8.18; locator not verified). -/
 theorem eval_feistel3_repeated_feistel3RepeatedKeyCPAAttack
     (hneg : ∀ a : G, -a = a) (f : G → G) (x : G) :
     OracleComp.interpret (fun p => PMF.pure (feistel3 f f f p))
@@ -754,7 +758,7 @@ theorem idealPermGame_feistel3RepeatedKeyCPAAttack_true_le [Nonempty G] (x : G)
 /-- Over any group of exponent two (`∀ a : G, -a = a`) with `2 ≤ Fintype.card G`,
 `feistel3RepeatedKeyCPAAttack x` distinguishes any repeated-key 3-round Feistel network
 `feistel3 f f f` from `idealPermGame` with advantage at least `1 - 2 / |G| ^ 2` (`≥ 1 / 2`; attack
-from [KatzLindell2020], Exercise 8.18, original bound). -/
+from [KatzLindell2020], Exercise 8.18, locator not verified; original bound). -/
 theorem le_advantage_feistel3RepeatedKeyCPAAttack_idealPermGame [Nonempty G]
     (hneg : ∀ a : G, -a = a) (f : G → G) (x : G) (hG : 2 ≤ Fintype.card G) :
     1 - 2 / (Fintype.card G : ℝ) ^ 2 ≤
@@ -769,9 +773,9 @@ theorem le_advantage_feistel3RepeatedKeyCPAAttack_idealPermGame [Nonempty G]
 /-! #### Sharper permutation-fiber bound for the 3-round CCA distinguisher -/
 
 /-- **Sharper permutation-fiber bound for `feistel3CCAAttack`** (attack from [KatzLindell2020],
-Exercise 8.17; original bound): when `l₀ ≠ l₁` and `2 ≤ Fintype.card G`, the true bidirectional
-random-permutation game `idealStrongGame` accepts `feistel3CCAAttack l₀ l₁ r₀` with probability at
-most `(|G| + 1) / (|G| ^ 2 - 1) = (|G| - 1)⁻¹` (`≤ 1 / 2` for `|G| ≥ 3`). -/
+Exercise 8.17, locator not verified; original bound): when `l₀ ≠ l₁` and `2 ≤ Fintype.card G`, the
+true bidirectional random-permutation game `idealStrongGame` accepts `feistel3CCAAttack l₀ l₁ r₀`
+with probability at most `(|G| + 1) / (|G| ^ 2 - 1) = (|G| - 1)⁻¹` (`≤ 1 / 2` for `|G| ≥ 3`). -/
 theorem idealStrongGame_feistel3CCAAttack_true_le_inv_card_sub_one [Nonempty G]
     {l₀ l₁ : G} (r₀ : G) (h01 : l₀ ≠ l₁) (hG : 2 ≤ Fintype.card G) :
     (idealStrongGame (feistel3CCAAttack l₀ l₁ r₀) true).toReal ≤
@@ -817,9 +821,10 @@ theorem idealStrongGame_feistel3CCAAttack_true_le_inv_card_sub_one [Nonempty G]
   field_simp; ring
 
 /-- **Sharper chosen-ciphertext advantage lower bound for `feistel3CCAAttack`** (attack from
-[KatzLindell2020], Exercise 8.17; original bound): when `l₀ ≠ l₁` and `2 ≤ Fintype.card G`,
-`feistel3CCAAttack l₀ l₁ r₀` distinguishes any 3-round Feistel network `feistel3 f₁ f₂ f₃` from
-`idealStrongGame` with advantage at least `1 - (|G| - 1)⁻¹` (`≥ 1 / 2` for `|G| ≥ 3`). -/
+[KatzLindell2020], Exercise 8.17, locator not verified; original bound): when `l₀ ≠ l₁` and
+`2 ≤ Fintype.card G`, `feistel3CCAAttack l₀ l₁ r₀` distinguishes any 3-round Feistel network
+`feistel3 f₁ f₂ f₃` from `idealStrongGame` with advantage at least `1 - (|G| - 1)⁻¹` (`≥ 1 / 2`
+for `|G| ≥ 3`). -/
 theorem le_advantage_feistel3CCAAttack_idealStrongGame_of_two_le_card [Nonempty G]
     (f₁ f₂ f₃ : G → G) {l₀ l₁ : G} (r₀ : G) (h01 : l₀ ≠ l₁) (hG : 2 ≤ Fintype.card G) :
     1 - ((Fintype.card G : ℝ) - 1)⁻¹ ≤

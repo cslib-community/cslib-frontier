@@ -7,8 +7,10 @@ Authors: Vincent Liew
 module
 -- upstream: candidate (Mathlib)
 
-public import CslibFrontier.Foundations.RingTheory.LaurentSeries
+public import CslibFrontier.Init
 public import Mathlib.FieldTheory.Perfect
+public import Mathlib.RingTheory.LaurentSeries
+import CslibFrontier.Foundations.RingTheory.LaurentSeries
 
 /-!
 # Cartier on differentials in one local coordinate
@@ -127,18 +129,20 @@ private theorem coeff_pow_mul_eq_zero (δ η : k⸨X⸩) {m i : ℤ} {n : ℕ}
 
 /-- Applying Cartier after multiplication by a Frobenius power of a Laurent polynomial. -/
 private theorem cartier_laurentPolynomial_pow_mul (D : k[T;T⁻¹]) (η : k⸨X⸩) :
-    cartier p u (LaurentPolynomial.toLaurentSeries D ^ p ^ u * η) =
-      LaurentPolynomial.toLaurentSeries D * cartier p u η := by
+    cartier p u (Cslib.RingTheory.LaurentSeries.ofLaurentPolynomial D ^ p ^ u * η) =
+      Cslib.RingTheory.LaurentSeries.ofLaurentPolynomial D * cartier p u η := by
   have : ExpChar k⸨X⸩ p := expChar_of_injective_ringHom (C : k →+* k⸨X⸩).injective p
   induction D using LaurentPolynomial.induction_on' with
   | add x y hx hy => rw [map_add, add_pow_expChar_pow, add_mul, map_add, hx, hy, add_mul]
   | C_mul_T i c =>
-    have hsingle : LaurentPolynomial.toLaurentSeries (LaurentPolynomial.C c * .T i) =
-        single i c := by
+    have hsingle :
+        Cslib.RingTheory.LaurentSeries.ofLaurentPolynomial (LaurentPolynomial.C c * .T i) =
+          single i c := by
       ext j
       classical
-      rw [LaurentPolynomial.coeff_toLaurentSeries, ← LaurentPolynomial.single_eq_C_mul_T,
-        AddMonoidAlgebra.coeff_single, Finsupp.single_apply, coeff_single]
+      rw [Cslib.RingTheory.LaurentSeries.coeff_ofLaurentPolynomial,
+        ← LaurentPolynomial.single_eq_C_mul_T, AddMonoidAlgebra.coeff_single,
+        Finsupp.single_apply, coeff_single]
       by_cases hij : i = j <;> simp [hij, eq_comm]
     rw [hsingle, cartier_single_pow_mul]
 
@@ -150,8 +154,8 @@ theorem cartier_pow_mul (D η : k⸨X⸩) :
   let q := p ^ u
   let j : ℤ := q * (i + 1) - 1
   let N := max 0 (max (j - η.order + 1) (i - (cartier p u η).order + 1))
-  obtain ⟨P, hP⟩ := exists_laurentPolynomial_coeff_eq D N
-  let D' := LaurentPolynomial.toLaurentSeries P
+  obtain ⟨P, hP⟩ := Cslib.RingTheory.LaurentSeries.exists_laurentPolynomial_agree_lt D N
+  let D' := Cslib.RingTheory.LaurentSeries.ofLaurentPolynomial P
   have hdiff : (N : WithTop ℤ) ≤ (D - D').orderTop := by
     apply le_orderTop_iff_forall.mpr
     intro a ha

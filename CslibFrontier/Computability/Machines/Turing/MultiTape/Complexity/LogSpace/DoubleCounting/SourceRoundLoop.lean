@@ -265,7 +265,7 @@ private theorem member_success_iff (r : Registers κ) (bits : List Bool)
         ControllerVerdict.decided hit = verdict := by
   rw [successful_call_iff (M) member input (memberState r) memberReply
     (fun hit => .inr (some (.decided hit))) (.inr none) (.inr (some verdict))
-    rfl (by simp) rfl (fun _ => rfl)
+    rfl (by simp) (fun _ => rfl)
     (member_step initial round roundStart roundReply member memberStart memberReply input r) ?_]
   · simp only [finish_iff, Option.some.injEq, ← and_assoc, exists_and_right, exists_eq_right]
   · intro t bit hh
@@ -294,7 +294,7 @@ theorem firstHalting_iff_replayRounds (bits : List Bool) (verdict : ControllerVe
           simp only [enterRound, ite_eq_right hz, roundState]
         rw [hentry, successful_call_iff (M) round input (roundState r) roundReply
           (fun a => returnRound roundStart memberStart r (some a))
-          (.inr none) (.inr (some verdict)) rfl (by simp) rfl (fun _ => rfl)
+          (.inr none) (.inr (some verdict)) rfl (by simp) (fun _ => rfl)
           (round_step initial round roundStart roundReply member memberStart memberReply input r)
           ?_, replayRounds_step _ _ _ _ _ _ _ r bits hz]
         · rcases readReply round roundReply input (roundStart r) bits with _ | ⟨a, rest⟩

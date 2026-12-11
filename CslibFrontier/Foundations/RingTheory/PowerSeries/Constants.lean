@@ -28,7 +28,7 @@ and how the derivative interacts with `PowerSeries.rescale`.
 
 * `PowerSeries.exists_eq_smul_of_mul_derivative_eq`: `b * a' = a * b'` forces `a ∈ F • b`.
 * `PowerSeries.X_pow_dvd_derivative`: `X ^ B ∣ h → X ^ (B - 1) ∣ h'`.
-* `PowerSeries.derivative_rescale`: `(rescale a f)' = a • rescale a f'`.
+* `Cslib.ForMathlib.PowerSeries.derivative_rescale`: `(rescale a f)' = a • rescale a f'`.
 -/
 
 public section
@@ -46,6 +46,14 @@ theorem X_pow_dvd_derivative [CommSemiring F] {B : ℕ} {h : F⟦X⟧} (hB : X ^
   intro m hm
   rw [coeff_derivative, hB (m + 1) (by omega), zero_mul]
 
+end PowerSeries
+
+namespace Cslib.ForMathlib.PowerSeries
+
+open _root_.PowerSeries
+
+variable {F : Type*}
+
 /-- The derivative of a rescaled power series. -/
 theorem derivative_rescale [CommSemiring F] (a : F) (f : F⟦X⟧) :
     d⁄dX (rescale a f) = a • rescale a (d⁄dX f) := by
@@ -53,7 +61,13 @@ theorem derivative_rescale [CommSemiring F] (a : F) (f : F⟦X⟧) :
   simp only [coeff_derivative, coeff_rescale, coeff_smul, smul_eq_mul]
   ring
 
-variable [Field F]
+end Cslib.ForMathlib.PowerSeries
+
+namespace PowerSeries
+
+open Finset
+
+variable {F : Type*} [Field F]
 
 private theorem coeff_add_mul {p q : F⟦X⟧} {e e₁ : ℕ} (hp : ∀ i < e, coeff i p = 0)
     (hq : ∀ j < e₁, coeff j q = 0) : coeff (e + e₁) (p * q) = coeff e p * coeff e₁ q := by

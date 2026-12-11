@@ -40,9 +40,9 @@ Replacing each pair of fair-coin `sampleExp` draws by exact uniform draws via
 
 This is an original construction and concrete reduction lemma of this library adapted from Canetti
 and Krawczyk (*Universally Composable Notions of Key Exchange and Secure Channels*, 2002) and
-[KatzLindell2020], Construction 11.2, using sampled group parameters `gen`. Strict-PPT efficiency
-certificates and the profile-based `Computational.EmulatesOn` realization theorem under
-`F.DDH (fun n => (gen n).eval)` are proved in
+[KatzLindell2020], Construction 11.2 (locator not verified), using sampled group parameters `gen`.
+Strict-PPT efficiency certificates and the profile-based `Computational.EmulatesOn` realization
+theorem under `F.DDH (fun n => (gen n).eval)` are proved in
 `CslibFrontier/Crypto/Protocols/UC/Constructions/DHKeyExchange/Realize.lean` (#8377 / #5293).
 
 ## Main definitions
@@ -66,7 +66,7 @@ certificates and the profile-based `Computational.EmulatesOn` realization theore
   2002.
 * [R. Canetti, *Universally Composable Security*][Canetti2020].
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*, 3rd ed.][KatzLindell2020],
-  Construction 11.2.
+  Construction 11.2 (locator not verified).
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
   Section 10.5, Attack Game 10.6 (DDH).
 -/

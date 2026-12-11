@@ -125,17 +125,19 @@ theorem ExtMode.evalFinset_congr {α : Type*} (mode : ExtMode)
   | max => exact Finset.sup'_congr hs rfl h
   | min => exact Finset.inf'_congr hs rfl h
 
-theorem ExtMode.evalFinset_mul_pos {α : Type*} (mode : ExtMode)
-    {s : Finset α} (hs : s.Nonempty) (f : α → ℝ) {c : ℝ} (hc : 0 < c) :
+theorem ExtMode.evalFinset_mul_nonneg {α : Type*} (mode : ExtMode)
+    {s : Finset α} (hs : s.Nonempty) (f : α → ℝ) {c : ℝ} (hc : 0 ≤ c) :
     mode.evalFinset s hs (fun a => c * f a) = c * mode.evalFinset s hs f := by
-  cases mode with
-  | max => exact (map_finset_sup' (OrderIso.mulLeft₀ c hc) hs f).symm
-  | min => exact (map_finset_inf' (OrderIso.mulLeft₀ c hc) hs f).symm
+  rcases hc.eq_or_lt with rfl | hcpos
+  · cases mode <;> simp [ExtMode.evalFinset]
+  · cases mode with
+    | max => exact (map_finset_sup' (OrderIso.mulLeft₀ c hcpos) hs f).symm
+    | min => exact (map_finset_inf' (OrderIso.mulLeft₀ c hcpos) hs f).symm
 
 theorem ExtMode.evalFinset_div_pos {α : Type*} (mode : ExtMode)
     {s : Finset α} (hs : s.Nonempty) (f : α → ℝ) {c : ℝ} (hc : 0 < c) :
     mode.evalFinset s hs (fun a => f a / c) = mode.evalFinset s hs f / c := by
-  simpa only [div_eq_inv_mul] using mode.evalFinset_mul_pos hs f (inv_pos.mpr hc)
+  simpa only [div_eq_inv_mul] using mode.evalFinset_mul_nonneg hs f (le_of_lt (inv_pos.mpr hc))
 
 private theorem ExtMode.evalFinset_add {α β : Type*} (mode : ExtMode)
     {s : Finset α} (hs : s.Nonempty) {t : Finset β} (ht : t.Nonempty)
@@ -568,7 +570,7 @@ private theorem hasRecession_scale (mode : ExtMode) (rule : ZeroIdRule) {N : ℕ
         rw [ExtMode.evalFinset_image mode S₀.property,
           ExtMode.evalFinset_congr mode S₀.property (g := fun u => c * ∑ i : Fin N, u i * x i)
             (fun u _ => by rw [Finset.mul_sum]; exact Finset.sum_congr rfl fun i _ => by ring)]
-        exact ExtMode.evalFinset_mul_pos mode S₀.property _ hcpos
+        exact ExtMode.evalFinset_mul_nonneg mode S₀.property _ hcpos.le
       rw [hlim]
       refine ((hv.2 S₀ h0).const_mul c).congr fun M => ?_
       obtain ⟨a, ha⟩ := Option.isSome_iff_exists.mp (by rw [hv.1 M, h0]; rfl)
@@ -731,10 +733,10 @@ theorem vecSupport_single_one {N : ℕ} (j : Fin N) :
   · subst hij; simp
   · simp [hij]
 
-theorem vecSupport_smul_pos {N : ℕ} {c : ℝ} (hc : 0 < c) (v : Fin N → ℝ) :
+theorem vecSupport_smul_ne_zero {N : ℕ} {c : ℝ} (hc : c ≠ 0) (v : Fin N → ℝ) :
     vecSupport (fun i => c * v i) = vecSupport v := by
   ext i
-  simp only [mem_vecSupport_iff, mul_ne_zero_iff, ne_eq, hc.ne', not_false_eq_true, true_and]
+  simp [mem_vecSupport_iff, hc]
 
 theorem vecSupport_add_subset {N : ℕ} (u v : Fin N → ℝ) :
     vecSupport (u + v) ⊆ vecSupport u ∪ vecSupport v := by
@@ -863,7 +865,7 @@ private theorem descent_aux {rule : ZeroIdRule} {N g : ℕ} (P : Program signatu
           · obtain ⟨v₀', hv₀', rfl⟩ := Finset.mem_image.mp hv
             obtain ⟨B⟩ := ih (wires 0) S₀ h0 v₀' hv₀' (lam * c) (mul_pos hlam hcpos)
               rem hrem (fun i => by rw [mul_assoc]; exact hdec i)
-              (vecSupport_smul_pos hcpos v₀' ▸ hgt)
+              (vecSupport_smul_ne_zero hcpos.ne' v₀' ▸ hgt)
               (fun a ha => by
                 simpa only [mul_assoc] using hclosed (fun i => c * a i)
                   (Finset.mem_image_of_mem _ ha))

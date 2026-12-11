@@ -102,7 +102,7 @@ theorem exists_affineConstraintComposition {F : Type*} [Field F] {k : ℕ}
       · nat_degree [argument, weight, Fin.snoc_castSucc]
     simpa only [weight, Fin.sum_univ_castSucc, Fin.snoc_castSucc, Fin.snoc_last,
       Finset.sum_mul, Nat.mul_one] using natDegree_aeval_le_sum_degreeOf_mul hw constraint
-  · rw [eval_polynomial_aeval, affineConstraintEval]
+  · rw [Cslib.ForMathlib.MvPolynomial.eval_polynomial_aeval, affineConstraintEval]
     apply congrArg (fun y : Fin (k + 1) → F => MvPolynomial.eval y constraint)
     funext i
     refine Fin.lastCases ?_ (fun j => ?_) i
