@@ -367,7 +367,9 @@ private lemma tatonnementLyapunov_zero_const_on_Icc {Z : (G → ℝ) → G → �
         simp only [sub_zero, Nat.reduceSub, pow_one]
         push_cast
         field_simp [(hα g).ne']
-      have hsum := (HasDerivWithinAt.fun_sum fun g _ => hterm g).const_mul (1 / 2 : ℝ)
+      have hsum : HasDerivWithinAt (fun τ => (1 / 2 : ℝ) * ∑ g : G, (γ τ g - 0) ^ 2 / α g)
+          ((1 / 2 : ℝ) * ∑ g : G, 2 * (γ t g * Z (γ t) g)) (Ici t) t :=
+        (HasDerivWithinAt.fun_sum (u := Finset.univ) fun g _ => hterm g).const_mul (1 / 2 : ℝ)
       have h0 : (1 / 2 : ℝ) * ∑ g : G, 2 * (γ t g * Z (γ t) g) = 0 := by
         have hwt := hW (hγU t (Ico_subset_Icc_self ht))
         rw [expenditure_eq_sum] at hwt

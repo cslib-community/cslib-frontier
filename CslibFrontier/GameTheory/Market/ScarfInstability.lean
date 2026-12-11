@@ -449,7 +449,9 @@ private lemma scarf_sum_sq_const_on_Icc {γ : ℝ → Fin 3 → ℝ} {a b S₀ :
         simp only [Nat.reduceSub, pow_one]
         push_cast
         ring
-      have hsum := HasDerivWithinAt.fun_sum fun j _ => hterm j
+      have hsum : HasDerivWithinAt (fun τ => ∑ j : Fin 3, γ τ j ^ 2)
+          (∑ j : Fin 3, 2 * (γ t j * scarfExcessDemand (γ t) j)) (Ici t) t :=
+        HasDerivWithinAt.fun_sum (u := Finset.univ) fun j _ => hterm j
       have h0 : ∑ j : Fin 3, 2 * (γ t j * scarfExcessDemand (γ t) j) = 0 := by
         have hwt := satisfiesWalrasLaw_scarfExcessDemand (hγU t (Ico_subset_Icc_self ht))
         rw [expenditure_eq_sum] at hwt
