@@ -9,11 +9,13 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.MaskingJoint
-public import CslibFrontier.Probability.DitherMixture
+public import CslibFrontier.Probability.ShiftMixture
+import CslibFrontier.Foundations.Probability.Gaussian.PiDensity
 public import CslibFrontier.Privacy.DifferentialPrivacy.PairwiseClose
 import CslibFrontier.Probability.MaskingChiSquare
-import CslibFrontier.Probability.BooleanMasking
 import CslibFrontier.Foundations.MeasureTheory.Constructions.PiWithDensity
+import Mathlib.Data.ZMod.Basic
+import Mathlib.Tactic.FinCases
 public import Mathlib.MeasureTheory.Constructions.Pi
 import Mathlib.Algebra.Order.Chebyshev
 
@@ -186,8 +188,8 @@ private theorem prod_div_prod_eq (T : Finset ι) (a b F : ι → ℝ) :
 variable [∀ i, MeasurableSpace (X i)] {ρ : ∀ i, Measure (X i)} [∀ i, SigmaFinite (ρ i)]
   {f : ∀ i, U i → X i → ℝ}
 
-/-- The component density is integrable with integral `1` when the component densities are
-probability densities and `P` has total mass `1`. -/
+/-- The component density is integrable when the component densities are (its integral is
+`Cslib.Probability.integral_compDensity`). -/
 theorem integrable_compDensity (hf : ∀ i u, Integrable (f i u) (ρ i)) :
     Integrable (compDensity P f) (Measure.pi ρ) :=
   integrable_finsetSum _ fun w _ =>
@@ -749,6 +751,15 @@ private theorem lintegral_ofReal_sq_div_compDensity_le {n : ℕ} {U : Fin (n + 1
         (by norm_num)
     · exact mul_le_mul e1 e2 (Real.exp_pos _).le (Real.exp_pos _).le
 
+/-- The cost per trace of `m = n + 1` components whose leakages deviate by at most `A i` from
+their means, with noise variance at least `σsq` (the bound of
+`Cslib.Probability.pairwiseClose_pi_gaussianMixture_components`). -/
+@[expose] noncomputable def componentCost (n : ℕ) (A : Fin (n + 1) → ℝ) (σsq : ℝ) : ℝ :=
+  4 * (pairsUp (Fin (n + 1))).card * ∑ T ∈ pairsUp (Fin (n + 1)),
+    ∏ i, (if i ∈ T then 4 * (Real.exp ((n + 1 : ℕ) * A i ^ 2 / (2 * σsq)) *
+      (Real.exp ((n + 1 : ℕ) * A i ^ 2 / σsq) - 1))
+    else Real.exp ((n + 1 : ℕ) * A i ^ 2 / (2 * σsq)) * Real.exp ((n + 1 : ℕ) * A i ^ 2 / σsq))
+
 /-- **Gaussian traces of components with secret-independent view marginals are pairwise close
 (Rényi order 2).** A trace has `n + 1` leakage components. Under secret `s` the views `v` of the
 components have the law `μ s`, drawn afresh for every trace; the single-component marginals `π i`
@@ -770,13 +781,9 @@ theorem pairwiseClose_pi_gaussianMixture_components {S : Type*} {n : ℕ} {U : F
     {δ : ℝ} (hδ : 0 < δ) :
     Cslib.Privacy.PairwiseClose
       (fun s => Measure.pi fun j => gaussianMixture (μ s) (fun x => ∑ i, ℓ j i (x i)) v)
-      (N * (4 * (pairsUp (Fin (n + 1))).card * ∑ T ∈ pairsUp (Fin (n + 1)),
-        ∏ i, (if i ∈ T then 4 * (Real.exp ((n + 1 : ℕ) * A i ^ 2 / (2 * σsq)) *
-          (Real.exp ((n + 1 : ℕ) * A i ^ 2 / σsq) - 1))
-        else Real.exp ((n + 1 : ℕ) * A i ^ 2 / (2 * σsq)) *
-          Real.exp ((n + 1 : ℕ) * A i ^ 2 / σsq))) + Real.log (1 / δ))
-      (ENNReal.ofReal δ) := by
+      (N * componentCost n A σsq + Real.log (1 / δ)) (ENNReal.ofReal δ) := by
   intro s s' B hB
+  unfold componentCost
   set w : ℝ≥0 := v / (n + 1 : ℕ) with hwv
   have hn : ((n + 1 : ℕ) : ℝ≥0) ≠ 0 := by exact_mod_cast Nat.succ_ne_zero n
   have hvw : v = (n + 1 : ℕ) * w := by rw [hwv, mul_div_cancel₀ _ hn]
@@ -806,5 +813,64 @@ theorem pairwiseClose_pi_gaussianMixture_components {S : Type*} {n : ℕ} {U : F
       (fun _ => measureReal_nonneg) (hμ s) (hμ s') (h1 s) (h1 s') (ℓ j) (hA j) hσ hw2) hδ _
 
 end GaussianComponents
+
+
+/-! ### A witness: a masked bit as two components -/
+
+private theorem zmod_two_cases (r : ZMod 2) : r = 0 ∨ r = 1 := by
+  revert r; decide
+
+/-- The views `(r, x - r)` of the two shares. -/
+private def bitShares (x r : ZMod 2) : Fin 2 → ZMod 2 := ![r, x - r]
+
+/-- The law of the share views of secret `x`: the mask `r` is uniform. -/
+private noncomputable def bitViewLaw (x : ZMod 2) : Measure (Fin 2 → ZMod 2) :=
+  (2⁻¹ : ENNReal) • (Measure.dirac (bitShares x 0) + Measure.dirac (bitShares x 1))
+
+private instance (x : ZMod 2) : IsProbabilityMeasure (bitViewLaw x) :=
+  ⟨by simp [bitViewLaw, ← two_mul, ENNReal.mul_inv_cancel]⟩
+
+/-- Every single share is uniform, whatever the secret. -/
+private theorem bitViewLaw_marginal (x : ZMod 2) (i : Fin 2) (h : ZMod 2 → ℝ) :
+    ∑ v, (bitViewLaw x).real {v} * h (v i) =
+      ∑ u : ZMod 2, (fun _ _ => (1 / 2 : ℝ)) i u * h u := by
+  classical
+  have hd (a v : Fin 2 → ZMod 2) : ((Measure.dirac a) {v}).toReal = if v = a then 1 else 0 := by
+    rw [Measure.dirac_apply' _ (measurableSet_singleton v)]
+    by_cases h : v = a
+    · subst h; simp
+    · simp [h, Ne.symm h]
+  have hreal (v : Fin 2 → ZMod 2) : (bitViewLaw x).real {v} =
+      2⁻¹ * ((if v = bitShares x 0 then 1 else 0) + (if v = bitShares x 1 then 1 else 0)) := by
+    rw [measureReal_def, bitViewLaw, smul_apply, add_apply, smul_eq_mul,
+      ENNReal.toReal_mul, ENNReal.toReal_add (measure_ne_top _ _) (measure_ne_top _ _), hd, hd]
+    simp
+  simp only [hreal, mul_add, add_mul, ite_mul, zero_mul, mul_ite, mul_one, mul_zero,
+    sum_add_distrib, sum_ite_eq', mem_univ, ite_true]
+  rw [show (Finset.univ : Finset (ZMod 2)) = {0, 1} from rfl]
+  fin_cases i <;> rcases zmod_two_cases x with rfl | rfl <;>
+    simp [bitShares, show (0 : ZMod 2) - 1 = 1 from rfl, add_comm]
+
+/-- Each share leaks its value in one sample. -/
+private def bitLeak {N : ℕ} (_ : Fin N) (_ : Fin 2) (u : ZMod 2) : Fin 1 → ℝ :=
+  fun _ => if u = 0 then 0 else 1
+
+private theorem bitLeak_dev {N : ℕ} (j : Fin N) (i : Fin 2) (u : ZMod 2) :
+    ∑ k, (bitLeak j i u k - ∑ u' : ZMod 2, (fun _ _ => (1 / 2 : ℝ)) i u' * bitLeak j i u' k) ^ 2 ≤
+      (1 / 2) ^ 2 := by
+  rw [show (Finset.univ : Finset (ZMod 2)) = {0, 1} from rfl]
+  have h10 : (1 : ZMod 2) ≠ 0 := by decide
+  rcases zmod_two_cases u with rfl | rfl <;> norm_num [bitLeak, h10]
+
+/-- A masked bit as two components, each leaking its share into one sample with noise of
+variance `100`: the hypotheses are satisfiable. -/
+private example {N : ℕ} {v : ℝ≥0} (hv : (100 : ℝ) ≤ v) {δ : ℝ} (hδ : 0 < δ) :
+    Cslib.Privacy.PairwiseClose
+      (fun x => Measure.pi fun j : Fin N =>
+        gaussianMixture (bitViewLaw x) (fun y => ∑ i, bitLeak j i (y i)) v)
+      (N * componentCost 1 (fun _ => 1 / 2) 100 + Real.log (1 / δ)) (ENNReal.ofReal δ) := by
+  have : ∀ x, IsProbabilityMeasure (bitViewLaw x) := fun x => inferInstance
+  exact pairwiseClose_pi_gaussianMixture_components (n := 1) bitViewLaw (fun _ _ => 1 / 2)
+    (fun x i h => bitViewLaw_marginal x i h) (by norm_num) hv bitLeak_dev hδ
 
 end Cslib.Probability
