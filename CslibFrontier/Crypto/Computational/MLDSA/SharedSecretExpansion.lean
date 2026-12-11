@@ -132,6 +132,7 @@ structure SecretExpansionViews (s : Level) where
   let (x, e) ← short
   return ⟨A, ModuleLWE.sample A x e⟩
 
+/-- Observe the generated public key pair in the joint key generation game. -/
 theorem observe_generatedPair {s : Level} (matrix : Option (PublicMatrix s))
     (short : Option ((Fin s.params.ℓ → Poly) × (Fin s.params.k → Poly)))
     (run : MLDSA.PublicKey s.params → Game) :
