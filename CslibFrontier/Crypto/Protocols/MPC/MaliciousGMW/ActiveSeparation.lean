@@ -79,13 +79,18 @@ open scoped ENNReal NNReal
 
 /-! ### Idealized `(F_CT, F_Com, F_ZK^Ω)`-Hybrid Instantiations on `SharedMul` -/
 
+/-- Lifted `OptFunctionality` for 2-party shared multiplication with default refusal
+`(false, false)`. -/
+@[expose] noncomputable def twoPartyMulOptFunctionality :
+    OptFunctionality (Fin 2) (fun _ => Bool × Bool) (fun _ => Bool) :=
+  OptFunctionality.ofTotalFunctionality (fun _ => (false, false)) (sharedMulFunctionality 2)
+
 /-- Exact idealized `(F_CT, F_Com, F_ZK^Ω)`-hybrid malicious-with-abort security of
 `twoPartyMulProtocol` in `ot14World` for `sharedMulFunctionality 2` (background: [Goldreich2004],
 Chapter 7). -/
 theorem idealHybrid_twoPartyMul_malicious_secure :
     PerfectMaliciousSecure .withAbort 2 (idealHybridRealModel twoPartyMulProtocol ot14World)
-      (OptFunctionality.ofTotalFunctionality (fun _ => (false, false))
-        (sharedMulFunctionality 2)) :=
+      twoPartyMulOptFunctionality :=
   idealHybrid_perfectMaliciousSecure twoPartyMulProtocol ot14World (sharedMulFunctionality 2)
     _ (optAgreesOnSome_ofTotalFunctionality _ _) twoPartyMulSim
     (fun I _ => perfectSemiHonestPrivate_twoPartyMul I)
@@ -332,12 +337,6 @@ theorem uncompiled_twoPartyAnd_advantage_eq_one
   exact Game.advantage_pure_of_ne (by decide)
 
 /-! ### Mandatory `F_CT` Counterexample: Omitting Coin-Tossing Breaks `twoPartyMulProtocol` -/
-
-/-- Lifted `OptFunctionality` for 2-party shared multiplication with default refusal
-`(false, false)`. -/
-@[expose] noncomputable def twoPartyMulOptFunctionality :
-    OptFunctionality (Fin 2) (fun _ => Bool × Bool) (fun _ => Bool) :=
-  OptFunctionality.ofTotalFunctionality (fun _ => (false, false)) (sharedMulFunctionality 2)
 
 /-- Concrete input `((false, false), (false, false))` for the `F_CT`-omission counterexample. -/
 @[expose] def mulNoCTInput : Fin 2 → Bool × Bool := fun _ => (false, false)

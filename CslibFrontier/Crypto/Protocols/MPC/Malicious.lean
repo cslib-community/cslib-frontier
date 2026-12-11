@@ -66,13 +66,19 @@ invariants, hierarchy, and passive bridge without claiming those external protoc
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.MPC.Malicious.OptFunctionality`,
-  `Cslib.Crypto.Protocols.MPC.Malicious.patchOptInput`: functionalities with refusal inputs `none`.
+  `Cslib.Crypto.Protocols.MPC.Malicious.OptAgreesOnSome`,
+  `Cslib.Crypto.Protocols.MPC.Malicious.optAgreesOnSome_ofTotalFunctionality`,
+  `Cslib.Crypto.Protocols.MPC.Malicious.patchInput`,
+  `Cslib.Crypto.Protocols.MPC.Malicious.restrict_patchInput`,
+  `Cslib.Crypto.Protocols.MPC.Malicious.patchOptInput`: functionalities with refusal inputs `none`,
+  agreement on total inputs, and coalition input-patching lemmas.
 * `Cslib.Crypto.Protocols.MPC.Malicious.ExecutionOutcome`,
   `Cslib.Crypto.Protocols.MPC.Malicious.ExecutionOutcome.Delivered`,
   `Cslib.Crypto.Protocols.MPC.Malicious.ExecutionOutcome.Aborted`,
   `Cslib.Crypto.Protocols.MPC.Malicious.ExecutionOutcome.IsFair`: joint real/ideal transcripts and
   honest delivery/fairness predicates.
-* `Cslib.Crypto.Protocols.MPC.Malicious.RealModel`: real-world malicious execution models.
+* `Cslib.Crypto.Protocols.MPC.Malicious.RealModel`: universe-polymorphic (`RealModel.{u, v}`)
+  real-world malicious execution models.
 * `Cslib.Crypto.Protocols.MPC.Malicious.OutputGuarantee`,
   `Cslib.Crypto.Protocols.MPC.Malicious.DeliverySimulator`,
   `Cslib.Crypto.Protocols.MPC.Malicious.FairSimulator`,
@@ -94,8 +100,9 @@ invariants, hierarchy, and passive bridge without claiming those external protoc
   `Cslib.Crypto.Protocols.MPC.Malicious.StatisticallyDetectableFairSecure`,
   `Cslib.Crypto.Protocols.MPC.Malicious.ComputationallyDetectableFairSecure`: detectable-abort fair
   MPC.
-* `Cslib.Crypto.Protocols.MPC.Malicious.Protocol.toPassiveRealModel`: passive embedding of
-  `MPC.Protocol`.
+* `Cslib.Crypto.Protocols.MPC.Malicious.Protocol.toPassiveRealModel`,
+  `Cslib.Crypto.Protocols.MPC.Malicious.StatisticallySemiHonestPrivateLe`: passive embedding of
+  `MPC.Protocol` and threshold `t`-private statistical semi-honest privacy.
 
 ## Main results
 

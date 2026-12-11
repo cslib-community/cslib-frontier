@@ -65,7 +65,7 @@ namespace Cslib.Crypto.Protocols.MPC.MaliciousGMW
 
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols.MPC Cslib.Crypto.Protocols.MPC.Malicious
 open Cslib.Probability
-open scoped ENNReal NNReal
+open scoped ENNReal
 
 /-! ### Private Simulator-Side Phase-3 Emulation (`simSteps`) and `gmwMaliciousSim` -/
 
@@ -550,6 +550,6 @@ theorem idealHybrid_perfectMaliciousSecure {m : ℕ} {spec : MultiOracleSpec}
     (hsh : PerfectSemiHonestPrivateLe k proto W f S_sh) :
     PerfectMaliciousSecure .withAbort k (idealHybridRealModel proto W) fOpt :=
   fun C hC ⟨_, A⟩ => ⟨gmwMaliciousSim proto (S_sh C) A,
-    idealHybrid_malicious_secure_at proto W f fOpt hfOpt (S_sh C) (fun x' => (hsh C hC x')) A⟩
+    idealHybrid_malicious_secure_at proto W f fOpt hfOpt (S_sh C) (hsh C hC) A⟩
 
 end Cslib.Crypto.Protocols.MPC.MaliciousGMW

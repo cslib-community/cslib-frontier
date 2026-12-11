@@ -7,7 +7,7 @@ Authors: Abdulrahman Diaa
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Crypto.Protocols.MPC.MaliciousGMW.ActiveSeparation
+import CslibFrontier.Crypto.Protocols.MPC.MaliciousGMW.ActiveSeparation
 import CslibFrontier.Languages.Probabilistic.Norm
 
 /-!
@@ -22,7 +22,7 @@ Concrete boundary and cheating witnesses for `Cslib.Crypto.Protocols.MPC.Malicio
    `o.Aborted` (`witness_maliciousGMW_phase12_abort`).
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.MaliciousGMW
 
@@ -30,11 +30,10 @@ open Cslib.Crypto
 open Cslib.Crypto.Protocols.MPC
 open Cslib.Crypto.Protocols.MPC.Malicious
 open Cslib.Crypto.Protocols.MPC.MaliciousGMW
-open scoped NNReal
 
 /-- Cheating adversary against `twoPartyMulProtocol` at `C = {0}` that submits the constant
 all-`true` OT sender table while claiming dummy witness `(false, false)` to `F_ZK^Ω`. -/
-noncomputable def cheatingZKAdversary :
+private noncomputable def cheatingZKAdversary :
     ActiveAdversary twoPartyMulProtocol ({0} : Finset (Fin 2)) Unit where
   State1 := Unit
   State2 := Unit
@@ -55,7 +54,7 @@ noncomputable def cheatingZKAdversary :
       (.done fun _ => PMF.pure (fun _ => true, ()))
 
 /-- Phase-1 refusal adversary (`comC 0 = none`) against `twoPartyMulProtocol` at `C = {0}`. -/
-noncomputable def phase1AbortAdversary :
+private noncomputable def phase1AbortAdversary :
     ActiveAdversary twoPartyMulProtocol ({0} : Finset (Fin 2)) Unit where
   State1 := Unit
   State2 := Unit
@@ -70,7 +69,7 @@ noncomputable def phase1AbortAdversary :
 
 /-- Phase-2 coin-toss abort adversary (`ok2 0 = false`) against `twoPartyMulProtocol`
 at `C = {0}`. -/
-noncomputable def phase2AbortAdversary :
+private noncomputable def phase2AbortAdversary :
     ActiveAdversary twoPartyMulProtocol ({0} : Finset (Fin 2)) Unit where
   State1 := Unit
   State2 := Unit
@@ -85,7 +84,7 @@ noncomputable def phase2AbortAdversary :
 
 /-- Witness 1: positive `(true, true)` honest delivery (`honestOut 1 = some true`) for
 `twoPartyAndProtocol`. -/
-theorem witness_maliciousGMW_honest_delivery :
+private theorem witness_maliciousGMW_honest_delivery :
     ∀ o ∈ (realHybridExec twoPartyAndProtocol ot14World ({0} : Finset (Fin 2))
         (honestAdversary twoPartyAndProtocol ({0} : Finset (Fin 2))) (fun _ => true)).support,
       o.honestOut 1 (by decide) = some true := by
@@ -108,13 +107,13 @@ theorem witness_maliciousGMW_honest_delivery :
   simp
 
 /-- Witness 2a: cheating `F_ZK^Ω` witness (`cheatingZKAdversary`) triggers unanimous `o.Aborted`. -/
-theorem witness_maliciousGMW_cheating_zk_abort :
+private theorem witness_maliciousGMW_cheating_zk_abort :
     ∀ o ∈ (realHybridExec twoPartyMulProtocol ot14World ({0} : Finset (Fin 2))
         cheatingZKAdversary (fun _ => (false, false))).support, o.Aborted := by
   intro o ho
   rw [realHybridExec_eq] at ho
   simp only [cheatingZKAdversary, Option.isSome_some, implies_true, ↓reduceDIte,
-    allCorruptTrue, decide_true, ↓reduceIte, pmf_norm] at ho
+    allCorruptTrue_eq_true_iff, ↓reduceIte, pmf_norm] at ho
   rw [PMF.mem_support_bind_iff] at ho
   rcases ho with ⟨comR, _, ho⟩
   dsimp only [twoPartyMulProtocol] at ho
@@ -124,35 +123,25 @@ theorem witness_maliciousGMW_cheating_zk_abort :
   · exfalso
     have h00 : (Function.Embedding.refl (Fin 2)) 0 ∈ ({0} : Finset (Fin 2)) := by decide
     have h0 := hhall.2 0
-    dsimp only [resolveGuard] at h0
-    simp only [h00, ↓reduceDIte] at h0
-    erw [verifyHybrid_apply] at h0
-    have hp0 : patchInput ({0} : Finset (Fin 2)) (fun _ => (false, false))
-        (fun i => (some (false, false)).get (by rfl))
-        ((Function.Embedding.refl (Fin 2)) 0) = (false, false) := by
-      rw [Function.Embedding.refl_apply, patchInput_mem _ _ _ (by decide)]
-      rfl
-    erw [hp0] at h0
+    rw [resolveGuard_isSome_eq_guardChecksOk, guardChecksOk_eq_true_iff] at h0
+    rcases h0 h00 with ⟨v, e, hcand, hv⟩
+    simp only [↓reduceDIte, Option.some.injEq] at hcand
+    rcases hcand with ⟨rfl, rfl⟩
+    simp only [patchInput_mem _ _ _ h00, Option.get_some] at hv
+    erw [verifyHybrid_apply] at hv
     have hne : ∀ b : Bool, (fun _ : Fin 4 => true) ≠ twoPartyMulQuery 0 ((false, false), b) := by
       intro b heq
       cases b
-      · have h := congrFun heq 0
-        simp only [twoPartyMulQuery, twoPartyMulResidual, fin4ToBoolPair] at h
-        erw [Fin.cases_zero] at h
-        exact absurd h (by decide)
-      · have h := congrFun heq 3
-        simp only [twoPartyMulQuery, twoPartyMulResidual, fin4ToBoolPair] at h
-        erw [Fin.cases_zero] at h
-        exact absurd h (by decide)
-    erw [fZKProveVerify_eq_false_of_ne (hne _)] at h0
-    simp at h0
+      · exact absurd (congrFun heq 0) (by decide)
+      · exact absurd (congrFun heq 3) (by decide)
+    exact absurd (fZKProveVerify_sound hv) (hne _)
   · rw [PMF.mem_support_map_iff] at ho
     rcases ho with ⟨a, _, rfl⟩
     exact fun _ _ => rfl
 
 /-- Witness 2b: both Phase-1 refusal (`phase1AbortAdversary`) and Phase-2 coin-toss abort
 (`phase2AbortAdversary`) trigger `o.Aborted`. -/
-theorem witness_maliciousGMW_phase12_abort :
+private theorem witness_maliciousGMW_phase12_abort :
     (∀ o ∈ (realHybridExec twoPartyMulProtocol ot14World ({0} : Finset (Fin 2))
         phase1AbortAdversary (fun _ => (false, false))).support, o.Aborted) ∧
     (∀ o ∈ (realHybridExec twoPartyMulProtocol ot14World ({0} : Finset (Fin 2))
@@ -170,7 +159,7 @@ theorem witness_maliciousGMW_phase12_abort :
       ↓reduceDIte] at ho
     rw [PMF.mem_support_bind_iff] at ho
     rcases ho with ⟨_, _, ho⟩
-    simp only [allCorruptTrue, Bool.false_eq_true, forall_const, decide_false, ↓reduceIte] at ho
+    simp only [allCorruptTrue_eq_true_iff, Bool.false_eq_true, forall_const, ↓reduceIte] at ho
     rw [PMF.mem_support_map_iff] at ho
     rcases ho with ⟨_, _, rfl⟩
     exact fun _ _ => rfl

@@ -15,13 +15,15 @@ public import CslibFrontier.Crypto.Protocols.MPC.Malicious
 This module defines the idealized `(F_CT, F_Com, F_ZK^Ω)`-hybrid execution model for compiling
 semi-honest `m`-party protocols (`Cslib.Crypto.Protocols.MPC.Protocol`) toward malicious security
 with unanimous abort (`Cslib.Crypto.Protocols.MPC.Malicious.RealModel`), as an intermediate
-hybrid-model step motivated by [GoldreichMicaliWigderson1987] and [Goldreich2004] toward `#1212`:
+hybrid-model step motivated by [GoldreichMicaliWigderson1987] and [Goldreich2004] toward `#1212`.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.MPC.MaliciousGMW.fZKProveVerify`: idealized transcript- and
+* `Cslib.Crypto.Protocols.MPC.MaliciousGMW.fZKProveVerify`,
+  `Cslib.Crypto.Protocols.MPC.MaliciousGMW.fZKProveVerify_eq_true_iff`,
+  `Cslib.Crypto.Protocols.MPC.MaliciousGMW.fZKProveVerify_sound`: idealized transcript- and
   oracle-authenticated zero-knowledge verification `F_ZK^Ω` relative to locked committed inputs
-  and coin tapes.
+  and coin tapes, together with its iff characterization and soundness lemma.
 * `Cslib.Crypto.Protocols.MPC.MaliciousGMW.ActiveStrategy`,
   `Cslib.Crypto.Protocols.MPC.MaliciousGMW.ActiveAdversary`,
   `Cslib.Crypto.Protocols.MPC.MaliciousGMW.ActiveAdversaryNoCT`,
@@ -39,10 +41,10 @@ hybrid-model step motivated by [GoldreichMicaliWigderson1987] and [Goldreich2004
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.MPC.MaliciousGMW.fZKProveVerify_sound`: accepting `fZKProveVerify` forces
-  the submitted message or oracle query to equal the honest next-step computation.
 * `Cslib.Crypto.Protocols.MPC.MaliciousGMW.realSteps_honestRoundStrategy`: honest Phase-3 execution
   matches `steps.evalWith W` identically.
+* `Cslib.Crypto.Protocols.MPC.MaliciousGMW.realHybridExec_honestAdversary`: honest execution in the
+  `(F_CT, F_Com, F_ZK^Ω)`-hybrid model matches `proto.evalWith W x` with no aborts.
 
 ## Scope
 
@@ -93,7 +95,9 @@ noncomputable def fZKProveVerify {InI CoinsI StateI Val : Type}
     (val : Val) (wx : InI) (wr : CoinsI) : Bool :=
   @decide (wx = xi ∧ wr = ri ∧ nextFn (recon wx wr) = val) (Classical.propDecidable _)
 
-private theorem fZKProveVerify_eq_true_iff {InI CoinsI StateI Val : Type}
+/-- Characterization of accepting `F_ZK^Ω` verification `fZKProveVerify`. -/
+@[simp]
+theorem fZKProveVerify_eq_true_iff {InI CoinsI StateI Val : Type}
     (xi : InI) (ri : CoinsI) (recon : InI → CoinsI → StateI) (nextFn : StateI → Val)
     (val : Val) (wx : InI) (wr : CoinsI) :
     fZKProveVerify xi ri recon nextFn val wx wr = true ↔
@@ -126,7 +130,7 @@ theorem fZKProveVerify_eq_false_of_ne {InI CoinsI StateI Val : Type}
   Bool.eq_false_iff.mpr fun h => hne (fZKProveVerify_sound h)
 
 /-- Whether all corrupted parties `i ∈ C` chose to continue (`true`). -/
-@[expose] noncomputable def allCorruptTrue {m : ℕ} (C : Finset (Fin m))
+noncomputable def allCorruptTrue {m : ℕ} (C : Finset (Fin m))
     (f : (i : C) → Bool) : Bool :=
   @decide (∀ i : C, f i = true) (Classical.propDecidable _)
 
@@ -142,7 +146,7 @@ theorem allCorruptTrue_empty {m : ℕ} (f : (i : (∅ : Finset (Fin m))) → Boo
   (allCorruptTrue_eq_true_iff _ _).mpr fun i => (Finset.notMem_empty i.val i.property).elim
 
 /-- Boolean decision predicate for whether a guarded slot accepts a candidate under `verify`. -/
-@[expose] noncomputable def guardChecksOk {Val Extra : Type} (p : Prop)
+noncomputable def guardChecksOk {Val Extra : Type} (p : Prop)
     (cand : p → Option (Val × Extra)) (verify : Val → Extra → Bool) : Bool :=
   @decide (∀ h : p, ∃ v e, cand h = some (v, e) ∧ verify v e = true) (Classical.propDecidable _)
 
@@ -289,7 +293,6 @@ theorem verifyHybrid_apply {m : ℕ} (In Coins : Fin m → Type) (i : Fin m) {St
     (val : Val) (extra : In i × Coins i) :
     verifyHybrid In Coins i xi ri recon nextFn val extra =
       fZKProveVerify xi ri recon nextFn val extra.1 extra.2 := by
-  unfold verifyHybrid
   rfl
 
 /-- Vacuous verification predicate for uncompiled `Ω`-only active execution. -/
@@ -300,7 +303,6 @@ def verifyUncompiled {m : ℕ} (In Coins : Fin m → Type) : StepVerify In Coins
 theorem verifyUncompiled_eq {m : ℕ} (In Coins : Fin m → Type) (i : Fin m) {StateI Val : Type}
     (xi : In i) (ri : Coins i) (recon : In i → Coins i → StateI) (nextFn : StateI → Val) :
     verifyUncompiled In Coins i xi ri recon nextFn = fun _ _ => true := by
-  unfold verifyUncompiled
   rfl
 
 /-- Unified Phase-3 active step evaluator for `steps : Steps State Out sc` parameterized by
@@ -424,6 +426,7 @@ theorem execSteps_oracle {m : ℕ} {spec : MultiOracleSpec}
                 nextStrat stNext
         else (onAbort stMid).map fun a => ⟨fun _ _ => none, a⟩ := by
   rw [execSteps]
+
 /-- Real execution of an `F_ZK^Ω`-compiled protocol `proto` in the idealized
 `(F_CT, F_Com, F_ZK^Ω)`-hybrid model. -/
 noncomputable def realHybridExec {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule m spec}
@@ -461,7 +464,6 @@ theorem realHybridExec_eq {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule m sp
                 (A.onAbort2 st2).map fun a => ⟨fun _ _ => none, a⟩
         else
           (A.onAbort1 st1).map fun a => ⟨fun _ _ => none, a⟩ := by
-  unfold realHybridExec
   rfl
 
 /-- Packaging `realHybridExec` directly as an `MPC.Malicious.RealModel.{0, 1}`. -/
@@ -501,7 +503,6 @@ theorem realHybridExecNoCT_eq {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule 
               (patchInput C rHon r'C) (fun _ xi ri => (xi, ri)) A.phase3 st
         else
           (A.onAbort st).map fun a => ⟨fun _ _ => none, a⟩ := by
-  unfold realHybridExecNoCT
   rfl
 
 /-- Real execution of an uncompiled protocol in the `Ω`-only model
@@ -525,7 +526,6 @@ theorem uncompiledRealExec_eq {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule 
         (A.init (C.restrict x) (C.restrict r)).bind fun stA =>
           execSteps (verifyUncompiled In Coins) proto.steps W x r (fun _ xi ri => (xi, ri))
             A.strategy stA := by
-  unfold uncompiledRealExec
   rfl
 
 /-! ### Canonical Honest Strategy (`honestAdversary`) -/
