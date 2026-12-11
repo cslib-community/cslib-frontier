@@ -763,7 +763,7 @@ theorem polarizingWalk_abs_expect_sub_le_add_pow {n m : ℕ} {f : BitString n �
 /-- **Step-level distribution polarizing random walk PRG bound** after
 [ChattopadhyayHatamiHosseiniLovett2019] (not that paper's full seed-length-optimal fractional PRG
 theorem, tracked in [#12049](https://github.com/cslib-community/cslib-frontier/issues/12049)): for
-any `f : BitString n → ℝ` with `|f| ≤ 1` whose restrictions satisfy
+`n ≥ 1`, `m ≥ 1`, and any `f : BitString n → ℝ` with `|f| ≤ 1` whose restrictions satisfy
 `L_{1, k}(f ∘ ρ.fill) ≤ B * t ^ k` (`k ≥ 1`, `1 ≤ t`), setting `α = 1 / (2 * t)`,
 `m ≥ (64 * t²) * log (2 * n / ε)`, and independent `γ`-biased distributions `D` with
 `γ ≤ min (α / 16) (ε / (2 * m * (B + 1)))`, the walk distribution `ε`-fools `f`. -/
@@ -788,13 +788,9 @@ theorem polarizingWalk_abs_expect_sub_le {n m : ℕ} (hn : 1 ≤ n) (hm : 1 ≤ 
     (abs_nonneg _).trans (hD ⟨0, hm⟩ {⟨0, hn⟩} (singleton_nonempty _))
   let α : ℝ := 1 / (2 * t)
   have hα0 : 0 ≤ α := by positivity
-  have hα1 : α ≤ 1 := by
-    dsimp only [α]
-    rw [div_le_one (by positivity)]
-    linarith
+  have hα1 : α ≤ 1 := div_le_one_of_le₀ (by linarith) (by positivity)
   have hαt : α * t ≤ 1 / 2 := by
     dsimp only [α]
-    have ht0 : t ≠ 0 := by linarith
     field_simp
     exact le_rfl
   have hraw := polarizingWalk_abs_expect_sub_le_add_pow hf hB hα0 hα1 hαt hγ0 hγ1 D hD hL1
@@ -804,40 +800,27 @@ theorem polarizingWalk_abs_expect_sub_le {n m : ℕ} (hn : 1 ≤ n) (hm : 1 ≤ 
     calc (m : ℝ) * (γ * B)
         ≤ (m : ℝ) * ((ε / (2 * (m : ℝ) * (B + 1))) * B) := by gcongr
       _ = (ε / 2) * (B / (B + 1)) := by field_simp
-      _ ≤ (ε / 2) * 1 := by
-          gcongr
-          rw [div_le_one hB1]
-          linarith
+      _ ≤ (ε / 2) * 1 :=
+          mul_le_mul_of_nonneg_left (div_le_one_of_le₀ (by linarith) hB1.le) (by positivity)
       _ = ε / 2 := mul_one _
   have hpart2 : (n : ℝ) * (1 - α ^ 2 / 16) ^ m ≤ ε / 2 := by
     have hn_pos : (0 : ℝ) < n := by cast_linarith
-    have hbase_nn : 0 ≤ 1 - α ^ 2 / 16 := by nlinarith
-    have hexp_step : 1 - α ^ 2 / 16 ≤ Real.exp (-(α ^ 2 / 16)) := by
-      linarith [Real.add_one_le_exp (-(α ^ 2 / 16))]
-    have hpow_le : (1 - α ^ 2 / 16) ^ m ≤ Real.exp (-((m : ℝ) * (α ^ 2 / 16))) := by
-      calc (1 - α ^ 2 / 16) ^ m
-          ≤ (Real.exp (-(α ^ 2 / 16))) ^ m := pow_le_pow_left₀ hbase_nn hexp_step m
-        _ = Real.exp ((m : ℝ) * (-(α ^ 2 / 16))) := (Real.exp_natCast_mul m _).symm
-        _ = Real.exp (-((m : ℝ) * (α ^ 2 / 16))) := by ring_nf
-    have harg : -((m : ℝ) * (α ^ 2 / 16)) ≤ -Real.log (2 * (n : ℝ) / ε) := by
+    have harg : (m : ℝ) * -(α ^ 2 / 16) ≤ -Real.log (2 * (n : ℝ) / ε) := by
       have hα2 : α ^ 2 / 16 = 1 / (64 * t ^ 2) := by
         dsimp only [α]
         field_simp
         ring
-      rw [hα2]
-      have hpos64 : (0 : ℝ) < 64 * t ^ 2 := by positivity
-      have hdiv : Real.log (2 * (n : ℝ) / ε) ≤ (m : ℝ) * (1 / (64 * t ^ 2)) := by
-        rw [mul_one_div, le_div_iff₀ hpos64]
-        linarith
+      rw [hα2, mul_neg, mul_one_div, neg_le_neg_iff, le_div_iff₀ (by positivity)]
       linarith
-    have h2ne_pos : (0 : ℝ) < 2 * (n : ℝ) / ε := by positivity
     calc (n : ℝ) * (1 - α ^ 2 / 16) ^ m
-        ≤ (n : ℝ) * Real.exp (-((m : ℝ) * (α ^ 2 / 16))) :=
-          mul_le_mul_of_nonneg_left hpow_le hn_pos.le
+        ≤ (n : ℝ) * (Real.exp (-(α ^ 2 / 16))) ^ m :=
+          mul_le_mul_of_nonneg_left
+            (pow_le_pow_left₀ (by nlinarith) (by linarith [Real.add_one_le_exp (-(α ^ 2 / 16))]) m)
+            hn_pos.le
+      _ = (n : ℝ) * Real.exp ((m : ℝ) * -(α ^ 2 / 16)) := by rw [Real.exp_natCast_mul]
       _ ≤ (n : ℝ) * Real.exp (-Real.log (2 * (n : ℝ) / ε)) :=
           mul_le_mul_of_nonneg_left (Real.exp_le_exp.2 harg) hn_pos.le
-      _ = (n : ℝ) * (2 * (n : ℝ) / ε)⁻¹ := by
-          rw [Real.exp_neg, Real.exp_log h2ne_pos]
+      _ = (n : ℝ) * (2 * (n : ℝ) / ε)⁻¹ := by rw [Real.exp_neg, Real.exp_log (by positivity)]
       _ = ε / 2 := by field_simp
   linarith
 
@@ -846,9 +829,9 @@ theorem polarizingWalk_abs_expect_sub_le {n m : ℕ} (hn : 1 ≤ n) (hm : 1 ≤ 
 /-- **Step-level seeded polarizing random walk PRG theorem** using independent `γ`-biased steps,
 after [ChattopadhyayHatamiHosseiniLovett2019] (not that paper's full seed-length-optimal theorem
 via truncated/almost-`k`-wise fractional PRGs, tracked in
-[#12049](https://github.com/cslib-community/cslib-frontier/issues/12049)): running
-`polarizingWalk (1 / (2 * t)) stepGen` on `m` independent uniform seeds `Fin m → σ` where each
-`stepGen s` is `γ`-biased (`γ ≤ min (1 / (32 * t)) (ε / (2 * m * (B + 1)))`) `ε`-fools every
+[#12049](https://github.com/cslib-community/cslib-frontier/issues/12049)): for `n ≥ 1` and `m ≥ 1`,
+running `polarizingWalk (1 / (2 * t)) stepGen` on `m` independent uniform seeds `Fin m → σ` where
+each `stepGen s` is `γ`-biased (`γ ≤ min (1 / (32 * t)) (ε / (2 * m * (B + 1)))`) `ε`-fools every
 `|f| ≤ 1` whose coordinate restrictions `f ∘ ρ.fill` satisfy `L_{1, k} ≤ B * t ^ k` (`k ≥ 1`).
 
 Instantiating each step with a full-length AGHP small-bias sample (`SmallBias.Powering`) yields

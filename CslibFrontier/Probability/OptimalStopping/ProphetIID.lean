@@ -248,10 +248,10 @@ theorem one_sub_pow_mul_expectedMax_le {n : ℕ} (hn : 1 ≤ n) (μ : PMF ℝ≥
   have hr : r = 1 - (n : ℝ≥0∞)⁻¹ := by
     rw [← hacc]; exact ENNReal.eq_sub_of_add_eq hpne (by rw [add_comm]; exact hpr)
   have hA : A = τ * p + B := tsum_withCoin_mul_ite_tieAccept τ coin μ
+  have hnp : (n : ℝ≥0∞) * p = 1 := by
+    rw [hacc]
+    exact ENNReal.mul_inv_cancel (by exact_mod_cast hn0) (by simp)
   have hM : expectedMax (List.replicate n μ) ≤ n * A := by
-    have hnp : (n : ℝ≥0∞) * p = 1 := by
-      rw [hacc]
-      exact ENNReal.mul_inv_cancel (by exact_mod_cast hn0) (by simp)
     calc expectedMax (List.replicate n μ) ≤ τ + n * B := expectedMax_replicate_le τ μ n
       _ = n * A := by
         rw [hA]
@@ -261,12 +261,9 @@ theorem one_sub_pow_mul_expectedMax_le {n : ℕ} (hn : 1 ≤ n) (μ : PMF ℝ≥
     ENNReal.sub_eq_of_eq_add (ENNReal.pow_ne_top (ne_top_of_le_ne_top ENNReal.one_ne_top
       (by rw [← hpr]; exact le_add_self))) (geom_identity hpr n).symm
   rw [tieExpectedReward_replicate, ← hr, hgeom]
-  have hnp : p * (n : ℝ≥0∞) = 1 := by
-    rw [hacc]
-    exact ENNReal.inv_mul_cancel (by exact_mod_cast hn0) (by simp)
   calc p * (∑ i ∈ Finset.range n, r ^ i) * expectedMax (List.replicate n μ)
       ≤ p * (∑ i ∈ Finset.range n, r ^ i) * (n * A) := by gcongr
-    _ = (p * n) * (A * ∑ i ∈ Finset.range n, r ^ i) := by ring
+    _ = (n * p) * (A * ∑ i ∈ Finset.range n, r ^ i) := by ring
     _ = A * ∑ i ∈ Finset.range n, r ^ i := by rw [hnp, one_mul]
 
 private theorem ofReal_one_sub_exp_le {n : ℕ} (hn : 0 < n) :
@@ -283,7 +280,7 @@ private theorem ofReal_one_sub_exp_le {n : ℕ} (hn : 0 < n) :
   have := Real.one_sub_div_pow_le_exp_neg (n := n) (t := 1) (by exact_mod_cast hn)
   linarith
 
-/-- **The i.i.d. prophet inequality, `1 - 1/e` form.** -/
+/-- **The i.i.d. prophet inequality, `1 - 1/e` form** (for `n ≥ 1` arrivals). -/
 theorem ofReal_one_sub_exp_mul_expectedMax_le {n : ℕ} (hn : 1 ≤ n) (μ : PMF ℝ≥0) (τ : ℝ≥0)
     (coin : PMF Bool)
     (hacc : (withCoin coin μ).toOuterMeasure {o | tieAccept τ o = true} = (n : ℝ≥0∞)⁻¹) :

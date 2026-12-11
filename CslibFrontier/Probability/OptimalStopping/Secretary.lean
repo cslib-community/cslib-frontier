@@ -28,12 +28,12 @@ The relative ranks of a uniform permutation are independent, the `i`-th uniform 
 (`uniform_map_relRanks`), so the problem is an instance of optimal stopping of independent
 observations. The *cutoff rule* `cutoffRule r` rejects the first `r - 1` candidates and then hires
 the first candidate better than all before it. It wins with probability
-`(r - 1)/n · ∑_{i=r}^{n} 1/(i - 1)` for `r ≥ 2` and `1/n` for `r = 1` (`successProb_cutoffRule`,
-`successProb_cutoffRule_one`). Backward induction shows that the cutoff `optimalCutoff n`, the
-least `r ≥ 1` with `∑_{i=r}^{n-1} 1/i ≤ 1`, is optimal among *all* rank-based rules
-(`successProb_le_successProb_optimalCutoff`). Quantitatively, no rule wins with probability more
-than `1/e + 1/n`, the cutoff `⌊n/e⌋ + 1` wins with probability at least `1/e - 1/n`, and the
-optimal success probability tends to `1/e`.
+`(r - 1)/n · ∑_{i=r}^{n} 1/(i - 1)` for `2 ≤ r ≤ n` and `1/n` for `r = 1`, `n ≥ 1`
+(`successProb_cutoffRule`, `successProb_cutoffRule_one`). Backward induction shows that the cutoff
+`optimalCutoff n`, the least `r ≥ 1` with `∑_{i=r}^{n-1} 1/i ≤ 1`, is optimal among *all*
+rank-based rules (`successProb_le_successProb_optimalCutoff`). Quantitatively, for `n ≥ 1` no rule
+wins with probability more than `1/e + 1/n`, the cutoff `⌊n/e⌋ + 1` wins with probability at least
+`1/e - 1/n`, and the optimal success probability tends to `1/e`.
 
 ## Main definitions
 
@@ -617,6 +617,7 @@ private theorem mul_log_div_le_exp_neg_one {x y : ℝ} (hx : 0 < x) (hy : 0 < y)
   calc x / y * Real.log (y / x) ≤ x / y * (y / (Real.exp 1 * x)) := by gcongr
     _ = Real.exp (-1) := by real_log
 
+/-- For `n ≥ 1`, every cutoff value is at most `1/e + 1/n`. -/
 theorem cutoffValue_le_exp_neg_one_add {n : ℕ} (hn : 1 ≤ n) (s : ℕ) :
     cutoffValue n s ≤ Real.exp (-1) + 1 / n := by
   have he := Real.exp_pos (-1)
@@ -632,7 +633,6 @@ theorem cutoffValue_le_exp_neg_one_add {n : ℕ} (hn : 1 ≤ n) (s : ℕ) :
   simp only [show ¬ b + 1 ≤ s by omega, hs.ne', ↓reduceIte]
   rw [Finset.sum_eq_sum_Ico_succ_bot hsn]
   have hlog := sum_Ico_one_div_le_log hs (show s ≤ b by omega)
-  have hn' : (0 : ℝ) < ((b + 1 : ℕ) : ℝ) := by positivity
   have hsr : (0 : ℝ) < s := by exact_mod_cast hs
   have hbr : (0 : ℝ) < b := by exact_mod_cast (show 0 < b by omega)
   have hkey := mul_log_div_le_exp_neg_one hsr hbr

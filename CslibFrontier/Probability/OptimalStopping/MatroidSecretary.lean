@@ -248,7 +248,7 @@ section OptimalCutoff
 
 open Cslib.Probability.OptimalStopping.Secretary
 
-private theorem cutoffValue_eq_of_pos {n s : ℕ} (hs : 0 < s) :
+private theorem cutoffValue_eq_of_pos {n s : ℕ} (_hn : 1 ≤ n) (hs : 0 < s) :
     cutoffValue n s = (s : ℝ) / n * ∑ i ∈ Finset.Ico s n, (1 : ℝ) / i := by
   by_cases hsn : n ≤ s
   · rw [cutoffValue_of_le hsn, Finset.Ico_eq_empty_of_le hsn, Finset.sum_empty, mul_zero]
@@ -280,7 +280,8 @@ private theorem successProb_optimalCutoff_antitone_step {n : ℕ} (hn : 1 ≤ n)
     have hcr : (0 : ℝ) < c := by exact_mod_cast hcpos
     have hstep : cutoffValue (n + 1) c =
         (n : ℝ) / (n + 1 : ℝ) * cutoffValue n c + (c : ℝ) / ((n : ℝ) * (n + 1 : ℝ)) := by
-      rw [cutoffValue_eq_of_pos hcpos, cutoffValue_eq_of_pos hcpos, Finset.sum_Ico_succ_top hc_le]
+      rw [cutoffValue_eq_of_pos (by omega) hcpos, cutoffValue_eq_of_pos hn hcpos,
+        Finset.sum_Ico_succ_top hc_le]
       push_cast
       field_simp
     rcases le_total ((c : ℝ) / n) (cutoffValue n c) with hle | hle
