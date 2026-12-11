@@ -450,19 +450,25 @@ example {enc : Unit ↪ List Bool}
   ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 open ForwardTerminal ForwardTerminal.ContributionStack in
--- Old-default replay subtracts one from the waiting threshold operand's place.
+-- Old-default replay subtracts one from the reconstructed threshold operand's place.
 example {enc : Unit ↪ List Bool}
     (P : Turing.MultiTapeTM.ProcSystem enc (encInvocation 3 1)
       (encRequest 1) (encReply 1) encState) :
     let parent (place : ℕ) : Route 1 := .inr (.inr (.inl (.thresholdInput false), ⟨1, place⟩))
+    let expression : Route 1 :=
+      .inr (.inr (.inl (.expression (RowExprProgram.root (.threshold false))), ⟨0, 42⟩))
+    let relative := operandExpressionRoute (K := 1) (.thresholdInput false) 0 42 40
     let read := inheritedClampRoute (K := 1) none 0 1
     let operand := clampOperandRoute (K := 1) true 0 39 42
     (replayWaiting P 0 1 4 [(read, none), (parent 40, none)]).2 = some 39 ∧
       (replayWaiting P 0 1 4 [(operand, none), (read, none), (parent 40, none)]).2 = some 42 ∧
       (replayWaiting P 0 1 4 [(read, none), (parent 0, none)]).2 = none ∧
       (replayWaiting P 0 1 4 [(read, none)]).2 = none ∧
+      (replayWaiting P 0 1 4 [(read, none), (relative, none), (expression, none)]).2 =
+        some 39 ∧
+      (replayWaiting P 0 1 4 [(read, none), (relative, none)]).2 = none ∧
       read.replay = some (previousStep none) :=
-  ⟨rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 open ForwardTerminal ForwardTerminal.ContributionStack
   Cslib.StreamArithmetic Turing.MultiTapeTM in
@@ -636,8 +642,11 @@ example (memory : Cslib.Catalytic.VertexMemory) :
     let row : ForwardTerminal.Row 3 := ⟨task, default, ⟨8, 2, 7⟩⟩
     let inv : Invocation 3 1 := ⟨⟨3, 5, some row⟩, .row .enter, none, .test, []⟩
     let place := 3 + 10 * row.query.slack + retentionInputExp 2 row.query.slack
-    let arg : Parameters 3 1 :=
-      ⟨inv, .inr (.inr (.inl (.thresholdInput true), ⟨0, place⟩)), none, none⟩
+    let owner : Route 1 :=
+      .inr (.inr (.inl (.expression (RowExprProgram.root (.threshold false))), ⟨0, place + 2⟩))
+    let request := operandExpressionRoute (K := 1) (.thresholdInput true) 0 (place + 2) place
+    let replayed := replayRowPlace request (owner, none)
+    let arg : Parameters 3 1 := ⟨inv, request, none, packRowPlace request replayed 0⟩
     floorOrSupplied 2 3 (fun _ => (zeroDig, 0, memory))
         ((arg, 17, memory), ()) = (toDig 1, 17, memory) := by
   rfl
