@@ -87,6 +87,13 @@ example :
     nodes candidates 1 2 ∅ {0} {0} = [] ∧
     allNodes 0 0 (Fin.elim0 : Fin 0 → ℤ) = [] := by decide
 
+example : 1 ≤ modulus ∅ 0 {0, 2} {0, 2} {0, 2} ∧ modulus ∅ 0 {0, 2} {0, 2} {0, 2} ≤ 1 ^ 2 :=
+  modulus_bounds_of_candidates le_rfl (by simp) (by simp) 0 {0, 2} {0, 2} {0, 2}
+
+example : 1 ≤ modulus candidates 1 {0, 2} {0, 2} {0, 2} ∧
+    modulus candidates 1 {0, 2} {0, 2} {0, 2} ≤ 17 ^ 2 :=
+  modulus_bounds (by decide : candidates.Nonempty) (by decide) (by decide) 1 {0, 2} {0, 2} {0, 2}
+
 example :
     (∀ S ∈ ([{-3, 1, 2}, {0}, {-2}] : List (Finset ℤ)),
       coll S (modulus candidates (labelBits 3) {-3, 1, 2} {0} {-2}) * candidates.card ^ 2 ≤

@@ -273,33 +273,50 @@ example (i : Fin 18) :
       (polyOfBits (wrappedDeBruijnAffineSlot [true] 0 i).scale) ≠ 0 :=
   mk_polyOfBits_wrappedDeBruijnAffineSlot_scale_ne_zero [true] [false, false] 0 i (by decide)
 
+private def threeLayerRequestInput (accept : Bool) : BinaryAffineVerifierInput :=
+  wrappedDeBruijnCompiledAffineInput (wrappedDeBruijnClockTail 3) 0 (wrappedDeBruijnClockOrder 3)
+    [[true]] (fun _ _ _ => accept) 8 9
+
+private noncomputable def threeLayerRequestVerifier :=
+  binaryAffineCanonicalPairedReedSolomonRandomCheck threeLayerRequestInput (fun _ => 1)
+
+open Turing.MultiTapeTM ComputableInPolyTime Cslib.Probability in
+private theorem threeLayerRequestVerifier_oraclePPT :
+    IsOraclePPTOn encBool encBool threeLayerRequestVerifier := by
+  unfold threeLayerRequestVerifier threeLayerRequestInput
+  apply isOraclePPTOn_wrappedDeBruijnCompiledAffineVerifier_selectedClock
+    (layers := fun _ => 3) (const _) (const _) (const _) (PolyBounded.const 6)
+  exact ((fst encBool encUnary).comp (fst (encProd encBool encUnary) encBits)).comp
+    (fst (encProd (encProd encBool encUnary) encBits) (encPi encUnary))
+
 open Cslib.Probability in
 open scoped ENNReal in
--- In a Bool-indexed family on a two-layer graph, the constant predicate can either give an
--- accepting oracle or force positive rejection probability against every oracle.
+-- Three requested layers use a four-layer clock. The same indexed verifier has an
+-- accepting oracle for the true input and positive rejection for the false input.
 private theorem compiled_affine_verifier_constant_predicate (accept : Bool) :
-    let clockTail := [true]
-    let g : (AdjoinRoot (polyOfBits (clockTail ++ [true])))ˣ := 1
-    let alphabet := [[true]]
-    let prepare := fun ok : Bool =>
-      wrappedDeBruijnCompiledAffineInput clockTail 0 (orderOf g) alphabet (fun _ _ _ => ok) 8 9
-    let verifier := binaryAffineCanonicalPairedReedSolomonRandomCheck prepare (fun _ => 1) accept
+    let verifier := threeLayerRequestVerifier accept
     let Reply := AffineProximityWordOp Bool Bool × List Bool → List Bool
-    (accept = true → ∃ reply : Reply,
-      ProbComp.eval (verifier.run (fun x => pure (reply x))) = PMF.pure true) ∧
-    (accept = false → ∀ reply : Reply,
-      0 < (ProbComp.eval (verifier.run (fun x => pure (reply x)))) false) := by
-  intro clockTail g alphabet prepare verifier Reply
-  have hclock : orderOf g + 1 = 2 ^ clockTail.length := by
-    rw [show orderOf g = 1 from orderOf_one]
-    decide
+    wrappedDeBruijnClockOrder 3 + 1 = 4 ∧
+      (accept = true → ∃ reply : Reply,
+        ProbComp.eval (verifier.run (fun x => pure (reply x))) = PMF.pure true) ∧
+      (accept = false → ∀ reply : Reply,
+        0 < (ProbComp.eval (verifier.run (fun x => pure (reply x)))) false) := by
+  intro verifier Reply
+  let clockTail := wrappedDeBruijnClockTail 3
+  let alphabet := [[true]]
+  obtain ⟨hlen, _, g, hg, hfull, horder, _, _⟩ := wrappedDeBruijnClockTail_spec 3
+  let input := wrappedDeBruijnCompiledAffineInput clockTail 0 (orderOf g) alphabet
+    (fun _ _ _ => accept) 8 9
+  have hprepare : threeLayerRequestInput accept = input := by
+    simp only [threeLayerRequestInput, input, clockTail, alphabet, horder]
   have hinj : Function.Injective (fun j : Fin alphabet.length =>
-      BinaryField.fieldOfBits (BinaryField.modulusBasis (prepare accept).modulusTail)
-        (alphabet.getD j [])) :=
+      BinaryField.fieldOfBits (BinaryField.modulusBasis input.modulusTail) (alphabet.getD j [])) :=
     fun a b _ => @Subsingleton.elim (Fin 1) _ a b
-  have h := wrappedDeBruijnCompiledAffineVerifier_correct prepare (fun _ => 1) accept g
-    clockRoot_eq_one.symm hclock (k := 0) alphabet (fun _ _ _ => accept) rfl rfl hinj
-  constructor
+  have h := wrappedDeBruijnCompiledAffineVerifier_correct threeLayerRequestInput (fun _ => 1)
+    accept g hg hfull (k := 0) alphabet (fun _ _ _ => accept) hprepare rfl hinj
+  refine ⟨?_, ?_, ?_⟩
+  · rw [← horder, hfull, hlen]
+    decide
   · intro haccept
     exact h.1 ⟨fun _ => 0, fun _ => haccept⟩
   · intro hreject reply

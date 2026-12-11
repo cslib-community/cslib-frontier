@@ -287,8 +287,11 @@ lake exe checkInitImports
 Must pass before Lean/dep/build integration (hosted CI counts; run `scripts/check.sh` locally
 only when asked or CI unavailable). Iterate via `scripts/check.sh --focused` or
 `--quick --no-full-fallback` (exit 3 → focused + CI). Doc-only PRs run link/consistency checks.
-Run `lake exe mk_all` for new files; tests go in `CslibFrontierTests/`
-([details](policy/build-and-files.md#validation-sequence)).
+Run `lake exe mk_all` for new files
+([details](policy/build-and-files.md#validation-sequence)). `CslibFrontierTests/` keeps permanent tactic/macro, `Axioms.lean`/axiom, `decide`, encoding,
+assumption, and manual-example tests—do not add 1-to-1 module test files or `#check`/`rfl`
+mirrors; prefer downstream theorems, inline `private example`s, or existing subsystem test files
+([rules](policy/build-and-files.md#what-belongs-in-cslibfrontiertests)).
 
 ## File rules
 
