@@ -187,20 +187,26 @@ private meta def polytimeCallSpec : Cslib.Tactic.KnownCallSpec := {
 }
 
 open Lean Meta in
-/-- Inspect a program's top-level body under its single input lambda without traversing the whole
-term with `Core.betaReduce` when the program is already a non-redex lambda. -/
-private meta def withProgramBody {α : Type} (program : Expr) (k : Expr → MetaM α) : MetaM α := do
+/-- Inspect a program's input binder(s) and top-level body without traversing the whole term with
+`Core.betaReduce` when the program is already a non-redex lambda. -/
+private meta def withProgramInputAndBody {α : Type} (program : Expr)
+    (k : Array Expr → Expr → MetaM α) : MetaM α := do
   match program.consumeMData with
   | .lam n d b bi =>
     withLocalDecl n bi d fun x => do
       let body := (b.instantiate1 x).consumeMData
       if body.isHeadBetaTarget then
-        k (← Core.betaReduce body).consumeMData
+        k #[x] (← Core.betaReduce body).consumeMData
       else
-        k body
+        k #[x] body
   | _ =>
     let program ← Core.betaReduce (← etaExpand program)
-    lambdaTelescope program fun _ body => k body.consumeMData
+    lambdaTelescope program fun xs body => k xs body.consumeMData
+
+open Lean Meta in
+/-- Inspect a program's top-level body under its single input lambda. -/
+private meta def withProgramBody {α : Type} (program : Expr) (k : Expr → MetaM α) : MetaM α :=
+  withProgramInputAndBody program fun _ => k
 
 open Lean Meta Elab Tactic in
 /-- Low-priority fallback decomposing binary `*` and `decide (_ = _)` only after `fun_prop`
@@ -708,16 +714,25 @@ private meta def getPlainFunPropTables : MetaM (GeneralTheorems × Option FunPro
   return (morTheorems, funPropDecls?)
 
 open Lean Meta in
+/-- Whether `name` cannot reduce further under `whnfR` (neither reducible nor a matcher, recursor,
+or projection function). -/
+private meta def isRigidHead (env : Environment) (name : Name) : MetaM Bool := do
+  return !(← isReducible name) && !isMatcherCore env name && !isRecCore env name &&
+    !env.isProjectionFn name
+
+open Lean Meta in
 /-- Build a pre-filter for local hypotheses that could match `target`. Always skips non-`Prop`
 declarations when `target` is a `Prop`; when `reducibleOnly` is true, also skips declarations
-whose non-reducible conclusion head differs from `target`'s non-reducible head constant. -/
+whose non-reducible rigid conclusion head differs from `target`'s non-reducible rigid head
+constant. -/
 private meta def mkLocalHypFilter (target : Expr) (reducibleOnly : Bool) :
     MetaM (LocalDecl → MetaM Bool) := do
+  let env ← getEnv
   let targetIsProp ← isProp target
   let targetHead? ←
     if reducibleOnly then
       match target.getAppFn.constName? with
-      | some h => if !(← isReducible h) then pure (some h) else pure none
+      | some h => if ← isRigidHead env h then pure (some h) else pure none
       | none => pure none
     else
       pure none
@@ -727,7 +742,7 @@ private meta def mkLocalHypFilter (target : Expr) (reducibleOnly : Bool) :
       unless ← isProp decl.type do return false
     if let some targetHead := targetHead? then
       if let some declHead := Cslib.Tactic.conclusionHeadName? decl.type then
-        if declHead != targetHead && !(← isReducible declHead) then return false
+        if declHead != targetHead && (← isRigidHead env declHead) then return false
     return true
 
 open Lean Meta in
@@ -1070,37 +1085,41 @@ private meta partial def stripLetAndMData (e : Expr) : Expr :=
   | e => e
 
 open Lean Mathlib.Meta.FunProp in
-/-- Whether `body` is a non-class, non-`Prod` structure projection with no registered
-`ComputableInPolyTime` `fun_prop` theorem applied to a conditional or constructor (for instance
+/-- Whether `body` depends on one of `inputs` and is a non-class, non-`Prod` structure projection
+with no registered `fun_prop` theorem applied to a conditional or constructor (for instance
 `(if j = 0 then { ... } else ...).field` or `{ ... }.field`), even through an unreduced beta-redex
-left by `zetaReduce`. `simp` reduces such terms in milliseconds whereas `fun_prop` would
-recursively traverse every uncertified structure branch before failing. -/
-private meta def isUncertifiedProjOfCondOrCtor (env : Environment) (body : Expr) : Bool :=
-  let body := stripLetAndMData body
-  let proj? : Option (Name × Name × Expr) := match body with
-    | .proj structName idx s =>
-      ((getStructureInfo? env structName).bind (·.getProjFn? idx)).map fun projFn =>
-        (projFn, structName, s)
-    | _ => match body.getAppFn.constName? with
-      | some fn => match env.getProjectionFnInfo? fn with
-        | some info =>
-          let args := body.getAppArgs
-          if info.numParams < args.size then
-            match env.find? info.ctorName with
-            | some (.ctorInfo ci) => some (fn, ci.induct, args[info.numParams]!)
-            | _ => none
-          else none
+left by `zetaReduce`. Constant functions stay eligible for `ComputableInPolyTime.const`, and
+projections with any registered `fun_prop` theorem (including transition-certified properties such
+as `ComputableInLogSpace`) remain eligible for `fun_prop`. Otherwise `simp` reduces such terms in
+milliseconds whereas `fun_prop` would recursively traverse every uncertified structure branch
+before failing. -/
+private meta def isUncertifiedProjOfCondOrCtor (env : Environment) (inputs : Array Expr)
+    (body : Expr) : Bool :=
+  if !inputs.any (fun x => body.containsFVar x.fvarId!) then
+    false
+  else
+    let body := stripLetAndMData body
+    let proj? : Option (Name × Name × Expr) := match body with
+      | .proj structName idx s =>
+        ((getStructureInfo? env structName).bind (·.getProjFn? idx)).map fun projFn =>
+          (projFn, structName, s)
+      | _ => match body.getAppFn.constName? with
+        | some fn => match env.getProjectionFnInfo? fn with
+          | some info =>
+            let args := body.getAppArgs
+            if info.numParams < args.size then
+              match env.find? info.ctorName with
+              | some (.ctorInfo ci) => some (fn, ci.induct, args[info.numParams]!)
+              | _ => none
+            else none
+          | none => none
         | none => none
-      | none => none
-  match proj? with
-  | none => false
-  | some (projFn, structName, s) =>
-    if structName == ``Prod || isClass env structName then
-      false
-    else
-      let thms := ((functionTheoremsExt.getState env).theorems.getD projFn {}).getD
-        ``ComputableInPolyTime #[]
-      if !thms.isEmpty then
+    match proj? with
+    | none => false
+    | some (projFn, structName, s) =>
+      if structName == ``Prod || isClass env structName then
+        false
+      else if !((functionTheoremsExt.getState env).theorems.getD projFn {}).isEmpty then
         false
       else
         let s := stripLetAndMData (stripLetAndMData s).headBeta
@@ -1116,8 +1135,8 @@ private meta def polytimeFunProp : TacticM Unit := withMainContext do
   discard <| polytimePredicate target
   if let some stmt := parsePolyTimeStatement? target then
     let env ← getEnv
-    if ← withProgramBody stmt.program fun body =>
-        pure (isUncertifiedProjOfCondOrCtor env body) then
+    if ← withProgramInputAndBody stmt.program fun inputs body =>
+        pure (isUncertifiedProjOfCondOrCtor env inputs body) then
       throwError "unreduced structure projection needs simplification first"
   if ← Cslib.Tactic.isFailedFastPath then
     throwError "root goal already failed compositional fast path"
@@ -1484,9 +1503,9 @@ private meta def polytimeFastEligible (goal : MVarId) : MetaM Bool := goal.withC
   let some stmt := parsePolyTimeStatement? target | return false
   if (← plainConditionalRules? target).isSome then return false
   let env ← getEnv
-  withProgramBody stmt.program fun body =>
+  withProgramInputAndBody stmt.program fun inputs body =>
     return !(body.isAppOf ``List.foldl || body.isAppOf ``Nat.iterate ||
-      isUncertifiedProjOfCondOrCtor env body)
+      isUncertifiedProjOfCondOrCtor env inputs body)
 
 open Lean Meta Elab Tactic in
 /-- Peel top-level constructors (`++`, `::`, `Prod.mk`) on the main goal via `polytimeConstruct`

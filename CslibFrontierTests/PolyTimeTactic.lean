@@ -695,6 +695,15 @@ example {α : Type} (enc : α ↪ List Bool) (e : ℕ) :
     ComputableInPolyTime (fun a => 2 * (2 * ((enc a).length + 1)) ^ e) enc encUnary := by
   polytime
 
+private structure Cfg where
+  val : ℕ
+
+-- Regression: constant functions projecting from a conditional stay eligible for
+-- `ComputableInPolyTime.const` directly without being rejected by `isUncertifiedProjOfCondOrCtor`.
+example (b : Bool) (c₁ c₂ : Cfg) :
+    ComputableInPolyTime (fun _ : ℕ => (if b then c₁ else c₂).val) encUnary encUnary := by
+  polytime
+
 -- Negative tests: `polytimeUnaryToBinary` terminates cleanly on uncertified binary functions and
 -- does not speculatively bind an unassigned output encoding metavariable to `encNat`.
 example (_opaqueFn : ℕ → ℕ) : True := by
