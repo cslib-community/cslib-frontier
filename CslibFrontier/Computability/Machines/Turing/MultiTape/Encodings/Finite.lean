@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Primitives
+public import Cslib.Computability.Encoding.Basic
 public import Mathlib.Data.FinEnum
 public import Mathlib.Data.FinEnum.Option
 public import Mathlib.Data.Fintype.EquivFin
@@ -31,6 +32,8 @@ computable; generic `[Finite α]` parameters use `Turing.MultiTapeTM.encFinite`.
 
 * `Turing.MultiTapeTM.length_encFinEnum_lt`: the cardinality bounds every constructively encoded
   rank.
+* `Turing.MultiTapeTM.length_encList_finEnum_le`: length bound for framed lists over a
+  constructively enumerated finite type.
 * `Turing.MultiTapeTM.encFinEnum_fin_apply`: `Fin` indices are encoded by their unary values.
 * `Turing.MultiTapeTM.length_encFinite_lt`: the cardinality bounds every encoded rank.
 
@@ -64,6 +67,18 @@ theorem length_encFinEnum_lt {α : Type} [FinEnum α] (a : α) :
     (encFinEnum α a).length < Nat.card α := by
   let _ : Fintype α := inferInstance
   simp [encFinEnum, Nat.card_eq_fintype_card, ← FinEnum.card_eq_fintypeCard]
+
+/-- Every encoded list of elements of a constructively enumerated finite type has length at most
+`l.length * (2 * Nat.card α + 1)`. -/
+theorem length_encList_finEnum_le {α : Type} [FinEnum α] (l : List α) :
+    (Cslib.Encoding.encList (encFinEnum α) l).length ≤ l.length * (2 * Nat.card α + 1) := by
+  induction l with
+  | nil => simp
+  | cons a l ih =>
+    have := length_encFinEnum_lt a
+    simp only [Cslib.Encoding.length_encList, List.map_cons, List.sum_cons, List.length_cons,
+      Nat.add_mul, one_mul] at ih ⊢
+    omega
 
 /-- Encode a fixed finite type by unary ranks in an enumeration chosen once. -/
 noncomputable def encFinite (α : Type) [Finite α] : α ↪ List Bool :=
