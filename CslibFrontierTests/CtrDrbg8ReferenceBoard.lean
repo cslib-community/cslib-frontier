@@ -161,6 +161,7 @@ theorem ctrDrbg8_reference_board_of_mismatch_le {Block : Type} [Fintype Block] [
     have hP : (coreDecl C K).P = 2 / (1 / 10 ^ 7) := rfl
     rw [hV, hP]
     gcongr
+    linarith
   exact (sum_sq_output_sub_le_of_abs_sub_le (hx j i y) (hx j i y') (hu j i y) (hu j i y')
     (h₀ j i y y') (fun _ _ j' h => absurd (Fin.fin_one_eq_zero j') h) hcur 0 lc_l1.1 lc_gain_le
     (hτ j i)).trans (core_signal_le (by positivity) hΔ)
