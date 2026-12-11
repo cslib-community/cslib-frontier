@@ -146,6 +146,7 @@ theorem finalRankStatisticProc_saves (capacity : ℕ) {t : ℕ}
         2 * (encOption encIndexedDigitOffset r).length + 1 ≤
           20 * (encNat (compatibleCapacity capacity 1 0)).length + 4 * (t + 4 - j) +
             (4 * Nat.card Cmp + 2 * Nat.card Dig + 285) ∧
+      r = IndexedDigitOffset.ofRequest t a ∧
       ∀ i j, a = some (i, j) → i < compatibleCapacity capacity 1 0 ∧ j ≤ t + 4 :=
   relativeRankProc_saves (p := ⟨t, compatibleCapacity capacity 1 0, capacity⟩) h
 
@@ -157,7 +158,8 @@ theorem finalRankMaximumProc_saves {t : ℕ}
     let a := IndexedDigitOffset.decodeRequest t r
     let j := (a.map Prod.snd).getD 0
     (finalRankMaximumProc.enc z).length + 2 * (encOption encIndexedDigitOffset r).length + 1 ≤
-        (NumNode.main finalRankExpr).slack + 68 * (t + 20 - j) + 60 ∧
+        (NumNode.main finalRankExpr).slack + 66 * (t + 20 - j) + 60 ∧
+      r = IndexedDigitOffset.ofRequest t a ∧
       ∀ i j, a = some (i, j) → i ≤ 1 ∧ j ≤ t + 20 := by
   obtain ⟨_, ⟨req, hs, rfl⟩, rfl⟩ := h
   rw [IndexedDigitOffset.decodeRequest_ofRequest]
@@ -166,9 +168,9 @@ theorem finalRankMaximumProc_saves {t : ℕ}
   rcases req with _ | ⟨rank, j⟩
   · have hf := NumNode.length_saves_none_le hs
     change (node.proc.enc z).length ≤ node.slack + 64 * t at hf
-    refine ⟨?_, fun _ _ h => by cases h⟩
+    refine ⟨?_, rfl, fun _ _ h => by cases h⟩
     change (node.proc.enc z).length + 2 * (encOption encIndexedDigitOffset none).length + 1 ≤
-      node.slack + 68 * (t + 20) + 60
+      node.slack + 66 * (t + 20) + 60
     simp only [encOption_none, List.length_nil]
     omega
   · obtain ⟨next, hnext, hf, hj⟩ := NumNode.length_saves_some_le hs
@@ -187,10 +189,10 @@ theorem finalRankMaximumProc_saves {t : ℕ}
     have hr := IndexedDigitOffset.length_ofRequest t i j (d + 20) (by omega) (by
       dsimp only [d]
       omega)
-    refine ⟨?_, ?_⟩
+    refine ⟨?_, rfl, ?_⟩
     · let r := IndexedDigitOffset.ofRequest t (some (i, j))
       change (node.proc.enc z).length + 2 * (encOption encIndexedDigitOffset r).length + 1 ≤
-        node.slack + 68 * d + 60
+        node.slack + 66 * d + 60
       dsimp only [r]
       omega
     · intro a b hab

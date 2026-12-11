@@ -2370,6 +2370,7 @@ theorem relativeRankProc_saves {p : RankPar} {z : relativeRankProc.Z}
     (relativeRankProc.enc z).length + 2 * (encOption encIndexedDigitOffset r).length + 1 ≤
         20 * (encNat p.count).length + 4 * (p.place + 4 - j) +
           (4 * Nat.card Cmp + 2 * Nat.card Dig + 285) ∧
+      r = IndexedDigitOffset.ofRequest p.place (IndexedDigitOffset.decodeRequest p.place r) ∧
       ∀ i j, IndexedDigitOffset.decodeRequest p.place r = some (i, j) →
         i < p.count ∧ j ≤ p.place + 4 := by
   obtain ⟨request, hs, rfl⟩ := hs
@@ -2378,7 +2379,7 @@ theorem relativeRankProc_saves {p : RankPar} {z : relativeRankProc.Z}
   rcases request with _ | ⟨i, j⟩
   · have hframe := length_rankProc_frame_le encDig groupRankSome_space hB hs
     have hplace := length_encNat_le_self (p.place + 4)
-    refine ⟨?_, fun _ _ h => by cases h⟩
+    refine ⟨?_, rfl, fun _ _ h => by cases h⟩
     change ((rankProc encDig groupRankSome_space).enc z).length +
       2 * (encOption encIndexedDigitOffset none).length + 1 ≤
       20 * (encNat p.count).length + 4 * (p.place + 4) + _
@@ -2400,7 +2401,7 @@ theorem relativeRankProc_saves {p : RankPar} {z : relativeRankProc.Z}
     have hreq := IndexedDigitOffset.length_ofRequest p.place i j (d + 4) (by omega) (by
       dsimp only [d]
       omega)
-    refine ⟨?_, ?_⟩
+    refine ⟨?_, rfl, ?_⟩
     · change ((rankProc encDig groupRankSome_space).enc z).length +
         2 * (encOption encIndexedDigitOffset
           (IndexedDigitOffset.ofRequest p.place (some (i, j)))).length + 1 ≤
@@ -2453,22 +2454,16 @@ theorem descriptorGroupRankProc_saves (m l K N : ℕ) (threshold : Bool) :
   let tags := 4 * Nat.card Cmp + 2 * Nat.card Dig + 285
   refine ⟨20 * A + tags, fun {q t z r} hg hs => ?_⟩
   let p := descriptorGroupRankParams m l K N threshold q t
-  obtain ⟨hframe, hindex⟩ := relativeRankProc_saves (p := p) (z := z) hs
+  obtain ⟨hframe, hcanonical, hindex⟩ := relativeRankProc_saves (p := p) (z := z) hs
   have hn : (encNat p.count).length ≤ A * q.slack := hA hg le_rfl
   have htags : tags ≤ tags * q.slack := Nat.le_mul_of_pos_right _ q.slack_pos
-  refine ⟨hframe.trans ?_, ?_, hindex⟩
-  · let d := t + 4 - ((IndexedDigitOffset.decodeRequest t r).map Prod.snd).getD 0
-    change 20 * (encNat p.count).length + 4 * d + tags ≤
-      (20 * A + tags) * q.slack + 4 * d
-    calc
-      _ ≤ 20 * (A * q.slack) + 4 * d + tags * q.slack :=
-        Nat.add_le_add (Nat.add_le_add_right (Nat.mul_le_mul_left 20 hn) _) htags
-      _ = _ := by simp only [Nat.add_mul, Nat.mul_assoc]; ac_rfl
-  · have hs' : relativeRankProc.Saves p z r := hs
-    obtain ⟨request, _, rfl⟩ := hs'
-    change IndexedDigitOffset.ofRequest t request =
-      IndexedDigitOffset.ofRequest t
-        (IndexedDigitOffset.decodeRequest t (IndexedDigitOffset.ofRequest t request))
-    rw [IndexedDigitOffset.decodeRequest_ofRequest]
+  refine ⟨hframe.trans ?_, hcanonical, hindex⟩
+  let d := t + 4 - ((IndexedDigitOffset.decodeRequest t r).map Prod.snd).getD 0
+  change 20 * (encNat p.count).length + 4 * d + tags ≤
+    (20 * A + tags) * q.slack + 4 * d
+  calc
+    _ ≤ 20 * (A * q.slack) + 4 * d + tags * q.slack :=
+      Nat.add_le_add (Nat.add_le_add_right (Nat.mul_le_mul_left 20 hn) _) htags
+    _ = _ := by simp only [Nat.add_mul, Nat.mul_assoc]; ac_rfl
 
 end Matrix.HierarchyParams.H4RankEnvironment
