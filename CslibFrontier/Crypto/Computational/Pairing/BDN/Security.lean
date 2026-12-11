@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Computational.Pairing.BLSSecurity
 import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
@@ -301,10 +302,6 @@ private theorem koskExtractWord_encode (P : DecodablePairingGroupFamily) (d : P.
   have hsig : (if P.isElem₀ (d, out.sig) then out.sig else P.G₀.encode d 0) =
       P.G₀.encode d ((P.decode₀ d out.sig).getD 0) :=
     (P.toDecodableG₀.encode_decode_getD d out.sig (0 : P.G₀.Carrier d)).symm
-  have hneg : ((P.G₀.order d - out.coSignerSks.sum % P.G₀.order d : ℕ) : ZMod (P.G₀.order d)) =
-      -(out.coSignerSks.sum : ZMod (P.G₀.order d)) := by
-    rw [Nat.cast_sub (Nat.mod_lt _ (P.G₀.prime_order d).pos).le, ZMod.natCast_self,
-      ZMod.natCast_mod, zero_sub]
   have hinv :
       ((if out.mult % P.G₀.order d = 0 then 0
           else powMod (P.G₀.order d) (out.mult % P.G₀.order d) (P.G₀.order d - 2) : ℕ) :
@@ -319,7 +316,7 @@ private theorem koskExtractWord_encode (P : DecodablePairingGroupFamily) (d : P.
         ZMod.val_natCast (P.G₀.order d) out.mult
       rw [← hval]
       exact powMod_sub_two_zmod (out.mult : ZMod (P.G₀.order d)) hne
-  simp only [hsig, P.G₀.smul_encode, P.G₀.add_encode, hneg, neg_smul,
+  simp only [hsig, P.G₀.smul_encode, P.G₀.add_encode, ZMod.natCast_sub_mod_eq_neg, neg_smul,
     ← sub_eq_add_neg, sum_map_natCast_smul, hinv]
 
 attribute [local fun_prop] computableInPolyTime_powMod
@@ -382,40 +379,17 @@ private theorem runLogged_routeWord_map_koskWordOracle
         (msig, cache, pairs.map Prod.fst)) =
       ProbOracleComp.runWith (koskWordOracle P n d sk) prog ([], []) := by
   intro digestEnc
-  simp only [runLoggedForger, ProbOracleComp.runWith_run_interpret, PMF.map_comp,
-    Function.comp_def]
-  rw [run_interpret_routeWordProgram]
-  let baseHandler :
-      (q : List Bool ⊕ List Bool) →
-        StateT (List (List Bool × List Bool) × List (List Bool × P.G₀.Carrier d)) PMF
-          (ForgerSpec (List Bool) (List Bool) (List Bool) (P.G₀.Carrier d) q) :=
-    fun q state =>
-      (ProbOracleComp.runWith (forgerWorldImpl (P.blsNativeROMScheme n d) sk)
-        ((logSigning q).run state.1) state.2).map fun x => (x.1.1, (x.1.2, x.2))
-  let routedOracle :
-      Bool × List Bool →
-        StateT (List (List Bool × List Bool) × List (List Bool × P.G₀.Carrier d)) PMF
-          (List Bool) :=
-    fun req => OracleComp.interpret baseHandler (wordQuery digestEnc req.1 req.2)
-  have hstep : ∀ (req : Bool × List Bool)
-      (st : List (List Bool × List Bool) × List (List Bool × P.G₀.Carrier d)),
-      (routedOracle req st).map (fun (a, s') => (a, (s'.2, s'.1.map Prod.fst))) =
-        koskWordOracle P n d sk req (st.2, st.1.map Prod.fst) := by
-    intro ⟨op, word⟩ ⟨pairs, cache⟩
-    cases op with
-    | false =>
-      simp only [routedOracle, baseHandler, koskWordOracle, wordQuery, logSigning, interp_norm,
-        runWith_norm, StateT.run, pmf_norm, List.map_cons]
-    | true =>
-      simp only [routedOracle, baseHandler, koskWordOracle, wordQuery, forgerWorldImpl, digestEnc,
-        OracleComp.interpret_map, OracleComp.interpret_query]
-      dsimp only [Functor.map, StateT.map]
-      simp only [StateT.run, logSigning, runWith_norm, interp_norm, pmf_norm]
-      rfl
-  simpa only [List.map_nil] using ProbOracleComp.runWith_map_state
-    routedOracle (koskWordOracle P n d sk)
-    (fun st : List (List Bool × List Bool) × List (List Bool × P.G₀.Carrier d) =>
-      (st.2, st.1.map Prod.fst)) hstep prog ([], [])
+  rw [runWith_world_runLoggedForger, run_interpret_routeWordProgram]
+  congr 1
+  funext ⟨op, word⟩ ⟨cache, signed⟩
+  cases op with
+  | false =>
+    simp only [koskWordOracle, wordQuery, handler, forgerWorldImpl, OracleComp.sumHandler,
+      interp_norm, StateT.run, pmf_norm]
+  | true =>
+    simp only [koskWordOracle, wordQuery, digestEnc, interp_norm]
+    simp only [handler, Functor.map, StateT.map, pmf_norm]
+    rfl
 
 private theorem runWith_koskWordOracle_liftRight {β : Type}
     (P : DecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)]
@@ -544,28 +518,16 @@ theorem succProbability_koskWordGame_le_bls (P : DecodablePairingGroupFamily)
   refine PMF.bind_apply_mono_on_support _ true fun keys hkeys => ?_
   supp_cases hkeys [PrimeOrderGroupFamily.eval_schnorrSigKeyGen] with ⟨α, -, rfl⟩
   change ZMod (P.G₀.order d) at α
-  have hlog := runLogged_routeWord_map_koskWordOracle P n d (P.G₁.toFamily.encScalar d α)
-    (koskToBlsWord P description A n (P.G₁.encode d (α • P.G₁.generator d)))
-  have hrew :
-      (ProbOracleComp.runWith
-          (forgerWorldImpl (P.blsNativeROMScheme n d) (P.G₁.toFamily.encScalar d α))
-          (runLoggedForger (routeWordProgram ⟨P.G₀.encode d, P.G₀.encode_injective d⟩
-            (koskToBlsWord P description A n (P.G₁.encode d (α • P.G₁.generator d))))) []).bind
-        (fun res =>
-          ((OracleComp.interpret (ROMSignature.oracle (P.G₀.Carrier d))
-            ((P.blsNativeROMScheme n d).verify (P.G₁.encode d (α • P.G₁.generator d))
-              res.1.1.1 res.1.1.2)).run res.2).bind fun ver =>
-            PMF.pure (ver.1 && !(res.1.2.map Prod.fst).contains res.1.1.1)) =
-      (ProbOracleComp.runWith (koskWordOracle P n d (P.G₁.toFamily.encScalar d α))
-          (koskToBlsWord P description A n (P.G₁.encode d (α • P.G₁.generator d))) ([], [])).bind
-        (fun res =>
-          ((OracleComp.interpret (ROMSignature.oracle (P.G₀.Carrier d))
-            ((P.blsNativeROMScheme n d).verify (P.G₁.encode d (α • P.G₁.generator d))
-              res.1.1 res.1.2)).run res.2.1).bind fun ver =>
-            PMF.pure (ver.1 && !res.2.2.contains res.1.1)) := by
-    rw [← hlog, PMF.bind_map]
-    rfl
-  rw [hrew]
+  dsimp only
+  have hlog := congrArg (·.bind fun res =>
+      ((OracleComp.interpret (ROMSignature.oracle (P.G₀.Carrier d))
+        ((P.blsNativeROMScheme n d).verify (P.G₁.encode d (α • P.G₁.generator d))
+          res.1.1 res.1.2)).run res.2.1).bind fun ver =>
+        PMF.pure (ver.1 && !res.2.2.contains res.1.1))
+    (runLogged_routeWord_map_koskWordOracle P n d (P.G₁.toFamily.encScalar d α)
+      (koskToBlsWord P description A n (P.G₁.encode d (α • P.G₁.generator d))))
+  rw [PMF.bind_map] at hlog
+  refine le_trans ?_ (le_of_eq (congrArg (fun μ : PMF Bool => μ true) hlog.symm))
   dsimp only [koskToBlsWord, d]
   simp only [ProbOracleComp.runWith_bind, runWith_norm, koskWordOracle, pmf_norm]
   refine PMF.bind_apply_mono_on_support _ true fun ⟨out, cache, signed⟩ _ => ?_
@@ -585,25 +547,15 @@ theorem succProbability_koskWordGame_le_bls (P : DecodablePairingGroupFamily)
       simpa only [eq_comm (a := true), Bool.and_eq_true] using h1
     obtain ⟨σ, hdec, hm, hver⟩ := (koskWordVerify_eq_true_iff P (description n) _ _ out).mp h1'.1
     have : Fact (P.G₀.order (description n)).Prime := ⟨P.G₀.prime_order (description n)⟩
-    have hex :=
-      (koskExtract_verify (P.pair (description n)) (P.G₁.generator (description n))
-        (List.Perm.refl _) hm hver).symm
+    have hex := (koskExtract_verify (P.pair (description n)) (P.G₁.generator (description n))
+      (List.Perm.refl _) hm hver).symm
     have hext := koskExtractWord_encode P (description n) out hh.1
     rw [hdec, Option.getD_some] at hext
-    have helem :
-        P.isElem₀ (description n,
-          koskExtractWord P (description n) out (P.G₀.encode (description n) hh.1)) = true := by
-      rw [hext]
-      exact DecodablePrimeOrderGroupFamily.isElem_encode P.toDecodableG₀ (description n) _
-    have hpair :
-        P.pairEncoded (description n, P.G₀.encode (description n) hh.1,
-            P.G₁.encode (description n) (α • P.G₁.generator (description n))) =
-          P.pairEncoded (description n,
-            koskExtractWord P (description n) out (P.G₀.encode (description n) hh.1),
-            P.G₁.encode (description n) (P.G₁.generator (description n))) := by
-      rw [hext, P.pairEncoded_encode, P.pairEncoded_encode]
-      exact congrArg (P.GT.encode (description n)) hex
-    exact h2 (by simp only [helem, hpair, h1'.2, decide_true, Bool.and_true])
+    exact h2 (by
+      rw [hext, show ∀ x, P.isElem₀ (description n, P.G₀.encode (description n) x) = true from
+          P.toDecodableG₀.isElem_encode (description n),
+        P.pairEncoded_encode, P.pairEncoded_encode, hex]
+      simp only [h1'.2, decide_true, Bool.and_true])
   · exact zero_le
   · exact zero_le
 
