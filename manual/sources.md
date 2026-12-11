@@ -195,6 +195,14 @@ Alfred V. Aho, Margaret J. Corasick.
 "Efficient String Matching: An Aid to Bibliographic Search."
 *Communications of the ACM* 18(6), 333–340, 1975. https://doi.org/10.1145/360825.360855 . Scanned copy in D. J. Bernstein's bibliography archive, https://cr.yp.to/bib/1975/aho.pdf , checked 2026-11-08 for Algorithms 1 and 3, Lemmas 1–3, Theorems 1, 2 and 4, and Figures 1 and 2.
 
+<a id="ahu2019"></a>
+## ahu2019
+
+Andris Ambainis, Mike Hamburg, and Dominique Unruh.
+"Quantum Security Proofs Using Semi-classical Oracles."
+*Advances in Cryptology — CRYPTO 2019, Part II*, LNCS 11693, 269–295, Springer, 2019 (bibliography key `AHU2019`). https://doi.org/10.1007/978-3-030-26951-7_10 ; IACR Cryptology ePrint Archive, Paper 2018/904, https://eprint.iacr.org/2018/904 . Bibliographic metadata recorded; exact page and theorem locators in ePrint 2018/904 / LNCS 11693 have not yet been inspected locally against the raw PDF.
+Cited in [QuantumOracle.lean](../CslibFrontier/Crypto/Quantum/QROM/QuantumOracle.lean), [O2HCore.lean](../CslibFrontier/Crypto/Quantum/QROM/O2HCore.lean), and [O2H.lean](../CslibFrontier/Crypto/Quantum/QROM/O2H.lean) for the standard and semi-classical One-Way to Hiding (O2H) lemmas in the sequential unitary oracle model.
+
 <a id="aik11"></a>
 ## aik11
 
