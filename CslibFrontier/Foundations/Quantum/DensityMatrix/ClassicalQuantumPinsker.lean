@@ -56,7 +56,8 @@ theorem mean_traceNorm_sub_sq_div_two_le_mutualInformation (p : PMF X)
 /-- Sum over the coordinates and average over the observed coordinate values and the
 retained transcript. The reference quantum state at each transcript averages over the
 whole tuple. The distance is the full trace norm, without a factor of one half. -/
-noncomputable def sumConditionalTraceNormSq {m : ℕ} [Fintype T] (P : PMF (T × (Fin m → X)))
+@[expose] noncomputable def sumConditionalTraceNormSq {m : ℕ} [Fintype T]
+    (P : PMF (T × (Fin m → X)))
     (ρ : T × (Fin m → X) → Matrix ι ι ℂ) : ℝ :=
   ∑ t, ((P.map Prod.fst) t).toReal * ∑ i : Fin m,
     let q := conditionalSnd P t

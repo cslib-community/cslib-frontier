@@ -84,23 +84,9 @@ public section
 
 namespace Turing
 
-namespace MultiTapeNTM.ChoiceTable.OutputTrack
-
-/-- The output tracks numbered `empty ↦ 0`, `accept ↦ 1`, `other ↦ 2`. -/
-@[expose] def equivFin : OutputTrack ≃ Fin 3 where
-  toFun
-    | .empty => 0
-    | .accept => 1
-    | .other => 2
-  invFun i := if i = 0 then .empty else if i = 1 then .accept else .other
-  left_inv t := by cases t <;> rfl
-  right_inv i := by fin_cases i <;> rfl
-
-end MultiTapeNTM.ChoiceTable.OutputTrack
-
 namespace MultiTapePTM
 
-open Cslib.Circuits.Frontier MultiTapeNTM.ChoiceTable Function
+open Cslib.Circuits.Frontier Function
 
 variable {k q s : ℕ} {State : Type} {b : ℕ}
 
@@ -130,7 +116,7 @@ then the head offsets as `k + 1` digits in base `b`, then the output track. -/
   (Equiv.prodCongr ((Equiv.optionCongr e).trans (finSuccEquiv s).symm)
     ((Equiv.prodCongr
       ((Equiv.arrowCongr (finSuccEquiv k).symm (zmodEquiv b)).trans finFunctionFinEquiv)
-      OutputTrack.equivFin).trans finProdFinEquiv)).trans finProdFinEquiv
+      OutputSummary.equivFin).trans finProdFinEquiv)).trans finProdFinEquiv
 
 /-- The block contents numbered as `b` digits in base `3`. -/
 @[expose] def contentsEquiv (b : ℕ) [NeZero b] : (ZMod b → Option Bool) ≃ Fin (3 ^ b) :=
@@ -180,13 +166,13 @@ number of a letter (`Turing.MultiTapePTM.letterEquiv`). -/
 theorem letterCode_injective (e : State ≃ Fin s) :
     Injective (letterCode (k := k) (b := b) e) := by
   intro l l' h
-  have hlt : ∀ l : BlockLetter k State b, (letterEquiv e l : ℕ) < 2 ^ letterBits k s b :=
-    fun l => (letterEquiv e l).isLt.trans_le card_letter_le_two_pow
   refine (letterEquiv e).injective (Fin.ext (Nat.eq_of_testBit_eq fun j => ?_))
   by_cases hj : j < letterBits k s b
   · exact congrFun h ⟨j, hj⟩
-  · rw [Nat.testBit_lt_two_pow ((hlt l).trans_le (Nat.pow_le_pow_right two_pos (not_lt.mp hj))),
-      Nat.testBit_lt_two_pow ((hlt l').trans_le (Nat.pow_le_pow_right two_pos (not_lt.mp hj)))]
+  · have hlt (x : BlockLetter k State b) : (letterEquiv e x : ℕ) < 2 ^ j :=
+      ((letterEquiv e x).isLt.trans_le card_letter_le_two_pow).trans_le
+        (Nat.pow_le_pow_right two_pos (not_lt.mp hj))
+    rw [Nat.testBit_lt_two_pow (hlt l), Nat.testBit_lt_two_pow (hlt l')]
 
 instance : Nonempty (BlockLetter k State b) := ⟨.inr fun _ => none⟩
 
@@ -320,13 +306,8 @@ theorem admissible_explicitBlockNetwork {t : ℕ} (hb : b ≤ 3 * Nat.log 2 t) (
   · rw [numEdges_explicitBlockNetwork, letterBits]
     calc 2 * (q * (3 * k + 1) * ((s + k + 4) * b))
         = 2 * (3 * k + 1) * (s + k + 4) * (q * b) := by ring
-      _ ≤ 2 * (3 * k + 1) * (s + k + 4) * (2 * t) := Nat.mul_le_mul_left _ hqb
-      _ ≤ 6 * (3 * k + 1) * (s + k + 4) * t := by
-          have h4 : 2 * (3 * k + 1) * (s + k + 4) * (2 * t) =
-              4 * ((3 * k + 1) * (s + k + 4) * t) := by ring
-          have h6 : 6 * (3 * k + 1) * (s + k + 4) * t = 6 * ((3 * k + 1) * (s + k + 4) * t) := by
-            ring
-          omega
+      _ ≤ 2 * (3 * k + 1) * (s + k + 4) * (3 * t) := Nat.mul_le_mul_left _ (by omega)
+      _ = 6 * (3 * k + 1) * (s + k + 4) * t := by ring
   · refine (machine.maxDegree_explicitBlockNetwork_le input b σ e).trans ?_
     rw [letterBits]
     calc 2 * (3 * k + 1) * ((s + k + 4) * b) = 2 * (3 * k + 1) * (s + k + 4) * b := by ring
@@ -344,19 +325,15 @@ theorem entry_le_explicitBlockNetwork {p : List ℕ × List ℕ}
     (hp : p ∈ (machine.explicitBlockNetwork input b σ e).vertices) {a : ℕ} (ha : a ∈ p.2) :
     a ≤ 2 ^ b := by
   obtain ⟨v, y, rfl⟩ := TensorNetwork.exists_tensor_of_mem_toExplicit _ _ _ hp ha
-  have hone : (1 : ℕ) ≤ 2 ^ b := Nat.one_le_two_pow
   rcases v with v | p
   · rw [TensorNetwork.subdivide_tensor_inl]
     rcases TensorNetwork.tensor_binarize_eq_zero_or (machine.blockNetwork input b σ)
       (letterCode e) v _ with h | ⟨x, h⟩
-    · rw [h]
-      exact Nat.zero_le _
-    · rw [h]
-      exact machine.tensor_blockNetwork_le input b σ v x
+    · exact h ▸ Nat.zero_le _
+    · exact h ▸ machine.tensor_blockNetwork_le input b σ v x
   · rw [TensorNetwork.subdivide_tensor_inr]
     split_ifs
-    · exact hone
-    · exact Nat.zero_le _
+    exacts [Nat.one_le_two_pow, Nat.zero_le _]
 
 end MultiTapePTM
 

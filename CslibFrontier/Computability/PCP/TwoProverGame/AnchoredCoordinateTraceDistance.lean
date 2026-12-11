@@ -44,8 +44,8 @@ local notation "RepeatedStrategy" => QuantumStrategy (Fin n → Option X) (Fin n
 
 /-- Alice's squared trace deviation, averaged over the winning transcript and the
 revealed Bob question and summed over the unchecked coordinates. -/
-theorem exists_alice_sum_conditionalTraceNormSq_le_after_wins [DecidableEq Y] [Nonempty A]
-    [Nonempty B] (S : RepeatedStrategy) (e : Fin m ≃ Free)
+theorem exists_alice_sum_conditionalTraceNormSq_le_after_wins [DecidableEq Y]
+    (S : RepeatedStrategy) (e : Fin m ≃ Free)
     (hs : ∃ z ∈ winsOnChecked G α C, z ∈ (transcriptLaw G α C S).support) :
     let P := ((transcriptLaw G α C S).filter (winsOnChecked G α C) hs).map
       (bobTranscriptProjection C e)
@@ -66,8 +66,8 @@ theorem exists_alice_sum_conditionalTraceNormSq_le_after_wins [DecidableEq Y] [N
 
 /-- Bob's squared trace deviation, averaged over the winning transcript and the
 revealed Alice question and summed over the unchecked coordinates. -/
-theorem exists_bob_sum_conditionalTraceNormSq_le_after_wins [DecidableEq X] [Nonempty A]
-    [Nonempty B] (S : RepeatedStrategy) (e : Fin m ≃ Free)
+theorem exists_bob_sum_conditionalTraceNormSq_le_after_wins [DecidableEq X]
+    (S : RepeatedStrategy) (e : Fin m ≃ Free)
     (hs : ∃ z ∈ winsOnChecked G α C, z ∈ (transcriptLaw G α C S).support) :
     let P := ((transcriptLaw G α C S).filter (winsOnChecked G α C) hs).map
       (aliceTranscriptProjection C e)

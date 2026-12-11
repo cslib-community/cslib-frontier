@@ -9,13 +9,14 @@ module
 
 public import CslibFrontier.Crypto.Computational.Kilian
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Probability
-import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.Rewinding.Consistency
-import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -51,12 +52,11 @@ length of the key.
 
 **Asymptotics.** For a polynomial-time PCP verifier for `L` with `O(log n)` random bits and a
 `HashFamily H`, every efficient prover outputs statements of polynomial length, so `M` is
-polynomial, and Kilian's protocol is computationally sound (`HashFamily.kilianSound`). With the
-PCP theorem, every `L ∈ NP` has such a verifier (`CslibFrontier.Crypto.Computational.Kilian.NP`):
-an interactive argument whose honest prover is efficient on the compact tables accepted by
-`PCPVerifier.tableVerifier`, an NP relation for `L`. Prover efficiency for an arbitrary given NP
-relation would need a polynomial-time map from its witnesses to PCP proofs, which the library does
-not have.
+polynomial, and Kilian's protocol is computationally sound (`HashFamily.kilianSound`), while the
+generated verifier input—and hence verifier time and space—is polynomial in `n`
+(`length_kilianVerifierInput_of_isPPT_le`, `computableInTimeAndSpace_kilianVerify_of_isPPT`). With
+the PCP theorem, every NP relation has such a verifier together with a polynomial-time honest
+witness compiler (`CslibFrontier.Crypto.Computational.Kilian.NP`).
 
 **Relation to [BarakGoldreich2001].** Construction 3.4 is analysed there in Lemma 3.5 as a weak
 proof of knowledge against non-uniform provers, with a reverse-sampling extractor for oracles of
@@ -90,6 +90,9 @@ verifier time) is in `CslibFrontier.Crypto.Computational.Kilian.Succinct`.
 * `Cslib.Crypto.succProbability_kilianSoundnessGame_le_collision`: the same bound in terms of
   collision finding.
 * `Cslib.Crypto.HashFamily.kilianSound`: computational soundness from collision resistance.
+* `Cslib.Crypto.length_kilianVerifierInput_of_isPPT_le`,
+  `Cslib.Crypto.computableInTimeAndSpace_kilianVerify_of_isPPT`: polynomial-in-`n` verifier input
+  and machine runtime bounds against any uniform strict PPT cheating prover.
 
 ## References
 
@@ -145,7 +148,7 @@ structure KilianProver.IsPPT (enc : α ↪ List Bool) (P : KilianProver α) : Pr
   /-- The first stage is a strict PPT family from `(n, k)` to the commitment. -/
   commit : Probability.IsPPT (encKilianCommitment enc) P.commit
   /-- The second stage is strict PPT on `(n, state, ρs)`. -/
-  answer : IsPPTOn (encPair encUnary (encPair encBits (encList encBits))) encKilianResponse
+  answer : IsPPTOn (encProd encUnary (encProd encBits (encList encBits))) encKilianResponse
     (fun ⟨n, state, ρs⟩ => P.answer n state ρs)
 
 open Classical in
@@ -240,12 +243,9 @@ theorem merkleBreaksBinding_kilianBindingOutput {n : ℕ} {k : List Bool} {x : �
     simpa [hpos] using hb
   obtain ⟨⟨p₁, p₂⟩, hfind⟩ := Option.isSome_iff_exists.mp hsome
   have hp := List.find?_some hfind
-  obtain ⟨q₁, hq₁, hq⟩ := List.mem_flatMap.mp (List.mem_of_find?_eq_some hfind)
-  obtain ⟨q₂, hq₂, hqeq⟩ := List.mem_map.mp hq
-  simp only [Prod.mk.injEq] at hqeq
-  obtain ⟨rfl, rfl⟩ := hqeq
-  obtain ⟨c₁, o₁'⟩ := q₁
-  obtain ⟨c₂, o₂'⟩ := q₂
+  obtain ⟨⟨c₁, o₁'⟩, hq₁, hq⟩ := List.mem_flatMap.mp (List.mem_of_find?_eq_some hfind)
+  obtain ⟨⟨c₂, o₂'⟩, hq₂, hqeq⟩ := List.mem_map.mp hq
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj hqeq
   have v₁ := merkleVerify_of_mem_kilianOpenings h₁ hq₁
   have v₂ := merkleVerify_of_mem_kilianOpenings h₂ hq₂
   simp only [bne_iff_ne, ne_eq, Bool.and_eq_true, beq_iff_eq] at hp
@@ -361,20 +361,18 @@ private theorem disagreement_le_merkleBindingGame (L : Set α) (P : KilianProver
   refine Probability.PMF.bind_apply_mono_on_support _ _ fun response₁ _ => ?_
   refine Probability.PMF.bind_apply_mono_on_support _ _ fun ρs₂ _ => ?_
   refine Probability.PMF.bind_apply_mono_on_support _ _ fun response₂ _ => ?_
-  by_cases hE : (kilianWins H V L (k, out) (ρs₁, response₁) &&
+  cases hE : (kilianWins H V L (k, out) (ρs₁, response₁) &&
       kilianWins H V L (k, out) (ρs₂, response₂) && (List.range M).any fun j =>
         kilianOpens V (k, out) (ρs₁, response₁) j false &&
-          kilianOpens V (k, out) (ρs₂, response₂) j true) = true
-  · rw [hE]
-    simp only [kilianWins, kilianOpens, Bool.and_eq_true, decide_eq_true_eq, List.any_eq_true,
+          kilianOpens V (k, out) (ρs₂, response₂) j true)
+  · simp
+  · simp only [kilianWins, kilianOpens, Bool.and_eq_true, decide_eq_true_eq, List.any_eq_true,
       beq_iff_eq] at hE
     obtain ⟨⟨⟨-, h₁⟩, -, h₂⟩, j, -, ⟨⟨a₁, o₁⟩, ho₁, hj₁, hb₁⟩,
       ⟨⟨a₂, o₂⟩, ho₂, hj₂, hb₂⟩⟩ := hE
+    dsimp only at hb₁ hb₂
     rw [merkleBreaksBinding_kilianBindingOutput h₁ h₂ ho₁ ho₂ (hj₁.trans hj₂.symm)
-      (by simp only at hb₁ hb₂; rw [hb₁, hb₂]; decide)]
-  · rw [Bool.not_eq_true] at hE
-    rw [hE]
-    simp
+      (by simp [hb₁, hb₂])]
 
 variable {H V}
 
@@ -405,13 +403,9 @@ theorem toOuterMeasure_sampleList_accepts_le {x : α} {π : List Bool}
     (hsound : 2 * acceptCount (fun y => V.accepts y.1 π y.2) x (V.coins x) ≤ 2 ^ V.coins x) :
     (ProbComp.eval (BitString.sampleList (V.coins x))).toOuterMeasure
       {ρ | V.accepts x π ρ = true} ≤ 1 / 2 := by
-  have hmap : (ProbComp.eval (BitString.sampleList (V.coins x))).toOuterMeasure
-      {ρ | V.accepts x π ρ = true} =
-      ((BitString.uniformList (V.coins x)).map fun ρ => V.accepts x π ρ) true := by
-    rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply,
-      BitString.eval_sampleList]
-    rfl
-  rw [hmap, uniformList_acceptCount (V := fun y => V.accepts y.1 π y.2),
+  rw [BitString.eval_sampleList,
+    ← Cslib.Probability.PMF.map_apply_eq_toOuterMeasure _ (fun ρ => V.accepts x π ρ) true,
+    uniformList_acceptCount (V := fun y => V.accepts y.1 π y.2),
     ENNReal.div_le_iff_le_mul (Or.inl (by positivity)) (Or.inl (by finiteness))]
   calc (acceptCount (fun y => V.accepts y.1 π y.2) x (V.coins x) : ENNReal)
       = 1 / 2 * (2 * (acceptCount (fun y => V.accepts y.1 π y.2) x (V.coins x) : ENNReal)) := by
@@ -466,8 +460,7 @@ theorem succProbability_kilianSoundnessGame_le (L : Set α) (P : KilianProver α
           ∀ j b, kilianOpens V s r j b = true → b = π j} ≤
           (kilianRun V P n s).toOuterMeasure (Prod.fst ⁻¹'
             {ρs | ∀ ρ ∈ ρs, V.accepts s.2.stmt (kilianProof V s.2.stmt π) ρ = true}) := by
-        rw [← PMF.toOuterMeasure_apply_inter_support]
-        refine MeasureTheory.measure_mono fun r ⟨⟨hwin, hcons⟩, hr⟩ => ?_
+        refine PMF.toOuterMeasure_mono _ fun r ⟨⟨hwin, hcons⟩, hr⟩ => ?_
         simp only [kilianWins, Bool.and_eq_true] at hwin
         intro ρ hρ
         refine accepts_kilianProof hwin.2 (fun o ho => ?_) hρ
@@ -497,167 +490,40 @@ variable {enc : α ↪ List Bool} {c : ℕ}
 private abbrev AddressedOpening := ℕ × MerkleOpening Bool
 
 /-- The encoding of an opening together with its address. -/
-private abbrev encAddressed : AddressedOpening ↪ List Bool := encPair encNat encKilianOpening
+private abbrev encAddressed : AddressedOpening ↪ List Bool := encProd encNat encKilianOpening
 
-private theorem computableInPolyTime_kilianOpenings (hV : V.PolyTime enc) :
+/-- Polynomial-time opening-extraction helper `kilianOpenings` for any poly-time PCP verifier
+`V`. -/
+theorem computableInPolyTime_kilianOpenings (hV : V.PolyTime enc) :
     ComputableInPolyTime
       (fun p : α × List (List Bool) × KilianResponse => kilianOpenings V p.1 p.2.1 p.2.2)
-      (encPair enc (encPair (encList encBits) encKilianResponse)) (encList encAddressed) := by
-  have hx := ComputableInPolyTime.fst enc (encPair (encList encBits) encKilianResponse)
-  have hrest := ComputableInPolyTime.snd enc (encPair (encList encBits) encKilianResponse)
-  have hρs := (ComputableInPolyTime.fst (encList encBits) encKilianResponse).comp hrest
-  have hresponse := (ComputableInPolyTime.snd (encList encBits) encKilianResponse).comp hrest
-  have hpf := ComputableInPolyTime.fst (encPair enc (encPair (encList encBits)
-    encKilianResponse)) (encPair encBits (encList encKilianOpening))
-  have hps := ComputableInPolyTime.snd (encPair enc (encPair (encList encBits)
-    encKilianResponse)) (encPair encBits (encList encKilianOpening))
-  have hρ := (ComputableInPolyTime.fst encBits (encList encKilianOpening)).comp hps
-  have hanswers := (ComputableInPolyTime.snd encBits (encList encKilianOpening)).comp hps
-  have hqueries := hV.queries.comp ((hx.comp hpf).prod hρ)
-  unfold kilianOpenings
-  exact ComputableInPolyTime.flatMapWithInput
-    (f := fun (p : α × List (List Bool) × KilianResponse)
-      (q : List Bool × List (MerkleOpening Bool)) =>
-      (V.queries (p.1, q.1)).zip q.2)
-    ((ComputableInPolyTime.zip encBits (encList encKilianOpening)).comp
-      (hρs.prod hresponse))
-    ((ComputableInPolyTime.zip encNat encKilianOpening).comp (hqueries.prod hanswers))
+      (encProd enc (encProd (encList encBits) encKilianResponse))
+      (encList (encProd encNat encKilianOpening)) := by
+  have _ := hV.queries
+  realize_ppt [kilianOpenings]
 
--- Keeping `ComputableInPolyTime` folded stops the final `exact` from checking defeq by unfolding
--- it and evaluating the conflict search under the grouped output encoding.
-attribute [local irreducible] ComputableInPolyTime in
 private theorem computableInPolyTime_kilianBindingOutput (hV : V.PolyTime enc)
     (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1)) :
     ComputableInPolyTime
       (fun p : (α × List Bool) × List AddressedOpening × List AddressedOpening =>
         kilianBindingOutput V p.1.1 p.1.2 p.2.1 p.2.2)
-      (encPair (encPair enc encBits) (encPair (encList encAddressed) (encList encAddressed)))
+      (encProd (encProd enc encBits) (encProd (encList encAddressed) (encList encAddressed)))
       encMerkleBindingOutput := by
-  set E := encPair (encPair enc encBits) (encPair (encList encAddressed) (encList encAddressed))
-  have hcommon := ComputableInPolyTime.fst (encPair enc encBits)
-    (encPair (encList encAddressed) (encList encAddressed))
-  have hlists := ComputableInPolyTime.snd (encPair enc encBits)
-    (encPair (encList encAddressed) (encList encAddressed))
-  have hx := (ComputableInPolyTime.fst enc encBits).comp hcommon
-  have hroot := (ComputableInPolyTime.snd enc encBits).comp hcommon
-  have ho₁ := (ComputableInPolyTime.fst (encList encAddressed) (encList encAddressed)).comp
-    hlists
-  have ho₂ := (ComputableInPolyTime.snd (encList encAddressed) (encList encAddressed)).comp
-    hlists
-  have htable := (PCPVerifier.isPolyTime_queryTable hV hcoins).comp hx
-  -- The list of all pairs.
-  have hpairs : ComputableInPolyTime
-      (fun g : (α × List Bool) × List AddressedOpening × List AddressedOpening =>
-        g.2.1.flatMap fun o₁ => g.2.2.map fun o₂ => (o₁, o₂))
-      E (encList (encPair encAddressed encAddressed)) :=
-    ComputableInPolyTime.flatMapWithInput
-      (f := fun (g : (α × List Bool) × List AddressedOpening × List AddressedOpening)
-        (o₁ : AddressedOpening) => g.2.2.map fun o₂ => (o₁, o₂)) ho₁
-      (ComputableInPolyTime.mapWithInput
-        (f := fun (q : ((α × List Bool) × List AddressedOpening × List AddressedOpening) ×
-          AddressedOpening) (o₂ : AddressedOpening) => (q.2, o₂))
-        (ho₂.comp (ComputableInPolyTime.fst E encAddressed))
-        (((ComputableInPolyTime.snd E encAddressed).comp
-          (ComputableInPolyTime.fst (encPair E encAddressed) encAddressed)).prod
-          (ComputableInPolyTime.snd (encPair E encAddressed) encAddressed)))
-  -- The conflict test and the output on a conflict, on `(g, (o₁, o₂))`.
-  have hg := ComputableInPolyTime.fst E (encPair encAddressed encAddressed)
-  have hq := ComputableInPolyTime.snd E (encPair encAddressed encAddressed)
-  have hq₁ := (ComputableInPolyTime.fst encAddressed encAddressed).comp hq
-  have hq₂ := (ComputableInPolyTime.snd encAddressed encAddressed).comp hq
-  have ha₁ := (ComputableInPolyTime.fst encNat encKilianOpening).comp hq₁
-  have ha₂ := (ComputableInPolyTime.fst encNat encKilianOpening).comp hq₂
-  have hop₁ := (ComputableInPolyTime.snd encNat encKilianOpening).comp hq₁
-  have hop₂ := (ComputableInPolyTime.snd encNat encKilianOpening).comp hq₂
-  have hb₁ := encKilianOpening_leaf_polyTime hop₁
-  have hb₂ := encKilianOpening_leaf_polyTime hop₂
-  have hpath₁ := encKilianOpening_path_polyTime hop₁
-  have hpath₂ := encKilianOpening_path_polyTime hop₂
-  have hpos₁ := ComputableInPolyTime.idxOfWithInput (htable.comp hg) ha₁
-  have hpos₂ := ComputableInPolyTime.idxOfWithInput (htable.comp hg) ha₂
-  have htest := ComputableInPolyTime.bool_and.comp ((ComputableInPolyTime.beq hpos₁ hpos₂).prod
-    (ComputableInPolyTime.bool_not.comp (ComputableInPolyTime.beq hb₁ hb₂)))
-  have hconflict := ComputableInPolyTime.findWithInput
-    (test := fun (g : (α × List Bool) × List AddressedOpening × List AddressedOpening)
-      (q : AddressedOpening × AddressedOpening) =>
-        kilianPosition V g.1.1 q.1.1 == kilianPosition V g.1.1 q.2.1 && q.1.2.leaf != q.2.2.leaf)
-    hpairs htest
-  have hopening₁ := encMerkleOpening_mk_polyTime
-    (ComputableInPolyTime.bitsCons hb₁ (ComputableInPolyTime.const [])) hpath₁
-  have hopening₂ := encMerkleOpening_mk_polyTime
-    (ComputableInPolyTime.bitsCons hb₂ (ComputableInPolyTime.const [])) hpath₂
-  have hbody := encMerkleBindingOutput_mk_polyTime (hroot.comp hg) hpos₁ hopening₁ hopening₂
-  have hempty : ComputableInPolyTime (fun _ => (⟨[], []⟩ : MerkleOpening (List Bool))) E
-      encMerkleOpening := ComputableInPolyTime.const _
-  unfold kilianBindingOutput kilianConflict
-  exact ComputableInPolyTime.optionElimWithInput
-    (body := fun (g : (α × List Bool) × List AddressedOpening × List AddressedOpening)
-      (q : AddressedOpening × AddressedOpening) =>
-        { root := g.1.2, position := kilianPosition V g.1.1 q.1.1,
-          first := ⟨[q.1.2.leaf], q.1.2.path⟩, second := ⟨[q.2.2.leaf], q.2.2.path⟩ })
-    hconflict (encMerkleBindingOutput_mk_polyTime hroot (ComputableInPolyTime.const 0) hempty
-      hempty) hbody
+  have _ := PCPVerifier.isPolyTime_queryTable hV hcoins
+  realize_ppt [kilianBindingOutput, kilianConflict, kilianPosition]
 
 /-- **The reduction is efficient**: the binding adversary of a strict PPT cheating prover is strict
 PPT, for a polynomial-time PCP verifier with `O(log n)` random bits. -/
 theorem isPPT_kilianBindingAdversary (hV : V.PolyTime enc)
     (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1)) {P : KilianProver α}
     (hP : P.IsPPT enc) : IsPPT encMerkleBindingOutput (kilianBindingAdversary V P) := by
-  have hcommit := hP.commit.on
-  have hanswer : IsPPTOn (encPair encUnary (encPair encBits (encList encBits))) encKilianResponse
-      (fun p : ℕ × List Bool × List (List Bool) => P.answer p.1 p.2.1 p.2.2) := hP.answer
-  have hchal := isPPTOn_kilianChallenges hV hcoins
-  have hopen := computableInPolyTime_kilianOpenings hV
-  have hout := computableInPolyTime_kilianBindingOutput hV hcoins
-  -- The encodings of the growing context.
-  set I := encPair encUnary encBits
-  set O := encKilianCommitment enc
-  set C₁ := encPair I O
-  set C₂ := encPair C₁ (encList encBits)
-  set C₃ := encPair C₂ encKilianResponse
-  set C₄ := encPair C₃ (encList encBits)
-  set C₅ := encPair C₄ encKilianResponse
-  change IsPPTOn I encMerkleBindingOutput fun a => do
-    let c ← P.commit a.1 a.2
-    let ρs₁ ← kilianChallenges V a.1 c.stmt
-    let response₁ ← P.answer a.1 c.state ρs₁
-    let ρs₂ ← kilianChallenges V a.1 c.stmt
-    let response₂ ← P.answer a.1 c.state ρs₂
-    return kilianBindingOutput V c.stmt c.root (kilianOpenings V c.stmt ρs₁ response₁)
-      (kilianOpenings V c.stmt ρs₂ response₂)
-  refine IsPPTOn.bind_with hcommit ?_
-  refine IsPPTOn.bind_with (hchal.preprocess
-    (prepare := fun p : (ℕ × List Bool) × KilianCommitment α => (p.1.1, p.2.stmt))
-    (by fun_prop)) ?_
-  refine IsPPTOn.bind_with (hanswer.preprocess
-    (prepare := fun p : ((ℕ × List Bool) × KilianCommitment α) × List (List Bool) =>
-      (p.1.1.1, p.1.2.state, p.2)) (by fun_prop)) ?_
-  refine IsPPTOn.bind_with (hchal.preprocess
-    (prepare := fun p : (((ℕ × List Bool) × KilianCommitment α) × List (List Bool)) ×
-      KilianResponse => (p.1.1.1.1, p.1.1.2.stmt)) (by fun_prop)) ?_
-  refine IsPPTOn.bind_with (hanswer.preprocess
-    (prepare := fun p : ((((ℕ × List Bool) × KilianCommitment α) × List (List Bool)) ×
-      KilianResponse) × List (List Bool) => (p.1.1.1.1.1, p.1.1.1.2.state, p.2)) (by fun_prop)) ?_
-  have hx : ComputableInPolyTime (fun q : (((((ℕ × List Bool) × KilianCommitment α) ×
-      List (List Bool)) × KilianResponse) × List (List Bool)) × KilianResponse =>
-      q.1.1.1.1.2.stmt) C₅ enc := by fun_prop
-  have hroot : ComputableInPolyTime (fun q : (((((ℕ × List Bool) × KilianCommitment α) ×
-      List (List Bool)) × KilianResponse) × List (List Bool)) × KilianResponse =>
-      q.1.1.1.1.2.root) C₅ encBits := by fun_prop
-  have hρs₁ : ComputableInPolyTime (fun q : (((((ℕ × List Bool) × KilianCommitment α) ×
-      List (List Bool)) × KilianResponse) × List (List Bool)) × KilianResponse =>
-      q.1.1.1.2) C₅ (encList encBits) := by fun_prop
-  have hr₁ : ComputableInPolyTime (fun q : (((((ℕ × List Bool) × KilianCommitment α) ×
-      List (List Bool)) × KilianResponse) × List (List Bool)) × KilianResponse =>
-      q.1.1.2) C₅ encKilianResponse := by fun_prop
-  have hρs₂ : ComputableInPolyTime (fun q : (((((ℕ × List Bool) × KilianCommitment α) ×
-      List (List Bool)) × KilianResponse) × List (List Bool)) × KilianResponse =>
-      q.1.2) C₅ (encList encBits) := by fun_prop
-  have hr₂ : ComputableInPolyTime (fun q : (((((ℕ × List Bool) × KilianCommitment α) ×
-      List (List Bool)) × KilianResponse) × List (List Bool)) × KilianResponse =>
-      q.2) C₅ encKilianResponse := by fun_prop
-  exact (hout.comp ((hx.prod hroot).prod ((hopen.comp (hx.prod (hρs₁.prod hr₁))).prod
-    (hopen.comp (hx.prod (hρs₂.prod hr₂)))))).isPPTOn
+  have _ := hP.commit.on
+  have _ := hP.answer
+  have _ := isPPTOn_kilianChallenges hV
+  have _ := computableInPolyTime_kilianOpenings hV
+  have _ := computableInPolyTime_kilianBindingOutput hV hcoins
+  rw [IsPPT]
+  realize_ppt [kilianBindingAdversary]
 
 end Efficiency
 
@@ -707,7 +573,7 @@ theorem HashFamily.kilianSound (hH : HashFamily H) {enc : α ↪ List Bool} {L :
       (hout : cm ∈ (ProbComp.eval (P.commit n k)).support) :
       (V.queryTable cm.stmt).length ≤ c₂ * (c₁ * (3 * n + 2) ^ d₁ + 1) ^ d₂ := by
     have h₁ := hlen₁ (n, k) _ hout
-    have hin : (encPair encUnary encBits (n, k)).length + 1 = 3 * n + 2 := by
+    have hin : (encProd encUnary encBits (n, k)).length + 1 = 3 * n + 2 := by
       simp [hk]
       ring
     rw [hin] at h₁
@@ -715,12 +581,103 @@ theorem HashFamily.kilianSound (hH : HashFamily H) {enc : α ↪ List Bool} {L :
           length_le_length_encList _ _
       _ ≤ c₂ * ((encKilianCommitment enc cm).length + 1) ^ d₂ := hlen₂ cm
       _ ≤ c₂ * (c₁ * (3 * n + 2) ^ d₁ + 1) ^ d₂ := by gcongr
-  have hpoly : PolynomiallyBounded fun n => c₂ * (c₁ * (3 * n + 2) ^ d₁ + 1) ^ d₂ := by
-    fun_prop
   have hbind := (merklePositionBinding_of_hashFamily hH fun _ leaf => leaf.length == 1).negligible _
     (isPPT_kilianBindingAdversary hV hcoins hP)
-  refine negligible_of_le ((negligible_geometric (by norm_num : (1 / 2 : NNReal) < 1)).add
-    (hbind.sqrt.polynomiallyBounded_mul hpoly)) fun n => ?_
-  exact succProbability_kilianSoundnessGame_le L P n _ hpcp.sound (hM n)
+  negligible using fun n => succProbability_kilianSoundnessGame_le L P n _ hpcp.sound (hM n)
+
+/-- **Verifier input size against strict PPT provers**: for a PCP verifier using
+`O(log |enc x|)` random bits and any uniform strict PPT cheating prover `P`, every verifier view
+supported in `kilianSoundnessGame` at security parameter `n` has encoded length bounded by a
+polynomially bounded function of `n`. -/
+theorem length_kilianVerifierInput_of_isPPT_le {enc : α ↪ List Bool} {c : ℕ}
+    (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1))
+    {P : KilianProver α} (hP : P.IsPPT enc) :
+    ∃ p : ℕ → ℕ, PolynomiallyBounded p ∧
+      ∀ (n : ℕ) (k : List Bool), k.length = n →
+        ∀ cm ∈ (ProbComp.eval (P.commit n k)).support,
+          ∀ ρs ∈ (ProbComp.eval (kilianChallenges V n cm.stmt)).support,
+            ∀ resp ∈ (ProbComp.eval (P.answer n cm.state ρs)).support,
+              (encKilianView enc
+                { key := k, stmt := cm.stmt, root := cm.root,
+                  challenges := ρs, response := resp }).length ≤ p n := by
+  obtain ⟨c₁, d₁, hlen₁⟩ := hP.commit.on.length_le
+  obtain ⟨c₂, d₂, hlen₂⟩ := hP.answer.length_le
+  let B₁ : ℕ → ℕ := fun n => c₁ * (3 * n + 2) ^ d₁
+  let B₂ : ℕ → ℕ := fun n =>
+    2 * (2 * n + 1) + 1 + (2 * B₁ n + 1 + n * (2 * (c * (B₁ n + 1)) + 1)) + 1
+  let Bresp : ℕ → ℕ := fun n => c₂ * (B₂ n) ^ d₂
+  let pBound : ℕ → ℕ := fun n =>
+    2 * (2 * (2 * (2 * n + 1) + 1 + (2 * B₁ n + 1 + B₁ n)) + 1) + 1 +
+      (2 * (n * (2 * (c * (B₁ n + 1)) + 1)) + 1 + Bresp n)
+  refine ⟨pBound, ?_, fun n k hk cm hcm_mem ρs hρs_mem resp hresp_mem => ?_⟩
+  · dsimp only [pBound, Bresp, B₂, B₁]
+    fun_prop
+  · have hcm : (encKilianCommitment enc cm).length ≤ B₁ n := by
+      have h₁ := hlen₁ (n, k) cm hcm_mem
+      have hin : (encProd encUnary encBits (n, k)).length + 1 = 3 * n + 2 := by
+        simp [hk]
+        ring
+      rwa [hin] at h₁
+    obtain ⟨hx, hroot, hstate⟩ :
+        (enc cm.stmt).length ≤ B₁ n ∧ cm.root.length ≤ B₁ n ∧ cm.state.length ≤ B₁ n := by
+      enc_len [encKilianCommitment_apply, encKilianMessage_apply] at hcm
+    rw [kilianChallenges, ProbComp.mem_support_replicate_iff] at hρs_mem
+    have hchal_elem : ∀ ρ ∈ ρs, ρ.length ≤ c * (B₁ n + 1) := by
+      intro ρ hρ
+      have hlen_eq : ρ.length = V.coins cm.stmt :=
+        BitString.length_of_mem_support_uniformList (by simpa using hρs_mem.2 ρ hρ)
+      rw [hlen_eq]
+      exact (hcoins cm.stmt).trans
+        (Nat.mul_le_mul_left c (Nat.succ_le_succ ((Nat.log_le_self 2 _).trans hx)))
+    have hchallenges : (encList encBits ρs).length ≤ n * (2 * (c * (B₁ n + 1)) + 1) :=
+      (length_encList_le encBits ρs hchal_elem).trans (by rw [hρs_mem.1])
+    have hresp : (encKilianResponse resp).length ≤ Bresp n := by
+      have ha := hlen₂ (n, cm.state, ρs) resp hresp_mem
+      refine ha.trans (Nat.mul_le_mul_left c₂ (Nat.pow_le_pow_left ?_ d₂))
+      enc_len [B₂]
+    enc_len [encKilianView_apply, encKilianClaim_apply, hk, pBound]
+
+/-- **Machine-level verifier runtime and space against strict PPT provers**: under a
+polynomial-time hash with `n`-bit digests and a polynomial-time PCP verifier using `O(log |enc x|)`
+random bits, the fixed binary machine computing `kilianVerify` runs on every transcript supported
+in `kilianSoundnessGame` against a strict PPT prover `P` within time and space bounded by
+polynomially bounded functions of `n`. -/
+theorem computableInTimeAndSpace_kilianVerify_of_isPPT {enc : α ↪ List Bool} {c : ℕ}
+    (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (hlen : ∀ k x, (H k x).length = k.length) (hV : V.PolyTime enc)
+    (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1))
+    {P : KilianProver α} (hP : P.IsPPT enc) :
+    ∃ (k : ℕ) (State : Type) (_ : Finite State) (tm : Turing.MultiTapeTM k Bool State)
+      (tAdv sAdv : ℕ → ℕ),
+      PolynomiallyBounded tAdv ∧ PolynomiallyBounded sAdv ∧
+      ∀ (n : ℕ) (key : List Bool), key.length = n →
+        ∀ cm ∈ (ProbComp.eval (P.commit n key)).support,
+          ∀ ρs ∈ (ProbComp.eval (kilianChallenges V n cm.stmt)).support,
+            ∀ resp ∈ (ProbComp.eval (P.answer n cm.state ρs)).support,
+              let view : KilianView α :=
+                { key := key, stmt := cm.stmt, root := cm.root,
+                  challenges := ρs, response := resp }
+              tm.ComputesInTimeAndSpace (encKilianView enc view)
+                (encBool (kilianVerify H V key cm.stmt cm.root ρs resp))
+                (tAdv n) (sAdv n) := by
+  obtain ⟨pBound, hpBound, hlen_view⟩ := length_kilianVerifierInput_of_isPPT_le hcoins hP
+  obtain ⟨kTM, State, hfin, tm, _, _, tAdv, sAdv, _, _, ht_pb, hs_pb, _, hbound⟩ :=
+    computableInTimeAndSpace_kilianVerify_of_bound hH hlen hV hcoins
+      (fun v => ∃ cm ∈ (ProbComp.eval (P.commit v.key.length v.key)).support,
+        v.stmt = cm.stmt ∧ v.root = cm.root ∧
+        v.challenges ∈ (ProbComp.eval (kilianChallenges V v.key.length cm.stmt)).support ∧
+        v.response ∈ (ProbComp.eval (P.answer v.key.length cm.state v.challenges)).support)
+      (fun v => v.key.length) pBound hpBound fun ⟨⟨k, stmt, root⟩, challenges, response⟩
+          ⟨cm, hcm, hstmt, hroot, hρs, hresp⟩ => by
+        dsimp only at hstmt hroot
+        subst hstmt hroot
+        exact hlen_view k.length k rfl cm hcm challenges hρs response hresp
+  refine ⟨kTM, State, hfin, tm, tAdv, sAdv, ht_pb, hs_pb,
+    fun n key hk cm hcm ρs hρs resp hresp => ?_⟩
+  simpa [hk] using (hbound
+    { key := key, stmt := cm.stmt, root := cm.root, challenges := ρs, response := resp }
+    ⟨cm, by simpa [hk] using hcm, rfl, rfl, by simpa [hk] using hρs,
+      by simpa [hk] using hresp⟩).2.2
 
 end Cslib.Crypto

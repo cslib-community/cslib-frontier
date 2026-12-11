@@ -46,8 +46,8 @@ open Cslib
 
 private theorem bitsSnoc :
     ComputableInPolyTime (fun p : List Bool × Bool => p.1 ++ [p.2])
-      (encPair encBits encBool) encBits := by
-  fun_prop
+      (encProd encBits encBool) encBits :=
+  bitsAppend (fst encBits encBool) (bitsCons (snd encBits encBool) (const []))
 
 /-- **Course-of-values certificate for any list encoding supporting single-element append.**
 A captured parameter `par`, unary stage count `count`, and polynomial bound on the encoded
@@ -59,22 +59,19 @@ theorem courseOfValuesWith_of_tableBound {γ π β : Type}
     (hpar : ComputableInPolyTime par encIn encPar)
     (hcount : ComputableInPolyTime count encIn encUnary)
     (hstep : ComputableInPolyTime (fun p : π × List β => step p.1 p.2)
-      (encPair encPar encL) encElem)
+      (encProd encPar encL) encElem)
     (hsnoc : ComputableInPolyTime (fun p : List β × β => p.1 ++ [p.2])
-      (encPair encL encElem) encL)
+      (encProd encL encElem) encL)
     {bound : γ → ℕ}
     (hbound : PolyBounded (fun x => (encIn x).length) bound)
     (htables : ∀ x, ∀ i ≤ count x,
       (encL (List.courseOfValues (step (par x)) i)).length ≤ bound x) :
     ComputableInPolyTime (fun x => List.courseOfValues (step (par x)) (count x)) encIn encL := by
-  have hiter :=
+  simpa only [← List.courseOfValues_eq_iterate] using
     iterateWith (par := par) (count := count) (init := fun _ : γ => ([] : List β))
-    (step := fun p T => T ++ [step p T])
-    hpar hcount (const [])
-    (hsnoc.comp ((snd encPar encL).prod hstep))
-    hbound fun x i hi => by
-      simpa only [← List.courseOfValues_eq_iterate] using htables x i hi
-  simpa only [← List.courseOfValues_eq_iterate] using hiter
+      (step := fun p T => T ++ [step p T]) hpar hcount (const [])
+      (hsnoc.comp ((snd encPar encL).prod hstep)) hbound fun x i hi => by
+        simpa only [← List.courseOfValues_eq_iterate] using htables x i hi
 
 /-- **Course-of-values certificate for framed lists** with a captured parameter `par` and unary
 stage count `count`. Only the values produced along reachable prefixes `i < count x` need a
@@ -85,7 +82,7 @@ theorem courseOfValuesWith {γ π β : Type}
     (hpar : ComputableInPolyTime par encIn encPar)
     (hcount : ComputableInPolyTime count encIn encUnary)
     (hstep : ComputableInPolyTime (fun p : π × List β => step p.1 p.2)
-      (encPair encPar (encList encElem)) encElem)
+      (encProd encPar (encList encElem)) encElem)
     {elemBound : γ → ℕ}
     (hbound : PolyBounded (fun x => (encIn x).length) elemBound)
     (helem : ∀ x, ∀ i < count x,
@@ -110,7 +107,7 @@ theorem courseOfValuesWithInput {γ β : Type}
     {count : γ → ℕ} {step : γ → List β → β}
     (hcount : ComputableInPolyTime count encIn encUnary)
     (hstep : ComputableInPolyTime (fun p : γ × List β => step p.1 p.2)
-      (encPair encIn (encList encElem)) encElem)
+      (encProd encIn (encList encElem)) encElem)
     {elemBound : γ → ℕ}
     (hbound : PolyBounded (fun x => (encIn x).length) elemBound)
     (helem : ∀ x, ∀ i < count x,
@@ -152,12 +149,10 @@ theorem bitsCourseOfValuesWith {γ π : Type}
     (hpar : ComputableInPolyTime par encIn encPar)
     (hcount : ComputableInPolyTime count encIn encUnary)
     (hstep : ComputableInPolyTime (fun p : π × List Bool => step p.1 p.2)
-      (encPair encPar encBits) encBool) :
+      (encProd encPar encBits) encBool) :
     ComputableInPolyTime (fun x => List.courseOfValues (step (par x)) (count x)) encIn encBits :=
   courseOfValuesWith_of_tableBound hpar hcount hstep bitsSnoc hcount.polyBounded fun x i hi => by
-    change (List.courseOfValues (step (par x)) i).length ≤ count x
-    rw [List.length_courseOfValues]
-    exact hi
+    simpa only [encBits_apply, List.length_courseOfValues] using hi
 
 /-- **Course-of-values certificate for raw Boolean tables (`encBits`) from unary stage `n`.**
 No explicit element bound is needed because every stage appends one bit. -/

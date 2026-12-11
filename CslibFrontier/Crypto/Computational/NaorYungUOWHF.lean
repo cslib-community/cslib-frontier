@@ -10,25 +10,21 @@ module
 public import CslibFrontier.Crypto.Computational.OneWay
 public import CslibFrontier.Crypto.Computational.TargetCollisionResistant
 public import CslibFrontier.Foundations.Data.BitString.List.Operations
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
-import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Crypto.Game.Linear
+import CslibFrontier.Foundations.Data.BitString.List.Rows
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.BitString.List
-import CslibFrontier.Tactic.PolyTime.Init
-import CslibFrontier.Probability.PMF.Finiteness
-import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.List.GetD
 
 /-!
@@ -144,13 +140,8 @@ theorem computableInPolyTime_naorYungPivot
     {γ : Type} {encIn : γ ↪ List Bool} {m : γ → ℕ} {δ : γ → List Bool}
     (hm : ComputableInPolyTime m encIn encUnary)
     (hδ : ComputableInPolyTime δ encIn encBits) :
-    ComputableInPolyTime (fun a => naorYungPivot (m a) (δ a)) encIn encUnary :=
-  (ComputableInPolyTime.headD (encA := encUnary) (encL := encList encUnary) 0).comp
-    (ComputableInPolyTime.filterWithInput (test := fun a i => (δ a).getD i false)
-      (ComputableInPolyTime.range.comp hm)
-      (ComputableInPolyTime.bitsGetDWithInput
-        (hδ.comp (ComputableInPolyTime.fst encIn encUnary))
-        (ComputableInPolyTime.snd encIn encUnary) false))
+    ComputableInPolyTime (fun a => naorYungPivot (m a) (δ a)) encIn encUnary := by
+  realize_ppt [naorYungPivot]
 
 /-- Canonical `{0, δ}`-coset representative of `y` at width `m`: normalize `y` to width `m` and XOR
 with `δ` when coordinate `naorYungPivot m δ` is `true`. -/
@@ -186,11 +177,7 @@ theorem computableInPolyTime_naorYungCanon
     (hδ : ComputableInPolyTime δ encIn encBits)
     (hy : ComputableInPolyTime y encIn encBits) :
     ComputableInPolyTime (fun a => naorYungCanon (m a) (δ a) (y a)) encIn encBits := by
-  have hp := computableInPolyTime_naorYungPivot hm hδ
-  have hy₀ := ComputableInPolyTime.bitsRowWithInput hm (.const 0) hy
-  exact ComputableInPolyTime.ite' (ComputableInPolyTime.bitsGetDWithInput hy₀ hp false)
-    (ComputableInPolyTime.bitsXorWithInput hm
-      (ComputableInPolyTime.cons' hy₀ (ComputableInPolyTime.cons' hδ (.const [])))) hy₀
+  realize_ppt [naorYungCanon]
 
 /-- **Naor–Yung 1-bit quotient** `m → m - 1`: canonicalize bit `p := naorYungPivot m δ` via
 `naorYungCanon m δ y` and delete coordinate `p`. -/
@@ -220,11 +207,7 @@ theorem computableInPolyTime_naorYungShrink
     (hδ : ComputableInPolyTime δ encIn encBits)
     (hy : ComputableInPolyTime y encIn encBits) :
     ComputableInPolyTime (fun a => naorYungShrink (m a) (δ a) (y a)) encIn encBits := by
-  have hp := computableInPolyTime_naorYungPivot hm hδ
-  have hc := computableInPolyTime_naorYungCanon hm hδ hy
-  exact ComputableInPolyTime.bitsAppend (ComputableInPolyTime.bitsTakeWithInput hc hp)
-    (ComputableInPolyTime.bitsDropWithInput hc
-      (ComputableInPolyTime.unary_add.comp (hp.prod (.const 1))))
+  realize_ppt [naorYungShrink]
 
 private theorem eq_of_take_append_drop_eq {m p : ℕ} (hp : p < m) {c₀ c₁ : List Bool}
     (hc₀ : c₀.length = m) (hc₁ : c₁.length = m)
@@ -307,9 +290,7 @@ theorem computableInPolyTime_naorYungStep
     (hδ : ComputableInPolyTime δ encIn encBits)
     (hw : ComputableInPolyTime w encIn encBits) :
     ComputableInPolyTime (fun a => naorYungStep f (n a) (δ a) (w a)) encIn encBits := by
-  have hn2 := ComputableInPolyTime.unary_add.comp (hn.prod (.const 2))
-  exact computableInPolyTime_naorYungShrink hn2 hδ
-    (hf.comp (ComputableInPolyTime.bitsRowWithInput hn2 (.const 0) hw))
+  realize_ppt [naorYungStep]
 
 /-- Zero-loss preimage reduction from `naorYungStep f` to `inversionGame f` (adapting
 [NaorYung1989], Section 3; [Goldreich2004], Section 6.4.3.2, June 2003 draft Proposition 6.4.21): at
@@ -334,25 +315,7 @@ theorem isPPT_naorYungStepInverter
     {f : List Bool → List Bool} {adversary : TargetCollisionFinder}
     (hf : ComputableInPolyTime f encBits encBits) (ha : adversary.IsPPT) :
     IsPPT encBits (naorYungStepInverter f adversary) := by
-  let E0 := encPair encUnary encBits
-  let E1 := encPair E0 (encPair encBits encBits)
-  have hm := ComputableInPolyTime.fst encUnary encBits
-  have hn0 := ComputableInPolyTime.unary_sub.comp (hm.prod (.const 2))
-  have hq := ComputableInPolyTime.id' (encIn := E1)
-  have hn1 := hn0.comp hq.fst'
-  have hn1_2 := ComputableInPolyTime.unary_add.comp (hn1.prod (.const 2))
-  have hw₀1 := ComputableInPolyTime.bitsRowWithInput hn1_2 (.const 0) hq.snd'.fst'
-  have hδ1 := ComputableInPolyTime.bitsXorWithInput hn1_2
-    (ComputableInPolyTime.cons' (hf.comp hw₀1)
-      (ComputableInPolyTime.cons' hq.fst'.snd' (.const [])))
-  have hr := ComputableInPolyTime.id' (encIn := encPair E1 encBits)
-  have hcb := ComputableInPolyTime.ite'
-    (ComputableInPolyTime.beq (hf.comp hr.snd') hr.fst'.fst'.snd')
-    hr.snd' (hw₀1.comp hr.fst')
-  change IsPPTOn E0 encBits (fun p => naorYungStepInverter f adversary p.1 p.2)
-  exact IsPPTOn.ite (hm.unary_lt' (.const 2)) (ComputableInPolyTime.const []).isPPTOn
-    ((ha.choose.preprocess hn0).bind_with
-      ((ha.find.preprocess ((hn1.prod (hq.snd'.snd'.prod hδ1)))).bind_with hcb.isPPTOn))
+  realize_ppt [naorYungStepInverter]
 
 private theorem naorYungStep_inversion_eval_eq
     {f : List Bool → List Bool} (hf_len : ∀ w, (f w).length = w.length)
@@ -367,8 +330,7 @@ private theorem naorYungStep_inversion_eval_eq
   have hlt_false : ¬ (n + 2 < 2) := by omega
   have hsub : n + 2 - 2 = n := by omega
   simp only [inversionGame, inversionExperiment, naorYungStepInverter, hlt_false, ↓reduceIte, hsub,
-    ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList, PMF.bind_bind,
-    PMF.pure_bind]
+    BitString.eval_sampleList, pmf_norm]
   trans ((BitString.uniformList (n + 2)).map f).bind (fun y =>
     (ProbComp.eval (adversary.choose n)).bind (fun choice =>
       let w₀ := BitString.listRow (n + 2) 0 choice.1
@@ -405,15 +367,14 @@ theorem succProbability_targetCollisionGame_naorYungStep_le
       Game.succProbability
         (ProbComp.eval (inversionGame f (naorYungStepInverter f adversary) (n + 2))) := by
   let validStep (m : ℕ) (w : List Bool) : Bool := w.length == m + 2
-  apply Game.succProbability_mono
   rw [naorYungStep_inversion_eval_eq hf_len hf_bij adversary n]
   simp only [targetCollisionGame, ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList]
-  apply PMF.bind_apply_mono_on_support; intro choice _
-  apply PMF.bind_apply_mono_on_support; intro δ hδ
-  apply PMF.bind_apply_mono_on_support; intro w₁ _
+  refine Game.succProbability_bind_mono_on_support _ fun choice _ =>
+    Game.succProbability_bind_mono_on_support _ fun δ hδ =>
+      Game.succProbability_bind_mono_on_support _ fun w₁ _ => ?_
   have hδ_len : δ.length = n + 2 := BitString.length_of_mem_support_uniformList hδ
   cases hcol : isCollision (naorYungStep f n) validStep n δ choice.1 w₁
-  · simp
+  · simp [Game.succProbability]
   · rw [isCollision_eq_true_iff] at hcol
     obtain ⟨hw₀_valid, hw₁_valid, hne, hstep_eq⟩ := hcol
     have hw₀_len : choice.1.length = n + 2 := beq_iff_eq.mp hw₀_valid
@@ -440,8 +401,7 @@ theorem succProbability_targetCollisionGame_naorYungStep_le
           naorYungShrink_collision_eq_listXor hδ_nz hfw₀_len hfw₁_len
             (fun heq => hne (hw₀_eq ▸ hf_bij.1 heq)) hstep_eq'
         simp only [hfw₁_eq, beq_self_eq_true, ↓reduceIte]
-    change PMF.pure true true ≤ PMF.pure (f (if f w₁ == y then w₁ else w₀) == y) true
-    rw [hwin]
+    exact (congrArg (Game.succProbability ∘ PMF.pure) hwin).ge
 
 /-- **Single-step Naor–Yung UOWHF theorem** (adapting [NaorYung1989], Section 3; [Goldreich2004],
 Section 6.4.3.2, June 2003 draft Construction 6.4.20 and Proposition 6.4.21): if `f` is a
@@ -526,30 +486,23 @@ theorem computableInPolyTime_naorYungCascade
     ComputableInPolyTime
       (fun a => naorYungCascade f (n a) (subkeys a) (state a) (rest a))
       encIn encBits := by
-  let EStep := encPair (encPair encUnary (encPair encBits encBits)) encBits
-  have hp := ComputableInPolyTime.id' (encIn := EStep)
-  have hhead := (ComputableInPolyTime.headD
-    (encA := encBool) (encL := encBits) false).comp hp.fst'.snd'.snd'
-  have hw := ComputableInPolyTime.bitsAppend hp.fst'.snd'.fst'
-    (ComputableInPolyTime.bitsCons hhead (.const []))
-  have hstep := (computableInPolyTime_naorYungStep hf hp.fst'.fst' hp.snd' hw).prod
-    (ComputableInPolyTime.bitsDropWithInput hp.fst'.snd'.snd' (.const 1))
+  have hhead := ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false
+  have hstep : ComputableInPolyTime
+      (fun p : (ℕ × List Bool × List Bool) × List Bool =>
+        naorYungCascadeStep f p.1.1 p.1.2 p.2)
+      (encProd (encProd encUnary (encProd encBits encBits)) encBits)
+      (encProd encBits encBits) := by
+    realize_ppt [naorYungCascadeStep]
   -- The callback is certified jointly in the captured unary width, accumulator and subkey.
   -- Bound reachable prefix states explicitly: the state may initially exceed the final width,
   -- while the unconsumed input suffix never grows.
   let stateBound (a : γ) : ℕ := 2 * ((state a).length + (n a + 1)) + 1 + (rest a).length
-  have hpoly : PolyBounded (fun a => (encIn a).length) stateBound := by
-    have hs := hstate.polyBounded_length
-    have hr := hrest.polyBounded_length
-    have hn_b := hn.polyBounded_length
-    simp only [encBits_apply, encUnary_apply, List.length_replicate] at hs hr hn_b
-    exact (((PolyBounded.const 2).mul (hs.add (hn_b.add (.const 1)))).add (.const 1)).add hr
   refine (ComputableInPolyTime.foldlWith
-    (encA := encBits) (encL := encList encBits) (encP := encUnary) (encB := encPair encBits encBits)
+    (encA := encBits) (encL := encList encBits) (encP := encUnary) (encB := encProd encBits encBits)
     (par := n) (step := naorYungCascadeStep f)
-    hn hsubkeys (hstate.prod hrest) hstep (B := stateBound) hpoly fun a i _ => ?_).fst'
+    hn hsubkeys (hstate.prod hrest) hstep (B := stateBound) (by growth_poly) fun a i _ => ?_).fst'
   let pair := ((subkeys a).take i).foldl (naorYungCascadeStep f (n a)) (state a, rest a)
-  change (encPair encBits encBits pair).length ≤ stateBound a
+  change (encProd encBits encBits pair).length ≤ stateBound a
   have h1 : pair.1.length ≤ (state a).length + (n a + 1) :=
     length_naorYungCascade_le f (n a) ((subkeys a).take i) (state a) (rest a)
   have h2 : pair.2.length ≤ (rest a).length := by
@@ -557,7 +510,7 @@ theorem computableInPolyTime_naorYungCascade
     change ((subkeys a).take i |>.foldl (naorYungCascadeStep f (n a)) (state a, rest a)).2.length
       ≤ (rest a).length
     rw [heq, List.length_drop]; omega
-  simp only [length_encPair, encBits_apply, stateBound]; omega
+  simp only [length_encProd, encBits_apply, stateBound]; omega
 
 /-- **Naor–Yung `2(n + 1) → (n + 1)` compression evaluator** ([NaorYung1989], Section 3;
 [Goldreich2004], Section 6.4.3.2): split `x` into two `(n + 1)`-bit halves and absorb the second
@@ -579,14 +532,8 @@ theorem computableInPolyTime_naorYungCompressionEval
     {f : List Bool → List Bool} (hf : ComputableInPolyTime f encBits encBits) :
     ComputableInPolyTime
       (fun ⟨n, K, x⟩ => naorYungCompressionEval f n K x)
-      (encPair encUnary (encPair encBits encBits)) encBits := by
-  have hp := ComputableInPolyTime.id' (encIn := encPair encUnary (encPair encBits encBits))
-  have hn1 := ComputableInPolyTime.unary_add.comp (hp.fst'.prod (.const 1))
-  have hn2 := ComputableInPolyTime.unary_add.comp (hp.fst'.prod (.const 2))
-  exact (computableInPolyTime_naorYungCascade hf hp.fst'
-    (ComputableInPolyTime.bitsRowsWithInput hn1 hn2 hp.snd'.fst')
-    (ComputableInPolyTime.bitsRowWithInput hn1 (.const 0) hp.snd'.snd')
-    (ComputableInPolyTime.bitsRowWithInput hn1 (.const 1) hp.snd'.snd'))
+      (encProd encUnary (encProd encBits encBits)) encBits := by
+  realize_ppt [naorYungCompressionEval]
 
 /-- Step-`i` `(n + 2)`-bit input fed to subkey `i` during `naorYungCompressionEval f n`, computed
 using only the prefix `front` containing subkeys `< i`. -/
@@ -614,47 +561,12 @@ theorem computableInPolyTime_naorYungCascadeInput
     ComputableInPolyTime
       (fun a => naorYungCascadeInput f (n a) (i a) (front a) (x a))
       encIn encBits := by
-  have hn1 := ComputableInPolyTime.unary_add.comp (hn.prod (.const 1))
-  have hn2 := ComputableInPolyTime.unary_add.comp (hn.prod (.const 2))
-  have htail := ComputableInPolyTime.bitsRowWithInput hn1 (.const 1) hx
-  have hcasc := computableInPolyTime_naorYungCascade hf hn
-    (ComputableInPolyTime.bitsRowsWithInput hi hn2 hfront)
-    (ComputableInPolyTime.bitsRowWithInput hn1 (.const 0) hx) htail
-  exact ComputableInPolyTime.bitsAppend hcasc
-    (ComputableInPolyTime.bitsCons
-      (ComputableInPolyTime.bitsGetDWithInput htail hi false)
-      (ComputableInPolyTime.const []))
-
-private theorem listRow_lt_take {width count j : ℕ} (hj : j < count) (word : List Bool) :
-    BitString.listRow width j (word.take (count * width)) = BitString.listRow width j word := by
-  apply List.ext_getElem (by simp)
-  intro col h₁ h₂
-  have hcol : col < width := by simpa only [BitString.length_listRow] using h₁
-  rw [BitString.getElem_listRow hcol, BitString.getElem_listRow hcol]
-  have hidx_lt : j * width + col < count * width := by
-    calc
-      j * width + col < j * width + width := by omega
-      _ = (j + 1) * width := by ring
-      _ ≤ count * width := Nat.mul_le_mul_right width (by omega)
-  by_cases hlt : j * width + col < word.length
-  · have hlt_take : j * width + col < (word.take (count * width)).length := by
-      rw [List.length_take]; omega
-    rw [List.getD_eq_getElem _ _ hlt_take, List.getD_eq_getElem _ _ hlt, List.getElem_take]
-  · have hge_w : word.length ≤ j * width + col := by omega
-    have hge_take : (word.take (count * width)).length ≤ j * width + col := by
-      rw [List.length_take]; omega
-    rw [List.getD_eq_default _ _ hge_take, List.getD_eq_default _ _ hge_w]
+  realize_ppt [naorYungCascadeInput]
 
 theorem naorYungCascadeInput_take_eq (f : List Bool → List Bool) {n i : ℕ}
     (K x : List Bool) :
     naorYungCascadeInput f n i (K.take (i * (n + 2))) x = naorYungCascadeInput f n i K x := by
-  have hrows :
-      BitString.listRows i (n + 2) (K.take (i * (n + 2))) = BitString.listRows i (n + 2) K := by
-    unfold BitString.listRows
-    apply List.map_congr_left
-    intro j hj
-    exact listRow_lt_take (List.mem_range.mp hj) K
-  simp only [naorYungCascadeInput, hrows]
+  simp only [naorYungCascadeInput, BitString.listRows_take]
 
 private theorem eq_listRow_zero_append_one {M : ℕ} {x : List Bool} (hx : x.length = 2 * M) :
     BitString.listRow M 0 x ++ BitString.listRow M 1 x = x := by
@@ -755,14 +667,8 @@ private structure CascadeState where
   state : List Bool
 
 /-- The encoding of `CascadeState`: the flag and slot, then the subkeys and the saved state. -/
-private enc_structure encCascadeState : CascadeState where
-  active : encBool, slot : encUnary, front : encBits, state : encBits
-
-/-- The decoder of `encCascadeState`. -/
-private def cascadeStateDecoder : Decoder encCascadeState :=
-  (Decoder.bool.pair (Decoder.unary.pair (Decoder.bits.pair Decoder.bits))).map
-    (fun p => ⟨p.1, p.2.1, p.2.2.1, p.2.2.2⟩) (fun s => (s.active, s.slot, s.front, s.state))
-    (fun _ => rfl) (fun _ => rfl)
+private dec_structure encCascadeState cascadeStateDecoder : CascadeState where
+  active : Decoder.bool, slot : Decoder.unary, front : Decoder.bits, state : Decoder.bits
 
 /-- Planted-subkey reduction from `naorYungCompressionEval f` to `naorYungStep f`: guess a dyadic
 slot `slot < n + 1`, sample `slot` prefix `(n + 2)`-bit subkeys `front` before seeing the challenge
@@ -790,55 +696,8 @@ polynomial-time and `adversary` is strict PPT. -/
 theorem isPPT_naorYungCascadeAdversary
     {f : List Bool → List Bool} {adversary : TargetCollisionFinder}
     (hf : ComputableInPolyTime f encBits encBits) (ha : adversary.IsPPT) :
-    (naorYungCascadeAdversary f adversary).IsPPT := by
-  have hdec := cascadeStateDecoder.computableInPolyTime
-  constructor
-  · let E1 := encPair encUnary encUnary
-    let E2 := encPair E1 (encPair encBits encBits)
-    have hq := ComputableInPolyTime.id' (encIn := E2)
-    have hact2 := hq.fst'.snd'.unary_lt'
-      (ComputableInPolyTime.unary_add.comp (hq.fst'.fst'.prod (.const 1)))
-    have hi2 := ComputableInPolyTime.ite' hact2 hq.fst'.snd' (.const 0)
-    have hfront_len := ComputableInPolyTime.unary_mul.comp
-      (hi2.prod (ComputableInPolyTime.unary_add.comp (hq.fst'.fst'.prod (.const 2))))
-    have hr := ComputableInPolyTime.id' (encIn := encPair E2 encBits)
-    have hw₀3 := computableInPolyTime_naorYungCascadeInput hf
-      hr.fst'.fst'.fst' (hi2.comp hr.fst') hr.snd' hr.fst'.snd'.fst'
-    have hst3 := ((hact2.comp hr.fst').prod ((hi2.comp hr.fst').prod
-      (hr.snd'.prod hr.fst'.snd'.snd'))).encoding_comp
-    have hch := ha.choose.preprocess (ComputableInPolyTime.fst encUnary encUnary)
-    exact (isPPTOn_sampleDyadicIndex ((ComputableInPolyTime.unary_add.comp
-      (ComputableInPolyTime.id'.prod (.const 1))))).bind_with
-      (hch.bind_with ((isPPTOn_sampleList.preprocess hfront_len).bind_with
-        (hw₀3.prod hst3).isPPTOn))
-  · let EF0 := encPair encUnary (encPair encBits encBits)
-    let EF1 := encPair EF0 encBits
-    have hp := ComputableInPolyTime.id' (encIn := EF0)
-    have hs0 := hdec.comp hp.snd'.fst'
-    have hslot := encCascadeState_slot_polyTime hs0
-    have hfront := encCascadeState_front_polyTime hs0
-    have hi0 : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool =>
-        min p.1 (cascadeStateDecoder.decode p.2.1).slot)
-        EF0 encUnary := by
-      simpa only [Nat.min_def, Function.comp_apply] using
-        ComputableInPolyTime.ite_decide (hp.fst'.unary_le' hslot) hp.fst' hslot
-    have hback_len := ComputableInPolyTime.unary_mul.comp
-      ((ComputableInPolyTime.unary_sub.comp (hp.fst'.prod hi0)).prod
-        (ComputableInPolyTime.unary_add.comp (hp.fst'.prod (.const 2))))
-    have hq := ComputableInPolyTime.id' (encIn := EF1)
-    have hK1 := ComputableInPolyTime.bitsAppend
-      (ComputableInPolyTime.bitsAppend (hfront.comp hq.fst') hq.fst'.snd'.snd') hq.snd'
-    have hfind_in :=
-      hq.fst'.fst'.prod (((encCascadeState_state_polyTime hs0).comp hq.fst').prod hK1)
-    have hr := ComputableInPolyTime.id' (encIn := encPair EF1 encBits)
-    have hr0 := hr.fst'.fst'
-    have hret := ComputableInPolyTime.ite'
-      ((encCascadeState_active_polyTime hs0).comp hr0)
-      (computableInPolyTime_naorYungCascadeInput hf
-        hr0.fst' (hi0.comp hr0) (hfront.comp hr0) hr.snd')
-      (.const [])
-    exact (isPPTOn_sampleList.preprocess hback_len).bind_with
-      ((ha.find.preprocess hfind_in).bind_with hret.isPPTOn)
+    (naorYungCascadeAdversary f adversary).IsPPT :=
+  ⟨by realize_ppt [naorYungCascadeAdversary], by realize_ppt [naorYungCascadeAdversary]⟩
 
 private noncomputable def naorYungCascadeSlotTrial
     (f : List Bool → List Bool) (adversary : TargetCollisionFinder) (n slot : ℕ) : Game := do
@@ -875,9 +734,8 @@ private theorem naorYungCascadeSlotTrial_eq
   have hlen_sum : j * κ + (κ + (n - j) * κ) = (n + 1) * κ := by
     rw [show j * κ + (κ + (n - j) * κ) = (j + 1 + (n - j)) * κ by ring,
       show j + 1 + (n - j) = n + 1 by omega]
-  simp only [naorYungCascadeSlotTrial, hs, decide_true, ↓reduceIte,
-    cascadeStateDecoder.decode_enc, Nat.min_eq_right hi_le, PMF.monad_bind_eq_bind,
-    PMF.monad_pure_eq_pure, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+  simp only [naorYungCascadeSlotTrial, hs, decide_true, ↓reduceIte, cascadeStateDecoder.decode_enc,
+    Nat.min_eq_right hi_le, PMF.map, pmf_norm]
   refine PMF.bind_congr_on_support _ _ _ fun choice _ => ?_
   trans (BitString.uniformList (j * κ)).bind (fun front =>
     (BitString.uniformList (κ + (n - j) * κ)).bind (fun rest =>
@@ -936,18 +794,14 @@ theorem succProbability_targetCollisionGame_naorYungCompressionEval_le
         (targetCollisionGame (fun m => m + 2) (naorYungStep f) validStep
           (naorYungCascadeAdversary f adversary) n) =
         (PMF.uniformOfFintype (Fin (dyadicSize (n + 1)))).bind (fun s => slotTrial s.val) := by
-    simp only [targetCollisionGame, naorYungCascadeAdversary, slotTrial,
-      naorYungCascadeSlotTrial, ProbComp.eval_bind,
-      ProbComp.eval_pure, eval_sampleDyadicIndex, BitString.eval_sampleList,
-      PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind,
-      PMF.bind_map, Function.comp_def, validStep]
+    simp only [targetCollisionGame, naorYungCascadeAdversary, slotTrial, naorYungCascadeSlotTrial,
+      eval_sampleDyadicIndex, BitString.eval_sampleList, validStep, pmf_norm]
   have hcomp_eq :
       ProbComp.eval
         (targetCollisionGame (fun m => (m + 1) * (m + 2))
           (naorYungCompressionEval f) validComp adversary n) =
         μ.map W := by
-    simp only [targetCollisionGame, μ, W, ProbComp.eval_bind, ProbComp.eval_pure,
-      BitString.eval_sampleList, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def, κ]
+    simp only [targetCollisionGame, μ, W, BitString.eval_sampleList, PMF.map, κ, pmf_norm]
   let Wi (s : Fin (dyadicSize (n + 1)))
       (t : (List Bool × List Bool) × List Bool × List Bool) : Bool :=
     if s.val < n + 1 then
@@ -958,11 +812,7 @@ theorem succProbability_targetCollisionGame_naorYungCompressionEval_le
   have hcover :
       ∀ t ∈ μ.support, W t = true → ∃ s : Fin (dyadicSize (n + 1)), Wi s t = true := by
     rintro ⟨choice, K, x₁⟩ ht hW
-    simp only [μ, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at ht
-    obtain ⟨choice', _, K', _, ⟨x₁', _, htuple⟩⟩ := ht
-    injection htuple with h1 h23
-    injection h23 with h2 h3
-    subst h1 h2 h3
+    supp_cases ht [μ] with ⟨choice', -, K', -, x₁', -, rfl, rfl, rfl⟩
     rw [isCollision_eq_true_iff] at hW
     obtain ⟨hx₀_v, hx₁_v, hne, hcol⟩ := hW
     obtain ⟨i, hi_lt, hw_ne, hw_col⟩ :=
@@ -997,8 +847,7 @@ theorem succProbability_targetCollisionGame_naorYungCompressionEval_le
   have hpos : (0 : ℝ≥0) < dyadicSize (n + 1) := by exact_mod_cast dyadicSize_pos (n + 1)
   rw [hcomp_eq, hred_eq, Game.succProbability_uniform, Fintype.card_fin,
     mul_div_cancel₀ _ hpos.ne']
-  have hmono := ENNReal.toNNReal_mono (by finiteness) hsum_le
-  rwa [ENNReal.toNNReal_sum fun s _ => PMF.apply_ne_top _ _] at hmono
+  ennreal_to_nnreal using hsum_le
 
 /-- **Naor–Yung `KeyedCompressionFamily`** ([NaorYung1989], Section 3; [Goldreich2004],
 Section 6.4.3.2): compresses `2(n + 1)`-bit blocks to `(n + 1)`-bit blocks under
@@ -1009,13 +858,8 @@ def naorYungCompression {f : List Bool → List Bool}
   keyLen n := (n + 1) * (n + 2)
   blockLen n := n + 1
   eval := naorYungCompressionEval f
-  keyLen_polyTime := by
-    exact (ComputableInPolyTime.unary_mul.comp
-      ((ComputableInPolyTime.unary_add.comp
-        (ComputableInPolyTime.id'.prod (.const 1))).prod
-        (ComputableInPolyTime.unary_add.comp
-          (ComputableInPolyTime.id'.prod (.const 2)))))
-  blockLen_polyTime := by exact ComputableInPolyTime.unary_succ
+  keyLen_polyTime := by fun_prop
+  blockLen_polyTime := by fun_prop
   polyTime := computableInPolyTime_naorYungCompressionEval hf
   le_blockLen n := Nat.le_succ n
   length_eq n K x _ _ := length_naorYungCompressionEval f n K x
@@ -1028,18 +872,10 @@ theorem OneWayPermutation.targetCollisionResistant_naorYungCompression
     (naorYungCompression hf.oneWay.polyTime).TargetCollisionResistant := by
   apply TargetCollisionResistantOn.of_negligible
   intro adversary hadversary
-  have hstep_tcr := hf.targetCollisionResistantOn_naorYungStep
-  have hredPPT : (naorYungCascadeAdversary f adversary).IsPPT :=
-    isPPT_naorYungCascadeAdversary hf.oneWay.polyTime hadversary
-  have hloss_pb : PolynomiallyBounded (fun n => dyadicSize (n + 1)) :=
-    (ComputableInPolyTime.unary_dyadicSize.comp
-      (ComputableInPolyTime.unary_add.comp
-        (ComputableInPolyTime.id'.prod (.const 1)))).polynomiallyBounded
-  refine negligible_of_le
-    ((hstep_tcr.negligible (naorYungCascadeAdversary f adversary) hredPPT).polynomiallyBounded_mul
-      hloss_pb)
-    fun n => ?_
-  exact succProbability_targetCollisionGame_naorYungCompressionEval_le adversary n
+  have hneg := hf.targetCollisionResistantOn_naorYungStep.negligible
+    (naorYungCascadeAdversary f adversary)
+    (isPPT_naorYungCascadeAdversary hf.oneWay.polyTime hadversary)
+  negligible using succProbability_targetCollisionGame_naorYungCompressionEval_le adversary
 
 /-- **Naor–Yung unrestricted `KeyedHashFamily`** ([NaorYung1989], 1995 revision, Sections 2.3 and
 3): hashes arbitrary-length bit strings `List Bool` to `(n + 1)`-bit digests under

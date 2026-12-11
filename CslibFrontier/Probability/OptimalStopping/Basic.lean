@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Languages.Probabilistic.Norm
 
 /-!
 # Optimal stopping: independent observations and stopping rules
@@ -83,10 +84,7 @@ theorem jointLaw_append (laws₁ laws₂ : List (PMF α)) :
   induction laws₁ with
   | nil => simp only [List.nil_append, jointLaw_nil, PMF.pure_bind]; exact (PMF.map_id _).symm
   | cons μ laws ih =>
-    simp only [List.cons_append, jointLaw_cons, ih, PMF.bind_bind, PMF.map_bind, PMF.bind_map]
-    congr 1 with x : 1
-    simp only [Function.comp_def, PMF.map_comp]
-    rfl
+    simp only [List.cons_append, jointLaw_cons, ih, pmf_norm]
 
 /-- An expectation under `jointLaw` conditions on the first observation. -/
 theorem tsum_jointLaw_cons_mul (μ : PMF α) (laws : List (PMF α)) (k : List α → ℝ≥0∞) :
@@ -98,14 +96,7 @@ theorem tsum_jointLaw_cons_mul (μ : PMF α) (laws : List (PMF α)) (k : List α
 
 theorem tsum_jointLaw_nil_mul (k : List α → ℝ≥0∞) :
     ∑' xs, jointLaw ([] : List (PMF α)) xs * k xs = k [] := by
-  rw [jointLaw_nil, tsum_eq_single []]
-  · simp
-  · intro xs hxs
-    simp [PMF.pure_apply, hxs]
-
-/-- The expectation of a constant is that constant. -/
-theorem tsum_pmf_mul_const (μ : PMF α) (c : ℝ≥0∞) : ∑' x, μ x * c = c := by
-  rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+  rw [jointLaw_nil, Cslib.Probability.PMF.tsum_pure_mul]
 
 /-- The reward collected by the rule `stop` on the remaining observations `xs` after the history
 `past` (most recent first): it stops at the first `x` with `stop (x :: past)` and collects

@@ -14,12 +14,10 @@ public import CslibFrontier.Crypto.Computational.Factoring
 public import CslibFrontier.Crypto.Computational.RSACommonRoot
 public import CslibFrontier.Crypto.Computational.RSATrapdoor
 public import Mathlib.Data.Nat.ChineseRemainder
-import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Foundations.Algebra.Group.ZPowCoprime
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Tactic.PPT
-import Mathlib.Data.Nat.Sqrt
-import Mathlib.Data.ZMod.Units
+import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Attacks on plain RSA, factoring from RSA secrets, and the RSA-to-factoring hierarchy
@@ -41,7 +39,8 @@ reductions connecting `RSAOneWay`, `RSAKeyRecoveryHard`, `TotientHard`, and
 * **Factoring from `φ(N)` and `TotientHard ↔ ModulusFactoringHard`.** `N = p * q` and
   `φ(N) = (p - 1) * (q - 1)` determine `p + q` and `(p - q) ^ 2`, hence `p` and `q` in polynomial
   time (`factorOfTotient`, `computableInPolyTime_factorOfTotient`), giving the polynomial-time
-  equivalence `totientHard_iff_modulusFactoringHard` (after [KatzLindell2020], Theorem 9.49).
+  equivalence `totientHard_iff_modulusFactoringHard` (after [KatzLindell2020], Theorem 9.49;
+  locator not verified).
 * **Computing `d` from `φ(N)` and `RSAOneWay ⇒ RSAKeyRecoveryHard ⇒ TotientHard ⇔
   ModulusFactoringHard`.** Given `(N, e)` and `φ(N)`, the unsigned extended Euclidean algorithm
   `BinaryGcd.modInv e φ(N)` recovers a valid private exponent `d'`, and `rsaInvert N d'` inverts
@@ -78,7 +77,8 @@ reductions connecting `RSAOneWay`, `RSAKeyRecoveryHard`, `TotientHard`, and
 * `Cslib.Crypto.factorOfTotient_eq`, `Cslib.Crypto.RSADesc.factorOfTotient_eq`,
   `Cslib.Crypto.computableInPolyTime_factorOfTotient`: factoring from `φ(N)` in polynomial time.
 * `Cslib.Crypto.totientHard_iff_modulusFactoringHard`: computing `φ(N)` from `N = p * q` is
-  polynomial-time equivalent to factoring `N` (after [KatzLindell2020], Theorem 9.49).
+  polynomial-time equivalent to factoring `N` (after [KatzLindell2020], Theorem 9.49; locator not
+  verified).
 * `Cslib.Crypto.RSAKeyRecoveryHard.totientHard`,
   `Cslib.Crypto.RSAKeyRecoveryHard.modulusFactoringHard`,
   `Cslib.Crypto.RSAOneWay.rsaKeyRecoveryHard`, `Cslib.Crypto.RSAOneWay.totientHard`,
@@ -101,12 +101,13 @@ correctness statement requires coprime exponents and `m` coprime to `N`.
 
 The deterministic polynomial-time reductions
 `TotientHard gen ↔ ModulusFactoringHard (fun n => (gen n).map RSADesc.modulus)` ([KatzLindell2020],
-Theorem 9.49) and `RSAOneWay gen → RSAKeyRecoveryHard gen → TotientHard gen` are proved in full.
+Theorem 9.49; locator not verified) and `RSAOneWay gen → RSAKeyRecoveryHard gen → TotientHard gen`
+are proved in full.
 The two statements on factoring from `(N, e, d)` are the deterministic ingredients of the reverse
 direction `ModulusFactoringHard → RSAKeyRecoveryHard` ([KatzLindell2020], Theorem 9.50 and
-Corollary 9.51, Section 9.2.5), which also needs the probability bound that a random unit leads to
-a nontrivial square root of `1`; that probabilistic algorithm and its analysis are not formalized
-here, so Theorem 9.50 and Corollary 9.51 themselves are not claimed. For
+Corollary 9.51, Section 9.2.5; locator not verified), which also needs the probability bound that a
+random unit leads to a nontrivial square root of `1`; that probabilistic algorithm and its analysis
+are not formalized here, so Theorem 9.50 and Corollary 9.51 themselves are not claimed. For
 `x ^ 2 ≡ y ^ 2 [MOD N]` ([BonehShoup2023], Section 16.4.1, p. 697), only the deterministic
 gcd-factoring conclusion is formalized; the heuristic probability over random `x, y` is excluded.
 
@@ -115,9 +116,9 @@ gcd-factoring conclusion is formalized; the heuristic probability over random `x
 * [S. Arora and B. Barak, *Computational Complexity: A Modern Approach* (2007 draft)][AroraBarak07],
   Lemma 20.24.
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020],
-  Section 9.2.5, pp. 333–336 (Theorem 9.49, Theorem 9.50, and Corollary 9.51) and
-  Section 12.5.1, pp. 436–440 (plain RSA encryption Construction 12.26 and its attacks for
-  small messages and for one message sent to several receivers).
+  Section 9.2.5, pp. 333–336 (Theorem 9.49, Theorem 9.50, and Corollary 9.51; locator not verified)
+  and Section 12.5.1, pp. 436–440 (plain RSA encryption Construction 12.26 and its attacks for
+  small messages and for one message sent to several receivers; locator not verified).
   This is the source of the definitions.
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023],
   Section 16.4.1, p. 697 (factoring from `x ^ 2 ≡ y ^ 2 [MOD N]`); context only for the
@@ -145,8 +146,7 @@ theorem rsaInvert_rsaEval_mul (desc : RSADesc) (m s : ℕ) :
     rsaInvert desc.modulus desc.d
         (rsaEval desc.modulus desc.e m * rsaEval desc.modulus desc.e s % desc.modulus) =
       m * s % desc.modulus := by
-  rw [← rsaEval_mul, show rsaEval desc.modulus desc.e (m * s) =
-      rsaEval desc.modulus desc.e (m * s % desc.modulus) by unfold rsaEval; rw [Nat.pow_mod]]
+  rw [← rsaEval_mul, rsaEval, Nat.pow_mod]
   exact rsaInvert_rsaEval desc (Nat.mod_lt _ desc.modulus_pos)
 
 /-! ### Common modulus -/
@@ -168,14 +168,13 @@ theorem commonRoot_rsaEval {N e₁ e₂ m : ℕ} (he : Nat.Coprime e₁ e₂) (h
       _ = (m ^ e₂) ^ e₁ := by rw [← pow_mul, ← pow_mul, mul_comm]
       _ ≡ rsaEval N e₂ m ^ e₁ [MOD N] := ((Nat.mod_modEq _ _).pow _).symm
   set x := commonRoot N e₂ e₁ (rsaEval N e₁ m) (rsaEval N e₂ m)
-  obtain ⟨u, hu⟩ : ∃ u : (ZMod N)ˣ, (u : ZMod N) = m := ⟨_, ZMod.coe_unitOfCoprime m hm⟩
-  obtain ⟨v, hv⟩ : ∃ v : (ZMod N)ˣ, (v : ZMod N) = x :=
-    ⟨_, ZMod.coe_unitOfCoprime x (commonRoot_coprime hN he.symm (hc e₁) (hc e₂) h)⟩
+  let u := ZMod.unitOfCoprime m hm
+  let v := ZMod.unitOfCoprime x (commonRoot_coprime hN he.symm (hc e₁) (hc e₂) h)
   have hpow (k : ℕ) (hk : x ^ k ≡ rsaEval N k m [MOD N]) : v ^ (k : ℤ) = u ^ (k : ℤ) := by
     ext
-    rw [zpow_natCast, zpow_natCast, Units.val_pow_eq_pow_val, Units.val_pow_eq_pow_val, hu, hv,
-      ← Nat.cast_pow, ← Nat.cast_pow, (ZMod.natCast_eq_natCast_iff _ _ _).mpr hk, rsaEval,
-      ZMod.natCast_mod]
+    rw [zpow_natCast, zpow_natCast, Units.val_pow_eq_pow_val, Units.val_pow_eq_pow_val,
+      ZMod.coe_unitOfCoprime, ZMod.coe_unitOfCoprime, ← Nat.cast_pow, ← Nat.cast_pow,
+      (ZMod.natCast_eq_natCast_iff _ _ _).mpr hk, rsaEval, ZMod.natCast_mod]
   have hbezout : (e₂ : ℤ) * Nat.gcdA e₂ e₁ + e₁ * Nat.gcdB e₂ e₁ = 1 := by
     rw [← Nat.gcd_eq_gcd_ab, he.symm.gcd_eq_one, Nat.cast_one]
   have hvu : v = u :=
@@ -183,7 +182,8 @@ theorem commonRoot_rsaEval {N e₁ e₂ m : ℕ} (he : Nat.Coprime e₁ e₂) (h
       (hpow e₁ (commonRoot_pow_modEq_left hN he.symm (hc e₁) h))).trans
       (eq_zpow_mul_zpow_of_zpow_eq hbezout rfl rfl).symm
   have hlt : x < N := commonRoot_lt hN _ _ _ _
-  rw [← Nat.mod_eq_of_lt hlt, ← ZMod.natCast_eq_natCast_iff', ← hu, ← hv, hvu]
+  rw [← Nat.mod_eq_of_lt hlt, ← ZMod.natCast_eq_natCast_iff']
+  simpa only [v, u, ZMod.coe_unitOfCoprime] using congrArg Units.val hvu
 
 /-! ### Small messages and the broadcast attack -/
 
@@ -205,12 +205,10 @@ theorem chineseRemainderOfList_rsaEval_eq_pow {ι : Type*} {N : ι → ℕ} {e m
     (co : l.Pairwise (Function.onFun Nat.Coprime N)) (hN : ∀ i ∈ l, N i ≠ 0)
     (hsmall : m ^ e < (l.map N).prod) :
     (Nat.chineseRemainderOfList (fun i => rsaEval (N i) e m) N l co : ℕ) = m ^ e := by
-  have hmod : m ^ e ≡ Nat.chineseRemainderOfList (fun i => rsaEval (N i) e m) N l co
-      [MOD (l.map N).prod] :=
-    Nat.chineseRemainderOfList_modEq_unique _ N l co fun i _ => (Nat.mod_modEq _ _).symm
-  have hlt := Nat.chineseRemainderOfList_lt_prod (fun i => rsaEval (N i) e m) N l co hN
-  rw [Nat.ModEq, Nat.mod_eq_of_lt hsmall, Nat.mod_eq_of_lt hlt] at hmod
-  exact hmod.symm
+  have hmod := (Nat.chineseRemainderOfList_modEq_unique (z := m ^ e)
+    (fun i => rsaEval (N i) e m) N l co fun _ _ => (Nat.mod_modEq _ _).symm).symm
+  rwa [Nat.ModEq, Nat.mod_eq_of_lt (Nat.chineseRemainderOfList_lt_prod _ N l co hN),
+    Nat.mod_eq_of_lt hsmall] at hmod
 
 /-- The broadcast attack recovers the message: `m` is the unique integer `e`-th root of the Chinese
 remainder combination of its ciphertexts. -/
@@ -236,14 +234,12 @@ theorem factorOfTotient_eq {p q : ℕ} (hq : 0 < q) (hqp : q ≤ p) :
     factorOfTotient (p * q) ((p - 1) * (q - 1)) = (p, q) := by
   obtain ⟨t, rfl⟩ := Nat.exists_eq_add_of_le hqp
   obtain ⟨b, rfl⟩ := Nat.exists_eq_add_of_lt hq
+  simp only [zero_add]
   have hsum : (b + 1 + t) * (b + 1) + 1 - (b + 1 + t - 1) * (b + 1 - 1) = 2 * (b + 1) + t := by
-    rw [show b + 1 + t - 1 = b + t by omega, show b + 1 - 1 = b by omega]
-    rw [show (b + 1 + t) * (b + 1) + 1 = (b + t) * b + (2 * (b + 1) + t) by ring]
-    omega
-  have hdisc : (2 * (b + 1) + t) ^ 2 - 4 * ((b + 1 + t) * (b + 1)) = t ^ 2 := by
-    rw [show (2 * (b + 1) + t) ^ 2 = t ^ 2 + 4 * ((b + 1 + t) * (b + 1)) by ring]
-    omega
-  simp only [zero_add] at *
+    rw [Nat.add_right_comm b 1 t, Nat.add_sub_cancel, Nat.add_sub_cancel]
+    exact Nat.sub_eq_of_eq_add (by ring)
+  have hdisc : (2 * (b + 1) + t) ^ 2 - 4 * ((b + 1 + t) * (b + 1)) = t ^ 2 :=
+    Nat.sub_eq_of_eq_add (by ring)
   rw [factorOfTotient, hsum, hdisc, Nat.sqrt_eq']
   ext <;> dsimp only <;> omega
 
@@ -263,10 +259,10 @@ private theorem proper_gcd_of_dvd_mul {N a b : ℕ} (hN : 1 < N) (hdvd : N ∣ a
 private theorem one_lt_of_sq_modEq {N x y : ℕ} (hsq : x ^ 2 ≡ y ^ 2 [MOD N])
     (hsub : ¬ x ≡ y [MOD N]) : 1 < N := by
   rcases N with _ | _ | N
-  · simp only [Nat.ModEq, Nat.mod_zero] at hsq hsub
-    exact False.elim (hsub (Nat.pow_left_injective two_ne_zero hsq))
-  · exact False.elim (hsub (by simp [Nat.ModEq, Nat.mod_one]))
-  · omega
+  · exact absurd (Nat.modEq_zero_iff.mpr
+      (Nat.pow_left_injective two_ne_zero (Nat.modEq_zero_iff.mp hsq))) hsub
+  · exact absurd Nat.modEq_one hsub
+  · exact Nat.one_lt_succ_succ N
 
 /-- If `y ≤ x` and `x ^ 2 ≡ y ^ 2 [MOD N]`, then `N ∣ (x - y) * (x + y)`. -/
 private theorem dvd_sub_mul_add_of_sq_modEq {N x y : ℕ} (hyx : y ≤ x)
@@ -304,14 +300,11 @@ factor of `N` [Arora–Barak, Lemma 20.24][AroraBarak07]. -/
 theorem gcd_sub_one_proper_of_sq_modEq_one {N y : ℕ} (hsq : y ^ 2 ≡ 1 [MOD N])
     (hone : ¬ y ≡ 1 [MOD N]) (hneg : ¬ y + 1 ≡ 0 [MOD N]) :
     1 < Nat.gcd (y - 1) N ∧ Nat.gcd (y - 1) N < N := by
-  have hy : 1 ≤ y := by
-    rcases Nat.eq_zero_or_pos y with rfl | h
-    · exfalso
-      have hN := one_lt_of_sq_modEq ((Nat.one_pow 2).symm ▸ hsq) hone
-      rw [Nat.ModEq, zero_pow two_ne_zero, Nat.zero_mod, Nat.mod_eq_of_lt hN] at hsq
-      exact zero_ne_one hsq
-    · exact h
-  exact gcd_sub_proper_of_sq_modEq hy ((Nat.one_pow 2).symm ▸ hsq) hone hneg
+  rcases Nat.eq_zero_or_pos y with rfl | hy
+  · have hN := one_lt_of_sq_modEq ((Nat.one_pow 2).symm ▸ hsq) hone
+    rw [Nat.ModEq, zero_pow two_ne_zero, Nat.zero_mod, Nat.mod_eq_of_lt hN] at hsq
+    exact absurd hsq zero_ne_one
+  · exact gcd_sub_proper_of_sq_modEq hy ((Nat.one_pow 2).symm ▸ hsq) hone hneg
 
 /-- **Nontrivial square root of `1` gives a proper factor (`gcd(y + 1, N)`)**: for any `N` and `y`,
 if `y ^ 2 ≡ 1 [MOD N]`, `y ≢ 1 [MOD N]`, and `y + 1 ≢ 0 [MOD N]`, then `gcd(y + 1, N)` is a proper
@@ -336,17 +329,10 @@ theorem factorOfTotient_eq (desc : RSADesc) :
 every `x` coprime to `N`. -/
 theorem pow_mul_sub_one_modEq_one (desc : RSADesc) {x : ℕ} (hx : Nat.Coprime x desc.modulus) :
     x ^ (desc.e * desc.d - 1) ≡ 1 [MOD desc.modulus] := by
-  have hed_pos : 0 < desc.e * desc.d := by
-    have h : desc.e * desc.d % desc.totient = 1 := by
-      have h := desc.hed
-      rwa [Nat.ModEq, Nat.mod_eq_of_lt desc.totient_gt_one] at h
-    by_contra h0
-    rw [Nat.eq_zero_of_not_pos h0, Nat.zero_mod] at h
-    exact zero_ne_one h
-  have hmul : x ^ (desc.e * desc.d - 1) * x ≡ 1 * x [MOD desc.modulus] := by
-    rw [← pow_succ, Nat.sub_add_cancel hed_pos, one_mul]
-    exact rsa_pow_mul_modEq desc x
-  exact Nat.ModEq.cancel_right_of_coprime (Nat.coprime_comm.mp hx).gcd_eq_one hmul
+  have hed_pos : 0 < desc.e * desc.d := Nat.pos_of_ne_zero fun h0 => by
+    simpa [h0, Nat.ModEq, Nat.mod_eq_of_lt desc.totient_gt_one] using desc.hed
+  refine Nat.ModEq.cancel_right_of_coprime hx.symm.gcd_eq_one ?_
+  simpa only [← pow_succ, Nat.sub_add_cancel hed_pos, one_mul] using rsa_pow_mul_modEq desc x
 
 /-- A square root `y` of `1` modulo an RSA modulus `N = p * q`, other than `±1`, gives a proper
 factor `gcd(y - 1, N)` of `N`. -/
@@ -370,26 +356,15 @@ open Probability Turing.MultiTapeTM
 open scoped NNReal ENNReal
 
 /-- `factorOfTotient` is computable in polynomial time on binary naturals. -/
+@[local fun_prop]
 theorem computableInPolyTime_factorOfTotient {α : Type} {enc : α ↪ List Bool} {N φ : α → ℕ}
     (hN : ComputableInPolyTime N enc encNat) (hφ : ComputableInPolyTime φ enc encNat) :
-    ComputableInPolyTime (fun x => factorOfTotient (N x) (φ x)) enc (encPair encNat encNat) := by
-  unfold factorOfTotient
-  have hrad : ComputableInPolyTime (fun x => (N x + 1 - φ x) ^ 2 - 4 * N x) enc encNat := by
-    simp only [sq]
-    fun_prop
-  have hdisc : ComputableInPolyTime
-      (fun x => ((N x + 1 - φ x) ^ 2 - 4 * N x).sqrt) enc encNat :=
-    ComputableInPolyTime.binary_sqrt' hrad
-  have hpair : ∀ {d : α → ℕ}, ComputableInPolyTime d enc encNat →
-      ComputableInPolyTime
-        (fun x => ((N x + 1 - φ x + d x) / 2, (N x + 1 - φ x - d x) / 2))
-        enc (encPair encNat encNat) := by
-    intro d hd
-    fun_prop
-  exact hpair hdisc
+    ComputableInPolyTime (fun x => factorOfTotient (N x) (φ x)) enc (encProd encNat encNat) := by
+  simp only [factorOfTotient, sq]
+  realize_ppt
 
-/-- The Euler totient computation experiment ([KatzLindell2020], Section 9.2.5, Theorem 9.49):
-sample `desc ← gen n`, run `T n desc.modulus`, and accept when `T` returns
+/-- The Euler totient computation experiment ([KatzLindell2020], Section 9.2.5, Theorem 9.49;
+locator not verified): sample `desc ← gen n`, run `T n desc.modulus`, and accept when `T` returns
 `desc.totient = (desc.p - 1) * (desc.q - 1)`. -/
 noncomputable def totientGame (gen : RSAGen) (T : ℕ → ℕ → ProbComp ℕ) (n : ℕ) : Game := do
   let desc ← gen n
@@ -398,57 +373,43 @@ noncomputable def totientGame (gen : RSAGen) (T : ℕ → ℕ → ProbComp ℕ) 
 
 /-- The Euler totient hardness assumption for `gen`: every uniform PPT algorithm has negligible
 probability of computing `φ(N) = (p - 1) * (q - 1)` from `N = p * q`. This assumption is novel to
-this library: [KatzLindell2020], Section 9.2.5, Theorem 9.49 shows that computing `φ(N)` is
-equivalent to factoring `N` but states no separate assumption. It is equivalent to
-`ModulusFactoringHard` for the modulus law of `gen` (`totientHard_iff_modulusFactoringHard`), so it
-is exactly as plausible as factoring. Keys come from any law on `RSADesc`, which need not be
+this library: [KatzLindell2020], Section 9.2.5, Theorem 9.49 (locator not verified) shows that
+computing `φ(N)` is equivalent to factoring `N` but states no separate assumption. It is equivalent
+to `ModulusFactoringHard` for the modulus law of `gen` (`totientHard_iff_modulusFactoringHard`), so
+it is exactly as plausible as factoring. Keys come from any law on `RSADesc`, which need not be
 efficiently samplable. -/
 def TotientHard (gen : RSAGen) : Prop :=
   ∀ T : ℕ → ℕ → ProbComp ℕ,
-    IsPPTOn (encPair encUnary encNat) encNat (fun input => T input.1 input.2) →
+    IsPPTOn (encProd encUnary encNat) encNat (fun input => T input.1 input.2) →
     Negligible (fun n => Game.succProbability (totientGame gen T n))
 
 /-- Explicit PPT reduction from computing `φ(N)` to factoring `N` ([KatzLindell2020],
-Theorem 9.49): run the factoring algorithm `F n N`, and if it returns a nontrivial factorization
-`(a, b)` of `N`, output `(a - 1) * (b - 1)`. -/
+Theorem 9.49; locator not verified): run the factoring algorithm `F n N`, and if it returns a
+nontrivial factorization `(a, b)` of `N`, output `(a - 1) * (b - 1)`. -/
 def factorToTotient (F : ℕ → ℕ → ProbComp (ℕ × ℕ)) (n N : ℕ) : ProbComp ℕ := do
   let ab ← F n N
   return if 1 < ab.1 ∧ 1 < ab.2 ∧ ab.1 * ab.2 = N then (ab.1 - 1) * (ab.2 - 1) else 0
 
 /-- Explicit PPT reduction from factoring `N` to computing `φ(N)` ([KatzLindell2020],
-Theorem 9.49): run the totient algorithm `T n N` to obtain `φ'` and output
+Theorem 9.49; locator not verified): run the totient algorithm `T n N` to obtain `φ'` and output
 `factorOfTotient N φ'`. -/
 def totientToFactor (T : ℕ → ℕ → ProbComp ℕ) (n N : ℕ) : ProbComp (ℕ × ℕ) := do
   let φ' ← T n N
   return factorOfTotient N φ'
 
-private theorem computableInPolyTime_totientIfFactor {α : Type} {enc : α ↪ List Bool}
-    {N a b : α → ℕ}
-    (hN : ComputableInPolyTime N enc encNat)
-    (ha : ComputableInPolyTime a enc encNat)
-    (hb : ComputableInPolyTime b enc encNat) :
-    ComputableInPolyTime
-      (fun x => if 1 < a x ∧ 1 < b x ∧ a x * b x = N x then (a x - 1) * (b x - 1) else 0)
-      enc encNat := by
-  fun_prop
-
 /-- `factorToTotient F` is uniform PPT whenever `F` is uniform PPT. -/
 theorem isPPTOn_factorToTotient {F : ℕ → ℕ → ProbComp (ℕ × ℕ)}
-    (hF : IsPPTOn (encPair encUnary encNat) (encPair encNat encNat)
+    (hF : IsPPTOn (encProd encUnary encNat) (encProd encNat encNat)
       (fun input => F input.1 input.2)) :
-    IsPPTOn (encPair encUnary encNat) encNat (fun input => factorToTotient F input.1 input.2) := by
-  unfold factorToTotient
-  refine IsPPTOn.bind_with hF ?_
-  exact (computableInPolyTime_totientIfFactor (by fun_prop) (by fun_prop) (by fun_prop)).isPPTOn
+    IsPPTOn (encProd encUnary encNat) encNat (fun input => factorToTotient F input.1 input.2) := by
+  realize_ppt [factorToTotient]
 
 /-- `totientToFactor T` is uniform PPT whenever `T` is uniform PPT. -/
 theorem isPPTOn_totientToFactor {T : ℕ → ℕ → ProbComp ℕ}
-    (hT : IsPPTOn (encPair encUnary encNat) encNat (fun input => T input.1 input.2)) :
-    IsPPTOn (encPair encUnary encNat) (encPair encNat encNat)
+    (hT : IsPPTOn (encProd encUnary encNat) encNat (fun input => T input.1 input.2)) :
+    IsPPTOn (encProd encUnary encNat) (encProd encNat encNat)
       (fun input => totientToFactor T input.1 input.2) := by
-  unfold totientToFactor
-  refine IsPPTOn.bind_with hT ?_
-  exact (computableInPolyTime_factorOfTotient (by fun_prop) (by fun_prop)).isPPTOn
+  realize_ppt [totientToFactor]
 
 /-- `totientGame gen (factorToTotient F) n` equals `modulusFactoringGame` on the pushed-forward
 RSA modulus distribution. -/
@@ -456,21 +417,15 @@ theorem totientGame_factorToTotient (gen : RSAGen) (F : ℕ → ℕ → ProbComp
     totientGame gen (factorToTotient F) n =
       modulusFactoringGame (fun k => (gen k).map RSADesc.modulus) F n := by
   unfold totientGame modulusFactoringGame factorToTotient
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.monad_bind_eq_bind,
-    PMF.monad_pure_eq_pure, PMF.bind_map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
-  congr 1
-  funext desc
-  congr 1
-  funext ab
+  simp only [pmf_norm]
+  refine congrArg (PMF.bind _) (funext fun desc => congrArg (PMF.bind _) (funext fun ab => ?_))
   by_cases hfac : 1 < ab.1 ∧ 1 < ab.2 ∧ ab.1 * ab.2 = desc.modulus
   · rcases hfac with ⟨ha, hb, hab⟩
     have htot : (ab.1 - 1) * (ab.2 - 1) = desc.totient := by
       rcases mul_eq_mul_primes_cases desc.hp desc.hq ha hb hab with ⟨h1, h2⟩ | ⟨h1, h2⟩
-      · rw [h1, h2]
-      · rw [h1, h2, mul_comm]
+      exacts [by rw [h1, h2], by rw [h1, h2, mul_comm]]
     simp [ha, hb, hab, htot]
-  · have htot_pos : 0 < desc.totient := lt_trans zero_lt_one desc.totient_gt_one
-    simp [hfac, htot_pos.ne]
+  · simp [hfac, (lt_trans zero_lt_one desc.totient_gt_one).ne]
 
 /-- The success probability of `T` in `totientGame` is at most the factoring success probability of
 `totientToFactor T`. -/
@@ -478,30 +433,21 @@ theorem succProbability_totientGame_le (gen : RSAGen) (T : ℕ → ℕ → ProbC
     Game.succProbability (totientGame gen T n) ≤
       Game.succProbability
         (modulusFactoringGame (fun k => (gen k).map RSADesc.modulus) (totientToFactor T) n) := by
-  refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_
-  unfold totientGame modulusFactoringGame totientToFactor
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.monad_bind_eq_bind,
-    PMF.monad_pure_eq_pure, PMF.bind_map, PMF.bind_bind, PMF.pure_bind, Function.comp_def,
-    PMF.bind_apply, PMF.pure_apply, eq_comm (a := true), decide_eq_true_eq]
-  refine tsum_le_tsum fun desc => mul_le_mul_of_nonneg_left ?_ zero_le
-  refine tsum_le_tsum fun φ' => mul_le_mul_of_nonneg_left ?_ zero_le
+  simp only [totientGame, modulusFactoringGame, totientToFactor, pmf_norm]
+  refine Game.succProbability_bind_mono_on_support _ fun desc _ =>
+    Game.succProbability_bind_mono_on_support _ fun φ' _ => ?_
   by_cases hφ : φ' = desc.totient
   · subst hφ
-    rw [desc.factorOfTotient_eq]
-    have hmax : 1 < max desc.p desc.q := lt_max_of_lt_left desc.hp.one_lt
-    have hmin : 1 < min desc.p desc.q := lt_min desc.hp.one_lt desc.hq.one_lt
-    have hmul : max desc.p desc.q * min desc.p desc.q = desc.modulus :=
-      max_mul_min desc.p desc.q
-    simp [hmax, hmin, hmul]
-  · simp [hφ]
+    simp [Game.succProbability, desc.factorOfTotient_eq, lt_max_of_lt_left desc.hp.one_lt,
+      lt_min desc.hp.one_lt desc.hq.one_lt, max_mul_min desc.p desc.q]
+  · simp [Game.succProbability, hφ]
 
 /-- If computing `φ(N)` is hard for `gen`, then factoring `N` is hard for
 `(gen n).map RSADesc.modulus`. -/
 theorem TotientHard.modulusFactoringHard {gen : RSAGen} (h : TotientHard gen) :
     ModulusFactoringHard (fun n => (gen n).map RSADesc.modulus) := by
-  intro F hF
-  refine (h (factorToTotient F) (isPPTOn_factorToTotient hF)).congr fun n => ?_
-  rw [totientGame_factorToTotient]
+  exact fun F hF => (h (factorToTotient F) (isPPTOn_factorToTotient hF)).congr
+    fun n => congrArg Game.succProbability (totientGame_factorToTotient gen F n)
 
 /-- If factoring `N` is hard for `(gen n).map RSADesc.modulus`, then computing `φ(N)` is hard for
 `gen`. -/
@@ -511,15 +457,15 @@ theorem ModulusFactoringHard.totientHard {gen : RSAGen}
   negligible_of_le (h (totientToFactor T) (isPPTOn_totientToFactor hT))
     (succProbability_totientGame_le gen T)
 
-/-- After [KatzLindell2020], Theorem 9.49: computing `φ(N)` from `N = p * q` is polynomial-time
-equivalent to factoring `N`. -/
+/-- After [KatzLindell2020], Theorem 9.49 (locator not verified): computing `φ(N)` from
+`N = p * q` is polynomial-time equivalent to factoring `N`. -/
 theorem totientHard_iff_modulusFactoringHard (gen : RSAGen) :
     TotientHard gen ↔ ModulusFactoringHard (fun n => (gen n).map RSADesc.modulus) :=
   ⟨TotientHard.modulusFactoringHard, ModulusFactoringHard.totientHard⟩
 
-/-- The RSA private-exponent recovery experiment ([KatzLindell2020], Section 9.2.5, Theorem 9.50):
-sample `desc ← gen n`, run `K n desc.publicKey`, and accept when `K` returns an exponent `d'` with
-`desc.e * d' ≡ 1 [MOD desc.totient]`. -/
+/-- The RSA private-exponent recovery experiment ([KatzLindell2020], Section 9.2.5, Theorem 9.50;
+locator not verified): sample `desc ← gen n`, run `K n desc.publicKey`, and accept when `K` returns
+an exponent `d'` with `desc.e * d' ≡ 1 [MOD desc.totient]`. -/
 noncomputable def rsaKeyRecoveryGame (gen : RSAGen) (K : ℕ → RSAPublicKey → ProbComp ℕ)
     (n : ℕ) : Game := do
   let desc ← gen n
@@ -529,14 +475,14 @@ noncomputable def rsaKeyRecoveryGame (gen : RSAGen) (K : ℕ → RSAPublicKey �
 /-- The RSA private-exponent recovery hardness assumption for `gen`: every uniform PPT algorithm
 given `(N, e)` has negligible probability of finding a valid private exponent `d'` with
 `e * d' ≡ 1 [MOD φ(N)]`. This assumption is novel to this library: [KatzLindell2020],
-Section 9.2.5, Theorem 9.50 shows that computing `d` is as hard as factoring `N` (a direction not
-formalized here) but states no separate assumption. It follows from `RSAOneWay`
-(`RSAOneWay.rsaKeyRecoveryHard`), which makes it plausible, and implies `TotientHard`
+Section 9.2.5, Theorem 9.50 (locator not verified) shows that computing `d` is as hard as factoring
+`N` (a direction not formalized here) but states no separate assumption. It follows from
+`RSAOneWay` (`RSAOneWay.rsaKeyRecoveryHard`), which makes it plausible, and implies `TotientHard`
 (`RSAKeyRecoveryHard.totientHard`). Keys come from any law on `RSADesc`, which need not be
 efficiently samplable. -/
 def RSAKeyRecoveryHard (gen : RSAGen) : Prop :=
   ∀ K : ℕ → RSAPublicKey → ProbComp ℕ,
-    IsPPTOn (encPair encUnary encRSAPublicKey) encNat (fun input => K input.1 input.2) →
+    IsPPTOn (encProd encUnary encRSAPublicKey) encNat (fun input => K input.1 input.2) →
     Negligible (fun n => Game.succProbability (rsaKeyRecoveryGame gen K n))
 
 /-- Explicit PPT reduction from RSA private-exponent recovery to computing `φ(N)`: given
@@ -548,14 +494,10 @@ def totientToKeyRecovery (T : ℕ → ℕ → ProbComp ℕ) (n : ℕ) (pk : RSAP
 
 /-- `totientToKeyRecovery T` is uniform PPT whenever `T` is uniform PPT. -/
 theorem isPPTOn_totientToKeyRecovery {T : ℕ → ℕ → ProbComp ℕ}
-    (hT : IsPPTOn (encPair encUnary encNat) encNat (fun input => T input.1 input.2)) :
-    IsPPTOn (encPair encUnary encRSAPublicKey) encNat
+    (hT : IsPPTOn (encProd encUnary encNat) encNat (fun input => T input.1 input.2)) :
+    IsPPTOn (encProd encUnary encRSAPublicKey) encNat
       (fun input => totientToKeyRecovery T input.1 input.2) := by
-  unfold totientToKeyRecovery
-  refine IsPPTOn.bind_with
-    (IsPPTOn.preprocess hT (prepare := fun input : ℕ × RSAPublicKey => (input.1, input.2.N))
-      (by fun_prop)) ?_
-  exact (ComputableInPolyTime.binary_modInv' (by fun_prop) (by fun_prop)).isPPTOn
+  realize_ppt [totientToKeyRecovery]
 
 /-- The success probability of `T` in `totientGame` is at most the key-recovery success probability
 of `totientToKeyRecovery T`. -/
@@ -563,20 +505,15 @@ theorem succProbability_totientGame_le_rsaKeyRecoveryGame (gen : RSAGen)
     (T : ℕ → ℕ → ProbComp ℕ) (n : ℕ) :
     Game.succProbability (totientGame gen T n) ≤
       Game.succProbability (rsaKeyRecoveryGame gen (totientToKeyRecovery T) n) := by
-  refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_
-  unfold totientGame rsaKeyRecoveryGame totientToKeyRecovery
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.monad_bind_eq_bind,
-    PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind, PMF.bind_apply, PMF.pure_apply,
-    eq_comm (a := true), decide_eq_true_eq]
-  refine tsum_le_tsum fun desc => mul_le_mul_of_nonneg_left ?_ zero_le
-  refine tsum_le_tsum fun φ' => mul_le_mul_of_nonneg_left ?_ zero_le
+  simp only [totientGame, rsaKeyRecoveryGame, totientToKeyRecovery, pmf_norm]
+  refine Game.succProbability_bind_mono_on_support _ fun desc _ =>
+    Game.succProbability_bind_mono_on_support _ fun φ' _ => ?_
   by_cases hφ : φ' = desc.totient
   · subst hφ
-    have htot1 : 1 < desc.totient := desc.totient_gt_one
-    have hmod := BinaryGcd.mul_modInv_modEq_one (lt_trans zero_lt_one htot1) desc.he
-    rw [Nat.ModEq, Nat.mod_eq_of_lt htot1] at hmod
-    simp [hmod]
-  · simp [hφ]
+    have hmod := BinaryGcd.mul_modInv_modEq_one (lt_trans zero_lt_one desc.totient_gt_one) desc.he
+    rw [Nat.ModEq, Nat.mod_eq_of_lt desc.totient_gt_one] at hmod
+    simp [Game.succProbability, hmod]
+  · simp [Game.succProbability, hφ]
 
 /-- If RSA private-exponent recovery is hard for `gen`, then computing `φ(N)` is hard for `gen`. -/
 theorem RSAKeyRecoveryHard.totientHard {gen : RSAGen} (h : RSAKeyRecoveryHard gen) :
@@ -603,18 +540,17 @@ def factorToRSA (F : ℕ → ℕ → ProbComp (ℕ × ℕ)) : RSAInverter :=
 
 /-- `keyRecoveryToRSA K` is a PPT `RSAInverter` whenever `K` is uniform PPT. -/
 theorem isPPT_keyRecoveryToRSA {K : ℕ → RSAPublicKey → ProbComp ℕ}
-    (hK : IsPPTOn (encPair encUnary encRSAPublicKey) encNat (fun input => K input.1 input.2)) :
+    (hK : IsPPTOn (encProd encUnary encRSAPublicKey) encNat (fun input => K input.1 input.2)) :
     (keyRecoveryToRSA K).IsPPT := by
-  refine ((hK.preprocess (prepare := fun x : RSAInput => (x.secParam, x.publicKey))
-      (by fun_prop)).map_with
-    (f := fun x d' => rsaInvert x.publicKey.N d' x.challenge)
-    (computableInPolyTime_rsaInvert (by fun_prop) (by fun_prop) (by fun_prop)
-      (fun p => p.1.challenge.pos))).congr fun x => ?_
-  simp only [keyRecoveryToRSA, Functor.map_map]
+  have _ := computableInPolyTime_rsaInvert (enc := encProd encRSAInput encNat)
+    (N := fun p : RSAInput × ℕ => p.1.publicKey.N) (d := Prod.snd) (y := fun p => p.1.challenge)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) fun p => p.1.challenge.pos
+  simp only [RSAInverter.IsPPT, keyRecoveryToRSA, Functor.map_map]
+  realize_ppt
 
 /-- `factorToRSA F` is a PPT `RSAInverter` whenever `F` is uniform PPT. -/
 theorem isPPT_factorToRSA {F : ℕ → ℕ → ProbComp (ℕ × ℕ)}
-    (hF : IsPPTOn (encPair encUnary encNat) (encPair encNat encNat)
+    (hF : IsPPTOn (encProd encUnary encNat) (encProd encNat encNat)
       (fun input => F input.1 input.2)) :
     (factorToRSA F).IsPPT :=
   isPPT_keyRecoveryToRSA (isPPTOn_totientToKeyRecovery (isPPTOn_factorToTotient hF))
@@ -626,30 +562,20 @@ theorem succProbability_rsaKeyRecoveryGame_le (gen : RSAGen)
     Game.succProbability (rsaKeyRecoveryGame gen K n) ≤
       Game.succProbability (rsaInversionGame gen (keyRecoveryToRSA K) n) := by
   rw [rsaInversionGame_eq]
-  refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_
-  unfold rsaKeyRecoveryGame keyRecoveryToRSA
-  simp only [ProbComp.eval_map, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_map,
-    Function.comp_def, PMF.bind_apply, PMF.pure_apply, eq_comm (a := true), decide_eq_true_eq]
-  refine tsum_le_tsum fun desc => mul_le_mul_of_nonneg_left ?_ zero_le
-  -- The key-recovery outcome does not depend on the uniform RSA challenge `x`.
-  calc _ = ∑' x : Fin desc.modulus, (PMF.uniformOfFintype (Fin desc.modulus)) x *
-        ∑' d' : ℕ, (ProbComp.eval (K n desc.publicKey)) d' *
-          if desc.e * d' % desc.totient = 1 then 1 else 0 := by
-        rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-    _ ≤ _ := by
-      refine tsum_le_tsum fun x => mul_le_mul_of_nonneg_left ?_ zero_le
-      refine tsum_le_tsum fun d' => mul_le_mul_of_nonneg_left ?_ zero_le
-      by_cases hd' : desc.e * d' % desc.totient = 1
-      · have hed' : desc.e * d' ≡ 1 [MOD desc.totient] := by
-          rw [Nat.ModEq, hd', Nat.mod_eq_of_lt desc.totient_gt_one]
-        let desc' : RSADesc := { desc with d := d', hed := hed' }
-        have hinv : rsaInvert desc.modulus d' (rsaEval desc.modulus desc.e x) = x :=
-          rsaInvert_rsaEval desc' x.isLt
-        have hfin : (⟨rsaInvert desc.modulus d' (rsaEval desc.modulus desc.e x),
-            Nat.mod_lt _ x.pos⟩ : Fin desc.modulus) = x :=
-          Fin.ext hinv
-        simp [hd', hfin]
-      · simp [hd']
+  simp only [rsaKeyRecoveryGame, keyRecoveryToRSA, pmf_norm]
+  refine Game.succProbability_bind_mono_on_support _ fun desc _ => ?_
+  refine (le_of_eq (congrArg Game.succProbability
+    (PMF.bind_const (PMF.uniformOfFintype (Fin desc.modulus)) _).symm)).trans ?_
+  refine Game.succProbability_bind_mono_on_support _ fun x _ =>
+    Game.succProbability_bind_mono_on_support _ fun d' _ => ?_
+  by_cases hd' : desc.e * d' % desc.totient = 1
+  · let desc' : RSADesc :=
+      { desc with d := d', hed := by rwa [Nat.ModEq, Nat.mod_eq_of_lt desc.totient_gt_one] }
+    have hfin : (⟨rsaInvert desc.modulus d' (rsaEval desc.modulus desc.e x),
+        Nat.mod_lt _ x.pos⟩ : Fin desc.modulus) = x :=
+      Fin.ext (rsaInvert_rsaEval desc' x.isLt)
+    simp [Game.succProbability, hd', hfin]
+  · simp [Game.succProbability, hd']
 
 /-- The factoring success probability of `F` is at most the RSA inversion success probability of
 `factorToRSA F`. -/

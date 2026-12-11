@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.PCP.TwoProverGame.Anchoring
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Noisy dependency breaking for anchored questions
@@ -35,7 +36,7 @@ variable {X Y : Type*}
 
 /-- The additional erasure rate is half the final anchor probability. -/
 noncomputable def noise (α : I) : I :=
-  ⟨(α : ℝ) / 2, by constructor <;> linarith [α.2.1, α.2.2]⟩
+  ⟨(α : ℝ) / 2, by constructor <;> linarith [α.property.1, α.property.2]⟩
 
 /-- The extra erase probability as a real number. -/
 @[simp] theorem coe_noise (α : I) : (noise α : ℝ) = (α : ℝ) / 2 := by
@@ -45,12 +46,12 @@ noncomputable def noise (α : I) : I :=
 /-- The reveal's anchor probability is `(α - η) / (1 - η)` for `η = α / 2`. -/
 noncomputable def messageRate (α : I) : I :=
   ⟨(α : ℝ) / (2 - α), by
-    have hd : 0 < 2 - (α : ℝ) := by linarith [α.2.2]
-    exact ⟨div_nonneg α.2.1 hd.le, (div_le_one hd).mpr (by linarith [α.2.2])⟩⟩
+    have hd : 0 < 2 - (α : ℝ) := by linarith [α.property.2]
+    exact ⟨div_nonneg α.property.1 hd.le, (div_le_one hd).mpr (by linarith [α.property.2])⟩⟩
 
 private theorem coin_messageRate_or_noise (α : I) :
     (coin (messageRate α)).bind (fun i => (coin (noise α)).map fun k => i || k) = coin α := by
-  have h := α.2.2
+  have h := α.property.2
   have hd : (2 : ℝ) - α ≠ 0 := by linarith
   ext b
   apply (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp
@@ -119,41 +120,17 @@ private theorem map_dropMessage_leftLaw (μ : PMF (X × Y)) (α : I) :
     (leftLaw μ α).map Prod.snd = (messagePair μ α).bind fun q =>
       (noisyQuestion α q.1).map (·, q.2) := by
   conv_rhs => rw [← bind_conditionalSnd (messagePair μ α)]
-  simp only [leftLaw, PMF.map_bind, PMF.map_comp, Function.comp_def, PMF.bind_bind, PMF.bind_map]
-  congr 1 with m : 1
-  exact PMF.bind_comm _ _ _
+  simp only [leftLaw, pmf_norm]
+  pmf_swap
 
 /-- The left reveal has the original anchored question marginal (Claim 4.2). -/
 theorem map_snd_leftLaw (μ : PMF (X × Y)) (α : I) :
     (leftLaw μ α).map Prod.snd = anchorPair μ α α := by
-  rw [map_dropMessage_leftLaw]
-  let p := coin (messageRate α)
-  let q := coin α
-  let r := coin (noise α)
-  let f (i j k : Bool) (xy : X × Y) : Option X × Option Y :=
-    (if k then none else if i then none else some xy.1, if j then none else some xy.2)
-  calc
-    _ = p.bind (fun i => q.bind fun j => μ.bind fun xy => r.map fun k => f i j k xy) := by
-      simp only [messagePair, anchorPair, noisyQuestion, PMF.bind_bind, PMF.bind_map,
-        PMF.map_comp, Function.comp_def, p, q, r, f]
-    _ = p.bind (fun i => r.bind fun k => q.bind fun j => μ.map (f i j k)) := by
-      refine congrArg (PMF.bind p) (funext fun i => ?_)
-      calc
-        _ = q.bind (fun j => r.bind fun k => μ.map (f i j k)) := by
-          refine congrArg (PMF.bind q) (funext fun j => ?_)
-          exact PMF.bind_comm _ _ _
-        _ = _ := PMF.bind_comm _ _ _
-    _ = (p.bind fun i => r.map fun k => i || k).bind (fun z =>
-          q.bind fun j => μ.map fun xy => (if z then none else some xy.1,
-            if j then none else some xy.2)) := by
-      simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def]
-      refine congrArg (PMF.bind p) (funext fun i =>
-        congrArg (PMF.bind r) (funext fun k => ?_))
-      cases i <;> cases k <;> rfl
-    _ = _ := by
-      rw [show (p.bind fun i => r.map fun k => i || k) = coin α from
-        coin_messageRate_or_noise α]
-      rfl
+  rw [map_dropMessage_leftLaw, anchorPair]
+  conv_rhs => arg 1; rw [← coin_messageRate_or_noise α]
+  simp only [messagePair, anchorPair, noisyQuestion, pmf_norm]
+  pmf_swap with i k j
+  cases i <;> cases k <;> rfl
 
 /-- Draw the right reveal by exchanging the players, then restore the question order. -/
 noncomputable def rightLaw (μ : PMF (X × Y)) (α : I) :
@@ -188,14 +165,10 @@ private theorem law_inl_apply (μ : PMF (X × Y)) (α : I) (m : Option X)
     law μ α (Sum.inl m, q) = (uniformOfFintype Bool) true * leftLaw μ α (m, q) := by
   have hzero : ((rightLaw μ α).map (Prod.map Sum.inr id)) (Sum.inl m, q) = 0 := by
     rw [PMF.apply_eq_zero_iff, PMF.mem_support_map_iff]
-    rintro ⟨z, -, hz⟩
-    have h := congrArg (fun z : (Option X ⊕ Option Y) × (Option X × Option Y) => z.1) hz
-    cases h
+    rintro ⟨⟨_, _⟩, -, ⟨⟩⟩
   rw [law, PMF.bind_apply, tsum_fintype, Fintype.sum_bool]
-  have hinj : Function.Injective (Prod.map (Sum.inl : Option X → Option X ⊕ Option Y)
-      (id : Option X × Option Y → Option X × Option Y)) :=
-    Sum.inl_injective.prodMap Function.injective_id
-  have hmap := map_apply_of_injective (leftLaw μ α) hinj (m, q)
+  have hmap := map_apply_of_injective (leftLaw μ α)
+    ((Sum.inl_injective (β := Option Y)).prodMap Function.injective_id) (m, q)
   simpa only [Bool.false_eq_true, ite_false, ite_true, hzero, mul_zero, add_zero,
     Prod.map_apply, id_eq] using congrArg ((uniformOfFintype Bool) true * ·) hmap
 
@@ -204,14 +177,10 @@ private theorem law_inr_apply (μ : PMF (X × Y)) (α : I) (m : Option Y)
     law μ α (Sum.inr m, q) = (uniformOfFintype Bool) false * rightLaw μ α (m, q) := by
   have hzero : ((leftLaw μ α).map (Prod.map Sum.inl id)) (Sum.inr m, q) = 0 := by
     rw [PMF.apply_eq_zero_iff, PMF.mem_support_map_iff]
-    rintro ⟨z, -, hz⟩
-    have h := congrArg (fun z : (Option X ⊕ Option Y) × (Option X × Option Y) => z.1) hz
-    cases h
+    rintro ⟨⟨_, _⟩, -, ⟨⟩⟩
   rw [law, PMF.bind_apply, tsum_fintype, Fintype.sum_bool]
-  have hinj : Function.Injective (Prod.map (Sum.inr : Option Y → Option X ⊕ Option Y)
-      (id : Option X × Option Y → Option X × Option Y)) :=
-    Sum.inr_injective.prodMap Function.injective_id
-  have hmap := map_apply_of_injective (rightLaw μ α) hinj (m, q)
+  have hmap := map_apply_of_injective (rightLaw μ α)
+    ((Sum.inr_injective (α := Option X)).prodMap Function.injective_id) (m, q)
   simpa only [Bool.false_eq_true, ite_false, ite_true, hzero, mul_zero, zero_add,
     Prod.map_apply, id_eq] using congrArg ((uniformOfFintype Bool) false * ·) hmap
 
@@ -269,10 +238,8 @@ theorem conditionalSnd_law_inr (μ : PMF (X × Y)) (α : I) (m : Option Y)
       ((messagePair (μ.map Prod.swap) α).map Prod.fst).bind fun r =>
         ((conditionalSnd (messagePair (μ.map Prod.swap) α) r).bind fun x =>
           (noisyQuestion α r).map (x, ·)).map (r, ·) := by
-    simp only [rightLaw, leftLaw, PMF.map_bind, PMF.map_comp, Function.comp_def]
-    congr 1 with r : 1
-    simp only [← PMF.bind_pure_comp, Function.comp_def]
-    exact PMF.bind_comm _ _ (fun y x => PMF.pure (r, x, y))
+    simp only [rightLaw, leftLaw, pmf_norm]
+    pmf_swap
   have hcond : conditionalSnd (law μ α) (Sum.inr m) = conditionalSnd (rightLaw μ α) m := by
     apply conditionalSnd_eq_of_scaled_slices _ _ _ _ 1 ((uniformOfFintype Bool) false) hm
       one_ne_zero ENNReal.one_ne_top
@@ -369,16 +336,10 @@ theorem map_questions_pi_law {A B : Type*} [Finite X] [Finite Y]
     (pi fun _ : Fin n => law G.questions α).map
       (fun samples => (Prod.fst ∘ Prod.snd ∘ samples, Prod.snd ∘ Prod.snd ∘ samples)) =
         ((G.anchored α).pow n).questions := by
-  rw [show (fun samples : Fin n → Sum (Option X) (Option Y) × (Option X × Option Y) =>
-      (Prod.fst ∘ Prod.snd ∘ samples, Prod.snd ∘ Prod.snd ∘ samples)) =
-      (fun qs : Fin n → Option X × Option Y => (Prod.fst ∘ qs, Prod.snd ∘ qs)) ∘
-        (fun samples => Prod.snd ∘ samples) from rfl]
-  rw [← PMF.map_comp]
-  have hproject : (pi fun _ : Fin n => law G.questions α).map
-      (fun samples => Prod.snd ∘ samples) =
-        pi (fun _ : Fin n => (law G.questions α).map Prod.snd) :=
-    (pi_map (fun _ : Fin n => law G.questions α) (fun _ => Prod.snd)).symm
-  rw [hproject]
+  change (pi fun _ : Fin n => law G.questions α).map
+      ((fun qs : Fin n → Option X × Option Y => (Prod.fst ∘ qs, Prod.snd ∘ qs)) ∘
+        fun outcome i => (outcome i).2) = _
+  rw [← PMF.map_comp, ← pi_map (fun _ : Fin n => law G.questions α) (fun _ => Prod.snd)]
   simp only [map_snd_law, TwoProverGame.pow, TwoProverGame.anchored_questions, Function.comp_def]
 
 end Cslib.PCP.AnchoredDependency

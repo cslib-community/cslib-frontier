@@ -11,9 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.SchnorrSignature.WordROM
 public import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Native sampled Schnorr signing and verification in the ROM
@@ -62,88 +60,36 @@ noncomputable def schnorrROMSign (n : ℕ) (d : F.Desc) (m : ℕ) (sk msg : List
   let r ← ProbOracleComp.sample (F.sampleExp n d)
   let nonce := (r % F.order d).bits
   let t := F.schnorrCommitBits (d, nonce)
-  let c ← List.take m <$> ProbOracleComp.query ((), encPair encBits encBits (msg, t))
-  return encPair encBits encBits (t, F.schnorrRespondBits (d, sk, nonce, c))
+  let c ← List.take m <$> ProbOracleComp.query ((), encProd encBits encBits (msg, t))
+  return encProd encBits encBits (t, F.schnorrRespondBits (d, sk, nonce, c))
 
 /-- Decode the signature with the existing total pair decoder, hash its message/commitment point,
 and invoke the sole native verifier. Only the first `m` reply bits are read. -/
 def schnorrROMVerify (d : F.Desc) (m : ℕ) (pk msg sig : List Bool) :
     WordOracleComp Unit Bool := do
   let tz := (Decoder.bits.pair Decoder.bits).decode sig
-  let c ← List.take m <$> ProbOracleComp.query ((), encPair encBits encBits (msg, tz.1))
+  let c ← List.take m <$> ProbOracleComp.query ((), encProd encBits encBits (msg, tz.1))
   return F.schnorrSigVerifyBits (d, pk, msg, tz, c)
 
 /-- The actual signer is uniformly strict oracle-PPT in the full security parameter, group
 description, challenge width, secret key and message. Both numeric parameters are unary. -/
 theorem isOraclePPTOn_schnorrROMSign :
     IsOraclePPTOn
-      (encPair encUnary (encPair F.encDesc (encPair encUnary (encPair encBits encBits)))) encBits
+      (encProd encUnary (encProd F.encDesc (encProd encUnary (encProd encBits encBits)))) encBits
       (fun p : ℕ × F.Desc × ℕ × List Bool × List Bool =>
         F.schnorrROMSign p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2) := by
-  let E := encPair encUnary (encPair F.encDesc (encPair encUnary (encPair encBits encBits)))
-  have hn : ComputableInPolyTime
-      (fun p : ℕ × F.Desc × ℕ × List Bool × List Bool => p.1) E encUnary := by fun_prop
-  have hd : ComputableInPolyTime
-      (fun p : ℕ × F.Desc × ℕ × List Bool × List Bool => p.2.1) E F.encDesc := by fun_prop
-  unfold schnorrROMSign
-  apply (F.isPPTOn_sampleExp hn hd).isOraclePPTOn.bind_with
-  let EM := encPair E encNat
-  have hinput := ComputableInPolyTime.fst E encNat
-  have hd' := hd.comp hinput
-  have hr := ComputableInPolyTime.snd E encNat
-  have hq := F.computableInPolyTime_order.comp hd'
-  have hnonce := (ComputableInPolyTime.binary_mod.comp (hr.prod hq)).encoding_comp
-  have ht := F.computableInPolyTime_schnorrCommitBits.comp (hd'.prod hnonce)
-  have hm : ComputableInPolyTime
-      (fun p : (ℕ × F.Desc × ℕ × List Bool × List Bool) × ℕ => p.1.2.2.1) EM encUnary := by
-    fun_prop
-  have hsk : ComputableInPolyTime
-      (fun p : (ℕ × F.Desc × ℕ × List Bool × List Bool) × ℕ => p.1.2.2.2.1) EM encBits := by
-    fun_prop
-  have hmsg : ComputableInPolyTime
-      (fun p : (ℕ × F.Desc × ℕ × List Bool × List Bool) × ℕ => p.1.2.2.2.2) EM encBits := by
-    fun_prop
-  have hquery := IsOraclePPTOn.query_take () (hmsg.prod ht).encoding_comp hm
-  simp only [bind_pure_comp]
-  apply hquery.map_with
-  have hfst := ComputableInPolyTime.fst EM encBits
-  have hc := ComputableInPolyTime.snd EM encBits
-  have hz := F.computableInPolyTime_schnorrRespondBits.comp
-    ((hd'.comp hfst).prod ((hsk.comp hfst).prod ((hnonce.comp hfst).prod hc)))
-  exact ((ht.comp hfst).prod hz).encoding_comp
+  realize_ppt [PrimeOrderGroupFamily.schnorrROMSign]
 
 /-- The native verifier is uniformly strict oracle-PPT in the full description, unary challenge
 width, public key, message and signature word, for every external oracle reply. -/
 theorem isOraclePPTOn_schnorrROMVerify :
     IsOraclePPTOn
-      (encPair F.encDesc (encPair encUnary (encPair encBits (encPair encBits encBits)))) encBool
+      (encProd F.encDesc (encProd encUnary (encProd encBits (encProd encBits encBits)))) encBool
       (fun p : F.Desc × ℕ × List Bool × List Bool × List Bool =>
         F.schnorrROMVerify p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2) := by
-  let E := encPair F.encDesc (encPair encUnary (encPair encBits (encPair encBits encBits)))
-  have hd : ComputableInPolyTime
-      (fun p : F.Desc × ℕ × List Bool × List Bool × List Bool => p.1) E F.encDesc := by fun_prop
-  have hm : ComputableInPolyTime
-      (fun p : F.Desc × ℕ × List Bool × List Bool × List Bool => p.2.1) E encUnary := by fun_prop
-  have hpk : ComputableInPolyTime
-      (fun p : F.Desc × ℕ × List Bool × List Bool × List Bool => p.2.2.1) E encBits := by fun_prop
-  have hmsg : ComputableInPolyTime
-      (fun p : F.Desc × ℕ × List Bool × List Bool × List Bool => p.2.2.2.1) E encBits := by
-    fun_prop
-  have hsig : ComputableInPolyTime
-      (fun p : F.Desc × ℕ × List Bool × List Bool × List Bool => p.2.2.2.2) E encBits := by
-    fun_prop
-  have htz := (Decoder.bits.pair Decoder.bits).computableInPolyTime.comp hsig
-  have hquery := IsOraclePPTOn.query_take () (hmsg.prod htz.fst').encoding_comp hm
-  unfold schnorrROMVerify
-  simp only [bind_pure_comp]
-  apply hquery.map_with
-  have hfst := ComputableInPolyTime.fst E encBits
-  have hc := ComputableInPolyTime.snd E encBits
-  exact F.computableInPolyTime_schnorrSigVerifyBits.comp
-    ((hd.comp hfst).prod ((hpk.comp hfst).prod ((hmsg.comp hfst).prod
-      ((htz.comp hfst).prod hc))))
+  realize_ppt [PrimeOrderGroupFamily.schnorrROMVerify]
 
-variable (d : F.Desc) {m : ℕ} (hm : 2 ^ m ≤ F.order d)
+variable (d : F.Desc) {m : ℕ}
   {Store : Type} (reply : List Bool → StateT Store PMF (BitString m))
 
 /-- Exact joint realization of sampled signing under any stateful `m`-bit hash oracle. The nonce
@@ -155,9 +101,9 @@ theorem runWith_schnorrROMSign (n : ℕ) (x : ZMod (F.order d)) (u : F.Carrier d
       (fun (q : Unit × List Bool) st => (reply q.2 st).map (Prod.map List.ofFn id))
       (F.schnorrROMSign n d m (F.encScalar d x) msg) state =
       ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).bind fun r =>
-        (OracleComp.runWith reply ((F.schnorrWordROMScheme d hm).sign (x, u) msg
+        (OracleComp.runWith reply ((F.schnorrWordROMScheme d m).sign (x, u) msg
           (F.encode d (r • F.generator d), r)) state).map
-            (Prod.map (encPair encBits encBits) id) := by
+            (Prod.map (encProd encBits encBits) id) := by
   unfold schnorrROMSign
   rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, PMF.bind_map, PMF.bind_map]
   congr 1 with r : 1
@@ -179,7 +125,7 @@ theorem runWith_schnorrROMVerify (u : F.Carrier d) (msg sig : List Bool) (state 
     ProbOracleComp.runWith
       (fun (q : Unit × List Bool) st => (reply q.2 st).map (Prod.map List.ofFn id))
       (F.schnorrROMVerify d m (F.encode d u) msg sig) state =
-      OracleComp.runWith reply ((F.schnorrWordROMScheme d hm).verify u msg
+      OracleComp.runWith reply ((F.schnorrWordROMScheme d m).verify u msg
         ((Decoder.bits.pair Decoder.bits).decode sig)) state := by
   simp only [schnorrROMVerify, Function.comp_def, ProbOracleComp.runWith_bind,
     ProbOracleComp.runWith_map,
@@ -198,20 +144,19 @@ through a common continuation; no assumption about a coupling is needed. -/
 theorem closeTo_runWith_schnorrROMSign (n : ℕ) (x : ZMod (F.order d)) (u : F.Carrier d)
     (msg : List Bool) (state : Store) :
     CloseTo
-      (((F.schnorrWordROMScheme d hm).signCoins (x, u) msg).bind fun coins =>
-        (OracleComp.runWith reply ((F.schnorrWordROMScheme d hm).sign (x, u) msg coins)
-          state).map (Prod.map (encPair encBits encBits) id))
+      (((F.schnorrWordROMScheme d m).signCoins (x, u) msg).bind fun coins =>
+        (OracleComp.runWith reply ((F.schnorrWordROMScheme d m).sign (x, u) msg coins)
+          state).map (Prod.map (encProd encBits encBits) id))
       (ProbOracleComp.runWith
         (fun (q : Unit × List Bool) st => (reply q.2 st).map (Prod.map List.ofFn id))
         (F.schnorrROMSign n d m (F.encScalar d x) msg) state)
       (1 / 2 ^ n : ℝ≥0) := by
-  rw [F.runWith_schnorrROMSign d hm reply n x u msg state]
+  rw [F.runWith_schnorrROMSign d reply n x u msg state]
   have h := (F.closeTo_uniform_sampleExp n d).bind_left fun r =>
-    (OracleComp.runWith reply ((F.schnorrWordROMScheme d hm).sign (x, u) msg
+    (OracleComp.runWith reply ((F.schnorrWordROMScheme d m).sign (x, u) msg
       (F.encode d (r • F.generator d), r)) state).map
-        (Prod.map (encPair encBits encBits) id)
-  simpa only [schnorrWordROMScheme, fiatShamir, schnorrWordSigma, schnorrBitSigma, schnorr,
-    linear, PMF.bind_map, PMF.map_comp, Function.comp_def, Prod.map_apply, id_eq,
-    LinearMap.toSpanSingleton_apply] using h
+        (Prod.map (encProd encBits encBits) id)
+  simpa only [schnorrWordROMScheme, fiatShamir, schnorrWordSigma, PMF.bind_map, PMF.map_comp,
+    Function.comp_def, Prod.map_apply, id_eq] using h
 
 end Cslib.Crypto.PrimeOrderGroupFamily

@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayAccess
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Pi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Pi
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Tactic.Space
 
 /-!
 # Native loading of a decoded local block
@@ -50,54 +51,65 @@ Zero width is supported by the arithmetic, although semantic block replay uses p
       cells := cells
       track := track }
 
+/-- Internal structured view of `Args k Q` unpacking `RawResult k Q` into named fields while
+preserving the exact `encArgs` wire layout. -/
+private structure LoadArgs (k : ℕ) (Q : Type) where
+  /-- Length of the original input word in binary. -/
+  inputLength : ℕ
+  /-- Runtime block width in binary. -/
+  width : ℕ
+  /-- Signed input-block origin as `(positive, negative)` in binary. -/
+  origin : ℕ × ℕ
+  /-- Current control state tag (`none` when halted). -/
+  control : Option Q
+  /-- Modulo-width head residues indexed by input (`none`) and work tapes (`some i`). -/
+  residues : Option (Fin k) → ℕ
+  /-- Output-tape summary tag. -/
+  track : OutputSummary
+  /-- Explicit local work-window cell code lists. -/
+  cells : Fin k → List ℕ
+
 variable [Finite Q]
 
+noncomputable section
+
 /-- Every numeric argument is binary; the decoded windows remain explicit fixed tape families. -/
-@[expose] noncomputable def encArgs : Args k Q ↪ List Bool :=
-  encPair encNat (encPair encNat (encPair (encPair encNat encNat) encRawResult))
+@[expose] def encArgs : Args k Q ↪ List Bool :=
+  encProd encNat (encProd encNat (encProd (encProd encNat encNat) encRawResult))
+
+/-- Right-nested `encProd` layout of `LoadArgs k Q`:
+`(inputLength, (width, (origin, (control, (residues, (track, cells))))))`, matching `encArgs`
+bit-for-bit (`encNat`, `encNat`, `encProd encNat encNat`, `encFinite (Option Q)`,
+`encPi encNat`, `encFinite OutputSummary`, `encPi (encList encNat)`). -/
+private enc_structure encLoadArgs : LoadArgs k Q where
+  inputLength : encNat, width : encNat, origin : (encProd encNat encNat),
+  control : (encFinite (Option Q)), residues : (encPi (Index := Option (Fin k)) encNat),
+  track : (encFinite OutputSummary), cells : (encPi (Index := Fin k) (encList encNat))
 
 /-- All initialization is charged to actual encoded arguments. The certificate is uniform in
 input length, block width and both binary parts of the signed origin. -/
 theorem load_inSpace : ComputableInSpace (load (k := k) (Q := Q)) encArgs encConfig
     (fun a => (encArgs a).length) := by
   classical
-  have hN := fst encNat (encPair encNat (encPair (encPair encNat encNat)
-    (encRawResult (k := k) (Q := Q))))
-  have hrest := snd encNat (encPair encNat (encPair (encPair encNat encNat)
-    (encRawResult (k := k) (Q := Q))))
-  have hb := hrest.fst'
-  have horigin := hrest.snd'.fst'
-  have hp := horigin.fst'
-  have hn := horigin.snd'
-  have hraw := hrest.snd'.snd'
-  have hcontrol := hraw.fst'
-  have hresidues := hraw.snd'.fst'
-  have htrack := hraw.snd'.snd'.fst'
-  have hcells := hraw.snd'.snd'.snd'
-  have hinputResidue := budget_comp_linear
-    (of_inO (ComputableInO.pi_apply encNat (none : Option (Fin k)))) hresidues
-  have hlo := budget_natMul hb hn
-  have hhi := budget_natSucc (budget_natAdd (budget_natMul hb hp)
-    (budget_natMod hinputResidue hb))
-  have hcoordinate := budget_natSub hhi hlo
-  have hnonnegative := budget_finite (encC := encBool) Bool.not (budget_natLt hhi hlo)
-  have hinRange := budget_natLt hcoordinate (budget_natAdd hN (budget_const 2 (.refl _)))
-  have hvalid := budget_finite (encC := encBool) (fun p : Bool × Bool => p.1 && p.2)
-    (budget_prod hnonnegative hinRange)
-  have hpos := budget_ite hvalid hcoordinate (budget_const (encB := encNat) 0 (.refl _))
-  have hheads := pi_linear (Index := Fin k) fun h =>
-    budget_natAdd hb (budget_natMod (budget_comp_linear
-      (of_inO (ComputableInO.pi_apply encNat (some h))) hresidues) hb)
-  refine (budget_prod hN (budget_prod hb (budget_prod hb (budget_prod hpos
-    (budget_prod hcontrol (budget_prod hheads (budget_prod hcells htrack))))))).of_enc_eq ?_
-  intro a
-  rcases a with ⟨N, b, ⟨positive, negative⟩, ⟨control, residues, track, cells⟩⟩
-  simp only [load, inputPos, encConfig, Config.equivProd, encOfEquiv_apply, Equiv.coe_fn_mk,
-    Bool.and_eq_true, Bool.not_eq_true', Bool.decide_iff]
-  by_cases hnonneg : b * negative ≤ b * positive + residues none % b + 1
-  · have hnot : ¬b * positive + residues none % b + 1 < b * negative := by omega
-    simp [hnonneg, hnot]
-  · have hlt : b * positive + residues none % b + 1 < b * negative := by omega
-    simp [hnonneg, hlt]
+  have hheads : ComputableInSpace
+      (fun a : LoadArgs k Q => fun h : Fin k => a.width + a.residues (some h) % a.width)
+      (encLoadArgs (k := k) (Q := Q)) (encPi encNat) (fun a => (encLoadArgs a).length) :=
+    pi_linear fun _ => by space
+  have hcfg : ComputableInSpace
+      (fun a : LoadArgs k Q =>
+        (⟨a.inputLength, a.width, a.width,
+          inputPos a.inputLength a.width a.origin.1 a.origin.2 (a.residues none),
+          a.control, fun h => a.width + a.residues (some h) % a.width, a.cells, a.track⟩ :
+          Config k Q))
+      (encLoadArgs (k := k) (Q := Q)) encConfig (fun a => (encLoadArgs a).length) := by
+    space [inputPos]
+  have hof : ComputableInSpace
+      (fun (N, b, orig, ctrl, res, tr, cells) =>
+        (⟨N, b, orig, ctrl, res, tr, cells⟩ : LoadArgs k Q))
+      encArgs (encLoadArgs (k := k) (Q := Q)) (fun a => (encArgs a).length) :=
+    (budget_id (.refl _)).of_enc_eq fun ⟨_, _, ⟨_, _⟩, ⟨_, _, _, _⟩⟩ => rfl
+  exact (budget_comp_linear hcfg hof).of_enc_eq fun ⟨_, _, ⟨_, _⟩, ⟨_, _, _, _⟩⟩ => rfl
+
+end
 
 end Turing.MultiTapePTM.BlockComputation.QueryReplay.Load

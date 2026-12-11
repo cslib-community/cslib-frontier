@@ -112,7 +112,7 @@ open Turing.MultiTapeTM
 
 -- A sparse equation is still the framed pair of its framed label list and its right-hand side.
 example (e : AffineEquation ℕ) :
-    encAffineEquation encNat e = encPair (encList encNat) encBool (e.vars, e.rhs) := rfl
+    encAffineEquation encNat e = encProd (encList encNat) encBool (e.vars, e.rhs) := rfl
 
 example : XORSAT.encoding = encList (encAffineEquation encNat) := rfl
 

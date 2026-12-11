@@ -1,11 +1,16 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Christian Reitwiessner, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Christian Reitwiessner, Samuel Schlesinger
 -/
 
-import CslibFrontier.Computability.PCP.Approximation.IndependentSet
+module
+
 import CslibFrontier.Computability.Complexity.Classes.Space.GeneralizedGeography
+import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.AnyEndpoints
+import CslibFrontier.Computability.PCP.Approximation.GapLin
+import CslibFrontier.Computability.PCP.Approximation.IndependentSet
+import CslibFrontier.Computability.PCP.Approximation.MaxCSP.UpperBounds
 
 /-!
 # Tests: inapproximability of graph problems, and Generalized Geography
@@ -17,6 +22,8 @@ vacuous. Small instances of Generalized Geography won and lost by the first play
 undeclared targets and revisits; members and non-members of `TQBFCNF`, including a formula with a
 free variable, and their images under the reduction to Generalized Geography.
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.GapGraphsGeography
 
@@ -132,28 +139,39 @@ example :
   rw [Graph.geographyWins_iff]
   simp
 
+-- `encPrenexCNF` preserves the exact encoded words of the former pair encoding.
+example (ps : List (ℕ × ℕ)) (ψ : CNF ℕ) :
+    encPrenexCNF ⟨ps, ψ⟩ = encProd (encList (encProd encNat encNat)) encCNF (ps, ψ) :=
+  rfl
+
+-- `encPrenexCNF` exposes scoped `fun_prop` rules for projections and constructor.
+example :
+    ComputableInPolyTime (fun x : PrenexCNF => (⟨x.rounds, x.matrix⟩ : PrenexCNF))
+      encPrenexCNF encPrenexCNF := by
+  fun_prop
+
 /-- `∃ x₀, ∀ x₁, x₀` is true. -/
 private theorem mem_TQBFCNF_ex :
-    (([(0, 1)], [[(0, true)]]) : List (ℕ × ℕ) × CNF ℕ) ∈ TQBFCNF := by
-  rw [TQBFCNF, Set.mem_ofPred_eq, mem_TQBF]
+    (⟨[(0, 1)], [[(0, true)]]⟩ : PrenexCNF) ∈ TQBFCNF := by
+  rw [mk_mem_TQBFCNF, mem_TQBF]
   decide
 
 /-- `∃ x₀, ∀ x₁, x₁` is false. -/
 private theorem notMem_TQBFCNF_all :
-    (([(0, 1)], [[(1, true)]]) : List (ℕ × ℕ) × CNF ℕ) ∉ TQBFCNF := by
-  rw [TQBFCNF, Set.mem_ofPred_eq, mem_TQBF]
+    (⟨[(0, 1)], [[(1, true)]]⟩ : PrenexCNF) ∉ TQBFCNF := by
+  rw [mk_mem_TQBFCNF, mem_TQBF]
   decide
 
 /-- `∃ x₀, ∀ x₁, x₂` has a free variable. -/
 private theorem notMem_TQBFCNF_free :
-    (([(0, 1)], [[(2, false)]]) : List (ℕ × ℕ) × CNF ℕ) ∉ TQBFCNF := by
-  rw [TQBFCNF, Set.mem_ofPred_eq, mem_TQBF]
+    (⟨[(0, 1)], [[(2, false)]]⟩ : PrenexCNF) ∉ TQBFCNF := by
+  rw [mk_mem_TQBFCNF, mem_TQBF]
   decide
 
 example :
-    GeneralizedGeography.reduce ([(0, 1)], [[(0, true)]]) ∈ GeneralizedGeography ∧
-    GeneralizedGeography.reduce ([(0, 1)], [[(1, true)]]) ∉ GeneralizedGeography ∧
-    GeneralizedGeography.reduce ([(0, 1)], [[(2, false)]]) ∉ GeneralizedGeography :=
+    GeneralizedGeography.reduce ⟨[(0, 1)], [[(0, true)]]⟩ ∈ GeneralizedGeography ∧
+    GeneralizedGeography.reduce ⟨[(0, 1)], [[(1, true)]]⟩ ∉ GeneralizedGeography ∧
+    GeneralizedGeography.reduce ⟨[(0, 1)], [[(2, false)]]⟩ ∉ GeneralizedGeography :=
   ⟨(GeneralizedGeography.reduce_mem_iff _).2 mem_TQBFCNF_ex,
     fun h => notMem_TQBFCNF_all ((GeneralizedGeography.reduce_mem_iff _).1 h),
     fun h => notMem_TQBFCNF_free ((GeneralizedGeography.reduce_mem_iff _).1 h)⟩
@@ -169,9 +187,109 @@ example : ComputableInPolyTime (fun x : GeneralizedGeographyInstance => x.start)
 
 example : ComputableInPolyTime
     (fun p : Graph × ℕ => (⟨p.1, p.2⟩ : GeneralizedGeographyInstance))
-    (encPair encGraph encNat) encGeneralizedGeography := by
+    (encProd encGraph encNat) encGeneralizedGeography := by
   fun_prop
 
 example : (default : GeneralizedGeographyInstance) = ⟨default, default⟩ := rfl
 
+-- `encPlay` preserves the exact encoded words of the former tuple encoding.
+example (st : GeneralizedGeography.Play) :
+    GeneralizedGeography.encPlay st =
+      encProd (encSilentOption encBool) (encProd encBool (encProd (encList encNat) encNat))
+        (st.outcome, st.first, st.visited, st.current) :=
+  rfl
+
 end CslibFrontierTests.GapGraphsGeography
+
+/-! ### GapLin, GapTwoCSP, GapVertexCoverFraction, and HamPathAny witnesses -/
+
+namespace CslibFrontierTests.GapLin
+
+open Cslib.Complexity Cslib.Logic.PL
+
+/-- The clause `x₀ ∨ ¬x₀ ∨ x₁` is satisfied by every assignment, so four of its seven equations
+hold, even though a variable repeats. -/
+example (σ : ℕ → Bool) :
+    (GapLin.clauseEquations [(0, true), (0, false), (1, true)]).countSat σ = 4 := by
+  rw [GapLin.countSat_clauseEquations]
+  cases h : σ 0 <;> simp [Clause.eval, Literal.eval, h]
+
+/-- The all-false assignment falsifies `x₀ ∨ x₁ ∨ x₂`, and none of its seven equations hold. -/
+example :
+    (GapLin.clauseEquations [(0, true), (1, true), (2, true)]).countSat (fun _ => false) = 0 := by
+  rw [GapLin.countSat_clauseEquations]
+  simp [Clause.eval, Literal.eval]
+
+end CslibFrontierTests.GapLin
+
+namespace CslibFrontierTests.GapTwoCSPUpperBounds
+
+open Cslib Cslib.Complexity Cslib.PCP Cslib.PCP.Encoded
+
+/-- A well-formed loop forbidding every pair of labels: every labelling violates it. -/
+private def unsatGraph : Graph (Bool → Bool → Bool) := ⟨1, [⟨0, 0, fun _ _ => false⟩]⟩
+
+example : unsatGraph ∈ ((GapTwoCSP Bool (1 - 1 / 2)).restrict {g | g.WellFormed}).no := by
+  refine ⟨(mem_no_GapTwoCSP (by norm_num)).2 ?_, (Graph.isWellFormed_eq_true _).1 rfl⟩
+  have h := (unsatGraph.toGraph id).inv_card_le_unsatVal fun ⟨σ, hσ⟩ => by
+    simpa [ConstraintGraph.Satisfies, Graph.toGraph, unsatGraph] using hσ ⟨0, by decide⟩
+  have h1 : (1 : ℝ) ≤ (unsatGraph.toGraph id).unsatVal := by simpa [unsatGraph] using h
+  linarith
+
+example : (⟨1, [⟨0, 0, fun a b => a == b⟩]⟩ : Graph (Bool → Bool → Bool)) ∈
+    ((GapTwoCSP Bool (1 - 1 / 2)).restrict {g | g.WellFormed}).yes :=
+  ⟨mem_yes_GapTwoCSP.2 ⟨fun _ => true, fun i => by
+    simp [ConstraintGraph.Satisfies, Graph.toGraph]⟩, (Graph.isWellFormed_eq_true _).1 rfl⟩
+
+end CslibFrontierTests.GapTwoCSPUpperBounds
+
+namespace CslibFrontierTests.GapVertexCoverFraction
+
+open Cslib.Complexity
+
+-- A yes-instance: a cover of no vertices suffices without edges.
+example : (⟨[0], []⟩ : Graph) ∈ (GapVertexCoverFraction (2 / 3) (3 / 4)).yes := by
+  have h := Graph.vertexCoverNum_le_of_mem_VertexCover (G := ⟨[0], []⟩) (k := 0)
+    (mem_VertexCover_iff.2 ⟨∅, by simp, by simp [Graph.toSimpleGraph_adj], by simp⟩)
+  change ((Graph.vertexCoverNum ⟨[0], []⟩ : ℕ) : ℝ) ≤ _
+  rw [Nat.le_zero.1 h]
+  norm_num
+
+end CslibFrontierTests.GapVertexCoverFraction
+
+namespace CslibFrontierTests.HamPathAny
+
+open Cslib.Complexity
+
+/-- The path `0 - 1 - 2` is a Hamiltonian path, although its edges are listed as `(1, 0)` and
+`(2, 1)`: the problem is undirected. -/
+example : (⟨[0, 1, 2], [(1, 0), (2, 1)]⟩ : Graph) ∈ HamPathAny :=
+  mem_HamPathAny_iff.2
+    ⟨[0, 1, 2], by decide, by simp, by simp, by simp [Graph.toSimpleGraph_adj]⟩
+
+/-- Empty-graph convention: a graph without declared vertices has no Hamiltonian path. -/
+example : (⟨[], []⟩ : Graph) ∉ HamPathAny :=
+  HamPathAny.notMem_of_vertices_eq_nil rfl
+
+/-- A single vertex has a Hamiltonian path of length zero. -/
+example : (⟨[7], []⟩ : Graph) ∈ HamPathAny :=
+  HamPathAny.mem_of_vertices_eq_singleton rfl
+
+/-- Two vertices without edges have no Hamiltonian path. A self-loop does not help: simple graphs
+have no loops. -/
+example : (⟨[0, 1], [(0, 0)]⟩ : Graph) ∉ HamPathAny := by
+  rw [mem_HamPathAny_iff]
+  rintro ⟨p, hnd, hcov, -, hch⟩
+  match p, hnd, hcov, hch with
+  | [], _, hcov, _ => simpa using (hcov 0).2 (by simp)
+  | [a], _, hcov, _ =>
+    have h0 := (hcov 0).2 (by simp)
+    have h1 := (hcov 1).2 (by simp)
+    simp only [List.mem_singleton] at h0 h1
+    omega
+  | _ :: _ :: _, _, _, hch =>
+    simp only [List.isChain_cons_cons, Graph.toSimpleGraph_adj] at hch
+    simp at hch
+    omega
+
+end CslibFrontierTests.HamPathAny

@@ -9,11 +9,10 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.PH
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Primitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Foundations.Data.List.TakeQuantifiers
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # `Σₖ₊₁` as projections of `Πₖ`
@@ -22,7 +21,7 @@ A problem `A` in `Σₖ₊₁` is the projection of a problem `B` in `Πₖ` on 
 first certificate (`Cslib.Complexity.exists_mem_PiP_of_mem_SigmaP_succ`), the first step of the
 collapse of the hierarchy [Arora and Barak, Theorem 5.4][AroraBarak09]. `B` contains the pairs
 `(a, w₁)` from which the remaining `k` alternating quantifiers accept, with respect to the encoding
-`encPair enc encBits` of pairs. Its blocks of certificates have lengths given by polynomials in the
+`encProd enc encBits` of pairs. Its blocks of certificates have lengths given by polynomials in the
 length of `enc a`, while `Πₖ` asks for polynomials in the length of the encoded pair. The verifier
 of `B` therefore reads longer blocks and cuts each to its first bits
 (`Cslib.Complexity.truncateBlocks`, an instance of `Cslib.Complexity.takeBlocks`), which does not
@@ -106,9 +105,8 @@ theorem computableInPolyTime_takeBlocks {γ : Type} {encIn : γ ↪ List Bool}
   | nil => exact .const []
   | cons l ls ih =>
     have ⟨h₁, h₂⟩ := hL l List.mem_cons_self
-    exact ComputableInPolyTime.bitsAppend (ComputableInPolyTime.bitsTakeWithInput hW h₁)
-      (ih (fun l' hl' => hL l' (List.mem_cons_of_mem l hl'))
-        (ComputableInPolyTime.bitsDropWithInput hW h₂))
+    have _ := ih (fun l' hl' => hL l' (List.mem_cons_of_mem l hl')) (by polytime)
+    polytime [takeBlocks]
 
 /-- The blocks of `w` of lengths `p.eval m`, for the polynomials `p` of `ps` in order, each cut to
 its first `p.eval n` bits. -/
@@ -137,9 +135,8 @@ theorem computableInPolyTime_truncateBlocks {γ : Type} {encIn : γ ↪ List Boo
   simpa only [truncateBlocks, List.map_map, Function.comp_def] using
     computableInPolyTime_takeBlocks
       (ps.map fun p => (fun x => p.eval (N x), fun x => p.eval (M x)))
-      (fun l hl => by
-        obtain ⟨p, -, rfl⟩ := List.mem_map.mp hl
-        exact ⟨(ComputableInPolyTime.unary_eval p).comp hN,
+      (List.forall_mem_map.mpr fun p _ =>
+        ⟨(ComputableInPolyTime.unary_eval p).comp hN,
           (ComputableInPolyTime.unary_eval p).comp hM⟩) hW
 
 /-- Cut consecutive blocks of uniform length `M` to lengths `p.eval n` for `p ∈ ps`. -/
@@ -166,11 +163,8 @@ theorem computableInPolyTime_trimUniformBlocks {γ : Type} {encIn : γ ↪ List 
     (hW : ComputableInPolyTime W encIn encBits) :
     ComputableInPolyTime (fun x => trimUniformBlocks ps (N x) (M x) (W x)) encIn encBits := by
   simpa only [trimUniformBlocks, List.map_map, Function.comp_def] using
-    computableInPolyTime_takeBlocks
-      (ps.map fun p => (fun x => p.eval (N x), M))
-      (fun l hl => by
-        obtain ⟨p, -, rfl⟩ := List.mem_map.mp hl
-        exact ⟨(ComputableInPolyTime.unary_eval p).comp hN, hM⟩) hW
+    computableInPolyTime_takeBlocks (ps.map fun p => (fun x => p.eval (N x), M))
+      (List.forall_mem_map.mpr fun p _ => ⟨(ComputableInPolyTime.unary_eval p).comp hN, hM⟩) hW
 
 /-! ### Uniform block lengths and peeling off the first quantifier -/
 
@@ -181,17 +175,13 @@ single polynomial `p` for all `k` certificate blocks (`List.replicate k p`), mat
 [Arora and Barak, Definition 5.3][AroraBarak09]. -/
 theorem exists_replicate_of_mem_SigmaP {k : ℕ} {A : Set α} (hA : A ∈ SigmaP k enc) :
     ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-      ComputableInPolyTime V (encPair enc encBits) encBool ∧
+      ComputableInPolyTime V (encProd enc encBits) encBool ∧
         IsAlternatingVerifier enc true (List.replicate k p) V A := by
   obtain ⟨ps, V, hps, hV, hAV⟩ := hA
-  have hlen : ComputableInPolyTime (fun x : α × List Bool => (enc x.1).length)
-      (encPair enc encBits) encUnary :=
-    (ComputableInPolyTime.encoding_length enc).comp (.fst _ _)
   refine ⟨ps.sum, fun x =>
     V (x.1, trimUniformBlocks ps (enc x.1).length (ps.sum.eval (enc x.1).length) x.2),
-    hV.comp ((ComputableInPolyTime.fst _ _).prod
-      (computableInPolyTime_trimUniformBlocks ps hlen
-        ((ComputableInPolyTime.unary_eval ps.sum).comp hlen) (.snd _ _))),
+    hV.comp (ComputableInPolyTime.prod (by polytime)
+      (computableInPolyTime_trimUniformBlocks ps (by polytime) (by polytime) (by polytime))),
     fun a => ?_⟩
   rw [hAV a, List.map_replicate, ← hps]
   exact (alternation_trimUniformBlocks fun p hp => by
@@ -204,36 +194,28 @@ both ordinary and oracle verifiers since it only transforms the input of the fin
 theorem IsAlternatingVerifier.peel {q : Bool} {p : Polynomial ℕ} {ps : List (Polynomial ℕ)}
     {V : α × List Bool → Bool} {A : Set α} (hA : IsAlternatingVerifier enc q (p :: ps) V A) :
     ∃ (B : Set (α × List Bool)) (g : (α × List Bool) × List Bool → α × List Bool),
-      ComputableInPolyTime g (encPair (encPair enc encBits) encBits) (encPair enc encBits) ∧
-      IsAlternatingVerifier (encPair enc encBits) (!q) ps (V ∘ g) B ∧
+      ComputableInPolyTime g (encProd (encProd enc encBits) encBits) (encProd enc encBits) ∧
+      IsAlternatingVerifier (encProd enc encBits) (!q) ps (V ∘ g) B ∧
       ∀ a, a ∈ A ↔ if q then
         ∃ w : List Bool, w.length = p.eval (enc a).length ∧ (a, w) ∈ B
       else
         ∀ w : List Bool, w.length = p.eval (enc a).length → (a, w) ∈ B := by
-  let B : Set (α × List Bool) := {y | Alternation (!q)
-    (ps.map fun r => r.eval (enc y.1).length) fun w => V (y.1, y.2 ++ w) = true}
-  have hle (y : α × List Bool) : (enc y.1).length ≤ (encPair enc encBits y).length := by
-    enc_len
-  refine ⟨B, fun z =>
-    let y := z.1
-    (y.1, y.2 ++ truncateBlocks ps (enc y.1).length (encPair enc encBits y).length z.2),
-    ?_, fun y => ?_, fun a => ?_⟩
-  · have hfst := ComputableInPolyTime.fst (encPair enc encBits) encBits
-    exact ((ComputableInPolyTime.fst _ _).comp hfst).prod
-      (ComputableInPolyTime.bitsAppend ((ComputableInPolyTime.snd _ _).comp hfst)
-        (computableInPolyTime_truncateBlocks ps
-          ((ComputableInPolyTime.encoding_length enc).comp
-            ((ComputableInPolyTime.fst _ _).comp hfst))
-          ((ComputableInPolyTime.encoding_length _).comp hfst) (.snd _ _)))
-  · exact (alternation_truncateBlocks (hle y) (P := fun w => V (y.1, y.2 ++ w) = true)).symm
-  · cases q <;> exact hA a
+  refine ⟨{y | Alternation (!q) (ps.map fun r => r.eval (enc y.1).length)
+      fun w => V (y.1, y.2 ++ w) = true},
+    fun z => (z.1.1, z.1.2 ++ truncateBlocks ps (enc z.1.1).length
+      (encProd enc encBits z.1).length z.2),
+    ComputableInPolyTime.prod (by polytime) (ComputableInPolyTime.bitsAppend (by polytime)
+      (computableInPolyTime_truncateBlocks ps (by polytime) (by polytime) (by polytime))),
+    fun y => (alternation_truncateBlocks (by enc_len)
+      (P := fun w => V (y.1, y.2 ++ w) = true)).symm,
+    fun a => by cases q <;> exact hA a⟩
 
 /-- **A problem in `Σₖ₊₁` is the projection of a problem in `Πₖ`**, as in the proof of
 [Arora and Barak, Theorem 5.4][AroraBarak09]: there are a polynomial `p` and a problem `B` in `Πₖ`
-on pairs of an instance and a word, encoded by `encPair enc encBits`, such that `a ∈ A` iff some
+on pairs of an instance and a word, encoded by `encProd enc encBits`, such that `a ∈ A` iff some
 word `w` of length `p (enc a).length` has `(a, w) ∈ B`. -/
 theorem exists_mem_PiP_of_mem_SigmaP_succ {k : ℕ} {A : Set α} (hA : A ∈ SigmaP (k + 1) enc) :
-    ∃ (p : Polynomial ℕ) (B : Set (α × List Bool)), B ∈ PiP k (encPair enc encBits) ∧
+    ∃ (p : Polynomial ℕ) (B : Set (α × List Bool)), B ∈ PiP k (encProd enc encBits) ∧
       ∀ a, a ∈ A ↔ ∃ w : List Bool, w.length = p.eval (enc a).length ∧ (a, w) ∈ B := by
   obtain ⟨ps, V, hlen, hV, hA⟩ := hA
   obtain ⟨p, ps, rfl⟩ := List.exists_cons_of_length_eq_add_one hlen

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.LinearAlgebra.Matrix.Rank
 public import Mathlib.Algebra.Field.ZMod
+import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import Mathlib.Algebra.CharP.Two
 import Mathlib.LinearAlgebra.Dimension.DivisionRing
 import Mathlib.LinearAlgebra.FiniteDimensional.Basic
@@ -67,20 +68,18 @@ noncomputable def endpointIncidenceKernelEquiv (u v : E → V) (root : V)
   map_add' _ _ := rfl
   map_smul' _ _ := rfl
 
-variable [Fintype E] [Fintype F]
-
 /-- A connected indexed incidence matrix has rank one less than its number of vertices.
 This counts endpoint names and indexed columns separately. -/
-theorem rank_endpointIncidence_add_one (u v : E → V) (root : V)
+theorem rank_endpointIncidence_add_one [Finite E] (u v : E → V) (root : V)
     (hconn : ∀ s : V → ZMod 2, (∀ e, s (u e) = s (v e)) → ∀ a b, s a = s b) :
     (endpointIncidence u v).rank + 1 = Fintype.card V := by
   have hk : Module.finrank (ZMod 2) (endpointIncidence u v).transpose.mulVecLin.ker = 1 := by
     rw [← (endpointIncidenceKernelEquiv u v root hconn).finrank_eq]
     exact Module.finrank_self _
-  have h := (endpointIncidence u v).transpose.mulVecLin.finrank_range_add_finrank_ker
-  change (endpointIncidence u v).transpose.rank +
-    Module.finrank (ZMod 2) (endpointIncidence u v).transpose.mulVecLin.ker = _ at h
-  simpa only [rank_transpose, hk, Module.finrank_pi, Module.finrank_self, mul_one] using h
+  have h := Matrix.rank_add_finrank_ker_mulVecLin (endpointIncidence u v).transpose
+  rwa [rank_transpose, hk] at h
+
+variable [Fintype E] [Fintype F]
 
 omit [DecidableEq V] in
 /-- A zero matrix product and the connected Euler dimension equation force exactness.
@@ -97,10 +96,8 @@ theorem range_transpose_eq_ker_of_euler (B : Matrix V E (ZMod 2))
     change D.mulVec (B.transpose.mulVec s) = 0
     rw [mulVec_mulVec, hzero, zero_mulVec]
   apply Submodule.eq_of_le_of_finrank_eq (K := ZMod 2) hle
-  have hnull := D.mulVecLin.finrank_range_add_finrank_ker
-  change D.rank + Module.finrank (ZMod 2) D.mulVecLin.ker = _ at hnull
-  simp only [Module.finrank_pi] at hnull
-  rw [← rank, rank_transpose]
+  have hnull := Matrix.rank_add_finrank_ker_mulVecLin D
+  rw [finrank_range_mulVecLin, rank_transpose]
   omega
 
 end Matrix

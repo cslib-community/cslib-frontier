@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NotBot.Hybrids
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.Product.Split
-import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.GameHop
 
 /-!
 # Re-indexing the random oracles of `FO-notbot`
@@ -111,15 +112,10 @@ private theorem bind_keyTable_reindex [Fintype M] [Fintype CT] [Finite K]
       (S.readIndex_injective G pk sk),
     PMF.bind_map]
   congr 1 with f : 1
-  simp only [Function.comp_apply]
-  refine congrArg₂ F ?_ ?_
-  · funext x
-    rcases x with ⟨_ | _, m, c⟩
-    · simp only [readIndex, coupledH]
-      split_ifs <;> rfl
-    · rfl
-  · funext c
-    simp only [readIndex, coupledFb]
+  refine congrArg₂ F (funext fun | (false, m, c) => ?_ | (true, _, _) => rfl) (funext fun c => ?_)
+  · simp only [readIndex, coupledH]
+    split_ifs <;> rfl
+  · simp only [readIndex, coupledFb]
     split_ifs <;> rfl
 
 /-- Reading the independent tables `(Hq, Hraw)` through `coupledH` gives an independent table
@@ -139,8 +135,7 @@ private theorem eagerFbHandler_reindex (S : Scheme PK SK M R CT K) (G : M → R)
         { sk := sk, pk := pk, fallback := s } cStar q =
       S.eagerCoupledHandler G Hq Hraw pk sk cStar q := by
   cases q with
-  | G m => rfl
-  | H x => rfl
+  | G m | H x => rfl
   | decaps c =>
     simp only [eagerFbHandler, eagerCoupledHandler, ROQuery.dispatch]
     by_cases hc : c = cStar
@@ -149,45 +144,22 @@ private theorem eagerFbHandler_reindex (S : Scheme PK SK M R CT K) (G : M → R)
       cases hd : decT S.pke G pk sk c with
       | none => simp [coupledFb, hd]
       | some m' =>
-        have henc := encT_of_decT_eq_some hd
-        have hdec := dec_of_decT_eq_some hd
-        simp only [encT] at henc
-        simp [coupledH, henc, hdec]
+        have henc : S.pke.encDet pk m' (G m') = c := encT_of_decT_eq_some hd
+        simp [coupledH, henc, dec_of_decT_eq_some hd]
 
 /-- **Re-indexing the random oracles of `FO-notbot`**: the eager coupled game and the eager game
 with decoupled implicit-rejection keys have the same output distribution. -/
 theorem eagerCoupledGame_eq_eagerFbGame [Fintype M] [Finite R] [Fintype CT] [Finite K]
     (S : Scheme PK SK M R CT K) (A : ROAdversary PK M R CT K) (b : Bool) :
     S.eagerCoupledGame A b = S.eagerFbGame A b := by
-  simp only [eagerCoupledGame, eagerFbGame, keyGenNotBot, encapsNotBot, encapsBot,
-    Probability.PMF.monad_bind_eq_bind, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind,
-    PMF.pure_bind]
-  congr 1 with ⟨pk, sk⟩ : 1
-  dsimp only
+  simp only [eagerCoupledGame, eagerFbGame, keyGenNotBot, encapsNotBot, encapsBot, pmf_norm]
+  peel_binds keys
   symm
-  calc _ = (ProbComp.eval S.sampleMsg).bind fun _ =>
-        S.coinTable.bind fun G =>
-          (S.keyTable CT).bind fun Hq =>
-            (S.keyTable (Bool × M × CT)).bind fun Hraw =>
-              (S.keyTable CT).bind fun _ =>
-                (ProbComp.eval S.sampleMsg).bind fun mStar =>
-                  (ProbComp.eval S.sampleKey).bind fun kRand =>
-                    OracleComp.interpret
-                      (S.eagerCoupledHandler G Hq Hraw pk sk (encT S.pke G pk mStar))
-                      (A ⟨pk, encT S.pke G pk mStar, if b = true then kRand else
-                        S.coupledH G Hq Hraw pk sk (false, mStar, encT S.pke G pk mStar)⟩) := by
-        congr 1 with s : 1
-        congr 1 with G : 1
-        rw [bind_keyTable_reindex S G pk sk]
-        congr 1 with Hq : 1
-        congr 1 with Hraw : 1
-        congr 1 with Hfb' : 1
-        congr 1 with mStar : 1
-        congr 1 with kRand : 1
-        congr 1
-        funext q
-        exact S.eagerFbHandler_reindex G Hq Hfb' Hraw pk sk s _ q
-    _ = _ := by simp only [PMF.bind_const]
+  refine Eq.trans ?_ (PMF.bind_const (ProbComp.eval S.sampleMsg) _)
+  peel_binds s G
+  rw [bind_keyTable_reindex S G keys.1 keys.2]
+  simp only [fun Hq Hraw Hfb' cStar =>
+    funext (S.eagerFbHandler_reindex G Hq Hfb' Hraw keys.1 keys.2 s cStar), PMF.bind_const]
 
 end Scheme
 

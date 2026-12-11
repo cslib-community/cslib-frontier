@@ -48,7 +48,7 @@ example : ({0, 2} : Finset ℕ) ∉ flipSets 3 1 := fun h => by
 theorem two_mul_sqrt_lt : 2 * √((100 : ℕ) * (1 : ℕ) * Real.log ((100 : ℕ) + 1)) < 45 := by
   have hlog : Real.log 101 < 5 := by
     rw [Real.log_lt_iff_lt_exp (by norm_num)]
-    have h5 : Real.exp 5 = Real.exp 1 ^ 5 := by rw [← Real.exp_nat_mul]; norm_num
+    have h5 : Real.exp 5 = Real.exp 1 ^ 5 := by rw [← Real.exp_natCast_mul]; norm_num
     have : (2.7 : ℝ) ^ 5 < Real.exp 1 ^ 5 := by
       gcongr
       linarith [Real.exp_one_gt_d9]
@@ -79,7 +79,7 @@ example (S : List (Unit × Bool)) (hS : S.length ≤ 100) (c : Unit → Bool)
 
 /-- **Deterministic learners cannot.** Every deterministic learner can be made to err in all
 `100` rounds while a constant classifier errs in at most `50`. -/
-example (A : OnlineLearner Unit) :
+example (A : OnlineLearner Unit Bool) :
     ∃ S : List (Unit × Bool), S.length = 100 ∧ mistakes A S = 100 ∧
       ∃ c ∈ (↑constants : Set (Unit → Bool)), 2 * S.countP (fun p => c p.1 ≠ p.2) ≤ 100 :=
   exists_mistakes_eq_length_of_const_mem (by simp [constants]) (by simp [constants]) A () 100

@@ -14,6 +14,9 @@ import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.MinEntropy
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.RealLog
 import Mathlib.InformationTheory.Coding.Kraft
 
 /-!
@@ -34,11 +37,14 @@ basic binary codes (`finIdxBits`, `eliasGamma`) live in
   codeword length under `p` ([CoverThomas2006], Theorem 5.3.1).
 * `Cslib.Probability.Coding.conditionalEntropy_le_expected_length_of_isPrefixFree`: fiberwise
   Kraft–Gibbs lower bound for `conditionalEntropy joint`.
-* `Cslib.Probability.Coding.conditionalEntropy_map_le_expected_length_of_isPrefixFree`: transcript
-  compression form bounding `H(target(ω) | obs(ω))` by expected message length `E[|msg(ω)|]`.
-* `Cslib.Probability.Coding.logb_prob_add_logb_card_le_conditionalEntropy`: lower bound on
-  conditional entropy `H(target | obs)` conditioned on an event `W` when the unconditioned joint
-  distribution on `(obs, target)` has point masses bounded by `1 / |ObsT × TgtT|`.
+* `Cslib.Probability.Coding.conditionalEntropy_map_le_expected_length_of_isPrefixFree`,
+  `Cslib.Probability.Coding.conditionalEntropy_map_le_expected_length_of_prefix_imp`: transcript
+  compression forms bounding `H(target(ω) | obs(ω))` by expected message length `E[|msg(ω)|]`.
+* `Cslib.Probability.Coding.logb_prob_add_logb_card_le_conditionalEntropy`,
+  `Cslib.Probability.Coding.logb_prob_add_logb_le_conditionalEntropy_of_fiber_le`,
+  `Cslib.Probability.Coding.logb_le_conditionalEntropy_of_fiber_le`: lower bounds on conditional
+  entropy `H(target | obs)` (conditioned on an event `W` or unconditioned) from joint or fiberwise
+  point-mass upper bounds.
 
 ## References
 
@@ -69,49 +75,33 @@ theorem entropy_le_expected_length_of_isPrefixFree {α : Type*} [Fintype α]
   have hs_mem (a : α) : a ∈ s ↔ a ∈ p.support := by simp [s]
   have hs_coe : (s : Set α) = p.support := Set.ext hs_mem
   obtain ⟨a₀, ha₀⟩ := p.support_nonempty
-  have hs_ne : s.Nonempty := ⟨a₀, (hs_mem a₀).mpr ha₀⟩
-  let S : Finset (List Bool) := s.image enc
-  have hS_pf : IsPrefixFree (S : Set (List Bool)) := by
-    simpa only [S, Finset.coe_image, hs_coe] using hpf
-  have hkraft_img := hS_pf.finsetSum_one_div_card_pow_length_le_one
-  simp only [Fintype.card_bool, Nat.cast_ofNat, one_div] at hkraft_img
-  have hinj_s : Set.InjOn enc (s : Set α) := hs_coe.symm ▸ hinj
-  have hsum_eq : ∑ w ∈ S, (2⁻¹ : ℝ) ^ w.length = ∑ a ∈ s, (2⁻¹ : ℝ) ^ (enc a).length :=
-    Finset.sum_image hinj_s
   set Z : ℝ := ∑ a ∈ s, (2⁻¹ : ℝ) ^ (enc a).length
-  have hZ_le : Z ≤ 1 := hsum_eq ▸ hkraft_img
+  have hZ_le : Z ≤ 1 := by
+    have hS_pf : IsPrefixFree ((s.image enc : Finset (List Bool)) : Set (List Bool)) := by
+      simpa only [Finset.coe_image, hs_coe] using hpf
+    simpa only [Z, Fintype.card_bool, Nat.cast_ofNat, one_div,
+      Finset.sum_image (hs_coe.symm ▸ hinj)] using hS_pf.finsetSum_one_div_card_pow_length_le_one
   have hZ_pos : 0 < Z :=
-    Finset.sum_pos (fun a _ => by positivity) hs_ne
+    Finset.sum_pos (fun a _ => by positivity) ⟨a₀, (hs_mem a₀).mpr ha₀⟩
   let f : α → ℝ≥0∞ := fun a =>
     if a ∈ s then ENNReal.ofReal ((2⁻¹ : ℝ) ^ (enc a).length / Z) else 0
   have hf_sum : ∑ a, f a = 1 := by
-    have hsum_real : ∑ a ∈ s, (2⁻¹ : ℝ) ^ (enc a).length / Z = 1 := by
-      rw [← Finset.sum_div, div_self hZ_pos.ne']
     simp only [f, Finset.sum_ite_mem, Finset.univ_inter]
-    rw [← ENNReal.ofReal_sum_of_nonneg (fun a _ => by positivity), hsum_real, ENNReal.ofReal_one]
+    rw [← ENNReal.ofReal_sum_of_nonneg (fun a _ => by positivity), ← Finset.sum_div,
+      div_self hZ_pos.ne', ENNReal.ofReal_one]
   let q : PMF α := PMF.ofFintype f hf_sum
   have hq_toReal (a : α) (ha : a ∈ p.support) :
       (q a).toReal = (2⁻¹ : ℝ) ^ (enc a).length / Z := by
-    have has : a ∈ s := (hs_mem a).mpr ha
-    change (f a).toReal = _
-    simp only [f, ite_eq_left has]
+    simp only [q, PMF.ofFintype_apply, f, ite_eq_left ((hs_mem a).mpr ha)]
     exact ENNReal.toReal_ofReal (by positivity)
   have hmass_ge (a : α) (ha : a ∈ p.support) :
       (2 : ℝ) ^ (-((enc a).length : ℝ)) ≤ (q a).toReal := by
     rw [hq_toReal a ha, Real.rpow_neg (by norm_num), Real.rpow_natCast, ← inv_pow]
     exact le_div_self (by positivity) hZ_pos hZ_le
-  have hsupp : p.support ⊆ q.support := by
-    intro a ha
-    have hpos : 0 < (q a).toReal :=
-      (Real.rpow_pos_of_pos (by norm_num : (0 : ℝ) < 2) _).trans_le (hmass_ge a ha)
-    exact (PMF.mem_support_iff q a).mpr fun h0 => by simp [h0] at hpos
-  refine (entropy_le_sum_mul_surprisal hsupp).trans ?_
-  refine Finset.sum_le_sum fun a _ => ?_
-  by_cases ha : a ∈ p.support
-  · exact mul_le_mul_of_nonneg_left (surprisal_le_of_mass_ge q a (hmass_ge a ha))
-      ENNReal.toReal_nonneg
-  · have hp0 : (p a).toReal = 0 := by simp [(PMF.apply_eq_zero_iff p a).mpr ha]
-    simp [hp0]
+  have hsupp : p.support ⊆ q.support := fun a ha => (PMF.mem_support_iff q a).mpr fun h0 =>
+    not_le.mpr (by simp [h0]) (hmass_ge a ha)
+  exact (entropy_le_sum_mul_surprisal hsupp).trans <|
+    sum_toReal_mul_mono_support p fun a ha => surprisal_le_of_mass_ge q a (hmass_ge a ha)
 
 /-- **Conditional Kraft–Gibbs compression bound**: if for each observable `obs`, `enc obs` is
 injective on `(conditionalSnd joint obs).support` with prefix-free image, then
@@ -131,16 +121,66 @@ theorem conditionalEntropy_le_expected_length_of_isPrefixFree {Obs α : Type*}
       (enc obs) (hinj obs hobs) (hpf obs hobs)
     calc ((joint.map Prod.fst) obs).toReal * entropy (conditionalSnd joint obs)
         ≤ ((joint.map Prod.fst) obs).toReal *
-            ∑ a, (conditionalSnd joint obs a).toReal * ((enc obs a).length : ℝ) :=
-          mul_le_mul_of_nonneg_left hbound ENNReal.toReal_nonneg
+            ∑ a, (conditionalSnd joint obs a).toReal * ((enc obs a).length : ℝ) := by gcongr
       _ = ∑ a, (joint (obs, a)).toReal * ((enc obs a).length : ℝ) := by
           rw [Finset.mul_sum]
           refine Finset.sum_congr rfl fun a _ => ?_
           rw [← mul_assoc, ← ENNReal.toReal_mul, marginal_mul_conditionalSnd]
   · have hm0 : (joint.map Prod.fst) obs = 0 := (PMF.apply_eq_zero_iff _ _).mpr hobs
-    have hj0 : ∀ a, joint (obs, a) = 0 := fun a =>
-      le_antisymm (hm0 ▸ apply_le_map_fst joint obs a) bot_le
-    simp [hm0, hj0]
+    simp [hm0, fun a => le_antisymm (hm0 ▸ apply_le_map_fst joint obs a) bot_le]
+
+/-- **Transcript compression from fiberwise prefix-implication**: if on `p.support`, equal
+observations and `msg ω₁ <+: msg ω₂` force `target ω₁ = target ω₂`, then
+`H(target(ω) | obs(ω)) ≤ E[|msg(ω)|]`. -/
+theorem conditionalEntropy_map_le_expected_length_of_prefix_imp {Ω Obs α : Type*}
+    [Fintype Ω] [Finite Obs] [Finite α]
+    (p : PMF Ω) (obs : Ω → Obs) (target : Ω → α) (msg : Ω → List Bool)
+    (hdec : ∀ ω₁ ∈ p.support, ∀ ω₂ ∈ p.support,
+      obs ω₁ = obs ω₂ → msg ω₁ <+: msg ω₂ → target ω₁ = target ω₂) :
+    conditionalEntropy (p.map fun ω => (obs ω, target ω)) ≤
+      ∑ ω, (p ω).toReal * ((msg ω).length : ℝ) := by
+  classical
+  let := Fintype.ofFinite Obs
+  let := Fintype.ofFinite α
+  let joint : PMF (Obs × α) := p.map fun ω => (obs ω, target ω)
+  let fiber (o : Obs) (a : α) : Finset Ω :=
+    Finset.univ.filter fun ω => ω ∈ p.support ∧ obs ω = o ∧ target ω = a
+  let pick (o : Obs) (a : α) (h : (fiber o a).Nonempty) : Ω :=
+    Classical.choose (Finset.exists_min_image (fiber o a) (fun ω => (msg ω).length) h)
+  let enc (o : Obs) (a : α) : List Bool :=
+    if h : (fiber o a).Nonempty then msg (pick o a h) else []
+  have hfib_ne (o : Obs) (ho : o ∈ (joint.map Prod.fst).support) (a : α)
+      (ha : a ∈ (conditionalSnd joint o).support) : (fiber o a).Nonempty := by
+    obtain ⟨ω, hω, hpair⟩ := (PMF.mem_support_map_iff _ _ _).mp
+      ((mem_support_conditionalSnd_iff joint o ho a).mp ha)
+    rcases Prod.mk.inj hpair with ⟨rfl, rfl⟩
+    exact ⟨ω, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hω, rfl, rfl⟩⟩
+  have hpref_eq (o : Obs) (ho : o ∈ (joint.map Prod.fst).support)
+      {a₁ a₂ : α} (ha₁ : a₁ ∈ (conditionalSnd joint o).support)
+      (ha₂ : a₂ ∈ (conditionalSnd joint o).support) (hp : enc o a₁ <+: enc o a₂) : a₁ = a₂ := by
+    have h₁ := hfib_ne o ho a₁ ha₁
+    have h₂ := hfib_ne o ho a₂ ha₂
+    have hm₁ := (Finset.mem_filter.mp (Classical.choose_spec
+      (Finset.exists_min_image (fiber o a₁) (fun ω => (msg ω).length) h₁)).1).2
+    have hm₂ := (Finset.mem_filter.mp (Classical.choose_spec
+      (Finset.exists_min_image (fiber o a₂) (fun ω => (msg ω).length) h₂)).1).2
+    dsimp only [enc] at hp
+    rw [dite_eq_left h₁, dite_eq_left h₂] at hp
+    exact hm₁.2.2.symm.trans ((hdec _ hm₁.1 _ hm₂.1 (hm₁.2.1.trans hm₂.2.1.symm) hp).trans hm₂.2.2)
+  refine ((conditionalEntropy_le_expected_length_of_isPrefixFree joint enc
+    (fun o ho a₁ ha₁ a₂ ha₂ heq => hpref_eq o ho ha₁ ha₂ (heq ▸ List.prefix_rfl))
+    (fun o ho => by
+      rintro _ ⟨a₁, ha₁, rfl⟩ _ ⟨a₂, ha₂, rfl⟩ hp
+      exact congrArg (enc o) (hpref_eq o ho ha₁ ha₂ hp))).trans_eq
+    (sum_map_mul p (fun ω => (obs ω, target ω)) fun oa => ((enc oa.1 oa.2).length : ℝ))).trans
+    (sum_toReal_mul_mono_support p fun ω hω => ?_)
+  have hmem : ω ∈ fiber (obs ω) (target ω) :=
+    Finset.mem_filter.mpr ⟨Finset.mem_univ _, hω, rfl, rfl⟩
+  have hne : (fiber (obs ω) (target ω)).Nonempty := ⟨ω, hmem⟩
+  dsimp only [enc]
+  rw [dite_eq_left hne]
+  exact Nat.cast_le.mpr ((Classical.choose_spec
+    (Finset.exists_min_image (fiber (obs ω) (target ω)) (fun ω => (msg ω).length) hne)).2 ω hmem)
 
 /-- **Communication transcript compression bound**: if a message `msg ω` sent over an outcome space
 `p : PMF Ω` is prefix-free on each observation fiber `{ω ∈ p.support | obs ω = o}` and uniquely
@@ -152,49 +192,27 @@ theorem conditionalEntropy_map_le_expected_length_of_isPrefixFree {Ω Obs α : T
     (hdec : ∀ ω₁ ∈ p.support, ∀ ω₂ ∈ p.support,
       obs ω₁ = obs ω₂ → msg ω₁ = msg ω₂ → target ω₁ = target ω₂) :
     conditionalEntropy (p.map fun ω => (obs ω, target ω)) ≤
-      ∑ ω, (p ω).toReal * ((msg ω).length : ℝ) := by
-  classical
-  let := Fintype.ofFinite Obs
-  let := Fintype.ofFinite α
-  let W : Finset (List Bool) := Finset.univ.image msg
-  let cw : Ω → {w // w ∈ W} := fun ω => ⟨msg ω, Finset.mem_image_of_mem msg (Finset.mem_univ ω)⟩
-  let joint_cw : PMF (Obs × {w // w ∈ W}) := p.map fun ω => (obs ω, cw ω)
-  let joint_tgt : PMF (Obs × α) := p.map fun ω => (obs ω, target ω)
-  obtain ⟨ω_def, _⟩ := p.support_nonempty
-  let dec : Obs × {w // w ∈ W} → Obs × α := fun oc =>
-    if h : ∃ ω ∈ p.support, obs ω = oc.1 ∧ cw ω = oc.2 then
-      (oc.1, target (Classical.choose h))
-    else
-      (oc.1, target ω_def)
-  have hmap_dec : joint_cw.map dec = joint_tgt := by
-    rw [PMF.map_comp]
-    refine Cslib.Probability.PMF.map_congr_on_support p _ _ fun ω hω => ?_
-    have hex : ∃ ω' ∈ p.support, obs ω' = obs ω ∧ cw ω' = cw ω := ⟨ω, hω, rfl, rfl⟩
-    obtain ⟨hω', hobs', hcw'⟩ := Classical.choose_spec hex
-    have hmsg' : msg (Classical.choose hex) = msg ω := congrArg Subtype.val hcw'
-    simp only [Function.comp_apply, dec, dite_eq_left hex]
-    exact Prod.ext rfl (hdec (Classical.choose hex) hω' ω hω hobs' hmsg')
-  have hent_le : conditionalEntropy joint_tgt ≤ conditionalEntropy joint_cw := by
-    have hm_fst : joint_tgt.map Prod.fst = joint_cw.map Prod.fst := by
-      simp only [joint_tgt, joint_cw, PMF.map_comp, Function.comp_def]
-    rw [conditionalEntropy, conditionalEntropy, hm_fst, ← hmap_dec]
-    exact sub_le_sub_right (entropy_map_le joint_cw dec) _
-  have hcw_pf : ∀ o ∈ (joint_cw.map Prod.fst).support,
-      IsPrefixFree (Subtype.val '' (conditionalSnd joint_cw o).support) := by
-    intro o ho
-    refine (hpf o).anti ?_
-    rintro _ ⟨c, hc, rfl⟩
-    have hoc : (o, c) ∈ joint_cw.support :=
-      (mem_support_conditionalSnd_iff joint_cw o ho c).mp hc
-    obtain ⟨ω, hω, hpair⟩ := (PMF.mem_support_map_iff _ _ _).mp hoc
-    rcases Prod.mk.inj hpair with ⟨rfl, rfl⟩
-    exact ⟨ω, ⟨hω, rfl⟩, rfl⟩
-  have hcw_bound := conditionalEntropy_le_expected_length_of_isPrefixFree joint_cw
-    (fun _ c => c.val) (fun _ _ => Subtype.val_injective.injOn) hcw_pf
-  have hexp_eq : ∑ oc, (joint_cw oc).toReal * ((oc.2.val).length : ℝ) =
       ∑ ω, (p ω).toReal * ((msg ω).length : ℝ) :=
-    sum_map_mul p (fun ω => (obs ω, cw ω)) (fun oc => ((oc.2.val).length : ℝ))
-  exact hent_le.trans (hcw_bound.trans_eq hexp_eq)
+  conditionalEntropy_map_le_expected_length_of_prefix_imp p obs target msg
+    fun ω₁ h₁ ω₂ h₂ hobs hp =>
+      hdec ω₁ h₁ ω₂ h₂ hobs (hpf (obs ω₁) _ ⟨ω₁, ⟨h₁, rfl⟩, rfl⟩ _ ⟨ω₂, ⟨h₂, hobs.symm⟩, rfl⟩ hp)
+
+/-- Conditioning `μ` on `{W = true}` scales any pushforward point mass by at most `Pr[W]⁻¹`. -/
+private theorem toReal_map_conditionalSnd_event_le {Ω α : Type*}
+    (μ : PMF Ω) (W : Ω → Bool) (hW0 : (μ.map W) true ≠ 0) (f : Ω → α) (x : α) :
+    (((conditionalSnd (μ.map fun ω => (W ω, ω)) true).map f) x).toReal ≤
+      (((μ.map W) true).toReal)⁻¹ * ((μ.map f) x).toReal := by
+  let joint := μ.map fun ω => (W ω, ω)
+  let p := conditionalSnd joint true
+  have hfst : joint.map Prod.fst = μ.map W := _root_.PMF.map_comp _ _ _
+  have hsnd : joint.map Prod.snd = μ := (_root_.PMF.map_comp _ _ _).trans (_root_.PMF.map_id μ)
+  have hWt := PMF.apply_ne_top (μ.map W) true
+  have hscale (ω : Ω) : p ω ≤ ((μ.map W) true)⁻¹ * μ ω := by
+    rw [mul_comm, ← div_eq_mul_inv,
+      ENNReal.le_div_iff_mul_le (Or.inl hW0) (Or.inl hWt),
+      mul_comm, ← hfst, marginal_mul_conditionalSnd, ← hsnd]
+    exact le_map_apply joint Prod.snd (true, ω)
+  ennreal_to_real using map_apply_le_mul hscale f x
 
 open Classical in
 /-- Lower bound on conditional entropy under an event `W` of conditional probability
@@ -210,35 +228,10 @@ theorem logb_prob_add_logb_card_le_conditionalEntropy {Ω ObsT TgtT : Type*}
       PMF.conditionalEntropy (p.map fun ω => (obs ω, target ω)) := by
   let _ := Fintype.ofFinite Ω
   dsimp only
-  have hW_mem : true ∈ ((μ.map fun ω => (W ω, ω)).map Prod.fst).support := by
-    rw [_root_.PMF.map_comp]; exact (_root_.PMF.mem_support_iff _ _).mpr hW0
   set p : PMF Ω := PMF.conditionalSnd (μ.map fun ω => (W ω, ω)) true
   set joint_ot : PMF (ObsT × TgtT) := p.map fun ω => (obs ω, target ω)
-  set q : PMF (ObsT × TgtT) := μ.map fun ω => (obs ω, target ω)
   set pW_real : ℝ := ((μ.map W) true).toReal
   have hpW_pos : 0 < pW_real := ENNReal.toReal_pos hW0 (PMF.apply_ne_top (μ.map W) true)
-  have hp_le (ω : Ω) : (p ω).toReal ≤ pW_real⁻¹ * (μ ω).toReal := by
-    have hle_enn : p ω ≤ ((μ.map W) true)⁻¹ * μ ω := by
-      rw [PMF.conditionalSnd_apply _ _ hW_mem]
-      have hmap_le : (μ.map fun ω' => (W ω', ω')) (true, ω) ≤ μ ω := by
-        rw [_root_.PMF.map_apply, tsum_fintype]
-        refine (Finset.sum_le_sum (g := fun x => if x = ω then μ x else 0) fun x _ => ?_).trans_eq
-          (by simp)
-        split_ifs with h₁ h₂
-        · rfl
-        · exact (h₂ (Prod.mk.inj h₁).2.symm).elim
-        · exact zero_le
-        · rfl
-      have hfst : (μ.map fun ω' => (W ω', ω')).map Prod.fst = μ.map W := by
-        rw [_root_.PMF.map_comp]; rfl
-      rw [hfst, div_eq_mul_inv, mul_comm]; exact mul_le_mul_right hmap_le _
-    have htop : ((μ.map W) true)⁻¹ * μ ω ≠ ⊤ :=
-      ENNReal.mul_ne_top (ENNReal.inv_ne_top.mpr hW0) (PMF.apply_ne_top μ ω)
-    exact (ENNReal.toReal_mono htop hle_enn).trans_eq
-      (by rw [ENNReal.toReal_mul, ENNReal.toReal_inv])
-  have hj_le (ot : ObsT × TgtT) : (joint_ot ot).toReal ≤ pW_real⁻¹ * (q ot).toReal := by
-    dsimp only [joint_ot, q]; rw [PMF.map_apply_toReal p, PMF.map_apply_toReal μ, Finset.mul_sum]
-    exact Finset.sum_le_sum fun ω _ => by split_ifs <;> [exact hp_le ω; simp]
   have hcObs : (0 : ℝ) < (Fintype.card ObsT : ℝ) := Nat.cast_pos.mpr Fintype.card_pos
   have hcTgt : (0 : ℝ) < (Fintype.card TgtT : ℝ) := Nat.cast_pos.mpr Fintype.card_pos
   have hcard_ot : (Fintype.card ObsT : ℝ) * (Fintype.card TgtT : ℝ) =
@@ -249,11 +242,98 @@ theorem logb_prob_add_logb_card_le_conditionalEntropy {Ω ObsT TgtT : Type*}
     rw [PMF.le_minEntropy_iff joint_ot]; intro ot
     rw [Real.rpow_neg (by norm_num), Real.rpow_logb (by norm_num) (by norm_num) (by positivity),
       mul_assoc pW_real, hcard_ot, mul_inv]
-    exact (hj_le ot).trans (mul_le_mul_of_nonneg_left (hmass ot) (inv_nonneg.mpr hpW_pos.le))
-  have hfst_le : PMF.entropy (joint_ot.map Prod.fst) ≤ Real.logb 2 (Fintype.card ObsT) :=
-    PMF.entropy_le_log_card _
+    exact (toReal_map_conditionalSnd_event_le μ W hW0 _ ot).trans
+      (mul_le_mul_of_nonneg_left (hmass ot) (inv_nonneg.mpr hpW_pos.le))
   rw [Real.logb_mul (mul_pos hpW_pos hcObs).ne' hcTgt.ne',
     Real.logb_mul hpW_pos.ne' hcObs.ne'] at hmin
-  rw [PMF.conditionalEntropy]; linarith
+  rw [PMF.conditionalEntropy]
+  linarith [PMF.entropy_le_log_card (joint_ot.map Prod.fst)]
+
+open Classical in
+/-- Fiberwise event-conditioned conditional entropy lower bound: if under prior `μ : PMF Ω`, every
+observation-target pair `(o, t)` has joint probability at most `((μ.map obs) o).toReal / M`, then
+conditioning on any event `W` with `(μ.map W) true ≠ 0` leaves at least `log₂ Pr[W] + log₂ M` bits
+of conditional entropy `H_p(target | obs)` (by fiberwise min-entropy plus non-negativity of KL
+divergence `D(P(obs | W) ‖ P(obs)) ≥ 0`). -/
+theorem logb_prob_add_logb_le_conditionalEntropy_of_fiber_le {Ω ObsT TgtT : Type*}
+    [Finite Ω] [Finite ObsT] [Finite TgtT]
+    (μ : PMF Ω) (W : Ω → Bool) (obs : Ω → ObsT) (target : Ω → TgtT) {M : ℝ} (hM : 0 < M)
+    (hW0 : (μ.map W) true ≠ 0)
+    (hfiber : ∀ (o : ObsT) (t : TgtT),
+      ((μ.map fun ω => (obs ω, target ω)) (o, t)).toReal ≤ ((μ.map obs) o).toReal / M) :
+    let p := PMF.conditionalSnd (μ.map fun ω => (W ω, ω)) true
+    Real.logb 2 (((μ.map W) true).toReal) + Real.logb 2 M ≤
+      PMF.conditionalEntropy (p.map fun ω => (obs ω, target ω)) := by
+  let _ := Fintype.ofFinite Ω
+  let _ := Fintype.ofFinite ObsT
+  let _ := Fintype.ofFinite TgtT
+  dsimp only
+  set p : PMF Ω := PMF.conditionalSnd (μ.map fun ω => (W ω, ω)) true
+  set J : PMF (ObsT × TgtT) := p.map fun ω => (obs ω, target ω)
+  set r : PMF ObsT := J.map Prod.fst
+  set q : PMF ObsT := μ.map obs
+  set pW : ℝ := ((μ.map W) true).toReal
+  have hpW_pos : 0 < pW := ENNReal.toReal_pos hW0 (PMF.apply_ne_top (μ.map W) true)
+  have hr_le (o : ObsT) : (r o).toReal ≤ pW⁻¹ * (q o).toReal := by
+    simpa only [r, J, _root_.PMF.map_comp, Function.comp_def] using
+      toReal_map_conditionalSnd_event_le μ W hW0 obs o
+  have hsupp : r.support ⊆ q.support := fun o ho =>
+    (_root_.PMF.mem_support_iff _ _).mpr fun h0 =>
+      (ENNReal.toReal_pos ((_root_.PMF.mem_support_iff _ _).mp ho)
+        (PMF.apply_ne_top r o)).not_ge (by simpa [h0] using hr_le o)
+  have hterm (o : ObsT) :
+      (r o).toReal * (Real.logb 2 pW + Real.logb 2 M) -
+        (r o).toReal * PMF.surprisal r o + (r o).toReal * PMF.surprisal q o ≤
+      (r o).toReal * PMF.entropy (PMF.conditionalSnd J o) := by
+    by_cases ho : o ∈ r.support
+    · have hro : 0 < (r o).toReal := ENNReal.toReal_pos ((_root_.PMF.mem_support_iff _ _).mp ho)
+        (PMF.apply_ne_top r o)
+      have hqo : 0 < (q o).toReal := ENNReal.toReal_pos
+        ((_root_.PMF.mem_support_iff _ _).mp (hsupp ho)) (PMF.apply_ne_top q o)
+      have hmin : Real.logb 2 (pW * (r o).toReal * M / (q o).toReal) ≤
+          PMF.entropy (PMF.conditionalSnd J o) := by
+        refine le_trans ?_ (PMF.minEntropy_le_entropy _)
+        rw [PMF.le_minEntropy_iff]; intro t
+        rw [Real.rpow_neg (by norm_num),
+          Real.rpow_logb (by norm_num) (by norm_num) (by positivity), inv_div]
+        have hm : (r o).toReal * (PMF.conditionalSnd J o t).toReal = (J (o, t)).toReal :=
+          (ENNReal.toReal_mul ..).symm.trans (congrArg _ (PMF.marginal_mul_conditionalSnd J o t))
+        rw [le_div_iff₀ (by positivity)]
+        calc (PMF.conditionalSnd J o t).toReal * (pW * (r o).toReal * M)
+            = (J (o, t)).toReal * (pW * M) := by rw [← hm]; ring
+          _ ≤ pW⁻¹ * ((q o).toReal / M) * (pW * M) :=
+            mul_le_mul_of_nonneg_right ((toReal_map_conditionalSnd_event_le μ W hW0 _ (o, t)).trans
+              (mul_le_mul_of_nonneg_left (hfiber o t) (inv_nonneg.mpr hpW_pos.le))) (by positivity)
+          _ = (q o).toReal := by field_simp
+      have hlog : Real.logb 2 (pW * (r o).toReal * M / (q o).toReal) =
+          Real.logb 2 pW + Real.logb 2 M - PMF.surprisal r o + PMF.surprisal q o := by
+        real_log [PMF.surprisal, Real.logb, Real.log_pos one_lt_two]
+      linarith [mul_le_mul_of_nonneg_left (hlog ▸ hmin) hro.le]
+    · simp [(_root_.PMF.apply_eq_zero_iff r o).mpr ho]
+  have hsum := Finset.sum_le_sum (s := Finset.univ) fun (o : ObsT) _ => hterm o
+  simp only [Finset.sum_add_distrib, Finset.sum_sub_distrib, ← Finset.sum_mul,
+    PMF.sum_toReal r, one_mul, ← PMF.entropy_eq_sum_surprisal r] at hsum
+  change Real.logb 2 pW + Real.logb 2 M ≤ PMF.conditionalEntropy J
+  linarith [PMF.entropy_le_sum_mul_surprisal hsupp, PMF.conditionalEntropy_eq_sum J]
+
+/-- Unconditioned specialization of `logb_prob_add_logb_le_conditionalEntropy_of_fiber_le`: if
+`((μ.map fun ω => (obs ω, target ω)) (o, t)).toReal ≤ ((μ.map obs) o).toReal / M` for all `(o, t)`,
+then `Real.logb 2 M ≤ PMF.conditionalEntropy (μ.map fun ω => (obs ω, target ω))`. -/
+theorem logb_le_conditionalEntropy_of_fiber_le {Ω ObsT TgtT : Type*}
+    [Finite Ω] [Finite ObsT] [Finite TgtT]
+    (μ : PMF Ω) (obs : Ω → ObsT) (target : Ω → TgtT) {M : ℝ} (hM : 0 < M)
+    (hfiber : ∀ (o : ObsT) (t : TgtT),
+      ((μ.map fun ω => (obs ω, target ω)) (o, t)).toReal ≤ ((μ.map obs) o).toReal / M) :
+    Real.logb 2 M ≤ PMF.conditionalEntropy (μ.map fun ω => (obs ω, target ω)) := by
+  classical
+  have htrue : (μ.map fun _ => true) true = 1 := by simp
+  have hcond : PMF.conditionalSnd (μ.map fun ω => (true, ω)) true = μ := by
+    ext ω
+    simpa [_root_.PMF.map_comp, Function.comp_def, htrue] using
+      (PMF.marginal_mul_conditionalSnd (μ.map fun ω => (true, ω)) true ω).trans
+        (PMF.map_apply_of_injective μ (fun _ _ h => congrArg Prod.snd h) ω)
+  simpa only [htrue, ENNReal.toReal_one, Real.logb_one, zero_add, hcond] using
+    logb_prob_add_logb_le_conditionalEntropy_of_fiber_le μ (fun _ => true) obs target hM
+      (htrue ▸ one_ne_zero) hfiber
 
 end Cslib.Probability.Coding

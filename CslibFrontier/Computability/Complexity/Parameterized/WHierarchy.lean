@@ -139,7 +139,7 @@ private theorem computableInDegree_weftCircuitFields (t d : ℕ) :
       (fun c : WeftCircuit t d =>
         (c.toCircuit.1, (c.toCircuit.2.code.1, c.toCircuit.2.code.2)))
       (encWeftCircuit t d)
-      (encPair encUnary (encPair (encList (Circuit.encGate Unbounded.encOp)) (encList encNat)))
+      (encProd encUnary (encProd (encList (Circuit.encGate Unbounded.encOp)) (encList encNat)))
       1 1 :=
   ComputableInDegree.of_eq fun _ => rfl
 
@@ -185,18 +185,18 @@ def WCS (t d : ℕ) : Set (WCSInstance t d) :=
 (`enc_structure` currently requires an unparameterized structure, so this parameterized instance
 defines the same field-pair embedding directly.) -/
 def encWCS (t d : ℕ) : WCSInstance t d ↪ List Bool :=
-  ⟨fun x => encPair (encWeftCircuit t d) encNat (x.circuit, x.weight), fun x y h => by
-    have h' := (encPair (encWeftCircuit t d) encNat).injective h
+  ⟨fun x => encProd (encWeftCircuit t d) encNat (x.circuit, x.weight), fun x y h => by
+    have h' := (encProd (encWeftCircuit t d) encNat).injective h
     cases x; cases y; simp_all⟩
 
 /-- A `WCS t d` instance is encoded as the pair of its circuit and binary weight. -/
 @[simp] theorem encWCS_apply {t d : ℕ} (x : WCSInstance t d) :
-    encWCS t d x = encPair (encWeftCircuit t d) encNat (x.circuit, x.weight) :=
+    encWCS t d x = encProd (encWeftCircuit t d) encNat (x.circuit, x.weight) :=
   rfl
 
 private theorem computableInDegree_wcsFields (t d : ℕ) :
     ComputableInDegree (fun x : WCSInstance t d => (x.circuit, x.weight))
-      (encWCS t d) (encPair (encWeftCircuit t d) encNat) 1 1 :=
+      (encWCS t d) (encProd (encWeftCircuit t d) encNat) 1 1 :=
   ComputableInDegree.of_eq fun _ => rfl
 
 /-- Projecting `WCSInstance.circuit` is polynomial-time. -/

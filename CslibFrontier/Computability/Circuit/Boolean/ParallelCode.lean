@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.CodeComposition
 public import CslibFrontier.Computability.Circuit.Replication
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Native code for circuit families on disjoint inputs
@@ -87,81 +87,21 @@ the common input and output width. -/
     ComputableInPolyTime
       (fun p : (((ℕ × ℕ) × (ℕ × Code)) × Code) =>
         parallelFamilyCodeStep p.1.1 p.1.2 p.2)
-      (encFoldStep (encPair encUnary encUnary) (encPair encUnary encCode) encCode)
-      (encPair encUnary encCode) := by
-  let stepEnc := encFoldStep (encPair encUnary encUnary)
-    (encPair encUnary encCode) encCode
-  have hn : ComputableInPolyTime
-      (fun p : (((ℕ × ℕ) × (ℕ × Code)) × Code) => p.1.1.1)
-      stepEnc encUnary := by fun_prop
-  have hm : ComputableInPolyTime
-      (fun p : (((ℕ × ℕ) × (ℕ × Code)) × Code) => p.1.1.2)
-      stepEnc encUnary := by fun_prop
-  have hk : ComputableInPolyTime
-      (fun p : (((ℕ × ℕ) × (ℕ × Code)) × Code) => p.1.2.1)
-      stepEnc encUnary := by fun_prop
-  have hstate : ComputableInPolyTime
-      (fun p : (((ℕ × ℕ) × (ℕ × Code)) × Code) => p.1.2.2)
-      stepEnc encCode := by fun_prop
-  have hcode : ComputableInPolyTime
-      (fun p : (((ℕ × ℕ) × (ℕ × Code)) × Code) => p.2)
-      stepEnc encCode := by fun_prop
-  have hk1 : ComputableInPolyTime
-      (fun p : (((ℕ × ℕ) × (ℕ × Code)) × Code) => p.1.2.1 + 1)
-      stepEnc encUnary := by fun_prop
-  have hprefixInputs : ComputableInPolyTime
-      (fun p : (((ℕ × ℕ) × (ℕ × Code)) × Code) => p.1.2.1 * p.1.1.1)
-      stepEnc encUnary := by fun_prop
-  have hblockInputs : ComputableInPolyTime
-      (fun p : (((ℕ × ℕ) × (ℕ × Code)) × Code) =>
-        p.1.2.1 * p.1.1.1 + p.1.1.1) stepEnc encUnary := by fun_prop
-  have hinputCount : ComputableInPolyTime
-      (fun p : (((ℕ × ℕ) × (ℕ × Code)) × Code) =>
-        (p.1.2.1 + 1) * p.1.1.1) stepEnc encUnary := by fun_prop
-  have houtputCount : ComputableInPolyTime
-      (fun p : (((ℕ × ℕ) × (ℕ × Code)) × Code) =>
-        (p.1.2.1 + 1) * p.1.1.2) stepEnc encUnary := by fun_prop
-  have hprefixRange : ComputableInPolyTime
-      (fun p : (((ℕ × ℕ) × (ℕ × Code)) × Code) =>
-        ([], List.range (p.1.2.1 * p.1.1.1))) stepEnc encCode :=
-    (const (encOut := encList encGate) []).prod (by
-      simpa only [Function.comp_def, List.map_id_fun', id_eq] using
-        unary_to_binary.map.comp (range.comp hprefixInputs))
-  have hinputRange : ComputableInPolyTime
-      (fun p : (((ℕ × ℕ) × (ℕ × Code)) × Code) =>
-        ([], List.range ((p.1.2.1 + 1) * p.1.1.1))) stepEnc encCode :=
-    (const (encOut := encList encGate) []).prod (by
-      simpa only [Function.comp_def, List.map_id_fun', id_eq] using
-        unary_to_binary.map.comp (range.comp hinputCount))
-  have houtputRange : ComputableInPolyTime
-      (fun p : (((ℕ × ℕ) × (ℕ × Code)) × Code) =>
-        ([], List.range ((p.1.2.1 + 1) * p.1.1.2))) stepEnc encCode :=
-    (const (encOut := encList encGate) []).prod (by
-      simpa only [Function.comp_def, List.map_id_fun', id_eq] using
-        unary_to_binary.map.comp (range.comp houtputCount))
-  have hshiftedRange : ComputableInPolyTime
-      (fun p : (((ℕ × ℕ) × (ℕ × Code)) × Code) =>
-        ([], (List.range p.1.1.1).map (p.1.2.1 * p.1.1.1 + ·))) stepEnc encCode := by
-    have hwire : ComputableInPolyTime
-        (fun q : ((((ℕ × ℕ) × (ℕ × Code)) × Code) × ℕ) =>
-          q.1.1.2.1 * q.1.1.1.1 + q.2) (encPair stepEnc encUnary) encNat :=
-      unary_to_binary.comp (by fun_prop)
-    exact (const (encOut := encList encGate) []).prod
-      (mapWithInput (range.comp hn) hwire)
-  have hleft := computableInPolyTime_compCode (unary_to_binary.comp hblockInputs)
-    hstate hprefixRange
-  have hright := computableInPolyTime_compCode (unary_to_binary.comp hblockInputs)
-    hcode hshiftedRange
-  have hcombined := computableInPolyTime_appendCode (unary_to_binary.comp hblockInputs)
-    hleft hright
-  have hinner := computableInPolyTime_compCode (unary_to_binary.comp hinputCount)
-    hcombined hinputRange
-  have hfinal := computableInPolyTime_compCode (unary_to_binary.comp hinputCount)
-    houtputRange hinner
-  change ComputableInPolyTime
-    (fun p : (((ℕ × ℕ) × (ℕ × Code)) × Code) =>
-      parallelFamilyCodeStep p.1.1 p.1.2 p.2) stepEnc (encPair encUnary encCode)
-  exact hk1.prod hfinal
+      (encProd (encProd (encProd encUnary encUnary) (encProd encUnary encCode)) encCode)
+      (encProd encUnary encCode) := by
+  let stepEnc := encProd (encProd (encProd encUnary encUnary) (encProd encUnary encCode)) encCode
+  have := range_binary
+  have hblock : ComputableInPolyTime (fun p : ((ℕ × ℕ) × (ℕ × Code)) × Code =>
+      p.1.2.1 * p.1.1.1 + p.1.1.1) stepEnc encNat := by polytime
+  have hin : ComputableInPolyTime (fun p : ((ℕ × ℕ) × (ℕ × Code)) × Code =>
+      (p.1.2.1 + 1) * p.1.1.1) stepEnc encNat := by polytime
+  dsimp only [parallelFamilyCodeStep]
+  refine ComputableInPolyTime.prod (by polytime)
+    (computableInPolyTime_compCode hin (by polytime)
+      (computableInPolyTime_compCode hin ?_ (by polytime)))
+  exact computableInPolyTime_appendCode hblock
+    (computableInPolyTime_compCode hblock (by polytime) (by polytime))
+    (computableInPolyTime_compCode hblock (by polytime) (by polytime))
 
 /-- Run a list of raw `n`-input, `m`-output circuit codes on consecutive disjoint input blocks,
 preserving the list order in the output blocks. -/

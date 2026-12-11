@@ -9,15 +9,14 @@ module
 
 public import CslibFrontier.Crypto.Computational.SchnorrProtocol
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.ProofOfKnowledge
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.Rewinding
+import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Schnorr's protocol is a proof of knowledge of discrete logarithms
@@ -127,8 +126,8 @@ noncomputable def schnorrKnowledgeExtractor (A : MaliciousProver (ℕ × F.Desc)
 
 /-- **Schnorr's knowledge extractor is uniform strict PPT** whenever the prover is. -/
 theorem isPPTOn_schnorrKnowledgeExtractor {A : MaliciousProver (ℕ × F.Desc)}
-    (hA : A.IsPPT (encPair encUnary F.encDesc)) :
-    IsPPTOn (encPair (encPair encUnary F.encDesc) encBits) encBits
+    (hA : A.IsPPT (encProd encUnary F.encDesc)) :
+    IsPPTOn (encProd (encProd encUnary F.encDesc) encBits) encBits
       (F.schnorrKnowledgeExtractor A) :=
   isPPTOn_knowledgeExtractor F.isPPTOn_schnorrSampleChallenge
     F.computableInPolyTime_schnorrExtractWord hA
@@ -194,23 +193,24 @@ noncomputable def schnorrPoKToDLogSolver (A : MaliciousProver (ℕ × F.Desc))
 
 /-- `schnorrPoKToDLogSolver A` is uniform strict PPT whenever `A` is. -/
 theorem isPPTOn_schnorrPoKToDLogSolver {A : MaliciousProver (ℕ × F.Desc)}
-    (hA : A.IsPPT (encPair encUnary F.encDesc)) :
-    IsPPTOn (encPair encUnary (encPair F.encDesc encBits)) encBits
+    (hA : A.IsPPT (encProd encUnary F.encDesc)) :
+    IsPPTOn (encProd encUnary (encProd F.encDesc encBits)) encBits
       (fun input => F.schnorrPoKToDLogSolver A input.1 input.2) :=
   (F.isPPTOn_schnorrKnowledgeExtractor hA).preprocess
     (prepare := fun p : ℕ × F.Desc × List Bool => ((p.1, p.2.1), p.2.2)) (by fun_prop)
 
 private theorem schnorrExtractionGame_le_dlog (A : MaliciousProver (ℕ × F.Desc)) (n : ℕ)
     (d : F.Desc) (α : ZMod (F.order d)) :
-    extractionGame F.schnorrEncoding (fun i => F.encScalar i.2)
+    Game.succProbability (extractionGame F.schnorrEncoding (fun i => F.encScalar i.2)
         (fun i α' u => α' • F.generator i.2 = u) (F.schnorrKnowledgeExtractor A) (n, d)
-        (α • F.generator d) true ≤
-      ((ProbComp.eval (F.schnorrPoKToDLogSolver A n (d, F.encode d (α • F.generator d)))).bind
-        fun guess => PMF.pure (decide ((ofBits guess : ZMod (F.order d)) = α))) true := by
+        (α • F.generator d)) ≤
+      Game.succProbability
+        ((ProbComp.eval (F.schnorrPoKToDLogSolver A n (d, F.encode d (α • F.generator d)))).bind
+          fun guess => PMF.pure (decide ((ofBits guess : ZMod (F.order d)) = α))) := by
   classical
   simp only [extractionGame, schnorrEncoding, encodeEmbedding, schnorrPoKToDLogSolver,
     Function.Embedding.coeFn_mk, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-  refine Probability.PMF.bind_apply_mono_on_support _ _ fun w _ => ?_
+  refine Game.succProbability_bind_mono_on_support _ fun w _ => ?_
   by_cases h : ∃ x : ZMod (F.order d), F.encScalar d x = w ∧
       x • F.generator d = α • F.generator d
   · have ⟨x, hx, hsmul⟩ := h
@@ -219,7 +219,7 @@ private theorem schnorrExtractionGame_le_dlog (A : MaliciousProver (ℕ × F.Des
       rw [← hx, encScalar, Function.Embedding.coeFn_mk, encNat_apply, ofBits_bits,
         ZMod.natCast_zmod_val, hxα]
     simp [h, hguess]
-  · simp [h]
+  · simp [Game.succProbability, h]
 
 /-- **Quantitative average-key reduction from `schnorrPoKGame` to `discreteLogGame`.** When every
 group in the support of `setup n` has order at least `m > 0`, a prover's average acceptance
@@ -261,33 +261,21 @@ theorem succProbability_schnorrPoKGame_le (setup : ℕ → PMF F.Desc)
       ((PMF.uniformOfFintype (ZMod (F.order d))).map (· • F.generator d)) hκ_d
     simp only [PMF.bind_map, Function.comp_def] at hsq
     refine hsq.trans ?_
-    rw [NNReal.coe_le_coe]
-    refine Game.succProbability_mono
-      (Probability.PMF.bind_apply_mono_on_support _ _ fun α _ => ?_)
-    exact F.schnorrExtractionGame_le_dlog A n d α
+    exact NNReal.coe_le_coe.mpr <| Game.succProbability_bind_mono_on_support _ fun α _ =>
+      F.schnorrExtractionGame_le_dlog A n d α
   have hsampled :
       (Game.succProbability ((setup n).bind G) : ℝ) ≤
         κ + √(Game.succProbability (F.discreteLogGame setup (F.schnorrPoKToDLogSolver A) n)) :=
     Rewinding.le_add_sqrt_of_sq_sub_mul_le hκ0 (Game.sq_sub_mul_le_bind (setup n) G H hGH)
   have hclose_game : CloseTo (F.schnorrPoKGame setup A n) ((setup n).bind G) δ := by
-    simp only [schnorrPoKGame, G, PMF.monad_bind_eq_bind]
-    refine CloseTo.bind_right _ fun d _ => ?_
-    refine CloseTo.bind_right _ fun α _ => ?_
-    simp only [acceptanceGame, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-    exact CloseTo.bind_right _ fun ts _ =>
-      (F.closeTo_schnorrSampleChallenge (n, d)).bind_left _
+    simp only [schnorrPoKGame, G, acceptanceGame]
+    peel_binds d α c
+    exact (F.closeTo_schnorrSampleChallenge (n, d)).bind_left _
   have hswap := Game.coe_succProbability_le_add_of_advantage_le
     (NNReal.coe_le_coe.mpr (Game.closeTo_iff_advantage_le.mp hclose_game))
-  have hδ : (δ : ℝ) = 1 / 2 ^ n := by
-    simp [δ]
-  calc (Game.succProbability (F.schnorrPoKGame setup A n) : ℝ)
-      ≤ Game.succProbability ((setup n).bind G) + δ := hswap
-    _ ≤ (κ + √(Game.succProbability (F.discreteLogGame setup (F.schnorrPoKToDLogSolver A) n))) +
-        δ := by gcongr
-    _ = 1 / m + 2 / 2 ^ n +
-        √(Game.succProbability (F.discreteLogGame setup (F.schnorrPoKToDLogSolver A) n)) := by
-      rw [hκ_def, hδ]
-      ring
+  simp only [hκ_def, δ, NNReal.coe_div, NNReal.coe_one, NNReal.coe_pow,
+    NNReal.coe_ofNat] at hswap hsampled
+  linarith [show (1 : ℝ) / 2 ^ n + 1 / 2 ^ n = 2 / 2 ^ n by ring]
 
 /-- **Average-key proof-of-knowledge security of `schnorrFamily` under `DiscreteLog`.** When every
 group in the support of `setup n` has order at least `m n > 0` with `1 / m n` negligible, every
@@ -297,15 +285,10 @@ theorem DiscreteLog.negligible_schnorrPoKGame {F : PrimeOrderGroupFamily}
     {setup : ℕ → PMF F.Desc} (hDL : F.DiscreteLog setup)
     {m : ℕ → ℕ} (hm0 : ∀ n, 0 < m n) (hm : ∀ n, ∀ d ∈ (setup n).support, m n ≤ F.order d)
     (hinv : Negligible fun n => (1 / m n : ℝ≥0))
-    {A : MaliciousProver (ℕ × F.Desc)} (hA : A.IsPPT (encPair encUnary F.encDesc)) :
+    {A : MaliciousProver (ℕ × F.Desc)} (hA : A.IsPPT (encProd encUnary F.encDesc)) :
     Negligible fun n => Game.succProbability (F.schnorrPoKGame setup A n) := by
-  have hbound := (hinv.add (negligible_const_div_two_pow 2)).add
-    (Negligible.sqrt (hDL _ (F.isPPTOn_schnorrPoKToDLogSolver hA)))
-  refine negligible_of_le hbound fun n => ?_
-  rw [← NNReal.coe_le_coe, Pi.add_apply, Pi.add_apply, NNReal.coe_add, NNReal.coe_add,
-    Real.coe_sqrt, NNReal.coe_div, NNReal.coe_div, NNReal.coe_one, NNReal.coe_natCast,
-    NNReal.coe_pow, NNReal.coe_ofNat]
-  exact F.succProbability_schnorrPoKGame_le setup A n (m n) (hm0 n) (hm n)
+  have hdl := hDL _ (F.isPPTOn_schnorrPoKToDLogSolver hA)
+  negligible using fun n => F.succProbability_schnorrPoKGame_le setup A n (m n) (hm0 n) (hm n)
 
 /-! ### Composed fair-coin Schnorr protocols (`andProof`, `schnorrOrProbFamily`,
   `parallelRepetition`) -/
@@ -320,19 +303,8 @@ def schnorrSubChallengeWord : (ℕ × F.Desc) × List Bool × List Bool → List
 theorem computableInPolyTime_schnorrSubChallengeWord :
     ComputableInPolyTime F.schnorrSubChallengeWord
       (encSubChallengeWordInput F.schnorrEncoding.index) encBits := by
-  let encIn := encPair (encPair encUnary F.encDesc) (encPair encBits encBits)
-  have hd : ComputableInPolyTime
-      (fun p : (ℕ × F.Desc) × List Bool × List Bool => p.1.2) encIn F.encDesc := by fun_prop
-  have hc : ComputableInPolyTime
-      (fun p : (ℕ × F.Desc) × List Bool × List Bool => ofBits p.2.1) encIn encNat :=
-    .of_tidy (ComputableTidilyInPolyTime.bitsToNat.comp (by fun_prop))
-  have hc₀ : ComputableInPolyTime
-      (fun p : (ℕ × F.Desc) × List Bool × List Bool => ofBits p.2.2) encIn encNat :=
-    .of_tidy (ComputableTidilyInPolyTime.bitsToNat.comp (by fun_prop))
-  have hq := F.computableInPolyTime_order.comp hd
-  exact .of_tidy (ComputableTidilyInPolyTime.natBits.comp
-    (.binary_mod' (.binary_add' hc.tidy (.binary_sub' hq.tidy (.binary_mod' hc₀.tidy hq.tidy)))
-      hq.tidy))
+  unfold encSubChallengeWordInput schnorrEncoding
+  realize_ppt [schnorrSubChallengeWord]
 
 /-- `schnorrSubChallengeWord` computes `c - c₀` on encoded Schnorr challenges. -/
 theorem schnorrSubChallengeWord_eq (i : ℕ × F.Desc) (c c₀ : ZMod (F.order i.2)) :
@@ -354,12 +326,14 @@ private theorem mem_support_schnorrSimulator_accepts (i : ℕ × F.Desc) (u : F.
     (F.schnorrProbFamily i).Accepts u tz.1 c tz.2 :=
   (PMF.toOuterMeasure_apply_eq_one_iff _ _).mp (F.accepts_schnorrSimulator i u c) htz
 
+private theorem one_sub_zero_le_toOuterMeasure {α : Type} {p : PMF α} {s : Set α}
+    (h : ∀ x ∈ p.support, x ∈ s) : (1 : ℝ≥0∞) - 0 ≤ p.toOuterMeasure s := by
+  rw [tsub_zero, (PMF.toOuterMeasure_apply_eq_one_iff p s).mpr h]
+
 private theorem closeTo_schnorrSampleChallenge_ennreal (i : ℕ × F.Desc) :
     CloseTo (PMF.uniformOfFintype (ZMod (F.order i.2)))
       (ProbComp.eval (F.schnorrSampleChallenge i)) (1 / 2 ^ i.1 : ℝ≥0∞) := by
-  have h1 : (((1 / 2 ^ i.1 : ℝ≥0)) : ℝ≥0∞) = 1 / 2 ^ i.1 := by simp
-  rw [← h1]
-  exact F.closeTo_schnorrSampleChallenge i
+  simpa using F.closeTo_schnorrSampleChallenge i
 
 private theorem closeTo_transcript_schnorrProb (i : ℕ × F.Desc) (α : ZMod (F.order i.2))
     (u : F.Carrier i.2) (c : ZMod (F.order i.2)) :
@@ -379,7 +353,7 @@ theorem efficientSpecialSoundness_andProof_schnorr :
       (fun i => (F.schnorrProbFamily i).andProof (F.schnorrProbFamily i))
       (fun i x y => x.1 • F.generator i.2 = y.1 ∧ x.2 • F.generator i.2 = y.2)
       (F.schnorrEncoding.andProof F.schnorrEncoding)
-      (fun i => encPair (F.encScalar i.2) (F.encScalar i.2))
+      (fun i => encProd (F.encScalar i.2) (F.encScalar i.2))
       (fun i => andExtract (F.schnorrExtract i) (F.schnorrExtract i)) :=
   EfficientSpecialSoundness.andProof rfl (fun _ => rfl)
     F.efficientSpecialSoundness_schnorrProb F.efficientSpecialSoundness_schnorrProb
@@ -393,14 +367,8 @@ private theorem closeTo_transcript_andProof_schnorrProbFamily (i : ℕ × F.Desc
   have h := closeTo_andProof_transcript
     (F.closeTo_transcript_schnorrProb i x.1 y.1 c)
     (F.closeTo_transcript_schnorrProb i x.2 y.2 c)
-  have hadd : (((1 / 2 ^ i.1 : ℝ≥0)) : ℝ≥0∞) + ((1 / 2 ^ i.1 : ℝ≥0) : ℝ≥0∞) =
-      ((2 / 2 ^ i.1 : ℝ≥0) : ℝ≥0∞) := by
-    rw [← ENNReal.coe_add]
-    congr 1
-    ext
-    push_cast
-    ring
-  rwa [hadd] at h
+  rwa [show ((1 / 2 ^ i.1 : ℝ≥0) : ℝ≥0∞) + (1 / 2 ^ i.1 : ℝ≥0) = (2 / 2 ^ i.1 : ℝ≥0) by
+    rw [← ENNReal.coe_add]; congr 1; ext; push_cast; ring] at h
 
 /-- On every valid pair `(x, y)` and challenge `c`, the honest transcript of the fair-coin AND
 protocol `(F.schnorrProbFamily i).andProof (F.schnorrProbFamily i)` and the strict PPT simulator
@@ -416,23 +384,16 @@ theorem closeTo_transcript_andProof_schnorrProbFamily_simulator (i : ℕ × F.De
     CloseTo (((F.schnorrProbFamily i).andProof (F.schnorrProbFamily i)).transcript x y c)
       (ProbComp.eval (andSimulator F.schnorrSimulator F.schnorrSimulator i y c))
       (4 / 2 ^ i.1) := by
-  have htrans : CloseTo (((F.schnorrFamily i).andProof (F.schnorrFamily i)).transcript x y c)
-      (((F.schnorrProbFamily i).andProof (F.schnorrProbFamily i)).transcript x y c)
-      (2 / 2 ^ i.1 : ℝ≥0∞) := by
-    have h2 : (((2 / 2 ^ i.1 : ℝ≥0)) : ℝ≥0∞) = 2 / 2 ^ i.1 := by simp
-    rw [← h2]
-    exact F.closeTo_transcript_andProof_schnorrProbFamily i x y c
   have h := (simulatorRealizedBy_andSimulator F.simulatorRealizedBy_schnorrSimulator
     F.simulatorRealizedBy_schnorrSimulator).closeTo_transcript_of_closeTo
     (P := fun j => (F.schnorrFamily j).andProof (F.schnorrFamily j))
     (P' := fun j => (F.schnorrProbFamily j).andProof (F.schnorrProbFamily j))
     (δP := fun j => 2 / 2 ^ j.1)
     (fun j => andProof_specialHVZK (F.efficientSpecialHVZK_schnorr_ideal.specialHVZK j)
-      (F.efficientSpecialHVZK_schnorr_ideal.specialHVZK j)) hxy htrans
-  have h4 : (2 / 2 ^ i.1 : ℝ≥0∞) + (1 / 2 ^ i.1 + 1 / 2 ^ i.1) = 4 / 2 ^ i.1 := by
-    rw [← ENNReal.add_div, ← ENNReal.add_div]
-    norm_num
-  rwa [h4] at h
+      (F.efficientSpecialHVZK_schnorr_ideal.specialHVZK j)) hxy
+    (by simpa using F.closeTo_transcript_andProof_schnorrProbFamily i x y c)
+  rwa [show (2 / 2 ^ i.1 : ℝ≥0∞) + (1 / 2 ^ i.1 + 1 / 2 ^ i.1) = 4 / 2 ^ i.1 by
+    rw [← ENNReal.add_div, ← ENNReal.add_div]; norm_num] at h
 
 /-- In Attack Game 20.4 (`chvzkRealGame` vs `chvzkSimGame`), the fair-coin AND-proof of two Schnorr
 protocols and `andSimulator F.schnorrSimulator F.schnorrSimulator` differ in distinguishing
@@ -460,16 +421,13 @@ theorem advantage_chvzkGame_andProof_schnorrProbFamily_le {σ : Type} (setup : �
     (εP := 2 / 2 ^ n) (εS := 2 / 2 ^ n)
     (fun j => andProof_specialHVZK (F.efficientSpecialHVZK_schnorr_ideal.specialHVZK j)
       (F.efficientSpecialHVZK_schnorr_ideal.specialHVZK j))
-    (fun i hi x y _ c => ?_) (fun i hi => ?_) A).trans_eq ?_
-  · obtain ⟨d, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hi
-    exact F.closeTo_transcript_andProof_schnorrProbFamily (n, d) x y c
-  · obtain ⟨d, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hi
-    dsimp only
-    rw [← ENNReal.add_div, one_add_one_eq_two]
-    exact le_of_eq (by simp)
-  · ext
-    push_cast
-    ring
+    (fun i hi x y _ c => by
+      supp_cases hi with ⟨d, -, rfl⟩
+      exact F.closeTo_transcript_andProof_schnorrProbFamily (n, d) x y c)
+    (fun i hi => by
+      supp_cases hi
+      rw [← ENNReal.add_div, one_add_one_eq_two]
+      exact le_of_eq (by simp)) A).trans_eq (by ext; push_cast; ring)
 
 /-- **Computational special HVZK of the conjunction of two fair-coin Schnorr protocols** (original
 instantiation combining [BonehShoup2023], Example 19.3, p. 774, and Theorem 19.18, pp. 787–788,
@@ -484,25 +442,18 @@ theorem computationalSpecialHVZK_andProof_schnorr (setup : ℕ → PMF F.Desc) :
       (fun i => (F.schnorrProbFamily i).andProof (F.schnorrProbFamily i))
       (fun i x y => x.1 • F.generator i.2 = y.1 ∧ x.2 • F.generator i.2 = y.2)
       (F.schnorrEncoding.andProof F.schnorrEncoding)
-      (fun i => encPair (F.encScalar i.2) (F.encScalar i.2))
+      (fun i => encProd (F.encScalar i.2) (F.encScalar i.2))
       (fun n => (setup n).map (n, ·))
       (andSimulator F.schnorrSimulator F.schnorrSimulator)
       (fun _ => 0) where
   ppt := isPPT_andSimulator rfl (fun _ => rfl) F.isPPT_schnorrSimulator F.isPPT_schnorrSimulator
-  accepts i y c := by
-    rw [tsub_zero]
-    refine le_of_eq (Eq.symm ?_)
-    rw [PMF.toOuterMeasure_apply_eq_one_iff]
-    intro tz htz
-    simp only [andSimulator, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at htz
-    obtain ⟨a, ha, b, hb, rfl⟩ := htz
+  accepts i y c := one_sub_zero_le_toOuterMeasure fun tz htz => by
+    supp_cases htz [andSimulator] with ⟨a, ha, b, hb, rfl⟩
     exact andProof_accepts_iff.mpr
       ⟨F.mem_support_schnorrSimulator_accepts i y.1 c ha,
        F.mem_support_schnorrSimulator_accepts i y.2 c hb⟩
-  indistinguishable _ A _ :=
-    negligible_of_le (negligible_const_div_two_pow 4) fun n =>
-      F.advantage_chvzkGame_andProof_schnorrProbFamily_le setup A n
+  indistinguishable _ A _ := by
+    negligible using F.advantage_chvzkGame_andProof_schnorrProbFamily_le setup A
 
 /-! #### Disjunction (`schnorrOrProbFamily`) -/
 
@@ -565,12 +516,10 @@ private theorem closeTo_transcript_schnorrOrProbFamily (i : ℕ × F.Desc)
     CloseTo ((F.schnorrOrIdealFamily i).transcript x y c)
       ((F.schnorrOrProbFamily i).transcript x y c)
       (3 / 2 ^ i.1 : ℝ≥0) := by
-  have hp : ∀ (α : ZMod (F.order i.2)) (u : F.Carrier i.2) (c₀ : ZMod (F.order i.2)),
+  have hp (α : ZMod (F.order i.2)) (u : F.Carrier i.2) (c₀ : ZMod (F.order i.2)) :
       CloseTo ((F.schnorrFamily i).transcript α u c₀)
-        ((F.schnorrProbFamily i).transcript α u c₀) (1 / 2 ^ i.1 : ℝ≥0∞) := fun α u c₀ => by
-    have h1 : (((1 / 2 ^ i.1 : ℝ≥0)) : ℝ≥0∞) = 1 / 2 ^ i.1 := by simp
-    rw [← h1]
-    exact F.closeTo_transcript_schnorrProb i α u c₀
+        ((F.schnorrProbFamily i).transcript α u c₀) (1 / 2 ^ i.1 : ℝ≥0∞) := by
+    simpa using F.closeTo_transcript_schnorrProb i α u c₀
   have h := closeTo_orProofWith_transcript
     (sampleChallenge := PMF.uniformOfFintype (ZMod (F.order i.2)))
     (sampleChallenge' := ProbComp.eval (F.schnorrSampleChallenge i))
@@ -584,12 +533,9 @@ private theorem closeTo_transcript_schnorrOrProbFamily (i : ℕ × F.Desc)
     (fun c₀ => F.simulatorRealizedBy_schnorrSimulator i y.1 c₀)
     (fun c₁ => F.simulatorRealizedBy_schnorrSimulator i y.2 c₁)
     (fun α _ c₀ => hp α y.1 c₀) (fun α _ c₁ => hp α y.2 c₁)
-  have h3 : (1 / 2 ^ i.1 : ℝ≥0∞) + (1 / 2 ^ i.1 + 1 / 2 ^ i.1) =
-      ((3 / 2 ^ i.1 : ℝ≥0) : ℝ≥0∞) := by
-    have hc3 : (((3 / 2 ^ i.1 : ℝ≥0)) : ℝ≥0∞) = 3 / 2 ^ i.1 := by simp
-    rw [hc3, ← ENNReal.add_div, ← ENNReal.add_div]
-    norm_num
-  rwa [h3] at h
+  rwa [show (1 / 2 ^ i.1 : ℝ≥0∞) + (1 / 2 ^ i.1 + 1 / 2 ^ i.1) = ((3 / 2 ^ i.1 : ℝ≥0) : ℝ≥0∞) by
+    rw [show (((3 / 2 ^ i.1 : ℝ≥0)) : ℝ≥0∞) = 3 / 2 ^ i.1 by simp,
+      ← ENNReal.add_div, ← ENNReal.add_div]; norm_num] at h
 
 /-- On every valid pair `(x, y)` and challenge `c`, the honest transcript of `schnorrOrProbFamily`
 and the strict PPT simulator
@@ -608,21 +554,15 @@ theorem closeTo_transcript_schnorrOrProbFamily_simulator (i : ℕ × F.Desc)
       (ProbComp.eval
         (orSimulator F.schnorrSampleChallenge F.schnorrSimulator F.schnorrSimulator i y c))
       (6 / 2 ^ i.1) := by
-  have htrans : CloseTo ((F.schnorrOrIdealFamily i).transcript x y c)
-      ((F.schnorrOrProbFamily i).transcript x y c) (3 / 2 ^ i.1 : ℝ≥0∞) := by
-    have hc3 : (((3 / 2 ^ i.1 : ℝ≥0)) : ℝ≥0∞) = 3 / 2 ^ i.1 := by simp
-    rw [← hc3]
-    exact F.closeTo_transcript_schnorrOrProbFamily i hxy c
   have h := (simulatorRealizedBy_orSimulator F.closeTo_schnorrSampleChallenge_ennreal
     F.simulatorRealizedBy_schnorrSimulator
     F.simulatorRealizedBy_schnorrSimulator).closeTo_transcript_of_closeTo
     (P := F.schnorrOrIdealFamily) (P' := F.schnorrOrProbFamily) (δP := fun j => 3 / 2 ^ j.1)
     (fun j => orProof_specialHVZK (F.efficientSpecialHVZK_schnorr_ideal.specialHVZK j)
-      (F.efficientSpecialHVZK_schnorr_ideal.specialHVZK j)) hxy htrans
-  have h6 : (3 / 2 ^ i.1 : ℝ≥0∞) + (1 / 2 ^ i.1 + (1 / 2 ^ i.1 + 1 / 2 ^ i.1)) = 6 / 2 ^ i.1 := by
-    rw [← ENNReal.add_div, ← ENNReal.add_div, ← ENNReal.add_div]
-    norm_num
-  rwa [h6] at h
+      (F.efficientSpecialHVZK_schnorr_ideal.specialHVZK j)) hxy
+    (by simpa using F.closeTo_transcript_schnorrOrProbFamily i hxy c)
+  rwa [show (3 / 2 ^ i.1 : ℝ≥0∞) + (1 / 2 ^ i.1 + (1 / 2 ^ i.1 + 1 / 2 ^ i.1)) = 6 / 2 ^ i.1 by
+    rw [← ENNReal.add_div, ← ENNReal.add_div, ← ENNReal.add_div]; norm_num] at h
 
 /-- In Attack Game 20.4 (`chvzkRealGame` vs `chvzkSimGame`), the fair-coin OR-proof
 `schnorrOrProbFamily` and
@@ -654,17 +594,14 @@ theorem advantage_chvzkGame_schnorrOrProbFamily_le {σ : Type} (setup : ℕ → 
     (εP := 3 / 2 ^ n) (εS := 3 / 2 ^ n)
     (fun j => orProof_specialHVZK (F.efficientSpecialHVZK_schnorr_ideal.specialHVZK j)
       (F.efficientSpecialHVZK_schnorr_ideal.specialHVZK j))
-    (fun i hi _ _ hxy c => ?_) (fun i hi => ?_) A).trans_eq ?_
-  · obtain ⟨d, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hi
-    exact F.closeTo_transcript_schnorrOrProbFamily (n, d) hxy c
-  · obtain ⟨d, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hi
-    dsimp only
-    have hc3 : (((3 / 2 ^ n : ℝ≥0)) : ℝ≥0∞) = 3 / 2 ^ n := by simp
-    rw [← ENNReal.add_div, ← ENNReal.add_div, hc3]
-    norm_num
-  · ext
-    push_cast
-    ring
+    (fun i hi _ _ hxy c => by
+      supp_cases hi with ⟨d, -, rfl⟩
+      exact F.closeTo_transcript_schnorrOrProbFamily (n, d) hxy c)
+    (fun i hi => by
+      supp_cases hi
+      rw [show (((3 / 2 ^ n : ℝ≥0)) : ℝ≥0∞) = 3 / 2 ^ n by simp,
+        ← ENNReal.add_div, ← ENNReal.add_div]
+      norm_num) A).trans_eq (by ext; push_cast; ring)
 
 /-- **Computational special HVZK of the fair-coin OR-proof of two Schnorr protocols** (original
 instantiation combining [BonehShoup2023], Example 19.3, p. 774, and Theorem 19.19, p. 789, with
@@ -686,20 +623,13 @@ theorem computationalSpecialHVZK_orProof_schnorr (setup : ℕ → PMF F.Desc) :
   ppt := isPPT_orSimulator rfl (fun _ => rfl) F.isPPTOn_schnorrSampleChallenge
     F.computableInPolyTime_schnorrSubChallengeWord F.schnorrSubChallengeWord_eq
     F.isPPT_schnorrSimulator F.isPPT_schnorrSimulator
-  accepts i y c := by
-    rw [tsub_zero]
-    refine le_of_eq (Eq.symm ?_)
-    rw [PMF.toOuterMeasure_apply_eq_one_iff]
-    intro tz htz
-    simp only [orSimulator, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at htz
-    obtain ⟨c₀, -, a, ha, b, hb, rfl⟩ := htz
+  accepts i y c := one_sub_zero_le_toOuterMeasure fun tz htz => by
+    supp_cases htz [orSimulator] with ⟨c₀, -, a, ha, b, hb, rfl⟩
     exact orProofWith_accepts_iff.mpr
       ⟨F.mem_support_schnorrSimulator_accepts i y.1 c₀ ha,
        F.mem_support_schnorrSimulator_accepts i y.2 (c - c₀) hb⟩
-  indistinguishable _ A _ :=
-    negligible_of_le (negligible_const_div_two_pow 6) fun n =>
-      F.advantage_chvzkGame_schnorrOrProbFamily_le setup A n
+  indistinguishable _ A _ := by
+    negligible using F.advantage_chvzkGame_schnorrOrProbFamily_le setup A
 
 /-! #### `k`-fold parallel repetition (`parallelRepetition`) -/
 
@@ -750,23 +680,16 @@ theorem closeTo_transcript_parallelRepetition_schnorrProbFamily_simulator (k : �
     CloseTo (((F.schnorrProbFamily i).parallelRepetition (k i)).transcript α u c)
       (ProbComp.eval (parallelSimulator F.schnorrSimulator k i u c))
       ((2 * k i : ℕ) / 2 ^ i.1) := by
-  have htrans : CloseTo (((F.schnorrFamily i).parallelRepetition (k i)).transcript α u c)
-      (((F.schnorrProbFamily i).parallelRepetition (k i)).transcript α u c)
-      ((k i : ℝ≥0∞) / 2 ^ i.1) := by
-    have hck : ((((k i : ℝ≥0) / 2 ^ i.1 : ℝ≥0)) : ℝ≥0∞) = (k i : ℝ≥0∞) / 2 ^ i.1 := by simp
-    rw [← hck]
-    exact F.closeTo_transcript_parallelRepetition_schnorrProbFamily k i α u c
   have h := (simulatorRealizedBy_parallelSimulator k
     F.simulatorRealizedBy_schnorrSimulator).closeTo_transcript_of_closeTo
     (P := fun j => (F.schnorrFamily j).parallelRepetition (k j))
     (P' := fun j => (F.schnorrProbFamily j).parallelRepetition (k j))
     (δP := fun j => (k j : ℝ≥0∞) / 2 ^ j.1)
     (fun j => parallelRepetition_specialHVZK (k := k j)
-      (F.efficientSpecialHVZK_schnorr_ideal.specialHVZK j)) hxy htrans
-  have h2k : (k i : ℝ≥0∞) / 2 ^ i.1 + (k i : ℝ≥0∞) * (1 / 2 ^ i.1) =
-      (2 * k i : ℕ) / 2 ^ i.1 := by
-    rw [mul_one_div, ← ENNReal.add_div, ← two_mul, Nat.cast_mul, Nat.cast_ofNat]
-  rwa [h2k] at h
+      (F.efficientSpecialHVZK_schnorr_ideal.specialHVZK j)) hxy
+    (by simpa using F.closeTo_transcript_parallelRepetition_schnorrProbFamily k i α u c)
+  rwa [show (k i : ℝ≥0∞) / 2 ^ i.1 + (k i : ℝ≥0∞) * (1 / 2 ^ i.1) = (2 * k i : ℕ) / 2 ^ i.1 by
+    rw [mul_one_div, ← ENNReal.add_div, ← two_mul, Nat.cast_mul, Nat.cast_ofNat]] at h
 
 /-- When `k (n, d) ≤ K` across `(setup n).support`, Attack Game 20.4 distinguishing advantage for
 the `k`-fold parallel repetition of `schnorrProbFamily` and `parallelSimulator F.schnorrSimulator k`
@@ -795,19 +718,16 @@ theorem advantage_chvzkGame_parallelRepetition_schnorrProbFamily_le {σ : Type}
     (εP := (K : ℝ≥0) / 2 ^ n) (εS := (K : ℝ≥0) / 2 ^ n)
     (fun j => parallelRepetition_specialHVZK (k := k j)
       (F.efficientSpecialHVZK_schnorr_ideal.specialHVZK j))
-    (fun i hi α u _ c => ?_) (fun i hi => ?_) A).trans_eq ?_
-  · obtain ⟨d, hd, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hi
-    refine (F.closeTo_transcript_parallelRepetition_schnorrProbFamily k (n, d) α u c).mono ?_
-    rw [ENNReal.coe_le_coe]
-    exact div_le_div_of_nonneg_right (Nat.cast_le.mpr (hk d hd)) zero_le
-  · obtain ⟨d, hd, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hi
-    dsimp only
-    have hcK : ((((K : ℝ≥0) / 2 ^ n : ℝ≥0)) : ℝ≥0∞) = (K : ℝ≥0∞) / 2 ^ n := by simp
-    rw [mul_one_div, hcK]
-    exact ENNReal.div_le_div_right (Nat.cast_le.mpr (hk d hd)) _
-  · ext
-    push_cast
-    ring
+    (fun i hi α u _ c => by
+      supp_cases hi with ⟨d, hd, rfl⟩
+      refine (F.closeTo_transcript_parallelRepetition_schnorrProbFamily k (n, d) α u c).mono ?_
+      rw [ENNReal.coe_le_coe]
+      exact div_le_div_of_nonneg_right (Nat.cast_le.mpr (hk d hd)) zero_le)
+    (fun i hi => by
+      supp_cases hi with ⟨d, hd, rfl⟩
+      rw [mul_one_div, show (((K : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) = (K : ℝ≥0∞) / 2 ^ n by simp]
+      exact ENNReal.div_le_div_right (Nat.cast_le.mpr (hk d hd)) _) A).trans_eq
+    (by ext; push_cast; ring)
 
 /-- **Computational special HVZK of the `k`-fold parallel repetition of the fair-coin Schnorr
 protocol** (original instantiation combining [BonehShoup2023], Example 19.3, p. 774, and
@@ -832,18 +752,13 @@ theorem computationalSpecialHVZK_parallelRepetition_schnorr
       (parallelSimulator F.schnorrSimulator k)
       (fun _ => 0) where
   ppt := isPPT_parallelSimulator k F.isPPT_schnorrSimulator
-  accepts i y c := by
-    rw [tsub_zero]
-    refine le_of_eq (Eq.symm ?_)
-    rw [PMF.toOuterMeasure_apply_eq_one_iff]
-    intro tz htz
-    simp only [parallelSimulator, ProbComp.eval_map, ProbComp.eval_pi_eq_piFin,
-      PMF.mem_support_map_iff, PMF.mem_support_piFin_iff] at htz
-    obtain ⟨v, hv, rfl⟩ := htz
+  accepts i y c := one_sub_zero_le_toOuterMeasure fun tz htz => by
+    supp_cases htz [parallelSimulator, ProbComp.eval_pi_eq_piFin, PMF.mem_support_piFin_iff] with
+      ⟨v, hv, rfl⟩
     exact parallelRepetition_accepts_iff.mpr fun j =>
       F.mem_support_schnorrSimulator_accepts i y (c j) (hv j)
-  indistinguishable _ A _ :=
-    negligible_of_le (by fun_prop) fun n =>
+  indistinguishable _ A _ := by
+    negligible using fun n =>
       F.advantage_chvzkGame_parallelRepetition_schnorrProbFamily_le k setup n (K n) (hk n) A
 
 end Cslib.Crypto.PrimeOrderGroupFamily

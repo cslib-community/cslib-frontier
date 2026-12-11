@@ -46,11 +46,11 @@ abbrev ZKDistinguisher (α : Type) : Type :=
   ℕ → α → List Bool → List Bool → ProbComp Bool
 
 /-- A zero-knowledge distinguisher is PPT when one uniform strict PPT machine reads its complete
-encoded input `((1^n, (a, z)), view)`, laid out by `encPair (encInstanceAuxInput enc) encBits`,
+encoded input `((1^n, (a, z)), view)`, laid out by `encProd (encInstanceAuxInput enc) encBits`,
 and writes its output bit. -/
 def ZKDistinguisher.IsPPT {α : Type} (enc : α ↪ List Bool) (adversary : ZKDistinguisher α) :
     Prop :=
-  IsPPTOn (encPair (encInstanceAuxInput enc) encBits) encBool
+  IsPPTOn (encProd (encInstanceAuxInput enc) encBits) encBool
     (fun ((n, a, z), view) => adversary n a z view)
 
 end Cslib.Crypto
