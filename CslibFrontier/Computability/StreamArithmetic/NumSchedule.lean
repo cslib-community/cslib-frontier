@@ -462,6 +462,15 @@ theorem saved_call_clock {p : e.ScheduleContext} {n : e.ScheduledNode}
   rw [parameters, min_eq_left ht, min_eq_left hk] at hs
   exact (ScheduledNode.saves_some hs).2
 
+/-- An idle schedule frame is charged against the caller's actual clock. -/
+theorem saved_idle_clock {p : e.ScheduleContext} {n : e.ScheduledNode}
+    {z : (proc n).Z} (ht : p.place ≤ p.cap) (hk : p.outer ≤ p.cap)
+    (hs : (proc n).Saves p z none) :
+    ((proc n).enc z).length ≤ n.val.slack + 64 * n.val.clock p.place p.outer := by
+  change (ScheduledNode.proc n).Saves (parameters p) z none at hs
+  rw [parameters, min_eq_left ht, min_eq_left hk] at hs
+  exact ScheduledNode.saves_none hs
+
 private theorem saved_context {p : e.ScheduleContext} {n : e.ScheduledNode} {B G : ℕ}
     {q : Option e.OperandCall} {z : (proc n).Z}
     (hp : p.Legal B G) (hn : p.node = some n) (hg : n.val.gap ≤ G)

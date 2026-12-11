@@ -22380,7 +22380,12 @@ private theorem system_expression_transition (l N rate : ℕ)
       (P.par ((.row .enter, (rawInputStep index, none) :: waiting), a)).base =
         (P.par ((rawInputStep index, waiting), a)).base) :
     let sys := system P l N rate read hread
-    ∀ p : RowExprProgram, ∃ C : ℕ, ∀ {node : p.expr.ScheduledNode}
+    let _ := sys.finite
+    ∀ p : RowExprProgram,
+      let tags := 2 * Nat.card RowReadKind + 2 * Nat.card (Fin 2) + 6
+      let overhead (node : p.expr.ScheduledNode) := node.val.slack + 4 * node.val.gap
+      let credit := 2 * tags + 2 * Nat.card sys.κ + 4 + Finset.univ.sup overhead
+      ∃ C : ℕ, ∀ {node : p.expr.ScheduledNode}
       {q : Route K} {index : Option ℕ} {waiting : List sys.Frame} {a : α}
       {z : (sys.proc (Sum.inr (.expression ⟨p, node⟩))).Z} {req : Route K},
       let tag : sys.κ := .inr (.expression ⟨p, node⟩)
@@ -22394,18 +22399,20 @@ private theorem system_expression_transition (l N rate : ℕ)
       child.forward.base.ValidGroup ∧ child.rank < parent.rank ∧
         (sys.encFrame saved).length + 1 + (2 * (encRoute K req).length + C * child.rank) ≤
           2 * (encRoute K q).length + C * parent.rank ∧
+        (req = .inl (.inr none) →
+          (sys.encFrame saved).length + 1 + 2 * (encRoute K req).length +
+            credit * child.rank + 66 * child.signalRead.place ≤
+              2 * (encRoute K q).length + credit * parent.rank + 66 * parent.signalRead.place) ∧
         ∀ (op : RowReadKind) (signal : Fin 2) (j : ℕ),
           (op = .input ∨ ∃ node, op = .expression node) →
           req = operandExpressionRoute op signal parent.signalRead.place j →
           (sys.encFrame saved).length + 1 + 2 * (encRoute K req).length +
-            C * child.rank + 66 * j ≤
-              2 * (encRoute K q).length + C * parent.rank + 66 * parent.signalRead.place := by
-  intro sys p
-  let _ := sys.finite
+            credit * child.rank + 66 * j ≤
+              2 * (encRoute K q).length + credit * parent.rank + 66 * parent.signalRead.place := by
+  intro sys finite p tags overhead credit
+  let _ := finite
   obtain ⟨B, hB⟩ := ScheduleContext.saved_call_charge p.expr
-  let tags := 2 * Nat.card RowReadKind + 2 * Nat.card (Fin 2) + 6
-  let overhead (node : p.expr.ScheduledNode) := node.val.slack + 4 * node.val.gap
-  let fixed := B + 2 * tags + 2 * Nat.card sys.κ + 4 + Finset.univ.sup overhead
+  let fixed := B + credit
   let C := 68 * rate + fixed
   refine ⟨C, fun {node q index waiting a z req} hroute htierParent hv hs => ?_⟩
   let tag : sys.κ := .inr (.expression ⟨p, node⟩)
@@ -22472,20 +22479,41 @@ private theorem system_expression_transition (l N rate : ℕ)
       2 * (encRoute K (expressionAsk p parent.signalRead.place r)).length ≤
       2 * (encRoute K q).length + (68 * (rate * row.query.slack) + fixed) := by
     rw [hf]
-    dsimp only [fixed]
+    dsimp only [fixed, credit]
     omega
   have hframe := hlocalFrame.trans
     (Nat.add_le_add_left (Nat.add_le_add_left hfixed _) _)
   rw [← hscale] at hframe
   have hpay := Nat.mul_le_mul_left C hdrop
   rw [Nat.mul_add] at hpay
-  refine ⟨hbase.symm ▸ hv, ?_, ?_, ?_⟩
+  have hcredit := Nat.mul_le_mul_left credit hdrop
+  rw [Nat.mul_add] at hcredit
+  have hover := Finset.le_sup (f := overhead) (Finset.mem_univ node)
+  have hfixed' : 2 * tags + 2 * Nat.card sys.κ + 4 + overhead node ≤
+      credit * row.query.slack := by
+    exact (Nat.add_le_add_left hover _).trans (Nat.le_mul_of_pos_right _ hpos)
+  refine ⟨hbase.symm ▸ hv, ?_, ?_, ?_, ?_⟩
   · change child.rank < parent.rank
     omega
   · change (sys.encFrame saved).length + 1 +
         (2 * (encRoute K (expressionAsk p parent.signalRead.place r)).length + C * child.rank) ≤
       2 * (encRoute K q).length + C * parent.rank
     omega
+  · intro hidle
+    change expressionAsk p parent.signalRead.place r = (.inl (.inr none) : Route K) at hidle
+    cases r with
+    | some r => cases hidle
+    | none =>
+      have hlegal := expressionContext_legal hguard
+      have hlen := ScheduleContext.saved_idle_clock hlegal.2.1 (Nat.zero_le c.cap) hlocalSave
+      change (proc.enc z).length ≤ node.val.slack +
+          64 * node.val.clock parent.signalRead.place 0 at hlen
+      rw [expressionNode_clock] at hlen
+      change (sys.encFrame saved).length + 1 + 2 * 2 + credit * child.rank + 66 * 0 ≤
+        2 * (encRoute K q).length + credit * parent.rank + 66 * parent.signalRead.place
+      rw [hf]
+      dsimp only [overhead] at hfixed'
+      omega
   · intro op signal j hop hrelative
     change expressionAsk p parent.signalRead.place r =
       operandExpressionRoute op signal parent.signalRead.place j at hrelative
@@ -22516,19 +22544,10 @@ private theorem system_expression_transition (l N rate : ℕ)
           (encRoute K (operandExpressionRoute op signal parent.signalRead.place j)).length ≤
           (j - parent.signalRead.place) + (parent.signalRead.place - j) + tags := by
         rcases hop with rfl | ⟨next, rfl⟩ <;> exact numericRowRoute_length _ _ _
-      have hover := Finset.le_sup (f := overhead) (Finset.mem_univ node)
-      have hfixed' : 2 * tags + 2 * Nat.card sys.κ + 4 + overhead node ≤
-          C * row.query.slack := by
-        calc
-          _ ≤ fixed := by
-            dsimp only [fixed]
-            omega
-          _ ≤ fixed * row.query.slack := hfixed
-          _ ≤ C * row.query.slack := hscale ▸ Nat.le_add_left _ _
       change (sys.encFrame saved).length + 1 +
           2 * (encRoute K (expressionAsk p parent.signalRead.place (some r))).length +
-          C * child.rank + 66 * j ≤
-            2 * (encRoute K q).length + C * parent.rank + 66 * parent.signalRead.place
+          credit * child.rank + 66 * j ≤
+            2 * (encRoute K q).length + credit * parent.rank + 66 * parent.signalRead.place
       rw [hf, hrelative]
       dsimp only [overhead] at hfixed'
       omega
