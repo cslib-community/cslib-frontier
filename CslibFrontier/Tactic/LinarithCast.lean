@@ -67,21 +67,32 @@ namespace Mathlib.Tactic.Linarith
 
 open Lean Meta Elab Tactic
 
-/-- Non-throwing comparison parser avoiding `observing?` state saves and error formatting. -/
-private def parseIneq? (e : Expr) : MetaM (Option (Ineq × Expr × Expr × Expr)) := do
+/-- Non-throwing comparison parser returning `(rel, type, leOrLtInst?, lhs, rhs)` while avoiding
+`observing?` state saves and error formatting. -/
+private def parseIneq? (e : Expr) :
+    MetaM (Option (Ineq × Expr × Option Expr × Expr × Expr)) := do
   let e ← if e.hasExprMVar then instantiateMVars e else pure e
   if let some r := matchIneq e.consumeMData then
     return some r
   return matchIneq (← whnfR e).consumeMData
 where
-  matchIneq (e : Expr) : Option (Ineq × Expr × Expr × Expr) :=
+  matchIneq (e : Expr) : Option (Ineq × Expr × Option Expr × Expr × Expr) :=
     match e.getAppFnArgs with
-    | (``Eq, #[α, a, b]) => some (.eq, α, a, b)
-    | (``LE.le, #[α, _, a, b]) => some (.le, α, a, b)
-    | (``LT.lt, #[α, _, a, b]) => some (.lt, α, a, b)
-    | (``GE.ge, #[α, _, a, b]) => some (.le, α, b, a)
-    | (``GT.gt, #[α, _, a, b]) => some (.lt, α, b, a)
+    | (``Eq, #[α, a, b]) => some (.eq, α, none, a, b)
+    | (``LE.le, #[α, inst, a, b]) => some (.le, α, some inst, a, b)
+    | (``LT.lt, #[α, inst, a, b]) => some (.lt, α, some inst, a, b)
+    | (``GE.ge, #[α, inst, a, b]) => some (.le, α, some inst, b, a)
+    | (``GT.gt, #[α, inst, a, b]) => some (.lt, α, some inst, b, a)
     | _ => none
+
+/-- Check whether parsed relation instance `inst?` matches canonical `leInst`/`ltInst`. -/
+private def instCompat (rel : Ineq) (leInst ltInst : Expr) (inst? : Option Expr) :
+    MetaM Bool := do
+  match rel, inst? with
+  | .eq, none => return true
+  | .le, some inst => if inst == leInst then return true else isDefEq inst leInst
+  | .lt, some inst => if inst == ltInst then return true else isDefEq inst ltInst
+  | _, _ => return false
 
 /-- Source numeric types that `castToField` lifts into ordered fields. -/
 private inductive SrcKind where
@@ -114,7 +125,7 @@ private structure FieldInfo where
 private def checkOrderedField (K : Expr) : MetaM (Option FieldInfo) := do
   if K.isConstOf ``Nat || K.isConstOf ``Int || K.isConstOf ``NNRat || K.isConstOf `NNReal then
     return none
-  if K.isProp || K.isSort || K.isForall then
+  if K.isSort || K.isForall then
     return none
   try
     let some _ ← synthInstance? (← mkAppM ``Field #[K]) | return none
@@ -129,25 +140,26 @@ private def isCastConst (n : Name) : Bool :=
   n == ``Nat.cast || n == ``Int.cast || n == ``Rat.cast || n == ``NNRat.cast ||
     n == `NNReal.toReal
 
-/-- Linear-time syntactic check for whether `e` may be changed by `push_cast`. Used only inside
+/-- DAG-memoized syntactic check for whether `e` may be changed by `push_cast`. Used only inside
 the fallback-guarded fast path so already-pushed bare `fvar` casts skip `simp`. -/
-private partial def hasPushableCast (isRatTarget : Bool) (e : Expr) : Bool :=
-  match e with
-  | .letE .. | .proj .. => true
-  | .mdata _ b => hasPushableCast isRatTarget b
-  | .lam _ t b _ | .forallE _ t b _ =>
-    hasPushableCast isRatTarget t || hasPushableCast isRatTarget b
-  | .app .. =>
-    e.withApp fun fn args =>
-      if fn.isLambda then true
-      else match fn with
-        | .const n _ =>
-          if isCastConst n then
-            if n == ``Rat.cast && isRatTarget then true
-            else args.isEmpty || !args.back!.isFVar
-          else args.any (hasPushableCast isRatTarget)
-        | _ => hasPushableCast isRatTarget fn || args.any (hasPushableCast isRatTarget)
-  | _ => false
+private def hasPushableCast (isRatTarget : Bool) (e : Expr) : Bool :=
+  (e.findExt? fun sub =>
+    match sub with
+    | .letE .. | .proj .. => .found
+    | .const n _ => if isCastConst n then .found else .done
+    | .app fn arg =>
+      if fn.isLambda then .found
+      else match sub with
+        | .app (.app (.app (.const n _) _) _) _ =>
+          if n == ``Nat.cast || n == ``Int.cast || n == ``NNRat.cast then
+            if arg.isFVar then .done else .found
+          else if n == ``Rat.cast then
+            if isRatTarget || !arg.isFVar then .found else .done
+          else .visit
+        | .app (.const `NNReal.toReal _) _ =>
+          if arg.isFVar then .done else .found
+        | _ => .visit
+    | _ => .visit).isSome
 
 /-- Shared lazy `push_cast` state threaded across simplifications in one local context. -/
 private structure PushCastState where
@@ -163,41 +175,58 @@ private def PushCastState.simplify (st : PushCastState) (prop : Expr) :
       let ctx ← Simp.mkContext { failIfUnchanged := false } (simpTheorems := #[← ext.getTheorems])
       let methods := Simp.mkDefaultMethodsCore #[]
       pure (ctx, methods, { st with ctx? := some (ctx, methods) })
-  let (r, simpSt) ← Simp.mainCore prop ctx { st.state with numSteps := 0 } methods
+  let (r, simpSt) ← profileitM Exception "simp" (← getOptions) <|
+    Simp.mainCore prop ctx { st.state with numSteps := 0 } methods
   return (r, { st with state := simpSt })
+
+/-- Check that a post-`push_cast` comparison kept the expected type and `LE`/`LT` instance. -/
+private def sameIneqTypeAndInst (expectedTy : Expr) (rel : Ineq) (inst? : Option Expr)
+    (rel' : Ineq) (α' : Expr) (inst'? : Option Expr) : MetaM Bool := do
+  unless rel' == rel do return false
+  let tyOk ← if α' == expectedTy then pure true else isDefEq α' expectedTy
+  unless tyOk do return false
+  match inst?, inst'? with
+  | none, none => return true
+  | some i0, some i1 => if i0 == i1 then return true else isDefEq i0 i1
+  | _, _ => return false
 
 /-- Apply `push_cast` to `pf : prop` (`a rel b`), threading `PushCastState`. When `useFastSkip`
 is `true` (used only inside the fallback-guarded fast path), skips `simp` when neither side matches
-`hasPushableCast`. Returns `(pf', rel', a', b', st')`. -/
+`hasPushableCast`. Verifies the simplified comparison preserves `expectedTy` and `LE`/`LT` instance.
+Returns `(pf', rel', inst'?, a', b', st')`. -/
 private def pushCastsFast (st : PushCastState) (useFastSkip isRatTarget : Bool)
-    (pf prop : Expr) (rel : Ineq) (a b : Expr) :
-    MetaM (Expr × Ineq × Expr × Expr × PushCastState) := do
+    (expectedTy pf prop : Expr) (rel : Ineq) (inst? : Option Expr) (a b : Expr) :
+    MetaM (Expr × Ineq × Option Expr × Expr × Expr × PushCastState) := do
   if useFastSkip && !hasPushableCast isRatTarget a && !hasPushableCast isRatTarget b then
-    return (pf, rel, a, b, st)
+    return (pf, rel, inst?, a, b, st)
   try
     let (r, st') ← st.simplify prop
     let (pf', prop') ← Zify.applySimpResultToProp' pf prop r
-    if let some (rel', _, a', b') ← parseIneq? prop' then
-      return (pf', rel', a', b', st')
-    else
-      return (pf, rel, a, b, st')
+    if let some (rel', α', inst'?, a', b') ← parseIneq? prop' then
+      if ← sameIneqTypeAndInst expectedTy rel inst? rel' α' inst'? then
+        return (pf', rel', inst'?, a', b', st')
+    return (pf, rel, inst?, a, b, st')
   catch _ =>
-    return (pf, rel, a, b, st)
+    return (pf, rel, inst?, a, b, st)
 
 /-- Pre-synthesized proof templates for casting comparisons from one source type into `K`,
-each abstracted over `#[a, b, h]`. -/
+each abstracted over `#[a, b, h]`, together with the canonical source `LE`/`LT` instances. -/
 private structure SrcCaster where
+  leInst : Expr
+  ltInst : Expr
   eqTmpl : Expr
   leTmpl : Expr
   ltTmpl : Expr
   deriving Inhabited
 
-private def SrcCaster.apply (sc : SrcCaster) (rel : Ineq) (a b pf : Expr) : Expr :=
+private def SrcCaster.apply? (sc : SrcCaster) (rel : Ineq) (inst? : Option Expr)
+    (a b pf : Expr) : MetaM (Option Expr) := do
+  unless ← instCompat rel sc.leInst sc.ltInst inst? do return none
   let tmpl := match rel with | .eq => sc.eqTmpl | .le => sc.leTmpl | .lt => sc.ltTmpl
-  tmpl.instantiateRev #[a, b, pf]
+  return some (tmpl.instantiateRev #[a, b, pf])
 
 /-- Build per-source casting templates once per `(field, kind)` via `mkAppM` (zero positional
-argument slicing). -/
+argument slicing), recording the exact synthesized source `LE`/`LT` instances. -/
 private def mkSrcCaster? (info : FieldInfo) (kind : SrcKind) : MetaM (Option SrcCaster) := do
   let K := info.type
   let srcTy? : Option Expr := match kind with
@@ -209,31 +238,37 @@ private def mkSrcCaster? (info : FieldInfo) (kind : SrcKind) : MetaM (Option Src
     | .other => none
   let some srcTy := srcTy? | return none
   try
-    let mkTmpl (relNm : Name) (mkPf : Expr → Expr → Expr → MetaM Expr) : MetaM Expr :=
+    let leInst ← synthInstance (← mkAppM ``LE #[srcTy])
+    let ltInst ← synthInstance (← mkAppM ``LT #[srcTy])
+    let mkTmpl (rel : Ineq) (mkPf : Expr → Expr → Expr → MetaM Expr) : MetaM Expr :=
       withLocalDeclD `a srcTy fun a =>
       withLocalDeclD `b srcTy fun b => do
-        withLocalDeclD `h (← mkAppM relNm #[a, b]) fun h => do
+        let relProp ← match rel with
+          | .eq => mkAppM ``Eq #[a, b]
+          | .le => mkAppOptM ``LE.le #[some srcTy, some leInst, some a, some b]
+          | .lt => mkAppOptM ``LT.lt #[some srcTy, some ltInst, some a, some b]
+        withLocalDeclD `h relProp fun h => do
           return (← mkPf a b h).abstract #[a, b, h]
     match kind with
     | .nat =>
       let castFn ← mkAppOptM ``Nat.cast #[K, none]
       let mono ← mkAppOptM ``Nat.mono_cast #[K, none, none, none, none]
-      let eqTmpl ← mkTmpl ``Eq fun _ _ h => mkAppM ``congrArg #[castFn, h]
-      let leTmpl ← mkTmpl ``LE.le fun _ _ h => mkAppM' mono #[h]
-      let ltTmpl ← mkTmpl ``LT.lt fun a _ h => do
+      let eqTmpl ← mkTmpl .eq fun _ _ h => mkAppM ``congrArg #[castFn, h]
+      let leTmpl ← mkTmpl .le fun _ _ h => mkAppM' mono #[h]
+      let ltTmpl ← mkTmpl .lt fun a _ h => do
         let monoPf ← mkAppM' mono #[← mkAppM ``Nat.succ_le_of_lt #[h]]
         let castSucc ← mkAppOptM ``Nat.cast_succ #[K, none, some a]
         mkAppM ``_root_.le_of_eq_of_le #[← mkAppM ``Eq.symm #[castSucc], monoPf]
-      return some { eqTmpl, leTmpl, ltTmpl }
+      return some { leInst, ltInst, eqTmpl, leTmpl, ltTmpl }
     | .int =>
       let castFn ← mkAppOptM ``Int.cast #[K, none]
       let mono ← mkAppOptM ``Int.cast_mono #[K, none, none, none, none]
-      let eqTmpl ← mkTmpl ``Eq fun _ _ h => mkAppM ``congrArg #[castFn, h]
-      let leTmpl ← mkTmpl ``LE.le fun _ _ h => mkAppM' mono #[h]
-      let ltTmpl ← mkTmpl ``LT.lt fun a b h => do
+      let eqTmpl ← mkTmpl .eq fun _ _ h => mkAppM ``congrArg #[castFn, h]
+      let leTmpl ← mkTmpl .le fun _ _ h => mkAppM' mono #[h]
+      let ltTmpl ← mkTmpl .lt fun a b h => do
         let lePf ← mkAppM ``Iff.mpr #[← mkAppOptM ``Int.add_one_le_iff #[some a, some b], h]
         mkAppM' mono #[lePf]
-      return some { eqTmpl, leTmpl, ltTmpl }
+      return some { leInst, ltInst, eqTmpl, leTmpl, ltTmpl }
     | .rat | .nnrat =>
       let (castNm, monoNm, smonoNm) :=
         if kind == .rat then (``Rat.cast, ``Rat.cast_mono, ``Rat.cast_strictMono)
@@ -241,17 +276,17 @@ private def mkSrcCaster? (info : FieldInfo) (kind : SrcKind) : MetaM (Option Src
       let castFn ← mkAppOptM castNm #[K, none]
       let mono ← mkAppOptM monoNm #[K, none, none, none]
       let smono ← mkAppOptM smonoNm #[K, none, none, none]
-      let eqTmpl ← mkTmpl ``Eq fun _ _ h => mkAppM ``congrArg #[castFn, h]
-      let leTmpl ← mkTmpl ``LE.le fun _ _ h => mkAppM' mono #[h]
-      let ltTmpl ← mkTmpl ``LT.lt fun _ _ h => mkAppM' smono #[h]
-      return some { eqTmpl, leTmpl, ltTmpl }
+      let eqTmpl ← mkTmpl .eq fun _ _ h => mkAppM ``congrArg #[castFn, h]
+      let leTmpl ← mkTmpl .le fun _ _ h => mkAppM' mono #[h]
+      let ltTmpl ← mkTmpl .lt fun _ _ h => mkAppM' smono #[h]
+      return some { leInst, ltInst, eqTmpl, leTmpl, ltTmpl }
     | .nnreal =>
-      let eqTmpl ← mkTmpl ``Eq fun _ _ h => mkAppM ``congrArg #[mkConst `NNReal.toReal, h]
-      let leTmpl ← mkTmpl ``LE.le fun a b h => do
+      let eqTmpl ← mkTmpl .eq fun _ _ h => mkAppM ``congrArg #[mkConst `NNReal.toReal, h]
+      let leTmpl ← mkTmpl .le fun a b h => do
         mkAppM ``Iff.mpr #[← mkAppOptM `NNReal.coe_le_coe #[some a, some b], h]
-      let ltTmpl ← mkTmpl ``LT.lt fun a b h => do
+      let ltTmpl ← mkTmpl .lt fun a b h => do
         mkAppM ``Iff.mpr #[← mkAppOptM `NNReal.coe_lt_coe #[some a, some b], h]
-      return some { eqTmpl, leTmpl, ltTmpl }
+      return some { leInst, ltInst, eqTmpl, leTmpl, ltTmpl }
     | .other => return none
   catch _ => return none
 
@@ -268,23 +303,27 @@ private def FieldCasters.get (fc : FieldCasters) (kind : SrcKind) :
   let sc? ← mkSrcCaster? fc.info kind
   return (sc?, { fc with cache := fc.cache.push (kind, sc?) })
 
-/-- Cast a pre-parsed comparison `(kind, rel, a, b, pf)` into `fc.info.type`, pushing casts with
-shared `PushCastState`. When `useFastSkip` is `true`, skips `simp` when neither side matches
-`hasPushableCast`. Returns `(some (pf', rel', a', b'), fc', st')` on success. -/
+/-- Cast a pre-parsed comparison `(kind, rel, inst?, a, b, pf)` into `fc.info.type`, pushing casts
+with shared `PushCastState`. When `useFastSkip` is `true`, skips `simp` when neither side matches
+`hasPushableCast`. Verifies source `LE`/`LT` instance compatibility and post-`push_cast` target
+type and instance preservation. Returns `(some (pf', rel', inst'?, a', b'), fc', st')`. -/
 private def castParsedComparison (fc : FieldCasters) (st : PushCastState) (useFastSkip : Bool)
-    (kind : SrcKind) (rel : Ineq) (a b pf : Expr) :
-    MetaM (Option (Expr × Ineq × Expr × Expr) × FieldCasters × PushCastState) := do
+    (kind : SrcKind) (rel : Ineq) (inst? : Option Expr) (a b pf : Expr) :
+    MetaM (Option (Expr × Ineq × Option Expr × Expr × Expr) × FieldCasters × PushCastState) := do
   let (some sc, fc) ← fc.get kind | return (none, fc, st)
   try
-    let castPf := sc.apply rel a b pf
+    let some castPf ← sc.apply? rel inst? a b pf | return (none, fc, st)
     let prop ← inferType castPf
-    let some (outRel, _, lhs, rhs) ← parseIneq? prop | return (none, fc, st)
+    let some (outRel, _, outInst?, lhs, rhs) ← parseIneq? prop | return (none, fc, st)
     if useFastSkip && !hasPushableCast fc.info.isRat lhs && !hasPushableCast fc.info.isRat rhs then
-      return (some (castPf, outRel, lhs, rhs), fc, st)
+      return (some (castPf, outRel, outInst?, lhs, rhs), fc, st)
     let (r, st') ← st.simplify prop
     let (pf', prop') ← Zify.applySimpResultToProp' castPf prop r
-    if let some (rel', _, a', b') ← parseIneq? prop' then
-      return (some (pf', rel', a', b'), fc, st')
+    if let some (rel', α', inst'?, a', b') ← parseIneq? prop' then
+      if ← sameIneqTypeAndInst fc.info.type outRel outInst? rel' α' inst'? then
+        return (some (pf', rel', inst'?, a', b'), fc, st')
+      else
+        return (some (castPf, outRel, outInst?, lhs, rhs), fc, st')
     else
       return (none, fc, st')
   catch e =>
@@ -306,12 +345,13 @@ def castToField : GlobalPreprocessor where
   transform l := do
     let mut fields : Array FieldCasters := #[]
     let mut seenTypes : Array (Expr × Option Nat) := #[]
-    let mut parsed : Array (Expr × Expr × Option (Ineq × SrcKind × Option Nat × Expr × Expr)) :=
+    let mut parsed :
+        Array (Expr × Expr × Option (Ineq × Option Expr × SrcKind × Option Nat × Expr × Expr)) :=
       Array.mkEmpty l.length
     for pf in l do
       let prop ← inferType pf
       let prop ← if prop.hasExprMVar then instantiateMVars prop else pure prop
-      let some (rel, α, a, b) ← parseIneq? prop
+      let some (rel, α, inst?, a, b) ← parseIneq? prop
         | parsed := parsed.push (pf, prop, none); continue
       let (srcKind, αNorm) ← classifySrc α
       let mut fieldIdx? : Option Nat := none
@@ -332,32 +372,33 @@ def castToField : GlobalPreprocessor where
             fieldIdx? := some idx
           else
             seenTypes := seenTypes.push (αNorm, none)
-      parsed := parsed.push (pf, prop, some (rel, srcKind, fieldIdx?, a, b))
+      parsed := parsed.push (pf, prop, some (rel, inst?, srcKind, fieldIdx?, a, b))
     if fields.isEmpty then return l
     let mut st : PushCastState := {}
     let mut out : Array Expr := Array.mkEmpty parsed.size
-    let mut castable : Array (SrcKind × Ineq × Expr × Expr × Expr) := #[]
+    let mut castable : Array (SrcKind × Ineq × Option Expr × Expr × Expr × Expr) := #[]
     for (pf, prop, info?) in parsed do
       match info? with
       | none => out := out.push pf
-      | some (rel, srcKind, fieldIdx?, a, b) =>
-        let mut pf' := pf; let mut rel' := rel; let mut a' := a; let mut b' := b
+      | some (rel, inst?, srcKind, fieldIdx?, a, b) =>
+        let mut pf' := pf; let mut rel' := rel; let mut inst'? := inst?
+        let mut a' := a; let mut b' := b
         if let some idx := fieldIdx? then
-          let (pNew, rNew, aNew, bNew, st') ←
-            pushCastsFast st false fields[idx]!.info.isRat pf prop rel a b
-          pf' := pNew; rel' := rNew; a' := aNew; b' := bNew; st := st'
+          let info := fields[idx]!.info
+          let (pNew, rNew, iNew, aNew, bNew, st') ←
+            pushCastsFast st false info.isRat info.type pf prop rel inst? a b
+          pf' := pNew; rel' := rNew; inst'? := iNew; a' := aNew; b' := bNew; st := st'
         out := out.push pf'
         if srcKind != .other then
-          castable := castable.push (srcKind, rel', a', b', pf')
+          castable := castable.push (srcKind, rel', inst'?, a', b', pf')
     let mut cast : Array Expr := Array.mkEmpty (fields.size * castable.size)
-    for i in [:fields.size] do
-      let mut fc := fields[i]!
-      for (srcKind, rel, a, b, pf) in castable do
-        let (res?, fc', st') ← castParsedComparison fc st false srcKind rel a b pf
+    for fc in fields do
+      let mut fc := fc
+      for (srcKind, rel, inst?, a, b, pf) in castable do
+        let (res?, fc', st') ← castParsedComparison fc st false srcKind rel inst? a b pf
         fc := fc'; st := st'
-        if let some (pf', _, _, _) := res? then
+        if let some (pf', _, _, _, _) := res? then
           cast := cast.push pf'
-      fields := fields.set! i fc
     return out.toList ++ cast.toList
 
 /-- Inserts `castToField` before `natToInt` in a list of preprocessors. When `natToInt` is absent,
@@ -388,9 +429,12 @@ private def isDefaultPreprocessors (pps : List GlobalBranchingPreprocessor) : Bo
   | _ => false
 
 /-- Pre-synthesized zero-TCI templates for `compWithZero` and `natCast_nonneg` in target field `K`,
-built once per field via `mkAppM` without positional `Expr` slicing. -/
+built once per field via `mkAppM` without positional `Expr` slicing, together with the canonical
+synthesized `LE`/`LT` instances for `K`. -/
 private structure FieldOps where
   info : FieldInfo
+  leInst : Expr
+  ltInst : Expr
   subLeTmpl : Expr       -- `#[a, b, h] ↦ Linarith.sub_nonpos_of_le h`
   subLtTmpl : Expr       -- `#[a, b, h] ↦ Linarith.sub_neg_of_lt h`
   subEqTmpl : Expr       -- `#[a, b, h] ↦ sub_eq_zero_of_eq h`
@@ -399,25 +443,33 @@ private structure FieldOps where
 private def mkFieldOps? (info : FieldInfo) : MetaM (Option FieldOps) := do
   let K := info.type
   try
-    let mkSub (relNm pfNm : Name) : MetaM Expr :=
+    let leInst ← synthInstance (← mkAppM ``LE #[K])
+    let ltInst ← synthInstance (← mkAppM ``LT #[K])
+    let mkSub (rel : Ineq) (pfNm : Name) : MetaM Expr :=
       withLocalDeclD `a K fun a =>
       withLocalDeclD `b K fun b => do
-        withLocalDeclD `h (← mkAppM relNm #[a, b]) fun h =>
+        let relProp ← match rel with
+          | .eq => mkAppM ``Eq #[a, b]
+          | .le => mkAppOptM ``LE.le #[some K, some leInst, some a, some b]
+          | .lt => mkAppOptM ``LT.lt #[some K, some ltInst, some a, some b]
+        withLocalDeclD `h relProp fun h =>
           return (← mkAppM pfNm #[h]).abstract #[a, b, h]
-    let subLeTmpl ← mkSub ``LE.le ``Linarith.sub_nonpos_of_le
-    let subLtTmpl ← mkSub ``LT.lt ``Linarith.sub_neg_of_lt
-    let subEqTmpl ← mkSub ``Eq ``sub_eq_zero_of_eq
+    let subLeTmpl ← mkSub .le ``Linarith.sub_nonpos_of_le
+    let subLtTmpl ← mkSub .lt ``Linarith.sub_neg_of_lt
+    let subEqTmpl ← mkSub .eq ``sub_eq_zero_of_eq
     let natNonnegPfTmpl ←
       withLocalDeclD `n (mkConst ``Nat) fun n => do
         let pf ← mkAppM ``Linarith.sub_nonpos_of_le #[← mkAppM ``Linarith.natCast_nonneg #[K, n]]
         return pf.abstract #[n]
-    return some { info, subLeTmpl, subLtTmpl, subEqTmpl, natNonnegPfTmpl }
+    return some { info, leInst, ltInst, subLeTmpl, subLtTmpl, subEqTmpl, natNonnegPfTmpl }
   catch _ => return none
 
-private def FieldOps.toCompZero (ops : FieldOps) (rel : Ineq) (a b pf : Expr) : Expr :=
+private def FieldOps.toCompZero? (ops : FieldOps) (rel : Ineq) (inst? : Option Expr)
+    (a b pf : Expr) : MetaM (Option Expr) := do
+  unless ← instCompat rel ops.leInst ops.ltInst inst? do return none
   let tmpl := match rel with
     | .le => ops.subLeTmpl | .lt => ops.subLtTmpl | .eq => ops.subEqTmpl
-  tmpl.instantiateRev #[a, b, pf]
+  return some (tmpl.instantiateRev #[a, b, pf])
 
 /-- Whether a top-level arithmetic expression in `K` has any denominator that `cancelDenoms`
 can cancel or rewrite. Avoids calling `CancelDenoms.derive` on purely symbolic divisions
@@ -485,6 +537,7 @@ private structure CandHyp where
   pf : Expr
   prop : Expr
   rel : Ineq
+  inst? : Option Expr
   a : Expr
   b : Expr
   kind : SrcKind -- `.other` means already in `K`; otherwise castable source type
@@ -530,19 +583,19 @@ private partial def collectCandHyps (info : FieldInfo) (splitConj : Bool)
         continue
       match ty'.not? with
       | some inner =>
-        let some (rel0, α, _, _) ← parseIneq? inner | continue
+        let some (rel0, α, _, _, _) ← parseIneq? inner | continue
         if rel0 == .eq then continue
         let some kind ← matchTargetOrCastable info α | continue
         let lemNm := if rel0 == .le then ``lt_of_not_ge else ``le_of_not_gt
         let some h' ← try? (mkAppM lemNm #[h]) | continue
         let tyNew ← inferType h'
-        let some (rel, _, a, b) ← parseIneq? tyNew | continue
-        let cand := { pf := h', prop := tyNew, rel, a, b, kind }
+        let some (rel, _, inst?, a, b) ← parseIneq? tyNew | continue
+        let cand := { pf := h', prop := tyNew, rel, inst?, a, b, kind }
         if kind == .other then nativeK := nativeK.push cand else castable := castable.push cand
       | none =>
-        let some (rel, α, a, b) ← parseIneq? ty | continue
+        let some (rel, α, inst?, a, b) ← parseIneq? ty | continue
         let some kind ← matchTargetOrCastable info α | continue
-        let cand := { pf := h, prop := ty, rel, a, b, kind }
+        let cand := { pf := h, prop := ty, rel, inst?, a, b, kind }
         if kind == .other then nativeK := nativeK.push cand else castable := castable.push cand
   return (nativeK, castable)
 
@@ -627,23 +680,27 @@ private def solveFieldGoals (cfg : LinarithConfig) (nonlinear : Bool) (only : Bo
         let mut st := pushSt
         let mut ts := terms
         for c in cs do
-          let (pf', rel', a', b', st') ← pushCastsFast st true info.isRat c.pf c.prop c.rel c.a c.b
+          let (pf', rel', inst'?, a', b', st') ←
+            pushCastsFast st true info.isRat info.type c.pf c.prop c.rel c.inst? c.a c.b
           st := st'
-          let pf1 ← cancelDenomsFast a' b' (ops.toCompZero rel' a' b' pf')
-          out := out.push pf1
-          ts := ts.push (a', b')
+          if let some pf0 ← ops.toCompZero? rel' inst'? a' b' pf' then
+            let pf1 ← cancelDenomsFast a' b' pf0
+            out := out.push pf1
+            ts := ts.push (a', b')
         return (out, st, ts)
       let (nativeLocalPfs, pushSt1, sharedTerms1) ← pushNative natLoc pushSt sharedTerms
       let (nativeArgPfs, pushSt2, sharedTerms2) ← pushNative natArg pushSt1 sharedTerms1
       pushSt := pushSt2; sharedTerms := sharedTerms2
       let mut castPfs : Array Expr := Array.mkEmpty (castLoc.size + castArg.size)
       for c in castLoc ++ castArg do
-        let (res?, fc', st') ← castParsedComparison fc pushSt true c.kind c.rel c.a c.b c.pf
+        let (res?, fc', st') ←
+          castParsedComparison fc pushSt true c.kind c.rel c.inst? c.a c.b c.pf
         fc := fc'; pushSt := st'
-        if let some (pf', rel', a', b') := res? then
-          let pf1 ← cancelDenomsFast a' b' (ops.toCompZero rel' a' b' pf')
-          castPfs := castPfs.push pf1
-          sharedTerms := sharedTerms.push (a', b')
+        if let some (pf', rel', inst'?, a', b') := res? then
+          if let some pf0 ← ops.toCompZero? rel' inst'? a' b' pf' then
+            let pf1 ← cancelDenomsFast a' b' pf0
+            castPfs := castPfs.push pf1
+            sharedTerms := sharedTerms.push (a', b')
       return (some ops, nativeLocalPfs, nativeArgPfs, castPfs, sharedTerms, pushSt.ctx?)
   let some ops := ops? | return false
   let mut cachedCtx? := pushCtx?
@@ -654,11 +711,12 @@ private def solveFieldGoals (cfg : LinarithConfig) (nonlinear : Bool) (only : Bo
         | some v =>
           let vProp ← inferType v
           let vProp ← if vProp.hasExprMVar then instantiateMVars vProp else pure vProp
-          let some (rel0, _, a0, b0) ← parseIneq? vProp | return (false, cachedCtx?)
+          let some (rel0, _, inst0?, a0, b0) ← parseIneq? vProp | return (false, cachedCtx?)
           let pushSt : PushCastState := { ctx? := cachedCtx?, state := {} }
-          let (vPf', rel', a', b', st') ←
-            pushCastsFast pushSt true info.isRat v vProp rel0 a0 b0
-          let pf1 ← cancelDenomsFast a' b' (ops.toCompZero rel' a' b' vPf')
+          let (vPf', rel', inst'?, a', b', st') ←
+            pushCastsFast pushSt true info.isRat info.type v vProp rel0 inst0? a0 b0
+          let some pf0 ← ops.toCompZero? rel' inst'? a' b' vPf' | return (false, st'.ctx?)
+          let pf1 ← cancelDenomsFast a' b' pf0
           pure (some pf1, some (a', b'), st'.ctx?)
       -- Exact `castToField` + `linarith` forward order:
       -- `nonnegs ++ nativeLocals ++ [goal] ++ nativeArgs ++ castable`.
@@ -708,8 +766,9 @@ private partial def findOrderedFields (splitConj : Bool) (hyps : List Expr) :
       if splitConj && ty0.isAppOfArity ``And 2 then
         work := ty0.appFn!.appArg! :: ty0.appArg! :: work
         continue
-      let ty' := match ty0.not? with | some p => p | none => ty0
-      let some (_, α, _, _) ← parseIneq? ty' | continue
+      let (isNeg, ty') := match ty0.not? with | some p => (true, p) | none => (false, ty0)
+      let some (rel, α, _, _, _) ← parseIneq? ty' | continue
+      if isNeg && rel == .eq then continue
       let (srcKind, αNorm) ← classifySrc α
       if srcKind != .other && srcKind != .rat then continue
       if seen.any (· == αNorm) then continue
@@ -748,8 +807,10 @@ private def tryFastCastLinarith (nonlinear : Bool) (only : Bool) (args : List Ex
             let probe ← if only then pure args else pure (args ++ (← getLocalHyps).toList)
             let fields ← findOrderedFields cfg.splitHypotheses probe
             for info in fields do
+              let stField ← saveState
               if ← solveFieldGoals cfg nonlinear only args info g'' [(g'', none)] then
                 return true
+              stField.restore
             return false
     if ok then return true
     st0.restore

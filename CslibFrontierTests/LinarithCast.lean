@@ -254,6 +254,37 @@ example (a b : ℕ) (q : ℚ) (hq : ((a + b : ℕ) : ℚ) ≤ q) (x : ℝ) (hx :
      Mathlib.Tactic.Linarith.castToField,
      Mathlib.Tactic.Linarith.compWithZero] })
 
+-- Non-canonical `LE ℝ` and `LE ℕ` hypotheses are ignored cleanly (never instantiated into canonical
+-- templates) in both `cast_linarith` and standalone `castToField`.
+example (a b : ℕ) (h : a ≤ b) (x : ℝ) (hx : x ≤ a) : x ≤ (b : ℝ) + 1 := by
+  have hbadR : @LE.le ℝ ⟨fun _ _ => True⟩ 1 0 := trivial
+  have hbadN : @LE.le ℕ ⟨fun _ _ => True⟩ 1 0 := trivial
+  fail_if_success cast_linarith only [hbadR]
+  fail_if_success cast_linarith only [hbadN]
+  fail_if_success linarith (config := { preprocessors :=
+    [Mathlib.Tactic.Linarith.filterComparisons,
+     Mathlib.Tactic.Linarith.castToField,
+     Mathlib.Tactic.Linarith.compWithZero] }) only [hbadR, hbadN]
+  assert_fast cast_linarith
+
+example (a b : ℕ) (h : a ≤ b) (x : ℝ) (hx : x ≤ a) : x ≤ (b : ℝ) + 1 := by
+  have hbadR : @LE.le ℝ ⟨fun _ _ => True⟩ 1 0 := trivial
+  have hbadN : @LE.le ℕ ⟨fun _ _ => True⟩ 1 0 := trivial
+  linarith (config := { preprocessors :=
+    [Mathlib.Tactic.Linarith.filterComparisons,
+     Mathlib.Tactic.Linarith.castToField,
+     Mathlib.Tactic.Linarith.compWithZero] }) [hbadR, hbadN, h, hx]
+
+example : @LE.le ℝ ⟨fun _ _ => True⟩ 1 0 := by
+  fail_if_success cast_linarith
+  trivial
+
+-- Disequality `x ≠ y` in an unrelated field does not disrupt `False`-goal field selection.
+example (x y : ℝ) (hne : x ≠ y) (a b : ℕ) (h : a < b) (q : ℚ) (h₁ : (b : ℚ) ≤ q) (h₂ : q < a + 1) :
+    False := by
+  have _ := hne
+  assert_fast cast_linarith
+
 /-! ### Failures and other types -/
 
 -- A nonlinear fact about the naturals is not derived.
