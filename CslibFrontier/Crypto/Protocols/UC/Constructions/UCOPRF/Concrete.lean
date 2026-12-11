@@ -342,7 +342,7 @@ theorem compose_oprf_dummy_indistinguishableWithin_of_badDummy
         (ucGame (UC.compose ρ (foprf gen outBits).toProtocol) (hybridSim (oprfSim F outBits)))
         Within (fun κ r => ε κ (mapRes κ r)) := by
   refine ⟨fun κ C => hybridSim_isBounded_at
-      (fun C' => by simpa only [Polynomial.eval_C] using oprfSim_polyBounded F outBits κ C') C,
+      (by simpa only [Polynomial.eval_C] using oprfSim_polyBounded F outBits κ C),
     fun κ r test hw => ?_⟩
   by_cases h0 : (0 : Fin 2) ∈ test.corrupted
   · exact (compose_oprf_serverCorrupt_dummy_indistinguishableWithin F gen outBits ρ Within

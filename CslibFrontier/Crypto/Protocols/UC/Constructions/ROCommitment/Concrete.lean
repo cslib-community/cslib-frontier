@@ -247,7 +247,7 @@ theorem roCommitHybrid_compose_dummy_indistinguishableWithin {NQ NR : Type} {Res
         roCommitConcreteDummyError saltBits outBits κ (ucAbsorbBound (qZ κ r) (qS_ro κ + 1))) := by
   have h1 := compose_dummy_indistinguishableWithin (roCommitHybrid_isBounded saltBits) h_ro
   have h2 := roCommit_indistinguishableWithin saltBits outBits (hybridSim S_ro)
-    (fun κ => qS_ro κ + 1) (fun κ => hybridSim_isBounded_at (hS_ro κ)) ucWithinCalls
+    (fun κ => qS_ro κ + 1) (fun κ C => hybridSim_isBounded_at (hS_ro κ C)) ucWithinCalls
     (fun _ q => q) (fun _ _ _ h => h)
   exact (h1.trans h2).of_within qZ hW
 
