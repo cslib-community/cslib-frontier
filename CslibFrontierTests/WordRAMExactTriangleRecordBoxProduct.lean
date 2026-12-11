@@ -6,7 +6,7 @@ Authors: Erik Demaine
 
 -- upstream: local-only (tests)
 
-import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordBoxProduct.Patch
+import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordBoxProduct
 
 /-!
 # Actual threshold patch prefix at positive-block geometry

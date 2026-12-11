@@ -138,11 +138,12 @@ private theorem threeRule_update (b : Unit → Fin 3 → ℝ) (a : Fin 3) :
 `Mechanism` model. The allocation recovers the three distinct valuation vectors, and every
 on-domain payment lies in `[-1, 1]`. -/
 example : ∃ p : (Unit → Fin 3 → ℝ) → Unit → ℝ,
-    (⟨threeRule, p⟩ : Cslib.GameTheory.Mechanism Unit (Fin 3)).IsDSICOn
+    Cslib.GameTheory.Mechanism.IsDSICOn (⟨threeRule, p⟩ : Cslib.GameTheory.Mechanism Unit (Fin 3))
       (fun _ => Set.range threeGain) ∧
     ∀ i b, (∀ j, b j ∈ Set.range threeGain) → -1 ≤ p b i ∧ p b i ≤ 1 := by
   suffices h : ∃ p : (Unit → Fin 3 → ℝ) → Unit → ℝ,
-      (⟨threeRule, p⟩ : Cslib.GameTheory.Mechanism Unit (Fin 3)).IsApproxDSICOn
+      Cslib.GameTheory.Mechanism.IsApproxDSICOn
+        (⟨threeRule, p⟩ : Cslib.GameTheory.Mechanism Unit (Fin 3))
         (fun _ => Set.range threeGain) 0 ∧
       ∀ i b, (∀ j, b j ∈ Set.range threeGain) → -1 ≤ p b i ∧ p b i ≤ 1 by
     obtain ⟨p, hp, hb⟩ := h

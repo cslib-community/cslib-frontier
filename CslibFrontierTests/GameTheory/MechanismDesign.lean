@@ -246,11 +246,6 @@ example : ∃ f : (Fin 3 → Option (Fin 3) → ℝ) → Option (Fin 3), Mechani
 example : winner ![(3 : ℝ), 5, 4] = some 1 :=
   winner_eq_some vickrey_three_bids.1
 
-/-- A single-parameter mechanism is its general form on linear valuations of allocation
-vectors. -/
-example : (mechanism (ι := Fin 3)).toMechanism.toSingleParameter id = mechanism :=
-  Mechanism.toSingleParameter_toMechanism _
-
 end VickreyVCG
 
 /-! ### Knapsack auctions -/
@@ -325,9 +320,9 @@ theorem step3_switch_witness :
   have hir := mechanism_isIR weights2 1
   have hnorm := mechanism_isNormalized weights2 1
   have hfeas := allocation_mem_knapsackFeasible (fun i => (weights2_pos i).le) zero_le_one bids2
-  have hdb01 : MultiUnit.Beats (fun i => bids2 i / weights2 i) 0 1 :=
+  have hdb01 : Cslib.GameTheory.PriorityOrder.Beats (fun i => bids2 i / weights2 i) 0 1 :=
     Or.inl (by norm_num [weights2, bids2])
-  have hndb10 : ¬ MultiUnit.Beats (fun i => bids2 i / weights2 i) 1 0 := by
+  have hndb10 : ¬ Cslib.GameTheory.PriorityOrder.Beats (fun i => bids2 i / weights2 i) 1 0 := by
     rintro (h | ⟨h, _⟩) <;> norm_num [weights2, bids2] at h
   have hdp0 : densityPrefix weights2 bids2 0 = {0} := by
     ext j; match j with

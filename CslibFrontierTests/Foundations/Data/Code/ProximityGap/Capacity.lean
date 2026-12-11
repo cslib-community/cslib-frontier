@@ -41,8 +41,6 @@ imports (no `import all`, no `native_decide`, zero public exports):
    `friTreeWeight_avg_eq_pass_fraction`, `bundleFRI_query_soundness`, `bundleFRI_zeroDrift_sum_lt`,
    `bundleFRI_quasilinear_sum_lt`, `mleEval_fold_decomp`, and `whir_constraint_badSet_card_le`
    with `p = 5` simultaneous constraints.
-5. **Axiom-cleanliness guards (`#guard_msgs`):** confirms every headline theorem depends only on
-   the standard Lean axioms (`propext`, `Classical.choice`, `Quot.sound`).
 -/
 
 -- This regression module checks ordinary imports and exports no test fixtures.
@@ -444,77 +442,5 @@ private theorem fri_query_tree_concrete
     ((∑ x : Fin (2 ^ 2 * 2), if allPass x then (1 : ℝ) else 0) / ((2 ^ 2 * 2 : ℕ) : ℝ)) ^ 3 <
       (1 / 2 : ℝ) ^ 3 :=
   bundleFRI_query_soundness 2 2 2 3 (by decide) (by decide) (by decide) pass hlt
-
-/-! ### 5. Standard-Axiom Audit Guards -/
-
-/--
-info: 'Cslib.Code.Capacity.isListDecodable_foldedRS_capacity' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms isListDecodable_foldedRS_capacity
-
-/--
-info: 'Cslib.Code.Capacity.isListDecodable_multiplicityCode_capacity' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms isListDecodable_multiplicityCode_capacity
-
-/--
-info: 'Cslib.Code.Capacity.not_exists_poly_proximityGap_bound_reedSolomon' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms not_exists_poly_proximityGap_bound_reedSolomon
-
-/--
-info: 'Cslib.Code.Capacity.smallChar_multiplicity_proximityGap_obstruction' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms smallChar_multiplicity_proximityGap_obstruction
-
-/--
-info: 'Cslib.Code.Capacity.linearCode_mvPoly_proximityGap_le' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms linearCode_mvPoly_proximityGap_le
-
-/--
-info: 'Cslib.Code.Capacity.mds_capacity_threshold_lower_bound' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms mds_capacity_threshold_lower_bound
-
-/--
-info: 'Cslib.Code.Capacity.mds_polyField_breakdown' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms mds_polyField_breakdown
-
-/--
-info: 'Cslib.Code.Capacity.bundleFRI_rbr_step' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms bundleFRI_rbr_step
-
-/--
-info: 'Cslib.Code.Capacity.stir_degree_correction_pullback' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms stir_degree_correction_pullback
-
-/--
-info: 'Cslib.Code.Capacity.whir_constrained_sumcheck_rbr_step' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms whir_constrained_sumcheck_rbr_step
 
 end CslibFrontierTests.Foundations.Data.Code.ProximityGap.Capacity

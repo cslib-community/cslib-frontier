@@ -1097,7 +1097,7 @@ open Cslib.PCP Cslib.PCP.Encoded UniqueGames.Propagation
 variable {α : Type}
 
 /-- The yes-instances of `GapUniqueGames α 1 s` are the satisfiable unique games. -/
-theorem mem_yes_gapUniqueGames_one_iff [DecidableEq α] [Nonempty α] {s : ℝ}
+theorem mem_yes_gapUniqueGames_one_iff [DecidableEq α] {s : ℝ}
     {g : Graph (α → α)} :
     g ∈ (GapUniqueGames α 1 s).yes ↔
       IsUniqueGame g ∧ (g.toGraph permutationEval).Satisfiable := by

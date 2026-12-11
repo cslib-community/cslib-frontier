@@ -7,11 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Foundations.Data.ZMod.SumOfTwoSquares
+import CslibFrontier.Foundations.Data.ZMod.Basic
 import Mathlib.Data.Nat.Prime.Basic
 
 /-!
-# Tests for `CslibFrontier.Foundations.Data.ZMod.SumOfTwoSquares`
+# Tests for `CslibFrontier.Foundations.Data.ZMod.Basic`
 
 Concrete witnesses at `p = 3` and `p = 7` for `ZMod.sq_add_sq_eq_zero_iff`,
 `ZMod.card_sq_add_sq_eq_zero`, and `ZMod.card_sq_add_sq_eq_of_ne_zero`, and zero-`Real`

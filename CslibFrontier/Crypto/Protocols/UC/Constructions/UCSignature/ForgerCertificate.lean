@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.Certificates
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -290,19 +291,6 @@ private theorem isOraclePPTOn_sigForgeWord (S : WordSignatureScheme) :
 
 /-! ### The activation of the family is the word-level activation -/
 
-/-- Unfold one activation of `sigForgeFamily` and its lowering to words. -/
-local macro "forge_step" : tactic => `(tactic|
-  simp only [sigForgeFamily, Machine.comp, HybridFunctionality.toMachine, sigHybrid,
-    sigForgeResource, sigForgeMachine, StateT.run, Machine.runFrom_bind,
-    Machine.runFrom_query, Machine.runFrom_pure, Option.isSome_none, Option.isSome_some,
-    Bool.false_eq_true, ↓reduceIte, ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure,
-    ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, ProbOracleComp.simulate_map,
-    WordInterface.lowerQuery, sigOracleInterface, map_pure, map_bind,
-    map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_def, Equiv.prodAssoc_apply,
-    tickWord, sigForgeTickKeyGen, sigForgeNeedsSign, sigForgeAfterSign, sigForgeTickVerify,
-    Bool.not_false, Bool.not_true, Bool.and_true, Bool.true_and,
-    Bool.and_false, Bool.false_and, Bool.and_self, Option.getD_some])
-
 /-- A party input to `sigForgeFamily S`, lowered to words and re-encoded, is `sigForgeOnInput`. -/
 private theorem lowerWith_sigForge_party (S : WordSignatureScheme) (κ : ℕ) (C : Finset (Fin 2))
     (limit : ℕ) (i : Fin 2) (x : SigInput) (s : ForgeFull) :
@@ -313,11 +301,9 @@ private theorem lowerWith_sigForge_party (S : WordSignatureScheme) (κ : ℕ) (C
       pure (sigPartyPort.reply (sigForgeOnInput i x s).1,
         encForgeFull (sigForgeOnInput i x s).2) := by
   obtain ⟨p, pk, f⟩ := s
-  simp only [ForgeFull.toTuple, sigForgeFamily, Machine.comp, HybridFunctionality.toMachine,
-    sigHybrid, sigForgeResource, sigForgeMachine, StateT.run, Machine.runFrom_bind,
-    Machine.runFrom_query, Machine.runFrom_pure, map_pure, pure_bind,
-    ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure, sigForgeOnInput]
-  rfl
+  uc_norm [ForgeFull.toTuple, sigForgeFamily, Machine.comp, HybridFunctionality.toMachine,
+    sigHybrid, sigForgeResource, sigForgeMachine, StateT.run, ProbOracleComp.lowerWith,
+    ProbOracleComp.simulate_pure, sigForgeOnInput]
 
 /-- A scheduling query to `sigForgeFamily S`, lowered to words and re-encoded, is `tickWord`. -/
 private theorem lowerWith_sigForge_tick (S : WordSignatureScheme) (κ : ℕ) (C : Finset (Fin 2))
@@ -328,14 +314,20 @@ private theorem lowerWith_sigForge_tick (S : WordSignatureScheme) (κ : ℕ) (C 
         (((sigForgeFamily S κ C).handle (Sum.inr t)).run s.toTuple) =
       tickWord S limit s t := by
   obtain ⟨⟨kp, ps, so, pv, vo⟩, pk, ⟨reg, signed, latch⟩⟩ := s
-  dsimp only [ForgeFull.toTuple]
+  dsimp only [ForgeFull.toTuple, sigForgeFamily, Machine.comp, HybridFunctionality.toMachine,
+    sigHybrid, sigForgeResource, sigForgeMachine, StateT.run, ProbOracleComp.lowerWith, tickWord]
   rcases t with _ | _ | _
-  · cases kp <;> forge_step <;> rfl
+  · cases kp <;>
+      uc_norm [ProbOracleComp.simulate_pure, sigForgeTickKeyGen]
   · rcases ps with _ | msg
-    · forge_step
-      rfl
-    · rcases latch with _ | l <;> cases reg <;> forge_step <;> rfl
-  · rcases pv with _ | ⟨pk', msg, sig⟩ <;> forge_step <;> rfl
+    · uc_norm [ProbOracleComp.simulate_pure, sigForgeNeedsSign]
+    · rcases latch with _ | l <;> cases reg <;>
+        uc_norm [ProbOracleComp.simulate_pure, ProbOracleComp.simulate_bind,
+          ProbOracleComp.simulate_query, ProbOracleComp.simulate_map, WordInterface.lowerQuery,
+          sigOracleInterface, Equiv.prodAssoc_apply, sigForgeNeedsSign, sigForgeAfterSign,
+          Option.getD_some, Bool.false_eq_true, ↓reduceIte]
+  · rcases pv with _ | ⟨pk', msg, sig⟩ <;>
+      uc_norm [ProbOracleComp.simulate_pure, sigForgeTickVerify]
 
 /-- A word activation of `sigForgeFamily S` under `sigForgeCodec` is `sigForgeWord S`. -/
 private theorem wordHandle_sigForge (S : WordSignatureScheme) (p : PPTParam 2)

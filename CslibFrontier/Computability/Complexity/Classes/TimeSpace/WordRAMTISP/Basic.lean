@@ -37,7 +37,6 @@ import CslibFrontier.Computability.WordRAM.Compile
 import CslibFrontier.Computability.WordRAM.MapOp
 import CslibFrontier.Computability.WordRAM.OfTuring.Space
 import CslibFrontier.Computability.WordRAM.SymbolicExec
-import CslibFrontier.Computability.WordRAM.Width
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.Nat.LogRpow
 import CslibFrontier.Tactic.EncLen
@@ -393,8 +392,6 @@ private def liftCond (c : Cond r) : Cond (r + 1) :=
   | .eq i j => .eq i.castSucc j.castSucc
   | .lt i j => .lt i.castSucc j.castSucc
 
-private def negOutReg (r : ℕ) : Fin (r + 1) := ⟨r, Nat.lt_succ_self r⟩
-
 private def negateInstr (base : ℕ) : Instr B r → Instr B (r + 1)
   | .op o => .op (liftOp o)
   | .jump k => .jump k
@@ -403,69 +400,48 @@ private def negateInstr (base : ℕ) : Instr B r → Instr B (r + 1)
   | .rand d s => .rand d.castSucc s.castSucc
 
 private def negGadget (base : ℕ) (i : Fin r) : Program B (r + 1) :=
-  [ .op (.const (negOutReg r) 0),
-    .branch (.eq i.castSucc (negOutReg r)) (base + 5 * i.val + 3),
-    .halt (negOutReg r),
-    .op (.const (negOutReg r) 1),
-    .halt (negOutReg r) ]
+  [ .op (.const (Fin.last r) 0),
+    .branch (.eq i.castSucc (Fin.last r)) (base + 5 * i.val + 3),
+    .halt (Fin.last r),
+    .op (.const (Fin.last r) 1),
+    .halt (Fin.last r) ]
 
 private def negateProgram (p : Program B r) : Program B (r + 1) :=
   p.map (negateInstr p.length) ++ (List.finRange r).flatMap (negGadget p.length)
 
-private def liftRegs (regs : Fin r → ℕ) (extra : ℕ) : Fin (r + 1) → ℕ :=
-  fun i => if h : i.val < r then regs ⟨i.val, h⟩ else extra
-
 private def liftData (d : Data r) (extra : ℕ) : Data (r + 1) :=
-  ⟨liftRegs d.regs extra, d.mem⟩
+  ⟨Fin.snoc d.regs extra, d.mem⟩
 
 private def liftState (s : State r) (extra : ℕ) : State (r + 1) :=
   ⟨s.pc, liftData s.data extra⟩
-
-private theorem liftRegs_castSucc (regs : Fin r → ℕ) (extra : ℕ) (i : Fin r) :
-    liftRegs regs extra i.castSucc = regs i := by
-  simp [liftRegs, i.isLt]
-
-private theorem liftRegs_update_castSucc (regs : Fin r → ℕ) (extra : ℕ) (d : Fin r) (v : ℕ) :
-    Function.update (liftRegs regs extra) d.castSucc v =
-      liftRegs (Function.update regs d v) extra := by
-  funext i
-  by_cases hi : i.val < r
-  · have hcast : i = (⟨i.val, hi⟩ : Fin r).castSucc := Fin.ext rfl
-    by_cases hid : i = d.castSucc
-    · subst hid
-      simp [liftRegs, d.isLt]
-    · have hne : (⟨i.val, hi⟩ : Fin r) ≠ d := fun h => hid (by rw [hcast, h])
-      simp [Function.update_of_ne hid, Function.update_of_ne hne, liftRegs, hi]
-  · have hid : i ≠ d.castSucc := fun h => hi (h ▸ d.isLt)
-    simp [Function.update_of_ne hid, liftRegs, hi]
 
 private theorem eval_liftOp {w : ℕ} {o : Op B r} {x y : Data r} {extra : ℕ}
     (h : o.eval w x = some y) : (liftOp o).eval w (liftData x extra) = some (liftData y extra) := by
   cases o with
   | const d v =>
     obtain ⟨hv, rfl⟩ := Data.put_eq_some.mp h
-    simp [liftOp, Op.eval, Data.put_of_fits hv, Data.set, liftData, liftRegs_update_castSucc]
+    simp [liftOp, Op.eval, Data.put_of_fits hv, Data.set, liftData]
   | copy d s =>
     cases h
-    simp [liftOp, Op.eval, Data.set, liftData, liftRegs_castSucc, liftRegs_update_castSucc]
+    simp [liftOp, Op.eval, Data.set, liftData]
   | alu f d args =>
     obtain ⟨v, hv, hfit, rfl⟩ := Op.eval_alu_eq_some.mp h
     refine Op.eval_alu_eq_some.mpr ⟨v, ?_, hfit, ?_⟩
     · convert hv using 1
       congr 1
       funext k
-      simp [liftData, liftRegs_castSucc]
-    · simp [Data.set, liftData, liftRegs_update_castSucc]
+      simp [liftData]
+    · simp [Data.set, liftData]
   | load d a =>
     cases h
-    simp [liftOp, Op.eval, Data.set, liftData, liftRegs_castSucc, liftRegs_update_castSucc]
+    simp [liftOp, Op.eval, Data.set, liftData]
   | store a s =>
     cases h
-    simp [liftOp, Op.eval, Data.write, liftData, liftRegs_castSucc]
+    simp [liftOp, Op.eval, Data.write, liftData]
 
 private theorem holds_liftCond {c : Cond r} {x : Data r} {extra : ℕ} :
     (liftCond c).Holds (liftData x extra) ↔ c.Holds x := by
-  cases c <;> simp [liftCond, Cond.Holds, liftData, liftRegs_castSucc]
+  cases c <;> simp [liftCond, Cond.Holds, liftData]
 
 private theorem negateProgram_getElem?_lt (p : Program B r) {pc : ℕ} (hpc : pc < p.length) :
     (negateProgram p)[pc]? = (p[pc]?).map (negateInstr p.length) := by
@@ -537,7 +513,7 @@ private theorem runsInWriteSet_negateProgram {w n : ℕ} {p : Program B r} {W : 
               dsimp only [liftState]
               rw [hneg_at, hp]
               simp only [Option.map_some, negateInstr]
-              cases o <;> simp [liftOp, Op.probes, Probe.writes, liftData, liftRegs_castSucc]
+              cases o <;> simp [liftOp, Op.probes, Probe.writes, liftData]
             rwa [hpr]
       | jump target =>
         simp only [Outcome.next.injEq] at hstep
@@ -567,8 +543,8 @@ private theorem executesInWriteSpace_negateProgram {w v n : ℕ} {p : Program B 
   have hinit_eq : liftState (State.init input : State r) 0 = State.init input := by
     ext j
     · rfl
-    · simp only [liftState, liftData, liftRegs, State.init, Data.init]
-      split <;> rfl
+    · exact Fin.lastCases (by simp [liftState, liftData, State.init, Data.init])
+        (fun _ => by simp [liftState, liftData, State.init, Data.init]) j
     · rfl
   have hr' : RunsInWriteSet w (negateProgram p) W (.init input) (liftState t 0) m :=
     hinit_eq ▸ runsInWriteSet_negateProgram hr
@@ -583,76 +559,54 @@ private theorem executesInWriteSpace_negateProgram {w v n : ℕ} {p : Program B 
       subst hh
       have hpc_lt : t.pc < p.length := (List.getElem?_eq_some_iff.mp hp).1
       have hjump_at : (negateProgram p)[t.pc]? = some (.jump (p.length + 5 * i.val)) := by
-        rw [negateProgram_getElem?_lt p hpc_lt, hp]; rfl
+        rw [negateProgram_getElem?_lt p hpc_lt, hp]
+        rfl
       let base := p.length + 5 * i.val
-      have hg0 : (negateProgram p)[base]? = some (.op (.const (negOutReg r) 0)) := by
-        have h := negateProgram_gadget p i (off := 0) (by omega)
-        simp only [Nat.add_zero, negGadget, List.getElem?_cons_zero] at h
-        exact h
+      have hg0 : (negateProgram p)[base]? = some (.op (.const (Fin.last r) 0)) := by
+        simpa [negGadget] using negateProgram_gadget p i (off := 0) (by omega)
       have hg1 : (negateProgram p)[base + 1]? =
-          some (.branch (.eq i.castSucc (negOutReg r)) (base + 3)) :=
+          some (.branch (.eq i.castSucc (Fin.last r)) (base + 3)) :=
         negateProgram_gadget p i (off := 1) (by omega)
-      have hg2 : (negateProgram p)[base + 2]? = some (.halt (negOutReg r)) :=
+      have hg2 : (negateProgram p)[base + 2]? = some (.halt (Fin.last r)) :=
         negateProgram_gadget p i (off := 2) (by omega)
-      have hg3 : (negateProgram p)[base + 3]? = some (.op (.const (negOutReg r) 1)) :=
+      have hg3 : (negateProgram p)[base + 3]? = some (.op (.const (Fin.last r) 1)) :=
         negateProgram_gadget p i (off := 3) (by omega)
-      have hg4 : (negateProgram p)[base + 4]? = some (.halt (negOutReg r)) :=
+      have hg4 : (negateProgram p)[base + 4]? = some (.halt (Fin.last r)) :=
         negateProgram_gadget p i (off := 4) (by omega)
       let s₁ : State (r + 1) := ⟨base, liftData t.data 0⟩
-      have hstep1 : Next w (negateProgram p) (liftState t 0) s₁ := by
-        unfold Next step
-        dsimp only [liftState]
-        rw [hjump_at]
       have hr₁ : RunsInWriteSet w (negateProgram p) W (.init input) s₁ (m + 1) :=
-        .tail hr' hstep1 (by simp [probes, liftState, hjump_at, Probe.writes])
-      let d₂ : Data (r + 1) := (liftData t.data 0).set (negOutReg r) 0
+        .tail hr' (step_jump hjump_at) (by simp [probes, liftState, hjump_at, Probe.writes])
+      let d₂ : Data (r + 1) := (liftData t.data 0).set (Fin.last r) 0
       let s₂ : State (r + 1) := ⟨base + 1, d₂⟩
-      have hstep2 : Next w (negateProgram p) s₁ s₂ := by
-        unfold Next step
-        dsimp only [s₁]
-        rw [hg0]
-        simp [Op.eval, Data.put_of_fits (fits_zero w), s₂, d₂]
       have hr₂ : RunsInWriteSet w (negateProgram p) W (.init input) s₂ (m + 2) :=
-        .tail hr₁ hstep2 (by simp [probes, s₁, hg0, Op.probes, Probe.writes])
+        .tail hr₁
+          (step_op hg0 (by simp [Op.eval, Data.put_of_fits (fits_zero w), d₂, s₁]))
+          (by simp [probes, s₁, hg0, Op.probes, Probe.writes])
       have hi_reg : d₂.regs i.castSucc = t.data.regs i := by
-        have hne : i.castSucc ≠ negOutReg r := fun h => by
-          have := congrArg Fin.val h
-          simp [negOutReg] at this
-          omega
-        simp [d₂, Data.set, Function.update_of_ne hne, liftData, liftRegs_castSucc]
-      have hout_reg : d₂.regs (negOutReg r) = 0 := by simp [d₂, Data.set]
+        simp [d₂, Data.set, liftData]
+      have hout_reg : d₂.regs (Fin.last r) = 0 := by simp [d₂, Data.set]
       by_cases hv0 : t.data.regs i = 0
-      · have hbr : Next w (negateProgram p) s₂ ⟨base + 3, d₂⟩ := by
-          unfold Next step
-          dsimp only [s₂]
-          rw [hg1]
-          simp [Cond.Holds, hi_reg, hout_reg, hv0]
-        have hr₃ : RunsInWriteSet w (negateProgram p) W (.init input) ⟨base + 3, d₂⟩ (m + 3) :=
-          .tail hr₂ hbr (by simp [probes, s₂, hg1, Probe.writes])
-        let d₄ : Data (r + 1) := d₂.set (negOutReg r) 1
-        have hstep4 : Next w (negateProgram p) ⟨base + 3, d₂⟩ ⟨base + 4, d₄⟩ := by
-          unfold Next step
-          rw [hg3]
-          simp [Op.eval, Data.put_of_fits hw1, d₄]
+      · have hr₃ : RunsInWriteSet w (negateProgram p) W (.init input) ⟨base + 3, d₂⟩ (m + 3) :=
+          .tail hr₂
+            (by simpa [Next, s₂, Cond.Holds, hi_reg, hout_reg, hv0] using
+              step_branch (w := w) (s := s₂) hg1)
+            (by simp [probes, s₂, hg1, Probe.writes])
+        let d₄ : Data (r + 1) := d₂.set (Fin.last r) 1
         have hr₄ : RunsInWriteSet w (negateProgram p) W (.init input) ⟨base + 4, d₄⟩ (m + 4) :=
-          .tail hr₃ hstep4 (by simp [probes, hg3, Op.probes, Probe.writes])
+          .tail hr₃
+            (step_op hg3 (by simp [Op.eval, Data.put_of_fits hw1, d₄]))
+            (by simp [probes, hg3, Op.probes, Probe.writes])
         have hhalt4 : step w (negateProgram p) ⟨base + 4, d₄⟩ = .halt (1 - t.data.regs i) := by
-          unfold step
-          rw [hg4]
-          simp [d₄, Data.set, hv0]
+          simpa [d₄, Data.set, hv0] using step_halt (w := w) (s := ⟨base + 4, d₄⟩) hg4
         exact ⟨m + 5, by omega, ⟨base + 4, d₄⟩, m + 4, hr₄, hhalt4, rfl⟩
       · have hv1 : t.data.regs i = 1 := by omega
-        have hbr : Next w (negateProgram p) s₂ ⟨base + 2, d₂⟩ := by
-          unfold Next step
-          dsimp only [s₂]
-          rw [hg1]
-          simp [Cond.Holds, hi_reg, hout_reg, hv1]
         have hr₃ : RunsInWriteSet w (negateProgram p) W (.init input) ⟨base + 2, d₂⟩ (m + 3) :=
-          .tail hr₂ hbr (by simp [probes, s₂, hg1, Probe.writes])
+          .tail hr₂
+            (by simpa [Next, s₂, Cond.Holds, hi_reg, hout_reg, hv1] using
+              step_branch (w := w) (s := s₂) hg1)
+            (by simp [probes, s₂, hg1, Probe.writes])
         have hhalt3 : step w (negateProgram p) ⟨base + 2, d₂⟩ = .halt (1 - t.data.regs i) := by
-          unfold step
-          rw [hg2]
-          simp [hout_reg, hv1]
+          simpa [hout_reg, hv1] using step_halt (w := w) (s := ⟨base + 2, d₂⟩) hg2
         exact ⟨m + 4, by omega, ⟨base + 2, d₂⟩, m + 3, hr₃, hhalt3, rfl⟩
     | op o => cases ho : o.eval w t.data <;> simp [ho] at hh
     | _ => simp at hh
@@ -803,15 +757,8 @@ theorem RAMTISP_mono_of_le_mul_add {B : Basis} {t₁ t₂ s₁ s₂ : ℕ → �
   refine ⟨c * C + c, k, hk, r, p, fun a w hw hfit => ?_, hadm⟩
   obtain ⟨v, n, W, hex, hn, hW, hv, hiff⟩ := hp a w hw hfit
   dsimp only at hn hW ⊢
-  refine ⟨v, n, W, hex, hn.trans ?_, hW.trans ?_, hv, hiff⟩
-  · have h1 := Nat.mul_le_mul_left c (ht (enc a).length)
-    have h2 : (c * C + c) * t₂ (enc a).length + (c * C + c) =
-        c * (C * t₂ (enc a).length + C) + c * t₂ (enc a).length + c := by ring
-    omega
-  · have h1 := Nat.mul_le_mul_left c (hs (enc a).length)
-    have h2 : (c * C + c) * s₂ (enc a).length + (c * C + c) =
-        c * (C * s₂ (enc a).length + C) + c * s₂ (enc a).length + c := by ring
-    omega
+  exact ⟨v, n, W, hex, hn.trans (by nlinarith [ht (enc a).length]),
+    hW.trans (by nlinarith [hs (enc a).length]), hv, hiff⟩
 
 /-- `RAMTISP` is monotone in both time and space bounds. -/
 theorem RAMTISP_mono {B : Basis} {t₁ t₂ s₁ s₂ : ℕ → ℕ}
@@ -851,15 +798,9 @@ theorem compl_mem_RAMTISP {B : Basis} {t s : ℕ → ℕ} {A : Set α} (hA : A �
       exact Nat.mul_pos hk (Nat.succ_pos _)
     omega
   obtain ⟨n', hn', hex'⟩ := executesInWriteSpace_negateProgram (fits_one hw_pos.ne') hv hex
-  refine ⟨1 - v, n', W, hex', ?_, ?_, by omega, ?_⟩
-  · have h1 : (c + 4) * t (enc a).length + (c + 4) =
-        c * t (enc a).length + c + 4 * t (enc a).length + 4 := by ring
-    omega
-  · have h1 : (c + 4) * s (enc a).length + (c + 4) =
-        c * s (enc a).length + c + 4 * s (enc a).length + 4 := by ring
-    omega
-  · rw [Set.mem_compl_iff, ← hiff]
-    omega
+  refine ⟨1 - v, n', W, hex', by nlinarith, by nlinarith, by omega, ?_⟩
+  rw [Set.mem_compl_iff, ← hiff]
+  omega
 
 section OfTuringWriteSpace
 
@@ -1727,6 +1668,45 @@ private theorem ite_false_eq_true {b x : Bool} (h : (if b = true then x else fal
     b = true ∧ x = true := by
   cases b <;> simp_all
 
+/-- Unified composition-scaling lemma for quasilinear budgets `T D a`: composes
+`hf : TMCompO f encA encB T_f T_f` with `hg : TMCompO g encG encA (T D) (T D)` when `T_f (g a)`
+is bounded by `e_f a + c_n * (len a + 1) * (w_f a) ^ d`, with `e_f a ≤ K_l * T D' a + c_l` and
+`w_f a ≤ C * W a`. -/
+private theorem comp_of_pow_budget {γ α β : Type}
+    {encG : γ ↪ List Bool} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
+    {f : α → β} {g : γ → α} {T : ℕ → γ → ℕ} {T_f : α → ℕ} {len W e_f w_f : γ → ℕ}
+    {D d D' C c_n K_l c_l : ℕ}
+    (hC : 1 ≤ C) (hW : ∀ a, 1 ≤ W a) (hdD' : d ≤ D')
+    (hT_mono : ∀ a, T D a ≤ T D' a)
+    (hpow_T : ∀ a, (len a + 1) * (W a) ^ D' ≤ T D' a)
+    (hf : TMCompO f encA encB T_f T_f)
+    (hg : TMCompO g encG encA (T D) (T D))
+    (hTf : ∀ a, T_f (g a) ≤ e_f a + c_n * (len a + 1) * (w_f a) ^ d)
+    (he_f : ∀ a, e_f a ≤ K_l * T D' a + c_l)
+    (hw_f : ∀ a, w_f a ≤ C * W a) :
+    TMCompO (fun a => f (g a)) encG encB (T D') (T D') := by
+  refine weaken_same (T' := T D') (hf.comp hg)
+    (K_l + c_n * C ^ D' + c_l + 4) fun a => ?_
+  have h1 := hT_mono a
+  have h2 := he_f a
+  have h3 := hTf a
+  have h4 : (w_f a) ^ d ≤ C ^ D' * (W a) ^ D' :=
+    pow_scale_le_of_pos hC (hW a) hdD' (hw_f a)
+  have h5 : c_n * (len a + 1) * (w_f a) ^ d ≤ c_n * C ^ D' * T D' a :=
+    calc c_n * (len a + 1) * (w_f a) ^ d
+        ≤ c_n * (len a + 1) * (C ^ D' * (W a) ^ D') := Nat.mul_le_mul_left _ h4
+      _ = c_n * C ^ D' * ((len a + 1) * (W a) ^ D') := by ring
+      _ ≤ c_n * C ^ D' * T D' a := Nat.mul_le_mul_left _ (hpow_T a)
+  have h6 : (K_l + c_n * C ^ D' + c_l + 4) * (T D' a + 1) =
+      K_l * T D' a + c_n * C ^ D' * T D' a + c_l * T D' a + 4 * T D' a +
+      K_l + c_n * C ^ D' + c_l + 4 := by ring
+  omega
+
+private theorem length_encList_le_of_listMax {α : Type} (encA : α ↪ List Bool) (l : List α)
+    {b : ℕ} (hb : listMax (fun a => (encA a).length) l ≤ b) :
+    (encList encA l).length ≤ l.length * (2 * b + 1) :=
+  length_encList_le encA l fun _ ha => (le_listMax (f := fun a => (encA a).length) ha).trans hb
+
 end FlatWordRAMPrimitives
 
 section SparseSnapDecoder
@@ -1751,10 +1731,8 @@ theorem length_encRAMWriteEntry_le (w : ℕ) (e : RAMWriteEntry)
     (encRAMWriteEntry e).length ≤ 3 * w + 1 := by
   rw [encRAMWriteEntry_apply, encRAMWriteEntryFields, length_encProd]
   dsimp only
-  have h1 : (encNat e.addr).length ≤ w := by
-    rw [encNat_apply, Nat.size_eq_bits_len]; exact Nat.size_le.mpr ha
-  have h2 : (encNat e.val).length ≤ w := by
-    rw [encNat_apply, Nat.size_eq_bits_len]; exact Nat.size_le.mpr hv
+  have := length_encNat_le_of_lt_two_pow ha
+  have := length_encNat_le_of_lt_two_pow hv
   omega
 
 private theorem length_encRAMWriteEntry_decode_le (u : List Bool) :
@@ -1918,9 +1896,8 @@ theorem decodeFlatSparseSnap_enc {maxPC r w : ℕ} (s : FlatSparseSnap)
     simpa only [FlatSparseSnap.toRAMSparse, List.getD_eq_getElem?_getD,
       List.getElem?_eq_getElem hj, Option.getD_some] using hi
   have hregs_len : (encList encNat s.regs).length ≤ r * (2 * w + 1) + 4 := by
-    have hle := length_encList_le encNat s.regs (b := w) fun v hv => by
-      rw [encNat_apply, Nat.size_eq_bits_len]
-      exact Nat.size_le.mpr (hregs_fit v hv)
+    have hle := length_encList_le encNat s.regs (b := w) fun v hv =>
+      length_encNat_le_of_lt_two_pow (hregs_fit v hv)
     rw [hrlen] at hle
     omega
   have hpc_dec : ofBits (encNat s.pc) = s.pc := Nat.foldr_bit_bits s.pc
@@ -1934,15 +1911,7 @@ theorem decodeFlatSparseSnap_enc {maxPC r w : ℕ} (s : FlatSparseSnap)
     conv_rhs => rw [← List.map_id s.writes]
     exact List.map_congr_left fun e _ => decodeRAMWriteEntry_enc e
   have hws_len_le : s.writes.length ≤ (encFlatSparseSnap s).length := by
-    have hsub : ∀ l : List RAMWriteEntry, l.length ≤ (encList encRAMWriteEntry l).length := by
-      intro l
-      induction l with
-      | nil => simp
-      | cons _ _ ih =>
-        rw [encList_cons, List.length_append, length_delimit]
-        simp
-        omega
-    have hle := hsub s.writes
+    have hle := length_le_length_encList encRAMWriteEntry s.writes
     rw [henc, List.length_append, List.length_append]
     omega
   have hpf : prefilterFrames (3 * w + 2) (encFlatSparseSnap s).length
@@ -2014,6 +1983,49 @@ private theorem dec_prod {β γ : Type} {encB : β ↪ List Bool} {encC : γ ↪
 private theorem dec_const {β : Type} {encB : β ↪ List Bool} (b : β) (D : ℕ) :
     DecComp (fun _ => b) encB D :=
   dec_of_lin (MultiTapeTM.ComputableInO.const b)
+
+private theorem dec_ite {β : Type} {encB : β ↪ List Bool}
+    {c : (ℕ × ℕ) × (ℕ × List Bool) → Bool} {f g : (ℕ × ℕ) × (ℕ × List Bool) → β} {D : ℕ}
+    (hc : DecComp c encBool D) (hf : DecComp f encB D) (hg : DecComp g encB D) :
+    DecComp (fun q => if c q then f q else g q) encB D :=
+  weaken_same (hc.ite hf hg) 8 fun q => by
+    have h0 : (encDecSnapIn q).length ≤ decSnapT D q := Nat.le_add_right _ _
+    split_ifs <;> omega
+
+private theorem dec_w {D : ℕ} : DecComp (fun q => q.2.1) encNat D :=
+  dec_of_lin ((MultiTapeTM.ComputableInO.fst encNat encBits).comp_linear
+    (MultiTapeTM.ComputableInO.snd (encProd encNat encNat) (encProd encNat encBits)))
+
+private theorem dec_raw {D : ℕ} : DecComp (fun q => q.2.2) encBits D :=
+  dec_of_lin ((MultiTapeTM.ComputableInO.snd encNat encBits).comp_linear
+    (MultiTapeTM.ComputableInO.snd (encProd encNat encNat) (encProd encNat encBits)))
+
+private theorem dec_writesRaw {D : ℕ} :
+    DecComp (fun q => dropDelimited (dropDelimited q.2.2)) encBits D :=
+  (ComputableInDegree.of_dropDelimited (encIn := encBits) (encMid := encBits)
+    fun _ => rfl).inO_one.comp_linear
+    ((ComputableInDegree.of_dropDelimited (encIn := encBits) (encMid := encBits)
+      fun _ => rfl).inO_one.comp_linear dec_raw)
+
+private theorem decSnapW_mul_le_decSnapT {D : ℕ} (hD : 1 ≤ D)
+    (q : (ℕ × ℕ) × (ℕ × List Bool)) :
+    (q.2.2.length + 1) * decSnapW q ≤ decSnapT D q := by
+  rw [decSnapT_eq]
+  exact (Nat.mul_le_mul_left _ (Nat.le_self_pow (by omega : D ≠ 0) _)).trans (Nat.le_add_left _ _)
+
+private theorem dec_comp_pow {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
+    {f : α → β} {g : (ℕ × ℕ) × (ℕ × List Bool) → α} {T_f : α → ℕ}
+    {e_f w_f : (ℕ × ℕ) × (ℕ × List Bool) → ℕ} {D d D' C K_l c_l : ℕ}
+    (hC : 1 ≤ C) (hDD' : D ≤ D') (hdD' : d ≤ D')
+    (hf : TMCompO f encA encB T_f T_f) (hg : DecComp g encA D)
+    (hTf : ∀ q, T_f (g q) ≤ e_f q + (q.2.2.length + 1) * (w_f q) ^ d)
+    (he_f : ∀ q, e_f q ≤ K_l * decSnapT D' q + c_l)
+    (hw_f : ∀ q, w_f q ≤ C * decSnapW q) :
+    DecComp (fun q => f (g q)) encB D' :=
+  comp_of_pow_budget (T := decSnapT) (len := fun q => q.2.2.length) (W := decSnapW) (c_n := 1)
+    hC decSnapW_pos hdD' (decSnapT_mono hDD')
+    (fun q => by rw [decSnapT_eq]; exact Nat.le_add_left _ _) hf hg
+    (by simpa only [one_mul] using hTf) he_f hw_f
 
 private theorem dec_poly_of_W {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {g : (ℕ × ℕ) × (ℕ × List Bool) → α} {h : α → β} {D K k : ℕ}
@@ -2126,51 +2138,40 @@ private theorem listFoldl_inO_of_width {γ α σ : Type} [Inhabited α] [Inhabit
       (fun q => (encG q).length + ((xs q).length + 1) * (W q) ^ d) := by
   obtain ⟨df, hf⟩ := computableInO_listFoldl (encA := encA) (encS := encS) step hstep
   let D := df + 2
-  let K := C_st + 2
-  refine ⟨D, by omega, weaken_same (hf.comp (hinit.prod hxs)) (32 * K ^ D + 32 * C_st + 64)
-    fun q => ?_⟩
-  dsimp only [Function.comp_apply]
-  have hW1 := hW_pos q
-  have hM := hM_le q
-  have hmax_st : listMax (fun j =>
-      (encS (((xs q).take j).foldl (fun s a => step (s, a)) (init q))).length)
-      (List.range ((xs q).length + 1)) ≤ C_st * W q :=
-    listMax_le fun j _ => hst_bd q _ (by simp) fun a ha =>
-      le_listMax (f := fun a => (encA a).length) (List.mem_of_mem_take ha)
-  have hpow : (listMax (fun j =>
-      (encS (((xs q).take j).foldl (fun s a => step (s, a)) (init q))).length)
-      (List.range ((xs q).length + 1)) + listMax (fun a => (encA a).length) (xs q) + 1) ^ df ≤
-      K ^ D * (W q) ^ D :=
-    pow_scale_le_of_pos (by dsimp only [K]; omega) hW1 (by dsimp only [D]; omega)
-      (by dsimp only [K]; nlinarith)
-  have hinit_len : (encS (init q)).length ≤ C_st * W q := by
-    simpa only [List.foldl_nil] using hst_bd q [] (Nat.zero_le _) (fun _ h => by cases h)
-  have hpair_len : (encProd encS (encList encA) (init q, xs q)).length ≤
-      2 * (C_st * W q) + 1 + (encG q).length := by
+  let T (k : ℕ) (q : γ) : ℕ := (encG q).length + ((xs q).length + 1) * (W q) ^ k
+  have hprod : TMCompO (fun q => (init q, xs q)) encG (encProd encS (encList encA)) (T 2) (T 2) :=
+    weaken_same (T' := T 2) (hinit.prod hxs) 2 fun q => by
+      have hle : (W q) ^ 2 ≤ ((xs q).length + 1) * (W q) ^ 2 :=
+        Nat.le_mul_of_pos_left ((W q) ^ 2) (Nat.succ_pos (xs q).length)
+      dsimp only [T]
+      omega
+  refine ⟨D, by omega, comp_of_pow_budget (T := T) (len := fun q => (xs q).length) (W := W)
+    (d := df) (D' := D) (C := C_st + 2) (c_n := 1) (K_l := 2 * C_st + 1) (c_l := 1)
+    (by omega) hW_pos (by dsimp only [D]; omega)
+    (fun q => Nat.add_le_add_left
+      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (hW_pos q) (by dsimp only [D]; omega))) _)
+    (fun _ => Nat.le_add_left _ _) hf hprod
+    (fun _ => by simp only [one_mul]; exact le_rfl) (fun q => ?_) (fun q => ?_)⟩
+  · have hinit_len : (encS (init q)).length ≤ C_st * W q := by
+      simpa only [List.foldl_nil] using hst_bd q [] (Nat.zero_le _) (fun _ h => by cases h)
+    have hW_T : W q ≤ T D q :=
+      ((Nat.le_self_pow (by dsimp only [D]; omega : D ≠ 0) (W q)).trans
+        (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))).trans (Nat.le_add_left _ _)
+    have h1 := Nat.mul_le_mul_left (2 * C_st) hW_T
+    have h2 : (2 * C_st + 1) * T D q = 2 * C_st * T D q + T D q := by ring
+    have h3 : (encG q).length ≤ T D q := Nat.le_add_right _ _
+    have := hxs_le q
     rw [length_encProd]
     dsimp only
-    have := hxs_le q
-    omega
-  have hW_le : W q ≤ (W q) ^ D := Nat.le_self_pow (by dsimp only [D]; omega) (W q)
-  have hW2_le : (W q) ^ 2 ≤ (W q) ^ D := Nat.pow_le_pow_right hW1 (by dsimp only [D]; omega)
-  have hW_N : W q ≤ ((xs q).length + 1) * (W q) ^ D :=
-    hW_le.trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))
-  have hW2_N : (W q) ^ 2 ≤ ((xs q).length + 1) * (W q) ^ D :=
-    hW2_le.trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))
-  have hterm : ((xs q).length + 1) * (listMax (fun j =>
-      (encS (((xs q).take j).foldl (fun s a => step (s, a)) (init q))).length)
-      (List.range ((xs q).length + 1)) + listMax (fun a => (encA a).length) (xs q) + 1) ^ df ≤
-      K ^ D * (((xs q).length + 1) * (W q) ^ D) :=
-    (Nat.mul_le_mul_left _ hpow).trans_eq (by ring)
-  set RHS := (encG q).length + ((xs q).length + 1) * (W q) ^ D
-  have h1 : (32 * K ^ D + 32 * C_st + 64) * (RHS + 1) =
-      32 * (K ^ D * RHS) + 32 * (C_st * RHS) + 64 * RHS + 32 * K ^ D + 32 * C_st + 64 := by ring
-  have h2 : K ^ D * (((xs q).length + 1) * (W q) ^ D) ≤ K ^ D * RHS :=
-    Nat.mul_le_mul_left _ (by dsimp only [RHS]; omega)
-  have h3 : C_st * W q ≤ C_st * RHS :=
-    Nat.mul_le_mul_left _ (hW_N.trans (by dsimp only [RHS]; omega))
-  dsimp only [RHS] at h1 h2 h3 ⊢
-  omega
+    nlinarith
+  · have hmax_st : listMax (fun j =>
+        (encS (((xs q).take j).foldl (fun s a => step (s, a)) (init q))).length)
+        (List.range ((xs q).length + 1)) ≤ C_st * W q :=
+      listMax_le fun j _ => hst_bd q _ (by simp) fun a ha =>
+        le_listMax (f := fun a => (encA a).length) (List.mem_of_mem_take ha)
+    have := hW_pos q
+    have := hM_le q
+    nlinarith
 
 /-- Linear-times-polylog `checkWritesWF` on `(w, ws)`. -/
 private theorem computableInO_checkWritesWF :
@@ -2247,41 +2248,34 @@ private theorem dec_hdr_inO :
         else (false, (0, [])))
         (encProd encBool (encProd encNat (encList encNat))) D := by
   have hq1 := MultiTapeTM.ComputableInO.fst (encProd encNat encNat) (encProd encNat encBits)
-  have hq2 := MultiTapeTM.ComputableInO.snd (encProd encNat encNat) (encProd encNat encBits)
   have hmaxPC : DecComp (fun q => q.1.1) encNat 2 :=
     dec_of_lin ((MultiTapeTM.ComputableInO.fst encNat encNat).comp_linear hq1)
   have hr : DecComp (fun q => q.1.2) encNat 2 :=
     dec_of_lin ((MultiTapeTM.ComputableInO.snd encNat encNat).comp_linear hq1)
-  have hw : DecComp (fun q => q.2.1) encNat 2 :=
-    dec_of_lin ((MultiTapeTM.ComputableInO.fst encNat encBits).comp_linear hq2)
-  have hraw : DecComp (fun q => q.2.2) encBits 2 :=
-    dec_of_lin ((MultiTapeTM.ComputableInO.snd encNat encBits).comp_linear hq2)
   have hpcRaw : DecComp (fun q => undelimit q.2.2) encBits 2 :=
     (ComputableInDegree.of_undelimit (encIn := encBits) (encMid := encBits)
-      fun _ => rfl).inO_one.comp_linear hraw
+      fun _ => rfl).inO_one.comp_linear dec_raw
   have hregsRaw : DecComp (fun q => undelimit (dropDelimited q.2.2)) encBits 2 :=
     (ComputableInDegree.of_undelimit (encIn := encBits) (encMid := encBits)
       fun _ => rfl).inO_one.comp_linear
       ((ComputableInDegree.of_dropDelimited (encIn := encBits) (encMid := encBits)
-        fun _ => rfl).inO_one.comp_linear hraw)
+        fun _ => rfl).inO_one.comp_linear dec_raw)
   have hmaxPC_sz : DecComp (fun q => q.1.1.size) encNat 2 :=
     (MultiTapeTM.ComputableInO.lengthNat.comp_linear
       ((MultiTapeTM.ComputableInO.of_eq (encIn := encNat) (encMid := encBits)
         fun _ => rfl).comp_linear hmaxPC)).of_enc_eq fun q =>
       congrArg encNat (Nat.size_eq_bits_len q.1.1).symm
-  have hlenOk_poly : TMPoly (fun p : (ℕ × ℕ) × (ℕ × (ℕ × ℕ)) =>
+  have hlenOk_poly : MultiTapeTM.ComputableInPolyTime (fun p : (ℕ × ℕ) × (ℕ × (ℕ × ℕ)) =>
       decide (p.1.1 ≤ p.1.2) && decide (p.2.1 ≤ p.2.2.1 * (2 * p.2.2.2 + 1) + 4))
-      (encProd (encProd encNat encNat) (encProd encNat (encProd encNat encNat))) encBool := by
-    open MultiTapeTM.ComputableInPolyTime in
-    have h1 := fst (encProd encNat encNat) (encProd encNat (encProd encNat encNat))
-    have h2 := snd (encProd encNat encNat) (encProd encNat (encProd encNat encNat))
-    have hrr := (snd encNat (encProd encNat encNat)).comp h2
-    exact bool_and' (binary_le' ((fst encNat encNat).comp h1) ((snd encNat encNat).comp h1))
-      (binary_le' ((fst encNat _).comp h2) (binary_add' (binary_mul' ((fst encNat encNat).comp hrr)
-        (binary_add' (binary_mul' (const 2) ((snd encNat encNat).comp hrr)) (const 1))) (const 4)))
+      (encProd (encProd encNat encNat) (encProd encNat (encProd encNat encNat))) encBool :=
+    MultiTapeTM.ComputableInPolyTime.bool_and'
+      (MultiTapeTM.ComputableInPolyTime.binary_le' (by polytime) (by polytime))
+      (MultiTapeTM.ComputableInPolyTime.binary_le' (by polytime)
+        (MultiTapeTM.ComputableInPolyTime.binary_add'
+          (MultiTapeTM.ComputableInPolyTime.binary_mul' (by polytime) (by polytime)) (by polytime)))
   obtain ⟨dlen, hhdrLenOk⟩ := dec_poly_of_W (k := 1) (K := 32)
     (dec_prod (dec_prod (MultiTapeTM.ComputableInO.lengthNat.comp_linear hpcRaw) hmaxPC_sz)
-      (dec_prod (MultiTapeTM.ComputableInO.lengthNat.comp_linear hregsRaw) (dec_prod hr hw)))
+      (dec_prod (MultiTapeTM.ComputableInO.lengthNat.comp_linear hregsRaw) (dec_prod hr dec_w)))
     (fun q => by
       rw [length_encProd, length_encProd, length_encProd, length_encProd]
       dsimp only [Function.comp_apply]
@@ -2309,12 +2303,10 @@ private theorem dec_hdr_inO :
         ((q.1.1, q.1.2), (q.2.1, (undelimit q.2.2, undelimit (dropDelimited q.2.2))))
       else ((0, 0), (0, ([], []))))
       (encProd (encProd encNat encNat) (encProd encNat (encProd encBits encBits))) D1 :=
-    weaken_same (hhdrLenOk1.ite
+    dec_ite hhdrLenOk1
       (dec_prod (dec_prod (dec_lift h2_D1 hmaxPC) (dec_lift h2_D1 hr))
-        (dec_prod (dec_lift h2_D1 hw) (dec_prod (dec_lift h2_D1 hpcRaw) (dec_lift h2_D1 hregsRaw))))
-      (dec_const ((0, 0), (0, ([], []))) D1)) 8 fun q => by
-      have h0 : (encDecSnapIn q).length ≤ decSnapT D1 q := Nat.le_add_right _ _
-      split_ifs <;> omega
+        (dec_prod dec_w (dec_prod (dec_lift h2_D1 hpcRaw) (dec_lift h2_D1 hregsRaw))))
+      (dec_const ((0, 0), (0, ([], []))) D1)
   obtain ⟨dhdr, hhdrRes0⟩ := dec_poly_of_W (k := 2) (K := 64) hsafeHdrIn (fun q => by
     have hW := decSnapW_eq q
     have hWsq : decSnapW q ≤ (decSnapW q) ^ 2 := Nat.le_self_pow two_ne_zero _
@@ -2333,79 +2325,61 @@ private theorem dec_hdr_inO :
       nlinarith [decSnapW_pos q]) dec_hdr_poly
   let D2 := max D1 (2 * dhdr)
   refine ⟨D2, h2_D1.trans (le_max_left _ _),
-    (weaken_same ((dec_lift (D := D2) (le_max_left _ _) hhdrLenOk1).ite hhdrRes0
-      (dec_const (false, (0, [])) D2)) 8 fun q => by
-        have h0 : (encDecSnapIn q).length ≤ decSnapT D2 q := Nat.le_add_right _ _
-        dsimp only [D2]
-        split_ifs <;> omega).of_enc_eq fun q => congrArg _ (by
-      dsimp only [Function.comp_apply]
-      split_ifs <;> rfl)⟩
+    (dec_ite (dec_lift (D := D2) (le_max_left _ _) hhdrLenOk1) hhdrRes0
+      (dec_const (false, (0, [])) D2)).of_enc_eq fun q => congrArg _ (by
+        dsimp only [Function.comp_apply]
+        split_ifs <;> rfl)⟩
 
 private theorem dec_prefilter_inO :
     ∃ D : ℕ, 2 ≤ D ∧
       DecComp (fun q =>
         prefilterFrames (3 * q.2.1 + 2) q.2.2.length (dropDelimited (dropDelimited q.2.2)))
         encBool D := by
-  have hq2 := MultiTapeTM.ComputableInO.snd (encProd encNat encNat) (encProd encNat encBits)
-  have hw : DecComp (fun q => q.2.1) encNat 2 :=
-    dec_of_lin ((MultiTapeTM.ComputableInO.fst encNat encBits).comp_linear hq2)
-  have hraw : DecComp (fun q => q.2.2) encBits 2 :=
-    dec_of_lin ((MultiTapeTM.ComputableInO.snd encNat encBits).comp_linear hq2)
   have hrawLen : DecComp (fun q => q.2.2.length) encNat 2 :=
-    MultiTapeTM.ComputableInO.lengthNat.comp_linear hraw
-  have hwritesRaw : DecComp (fun q => dropDelimited (dropDelimited q.2.2)) encBits 2 :=
-    (ComputableInDegree.of_dropDelimited (encIn := encBits) (encMid := encBits)
-      fun _ => rfl).inO_one.comp_linear
-      ((ComputableInDegree.of_dropDelimited (encIn := encBits) (encMid := encBits)
-        fun _ => rfl).inO_one.comp_linear hraw)
-  obtain ⟨dw3, hw3⟩ := dec_poly_of_W (k := 1) (K := 4) hw
+    MultiTapeTM.ComputableInO.lengthNat.comp_linear dec_raw
+  obtain ⟨dw3, hw3⟩ := dec_poly_of_W (k := 1) (K := 4) (dec_w (D := 2))
     (fun q => by
       have := (length_encNat_le_self q.2.1).trans (by rw [decSnapW_eq]; omega : q.2.1 ≤ decSnapW q)
       have := decSnapW_pos q
       simp only [pow_one]
       omega)
-    (MultiTapeTM.ComputableInPolyTime.binary_add'
-      (MultiTapeTM.ComputableInPolyTime.binary_mul' (MultiTapeTM.ComputableInPolyTime.const 3)
-        MultiTapeTM.ComputableInPolyTime.id')
-      (MultiTapeTM.ComputableInPolyTime.const 2))
+    (by polytime : MultiTapeTM.ComputableInPolyTime (fun x : ℕ => 3 * x + 2) encNat encNat)
   obtain ⟨dpf, hpf0⟩ := computableInO_prefilterFrames
   let D3 := max (max 2 dw3) dpf
   have h2_D3 : 2 ≤ D3 := le_trans (le_max_left _ _) (le_max_left _ _)
-  refine ⟨D3, h2_D3, weaken_same (hpf0.comp (dec_prod (dec_prod
-    (dec_lift (d := max 2 (1 * dw3)) (D := D3) (by dsimp only [D3]; omega) hw3)
-    (dec_lift h2_D3 hrawLen)) (dec_lift h2_D3 hwritesRaw))) (8 ^ D3 * 2 + 128) fun q => ?_⟩
-  dsimp only [Function.comp_apply]
-  have hW1 := decSnapW_pos q
-  have hwl := (length_dropDelimited_le (dropDelimited q.2.2)).trans (length_dropDelimited_le q.2.2)
-  have hsz1 : (3 * q.2.1 + 2).size ≤ 4 * decSnapW q := by
+  have hsz1 : ∀ q : (ℕ × ℕ) × (ℕ × List Bool), (3 * q.2.1 + 2).size ≤ 4 * decSnapW q := fun q => by
     have := Nat.size_le_self (3 * q.2.1 + 2)
     have : q.2.1 + 1 ≤ decSnapW q := by rw [decSnapW_eq]; omega
     omega
-  have hsz2 : q.2.2.length.size ≤ decSnapW q :=
+  have hsz2 : ∀ q : (ℕ × ℕ) × (ℕ × List Bool), q.2.2.length.size ≤ decSnapW q := fun q =>
     (Nat.size_le_size (by omega : q.2.2.length ≤ q.2.2.length + q.2.1 + 1)).trans
       (by rw [decSnapW_eq]; omega)
-  have hpow : ((3 * q.2.1 + 2).size + q.2.2.length.size + 1) ^ dpf ≤ 8 ^ D3 * (decSnapW q) ^ D3 :=
-    pow_scale_le_of_pos (by decide) hW1 (le_max_right _ _) (by omega)
-  have hmul : ((dropDelimited (dropDelimited q.2.2)).length + 1) *
-      ((3 * q.2.1 + 2).size + q.2.2.length.size + 1) ^ dpf ≤ 8 ^ D3 * decSnapT D3 q := by
-    calc _ ≤ (q.2.2.length + 1) * (8 ^ D3 * (decSnapW q) ^ D3) :=
-          Nat.mul_le_mul (by omega) hpow
-      _ = 8 ^ D3 * ((q.2.2.length + 1) * (decSnapW q) ^ D3) := by ring
-      _ ≤ _ := Nat.mul_le_mul_left _ (Nat.le_add_left _ _)
-  have hpair : (encProd (encProd encNat encNat) encBits
-      ((3 * q.2.1 + 2, q.2.2.length), dropDelimited (dropDelimited q.2.2))).length ≤
-      32 * decSnapT D3 q + 16 := by
-    rw [length_encProd, length_encProd]
-    dsimp only
-    rw [encNat_apply, Nat.size_eq_bits_len, encNat_apply, Nat.size_eq_bits_len, encBits_apply]
-    have hWT : decSnapW q ≤ decSnapT D3 q :=
-      ((Nat.le_self_pow (by omega : D3 ≠ 0) _).trans
-        (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))).trans (Nat.le_add_left _ _)
-    have hqT : q.2.2.length + 1 ≤ decSnapT D3 q :=
-      (Nat.le_mul_of_pos_right _ (Nat.one_le_pow _ _ hW1)).trans (Nat.le_add_left _ _)
-    omega
-  have hsp : (8 ^ D3 * 2 + 128) * (decSnapT D3 q + 1) =
-      2 * (8 ^ D3 * decSnapT D3 q) + 128 * decSnapT D3 q + 8 ^ D3 * 2 + 128 := by ring
+  refine ⟨D3, h2_D3, dec_comp_pow (D' := D3) (C := 8) (K_l := 32) (c_l := 16) (by decide) le_rfl
+    (le_max_right _ _) hpf0
+    (dec_prod (dec_prod
+      (dec_lift (d := max 2 (1 * dw3)) (D := D3) (by dsimp only [D3]; omega) hw3)
+      (dec_lift h2_D3 hrawLen)) (dec_writesRaw (D := D3)))
+    (fun q => Nat.add_le_add_left (Nat.mul_le_mul_right _ (by
+      dsimp only
+      have := (length_dropDelimited_le (dropDelimited q.2.2)).trans (length_dropDelimited_le q.2.2)
+      omega)) _)
+    (fun q => ?_) (fun q => by
+      dsimp only
+      have := hsz1 q
+      have := hsz2 q
+      have := decSnapW_pos q
+      omega)⟩
+  rw [length_encProd, length_encProd]
+  dsimp only
+  rw [encNat_apply, Nat.size_eq_bits_len, encNat_apply, Nat.size_eq_bits_len, encBits_apply]
+  have hWT := decSnapW_mul_le_decSnapT (by omega : 1 ≤ D3) q
+  have hW_T : decSnapW q ≤ decSnapT D3 q :=
+    (Nat.le_mul_of_pos_left _ (Nat.succ_pos _)).trans hWT
+  have hq_T : q.2.2.length + 1 ≤ decSnapT D3 q :=
+    (Nat.le_mul_of_pos_right _ (decSnapW_pos q)).trans hWT
+  have := (length_dropDelimited_le (dropDelimited q.2.2)).trans (length_dropDelimited_le q.2.2)
+  have := hsz1 q
+  have := hsz2 q
   omega
 
 private theorem dec_safeWrites_inO :
@@ -2415,60 +2389,49 @@ private theorem dec_safeWrites_inO :
         encBool D ∧
       DecComp decSafeWrites (encList encRAMWriteEntry) D := by
   obtain ⟨D3, h2_D3, hpreW⟩ := dec_prefilter_inO
-  have hq2 := MultiTapeTM.ComputableInO.snd (encProd encNat encNat) (encProd encNat encBits)
-  have hraw : DecComp (fun q => q.2.2) encBits 2 :=
-    dec_of_lin ((MultiTapeTM.ComputableInO.snd encNat encBits).comp_linear hq2)
-  have hwritesRaw : DecComp (fun q => dropDelimited (dropDelimited q.2.2)) encBits 2 :=
-    (ComputableInDegree.of_dropDelimited (encIn := encBits) (encMid := encBits)
-      fun _ => rfl).inO_one.comp_linear
-      ((ComputableInDegree.of_dropDelimited (encIn := encBits) (encMid := encBits)
-        fun _ => rfl).inO_one.comp_linear hraw)
   obtain ⟨dmap, hmapW⟩ := ComputableInO.streamMap decodeRAMWriteEntry_polyTime
   let D4 := max D3 dmap
   have hD3_D4 : D3 ≤ D4 := le_max_left _ _
-  have hsafeWsW : DecComp decSafeWrites (encList encRAMWriteEntry) D4 := by
-    refine weaken_same (hpreW.ite
-      (hmapW.comp (computableInDegree_frames.inO_one.comp_linear (dec_lift h2_D3 hwritesRaw)))
-      (dec_const [] D3)) (8 ^ D4 * 2 + 128) fun q => ?_
-    have hTD := decSnapT_mono hD3_D4 q
-    have h0 : (encDecSnapIn q).length ≤ decSnapT D4 q := Nat.le_add_right _ _
-    have hW1 := decSnapW_pos q
-    have hsp : (8 ^ D4 * 2 + 128) * (decSnapT D4 q + 1) =
-        2 * (8 ^ D4 * decSnapT D4 q) + 128 * decSnapT D4 q + 8 ^ D4 * 2 + 128 := by ring
-    split_ifs with h
-    · obtain ⟨hflen, hfel⟩ := prefilterFrames_sound h
-      have hw_le_W : q.2.1 + 1 ≤ decSnapW q := by rw [decSnapW_eq]; omega
-      have hmx : listMax (fun a : List Bool => (encBits a).length)
-          (frames (dropDelimited (dropDelimited q.2.2))) + 1 ≤ 8 * decSnapW q := by
-        have := listMax_le (f := fun a : List Bool => (encBits a).length) fun u hu => by
-          have := hfel u hu
-          simp only [encBits_apply]
+  have hsafeFrames : DecComp (fun q =>
+      if prefilterFrames (3 * q.2.1 + 2) q.2.2.length (dropDelimited (dropDelimited q.2.2)) then
+        frames (dropDelimited (dropDelimited q.2.2)) else []) (encList encBits) D3 :=
+    dec_ite hpreW (computableInDegree_frames.inO_one.comp_linear (dec_writesRaw (D := D3)))
+      (dec_const [] D3)
+  have hsafeWsW : DecComp decSafeWrites (encList encRAMWriteEntry) D4 :=
+    (dec_comp_pow (C := 8) (K_l := 16) (c_l := 0) (by decide) hD3_D4 (le_max_right _ _)
+      hmapW hsafeFrames
+      (fun q => Nat.add_le_add_left (Nat.mul_le_mul_right _ (by
+        split_ifs with h
+        · have := (prefilterFrames_sound h).1
           omega
-        omega
-      have hpow := pow_scale_le_of_pos (c := 8) (D := D4) (d := dmap) (by decide) hW1
-        (le_max_right _ _) hmx
-      have hmul : ((frames (dropDelimited (dropDelimited q.2.2))).length + 1) *
-          (listMax (fun a : List Bool => (encBits a).length)
-            (frames (dropDelimited (dropDelimited q.2.2))) + 1) ^ dmap ≤
-            8 ^ D4 * decSnapT D4 q := by
-        calc _ ≤ (q.2.2.length + 1) * (8 ^ D4 * (decSnapW q) ^ D4) :=
-              Nat.mul_le_mul (by omega) hpow
-          _ = 8 ^ D4 * ((q.2.2.length + 1) * (decSnapW q) ^ D4) := by ring
-          _ ≤ _ := Nat.mul_le_mul_left _ (Nat.le_add_left _ _)
-      have hfr_enc : (encList encBits (frames (dropDelimited (dropDelimited q.2.2)))).length ≤
-          16 * decSnapT D4 q := by
-        have hl := (length_encList_le encBits (frames (dropDelimited (dropDelimited q.2.2)))
-          (b := 6 * decSnapW q) fun u hu => by
-            have := hfel u hu
+        · simp)) _)
+      (fun q => by
+        split_ifs with h
+        · obtain ⟨hflen, hfel⟩ := prefilterFrames_sound h
+          have hw_le_W : q.2.1 + 1 ≤ decSnapW q := by rw [decSnapW_eq]; omega
+          have hl := (length_encList_le encBits _ (b := 6 * decSnapW q) fun u hu => by
+              have := hfel u hu
+              simp only [encBits_apply]
+              omega).trans
+            (Nat.mul_le_mul hflen (by omega : 2 * (6 * decSnapW q) + 1 ≤ 16 * decSnapW q))
+          have hWT := decSnapW_mul_le_decSnapT (by omega : 1 ≤ D4) q
+          have h16 := Nat.mul_le_mul_left 16 hWT
+          nlinarith
+        · simp)
+      (fun q => by
+        have hW1 := decSnapW_pos q
+        split_ifs with h
+        · have hw_le_W : q.2.1 + 1 ≤ decSnapW q := by rw [decSnapW_eq]; omega
+          have := listMax_le (f := fun a : List Bool => (encBits a).length) fun u hu => by
+            have := (prefilterFrames_sound h).2 u hu
             simp only [encBits_apply]
-            omega).trans
-          (Nat.mul_le_mul hflen (by omega : 2 * (6 * decSnapW q) + 1 ≤ 16 * decSnapW q))
-        have hWT : (q.2.2.length + 1) * decSnapW q ≤ decSnapT D4 q :=
-          (Nat.mul_le_mul_left _ (Nat.le_self_pow (by omega : D4 ≠ 0) _)).trans
-            (Nat.le_add_left _ _)
-        exact (hl.trans (by nlinarith)).trans (Nat.mul_le_mul_left 16 hWT)
-      omega
-    · omega
+            omega
+          omega
+        · simp only [listMax, List.map_nil, List.foldr_nil]
+          omega)).of_enc_eq fun q =>
+      congrArg (encList encRAMWriteEntry) (by
+        dsimp only [Function.comp_apply, decSafeWrites]
+        split_ifs <;> rfl)
   exact ⟨D4, h2_D3.trans hD3_D4, dec_lift hD3_D4 hpreW, hsafeWsW⟩
 
 /-- Quasilinear time/space bound for `decodeFlatSparseSnap`. -/
@@ -2483,60 +2446,47 @@ theorem computableInO_decodeFlatSparseSnap :
   have hD2_D5 : D2 ≤ D5 := le_trans (le_max_left _ _) (le_max_left _ _)
   have hD4_D5 : D4 ≤ D5 := le_trans (le_max_right _ _) (le_max_left _ _)
   have h2_D5 : 2 ≤ D5 := h2_D2.trans hD2_D5
-  have hq2 := MultiTapeTM.ComputableInO.snd (encProd encNat encNat) (encProd encNat encBits)
-  have hw : DecComp (fun q => q.2.1) encNat D5 :=
-    dec_of_lin ((MultiTapeTM.ComputableInO.fst encNat encBits).comp_linear hq2)
-  have hwfW : DecComp (fun q => checkWritesWF q.2.1 (decSafeWrites q)) encBool D5 := by
-    refine weaken_same (hwf0.comp (dec_prod hw (dec_lift hD4_D5 hsafeWsW)))
-      (20 ^ D5 * 2 + 128) fun q => ?_
-    dsimp only [Function.comp_apply]
-    have hW1 := decSnapW_pos q
-    have hel : ∀ e ∈ decSafeWrites q, (encRAMWriteEntry e).length ≤ 16 * decSnapW q := by
-      intro e he
-      dsimp only [decSafeWrites] at he
-      split_ifs at he with h
-      · obtain ⟨u, hu, rfl⟩ := List.mem_map.mp he
-        have h1 := (prefilterFrames_sound h).2 u hu
-        have h2 := length_encRAMWriteEntry_decode_le u
-        have : q.2.1 + 1 ≤ decSnapW q := by rw [decSnapW_eq]; omega
-        omega
-      · simp at he
-    have hlen : (decSafeWrites q).length ≤ q.2.2.length := by
-      dsimp only [decSafeWrites]
-      split_ifs with h
-      · rw [List.length_map]
-        exact (prefilterFrames_sound h).1
-      · exact Nat.zero_le _
-    have hmx : q.2.1.size + listMax (fun e => (encRAMWriteEntry e).length) (decSafeWrites q) + 1 ≤
-        20 * decSnapW q := by
-      have := listMax_le hel
-      have hws : q.2.1.size ≤ decSnapW q := (Nat.size_le_self _).trans (by rw [decSnapW_eq]; omega)
+  have hel : ∀ q (e : RAMWriteEntry), e ∈ decSafeWrites q →
+      (encRAMWriteEntry e).length ≤ 16 * decSnapW q := fun q e he => by
+    dsimp only [decSafeWrites] at he
+    split_ifs at he with h
+    · obtain ⟨u, hu, rfl⟩ := List.mem_map.mp he
+      have := (prefilterFrames_sound h).2 u hu
+      have := length_encRAMWriteEntry_decode_le u
+      have : q.2.1 + 1 ≤ decSnapW q := by rw [decSnapW_eq]; omega
       omega
-    have hpow := pow_scale_le_of_pos (c := 20) (D := D5) (d := dwf) (by decide) hW1
-      (le_max_right _ _) hmx
-    have hmul : ((decSafeWrites q).length + 1) *
-        (q.2.1.size + listMax (fun e => (encRAMWriteEntry e).length) (decSafeWrites q) + 1) ^ dwf ≤
-        20 ^ D5 * decSnapT D5 q := by
-      calc _ ≤ (q.2.2.length + 1) * (20 ^ D5 * (decSnapW q) ^ D5) :=
-            Nat.mul_le_mul (by omega) hpow
-        _ = 20 ^ D5 * ((q.2.2.length + 1) * (decSnapW q) ^ D5) := by ring
-        _ ≤ _ := Nat.mul_le_mul_left _ (Nat.le_add_left _ _)
-    have hpair : (encProd encNat (encList encRAMWriteEntry) (q.2.1, decSafeWrites q)).length ≤
-        35 * decSnapT D5 q + 4 := by
-      rw [length_encProd]
-      dsimp only
-      have hl := (length_encList_le encRAMWriteEntry (decSafeWrites q) hel).trans
-        (Nat.mul_le_mul hlen (by omega : 2 * (16 * decSnapW q) + 1 ≤ 33 * decSnapW q))
-      have hWT : (q.2.2.length + 1) * decSnapW q ≤ decSnapT D5 q :=
-        (Nat.mul_le_mul_left _ (Nat.le_self_pow (by omega : D5 ≠ 0) _)).trans (Nat.le_add_left _ _)
-      have hwl : (encNat q.2.1).length ≤ decSnapT D5 q :=
-        ((length_encNat_le_self _).trans (by rw [decSnapW_eq]; omega)).trans
-          ((Nat.le_mul_of_pos_left _ (Nat.succ_pos _)).trans hWT)
-      have := (hl.trans (by nlinarith)).trans (Nat.mul_le_mul_left 33 hWT)
-      omega
-    have hsp : (20 ^ D5 * 2 + 128) * (decSnapT D5 q + 1) =
-        2 * (20 ^ D5 * decSnapT D5 q) + 128 * decSnapT D5 q + 20 ^ D5 * 2 + 128 := by ring
-    omega
+    · simp at he
+  have hlen : ∀ q, (decSafeWrites q).length ≤ q.2.2.length := fun q => by
+    dsimp only [decSafeWrites]
+    split_ifs with h
+    · rw [List.length_map]
+      exact (prefilterFrames_sound h).1
+    · exact Nat.zero_le _
+  have hwfW : DecComp (fun q => checkWritesWF q.2.1 (decSafeWrites q)) encBool D5 :=
+    dec_comp_pow (f := fun p : ℕ × List RAMWriteEntry => checkWritesWF p.1 p.2)
+      (D' := D5) (C := 20) (K_l := 35) (c_l := 4) (by decide) le_rfl (le_max_right _ _) hwf0
+      (dec_prod (dec_w (D := D5)) (dec_lift hD4_D5 hsafeWsW))
+      (fun q => Nat.add_le_add_left (Nat.mul_le_mul_right _ (by
+        dsimp only; have := hlen q; omega)) _)
+      (fun q => by
+        rw [length_encProd]
+        dsimp only
+        have hWT := decSnapW_mul_le_decSnapT (Nat.le_trans (by decide : 1 ≤ 2) h2_D5) q
+        have := decSnapW_pos q
+        have hl := (length_encList_le encRAMWriteEntry (decSafeWrites q) (hel q)).trans
+          (Nat.mul_le_mul (hlen q) (by omega : 2 * (16 * decSnapW q) + 1 ≤ 33 * decSnapW q))
+        have hwl : (encNat q.2.1).length ≤ decSnapT D5 q :=
+          ((length_encNat_le_self _).trans (by rw [decSnapW_eq]; omega)).trans
+            ((Nat.le_mul_of_pos_left _ (Nat.succ_pos _)).trans hWT)
+        have h33 := Nat.mul_le_mul_left 33 hWT
+        nlinarith)
+      (fun q => by
+        dsimp only
+        have := listMax_le (hel q)
+        have hws : q.2.1.size ≤ decSnapW q :=
+          (Nat.size_le_self _).trans (by rw [decSnapW_eq]; omega)
+        have := decSnapW_pos q
+        omega)
   have hhdr5 := dec_lift hD2_D5 hhdr
   have hhdrPairW := (MultiTapeTM.ComputableInO.snd encBool _).comp_linear hhdr5
   have hsnapW := weaken_same (T' := decSnapT D5)
@@ -2547,12 +2497,10 @@ theorem computableInO_decodeFlatSparseSnap :
     (encMid := encBool) fun p : Bool × Bool => p.1 && p.2).inO_one
   have hallOk := hboolAnd.comp_linear (dec_prod (hboolAnd.comp_linear (dec_prod
     ((MultiTapeTM.ComputableInO.fst encBool _).comp_linear hhdr5) (dec_lift hD4_D5 hpreW))) hwfW)
-  have hfin := weaken_same (T' := decSnapT D5)
-    (hallOk.ite ((ComputableInDegree.optionSome (enc₁ := encFlatSparseSnap)
-      (enc := encOption encFlatSparseSnap)).inO_one.comp_linear hsnapW) (dec_const none D5))
-    8 fun q => by
-      have : (encDecSnapIn q).length ≤ decSnapT D5 q := Nat.le_add_right _ _
-      split_ifs <;> omega
+  have hfin := dec_ite hallOk
+    ((ComputableInDegree.optionSome (enc₁ := encFlatSparseSnap)
+      (enc := encOption encFlatSparseSnap)).inO_one.comp_linear hsnapW)
+    (dec_const none D5)
   refine ⟨D5, h2_D5, hfin.of_enc_eq (g := fun q => decodeFlatSparseSnap q.1.1 q.1.2 q.2.1 q.2.2)
     fun q => congrArg (encOption encFlatSparseSnap) ?_⟩
   simp only [decodeFlatSparseSnap, Function.comp_apply, decSafeWrites]
@@ -2670,9 +2618,6 @@ private theorem prefilterFrames_encList_iff {α : Type} (encA : α ↪ List Bool
 private theorem computableInO_listAllTrue :
     TMCompO (fun l : List Bool => l.all id) (encList encBool) encBool
       (fun l => (encList encBool l).length) (fun l => (encList encBool l).length) := by
-  have hstep : TMPoly (fun p : Bool × Bool => p.1 && p.2) (encProd encBool encBool) encBool :=
-    MultiTapeTM.ComputableInPolyTime.of_finite _
-  obtain ⟨df, hf⟩ := computableInO_listFoldl (encA := encBool) (encS := encBool) _ hstep
   have hfold_eq : ∀ (b : Bool) (l : List Bool),
       l.foldl (fun s a => s && a) b = (b && l.all id) := by
     intro b l
@@ -2681,37 +2626,18 @@ private theorem computableInO_listAllTrue :
     | cons a t ih =>
       rw [List.foldl_cons, List.all_cons, ih]
       cases b <;> cases a <;> simp
-  have hfull := hf.comp ((MultiTapeTM.ComputableInO.const true).prod
-    (MultiTapeTM.ComputableInO.of_eq fun _ => rfl))
-  refine weaken_same (hfull.of_enc_eq fun l => congrArg encBool (by
-    dsimp only [Function.comp_apply]
-    rw [hfold_eq]
-    simp)) (8 * 5 ^ df + 8) fun l => ?_
-  dsimp only [Function.comp_apply]
-  have hlen : l.length ≤ (encList encBool l).length := length_le_length_encList encBool l
-  have hm1 : listMax (fun j => (encBool ((l.take j).foldl (fun s a => s && a) true)).length)
-      (List.range (l.length + 1)) ≤ 2 := listMax_le fun _ _ => encBool_length_le_two _
-  have hm2 : listMax (fun a => (encBool a).length) l ≤ 2 :=
-    listMax_le fun _ _ => encBool_length_le_two _
-  have hpow : (listMax (fun j => (encBool ((l.take j).foldl (fun s a => s && a) true)).length)
-      (List.range (l.length + 1)) + listMax (fun a => (encBool a).length) l + 1) ^ df ≤ 5 ^ df :=
-    Nat.pow_le_pow_left (by omega) df
-  have hpair : (encProd encBool (encList encBool) (true, l)).length ≤
-      (encList encBool l).length + 5 := by
-    rw [length_encProd]
-    dsimp only
-    have := encBool_length_le_two true
-    omega
-  have hterm : (l.length + 1) *
-      (listMax (fun j => (encBool ((l.take j).foldl (fun s a => s && a) true)).length)
-        (List.range (l.length + 1)) + listMax (fun a => (encBool a).length) l + 1) ^ df ≤
-      5 ^ df * ((encList encBool l).length + 1) :=
-    (Nat.mul_le_mul (by omega) hpow).trans_eq (Nat.mul_comm _ _)
-  have h1_5 : 1 ≤ 5 ^ df := Nat.one_le_pow _ _ (by decide)
-  have hmul : (8 * 5 ^ df + 8) * ((encList encBool l).length + 1) =
-      8 * (5 ^ df * ((encList encBool l).length + 1)) + 8 * (encList encBool l).length + 8 := by
-    ring
-  omega
+  obtain ⟨d, _, hfold⟩ := listFoldl_inO_of_width (encG := encList encBool) (encA := encBool)
+    (encS := encBool) (fun _ => true) id (fun p : Bool × Bool => p.1 && p.2) (fun _ => 2)
+    (weaken_same (MultiTapeTM.ComputableInO.const true) 1 fun _ => by omega)
+    (MultiTapeTM.ComputableInO.of_eq fun _ => rfl) (MultiTapeTM.ComputableInPolyTime.of_finite _)
+    1 (fun _ => by decide) (fun l => listMax_le fun _ _ => encBool_length_le_two _)
+    (fun _ => le_rfl) fun _ _ _ _ => (encBool_length_le_two _).trans (by decide)
+  exact weaken_same (hfold.of_enc_eq fun l => congrArg encBool (by rw [hfold_eq]; simp))
+    (2 ^ d + 2) fun l => by
+      dsimp only [id]
+      have := length_le_length_encList encBool l
+      have := Nat.one_le_pow d 2 (by decide)
+      nlinarith
 
 private def memTableLookup (target : ℕ) (ws : List RAMWriteEntry) : Option ℕ :=
   (ws.foldl (fun (st : ℕ × Option ℕ) (e : RAMWriteEntry) =>
@@ -2749,6 +2675,26 @@ private theorem memTableLookup_eq_of_strictlySorted (target : ℕ) (ws : List RA
         exact ih acc ht_sort
   simpa only [memTableLookup, Option.or_none] using haux ws none hsort
 
+private theorem memTableLookup_foldl_inv (target M : ℕ) (xs : List RAMWriteEntry)
+    (acc : Option ℕ) (hacc : (encOption encNat acc).length ≤ M + 1)
+    (hxs : ∀ e ∈ xs, (encRAMWriteEntry e).length ≤ M) :
+    (xs.foldl (fun (st : ℕ × Option ℕ) (e : RAMWriteEntry) =>
+      if e.addr == st.1 then (st.1, some e.val) else st) (target, acc)).1 = target ∧
+    (encOption encNat (xs.foldl (fun (st : ℕ × Option ℕ) (e : RAMWriteEntry) =>
+      if e.addr == st.1 then (st.1, some e.val) else st) (target, acc)).2).length ≤ M + 1 := by
+  induction xs generalizing acc with
+  | nil => exact ⟨rfl, hacc⟩
+  | cons e t ih =>
+    rw [List.foldl_cons]
+    split_ifs
+    · have hv : (encOption encNat (some e.val)).length ≤ M + 1 := by
+        have := hxs e List.mem_cons_self
+        rw [encRAMWriteEntry_apply, encRAMWriteEntryFields, length_encProd] at this
+        dsimp only at this
+        enc_len
+      exact ih (some e.val) hv fun x hx => hxs x (List.mem_cons_of_mem _ hx)
+    · exact ih acc hacc fun x hx => hxs x (List.mem_cons_of_mem _ hx)
+
 private theorem computableInO_memTableLookup :
     ∃ d : ℕ, TMCompO (fun q : ℕ × List RAMWriteEntry => memTableLookup q.1 q.2)
       (encProd encNat (encList encRAMWriteEntry)) (encOption encNat)
@@ -2781,29 +2727,9 @@ private theorem computableInO_memTableLookup :
     (weaken_same hinit0 1 fun _ => by omega) (MultiTapeTM.ComputableInO.snd encNat _)
     hstep 8 (fun q => by dsimp only [W]; omega) (fun q => by dsimp only [W]; omega)
     (fun q => by dsimp only [encIn]; rw [length_encProd]; omega) fun q l _ hl => by
-    set M := listMax (fun e => (encRAMWriteEntry e).length) q.2
-    have hinv : ∀ (xs : List RAMWriteEntry) (acc : Option ℕ),
-        (encOption encNat acc).length ≤ M + 1 → (∀ e ∈ xs, (encRAMWriteEntry e).length ≤ M) →
-        (xs.foldl (fun s e => step (s, e)) (q.1, acc)).1 = q.1 ∧
-        (encOption encNat (xs.foldl (fun s e => step (s, e)) (q.1, acc)).2).length ≤ M + 1 := by
-      intro xs
-      induction xs with
-      | nil => intro acc hacc _; exact ⟨rfl, hacc⟩
-      | cons e t ih =>
-        intro acc hacc hxs
-        rw [List.foldl_cons]
-        dsimp only [step]
-        split_ifs
-        · have hv : (encOption encNat (some e.val)).length ≤ M + 1 := by
-            have := hxs e List.mem_cons_self
-            rw [encRAMWriteEntry_apply, encRAMWriteEntryFields, length_encProd] at this
-            dsimp only at this
-            rw [encOption_some, List.length_cons]
-            omega
-          exact ih (some e.val) hv fun x hx => hxs x (List.mem_cons_of_mem _ hx)
-        · exact ih acc hacc fun x hx => hxs x (List.mem_cons_of_mem _ hx)
-    obtain ⟨h1, h2⟩ := hinv l none (by simp [encOption_none]) hl
-    dsimp only [encSt]
+    obtain ⟨h1, h2⟩ := memTableLookup_foldl_inv q.1
+      (listMax (fun e => (encRAMWriteEntry e).length) q.2) l none (by simp [encOption_none]) hl
+    dsimp only [encSt, step]
     rw [length_encProd, h1, encNat_apply, Nat.size_eq_bits_len]
     dsimp only [W]
     omega
@@ -2863,16 +2789,8 @@ private theorem computableInO_prefixLookup :
           (q.1.1.size + q.1.2.size + q.2.length.size + listMax (fun v => (encNat v).length) q.2 +
             1) ^ d) := by
   let encSt := encProd encNat (encProd encNat encNat)
-  have hstep : TMPoly prefixLookupStep (encProd encSt encNat) encSt := by
-    open MultiTapeTM.ComputableInPolyTime in
-    have hs := fst encSt encNat
-    have hx := snd encSt encNat
-    have hi := (fst encNat (encProd encNat encNat)).comp hs
-    have htv := (snd encNat (encProd encNat encNat)).comp hs
-    have ht := (fst encNat encNat).comp htv
-    have hv := (snd encNat encNat).comp htv
-    exact ((binary_add' hi (const 1)).prod (ht.prod ((beq hi ht).ite' hx hv))).of_enc_eq fun _ =>
-      congrArg encSt rfl
+  have hstep : MultiTapeTM.ComputableInPolyTime prefixLookupStep (encProd encSt encNat) encSt := by
+    polytime [prefixLookupStep]
   let encIn := encProd (encProd encNat encNat) (encList encNat)
   let W (q : (ℕ × ℕ) × List ℕ) : ℕ :=
     q.1.1.size + q.1.2.size + q.2.length.size + listMax (fun v => (encNat v).length) q.2 + 1
@@ -2881,10 +2799,8 @@ private theorem computableInO_prefixLookup :
   have hadr := (MultiTapeTM.ComputableInO.snd encNat encNat).comp_linear h1
   have hisZero : TMCompO (fun q : (ℕ × ℕ) × List ℕ => q.1.2 == 0) encIn encBool
       (fun q => (encIn q).length) (fun q => (encIn q).length) :=
-    (MultiTapeTM.ComputableInO.natIsZero.comp_linear hadr).of_enc_eq fun q => congrArg encBool (by
-      dsimp only [Function.comp_apply]
-      rw [Bool.eq_iff_iff]
-      simp)
+    (MultiTapeTM.ComputableInO.natIsZero.comp_linear hadr).of_enc_eq fun _ =>
+      congrArg encBool (by rw [Bool.eq_iff_iff]; simp)
   have hzero : TMCompO (fun _ : (ℕ × ℕ) × List ℕ => (0 : ℕ)) encIn encNat
       (fun q => (encIn q).length) (fun q => (encIn q).length) :=
     MultiTapeTM.ComputableInO.const 0
@@ -2895,12 +2811,11 @@ private theorem computableInO_prefixLookup :
     (weaken_same (T' := fun q => (encIn q).length + (W q) ^ 2)
       (hzero.prod ((hpred0.comp hadr).prod hzero)) 16 fun q => by
         dsimp only [Function.comp_apply, encIn]
-        have hpred : ((encNat q.1.2).length + 1) ^ 2 ≤ 4 * (W q) ^ 2 := by
-          have hle : (encNat q.1.2).length + 1 ≤ 2 * W q := by
-            rw [encNat_apply, Nat.size_eq_bits_len]
-            dsimp only [W]
-            omega
-          exact (Nat.pow_le_pow_left hle 2).trans_eq (mul_pow 2 (W q) 2)
+        have hle : (encNat q.1.2).length + 1 ≤ 2 * W q := by
+          rw [encNat_apply, Nat.size_eq_bits_len]
+          dsimp only [W]
+          omega
+        have := (Nat.pow_le_pow_left hle 2).trans_eq (mul_pow 2 (W q) 2)
         omega).of_enc_eq fun _ => rfl
   obtain ⟨d, _, hfold⟩ := listFoldl_inO_of_width (encG := encIn) (encA := encNat) (encS := encSt)
     (fun q => (0, (q.1.2 - 1, 0))) Prod.snd prefixLookupStep W hinit
@@ -2924,18 +2839,14 @@ private theorem computableInO_prefixLookup :
           split_ifs
           · exact hxs x List.mem_cons_self
           · exact hv
-        obtain ⟨a1, a2, a3⟩ := ih (i + 1) (if (i == q.1.2 - 1) = true then x else v) hv'
-          fun y hy => hxs y (List.mem_cons_of_mem _ hy)
+        obtain ⟨a1, a2, a3⟩ := ih (i + 1) _ hv' fun y hy => hxs y (List.mem_cons_of_mem _ hy)
         exact ⟨by simp only [List.length_cons]; omega, a2, a3⟩
     obtain ⟨h1, h2, h3⟩ := hinv l 0 0 (by simp [encNat_apply]) hl
     dsimp only [encSt]
-    rw [length_encProd, length_encProd, h1, h2, Nat.zero_add]
-    have hi_sz : (encNat l.length).length ≤ q.2.length.size := by
-      rw [encNat_apply, Nat.size_eq_bits_len]
-      exact Nat.size_le_size hl_len
-    have ht_sz : (encNat (q.1.2 - 1)).length ≤ q.1.2.size := by
-      rw [encNat_apply, Nat.size_eq_bits_len]
-      exact Nat.size_le_size (Nat.sub_le _ _)
+    rw [length_encProd, length_encProd, h1, h2, Nat.zero_add, encNat_apply, Nat.size_eq_bits_len,
+      encNat_apply, Nat.size_eq_bits_len]
+    have := Nat.size_le_size hl_len
+    have := Nat.size_le_size (Nat.sub_le q.1.2 1)
     dsimp only [W]
     omega
   have hval := (MultiTapeTM.ComputableInO.snd encNat encNat).comp_linear
@@ -3079,29 +2990,29 @@ private def simWidth (st : BlockSimState) : ℕ :=
     st.inputPrefix.length.size + listMax (fun v => (encNat v).length) st.inputPrefix +
     listMax (fun e => (encRAMWriteEntry e).length) st.memTable + 1
 
+private abbrev simT (D : ℕ) (st : BlockSimState) : ℕ :=
+  (encBlockSimState st).length +
+    (st.inputPrefix.length + st.memTable.length + 1) * (simWidth st) ^ D
+
 private abbrev SimComp {β : Type} (f : BlockSimState → β) (encB : β ↪ List Bool) (D : ℕ) : Prop :=
-  TMCompO f encBlockSimState encB
-    (fun st => (encBlockSimState st).length +
-      (st.inputPrefix.length + st.memTable.length + 1) * (simWidth st) ^ D)
-    (fun st => (encBlockSimState st).length +
-      (st.inputPrefix.length + st.memTable.length + 1) * (simWidth st) ^ D)
+  TMCompO f encBlockSimState encB (simT D) (simT D)
 
 private theorem simWidth_pos (st : BlockSimState) : 1 ≤ simWidth st := by
   unfold simWidth
   omega
 
+private theorem simT_mono {d D : ℕ} (h : d ≤ D) (st : BlockSimState) : simT d st ≤ simT D st :=
+  Nat.add_le_add_left (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (simWidth_pos st) h)) _
+
 private theorem sim_of_lin {β : Type} {encB : β ↪ List Bool} {f : BlockSimState → β} {D : ℕ}
     (hf : TMCompO f encBlockSimState encB
       (fun st => (encBlockSimState st).length) (fun st => (encBlockSimState st).length)) :
     SimComp f encB D :=
-  weaken_same hf 1 fun _ => by omega
+  weaken_same hf 1 fun _ => by dsimp only [simT]; omega
 
 private theorem sim_lift {β : Type} {encB : β ↪ List Bool} {f : BlockSimState → β} {d D : ℕ}
     (h : d ≤ D) (hf : SimComp f encB d) : SimComp f encB D :=
-  weaken_same hf 1 fun st => by
-    have := Nat.pow_le_pow_right (simWidth_pos st) h
-    have := Nat.mul_le_mul_left (st.inputPrefix.length + st.memTable.length + 1) this
-    omega
+  weaken_same hf 1 fun st => by have := simT_mono h st; omega
 
 private theorem sim_prod {β γ : Type} {encB : β ↪ List Bool} {encC : γ ↪ List Bool}
     {f : BlockSimState → β} {g : BlockSimState → γ} {D : ℕ}
@@ -3109,31 +3020,61 @@ private theorem sim_prod {β γ : Type} {encB : β ↪ List Bool} {encC : γ ↪
     SimComp (fun st => (f st, g st)) (encProd encB encC) D :=
   weaken_same (hf.prod hg) 4 fun _ => by omega
 
+private theorem sim_ite {β : Type} {encB : β ↪ List Bool}
+    {c : BlockSimState → Bool} {f g : BlockSimState → β} {D : ℕ}
+    (hc : SimComp c encBool D) (hf : SimComp f encB D) (hg : SimComp g encB D) :
+    SimComp (fun st => if c st then f st else g st) encB D :=
+  weaken_same (hc.ite hf hg) 8 fun st => by
+    dsimp only [simT]
+    split_ifs <;> omega
+
+private theorem sim_and {f g : BlockSimState → Bool} {D : ℕ}
+    (hf : SimComp f encBool D) (hg : SimComp g encBool D) :
+    SimComp (fun st => f st && g st) encBool D :=
+  ((ComputableInDegree.of_finite (encIn := encProd encBool encBool) (encMid := encBool)
+    fun p : Bool × Bool => p.1 && p.2).inO_one.comp_linear (sim_prod hf hg)).of_enc_eq fun _ => rfl
+
+private theorem sim_comp_pow {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
+    {f : α → β} {g : BlockSimState → α} {T_f : α → ℕ} {w_f : BlockSimState → ℕ}
+    {D d D' C K_w c_l : ℕ}
+    (hD' : 1 ≤ D') (hC : 1 ≤ C) (hDD' : D ≤ D') (hdD' : d ≤ D')
+    (hf : TMCompO f encA encB T_f T_f) (hg : SimComp g encA D)
+    (hTf : ∀ st, T_f (g st) ≤
+      (encA (g st)).length + (st.inputPrefix.length + st.memTable.length + 1) * (w_f st) ^ d)
+    (hlen : ∀ st, (encA (g st)).length ≤ K_w * simWidth st + (encBlockSimState st).length + c_l)
+    (hw_f : ∀ st, w_f st ≤ C * simWidth st) :
+    SimComp (fun st => f (g st)) encB D' :=
+  comp_of_pow_budget (T := simT) (len := fun st => st.inputPrefix.length + st.memTable.length)
+    (W := simWidth) (c_n := 1) (K_l := K_w + 1) (c_l := c_l)
+    hC simWidth_pos hdD' (simT_mono hDD') (fun _ => Nat.le_add_left _ _) hf hg
+    (by simpa only [one_mul] using hTf)
+    (fun st => by
+      have h1 := hlen st
+      have hW_T : simWidth st ≤ simT D' st :=
+        ((Nat.le_self_pow (by omega : D' ≠ 0) _).trans
+          (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))).trans (Nat.le_add_left _ _)
+      have h2 := Nat.mul_le_mul_left K_w hW_T
+      have h3 : (encBlockSimState st).length ≤ simT D' st := Nat.le_add_right _ _
+      have h4 : (K_w + 1) * simT D' st = K_w * simT D' st + simT D' st := by ring
+      omega)
+    hw_f
+
 private theorem sim_poly_of_W {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {g : BlockSimState → α} {h : α → β} {D K : ℕ}
     (hg : SimComp g encA D) (hK : 1 ≤ K) (hbd : ∀ st, (encA (g st)).length + 1 ≤ K * simWidth st)
     (hh : TMPoly h encA encB) :
     ∃ d, SimComp (fun st => h (g st)) encB (max D d) := by
   obtain ⟨d, _, hdeg⟩ := hh.exists_degree
-  let M := max D d
-  refine ⟨d, weaken_same (hdeg.inO.comp hg) (K ^ M + 4) fun st => ?_⟩
-  have hW1 := simWidth_pos st
-  have hpow : ((encA (g st)).length + 1) ^ d ≤ K ^ M * (simWidth st) ^ M :=
-    pow_scale_le_of_pos hK hW1 (le_max_right D d) (hbd st)
-  have hle : (simWidth st) ^ M ≤
-      (st.inputPrefix.length + st.memTable.length + 1) * (simWidth st) ^ M :=
+  refine ⟨d, comp_of_pow_budget (T := simT)
+    (len := fun st => st.inputPrefix.length + st.memTable.length) (W := simWidth)
+    (e_f := fun _ => 0) (w_f := fun st => (encA (g st)).length + 1)
+    (C := K) (c_n := 1) (K_l := 0) (c_l := 0)
+    hK simWidth_pos (le_max_right D d) (simT_mono (le_max_left D d))
+    (fun _ => Nat.le_add_left _ _) hdeg.inO hg (fun st => ?_) (fun _ => Nat.zero_le _) hbd⟩
+  have hle : ((encA (g st)).length + 1) ^ d ≤
+      (st.inputPrefix.length + st.memTable.length + 1) * ((encA (g st)).length + 1) ^ d :=
     Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
-  have hD : (simWidth st) ^ D ≤ (simWidth st) ^ M := Nat.pow_le_pow_right hW1 (le_max_left D d)
-  have hTD : (st.inputPrefix.length + st.memTable.length + 1) * (simWidth st) ^ D ≤
-      (st.inputPrefix.length + st.memTable.length + 1) * (simWidth st) ^ M :=
-    Nat.mul_le_mul_left _ hD
-  set RHS := (encBlockSimState st).length +
-    (st.inputPrefix.length + st.memTable.length + 1) * (simWidth st) ^ M
-  have h1 : K ^ M * (simWidth st) ^ M ≤ K ^ M * RHS :=
-    Nat.mul_le_mul_left _ (hle.trans (by dsimp only [RHS]; omega))
-  have h2 : (K ^ M + 4) * (RHS + 1) = K ^ M * RHS + 4 * RHS + K ^ M + 4 := by ring
-  dsimp only [RHS] at h1 h2 ⊢
-  omega
+  simpa only [zero_add, one_mul] using hle
 
 private theorem blockSim_small_inO (prog : List FlatAddInstr) :
     ∃ D K : ℕ, 2 ≤ D ∧ 1 ≤ K ∧
@@ -3202,130 +3143,61 @@ private theorem blockSim_memLookup_inO {D K : ℕ} (hD : 2 ≤ D) {key : BlockSi
     ∃ D', D ≤ D' ∧
       SimComp (fun st => memTableLookup (key st) st.memTable) (encOption encNat) D' := by
   obtain ⟨d_ml, hml⟩ := computableInO_memTableLookup
-  let D' := max D d_ml
-  let C := K + 2
-  refine ⟨D', le_max_left _ _, weaken_same
-    (hml.comp (sim_prod (sim_lift (le_max_left D d_ml) hkey)
-      (sim_of_lin encBlockSimState_memTable_inO))) (4 * C ^ D' + 4 * K + 16) fun st => ?_⟩
-  dsimp only [Function.comp_apply]
-  have hW1 := simWidth_pos st
-  have hkey_sz : (key st).size ≤ K * simWidth st := by
-    rw [← Nat.size_eq_bits_len, ← encNat_apply]
-    exact hbd st
-  have hlm : listMax (fun e => (encRAMWriteEntry e).length) st.memTable ≤ simWidth st := by
-    unfold simWidth
-    omega
-  have hpow :
-      ((key st).size + listMax (fun e => (encRAMWriteEntry e).length) st.memTable + 1) ^ d_ml ≤
-        C ^ D' * (simWidth st) ^ D' :=
-    pow_scale_le_of_pos (by dsimp only [C]; omega) hW1 (le_max_right D d_ml)
-      (by dsimp only [C]; nlinarith)
-  have hpair : (encProd encNat (encList encRAMWriteEntry) (key st, st.memTable)).length ≤
-      2 * (K * simWidth st) + (encBlockSimState st).length + 1 := by
-    rw [length_encProd]
-    dsimp only
-    have := encBlockSimState_memTable_length_le st
-    have := hbd st
-    omega
-  set N := st.inputPrefix.length + st.memTable.length
-  set RHS := (encBlockSimState st).length + (N + 1) * (simWidth st) ^ D'
-  have hmul : (st.memTable.length + 1) *
-      ((key st).size + listMax (fun e => (encRAMWriteEntry e).length) st.memTable + 1) ^ d_ml ≤
-      C ^ D' * ((N + 1) * (simWidth st) ^ D') :=
-    (Nat.mul_le_mul (by dsimp only [N]; omega : st.memTable.length + 1 ≤ N + 1) hpow).trans_eq
-      (by ring)
-  have hW_N : simWidth st ≤ (N + 1) * (simWidth st) ^ D' :=
-    (Nat.le_self_pow (by omega : D' ≠ 0) _).trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))
-  have h1 : C ^ D' * ((N + 1) * (simWidth st) ^ D') ≤ C ^ D' * RHS :=
-    Nat.mul_le_mul_left _ (by dsimp only [RHS]; omega)
-  have h2 : K * simWidth st ≤ K * RHS :=
-    Nat.mul_le_mul_left _ (hW_N.trans (by dsimp only [RHS]; omega))
-  have h3 : (4 * C ^ D' + 4 * K + 16) * (RHS + 1) =
-      4 * (C ^ D' * RHS) + 4 * (K * RHS) + 16 * RHS + 4 * C ^ D' + 4 * K + 16 := by ring
-  dsimp only [RHS, N] at hmul hW_N h1 h2 h3 ⊢
-  omega
+  refine ⟨max D d_ml, le_max_left _ _, sim_comp_pow
+    (f := fun p : ℕ × List RAMWriteEntry => memTableLookup p.1 p.2)
+    (C := K + 2) (K_w := 2 * K) (c_l := 1)
+    (by omega) (by omega) le_rfl (le_max_right D d_ml) hml
+    (sim_prod (sim_lift (le_max_left D d_ml) hkey) (sim_of_lin encBlockSimState_memTable_inO))
+    (fun st => Nat.add_le_add_left (Nat.mul_le_mul_right _ (by dsimp only; omega)) _)
+    (fun st => by
+      rw [length_encProd]
+      dsimp only
+      have := encBlockSimState_memTable_length_le st
+      have := hbd st
+      nlinarith)
+    (fun st => by
+      have hkey_sz : (key st).size ≤ K * simWidth st := by
+        rw [← Nat.size_eq_bits_len, ← encNat_apply]
+        exact hbd st
+      have hlm : listMax (fun e => (encRAMWriteEntry e).length) st.memTable ≤ simWidth st := by
+        unfold simWidth
+        omega
+      nlinarith [simWidth_pos st])⟩
 
 private theorem blockSim_prefixLookup_inO {D K : ℕ} (hD : 2 ≤ D) {key : BlockSimState → ℕ}
     (hkey : SimComp key encNat D) (hbd : ∀ st, (encNat (key st)).length ≤ K * simWidth st) :
     ∃ D', D ≤ D' ∧
       SimComp (fun st => prefixLookup st.inputTotalLen st.inputPrefix (key st)) encNat D' := by
   obtain ⟨d_pl, hpl⟩ := computableInO_prefixLookup
-  let D' := max D d_pl
-  let C := K + 2
-  refine ⟨D', le_max_left _ _, weaken_same
-    (hpl.comp (sim_prod (sim_prod (sim_of_lin encBlockSimState_inputTotalLen_inO)
-      (sim_lift (le_max_left D d_pl) hkey)) (sim_of_lin encBlockSimState_inputPrefix_inO)))
-    (4 * C ^ D' + 4 * K + 32) fun st => ?_⟩
-  dsimp only [Function.comp_apply]
-  have hW1 := simWidth_pos st
-  have hkey_sz : (key st).size ≤ K * simWidth st := by
-    rw [← Nat.size_eq_bits_len, ← encNat_apply]
-    exact hbd st
-  have hrest : st.inputTotalLen.size + st.inputPrefix.length.size +
-      listMax (fun v => (encNat v).length) st.inputPrefix + 1 ≤ simWidth st := by
-    unfold simWidth
-    omega
-  have hpow : (st.inputTotalLen.size + (key st).size + st.inputPrefix.length.size +
-      listMax (fun v => (encNat v).length) st.inputPrefix + 1) ^ d_pl ≤
-      C ^ D' * (simWidth st) ^ D' :=
-    pow_scale_le_of_pos (by dsimp only [C]; omega) hW1 (le_max_right D d_pl)
-      (by dsimp only [C]; nlinarith)
-  have hpair : (encProd (encProd encNat encNat) (encList encNat)
-      ((st.inputTotalLen, key st), st.inputPrefix)).length ≤
-      4 * simWidth st + 2 * (K * simWidth st) + (encBlockSimState st).length + 4 := by
-    rw [length_encProd, length_encProd]
-    dsimp only
-    rw [encNat_apply, Nat.size_eq_bits_len]
-    have := encBlockSimState_inputPrefix_length_le st
-    have := hbd st
-    omega
-  set N := st.inputPrefix.length + st.memTable.length
-  set RHS := (encBlockSimState st).length + (N + 1) * (simWidth st) ^ D'
-  have hmul : (st.inputPrefix.length + 1) *
-      (st.inputTotalLen.size + (key st).size + st.inputPrefix.length.size +
-        listMax (fun v => (encNat v).length) st.inputPrefix + 1) ^ d_pl ≤
-      C ^ D' * ((N + 1) * (simWidth st) ^ D') :=
-    (Nat.mul_le_mul (by dsimp only [N]; omega : st.inputPrefix.length + 1 ≤ N + 1) hpow).trans_eq
-      (by ring)
-  have hW_N : simWidth st ≤ (N + 1) * (simWidth st) ^ D' :=
-    (Nat.le_self_pow (by omega : D' ≠ 0) _).trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))
-  have h1 : C ^ D' * ((N + 1) * (simWidth st) ^ D') ≤ C ^ D' * RHS :=
-    Nat.mul_le_mul_left _ (by dsimp only [RHS]; omega)
-  have h2 : K * simWidth st ≤ K * RHS :=
-    Nat.mul_le_mul_left _ (hW_N.trans (by dsimp only [RHS]; omega))
-  have h3 : (4 * C ^ D' + 4 * K + 32) * (RHS + 1) =
-      4 * (C ^ D' * RHS) + 4 * (K * RHS) + 32 * RHS + 4 * C ^ D' + 4 * K + 32 := by ring
-  dsimp only [RHS, N] at hmul hW_N h1 h2 h3 ⊢
-  omega
+  refine ⟨max D d_pl, le_max_left _ _, sim_comp_pow (C := K + 2) (K_w := 2 * K + 4) (c_l := 4)
+    (by omega) (by omega) le_rfl (le_max_right D d_pl) hpl
+    (sim_prod (sim_prod (sim_of_lin encBlockSimState_inputTotalLen_inO)
+      (sim_lift (le_max_left D d_pl) hkey)) (sim_of_lin encBlockSimState_inputPrefix_inO))
+    (fun st => Nat.add_le_add_left (Nat.mul_le_mul_right _ (by dsimp only; omega)) _)
+    (fun st => by
+      rw [length_encProd, length_encProd]
+      dsimp only
+      rw [encNat_apply, Nat.size_eq_bits_len]
+      have := encBlockSimState_inputPrefix_length_le st
+      have := hbd st
+      have : st.inputTotalLen.size ≤ simWidth st := by unfold simWidth; omega
+      nlinarith)
+    (fun st => by
+      dsimp only
+      have hkey_sz : (key st).size ≤ K * simWidth st := by
+        rw [← Nat.size_eq_bits_len, ← encNat_apply]
+        exact hbd st
+      have hrest : st.inputTotalLen.size + st.inputPrefix.length.size +
+          listMax (fun v => (encNat v).length) st.inputPrefix + 1 ≤ simWidth st := by
+        unfold simWidth
+        omega
+      nlinarith [simWidth_pos st])⟩
 
 private theorem blockSim_memTableLookup_len_le (st : BlockSimState) (key : ℕ) :
-    (encOption encNat (memTableLookup key st.memTable)).length ≤ simWidth st := by
-  have hinv : ∀ (l : List RAMWriteEntry) (acc : Option ℕ),
-      (encOption encNat acc).length ≤
-        listMax (fun e => (encRAMWriteEntry e).length) st.memTable + 1 →
-      (∀ e ∈ l, (encRAMWriteEntry e).length ≤
-        listMax (fun e => (encRAMWriteEntry e).length) st.memTable) →
-      (encOption encNat (l.foldl (fun (s : ℕ × Option ℕ) (e : RAMWriteEntry) =>
-        if e.addr == s.1 then (s.1, some e.val) else s) (key, acc)).2).length ≤
-        listMax (fun e => (encRAMWriteEntry e).length) st.memTable + 1 := by
-    intro l
-    induction l with
-    | nil => intro acc hacc _; exact hacc
-    | cons e t ih =>
-      intro acc hacc hl
-      rw [List.foldl_cons]
-      split_ifs
-      · have hv : (encOption encNat (some e.val)).length ≤
-            listMax (fun e => (encRAMWriteEntry e).length) st.memTable + 1 := by
-          have := hl e List.mem_cons_self
-          rw [encRAMWriteEntry_apply, encRAMWriteEntryFields, length_encProd] at this
-          dsimp only at this
-          rw [encOption_some, List.length_cons]
-          omega
-        exact ih (some e.val) hv fun x hx => hl x (List.mem_cons_of_mem _ hx)
-      · exact ih acc hacc fun x hx => hl x (List.mem_cons_of_mem _ hx)
-  exact (hinv st.memTable none (by simp [encOption_none]) fun e he =>
-    le_listMax (f := fun e => (encRAMWriteEntry e).length) he).trans
+    (encOption encNat (memTableLookup key st.memTable)).length ≤ simWidth st :=
+  ((memTableLookup_foldl_inv key (listMax (fun e => (encRAMWriteEntry e).length) st.memTable)
+      st.memTable none (by simp [encOption_none]) fun e he =>
+        le_listMax (f := fun e => (encRAMWriteEntry e).length) he).2).trans
     (by unfold simWidth; omega)
 
 private theorem blockSim_updMem_inO (prog : List FlatAddInstr) {D0 K_sm : ℕ}
@@ -3352,52 +3224,31 @@ private theorem blockSim_updMem_inO (prog : List FlatAddInstr) {D0 K_sm : ℕ}
     exact (beq ha ((fst encNat encNat).comp hkv)).ite'
       (encRAMWriteEntry_mk_polyTime ha ((snd encNat encNat).comp hkv)) he
   obtain ⟨d_upd, hupdMap⟩ := computableInO_streamMapWith _ hupdStep
-  let D := max D0 d_upd
-  let C := 4 * K_sm + 4
-  refine ⟨D, le_max_left _ _, weaken_same
-    (hupdMap.comp (sim_prod (sim_lift (le_max_left D0 d_upd) hvab)
-      (sim_of_lin encBlockSimState_memTable_inO))) (4 * C ^ D + 8 * K_sm + 32) fun st => ?_⟩
-  dsimp only [Function.comp_apply]
-  have hW1 := simWidth_pos st
-  have hkv : (encProd encNat encNat (st.regs.getD (prog.getD st.pc faultFlatInstr).a 0,
-      st.regs.getD (prog.getD st.pc faultFlatInstr).b 0)).length ≤
-      2 * (K_sm * simWidth st) + 1 := by
+  have hkv : ∀ st : BlockSimState,
+      (encProd encNat encNat (st.regs.getD (prog.getD st.pc faultFlatInstr).a 0,
+        st.regs.getD (prog.getD st.pc faultFlatInstr).b 0)).length ≤
+        2 * (K_sm * simWidth st) + 1 := fun st => by
     rw [length_encProd]
     dsimp only
     have := hKsm st
     omega
-  have hlm : listMax (fun e => (encRAMWriteEntry e).length) st.memTable ≤ simWidth st := by
-    unfold simWidth
-    omega
-  have hpow : ((encProd encNat encNat (st.regs.getD (prog.getD st.pc faultFlatInstr).a 0,
-      st.regs.getD (prog.getD st.pc faultFlatInstr).b 0)).length +
-      listMax (fun e => (encRAMWriteEntry e).length) st.memTable + 1) ^ d_upd ≤
-      C ^ D * (simWidth st) ^ D :=
-    pow_scale_le_of_pos (by dsimp only [C]; omega) hW1 (le_max_right D0 d_upd)
-      (by dsimp only [C]; nlinarith)
-  have hpair : (encProd (encProd encNat encNat) (encList encRAMWriteEntry)
-      ((st.regs.getD (prog.getD st.pc faultFlatInstr).a 0,
-        st.regs.getD (prog.getD st.pc faultFlatInstr).b 0), st.memTable)).length ≤
-      4 * (K_sm * simWidth st) + (encBlockSimState st).length + 4 := by
-    rw [length_encProd]
-    dsimp only
-    have := encBlockSimState_memTable_length_le st
-    omega
-  set N := st.inputPrefix.length + st.memTable.length
-  set RHS := (encBlockSimState st).length + (N + 1) * (simWidth st) ^ D
-  have hmul := (Nat.mul_le_mul (by dsimp only [N]; omega : st.memTable.length + 1 ≤ N + 1)
-    hpow).trans_eq (by ring : (N + 1) * (C ^ D * (simWidth st) ^ D) =
-      C ^ D * ((N + 1) * (simWidth st) ^ D))
-  have hW_N : simWidth st ≤ (N + 1) * (simWidth st) ^ D :=
-    (Nat.le_self_pow (by omega : D ≠ 0) _).trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))
-  have h1 : C ^ D * ((N + 1) * (simWidth st) ^ D) ≤ C ^ D * RHS :=
-    Nat.mul_le_mul_left _ (by dsimp only [RHS]; omega)
-  have h2 : K_sm * simWidth st ≤ K_sm * RHS :=
-    Nat.mul_le_mul_left _ (hW_N.trans (by dsimp only [RHS]; omega))
-  have h3 : (4 * C ^ D + 8 * K_sm + 32) * (RHS + 1) =
-      4 * (C ^ D * RHS) + 8 * (K_sm * RHS) + 32 * RHS + 4 * C ^ D + 8 * K_sm + 32 := by ring
-  dsimp only [RHS, N] at hmul hW_N h1 h2 h3 ⊢
-  omega
+  refine ⟨max D0 d_upd, le_max_left _ _, sim_comp_pow (C := 4 * K_sm + 4) (K_w := 4 * K_sm)
+    (c_l := 4) (by omega) (by omega) le_rfl (le_max_right D0 d_upd) hupdMap
+    (sim_prod (sim_lift (le_max_left D0 d_upd) hvab) (sim_of_lin encBlockSimState_memTable_inO))
+    (fun st => Nat.add_le_add_left (Nat.mul_le_mul_right _ (by dsimp only; omega)) _)
+    (fun st => by
+      rw [length_encProd]
+      dsimp only
+      have := encBlockSimState_memTable_length_le st
+      have := hkv st
+      nlinarith)
+    (fun st => by
+      dsimp only
+      have hlm : listMax (fun e => (encRAMWriteEntry e).length) st.memTable ≤ simWidth st := by
+        unfold simWidth
+        omega
+      have := hkv st
+      nlinarith [simWidth_pos st])⟩
 
 private theorem blockSim_lookVal_len_le (st : BlockSimState) (key : ℕ) :
     (encNat ((memTableLookup key st.memTable).getD
@@ -3431,34 +3282,23 @@ private theorem computableInO_blockSimStep (prog : List FlatAddInstr) :
   have hvab := (MultiTapeTM.ComputableInO.snd encNat _).comp_linear hsm
   have hva := (MultiTapeTM.ComputableInO.fst encNat encNat).comp_linear hvab
   have hvb := (MultiTapeTM.ComputableInO.snd encNat encNat).comp_linear hvab
-  obtain ⟨D1, hD01, hlookMem⟩ := blockSim_memLookup_inO (K := K_sm) h2_D0 hvb
-    fun st => by
-      dsimp only [Function.comp_apply]
-      have := hKsm st
-      omega
-  obtain ⟨D2, hD02, hlookPref⟩ := blockSim_prefixLookup_inO (K := K_sm) h2_D0 hvb
-    fun st => by
-      dsimp only [Function.comp_apply]
-      have := hKsm st
-      omega
-  obtain ⟨D3, hD03, hstoreLook⟩ := blockSim_memLookup_inO (K := K_sm) h2_D0 hva
-    fun st => by
-      dsimp only [Function.comp_apply]
-      have := hKsm st
-      omega
+  obtain ⟨D1, _, hlookMem⟩ := blockSim_memLookup_inO (K := K_sm) h2_D0 hvb
+    fun st => (Nat.le_add_left _ _).trans (hKsm st)
+  obtain ⟨D2, _, hlookPref⟩ := blockSim_prefixLookup_inO (K := K_sm) h2_D0 hvb
+    fun st => (Nat.le_add_left _ _).trans (hKsm st)
+  obtain ⟨D3, _, hstoreLook⟩ := blockSim_memLookup_inO (K := K_sm) h2_D0 hva
+    fun st => ((Nat.le_add_left _ _).trans (Nat.le_add_right _ _)).trans (hKsm st)
   let D4 := max (max D1 D2) D3
   have hlookMem4 : SimComp _ (encOption encNat) D4 :=
     sim_lift (le_trans (le_max_left _ _) (le_max_left _ _)) hlookMem
-  have hlookPref4 : SimComp _ encNat D4 :=
-    sim_lift (le_trans (le_max_right _ _) (le_max_left _ _)) hlookPref
   have hlookVal : SimComp (fun st =>
       (memTableLookup (st.regs.getD (prog.getD st.pc faultFlatInstr).b 0) st.memTable).getD
         (prefixLookup st.inputTotalLen st.inputPrefix
           (st.regs.getD (prog.getD st.pc faultFlatInstr).b 0))) encNat D4 :=
-    (weaken_same (((ComputableInDegree.isSome encNat).inO_one.comp_linear hlookMem4).ite
+    (sim_ite ((ComputableInDegree.isSome encNat).inO_one.comp_linear hlookMem4)
       ((ComputableInDegree.getD (enc₁ := encNat) (enc := encOption encNat) 0).inO_one.comp_linear
-        hlookMem4) hlookPref4) 8 fun st => by split_ifs <;> omega).of_enc_eq fun st =>
-      congrArg encNat (by
+        hlookMem4) (sim_lift (le_trans (le_max_right _ _) (le_max_left _ _)) hlookPref)).of_enc_eq
+      fun st => congrArg encNat (by
         dsimp only [Function.comp_apply]
         have hopt (o : Option ℕ) (d : ℕ) : o.getD d = if o.isSome = true then o.getD 0 else d := by
           cases o <;> rfl
@@ -3487,21 +3327,16 @@ private theorem computableInO_blockSimStep (prog : List FlatAddInstr) :
       have := hKsm st
       have := simWidth_pos st
       nlinarith)
-    (MultiTapeTM.ComputableInPolyTime.beq MultiTapeTM.ComputableInPolyTime.id'
-      (MultiTapeTM.ComputableInPolyTime.const 5))
+    (by polytime : MultiTapeTM.ComputableInPolyTime (fun x : ℕ => x == 5) encNat encBool)
   let D := max (max D4 d_core) (max D_upd (max D0 d_t5))
-  have hD4_D : D4 ≤ D := le_trans (le_max_left _ _) (le_max_left _ _)
   have hcore_D : SimComp _ _ D := sim_lift (D := D) (le_max_left _ _) hcore
-  have hAnd := (ComputableInDegree.of_finite (encIn := encProd encBool encBool)
-    (encMid := encBool) fun p : Bool × Bool => p.1 && p.2).inO_one
-  have hcondUpd : SimComp _ encBool D := hAnd.comp_linear (sim_prod
-    (hAnd.comp_linear (sim_prod (sim_of_lin encBlockSimState_ok_inO)
-      (sim_lift (D := D) (le_trans (le_max_right _ _) (le_max_right _ _)) ht5)))
-    (sim_lift (D := D) hD4_D hhasStore))
-  have hupdMem : SimComp _ (encList encRAMWriteEntry) D :=
-    weaken_same (hcondUpd.ite
-      (sim_lift (D := D) (le_trans (le_max_left _ _) (le_max_right _ _)) hupdCall0)
-      (sim_of_lin (D := D) encBlockSimState_memTable_inO)) 8 fun st => by split_ifs <;> omega
+  have hcondUpd : SimComp _ encBool D := sim_and
+    (sim_and (sim_of_lin encBlockSimState_ok_inO)
+      (sim_lift (D := D) (le_trans (le_max_right _ _) (le_max_right _ _)) ht5))
+    (sim_lift (D := D) (le_trans (le_max_left _ _) (le_max_left _ _)) hhasStore)
+  have hupdMem := sim_ite hcondUpd
+    (sim_lift (D := D) (le_trans (le_max_left _ _) (le_max_right _ _)) hupdCall0)
+    (sim_of_lin (D := D) encBlockSimState_memTable_inO)
   have hres := encBlockSimState_mk_inO
     ((MultiTapeTM.ComputableInO.fst encBool _).comp_linear hcore_D)
     (sim_of_lin (D := D) encBlockSimState_w_inO)
@@ -3625,6 +3460,11 @@ private theorem blockSimStep_iff_of_pure_next {r : ℕ} {p : Program .additive r
   cases hn
   exact hinv'
 
+private theorem BlockSimInv.regs_getD {r : ℕ} {q : RAMBlockQuery r} {st : BlockSimState}
+    {cur : State r} (hinv : BlockSimInv q st cur) (i : Fin r) :
+    st.regs.getD i.val 0 = cur.data.regs i :=
+  hinv.2.2.2.2.2.1 ▸ List.getD_ofFn cur.data.regs i 0
+
 private theorem blockSimStep_iff_alu {r : ℕ} {p : Program .additive r} {q : RAMBlockQuery r}
     {st : BlockSimState} {cur : State r} (hinv : BlockSimInv q st cur)
     {f : Basis.additive.Op} {d : Fin r} {args : Fin (Basis.additive.Arity f) → Fin r}
@@ -3636,12 +3476,7 @@ private theorem blockSimStep_iff_alu {r : ℕ} {p : Program .additive r} {q : RA
     (∀ nxt, Next q.w p cur nxt → Probe.writes (probes p cur) ⊆ q.endSnap.addrSet →
       BlockSimInv q (blockSimStep (progToFlat p) st) nxt) := by
   have ⟨hok, hw, _, _, hpc, hregs, _, _, hbd, _⟩ := hinv
-  have hgetD_reg : ∀ i : Fin r, st.regs.getD i.val 0 = cur.data.regs i := fun i => by
-    rw [hregs, List.getD_eq_getElem?_getD,
-      List.getElem?_eq_getElem (by rw [List.length_ofFn]; exact i.isLt), List.getElem_ofFn,
-      Option.getD_some]
-  have hofFn_getD : ∀ i : Fin r, (List.ofFn cur.data.regs).getD i.val 0 = cur.data.regs i :=
-    fun i => hregs ▸ hgetD_reg i
+  have hgetD_reg := hinv.regs_getD
   let i0 : Fin (Basis.additive.Arity f) := Fin.cast (additiveOp_arity f).symm 0
   let i1 : Fin (Basis.additive.Arity f) := Fin.cast (additiveOp_arity f).symm 1
   rcases f with ⟨op, hop⟩
@@ -3661,7 +3496,7 @@ private theorem blockSimStep_iff_alu {r : ℕ} {p : Program .additive r} {q : RA
       dsimp only [blockSimStep, blockSimCore]
       rw [hins_eq, hfl]
       simp only [hok, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Nat.reduceBEq,
-        beq_self_eq_true, hw, hregs, hofFn_getD,
+        beq_self_eq_true, hw, hregs, List.getD_ofFn,
         show cur.data.regs (args i0) + cur.data.regs (args i1) = res from rfl,
         decide_eq_true hfr, hpc, List.set_ofFn, Data.set, Bool.and_false, Bool.false_and]
     · refine blockSimStep_iff_of_fail ?_ fun nxt hn _ => by
@@ -3687,8 +3522,8 @@ private theorem blockSimStep_iff_alu {r : ℕ} {p : Program .additive r} {q : RA
     dsimp only [blockSimStep, blockSimCore]
     rw [hins_eq, hfl]
     simp only [hok, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Nat.reduceBEq, beq_self_eq_true,
-      hregs, hofFn_getD, show cur.data.regs (args i0) - cur.data.regs (args i1) = res from rfl, hpc,
-      List.set_ofFn, Data.set, Bool.and_false, Bool.false_and]
+      hregs, List.getD_ofFn, show cur.data.regs (args i0) - cur.data.regs (args i1) = res from rfl,
+      hpc, List.set_ofFn, Data.set, Bool.and_false, Bool.false_and]
 
 private theorem blockSimStep_iff_store {r : ℕ} {p : Program .additive r} {q : RAMBlockQuery r}
     {st : BlockSimState} {cur : State r}
@@ -3703,10 +3538,7 @@ private theorem blockSimStep_iff_store {r : ℕ} {p : Program .additive r} {q : 
     (∀ nxt, Next q.w p cur nxt → Probe.writes (probes p cur) ⊆ q.endSnap.addrSet →
       BlockSimInv q (blockSimStep (progToFlat p) st) nxt) := by
   have ⟨hok, hw, hitl, hpref, hpc, hregs, haddrs, hvals, hbd, hout⟩ := hinv
-  have hgetD_reg : ∀ i : Fin r, st.regs.getD i.val 0 = cur.data.regs i := fun i => by
-    rw [hregs, List.getD_eq_getElem?_getD,
-      List.getElem?_eq_getElem (by rw [List.length_ofFn]; exact i.isLt), List.getElem_ofFn,
-      Option.getD_some]
+  have hgetD_reg := hinv.regs_getD
   let addr := cur.data.regs addrReg
   let val := cur.data.regs valReg
   have hstep_eq : WordRAM.step q.w p cur = .next ⟨cur.pc + 1, cur.data.write addr val⟩ := by
@@ -3770,12 +3602,6 @@ private theorem blockSimStep_step_iff {r : ℕ} {p : Program .additive r} {q : R
     (∀ nxt, Next q.w p cur nxt → Probe.writes (probes p cur) ⊆ q.endSnap.addrSet →
       BlockSimInv q (blockSimStep (progToFlat p) st) nxt) := by
   have ⟨hok, hw, _, _, hpc, hregs, _, _, _, _⟩ := hinv
-  have hgetD_reg : ∀ i : Fin r, st.regs.getD i.val 0 = cur.data.regs i := fun i => by
-    rw [hregs, List.getD_eq_getElem?_getD,
-      List.getElem?_eq_getElem (by rw [List.length_ofFn]; exact i.isLt), List.getElem_ofFn,
-      Option.getD_some]
-  have hofFn_getD : ∀ i : Fin r, (List.ofFn cur.data.regs).getD i.val 0 = cur.data.regs i :=
-    fun i => hregs ▸ hgetD_reg i
   have hprog_get : (progToFlat p).getD st.pc faultFlatInstr =
       match p[cur.pc]? with | some ins => instrToFlat ins | none => faultFlatInstr := by
     rw [hpc, List.getD_eq_getElem?_getD, progToFlat, List.getElem?_map]
@@ -3791,13 +3617,7 @@ private theorem blockSimStep_step_iff {r : ℕ} {p : Program .additive r} {q : R
     have hins_eq : (progToFlat p).getD st.pc faultFlatInstr = instrToFlat ins := by
       rw [hprog_get, hpc_ins]
     cases ins with
-    | halt reg =>
-      refine blockSimStep_iff_of_fail ?_ fun nxt hn _ => by
-        simp [Next, WordRAM.step, hpc_ins] at hn
-      dsimp only [blockSimStep, blockSimCore]
-      rw [hins_eq]
-      simp [hok, instrToFlat]
-    | rand d b =>
+    | halt _ | rand _ _ =>
       refine blockSimStep_iff_of_fail ?_ fun nxt hn _ => by
         simp [Next, WordRAM.step, hpc_ins] at hn
       dsimp only [blockSimStep, blockSimCore]
@@ -3818,12 +3638,12 @@ private theorem blockSimStep_step_iff {r : ℕ} {p : Program .additive r} {q : R
       cases c with
       | eq a b =>
         simp only [hok, Bool.not_true, Bool.false_eq_true, ↓reduceIte, instrToFlat, Nat.reduceBEq,
-          beq_self_eq_true, hpc, hregs, hofFn_getD, tpc, Cond.Holds, beq_iff_eq, Bool.and_false,
+          beq_self_eq_true, hpc, hregs, List.getD_ofFn, tpc, Cond.Holds, beq_iff_eq, Bool.and_false,
           Bool.false_and]
         by_cases h : cur.data.regs a = cur.data.regs b <;> simp [h]
       | lt a b =>
         simp only [hok, Bool.not_true, Bool.false_eq_true, ↓reduceIte, instrToFlat, Nat.reduceBEq,
-          beq_self_eq_true, hpc, hregs, hofFn_getD, tpc, Cond.Holds, decide_eq_true_eq,
+          beq_self_eq_true, hpc, hregs, List.getD_ofFn, tpc, Cond.Holds, decide_eq_true_eq,
           Bool.and_false, Bool.false_and]
         by_cases h : cur.data.regs a < cur.data.regs b <;> simp [h]
     | op o =>
@@ -3848,7 +3668,7 @@ private theorem blockSimStep_step_iff {r : ℕ} {p : Program .additive r} {q : R
         dsimp only [blockSimStep, blockSimCore]
         rw [hins_eq]
         simp only [hok, Bool.not_true, Bool.false_eq_true, ↓reduceIte, instrToFlat, Nat.reduceBEq,
-          beq_self_eq_true, hpc, hregs, hofFn_getD, List.set_ofFn, Data.set, Bool.and_false,
+          beq_self_eq_true, hpc, hregs, List.getD_ofFn, List.set_ofFn, Data.set, Bool.and_false,
           Bool.false_and]
       | alu f d args => exact blockSimStep_iff_alu hinv hpc_ins hins_eq
       | load d addrReg =>
@@ -3860,8 +3680,8 @@ private theorem blockSimStep_step_iff {r : ℕ} {p : Program .additive r} {q : R
         dsimp only [blockSimStep, blockSimCore]
         rw [hins_eq]
         simp only [hok, Bool.not_true, Bool.false_eq_true, ↓reduceIte, instrToFlat, Nat.reduceBEq,
-          beq_self_eq_true, hpc, hregs, hofFn_getD, hlv, List.set_ofFn, Data.set, Bool.and_false,
-          Bool.false_and]
+          beq_self_eq_true, hpc, hregs, List.getD_ofFn, hlv, List.set_ofFn, Data.set,
+          Bool.and_false, Bool.false_and]
       | store addrReg valReg => exact blockSimStep_iff_store hend_sort hinv hpc_ins hins_eq
 
 private theorem blockSimStep_of_not_ok (prog : List FlatAddInstr) (st : BlockSimState)
@@ -3916,39 +3736,11 @@ private theorem blockSimStep_fields_of_fail (prog : List FlatAddInstr) (st : Blo
     · simp
     · simp only [hok, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hfail ⊢
       match htag : (prog.getD st.pc faultFlatInstr).tag with
-      | 0 =>
-        simp only [htag, beq_self_eq_true, ↓reduceIte] at hfail ⊢
-        by_cases hf : Fits st.w (prog.getD st.pc faultFlatInstr).b
-        · simp only [decide_eq_true hf, ↓reduceIte] at hfail; cases hfail
-        · simp only [decide_eq_false hf, Bool.false_eq_true, ↓reduceIte]
-      | 1 =>
-        simp only [htag, Nat.reduceBEq, beq_self_eq_true, Bool.false_eq_true, ↓reduceIte] at hfail
-        cases hfail
-      | 2 =>
+      | 0 | 2 | 5 =>
         simp only [htag, Nat.reduceBEq, beq_self_eq_true, Bool.false_eq_true, ↓reduceIte] at hfail ⊢
-        by_cases hf : Fits st.w (st.regs.getD (prog.getD st.pc faultFlatInstr).b 0 +
-            st.regs.getD (prog.getD st.pc faultFlatInstr).c 0)
-        · simp only [decide_eq_true hf, ↓reduceIte] at hfail; cases hfail
-        · simp only [decide_eq_false hf, Bool.false_eq_true, ↓reduceIte]
-      | 3 =>
-        simp only [htag, Nat.reduceBEq, beq_self_eq_true, Bool.false_eq_true, ↓reduceIte] at hfail
-        cases hfail
-      | 4 =>
-        simp only [htag, Nat.reduceBEq, beq_self_eq_true, Bool.false_eq_true, ↓reduceIte] at hfail
-        cases hfail
-      | 5 =>
-        simp only [htag, Nat.reduceBEq, beq_self_eq_true, Bool.false_eq_true, ↓reduceIte] at hfail ⊢
-        cases hhas : (memTableLookup (st.regs.getD (prog.getD st.pc faultFlatInstr).a 0)
-            st.memTable).isSome
-        · simp only [Bool.false_eq_true, ↓reduceIte]
-        · simp only [hhas, ↓reduceIte] at hfail; cases hfail
-      | 6 =>
-        simp only [htag, Nat.reduceBEq, beq_self_eq_true, Bool.false_eq_true, ↓reduceIte] at hfail
-        cases hfail
-      | 7 =>
-        simp only [htag, Nat.reduceBEq, beq_self_eq_true, Bool.false_eq_true, ↓reduceIte] at hfail
-        cases hfail
-      | 8 =>
+        split_ifs at hfail ⊢
+        simp_all
+      | 1 | 3 | 4 | 6 | 7 | 8 =>
         simp only [htag, Nat.reduceBEq, beq_self_eq_true, Bool.false_eq_true, ↓reduceIte] at hfail
         cases hfail
       | n + 9 =>
@@ -3956,20 +3748,19 @@ private theorem blockSimStep_fields_of_fail (prog : List FlatAddInstr) (st : Blo
         simp only [hne 0 (by decide), hne 1 (by decide), hne 2 (by decide), hne 3 (by decide),
           hne 4 (by decide), hne 5 (by decide), hne 6 (by decide), hne 7 (by decide),
           hne 8 (by decide), Bool.false_eq_true, ↓reduceIte]
-  refine ⟨rfl, rfl, rfl, ?_, ?_, ?_⟩
-  · dsimp only [blockSimStep]; rw [hcore_eq]
-  · dsimp only [blockSimStep]; rw [hcore_eq]
-  · dsimp only [blockSimStep]
-    by_cases hc : (st.ok && ((prog.getD st.pc faultFlatInstr).tag == 5) &&
-        (memTableLookup (st.regs.getD (prog.getD st.pc faultFlatInstr).a 0) st.memTable).isSome) =
-        true
-    · simp only [Bool.and_eq_true, beq_iff_eq] at hc
-      obtain ⟨⟨hok, htag⟩, hhas⟩ := hc
-      dsimp only [blockSimStep, blockSimCore] at hfail
-      simp only [hok, Bool.not_true, Bool.false_eq_true, ↓reduceIte, htag, Nat.reduceBEq,
-        beq_self_eq_true, hhas] at hfail
-      cases hfail
-    · simp only [hc, Bool.false_eq_true, ↓reduceIte]
+  refine ⟨rfl, rfl, rfl, by dsimp only [blockSimStep]; rw [hcore_eq],
+    by dsimp only [blockSimStep]; rw [hcore_eq], ?_⟩
+  dsimp only [blockSimStep]
+  by_cases hc : (st.ok && ((prog.getD st.pc faultFlatInstr).tag == 5) &&
+      (memTableLookup (st.regs.getD (prog.getD st.pc faultFlatInstr).a 0) st.memTable).isSome) =
+      true
+  · simp only [Bool.and_eq_true, beq_iff_eq] at hc
+    obtain ⟨⟨hok, htag⟩, hhas⟩ := hc
+    dsimp only [blockSimStep, blockSimCore] at hfail
+    simp only [hok, Bool.not_true, Bool.false_eq_true, ↓reduceIte, htag, Nat.reduceBEq,
+      beq_self_eq_true, hhas] at hfail
+    cases hfail
+  · simp only [hc, Bool.false_eq_true, ↓reduceIte]
 
 private theorem blockSimInv_bounds {r : ℕ} {p : Program .additive r} {q : RAMBlockQuery r}
     (hend_wf : q.endSnap.WellFormed q.w) {st : BlockSimState} {s : State r}
@@ -4279,12 +4070,7 @@ private theorem blockSimInv_match_iff {r : ℕ} {q : RAMBlockQuery r}
     · rw [← hinv.2.2.2.2.1, hpc]
       rfl
     · rename_i i
-      have h1 : (List.ofFn s.data.regs)[i.val]? = (List.ofFn q.endSnap.regs)[i.val]? := by
-        rw [← hinv.2.2.2.2.2.1, hregs]
-      rw [List.getElem?_eq_getElem (by rw [List.length_ofFn]; exact i.isLt),
-        List.getElem?_eq_getElem (by rw [List.length_ofFn]; exact i.isLt)] at h1
-      dsimp only [RAMSparseSnapshot.toStatePref]
-      simpa using h1
+      exact congrFun (List.ofFn_injective (hinv.2.2.2.2.2.1.symm.trans hregs)) i
     · rename_i addr
       dsimp only [RAMSparseSnapshot.toStatePref]
       rw [applyWrites_eq_of_strictlySorted _ _ hew.2.1 addr]
@@ -4336,12 +4122,7 @@ private theorem blockSimInv_match_iff {r : ℕ} {q : RAMBlockQuery r}
           exact congrArg Fin.val hidx
         subst hkj
         rfl
-    cases hm1 : st.memTable[j]
-    cases hm2 : q.endSnap.writes[j]
-    rw [hm1, hm2] at ha_eq hv_eq
-    dsimp only at ha_eq hv_eq
-    subst ha_eq hv_eq
-    rfl
+    exact congr (congrArg RAMWriteEntry.mk ha_eq) hv_eq
 
 private theorem ramBlockInitState_inv {r : ℕ} (q : RAMBlockQuery r)
     (hfitLen : Fits q.w q.inputTotalLen)
@@ -4512,41 +4293,37 @@ private theorem computableInO_fastEq {α : Type} [DecidableEq α] (encA : α ↪
       (encList encNat (u.map Bool.toNat)).length ≤ 3 * u.length := fun u => by
     have hm : listMax (fun v => (encNat v).length) (u.map Bool.toNat) ≤ 1 :=
       listMax_le fun v hv => by obtain ⟨b, _, rfl⟩ := List.mem_map.mp hv; cases b <;> decide
-    have hl := length_encList_le encNat (u.map Bool.toNat) (b := 1) fun v hv =>
-      (le_listMax (f := fun v => (encNat v).length) hv).trans hm
+    have hl := length_encList_le_of_listMax encNat (u.map Bool.toNat) hm
     rw [List.length_map] at hl
     exact ⟨hm, by omega⟩
+  have hlog : Nat.log2 (b1.length + b2.length + 1) ≤ S := by
+    have h1 : Nat.log2 (b1.length + b2.length + 1) ≤ Nat.log2 (2 * N + 1) := by
+      rw [Nat.log2_eq_log_two, Nat.log2_eq_log_two]
+      exact Nat.log_mono_right (by simp only [b1, b2, List.length_map]; omega)
+    exact h1.trans (log2_two_mul_add_one_le_size_succ N)
+  have hpow_z : (Nat.log2 (b1.length + b2.length + 1) +
+      listMax (fun v => (encNat v).length) b1 + listMax (fun v => (encNat v).length) b2 + 1) ^ d_z ≤
+      8 ^ D * S ^ D :=
+    pow_scale_le_of_pos (by decide) hS1 (le_trans (le_max_right _ _) (Nat.le_add_right _ _)) (by
+      have := (hbit (encA p.1)).1
+      have := (hbit (encA p.2)).1
+      dsimp only [b1, b2] at hlog ⊢
+      omega)
   have hz_term : (b1.length + b2.length + 1) * (Nat.log2 (b1.length + b2.length + 1) +
       listMax (fun v => (encNat v).length) b1 + listMax (fun v => (encNat v).length) b2 + 1) ^ d_z ≤
-      2 * (8 ^ D * ((N + 1) * S ^ D)) := by
-    have hlog : Nat.log2 (b1.length + b2.length + 1) ≤ S := by
-      have h1 : Nat.log2 (b1.length + b2.length + 1) ≤ Nat.log2 (2 * N + 1) := by
-        rw [Nat.log2_eq_log_two, Nat.log2_eq_log_two]
-        exact Nat.log_mono_right (by simp only [b1, b2, List.length_map]; omega)
-      exact h1.trans (log2_two_mul_add_one_le_size_succ N)
-    have hpow_z : (Nat.log2 (b1.length + b2.length + 1) +
-        listMax (fun v => (encNat v).length) b1 +
-        listMax (fun v => (encNat v).length) b2 + 1) ^ d_z ≤ 8 ^ D * S ^ D :=
-      pow_scale_le_of_pos (by decide) hS1 (le_trans (le_max_right _ _) (Nat.le_add_right _ _)) (by
-        have := (hbit (encA p.1)).1
-        have := (hbit (encA p.2)).1
-        dsimp only [b1, b2] at hlog ⊢
-        omega)
-    have hlen : b1.length + b2.length + 1 ≤ 2 * (N + 1) := by
-      simp only [b1, b2, List.length_map]
-      omega
-    exact (Nat.mul_le_mul hlen hpow_z).trans_eq (by ring)
+      2 * (8 ^ D * ((N + 1) * S ^ D)) :=
+    (Nat.mul_le_mul (by simp only [b1, b2, List.length_map]; omega : b1.length + b2.length + 1 ≤
+      2 * (N + 1)) hpow_z).trans_eq (by ring)
   have hpair_n : (encProd (encList encNat) (encList encNat) (b1, b2)).length ≤ 10 * N + 2 := by
     rw [length_encProd]
     dsimp only [b1, b2]
     linarith [(hbit (encA p.1)).2, (hbit (encA p.2)).2]
   have hzip_len :
-      (encList encBool (List.zipWith (fun a b => a == b) b1 b2)).length ≤ 5 * N := by
-    have hl := length_encList_le encBool (List.zipWith (fun a b => a == b) b1 b2) (b := 2)
-      fun b _ => encBool_length_le_two b
-    have hzl : (List.zipWith (fun a b => a == b) b1 b2).length ≤ N := by
-      simp only [List.length_zipWith, b1, b2, List.length_map]; omega
-    exact hl.trans ((Nat.mul_le_mul_right 5 hzl).trans_eq (Nat.mul_comm _ _))
+      (encList encBool (List.zipWith (fun a b => a == b) b1 b2)).length ≤ 5 * N :=
+    (length_encList_le encBool _ (b := 2) fun b _ => encBool_length_le_two b).trans
+      ((Nat.mul_le_mul_right 5 (by
+        simp only [List.length_zipWith, b1, b2, List.length_map]
+        omega)).trans_eq (Nat.mul_comm _ _))
   have hpair_b : (encProd encBool encBool ((encA p.1).length == (encA p.2).length,
       (List.zipWith (fun a b : ℕ => a == b) b1 b2).all id)).length ≤ 7 := by
     rw [length_encProd]
@@ -4614,13 +4391,32 @@ private abbrev QComp {r : ℕ} {β : Type} (f : RAMBlockQuery r → β) (encB : 
     (D : ℕ) : Prop :=
   TMCompO f (encRAMBlockQuery r) encB (QT D) (QT D)
 
+private theorem qt_mono {r d D : ℕ} (hd : d ≤ D) (q : RAMBlockQuery r) : QT d q ≤ QT D q :=
+  Nat.mul_le_mul_left (QN q + 1) (Nat.pow_le_pow_right (Nat.succ_pos _) hd)
+
 private theorem qcomp_lift {r d D : ℕ} {β : Type} {encB : β ↪ List Bool}
     {f : RAMBlockQuery r → β} (hd : d ≤ D) (hf : QComp f encB d) : QComp f encB D :=
-  weaken_same (T' := QT D) hf 1 fun q => by
-    dsimp only [QT, QS]
-    have := Nat.mul_le_mul_left (QN q + 1)
-      (Nat.pow_le_pow_right (by omega : 1 ≤ (QN q).size + 1) hd)
-    omega
+  weaken_same (T' := QT D) hf 1 fun q => by have := qt_mono hd q; omega
+
+private theorem qcomp_comp_pow {r D d D' C c_n K_l c_l : ℕ} {α β : Type}
+    {encA : α ↪ List Bool} {encB : β ↪ List Bool}
+    {f : α → β} {g : RAMBlockQuery r → α} {T_f : α → ℕ} {e_f w_f : RAMBlockQuery r → ℕ}
+    (hC : 1 ≤ C) (hDD' : D ≤ D') (hdD' : d ≤ D') (hD' : 1 ≤ D')
+    (hf : TMCompO f encA encB T_f T_f) (hg : QComp g encA D)
+    (hTf : ∀ q, T_f (g q) ≤ e_f q + c_n * (QN q + 1) * (w_f q) ^ d)
+    (he_f : ∀ q, e_f q ≤ K_l * ((QN q + 1) * QS q) + c_l)
+    (hw_f : ∀ q, w_f q ≤ C * QS q) :
+    QComp (fun q => f (g q)) encB D' :=
+  comp_of_pow_budget (T := QT) (len := QN) (W := QS) (K_l := K_l) (c_l := c_l)
+    hC (fun _ => Nat.succ_pos _) hdD' (qt_mono hDD') (fun _ => le_rfl) hf hg hTf
+    (fun q => (he_f q).trans (Nat.add_le_add_right
+      (Nat.mul_le_mul_left K_l (by simpa only [QT, pow_one] using qt_mono hD' q)) c_l))
+    hw_f
+
+private theorem listMax_encRAMWriteEntry_le {w W : ℕ} {ws : List RAMWriteEntry}
+    (hw : w ≤ W) (hws : ∀ e ∈ ws, Fits w e.addr ∧ Fits w e.val) :
+    listMax (fun e => (encRAMWriteEntry e).length) ws ≤ 3 * W + 1 :=
+  listMax_le fun e he => (length_encRAMWriteEntry_le w e (hws e he).1 (hws e he).2).trans (by omega)
 
 private theorem qcomp_of_lin {r D : ℕ} {β : Type} {encB : β ↪ List Bool}
     {f : RAMBlockQuery r → β} (hf : QLin f encB) : QComp f encB D :=
@@ -4741,42 +4537,76 @@ private theorem size_qn_succ_le_qs {r : ℕ} (q : RAMBlockQuery r) : (QN q + 1).
   have := Nat.lt_size_self (QN q)
   omega
 
-private theorem qt_gather_bound {r D d D' C : ℕ} (q : RAMBlockQuery r)
-    (hC1 : 1 ≤ C) (hDD : D ≤ D') (hd : d ≤ D' - 1) (hD' : 1 ≤ D')
-    (w sz len m : ℕ) (hw : w + sz + 1 ≤ C * QS q) (hlen : len + 1 ≤ 3 * (QN q + 1))
-    (hm : m ≤ C * QS q) :
-    (QN q + QT D q + QT D q + QT D q + (w + sz + 1) * ((len + 1) * m ^ d + 1) ≤
-      (32 * C ^ D' + 32) * (QT D' q + 1)) ∧
-    (QN q + QT D q + QT D q + QT D q + (len + 1) * m ^ d ≤ (32 * C ^ D' + 32) * (QT D' q + 1)) := by
-  dsimp only [QT]
-  have hS1 : 1 ≤ QS q := Nat.succ_pos _
-  have hN_le : QN q ≤ (QN q + 1) * (QS q) ^ D' :=
-    (Nat.le_succ _).trans (Nat.le_mul_of_pos_right _ (Nat.one_le_pow _ _ hS1))
-  have hD_le : (QN q + 1) * (QS q) ^ D ≤ (QN q + 1) * (QS q) ^ D' :=
-    Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hS1 hDD)
-  have hpow : m ^ d ≤ C ^ (D' - 1) * (QS q) ^ (D' - 1) := pow_scale_le_of_pos hC1 hS1 hd hm
-  have hC_succ : C * C ^ (D' - 1) = C ^ D' := by
-    rw [mul_comm, ← pow_succ, Nat.sub_add_cancel hD']
-  have hS_succ : QS q * (QS q) ^ (D' - 1) = (QS q) ^ D' := by
-    rw [mul_comm, ← pow_succ, Nat.sub_add_cancel hD']
-  have hCD_le : C ^ (D' - 1) * (QS q) ^ (D' - 1) ≤ C ^ D' * (QS q) ^ D' :=
-    Nat.mul_le_mul (Nat.pow_le_pow_right hC1 (by omega)) (Nat.pow_le_pow_right hS1 (by omega))
-  have h1pos : 1 ≤ C ^ (D' - 1) * ((QN q + 1) * (QS q) ^ (D' - 1)) :=
-    Nat.mul_pos (Nat.one_le_pow _ _ hC1) (Nat.mul_pos (Nat.succ_pos _) (Nat.one_le_pow _ _ hS1))
-  have hsp : (len + 1) * m ^ d ≤ 3 * (C ^ (D' - 1) * ((QN q + 1) * (QS q) ^ (D' - 1))) :=
-    (Nat.mul_le_mul hlen hpow).trans_eq (by ring)
-  have hsp' : (len + 1) * m ^ d ≤ 3 * (C ^ D' * ((QN q + 1) * (QS q) ^ D')) :=
-    (Nat.mul_le_mul hlen (hpow.trans hCD_le)).trans_eq (by ring)
-  have htm : (w + sz + 1) * ((len + 1) * m ^ d + 1) ≤
-      4 * (C ^ D' * ((QN q + 1) * (QS q) ^ D')) :=
-    calc _ ≤ (C * QS q) * (4 * (C ^ (D' - 1) * ((QN q + 1) * (QS q) ^ (D' - 1)))) :=
-          Nat.mul_le_mul hw (by omega)
-      _ = 4 * ((C * C ^ (D' - 1)) * ((QN q + 1) * (QS q * (QS q) ^ (D' - 1)))) := by ring
-      _ = 4 * (C ^ D' * ((QN q + 1) * (QS q) ^ D')) := by rw [hC_succ, hS_succ]
-  have hmul : (32 * C ^ D' + 32) * ((QN q + 1) * (QS q) ^ D' + 1) =
-      32 * (C ^ D' * ((QN q + 1) * (QS q) ^ D')) + 32 * ((QN q + 1) * (QS q) ^ D') +
-      32 * C ^ D' + 32 := by ring
-  exact ⟨by omega, by omega⟩
+private theorem qcomp_finish_gather {r D d K_w : ℕ} {α : Type} {encα : α ↪ List Bool}
+    {g : RAMBlockQuery r → Bool} {res : RAMBlockQuery r → List α}
+    {sz len : RAMBlockQuery r → ℕ}
+    (hg : QComp g encBool D)
+    (hgb : TMCompO res (encRAMBlockQuery r) (encList encα)
+      (fun q => QN q + QT D q + QT D q + QT D q +
+        ((if g q then q.w else 0) + sz q + 1) *
+          ((len q + 1) * ((encNat (if g q then q.w else 0)).length + sz q +
+            (K_w + 2) * QS q + 1) ^ d + 1))
+      (fun q => QN q + QT D q + QT D q + QT D q +
+        (len q + 1) * ((encNat (if g q then q.w else 0)).length + sz q +
+          (K_w + 2) * QS q + 1) ^ d))
+    (hg_w : ∀ q, g q = true → q.w ≤ K_w * QS q)
+    (hsz : ∀ q, sz q ≤ QS q + 1)
+    (hlen : ∀ q, len q + 1 ≤ 3 * (QN q + 1)) :
+    ∃ D', D ≤ D' ∧ QComp (fun q => if g q then res q else []) (encList encα) D' := by
+  let D' := max D d + 2
+  let C := 8 * K_w + 32
+  have hbd (q : RAMBlockQuery r) :
+      (QN q + QT D q + QT D q + QT D q +
+        ((if g q then q.w else 0) + sz q + 1) *
+          ((len q + 1) * ((encNat (if g q then q.w else 0)).length + sz q +
+            (K_w + 2) * QS q + 1) ^ d + 1) ≤ (32 * C ^ D' + 32) * (QT D' q + 1)) ∧
+      (QN q + QT D q + QT D q + QT D q +
+        (len q + 1) * ((encNat (if g q then q.w else 0)).length + sz q +
+          (K_w + 2) * QS q + 1) ^ d ≤ (32 * C ^ D' + 32) * (QT D' q + 1)) := by
+    have hS1 : 1 ≤ QS q := Nat.succ_pos _
+    have hC1 : 1 ≤ C := by dsimp only [C]; omega
+    have hw_eff : (if g q then q.w else 0) ≤ K_w * QS q := by
+      split_ifs with hgq
+      · exact hg_w q hgq
+      · exact Nat.zero_le _
+    have hwl : (encNat (if g q then q.w else 0)).length ≤ (K_w + 2) * QS q := by
+      rw [encNat_apply, Nat.size_eq_bits_len]
+      exact size_le_mul_of_le_mul hS1 hw_eff
+    have hN_le : QN q ≤ QT D' q :=
+      (Nat.le_succ _).trans (Nat.le_mul_of_pos_right _ (Nat.one_le_pow _ _ hS1))
+    have hD_le : QT D q ≤ QT D' q := qt_mono (by dsimp only [D']; omega) q
+    set m := (encNat (if g q then q.w else 0)).length + sz q + (K_w + 2) * QS q + 1
+    have hpow : m ^ d ≤ C ^ (D' - 1) * (QS q) ^ (D' - 1) :=
+      pow_scale_le_of_pos hC1 hS1 (by dsimp only [D']; omega) (by
+        have := hsz q
+        dsimp only [C, m]
+        nlinarith)
+    have hC_succ : C * C ^ (D' - 1) = C ^ D' := by
+      rw [mul_comm, ← pow_succ, Nat.sub_add_cancel (by dsimp only [D']; omega)]
+    have hS_succ : QS q * (QS q) ^ (D' - 1) = (QS q) ^ D' := by
+      rw [mul_comm, ← pow_succ, Nat.sub_add_cancel (by dsimp only [D']; omega)]
+    have hCD_le : C ^ (D' - 1) * (QS q) ^ (D' - 1) ≤ C ^ D' * (QS q) ^ D' :=
+      Nat.mul_le_mul (Nat.pow_le_pow_right hC1 (by omega)) (Nat.pow_le_pow_right hS1 (by omega))
+    have h1pos : 1 ≤ C ^ (D' - 1) * QT (D' - 1) q :=
+      Nat.mul_pos (Nat.one_le_pow _ _ hC1) (Nat.mul_pos (Nat.succ_pos _) (Nat.one_le_pow _ _ hS1))
+    have hsp : (len q + 1) * m ^ d ≤ 3 * (C ^ (D' - 1) * QT (D' - 1) q) :=
+      (Nat.mul_le_mul (hlen q) hpow).trans_eq (by dsimp only [QT]; ring)
+    have hsp' : (len q + 1) * m ^ d ≤ 3 * (C ^ D' * QT D' q) :=
+      (Nat.mul_le_mul (hlen q) (hpow.trans hCD_le)).trans_eq (by dsimp only [QT]; ring)
+    have htm : ((if g q then q.w else 0) + sz q + 1) * ((len q + 1) * m ^ d + 1) ≤
+        4 * (C ^ D' * QT D' q) :=
+      calc _ ≤ (C * QS q) * (4 * (C ^ (D' - 1) * QT (D' - 1) q)) :=
+            Nat.mul_le_mul (by have := hsz q; dsimp only [C]; nlinarith) (by omega)
+        _ = 4 * ((C * C ^ (D' - 1)) * ((QN q + 1) * (QS q * (QS q) ^ (D' - 1)))) := by
+            dsimp only [QT]; ring
+        _ = 4 * (C ^ D' * QT D' q) := by dsimp only [QT]; rw [hC_succ, hS_succ]
+    have hmul : (32 * C ^ D' + 32) * (QT D' q + 1) =
+        32 * (C ^ D' * QT D' q) + 32 * QT D' q + 32 * C ^ D' + 32 := by ring
+    exact ⟨by omega, by omega⟩
+  exact ⟨D', by dsimp only [D']; omega,
+    qcomp_ite (qcomp_lift (by dsimp only [D']; omega) hg)
+      (hgb.mono (32 * C ^ D' + 32) (fun q => (hbd q).1) (fun q => (hbd q).2))
+      (qcomp_const [] D')⟩
 
 private theorem qcomp_poly_of_log {r D K : ℕ} {β γ : Type} {encB : β ↪ List Bool}
     {encC : γ ↪ List Bool} {g : RAMBlockQuery r → β} {h : β → γ}
@@ -4785,30 +4615,16 @@ private theorem qcomp_poly_of_log {r D K : ℕ} {β γ : Type} {encB : β ↪ Li
     ∃ D', D ≤ D' ∧ QComp (fun q => h (g q)) encC D' := by
   obtain ⟨d, _, hd⟩ := hh.exists_degree
   let D' := max (max D d) 1
-  let C := K + 1
-  refine ⟨D', le_trans (le_max_left _ _) (le_max_left _ _), weaken_same (T' := QT D')
-    (hd.inO.comp hg) (4 * C ^ D' + 4 * K + 8) fun q => ?_⟩
-  dsimp only [Function.comp_apply, QT]
-  have hS1 : 1 ≤ QS q := Nat.succ_pos _
-  have h1 : (encB (g q)).length + 1 ≤ C * QS q := by
-    have := hbd q
-    dsimp only [C]
-    nlinarith
-  have hpow : ((encB (g q)).length + 1) ^ d ≤ C ^ D' * (QS q) ^ D' :=
-    pow_scale_le_of_pos (by dsimp only [C]; omega) hS1
-      (le_trans (le_max_right D d) (le_max_left _ _)) h1
-  have hD_le : (QN q + 1) * (QS q) ^ D ≤ (QN q + 1) * (QS q) ^ D' :=
-    Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hS1 (le_trans (le_max_left _ _) (le_max_left _ _)))
-  have hpow_T : C ^ D' * (QS q) ^ D' ≤ C ^ D' * ((QN q + 1) * (QS q) ^ D') :=
-    Nat.mul_le_mul_left _ (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))
-  have hS_T : QS q ≤ (QN q + 1) * (QS q) ^ D' :=
-    (Nat.le_self_pow (by omega : D' ≠ 0) _).trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))
-  have hKS_T : K * QS q ≤ K * ((QN q + 1) * (QS q) ^ D') := Nat.mul_le_mul_left K hS_T
-  have hlen : (encB (g q)).length ≤ K * ((QN q + 1) * (QS q) ^ D') := (hbd q).trans hKS_T
-  have hmul : (4 * C ^ D' + 4 * K + 8) * ((QN q + 1) * (QS q) ^ D' + 1) =
-      4 * (C ^ D' * ((QN q + 1) * (QS q) ^ D')) + 4 * (K * ((QN q + 1) * (QS q) ^ D')) +
-      8 * ((QN q + 1) * (QS q) ^ D') + 4 * C ^ D' + 4 * K + 8 := by ring
-  omega
+  refine ⟨D', le_trans (le_max_left _ _) (le_max_left _ _),
+    qcomp_comp_pow (e_f := fun _ => 0) (C := K + 1) (c_n := 1) (K_l := 0) (c_l := 0) (by omega)
+      (le_trans (le_max_left _ _) (le_max_left _ _)) (le_trans (le_max_right D d) (le_max_left _ _))
+      (le_max_right _ _) hd.inO hg
+      (fun q => by
+        have hle : ((encB (g q)).length + 1) ^ d ≤ (QN q + 1) * ((encB (g q)).length + 1) ^ d :=
+          Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
+        simpa only [zero_add, one_mul] using hle)
+      (fun _ => Nat.zero_le _)
+      (fun q => by have := hbd q; nlinarith [Nat.succ_pos (QN q).size])⟩
 
 private theorem qcomp_size_screen {r K : ℕ} {f : RAMBlockQuery r → ℕ} {scr pred : ℕ × ℕ → Bool}
     (hf : QLin f encNat) (hflen : ∀ q, (encNat (f q)).length ≤ QN q)
@@ -4860,42 +4676,28 @@ private theorem qcomp_prefilter {r D K : ℕ} {b : RAMBlockQuery r → ℕ}
     (hraw : QLin raw encBits) (hraw_le : ∀ q, (raw q).length ≤ QN q) :
     ∃ D', D ≤ D' ∧ QComp (fun q => prefilterFrames (b q) (QN q) (raw q)) encBool D' := by
   obtain ⟨d_pf, hpf⟩ := computableInO_prefilterFrames
-  let D' := max (max D d_pf) 1
-  let C := K + 6
-  refine ⟨D', le_trans (le_max_left _ _) (le_max_left _ _), weaken_same (T' := QT D')
-    (hpf.comp (qcomp_prod (qcomp_prod hb (qcomp_of_lin (qlin_N r))) (qcomp_of_lin hraw)))
-    (4 * C ^ D' + 16 * K + 64) fun q => ?_⟩
-  dsimp only [Function.comp_apply, QT]
-  have hS1 : 1 ≤ QS q := Nat.succ_pos _
-  have hb_sz : (b q).size ≤ (K + 2) * QS q := size_le_mul_of_le_mul hS1 (hb_le q)
-  have hpow : ((b q).size + (QN q).size + 1) ^ d_pf ≤ C ^ D' * (QS q) ^ D' :=
-    pow_scale_le_of_pos (by dsimp only [C]; omega) hS1
-      (le_trans (le_max_right D d_pf) (le_max_left _ _)) (by dsimp only [C, QS]; nlinarith)
-  have hterm : ((raw q).length + 1) * ((b q).size + (QN q).size + 1) ^ d_pf ≤
-      C ^ D' * ((QN q + 1) * (QS q) ^ D') :=
-    (Nat.mul_le_mul (Nat.add_le_add_right (hraw_le q) 1) hpow).trans_eq (by ring)
-  have hpair : (encProd (encProd encNat encNat) encBits ((b q, QN q), raw q)).length ≤
-      4 * ((K + 2) * QS q) + 2 * QS q + QN q + 4 := by
-    rw [length_encProd, length_encProd]
-    dsimp only
-    rw [encNat_apply, encNat_apply, Nat.size_eq_bits_len, Nat.size_eq_bits_len, encBits_apply]
-    have := hraw_le q
-    dsimp only [QS] at hb_sz ⊢
-    omega
-  have hD_le : (QN q + 1) * (QS q) ^ D ≤ (QN q + 1) * (QS q) ^ D' :=
-    Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hS1 (le_trans (le_max_left _ _) (le_max_left _ _)))
-  have hS_T : QS q ≤ (QN q + 1) * (QS q) ^ D' :=
-    (Nat.le_self_pow (by omega : D' ≠ 0) _).trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))
-  have hN_T : QN q ≤ (QN q + 1) * (QS q) ^ D' :=
-    (Nat.le_succ _).trans (Nat.le_mul_of_pos_right _ (Nat.one_le_pow _ _ hS1))
-  have hKS_T : (K + 2) * QS q ≤ (K + 2) * ((QN q + 1) * (QS q) ^ D') :=
-    Nat.mul_le_mul_left _ hS_T
-  have hK2 : (K + 2) * ((QN q + 1) * (QS q) ^ D') =
-      K * ((QN q + 1) * (QS q) ^ D') + 2 * ((QN q + 1) * (QS q) ^ D') := by ring
-  have hmul : (4 * C ^ D' + 16 * K + 64) * ((QN q + 1) * (QS q) ^ D' + 1) =
-      4 * (C ^ D' * ((QN q + 1) * (QS q) ^ D')) + 16 * (K * ((QN q + 1) * (QS q) ^ D')) +
-      64 * ((QN q + 1) * (QS q) ^ D') + 4 * C ^ D' + 16 * K + 64 := by ring
-  omega
+  refine ⟨max (max D d_pf) 1, le_trans (le_max_left _ _) (le_max_left _ _),
+    qcomp_comp_pow (C := K + 6) (c_n := 1) (K_l := 4 * K + 11) (c_l := 4) (by omega)
+      (le_trans (le_max_left _ _) (le_max_left _ _))
+      (le_trans (le_max_right D d_pf) (le_max_left _ _)) (le_max_right _ _) hpf
+      (qcomp_prod (qcomp_prod hb (qcomp_of_lin (qlin_N r))) (qcomp_of_lin hraw))
+      (fun q => Nat.add_le_add_left (Nat.mul_le_mul_right _ (by
+        dsimp only
+        have := hraw_le q
+        omega)) _)
+      (fun q => by
+        rw [length_encProd, length_encProd]
+        dsimp only
+        rw [encNat_apply, encNat_apply, Nat.size_eq_bits_len, Nat.size_eq_bits_len, encBits_apply]
+        have hb_sz := size_le_mul_of_le_mul (Nat.succ_pos _) (hb_le q)
+        have := hraw_le q
+        dsimp only [QS] at hb_sz ⊢
+        nlinarith [Nat.succ_pos (QN q).size])
+      (fun q => by
+        dsimp only
+        have hb_sz := size_le_mul_of_le_mul (Nat.succ_pos _) (hb_le q)
+        dsimp only [QS] at hb_sz ⊢
+        nlinarith [Nat.succ_pos (QN q).size])⟩
 
 private theorem qcomp_checkWritesWF {r D K_w : ℕ} {g : RAMBlockQuery r → Bool}
     {ws : RAMBlockQuery r → List RAMWriteEntry}
@@ -4909,46 +4711,39 @@ private theorem qcomp_checkWritesWF {r D K_w : ℕ} {g : RAMBlockQuery r → Boo
   have hw_g := qcomp_ite hg (qcomp_of_lin (encRAMBlockQuery_w_inO r)) (qcomp_const 0 D)
   have hws_g := qcomp_ite hg (qcomp_of_lin hws) (qcomp_const [] D)
   let D' := max (max D d_wf) 1
-  let C := 4 * K_w + 16
-  refine ⟨D', le_trans (le_max_left _ _) (le_max_left _ _), weaken_same (T' := QT D')
-    ((hg.ite (hwf.comp (qcomp_prod hw_g hws_g)) (qcomp_const false D)).of_enc_eq fun q =>
-      congrArg encBool (by dsimp only [Function.comp_apply]; split_ifs <;> rfl))
-    (32 * C ^ D' + 32) fun q => ?_⟩
-  dsimp only [Function.comp_apply, QT]
-  have hS1 : 1 ≤ QS q := Nat.succ_pos _
-  have hD_le : (QN q + 1) * (QS q) ^ D ≤ (QN q + 1) * (QS q) ^ D' :=
-    Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hS1 (le_trans (le_max_left _ _) (le_max_left _ _)))
-  have hN_T : QN q ≤ (QN q + 1) * (QS q) ^ D' :=
-    (Nat.le_succ _).trans (Nat.le_mul_of_pos_right _ (Nat.one_le_pow _ _ hS1))
-  have hmul : (32 * C ^ D' + 32) * ((QN q + 1) * (QS q) ^ D' + 1) =
-      32 * (C ^ D' * ((QN q + 1) * (QS q) ^ D')) + 32 * ((QN q + 1) * (QS q) ^ D') +
-      32 * C ^ D' + 32 := by ring
-  by_cases hgq : g q = true
-  · simp only [hgq, ↓reduceIte]
-    have hw_le := hg_w q hgq
-    have hw_sz := size_le_mul_of_le_mul hS1 hw_le
-    have hmax := hg_max q hgq
-    have hlen : (ws q).length ≤ QN q :=
-      (length_le_length_encList encRAMWriteEntry _).trans (hws_le q)
-    have hpow : (q.w.size + listMax (fun e => (encRAMWriteEntry e).length) (ws q) + 1) ^ d_wf ≤
-        C ^ D' * (QS q) ^ D' :=
-      pow_scale_le_of_pos (by dsimp only [C]; omega) hS1
-        (le_trans (le_max_right D d_wf) (le_max_left _ _)) (by dsimp only [C]; nlinarith)
-    have hterm : ((ws q).length + 1) *
-        (q.w.size + listMax (fun e => (encRAMWriteEntry e).length) (ws q) + 1) ^ d_wf ≤
-        C ^ D' * ((QN q + 1) * (QS q) ^ D') :=
-      (Nat.mul_le_mul (Nat.add_le_add_right hlen 1) hpow).trans_eq (by ring)
-    have hpair : (encProd encNat (encList encRAMWriteEntry) (q.w, ws q)).length ≤ 3 * QN q + 1 := by
-      rw [length_encProd]
-      dsimp only
-      have := encRAMBlockQuery_w_length_le r q
-      have := hws_le q
-      dsimp only [QN] at *
-      omega
-    omega
-  · simp only [Bool.not_eq_true] at hgq
-    simp only [hgq, Bool.false_eq_true, ↓reduceIte]
-    omega
+  have hDD' : D ≤ D' := le_trans (le_max_left _ _) (le_max_left _ _)
+  have hres : QComp (fun q => checkWritesWF (if g q then q.w else 0) (if g q then ws q else []))
+      encBool D' :=
+    qcomp_comp_pow (f := fun p : ℕ × List RAMWriteEntry => checkWritesWF p.1 p.2)
+      (D' := D') (C := 4 * K_w + 16) (c_n := 1) (K_l := 3) (c_l := 1) (by omega) hDD'
+      (le_trans (le_max_right D d_wf) (le_max_left _ _)) (le_max_right _ _) hwf
+      (qcomp_prod hw_g hws_g)
+      (fun q => Nat.add_le_add_left (Nat.mul_le_mul_right _ (by
+        dsimp only
+        split_ifs
+        · have := (length_le_length_encList encRAMWriteEntry _).trans (hws_le q)
+          omega
+        · simp)) _)
+      (fun q => by
+        rw [length_encProd]
+        dsimp only
+        split_ifs
+        · have := encRAMBlockQuery_w_length_le r q
+          have := hws_le q
+          dsimp only [QN] at *
+          nlinarith [Nat.succ_pos (QN q).size]
+        · simp [encNat_apply])
+      (fun q => by
+        dsimp only
+        split_ifs with hgq
+        · have hw_le := hg_w q hgq
+          have hw_sz := size_le_mul_of_le_mul (Nat.succ_pos _) hw_le
+          have hmax := hg_max q hgq
+          nlinarith [Nat.succ_pos (QN q).size]
+        · simp only [Nat.size_zero, listMax, List.map_nil, List.foldr_nil]
+          nlinarith [Nat.succ_pos (QN q).size])
+  exact ⟨D', hDD', (qcomp_ite (qcomp_lift hDD' hg) hres (qcomp_const false D')).of_enc_eq fun q =>
+    congrArg encBool (by split_ifs <;> rfl)⟩
 
 private theorem qcomp_streamMap_writes {r D K_w : ℕ} {β : Type} {encB : β ↪ List Bool}
     {g : RAMBlockQuery r → Bool} {ws : RAMBlockQuery r → List RAMWriteEntry}
@@ -4961,39 +4756,26 @@ private theorem qcomp_streamMap_writes {r D K_w : ℕ} {β : Type} {encB : β �
   obtain ⟨d_m, hm⟩ := ComputableInO.streamMap hf
   have hws_g := qcomp_ite hg (qcomp_of_lin hws) (qcomp_const [] D)
   let D' := max (max D d_m) 1
-  let C := 4 * K_w + 16
-  refine ⟨D', le_trans (le_max_left _ _) (le_max_left _ _), weaken_same (T' := QT D')
-    ((hm.comp hws_g).of_enc_eq fun q => congrArg (encList encB) (by
-      dsimp only [Function.comp_apply]
-      split_ifs <;> rfl)) (16 * C ^ D' + 16) fun q => ?_⟩
-  dsimp only [Function.comp_apply, QT]
-  have hS1 : 1 ≤ QS q := Nat.succ_pos _
-  have hD_le : (QN q + 1) * (QS q) ^ D ≤ (QN q + 1) * (QS q) ^ D' :=
-    Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hS1 (le_trans (le_max_left _ _) (le_max_left _ _)))
-  have hN_T : QN q ≤ (QN q + 1) * (QS q) ^ D' :=
-    (Nat.le_succ _).trans (Nat.le_mul_of_pos_right _ (Nat.one_le_pow _ _ hS1))
-  have hmul : (16 * C ^ D' + 16) * ((QN q + 1) * (QS q) ^ D' + 1) =
-      16 * (C ^ D' * ((QN q + 1) * (QS q) ^ D')) + 16 * ((QN q + 1) * (QS q) ^ D') +
-      16 * C ^ D' + 16 := by ring
-  by_cases hgq : g q = true
-  · simp only [hgq, ↓reduceIte]
-    have hlen : (ws q).length ≤ QN q :=
-      (length_le_length_encList encRAMWriteEntry _).trans (hws_le q)
-    have hmax := hg_bd q hgq
-    have hpow : (listMax (fun e => (encRAMWriteEntry e).length) (ws q) + 1) ^ d_m ≤
-        C ^ D' * (QS q) ^ D' :=
-      pow_scale_le_of_pos (by dsimp only [C]; omega) hS1
-        (le_trans (le_max_right D d_m) (le_max_left _ _)) (by dsimp only [C]; nlinarith)
-    have hterm : ((ws q).length + 1) *
-        (listMax (fun e => (encRAMWriteEntry e).length) (ws q) + 1) ^ d_m ≤
-        C ^ D' * ((QN q + 1) * (QS q) ^ D') :=
-      (Nat.mul_le_mul (Nat.add_le_add_right hlen 1) hpow).trans_eq (by ring)
-    have := hws_le q
-    omega
-  · simp only [Bool.not_eq_true] at hgq
-    simp only [hgq, Bool.false_eq_true, ↓reduceIte, List.length_nil, listMax, List.map_nil,
-      List.foldr_nil, encList_nil, Nat.zero_add, one_pow, mul_one]
-    omega
+  have hDD' : D ≤ D' := le_trans (le_max_left _ _) (le_max_left _ _)
+  refine ⟨D', hDD', (qcomp_comp_pow (C := 4 * K_w + 16) (c_n := 1) (K_l := 1) (c_l := 0) (by omega)
+    hDD' (le_trans (le_max_right D d_m) (le_max_left _ _)) (le_max_right _ _) hm hws_g
+    (fun q => Nat.add_le_add_left (Nat.mul_le_mul_right _ (by
+      split_ifs
+      · have := (length_le_length_encList encRAMWriteEntry _).trans (hws_le q)
+        omega
+      · simp)) _)
+    (fun q => by
+      split_ifs
+      · have := hws_le q
+        nlinarith [Nat.succ_pos (QN q).size]
+      · simp)
+    (fun q => by
+      split_ifs with hgq
+      · have := hg_bd q hgq
+        nlinarith [Nat.succ_pos (QN q).size]
+      · simp only [listMax, List.map_nil, List.foldr_nil]
+        nlinarith [Nat.succ_pos (QN q).size])).of_enc_eq fun q => congrArg (encList encB) (by
+          split_ifs <;> rfl)⟩
 
 private theorem qcomp_gatherByKey {r D K_w : ℕ} {α : Type} {encα : α ↪ List Bool}
     (defaultVal : α) {g : RAMBlockQuery r → Bool}
@@ -5011,52 +4793,23 @@ private theorem qcomp_gatherByKey {r D K_w : ℕ} {α : Type} {encα : α ↪ Li
       QComp (fun q => if g q then gatherByKey q.w defaultVal (dict q) (qs q) else [])
         (encList encα) D' := by
   have hw_g := qcomp_ite hg (qcomp_of_lin (encRAMBlockQuery_w_inO r)) (qcomp_const 0 D)
-  obtain ⟨d_gbk, hgbk⟩ := computableInO_gatherByKey (encα := encα) (encIn := encRAMBlockQuery r)
+  obtain ⟨_, hgbk⟩ := computableInO_gatherByKey (encα := encα) (encIn := encRAMBlockQuery r)
     defaultVal hw_g hdict hqs (M := fun q => (K_w + 2) * QS q)
-    (fun q p hp => by
-      by_cases hgq : g q = true
-      · simp only [hgq, ↓reduceIte] at hp
-        exact hdict_bd q hgq p hp
-      · simp only [Bool.not_eq_true] at hgq
-        simp only [hgq, Bool.false_eq_true, ↓reduceIte, List.not_mem_nil] at hp)
-    (fun q a ha => by
-      by_cases hgq : g q = true
-      · simp only [hgq, ↓reduceIte] at ha
-        exact hqs_bd q hgq a ha
-      · simp only [Bool.not_eq_true] at hgq
-        simp only [hgq, Bool.false_eq_true, ↓reduceIte, List.not_mem_nil] at ha)
-  let D' := max D d_gbk + 2
-  let C := 4 * K_w + 16
-  have hbd := fun q : RAMBlockQuery r => show _ ∧ _ from by
-    have hS1 : 1 ≤ QS q := Nat.succ_pos _
-    have hw_eff : (if g q then q.w else 0) ≤ K_w * QS q := by
-      split_ifs with hgq
-      · exact hg_w q hgq
-      · exact Nat.zero_le _
-    have hdl : (if g q then dict q else []).length ≤ QN q := by
-      split_ifs with hgq
-      · exact hdict_len q hgq
-      · simp
-    have hql : (if g q then qs q else []).length ≤ QN q := by
+    (fun q p hp => let ⟨hgq, hp'⟩ := List.mem_ite_nil_right.mp hp; hdict_bd q hgq p hp')
+    (fun q a ha => let ⟨hgq, ha'⟩ := List.mem_ite_nil_right.mp ha; hqs_bd q hgq a ha')
+  obtain ⟨D', hDD', hfin⟩ := qcomp_finish_gather hg hgbk hg_w
+    (fun q => (Nat.size_le_size (by
       split_ifs with hgq
       · exact hqs_len q hgq
-      · simp
-    have hqsz : (if g q then qs q else []).length.size ≤ QS q :=
-      (Nat.size_le_size hql).trans (Nat.le_succ _)
-    have hwl : (encNat (if g q then q.w else 0)).length ≤ (K_w + 2) * QS q := by
-      rw [encNat_apply, Nat.size_eq_bits_len]
-      exact size_le_mul_of_le_mul hS1 hw_eff
-    exact qt_gather_bound q (C := C) (D := D) (d := d_gbk) (D' := D')
-      (by dsimp only [C]; omega) (by dsimp only [D']; omega) (by dsimp only [D']; omega)
-      (by dsimp only [D']; omega) (if g q then q.w else 0)
-      (if g q then qs q else []).length.size
-      ((if g q then dict q else []).length + (if g q then qs q else []).length)
-      ((encNat (if g q then q.w else 0)).length + (if g q then qs q else []).length.size +
-        (K_w + 2) * QS q + 1)
-      (by dsimp only [C]; nlinarith) (by omega) (by dsimp only [C]; nlinarith)
-  refine ⟨D', by dsimp only [D']; omega, (qcomp_ite (qcomp_lift (by dsimp only [D']; omega) hg)
-    (hgbk.mono (32 * C ^ D' + 32) (fun q => (hbd q).1) (fun q => (hbd q).2))
-    (qcomp_const [] D')).of_enc_eq fun q => congrArg (encList encα) (by split_ifs <;> rfl)⟩
+      · simp)).trans (by dsimp only [QS]; omega))
+    (fun q => by
+      split_ifs with hgq
+      · have := hdict_len q hgq
+        have := hqs_len q hgq
+        omega
+      · simp only [List.length_nil]
+        omega)
+  exact ⟨D', hDD', hfin.of_enc_eq fun q => congrArg (encList encα) (by split_ifs <;> rfl)⟩
 
 private theorem qcomp_gatherByIndex {r D K_w : ℕ} {α : Type} {encα : α ↪ List Bool}
     (defaultVal : α) {g : RAMBlockQuery r → Bool}
@@ -5073,53 +4826,25 @@ private theorem qcomp_gatherByIndex {r D K_w : ℕ} {α : Type} {encα : α ↪ 
       QComp (fun q => if g q then gatherByIndex q.w defaultVal (tab q) (qs q) else [])
         (encList encα) D' := by
   have hw_g := qcomp_ite hg (qcomp_of_lin (encRAMBlockQuery_w_inO r)) (qcomp_const 0 D)
-  obtain ⟨d_gbi, hgbi⟩ := computableInO_gatherByIndex (encα := encα) (encIn := encRAMBlockQuery r)
+  obtain ⟨_, hgbi⟩ := computableInO_gatherByIndex (encα := encα) (encIn := encRAMBlockQuery r)
     defaultVal hw_g htab hqs (M := fun q => (K_w + 2) * QS q)
-    (fun q v hv => by
-      by_cases hgq : g q = true
-      · simp only [hgq, ↓reduceIte] at hv
-        exact htab_bd q hgq v hv
-      · simp only [Bool.not_eq_true] at hgq
-        simp only [hgq, Bool.false_eq_true, ↓reduceIte, List.not_mem_nil] at hv)
-    (fun q a ha => by
-      by_cases hgq : g q = true
-      · simp only [hgq, ↓reduceIte] at ha
-        exact hqs_bd q hgq a ha
-      · simp only [Bool.not_eq_true] at hgq
-        simp only [hgq, Bool.false_eq_true, ↓reduceIte, List.not_mem_nil] at ha)
-  let D' := max D d_gbi + 2
-  let C := 8 * K_w + 32
-  have hbd := fun q : RAMBlockQuery r => show _ ∧ _ from by
-    have hS1 : 1 ≤ QS q := Nat.succ_pos _
-    have hw_eff : (if g q then q.w else 0) ≤ K_w * QS q := by
-      split_ifs with hgq
-      · exact hg_w q hgq
-      · exact Nat.zero_le _
-    have hsum : (if g q then tab q else []).length + (if g q then qs q else []).length ≤
-        2 * QN q + 1 := by
-      split_ifs with hgq
-      · have := htab_len q hgq
-        have := hqs_len q hgq
-        omega
-      · simp
-    have hsz : ((if g q then tab q else []).length + (if g q then qs q else []).length).size ≤
-        QS q + 1 := (Nat.size_le_size hsum).trans (Nat.size_le.mpr (by
-      dsimp only [QS]; rw [pow_succ, pow_succ]; have := Nat.lt_size_self (QN q); omega))
-    have hwl : (encNat (if g q then q.w else 0)).length ≤ (K_w + 2) * QS q := by
-      rw [encNat_apply, Nat.size_eq_bits_len]
-      exact size_le_mul_of_le_mul hS1 hw_eff
-    exact qt_gather_bound q (C := C) (D := D) (d := d_gbi) (D' := D')
-      (by dsimp only [C]; omega) (by dsimp only [D']; omega) (by dsimp only [D']; omega)
-      (by dsimp only [D']; omega) (if g q then q.w else 0)
-      ((if g q then tab q else []).length + (if g q then qs q else []).length).size
-      ((if g q then tab q else []).length + (if g q then qs q else []).length)
-      ((encNat (if g q then q.w else 0)).length +
-        ((if g q then tab q else []).length + (if g q then qs q else []).length).size +
-        (K_w + 2) * QS q + 1)
-      (by dsimp only [C]; nlinarith) (by omega) (by dsimp only [C]; nlinarith)
-  refine ⟨D', by dsimp only [D']; omega, (qcomp_ite (qcomp_lift (by dsimp only [D']; omega) hg)
-    (hgbi.mono (32 * C ^ D' + 32) (fun q => (hbd q).1) (fun q => (hbd q).2))
-    (qcomp_const [] D')).of_enc_eq fun q => congrArg (encList encα) (by split_ifs <;> rfl)⟩
+    (fun q v hv => let ⟨hgq, hv'⟩ := List.mem_ite_nil_right.mp hv; htab_bd q hgq v hv')
+    (fun q a ha => let ⟨hgq, ha'⟩ := List.mem_ite_nil_right.mp ha; hqs_bd q hgq a ha')
+  have hsum : ∀ q, (if g q then tab q else []).length + (if g q then qs q else []).length ≤
+      2 * QN q + 1 := fun q => by
+    split_ifs with hgq
+    · have := htab_len q hgq
+      have := hqs_len q hgq
+      omega
+    · simp
+  obtain ⟨D', hDD', hfin⟩ := qcomp_finish_gather hg hgbi hg_w
+    (fun q => (Nat.size_le_size (hsum q)).trans (Nat.size_le.mpr (by
+      dsimp only [QS]
+      rw [pow_succ, pow_succ]
+      have := Nat.lt_size_self (QN q)
+      omega)))
+    (fun q => by have := hsum q; omega)
+  exact ⟨D', hDD', hfin.of_enc_eq fun q => congrArg (encList encα) (by split_ifs <;> rfl)⟩
 
 private theorem qcomp_zipWith {r D K : ℕ} {α β γ : Type}
     {encA : α ↪ List Bool} {encB : β ↪ List Bool} {encC : γ ↪ List Bool}
@@ -5136,72 +4861,55 @@ private theorem qcomp_zipWith {r D K : ℕ} {α β γ : Type}
         (encList encC) D' := by
   obtain ⟨d_z, hz0⟩ := computableInO_listZipWith f hf
   let D' := max (max D d_z) 1
-  let C := 8 * K + 16
-  refine ⟨D', le_trans (le_max_left _ _) (le_max_left _ _), weaken_same (T' := QT D')
-    ((hz0.comp (qcomp_prod hxs hys)).of_enc_eq fun q => congrArg (encList encC) (by
-      dsimp only [Function.comp_apply, Function.curry]
-      split_ifs <;> rfl)) (32 * C ^ D' + 32) fun q => ?_⟩
-  dsimp only [Function.comp_apply, QT]
-  have hS1 : 1 ≤ QS q := Nat.succ_pos _
-  have hD_le : (QN q + 1) * (QS q) ^ D ≤ (QN q + 1) * (QS q) ^ D' :=
-    Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hS1 (le_trans (le_max_left _ _) (le_max_left _ _)))
-  have hmul : (32 * C ^ D' + 32) * ((QN q + 1) * (QS q) ^ D' + 1) =
-      32 * (C ^ D' * ((QN q + 1) * (QS q) ^ D')) + 32 * ((QN q + 1) * (QS q) ^ D') +
-      32 * C ^ D' + 32 := by ring
-  have hxl' : (if g q then xs q else []).length ≤ QN q := by
+  have hDD' : D ≤ D' := le_trans (le_max_left _ _) (le_max_left _ _)
+  have hxl' (q : RAMBlockQuery r) : (if g q then xs q else []).length ≤ QN q := by
     split_ifs with hgq
     · exact hxl q hgq
     · simp
-  have hyl' : (if g q then ys q else []).length ≤ QN q := by
+  have hyl' (q : RAMBlockQuery r) : (if g q then ys q else []).length ≤ QN q := by
     split_ifs with hgq
     · exact hyl q hgq
     · simp
-  have hxM' : listMax (fun a => (encA a).length) (if g q then xs q else []) ≤ K * QS q := by
+  have hxM' (q : RAMBlockQuery r) :
+      listMax (fun a => (encA a).length) (if g q then xs q else []) ≤ K * QS q := by
     split_ifs with hgq
     · exact hxM q hgq
     · simp [listMax]
-  have hyM' : listMax (fun b => (encB b).length) (if g q then ys q else []) ≤ K * QS q := by
+  have hyM' (q : RAMBlockQuery r) :
+      listMax (fun b => (encB b).length) (if g q then ys q else []) ≤ K * QS q := by
     split_ifs with hgq
     · exact hyM q hgq
     · simp [listMax]
-  have hlog : Nat.log2 ((if g q then xs q else []).length +
-      (if g q then ys q else []).length + 1) ≤ QS q := by
-    have h1 : Nat.log2 ((if g q then xs q else []).length +
-        (if g q then ys q else []).length + 1) ≤ Nat.log2 (2 * QN q + 1) := by
-      rw [Nat.log2_eq_log_two, Nat.log2_eq_log_two]
-      exact Nat.log_mono_right (by omega)
-    exact h1.trans (log2_two_mul_add_one_le_size_succ (QN q))
-  have hpow : (Nat.log2 ((if g q then xs q else []).length +
-      (if g q then ys q else []).length + 1) +
-      listMax (fun a => (encA a).length) (if g q then xs q else []) +
-      listMax (fun b => (encB b).length) (if g q then ys q else []) + 1) ^ d_z ≤
-      C ^ D' * (QS q) ^ D' :=
-    pow_scale_le_of_pos (by dsimp only [C]; omega) hS1
-      (le_trans (le_max_right D d_z) (le_max_left _ _)) (by dsimp only [C]; nlinarith)
-  have hterm : ((if g q then xs q else []).length + (if g q then ys q else []).length + 1) *
-      (Nat.log2 ((if g q then xs q else []).length + (if g q then ys q else []).length + 1) +
-        listMax (fun a => (encA a).length) (if g q then xs q else []) +
-        listMax (fun b => (encB b).length) (if g q then ys q else []) + 1) ^ d_z ≤
-      2 * (C ^ D' * ((QN q + 1) * (QS q) ^ D')) :=
-    (Nat.mul_le_mul (by omega : _ ≤ 2 * (QN q + 1)) hpow).trans_eq (by ring)
-  have hCS_T : C * ((QN q + 1) * QS q) ≤ C ^ D' * ((QN q + 1) * (QS q) ^ D') :=
-    Nat.mul_le_mul (Nat.le_self_pow (by omega : D' ≠ 0) C)
-      (Nat.mul_le_mul_left _ (Nat.le_self_pow (by omega : D' ≠ 0) (QS q)))
-  have hex : (encList encA (if g q then xs q else [])).length ≤ C * ((QN q + 1) * QS q) := by
-    have hl := length_encList_le encA (if g q then xs q else []) (b := K * QS q) fun a ha =>
-      (le_listMax (f := fun a => (encA a).length) ha).trans hxM'
-    exact hl.trans (by dsimp only [C]; nlinarith)
-  have hey : (encList encB (if g q then ys q else [])).length ≤ C * ((QN q + 1) * QS q) := by
-    have hl := length_encList_le encB (if g q then ys q else []) (b := K * QS q) fun b hb =>
-      (le_listMax (f := fun b => (encB b).length) hb).trans hyM'
-    exact hl.trans (by dsimp only [C]; nlinarith)
-  have hpair : (encProd (encList encA) (encList encB)
-      (if g q then xs q else [], if g q then ys q else [])).length ≤
-      3 * (C ^ D' * ((QN q + 1) * (QS q) ^ D')) + 1 := by
-    rw [length_encProd]
-    dsimp only
-    omega
-  omega
+  refine ⟨D', hDD', (qcomp_comp_pow (C := 8 * K + 16) (c_n := 2) (K_l := 24 * K + 48) (c_l := 1)
+    (by omega) hDD' (le_trans (le_max_right D d_z) (le_max_left _ _)) (le_max_right _ _) hz0
+    (qcomp_prod hxs hys)
+    (fun q => Nat.add_le_add_left (Nat.mul_le_mul_right _ (by
+      dsimp only
+      have := hxl' q
+      have := hyl' q
+      omega)) _)
+    (fun q => by
+      have hex := (length_encList_le_of_listMax encA _ (hxM' q)).trans
+        (Nat.mul_le_mul_right _ (hxl' q))
+      have hey := (length_encList_le_of_listMax encB _ (hyM' q)).trans
+        (Nat.mul_le_mul_right _ (hyl' q))
+      rw [length_encProd]
+      dsimp only
+      nlinarith [Nat.succ_pos (QN q).size])
+    (fun q => by
+      dsimp only
+      have hlog : Nat.log2 ((if g q then xs q else []).length +
+          (if g q then ys q else []).length + 1) ≤ QS q := by
+        have h1 : Nat.log2 ((if g q then xs q else []).length +
+            (if g q then ys q else []).length + 1) ≤ Nat.log2 (2 * QN q + 1) := by
+          rw [Nat.log2_eq_log_two, Nat.log2_eq_log_two]
+          exact Nat.log_mono_right (by have := hxl' q; have := hyl' q; omega)
+        exact h1.trans (log2_two_mul_add_one_le_size_succ (QN q))
+      have := hxM' q
+      have := hyM' q
+      nlinarith [Nat.succ_pos (QN q).size])).of_enc_eq fun q => congrArg (encList encC) (by
+        dsimp only [Function.comp_apply, Function.curry]
+        split_ifs <;> rfl)⟩
 
 private theorem qcomp_fastEq {r D K : ℕ} {α : Type} [DecidableEq α] {encA : α ↪ List Bool}
     {f g : RAMBlockQuery r → α} {F : RAMBlockQuery r → ℕ}
@@ -5232,26 +4940,22 @@ private theorem qcomp_fastEq {r D K : ℕ} {α : Type} [DecidableEq α] {encA : 
     have hplen : (encProd encA encA (f q, g q)).length + 1 ≤ 4 * K * ((QN q + 1) * QS q) := by
       rw [length_encProd]
       dsimp only
-      have h1 : 4 ≤ K * ((QN q + 1) * QS q) :=
-        hK.trans (Nat.le_mul_of_pos_right _ (Nat.mul_pos (Nat.succ_pos _) hS1))
+      have := hK.trans (Nat.le_mul_of_pos_right _ (Nat.mul_pos (Nat.succ_pos (QN q)) hS1))
       have := hflen q
       have := hglen q
       nlinarith
     have hpsz : (encProd encA encA (f q, g q)).length.size + 1 ≤ M * QS q := by
-      have h1 := (Nat.size_le_size (by omega : (encProd encA encA (f q, g q)).length ≤
+      have := (Nat.size_le_size (by omega : (encProd encA encA (f q, g q)).length ≤
         (4 * K) * ((QN q + 1) * QS q))).trans (Nat.size_mul_le (4 * K) ((QN q + 1) * QS q))
-      have h2 := Nat.size_mul_le (QN q + 1) (QS q)
-      have h3 := Nat.size_mul_le 4 K
-      have h4 : Nat.size 4 = 3 := by decide
-      have h5 : (QN q + 1).size ≤ QS q := Nat.size_le.mpr (by
-        dsimp only [QS]; rw [pow_succ]; have := Nat.lt_size_self (QN q); omega)
-      have h6 := Nat.size_le_self K
-      have h7 := Nat.size_le_self (QS q)
-      have h8 : K + 3 ≤ (K + 3) * QS q := Nat.le_mul_of_pos_right _ hS1
+      have := Nat.size_mul_le (QN q + 1) (QS q)
+      have := Nat.size_mul_le 4 K
+      have : Nat.size 4 = 3 := by decide
+      have := size_qn_succ_le_qs q
+      have := Nat.size_le_self K
+      have := Nat.size_le_self (QS q)
       dsimp only [M]
       nlinarith
     have hpow := pow_scale_le_of_pos hM1 hS1 (by dsimp only [D']; omega : d_eq ≤ D' - 2) hpsz
-    have h4KM : 4 * K ≤ M ^ 2 := by dsimp only [M]; nlinarith
     have hS_add : QS q * (QS q) ^ (D' - 2) ≤ (QS q) ^ D' := by
       rw [mul_comm, ← pow_succ]
       exact Nat.pow_le_pow_right hS1 (by dsimp only [D']; omega)
@@ -5260,33 +4964,25 @@ private theorem qcomp_fastEq {r D K : ℕ} {α : Type} [DecidableEq α] {encA : 
       exact Nat.pow_le_pow_right hM1 (by dsimp only [D']; omega)
     have hmain : ((encProd encA encA (f q, g q)).length + 1) *
         ((encProd encA encA (f q, g q)).length.size + 1) ^ d_eq ≤
-        M ^ (D' + 2) * ((QN q + 1) * (QS q) ^ D') :=
+        M ^ (D' + 2) * QT D' q :=
       calc _ ≤ (4 * K * ((QN q + 1) * QS q)) * (M ^ (D' - 2) * (QS q) ^ (D' - 2)) :=
             Nat.mul_le_mul hplen hpow
         _ ≤ (M ^ 2 * ((QN q + 1) * QS q)) * (M ^ (D' - 2) * (QS q) ^ (D' - 2)) :=
-            Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ h4KM)
+            Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (by dsimp only [M]; nlinarith))
         _ = (M ^ 2 * M ^ (D' - 2)) * ((QN q + 1) * (QS q * (QS q) ^ (D' - 2))) := by ring
-        _ ≤ M ^ (D' + 2) * ((QN q + 1) * (QS q) ^ D') :=
-            Nat.mul_le_mul hM_add (Nat.mul_le_mul_left _ hS_add)
-    have hD_le : (QN q + 1) * (QS q) ^ D ≤ (QN q + 1) * (QS q) ^ D' :=
-      Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hS1 (by dsimp only [D']; omega))
-    have hDF_le : (QN q + 1) * (QS q) ^ D * F q ≤ (QN q + 1) * (QS q) ^ D' * F q :=
-      Nat.mul_le_mul_right _ hD_le
-    have hTF : (QN q + 1) * (QS q) ^ D' ≤ (QN q + 1) * (QS q) ^ D' * F q :=
-      Nat.le_mul_of_pos_right _ hF1
-    have hMF : M ^ (D' + 2) * ((QN q + 1) * (QS q) ^ D') ≤
-        M ^ (D' + 2) * ((QN q + 1) * (QS q) ^ D' * F q) := Nat.mul_le_mul_left _ hTF
-    have hm1 : (16 * M ^ (D' + 2) + 16) * ((QN q + 1) * (QS q) ^ D' * F q + 1) =
-        16 * (M ^ (D' + 2) * ((QN q + 1) * (QS q) ^ D' * F q)) +
-        16 * ((QN q + 1) * (QS q) ^ D' * F q) + 16 * M ^ (D' + 2) + 16 := by ring
-    have hm2 : (16 * M ^ (D' + 2) + 16) * ((QN q + 1) * (QS q) ^ D' + 1) =
-        16 * (M ^ (D' + 2) * ((QN q + 1) * (QS q) ^ D')) +
-        16 * ((QN q + 1) * (QS q) ^ D') + 16 * M ^ (D' + 2) + 16 := by ring
+        _ ≤ M ^ (D' + 2) * QT D' q := Nat.mul_le_mul hM_add (Nat.mul_le_mul_left _ hS_add)
+    have hD_le : QT D q ≤ QT D' q := qt_mono (by dsimp only [D']; omega) q
+    have hDF_le := Nat.mul_le_mul_right (F q) hD_le
+    have hTF : QT D' q ≤ QT D' q * F q := Nat.le_mul_of_pos_right _ hF1
+    have hMF := Nat.mul_le_mul_left (M ^ (D' + 2)) hTF
+    have hmul (x : ℕ) : (16 * M ^ (D' + 2) + 16) * (x + 1) =
+        16 * (M ^ (D' + 2) * x) + 16 * x + 16 * M ^ (D' + 2) + 16 := by ring
+    dsimp only [QT] at hmain hD_le hDF_le hTF hMF
+    rw [hmul, hmul]
     exact ⟨by omega, by omega⟩
   exact ⟨D', by dsimp only [D']; omega, (heq.comp (hf.prod hg)).mono (16 * M ^ (D' + 2) + 16)
     (fun q => (hbd q).1) (fun q => (hbd q).2)⟩
 
-open MultiTapeTM.ComputableInPolyTime in
 private theorem ramBlockG1_scalar_inO {r : ℕ} (A_pow B_pow K_w : ℕ) (hA : 0 < A_pow) :
     ∃ D : ℕ,
       QComp (fun q : RAMBlockQuery r => decide (q.w ≤ K_w * QS q)) encBool D ∧
@@ -5306,55 +5002,43 @@ private theorem ramBlockG1_scalar_inO {r : ℕ} (A_pow B_pow K_w : ℕ) (hA : 0 
     (scr := fun p => decide (p.1 ≤ B_pow * (p.2 + 1).size + 2))
     (pred := fun p => decide (p.1 ^ A_pow ≤ (p.2 + 1) ^ B_pow))
     (encRAMBlockQuery_steps_inO r) (encRAMBlockQuery_steps_length_le r)
-    ((binary_le' (fst encNat encNat) (binary_add' (binary_mul' (const B_pow)
-      (unary_to_binary.comp (binary_size.comp (binary_add' (snd encNat encNat) (const 1)))))
-      (const 2))).of_enc_eq fun _ => rfl)
-    ((binary_le' (binary_pow' (fst encNat encNat) (const A_pow))
-      (binary_pow' (binary_add' (snd encNat encNat) (const 1)) (const B_pow))).of_enc_eq
-      fun _ => rfl)
+    (MultiTapeTM.ComputableInPolyTime.binary_le' (by polytime) (by polytime))
+    (MultiTapeTM.ComputableInPolyTime.binary_le' (by polytime) (by polytime))
     (fun q h => decide_eq_true (size_le_of_pow_le_pow hA (of_decide_eq_true h)))
     (fun q h => by
-      have hs := of_decide_eq_true h
-      have hN1 := size_qn_succ_le_qs q
+      have := of_decide_eq_true h
+      have := size_qn_succ_le_qs q
       nlinarith [Nat.succ_pos (QN q).size])
   obtain ⟨d_w, hgWidth⟩ := qcomp_size_screen (K := K_w + 3)
     (scr := fun p => decide (p.1 ≤ K_w + p.2.size + 2))
     (pred := fun p => decide (p.1 ≤ K_w * (p.2.size + 1)))
     hw (encRAMBlockQuery_w_length_le r)
-    ((binary_le' (fst encNat encNat) (binary_add' (binary_add' (const K_w)
-      (unary_to_binary.comp (binary_size.comp (snd encNat encNat)))) (const 2))).of_enc_eq
-      fun _ => rfl)
-    ((binary_le' (fst encNat encNat) (binary_mul' (const K_w)
-      (binary_add' (unary_to_binary.comp (binary_size.comp (snd encNat encNat)))
-        (const 1)))).of_enc_eq fun _ => rfl)
+    (MultiTapeTM.ComputableInPolyTime.binary_le' (by polytime) (by polytime))
+    (MultiTapeTM.ComputableInPolyTime.binary_le' (by polytime) (by polytime))
     (fun q h => by
-      have h1 := (Nat.size_le_size (of_decide_eq_true h)).trans (Nat.size_mul_le K_w (QS q))
+      have := (Nat.size_le_size (of_decide_eq_true h)).trans (Nat.size_mul_le K_w (QS q))
       have := Nat.size_le_self K_w
       have := Nat.size_le_self (QS q)
       dsimp only [QS] at *
       exact decide_eq_true (by omega))
     (fun q h => by
-      have hs := of_decide_eq_true h
-      have hS1 : 1 ≤ QS q := Nat.succ_pos _
+      have := of_decide_eq_true h
       dsimp only [QS] at *
-      nlinarith)
+      nlinarith [Nat.succ_pos (QN q).size])
   have hwSafe := qcomp_ite hgWidth (qcomp_of_lin hw) (qcomp_const 0 d_w)
   have hle_poly : TMPoly (fun p : ℕ × ℕ => decide (p.1 ≤ p.2)) (encProd encNat encNat) encBool :=
-    binary_le' (fst _ _) (snd _ _)
+    MultiTapeTM.ComputableInPolyTime.binary_le' (by polytime) (by polytime)
   obtain ⟨d_fit, hdw_fit, hgFitsLen⟩ := qcomp_poly_of_log (K := 2 * K_w + 8)
     (qcomp_prod (qcomp_of_lin (qlin_natSize hitl)) hwSafe)
     (fun q => by
-      rw [length_encProd]
-      dsimp only
-      rw [encNat_apply, Nat.size_eq_bits_len, encNat_apply, Nat.size_eq_bits_len]
+      rw [length_encProd, encNat_apply, Nat.size_eq_bits_len, encNat_apply, Nat.size_eq_bits_len]
       have h1 : q.inputTotalLen.size.size ≤ QS q := (Nat.size_le_size (by
         rw [← Nat.size_eq_bits_len, ← encNat_apply]
         exact encRAMBlockQuery_inputTotalLen_length_le r q)).trans (Nat.le_succ _)
-      have hw_s : (if decide (q.w ≤ K_w * QS q) then q.w else 0) ≤ K_w * QS q := by
+      have h2 := size_le_mul_of_le_mul (Nat.succ_pos _ : 1 ≤ QS q) (by
         split_ifs with h
         · exact of_decide_eq_true h
-        · exact Nat.zero_le _
-      have h2 := size_le_mul_of_le_mul (Nat.succ_pos _ : 1 ≤ QS q) hw_s
+        · exact Nat.zero_le _ : (if decide (q.w ≤ K_w * QS q) then q.w else 0) ≤ K_w * QS q)
       nlinarith [Nat.succ_pos (QN q).size]) hle_poly
   have hitlSafe := qcomp_ite (qcomp_and (qcomp_lift hdw_fit hgWidth) hgFitsLen)
     (qcomp_of_lin hitl) (qcomp_const 0 d_fit)
@@ -5381,14 +5065,9 @@ private theorem ramBlockG1_scalar_inO {r : ℕ} (A_pow B_pow K_w : ℕ) (hA : 0 
   have hcomb := qcomp_and_max (qcomp_and_max (qcomp_and_max hgSteps hgWidth) hgFitsLen) hgPrefLen
   refine ⟨_, qcomp_lift (by omega) hgWidth, hcomb.of_enc_eq fun q => congrArg encBool (by
     dsimp only [Function.comp_apply]
-    by_cases hgw : decide (q.w ≤ K_w * QS q) = true
-    · simp only [hgw, ↓reduceIte, Bool.and_true]
-      by_cases hgf : decide (q.inputTotalLen.size ≤ q.w) = true
-      · simp only [hgf, ↓reduceIte, Bool.true_and]
-      · simp only [Bool.not_eq_true] at hgf
-        simp only [hgf, Bool.and_false, Bool.false_and]
-    · simp only [Bool.not_eq_true] at hgw
-      simp only [hgw, Bool.and_false, Bool.false_and])⟩
+    cases hgw : decide (q.w ≤ K_w * QS q) <;> simp only [Bool.and_false, Bool.false_and,
+      Bool.and_true, Bool.true_and, ↓reduceIte]
+    cases hgf : decide (q.inputTotalLen.size ≤ q.w) <;> simp)⟩
 
 private theorem ramBlockG1_inO {r : ℕ} (A_pow B_pow K_w : ℕ) (hA : 0 < A_pow) :
     ∃ D : ℕ, QComp (ramBlockG1 (r := r) A_pow B_pow K_w) encBool D := by
@@ -5403,9 +5082,7 @@ private theorem ramBlockG1_inO {r : ℕ} (A_pow B_pow K_w : ℕ) (hA : 0 < A_pow
     (fun q => by
       rw [encNat_apply, Nat.size_eq_bits_len]
       exact size_le_mul_of_le_mul (Nat.succ_pos (QN q).size) (hwSafe_le q))
-    (MultiTapeTM.ComputableInPolyTime.binary_add'
-      (MultiTapeTM.ComputableInPolyTime.binary_mul' (MultiTapeTM.ComputableInPolyTime.const 3)
-        MultiTapeTM.ComputableInPolyTime.id') (MultiTapeTM.ComputableInPolyTime.const 1))
+    (by polytime : MultiTapeTM.ComputableInPolyTime (fun x : ℕ => 3 * x + 1) encNat encNat)
   have hw3_le : ∀ q : RAMBlockQuery r,
       3 * (if decide (q.w ≤ K_w * QS q) then q.w else 0) + 1 ≤ (3 * K_w + 1) * QS q := fun q => by
     have := hwSafe_le q
@@ -5423,13 +5100,9 @@ private theorem ramBlockG1_inO {r : ℕ} (A_pow B_pow K_w : ℕ) (hA : 0 < A_pow
     fun q => (encRAMSparseSnapshot_regs_length_le r q.endSnap).trans
       (encRAMBlockQuery_endSnap_length_le r q)
   obtain ⟨_, _, hp4⟩ := qcomp_prefilter hw3Safe hw3_le
-    (qlin_toBits (qlin_startWrites r))
-    fun q => (encRAMSparseSnapshot_writes_length_le r q.startSnap).trans
-      (encRAMBlockQuery_startSnap_length_le r q)
+    (qlin_toBits (qlin_startWrites r)) q_startWrites_enc_le
   obtain ⟨_, _, hp5⟩ := qcomp_prefilter hw3Safe hw3_le
-    (qlin_toBits (qlin_endWrites r))
-    fun q => (encRAMSparseSnapshot_writes_length_le r q.endSnap).trans
-      (encRAMBlockQuery_endSnap_length_le r q)
+    (qlin_toBits (qlin_endWrites r)) q_endWrites_enc_le
   have hcomb := qcomp_and_max (qcomp_and_max (qcomp_and_max (qcomp_and_max
     (qcomp_and_max hscalar hp1) hp2) hp3) hp4) hp5
   exact ⟨_, hcomb.of_enc_eq fun q => congrArg encBool (by
@@ -5447,26 +5120,18 @@ private theorem ramBlockG2_inO {r : ℕ} (A_pow B_pow K_w : ℕ) (hA : 0 < A_pow
       dsimp only [ramBlockG1] at h
       simp only [Bool.and_eq_true, decide_eq_true_eq] at h
       exact h.1.1.1.1.1.1.1.2
-  have hsw_len : ∀ q : RAMBlockQuery r,
-      (encList encRAMWriteEntry q.startSnap.writes).length ≤ QN q := fun q =>
-    (encRAMSparseSnapshot_writes_length_le r q.startSnap).trans
-      (encRAMBlockQuery_startSnap_length_le r q)
-  have hew_len : ∀ q : RAMBlockQuery r,
-      (encList encRAMWriteEntry q.endSnap.writes).length ≤ QN q := fun q =>
-    (encRAMSparseSnapshot_writes_length_le r q.endSnap).trans
-      (encRAMBlockQuery_endSnap_length_le r q)
-  obtain ⟨Ds, hD1s, hwf1⟩ := qcomp_checkWritesWF hg1 (qlin_startWrites r) hsw_len hg1_w
+  obtain ⟨Ds, hD1s, hwf1⟩ := qcomp_checkWritesWF hg1 (qlin_startWrites r) q_startWrites_enc_le hg1_w
     fun q h => by
       dsimp only [ramBlockG1] at h
       simp only [Bool.and_eq_true] at h
-      exact listMax_le ((prefilterFrames_encList_iff encRAMWriteEntry _
-        ((length_le_length_encList encRAMWriteEntry _).trans (hsw_len q))).mp h.1.2)
-  obtain ⟨De, hD1e, hwf2⟩ := qcomp_checkWritesWF hg1 (qlin_endWrites r) hew_len hg1_w
+      exact listMax_le ((prefilterFrames_encList_iff encRAMWriteEntry _ (q_startWrites_len_le q)).mp
+        h.1.2)
+  obtain ⟨De, hD1e, hwf2⟩ := qcomp_checkWritesWF hg1 (qlin_endWrites r) q_endWrites_enc_le hg1_w
     fun q h => by
       dsimp only [ramBlockG1] at h
       simp only [Bool.and_eq_true] at h
-      exact listMax_le ((prefilterFrames_encList_iff encRAMWriteEntry _
-        ((length_le_length_encList encRAMWriteEntry _).trans (hew_len q))).mp h.2)
+      exact listMax_le ((prefilterFrames_encList_iff encRAMWriteEntry _ (q_endWrites_len_le q)).mp
+        h.2)
   let D := max Ds De
   exact ⟨D, (qcomp_ite (qcomp_lift (le_trans hD1s (le_max_left _ _)) hg1)
     (qcomp_and (qcomp_lift (le_max_left _ _) hwf1) (qcomp_lift (le_max_right _ _) hwf2))
@@ -5477,14 +5142,6 @@ private theorem ramBlockG2_inO {r : ℕ} (A_pow B_pow K_w : ℕ) (hA : 0 < A_pow
 private theorem ramBlockStaticGuard_inO {r : ℕ} (A_pow B_pow K_w : ℕ) (hA : 0 < A_pow) :
     ∃ D : ℕ, QComp (ramBlockStaticGuard (r := r) A_pow B_pow K_w) encBool D := by
   obtain ⟨D2, hg2⟩ := ramBlockG2_inO (r := r) A_pow B_pow K_w hA
-  have hsw_len : ∀ q : RAMBlockQuery r,
-      (encList encRAMWriteEntry q.startSnap.writes).length ≤ QN q := fun q =>
-    (encRAMSparseSnapshot_writes_length_le r q.startSnap).trans
-      (encRAMBlockQuery_startSnap_length_le r q)
-  have hew_len : ∀ q : RAMBlockQuery r,
-      (encList encRAMWriteEntry q.endSnap.writes).length ≤ QN q := fun q =>
-    (encRAMSparseSnapshot_writes_length_le r q.endSnap).trans
-      (encRAMBlockQuery_endSnap_length_le r q)
   have hg2_info : ∀ q : RAMBlockQuery r, ramBlockG2 A_pow B_pow K_w q = true →
       q.w ≤ K_w * QS q ∧
       (RAMSparseSnapshot.writesStrictlySorted q.startSnap.writes = true ∧
@@ -5501,17 +5158,11 @@ private theorem ramBlockStaticGuard_inO {r : ℕ} (A_pow B_pow K_w : ℕ) (hA : 
   obtain ⟨Dm1, hDm1, hendPairs⟩ := qcomp_streamMap_writes (K_w := K_w) hg2 (qlin_endWrites r)
     q_endWrites_enc_le ((encRAMWriteEntry_addr_polyTime MultiTapeTM.ComputableInPolyTime.id').prod
       (MultiTapeTM.ComputableInPolyTime.const true) |>.of_enc_eq fun _ => rfl)
-    fun q h => by
-      obtain ⟨hw_le, _, hew⟩ := hg2_info q h
-      exact listMax_le fun e he =>
-        (length_encRAMWriteEntry_le q.w e (hew.2 e he).1 (hew.2 e he).2).trans (by omega)
+    fun q h => let ⟨hw_le, _, hew⟩ := hg2_info q h; listMax_encRAMWriteEntry_le hw_le hew.2
   obtain ⟨Dm2, hDm2, hstartAddrs⟩ := qcomp_streamMap_writes (K_w := K_w) hg2 (qlin_startWrites r)
     q_startWrites_enc_le ((encRAMWriteEntry_addr_polyTime
       MultiTapeTM.ComputableInPolyTime.id').of_enc_eq fun _ => rfl)
-    fun q h => by
-      obtain ⟨hw_le, hsw, _⟩ := hg2_info q h
-      exact listMax_le fun e he =>
-        (length_encRAMWriteEntry_le q.w e (hsw.2 e he).1 (hsw.2 e he).2).trans (by omega)
+    fun q h => let ⟨hw_le, hsw, _⟩ := hg2_info q h; listMax_encRAMWriteEntry_le hw_le hsw.2
   let Dm := max Dm1 Dm2
   obtain ⟨Dg, hDg, hgbk⟩ := qcomp_gatherByKey (K_w := K_w) false
     (qcomp_lift (D := Dm) (le_trans hDm1 (le_max_left _ _)) hg2)
@@ -5523,15 +5174,13 @@ private theorem ramBlockStaticGuard_inO {r : ℕ} (A_pow B_pow K_w : ℕ) (hA : 
     (fun q h p hp => by
       obtain ⟨e, he, rfl⟩ := List.mem_map.mp hp
       obtain ⟨hw_le, _, hew⟩ := hg2_info q h
-      refine ⟨?_, (encBool_length_le_two true).trans (by nlinarith [Nat.succ_pos (QN q).size])⟩
-      rw [encNat_apply, Nat.size_eq_bits_len]
-      exact (Nat.size_le.mpr (hew.2 e he).1).trans
-        (hw_le.trans (by nlinarith [Nat.succ_pos (QN q).size])))
+      exact ⟨(length_encNat_le_of_lt_two_pow (hew.2 e he).1).trans
+        (hw_le.trans (by nlinarith [Nat.succ_pos (QN q).size])),
+        (encBool_length_le_two true).trans (by nlinarith [Nat.succ_pos (QN q).size])⟩)
     (fun q h a ha => by
       obtain ⟨e, he, rfl⟩ := List.mem_map.mp ha
       obtain ⟨hw_le, hsw, _⟩ := hg2_info q h
-      rw [encNat_apply, Nat.size_eq_bits_len]
-      exact (Nat.size_le.mpr (hsw.2 e he).1).trans
+      exact (length_encNat_le_of_lt_two_pow (hsw.2 e he).1).trans
         (hw_le.trans (by nlinarith [Nat.succ_pos (QN q).size])))
   have hallSub : QComp (fun q => (if ramBlockG2 A_pow B_pow K_w q then
       gatherByKey q.w false (q.endSnap.writes.map fun e => (e.addr, true))
@@ -5541,6 +5190,21 @@ private theorem ramBlockStaticGuard_inO {r : ℕ} (A_pow B_pow K_w : ℕ) (hA : 
     hallSub (qcomp_const false Dg)).of_enc_eq fun q => congrArg encBool (by
       dsimp only [ramBlockStaticGuard, ramBlockG2, ramBlockG1]
       split_ifs <;> simp_all)⟩
+
+private theorem ramBlock_endAddrs_inO {r : ℕ} (A_pow B_pow K_w : ℕ) (hA : 0 < A_pow) :
+    ∃ D : ℕ,
+      QComp (ramBlockStaticGuard (r := r) A_pow B_pow K_w) encBool D ∧
+      QComp (fun q : RAMBlockQuery r =>
+        if ramBlockStaticGuard A_pow B_pow K_w q then
+          q.endSnap.writes.map RAMWriteEntry.addr else []) (encList encNat) D := by
+  obtain ⟨Dg, hg⟩ := ramBlockStaticGuard_inO (r := r) A_pow B_pow K_w hA
+  obtain ⟨Dm, hDm, hendAddrs⟩ := qcomp_streamMap_writes (K_w := K_w) hg (qlin_endWrites r)
+    q_endWrites_enc_le (f := RAMWriteEntry.addr)
+    ((encRAMWriteEntry_addr_polyTime MultiTapeTM.ComputableInPolyTime.id').of_enc_eq fun _ => rfl)
+    fun q h =>
+      let ⟨_, hw_le, _, _, _, _, hew, _⟩ := (ramBlockStaticGuard_iff q).mp h
+      listMax_encRAMWriteEntry_le hw_le hew.2.2
+  exact ⟨Dm, qcomp_lift hDm hg, hendAddrs⟩
 
 private theorem ramBlockInitTable_gathers_inO {r : ℕ} (A_pow B_pow K_w : ℕ) (hA : 0 < A_pow) :
     ∃ D : ℕ, QComp (fun q : RAMBlockQuery r =>
@@ -5552,68 +5216,54 @@ private theorem ramBlockInitTable_gathers_inO {r : ℕ} (A_pow B_pow K_w : ℕ) 
             (q.endSnap.writes.map RAMWriteEntry.addr))
         else ([], []))
       (encProd (encList encNat) (encList (encOption encNat))) D := by
-  obtain ⟨Dg, hg⟩ := ramBlockStaticGuard_inO (r := r) A_pow B_pow K_w hA
-  obtain ⟨Dm1, hDm1, hendAddrs⟩ := qcomp_streamMap_writes (K_w := K_w) hg (qlin_endWrites r)
-    q_endWrites_enc_le (f := RAMWriteEntry.addr)
-    ((encRAMWriteEntry_addr_polyTime MultiTapeTM.ComputableInPolyTime.id').of_enc_eq fun _ => rfl)
-    fun q h => by
-      obtain ⟨_, hw_le, _, _, _, _, hew, _⟩ := (ramBlockStaticGuard_iff q).mp h
-      exact listMax_le fun e he =>
-        (length_encRAMWriteEntry_le q.w e (hew.2.2 e he).1 (hew.2.2 e he).2).trans
-          (by dsimp only [QS, QN]; omega)
+  obtain ⟨Dm1, hg, hendAddrs⟩ := ramBlock_endAddrs_inO (r := r) A_pow B_pow K_w hA
   obtain ⟨Dm2, hDm2, hstPairs⟩ := qcomp_streamMap_writes (K_w := K_w) hg (qlin_startWrites r)
     q_startWrites_enc_le (f := fun e => (e.addr, some e.val))
     (((encRAMWriteEntry_addr_polyTime MultiTapeTM.ComputableInPolyTime.id').prod
       ((MultiTapeTM.ComputableInPolyTime.optionSome encNat).comp
         (encRAMWriteEntry_val_polyTime MultiTapeTM.ComputableInPolyTime.id'))).of_enc_eq
-      fun _ => rfl) fun q h => by
-      obtain ⟨_, hw_le, _, _, _, hsw, _, _⟩ := (ramBlockStaticGuard_iff q).mp h
-      exact listMax_le fun e he =>
-        (length_encRAMWriteEntry_le q.w e (hsw.2.2 e he).1 (hsw.2.2 e he).2).trans
-          (by dsimp only [QS, QN]; omega)
-  let Dm := max Dm1 Dm2
-  have hg_m := qcomp_lift (D := Dm) (le_trans hDm1 (le_max_left _ _)) hg
-  have hend_m := qcomp_lift (D := Dm) (le_max_left _ _) hendAddrs
-  have hst_m := qcomp_lift (D := Dm) (le_max_right _ _) hstPairs
+      fun _ => rfl) fun q h =>
+      let ⟨_, hw_le, _, _, _, hsw, _, _⟩ := (ramBlockStaticGuard_iff q).mp h
+      listMax_encRAMWriteEntry_le hw_le hsw.2.2
+  have hg_m := qcomp_lift (D := Dm2) hDm2 hg
+  have hend_m := qcomp_lift (D := Dm2) hDm2 hendAddrs
   have hend_bd : ∀ q : RAMBlockQuery r, ramBlockStaticGuard A_pow B_pow K_w q = true →
       ∀ a ∈ q.endSnap.writes.map RAMWriteEntry.addr, (encNat a).length ≤ (K_w + 2) * QS q := by
     intro q h a ha
     obtain ⟨e, he, rfl⟩ := List.mem_map.mp ha
     obtain ⟨_, hw_le, _, _, _, _, hew, _⟩ := (ramBlockStaticGuard_iff q).mp h
-    rw [encNat_apply, Nat.size_eq_bits_len]
-    exact (Nat.size_le.mpr (hew.2.2 e he).1).trans
+    exact (length_encNat_le_of_lt_two_pow (hew.2.2 e he).1).trans
       (hw_le.trans (by nlinarith [Nat.succ_pos (QN q).size]))
-  obtain ⟨Dgbk, hDgbk, hgbk⟩ := qcomp_gatherByKey (K_w := K_w) (none : Option ℕ) hg_m hst_m hend_m
-    (fun q h => ((ramBlockStaticGuard_iff q).mp h).2.1)
+  obtain ⟨Dgbk, hDgbk, hgbk⟩ := qcomp_gatherByKey (K_w := K_w) (none : Option ℕ) hg_m hstPairs
+    hend_m (fun q h => ((ramBlockStaticGuard_iff q).mp h).2.1)
     (fun q _ => by rw [List.length_map]; exact q_startWrites_len_le q)
     (fun q _ => by rw [List.length_map]; exact q_endWrites_len_le q)
     (fun q h p hp => by
       obtain ⟨e, he, rfl⟩ := List.mem_map.mp hp
       obtain ⟨_, hw_le, _, _, _, hsw, _, _⟩ := (ramBlockStaticGuard_iff q).mp h
-      refine ⟨by rw [encNat_apply, Nat.size_eq_bits_len]
-                 exact (Nat.size_le.mpr (hsw.2.2 e he).1).trans
-                   (by nlinarith [Nat.succ_pos (QN q).size]),
-        by rw [encOption_some, List.length_cons, encNat_apply, Nat.size_eq_bits_len]
-           have := (Nat.size_le.mpr (hsw.2.2 e he).2).trans hw_le
-           nlinarith [Nat.succ_pos (QN q).size]⟩) hend_bd
+      refine ⟨(length_encNat_le_of_lt_two_pow (hsw.2.2 e he).1).trans
+        (by nlinarith [Nat.succ_pos (QN q).size]), ?_⟩
+      have := (length_encNat_le_of_lt_two_pow (hsw.2.2 e he).2).trans hw_le
+      rw [encOption_some, List.length_cons]
+      nlinarith [Nat.succ_pos (QN q).size]) hend_bd
   have htab_g : QComp (fun q : RAMBlockQuery r =>
       if ramBlockStaticGuard A_pow B_pow K_w q then q.inputTotalLen :: q.inputPrefix else [])
-      (encList encNat) Dm :=
+      (encList encNat) Dm2 :=
     qcomp_ite hg_m (qcomp_of_lin (weaken_same (T' := QN)
       ((MultiTapeTM.ComputableInO.delimit' (encRAMBlockQuery_inputTotalLen_inO r)).append
         (encRAMBlockQuery_inputPrefix_inO r) fun _ => (encList_cons encNat _ _).symm) 4 fun q => by
         have := encRAMBlockQuery_inputTotalLen_length_le r q
         have := encRAMBlockQuery_inputPrefix_length_le r q
         dsimp only [QN]
-        omega)) (qcomp_const [] Dm)
+        omega)) (qcomp_const [] Dm2)
   obtain ⟨Dgbi, hDgbi, hgbi⟩ := qcomp_gatherByIndex (K_w := K_w) 0 hg_m htab_g hend_m
     (fun q h => ((ramBlockStaticGuard_iff q).mp h).2.1)
     (fun q _ => by simp only [List.length_cons]; have := q_inputPrefix_len_le q; omega)
     (fun q _ => by rw [List.length_map]; exact q_endWrites_len_le q)
     (fun q h v hv => by
       obtain ⟨_, hw_le, hfitL, _, hprefF, _, _, _⟩ := (ramBlockStaticGuard_iff q).mp h
-      rw [encNat_apply, Nat.size_eq_bits_len]
-      exact (Nat.size_le.mpr ((List.mem_cons.mp hv).elim (fun he => he ▸ hfitL) (hprefF v))).trans
+      exact (length_encNat_le_of_lt_two_pow
+        ((List.mem_cons.mp hv).elim (fun he => he ▸ hfitL) (hprefF v))).trans
         (hw_le.trans (by nlinarith [Nat.succ_pos (QN q).size]))) hend_bd
   let D := max Dgbi Dgbk
   exact ⟨D, (qcomp_ite (qcomp_lift (D := D) (le_trans hDgbi (le_max_left _ _)) hg_m)
@@ -5647,16 +5297,14 @@ private theorem ramBlockInitTable_gather_bounds {r A_pow B_pow K_w : ℕ} (q : R
   · rw [hgbi_eq]
     refine listMax_le fun v hv => ?_
     obtain ⟨a, _, rfl⟩ := List.mem_map.mp hv
-    rw [encNat_apply, Nat.size_eq_bits_len]
-    have hfv : Fits q.w ((q.inputTotalLen :: q.inputPrefix).getD a 0) := by
-      cases a with
-      | zero => exact hfitL
-      | succ j =>
-        simp only [List.getD_eq_getElem?_getD, List.getElem?_cons_succ]
-        cases hg0 : q.inputPrefix[j]? with
-        | none => exact Nat.two_pow_pos q.w
-        | some x => exact hprefF x (List.mem_of_getElem? hg0)
-    exact (Nat.size_le.mpr hfv).trans hw_le
+    refine (length_encNat_le_of_lt_two_pow ?_).trans hw_le
+    cases a with
+    | zero => exact hfitL
+    | succ j =>
+      simp only [List.getD_eq_getElem?_getD, List.getElem?_cons_succ]
+      cases hg0 : q.inputPrefix[j]? with
+      | none => exact Nat.two_pow_pos q.w
+      | some x => exact hprefF x (List.mem_of_getElem? hg0)
   · rw [hgbk_eq]
     refine listMax_le fun o ho => ?_
     obtain ⟨a, _, rfl⟩ := List.mem_map.mp ho
@@ -5665,33 +5313,19 @@ private theorem ramBlockInitTable_gather_bounds {r A_pow B_pow K_w : ℕ} (q : R
     | none => simp [encOption_none]
     | some p =>
       obtain ⟨e, he, rfl⟩ := List.mem_map.mp (List.mem_of_find?_eq_some hf0)
-      simp only [Option.elim_some, encOption_some, List.length_cons, encNat_apply,
-        Nat.size_eq_bits_len]
-      have := (Nat.size_le.mpr (hsw.2.2 e he).2).trans hw_le
+      have := (length_encNat_le_of_lt_two_pow (hsw.2.2 e he).2).trans hw_le
+      simp only [Option.elim_some, encOption_some, List.length_cons]
       nlinarith [Nat.succ_pos (QN q).size]
   · refine listMax_le fun a ha => ?_
     obtain ⟨e, he, rfl⟩ := List.mem_map.mp ha
-    rw [encNat_apply, Nat.size_eq_bits_len]
-    exact (Nat.size_le.mpr (hew.2.2 e he).1).trans hw_le
+    exact (length_encNat_le_of_lt_two_pow (hew.2.2 e he).1).trans hw_le
 
 private theorem ramBlockInitTable_guarded_inO {r : ℕ} (A_pow B_pow K_w : ℕ) (hA : 0 < A_pow) :
     ∃ D : ℕ, QComp (fun q : RAMBlockQuery r =>
         if ramBlockStaticGuard A_pow B_pow K_w q then ramBlockInitTable q else [])
       (encList encRAMWriteEntry) D := by
-  obtain ⟨Dg, hg⟩ := ramBlockStaticGuard_inO (r := r) A_pow B_pow K_w hA
+  obtain ⟨Dea, _, hendAddrs⟩ := ramBlock_endAddrs_inO (r := r) A_pow B_pow K_w hA
   obtain ⟨Dgb, hgb⟩ := ramBlockInitTable_gathers_inO (r := r) A_pow B_pow K_w hA
-  have hew_len : ∀ q : RAMBlockQuery r,
-      (encList encRAMWriteEntry q.endSnap.writes).length ≤ QN q := fun q =>
-    (encRAMSparseSnapshot_writes_length_le r q.endSnap).trans
-      (encRAMBlockQuery_endSnap_length_le r q)
-  obtain ⟨Dea, _, hendAddrs⟩ := qcomp_streamMap_writes (K_w := K_w) hg (qlin_endWrites r)
-    q_endWrites_enc_le (f := RAMWriteEntry.addr)
-    ((encRAMWriteEntry_addr_polyTime MultiTapeTM.ComputableInPolyTime.id').of_enc_eq fun _ => rfl)
-    fun q h => by
-      obtain ⟨_, hw_le, _, _, _, _, hew, _⟩ := (ramBlockStaticGuard_iff q).mp h
-      exact listMax_le fun e he =>
-        (length_encRAMWriteEntry_le q.w e (hew.2.2 e he).1 (hew.2.2 e he).2).trans
-          (by dsimp only [QS, QN]; omega)
   have hbase : QComp (fun q : RAMBlockQuery r =>
       if ramBlockStaticGuard A_pow B_pow K_w q then
         gatherByIndex q.w 0 (q.inputTotalLen :: q.inputPrefix)
@@ -5813,23 +5447,17 @@ private theorem ramBlockDecider_traj_bounds {r : ℕ} (p : Program .additive r)
     have hlen_p := q_inputPrefix_len_le q
     have hlen_e := q_endWrites_len_le q
     have hsw_le : simWidth st ≤ K_sw * QS q := by
-      have hw_sz := size_le_mul_of_le_mul hS1 hw_le
+      have := size_le_mul_of_le_mul hS1 hw_le
       have hregs_enc : (encList encNat st.regs).length ≤ r * (2 * (K_w * QS q) + 1) := by
-        have hl := length_encList_le encNat st.regs (b := K_w * QS q) fun v hv => by
-          rw [encNat_apply, Nat.size_eq_bits_len]
-          exact (Nat.size_le.mpr (hbr_f v hv)).trans hw_le
+        have hl := length_encList_le encNat st.regs (b := K_w * QS q) fun v hv =>
+          (length_encNat_le_of_lt_two_pow (hbr_f v hv)).trans hw_le
         rwa [hbr_l] at hl
-      have hpref_max : listMax (fun v => (encNat v).length) q.inputPrefix ≤ K_w * QS q :=
-        listMax_le fun v hv => by
-          rw [encNat_apply, Nat.size_eq_bits_len]
-          exact (Nat.size_le.mpr (hprefF v hv)).trans hw_le
-      have hmem_max : listMax (fun e => (encRAMWriteEntry e).length) st.memTable ≤
-          3 * (K_w * QS q) + 1 := listMax_le fun e he =>
-        (length_encRAMWriteEntry_le q.w e (hbm_f e he).1 (hbm_f e he).2).trans (by omega)
-      have hitl_s : q.inputTotalLen.size ≤ K_w * QS q := (Nat.size_le.mpr hfitL).trans hw_le
-      have hpc_s : st.pc.size ≤ maxProgPC (progToFlat p) := (Nat.size_le_self _).trans hbpc
-      have hpl_s : q.inputPrefix.length.size ≤ QS q :=
-        (Nat.size_le_size hlen_p).trans (Nat.le_succ _)
+      have := listMax_le (f := fun v => (encNat v).length) fun v hv =>
+        (length_encNat_le_of_lt_two_pow (hprefF v hv)).trans hw_le
+      have := listMax_encRAMWriteEntry_le hw_le hbm_f
+      have : q.inputTotalLen.size ≤ K_w * QS q := (Nat.size_le.mpr hfitL).trans hw_le
+      have : st.pc.size ≤ maxProgPC (progToFlat p) := (Nat.size_le_self _).trans hbpc
+      have : q.inputPrefix.length.size ≤ QS q := (Nat.size_le_size hlen_p).trans (Nat.le_succ _)
       unfold simWidth
       rw [hbw, hbitl, hbpref]
       dsimp only [K_sw]
@@ -5838,26 +5466,15 @@ private theorem ramBlockDecider_traj_bounds {r : ℕ} (p : Program .additive r)
       rw [encBlockSimState_apply, encBlockSimStateFields, length_encProd, length_encProd,
         length_encProd, length_encProd, length_encProd, length_encProd]
       dsimp only
-      have hok_l := encBool_length_le_two st.ok
+      have hnat_l (n : ℕ) : (encNat n).length = n.size := by rw [encNat_apply, Nat.size_eq_bits_len]
+      rw [hnat_l, hnat_l, hnat_l]
+      have := encBool_length_le_two st.ok
       have hsw' := hsw_le
       unfold simWidth at hsw'
-      have hnat_l : ∀ {n : ℕ}, n.size ≤ K_sw * QS q → (encNat n).length ≤ K_sw * QS q := by
-        intro n hn
-        rw [encNat_apply, Nat.size_eq_bits_len]
-        exact hn
-      have hw_l := hnat_l (by omega : st.w.size ≤ K_sw * QS q)
-      have hitl_l := hnat_l (by omega : st.inputTotalLen.size ≤ K_sw * QS q)
-      have hpc_l := hnat_l (by omega : st.pc.size ≤ K_sw * QS q)
-      have hpref_l :
-          (encList encNat st.inputPrefix).length ≤ (QN q + 1) * (2 * (K_sw * QS q) + 1) :=
-        (length_encList_le encNat st.inputPrefix (b := K_sw * QS q) fun v hv =>
-          (le_listMax (f := fun v => (encNat v).length) hv).trans (by omega)).trans
-          (Nat.mul_le_mul_right _ (Nat.le_succ_of_le (hbpref ▸ hlen_p)))
-      have hmem_l :
-          (encList encRAMWriteEntry st.memTable).length ≤ (QN q + 1) * (2 * (K_sw * QS q) + 1) :=
-        (length_encList_le encRAMWriteEntry st.memTable (b := K_sw * QS q) fun e he =>
-          (le_listMax (f := fun e => (encRAMWriteEntry e).length) he).trans (by omega)).trans
-          (Nat.mul_le_mul_right _ (Nat.le_succ_of_le (hbm_l ▸ hlen_e)))
+      have := (length_encList_le_of_listMax encNat st.inputPrefix (b := K_sw * QS q)
+        (by omega)).trans (Nat.mul_le_mul_right _ (Nat.le_succ_of_le (hbpref ▸ hlen_p)))
+      have := (length_encList_le_of_listMax encRAMWriteEntry st.memTable (b := K_sw * QS q)
+        (by omega)).trans (Nat.mul_le_mul_right _ (Nat.le_succ_of_le (hbm_l ▸ hlen_e)))
       dsimp only [K_bs]
       nlinarith
     exact ⟨hsw_le, hbs_le,
@@ -5957,24 +5574,22 @@ private theorem ramBlockDecider_iter_inO {r : ℕ} (p : Program .additive r)
         omega
       · simp only [encNat_apply, Nat.zero_bits, List.length_nil]
         exact ⟨Nat.succ_pos _, Nat.mul_pos (Nat.le_add_left 8 _ |>.trans' (by decide)) hS1⟩
-    have hQT_le {d : ℕ} (hd : d ≤ D_it) : QT d q ≤ QT D_it q :=
-      Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hS1 hd)
     have hR_le : R_it q ≤ M_it ^ 2 * QT D_it q := Nat.mul_le_mul
       ((Nat.le_add_right _ _).trans ((Nat.le_add_right _ _).trans (Nat.le_self_pow two_ne_zero _)))
-      (hQT_le (le_trans (le_max_right _ _) (Nat.le_add_right _ 2)))
+      (qt_mono (le_trans (le_max_right _ _) (Nat.le_add_right _ 2)) q)
     have hB_le : B_it q ≤ R_it q := Nat.mul_le_mul (Nat.le_add_right _ _)
       (Nat.mul_le_mul_left _ (Nat.le_self_pow (Nat.succ_ne_zero _) (QS q)))
     have hcnt_sq : ((encNat (rs q)).length + 1) ^ 2 ≤ M_it ^ 2 * QT D_it q :=
       ((Nat.pow_le_pow_left hrun_le.2 2).trans_eq (mul_pow _ _ _)).trans
-        (Nat.mul_le_mul_left _ ((Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_add_left 2 _)).trans
+        (Nat.mul_le_mul_left _ ((Nat.pow_le_pow_right hS1 (Nat.le_add_left 2 _)).trans
           (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))))
     have hcnt_lin := (Nat.le_self_pow two_ne_zero _).trans hcnt_sq
     have hiter_tm : _ ≤ 3 * (M_it ^ 2 * (QT D_it q * F)) :=
       (Nat.mul_le_mul hrun_le.1 (Nat.add_le_add (Nat.add_le_add hR_le (hB_le.trans hR_le))
         hcnt_sq)).trans_eq (by ring)
     have hD_in : D_init ≤ D_it := le_trans (le_max_left _ _) (Nat.le_add_right _ 2)
-    have hDrc_le := hQT_le ((le_max_left _ _).trans hD_in)
-    have hDin_le := hQT_le hD_in
+    have hDrc_le := qt_mono ((le_max_left _ _).trans hD_in) q
+    have hDin_le := qt_mono hD_in q
     have hTF : QT D_it q ≤ QT D_it q * F := Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
     dsimp only [C_it]
     have hmul (x : ℕ) : (32 * M_it ^ 2 + 32) * (x + 1) =
@@ -5996,10 +5611,7 @@ private theorem ramBlockInitTable_encLen_le {r : ℕ} {A_pow B_pow K_w : ℕ} (q
     have hlen_m : (ramBlockInitTable q).length = q.endSnap.writes.length := by
       have := congrArg List.length hinv.2.2.2.2.2.2.1
       simpa using this
-    have hlen_e : q.endSnap.writes.length ≤ QN q :=
-      (length_le_length_encList encRAMWriteEntry _).trans
-        ((encRAMSparseSnapshot_writes_length_le r q.endSnap).trans
-          (encRAMBlockQuery_endSnap_length_le r q))
+    have hlen_e : q.endSnap.writes.length ≤ QN q := q_endWrites_len_le q
     have hl := length_encList_le encRAMWriteEntry (ramBlockInitTable q) (b := 3 * (K_w * QS q) + 1)
       fun e he => by
         have ha_in : e.addr ∈ q.endSnap.writes.map RAMWriteEntry.addr :=
@@ -6034,42 +5646,39 @@ private theorem ramBlockDecider_inO {r : ℕ} (p : Program .additive r)
   have h1F : ∀ {D β} {encB : β ↪ List Bool} {f : RAMBlockQuery r → β},
       QComp f encB D → TMCompO f (encRAMBlockQuery r) encB (fun q => QT D q * F q) (QT D) :=
     fun hf => hf.mono_le (fun q => Nat.le_mul_of_pos_right _ (hF1 q)) fun _ => le_rfl
+  have hendPC_K (q : RAMBlockQuery r) : (encNat q.endSnap.pc).length ≤ K_sz * ((QN q + 1) * QS q) :=
+    (encRAMSparseSnapshot_pc_length_le r _).trans ((encRAMBlockQuery_endSnap_length_le r q).trans
+      (hN_K q))
+  have hendRegs_K (q : RAMBlockQuery r) :
+      (encList encNat (List.ofFn q.endSnap.regs)).length ≤ K_sz * ((QN q + 1) * QS q) :=
+    (encRAMSparseSnapshot_regs_length_le r _).trans ((encRAMBlockQuery_endSnap_length_le r q).trans
+      (hN_K q))
+  have hendW_K (q : RAMBlockQuery r) :
+      (encList encRAMWriteEntry q.endSnap.writes).length ≤ K_sz * ((QN q + 1) * QS q) :=
+    (q_endWrites_enc_le q).trans (hN_K q)
   obtain ⟨D1, _, hz1⟩ := qcomp_fastEq hF1 hK4 (h1F (qcomp_of_lin (D := 1) (qlin_startPC r)))
-    (qcomp_of_lin (qlin_endPC r))
-    (fun q => (encRAMSparseSnapshot_pc_length_le r _).trans
-      ((encRAMBlockQuery_startSnap_length_le r q).trans (hN_K q)))
-    (fun q => (encRAMSparseSnapshot_pc_length_le r _).trans
-      ((encRAMBlockQuery_endSnap_length_le r q).trans (hN_K q)))
+    (qcomp_of_lin (qlin_endPC r)) (fun q => (encRAMSparseSnapshot_pc_length_le r _).trans
+      ((encRAMBlockQuery_startSnap_length_le r q).trans (hN_K q))) hendPC_K
   obtain ⟨D2, _, hz2⟩ := qcomp_fastEq hF1 hK4 (h1F (qcomp_of_lin (D := 1) (qlin_startRegs r)))
-    (qcomp_of_lin (qlin_endRegs r))
-    (fun q => (encRAMSparseSnapshot_regs_length_le r _).trans
-      ((encRAMBlockQuery_startSnap_length_le r q).trans (hN_K q)))
-    (fun q => (encRAMSparseSnapshot_regs_length_le r _).trans
-      ((encRAMBlockQuery_endSnap_length_le r q).trans (hN_K q)))
+    (qcomp_of_lin (qlin_endRegs r)) (fun q => (encRAMSparseSnapshot_regs_length_le r _).trans
+      ((encRAMBlockQuery_startSnap_length_le r q).trans (hN_K q))) hendRegs_K
   obtain ⟨D3, _, hz3⟩ := qcomp_fastEq hF1 hK4 (h1F hinitTbl) (qcomp_of_lin (qlin_endWrites r))
     (fun q => (ramBlockInitTable_encLen_le q).trans (Nat.mul_le_mul_right _ (le_max_right _ _)))
-    fun q => (encRAMSparseSnapshot_writes_length_le r _).trans
-      ((encRAMBlockQuery_endSnap_length_le r q).trans (hN_K q))
+    hendW_K
   obtain ⟨D4, _, hp1⟩ := qcomp_fastEq hF1 hK4 (encBlockSimState_pc_inO.comp_linear hiter)
     (qcomp_of_lin (qlin_endPC r)) (fun q => (encBlockSimState_pc_length_le _).trans (hfin_K q))
-    fun q => (encRAMSparseSnapshot_pc_length_le r _).trans
-      ((encRAMBlockQuery_endSnap_length_le r q).trans (hN_K q))
+    hendPC_K
   obtain ⟨D5, _, hp2⟩ := qcomp_fastEq hF1 hK4 (encBlockSimState_regs_inO.comp_linear hiter)
     (qcomp_of_lin (qlin_endRegs r)) (fun q => (encBlockSimState_regs_length_le _).trans (hfin_K q))
-    fun q => (encRAMSparseSnapshot_regs_length_le r _).trans
-      ((encRAMBlockQuery_endSnap_length_le r q).trans (hN_K q))
+    hendRegs_K
   obtain ⟨D6, _, hp3⟩ := qcomp_fastEq hF1 hK4 (encBlockSimState_memTable_inO.comp_linear hiter)
     (qcomp_of_lin (qlin_endWrites r))
-    (fun q => (encBlockSimState_memTable_length_le _).trans (hfin_K q))
-    fun q => (encRAMSparseSnapshot_writes_length_le r _).trans
-      ((encRAMBlockQuery_endSnap_length_le r q).trans (hN_K q))
+    (fun q => (encBlockSimState_memTable_length_le _).trans (hfin_K q)) hendW_K
   let D := max (max (max Dg d_pc) D_it) (max (max D1 D2) (max D3 (max D4 (max D5 D6))))
   have liftF : ∀ {d β} {encB : β ↪ List Bool} {f : RAMBlockQuery r → β}, d ≤ D →
       TMCompO f (encRAMBlockQuery r) encB (fun q => QT d q * F q) (QT d) →
       TMCompO f (encRAMBlockQuery r) encB (fun q => QT D q * F q) (QT D) := fun hd hf =>
-    hf.mono_le (fun q => Nat.mul_le_mul_right _
-      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Nat.succ_pos _) hd)))
-      fun q => Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Nat.succ_pos _) hd)
+    hf.mono_le (fun q => Nat.mul_le_mul_right _ (qt_mono hd q)) (qt_mono hd)
   have hzeroOk := ((liftF (by dsimp only [D]; omega) hz1).and'
     (liftF (by dsimp only [D]; omega) hz2)).and' (liftF (by dsimp only [D]; omega) hz3)
   have hposOk := (((liftF (by dsimp only [D]; omega)

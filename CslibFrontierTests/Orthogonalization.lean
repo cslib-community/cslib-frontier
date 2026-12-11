@@ -7,7 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Foundations.Quantum.Algebra.Orthogonalization
+import CslibFrontier.Foundations.Quantum.Algebra.Consistency
 import CslibFrontier.Foundations.Quantum.Orthogonalization
 import CslibFrontier.Foundations.Algebra.BigOperators.Selection
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Polar

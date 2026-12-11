@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.Determinant
 public import CslibFrontier.Computability.Circuit.Arithmetic.VNP
 public import CslibFrontier.Foundations.Data.Matrix.HamiltonianCycle
-import CslibFrontier.Foundations.GroupTheory.Perm.MatrixBits
+import CslibFrontier.Foundations.GroupTheory.Perm.InvariantSign
 import CslibFrontier.Computability.Circuit.Arithmetic.ComputedWithin
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Tactic.TotalDegree

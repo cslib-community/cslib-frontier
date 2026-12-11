@@ -179,4 +179,47 @@ example : UniqueGamesConjecture → ∃ L : ℕ, PromiseProblem.NPHard
     norm_num at hL ⊢
     exact hL
 
+/-! ### Empty-alphabet boundary witnesses -/
+
+/-- An empty-alphabet (`Fin 0`) constraint graph with nonempty vertices and edges has
+unsatisfiability value `1` (satisfaction value `0`, not `1`) and is not a yes-instance of
+`GapUniqueGames`, `GapLabelCover`, or `GapTwoCSP` for any positive completeness threshold. -/
+example {c s : ℝ} (hc : 0 < c) :
+    let gUG : Graph (Fin 0 → Fin 0) := ⟨1, [⟨0, 0, id⟩]⟩
+    let gLC : Graph (Fin 0 → Bool) := ⟨1, [⟨0, 0, Fin.elim0⟩]⟩
+    let gCSP : Graph (Fin 0 → Fin 0 → Bool) := ⟨1, [⟨0, 0, fun a _ => Fin.elim0 a⟩]⟩
+    (gUG.toGraph permutationEval).unsatVal = 1 ∧
+      1 - (gUG.toGraph permutationEval).unsatVal = 0 ∧
+      gUG ∉ (GapUniqueGames (Fin 0) c s).yes ∧
+      1 - (gLC.toGraph projectionEval).unsatVal = 0 ∧
+      gLC ∉ (GapLabelCover (Fin 0) Bool c s).yes ∧
+      1 - (gCSP.toGraph id).unsatVal = 0 ∧
+      gCSP ∉ (GapTwoCSP (Fin 0) s).yes := by
+  refine ⟨ConstraintGraph.unsatVal_eq_one_of_isEmpty _, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · simp [ConstraintGraph.unsatVal_eq_one_of_isEmpty]
+  · simp only [GapUniqueGames, PromiseProblem.yes_restrict, PromiseProblem.mem_yes_gapMax,
+      ConstraintGraph.unsatVal_eq_one_of_isEmpty, sub_self, Set.mem_inter_iff, Set.mem_ofPred_eq,
+      not_and]
+    intro h
+    linarith
+  · simp [ConstraintGraph.unsatVal_eq_one_of_isEmpty]
+  · simp only [GapLabelCover, PromiseProblem.mem_yes_gapMax,
+      ConstraintGraph.unsatVal_eq_one_of_isEmpty, sub_self]
+    linarith
+  · simp [ConstraintGraph.unsatVal_eq_one_of_isEmpty]
+  · simp only [mem_yes_GapTwoCSP]
+    rintro ⟨σ, _⟩
+    exact Fin.elim0 (σ 0)
+
+/-- When both the vertex set and alphabet are empty, a unique empty labelling exists, so
+`exists_unsatFrac_eq_unsatVal` applies with `unsatVal = 0`; when vertices are nonempty and edges
+and alphabet are empty, `inv_card_le_unsatVal` holds unconditionally without `[Nonempty α]`. -/
+example :
+    let gEmpty : ConstraintGraph Empty Empty Empty := ⟨Empty.elim, Empty.elim, Empty.elim⟩
+    let gNoEdge : ConstraintGraph Unit Empty Empty := ⟨Empty.elim, Empty.elim, Empty.elim⟩
+    (∃ σ, gEmpty.unsatFrac σ = gEmpty.unsatVal) ∧ gEmpty.unsatVal = 0 ∧
+      ((Fintype.card Empty : ℝ)⁻¹ ≤ gNoEdge.unsatVal) :=
+  ⟨ConstraintGraph.exists_unsatFrac_eq_unsatVal _, ConstraintGraph.unsatVal_of_isEmpty _,
+    ConstraintGraph.inv_card_le_unsatVal _ fun ⟨σ, _⟩ => (σ ()).elim⟩
+
 end CslibFrontierTests.PCPApproximation
