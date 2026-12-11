@@ -8,17 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Data.Finset.Basic
-public import Mathlib.Data.Finset.Card
-public import Mathlib.Data.Finset.Image
-public import Mathlib.Data.Fintype.Basic
 public import Mathlib.Data.Fintype.Card
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.UniformGram
 import Mathlib.Combinatorics.Configuration
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
-import Mathlib.Data.Finset.SDiff
 import Mathlib.Data.Rat.Cast.Order
-import Mathlib.Tactic.Ring
 
 /-!
 # Majumdar's Nonuniform Fisher Inequality, Fisher's BIBD Theorem, and de Bruijn–Erdős
@@ -45,7 +39,7 @@ theory purely over `ℕ` and `ℚ` (without `Real`, enforced by `assert_not_exis
    finite projective plane (`IsProjectivePlaneSpace`), and these two families are mutually
    exclusive (`de_bruijn_erdos_le_and_eq_iff`). The proof bridges `IsFiniteLinearSpace` to
    Mathlib's `Configuration.HasLines`, reusing `Configuration.HasLines.card_le`,
-   `Configuration.HasLines.lineCount_eq_pointCount`, and `Configuration.HasLines.hasPoints`.
+   `Configuration.HasLines.hasPoints`, and `Configuration.ProjectivePlane`.
 
 ## Main definitions
 
@@ -114,29 +108,25 @@ theorem majumdar_card_le_of_card_inter_eq {ι κ : Type*} [Fintype ι] [Fintype 
         · have heq : A i ∩ A i₀ = A i₀ :=
             eq_of_subset_of_card_le inter_subset_right (by rw [hInter i i₀ h, hi₀])
           exact heq ▸ inter_subset_left
-      have hpick : ∀ i ∈ (univ : Finset ι).erase i₀, ∃ x ∈ univ \ A i₀, x ∈ A i \ A i₀ := by
-        intro i hi
-        have hne : i ≠ i₀ := ne_of_mem_erase hi
-        have hne_sd : (A i \ A i₀).Nonempty := by
-          by_contra hemp
-          rw [not_nonempty_iff_eq_empty, sdiff_eq_empty_iff_subset] at hemp
-          exact hne (hInj (Subset.antisymm hemp (hsub i)))
-        obtain ⟨x, hx⟩ := hne_sd
-        exact ⟨x, mem_sdiff.mpr ⟨mem_univ x, (mem_sdiff.mp hx).2⟩, hx⟩
-      choose f hf_mem hf_in using hpick
-      have hcard_le : ((univ : Finset ι).erase i₀).card ≤ (univ \ A i₀).card := by
-        refine card_le_card_of_injOn (fun i => if hi : i ∈ univ.erase i₀ then f i hi
-            else (hNe i₀).choose) (fun i hi => by
-              simp only [Finset.mem_coe, Finset.mem_coe.mp hi, ↓reduceDIte]
-              exact hf_mem i (Finset.mem_coe.mp hi))
-            (fun i hi j hj heq => ?_)
-        simp only [Finset.mem_coe.mp hi, Finset.mem_coe.mp hj, ↓reduceDIte] at heq
-        by_contra hne
-        have heq_inter : A i₀ = A i ∩ A j :=
-          eq_of_subset_of_card_le (subset_inter (hsub i) (hsub j)) (by rw [hInter i j hne, hi₀])
-        have hxi := mem_sdiff.mp (hf_in i hi)
-        have hxj := mem_sdiff.mp (heq ▸ hf_in j hj)
-        exact hxi.2 (heq_inter ▸ mem_inter.mpr ⟨hxi.1, hxj.1⟩)
+      have hne_sd (i : ι) (hi : i ∈ (univ : Finset ι).erase i₀) : (A i \ A i₀).Nonempty := by
+        by_contra hemp
+        rw [not_nonempty_iff_eq_empty, sdiff_eq_empty_iff_subset] at hemp
+        exact ne_of_mem_erase hi (hInj (Subset.antisymm hemp (hsub i)))
+      have hdisj : Set.PairwiseDisjoint (↑((univ : Finset ι).erase i₀) : Set ι)
+          (fun i => A i \ A i₀) := fun i _ j _ hne =>
+        disjoint_left.mpr fun x hxi hxj => by
+          have heq : A i₀ = A i ∩ A j :=
+            eq_of_subset_of_card_le (subset_inter (hsub i) (hsub j)) (by rw [hInter i j hne, hi₀])
+          exact (mem_sdiff.mp hxi).2
+            (heq ▸ mem_inter.mpr ⟨(mem_sdiff.mp hxi).1, (mem_sdiff.mp hxj).1⟩)
+      have hcard_le : ((univ : Finset ι).erase i₀).card ≤ (univ \ A i₀).card :=
+        calc ((univ : Finset ι).erase i₀).card
+            = ∑ _i ∈ univ.erase i₀, 1 := by simp
+          _ ≤ ∑ i ∈ univ.erase i₀, (A i \ A i₀).card :=
+              sum_le_sum fun i hi => card_pos.mpr (hne_sd i hi)
+          _ = ((univ.erase i₀).biUnion fun i => A i \ A i₀).card := (card_biUnion hdisj).symm
+          _ ≤ (univ \ A i₀).card := card_le_card
+              (biUnion_subset.mpr fun _ _ => sdiff_subset_sdiff (subset_univ _) Subset.rfl)
       rw [card_erase_of_mem (mem_univ _), card_sdiff_of_subset (subset_univ _),
         card_univ, card_univ, hi₀] at hcard_le
       omega
@@ -159,7 +149,9 @@ theorem majumdar_card_le_of_card_inter_eq {ι κ : Type*} [Fintype ι] [Fintype 
 /-! ### 2. Balanced incomplete block designs and Fisher's inequality -/
 
 /-- General `(v, b, r, k, lam)` balanced incomplete block design (`BIBD`) on finite point and block
-types `P, B`. -/
+types `P, B`. Incompleteness (`k < v`) and nontriviality (`2 ≤ v`, `1 ≤ lam`) are not bundled into
+`IsBIBD` (so the parameter laws hold without them) and are passed explicitly to
+`IsBIBD.card_points_le_card_blocks`. -/
 structure IsBIBD {P B : Type*} [Fintype P] [Fintype B]
     (inc : P → B → Bool) (v b r k lam : ℕ) : Prop where
   card_points : Fintype.card P = v
@@ -216,13 +208,12 @@ theorem IsBIBD.card_points_le_card_blocks {P B : Type*} [Fintype P] [Fintype B]
     {inc : P → B → Bool} {v b r k lam : ℕ} (hD : IsBIBD inc v b r k lam)
     (hv : 2 ≤ v) (hlam : 1 ≤ lam) (hkv : k < v) : v ≤ b := by
   classical
-  have hvr := hD.card_points_mul_point_eq
   have hrk := hD.point_mul_pred_eq (by omega)
-  have hr_pos : 1 ≤ r := by
-    rcases Nat.eq_zero_or_pos r with rfl | hpos
-    · have : 0 < lam * (v - 1) := Nat.mul_pos (by omega) (by omega)
-      omega
-    · exact hpos
+  have hlam_lt_r : lam < r := by
+    by_contra h
+    have h1 : r * (k - 1) ≤ lam * (k - 1) := Nat.mul_le_mul_right _ (by omega)
+    have h2 : lam * (k - 1) < lam * (v - 1) := Nat.mul_lt_mul_of_pos_left (by omega) (by omega)
+    omega
   let A : P → Finset B := fun p => univ.filter fun bl => inc p bl = true
   have hInter (p₁ p₂ : P) (hne : p₁ ≠ p₂) : (A p₁ ∩ A p₂).card = lam := by
     rw [show A p₁ ∩ A p₂ = univ.filter fun bl => inc p₁ bl = true ∧ inc p₂ bl = true by
@@ -234,13 +225,6 @@ theorem IsBIBD.card_points_le_card_blocks {P B : Type*} [Fintype P] [Fintype B]
       calc r = (A p₁).card := (hD.card_point p₁).symm
         _ = (A p₁ ∩ A p₂).card := by rw [heq, inter_self]
         _ = lam := hInter p₁ p₂ hne
-    have hk1 : 1 ≤ k := by
-      rcases Nat.eq_zero_or_pos k with rfl | hpos
-      · have : 0 < v * r := Nat.mul_pos (by omega) hr_pos
-        omega
-      · exact hpos
-    rw [hrlam] at hrk
-    have := Nat.eq_of_mul_eq_mul_left (by omega : 0 < lam) hrk
     omega
   have hmaj := majumdar_card_le_of_card_inter_eq A hInj
     (fun p => card_pos.mp (by rw [hD.card_point p]; omega)) hInter
@@ -250,8 +234,7 @@ theorem IsBIBD.card_points_le_card_blocks {P B : Type*} [Fintype P] [Fintype B]
 
 /-- Nondegenerate finite linear space on `P`: every line has `2 ≤ |ℓ| < |P|`, and every two
 distinct points lie on a unique line in `L`. -/
-structure IsFiniteLinearSpace {P : Type*} [Fintype P] [DecidableEq P]
-    (L : Finset (Finset P)) : Prop where
+structure IsFiniteLinearSpace {P : Type*} [Fintype P] (L : Finset (Finset P)) : Prop where
   two_le_card : ∀ ℓ ∈ L, 2 ≤ ℓ.card
   card_lt_univ : ∀ ℓ ∈ L, ℓ.card < Fintype.card P
   existsUnique_line : ∀ p q : P, p ≠ q → ∃! ℓ : Finset P, ℓ ∈ L ∧ p ∈ ℓ ∧ q ∈ ℓ
@@ -304,10 +287,6 @@ private theorem LineRef.ext {P : Type*} {L : Finset (Finset P)} {a b : LineRef L
 private instance {P : Type*} (L : Finset (Finset P)) : Membership P (LineRef L) :=
   ⟨fun l p => p ∈ l.val⟩
 
-private instance {P : Type*} [DecidableEq P] (L : Finset (Finset P)) :
-    DecidableEq (LineRef L) :=
-  fun a b => decidable_of_iff (a.val = b.val) ⟨LineRef.ext, congrArg LineRef.val⟩
-
 private def lineRefEquiv {P : Type*} (L : Finset (Finset P)) :
     LineRef L ≃ {ℓ : Finset P // ℓ ∈ L} where
   toFun l := ⟨l.val, l.mem⟩
@@ -322,7 +301,7 @@ private theorem card_lineRef {P : Type*} (L : Finset (Finset P)) :
     Fintype.card (LineRef L) = L.card := by
   rw [Fintype.card_congr (lineRefEquiv L), Fintype.card_coe]
 
-private theorem exists_line_notMem {P : Type*} [Fintype P] [DecidableEq P]
+private theorem exists_line_notMem {P : Type*} [Fintype P]
     {L : Finset (Finset P)} (hP : 2 ≤ Fintype.card P) (hL : IsFiniteLinearSpace L) (p : P) :
     ∃ ℓ ∈ L, p ∉ ℓ := by
   have : Nontrivial P := Fintype.one_lt_card_iff_nontrivial.mp (by omega)
@@ -336,7 +315,7 @@ private theorem exists_line_notMem {P : Type*} [Fintype P] [DecidableEq P]
   exact hr_not (((huniq ℓ₂ ⟨hℓ₂L, hp2, hq2⟩).trans (huniq ℓ₁ ⟨hℓ₁L, hp1, hq1⟩).symm) ▸ hr2)
 
 @[instance_reducible]
-private noncomputable def hasLinesOfLinearSpace {P : Type*} [Fintype P] [DecidableEq P]
+private noncomputable def hasLinesOfLinearSpace {P : Type*} [Fintype P]
     {L : Finset (Finset P)} (hP : 2 ≤ Fintype.card P) (hL : IsFiniteLinearSpace L) :
     Configuration.HasLines P (LineRef L) where
   exists_point l := by
@@ -364,36 +343,6 @@ private theorem pointCount_lineRef {P : Type*}
   rw [Configuration.pointCount, Nat.card_eq_fintype_card]
   exact Fintype.card_coe l.val
 
-private theorem lineCount_lineRef {P : Type*} [DecidableEq P]
-    {L : Finset (Finset P)} (p : P) :
-    Configuration.lineCount (LineRef L) p = (L.filter fun ℓ => p ∈ ℓ).card := by
-  classical
-  rw [Configuration.lineCount, Nat.card_eq_fintype_card, ← Fintype.card_coe]
-  exact Fintype.card_congr
-    ⟨fun l => ⟨l.val.val, mem_filter.mpr ⟨l.val.mem, l.property⟩⟩,
-     fun l => ⟨⟨l.val, (mem_filter.mp l.property).1⟩, (mem_filter.mp l.property).2⟩,
-     fun _ => rfl, fun _ => rfl⟩
-
-private theorem sum_card_sub_one_eq_card_sub_one {P : Type*} [Fintype P] [DecidableEq P]
-    {L : Finset (Finset P)} (hL : IsFiniteLinearSpace L) (p : P) :
-    ∑ ℓ ∈ L.filter (fun ℓ => p ∈ ℓ), (ℓ.card - 1) = Fintype.card P - 1 := by
-  have hdisj : Set.PairwiseDisjoint (↑(L.filter fun ℓ => p ∈ ℓ) : Set (Finset P))
-      (fun ℓ => ℓ.erase p) := fun ℓ₁ h1 ℓ₂ h2 hne =>
-    disjoint_left.mpr fun q hq1 hq2 => by
-      obtain ⟨_, _, huniq⟩ := hL.existsUnique_line p q (ne_of_mem_erase hq1).symm
-      exact hne ((huniq ℓ₁ ⟨(mem_filter.mp h1).1, (mem_filter.mp h1).2, mem_of_mem_erase hq1⟩).trans
-        (huniq ℓ₂ ⟨(mem_filter.mp h2).1, (mem_filter.mp h2).2, mem_of_mem_erase hq2⟩).symm)
-  have hbiUnion : (L.filter fun ℓ => p ∈ ℓ).biUnion (fun ℓ => ℓ.erase p) = univ.erase p := by
-    ext q
-    simp only [mem_biUnion, mem_filter, mem_erase, mem_univ, and_true]
-    refine ⟨fun ⟨_, _, hqp, _⟩ => hqp, fun hqp => ?_⟩
-    obtain ⟨ℓ, ⟨hℓL, hpℓ, hqℓ⟩, _⟩ := hL.existsUnique_line p q hqp.symm
-    exact ⟨ℓ, ⟨hℓL, hpℓ⟩, hqp, hqℓ⟩
-  have hcard := card_biUnion hdisj
-  rw [hbiUnion, card_erase_of_mem (mem_univ p), card_univ] at hcard
-  rw [hcard]
-  exact sum_congr rfl fun ℓ hℓ => (card_erase_of_mem (mem_filter.mp hℓ).2).symm
-
 private theorem isNearPencil_of_card_sdiff_eq_one {P : Type*} [Fintype P] [DecidableEq P]
     {L : Finset (Finset P)} (hL : IsFiniteLinearSpace L) (hEq : L.card = Fintype.card P)
     {ℓ₀ : Finset P} (hℓ₀L : ℓ₀ ∈ L) (hdiff : (univ \ ℓ₀).card = 1) :
@@ -408,42 +357,24 @@ private theorem isNearPencil_of_card_sdiff_eq_one {P : Type*} [Fintype P] [Decid
     have := hL.two_le_card ℓ₀ hℓ₀L
     have := hL.card_lt_univ ℓ₀ hℓ₀L
     omega
-  refine ⟨hv_ge3, p₀, eq_of_subset_of_card_le ?_ (by rw [IsNearPencil.card ⟨hv_ge3, p₀, rfl⟩, hEq])⟩
-  intro ℓ hℓL
-  by_cases h : ℓ = ℓ₀
-  · rw [h, hℓ₀_eq]; exact mem_insert_self _ _
-  · apply mem_insert_of_mem
-    have hle1 : (ℓ ∩ ℓ₀).card ≤ 1 := by
-      by_contra hgt
-      obtain ⟨p, hp, q, hq, hpq⟩ := one_lt_card.mp (by omega : 1 < (ℓ ∩ ℓ₀).card)
-      obtain ⟨_, _, huniq⟩ := hL.existsUnique_line p q hpq
-      exact h ((huniq ℓ ⟨hℓL, (mem_inter.mp hp).1, (mem_inter.mp hq).1⟩).trans
-        (huniq ℓ₀ ⟨hℓ₀L, (mem_inter.mp hp).2, (mem_inter.mp hq).2⟩).symm)
-    have hp0_in : p₀ ∈ ℓ := by
-      by_contra hnot
-      have hsub : ℓ ⊆ ℓ₀ := fun x hx =>
-        hℓ₀_eq ▸ mem_erase.mpr ⟨fun hx0 => hnot (hx0 ▸ hx), mem_univ x⟩
-      have := hL.two_le_card ℓ hℓL
-      rw [← inter_eq_left.mpr hsub] at this
-      omega
-    have hsub_er : ℓ.erase p₀ ⊆ ℓ₀ := fun x hx =>
-      hℓ₀_eq ▸ mem_erase.mpr ⟨ne_of_mem_erase hx, mem_univ x⟩
-    have hcard_er : (ℓ.erase p₀).card = 1 := by
-      have hle : (ℓ.erase p₀).card ≤ 1 := by
-        rw [← inter_eq_left.mpr hsub_er]
-        exact (card_le_card (inter_subset_inter_right (erase_subset p₀ ℓ))).trans hle1
-      have hge : 1 ≤ (ℓ.erase p₀).card := by
-        rw [card_erase_of_mem hp0_in]; have := hL.two_le_card ℓ hℓL; omega
-      omega
-    obtain ⟨q, hq⟩ := card_eq_one.mp hcard_er
-    refine mem_image.mpr
-      ⟨q, mem_erase.mpr ⟨ne_of_mem_erase (hq ▸ mem_singleton_self q), mem_univ q⟩, ?_⟩
-    ext x
-    have : x ∈ ℓ ↔ x = p₀ ∨ x ∈ ℓ.erase p₀ := by by_cases hx : x = p₀ <;> simp [hx, hp0_in]
-    simp [this, hq]
+  refine ⟨hv_ge3, p₀, (eq_of_subset_of_card_le ?_
+    (by rw [IsNearPencil.card ⟨hv_ge3, p₀, rfl⟩, hEq])).symm⟩
+  refine insert_subset (hℓ₀_eq ▸ hℓ₀L) (image_subset_iff.mpr fun q hq => ?_)
+  obtain ⟨ℓ, ⟨hℓL, hp₀ℓ, hqℓ⟩, _⟩ := hL.existsUnique_line p₀ q (ne_of_mem_erase hq).symm
+  suffices h : ℓ = {p₀, q} from h ▸ hℓL
+  ext x
+  simp only [mem_insert, mem_singleton]
+  refine ⟨fun hx => ?_, fun hx => hx.elim (· ▸ hp₀ℓ) (· ▸ hqℓ)⟩
+  by_contra hnot
+  push Not at hnot
+  obtain ⟨_, _, huniq⟩ := hL.existsUnique_line x q hnot.2
+  have hℓ_eq : ℓ = ℓ₀ := (huniq ℓ ⟨hℓL, hx, hqℓ⟩).trans
+    (huniq ℓ₀ ⟨hℓ₀L, hℓ₀_eq ▸ mem_erase.mpr ⟨hnot.1, mem_univ x⟩, hℓ₀_eq ▸ hq⟩).symm
+  exact (mem_erase.mp (hℓ₀_eq ▸ hℓ_eq ▸ hp₀ℓ)).1 rfl
 
 end LinearSpaceHelpers
 
+open Configuration in
 /-- **de Bruijn–Erdős finite linear space theorem** ([deBruijnErdos1948]): every finite linear
 space `L` on `|P| ≥ 2` points satisfies `|P| ≤ |L|`, with equality `|L| = |P|` iff `L` is either a
 near-pencil or a nondegenerate finite projective plane (mutually exclusive). -/
@@ -453,93 +384,65 @@ theorem de_bruijn_erdos_le_and_eq_iff {P : Type*} [Fintype P] [DecidableEq P]
       ¬ (IsNearPencil L ∧ IsProjectivePlaneSpace L) ∧
       (L.card = Fintype.card P ↔ IsNearPencil L ∨ IsProjectivePlaneSpace L) := by
   classical
-  let _ : Configuration.HasLines P (LineRef L) := hasLinesOfLinearSpace hP hL
+  let _ : HasLines P (LineRef L) := hasLinesOfLinearSpace hP hL
   have hle : Fintype.card P ≤ L.card := by
-    simpa only [card_lineRef] using Configuration.HasLines.card_le P (LineRef L)
+    simpa only [card_lineRef] using HasLines.card_le P (LineRef L)
   have hexcl : ¬ (IsNearPencil L ∧ IsProjectivePlaneSpace L) := by
     rintro ⟨⟨hP3, p₀, hNP⟩, ⟨n, hn2, _, _, hcard_n, _⟩⟩
-    obtain ⟨q, hq⟩ := card_pos.mp (by rw [card_erase_of_mem (mem_univ p₀), card_univ]; omega :
-      0 < (univ.erase p₀).card)
-    have h2 : ({p₀, q} : Finset P).card = 2 := card_pair (ne_of_mem_erase hq).symm
-    have h3 := hcard_n {p₀, q} (hNP ▸ mem_insert_of_mem (mem_image.mpr ⟨q, hq, rfl⟩))
+    have : Nontrivial P := Fintype.one_lt_card_iff_nontrivial.mp (by omega)
+    obtain ⟨q, hqp⟩ := exists_ne p₀
+    have h2 : ({p₀, q} : Finset P).card = 2 := card_pair hqp.symm
+    have h3 := hcard_n {p₀, q}
+      (hNP ▸ mem_insert_of_mem (mem_image.mpr ⟨q, mem_erase.mpr ⟨hqp, mem_univ q⟩, rfl⟩))
     omega
   refine ⟨hle, hexcl, ⟨fun hEq => ?_, fun h => h.elim IsNearPencil.card
     (fun ⟨_, _, hcardP, hcardL, _, _⟩ => hcardL.trans hcardP.symm)⟩⟩
-  have hPL : Fintype.card P = Fintype.card (LineRef L) := by rw [card_lineRef, hEq]
-  let _ : Configuration.HasPoints P (LineRef L) := Configuration.HasLines.hasPoints hPL
-  have hdeg_eq {p : P} {ℓ : Finset P} (hℓL : ℓ ∈ L) (hp : p ∉ ℓ) :
-      ℓ.card = (L.filter fun ℓ' => p ∈ ℓ').card := by
-    have h := Configuration.HasLines.lineCount_eq_pointCount hPL (p := p) (l := ⟨ℓ, hℓL⟩) hp
-    rwa [lineCount_lineRef, pointCount_lineRef, eq_comm] at h
-  have hinter_one {ℓ₁ ℓ₂ : Finset P} (h1 : ℓ₁ ∈ L) (h2 : ℓ₂ ∈ L) (hne : ℓ₁ ≠ ℓ₂) :
-      (ℓ₁ ∩ ℓ₂).card = 1 := by
-    obtain ⟨p, hp, huniq⟩ := Configuration.HasPoints.existsUnique_point P (LineRef L)
+  by_cases hnp : ∃ ℓ₀ ∈ L, (univ \ ℓ₀).card = 1
+  · obtain ⟨ℓ₀, hℓ₀L, hdiff⟩ := hnp
+    exact Or.inl (isNearPencil_of_card_sdiff_eq_one hL hEq hℓ₀L hdiff)
+  · push Not at hnp
+    have hPL : Fintype.card P = Fintype.card (LineRef L) := by rw [card_lineRef, hEq]
+    let _ : HasPoints P (LineRef L) := HasLines.hasPoints hPL
+    have hge2 (ℓ : Finset P) (hℓL : ℓ ∈ L) : 1 < (univ \ ℓ).card := by
+      have := hL.card_lt_univ ℓ hℓL
+      have := hnp ℓ hℓL
+      rw [card_sdiff_of_subset (subset_univ _), card_univ] at *
+      omega
+    have hcfg : ∃ (p₁ p₂ p₃ : P) (l₁ l₂ l₃ : LineRef L),
+        p₁ ∉ l₂ ∧ p₁ ∉ l₃ ∧ p₂ ∉ l₁ ∧ p₂ ∈ l₂ ∧ p₂ ∈ l₃ ∧ p₃ ∉ l₁ ∧ p₃ ∈ l₂ ∧ p₃ ∉ l₃ := by
+      obtain ⟨ℓ₁, hℓ₁L⟩ := card_pos.mp (by omega : 0 < L.card)
+      obtain ⟨p₂, hp₂, p₃, hp₃, hp23⟩ := one_lt_card.mp (hge2 ℓ₁ hℓ₁L)
+      let l₂ : LineRef L := HasLines.mkLine hp23
+      have hl₂ : p₂ ∈ l₂ ∧ p₃ ∈ l₂ := HasLines.mkLine_ax hp23
+      obtain ⟨q₁, hq₁, q₂, hq₂, hq12⟩ := one_lt_card.mp (hge2 l₂.val l₂.mem)
+      let l₃ : LineRef L := HasLines.mkLine (fun (h : p₂ = q₁) => (mem_sdiff.mp hq₁).2 (h ▸ hl₂.1))
+      have hl₃ : p₂ ∈ l₃ ∧ q₁ ∈ l₃ := HasLines.mkLine_ax _
+      have hp₃3 : p₃ ∉ l₃ := fun h => (mem_sdiff.mp hq₁).2 <|
+        (Nondegenerate.eq_or_eq hl₂.1 hl₂.2 hl₃.1 h).resolve_left hp23 ▸ hl₃.2
+      by_cases hq₂3 : q₂ ∈ l₃
+      · let l₃' : LineRef L :=
+          HasLines.mkLine (fun (h : p₃ = q₁) => (mem_sdiff.mp hq₁).2 (h ▸ hl₂.2))
+        have hl₃' : p₃ ∈ l₃' ∧ q₁ ∈ l₃' := HasLines.mkLine_ax _
+        refine ⟨q₂, p₃, p₂, ⟨ℓ₁, hℓ₁L⟩, l₂, l₃', (mem_sdiff.mp hq₂).2, fun h => hp₃3 ?_,
+          (mem_sdiff.mp hp₃).2, hl₂.2, hl₃'.1, (mem_sdiff.mp hp₂).2, hl₂.1,
+          fun h => (mem_sdiff.mp hq₁).2 ?_⟩
+        · exact (Nondegenerate.eq_or_eq hl₃.2 hq₂3 hl₃'.2 h).resolve_left hq12 ▸ hl₃'.1
+        · exact (Nondegenerate.eq_or_eq hl₂.1 hl₂.2 h hl₃'.1).resolve_left hp23 ▸ hl₃'.2
+      · exact ⟨q₂, p₂, p₃, ⟨ℓ₁, hℓ₁L⟩, l₂, l₃, (mem_sdiff.mp hq₂).2, hq₂3, (mem_sdiff.mp hp₂).2,
+          hl₂.1, hl₃.1, (mem_sdiff.mp hp₃).2, hl₂.2, hp₃3⟩
+    let _ : ProjectivePlane P (LineRef L) := { exists_config := hcfg }
+    refine Or.inr ⟨ProjectivePlane.order P (LineRef L), ProjectivePlane.one_lt_order P (LineRef L),
+      ProjectivePlane.card_points P (LineRef L),
+      by rw [← card_lineRef, ProjectivePlane.card_lines P (LineRef L)],
+      fun ℓ hℓ => by simpa only [pointCount_lineRef] using
+        ProjectivePlane.pointCount_eq P (⟨ℓ, hℓ⟩ : LineRef L),
+      fun ℓ₁ h1 ℓ₂ h2 hne => ?_⟩
+    obtain ⟨p, hp, huniq⟩ := HasPoints.existsUnique_point P (LineRef L)
       ⟨ℓ₁, h1⟩ ⟨ℓ₂, h2⟩ (fun h => hne (congrArg LineRef.val h))
     rw [show ℓ₁ ∩ ℓ₂ = {p} from by
       ext q
       simp only [mem_inter, mem_singleton]
       exact ⟨huniq q, fun hq => hq ▸ hp⟩, card_singleton]
-  obtain ⟨ℓ_max, hℓ_maxL, hmax⟩ := L.exists_max_image card (card_pos.mp (by omega))
-  set k_max : ℕ := ℓ_max.card
-  by_cases hunif : ∀ ℓ ∈ L, ℓ.card = k_max
-  · have hr_all (p : P) : (L.filter fun ℓ => p ∈ ℓ).card = k_max := by
-      obtain ⟨ℓ, hℓL, hp⟩ := exists_line_notMem hP hL p
-      exact (hdeg_eq hℓL hp).symm.trans (hunif ℓ hℓL)
-    obtain ⟨p₀⟩ := Fintype.card_pos_iff.mp (by omega : 0 < Fintype.card P)
-    have hv_quad : Fintype.card P - 1 = k_max * (k_max - 1) := by
-      rw [← sum_card_sub_one_eq_card_sub_one hL p₀,
-        sum_congr rfl fun ℓ hℓ => by rw [hunif ℓ (mem_filter.mp hℓ).1], sum_const, smul_eq_mul,
-        hr_all p₀]
-    have hk2 : 2 ≤ k_max := hL.two_le_card ℓ_max hℓ_maxL
-    set n : ℕ := k_max - 1
-    have hv_n : Fintype.card P = n ^ 2 + n + 1 := by
-      have hk_eq : k_max = n + 1 := by omega
-      calc Fintype.card P = (Fintype.card P - 1) + 1 := by omega
-        _ = (n + 1) * n + 1 := by rw [hv_quad, hk_eq]
-        _ = n ^ 2 + n + 1 := by ring
-    rcases Nat.eq_or_lt_of_le (by omega : 1 ≤ n) with hn1 | hn2
-    · refine Or.inl (isNearPencil_of_card_sdiff_eq_one hL hEq hℓ_maxL ?_)
-      rw [card_sdiff_of_subset (subset_univ _), card_univ, hv_n, ← hn1]
-      change 1 ^ 2 + 1 + 1 - k_max = 1
-      omega
-    · exact Or.inr ⟨n, by omega, hv_n, hEq.trans hv_n,
-        fun ℓ hℓ => (hunif ℓ hℓ).trans (by omega), fun ℓ₁ h1 ℓ₂ h2 hne => hinter_one h1 h2 hne⟩
-  · push Not at hunif
-    obtain ⟨ℓ', hℓ'L, hne_k⟩ := hunif
-    have hlt_k : ℓ'.card < k_max := lt_of_le_of_ne (hmax ℓ' hℓ'L) hne_k
-    refine Or.inl (isNearPencil_of_card_sdiff_eq_one hL hEq hℓ_maxL ?_)
-    have hpos : 1 ≤ (univ \ ℓ_max).card := by
-      rw [card_sdiff_of_subset (subset_univ _), card_univ]
-      exact Nat.sub_pos_of_lt (hL.card_lt_univ ℓ_max hℓ_maxL)
-    by_contra hne1
-    obtain ⟨p₁, hp₁, p₂, hp₂, hp12⟩ := one_lt_card.mp (by omega : 1 < (univ \ ℓ_max).card)
-    have hmem' (p : P) (hp : p ∉ ℓ_max) : p ∈ ℓ' := by
-      by_contra hnot
-      exact hlt_k.ne ((hdeg_eq hℓ'L hnot).trans (hdeg_eq hℓ_maxL hp).symm)
-    obtain ⟨q₀, hq₀_eq⟩ := card_eq_one.mp
-      (hinter_one hℓ_maxL hℓ'L (fun h => (mem_sdiff.mp hp₁).2 (h ▸ hmem' p₁ (mem_sdiff.mp hp₁).2)))
-    have hq₀ : q₀ ∈ ℓ_max ∩ ℓ' := hq₀_eq ▸ mem_singleton_self q₀
-    have hq_not' (q : P) (hq : q ∈ ℓ_max.erase q₀) : q ∉ ℓ' := fun h =>
-      (ne_of_mem_erase hq) (mem_singleton.mp (hq₀_eq ▸ mem_inter.mpr ⟨mem_of_mem_erase hq, h⟩))
-    have hk3 : 3 ≤ k_max := by
-      have := hL.two_le_card ℓ' hℓ'L
-      omega
-    obtain ⟨q₁, hq₁, q₂, hq₂, hq12⟩ := one_lt_card.mp (by
-      rw [card_erase_of_mem (mem_inter.mp hq₀).1]
-      omega : 1 < (ℓ_max.erase q₀).card)
-    obtain ⟨ℓ₁, ⟨hℓ₁L, hp2_1, hq1_1⟩, _⟩ :=
-      hL.existsUnique_line p₂ q₁ (fun h => (mem_sdiff.mp hp₂).2 (h ▸ mem_of_mem_erase hq₁))
-    have hp1_not1 : p₁ ∉ ℓ₁ := fun hp1_1 => by
-      obtain ⟨_, _, huniq⟩ := hL.existsUnique_line p₁ p₂ hp12
-      exact hq_not' q₁ hq₁ (((huniq ℓ₁ ⟨hℓ₁L, hp1_1, hp2_1⟩).trans
-        (huniq ℓ' ⟨hℓ'L, hmem' p₁ (mem_sdiff.mp hp₁).2, hmem' p₂ (mem_sdiff.mp hp₂).2⟩).symm) ▸
-        hq1_1)
-    have hq2_not1 : q₂ ∉ ℓ₁ := fun hq2_1 => by
-      obtain ⟨_, _, huniq⟩ := hL.existsUnique_line q₁ q₂ hq12
-      exact (mem_sdiff.mp hp₂).2 (((huniq ℓ₁ ⟨hℓ₁L, hq1_1, hq2_1⟩).trans
-        (huniq ℓ_max ⟨hℓ_maxL, mem_of_mem_erase hq₁, mem_of_mem_erase hq₂⟩).symm) ▸ hp2_1)
-    exact hlt_k.ne (((hdeg_eq hℓ'L (hq_not' q₂ hq₂)).trans (hdeg_eq hℓ₁L hq2_not1).symm).trans
-      ((hdeg_eq hℓ₁L hp1_not1).trans (hdeg_eq hℓ_maxL (mem_sdiff.mp hp₁).2).symm))
 
 /-! ### Non-vacuity witnesses -/
 
