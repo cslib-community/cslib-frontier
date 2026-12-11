@@ -54,8 +54,9 @@ Umbrella module re-exporting the pure-algebraic, zero-`Real` theory of quadratic
   separation from quadratic bent functions (`card_quadratic_bent_lt_card_isBent`).
 * `CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.CoveringRadius`: exact
   `RM(1, n)` covering radii (`rm1Dist`, `rm1CoveringRadius`,
-  `rm1CoveringRadius_even_and_iff_isBent`, `rm1CoveringRadius_odd_pincer`, and Berlekamp–Welch
-  `n = 1, 3, 5` in `rm1CoveringRadius_one_three_five`).
+  `rm1CoveringRadius_even_and_iff_isBent`, `rm1CoveringRadius_odd_pincer`,
+  `titsworth_fourth_moment`, `rm1CoveringRadius_one`, `rm1CoveringRadius_three`,
+  `rm1CoveringRadius_five`, and their bundle `rm1CoveringRadius_one_three_five`).
 
 ## References
 
