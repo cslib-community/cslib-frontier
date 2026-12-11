@@ -6966,6 +6966,7 @@ public import CslibFrontier.Crypto.Computational.CollisionResistantToOneWay
 public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazApprox
 public import CslibFrontier.Logics.RealArithmetic.CircuitEquation
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Comp
+public import CslibFrontier.Logics.BoundedArithmetic.PolynomialTimeEnumeration
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Decode
 public import CslibFrontier.Computability.Circuit.Arithmetic.Homogenization
 public import CslibFrontier.DataStructure.BPlusTree.MinMax
@@ -8628,6 +8629,7 @@ public import CslibFrontier.Algorithms.PlantedClique.CommonNeighborRecovery
 public import CslibFrontier.Computability.Circuit.Boolean.Lookup
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpLogQuadratic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ListCollision
+public import CslibFrontier.Logics.BoundedArithmetic.SazonovSAT
 public import CslibFrontier.Crypto.Computational.EqualPlaintextsProtocol
 public import CslibFrontier.Computability.PCP.Approximation.MaxExactThreeSAT
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.CharacteristicPorts
@@ -9224,6 +9226,7 @@ public import CslibFrontier.Computability.QueryComplexity.AndOrTree.Reluctant
 public import CslibFrontier.DataStructure.Paging.ResourceAugmentation
 public import CslibFrontier.Crypto.Protocols.Cipher.EvenMansour
 public import CslibFrontier.Probability.Extractor.RTBounds.Basic
+public import CslibFrontier.Logics.BoundedArithmetic.Sazonov
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.Routing
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.PolyTime.Emit
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.LinearProgramming
@@ -13968,6 +13971,7 @@ public import CslibFrontier.DataStructure.VanEmdeBoas.Basic
 public import CslibFrontier.Foundations.NumberTheory.PrimePowerBooleanAxKatz.DegreePincer
 public import CslibFrontier.Crypto.Computational.LWE.Trapdoor.Basic
 public import CslibFrontier.Foundations.Combinatorics.TailSum
+public import CslibFrontier.Logics.BoundedArithmetic.UnarySearch
 public import CslibFrontier.Algorithms.Lean.Kruskal.Basic
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Dealing.StepSize
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.Stub
