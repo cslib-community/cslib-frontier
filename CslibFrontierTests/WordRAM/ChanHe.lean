@@ -9,7 +9,6 @@ module
 
 import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.Modulus
 import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.Parameters
-import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.Query
 import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.Search
 meta import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.Search
 import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalStack

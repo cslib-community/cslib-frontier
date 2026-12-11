@@ -139,10 +139,23 @@ theorem toOuterMeasure_cubbyProbeSum_gt_le {c U k n_max : ℕ}
             BallsToSlots.totalProbeComplexity ((cubbyKickParams k n_max).probeSeq h)
               ((cubbyKickParams k n_max).run h ops).assignment} ≤
       1 / (16 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3)) :=
-  (MeasureTheory.OuterMeasure.mono _ fun _ hlt =>
-    lt_of_lt_of_le hlt (Finset.sum_le_sum fun _ _ =>
-      BallsToSlots.KickTree.totalProbeComplexity_le_slotBinExpSum
-        (BallsToSlots.KickTree.Params.ValidState.run (cubbyKickParams k n_max) _ _))).trans
+  (MeasureTheory.OuterMeasure.mono _ fun _ hlt => by
+    have hlt' := lt_of_lt_of_le hlt <|
+      (Finset.sum_le_sum fun _ _ =>
+        BallsToSlots.KickTree.totalProbeComplexity_le_slotBinExpSum
+          (BallsToSlots.KickTree.Params.ValidState.run (cubbyKickParams k n_max) _ _)).trans_eq
+        (Nat.cast_sum ..).symm
+    have hmax : max (Nat.iterLog (k + 1) n_max : ℕ∞) 1 =
+        ((max (Nat.iterLog (k + 1) n_max) 1 : ℕ) : ℕ∞) := by
+      rw [← Nat.cast_one]
+      have hmono : Monotone ((↑) : ℕ → ℕ∞) := fun _ _ => ENat.natCast_le_natCast.mpr
+      exact hmono.map_max.symm
+    have h1300 :
+        1300 * (n_max : ℕ∞) * max (Nat.iterLog (k + 1) n_max : ℕ∞) 1 =
+        ((1300 * n_max * max (Nat.iterLog (k + 1) n_max) 1 : ℕ) : ℕ∞) := by
+      rw [hmax]
+      simp only [Nat.cast_mul, Nat.cast_ofNat]
+    exact ENat.natCast_lt_natCast.mp (h1300 ▸ hlt')).trans
     (toOuterMeasure_cubbyBinExpSum_gt_le hth opsOf hval hcubby hsnap_sum)
 
 end Cslib.DataStructure.Dictionary.WordRAM.KickTree

@@ -64,7 +64,8 @@ example : ∀ C : Finset (Fin 4), C.Nonempty → C ≠ Finset.univ → 3 ≤ cut
   decide
 
 example : minCut G4 = 3 :=
-  (stoerWagner_spec (by decide) isMultigraph_G4).2.2.symm.trans (by decide)
+  (stoerWagner_spec (by decide) isMultigraph_G4).2.2.symm.trans
+    (congrArg Nat.cast (by decide : (stoerWagner G4).weight = 3))
 
 /-! ### The example graph of Stoer and Wagner -/
 
@@ -88,7 +89,8 @@ example : ∀ C : Finset (Fin 8), C.Nonempty → C ≠ Finset.univ → 4 ≤ cut
   decide +kernel
 
 example : minCut G8 = 4 :=
-  (stoerWagner_spec (by decide) isMultigraph_G8).2.2.symm.trans (by decide)
+  (stoerWagner_spec (by decide) isMultigraph_G8).2.2.symm.trans
+    (congrArg Nat.cast (by decide : (stoerWagner G8).weight = 4))
 
 /-- The ordering of the algorithm's first phase, by maximum adjacency search from vertex `0`. -/
 example : maOrder G8 = [0, 4, 1, 5, 2, 3, 6, 7] := by decide
@@ -111,7 +113,8 @@ example (C : Finset (Fin 8)) (hC : 4 ∈ C ↔ 0 ∉ C) : cutWeight G8 {0} ≤ c
 /-- The same lemma as a value: the minimum `4`–`0` cut weight `λ(4, 0)` is `5`. -/
 example : minCutBetween G8 4 0 = 5 :=
   (cutWeight_singleton_eq_minCutBetween_of_isMAOrdering isMultigraph_G8
-    (p := [1, 2, 3, 6, 7, 5]) (by decide)).symm.trans (by decide)
+    (p := [1, 2, 3, 6, 7, 5]) (by decide)).symm.trans
+    (congrArg Nat.cast (by decide : cutWeight G8 {0} = 5))
 
 /-- Brute force for the same statement, and it is tight: `{0}` is not heavier than needed. -/
 example : ∀ C : Finset (Fin 8), (4 ∈ C ↔ 0 ∉ C) → 5 ≤ cutWeight G8 C := by
@@ -151,7 +154,8 @@ example : ∀ C : Finset (Fin 8), C.Nonempty → C ≠ Finset.univ → 7 ≤ cut
   decide +kernel
 
 example : minCut boost = 7 :=
-  (stoerWagner_spec (by decide) isMultigraph_boost).2.2.symm.trans (by decide)
+  (stoerWagner_spec (by decide) isMultigraph_boost).2.2.symm.trans
+    (congrArg Nat.cast (by decide : (stoerWagner boost).weight = 7))
 
 /-! ### Degenerate cases -/
 
@@ -202,9 +206,9 @@ example :
     let out := G8Input.expectedOutput
     let side : Finset (Fin 8) := Finset.univ.filter fun v : Fin 8 => out[v.val + 1]? = some 1
     out.length = 9 ∧
-      out.head? = some (minCut G8Input.W) ∧
+      out.head? = some (cutWeight G8Input.W side) ∧
       IsNonTrivialCut side ∧
-      cutWeight G8Input.W side = minCut G8Input.W :=
+      ↑(cutWeight G8Input.W side) = minCut G8Input.W :=
   G8Input.expectedOutput_spec (by decide)
 
 example : ∃ r C : ℕ, ∃ prog : Program .standard r, ¬prog.ReadsWidth ∧
