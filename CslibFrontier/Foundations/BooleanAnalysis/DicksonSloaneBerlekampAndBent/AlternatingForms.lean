@@ -14,6 +14,8 @@ public import Mathlib.LinearAlgebra.Dimension.Finrank
 
 import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.DicksonClassification
 import CslibFrontier.Tactic.SumRing
+import Mathlib.Algebra.CharP.Two
+import Mathlib.FieldTheory.Finiteness
 import Mathlib.LinearAlgebra.Dimension.Constructions
 import Mathlib.LinearAlgebra.Dual.Lemmas
 import Mathlib.Tactic.FinCases
@@ -153,7 +155,7 @@ private theorem isAltSymBilin_zero_right {n : ℕ}
   have h := hB.add_right u 0 0
   rw [add_zero] at h
   have h' := congrArg (· + B u 0) h
-  simp only [zmod2_add_self, zero_add] at h'
+  simp only [CharTwo.add_self_eq_zero, zero_add] at h'
   exact h'.symm
 
 theorem isAltSymBilin_zero_left {n : ℕ}
@@ -196,12 +198,7 @@ theorem card_submodule_eq_pow_finrank {n : ℕ}
     (univ.filter fun u : Fin n → ZMod 2 => u ∈ S).card =
       2 ^ Module.finrank (ZMod 2) S := by
   have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
-  let e : S ≃ₗ[ZMod 2] (Fin (Module.finrank (ZMod 2) S) → ZMod 2) :=
-    LinearEquiv.ofFinrankEq _ _ (by rw [Module.finrank_fintype_fun_eq_card, Fintype.card_fin])
-  have h1 : (univ.filter fun u : Fin n → ZMod 2 => u ∈ S).card = Fintype.card S :=
-    (Fintype.card_subtype _).symm
-  rw [h1, Fintype.card_congr e.toEquiv, Fintype.card_pi]
-  simp [Fintype.card_fin]
+  rw [← Fintype.card_subtype, Module.card_eq_pow_finrank (K := ZMod 2) (V := S), ZMod.card]
 
 /-! ### Canonical quadratic lift and fiber weight counts -/
 
@@ -380,16 +377,16 @@ theorem card_fiber_weight_of_alt {n h : ℕ} (hh1 : 1 ≤ h) (hhn : 2 * h ≤ n)
         dsimp only [g]
         calc (f (u + v) + f₀ (u + v)) + (f u + f₀ u) + (f v + f₀ v) + (f 0 + f₀ 0)
             = (f (u + v) + f u + f v + f 0) + (f₀ (u + v) + f₀ u + f₀ v + f₀ 0) := by ring
-          _ = 0 := by rw [heq, zmod2_add_self]
+          _ = 0 := by rw [heq, CharTwo.add_self_eq_zero]
       let α : Fin n → ZMod 2 := fun i => g (Pi.single i 1) + g 0
       let c : ZMod 2 := g 0
       have hlin : ∀ u v, g (u + v) + g 0 = (g u + g 0) + (g v + g 0) := fun u v => by
         have h := hg0 u v
         unfold quadPolarForm at h
-        apply zmod2_eq_of_add_eq_zero
+        apply CharTwo.add_eq_zero.mp
         calc g (u + v) + g 0 + ((g u + g 0) + (g v + g 0))
             = (g (u + v) + g u + g v + g 0) + (g 0 + g 0) := by ring
-          _ = 0 := by rw [h, zmod2_add_self, add_zero]
+          _ = 0 := by rw [h, CharTwo.add_self_eq_zero, add_zero]
       have hg_eq : ∀ x, g x + g 0 = dotProduct x α := fun x => by
         have hx : x = ∑ i : Fin n, x i • Pi.single i (1 : ZMod 2) := by
           ext k
@@ -398,22 +395,22 @@ theorem card_fiber_weight_of_alt {n h : ℕ} (hh1 : 1 ≤ h) (hhn : 2 * h ≤ n)
             g (∑ i ∈ s, x i • Pi.single i (1 : ZMod 2)) + g 0 =
               ∑ i ∈ s, x i * α i := fun s => by
           induction s using Finset.induction_on with
-          | empty => simp [zmod2_add_self]
+          | empty => simp [CharTwo.add_self_eq_zero]
           | @insert i s hi ih =>
             rw [Finset.sum_insert hi, Finset.sum_insert hi, hlin, ih]
             congr 1
             rcases zmod2_eq_zero_or_one (x i) with h0 | h1
-            · simp [h0, zmod2_add_self]
+            · simp [h0, CharTwo.add_self_eq_zero]
             · simp [h1, α]
         conv_lhs => rw [hx]
         exact hsum_g univ
       refine ⟨α, c, fun x => ?_⟩
       have hx := hg_eq x
       dsimp only [g, c] at hx ⊢
-      apply zmod2_eq_of_add_eq_zero
+      apply CharTwo.add_eq_zero.mp
       calc f x + (f₀ x + dotProduct x α + (f 0 + f₀ 0))
           = (f x + f₀ x + (f 0 + f₀ 0)) + dotProduct x α := by ring
-        _ = 0 := by rw [hx, zmod2_add_self]
+        _ = 0 := by rw [hx, CharTwo.add_self_eq_zero]
     · rintro ⟨α, c, hfeq⟩
       have hlin_deg : boolAlgDeg (fun x : Fin n → ZMod 2 => dotProduct x α) ≤ 1 := by
         have hsum : ∀ s : Finset (Fin n),
@@ -496,14 +493,14 @@ theorem card_fiber_weight_of_alt {n h : ℕ} (hh1 : 1 ≤ h) (hhn : 2 * h ≤ n)
       simp only [zero_dotProduct, add_zero] at h0
       have hc_eq : (if boolWalshSum f₀ α₁ = s * (2 : ℤ) ^ (n - h) then (0 : ZMod 2) else 1) =
           if boolWalshSum f₀ α₂ = s * (2 : ℤ) ^ (n - h) then 0 else 1 := by
-        simpa [zmod2_add_cancel_left] using congrArg (f₀ 0 + ·) h0
+        simpa [CharTwo.add_cancel_left] using congrArg (f₀ 0 + ·) h0
       ext i
       have hi := congrFun heq (Pi.single i 1)
       rw [hc_eq] at hi
       have h1 := congrArg (· + if boolWalshSum f₀ α₂ = s * (2 : ℤ) ^ (n - h) then 0 else 1) hi
-      simp only [zmod2_add_cancel_right] at h1
+      simp only [CharTwo.add_cancel_right] at h1
       have h2 := congrArg (f₀ (Pi.single i 1) + ·) h1
-      simp only [zmod2_add_cancel_left] at h2
+      simp only [CharTwo.add_cancel_left] at h2
       simpa [dotProduct, Pi.single_apply] using h2
     · intro f hf
       rcases (mem_filter.mp hf).2 with ⟨hdeg, hpol, hws⟩

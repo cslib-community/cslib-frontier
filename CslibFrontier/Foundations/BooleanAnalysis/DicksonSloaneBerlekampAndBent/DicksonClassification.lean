@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAn
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 
 import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.DicksonNormalForm
+import Mathlib.Algebra.CharP.Two
 import Mathlib.LinearAlgebra.Dimension.Constructions
 import Mathlib.LinearAlgebra.Dual.Lemmas
 import Mathlib.Tactic.Ring
@@ -73,18 +74,18 @@ private theorem exists_dicksonNormalForm (n : ℕ) :
           map_add' := fun u v => by
             have h0 := hzero u v
             unfold quadPolarForm at h0
-            apply zmod2_eq_of_add_eq_zero
+            apply CharTwo.add_eq_zero.mp
             calc f (u + v) + f 0 + (f u + f 0 + (f v + f 0))
                 = (f (u + v) + f u + f v + f 0) + (f 0 + f 0) := by ring
-              _ = 0 := by rw [h0, zmod2_add_self, add_zero]
+              _ = 0 := by rw [h0, CharTwo.add_self_eq_zero, add_zero]
           map_smul' := fun c u => by
             rcases zmod2_eq_zero_or_one c with rfl | rfl
-            · simp [zmod2_add_self]
+            · simp [CharTwo.add_self_eq_zero]
             · simp }
       by_cases hℓ : ∀ u, ℓ u = 0
       · -- Subcase 1a: `f` is constant (`h = 0, ε = false, c = f 0`).
         refine ⟨(0, false, f 0), ⟨by simp, by simp⟩, LinearEquiv.refl _ _, 0, fun x => ?_⟩
-        simpa [dicksonNormalForm] using zmod2_eq_of_add_eq_zero (hℓ x)
+        simpa [dicksonNormalForm] using CharTwo.add_eq_zero.mp (hℓ x)
       · -- Subcase 1b: `ℓ` is a nonzero linear functional, so change basis to `⟨u₀⟩ ⊕ ker ℓ`.
         push Not at hℓ
         obtain ⟨u₀, hu₀⟩ := hℓ
@@ -153,10 +154,10 @@ private theorem exists_dicksonNormalForm (n : ℕ) :
           have h1 : ℓ x = y ⟨0, by omega⟩ := by
             rw [← hxy]
             simp [M, hu₀1, LinearMap.mem_ker.mp (eK _).property]
-          apply zmod2_eq_of_add_eq_zero
+          apply CharTwo.add_eq_zero.mp
           calc f x + (y ⟨0, by omega⟩ + f 0) = (f x + f 0) + y ⟨0, by omega⟩ := by ring
             _ = ℓ x + y ⟨0, by omega⟩ := rfl
-            _ = 0 := by rw [h1, zmod2_add_self]
+            _ = 0 := by rw [h1, CharTwo.add_self_eq_zero]
         rw [hfx]
         have h0lt : 0 < n := by omega
         simp [dicksonNormalForm, h0lt, y]
@@ -327,7 +328,7 @@ private theorem exists_dicksonNormalForm (n : ℕ) :
       have hfx1 : f x = f (a • u + b • v) + f w + f 0 := by
         rw [← hxy]
         unfold quadPolarForm at hpol_w
-        apply zmod2_eq_of_add_eq_zero
+        apply CharTwo.add_eq_zero.mp
         simpa [add_assoc] using hpol_w
       have hfab : f (a • u + b • v) = a * b + a * α + b * β + f 0 := by
         have hp : quadPolarForm f (a • u) (b • v) = a * b := by
@@ -336,30 +337,30 @@ private theorem exists_dicksonNormalForm (n : ℕ) :
         have hfa : f (a • u) = a * α + f 0 := by
           rcases zmod2_eq_zero_or_one a with ha | ha
           · simp [ha]
-          · simp [ha, α, zmod2_add_cancel_right]
+          · simp [ha, α, CharTwo.add_cancel_right]
         have hfb : f (b • v) = b * β + f 0 := by
           rcases zmod2_eq_zero_or_one b with hb | hb
           · simp [hb]
-          · simp [hb, β, zmod2_add_cancel_right]
+          · simp [hb, β, CharTwo.add_cancel_right]
         unfold quadPolarForm at hp
         rw [hfa, hfb] at hp
         have hp' : f (a • u + b • v) + a * α + b * β + f 0 = a * b := by
           calc f (a • u + b • v) + a * α + b * β + f 0
               = f (a • u + b • v) + a * α + b * β + f 0 + (f 0 + f 0) := by
-                rw [zmod2_add_self, add_zero]
+                rw [CharTwo.add_self_eq_zero, add_zero]
             _ = f (a • u + b • v) + (a * α + f 0) + (b * β + f 0) + f 0 := by ring
             _ = a * b := hp
-        apply zmod2_eq_of_add_eq_zero
+        apply CharTwo.add_eq_zero.mp
         calc f (a • u + b • v) + (a * b + a * α + b * β + f 0)
             = (f (a • u + b • v) + a * α + b * β + f 0) + a * b := by ring
-          _ = 0 := by rw [hp', zmod2_add_self]
+          _ = 0 := by rw [hp', CharTwo.add_self_eq_zero]
       have hfx : f x = (a + β) * (b + α) + g z := by
         rw [hfx1, hfab]
         dsimp only [g, w]
         calc a * b + a * α + b * β + f 0 + f (eW z).val + f 0
             = a * b + a * α + b * β + (f 0 + f 0) + f (eW z).val := by ring
           _ = a * b + a * α + b * β + (α * β + α * β) + f (eW z).val := by
-              rw [zmod2_add_self, zmod2_add_self]
+              rw [CharTwo.add_self_eq_zero, CharTwo.add_self_eq_zero]
           _ = (a + β) * (b + α) + (f (eW z).val + α * β) := by ring
       rw [hfx, hgb z]
       let Y : Fin n → ZMod 2 := P y + b_new
@@ -536,7 +537,7 @@ theorem quadratic_boolWalshSum_spectrum {n h : ℕ} {f : (Fin n → ZMod 2) → 
       else 0) = 0 := Finset.sum_eq_zero fun i _ => by split_ifs <;> simp
     have hlin0 : (if ε then if hε : 2 * h < n then (0 : Fin n → ZMod 2) ⟨2 * h, hε⟩
       else 0 else 0) = 0 := by split_ifs <;> rfl
-    rw [hsumv, hsum0, hlin0, zero_add, zero_add, zero_add, zmod2_add_cancel_right]
+    rw [hsumv, hsum0, hlin0, zero_add, zero_add, zero_add, CharTwo.add_cancel_right]
   have hg_nz : ∀ β : Fin n → ZMod 2,
       boolWalshSum g β ≠ 0 ↔ ∀ v ∈ polarRadical g hg, g v + g 0 = dotProduct v β := fun β => by
     rw [hg_supp β]
@@ -615,7 +616,7 @@ theorem quadratic_boolWalshSum_spectrum {n h : ℕ} {f : (Fin n → ZMod 2) → 
         have hnot : ¬ (2 * h + k.val < 2 * h) := by omega
         simp only [β, hnot, ↓reduceDIte]
         exact if_congr (and_congr_right fun _ => by omega) rfl rfl
-    rw [hbij, card_univ_fin_zmod2]
+    rw [hbij, card_univ, Fintype.card_fun, Fintype.card_fin, ZMod.card]
   -- Step 3: Transport the Walsh support, cardinality, magnitude, and bentness back to `f`.
   have hwf_eq : ∀ α : Fin n → ZMod 2,
       boolWalshSum f α =
@@ -683,7 +684,7 @@ theorem quadratic_boolWalshSum_spectrum {n h : ℕ} {f : (Fin n → ZMod 2) → 
     have hfilt : (univ.filter fun α : Fin n → ZMod 2 => boolWalshSum f α ≠ 0) = univ := by
       ext α
       simp [hall α]
-    rw [hfilt, card_univ_fin_zmod2] at hf_card
+    rw [hfilt, card_univ, Fintype.card_fun, Fintype.card_fin, ZMod.card] at hf_card
     have h2hn : 2 * h = n := Nat.pow_right_injective (by omega : 1 < 2) hf_card.symm
     have hfr0 : Module.finrank (ZMod 2) (polarRadical f hf) = 0 := by omega
     have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
@@ -699,7 +700,7 @@ theorem quadratic_boolWalshSum_spectrum {n h : ℕ} {f : (Fin n → ZMod 2) → 
       intro u hu
       rw [hbot, Submodule.mem_bot] at hu
       subst hu
-      simp [zmod2_add_self]
+      simp [CharTwo.add_self_eq_zero]
     have hsq := hf_sq α hne
     have hexp : 2 * n - 2 * h = n := by omega
     rw [hexp] at hsq

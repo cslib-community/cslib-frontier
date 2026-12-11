@@ -109,7 +109,7 @@ instance instDecidableIsBent {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2) : Dec
 
 /-! ### `ZMod 2` sign algebra and Walsh–Hadamard identities -/
 
-theorem zmod2_add_self (a : ZMod 2) : a + a = 0 := by
+private theorem zmod2_add_self (a : ZMod 2) : a + a = 0 := by
   fin_cases a <;> rfl
 
 theorem zmod2_eq_zero_or_one (a : ZMod 2) : a = 0 ∨ a = 1 := by
@@ -117,20 +117,20 @@ theorem zmod2_eq_zero_or_one (a : ZMod 2) : a = 0 ∨ a = 1 := by
   · exact Or.inl rfl
   · exact Or.inr rfl
 
-theorem zmod2_add_cancel_left (a b : ZMod 2) : a + (a + b) = b := by
+private theorem zmod2_add_cancel_left (a b : ZMod 2) : a + (a + b) = b := by
   rw [← add_assoc, zmod2_add_self, zero_add]
 
-theorem zmod2_add_cancel_right (a b : ZMod 2) : a + b + b = a := by
+private theorem zmod2_add_cancel_right (a b : ZMod 2) : a + b + b = a := by
   rw [add_assoc, zmod2_add_self, add_zero]
 
-theorem zmod2_eq_of_add_eq_zero {a b : ZMod 2} (h : a + b = 0) : a = b := by
+private theorem zmod2_eq_of_add_eq_zero {a b : ZMod 2} (h : a + b = 0) : a = b := by
   have h' := congrArg (· + b) h
   simpa [zmod2_add_cancel_right] using h'
 
-theorem zmod2_vec_add_self {n : ℕ} (x : Fin n → ZMod 2) : x + x = 0 :=
+private theorem zmod2_vec_add_self {n : ℕ} (x : Fin n → ZMod 2) : x + x = 0 :=
   funext fun i => zmod2_add_self (x i)
 
-theorem card_univ_fin_zmod2 (n : ℕ) :
+private theorem card_univ_fin_zmod2 (n : ℕ) :
     (univ : Finset (Fin n → ZMod 2)).card = 2 ^ n := by
   simp [Fintype.card_pi]
 
@@ -157,7 +157,7 @@ theorem zmod2Sign_sum {ι : Type*} (s : Finset ι) (g : ι → ZMod 2) :
   | @insert a s ha ih =>
     rw [Finset.sum_insert ha, Finset.prod_insert ha, zmod2Sign_add, ih]
 
-theorem two_pow_eq_two_mul_pred {m : ℕ} (hm : 1 ≤ m) :
+private theorem two_pow_eq_two_mul_pred {m : ℕ} (hm : 1 ≤ m) :
     2 ^ m = 2 * 2 ^ (m - 1) := by
   cases m with
   | zero => omega
@@ -356,12 +356,14 @@ private theorem indVec_vecSupp {n : ℕ} (x : Fin n → ZMod 2) :
   simp only [indVec, vecSupp, mem_filter, mem_univ, true_and]
   rcases zmod2_eq_zero_or_one (x i) with h | h <;> simp [h]
 
-/-- Equivalence between `Fin n → ZMod 2` and `Finset (Fin n)` via support and indicator vector. -/
-@[expose] def vecSuppEquiv (n : ℕ) : (Fin n → ZMod 2) ≃ Finset (Fin n) where
+private def vecSuppEquiv (n : ℕ) : (Fin n → ZMod 2) ≃ Finset (Fin n) where
   toFun := vecSupp
   invFun := indVec
-  left_inv := by exact indVec_vecSupp
+  left_inv := indVec_vecSupp
   right_inv := vecSupp_indVec
+
+theorem vecSupp_injective {n : ℕ} : Function.Injective (@vecSupp n) :=
+  (vecSuppEquiv n).injective
 
 theorem prod_eq_ite_subset {n : ℕ} (S : Finset (Fin n)) (x : Fin n → ZMod 2) :
     (∏ i ∈ S, x i) = if S ⊆ vecSupp x then (1 : ZMod 2) else 0 := by
@@ -386,7 +388,7 @@ private theorem boolAnfCoeff_eq_sum_powerset {n : ℕ} (f : (Fin n → ZMod 2) �
     intro i hi
     exact (mem_filter.mp hx).2 i (mem_filter.mp hi).2
   · intro x _ y _ h
-    exact (vecSuppEquiv n).injective h
+    exact vecSupp_injective h
   · intro T hT
     refine ⟨indVec T, ?_, vecSupp_indVec T⟩
     rw [Finset.mem_coe, mem_filter]
