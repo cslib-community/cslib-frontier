@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Probability.PMF.ExactCoupling
 public import CslibFrontier.Probability.StochasticDomination.Basic
 import CslibFrontier.Probability.PMF.Map
-import Mathlib.Tactic.Linarith
 
 /-!
 # Monotone couplings on finite preorders
