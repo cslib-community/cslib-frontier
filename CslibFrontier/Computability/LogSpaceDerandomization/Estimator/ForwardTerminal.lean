@@ -25087,8 +25087,7 @@ theorem system_forward_transition (rate : ℕ) :
 roots fit the calibrated digit budget. -/
 theorem system_retention_expression_replay (rate : ℕ) (q : Request K) (a : α)
     (waiting : List (system (P) l N rate readOperand hoperand).Frame)
-    (hkind : ForwardTerminal.kind m q = some Kind.retain) (operand place : ℕ)
-    (hrate : retentionExpressionRate m l N b ηBits ≤ rate) :
+    (hkind : ForwardTerminal.kind m q = some Kind.retain) (operand place : ℕ) :
     let sys := system (P) l N rate readOperand hoperand
     ∀ saved : sys.Frame, saved.1 = .inl (.inl q) →
       let parent := sys.par ((.inl (.inl q), waiting), a)
@@ -25100,7 +25099,8 @@ theorem system_retention_expression_replay (rate : ℕ) (q : Request K) (a : α)
       ∃ r : Row m, parent.forward.context.row = some r ∧ child.forward.context.row = some r ∧
         r.query.validCandidate m l K N = true ∧
         place + program.root.2.val.depth * gapBound program.expr +
-          (descriptorSumWidth m l N r.slack + 8 + program.reserve) ≤ rate * r.slack := by
+          (descriptorSumWidth m l N r.slack + 8 + program.reserve) ≤
+            retentionExpressionRate m l N b ηBits * r.slack := by
   intro sys saved hframe parent z hs program child
   rcases saved with ⟨caller, savedState⟩
   change caller = .inl (.inl q) at hframe
@@ -25118,8 +25118,8 @@ theorem system_retention_expression_replay (rate : ℕ) (q : Request K) (a : α)
         (projectFrame (P) l N rate)), a)).context.row = some r
     rw [Invocation.reconstruct_cons]
     exact hr
-  · exact retentionExpressionRate_admits m l N b ηBits rate (operand == 1) r.query.slack_pos
-      ht hrate
+  · exact retentionExpressionRate_admits m l N b ηBits _ (operand == 1) r.query.slack_pos
+      ht le_rfl
 
 /-- The retention controller selected on a shared forward stack. -/
 def systemRetainKind (rate : ℕ) : (system (P) l N rate readOperand hoperand).κ := by
@@ -27028,18 +27028,6 @@ theorem system_rowArithmetic_value (rate budget : ℕ) {a : α} {ι : Type}
   intro node call index q waiting i tag
   exact run (A.rank i) root node call index q waiting (fun h => h) id rfl
 
-
-private theorem system_expression_local_admission (rate : ℕ) {a : α} (q : Route K) :
-    let sys := system (P) l N rate readOperand hoperand
-    ∀ (waiting : List sys.Frame),
-      let i := sys.par ((q, waiting), a)
-      ∀ {r : Row m}, i.forward.context.row = some r → i.signalRead.place ≤ rate * r.slack →
-        i.placeReady = true ∧ rate * r.slack ≤ i.forward.precisionCeiling rate := by
-  intro sys waiting i r hrow hplace
-  have hr : i.row = r := by simp [Parameters.row, hrow]
-  exact ⟨system_placeReady_of_place_le (P) (hread := hoperand) l N rate q a waiting (by rwa [hr]),
-    Invocation.groupSpace_le_precisionCeiling p rounds rate init
-      (project (P) l N rate (q, waiting)) a hrow⟩
 
 private theorem saved_child_occurs
     {sys : ProcSystem encA (encParameters m K) (encRoute K) (encReply K) encState} {a : α}
@@ -29287,7 +29275,9 @@ the cursor and catalytic memory. -/
 theorem system_retention_value (rate : ℕ) {a : α} {ι : Type} (q : Request K)
     (hrequest : ForwardTerminal.kind m q = some Kind.retain)
     (x : RetentionInputDigits ι) (positions : ℕ → Option ι) (r : Row m)
-    (state : ℕ × VertexMemory) (hrate : retentionExpressionRate m l N b ηBits ≤ rate) :
+    (state : ℕ × VertexMemory)
+    (hceiling : retentionExpressionRate m l N b ηBits * r.slack ≤
+      rate * ((init a).rowBudget + 1)) :
     let sys := system (P) l N rate readOperand hoperand
     let route : Route K := .inl (.inl q)
     let floor := retentionFloorDigit b ηBits r.slack
@@ -29313,7 +29303,8 @@ theorem system_retention_value (rate : ℕ) {a : α} {ι : Type} (q : Request K)
         child.signalRead = operand → child.placeReady = true →
         (kind = .input → (retentionProgram mode).needsCandidate = true ∧
           r.query.validCandidate m l K N = true) →
-        operand.place + (descriptorSumWidth m l N r.slack + 8 + kind.reserve) ≤ rate * r.slack →
+        operand.place + (descriptorSumWidth m l N r.slack + 8 + kind.reserve) ≤
+          retentionExpressionRate m l N b ηBits * r.slack →
         kind ≠ .zero →
         rowOperandDigit x floor positions capacity K count (x.entry y)
           kind operand.signal operand.place = some digit →
@@ -29382,23 +29373,19 @@ theorem system_retention_value (rate : ℕ) {a : α} {ι : Type} (q : Request K)
       obtain ⟨row, hparent, hchild, hvalidRow, hbudget⟩ :=
         system_retention_expression_replay F m l K N b ηBits rounds p widths hw hwidth init
           hinit depth hN hdepth henv hgroup hkind read hread (hoperand := hoperand)
-          rate q a waiting hrequest operand j hrate (route, some ⟨tag, z⟩) rfl hs
+          rate q a waiting hrequest operand j (route, some ⟨tag, z⟩) rfl hs
       have e : row = r := Option.some.inj (hparent.symm.trans hrow)
       subst row
       have hform : retentionExpressionRoute mode j =
           (expressionRoute program program.root.2 ⟨0, j⟩ none : Route K) := rfl
-      have admission := system_expression_local_admission F m l K N b ηBits rounds p
-        widths hw hwidth init hinit depth hN hdepth henv hgroup hkind read hread
-        (hoperand := hoperand) rate (expressionRoute program program.root.2 ⟨0, j⟩ none)
-        ((route, some ⟨tag, z⟩) :: waiting) (hform ▸ hchild)
-        ((Nat.le_add_right ..).trans ((Nat.le_add_right ..).trans hbudget))
       have hd := system_rowArithmetic_value F m l K N b ηBits rounds p widths hw hwidth init
         hinit depth hN hdepth henv hgroup hkind read hread (hoperand := hoperand)
-        rate (rate * r.slack) x positions (x.entry y) r state program A hstate
+        rate (retentionExpressionRate m l N b ηBits * r.slack) x positions (x.entry y) r
+        state program A hstate
         (hreadAtom hy mode)
         program.root.2 ⟨0, j⟩ none (expressionRoute program program.root.2 ⟨0, j⟩ none)
         ((route, some ⟨tag, z⟩) :: waiting) rfl rfl (hform ▸ hc) rfl (hform ▸ hchild)
-        program.root_nonleaf admission.1 admission.2 (fun _ => hvalidRow) hbudget
+        program.root_nonleaf rfl (by exact hceiling) (fun _ => hvalidRow) hbudget
       rw [← hform] at hd
       simp only [hrepBit, ↓reduceIte, Option.elim_some]
       have hcanonical (mode' : Bool) :
@@ -29476,13 +29463,20 @@ theorem system_ordinalRetention_value (rate : ℕ) {a : α} {ι : Type}
     (Nat.sub_le ownerRow.query.producingGroup address.lag).trans_lt hg
   have hvalid : selected.query.validCandidate m l K N = true :=
     (KeptVisitInput.validCandidate_iff m l K N selected.query).2 ⟨hgroup', hi⟩
+  have hceiling : retentionExpressionRate m l N b ηBits * selected.slack ≤
+      rate * ((init a).rowBudget + 1) := by
+    exact (Nat.mul_le_mul_right selected.slack hrate).trans
+      (Invocation.groupSpace_le_precisionCeiling p rounds rate init
+        (project (P) l N rate (keepProbe (some i), saved :: waiting)) a hselected)
   exact system_retention_value F m l K N b ηBits rounds p widths hw hwidth init hinit
     depth hN hdepth henv hgroup hkind read hread (hoperand := hoperand)
-    rate (.kept (.inl (some i))) rfl x positions selected state hrate A (saved :: waiting)
+    rate (.kept (.inl (some i))) rfl x positions selected state hceiling A (saved :: waiting)
     hstate (hocc i hi) hselected hvalid (hrep i)
     (by
       intro y hy mode kind operand origin stack digit req child hused hocc hrow hread ready _
-      exact hatom i hy mode kind operand origin stack digit hused hocc hrow hread ready)
+        hbound hzero hspec
+      exact hatom i hy mode kind operand origin stack digit hused hocc hrow hread ready
+        (hbound.trans (Nat.mul_le_mul_right r.slack hrate)) hzero hspec)
 
 open Classical in
 /-- The preceding-row read compares the current endpoint with the old list, reads the
@@ -30073,11 +30067,12 @@ open Classical in
 The current group needs candidate tests and input digits at present representatives,
 the native floor, and the preceding clamped default. Rank operands and expression
 arithmetic then run on the shared stack. -/
-private theorem clampedGroupValues (rate readRate : ℕ) {a : α} {ι : Type} {mask : Finset ι}
-    {Δ : ℕ → ι → Fin 2 → ℝ} (X : CandidateRow mask Δ)
+private theorem clampedGroupValues (rate budget readLimit : ℕ) {a : α} {ι : Type}
+    {mask : Finset ι} {Δ : ℕ → ι → Fin 2 → ℝ} (X : CandidateRow mask Δ)
     (increment : ℕ → ι → Fin 2 → ℕ → Dig) (r : Row m) (state : ℕ × VertexMemory)
-    (hrate : readRate + clampedUpdateOverhead m l N ≤ rate)
-    (hretentionRate : retentionExpressionRate m l N b ηBits ≤ rate) :
+    (hheadroom : readLimit + clampedUpdateOverhead m l N * r.slack ≤ budget)
+    (hretention : retentionExpressionRate m l N b ηBits * r.slack ≤ budget)
+    (hceiling : budget ≤ rate * ((init a).rowBudget + 1)) :
     let sys := system (P) l N rate readOperand hoperand
     let M := r.query.budget
     let group := r.query.producingGroup
@@ -30105,7 +30100,7 @@ private theorem clampedGroupValues (rate readRate : ℕ) {a : α} {ι : Type} {m
       (∀ c < count, ∀ k < c, OnRow c (.inl (.inl (.candidate (some (.inr (c, k))))))
         (.inl (.inr (.inr (decide (cand k ≠ none ∧ cand k = cand c)))))) →
       (∀ c < count, ∀ {y}, pos c = some y → ∀ (read : RowSignalRead) (route : Route K),
-        read.place + descriptorSumWidth m l N r.slack + 8 ≤ rate * r.slack →
+        read.place + descriptorSumWidth m l N r.slack + 8 ≤ budget →
         route.replay = none → sys.kind route = sys.kind (rowReadRoute false none read) →
         ∀ stack : List sys.Frame,
           let child := sys.par ((route, stack), a)
@@ -30122,8 +30117,8 @@ private theorem clampedGroupValues (rate readRate : ℕ) {a : α} {ι : Type} {m
         let target := {r with query := keptMotionContext r.query (.inr (.inl 0))}
         let child := sys.par ((inheritedClampRoute none 0 1, stack), a)
         A.Occurs child → child.forward.context.row = some target →
-        child.signalRead = ⟨0, t⟩ →
-        2 * t ≤ rate * target.slack →
+        child.signalRead = ⟨0, t⟩ → child.placeReady = true →
+        t ≤ budget →
         A.value child state = (.inr (before.read none 0 t), state)) →
       (∀ c < count, OnRow c (.inl (.inl (.kept (.inl (some c)))))
         (.inl (.inr (.inr (Y.keep group c))))) ∧
@@ -30131,12 +30126,12 @@ private theorem clampedGroupValues (rate readRate : ℕ) {a : α} {ι : Type} {m
         route.replay = (if currentGroup then ordinal.map rawInputStep
           else some (previousStep ordinal)) →
         sys.kind route = some (clampKind (P) (hread := hoperand) l N rate) →
-        call.place ≤ readRate * r.slack →
+        call.place ≤ readLimit →
         let after := ClampedRowDigits.iterate X K b ηBits M increment (group + 1)
         ∀ stack : List sys.Frame,
           let i := sys.par ((route, stack), a)
           A.Occurs i → i.forward.context.row = some (indexed c) → i.signalRead = call →
-          i.clampedEntry = some ⟨ordinal, call⟩ →
+          i.clampedEntry = some ⟨ordinal, call⟩ → i.placeReady = true →
           A.value i state = (.inr (after.read ordinal call.signal call.place), state) := by
   intro sys M group n count Y before input pos cand indexed A OnRow hInv hg hcount
     hnorm hpresence hequality hinput hfloor hprior
@@ -30154,8 +30149,8 @@ private theorem clampedGroupValues (rate readRate : ℕ) {a : α} {ι : Type} {m
   have primitive (c : ℕ) (coord : Fin 2 → ℕ → Dig) (kind : RowReadKind)
       (call : RowSignalRead) (origin : ℕ) (digit : Dig)
       (hcoord : kind = .input → ∃ y, c < count ∧ pos c = some y ∧ coord = input.entry y)
-      (hbound : call.place + (descriptorSumWidth m l N r.slack + 8 + kind.reserve) ≤
-        rate * r.slack) (hzero : kind ≠ .zero)
+      (hbound : call.place + (descriptorSumWidth m l N r.slack + 8 + kind.reserve) ≤ budget)
+      (hzero : kind ≠ .zero)
       (hspec : rowOperandDigit input (retentionFloorDigit b ηBits r.slack) pos (n group) K
         count coord kind call.signal call.place = some digit) :
       ∀ stack : List sys.Frame,
@@ -30175,17 +30170,15 @@ private theorem clampedGroupValues (rate readRate : ℕ) {a : α} {ι : Type} {m
       have hd := Option.some.inj hspec
       rw [← hd]
       intro stack route i hreadPlace ready ho hr
-      have hb : rankReadBound m l N (rate * r.slack) threshold 4 call.place (indexed c).slack := by
+      have hb : rankReadBound m l N budget threshold 4 call.place (indexed c).slack := by
         change call.place + 4 + rankSizeReserve threshold +
-          (descriptorSumWidth m l N r.slack + 8) ≤ rate * r.slack
+          (descriptorSumWidth m l N r.slack + 8) ≤ budget
         simp only [RowReadKind.reserve] at hbound
         omega
-      have ceiling := Invocation.groupSpace_le_precisionCeiling p rounds rate init
-        (project (P) l N rate (route, stack)) a hr
       have value := system_groupRank_value F m l K N b ηBits rounds p widths hw hwidth init hinit
         depth hN hdepth henv hgroup hkind read hread (hoperand := hoperand)
-        rate (rate * r.slack) threshold route call input pos (indexed c) state hnorm A stack
-        hInv ho hr rfl hreadPlace hg ready ceiling hb
+        rate budget threshold route call input pos (indexed c) state hnorm A stack
+        hInv ho hr rfl hreadPlace hg ready (by exact hceiling) hb
         (fun j sub occur target hv => representative j
           ((KeptVisitInput.validCandidate_iff m l K N _).1 hv).2 sub occur target)
         (fun j _ hy operand childRoute sub replay kind read ready occur target hv room =>
@@ -30212,16 +30205,10 @@ private theorem clampedGroupValues (rate readRate : ℕ) {a : α} {ι : Type} {m
           hinit depth hN hdepth henv hgroup hkind read hread (hoperand := hoperand)
           rate route call before.defaultDigit (indexed c) state A stack hInv ho hr rfl
           hreadPlace hg ready
-          (fun positive _ sub occur target hread _ => by
-            let current := indexed c
-            let prior := {current with query := keptMotionContext current.query (.inr (.inl 0))}
-            have room : 2 * (call.place - 1) ≤ rate * prior.slack := by
-              rw [show prior.slack = 2 * current.slack from
-                priorRow_slack m current none positive hg, Nat.mul_left_comm rate]
-              change 2 * (call.place - 1) ≤ 2 * (rate * r.slack)
-              exact Nat.mul_le_mul_left 2 ((Nat.sub_le ..).trans (by omega))
+          (fun positive _ sub occur target hread childReady => by
+            have room : call.place - 1 ≤ budget := by omega
             simpa only [ClampedRowDigits.read, ite_true] using
-              hprior (call.place - 1) positive sub occur target hread room)
+              hprior (call.place - 1) positive sub occur target hread childReady room)
         exact value
     | zero => exact (hzero rfl).elim
     | _ => cases hspec
@@ -30239,33 +30226,23 @@ private theorem clampedGroupValues (rate readRate : ℕ) {a : α} {ι : Type} {m
     rw [keepEq]
     refine system_retention_value F m l K N b ηBits rounds p widths hw hwidth init hinit
       depth hN hdepth henv hgroup hkind read hread (hoperand := hoperand)
-      rate (.kept (.inl (some c))) rfl input pos (indexed c) state hretentionRate A stack
-      hInv ho hr (valid c hc) (representative c hc) ?_
+      rate (.kept (.inl (some c))) rfl input pos (indexed c) state (hretention.trans hceiling)
+      A stack hInv ho hr (valid c hc) (representative c hc) ?_
     intro y hy mode kind operand origin sub digit req child hused occur
       target hread ready hneed room hz hs
     exact primitive c (input.entry y) kind operand origin digit (fun _ => ⟨y, hc, hy, rfl⟩)
-      room hz hs sub hread ready occur target
+      (room.trans hretention) hz hs sub hread ready occur target
   refine ⟨keeps, ?_⟩
-  intro c ordinal call currentGroup route hreplay hkindRoute hplace after stack i ho hr hcall hentry
+  intro c ordinal call currentGroup route hreplay hkindRoute hplace after stack i
+    ho hr hcall hentry ready
   have hmode := clampMode_of_kind F m l K N b ηBits rounds p widths hw hwidth init hinit
     depth hN hdepth henv hgroup hkind read hread route hkindRoute
-  have hheadroom : call.place + clampedUpdateOverhead m l N * (indexed c).slack ≤
-      rate * (indexed c).slack := by
-    calc
-      _ ≤ (readRate + clampedUpdateOverhead m l N) * (indexed c).slack := by
-        rw [Nat.add_mul]
-        exact Nat.add_le_add_right hplace _
-      _ ≤ _ := Nat.mul_le_mul_right _ hrate
-  have admission := system_expression_local_admission F m l K N b ηBits rounds p
-    widths hw hwidth init hinit depth hN hdepth henv hgroup hkind read hread
-    (hoperand := hoperand) rate route stack hr (by
-      rw [hcall]
-      exact (Nat.le_add_right ..).trans hheadroom)
   refine clampedValue F m l K N b ηBits rounds p widths hw hwidth init hinit
     depth hN hdepth henv hgroup hkind read hread (hoperand := hoperand)
-    rate (rate * (indexed c).slack) X increment ordinal call currentGroup route hreplay hmode
+    rate budget X increment ordinal call currentGroup route hreplay hmode
     (indexed c) state hcount A stack hInv ho hr hcall hentry hkindRoute hg
-    admission.1 admission.2 hheadroom (fun _ j hj => keeps j hj) ?_
+    ready (by exact hceiling) ((Nat.add_le_add_right hplace _).trans hheadroom)
+    (fun _ j hj => keeps j hj) ?_
   intro index root hdefault hresolved kind operand origin sub digit selected req child hused occur
     target hread ready hneed room hz hs
   let coordinate := (index.bind pos).elim (fun _ _ => zeroDig) input.entry
@@ -31275,7 +31252,7 @@ open Classical in
 /-- The native estimator computes one group's retention bits and clamped digits from
 its numbered descriptor streams. Only the earlier clamped row, earlier retention
 bits, and recursive descriptor visits and values remain as call hypotheses. -/
-private theorem nativeClampedGroupValues (rate readRate ζBits margin scale : ℕ)
+private theorem nativeClampedGroupValues (rate budget readLimit ζBits margin scale : ℕ)
     {limit : α → ℕ}
     (hlimit : ComputableInSpace limit encA encNat fun a => Nat.log2 (encA a).length)
     (hlimitSize : limit ≼ fun a => Nat.log2 (encA a).length)
@@ -31293,8 +31270,9 @@ private theorem nativeClampedGroupValues (rate readRate ζBits margin scale : �
     (hfield : F.dim a ≤ (init a).modulus) (hroof : (init a).roof = p.roof)
     (model : DescriptorRead concreteParams.m)
     (hg : r.query.producingGroup < groups r.query.budget)
-    (hrate : readRate + clampedUpdateOverhead concreteParams.m l N ≤ rate)
-    (hretentionRate : retentionExpressionRate concreteParams.m l N b ηBits ≤ rate)
+    (hheadroom : readLimit + clampedUpdateOverhead concreteParams.m l N * r.slack ≤ budget)
+    (hretention : retentionExpressionRate concreteParams.m l N b ηBits * r.slack ≤ budget)
+    (hceiling : budget ≤ rate * ((init a).rowBudget + 1))
     (hexponent : r.task.frame.a ≤ limit a) :
     let sys := systemWithNativeOperands (P) F l N rate p.walk ζBits margin scale b ηBits
       limit hlimit hlimitSize readValue hvalue
@@ -31347,11 +31325,11 @@ private theorem nativeClampedGroupValues (rate readRate ζBits margin scale : �
           let target := row (group - 1) (ordinal.getD 0)
           let child := sys.par ((clampedReadRoute ordinal read false inherit, stack), a)
           A.Occurs child → child.forward.context.row = some target →
-          child.signalRead = read → 2 * read.place ≤ rate * target.slack →
+          child.signalRead = read → child.placeReady = true → read.place ≤ budget →
           A.value child state = (.inr (before.read ordinal read.signal read.place), state)) →
       (∀ c (signal : Fin 2) (y : ι) j, j < count → (DAt group j).kind ≠ .exact →
         signal = (DAt group j).kind.signal → Y.cand n group (old + j) = some y →
-        ∀ t ≤ rate * r.slack, ∀ u ≤ t + 20, ∀ stack : List sys.Frame,
+        ∀ t ≤ budget, ∀ u ≤ t + 20, ∀ stack : List sys.Frame,
           let operand := sys.par ((operandRoute t true u, stack), a)
           A.Occurs operand → operand.forward.context.row = some (row group c) →
           operand.call = some ⟨signal, j, t⟩ →
@@ -31366,11 +31344,11 @@ private theorem nativeClampedGroupValues (rate readRate ζBits margin scale : �
         route.replay = (if currentGroup then ordinal.map rawInputStep
           else some (previousStep ordinal)) →
         sys.kind route = some (Sum.inr ArithmeticKind.clamp : (P).κ ⊕ ArithmeticKind) →
-        call.place ≤ readRate * r.slack →
+        call.place ≤ readLimit →
         ∀ stack : List sys.Frame,
           let i := sys.par ((route, stack), a)
           A.Occurs i → i.forward.context.row = some (row group c) → i.signalRead = call →
-          i.clampedEntry = some ⟨ordinal, call⟩ →
+          i.clampedEntry = some ⟨ordinal, call⟩ → i.placeReady = true →
           A.value i state = (.inr (next.read ordinal call.signal call.place), state) := by
   intro sys state M group n Y modulus countAt row DAt before next count old term hcount
     hendpoint hincrement hterm A hInv hkeep hdesc hprior hrecursive OnRow
@@ -31401,8 +31379,8 @@ private theorem nativeClampedGroupValues (rate readRate ζBits margin scale : �
       ClampedRowDigits.iterate_read_norm X K b ηBits M increment group _ signal) hinc
   refine clampedGroupValues F concreteParams.m l K N b ηBits rounds p widths hw hwidth
     init hinit depth hN hdepth henv hgroup hkind read hread (hoperand := hspace)
-    rate readRate X increment r state hrate hretentionRate A hInv hg counts hnorm presence
-    (fun c hc k hk => compare c hc k (hk.trans hc)) ?_ ?_ ?_
+    rate budget readLimit X increment r state hheadroom hretention hceiling A hInv hg counts
+    hnorm presence (fun c hc k hk => compare c hc k (hk.trans hc)) ?_ ?_ ?_
   · intro c hc y hy call route room replay kind stack child hreadPlace ready occurs target
     have candidate : Y.cand n group c = some y := by
       change (if IsRep (Y.cand n group) c then Y.cand n group c else none) = some y at hy
@@ -31411,22 +31389,16 @@ private theorem nativeClampedGroupValues (rate readRate ζBits margin scale : �
       · cases hy
     have valid : (row group c).query.validCandidate concreteParams.m l K N = true :=
       (KeptVisitInput.validCandidate_iff concreteParams.m l K N _).2 ⟨hg, hc⟩
-    have ceiling := Invocation.groupSpace_le_precisionCeiling p rounds rate init
-      (project (P) l N rate (route, stack)) a target
     have value := systemWithNativeOperands_rowInput_value F l K N b ηBits rounds p
       widths hw hwidth init hinit depth hN hdepth henv hgroup hkind read hread
-      rate (rate * r.slack) ζBits margin scale hlimit hlimitSize (hvalue := hvalue)
+      rate budget ζBits margin scale hlimit hlimitSize (hvalue := hvalue)
       X increment vertex route none call replay
       (row group c) cursor memory y hwidths hvertex hfield hroof model valid hexponent
       hcount candidate (hincrement y call.signal) (hterm y call.signal) hendpoint
-      A stack hInv occurs target kind hreadPlace ready ceiling room hkeep hdesc
-      (fun positive ordinal bounded t ht frames occurs target hread _ => by
-        have hslack := priorRow_slack concreteParams.m (row group c) ordinal positive hg
-        change (row (group - 1) (ordinal.getD 0)).slack = 2 * r.slack at hslack
-        apply hprior positive ordinal bounded ⟨call.signal, t⟩ (some 0)
-          frames occurs target hread
-        rw [hslack, Nat.mul_left_comm rate]
-        exact Nat.mul_le_mul_left 2 ht)
+      A stack hInv occurs target kind hreadPlace ready (by exact hceiling) room hkeep hdesc
+      (fun positive ordinal bounded t ht frames occurs target hread childReady =>
+        hprior positive ordinal bounded ⟨call.signal, t⟩ (some 0)
+          frames occurs target hread childReady ht)
       (hrecursive c call.signal y)
     change A.value child state = _ at value
     exact value
@@ -31434,17 +31406,18 @@ private theorem nativeClampedGroupValues (rate readRate ζBits margin scale : �
     exact systemWithNativeOperands_floor (P) F l N rate p.walk ζBits margin scale b ηBits
       (hlimit := hlimit) (hlimitSize := hlimitSize) (hvalue := hvalue)
       route call a state stack (r := row group c) hrow hfloor hreadPlace ready
-  · intro t positive stack target child occurs hrow hread room
+  · intro t positive stack target child occurs hrow hread ready room
     exact hprior positive none (fun _ h => by cases h) ⟨0, t⟩ (some 1)
-      stack occurs hrow hread room
+      stack occurs hrow hread ready room
 
 open Classical in
 /-- Evaluate every compressed group of a fixed row. The same induction covers
 retention tests with an admissible catalytic state and both kinds of clamped reads.
-Earlier groups use their previously certified replies. A preceding-group digit
-fits the read budget because its caller bounds twice the requested place. The
+The common precision offset is preserved across group steps. Doubling the slack in
+the preceding group pays for the current group's arithmetic lookahead. The
 remaining opaque calls supply the lower-budget descriptor visits and digits. -/
-theorem systemWithNativeOperands_clampedRows_values (rate readRate ζBits margin scale : ℕ)
+theorem systemWithNativeOperands_clampedRows_values
+    (rate offset readRate groupRate ζBits margin scale : ℕ)
     {limit : α → ℕ}
     (hlimit : ComputableInSpace limit encA encNat fun a => Nat.log2 (encA a).length)
     (hlimitSize : limit ≼ fun a => Nat.log2 (encA a).length)
@@ -31461,9 +31434,10 @@ theorem systemWithNativeOperands_clampedRows_values (rate readRate ζBits margin
     (hvertex : ∀ z, vertex z < 2 ^ digitBits)
     (hfield : F.dim a ≤ (init a).modulus) (hroof : (init a).roof = p.roof)
     (model : DescriptorRead concreteParams.m)
-    (hrate : readRate + clampedUpdateOverhead concreteParams.m l N ≤ rate)
-    (hbackRate : rate ≤ 2 * readRate)
-    (hretentionRate : retentionExpressionRate concreteParams.m l N b ηBits ≤ rate)
+    (hrate : readRate + clampedUpdateOverhead concreteParams.m l N ≤ groupRate)
+    (hbackRate : groupRate ≤ 2 * readRate)
+    (hretentionRate : retentionExpressionRate concreteParams.m l N b ηBits ≤ groupRate)
+    (hceiling : offset + groupRate * (r.query.budget + 1) ≤ rate * ((init a).rowBudget + 1))
     (hexponent : r.task.frame.a ≤ limit a) :
     let sys := systemWithNativeOperands (P) F l N rate p.walk ζBits margin scale b ηBits
       limit hlimit hlimitSize readValue hvalue
@@ -31503,7 +31477,8 @@ theorem systemWithNativeOperands_clampedRows_values (rate readRate ζBits margin
           A.value child live = (comparisonReply out.1, live.1, out.2)) →
       (∀ g < groups M, ∀ c (signal : Fin 2) (y : ι) j, j < count g →
         (DAt g j).kind ≠ .exact → signal = (DAt g j).kind.signal →
-        Y.cand n g (old g + j) = some y → ∀ t ≤ rate * slack g, ∀ u ≤ t + 20,
+        Y.cand n g (old g + j) = some y →
+        ∀ t ≤ offset + groupRate * slack g, ∀ u ≤ t + 20,
         ∀ (stack : List sys.Frame) (live : ℕ × VertexMemory),
           let operand := sys.par ((operandRoute t true u, stack), a)
           A.Inv live → live.1 = cursor →
@@ -31521,11 +31496,11 @@ theorem systemWithNativeOperands_clampedRows_values (rate readRate ζBits margin
           route.replay = (if currentGroup then ordinal.map rawInputStep
             else (clampedReadRoute ordinal call false).replay) →
           sys.kind route = sys.kind (clampedReadRoute none ⟨0, 0⟩ true) →
-          call.place ≤ readRate * slack g →
+          call.place ≤ offset + readRate * slack g →
           ∀ stack : List sys.Frame,
             let i := sys.par ((route, stack), a)
             A.Occurs i → i.forward.context.row = some (row g c) → i.signalRead = call →
-            i.clampedEntry = some ⟨ordinal, call⟩ →
+            i.clampedEntry = some ⟨ordinal, call⟩ → i.placeReady = true →
             A.value i live = (.inr
               ((ClampedRowDigits.iterate X K b ηBits M increment (g + 1)).read
                 ordinal call.signal call.place), live) := by
@@ -31537,23 +31512,34 @@ theorem systemWithNativeOperands_clampedRows_values (rate readRate ζBits margin
     obtain ⟨memory, hmem⟩ := typedMemory live hInv hcursor
     have hlive : live = (cursor, VertexMemory.ofState memory) := Prod.ext hcursor hmem
     subst live
+    have headroom : (offset + readRate * slack g) +
+        clampedUpdateOverhead concreteParams.m l N * slack g ≤ offset + groupRate * slack g := by
+      rw [Nat.add_assoc, ← Nat.add_mul]
+      exact Nat.add_le_add_left (Nat.mul_le_mul_right _ hrate) _
+    have retention : retentionExpressionRate concreteParams.m l N b ηBits * slack g ≤
+        offset + groupRate * slack g :=
+      (Nat.mul_le_mul_right _ hretentionRate).trans (Nat.le_add_left ..)
+    have ceiling : offset + groupRate * slack g ≤ rate * ((init a).rowBudget + 1) :=
+      (Nat.add_le_add_left (Nat.mul_le_mul_left _
+        (dyadicSlack_groups_le r.query.budget g)) _).trans hceiling
     refine nativeClampedGroupValues F l K N b ηBits rounds p widths hw
       hwidth init hinit depth hN hdepth henv hgroup hkind read hread
-      rate readRate ζBits margin scale hlimit hlimitSize (hvalue := hvalue)
+      rate (offset + groupRate * slack g) (offset + readRate * slack g)
+      ζBits margin scale hlimit hlimitSize (hvalue := hvalue)
       X increment vertex (row g 0) cursor memory hwidths hvertex hfield hroof model
-      hg hrate hretentionRate hexponent
+      hg headroom retention ceiling hexponent
       (fun j hj => counts j (hj.trans_lt hg))
       (fun j hj => endpoints j (hj.trans_lt hg)) (increments g hg) (norms g hg) A hInv ?_
       (fun j hj => visits j (hj.trans_lt hg)) ?_ ?_
     · intro j hj k hk stack current child hCurrent hSource occurs target
       exact (ih j hj (hj.trans hg) current hCurrent hSource).1 k hk stack occurs target
-    · intro hpos ordinal _ call inherit stack target child occurs hrow hreadPlace placeFits
+    · intro hpos ordinal _ call inherit stack target child occurs hrow hreadPlace ready placeFits
       have previous : g - 1 < g := Nat.sub_lt hpos Nat.one_pos
-      have hcap : call.place ≤ readRate * slack (g - 1) := by
-        change 2 * call.place ≤ rate * slack (g - 1) at placeFits
-        have rateFits := Nat.mul_le_mul_right (slack (g - 1)) hbackRate
-        rw [Nat.mul_assoc] at rateFits
-        omega
+      have hslack := priorRow_slack concreteParams.m (row g 0) ordinal hpos hg
+      change slack (g - 1) = 2 * slack g at hslack
+      have hcap : call.place ≤ offset + readRate * slack (g - 1) := by
+        rw [hslack, ← Nat.mul_assoc, Nat.mul_comm readRate 2]
+        exact placeFits.trans (Nat.add_le_add_left (Nat.mul_le_mul_right _ hbackRate) _)
       let route := clampedReadRoute (K := K) ordinal call false inherit
       have hreplay : route.replay = some (previousStep ordinal) :=
         clampedReadRoute_replay ordinal call false inherit
@@ -31564,7 +31550,7 @@ theorem systemWithNativeOperands_clampedRows_values (rate readRate ζBits margin
         rw [clampedEntry_of_route ordinal call false inherit rfl, hreadPlace]
       have value := (ih (g - 1) previous (previous.trans hg) _ hInv rfl).2
         (ordinal.getD 0) ordinal call false route hreplay hkindRoute hcap
-        stack occurs hrow hreadPlace hentry
+        stack occurs hrow hreadPlace hentry ready
       rw [Nat.sub_add_cancel hpos] at value
       exact value
     · intro c signal y j hj hk hsignal hend t ht u hu stack operand occurs hrow hcall
