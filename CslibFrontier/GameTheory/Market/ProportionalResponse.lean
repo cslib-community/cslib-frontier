@@ -467,7 +467,7 @@ theorem IsShmyrevKKT.isMinOn {M : LinearFisherMarket I G} {b : I → G → ℝ}
   have hsum_buyer : 0 ≤ ∑ i : I, ∑ g : G,
       (b' i g - b i g) * (Real.log (shmyrevPrice b g) - Real.log (M.utility i g)) :=
     Finset.sum_nonneg fun i _ => isShmyrevKKT_buyer_diff_nonneg hkkt hb' i
-  have hobj_sub := shmyrevObjective_sub_eq_priceKL_add hb'.1 fun g _ => hkkt.price_pos g
+  have hobj_sub := shmyrevObjective_sub_eq_priceKL_add (M := M) hb'.1 fun g _ => hkkt.price_pos g
   change shmyrevObjective M b ≤ shmyrevObjective M b'
   linarith
 
@@ -1425,7 +1425,7 @@ theorem shmyrevObjective_bregmanDiv_eq {M : LinearFisherMarket I G} {b b' : I �
         (shmyrevObjective M b +
           ⟪shmyrevGradEuc M (toBidSpace b), toBidSpace b' - toBidSpace b⟫) =
       ∑ g : G, shmyrevPrice b' g * Real.log (shmyrevPrice b' g / shmyrevPrice b g) := by
-  have hsub := shmyrevObjective_sub_eq_priceKL_add hb'.1 fun g hp'pos => by
+  have hsub := shmyrevObjective_sub_eq_priceKL_add (M := M) hb'.1 fun g hp'pos => by
     obtain ⟨i₀, -, hi₀⟩ := Finset.exists_pos_of_sum_pos (s := Finset.univ)
       (f := fun i => b' i g) hp'pos
     exact (hsupp i₀ g hi₀).trans_le
