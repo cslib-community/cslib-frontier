@@ -848,110 +848,109 @@ theorem bivarPow_inSLP {F : Type*} [CommRing F] [IsDomain F] [Infinite F] {σ : 
   exact ⟨L', hL', hp₀.trans hp', by dsimp only [mulCost, D] at hl' ⊢; omega, hm'⟩
 
 /-- Non-vacuity check over the non-field infinite integral domain `ℤ`: quadratic Newton inversion on
-the non-constant, `t`-dependent unit `revPoly 1 (Y + (1 + t)) = 1 + (1 + t) * Y` modulo
-`(t^2, Y^2)`, followed by Barrett division of `P = Y^2 + t` by `B = Y + (1 + t)` modulo
-`(t^2, Y^3)`, yields the expected reciprocal and remainder (`Rem ≡ 1 + 3t (mod t^2)`). -/
+the non-constant, `t`-dependent unit `U = 1 + (1 + t) * Y` modulo `(t^2, Y^2)` produces a
+reciprocal SLP with `(W.coeff 1).coeff 1 = -1`. -/
+private example :
+    let U : Polynomial (Polynomial (MvPolynomial (Fin 1) ℤ)) :=
+      1 + Polynomial.C (1 + Polynomial.X) * Polynomial.X
+    ∃ (W : Polynomial (Polynomial (MvPolynomial (Fin 1) ℤ)))
+      (L' : List (MvPolynomial (Fin 1) ℤ)),
+      IsArithSLPFrom 1 id L' ∧ BivarInSLP 2 2 L' W ∧
+      truncBivar 2 2 (W * U) = truncBivar 2 2 1 ∧ (W.coeff 1).coeff 1 = -1 := by
+  intro U
+  let U₀ : Polynomial (Polynomial ℤ) := 1 + Polynomial.C (1 + Polynomial.X) * Polynomial.X
+  obtain ⟨L₁, hL₁, _, _, hU₁⟩ := bivarConst_inSLP (M := 2) (D := 2) (isArithSLPFrom_inputs 1 id) U₀
+  rw [show U₀.map (Polynomial.mapRingHom (MvPolynomial.C : ℤ →+* _)) = U by simp [U₀, U]] at hU₁
+  have hU0 : ∀ i < 2, (U.coeff 0).coeff i = if i = 0 then 1 else 0 := fun i _ ↦ by
+    simp [U, Polynomial.coeff_one]
+  obtain ⟨W, L₂, hL₂, _, _, hWm, _, hWinv⟩ :=
+    newtonInv_inSLP (M := 2) (K := 2) hL₁ (by decide) hU₁ hU0
+  let V : Polynomial (Polynomial (MvPolynomial (Fin 1) ℤ)) :=
+    1 - Polynomial.C (1 + Polynomial.X) * Polynomial.X
+  have hUV : truncBivar 2 2 (U * V) = truncBivar 2 2 1 := by
+    rw [show U * V = 1 - Polynomial.C ((1 + Polynomial.X) ^ 2) * Polynomial.X ^ 2 by
+      dsimp only [U, V]; rw [map_pow]; ring]
+    refine truncBivar_eq_of_coeff_eq fun j hj i _ ↦ ?_
+    rcases (by omega : j = 0 ∨ j = 1) with rfl | rfl <;> simp [Polynomial.coeff_mul_X_pow']
+  have hW_eq : truncBivar 2 2 W = truncBivar 2 2 V := by
+    calc truncBivar 2 2 W = truncBivar 2 2 (W * 1) := by rw [mul_one]
+      _ = truncBivar 2 2 (W * (U * V)) := by
+          rw [← truncBivar_mul_truncBivar, ← hUV, truncBivar_mul_truncBivar]
+      _ = truncBivar 2 2 (W * U * V) := by rw [mul_assoc]
+      _ = truncBivar 2 2 V := by
+          rw [← truncBivar_mul_truncBivar, hWinv, truncBivar_mul_truncBivar, one_mul]
+  refine ⟨W, L₂, hL₂, hWm, hWinv, ?_⟩
+  simpa [V, Polynomial.coeff_one, Polynomial.coeff_mul_X _ 0] using
+    congrArg (fun Z ↦ (Z.coeff 1).coeff 1) hW_eq
+
+/-- Non-vacuity check over `ℤ`: Barrett Euclidean division of `P = Y^2 + Y + 1` by `B = Y + t`
+modulo `(t^2, Y^3)` yields a remainder with `(Rem.coeff 0).coeff 0 = 1` and
+`(Rem.coeff 0).coeff 1 = -1` (`Rem ≡ 1 - t (mod t^2)`). -/
 private example :
     let B : Polynomial (Polynomial (MvPolynomial (Fin 1) ℤ)) :=
-      Polynomial.X + Polynomial.C (1 + Polynomial.X)
+      Polynomial.X + Polynomial.C Polynomial.X
     let P : Polynomial (Polynomial (MvPolynomial (Fin 1) ℤ)) :=
-      Polynomial.X ^ 2 + Polynomial.C Polynomial.X
-    ∃ (W Q Rem : Polynomial (Polynomial (MvPolynomial (Fin 1) ℤ)))
+      Polynomial.X ^ 2 + Polynomial.X + 1
+    ∃ (Q Rem : Polynomial (Polynomial (MvPolynomial (Fin 1) ℤ)))
       (L' : List (MvPolynomial (Fin 1) ℤ)),
-      IsArithSLPFrom 1 id L' ∧
-      BivarInSLP 2 2 L' W ∧ BivarInSLP 2 2 L' Q ∧ BivarInSLP 2 1 L' Rem ∧
-      truncBivar 2 2 (W * revPoly 1 B) = truncBivar 2 2 1 ∧
+      IsArithSLPFrom 1 id L' ∧ BivarInSLP 2 2 L' Q ∧ BivarInSLP 2 1 L' Rem ∧
       truncBivar 2 3 (Q * B + Rem) = truncBivar 2 3 P ∧
-      (W.coeff 1).coeff 1 = -1 ∧ (Rem.coeff 0).coeff 0 = 1 ∧ (Rem.coeff 0).coeff 1 = 3 := by
+      (Rem.coeff 0).coeff 0 = 1 ∧ (Rem.coeff 0).coeff 1 = -1 := by
   intro B P
-  let B₀ : Polynomial (Polynomial ℤ) := Polynomial.X + Polynomial.C (1 + Polynomial.X)
-  let P₀ : Polynomial (Polynomial ℤ) := Polynomial.X ^ 2 + Polynomial.C Polynomial.X
+  let B₀ : Polynomial (Polynomial ℤ) := Polynomial.X + Polynomial.C Polynomial.X
+  let W₀ : Polynomial (Polynomial ℤ) := 1 - Polynomial.C Polynomial.X * Polynomial.X
+  let P₀ : Polynomial (Polynomial ℤ) := Polynomial.X ^ 2 + Polynomial.X + 1
+  let W : Polynomial (Polynomial (MvPolynomial (Fin 1) ℤ)) :=
+    1 - Polynomial.C Polynomial.X * Polynomial.X
   obtain ⟨L₁, hL₁, _, _, hB₁⟩ := bivarConst_inSLP (M := 2) (D := 2) (isArithSLPFrom_inputs 1 id) B₀
-  obtain ⟨L₂, hL₂, hp₂, _, hP₂⟩ := bivarConst_inSLP (M := 2) (D := 3) hL₁ P₀
+  obtain ⟨L₂, hL₂, hp₂, _, hW₂⟩ := bivarConst_inSLP (M := 2) (D := 2) hL₁ W₀
+  obtain ⟨L₃, hL₃, hp₃, _, hP₃⟩ := bivarConst_inSLP (M := 2) (D := 3) hL₂ P₀
   rw [show B₀.map (Polynomial.mapRingHom (MvPolynomial.C : ℤ →+* _)) = B by simp [B₀, B]] at hB₁
-  rw [show P₀.map (Polynomial.mapRingHom (MvPolynomial.C : ℤ →+* _)) = P by simp [P₀, P]] at hP₂
-  have hB₂ : BivarInSLP 2 2 L₂ B := hB₁.mono_list hp₂
+  rw [show W₀.map (Polynomial.mapRingHom (MvPolynomial.C : ℤ →+* _)) = W by simp [W₀, W]] at hW₂
+  rw [show P₀.map (Polynomial.mapRingHom (MvPolynomial.C : ℤ →+* _)) = P by simp [P₀, P]] at hP₃
   have hB_deg : ∀ j > 1, B.coeff j = 0 := fun j hj ↦ by
-    rcases j with _ | _ | j
-    · omega
-    · omega
-    · simp [B, Polynomial.coeff_X_of_ne_one (by omega : j + 2 ≠ 1), Polynomial.coeff_one]
-  have hrevB : revPoly 1 B = 1 + Polynomial.C (1 + Polynomial.X) * Polynomial.X := by
-    refine AddMonoidAlgebra.ext (Finsupp.ext fun j ↦ ?_)
-    rcases j with _ | _ | j
-    · simp [B, Polynomial.coeff_one]
-    · simp [B, Polynomial.coeff_one, Polynomial.coeff_mul_X]
-    · simp [B, Polynomial.coeff_one, Polynomial.coeff_mul_X, show ¬ j + 2 ≤ 1 by omega]
-  have hU0 : ∀ i < 2, ((revPoly 1 B).coeff 0).coeff i = if i = 0 then 1 else 0 := fun i _ ↦ by
-    rw [hrevB]; simp [Polynomial.coeff_one]
-  obtain ⟨W, L₃, hL₃, hp₃, _, hWm, _, hWinv⟩ :=
-    newtonInv_inSLP (M := 2) (K := 2) hL₂ (by decide) (bivarInSLP_revPoly le_rfl hB₂) hU0
-  obtain ⟨Q, Rem, L₄, hL₄, hp₄, _, hQm, hRm, hQtr, hRtr, hdiv⟩ :=
+    simp [B, Polynomial.coeff_X_of_ne_one (by omega : j ≠ 1),
+      Polynomial.coeff_C_of_ne_zero (by omega : j ≠ 0)]
+  have hW_inv : truncBivar 2 2 (W * revPoly 1 B) = truncBivar 2 2 1 := by
+    have hrevB : revPoly 1 B = 1 + Polynomial.C Polynomial.X * Polynomial.X := by
+      refine AddMonoidAlgebra.ext (Finsupp.ext fun j ↦ ?_)
+      match j with
+      | 0 => simp [B]
+      | 1 => simp [B, Polynomial.coeff_one, Polynomial.coeff_mul_X]
+      | j + 2 =>
+        simp [B, Polynomial.coeff_one, Polynomial.coeff_mul_X, show ¬ j + 2 ≤ 1 by omega]
+    have hmul : W * (1 + Polynomial.C Polynomial.X * Polynomial.X) =
+        1 - Polynomial.C (Polynomial.X ^ 2) * Polynomial.X ^ 2 := by
+      dsimp only [W]
+      rw [map_pow]
+      ring
+    rw [hrevB, hmul]
+    refine truncBivar_eq_of_coeff_eq fun j hj i _ ↦ ?_
+    rcases (by omega : j = 0 ∨ j = 1) with rfl | rfl <;> simp [Polynomial.coeff_mul_X_pow']
+  obtain ⟨Q, Rem, L₄, hL₄, _, _, hQm, hRm, _, hRtr, hdiv⟩ :=
     barrettDivRem_inSLP (M := 2) (D := 1) (K := 2) hL₃ (by decide) hB_deg
-      (hB₂.mono_list hp₃) hWm (hP₂.mono_list hp₃) hWinv
-  have h1X (q : Polynomial (MvPolynomial (Fin 1) ℤ)) :
-      (q * (1 + Polynomial.X)).coeff 0 = q.coeff 0 ∧
-      (q * (1 + Polynomial.X)).coeff 1 = q.coeff 1 + q.coeff 0 :=
-    ⟨by rw [mul_add, mul_one, Polynomial.coeff_add, Polynomial.coeff_mul_X_zero, add_zero],
-      by rw [mul_add, mul_one, Polynomial.coeff_add, Polynomial.coeff_mul_X q 0]⟩
-  have hW_c (j : ℕ) (hj : j < 2) (i : ℕ) (hi : i < 2) :
-      ((W + W * Polynomial.C (1 + Polynomial.X) * Polynomial.X).coeff j).coeff i =
-        ((1 : Polynomial (Polynomial _)).coeff j).coeff i := by
-    have h := congrArg (fun Z ↦ (Z.coeff j).coeff i) hWinv
-    rw [hrevB, mul_add, mul_one, ← mul_assoc] at h
-    simpa [hj, hi] using h
-  have hW00 : (W.coeff 0).coeff 0 = 1 := by simpa using hW_c 0 (by decide) 0 (by decide)
-  have hW01 : (W.coeff 0).coeff 1 = 0 := by
-    simpa [Polynomial.coeff_one] using hW_c 0 (by decide) 1 (by decide)
-  have hW11 : (W.coeff 1).coeff 1 = -1 := by
-    have h := hW_c 1 (by decide) 1 (by decide)
-    rw [Polynomial.coeff_add, Polynomial.coeff_mul_X _ 0, Polynomial.coeff_mul_C,
-      Polynomial.coeff_add, (h1X _).2, hW00, hW01, zero_add] at h
-    simp only [Polynomial.coeff_one, show (1 : ℕ) ≠ 0 by decide, ↓reduceIte,
-      Polynomial.coeff_zero] at h
-    exact eq_neg_of_add_eq_zero_left h
-  have hD_c (j : ℕ) (hj : j < 3) (i : ℕ) (hi : i < 2) :
-      ((Q * Polynomial.X).coeff j).coeff i + (Q.coeff j * (1 + Polynomial.X)).coeff i +
-        (Rem.coeff j).coeff i = (P.coeff j).coeff i := by
-    have h := congrArg (fun Z ↦ (Z.coeff j).coeff i) hdiv
-    simp only [coeff_truncBivar, hj, ↓reduceIte, coeff_truncPoly, hi] at h
-    rw [show Q * B = Q * Polynomial.X + Q * Polynomial.C (1 + Polynomial.X) by
-      simp [B, mul_add]] at h
-    simpa only [Polynomial.coeff_add, Polynomial.coeff_mul_C] using h
-  have hR_hi : ∀ j ≥ 1, Rem.coeff j = 0 := fun j hj ↦ by
-    rw [← hRtr, coeff_truncBivar, ite_eq_right (by omega)]
-  have hQ_hi : ∀ j ≥ 2, Q.coeff j = 0 := fun j hj ↦ by
-    rw [← hQtr, coeff_truncBivar, ite_eq_right (by omega)]
-  have hQ10 : (Q.coeff 1).coeff 0 = 1 := by
-    have h := hD_c 2 (by decide) 0 (by decide)
-    rw [Polynomial.coeff_mul_X _ 1, hQ_hi 2 (by decide), hR_hi 2 (by decide)] at h
-    simpa [P] using h
-  have hQ11 : (Q.coeff 1).coeff 1 = 0 := by
-    have h := hD_c 2 (by decide) 1 (by decide)
-    rw [Polynomial.coeff_mul_X _ 1, hQ_hi 2 (by decide), hR_hi 2 (by decide)] at h
-    simpa [P, Polynomial.coeff_one] using h
-  have hQ00 : (Q.coeff 0).coeff 0 = -1 := by
-    have h := hD_c 1 (by decide) 0 (by decide)
-    rw [Polynomial.coeff_mul_X _ 0, hR_hi 1 (by decide), (h1X _).1, hQ10] at h
-    simpa [P, eq_neg_iff_add_eq_zero] using h
-  have hQ01 : (Q.coeff 0).coeff 1 = -1 := by
-    have h := hD_c 1 (by decide) 1 (by decide)
-    rw [Polynomial.coeff_mul_X _ 0, hR_hi 1 (by decide), (h1X _).2, hQ10, hQ11] at h
-    simpa [P, eq_neg_iff_add_eq_zero] using h
-  have hR00 : (Rem.coeff 0).coeff 0 = 1 := by
-    have h := hD_c 0 (by decide) 0 (by decide)
-    rw [Polynomial.coeff_mul_X_zero, (h1X _).1, hQ00] at h
-    simp only [P, Polynomial.coeff_add, Polynomial.coeff_X_pow, Polynomial.coeff_C,
-      OfNat.zero_ne_ofNat, ↓reduceIte, zero_add, Polynomial.coeff_X_zero, Polynomial.coeff_zero]
-      at h
-    rw [show (Rem.coeff 0).coeff 0 = (-1 + (Rem.coeff 0).coeff 0) + 1 by ring, h]; ring
-  have hR01 : (Rem.coeff 0).coeff 1 = 3 := by
-    have h := hD_c 0 (by decide) 1 (by decide)
-    rw [Polynomial.coeff_mul_X_zero, (h1X _).2, hQ00, hQ01] at h
-    simp only [P, Polynomial.coeff_add, Polynomial.coeff_X_pow, Polynomial.coeff_C,
-      OfNat.zero_ne_ofNat, ↓reduceIte, zero_add, Polynomial.coeff_X_one, Polynomial.coeff_zero]
-      at h
-    rw [show (Rem.coeff 0).coeff 1 = (-1 + -1 + (Rem.coeff 0).coeff 1) + 2 by ring, h]; ring
-  exact ⟨W, Q, Rem, L₄, hL₄, hWm.mono_list hp₄, hQm, hRm, hWinv, hdiv, hW11, hR00, hR01⟩
+      (hB₁.mono_list (hp₂.trans hp₃)) (hW₂.mono_list hp₃) hP₃ hW_inv
+  rw [show (1 + 2 : ℕ) = 3 by decide] at hdiv
+  have hR1 : Rem.coeff 1 = 0 := by simpa using congrArg (fun Z ↦ Z.coeff 1) hRtr.symm
+  have hc0 : (Q * B + Rem).coeff 0 = Q.coeff 0 * Polynomial.X + Rem.coeff 0 := by
+    simp [Polynomial.coeff_mul, B]
+  have hc1 : (Q * B + Rem).coeff 1 = Q.coeff 0 + Q.coeff 1 * Polynomial.X := by
+    simp [Polynomial.coeff_mul, Finset.Nat.sum_antidiagonal_succ, hR1, B]
+  have hQ00 : (Q.coeff 0).coeff 0 = 1 := by
+    have h := congrArg (fun Z ↦ (Z.coeff 1).coeff 0) hdiv
+    simp only [coeff_truncBivar, coeff_truncPoly, show 1 < 3 by decide, show 0 < 2 by decide,
+      ↓reduceIte, hc1] at h
+    simpa [P, Polynomial.coeff_X_pow, Polynomial.coeff_one] using h
+  refine ⟨Q, Rem, L₄, hL₄, hQm, hRm, hdiv, ?_, ?_⟩
+  · have h := congrArg (fun Z ↦ (Z.coeff 0).coeff 0) hdiv
+    simp only [coeff_truncBivar, coeff_truncPoly, show 0 < 3 by decide, show 0 < 2 by decide,
+      ↓reduceIte, hc0] at h
+    simpa [P, Polynomial.coeff_X_pow, Polynomial.coeff_one] using h
+  · have h := congrArg (fun Z ↦ (Z.coeff 0).coeff 1) hdiv
+    simp only [coeff_truncBivar, coeff_truncPoly, show 0 < 3 by decide, show 1 < 2 by decide,
+      ↓reduceIte, hc0, Polynomial.coeff_add, Polynomial.coeff_mul_X, hQ00] at h
+    have hP01 : (P.coeff 0).coeff 1 = 0 := by simp [P, Polynomial.coeff_X_pow, Polynomial.coeff_one]
+    rw [hP01] at h
+    exact eq_neg_of_add_eq_zero_right h
 
 end Cslib.Circuits.Arithmetic

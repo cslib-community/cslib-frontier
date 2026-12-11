@@ -1648,6 +1648,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Deg
 public import CslibFrontier.DataStructure.SplayTree.Geometry.SnapshotMarkers
 public import CslibFrontier.Algorithms.Lean.CDCL.Watched
 public import CslibFrontier.Computability.Interactive.Basic
+public import CslibFrontier.Foundations.RingTheory.Polynomial.FractionRingCoprime
 public import CslibFrontier.Computability.Distributed.Paxos.Quorums
 public import CslibFrontier.Computability.Communication.RandomizedEquality
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Program

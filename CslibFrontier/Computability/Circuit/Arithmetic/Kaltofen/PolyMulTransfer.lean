@@ -9,14 +9,12 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic
 public import CslibFrontier.Computability.Circuit.Arithmetic.ComputedWithin
-public import Cslib.Computability.Circuit.Basic
 public import Mathlib.Algebra.MvPolynomial.Basic
 public import Mathlib.Algebra.Polynomial.Basic
 
-import CslibFrontier.Computability.Circuit.Arithmetic.Synthesis
+import CslibFrontier.Computability.Circuit.Synthesis
 import Mathlib.Algebra.MvPolynomial.Funext
 import Mathlib.Algebra.Polynomial.AlgebraMap
-import Mathlib.Algebra.Polynomial.Degree.Operations
 import Mathlib.Tactic.Ring
 
 /-!
@@ -229,25 +227,21 @@ theorem two_mul_add_one_le_polyMulComplexity (F : Type*) [CommSemiring F] [Nontr
           ab ⟨m + 1 + p.2.val, (two_mul (m + 1)).symm ▸ Nat.add_lt_add_left p.2.isLt (m + 1)⟩ =
           0 := by
       rcases hnp with h | h
-      · rw [show ab ⟨p.1.val, _⟩ = 0 by dsimp only [ab]; rw [ite_eq_right (by omega)], zero_mul]
-      · rw [show ab ⟨m + 1 + p.2.val, _⟩ = 0 by dsimp only [ab]; rw [ite_eq_right (by omega)],
-          mul_zero]
+      · rw [show ab ⟨p.1.val, _⟩ = 0 by simp [ab, h, show p.1.val ≠ m + 1 + bIdx by omega],
+          zero_mul]
+      · rw [show ab ⟨m + 1 + p.2.val, _⟩ = 0 by
+          simp [ab, show m + 1 + p.2.val ≠ aIdx by omega, h], mul_zero]
     have hk1_val : polyMulTarget F m ab k₁ = 1 := by
       rw [polyMulTarget_eq_sum, Finset.sum_eq_single (⟨aIdx, by omega⟩, ⟨bIdx, by omega⟩)]
       · simp [ab]
-      · intro p _ hne_p
-        refine hzero_of_ne p ?_
-        by_contra h
-        push Not at h
-        exact hne_p (Prod.ext (Fin.ext h.1) (Fin.ext h.2))
-      · intro hnot
-        exact absurd (Finset.mem_filter.mpr ⟨Finset.mem_univ _, by dsimp only; omega⟩) hnot
+      · exact fun p _ hne_p ↦ hzero_of_ne p
+          (not_and_or.mp fun ⟨h1, h2⟩ ↦ hne_p (Prod.ext (Fin.ext h1) (Fin.ext h2)))
+      · exact fun hnot ↦
+          absurd (Finset.mem_filter.mpr ⟨Finset.mem_univ _, by dsimp only; omega⟩) hnot
     have hk2_val : polyMulTarget F m ab k₂ = 0 := by
       rw [polyMulTarget_eq_sum]
-      refine Finset.sum_eq_zero fun p hp ↦ hzero_of_ne p ?_
+      refine Finset.sum_eq_zero fun p hp ↦ hzero_of_ne p (not_and_or.mp fun ⟨h1, h2⟩ ↦ ?_)
       have hsum := (Finset.mem_filter.mp hp).2
-      by_contra h
-      push Not at h
       exact hne (Fin.ext (by omega))
     rw [hk1_val, hk2_val] at heq_val
     exact one_ne_zero heq_val
@@ -655,39 +649,6 @@ theorem polyMulComplexity_le_add_one (F : Type*) [CommSemiring F] {m₁ m₂ : �
   simp only [c₁, Circuit.size_comp, proj, Circuit.size_wiring, hsize, pad, g0, Circuit.size_oneGate]
   omega
 
-private lemma synthesis_of_circuit {σ : Signature} {U : Type*} {I : Interpretation σ U}
-    {n p q : ℕ} {s : Set ((Fin n → U) → U)}
-    (c : Circuit σ p q) (args : Fin p → (Fin n → U) → U) (hargs : ∀ i, args i ∈ s) :
-    Synthesis I s (Set.range fun j x ↦ c.eval I (fun i ↦ args i x) j) c.size := by
-  have hprog : ∀ {g : ℕ} (prog : Program σ p g),
-      Synthesis I s (Set.range fun w : Wire p g ↦ fun x ↦ prog.trace I (fun i ↦ args i x) w) g := by
-    intro g prog
-    induction prog with
-    | empty =>
-      refine Synthesis.of_subset ?_
-      rintro _ ⟨w, rfl⟩
-      cases w with
-      | input i => simpa using hargs i
-      | gate j => exact j.elim0
-    | @gate g prog line ih =>
-      rcases line with ⟨op, wires⟩
-      have hgate := Synthesis.gate (I := I)
-        (s := s ∪ Set.range fun w : Wire p g ↦ fun x ↦ prog.trace I (fun i ↦ args i x) w)
-        op (fun r x ↦ prog.trace I (fun i ↦ args i x) (wires r))
-        (fun r ↦ Set.mem_union_right _ ⟨wires r, rfl⟩)
-      refine (ih.comp hgate).mono Set.Subset.rfl ?_ le_rfl
-      rintro _ ⟨w, rfl⟩
-      cases w using Wire.lastCases with
-      | castSucc w' =>
-        exact Set.mem_union_left _
-          ⟨w', funext fun x ↦ (Program.trace_gate_castSucc _ _ _ _ _).symm⟩
-      | last =>
-        exact Set.mem_union_right _
-          (Set.mem_singleton_iff.mpr (funext fun x ↦ Program.eval_gate_last _ _ _ _))
-  refine (hprog c.program).mono Set.Subset.rfl ?_ le_rfl
-  rintro _ ⟨j, rfl⟩
-  exact ⟨c.outputs j, rfl⟩
-
 private lemma polyMulTarget_split_coeff {F : Type*} [CommSemiring F] (m : ℕ)
     (ab : Fin (2 * (2 * m + 2)) → F) (k : Fin (2 * (2 * m + 1) + 1)) :
     let mkInp (aOff bOff : ℕ) (ha : aOff + m + 1 ≤ 2 * (2 * m + 2))
@@ -819,7 +780,7 @@ private lemma polyMulComplexity_two_mul_add_one_tight (F : Type*) [CommSemiring 
       Synthesis I (inputs N) (Set.range (P aOff bOff ha hb)) c.size := by
     have hfun : (fun j x ↦ c.eval I (fun i ↦ mkArgs aOff bOff ha hb i x) j) = P aOff bOff ha hb :=
       funext fun j ↦ funext fun x ↦ congrFun (hc (fun i ↦ mkArgs aOff bOff ha hb i x)) j
-    exact hfun ▸ synthesis_of_circuit (I := I) c (mkArgs aOff bOff ha hb)
+    exact hfun ▸ Synthesis.circuit (I := I) c (mkArgs aOff bOff ha hb)
       (hmkArgs (ha := ha) (hb := hb))
   let P00 := P 0 (2 * m + 2) (by omega) (by omega)
   let P01 := P 0 (3 * m + 3) (by omega) (by omega)
