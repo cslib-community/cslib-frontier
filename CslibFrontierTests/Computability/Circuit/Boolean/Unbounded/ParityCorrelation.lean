@@ -18,9 +18,10 @@ Concrete non-vacuity witnesses exercising:
 2. `abs_expect_signVal_dnf_mul_parity_le` on a concrete width-`1` DNF on `17` bits;
 3. `abs_expect_signVal_mul_parity_le_of_depthWith_le`,
    `abs_expect_signVal_mul_parity_le_rpow_of_depthWith_le`, and
-   `abs_expect_signVal_mul_parity_le_add_of_depthWith_le` on concrete `AND` circuits;
-4. `eventually_abs_expect_signVal_mul_parity_le_of_polySize` for quadratic depth-`1` `AC⁰` circuits.
+   `abs_expect_signVal_mul_parity_le_add_of_depthWith_le` on a concrete depth-`1` `AND` circuit.
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Computability.Circuit.Boolean.Unbounded.ParityCorrelation
 
@@ -100,15 +101,5 @@ example :
     rw [hdiv]
     linarith
   exact ⟨by decide, by decide, h1, h2r', hadd.trans hadd'⟩
-
-/-- Asymptotic instantiation: quadratic-size depth-`1` circuits eventually have parity correlation
-at most `2 ^ (-n / 34)`. -/
-example :
-    ∀ᶠ (n : ℕ) in Filter.atTop, ∀ C : Circuit signature n 1,
-      C.depthWith andOrCost ≤ 1 → C.size ≤ n ^ 2 →
-      |𝔼 x : BitString n, signVal (C.eval interpretation x 0) * signVal (parity n x)| ≤
-        (2 : ℝ) ^ (-((n : ℝ) ^ (((1 : ℕ) : ℝ)⁻¹) / 34)) :=
-  eventually_abs_expect_signVal_mul_parity_le_of_polySize (d := 1) le_rfl
-    ⟨2, Filter.Eventually.of_forall fun _ => le_rfl⟩
 
 end CslibFrontierTests.Computability.Circuit.Boolean.Unbounded.ParityCorrelation

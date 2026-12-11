@@ -129,6 +129,21 @@ theorem IsBalancedBit.expect_comp {X : Type} [Fintype X] {bit : X → Bool}
 @[expose] def sliceBits {L : ℕ} (x : BitString L) (start m : ℕ) : BitString m :=
   fun i => if h : start + i.val < L then x ⟨start + i.val, h⟩ else false
 
+@[simp] theorem sliceBits_zero_self {L : ℕ} (x : BitString L) : sliceBits x 0 L = x := by
+  funext i
+  simp only [sliceBits, zero_add, i.isLt, ↓reduceDIte]
+
+theorem ofFn_sliceBits_succ {L : ℕ} (x : BitString L) (a k : ℕ) (hk : a + k < L) :
+    List.ofFn (sliceBits x a (k + 1)) = List.ofFn (sliceBits x a k) ++ [x ⟨a + k, hk⟩] := by
+  refine List.ext_getElem (by simp) fun i hi _ => ?_
+  simp only [List.length_ofFn] at hi
+  by_cases hik : i < k
+  · rw [List.getElem_append_left (by simp [hik]), List.getElem_ofFn, List.getElem_ofFn]
+    simp only [sliceBits, show a + i < L by omega, ↓reduceDIte]
+  · obtain rfl : i = k := by omega
+    rw [List.getElem_append_right (by simp), List.getElem_singleton, List.getElem_ofFn]
+    simp only [sliceBits, hk, ↓reduceDIte]
+
 /-- Predicate stating that `f : BitString L → α` depends only on coordinates in `[lo, hi)`. -/
 @[expose] def DependsOnInterval {L : ℕ} {α : Type*} (lo hi : ℕ)
     (f : BitString L → α) : Prop :=
@@ -881,11 +896,7 @@ theorem stateRun_zero_length {L w : ℕ} (P : ReadOnceProgram L (Fin w) Bool)
     (u : Fin w) (x : BitString L) :
     stateRun P 0 L u x = Regular.detRun P.stepAt 0 x u := by
   unfold stateRun
-  rw [Nat.sub_zero]
-  have hslice : sliceBits x 0 L = x := by
-    funext i
-    simp only [sliceBits, zero_add, i.isLt, ↓reduceDIte]
-  rw [hslice]
+  rw [Nat.sub_zero, sliceBits_zero_self]
 
 theorem stateRun_zero_length_start {L w : ℕ} (P : ReadOnceProgram L (Fin w) Bool)
     (x : BitString L) :
@@ -1280,18 +1291,8 @@ theorem stateRun_padProgram {n L w : ℕ} (P : ReadOnceProgram n (Fin w) Bool)
       rw [dite_eq_left hcond]
       have hidx : (⟨a + k - a, hcond.2⟩ : Fin n) = ⟨k, by omega⟩ := Fin.ext (by dsimp only; omega)
       rw [hidx]
-      have hsnoc : List.ofFn (sliceBits x a (k + 1)) =
-          List.ofFn (sliceBits x a k) ++ [x ⟨a + k, by omega⟩] := by
-        refine List.ext_getElem (by simp) fun i hi _ => ?_
-        simp only [List.length_ofFn] at hi
-        by_cases hik : i < k
-        · rw [List.getElem_append_left (by simp [hik]), List.getElem_ofFn, List.getElem_ofFn]
-          simp only [sliceBits, show a + i < L by omega, ↓reduceDIte]
-        · have heq : i = k := by omega
-          subst heq
-          rw [List.getElem_append_right (by simp), List.getElem_singleton, List.getElem_ofFn]
-          simp only [sliceBits, show a + i < L by omega, ↓reduceDIte]
-      rw [Regular.detRun_eq_foldlIdx, Regular.detRun_eq_foldlIdx, hsnoc, List.foldlIdx_append,
+      rw [Regular.detRun_eq_foldlIdx, Regular.detRun_eq_foldlIdx,
+        ofFn_sliceBits_succ x a k (by omega), List.foldlIdx_append,
         List.length_ofFn, Nat.zero_add, List.foldlIdx_cons, List.foldlIdx_nil,
         ReadOnceProgram.stepAt, dite_eq_left (by omega)]
   have hpost : ∀ (k : ℕ) (hk : a + n ≤ k) (hkL : k ≤ L) (z : Fin w),

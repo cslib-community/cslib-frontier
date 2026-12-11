@@ -22,7 +22,8 @@ repeating field tuples, projection chains, or manual `.map` / `.mapEquiv` boiler
 ## Declaration commands
 
 * `dec_enc%`: extract the underlying encoding `α ↪ List Bool` from a term `d : Decoder enc`.
-* `dec_structure`: invoke `enc_structure` and declare its matching total `Decoder`.
+* `dec_structure`: invoke `enc_structure` and declare its matching total `Decoder` (forwarding
+  optional explicit `(p : T)` parameters to both).
 * `dec_inductive`: invoke `enc_inductive` and declare its right-nested sum `Equiv`, matching total
   `Decoder`, and `@[simp] *_toSum_symm` bridge.
 -/
@@ -51,23 +52,29 @@ private def foldRight (empty : MacroM Term) (comb : Term → Term → MacroM Ter
 private def freshIdent (base : Name) : CommandElabM Ident := do
   return mkIdent (← withFreshMacroScope <| MonadQuotation.addMacroScope base)
 
-/-- Declare `enc_structure encName` and its total `Decoder` `decName` from field decoders. -/
+/-- Declare `enc_structure encName` and its total `Decoder` `decName` from field decoders,
+forwarding optional explicit parameters `(p : T)` to both `encName` and `decName`. -/
 syntax (name := decStructureCmd) (docComment)? (visibility)?
-  "dec_structure " ident ident " : " term " where " (ident " : " term:max),+ : command
+  "dec_structure " ident ident (" (" ident " : " term ")")* " : " term " where "
+  (ident " : " term:max),+ : command
 
 /-- Elaborator for `dec_structure`. -/
 @[command_elab decStructureCmd] def elabDecStructure : CommandElab := fun stx => do
   let `($[$doc:docComment]? $[$vis?:visibility]?
-      dec_structure $encName:ident $decName:ident : $S:term where
+      dec_structure $encName:ident $decName:ident $[($ps:ident : $pts:term)]* : $S:term where
       $[$fs:ident : $ds:term],*) := stx | throwUnsupportedSyntax
-  let (fs, ds) := (fs.map (⟨·⟩ : _ → Ident), ds.map (⟨·⟩ : _ → Term))
+  let (pts, fs, ds) := (pts.map (⟨·⟩ : _ → Term), fs.map (⟨·⟩ : _ → Ident), ds.map (⟨·⟩ : _ → Term))
   let vis : TSyntax ``Lean.Parser.Command.visibility ← match vis? with
     | some v => pure v
     | none => `(visibility| public)
   let isPriv := match vis with | `(visibility| private) => true | _ => false
   let encFields ← ds.mapM fun d => `(dec_enc% $d)
-  elabCommand (← `($[$doc]? $vis:visibility enc_structure $encName : $S where
+  elabCommand (← `($[$doc]? $vis:visibility enc_structure $encName
+    $[($ps:ident : $pts:term)]* : $S where
     $[$fs:ident : ($encFields:term)],*))
+  let params ← ps.zip pts |>.mapM fun (p, t) => `(bracketedBinder| ($p:ident : $t))
+  let encTerm : Term := Syntax.mkApp encName (ps.map (fun p => (⟨p.raw⟩ : Term)))
+  let encRef : Term ← `(($encTerm : $S ↪ List Bool))
   let (n, p, s) := (fs.size, ← freshIdent `p, ← freshIdent `s)
   let comps ← (Array.range n).mapM fun i => do
     let mut t : Term := p; for _ in [0:i] do t ← `(($t).2)
@@ -79,10 +86,11 @@ syntax (name := decStructureCmd) (docComment)? (visibility)?
   let body ← `(($pairDec).map (fun $p => { $[$fs:ident := $comps],* })
     (fun $s => $toTuple) (fun _ => rfl) fun _ => rfl)
   if isPriv then
-    elabCommand (← `($vis:visibility def $decName : Turing.MultiTapeTM.Decoder $encName := $body))
+    elabCommand (← `($vis:visibility def $decName $params* :
+      Turing.MultiTapeTM.Decoder $encRef := $body))
   else
-    elabCommand (← `(@[expose] $vis:visibility def $decName :
-      Turing.MultiTapeTM.Decoder $encName := $body))
+    elabCommand (← `(@[expose] $vis:visibility def $decName $params* :
+      Turing.MultiTapeTM.Decoder $encRef := $body))
     addDocStringCore ((← getCurrNamespace) ++ decName.getId) s!"Total decoder for `{encName}`."
 
 private def injectSum (t : Term) (i n : Nat) : MacroM Term := do

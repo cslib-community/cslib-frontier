@@ -18,6 +18,7 @@ import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Data.Finset.Powerset
 
 /-!
@@ -785,8 +786,7 @@ theorem valid_nextState {iF : InvertiblePRF Key (Fin (nReg + nBackup)) (Fin w)}
       · intro k P_k p_k hHk
         have hne1 : k ≠ j' := by rintro rfl; simp at hHk
         have hne2 : k ≠ j := by rintro rfl; simp [hne1] at hHk
-        simp only [Function.update_of_ne hne1, Function.update_of_ne hne2] at hHk
-        exact hvalid.valid_regular k P_k p_k hHk
+        exact hvalid.valid_regular k P_k p_k (by update_simp using hHk)
       · intro k P_k y p_k hHk
         by_cases hkj' : k = j'
         · subst hkj'
@@ -805,8 +805,7 @@ theorem valid_nextState {iF : InvertiblePRF Key (Fin (nReg + nBackup)) (Fin w)}
         simp only [Function.update_of_ne hkj'] at hTk
         obtain ⟨hin, hout, hHk_none, hck⟩ := hvalid.valid_backup k bk_k hTk
         have hkj : k ≠ j := fun heq => hHj_ne (heq ▸ hHk_none)
-        refine ⟨hin, hout,
-          by simp [Function.update_of_ne hkj', Function.update_of_ne hkj, hHk_none], fun y => ?_⟩
+        refine ⟨hin, hout, by update_simp using hHk_none, fun y => ?_⟩
         by_cases hyx : y = x
         · subst hyx; simp [Function.update_self, Ne.symm hkj']
         · simp [Function.update_of_ne hyx, hck y]
@@ -823,8 +822,7 @@ theorem valid_nextState {iF : InvertiblePRF Key (Fin (nReg + nBackup)) (Fin w)}
           have hkj' : k ≠ j' := fun heq => hcache_j' y (by simp [heq, hcy])
           refine ⟨rfl, fun h hh => ?_⟩
           have hkj : k ≠ j := by rintro rfl; simp [hkj'] at hh
-          simp only [Function.update_of_ne hkj', Function.update_of_ne hkj] at hh
-          exact hprom h hh
+          exact hprom h (by update_simp using hh)
 
 end PlinkoState
 

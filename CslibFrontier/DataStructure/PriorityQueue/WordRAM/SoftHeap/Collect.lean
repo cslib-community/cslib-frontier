@@ -8,15 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Model
-public import CslibFrontier.Computability.WordRAM.Realization.Absorb
-public import CslibFrontier.Computability.WordRAM.Realization.While
-public import CslibFrontier.Computability.WordRAM.Realization.Loop
--- `import all` reads `Program`'s private `collectItems*`/`collectNode*` (and `shCollectCorrupted`
--- body), plus `Model`'s private `SHTree.ind`, `ItemListRep.pop`, and `whileSafe_*` lemmas.
-import all CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Program
-import all CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Model
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.List.Perm
+import CslibFrontier.Foundations.Data.List.Range
 
 /-!
 # Corrupted-Item Collection Specification for Word-RAM Soft Heaps
@@ -185,6 +179,33 @@ private theorem collectItemsStep_spec {w itemBase ck outBase hd tail curOut : �
   · simp only [hcor, ↓reduceIte]
     framed_triple
     exact ⟨rfl, rfl, False.elim⟩
+
+private theorem whileSafe_succ_pos {δ σ : Type}
+    {guard : δ → σ → Prop} [∀ d a, Decidable (guard d a)]
+    {body : δ × σ → Memory.Prog σ} {safe : ℕ → (δ × σ) → Memory.State → Prop}
+    {w : ℕ} {d : δ} {n : ℕ} {a : σ} {s : Memory.State}
+    (hg : guard d a) (hs : safe w (d, a) s)
+    (hnext : whileSafe guard body safe w d n
+      ((Memory.spec 0).clientResult s (body (d, a)))
+      ((Memory.spec 0).clientState s (body (d, a)))) :
+    whileSafe guard body safe w d (n + 1) a s := by
+  simp only [whileSafe, hg, ↓reduceIte]
+  exact ⟨hs, hnext⟩
+
+private theorem whileSafe_of_not {δ σ : Type}
+    {guard : δ → σ → Prop} [∀ d a, Decidable (guard d a)]
+    {body : δ × σ → Memory.Prog σ} {safe : ℕ → (δ × σ) → Memory.State → Prop}
+    {w : ℕ} {d : δ} {n : ℕ} {a : σ} {s : Memory.State}
+    (hg : ¬ guard d a) : whileSafe guard body safe w d n a s := by
+  cases n <;> simp [whileSafe, hg]
+
+private theorem SHInv.forestEntries_length_le {w ic₀ nc₀ maxItems maxNodes : ℕ}
+    {h : SHHandle} {roots : List SHTree} {created : ℕ → ℕ} {s : Memory.State}
+    (hinv : SHInv w ic₀ nc₀ maxItems maxNodes h roots created s) :
+    (forestEntries roots).length ≤ h.itemCount - ic₀ := by
+  have hlen : (forestItemIds roots).length = (forestEntries roots).length := by
+    simp [forestItemIds, forestEntries, SHTree.itemIds, SHTree.allItems]
+  exact hlen ▸ List.length_le_of_nodup_Ioc hinv.itemIds_nodup hinv.itemIds_range
 
 private theorem collectItems_while_spec {w itemBase ck outBase outCap : ℕ}
     (items : List SHItem) (hd tail curOut fuel : ℕ) {s : Memory.State}
@@ -577,10 +598,10 @@ theorem shCollectCorrupted_spec {w ic₀ nc₀ maxItems maxNodes outBase outCoun
       fun newOut s' => s'.frontier = s.frontier ∧ newOut = outCount + written.length ∧
         SHInv w ic₀ nc₀ maxItems maxNodes h roots created s' ∧
         ∀ j (hj : j < written.length), s'.mem (outBase + outCount + j) = written[j] :=
-    (hft_it.call (c₂ := 0) subset_rfl fun _ _ ⟨hr, hfr, hinv', hget⟩ _ =>
-      .pure ⟨hfr, congrArg Prod.snd hr, hinv', hget⟩).mono (by omega) fun _ _ => id
+    shCollectCorrupted_eq .. ▸ (hft_it.call (c₂ := 0) subset_rfl fun _ _ ⟨hr, hfr, hi, hg⟩ _ =>
+      .pure ⟨hfr, congrArg Prod.snd hr, hi, hg⟩).mono (by omega) fun _ _ => id
   obtain ⟨hv, hcost, hfr, hmod, hres, hinv', hget⟩ := hft.realization_of_frontier_eq
-  refine ⟨hv, ⟨hinv.fits16, hnc_le, hnc_fit, hsafe_it⟩,
+  refine ⟨hv, (shCollectCorruptedSafe_iff ..).mpr ⟨hinv.fits16, hnc_le, hnc_fit, hsafe_it⟩,
     hres.trans (by rw [hwritten_len]), hfr,
     fun a ha => ⟨(hmod a ha).1, hres.symm ▸ (Nat.add_assoc .. ▸ (hmod a ha).2)⟩, hinv', ?_, hcost⟩
   refine (List.Perm.of_eq (List.ext_getElem (by simp [hres]) fun i _ hi => ?_)).trans hwritten_perm

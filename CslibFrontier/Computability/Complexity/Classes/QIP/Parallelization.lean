@@ -9,32 +9,38 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.QIP.Basic
-import CslibFrontier.Tactic.LinarithCast
 
 /-!
-# Kitaev–Watrous Parallelization of Quantum Interactive Proofs
+# Single-Instance Finite-Dimensional QIP Round Reduction
 
-This module formalizes the Kitaev–Watrous round-reduction ("parallelization") theorem for
-finite-dimensional quantum interactive proof verifiers ([KitaevWatrous2000], [Watrous2008]):
-every `m`-message verifier (`1 ≤ m`) can be transformed into a `3`-message verifier that preserves
-perfect completeness `1` and bounds soundness `s ∈ [0, 1]` by `1 - (1 - s) / m²`.
+Single-instance finite-dimensional step toward uniform `QIP(3) = QIP` (#12378); this module does
+not prove the uniform complexity-class parallelization theorem of [KitaevWatrous2000] Theorem 4 or
+[Watrous2008] Theorem 12 over `UniformInteractiveVerifier` / `Cslib.Complexity.QIP`.
+
+For an arbitrary fixed finite-dimensional `m`-message verifier (`1 ≤ m`) with arbitrary unitaries
+(no gate set, circuit-size bound, or uniformity), iterated round halving produces a `3`-message
+finite-dimensional verifier preserving perfect completeness `1` and bounding soundness
+`s ∈ [0, 1]` by `1 - (1 - s) / m²`.
 
 ## Main definitions
 
 * `Cslib.Quantum.halveMessages`: message count `2 * ((m / 2 + 1) / 2) + 1` after one halving step.
 * `Cslib.Quantum.HalveVReg`, `Cslib.Quantum.HalveMReg`: verifier and message registers of the
   halved protocol.
-* `Cslib.Quantum.halveVerifier`: one step of Kitaev–Watrous parallelization for `4 ≤ m`.
+* `Cslib.Quantum.halveVerifier`: single-instance finite-dimensional round-halving step for
+  `4 ≤ m`.
 * `Cslib.Quantum.CompressedVReg`, `Cslib.Quantum.CompressedMReg`: verifier and message registers
   of the `3`-message compressed protocol.
-* `Cslib.Quantum.compressToThreeVerifier`: recursive `m`-to-`3` message parallelization for `1 ≤ m`.
+* `Cslib.Quantum.compressToThreeVerifier`: single-instance finite-dimensional iterated
+  round-halving verifier compressing `m` messages (`1 ≤ m`) to `3` messages.
 
 ## Main results
 
 * `Cslib.Quantum.halveVerifier_completeness`, `Cslib.Quantum.halveVerifier_soundness`:
-  completeness `(1 + c) / 2` and soundness `(1 + √s) / 2` for one halving step.
-* `Cslib.Quantum.kitaevWatrous_m_to_three`: general `m`-to-`3` parallelization preserving perfect
-  completeness `1` and bounding soundness by `1 - (1 - s) / m²`.
+  completeness `(1 + c) / 2` and soundness `(1 + √s) / 2` for one finite-dimensional halving step.
+* `Cslib.Quantum.kitaevWatrous_m_to_three`: single-instance finite-dimensional `m`-to-`3`
+  round-reduction step toward uniform `QIP(3) = QIP` (#12378), preserving perfect completeness `1`
+  and bounding soundness by `1 - (1 - s) / m²`.
 
 ## References
 
@@ -140,12 +146,18 @@ private theorem half_add_measureProb_le_one_add_sqrt_div_two
     have hp_prod : 0 ≤ p₁ * (1 - p₁) := mul_nonneg hp₁0 (by linarith)
     have hdiff : q - A ^ 2 =
         (Real.sqrt (q * (1 - q)) * (2 * p₁ - 1) - 2 * q * Real.sqrt (p₁ * (1 - p₁))) ^ 2 := by
-      have h1 : Real.sqrt (q * (1 - q)) ^ 2 = q * (1 - q) := Real.sq_sqrt hq_prod
-      have h2 : Real.sqrt (p₁ * (1 - p₁)) ^ 2 = p₁ * (1 - p₁) := Real.sq_sqrt hp_prod
-      simp only [A]
-      nlinarith [h1, h2]
-    nlinarith [sq_nonneg
-      (Real.sqrt (q * (1 - q)) * (2 * p₁ - 1) - 2 * q * Real.sqrt (p₁ * (1 - p₁)))]
+      set sq := Real.sqrt (q * (1 - q))
+      set sp := Real.sqrt (p₁ * (1 - p₁))
+      have h1 : sq ^ 2 = q * (1 - q) := Real.sq_sqrt hq_prod
+      have h2 : sp ^ 2 = p₁ * (1 - p₁) := Real.sq_sqrt hp_prod
+      dsimp only [A]
+      change q - (q * (2 * p₁ - 1) + 2 * sq * sp) ^ 2 = (sq * (2 * p₁ - 1) - 2 * q * sp) ^ 2
+      ring_nf
+      rw [h1, h2]
+      ring
+    have hnn := sq_nonneg
+      (Real.sqrt (q * (1 - q)) * (2 * p₁ - 1) - 2 * q * Real.sqrt (p₁ * (1 - p₁)))
+    linarith only [hdiff, hnn]
   have hA_le : A ≤ Real.sqrt q := by
     have hsq : A ^ 2 ≤ Real.sqrt q ^ 2 := by rw [Real.sq_sqrt hq0]; exact hA_sq
     exact le_of_sq_le_sq hsq (Real.sqrt_nonneg q)
@@ -157,8 +169,11 @@ private theorem half_add_measureProb_le_one_add_sqrt_div_two
 private theorem one_add_sqrt_div_two_le_one_sub_div_four {s : ℝ} (hs0 : 0 ≤ s) (hs1 : s ≤ 1) :
     (1 + Real.sqrt s) / 2 ≤ 1 - (1 - s) / 4 := by
   have hsq : Real.sqrt s ^ 2 = s := Real.sq_sqrt hs0
+  have hnn : 0 ≤ (1 - Real.sqrt s) ^ 2 := sq_nonneg _
+  have hexp : (1 - Real.sqrt s) ^ 2 = 1 - 2 * Real.sqrt s + s := by
+    rw [sub_sq, one_pow, mul_one, hsq]
   have _ := hs1
-  nlinarith [sq_nonneg (1 - Real.sqrt s)]
+  linarith only [hnn, hexp]
 
 end OverlapBound
 
@@ -566,8 +581,9 @@ private noncomputable def halveStepSucc (V : QIPVerifier m VReg MReg)
 /-- Extract the `ok` flag from `HalveVReg VReg`. -/
 private def halveVRegOk (s : HalveVReg VReg) : Bool := s.snd.fst
 
-/-- One step of Kitaev–Watrous parallelization ([KitaevWatrous2000], [Watrous2008]):
-reduces an `m`-message verifier (`4 ≤ m`) to a `halveMessages m`-message verifier. -/
+/-- Single-instance finite-dimensional round-halving verifier (an iterated-halving step toward
+#12378, distinct from the direct Figure 3 construction of [KitaevWatrous2000] §4): reduces a fixed
+`m`-message verifier (`4 ≤ m`) to a `halveMessages m`-message verifier. -/
 noncomputable def halveVerifier (V : QIPVerifier m VReg MReg) (hm : 4 ≤ m) :
     QIPVerifier (halveMessages m) (HalveVReg VReg) (HalveMReg VReg MReg) where
   v0 := (false, false, false, V.v0)
@@ -679,7 +695,7 @@ private theorem norm_halveMidVec {V : QIPVerifier m VReg MReg} {hm : 4 ≤ m}
     rw [hsplit]
     refine (Finset.sum_bij (fun x _ => emb x) ?_ ?_ ?_ ?_).symm
     · intro x _
-      simp [emb]
+      exact mem_filter.mpr ⟨mem_univ _, rfl, rfl⟩
     · intro x₁ _ x₂ _ h
       rcases x₁ with ⟨⟨b₁, v₁, m₁⟩, p₁⟩
       rcases x₂ with ⟨⟨b₂, v₂, m₂⟩, p₂⟩
@@ -1172,7 +1188,7 @@ private theorem measureProb_halveCoinSlice_false_ge_mid {V : QIPVerifier m VReg 
           (halveCoinSlice (Q.stateAfter k (Nat.le_of_succ_le ht_le)) false) {true}
         have hfilt : (univ.filter fun y : Bool × ((VReg × MReg) × HalvePBig VReg PReg) =>
             y.fst = true) = univ.filter fun y => y.fst ∈ ({true} : Finset Bool) := by
-          ext y; simp
+          ext y; simp only [mem_filter, mem_univ, true_and, mem_singleton]
         rw [hfilt, hpres, ← hfilt, ih hk_ge (Nat.le_of_succ_le ht_le)]
 
 private theorem halveCoinSlice_true_lt_r' {V : QIPVerifier m VReg MReg} {hm : 4 ≤ m}
@@ -1284,7 +1300,7 @@ private theorem honestHalveProver_norm_initState {V : QIPVerifier m VReg MReg} (
     rw [hsplit]
     refine (Finset.sum_bij (fun z _ => emb z) ?_ ?_ ?_ ?_).symm
     · intro z _
-      simp [emb]
+      exact mem_filter.mpr ⟨mem_univ _, rfl⟩
     · intro z₁ _ z₂ _ h
       rcases z₁ with ⟨⟨v₁, m₁⟩, p₁⟩
       rcases z₂ with ⟨⟨v₂, m₂⟩, p₂⟩
@@ -1463,7 +1479,7 @@ private theorem measureProb_embedHonest (V : QIPVerifier m VReg MReg) (mb : Bool
     split_ifs <;> simp
   rw [hsplit]
   refine (Finset.sum_bij (fun z _ => emb z) ?_ ?_ ?_ ?_).symm
-  · intro z _; simp [emb]
+  · intro z _; exact mem_filter.mpr ⟨mem_univ _, rfl, rfl, rfl⟩
   · intro z₁ _ z₂ _ h
     rcases z₁ with ⟨vm₁, p₁⟩
     rcases z₂ with ⟨vm₂, p₂⟩
@@ -1624,9 +1640,9 @@ private theorem halveVerifier_honest_acceptProb (V : QIPVerifier m VReg MReg) (h
     omega
   rw [h1, h2]
 
-/-- **Completeness of one Kitaev–Watrous halving step**: if `P` achieves acceptance probability at
-least `c` against `V`, then there exists a unitary prover on the same private register `PReg`
-achieving at least `(1 + c) / 2` against `halveVerifier V hm`. -/
+/-- Completeness of one single-instance finite-dimensional round-halving step toward #12378: if
+`P` achieves acceptance probability at least `c` against `V`, then there exists a unitary prover on
+the same private register `PReg` achieving at least `(1 + c) / 2` against `halveVerifier V hm`. -/
 theorem halveVerifier_completeness (V : QIPVerifier m VReg MReg) (hm : 4 ≤ m)
     (P : UnitaryProver V PReg) {c : ℝ} (hc : c ≤ P.acceptProb) :
     ∃ Q : UnitaryProver (halveVerifier V hm) PReg, (1 + c) / 2 ≤ Q.acceptProb := by
@@ -1919,8 +1935,8 @@ private theorem exists_prover_finalState_eq_protocolUnitary {V : QIPVerifier m V
               conv_rhs => rw [protocolUnitary, unitaryEquiv_mul, unitaryEquiv_mul]
     exact ⟨P, hstate_ge1 (m / 2) (by omega) le_rfl⟩
 
-/-- **Soundness of one Kitaev–Watrous halving step** ([KitaevWatrous2000], [Watrous2008]):
-if `qipUnitaryValue V ≤ s` (`0 ≤ s`), then `qipUnitaryValue (halveVerifier V hm) ≤ (1 + √s) / 2`. -/
+/-- Soundness of one single-instance finite-dimensional round-halving step toward #12378: if
+`qipUnitaryValue V ≤ s` (`0 ≤ s`), then `qipUnitaryValue (halveVerifier V hm) ≤ (1 + √s) / 2`. -/
 theorem halveVerifier_soundness (V : QIPVerifier m VReg MReg) (hm : 4 ≤ m)
     {s : ℝ} (hs : 0 ≤ s) (hV : qipUnitaryValue V ≤ s) :
     qipUnitaryValue (halveVerifier V hm) ≤ (1 + Real.sqrt s) / 2 := by
@@ -1963,7 +1979,8 @@ theorem halveVerifier_soundness (V : QIPVerifier m VReg MReg) (hm : 4 ≤ m)
       simpa only [y, LinearIsometryEquiv.inner_map_map] using hinner_sq
     have hy_prob : acceptProbVec V.acc y ≤ s := by
       obtain ⟨P_sim, hP_sim⟩ := exists_prover_finalState_eq_protocolUnitary (V := V) (by omega)
-        (simHalveTurns hm Q) hnorm_valid fun z hz => hsupp_valid z (by simpa [S_init] using hz)
+        (simHalveTurns hm Q) hnorm_valid fun z hz =>
+          hsupp_valid z (fun hmem => hz (mem_filter.mp hmem).2)
       change P_sim.finalState = y at hP_sim
       rw [← hP_sim]
       exact (acceptProb_le_qipUnitaryValue V P_sim).trans hV
@@ -2216,7 +2233,7 @@ private theorem acceptProbVec_padTwoEmbed (acc : Finset VReg) (m0 : MReg)
     split_ifs <;> simp
   rw [hsplit]
   refine (Finset.sum_bij (fun z _ => emb z) ?_ ?_ ?_ ?_).symm
-  · intro z _; simp [emb]
+  · intro z _; exact mem_filter.mpr ⟨mem_univ _, rfl⟩
   · intro z₁ _ z₂ _ h
     rcases z₁ with ⟨⟨v₁, m₁⟩, p₁⟩
     rcases z₂ with ⟨⟨v₂, m₂⟩, p₂⟩
@@ -2434,28 +2451,28 @@ private def IterHalveMReg (VReg MReg : Type u) : ℕ → Type u
 
 /-- `Fintype` instance builder for `IterHalveVReg`. -/
 @[instance_reducible]
-private def fintypeIterHalveVReg {VReg : Type u} [Fintype VReg] :
+private def fintypeIterHalveVReg {VReg : Type u} [inst : Fintype VReg] :
     (k : ℕ) → Fintype (IterHalveVReg VReg k)
-  | 0 => inferInstanceAs (Fintype VReg)
+  | 0 => inst
   | k + 1 => fintypeIterHalveVReg (VReg := HalveVReg VReg) k
 
 /-- `DecidableEq` instance builder for `IterHalveVReg`. -/
-private def decidableEqIterHalveVReg {VReg : Type u} [DecidableEq VReg] :
+private def decidableEqIterHalveVReg {VReg : Type u} [inst : DecidableEq VReg] :
     (k : ℕ) → DecidableEq (IterHalveVReg VReg k)
-  | 0 => inferInstanceAs (DecidableEq VReg)
+  | 0 => inst
   | k + 1 => decidableEqIterHalveVReg (VReg := HalveVReg VReg) k
 
 /-- `Fintype` instance builder for `IterHalveMReg`. -/
 @[instance_reducible]
 private def fintypeIterHalveMReg {VReg MReg : Type u} [Fintype VReg]
-    [Fintype MReg] : (k : ℕ) → Fintype (IterHalveMReg VReg MReg k)
-  | 0 => inferInstanceAs (Fintype MReg)
+    [inst : Fintype MReg] : (k : ℕ) → Fintype (IterHalveMReg VReg MReg k)
+  | 0 => inst
   | k + 1 => fintypeIterHalveMReg (VReg := HalveVReg VReg) (MReg := HalveMReg VReg MReg) k
 
 /-- `DecidableEq` instance builder for `IterHalveMReg`. -/
 private def decidableEqIterHalveMReg {VReg MReg : Type u} [DecidableEq VReg]
-    [DecidableEq MReg] : (k : ℕ) → DecidableEq (IterHalveMReg VReg MReg k)
-  | 0 => inferInstanceAs (DecidableEq MReg)
+    [inst : DecidableEq MReg] : (k : ℕ) → DecidableEq (IterHalveMReg VReg MReg k)
+  | 0 => inst
   | k + 1 => decidableEqIterHalveMReg (VReg := HalveVReg VReg) (MReg := HalveMReg VReg MReg) k
 
 private instance instFintypeIterHalveVReg {VReg : Type u} [Fintype VReg] {k : ℕ} :
@@ -2613,9 +2630,11 @@ noncomputable def instDecidableEqCompressedMReg {VReg MReg : Type u} [DecidableE
 
 attribute [instance] instDecidableEqCompressedMReg
 
-/-- **Kitaev–Watrous `m`-to-`3` parallelization verifier** ([KitaevWatrous2000],
-[Watrous2008]): for any `1 ≤ m`, reduces an `m`-message verifier to a `3`-message verifier by
-iterating `halveVerifier` down to `3` messages (or exact padding for `m ∈ {1, 2, 3}`). -/
+/-- Single-instance finite-dimensional `m`-to-`3` round-reduction verifier (an iterated-halving
+step toward uniform `QIP(3) = QIP` in #12378, distinct from the direct Figure 3 protocol of
+[KitaevWatrous2000] §4): for any `1 ≤ m`, reduces a fixed `m`-message verifier to a `3`-message
+verifier by iterating `halveVerifier` down to `3` messages (or exact padding for
+`m ∈ {1, 2, 3}`). -/
 noncomputable def compressToThreeVerifier :
     {m : ℕ} → {VReg MReg : Type u} →
     [Fintype VReg] → [DecidableEq VReg] → [Fintype MReg] → [DecidableEq MReg] →
@@ -2630,8 +2649,8 @@ noncomputable def compressToThreeVerifier :
         (halveMessages_iterate_halvingDepth (by omega))
         (fun _ hj => halveMessages_iterate_ge_four (by omega) hj)
 
-/-- **Kitaev–Watrous `m`-to-`3` completeness**: `compressToThreeVerifier` preserves the existence
-of a perfect-completeness unitary prover. -/
+/-- Single-instance completeness helper: `compressToThreeVerifier` preserves the existence of a
+perfect-completeness unitary prover. -/
 private theorem kitaevWatrous_m_to_three_completeness :
     ∀ {m : ℕ} {VReg MReg : Type u}
       [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [DecidableEq MReg]
@@ -2671,9 +2690,8 @@ private theorem kitaevWatrous_m_to_three_value_eq_one :
         (halveMessages_iterate_halvingDepth (by omega))
         (fun _ hj => halveMessages_iterate_ge_four (by omega) hj) hV
 
-/-- **Kitaev–Watrous `m`-to-`3` soundness**: for `1 ≤ m` and `s ∈ [0, 1]`, if
-`qipUnitaryValue V ≤ s`, then `qipUnitaryValue (compressToThreeVerifier V hm) ≤ 1 - (1 - s) / m²`.
--/
+/-- Single-instance soundness helper: for `1 ≤ m` and `s ∈ [0, 1]`, if `qipUnitaryValue V ≤ s`,
+then `qipUnitaryValue (compressToThreeVerifier V hm) ≤ 1 - (1 - s) / m²`. -/
 private theorem kitaevWatrous_m_to_three_soundness {m : ℕ} {VReg MReg : Type u}
     [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [DecidableEq MReg]
     (V : QIPVerifier m VReg MReg) (hm : 1 ≤ m) {s : ℝ} (hs0 : 0 ≤ s) (hs1 : s ≤ 1)
@@ -2681,8 +2699,7 @@ private theorem kitaevWatrous_m_to_three_soundness {m : ℕ} {VReg MReg : Type u
     qipUnitaryValue (compressToThreeVerifier V hm) ≤ 1 - (1 - s) / (m : ℝ) ^ 2 := by
   have hm_pos : (0 : ℝ) < (m : ℝ) ^ 2 := by positivity
   have hs_le_bound : s ≤ 1 - (1 - s) / (m : ℝ) ^ 2 := by
-    have hm1 : (1 : ℝ) ≤ (m : ℝ) ^ 2 := by
-      cast_nlinarith
+    have hm1 : (1 : ℝ) ≤ (m : ℝ) ^ 2 := one_le_pow₀ (Nat.one_le_cast.mpr hm)
     have hdiv : (1 - s) / (m : ℝ) ^ 2 ≤ 1 - s :=
       div_le_self (by linarith) hm1
     linarith
@@ -2711,10 +2728,11 @@ private theorem kitaevWatrous_m_to_three_soundness {m : ℕ} {VReg MReg : Type u
       refine hiter.trans ?_
       linarith
 
-/-- **Finite-dimensional Kitaev–Watrous `m`-to-`3` parallelization theorem** ([KitaevWatrous2000],
-[Watrous2008]): every finite-dimensional `m`-message quantum interactive proof verifier
-(`1 ≤ m`) compresses to a `3`-message verifier preserving perfect completeness `1` and bounding
-soundness `s ∈ [0, 1]` by `1 - (1 - s) / m²`. -/
+/-- Single-instance finite-dimensional `m`-to-`3` round-reduction step toward uniform
+`QIP(3) = QIP` (#12378; not the uniform complexity-class theorem of [KitaevWatrous2000] Theorem 4
+or [Watrous2008] Theorem 12): every fixed finite-dimensional `m`-message verifier (`1 ≤ m`)
+compresses via iterated halving to a `3`-message finite-dimensional verifier preserving perfect
+completeness `1` and bounding soundness `s ∈ [0, 1]` by `1 - (1 - s) / m²`. -/
 theorem kitaevWatrous_m_to_three {m : ℕ} {VReg MReg : Type u}
     [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [DecidableEq MReg]
     (V : QIPVerifier m VReg MReg) (hm : 1 ≤ m) :

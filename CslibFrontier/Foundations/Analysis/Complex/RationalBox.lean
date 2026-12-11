@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Data.Rat.Rounding
+public import CslibFrontier.Foundations.Data.Rat.Basic
 public import Mathlib.Analysis.Complex.Basic
 public import Mathlib.Data.Matrix.Mul
 import Mathlib.Tactic.Linarith

@@ -951,7 +951,7 @@ theorem segEnd_cons_succ {n : ℕ} {P : NBP ι α n} (v : Fin n) (e : Edge P)
 
 /-- Any walk from `u` to `v` can be greedily cut into segments each having `≤ d` reachable
 variables, separated by transition edges each crossing `d` from the previous checkpoint. -/
-private theorem exists_greedyCut [DecidableEq α] {m n : ℕ} (P : NBP (Fin m) α n) (d : ℕ) :
+theorem exists_greedyCut [DecidableEq α] {m n : ℕ} (P : NBP (Fin m) α n) (d : ℕ) :
     ∀ (L : ℕ) {u v : Fin n} (π : Walk P u v), π.length ≤ L →
       ∃ edges : List (Edge P),
         (∀ a : Fin (edges.length + 1),
@@ -1003,7 +1003,7 @@ private theorem exists_greedyCut [DecidableEq α] {m n : ℕ} (P : NBP (Fin m) �
 /-- Soundness of segment-and-transition reconstruction: if every transition edge in `edges` is
 active on `x` and every segment has an active walk on `x`, then `u` has an active walk to `v`
 on `x`. -/
-private theorem exists_active_walk_of_segments [DecidableEq α] {n : ℕ} (P : NBP ι α n)
+theorem exists_active_walk_of_segments [DecidableEq α] {n : ℕ} (P : NBP ι α n)
     (x : ι → α) :
     ∀ (edges : List (Edge P)) (u v : Fin n),
       (∀ e ∈ edges, e.on x = true) →
@@ -1081,7 +1081,7 @@ private theorem cutNode_chain_props {m n : ℕ} (P : NBP (Fin m) α n) (edges : 
 
 /-- A syntactic read-`k` greedy cut sequence has length strictly less than `4 * k ^ 2` and every
 variable appears in at most `k` segments. -/
-private theorem greedyCut_length_and_freq {m n k : ℕ} (P : NBP (Fin m) α n)
+theorem greedyCut_length_and_freq {m n k : ℕ} (P : NBP (Fin m) α n)
     (hk : 1 ≤ k) (hread : P.IsReadK k) (edges : List (Edge P))
     (hcross : ∀ a : Fin edges.length,
       m / (4 * k) < #(P.reachVars (segStart P.sourceNode edges a.castSucc) (edges[a.val]).head))
@@ -2193,6 +2193,7 @@ theorem blockRank_toSimpleGraph_pow_ge {m t s : ℕ} {D : Type*} [Fintype D] [No
       exact mul_nonneg (pow_nonneg G.spectralExpansion_nonneg _) (sq_nonneg _)
     · set P : ℝ := (#A : ℝ) * #B₁
       have hP_pos : 0 < P := by positivity
+      have : Nonempty (Fin m) := Fin.pos_iff_nonempty.1 (by exact_mod_cast hm_pos)
       have hmix := Gt.abs_card_interedges_sub_le_mul_sqrt A B₁
       rw [hinter, card_empty, Nat.cast_zero, zero_sub, abs_neg, Fintype.card_fin,
         abs_of_nonneg (by positivity)] at hmix

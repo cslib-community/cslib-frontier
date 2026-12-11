@@ -316,7 +316,7 @@ theorem realizes_gmPushSlabGen :
     obtain ⟨hdict, hslab, hb, hp_lt, hb_pos⟩ := h
     obtain ⟨hq, h0, htop, hownB, hownS, hbel, habv, hdir, hq_le, hp_le⟩ :=
       gmPushSlab_bounds (V := V) (h_space := h_space) ⟨hslab, hb, hp_lt, hb_pos⟩
-  all_goals dictSide
+    dictSide
 
 /-! ## Section 3: `gmUnlinkTopSlabProg`, `gmCompactSlabProg`, `gmPopSlabProg` -/
 
@@ -407,7 +407,8 @@ theorem gmUnlinkTopSlabProg_effect {U V w n_max h_space base b : ℕ}
     StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientState_bind,
     clientState_readGMProg, clientResult_readGMProg s hbel_idx_lt]
   repeat rw [StateTransitionSpec.clientState_bind]
-  rw [StateTransitionSpec.clientState_pure]
+  rw [StateTransitionSpec.clientState_pure, StateTransitionSpec.clientResult_bind,
+    StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_pure]
   refine ⟨rfl, GmFrame.effect hw
     ((gmFrame_writeGMProg hw htop_idx_lt s).trans (gmFrame_writeGMProg hw hq_idx_lt _)) ?_⟩
   rw [gmAt_writeGMProg hw hq_idx_lt hq1_val_lt, gmAt_writeGMProg hw htop_idx_lt (gmAt_lt ..)]
@@ -451,7 +452,7 @@ theorem realizes_gmUnlinkTopSlabGen :
     obtain ⟨hdict, hslab, hb, hq_pos, hb_pos⟩ := h
     obtain ⟨hq, htop, hbel, hq_le⟩ :=
       gmUnlinkTopSlab_bounds (V := V) (h_space := h_space) ⟨hslab, hb, hq_pos, hb_pos⟩
-  all_goals dictSide
+    dictSide
 
 /-- Pure first half of `gmCompactSlab` when `p_del < p_last`: updates the directory and top pointer
 of `b_last`. -/
@@ -681,7 +682,7 @@ theorem realizes_gmRelinkMovedSlabGen :
     obtain ⟨hdict, hinv⟩ := h
     obtain ⟨-, -, -, -, -, -, hb_pos⟩ := id hinv
     obtain ⟨hlast0, hlast1, hq, hdir, hs_next, htop⟩ := gmRelinkMovedSlab_bounds hb_pos hinv
-  all_goals dictSide
+    dictSide
 
 /-- Parameter-free `Memory.Prog` helper performing `gmLinkMovedNeighbors` for
 `d = (dp, ((base, p_del), p_last))`. -/
@@ -847,7 +848,7 @@ theorem realizes_gmLinkMovedNeighborsGen :
     obtain ⟨-, -, -, -, -, -, hb_pos⟩ := id hinv
     obtain ⟨hlast0, hlast1, hlast2, hlast3, hq, hbelow, hs_next, habove,
       hdel0, hdel1, hdel2, hdel3⟩ := gmLinkMovedNeighbors_bounds hb_pos hinv
-  all_goals dictSide
+    dictSide
 
 /-- Parameter-free `Memory.Prog` operation compacting the slab pool by relocating the metadata of
 `p_last = gm 0 - 1` into `p_del = d.2.2` (when `p_del < p_last`) and decrementing `gm 0`. -/
