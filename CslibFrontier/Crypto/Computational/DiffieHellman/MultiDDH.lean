@@ -1061,6 +1061,7 @@ def MultiDDH (setup : ℕ → PMF F.Desc) (secretCount pairCount : ℕ → ℕ) 
   Game.Indistinguishable (F.multiDDHRealGame setup secretCount pairCount)
     (F.multiDDHRandomGame setup secretCount pairCount) MultiDDHDistinguisher.IsPPT
 
+/-- Characterization of `MultiDDH` in terms of `Game.Indistinguishable`. -/
 @[simp] theorem multiDDH_iff (setup : ℕ → PMF F.Desc) (secretCount pairCount : ℕ → ℕ) :
     F.MultiDDH setup secretCount pairCount ↔
       Game.Indistinguishable (F.multiDDHRealGame setup secretCount pairCount)
