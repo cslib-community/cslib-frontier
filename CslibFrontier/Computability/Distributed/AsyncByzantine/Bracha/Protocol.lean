@@ -322,15 +322,10 @@ theorem brachaStep_recvFromPhase_eq_some (b : Bool) {j : P} {v : V}
 theorem brachaStep_recvFromPhase_of_none (b : Bool) {v : V}
     (h : st.recvFromPhase b src = none) :
     (brachaStep dealer t st src (.ofPhase b v)).nextState.recvFromPhase b src = some v := by
-  cases b with
-  | false =>
-    rw [brachaStep_recvFromPhase_eq]
+  rw [brachaStep_recvFromPhase_eq]
+  cases b <;> (
     dsimp only [BrachaState.recvFromPhase] at h
-    simp [BrachaMsg.ofPhase, h]
-  | true =>
-    rw [brachaStep_recvFromPhase_eq]
-    dsimp only [BrachaState.recvFromPhase] at h
-    simp [BrachaMsg.ofPhase, h]
+    simp [BrachaMsg.ofPhase, h])
 
 /-- Messages other than `BrachaMsg.ofPhase b v` leave `(phaseSenders b _ v).card` unchanged. -/
 theorem brachaStep_phaseSenders_card_eq (b : Bool) {v : V} (h : body ≠ .ofPhase b v) :
@@ -384,25 +379,18 @@ theorem brachaStep_phase_sat_none (b : Bool) {v : V} (hsr : st.sentReady = none)
       (phaseSenders b (brachaStep dealer t st src (.ofPhase b v)).nextState v).card) :
     phaseReadyThreshold (Fintype.card P) t b ≤ (phaseSenders b st v).card ∨
       (brachaStep dealer t st src (.ofPhase b v)).nextState.sentReady = some v := by
-  cases b with
-  | false =>
-    dsimp only [brachaStep, BrachaMsg.ofPhase, phaseReadyThreshold, phaseSenders,
-      BrachaState.recvFromPhase] at hcnt ⊢
-    by_cases h1 : (st.echoFrom src).isNone = true
-    · simp only [h1, ↓reduceIte] at hcnt ⊢
+  by_cases h1 : (st.recvFromPhase b src).isNone = true
+  · cases b <;> (
+      dsimp only [brachaStep, BrachaMsg.ofPhase, phaseReadyThreshold, phaseSenders,
+        BrachaState.recvFromPhase] at h1 hcnt ⊢
+      simp only [h1, ↓reduceIte] at hcnt ⊢
       split_ifs at hcnt ⊢ with h2
-      exacts [Or.inr rfl, absurd ⟨hcnt, by simp [hsr]⟩ h2]
-    · simp only [h1, Bool.false_eq_true, ↓reduceIte] at hcnt
-      exact Or.inl hcnt
-  | true =>
-    dsimp only [brachaStep, BrachaMsg.ofPhase, phaseReadyThreshold, phaseSenders,
-      BrachaState.recvFromPhase] at hcnt ⊢
-    by_cases h1 : (st.readyFrom src).isNone = true
-    · simp only [h1, ↓reduceIte] at hcnt ⊢
-      split_ifs at hcnt ⊢ with h2
-      exacts [Or.inr rfl, absurd ⟨hcnt, by simp [hsr]⟩ h2]
-    · simp only [h1, Bool.false_eq_true, ↓reduceIte] at hcnt
-      exact Or.inl hcnt
+      exacts [Or.inr rfl, absurd ⟨hcnt, by simp [hsr]⟩ h2])
+  · cases b <;> (
+      dsimp only [brachaStep, BrachaMsg.ofPhase, phaseReadyThreshold, phaseSenders,
+        BrachaState.recvFromPhase] at h1 hcnt ⊢
+      simp only [h1, Bool.false_eq_true, ↓reduceIte] at hcnt
+      exact Or.inl hcnt)
 
 /-- Crossing `2 * t + 1` ready senders upon receiving `.ready v` either already held beforehand or
 delivers `some v`. -/

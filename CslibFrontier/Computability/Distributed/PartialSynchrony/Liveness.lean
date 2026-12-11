@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Distributed.PartialSynchrony.Basic
 public import CslibFrontier.Computability.Distributed.PartialSynchrony.Impossibility
 public import CslibFrontier.Computability.Distributed.PartialSynchrony.Termination
 import Mathlib.Data.Fintype.EquivFin

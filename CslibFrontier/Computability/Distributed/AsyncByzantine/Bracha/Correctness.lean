@@ -452,7 +452,7 @@ private lemma brachaInv_recvCore (hF : F.card ≤ t)
           rcases hspec with ⟨_, hsame⟩ | ⟨b', _, ho, _, hs, hother⟩
           · exact absurd ((hsame b).symm.trans hnew) hold
           · cases hbb : (b == b')
-            · have hne : b = !b' := by cases b <;> cases b' <;> simp_all
+            · have hne : b = !b' := by cases b <;> cases b' <;> simp at hbb ⊢
               rw [hne] at hnew hold
               exact absurd (hother.symm.trans hnew) hold
             · obtain rfl : b = b' := eq_of_beq hbb

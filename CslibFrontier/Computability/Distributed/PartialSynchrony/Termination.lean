@@ -7,8 +7,10 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Distributed.PartialSynchrony.Basic
+public import CslibFrontier.Computability.Distributed.PartialSynchrony.ByzantineProtocol
+public import CslibFrontier.Computability.Distributed.PartialSynchrony.OmissionSafety
 public import CslibFrontier.Computability.Distributed.RoundRobin
+import CslibFrontier.Computability.Distributed.PartialSynchrony.ByzantineSafety
 import CslibFrontier.Tactic.FinsetCard
 
 /-!
@@ -232,9 +234,8 @@ private theorem subround1_certStatus_relay {F : Finset P}
   exact ⟨⟨j₀, (Finset.mem_filter.1 (hS_sub hj₀)).2⟩, hS_card.trans (Finset.card_le_card hS_sub)⟩
 
 private lemma mod_div_of_lt {m v k : ℕ} (hk : k < m) :
-    (m * v + k) % m = k ∧ (m * v + k) / m = v :=
-  ⟨by rw [Nat.mul_add_mod, Nat.mod_eq_of_lt hk],
-   by rw [Nat.mul_add_div (Nat.zero_lt_of_lt hk), Nat.div_eq_of_lt hk, Nat.add_zero]⟩
+    (m * v + k) % m = k ∧ (m * v + k) / m = v := by
+  simp [Nat.mod_eq_of_lt hk, Nat.mul_add_div (Nat.zero_lt_of_lt hk), Nat.div_eq_of_lt hk]
 
 private lemma deliver_of_view_sync {P : Type*} {F : Finset P} {deliver : ℕ → P → P → Bool}
     {m vStar k : ℕ}
@@ -306,8 +307,10 @@ theorem byzQuorum_terminates_in_honest_view {F : Finset P}
               List.mem_flatMap, decide_eq_true_eq, certSupportCount, hbv_lt, ↓reduceIte,
               length_filter_dedup_eq_card hprocs]
             refine ⟨⟨j₀, hprocs j₀, ?_⟩, hcard_i⟩
-            cases hex : extractCertStatus (byzIncoming procs leader t F deliver adv x
-                (6 * vStar + 1) i j₀) <;> simp_all
+            rcases hex : extractCertStatus (byzIncoming procs leader t F deliver adv x
+                (6 * vStar + 1) i j₀) with _ | ⟨_, _⟩
+            · simp only [hex, Bool.false_eq_true] at hj₀
+            · simpa only [hex, Option.map_some, Option.getD_some, decide_eq_true_eq] using hj₀
           cases hilk : (st (6 * vStar) i).locked with
           | none => simp [acceptsProposal, hlk_2_eq_0 i, hilk, hbest_vc]
           | some lk =>
