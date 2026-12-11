@@ -62,12 +62,14 @@ extending its instance encoding to raw words. The extension only has to agree on
 private theorem npWithOracle_subset_pWithOracle
     (h : NPWithOracle O encBits ⊆ PWithOracle O encBits) :
     NPWithOracle O enc ⊆ PWithOracle O enc := by
-  rintro L ⟨p, V, hV, hL⟩
+  intro L hL
+  obtain ⟨p, V, hV, hL⟩ := mem_NPWithOracle.1 hL
   obtain ⟨W, hW, hWV⟩ := hV.exists_bool_extension
   let B : Set (List Bool) := {u | ∃ w : List Bool, w.length = p.eval u.length ∧
     W (encProd encBits encBits (u, w)) = true}
   have hB : B ∈ NPWithOracle O encBits :=
-    ⟨p, _, hW.preprocess (ComputableInPolyTime.of_eq fun _ => rfl), fun _ => Iff.rfl⟩
+    mem_NPWithOracle.2
+      ⟨p, _, hW.preprocess (ComputableInPolyTime.of_eq fun _ => rfl), fun _ => Iff.rfl⟩
   refine PolyTimeReducible.mem_PWithOracle
     ⟨enc, ComputableInPolyTime.of_eq fun _ => rfl, fun a => ?_⟩ (h hB)
   rw [hL a]
@@ -89,12 +91,12 @@ private theorem pWithOracle_of_alternatingVerifier
     cases q with
     | true =>
       obtain ⟨W, hW, hBW⟩ := hdec
-      exact npWithOracle_subset_pWithOracle h
+      exact npWithOracle_subset_pWithOracle h <| mem_NPWithOracle.2
         ⟨p, W, hW, fun a => (hLB a).trans
           (exists_congr fun w => and_congr_right fun _ => hBW (a, w))⟩
     | false =>
       obtain ⟨W, hW, hBW⟩ := compl_mem_PWithOracle hdec
-      have hc : Lᶜ ∈ NPWithOracle O enc := ⟨p, W, hW, fun a => by
+      have hc : Lᶜ ∈ NPWithOracle O enc := mem_NPWithOracle.2 ⟨p, W, hW, fun a => by
         simp only [Set.mem_compl_iff, hLB a, Bool.false_eq_true, ↓reduceIte,
           not_forall, exists_prop]
         exact exists_congr fun w => and_congr_right fun _ => hBW (a, w)⟩

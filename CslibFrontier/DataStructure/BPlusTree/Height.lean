@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.BPlusTree.Basic
 public import Mathlib.Data.Nat.Log
-import Mathlib.Algebra.Order.BigOperators.Group.List
+import CslibFrontier.Foundations.Data.List.SumBounds
 import Mathlib.Tactic.Ring
 
 /-!
@@ -57,9 +57,8 @@ variable {α : Type*} {β : Type*} {t : ℕ} {tr : BPlusTree α β}
 theorem le_size_node {first : BPlusTree α β} {rest : List (Branch α β)} {n : ℕ}
     (h₁ : n ≤ first.size) (h₂ : ∀ e ∈ rest, n ≤ e.child.size) :
     (rest.length + 1) * n ≤ (node first rest).size := by
-  have hs :=
-    (rest.map fun e => e.child.size).length_nsmul_le_sum n (List.forall_mem_map.2 h₂)
-  rw [List.length_map, Nat.nsmul_eq_mul] at hs
+  have hs : rest.length * n ≤ (rest.map fun e => e.child.size).sum :=
+    List.length_mul_le_sum_map h₂
   rw [size_node, Nat.add_mul, Nat.one_mul]
   omega
 

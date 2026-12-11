@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.WordRAM.Realization.Wire
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Frame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Internal
 import CslibFrontier.Foundations.Data.Nat.Div
@@ -35,7 +36,8 @@ fast-mode control predicates on `FastMemRep`:
 
 ## Main results
 
-* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.writeHdrProg_fastStep`,
+* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizes_readHdr_const`,
+  `realizes_writeHdr_val`, `realizes_writeHdr_const`, `writeHdrProg_fastStep`,
   `writeBktFieldGenProg_fastStep`, `pushDirtyBucketGenProg_fastStep`, `inLiveTreeProg_spec`,
   `readRebActiveBGenProg_spec`, `readLiveSaltIdxGenProg_spec`.
 -/
@@ -73,6 +75,14 @@ theorem realizes_readHdr :
   unfold readHdrProg
   realize
   exact h
+
+/-- `Realizes .exact` certificate for reading header slot `hdrOff` at a wired `base`. -/
+theorem realizes_readHdr_const {ε : Type} [WordEncoding ε] {base : ε → ℕ}
+    (wBase : Wire base) (hdrOff : ℕ) :
+    Realizes .exact (fun e => readHdrProg (base e, hdrOff))
+      WordEncoding.encode WordEncoding.encode
+      (fun w e _ => Fits w hdrOff ∧ Fits w (base e + hdrOff)) (fun _ _ => 0) :=
+  wBase.appConst hdrOff realizes_readHdr
 
 theorem readHdrProg_spec {w F base hdrOff : ℕ} {s : Memory.State}
     (ha : base + hdrOff < F) :
@@ -112,6 +122,26 @@ theorem realizes_writeHdr :
   realize
   rcases d with ⟨⟨base, hdrOff⟩, _⟩
   exact h
+
+/-- `Realizes .exact` certificate for writing a wired `val` into header slot `off` at `base`. -/
+theorem realizes_writeHdr_val {ε : Type} [WordEncoding ε] {base val : ε → ℕ}
+    (wBase : Wire base) (off : ℕ) (wVal : Wire val) :
+    Realizes .exact (fun e => writeHdrProg ((base e, off), val e))
+      WordEncoding.encode WordEncoding.encode
+      (fun w e _ => Fits w off ∧ Fits w (base e + off)) (fun _ _ => 0) :=
+  ((Wire.pureConst off).bind₀
+    ((((wBase.comp .fst).prod .snd).prod (wVal.comp .fst)).realizes realizes_writeHdr)).consequence
+    (fun _ _ _ _ _ h => h) (fun _ _ => le_rfl)
+
+/-- `Realizes .exact` certificate for writing a constant `val` into header slot `off` at `base`. -/
+theorem realizes_writeHdr_const {ε : Type} [WordEncoding ε] {base : ε → ℕ}
+    (wBase : Wire base) (off val : ℕ) :
+    Realizes .exact (fun e => writeHdrProg ((base e, off), val))
+      WordEncoding.encode WordEncoding.encode
+      (fun w e _ => Fits w val ∧ Fits w off ∧ Fits w (base e + off)) (fun _ _ => 0) :=
+  ((Wire.pureConst val).bind₀
+    (realizes_writeHdr_val (wBase.comp .fst) off .snd)).consequence
+    (fun _ _ _ _ _ h => h) (fun _ _ => le_rfl)
 
 /-- Update `FastState` on a single header slot `hdrOff ∈ {1 .. 11}`. -/
 @[expose] def updateFastHdr (fs : FastState) (hdrOff val : ℕ) : FastState :=

@@ -10,7 +10,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.MvPolynomial.CoeffNorm1
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffNorm1
 public import Mathlib.Algebra.Polynomial.AlgebraMap
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
+import CslibFrontier.Tactic.TotalDegree
 
 /-!
 # Bounds for evaluating a polynomial at a multivariate polynomial
@@ -32,9 +32,8 @@ theorem totalDegree_aeval_mvPolynomial_le {ι R : Type*} [CommRing R]
     (p : Polynomial R) (v : MvPolynomial ι R) :
     (aeval v p).totalDegree ≤ p.natDegree * v.totalDegree := by
   rw [aeval_def, MvPolynomial.algebraMap_eq, eval₂_eq_sum, sum_def]
-  exact MvPolynomial.totalDegree_finsetSum_le fun i hi =>
-    (MvPolynomial.totalDegree_C_mul_le ..).trans <| (MvPolynomial.totalDegree_pow ..).trans
-      (Nat.mul_le_mul_right _ (le_natDegree_of_mem_supp i hi))
+  total_degree
+  exact Nat.mul_le_mul_right _ (le_natDegree_of_mem_supp _ ‹_›)
 
 /-- Evaluating an integer polynomial at a multivariate polynomial of coefficient norm at most
 `M` costs a factor of at most `M ^ p.natDegree` in coefficient norm, for `M ≥ 1`. -/

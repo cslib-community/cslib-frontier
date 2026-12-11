@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.Derandomization
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Data.Nat.Factorial
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Size of the greedy design under the parameters of Arora and Barak
@@ -110,7 +111,6 @@ theorem natCeil_rpow_le_length_greedyMasks {ℓ n d : ℕ} (hdn : d < n)
     exact_mod_cast two_pow_succ_le_length_greedyMasks hdn hℓ
   refine Nat.ceil_le.2 (le_trans ?_ h')
   rw [Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast]
-  have := Nat.cast_nonneg (α := ℝ) d
-  exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (by push_cast; linarith)
+  exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (by cast_linarith)
 
 end Cslib.Crypto.PRG.NisanWigderson

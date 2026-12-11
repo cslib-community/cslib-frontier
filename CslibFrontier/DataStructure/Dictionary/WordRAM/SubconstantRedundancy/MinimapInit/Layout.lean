@@ -28,10 +28,15 @@ initialization stages.
   descriptor for shared minimap `powK` and `chooseTab` initialization.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.encMinimapInitEnv`: faithful
   16-word embedding for `WordEncoding MinimapInitEnv`.
-* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInitEnv.writeRegion`: word
-  footprint modified during `powK` and `chooseTab` initialization.
+* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapElemEnv`: 18-word layout
+  descriptor extending `MinimapInitEnv` with `idBits` and `elemOff`.
+* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.encMinimapElemEnv`: faithful
+  18-word embedding for `WordEncoding MinimapElemEnv`.
+* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInitEnv.writeRegion`:
+  conservative word range covering the allocated shared-table and `chooseTab` bitstream.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInitEnv.Valid`: parameter,
-  bit-width, and slice-disjointness validity predicate extending `MinimapTablesCtx.Valid`.
+  bit-width, and slice-disjointness validity predicate extending `MinimapTablesCtx.Valid`, with
+  `MinimapInitEnv.Valid.chooseUn_lt_pow_w`.
 
 ## References
 
@@ -78,15 +83,35 @@ word_enc_structure encMinimapInitEnv : MinimapInitEnv where
 
 instance : WordEncoding MinimapInitEnv := ⟨16, encMinimapInitEnv⟩
 
+/-- Runtime descriptor extending `MinimapInitEnv` with element identifier width `idBits` and
+`elemTab` offset `elemOff` for Stage 3 (`initElemProg`). -/
+structure MinimapElemEnv where
+  /-- Shared `powK` and `chooseTab` initialization environment (`16` words). -/
+  base : MinimapInitEnv
+  /-- Element identifier bit width `idBits` (`uLeaf ≤ 2 ^ idBits`, `idBits ≤ w`). -/
+  idBits : ℕ
+  /-- Bit offset of the unranked element table `elemTab`. -/
+  elemOff : ℕ
+  deriving DecidableEq
+
+/-- Faithful 18-word encoding of `MinimapElemEnv`. -/
+word_enc_structure encMinimapElemEnv : MinimapElemEnv where
+  base : encMinimapInitEnv, idBits : wordWords, elemOff : wordWords
+
+instance : WordEncoding MinimapElemEnv := ⟨18, encMinimapElemEnv⟩
+
 /-- End bit offset of the persistent Pascal table `chooseTab`. -/
 @[expose] def MinimapInitEnv.chooseEndBit (env : MinimapInitEnv) : ℕ :=
   env.chooseOff + (env.ctx.env.uLeaf + 1) * (env.ctx.env.nLeaf + 1) * env.ctx.layout.subBits
 
-/-- Highest bit offset touched by shared `powK` and `chooseTab` initialization. -/
+/-- Conservative upper bit bound in the allocated bitstream covering both `[mmTabBitOff,
+mmTablesEndOff)` and `[chooseOff, chooseEndBit)`. -/
 @[expose] def MinimapInitEnv.writeEndBit (env : MinimapInitEnv) : ℕ :=
   max (mmTablesEndOff env.ctx.env env.ctx.layout) env.chooseEndBit
 
-/-- Word footprint modified during shared `powK` and `chooseTab` initialization. -/
+/-- Conservative word range `[streamBase, streamBase + packedWords env.writeEndBit 1 w)` covering
+the allocated shared-table and `chooseTab` bitstream (a superset of the words actually written by
+`initPowKProg` and `initChooseProg`). -/
 @[expose] def MinimapInitEnv.writeRegion (env : MinimapInitEnv) : Set ℕ :=
   Set.Ico env.ctx.env.streamBase
     (env.ctx.env.streamBase + packedWords env.writeEndBit 1 env.ctx.env.w)
@@ -108,7 +133,7 @@ structure MinimapInitEnv.Valid (env : MinimapInitEnv) (X : ℕ) (frontier : ℕ)
   tables_choose_disjoint :
     DisjointIntervals env.ctx.env.mmTabBitOff (mmTablesEndOff env.ctx.env env.ctx.layout)
       env.chooseOff env.chooseEndBit
-  /-- Total bit length fits in a machine word. -/
+  /-- Conservative bit-length upper bound fits in a machine word. -/
   writeEndBit_fits : Fits env.ctx.env.w env.writeEndBit
   /-- Allocated bitstream words lie strictly below `frontier`. -/
   frontier_le : env.ctx.env.streamBase + packedWords env.writeEndBit 1 env.ctx.env.w ≤ frontier
@@ -138,6 +163,11 @@ private theorem MinimapInitEnv.Valid.chooseUn_ge_two {env : MinimapInitEnv} {X f
     omega)
   rw [Nat.choose_one_right] at h3
   omega
+
+/-- Subset count `chooseUn` fits strictly in a `w`-bit machine word. -/
+theorem MinimapInitEnv.Valid.chooseUn_lt_pow_w {env : MinimapInitEnv} {X fr : ℕ}
+    (hv : env.Valid X fr) : env.chooseUn < 2 ^ env.ctx.env.w :=
+  hv.chooseUn_lt_pow.trans_le (Nat.pow_le_pow_right two_pos hv.subBits_le_w)
 
 /-- Subset index width `subBits` is positive under `MinimapInitEnv.Valid`. -/
 theorem MinimapInitEnv.Valid.subBits_pos {env : MinimapInitEnv} {X fr : ℕ}

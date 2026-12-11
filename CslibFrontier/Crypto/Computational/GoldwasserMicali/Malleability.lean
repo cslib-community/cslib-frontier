@@ -12,7 +12,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.CCA.Interleaved
 public import CslibFrontier.Crypto.Computational.Encryption.CCA.Malleability
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Goldwasser–Micali encryption is not CCA secure
@@ -87,10 +87,8 @@ rejects and returns `decrypt sk ct`. -/
 theorem computableInPolyTime_flipCiphertext :
     ComputableInPolyTime (fun ⟨pk, ct⟩ => flipCiphertext pk ct) (encProd encBits encBits)
       encBits := by
-  have hpk := ComputableInPolyTime.fst encBits encBits
-  have hct := ComputableInPolyTime.snd encBits encBits
-  exact computableInPolyTime_mulCiphertexts.comp
-    (hpk.prod (hct.prod (ComputableInPolyTime.dropDelimited.comp hpk)))
+  have _ := computableInPolyTime_mulCiphertexts
+  realize_ppt [flipCiphertext]
 
 /-- **Flipping negates the plaintext**: for a valid key description `k`, every ciphertext in the
 support of `encrypt n ⟨N, z⟩ m` flips to a ciphertext that decrypts to `!m`. -/

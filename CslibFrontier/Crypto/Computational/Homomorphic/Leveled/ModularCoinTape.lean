@@ -9,12 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.ZeroCoinTape
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GuessOverhead
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.BitString.UniformSplit
 import CslibFrontier.Tactic.GameHop
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -193,13 +191,11 @@ including arbitrary malformed words. The small allocated seed law separately req
     ComputableInPolyTime (fun a => modLeveledGuessCoins evaluateChoose evaluateEncrypt evaluateGuess
       (n a) (capacity (n a)) (encCoins (n a)) (chooseCoins (n a)) (guessCoins (n a))
         (state a) (challenge a) (tape a)) input encBool := by
-  have hlink (bit : Bool) := Scheme.computableInPolyTime_modLinkGuessCoins hchoose hencrypt hguess
+  have _ (bit : Bool) := Scheme.computableInPolyTime_modLinkGuessCoins hchoose hencrypt hguess
     bit hchooseCoins hencCoins hcapacity hn
-    (by fun_prop : ComputableInPolyTime (fun a => (state a).tail.tail) input encBits)
+    (by realize_ppt : ComputableInPolyTime (fun a => (state a).tail.tail) input encBits)
     hchallenge htape
-  unfold modLeveledGuessCoins
-  exact .ite (by fun_prop) (.ite (by fun_prop) (.const _) (by polytime))
-    (.ite (by fun_prop) (hlink true) (hlink false))
+  realize_ppt [modLeveledGuessCoins]
 
 /-- Replay the actual modular selector and the selected branch. Link branches use a prefix
 of the common payload; zero-link branches discard the three selector blocks. No ideal uniform
@@ -287,7 +283,6 @@ theorem eval_modLeveledAdversary_choose_eq_map_coins (E : Scheme)
       ← BitString.uniformList_drop (3 * coins n) zeroCoins, PMF.map_comp]
     rfl
 
-attribute [local fun_prop] ComputableInPolyTime.binary_mod' in
 /-- The original modular dispatch is native polynomial time using binary remainders and
 unary caps. The zero-link callback supplies its own already-certified actual replay. -/
 @[fun_prop] theorem computableInPolyTime_modLeveledChooseCoins
@@ -309,6 +304,6 @@ unary caps. The zero-link callback supplies its own already-certified actual rep
     ComputableInPolyTime (fun a => modLeveledChooseCoins evaluateKey evaluateZero (n a)
       (indexCoins a) (depth a) (capacity a) (keyCoins a) (challengePk a) (tape a))
       input (Encryption.encChoiceOut encBool) := by
-  polytime [modLeveledChooseCoins, tagLeveledChoice, swapLeveledChoice, rejectLeveledChoice]
+  realize_ppt [modLeveledChooseCoins, tagLeveledChoice, swapLeveledChoice, rejectLeveledChoice]
 
 end Cslib.Crypto.Homomorphic.Leveled

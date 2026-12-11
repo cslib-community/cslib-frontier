@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.BlindSchnorr
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Languages.Probabilistic.Norm
 
 /-!
@@ -156,14 +157,8 @@ theorem advantage_blindness_eq_one_of_proj
       blindChallenge (H n₀) (g n₀) (pk n₀) 0 (m₁ n₀) bf = 1 := by
     intro bf
     simp [blindChallenge, hH, cancelChallengeHash, blindNonce, hsmul_g, hsmul_pk]
-  have hfalse :
-      blindnessExp g H pk m₀ m₁ false (challengeBitAdversary G q) n₀ = PMF.pure false := by
-    simp only [blindnessExp, blindnessGame, blindnessView, challengeBitAdversary, pmf_norm,
-      Bool.false_eq_true, ↓reduceIte, hc0, decide_eq_false hne1.symm, PMF.bind_const]
-  have htrue : blindnessExp g H pk m₀ m₁ true (challengeBitAdversary G q) n₀ = PMF.pure true := by
-    simp only [blindnessExp, blindnessGame, blindnessView, challengeBitAdversary, pmf_norm,
-      ↓reduceIte, hc1, decide_true, PMF.bind_const]
-  rw [hfalse, htrue, Game.advantage_pure_false_left, Game.succProbability, PMF.pure_apply]
-  simp
+  simp only [blindnessExp, blindnessGame, blindnessView, challengeBitAdversary, pmf_norm,
+    Bool.false_eq_true, ↓reduceIte, hc0, hc1, decide_eq_false hne1.symm, decide_true,
+    PMF.bind_const, Game.advantage_pure_of_ne Bool.false_ne_true]
 
 end Cslib.Crypto.Protocols.BlindSchnorr

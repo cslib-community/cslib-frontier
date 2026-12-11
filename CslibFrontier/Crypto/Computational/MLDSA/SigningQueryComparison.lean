@@ -14,6 +14,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Foundations.Quantum.POVM.Mixture
 import CslibFrontier.Foundations.Quantum.Measurement.Classical
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Comparing coherent SHAKE access in a signed ML-DSA game
@@ -177,8 +178,7 @@ private theorem gap_step {u v w h B : ℝ} (n : ℕ) (hB : 0 ≤ B)
   | zero =>
     simp only [Nat.cast_zero, mul_zero, zero_mul] at rest
     obtain rfl : v = w := by nlinarith [sq_nonneg (v - w)]
-    push_cast
-    linarith
+    cast_linarith
   | succ n =>
     push_cast at rest ⊢
     apply le_of_mul_le_mul_left _ (show (0 : ℝ) < (n : ℝ) + 1 by positivity)

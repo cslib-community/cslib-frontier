@@ -12,10 +12,10 @@ public import CslibFrontier.Logics.Propositional.Algebraic.Nullstellensatz.Proof
 public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.Algebra.Order.Ring.Defs
 public import Mathlib.Algebra.Module.LinearMap.Defs
+import CslibFrontier.Foundations.Data.List.SumBounds
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.MvPolynomial.CommRing
-import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -225,8 +225,7 @@ theorem not_refutableInDegree [IsStrictOrderedRing R] (E : PseudoExpectation F d
     Finset.sum_eq_zero fun i _ => E.map_mul_eq_zero _ (List.get_mem F i) _ (r.totalDegree_mul_le i),
     zero_add] at h
   have h2 : 0 ≤ (r.squares.map (E.toLinearMap ∘ fun p => C p.1 * p.2 ^ 2)).sum :=
-    List.sum_nonneg fun x hx => by
-      obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hx
+    List.sum_map_nonneg fun p hp => by
       rw [Function.comp_apply, C_mul', map_smul, smul_eq_mul]
       exact mul_nonneg (r.weight_nonneg p hp) (E.map_sq_nonneg _ (r.two_mul_totalDegree_le p hp))
   linarith [zero_lt_one (α := R)]

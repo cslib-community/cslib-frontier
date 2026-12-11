@@ -93,12 +93,12 @@ the minimum cut weight `λ(u, parent u)` ([Gusfield1990]). -/
 theorem vget_gusfieldOutput_weight (hW : IsMultigraph W)
     (hC : ∀ s t, s ≠ t → IsMinCutBetween (cutWeight W) s t (C s t))
     (hval : ∀ s t, s ≠ t → val s t = cutWeight W (C s t)) (r : Fin n) {u : Fin n} (hu : u ≠ r) :
-    vget (gusfieldOutput C val r).weight u =
+    ↑(vget (gusfieldOutput C val r).weight u) =
       minCutBetween W u (vget (gusfieldOutput C val r).parent u) := by
   rw [vget_gusfieldOutput_weight_eq, vget_gusfieldOutput_parent]
   obtain ⟨hcut, hw⟩ := (gusfieldWithWeights_spec (cutWeight_compl' hW) (isSubmodular_cutWeight W)
     hC hval r 0 (List.nodup_finRange n) fun x _ => List.mem_finRange x).2.2.2 u hu
-  exact hw.trans ((isMinCutBetween_cutWeight_iff W).mp hcut).2.2
+  exact (congrArg Nat.cast hw).trans ((isMinCutBetween_cutWeight_iff W).mp hcut).2.2
 
 /-! ### The push–relabel oracle -/
 
@@ -131,7 +131,7 @@ theorem isGomoryHuTree_pushRelabelGomoryHu (hW : IsMultigraph W) (r : Fin n) :
 
 theorem vget_pushRelabelGomoryHu_weight (hW : IsMultigraph W) (r : Fin n) {u : Fin n}
     (hu : u ≠ r) :
-    vget (pushRelabelGomoryHu W r).weight u =
+    ↑(vget (pushRelabelGomoryHu W r).weight u) =
       minCutBetween W u (vget (pushRelabelGomoryHu W r).parent u) :=
   vget_gusfieldOutput_weight hW (fun _ _ => isMinCutBetween_pushRelabelCut)
     (fun _ _ => pushRelabelValue_eq_cutWeight) r hu
@@ -166,7 +166,7 @@ theorem isGomoryHuTree_dinitzGomoryHu (hW : IsMultigraph W) (r : Fin n) :
     (fun _ _ => dinitzValue_eq_cutWeight) r
 
 theorem vget_dinitzGomoryHu_weight (hW : IsMultigraph W) (r : Fin n) {u : Fin n} (hu : u ≠ r) :
-    vget (dinitzGomoryHu W r).weight u =
+    ↑(vget (dinitzGomoryHu W r).weight u) =
       minCutBetween W u (vget (dinitzGomoryHu W r).parent u) :=
   vget_gusfieldOutput_weight hW (fun _ _ => isMinCutBetween_dinitzCut)
     (fun _ _ => dinitzValue_eq_cutWeight) r hu

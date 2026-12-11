@@ -22,7 +22,10 @@ Non-vacuous strict-`module` checks for
   `collision_isIndPoly_lower_bound` and `d = 0` impossibility;
 * a concrete non-vacuous `n = 2, T = 2` `runValue` collision distinguisher witnessing
   `collision_query_lower_bound` and `collision_query_lower_bound_measureOut`, plus `T = 0`
-  impossibility.
+  impossibility;
+* birthday-paradox embedding counts (`IsTwoToOne.card_injective_comp` at `k = 2` and `k = 3` on
+  `Fin 4`) and `IsIndPolyMap` closure under constants, sums, expectations, and arbitrary
+  pre- and post-composition (`IsIndPolyMap.comp`).
 -/
 
 public section
@@ -30,7 +33,7 @@ public section
 namespace CslibFrontierTests.QuantumCollisionLowerBound
 
 open Cslib.Quantum
-open scoped Cslib.Probability.PMF
+open scoped BigOperators Cslib.Probability.PMF
 
 /-! ### Concrete `1`-to-`1` and `2`-to-`1` witnesses on `Fin 4` -/
 
@@ -256,5 +259,29 @@ theorem witness_collision_zero_query_impossible {V W : Type*} [Fintype V] [Finty
   rintro ⟨h1, h2⟩
   have h := collision_query_lower_bound (n := 2) ⟨1, rfl⟩ step U hψ₀ 0 S h1 h2
   omega
+
+/-- Birthday-paradox embedding count for `halfFin4` (`N = 4`) both within (`k = 2`, count `8`)
+and above (`k = 3`, count `0`) the `2 * k ≤ N` threshold. -/
+theorem witness_card_injective_comp_twoToOne :
+    (Finset.univ.filter fun e : Fin 2 ↪ Fin 4 => Function.Injective (halfFin4 ∘ e)).card = 8 ∧
+    (Finset.univ.filter fun e : Fin 3 ↪ Fin 4 => Function.Injective (halfFin4 ∘ e)).card = 0 := by
+  refine ⟨?_, ?_⟩
+  · rw [halfFin4_isTwoToOne.card_injective_comp]
+    decide
+  · rw [halfFin4_isTwoToOne.card_injective_comp]
+    decide
+
+/-- Closure of `IsIndPolyMap 2` under constants, linear combinations, finite sums, uniform
+expectations, and non-bijective pre- and post-composition (`Fin 3 → Fin 4` into `Fin 2 → Fin 2`). -/
+theorem witness_isIndPolyMap_closure {P : (Fin 2 → Fin 2) → ℝ} (hP : IsIndPolyMap 2 P)
+    (r : Fin 4 → Fin 2) (h : Fin 2 → Fin 3) :
+    IsIndPolyMap 2 (fun g : Fin 3 → Fin 4 =>
+      (1 : ℝ) + ∑ _i ∈ Finset.range 2,
+        2 * 𝔼 (π : Equiv.Perm (Fin 2)), P (r ∘ g ∘ (h ∘ π))) :=
+  (IsIndPolyMap.const (by decide) 1).add <|
+    IsIndPolyMap.sum (Finset.range 2)
+      (fun _ g => 2 * 𝔼 (π : Equiv.Perm (Fin 2)), P (r ∘ g ∘ (h ∘ π))) fun _ _ =>
+      (IsIndPolyMap.expect (fun (π : Equiv.Perm (Fin 2)) g => P (r ∘ g ∘ (h ∘ π))) fun π =>
+        hP.comp r (h ∘ π)).smul 2
 
 end CslibFrontierTests.QuantumCollisionLowerBound

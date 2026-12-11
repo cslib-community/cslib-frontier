@@ -137,9 +137,9 @@ theorem average_pastedPointMismatch_le_of_verifier (k : ℕ) [Nonempty (Fin k �
 noncomputable def completedPaste (k : ℕ) [Nonempty (Fin k ↪ F)]
     (M : F → Measurement (Option (BoundedPolynomial F n d)) A)
     (hM : ∀ t, (M t).IsProjective) (fallback : BoundedPolynomial F (n + 1) d) :
-    Measurement (BoundedPolynomial F (n + 1) d) A := by
-  classical
-  exact (pasteSlices k M hM).map (fun q => q.getD fallback)
+    Measurement (BoundedPolynomial F (n + 1) d) A :=
+  open scoped Classical in
+  (pasteSlices k M hM).map (fun q => q.getD fallback)
 
 open scoped Classical in
 /-- Completion maps the pasted failure outcome to the fallback. -/

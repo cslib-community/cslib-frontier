@@ -12,8 +12,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Sparse.Turing
 public import CslibFrontier.Computability.Complexity.Classes.Tally
 import CslibFrontier.Computability.Circuit.Boolean.Advice
 import CslibFrontier.Computability.Complexity.Reduction.Turing
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # `P/poly = P^SPARSE = P^TALLY`
@@ -102,15 +101,11 @@ theorem exists_polyTimeTruthTableReducible_adviceTally (hA : A ∈ PPolyOn enc) 
       PolyTimeTruthTableReducible enc encBits A (adviceTally adv) := by
   obtain ⟨L, hL, hAL⟩ := hA
   obtain ⟨S, W, P, adv, hlen, hadv, heval⟩ := PPoly.exists_evalAdvice hL Polynomial.X
-  have hn : ComputableInPolyTime (fun p : α × List Bool => (enc p.1).length)
-      (encProd enc encBits) encUnary := (encoding_length enc).comp (fst _ _)
   refine ⟨adv, hadv, fun a => P.eval (enc a).length,
     fun p => encUnary (Nat.pair (enc p.1).length p.2),
     fun p => evalAdvice (S.eval (enc p.1).length) (W.eval (enc p.1).length) p.2 (enc p.1),
-    ⟨(unary_eval P).comp (encoding_length enc),
-      encoding_comp (unary_pair.comp (((encoding_length enc).comp (fst _ _)).prod (snd _ _))),
-      computableInPolyTime_evalAdvice_eval S W hn (snd _ _)
-        ((of_eq (encIn := enc) (encOut := encBits) fun _ => rfl).comp (fst _ _))⟩, fun a => ?_⟩
+    ⟨by polytime, by polytime, by polytime⟩,
+    fun a => ?_⟩
   have hans : truthTableAnswers
       ((fun p : α × ℕ => encUnary (Nat.pair (enc p.1).length p.2)) ⁻¹' adviceTally adv)
       (fun a => P.eval (enc a).length) a = adv (enc a).length := by

@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 public import Mathlib.Data.Fintype.Pi
+import CslibFrontier.Foundations.Data.Finset.CardCover
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import CslibFrontier.Foundations.Data.Hamming
 
 /-!
@@ -283,16 +285,10 @@ variable {ι α : Type*} [Fintype ι] [DecidableEq α]
 
 private theorem card_filter_eq_le_sum_of_inFeasibleSet {C : Finset (ι → α)} {w : ι → α}
     (hw : InFeasibleSet C w) (u : ι → α) :
-    #{j : ι | u j = w j} ≤ ∑ x ∈ C, #{j : ι | u j = x j} := by
-  classical
-  have hsub : Finset.univ.filter (fun j => u j = w j) ⊆
-      C.biUnion fun x => Finset.univ.filter (fun j => u j = x j) := by
-    intro j hj
-    obtain ⟨x, hxC, hwx⟩ := hw j
-    rw [Finset.mem_biUnion]
-    exact ⟨x, hxC, Finset.mem_filter.mpr ⟨Finset.mem_univ j, (Finset.mem_filter.mp hj).right.trans
-      hwx⟩⟩
-  exact (Finset.card_le_card hsub).trans Finset.card_biUnion_le
+    #{j : ι | u j = w j} ≤ ∑ x ∈ C, #{j : ι | u j = x j} :=
+  Finset.card_le_sum_card fun j hj =>
+    let ⟨x, hxC, hwx⟩ := hw j
+    ⟨x, hxC, Finset.mem_filter.mpr ⟨Finset.mem_univ j, (Finset.mem_filter.mp hj).right.trans hwx⟩⟩
 
 private theorem card_filter_eq_le_mul_of_not_mem {c d : ℕ} {Γ C : Finset (ι → α)}
     (hdist : ∀ x ∈ Γ, ∀ y ∈ Γ, x ≠ y → d ≤ hammingDist x y)
@@ -329,21 +325,15 @@ theorem isTraceable_of_hammingDist {c d : ℕ} {Γ : Finset (ι → α)}
     IsTraceable c Γ := by
   intro C hCsub _ hCcard w hw u huΓ hmin
   by_contra huC
-  have hex : ∃ v ∈ C, c * (Fintype.card ι - d) < #{j : ι | w j = v j} := by
-    by_contra hno
-    push Not at hno
-    have hcov : Fintype.card ι ≤ ∑ x ∈ C, #{j : ι | w j = x j} := by
-      have h1 := card_filter_eq_le_sum_of_inFeasibleSet hw w
-      simp only [Finset.filter_true, Finset.card_univ] at h1
-      exact h1
-    have hsum : ∑ x ∈ C, #{j : ι | w j = x j} ≤ c ^ 2 * (Fintype.card ι - d) := by
-      calc ∑ x ∈ C, #{j : ι | w j = x j}
-          ≤ ∑ _x ∈ C, c * (Fintype.card ι - d) := Finset.sum_le_sum hno
-        _ = C.card * (c * (Fintype.card ι - d)) := by rw [Finset.sum_const, smul_eq_mul]
-        _ ≤ c * (c * (Fintype.card ι - d)) := Nat.mul_le_mul_right _ hCcard
-        _ = c ^ 2 * (Fintype.card ι - d) := by rw [sq, mul_assoc]
-    omega
-  obtain ⟨v, hvC, hvg⟩ := hex
+  obtain ⟨v, hvC, hvg⟩ := Finset.exists_lt_of_card_mul_lt_sum (s := C)
+    (f := fun x => #{j : ι | w j = x j}) (c := c * (Fintype.card ι - d)) <| by
+      have hcov : Fintype.card ι ≤ ∑ x ∈ C, #{j : ι | w j = x j} := by
+        simpa only [Finset.filter_true, Finset.card_univ] using
+          card_filter_eq_le_sum_of_inFeasibleSet hw w
+      have hmul : C.card * (c * (Fintype.card ι - d)) ≤ c ^ 2 * (Fintype.card ι - d) := by
+        rw [sq, mul_assoc]; exact Nat.mul_le_mul_right _ hCcard
+      rw [Nat.cast_id]
+      omega
   have hdv : hammingDist u w ≤ hammingDist v w := hmin v (hCsub hvC)
   have hsu := card_filter_eq_add_hammingDist u w
   have hsv := card_filter_eq_add_hammingDist w v

@@ -8,13 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.PotentialLineCollapse
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.BinaryWord
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -787,12 +782,10 @@ theorem mem_SOPL_of_localOpt_sinkOfLine (hR : R ∈ FNP enc)
 theorem PLS_inter_PPADS_subset_SOPL : PLS enc ∩ PPADS enc ⊆ SOPL enc := by
   rintro R ⟨⟨hR, n₁, N₁, C₁, hn₁, hN₁, hC₁, hN₁_len, f₁, g₁, hf₁, hg₁, -, h₁⟩,
     ⟨-, n₂, P₂, S₂, hn₂, hP₂, hS₂, hP₂_len, hS₂_len, f₂, g₂, hf₂, hg₂, -, h₂⟩⟩
-  have hpair₁ := (hf₁.comp (.fst enc encBits)).prod (.snd enc encBits)
-  have hpair₂ := (hf₂.comp (.fst enc encBits)).prod (.snd enc encBits)
   exact mem_SOPL_of_localOpt_sinkOfLine (n₁ := n₁ ∘ f₁) (N₁ := fun p => N₁ (f₁ p.1, p.2))
     (C₁ := fun p => C₁ (f₁ p.1, p.2)) (n₂ := n₂ ∘ f₂) (P₂ := fun p => P₂ (f₂ p.1, p.2))
-    (S₂ := fun p => S₂ (f₂ p.1, p.2)) hR (hn₁.comp hf₁) (hN₁.comp hpair₁) (hC₁.comp hpair₁)
-    (fun a => hN₁_len (f₁ a)) (hn₂.comp hf₂) (hP₂.comp hpair₂) (hS₂.comp hpair₂)
+    (S₂ := fun p => S₂ (f₂ p.1, p.2)) hR (by polytime) (by polytime) (by polytime)
+    (fun a => hN₁_len (f₁ a)) (by polytime) (by polytime) (by polytime)
     (fun a => hP₂_len (f₂ a)) (fun a => hS₂_len (f₂ a)) hg₁ hg₂ h₁ h₂
 
 /-- **`SOPL = PLS ∩ PPADS`** [Göös et al., Theorem 2][GoosEtAl2022]. -/

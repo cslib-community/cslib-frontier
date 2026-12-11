@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.G
 import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian.EuclideanSheppard
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Basic
 import CslibFrontier.Foundations.Analysis.InnerProductSpace.Basic
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Unit Vertex Rows and the Three Correlation Lower Bounds
@@ -194,10 +195,9 @@ theorem twoStep_le_inner_hyperUnitRow {r : ℕ} (hr : 2 ≤ r) (hfan : c.FanInAt
   intro q₂'
   have hq₂'_nn : 0 ≤ q₂' := div_nonneg (sq_nonneg θ) (sqrt_nonneg _)
   have hq₂'_le : q₂' ≤ 1 := by
-    have hk2 : (2 : ℝ) ≤ (hyperEdge c e.val).card := by exact_mod_cast e.property.1
-    have hr2 : (2 : ℝ) ≤ r := by exact_mod_cast hr
     have h1 : (1 : ℝ) ≤ √((r : ℝ) * (((hyperEdge c e.val).card : ℝ) - 1)) :=
-      (le_sqrt zero_le_one (by nlinarith)).mpr (by nlinarith)
+      (le_sqrt zero_le_one (by cast_nlinarith [e.property.1])).mpr
+        (by cast_nlinarith [e.property.1])
     exact (div_le_self (sq_nonneg θ) h1).trans (pow_le_one₀ hθ0.le hθ1)
   set m := 2 * S - 2
   have hm2 : m + 2 = 2 * S := by omega
@@ -315,10 +315,8 @@ theorem starCone_le_sum_offDiag_inner_hyperUnitRow {r : ℕ} (hr : 2 ≤ r)
   intro s q₂'
   have hs_ne : s.Nonempty := Finset.card_pos.mp (show 0 < s.card by dsimp only [s]; omega)
   have hq₂'_pos : 0 < q₂' := by
-    have hr_pos : (0 : ℝ) < r := by exact_mod_cast Nat.zero_lt_of_lt hr
-    have hk_pos : (0 : ℝ) < (s.card : ℝ) - 1 := by
-      have : (3 : ℝ) ≤ s.card := by exact_mod_cast hk
-      linarith
+    have hr_pos : (0 : ℝ) < r := Nat.cast_pos.mpr (Nat.zero_lt_of_lt hr)
+    have hk_pos : (0 : ℝ) < (s.card : ℝ) - 1 := by cast_linarith
     exact div_pos (sq_pos_of_pos hθ0) (sqrt_pos.mpr (mul_pos hr_pos hk_pos))
   set m := 2 * S - 2
   have hm2 : m + 2 = 2 * S := by omega
@@ -358,10 +356,8 @@ theorem starCone_le_sum_offDiag_inner_hyperUnitRow {r : ℕ} (hr : 2 ≤ r)
         (step_mul_walkMax_le c K₀ r θ (m + 1) (x := .inl v) (y := .inr e) hv z)
     rw [hv_star_eq] at hstep
     have hq₂'_le : q₂' ≤ 1 := by
-      have hk3 : (3 : ℝ) ≤ s.card := by exact_mod_cast hk
-      have hr2 : (2 : ℝ) ≤ r := by exact_mod_cast hr
       have h1 : (1 : ℝ) ≤ √((r : ℝ) * ((s.card : ℝ) - 1)) :=
-        (le_sqrt zero_le_one (by nlinarith)).mpr (by nlinarith)
+        (le_sqrt zero_le_one (by cast_nlinarith)).mpr (by cast_nlinarith)
       exact (div_le_self (sq_nonneg θ) h1).trans (pow_le_one₀ hθ0.le hθ1)
     exact le_min hstep (mul_le_of_le_one_left (hM_nn z) hq₂'_le)
   have hcone_hi (v : HyperNode c) (_hv : v ∈ s) (z : HyperNode c) : b v z ≤ M z := min_le_right _ _

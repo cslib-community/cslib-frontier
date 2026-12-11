@@ -17,6 +17,7 @@ public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Foundations.Data.Fin.CardFilter
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Algebra.BigOperators.Pi
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Fintype.Pi
@@ -587,46 +588,54 @@ private def shiftFiberInv {k q : ℕ} (u w : Fin k) (h : u ≠ w)
         Pi.zero_apply]⟩⟩
   else ⟨y.1, ⟨y.2.val, by rw [y.2.property, Pi.single_eq_of_ne hy, Pi.zero_apply]⟩⟩
 
+private theorem shiftFiber_left_inv {k q : ℕ} (u w : Fin k) (h : u ≠ w)
+    (x : ZqCfiVert k q 0) :
+    shiftFiberInv u w h (shiftFiberFun u w h x) = x := by
+  rcases x with ⟨ux, ⟨α, hα⟩⟩
+  by_cases hx : ux = u
+  · subst ux
+    have h1 : shiftFiberFun u w h ⟨u, ⟨α, hα⟩⟩ =
+        ⟨u, ⟨α + Pi.single ⟨w, h.symm⟩ 1, by
+          simp only [Pi.add_apply, Finset.sum_add_distrib, hα, Pi.zero_apply, zero_add,
+            Fintype.sum_pi_single', Pi.single_eq_same]⟩⟩ := by
+      simp only [shiftFiberFun, ↓reduceDIte]
+    rw [h1]
+    simp only [shiftFiberInv, ↓reduceDIte]
+    exact Sigma.ext rfl (heq_of_eq (Subtype.ext (add_sub_cancel_right α _)))
+  · have h1 : shiftFiberFun u w h ⟨ux, ⟨α, hα⟩⟩ = castAway u ⟨ux, ⟨α, hα⟩⟩ hx := by
+      simp only [shiftFiberFun, hx, ↓reduceDIte]
+    rw [h1]
+    simp only [shiftFiberInv, castAway, hx, ↓reduceDIte]
+    rfl
+
+private theorem shiftFiber_right_inv {k q : ℕ} (u w : Fin k) (h : u ≠ w)
+    (y : ZqCfiVert k q (Pi.single u 1)) :
+    shiftFiberFun u w h (shiftFiberInv u w h y) = y := by
+  rcases y with ⟨uy, ⟨β, hβ⟩⟩
+  by_cases hy : uy = u
+  · subst uy
+    have h1 : shiftFiberInv u w h ⟨u, ⟨β, hβ⟩⟩ =
+        ⟨u, ⟨β - Pi.single ⟨w, h.symm⟩ 1, by
+          simp only [Pi.sub_apply, Finset.sum_sub_distrib, hβ, Pi.single_eq_same,
+            Fintype.sum_pi_single', sub_self, Pi.zero_apply]⟩⟩ := by
+      simp only [shiftFiberInv, ↓reduceDIte]
+    rw [h1]
+    simp only [shiftFiberFun, ↓reduceDIte]
+    exact Sigma.ext rfl (heq_of_eq (Subtype.ext (sub_add_cancel β _)))
+  · have h1 : shiftFiberInv u w h ⟨uy, ⟨β, hβ⟩⟩ =
+        ⟨uy, ⟨β, by rw [hβ, Pi.single_eq_of_ne hy, Pi.zero_apply]⟩⟩ := by
+      simp only [shiftFiberInv, hy, ↓reduceDIte]
+    rw [h1]
+    simp only [shiftFiberFun, castAway, hy, ↓reduceDIte]
+
 /-- Coordinate bijection `ZqCfiVert k q 0 ≃ ZqCfiVert k q (Pi.single u 1)` shifting fiber `u`
 along direction `w ≠ u` by `+1` and leaving every other fiber untouched. -/
 private def shiftFiber {k q : ℕ} (u w : Fin k) (h : u ≠ w) :
     ZqCfiVert k q 0 ≃ ZqCfiVert k q (Pi.single u 1) where
   toFun := shiftFiberFun u w h
   invFun := shiftFiberInv u w h
-  left_inv x := by
-    rcases x with ⟨ux, ⟨α, hα⟩⟩
-    by_cases hx : ux = u
-    · subst ux
-      have h1 : shiftFiberFun u w h ⟨u, ⟨α, hα⟩⟩ =
-          ⟨u, ⟨α + Pi.single ⟨w, h.symm⟩ 1, by
-            simp only [Pi.add_apply, Finset.sum_add_distrib, hα, Pi.zero_apply, zero_add,
-              Fintype.sum_pi_single', Pi.single_eq_same]⟩⟩ := by
-        simp only [shiftFiberFun, ↓reduceDIte]
-      rw [h1]
-      simp only [shiftFiberInv, ↓reduceDIte]
-      exact Sigma.ext rfl (heq_of_eq (Subtype.ext (add_sub_cancel_right α _)))
-    · have h1 : shiftFiberFun u w h ⟨ux, ⟨α, hα⟩⟩ = castAway u ⟨ux, ⟨α, hα⟩⟩ hx := by
-        simp only [shiftFiberFun, hx, ↓reduceDIte]
-      rw [h1]
-      simp only [shiftFiberInv, castAway, hx, ↓reduceDIte]
-      rfl
-  right_inv y := by
-    rcases y with ⟨uy, ⟨β, hβ⟩⟩
-    by_cases hy : uy = u
-    · subst uy
-      have h1 : shiftFiberInv u w h ⟨u, ⟨β, hβ⟩⟩ =
-          ⟨u, ⟨β - Pi.single ⟨w, h.symm⟩ 1, by
-            simp only [Pi.sub_apply, Finset.sum_sub_distrib, hβ, Pi.single_eq_same,
-              Fintype.sum_pi_single', sub_self, Pi.zero_apply]⟩⟩ := by
-        simp only [shiftFiberInv, ↓reduceDIte]
-      rw [h1]
-      simp only [shiftFiberFun, ↓reduceDIte]
-      exact Sigma.ext rfl (heq_of_eq (Subtype.ext (sub_add_cancel β _)))
-    · have h1 : shiftFiberInv u w h ⟨uy, ⟨β, hβ⟩⟩ =
-          ⟨uy, ⟨β, by rw [hβ, Pi.single_eq_of_ne hy, Pi.zero_apply]⟩⟩ := by
-        simp only [shiftFiberInv, hy, ↓reduceDIte]
-      rw [h1]
-      simp only [shiftFiberFun, castAway, hy, ↓reduceDIte]
+  left_inv := shiftFiber_left_inv u w h
+  right_inv := shiftFiber_right_inv u w h
 
 private theorem shiftFiber_of_ne {k q : ℕ} (u w : Fin k) (h : u ≠ w)
     (x : ZqCfiVert k q 0) (hx : x.1 ≠ u) :
@@ -824,7 +833,7 @@ private theorem zqCfi_backAndForth_step {k q : ℕ} (hk : 2 ≤ k) (u₀ : Fin k
       rw [singleShiftIso_castAway_of_eq u w huw c hc]
     · have hpS : p ∈ S := (Set.mem_insert_iff.1 hp).resolve_left hpi
       obtain ⟨hpu, hbp⟩ := hS p hpS
-      refine ⟨by rw [Function.update_of_ne hpi]; exact haw p hpi, ?_⟩
+      refine ⟨by update_simp using haw p hpi, ?_⟩
       simp only [Function.update_of_ne hpi, RelIso.trans_apply]
       rw [singleShiftIso_castAway_of_ne u w huw (a p) hpu (haw p hpi), hbp]
   · refine ⟨u, φ, fun p hp => ?_⟩
@@ -834,7 +843,7 @@ private theorem zqCfi_backAndForth_step {k q : ℕ} (hk : 2 ≤ k) (u₀ : Fin k
       rw [shiftFiber_of_ne u w huw c hc]
     · have hpS : p ∈ S := (Set.mem_insert_iff.1 hp).resolve_left hpi
       obtain ⟨hpu, hbp⟩ := hS p hpS
-      refine ⟨by rw [Function.update_of_ne hpi]; exact hpu, ?_⟩
+      refine ⟨by update_simp using hpu, ?_⟩
       simp only [Function.update_of_ne hpi, hbp]
 
 /-- **One-sided `(k - 1)`-pebble bijective equivalence of `zqCfiGraph k q 0` and
@@ -1380,30 +1389,22 @@ private theorem OrbitMatch.update_of_mem {n s₁ e₁ s₂ e₂ v : ℕ} {a b : 
   refine ⟨fun p q => ?_, fun p => ?_, fun p => ?_, fun p q => ?_⟩
   · by_cases hp : p = i <;> by_cases hq : q = i
     · simp only [hp, hq, Function.update_self]
-    · simp only [hp, Function.update_self, Function.update_of_ne hq]
-      exact h.eq_iff j₀ q
-    · simp only [hq, Function.update_self, Function.update_of_ne hp]
-      exact h.eq_iff p j₀
-    · simp only [Function.update_of_ne hp, Function.update_of_ne hq]
-      exact h.eq_iff p q
+    · update_simp [hp] using h.eq_iff j₀ q
+    · update_simp [hq] using h.eq_iff p j₀
+    · update_simp using h.eq_iff p q
   · by_cases hp : p = i
     · simp only [hp, Function.update_self]
       exact h.iso_iff j₀
-    · simp only [Function.update_of_ne hp]
-      exact h.iso_iff p
+    · update_simp using h.iso_iff p
   · by_cases hp : p = i
     · simp only [hp, Function.update_self]
       exact h.apex_iff j₀
-    · simp only [Function.update_of_ne hp]
-      exact h.apex_iff p
+    · update_simp using h.apex_iff p
   · by_cases hp : p = i <;> by_cases hq : q = i
     · simp only [hp, hq, Function.update_self, SimpleGraph.irrefl]
-    · simp only [hp, Function.update_self, Function.update_of_ne hq]
-      exact h.adj_iff j₀ q
-    · simp only [hq, Function.update_self, Function.update_of_ne hp]
-      exact h.adj_iff p j₀
-    · simp only [Function.update_of_ne hp, Function.update_of_ne hq]
-      exact h.adj_iff p q
+    · update_simp [hp] using h.adj_iff j₀ q
+    · update_simp [hq] using h.adj_iff p j₀
+    · update_simp using h.adj_iff p q
 
 private theorem OrbitMatch.update_of_fresh {n s₁ e₁ s₂ e₂ v : ℕ} {a b : Fin v → Fin n}
     (h : OrbitMatch (n := n) (s₁ := s₁) (e₁ := e₁) (s₂ := s₂) (e₂ := e₂) a b)
@@ -1419,31 +1420,24 @@ private theorem OrbitMatch.update_of_fresh {n s₁ e₁ s₂ e₂ v : ℕ} {a b 
   refine ⟨fun p q => ?_, fun p => ?_, fun p => ?_, fun p q => ?_⟩
   · by_cases hp : p = i <;> by_cases hq : q = i
     · simp only [hp, hq, Function.update_self]
-    · simp only [hp, Function.update_self, Function.update_of_ne hq]
-      exact iff_of_false (hc q hq).symm (hd q hq).symm
-    · simp only [hq, Function.update_self, Function.update_of_ne hp]
-      exact iff_of_false (hc p hp) (hd p hp)
-    · simp only [Function.update_of_ne hp, Function.update_of_ne hq]
-      exact h.eq_iff p q
+    · update_simp [hp] using iff_of_false (hc q hq).symm (hd q hq).symm
+    · update_simp [hq] using iff_of_false (hc p hp) (hd p hp)
+    · update_simp using h.eq_iff p q
   · by_cases hp : p = i
     · simp only [hp, Function.update_self]
       exact hiso
-    · simp only [Function.update_of_ne hp]
-      exact h.iso_iff p
+    · update_simp using h.iso_iff p
   · by_cases hp : p = i
     · simp only [hp, Function.update_self]
       exact hapex
-    · simp only [Function.update_of_ne hp]
-      exact h.apex_iff p
+    · update_simp using h.apex_iff p
   · by_cases hp : p = i <;> by_cases hq : q = i
     · simp only [hp, hq, Function.update_self, SimpleGraph.irrefl]
-    · simp only [hp, Function.update_self, Function.update_of_ne hq]
-      exact hadj q hq
+    · update_simp [hp] using hadj q hq
     · simp only [hq, Function.update_self, Function.update_of_ne hp]
       rw [SimpleGraph.adj_comm, SimpleGraph.adj_comm (G := apexMatchGraph n s₂ e₂)]
       exact hadj p hp
-    · simp only [Function.update_of_ne hp, Function.update_of_ne hq]
-      exact h.adj_iff p q
+    · update_simp using h.adj_iff p q
 
 /-- Filtering two orbit-matched images by matching predicates gives equal cardinalities. -/
 private theorem card_image_filter_eq {α β : Type*} [DecidableEq β]
@@ -1999,8 +1993,7 @@ private theorem realize_foModTwo_apexMatch_iff
       by_cases hji : j = i
       · subst hji
         simp only [Function.update_self, mem_insert, true_or]
-      · rw [Function.update_of_ne hji]
-        exact Finset.mem_insert_of_mem (mem_image.2 ⟨j, mem_univ j, rfl⟩)
+      · update_simp using Finset.mem_insert_of_mem (mem_image.2 ⟨j, mem_univ j, rfl⟩)
     finset_card [hsub]
 
 open Classical in

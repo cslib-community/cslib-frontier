@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.HigherType.SecondOrderPoly
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Ring
 
 /-!
@@ -137,8 +138,7 @@ theorem computableInPolyTime_oracleAction_compute {α State : Type} {encIn : α 
     ComputableInPolyTime (fun a => OracleAction.compute (f a))
       encIn (encOracleAction encState) :=
   (computableInPolyTime_oracleAction_ofSum encState).comp
-    ((ComputableInPolyTime.sumInr encNat (encSum encState (encProd encNat encState))).comp
-      ((ComputableInPolyTime.sumInl encState (encProd encNat encState)).comp hf))
+    (g := fun a => Sum.inr (Sum.inl (f a))) (by polytime)
 
 theorem computableInPolyTime_oracleAction_query {α State : Type} {encIn : α ↪ List Bool}
     {encState : State ↪ List Bool} {arg : α → ℕ} {res : α → State}
@@ -147,8 +147,7 @@ theorem computableInPolyTime_oracleAction_query {α State : Type} {encIn : α �
     ComputableInPolyTime (fun a => OracleAction.query (arg a) (res a))
       encIn (encOracleAction encState) :=
   (computableInPolyTime_oracleAction_ofSum encState).comp
-    ((ComputableInPolyTime.sumInr encNat (encSum encState (encProd encNat encState))).comp
-      ((ComputableInPolyTime.sumInr encState (encProd encNat encState)).comp (harg.prod hres)))
+    (g := fun a => Sum.inr (Sum.inr (arg a, res a))) (by polytime)
 
 /-- Eliminate a computed `OracleAction State` while retaining a captured input `γ` in polynomial
 time. -/

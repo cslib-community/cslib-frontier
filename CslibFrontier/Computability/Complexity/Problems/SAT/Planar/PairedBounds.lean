@@ -19,7 +19,6 @@ import Mathlib.Data.List.GetD
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.SplitIfs
 
 /-!
 # Quantitative bounds for the paired-port compiler

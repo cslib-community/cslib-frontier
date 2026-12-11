@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Basic
 public import CslibFrontier.Languages.Probabilistic.Basic
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.Support
 
 /-!
@@ -133,12 +134,8 @@ theorem advantage_accessSchemeViewGame_reconstruct
     refine PMF.bind_eq_pure_of_forall_mem_support fun key hkey => ?_
     change D κ ((S κ).view (I κ) key (if b then m₁ κ else m₀ κ)) = _
     rw [hD, accessSchemeReconstructDistinguisher, ProbComp.eval_pure, hrec key hkey]
-  have hfalse : accessSchemeViewGame S P I m₀ m₁ false D κ = PMF.pure false := by
-    simpa [hm] using heval false (by simpa using hrec₀)
-  have htrue : accessSchemeViewGame S P I m₀ m₁ true D κ = PMF.pure true := by
-    simpa using heval true (by simpa using hrec₁)
-  rw [hfalse, htrue, Game.advantage_pure_false_left]
-  simp [Game.succProbability]
+  simpa [heval false (by simpa using hrec₀), heval true (by simpa using hrec₁), hm] using
+    Game.advantage_pure_of_ne Bool.false_ne_true
 
 /-- Authorized-coalition specialization of `advantage_accessSchemeViewGame_reconstruct` using
 `(S κ).reconstruct (I κ)` and `AccessScheme.reconstruct_view_eq_secret`. -/

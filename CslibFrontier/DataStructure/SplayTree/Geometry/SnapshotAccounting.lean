@@ -14,15 +14,26 @@ public import CslibFrontier.DataStructure.SplayTree.Geometry.Grid
 /-!
 # Snapshot point counting and unit-width families
 
-This module accounts for all points in a positive-row history `G` over `X` (assuming `n ≤ X.length`
-and that every nonoriginal point with a positive previous contact is strictly visible) by
-decomposing points into original accesses, first positive contacts per key, and strictly visible
-points (`card_grid_le_twice_length_add_representatives`), and bounds all strictly visible
-points by `X.length + twoDirectionProfile X 1 G`
+This module accounts for all points in a positive-row history `G` over `X` (assuming `n ≤ X.length`)
+by decomposing points into original accesses, first positive contacts per key, strictly visible
+points, and tied marks
+(`card_grid_le_length_add_keyCount_add_representatives_add_tiedMarks`, specializing to
+`card_grid_le_twice_length_add_representatives` when no tied marks occur), and bounds all
+strictly visible points by `X.length + twoDirectionProfile X 1 G`
 (`card_representatives_le_length_add_twoDirectionProfile_one`).
+
+## Main definitions
+
+* `Cslib.DataStructure.SplayTree.Geometry.tiedMarks`: nonoriginal points of `G` with a positive
+  previous contact that are not strictly visible.
 
 ## Main results
 
+* `Cslib.DataStructure.SplayTree.Geometry.mem_tiedMarks`: membership characterization of
+  `tiedMarks`.
+* `card_grid_le_length_add_keyCount_add_representatives_add_tiedMarks`:
+  grid-size accounting bound separating first nonoriginal contacts, strictly visible points, and
+  tied marks.
 * `Cslib.DataStructure.SplayTree.Geometry.card_grid_le_twice_length_add_representatives`:
   grid-size accounting bound in terms of `X.length` and strictly visible points.
 * `card_representatives_le_length_add_twoDirectionProfile_one`:
@@ -55,6 +66,48 @@ private theorem card_nonoriginalsWithoutSource_le_keyCount {n : ℕ} {X : List (
       simpa only [Fintype.card_fin] using
         Finset.card_le_univ ((nonoriginalsWithoutSource X G).image Prod.fst)
 
+open scoped Classical in
+/-- Nonoriginal points of `G` with a positive previous date that fail `IsStrictlyVisible X G`. -/
+noncomputable def tiedMarks {n : ℕ} (X : List (Fin n)) (G : History n) : Finset (Point n) :=
+  G.filter fun p =>
+    p ∉ initialGrid X ∧ 0 < colHeightBelow G p.1 p.2 ∧ ¬ IsStrictlyVisible X G p
+
+/-- Membership characterization for `tiedMarks`. -/
+theorem mem_tiedMarks {n : ℕ} {X : List (Fin n)} {G : History n} {p : Point n} :
+    p ∈ tiedMarks X G ↔
+      p ∈ G ∧ p ∉ initialGrid X ∧ 0 < colHeightBelow G p.1 p.2 ∧ ¬ IsStrictlyVisible X G p := by
+  classical
+  exact Finset.mem_filter
+
+/-- Count strictly visible and tied marks separately after allowing each key its first nonoriginal
+mark in a positive-row history `G`. -/
+theorem card_grid_le_length_add_keyCount_add_representatives_add_tiedMarks {n : ℕ}
+    {X : List (Fin n)} {G : History n} (hpos : ∀ p ∈ G, 0 < p.2) :
+    G.card ≤ X.length + n + (strictlyVisible X G).card + (tiedMarks X G).card := by
+  classical
+  have hsub : G ⊆ initialGrid X ∪ nonoriginalsWithoutSource X G ∪
+      strictlyVisible X G ∪ tiedMarks X G := by
+    intro p hp
+    simp only [Finset.mem_union, Finset.mem_filter, nonoriginalsWithoutSource,
+      mem_strictlyVisible, mem_tiedMarks]
+    have hnonneg : 0 ≤ colHeightBelow G p.1 p.2 := colHeightBelow_nonneg _ _ _
+    by_cases hi : p ∈ initialGrid X
+    · exact Or.inl (Or.inl (Or.inl hi))
+    by_cases hprev : 0 < colHeightBelow G p.1 p.2
+    · by_cases hsv : IsStrictlyVisible X G p
+      · exact Or.inl (Or.inr ⟨hp, hsv⟩)
+      · exact Or.inr ⟨hp, hi, hprev, hsv⟩
+    · exact Or.inl (Or.inl (Or.inr ⟨hp, hi, by omega⟩))
+  have ha := Finset.card_union_le (initialGrid X) (nonoriginalsWithoutSource X G)
+  have hb := Finset.card_union_le (initialGrid X ∪ nonoriginalsWithoutSource X G)
+    (strictlyVisible X G)
+  have hc := Finset.card_union_le
+    (initialGrid X ∪ nonoriginalsWithoutSource X G ∪ strictlyVisible X G) (tiedMarks X G)
+  rw [card_initialGrid] at ha
+  have hd := card_nonoriginalsWithoutSource_le_keyCount (X := X) hpos
+  exact (Finset.card_le_card hsub).trans (hc.trans (Nat.add_le_add_right
+    (hb.trans (Nat.add_le_add_right (ha.trans (Nat.add_le_add_left hd _)) _)) _))
+
 /-- A positive-row history with `n ≤ X.length` in which every nonoriginal point with a positive
 previous contact is strictly visible has size at most
 `2 * X.length + (strictlyVisible X G).card`. -/
@@ -63,28 +116,14 @@ theorem card_grid_le_twice_length_add_representatives {n : ℕ}
     (hstrict : ∀ p ∈ G, p ∉ initialGrid X → 0 < colHeightBelow G p.1 p.2 →
       IsStrictlyVisible X G p) :
     G.card ≤ 2 * X.length + (strictlyVisible X G).card := by
-  classical
-  have hsub : G ⊆ initialGrid X ∪ nonoriginalsWithoutSource X G ∪ strictlyVisible X G := by
+  have hempty : tiedMarks X G = ∅ := by
+    apply Finset.eq_empty_iff_forall_notMem.mpr
     intro p hp
-    simp only [Finset.mem_union, Finset.mem_filter, nonoriginalsWithoutSource, mem_strictlyVisible]
-    have hnonneg : 0 ≤ colHeightBelow G p.1 p.2 := colHeightBelow_nonneg _ _ _
-    by_cases hi : p ∈ initialGrid X
-    · exact Or.inl (Or.inl hi)
-    by_cases hprev : 0 < colHeightBelow G p.1 p.2
-    · exact Or.inr ⟨hp, hstrict p hp hi hprev⟩
-    · exact Or.inl (Or.inr ⟨hp, hi, by omega⟩)
-  calc
-    G.card ≤ (initialGrid X ∪ nonoriginalsWithoutSource X G ∪ strictlyVisible X G).card :=
-      Finset.card_le_card hsub
-    _ ≤ (initialGrid X ∪ nonoriginalsWithoutSource X G).card + (strictlyVisible X G).card :=
-      Finset.card_union_le _ _
-    _ ≤ (initialGrid X).card + (nonoriginalsWithoutSource X G).card + (strictlyVisible X G).card :=
-      Nat.add_le_add_right (Finset.card_union_le _ _) _
-    _ ≤ X.length + n + (strictlyVisible X G).card := by
-      rw [card_initialGrid]
-      exact Nat.add_le_add_right
-        (Nat.add_le_add_left (card_nonoriginalsWithoutSource_le_keyCount hpos) _) _
-    _ ≤ 2 * X.length + (strictlyVisible X G).card := by omega
+    obtain ⟨hg, hi, hposp, hnon⟩ := mem_tiedMarks.mp hp
+    exact hnon (hstrict p hg hi hposp)
+  have hcard := card_grid_le_length_add_keyCount_add_representatives_add_tiedMarks (X := X) hpos
+  rw [hempty, Finset.card_empty, add_zero] at hcard
+  omega
 
 /-! ### Initial unit-width representative families -/
 

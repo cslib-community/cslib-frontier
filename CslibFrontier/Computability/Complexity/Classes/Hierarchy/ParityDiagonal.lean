@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.LazyDiago
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript
 public import Mathlib.Analysis.Asymptotics.Defs
 import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Tactic.Ring
 
 /-!
@@ -94,8 +95,7 @@ public theorem parityDiagonal_notMem_ParityTIME {f : ℕ → ℕ}
         (Classical.propDecidable _) = V (x, v) := by
     have hl := BitString.length_of_mem_enumList hv
     have hlength : (encProd encBits encBits (x, v)).length + 1 = 2 * n + L + 2 := by
-      simp only [encProd_apply, encBits_apply, List.length_append, length_delimit, hlen, hl]
-      omega
+      enc_len [hlen, hl]
     have htime : C * ((encProd encBits encBits (x, v)).length + 1) ≤ J := by
       rw [hlength]
       exact hticks

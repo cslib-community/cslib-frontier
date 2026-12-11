@@ -60,6 +60,24 @@ class ParseTests(unittest.TestCase):
                 "Depends-on: #6\n````\nDepends-on: #7\n")
         self.assertEqual(qd.parse(body), qd.Declared((7,), ()))
 
+    def test_inline_triple_backticks_and_list_item_fences_preserve_depends_on_semantics(self) -> None:
+        # Line-leading inline triple-backtick code span and top-level 4-space fence do not hide
+        # a live `Depends-on:` line.
+        for prefix in ("```foo``` breaks parser", "    ```"):
+            with self.subTest(prefix=prefix):
+                self.assertEqual(qd.parse(f"{prefix}\n\nDepends-on: #9999\n"),
+                                 qd.Declared((9999,), ()))
+        # Quoted `Depends-on:` inside a 5-space nested list-item fence is ignored.
+        list_fenced = (
+            "1. Notes:\n"
+            "   - Example:\n"
+            "     ```text\n"
+            "     Depends-on: #8888\n"
+            "     ```\n"
+            "Depends-on: #7777\n"
+        )
+        self.assertEqual(qd.parse(list_fenced), qd.Declared((7777,), ()))
+
     def test_references_need_a_separator_and_a_pull_request_number(self) -> None:
         lines = ["Depends-on: #4#5", "Depends-on: #4and#5", "Depends-on: #4; #5",
                  "Depends-on: #0", "Depends-on: #04", f"Depends-on: #{2**31}",
@@ -79,6 +97,26 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(declared.malformed, (
             "Depends-on: the lower PR", "Depends-on: #4 once CI passes", "Depends-on:",
             "Depends-on: https://github.com/o/r/pull/5"))
+
+    def test_dangling_and_repeated_separators_and_unicode_digits_are_malformed(self) -> None:
+        bad = [
+            "Depends-on: #123 and",
+            "Depends-on: #123 and.",
+            "Depends-on: and #123",
+            "Depends-on: , #123, , and and ,",
+            "Depends-on: #123,",
+            "Depends-on: #123, , #456",
+            "Depends-on: #123,,#456",
+            "Depends-on: #123 and and #456",
+            "Depends-on: #123 and, #456",
+            "Depends-on: #123 .",
+            "Depends-on: #123..",
+            "Depends-on: .",
+            "Depends-on: #1٢٣",
+        ]
+        good = "Depends-on: #7, #12, and #9."
+        declared = qd.parse("\n".join(bad) + f"\n{good}\n")
+        self.assertEqual(declared, qd.Declared((7, 12, 9), tuple(bad)))
 
 
 class WaitingTests(unittest.TestCase):
@@ -135,13 +173,40 @@ class FetchTests(unittest.TestCase):
             self.assertIn("#4 merged into `main`, not `release`", qd.refusal("o", "r", 20))
 
     def test_a_number_that_names_nothing_is_found_one_at_a_time(self) -> None:
-        missing = queue_pr.GhError(
-            "Could not resolve to an issue or pull request with the number of 5.")
-        responses = [states(d4=node("MERGED")), missing]
-        with patch.object(queue_pr, "gh_graphql", side_effect=[missing, *responses]) as api:
-            found = qd.fetch_dependencies("o", "r", (4, 5))
-        self.assertEqual(api.call_count, 3)
-        self.assertEqual(found, {4: qd.Dependency(4, "MERGED", "main"), 5: None})
+        for message in (
+            "Could not resolve to an issue or pull request with the number of 5.",
+            "Could not resolve to a PullRequest with the number of 5.",
+            "Could not resolve to a PullRequest",
+            "gh: Could not resolve to an issue or pull request with the number of 5. (repository.d5)",
+        ):
+            with self.subTest(message=message):
+                missing = queue_pr.GhError(message)
+                responses = [states(d4=node("MERGED")), missing]
+                with patch.object(queue_pr, "gh_graphql", side_effect=[missing, *responses]) as api:
+                    found = qd.fetch_dependencies("o", "r", (4, 5))
+                self.assertEqual(api.call_count, 3)
+                self.assertEqual(found, {4: qd.Dependency(4, "MERGED", "main"), 5: None})
+
+    def test_repository_and_mixed_graphql_errors_are_not_swallowed_as_missing_prs(self) -> None:
+        errors = (
+            queue_pr.GhError("Could not resolve to a Repository with the name 'o/r'."),
+            queue_pr.GhError("gh: Could not resolve to a Repository with the name 'o/r'."),
+            queue_pr.GhError("Could not resolve to a User with the login 'o'."),
+            queue_pr.GhError(
+                "Could not resolve to an issue or pull request with the number of 5.; "
+                "Could not resolve to a Repository with the name 'o/r'."
+            ),
+            queue_pr.GhError(
+                "Could not resolve to an issue or pull request with the number of 99."
+            ),
+        )
+        for err in errors:
+            for nums in ((5,), (4, 5)):
+                with self.subTest(err=str(err), nums=nums), \
+                     patch.object(queue_pr, "gh_graphql", side_effect=[err]) as api, \
+                     self.assertRaises(queue_pr.GhError):
+                    qd.fetch_dependencies("o", "r", nums)
+                self.assertEqual(api.call_count, 1)
 
     def test_a_malformed_line_alone_costs_one_call(self) -> None:
         with patch.object(queue_pr, "gh_graphql",
@@ -186,6 +251,17 @@ class CommandTests(unittest.TestCase):
         self.assertTrue(text.startswith("#20 must wait: `Depends-on:` #4 is still open"), text)
         status, text = self.run_main(queue_pr.GhError("HTTP 502"))
         self.assertEqual((status, text), (2, "queue_depends: HTTP 502\n"))
+        status, text = self.run_main(
+            body_response("Depends-on: #4"),
+            queue_pr.GhError("Could not resolve to a Repository with the name 'o/r'."),
+        )
+        self.assertEqual(status, 2)
+        self.assertIn("Could not resolve to a Repository", text)
+        for bad_pr in ("0", "-1", "9" * 5000, str(qd.MAX_NUMBER + 1)):
+            with self.subTest(bad_pr=bad_pr[:20]), \
+                 contextlib.redirect_stderr(io.StringIO()), \
+                 self.assertRaises(SystemExit):
+                qd.main([bad_pr])
 
 
 class QueueHookTests(unittest.TestCase):
