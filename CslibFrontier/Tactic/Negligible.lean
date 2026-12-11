@@ -149,13 +149,14 @@ private meta partial def expandSelectedLets (shouldUnfold : FVarId → Bool) (e 
     | _ => return .continue
   Core.betaReduce (← Meta.transform (← instantiateMVars e) (pre := step))
 
-/-- Extract a raw natural literal from `Expr.lit (.natVal k)` or `OfNat.ofNat ℕ k _`. -/
+/-- Extract a raw natural literal from `Expr.lit (.natVal k)`, `OfNat.ofNat α k _`,
+`Zero.zero`, or `One.one`. -/
 private meta def natLitVal? (e : Expr) : Option Nat :=
   let c := e.cleanupAnnotations
   match c with
   | .lit (.natVal k) => some k
   | _ =>
-    if c.isAppOfArity ``OfNat.ofNat 3 then (c.getArg! 1).rawNatLit?
+    if c.isAppOfArity ``OfNat.ofNat 3 then (c.getArg! 1).cleanupAnnotations.rawNatLit?
     else if c.isAppOfArity ``Zero.zero 2 then some 0
     else if c.isAppOfArity ``One.one 2 then some 1
     else none
@@ -340,9 +341,10 @@ private meta def pushGoalToNNReal : TacticM Unit := withMainContext do
   replaceMainGoal [newMVar.mvarId!]
 
 /-- Collect all `FVarId`s transitively referenced from `e` through local `let` values. -/
-private meta def collectTransitiveLetFVars (lctx : LocalContext) (e : Expr) : FVarIdSet := Id.run do
+private meta def collectTransitiveLetFVars (lctx : LocalContext) (e : Expr) :
+    MetaM FVarIdSet := do
   let mut visited : FVarIdSet := {}
-  let mut work : Array FVarId := (collectFVars {} e).fvarIds
+  let mut work : Array FVarId := (collectFVars {} (← instantiateMVars e)).fvarIds
   while !work.isEmpty do
     let id := work.back!
     work := work.pop
@@ -350,6 +352,7 @@ private meta def collectTransitiveLetFVars (lctx : LocalContext) (e : Expr) : FV
     visited := visited.insert id
     if let some decl := lctx.find? id then
       if let some val := decl.value? then
+        let val ← instantiateMVars val
         for nextId in (collectFVars {} val).fvarIds do
           unless visited.contains nextId do
             work := work.push nextId
@@ -362,31 +365,31 @@ private meta def prepareNegligibleContext : TacticM Unit := withMainContext do
   let mut g ← getMainGoal
   let lctx ← getLCtx
   let origTarget ← instantiateMVars (← g.getType)
-  let targetFVars := collectTransitiveLetFVars lctx origTarget
+  let targetFVars ← collectTransitiveLetFVars lctx origTarget
   let mut protectedFVars : FVarIdSet := {}
   let mut numericLetIds : FVarIdSet := {}
   let mut natToNatLetIds : Array FVarId := #[]
   let mut newHyps : Array Hypothesis := #[]
   let mut knownPolyFns : Array Expr := #[]
   let mut propDecls : Array (LocalDecl × Expr) := #[]
-  -- Single pass over `lctx` to classify `let`s and `Prop` hypotheses.
+  -- Single pass over `lctx` to classify `let`s and `Prop` hypotheses (including `let` `Prop`s).
   for decl in lctx do
     if decl.isImplementationDetail then continue
     let ty ← instantiateMVars decl.type
-    if decl.isLet then
-      if targetFVars.contains decl.fvarId then
-        if ← isScalarOrParamFunType ty then
-          numericLetIds := numericLetIds.insert decl.fvarId
-          if ← isNatToNatType ty then
-            natToNatLetIds := natToNatLetIds.push decl.fvarId
-    else if ← isProp ty then
+    if decl.isLet && targetFVars.contains decl.fvarId then
+      if ← isScalarOrParamFunType ty then
+        numericLetIds := numericLetIds.insert decl.fvarId
+        if ← isNatToNatType ty then
+          natToNatLetIds := natToNatLetIds.push decl.fvarId
+    if ← isProp ty then
       let tyR ← whnfR ty
       if (tyR.find? (·.isConstOf ``Cslib.Crypto.Negligible)).isSome then
         for id in (collectFVars {} tyR).fvarIds do
           protectedFVars := protectedFVars.insert id
       if tyR.isAppOfArity ``Cslib.PolynomiallyBounded 1 then
         knownPolyFns := knownPolyFns.push tyR.appArg!
-      propDecls := propDecls.push (decl, tyR)
+      if !decl.isLet then
+        propDecls := propDecls.push (decl, tyR)
 
   for (decl, tyR) in propDecls do
     if let .forallE _ dom body _ := tyR then
@@ -404,23 +407,22 @@ private meta def prepareNegligibleContext : TacticM Unit := withMainContext do
             type := tyTrue
             value := mkApp decl.toExpr (mkConst ``Bool.true)
           }
-    let hasPolyTime := (tyR.find? (·.isConstOf `Turing.MultiTapeTM.ComputableInPolyTime)).isSome
-    if hasPolyTime then
-      let mut candidates : Array (Expr × Expr) := #[(decl.toExpr, tyR)]
-      if tyR.isAppOfArity ``And 2 then
-        candidates := candidates.push
-          (← mkAppM ``And.left #[decl.toExpr], ← whnfR (tyR.getArg! 0))
-        candidates := candidates.push
-          (← mkAppM ``And.right #[decl.toExpr], ← whnfR (tyR.getArg! 1))
-      for (cand, candTy) in candidates do
-        if candTy.isAppOf `Turing.MultiTapeTM.ComputableInPolyTime then
-          for lem in unaryPolyCertificateLemmas do
-            if let some pf ← applyUnaryCertificate? lem cand then
-              let pfTy ← instantiateMVars (← inferType pf)
-              if pfTy.isAppOfArity ``Cslib.PolynomiallyBounded 1 then
-                unless knownPolyFns.any (· == pfTy.appArg!) do
-                  newHyps := newHyps.push { userName := `hpoly_cert, type := pfTy, value := pf }
-                  knownPolyFns := knownPolyFns.push pfTy.appArg!
+    let mut polyCandidates : Array Expr := #[]
+    if tyR.isAppOf `Turing.MultiTapeTM.ComputableInPolyTime then
+      polyCandidates := polyCandidates.push decl.toExpr
+    else if tyR.isAppOfArity ``And 2 then
+      if (← whnfR (tyR.getArg! 0)).isAppOf `Turing.MultiTapeTM.ComputableInPolyTime then
+        polyCandidates := polyCandidates.push (← mkAppM ``And.left #[decl.toExpr])
+      if (← whnfR (tyR.getArg! 1)).isAppOf `Turing.MultiTapeTM.ComputableInPolyTime then
+        polyCandidates := polyCandidates.push (← mkAppM ``And.right #[decl.toExpr])
+    for cand in polyCandidates do
+      for lem in unaryPolyCertificateLemmas do
+        if let some pf ← applyUnaryCertificate? lem cand then
+          let pfTy ← instantiateMVars (← inferType pf)
+          if pfTy.isAppOfArity ``Cslib.PolynomiallyBounded 1 then
+            unless knownPolyFns.any (· == pfTy.appArg!) do
+              newHyps := newHyps.push { userName := `hpoly_cert, type := pfTy, value := pf }
+              knownPolyFns := knownPolyFns.push pfTy.appArg!
 
   if !newHyps.isEmpty then
     let (_, g') ← g.assertHypotheses newHyps
@@ -479,24 +481,88 @@ private meta def isNatCastOrLit (e : Expr) : Bool :=
   isNatCastApp e || (natLitVal? e).isSome
 
 /-- Whether `e` may trigger any rewrite in `normalizeNegligibleForms`'s `simp` set.
-When `includeGoalExtras` is `true`, also checks the goal-only `pow_add` and `Nat.cast` lemmas. -/
-private meta def exprNeedsNorm (includeGoalExtras : Bool) (e : Expr) : Bool :=
-  (e.find? fun sub =>
-    let c := sub.cleanupAnnotations
-    c.isConstOf ``Pi.instAdd || c.isConstOf ``Pi.instMul || c.isConstOf ``Pi.instPow ||
-    c.isConstOf ``HDiv.hDiv ||
-    (c.isAppOfArity ``HMul.hMul 6 && natLitVal? (c.getArg! 4) == some 1) ||
-    (c.isAppOfArity ``Inv.inv 3 &&
-      let inner := (c.getArg! 2).cleanupAnnotations
-      inner.isAppOfArity ``HMul.hMul 6 || inner.isAppOfArity ``HPow.hPow 6) ||
-    (includeGoalExtras && (
-      (c.isAppOfArity ``HPow.hPow 6 &&
-        ((c.getArg! 5).cleanupAnnotations.isAppOfArity ``HAdd.hAdd 6 ||
-          isNatCastApp (c.getArg! 4))) ||
-      ((c.isAppOfArity ``HAdd.hAdd 6 || c.isAppOfArity ``HMul.hMul 6) &&
-        ((isNatCastApp (c.getArg! 4) && isNatCastOrLit (c.getArg! 5)) ||
-          (isNatCastApp (c.getArg! 5) && isNatCastOrLit (c.getArg! 4))))))
-  ).isSome
+Over-approximates `simp (config := { zetaDelta := false }) only [...]` by returning `true` on
+beta-redexes, inline `let`s, constructor projections, reducible (`abbrev`) heads, Pi-typed
+`+` / `*` / `^`, `/` operations, `1 * _`, `(_ * _)⁻¹` / `(_ ^ _)⁻¹`, and (when `includeGoalExtras`
+is `true`) `pow_add` and `Nat.cast` combination patterns. -/
+private meta partial def exprNeedsNorm (includeGoalExtras : Bool) (e : Expr) : MetaM Bool := do
+  let c := e.cleanupAnnotations
+  match c with
+  | .sort _ | .lit _ | .bvar _ | .fvar _ | .mvar _ => return false
+  | .letE .. => return true
+  | .const n _ => isReducible n
+  | .lam _ _ b _ => exprNeedsNorm includeGoalExtras b
+  | .forallE _ d b _ =>
+    if ← exprNeedsNorm includeGoalExtras d then return true
+    exprNeedsNorm includeGoalExtras b
+  | .proj _ _ s =>
+    match s.cleanupAnnotations.getAppFn with
+    | .const n _ =>
+      if (← getEnv).isConstructor n then return true
+    | .lam .. => return true
+    | _ => pure ()
+    exprNeedsNorm includeGoalExtras s
+  | .app .. =>
+    let fn := c.getAppFn.cleanupAnnotations
+    if fn.isLambda then return true
+    if let .const n _ := fn then
+      if ← isReducible n then return true
+      if n == ``HDiv.hDiv || n == ``Div.div then return true
+      if n == ``OfNat.ofNat || n == ``Zero.zero || n == ``One.one then return false
+      if c.isAppOfArity ``Cslib.Crypto.Negligible 1 then
+        return ← exprNeedsNorm includeGoalExtras (c.getArg! 0)
+      if c.isAppOfArity ``Nat.cast 3 then
+        return ← exprNeedsNorm includeGoalExtras (c.getArg! 2)
+      if c.isAppOfArity ``Inv.inv 3 then
+        let inner := (c.getArg! 2).cleanupAnnotations
+        if inner.isAppOfArity ``HMul.hMul 6 || inner.isAppOfArity ``HPow.hPow 6 ||
+            inner.isAppOfArity ``Mul.mul 4 || inner.isAppOfArity ``Pow.pow 5 then
+          return true
+        return ← exprNeedsNorm includeGoalExtras (c.getArg! 2)
+      if n == ``HAdd.hAdd || n == ``HMul.hMul || n == ``HPow.hPow then
+        let args := c.getAppArgs
+        if h0 : 0 < args.size then
+          if (← whnfR args[0]).isForall then return true
+        if h6 : args.size = 6 then
+          let x := args[4]'(by omega)
+          let y := args[5]'(by omega)
+          if n == ``HMul.hMul && natLitVal? x == some 1 then return true
+          if includeGoalExtras then
+            if n == ``HPow.hPow then
+              if y.cleanupAnnotations.isAppOfArity ``HAdd.hAdd 6 ||
+                  y.cleanupAnnotations.isAppOfArity ``Add.add 4 || isNatCastApp x then
+                return true
+            else if (isNatCastApp x && isNatCastOrLit y) ||
+                (isNatCastApp y && isNatCastOrLit x) then
+              return true
+          if ← exprNeedsNorm includeGoalExtras x then return true
+          return ← exprNeedsNorm includeGoalExtras y
+        return true
+      if n == ``Add.add || n == ``Mul.mul || n == ``Pow.pow then
+        let args := c.getAppArgs
+        if h0 : 0 < args.size then
+          if (← whnfR args[0]).isForall then return true
+        let opArity := if n == ``Pow.pow then 5 else 4
+        if args.size == opArity then
+          let x := args[opArity - 2]!
+          let y := args[opArity - 1]!
+          if n == ``Mul.mul && natLitVal? x == some 1 then return true
+          if includeGoalExtras then
+            if n == ``Pow.pow then
+              if y.cleanupAnnotations.isAppOfArity ``HAdd.hAdd 6 ||
+                  y.cleanupAnnotations.isAppOfArity ``Add.add 4 || isNatCastApp x then
+                return true
+            else if (isNatCastApp x && isNatCastOrLit y) ||
+                (isNatCastApp y && isNatCastOrLit x) then
+              return true
+          if ← exprNeedsNorm includeGoalExtras x then return true
+          return ← exprNeedsNorm includeGoalExtras y
+        return true
+    if ← exprNeedsNorm includeGoalExtras fn then return true
+    for arg in c.getAppArgs do
+      if ← exprNeedsNorm includeGoalExtras arg then return true
+    return false
+  | .mdata _ b => exprNeedsNorm includeGoalExtras b
 
 /-- Normalize pointwise `Pi` operations and `1 / x` in the main `Negligible` goal and any local
 `Negligible` hypotheses that contain rewritable patterns. -/
@@ -511,7 +577,7 @@ private meta def normalizeNegligibleForms : TacticM Unit := withMainContext do
       curTarget := mkApp target.appFn! fn
       let g' ← g.replaceTargetDefEq curTarget
       replaceMainGoal [g']
-  if exprNeedsNorm true curTarget then
+  if ← exprNeedsNorm true curTarget then
     try
       evalTactic (← `(tactic|
         simp (config := { zetaDelta := false }) only [Pi.add_apply, Pi.mul_apply, Pi.pow_apply,
@@ -525,7 +591,7 @@ private meta def normalizeNegligibleForms : TacticM Unit := withMainContext do
       if decl.isImplementationDetail then continue
       let ty ← instantiateMVars decl.type
       unless (ty.find? (·.isConstOf ``Cslib.Crypto.Negligible)).isSome do continue
-      if exprNeedsNorm false ty then
+      if ← exprNeedsNorm false ty then
         let ident := mkIdent decl.userName
         try
           evalTactic (← `(tactic|
