@@ -7,13 +7,11 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
+public import CslibFrontier.Crypto.Protocols.UC.CompositionConcrete
 public import CslibFrontier.Crypto.Protocols.UC.HetMultiSessionConcrete
 public import CslibFrontier.Crypto.Protocols.UC.MultiSession
 import CslibFrontier.Crypto.Protocols.UC.Norm
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
-import CslibFrontier.Languages.Probabilistic.QueryCount.BitString
-import CslibFrontier.Languages.Probabilistic.UniformNat
+import CslibFrontier.Languages.Probabilistic.ZeroCoin
 import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
@@ -45,8 +43,8 @@ and `CslibFrontier.Crypto.Protocols.UC.MultiSession`) to explicit resource-index
    `1 / 2 ^ L`-indistinguishable in one session, yet any honest `orMultiHybrid m` polling all `m`
    sessions exhibits distinguishing advantage `1 - (1 - 1 / 2 ^ L) ^ m` against every (even
    unbounded) simulator `S`, refuting every factor `c < m` in place of `m`. The ideal protocol
-   `falseInitProto`, the caller hybrid `orMultiHybrid` and the environment `orMultiEnv` are the
-   shared OR-hybrid family of `CslibFrontier.Crypto.Protocols.UC.HetMultiSessionConcrete`.
+   `falseInitProto` and the caller hybrid `orMultiHybrid` are the shared OR-hybrid family of
+   `CslibFrontier.Crypto.Protocols.UC.HetMultiSessionConcrete`; the environment is `askOnceEnv`.
 
 ## Model and scope
 
@@ -64,7 +62,8 @@ execution path.
   environment call-budget formulas.
 * `Cslib.Crypto.Protocols.UC.bernInitProto`: concrete `m`-session sharpness protocol, an
   instance of `coinOutputProto` from the shared OR-hybrid family in
-  `CslibFrontier.Crypto.Protocols.UC.HetMultiSessionConcrete`.
+  `CslibFrontier.Crypto.Protocols.UC.HetMultiSessionConcrete`, tested by the shared `1`-query
+  environment `Cslib.Crypto.Protocols.UC.askOnceEnv`.
 
 ## Main results
 
@@ -435,38 +434,20 @@ theorem composeMulti_concrete_to_emulates {m n : ℕ}
 
 /-! ### 4. Tightness and sharpness of the `m * ε` multi-session hybrid factor -/
 
-private noncomputable def bernCoin (L : ℕ) : ProbComp Bool :=
-  (· == 0) <$> ProbComp.sampleBinaryNat L
-
 /-- `1`-party protocol sampling a `1 / 2 ^ L` Bernoulli trigger bit at initialization and
 returning it on honest party input, for any party input type `In` and network query type `NQ`
 (both ignored). -/
 noncomputable def bernInitProto {In NQ : Type} (L : ℕ) : Protocol 1 In Bool NQ Unit :=
-  coinOutputProto (bernCoin L)
+  coinOutputProto (ProbComp.sampleZeroCoin L)
 
 /-- `bernInitProto L` uses `L` initialization coins and `0` calls per activation. -/
 theorem bernInitProto_isBounded {In NQ : Type} (L κ : ℕ) (C : Finset (Fin 1)) :
-    (bernInitProto (In := In) (NQ := NQ) L κ C).IsBounded L := by
-  refine coinOutputProto_isBounded ?_ κ C
-  simpa only [bernCoin, ProbComp.sampleBinaryNat, OracleComp.isCostBounded_map_iff,
-    Nat.mul_one] using BitString.isCostBounded_sampleList (fun _ => 1) L
+    (bernInitProto (In := In) (NQ := NQ) L κ C).IsBounded L :=
+  coinOutputProto_isBounded (ProbComp.isQueryBounded_sampleZeroCoin L) κ C
 
-private theorem bernCoin_eval_true (L : ℕ) :
-    (bernCoin L).eval true = (1 : ℝ≥0∞) / 2 ^ L := by
-  have hmap : (bernCoin L).eval =
-      (PMF.uniformOfFintype (Fin (2 ^ L))).map (fun i : Fin (2 ^ L) => i.val == 0) := by
-    simp only [bernCoin, ProbComp.eval_map, ProbComp.eval_sampleBinaryNat, PMF.map_comp]
-    rfl
-  rw [hmap, PMF.map_apply]
-  refine (tsum_eq_single (0 : Fin (2 ^ L)) ?_).trans ?_
-  · intro i hi
-    have hval : (i.val == 0) = false := beq_false_of_ne (Fin.val_ne_of_ne hi)
-    simp [hval]
-  · simp [PMF.uniformOfFintype_apply, one_div]
-
-private theorem bernCoin_eval_true_toNNReal (L : ℕ) :
-    ((bernCoin L).eval true).toNNReal = (1 : ℝ≥0) / 2 ^ L := by
-  have h := bernCoin_eval_true L
+private theorem eval_sampleZeroCoin_true_toNNReal (L : ℕ) :
+    ((ProbComp.sampleZeroCoin L).eval true).toNNReal = (1 : ℝ≥0) / 2 ^ L := by
+  have h := ProbComp.eval_sampleZeroCoin_true L
   ennreal_to_nnreal at h
   exact h
 
@@ -479,11 +460,12 @@ theorem bernInitProto_dummy_indistinguishableWithin {In NQ : Type} (L : ℕ) :
       (ucGame (falseInitProto (In := In) (NQ := NQ)) (dummyAdversary 1 _ _))
       ucWithinCalls
       (fun _ _ => (1 : ℝ≥0) / 2 ^ L) := by
-  have h := coinOutputProto_dummy_indistinguishableWithin (In := In) (NQ := NQ) (bernCoin L)
-  simpa only [bernInitProto, bernCoin_eval_true_toNNReal L] using h
+  have h := coinOutputProto_dummy_indistinguishableWithin (In := In) (NQ := NQ)
+    (ProbComp.sampleZeroCoin L)
+  simpa only [bernInitProto, eval_sampleZeroCoin_true_toNNReal L] using h
 
 /-- **Exact multi-session lower bound (`= 1 - (1 - 1 / 2 ^ L) ^ m`)**: against ANY (possibly
-computationally and call-unbounded) simulator `S`, `orMultiEnv m` distinguishes
+computationally and call-unbounded) simulator `S`, `askOnceEnv` distinguishes
 `composeMulti (orMultiHybrid m) (bernInitProto L)` with the dummy adversary from
 `composeMulti (orMultiHybrid m) falseInitProto` with `S` at every `κ` with exact advantage
 `1 - (1 - 1 / 2 ^ L) ^ m`. -/
@@ -495,12 +477,13 @@ theorem advantage_composeMulti_bernInit_eq (m L : ℕ)
       (RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit)))
     (κ : ℕ) :
     Game.advantage
-        (ucDummyGame (composeMulti (orMultiHybrid m) (bernInitProto L)) ⟨∅, orMultiEnv m, []⟩ κ)
-        (ucGame (composeMulti (orMultiHybrid m) falseInitProto) S ⟨∅, orMultiEnv m, []⟩ κ) =
+        (ucDummyGame (composeMulti (orMultiHybrid m) (bernInitProto (NQ := Unit) L))
+          ⟨∅, askOnceEnv, []⟩ κ)
+        (ucGame (composeMulti (orMultiHybrid m) falseInitProto) S ⟨∅, askOnceEnv, []⟩ κ) =
       1 - (1 - (1 : ℝ≥0) / 2 ^ L) ^ m := by
-  simpa only [composeMulti, bernInitProto, bernCoin_eval_true_toNNReal L,
+  simpa only [composeMulti, bernInitProto, eval_sampleZeroCoin_true_toNNReal L,
     Finset.prod_const, Finset.card_fin] using
-    advantage_composeFamily_coinOutput_eq (fun _ : Fin m => bernCoin L) S κ
+    advantage_composeFamily_coinOutput_eq (fun _ : Fin m => ProbComp.sampleZeroCoin L) S κ
 
 /-- **Sharpness of the `m * ε` hybrid factor**: for every `m : ℕ` and every factor `c < m`
 (which implies `1 ≤ m`), there exists a coin parameter `L : ℕ` where single-session
@@ -522,31 +505,10 @@ theorem not_composeMulti_factor_lt (m : ℕ) {c : ℝ≥0} (hc : c < m) :
             (ucDummyGame (composeMulti (orMultiHybrid m) (bernInitProto L)))
             (ucGame (composeMulti (orMultiHybrid m) falseInitProto) S)
             ucWithinCalls (fun _ _ => c * ((1 : ℝ≥0) / 2 ^ L)) := by
-  have hgap : (0 : ℝ) < (m : ℝ) - c := sub_pos.mpr (by exact_mod_cast hc)
-  have htend :
-      Filter.Tendsto (fun L : ℕ => (m : ℝ) ^ 2 / 2 / (2 : ℝ) ^ L) Filter.atTop (nhds 0) :=
-    tendsto_const_nhds.div_atTop (tendsto_pow_atTop_atTop_of_one_lt one_lt_two)
-  obtain ⟨L, hL⟩ := (htend.eventually_lt_const hgap).exists
-  refine ⟨L, bernInitProto_dummy_indistinguishableWithin L, fun S hInd => ?_⟩
-  have hle := hInd 0 1 ⟨∅, orMultiEnv m, []⟩ (orMultiEnv_withinCalls m 0)
-  rw [advantage_composeMulti_bernInit_eq] at hle
-  have hdiv_le : (1 : ℝ≥0) / 2 ^ L ≤ 1 :=
-    div_le_self zero_le_one (by exact_mod_cast Nat.one_le_two_pow)
-  have hpow_le : ((1 : ℝ≥0) - (1 : ℝ≥0) / 2 ^ L) ^ m ≤ 1 :=
-    pow_le_one₀ zero_le tsub_le_self
-  have hle_real : (1 : ℝ) - (1 - 1 / (2 : ℝ) ^ L) ^ m ≤ (c : ℝ) * (1 / (2 : ℝ) ^ L) := by
-    have hr := NNReal.coe_le_coe.mpr hle
-    simpa only [NNReal.coe_sub hpow_le, NNReal.coe_pow, NNReal.coe_sub hdiv_le,
-      NNReal.coe_div, NNReal.coe_one, NNReal.coe_mul, NNReal.coe_ofNat] using hr
-  have hp1 : 1 / (2 : ℝ) ^ L ≤ 1 := by exact_mod_cast hdiv_le
-  have hpoly : (1 - 1 / (2 : ℝ) ^ L) ^ m ≤
-      1 - m * (1 / (2 : ℝ) ^ L) + (m * (1 / (2 : ℝ) ^ L)) ^ 2 / 2 :=
-    (Real.one_sub_pow_le_exp hp1 le_rfl).trans
-      (Real.exp_neg_le_one_sub_add_sq_div_two (by positivity))
-  have hpos : (0 : ℝ) < 1 / (2 : ℝ) ^ L := by positivity
-  have hmul : (m : ℝ) ^ 2 / 2 * (1 / (2 : ℝ) ^ L) < (m : ℝ) - c := by
-    rw [mul_one_div]
-    exact hL
-  nlinarith [mul_lt_mul_of_pos_right hmul hpos]
+  obtain ⟨L, hL⟩ := NNReal.exists_mul_one_div_two_pow_lt_one_sub_pow hc
+  refine ⟨L, bernInitProto_dummy_indistinguishableWithin L, fun S =>
+    Game.IndistinguishableWithin.not_of_lt 0 1 ⟨∅, askOnceEnv, []⟩ (askOnceEnv_withinCalls 0) ?_⟩
+  rw [advantage_composeMulti_bernInit_eq]
+  exact hL
 
 end Cslib.Crypto.Protocols.UC

@@ -964,10 +964,10 @@ private theorem advantage_c1_orMulti_eq
     let c1 : Fin 3 → ProbComp Bool := ![
       ProbComp.bernoulliRat (1 / 5), ProbComp.bernoulliRat (2 / 5), ProbComp.bernoulliRat 0]
     Game.advantage
-        (ucDummyGame (composeFamily (orMultiHybrid 3) fun j => coinOutputProto (c1 j))
-          ⟨∅, orMultiEnv 3, []⟩ 0)
+        (ucDummyGame (composeFamily (orMultiHybrid 3) fun j => coinOutputProto (NQ := Unit) (c1 j))
+          ⟨∅, askOnceEnv, []⟩ 0)
         (ucGame (composeFamily (orMultiHybrid 3) fun _ => falseInitProto) S
-          ⟨∅, orMultiEnv 3, []⟩ 0) = 13 / 25 := by
+          ⟨∅, askOnceEnv, []⟩ 0) = 13 / 25 := by
   intro c1
   have h1_5 := bernoulliRat_eval_true_toNNReal
     (by norm_num : (0 : ℚ) ≤ 1 / 5) (by norm_num) (1 / 5) (by norm_num)
@@ -1007,26 +1007,28 @@ example
     let c3 : Fin 3 → ProbComp Bool := ![
       ProbComp.bernoulliRat 0, ProbComp.bernoulliRat (2 / 5), ProbComp.bernoulliRat 0]
     Game.advantage
-        (ucDummyGame (composeFamily (orMultiHybrid 3) fun j => coinOutputProto (c1 j))
-          ⟨∅, orMultiEnv 3, []⟩ 0)
+        (ucDummyGame (composeFamily (orMultiHybrid 3) fun j => coinOutputProto (NQ := Unit) (c1 j))
+          ⟨∅, askOnceEnv, []⟩ 0)
         (ucGame (composeFamily (orMultiHybrid 3) fun _ => falseInitProto) S
-          ⟨∅, orMultiEnv 3, []⟩ 0) = 13 / 25 ∧
+          ⟨∅, askOnceEnv, []⟩ 0) = 13 / 25 ∧
       (3 / 5 : ℝ) ≤
         (Game.advantage
-          (ucDummyGame (composeFamily (orMultiHybrid 3) fun j => coinOutputProto (c2 j))
-            ⟨∅, orMultiEnv 3, []⟩ 0)
+          (ucDummyGame (composeFamily (orMultiHybrid 3) fun j =>
+              coinOutputProto (NQ := Unit) (c2 j))
+            ⟨∅, askOnceEnv, []⟩ 0)
           (ucGame (composeFamily (orMultiHybrid 3) fun _ => falseInitProto) S
-            ⟨∅, orMultiEnv 3, []⟩ 0) : ℝ) ∧
+            ⟨∅, askOnceEnv, []⟩ 0) : ℝ) ∧
       (Game.advantage
-          (ucDummyGame (composeFamily (orMultiHybrid 3) fun j => coinOutputProto (c2 j))
-            ⟨∅, orMultiEnv 3, []⟩ 0)
+          (ucDummyGame (composeFamily (orMultiHybrid 3) fun j =>
+              coinOutputProto (NQ := Unit) (c2 j))
+            ⟨∅, askOnceEnv, []⟩ 0)
           (ucGame (composeFamily (orMultiHybrid 3) fun _ => falseInitProto) S
-            ⟨∅, orMultiEnv 3, []⟩ 0) : ℝ) ≤ 4 / 5 ∧
+            ⟨∅, askOnceEnv, []⟩ 0) : ℝ) ≤ 4 / 5 ∧
       Game.advantage
-        (ucDummyGame (composeFamily (orMultiHybrid 3) fun j => coinOutputProto (c3 j))
-          ⟨∅, orMultiEnv 3, []⟩ 0)
+        (ucDummyGame (composeFamily (orMultiHybrid 3) fun j => coinOutputProto (NQ := Unit) (c3 j))
+          ⟨∅, askOnceEnv, []⟩ 0)
         (ucGame (composeFamily (orMultiHybrid 3) fun _ => falseInitProto) S
-          ⟨∅, orMultiEnv 3, []⟩ 0) = 2 / 5 := by
+          ⟨∅, askOnceEnv, []⟩ 0) = 2 / 5 := by
   let c2 : Fin 3 → ProbComp Bool := ![
     ProbComp.bernoulliRat (1 / 5), ProbComp.bernoulliRat (2 / 5), ProbComp.bernoulliRat (1 / 5)]
   let c3 : Fin 3 → ProbComp Bool := ![
@@ -1082,7 +1084,7 @@ example
     let c1 : Fin 3 → ProbComp Bool := ![
       ProbComp.bernoulliRat (1 / 5), ProbComp.bernoulliRat (2 / 5), ProbComp.bernoulliRat 0]
     ¬ Game.IndistinguishableWithin
-        (ucDummyGame (composeFamily (orMultiHybrid 3) fun j => coinOutputProto (c1 j)))
+        (ucDummyGame (composeFamily (orMultiHybrid 3) fun j => coinOutputProto (NQ := Unit) (c1 j)))
         (ucGame (composeFamily (orMultiHybrid 3) fun _ => falseInitProto) S)
         ucWithinCalls (fun _ _ => 1 / 2) ∧
       ¬ EmulatesDummyWithin
@@ -1117,8 +1119,8 @@ example
     (fun j => by fin_cases j <;> norm_num) ⟨(0 : Fin 3), by norm_num⟩
     (c := 1 / 2) (by norm_num)
   refine ⟨?_, ?_, ?_, ?_⟩
-  · refine Game.IndistinguishableWithin.not_of_lt 0 1 ⟨∅, orMultiEnv 3, []⟩
-      (orMultiEnv_withinCalls 3 0) ?_
+  · refine Game.IndistinguishableWithin.not_of_lt 0 1 ⟨∅, askOnceEnv, []⟩
+      (askOnceEnv_withinCalls 0) ?_
     rw [advantage_c1_orMulti_eq S]
     exact hlt1
   · rintro ⟨S', _, hadv⟩
@@ -1128,11 +1130,11 @@ example
               coinOutputProto (In := Unit) (NQ := Unit)
                 ((![ProbComp.bernoulliRat (1 / 5), ProbComp.bernoulliRat (2 / 5),
                   ProbComp.bernoulliRat 0] : Fin 3 → ProbComp Bool) j))
-            ⟨∅, orMultiEnv 3, []⟩ 0)
+            ⟨∅, askOnceEnv, []⟩ 0)
           (ucGame (composeFamily (orMultiHybrid 3) fun _ =>
               falseInitProto (In := Unit) (NQ := Unit)) S'
-            ⟨∅, orMultiEnv 3, []⟩ 0) ≤ 1 / 2 :=
-      hadv ∅ (orMultiEnv 3) 1 (fun κ _ => (orMultiEnv_withinCalls 3 κ).mono (by simp)) 0 []
+            ⟨∅, askOnceEnv, []⟩ 0) ≤ 1 / 2 :=
+      hadv ∅ askOnceEnv 1 (fun κ _ => (askOnceEnv_withinCalls κ).mono (by simp)) 0 []
     rw [advantage_c1_orMulti_eq S'] at hle
     exact not_le_of_gt hlt1 hle
   · intro h
@@ -1143,11 +1145,11 @@ example
               coinOutputProto (In := Unit) (NQ := Unit)
                 ((![ProbComp.bernoulliRat (1 / 5), ProbComp.bernoulliRat (2 / 5),
                   ProbComp.bernoulliRat 0] : Fin 3 → ProbComp Bool) j))
-            ⟨∅, orMultiEnv 3, []⟩ 0)
+            ⟨∅, askOnceEnv, []⟩ 0)
           (ucGame (composeFamily (orMultiHybrid 3) fun _ =>
               falseInitProto (In := Unit) (NQ := Unit)) S'
-            ⟨∅, orMultiEnv 3, []⟩ 0) ≤ 1 / 2 :=
-      hadv ∅ (orMultiEnv 3) 1 (fun κ _ => (orMultiEnv_withinCalls 3 κ).mono (by simp)) 0 []
+            ⟨∅, askOnceEnv, []⟩ 0) ≤ 1 / 2 :=
+      hadv ∅ askOnceEnv 1 (fun κ _ => (askOnceEnv_withinCalls κ).mono (by simp)) 0 []
     rw [advantage_c1_orMulti_eq S'] at hle
     exact not_le_of_gt hlt1 hle
   · obtain ⟨N, hN, hw_le, _, hE, hnot⟩ := hsharp
