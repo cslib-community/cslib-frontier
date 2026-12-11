@@ -11,9 +11,9 @@ public import CslibFrontier.Probability.MinEntropy
 public import CslibFrontier.Probability.StatisticalDistance
 public import CslibFrontier.Foundations.Data.BitString.Sign
 import Mathlib.Algebra.BigOperators.ModEq
-import CslibFrontier.Probability.Extractor.TwoSource
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.StatisticalDistance.BoolBias
 
 /-!
 # Source classes from complementary branch sets
@@ -470,7 +470,7 @@ theorem support_source [Nonempty I] (A : Finset B) (hA : A.Nonempty)
     (hAc : (univ \ A).Nonempty) (T : Finset I) :
     (source A hA hAc T).support = (keys A T : Set (Key B I)) := by
   ext k
-  simp [source, PMF.mem_support_iff, PMF.uniformOfFinset_apply]
+  exact PMF.mem_support_uniformOfFinset_iff _ _
 
 /-- The source's exact min-entropy is the logarithm of its support size. -/
 theorem minEntropy_source [Nonempty I] (A : Finset B) (hA : A.Nonempty)

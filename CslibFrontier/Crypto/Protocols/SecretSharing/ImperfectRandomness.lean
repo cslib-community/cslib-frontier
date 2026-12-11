@@ -254,7 +254,7 @@ theorem padded_perfect_privacy [Field V] [Fintype V] [DecidableEq V]
   simpa only [paddedSource_eq_map, PMF.map_comp, Function.comp_def, pad,
     paddedFirst, paddedSecond, Option.getD_some] using perfect_privacy T hα m m'
 
-/-- Padding does not change the entropy of the flat source. -/
+/-- The padded flat source retains the min-entropy lower bound. -/
 theorem paddedSource_minEntropy [Fintype V] [DecidableEq V] [Nonempty V]
     (T : Finset V) : Real.logb 2 (Fintype.card V) ≤ PMF.minEntropy (paddedSource T) := by
   change Real.logb 2 (Fintype.card V) ≤ PMF.minEntropy

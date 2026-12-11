@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Languages.Probabilistic.Sharing
 public import Mathlib.Algebra.CharP.Two
-public import Mathlib.Algebra.Field.Defs
 
 /-!
 # Zero-sum pads and their punctured projections
@@ -40,7 +39,7 @@ theorem sum_pad [AddCommGroup V] (u : Index V n) : ∑ j, pad u j = 0 := by
   exact ProbComp.sum_completeShares (n + 1) 0 u
 
 /-- In characteristic two the last pad is the sum, as in the manuscript. -/
-theorem pad_last [Field V] [CharP V 2] (u : Index V n) :
+theorem pad_last [NonAssocRing V] [CharP V 2] (u : Index V n) :
     pad u (Fin.last n) = ∑ i, u i := by
   change ProbComp.completeShares (n + 1) 0 u (⊤ : Fin (n + 1)) = _
   rw [ProbComp.completeShares_top, zero_sub, CharTwo.neg_eq]

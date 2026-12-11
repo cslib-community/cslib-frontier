@@ -336,7 +336,7 @@ theorem view_injective_on [Field V] [Fintype V] [DecidableEq V]
   exact OddSources.Key.ext hs hu
 
 /-- Exactly the message-independent support in equation (9). -/
-@[expose] def viewKeys [Field V] [Fintype V] [DecidableEq V]
+@[expose] def viewKeys [AddCommGroup V] [Fintype V] [DecidableEq V]
     (j : Fin (n + 1)) (T : Finset (Index V n)) : Finset (View V j) :=
   univ.filter fun x => x.active.Nonempty ∨
     (x.active = ∅ ∧ x.values ∈ T.image (padProjection j))
@@ -502,7 +502,7 @@ theorem card_keys_bounds [Fintype V] [DecidableEq V] (T : Finset (Index V n)) :
 
 open Cslib.Probability in
 /-- Flat-source min-entropy in bits, valid for the actual common source. -/
-theorem source_minEntropy [Field V] [Fintype V] [DecidableEq V]
+theorem source_minEntropy [Nonempty V] [Fintype V] [DecidableEq V]
     (hn : 1 ≤ n) (T : Finset (Index V n)) :
     Real.logb 2 ((2 ^ n - 1) * Fintype.card (Index V n) : ℕ) ≤
       PMF.minEntropy (source hn T) := by
@@ -529,7 +529,7 @@ theorem card_share_at_bit_size [Fintype V] {b : ℕ} (hV : Fintype.card V = 2 ^ 
 
 open Cslib.Probability in
 /-- The exact entropy lower bound of Theorem 5.1, item 2. -/
-theorem source_minEntropy_at_bit_size [Field V] [Fintype V] [DecidableEq V]
+theorem source_minEntropy_at_bit_size [Nonempty V] [Fintype V] [DecidableEq V]
     (hn : 1 ≤ n) {b : ℕ} (hV : Fintype.card V = 2 ^ b)
     (T : Finset (Index V n)) :
     (n * b : ℕ) + Real.logb 2 (2 ^ n - 1 : ℕ) ≤ PMF.minEntropy (source hn T) := by
@@ -548,7 +548,7 @@ theorem source_minEntropy_at_bit_size [Field V] [Fintype V] [DecidableEq V]
 
 open Cslib.Probability in
 /-- Exact source sizes and flatness on binary fields (Theorem 5.1, items 1–2). -/
-theorem flat_sources_at_bit_size [Field V] [Fintype V] [DecidableEq V]
+theorem flat_sources_at_bit_size [Nonempty V] [Fintype V] [DecidableEq V]
     (hn : 1 ≤ n) {b : ℕ} (hV : Fintype.card V = 2 ^ b) (T : Finset (Index V n)) :
     ∃ (K : Finset (Key V n)) (hK : K.Nonempty),
       source hn T = PMF.uniformOfFinset K hK ∧
@@ -593,7 +593,7 @@ theorem odd_card_branch (n : ℕ) : Odd (Fintype.card (Branch n)) := by
 open Cslib.Probability in
 /-- Theorem 5.1, item 3: every positive-length string extractor fails on an
 actual source, with the exact `1/(2(2^r-1))` error bound. -/
-theorem no_string_extractor [Field V] [Fintype V] [DecidableEq V]
+theorem no_string_extractor [Nonempty V] [Fintype V] [DecidableEq V]
     (hn : 1 ≤ n) (ℓ : ℕ) (hℓ : 0 < ℓ) (ext : Key V n → (Fin ℓ → Bool)) :
     ∃ T, (1 : ℝ) / (2 * (2 ^ (n + 1) - 1 : ℕ)) ≤
       dist ((source hn T).map ext) (PMF.uniformOfFintype (Fin ℓ → Bool)) := by
@@ -604,7 +604,7 @@ theorem no_string_extractor [Field V] [Fintype V] [DecidableEq V]
 open Cslib.Probability in
 /-- Theorem 5.1, item 4: a constructed balanced function of the actual pad index
 has the matching all-source upper bound, attained on some source. -/
-theorem exists_tight_index_extractor [Field V] [Fintype V] [DecidableEq V]
+theorem exists_tight_index_extractor [Nonempty V] [Fintype V] [DecidableEq V]
     (hn : 1 ≤ n) {b : ℕ} (hb : 1 ≤ b) (hV : Fintype.card V = 2 ^ b) :
     ∃ g : Index V n → Bool,
       (univ.filter fun u => g u = true).card = (univ.filter fun u => g u = false).card ∧
@@ -624,7 +624,7 @@ theorem exists_tight_index_extractor [Field V] [Fintype V] [DecidableEq V]
 
 open Cslib.Probability in
 /-- The attained tight bound on literal one-bit strings, matching item 3 at `ℓ=1`. -/
-theorem exists_tight_one_bit_index_extractor [Field V] [Fintype V] [DecidableEq V]
+theorem exists_tight_one_bit_index_extractor [Nonempty V] [Fintype V] [DecidableEq V]
     (hn : 1 ≤ n) {b : ℕ} (hb : 1 ≤ b) (hV : Fintype.card V = 2 ^ b) :
     ∃ g : Index V n → (Fin 1 → Bool),
       (univ.filter fun u => g u 0 = true).card =
