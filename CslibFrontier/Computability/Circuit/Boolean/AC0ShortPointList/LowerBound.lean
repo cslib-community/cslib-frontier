@@ -18,11 +18,11 @@ import CslibFrontier.Computability.Languages.Slice
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Basic.ENNReal.BigOperators
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -375,10 +375,8 @@ private theorem abs_trilinearCorr_le_cnfMass_mul {a b : ℕ} (hb : 1 ≤ b)
     rw [← heq (cnfInd J)]
     exact abs_trilinearCorr_cnfInd_le_of_forall_restrict hδ J hJ
   rw [heq f]
-  have htoReal := ENNReal.toReal_mono
-    (ENNReal.mul_ne_top (cnfMass_ne_top hb f) ENNReal.ofReal_ne_top) hbound
-  rwa [ENNReal.toReal_ofReal (abs_nonneg _), ENNReal.toReal_mul,
-    ENNReal.toReal_ofReal hδ_nn] at htoReal
+  have hfin : cnfMass b f ≠ ⊤ := cnfMass_ne_top hb f
+  ennreal_to_real using hbound
 
 /-! ### Stage 1: `d - 2` switching stages on `liftPA n z ρ` -/
 
@@ -1099,18 +1097,12 @@ private theorem monochromatic_piece_density_le {n b : ℕ} (hb : 1 ≤ b)
         rw [hpol', hnil]
         cases hEv : H.eval w <;> cases hTr : trig <;> simp
       rw [hg]
-      have hsub : (cnfMass b (fun w => cnfInd ([] : CNF (Fin (2 * (n / 4)))) w -
-          cnfInd H w)).toReal ≤
-          (cnfMass b (cnfInd ([] : CNF (Fin (2 * (n / 4)))))).toReal +
-            (cnfMass b (cnfInd H)).toReal := by
-        rw [← ENNReal.toReal_add (cnfMass_ne_top hb _) (cnfMass_ne_top hb _)]
-        exact ENNReal.toReal_mono
-          (ENNReal.add_ne_top.2 ⟨cnfMass_ne_top hb _, cnfMass_ne_top hb _⟩)
-          (cnfMass_sub_le _ _)
-      have h1 : (cnfMass b (cnfInd ([] : CNF (Fin (2 * (n / 4)))))).toReal ≤ 1 := by
-        simpa using ENNReal.toReal_mono ENNReal.one_ne_top
-          (cnfMass_widthCNF_le_one (b := b) (H := ([] : CNF (Fin (2 * (n / 4)))))
-            (fun c hc => by simp at hc))
+      have hfin₁ : cnfMass b (cnfInd ([] : CNF (Fin (2 * (n / 4))))) ≠ ⊤ := cnfMass_ne_top hb _
+      have hfin₂ : cnfMass b (cnfInd H) ≠ ⊤ := cnfMass_ne_top hb _
+      have hsub := cnfMass_sub_le (b := b) (cnfInd ([] : CNF (Fin (2 * (n / 4))))) (cnfInd H)
+      have h1 := cnfMass_widthCNF_le_one (b := b) (H := ([] : CNF (Fin (2 * (n / 4)))))
+        (fun c hc => by simp at hc)
+      ennreal_to_real at hsub h1
       linarith
   calc (∑ w : BitString (2 * (n / 4)), g w) / (2 : ℝ) ^ (2 * (n / 4))
       = |trilinearCorr ρ z g| := heq_corr
@@ -1144,9 +1136,9 @@ private theorem one_quarter_le_monochromatic_cover {n b r : ℕ} {ι : Type*}
   have hconst : |trilinearCorr ρ z (fun _ => 1)| ≤ 1 / 2 := by
     have h1 := hcorr_all (cnfInd ([] : CNF (Fin (2 * (n / 4)))))
     have hcm : (cnfMass b (cnfInd ([] : CNF (Fin (2 * (n / 4)))))).toReal ≤ 1 := by
-      simpa using ENNReal.toReal_mono ENNReal.one_ne_top
-        (cnfMass_widthCNF_le_one (b := b) (H := ([] : CNF (Fin (2 * (n / 4)))))
-          (fun c hc => by simp at hc))
+      ennreal_to_real using
+        cnfMass_widthCNF_le_one (b := b) (H := ([] : CNF (Fin (2 * (n / 4)))))
+          (fun c hc => by simp at hc)
     have heq : cnfInd ([] : CNF (Fin (2 * (n / 4)))) = fun _ => 1 := funext fun w => by
       simp [cnfInd, CNF.eval]
     rw [heq] at h1 hcm
@@ -1436,11 +1428,10 @@ private theorem sum_rpWeight_markov_cnfMass_le {m b s : ℕ} {ι : Type*} {p B :
           rpWeight p ρ₂ * (cnfMass b (cnfInd ((wireCNF u).restrictBy ρ₂))).toReal
         ≤ ∑ _u ∈ U, (1 : ℝ) := sum_le_sum fun u hu => by
           have hle := expect_cnfMass_restrict_le_one_of_le hb hbs hp0 hp_le _ (hw u hu)
-          have hto := ENNReal.toReal_mono ENNReal.one_ne_top hle
-          rw [ENNReal.toReal_one, ENNReal.toReal_sum fun ρ₂ _ =>
-            ENNReal.mul_ne_top ENNReal.ofReal_ne_top (cnfMass_ne_top hb _)] at hto
-          refine (le_of_eq (sum_congr rfl fun ρ₂ _ => ?_)).trans hto
-          rw [ENNReal.toReal_mul, ENNReal.toReal_ofReal (rpWeight_nonneg hp0 hp1 ρ₂)]
+          have hfin : ∀ ρ₂, cnfMass b (cnfInd ((wireCNF u).restrictBy ρ₂)) ≠ ⊤ :=
+            fun _ => cnfMass_ne_top hb _
+          have hnn : ∀ ρ₂ : PartialAssignment (Fin m), 0 ≤ rpWeight p ρ₂ := rpWeight_nonneg hp0 hp1
+          ennreal_to_real using hle
       _ = (#U : ℝ) := by rw [sum_const, nsmul_eq_mul, mul_one]
       _ ≤ B := hU
   have hmarkov : (100 * B) * ∑ ρ₂ : PartialAssignment (Fin m),

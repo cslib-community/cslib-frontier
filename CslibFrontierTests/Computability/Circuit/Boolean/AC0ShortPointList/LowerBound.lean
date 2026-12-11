@@ -11,7 +11,6 @@ import CslibFrontier.Init
 import CslibFrontier.Computability.Circuit.Boolean.AC0ShortPointList.Decomposition
 import CslibFrontier.Computability.Circuit.Boolean.AC0ShortPointList.LowerBound
 import CslibFrontier.Computability.Circuit.Boolean.AC0ShortPointList.MassTransfer
-import Mathlib.Tactic.NormNum
 
 /-!
 # Tests for `AC0ShortPointList` (LowerBound, Decomposition, TrilinearHardness, and MassTransfer)
@@ -189,7 +188,7 @@ example : cnfMass 0 (fun x : BitString 1 => if x 0 then (1 : ℝ) else 0) = ⊤ 
       ∑ i : Fin r, c i * cnfInd (J i) (fun _ => false) :=
     Finset.sum_congr rfl fun i _ => by rw [hconst (J i) (hJ i)]
   rw [hsum, ← h0] at h1
-  norm_num at h1
+  simp at h1
 
 -- Exact `b = 1` evaluation: a single-literal indicator has `cnfMass 1 = 1`.
 example : cnfMass 1 (fun x : BitString 1 => if x 0 then (1 : ℝ) else 0) = 1 := by

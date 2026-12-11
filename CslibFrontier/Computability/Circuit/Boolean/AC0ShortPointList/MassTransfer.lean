@@ -13,8 +13,6 @@ public import CslibFrontier.Foundations.Data.BitString.PartialAssignment.RandomR
 public import CslibFrontier.Logics.Propositional.Resolution.Restrict
 public import Mathlib.Basic.ENNReal.Real
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
-import Mathlib.Basic.ENNReal.BigOperators
-import Mathlib.Basic.ENNReal.Inv
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
