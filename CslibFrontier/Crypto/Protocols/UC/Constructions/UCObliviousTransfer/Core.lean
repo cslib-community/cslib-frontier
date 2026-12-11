@@ -168,7 +168,7 @@ theorem evalFotSimProg_query_inl_of_mem {C : Finset (Fin 2)} {i : Fin 2} (hi : i
 
 /-- Typed closed step of `pvwFixedCRSMachine` (with concrete state type `PVWState`). -/
 @[expose] noncomputable def pvwFixedStep (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
-    (crs : PVWCRS) (C : Finset (Fin 2)) (q) (st : PVWState) :
+    (crs : CRSTriple) (C : Finset (Fin 2)) (q) (st : PVWState) :
     PMF (PVWExecSpec q × PVWState) :=
   Machine.closeEval (((pvwFixedCRSMachine F desc crs C).handle q).run st)
 
@@ -238,7 +238,7 @@ private abbrev fixedCRSWithSample (F : DecodablePrimeOrderGroupFamily) (d : ℕ 
     fun crs => (pvwFixedCRSMachine F (d κ) crs C).handle
 
 private theorem fixedCRS_step_inl (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (κ : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (x : OTInput Bool) (st : PVWState) (crs : PVWCRS) :
+    (κ : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (x : OTInput Bool) (st : PVWState) (crs : CRSTriple) :
     Machine.closeEval (((corruptRouter C (pvwOTProtocolIdeal F d κ C)).handle (.inl (i, x))).run
         (st, crs)) =
       Machine.closeEval (((fixedCRSWithSample F d κ C).handle (.inl (i, x))).run (st, crs)) := by
@@ -271,7 +271,7 @@ private theorem fixedCRS_step_inl (F : DecodablePrimeOrderGroupFamily) (d : ℕ 
         simp only [evalFcrs_pure, PMF.pure_map, map_pure, Machine.closeEval_pure]
 
 private theorem fixedCRS_step_net (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (κ : ℕ) (C : Finset (Fin 2)) (nq : PVWNetQ) (st : PVWState) (crs : PVWCRS) :
+    (κ : ℕ) (C : Finset (Fin 2)) (nq : PVWNetQ) (st : PVWState) (crs : CRSTriple) :
     Machine.closeEval (((corruptRouter C (pvwOTProtocolIdeal F d κ C)).handle
         (.inr (.inr (.inl nq)))).run (st, crs)) =
       Machine.closeEval (((fixedCRSWithSample F d κ C).handle
@@ -280,7 +280,7 @@ private theorem fixedCRS_step_net (F : DecodablePrimeOrderGroupFamily) (d : ℕ 
     (pvwRealCRS F.toPrimeOrderGroupFamily d) κ C nq st crs).trans ?_
   change (evalFcrs (pvwRealCRS F.toPrimeOrderGroupFamily d) κ C
     (((pvwOTHybridAtIdeal F (d κ) C).handle (.inr nq)).run st) crs).map
-    (fun ((r, st'), crs') => (.inr (.inl r), ((st', crs') : PVWState × PVWCRS))) =
+    (fun ((r, st'), crs') => (.inr (.inl r), ((st', crs') : PVWState × CRSTriple))) =
       Machine.closeEval (((fixedCRSWithSample F d κ C).handle
         (.inr (.inr (.inl nq)))).run (st, crs))
   dsimp only [pvwOTHybridAtIdeal, fixedCRSWithSample, paramInitMachine, pvwFixedCRSMachine,
@@ -312,7 +312,7 @@ private theorem fixedCRS_step_net (F : DecodablePrimeOrderGroupFamily) (d : ℕ 
         simp only [evalFcrs_pure, PMF.pure_map, map_pure, Machine.closeEval_pure]
 
 private theorem fixedCRS_step_fcrs (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (κ : ℕ) (C : Finset (Fin 2)) (q : RoutedNetQ 2 Unit Unit) (st : PVWState) (crs : PVWCRS) :
+    (κ : ℕ) (C : Finset (Fin 2)) (q : RoutedNetQ 2 Unit Unit) (st : PVWState) (crs : CRSTriple) :
     Machine.closeEval (((corruptRouter C (pvwOTProtocolIdeal F d κ C)).handle
         (.inr (.inr (.inr q)))).run (st, crs)) =
       Machine.closeEval (((fixedCRSWithSample F d κ C).handle

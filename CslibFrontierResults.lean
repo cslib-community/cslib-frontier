@@ -225,6 +225,7 @@ import CslibFrontierResults.Entries.ODonnellChow
 import CslibFrontierResults.Entries.ODonnellTribes
 import CslibFrontierResults.Entries.NonCooperativeComputation
 import CslibFrontierResults.Entries.DigitalGoodsBoundsCEPE
+import CslibFrontierResults.Entries.KaltofenFactorBound
 import CslibFrontierResults.Entries.ParityPTF
 import CslibFrontierResults.Entries.CountingContainments
 import CslibFrontierResults.Entries.PPSTSpeedup

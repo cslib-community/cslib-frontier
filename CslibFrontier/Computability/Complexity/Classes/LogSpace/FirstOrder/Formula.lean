@@ -118,7 +118,7 @@ structure AtomicCompiler.Correct {α : Type*} (C : AtomicCompiler L α) {n : ℕ
     (∀ i : Fin k, regs.getD (base + i) 0 = xs i) → (∀ x ∈ regs, x ≤ B) →
     P.instr b = C.rel R ts T F →
     ∃ res : Bool, (res = true ↔ RelMap R (fun i => (ts i).realize (Sum.elim val xs))) ∧
-      P.Reaches w (P.Running B) (b, regs) (if res then T else F, regs)
+      P.Reaches w (P.Running B) ⟨b, regs⟩ ⟨if res then T else F, regs⟩
 
 /-- The number of instructions compiled from a formula
 (`Cslib.Logic.Vocabulary.ModelChecker.formulaCodeWith`). -/
@@ -178,7 +178,7 @@ private theorem reaches_formulaCodeWith_equal (hC : C.Correct w fv base val) {k 
     (hxs : ∀ i : Fin k, regs.getD (base + i) 0 = xs i) :
     ∃ (res : Bool) (regs' : List ℕ),
       (res = true ↔ (BoundedFormula.equal t₁ t₂).Realize val xs) ∧
-      P.Reaches w (P.Running B) (b, regs) (if res then T else F, regs') ∧
+      P.Reaches w (P.Running B) ⟨b, regs⟩ ⟨if res then T else F, regs'⟩ ∧
       Kept B (base + k) regs regs' := by
   simp only [formulaCodeWith, codeAt_cons] at hP
   obtain ⟨h₀, h₁, -⟩ := hP
@@ -207,18 +207,18 @@ private theorem reaches_formulaCodeWith_imp (hbase : 0 < base) (hfv : ∀ x, fv 
       base + boundDepth φ ≤ regs.length → regs.getD 0 0 = n → (∀ r ∈ regs, r ≤ B) →
       (∀ x, regs.getD (fv x) 0 = val x) → (∀ i : Fin k, regs.getD (base + i) 0 = xs i) →
       ∃ (res : Bool) (regs' : List ℕ), (res = true ↔ φ.Realize val xs) ∧
-        P.Reaches w (P.Running B) (b, regs) (if res then T else F, regs') ∧
+        P.Reaches w (P.Running B) ⟨b, regs⟩ ⟨if res then T else F, regs'⟩ ∧
         Kept B (base + k) regs regs')
     (ihψ : ∀ b T F (regs : List ℕ) (xs : Fin k → Fin n),
       P.CodeAt b (formulaCodeWith C base ψ b T F) →
       base + boundDepth ψ ≤ regs.length → regs.getD 0 0 = n → (∀ r ∈ regs, r ≤ B) →
       (∀ x, regs.getD (fv x) 0 = val x) → (∀ i : Fin k, regs.getD (base + i) 0 = xs i) →
       ∃ (res : Bool) (regs' : List ℕ), (res = true ↔ ψ.Realize val xs) ∧
-        P.Reaches w (P.Running B) (b, regs) (if res then T else F, regs') ∧
+        P.Reaches w (P.Running B) ⟨b, regs⟩ ⟨if res then T else F, regs'⟩ ∧
         Kept B (base + k) regs regs') :
     ∃ (res : Bool) (regs' : List ℕ),
       (res = true ↔ (φ.imp ψ).Realize val xs) ∧
-      P.Reaches w (P.Running B) (b, regs) (if res then T else F, regs') ∧
+      P.Reaches w (P.Running B) ⟨b, regs⟩ ⟨if res then T else F, regs'⟩ ∧
       Kept B (base + k) regs regs' := by
   simp only [formulaCodeWith, codeAt_append, length_formulaCodeWith] at hP
   obtain ⟨r₁, regs₁, hr₁, hreach₁, hlen₁, hkeep₁, hB₁⟩ := ihφ b (b + codeLength φ) T regs xs hP.1
@@ -254,7 +254,7 @@ private theorem reaches_formulaCodeWith_all_loop (hnB : n ≤ B) (hbase : 0 < ba
       base + boundDepth φ ≤ regs.length → regs.getD 0 0 = n → (∀ r ∈ regs, r ≤ B) →
       (∀ x, regs.getD (fv x) 0 = val x) → (∀ i : Fin (k + 1), regs.getD (base + i) 0 = xs' i) →
       ∃ (res : Bool) (regs' : List ℕ), (res = true ↔ φ.Realize val xs') ∧
-        P.Reaches w (P.Running B) (b, regs) (if res then T else F, regs') ∧
+        P.Reaches w (P.Running B) ⟨b, regs⟩ ⟨if res then T else F, regs'⟩ ∧
         Kept B (base + (k + 1)) regs regs') :
     ∀ e m (hm : m < n) (regsm : List ℕ), n - m = e →
       regsm.length = regs.length → (∀ i < base + k, regsm.getD i 0 = regs.getD i 0) →
@@ -262,7 +262,7 @@ private theorem reaches_formulaCodeWith_all_loop (hnB : n ≤ B) (hbase : 0 < ba
       (∀ m' (hm' : m' < m), φ.Realize val (Fin.snoc xs ⟨m', hm'.trans hm⟩)) →
       ∃ (res : Bool) (regs' : List ℕ),
         (res = true ↔ ∀ y : Fin n, φ.Realize val (Fin.snoc xs y)) ∧
-        P.Reaches w (P.Running B) (b + 3, regsm) (if res then T else F, regs') ∧
+        P.Reaches w (P.Running B) ⟨b + 3, regsm⟩ ⟨if res then T else F, regs'⟩ ∧
         Kept B (base + k) regs regs'
   | 0, m, hm, _, he, _, _, _, _, _ => by omega
   | e + 1, m, hm, regsm, he, hlenm, hkeepm, hvm, hBm, hprev => by
@@ -285,7 +285,7 @@ private theorem reaches_formulaCodeWith_all_loop (hnB : n ≤ B) (hbase : 0 < ba
       have h0₁ : regs₁.getD 0 0 = n := by rw [hkeep₁ 0 (by omega), hkeepm 0 (by omega), h0]
       have hprev' (m' : ℕ) (hm' : m' < m + 1) : φ.Realize val (Fin.snoc xs ⟨m', by omega⟩) :=
         (lt_or_eq_of_le (Nat.lt_succ_iff.mp hm')).elim (hprev m') (fun h => h ▸ hr₁.mp rfl)
-      have hr₁' : P.Reaches w (P.Running B) (b + 3, regsm) (b + 2, regs₁) := by
+      have hr₁' : P.Reaches w (P.Running B) ⟨b + 3, regsm⟩ ⟨b + 2, regs₁⟩ := by
         simpa only [↓reduceIte] using hreach₁
       by_cases hnext : m + 1 < n
       · obtain ⟨r, regs', hr, hreach, hlen, hkeep, hB'⟩ :=
@@ -315,11 +315,11 @@ private theorem reaches_formulaCodeWith_all (hnB : n ≤ B) (hbase : 0 < base)
       base + boundDepth φ ≤ regs.length → regs.getD 0 0 = n → (∀ r ∈ regs, r ≤ B) →
       (∀ x, regs.getD (fv x) 0 = val x) → (∀ i : Fin (k + 1), regs.getD (base + i) 0 = xs' i) →
       ∃ (res : Bool) (regs' : List ℕ), (res = true ↔ φ.Realize val xs') ∧
-        P.Reaches w (P.Running B) (b, regs) (if res then T else F, regs') ∧
+        P.Reaches w (P.Running B) ⟨b, regs⟩ ⟨if res then T else F, regs'⟩ ∧
         Kept B (base + (k + 1)) regs regs') :
     ∃ (res : Bool) (regs' : List ℕ),
       (res = true ↔ φ.all.Realize val xs) ∧
-      P.Reaches w (P.Running B) (b, regs) (if res then T else F, regs') ∧
+      P.Reaches w (P.Running B) ⟨b, regs⟩ ⟨if res then T else F, regs'⟩ ∧
       Kept B (base + k) regs regs' := by
   simp only [formulaCodeWith, codeAt_append, codeAt_cons, List.length_append,
     length_formulaCodeWith, List.length_cons, List.length_nil] at hP
@@ -358,7 +358,7 @@ theorem reaches_formulaCodeWith {P : CounterProgram} {w : List Bool} {n B : ℕ}
       (∀ i : Fin k, regs.getD (base + i) 0 = xs i) →
       ∃ (res : Bool) (regs' : List ℕ),
         (res = true ↔ φ.Realize val xs) ∧
-        P.Reaches w (P.Running B) (b, regs) (if res then T else F, regs') ∧
+        P.Reaches w (P.Running B) ⟨b, regs⟩ ⟨if res then T else F, regs'⟩ ∧
         Kept B (base + k) regs regs'
   | _, .falsum, b, T, F, regs, xs, hP, _, _, hB, _, _ => by
     simp only [formulaCodeWith, codeAt_cons] at hP
