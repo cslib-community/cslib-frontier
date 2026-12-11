@@ -96,7 +96,7 @@ private theorem local_route_bounds (p : ClauseProfile) (s : PortAssignment)
     (he : e ∈ (collaredPrefixGeometry (profilePrefixGeometry p) s).incidenceRoutes) :
     ∀ q ∈ e.route, Rect 540000 540000 q := by
   obtain ⟨f, hf, rfl⟩ := List.mem_map.mp he
-  dsimp only [LocalIncidence.route]
+  dsimp only
   split_ifs
   · intro q hq
     rw [collarPrefixRoute, List.mem_append] at hq
