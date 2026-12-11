@@ -7,9 +7,10 @@ Authors: Phillipp Schoppmann, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Distributed.SetAgreement.Involution
+public import CslibFrontier.Computability.Distributed.SetAgreement.ImmediateSnapshot
 public import Mathlib.Algebra.Ring.Parity
 public import Mathlib.Data.Fintype.Pi
+import CslibFrontier.Computability.Distributed.SetAgreement.Involution
 import CslibFrontier.Foundations.Combinatorics.Sperner.Kuhn
 import CslibFrontier.Foundations.Data.Finset.Involution
 import Mathlib.Algebra.BigOperators.Ring.Nat
@@ -105,7 +106,7 @@ private def iisDoorSet (U : Finset V) (inp : V → Input) {R : ℕ}
 private theorem mem_iisDoorSet {U : Finset V} {inp : V → Input} {R : ℕ}
     {c : IISView V Input R → V} {q₀ : V} {p : (Fin R → ISSchedule U) × V} :
     p ∈ iisDoorSet U inp c q₀ ↔ p.2 ∈ U ∧ IsIISDoor U inp c q₀ p.1 p.2 := by
-  simp [iisDoorSet]
+  simp only [iisDoorSet, mem_filter, mem_product, mem_univ, true_and]
 
 /-- Single-execution door parity from `Cslib.Sperner.odd_card_doors_iff_surjective`. -/
 private theorem odd_card_iisDoors_iff_panchromatic {U : Finset V} {inp : V → Input} {R : ℕ}

@@ -7,7 +7,7 @@ Authors: Phillipp Schoppmann, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Distributed.FailureDetectors.Reduction
+public import CslibFrontier.Computability.Distributed.FailureDetectors.Hierarchy
 import CslibFrontier.Tactic.FinsetCard
 
 /-!

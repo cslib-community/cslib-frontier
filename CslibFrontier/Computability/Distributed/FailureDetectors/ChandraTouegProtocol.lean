@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Distributed.FailureDetectors.AsyncRound
+public import CslibFrontier.Computability.Distributed.FailureDetectors.Reduction
 public import CslibFrontier.Computability.Distributed.RoundRobin
 import CslibFrontier.Foundations.Data.List.Finset
 import CslibFrontier.Tactic.FinsetCard

@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Distributed.SetAgreement.Involution
 public import CslibFrontier.Computability.Distributed.SetAgreement.SpernerParity
 import CslibFrontier.Tactic.FinsetCard
 

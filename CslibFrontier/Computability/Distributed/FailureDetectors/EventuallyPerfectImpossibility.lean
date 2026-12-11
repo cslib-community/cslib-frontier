@@ -189,20 +189,22 @@ theorem not_solvesFDAsyncRoundConsensus_eventuallyPerfect {P V S M : Type*}
     hC₀ (fun p hp => by simp only [x_A, hp, ↓reduceIte])
     (fun k hk p hp => by
       have hkG : k < G := lt_of_lt_of_le hk (le_max_left K₀ K₁)
-      simp [H_A, hkG, hp])
+      simp only [H_A, hkG, hp, ↓reduceIte])
     (fun k hk p hp q => by
       have hkG : k < G := lt_of_lt_of_le hk (le_max_left K₀ K₁)
-      simp [deliver_A, partDeliver, hkG, hp])
-    (fun _ q p hp => by simp [partDeliver, hp]) ha₀ hw₀
+      simp only [deliver_A, partDeliver, hkG, hp, ↓reduceIte, iff_true, decide_eq_true_eq])
+    (fun _ q p hp => by simp only [partDeliver, hp, iff_true, decide_eq_true_eq]) ha₀ hw₀
   have hdec_a₁ := decision_healed_of_isolated π (H_A := H_A) (deliver_A := deliver_A) (x_A := x_A)
     hC₁ (fun p hp => by simp only [x_A, (hC₀ p).mp hp, ↓reduceIte])
     (fun k hk p hp => by
       have hkG : k < G := lt_of_lt_of_le hk (le_max_right K₀ K₁)
-      simp [H_A, hkG, (hC₀ p).mp hp])
+      simp only [H_A, hkG, (hC₀ p).mp hp, ↓reduceIte])
     (fun k hk p hp q => by
       have hkG : k < G := lt_of_lt_of_le hk (le_max_right K₀ K₁)
-      simp [deliver_A, partDeliver, hkG, hC₀, (hC₀ p).mp hp])
-    (fun _ q p hp => by simp [partDeliver, hC₀, (hC₀ p).mp hp]) ha₁ hw₁
+      simp only [deliver_A, partDeliver, hkG, (hC₀ p).mp hp, ↓reduceIte, iff_false,
+        decide_eq_true_eq, hC₀])
+    (fun _ q p hp => by
+      simp only [partDeliver, (hC₀ p).mp hp, iff_false, decide_eq_true_eq, hC₀]) ha₁ hw₁
   exact hne (hsol.agreement F_A (fun _ => by simp [F_A]) H_A id deliver_A x_A hadm_A hEP_A
     K₀ K₁ a₀ (by simp [F_A]) a₁ (by simp [F_A]) v₀ v₁ hdec_a₀ hdec_a₁)
 
