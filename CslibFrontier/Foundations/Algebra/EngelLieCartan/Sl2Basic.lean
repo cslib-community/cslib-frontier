@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Algebra.EngelLieCartan.Cartan
-public import Mathlib.LinearAlgebra.Span.Defs
 
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Ring
@@ -26,23 +25,27 @@ Casimir operator machinery over every characteristic-zero field.
 ## Main results
 
 * `Cslib.Algebra.LieAndSl2.Sl2Rep`, `Cslib.Algebra.LieAndSl2.Sl2Rep.weightSpace`,
-  `Cslib.Algebra.LieAndSl2.Sl2Rep.IsSubrep`: core representation, weight-space, and
-  subrepresentation API.
+  `Cslib.Algebra.LieAndSl2.Sl2Rep.IsSubrep`,
+  `Cslib.Algebra.LieAndSl2.finrank_weightSpace_of_diag_H`: core representation, weight-space
+  (including diagonal-`H` dimension counting), and subrepresentation API.
 * `Cslib.Algebra.LieAndSl2.Sl2Rep.equivLieHom`, `Cslib.Algebra.LieAndSl2.Sl2Rep.ofLieModule`,
   `Cslib.Algebra.LieAndSl2.Sl2Rep.isSubrep_ofLieModule_iff`: canonical equivalence with
   `LieAlgebra.SpecialLinear.sl (Fin 2) K →ₗ⁅K⁆ Module.End K V` and `LieModule` invariance.
 * `Cslib.Algebra.LieAndSl2.sl2StdRep`, `Cslib.Algebra.LieAndSl2.sl2StdRep_irred_and_weights`:
   the standard `(m + 1)`-dimensional irreducible representation `V(m)` with exact weight spaces.
-* `Cslib.Algebra.LieAndSl2.sl2_exists_highest_weight_subrep`, `Cslib.Algebra.LieAndSl2.sl2Casimir`:
-  existence of cyclic highest-weight subrepresentations over any `[CharZero K]` field (via descent
-  from `AlgebraicClosure K`) and the central Casimir operator `2(EF + FE) + H²`.
+* `Cslib.Algebra.LieAndSl2.sl2_exists_highest_weight_subrep`, `Cslib.Algebra.LieAndSl2.sl2Casimir`,
+  `Cslib.Algebra.LieAndSl2.sl2Casimir_intertwine`: existence of cyclic highest-weight
+  subrepresentations over any `[CharZero K]` field (via descent from `AlgebraicClosure K`) and the
+  central, equivariance-intertwined Casimir operator `2(EF + FE) + H²`.
 
 ## Implementation notes
 
 * `Sl2Rep.IsSubrep` is defined as a `Prop`-valued `structure` with named fields `map_E`, `map_F`,
   `map_H` for direct field projection without nested conjunction destructuring.
-* The Casimir operator `sl2Casimir`, ladder commutation lemmas, and highest-weight subrepresentation
-  constructors are exposed for downstream Weyl complete reducibility and Clebsch–Gordan modules.
+* The Casimir operator `sl2Casimir` (with `sl2Casimir_intertwine`), diagonal weight-space dimension
+  helper `finrank_weightSpace_of_diag_H`, ladder commutation lemmas, and highest-weight
+  subrepresentation constructors are exposed for downstream Weyl complete reducibility,
+  Clebsch–Gordan, and `q`-binomial unimodality modules.
 -/
 
 public section
@@ -56,7 +59,7 @@ open scoped BigOperators
 
 attribute [local instance 100] LieRing.ofAssociativeRing
 
-universe u v
+universe u v w
 
 /-! ### `Sl2Rep` definition and equivalence with Mathlib `LieModule`s -/
 
@@ -229,13 +232,53 @@ theorem Sl2Rep.isSubrep_ofLieModule_iff
 
 end BasicAPI
 
+/-- Weight-space dimension of any `Sl2Rep K (ι → K)` on which `H` acts diagonally with integer
+weights `wt : ι → ℤ`. -/
+lemma finrank_weightSpace_of_diag_H {K : Type u} {ι : Type*} [Field K] [CharZero K]
+    [Fintype ι] (ρ : Sl2Rep K (ι → K)) (wt : ι → ℤ)
+    (hH : ∀ (f : ι → K) (i : ι), ρ.H f i = (wt i : K) * f i) (w : ℤ) :
+    Module.finrank K (ρ.weightSpace w) =
+      ((Finset.univ : Finset ι).filter fun i => wt i = w).card := by
+  classical
+  set P := (Finset.univ : Finset ι).filter fun i => wt i = w
+  have hmem : ∀ f : ι → K, f ∈ ρ.weightSpace w ↔ ∀ i, i ∉ P → f i = 0 := by
+    intro f
+    rw [Sl2Rep.mem_weightSpace_iff, funext_iff]
+    constructor
+    · intro hf i hi
+      have hne_wt : wt i ≠ w := by simpa [P] using hi
+      have hfi := hf i
+      rw [hH, Pi.smul_apply, smul_eq_mul] at hfi
+      have hsub : ((wt i - w : ℤ) : K) * f i = 0 := by
+        rw [Int.cast_sub, sub_mul, hfi, sub_self]
+      have hne : ((wt i - w : ℤ) : K) ≠ 0 := Int.cast_ne_zero.mpr (sub_ne_zero.mpr hne_wt)
+      exact (mul_eq_zero.mp hsub).resolve_left hne
+    · intro hf i
+      rw [hH, Pi.smul_apply, smul_eq_mul]
+      by_cases hi : i ∈ P
+      · rw [(Finset.mem_filter.mp hi).right]
+      · rw [hf i hi, mul_zero, mul_zero]
+  let e : ρ.weightSpace w ≃ₗ[K] (P → K) :=
+    { toFun := fun f q => f.val q.val
+      map_add' := fun _ _ => rfl
+      map_smul' := fun _ _ => rfl
+      invFun := fun g => ⟨fun i => if h : i ∈ P then g ⟨i, h⟩ else 0,
+        (hmem _).mpr fun i hi => dite_eq_right hi⟩
+      left_inv := fun f => Subtype.ext (funext fun i => by
+        dsimp only
+        by_cases hi : i ∈ P
+        · exact dite_eq_left hi
+        · rw [dite_eq_right hi, ((hmem f.val).mp f.property) i hi])
+      right_inv := fun g => funext fun q => dite_eq_left q.property }
+  rw [e.finrank_eq, Module.finrank_fintype_fun_eq_card, Fintype.card_coe]
+
 /-! ### Standard `(m + 1)`-dimensional irreducible representation `sl2StdRep K m` -/
 
 section StdRep
 
-variable {K : Type u} [Field K]
+variable (K : Type u) [Field K]
 
-private def sl2StdE (K : Type u) [Field K] (m : ℕ) : Module.End K (Fin (m + 1) → K) where
+private def sl2StdE (m : ℕ) : Module.End K (Fin (m + 1) → K) where
   toFun x j :=
     if h : j.val + 1 < m + 1 then (((j.val + 1) * (m - j.val) : ℕ) : K) * x ⟨j.val + 1, h⟩ else 0
   map_add' x y := by
@@ -248,7 +291,7 @@ private def sl2StdE (K : Type u) [Field K] (m : ℕ) : Module.End K (Fin (m + 1)
       simp only [hj, ↓reduceDIte, Pi.smul_apply, smul_eq_mul, RingHom.id_apply, mul_left_comm,
         mul_zero]
 
-private def sl2StdF (K : Type u) [Field K] (m : ℕ) : Module.End K (Fin (m + 1) → K) where
+private def sl2StdF (m : ℕ) : Module.End K (Fin (m + 1) → K) where
   toFun x j := if h : 0 < j.val then x ⟨j.val - 1, by omega⟩ else 0
   map_add' x y := by
     ext j
@@ -258,7 +301,7 @@ private def sl2StdF (K : Type u) [Field K] (m : ℕ) : Module.End K (Fin (m + 1)
     by_cases hj : 0 < j.val <;>
       simp only [hj, ↓reduceDIte, Pi.smul_apply, smul_eq_mul, RingHom.id_apply, mul_zero]
 
-private def sl2StdH (K : Type u) [Field K] (m : ℕ) : Module.End K (Fin (m + 1) → K) where
+private def sl2StdH (m : ℕ) : Module.End K (Fin (m + 1) → K) where
   toFun x j := (((m : ℤ) - 2 * (j.val : ℤ) : ℤ) : K) * x j
   map_add' x y := by
     ext j
@@ -267,7 +310,7 @@ private def sl2StdH (K : Type u) [Field K] (m : ℕ) : Module.End K (Fin (m + 1)
     ext j
     simp [mul_left_comm]
 
-private lemma sl2Std_comm_H_E (K : Type u) [Field K] (m : ℕ) :
+private lemma sl2Std_comm_H_E (m : ℕ) :
     (sl2StdH K m).comp (sl2StdE K m) - (sl2StdE K m).comp (sl2StdH K m) =
       (2 : K) • sl2StdE K m := by
   apply LinearMap.ext
@@ -283,7 +326,7 @@ private lemma sl2Std_comm_H_E (K : Type u) [Field K] (m : ℕ) :
   · simp only [hj, ↓reduceDIte]
     ring
 
-private lemma sl2Std_comm_H_F (K : Type u) [Field K] (m : ℕ) :
+private lemma sl2Std_comm_H_F (m : ℕ) :
     (sl2StdH K m).comp (sl2StdF K m) - (sl2StdF K m).comp (sl2StdH K m) =
       (-2 : K) • sl2StdF K m := by
   apply LinearMap.ext
@@ -300,7 +343,7 @@ private lemma sl2Std_comm_H_F (K : Type u) [Field K] (m : ℕ) :
   · simp only [hj, ↓reduceDIte]
     ring
 
-private lemma sl2StdF_sl2StdE_apply (K : Type u) [Field K] (m : ℕ)
+private lemma sl2StdF_sl2StdE_apply (m : ℕ)
     (x : Fin (m + 1) → K) (j : Fin (m + 1)) :
     sl2StdF K m (sl2StdE K m x) j =
       (j.val : K) * ((m : K) + 1 - (j.val : K)) * x j := by
@@ -316,7 +359,7 @@ private lemma sl2StdF_sl2StdE_apply (K : Type u) [Field K] (m : ℕ)
   · have hj0 : j.val = 0 := by omega
     rw [dite_eq_right hj, hj0, Nat.cast_zero, zero_mul, zero_mul]
 
-private lemma sl2Std_comm_E_F (K : Type u) [Field K] (m : ℕ) :
+private lemma sl2Std_comm_E_F (m : ℕ) :
     (sl2StdE K m).comp (sl2StdF K m) - (sl2StdF K m).comp (sl2StdE K m) = sl2StdH K m := by
   apply LinearMap.ext
   intro x
@@ -341,7 +384,7 @@ private lemma sl2Std_comm_E_F (K : Type u) [Field K] (m : ℕ) :
 
 /-- Standard `(m + 1)`-dimensional irreducible `sl_2(K)`-representation `V(m)` in the integral
 Chevalley basis (`H e_j = (m - 2j) e_j`, `F e_j = e_{j + 1}`, `E e_j = j(m + 1 - j) e_{j - 1}`). -/
-def sl2StdRep (K : Type u) [Field K] (m : ℕ) : Sl2Rep K (Fin (m + 1) → K) where
+def sl2StdRep (m : ℕ) : Sl2Rep K (Fin (m + 1) → K) where
   E := sl2StdE K m
   F := sl2StdF K m
   H := sl2StdH K m
@@ -350,7 +393,7 @@ def sl2StdRep (K : Type u) [Field K] (m : ℕ) : Sl2Rep K (Fin (m + 1) → K) wh
   comm_E_F := sl2Std_comm_E_F K m
 
 /-- Coordinate action of the raising operator `E` on `sl2StdRep K m`. -/
-@[simp] theorem sl2StdRep_E_apply (K : Type u) [Field K] (m : ℕ)
+@[simp] theorem sl2StdRep_E_apply (m : ℕ)
     (x : Fin (m + 1) → K) (j : Fin (m + 1)) :
     (sl2StdRep K m).E x j =
       if h : j.val + 1 < m + 1 then
@@ -360,20 +403,20 @@ def sl2StdRep (K : Type u) [Field K] (m : ℕ) : Sl2Rep K (Fin (m + 1) → K) wh
   rfl
 
 /-- Coordinate action of the lowering operator `F` on `sl2StdRep K m`. -/
-@[simp] theorem sl2StdRep_F_apply (K : Type u) [Field K] (m : ℕ)
+@[simp] theorem sl2StdRep_F_apply (m : ℕ)
     (x : Fin (m + 1) → K) (j : Fin (m + 1)) :
     (sl2StdRep K m).F x j = if h : 0 < j.val then x ⟨j.val - 1, by omega⟩ else 0 := by
   dsimp only [sl2StdRep, sl2StdF]
   rfl
 
 /-- Coordinate action of the Cartan operator `H` on `sl2StdRep K m`. -/
-@[simp] theorem sl2StdRep_H_apply (K : Type u) [Field K] (m : ℕ)
+@[simp] theorem sl2StdRep_H_apply (m : ℕ)
     (x : Fin (m + 1) → K) (j : Fin (m + 1)) :
     (sl2StdRep K m).H x j = (((m : ℤ) - 2 * (j.val : ℤ) : ℤ) : K) * x j := by
   dsimp only [sl2StdRep, sl2StdH]
   rfl
 
-private lemma sl2StdRep_mem_weightSpace_iff (K : Type u) [Field K] (m : ℕ)
+private lemma sl2StdRep_mem_weightSpace_iff (m : ℕ)
     (w : ℤ) (x : Fin (m + 1) → K) :
     x ∈ (sl2StdRep K m).weightSpace w ↔
       ∀ j : Fin (m + 1), (((m : ℤ) - 2 * (j.val : ℤ) - w : ℤ) : K) * x j = 0 := by
@@ -381,7 +424,7 @@ private lemma sl2StdRep_mem_weightSpace_iff (K : Type u) [Field K] (m : ℕ)
   refine forall_congr' fun j => ?_
   rw [sl2StdRep_H_apply, Pi.smul_apply, smul_eq_mul, ← sub_eq_zero, ← sub_mul, ← Int.cast_sub]
 
-private lemma sl2StdRep_irred (K : Type u) [Field K] [CharZero K] (m : ℕ)
+private lemma sl2StdRep_irred [CharZero K] (m : ℕ)
     (W : Submodule K (Fin (m + 1) → K)) (hW : (sl2StdRep K m).IsSubrep W) :
     W = ⊥ ∨ W = ⊤ := by
   by_cases hWbot : W = ⊥
@@ -483,7 +526,7 @@ private lemma sl2StdRep_irred (K : Type u) [Field K] [CharZero K] (m : ℕ)
 
 /-- Irreducibility and exact weight-space decomposition of `sl2StdRep K m` over every
 characteristic-zero field `K`. -/
-theorem sl2StdRep_irred_and_weights (K : Type u) [Field K] [CharZero K] (m : ℕ) :
+theorem sl2StdRep_irred_and_weights [CharZero K] (m : ℕ) :
     (∀ W : Submodule K (Fin (m + 1) → K), (sl2StdRep K m).IsSubrep W → W = ⊥ ∨ W = ⊤) ∧
     (∀ j : Fin (m + 1),
       Module.finrank K ((sl2StdRep K m).weightSpace ((m : ℤ) - 2 * (j.val : ℤ))) = 1) ∧
@@ -958,6 +1001,16 @@ lemma sl2Casimir_comm_H (ρ : Sl2Rep K V) (v : V) :
   simp only [sl2Casimir, LinearMap.add_apply, LinearMap.smul_apply, LinearMap.comp_apply,
     map_add, map_sub, map_smul, hHE, hHF]
   module
+
+/-- Any `sl_2`-equivariant linear map intertwines the Casimir operators. -/
+lemma sl2Casimir_intertwine {W : Type w} [AddCommGroup W] [Module K W]
+    {ρ₁ : Sl2Rep K V} {ρ₂ : Sl2Rep K W} (f : V →ₗ[K] W)
+    (hE : ∀ x, f (ρ₁.E x) = ρ₂.E (f x))
+    (hF : ∀ x, f (ρ₁.F x) = ρ₂.F (f x))
+    (hH : ∀ x, f (ρ₁.H x) = ρ₂.H (f x)) (x : V) :
+    sl2Casimir ρ₂ (f x) = f (sl2Casimir ρ₁ x) := by
+  simp only [sl2Casimir, LinearMap.add_apply, LinearMap.smul_apply, LinearMap.comp_apply,
+    map_add, map_smul, hE, hF, hH]
 
 /-- The Casimir operator acts on `sl2StdRep K m` as the scalar `m(m + 2)`. -/
 lemma sl2Casimir_stdRep (K : Type u) [Field K] (m : ℕ) (x : Fin (m + 1) → K) :

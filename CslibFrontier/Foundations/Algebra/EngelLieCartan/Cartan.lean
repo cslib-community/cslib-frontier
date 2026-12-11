@@ -9,12 +9,15 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Algebra.EngelLieCartan.Engel
-public import CslibFrontier.Foundations.Algebra.EngelLieCartan.Lie
+public import Mathlib.Algebra.CharP.Defs
+public import Mathlib.Algebra.CharZero.Defs
 public import Mathlib.Algebra.Lie.Classical
 public import Mathlib.Algebra.Lie.Killing
+public import Mathlib.Algebra.Lie.Solvable
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 public import Mathlib.LinearAlgebra.Matrix.Trace
 
+import CslibFrontier.Foundations.Algebra.EngelLieCartan.Lie
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Lie.CartanCriterion
 import Mathlib.Tactic.FinCases
@@ -866,27 +869,17 @@ private lemma lieBracket_single_single {n : ℕ} (a b c d : Fin n) :
     ⁅Matrix.single a b (1 : K), Matrix.single c d (1 : K)⁆ =
       (if b = c then Matrix.single a d (1 : K) else 0) -
         (if d = a then Matrix.single c b (1 : K) else 0) := by
-  ext i j
-  change (Matrix.single a b (1 : K) * Matrix.single c d (1 : K) -
-    Matrix.single c d (1 : K) * Matrix.single a b (1 : K)) i j = _
-  simp only [Matrix.sub_apply, Matrix.mul_apply, Matrix.single, Matrix.of_apply]
+  change Matrix.single a b (1 : K) * Matrix.single c d (1 : K) -
+    Matrix.single c d (1 : K) * Matrix.single a b (1 : K) = _
   congr 1
-  · rw [Finset.sum_eq_single b]
-    · by_cases hbc : b = c <;> by_cases hia : a = i <;> by_cases hjd : d = j <;>
-        simp [hbc, Ne.symm, hia, hjd]
-    · intro m _ hmb
-      have : ¬ (a = i ∧ b = m) := fun h => hmb h.right.symm
-      simp [this]
-    · intro hb
-      exact absurd (Finset.mem_univ b) hb
-  · rw [Finset.sum_eq_single d]
-    · by_cases hda : d = a <;> by_cases hic : c = i <;> by_cases hjb : b = j <;>
-        simp [hda, Ne.symm, hic, hjb]
-    · intro m _ hmd
-      have : ¬ (c = i ∧ d = m) := fun h => hmd h.right.symm
-      simp [this]
-    · intro hd
-      exact absurd (Finset.mem_univ d) hd
+  · split_ifs with hbc
+    · subst hbc
+      rw [Matrix.single_mul_single_same, one_mul]
+    · exact Matrix.single_mul_single_of_ne (1 : K) a b c hbc (1 : K)
+  · split_ifs with hda
+    · subst hda
+      rw [Matrix.single_mul_single_same, one_mul]
+    · exact Matrix.single_mul_single_of_ne (1 : K) c d a hda (1 : K)
 
 private lemma sl3_finrank_eq_eight (F : Type u) [Field F] :
     Module.finrank F (LieAlgebra.SpecialLinear.sl (Fin 3) F) = 8 := by
@@ -977,24 +970,6 @@ private lemma matrix_double_lie_single_apply {F : Type u} [Field F] {n : ℕ}
     (X Y : Matrix (Fin n) (Fin n) F) (a b : Fin n) :
     ⁅X, ⁅Y, Matrix.single a b (1 : F)⁆⁆ a b =
       (X * Y) a a - X a a * Y b b - Y a a * X b b + (Y * X) b b := by
-  have hmul1 : ∀ (A : Matrix (Fin n) (Fin n) F) (r c : Fin n),
-      (A * Matrix.single a b (1 : F)) r c = if c = b then A r a else 0 := fun A r c => by
-    simp only [Matrix.mul_apply, Matrix.single, Matrix.of_apply]
-    rw [Finset.sum_eq_single a]
-    · by_cases hcb : c = b <;> simp [hcb, Ne.symm]
-    · intro m _ hma
-      simp [hma.symm]
-    · intro ha
-      exact absurd (Finset.mem_univ a) ha
-  have hmul2 : ∀ (A : Matrix (Fin n) (Fin n) F) (r c : Fin n),
-      (Matrix.single a b (1 : F) * A) r c = if r = a then A b c else 0 := fun A r c => by
-    simp only [Matrix.mul_apply, Matrix.single, Matrix.of_apply]
-    rw [Finset.sum_eq_single b]
-    · by_cases hra : r = a <;> simp [hra, Ne.symm]
-    · intro m _ hmb
-      simp [hmb.symm]
-    · intro hb
-      exact absurd (Finset.mem_univ b) hb
   have hstep : ⁅X, ⁅Y, Matrix.single a b (1 : F)⁆⁆ =
       (X * Y) * Matrix.single a b 1 - X * Matrix.single a b 1 * Y -
         Y * Matrix.single a b 1 * X + Matrix.single a b 1 * (Y * X) := by
@@ -1004,21 +979,18 @@ private lemma matrix_double_lie_single_apply {F : Type u} [Field F] {n : ℕ}
     abel
   have hmid : ∀ A B : Matrix (Fin n) (Fin n) F,
       (A * Matrix.single a b (1 : F) * B) a b = A a a * B b b := fun A B => by
-    simp only [Matrix.mul_apply, hmul1]
-    rw [Finset.sum_eq_single b]
-    · simp
+    rw [Matrix.mul_apply, Finset.sum_eq_single b]
+    · rw [Matrix.mul_single_apply_same, mul_one]
     · intro m _ hmb
-      simp [hmb]
+      rw [Matrix.mul_single_apply_of_ne (1 : F) a b a m hmb A, zero_mul]
     · intro hb
       exact absurd (Finset.mem_univ b) hb
-  rw [hstep]
-  simp only [Matrix.add_apply, Matrix.sub_apply, hmul1, hmul2, ↓reduceIte, hmid]
+  rw [hstep, Matrix.add_apply, Matrix.sub_apply, Matrix.sub_apply, Matrix.mul_single_apply_same,
+    Matrix.single_mul_apply_same, mul_one, one_mul, hmid, hmid]
 
 private lemma sl3_charThree_killingForm_eq_zero (F₃ : Type u) [Field F₃] [CharP F₃ 3] :
     killingForm F₃ (LieAlgebra.SpecialLinear.sl (Fin 3) F₃) = 0 := by
-  let trLin : Matrix (Fin 3) (Fin 3) F₃ →ₗ[F₃] F₃ := Matrix.traceLinearMap (Fin 3) F₃ F₃
   let L := LieAlgebra.SpecialLinear.sl (Fin 3) F₃
-  have hfin8 : Module.finrank F₃ L = 8 := sl3_finrank_eq_eight F₃
   have h3 : (3 : F₃) = 0 := CharP.cast_eq_zero F₃ 3
   ext x y
   change killingForm F₃ L x y = 0
@@ -1028,7 +1000,7 @@ private lemma sl3_charThree_killingForm_eq_zero (F₃ : Type u) [Field F₃] [Ch
       map_smul' := fun c Z => by
         rw [lie_smul, lie_smul]
         rfl }
-  have hadM_mem : ∀ Z, adM Z ∈ L := fun Z => L.lie_mem x.property (by
+  have hadM_mem : ∀ Z, adM Z ∈ L.toSubmodule := fun Z => L.lie_mem x.property (by
     change (y.val * Z - Z * y.val).trace = 0
     rw [Matrix.trace_sub, Matrix.trace_mul_comm, sub_self])
   -- Compute `Tr(ad_x ∘ ad_y)` on the ambient `9`-dimensional space `gl_3(F₃)`.
@@ -1056,110 +1028,13 @@ private lemma sl3_charThree_killingForm_eq_zero (F₃ : Type u) [Field F₃] [Ch
       sum_ring [Fintype.card_fin, Nat.cast_ofNat, Matrix.trace, Matrix.diag_apply]
     rw [htot, hx0, h3]
     ring
-  -- Extend a basis of `sl_3(F₃)` by `e00` so the ambient trace restricts directly to `sl_3(F₃)`.
-  let e00 : Matrix (Fin 3) (Fin 3) F₃ := Matrix.single 0 0 1
-  have he00_tr : trLin e00 = 1 := by
-    change (Matrix.single (0 : Fin 3) 0 (1 : F₃)).trace = 1
-    simp [Matrix.trace]
-  have hcompl : IsCompl L.toSubmodule (F₃ ∙ e00) := by
-    refine ⟨?_, ?_⟩
-    · rw [Submodule.disjoint_def]
-      intro A hAL hAe
-      rcases Submodule.mem_span_singleton.mp hAe with ⟨c, rfl⟩
-      have htr : trLin (c • e00) = 0 := hAL
-      rw [map_smul, he00_tr, smul_eq_mul, mul_one] at htr
-      rw [htr, zero_smul]
-    · rw [codisjoint_iff, eq_top_iff]
-      intro A _
-      rw [Submodule.mem_sup]
-      refine ⟨A - trLin A • e00, ?_, trLin A • e00,
-        Submodule.smul_mem _ _ (Submodule.subset_span rfl), sub_add_cancel _ _⟩
-      change trLin (A - trLin A • e00) = 0
-      rw [map_sub, map_smul, he00_tr, smul_eq_mul, mul_one, sub_self]
-  let bL : Module.Basis (Fin 8) F₃ L := Module.finBasisOfFinrankEq F₃ L hfin8
-  let b9 : Fin 9 → Matrix (Fin 3) (Fin 3) F₃ := Fin.snoc (fun i => (bL i).val) e00
-  have hb9_li : LinearIndependent F₃ b9 := by
-    rw [Fintype.linearIndependent_iff]
-    intro c hc
-    rw [Fin.sum_univ_castSucc] at hc
-    simp only [b9, Fin.snoc_castSucc, Fin.snoc_last] at hc
-    have hLmem : ∑ i : Fin 8, c i.castSucc • (bL i).val ∈ L.toSubmodule :=
-      Submodule.sum_mem L.toSubmodule fun i _ => L.toSubmodule.smul_mem _ (bL i).property
-    have hemem : c (Fin.last 8) • e00 ∈ F₃ ∙ e00 :=
-      Submodule.smul_mem _ _ (Submodule.subset_span rfl)
-    have hc_last_vec : c (Fin.last 8) • e00 = 0 := by
-      have hneg : c (Fin.last 8) • e00 = -(∑ i : Fin 8, c i.castSucc • (bL i).val) :=
-        eq_neg_of_add_eq_zero_right hc
-      exact (Submodule.mem_bot F₃).mp
-        (hcompl.disjoint.le_bot ⟨hneg ▸ L.toSubmodule.neg_mem hLmem, hemem⟩)
-    have hc_last : c (Fin.last 8) = 0 := by
-      have h00 := congrFun (congrFun hc_last_vec 0) 0
-      simpa [e00] using h00
-    rw [hc_last_vec, add_zero] at hc
-    have hL0 : (∑ i : Fin 8, c i.castSucc • bL i : L) = 0 := Subtype.ext (by
-      have hcoe : L.incl.toLinearMap (∑ i : Fin 8, c i.castSucc • bL i) =
-          ∑ i : Fin 8, c i.castSucc • (bL i).val := by
-        rw [map_sum]
-        refine Finset.sum_congr rfl fun i _ => ?_
-        rw [map_smul]
-        rfl
-      exact hcoe.trans hc)
-    intro k
-    refine Fin.lastCases hc_last (fun i => ?_) k
-    exact (Fintype.linearIndependent_iff.mp bL.linearIndependent) (fun j => c j.castSucc) hL0 i
-  let bM : Module.Basis (Fin 9) F₃ (Matrix (Fin 3) (Fin 3) F₃) :=
-    basisOfLinearIndependentOfCardEqFinrank hb9_li (by simp [Module.finrank_matrix])
-  have hrepr_L : ∀ (z : L), bM.repr z.val (Fin.last 8) = 0 ∧
-      ∀ i : Fin 8, bM.repr z.val i.castSucc = bL.repr z i := by
-    intro z
-    have hzeq : z.val = ∑ i : Fin 8, bL.repr z i • bM i.castSucc := by
-      have h1 := bL.sum_repr z
-      have h2 : L.incl.toLinearMap (∑ i : Fin 8, bL.repr z i • bL i) = z.val :=
-        congrArg L.incl.toLinearMap h1
-      rw [map_sum] at h2
-      have h3 : ∑ i : Fin 8, bL.repr z i • (bL i).val = z.val := by
-        simp_rw [map_smul] at h2
-        exact h2
-      simpa only [bM, coe_basisOfLinearIndependentOfCardEqFinrank, b9, Fin.snoc_castSucc] using
-        h3.symm
-    rw [hzeq, map_sum]
-    refine ⟨?_, fun i => ?_⟩
-    · change Finsupp.lapply (R := F₃) (Fin.last 8)
-          (∑ i : Fin 8, bM.repr (bL.repr z i • bM i.castSucc)) = 0
-      rw [map_sum]
-      refine Finset.sum_eq_zero fun j _ => ?_
-      change bM.repr (bL.repr z j • bM j.castSucc) (Fin.last 8) = 0
-      rw [map_smul, Module.Basis.repr_self, Finsupp.smul_apply, Finsupp.single_apply,
-        ite_eq_right (fun h => Fin.castSucc_ne_last j h), smul_zero]
-    · change Finsupp.lapply (R := F₃) i.castSucc
-          (∑ j : Fin 8, bM.repr (bL.repr z j • bM j.castSucc)) = _
-      rw [map_sum, Finset.sum_eq_single i]
-      · change bM.repr (bL.repr z i • bM i.castSucc) i.castSucc = _
-        rw [map_smul, Module.Basis.repr_self, Finsupp.smul_apply, Finsupp.single_eq_same,
-          smul_eq_mul, mul_one]
-      · intro j _ hji
-        change bM.repr (bL.repr z j • bM j.castSucc) i.castSucc = 0
-        rw [map_smul, Module.Basis.repr_self, Finsupp.smul_apply, Finsupp.single_apply,
-          ite_eq_right (fun h => hji (Fin.castSucc_inj.mp h)), smul_zero]
-      · intro hi
-        exact absurd (Finset.mem_univ i) hi
-  rw [← htr_M, killingForm_apply_apply, LinearMap.trace_eq_matrix_trace F₃ bL,
-    LinearMap.trace_eq_matrix_trace F₃ bM, Matrix.trace, Matrix.trace]
-  conv_rhs => rw [Fin.sum_univ_castSucc]
-  have hlast0 : (LinearMap.toMatrix bM bM adM).diag (Fin.last 8) = 0 := by
-    rw [Matrix.diag_apply, LinearMap.toMatrix_apply]
-    exact (hrepr_L ⟨adM (bM (Fin.last 8)), hadM_mem _⟩).left
-  rw [hlast0, add_zero]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  rw [Matrix.diag_apply, Matrix.diag_apply, LinearMap.toMatrix_apply, LinearMap.toMatrix_apply]
-  have hbi : bM i.castSucc = (bL i).val := by
-    simp [bM, coe_basisOfLinearIndependentOfCardEqFinrank, b9]
-  have hact : adM (bM i.castSucc) =
-      (((LieAlgebra.ad F₃ L x).comp (LieAlgebra.ad F₃ L y)) (bL i)).val := by
-    rw [hbi]
-    rfl
-  rw [hact]
-  exact ((hrepr_L (((LieAlgebra.ad F₃ L x).comp (LieAlgebra.ad F₃ L y)) (bL i))).right i).symm
+  -- Transfer the vanishing trace to `sl_3(F₃)` via `LinearMap.trace_comp_comm'`.
+  let f : Matrix (Fin 3) (Fin 3) F₃ →ₗ[F₃] L := adM.codRestrict L.toSubmodule hadM_mem
+  let g : L →ₗ[F₃] Matrix (Fin 3) (Fin 3) F₃ := L.toSubmodule.subtype
+  have hfg : f.comp g = (LieAlgebra.ad F₃ L x).comp (LieAlgebra.ad F₃ L y) :=
+    LinearMap.ext fun _ => rfl
+  have hgf : g.comp f = adM := LinearMap.ext fun _ => rfl
+  rw [killingForm_apply_apply, ← hfg, ← LinearMap.trace_comp_comm' f g, hgf, htr_M]
 
 private lemma cartan_sl3_charThree_witness (F₃ : Type u) [Field F₃] [CharP F₃ 3] :
     Module.finrank F₃ (LieAlgebra.SpecialLinear.sl (Fin 3) F₃) = 8 ∧

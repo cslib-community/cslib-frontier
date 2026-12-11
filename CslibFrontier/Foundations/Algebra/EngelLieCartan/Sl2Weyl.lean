@@ -30,8 +30,6 @@ Lefschetz symmetry and unimodality, and the classification of finite-dimensional
   4. injectivity of `E` on weights `≤ -1` and surjectivity on weights `≥ -1` (unimodality),
   5. classification of every nontrivial irreducible representation as isomorphic to
      `sl2StdRep K (finrank K V - 1)`.
-* `Cslib.Algebra.LieAndSl2.sl2Casimir_intertwine`: intertwining invariance of `sl2Casimir` under
-  `sl_2`-equivariant linear maps, reused in Clebsch–Gordan decomposition.
 
 ## Implementation notes
 
@@ -54,7 +52,7 @@ open scoped BigOperators
 
 universe u v w
 
-/-! ### Restriction, quotient, `Hom`, and Casimir intertwining helpers -/
+/-! ### Restriction, quotient, and `Hom` helpers -/
 
 section SubrepOps
 
@@ -100,16 +98,6 @@ private def sl2Quot (ρ : Sl2Rep K V) {W : Submodule K V} (hW : ρ.IsSubrep W) :
     change Submodule.Quotient.mk ((ρ.E.comp ρ.F - ρ.F.comp ρ.E) v) =
       Submodule.Quotient.mk (ρ.H v)
     rw [ρ.comm_E_F]
-
-/-- Any `sl_2`-equivariant linear map intertwines the Casimir operators. -/
-lemma sl2Casimir_intertwine {W : Type w} [AddCommGroup W] [Module K W]
-    {ρ₁ : Sl2Rep K V} {ρ₂ : Sl2Rep K W} (f : V →ₗ[K] W)
-    (hE : ∀ x, f (ρ₁.E x) = ρ₂.E (f x))
-    (hF : ∀ x, f (ρ₁.F x) = ρ₂.F (f x))
-    (hH : ∀ x, f (ρ₁.H x) = ρ₂.H (f x)) (x : V) :
-    sl2Casimir ρ₂ (f x) = f (sl2Casimir ρ₁ x) := by
-  simp only [sl2Casimir, LinearMap.add_apply, LinearMap.smul_apply, LinearMap.comp_apply,
-    map_add, map_smul, hE, hF, hH]
 
 private lemma sl2_isSubrep_map_subtype {ρ : Sl2Rep K V} {W : Submodule K V} (hW : ρ.IsSubrep W)
     {U : Submodule K W} (hU : (sl2Restrict ρ hW).IsSubrep U) :

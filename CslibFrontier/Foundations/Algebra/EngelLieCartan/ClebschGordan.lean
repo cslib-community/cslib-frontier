@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Algebra.EngelLieCartan.Sl2Basic
 public import Mathlib.Data.Fintype.Prod
 
-import CslibFrontier.Foundations.Algebra.EngelLieCartan.Sl2Weyl
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -24,9 +23,6 @@ This module constructs the Leibniz tensor product `V(m) ⊗ V(n)` of standard ir
 
 ## Main results
 
-* `Cslib.Algebra.LieAndSl2.finrank_weightSpace_of_diag_H`: exact weight-space dimension for any
-  `Sl2Rep K (ι → K)` whose Cartan operator `H` acts diagonally in the standard basis (reused in
-  Proctor's `q`-binomial unimodality proof).
 * `Cslib.Algebra.LieAndSl2.sl2_clebsch_gordan_decomposition`: constructs the Leibniz tensor
   representation `V(m) ⊗ V(n)` together with its explicit direct-sum decomposition into
   subrepresentations `S j ≅ sl2StdRep K (m + n - 2 j)` for `j ∈ Fin (min m n + 1)`.
@@ -205,46 +201,6 @@ private lemma finrank_iSup_of_iSupIndep {K : Type u} {V : Type v} [Field K]
   have htop : (⨆ i ∈ (Finset.univ : Finset ι), S i) = ⨆ i : ι, S i := by simp
   rw [← htop]
   exact hfin Finset.univ
-
-/-- Weight-space dimension of any `Sl2Rep K (ι → K)` on which `H` acts diagonally with integer
-weights `wt : ι → ℤ`. -/
-lemma finrank_weightSpace_of_diag_H {K : Type u} {ι : Type*} [Field K] [CharZero K]
-    [Fintype ι] (ρ : Sl2Rep K (ι → K)) (wt : ι → ℤ)
-    (hH : ∀ (f : ι → K) (i : ι), ρ.H f i = (wt i : K) * f i) (w : ℤ) :
-    Module.finrank K (ρ.weightSpace w) =
-      ((Finset.univ : Finset ι).filter fun i => wt i = w).card := by
-  classical
-  set P := (Finset.univ : Finset ι).filter fun i => wt i = w
-  have hmem : ∀ f : ι → K, f ∈ ρ.weightSpace w ↔ ∀ i, i ∉ P → f i = 0 := by
-    intro f
-    rw [Sl2Rep.mem_weightSpace_iff, funext_iff]
-    constructor
-    · intro hf i hi
-      have hne_wt : wt i ≠ w := by simpa [P] using hi
-      have hfi := hf i
-      rw [hH, Pi.smul_apply, smul_eq_mul] at hfi
-      have hsub : ((wt i - w : ℤ) : K) * f i = 0 := by
-        rw [Int.cast_sub, sub_mul, hfi, sub_self]
-      have hne : ((wt i - w : ℤ) : K) ≠ 0 := Int.cast_ne_zero.mpr (sub_ne_zero.mpr hne_wt)
-      exact (mul_eq_zero.mp hsub).resolve_left hne
-    · intro hf i
-      rw [hH, Pi.smul_apply, smul_eq_mul]
-      by_cases hi : i ∈ P
-      · rw [(Finset.mem_filter.mp hi).right]
-      · rw [hf i hi, mul_zero, mul_zero]
-  let e : ρ.weightSpace w ≃ₗ[K] (P → K) :=
-    { toFun := fun f q => f.val q.val
-      map_add' := fun _ _ => rfl
-      map_smul' := fun _ _ => rfl
-      invFun := fun g => ⟨fun i => if h : i ∈ P then g ⟨i, h⟩ else 0,
-        (hmem _).mpr fun i hi => dite_eq_right hi⟩
-      left_inv := fun f => Subtype.ext (funext fun i => by
-        dsimp only
-        by_cases hi : i ∈ P
-        · exact dite_eq_left hi
-        · rw [dite_eq_right hi, ((hmem f.val).mp f.property) i hi])
-      right_inv := fun g => funext fun q => dite_eq_left q.property }
-  rw [e.finrank_eq, Module.finrank_fintype_fun_eq_card, Fintype.card_coe]
 
 private lemma clebschGordan_dim_sum (m n : ℕ) :
     (m + 1) * (n + 1) = ∑ j : Fin (min m n + 1), (m + n - 2 * j.val + 1) := by

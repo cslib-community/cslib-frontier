@@ -12,7 +12,6 @@ public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Data.Fintype.Powerset
 
 import CslibFrontier.Foundations.Algebra.EngelLieCartan.Sl2Weyl
-import CslibFrontier.Foundations.Algebra.EngelLieCartan.ClebschGordan
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring

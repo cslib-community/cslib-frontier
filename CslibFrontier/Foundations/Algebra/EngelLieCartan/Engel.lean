@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.Lie.Matrix
 public import Mathlib.Algebra.Lie.Nilpotent
 public import Mathlib.Algebra.Lie.OfAssociative
-public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Data.Matrix.Mul
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 public import Mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs
@@ -438,44 +437,14 @@ private lemma strictUpperTri_single_mem_lowerCentralSeries (k : ℕ) (hk : k + 1
           strictUpperTri_single_mem (Fin.mk_lt_mk.mpr (Nat.succ_pos (k + 1)))⟩ :
             strictUpperTri K n) := by
       apply Subtype.ext
-      ext i j
-      change (-Matrix.single (⟨k + 1, by omega⟩ : Fin n) (⟨k + 2, hk⟩ : Fin n) (1 : K) *
+      change -Matrix.single (⟨k + 1, by omega⟩ : Fin n) (⟨k + 2, hk⟩ : Fin n) (1 : K) *
           Matrix.single (⟨0, by omega⟩ : Fin n) (⟨k + 1, by omega⟩ : Fin n) (1 : K) -
         Matrix.single (⟨0, by omega⟩ : Fin n) (⟨k + 1, by omega⟩ : Fin n) (1 : K) *
-          -Matrix.single (⟨k + 1, by omega⟩ : Fin n) (⟨k + 2, hk⟩ : Fin n) (1 : K)) i j = _
-      simp only [Matrix.sub_apply, Matrix.mul_apply, Matrix.neg_apply,
-        Matrix.single, Matrix.of_apply]
-      have h1 : ∑ m : Fin n,
-          -(if (⟨k + 1, by omega⟩ : Fin n) = i ∧ (⟨k + 2, hk⟩ : Fin n) = m
-              then (1 : K) else 0) *
-            (if (⟨0, by omega⟩ : Fin n) = m ∧ (⟨k + 1, by omega⟩ : Fin n) = j
-              then 1 else 0) =
-          0 := by
-        refine Finset.sum_eq_zero fun m _ => ?_
-        split_ifs with h1 h2
-        · have hm := congrArg Fin.val (h1.right.trans h2.left.symm)
-          dsimp only at hm
-          omega
-        · simp
-        · simp
-        · simp
-      have h2 : ∑ m : Fin n,
-          (if (⟨0, by omega⟩ : Fin n) = i ∧ (⟨k + 1, by omega⟩ : Fin n) = m
-              then (1 : K) else 0) *
-            -(if (⟨k + 1, by omega⟩ : Fin n) = m ∧ (⟨k + 2, hk⟩ : Fin n) = j
-              then 1 else 0) =
-          -(if (⟨0, by omega⟩ : Fin n) = i ∧ (⟨k + 2, hk⟩ : Fin n) = j
-              then (1 : K) else 0) := by
-        rw [Finset.sum_eq_single (⟨k + 1, by omega⟩ : Fin n)]
-        · by_cases hi : (⟨0, by omega⟩ : Fin n) = i <;>
-            by_cases hj : (⟨k + 2, hk⟩ : Fin n) = j <;> simp [hi, hj]
-        · intro m _ hm
-          have hne : ¬ ((⟨0, by omega⟩ : Fin n) = i ∧ (⟨k + 1, by omega⟩ : Fin n) = m) :=
-            fun h => hm h.right.symm
-          simp [hne]
-        · intro h
-          exact absurd (Finset.mem_univ _) h
-      rw [h1, h2, zero_sub, neg_neg]
+          -Matrix.single (⟨k + 1, by omega⟩ : Fin n) (⟨k + 2, hk⟩ : Fin n) (1 : K) =
+        Matrix.single (⟨0, by omega⟩ : Fin n) (⟨k + 2, hk⟩ : Fin n) (1 : K)
+      rw [neg_mul, mul_neg, sub_neg_eq_add,
+        Matrix.single_mul_single_of_ne (1 : K) _ _ _ (by simp [Fin.ext_iff]),
+        Matrix.single_mul_single_same, neg_zero, zero_add, one_mul]
     rw [← hbr, LieModule.lowerCentralSeries_succ]
     exact LieSubmodule.lie_mem_lie (LieSubmodule.mem_top step) hprev
 
