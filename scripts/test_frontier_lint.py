@@ -200,31 +200,36 @@ class WrapperUnitTests(unittest.TestCase):
         env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
         return subprocess.check_output(["git", *args], cwd=cwd, env=env, text=True).strip()
 
-    def test_dead_code_classify_added_refactored_and_preexisting(self) -> None:
-        _git = self._git
+    @classmethod
+    def _init_repo(cls, root: pathlib.Path, files: dict[str, str]) -> str:
+        cls._git(root, "init", "-q", "-b", "main")
+        cls._git(root, "config", "user.name", "Test")
+        cls._git(root, "config", "user.email", "test@example.invalid")
+        for rel, content in files.items():
+            p = root / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(content, encoding="utf-8")
+        cls._git(root, "add", "-A")
+        cls._git(root, "commit", "-qm", "base")
+        return cls._git(root, "rev-parse", "HEAD")
 
+    def test_dead_code_classify_added_refactored_and_preexisting(self) -> None:
         with tempfile.TemporaryDirectory(prefix="fl-dc-git-") as tmp:
             root = pathlib.Path(tmp)
-            _git(root, "init", "-q", "-b", "main")
-            _git(root, "config", "user.name", "Test")
-            _git(root, "config", "user.email", "test@example.invalid")
-            (root / "CslibFrontier").mkdir()
             f_mod = root / "CslibFrontier" / "Mod.lean"
-            f_mod.write_text(
-                "module\n"
-                "import Mathlib.Tactic.Ring\n"
-                "import Mathlib.Tactic.Ring\n"
-                "import Mathlib.Tactic.Linarith\n"
-                "private theorem old_dead : True := trivial\n"
-                "private theorem will_orphan : True := trivial\n"
-                "@[simp]\n"
-                "private theorem lost_attr : True := trivial\n"
-                "theorem live : True := will_orphan\n",
-                encoding="utf-8",
-            )
-            _git(root, "add", "-A")
-            _git(root, "commit", "-qm", "base")
-            base = _git(root, "rev-parse", "HEAD")
+            base = self._init_repo(root, {
+                "CslibFrontier/Mod.lean": (
+                    "module\n"
+                    "import Mathlib.Tactic.Ring\n"
+                    "import Mathlib.Tactic.Ring\n"
+                    "import Mathlib.Tactic.Linarith\n"
+                    "private theorem old_dead : True := trivial\n"
+                    "private theorem will_orphan : True := trivial\n"
+                    "@[simp]\n"
+                    "private theorem lost_attr : True := trivial\n"
+                    "theorem live : True := will_orphan\n"
+                ),
+            })
 
             # Edit Mod.lean: keep old_dead & dup Ring, orphan will_orphan, remove @[simp] on lost_attr,
             # add new_dead, add duplicate Linarith, and add a brand new file Added.lean.
@@ -304,18 +309,12 @@ class WrapperUnitTests(unittest.TestCase):
             self.assertIn("skipped: no build outputs", out.getvalue())
 
     def test_dead_code_baseline_ratchet_only_shrinks(self) -> None:
-        _git = self._git
         with tempfile.TemporaryDirectory(prefix="fl-dc-ratchet-") as tmp:
             root = pathlib.Path(tmp)
-            _git(root, "init", "-q", "-b", "main")
-            _git(root, "config", "user.name", "Test")
-            _git(root, "config", "user.email", "test@example.invalid")
-            (root / "scripts").mkdir()
             bl = root / "scripts/dead_code_baseline.json"
-            bl.write_text('{"CslibFrontier/A.lean": ["import:Mathlib.Tactic.Ring"]}\n', encoding="utf-8")
-            _git(root, "add", "-A")
-            _git(root, "commit", "-qm", "base")
-            base = _git(root, "rev-parse", "HEAD")
+            base = self._init_repo(root, {
+                "scripts/dead_code_baseline.json": '{"CslibFrontier/A.lean": ["import:Mathlib.Tactic.Ring"]}\n',
+            })
 
             # Increasing the baseline fails even with zero changed Lean files.
             bl.write_text(
@@ -336,26 +335,19 @@ class WrapperUnitTests(unittest.TestCase):
             self.assertEqual(rc_ok, 0)
 
     def test_dead_code_stale_baseline_does_not_mask_new_findings(self) -> None:
-        _git = self._git
         with tempfile.TemporaryDirectory(prefix="fl-dc-stale-bl-") as tmp:
             root = pathlib.Path(tmp)
-            _git(root, "init", "-q", "-b", "main")
-            _git(root, "config", "user.name", "Test")
-            _git(root, "config", "user.email", "test@example.invalid")
-            (root / "CslibFrontier").mkdir()
             f_mod = root / "CslibFrontier" / "Mod.lean"
-            f_mod.write_text(
-                "module\n"
-                "import Mathlib.Tactic.Positivity\n"
-                "import Mathlib.Tactic.NormNum\n"
-                "import Mathlib.Tactic.NormNum\n"
-                "private theorem existing_dead : True := trivial\n"
-                "theorem live : True := trivial\n",
-                encoding="utf-8",
-            )
-            _git(root, "add", "-A")
-            _git(root, "commit", "-qm", "base")
-            base = _git(root, "rev-parse", "HEAD")
+            base = self._init_repo(root, {
+                "CslibFrontier/Mod.lean": (
+                    "module\n"
+                    "import Mathlib.Tactic.Positivity\n"
+                    "import Mathlib.Tactic.NormNum\n"
+                    "import Mathlib.Tactic.NormNum\n"
+                    "private theorem existing_dead : True := trivial\n"
+                    "theorem live : True := trivial\n"
+                ),
+            })
 
             # Introduce: (1) a brand-new unused import (`Ring`, absent at base),
             # (2) a brand-new duplicate import (`Positivity`, base_dups == 0),
@@ -478,16 +470,9 @@ class WrapperUnitTests(unittest.TestCase):
             self.assertEqual(m_e1.call_count, 1)
 
     def test_dead_code_missing_ilean_fails_gate_and_warns_advisory(self) -> None:
-        _git = self._git
         with tempfile.TemporaryDirectory(prefix="fl-dc-ilean-") as tmp:
             root = pathlib.Path(tmp)
-            _git(root, "init", "-q", "-b", "main")
-            _git(root, "config", "user.name", "Test")
-            _git(root, "config", "user.email", "test@example.invalid")
-            (root / "README.md").write_text("base\n", encoding="utf-8")
-            _git(root, "add", "-A")
-            _git(root, "commit", "-qm", "base")
-            base = _git(root, "rev-parse", "HEAD")
+            base = self._init_repo(root, {"README.md": "base\n"})
 
             (root / "CslibFrontier").mkdir()
             (root / "CslibFrontier" / "A.lean").write_text("module\n", encoding="utf-8")
@@ -538,26 +523,16 @@ class WrapperUnitTests(unittest.TestCase):
             self.assertTrue(keys and all(":" in k for k in keys), (path, keys))
 
     def test_projection_baseline_ratchet_shrink_rename_and_reject(self) -> None:
-        _git = self._git
         with tempfile.TemporaryDirectory(prefix="fl-proj-ratchet-") as tmp:
             root = pathlib.Path(tmp)
-            _git(root, "init", "-q", "-b", "main")
-            _git(root, "config", "user.name", "Test")
-            _git(root, "config", "user.email", "test@example.invalid")
-            (root / "scripts").mkdir()
-            (root / "CslibFrontier").mkdir()
-            (root / "CslibFrontier/B.lean").write_text("module\npublic section\ndef ok : Nat := 1\nend\n", encoding="utf-8")
             bl = root / "scripts/projection_chains_baseline.json"
-            bl.write_text(
-                fl.projection_baseline_text({
+            base = self._init_repo(root, {
+                "CslibFrontier/B.lean": "module\npublic section\ndef ok : Nat := 1\nend\n",
+                "scripts/projection_chains_baseline.json": fl.projection_baseline_text({
                     "CslibFrontier/A.lean": ["A.f:.1.2", "A.g:.2.1"],
                     "CslibFrontier/B.lean": ["B.h:.1.2"],
                 }),
-                encoding="utf-8",
-            )
-            _git(root, "add", "-A")
-            _git(root, "commit", "-qm", "base")
-            base = _git(root, "rev-parse", "HEAD")
+            })
 
             # Increasing a key, swapping a key, or adding a new file fails even with 0 changed Lean files.
             for bad_data in (
@@ -574,19 +549,19 @@ class WrapperUnitTests(unittest.TestCase):
 
             # Shrinking the baseline passes with 0 changed Lean files.
             bl.write_text(fl.projection_baseline_text({"CslibFrontier/A.lean": ["A.f:.1.2"]}), encoding="utf-8")
-            out = io.StringIO()
-            with contextlib.redirect_stdout(out):
-                rc = fl.main(["projections", "--base", base, "--root", str(root)])
-            self.assertEqual(rc, 0)
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(fl.main(["projections", "--base", base, "--root", str(root)]), 0)
 
             # Rename preserves old keys without allowing increase, swap, or split increase.
-            errs_ok = fl.check_projection_baseline_ratchet(
-                "scripts/projection_chains_baseline.json",
-                {"CslibFrontier/A.lean": ["A.f:.1.2"], "CslibFrontier/C.lean": ["B.h:.1.2"]},
-                {"CslibFrontier/A.lean": ["A.f:.1.2", "A.g:.2.1"], "CslibFrontier/B.lean": ["B.h:.1.2"]},
-                {"CslibFrontier/C.lean": "CslibFrontier/B.lean"},
+            self.assertEqual(
+                fl.check_projection_baseline_ratchet(
+                    "scripts/projection_chains_baseline.json",
+                    {"CslibFrontier/A.lean": ["A.f:.1.2"], "CslibFrontier/C.lean": ["B.h:.1.2"]},
+                    {"CslibFrontier/A.lean": ["A.f:.1.2", "A.g:.2.1"], "CslibFrontier/B.lean": ["B.h:.1.2"]},
+                    {"CslibFrontier/C.lean": "CslibFrontier/B.lean"},
+                ),
+                [],
             )
-            self.assertEqual(errs_ok, [])
             errs_bad = fl.check_projection_baseline_ratchet(
                 "scripts/projection_chains_baseline.json",
                 {"CslibFrontier/B.lean": ["B.h:.1.2"], "CslibFrontier/C.lean": ["B.h:.1.2"]},
@@ -596,54 +571,47 @@ class WrapperUnitTests(unittest.TestCase):
             self.assertEqual(len(errs_bad), 1)
             self.assertIn("ratchet violation", errs_bad[0])
 
-            # Legacy `{path: int}` base baseline transition: accepts equal/smaller list, rejects larger.
+            # Legacy `{path: int}` allows one-time schema-migration seeding; empty `{}` still rejects additions.
             self.assertEqual(
                 fl.check_projection_baseline_ratchet(
                     "scripts/projection_chains_baseline.json",
-                    {"CslibFrontier/A.lean": ["A.f:.1.2", "A.g:.2.1"]},
-                    {"CslibFrontier/A.lean": 2},
+                    {"CslibFrontier/A.lean": ["A.f:.1.2"], "CslibFrontier/Seeded.lean": ["S.g:.2.1"]},
+                    {"CslibFrontier/A.lean": 1},
                     {},
                 ),
                 [],
             )
             self.assertEqual(
-                len(
-                    fl.check_projection_baseline_ratchet(
-                        "scripts/projection_chains_baseline.json",
-                        {"CslibFrontier/A.lean": ["A.f:.1.2", "A.g:.2.1", "A.h:.1.1"]},
-                        {"CslibFrontier/A.lean": 2},
-                        {},
-                    )
-                ),
+                len(fl.check_projection_baseline_ratchet(
+                    "scripts/projection_chains_baseline.json",
+                    {"CslibFrontier/Seeded.lean": ["S.g:.2.1"]},
+                    {},
+                    {},
+                )),
                 1,
             )
 
-    def test_projection_stale_baseline_cannot_mask_new_chains(self) -> None:
-        _git = self._git
+    def test_projection_stale_baseline_and_base_guard_edges(self) -> None:
         with tempfile.TemporaryDirectory(prefix="fl-proj-stale-") as tmp:
             root = pathlib.Path(tmp)
-            _git(root, "init", "-q", "-b", "main")
-            _git(root, "config", "user.name", "Test")
-            _git(root, "config", "user.email", "test@example.invalid")
-            (root / "CslibFrontier").mkdir()
             mod = root / "CslibFrontier/Mod.lean"
-            # Base file: `keep`, `old`, `benign` have 1 chain each; `dup` has 1 (baseline stale at 2);
-            # `cleaned` has 0 chains (baseline stale at 1); `gone` does not exist (baseline stale at 1).
-            mod.write_text(
-                "module\n"
-                "def keep (p : (Nat × Nat) × Nat) : Nat := p.1.2\n"
-                "def old (p : (Nat × Nat) × Nat) : Nat := p.1.2\n"
-                "def cleaned (p : (Nat × Nat) × Nat) : Nat := p.2\n"
-                "def dup (p : (Nat × Nat) × Nat) : Nat := p.1.2\n"
-                "def benign (p : (Nat × Nat) × Nat) : Nat := p.1.2\n",
-                encoding="utf-8",
-            )
-            _git(root, "add", "-A")
-            _git(root, "commit", "-qm", "base")
-            base = _git(root, "rev-parse", "HEAD")
+            base = self._init_repo(root, {
+                "CslibFrontier/Mod.lean": (
+                    "module\n"
+                    "def keep (p : (Nat × Nat) × Nat) : Nat := p.1.2\n"
+                    "def old (p : (Nat × Nat) × Nat) : Nat := p.1.2\n"
+                    "def cleaned (p : (Nat × Nat) × Nat) : Nat := p.2\n"
+                    "def dup (p : (Nat × Nat) × Nat) : Nat := p.1.2\n"
+                    "def benign (p : (Nat × Nat) × Nat) : Nat := p.1.2\n"
+                    "instance myInst (p : (Nat × Nat) × Nat) : Inhabited Nat := ⟨p.1.2⟩\n"
+                    "def proofMask (p : (Nat × Nat) × Nat) : { n // n = 0 } := ⟨0, by have _ := p.1.2; rfl⟩\n"
+                    "theorem prefixOk (p q : Nat × (Nat × Nat)) : Prod.fst (Prod.snd p) = 0 → True := fun _ => trivial\n"
+                    "theorem prefixStale (q r : Nat × Nat) : Prod.fst q + Prod.snd r = 0 → True := fun _ => trivial\n"
+                    "def pipeOk (p : Nat × (Nat × Nat)) : Nat := p |> Prod.snd |> Prod.fst\n"
+                    "def termMask (p : (Nat × Nat) × Nat) : Nat := 0\ntermination_by p.1.2\n"
+                ),
+            })
 
-            # Edit: remove `old` chain, add `brandNew` chain, re-add `gone` chain, re-add chain into
-            # `cleaned`, add a 2nd chain into `dup`, and make a benign single-proj edit in `benign`.
             mod.write_text(
                 "module\n"
                 "def keep (p : (Nat × Nat) × Nat) : Nat := p.1.2\n"
@@ -651,18 +619,20 @@ class WrapperUnitTests(unittest.TestCase):
                 "def gone (p : (Nat × Nat) × Nat) : Nat := p.1.2\n"
                 "def cleaned (p : (Nat × Nat) × Nat) : Nat := p.1.2\n"
                 "def dup (p : (Nat × Nat) × Nat) : Nat := p.1.2 + p.1.2\n"
-                "def benign (p : (Nat × Nat) × Nat) : Nat := p.1.2 + p.2\n",
+                "def benign (p : (Nat × Nat) × Nat) : Nat := p.1.2 + p.2\n"
+                "instance myInst (p : (Nat × Nat) × Nat) : Inhabited Nat := ⟨p.1.2 + p.2⟩\n"
+                "def proofMask (p : (Nat × Nat) × Nat) : { n // n = p.1.2 } := ⟨p.1.2, by have _ := p.1.2; rfl⟩\n"
+                "theorem prefixOk (p q : Nat × (Nat × Nat)) : Prod.fst (Prod.snd p) + Prod.fst q = 0 → True := fun _ => trivial\n"
+                "theorem prefixStale (p : Nat × (Nat × Nat)) : Prod.fst (Prod.snd p) = 0 → True := fun _ => trivial\n"
+                "def pipeOk (p : Nat × (Nat × Nat)) : Nat := (p |> Prod.snd |> Prod.fst) + Prod.fst p\n"
+                "def termMask (p : (Nat × Nat) × Nat) : Nat := p.1.2\ntermination_by p.1.2\n",
                 encoding="utf-8",
             )
             baseline = {
                 "CslibFrontier/Mod.lean": [
-                    "keep:.1.2",
-                    "old:.1.2",
-                    "gone:.1.2",
-                    "cleaned:.1.2",
-                    "dup:.1.2",
-                    "dup:.1.2",
-                    "benign:.1.2",
+                    "keep:.1.2", "old:.1.2", "gone:.1.2", "cleaned:.1.2",
+                    "dup:.1.2", "dup:.1.2", "benign:.1.2", "myInst:.1.2",
+                    "proofMask:.1.2", "prefixOk:.2.1", "prefixStale:.2.1", "pipeOk:.2.1", "termMask:.1.2",
                 ]
             }
             found = {
@@ -674,6 +644,12 @@ class WrapperUnitTests(unittest.TestCase):
                     fl.ProjChain("dup", 6, ".1.2", 6, 6),
                     fl.ProjChain("dup", 6, ".1.2", 6, 6),
                     fl.ProjChain("benign", 7, ".1.2", 7, 7),
+                    fl.ProjChain("myInst", 8, ".1.2", 8, 8),
+                    fl.ProjChain("proofMask", 9, ".1.2", 9, 9),
+                    fl.ProjChain("prefixOk", 10, ".2.1", 10, 10),
+                    fl.ProjChain("prefixStale", 11, ".2.1", 11, 11),
+                    fl.ProjChain("pipeOk", 12, ".2.1", 12, 12),
+                    fl.ProjChain("termMask", 13, ".1.2", 13, 14),
                 ]
             }
             blocked, waived, _ = fl.classify_projection_findings(
@@ -681,108 +657,54 @@ class WrapperUnitTests(unittest.TestCase):
             )
             self.assertEqual(
                 sorted(r.declaration for r in waived.get("CslibFrontier/Mod.lean", [])),
-                ["benign", "dup", "keep"],
+                ["benign", "dup", "keep", "myInst", "pipeOk", "prefixOk"],
             )
             self.assertEqual(
                 sorted(r.declaration for r in blocked.get("CslibFrontier/Mod.lean", [])),
-                ["brandNew", "cleaned", "dup", "gone"],
+                ["brandNew", "cleaned", "dup", "gone", "prefixStale", "proofMask", "termMask"],
             )
+            self.assertEqual(fl._base_chain_capacity("PProd.fst (PProd.snd p) + Sigma.fst (q).1", ".2.1"), 1)
+            self.assertEqual(fl._base_chain_capacity("PProd.fst (PProd.snd p) + Sigma.fst (q).1", ".1.1"), 1)
 
-    def test_projection_unbaselined_untouched_waived_but_edited_or_added_blocked(self) -> None:
-        _git = self._git
-        with tempfile.TemporaryDirectory(prefix="fl-proj-unbaselined-") as tmp:
+    def test_projection_visibility_flip_blocks_unbaselined_chains(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="fl-proj-vis-") as tmp:
             root = pathlib.Path(tmp)
-            _git(root, "init", "-q", "-b", "main")
-            _git(root, "config", "user.name", "Test")
-            _git(root, "config", "user.email", "test@example.invalid")
-            (root / "CslibFrontier").mkdir()
-            mod = root / "CslibFrontier/Existing.lean"
+            mod = root / "CslibFrontier/Vis.lean"
+            base = self._init_repo(root, {
+                "CslibFrontier/Vis.lean": (
+                    "module\n"
+                    "public section\n"
+                    "def baselined (p : (Nat × Nat) × Nat) : Nat := p.1.2\n"
+                    "end\n"
+                    "def hidden (p : (Nat × Nat) × Nat) : Nat := p.1.2\n"
+                ),
+            })
+            # Removing `end` exposes `hidden` without touching its lines: must block, never waive!
             mod.write_text(
                 "module\n"
-                "def helper : Nat := 1\n"
-                "\n"
-                "def preExisting (p : (Nat × Nat) × Nat) : Nat :=\n"
-                "  p.1.2\n",
+                "public section\n"
+                "def baselined (p : (Nat × Nat) × Nat) : Nat := p.1.2\n"
+                "def hidden (p : (Nat × Nat) × Nat) : Nat := p.1.2\n"
+                "end\n",
                 encoding="utf-8",
             )
-            _git(root, "add", "-A")
-            _git(root, "commit", "-qm", "base")
-            base = _git(root, "rev-parse", "HEAD")
-
-            # 1. Unrelated edit to `helper`: untouched `preExisting` is waived in gate mode,
-            #    but still blocked when `waive_untouched_unbaselined=False` (`--update-baseline`).
-            mod.write_text(
-                "module\n"
-                "def helper : Nat := 2\n"
-                "\n"
-                "def preExisting (p : (Nat × Nat) × Nat) : Nat :=\n"
-                "  p.1.2\n",
-                encoding="utf-8",
-            )
-            found_pre = {"CslibFrontier/Existing.lean": [fl.ProjChain("preExisting", 4, ".1.2", 4, 5)]}
-            blocked, waived, stale = fl.classify_projection_findings(
-                root, base, found_pre, {}, {}, ["CslibFrontier/Existing.lean"], {},
-            )
-            self.assertEqual(blocked, {})
-            self.assertEqual([r.declaration for r in waived["CslibFrontier/Existing.lean"]], ["preExisting"])
-            self.assertEqual(stale, [])
-
-            blocked_upd, _, _ = fl.classify_projection_findings(
-                root, base, found_pre, {}, {}, ["CslibFrontier/Existing.lean"], {},
-                waive_untouched_unbaselined=False,
-            )
-            self.assertEqual([r.declaration for r in blocked_upd["CslibFrontier/Existing.lean"]], ["preExisting"])
-
-            # 2. Editing `preExisting` itself is blocked.
-            mod.write_text(
-                "module\n"
-                "def helper : Nat := 1\n"
-                "\n"
-                "def preExisting (p : (Nat × Nat) × Nat) : Nat :=\n"
-                "  p.1.2 + 1\n",
-                encoding="utf-8",
-            )
-            blocked_edit, _, _ = fl.classify_projection_findings(
-                root, base, found_pre, {}, {}, ["CslibFrontier/Existing.lean"], {},
-            )
-            self.assertEqual([r.declaration for r in blocked_edit["CslibFrontier/Existing.lean"]], ["preExisting"])
-
-            # 3. Adding a new declaration with a chain while leaving `preExisting` untouched
-            #    blocks ONLY the newly added declaration.
-            mod.write_text(
-                "module\n"
-                "def helper : Nat := 1\n"
-                "\n"
-                "def preExisting (p : (Nat × Nat) × Nat) : Nat :=\n"
-                "  p.1.2\n"
-                "\n"
-                "def newlyAdded (p : (Nat × Nat) × Nat) : Nat :=\n"
-                "  p.1.1\n",
-                encoding="utf-8",
-            )
-            found_both = {
-                "CslibFrontier/Existing.lean": [
-                    fl.ProjChain("preExisting", 4, ".1.2", 4, 5),
-                    fl.ProjChain("newlyAdded", 7, ".1.1", 7, 8),
+            bl = {"CslibFrontier/Vis.lean": ["baselined:.1.2"]}
+            found = {
+                "CslibFrontier/Vis.lean": [
+                    fl.ProjChain("baselined", 3, ".1.2", 3, 3),
+                    fl.ProjChain("hidden", 4, ".1.2", 4, 4),
                 ]
             }
-            blocked_add, waived_add, _ = fl.classify_projection_findings(
-                root, base, found_both, {}, {}, ["CslibFrontier/Existing.lean"], {},
+            blocked, waived, _ = fl.classify_projection_findings(
+                root, base, found, bl, bl, ["CslibFrontier/Vis.lean"], {},
             )
-            self.assertEqual([r.declaration for r in waived_add["CslibFrontier/Existing.lean"]], ["preExisting"])
-            self.assertEqual([r.declaration for r in blocked_add["CslibFrontier/Existing.lean"]], ["newlyAdded"])
+            self.assertEqual([r.declaration for r in waived["CslibFrontier/Vis.lean"]], ["baselined"])
+            self.assertEqual([r.declaration for r in blocked["CslibFrontier/Vis.lean"]], ["hidden"])
 
     def test_projection_missing_olean_fails_closed_in_gate_modes(self) -> None:
-        _git = self._git
         with tempfile.TemporaryDirectory(prefix="fl-proj-missing-olean-") as tmp:
             root = pathlib.Path(tmp)
-            _git(root, "init", "-q", "-b", "main")
-            _git(root, "config", "user.name", "Test")
-            _git(root, "config", "user.email", "test@example.invalid")
-            (root / "README.md").write_text("base\n", encoding="utf-8")
-            _git(root, "add", "-A")
-            _git(root, "commit", "-qm", "base")
-            base = _git(root, "rev-parse", "HEAD")
+            base = self._init_repo(root, {"README.md": "base\n"})
 
             (root / "CslibFrontier").mkdir()
             (root / "CslibFrontier/A.lean").write_text("module\n", encoding="utf-8")
@@ -1374,6 +1296,10 @@ theorem badThmAfterHave (c : (Nat × Nat) × Nat) :
     c.1.2 = c.1.2 := by
   rfl
 
+theorem badLetTypeAnn (c : (Nat × Nat) × Nat) :
+    let x : Fin (c.1.2 + 1) := ⟨0, Nat.succ_pos _⟩
+    x = x := rfl
+
 namespace Internal
 theorem badInternal (c : (Nat × Nat) × Nat) : c.1.2 = 0 → True := fun _ => trivial
 end Internal
@@ -1438,6 +1364,9 @@ def okFinProofSubterm (c : Nat × (Fin 5 × Nat)) : Fin 5 :=
 
 @[fun_prop] theorem okFunProp : DemoProjProp (fun c : (Nat × Nat) × Nat => c.1.2) := trivial
 
+@[local
+  fun_prop] theorem okLocalMultilineFunProp : DemoProjProp (fun c : (Nat × Nat) × Nat => c.1.2) := trivial
+
 theorem okEffConclusion :
     ComputableInPolyTimeFn (fun c : (Nat × Nat) × Nat => c.1.2) := trivial
 
@@ -1448,6 +1377,8 @@ section
 variable (hv : ∀ c : (Nat × Nat) × Nat, c.1.2 = 0)
 include hv in
 theorem okSectionVar : True := trivial
+theorem okSectionVarUsed (c : (Nat × Nat) × Nat) : hv c = hv c := rfl
+theorem badSectionVarLocalShadow (c : (Nat × Nat) × Nat) (hv : c.1.2 = 0) : hv = hv := rfl
 end
 
 end
@@ -1645,13 +1576,7 @@ end
 
             with tempfile.TemporaryDirectory(prefix="fl-dc-ilean-e2e-") as tmp:
                 repo = pathlib.Path(tmp)
-                WrapperUnitTests._git(repo, "init", "-q", "-b", "main")
-                WrapperUnitTests._git(repo, "config", "user.name", "Test")
-                WrapperUnitTests._git(repo, "config", "user.email", "test@example.invalid")
-                (repo / "README.md").write_text("base\n", encoding="utf-8")
-                WrapperUnitTests._git(repo, "add", "-A")
-                WrapperUnitTests._git(repo, "commit", "-qm", "base")
-                base = WrapperUnitTests._git(repo, "rev-parse", "HEAD")
+                base = WrapperUnitTests._init_repo(repo, {"README.md": "base\n"})
 
                 dst = repo / "CslibFrontier/Demo/KeepAllFixture.lean"
                 dst.parent.mkdir(parents=True, exist_ok=True)
@@ -1785,13 +1710,7 @@ end
         # on a real git checkout backed by the compiled fixture `.olean`/`.ilean` outputs.
         with tempfile.TemporaryDirectory(prefix="fl-dc-e2e-") as tmp:
             repo = pathlib.Path(tmp)
-            WrapperUnitTests._git(repo, "init", "-q", "-b", "main")
-            WrapperUnitTests._git(repo, "config", "user.name", "Test")
-            WrapperUnitTests._git(repo, "config", "user.email", "test@example.invalid")
-            (repo / "README.md").write_text("base\n", encoding="utf-8")
-            WrapperUnitTests._git(repo, "add", "-A")
-            WrapperUnitTests._git(repo, "commit", "-qm", "base")
-            base = WrapperUnitTests._git(repo, "rev-parse", "HEAD")
+            base = WrapperUnitTests._init_repo(repo, {"README.md": "base\n"})
 
             for rel in (
                 "CslibFrontier/Demo/DeadCodeFixture.lean",
@@ -1855,6 +1774,8 @@ end
                 "badSubtypeData": 2,
                 "badInferInstanceAsChain": 1,
                 "badThmAfterHave": 2,
+                "badLetTypeAnn": 1,
+                "badSectionVarLocalShadow": 1,
                 "opaquePred": 1,
                 "Internal.badInternal": 1,
             },
@@ -1876,25 +1797,18 @@ end
         self.assertEqual(all_summary["incomplete"], [])
         self.assertEqual(
             sum(1 for r in all_rows if r.get("path") == "CslibFrontier/Demo/ProjectionFixture.lean"),
-            22,
+            24,
         )
 
     def test_projections_cli_ratchet_report_list_update_and_missing_olean_e2e(self) -> None:
-        git = WrapperUnitTests._git
         with tempfile.TemporaryDirectory(prefix="fl-proj-cli-") as tmp:
             repo = pathlib.Path(tmp)
-            git(repo, "init", "-q", "-b", "main")
-            git(repo, "config", "user.name", "Test")
-            git(repo, "config", "user.email", "test@example.invalid")
-            (repo / "CslibFrontier/Demo").mkdir(parents=True)
-            (repo / "scripts").mkdir()
             src_rel = "CslibFrontier/Demo/ProjectionFixture.lean"
-            (repo / src_rel).write_text("module\n", encoding="utf-8")
             bl_path = repo / "scripts/projection_chains_baseline.json"
-            bl_path.write_text("{}\n", encoding="utf-8")
-            git(repo, "add", "-A")
-            git(repo, "commit", "-qm", "base")
-            base = git(repo, "rev-parse", "HEAD")
+            base = WrapperUnitTests._init_repo(repo, {
+                src_rel: "module\n",
+                "scripts/projection_chains_baseline.json": "{}\n",
+            })
 
             # Copy compiled fixture source into repo so it counts as a changed module.
             shutil.copy2(self.root / src_rel, repo / src_rel)
@@ -1906,7 +1820,7 @@ end
                     "projections", "--base", base, "--root", str(repo), "--lib-dir", str(self.build),
                 ])
             self.assertEqual(rc, 1)
-            self.assertIn(f"{src_rel}: 22 unbaselined chain(s) (22 total, baseline 0):", err.getvalue())
+            self.assertIn(f"{src_rel}: 24 unbaselined chain(s) (24 total, baseline 0):", err.getvalue())
 
             # `--report` always exits 0 and prints the over-limit chains.
             out = io.StringIO()
@@ -1924,7 +1838,7 @@ end
                     "projections", "--list", src_rel, "--root", str(repo), "--lib-dir", str(self.build),
                 ])
             self.assertEqual(rc, 0)
-            self.assertIn("22 counted projection chain(s) in 1 module(s).", out.getvalue())
+            self.assertIn("24 counted projection chain(s) in 1 module(s).", out.getvalue())
 
             # `--update-baseline` refuses increase without `--allow-increase`, succeeds with it.
             err = io.StringIO()
@@ -1945,11 +1859,22 @@ end
             self.assertEqual(rc, 0)
             written_bl = json.loads(bl_path.read_text(encoding="utf-8"))
             self.assertEqual(list(written_bl.keys()), [src_rel])
-            self.assertEqual(len(written_bl[src_rel]), 22)
+            self.assertEqual(len(written_bl[src_rel]), 24)
 
-            # Missing `.olean` fails closed end-to-end in both `--base` and `--all`.
+            # Unbuilt `.lean` file: `--base`/`--all` fail closed; `--report` flags Incomplete coverage
+            # and does NOT falsely report a baselined unbuilt module as stale.
+            unbuilt_rel = "CslibFrontier/Demo/UnbuiltMod.lean"
+            bl_path.write_text(fl.projection_baseline_text({unbuilt_rel: ["UnbuiltMod.f:.1.2"]}), encoding="utf-8")
+            (repo / unbuilt_rel).write_text("module\n", encoding="utf-8")
+            rep_out = io.StringIO()
+            with contextlib.redirect_stdout(rep_out):
+                rc_rep = fl.main(["projections", "--report", "--root", str(repo), "--lib-dir", str(self.build)])
+            self.assertEqual(rc_rep, 0)
+            self.assertIn("Incomplete coverage:", rep_out.getvalue())
+            self.assertIn("CslibFrontier.Demo.UnbuiltMod: missing `.olean` output", rep_out.getvalue())
+            self.assertNotIn("Entries above the current count:", rep_out.getvalue())
+
             bl_path.write_text("{}\n", encoding="utf-8")
-            (repo / "CslibFrontier/Demo/UnbuiltMod.lean").write_text("module\n", encoding="utf-8")
             for argv in (
                 ["projections", "--base", base, "--root", str(repo), "--lib-dir", str(self.build)],
                 ["projections", "--all", "--root", str(repo), "--lib-dir", str(self.build)],

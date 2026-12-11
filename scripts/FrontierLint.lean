@@ -3062,7 +3062,7 @@ partial def exprHasCandidate (lp : List Bool) (e : Expr) : Bool :=
     | _ => false
 
 def isCertAttrItem (cs : Array Char) (s e : Nat) : Bool :=
-  let toks := ((String.ofList (cs.extract s e).toList).trimAscii.toString.splitOn " ").filter (!·.isEmpty)
+  let toks := (tokenizeWordList (String.ofList (cs.extract s e).toList)).toList
   let toks := match toks with | "local" :: r | "scoped" :: r => r | r => r
   match toks with | nm :: _ => nm == "program_certificate" || nm == "fun_prop" | [] => false
 
@@ -3116,14 +3116,16 @@ def hasCertAttr (codeLines : Array String) (lo selLo : Nat) : Bool := Id.run do
   for ln in [startLn : min codeLines.size selLo + 1] do hdr := hdr ++ codeLines[ln - 1]! ++ "\n"
   return headerCertAttrs hdr
 
-/-- Extract binder names from `variable` commands above `lo` that mention `.` or `Prod`. -/
-def sectionVarNamesAbove (codeLines : Array String) (lo : Nat) : Std.HashSet String := Id.run do
-  let mut out : Std.HashSet String := {}; let mut inVar := false; let mut buf := ""
-  let flush (s : String) (acc : Std.HashSet String) : Std.HashSet String := Id.run do
-    if !hasSub s "." && !hasSub s "Prod" then return acc
-    let mut res := acc; let cs := s.toList.toArray; let n := cs.size; let mut i : Nat := 0
-    while i < n do
-      if cs[i]! == '(' || cs[i]! == '{' || cs[i]! == '[' then
+/-- Extract top-level binder names from `(x y : ...)`, `{x : ...}`, `[x : ...]`, `⦃x : ...⦄`,
+optionally stopping at the first top-level return-type `:` (not `:=` or `::`). -/
+def extractBinderNames (s : String) (stopAtTopColon : Bool := false)
+    (init : Std.HashSet String := {}) : Std.HashSet String := Id.run do
+  let mut res := init; let cs := s.toList.toArray; let n := cs.size
+  let mut i : Nat := 0; let mut depth : Nat := 0
+  while i < n do
+    let c := cs[i]!
+    if c == '(' || c == '{' || c == '[' || c == '⟨' || c == '⦃' then
+      if depth == 0 && c != '⟨' then
         let mut j : Nat := i + 1; let mut names : Array String := #[]
         while j < n do
           while j < n && (cs[j]! == ' ' || cs[j]! == '\t' || cs[j]! == '\n') do j := j + 1
@@ -3134,8 +3136,20 @@ def sectionVarNamesAbove (codeLines : Array String) (lo : Nat) : Std.HashSet Str
           let st := j; while j < n && isIdentChar cs[j]! do j := j + 1
           if j == st then break
           names := names.push (String.ofList (cs.extract st j).toList)
-      i := i + 1
-    return res
+      depth := depth + 1
+    else if c == ')' || c == '}' || c == ']' || c == '⟩' || c == '⦄' then
+      if depth > 0 then depth := depth - 1
+    else if stopAtTopColon && depth == 0 && c == ':' &&
+        !(i > 0 && cs[i - 1]! == ':') && !(i + 1 < n && (cs[i + 1]! == '=' || cs[i + 1]! == ':')) then
+      break
+    i := i + 1
+  return res
+
+/-- Extract binder names from `variable` commands above `lo` that mention `.` or `Prod`. -/
+def sectionVarNamesAbove (codeLines : Array String) (lo : Nat) : Std.HashSet String := Id.run do
+  let mut out : Std.HashSet String := {}; let mut inVar := false; let mut buf := ""
+  let flush (s : String) (acc : Std.HashSet String) : Std.HashSet String :=
+    if !hasSub s "." && !hasSub s "Prod" then acc else extractBinderNames s false acc
   for i in [0 : min codeLines.size (lo - 1)] do
     let ln := codeLines[i]!; let t := ln.trimAscii.toString
     if t.startsWith "variable " || t == "variable" then
@@ -3176,8 +3190,8 @@ def topLevelBodySplit (s : String) (depth pending : Nat) : Option Nat × Nat × 
     else i := i + 1
   return (none, d, p)
 
-/-- Signature words before top-level `:=`/`where` and the 1-based line where the signature ends. -/
-def declSigWordsAndEnd (codeLines : Array String) (selLo hi : Nat) : Std.HashSet String × Nat := Id.run do
+/-- Declared header binder names before return-type `:` and 1-based line where signature ends. -/
+def declSigBindersAndEnd (codeLines : Array String) (selLo hi : Nat) : Std.HashSet String × Nat := Id.run do
   let mut sig := ""; let mut depth : Nat := 0; let mut pending : Nat := 0; let mut endLn := hi
   for ln in [max 1 selLo : min codeLines.size hi + 1] do
     let s := codeLines[ln - 1]!
@@ -3189,7 +3203,7 @@ def declSigWordsAndEnd (codeLines : Array String) (selLo hi : Nat) : Std.HashSet
       endLn := ln
       break
     | none => sig := sig ++ s ++ "\n"
-  return (tokenizeWords sig, endLn)
+  return (extractBinderNames sig true, endLn)
 
 /-- Whether comment/string-stripped `declSrc` syntactically evidences a dotted tuple chain `chain`
 (used only to drop chains synthesized by unfolding `abbrev`s inside `inferInstanceAs`/`Decidable.intro`). -/
@@ -3276,8 +3290,8 @@ partial def scanExprMeta (inBody inSynth : Bool) (declSrc : String) (skipVars : 
     Meta.withLocalDecl n bi t fun x =>
       scanExprMeta inBody inSynth declSrc skipVars false letProjs hits (b.instantiate1 x)
   | .letE n t v b _ =>
+    unless inBody do scanExprMeta inBody inSynth declSrc skipVars false letProjs hits t
     if ← (try Meta.isProp t catch _ => pure false) then
-      unless inBody do scanExprMeta inBody inSynth declSrc skipVars false letProjs hits t
       Meta.withLetDecl n t v fun x =>
         scanExprMeta inBody inSynth declSrc skipVars false letProjs hits (b.instantiate1 x)
     else
@@ -3373,10 +3387,10 @@ unsafe def prefilterModule (libDir srcDir : System.FilePath) (modName : Name) :
   for (ci, r, kind) in rawCands do
     let lo := r.range.pos.line; let hi := r.range.endPos.line; let selLo := r.selectionRange.pos.line
     if !hasUserDeclKeyword codeLines lo selLo || hasCertAttr codeLines lo selLo then continue
-    let (sigWs, sigEnd) := declSigWordsAndEnd codeLines selLo hi
+    let (sigBinders, sigEnd) := declSigBindersAndEnd codeLines selLo hi
     let varAbove := sectionVarNamesAbove codeLines lo
     let skipVars := if varAbove.isEmpty then {} else
-      varAbove.fold (init := {}) fun acc v => if sigWs.contains v then acc else acc.insert v
+      varAbove.fold (init := {}) fun acc v => if sigBinders.contains v then acc else acc.insert v
     let endLine := match kind with | .typeOnly => sigEnd | _ => hi
     let mut declSrc := ""
     for ln in [max 1 lo : min codeLines.size endLine + 1] do
