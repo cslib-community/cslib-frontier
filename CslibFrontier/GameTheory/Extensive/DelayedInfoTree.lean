@@ -342,8 +342,9 @@ private theorem concatMoves_snoc {d r : ℕ} (hist : Fin d → Bool) (rem : Fin 
   · by_cases hk : k.val < d
     · simp only [hk1, hk, ↓reduceDIte]
       exact snocBool_lt hist (rem 0) ⟨k.val, hk1⟩ hk
-    · have hkd : k.val = d := by omega
-      simp only [hk1, hk, ↓reduceDIte, snocBool_eq_of_eq hist (rem 0) hkd]
+    · have hkd : (⟨k.val, hk1⟩ : Fin (d + 1)).val = d := by omega
+      simp only [hk1, hk, ↓reduceDIte]
+      rw [snocBool_eq_of_eq hist (rem 0) hkd]
       congr 1
       exact Fin.ext (by simp only [Fin.val_zero]; omega)
   · have hk : ¬ k.val < d := by omega
@@ -376,7 +377,7 @@ private def terminalLeafEquiv {L : ℕ} (w : Bool → ℝ) :
   right_inv := fun _ => funext fun k => Fin.elim0 k
 
 private def terminalDecisionEquiv {L : ℕ} (i : Bool) (h : DelayedInfoSet L i)
-    (next : Bool → ExtensiveTree Bool (DelayedInfoSet L) (DelayedAct L)) :
+    (next : DelayedAct L i h → ExtensiveTree Bool (DelayedInfoSet L) (DelayedAct L)) :
     Terminal (.decision i h next) ≃ Σ a : Bool, Terminal (next a) where
   toFun := fun | .decision a sub => ⟨a, sub⟩
   invFun := fun p => .decision p.1 p.2
@@ -416,19 +417,21 @@ private theorem delayedInfoSubtreeTerminalEquiv_symm_payoff (L : ℕ)
       ((delayedInfoSubtreeTerminalEquiv L payoff r d hdr hist).symm rem).payoff =
         payoff (fun k => concatMoves hist rem ⟨k.val, by have := k.isLt; omega⟩)
   | 0, d, hdr, hist, rem => by
-      change ((terminalEquivOfEq (delayedInfoSubtree_of_add_zero L payoff hdr hist)).symm
-        Terminal.leaf).payoff = _
-      rw [terminalEquivOfEq_symm_payoff, Terminal.payoff_leaf]
+      dsimp only [delayedInfoSubtreeTerminalEquiv]
+      rw [Equiv.symm_trans_apply, terminalEquivOfEq_symm_payoff]
+      dsimp only [terminalLeafEquiv, Equiv.coe_fn_symm_mk]
+      rw [Terminal.payoff_leaf]
       congr 1
       funext k
       have hk : k.val < d := by have := k.isLt; omega
       simp only [concatMoves, hk, ↓reduceDIte]
   | r + 1, d, hdr, hist, rem => by
-      change ((terminalEquivOfEq (delayedInfoSubtree_of_lt L payoff (by omega : d < L) hist)).symm
-        (Terminal.decision (rem 0)
-          ((delayedInfoSubtreeTerminalEquiv L payoff r (d + 1) (by omega)
-            (snocBool hist (rem 0))).symm (Fin.tail rem)))).payoff = _
-      rw [terminalEquivOfEq_symm_payoff, Terminal.payoff_decision,
+      dsimp only [delayedInfoSubtreeTerminalEquiv]
+      simp only [Equiv.symm_trans_apply]
+      rw [terminalEquivOfEq_symm_payoff]
+      dsimp only [terminalDecisionEquiv, Equiv.sigmaCongrRight, boolProdFinEquiv,
+        Equiv.coe_fn_symm_mk]
+      rw [Terminal.payoff_decision,
         delayedInfoSubtreeTerminalEquiv_symm_payoff L payoff r (d + 1) (by omega)
           (snocBool hist (rem 0)) (Fin.tail rem)]
       congr 1
@@ -454,8 +457,7 @@ theorem delayedInfoTree_terminal_payoff (L : ℕ) (payoff : (Fin L → Bool) →
   rw [Equiv.symm_apply_apply] at h
   refine h.trans (congrArg payoff (funext fun k => ?_))
   simp only [concatMoves, Nat.not_lt_zero, ↓reduceDIte]
-  congr 1
-  exact Fin.ext (by dsimp only; omega)
+  rfl
 
 /-- The terminal path `(delayedInfoTreeTerminalEquiv L payoff).symm hist` corresponding to move
 history `hist : Fin L → Bool` carries payoff vector `payoff hist`. -/
