@@ -165,7 +165,8 @@ noncomputable abbrev dhMultiTupleOracle (F : DecodablePrimeOrderGroupFamily) (SI
   dhMultiMappedOracle F SID id d
 
 /-- Closed-resource challenge machine backed by a single `netSpec Unit (DhMultiTriples F)` oracle
-supplying `(d, triples)` and maintaining first-touch slot allocation plus `DhFlags`. -/
+supplying `(d, triples)` and maintaining first-touch slot allocation plus `DhFlags`.
+The `Finset (Fin 2)` argument is ignored and models $C = \emptyset$ only. -/
 @[expose, reducible] def dhMultiChallenge (F : DecodablePrimeOrderGroupFamily) (SID : Type)
     [DecidableEq SID] (Q : ℕ → ℕ) (κ : ℕ) (_ : Finset (Fin 2)) :
     Machine (netSpec Unit (DhMultiTriples F))
@@ -2576,8 +2577,6 @@ private theorem eval_runFrom_dhMultiIdeal_empty_step3 (F : DecodablePrimeOrderGr
       · exact ih (.inr (.inl (some d))) s0E s1 s0P flMap hinv
       · exact eval_runFrom_dhMultiIdeal_empty_step3_duplex F κ d a k s0E s1 s0P flMap hinv ih
 
-/-- Exact all-honest (`C = ∅`) ideal-world execution equals the `parFinLazy` `dhRandomTriple` tuple
-world. -/
 private theorem eval_runFrom_dhMultiIdealMachine_eq_step1 (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) {SID : Type} [DecidableEq SID] (κ : ℕ) (d : F.Desc)
     {β : Type}
@@ -2643,6 +2642,8 @@ private theorem idealLazyInv3_init (F : DecodablePrimeOrderGroupFamily) {SID : T
     ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩,
       fun h => by simp at h, fun _ => ⟨rfl, rfl⟩, hinit3_rel, hinit3_msg⟩⟩
 
+/-- Exact all-honest (`C = ∅`) ideal-world execution equals the `parFinLazy` `dhRandomTriple` tuple
+world. -/
 theorem eval_exec_dhMultiIdeal_empty (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) {SID : Type} [DecidableEq SID] {AdvQ AdvR : Type}
     (A : ExecAdversary 2 (SubSessionInput SID KeGroupInput) (F.Desc ⊕ List Bool)
