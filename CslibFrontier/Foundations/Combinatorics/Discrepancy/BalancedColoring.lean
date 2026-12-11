@@ -11,8 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -183,13 +181,26 @@ private theorem scaled {x y d k m : ℝ} (hm : 0 ≤ m) (hk : 0 < k)
 /-- Colour the free endpoints of a bipartite graph, controlling both the number of vertices in
 each colour and the number of edges of each ordered colour pair. -/
 theorem bipartite_balanced_coloring [Fintype Z] [Nonempty Z] (src : E → V) (col : E → Z)
-    {M D : ℕ} (hv : Fintype.card V ≤ M) (he : Fintype.card E ≤ M)
+    {M D : ℕ} (hv : Fintype.card V ≤ M)
     (hd : ∀ v, Fintype.card {e // src e = v} ≤ D)
     (hc : ∀ y, Fintype.card {e // col e = y} * Fintype.card Z ≤ M)
     (hsize : (D + 1) * (Fintype.card Z) ^ 4 ≤ M) :
     ∃ f : V → Z,
       (∀ z, Fintype.card {v // f v = z} * Fintype.card Z ≤ 2 * M) ∧
       (∀ z y, Fintype.card {e // f (src e) = z ∧ col e = y} * (Fintype.card Z) ^ 2 ≤ 2 * M) := by
+  have hk : 0 < Fintype.card Z := Fintype.card_pos
+  have he : Fintype.card E ≤ M := by
+    apply Nat.le_of_mul_le_mul_right _ hk
+    calc
+      Fintype.card E * Fintype.card Z
+          = (∑ y : Z, Fintype.card {e // col e = y}) * Fintype.card Z := by
+            congr 1
+            simp only [Fintype.card_subtype]
+            rw [sum_card_fiberwise_eq_card_filter]
+            simp
+      _ = ∑ y : Z, Fintype.card {e // col e = y} * Fintype.card Z := sum_mul ..
+      _ ≤ ∑ _y : Z, M := sum_le_sum fun y _ => hc y
+      _ = M * Fintype.card Z := by rw [sum_const, card_univ, smul_eq_mul, mul_comm]
   let w : Option Z → V → ℝ
     | none, _ => 1
     | some y, v => load src col y v
@@ -201,7 +212,6 @@ theorem bipartite_balanced_coloring [Fintype Z] [Nonempty Z] (src : E → V) (co
       _ ≤ (M : ℝ) + D * M := by gcongr
       _ = _ := by ring
   obtain ⟨f, hf⟩ := balanced_coloring (Z := Z) w
-  have hk : 0 < Fintype.card Z := Fintype.card_pos
   have h (i : Option Z) (z : Z) :
       (∑ v, if f v = z then w i v else 0) * (Fintype.card Z : ℝ) ^ 2 ≤
         (∑ v, w i v) * Fintype.card Z + M :=
