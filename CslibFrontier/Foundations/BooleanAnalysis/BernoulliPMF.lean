@@ -12,7 +12,6 @@ public import CslibFrontier.Foundations.Data.BitString.Support.Equiv
 public import CslibFrontier.Probability.PMF.Coin
 public import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Map
 
 /-!
 # The Bernoulli product law on bit strings

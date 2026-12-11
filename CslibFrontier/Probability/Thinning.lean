@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Foundations.BooleanAnalysis.BernoulliPMF
 public import CslibFrontier.Probability.PMF.ExactCoupling
 public import CslibFrontier.Probability.Spread.Talagrand
-public import Mathlib.Order.UpperLower.Basic
 import CslibFrontier.Foundations.BooleanAnalysis.BiasedFourier
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
@@ -211,7 +210,7 @@ private theorem centeredProduct_orthogonal {p : ℝ} (hp : 0 ≤ p) (hp' : p < 1
     · exact mul_zero _
 
 /-- Biased, unnormalized Fourier coefficients. -/
-noncomputable def centeredCoefficient (p : ℝ) (f : Finset ι → ℝ)
+private noncomputable def centeredCoefficient (p : ℝ) (f : Finset ι → ℝ)
     (s : Finset ι) : ℝ :=
   BitString.bernoulliAverage p fun w => f (univ.filter fun i => w i) * centeredProduct p s w
 
@@ -324,7 +323,7 @@ private theorem centered_parseval {p : ℝ} (hp : 0 < p) (hp' : p < 1)
     mul_one_div_cancel hv.ne', one_pow, mul_one]
 
 /-- The positive coefficient majorant of Proposition 3.3. -/
-theorem bernoulliAverage_indicator_retain_le_sum {t p : ℝ} (ht : 0 ≤ t) (ht' : t < 1)
+private theorem bernoulliAverage_indicator_retain_le_sum {t p : ℝ} (ht : 0 ≤ t) (ht' : t < 1)
     (hp : p ≠ 0) {U : Set (Finset ι)} (hU : IsUpperSet U) (j : Finset ι) :
     BitString.bernoulliAverage t (fun x => U.indicator (1 : Finset ι → ℝ) (retain j x)) ≤
       ∑ s ∈ j.powerset, centeredCoefficient p (U.indicator 1) s ^ 2 *

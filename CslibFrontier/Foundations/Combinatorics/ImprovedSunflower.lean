@@ -20,7 +20,6 @@ import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.Entropy
 import CslibFrontier.Probability.Entropy.Fano
 import CslibFrontier.Probability.Entropy.Pi
-import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Union

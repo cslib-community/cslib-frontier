@@ -32,6 +32,6 @@ register_result "fang-wang-thinning" where
     positive denominators and also permits zero thinning. The alpha threshold is expressed as \
     alpha squared at most one minus alpha, including the upper-event formulation \
     of Talagrand Conjecture 7.8."
-  reviewNote := "Independent source check at a36130b4d3 covers the September 12, 2026 \
-    submission (PDF p. 2 and proof pp. 3–5) and Talagrand's Conjecture 7.8 (author PDF p. 10). \
-    https://github.com/cslib-community/cslib-frontier/pull/14845#issuecomment-7626927308"
+  reviewNote := "An independent agent checked the September 12, 2026 submission \
+    (PDF p. 2 and proof pp. 3–5), Talagrand's Conjecture 7.8, and the shared coupling certificate. \
+    https://github.com/cslib-community/cslib-frontier/pull/14845#pullrequestreview-6302503800"
