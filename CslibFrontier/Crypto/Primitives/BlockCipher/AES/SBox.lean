@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Data.Nat.Bitwise
 
 /-!
 # The AES S-box
@@ -29,6 +28,28 @@ computes directly, so `decide +kernel` checks statements about all `256` bytes.
 The standard also lists the S-box as a table (FIPS 197, Table 4), transcribed in
 `Cslib.Crypto.AES.sboxTable`; the kernel checks that the definition and the table agree on all
 bytes (`Cslib.Crypto.AES.sbox_eq_sboxTable`), so neither is trusted alone.
+
+**Why not `Cslib.GF256`.** The library's `Cslib.GF256` (`BinaryField/Native.lean`) implements the
+same field, with refinement theorems to `Cslib.BinaryField 8`, but computes on lists of bits and
+imports the Turing-machine compiler. In the kernel, checking that `Cslib.Crypto.AES.inv` agrees
+with `Cslib.GF256.inv` on the 256 bytes takes about 86 s and 10 GB, and the products of 16 × 256
+pairs over 3 minutes; the checks here, and the netlist checks built on them, need the natural-number
+arithmetic, which checks all 256 bytes in seconds. `mul` and `inv` are validated by
+`Cslib.Crypto.AES.mul_inv`, `Cslib.Crypto.AES.inv_zero` and the agreement with Table 4, not by an
+isomorphism to `Cslib.BinaryField 8`.
+
+Every operation reads only the low 8 bits of a byte (`Cslib.Crypto.AES.sbox_mod`), so statements
+about all natural numbers follow from the 256 bytes.
+
+## Main definitions
+
+* `Cslib.Crypto.AES.mul`, `Cslib.Crypto.AES.inv`, `Cslib.Crypto.AES.affine`,
+  `Cslib.Crypto.AES.sbox`, `Cslib.Crypto.AES.sboxTable`.
+
+## Main results
+
+* `Cslib.Crypto.AES.sbox_eq_sboxTable`, `Cslib.Crypto.AES.mul_inv`, `Cslib.Crypto.AES.inv_zero`,
+  `Cslib.Crypto.AES.inv_mod`, `Cslib.Crypto.AES.sbox_mod`.
 
 ## References
 
@@ -62,12 +83,13 @@ def sqChain : ℕ → ℕ → ℕ → ℕ
 `a = 0`. -/
 def inv (a : ℕ) : ℕ := sqChain 7 a 1
 
-/-- The byte `b` rotated right by `k < 8` places: bit `i` of the result is bit `i + k` (modulo
-`8`) of `b`. -/
-def rotr (b k : ℕ) : ℕ := ((b >>> k) ||| (b <<< (8 - k))) % 256
+/-- The byte `b` (its low 8 bits) rotated right by `k < 8` places: bit `i` of the result is bit
+`i + k` (modulo `8`) of `b`. -/
+def rotr (b k : ℕ) : ℕ := (((b % 256) >>> k) ||| ((b % 256) <<< (8 - k))) % 256
 
 /-- The affine transformation of the S-box (FIPS 197, Eq. (5.3)). -/
-def affine (b : ℕ) : ℕ := b ^^^ rotr b 4 ^^^ rotr b 5 ^^^ rotr b 6 ^^^ rotr b 7 ^^^ 0x63
+def affine (b : ℕ) : ℕ :=
+  b % 256 ^^^ rotr b 4 ^^^ rotr b 5 ^^^ rotr b 6 ^^^ rotr b 7 ^^^ 0x63
 
 /-- **The AES S-box**: the inverse in `GF(2⁸)` (with `0 ↦ 0`), then the affine transformation. -/
 def sbox (b : ℕ) : ℕ := affine (inv b)
@@ -109,6 +131,36 @@ theorem sbox_eq_sboxTable {b : ℕ} (hb : b < 256) : sbox b = sboxTable.getD b 0
   simpa using List.all_eq_true.1 h b (List.mem_range.2 hb)
 
 /-- The worked example of FIPS 197, Section 5.1.1: `{53}` is substituted by `{ed}`. -/
-theorem sbox_53 : sbox 0x53 = 0xED := by decide +kernel
+private example : sbox 0x53 = 0xED := by decide +kernel
+
+/-- Shift-and-add multiplication reads only the low `n` bits of `b`. -/
+private theorem mulAux_mod : ∀ (n a b : ℕ), mulAux n a b = mulAux n a (b % 2 ^ n)
+  | 0, _, _ => rfl
+  | n + 1, a, b => by
+    have hb : (b >>> 1) % 2 ^ n = ((b % 2 ^ (n + 1)) >>> 1) % 2 ^ n := by
+      apply Nat.eq_of_testBit_eq
+      intro i
+      simp only [Nat.testBit_mod_two_pow, Nat.testBit_shiftRight]
+      by_cases hi : i < n
+      · simp [hi, show 1 + i < n + 1 by omega]
+      · simp [hi]
+    simp only [mulAux, Nat.testBit_mod_two_pow, show 0 < n + 1 by omega, decide_true,
+      Bool.true_and]
+    rw [mulAux_mod n _ (b >>> 1), mulAux_mod n _ ((b % 2 ^ (n + 1)) >>> 1), hb]
+
+/-- Multiplication reads only the low 8 bits of each factor. -/
+private theorem mul_mod (a b : ℕ) : mul a b = mul (a % 256) (b % 256) := by
+  simp only [mul, Nat.mod_mod]
+  exact mulAux_mod 8 _ b
+
+/-- The inverse reads only the low 8 bits. -/
+theorem inv_mod (a : ℕ) : inv a = inv (a % 256) := by
+  change sqChain 6 (mul a a) (mul 1 (mul a a)) =
+    sqChain 6 (mul (a % 256) (a % 256)) (mul 1 (mul (a % 256) (a % 256)))
+  rw [mul_mod a a]
+
+/-- **The S-box reads only the low 8 bits**: `sbox b = sbox (b % 256)` for every `b`. -/
+theorem sbox_mod (b : ℕ) : sbox b = sbox (b % 256) := by
+  rw [sbox, sbox, inv_mod b]
 
 end Cslib.Crypto.AES
