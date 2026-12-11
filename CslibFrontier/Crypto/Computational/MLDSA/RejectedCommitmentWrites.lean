@@ -250,7 +250,7 @@ private theorem abs_retryCall_keep_sub_erase_le (C : QuantumSigningForger) (s : 
   split
   · simp only [sub_self, abs_zero]
     positivity
-  · apply eraseRetries_le _ _ _ _
+  · apply eraseRetries_le
     intro T rep r
     exact C.mean_expansionContinuation_gap_le s H A _ T rep keys (k r) dev
       (q.logReply r log) rows (hash r) (calls r)
