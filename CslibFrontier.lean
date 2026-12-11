@@ -2590,6 +2590,7 @@ public import CslibFrontier.Foundations.Analysis.Normed.UnitSphere
 public import CslibFrontier.Probability.PairwiseIndependentHash.ComponentGap
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.AndreevCubic
 public import CslibFrontier.Computability.Languages.QuantumContextFree
+public import CslibFrontier.Languages.Electrical.BodeFano
 public import CslibFrontier.Computability.Complexity.Reduction.LocalSelfReducibility.RuntimeAccess
 public import CslibFrontier.Computability.PolyTime.CSP.Gadget.ConstructionCompiler
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.CompileEdge
@@ -6426,6 +6427,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Basis.U2.Compression
 public import CslibFrontier.Crypto.Computational.GenericGroup.Relabel
 public import CslibFrontier.Computability.Complexity.Problems.OneInThreeSAT.Signed
 public import CslibFrontier.Computability.TreeEval.Reader.Tuple
+public import CslibFrontier.Languages.Electrical.BodeFanoCertificate
 public import CslibFrontier.Computability.LogSpaceDerandomization.PolynomialAtomRows.Saturation
 public import CslibFrontier.Computability.Circuit.Boolean.ACC0.Threshold
 public import CslibFrontier.Foundations.BooleanAnalysis.LevelWeight
