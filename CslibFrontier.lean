@@ -2570,6 +2570,7 @@ public import CslibFrontier.Computability.PCP.Approximation.LabelCover.SmoothHar
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.CheckedDecoders
 public import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.Limit
 public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Structured.Registers
+public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.BitonicCNF
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Curve.UniqueAffine
 public import CslibFrontier.Foundations.NumberTheory.DyadicCircle
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperserCore.State
@@ -3331,6 +3332,7 @@ public import CslibFrontier.Foundations.Quantum.DensityMatrix.ClassicalQuantumCo
 public import CslibFrontier.Logics.SecondOrder.Krom
 public import CslibFrontier.Algorithms.WordRAM.ZFunction.FromPrefix
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Positions
+public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.BitonicFormulaPolyTime
 public import CslibFrontier.Foundations.Geometry.Polyhedra.PiecewiseLinear
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep.DeleteHelpers
 public import CslibFrontier.Computability.Circuit.Boolean.Modular.Subtract
@@ -9717,6 +9719,7 @@ public import CslibFrontier.Algorithms.Lean.Scheduling.Brent
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Acceptance
 public import CslibFrontier.Logics.Propositional.CNF.ThreeCNF
 public import CslibFrontier.Computability.WordRAM.PointerMachine.Defs
+public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.BitonicFormulaEquiv
 public import CslibFrontier.Crypto.Protocols.BCS.ROM.Protocol
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Frame
 public import CslibFrontier.Foundations.Quantum.Algebra.OutcomeCommutator
@@ -13012,6 +13015,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.UnrestrictedSubquad.Conv3Sum
 public import CslibFrontier.Crypto.Protocols.FRI.DeepALI
 public import CslibFrontier.Computability.Machines.Turing.TM2.Reverse.Data
+public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.BitonicFormula
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Oracle.Normalization
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputationProgram
 public import CslibFrontier.Foundations.Data.BitString.LinearEquiv
