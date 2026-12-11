@@ -516,7 +516,7 @@ include hV in
 degree at most `n * r ^ 2`. -/
 theorem exists_wronskian_eq_C [Module.Finite F V] {r : ℕ} (g : Module.Basis (Fin r) F V) :
     ∃ w : F[X], w.natDegree ≤ n * r ^ 2 ∧
-      (logDeriv F n).wronskian
+      Cslib.ForMathlib.Derivation.wronskian (logDeriv F n)
         (fun j => MvPolynomial.map (algebraMap F F[X]) (g j : MvPolynomial (Fin n) F)) =
         MvPolynomial.C w := by
   classical
@@ -663,10 +663,11 @@ theorem not_X_pow_dvd_aeval_logSeries (hindep : AlgebraicIndependent F[X] (logSe
         (logDelta F n)^[m] (MvPolynomial.aeval (logSeries F n) x) :=
     hstep.iterate_right m x
   -- the Wronskian of the series is the polynomial `w`
-  have hWh : (logDelta F n).wronskian h = (w : F⟦X⟧) := by
+  have hWh : Cslib.ForMathlib.Derivation.wronskian (logDelta F n) h = (w : F⟦X⟧) := by
     have h₁ := congrArg (MvPolynomial.aeval (logSeries F n)) hW
-    rw [MvPolynomial.aeval_C, Derivation.wronskian, AlgHom.map_det] at h₁
-    rw [Derivation.wronskian, ← (show algebraMap F[X] F⟦X⟧ w = (w : F⟦X⟧) by
+    rw [MvPolynomial.aeval_C, Cslib.ForMathlib.Derivation.wronskian, AlgHom.map_det] at h₁
+    rw [Cslib.ForMathlib.Derivation.wronskian,
+      ← (show algebraMap F[X] F⟦X⟧ w = (w : F⟦X⟧) by
       simp [PowerSeries.algebraMap_apply']), ← h₁]
     refine congrArg det (Matrix.ext fun m j => ?_)
     simp only [AlgHom.mapMatrix_apply, Matrix.map_apply, Derivation.wronskianMatrix,
@@ -712,7 +713,7 @@ theorem not_X_pow_dvd_aeval_logSeries (hindep : AlgebraicIndependent F[X] (logSe
       fun m => (logDelta F n)^[m] (Ψ f)).det = algebraMap F F⟦X⟧ (u j₀) * (w : F⟦X⟧) := by
     have h₀ := det_updateCol_sum ((logDelta F n).wronskianMatrix h) j₀
       fun j => algebraMap F F⟦X⟧ (u j)
-    rw [← hWh, Derivation.wronskian, ← smul_eq_mul, ← h₀]
+    rw [← hWh, Cslib.ForMathlib.Derivation.wronskian, ← smul_eq_mul, ← h₀]
     exact congrArg det (congrArg _ (funext hlin))
   have hdvdw : PowerSeries.X ^ k ∣ (w : F⟦X⟧) := by
     refine ((isUnit_iff_ne_zero.2 hj₀).map (algebraMap F F⟦X⟧)).dvd_mul_left.1 ?_

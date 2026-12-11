@@ -242,10 +242,10 @@ private theorem realRootsCard_le_pos_add_neg_add_one {f : ℝ[X]} (hf : f ≠ 0)
 
 section WronskianRolle
 
-/-- The polynomial Wronskian of `F : Fin k → ℝ[X]` via `Derivation.wronskian` on
+/-- The polynomial Wronskian of `F : Fin k → ℝ[X]` via `Cslib.ForMathlib.Derivation.wronskian` on
 `Polynomial.derivative'`. -/
 @[expose] noncomputable def polyWronskian {k : ℕ} (F : Fin k → ℝ[X]) : ℝ[X] :=
-  (Polynomial.derivative' (R := ℝ)).wronskian F
+  Cslib.ForMathlib.Derivation.wronskian (Polynomial.derivative' (R := ℝ)) F
 
 /-- The `s`-th leading prefix Wronskian `W(F_0, ..., F_s)` of order `s.val + 1`. -/
 @[expose] noncomputable def prefixWronskian {k : ℕ} (F : Fin k → ℝ[X]) (s : Fin k) : ℝ[X] :=
@@ -384,8 +384,9 @@ private lemma eval_iterate_derivative (p : ℝ[X]) (n : ℕ) (x : ℝ) :
 /-- Evaluating `polyWronskian F` at `x` yields `analyticWronskian` of the evaluated functions. -/
 private lemma eval_polyWronskian {k : ℕ} (F : Fin k → ℝ[X]) (x : ℝ) :
     (polyWronskian F).eval x = analyticWronskian (fun j t => (F j).eval t) x := by
-  change (Polynomial.evalRingHom x) ((Polynomial.derivative' (R := ℝ)).wronskian F) = _
-  rw [Derivation.wronskian, RingHom.map_det]
+  change (Polynomial.evalRingHom x)
+      (Cslib.ForMathlib.Derivation.wronskian (Polynomial.derivative' (R := ℝ)) F) = _
+  rw [Cslib.ForMathlib.Derivation.wronskian, RingHom.map_det]
   congr 1
   ext i j
   simp [Derivation.wronskianMatrix, eval_iterate_derivative]
@@ -944,7 +945,7 @@ private lemma polyWronskian_prod_pow_factor {s u r : ℕ} (hr : 1 ≤ r)
   let colFac (j : Fin s) : ℝ[X] := ∏ ν : Fin u, h ν ^ (α j ν - (s - 1))
   have hW_eq : polyWronskian (fun j : Fin s => ∏ ν : Fin u, h ν ^ α j ν) =
       (∏ j : Fin s, colFac j) * M.det := by
-    rw [polyWronskian, Derivation.wronskian, ← Matrix.det_mul_row]
+    rw [polyWronskian, Cslib.ForMathlib.Derivation.wronskian, ← Matrix.det_mul_row]
     congr 1; refine Matrix.ext fun i j => ?_
     simp only [Derivation.wronskianMatrix, Matrix.of_apply, hQ_eq i j, colFac, M, ← mul_assoc]
     refine congrArg (· * Q i j) ?_
