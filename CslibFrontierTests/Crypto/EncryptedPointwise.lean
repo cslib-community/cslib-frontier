@@ -36,9 +36,9 @@ At 10,240-bit keys, the three-query composite test has advantage at least 2044/2
 The two component advantages plus the quadratic birthday term `Q²/(2·|Y|)` in
 [BonehShoup2023], v0.6, (6.18), printed p. 232, total at most 1663/2048.
 The proof also checks the length, efficiency, query, and extendability conditions of the
-concrete bound. Replacing a single level of any family satisfying the asymptotic theorem's
-premises preserves those premises, so the same fixed-parameter separation can occur in
-an asymptotically secure composition.
+concrete bound. For any baseline satisfying the asymptotic theorem's premises, replacing the
+two evaluators and the block-width, block-cap, digest-width, and reply-width schedule values
+only at the 10,240-bit key length preserves asymptotic security and yields the same separation.
 -/
 
 set_option linter.privateModule false
@@ -728,7 +728,6 @@ private theorem no_pointwise_bound_with_prefixFree_witnesses
       (PRF.boundedBlockWordValid (fun _ => 1) (fun _ => 2)) (fun _ => extendedValid)
       (repairedHash 10 fallbackTen) (outerWord 10) outer inner (compositeCollisionTest 10) := by
   unfold EncryptedPointwiseComparison
-  let : Nonempty (Fin 15 ↪ BitString 10) := ⟨fallbackTen⟩
   have hkey : 1 + 15 * 10 ≤ 2 ^ 10 * 10 := by decide
   have hi := repairedHash_realGame_closeTo (A := inner) fallbackTen hkey hinner
   rw [randomFunctionTrace_output_eq_idealGameOn] at hi
@@ -1072,7 +1071,7 @@ private theorem nonemptyBlockWordValid_replaceAt (level : ℕ) (width cap : ℕ 
   · simp only [PRF.nonemptyBlockWordValid, PRF.boundedBlockWordValid,
       replaceAt, ite_eq_right hn]
 
-private theorem computableInPolyTime_replaceWidth (level value : ℕ) {width : ℕ → ℕ}
+private theorem computableInPolyTime_replaceAt_unary (level value : ℕ) {width : ℕ → ℕ}
     (h : ComputableInPolyTime width encUnary encUnary) :
     ComputableInPolyTime (replaceAt level value width) encUnary encUnary := by
   realize_ppt [replaceAt]
@@ -1117,8 +1116,8 @@ private theorem patchedEncryptedPrfPremises {width cap digest outLen : ℕ → �
     (∀ key, (hash' key []).length = digest' key.length) ∧
     Negligible (fun n => ((2 : ℝ≥0) ^ digest' n)⁻¹) := by
   intro width' cap' digest' outLen' hash' outer'
-  refine ⟨?_, ?_, computableInPolyTime_replaceWidth _ _ hWidth,
-    computableInPolyTime_replaceWidth _ _ hCap, extendable_replaceAt hExtend, ?_, ?_⟩
+  refine ⟨?_, ?_, computableInPolyTime_replaceAt_unary _ _ hWidth,
+    computableInPolyTime_replaceAt_unary _ _ hCap, extendable_replaceAt hExtend, ?_, ?_⟩
   · have hdom : PRF.nonemptyBlockWordValid width' (fun n => cap' n + 1) =
         replaceAt badLevel extendedValid (PRF.nonemptyBlockWordValid width (fun n => cap n + 1)) :=
       nonemptyBlockWordValid_replaceAt badLevel width cap
