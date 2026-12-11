@@ -420,12 +420,12 @@ theorem delayedInfoTree_one_payoff_distinction :
     simp [payoff₁]
   · rw [delayedInfoTree_succ 0 payoff₁, ExtensiveTree.evalPure_decision]
     dsimp only [sFalse]
-    rw [delayedInfoSubtree_of_eq 1 payoff₁ (snocBool Fin.elim0 false), ExtensiveTree.evalPure_leaf]
-    simp [payoff₁, snocBool]
+    rw [delayedInfoSubtree_of_eq 1 payoff₁ (fun _ => false), ExtensiveTree.evalPure_leaf]
+    simp [payoff₁]
   · rw [delayedInfoTree_succ 0 payoff₁, ExtensiveTree.evalPure_decision]
     dsimp only [sTrue]
-    rw [delayedInfoSubtree_of_eq 1 payoff₁ (snocBool Fin.elim0 true), ExtensiveTree.evalPure_leaf]
-    simp [payoff₁, snocBool]
+    rw [delayedInfoSubtree_of_eq 1 payoff₁ (fun _ => true), ExtensiveTree.evalPure_leaf]
+    simp [payoff₁]
 
 /-- External evaluation of `ExtensiveTree.reducedStrategyEquivRange`, `delayedInfoTree_infoSeq`,
 and range/inverse characterization without `import all`. -/
@@ -489,6 +489,59 @@ theorem delayedInfoSet_equivSigma_coords :
   · simp [h, vis]
   · simp [p, d₀]
   · simp [p, d₀]
+
+/-- Even under constant `zeroPayoff`, `delayedInfoTreeTerminalEquiv` preserves the exact move
+history along `Terminal.seq` (ruling out branch-swapping equivalences). -/
+theorem delayedInfoTree_terminalEquiv_seq_zeroPayoff
+    (z₀ : Terminal (delayedInfoTree 0 (zeroPayoff 0))) :
+    let hist₁ : Fin 2 → Bool := fun _ => false
+    let hist₂ : Fin 2 → Bool := fun k => if k.val = 0 then true else false
+    let z₁ := (delayedInfoTreeTerminalEquiv 2 (zeroPayoff 2)).symm hist₁
+    let z₂ := (delayedInfoTreeTerminalEquiv 2 (zeroPayoff 2)).symm hist₂
+    let h₀ : DelayedInfoSet 2 false := ⟨0, by omega, rfl, Fin.elim0⟩
+    let h₁ : DelayedInfoSet 2 true := ⟨1, by omega, rfl, Fin.elim0⟩
+    delayedInfoTreeTerminalEquiv 0 (zeroPayoff 0) z₀ = Fin.elim0 ∧
+      (⟨h₀, false⟩ : Choice (DelayedInfoSet 2) (DelayedAct 2) false) ∈ z₁.seq false ∧
+      (⟨h₀, false⟩ : Choice (DelayedInfoSet 2) (DelayedAct 2) false) ∉ z₂.seq false ∧
+      (⟨h₁, false⟩ : Choice (DelayedInfoSet 2) (DelayedAct 2) true) ∈ z₂.seq true ∧
+      z₁.seq false ≠ z₂.seq false := by
+  intro hist₁ hist₂ z₁ z₂ h₀ h₁
+  have hz₁ : (⟨h₀, false⟩ : Choice (DelayedInfoSet 2) (DelayedAct 2) false) ∈ z₁.seq false :=
+    (mem_delayedInfoTree_symm_seq_iff 2 (zeroPayoff 2) hist₁ false h₀ false).2
+      ⟨fun k => Fin.elim0 k, rfl⟩
+  have hz₂ : (⟨h₀, false⟩ : Choice (DelayedInfoSet 2) (DelayedAct 2) false) ∉ z₂.seq false := by
+    intro hmem
+    have hfalse := ((mem_delayedInfoTree_symm_seq_iff 2 (zeroPayoff 2) hist₂ false h₀ false).1
+      hmem).2
+    simp [hist₂] at hfalse
+  refine ⟨delayedInfoTreeTerminalEquiv_zero (zeroPayoff 0) z₀, hz₁, hz₂, ?_, ?_⟩
+  · exact (mem_delayedInfoTree_symm_seq_iff 2 (zeroPayoff 2) hist₂ true h₁ false).2
+      ⟨fun k => Fin.elim0 k, by simp [hist₂]⟩
+  · intro heq
+    exact hz₂ (heq ▸ hz₁)
+
+/-- Non-trivial `infoSeq` evaluation at `depth = 2` in `delayedInfoTree 3`, recovering player
+`false`'s visible depth-`0` move. -/
+theorem delayedInfoTree_infoSeq_depth_two :
+    let vis : Fin (2 - 1) → Bool := fun _ => true
+    let h₀ : DelayedInfoSet 3 false := ⟨0, by omega, by decide, Fin.elim0⟩
+    let h₂ : DelayedInfoSet 3 false := ⟨2, by omega, by decide, vis⟩
+    (delayedInfoTree 3 (zeroPayoff 3)).infoSeq false h₂ = [⟨h₀, true⟩] := by
+  intro vis h₀ h₂
+  rw [delayedInfoTree_infoSeq,
+    delayedInfoExpectedSeq_of_lt_turn h₂ (by decide : 0 < 2) (by decide),
+    delayedInfoExpectedSeq_of_lt_ne h₂ (by decide : 1 < 2) (by decide),
+    delayedInfoExpectedSeq_ge 3 false h₂ le_rfl]
+  have hh0 : (⟨0, by have := h₂.depth_lt; omega, by decide,
+      fun k => h₂.visible ⟨k.val, by have := k.isLt; omega⟩⟩ :
+        DelayedInfoSet 3 false) = h₀ := by
+    dsimp only [h₀]
+    congr 1
+    funext k
+    exact Fin.elim0 k
+  have ha0 : h₂.visible ⟨0, by omega⟩ = true := rfl
+  rw [ha0]
+  exact congrArg (fun q => ([⟨q, true⟩] : Seq (DelayedInfoSet 3) (DelayedAct 3) false)) hh0
 
 /-! ### 3. Three-player (`Fin 3`) subgame-perfect equilibrium non-vacuity check -/
 
