@@ -1542,42 +1542,6 @@ private theorem isEdgeConsistent_of_isIntersectionConsistent_of_isTree {G : Simp
   rw [hy_i, hy_j] at hi hj
   exact hi.symm.trans ((hint i j y).trans hj)
 
-private theorem sum_q_eq_of_isEdgeConsistent [DecidableEq ι] {G : SimpleGraph ι}
-    [DecidableRel G.Adj] (hT : G.IsTree)
-    {q : ∀ i : ι, (∀ j : ClosedNeighborhood G i, S j.val) → ℝ}
-    (hedge : IsEdgeConsistent G q) (i j : ι) :
-    (∑ u : (∀ k : ClosedNeighborhood G i, S k.val), q i u) =
-      ∑ v : (∀ k : ClosedNeighborhood G j, S k.val), q j v := by
-  classical
-  have hadj_sum {x y : ι} (hxy : G.Adj x y) :
-      (∑ u : (∀ k : ClosedNeighborhood G x, S k.val), q x u) =
-        ∑ v : (∀ k : ClosedNeighborhood G y, S k.val), q y v := by
-    have hside (a0 b0 : ι) (hab : G.Adj a0 b0) :
-        (∑ p : S a0 × S b0, edgeMarginal G q a0 b0 hab p.1 p.2) =
-          ∑ u : (∀ k : ClosedNeighborhood G a0, S k.val), q a0 u := by
-      simp only [edgeMarginal_def]
-      rw [sum_comm]
-      refine sum_congr rfl fun u _ => ?_
-      have heq : (∑ p : S a0 × S b0,
-          if u ⟨a0, Or.inl rfl⟩ = p.1 ∧ u ⟨b0, Or.inr hab⟩ = p.2 then q a0 u else 0) =
-          ∑ p : S a0 × S b0,
-            if (u ⟨a0, Or.inl rfl⟩, u ⟨b0, Or.inr hab⟩) = p then q a0 u else 0 :=
-        sum_congr rfl fun p _ =>
-          if_congr ⟨fun h => Prod.ext h.1 h.2, fun h => ⟨congrArg Prod.fst h, congrArg Prod.snd h⟩⟩
-            rfl rfl
-      rw [heq, sum_ite_eq univ (u ⟨a0, Or.inl rfl⟩, u ⟨b0, Or.inr hab⟩) (fun _ => q a0 u)]
-      simp only [mem_univ, ↓reduceIte]
-    rw [← hside x y hxy, ← hside y x hxy.symm]
-    exact Fintype.sum_equiv (Equiv.prodComm (S x) (S y)) _ _ fun p => hedge x y hxy p.1 p.2
-  have hwalk : ∀ {x y : ι} (p : G.Walk x y),
-      (∑ u : (∀ k : ClosedNeighborhood G x, S k.val), q x u) =
-        ∑ v : (∀ k : ClosedNeighborhood G y, S k.val), q y v := by
-    intro x y p
-    induction p with
-    | nil => rfl
-    | @cons a b c hab _ ih => exact (hadj_sum hab).trans ih
-  exact hwalk (hT.pathTo j i)
-
 private theorem sum_edgeMarginal_right [DecidableEq ι] [∀ i, DecidableEq (S i)]
     {G : SimpleGraph ι} [DecidableRel G.Adj]
     (q : ∀ i : ι, (∀ j : ClosedNeighborhood G i, S j.val) → ℝ)
@@ -1586,30 +1550,43 @@ private theorem sum_edgeMarginal_right [DecidableEq ι] [∀ i, DecidableEq (S i
         if u ⟨k, Or.inr hxk⟩ = c then q x u else 0) =
       ∑ w : (∀ m : ClosedNeighborhood G k, S m.val),
         if w ⟨k, Or.inl rfl⟩ = c then q k w else 0 := by
-  have h1 : (∑ a : S x, edgeMarginal G q x k hxk a c) =
-      ∑ u : (∀ m : ClosedNeighborhood G x, S m.val),
-        if u ⟨k, Or.inr hxk⟩ = c then q x u else 0 := by
-    simp only [edgeMarginal_def]
+  have hfold {y : ι} (hyx : y = x ∨ G.Adj y x) (hyk : k = y ∨ G.Adj y k) :
+      (∑ a : S x, ∑ u : (∀ m : ClosedNeighborhood G y, S m.val),
+          if u ⟨x, hyx⟩ = a ∧ u ⟨k, hyk⟩ = c then q y u else 0) =
+        ∑ u : (∀ m : ClosedNeighborhood G y, S m.val), if u ⟨k, hyk⟩ = c then q y u else 0 := by
     rw [sum_comm]
     refine sum_congr rfl fun u _ => ?_
-    by_cases huc : u ⟨k, Or.inr hxk⟩ = c
-    · simp only [huc, and_true]
-      rw [sum_ite_eq univ (u ⟨x, Or.inl rfl⟩) (fun _ => q x u)]
-      simp only [mem_univ, ↓reduceIte]
-    · simp [huc]
-  have h2 : (∑ a : S x, edgeMarginal G q k x hxk.symm c a) =
-      ∑ w : (∀ m : ClosedNeighborhood G k, S m.val),
-        if w ⟨k, Or.inl rfl⟩ = c then q k w else 0 := by
-    simp only [edgeMarginal_def]
-    rw [sum_comm]
-    refine sum_congr rfl fun w _ => ?_
-    by_cases hwc : w ⟨k, Or.inl rfl⟩ = c
-    · simp only [hwc, true_and]
-      rw [sum_ite_eq univ (w ⟨x, Or.inr hxk.symm⟩) (fun _ => q k w)]
-      simp only [mem_univ, ↓reduceIte]
-    · simp [hwc]
-  rw [← h1, ← h2]
-  exact sum_congr rfl fun a _ => hedge x k hxk a c
+    by_cases huc : u ⟨k, hyk⟩ = c <;> simp [huc, sum_ite_eq]
+  rw [← hfold (Or.inl rfl) (Or.inr hxk), ← hfold (Or.inr hxk.symm) (Or.inl rfl)]
+  refine sum_congr rfl fun a _ => ?_
+  have heq := hedge x k hxk a c
+  simp only [edgeMarginal_def] at heq
+  exact heq.trans (sum_congr rfl fun v _ => if_congr and_comm rfl rfl)
+
+private theorem sum_q_eq_of_isEdgeConsistent [DecidableEq ι] [∀ i, DecidableEq (S i)]
+    {G : SimpleGraph ι} [DecidableRel G.Adj] (hT : G.IsTree)
+    {q : ∀ i : ι, (∀ j : ClosedNeighborhood G i, S j.val) → ℝ}
+    (hedge : IsEdgeConsistent G q) (i j : ι) :
+    (∑ u : (∀ k : ClosedNeighborhood G i, S k.val), q i u) =
+      ∑ v : (∀ k : ClosedNeighborhood G j, S k.val), q j v := by
+  have hadj_sum {x y : ι} (hxy : G.Adj x y) :
+      (∑ u : (∀ k : ClosedNeighborhood G x, S k.val), q x u) =
+        ∑ v : (∀ k : ClosedNeighborhood G y, S k.val), q y v := by
+    have hpart {z : ι} (hz : y = z ∨ G.Adj z y) :
+        (∑ c : S y, ∑ u : (∀ m : ClosedNeighborhood G z, S m.val),
+            if u ⟨y, hz⟩ = c then q z u else 0) =
+          ∑ u : (∀ m : ClosedNeighborhood G z, S m.val), q z u := by
+      rw [sum_comm]
+      simp only [sum_ite_eq, mem_univ, ↓reduceIte]
+    rw [← hpart (Or.inr hxy), ← hpart (Or.inl rfl)]
+    exact sum_congr rfl fun c _ => sum_edgeMarginal_right q hedge hxy c
+  have hwalk : ∀ {x y : ι} (p : G.Walk x y),
+      (∑ u : (∀ k : ClosedNeighborhood G x, S k.val), q x u) =
+        ∑ v : (∀ k : ClosedNeighborhood G y, S k.val), q y v := fun p => by
+    induction p with
+    | nil => rfl
+    | @cons _ _ _ hab _ ih => exact (hadj_sum hab).trans ih
+  exact hwalk (hT.pathTo j i)
 
 private theorem isIntersectionConsistent_of_isEdgeConsistent_of_isTree {G : SimpleGraph ι}
     (hT : G.IsTree) {q : ∀ i : ι, (∀ j : ClosedNeighborhood G i, S j.val) → ℝ}
@@ -1618,54 +1595,43 @@ private theorem isIntersectionConsistent_of_isEdgeConsistent_of_isTree {G : Simp
   classical
   intro i j y
   by_cases hij : i = j
-  · subst hij
-    rfl
+  · subst hij; rfl
   by_cases hadj : G.Adj i j
   · have ⟨hi, hj⟩ := restrictMarginal_eq_edgeMarginal_of_adj hT q hadj y
-    rw [hi, hj]
-    exact hedge i j hadj _ _
+    rw [hi, hj]; exact hedge i j hadj _ _
   let T : Set ι := {k : ι | (k = i ∨ G.Adj i k) ∧ (k = j ∨ G.Adj j k)}
   have hadj_of_mem {k : ι} (hk : k ∈ T) : G.Adj i k ∧ G.Adj j k := by
     refine ⟨hk.1.resolve_left ?_, hk.2.resolve_left ?_⟩
-    · rintro rfl
-      exact hk.2.elim hij (fun hji => hadj hji.symm)
-    · rintro rfl
-      exact hk.1.elim (Ne.symm hij) hadj
+    · rintro rfl; exact hk.2.elim hij fun hji => hadj hji.symm
+    · rintro rfl; exact hk.1.elim (Ne.symm hij) hadj
   by_cases hne : ∃ k, k ∈ T
   · obtain ⟨k₀, hk₀⟩ := hne
     have ⟨hik₀, hjk₀⟩ := hadj_of_mem hk₀
-    have huniq : ∀ k ∈ T, k = k₀ := by
-      intro k hk
+    have huniq : ∀ k ∈ T, k = k₀ := fun k hk => by
       obtain ⟨hik, hjk⟩ := hadj_of_mem hk
-      let p : G.Walk i j := .cons hik (.cons hjk.symm .nil)
-      let p₀ : G.Walk i j := .cons hik₀ (.cons hjk₀.symm .nil)
-      have hp : p.IsPath :=
-        (SimpleGraph.Walk.IsPath.nil.cons (by simp [hjk.ne'])).cons (by simp [hik.ne, hij])
-      have hp₀ : p₀.IsPath :=
-        (SimpleGraph.Walk.IsPath.nil.cons (by simp [hjk₀.ne'])).cons (by simp [hik₀.ne, hij])
+      have hp {m : ι} (him : G.Adj i m) (hjm : G.Adj j m) :
+          (SimpleGraph.Walk.cons him (.cons hjm.symm .nil)).IsPath :=
+        (SimpleGraph.Walk.IsPath.nil.cons (by simp [hjm.ne'])).cons (by simp [him.ne, hij])
       have heq := congrArg SimpleGraph.Walk.snd
-        ((hT.eq_pathTo j hp).trans (hT.eq_pathTo j hp₀).symm)
+        ((hT.eq_pathTo j (hp hik hjk)).trans (hT.eq_pathTo j (hp hik₀ hjk₀)).symm)
       rw [SimpleGraph.Walk.snd_cons, SimpleGraph.Walk.snd_cons] at heq
       exact heq
-    let c : S k₀ := y ⟨k₀, hk₀⟩
     have hside (x : ι) (hxk₀ : G.Adj x k₀) (hx : ∀ k ∈ T, k = x ∨ G.Adj x k) :
-        restrictMarginal G q x T hx y =
-          ∑ w : (∀ m : ClosedNeighborhood G k₀, S m.val),
-            if w ⟨k₀, Or.inl rfl⟩ = c then q k₀ w else 0 := by
-      rw [restrictMarginal_def, ← sum_edgeMarginal_right q hedge hxk₀ c]
-      refine sum_congr rfl fun u _ => if_congr ⟨fun h => ?_, fun h => ?_⟩ rfl rfl
-      · exact congrFun h ⟨k₀, hk₀⟩
-      · refine funext fun ⟨k, hk⟩ => ?_
-        obtain rfl := huniq k hk
-        exact h
-    exact (hside i hik₀ (fun _ h => h.1)).trans (hside j hjk₀ (fun _ h => h.2)).symm
+        restrictMarginal G q x T hx y = ∑ w : (∀ m : ClosedNeighborhood G k₀, S m.val),
+            if w ⟨k₀, Or.inl rfl⟩ = y ⟨k₀, hk₀⟩ then q k₀ w else 0 := by
+      rw [restrictMarginal_def, ← sum_edgeMarginal_right q hedge hxk₀ (y ⟨k₀, hk₀⟩)]
+      refine sum_congr rfl fun u _ =>
+        if_congr ⟨fun h => congrFun h ⟨k₀, hk₀⟩, fun h => ?_⟩ rfl rfl
+      refine funext fun ⟨k, hk⟩ => ?_
+      obtain rfl := huniq k hk
+      exact h
+    exact (hside i hik₀ fun _ h => h.1).trans (hside j hjk₀ fun _ h => h.2).symm
   · have hT_empty : IsEmpty T := ⟨fun ⟨k, hk⟩ => hne ⟨k, hk⟩⟩
     have hside (x : ι) (hx : ∀ k ∈ T, k = x ∨ G.Adj x k) :
-        restrictMarginal G q x T hx y =
-          ∑ u : (∀ k : ClosedNeighborhood G x, S k.val), q x u := by
+        restrictMarginal G q x T hx y = ∑ u : (∀ k : ClosedNeighborhood G x, S k.val), q x u := by
       rw [restrictMarginal_def]
-      refine sum_congr rfl fun u _ => ite_eq_left (funext fun m => hT_empty.elim m)
-    rw [hside i (fun _ h => h.1), hside j (fun _ h => h.2)]
+      exact sum_congr rfl fun u _ => ite_eq_left (funext fun m => hT_empty.elim m)
+    rw [hside i fun _ h => h.1, hside j fun _ h => h.2]
     exact sum_q_eq_of_isEdgeConsistent hT hedge i j
 
 /-- On any finite tree `G`, full neighborhood-intersection consistency is equivalent to edge

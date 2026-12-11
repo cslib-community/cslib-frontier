@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Acyclic
 public import CslibFrontier.GameTheory.Graphical.MarkovNetwork
 import Mathlib.Algebra.BigOperators.Finsupp.Basic
-import Mathlib.Geometry.Convex.ConvexSpace.Barycenter
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -535,76 +534,35 @@ theorem empty_player_markov_iff_exists_prod (σ : Convexity.StdSimplex ℝ (Empt
 
 /-- `partition_eq_of_weights_eq_prod_div` holds for negative `Z < 0` and signed potentials `ψ`. -/
 theorem partition_eq_negative_Z :
-    ∃ (ψ : ∀ i : Fin 1, (ClosedNeighborhood (⊥ : SimpleGraph (Fin 1)) i → Bool) → ℝ)
+    ∃ (ψ : ∀ i : Fin 1, (ClosedNeighborhood (⊥ : SimpleGraph (Fin 1)) i → Unit) → ℝ)
       (Z : ℝ),
-      Z < 0 ∧ Z = ∑ s : Fin 1 → Bool, ∏ i : Fin 1, ψ i (fun j => s j.val) := by
-  let ψ : ∀ i : Fin 1, (ClosedNeighborhood (⊥ : SimpleGraph (Fin 1)) i → Bool) → ℝ :=
+      Z < 0 ∧ Z = ∑ s : Fin 1 → Unit, ∏ i : Fin 1, ψ i (fun j => s j.val) := by
+  let ψ : ∀ i : Fin 1, (ClosedNeighborhood (⊥ : SimpleGraph (Fin 1)) i → Unit) → ℝ :=
     fun _ _ => -1
-  refine ⟨ψ, -2, by norm_num, ?_⟩
-  refine partition_eq_of_weights_eq_prod_div (G := (⊥ : SimpleGraph (Fin 1)))
-    (σ := (Convexity.StdSimplex.barycenter : Convexity.StdSimplex ℝ (Fin 1 → Bool)))
-    (ψ := ψ) (Z := -2) (by norm_num) fun s => ?_
-  rw [Convexity.StdSimplex.weights_barycenter_apply]
-  have hcard : Fintype.card (Fin 1 → Bool) = 2 := by simp
-  rw [hcard]
+  refine ⟨ψ, -1, by norm_num, partition_eq_of_weights_eq_prod_div
+    (G := (⊥ : SimpleGraph (Fin 1))) (σ := Convexity.StdSimplex.single (fun _ : Fin 1 => ()))
+    (ψ := ψ) (Z := -1) (by norm_num) fun s => ?_⟩
+  rw [Convexity.StdSimplex.weights_apply_eq_one]
   dsimp only [ψ]
   rw [Fin.prod_univ_one]
   norm_num
 
-/-- Integer-valued signed local family on `P₃` violating `IsLocalDistribution` while remaining
-edge-consistent. -/
-def signedQInt (i : Fin 3) (u : ClosedNeighborhood path3Graph i → Bool) : ℤ :=
-  match i with
-  | 0 => if u ⟨0, Or.inl rfl⟩ == u ⟨1, Or.inr path3_adj_01⟩ then 1 else -3
-  | 1 =>
-    let a0 := u ⟨0, Or.inr path3_adj_10⟩
-    let a1 := u ⟨1, Or.inl rfl⟩
-    let a2 := u ⟨2, Or.inr path3_adj_12⟩
-    if a0 == a2 then (if a0 == a1 then 1 else -3) else 0
-  | 2 => if u ⟨1, Or.inr path3_adj_21⟩ == u ⟨2, Or.inl rfl⟩ then 1 else -3
-
-/-- Real-valued signed local family on `P₃` induced by `signedQInt`. -/
-noncomputable def path3SignedQ (i : Fin 3)
-    (u : ClosedNeighborhood path3Graph i → Bool) : ℝ :=
-  (signedQInt i u : ℝ)
-
-private theorem signedQInt_edge :
-    ∀ (i j : Fin 3) (hadj : path3Graph.Adj i j) (a b : Bool),
-      (∑ u : ClosedNeighborhood path3Graph i → Bool,
-          if u ⟨i, Or.inl rfl⟩ = a ∧ u ⟨j, Or.inr hadj⟩ = b then signedQInt i u else 0) =
-        (∑ v : ClosedNeighborhood path3Graph j → Bool,
-          if v ⟨j, Or.inl rfl⟩ = b ∧ v ⟨i, Or.inr hadj.symm⟩ = a
-          then signedQInt j v else 0) := by
-  decide
-
 /-- `isIntersectionConsistent_iff_isEdgeConsistent_of_isTree` applies to arbitrary signed,
 non-normalized real families `q` that violate `IsLocalDistribution`. -/
-theorem path3SignedQ_intersectionConsistent_of_not_localDistribution :
-    ¬ IsLocalDistribution (S := fun _ => Bool) path3Graph path3SignedQ ∧
-    IsEdgeConsistent (S := fun _ => Bool) path3Graph path3SignedQ ∧
-    IsIntersectionConsistent (S := fun _ => Bool) path3Graph path3SignedQ := by
-  have hnot : ¬ IsLocalDistribution (S := fun _ => Bool) path3Graph path3SignedQ := by
+theorem path3Unit_signed_intersectionConsistent_of_not_localDistribution :
+    let q : ∀ i : Fin 3, (ClosedNeighborhood path3Graph i → Unit) → ℝ := fun _ _ => -2
+    ¬ IsLocalDistribution (S := fun _ => Unit) path3Graph q ∧
+    IsEdgeConsistent (S := fun _ => Unit) path3Graph q ∧
+    IsIntersectionConsistent (S := fun _ => Unit) path3Graph q := by
+  have hnot : ¬ IsLocalDistribution (S := fun _ => Unit) path3Graph fun _ _ => -2 := by
     intro hloc
-    let u₀ : ClosedNeighborhood path3Graph 0 → Bool := fun j => if j.val = 0 then false else true
-    have hnn := (hloc 0).1 u₀
-    have hval_int : signedQInt 0 u₀ = -3 := by decide
-    have hval : path3SignedQ 0 u₀ = -3 := by
-      rw [path3SignedQ, hval_int]
-      norm_num
-    linarith
-  have hedge : IsEdgeConsistent (S := fun _ => Bool) path3Graph path3SignedQ := by
+    have hnn := (hloc 0).1 fun _ => ()
+    norm_num at hnn
+  have hedge : IsEdgeConsistent (S := fun _ => Unit) path3Graph fun _ _ => -2 := by
     intro i j hadj a b
-    rw [edgeMarginal_def, edgeMarginal_def]
-    have hrew (x y : Fin 3) (hxy : path3Graph.Adj x y) (ax by_ : Bool) :
-        ∑ u : ClosedNeighborhood path3Graph x → Bool,
-          (if u ⟨x, Or.inl rfl⟩ = ax ∧ u ⟨y, Or.inr hxy⟩ = by_ then path3SignedQ x u else 0) =
-        ((∑ u : ClosedNeighborhood path3Graph x → Bool,
-          if u ⟨x, Or.inl rfl⟩ = ax ∧ u ⟨y, Or.inr hxy⟩ = by_
-          then signedQInt x u else 0 : ℤ) : ℝ) := by
-      simp only [path3SignedQ, Int.cast_sum]
-      refine sum_congr rfl fun u _ => ?_
-      split_ifs <;> simp
-    rw [hrew i j hadj a b, hrew j i hadj.symm b a, signedQInt_edge i j hadj a b]
+    rw [edgeMarginal_def, edgeMarginal_def, Fintype.sum_unique, Fintype.sum_unique,
+      ite_eq_left ⟨Subsingleton.elim _ _, Subsingleton.elim _ _⟩,
+      ite_eq_left ⟨Subsingleton.elim _ _, Subsingleton.elim _ _⟩]
   exact ⟨hnot, hedge,
     (isIntersectionConsistent_iff_isEdgeConsistent_of_isTree path3_isTree).mpr hedge⟩
 
