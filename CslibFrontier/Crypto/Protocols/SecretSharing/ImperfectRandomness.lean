@@ -75,13 +75,6 @@ variable {V : Type*}
 abbrev keys [Fintype V] [DecidableEq V] (T : Finset V) : Finset (Key V) :=
   OddSources.keys {Branch.central} T
 
-@[simp] theorem mem_keys [Fintype V] [DecidableEq V] (T : Finset V) (k : Key V) :
-    k ∈ keys T ↔ match k.branch with
-      | .central => k.index ∈ T
-      | .left | .right => k.index ∉ T := by
-  rcases k with ⟨b, i⟩
-  cases b <;> simp [keys, OddSources.mem_keys]
-
 /-- There are between one and two source keys per index. -/
 theorem card_keys [Fintype V] [DecidableEq V] (T : Finset V) :
     (keys T).card = 2 * Fintype.card V - T.card := by
