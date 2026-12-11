@@ -8,6 +8,8 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontierTests.AesMasked.SBoxRun
+-- Imported only to build the chunks one after another (each takes about 7.5 GB).
+import CslibFrontierTests.AesMasked.SBoxChunk10
 
 /-!
 # Kernel run of OpenTitan's masked S-box netlist: chunk 21
