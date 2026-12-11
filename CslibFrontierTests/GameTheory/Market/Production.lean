@@ -17,7 +17,6 @@ import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 set_option linter.privateModule false
 
@@ -576,17 +575,8 @@ private lemma convex_diminishingProdSet :
     pow_le_pow_left₀ hmax_nn hmax_le 2
   have hconv_sq : (a * max 0 (x 1) + b * max 0 (y 1)) ^ 2 ≤
       a * (max 0 (x 1)) ^ 2 + b * (max 0 (y 1)) ^ 2 := by
-    have hdiff : 0 ≤ a * b * (max 0 (x 1) - max 0 (y 1)) ^ 2 :=
-      mul_nonneg (mul_nonneg ha hb) (sq_nonneg _)
-    have ha_eq : a ^ 2 = a - a * b := by
-      calc
-        a ^ 2 = a * (a + b) - a * b := by ring
-        _ = a - a * b := by rw [hab, mul_one]
-    have hb_eq : b ^ 2 = b - a * b := by
-      calc
-        b ^ 2 = b * (a + b) - a * b := by ring
-        _ = b - a * b := by rw [hab, mul_one]
-    nlinarith
+    obtain rfl : b = 1 - a := by linarith
+    nlinarith [mul_nonneg (mul_nonneg ha hb) (sq_nonneg (max 0 (x 1) - max 0 (y 1)))]
   have hy_lin : a * (max 0 (x 1)) ^ 2 + b * (max 0 (y 1)) ^ 2 ≤ -(a * x 0 + b * y 0) := by
     nlinarith [hx.2, hy.2]
   exact hsq_le.trans (hconv_sq.trans hy_lin)
@@ -687,11 +677,9 @@ theorem laborOutputEconomy_exists_equilibrium :
       refine ⟨?_, ?_⟩ <;> dsimp [x'] <;> split_ifs <;> linarith [hx0_mem.1, hx0_mem.2]
     have hx'_exp : expenditure p x' ≤ laborOutputEconomy.income p y 0 := by
       have hexp_eq : expenditure p x' = expenditure p (x 0) := by
-        fin_cases g
-        · dsimp at hpg_eq
-          simp [x', expenditure_eq_sum, Fin.sum_univ_two, ← hpg_eq]
-        · dsimp at hpg_eq
-          simp [x', expenditure_eq_sum, Fin.sum_univ_two, ← hpg_eq]
+        fin_cases g <;>
+          · dsimp at hpg_eq
+            simp [x', expenditure_eq_sum, Fin.sum_univ_two, ← hpg_eq]
       exact hexp_eq ▸ hx0_feas.2
     have hu_lt : laborOutputEconomy.utility 0 (x 0) < laborOutputEconomy.utility 0 x' := by
       fin_cases g <;> simp [laborOutputEconomy, x']
