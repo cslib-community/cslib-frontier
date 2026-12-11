@@ -50,11 +50,6 @@ theorem sl2_exists_commutator_eq_neg_one (p : ℕ) [Fact p.Prime] :
     Matrix.SpecialLinearGroup.coe_neg]
   fin_cases i <;> fin_cases j <;> simp [A, B, Matrix.mul_apply, Fin.sum_univ_two]
 
-/-- For an odd prime `p`, `-I ≠ I` in `SL₂(𝔽_p)`. -/
-theorem sl2_neg_one_ne_one {p : ℕ} [Fact p.Prime] (hp : p ≠ 2) : (-1 : SL2ZMod p) ≠ 1 :=
-  fun h => Ring.neg_one_ne_one_of_char_ne_two (by rw [ZMod.ringChar_zmod_n]; exact hp)
-    (by simpa using congrArg (fun m : SL2ZMod p => m.val 0 0) h)
-
 /-- Transport a representation along a linear equivalence. -/
 @[expose] def transportRep {G V W : Type} [Monoid G] [AddCommGroup V] [Module ℂ V]
     [AddCommGroup W] [Module ℂ W] (ρ : Representation ℂ G V) (e : V ≃ₗ[ℂ] W) :

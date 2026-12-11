@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.CostedIR.WordRAM.Compile.Core
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec -- shake: keep
 
 /-!
 # Per-constructor compiler proofs for non-loop `CostedIR.Expr` operations

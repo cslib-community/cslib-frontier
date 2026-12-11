@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.CostedIR.WordRAM.Compile.Core
 public import CslibFrontier.Computability.WordRAM.Function
 import CslibFrontier.Computability.CostedIR.WordRAM.Compile.Ops
 import CslibFrontier.Computability.CostedIR.WordRAM.Compile.Loops
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec -- shake: keep
 import CslibFrontier.Computability.WordRAM.Turing.Overhead
 
 /-!

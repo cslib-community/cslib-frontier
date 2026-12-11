@@ -9,7 +9,6 @@ module
 
 import CslibFrontier.Computability.CostedIR.Turing
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 
 /-!
 # End-to-end tests and uniform algorithm pilots for `CostedIR` compilation

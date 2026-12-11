@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.CostedIR.WordRAM.Compile.ListOps
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec -- shake: keep
 import CslibFrontier.Computability.WordRAM.Width
 
 /-!
@@ -19,11 +19,9 @@ Defines the fixed register-bank layout, static slot count `Expr.regSlots`, recur
 theorems (`compileExpr_preserves_zero`, `compileExpr_preserves_one`,
 `compileExpr_preserves_slot`, `compileExpr_not_readsWidth`, `compileExpr_isRandFree`), and the
 uniform `CompilePost` / `CompileSpec` contract with shared sequencing and scratch-register
-helpers. Per-constructor execution lemmas live in
-`CslibFrontier/Computability/CostedIR/WordRAM/Compile/Ops.lean` (non-loop constructors) and
-`CslibFrontier/Computability/CostedIR/WordRAM/Compile/Loops.lean` (bounded list loops); the
-top-level induction and flat `WordRAM.Program` endpoints live in
-`CslibFrontier/Computability/CostedIR/WordRAM/Compile.lean`.
+helpers. Per-constructor execution lemmas for non-loop constructors live in
+`CslibFrontier/Computability/CostedIR/WordRAM/Compile/Ops.lean`; bounded list-loop contracts
+and the top-level structural induction with flat `WordRAM.Program` endpoints build on this module.
 
 ## Register layout (`r = 10 + rOp + rMap + totalSlots`)
 

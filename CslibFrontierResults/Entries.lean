@@ -3085,22 +3085,38 @@ register_result "ridge-regression-learnability" where
     Integrability of the losses of the rule's output is a hypothesis."
 
 register_result "srm-nonuniform-learnability" where
-  title := "Countable unions of uniformly convergent classes are nonuniformly learnable by SRM"
+  title := "Nonuniform learnability characterization, SRM, nonuniform no-free-lunch, and \
+    universal consistency of Memorize"
   topic := "statistical learning"
   sources := [
-    { paper := ShalevShwartzBenDavid2014, theorem := "Theorems 7.3 and 7.5",
-      locator := "Theorem 7.3 in Section 7.1.1, p. 85; Theorem 7.5 in Section 7.2, pp. 87–88" }
+    { paper := ShalevShwartzBenDavid2014,
+      theorem := "Theorems 7.2, 7.3, 7.5; Example 7.4; Exercises 7.5.3 and 7.6",
+      locator := "Theorem 7.2 in Section 7.1.1, pp. 84–85; Theorem 7.3 in Section 7.1.1, p. 85; \
+        Theorem 7.5 in Section 7.2, pp. 87–88; Definition 7.8 and Example 7.4 in Section 7.4, \
+        p. 92; Exercise 7.5.3, p. 98; Exercise 7.6, pp. 98–99" }
   ]
   theorems := [
     Cslib.MachineLearning.PACLearning.isNonuniformLearnable_iUnion,
-    Cslib.MachineLearning.PACLearning.isNonuniformLearnable_of_countable
+    Cslib.MachineLearning.PACLearning.isNonuniformLearnable_of_countable,
+    Cslib.MachineLearning.PACLearning.IsPACLearnable.isNonuniformLearnable,
+    Cslib.MachineLearning.PACLearning.IsNonuniformLearnable.exists_hasFiniteVCDim_iUnion,
+    Cslib.MachineLearning.PACLearning.isNonuniformLearnable_univ_iff,
+    Cslib.MachineLearning.PACLearning.isNonuniformLearnable_univ_iff_iUnion_isPACLearnable,
+    Cslib.MachineLearning.PACLearning.not_isNonuniformLearnable_of_setShatters_infinite,
+    Cslib.MachineLearning.PACLearning.measure_pi_memorize_error_le,
+    Cslib.MachineLearning.PACLearning.isConsistentRule_memorize
   ]
-  scope := "Domain and labels are arbitrary measurable spaces. Uniform convergence is an \
-    explicit rate ε i m δ for m > 0 and δ > 0 with ε i m δ → 0; the learner for accuracy ε and \
-    confidence δ is an SRM rule over pairs (i, h) and may depend on (ε, δ), following the \
-    upstream IsPACLearnable conventions. Countable classes need measurable misclassification \
-    sets. Theorem 7.5's explicit sample complexity is not stated, only learnability. The \
-    converse characterization (Theorem 7.2) is not proved."
+  scope := "SRM (isNonuniformLearnable_iUnion, isNonuniformLearnable_of_countable) and PAC ⇒ \
+    nonuniform hold over arbitrary measurable spaces; uniform convergence is an explicit rate \
+    ε i m δ → 0 (or derived from HasUniformConvergence), and Theorem 7.5's explicit sample \
+    complexity for w(n) = 6 / (π n)² is not stated. On any domain with measurable singletons, \
+    nonuniform learnability over a family containing realizable distributions forces a countable \
+    union of finite-VC classes (with δ = 1/15 < 1/14 matching EHKV), ruling out any class \
+    shattering an infinite set (Exercise 7.5.3); on countable domains with measurable singletons, \
+    this gives the full Theorem 7.2 characterization (equivalent to countable unions of finite-VC \
+    or agnostically PAC learnable classes). Memorize (Example 7.4, Exercise 7.6) is proved \
+    universally statistically consistent (IsConsistentRule, Definition 7.8) on countable domains \
+    with measurable singletons and finite nonempty label spaces."
 
 register_result "mdl-bound" where
   title := "Minimum description length bound for prefix-free descriptions"
@@ -5790,7 +5806,7 @@ register_result "sturm-real-root-counting" where
     sturmVariations p x + #{r <= x} rather than general real closed fields."
 
 register_result "mahler-mignotte-root-separation" where
-  title := "Hadamard's determinant inequality and Mahler–Mignotte root-separation bounds"
+  title := "Mahler–Mignotte root-separation bounds"
   topic := "algebraic complexity"
   sources := [
     { paper := Mahler1964, theorem := unverified, locator := "pp. 257–262" },
@@ -5798,17 +5814,17 @@ register_result "mahler-mignotte-root-separation" where
     { paper := BasuPollackRoy2006, theorem := unverified, locator := unverified }
   ]
   theorems := [
-    Matrix.hadamard_det_sq_le,
     Polynomial.mignotte_sep_mahler_complex,
     Polynomial.mignotte_sep_sqNorm_complex,
     Polynomial.mignotte_sep_sqNorm_real,
     Polynomial.mignotte_sep_sqNorm_rat
   ]
-  scope := "Hadamard's determinant inequality over ℝ and ℂ ([RCLike K]) and Mahler–Mignotte \
-    root-separation lower bounds 3 <= |α - β| ^ 2 * (d ^ (d + 2) * coeffSqNorm p ^ (d - 1)) for \
-    distinct roots of \
+  scope := "Mahler–Mignotte root-separation lower bounds \
+    3 <= |α - β| ^ 2 * (d ^ (d + 2) * coeffSqNorm p ^ (d - 1)) for distinct roots of \
     separable integer and cleared-denominator rational polynomials of degree d >= 2, combining \
-    Mahler's discriminant/Mahler-measure inequality with |discr p| >= 1 and Landau's l^2 bound."
+    Mahler's discriminant/Mahler-measure inequality (using Hadamard's determinant inequality, \
+    registered separately under hadamard-determinant-inequality) with |discr p| >= 1 and \
+    Landau's l^2 bound."
 
 register_result "yap-collapse" where
   title := "Yap's theorem: coNP in NP/poly collapses the polynomial hierarchy to Σ₃"
@@ -6151,6 +6167,7 @@ register_result "cgks-pir-general-covering" where
         (pp. 9–10 of the April 21, 1998 journal version)" }
   ]
   theorems := [
+    Cslib.Crypto.Protocols.PIR.answer_cube_eq_sum_sliceCubeQuery,
     Cslib.Crypto.Protocols.PIR.ExactRadiusOneCover.isCorrect_indexedScheme,
     Cslib.Crypto.Protocols.PIR.ExactRadiusOneCover.isPrivate_indexedScheme,
     Cslib.Crypto.Protocols.PIR.ExactRadiusOneCover.indexedCommunication_indexedScheme_eq,
@@ -6161,7 +6178,6 @@ register_result "cgks-pir-general-covering" where
     Cslib.Crypto.Protocols.PIR.isPrivate_radiusCoverScheme,
     Cslib.Crypto.Protocols.PIR.hasScheme_of_hammingDist_le,
     Cslib.Crypto.Protocols.PIR.hasScheme_of_hammingDist_two,
-    Cslib.Crypto.Protocols.PIR.hasScheme_of_hammingDist_two_sq,
     Cslib.Crypto.Protocols.PIR.hasScheme_two_radius_two_of_le_pow_five
   ]
   scope := "Removes the balancedness hypothesis k * (m + 1) = 2^d from CGKS §3.3 Theorem 1 via \
@@ -6169,13 +6185,13 @@ register_result "cgks-pir-general-covering" where
     (0 < |D|, made explicit because d - 1 truncates at d = 0 in ℕ and duplicate codewords would \
     violate |S| ≤ 2^d) gives k + (2^d + (d - 1) * k) * ℓ bits for n ≤ ℓ^d, instantiated on the \
     unbalanced optimal 7-word cover of {0, 1}^5 (60 * ℓ + 7 bits, matching Figure 1's 60 n^(1/5) \
-    asymptotic term plus k). For general radius-r covers, radiusCoverScheme achieves \
-    k * (d * ℓ + ∑_{j ≤ r} C(d, j) * ℓ^j) bits in uniform PIR.Scheme, specializing at r = 2 to \
-    k * (2 d ℓ + C(d, 2) ℓ² + 1) (CGKS p. 10's displayed leading expression k d ℓ + k C(d, 2) ℓ² \
-    plus the k * (d ℓ + 1) distance-0/1 answer bits; the literal k d ℓ + k C(d, 2) ℓ² bound \
-    without lower-order answer terms is not proved) and the coarser polynomial upper bound \
-    k * d * ℓ + k * d² * ℓ² (when 2 ≤ d and 1 ≤ ℓ). Server and user runtime (Remark on p. 10) is \
-    not modeled."
+    asymptotic term plus k). For general radius-r covers with r ≤ |D|, slice decomposition \
+    (answer_cube_eq_sum_sliceCubeQuery) lets each server reply only with exact-size-r slice \
+    parities (RadiusSliceQuery), achieving k * (d * ℓ + C(d, r) * ℓ^r) bits in uniform PIR.Scheme \
+    without lower-order distance-(< r) answer bits; at r = 2 this yields CGKS p. 10's literal \
+    k * d * ℓ + k * C(d, 2) * ℓ² bound for every 0 < |D| (handling |D| = 1 via full-database \
+    download; sharp at |D| = 0) and 20 * ℓ² + 10 * ℓ bits on {00000, 11111}. Server and user \
+    runtime (Remark on p. 10) is not modeled."
 
 register_result "cgks-pir-interactive-lower-bound" where
   title := "Chor–Goldreich–Kushilevitz–Sudan: interactive single-server PIR and block lower bounds"
