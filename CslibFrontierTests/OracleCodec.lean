@@ -49,4 +49,34 @@ example : ((OracleCodec.bitString 2).adapt wordAdversary).IsQueryBounded 2 :=
       (ProbOracleComp.IsQueryBounded.query ((), [true, false])).bind fun _ =>
         OracleComp.IsCostBounded.pure _ 0
 
+private noncomputable def sampledWordAdversary :
+    ProbOracleComp (fun _ : Unit × List Bool => List Bool) (List Bool × List Bool) := do
+  let _ ← ProbOracleComp.sample (ProbComp.unifFin 1)
+  wordAdversary
+
+-- Private sample costs (`coinCost`) and total call budgets (`IsQueryBounded` over samples and
+-- queries) carry through `isCostBounded_adapt` and `isQueryBounded_adapt_total`.
+example :
+    OracleComp.IsCostBounded (Sum.elim (fun _ => 2) (fun _ : BitString 2 => 1))
+        ((OracleCodec.bitString 2).adapt sampledWordAdversary) 4 ∧
+      OracleComp.IsQueryBounded ((OracleCodec.bitString 2).adapt sampledWordAdversary) 3 := by
+  have hCoin : OracleComp.IsCostBounded
+      (Sum.elim (fun _ => 2) (fun _ : Unit × List Bool => 1)) sampledWordAdversary 4 :=
+    (OracleComp.IsCostBounded.query (cost := Sum.elim (fun _ => 2)
+        (fun _ : Unit × List Bool => 1)) (Sum.inl 1)).bind fun _ =>
+      (OracleComp.IsCostBounded.query (cost := Sum.elim (fun _ => 2)
+          (fun _ : Unit × List Bool => 1)) (Sum.inr ((), [true]))).bind fun _ =>
+        (OracleComp.IsCostBounded.query (cost := Sum.elim (fun _ => 2)
+            (fun _ : Unit × List Bool => 1)) (Sum.inr ((), [true, false]))).bind fun _ =>
+          OracleComp.IsCostBounded.pure _ 0
+  have hTot : OracleComp.IsQueryBounded sampledWordAdversary 3 :=
+    (OracleComp.IsCostBounded.query (cost := fun _ => 1) (Sum.inl 1)).bind fun _ =>
+      (OracleComp.IsCostBounded.query (cost := fun _ => 1)
+          (Sum.inr ((), [true]))).bind fun _ =>
+        (OracleComp.IsCostBounded.query (cost := fun _ => 1)
+            (Sum.inr ((), [true, false]))).bind fun _ =>
+          OracleComp.IsCostBounded.pure _ 0
+  exact ⟨(OracleCodec.bitString 2).isCostBounded_adapt (fun _ => le_rfl) hCoin,
+    (OracleCodec.bitString 2).isQueryBounded_adapt_total hTot⟩
+
 end CslibFrontierTests.OracleCodec

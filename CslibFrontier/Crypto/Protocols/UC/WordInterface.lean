@@ -686,12 +686,58 @@ theorem runWith_encodeOracle_eq_wordOracle_of_queriesSatisfy {ι α σ : Type} {
       ProbOracleComp.runWith (I.toOracleCodec.wordOracle oracle) program s := by
   rw [I.runWith_encodeOracle_eq_wordOracle_normalizeRequests, I.normalizeRequests_eq_self h]
 
+/-- Pointwise total-call cost preservation under `ProbOracleComp.lowerWith`: private sample costs
+are preserved unchanged, and every lowered external query incurs at most the cost of the typed
+query it replaces. -/
+theorem isCostBounded_lowerWith {ι α : Type} {E : ι → Type} (I : WordInterface E)
+    (limit : ℕ) {coinCost : ℕ → ℕ} {cost : ι → ℕ} {cost' : I.Channel × List Bool → ℕ}
+    (hcost : ∀ q, cost' (I.channel q, I.request q) ≤ cost q)
+    {program : ProbOracleComp E α} {n : ℕ}
+    (h : OracleComp.IsCostBounded (Sum.elim coinCost cost) program n) :
+    OracleComp.IsCostBounded (Sum.elim coinCost cost') (program.lowerWith I limit) n := by
+  refine ProbOracleComp.isCostBounded_simulate (fun q => ?_) h
+  dsimp only [lowerQuery]
+  rw [OracleComp.isCostBounded_map_iff, OracleComp.isCostBounded_map_iff]
+  exact (OracleComp.IsCostBounded.query (cost := Sum.elim coinCost cost')
+    (Sum.inr (I.channel q, I.request q))).mono (hcost q)
+
+/-- Lowering preserves total call budgets `OracleComp.IsQueryBounded` (counting external queries
+and private random samples together). -/
+theorem isQueryBounded_lowerWith {ι α : Type} {E : ι → Type} (I : WordInterface E)
+    (limit : ℕ) {program : ProbOracleComp E α} {n : ℕ}
+    (h : OracleComp.IsQueryBounded program n) :
+    OracleComp.IsQueryBounded (program.lowerWith I limit) n :=
+  (I.isCostBounded_lowerWith limit (coinCost := fun _ => 1) (cost := fun _ => 1)
+    (cost' := fun _ => 1) (fun _ => le_rfl)
+    (h.of_le fun q => by cases q <;> rfl)).of_le fun q => by cases q <;> rfl
+
+/-- Canonical-request normalization preserves cost budgets when every normalized request costs at
+most the original request and private sample costs `coinCost` are preserved. -/
+theorem isCostBounded_normalizeRequests {ι α : Type} {E : ι → Type} (I : WordInterface E)
+    {coinCost : ℕ → ℕ} {cost cost' : I.Channel × List Bool → ℕ}
+    (hcost : ∀ cw, cost' (cw.1, I.requestNormalize cw.1 cw.2) ≤ cost cw)
+    {program : WordOracleComp I.Channel α} {n : ℕ}
+    (h : OracleComp.IsCostBounded (Sum.elim coinCost cost) program n) :
+    OracleComp.IsCostBounded (Sum.elim coinCost cost') (I.normalizeRequests program) n :=
+  ProbOracleComp.isCostBounded_simulate
+    (fun cw => (OracleComp.IsCostBounded.query (cost := Sum.elim coinCost cost')
+      (Sum.inr (cw.1, I.requestNormalize cw.1 cw.2))).mono (hcost cw)) h
+
 /-- Canonical-request normalization preserves external query budgets. -/
 theorem isQueryBounded_normalizeRequests {ι α : Type} {E : ι → Type}
     (I : WordInterface E) {program : WordOracleComp I.Channel α} {n : ℕ}
     (h : program.IsQueryBounded n) :
     (I.normalizeRequests program).IsQueryBounded n :=
-  h.simulate fun cw => ProbOracleComp.IsQueryBounded.query (cw.1, I.requestNormalize cw.1 cw.2)
+  I.isCostBounded_normalizeRequests (fun _ => le_rfl) h
+
+/-- Canonical-request normalization preserves total call budgets `OracleComp.IsQueryBounded`. -/
+theorem isQueryBounded_normalizeRequests_total {ι α : Type} {E : ι → Type}
+    (I : WordInterface E) {program : WordOracleComp I.Channel α} {n : ℕ}
+    (h : OracleComp.IsQueryBounded program n) :
+    OracleComp.IsQueryBounded (I.normalizeRequests program) n :=
+  (I.isCostBounded_normalizeRequests (coinCost := fun _ => 1) (cost := fun _ => 1)
+    (cost' := fun _ => 1) (fun _ => le_rfl)
+    (h.of_le fun q => by cases q <;> rfl)).of_le fun q => by cases q <;> rfl
 
 /-- Canonical-request normalization preserves uniform strict oracle PPT for arbitrary word
 adversaries, with no extra reply-length assumption: a polynomial-time realizing machine running for

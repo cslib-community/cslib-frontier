@@ -192,6 +192,14 @@ theorem clampWord_clampWord (bound : ℕ) (w : List Bool) :
     clampWord bound (clampWord bound w) = clampWord bound w :=
   clampWord_of_le (length_clampWord_le bound w)
 
+/-- Clamping fixes a word `w` if and only if `w.length ≤ bound`. -/
+theorem clampWord_eq_self_iff (bound : ℕ) (w : List Bool) :
+    clampWord bound w = w ↔ w.length ≤ bound := by
+  refine ⟨fun h => ?_, clampWord_of_le⟩
+  by_contra hlt
+  have hne : w ≠ [] := fun hw => hlt (hw ▸ Nat.zero_le _)
+  exact hne (h.symm.trans (by simp [clampWord, hlt]))
+
 /-- Clamping a computed word to a computed unary bound is computable in polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_clampWord {α : Type} {enc : α ↪ List Bool}
     {bound : α → ℕ} {w : α → List Bool} (hb : ComputableInPolyTime bound enc encUnary)

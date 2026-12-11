@@ -71,6 +71,9 @@ Definition 6 of [Canetti2020]. In particular:
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.isQueryBounded_wordHandle`,
+  `Cslib.Crypto.Protocols.UC.IdealFunctionality.isQueryBounded_wordStep`: pointwise call-budget
+  preservation for word-level machine activations and ideal functionality transitions.
 * `Cslib.Crypto.Protocols.UC.PPTCertificate.preserve_wordHandle`: invariant-and-growth bridge
   from `PPTCertificate` to `IsOraclePPTOn.run_interpret_preprocess_open_of_bounded_growth`.
 * `Cslib.Crypto.Protocols.UC.Environment.IsPPT.isOraclePPTOn_run_wordHandle`: running a
@@ -170,6 +173,18 @@ typed reply and updated state. -/
     ProbOracleComp.lowerWith iI p.replyBound
       (((M p.secParam p.corrupted).handle q).run
         ((codec p.secParam p.corrupted).decode state))
+
+/-- Library infrastructure (no cited result): word-level machine activation `wordHandle` preserves
+a machine family's pointwise activation call budget `Machine.IsBounded`. -/
+theorem isQueryBounded_wordHandle {n : ℕ} {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
+    {M : ℕ → Finset (Fin n) → Machine I E} {iI : WordInterface I} {iE : WordInterface E}
+    (codec : StateCodec M) {κ replyBound t : ℕ} {C : Finset (Fin n)}
+    (hM : (M κ C).IsBounded t) (request : iE.Channel × List Bool) (state : List Bool) :
+    OracleComp.IsQueryBounded (wordHandle M iI iE codec ⟨κ, replyBound, C⟩ request state) t := by
+  dsimp only [wordHandle, OracleComp.IsQueryBounded]
+  rw [OracleComp.isCostBounded_map_iff]
+  exact iI.isQueryBounded_lowerWith replyBound
+    (hM.2 (iE.decodeQuery request.1 request.2) ((codec κ C).decode state))
 
 /-- Library construction (no cited definition; not Definition 6 of [Canetti2020]): a strict-PPT
 certificate for a UC machine family `M` in this library's word model.
@@ -297,6 +312,16 @@ functionality step `step`, decoding the request word through `port` and the stat
     ProbComp (List Bool × List Bool) :=
   (fun result => (port.reply result.1, codec.enc result.2)) <$>
     (step (port.queryDecoder.decode p.1)).run (codec.decode p.2)
+
+/-- Library infrastructure (no cited result): word-level ideal functionality transition
+`IdealFunctionality.wordStep` preserves a pointwise call budget on each `step q` transition. -/
+theorem IdealFunctionality.isQueryBounded_wordStep {Q R S : Type} (port : WordPort Q R)
+    (codec : WordCodec S) {step : Q → StateT S ProbComp R} {t : ℕ}
+    (hstep : ∀ q s, ((step q).run s).IsQueryBounded t) (p : List Bool × List Bool) :
+    (IdealFunctionality.wordStep port codec step p).IsQueryBounded t := by
+  dsimp only [IdealFunctionality.wordStep, OracleComp.IsQueryBounded]
+  rw [OracleComp.isCostBounded_map_iff]
+  exact hstep (port.queryDecoder.decode p.1) (codec.decode p.2)
 
 /-- Library construction (no cited definition; not Definition 6 of [Canetti2020]): a strict-PPT
 certificate for a UC ideal functionality in this library's word model. Because an ideal
