@@ -10,11 +10,11 @@ import CslibFrontierResults.Registry
 import CslibFrontier.Languages.Electrical.LadderTermination
 
 /-!
-# The equal-termination obstruction for LC low-pass ladders
+# The equal-termination obstruction for series-inductor-first LC low-pass ladders
 -/
 
 register_result "lc-ladder-equal-termination" where
-  title := "No equally terminated even-order LC low-pass ladder has loss at DC"
+  title := "An equally terminated series-inductor-first LC low-pass ladder has no loss at DC"
   topic := "circuit theory"
   sources := [
     { paper := Daniels1974,
