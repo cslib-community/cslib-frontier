@@ -133,17 +133,17 @@ open scoped NNReal
 /-- One step of `queryNoise`: ask the oracle for the word of counter `N`, keep the first `width N`
 bits of the reply and append them to the bits read so far. -/
 private def queryNoiseStep (P : Params) (width : ℕ → ℕ) (state : ℕ × List Bool) :
-    WordOracleComp Unit (ℕ × List Bool) :=
+    FunctionOracleComp Unit (ℕ × List Bool) :=
   (fun reply => (state.1 + 1, state.2 ++ reply)) <$>
     (List.take (width state.1) <$> ProbOracleComp.query ((), nonceWord P state.1))
 
 /-- Read the noise of the counters `0, …, count − 1` from the oracle: the first `width N` bits of
 the reply to the word of each counter `N`, concatenated. Against `F` under a key this is
 `expandNoise` (`run_queryNoise_prfOracle`). -/
-def queryNoise (P : Params) (count : ℕ) (width : ℕ → ℕ) : WordOracleComp Unit (List Bool) :=
+def queryNoise (P : Params) (count : ℕ) (width : ℕ → ℕ) : FunctionOracleComp Unit (List Bool) :=
   Prod.snd <$> OracleComp.iterate count (queryNoiseStep P width) (0, [])
 
-/-- Against a word oracle answering each request word `x` by `oracle x`, `queryNoise` reads the
+/-- Against a function oracle answering each request word `x` by `oracle x`, `queryNoise` reads the
 first `width N` bits of `oracle` at each counter word. -/
 theorem run_queryNoise (P : Params) (count : ℕ) (width : ℕ → ℕ)
     (oracle : List Bool → List Bool) :

@@ -25,12 +25,12 @@ experiment ([KatzLindell2020], §12.4.4, p. 434) draws `d ← setup n` and indep
 exponents `a, b : ZMod (F.order d)`, gives the adversary the unary security parameter `n`, the
 group description `d`, and the encoded elements `F.encode d (a • g)` and `F.encode d (b • g)`
 (`GapCDHInput`), together with a word-level fixed-base decisional Diffie–Hellman oracle
-`ddhWordOracle d b`, and accepts when the adversary outputs `F.encode d ((a * b) • g)`.
+`ddhFunctionOracle d b`, and accepts when the adversary outputs `F.encode d ((a * b) • g)`.
 
-On a request word `w`, `ddhWordOracle d y` decodes `w` with `ddhOracleQueryDecoder` into candidate
-words `(u, v)` and returns `encBool true` if and only if `w = encDDHOracleQuery ⟨u, v⟩`, both `u`
-and `v` pass `F.isElem`, and their decoded group elements satisfy `V = y • U`; all non-canonical or
-out-of-group queries return `encBool false`.
+On a request word `w`, `ddhFunctionOracle d y` decodes `w` with `ddhOracleQueryDecoder` into
+candidate words `(u, v)` and returns `encBool true` if and only if `w = encDDHOracleQuery ⟨u, v⟩`,
+both `u` and `v` pass `F.isElem`, and their decoded group elements satisfy `V = y • U`; all
+non-canonical or out-of-group queries return `encBool false`.
 
 `DecodablePrimeOrderGroupFamily.GapCDH setup` states that every uniform strict oracle-PPT adversary
 (`IsOraclePPTOn (encGapCDHInput F.toPrimeOrderGroupFamily) encBits`) wins `gapCDHWordGame` with
@@ -47,7 +47,7 @@ Gap-CDH solver via `ProbOracleComp.sample`, `GapCDH` implies `WordCDH`, `CDH`, a
 * `Cslib.Crypto.queryDDHWord`: query the external word-level DDH oracle on `(u, v)` and read its
   1-bit Boolean answer.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.ddhOraclePred`,
-  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.ddhWordOracle`: the word-level fixed-base DDH
+  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.ddhFunctionOracle`: the word-level fixed-base DDH
   predicate and oracle `O_y`.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.GapCDHAdversary`,
   `Cslib.Crypto.DecodablePrimeOrderGroupFamily.gapCDHWordGame`,
@@ -109,9 +109,9 @@ element words under `encBits`, framed as a nested pair. -/
 enc_structure encGapCDHInput (F : PrimeOrderGroupFamily) : GapCDHInput F where
   secParam : encUnary, groupParameters : F.encDesc, leftPublic : encBits, rightPublic : encBits
 
-/-- Query the external fixed-base DDH word oracle on candidate element words `(u, v)` and decode
+/-- Query the external fixed-base DDH function oracle on candidate element words `(u, v)` and decode
 its Boolean answer bit via `Decoder.bool`. -/
-def queryDDHWord (u v : List Bool) : WordOracleComp Unit Bool :=
+def queryDDHWord (u v : List Bool) : FunctionOracleComp Unit Bool :=
   Decoder.bool.decode <$> ProbOracleComp.query ((), encDDHOracleQuery ⟨u, v⟩)
 
 /-- `queryDDHWord` is uniform strict oracle-PPT whenever its two word arguments are computable in
@@ -164,33 +164,33 @@ theorem ddhOraclePred_eq_true_iff (d : F.Desc) (y : ZMod (F.order d)) (u v : Lis
 /-- Word-level fixed-base DDH oracle `O_y` ([KatzLindell2020], §12.4.4, p. 434): on a canonical
 query word `encDDHOracleQuery ⟨u, v⟩`, returns `encBool (F.ddhOraclePred d y u v)`; non-canonical
 words return `encBool false`. -/
-def ddhWordOracle (d : F.Desc) (y : ZMod (F.order d)) (w : List Bool) : List Bool :=
+def ddhFunctionOracle (d : F.Desc) (y : ZMod (F.order d)) (w : List Bool) : List Bool :=
   let q := ddhOracleQueryDecoder.decode w
   encBool (encDDHOracleQuery q == w && F.ddhOraclePred d y q.base q.target)
 
-theorem ddhWordOracle_encDDHOracleQuery (d : F.Desc) (y : ZMod (F.order d))
+theorem ddhFunctionOracle_encDDHOracleQuery (d : F.Desc) (y : ZMod (F.order d))
     (u v : List Bool) :
-    F.ddhWordOracle d y (encDDHOracleQuery ⟨u, v⟩) = encBool (F.ddhOraclePred d y u v) := by
-  unfold ddhWordOracle
+    F.ddhFunctionOracle d y (encDDHOracleQuery ⟨u, v⟩) = encBool (F.ddhOraclePred d y u v) := by
+  unfold ddhFunctionOracle
   rw [ddhOracleQueryDecoder.decode_enc]
   simp
 
 @[simp] theorem run_queryDDHWord (d : F.Desc) (y : ZMod (F.order d)) (u v : List Bool) :
-    (queryDDHWord u v).run (fun req => pure (F.ddhWordOracle d y req.2)) =
+    (queryDDHWord u v).run (fun req => pure (F.ddhFunctionOracle d y req.2)) =
       pure (F.ddhOraclePred d y u v) := by
   simp only [queryDDHWord, ProbOracleComp.run_map, ProbOracleComp.run_query, map_pure,
-    ddhWordOracle_encDDHOracleQuery, Decoder.bool.decode_enc]
+    ddhFunctionOracle_encDDHOracleQuery, Decoder.bool.decode_enc]
 
 /-- A word-level Gap-CDH adversary over `F` maps `GapCDHInput F.toPrimeOrderGroupFamily` to a
 candidate word `List Bool`, with private coins and access to a single external word channel (`O_b`
 in `gapCDHWordGame`). -/
 abbrev GapCDHAdversary : Type :=
-  GapCDHInput F.toPrimeOrderGroupFamily → WordOracleComp Unit (List Bool)
+  GapCDHInput F.toPrimeOrderGroupFamily → FunctionOracleComp Unit (List Bool)
 
 /-- The word-level Gap-CDH game ([KatzLindell2020], §12.4.4, p. 434): draw `d ← setup n` and
 independent uniform `a, b : ZMod (F.order d)`, run `adversary` on
-`⟨n, d, F.encode d (a • g), F.encode d (b • g)⟩` against `ddhWordOracle d b`, and accept when the
-output word equals `F.encode d ((a * b) • g)`. -/
+`⟨n, d, F.encode d (a • g), F.encode d (b • g)⟩` against `ddhFunctionOracle d b`, and accept when
+the output word equals `F.encode d ((a * b) • g)`. -/
 noncomputable def gapCDHWordGame (setup : ℕ → PMF F.Desc) (adversary : F.GapCDHAdversary)
     (n : ℕ) : Game :=
   Game.withSetup (setup n) fun d => do
@@ -198,7 +198,7 @@ noncomputable def gapCDHWordGame (setup : ℕ → PMF F.Desc) (adversary : F.Gap
     let b ← $ᵗ ZMod (F.order d)
     let guess ← (adversary
       ⟨n, d, F.encode d (a • F.generator d), F.encode d (b • F.generator d)⟩).run
-      fun req => pure (F.ddhWordOracle d b req.2)
+      fun req => pure (F.ddhFunctionOracle d b req.2)
     return decide (guess = F.encode d ((a * b) • F.generator d))
 
 /-- **The asymptotic Gap-CDH assumption** ([KatzLindell2020], §12.4.4, p. 434): every uniform
@@ -210,7 +210,7 @@ Deviations from [KatzLindell2020], §12.4.4, p. 434:
   the library's uniform strict oracle-PPT model (`IsOraclePPTOn`).
 * Group parameters are drawn from an arbitrary `setup : ℕ → PMF F.Desc` rather than an efficient
   group generator `G(1^n)`, matching `DiscreteLog`, `CDH`, and `DDH`.
-* Inputs, oracle queries, and outputs are bit strings; `ddhWordOracle` checks canonical pair
+* Inputs, oracle queries, and outputs are bit strings; `ddhFunctionOracle` checks canonical pair
   framing and `F.isElem` membership, returning `encBool false` on malformed queries. -/
 def GapCDH (setup : ℕ → PMF F.Desc) : Prop :=
   ∀ adversary : F.GapCDHAdversary,

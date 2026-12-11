@@ -82,7 +82,7 @@ private abbrev SigIdealR : Type := RoutedNetR SigOutput SigBackR
 
 /-- One call to the network port of `fsig`, lowered to words with the reply cut at `limit`
 bits. -/
-private abbrev simCall (limit : ℕ) (q : SigIdealQ) : WordOracleComp Unit SigIdealR :=
+private abbrev simCall (limit : ℕ) (q : SigIdealQ) : FunctionOracleComp Unit SigIdealR :=
   ProbOracleComp.lowerWith (WordInterface.net sigIdealNetPort) limit (queryNet q)
 
 /-- The reply of `sigSim` to an input of a corrupted party, from the reply of `fsig`. -/
@@ -93,7 +93,7 @@ private def simPartyReply : SigIdealR → SigRealR
 /-- The calls of a scheduling activation of `sigSim S` with the key pair `keys`, at the word
 level, with replies cut at `limit` bits. -/
 private def simTick (S : WordSignatureScheme) (limit : ℕ) (keys : List Bool × List Bool) :
-    SigNetQ → WordOracleComp Unit Unit
+    SigNetQ → FunctionOracleComp Unit Unit
   | .tickKeyGen => (fun _ => ()) <$> simCall limit (Sum.inr (SigBackQ.deliverKeyGen keys.1))
   | .tickSign => do
     let r ← simCall limit (Sum.inr SigBackQ.pollSign)
@@ -108,7 +108,7 @@ private def simTick (S : WordSignatureScheme) (limit : ℕ) (keys : List Bool ×
 /-- The reply of an activation of `sigSim S` with the key pair `keys`, at the word level, with
 replies cut at `limit` bits. -/
 private def simWord (S : WordSignatureScheme) (limit : ℕ) (keys : List Bool × List Bool) :
-    SigRealQ → WordOracleComp Unit SigRealR
+    SigRealQ → FunctionOracleComp Unit SigRealR
   | .inl p => simPartyReply <$> simCall limit (Sum.inl p)
   | .inr t => (fun _ => Sum.inr ()) <$> simTick S limit keys t
 

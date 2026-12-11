@@ -368,7 +368,7 @@ example : observe ((Interpolation.machine haltedControl code).runFrom [true]
     (Interpolation.initial params) 2) = some (1, 0) := by decide
 example : observe ((Interpolation.machine haltedControl code).runFrom [true]
     (Interpolation.initial params) 5) = some (2, 0) := by decide
-example : (Interpolation.start (k := 0) code ⟨params, 1, 0⟩).1 = (1, 0) := rfl
+example : (Interpolation.start (k := 0) code ⟨params, 1, 0⟩).context = ⟨1, 0⟩ := rfl
 
 end CslibFrontierTests.GateInterpolation
 end
@@ -530,12 +530,17 @@ example : ImplicitPath.lookupIndex 1 ⟨schedule, 3, [0, 0, 0, 0]⟩ = none := b
 example : ImplicitPath.lookupIndex 0 ⟨0, 0, []⟩ = some 0 := rfl
 example : ImplicitPath.lookupIndex 0 ⟨0, 0, [0]⟩ = none := by decide
 
+-- `InitialChunk.encArgs` preserves the exact encoded words of the former tuple encoding.
+example (a : InitialChunk.Args) :
+    InitialChunk.encArgs a = encProd encNat encNat (a.chunkWidth, a.chunk) :=
+  rfl
+
 example : (InitialChunk.headerWord QueryReplayGate.reader code).length = 3 := by decide
-example : InitialChunk.chunk QueryReplayGate.reader code (2, 0) = 3 := by decide
-example : InitialChunk.chunk QueryReplayGate.reader code (1, 1) = 1 := by decide
-example : InitialChunk.chunk QueryReplayGate.reader code (2, 6) = 0 := by decide
-example : InitialChunk.chunk QueryReplayGate.reader code (1000000000, 0) = 3 := by decide
-example : InitialChunk.chunk QueryReplayGate.reader code (1000000000, 1) = 0 := by decide
+example : InitialChunk.chunk QueryReplayGate.reader code ⟨2, 0⟩ = 3 := by decide
+example : InitialChunk.chunk QueryReplayGate.reader code ⟨1, 1⟩ = 1 := by decide
+example : InitialChunk.chunk QueryReplayGate.reader code ⟨2, 6⟩ = 0 := by decide
+example : InitialChunk.chunk QueryReplayGate.reader code ⟨1000000000, 0⟩ = 3 := by decide
+example : InitialChunk.chunk QueryReplayGate.reader code ⟨1000000000, 1⟩ = 0 := by decide
 
 end CslibFrontierTests.ImplicitBlockPath
 end

@@ -70,7 +70,7 @@ public section
 
 namespace Cslib.Circuits.Arithmetic
 
-open Finset Matrix UniqueFactorizationMonoid
+open Finset Matrix UniqueFactorizationMonoid Cslib.ForMathlib.Derivation
 open scoped Polynomial
 
 /-- Omitted-index family `i ↦ C (c (a.succAbove i)) * (u (a.succAbove i)) ^ d` in `F[X]`. -/
@@ -129,13 +129,13 @@ private lemma wronskian_term_coeff_top {F : Type*} [Field F] {m : ℕ}
 
 private lemma wronskian_coeff_top_of_distinct_deg {F : Type*} [Field F] {m : ℕ}
     (e : Fin m → F[X]) :
-    ((Polynomial.derivative' (R := F)).wronskian e).coeff
+    (wronskian (Polynomial.derivative' (R := F)) e).coeff
         ((∑ j : Fin m, (e j).natDegree) - m * (m - 1) / 2) =
       (∏ j : Fin m, (e j).leadingCoeff) *
         (Matrix.of fun i j : Fin m => (((e j).natDegree).descFactorial (i : ℕ) : F)).det := by
   classical
   let M : ℕ := (∑ j : Fin m, (e j).natDegree) - m * (m - 1) / 2
-  rw [Derivation.wronskian, Matrix.det_apply',
+  rw [wronskian, Matrix.det_apply',
     show ∀ (s : Finset (Equiv.Perm (Fin m))) (g : Equiv.Perm (Fin m) → F[X]),
       (∑ σ ∈ s, g σ).coeff M = ∑ σ ∈ s, (g σ).coeff M from
       fun s g => map_sum (Polynomial.lcoeff F M) g s]
@@ -168,7 +168,7 @@ private lemma wronskian_ne_zero_of_distinct_deg {F : Type*} [Field F] {m N : ℕ
     (e : Fin m → F[X]) (he0 : ∀ j, e j ≠ 0) (hdegN : ∀ j, (e j).natDegree ≤ N)
     (hinj : Function.Injective fun j => (e j).natDegree)
     (hchar : ringChar F = 0 ∨ N < ringChar F) :
-    (Polynomial.derivative' (R := F)).wronskian e ≠ 0 := by
+    wronskian (Polynomial.derivative' (R := F)) e ≠ 0 := by
   have hdet_ne :
       (Matrix.of fun i j : Fin m => (((e j).natDegree).descFactorial (i : ℕ) : F)).det ≠ 0 := by
     let p : Fin m → F[X] := fun j => descPochhammer F (j : ℕ)
@@ -217,9 +217,9 @@ private lemma linearIndependent_update_sub_smul {F : Type*} [Field F] {m : ℕ}
 
 private lemma wronskian_update_sub_smul {F : Type*} [Field F] {m : ℕ}
     (f : Fin m → F[X]) {j k : Fin m} (hjk : j ≠ k) (c : F) :
-    (Polynomial.derivative' (R := F)).wronskian
+    wronskian (Polynomial.derivative' (R := F))
         (Function.update f k (f k - Polynomial.C c * f j)) =
-      (Polynomial.derivative' (R := F)).wronskian f := by
+      wronskian (Polynomial.derivative' (R := F)) f := by
   let f' : Fin m → F[X] := Function.update f k (f k - Polynomial.C c * f j)
   let M := (Polynomial.derivative' (R := F)).wronskianMatrix f
   have hcol : (Polynomial.derivative' (R := F)).wronskianMatrix f' =
@@ -233,7 +233,7 @@ private lemma wronskian_update_sub_smul {F : Type*} [Field F] {m : ℕ}
         Polynomial.smul_eq_C_mul, pow_apply_eq_iterate, pow_apply_eq_iterate,
         smul_eq_mul, neg_mul, sub_eq_add_neg]
     · simp [M, Derivation.wronskianMatrix, f', hlk]
-  rw [Derivation.wronskian, Derivation.wronskian, hcol]
+  rw [wronskian, wronskian, hcol]
   exact Matrix.det_updateCol_add_smul_self M hjk.symm (-Polynomial.C c)
 
 /-- Over any field `F`, an `F`-linearly independent family of polynomials of degree `≤ N` has
@@ -241,11 +241,11 @@ nonzero Wronskian whenever `ringChar F = 0 ∨ N < ringChar F`. -/
 theorem wronskian_ne_zero_of_natDegree_le {F : Type*} [Field F] {m N : ℕ}
     (f : Fin m → F[X]) (hf : LinearIndependent F f) (hdeg : ∀ j, (f j).natDegree ≤ N)
     (hchar : ringChar F = 0 ∨ N < ringChar F) :
-    (Polynomial.derivative' (R := F)).wronskian f ≠ 0 := by
+    wronskian (Polynomial.derivative' (R := F)) f ≠ 0 := by
   classical
   suffices h : ∀ S : ℕ, ∀ f : Fin m → F[X], (∑ j, ((f j).natDegree + 1)) = S →
       LinearIndependent F f → (∀ j, (f j).natDegree ≤ N) →
-      (Polynomial.derivative' (R := F)).wronskian f ≠ 0 from h _ f rfl hf hdeg
+      wronskian (Polynomial.derivative' (R := F)) f ≠ 0 from h _ f rfl hf hdeg
   intro S
   induction S using Nat.strongRecOn with
   | ind S ih =>
@@ -311,9 +311,9 @@ theorem pow_sub_dvd_iterate_derivative_pow {F : Type*} [CommSemiring F] (p : F[X
 private lemma wronskian_update_neg_sum {F : Type*} [CommRing F] {m d : ℕ}
     {c : Fin (m + 1) → F} {u : Fin (m + 1) → F[X]}
     (hsum : ∑ j, Polynomial.C (c j) * (u j) ^ d = 0) (a : Fin (m + 1)) (k : Fin m) :
-    (Polynomial.derivative' (R := F)).wronskian
+    wronskian (Polynomial.derivative' (R := F))
         (Function.update (powerOmit d c u a) k (Polynomial.C (c a) * (u a) ^ d)) =
-      - (Polynomial.derivative' (R := F)).wronskian (powerOmit d c u a) := by
+      - wronskian (Polynomial.derivative' (R := F)) (powerOmit d c u a) := by
   let f : Fin (m + 1) → F[X] := fun j => Polynomial.C (c j) * (u j) ^ d
   have hfa : f a = - ∑ i : Fin m, f (a.succAbove i) := by
     have h1 : f a + ∑ i : Fin m, f (a.succAbove i) = 0 := by
@@ -333,7 +333,7 @@ private lemma wronskian_update_neg_sum {F : Type*} [CommRing F] {m d : ℕ}
         neg_smul, smul_eq_mul, one_mul, Pi.neg_apply, ← pow_apply_eq_iterate,
         map_neg, map_sum, powerOmit, f]
     · simp [Ma, Derivation.wronskianMatrix, g, hlk]
-  rw [Derivation.wronskian, hmat, Matrix.det_updateCol_smul, Matrix.det_updateCol_sum]
+  rw [wronskian, hmat, Matrix.det_updateCol_smul, Matrix.det_updateCol_sum]
   simp only [one_mul, neg_one_mul, smul_eq_mul]
   rfl
 
@@ -387,8 +387,8 @@ divide one another (they agree up to sign). -/
 theorem wronskian_powerOmit_dvd_wronskian_powerOmit {F : Type*} [CommRing F] {m d : ℕ}
     {c : Fin (m + 1) → F} {u : Fin (m + 1) → F[X]}
     (hsum : ∑ j, Polynomial.C (c j) * (u j) ^ d = 0) (a b : Fin (m + 1)) :
-    (Polynomial.derivative' (R := F)).wronskian (powerOmit d c u b) ∣
-      (Polynomial.derivative' (R := F)).wronskian (powerOmit d c u a) := by
+    wronskian (Polynomial.derivative' (R := F)) (powerOmit d c u b) ∣
+      wronskian (Polynomial.derivative' (R := F)) (powerOmit d c u a) := by
   by_cases hab : a = b
   · subst hab
     exact dvd_rfl
@@ -396,24 +396,24 @@ theorem wronskian_powerOmit_dvd_wronskian_powerOmit {F : Type*} [CommRing F] {m 
     let g := Function.update (powerOmit d c u a) k (Polynomial.C (c a) * (u a) ^ d)
     have hWg := wronskian_update_neg_sum hsum a k
     obtain ⟨σ, hσ⟩ := exists_perm_powerOmit_update (c := c) (u := u) (d := d) hab hk
-    have hWperm : (Polynomial.derivative' (R := F)).wronskian (powerOmit d c u b) =
-        Equiv.Perm.sign σ • (Polynomial.derivative' (R := F)).wronskian g := by
+    have hWperm : wronskian (Polynomial.derivative' (R := F)) (powerOmit d c u b) =
+        Equiv.Perm.sign σ • wronskian (Polynomial.derivative' (R := F)) g := by
       have hsub : (Polynomial.derivative' (R := F)).wronskianMatrix (powerOmit d c u b) =
           ((Polynomial.derivative' (R := F)).wronskianMatrix g).submatrix id σ := by
         ext i j
         simp [Derivation.wronskianMatrix, g, hσ]
       change ((Polynomial.derivative' (R := F)).wronskianMatrix (powerOmit d c u b)).det = _
-      rw [hsub, Matrix.det_permute', Derivation.wronskian, Units.smul_def, zsmul_eq_mul]
+      rw [hsub, Matrix.det_permute', wronskian, Units.smul_def, zsmul_eq_mul]
     have hsign : ((Equiv.Perm.sign σ : ℤ) : F[X]) * ((Equiv.Perm.sign σ : ℤ) : F[X]) = 1 := by
       rcases Int.units_eq_one_or (Equiv.Perm.sign σ) with h1 | h1 <;> simp [h1]
     refine ⟨-((Equiv.Perm.sign σ : ℤ) : F[X]), ?_⟩
     rw [hWperm, hWg, Units.smul_def, zsmul_eq_mul]
-    calc (Polynomial.derivative' (R := F)).wronskian (powerOmit d c u a)
-        = 1 * (Polynomial.derivative' (R := F)).wronskian (powerOmit d c u a) := (one_mul _).symm
+    calc wronskian (Polynomial.derivative' (R := F)) (powerOmit d c u a)
+        = 1 * wronskian (Polynomial.derivative' (R := F)) (powerOmit d c u a) := (one_mul _).symm
       _ = (((Equiv.Perm.sign σ : ℤ) : F[X]) * ((Equiv.Perm.sign σ : ℤ) : F[X])) *
-          (Polynomial.derivative' (R := F)).wronskian (powerOmit d c u a) := by rw [hsign]
+          wronskian (Polynomial.derivative' (R := F)) (powerOmit d c u a) := by rw [hsign]
       _ = ((Equiv.Perm.sign σ : ℤ) : F[X]) *
-          -(Polynomial.derivative' (R := F)).wronskian (powerOmit d c u a) *
+          -wronskian (Polynomial.derivative' (R := F)) (powerOmit d c u a) *
           -((Equiv.Perm.sign σ : ℤ) : F[X]) := by ring
 
 /-- Column-power divisibility: `(∏ i, u (b.succAbove i)) ^ (d - (m - 1))` divides the omitted-index
@@ -421,7 +421,7 @@ Wronskian `W b`. -/
 theorem prod_pow_dvd_wronskian_powerOmit {F : Type*} [CommRing F] {m d : ℕ}
     (c : Fin (m + 1) → F) (u : Fin (m + 1) → F[X]) (b : Fin (m + 1)) :
     (∏ i : Fin m, u (b.succAbove i)) ^ (d - (m - 1)) ∣
-      (Polynomial.derivative' (R := F)).wronskian (powerOmit d c u b) := by
+      wronskian (Polynomial.derivative' (R := F)) (powerOmit d c u b) := by
   have hentry (i j : Fin m) : u (b.succAbove j) ^ (d - (m - 1)) ∣
       ((Polynomial.derivative' (R := F)).wronskianMatrix (powerOmit d c u b)) i j := by
     simp only [Derivation.wronskianMatrix, Matrix.of_apply, powerOmit, iterate_derivative'_eq,
@@ -487,15 +487,15 @@ private lemma natDegree_wronskian_term_le {F : Type*} [CommRing F] {m d : ℕ}
 /-- Laplace row-degree upper bound on a nonzero omitted-index Wronskian. -/
 theorem natDegree_wronskian_powerOmit_add_le {F : Type*} [CommRing F] {m d : ℕ}
     {c : Fin (m + 1) → F} {u : Fin (m + 1) → F[X]} (a : Fin (m + 1))
-    (hWne : (Polynomial.derivative' (R := F)).wronskian (powerOmit d c u a) ≠ 0) :
-    ((Polynomial.derivative' (R := F)).wronskian (powerOmit d c u a)).natDegree +
+    (hWne : wronskian (Polynomial.derivative' (R := F)) (powerOmit d c u a) ≠ 0) :
+    (wronskian (Polynomial.derivative' (R := F)) (powerOmit d c u a)).natDegree +
         m * (m - 1) / 2 ≤ d * ∑ j : Fin m, (u (a.succAbove j)).natDegree := by
   classical
   let M := (Polynomial.derivative' (R := F)).wronskianMatrix (powerOmit d c u a)
   let Pσ : Equiv.Perm (Fin m) → F[X] := fun σ =>
     ((Equiv.Perm.sign σ : ℤ) : F[X]) * ∏ j : Fin m, M (σ j) j
   let S : Finset (Equiv.Perm (Fin m)) := univ.filter fun σ => Pσ σ ≠ 0
-  have hWeq : (Polynomial.derivative' (R := F)).wronskian (powerOmit d c u a) = ∑ σ ∈ S, Pσ σ := by
+  have hWeq : wronskian (Polynomial.derivative' (R := F)) (powerOmit d c u a) = ∑ σ ∈ S, Pσ σ := by
     change M.det = _
     rw [Matrix.det_apply', sum_filter]
     refine sum_congr rfl fun σ _ => ?_
@@ -507,7 +507,7 @@ theorem natDegree_wronskian_powerOmit_add_le {F : Type*} [CommRing F] {m d : ℕ
     rw [hempty, sum_empty] at hWeq
     exact hWne hWeq
   obtain ⟨σ₀, hσ₀⟩ := hSnonempty
-  have hsum_le : ((Polynomial.derivative' (R := F)).wronskian (powerOmit d c u a)).natDegree ≤
+  have hsum_le : (wronskian (Polynomial.derivative' (R := F)) (powerOmit d c u a)).natDegree ≤
       (d * ∑ j : Fin m, (u (a.succAbove j)).natDegree) - m * (m - 1) / 2 := by
     rw [hWeq]
     refine Polynomial.natDegree_sum_le_of_forall_le _ _ fun σ hσ => ?_
@@ -574,7 +574,7 @@ theorem newmanSlaterWronskian_impossible {F : Type*} [Field F] {m d D : ℕ}
       exact this.trans ((le_max_right _ _).trans hd)
   obtain ⟨a, -, ha_max⟩ := exists_max_image univ (fun j : Fin (m + 1) => (u j).natDegree)
     univ_nonempty
-  set W : F[X] := (Polynomial.derivative' (R := F)).wronskian (powerOmit d c u a)
+  set W : F[X] := wronskian (Polynomial.derivative' (R := F)) (powerOmit d c u a)
   have hW0 : W ≠ 0 := wronskian_ne_zero_of_natDegree_le (powerOmit d c u a) (hmin a)
     (fun i => (Polynomial.natDegree_C_mul_le _ _).trans <|
       Polynomial.natDegree_pow_le.trans (Nat.mul_le_mul_left d (hD _))) hchar

@@ -82,7 +82,7 @@ The word-level experiment deviates from FIPS 203 byte strings in the following d
 * `Cslib.Crypto.MLKEM.mlkemGSample`: the lazy sampler of `G`, a uniform key and uniform coins.
 * `Cslib.Crypto.MLKEM.mlkemWordRO`, `Cslib.Crypto.MLKEM.mlkemKeyGenWord`,
   `Cslib.Crypto.MLKEM.mlkemEncapsWord`, `Cslib.Crypto.MLKEM.mlkemDecapsWord`,
-  `Cslib.Crypto.MLKEM.mlkemCcaWordOracle`: the word-level transform and its oracles.
+  `Cslib.Crypto.MLKEM.mlkemCcaFunctionOracle`: the word-level transform and its oracles.
 * `Cslib.Crypto.MLKEM.mlkemRomIndCcaGameWord`, `Cslib.Crypto.MLKEM.MLKEMROMINDCCA`: the word-level
   ROM IND-CCA2 experiment and security notion.
 * `Cslib.Crypto.MLKEM.mlkemToFoWordHandler`, `Cslib.Crypto.MLKEM.mlkemToFoWordAdversary`: the
@@ -102,7 +102,8 @@ The word-level experiment deviates from FIPS 203 byte strings in the following d
 * `Cslib.Crypto.MLKEM.eval_mlkemRomIndCcaGameWord_eq`: the word game is the typed game played by
   the saved-coin replay.
 * `Cslib.Crypto.MLKEM.represents_mlkemRo_G`, `Cslib.Crypto.MLKEM.represents_mlkemRo_J`: one call of
-  the typed lazy oracles `G`, `J` represents the word oracle `mlkemWordRO` at the canonical word.
+  the typed lazy oracles `G`, `J` represents the function oracle `mlkemWordRO` at the canonical
+  word.
 
 ## References
 
@@ -237,7 +238,7 @@ of length `coinLen n`. -/
 
 /-- Run a word program against `mlkemWordRO`. -/
 @[expose] noncomputable def withMLKEMRO (P : WordPKE) (hkLen seedLen keyLen : ℕ → ℕ) (n : ℕ)
-    {α : Type} (prog : WordOracleComp MLKEMWordRO α) : StateT WCache ProbComp α :=
+    {α : Type} (prog : FunctionOracleComp MLKEMWordRO α) : StateT WCache ProbComp α :=
   OracleComp.interpret
     (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
       (mlkemWordRO P hkLen seedLen keyLen n)) prog
@@ -255,7 +256,7 @@ of length `coinLen n`. -/
 outputs `(Enc(pk, m; r), K)`. -/
 @[expose] noncomputable def mlkemEncapsWord (P : WordPKE) (H : ℕ → List Bool → List Bool)
     (keyLen : ℕ → ℕ) (n : ℕ) (pk : List Bool) :
-    WordOracleComp MLKEMWordRO (List Bool × List Bool) := do
+    FunctionOracleComp MLKEMWordRO (List Bool × List Bool) := do
   let m ← ProbOracleComp.sample (BitString.sampleList (P.msgLen n))
   let w ← ProbOracleComp.query (spec := fun _ : MLKEMWordRO × List Bool => List Bool)
     (.G, encMLKEMPair (m, H n pk))
@@ -268,7 +269,7 @@ via `J(z, c)`. -/
 @[expose] noncomputable def mlkemDecapsWord (P : WordPKE) (keyLen : ℕ → ℕ) (n : ℕ)
     (dk : MLKEMTransform.DecapsKey (List Bool) (List Bool) (List Bool) (List Bool))
     (c : List Bool) :
-    WordOracleComp MLKEMWordRO (Option (List Bool)) :=
+    FunctionOracleComp MLKEMWordRO (Option (List Bool)) :=
   if c.length ≤ P.ctLen n then
     match (P.toExplicitCoin n).dec dk.sk c with
     | none =>
@@ -290,8 +291,8 @@ via `J(z, c)`. -/
 /-- Adversary oracle handler in `mlkemRomIndCcaGameWord`: `G` and `J` are `mlkemWordRO`, and
 decapsulation answers the challenge ciphertext `cStar` with `[]` and any other word with the
 `encSilentOption` encoding of `mlkemDecapsWord`. -/
-@[expose] noncomputable def mlkemCcaWordOracle (P : WordPKE) (hkLen seedLen keyLen : ℕ → ℕ) (n : ℕ)
-    (dk : MLKEMTransform.DecapsKey (List Bool) (List Bool) (List Bool) (List Bool))
+@[expose] noncomputable def mlkemCcaFunctionOracle (P : WordPKE) (hkLen seedLen keyLen : ℕ → ℕ)
+    (n : ℕ) (dk : MLKEMTransform.DecapsKey (List Bool) (List Bool) (List Bool) (List Bool))
     (cStar : List Bool) (request : MLKEMWordOp × List Bool) :
     StateT WCache ProbComp (List Bool) :=
   match request with
@@ -304,11 +305,11 @@ decapsulation answers the challenge ciphertext `cStar` with `[]` and any other w
 
 /-- **The word-level ROM IND-CCA2 experiment for `MLKEMTransform`**: the KEM game of
 [HofheinzHoevelmannsKiltz2017], §2.2, Definition 2.4 and Figure 4, with the oracles `G` and `J`
-of `mlkemWordRO`, the punctured decapsulation oracle `mlkemCcaWordOracle`, and challenge
+of `mlkemWordRO`, the punctured decapsulation oracle `mlkemCcaFunctionOracle`, and challenge
 `encKEMChallenge (pk, K_b, c*)` where `K_false` is the encapsulated key and `K_true` is uniform.
 See the module docstring for the word-level model boundary. -/
 @[expose] noncomputable def mlkemRomIndCcaGameWord (P : WordPKE) (H : ℕ → List Bool → List Bool)
-    (hkLen seedLen keyLen : ℕ → ℕ) (A : ℕ → List Bool → WordOracleComp MLKEMWordOp Bool)
+    (hkLen seedLen keyLen : ℕ → ℕ) (A : ℕ → List Bool → FunctionOracleComp MLKEMWordOp Bool)
     (b : Bool) (n : ℕ) : ProbComp Bool := do
   let (pk, dk) ← mlkemKeyGenWord P seedLen H n
   let ((cStar, kReal), st) ← (withMLKEMRO P hkLen seedLen keyLen n
@@ -316,7 +317,7 @@ See the module docstring for the word-level model boundary. -/
   let kRand ← BitString.sampleList (keyLen n)
   let (guess, _) ← (OracleComp.interpret
     (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-      (mlkemCcaWordOracle P hkLen seedLen keyLen n dk cStar))
+      (mlkemCcaFunctionOracle P hkLen seedLen keyLen n dk cStar))
     (A n (Encryption.encKEMChallenge (pk, if b then kRand else kReal, cStar)))).run st
   return guess
 
@@ -341,7 +342,7 @@ a `G` query `(m, h)` with `h = H(pk)` is answered from the FO oracles `G(m)` and
 `mlkemWordRO`, and decapsulation from the FO decapsulation oracle. -/
 @[expose] noncomputable def mlkemToFoWordHandler (P : WordPKE) (H : ℕ → List Bool → List Bool)
     (hkLen seedLen keyLen : ℕ → ℕ) (caller : ℕ × List Bool) (request : MLKEMWordOp × List Bool)
-    (st : WCache) : WordOracleComp CCAOp (List Bool × WCache) :=
+    (st : WCache) : FunctionOracleComp CCAOp (List Bool × WCache) :=
   let n := caller.1
   let pk := (mlkemChallengeDecoder.decode caller.2).1
   match request with
@@ -363,8 +364,8 @@ a `G` query `(m, h)` with `h = H(pk)` is answered from the FO oracles `G(m)` and
 
 /-- `CCAOp` adversary wrapping an `MLKEMWordOp` adversary via `mlkemToFoWordHandler`. -/
 @[expose] noncomputable def mlkemToFoWordAdversary (P : WordPKE) (H : ℕ → List Bool → List Bool)
-    (hkLen seedLen keyLen : ℕ → ℕ) (A : ℕ → List Bool → WordOracleComp MLKEMWordOp Bool) :
-    ℕ → List Bool → WordOracleComp CCAOp Bool := fun n ch => do
+    (hkLen seedLen keyLen : ℕ → ℕ) (A : ℕ → List Bool → FunctionOracleComp MLKEMWordOp Bool) :
+    ℕ → List Bool → FunctionOracleComp CCAOp Bool := fun n ch => do
   let res ← (OracleComp.interpret
     (OracleComp.sumHandler (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
       (mlkemToFoWordHandler P H hkLen seedLen keyLen (n, ch))) (A n ch)).run {}
@@ -527,7 +528,7 @@ theorem isOraclePPT_mlkemToFoWordAdversary {P : WordPKE} (hP : P.IsEfficient)
     (hhk : ComputableInPolyTime hkLen encUnary encUnary)
     (hseed : ComputableInPolyTime seedLen encUnary encUnary)
     (hkey : ComputableInPolyTime keyLen encUnary encUnary)
-    {A : ℕ → List Bool → WordOracleComp MLKEMWordOp Bool} (hA : IsOraclePPT encBool A) :
+    {A : ℕ → List Bool → FunctionOracleComp MLKEMWordOp Bool} (hA : IsOraclePPT encBool A) :
     IsOraclePPT encBool (mlkemToFoWordAdversary P H hkLen seedLen keyLen A) := by
   have ⟨_, hcoinLen, _, _, hencDet, _⟩ := hP
   have := mlkemPairDecoder.computableInPolyTime
@@ -673,7 +674,7 @@ theorem mlkemSavedCoinAdversary_queryBounds (P : WordPKE) (hkLen seedLen keyLen 
 arbitrary represented handlers (`RandomOracle.Represents`), on every challenge word of
 `WordPKE.challengeWords`. -/
 @[expose] def MLKEMReplays (P : WordPKE) (hkLen seedLen keyLen : ℕ → ℕ) (n : ℕ)
-    (A : ℕ → List Bool → WordOracleComp MLKEMWordOp Bool) {k : ℕ} {Control : Type}
+    (A : ℕ → List Bool → FunctionOracleComp MLKEMWordOp Bool) {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control MLKEMWordOp) (c d keyC keyD : ℕ) : Prop :=
   ∀ (pk : List Bool) (ct : P.Ciphertext n) (key : BitString (keyLen n)),
     (Encryption.encKEMChallenge (pk, List.ofFn key, ct.val), ()) ∈
@@ -730,7 +731,7 @@ private theorem run_runCoins_mlkemTypedQuery {P : WordPKE} {hkLen seedLen keyLen
 theorem exists_mlkemSavedCoins {P : WordPKE} (hP : P.IsEfficient)
     {keyLen : ℕ → ℕ} (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
     (hkLen seedLen : ℕ → ℕ)
-    {A : ℕ → List Bool → WordOracleComp MLKEMWordOp Bool} (hA : IsOraclePPT encBool A) :
+    {A : ℕ → List Bool → FunctionOracleComp MLKEMWordOp Bool} (hA : IsOraclePPT encBool A) :
     ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
       (machine : _root_.Turing.MultiTapePTM k Bool Control MLKEMWordOp) (c d keyC keyD : ℕ),
       ∀ n, MLKEMReplays P hkLen seedLen keyLen n A machine c d keyC keyD := by
@@ -770,8 +771,8 @@ private theorem eval_mlkemGSample_eq_bind :
   simp [mlkemGSample, BitString.eval_sampleList, BitString.uniformList_eq_map_ofFn, pmf_norm,
     _root_.PMF.map]
 
-/-- One `G` call: the typed lazy oracle at `(m, h)` represents the word oracle `mlkemWordRO` at the
-canonical word `encMLKEMPair (m, h)`, replies read as `encMLKEMPair (K, r)`. -/
+/-- One `G` call: the typed lazy oracle at `(m, h)` represents the function oracle `mlkemWordRO` at
+the canonical word `encMLKEMPair (m, h)`, replies read as `encMLKEMPair (K, r)`. -/
 theorem represents_mlkemRo_G
     (dk' : MLKEMTransform.DecapsKey (List Bool) (List Bool) (BitString (hkLen n))
       (BitString (seedLen n)))
@@ -796,8 +797,8 @@ theorem represents_mlkemRo_G
     (fun kr => (List.ofFn kr.1, List.ofFn kr.2)) (fun _ => rfl) (fun _ _ => rfl) _ _ hd
     (m, h)).map_right (g := encMLKEMPair)
 
-/-- One `J` call: the typed lazy oracle at `(z, c)` represents the word oracle `mlkemWordRO` at the
-canonical word `encMLKEMPair (z, c)`, replies read by `List.ofFn`. -/
+/-- One `J` call: the typed lazy oracle at `(z, c)` represents the function oracle `mlkemWordRO` at
+the canonical word `encMLKEMPair (z, c)`, replies read by `List.ofFn`. -/
 theorem represents_mlkemRo_J
     (dk' : MLKEMTransform.DecapsKey (List Bool) (List Bool) (BitString (hkLen n))
       (BitString (seedLen n)))
@@ -938,12 +939,12 @@ private theorem represents_mlkemTypedQuery_decaps (pk sk : List Bool)
         (mlkemRoHandler (P.finitePKE n) (ProbComp.uniform (BitString (keyLen n)))
           { sk := sk, pk := pk, pkHash := pkHash, seed := z } cStar)
         (mlkemTypedQuery P hkLen seedLen keyLen n .decaps w))
-      (mlkemCcaWordOracle P hkLen seedLen keyLen n
+      (mlkemCcaFunctionOracle P hkLen seedLen keyLen n
         { sk := sk, pk := pk, pkHash := List.ofFn pkHash, seed := List.ofFn z }
         cStar.val (.decaps, w)) := by
   let dk' : MLKEMTransform.DecapsKey (List Bool) (List Bool) (BitString (hkLen n))
       (BitString (seedLen n)) := { sk := sk, pk := pk, pkHash := pkHash, seed := z }
-  simp only [mlkemTypedQuery, mlkemCcaWordOracle]
+  simp only [mlkemTypedQuery, mlkemCcaFunctionOracle]
   -- Reject words longer than `ctLen n` before invoking `mlkemDecapsWord`.
   by_cases hw : w.length ≤ P.ctLen n
   swap
@@ -975,7 +976,7 @@ private theorem represents_mlkemTypedQuery_decaps (pk sk : List Bool)
       OracleComp.interpret_query, ProbOracleComp.interpret_query, mlkemRoHandler, id_eq] using
       represents_mlkemDecaps_some P hkLen seedLen keyLen n dk' hfit cStar w hw m
 
-private theorem represents_mlkemCcaWordOracle (pk sk : List Bool)
+private theorem represents_mlkemCcaFunctionOracle (pk sk : List Bool)
     (hfit : ∀ m r, m.length = P.msgLen n → r.length = P.coinLen n →
       (P.encDet n pk m r).length ≤ P.ctLen n)
     (pkHash : BitString (hkLen n)) (z : BitString (seedLen n)) (cStar : P.Ciphertext n)
@@ -985,7 +986,7 @@ private theorem represents_mlkemCcaWordOracle (pk sk : List Bool)
         (mlkemRoHandler (P.finitePKE n) (ProbComp.uniform (BitString (keyLen n)))
           { sk := sk, pk := pk, pkHash := pkHash, seed := z } cStar)
         (mlkemTypedQuery P hkLen seedLen keyLen n op w))
-      (mlkemCcaWordOracle P hkLen seedLen keyLen n
+      (mlkemCcaFunctionOracle P hkLen seedLen keyLen n
         { sk := sk, pk := pk, pkHash := List.ofFn pkHash, seed := List.ofFn z }
         cStar.val (op, w)) := by
   cases op
@@ -1029,7 +1030,7 @@ private theorem eval_withMLKEMRO_encaps {H : ℕ → List Bool → List Bool}
 saved-coin adversary `mlkemSavedCoinAdversary`. -/
 theorem eval_mlkemRomIndCcaGameWord_eq {H : ℕ → List Bool → List Bool}
     (hfit : P.CiphertextFits) (hHlen : ∀ n pk, (H n pk).length = hkLen n)
-    {A : ℕ → List Bool → WordOracleComp MLKEMWordOp Bool} {k : ℕ} {Control : Type}
+    {A : ℕ → List Bool → FunctionOracleComp MLKEMWordOp Bool} {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control MLKEMWordOp) (c d keyC keyD : ℕ)
     (hreplay : MLKEMReplays P hkLen seedLen keyLen n A machine c d keyC keyD) (b : Bool) :
     ProbComp.eval (mlkemRomIndCcaGameWord P H hkLen seedLen keyLen A b n) =
@@ -1061,11 +1062,11 @@ theorem eval_mlkemRomIndCcaGameWord_eq {H : ℕ → List Bool → List Bool}
     (mlkemRoHandler (P.finitePKE n) (ProbComp.uniform (BitString (keyLen n)))
       { sk := sk, pk := pk, pkHash := BitString.ofList (hkLen n) (H n pk), seed := z }
       (P.toCiphertext n (P.encDet n pk (List.ofFn mStar) (List.ofFn rStar))))
-    (mlkemCcaWordOracle P hkLen seedLen keyLen n
+    (mlkemCcaFunctionOracle P hkLen seedLen keyLen n
       { sk := sk, pk := pk, pkHash := List.ofFn (BitString.ofList (hkLen n) (H n pk)),
         seed := List.ofFn z }
       (P.toCiphertext n (P.encDet n pk (List.ofFn mStar) (List.ofFn rStar))).val)
-    (represents_mlkemCcaWordOracle P hkLen seedLen keyLen n pk sk hfit' _ z _)
+    (represents_mlkemCcaFunctionOracle P hkLen seedLen keyLen n pk sk hfit' _ z _)
     { gCache := [((mStar, BitString.ofList (hkLen n) (H n pk)), (kReal, rStar))], jCache := [] }
   rw [hct, hHpk, apply_ite List.ofFn] at hrep
   rw [hrep, PMF.bind_bind]
