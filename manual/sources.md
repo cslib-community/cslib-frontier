@@ -2742,6 +2742,15 @@ DOI: [10.1145/375827.375847](https://doi.org/10.1145/375827.375847).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
 Cited in [SpanningForestAndPRAM.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/SpanningForestAndPRAM.lean) as context for the intermediate `O(log n)`-round parallel pointer-jumping forest-flattening step (Chong–Han–Lam's `O(log n)`-time `EREW` PRAM optimal MST algorithm is not formalized there).
 
+<a id="choukumarsolomon2019"></a>
+## choukumarsolomon2019
+
+Chi-Ning Chou, Mrinal Kumar and Noam Solomon.
+"Closure Results for Polynomial Factorization."
+*Theory of Computing* 15(13), 1–34, 2019; preliminary version arXiv:1803.05933 (bibliography key `ChouKumarSolomon2019`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or page locators are claimed.
+Cited in [SigmaPiCombinators.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Factorization/SigmaPiCombinators.lean) as background for constant-depth `ΣΠ` interpolation, homogenization, and Hasse-derivative combinators supporting polynomial factorization closure.
+
 <a id="christensensinclair1987"></a>
 ## christensensinclair1987
 
