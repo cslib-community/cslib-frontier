@@ -11755,6 +11755,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.D
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Transvection
 public import CslibFrontier.Computability.Complexity.Classes.BPP.PolyDesignNW
 public import CslibFrontier.Computability.Complexity.FineGrained.SparseParitySchedule
+public import CslibFrontier.Computability.Circuit.Arithmetic.Factorization.SymmetricRootFormula
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.AaronsonKuperberg
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript.Replay
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Certificate.History
