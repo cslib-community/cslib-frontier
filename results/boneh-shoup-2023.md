@@ -315,7 +315,6 @@ Printed pp. 215–251 (PDF pp. 231–267); tracked in [#5801](https://github.com
 | Ex. 6.17, Broken domain-extension ideas for deterministic MACs | Exercise | 250 / 266 | **Not reusable.** Pedagogical homework drill refuting three naive MAC-doubling constructions (`S(k,a₁)‖S(k,a₂)`, `S(k,a₁)⊕S(k,a₂)`, etc.) with no reusable theorem. |
 | Ex. 6.18, Integrity for database records | Exercise | 250 / 266 | **Not reusable.** Informal systems-design exercise asking how to tag records with indices/totals to prevent database deletion or duplication; no formal attack game. |
 | Ex. 6.19, Byte-by-byte MAC verification timing attack | Exercise | 250 / 266 | **Not reusable.** Implementation-level timing side-channel exercise outside the mathematical MAC attack-game model. |
-| Birthday-scale lower bound for the encrypted MAC after Thm. 6.5 | Result | 232 / 248 | **Bounded-block word step.** [EncryptedBirthday.lean](../CslibFrontier/Crypto/Computational/MAC/EncryptedBirthday.lean) proves at least 1/8 fresh-message success in at most floor(sqrt(2^d)) + 1 signing queries for a d-bit digest with at least sixteen values, an alphabet at least as large as the digest space, and a cap of at least three blocks. The outer evaluator is injective on digests. The strict oracle-PPT certificate uses the unary sample count, block width, and reply limit. |
 
 ## Chapter 7: Message integrity from universal hashing
 
