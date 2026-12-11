@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PolyTime.GreedySlotScore
 public import CslibFrontier.Foundations.Combinatorics.PacketPacking
-import CslibFrontier.Foundations.Data.List.Fold
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFn
+import Mathlib.Data.List.Fold
 
 /-!
 # Native packet packing algorithm and semantic correctness (Lemma D.3)
@@ -205,7 +205,8 @@ theorem labelStep_toWords (hK : r ^ a ≤ m)
   rcases s with v | w
   · simp only [slotPair, toWords] at hw
     cases hv : assigned.1 v <;>
-      simp only [labelStep, slotPair, toWords, readSlotSchedule_false_partialScheduleListOfFin, hv,
+      simp only [labelStep, slotPair, toWords, readSlotSchedule_false,
+        getD_partialScheduleListOfFin, hv,
         Option.map_some, Option.map_none, Option.isSome_some, Option.isSome_none,
         Bool.false_eq_true, ↓reduceIte, greedyLabelStepBy, bestLabel, hcap, hw,
         updateSlotSchedules_false]
@@ -216,7 +217,8 @@ theorem labelStep_toWords (hK : r ^ a ≤ m)
       hset jStar assigned.1 v]
   · simp only [slotPair, toWords] at hw
     cases hw' : assigned.2 w <;>
-      simp only [labelStep, slotPair, toWords, readSlotSchedule_true_partialScheduleListOfFin, hw',
+      simp only [labelStep, slotPair, toWords, readSlotSchedule_true,
+        getD_partialScheduleListOfFin, hw',
         Option.map_some, Option.map_none, Option.isSome_some, Option.isSome_none,
         Bool.false_eq_true, ↓reduceIte, greedyLabelStepBy, bestLabel, hcap, hw,
         updateSlotSchedules_true]
@@ -381,9 +383,9 @@ private theorem classIndices_eq [NeZero r] :
 /-- The largest class size. -/
 private theorem maxLoadOf_eq :
     maxLoadOf (List.ofFn (classIndex rowOf colOf ρ κ)) = maxLoad rowOf colOf ρ κ := by
-  rw [maxLoadOf, List.foldl_max_eq, maxLoad, Finset.sup_def, Fin.univ_val_map, Multiset.sup_coe,
+  rw [maxLoadOf, List.foldl_eq_foldr, maxLoad, Finset.sup_def, Fin.univ_val_map, Multiset.sup_coe,
     List.map_ofFn]
-  simp only [Function.comp_def, Nat.zero_max, Nat.bot_eq_zero]
+  simp only [Function.comp_def, Nat.bot_eq_zero]
 
 /-- The slots. -/
 private theorem slotOf_eq (e : Fin m) :

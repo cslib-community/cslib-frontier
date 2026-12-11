@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Bounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import CslibFrontier.Foundations.Combinatorics.GreedySchedules
@@ -290,6 +289,11 @@ theorem scoreDenom_pos (numEdges n Q : ℕ) {r : ℕ} (hr : 1 ≤ r) (C : ℕ) :
       List.replicate N none := by
   simp only [partialScheduleListOfFin, Option.map_none, List.ofFn_const]
 
+theorem getD_partialScheduleListOfFin {N Q r : ℕ}
+    (assigned : Fin N → Option (Fin Q → Fin r)) (i : Fin N) :
+    (partialScheduleListOfFin assigned).getD i.val none = (assigned i).map scheduleToWord :=
+  List.getD_ofFn _ i none
+
 private theorem clearedPartialCollision_le {α : Type*} [DecidableEq α] (cardL : ℕ)
     (assigned : List (Option α)) (i j : ℕ) :
     clearedPartialCollision cardL assigned i j ≤ cardL + 1 := by
@@ -378,8 +382,7 @@ theorem clearedPartialCollision_eq_mul_partialCollision {N Q r : ℕ} (hr : 1 �
   have hcard : Fintype.card (Fin Q → Fin r) = r ^ Q := by
     simp only [Fintype.card_fun, Fintype.card_fin]
   have hK0 : ((r ^ Q : ℕ) : ℚ) ≠ 0 := by exact_mod_cast (Nat.pow_pos hr).ne'
-  have hget (u : Fin N) : (partialScheduleListOfFin assigned).getD u.val none =
-      (assigned u).map scheduleToWord := List.getD_ofFn _ u none
+  have hget (u : Fin N) := getD_partialScheduleListOfFin assigned u
   by_cases hij : i = j
   · subst j; simp only [clearedPartialCollision, ↓reduceIte, partialCollision, mul_one]
   · have hij_val : i.val ≠ j.val := fun h => hij (Fin.ext h)

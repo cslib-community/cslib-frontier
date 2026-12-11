@@ -267,7 +267,7 @@ theorem greedySchedulePass_eq_greedyLabelPass {E m n Q r : ℕ} (hr : 1 ≤ r)
     cases s with
     | inl v =>
       cases hv : a.1 v <;>
-        simp only [Sum.elim_inl, readSlotSchedule_false_partialScheduleListOfFin, hv,
+        simp only [Sum.elim_inl, readSlotSchedule_false, getD_partialScheduleListOfFin, hv,
           Option.map_none, Option.map_some, Option.isSome_none, Option.isSome_some,
           Bool.false_eq_true, ↓reduceIte, Option.elim_none, Option.elim_some,
           greedyLabelStep, updateSlotSchedules_false]
@@ -276,7 +276,7 @@ theorem greedySchedulePass_eq_greedyLabelPass {E m n Q r : ℕ} (hr : 1 ≤ r)
         streamBestSlotLabel_false_eq_bestVariableLabel hr edge a.1 a.2 C v]
     | inr f =>
       cases hf : a.2 f <;>
-        simp only [Sum.elim_inr, readSlotSchedule_true_partialScheduleListOfFin, hf,
+        simp only [Sum.elim_inr, readSlotSchedule_true, getD_partialScheduleListOfFin, hf,
           Option.map_none, Option.map_some, Option.isSome_none, Option.isSome_some,
           Bool.false_eq_true, ↓reduceIte, Option.elim_none, Option.elim_some,
           greedyLabelStep, updateSlotSchedules_true]

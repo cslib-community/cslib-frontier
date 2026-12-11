@@ -23,9 +23,9 @@ Stage-3 streaming group-sum accumulator over `2 ^ d` local Boolean assignments (
 and shared accumulator-step certificate machinery for
 `CslibFrontier.Computability.PolyTime.CommonCountingAccum`:
 
-* `initJetStateCertificate`, `accumStepBodyCertificate`, `computableInO_snd_indexFold_polyOverhead`,
-  `exists_cert_of_polySpace`, `computableInPolySpace_of_inO`: shared certificate and workspace
-  combinators used by both `streamGroupJetSum` and `streamOuterJetAccum`.
+* `initJetStateCertificate`, `accumStepBodyCertificate`, `hasPolySpace_accumStepBodyCertificate`,
+  `exists_accumStepBodyCertificate_time_le`: shared accumulator-step certificate combinators used
+  by both `streamGroupJetSum` and `streamOuterJetAccum`.
 * `groupSumBody`, `streamGroupJetSumPrefix`, `streamGroupJetSum`, `groupJetSumCertificate`:
   streaming `2 ^ d` group sum with prefix bit-length bounds, fixed-denominator clearing
   (`cast_streamGroupJetSum_cleared`), cross-group factorization
@@ -44,53 +44,7 @@ namespace Cslib.CommonCountingAccum
 
 open Cslib.BitString Cslib.GenericRAM Turing.MultiTapeTM
 
-/-! ### 1. Shared `PolySpace` and `AccumStep` certificate helpers -/
-
-section SharedHelpers
-
-/-- Convert a plain `ComputableInPolySpace` proof into a `NativeCertificate` with `HasPolySpace`. -/
-theorem exists_cert_of_polySpace {α β : Type} {ei : α ↪ List Bool} {eo : β ↪ List Bool}
-    {f : α → β} (h : ComputableInPolySpace f ei eo) :
-    ∃ c : NativeCertificate f ei eo, HasPolySpace c := by
-  obtain ⟨t, s, hs, hc, hl⟩ := h
-  exact ⟨⟨t, fun a => s (ei a).length, 1,
-    hc.mono (fun _ => by omega) (fun _ => by dsimp only; omega),
-    fun a => (hl a).trans (by dsimp only; omega)⟩,
-    .of_polynomiallyBounded (fun a => (ei a).length) hs⟩
-
-/-- Upgrade a `ComputableInO` bound with polynomial workspace `P` to `ComputableInPolySpace`. -/
-theorem computableInPolySpace_of_inO {α β : Type} {ei : α ↪ List Bool} {eo : β ↪ List Bool}
-    {f : α → β} {T P : α → ℕ} (hP : PolyBounded (fun x => (ei x).length) P)
-    (hc : ComputableInO f ei eo T P) : ComputableInPolySpace f ei eo := by
-  obtain ⟨c₀, d₀, hPb⟩ := hP.exists_le
-  obtain ⟨k, htm, hl⟩ := hc
-  let b (n : ℕ) := k * (c₀ * (n + 1) ^ d₀ + 1)
-  have hk (x : α) : k * (P x + 1) ≤ b (ei x).length :=
-    Nat.mul_le_mul_left k (Nat.add_le_add_right (hPb x) 1)
-  exact ⟨_, b, by dsimp only [b]; fun_prop, htm.mono (fun _ => le_rfl) hk,
-    fun x => (hl x).trans (hk x)⟩
-
-/-- Variant of `computableInO_snd_indexFold` when the callback time is bounded by an external
-per-step cost `R x` plus a polynomial overhead `c * (|state| + 1) ^ d` in the encoded loop state. -/
-theorem computableInO_snd_indexFold_polyOverhead {ι β : Type} {encIn : ι ↪ List Bool}
-    {encB : β ↪ List Bool} {count : ι → ℕ} {initial : ι → β} {body : ℕ × β → β}
-    (cn : NativeCertificate count encIn encNat) (ci : NativeCertificate initial encIn encB)
-    (cb : NativeCertificate body (encProd encNat encB) encB)
-    (hcn : cn.IsPolynomial) (hci : ci.IsPolynomial) (hcb : HasPolySpace cb)
-    {B : ι → ℕ} (hB_pb : PolyBounded (fun x => (encIn x).length) B)
-    (hB : ∀ x j, j ≤ count x → (encB (IndexFold.run body j (initial x)).2).length ≤ B x)
-    (R : ι → ℕ) (c d : ℕ)
-    (hR : ∀ x j, j ≤ count x →
-      cb.time (IndexFold.run body j (initial x)) ≤
-        R x + c * ((encProd encNat encB (IndexFold.run body j (initial x))).length + 1) ^ d) :
-    ∃ P : ι → ℕ, PolyBounded (fun x => (encIn x).length) P ∧
-      ComputableInO (fun x => (IndexFold.run body (count x) (initial x)).2) encIn encB
-        (fun x => (count x + 1) * (R x + P x)) P := by
-  let S_st : ι → ℕ := fun x => 2 * (encNat (count x)).length + 1 + B x
-  exact computableInO_snd_indexFold cn ci cb hcn hci hcb hB_pb hB R
-    (fun x => c * (S_st x + 1) ^ d) (by growth_poly) fun x j hj hst_len =>
-      (hR x j hj).trans (Nat.add_le_add_left
-        (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (Nat.add_le_add_right hst_len 1) d)) _)
+/-! ### 1. Shared `AccumStep` certificate helpers -/
 
 section AccumStep
 
@@ -98,7 +52,7 @@ variable {ι α ω ρ : Type} {encIn : ι ↪ List Bool} {encCtx : α ↪ List B
   {encΩ : ω ↪ List Bool} {encΡ : ρ ↪ List Bool}
 
 /-- Initial loop-state certificate pairing `((J, ℓ), ctx)` with `zeroJet J ℓ`. -/
-noncomputable def initJetStateCertificate {J ℓ : ι → ℕ} {ctx : ι → α}
+@[expose] noncomputable def initJetStateCertificate {J ℓ : ι → ℕ} {ctx : ι → α}
     (cJ : NativeCertificate J encIn encUnary) (cℓ : NativeCertificate ℓ encIn encUnary)
     (cctx : NativeCertificate ctx encIn encCtx) :
     NativeCertificate (fun x => (((J x, ℓ x), ctx x), zeroJet (J x) (ℓ x))) encIn
@@ -139,7 +93,7 @@ theorem applyAccumCombine_polyTime (combine : (ℕ × ℕ) → JetRows → ρ �
     (by polytime [encJetAccum, encJetWithDims])
 
 /-- Generic single-step `NativeCertificate` updating the `JetRows` accumulator component. -/
-noncomputable def accumStepBodyCertificate (combine : (ℕ × ℕ) → JetRows → ρ → JetRows)
+@[expose] noncomputable def accumStepBodyCertificate (combine : (ℕ × ℕ) → JetRows → ρ → JetRows)
     (hcomb : CombPoly combine encΡ) {cb_eval : α × ω → ρ}
     (ceval : NativeCertificate cb_eval (encProd encCtx encΩ) encΡ) :
     NativeCertificate
@@ -154,7 +108,7 @@ noncomputable def accumStepBodyCertificate (combine : (ℕ × ℕ) → JetRows �
         (ceval.comp (NativeCertificate.ofPolyTime prepareAccumEval_polyTime))))
 
 /-- `accumStepBodyCertificate` is polynomial when the evaluator certificate is polynomial. -/
-theorem accumStepBodyCertificate_isPolynomial (combine : (ℕ × ℕ) → JetRows → ρ → JetRows)
+private theorem accumStepBodyCertificate_isPolynomial (combine : (ℕ × ℕ) → JetRows → ρ → JetRows)
     (hcomb : CombPoly combine encΡ) {cb_eval : α × ω → ρ}
     {ceval : NativeCertificate cb_eval (encProd encCtx encΩ) encΡ} (hceval : ceval.IsPolynomial) :
     (accumStepBodyCertificate combine hcomb ceval).IsPolynomial :=
@@ -196,7 +150,7 @@ theorem exists_accumStepBodyCertificate_time_le (combine : (ℕ × ℕ) → JetR
   have hover_pb : PolyBounded (fun st => (encProd encΩ (encJetAccum encCtx) st).length)
       (fun st => 2 * (encProd encΩ (encJetAccum encCtx) st).length + cPrep.time st +
         cComb.time (st, cb_eval (st.2.1.2, st.1))) := by
-    growth_poly [polyBounded_length_of_hasPolySpace hcArg_sp]
+    growth_poly [NativeCertificate.polyBounded_length_of_space hcArg_sp]
   obtain ⟨c_b, d_b, hle⟩ := hover_pb.exists_le
   refine ⟨c_b, d_b, fun w dims ctx acc => ?_⟩
   have h := hle (w, (dims, ctx), acc)
@@ -207,8 +161,6 @@ theorem exists_accumStepBodyCertificate_time_le (combine : (ℕ × ℕ) → JetR
   dsimp only [Function.comp_def] at h ⊢; omega
 
 end AccumStep
-
-end SharedHelpers
 
 /-! ### 2. Streaming local-Boolean group sum (`streamGroupJetSum`) -/
 
@@ -322,7 +274,7 @@ noncomputable abbrev groupSumBodyCertificate {evalGroupProd : α × (ℕ × List
     (fun p acc y => addJet p.1 p.2 acc y) combineGroupAdd_polyTime cprod
 
 /-- Uniform `NativeCertificate` for `streamGroupJetSum`, built via `BooleanFold.certificate`. -/
-noncomputable def groupJetSumCertificate {J ℓ d : ι → ℕ} {ctx : ι → α}
+@[expose] noncomputable def groupJetSumCertificate {J ℓ d : ι → ℕ} {ctx : ι → α}
     {evalGroupProd : α × (ℕ × List Bool) → JetRows}
     (cJ : NativeCertificate J encIn encUnary) (cℓ : NativeCertificate ℓ encIn encUnary)
     (cd : NativeCertificate d encIn encUnary) (cctx : NativeCertificate ctx encIn encCtx)
@@ -349,7 +301,7 @@ private theorem groupJetSum_run_inO {J ℓ d : ι → ℕ} {ctx : ι → α}
       ComputableInO (fun x => streamGroupJetSum evalGroupProd (J x) (ℓ x) (d x) (ctx x))
         encIn encIntTable (fun x => (2 ^ d x + 1) * (R x + P x)) P := by
   obtain ⟨M_bits, hM_pb, hM_le⟩ := exists_natAbs_rowEntry_le_two_pow
-    (polyBounded_length_of_hasPolySpace hcprod_sp)
+    (NativeCertificate.polyBounded_length_of_space hcprod_sp)
     (L := fun x => 2 * (encCtx (ctx x)).length + 3 * d x + 2) (by growth_poly)
   let B_acc : ι → ℕ := fun x => J x * (2 * (ℓ x * (2 * ((d x + 1) + (M_bits x + 1)) + 3)) + 1)
   let B_inner : ι → ℕ := fun x =>
@@ -431,7 +383,7 @@ theorem computableInO_streamGroupJetSum {J ℓ d : ι → ℕ} {ctx : ι → α}
     fun x j hj => by
       simpa only [Nat.zero_mul, Nat.add_zero] using le_listMax (f := fun i => cv.time (runAt x i))
         (List.mem_range.mpr (Nat.lt_succ_of_le hj))
-  exact computableInPolySpace_of_inO hP_pb hcomp
+  exact NativeCertificate.computableInPolySpace ⟨_, _, hcomp⟩ hP_pb
 
 end GroupJetSum
 

@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.GenericRAM.Native.IndexFold
 public import CslibFrontier.Computability.PolyTime.GreedySlotScore.ClearedScore
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Ring
@@ -280,18 +279,11 @@ private theorem computableInPolyTime_coordProject :
 @[expose] def readSlotSchedule (slot : Bool × ℕ) (scheds : PartialSchedules) : Option (List ℕ) :=
   if slot.1 then scheds.facSched.getD slot.2 none else scheds.varSched.getD slot.2 none
 
-@[simp] theorem readSlotSchedule_false_partialScheduleListOfFin {n m Q r : ℕ}
-    (v : Fin n → Option (Fin Q → Fin r)) (f : Fin m → Option (Fin Q → Fin r)) (i : Fin n) :
-    readSlotSchedule (false, i.val) ⟨partialScheduleListOfFin v, partialScheduleListOfFin f⟩ =
-      (v i).map scheduleToWord := by
-  simp only [readSlotSchedule, Bool.false_eq_true, ↓reduceIte, partialScheduleListOfFin,
-    List.getD_ofFn]
+@[simp] theorem readSlotSchedule_false (v : ℕ) (scheds : PartialSchedules) :
+    readSlotSchedule (false, v) scheds = scheds.varSched.getD v none := rfl
 
-@[simp] theorem readSlotSchedule_true_partialScheduleListOfFin {n m Q r : ℕ}
-    (v : Fin n → Option (Fin Q → Fin r)) (f : Fin m → Option (Fin Q → Fin r)) (i : Fin m) :
-    readSlotSchedule (true, i.val) ⟨partialScheduleListOfFin v, partialScheduleListOfFin f⟩ =
-      (f i).map scheduleToWord := by
-  simp only [readSlotSchedule, ↓reduceIte, partialScheduleListOfFin, List.getD_ofFn]
+@[simp] theorem readSlotSchedule_true (f : ℕ) (scheds : PartialSchedules) :
+    readSlotSchedule (true, f) scheds = scheds.facSched.getD f none := rfl
 
 /-- Live accumulator for inner `IndexFold.run` candidate streaming over `j ∈ 0 .. r ^ Q - 1`. -/
 structure SlotSelectAcc where

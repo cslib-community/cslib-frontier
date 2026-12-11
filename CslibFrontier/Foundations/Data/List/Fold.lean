@@ -20,9 +20,8 @@ public import Mathlib.Data.List.Basic
   component and folds over the second.
 * `List.foldr_ite_eq_of_mem`: a chain of equality tests selects the branch of a contained tag,
   regardless of duplicates or fallback. Used by finite-control certificates.
-* `List.foldl_or_eq`, `List.foldl_min_add_eq`, `List.foldl_max_eq`: folding a disjunction is
-  `List.any`, folding a sum capped at `cap` caps the sum, and folding `max` equals `max` with
-  the right-folded maximum.
+* `List.foldl_or_eq`, `List.foldl_min_add_eq`: folding a disjunction is `List.any`, and folding a
+  sum capped at `cap` caps the sum.
 * `List.foldl_append_singleton_eq_append_map`: appending mapped elements to an initial prefix.
 
 ## References
@@ -100,11 +99,3 @@ theorem List.foldl_min_add_eq {α : Type*} (cap : ℕ) (f : α → ℕ) {b : ℕ
   | [], init => by simp
   | x :: xs, init => by
     rw [List.foldl_cons, foldl_and_eq_and_all, List.all_cons, Bool.and_assoc]
-
-/-- A running maximum over a list of natural numbers is the maximum of the initial value and the
-right-folded maximum of the list. -/
-theorem List.foldl_max_eq (l : List ℕ) (b : ℕ) :
-    l.foldl max b = max b (l.foldr max 0) := by
-  induction l generalizing b with
-  | nil => simp
-  | cons x l ih => rw [List.foldl_cons, ih, List.foldr_cons, max_assoc]

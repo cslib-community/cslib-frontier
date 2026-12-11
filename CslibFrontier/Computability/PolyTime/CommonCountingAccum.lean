@@ -216,7 +216,7 @@ noncomputable abbrev outerAccumBodyCertificate {evalRound : α × ℕ → ℤ ×
     (fun p acc wy => combineOuterRound p.1 p.2 acc wy) combineOuterRound_polyTime cround
 
 /-- Uniform `NativeCertificate` for `streamOuterJetAccum`, built via `IndexFold.certificate`. -/
-noncomputable def outerJetAccumCertificate {J ℓ T_rounds : ι → ℕ} {ctx : ι → α}
+@[expose] noncomputable def outerJetAccumCertificate {J ℓ T_rounds : ι → ℕ} {ctx : ι → α}
     {evalRound : α × ℕ → ℤ × List JetRows}
     (cJ : NativeCertificate J encIn encUnary) (cℓ : NativeCertificate ℓ encIn encUnary)
     (cT : NativeCertificate T_rounds encIn encNat) (cctx : NativeCertificate ctx encIn encCtx)
@@ -245,7 +245,8 @@ theorem computableInO_outerJetAccumCertificate {J ℓ T_rounds : ι → ℕ} {ct
   have h1 := ComputableInPolyTime.fst (encProd encUnary encUnary) encRoundOutput
   have h2 := ComputableInPolyTime.snd (encProd encUnary encUnary) encRoundOutput
   have hwp_pt := computableInPolyTime_weightedProdJet h1.fst' h1.snd' h2.fst' h2.snd'
-  obtain ⟨co, do_, hout_le⟩ := (polyBounded_length_of_hasPolySpace hcround_space).exists_le
+  obtain ⟨co, do_, hout_le⟩ :=
+    (NativeCertificate.polyBounded_length_of_space hcround_space).exists_le
   let inRoundLen : ι → ℕ := fun x =>
     2 * (encCtx (ctx x)).length + 1 * (encNat (T_rounds x)).length + 1
   let R_out : ι → ℕ := fun x => co * (inRoundLen x + 1) ^ do_
@@ -341,7 +342,7 @@ computable in polynomial space. -/
     hcround_space (fun x => listMax (fun i => cround.time (ctx x, i)) (List.range (T_rounds x + 1)))
     fun x idx hidx => le_listMax (f := fun i => cround.time (ctx x, i))
       (List.mem_range.mpr (Nat.lt_succ_of_le hidx))
-  exact computableInPolySpace_of_inO hP_pb hcomp
+  exact NativeCertificate.computableInPolySpace ⟨_, _, hcomp⟩ hP_pb
 
 end OuterJetAccum
 
