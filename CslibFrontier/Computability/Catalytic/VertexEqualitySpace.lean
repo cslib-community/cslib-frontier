@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Catalytic.ExcursionRecursion
-public import CslibFrontier.Computability.Catalytic.VertexEqualityNative
+import CslibFrontier.Computability.Catalytic.VertexEqualityNative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Context
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
@@ -38,8 +38,6 @@ recursion that stores the values takes `O(n h)`.
   Section 9.6, Lemma 9.9 (`lem:fp-catalytic`). That lemma works with short keys; the two-stage
   test and the certificate here are original to cslib-frontier.
 -/
-
-public section
 
 namespace Cslib.Catalytic
 
@@ -120,34 +118,18 @@ private theorem budget_sweep {α : Type} {enc : α ↪ List Bool} {Bs : α → �
       dsimp only at h₂ ⊢
       enc_len)
     (fun x i hi => hstate x i hi)
-  have hB : B ≼ Bs := by
-    obtain ⟨c₁, h₁⟩ := hb
-    obtain ⟨c₂, h₂⟩ := hacc.length_le
-    obtain ⟨c₃, h₃⟩ := hv.length_le
-    obtain ⟨c₄, h₄⟩ := (encSweep_top_budget hw).length_le
-    refine ⟨4 * c₁ + 4 * c₂ + 4 * c₃ + 4 * c₄ + 20, fun x => ?_⟩
-    have := h₁ x
-    have := h₂ x
-    have := h₃ x
-    have := h₄ x
-    dsimp only [B] at *
-    nlinarith
+  have hacc' := hacc.length_le
+  have hv' := hv.length_le
+  have htop' := (encSweep_top_budget hw).length_le
   have hw' := hw.length_le
   have hreg' := hreg.length_le
-  have hQ : (fun x => 4 * (encSweep (w x)).length + 2 * B x + (encList encNat (reg x)).length +
-      4) ≼ Bs := by
-    obtain ⟨c₁, h₁⟩ := hw'
-    obtain ⟨c₂, h₂⟩ := hB
-    obtain ⟨c₃, h₃⟩ := hreg'
-    refine ⟨4 * c₁ + 2 * c₂ + c₃ + 4, fun x => ?_⟩
-    have := h₁ x
-    have := h₂ x
-    have := h₃ x
-    dsimp only
-    nlinarith
-  exact (h.of_enc_eq fun _ => rfl).weaken
-    (((((((BigOLe.refl _).add (.refl _)).add (.refl _)).add hQ).add hB).add hw').add
-      hlist.length_le)
+  have hlist' := hlist.length_le
+  have hB : B ≼ Bs := by
+    dsimp only [B]
+    bigO
+  have hQ : (fun x => 4 * (encSweep (w x)).length + 2 * B x +
+      (encList encNat (reg x)).length + 4) ≼ Bs := by bigO
+  exact (h.of_enc_eq fun _ => rfl).weaken (by bigO)
 
 /-- The space of the passes of the two stages. -/
 private def VertexWidths.size (w : VertexWidths) : ℕ :=
@@ -257,14 +239,8 @@ private theorem length_encVertexMemory_le {B n : ℕ} (T : VertexCatState B n) :
   have h₃ := Nat.size_le.2 (ZMod.val_lt T₁.2)
   have h₄ := Nat.size_le.2 (ZMod.val_lt T₂.2)
   have h₅ : (encList encNat (VertexMemory.ofState (B := B) (n := n) (T₁, T₂, W)).table).length ≤
-      2 ^ innerAccBits B n * 3 := by
-    rw [length_encList]
-    refine (List.sum_map_le_length_mul (c := 3) fun x hx => ?_).trans_eq
-      (by simp [VertexMemory.ofState])
-    obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hx
-    have := Nat.size_le.2 ((ZMod.val_lt (W (i : ℕ))).trans_eq (pow_one 2).symm)
-    rw [length_encNat_eq_size]
-    omega
+      2 ^ innerAccBits B n * 3 :=
+    length_encList_residues_le (k := 1) (fun i : Fin (2 ^ innerAccBits B n) => W (i : ℕ))
   have hk₁ : 1 ≤ outerAccBits B n := by simp [outerAccBits]
   have hk₂ : 1 ≤ innerAccBits B n := by simp [innerAccBits]
   have h₆ : outerDigits B n ≤ outerDigits B n * outerAccBits B n := Nat.le_mul_of_pos_right _ hk₁
@@ -406,6 +382,90 @@ private def vertexProgram (n : α → ℕ) (leaf : κ × α → Option ℕ)
   loc := 0
   out q := branch ((decide (q.1.2 = 1), q.1.1), q.2)
 
+private theorem vertexProgram_computes {value : α → κ → ℕ} {height : α → κ → ℕ}
+    {Valid : α → κ → Prop}
+    (hvalid : ∀ a k b, Valid a k → leaf (k, a) = none → Valid a (enter ((b, k), a)) ∧
+      height a (enter ((b, k), a)) < height a k ∧ leave ((b, enter ((b, k), a)), a) = k)
+    (hvalue : ∀ a k, Valid a k → value a k < 2 ^ n a ∧ value a k = (leaf (k, a)).getD (branch
+      ((decide (value a (enter ((false, k), a)) = value a (enter ((true, k), a))), k), a))) :
+    (vertexProgram n leaf enter leave branch).Computes value height Valid
+      (fun a s => ∃ T : VertexCatState (n a) (n a), s = .ofState T) where
+  side := fun _ => rfl
+  leaf := fun {a k v} hk hl => by
+    have := (hvalue a k hk).2
+    change leaf (k, a) = some v at hl
+    simpa [hl] using this
+  valid := fun b hk hl => (hvalid _ _ b hk hl).1
+  height_lt := fun b hk hl => (hvalid _ _ b hk hl).2.1
+  leave := fun b hk hl => (hvalid _ _ b hk hl).2.2
+  step := fun {a k s} p l hk hs => by
+    obtain ⟨T, rfl⟩ := hs
+    exact ⟨_, congrArg Prod.fst (nativeVertexProc_step (n a) (n a) p (value a k) (T, l))⟩
+  run := fun {a k s} hk hl hs => by
+    obtain ⟨T, rfl⟩ := hs
+    change leaf (k, a) = none at hl
+    refine ⟨_, run_nativeVertexProc (n a) (n a) (hvalue a _ (hvalid a k false hk hl).1).1
+      (hvalue a _ (hvalid a k true hk hl).1).1 T 0, ?_⟩
+    rw [(hvalue a k hk).2, hl, Option.getD_none, zero_add]
+    change branch ((decide ((if _ then (1 : ZMod 2) else 0) = 1), k), a) = _
+    congr 3
+    by_cases h : value a (enter ((false, k), a)) = value a (enter ((true, k), a))
+    · simp [h]
+    · simp [h]
+
+private theorem vertexProgram_inSpace {S' : α → ℕ} (hSS : ∀ a, S a ≤ S' a)
+    (hlog : ∀ a, Nat.log2 (encA a).length ≤ S' a)
+    (hS : (fun a => vertexCatBits (n a) (n a)) ≼ S)
+    (hw : ComputableInSpace (fun a => vertexWidths (n a) (n a)) encA encVertexWidths S')
+    (hleaf : ComputableInSpace leaf (encProd encK encA) (encSilentOption encNat)
+      fun q => (encK q.1).length + S q.2)
+    (henter : ComputableInSpace enter (encProd (ExcursionRecursion.encEndpoint encK) encA) encK
+      fun q => (ExcursionRecursion.encEndpoint encK q.1).length + S q.2)
+    (hleave : ComputableInSpace leave (encProd (ExcursionRecursion.encEndpoint encK) encA) encK
+      fun q => (ExcursionRecursion.encEndpoint encK q.1).length + S q.2)
+    (hbranch : ComputableInSpace branch (encProd (ExcursionRecursion.encEndpoint encK) encA) encNat
+      fun q => (ExcursionRecursion.encEndpoint encK q.1).length + S q.2) :
+    (vertexProgram n leaf enter leave branch).InSpace encA encK encVertexMemory encNat S' where
+  leaf := hleaf.mono_le fun q => by have := hSS q.2; omega
+  enter := henter.mono_le fun q => by have := hSS q.2; omega
+  leave := hleave.mono_le fun q => by have := hSS q.2; omega
+  step := by
+    let Bs (q : ((Fin 64 × ℕ) × VertexMemory × ZMod 2) × α) : ℕ :=
+      (encProd (encProd (encFinite (Fin 64)) encNat) (encProd encVertexMemory
+        (encFinite (ZMod 2))) q.1).length + S' q.2
+    have hctx : CoversContext (encProd (encProd (encFinite (Fin 64)) encNat)
+        (encProd encVertexMemory (encFinite (ZMod 2)))) encA Bs :=
+      .of_le fun q => by have := hlog q.2; dsimp only [Bs]; omega
+    have hS' : (fun q : ((Fin 64 × ℕ) × VertexMemory × ZMod 2) × α => S' q.2) ≼ Bs :=
+      .of_le fun q => by dsimp only [Bs]; omega
+    have hreg := budget_registers hctx
+    have hw' := budget_ofInput hw hctx hS'
+    suffices hsize : (fun q : ((Fin 64 × ℕ) × VertexMemory × ZMod 2) × α =>
+        (vertexWidths (n q.2) (n q.2)).size) ≼ Bs from
+      budget_step (by space) (by space) hw' (by space) (by space) hsize
+    obtain ⟨c, hc⟩ := hS
+    obtain ⟨c₁, h₁⟩ := hw'.length_le
+    refine ⟨c₁ + 2 * c, fun q => ?_⟩
+    have h₂ := h₁ q
+    have h₃ := hc q.2
+    have h₄ := size_vertexWidths_le (n q.2) (n q.2)
+    have h₅ : c * (S q.2 + 1) ≤ c * (Bs q + 1) :=
+      Nat.mul_le_mul_left c (by have := hSS q.2; dsimp only [Bs]; omega)
+    dsimp only [VertexWidths.size] at h₂ h₃ ⊢
+    rw [Nat.add_mul, Nat.mul_assoc]
+    omega
+  out := by
+    let Bs (q : (κ × ZMod 2) × α) : ℕ := (encProd encK (encFinite (ZMod 2)) q.1).length + S' q.2
+    have hctx : CoversContext (encProd encK (encFinite (ZMod 2))) encA Bs :=
+      .of_le fun q => by have := hlog q.2; dsimp only [Bs]; omega
+    have hreg := budget_registers hctx
+    have harg := budget_prod (budget_finite (encC := encBool)
+      (fun l : ZMod 2 => decide (l = 1)) hreg.snd') hreg.fst'
+    have hS₁ : (fun q : (κ × ZMod 2) × α => S q.2) ≼ Bs :=
+      .of_le fun q => by have := hSS q.2; dsimp only [Bs]; omega
+    have hout := budget_let harg hbranch hctx hS₁
+    exact hout
+
 /-- **Nested catalytic vertex-equality tests in the space of a constant frame per level.** Let
 `value` be given at the leaves and, at an inner node, by a function `branch` of the cursor and of
 whether the values of the two endpoints are equal. Let the cursor move to an endpoint and back by
@@ -414,7 +474,7 @@ the space of their registers plus `S`, where `S` bounds the lengths of the curso
 `n` of bits. Then the value of a node of height `h` is computable within space `O(S + h + log N)`
 on inputs of length `N`. In the proof a suspended level keeps a phase and a bit, and the values of
 the endpoints are recomputed at every visit. -/
-theorem nestedVertexEq_inSpace {value : α → κ → ℕ} {height : α → κ → ℕ}
+public theorem nestedVertexEq_inSpace {value : α → κ → ℕ} {height : α → κ → ℕ}
     {Valid : α → κ → Prop} {k₀ : α → κ}
     (hn : ComputableInSpace n encA encNat S) (hnS : ∀ a, n a ≤ S a)
     (hk₀ : ComputableInSpace k₀ encA encK S)
@@ -441,69 +501,9 @@ theorem nestedVertexEq_inSpace {value : α → κ → ℕ} {height : α → κ �
   have hw := (vertexWidths_inSpace hn hn hS).mono_le hSS
   obtain ⟨c, hc⟩ := hS
   let R := vertexProgram n leaf enter leave branch
-  have hcomp : R.Computes value height Valid
-      (fun a s => ∃ T : VertexCatState (n a) (n a), s = .ofState T) := {
-    side := fun a => rfl
-    leaf := fun {a k v} hk hl => by
-      have := (hvalue a k hk).2
-      change leaf (k, a) = some v at hl
-      simpa [hl] using this
-    valid := fun b hk hl => (hvalid _ _ b hk hl).1
-    height_lt := fun b hk hl => (hvalid _ _ b hk hl).2.1
-    leave := fun b hk hl => (hvalid _ _ b hk hl).2.2
-    step := fun {a k s} p l hk hs => by
-      obtain ⟨T, rfl⟩ := hs
-      exact ⟨_, congrArg Prod.fst (nativeVertexProc_step (n a) (n a) p (value a k) (T, l))⟩
-    run := fun {a k s} hk hl hs => by
-      obtain ⟨T, rfl⟩ := hs
-      change leaf (k, a) = none at hl
-      refine ⟨_, run_nativeVertexProc (n a) (n a) (hvalue a _ (hvalid a k false hk hl).1).1
-        (hvalue a _ (hvalid a k true hk hl).1).1 T 0, ?_⟩
-      rw [(hvalue a k hk).2, hl, Option.getD_none, zero_add]
-      change branch ((decide ((if _ then (1 : ZMod 2) else 0) = 1), k), a) = _
-      congr 3
-      by_cases h : value a (enter ((false, k), a)) = value a (enter ((true, k), a))
-      · simp [h]
-      · simp [h] }
-  have hspace : R.InSpace encA encK encVertexMemory encNat S' := {
-    leaf := hleaf.mono_le fun q => by have := hSS q.2; omega
-    enter := henter.mono_le fun q => by have := hSS q.2; omega
-    leave := hleave.mono_le fun q => by have := hSS q.2; omega
-    step := by
-      let Bs (q : ((Fin 64 × ℕ) × VertexMemory × ZMod 2) × α) : ℕ :=
-        (encProd (encProd (encFinite (Fin 64)) encNat) (encProd encVertexMemory
-          (encFinite (ZMod 2))) q.1).length + S' q.2
-      have hctx : CoversContext (encProd (encProd (encFinite (Fin 64)) encNat)
-          (encProd encVertexMemory (encFinite (ZMod 2)))) encA Bs :=
-        .of_le fun q => by dsimp only [Bs, S']; omega
-      have hS' : (fun q : ((Fin 64 × ℕ) × VertexMemory × ZMod 2) × α => S' q.2) ≼ Bs :=
-        .of_le fun q => by dsimp only [Bs]; omega
-      have hreg := budget_registers hctx
-      have hw' := budget_ofInput hw hctx hS'
-      suffices hsize : (fun q : ((Fin 64 × ℕ) × VertexMemory × ZMod 2) × α =>
-          (vertexWidths (n q.2) (n q.2)).size) ≼ Bs from
-        budget_step (by space) (by space) hw' (by space) (by space) hsize
-      obtain ⟨c₁, h₁⟩ := hw'.length_le
-      refine ⟨c₁ + 2 * c, fun q => ?_⟩
-      have h₂ := h₁ q
-      have h₃ := hc q.2
-      have h₄ := size_vertexWidths_le (n q.2) (n q.2)
-      have h₅ : c * (S q.2 + 1) ≤ c * (Bs q + 1) :=
-        Nat.mul_le_mul_left c (by dsimp only [Bs, S']; omega)
-      dsimp only [VertexWidths.size] at h₂ h₃ ⊢
-      rw [Nat.add_mul, Nat.mul_assoc]
-      omega
-    out := by
-      let Bs (q : (κ × ZMod 2) × α) : ℕ := (encProd encK (encFinite (ZMod 2)) q.1).length + S' q.2
-      have hctx : CoversContext (encProd encK (encFinite (ZMod 2))) encA Bs :=
-        .of_le fun q => by dsimp only [Bs, S']; omega
-      have hreg := budget_registers hctx
-      have harg := budget_prod (budget_finite (encC := encBool)
-        (fun l : ZMod 2 => decide (l = 1)) hreg.snd') hreg.fst'
-      have hS₁ : (fun q : (κ × ZMod 2) × α => S q.2) ≼ Bs :=
-        .of_le fun q => by dsimp only [Bs, S']; omega
-      have hout := budget_let harg hbranch hctx hS₁
-      exact hout }
+  have hcomp := vertexProgram_computes hvalid hvalue
+  have hspace := vertexProgram_inSpace hSS (fun a => Nat.le_add_left _ _) ⟨c, hc⟩ hw
+    hleaf henter hleave hbranch
   have hfinal := hcomp.inSpace R hspace (hk₀.mono_le hSS)
     (zeroMemory_inSpace (hn.mono_le hSS) (hn.mono_le hSS)
       ⟨c, fun a => (hc a).trans (Nat.mul_le_mul_left c (Nat.succ_le_succ (hSS a)))⟩)
