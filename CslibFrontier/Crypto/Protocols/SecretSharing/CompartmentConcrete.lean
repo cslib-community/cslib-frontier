@@ -209,19 +209,6 @@ private theorem isCostBounded_pi_uniform {F : Type} [Fintype F] [Nonempty F] (n 
   rw [OracleComp.isCostBounded_map_iff]
   exact OracleComp.IsCostBounded.query (spec := unifSpec) (cost := cost) _
 
-private theorem isCostBounded_pi_sum {ι : Type} {spec : ι → Type} {cost : ι → ℕ} {m : ℕ}
-    {α : Fin m → Type} {programs : (j : Fin m) → OracleComp spec (α j)} {bound : Fin m → ℕ}
-    (h : ∀ j, (programs j).IsCostBounded cost (bound j)) :
-    (OracleComp.pi programs).IsCostBounded cost (∑ j : Fin m, bound j) := by
-  induction m with
-  | zero =>
-    simp only [Fin.sum_univ_zero, OracleComp.pi_zero]
-    exact .pure _ _
-  | succ m ih =>
-    rw [OracleComp.pi_succ, Fin.sum_univ_succ]
-    exact ((h 0).bind fun _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      (ih fun j => h j.succ)).mono le_rfl
-
 /-- Sample uniform Shamir tail randomness in `F : Type` via `params.threshold` draws from
 `ProbComp.uniform F`. -/
 @[expose] noncomputable def sampleShamirRandomness {F Party : Type} [Field F] [Fintype F]
@@ -260,7 +247,7 @@ theorem isCostBounded_sampleDisjKey {F : Type} {m : ℕ} {n : Fin m → ℕ} [Fi
     (comp : ∀ j : Fin m, Shamir.Params F (Fin (n j))) (cost : ℕ → ℕ) :
     (sampleDisjKey comp).IsCostBounded cost
       (∑ j : Fin m, (comp j).threshold * cost (Fintype.card F - 1)) :=
-  isCostBounded_pi_sum fun j => isCostBounded_sampleShamirRandomness (comp j) cost
+  OracleComp.isCostBounded_pi_sum fun j => isCostBounded_sampleShamirRandomness (comp j) cost
 
 /-- `sampleDisjKey` makes at most `∑ j, (comp j).threshold` uniform field queries. -/
 theorem isQueryBounded_sampleDisjKey {F : Type} {m : ℕ} {n : Fin m → ℕ} [Field F] [Fintype F]
