@@ -267,6 +267,7 @@ section GreedyColoring
 variable {H : Type*} [NormedAddCommGroup H] [InnerProductSpace ℂ H]
 
 /-- The finite set of indices `j ≠ i` whose operator `Q j` fails to commute with `Q i`. -/
+@[expose]
 noncomputable def conflictNeighbors {m : ℕ} (Q : Fin m → (H →L[ℂ] H)) (i : Fin m) :
     Finset (Fin m) :=
   letI := Classical.decPred fun j : Fin m => j ≠ i ∧ Q i * Q j ≠ Q j * Q i
@@ -415,7 +416,8 @@ theorem energy_nonneg (L : LayeredProjectorHamiltonian H m g) (ψ : H) : 0 ≤ L
   exact Finset.sum_nonneg fun _ _ => sq_nonneg _
 
 /-- The canonical list of projector indices belonging to layer `r`. -/
-private def layerIndices (L : LayeredProjectorHamiltonian H m g) (r : Fin g) : List (Fin m) :=
+@[expose]
+def layerIndices (L : LayeredProjectorHamiltonian H m g) (r : Fin g) : List (Fin m) :=
   (List.finRange m).filter (fun i => decide (L.layer i = r))
 
 private theorem mem_layerIndices_iff (L : LayeredProjectorHamiltonian H m g) (r : Fin g)
@@ -428,6 +430,7 @@ private theorem nodup_layerIndices (L : LayeredProjectorHamiltonian H m g) (r : 
 
 /-- Orthogonal projection onto the simultaneous ground space of layer `r`:
 `Π_r = ∏_{i : layer i = r} (I - Q_i)`. -/
+@[expose]
 noncomputable def layerProj (L : LayeredProjectorHamiltonian H m g) (r : Fin g) : H →L[ℂ] H :=
   ((L.layerIndices r).map (fun i => (1 : H →L[ℂ] H) - L.Q i)).prod
 
@@ -506,12 +509,14 @@ theorem norm_sq_one_sub_layerProj_le (L : LayeredProjectorHamiltonian H m g) (r 
 
 /-- Prefix product of the first `k` layer projections: `dlPrefix 0 = 1` and
 `dlPrefix (k + 1) = Π_k * dlPrefix k`. -/
-private noncomputable def dlPrefix (L : LayeredProjectorHamiltonian H m g) :
+@[expose]
+noncomputable def dlPrefix (L : LayeredProjectorHamiltonian H m g) :
     (k : ℕ) → k ≤ g → (H →L[ℂ] H)
   | 0, _ => 1
   | k + 1, hk => L.layerProj ⟨k, hk⟩ * L.dlPrefix k (Nat.le_of_succ_le hk)
 
 /-- The detectability lemma operator `DL(H) = Π_{g-1} ⋯ Π_1 Π_0`. -/
+@[expose]
 noncomputable def dlOp (L : LayeredProjectorHamiltonian H m g) : H →L[ℂ] H :=
   L.dlPrefix g (le_refl g)
 
@@ -910,6 +915,7 @@ end AAV16
 section GroundSubspace
 
 /-- The frustration-free ground subspace `⋂_{i : Fin m} ker(Q_i)`. -/
+@[expose]
 def groundSubspace (L : LayeredProjectorHamiltonian H m g) : Submodule ℂ H :=
   ⨅ i : Fin m, LinearMap.ker (L.Q i).toLinearMap
 
@@ -932,6 +938,7 @@ instance instHasOrthogonalProjectionGroundSubspace (L : LayeredProjectorHamilton
   Submodule.HasOrthogonalProjection.ofCompleteSpace L.groundSubspace
 
 /-- Orthogonal projection `Π_GS` onto the frustration-free ground subspace. -/
+@[expose]
 noncomputable def gsProj (L : LayeredProjectorHamiltonian H m g) : H →L[ℂ] H :=
   L.groundSubspace.starProjection
 
