@@ -785,8 +785,8 @@ theorem kieferWolfowitz_frankWolfe_det_gain [DecidableEq X] (v : X → ι → �
       inv_eq_right_inv <| by
         rw [smul_mul_smul_comm, mul_inv_cancel₀ h1mα.ne', one_smul,
           mul_nonsing_inv _ hG.det_pos.ne'.isUnit]
-    rw [hcov, det_add_smul_vecMulVec (hG.smul h1mα).det_pos.ne'.isUnit, det_smul, hsmul_inv,
-      smul_mulVec, dotProduct_smul, smul_eq_mul]
+    rw [hcov, Cslib.ForMathlib.Matrix.det_add_smul_vecMulVec (hG.smul h1mα).det_pos.ne'.isUnit,
+      det_smul, hsmul_inv, smul_mulVec, dotProduct_smul, smul_eq_mul]
     have hlin : 1 + α * ((1 - α)⁻¹ * q) = (q - 1) / (d - 1) := by
       rw [h1mα_eq]; simp only [α]; field_simp; ring
     rw [hlin, h1mα_eq]

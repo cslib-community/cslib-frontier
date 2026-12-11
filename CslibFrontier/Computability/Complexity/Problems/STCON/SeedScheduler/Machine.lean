@@ -350,7 +350,7 @@ theorem firstHalting_scan_iff {σ : Type} (setup : SeedSearchSetup)
   intro M active
   refine NondeterministicQueryMachine.successful_call_iff M scan w
     (fun s => .inl (.inr (frame, s))) verdict (fun v => resume start frame (some v))
-    (.inr none) (.inr (some answer)) rfl (by simp) rfl (fun _ => rfl)
+    (.inr none) (.inr (some answer)) rfl (by simp) (fun _ => rfl)
     (step_liveScan setup scan start verdict w frame) ?_ state bits
   intro s selector hhalt
   rw [step_haltedScan setup scan start verdict w frame s selector hhalt]
