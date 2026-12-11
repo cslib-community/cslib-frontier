@@ -15,11 +15,11 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.RandomOracle
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.UniformRelabel
 
 /-!
-# Concrete Security and Sharpness Separations for `foprf`
+# Concrete Security and Guessing Bounds for `foprf`
 
 Original library characterizations (no cited theorem) over `Game.SuccWithin` and
 `Game.IndistinguishableWithin` for the ideal two-party oblivious pseudorandom function
@@ -32,7 +32,7 @@ in the static-corruption, call-bounded, pull-port UC execution model of
    (`execMachine_foprf_ticket_conservation`), no environment/adversary pair `(Z, A)` under any
    static corruption set `C : Finset (Fin 2)` can cause `s.used > s.allowed` in
    `oprfTicketViolationGame`, yielding `Game.SuccWithin` error `0` over arbitrary
-   `{Resource : Type*}` and `Within` (zero call budgets, no `IsPPT`).
+   `{Resource : Type*}` and `Within`.
 2. **Unconditional `0`-error concrete client-input privacy
    (`foprf_clientPrivacy_indistinguishableWithin`):**
    whenever client `1` is honest (`1 ∉ C`), even if server `0` is corrupted (`0 ∈ C`) and the
@@ -49,16 +49,6 @@ in the static-corruption, call-bounded, pull-port UC execution model of
    exceeding `((2 : ℝ≥0) ^ outBits κ)⁻¹`, unconditionally over arbitrary `{Resource : Type*}`
    and `Within`, and the `0`-query predictor `oprfZeroGuessEnv` attains `((2 : ℝ≥0) ^ outBits κ)⁻¹`
    exactly (`succProbability_oprfZeroGuessEnv_foprf`).
-4. **Two concrete sharpness separations (`foprfLeaky`, `foprfNoTicket`):**
-   * *Client-input leakage (`foprfLeaky`, `oprfInputLeakAttack`):* exposing `s.pending` on backdoor
-     query `.leakInput` lets the `2`-query `OPRFAvoidsPoll` environment `oprfInputLeakAttack`
-     against `dummyAdversary` at any `1 ∉ C` distinguish `f x₀ ≠ x₀` from `x₀` with advantage `1`.
-   * *Ticketless evaluation (`foprfNoTicket`, `oprfNoTicketAttack`):* omitting `s.used < s.allowed`
-     on corrupted-client `.eval` lets the `1`-query environment `oprfNoTicketAttack` against
-     `dummyAdversary` at `0 ∉ C`, `1 ∈ C` win `oprfTicketViolationGame` with probability `1`.
-   Callers compose any separation or tightness witness directly with
-   `Game.IndistinguishableWithin.not_of_lt` or `Game.SuccWithin.not_of_lt` under
-   `Game.WithinQueries` or any resource predicate admitting the explicit attack environment.
 
 ## Scope and model conventions
 
@@ -66,8 +56,8 @@ All theorems hold in `cslib-frontier`'s statistical, unbounded-local-computation
 static-corruption, pull-port typed execution model (`#6043`, `#11047`):
 `ProbOracleComp.IsQueryBounded` bounds external oracle queries and coin draws on every path while
 leaving local computation unbounded, and `foprf` results do not depend on `Polynomial` or
-`Negligible` runtime assumptions. Nothing here duplicates the Hashed-DH realization proofs in
-`CslibFrontier/Crypto/Protocols/UC/Constructions/UCOPRF/Protocol.lean`.
+`Negligible` runtime assumptions (for the Hashed-DH realization proofs, see
+`CslibFrontier/Crypto/Protocols/UC/Constructions/UCOPRF/Protocol.lean`).
 
 ## Main definitions
 
@@ -80,15 +70,6 @@ leaving local computation unbounded, and `foprf` results do not depend on `Polyn
 * `Cslib.Crypto.Protocols.UC.OPRF.oprfFreshGuessGame`,
   `Cslib.Crypto.Protocols.UC.OPRF.oprfZeroGuessEnv`: adaptive unqueried-input guessing game and
   `0`-query tightness witness.
-* `Cslib.Crypto.Protocols.UC.OPRF.OPRFLeakyBackQ`, `Cslib.Crypto.Protocols.UC.OPRF.OPRFLeakyBackR`,
-  `Cslib.Crypto.Protocols.UC.OPRF.foprfLeakyOnBackdoor`,
-  `Cslib.Crypto.Protocols.UC.OPRF.foprfLeaky`,
-  `Cslib.Crypto.Protocols.UC.OPRF.oprfInputLeakAttack`: client-input-leaking `foprf` variant and
-  its `2`-query distinguisher.
-* `Cslib.Crypto.Protocols.UC.OPRF.foprfNoTicketOnInput`,
-  `Cslib.Crypto.Protocols.UC.OPRF.foprfNoTicket`,
-  `Cslib.Crypto.Protocols.UC.OPRF.oprfNoTicketAttack`: ticketless `foprf` variant and its
-  `1`-query attack.
 
 ## Main results
 
@@ -103,13 +84,6 @@ leaving local computation unbounded, and `foprf` results do not depend on `Polyn
   `Cslib.Crypto.Protocols.UC.OPRF.oprfZeroGuessEnv_isQueryBounded`,
   `Cslib.Crypto.Protocols.UC.OPRF.succProbability_oprfZeroGuessEnv_foprf`: unconditional
   `(2 ^ outBits κ)⁻¹` unqueried-output guessing bound and `0`-query exact tightness witness.
-* `Cslib.Crypto.Protocols.UC.OPRF.oprfInputLeakAttack_avoidsPoll`,
-  `Cslib.Crypto.Protocols.UC.OPRF.oprfInputLeakAttack_isQueryBounded`,
-  `Cslib.Crypto.Protocols.UC.OPRF.advantage_oprfInputLeakAttack_foprfLeaky`: `2`-query
-  `OPRFAvoidsPoll` client-input separation against `foprfLeaky`.
-* `Cslib.Crypto.Protocols.UC.OPRF.oprfNoTicketAttack_isQueryBounded`,
-  `Cslib.Crypto.Protocols.UC.OPRF.succProbability_oprfNoTicketAttack_foprfNoTicket`: `1`-query
-  ticket-conservation separation against `foprfNoTicket`.
 
 ## References
 
@@ -143,21 +117,24 @@ the final state satisfies `allowed < used`. -/
     let (_, st₁) ← M.runFrom (Z κ z) st₀
     return decide (allowed st₁.2 < used st₁.2)).eval
 
-private theorem pmf_eq_pure_of_support {α : Type*} (p : PMF α) (a : α)
-    (h : ∀ b ∈ p.support, b = a) : p = PMF.pure a := by
-  refine PMF.ext fun b => ?_
-  by_cases hb : b = a
-  · subst hb
-    have hsum : ∑' x : α, p x = 1 := p.tsum_coe
-    rw [tsum_eq_single b] at hsum
-    · simpa [PMF.pure_apply] using hsum
-    · intro x hx
-      by_contra hpx
-      exact hx (h x ((PMF.mem_support_iff _ _).mpr hpx))
-  · have h0 : p b = 0 := by
-      by_contra hpb
-      exact hb (h b ((PMF.mem_support_iff _ _).mpr hpb))
-    simp [h0, PMF.pure_apply, hb]
+private theorem mem_support_execMachine_foprf_init {Param AdvQ AdvR : Type}
+    (gen : ℕ → ProbComp Param) (outBits : ℕ → ℕ)
+    (A : ExecAdversary 2 OPRFInput (OPRFOutput Param) OPRFBackQ (OPRFBackR Param) AdvQ AdvR)
+    (κ : ℕ) (C : Finset (Fin 2))
+    {st₀ : (execMachine (foprf gen outBits).toProtocol A κ C).State}
+    (hst₀ : st₀ ∈ (execMachine (foprf gen outBits).toProtocol A κ C).init.eval.support) :
+    st₀.2.secParam = κ ∧ st₀.2.allowed = 0 ∧ st₀.2.used = 0 ∧ st₀.2.table = [] := by
+  let s : OPRFState Param := st₀.2
+  have hinit : s ∈ (ProbComp.eval (gen κ >>= fun p =>
+      pure ({
+        secParam := κ, param := p, serverCorrupt := decide ((0 : Fin 2) ∈ C),
+        clientCorrupt := decide ((1 : Fin 2) ∈ C) } : OPRFState Param))).support :=
+    (mem_support_execMachine_init hst₀).2
+  rw [ProbComp.eval_bind, PMF.mem_support_bind_iff] at hinit
+  rcases hinit with ⟨p, _, hp⟩
+  rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hp
+  change s.secParam = κ ∧ s.allowed = 0 ∧ s.used = 0 ∧ s.table = []
+  simp [hp]
 
 private theorem execMachine_foprf_inv {Param AdvQ AdvR α : Type}
     (gen : ℕ → ProbComp Param) (outBits : ℕ → ℕ)
@@ -182,11 +159,13 @@ private theorem execMachine_foprf_inv {Param AdvQ AdvR α : Type}
     rcases evalTable_mem_support outBits _ _ hm with ⟨_, rfl⟩
     exact htab s _ hp
   rcases q₀ with ⟨i, inp⟩ | bq
-  · dsimp only [IdealFunctionality.toProtocol, foprf, StateT.run] at hr
-    erw [Machine.closeEval_sample] at hr
+  · change r ∈ (Machine.closeEval (ProbOracleComp.sample (foprfOnInput outBits i inp s))).support
+      at hr
+    rw [Machine.closeEval_sample] at hr
     exact foprfOnInput_inv outBits P hallow huse hslot htab' i inp s hs hr
-  · dsimp only [IdealFunctionality.toProtocol, foprf, StateT.run] at hr
-    erw [Machine.closeEval_sample] at hr
+  · change r ∈ (Machine.closeEval (ProbOracleComp.sample (foprfOnBackdoor outBits bq s))).support
+      at hr
+    rw [Machine.closeEval_sample] at hr
     exact foprfOnBackdoor_inv outBits P huse hslot htab' bq s hs hr
 
 /-- `foprf_ticket_conservation` lifted along `execMachine (foprf gen outBits).toProtocol A κ C`. -/
@@ -220,7 +199,10 @@ theorem foprf_ticketConservation_succWithin {Param AdvQ AdvR : Type} {Resource :
       oprfTicketViolationGame (foprf gen outBits) OPRFState.used OPRFState.allowed A C z Z κ =
         PMF.pure false by
     simp [hfalse, Game.succProbability]
-  refine pmf_eq_pure_of_support _ false fun b hb => ?_
+  rw [← PMF.map_id
+    (oprfTicketViolationGame (foprf gen outBits) OPRFState.used OPRFState.allowed A C z Z κ),
+    Probability.PMF.map_eq_pure_iff]
+  intro b hb
   dsimp only [oprfTicketViolationGame] at hb
   rw [Machine.closeProgram_bind, Machine.closeProgram_sample, ProbComp.eval_bind,
     PMF.mem_support_bind_iff] at hb
@@ -228,16 +210,11 @@ theorem foprf_ticketConservation_succWithin {Param AdvQ AdvR : Type} {Resource :
   rw [Machine.closeProgram_bind, ProbComp.eval_bind, PMF.mem_support_bind_iff] at hb'
   rcases hb' with ⟨⟨_, st₁⟩, hrun, hb''⟩
   rw [Machine.closeProgram_pure, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hb''
-  have hinit := (mem_support_execMachine_init hst₀).2
-  dsimp only [IdealFunctionality.toProtocol, foprf] at hinit
-  erw [ProbComp.eval_bind, PMF.mem_support_bind_iff] at hinit
-  rcases hinit with ⟨p, _, hp⟩
-  erw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hp
-  have hs₀ : st₀.2.TicketInv := by erw [hp]; exact Nat.le_refl 0
+  have ⟨_, ha₀, hu₀, _⟩ := mem_support_execMachine_foprf_init gen outBits A κ C hst₀
+  have hs₀ : st₀.2.TicketInv := by simp [OPRFState.TicketInv, ha₀, hu₀]
   have hinv := execMachine_foprf_ticket_conservation gen outBits A κ C (Z κ z) hs₀ hrun
   dsimp only at hinv hb''
-  have hnot : ¬ st₁.2.allowed < st₁.2.used := Nat.not_lt.mpr hinv
-  rw [hb'', decide_eq_false hnot]
+  rw [id_eq, hb'', decide_eq_false (Nat.not_lt.mpr hinv)]
 
 /-! ### 2. Unconditional `0`-error concrete client-input privacy (`mapClientEvalEnv`) -/
 
@@ -359,6 +336,21 @@ private theorem runWith_map_fst_simulation_of_queries {Query : Type} {spec : Que
 
 private abbrev OPRFTableKey := Option (List Bool) × List Bool
 
+private theorem answer_none_some_comm {Value : Type} (d : OPRFTableKey → PMF Value)
+    {k₁ k₂ : OPRFTableKey} (hne : k₁ ≠ k₂)
+    (t : RandomOracle.Cache (fun _ : OPRFTableKey => Value))
+    (h₁ : t k₁ = none) {v₂ : Value} (h₂ : t k₂ = some v₂) :
+    (RandomOracle.answer d k₁ t).bind (fun (y₁, t₁) =>
+      (RandomOracle.answer d k₂ t₁).map (fun (_, t₂) => (y₁, t₂))) =
+      RandomOracle.answer d k₁ t := by
+  rw [RandomOracle.answer_of_none _ _ _ h₁, PMF.bind_map]
+  simp only [PMF.map, Function.comp_def]
+  refine congrArg (PMF.bind (d k₁)) (funext fun y₁ => ?_)
+  have h₂' : Function.update t k₁ (some y₁) k₂ = some v₂ := by
+    simpa [Function.update_of_ne (Ne.symm hne)] using h₂
+  rw [RandomOracle.answer_of_some _ _ _ _ h₂']
+  simp [PMF.pure_bind]
+
 private theorem answer_comm {Value : Type} (d : OPRFTableKey → PMF Value)
     (k₁ k₂ : OPRFTableKey) (t : RandomOracle.Cache (fun _ : OPRFTableKey => Value)) :
     (RandomOracle.answer d k₁ t).bind (fun (y₁, t₁) =>
@@ -369,12 +361,11 @@ private theorem answer_comm {Value : Type} (d : OPRFTableKey → PMF Value)
     cases h : t k₁ with
     | some v => simp [RandomOracle.answer_of_some, h]
     | none =>
-      rw [RandomOracle.answer_of_none _ _ _ h]
-      simp only [PMF.bind_map, Function.comp_def]
+      rw [RandomOracle.answer_of_none _ _ _ h, PMF.bind_map, PMF.bind_map]
+      simp only [Function.comp_def]
       refine congrArg (PMF.bind _) (funext fun y => ?_)
-      have hu : Function.update t k₁ (some y) k₁ = some y := Function.update_self _ _ _
-      rw [RandomOracle.answer_of_some _ _ _ _ hu]
-      simp [PMF.pure_map]
+      rw [RandomOracle.answer_of_some _ _ _ _ (Function.update_self _ _ _)]
+      simp [PMF.map, PMF.pure_bind]
   · cases h₁ : t k₁ <;> cases h₂ : t k₂
     · rw [RandomOracle.answer_of_none _ _ _ h₁, RandomOracle.answer_of_none _ _ _ h₂]
       simp only [PMF.bind_map, Function.comp_def]
@@ -382,43 +373,22 @@ private theorem answer_comm {Value : Type} (d : OPRFTableKey → PMF Value)
         simpa [Function.update_of_ne (Ne.symm heq)] using h₂
       have h₁' : ∀ y₂ : Value, Function.update t k₂ (some y₂) k₁ = none := fun y₂ => by
         simpa [Function.update_of_ne heq] using h₁
-      have hL : (fun x => PMF.map (fun p => (x, p.2))
-          (RandomOracle.answer d k₂ (Function.update t k₁ (some x)))) =
-          fun x => (d k₂).map fun y₂ =>
-            (x, Function.update (Function.update t k₁ (some x)) k₂ (some y₂)) := funext fun x => by
-        rw [RandomOracle.answer_of_none _ _ _ (h₂' x)]
-        simp [PMF.map_comp, Function.comp_def]
-      have hR : (fun x => RandomOracle.answer d k₁ (Function.update t k₂ (some x))) =
-          fun x => (d k₁).map fun y₁ =>
-            (y₁, Function.update (Function.update t k₂ (some x)) k₁ (some y₁)) := funext fun x => by
-        rw [RandomOracle.answer_of_none _ _ _ (h₁' x)]
-      rw [hL, hR]
-      simp only [PMF.map, Function.comp_def]
+      simp_rw [RandomOracle.answer_of_none _ _ _ (h₂' _),
+        RandomOracle.answer_of_none _ _ _ (h₁' _), PMF.map, Function.comp_def, PMF.bind_bind,
+        PMF.pure_bind]
       pmf_swap
       simp [Function.update_comm heq]
-    · rename_i v₂
-      rw [RandomOracle.answer_of_none _ _ _ h₁, RandomOracle.answer_of_some _ _ _ _ h₂,
-        PMF.bind_map, PMF.pure_bind]
-      dsimp only [Function.comp_def]
-      rw [RandomOracle.answer_of_none _ _ _ h₁]
-      simp only [PMF.map]
-      have h₂' : ∀ y₁ : Value, Function.update t k₁ (some y₁) k₂ = some v₂ := fun y₁ => by
-        simpa [Function.update_of_ne (Ne.symm heq)] using h₂
-      refine congrArg (PMF.bind (d k₁)) (funext fun y₁ => ?_)
-      rw [RandomOracle.answer_of_some _ _ _ _ (h₂' y₁)]
-      simp [Function.comp_def, PMF.pure_bind]
+    · rw [answer_none_some_comm d heq t h₁ h₂, RandomOracle.answer_of_some _ _ _ _ h₂,
+        PMF.pure_bind]
     · rename_i v₁
-      rw [RandomOracle.answer_of_some _ _ _ _ h₁, RandomOracle.answer_of_none _ _ _ h₂,
-        PMF.bind_map, PMF.pure_bind]
-      dsimp only [Function.comp_def]
-      rw [RandomOracle.answer_of_none _ _ _ h₂]
-      simp only [PMF.map, Function.comp_def, PMF.bind_bind]
-      have h₁' : ∀ y₂ : Value, Function.update t k₂ (some y₂) k₁ = some v₁ := fun y₂ => by
-        simpa [Function.update_of_ne heq] using h₁
+      rw [RandomOracle.answer_of_some _ _ _ _ h₁, PMF.pure_bind]
+      simp_rw [RandomOracle.answer_of_none _ _ _ h₂, PMF.bind_map]
+      simp only [PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind]
       refine congrArg (PMF.bind (d k₂)) (funext fun y₂ => ?_)
-      rw [RandomOracle.answer_of_some _ _ _ _ (h₁' y₂), PMF.pure_bind]
-    · rename_i v₁ v₂
-      simp [RandomOracle.answer_of_some, h₁, h₂]
+      have h₁' : Function.update t k₂ (some y₂) k₁ = some v₁ := by
+        simpa [Function.update_of_ne heq] using h₁
+      rw [RandomOracle.answer_of_some _ _ _ _ h₁']
+    · simp [RandomOracle.answer_of_some, h₁, h₂]
 
 private noncomputable def evalKeys (outBits : ℕ → ℕ) (κ : ℕ) :
     List OPRFTableKey → RandomOracle.Cache (fun _ : OPRFTableKey => ℕ) →
@@ -727,8 +697,7 @@ private theorem foprfOnBackdoor_map_toFunState {Param : Type} (outBits : ℕ →
 private theorem execMachine_foprf_step_fun {Param AdvQ AdvR : Type}
     (gen : ℕ → ProbComp Param) (outBits : ℕ → ℕ)
     (A : ExecAdversary 2 OPRFInput (OPRFOutput Param) OPRFBackQ (OPRFBackR Param) AdvQ AdvR)
-    (κ : ℕ) (C : Finset (Fin 2)) (h1 : (1 : Fin 2) ∉ C)
-    (q : (Fin 2 × OPRFInput) ⊕ AdvQ)
+    (κ : ℕ) (C : Finset (Fin 2)) (h1 : (1 : Fin 2) ∉ C) (q : (Fin 2 × OPRFInput) ⊕ AdvQ)
     (st : (execMachine (foprf gen outBits).toProtocol A κ C).State)
     (hq : (match q with | .inl (i, .poll) => i ≠ 1 | _ => True))
     (hcc : st.2.clientCorrupt = false) :
@@ -736,35 +705,38 @@ private theorem execMachine_foprf_step_fun {Param AdvQ AdvR : Type}
         (fun (a, st') => (a, (st'.1, toFunState st'.2))) =
       execHandler A κ C (funStepIn outBits) (funStepBack outBits) q (st.1, toFunState st.2) := by
   rcases q with ⟨i, x⟩ | qA <;> rcases st with ⟨sA', sF'⟩
-  · erw [closeEval_execMachine_ideal_inl]
+  · refine (congrArg (PMF.map _)
+      (closeEval_execMachine_ideal_inl (foprf gen outBits) A κ C i x (sA', sF'))).trans ?_
     by_cases hi : i ∈ C
-    · simp only [hi, ↓reduceIte, execHandler]; erw [PMF.pure_map]
+    · simp only [hi, ↓reduceIte, execHandler, PMF.map, PMF.pure_bind, Function.comp]
     · simp only [hi, ↓reduceIte, execHandler, IdealFunctionality.toProtocol, foprf, StateT.run]
       have hi' : i = 1 → x ≠ .poll ∧ sF'.clientCorrupt = false := fun h => by
         subst h; exact ⟨fun hp => by subst hp; exact hq rfl, hcc⟩
-      rw [← foprfOnInput_map_toFunState outBits i x sF' hi']
-      erw [PMF.map_comp, PMF.map_comp]; rfl
-  · erw [closeEval_execMachine_ideal_inr]
+      simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp]
+      have hstep := congrArg (PMF.map fun p => (p.1, (sA', p.2)))
+        (foprfOnInput_map_toFunState outBits i x sF' hi')
+      simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp] at hstep
+      exact hstep
+  · refine (congrArg (PMF.map _)
+      (closeEval_execMachine_ideal_inr (foprf gen outBits) A κ C qA sA' sF')).trans ?_
     simp only [execHandler]
     have hinner := ProbOracleComp.runWith_map_state (idealNetOracle (foprf gen outBits) C)
-      (routedHandler C (funStepIn outBits) (funStepBack outBits)) toFunState
-      (fun q' s' => by
+      (routedHandler C (funStepIn outBits) (funStepBack outBits)) toFunState (fun q' s' => by
         rcases q' with ⟨i, x⟩ | bq
-        · erw [idealNetOracle_inl]; by_cases hi : i ∈ C
-          · simp only [hi, ↓reduceIte, routedHandler, foprf, StateT.run,
-              PMF.map_comp, Function.comp_def]
-            have hne : i ≠ 1 := fun e => h1 (e ▸ hi)
-            rw [← foprfOnInput_map_toFunState outBits i x s' (fun h => absurd h hne), PMF.map_comp]
+        · refine (congrArg (PMF.map _) (idealNetOracle_inl (foprf gen outBits) C i x s')).trans ?_
+          by_cases hi : i ∈ C
+          · simp only [hi, ↓reduceIte, routedHandler, foprf, StateT.run, PMF.map_comp,
+              Function.comp_def]
+            rw [← foprfOnInput_map_toFunState outBits i x s' (fun h => False.elim (h1 (h ▸ hi))),
+              PMF.map_comp]
             rfl
-          · simp [hi, routedHandler]
-        · erw [idealNetOracle_inr]
+          · simp [hi, routedHandler, PMF.pure_map]
+        · refine (congrArg (PMF.map _) (idealNetOracle_inr (foprf gen outBits) C bq s')).trans ?_
           simp only [routedHandler, foprf, StateT.run, PMF.map_comp, Function.comp_def]
           rw [← foprfOnBackdoor_map_toFunState outBits bq s', PMF.map_comp]; rfl)
       (((A κ C).handle qA).run sA') sF'
-    have heq := congrArg (PMF.map fun ((r, sA''), t) => (r, (sA'', t))) hinner
-    erw [PMF.map_comp] at heq
-    erw [PMF.map_comp]
-    exact heq
+    simpa only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp] using
+      congrArg (PMF.map fun x => (x.1.1, (x.1.2, x.2))) hinner
 
 private theorem eval_exec_foprf_eq_fun {Param AdvQ AdvR : Type}
     (gen : ℕ → ProbComp Param) (outBits : ℕ → ℕ)
@@ -1102,12 +1074,7 @@ theorem foprf_freshGuess_succWithin {Param AdvQ AdvR : Type} {Resource : Type*}
   simp only [stage1, Machine.closeProgram_bind, Machine.closeProgram_sample, ProbComp.eval_bind,
     PMF.mem_support_bind_iff] at hx
   rcases hx with ⟨st₀, hst₀, hx'⟩
-  have hinit := (mem_support_execMachine_init hst₀).2
-  dsimp only [IdealFunctionality.toProtocol, foprf] at hinit
-  erw [ProbComp.eval_bind, PMF.mem_support_bind_iff] at hinit
-  rcases hinit with ⟨p, _, hp⟩
-  erw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hp
-  have hsec₀ : st₀.2.secParam = κ := by erw [hp]
+  have ⟨hsec₀, _⟩ := mem_support_execMachine_foprf_init gen outBits A κ C hst₀
   have hsec₁ : st₁.2.secParam = κ :=
     execMachine_foprf_inv gen outBits A κ C (fun s' => s'.secParam = κ)
       (fun _ h => h) (fun _ h _ => h) (fun _ _ _ h => h) (fun _ _ h => h)
@@ -1165,13 +1132,7 @@ theorem succProbability_oprfZeroGuessEnv_foprf {Param AdvQ AdvR : Type}
           ((execMachine (foprf gen outBits).toProtocol A κ C).init.eval).bind fun _ =>
             ProbComp.eval ((dyadicSample outBits κ).bind fun v => pure (decide (v = 0))) := by
       refine PMF.bind_congr_on_support _ _ _ fun st₀ hst₀ => ?_
-      have hinit' := (mem_support_execMachine_init hst₀).2
-      dsimp only [IdealFunctionality.toProtocol, foprf] at hinit'
-      erw [ProbComp.eval_bind, PMF.mem_support_bind_iff] at hinit'
-      rcases hinit' with ⟨p, _, hp⟩
-      erw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hp
-      have htab0 : st₀.2.table = [] := by erw [hp]
-      have hsec0 : st₀.2.secParam = κ := by erw [hp]
+      have ⟨hsec0, _, _, htab0⟩ := mem_support_execMachine_foprf_init gen outBits A κ C hst₀
       simp only [Machine.runFrom_pure, pure_bind, htab0, List.lookup_nil, evalTable,
         evalRandomOracle, StateT.run, hsec0, memoize_of_none _ _ _ List.lookup_nil,
         bind_assoc, Machine.closeProgram_bind, Machine.closeProgram_sample,
@@ -1191,284 +1152,5 @@ theorem succProbability_oprfZeroGuessEnv_foprf {Param AdvQ AdvR : Type}
   have hinv : ((2 : ℝ≥0∞) ^ outBits κ)⁻¹ = (((2 : ℝ≥0) ^ outBits κ)⁻¹ : ℝ≥0) := by
     rw [ENNReal.coe_inv (by positivity), ENNReal.coe_pow, ENNReal.coe_ofNat]
   rw [Game.succProbability, happly, hle, hinv, ENNReal.toNNReal_coe]
-
-/-! ### 4. Two concrete sharpness separations (`foprfLeaky`, `foprfNoTicket`) -/
-
-/-- Extended backdoor queries adding `.leakInput` for the client-input leakage witness
-`foprfLeaky`. -/
-inductive OPRFLeakyBackQ : Type
-  /-- Existing `foprf` backdoor query. -/
-  | base (q : OPRFBackQ)
-  /-- Leaks `s.pending` directly to the adversary. -/
-  | leakInput
-  deriving DecidableEq, Repr
-
-/-- Extended backdoor replies adding `.leaked` for `foprfLeaky`. -/
-inductive OPRFLeakyBackR (Param : Type) : Type
-  /-- Existing `foprf` backdoor reply. -/
-  | base (r : OPRFBackR Param)
-  /-- Directly leaked client pending input. -/
-  | leaked (inp : Option (List Bool))
-  deriving DecidableEq, Repr
-
-/-- Backdoor step of `foprfLeaky`: behaves like `foprfOnBackdoor` on `.base q` and returns
-`.leaked s.pending` on `.leakInput`. -/
-@[expose] def foprfLeakyOnBackdoor {Param : Type} (outBits : ℕ → ℕ)
-    (q : OPRFLeakyBackQ) (s : OPRFState Param) :
-    ProbComp (OPRFLeakyBackR Param × OPRFState Param) :=
-  match q with
-  | .base q₀ => do
-    let (r, s') ← foprfOnBackdoor outBits q₀ s
-    return (.base r, s')
-  | .leakInput => pure (.leaked s.pending, s)
-
-/-- Insecure variant of `foprf`: identical on `init` and party inputs, except `.leakInput` on the
-backdoor leaks the pending client input `s.pending`. -/
-@[expose] def foprfLeaky {Param : Type} (gen : ℕ → ProbComp Param) (outBits : ℕ → ℕ) :
-    IdealFunctionality 2 OPRFInput (OPRFOutput Param) OPRFLeakyBackQ (OPRFLeakyBackR Param) where
-  State := OPRFState Param
-  init κ C := (foprf gen outBits).init κ C
-  onInput i x s := foprfOnInput outBits i x s
-  onBackdoor q s := foprfLeakyOnBackdoor outBits q s
-
-/-- `2`-query `OPRFAvoidsPoll` distinguisher against `foprfLeaky` and `dummyAdversary`: sends
-`.eval x₀` to client `1`, pulls `.leakInput` on the backdoor, and checks `inp = some x₀`. -/
-@[expose] def oprfInputLeakAttack {Param : Type} (x₀ : List Bool) :
-    Environment 2 OPRFInput (OPRFOutput Param) (RoutedNetQ 2 OPRFInput OPRFLeakyBackQ)
-      (RoutedNetR (OPRFOutput Param) (OPRFLeakyBackR Param)) :=
-  fun _ _ => do
-    let _ ← queryParty 1 (.eval x₀)
-    let r ← queryAdv (.inr .leakInput)
-    match r with
-    | .inr (.leaked (some inp)) => return decide (inp = x₀)
-    | _ => return false
-
-/-- `oprfInputLeakAttack x₀` never queries `queryParty 1 .poll`. -/
-theorem oprfInputLeakAttack_avoidsPoll {Param : Type} (x₀ : List Bool) (κ : ℕ) (z : List Bool) :
-    OPRFAvoidsPoll (oprfInputLeakAttack (Param := Param) x₀ κ z) := by
-  dsimp only [OPRFAvoidsPoll, oprfInputLeakAttack, queryParty, queryAdv]
-  refine OracleComp.QueriesSatisfy.bind (OracleComp.QueriesSatisfy.query (by simp)) fun _ => ?_
-  refine OracleComp.QueriesSatisfy.bind (OracleComp.QueriesSatisfy.query True.intro) fun r => ?_
-  rcases r with _ | ⟨_ | ⟨_ | _⟩⟩ <;> exact OracleComp.QueriesSatisfy.pure _
-
-/-- `oprfInputLeakAttack` makes at most `2` external queries. -/
-theorem oprfInputLeakAttack_isQueryBounded {Param : Type} (x₀ : List Bool) (κ : ℕ) (z : List Bool) :
-    (oprfInputLeakAttack (Param := Param) x₀ κ z).IsQueryBounded 2 := by
-  dsimp only [oprfInputLeakAttack, queryParty, queryAdv]
-  refine ((ProbOracleComp.IsQueryBounded.query _).bind fun _ => ?_).mono (by decide : 1 + 1 ≤ 2)
-  refine ((ProbOracleComp.IsQueryBounded.query _).bind fun r => ?_).mono (by decide : 1 + 0 ≤ 1)
-  rcases r with _ | ⟨_ | ⟨_ | _⟩⟩ <;> exact .pure _ 0
-
-private def leakProbeEnv {Param : Type} (x₀ x : List Bool) :
-    Environment 2 OPRFInput (OPRFOutput Param) (RoutedNetQ 2 OPRFInput OPRFLeakyBackQ)
-      (RoutedNetR (OPRFOutput Param) (OPRFLeakyBackR Param)) :=
-  fun _ _ => do
-    let _ ← queryParty 1 (.eval x)
-    let r ← queryAdv (.inr .leakInput)
-    match r with
-    | .inr (.leaked (some inp)) => return decide (inp = x₀)
-    | _ => return false
-
-private theorem eval_exec_foprfLeaky_prog {Param : Type}
-    (gen : ℕ → ProbComp Param) (outBits : ℕ → ℕ)
-    (C : Finset (Fin 2)) (h1 : (1 : Fin 2) ∉ C) (x₀ x : List Bool) (κ : ℕ) (z : List Bool) :
-    (exec (foprfLeaky gen outBits).toProtocol (dummyAdversary 2 _ _) C
-      (leakProbeEnv x₀ x) κ z).eval = PMF.pure (decide (x = x₀)) := by
-  rw [exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval]
-  let s₀ : Param → (corruptRouter C ((foprfLeaky gen outBits).toProtocol κ C)).State :=
-    fun p => {
-      secParam := κ, param := p, serverCorrupt := decide ((0 : Fin 2) ∈ C),
-      clientCorrupt := decide ((1 : Fin 2) ∈ C) }
-  have hinit :
-      (corruptRouter C ((foprfLeaky gen outBits).toProtocol κ C)).init.eval =
-        (gen κ).eval.bind fun p => PMF.pure (s₀ p) := by
-    dsimp only [corruptRouter, IdealFunctionality.toProtocol, foprfLeaky, foprf]
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure]
-    rfl
-  rw [hinit]
-  simp only [PMF.bind_bind]
-  have hstep : ∀ p : Param,
-      (Machine.closeEval ((corruptRouter C ((foprfLeaky gen outBits).toProtocol κ C)).runFrom
-        (leakProbeEnv (Param := Param) x₀ x κ z) (s₀ p))).map
-          Prod.fst = PMF.pure (decide (x = x₀)) := by
-    intro p
-    dsimp only [s₀, leakProbeEnv, queryParty, queryAdv]
-    have hl : ((corruptRouter C ((foprfLeaky gen outBits).toProtocol κ C)).handle
-          (.inl (1, .eval x))).run {
-          secParam := κ, param := p, serverCorrupt := decide ((0 : Fin 2) ∈ C),
-          clientCorrupt := decide ((1 : Fin 2) ∈ C) } =
-        pure (none, {
-          secParam := κ, param := p, serverCorrupt := decide ((0 : Fin 2) ∈ C),
-          clientCorrupt := decide ((1 : Fin 2) ∈ C), pending := some x }) := by
-      rw [corruptRouter_handle_inl_of_notMem C _ h1]
-      dsimp only [IdealFunctionality.toProtocol, foprfLeaky, StateT.run]
-      simp only [foprfOnInput, show (1 : Fin 2) ≠ 0 by decide, ↓reduceIte, decide_eq_false h1]
-      rfl
-    have hr : ((corruptRouter C ((foprfLeaky gen outBits).toProtocol κ C)).handle
-          (.inr (.inr .leakInput))).run {
-          secParam := κ, param := p, serverCorrupt := decide ((0 : Fin 2) ∈ C),
-          clientCorrupt := decide ((1 : Fin 2) ∈ C), pending := some x } =
-        pure (.inr (.leaked (some x)), {
-          secParam := κ, param := p, serverCorrupt := decide ((0 : Fin 2) ∈ C),
-          clientCorrupt := decide ((1 : Fin 2) ∈ C), pending := some x }) := by
-      erw [corruptRouter_handle_inr_inr, StateT.run_map]
-      dsimp only [IdealFunctionality.toProtocol, foprfLeaky, StateT.run, StateT.map, Functor.map]
-      simp only [foprfLeakyOnBackdoor]
-      rfl
-    erw [Machine.runFrom_bind, Machine.runFrom_query, hl, pure_bind,
-      Machine.runFrom_bind, Machine.runFrom_query, hr, pure_bind,
-      Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-  simp only [PMF.pure_bind]
-  drop_uniform with p
-  exact hstep p
-
-/-- Against `foprfLeaky` and `dummyAdversary` when `1 ∉ C`, `oprfInputLeakAttack x₀` distinguishes
-`mapClientEvalEnv f` from the original environment with advantage `1` whenever `f x₀ ≠ x₀`. -/
-theorem advantage_oprfInputLeakAttack_foprfLeaky {Param : Type}
-    (gen : ℕ → ProbComp Param) (outBits : ℕ → ℕ)
-    (C : Finset (Fin 2)) (h1 : (1 : Fin 2) ∉ C)
-    (f : List Bool → List Bool) (x₀ : List Bool) (hne : f x₀ ≠ x₀) (κ : ℕ) (z : List Bool) :
-    Game.advantage
-      (exec (foprfLeaky gen outBits).toProtocol (dummyAdversary 2 _ _) C
-        (mapClientEvalEnv f (oprfInputLeakAttack x₀)) κ z).eval
-      (exec (foprfLeaky gen outBits).toProtocol (dummyAdversary 2 _ _) C
-        (oprfInputLeakAttack x₀) κ z).eval = 1 := by
-  have hmap :
-      mapClientEvalEnv f (oprfInputLeakAttack (Param := Param) x₀) κ z =
-        leakProbeEnv x₀ (f x₀) κ z := by
-    dsimp only [mapClientEvalEnv, oprfInputLeakAttack, leakProbeEnv, mapClientEvalInput,
-      queryParty, queryAdv]
-    simp only [OracleComp.interpret_bind]
-    congr 1; funext _; congr 1; funext r
-    rcases r with _ | ⟨_ | ⟨_ | _⟩⟩ <;> rfl
-  have hL :
-      (exec (foprfLeaky gen outBits).toProtocol (dummyAdversary 2 _ _) C
-        (mapClientEvalEnv f (oprfInputLeakAttack x₀)) κ z).eval =
-        PMF.pure (decide (f x₀ = x₀)) := by
-    rw [show exec (foprfLeaky gen outBits).toProtocol (dummyAdversary 2 _ _) C
-          (mapClientEvalEnv f (oprfInputLeakAttack x₀)) κ z =
-        exec (foprfLeaky gen outBits).toProtocol (dummyAdversary 2 _ _) C
-          (leakProbeEnv x₀ (f x₀)) κ z by simp only [exec, hmap]]
-    exact eval_exec_foprfLeaky_prog gen outBits C h1 x₀ (f x₀) κ z
-  have hR :
-      (exec (foprfLeaky gen outBits).toProtocol (dummyAdversary 2 _ _) C
-        (oprfInputLeakAttack x₀) κ z).eval = PMF.pure true := by
-    change (exec (foprfLeaky gen outBits).toProtocol (dummyAdversary 2 _ _) C
-      (leakProbeEnv x₀ x₀) κ z).eval = PMF.pure true
-    simpa using eval_exec_foprfLeaky_prog gen outBits C h1 x₀ x₀ κ z
-  rw [hL, hR]
-  simp [hne, Game.advantage, Game.succProbability]
-
-/-- Ticketless party-input handler: identical to `foprfOnInput`, except corrupted client `1 ∈ C`
-evaluates `(none, inp)` without checking `s.used < s.allowed`. -/
-@[expose] def foprfNoTicketOnInput {Param : Type} (outBits : ℕ → ℕ)
-    (i : Fin 2) (x : OPRFInput) (s : OPRFState Param) :
-    ProbComp (Option (OPRFOutput Param) × OPRFState Param) :=
-  if i = 0 then foprfOnInput outBits 0 x s
-  else
-    match x with
-    | .eval inp =>
-      if s.clientCorrupt then
-        if !s.serverCorrupt then do
-          let (y, s') ← evalTable outBits (none, inp) { s with used := s.used + 1 }
-          return (some (.value y), s')
-        else pure (none, s)
-      else foprfOnInput outBits i (.eval inp) s
-    | _ => foprfOnInput outBits i x s
-
-/-- Ticket-violating variant of `foprf` sharing `OPRFState Param` (omits `s.used < s.allowed` on
-corrupted-client `.eval`). -/
-@[expose] def foprfNoTicket {Param : Type} (gen : ℕ → ProbComp Param) (outBits : ℕ → ℕ) :
-    IdealFunctionality 2 OPRFInput (OPRFOutput Param) OPRFBackQ (OPRFBackR Param) where
-  State := OPRFState Param
-  init κ C := (foprf gen outBits).init κ C
-  onInput i x s := foprfNoTicketOnInput outBits i x s
-  onBackdoor q s := foprfOnBackdoor outBits q s
-
-/-- `1`-query environment attacking `foprfNoTicket` at `0 ∉ C`, `1 ∈ C`: issues a single
-corrupted-client `.eval x₀` without any server `.allow`. -/
-@[expose] def oprfNoTicketAttack {Param : Type} (x₀ : List Bool) :
-    Environment 2 OPRFInput (OPRFOutput Param)
-      (RoutedNetQ 2 OPRFInput OPRFBackQ) (RoutedNetR (OPRFOutput Param) (OPRFBackR Param)) :=
-  fun _ _ => do
-    let _ ← queryAdv (.inl (1, .eval x₀))
-    return false
-
-/-- `oprfNoTicketAttack` makes at most `1` external query. -/
-theorem oprfNoTicketAttack_isQueryBounded {Param : Type} (x₀ : List Bool) (κ : ℕ) (z : List Bool) :
-    (oprfNoTicketAttack (Param := Param) x₀ κ z).IsQueryBounded 1 := by
-  dsimp only [oprfNoTicketAttack, queryAdv]
-  exact ((ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0).mono
-    (by decide : 1 + 0 ≤ 1)
-
-/-- Against `foprfNoTicket` and `dummyAdversary` when `0 ∉ C` and `1 ∈ C`, `oprfNoTicketAttack x₀`
-wins `oprfTicketViolationGame` with probability `1`. -/
-theorem succProbability_oprfNoTicketAttack_foprfNoTicket {Param : Type}
-    (gen : ℕ → ProbComp Param) (outBits : ℕ → ℕ)
-    (C : Finset (Fin 2)) (h0 : (0 : Fin 2) ∉ C) (h1 : (1 : Fin 2) ∈ C)
-    (x₀ : List Bool) (κ : ℕ) (z : List Bool) :
-    Game.succProbability
-      (oprfTicketViolationGame (foprfNoTicket gen outBits) OPRFState.used OPRFState.allowed
-        (dummyAdversary 2 _ _) C z (oprfNoTicketAttack x₀) κ) = 1 := by
-  let F := foprfNoTicket gen outBits
-  have hgame : oprfTicketViolationGame F OPRFState.used OPRFState.allowed
-      (dummyAdversary 2 _ _) C z (oprfNoTicketAttack x₀) κ = PMF.pure true := by
-    dsimp only [oprfTicketViolationGame]
-    let s₀ (p : Param) : (execMachine F.toProtocol (dummyAdversary 2 _ _) κ C).State :=
-      ((), { secParam := κ, param := p, serverCorrupt := false, clientCorrupt := true })
-    have hinit : (execMachine F.toProtocol (dummyAdversary 2 _ _) κ C).init.eval =
-        (gen κ).eval.bind fun p => PMF.pure (s₀ p) := by
-      dsimp only [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
-        dummyAdversary, Machine.id, IdealFunctionality.toProtocol, F, foprfNoTicket, foprf]
-      simp only [bind_assoc, pure_bind, decide_eq_false h0, decide_eq_true h1,
-        ProbComp.eval_bind, ProbComp.eval_pure]
-      rfl
-    erw [Machine.closeProgram_bind, Machine.closeProgram_sample, ProbComp.eval_bind, hinit]
-    simp only [PMF.bind_bind]
-    have hstep : ∀ p : Param, ProbComp.eval (Machine.closeProgram (do
-        let (_, st₁) ← (execMachine F.toProtocol (dummyAdversary 2 _ _) κ C).runFrom
-          (oprfNoTicketAttack x₀ κ z) (s₀ p)
-        return decide (st₁.2.allowed < st₁.2.used))) = PMF.pure true := by
-      intro p
-      dsimp only [s₀, oprfNoTicketAttack, queryAdv]
-      erw [Machine.runFrom_bind, Machine.closeProgram_bind, ProbComp.eval_bind,
-        Machine.runFrom_query, execMachine_handle_inr]
-      let s₁ (y : ℕ) : (corruptRouter C (F.toProtocol κ C)).State :=
-        { secParam := κ, param := p, serverCorrupt := false, clientCorrupt := true,
-          used := 1, table := [((none, x₀), y)] }
-      let stA : (dummyAdversary 2 (RoutedNetQ 2 OPRFInput OPRFBackQ)
-        (RoutedNetR (OPRFOutput Param) (OPRFBackR Param)) κ C).State := ()
-      have hsub :
-          (Machine.closeEval ((corruptRouter C (F.toProtocol κ C)).runFrom
-            (liftNet (((dummyAdversary 2 (RoutedNetQ 2 OPRFInput OPRFBackQ)
-              (RoutedNetR (OPRFOutput Param) (OPRFBackR Param)) κ C).handle
-                (.inl (1, OPRFInput.eval x₀))).run ()))
-            { secParam := κ, param := p, serverCorrupt := false, clientCorrupt := true })) =
-          (dyadicSample outBits κ).eval.map fun y =>
-            (((.inl (some (.value y)) : netSpec (RoutedNetQ 2 OPRFInput OPRFBackQ)
-              (RoutedNetR (OPRFOutput Param) (OPRFBackR Param)) (.inl (1, OPRFInput.eval x₀))),
-              stA), s₁ y) := by
-        dsimp only [dummyAdversary, Machine.id, StateT.run, liftNet]
-        erw [Machine.liftRightProgram_bind, Machine.runFrom_bind, Machine.liftRightProgram_query,
-          Machine.runFrom_query, corruptRouter_handle_inr_inl_of_mem C _ h1]
-        simp only [IdealFunctionality.toProtocol, F, foprfNoTicket, foprfNoTicketOnInput,
-          show (1 : Fin 2) ≠ 0 by decide, ↓reduceIte, Bool.not_false, evalTable, evalRandomOracle,
-          StateT.run, StateT.map, Functor.map, memoize_of_none _ _ _ List.lookup_nil,
-          Machine.liftRightProgram_pure, Machine.runFrom_pure]
-        erw [Machine.closeEval_bind, Machine.closeEval_bind, Machine.closeEval_sample]
-        simp only [Machine.closeEval_pure, bind_assoc, pure_bind, ProbComp.eval_bind,
-          ProbComp.eval_pure, PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind]
-        refine congrArg _ (funext fun _ => by erw [Machine.closeEval_pure, PMF.pure_bind])
-      rw [show ∀ {α : Type} (q : ProbOracleComp OracleSpec.empty α),
-        ProbComp.eval (Machine.closeProgram q) = Machine.closeEval q from fun _ => rfl]
-      erw [Machine.closeEval_bind, Machine.closeEval_map, hsub]
-      simp only [PMF.map, Function.comp_def, Machine.runFrom_pure, Machine.closeEval_pure,
-        Machine.closeProgram_pure, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind,
-        s₁, Nat.zero_lt_one, decide_true, PMF.bind_const]
-    simp only [PMF.pure_bind]
-    drop_uniform with p
-    exact hstep p
-  rw [hgame]
-  simp [Game.succProbability]
 
 end Cslib.Crypto.Protocols.UC.OPRF
