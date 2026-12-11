@@ -17,6 +17,8 @@ public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Languages.Probabilistic.Oracle.Codec
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 import CslibFrontier.Computability.Probabilistic.Oracle.Guard
+import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Probability.PMF.Map
@@ -95,6 +97,10 @@ oracle, canonical-request normalizer, and strict oracle PPT preservation certifi
   execution agrees with typed execution when every supported reply fits within `limit` bits, and
   structural `lowerWith` distribution equations over `pure`, `sample`, `bind`, `Option.elim`, and
   `ite`.
+* `Cslib.ProbOracleComp.support_lowerWith_subset`,
+  `Cslib.ProbOracleComp.runWith_lowerWith_eq_map_closeEval_runFrom`: lowering does not enlarge the
+  set of possible results, and a lowered program run against a word oracle agrees with the typed
+  program run against a closed machine once every single lowered query does.
 * `Cslib.Crypto.Protocols.UC.WordPort.finDecoder`, `.party`, `.computable_partyIndex`: total
   modulo-`n` decoder for `Fin n`, party-port presentation, and polynomial-time party-index decoding.
 * `Cslib.Crypto.Protocols.UC.WordInterface.isOraclePPTOn_lowerWith_query` and
@@ -514,6 +520,32 @@ composition. -/
     lowerWith I limit (if p then a else b) =
       if p then lowerWith I limit a else lowerWith I limit b :=
   apply_ite _ _ _ _
+
+/-- Library infrastructure (no cited result): lowering a typed program to words does not enlarge
+its set of possible results. -/
+theorem support_lowerWith_subset {ι : Type} {E : ι → Type} {α : Type}
+    (I : WordInterface E) (limit : ℕ) (prog : ProbOracleComp E α) :
+    OracleComp.support (ProbOracleComp.lowerWith I limit prog) ⊆ OracleComp.support prog := by
+  rw [ProbOracleComp.lowerWith, ProbOracleComp.simulate, OracleComp.support,
+    OracleComp.supportWith_substitute]
+  exact OracleComp.supportWith_mono (fun _ => Set.subset_univ _) prog
+
+/-- Running a lowered program against a word oracle on `σ` agrees with running it against a closed
+machine `M`, mapped through `toState : M.State → σ`, once every single lowered query agrees. -/
+theorem runWith_lowerWith_eq_map_closeEval_runFrom {ι α σ : Type} {E : ι → Type}
+    (I : WordInterface E) (limit : ℕ)
+    (oracle : I.Channel × List Bool → StateT σ PMF (List Bool))
+    (M : Machine OracleSpec.empty E) (toState : M.State → σ)
+    (hstep : ∀ q s, ProbOracleComp.runWith oracle (I.lowerQuery limit q) (toState s) =
+      (Machine.closeEval ((M.handle q).run s)).map (Prod.map id toState))
+    (prog : ProbOracleComp E α) (s : M.State) :
+    ProbOracleComp.runWith oracle (prog.lowerWith I limit) (toState s) =
+      (Machine.closeEval (M.runFrom prog s)).map (Prod.map id toState) := by
+  rw [lowerWith, runWith_simulate, Machine.closeEval_runFrom]
+  exact (ProbOracleComp.runWith_map_state
+    (fun q t => Machine.closeEval ((M.handle q).run t))
+    (fun q st => ProbOracleComp.runWith oracle (I.lowerQuery limit q) st)
+    toState (fun q t => (hstep q t).symm) prog s).symm
 
 end ProbOracleComp
 

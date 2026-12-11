@@ -97,8 +97,7 @@ theorem card_filter_expect_add_le_le {f : (ι → Bool) → ℝ} {c : ι → ℝ
     (hc : 0 < ∑ i, c i ^ 2) {t : ℝ} (ht : 0 ≤ t) :
     (#{x : ι → Bool | (𝔼 y, f y) + t ≤ f x} : ℝ) ≤
       2 ^ Fintype.card ι * exp (-(2 * t ^ 2 / ∑ i, c i ^ 2)) := by
-  have _ := hc
-  have h := hf.pi_ge_mean_add (fun _ => Probability.PMF.uniformOfFintype Bool) ht
+  have h := hf.pi_ge_mean_add (fun _ => Probability.PMF.uniformOfFintype Bool) hc ht
   rw [Probability.PMF.sum_pi_uniformOfFintype_toReal_mul] at h
   simp only [neg_mul, neg_div] at h
   simpa only [Fintype.card_bool, Nat.cast_ofNat] using
@@ -132,9 +131,8 @@ theorem card_filter_le_sum_mul_sub_half_le (a : ι → ℝ) (ha : 0 < ∑ i, a i
     {t : ℝ} (ht : 0 ≤ t) :
     (#{x : ι → Bool | t ≤ ∑ i, a i * (((x i).toNat : ℝ) - 1 / 2)} : ℝ) ≤
       2 ^ Fintype.card ι * exp (-(2 * t ^ 2 / ∑ i, a i ^ 2)) := by
-  have _ := ha
   have h := (hasBoundedDifferences_sum_mul_sub_half a).pi_ge_mean_add
-    (fun _ => Probability.PMF.uniformOfFintype Bool) ht
+    (fun _ => Probability.PMF.uniformOfFintype Bool) (by simpa only [sq_abs] using ha) ht
   rw [sum_pi_uniform_mul_sum_mul_sub_half, zero_add] at h
   simp only [sq_abs, neg_mul, neg_div] at h
   simpa only [Fintype.card_bool, Nat.cast_ofNat] using
@@ -146,11 +144,10 @@ theorem card_filter_le_abs_sum_mul_sub_half_le_of_abs_le (a c : ι → ℝ)
     (hc : ∀ i, |a i| ≤ c i) (hc_pos : 0 < ∑ i, c i ^ 2) {t : ℝ} (ht : 0 ≤ t) :
     (#{x : ι → Bool | t ≤ |∑ i, a i * (((x i).toNat : ℝ) - 1 / 2)|} : ℝ) ≤
       2 * 2 ^ Fintype.card ι * exp (-(2 * t ^ 2 / ∑ i, c i ^ 2)) := by
-  have _ := hc_pos
   have hdiff : Probability.HasBoundedDifferences
       (fun x : ι → Bool => ∑ i, a i * (((x i).toNat : ℝ) - 1 / 2)) c :=
     fun x i b => (hasBoundedDifferences_sum_mul_sub_half a x i b).trans (hc i)
-  have h := hdiff.pi_abs_sub_mean_ge (fun _ => Probability.PMF.uniformOfFintype Bool) ht
+  have h := hdiff.pi_abs_sub_mean_ge (fun _ => Probability.PMF.uniformOfFintype Bool) hc_pos ht
   rw [sum_pi_uniform_mul_sum_mul_sub_half] at h
   simp only [sub_zero, neg_mul, neg_div] at h
   have hcard := Probability.PMF.card_filter_pi_le_of_toOuterMeasure_le _ h

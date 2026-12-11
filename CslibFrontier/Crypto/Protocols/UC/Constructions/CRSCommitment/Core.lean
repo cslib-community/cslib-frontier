@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 public import CslibFrontier.Crypto.Protocols.UC.Composition
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.DualModeCRS
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Commitment
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.CRS
 public import CslibFrontier.Crypto.Protocols.UC.PortCodec
@@ -60,8 +61,12 @@ word-model certificates of `crsCommitSim` are in
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.CRSTriple`, `Cslib.Crypto.Protocols.UC.CRSCommitMsg`,
-  `Cslib.Crypto.Protocols.UC.CRSOpenMsg`, `Cslib.Crypto.Protocols.UC.CRSReceiverState`,
+* `Cslib.Crypto.Protocols.UC.CRSTriple`, `Cslib.Crypto.Protocols.UC.clampCRS`,
+  `Cslib.Crypto.Protocols.UC.crsOfExponents`: shared dual-mode CRS primitives re-exported from
+  `CslibFrontier.Crypto.Protocols.UC.Constructions.DualModeCRS` (with
+  `Cslib.Crypto.Protocols.UC.clampCRS_crsOfExponents`).
+* `Cslib.Crypto.Protocols.UC.CRSCommitMsg`, `Cslib.Crypto.Protocols.UC.CRSOpenMsg`,
+  `Cslib.Crypto.Protocols.UC.CRSReceiverState`,
   `Cslib.Crypto.Protocols.UC.crsSample`, `Cslib.Crypto.Protocols.UC.dualModeCommit`,
   `Cslib.Crypto.Protocols.UC.dualModeVerify`, `Cslib.Crypto.Protocols.UC.dualModeExtract`:
   Dual-Mode DDH commitment records and primitives.
@@ -102,16 +107,6 @@ open Cslib.Crypto
 
 /-! ### Types, length bounds, CRS sampler, and Dual-Mode DDH primitives -/
 
-/-- Word encoding of a Dual-Mode DDH CRS triple `(h, u, v)`. -/
-structure CRSTriple : Type where
-  /-- Encoded group element `h = x • g`. -/
-  h : List Bool
-  /-- Encoded group element `u = s • g`. -/
-  u : List Bool
-  /-- Encoded group element `v = t • g`. -/
-  v : List Bool
-  deriving DecidableEq, Repr
-
 /-- Word encoding of a Dual-Mode DDH commitment `(c₁, c₂)`. -/
 structure CRSCommitMsg : Type where
   /-- First commitment component `c₁ = r • g + b • u`. -/
@@ -151,10 +146,6 @@ abbrev CRSCommitFullNetQ : Type := CRSCommitNetQ ⊕ RoutedNetQ 2 Unit Unit
 /-- Full network replies of `crsCommitProtocol` (commitment channel plus routed `fcrs` port). -/
 abbrev CRSCommitFullNetR : Type := CRSCommitNetR ⊕ RoutedNetR CRSTriple CRSTriple
 
-/-- Clamp each component of a `CRSTriple` to length at most `bound`. -/
-def clampCRS (bound : ℕ) (crs : CRSTriple) : CRSTriple :=
-  { h := clampWord bound crs.h, u := clampWord bound crs.u, v := clampWord bound crs.v }
-
 /-- Real-mode CRS sampler: draws `x, s, t ← F.sampleExp κ (d κ)` and publishes
 `{ h := encode (x • g), u := encode (s • g), v := encode (t • g) }`. -/
 noncomputable def crsSample (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc) (κ : ℕ) :
@@ -187,19 +178,6 @@ def dualModeExtract (F : PrimeOrderGroupFamily) (desc : F.Desc)
   if c.c₂ == xC1 then some false
   else if c.c₂ == F.add (desc, xC1, wDelta) then some true
   else none
-
-/-- Canonical group-element CRS triple for exponents `x, s, t : ZMod (F.order desc)`. -/
-def crsOfExponents (F : PrimeOrderGroupFamily) (desc : F.Desc)
-    (x s t : ZMod (F.order desc)) : CRSTriple :=
-  let g := F.generator desc
-  { h := F.encode desc (x • g), u := F.encode desc (s • g), v := F.encode desc (t • g) }
-
-/-- Clamping is the identity on every canonical exponent-generated CRS triple. -/
-theorem clampCRS_crsOfExponents (F : PrimeOrderGroupFamily) (desc : F.Desc)
-    (x s t : ZMod (F.order desc)) :
-    clampCRS (F.elemLenBound desc) (crsOfExponents F desc x s t) =
-      crsOfExponents F desc x s t := by
-  simp only [clampCRS, crsOfExponents, clampWord_of_le (F.length_encode_le_elemLenBound desc _)]
 
 /-- Explicit group-element form of `dualModeCommit` on a canonical CRS triple. -/
 theorem dualModeCommit_crsOfExponents (F : PrimeOrderGroupFamily) (desc : F.Desc)
