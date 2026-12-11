@@ -8547,6 +8547,7 @@ public import CslibFrontier.Crypto.Protocols.Cipher.LaiMassey
 public import CslibFrontier.MachineLearning.Rademacher.GrowthFunction
 public import CslibFrontier.GameTheory.Bimatrix.LexicoLemkeHowson
 public import CslibFrontier.Foundations.Data.MvPolynomial.PartialDerivatives
+public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.EvaluationTime
 public import CslibFrontier.Logics.Propositional.CNF.Dimacs
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceEntryCertificate
 public import CslibFrontier.Foundations.Data.List.Equiv

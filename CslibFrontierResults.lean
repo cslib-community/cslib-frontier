@@ -264,6 +264,7 @@ import CslibFrontierResults.Entries.FregeResLinStabbingPlanes
 import CslibFrontierResults.Entries.LSHNoiseStability
 import CslibFrontierResults.Entries.MinCCHardness
 import CslibFrontierResults.Entries.PaturiPudlakZaneIsolation
+import CslibFrontierResults.Entries.WilliamsNaturalProofs
 import CslibFrontierResults.Entries.Schutzenberger
 import CslibFrontierResults.Entries.Cooperative
 import CslibFrontierResults.Entries.LexBFS
