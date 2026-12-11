@@ -308,6 +308,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.IntegerMultWireLB.Basi
 public import CslibFrontier.Foundations.BooleanAnalysis.CharacterProjection
 public import CslibFrontier.Logics.Propositional.Frege.ThresholdFrege.Basic
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionStep
+public import CslibFrontier.Foundations.Algebra.Negacyclic.BlockEmbed
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Tape
 public import CslibFrontier.Computability.Circuit.Boolean.Convolution
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.SlotOps.Internal
