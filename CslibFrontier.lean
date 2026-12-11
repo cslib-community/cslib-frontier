@@ -6317,6 +6317,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSyst
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.RefuterBound
 public import CslibFrontier.Computability.Circuit.Boolean.Oracle.XorFormula
 public import CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut
+public import CslibFrontier.Computability.Complexity.FineGrained.LocalScoreFaces
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.Coefficient
 public import CslibFrontier.GameTheory.PredictionMarket.ScoringRules
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.HidingSteps
