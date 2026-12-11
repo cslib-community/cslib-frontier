@@ -118,7 +118,7 @@ section BlockSlicing
 
 variable {α : Type*}
 
-theorem depths_getElem_of_cutAtDepth {d : ℕ} {T : CodeTree α}
+private theorem depths_getElem_of_cutAtDepth {d : ℕ} {T : CodeTree α}
     {ldP ldQ : List (CodeTree α × ℕ)} {u : CodeTree α} {du : ℕ}
     (hL : (cutAtDepth d T).leafDepths = ldP ++ (u, du) :: ldQ)
     {j : ℕ} (hj : j < u.leaves.length) :
@@ -131,7 +131,7 @@ theorem depths_getElem_of_cutAtDepth {d : ℕ} {T : CodeTree α}
     List.getElem?_eq_getElem (by rwa [List.length_map, length_depths]),
     List.getElem_map]
 
-theorem leaves_getElem_of_cutAtDepth {d : ℕ} {T : CodeTree α}
+private theorem leaves_getElem_of_cutAtDepth {d : ℕ} {T : CodeTree α}
     {ldP ldQ : List (CodeTree α × ℕ)} {u : CodeTree α} {du : ℕ}
     (hL : (cutAtDepth d T).leafDepths = ldP ++ (u, du) :: ldQ)
     {j : ℕ} (hj : j < u.leaves.length) :

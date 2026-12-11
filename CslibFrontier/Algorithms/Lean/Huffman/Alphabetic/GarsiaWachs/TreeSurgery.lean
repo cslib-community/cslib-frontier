@@ -22,7 +22,7 @@ optimality proof ([GarsiaWachs1977], [Kingston1988]):
    `flatLeaves`, `flatDepths`, `forestLeaves`, `forestDepths`, `forestWpl`,
    `replaceUniformSlice`).
 3. **Mirror reflection symmetry** (`mirror`, `isAlphabeticOptimal_mirror`).
-4. **Leaf insertion without cost increase** (`splitInsert_le`, `insertAfterPrefix_le`).
+4. **Leaf insertion without cost increase** (`insertAfterPrefix_le`).
 5. **Step A0 depth equalization** (`exists_equal_depth_optimal`): equalizing the depths of an
    adjacent locally minimal pair in an optimal alphabetic tree by grafting/deleting across the
    splitting branch.
@@ -102,7 +102,7 @@ theorem depths_branch (l r : CodeTree α) :
     depths (.branch l r) = (depths l).map (· + 1) ++ (depths r).map (· + 1) := by
   simp [depths, CodeTree.leafDepths, List.map_map, Function.comp_def]
 
-theorem depths_join (S : CodeTree (CodeTree α)) :
+private theorem depths_join (S : CodeTree (CodeTree α)) :
     depths S.join = (S.leafDepths.map fun p => (depths p.1).map (· + p.2)).flatten := by
   induction S with
   | leaf t => simp [CodeTree.join, depths, CodeTree.leafDepths]
@@ -218,7 +218,7 @@ def cutAtDepth : ℕ → CodeTree α → CodeTree (CodeTree α)
   | _ + 1, .leaf a => .leaf (.leaf a)
   | d + 1, .branch l r => .branch (cutAtDepth d l) (cutAtDepth d r)
 
-theorem join_cutAtDepth (d : ℕ) (t : CodeTree α) :
+private theorem join_cutAtDepth (d : ℕ) (t : CodeTree α) :
     (cutAtDepth d t).join = t := by
   induction d generalizing t with
   | zero => rfl
@@ -252,7 +252,7 @@ theorem cutAtDepth_spec (d : ℕ) (t : CodeTree α) :
         exact ⟨Nat.succ_le_succ hle, fun h => hlt (Nat.lt_of_succ_lt_succ h)⟩
 
 /-- Total cost of `S.join` written directly as a sum over `S.leafDepths`. -/
-theorem weightedPathLength_join_eq_sum {β : Type*} [AddCommMonoid β]
+private theorem weightedPathLength_join_eq_sum {β : Type*} [AddCommMonoid β]
     (w : α → β) (S : CodeTree (CodeTree α)) :
     S.join.weightedPathLength w =
       (S.leafDepths.map fun p => p.2 • p.1.weight w + p.1.weightedPathLength w).sum := by
@@ -375,7 +375,7 @@ theorem length_forestDepths (d : ℕ) (U : List (CodeTree α)) :
     (forestDepths d U).length = (forestLeaves U).length := by
   simpa using length_flatDepths (U.map (·, d))
 
-theorem sum_weight_eq_sum_forestLeaves {β : Type*} [AddCommMonoid β]
+private theorem sum_weight_eq_sum_forestLeaves {β : Type*} [AddCommMonoid β]
     (L : List (CodeTree β)) :
     (L.map (CodeTree.weight id)).sum = (forestLeaves L).sum := by
   induction L with
@@ -489,7 +489,7 @@ theorem mirror_mirror (t : CodeTree α) : mirror (mirror t) = t := by
   | leaf _ => rfl
   | branch _ _ ihl ihr => simp [ihl, ihr]
 
-theorem leafDepths_mirror (t : CodeTree α) :
+private theorem leafDepths_mirror (t : CodeTree α) :
     (mirror t).leafDepths = t.leafDepths.reverse := by
   induction t with
   | leaf _ => rfl
@@ -500,7 +500,7 @@ theorem leaves_mirror (t : CodeTree α) :
   rw [← CodeTree.map_fst_leafDepths, leafDepths_mirror, List.map_reverse,
     CodeTree.map_fst_leafDepths]
 
-theorem depths_mirror (t : CodeTree α) :
+private theorem depths_mirror (t : CodeTree α) :
     depths (mirror t) = (depths t).reverse := by
   simp [depths, leafDepths_mirror]
 
@@ -523,13 +523,13 @@ theorem getElem_mirror_leaves (t : CodeTree α) {i : ℕ}
 
 variable [AddCommMonoid β]
 
-theorem weight_mirror (w : α → β) (t : CodeTree α) :
+private theorem weight_mirror (w : α → β) (t : CodeTree α) :
     (mirror t).weight w = t.weight w := by
   induction t with
   | leaf _ => rfl
   | branch _ _ ihl ihr => simp [ihl, ihr, add_comm]
 
-theorem weightedPathLength_mirror (w : α → β) (t : CodeTree α) :
+private theorem weightedPathLength_mirror (w : α → β) (t : CodeTree α) :
     (mirror t).weightedPathLength w = t.weightedPathLength w := by
   induction t with
   | leaf _ => rfl
@@ -556,7 +556,7 @@ variable {β : Type*} [AddCommMonoid β] [LinearOrder β] [IsOrderedAddMonoid β
 nonnegative weights, and `z ≤ X.getLast hX`, there exist `U_L, U_R` with `U_L.leaves = X`,
 `U_R.leaves = z :: Y`, `U_R.weight id ≤ U.weight id`, and
 `U_L.wpl + U_R.wpl ≤ U.wpl`. -/
-theorem splitInsert_le (U : CodeTree β) {X Y : List β} (z : β)
+private theorem splitInsert_le (U : CodeTree β) {X Y : List β} (z : β)
     (hXY : U.leaves = X ++ Y) (hX : X ≠ [])
     (hnonneg : ∀ a ∈ U.leaves, 0 ≤ a) (hz : z ≤ X.getLast hX) :
     ∃ U_L U_R : CodeTree β,
