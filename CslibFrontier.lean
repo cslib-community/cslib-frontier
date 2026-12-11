@@ -1689,6 +1689,7 @@ public import CslibFrontier.Foundations.Order.BoundedPotential
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Forest.Ancestry
 public import CslibFrontier.Probability.KWiseIndependent.DoubleTabulation
 public import CslibFrontier.Computability.WordRAM.Signed.Comparison
+public import CslibFrontier.Crypto.Computational.Pairing.BDN.Security
 public import CslibFrontier.Foundations.RingTheory.AdjoinRoot
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.FingerprintIntegerRootLabel
