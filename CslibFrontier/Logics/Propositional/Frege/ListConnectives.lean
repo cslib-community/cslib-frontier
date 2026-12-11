@@ -8,9 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Logics.Propositional.Frege
-public import CslibFrontier.Logics.Propositional.TseitinCNF
-import Mathlib.Tactic.Linarith
+public import CslibFrontier.Logics.Propositional.Frege.Completeness
 
 /-!
 # Right-associated list conjunction and disjunction for Frege formulas
@@ -32,9 +30,10 @@ substitution, and formula-size lemmas.
   atom membership characterizations.
 * `Cslib.Logic.PL.Frege.subst_andList`, `Cslib.Logic.PL.Frege.subst_orList`: substitution
   distributes over `andList` and `orList`.
-* `Cslib.Logic.PL.Frege.size_le_andList`, `Cslib.Logic.PL.Frege.size_le_orList`,
-  `Cslib.Logic.PL.Frege.size_andList_le`, `Cslib.Logic.PL.Frege.size_orList_le`: formula-size
-  lower and upper bounds.
+* `Cslib.Logic.PL.Frege.size_andList`, `Cslib.Logic.PL.Frege.size_orList`,
+  `Cslib.Logic.PL.Frege.size_le_andList`, `Cslib.Logic.PL.Frege.size_le_orList`,
+  `Cslib.Logic.PL.Frege.size_andList_le`, `Cslib.Logic.PL.Frege.size_orList_le`: exact formula
+  sizes and lower/upper bounds.
 -/
 
 public section
@@ -95,6 +94,24 @@ theorem subst_orList {α β : Type*} (f : α → Formula β) (fs : List (Formula
   | nil => rfl
   | cons φ fs ih => change Proposition.or _ _ = _; rw [ih]; rfl
 
+/-- Exact formula size of `andList fs`: `proofSize fs + fs.length + 3`. -/
+theorem size_andList {V : Type*} (fs : List (Formula V)) :
+    (andList fs).size = proofSize fs + fs.length + 3 := by
+  induction fs with
+  | nil => rfl
+  | cons φ fs ih =>
+    simp only [andList, Proposition.size, proofSize_cons, List.length_cons, ih]
+    omega
+
+/-- Exact formula size of `orList fs`: `proofSize fs + fs.length + 1`. -/
+theorem size_orList {V : Type*} (fs : List (Formula V)) :
+    (orList fs).size = proofSize fs + fs.length + 1 := by
+  induction fs with
+  | nil => rfl
+  | cons φ fs ih =>
+    simp only [orList, Proposition.size, proofSize_cons, List.length_cons, ih]
+    omega
+
 /-- Every member of `fs` has formula size at most `(andList fs).size`. -/
 theorem size_le_andList {V : Type*} {fs : List (Formula V)} {a : Formula V} (ha : a ∈ fs) :
     a.size ≤ (andList fs).size := by
@@ -115,28 +132,22 @@ theorem size_le_orList {V : Type*} {fs : List (Formula V)} {a : Formula V} (ha :
     · simp only [orList, Proposition.size]; omega
     · have := ih ha'; simp only [orList, Proposition.size]; omega
 
-/-- Linear formula-size upper bound for `orList xs` given a uniform per-element bound `M ≥ 1`. -/
-theorem size_orList_le {V : Type*} {M : ℕ} (hM : 1 ≤ M) {xs : List (Formula V)}
+/-- Sharp linear formula-size upper bound for `orList xs` given a uniform per-element bound `M`. -/
+theorem size_orList_le {V : Type*} {M : ℕ} {xs : List (Formula V)}
     (hxs : ∀ a ∈ xs, a.size ≤ M) :
-    (orList xs).size ≤ (xs.length + 1) * (M + 1) := by
-  induction xs with
-  | nil => change 1 ≤ (0 + 1) * (M + 1); nlinarith
-  | cons a l ih =>
-    have ha := hxs a List.mem_cons_self
-    have hl := ih fun x hx => hxs x (List.mem_cons_of_mem _ hx)
-    simp only [orList, Proposition.size, List.length_cons]
-    nlinarith
+    (orList xs).size ≤ xs.length * (M + 1) + 1 := by
+  have h1 := size_orList xs
+  have h2 := proofSize_le_mul hxs
+  rw [Nat.mul_add, mul_one]
+  omega
 
-/-- Linear formula-size upper bound for `andList xs` given a uniform per-element bound `M ≥ 1`. -/
-theorem size_andList_le {V : Type*} {M : ℕ} (hM : 1 ≤ M) {xs : List (Formula V)}
+/-- Sharp linear formula-size upper bound for `andList xs` given a uniform per-element bound `M`. -/
+theorem size_andList_le {V : Type*} {M : ℕ} {xs : List (Formula V)}
     (hxs : ∀ a ∈ xs, a.size ≤ M) :
-    (andList xs).size ≤ 3 + (xs.length + 1) * (M + 1) := by
-  induction xs with
-  | nil => change 3 ≤ 3 + (0 + 1) * (M + 1); omega
-  | cons a l ih =>
-    have ha := hxs a List.mem_cons_self
-    have hl := ih fun x hx => hxs x (List.mem_cons_of_mem _ hx)
-    simp only [andList, Proposition.size, List.length_cons]
-    nlinarith
+    (andList xs).size ≤ xs.length * (M + 1) + 3 := by
+  have h1 := size_andList xs
+  have h2 := proofSize_le_mul hxs
+  rw [Nat.mul_add, mul_one]
+  omega
 
 end Cslib.Logic.PL.Frege

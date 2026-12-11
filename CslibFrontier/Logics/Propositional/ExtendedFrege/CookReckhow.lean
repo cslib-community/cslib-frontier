@@ -8,21 +8,16 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Complexity.ProofSystem.Optimal
+public import CslibFrontier.Computability.Complexity.ProofSystem
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Logics.Propositional.CNF.Encoding
 public import CslibFrontier.Logics.Propositional.ExtendedFrege.Conjectures
-import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Complexity.ProofSystem.Optimal
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Sum
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Frege and Extended Frege as Cook–Reckhow proof systems
@@ -76,10 +71,6 @@ Hilbert-style Frege calculus (`Cslib.Logic.PL.Frege.IsProof`) and Extended Frege
 * `Cslib.Logic.PL.Frege.proofSystem_polynomiallyBounded_iff`,
   `Cslib.Logic.PL.EF.proofSystem_polynomiallyBounded_iff`: equivalence between Cook–Reckhow
   polynomial bit-length boundedness and polynomial symbol-size boundedness.
-* `Cslib.Complexity.ProofSystem.ef_superpolynomialLowerBound_of_not_exists_isOptimal`,
-  `Cslib.Complexity.ProofSystem.frege_superpolynomialSymbolLowerBound_of_not_exists_isOptimal`:
-  absence of an optimal proof system for `UNSAT` implies superpolynomial `EF` and `Frege`
-  symbol-size lower bounds.
 * `Cslib.Logic.PL.FregeNotSimulatesExtendedFrege.not_psimulates`,
   `Cslib.Logic.PL.FregeNotSimulatesExtendedFrege.frege_superpolynomialSymbolLowerBound`:
   separating Frege from Extended Frege rules out p-simulation and implies superpolynomial Frege
@@ -184,14 +175,17 @@ private theorem length_encPropToken_conn (c : PropConn) :
     (encPropToken (.conn c)).length = 3 := by
   cases c <;> rfl
 
+@[fun_prop]
 private theorem computableInPolyTime_propToken_toSum :
     ComputableInPolyTime propTokenToSum encPropToken (encSum encNat encPropConn) :=
   ComputableInPolyTime.of_eq fun _ => rfl
 
+@[fun_prop]
 private theorem computableInPolyTime_propToken_atom :
     ComputableInPolyTime PropToken.atom encNat encPropToken :=
   (sumInl encNat encPropConn).of_enc_eq fun _ => rfl
 
+@[fun_prop]
 private theorem computableInPolyTime_propToken_conn :
     ComputableInPolyTime PropToken.conn encPropConn encPropToken :=
   ComputableInPolyTime.of_finite _
@@ -304,6 +298,7 @@ theorem Proposition.size_le_length_encProposition (F : Proposition ℕ) :
   rw [← length_toRPN F, encProposition_apply]
   exact length_le_length_encList encPropToken (toRPN F)
 
+@[fun_prop]
 private theorem computableInPolyTime_toRPN :
     ComputableInPolyTime toRPN encProposition (encList encPropToken) :=
   ComputableInPolyTime.of_eq fun _ => rfl
@@ -312,8 +307,8 @@ private theorem computableInPolyTime_toRPN :
 @[fun_prop]
 theorem Proposition.computableInPolyTime_atom :
     ComputableInPolyTime (Proposition.atom (Atom := ℕ)) encNat encProposition :=
-  ((cons encPropToken).comp
-    (computableInPolyTime_propToken_atom.prod (const []))).of_enc_eq fun _ => rfl
+  (by polytime : ComputableInPolyTime (fun v => [PropToken.atom v]) encNat
+    (encList encPropToken)).of_enc_eq fun _ => rfl
 
 /-- Constructing an atomic proposition from a computed binary variable index is polynomial-time. -/
 @[fun_prop]
@@ -326,10 +321,10 @@ theorem Proposition.computableInPolyTime_atom' {α : Type} {input : α ↪ List 
 @[fun_prop]
 theorem Proposition.computableInPolyTime_and :
     ComputableInPolyTime (fun p : Proposition ℕ × Proposition ℕ => Proposition.and p.1 p.2)
-      (encProd encProposition encProposition) encProposition := by
-  have hl := computableInPolyTime_toRPN.comp (fst encProposition encProposition)
-  have hr := computableInPolyTime_toRPN.comp (snd encProposition encProposition)
-  exact (listAppend' (listAppend' hl hr) (const [.conn .and])).of_enc_eq fun _ => rfl
+      (encProd encProposition encProposition) encProposition :=
+  (by polytime : ComputableInPolyTime
+    (fun p : Proposition ℕ × Proposition ℕ => toRPN p.1 ++ toRPN p.2 ++ [.conn .and])
+    (encProd encProposition encProposition) (encList encPropToken)).of_enc_eq fun _ => rfl
 
 /-- Constructing a conjunction of two computed propositions is polynomial-time. -/
 @[fun_prop]
@@ -344,10 +339,10 @@ theorem Proposition.computableInPolyTime_and' {α : Type} {input : α ↪ List B
 @[fun_prop]
 theorem Proposition.computableInPolyTime_or :
     ComputableInPolyTime (fun p : Proposition ℕ × Proposition ℕ => Proposition.or p.1 p.2)
-      (encProd encProposition encProposition) encProposition := by
-  have hl := computableInPolyTime_toRPN.comp (fst encProposition encProposition)
-  have hr := computableInPolyTime_toRPN.comp (snd encProposition encProposition)
-  exact (listAppend' (listAppend' hl hr) (const [.conn .or])).of_enc_eq fun _ => rfl
+      (encProd encProposition encProposition) encProposition :=
+  (by polytime : ComputableInPolyTime
+    (fun p : Proposition ℕ × Proposition ℕ => toRPN p.1 ++ toRPN p.2 ++ [.conn .or])
+    (encProd encProposition encProposition) (encList encPropToken)).of_enc_eq fun _ => rfl
 
 /-- Constructing a disjunction of two computed propositions is polynomial-time. -/
 @[fun_prop]
@@ -362,10 +357,10 @@ theorem Proposition.computableInPolyTime_or' {α : Type} {input : α ↪ List Bo
 @[fun_prop]
 theorem Proposition.computableInPolyTime_imp :
     ComputableInPolyTime (fun p : Proposition ℕ × Proposition ℕ => Proposition.imp p.1 p.2)
-      (encProd encProposition encProposition) encProposition := by
-  have hl := computableInPolyTime_toRPN.comp (fst encProposition encProposition)
-  have hr := computableInPolyTime_toRPN.comp (snd encProposition encProposition)
-  exact (listAppend' (listAppend' hl hr) (const [.conn .imp])).of_enc_eq fun _ => rfl
+      (encProd encProposition encProposition) encProposition :=
+  (by polytime : ComputableInPolyTime
+    (fun p : Proposition ℕ × Proposition ℕ => toRPN p.1 ++ toRPN p.2 ++ [.conn .imp])
+    (encProd encProposition encProposition) (encList encPropToken)).of_enc_eq fun _ => rfl
 
 /-- Constructing an implication of two computed propositions is polynomial-time. -/
 @[fun_prop]
@@ -395,6 +390,7 @@ private theorem applyConn_eq (c : PropConn) (stk : List (Proposition ℕ)) :
         applyBinaryStack Proposition.imp stk := by
   cases c <;> rcases stk with _ | ⟨B, _ | ⟨A, rest⟩⟩ <;> rfl
 
+@[fun_prop]
 private theorem computableInPolyTime_applyConn :
     ComputableInPolyTime (fun p : PropConn × List (Proposition ℕ) => applyConn p.1 p.2)
       (encProd encPropConn (encList encProposition)) (encList encProposition) := by
@@ -412,8 +408,9 @@ private theorem computableInPolyTime_applyConn :
     simpa only [decide_eq_true_eq] using applyConn_eq c stk
   rw [heq]
   unfold applyBinaryStack
-  fun_prop
+  polytime
 
+@[fun_prop]
 private theorem computableInPolyTime_evalRPNStep :
     ComputableInPolyTime (fun p : List (Proposition ℕ) × PropToken => evalRPNStep p.1 p.2)
       (encProd (encList encProposition) encPropToken) (encList encProposition) := by
@@ -423,10 +420,7 @@ private theorem computableInPolyTime_evalRPNStep :
     funext ⟨stk, tok⟩
     cases tok <;> rfl
   rw [heq]
-  exact sumElimWithInput
-    (computableInPolyTime_propToken_toSum.comp (snd (encList encProposition) encPropToken))
-    (by fun_prop)
-    (computableInPolyTime_applyConn.comp ((snd _ _).prod (fst _ _).fst'))
+  exact sumElimWithInput (by polytime) (by polytime) (by polytime)
 
 private theorem length_evalRPNStep_le {ts : List PropToken} (stk : List (Proposition ℕ))
     {tok : PropToken} (htok : tok ∈ ts) :
@@ -467,16 +461,15 @@ private theorem length_evalRPNStep_le {ts : List PropToken} (stk : List (Proposi
           List.length_append]
         omega
 
+@[fun_prop]
 private theorem computableInPolyTime_evalRPNStack :
     ComputableInPolyTime evalRPNStack (encList encPropToken) (encList encProposition) := by
   refine foldlWithInput_of_bounded_growth (encIn := encList encPropToken)
     (encA := encPropToken) (encL := encList encPropToken) (encB := encList encProposition)
     (list := id) (init := fun _ => []) (step := fun _ stk tok => evalRPNStep stk tok)
-    (const []) ⟨id', computableInPolyTime_evalRPNStep.comp
-      ((fst _ _).snd'.prod (snd _ _)), inferInstance, inferInstance⟩
+    (by polytime) ⟨by polytime, by polytime, inferInstance, inferInstance⟩
     (growth := fun ts => 4 * (encList encPropToken ts).length + 15)
-    ⟨((PolyBounded.const 4).mul .self).add (.const 15),
-      fun _ stk _ htok => length_evalRPNStep_le stk htok⟩
+    ⟨by growth_poly, fun _ stk _ htok => length_evalRPNStep_le stk htok⟩
 
 private theorem computableInPolyTime_evalRPN :
     ComputableInPolyTime evalRPN (encList encPropToken) encProposition :=
@@ -534,55 +527,6 @@ theorem Proposition.computableInPolyTime_atoms :
   exact flatMapWithInput computableInPolyTime_toRPN
     (computableInPolyTime_tokenVars.comp (snd encProposition encPropToken))
 
-private theorem toRPN_subst (f : ℕ → Proposition ℕ) (F : Proposition ℕ) :
-    toRPN (F.subst f) = (toRPN F).flatMap fun
-      | .atom v => toRPN (f v)
-      | .conn c => [.conn c] := by
-  induction F with
-  | atom v => simp only [Proposition.subst, toRPN, List.flatMap_cons, List.flatMap_nil,
-      List.append_nil]
-  | falsum => simp only [Proposition.subst, toRPN, List.flatMap_cons, List.flatMap_nil,
-      List.append_nil]
-  | and A B ihA ihB =>
-    change toRPN (.and (A.subst f) (B.subst f)) = _
-    simp only [toRPN, List.flatMap_append, List.flatMap_cons, List.flatMap_nil, List.append_nil,
-      ihA, ihB]
-  | or A B ihA ihB =>
-    change toRPN (.or (A.subst f) (B.subst f)) = _
-    simp only [toRPN, List.flatMap_append, List.flatMap_cons, List.flatMap_nil, List.append_nil,
-      ihA, ihB]
-  | imp A B ihA ihB =>
-    change toRPN (.imp (A.subst f) (B.subst f)) = _
-    simp only [toRPN, List.flatMap_append, List.flatMap_cons, List.flatMap_nil, List.append_nil,
-      ihA, ihB]
-
-/-- Substituting atoms in a `Proposition ℕ` by a polynomial-time formula map is polynomial-time. -/
-theorem Proposition.computableInPolyTime_subst {α : Type} {enc : α ↪ List Bool}
-    {f : α → ℕ → Proposition ℕ}
-    (hf : ComputableInPolyTime (fun p : α × ℕ => f p.1 p.2) (encProd enc encNat) encProposition) :
-    ComputableInPolyTime (fun p : α × Proposition ℕ => p.2.subst (f p.1))
-      (encProd enc encProposition) encProposition := by
-  have heq : (fun p : α × Proposition ℕ => toRPN (p.2.subst (f p.1))) =
-      fun p => (toRPN p.2).flatMap fun t =>
-        (propTokenToSum t).elim (fun v => toRPN (f p.1 v)) (fun c => [.conn c]) := by
-    funext ⟨a, F⟩
-    rw [toRPN_subst]
-    refine List.flatMap_congr fun t _ => ?_
-    cases t <;> rfl
-  have hstep : ComputableInPolyTime
-      (fun q : (α × Proposition ℕ) × PropToken =>
-        (propTokenToSum q.2).elim (fun v => toRPN (f q.1.1 v)) (fun c => [.conn c]))
-      (encProd (encProd enc encProposition) encPropToken) (encList encPropToken) :=
-    sumElimWithInput
-      (computableInPolyTime_propToken_toSum.comp (snd (encProd enc encProposition) encPropToken))
-      (computableInPolyTime_toRPN.comp
-        (hf.comp (((fst enc encProposition).comp
-          ((fst (encProd enc encProposition) encPropToken).comp (fst _ _))).prod (snd _ _))))
-      ((cons encPropToken).comp
-        ((computableInPolyTime_propToken_conn.comp (snd _ _)).prod (const [])))
-  exact (flatMapWithInput (computableInPolyTime_toRPN.comp (snd enc encProposition)) hstep)
-    |>.of_enc_eq fun p => congrArg (encList encPropToken) (congrFun heq p)
-
 private def atomVal : Proposition ℕ → ℕ
   | .atom v => v
   | _ => 0
@@ -596,15 +540,7 @@ private theorem atomVal_eq (F : Proposition ℕ) :
 private theorem computableInPolyTime_atomVal :
     ComputableInPolyTime atomVal encProposition encNat := by
   rw [funext atomVal_eq]
-  have hhead : ComputableInPolyTime (fun l : List PropToken => l.headD (PropToken.conn .falsum))
-      (encList encPropToken) encPropToken :=
-    headD (encA := encPropToken) (encL := encList encPropToken) (PropToken.conn .falsum)
-  have hlast : ComputableInPolyTime
-      (fun F : Proposition ℕ => propTokenToSum ((toRPN F).reverse.headD (.conn .falsum)))
-      encProposition (encSum encNat encPropConn) :=
-    computableInPolyTime_propToken_toSum.comp
-      (hhead.comp ((listReverse encPropToken).comp computableInPolyTime_toRPN))
-  exact sumElimWithInput hlast (snd _ _) (const 0)
+  exact sumElimWithInput (by polytime) (by polytime) (by polytime)
 
 private def leftSub : Proposition ℕ → Proposition ℕ
   | .and A _ | .or A _ | .imp A _ => A
@@ -641,30 +577,22 @@ private theorem rightSub_eq (F : Proposition ℕ) :
   | or A B => rw [rightSub, subStack, toRPN, subStack_binary]; rfl
   | imp A B => rw [rightSub, subStack, toRPN, subStack_binary]; rfl
 
+@[fun_prop]
 private theorem computableInPolyTime_subStack :
     ComputableInPolyTime subStack encProposition (encList encProposition) := by
-  unfold subStack
-  exact computableInPolyTime_evalRPNStack.comp
-    ((listReverse encPropToken).comp
-      ((listTail encPropToken).comp ((listReverse encPropToken).comp computableInPolyTime_toRPN)))
+  polytime [subStack]
 
 @[fun_prop]
 private theorem computableInPolyTime_leftSub :
     ComputableInPolyTime leftSub encProposition encProposition := by
   rw [funext leftSub_eq]
-  have hhead : ComputableInPolyTime (fun l : List (Proposition ℕ) => l.headD Proposition.falsum)
-      (encList encProposition) encProposition :=
-    headD (encA := encProposition) (encL := encList encProposition) Proposition.falsum
-  exact hhead.comp ((listTail encProposition).comp computableInPolyTime_subStack)
+  polytime
 
 @[fun_prop]
 private theorem computableInPolyTime_rightSub :
     ComputableInPolyTime rightSub encProposition encProposition := by
   rw [funext rightSub_eq]
-  have hhead : ComputableInPolyTime (fun l : List (Proposition ℕ) => l.headD Proposition.falsum)
-      (encList encProposition) encProposition :=
-    headD (encA := encProposition) (encL := encList encProposition) Proposition.falsum
-  exact hhead.comp computableInPolyTime_subStack
+  polytime
 
 private theorem dedup_eq_foldl_reverse {α : Type*} [DecidableEq α] (l : List α) :
     l.dedup = l.reverse.foldl (fun acc a => if decide (a ∈ acc) then acc else a :: acc) [] := by
@@ -685,9 +613,9 @@ private theorem computableInPolyTime_dedup {α : Type} [DecidableEq α] (enc : �
   refine foldlWithInput_of_bounded_growth (encIn := encList enc) (encA := enc)
     (encL := encList enc) (encB := encList enc) (list := List.reverse) (init := fun _ => [])
     (step := fun _ acc a => if decide (a ∈ acc) then acc else a :: acc)
-    (const []) ⟨hrev, by fun_prop, inferInstance, inferInstance⟩
+    (const []) ⟨hrev, by polytime, inferInstance, inferInstance⟩
     (growth := fun l => 2 * (encList enc l.reverse).length + 1)
-    ⟨((PolyBounded.const 2).mul hrev.polyBounded_length).add (.const 1),
+    ⟨by have := hrev.polyBounded_length; growth_poly,
       fun l acc a ha => by
         have hmem := length_le_encList_of_mem enc ha
         split_ifs
@@ -713,9 +641,9 @@ private theorem computableInPolyTime_imps_bot :
     (encA := encProposition) (encL := encList encProposition) (encB := encProposition)
     (list := List.reverse) (init := fun _ => Proposition.falsum)
     (step := fun _ acc δ => Proposition.imp δ acc)
-    (const Proposition.falsum) ⟨hrev, by fun_prop, inferInstance, inferInstance⟩
+    (const Proposition.falsum) ⟨hrev, by polytime, inferInstance, inferInstance⟩
     (growth := fun Δ => (encList encProposition Δ.reverse).length + 7)
-    ⟨hrev.polyBounded_length.add (.const 7),
+    ⟨by have := hrev.polyBounded_length; growth_poly,
       fun Δ acc δ hδ => by
         have hmem := length_le_encList_of_mem encProposition hδ
         rw [length_encProposition_imp]
@@ -1018,33 +946,7 @@ private theorem computableInPolyTime_isFregeStep :
       (fun q : RefutationCertificate × (Proposition ℕ × ℕ) =>
         isFregeStepBool q.1.formula (q.1.lines.drop (q.2.2 + 1)) q.2.1)
       (encProd encRefutationCertificate (encProd encProposition encUnary)) encBool := by
-  unfold isFregeStepBool
-  let encQ := encProd encRefutationCertificate (encProd encProposition encUnary)
-  have hcert := fst encRefutationCertificate (encProd encProposition encUnary)
-  have hchi := (snd encRefutationCertificate (encProd encProposition encUnary)).fst'
-  have hidx := (snd encRefutationCertificate (encProd encProposition encUnary)).snd'
-  have hform : ComputableInPolyTime
-      (fun q : RefutationCertificate × (Proposition ℕ × ℕ) => q.1.formula) encQ encCNF :=
-    encRefutationCertificate_formula_polyTime hcert
-  have hearlier : ComputableInPolyTime
-      (fun q : RefutationCertificate × (Proposition ℕ × ℕ) => q.1.lines.drop (q.2.2 + 1))
-      encQ (encList encProposition) :=
-    listDropWithInput (encRefutationCertificate_lines_polyTime hcert)
-      (unary_add' hidx (const 1))
-  have hhyp : ComputableInPolyTime
-      (fun q : RefutationCertificate × (Proposition ℕ × ℕ) =>
-        q.1.formula.any fun c => decide (q.2.1 = c.toFormula)) encQ encBool :=
-    anyWithInput hform
-      (decide_eq' (hchi.comp (fst _ _)) (Clause.computableInPolyTime_toFormula.comp (snd _ _)))
-  have hax := computableInPolyTime_isAxiomBool.comp hchi
-  have hmp : ComputableInPolyTime
-      (fun q : RefutationCertificate × (Proposition ℕ × ℕ) =>
-        (q.1.lines.drop (q.2.2 + 1)).any fun α =>
-          decide (Proposition.imp α q.2.1 ∈ q.1.lines.drop (q.2.2 + 1))) encQ encBool :=
-    anyWithInput hearlier
-      (decide_mem (hearlier.comp (fst _ _))
-        (Proposition.computableInPolyTime_imp' (snd _ _) (hchi.comp (fst _ _))))
-  exact bool_or' (bool_or' hhyp hax) hmp
+  polytime [isFregeStepBool]
 
 /-- `checkFrege` is computable in polynomial time. -/
 theorem computableInPolyTime_checkFrege :
@@ -1068,58 +970,7 @@ theorem computableInPolyTime_checkEF :
   have hext : ComputableInPolyTime
       (fun q : RefutationCertificate × (Proposition ℕ × ℕ) =>
         isExtStepBool q.1.formula (q.1.lines.drop (q.2.2 + 1)) q.2.1) encQ encBool := by
-    unfold isExtStepBool Frege.Formula.iff
-    have hcert := fst encRefutationCertificate (encProd encProposition encUnary)
-    have hchi := (snd encRefutationCertificate (encProd encProposition encUnary)).fst'
-    have hidx := (snd encRefutationCertificate (encProd encProposition encUnary)).snd'
-    have hform : ComputableInPolyTime
-        (fun q : RefutationCertificate × (Proposition ℕ × ℕ) => q.1.formula) encQ encCNF :=
-      encRefutationCertificate_formula_polyTime hcert
-    have hearlier : ComputableInPolyTime
-        (fun q : RefutationCertificate × (Proposition ℕ × ℕ) => q.1.lines.drop (q.2.2 + 1))
-        encQ (encList encProposition) :=
-      listDropWithInput (encRefutationCertificate_lines_polyTime hcert)
-        (unary_add' hidx (const 1))
-    have hv : ComputableInPolyTime
-        (fun q : RefutationCertificate × (Proposition ℕ × ℕ) =>
-          atomVal (leftSub (leftSub q.2.1))) encQ encNat :=
-      computableInPolyTime_atomVal.comp
-        (computableInPolyTime_leftSub.comp (computableInPolyTime_leftSub.comp hchi))
-    have hrhs : ComputableInPolyTime
-        (fun q : RefutationCertificate × (Proposition ℕ × ℕ) =>
-          rightSub (leftSub q.2.1)) encQ encProposition :=
-      computableInPolyTime_rightSub.comp (computableInPolyTime_leftSub.comp hchi)
-    have hatom := Proposition.computableInPolyTime_atom' hv
-    have hiff : ComputableInPolyTime
-        (fun q : RefutationCertificate × (Proposition ℕ × ℕ) =>
-          decide (q.2.1 = Proposition.and
-            (Proposition.imp (Proposition.atom (atomVal (leftSub (leftSub q.2.1))))
-              (rightSub (leftSub q.2.1)))
-            (Proposition.imp (rightSub (leftSub q.2.1))
-              (Proposition.atom (atomVal (leftSub (leftSub q.2.1))))))) encQ encBool :=
-      decide_eq' hchi
-        (Proposition.computableInPolyTime_and'
-          (Proposition.computableInPolyTime_imp' hatom hrhs)
-          (Proposition.computableInPolyTime_imp' hrhs hatom))
-    have hnot_rhs : ComputableInPolyTime
-        (fun q : RefutationCertificate × (Proposition ℕ × ℕ) =>
-          decide (atomVal (leftSub (leftSub q.2.1)) ∉ (rightSub (leftSub q.2.1)).atoms))
-        encQ encBool :=
-      decide_not (decide_mem (Proposition.computableInPolyTime_atoms.comp hrhs) hv)
-    have hnot_form : ComputableInPolyTime
-        (fun q : RefutationCertificate × (Proposition ℕ × ℕ) =>
-          decide (atomVal (leftSub (leftSub q.2.1)) ∉ q.1.formula.vars)) encQ encBool :=
-      decide_not (decide_mem (SAT.computableInPolyTime_vars.comp hform) hv)
-    have hnot_earlier : ComputableInPolyTime
-        (fun q : RefutationCertificate × (Proposition ℕ × ℕ) =>
-          (q.1.lines.drop (q.2.2 + 1)).all fun ξ =>
-            decide (atomVal (leftSub (leftSub q.2.1)) ∉ ξ.atoms)) encQ encBool :=
-      allWith
-        (decide_not
-          (decide_mem (Proposition.computableInPolyTime_atoms.comp (snd _ _))
-            (hv.comp (fst _ _))))
-        id' hearlier
-    exact bool_and' (bool_and' (bool_and' hiff hnot_rhs) hnot_form) hnot_earlier
+    polytime [isExtStepBool, Frege.Formula.iff]
   exact bool_and'
     (allWith (bool_or' computableInPolyTime_isFregeStep hext) id' hzip)
     (decide_mem hlines (const ⊥))
@@ -1439,27 +1290,14 @@ theorem length_encProposition_le_of_atoms {F : Proposition ℕ} {B : ℕ}
   | falsum =>
     simp only [length_encProposition_falsum, Proposition.size]
     omega
-  | and A₁ A₂ ih₁ ih₂ =>
+  | and A₁ A₂ ih₁ ih₂ | or A₁ A₂ ih₁ ih₂ | imp A₁ A₂ ih₁ ih₂ =>
     have h₁ := ih₁ fun v hv => hB v (by rw [Proposition.atoms]; exact List.mem_append_left _ hv)
     have h₂ :=
       ih₂ fun v hv => hB v (by rw [Proposition.atoms]; exact List.mem_append_right _ hv)
-    rw [length_encProposition_and, Proposition.size]
-    calc (encProposition A₁).length + (encProposition A₂).length + 7
-        ≤ (2 * B + 7) * A₁.size + (2 * B + 7) * A₂.size + (2 * B + 7) * 1 := by omega
-      _ = (2 * B + 7) * (A₁.size + A₂.size + 1) := by ring
-  | or A₁ A₂ ih₁ ih₂ =>
-    have h₁ := ih₁ fun v hv => hB v (by rw [Proposition.atoms]; exact List.mem_append_left _ hv)
-    have h₂ :=
-      ih₂ fun v hv => hB v (by rw [Proposition.atoms]; exact List.mem_append_right _ hv)
-    rw [length_encProposition_or, Proposition.size]
-    calc (encProposition A₁).length + (encProposition A₂).length + 7
-        ≤ (2 * B + 7) * A₁.size + (2 * B + 7) * A₂.size + (2 * B + 7) * 1 := by omega
-      _ = (2 * B + 7) * (A₁.size + A₂.size + 1) := by ring
-  | imp A₁ A₂ ih₁ ih₂ =>
-    have h₁ := ih₁ fun v hv => hB v (by rw [Proposition.atoms]; exact List.mem_append_left _ hv)
-    have h₂ :=
-      ih₂ fun v hv => hB v (by rw [Proposition.atoms]; exact List.mem_append_right _ hv)
-    rw [length_encProposition_imp, Proposition.size]
+    first
+      | rw [length_encProposition_and, Proposition.size]
+      | rw [length_encProposition_or, Proposition.size]
+      | rw [length_encProposition_imp, Proposition.size]
     calc (encProposition A₁).length + (encProposition A₂).length + 7
         ≤ (2 * B + 7) * A₁.size + (2 * B + 7) * A₂.size + (2 * B + 7) * 1 := by omega
       _ = (2 * B + 7) * (A₁.size + A₂.size + 1) := by ring
@@ -1535,23 +1373,13 @@ private theorem proofSize_le_length_encList_encProposition (L : List (Propositio
         List.sum_le_sum fun F _ => F.size_le_length_encProposition
     _ ≤ (encList encProposition L).length := sum_length_le_length_encList encProposition L
 
-/-- Every Frege refutation of `φ.map Clause.toFormula` of symbol size at most `s` compiles via atom
-compaction into a `Frege.proofSystem` bit-string proof of length at most
-`2 * (encCNF φ).length + 1 + (4 * ((encCNF φ).length + s + 1) + 15) * s`. -/
-theorem Frege.exists_proofSystem_of_symbolSize {φ : CNF ℕ} {L : List (Proposition ℕ)} {s : ℕ}
-    (hL : Frege.IsProof (φ.map Clause.toFormula) L) (hbot : (⊥ : Proposition ℕ) ∈ L)
-    (hsize : Frege.proofSize L ≤ s) :
-    ∃ π : List Bool, Frege.proofSystem π = φ ∧
-      π.length ≤ 2 * (encCNF φ).length + 1 + (4 * ((encCNF φ).length + s + 1) + 15) * s := by
+private theorem length_encRefutationCertificate_compact_le (φ : CNF ℕ)
+    (L : List (Proposition ℕ)) {s : ℕ} (hsize : Frege.proofSize L ≤ s) :
+    (encRefutationCertificate
+        ⟨φ, L.map (mapAtoms (compactAtomFn φ (L.flatMap Proposition.atoms)))⟩).length ≤
+      2 * (encCNF φ).length + 1 + (4 * ((encCNF φ).length + s + 1) + 15) * s := by
   let f := compactAtomFn φ (L.flatMap Proposition.atoms)
-  let L' := L.map (mapAtoms f)
-  have hfΓ : ∀ γ ∈ φ.map Clause.toFormula, ∀ v ∈ γ.atoms, f v = v := fun γ hγ v hv =>
-    compactAtomFn_eq_of_mem (exists_mem_atoms_map_toFormula_iff.1 ⟨γ, hγ, hv⟩)
-  have hL' : Frege.IsProof (φ.map Clause.toFormula) L' := frege_isProof_mapAtoms f hL hfΓ
-  have hbot' : (⊥ : Proposition ℕ) ∈ L' := List.mem_map_of_mem (f := mapAtoms f) hbot
-  refine ⟨encRefutationCertificate ⟨φ, L'⟩,
-    Frege.proofSystem_encRefutationCertificate hL' hbot', ?_⟩
-  have hB : ∀ F' ∈ L', ∀ w ∈ F'.atoms,
+  have hB : ∀ F' ∈ L.map (mapAtoms f), ∀ w ∈ F'.atoms,
       (encNat w).length ≤ (encCNF φ).length + Frege.proofSize L + 1 := by
     intro F' hF' w hw
     obtain ⟨F, hF, rfl⟩ := List.mem_map.1 hF'
@@ -1566,26 +1394,39 @@ theorem Frege.exists_proofSystem_of_symbolSize {φ : CNF ℕ} {L : List (Proposi
   exact (Nat.add_le_add_left hlenL' _).trans
     (Nat.add_le_add_left (Nat.mul_le_mul hsub2 hsize) _)
 
-/-- **Cook–Reckhow polynomial boundedness of `Frege.proofSystem` is equivalent to
-`Frege.SymbolPolynomiallyBounded`** [CookReckhow1979]. -/
-theorem Frege.proofSystem_polynomiallyBounded_iff :
-    Frege.proofSystem.PolynomiallyBounded ↔ Frege.SymbolPolynomiallyBounded := by
+private theorem proofSystem_polynomiallyBounded_iff_of_checker
+    {P : ProofSystem encCNF UNSAT} {check : RefutationCertificate → Bool}
+    {Valid : CNF ℕ → List (Proposition ℕ) → Prop}
+    (hP : ∀ π, P π = let cert := refutationCertificateDecoder.decode π
+      if check cert then cert.formula else [[]])
+    (hcheck : ∀ cert, check cert = true ↔
+      Valid cert.formula cert.lines ∧ (⊥ : Proposition ℕ) ∈ cert.lines)
+    (hnil : Valid [[]] [⊥])
+    (hcomp : ∀ {φ : CNF ℕ} {L : List (Proposition ℕ)} {s : ℕ},
+      Valid φ L → (⊥ : Proposition ℕ) ∈ L → Frege.proofSize L ≤ s →
+      ∃ π : List Bool, P π = φ ∧
+        π.length ≤ 2 * (encCNF φ).length + 1 + (4 * ((encCNF φ).length + s + 1) + 15) * s) :
+    P.PolynomiallyBounded ↔
+      ∃ p : Polynomial ℕ, ∀ φ ∈ UNSAT,
+        ∃ L, Valid φ L ∧ (⊥ : Proposition ℕ) ∈ L ∧
+          Frege.proofSize L ≤ p.eval (encCNF φ).length := by
   constructor
   · rintro ⟨p, hp⟩
     obtain ⟨c, d, hdec⟩ :=
       refutationCertificateDecoder.computableInPolyTime.polyBounded_length.exists_le
     refine ⟨.C c * (p + 1) ^ d + 1, fun φ hφ => ?_⟩
-    by_cases hnil : φ = [[]]
-    · subst hnil
-      refine ⟨[⊥], Frege.IsProof.nil.hyp (by simp [Clause.toFormula_nil]), List.mem_cons_self, ?_⟩
+    by_cases hφnil : φ = [[]]
+    · subst hφnil
+      refine ⟨[⊥], hnil, List.mem_cons_self, ?_⟩
       simp only [Frege.proofSize_cons, Frege.proofSize_nil, Proposition.size, Polynomial.eval_add,
         Polynomial.eval_one]
       omega
     · obtain ⟨π, hπ, hlen⟩ := hp φ hφ
-      change (if checkFrege (refutationCertificateDecoder.decode π) then _ else [[]]) = φ at hπ
+      rw [hP π] at hπ
+      dsimp only at hπ
       split_ifs at hπ with hchk
       · subst hπ
-        obtain ⟨hL, hbot⟩ := (checkFrege_eq_true_iff _).1 hchk
+        obtain ⟨hL, hbot⟩ := (hcheck _).1 hchk
         refine ⟨_, hL, hbot, ?_⟩
         have h1 := proofSize_le_length_encList_encProposition
           (refutationCertificateDecoder.decode π).lines
@@ -1600,15 +1441,40 @@ theorem Frege.proofSystem_polynomiallyBounded_iff :
           exact Nat.mul_le_mul_left c (Nat.pow_le_pow_left (Nat.add_le_add_right hlen 1) d)
         simp only [Polynomial.eval_add, Polynomial.eval_one]
         exact (h1.trans (h2.trans (h3.trans h4))).trans (Nat.le_add_right _ 1)
-      · exact absurd hπ.symm hnil
+      · exact absurd hπ.symm hφnil
   · rintro ⟨p, hp⟩
     let q : Polynomial ℕ := 2 * .X + 1 + (4 * (.X + p + 1) + 15) * p
     refine ⟨q, fun φ hφ => ?_⟩
     obtain ⟨L, hL, hbot, hsize⟩ := hp φ hφ
-    obtain ⟨π, hπ, hlen⟩ := Frege.exists_proofSystem_of_symbolSize hL hbot hsize
+    obtain ⟨π, hπ, hlen⟩ := hcomp hL hbot hsize
     refine ⟨π, hπ, hlen.trans_eq ?_⟩
     simp only [q, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_ofNat,
       Polynomial.eval_one, Polynomial.eval_X]
+
+/-- Every Frege refutation of `φ.map Clause.toFormula` of symbol size at most `s` compiles via atom
+compaction into a `Frege.proofSystem` bit-string proof of length at most
+`2 * (encCNF φ).length + 1 + (4 * ((encCNF φ).length + s + 1) + 15) * s`. -/
+theorem Frege.exists_proofSystem_of_symbolSize {φ : CNF ℕ} {L : List (Proposition ℕ)} {s : ℕ}
+    (hL : Frege.IsProof (φ.map Clause.toFormula) L) (hbot : (⊥ : Proposition ℕ) ∈ L)
+    (hsize : Frege.proofSize L ≤ s) :
+    ∃ π : List Bool, Frege.proofSystem π = φ ∧
+      π.length ≤ 2 * (encCNF φ).length + 1 + (4 * ((encCNF φ).length + s + 1) + 15) * s := by
+  let f := compactAtomFn φ (L.flatMap Proposition.atoms)
+  have hfΓ : ∀ γ ∈ φ.map Clause.toFormula, ∀ v ∈ γ.atoms, f v = v := fun γ hγ v hv =>
+    compactAtomFn_eq_of_mem (exists_mem_atoms_map_toFormula_iff.1 ⟨γ, hγ, hv⟩)
+  exact ⟨encRefutationCertificate ⟨φ, L.map (mapAtoms f)⟩,
+    Frege.proofSystem_encRefutationCertificate (frege_isProof_mapAtoms f hL hfΓ)
+      (List.mem_map_of_mem (f := mapAtoms f) hbot),
+    length_encRefutationCertificate_compact_le φ L hsize⟩
+
+/-- **Cook–Reckhow polynomial boundedness of `Frege.proofSystem` is equivalent to
+`Frege.SymbolPolynomiallyBounded`** [CookReckhow1979]. -/
+theorem Frege.proofSystem_polynomiallyBounded_iff :
+    Frege.proofSystem.PolynomiallyBounded ↔ Frege.SymbolPolynomiallyBounded :=
+  proofSystem_polynomiallyBounded_iff_of_checker
+    Frege.proofSystem_apply checkFrege_eq_true_iff
+    (Frege.IsProof.nil.hyp (by simp [Clause.toFormula_nil]))
+    Frege.exists_proofSystem_of_symbolSize
 
 /-- Every Extended Frege refutation of `φ.map Clause.toFormula` of symbol size at most `s` compiles
 via atom compaction into an `EF.proofSystem` bit-string proof of length at most
@@ -1620,7 +1486,6 @@ theorem EF.exists_proofSystem_of_refutableInSize {φ : CNF ℕ} {s : ℕ}
   obtain ⟨L, hL, hbot, hsize⟩ := h
   let pool := L.flatMap Proposition.atoms
   let f := compactAtomFn φ pool
-  let L' := L.map (mapAtoms f)
   have hfΓ : ∀ γ ∈ φ.map Clause.toFormula, ∀ v ∈ γ.atoms, f v = v := fun γ hγ v hv =>
     compactAtomFn_eq_of_mem (exists_mem_atoms_map_toFormula_iff.1 ⟨γ, hγ, hv⟩)
   have hfinj : ∀ u ∈ (φ.map Clause.toFormula).flatMap Proposition.atoms ++ pool,
@@ -1636,70 +1501,21 @@ theorem EF.exists_proofSystem_of_refutableInSize {φ : CNF ℕ} {s : ℕ}
         let ⟨γ, hγ, hvγ⟩ := List.mem_flatMap.1 h
         exists_mem_atoms_map_toFormula_iff.1 ⟨γ, hγ, hvγ⟩
     exact compactAtomFn_inj hu' hv' heq
-  have hL' : EF.IsProof (φ.map Clause.toFormula) ⊥ L' := ef_isProof_mapAtoms hL hfΓ hfinj
-  have hbot' : (⊥ : Proposition ℕ) ∈ L' := List.mem_map_of_mem (f := mapAtoms f) hbot
-  refine ⟨encRefutationCertificate ⟨φ, L'⟩,
-    EF.proofSystem_encRefutationCertificate hL' hbot', ?_⟩
-  have hB : ∀ F' ∈ L', ∀ w ∈ F'.atoms,
-      (encNat w).length ≤ (encCNF φ).length + Frege.proofSize L + 1 := by
-    intro F' hF' w hw
-    obtain ⟨F, hF, rfl⟩ := List.mem_map.1 hF'
-    rw [atoms_mapAtoms, List.mem_map] at hw
-    obtain ⟨v, hv, rfl⟩ := hw
-    exact length_encNat_compactAtomFn_le φ L (List.mem_flatMap.2 ⟨F, hF, hv⟩)
-  have hlenL' := length_encList_encProposition_le hB
-  rw [proofSize_map_mapAtoms] at hlenL'
-  simp only [encRefutationCertificate_apply, encRefutationCertificateFields, length_encProd]
-  have hsub2 : 4 * ((encCNF φ).length + Frege.proofSize L + 1) + 15 ≤
-      4 * ((encCNF φ).length + s + 1) + 15 := by omega
-  exact (Nat.add_le_add_left hlenL' _).trans
-    (Nat.add_le_add_left (Nat.mul_le_mul hsub2 hsize) _)
+  exact ⟨encRefutationCertificate ⟨φ, L.map (mapAtoms f)⟩,
+    EF.proofSystem_encRefutationCertificate (ef_isProof_mapAtoms hL hfΓ hfinj)
+      (List.mem_map_of_mem (f := mapAtoms f) hbot),
+    length_encRefutationCertificate_compact_le φ L hsize⟩
 
 /-- **Cook–Reckhow polynomial boundedness of `EF.proofSystem` is equivalent to
 `EF.PolynomiallyBounded`** [CookReckhow1979]. -/
 theorem EF.proofSystem_polynomiallyBounded_iff :
-    EF.proofSystem.PolynomiallyBounded ↔ EF.PolynomiallyBounded := by
-  constructor
-  · rintro ⟨p, hp⟩
-    obtain ⟨c, d, hdec⟩ :=
-      refutationCertificateDecoder.computableInPolyTime.polyBounded_length.exists_le
-    refine ⟨.C c * (p + 1) ^ d + 1, fun φ hφ => ?_⟩
-    by_cases hnil : φ = [[]]
-    · subst hnil
-      refine ⟨[⊥], (Frege.IsProof.nil.hyp (by simp [Clause.toFormula_nil])).toEF ⊥,
-        List.mem_cons_self, ?_⟩
-      simp only [Frege.proofSize_cons, Frege.proofSize_nil, Proposition.size, Polynomial.eval_add,
-        Polynomial.eval_one]
-      omega
-    · obtain ⟨π, hπ, hlen⟩ := hp φ hφ
-      change (if checkEF (refutationCertificateDecoder.decode π) then _ else [[]]) = φ at hπ
-      split_ifs at hπ with hchk
-      · subst hπ
-        obtain ⟨hL, hbot⟩ := (checkEF_eq_true_iff _).1 hchk
-        refine ⟨_, hL, hbot, ?_⟩
-        have h1 := proofSize_le_length_encList_encProposition
-          (refutationCertificateDecoder.decode π).lines
-        have h2 := encRefutationCertificate_lines_length_le (refutationCertificateDecoder.decode π)
-        have h3 := hdec π
-        simp only [encBits_apply] at h3
-        have h4 : c * (π.length + 1) ^ d ≤
-            (.C c * (p + 1) ^ d : Polynomial ℕ).eval
-              (encCNF (refutationCertificateDecoder.decode π).formula).length := by
-          simp only [Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_pow,
-            Polynomial.eval_add, Polynomial.eval_one]
-          exact Nat.mul_le_mul_left c (Nat.pow_le_pow_left (Nat.add_le_add_right hlen 1) d)
-        simp only [Polynomial.eval_add, Polynomial.eval_one]
-        exact (h1.trans (h2.trans (h3.trans h4))).trans (Nat.le_add_right _ 1)
-      · exact absurd hπ.symm hnil
-  · rintro ⟨p, hp⟩
-    let q : Polynomial ℕ := 2 * .X + 1 + (4 * (.X + p + 1) + 15) * p
-    refine ⟨q, fun φ hφ => ?_⟩
-    obtain ⟨π, hπ, hlen⟩ := EF.exists_proofSystem_of_refutableInSize (hp φ hφ)
-    refine ⟨π, hπ, hlen.trans (le_of_eq ?_)⟩
-    simp [q, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_ofNat, Polynomial.eval_one,
-      Polynomial.eval_X]
+    EF.proofSystem.PolynomiallyBounded ↔ EF.PolynomiallyBounded :=
+  proofSystem_polynomiallyBounded_iff_of_checker
+    EF.proofSystem_apply checkEF_eq_true_iff
+    ((Frege.IsProof.nil.hyp (by simp [Clause.toFormula_nil])).toEF ⊥)
+    fun hL hbot hsize => EF.exists_proofSystem_of_refutableInSize ⟨_, hL, hbot, hsize⟩
 
-/-! ### Consequences for optimality and `Frege` vs. `Extended Frege` -/
+/-! ### Consequences for `Frege` vs. `Extended Frege` -/
 
 /-- **Frege does not simulate Extended Frege**, as a hypothesis [CookReckhow1979],
 [Krajicek2019]: no polynomial bounds the `Frege.proofSystem` proof bit-length needed to translate
@@ -1725,24 +1541,3 @@ theorem FregeNotSimulatesExtendedFrege.frege_superpolynomialSymbolLowerBound
   fun hF => h ((Frege.proofSystem_polynomiallyBounded_iff.2 hF).isOptimal EF.proofSystem)
 
 end Cslib.Logic.PL
-
-namespace Cslib.Complexity.ProofSystem
-
-open Cslib.Logic.PL
-
-/-- **No optimal proof system for `UNSAT` implies superpolynomial Extended Frege lower bounds**
-[KrajicekPudlak1989], [Krajicek2019]: if `EF` were polynomially bounded, `EF.proofSystem` would be
-polynomially bounded and hence optimal. -/
-theorem ef_superpolynomialLowerBound_of_not_exists_isOptimal
-    (h : ¬∃ P : ProofSystem encCNF UNSAT, P.IsOptimal) :
-    EF.SuperpolynomialLowerBound :=
-  fun hEF => h ⟨EF.proofSystem, (EF.proofSystem_polynomiallyBounded_iff.2 hEF).isOptimal⟩
-
-/-- **No optimal proof system for `UNSAT` implies superpolynomial Frege symbol-size lower
-bounds.** -/
-theorem frege_superpolynomialSymbolLowerBound_of_not_exists_isOptimal
-    (h : ¬∃ P : ProofSystem encCNF UNSAT, P.IsOptimal) :
-    Frege.SuperpolynomialSymbolLowerBound :=
-  (ef_superpolynomialLowerBound_of_not_exists_isOptimal h).frege
-
-end Cslib.Complexity.ProofSystem
