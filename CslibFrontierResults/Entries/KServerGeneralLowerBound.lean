@@ -13,7 +13,7 @@ import CslibFrontier.DataStructure.KServer.LowerBound
 # Collected results: Manasse–McGeoch–Sleator `(k, h)` server lower bound
 
 Registers the general `(k, h)` deterministic `k`-server lower bound `k / (k - h + 1)`
-([ManasseMcGeochSleator1990], Section 5, Theorem 6 and Corollary 7) from
+([ManasseMcGeochSleator1990], Section 5, Theorem 6) from
 `CslibFrontier.DataStructure.KServer.LowerBound`.
 -/
 

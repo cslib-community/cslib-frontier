@@ -29,10 +29,11 @@ register_result "mod3-tseitin-nullstellensatz-degree" where
     Cslib.Logic.PL.CNF.exists_forall_univ_ns_refutableInDegree_le
   ]
   review := .agentReviewed
-  reviewNote := "Checked 2026-12-11 at commit 0d67ba64b3 by reviewer-t1-1c-shard4 (agent review, \
+  reviewNote := "Checked 2026-12-11 at commit ad03a179de by reviewer-t1-1c-shard4 (agent review, \
     not human review) for library-original entry (sources := []): inspected \
-    Multigraph.minBalancedCut (guarded by 2 ≤ Fintype.card V), CNF.mod3TseitinFormula, \
-    NS.RefutableInDegree, minBalancedCut_le_of_mod3Tseitin_ns_refutableInDegree, and \
+    Multigraph.minBalancedCut (ℕ∞ return type after #14241, guarded by 2 ≤ Fintype.card V), \
+    CNF.mod3TseitinFormula, NS.RefutableInDegree, \
+    minBalancedCut_le_of_mod3Tseitin_ns_refutableInDegree, and \
     CNF.exists_forall_univ_ns_refutableInDegree_le. Confirmed non-vacuous, faithful static \
     Nullstellensatz statements with honest distinction from BGIP 2001 dynamic PC and Grigoriev \
     1998."

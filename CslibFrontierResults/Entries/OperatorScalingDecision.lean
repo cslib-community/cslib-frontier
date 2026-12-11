@@ -45,9 +45,9 @@ register_result "ggow-operator-scaling-quantum-reduction-and-soundness" where
     dsDist, barKraus, not_isRankDecreasing_of_exactIter_dsDist_lt, cpOp_barKraus, \
     isRankDecreasing_barKraus_one_iff, maxRankDecreaseVia_eq, and \
     isRankDecreasing_iff_le_maxRankDecrease. Threshold dsDist < 1/n matches Gurvits Prop. 2.4 \
-    (≤ 1/N) and sharpens GGOW Thm. 2.12 (≤ 1/(n+1)); excluded completeness theorems GGOW Thm. 2.14 \
-    and Gurvits Thm. 4.6 pp. 14–15 (open in #11594). FoCM 2020 and JCSS 2004 journal paginations \
-    were not inspected directly."
+    (≤ 1/N) up to strictness and sharpens GGOW Thm. 2.12 (≤ 1/(n+1)); excluded completeness \
+    theorems GGOW Thm. 2.14 and Gurvits Thm. 4.6 pp. 14–15 (open in #11594). FoCM 2020 and JCSS \
+    2004 journal paginations were not inspected directly."
   scope := "Covers the unconditional parts of OperatorScalingDecision: exact Algorithm G \
     soundness for arbitrary real Kraus tuples (including singular normalizations collapsing to \
     0) whenever dsDist (exactIter A j) < 1 / n, the explicit block-matrix Kraus tuple \
