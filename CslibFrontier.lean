@@ -9,6 +9,7 @@ public import CslibFrontier.Algorithms.Reachability.DoubleCounting.ControllerRep
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Planarized
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.PartialTracePairing
 public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Native.Extract
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.PartitionRank.Basic
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Bouquet
 public import CslibFrontier.Computability.WordRAM.Realization.ArrayScan
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.Word
@@ -5749,7 +5750,6 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PacketT
 public import CslibFrontier.Computability.Complexity.Problems.SubsetSum.Unary
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Reindex
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Deterministic
-public import CslibFrontier.Foundations.LinearAlgebra.Tensor.MoshkovitzZhuPartitionRank
 public import CslibFrontier.Logics.Propositional.Pigeonhole
 public import CslibFrontier.Foundations.BooleanAnalysis.FourierDegree
 public import CslibFrontier.Computability.Catalytic.TransparentProgram
