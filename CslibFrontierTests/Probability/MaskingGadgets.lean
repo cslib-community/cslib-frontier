@@ -20,6 +20,7 @@ function with values in `[0, 1]` (one sample per trace) satisfies the deviation 
 `A = 1`, so the DOM-independent bound applies to it.
 -/
 
+set_option linter.privateModule false
 
 namespace Cslib.Probability.MaskingGadgetsTests
 
