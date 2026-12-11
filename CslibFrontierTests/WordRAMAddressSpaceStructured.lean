@@ -148,8 +148,8 @@ private theorem copyGrow_halts_peak {w : ℕ} {s : AddressSpaceStore CopyPort}
     rw [← hμ0]
     refine CodeExecPeak.loop_invariant (copyInv s) (fun _ => n) (fun x => n - x.regs 0) ?_
       (fun _ => copyGrow_body ha hb hpre) ?_
-    · rintro x ⟨i, _, _, hi, _, hinp, _, hfront, _⟩ _ t
-      cases t <;> simp [hinp, hfront, hi, n]
+    · rintro _ t
+      cases t <;> simp [x2, x1, Data.set, Data.init, hbuf0, n]
     · refine ⟨0, 0, 0, Nat.zero_le _, ?_, rfl, rfl, hbuf0, fun _ h => absurd h (Nat.not_lt_zero _)⟩
       ext k
       match k with
@@ -285,7 +285,27 @@ example (w : ℕ) (s : AddressSpaceStore Unit) :
   runRand_eq_pure_halted_iff.mp fun _ =>
     ⟨s, rfl, by simp [runRand, stepRand, stepWith, State.init, Data.init]⟩
 
-example {ι : Type} [DecidableEq ι] {σ : AddressSpaceSig ι} :
+example :
+    UniformSolvesRand .additive 5 copyAllowed copySpec
+      (fun _ s => ((6 * (s .inp).frontier + 5 : ℕ) : ENNReal)) :=
+  let ⟨hadm, p, hp⟩ := copyGrow_uniform
+  ⟨hadm, p, fun w => Program.SolvesAt.toSolvesRandAt fun s hb ⟨ha, hpre⟩ => hp w s ha hb hpre⟩
+
+example :
+    UniformSolvesRand (ι := ULift.{1} Unit) (σ := fun _ => .readOnly) .standard 2
+      (fun w _ => 1 ≤ w) ⟨fun _ => True, fun s fin => fin = s⟩ (fun _ _ => 3) :=
+  ⟨fun _ _ _ => ⟨1, le_rfl⟩, [.op (.const 0 1), .rand 1 0, .halt], fun w =>
+    Program.SolvesRandAt.of_haltedWithin fun s _ ⟨hw, _⟩ adv cfg hcfg => by
+      have hfit : Fits w 1 := fits_one (by omega)
+      simp only [evalRand, runRand, stepRand, stepWith, Op.eval, State.init, Data.init, Data.put,
+        List.getElem?_cons_zero, List.getElem?_cons_succ, hfit, ↓reduceIte, pure_bind, Data.set,
+        Function.update_self, ← PFunctor.FreeM.bind_eq_bind, PFunctor.FreeM.bind_assoc,
+        PFunctor.FreeM.pure_bind, ProbComp.support_eval,
+        Cslib.OracleComp.mem_supportWith_freeMBind_iff] at hcfg
+      obtain ⟨_, -, hk⟩ := hcfg
+      exact ⟨s, Cslib.OracleComp.eq_of_mem_supportWith_pure hk, rfl⟩⟩
+
+example {ι : Type*} [DecidableEq ι] {σ : AddressSpaceSig ι} :
     ¬ UniformSolvesRand .standard 0 (fun _ _ => False)
       (⟨fun _ => True, fun _ _ => True⟩ : ProblemSpec σ) (fun _ _ => 0) := by
   rintro ⟨hadm, -⟩

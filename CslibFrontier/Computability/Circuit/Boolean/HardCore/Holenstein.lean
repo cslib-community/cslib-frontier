@@ -1193,10 +1193,11 @@ theorem isAverageCaseHard_xorPower_two_mul {f : BooleanFunction n} {s T : ℕ} {
     (hf : ∀ g : BooleanFunction n,
       complexity interpretation (single g) ≤ T * (s + 3) + (2 + T * (2 * (T + 2))) →
         (#{x | g x = f x} : ℝ) / 2 ^ n ≤ 1 - δ)
-    {k : ℕ} (hk : ε + (1 / 2 - ε) * (1 - 2 * δ) ^ k ≤ 1 / s) :
+    {k : ℕ} (hk : (ε + (1 / 2 - ε) * (1 - 2 * δ) ^ k) * s ≤ 1) :
     IsAverageCaseHard (xorPower f k) s := fun _ hg => by
   have h := card_eq_xorPower_div_le_two_mul hδ hδ1 hε hε' hT0 hT hf k hg
-  linarith
+  have hs : (0 : ℝ) ≤ s := Nat.cast_nonneg s
+  nlinarith
 
 /-! ### Non-uniform smooth oracle boosting (after [BarakHardtKale2009], Theorem 1.1) -/
 
