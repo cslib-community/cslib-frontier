@@ -18,6 +18,7 @@ import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.Union
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -223,10 +224,7 @@ private theorem floor_two_pow_succ_div_two {a : ℝ} (ha : 0 ≤ a) (k : ℕ) :
   have hm2 : a * (2 : ℝ) ^ (k + 1) < (m : ℝ) + 1 := Nat.lt_floor_add_one _
   have hdiv : 2 * (m / 2) ≤ m ∧ m < 2 * (m / 2) + 2 := ⟨Nat.mul_div_le m 2, by omega⟩
   rw [pow_succ, ← mul_assoc] at hm1 hm2
-  have h1 : ((2 * (m / 2) : ℕ) : ℝ) ≤ m := by exact_mod_cast hdiv.1
-  have h2 : (m : ℝ) + 1 ≤ ((2 * (m / 2) + 2 : ℕ) : ℝ) := by exact_mod_cast hdiv.2
-  push_cast at h1 h2
-  constructor <;> linarith
+  constructor <;> cast_linarith [hdiv.1, hdiv.2]
 
 private theorem ceil_sub_one_two_pow_succ_div_two {b : ℝ} (hb : 0 < b) (k : ℕ) :
     (⌈b * (2 : ℝ) ^ (k + 1)⌉₊ - 1) / 2 = ⌈b * (2 : ℝ) ^ k⌉₊ - 1 := by
@@ -242,10 +240,7 @@ private theorem ceil_sub_one_two_pow_succ_div_two {b : ℝ} (hb : 0 < b) (k : �
   rw [pow_succ, ← mul_assoc] at hm1 hm2
   have hceil : ⌈b * (2 : ℝ) ^ k⌉₊ = m / 2 + 1 := by
     rw [Nat.ceil_eq_iff (Nat.succ_ne_zero _), Nat.succ_sub_one]
-    have h1 : ((2 * (m / 2) : ℕ) : ℝ) ≤ m := by exact_mod_cast hdiv.1
-    have h2 : ((m + 1 : ℕ) : ℝ) ≤ ((2 * (m / 2) + 2 : ℕ) : ℝ) := by exact_mod_cast hdiv.2
-    push_cast at h1 h2 ⊢
-    constructor <;> linarith
+    constructor <;> cast_linarith [hdiv.1, hdiv.2]
   rw [hceil, Nat.add_sub_cancel]
 
 private theorem testBit_zero_toNat (n : ℕ) : (n.testBit 0).toNat = n % 2 := by
@@ -420,28 +415,24 @@ theorem compress_polyTime {num den : List Bool → ℕ}
   have _ := hden.comp globalPredWord_polyTime
   exact Compression.intervalCompress_polyTime (by polytime [loNum]) (by polytime [loDen]) hnum hden
 
-private theorem natCast_div_eq_ofReal {p q : ℕ} (hq : q ≠ 0) :
-    (p : ℝ≥0∞) / q = ENNReal.ofReal ((p : ℝ) / q) := by
-  rw [ENNReal.ofReal_div_of_pos (Nat.cast_pos.mpr (Nat.pos_of_ne_zero hq)),
-    ENNReal.ofReal_natCast, ENNReal.ofReal_natCast]
-
 section Spec
 
 variable {μ : PMF (List Bool)} {num den : List Bool → ℕ}
   (hcdf : ∀ x, globalCdf μ x = (num x : ℝ≥0∞) / den x) (hden : ∀ x, den x ≠ 0)
 include hcdf hden
 
+/-- `globalCdf μ x = bR num den x`. -/
+theorem globalCdf_eq (x : List Bool) : globalCdf μ x = ENNReal.ofReal (bR num den x) := by
+  rw [hcdf x, bR, ENNReal.ofReal_div_of_pos (Nat.cast_pos.mpr (Nat.pos_of_ne_zero (hden x))),
+    ENNReal.ofReal_natCast, ENNReal.ofReal_natCast]
+
 /-- `globalCdfLo μ x = aR num den x`. -/
 theorem globalCdfLo_eq (x : List Bool) : globalCdfLo μ x = ENNReal.ofReal (aR num den x) := by
   cases x with
   | nil => simp [aR, loNum, loDen]
   | cons b t =>
-    simp [aR, loNum, loDen, globalCdfLo_eq_globalCdf_globalPredWord μ (List.cons_ne_nil b t),
-      hcdf, natCast_div_eq_ofReal (hden _)]
-
-/-- `globalCdf μ x = bR num den x`. -/
-theorem globalCdf_eq (x : List Bool) : globalCdf μ x = ENNReal.ofReal (bR num den x) :=
-  (hcdf x).trans (natCast_div_eq_ofReal (hden x))
+    simp [aR, bR, loNum, loDen, globalCdfLo_eq_globalCdf_globalPredWord μ (List.cons_ne_nil b t),
+      globalCdf_eq hcdf hden]
 
 omit hcdf hden in
 /-- `aR num den x` is nonnegative. -/
@@ -633,7 +624,7 @@ section Inverse
 variable (num den : List Bool → ℕ)
 
 /-- Exact natural-number test for `dyadicMidpoint z < num w / den w`. -/
-@[expose] def midpointLtCdf (z w : List Bool) : Bool :=
+private def midpointLtCdf (z w : List Bool) : Bool :=
   decide ((2 * BitString.binaryValue z + 1) * den w < num w * 2 ^ (z.length + 1))
 
 /-- One binary-search step inside the block of words of length `n`: probe the largest `n`-bit word
@@ -665,7 +656,7 @@ def decodeStage (y : List Bool) (n : ℕ) : Option (List Bool) :=
 end Inverse
 
 /-- `midpointLtCdf num den z w = true` iff `dyadicMidpoint z < bR num den w`. -/
-theorem midpointLtCdf_iff {num den : List Bool → ℕ} {z w : List Bool} (hden : den w ≠ 0) :
+private theorem midpointLtCdf_iff {num den : List Bool → ℕ} {z w : List Bool} (hden : den w ≠ 0) :
     midpointLtCdf num den z w = true ↔ Compression.dyadicMidpoint z < bR num den w := by
   have hd : (0 : ℝ) < den w := Nat.cast_pos.mpr (Nat.pos_of_ne_zero hden)
   have h2 : (0 : ℝ) < (2 : ℝ) ^ (z.length + 1) := by positivity

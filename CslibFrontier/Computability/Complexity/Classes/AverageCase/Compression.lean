@@ -368,25 +368,6 @@ or `0` at the least word. -/
 @[expose] def loDen (x : List Bool) : ℕ :=
   if decide (BitString.binaryValue x = 0) then 1 else den (BitString.predWord x)
 
-/-- The numerator of `a = D_n({y < x})` over the common denominator `cQ`. -/
-def cP (x : List Bool) : ℕ := intervalP (loNum num) den x
-
-/-- The numerator of `b = D_n({y ≤ x})` over the common denominator `cQ`. -/
-def cR (x : List Bool) : ℕ := intervalR (loDen den) num x
-
-/-- The common denominator of `a` and `b`. -/
-def cQ (x : List Bool) : ℕ := intervalQ (loDen den) den x
-
-/-- `A = ⌊a 2^n⌋`. -/
-def cA (x : List Bool) : ℕ := intervalA (loNum num) (loDen den) den x
-
-/-- `B = ⌈b 2^n⌉ - 1`. -/
-def cB (x : List Bool) : ℕ := intervalB (loDen den) num den x
-
-/-- The number `s` of low bits after the longest common prefix of the `n`-bit words of `A`
-and `B`. -/
-def cS (x : List Bool) : ℕ := intervalS (loNum num) (loDen den) num den x
-
 /-- `x` is *heavy* when `a 2^n + 1 < b 2^n`, that is `D_n(x) > 2^{-n}`. -/
 @[expose] def heavy (x : List Bool) : Bool := intervalHeavy (loNum num) (loDen den) num den x
 
@@ -415,11 +396,6 @@ theorem compress_polyTime (hnum : ComputableInPolyTime num encBits encNat)
     hden.comp predWord_polyTime
   exact intervalCompress_polyTime (by polytime [loNum]) (by polytime [loDen]) hnum hden
 
-private theorem natCast_div_eq_ofReal {p q : ℕ} (hq : q ≠ 0) :
-    (p : ℝ≥0∞) / q = ENNReal.ofReal ((p : ℝ) / q) := by
-  rw [ENNReal.ofReal_div_of_pos (Nat.cast_pos.mpr (Nat.pos_of_ne_zero hq)),
-    ENNReal.ofReal_natCast, ENNReal.ofReal_natCast]
-
 variable (num den) in
 /-- The real lower cumulative value `D_n(\{y < x\})`. -/
 noncomputable def aR (x : List Bool) : ℝ := (loNum num x : ℝ) / loDen den x
@@ -437,15 +413,16 @@ section Spec
 variable {D : Ensemble} (hcdf : ∀ x, D.cdf x = (num x : ℝ≥0∞) / den x) (hden : ∀ x, den x ≠ 0)
 include hcdf hden
 
+/-- `D_n({y ≤ x}) = b`. -/
+theorem cdf_eq (x : List Bool) : D.cdf x = ENNReal.ofReal (bR num den x) := by
+  rw [hcdf x, bR, ENNReal.ofReal_div_of_pos (Nat.cast_pos.mpr (Nat.pos_of_ne_zero (hden x))),
+    ENNReal.ofReal_natCast, ENNReal.ofReal_natCast]
+
 /-- `D_n({y < x}) = a`. -/
 theorem cdfLo_eq (x : List Bool) : D.cdfLo x = ENNReal.ofReal (aR num den x) := by
   by_cases h : BitString.binaryValue x = 0 <;>
-    simp [aR, loNum, loDen, h, D.cdfLo_of_binaryValue_eq_zero, D.cdfLo_eq_cdf_predWord, hcdf,
-      natCast_div_eq_ofReal (hden _)]
-
-/-- `D_n({y ≤ x}) = b`. -/
-theorem cdf_eq (x : List Bool) : D.cdf x = ENNReal.ofReal (bR num den x) :=
-  (hcdf x).trans (natCast_div_eq_ofReal (hden x))
+    simp [aR, bR, loNum, loDen, h, D.cdfLo_of_binaryValue_eq_zero, D.cdfLo_eq_cdf_predWord,
+      cdf_eq hcdf hden]
 
 omit hcdf hden in
 theorem aR_nonneg (x : List Bool) : 0 ≤ aR num den x := by
@@ -474,48 +451,10 @@ theorem aR_le_bR (x : List Bool) : aR num den x ≤ bR num den x := by
   exact le_self_add
 
 omit hcdf in
-theorem aR_mul_eq (x : List Bool) : aR num den x * 2 ^ x.length =
-    ((cP num den x * 2 ^ x.length : ℕ) : ℝ) / cQ den x :=
-  intervalAR_mul_eq (loDen_ne_zero hden x) (hden x)
-
-omit hcdf in
-theorem bR_mul_eq (x : List Bool) : bR num den x * 2 ^ x.length =
-    ((cR num den x * 2 ^ x.length : ℕ) : ℝ) / cQ den x :=
-  intervalBR_mul_eq (loDen_ne_zero hden x) (hden x)
-
-omit hcdf in
-theorem cQ_pos (x : List Bool) : 0 < cQ den x :=
-  intervalQ_pos (loDen_ne_zero hden x) (hden x)
-
-omit hcdf in
 /-- A word is heavy exactly when `a 2^n + 1 < b 2^n`. -/
 theorem heavy_iff (x : List Bool) : heavy num den x = true ↔
     aR num den x * 2 ^ x.length + 1 < bR num den x * 2 ^ x.length :=
   intervalHeavy_iff (loDen_ne_zero hden x) (hden x)
-
-omit hcdf in
-/-- `A ≤ a 2^n < A + 1`. -/
-theorem cA_bounds (x : List Bool) : (cA num den x : ℝ) ≤ aR num den x * 2 ^ x.length ∧
-    aR num den x * 2 ^ x.length < cA num den x + 1 :=
-  intervalA_bounds (loDen_ne_zero hden x) (hden x)
-
-omit hcdf in
-/-- `B < b 2^n ≤ B + 1` for a heavy word. -/
-theorem cB_bounds (x : List Bool) (hh : heavy num den x = true) :
-    (cB num den x : ℝ) < bR num den x * 2 ^ x.length ∧
-    bR num den x * 2 ^ x.length ≤ cB num den x + 1 :=
-  intervalB_bounds (loDen_ne_zero hden x) (hden x) (hiN_ne_zero_of_intervalHeavy hh)
-
-/-- The facts about a word of large probability used by Claim 20. -/
-theorem heavy_spec (x : List Bool) (hh : heavy num den x = true) :
-    cS num den x ≤ x.length ∧
-    cA num den x / 2 ^ cS num den x < 2 ^ (x.length - cS num den x) ∧
-    aR num den x * 2 ^ x.length <
-      (((2 * (cA num den x / 2 ^ cS num den x) + 1) * 2 ^ (cS num den x - 1) : ℕ) : ℝ) ∧
-    (((2 * (cA num den x / 2 ^ cS num den x) + 1) * 2 ^ (cS num den x - 1) : ℕ) : ℝ) <
-      bR num den x * 2 ^ x.length ∧
-    (bR num den x - aR num den x) * 2 ^ (x.length - cS num den x) ≤ 1 :=
-  (intervalHeavy_spec (loDen_ne_zero hden x) (hden x) (bR_le_one hcdf hden x) hh).2
 
 end Spec
 
@@ -551,13 +490,6 @@ theorem compress_injective {x x' : List Bool} (hlen : x.length = x'.length)
   · exact Or.inl (hba hlen hlt)
   · exact (hne (BitString.binaryValue_injective_of_length_eq hlen heq)).elim
   · exact Or.inr (hba hlen.symm hgt)
-
-/-- Heavy words of the same length with distinct values have distinct codes. -/
-theorem not_compress_eq_of_lt {x x' : List Bool} (hlen : x.length = x'.length)
-    (_hh : heavy num den x = true) (_hh' : heavy num den x' = true)
-    (hlt : BitString.binaryValue x < BitString.binaryValue x')
-    (h : compress num den x = compress num den x') : False :=
-  hlt.ne (congrArg BitString.binaryValue (compress_injective hcdf hden hlen h))
 
 end Claim
 
