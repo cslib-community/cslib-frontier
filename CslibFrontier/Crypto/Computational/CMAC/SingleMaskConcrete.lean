@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Computational.CMAC
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Probabilistic.Oracle.CachedSampler
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Crypto.Negligible.InversePolynomial
@@ -31,9 +29,11 @@ distinct dependent masks from `E(k, 0^n)`):
   single-mask CMAC (`k₁ = k₂`) collides deterministically on `[]` and `1 ‖ 0^(n - 1)` for every
   `n > 0` and `n`-bit mask key.
 * `cmacSingleMaskCollisionAdv`, `isOraclePPT_cmacSingleMaskCollisionAdv`,
-  `isQueryBounded_cmacSingleMaskCollisionAdv`, `advantage_cmacSingleMaskCollisionAdv_eq`: an
-  explicit 2-query uniform strict oracle-PPT distinguisher breaking single-mask CMAC against every
-  block family `F` with exact advantage `1 - 2 ^ (-n)` whenever `1 ≤ ℓ n`.
+  `isQueryBounded_cmacSingleMaskCollisionAdv`, `eval_cmacSingleMaskRealGame_collisionAdv`,
+  `eval_prfIdealGameOn_cmacSingleMaskCollisionAdv_true`, `advantage_cmacSingleMaskCollisionAdv_eq`:
+  an explicit 2-query uniform strict oracle-PPT distinguisher breaking single-mask CMAC against
+  every block family `F`, accepting with probability `1` in the real game and `2 ^ (-n)` in the
+  ideal game for exact advantage `1 - 2 ^ (-n)` whenever `1 ≤ ℓ n`.
 * `not_indistinguishable_cmacSingleMask` and `not_indistinguishableWithin_cmacSingleMask_queries`:
   single-mask CMAC fails the asymptotic `Game.Indistinguishable` property against
   `IsOraclePPT` distinguishers (the property `cmacIndependentMasks_word_indistinguishable` proves
@@ -72,7 +72,7 @@ theorem PRF.cmacSingleMaskWord_nil_eq_onePad {n : ℕ} (hn : 0 < n) {key : List 
 
 /-- 2-query PPT word distinguisher checking whether CMAC assigns equal tags to `[]` and
 `1 ‖ 0^(n - 1)`. -/
-noncomputable def cmacSingleMaskCollisionAdv : OracleDistinguisher := fun n _ => do
+@[expose] def cmacSingleMaskCollisionAdv : OracleDistinguisher := fun n _ => do
   let t₀ ← List.take n <$> ProbOracleComp.query ((), [])
   let t₁ ← List.take n <$> ProbOracleComp.query ((), true :: List.replicate (n - 1) false)
   return t₀ == t₁
@@ -105,64 +105,79 @@ private theorem boundedBitWordValid_collisionPair (ℓ : ℕ → ℕ) {n : ℕ} 
   exact ⟨hval0, hval1⟩
 
 /-- Against any block function `F`, single-mask CMAC causes `cmacSingleMaskCollisionAdv` to accept
-with probability `1` whenever `n > 0` and `1 ≤ ℓ n`: both queries reach `cbcMacFamily F` as the same
-word. -/
-private theorem eval_cmacSingleMaskRealGame_collisionAdv
-    {F : List Bool → List Bool → List Bool} (ℓ : ℕ → ℕ) {n : ℕ} (hn : 0 < n) (hℓ : 1 ≤ ℓ n) :
+with probability `1` whenever `1 ≤ ℓ n` (for `n > 0`, both queries reach `cbcMacFamily F` as the
+same word; at `n = 0`, both oracle replies are truncated to `[]`). -/
+theorem eval_cmacSingleMaskRealGame_collisionAdv
+    {F : List Bool → List Bool → List Bool} (ℓ : ℕ → ℕ) {n : ℕ} (hℓ : 1 ≤ ℓ n) :
     ProbComp.eval (PRF.randomizedPrecompositionRealGame BitString.sampleList
       (PRF.boundedBitWordValid id ℓ) PRF.cmacSingleMaskWord (cbcMacFamily F)
       cmacSingleMaskCollisionAdv n) = PMF.pure true := by
-  obtain ⟨hval0, hval1⟩ := boundedBitWordValid_collisionPair ℓ hn hℓ
   simp only [PRF.randomizedPrecompositionRealGame, ProbComp.eval_bind, BitString.eval_sampleList,
     cmacSingleMaskCollisionAdv]
   refine (PMF.bind_congr_on_support (BitString.uniformList n) _ _ fun K _ => ?_).trans
     (PMF.bind_const _ _)
   refine (PMF.bind_congr_on_support (BitString.uniformList n) _ _ fun k hk => ?_).trans
     (PMF.bind_const _ _)
-  have hkLen : k.length = n := BitString.length_of_mem_support_uniformList hk
   simp only [ProbOracleComp.run_bind, ProbOracleComp.run_map, ProbOracleComp.run_query,
     ProbOracleComp.run_pure, map_pure, pure_bind, ProbComp.eval_pure]
-  simp [hval0, hval1, PRF.cmacSingleMaskWord_nil_eq_onePad hn hkLen]
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · simp
+  · obtain ⟨hval0, hval1⟩ := boundedBitWordValid_collisionPair ℓ hn hℓ
+    have hkLen : k.length = n := BitString.length_of_mem_support_uniformList hk
+    simp [hval0, hval1, PRF.cmacSingleMaskWord_nil_eq_onePad hn hkLen]
 
 /-- In the ideal PRF game, `cmacSingleMaskCollisionAdv` accepts with exact probability `2 ^ (-n)`
-whenever `n > 0` and `1 ≤ ℓ n`. -/
-private theorem eval_prfIdealGameOn_cmacSingleMaskCollisionAdv_true (ℓ : ℕ → ℕ) {n : ℕ} (hn : 0 < n)
-    (hℓ : 1 ≤ ℓ n) :
+whenever `1 ≤ ℓ n` (at `n = 0`, all queries are rejected and truncated to `[]`, giving `1`). -/
+theorem eval_prfIdealGameOn_cmacSingleMaskCollisionAdv_true (ℓ : ℕ → ℕ) {n : ℕ} (hℓ : 1 ≤ ℓ n) :
     ProbComp.eval (prfIdealGameOn (PRF.boundedBitWordValid id ℓ) id
       cmacSingleMaskCollisionAdv n) true = ((2 : ℝ≥0∞) ^ n)⁻¹ := by
-  obtain ⟨hval0, hval1⟩ := boundedBitWordValid_collisionPair ℓ hn hℓ
-  have hrun :
+  have horacle (q : List Bool) (cache : List (List Bool × List Bool)) :
+      ProbComp.eval (cachedRandomFunctionOracle (PRF.boundedBitWordValid id ℓ n) n q cache) =
+        cachedDistOracle (PRF.boundedBitWordValid id ℓ n) (BitString.uniformList n) q cache := by
+    rw [cachedRandomFunctionOracle, eval_cachedSamplerOracle, BitString.eval_sampleList]
+  have heval :
       ProbComp.eval (prfIdealGameOn (PRF.boundedBitWordValid id ℓ) id
         cmacSingleMaskCollisionAdv n) =
-      (BitString.uniformList n).bind fun t₀ =>
-        (BitString.uniformList n).bind fun t₁ => PMF.pure (t₀ == t₁) := by
+      PMF.map Prod.fst
+        ((cmacSingleMaskCollisionAdv n []).runWith (fun req =>
+          cachedDistOracle (PRF.boundedBitWordValid id ℓ n)
+            (BitString.uniformList n) req.2) []) := by
     unfold prfIdealGameOn
     rw [ProbComp.eval_map]
     change PMF.map Prod.fst (ProbComp.eval
       (((cmacSingleMaskCollisionAdv n []).runState fun req =>
         cachedRandomFunctionOracle (PRF.boundedBitWordValid id ℓ n) n req.2).run [])) = _
     rw [ProbOracleComp.eval_runState]
-    have horacle (q : List Bool) (cache : List (List Bool × List Bool)) :
-        ProbComp.eval (cachedRandomFunctionOracle (PRF.boundedBitWordValid id ℓ n) n q cache) =
-          cachedDistOracle (PRF.boundedBitWordValid id ℓ n) (BitString.uniformList n) q cache := by
-      rw [cachedRandomFunctionOracle, eval_cachedSamplerOracle, BitString.eval_sampleList]
-    simp only [cmacSingleMaskCollisionAdv, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
-      ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, horacle, cachedDistOracle, hval0,
-      hval1, ↓reduceIte, memoize, List.lookup_nil, pmf_norm, Prod.map_apply, id_eq]
-    refine PMF.bind_congr_on_support (BitString.uniformList n) _ _ fun t₀ ht₀ => ?_
-    have hlookup : ([([], t₀)].lookup (true :: List.replicate (n - 1) false)) = none := rfl
-    simp only [hlookup, pmf_norm, Prod.map_apply, id_eq]
-    refine PMF.bind_congr_on_support (BitString.uniformList n) _ _ fun t₁ ht₁ => ?_
-    have hl0 : t₀.length = n := BitString.length_of_mem_support_uniformList ht₀
-    have hl1 : t₁.length = n := BitString.length_of_mem_support_uniformList ht₁
-    simp [List.take_of_length_le hl0.le, List.take_of_length_le hl1.le]
-  rw [hrun, BitString.uniformList]
-  have hbeq (x y : BitString n) : (List.ofFn x == List.ofFn y) = decide (x = y) :=
-    Bool.eq_iff_iff.mpr (by simp [List.ofFn_injective.eq_iff])
-  simp only [PMF.bind_map, Function.comp_def, hbeq]
-  refine PMF.bind_apply_of_forall _ fun x => ?_
-  simpa only [BitString.card, Nat.cast_pow, Nat.cast_ofNat] using
-    PMF.uniformOfFintype_bind_decide_eq_apply_true x
+    simp only [horacle]
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · rw [heval]
+    simp [cmacSingleMaskCollisionAdv, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
+      ProbOracleComp.runWith_query, cachedDistOracle, PRF.boundedBitWordValid, pmf_norm]
+  · obtain ⟨hval0, hval1⟩ := boundedBitWordValid_collisionPair ℓ hn hℓ
+    have hrun :
+        ProbComp.eval (prfIdealGameOn (PRF.boundedBitWordValid id ℓ) id
+          cmacSingleMaskCollisionAdv n) =
+        (BitString.uniformList n).bind fun t₀ =>
+          (BitString.uniformList n).bind fun t₁ => PMF.pure (t₀ == t₁) := by
+      rw [heval]
+      simp only [cmacSingleMaskCollisionAdv, ProbOracleComp.runWith_bind,
+        ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
+        cachedDistOracle, hval0, hval1, ↓reduceIte, memoize, List.lookup_nil, pmf_norm,
+        Prod.map_apply, id_eq]
+      refine PMF.bind_congr_on_support (BitString.uniformList n) _ _ fun t₀ ht₀ => ?_
+      have hlookup : ([([], t₀)].lookup (true :: List.replicate (n - 1) false)) = none := rfl
+      simp only [hlookup, pmf_norm, Prod.map_apply, id_eq]
+      refine PMF.bind_congr_on_support (BitString.uniformList n) _ _ fun t₁ ht₁ => ?_
+      have hl0 : t₀.length = n := BitString.length_of_mem_support_uniformList ht₀
+      have hl1 : t₁.length = n := BitString.length_of_mem_support_uniformList ht₁
+      simp [List.take_of_length_le hl0.le, List.take_of_length_le hl1.le]
+    rw [hrun, BitString.uniformList]
+    have hbeq (x y : BitString n) : (List.ofFn x == List.ofFn y) = decide (x = y) :=
+      Bool.eq_iff_iff.mpr (by simp [List.ofFn_injective.eq_iff])
+    simp only [PMF.bind_map, Function.comp_def, hbeq]
+    refine PMF.bind_apply_of_forall _ fun x => ?_
+    simpa only [BitString.card, Nat.cast_pow, Nat.cast_ofNat] using
+      PMF.uniformOfFintype_bind_decide_eq_apply_true x
 
 /-- Exact distinguishing advantage `1 - 2 ^ (-n)` of the 2-query PPT distinguisher
 `cmacSingleMaskCollisionAdv` against single-mask CMAC whenever `1 ≤ ℓ n`, for every block
@@ -176,41 +191,11 @@ theorem advantage_cmacSingleMaskCollisionAdv_eq
         (ProbComp.eval (prfIdealGameOn (PRF.boundedBitWordValid id ℓ) id
           cmacSingleMaskCollisionAdv n)) =
       1 - ((2 : ℝ≥0) ^ n)⁻¹ := by
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · have hreal :
-        ProbComp.eval (PRF.randomizedPrecompositionRealGame BitString.sampleList
-          (PRF.boundedBitWordValid id ℓ) PRF.cmacSingleMaskWord (cbcMacFamily F)
-          cmacSingleMaskCollisionAdv 0) = PMF.pure true := by
-      simp only [PRF.randomizedPrecompositionRealGame, ProbComp.eval_bind,
-        BitString.eval_sampleList, cmacSingleMaskCollisionAdv]
-      refine (PMF.bind_congr_on_support (BitString.uniformList 0) _ _ fun _ _ => ?_).trans
-        (PMF.bind_const _ _)
-      refine (PMF.bind_congr_on_support (BitString.uniformList 0) _ _ fun _ _ => ?_).trans
-        (PMF.bind_const _ _)
-      simp [ProbOracleComp.run_bind, ProbOracleComp.run_map, ProbComp.eval_pure]
-    have hideal :
-        ProbComp.eval (prfIdealGameOn (PRF.boundedBitWordValid id ℓ) id
-          cmacSingleMaskCollisionAdv 0) = PMF.pure true := by
-      unfold prfIdealGameOn
-      rw [ProbComp.eval_map]
-      change PMF.map Prod.fst (ProbComp.eval
-        (((cmacSingleMaskCollisionAdv 0 []).runState fun req =>
-          cachedRandomFunctionOracle (PRF.boundedBitWordValid id ℓ 0) 0 req.2).run [])) = _
-      rw [ProbOracleComp.eval_runState]
-      have horacle (q : List Bool) (cache : List (List Bool × List Bool)) :
-          ProbComp.eval (cachedRandomFunctionOracle (PRF.boundedBitWordValid id ℓ 0) 0 q cache) =
-            PMF.pure ([], cache) := by
-        rw [cachedRandomFunctionOracle, eval_cachedSamplerOracle]
-        simp [cachedDistOracle, PRF.boundedBitWordValid]
-      simp [cmacSingleMaskCollisionAdv, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
-        ProbOracleComp.runWith_query, horacle, pmf_norm]
-    rw [hreal, hideal, Game.advantage_self]
-    norm_num
-  · have hnn : ((2 : ℝ≥0) ^ n)⁻¹ ≤ 1 := inv_le_one_of_one_le₀ (one_le_pow₀ one_le_two)
-    rw [eval_cmacSingleMaskRealGame_collisionAdv ℓ hn hℓ, ← NNReal.coe_inj,
-      Game.coe_advantage_pure_true_left,
-      eval_prfIdealGameOn_cmacSingleMaskCollisionAdv_true ℓ hn hℓ, NNReal.coe_sub hnn]
-    simp
+  have hnn : ((2 : ℝ≥0) ^ n)⁻¹ ≤ 1 := inv_le_one_of_one_le₀ (one_le_pow₀ one_le_two)
+  rw [eval_cmacSingleMaskRealGame_collisionAdv ℓ hℓ, ← NNReal.coe_inj,
+    Game.coe_advantage_pure_true_left,
+    eval_prfIdealGameOn_cmacSingleMaskCollisionAdv_true ℓ hℓ, NNReal.coe_sub hnn]
+  simp
 
 /-- **Insecurity of single-mask CMAC (`k₁ = k₂`)** (original separation; see `[BonehShoup2023]`,
 §6.10, for background on CMAC's two-mask encoding): for every block family `F`, single-mask CMAC
