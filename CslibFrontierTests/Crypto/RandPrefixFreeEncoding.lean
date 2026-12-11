@@ -7,20 +7,13 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Primitives.PRF.RandPrefixFreeEncoding
-import CslibFrontier.Crypto.Computational.CMAC
 import CslibFrontier.Crypto.Computational.CMAC.Cascade
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Foundations.Data.List.Last
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.RandomizedPrefixFree.Concrete
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
-import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
-import Mathlib.Probability.ProbabilityMassFunction.Basic
 
 /-!
 # Tests for randomized prefix-free encodings
