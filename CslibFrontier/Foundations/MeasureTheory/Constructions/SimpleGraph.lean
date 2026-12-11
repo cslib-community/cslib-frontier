@@ -24,14 +24,17 @@ avoiding a fixed set of edges, form a measurable set for every countable `V`.
 
 ## Main results
 
-* `SimpleGraph.instMeasurableSingletonClass`: single graphs are measurable for countable `V`.
+* `Cslib.ForMathlib.SimpleGraph.instMeasurableSingletonClass`: single graphs are measurable for
+  countable `V`.
 * `SimpleGraph.measurableSet_edgePattern`: events prescribing edges and non-edges are measurable.
 * `SimpleGraph.measurableSet_disjoint_edgeSet`: events defined by forbidden edges are measurable.
 -/
 
 public section
 
-namespace SimpleGraph
+open SimpleGraph
+
+namespace Cslib.ForMathlib.SimpleGraph
 
 variable {V : Type*}
 
@@ -44,9 +47,15 @@ instance instMeasurableSingletonClass [Countable V] :
     have : ({G} : Set (SimpleGraph V)) = Adj ⁻¹' {G.Adj} := by
       ext H
       simp only [Set.mem_singleton_iff, Set.mem_preimage]
-      exact ⟨fun h => h ▸ rfl, fun h => SimpleGraph.ext h⟩
+      exact ⟨fun h => h ▸ rfl, fun h => _root_.SimpleGraph.ext h⟩
     rw [this]
     exact measurable_adj (measurableSet_singleton _)
+
+end Cslib.ForMathlib.SimpleGraph
+
+namespace SimpleGraph
+
+variable {V : Type*}
 
 /-- The graphs with a prescribed pattern of edges and non-edges on a set of pairs form a
 measurable set: `e ∈ t` is an edge exactly when `b e = true`. -/

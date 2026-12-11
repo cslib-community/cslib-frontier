@@ -143,7 +143,8 @@ private theorem restrict_aeval_update [DecidableEq σ] {F ls : List (MvPolynomia
     refine List.mem_map.2 ⟨_, hbool y hyA, ?_⟩
     simp [ρ, boolAxiom, Function.update_of_ne hyx]
   · simp only [List.forall_mem_map]
-    refine fun f hf => (totalDegree_aeval_le (fun v => ?_) f).trans (hF f hf)
+    refine fun f hf =>
+      (Cslib.ForMathlib.MvPolynomial.totalDegree_aeval_le (fun v => ?_) f).trans (hF f hf)
     rcases hg v with ⟨w, hw⟩ | ⟨a, ha⟩
     · exact hw ▸ totalDegree_X_le w
     · simp [ha]

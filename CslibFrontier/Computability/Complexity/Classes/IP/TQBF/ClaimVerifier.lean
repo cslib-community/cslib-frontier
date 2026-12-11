@@ -74,7 +74,7 @@ open scoped ENNReal
 
 /-- **The claim verifier**: run the machine for one step per token from the state with all the
 tokens and the single pending claim, and accept when every check passed. -/
-noncomputable def claimVerifier (J : ClaimInput) : WordOracleComp Unit Bool :=
+noncomputable def claimVerifier (J : ClaimInput) : FunctionOracleComp Unit Bool :=
   VState.passed <$> loopFrom J
 
 /-- **The claim verifier is strict oracle PPT** in its encoded input. -/

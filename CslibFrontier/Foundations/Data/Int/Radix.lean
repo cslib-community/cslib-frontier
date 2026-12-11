@@ -21,13 +21,13 @@ in magnitude by the radix `K` has all coefficients equal to zero.
 
 ## Main results
 
-* `Int.eq_zero_of_sum_mul_pow_eq_zero`: unique zero representation for signed digits with
-  `|a k| < K`.
+* `Cslib.ForMathlib.Int.eq_zero_of_sum_mul_pow_eq_zero`: unique zero representation for signed
+  digits with `|a k| < K`.
 -/
 
 public section
 
-namespace Int
+namespace Cslib.ForMathlib.Int
 
 /-- If every integer coefficient `a k` (`k < n`) has `|a k| < K`, then
 `∑ k ∈ Finset.range n, a k * K ^ k = 0` forces every `a k` to be `0`. -/
@@ -53,4 +53,4 @@ theorem eq_zero_of_sum_mul_pow_eq_zero :
     · exact eq_zero_of_sum_mul_pow_eq_zero
         (fun i hi => ha (i + 1) (Nat.succ_lt_succ hi)) htail k (Nat.lt_of_succ_lt_succ hk)
 
-end Int
+end Cslib.ForMathlib.Int

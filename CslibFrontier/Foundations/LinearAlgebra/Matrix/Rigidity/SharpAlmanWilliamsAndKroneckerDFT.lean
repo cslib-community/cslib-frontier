@@ -1558,7 +1558,8 @@ private theorem exists_patch_bad_rows {α K : Type*} [Finite α] [Field K]
       Function.support_subset_iff'.2 fun x hx => funext fun y => by
         change (if x ∈ bad then H x y - A x y else 0) = 0
         exact ite_eq_right hx
-  refine ⟨A + R, (Matrix.rank_add_le A R).trans (Nat.add_le_add_left hR_rank _), ?_, ?_⟩
+  refine ⟨A + R,
+    (Cslib.ForMathlib.Matrix.rank_add_le A R).trans (Nat.add_le_add_left hR_rank _), ?_, ?_⟩
   · intro x hx y
     change A x y + (if x ∈ bad then H x y - A x y else 0) = H x y
     simp [hx]

@@ -69,14 +69,14 @@ with a strict oracle-PPT verifier that accepts some proof with certainty on ever
 proof with probability at most `1 / 2` on every non-member. A proof is a function from query words
 to bits, with unrestricted support. -/
 def PCPPoly (enc : α ↪ List Bool) : Set (Set α) :=
-  {A | ∃ verifier : α → WordOracleComp Unit Bool, IsOraclePPTOn enc encBool verifier ∧
+  {A | ∃ verifier : α → FunctionOracleComp Unit Bool, IsOraclePPTOn enc encBool verifier ∧
     (∀ a ∈ A, ∃ π, acceptProb (verifier a) (Prover.ofProof π) = 1) ∧
     ∀ a ∉ A, ∀ π, acceptProb (verifier a) (Prover.ofProof π) ≤ 1 / 2}
 
 /-- Sequential repetitions against a fixed proof have acceptance probability equal to the
 corresponding power of the single-run probability. -/
 theorem acceptProb_sequentialRepeat_ofProof {Operation : Type} (k : ℕ)
-    (V : WordOracleComp Operation Bool)
+    (V : FunctionOracleComp Operation Bool)
     (π : List Bool → Bool) :
     acceptProb (sequentialRepeat k V) (Prover.ofProof π) = (acceptProb V (Prover.ofProof π)) ^ k :=
   le_antisymm (acceptProb_sequentialRepeat_le_of_forall_init _ (fun s => by cases s; rfl) k)
@@ -85,7 +85,7 @@ theorem acceptProb_sequentialRepeat_ofProof {Operation : Type} (k : ℕ)
 /-- A perfectly complete adaptive proof-oracle verifier whose rejection probability on each
 nonmember is at least `1 / k a` gives membership in `PCPPoly`. The positive denominator is
 computed in unary polynomial time, so the verifier can repeat `k a` times on the same proof. -/
-theorem mem_PCPPoly_of_inverse_gap {A : Set α} {V : α → WordOracleComp Unit Bool} {k : α → ℕ}
+theorem mem_PCPPoly_of_inverse_gap {A : Set α} {V : α → FunctionOracleComp Unit Bool} {k : α → ℕ}
     (hV : IsOraclePPTOn enc encBool V) (hk : ComputableInPolyTime k enc encUnary)
     (hpos : ∀ a, 0 < k a)
     (hc : ∀ a ∈ A, ∃ π, acceptProb (V a) (Prover.ofProof π) = 1)
