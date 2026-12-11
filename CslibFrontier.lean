@@ -10224,6 +10224,7 @@ public import CslibFrontier.Foundations.Data.Fin.AddFlip
 public import CslibFrontier.Foundations.Quantum.POVM
 public import CslibFrontier.Computability.Complexity.Classes.FPAUS.Amplification
 public import CslibFrontier.Computability.Distributed.SetAgreement.AtomicSnapshot.WaitFree
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.FrobeniusRCF
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Lists
 public import CslibFrontier.Foundations.Data.Nat.ArithmeticProgression
 public import CslibFrontier.Computability.Complexity.Classes.Counting.OracleSpace
