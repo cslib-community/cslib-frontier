@@ -14,7 +14,6 @@ import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -147,34 +146,6 @@ theorem computableInPolyTime_reqToSpendDefault :
   AnonymousToken.Conservation.computableInPolyTime_requestElim
     (fun _ _ => defaultWordSpendReq) (fun _ s => s)
     ComputableInPolyTime.id' (by fun_prop) (by fun_prop) fun r => by cases r <;> rfl
-
-/-- Injecting `WordIssueReq` into `WordConservationRequest` runs in polynomial time. -/
-@[local fun_prop]
-theorem computableInPolyTime_wordIssueReq :
-    ComputableInPolyTime
-      (fun i : WordIssueReq => (AnonymousToken.Conservation.Request.issue i :
-        WordConservationRequest))
-      AnonymousToken.Conservation.encIssueRequest AnonymousToken.Conservation.encWordRequest :=
-  (ComputableInPolyTime.of_eq (f := AnonymousToken.Conservation.requestEquiv.symm)
-    (encIn := AnonymousToken.Conservation.encRequestSum)
-    (encOut := AnonymousToken.Conservation.encWordRequest)
-    fun r => by cases r <;> rfl).comp
-    (ComputableInPolyTime.sumInl AnonymousToken.Conservation.encIssueRequest
-      AnonymousToken.Conservation.encSpendRequest)
-
-/-- Injecting `WordSpendReq` into `WordConservationRequest` runs in polynomial time. -/
-@[local fun_prop]
-theorem computableInPolyTime_wordSpendReq :
-    ComputableInPolyTime
-      (fun s : WordSpendReq => (AnonymousToken.Conservation.Request.spend s :
-        WordConservationRequest))
-      AnonymousToken.Conservation.encSpendRequest AnonymousToken.Conservation.encWordRequest :=
-  (ComputableInPolyTime.of_eq (f := AnonymousToken.Conservation.requestEquiv.symm)
-    (encIn := AnonymousToken.Conservation.encRequestSum)
-    (encOut := AnonymousToken.Conservation.encWordRequest)
-    fun r => by cases r <;> rfl).comp
-    (ComputableInPolyTime.sumInr AnonymousToken.Conservation.encIssueRequest
-      AnonymousToken.Conservation.encSpendRequest)
 
 /-- Uncurried tuple form of a polynomial-time note commitment function over `encComArgs`. -/
 theorem computableInPolyTime_com_prod

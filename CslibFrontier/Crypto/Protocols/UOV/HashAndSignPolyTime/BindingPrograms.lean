@@ -45,8 +45,6 @@ attribute [local fun_prop]
   AnonymousToken.Conservation.computableInPolyTime_findNoteForgery
   AnonymousToken.Conservation.computableInPolyTime_requestOutputPayload
   computableInPolyTime_wordCheck_comp
-  computableInPolyTime_wordIssueReq
-  computableInPolyTime_wordSpendReq
   computableInPolyTime_wordTag_app
   computableInPolyTime_hasSpentNullifier_app
 

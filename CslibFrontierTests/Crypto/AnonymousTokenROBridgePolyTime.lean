@@ -17,7 +17,7 @@ import CslibFrontier.Crypto.Protocols.AnonymousToken.PolyTime
 import CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridgePolyTime
 import CslibFrontier.Crypto.Protocols.FAEST.Conversion
 import CslibFrontier.Foundations.Data.BitString.Binary
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontierTests.Crypto.AnonymousTokenTestSupport
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 
@@ -42,10 +42,10 @@ conditional single-repetition transfer bounds via a `module` client with ordinar
 * concrete `.leaf`, `.fs`, and `.sign` oracle-PPT adversaries with explicit channel query bounds
   exercising `isOraclePPT_extractedForgerWordOfROM`, `isOraclePPT_extractedAdversaryWordOfROM`,
   `romUnextractedTokenWordGame_succProbability_le_negligible_add_of_soundnessError`, and
-  `romUnextractedConservationWordGame_succProbability_le_negligible_add_of_soundnessError` with a
-  non-rejecting word MAC check compiler (`wordMACCheckRel` at `ε_rel = 1 / 4`, yielding explicit
-  `< 1` bounds `neg n + 1 / 2` and `neg n + 3 / 4`, plus honest completeness) and the
-  `ε_rel = 0` boundary.
+  `romUnextractedConservationWordGame_succProbability_le_negligible_add_of_soundnessError` with
+  shared `idHash` (`AnonymousTokenTestSupport`), local `wordMACCheckRel` at `ε_rel = 1 / 4`
+  (yielding explicit `< 1` bounds `neg n + 1 / 2` and `neg n + 3 / 4`, plus honest completeness),
+  and the `ε_rel = 0` boundary (`rejectAllCheckRel`).
 -/
 
 -- This regression module checks ordinary imports and exports no test fixtures.
@@ -54,7 +54,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.Crypto.AnonymousTokenROBridgePolyTime
 
 open Cslib Cslib.Crypto Cslib.Crypto.AnonymousToken Cslib.Crypto.Protocols.VOLE
-open Cslib.Probability Turing.MultiTapeTM
+open Cslib.Probability Turing.MultiTapeTM CslibFrontierTests.Crypto.AnonymousTokenTestSupport
 open scoped ENNReal NNReal
 
 /-! ### 1. Word-level encodings, decoder round-trips, and clamping/normalization boundaries -/
@@ -252,45 +252,23 @@ example :
 
 /-! ### 3. Concrete PPT adversaries and ROM bridge instantiations -/
 
-private def idHash (_ m : List Bool) : List Bool := m
-
-private theorem computableInPolyTime_idHash :
-    ComputableInPolyTime (fun p : List Bool × List Bool => idHash p.1 p.2)
-      (encProd encBits encBits) encBits :=
-  ComputableInPolyTime.snd _ _
-
-private theorem collisionResistant_idHash : CollisionResistant idHash := by
-  refine CollisionResistantOn.of_negligible fun adv _ => ?_
-  have hfalse : ∀ n k m₁ m₂, isCollision idHash (fun _ _ => true) n k m₁ m₂ = false := by
-    intro n k m₁ m₂
-    by_contra h
-    rw [Bool.not_eq_false, isCollision_eq_true_iff] at h
-    exact h.2.2.1 h.2.2.2
-  have hzero : (fun n => Game.succProbability
-      (ProbComp.eval (collisionGame idHash (fun _ _ => true) adv n))) = fun _ => 0 := by
-    funext n
-    simp only [Game.succProbability, collisionGame, hfalse, ProbComp.eval_bind, ProbComp.eval_pure]
-    rw [Cslib.Probability.PMF.bind_apply_of_forall _ fun _ =>
-      Cslib.Probability.PMF.bind_apply_of_forall _ fun _ => rfl]
-    simp
-  simpa only [hzero] using negligible_zero
-
-private theorem isOraclePPTOn_constROMQuery {α : Type} {encIn : α ↪ List Bool}
-    (op : ROMWordOp) (arg : List Bool) (k : ℕ) :
-    IsOraclePPTOn (Operation := ROMWordOp) encIn encBits
+private theorem isOraclePPTOn_constQuery {Operation α : Type} [DecidableEq Operation]
+    [Finite Operation] {encIn : α ↪ List Bool} (op : Operation) (arg : List Bool) (k : ℕ) :
+    IsOraclePPTOn (Operation := Operation) encIn encBits
       (fun _ : α =>
         List.take k <$>
-          ProbOracleComp.query (spec := fun _ : ROMWordOp × List Bool => List Bool) (op, arg)) :=
+          ProbOracleComp.query (spec := fun _ : Operation × List Bool => List Bool) (op, arg)) :=
   IsOraclePPTOn.query_take op (ComputableInPolyTime.const arg) (ComputableInPolyTime.const k)
 
-private theorem isCostBounded_constROMQuery (op costOp : ROMWordOp) (arg : List Bool) (k : ℕ) :
-    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (romWordOpCost costOp))
+private theorem isCostBounded_constQuery {Operation : Type} (cost : Operation × List Bool → ℕ)
+    (op : Operation) (arg : List Bool) (k : ℕ) :
+    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) cost)
       (List.take k <$>
-        ProbOracleComp.query (spec := fun _ : ROMWordOp × List Bool => List Bool) (op, arg))
-      (if op = costOp then 1 else 0) := by
+        ProbOracleComp.query (spec := fun _ : Operation × List Bool => List Bool) (op, arg))
+      (cost (op, arg)) := by
   rw [OracleComp.isCostBounded_map_iff]
-  simpa [ProbOracleComp.query, romWordOpCost] using
-    (ProbOracleComp.isCostBounded_query (cost := romWordOpCost costOp) (op, arg))
+  simpa [ProbOracleComp.query] using
+    (ProbOracleComp.isCostBounded_query (cost := cost) (op, arg))
 
 private def idSigCap (_ : ℕ) (_ _ _ : List Bool) : ℕ := 16
 
@@ -376,10 +354,10 @@ private theorem isOraclePPT_toyROMTokenWordAdv :
       encBits encWordToken :=
     ComputableInPolyTime.const _
   simpa only [toyROMTokenWordAdv, bind_pure_comp, bind_assoc] using
-    ((isOraclePPTOn_constROMQuery .leaf
+    ((isOraclePPTOn_constQuery ROMWordOp.leaf
         (encWordLeafQuery 2 ⟨[false], [false], ⟨0, by decide⟩⟩) 4).bind_with
-      ((isOraclePPTOn_constROMQuery .fs (encWordFSQuery sampleFSQuery) 2).bind_with
-        ((isOraclePPTOn_constROMQuery .sign
+      ((isOraclePPTOn_constQuery ROMWordOp.fs (encWordFSQuery sampleFSQuery) 2).bind_with
+        ((isOraclePPTOn_constQuery ROMWordOp.sign
             (encWordROMTokenRequest tokReq) 16).map hret))).isOraclePPT
 
 private theorem isCostBounded_toyROMTokenWordAdv (costOp : ROMWordOp) (n : ℕ) (inp : List Bool) :
@@ -392,13 +370,14 @@ private theorem isCostBounded_toyROMTokenWordAdv (costOp : ROMWordOp) (n : ℕ) 
   have hb :
       OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (romWordOpCost costOp))
         (toyROMTokenWordAdv n inp)
-        ((if ROMWordOp.leaf = costOp then 1 else 0) +
-          ((if ROMWordOp.fs = costOp then 1 else 0) +
-            ((if ROMWordOp.sign = costOp then 1 else 0) + 0))) :=
-    (isCostBounded_constROMQuery .leaf costOp leafArg 4).bind fun _ =>
-      (isCostBounded_constROMQuery .fs costOp fsArg 2).bind fun _ =>
-        (isCostBounded_constROMQuery .sign costOp (encWordROMTokenRequest req) 16).bind fun _ =>
-          OracleComp.IsCostBounded.pure _ 0
+        (romWordOpCost costOp (.leaf, leafArg) +
+          (romWordOpCost costOp (.fs, fsArg) +
+            (romWordOpCost costOp (.sign, encWordROMTokenRequest req) + 0))) :=
+    (isCostBounded_constQuery (romWordOpCost costOp) .leaf leafArg 4).bind fun _ =>
+      (isCostBounded_constQuery (romWordOpCost costOp) .fs fsArg 2).bind fun _ =>
+        (isCostBounded_constQuery (romWordOpCost costOp) .sign
+          (encWordROMTokenRequest req) 16).bind fun _ =>
+            OracleComp.IsCostBounded.pure _ 0
   refine hb.mono ?_
   cases costOp <;> decide
 
@@ -431,12 +410,12 @@ private theorem isOraclePPT_toyROMConsWordAdv :
   have hret : ComputableInPolyTime (fun _ : List Bool => ([true] : List Bool)) encBits encBits :=
     ComputableInPolyTime.const [true]
   simpa only [toyROMConsWordAdv, bind_pure_comp, bind_assoc] using
-    ((isOraclePPTOn_constROMQuery .leaf
+    ((isOraclePPTOn_constQuery ROMWordOp.leaf
         (encWordLeafQuery 2 ⟨[false], [false], ⟨0, by decide⟩⟩) 4).bind_with
-      ((isOraclePPTOn_constROMQuery .fs (encWordFSQuery sampleFSQuery) 2).bind_with
-        ((isOraclePPTOn_constROMQuery .sign
+      ((isOraclePPTOn_constQuery ROMWordOp.fs (encWordFSQuery sampleFSQuery) 2).bind_with
+        ((isOraclePPTOn_constQuery ROMWordOp.sign
             (encWordROMConservationRequest issueReq) 16).bind_with
-          ((isOraclePPTOn_constROMQuery .sign
+          ((isOraclePPTOn_constQuery ROMWordOp.sign
               (encWordROMConservationRequest spendReq) 16).map hret)))).isOraclePPT
 
 private theorem isCostBounded_toyROMConsWordAdv (costOp : ROMWordOp) (n : ℕ) (inp : List Bool) :
@@ -451,15 +430,15 @@ private theorem isCostBounded_toyROMConsWordAdv (costOp : ROMWordOp) (n : ℕ) (
   have hb :
       OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (romWordOpCost costOp))
         (toyROMConsWordAdv n inp)
-        ((if ROMWordOp.leaf = costOp then 1 else 0) +
-          ((if ROMWordOp.fs = costOp then 1 else 0) +
-            ((if ROMWordOp.sign = costOp then 1 else 0) +
-              ((if ROMWordOp.sign = costOp then 1 else 0) + 0)))) :=
-    (isCostBounded_constROMQuery .leaf costOp leafArg 4).bind fun _ =>
-      (isCostBounded_constROMQuery .fs costOp fsArg 2).bind fun _ =>
-        (isCostBounded_constROMQuery .sign costOp (encWordROMConservationRequest issueReq) 16).bind
-          fun _ =>
-            (isCostBounded_constROMQuery .sign costOp
+        (romWordOpCost costOp (.leaf, leafArg) +
+          (romWordOpCost costOp (.fs, fsArg) +
+            (romWordOpCost costOp (.sign, encWordROMConservationRequest issueReq) +
+              (romWordOpCost costOp (.sign, encWordROMConservationRequest spendReq) + 0)))) :=
+    (isCostBounded_constQuery (romWordOpCost costOp) .leaf leafArg 4).bind fun _ =>
+      (isCostBounded_constQuery (romWordOpCost costOp) .fs fsArg 2).bind fun _ =>
+        (isCostBounded_constQuery (romWordOpCost costOp) .sign
+          (encWordROMConservationRequest issueReq) 16).bind fun _ =>
+            (isCostBounded_constQuery (romWordOpCost costOp) .sign
               (encWordROMConservationRequest spendReq) 16).bind fun _ =>
                 OracleComp.IsCostBounded.pure _ 0
   refine hb.mono ?_
@@ -626,22 +605,16 @@ private theorem computableInPolyTime_wordMACCheckRelCons (rowLen : ℕ → ℕ)
   let E := encProd encParamInput (encProd encBits (encProd (encWordCols 2) encVOLECheckTail))
   have hid := ComputableInPolyTime.id' (encIn := E)
   have hparam := hid.fst'
-  have hn := hparam.fst'
-  have hck := hparam.snd'
   have hrest := hid.snd'
-  have hstmt := hrest.fst'
   have hcols := hrest.snd'.fst'
   have htail := hrest.snd'.snd'
-  have hu := htail.fst'
-  have hpre := htail.snd'.fst'
-  have hchal := htail.snd'.snd'
-  have hwLen := hrowLen.comp hn
-  have hdec := macPreMsgDecoder.computableInPolyTime.comp hpre
+  have hwLen := hrowLen.comp hparam.fst'
+  have hdec := macPreMsgDecoder.computableInPolyTime.comp htail.snd'.fst'
   have hp0 := hdec.fst'.fst'
   have hp1 := hdec.fst'.snd'
   have hw := computableInPolyTime_normWordBits hwLen hdec.snd'
-  have hx := computableInPolyTime_xorBits hwLen hu hw
-  have hr := hrel.comp (hparam.prod (hstmt.prod hw))
+  have hx := computableInPolyTime_xorBits hwLen htail.fst' hw
+  have hr := hrel.comp (hparam.prod (hrest.fst'.prod hw))
   have hc0 : ComputableInPolyTime
       (fun a : (ℕ × List Bool) × List Bool × (Fin 2 → List Bool) ×
           List Bool × List Bool × List Bool =>
@@ -654,6 +627,7 @@ private theorem computableInPolyTime_wordMACCheckRelCons (rowLen : ℕ → ℕ)
         normWordBits (rowLen a.1.1) (a.2.2.1 1)) E encBits :=
     computableInPolyTime_normWordBits hwLen
       ((ComputableInPolyTime.pi_apply (Index := Fin 2) encBits 1).comp hcols)
+  have hchal := htail.snd'.snd'
   have hb0 := ComputableInPolyTime.bitsGetDWithInput hchal (ComputableInPolyTime.const 0) false
   have hb1 := ComputableInPolyTime.bitsGetDWithInput hchal (ComputableInPolyTime.const 1) false
   have he0 := ComputableInPolyTime.ite' hb0
@@ -697,6 +671,17 @@ private theorem bool_add_false_mul (a b : Bool) : a + false * b = a := by
 private theorem bool_add_true_mul (a b : Bool) : a + true * b = a + b := by
   cases a <;> cases b <;> rfl
 
+private theorem verifierRows_col_eq {rowLen : ℕ} (n : ℕ)
+    (rows : Fin (2 ^ 2) → BitString rowLen) (delta : BitString 2) (i : Fin 2) :
+    (FAEST.convertExpandedRows 2
+      (FAEST.verifierRows rows
+        (wordChalToIdxBit 2 (fun _ => 2) macChalToIdx n delta))).columns i =
+      if delta i then (FAEST.convertExpandedRows 2 rows).columns i +
+        (FAEST.convertExpandedRows 2 rows).u
+      else (FAEST.convertExpandedRows 2 rows).columns i := by
+  rw [FAEST.convertExpandedRows_correlation, equivFin_symm_macChalToIdx]
+  cases delta i <;> ext k <;> simp [bool_add_false_mul, bool_add_true_mul]
+
 private theorem wordMACCheckRel_sound_error {Stmt Wit : Type} {encStmt : Stmt ↪ List Bool}
     (rowLen : ℕ → ℕ) (decWitBit : ∀ n, BitString (rowLen n) → Wit)
     (Rel : ℕ → List Bool → Stmt → Wit → Bool)
@@ -737,26 +722,10 @@ private theorem wordMACCheckRel_sound_error {Stmt Wit : Type} {encStmt : Stmt �
     simp only [Bool.and_eq_true, decide_eq_true_eq] at hchk
     rcases hchk with ⟨⟨hr, h0⟩, h1⟩
     rw [hw, hrel] at hr
-    have hq0 :
-        (FAEST.convertExpandedRows 2
-          (FAEST.verifierRows rows
-            (wordChalToIdxBit 2 (fun _ => 2) macChalToIdx n delta))).columns 0 =
-          if delta 0 then v 0 + u else v 0 := by
-      rw [FAEST.convertExpandedRows_correlation, equivFin_symm_macChalToIdx]
-      cases hdb : delta 0 <;> ext k <;>
-        simp [v, u, bool_add_false_mul, bool_add_true_mul]
-    have hq1 :
-        (FAEST.convertExpandedRows 2
-          (FAEST.verifierRows rows
-            (wordChalToIdxBit 2 (fun _ => 2) macChalToIdx n delta))).columns 1 =
-          if delta 1 then v 1 + u else v 1 := by
-      rw [FAEST.convertExpandedRows_correlation, equivFin_symm_macChalToIdx]
-      cases hdb : delta 1 <;> ext k <;>
-        simp [v, u, bool_add_false_mul, bool_add_true_mul]
     have hd0 : (encBitString 2 delta).getD 0 false = delta 0 := rfl
     have hd1 : (encBitString 2 delta).getD 1 false = delta 1 := rfl
-    rw [normWordBits_encBitString, hq0, hd0, hw] at h0
-    rw [normWordBits_encBitString, hq1, hd1, hw] at h1
+    rw [normWordBits_encBitString, verifierRows_col_eq, hd0, hw] at h0
+    rw [normWordBits_encBitString, verifierRows_col_eq, hd1, hw] at h1
     have h0' :
         (if delta 0 then v 0 + u else v 0) = if delta 0 then p0 + (dCorr + w) else p0 := by
       apply (encBitString (rowLen n)).injective
@@ -779,9 +748,7 @@ private theorem wordMACCheckRel_sound_error {Stmt Wit : Type} {encStmt : Stmt �
     intro d₁ hd₁ d₂ hd₂
     rcases heval d₁ hd₁ with ⟨hr1, hd10, hd11⟩
     rcases heval d₂ hd₂ with ⟨_, hd20, hd21⟩
-    have hwne : dCorr + u ≠ w := fun heq => by
-      rw [← heq, hFalse] at hr1
-      cases hr1
+    have hwne : dCorr + u ≠ w := fun heq => by rw [← heq, hFalse] at hr1; cases hr1
     have hneq0 : u ≠ dCorr + w := fun heq => hwne (by
       funext k
       have hk := congrFun heq k
@@ -851,25 +818,10 @@ private theorem wordMACCheckRel_complete {Stmt Wit : Type} {encStmt : Stmt ↪ L
     simp only [w, Pi.add_apply, Bool.add_eq_xor]
     rw [← Bool.xor_assoc, Bool.xor_self, Bool.false_xor]
   rw [hsum]
-  have hq0 :
-      (FAEST.convertExpandedRows 2
-        (FAEST.verifierRows rows
-          (wordChalToIdxBit 2 (fun _ => 2) macChalToIdx n delta))).columns 0 =
-        if delta 0 then v 0 + (FAEST.convertExpandedRows 2 rows).u else v 0 := by
-    rw [FAEST.convertExpandedRows_correlation, equivFin_symm_macChalToIdx]
-    cases delta 0 <;> ext k <;>
-      simp [v, bool_add_false_mul, bool_add_true_mul]
-  have hq1 :
-      (FAEST.convertExpandedRows 2
-        (FAEST.verifierRows rows
-          (wordChalToIdxBit 2 (fun _ => 2) macChalToIdx n delta))).columns 1 =
-        if delta 1 then v 1 + (FAEST.convertExpandedRows 2 rows).u else v 1 := by
-    rw [FAEST.convertExpandedRows_correlation, equivFin_symm_macChalToIdx]
-    cases delta 1 <;> ext k <;>
-      simp [v, bool_add_false_mul, bool_add_true_mul]
   have hd0 : (encBitString 2 delta).getD 0 false = delta 0 := rfl
   have hd1 : (encBitString 2 delta).getD 1 false = delta 1 := rfl
-  rw [hq0, hq1, hd0, hd1]
+  rw [verifierRows_col_eq, verifierRows_col_eq, hd0, hd1]
+  dsimp only [v]
   cases delta 0 <;> cases delta 1 <;>
     simp only [Bool.false_eq_true, ↓reduceIte, normWordBits_encBitString,
       xorBits_encBitString, decide_true, Bool.and_self]

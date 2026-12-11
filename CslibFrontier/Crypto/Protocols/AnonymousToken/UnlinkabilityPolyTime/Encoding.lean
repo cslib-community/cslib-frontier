@@ -23,6 +23,7 @@ public import CslibFrontier.Crypto.Protocols.AnonymousToken.Unlinkability
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.ListOption
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime.Init
@@ -872,16 +873,6 @@ private theorem isOraclePPTOn_queryProofWord {Caller : Type} {encIn : Caller ↪
         ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, PMF.map, Function.comp_def,
         Prod.map, id_eq]
 
-private theorem take_encOption_bits_decode {bound : ℕ} (pi : List Bool)
-    (hlen : pi.length + 1 ≤ bound) :
-    (Decoder.option Decoder.bits).decode ((encSilentOption encBits (some pi)).take bound) =
-      some pi := by
-  have htake : (encSilentOption encBits (some pi)).take bound =
-    encSilentOption encBits (some pi) := by
-    exact List.take_of_length_le hlen
-  rw [htake]
-  exact (Decoder.option Decoder.bits).decode_enc (some pi)
-
 private theorem run_queryProofWord_proofWordOracle
     (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
     (S : WordSignatureScheme) (bound : ℕ → ℕ) (sys : WordProverSystem)
@@ -910,31 +901,34 @@ private theorem run_queryProofWord_proofWordOracle
     proofQueryDecoder.decode_enc]
   by_cases hval :
       validStatement (Com.openingCommitment n) (tag n) (S.toScheme n) (bound n) ck stmt wit
-  · cases isReal
+  · have hdec : ∀ {pi : List Bool},
+        pi.length ≤ proofBound n (ck.length + (encProofQuery ⟨stmt, wit⟩).length) →
+        (Decoder.option Decoder.bits).decode
+          (List.take (1 + proofBound n (ck.length + (encProofQuery ⟨stmt, wit⟩).length))
+            (encSilentOption encBits (some pi))) = some pi := by
+      intro pi hle
+      rw [Nat.add_comm 1, list_take_succ_encSilentOption fun x h => by
+        obtain rfl := Option.some.inj h
+        simpa [encBits_apply] using hle,
+        (Decoder.option Decoder.bits).decode_enc]
+    cases isReal
     · simp only [Bool.false_eq_true, ↓reduceIte, hval, simProofOracle, ProbComp.eval_map,
         PMF.map, PMF.bind_bind, Function.comp_apply, PMF.pure_bind]
       refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun pi hpi => ?_
-      have hlen : pi.length ≤ proofBound n (ck.length + (encProofStatement stmt).length) :=
-        hproofBoundS n ck (encProofStatement stmt) pi hpi
       have harg : ck.length + (encProofStatement stmt).length ≤
           ck.length + (encProofQuery ⟨stmt, wit⟩).length := by
         enc_len [encProofQuery_apply]
-      rw [take_encOption_bits_decode pi (by
-        have hm := hlen.trans (hproofMono n _ _ harg)
-        omega)]
+      rw [hdec ((hproofBoundS n ck (encProofStatement stmt) pi hpi).trans
+        (hproofMono n _ _ harg))]
       rfl
     · simp only [↓reduceIte, hval, realProofOracle, ProbComp.eval_map, PMF.map,
         PMF.bind_bind, Function.comp_apply, PMF.pure_bind]
       refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun pi hpi => ?_
-      have hlen : pi.length ≤ proofBound n
-          (ck.length + (encProofStatement stmt).length + (encProofWitness wit).length) :=
-        hproofBoundP n ck (encProofStatement stmt) (encProofWitness wit) pi hpi
       have harg : ck.length + (encProofStatement stmt).length + (encProofWitness wit).length ≤
           ck.length + (encProofQuery ⟨stmt, wit⟩).length := by
         enc_len [encProofQuery_apply]
-      rw [take_encOption_bits_decode pi (by
-        have hm := hlen.trans (hproofMono n _ _ harg)
-        omega)]
+      rw [hdec ((hproofBoundP n ck (encProofStatement stmt) (encProofWitness wit) pi hpi).trans
+        (hproofMono n _ _ harg))]
       rfl
   · cases isReal <;>
       simp [hval, realProofOracle, simProofOracle, ProbComp.eval_pure, Decoder.option]

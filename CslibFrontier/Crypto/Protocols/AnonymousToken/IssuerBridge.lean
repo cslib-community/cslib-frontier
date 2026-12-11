@@ -262,6 +262,28 @@ def acceptDraftIssue [DecidableEq Commitment]
       else
         none
 
+/-- Any successful `acceptDraftIssue` selects an agreed ticket from `st.pending`, satisfies the
+single-use, `(V4)` range, and commitment guards, and forwards the corresponding `.issue`
+request. -/
+theorem exists_of_acceptDraftIssue_eq_some [DecidableEq Commitment]
+    {com : Nullifier → Context → ℕ → Opening → Commitment} {bound : ℕ}
+    {req : DraftIssueRequest Nullifier Opening Commitment}
+    {st : IssuerState Nullifier Context Opening Commitment Sig PolicyState}
+    {creq : Conservation.Request Nullifier Context Opening Commitment Sig}
+    (h : acceptDraftIssue com bound req st = some creq) :
+    ∃ agreed,
+      st.pending[req.ticket]? = some agreed ∧
+      req.ticket ∉ st.consumed ∧
+      1 ≤ agreed.amount ∧
+      agreed.amount < bound ∧
+      com req.nullifier agreed.ctx agreed.amount req.opening = req.commitment ∧
+      creq = .issue ⟨agreed.ctx, agreed.amount, req.commitment, req.nullifier, req.opening⟩ := by
+  simp only [acceptDraftIssue] at h
+  rcases hlkp : st.pending[req.ticket]? with _ | agreed <;> simp only [hlkp] at h
+  · nomatch h
+  · split_ifs at h with hcond
+    exact ⟨agreed, rfl, hcond.1, hcond.2.1, hcond.2.2.1, hcond.2.2.2, (Option.some.inj h).symm⟩
+
 /-- Pre-refund validity check for `.spend`, called by `draftIssuerOracle` and `bridgeAdversary`
 (via internal `bridgeHandler`) before `policy.chooseRefund`: enforces `(V4)` `< bound` on
 `d, t, x, t'`, `(V1)`–`(V3)`, and spent-nullifier uniqueness against `st.accepted`. -/
@@ -709,13 +731,8 @@ theorem acceptRequest_of_acceptDraftIssue
     {creq : Conservation.Request Nullifier Context Opening Commitment Sig}
     (h : acceptDraftIssue com bound req st = some creq) :
     Conservation.acceptRequest com tag S pk st.accepted creq = true := by
-  simp only [acceptDraftIssue] at h
-  rcases hp : st.pending[req.ticket]? with _ | agreed <;> simp only [hp] at h
-  · nomatch h
-  · split_ifs at h with hcond
-    obtain rfl := Option.some.inj h
-    simpa only [Conservation.acceptRequest, Conservation.acceptLocal, decide_eq_true_eq] using
-      hcond.2.2.2
+  obtain ⟨_, _, _, _, _, hcom, rfl⟩ := exists_of_acceptDraftIssue_eq_some h
+  simpa only [Conservation.acceptRequest, Conservation.acceptLocal, decide_eq_true_eq] using hcom
 
 /-- Any request satisfying `acceptDraftSpendPre` passes `Conservation.acceptRequest` for every
 `refund`. -/
