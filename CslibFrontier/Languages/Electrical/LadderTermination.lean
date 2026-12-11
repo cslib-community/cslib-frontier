@@ -89,7 +89,7 @@ theorem sum_incidence_zero_mul {K : Type*} [Field K] (hck : ∀ b : Fin c.branch
   refine Finset.sum_congr rfl fun b _ => ?_
   obtain ⟨hp, hn⟩ := hck b
   simp only [branchVoltage, potential_one hp, potential_one hn, Branch.incidence]
-  split_ifs <;> push_cast <;> ring
+  split_ifs <;> simp
 
 end Netlist
 
