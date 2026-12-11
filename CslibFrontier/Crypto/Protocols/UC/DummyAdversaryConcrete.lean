@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Polynomial
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -17,22 +17,21 @@ import CslibFrontier.Tactic.UniformRelabel
 # Concrete dummy-adversary security, call-budget equivalences, and sharpness
 
 Concrete `Game.IndistinguishableWithin` infrastructure complementing
-`CslibFrontier.Crypto.Protocols.UC.ConcreteCalls` and
+`CslibFrontier.Crypto.Protocols.UC.ConcreteCalls`,
+`CslibFrontier.Crypto.Protocols.UC.EmulationConcrete`, and
 `CslibFrontier.Crypto.Protocols.UC.DummyAdversary` in the statistical,
 unbounded-local-computation, fixed-`n`-party, static-corruption, pull-only UC port model
 (#6043, #11047):
 
 * Pointwise fixed-`(κ, C)` call-budget certificates (`dummyAdversary_isBounded`,
-  `compSim_isBounded_at`, `absorbAdversary_isQueryBounded_at`) and natural-number
-  monotonicity lemmas (`ucAbsorbBound_mono`, `ucCompSimBound_mono`) matching
-  `eval_absorbPoly_mono` and `eval_compSimPoly_mono`.
-* General `{Resource : Type*}` concrete dummy-to-general transfer
-  (`compSim_indistinguishableWithin_of_callsBound`), general-to-dummy extraction
-  (`dummy_indistinguishableWithin_of_general`), bidirectional `ucWithinCalls` equivalence for
-  polynomially bounded simulators (`general_indistinguishableWithin_polyBounded_iff_dummy`), and
-  concrete-to-polynomial/asymptotic bridges for `EmulatesBlackBoxWithin`, `EmulatesWithin`,
-  `EmulatesDummy`, and `Emulates` (complementing `emulatesDummyWithin_to_game` and
-  `emulatesDummyWithin_of_game` in `CslibFrontier.Crypto.Protocols.UC.ConcreteCalls`).
+  `compSim_isBounded_at`, `absorbAdversary_isQueryBounded_at`).
+* Bidirectional `ucWithinCalls` completeness of the dummy adversary for polynomially bounded
+  simulators (`general_indistinguishableWithin_polyBounded_iff_dummy`), and bridges connecting
+  `EmulatesBlackBoxWithin` and asymptotic `EmulatesDummy` with concrete
+  `Game.IndistinguishableWithin` (complementing `emulatesDummyWithin_to_game` /
+  `emulatesDummyWithin_of_game` in `CslibFrontier.Crypto.Protocols.UC.ConcreteCalls` and
+  `emulatesWithin_to_game` / `emulatesWithin_of_game` / `emulates_of_game` in
+  `CslibFrontier.Crypto.Protocols.UC.EmulationConcrete`).
 * Exact `= 1` quantitative sharpness of the multiplicative `qZ * qA` call-budget blowup: for all
   `m, k : ℕ`, `partyThreshProto (m * k)` has advantage `0` against `partyFalseFunc.toProtocol` for
   every dummy-adversary environment making `qD ≤ m * k` calls at `C = ∅`, whereas the `k`-bounded
@@ -46,32 +45,24 @@ unbounded-local-computation, fixed-`n`-party, static-corruption, pull-only UC po
   `true` once at least `N` network-backdoor calls have occurred.
 * `Cslib.Crypto.Protocols.UC.partyFalseFunc`: single-party ideal functionality always returning
   `some false` on the party port.
-* `Cslib.Crypto.Protocols.UC.repeatUnitNet`, `Cslib.Crypto.Protocols.UC.repeatQueryAdv`:
-  adversary performing `k` network-port queries per activation.
-* `Cslib.Crypto.Protocols.UC.repeatAdvUnit`, `Cslib.Crypto.Protocols.UC.stepAndPollEnv`:
-  environment making `m` adversary queries before polling party `0`.
+* `Cslib.Crypto.Protocols.UC.repeatQueryAdv`: adversary performing `k` network-port queries per
+  activation.
+* `Cslib.Crypto.Protocols.UC.stepAndPollEnv`: environment making `m` adversary queries before
+  polling party `0`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.ucAbsorbBound_mono`,
-  `Cslib.Crypto.Protocols.UC.ucCompSimBound_mono`: monotonicity of `ucAbsorbBound` and
-  `ucCompSimBound`.
 * `Cslib.Crypto.Protocols.UC.dummyAdversary_isBounded`,
   `Cslib.Crypto.Protocols.UC.compSim_isBounded_at`,
   `Cslib.Crypto.Protocols.UC.absorbAdversary_isQueryBounded_at`: pointwise fixed-`(κ, C)`
   call-budget certificates.
-* `Cslib.Crypto.Protocols.UC.compSim_indistinguishableWithin_of_callsBound`,
-  `Cslib.Crypto.Protocols.UC.dummy_indistinguishableWithin_of_general`,
-  `Cslib.Crypto.Protocols.UC.general_indistinguishableWithin_polyBounded_iff_dummy`: concrete
-  `Game.IndistinguishableWithin` dummy-adversary transfers and equivalences.
+* `Cslib.Crypto.Protocols.UC.general_indistinguishableWithin_polyBounded_iff_dummy`: bidirectional
+  `ucWithinCalls` completeness of the dummy adversary for polynomially bounded simulators.
 * `Cslib.Crypto.Protocols.UC.emulatesBlackBoxWithin_to_game`,
   `Cslib.Crypto.Protocols.UC.emulatesBlackBoxWithin_of_dummy_game`,
-  `Cslib.Crypto.Protocols.UC.emulatesWithin_to_game`,
-  `Cslib.Crypto.Protocols.UC.emulatesWithin_of_game`,
   `Cslib.Crypto.Protocols.UC.emulatesDummy_to_game`,
-  `Cslib.Crypto.Protocols.UC.emulatesDummy_of_game`,
-  `Cslib.Crypto.Protocols.UC.emulates_of_game`: bridges connecting `EmulatesBlackBoxWithin`,
-  `EmulatesWithin`, `EmulatesDummy`, and `Emulates` with concrete `Game.IndistinguishableWithin`.
+  `Cslib.Crypto.Protocols.UC.emulatesDummy_of_game`: bridges connecting `EmulatesBlackBoxWithin`
+  and `EmulatesDummy` with concrete `Game.IndistinguishableWithin`.
 * `Cslib.Crypto.Protocols.UC.repeatQueryAdv_isBounded`,
   `Cslib.Crypto.Protocols.UC.stepAndPollEnv_withinCalls`: exact call-budget certificates for the
   separation adversary and environment.
@@ -90,22 +81,9 @@ namespace Cslib.Crypto.Protocols.UC
 open Cslib.Crypto
 open scoped NNReal
 
-/-! ### Pointwise fixed-`(κ, C)` call budgets and monotonicity -/
+/-! ### Pointwise fixed-`(κ, C)` call budgets -/
 
 section CallBudgets
-
-/-- Monotonicity of the absorbed-environment call budget `ucAbsorbBound` in both arguments. -/
-theorem ucAbsorbBound_mono {qZ qZ' qA qA' : ℕ} (hZ : qZ ≤ qZ') (hA : qA ≤ qA') :
-    ucAbsorbBound qZ qA ≤ ucAbsorbBound qZ' qA' := by
-  simp only [ucAbsorbBound]
-  have hmul : qZ * (qA + 2) ≤ qZ' * (qA' + 2) := Nat.mul_le_mul hZ (Nat.add_le_add_right hA 2)
-  omega
-
-/-- Monotonicity of the black-box simulator call budget `ucCompSimBound` in both arguments. -/
-theorem ucCompSimBound_mono {qD qD' qA qA' : ℕ} (hD : qD ≤ qD') (hA : qA ≤ qA') :
-    ucCompSimBound qD qA ≤ ucCompSimBound qD' qA' := by
-  simp only [ucCompSimBound]
-  exact Nat.add_le_add (Nat.mul_le_mul hA (Nat.add_le_add_right hD 1)) hD
 
 /-- Pointwise fixed-`(κ, C)` call budget of `dummyAdversary`: one call per activation and zero at
 initialization. -/
@@ -132,46 +110,9 @@ theorem absorbAdversary_isQueryBounded_at {n κ qA qZ : ℕ}
 
 end CallBudgets
 
-/-! ### Concrete `Game.IndistinguishableWithin` transfers and emulation bridges -/
+/-! ### Concrete `Game.IndistinguishableWithin` equivalence and bridges -/
 
 section ConcreteEquivalences
-
-/-- Lift a dummy-adversary `ucWithinCalls` security theorem to any abstract resource predicate
-`Within : ℕ → Resource → UCTest n In Out AdvQ AdvR → Prop` whose tests respect a query budget
-`qZ : ℕ → Resource → ℕ`. -/
-theorem compSim_indistinguishableWithin_of_callsBound {n : ℕ}
-    {In Out NetQ₁ NetR₁ NetQ₂ NetR₂ AdvQ AdvR : Type} {Resource : Type*}
-    {π : Protocol n In Out NetQ₁ NetR₁} {φ : Protocol n In Out NetQ₂ NetR₂}
-    {S_D : Adversary n (RoutedNetQ n In NetQ₁) (RoutedNetR Out NetR₁)
-      (RoutedNetQ n In NetQ₂) (RoutedNetR Out NetR₂)}
-    {Within : ℕ → Resource → UCTest n In Out AdvQ AdvR → Prop}
-    {qZ : ℕ → Resource → ℕ} {qA : ℕ → ℕ} {ε : ℕ → ℕ → ℝ≥0}
-    (hReal : Game.IndistinguishableWithin (ucDummyGame π) (ucGame φ S_D) ucWithinCalls ε)
-    (A : ExecAdversary n In Out NetQ₁ NetR₁ AdvQ AdvR)
-    (hA : ∀ κ C, (A κ C).IsBounded (qA κ))
-    (hcalls : ∀ κ r test, Within κ r test → ucWithinCalls κ (qZ κ r) test) :
-    Game.IndistinguishableWithin (ucGame π A) (ucGame φ (compSim S_D A)) Within
-      (fun κ r => ε κ (ucAbsorbBound (qZ κ r) (qA κ))) :=
-  (compSim_indistinguishableWithin_of_dummy hReal A hA).of_within qZ hcalls
-
-/-- Extract a dummy-adversary `Game.IndistinguishableWithin` simulator from any general-adversary
-realization hypothesis covering `1`-bounded adversaries under `ucWithinCalls`. -/
-theorem dummy_indistinguishableWithin_of_general {n : ℕ}
-    {In Out NetQ₁ NetR₁ NetQ₂ NetR₂ : Type}
-    {π : Protocol n In Out NetQ₁ NetR₁} {φ : Protocol n In Out NetQ₂ NetR₂}
-    {qS : ℕ → ℕ → ℕ} {ε : ℕ → ℕ → ℕ → ℝ≥0}
-    (hGen : ∀ (AdvQ AdvR : Type) (A : ExecAdversary n In Out NetQ₁ NetR₁ AdvQ AdvR)
-      (qA : ℕ → ℕ), (∀ κ C, (A κ C).IsBounded (qA κ)) →
-        ∃ S : ExecAdversary n In Out NetQ₂ NetR₂ AdvQ AdvR,
-          (∀ κ C, (S κ C).IsBounded (qS (qA κ) κ)) ∧
-            Game.IndistinguishableWithin (ucGame π A) (ucGame φ S) ucWithinCalls
-              (fun κ qZ => ε (qA κ) κ qZ)) :
-    ∃ S_D : Adversary n (RoutedNetQ n In NetQ₁) (RoutedNetR Out NetR₁)
-        (RoutedNetQ n In NetQ₂) (RoutedNetR Out NetR₂),
-      (∀ κ C, (S_D κ C).IsBounded (qS 1 κ)) ∧
-        Game.IndistinguishableWithin (ucDummyGame π) (ucGame φ S_D) ucWithinCalls
-          (fun κ qZ => ε 1 κ qZ) :=
-  hGen _ _ (dummyAdversary n _ _) (fun _ => 1) (dummyAdversary_isBounded n _ _)
 
 /-- Concrete completeness of the dummy adversary for polynomially bounded simulators and
 `ucWithinCalls`-bounded environments at a given parameter-dependent error surface `ε : ℕ → ℝ≥0`. -/
@@ -243,50 +184,6 @@ theorem emulatesBlackBoxWithin_of_dummy_game {n : ℕ}
   exact hInd κ (ucAbsorbBound (pZ.eval κ) (pA.eval κ))
     ⟨C, absorbAdversary C A Z, z⟩ (absorbAdversary_isQueryBounded_at (hA κ C) (hZ κ z))
 
-/-- Convert a polynomial `EmulatesWithin` witness for an adversary `A` bounded by `pA` into a
-concrete `Game.IndistinguishableWithin` witness under `ucWithinCalls`. -/
-theorem emulatesWithin_to_game {n : ℕ}
-    {In Out NetQ₁ NetR₁ NetQ₂ NetR₂ AdvQ AdvR : Type}
-    {π : Protocol n In Out NetQ₁ NetR₁} {φ : Protocol n In Out NetQ₂ NetR₂}
-    {g pA : Polynomial ℕ} {ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0}
-    (h : EmulatesWithin π φ g ε) (A : ExecAdversary n In Out NetQ₁ NetR₁ AdvQ AdvR)
-    (hA : A.PolyBounded pA) :
-    ∃ (S : ExecAdversary n In Out NetQ₂ NetR₂ AdvQ AdvR) (pS : Polynomial ℕ),
-      S.PolyBounded pS ∧ SimPolyBound g pA pS ∧
-        Game.IndistinguishableWithin (ucGame π A) (ucGame φ S) ucWithinCalls
-          (fun κ qZ => ε pA (Polynomial.C qZ) κ) := by
-  obtain ⟨S, pS, hS, hg, hadv⟩ := h AdvQ AdvR A pA hA
-  refine ⟨S, pS, hS, hg, fun κ qZ test hZ => ?_⟩
-  let Z_fix : Environment n In Out AdvQ AdvR := fun _ _ => test.env κ test.aux
-  have hZ_fix : Z_fix.PolyBounded (Polynomial.C qZ) := fun _ _ => by
-    rw [Polynomial.eval_C]
-    exact hZ
-  exact hadv test.corrupted Z_fix (Polynomial.C qZ) hZ_fix κ test.aux
-
-/-- Lift concrete `Game.IndistinguishableWithin` simulation under `ucWithinCalls` with simulator
-call budget `g.eval (κ + qA κ)` to polynomial `EmulatesWithin`. -/
-theorem emulatesWithin_of_game {n : ℕ}
-    {In Out NetQ₁ NetR₁ NetQ₂ NetR₂ : Type}
-    {π : Protocol n In Out NetQ₁ NetR₁} {φ : Protocol n In Out NetQ₂ NetR₂}
-    (g : Polynomial ℕ) (ε : ℕ → ℕ → ℕ → ℝ≥0)
-    (hGen : ∀ (AdvQ AdvR : Type) (A : ExecAdversary n In Out NetQ₁ NetR₁ AdvQ AdvR)
-      (qA : ℕ → ℕ), (∀ κ C, (A κ C).IsBounded (qA κ)) →
-        ∃ S : ExecAdversary n In Out NetQ₂ NetR₂ AdvQ AdvR,
-          (∀ κ C, (S κ C).IsBounded (g.eval (κ + qA κ))) ∧
-            Game.IndistinguishableWithin (ucGame π A) (ucGame φ S) ucWithinCalls
-              (fun κ qZ => ε κ (qA κ) qZ)) :
-    EmulatesWithin π φ g (fun pA pZ κ => ε κ (pA.eval κ) (pZ.eval κ)) := by
-  intro AdvQ AdvR A pA hA
-  obtain ⟨S, hS, hInd⟩ := hGen AdvQ AdvR A (fun κ => pA.eval κ) hA
-  refine ⟨S, g.comp (Polynomial.X + pA), ?_, ?_, ?_⟩
-  · intro κ C
-    rw [Polynomial.eval_comp, Polynomial.eval_add, Polynomial.eval_X]
-    exact hS κ C
-  · intro κ
-    rw [Polynomial.eval_comp, Polynomial.eval_add, Polynomial.eval_X]
-  · intro C Z pZ hZ κ z
-    exact hInd κ (pZ.eval κ) ⟨C, Z, z⟩ (hZ κ z)
-
 /-- Unpack an asymptotic `EmulatesDummy` witness into a concrete polynomially bounded simulator
 `S_D` with concrete negligible error for every polynomially bounded `ucWithinCalls` budget. -/
 theorem emulatesDummy_to_game {n : ℕ}
@@ -338,20 +235,6 @@ theorem emulatesDummy_of_game {n : ℕ}
   intro C Z hZ κ z
   exact hInd κ (pZ.eval κ) ⟨C, Z, z⟩ (hZ κ z)
 
-/-- Lift concrete `ucWithinCalls` dummy-adversary indistinguishability with polynomially bounded
-`S_D` and negligible error along every polynomial `qZ` to asymptotic UC `Emulates`. -/
-theorem emulates_of_game {n : ℕ}
-    {In Out NetQ₁ NetR₁ NetQ₂ NetR₂ : Type}
-    {π : Protocol n In Out NetQ₁ NetR₁} {φ : Protocol n In Out NetQ₂ NetR₂}
-    {S_D : Adversary n (RoutedNetQ n In NetQ₁) (RoutedNetR Out NetR₁)
-      (RoutedNetQ n In NetQ₂) (RoutedNetR Out NetR₂)}
-    {qD : ℕ → ℕ} {ε : ℕ → ℕ → ℝ≥0}
-    (hqD : PolynomiallyBounded qD) (hSD : ∀ κ C, (S_D κ C).IsBounded (qD κ))
-    (hInd : Game.IndistinguishableWithin (ucDummyGame π) (ucGame φ S_D) ucWithinCalls ε)
-    (hNeg : ∀ qZ : ℕ → ℕ, PolynomiallyBounded qZ → Negligible (fun κ => ε κ (qZ κ))) :
-    Emulates π φ :=
-  (emulates_iff_emulatesDummy π φ).mpr (emulatesDummy_of_game hqD hSD hInd hNeg)
-
 end ConcreteEquivalences
 
 /-! ### Quantitative sharpness of the multiplicative `qZ * qA` call-budget blowup -/
@@ -360,7 +243,7 @@ section Sharpness
 
 /-- Single-party threshold protocol counting network-backdoor calls `.inr ()` in its state `s : ℕ`
 and outputting `some (decide (N ≤ s))` on party queries. -/
-@[expose] def partyThreshProto (N : ℕ) : Protocol 1 Unit Bool Unit Unit :=
+def partyThreshProto (N : ℕ) : Protocol 1 Unit Bool Unit Unit :=
   fun _ _ => {
     State := ℕ
     init := pure 0
@@ -370,14 +253,13 @@ and outputting `some (decide (N ≤ s))` on party queries. -/
 
 /-- Single-party ideal functionality that always outputs `some false` on party queries and ignores
 backdoor queries. -/
-@[expose] def partyFalseFunc : IdealFunctionality 1 Unit Bool Unit Unit where
+def partyFalseFunc : IdealFunctionality 1 Unit Bool Unit Unit where
   State := Unit
   init _ _ := pure ()
   onInput _ _ := pure (some false)
   onBackdoor _ := pure ()
 
-/-- Network-port helper making `k` backdoor queries `.inr ()` in sequence. -/
-@[expose] def repeatUnitNet :
+private def repeatUnitNet :
     ℕ → ProbOracleComp (netSpec (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit)) Unit
   | 0 => pure ()
   | k + 1 => do
@@ -385,7 +267,7 @@ backdoor queries. -/
       repeatUnitNet k
 
 /-- Adversary making exactly `k` network-port queries `.inr ()` on every activation. -/
-@[expose] def repeatQueryAdv (k : ℕ) : ExecAdversary 1 Unit Bool Unit Unit Unit Unit :=
+def repeatQueryAdv (k : ℕ) : ExecAdversary 1 Unit Bool Unit Unit Unit Unit :=
   fun _ _ => {
     State := Unit
     init := pure ()
@@ -393,8 +275,7 @@ backdoor queries. -/
       repeatUnitNet k
       pure ((), ()) }
 
-/-- Environment helper making `m` adversary queries `queryAdv ()` in sequence. -/
-@[expose] def repeatAdvUnit : ℕ → ProbOracleComp (execSpec 1 Unit Bool Unit Unit) Unit
+private def repeatAdvUnit : ℕ → ProbOracleComp (execSpec 1 Unit Bool Unit Unit) Unit
   | 0 => pure ()
   | m + 1 => do
       let _ ← queryAdv ()
@@ -402,7 +283,7 @@ backdoor queries. -/
 
 /-- Distinguishing environment that runs `repeatAdvUnit m`, polls party `0`, and accepts iff party
 `0` outputs `some true`. -/
-@[expose] def stepAndPollEnv (m : ℕ) : Environment 1 Unit Bool Unit Unit :=
+def stepAndPollEnv (m : ℕ) : Environment 1 Unit Bool Unit Unit :=
   fun _ _ => do
     repeatAdvUnit m
     let out ← queryParty 0 ()
@@ -472,49 +353,37 @@ private theorem closeEval_runFrom_corruptRouter_partyThresh_eq_partyFalse
     (Machine.closeEval
       ((corruptRouter ∅ (partyFalseFunc.toProtocol κ ∅)).runFrom prog ())).map Prod.fst := by
   induction prog using OracleComp.induction generalizing q s with
-  | pure a =>
-    erw [Machine.runFrom_pure, Machine.runFrom_pure, Machine.closeEval_pure,
-      Machine.closeEval_pure, PMF.pure_map, PMF.pure_map]
+  | pure a => uc_norm
   | query_bind q_idx cont ih =>
     simp only [PFunctor.FreeM.bind_eq_bind] at hq ⊢
     obtain ⟨hle, hcont⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hq
     have hcont' : ∀ a, OracleComp.IsQueryBounded (cont a) (q - 1) := by
       simpa only [PFunctor.FreeM.bind_eq_bind, pure_bind] using hcont
-    erw [Machine.runFrom_bind, Machine.runFrom_bind]
     rcases q_idx with coin | ⟨⟨i, ⟨⟩⟩ | ⟨⟨i, ⟨⟩⟩ | ⟨⟩⟩⟩
-    · erw [Machine.runFrom_query_inl, Machine.runFrom_query_inl,
-        bind_map_left, bind_map_left]
+    · erw [Machine.runFrom_bind, Machine.runFrom_bind,
+        Machine.runFrom_query_inl, Machine.runFrom_query_inl, bind_map_left, bind_map_left]
       rw [Machine.closeEval_bind, Machine.closeEval_bind, Machine.closeEval_sample,
         PMF.map_bind, PMF.map_bind]
       congr 1; funext r
       exact ih r (q - 1) s (hcont' r) (by omega)
-    · have hq_pos : 1 ≤ q := hle
-      have hi : i ∉ (∅ : Finset (Fin 1)) := Finset.notMem_empty i
+    · have hi : i ∉ (∅ : Finset (Fin 1)) := Finset.notMem_empty i
       have hlt : ¬ N ≤ s := by omega
-      erw [Machine.runFrom_query, Machine.runFrom_query,
+      erw [Machine.runFrom_bind, Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_query,
         corruptRouter_handle_inl_of_notMem ∅ _ hi, corruptRouter_handle_inl_of_notMem ∅ _ hi,
         partyThresh_handle_inl, partyFalse_handle_inl]
-      erw [Machine.closeEval_bind, Machine.closeEval_bind, PMF.map_bind, PMF.map_bind]
       simp only [hlt, decide_false]
-      erw [Machine.closeEval_pure, Machine.closeEval_sample, ProbComp.eval_pure,
-        PMF.pure_bind, PMF.pure_bind]
+      uc_norm
       exact ih (some false) (q - 1) s (hcont' _) (by omega)
-    · have hq_pos : 1 ≤ q := hle
-      have hi : i ∉ (∅ : Finset (Fin 1)) := Finset.notMem_empty i
-      erw [Machine.runFrom_query, Machine.runFrom_query,
+    · have hi : i ∉ (∅ : Finset (Fin 1)) := Finset.notMem_empty i
+      erw [Machine.runFrom_bind, Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_query,
         corruptRouter_handle_inr_inl_of_notMem ∅ _ hi,
         corruptRouter_handle_inr_inl_of_notMem ∅ _ hi]
-      rw [Machine.closeEval_bind, Machine.closeEval_bind, PMF.map_bind, PMF.map_bind]
-      erw [StateT.run_pure, StateT.run_pure, Machine.closeEval_pure, Machine.closeEval_pure,
-        PMF.pure_bind, PMF.pure_bind]
+      uc_norm
       exact ih (.inl none) (q - 1) s (hcont' _) (by omega)
-    · have hq_pos : 1 ≤ q := hle
-      erw [Machine.runFrom_query, Machine.runFrom_query,
-        corruptRouter_handle_inr_inr, corruptRouter_handle_inr_inr,
-        StateT.run_map, StateT.run_map, partyThresh_handle_inr, partyFalse_handle_inr]
-      erw [Machine.closeEval_bind, Machine.closeEval_bind, PMF.map_bind, PMF.map_bind]
-      erw [map_pure, Machine.closeEval_pure, Machine.closeEval_map, Machine.closeEval_sample,
-        ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind, PMF.pure_bind]
+    · erw [Machine.runFrom_bind, Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_query,
+        corruptRouter_handle_inr_inr, corruptRouter_handle_inr_inr, StateT.run_map,
+        StateT.run_map, partyThresh_handle_inr, partyFalse_handle_inr]
+      uc_norm
       exact ih (.inr ()) (q - 1) (s + 1) (hcont' _) (by omega)
 
 /-- Every dummy-adversary environment making `qD ≤ N` total calls sees identical output
@@ -564,13 +433,11 @@ private theorem runFrom_liftNet_repeatUnitNet (N κ k s : ℕ) :
           pure (.inr (), (s + 1 : ℕ)) := by
       change (corruptRouter ∅ (partyThreshProto N κ ∅)).runFrom
         (ProbOracleComp.query (.inr (.inr ()))) s = _
-      erw [Machine.runFrom_query, corruptRouter_handle_inr_inr, StateT.run_map,
-        partyThresh_handle_inr, map_pure]
-      rfl
+      uc_norm
     change (corruptRouter ∅ (partyThreshProto N κ ∅)).runFrom
       (liftNet (queryNet (.inr ()) >>= fun _ => repeatUnitNet k)) s = _
-    erw [runFrom_liftNet_bind_of_pure _ _ hstep, ih (s + 1)]
-    rw [show s + 1 + k = s + (k + 1) by omega]
+    rw [runFrom_liftNet_bind_of_pure _ _ hstep, ih (s + 1),
+      show s + 1 + k = s + (k + 1) by omega]
 
 private theorem runFrom_repeatAdvUnit_partyThresh (N m k κ s : ℕ) :
     (execMachine (partyThreshProto N) (repeatQueryAdv k) κ ∅).runFrom
@@ -583,11 +450,11 @@ private theorem runFrom_repeatAdvUnit_partyThresh (N m k κ s : ℕ) :
     have hstep :
         (execMachine (partyThreshProto N) (repeatQueryAdv k) κ ∅).runFrom
           (queryAdv ()) ((), (s : ℕ)) = pure ((), ((), (s + k : ℕ))) := by
+      dsimp only [queryAdv]
       erw [Machine.runFrom_query, execMachine_handle_inr]
-      dsimp only [repeatQueryAdv]
-      erw [liftNet, Machine.liftRightProgram_bind, Machine.runFrom_bind,
-        runFrom_liftNet_repeatUnitNet, pure_bind, Machine.liftRightProgram_pure,
-        Machine.runFrom_pure, map_pure]
+      dsimp only [repeatQueryAdv, liftNet]
+      erw [Machine.liftRightProgram_bind, Machine.runFrom_bind, runFrom_liftNet_repeatUnitNet,
+        pure_bind, Machine.liftRightProgram_pure, Machine.runFrom_pure, map_pure]
       rfl
     change (execMachine (partyThreshProto N) (repeatQueryAdv k) κ ∅).runFrom
       (queryAdv () >>= fun _ => repeatAdvUnit m) ((), (s : ℕ)) = _
@@ -604,7 +471,7 @@ private theorem eval_exec_partyThresh_stepAndPoll (m k κ : ℕ) (z : List Bool)
   have hrun :
       (execMachine (partyThreshProto (m * k)) (repeatQueryAdv k) κ ∅).runFrom
         (stepAndPollEnv m κ z) ((), (0 : ℕ)) = pure (true, ((), (m * k : ℕ))) := by
-    dsimp only [stepAndPollEnv]
+    dsimp only [stepAndPollEnv, queryParty]
     erw [Machine.runFrom_bind, runFrom_repeatAdvUnit_partyThresh, pure_bind, Nat.zero_add,
       Machine.runFrom_bind, Machine.runFrom_query,
       execMachine_handle_inl_of_notMem _ _ _ _ (Finset.notMem_empty 0) (),
@@ -620,17 +487,11 @@ private theorem eval_exec_partyFalse_stepAndPoll (m κ : ℕ) (z : List Bool)
     (exec partyFalseFunc.toProtocol S ∅ (stepAndPollEnv m) κ z).eval = PMF.pure false := by
   rw [exec, Machine.eval_run_eq_bind_closeEval]
   drop_uniform with s
-  dsimp only [stepAndPollEnv]
-  erw [Machine.runFrom_bind]
-  rw [Machine.closeEval_bind, PMF.map_bind]
+  dsimp only [stepAndPollEnv, queryParty]
+  uc_norm
   drop_uniform with x
-  erw [Machine.runFrom_bind, Machine.runFrom_query,
-    execMachine_handle_inl_of_notMem _ _ _ _ (Finset.notMem_empty 0) (),
-    partyFalse_handle_inl]
-  rw [Machine.closeEval_bind, PMF.map_bind]
-  erw [Machine.closeEval_map, Machine.closeEval_sample, ProbComp.eval_pure, PMF.pure_map,
-    PMF.pure_bind, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-  rfl
+  erw [execMachine_handle_inl_of_notMem _ _ _ _ (Finset.notMem_empty 0) (), partyFalse_handle_inl]
+  uc_norm
 
 /-- Exact `= 1` multiplicative call-budget separation: for all `m, k : ℕ` and every simulator `S`,
 the `k`-bounded adversary `repeatQueryAdv k` and `(m + 1)`-call environment `stepAndPollEnv m`

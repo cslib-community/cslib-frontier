@@ -5,7 +5,9 @@ Authors: Karn Seth
 -/
 
 import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
+import CslibFrontier.Crypto.Protocols.UC.DummyAdversaryConcrete
 import CslibFrontier.Crypto.Negligible.Basic
+import Mathlib.Tactic.NormNum
 
 /-!
 # Tests for the dummy adversary
@@ -18,6 +20,13 @@ with zero error (`emulatesDummyWithin_refl`), and completeness of the dummy adve
 into concrete emulation whose simulator for an adversary `A` is `compSim (dummyAdversary 1 _ _) A`
 (`emulatesWithin_of_dummy`). Absorbing an adversary into an environment is checked on an explicit
 adversary that relays one environment query as two network queries (`relay`).
+
+In `CslibFrontier.Crypto.Protocols.UC.DummyAdversaryConcrete`, the threshold protocol
+`partyThreshProto 6` vs `partyFalseFunc.toProtocol` checks the sharp multiplicative call-budget
+boundary (`multiplicative_call_budget_sharpness`): a `6`-call dummy-adversary test
+(`dummyPollEnv 5`) sees advantage `0`, whereas the `3`-bounded adversary `repeatQueryAdv 3` with
+the `3`-call environment `stepAndPollEnv 2` (and its `19`-call absorbed dummy test) achieves
+advantage `1`, refuting `1 / 2`-indistinguishability against every simulator.
 -/
 
 namespace CslibFrontierTests.Crypto.UCDummyAdversary
@@ -139,5 +148,84 @@ example (C : Finset (Fin 1)) (κ : ℕ) (z : List Bool) :
           κ z :=
   ⟨absorbAdversary_polyBounded C relay_polyBounded askParty_polyBounded,
     exec_eq_exec_dummy _ _ _ _ _ _⟩
+
+/-! ### Concrete multiplicative call-budget sharpness witnesses (`DummyAdversaryConcrete`) -/
+
+private def dummyIncLoop :
+    ℕ → ProbOracleComp (execSpec 1 Unit Bool (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit)) Unit
+  | 0 => pure ()
+  | m + 1 => do
+      let _ ← queryAdv (.inr ())
+      dummyIncLoop m
+
+private theorem dummyIncLoop_isQueryBounded (m : ℕ) :
+    OracleComp.IsQueryBounded (dummyIncLoop m) m := by
+  induction m with
+  | zero => exact OracleComp.IsCostBounded.pure () 0
+  | succ m ih =>
+    dsimp only [dummyIncLoop]
+    rw [Nat.add_comm]
+    exact (OracleComp.IsCostBounded.query
+      (spec := probOracleSpec _) (Sum.inr (Sum.inr (Sum.inr ())))).bind fun _ => ih
+
+private def dummyPollEnv (m : ℕ) :
+    Environment 1 Unit Bool (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit) :=
+  fun _ _ => do
+    dummyIncLoop m
+    let out ← queryParty 0 ()
+    pure (decide (out = some true))
+
+private theorem dummyPollEnv_withinCalls (m κ : ℕ) (C : Finset (Fin 1)) (z : List Bool) :
+    ucWithinCalls κ (m + 1) ⟨C, dummyPollEnv m, z⟩ := by
+  dsimp only [ucWithinCalls, dummyPollEnv]
+  refine (dummyIncLoop_isQueryBounded m).bind fun _ => ?_
+  exact (OracleComp.IsCostBounded.query
+    (spec := probOracleSpec (execSpec 1 Unit Bool (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit)))
+    (Sum.inr (Sum.inl (0, ())))).bind
+    fun out => OracleComp.IsCostBounded.pure (decide (out = some true)) 0
+
+/-- Concrete multiplicative `m * k` call-budget sharpness at `(m, k) = (2, 3)`: `partyThreshProto 6`
+and `partyFalseFunc.toProtocol` have `0` advantage under the `6`-call dummy-adversary test
+`dummyPollEnv 5`, while `repeatQueryAdv 3` and `stepAndPollEnv 2` (and its `19`-call absorbed dummy
+test) refute `1 / 2`-indistinguishability against every simulator `S` and `S_D`. -/
+private theorem multiplicative_call_budget_sharpness :
+    (∀ κ z, Game.advantage
+        (ucDummyGame (partyThreshProto 6) ⟨∅, dummyPollEnv 5, z⟩ κ)
+        (ucDummyGame partyFalseFunc.toProtocol ⟨∅, dummyPollEnv 5, z⟩ κ) = 0) ∧
+      (∀ S : ExecAdversary 1 Unit Bool Unit Unit Unit Unit,
+        ¬ Game.IndistinguishableWithin (ucGame (partyThreshProto 6) (repeatQueryAdv 3))
+            (ucGame partyFalseFunc.toProtocol S) ucWithinCalls (fun _ _ => 1 / 2)) ∧
+      (∀ S_D : Adversary 1 (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit)
+          (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit),
+        ¬ Game.IndistinguishableWithin (ucDummyGame (partyThreshProto 6))
+            (ucGame partyFalseFunc.toProtocol S_D)
+            (fun κ qD test => qD ≤ 19 ∧ test.corrupted = ∅ ∧ ucWithinCalls κ qD test)
+            (fun _ _ => 1 / 2)) := by
+  refine ⟨fun κ z => ?_, fun S => ?_, fun S_D => ?_⟩
+  · have hZ := dummyPollEnv_withinCalls 5 κ ∅ z
+    exact le_antisymm
+      (ucDummyGame_partyThresh_le_indistinguishableWithin 6 κ 6 ⟨∅, dummyPollEnv 5, z⟩
+        ⟨le_rfl, rfl, hZ⟩)
+      zero_le
+  · refine Game.IndistinguishableWithin.not_of_lt 0 3 ⟨∅, stepAndPollEnv 2, []⟩
+      (stepAndPollEnv_withinCalls 2 0 ∅ []) ?_
+    have hAdv := advantage_partyThresh_stepAndPoll_eq_one 2 3 S 0 []
+    rw [show (2 * 3 : ℕ) = 6 from rfl] at hAdv
+    dsimp only [ucGame]
+    unfold advantage at hAdv
+    rw [hAdv]
+    norm_num
+  · let testAbs : UCTest 1 Unit Bool (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit) :=
+      ⟨∅, absorbAdversary ∅ (repeatQueryAdv 3) (stepAndPollEnv 2), []⟩
+    have hCalls : ucWithinCalls 0 19 testAbs := by
+      simpa [testAbs, ucWithinCalls, ucAbsorbBound] using absorbAdversary_isQueryBounded_at
+        (repeatQueryAdv_isBounded 3 0 ∅) (stepAndPollEnv_withinCalls 2 0 ∅ [])
+    refine Game.IndistinguishableWithin.not_of_lt 0 19 testAbs ⟨le_rfl, rfl, hCalls⟩ ?_
+    have hAdv := advantage_partyThresh_absorb_stepAndPoll_eq_one 2 3 S_D 0 []
+    rw [show (2 * 3 : ℕ) = 6 from rfl] at hAdv
+    dsimp only [ucDummyGame, ucGame, testAbs]
+    unfold advantage at hAdv
+    rw [hAdv]
+    norm_num
 
 end CslibFrontierTests.Crypto.UCDummyAdversary
