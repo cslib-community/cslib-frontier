@@ -39,7 +39,6 @@ public section
 namespace Cslib.Computability.CostedIR
 
 open Cslib Cslib.WordRAM
-open Cslib.DataStructure (AVLTree)
 
 /-! ## 1. Node-Key Equality Check (`descendEqCheckCode`) -/
 
