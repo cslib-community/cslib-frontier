@@ -16,6 +16,7 @@ public import CslibFrontier.Crypto.Primitives.BlockCipher.LengthPrependedCBCMAC
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import CslibFrontier.Foundations.Data.BitString.List.Rows
 import CslibFrontier.Computability.Probabilistic.Oracle.Guard
+import CslibFrontier.Computability.Probabilistic.Oracle.QueryBounds
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.GuardedGame
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Languages.Probabilistic.Norm
@@ -1031,10 +1032,9 @@ theorem PseudorandomFunction.prefixFreePRF_cbcMac {family : List Bool → List B
   length_eq key query _ := length_cbcMacFamily hF.length_eq key query
   secure adversary hadv := by
     obtain ⟨hadversary, hpf⟩ := hadv
-    obtain ⟨c, d, hbounds⟩ := hadversary.query_bounds
-    let Q : ℕ → ℕ := fun n => c * (n + 2) ^ d
+    obtain ⟨Q, -, hQPoly, hbounds⟩ := hadversary.exists_computable_queryBound
     have hQ (n : ℕ) : (adversary n []).IsQueryBounded (Q n) := by
-      simpa only [Q, List.length_nil, Nat.add_zero] using (hbounds n []).1
+      simpa only [List.length_nil, Nat.add_zero] using (hbounds n []).1
     have hprf := hF.secure (cbcMacToPrfDistinguisher ℓ adversary)
       (isOraclePPT_cbcMacToPrfDistinguisher hℓ hadversary)
     negligible using fun n => advantage_cbcMac_le hF.length_eq ℓ adversary (hQ n) (hpf n)
@@ -1053,10 +1053,9 @@ theorem PseudorandomFunction.prfOn_lengthPrependedCbcMac
   polyTime := computableInPolyTime_lengthPrependedCbcMacFamily hF.polyTime
   length_eq key query _ := length_lengthPrependedCbcMacFamily hF.length_eq key query
   secure adversary hadversary := by
-    obtain ⟨c, d, hbounds⟩ := hadversary.query_bounds
-    let Q : ℕ → ℕ := fun n => c * (n + 2) ^ d
+    obtain ⟨Q, -, hQPoly, hbounds⟩ := hadversary.exists_computable_queryBound
     have hQ (n : ℕ) : (adversary n []).IsQueryBounded (Q n) := by
-      simpa only [Q, List.length_nil, Nat.add_zero] using (hbounds n []).1
+      simpa only [List.length_nil, Nat.add_zero] using (hbounds n []).1
     have hprf := hF.secure (lengthPrependedToPrfDistinguisher L adversary)
       (isOraclePPT_lengthPrependedToPrfDistinguisher hL hadversary)
     negligible eventually hL.polynomiallyBounded.eventually_lt_two_pow.mono fun n hLn =>
@@ -1631,10 +1630,9 @@ theorem PseudorandomFunction.sufCma_cbcFixedBlockMAC
     (cbcFixedBlockMAC ℓ hℓ family hF.polyTime).SUFCMA := by
   apply Game.Indistinguishable.of_negligible_succProbability
   intro adversary hadversary
-  obtain ⟨c, d, hbounds⟩ := hadversary.query_bounds
-  let Q : ℕ → ℕ := fun n => c * (n + 2) ^ d
+  obtain ⟨Q, -, hQPoly, hbounds⟩ := hadversary.exists_computable_queryBound
   have hQ (n : ℕ) : (adversary n []).IsQueryBounded (Q n) := by
-    simpa only [Q, List.length_nil, Nat.add_zero] using (hbounds n []).1
+    simpa only [List.length_nil, Nat.add_zero] using (hbounds n []).1
   have hprf := hF.secure (cbcFixedBlockMacToPrfDistinguisher ℓ adversary)
     (isOraclePPT_cbcFixedBlockMacToPrfDistinguisher hℓ hadversary)
   negligible eventually (Filter.eventually_ge_atTop 1).mono fun n hn =>

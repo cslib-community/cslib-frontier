@@ -14,6 +14,7 @@ public import CslibFrontier.Crypto.Computational.Pairing.Assumptions
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Computability.Probabilistic.Oracle.QueryBounds
 import CslibFrontier.Computability.Probabilistic.Oracle.RunState
 import CslibFrontier.Computability.Probabilistic.Sampling.BitString
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
@@ -5755,11 +5756,13 @@ private theorem exists_queryBound_lhsPK (P : DecodablePairingGroupFamily)
   obtain ⟨p, hp, hdesc⟩ := hsetup
   obtain ⟨c₀, k₀, hlen₀⟩ := P.G₀.exists_length_encode_le
   obtain ⟨c₁, k₁, hlen₁⟩ := P.G₁.toFamily.exists_length_encode_le
-  obtain ⟨cA, eA, hadvB⟩ := hadv.query_bounds
   let pkLen : ℕ → ℕ := fun n =>
     2 * p n + 2 * (dataDim n * (2 * (c₀ * (p n + 1) ^ k₀) + 1)) + c₁ * (p n + 1) ^ k₁ + 3
-  let Q : ℕ → ℕ := fun n => cA * (n + pkLen n + 2) ^ eA
-  refine ⟨Q, by fun_prop, fun n desc hdMem pk hpar hlen hgs hpk => ?_⟩
+  obtain ⟨Q, -, hQPoly, hQ⟩ := hadv.on.exists_computable_queryBound Prod.fst
+    (maxLen := fun n => 2 * n + 1 + pkLen n) (by
+      dsimp only [pkLen]
+      fun_prop)
+  refine ⟨Q, hQPoly, fun n desc hdMem pk hpar hlen hgs hpk => ?_⟩
   have hdl := hdesc n desc hdMem
   have hgsLen : ∀ g ∈ pk.dataGenerators, g.length ≤ c₀ * (p n + 1) ^ k₀ := fun g hg => by
     obtain ⟨x, rfl⟩ := hgs g hg
@@ -5779,8 +5782,8 @@ private theorem exists_queryBound_lhsPK (P : DecodablePairingGroupFamily)
       (by simpa only [hpar] using hgsLen) hpkLen).trans ?_
     dsimp only [pkLen]
     omega
-  exact (hadvB n (encLHSWordPublicKey P.G₀ pk)).1.mono
-    (Nat.mul_le_mul_left cA (Nat.pow_le_pow_left (by omega) eA))
+  refine (hQ (n, encLHSWordPublicKey P.G₀ pk) ?_).1
+  enc_len
 
 /-- Step toward registering adaptive ROM unforgeability (`LHSSecure`) of the word-level BFKW09
 `NCS_1` linearly homomorphic signature scheme (`PKC 2009`, Section 4.1, Theorem 1) under the co-CDH
