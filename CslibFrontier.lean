@@ -11644,6 +11644,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.TreeJu
 public import CslibFrontier.Probability.Freivalds.SmallBias
 public import CslibFrontier.Logics.FirstOrder.Ordered.FullTuple.DomainInterpretation
 public import CslibFrontier.Computability.Machines.RISCV.RV64I.Encoding
+public import CslibFrontier.Computability.WordRAM.WordSize.RandomizedResizable
 public import CslibFrontier.Computability.Distributed.OrientedCycle.LCL.Basic
 public import CslibFrontier.Computability.WordRAM.Realization.PrefixFrame
 public import CslibFrontier.Computability.Circuit.Arithmetic.SyntacticMultilinear.RazMatrix
@@ -13318,6 +13319,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.IVStream.Malleabilit
 public import CslibFrontier.Probability.PMF.Independence
 public import CslibFrontier.Foundations.Data.BitString.OddPairs
 public import CslibFrontier.Computability.LogSpaceDerandomization.PairwiseIndependentHash.HeavyCount
+public import CslibFrontier.DataStructure.WordRAM.Resizable.WordSize
 public import CslibFrontier.Computability.Circuit.Support
 public import CslibFrontier.Foundations.ModelTheory.Graph
 public import CslibFrontier.Algorithms.Sorting.Counting
