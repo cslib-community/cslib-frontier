@@ -9,8 +9,11 @@ module
 
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Time
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape
-public import CslibFrontier.Foundations.Data.BitString.WordsOfLength
+import Cslib.Foundations.Data.Polynomial.Monotone
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolynomialQueries
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString.Cut
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Polynomial
+import CslibFrontier.Probability.BitString.UniformSplit
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -47,20 +50,6 @@ namespace Cslib.Crypto.Homomorphic.Leveled
 
 open Probability Turing.MultiTapeTM
 
-private theorem exists_monotone_polynomiallyBounded_ge {P : ℕ → ℕ}
-    (hP : PolynomiallyBounded P) :
-    ∃ Q : ℕ → ℕ, PolynomiallyBounded Q ∧ Monotone Q ∧ ∀ n, P n ≤ Q n := by
-  obtain ⟨c, d, hbound⟩ := polynomiallyBounded_iff_le.mp hP
-  exact ⟨fun n => c * (n + 1) ^ d, by fun_prop,
-    fun _ _ h => Nat.mul_le_mul_left c (Nat.pow_le_pow_left (Nat.add_le_add_right h 1) d), hbound⟩
-
-private theorem mem_support_of_uniformList_map {α : Type*} {μ : ProbComp α} {k : ℕ}
-    {f : List Bool → α} {s : List Bool}
-    (hlaw : ProbComp.eval μ = (BitString.uniformList k).map f) (hs : s.length = k) :
-    f s ∈ (ProbComp.eval μ).support := by
-  rw [hlaw, PMF.mem_support_map_iff]
-  exact ⟨s, BitString.mem_support_uniformList_iff.mpr hs, rfl⟩
-
 namespace ModLeveledChoiceJob
 
 /-- Original capped modular index for one selector block. -/
@@ -93,13 +82,8 @@ private theorem length_job_with_keys_le (j : ModLeveledChoiceJob)
           (2 * listMax (fun w => (encProd encBits encBits (evalK j.primitive.n w)).length) seeds +
             1) := by
   rw [length_encProd]
-  have h := length_encList_le (encProd encBits encBits) (seeds.map (evalK j.primitive.n))
-    (b := listMax (fun w => (encProd encBits encBits (evalK j.primitive.n w)).length) seeds)
-    fun y hy => by
-      obtain ⟨w, hw, rfl⟩ := List.mem_map.mp hy
-      exact le_listMax (f := fun w => (encProd encBits encBits (evalK j.primitive.n w)).length) hw
-  rw [List.length_map] at h
-  exact Nat.add_le_add_left h _
+  exact Nat.add_le_add_left
+    (length_encList_map_le_listMax (encProd encBits encBits) (evalK j.primitive.n) seeds) _
 
 /-- The saved link choice runs its key callbacks on the actual seed rows. The fixed polynomial
 covers selector arithmetic, materializing the saved context and the encoded key lengths.
@@ -134,14 +118,14 @@ public theorem exists_link_time_bound :
     (width := fun j => j.primitive.keyCoins) (cut := k) (pk := ModLeveledChoiceJob.pk)
     (tape := tape) (by realize_ppt) (by realize_ppt [before, r, index]) (by realize_ppt [r, index])
     (by realize_ppt) (by realize_ppt [k, index]) (by realize_ppt) (by realize_ppt [tape])
-  obtain ⟨Q, hQ, hmQ, hPQ⟩ := exists_monotone_polynomiallyBounded_ge hP
+  obtain ⟨q, hq⟩ := hP.exists_polynomial_le
   let post := fun s : ℕ => 2 * s + 1 + (s + 1) * (2 * s + 1) + 1
-  let F := fun s : ℕ => (s + 1) ^ g + s + Q s + (s + 2) * ((s + 1) * (s + 1)) + (post s) ^ d
+  let F := fun s : ℕ => (s + 1) ^ g + s + q.eval s + (s + 2) * ((s + 1) * (s + 1)) + (post s) ^ d
   have hF : PolynomiallyBounded F := by
     dsimp only [F, post]
     fun_prop
   refine ⟨F, hF, fun x y h => ?_, ?_⟩
-  · have hQxy := hmQ h
+  · have hQxy := q.monotone_eval h
     dsimp only [F, post]
     gcongr
   intro evalK T S heval
@@ -171,7 +155,7 @@ public theorem exists_link_time_bound :
       (Nat.mul_le_mul hN (show K j + 1 ≤ s + 1 by omega))
     have hpow := Nat.pow_le_pow_left hres d
     have hg := Nat.pow_le_pow_left (show size + 1 ≤ s + 1 by omega) g
-    have hQle := (hPQ size).trans (hmQ (Nat.le_add_right size (K j)))
+    have hQle := (hq size).2.trans (q.monotone_eval (Nat.le_add_right size (K j)))
     dsimp only [F, s, size] at *
     omega
   refine (hresult.mono 2 (fun j => ?_) (fun j => ?_)).of_enc_eq fun j => ?_
@@ -584,17 +568,18 @@ theorem exists_zeroLinkChoose_time_bound :
     (challengePk := ModLeveledChoiceJob.pk) (tape := ModLeveledChoiceJob.seed)
     (by fun_prop) (by fun_prop)
   obtain ⟨d, hcomp⟩ := ModLeveledGameParameters.exists_zeroChoice_comp
-  obtain ⟨QK, hQK, hmQK, hPKle⟩ := exists_monotone_polynomiallyBounded_ge hPK
-  obtain ⟨QL, hQL, hmQL, hPLle⟩ := exists_monotone_polynomiallyBounded_ge hPL
-  obtain ⟨QP, hQP, hmQP, hPPle⟩ := exists_monotone_polynomiallyBounded_ge hPP
-  let P := fun v : ℕ => (v + 1) ^ d + v + QK v + (v + 1) ^ 3 + 2 * QP v + QL v * (v + 1)
+  obtain ⟨qK, hqK⟩ := hPK.exists_polynomial_le
+  obtain ⟨qL, hqL⟩ := hPL.exists_polynomial_le
+  obtain ⟨qP, hqP⟩ := hPP.exists_polynomial_le
+  let P := fun v : ℕ =>
+    (v + 1) ^ d + v + qK.eval v + (v + 1) ^ 3 + 2 * qP.eval v + qL.eval v * (v + 1)
   have hP : PolynomiallyBounded P := by
     dsimp only [P]
     fun_prop
   have hmP : Monotone P := fun u v huv => by
-    have hK := hmQK huv
-    have hL := hmQL huv
-    have hPm := hmQP huv
+    have hK := qK.monotone_eval huv
+    have hL := qL.monotone_eval huv
+    have hPm := qP.monotone_eval huv
     dsimp only [P]
     gcongr
   refine ⟨P, hP, hmP, fun evalK evalE evalCh TK SK TE SE TC SC hk he hc => ?_⟩
@@ -622,9 +607,10 @@ theorem exists_zeroLinkChoose_time_bound :
     let v := j.zeroSize evalK evalE
     have hv : v = (encModLeveledPrimitiveParameters j.primitive).length +
         (encModLeveledChoiceJob j).length + size j + j.primitive.depth + K j + L j := rfl
-    have hk' := (hPKle _).trans (hmQK (by omega : (encModLeveledChoiceJob j).length ≤ v))
-    have hl' := (hPLle _).trans (hmQL (by omega : size j ≤ v))
-    have hp' := (hPPle _).trans (hmQP (by omega : size j ≤ v))
+    have hk' := (hqK _).2.trans
+      (qK.monotone_eval (by omega : (encModLeveledChoiceJob j).length ≤ v))
+    have hl' := (hqL _).2.trans (qL.monotone_eval (by omega : size j ≤ v))
+    have hp' := (hqP _).2.trans (qP.monotone_eval (by omega : size j ≤ v))
     have hkeys : (j.primitive.depth + 1) * (j.primitive.depth * (K j + 1)) ≤ (v + 1) ^ 3 := by
       rw [pow_succ, pow_two, Nat.mul_assoc]
       gcongr <;> omega
@@ -774,7 +760,7 @@ theorem ModLeveledGameParameters.zeroChoice_bounds_of_allocated (p : ModLeveledG
   let keys := j.zeroKeys evalK
   have hrow (s : List Bool) (hs : s.length = m.keyCoins) :
       evalK m.n s ∈ (ProbComp.eval (E.keyGen m.n)).support :=
-    mem_support_of_uniformList_map hkey hs
+    BitString.mem_support_of_uniformList_map hkey hs
   have hall (k) (hk : k ∈ keys) : k.1.length ≤ K ∧ k.2.length ≤ m.capacity := by
     obtain ⟨s, hs, rfl⟩ := List.mem_map.mp hk
     exact hkeys _ (hrow s (BitString.length_of_mem_listRows hs))
@@ -804,7 +790,7 @@ theorem ModLeveledGameParameters.zeroChoice_bounds_of_allocated (p : ModLeveledG
       dsimp only [j, zeroChoiceJob, m] at hh ⊢
       omega
   have hL := henc (fun x => (evalE x.1 x.2).length) L fun pk hpk bit s hs =>
-    (hencrypt pk hpk bit).2 _ (mem_support_of_uniformList_map (hencrypt pk hpk bit).1 hs)
+    (hencrypt pk hpk bit).2 _ (BitString.mem_support_of_uniformList_map (hencrypt pk hpk bit).1 hs)
   refine ⟨zeroSize_le j evalK evalE K L (hkeys target htarget).1 hseed.le hK hL, ?_, ?_,
     fun f b hf => ⟨henc f b hf, zeroLink_charge_le j keys f hlen hw (henc f b hf)⟩⟩
   · have hlaw := E.eval_encryptKeyLinks_eq_map_coins evalE m.n m.encCoins m.capacity true
@@ -815,7 +801,7 @@ theorem ModLeveledGameParameters.zeroChoice_bounds_of_allocated (p : ModLeveledG
     rw [← hlen]
     apply length_encPublicKey_support_zeroLink_le (hkeys target htarget).1 hall
       (fun pk hpk bit => (hencrypt pk hpk bit).2)
-    refine mem_support_of_uniformList_map hlaw ?_
+    refine BitString.mem_support_of_uniformList_map hlaw ?_
     change ((j.seed.drop (m.depth * m.keyCoins)).take
       (m.depth * m.capacity * m.encCoins)).length = _
     rw [List.length_take, List.length_drop, hseed]

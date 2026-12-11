@@ -8,9 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.ChoiceTime
-public import CslibFrontier.Foundations.Data.BitString.Enumeration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
+import Cslib.Foundations.Data.Polynomial.Monotone
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolynomialQueries
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString.Cut
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Polynomial
+import CslibFrontier.Probability.BitString.UniformSplit
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -60,20 +62,6 @@ namespace Cslib.Crypto.Homomorphic.Leveled
 
 open Probability Turing.MultiTapeTM
 open scoped Scheme
-
-private theorem exists_monotone_polynomiallyBounded_ge {P : ℕ → ℕ}
-    (hP : PolynomiallyBounded P) :
-    ∃ Q : ℕ → ℕ, PolynomiallyBounded Q ∧ Monotone Q ∧ ∀ n, P n ≤ Q n := by
-  obtain ⟨c, d, hbound⟩ := polynomiallyBounded_iff_le.mp hP
-  exact ⟨fun n => c * (n + 1) ^ d, by fun_prop,
-    fun _ _ h => Nat.mul_le_mul_left c (Nat.pow_le_pow_left (Nat.add_le_add_right h 1) d), hbound⟩
-
-private theorem mem_support_of_uniformList_map {α : Type*} {μ : ProbComp α} {k : ℕ}
-    {f : List Bool → α} {s : List Bool}
-    (hlaw : ProbComp.eval μ = (BitString.uniformList k).map f) (hs : s.length = k) :
-    f s ∈ (ProbComp.eval μ).support := by
-  rw [hlaw, PMF.mem_support_map_iff]
-  exact ⟨s, BitString.mem_support_uniformList_iff.mpr hs, rfl⟩
 
 /-- Positive depth and capacity split the guessing coin budget into the `(D * C - 1) * qE` splice
 prefix and the `qCh + qE + qGu` adaptive public-key test suffix. -/
@@ -163,17 +151,15 @@ private theorem exists_artifact_time_bound :
     (by realize_ppt) (by realize_ppt) (by realize_ppt)
     (by realize_ppt) (by realize_ppt [replacement]) (challenge := ModLinkGuessJob.challenge)
     (tape := ModLinkGuessJob.seed) (by realize_ppt) (by realize_ppt)
-  obtain ⟨T, S, ⟨U, hU, hT⟩, ⟨V, hV, hS⟩, hpub⟩ := hpublic.exists_computableInO
-  refine ⟨fun x => P x + U x + V x, by fun_prop, ?_⟩
+  obtain ⟨Ppub, hPpub, hpub⟩ := hpublic.exists_symmetric_computableInO
+  refine ⟨fun x => P x + Ppub x, by fun_prop, ?_⟩
   intro evalE TE SE he R Q L W hw ht hs hl
   have h := hpub.prod (hsplice evalE TE SE he R Q L W hw ht hs hl)
   apply h.mono 1
   · intro j
-    have := hT j
     dsimp only [artifact, countBound, ctx, Function.comp_apply] at *
     nlinarith
   · intro j
-    have := hS j
     dsimp only [artifact, countBound, ctx, Function.comp_apply] at *
     nlinarith
 
@@ -263,7 +249,7 @@ theorem artifact_size_of_exact_seed (E : Scheme)
     j.challenge hcut (fun k hk => (hkeys k hk).2) (fun k hk b => (hencrypt _ (hkeys k hk).1 b).1)
   have hmem : (j.artifact evalE).2 ∈ (ProbComp.eval (E.spliceEncryptedKeyLink j.primitive.n
     ctx.before ctx.predecessor (replacement ctx) ctx.after ctx.bitIndex j.challenge)).support :=
-    mem_support_of_uniformList_map law (by simpa only [ctx, hdepth] using hseed)
+    BitString.mem_support_of_uniformList_map law (by simpa only [ctx, hdepth] using hseed)
   constructor
   · rw [← hdepth]
     exact length_encPublicKey_support_splice_le hcut hkeys
@@ -355,22 +341,7 @@ private theorem exists_dispatch_time_bound :
   let coreEnc := encProd encModLeveledPrimitiveParameters encBits
   have hlayout : ComputableInPolyTime spliceLayout coreEnc (encProd encBool encUnary) := by
     realize_ppt [spliceLayout, coreEnc]
-  obtain ⟨T, S, ⟨U, hU, ht⟩, ⟨V, hV, hs⟩, hl⟩ := hlayout.exists_computableInO
-  let P := fun n => U n + V n
-  have hP : PolynomiallyBounded P := by
-    dsimp only [P]
-    fun_prop
-  have hl' : ComputableInO spliceLayout coreEnc (encProd encBool encUnary)
-      (fun p => P (coreEnc p).length) (fun p => P (coreEnc p).length) := by
-    refine hl.mono 1 (fun p => ?_) (fun p => ?_)
-    · have h := ht p
-      dsimp only [Function.comp_apply] at h
-      dsimp only [P]
-      omega
-    · have h := hs p
-      dsimp only [Function.comp_apply] at h
-      dsimp only [P]
-      omega
+  obtain ⟨P, hP, hl'⟩ := hlayout.exists_symmetric_computableInO
   refine ⟨P, hP, ?_⟩
   intro evalCh evalE evalGu TA SA TG SG TH SH hart hg htest
   have hm := encModLeveledGuessReplay_parameters_inO
@@ -578,8 +549,8 @@ private theorem testCost_le (E : Scheme) (adv : Encryption.Adversary)
     omega
   have hc := hchosen p.instanceArg.2 hpub
   have he := henc pk hfirst b
-  have hc' := mem_support_of_uniformList_map hc.1 l₁
-  have he' := mem_support_of_uniformList_map he.1 l₂
+  have hc' := BitString.mem_support_of_uniformList_map hc.1 l₁
+  have he' := BitString.mem_support_of_uniformList_map he.1 l₂
   have choose := hC p.instanceArg.2 hpub c.2 l₁
   have encrypt := hK pk hfirst b _ l₂
   have guess := hG chosen.2 (false :: evalE (p.instanceArg.1, pk, b) (rest.take p.encCoins))
@@ -695,7 +666,7 @@ private theorem active_cost_le {E : Scheme} {adv : Encryption.Adversary}
   have hsize : j.encryptionMax (fun p => (evalE p.1 p.2).length) ≤ ctBound :=
     encryptionMax_le fun k hk b t ht =>
       (h.encrypt k.1 (hkeys k hk).1 b).2 _
-        (mem_support_of_uniformList_map (h.encrypt k.1 (hkeys k hk).1 b).1 ht)
+        (BitString.mem_support_of_uniformList_map (h.encrypt k.1 (hkeys k hk).1 b).1 ht)
   have hjlen := length_job_le x pkBound ctBound hsaved hcipher
     (hseed.le.trans (Nat.mul_le_mul_right _ (Nat.sub_le _ _)))
   have hp := Nat.mul_le_mul (hP _ hjlen) (Nat.succ_le_succ hsize)
@@ -909,9 +880,9 @@ theorem exists_supported_guess_envelope (P D : ℕ → ℕ)
     cost D (artifactCost time P evalE TE) TG (testCost evalCh evalE TC TE TG) evalE x ≤
       F (primitiveSize m pkBound ctBound) + 2304 * (B + V +
         if time then (m.depth * m.capacity + 1) * K + C + G else max K (max C G)) := by
-  obtain ⟨QP, hQP, hmQP, hPle⟩ := exists_monotone_polynomiallyBounded_ge hP
-  obtain ⟨QD, hQD, hmQD, hDle⟩ := exists_monotone_polynomiallyBounded_ge hD
-  let F := fun z => 256 * (QP z * (z + 1) + QD z + z + 1)
+  obtain ⟨qP, hqP⟩ := hP.exists_polynomial_le
+  obtain ⟨qD, hqD⟩ := hD.exists_polynomial_le
+  let F := fun z => 256 * (qP.eval z * (z + 1) + qD.eval z + z + 1)
   have hF : PolynomiallyBounded F := by
     dsimp only [F]
     fun_prop
@@ -919,14 +890,15 @@ theorem exists_supported_guess_envelope (P D : ℕ → ℕ)
   intro E adv m pkBound ctBound qCh qGu V C K G evalCh evalE TC TE TG h time coins depth capacity
     hd' hc target htarget choice hchoice challenge tape hcipher htape
   let z := primitiveSize m pkBound ctBound
-  have ho := cost_le_of_supported h time P D (QP z) (QD z)
-    (fun i hi => (hPle i).trans (hmQP hi)) (fun i hi => (hDle i).trans (hmQD hi))
+  have ho := cost_le_of_supported h time P D (qP.eval z) (qD.eval z)
+    (fun i hi => (hqP i).2.trans (qP.monotone_eval hi))
+    (fun i hi => (hqD i).2.trans (qD.monotone_eval hi))
     coins depth capacity hd' hc target htarget choice hchoice challenge tape hcipher htape
   apply ho.trans
   have he : ctBound ≤ z := by
     dsimp only [z, primitiveSize]
     omega
-  have hm := Nat.mul_le_mul_left (QP z) (Nat.succ_le_succ he)
+  have hm := Nat.mul_le_mul_left (qP.eval z) (Nat.succ_le_succ he)
   have h₁ : K ≤ max K (max C G) := le_max_left _ _
   have h₂ : C ≤ max K (max C G) := (le_max_left C G).trans (le_max_right _ _)
   have h₃ : G ≤ max K (max C G) := (le_max_right C G).trans (le_max_right _ _)
@@ -1064,9 +1036,9 @@ theorem exists_choiceCost_le_of_allocated (P Q R : ℕ → ℕ)
       · have hk := Nat.mul_le_mul_left (m.depth + 1) hzk
         simp only [ite_true, F, x, p, prepare, zeroInput, zeroChoiceJob]
           at hraw hrawZ hsel hzpoly hzec hk hzc ⊢
-        nlinarith only [hraw, hrawZ, hsel, hzpoly, hzec, hk, hzc,
-          Nat.zero_le ((m.depth + 1) * RK), Nat.zero_le (m.depth * m.capacity * RE),
-          Nat.zero_le RE, Nat.zero_le RC, Nat.zero_le (Q (32 * (m.resourceSize K L + 1) ^ 2))]
+        rw [Nat.add_mul (m.depth * m.capacity) 1 RE, one_mul]
+        rw [Nat.mul_assoc 4 m.depth, Nat.mul_assoc 4] at hzec
+        omega
   · rw [ite_eq_right ht]
     have hD := (positive_of_selectorTag (Bool.eq_false_of_not_eq_true ht)).1
     have hlenBound : 3 * m.indexCoins + m.depth * m.keyCoins ≤ tape.length := by
@@ -1074,8 +1046,8 @@ theorem exists_choiceCost_le_of_allocated (P Q R : ℕ → ℕ)
       omega
     obtain ⟨hl, hk, hsize⟩ := linkJob_bounds_of_allocated x K L evalK HK RK hD
       (hkeys target htarget).1 hlenBound
-      fun s hs => ⟨(hkeys _ (mem_support_of_uniformList_map hkey hs)).1,
-        (hkeys _ (mem_support_of_uniformList_map hkey hs)).2, hK _ hs⟩
+      fun s hs => ⟨(hkeys _ (BitString.mem_support_of_uniformList_map hkey hs)).1,
+        (hkeys _ (BitString.mem_support_of_uniformList_map hkey hs)).2, hK _ hs⟩
     have hq := hmQ hsize
     cases time
     · simp only [Bool.false_eq_true, ite_false, one_mul, F, x, p, prepare, linkJob]

@@ -5,7 +5,6 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.Runtime
-import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Zero-entropy full-game clocks with nonempty outputs

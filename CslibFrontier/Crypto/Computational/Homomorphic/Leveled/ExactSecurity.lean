@@ -1089,7 +1089,7 @@ def leveledChooseCoinBudget
 /-- Coin-count formula for the guessing stage of `leveledAdversary` in terms of `depth`,
 `capacity`, and the per-call coin budgets of `E.encrypt`, `adversary.choose`, and
 `adversary.guess`. No replay law for `leveledAdversary`'s guess on this many coins is proved here;
-`Scheme.eval_modLinkAdversary_guess_eq_map_coins` (in `Leveled.GuessCoinTape`) proves one for the
+`Scheme.eval_modLinkAdversary_guess_eq_map_coins` (in `Leveled.CoinTape`) proves one for the
 guess of `modLinkAdversary`. It counts:
 * at most `depth * capacity` calls to `E.encrypt` (splicing the `depth - 1` surrounding links,
   the `width - 1` non-challenge bits of the active link, and the `1` tagged challenge ciphertext

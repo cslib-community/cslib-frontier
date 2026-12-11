@@ -688,19 +688,14 @@ theorem modLeveledGameCoins_intermediate_support (E : Scheme)
     modLeveledGameCoins_slice_lengths (coins n) (depth n) (capacity n) (keyCoins n)
       (encCoins n) (chooseCoins n) (guessCoins n) tape htape
   have htarget : evaluateKey n (tape.take (keyCoins n)) ∈
-      (ProbComp.eval (E.keyGen n)).support := by
-    rw [hkey]
-    exact (PMF.mem_support_map_iff _ _ _).mpr
-      ⟨_, BitString.mem_support_uniformList_iff.mpr hkeyLength, rfl⟩
-  refine ⟨htarget, ?_, ?_⟩
-  · rw [eval_modLeveledAdversary_choose_eq_map_full_coins E adversary evaluateKey evaluateEncrypt
-      evaluateChoose coins depth capacity keyCoins encCoins chooseCoins n pkBound
-      hkey hkeys hencrypt hchoose _ htarget]
-    exact (PMF.mem_support_map_iff _ _ _).mpr
-      ⟨_, BitString.mem_support_uniformList_iff.mpr hchoiceLength, rfl⟩
-  · rw [(hencrypt _ (hkeys _ htarget).1 _).1]
-    exact (PMF.mem_support_map_iff _ _ _).mpr
-      ⟨_, BitString.mem_support_uniformList_iff.mpr hencLength, rfl⟩
+      (ProbComp.eval (E.keyGen n)).support :=
+    BitString.mem_support_of_uniformList_map hkey hkeyLength
+  refine ⟨htarget,
+    BitString.mem_support_of_uniformList_map
+      (eval_modLeveledAdversary_choose_eq_map_full_coins E adversary evaluateKey evaluateEncrypt
+        evaluateChoose coins depth capacity keyCoins encCoins chooseCoins n pkBound
+        hkey hkeys hencrypt hchoose _ htarget) hchoiceLength,
+    BitString.mem_support_of_uniformList_map (hencrypt _ (hkeys _ htarget).1 _).1 hencLength⟩
 
 /-! ### Structured parameters and outer replay composition -/
 
