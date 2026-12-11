@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.BlockExclusion.ProofExt
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.BlockExclusion.LOPDynamicDegree.LowerBounds
+import CslibFrontier.Foundations.Data.Fin.CardFilter
 import CslibFrontier.Tactic.TotalDegree
 
 /-!
@@ -172,29 +173,12 @@ theorem mem_lopPrefixSet {k : ℕ} {a i : Fin n} :
 abbrev lopPrefixA (n k : ℕ) : Finset (Fin n) :=
   Finset.univ.filter fun i : Fin n => i.val < k - 2
 
-/-- Membership characterization for `lopPrefixA`. -/
-theorem mem_lopPrefixA {k : ℕ} {i : Fin n} :
-    i ∈ lopPrefixA n k ↔ i.val < k - 2 := by
-  simp [lopPrefixA]
-
 /-- Explicit triple form of `lopPrefixSet n 3 a`. -/
 theorem lopPrefixSet_three (hn : 3 ≤ n) (a : Fin n) :
     lopPrefixSet n 3 a = {⟨0, by omega⟩, ⟨1, by omega⟩, a} := by
   ext i
   simp only [mem_lopPrefixSet, Finset.mem_insert, Finset.mem_singleton, Fin.ext_iff]
   omega
-
-/-- Number of elements of `Fin n` with value strictly less than `m` (for `m ≤ n`). -/
-private theorem card_filter_val_lt (n m : ℕ) (hm : m ≤ n) :
-    (Finset.univ.filter fun i : Fin n => i.val < m).card = m := by
-  let f : Fin m → Fin n := fun j => ⟨j.val, lt_of_lt_of_le j.isLt hm⟩
-  have heq : (Finset.univ.filter fun i : Fin n => i.val < m) = Finset.univ.image f := by
-    ext i
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_image, f]
-    exact ⟨fun h => ⟨⟨i.val, h⟩, Fin.ext rfl⟩, fun ⟨j, hj⟩ => hj ▸ j.isLt⟩
-  rw [heq, Finset.card_image_of_injective Finset.univ (f := f)
-      (fun _ _ h => Fin.ext (congrArg (Fin.val (n := n)) h)),
-    Finset.card_univ, Fintype.card_fin]
 
 /-- Cardinality of `lopPrefixSet n k a` when `1 ≤ k` and `k - 1 ≤ a.val`. -/
 theorem card_lopPrefixSet {k : ℕ} {a : Fin n} (hk : 1 ≤ k) (ha : k - 1 ≤ a.val) :
@@ -203,7 +187,7 @@ theorem card_lopPrefixSet {k : ℕ} {a : Fin n} (hk : 1 ≤ k) (ha : k - 1 ≤ a
     simp only [Finset.mem_filter, Finset.mem_univ, true_and]
     omega
   rw [lopPrefixSet, Finset.union_comm, ← Finset.insert_eq, Finset.card_insert_of_notMem hnot,
-    card_filter_val_lt n (k - 1) (by omega)]
+    Fin.card_filter_val_lt_of_le (by omega)]
   omega
 
 /-- Length of the suffix of `List.finRange n` with values at least `m`. -/
@@ -214,7 +198,8 @@ theorem length_filter_ge_finRange (n m : ℕ) (hm : m ≤ n) :
   rw [← List.toFinset_card_of_nodup hnd]
   have hpart := Finset.card_filter_add_card_filter_not
     (s := (Finset.univ : Finset (Fin n))) (p := fun a : Fin n => a.val < m)
-  have hlt_c := card_filter_val_lt n m hm
+  have hlt_c : (Finset.univ.filter fun a : Fin n => a.val < m).card = m :=
+    Fin.card_filter_val_lt_of_le hm
   have hge_eq : ((List.finRange n).filter fun a => decide (m ≤ a.val)).toFinset =
       Finset.univ.filter fun a : Fin n => ¬ a.val < m := by
     ext a
@@ -244,24 +229,25 @@ theorem lopPrefixSet_step_decomp {k : ℕ} (hk4 : 4 ≤ k)
   have huv : u ≠ a := Fin.ne_of_val_ne (by omega)
   have huA : u ∉ lopPrefixA n k := by simp [hu]
   have hvA : a ∉ lopPrefixA n k := by
-    simp only [mem_lopPrefixA]
+    simp only [lopPrefixA, Finset.mem_filter, Finset.mem_univ, true_and]
     omega
   have hWu : lopPrefixSet n (k - 1) u = insert u (lopPrefixA n k) := by
     ext i
-    simp only [mem_lopPrefixSet, Finset.mem_insert, mem_lopPrefixA, Fin.ext_iff]
+    simp only [mem_lopPrefixSet, Finset.mem_insert, lopPrefixA, Finset.mem_filter, Finset.mem_univ,
+      true_and, Fin.ext_iff]
     omega
   have hWv : lopPrefixSet n (k - 1) a = insert a (lopPrefixA n k) := by
     ext i
-    simp only [mem_lopPrefixSet, Finset.mem_insert, mem_lopPrefixA]
+    simp only [mem_lopPrefixSet, Finset.mem_insert, lopPrefixA, Finset.mem_filter, Finset.mem_univ,
+      true_and]
     tauto
   have hU : lopPrefixSet n k a = insert a (insert u (lopPrefixA n k)) := by
     ext i
-    simp only [mem_lopPrefixSet, Finset.mem_insert, mem_lopPrefixA, Fin.ext_iff]
+    simp only [mem_lopPrefixSet, Finset.mem_insert, lopPrefixA, Finset.mem_filter, Finset.mem_univ,
+      true_and, Fin.ext_iff]
     omega
-  have hA_card : (lopPrefixA n k).card = k - 2 := by
-    have h1 := card_lopPrefixSet (n := n) (k := k - 1) (a := u) (by omega) (by omega)
-    rw [hWu, Finset.card_insert_of_notMem huA] at h1
-    omega
+  have hA_card : (lopPrefixA n k).card = k - 2 :=
+    Fin.card_filter_val_lt_of_le (by omega)
   exact ⟨huv, huA, hvA, hWu, hWv, hU, hA_card⟩
 
 /-- Shared induction-step hypotheses when moving `x` from `rem` into `done` in a peeling proof. -/
