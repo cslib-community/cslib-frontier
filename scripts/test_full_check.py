@@ -49,6 +49,8 @@ SOURCE_CHECK_NAMES = frozenset({
     "Forbid TimeM",
     "Encoding readability ratchet (changed modules)",
     "Encoding readability report",
+    "Root namespace ratchet (changed modules)",
+    "Root namespace report",
     "Hardness assumptions locator ratchet",
     "Documentation pins",
     "Dependency pins follow upstream cslib",
