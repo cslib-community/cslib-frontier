@@ -6,7 +6,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
-import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm -- shake: keep
 import CslibFrontier.Languages.Probabilistic.RandomPermutation
 
 /-! Direct clients of the shared reverse switching, cache-support inequalities, and bidirectional
@@ -241,3 +241,18 @@ example (π : Equiv.Perm (Fin 4)) {result : Fin 4 × Fin 4 × Fin 4 × Fin 4 × 
   refine ⟨hceq, hnodup, ?_⟩
   rw [hceq, List.length_map]
   exact hlen
+
+/-- `exactWithBad_map_fst` holds without `IsPartialBijection`: on `Fin 2`, the non-bijection cache
+`[(0, 0), (0, 1)]` misses `.forward 1` and leaves `freshAnswers` empty, yet projecting out the
+bad flag still recovers `answer`. -/
+example (bad : Bool) :
+    let cache : Cache (Fin 2) := [(0, 0), (0, 1)]
+    ¬ IsPartialBijection cache ∧
+      freshAnswers cache (.forward 1) = ∅ ∧
+      (exactWithBad (.forward 1) (cache, bad)).map (fun (a, st') => (a, st'.1)) =
+        answer (.forward 1) cache := by
+  refine ⟨?_, by decide, exactWithBad_map_fst (.forward 1) ([(0, 0), (0, 1)], bad)⟩
+  rintro ⟨π, hπ⟩
+  have h0 : π 0 = 0 := hπ (0, 0) (by simp)
+  have h1 : π 0 = 1 := hπ (0, 1) (by simp)
+  exact absurd (h0.symm.trans h1) (by decide)

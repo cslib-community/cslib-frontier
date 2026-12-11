@@ -10,16 +10,12 @@ module
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
 public import CslibFrontier.Languages.Probabilistic.UntilBad
 public import Mathlib.Data.Fintype.Perm
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.UntilBad.ChooseTwo
 import CslibFrontier.Probability.PMF.Pointwise
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformSubset
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.SuppCases
-import Mathlib.Data.Finset.Card
-import Mathlib.Data.Nat.Choose.Basic
 
 /-!
 # Lazy sampling of random permutations and the PRP/PRF switching lemma
@@ -1298,34 +1294,33 @@ theorem exactWithBad_preserve_isPartialBijection (q : PermQuery α) (st : Cache 
   · exact hst.cons_toCacheEntry hq hfresh
   · exact answer_preserve_isPartialBijection q cache hst a cache' hmem'
 
-theorem exactWithBad_map_fst (q : PermQuery α) (st : Cache α × Bool)
-    (hst : IsPartialBijection st.1) :
+theorem exactWithBad_map_fst (q : PermQuery α) (st : Cache α × Bool) :
     (exactWithBad q st).map (fun (a, st') => (a, st'.1)) = answer q st.1 := by
   rcases st with ⟨cache, bad⟩
   cases hq : cachedAnswer cache q with
   | some a => simp [exactWithBad, answer_of_cachedAnswer_eq_some hq, hq, PMF.pure_map]
   | none =>
-    have hne := hst.freshAnswers_nonempty hq
-    have hans := answer_of_cachedAnswer_eq_none hq hne
-    simp only [exactWithBad, hq, Probability.PMF.monad_bind_eq_bind]
-    conv_rhs =>
-      rw [hans, ← PMF.unifOn_rehash_eq (Finset.subset_univ _) Finset.univ_nonempty hne,
-        PMF.map_bind]
-    rw [PMF.map_bind]
-    congr 1 with a₀ : 1
-    by_cases ha₀ : a₀ ∈ freshAnswers cache q
-    · simp [ha₀, PMF.pure_map]
-    · simp [ha₀, hans, PMF.map_comp, Function.comp_def]
+    simp only [exactWithBad, hq, Probability.PMF.monad_bind_eq_bind, PMF.map_bind]
+    by_cases hne : (freshAnswers cache q).Nonempty
+    · have hans := answer_of_cachedAnswer_eq_none hq hne
+      conv_rhs =>
+        rw [hans, ← PMF.unifOn_rehash_eq (Finset.subset_univ _) Finset.univ_nonempty hne,
+          PMF.map_bind]
+      congr 1 with a₀ : 1
+      by_cases ha₀ : a₀ ∈ freshAnswers cache q
+      · simp [ha₀, PMF.pure_map]
+      · simp [ha₀, hans, PMF.map_comp, Function.comp_def]
+    · have hnot : ∀ a₀, a₀ ∉ freshAnswers cache q := fun a₀ ha₀ => hne ⟨a₀, ha₀⟩
+      simp only [hnot, ↓reduceIte, PMF.map_comp, Function.comp_def, PMF.bind_const]
+      exact PMF.map_id _
 
 private theorem run_interpret_exactWithBad_map_fst {β : Type}
-    (program : OracleComp (PermOracleSpec α) β) (cache : Cache α) (bad : Bool)
-    (hcache : IsPartialBijection cache) :
+    (program : OracleComp (PermOracleSpec α) β) (cache : Cache α) (bad : Bool) :
     ((OracleComp.interpret exactWithBad program).run (cache, bad)).map
       (fun (a, st') => (a, st'.1)) =
     (OracleComp.interpret answer program).run cache :=
-  OracleComp.run_interpret_map_state_of_invariant exactWithBad answer Prod.fst
-    (fun st => IsPartialBijection st.1) exactWithBad_preserve_isPartialBijection
-    exactWithBad_map_fst program (cache, bad) hcache
+  OracleComp.run_interpret_map_state exactWithBad answer Prod.fst
+    exactWithBad_map_fst program (cache, bad)
 
 /-- `exactWithBad` and `forgetfulWithBad` are identical until `bad = true`. -/
 theorem identicalUntilBad_exactWithBad_forgetfulWithBad :
@@ -1406,7 +1401,7 @@ theorem uniformPerm_bind_apply_le_forgetful {β γ : Type}
     ((((OracleComp.interpret forgetfulAnswer program).run []).map Prod.fst).bind next) c +
       (Q.choose 2 : ℝ≥0∞) * (Fintype.card α : ℝ≥0∞)⁻¹ := by
   rw [uniform_interpret_eq_lazy,
-    ← run_interpret_exactWithBad_map_fst program [] false isPartialBijection_nil,
+    ← run_interpret_exactWithBad_map_fst program [] false,
     ← run_interpret_forgetfulWithBad_map_fst program [] false]
   simp only [pmf_norm]
   have hdiff := identicalUntilBad_exactWithBad_forgetfulWithBad.bind_apply_le
@@ -1428,7 +1423,7 @@ theorem forgetfulAnswer_bind_apply_le_uniformPerm {β γ : Type}
       OracleComp.interpret (fun q => PMF.pure (evalPerm π q)) program).bind next) c +
       (Q.choose 2 : ℝ≥0∞) * (Fintype.card α : ℝ≥0∞)⁻¹ := by
   rw [uniform_interpret_eq_lazy,
-    ← run_interpret_exactWithBad_map_fst program [] false isPartialBijection_nil,
+    ← run_interpret_exactWithBad_map_fst program [] false,
     ← run_interpret_forgetfulWithBad_map_fst program [] false]
   simp only [pmf_norm]
   have hdiff := identicalUntilBad_exactWithBad_forgetfulWithBad.symm.bind_apply_le
@@ -1531,7 +1526,7 @@ theorem abs_sub_uniformPerm_forgetful_le {β γ : Type}
         Prod.fst).bind next) c).toReal| ≤
       (Q.choose 2 : ℝ) * (Fintype.card α : ℝ)⁻¹ := by
   rw [uniform_interpret_eq_lazy,
-    ← run_interpret_exactWithBad_map_fst program [] false isPartialBijection_nil,
+    ← run_interpret_exactWithBad_map_fst program [] false,
     ← run_interpret_forgetfulWithBad_map_fst program [] false]
   simp only [pmf_norm]
   have hdiff := identicalUntilBad_exactWithBad_forgetfulWithBad.abs_sub_le
