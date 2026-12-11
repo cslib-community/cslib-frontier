@@ -92,17 +92,17 @@ private def decPK (F : PrimeOrderGroupFamily) (desc : F.Desc)
 private theorem decPK_eq_smul (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (α y w : ZMod (F.order desc)) :
     ({ a := F.smul (desc, w.val, F.encode desc (F.generator desc))
-       b := F.smul (desc, w.val, (pvwCRSOfExponents F desc α y (α * y)).h) } : PVWRecvMsg) =
+       b := F.smul (desc, w.val, (crsOfExponents F desc α y (α * y)).h) } : PVWRecvMsg) =
       decPK F desc α w := by
-  simp only [pvwCRSOfExponents, decPK, F.smul_encode, ZMod.natCast_zmod_val, smul_smul, mul_comm]
+  simp only [crsOfExponents, decPK, F.smul_encode, ZMod.natCast_zmod_val, smul_smul, mul_comm]
 
 private def simInitDec (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (α y : ZMod (F.order desc)) : PVWSimState :=
-  { crs := pvwCRSOfExponents F desc α y (α * y), alpha := α.val, y := y.val }
+  { crs := crsOfExponents F desc α y (α * y), alpha := α.val, y := y.val }
 
 private structure CSInv (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (α y : ZMod (F.order desc)) (C : Finset (Fin 2)) (s : PVWSimState × OTState Bool) : Prop where
-  hcrs : s.1.crs = pvwCRSOfExponents F desc α y (α * y)
+  hcrs : s.1.crs = crsOfExponents F desc α y (α * y)
   hy : s.1.y = y.val
   hct : s.1.simCT = none
   hdone : s.1.recDone = (s.2.delivered || s.2.aborted)
@@ -177,7 +177,7 @@ private abbrev CSStepProp (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.De
     (q : (Fin 2 × OTInput Bool) ⊕ RoutedNetQ 2 (OTInput Bool) PVWFullNetQ)
     (s : PVWSimState × OTState Bool) : Prop :=
   let Fp := F.toPrimeOrderGroupFamily
-  let crs := pvwCRSOfExponents Fp (d κ) α y (α * y)
+  let crs := crsOfExponents Fp (d κ) α y (α * y)
   ((csKernel Fp (d κ) α y s).bind fun st => pvwFixedStep F (d κ) crs C q st) =
     (pvwIdealStep F d κ C q s).bind (fun z => (csKernel Fp (d κ) α y z.2).map (z.1, ·)) ∧
     ∀ z ∈ (pvwIdealStep F d κ C q s).support, CSInv Fp (d κ) α y C z.2
@@ -188,7 +188,7 @@ private theorem cs_noop {F : DecodablePrimeOrderGroupFamily} {d : ℕ → F.Desc
     (r : PVWExecSpec q) {s : PVWSimState × OTState Bool}
     (hs : CSInv F.toPrimeOrderGroupFamily (d κ) α y C s)
     (h1 : ∀ st ∈ (csKernel F.toPrimeOrderGroupFamily (d κ) α y s).support,
-      pvwFixedStep F (d κ) (pvwCRSOfExponents F.toPrimeOrderGroupFamily (d κ) α y (α * y)) C q st =
+      pvwFixedStep F (d κ) (crsOfExponents F.toPrimeOrderGroupFamily (d κ) α y (α * y)) C q st =
         PMF.pure (r, st))
     (h2 : pvwIdealStep F d κ C q s = PMF.pure (r, s)) :
     CSStepProp F d κ C α y q s := by
@@ -315,7 +315,7 @@ private theorem cs_step_readPK (F : DecodablePrimeOrderGroupFamily) (d : ℕ →
             PMF.pure_bind, OTState.status, hrc, Option.isSome_none, Bool.false_eq_true,
             evalFotSimProg_pure])
       | some _ =>
-        have hcrs : stS.crs = pvwCRSOfExponents F.toPrimeOrderGroupFamily (d κ) α y (α * y) :=
+        have hcrs : stS.crs = crsOfExponents F.toPrimeOrderGroupFamily (d κ) α y (α * y) :=
           hs.hcrs
         have hideal : pvwIdealStep F d κ C (.inr (.inr (.inl .readPK))) (stS, fSt) =
             (PMF.uniformOfFintype (ZMod (F.order (d κ)))).map fun w =>
@@ -348,7 +348,7 @@ private theorem cs_step_deliverCT_active (F : DecodablePrimeOrderGroupFamily) (d
   obtain ⟨hdel, hab, hmsg, _⟩ := hs.out_none hd
   let Fp := F.toPrimeOrderGroupFamily; let q := F.order (d κ)
   have hy : stS.y = y.val := hs.hy
-  have hcrs : stS.crs = pvwCRSOfExponents Fp (d κ) α y (α * y) := hs.hcrs
+  have hcrs : stS.crs = crsOfExponents Fp (d κ) α y (α * y) := hs.hcrs
   let wDist : PMF (ZMod q) := match stS.simPK with
     | none => PMF.uniformOfFintype (ZMod q)
     | some sp => PMF.pure (sp.trap : ZMod q)
@@ -451,7 +451,7 @@ private theorem cs_step_inr (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.
     (qNet : RoutedNetQ 2 (OTInput Bool) PVWFullNetQ) (stS : PVWSimState) (fSt : OTState Bool)
     (hs : CSInv F.toPrimeOrderGroupFamily (d κ) α y C (stS, fSt)) :
     CSStepProp F d κ C α y (.inr qNet) (stS, fSt) := by
-  have hcrs : stS.crs = pvwCRSOfExponents F.toPrimeOrderGroupFamily (d κ) α y (α * y) := hs.hcrs
+  have hcrs : stS.crs = crsOfExponents F.toPrimeOrderGroupFamily (d κ) α y (α * y) := hs.hcrs
   have hpure : ∀ (r : RoutedNetR (OTOutput Bool) PVWFullNetR),
       (((pvwOTSimAtIdeal F (d κ) C).handle qNet).run stS) = pure (r, stS) →
       pvwIdealStep F d κ C (.inr qNet) (stS, fSt) = PMF.pure (r, (stS, fSt)) := fun r h => by
@@ -492,11 +492,11 @@ private theorem cs_step_inr (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.
         | some _ => exact cs_step_deliverCT_active F d κ h0 h1 α y ct stS fSt hs hd hrc
   · exact cs_step_abort F d κ α y stS fSt hs
   · exact cs_noop (Sum.inr (.inr (.inl (if i ∈ C then
-        some (pvwCRSOfExponents F.toPrimeOrderGroupFamily (d κ) α y (α * y)) else none)))) hs
+        some (crsOfExponents F.toPrimeOrderGroupFamily (d κ) α y (α * y)) else none)))) hs
       (fun _ _ => by simp [pvwFixedStep, pvwFixedCRSMachine, StateT.run])
       (hpure _ (by simp [pvwOTSimAtIdeal, hcrs, StateT.run]))
   · exact cs_noop (Sum.inr (.inr (.inr
-        (pvwCRSOfExponents F.toPrimeOrderGroupFamily (d κ) α y (α * y))))) hs
+        (crsOfExponents F.toPrimeOrderGroupFamily (d κ) α y (α * y))))) hs
       (fun _ _ => by simp [pvwFixedStep, pvwFixedCRSMachine, StateT.run])
       (hpure _ (by simp [pvwOTSimAtIdeal, hcrs, StateT.run]))
 
@@ -520,7 +520,7 @@ theorem eval_exec_pvwOT_corruptSender_ideal (F : DecodablePrimeOrderGroupFamily)
     PMF.bind_bind, PMF.pure_bind, F.smul_encode, ZMod.natCast_zmod_val, smul_smul, mul_comm]
   refine congrArg _ (funext fun α => congrArg _ (funext fun y => ?_))
   refine Machine.eval_run_eq_of_kernel
-    (pvwFixedCRSMachine F (d κ) (pvwCRSOfExponents F.toPrimeOrderGroupFamily (d κ) α y (α * y)) C)
+    (pvwFixedCRSMachine F (d κ) (crsOfExponents F.toPrimeOrderGroupFamily (d κ) α y (α * y)) C)
     (pvwIdealFromInit F d κ C (simInitDec F.toPrimeOrderGroupFamily (d κ) α y))
     (CSInv F.toPrimeOrderGroupFamily (d κ) α y C)
     (csKernel F.toPrimeOrderGroupFamily (d κ) α y)

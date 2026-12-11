@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.CoordinateTransform
+public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.DigitCodes
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Full
 public import CslibFrontier.Computability.WordRAM.Copy
 public import CslibFrontier.Computability.WordRAM.Signed.Arithmetic
@@ -26,9 +27,9 @@ blocks of `10^L` cells immediately after the input. Each coordinate transform re
 previous stage and writes the other buffer. No initialization of unread scratch is needed.
 A final charged copy puts the result in the first buffer, also at depth zero.
 
-This module defines the digit dictionaries, fixed native code, form/cell/stage execution
+This module defines the fixed native code, form/cell/stage execution
 bounds, and the agreement between the flat mixed-radix coordinate transform and the public
-`encodingL`/`encodingR` semantics.
+`encodingL`/`encodingR` semantics (using the shared `DigitCodes` dictionaries).
 
 ## Main definitions
 
@@ -63,65 +64,9 @@ namespace Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Encoding
 
 open Cslib.WordRAM Cslib.WordRAM.Signed
 open Cslib.Algorithms.MatrixMultiplication.Schonhage
+open Cslib.Algorithms.MatrixMultiplication.Schonhage.DigitCodes
 
-/-! ### Digit dictionaries, layout and native encoder program -/
-
-/-- Seven variable digits: the three outer variables, then the four inner variables. -/
-def leftAt (s : Fin 7) : LeftVar :=
-  if h : s.val < 3 then .x ⟨s.val, h⟩
-  else .p ⟨(s.val - 3) / 2, by omega⟩ ⟨(s.val - 3) % 2, Nat.mod_lt _ (by decide)⟩
-
-/-- Right-variable digits use the same order as the left-variable digits. -/
-def rightAt (s : Fin 7) : RightVar :=
-  if h : s.val < 3 then .y ⟨s.val, h⟩
-  else .q ⟨(s.val - 3) / 2, by omega⟩ ⟨(s.val - 3) % 2, Nat.mod_lt _ (by decide)⟩
-
-/-- Row-major order on the nine `P` terms, followed by `P0`. -/
-def termAt (t : Fin 10) : Term :=
-  if h : t.val < 9 then .P ⟨t.val / 3, by omega⟩ ⟨t.val % 3, Nat.mod_lt _ (by decide)⟩
-  else .P0
-
-/-- Executable flat address digits for the seven left variables. `LeftVar.equiv` instead
-exposes their mathematical sum carrier `Fin 3 ⊕ (Fin 2 × Fin 2)`. This dictionary gives a
-single `Fin 7` digit for each variable, for the native array layout. -/
-def leftDigits : Fin 7 ≃ LeftVar where
-  toFun := leftAt
-  invFun
-    | .x i => ⟨i.val, by omega⟩
-    | .p i j => ⟨3 + 2 * i.val + j.val, by omega⟩
-  left_inv := by decide
-  right_inv := by decide
-
-/-- Executable flat address digits for the seven right variables. `RightVar.equiv` instead
-exposes their mathematical sum carrier `Fin 3 ⊕ (Fin 2 × Fin 2)`. This dictionary gives a
-single `Fin 7` digit for each variable, in the same order as `leftDigits`. -/
-def rightDigits : Fin 7 ≃ RightVar where
-  toFun := rightAt
-  invFun
-    | .y j => ⟨j.val, by omega⟩
-    | .q i j => ⟨3 + 2 * i.val + j.val, by omega⟩
-  left_inv := by decide
-  right_inv := by decide
-
-/-- Executable flat address digits for all ten terms. `Term.equiv` instead exposes their
-mathematical carrier `Option (Fin 3 × Fin 3)`. The native dictionary uses `Fin 10`, with
-row-major `P i j` at digit `3*i+j` and `P0` at digit 9. -/
-def termDigits : Fin 10 ≃ Term where
-  toFun := termAt
-  invFun
-    | .P i j => ⟨3 * i.val + j.val, by omega⟩
-    | .P0 => 9
-  left_inv := by decide
-  right_inv := by decide
-
-/-- The left and right coefficient tables, with digits made explicit. -/
-def coefficients (rightSide : Bool) (t : Fin 10) (s : Fin 7) : ℤ :=
-  if rightSide then psi (termAt t) (rightAt s) else phi (termAt t) (leftAt s)
-
-/-- Every actual coefficient is zero, one or minus one. -/
-theorem coefficients_values (side : Bool) (t : Fin 10) (s : Fin 7) :
-    coefficients side t s = 0 ∨ coefficients side t s = 1 ∨ coefficients side t s = -1 := by
-  decide +revert
+/-! ### Layout and native encoder program -/
 
 /-- The input block ends where the output block begins. -/
 def outputBase (L : ℕ) : ℕ := 2 + 7 ^ L

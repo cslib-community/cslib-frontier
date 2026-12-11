@@ -39,7 +39,7 @@ Only the actual variable list is counted; no finite universe or maximum name is 
 theorem edgeInstance_of_count_eq_two (hscope : ∀ c ∈ F, c.scope.Nodup)
     (hcount : ∀ v ∈ F.vars, F.vars.count v = 2) : EdgeInstance F := by
   intro o
-  let records := F.occurrences.filter fun r => r.2.2 == o.var
+  let records := F.occurrences.filter fun r => r.var == o.var
   have hlen : records.length = 2 := by
     have hc := hcount o.var o.var_mem
     rw [← map_occurrences F, List.count_eq_countP, List.countP_map] at hc

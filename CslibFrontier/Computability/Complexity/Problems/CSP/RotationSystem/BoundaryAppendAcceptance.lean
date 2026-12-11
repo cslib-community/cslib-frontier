@@ -341,7 +341,7 @@ private theorem scopeJoin_no_right_probe (F H : CSP Rel V) (r : Rel) {m : ℕ}
       (H ++ [Constraint.mk r (List.ofFn y)])).Occurrence) :
     o.1.val ≠ F.length + 1 + H.length := by
   obtain ⟨a, rfl⟩ := (scopeJoinSourceEquiv F H r x y).surjective o
-  have hc := congrArg Prod.fst (record_scopeJoinSourceEquiv F H r x y a)
+  have hc := congrArg OccurrenceRecord.constraint (record_scopeJoinSourceEquiv F H r x y a)
   dsimp only [Occurrence.record] at hc
   rcases a with (o | i) | (o | i)
   · have := o.1.isLt; dsimp only at hc; omega

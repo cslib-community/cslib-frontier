@@ -19,8 +19,9 @@ register_result "unitary-closed-subgroup-lie-algebra" where
   topic := "matrix analysis"
   sources := [
     { paper := Hall2000,
-      theorem := "Proposition 3.15 and Theorem 3.16",
-      locator := "arXiv:math-ph/0005032v1, Chapter 3, Section 6, printed p. 40" }
+      theorem := "Chapter 3, Section 6, Proposition 3.15 and Theorem 3.16",
+      locator := "arXiv:math-ph/0005032v1, Chapter 3, Section 6, printed pp. 40–41 \
+        (PDF pp. 46–47)" }
   ]
   theorems := [
     Cslib.Matrix.ClosedSubgroup.conj_mem_lieAlgebra,
@@ -30,7 +31,14 @@ register_result "unitary-closed-subgroup-lie-algebra" where
     Cslib.Matrix.ClosedSubgroup.lieAlgebra_le_skewHermitian,
     Cslib.Matrix.ClosedSubgroup.exp_mem_unitaryGroup_of_skewHermitian
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Checked 2026-12-11 at commit 0d67ba64b3 by reviewer-t1-1c-shard4 (agent review, \
+    not human review) against Hall2000 primary PDF arXiv:math-ph/0005032v1 \
+    (https://arxiv.org/pdf/math-ph/0005032v1, SHA-256 2be9f80e, Ch. 3 §6 Prop. 3.15 printed \
+    p. 40 & Thm. 3.16 printed pp. 40–41 / PDF pp. 46–47) and Lean declarations lieAlgebra, \
+    conj_mem_lieAlgebra, commutator_mem_lieAlgebra, lieAlgebra_le_skewHermitian, and \
+    exp_mem_unitaryGroup_of_skewHermitian. Confirmed faithful specialization from GL(n, ℂ) to \
+    U(n). Hall (2015) and von Neumann (1929) are paywalled and were not inspected directly."
   scope := "For any closed subgroup G of the finite-dimensional unitary group U(n) = \
     Matrix.unitaryGroup n ℂ, defines lieAlgebra G hG as a real submodule of skew-Hermitian \
     matrices (using Matrix.tendsto_lieTrotter for additive closure) and proves adjoint \

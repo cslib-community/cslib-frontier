@@ -170,7 +170,7 @@ private theorem naeSameOrder_not_mem : naeSameOrder ∉ OrderedPolygonalCSPSAT n
   have harg : verifyArgumentOrder naeSameOrder c = true :=
     (Bool.and_eq_true _ _).mp hc |>.2
   simp only [verifyArgumentOrder, List.all_eq_true, decide_eq_true_eq] at harg
-  have harg_at : ∀ a a₁ b idx, ((a, a₁, b), idx) ∈ (CSP.occurrences naeSameOrder).zipIdx →
+  have harg_at : ∀ a a₁ b idx, (⟨a, a₁, b⟩, idx) ∈ (CSP.occurrences naeSameOrder).zipIdx →
       c.successor.getD (2 * idx + 1) 0 =
         2 * argumentNextIndex naeSameOrder a a₁ + 1 := fun a a₁ b idx h => by
     simpa only [List.getD_eq_getElem?_getD] using harg _ h

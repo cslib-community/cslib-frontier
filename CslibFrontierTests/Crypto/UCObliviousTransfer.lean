@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.Ports
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
@@ -49,7 +50,7 @@ private theorem d23_order : sg.order d23 = 11 := rfl
 -- Boundary check: even on `pk = (0, 0)` in Messy Mode `(3, 5, 9)` (`9 ≠ 3 * 5 mod 11`),
 -- `pvwExtractChoice` picks `false` and branch `true` `(0 - 5•g, 0 - 9•g)` is messy.
 example (m : Bool) :
-    let crs := pvwCRSOfExponents sg d23 3 5 9
+    let crs := crsOfExponents sg d23 3 5 9
     let pk : PVWRecvMsg := { a := sg.encode d23 0, b := sg.encode d23 0 }
     let uQ := PMF.uniformOfFintype (ZMod (sg.order d23))
     pvwExtractChoice sg d23 3 pk = false ∧
@@ -67,7 +68,7 @@ example (m : Bool) :
 
 -- Boundary check: a non-canonical word (`[]`, since `SchnorrGroup.isElem` rejects `0`) is ignored
 -- by `deliverPK` when `C = {1}`.
-example (crs : PVWCRS) (msgs : OTMessages Bool) :
+example (crs : CRSTriple) (msgs : OTMessages Bool) :
     let badPK : PVWRecvMsg := { a := [], b := [] }
     let st : PVWState := { senderMsgs := some msgs }
     schnorrDecodableGroups.isElem (d23, []) = false ∧
@@ -82,7 +83,7 @@ example (crs : PVWCRS) (msgs : OTMessages Bool) :
 
 -- Boundary check: a non-canonical encoding of the valid group element `1` (`[true, false]`,
 -- trailing zero bit) is also rejected by `isElem` and ignored by `deliverPK` when `C = {1}`.
-example (crs : PVWCRS) (msgs : OTMessages Bool) :
+example (crs : CRSTriple) (msgs : OTMessages Bool) :
     let nonCanon : List Bool := [true, false]
     let badPK : PVWRecvMsg := { a := nonCanon, b := nonCanon }
     let st : PVWState := { senderMsgs := some msgs }
@@ -100,7 +101,7 @@ example (crs : PVWCRS) (msgs : OTMessages Bool) :
 
 -- Boundary check (`C = {0}`): malformed/arbitrary ciphertext delivery applies total `pvwDecrypt`
 -- without validation and never aborts.
-example (crs : PVWCRS) (rc : PVWRecvChoice) (garbage : PVWSendMsg) :
+example (crs : CRSTriple) (rc : PVWRecvChoice) (garbage : PVWSendMsg) :
     let st : PVWState := { recvChoice := some rc }
     (((pvwFixedCRSMachine schnorrDecodableGroups d23 crs {0}).handle
         (.inr (.inr (.inl (.deliverCT garbage))))).run st) =
@@ -111,7 +112,7 @@ example (crs : PVWCRS) (rc : PVWRecvChoice) (garbage : PVWSendMsg) :
   simp [pvwFixedCRSMachine, StateT.run, h0, h1]
 
 -- Boundary check (`C = {0}`): repeated delivery is ignored once `recvOut` is set.
-example (crs : PVWCRS) (rc : PVWRecvChoice) (o : OTOutput Bool) (ct : PVWSendMsg) :
+example (crs : CRSTriple) (rc : PVWRecvChoice) (o : OTOutput Bool) (ct : PVWSendMsg) :
     let st : PVWState := { recvChoice := some rc, recvOut := some o }
     (((pvwFixedCRSMachine schnorrDecodableGroups d23 crs {0}).handle
         (.inr (.inr (.inl (.deliverCT ct))))).run st) = pure (.inr (.inl .ack), st) := by
@@ -119,7 +120,7 @@ example (crs : PVWCRS) (rc : PVWRecvChoice) (o : OTOutput Bool) (ct : PVWSendMsg
   simp [pvwFixedCRSMachine, StateT.run, h1]
 
 -- Boundary check (`C = {0}`): delivery before the receiver chooses is ignored.
-example (crs : PVWCRS) (ct : PVWSendMsg) :
+example (crs : CRSTriple) (ct : PVWSendMsg) :
     let st : PVWState := {}
     (((pvwFixedCRSMachine schnorrDecodableGroups d23 crs {0}).handle
         (.inr (.inr (.inl (.deliverCT ct))))).run st) = pure (.inr (.inl .ack), st) := by
@@ -127,7 +128,7 @@ example (crs : PVWCRS) (ct : PVWSendMsg) :
   simp [pvwFixedCRSMachine, StateT.run, h1]
 
 -- Boundary check (`C = {0}`): abort after delivery is ignored; abort before sets `.aborted`.
-example (crs : PVWCRS) (rc : PVWRecvChoice) (m : Bool) :
+example (crs : CRSTriple) (rc : PVWRecvChoice) (m : Bool) :
     let stAfter : PVWState := { recvChoice := some rc, recvOut := some (.delivered m) }
     let stBefore : PVWState := { recvChoice := some rc }
     (((pvwFixedCRSMachine schnorrDecodableGroups d23 crs {0}).handle
@@ -158,5 +159,111 @@ example (C : Finset (Fin 2)) (Z : PVWEnvironment) (draw : ℕ → ProbComp (List
         (11 : ℝ≥0)⁻¹ := by
   simpa only [dConst, d23_order, Nat.cast_ofNat] using
     advantage_pvwOT_dummy_sampled_le_ideal schnorrDecodableGroups dConst C Z draw κ
+
+/-! ### Certified binary codecs, `outerNetPort` layout, clamping, and polytime checks -/
+
+section PortsAndCodecs
+
+open Cslib.Crypto.Protocols.UC Turing.MultiTapeTM
+
+private def sampleCRS : CRSTriple := { h := [true], u := [], v := [false, true] }
+private def samplePK : PVWRecvMsg := { a := [true, false], b := [true] }
+private def sampleCT : PVWSendMsg :=
+  { ct₀ := { c := [false], d := [true, false] }
+    ct₁ := { c := [], d := [true] } }
+
+/-- Concrete wire layouts (`encCRSTriple`, `encPVWRecvMsg`, `encPVWCiphertext`, `encPVWSendMsg`,
+`encOTBoolMsgs`, `encOTStatus`) match their total decoders by evaluation. -/
+example :
+    encCRSTriple sampleCRS = [true, true, false, false, false, true] ∧
+    crsTripleDecoder.decode [true, true, false, false, false, true] = sampleCRS ∧
+    pvwRecvMsgDecoder.decode (encPVWRecvMsg samplePK) = samplePK ∧
+    pvwSendMsgDecoder.decode (encPVWSendMsg sampleCT) = sampleCT ∧
+    otBoolMsgsDecoder.decode (encOTBoolMsgs ⟨true, false⟩) = ⟨true, false⟩ ∧
+    otStatusDecoder.decode (encOTStatus ⟨true, false, false, true⟩) =
+      ⟨true, false, false, true⟩ := by
+  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+/-- Empty-word non-surjectivity and decoder collision witnesses for the record codecs: `[]`
+decodes to the empty-word record, whose canonical encoding is non-empty, so `decode` maps both
+`[]` and the canonical encoding to the same record. -/
+example :
+    crsTripleDecoder.decode [] = { h := [], u := [], v := [] } ∧
+    encCRSTriple (crsTripleDecoder.decode []) ≠ [] ∧
+    crsTripleDecoder.decode (encCRSTriple { h := [], u := [], v := [] }) =
+      crsTripleDecoder.decode [] ∧
+    pvwRecvMsgDecoder.decode [] = { a := [], b := [] } ∧
+    encPVWRecvMsg (pvwRecvMsgDecoder.decode []) ≠ [] ∧
+    pvwSendMsgDecoder.decode [] = { ct₀ := ⟨[], []⟩, ct₁ := ⟨[], []⟩ } ∧
+    encPVWSendMsg (pvwSendMsgDecoder.decode []) ≠ [] :=
+  ⟨rfl, by decide, rfl, rfl, by decide, rfl, by decide⟩
+
+/-- `pvwOTNetQElim` discards outer party `(i, x)` and CRS backdoor `()`, preserves the CRS party
+index `i : Fin 2`, and dispatches on raw `PVWNetQ` payloads (`pvwOTNetQPK`, `pvwOTNetQCT`). -/
+example (msgs : OTMessages Bool) :
+    pvwOTNetQElim (0 : ℕ) 1 2 3 (fun _ => 4) (fun _ => 5) (fun i => i.val + 10) 99
+        (.inl (1, .send msgs)) = 0 ∧
+      pvwOTNetQElim (0 : ℕ) 1 2 3 (fun _ => 4) (fun _ => 5) (fun i => i.val + 10) 99
+        (.inr (.inr (.inl (1, ())))) = 11 ∧
+      pvwOTNetQElim (0 : ℕ) 1 2 3 (fun _ => 4) (fun _ => 5) (fun i => i.val + 10) 99
+        (.inr (.inr (.inr ()))) = 99 ∧
+      pvwOTNetQPK (.inr (.inl (.deliverPK samplePK))) = samplePK ∧
+      pvwOTNetQPK (.inl (0, .query)) = { a := [], b := [] } ∧
+      pvwOTNetQCT (.inr (.inl (.deliverCT sampleCT))) = sampleCT ∧
+      pvwOTNetQCT (.inr (.inr (.inr ()))) = { ct₀ := ⟨[], []⟩, ct₁ := ⟨[], []⟩ } := by
+  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+/-- `PVWOTReplyFits` and `length_pvwOTRealNetPort_reply_le` checked on both fitting replies and
+exceeding-`B` failures across the OT channel, CRS party (`some`/`none`), and CRS backdoor routes. -/
+example :
+    let fitPK : PVWRecvMsg := { a := [true], b := [false] }
+    let badPK : PVWRecvMsg := { a := [true, false], b := [] }
+    let fitCT : PVWSendMsg :=
+      { ct₀ := { c := [true], d := [false] }, ct₁ := { c := [true], d := [false] } }
+    let fitCRS : CRSTriple := { h := [true], u := [false], v := [true] }
+    let badCRS : CRSTriple := { h := [true, false], u := [], v := [] }
+    let badCT : PVWSendMsg :=
+      { ct₀ := { c := [true, false], d := [] }, ct₁ := { c := [], d := [] } }
+    PVWOTReplyFits 1 (.inr (.inl (.pk (some fitPK)))) ∧
+    PVWOTReplyFits 1 (.inr (.inl (.ct (some fitCT)))) ∧
+    (pvwOTRealNetPort.reply (.inr (.inl (.ct (some fitCT))))).length ≤ 9 * 1 + 12 ∧
+    PVWOTReplyFits 1 (.inr (.inr (.inl (some fitCRS)))) ∧
+    PVWOTReplyFits 1 (.inr (.inr (.inl none))) ∧
+    (pvwOTRealNetPort.reply (.inr (.inr (.inl (some fitCRS))))).length ≤ 9 * 1 + 12 ∧
+    PVWOTReplyFits 1 (.inr (.inr (.inr fitCRS))) ∧
+    (pvwOTRealNetPort.reply (.inr (.inr (.inr fitCRS)))).length ≤ 9 * 1 + 12 ∧
+    ¬ PVWOTReplyFits 1 (.inr (.inl (.pk (some badPK)))) ∧
+    ¬ PVWOTReplyFits 1 (.inr (.inl (.ct (some badCT)))) ∧
+    ¬ PVWOTReplyFits 1 (.inr (.inr (.inl (some badCRS)))) ∧
+    ¬ PVWOTReplyFits 1 (.inr (.inr (.inr badCRS))) := by
+  simp only [PVWOTReplyFits]
+  decide
+
+/-- `fun_prop` resolves polynomial-time computability of the public port and dual-mode exports. -/
+example :
+    ComputableInPolyTime (fun q => pvwClampRecvMsg 8 (pvwOTNetQPK q))
+      pvwOTRealNetPort.query encPVWRecvMsg ∧
+    ComputableInPolyTime (fun q => pvwClampSendMsg 8 (pvwOTNetQCT q))
+      pvwOTRealNetPort.query encPVWSendMsg ∧
+    ComputableInPolyTime (fun q => PVWNetR.pk (some (pvwOTNetQPK q)))
+      pvwOTRealNetPort.query pvwOTRawNetPort.reply ∧
+    ComputableInPolyTime (fun q => PVWNetR.ct (some (pvwOTNetQCT q)))
+      pvwOTRealNetPort.query pvwOTRawNetPort.reply ∧
+    ComputableInPolyTime
+      (fun x : CRSTriple × PVWRecvMsg × OTMessages Bool =>
+        pvwEncryptPair schnorrDecodableGroups.toPrimeOrderGroupFamily
+          d23 (clampCRS 8 x.1) x.2.1 1 2 3 4 x.2.2)
+      (encProd encCRSTriple (encProd encPVWRecvMsg encOTBoolMsgs)) encPVWSendMsg ∧
+    ComputableInPolyTime
+      (fun x : Bool × PVWSendMsg =>
+        pvwDecrypt schnorrDecodableGroups.toPrimeOrderGroupFamily d23 x.1 3 x.2)
+      (encProd encBool encPVWSendMsg) encBool ∧
+    ComputableInPolyTime
+      (fun pk : PVWRecvMsg =>
+        pvwExtractChoice schnorrDecodableGroups.toPrimeOrderGroupFamily d23 5 pk)
+      encPVWRecvMsg encBool := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> fun_prop
+
+end PortsAndCodecs
 
 end CslibFrontierTests.Crypto.UCObliviousTransfer

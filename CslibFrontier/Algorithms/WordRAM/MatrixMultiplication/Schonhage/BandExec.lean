@@ -57,6 +57,7 @@ namespace Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandPreparatio
 
 open Cslib.WordRAM Cslib.WordRAM.Signed
 open Cslib.Algorithms.MatrixMultiplication.Schonhage
+open Cslib.Algorithms.MatrixMultiplication.Schonhage.BandDigits
 
 /-! ### Padded-band preparation -/
 
@@ -206,7 +207,7 @@ end
 `Encoding.value_final_left/right` and `bandValue_left/right` identify these with the public
 `encodingL/R` of the original mathematical `bandArrayL/R`. -/
 @[expose] def catalogueValue (L m N : ℕ) (side : Bool) (matrix : ℕ → ℕ → ℤ) (β p : ℕ) : ℤ :=
-  CoordinateTransform.value (CoordinateTransform.table (Encoding.coefficients side))
+  CoordinateTransform.value (CoordinateTransform.table (DigitCodes.coefficients side))
     L 0 (bandValue L m N β side matrix) p 0
 
 /-- The guarded band only reads real bounded matrix entries; all other entries are zero. -/
@@ -229,7 +230,7 @@ theorem exec_encoderKernel {w L m N : ℕ} (hw : 0 < w) (side : Bool)
     ∃ y, ExecWithin (w + 2) ((Encoding.program side).rename encoderRegisters) x y
         (Encoding.timeBound L) ∧
       (∀ p < 10 ^ L, y.mem (Encoding.outputBase L + p) = encode
-        (CoordinateTransform.value (CoordinateTransform.table (Encoding.coefficients side))
+        (CoordinateTransform.value (CoordinateTransform.table (DigitCodes.coefficients side))
           L 0 arr p 0)) ∧
       (∀ b, ¬(Encoding.outputBase L ≤ b ∧ b < Encoding.scratchBase L + 10 ^ L) →
         y.mem b = x.mem b) ∧ (∀ i, 32 ≤ i.val → y.regs i = x.regs i) := by
