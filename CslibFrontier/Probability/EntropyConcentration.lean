@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Probability.Concentration
 public import CslibFrontier.Probability.Entropy
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
@@ -72,10 +72,11 @@ theorem surprisal_pi (p : ∀ i, PMF (α i)) (outcome : ∀ i, α i)
   ennreal_to_real
   rw [Real.logb_prod _ _ (fun i _ => hpositive i), Finset.sum_neg_distrib]
 
-/-- Independent conditional information concentrates around the sum of conditional entropies.
-Only outcomes in the support need a probability lower bound. -/
-theorem pi_sum_conditionalSurprisal_le (joint : ∀ i, PMF (α i × β i))
-    {bound ε : ℝ} (hbound : 0 ≤ bound)
+/-- Independent conditional information over a nonempty index type concentrates around the sum of
+conditional entropies. Only outcomes in the support need a probability lower bound, and `0 < bound`
+ensures the Hoeffding denominator is strictly positive. -/
+theorem pi_sum_conditionalSurprisal_le [Nonempty ι] (joint : ∀ i, PMF (α i × β i))
+    {bound ε : ℝ} (hbound : 0 < bound)
     (hmass : ∀ i pair, pair ∈ (joint i).support →
       (2 : ℝ) ^ (-bound) ≤ (joint i pair).toReal) (hε : 0 ≤ ε) :
     ((pi joint).toOuterMeasure {outcome |
@@ -90,11 +91,11 @@ theorem pi_sum_conditionalSurprisal_le (joint : ∀ i, PMF (α i × β i))
         ((hmass i pair hpair).trans
           (by ennreal_to_real using apply_le_conditionalSnd (joint i) pair.1 pair.2))⟩) hε
 
-/-- Except with exponentially small probability, the conditional mass of an independent tuple
-is at most `2 ^ (-(sum of conditional entropies - ε))`. All observations are revealed together;
-null observation tuples do not affect the bound. -/
-theorem pi_conditional_mass_gt (joint : ∀ i, PMF (α i × β i))
-    {bound ε : ℝ} (hbound : 0 ≤ bound)
+/-- Except with exponentially small probability, the conditional mass of an independent tuple over a
+nonempty index type is at most `2 ^ (-(sum of conditional entropies - ε))` (with `0 < bound`). All
+observations are revealed together; null observation tuples do not affect the bound. -/
+theorem pi_conditional_mass_gt [Nonempty ι] (joint : ∀ i, PMF (α i × β i))
+    {bound ε : ℝ} (hbound : 0 < bound)
     (hmass : ∀ i pair, pair ∈ (joint i).support →
       (2 : ℝ) ^ (-bound) ≤ (joint i pair).toReal) (hε : 0 ≤ ε) :
     let repeated := (pi joint).map
@@ -105,8 +106,7 @@ theorem pi_conditional_mass_gt (joint : ∀ i, PMF (α i × β i))
       Real.exp (-2 * ε ^ 2 / (Fintype.card ι * bound ^ 2)) := by
   dsimp only
   rw [PMF.toOuterMeasure_map_apply]
-  refine (ENNReal.toReal_mono (toOuterMeasure_ne_top _ _)
-    ((pi joint).toOuterMeasure_mono fun outcome ⟨hlarge, houtcome⟩ => ?_)).trans
+  refine (toOuterMeasure_toReal_mono_on_support (pi joint) fun outcome houtcome hlarge => ?_).trans
     (pi_sum_conditionalSurprisal_le joint hbound hmass hε)
   have hobserved : (fun i => (outcome i).1) ∈ (pi fun i => (joint i).map Prod.fst).support := by
     rw [pi_map]

@@ -16,6 +16,7 @@ import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.Product
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Tactic.Positivity
@@ -1059,7 +1060,7 @@ private theorem exAnte_threshold_ge {n : ℕ} (μ : Fin n → PMF ℝ≥0) (i : 
     _ = _ := by rw [hJ_add, hJ_A (fun x => (x : ℝ≥0∞)), hJ_E, ← hprob]
 
 /-- Under independent draws, the expectation of `F t * G (t i)` factorises when `F` ignores
-coordinate `i`: the product form of `MatroidProphet.tsum_piFintype_decouple` for `piFin`. -/
+coordinate `i`: the product form of `PMF.tsum_piFintype_decouple` for `piFin`. -/
 private theorem tsum_piFin_mul_indep {α : Type} {n : ℕ} (p : Fin n → PMF α) (i : Fin n)
     (F : (Fin n → α) → ℝ≥0∞) (G : α → ℝ≥0∞)
     (hF : ∀ t₁ t₂ : Fin n → α, (∀ j, j ≠ i → t₁ j = t₂ j) → F t₁ = F t₂) :
@@ -1257,16 +1258,14 @@ theorem exists_multiProphet_bound {n k : ℕ} (hk : 1 ≤ k) (μ : Fin n → PMF
   have hofReal_x (i : Fin n) : ENNReal.ofReal (x i) = xE i :=
     ENNReal.ofReal_toReal (toOuterMeasure_ne_top _ _)
   have hx0 (i : Fin n) : 0 ≤ x i := ENNReal.toReal_nonneg
-  have hx1 (i : Fin n) : x i ≤ 1 := by
-    simpa using ENNReal.toReal_mono ENNReal.one_ne_top (hxE_le1 i)
+  have hx1 (i : Fin n) : x i ≤ 1 := by ennreal_to_real using hxE_le1 i
   have hx_sum : ∑ i : Fin n, x i ≤ k := by
     have hsumE : ∑ i : Fin n, xE i ≤ k := by
       simp only [xE, toOuterMeasure_eq_tsum_mul_indicator,
         ← Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable), ← Finset.mul_sum]
       refine tsum_mul_le_of_forall_le _ fun w => ?_
       simpa [Set.indicator_apply, Finset.filter_mem_eq_inter] using (optSubset_spec k w).1
-    rw [← ENNReal.toReal_sum fun i _ => toOuterMeasure_ne_top _ _]
-    simpa using ENNReal.toReal_mono (ENNReal.natCast_ne_top k) hsumE
+    ennreal_to_real using hsumE
   -- Per-item threshold acceptance rules matching `xE i`.
   have hitem (i : Fin n) : ∃ (acc : ℝ≥0 × Bool → Bool) (coin : PMF Bool),
       (withCoin coin (μ i)).toOuterMeasure {o | acc o = true} = xE i ∧

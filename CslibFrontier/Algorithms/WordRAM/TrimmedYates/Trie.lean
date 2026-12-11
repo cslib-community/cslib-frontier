@@ -119,16 +119,14 @@ theorem exec_trieGet {w bound d root key : ℕ} {fn : ℕ → ℕ} (x : Data num
       ∀ i : Fin numRegs, i.val < 18 ∨ 23 ≤ i.val → y.regs i = x.regs i := by
   refine WP.exists_execWithin_preserves trieGet_preserves ?_
   wram_exec * [trieGet]
-  refine WP.loop_count (N := d) (T := 7)
+  wram_loop_count
     (fun b s => s.mem = x.mem ∧ Fits w (s.regs rTrieRem) ∧
       ∃ S ⊆ Set.Ico 1 bound, ∃ subFn,
         TrieRep x.mem (d - b) (s.regs rTrieCur) S subFn ∧ fn key = subFn (s.regs rTrieRem))
-    (by decide) (by wram_simp [hd]) (by wram_simp [Nat.zero_le]) ?_ ?_ ?_
+    limit d cost 7 [hd]
   · obtain ⟨S_init, hS_init, hrep_init⟩ := HoldsTrie.iff_exists_trieRep.mp htrie
-    exact ⟨rfl, by wram_simp [hfit_key], S_init, hS_init, fn,
-      by wram_simp [hrep_init], by wram_simp⟩
+    exact ⟨hfit_key, S_init, hS_init, fn, hrep_init, rfl⟩
   · intro b hlt v m hb ⟨hsm, hfrem, S, hS, subFn, hrep, hval⟩
-    wram_simp at hb hsm hfrem hrep hval
     have hsub : d - b = d - (b + 1) + 1 := by omega
     rw [hsub] at hrep
     unfold trieGetStep
@@ -141,16 +139,10 @@ theorem exec_trieGet {w bound d root key : ℕ} {fn : ℕ → ℕ} (x : Data num
     · obtain ⟨Sc, So, fnc, fno, -, -, rfl, htc, -, hfn⟩ :=
         (trieRep_succ_iff (Nat.pos_of_ne_zero hcur0) (Nat.mod_lt (v rTrieRem) two_pos)).1 hrep
       have hcur1 := (hS (by simp : v rTrieCur + 1 ∈ _)).2
-      have hrem_and : v rTrieRem &&& 1 ≤ 1 := by
-        rw [Nat.and_one_is_mod]
-        omega
-      have hrem_shr : v rTrieRem >>> 1 ≤ v rTrieRem :=
-        Nat.shiftRight_eq_div_pow .. ▸ Nat.div_le_self _ _
       wram_exec * [hb, hcur0]
       wram_simp [hsm, Nat.and_one_is_mod, Nat.shiftRight_one]
       exact ⟨by fits, Sc, fun a ha => hS (by simp [ha]), fnc, htc, by simp [hval, hfn]⟩
   · intro v m _ ⟨hum, _, _, _, subFn, hrep_end, hval_end⟩
-    wram_simp at hum hrep_end hval_end
     simp only [TrieRep] at hrep_end
     rcases hrep_end with ⟨hc0, _, hf0⟩ | ⟨hpos, _, hmem_eq⟩
     · wram_exec * [hc0]

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Interactive.Debate
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Machines with an external stochastic oracle
@@ -184,14 +185,12 @@ private theorem length_of_mem_support_transcript (M : Machine Query)
       (M.transcript n)).support, bits.length = n
   | 0 => by
     intro bits hbits
-    have : bits = [] := by simpa [Machine.transcript] using hbits
-    rw [this]; rfl
+    supp_cases hbits [Machine.transcript, OracleComp.evalWith_pure]
+    rfl
   | n + 1 => by
     intro bits hbits
-    simp only [Machine.transcript, OracleComp.evalWith_bind, OracleComp.evalWith_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hbits
-    obtain ⟨prev, hprev, bit, -, rfl⟩ := hbits
-    rw [List.length_cons, M.length_of_mem_support_transcript O n prev hprev]
+    supp_cases hbits [Machine.transcript, OracleComp.evalWith_bind, OracleComp.evalWith_pure]
+    rw [List.length_cons, M.length_of_mem_support_transcript O n _ ‹_›]
 
 /-- A statistic of the transcript after one more step, from a statistic of the transcript
 before it. -/

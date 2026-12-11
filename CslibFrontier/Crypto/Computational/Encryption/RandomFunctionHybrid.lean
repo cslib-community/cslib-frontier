@@ -15,7 +15,8 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.QueryCount
 import CslibFrontier.Crypto.Game.UntilBad
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.GameHop
@@ -82,11 +83,12 @@ block-cipher modes of operation (such as OFB, CTR and CBC):
 * `Cslib.Crypto.freshGame_simulate_eq_blockModeIdealExperiment`: a per-query program whose
   fresh-sampling answers have the ideal law gives exactly `blockModeIdealExperiment` under fresh
   sampling.
-* `Cslib.Crypto.advantage_idealExperiment_simulate_le`: if in addition a query of `k` blocks adds
-  at most `k` table entries and, from a table of `t` entries, raises the flag with probability at
-  most `(k t + k.choose 2) / 2 ^ n`, the program run against a uniform random function is within
-  `K.choose 2 / 2 ^ n` of `blockModeIdealExperiment` when the queries ask at most `K` blocks in
-  total.
+* `Cslib.Crypto.advantage_idealExperiment_simulate_le`,
+  `Cslib.Crypto.advantage_idealExperiment_blockModeReduction_le`: if in addition a query of `k`
+  blocks adds at most `k` table entries and, from a table of `t` entries, raises the flag with
+  probability at most `(k t + k.choose 2) / 2 ^ n`, the program (in particular
+  `blockModeReduction`) run against a uniform random function is within `K.choose 2 / 2 ^ n` of
+  `blockModeIdealExperiment` when the queries ask at most `K` blocks in total.
 * `Cslib.Crypto.advantage_le_two`, `Cslib.Crypto.advantage_le_four`: two-step and four-step
   triangle-inequality bounds for `Game.advantage`.
 
@@ -355,12 +357,9 @@ theorem isQueryBounded_blockModeReduction
     (h : OracleComp.IsCostBounded (blockModeCost ℓ) adversary K) :
     ProbOracleComp.IsQueryBounded (blockModeReduction keystream ℓ b adversary) K := by
   refine ProbOracleComp.isCostBounded_simulate (cost := blockModeBlocks ℓ) (fun q => ?_) h
-  refine (OracleComp.IsCostBounded.bind
-    (ProbOracleComp.isCostBounded_sample (spec := fun _ : BitString n => BitString n)
-      (fun _ => 1) _) fun iv =>
-    OracleComp.IsCostBounded.bind
-      (hks iv _ (length_blockModeSelect ℓ b q ▸ blockModeBlocks_le ℓ q)) fun _ =>
-      OracleComp.IsCostBounded.pure _ 0).mono (by simp)
+  simpa only [blockModeQueryProgram, length_blockModeSelect] using
+    ProbOracleComp.isCostBounded_sample_bind fun iv =>
+      (hks iv _ (length_blockModeSelect ℓ b q ▸ blockModeBlocks_le ℓ q)).bind_pure
 
 /-- The law of the ideal oracle: a uniform initialization vector and `blockModeBlocks ℓ q`
 independent uniform blocks. -/
@@ -404,11 +403,11 @@ theorem freshGame_simulate_eq_blockModeIdealExperiment
     (ProbOracleComp.runWith freshStep
         (ProbOracleComp.simulate program adversary) ([], false)).map Prod.fst =
       ProbComp.eval (blockModeIdealExperiment ℓ adversary) := by
-  simpa only [blockModeIdealExperiment, runWith_norm, pmf_norm] using congrArg (PMF.map Prod.fst)
-    (ProbOracleComp.runWith_map_state
+  simpa only [blockModeIdealExperiment, runWith_norm, pmf_norm] using
+    ProbOracleComp.runWith_map_fst_of_represent
       (fun q => ProbOracleComp.runWith freshStep (program q))
       (fun q (u : Unit) => (ProbComp.eval (blockModeIdealOracle ℓ q)).map (·, u))
-      (fun _ => ()) hprogram adversary ([], false))
+      (fun _ => ()) hprogram adversary ([], false)
 
 /-- Under fresh sampling, whenever the keystream program outputs uniform blocks on every query,
 `blockModeReduction` has the exact same output distribution as `blockModeIdealExperiment`. -/
@@ -483,5 +482,36 @@ theorem advantage_idealExperiment_simulate_le
   refine (advantage_idealExperiment_freshStep_le _).trans ?_
   rw [div_eq_mul_inv]
   ennreal_to_real using toOuterMeasure_repeated_freshStep_simulate_le program ℓ hbad hlen h
+
+/-- **A keystream block-mode reduction against a uniform random function.** Specializes
+`advantage_idealExperiment_simulate_le` to `blockModeReduction keystream ℓ b`: when `keystream`
+outputs uniform blocks under fresh sampling, adds at most `k = blockModeBlocks ℓ q` entries to the
+table, and raises the repetition flag with probability at most `(k t + k.choose 2) / 2 ^ n`, the
+reduction's output is within `K.choose 2 / 2 ^ n` of `blockModeIdealExperiment`. -/
+theorem advantage_idealExperiment_blockModeReduction_le
+    (keystream : BitString n → ℕ →
+      ProbOracleComp (fun _ : BitString n => BitString n) (List (BitString n)))
+    (ℓ : ℕ) (b : Bool)
+    (hks : ∀ (q : BlockModeQuery n) iv s,
+      (ProbOracleComp.runWith freshStep (keystream iv (blockModeBlocks ℓ q)) s).map Prod.fst =
+        uniformBlocks (blockModeBlocks ℓ q))
+    (hbad : ∀ q (s : FlagState n), ¬s.repeated = true →
+      (ProbOracleComp.runWith freshStep (blockModeQueryProgram keystream ℓ b q) s).toOuterMeasure
+          {x | x.2.repeated = true} ≤
+        ((blockModeBlocks ℓ q * s.1.length + (blockModeBlocks ℓ q).choose 2 : ℕ) : ℝ≥0∞) *
+          ((2 : ℝ≥0∞) ^ n)⁻¹)
+    (hlen : ∀ q (s : FlagState n) a (t : List (BitString n × BitString n)) (f : Bool),
+      (a, t, f) ∈ (ProbOracleComp.runWith freshStep
+          (blockModeQueryProgram keystream ℓ b q) s).support →
+        t.length ≤ s.1.length + blockModeBlocks ℓ q)
+    {adversary : BlockModeAdversary n} {K : ℕ}
+    (h : OracleComp.IsCostBounded (blockModeCost ℓ) adversary K) :
+    (Game.advantage
+        (ProbComp.eval (PRF.idealExperiment (blockModeReduction keystream ℓ b adversary)))
+        (ProbComp.eval (blockModeIdealExperiment ℓ adversary)) : ℝ) ≤
+      (K.choose 2 : ℝ) / 2 ^ n :=
+  advantage_idealExperiment_simulate_le (blockModeQueryProgram keystream ℓ b) ℓ
+    (fun q s => map_unit_runWith_freshStep_blockModeQueryProgram keystream ℓ b q s (hks q))
+    hbad hlen h
 
 end Cslib.Crypto

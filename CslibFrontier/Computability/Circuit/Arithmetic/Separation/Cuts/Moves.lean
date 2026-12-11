@@ -11,9 +11,9 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Cod
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Law
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Units
 public import Mathlib.Data.Fintype.Sigma
-public import Mathlib.Tactic.DeriveFintype
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Fintype.BigOperators
+import Mathlib.Tactic.DeriveFintype
 
 /-!
 # Moves, units and plans

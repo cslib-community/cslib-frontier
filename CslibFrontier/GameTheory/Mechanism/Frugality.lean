@@ -10,12 +10,12 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.EdgeSubgraph
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MinimumSpanningTree
-public import CslibFrontier.GameTheory.Mechanism.VCG
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Combinatorics.Matroid.Basic
 public import Mathlib.Data.Finset.Lattice.Fold
 public import Mathlib.Order.Antichain
+import CslibFrontier.Foundations.Combinatorics.Matroid.Graphic
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Combinatorics.Hall.Basic
@@ -45,8 +45,7 @@ This module formalizes the competitive frugality framework and main bounds of
   incentive predicates `IsDSIC`, `IsIR`, `LosersPaidZero`, antitonicity, winner-payment
   bid-independence, and threshold sufficiency (`ProcurementMechanism.IsDSIC.antitone_alloc`,
   `pay_eq_of_mem_alloc`, `isDSIC_of_threshold`), and the Clarke-pivot VCG procurement mechanism
-  `vcgMechanism` (bridged to `Cslib.GameTheory.Mechanism.groves` on negative cost valuations with
-  the outside-option pivot `max_{T ∈ F, e ∉ T} (-c(T))`).
+  `vcgMechanism`.
 * **Pay-your-bid Nash benchmark `N(c)` and frugality ratio (§13.5.1, Definition 13.52 and
   Footnote 3, p. 352):** `IsPayYourBidNash` characterizes pure Nash equilibria of the pay-your-bid
   mechanism `N` in which non-winners bid truthfully and ties are broken in favor of efficiency
@@ -98,8 +97,8 @@ No running-time claim is made in this module.
 * `ProcurementMechanism.IsDSIC.antitone_alloc`, `ProcurementMechanism.IsDSIC.pay_eq_of_mem_alloc`,
   `ProcurementMechanism.IsDSIC.le_pay_of_mem_alloc_update`: monotonicity and payment-threshold
   properties of DSIC procurement mechanisms.
-* `vcgMechanism_isDSIC`, `vcgMechanism_isIR`, `vcgMechanism_losersPaidZero`: VCG properties and
-  bridge to `Cslib.GameTheory.Mechanism.groves`.
+* `vcgMechanism_isDSIC`, `vcgMechanism_isIR`, `vcgMechanism_losersPaidZero`: DSIC, IR, and
+  losers-paid-zero properties of VCG procurement.
 * `isPayYourBidNash_iff_pureNash`, `exists_isPayYourBidNash`, `cheapestNash_le_vcgTotalPay`:
   game-theoretic equivalence, existence, and upper bound for the Nash benchmark `N(c)`.
 * `cheapestNash_of_pairwiseDisjoint`, `cheapestNash_twoDisjointPaths`: `N(c)` equals the
@@ -404,77 +403,6 @@ theorem le_vcgPayOfSet [DecidableEq E] {F : Finset (Finset E)} (hmono : IsMonopo
   alloc := vcgAlloc F hF
   alloc_mem c := (vcgAlloc_isMinCostSet F hF c).1
   pay c e := vcgPayOfSet F hmono c (vcgAlloc F hF c) e
-
-/-- Negative-cost valuation induced by cost profile `c` on feasible outcomes `{S // S ∈ F}`:
-agent `e` values outcome `S` at `-c e` if `e ∈ S` and `0` otherwise ([HartlineKarlin2007],
-p. 351). -/
-@[expose] def negCostValuation [DecidableEq E] (F : Finset (Finset E)) (c : E → ℝ) (e : E)
-    (S : {S // S ∈ F}) : ℝ :=
-  if e ∈ S.val then -c e else 0
-
-/-- The outside-option Groves pivot for procurement: `max_{T ∈ F, e ∉ T} ∑_{j ≠ e} v_j(T)`,
-which restricts the economy to feasible sets not requiring agent `e`. -/
-@[expose] noncomputable def procurementGrovesPivot [Fintype E] [DecidableEq E]
-    (F : Finset (Finset E)) (hmono : IsMonopolyFree F) (e : E)
-    (v : E → {S // S ∈ F} → ℝ) : ℝ :=
-  (F.filter fun T => e ∉ T).attach.sup'
-    ((hmono.filter_notMem_nonempty e).attach)
-    fun T => ∑ j ∈ Finset.univ.erase e, v j ⟨T.val, (Finset.mem_filter.1 T.property).1⟩
-
-/-- Bridge to `Cslib.GameTheory.Mechanism.groves` (`VCG.lean`): on negative-cost valuations,
-`vcgMechanism` pays each agent the negation of the Groves payment with the outside-option pivot
-`procurementGrovesPivot`. -/
-theorem vcgMechanism_pay_eq_neg_groves [Fintype E] [DecidableEq E] (F : Finset (Finset E))
-    (hF : F.Nonempty) (hmono : IsMonopolyFree F)
-    (f : (E → {S // S ∈ F} → ℝ) → {S // S ∈ F})
-    (c : E → ℝ) (hf : (f (negCostValuation F c)).val = vcgAlloc F hF c) (e : E) :
-    (vcgMechanism F hF hmono).pay c e =
-      -(Cslib.GameTheory.Mechanism.groves f (procurementGrovesPivot F hmono)).payment
-        (negCostValuation F c) e := by
-  have hsum : ∀ (T : Finset E) (hTF : T ∈ F),
-      ∑ j ∈ Finset.univ.erase e, negCostValuation F c j ⟨T, hTF⟩ = -(∑ x ∈ T.erase e, c x) := by
-    intro T hTF
-    rw [← Finset.sum_neg_distrib]
-    have hsub : T.erase e ⊆ Finset.univ.erase e := fun x hx =>
-      Finset.mem_erase.2 ⟨(Finset.mem_erase.1 hx).1, Finset.mem_univ x⟩
-    rw [← Finset.sum_subset hsub]
-    · exact Finset.sum_congr rfl fun x hx => by
-        simp only [negCostValuation, Finset.mem_of_mem_erase hx, ↓reduceIte]
-    · intro x hx hxe
-      have hxT : x ∉ T := fun h => hxe (Finset.mem_erase.2 ⟨(Finset.mem_erase.1 hx).1, h⟩)
-      simp only [negCostValuation, hxT, ↓reduceIte]
-  simp only [Cslib.GameTheory.Mechanism.groves, vcgMechanism, vcgPayOfSet,
-    procurementGrovesPivot, neg_sub]
-  have h1 : ∑ j ∈ Finset.univ.erase e, negCostValuation F c j (f (negCostValuation F c)) =
-      -(∑ x ∈ (vcgAlloc F hF c).erase e, c x) := by
-    have hf_eq : f (negCostValuation F c) =
-        ⟨vcgAlloc F hF c, (vcgAlloc_isMinCostSet F hF c).1⟩ := Subtype.ext hf
-    rw [hf_eq]
-    exact hsum (vcgAlloc F hF c) (vcgAlloc_isMinCostSet F hF c).1
-  rw [h1]
-  have hsup :
-      (F.filter fun T => e ∉ T).attach.sup' ((hmono.filter_notMem_nonempty e).attach)
-        (fun T => ∑ j ∈ Finset.univ.erase e, negCostValuation F c j
-          ⟨T.val, (Finset.mem_filter.1 T.property).1⟩) =
-      -((F.filter fun T => e ∉ T).inf' (hmono.filter_notMem_nonempty e)
-        (fun T => ∑ x ∈ T, c x)) := by
-    refine le_antisymm ?_ ?_
-    · refine Finset.sup'_le _ _ fun T _ => ?_
-      rw [hsum T.val (Finset.mem_filter.1 T.property).1,
-        Finset.erase_eq_of_notMem (Finset.mem_filter.1 T.property).2, neg_le_neg_iff]
-      exact Finset.inf'_le (fun R => ∑ x ∈ R, c x) T.property
-    · rw [neg_le]
-      refine Finset.le_inf' _ _ fun T hT => ?_
-      rw [neg_le]
-      have hle := Finset.le_sup'
-        (f := fun T : {T // T ∈ F.filter fun T => e ∉ T} =>
-          ∑ j ∈ Finset.univ.erase e,
-            negCostValuation F c j ⟨T.val, (Finset.mem_filter.1 T.property).1⟩)
-        (Finset.mem_attach _ ⟨T, hT⟩)
-      rwa [hsum T (Finset.mem_filter.1 hT).1,
-        Finset.erase_eq_of_notMem (Finset.mem_filter.1 hT).2] at hle
-  rw [hsup]
-  ring
 
 /-- The VCG procurement mechanism is DSIC (even without restricting to nonnegative costs). -/
 theorem vcgMechanism_isDSIC [DecidableEq E] (F : Finset (Finset E)) (hF : F.Nonempty)
@@ -1359,7 +1287,9 @@ private theorem isMatroidBaseFamily_of_vcg_hasFrugalityRatioLe_one [Fintype E] [
           · have hx_in : x ∈ ({f} : Finset E) := hf_eq ▸ Finset.mem_sdiff.2 ⟨hxR, hxS⟩
             rw [Finset.mem_singleton.1 hx_in]
             exact Finset.mem_insert_self f _
-        have hReq : R = insert f (S.erase e) := by finset_card [hequicard R hRF S hSF]
+        have hReq : R = insert f (S.erase e) := Finset.eq_of_subset_of_card_le hRsub' (by
+          rw [Finset.card_insert_of_notMem (fun h => hfS (Finset.mem_of_mem_erase h)),
+            Finset.card_erase_add_one heS, hequicard R hRF S hSF])
         exact hno f (Finset.mem_sdiff.2 ⟨hfT, hfS⟩) (hReq ▸ hRF)
       calc (2 : ℝ) ≤ ((R \ S).card : ℝ) := by exact_mod_cast hRS_ge2
         _ = ∑ _x ∈ R \ S, (1 : ℝ) := by simp
@@ -1409,12 +1339,12 @@ section SpanningTree
 
 variable {V : Type*}
 
+open Classical in
 /-- The feasible family of spanning trees of a finite simple graph `G`, represented as subsets of
 its edge set `G.edgeSet` ([HartlineKarlin2007], Example 13.51, p. 351; Exercise 13.12, p. 361). -/
 @[expose] noncomputable def spanningTreeFamily (G : SimpleGraph V) [Fintype G.edgeSet] :
-    Finset (Finset G.edgeSet) := by
-  classical
-  exact Finset.univ.filter fun S => (G.edgeSubgraph S).IsTree
+    Finset (Finset G.edgeSet) :=
+  Finset.univ.filter fun S => (G.edgeSubgraph S).IsTree
 
 theorem mem_spanningTreeFamily_iff {G : SimpleGraph V} [Fintype G.edgeSet]
     (S : Finset G.edgeSet) :
@@ -1423,10 +1353,10 @@ theorem mem_spanningTreeFamily_iff {G : SimpleGraph V} [Fintype G.edgeSet]
   simp only [spanningTreeFamily, Finset.mem_filter, Finset.mem_univ, true_and,
     SimpleGraph.IsSpanningTree, SimpleGraph.edgeSubgraph_le, true_and]
 
+open Classical in
 private noncomputable def edgeFinsetOfSubgraph {G H : SimpleGraph V} [Fintype G.edgeSet] :
-    Finset G.edgeSet := by
-  classical
-  exact Finset.univ.filter fun e : G.edgeSet => e.val ∈ H.edgeSet
+    Finset G.edgeSet :=
+  Finset.univ.filter fun e : G.edgeSet => e.val ∈ H.edgeSet
 
 private theorem edgeSubgraph_edgeFinsetOfSubgraph {G H : SimpleGraph V} (hHG : H ≤ G)
     [Fintype G.edgeSet] :
@@ -1491,104 +1421,16 @@ trees of `G` form a matroid base family. -/
 theorem spanningTreeFamily_isMatroidBaseFamily [Finite V] {G : SimpleGraph V} [Fintype G.edgeSet]
     [DecidableEq G.edgeSet] (hconn : G.Connected) :
     IsMatroidBaseFamily (spanningTreeFamily G) := by
-  have := Fintype.ofFinite V
-  classical
-  refine ⟨spanningTreeFamily_nonempty hconn, fun S₁ hS₁ S₂ hS₂ e he => ?_⟩
-  obtain ⟨he₁, he₂⟩ := Finset.mem_sdiff.1 he
-  set T₁ := G.edgeSubgraph S₁
-  set T₂ := G.edgeSubgraph S₂
-  have hT₁ : SimpleGraph.IsSpanningTree G T₁ := (mem_spanningTreeFamily_iff S₁).1 hS₁
-  have hT₂ : SimpleGraph.IsSpanningTree G T₂ := (mem_spanningTreeFamily_iff S₂).1 hS₂
-  have heT₁ : e.val ∈ T₁.edgeSet := (G.mem_edgeSet_edgeSubgraph S₁ e).2 he₁
-  have heT₂ : e.val ∉ T₂.edgeSet := mt (G.mem_edgeSet_edgeSubgraph S₂ e).1 he₂
-  rcases e with ⟨e₀, he₀G⟩
-  induction e₀ using Sym2.ind with
-  | _ u v =>
-    set T₁' := T₁.deleteEdges {s(u, v)}
-    have hbridge : T₁.IsBridge s(u, v) :=
-      SimpleGraph.isAcyclic_iff_forall_isBridge.1 hT₁.2.isAcyclic heT₁
-    have hnotReach : ¬ T₁'.Reachable u v := SimpleGraph.isBridge_iff.1 hbridge
-    let C : Finset V := Finset.univ.filter fun w => T₁'.Reachable u w
-    have huC : u ∈ C := Finset.mem_filter.2 ⟨Finset.mem_univ _, SimpleGraph.Reachable.refl u⟩
-    have hvC : v ∉ C := fun hv => hnotReach (Finset.mem_filter.1 hv).2
-    have hCproper : C ≠ Finset.univ := fun hEq => hvC (hEq ▸ Finset.mem_univ v)
-    obtain ⟨f₀, hf₀T₂, a, haC, b, hbC, rfl⟩ :=
-      SimpleGraph.exists_isOutgoingEdge hT₂.2.connected ⟨u, huC⟩ hCproper
-    have hf₀G : s(a, b) ∈ G.edgeSet := SimpleGraph.edgeSet_mono hT₂.1 hf₀T₂
-    let f : G.edgeSet := ⟨s(a, b), hf₀G⟩
-    have hfS₂ : f ∈ S₂ := (G.mem_edgeSet_edgeSubgraph S₂ f).1 hf₀T₂
-    have hf_not_T₁ : s(a, b) ∉ T₁.edgeSet := by
-      intro hfT₁
-      have hne_ef : s(a, b) ≠ s(u, v) := fun hEq =>
-        heT₂ (show s(u, v) ∈ T₂.edgeSet from hEq ▸ hf₀T₂)
-      have hadj' : T₁'.Adj a b := (SimpleGraph.deleteEdges_adj).2 ⟨T₁.mem_edgeSet.1 hfT₁, hne_ef⟩
-      exact hbC (Finset.mem_filter.2 ⟨Finset.mem_univ _,
-        (Finset.mem_filter.1 haC).2.trans hadj'.reachable⟩)
-    have hfS₁ : f ∉ S₁ := mt (G.mem_edgeSet_edgeSubgraph S₁ f).2 hf_not_T₁
-    refine ⟨f, Finset.mem_sdiff.2 ⟨hfS₂, hfS₁⟩, (mem_spanningTreeFamily_iff _).2 ?_⟩
-    set S₃ := insert f (S₁.erase ⟨s(u, v), he₀G⟩)
-    set T₃ := G.edgeSubgraph S₃
-    have hT₃_eq : T₃ = T₁' ⊔ SimpleGraph.edge a b := by
-      apply SimpleGraph.edgeSet_inj.1
-      have hab : a ≠ b := (T₂.mem_edgeSet.1 hf₀T₂).ne
-      rw [SimpleGraph.edgeSet_edgeSubgraph, SimpleGraph.edgeSet_sup,
-        SimpleGraph.edgeSet_deleteEdges, SimpleGraph.edgeSet_edge,
-        SimpleGraph.edgeSet_edgeSubgraph]
-      ext z
-      simp only [S₃, Finset.coe_insert, Finset.coe_erase, Set.image_insert_eq, Set.mem_insert_iff,
-        Set.mem_image, Set.mem_sdiff, Set.mem_singleton_iff, Set.mem_union]
-      constructor
-      · rintro (rfl | ⟨x, ⟨hx₁, hxne⟩, rfl⟩)
-        · exact Or.inr ⟨rfl, by simpa [f] using hab⟩
-        · exact Or.inl ⟨⟨x, hx₁, rfl⟩, fun hEq => hxne (Subtype.ext hEq)⟩
-      · rintro (⟨⟨x, hx₁, rfl⟩, hne⟩ | ⟨rfl, _⟩)
-        · exact Or.inr ⟨x, ⟨hx₁, fun hEq => hne (congrArg Subtype.val hEq)⟩, rfl⟩
-        · exact Or.inl rfl
-    have hreach_uv : ∀ w : V, T₁'.Reachable u w ∨ T₁'.Reachable v w := by
-      intro w
-      obtain ⟨p⟩ := hT₁.2.connected u w
-      have haux : ∀ {x y : V} (q : T₁.Walk x y),
-          (T₁'.Reachable u x ∨ T₁'.Reachable v x) →
-          (T₁'.Reachable u y ∨ T₁'.Reachable v y) := by
-        intro x y q
-        induction q with
-        | nil => exact id
-        | @cons x₁ x₂ x₃ hstep q ih =>
-          intro hstart
-          apply ih
-          by_cases hEq : s(x₁, x₂) = s(u, v)
-          · rcases Sym2.eq_iff.1 hEq with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-            · exact Or.inr (SimpleGraph.Reachable.refl _)
-            · exact Or.inl (SimpleGraph.Reachable.refl _)
-          · have hadj' : T₁'.Adj x₁ x₂ := (SimpleGraph.deleteEdges_adj).2 ⟨hstep, hEq⟩
-            exact hstart.imp (fun h => h.trans hadj'.reachable) (fun h => h.trans hadj'.reachable)
-      exact haux p (Or.inl (SimpleGraph.Reachable.refl u))
-    have hT₃_conn : T₃.Connected := by
-      have : Nonempty V := hconn.nonempty
-      rw [hT₃_eq]
-      have hvb : T₁'.Reachable v b := (hreach_uv b).resolve_left fun hub =>
-        hbC (Finset.mem_filter.2 ⟨Finset.mem_univ _, hub⟩)
-      have hab_adj : (T₁' ⊔ SimpleGraph.edge a b).Adj a b :=
-        Or.inr ((SimpleGraph.edge_adj a b a b).2
-          ⟨Or.inl ⟨rfl, rfl⟩, (T₂.mem_edgeSet.1 hf₀T₂).ne⟩)
-      have huv_T₃ : (T₁' ⊔ SimpleGraph.edge a b).Reachable u v :=
-        ((Finset.mem_filter.1 haC).2.mono le_sup_left).trans
-          (hab_adj.reachable.trans (hvb.symm.mono le_sup_left))
-      have hall : ∀ w : V, (T₁' ⊔ SimpleGraph.edge a b).Reachable u w := fun w =>
-        (hreach_uv w).elim (fun h => h.mono le_sup_left)
-          (fun h => huv_T₃.trans (h.mono le_sup_left))
-      exact ⟨fun x y => (hall x).symm.trans (hall y)⟩
-    have hT₃_card : T₃.edgeFinset.card + 1 = Fintype.card V := by
-      rw [SimpleGraph.card_edgeFinset_edgeSubgraph]
-      have hf_not_er : f ∉ S₁.erase ⟨s(u, v), he₀G⟩ := fun h => hfS₁ (Finset.mem_of_mem_erase h)
-      have hS₃card : S₃.card = S₁.card := by
-        rw [Finset.card_insert_of_notMem hf_not_er, Finset.card_erase_of_mem he₁,
-          Nat.sub_add_cancel (Finset.card_pos.2 ⟨_, he₁⟩)]
-      rw [hS₃card, ← SimpleGraph.card_edgeFinset_edgeSubgraph G S₁, hT₁.2.card_edgeFinset]
-    refine ⟨SimpleGraph.edgeSubgraph_le G S₃, ?_⟩
-    rw [SimpleGraph.isTree_iff_connected_and_card, Nat.card_eq_fintype_card,
-      Nat.card_eq_fintype_card, ← SimpleGraph.edgeFinset_card]
-    exact ⟨hT₃_conn, hT₃_card⟩
+  have hbij : Set.BijOn (Subtype.val : G.edgeSet → Sym2 V) Set.univ G.cycleMatroid.E := by
+    rw [G.cycleMatroid_ground]
+    exact ⟨fun e _ => e.property, Subtype.val_injective.injOn,
+      fun e he => ⟨⟨e, he⟩, trivial, rfl⟩⟩
+  refine (isMatroidBaseFamily_iff_exists_matroid _).2
+    ⟨G.cycleMatroid.comapOn Set.univ Subtype.val, Matroid.comapOn_ground_eq, fun S => ?_⟩
+  rw [mem_spanningTreeFamily_iff, Matroid.comapOn_isBase_iff_of_bijOn hbij,
+    and_iff_left (Set.subset_univ _), SimpleGraph.cycleMatroid_isBase_iff hconn,
+    ← G.edgeSet_edgeSubgraph S, SimpleGraph.fromEdgeSet_edgeSet, SimpleGraph.IsSpanningTree,
+    SimpleGraph.edgeSet_subset_edgeSet]
 
 /-- **Exercise 13.12 ([HartlineKarlin2007], p. 361; Example 13.51, p. 351):**
 for any finite connected bridgeless simple graph `G`, the VCG spanning-tree auction has total

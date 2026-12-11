@@ -10,7 +10,7 @@ import CslibFrontier.Crypto.Computational.GeneratorXor
 import CslibFrontier.Crypto.Computational.Stretch
 import CslibFrontier.Crypto.Computational.Pseudoentropy.OneWay
 import CslibFrontier.Crypto.Computational.Pseudoentropy.LabelExtraction
-import CslibFrontier.Crypto.Computational.Pseudoentropy.ThreeSource.Padding
+import CslibFrontier.Crypto.Computational.Pseudoentropy.EntropyGrid
 import CslibFrontier.Languages.Probabilistic.Notation
 import CslibFrontier.Tactic.PPT
 
@@ -103,6 +103,39 @@ example : ¬ IndistinguishableWithAdvice (fun _ => []) (fun n => PMF.pure (List.
     (fun n => BitString.uniformList n) := fun h =>
   not_computationallyIndistinguishable_pure_uniformList _ (Filter.eventually_ge_atTop 1)
     (computationallyIndistinguishable_iff_indistinguishableWithAdvice_nil.mpr h)
+
+open Turing.MultiTapeTM in
+/-- `gameIndistinguishable_isPPT_iff_nilAdvice` transfers a non-Boolean (`List Bool`-output,
+`encBits`) uniform distinguishing attack to empty-advice `IsPPTOn encAdvisedInput encBits`. -/
+example :
+    ¬ Game.Indistinguishable
+        (fun (a : (ℕ × List Bool) × List Bool → ProbComp (List Bool)) n =>
+          ProbComp.eval do
+            let bit ← ProbComp.uniform Bool
+            let guess ← a ((n, []), [bit])
+            return decide (guess = [true]))
+        (fun _ _ => PMF.pure false)
+        (IsPPTOn encAdvisedInput encBits) := by
+  intro h
+  have hUnif : Game.Indistinguishable
+      (fun (u : ℕ → List Bool → ProbComp (List Bool)) n =>
+        ProbComp.eval do
+          let bit ← ProbComp.uniform Bool
+          let guess ← u n [bit]
+          return decide (guess = [true]))
+      (fun _ _ => PMF.pure false)
+      (IsPPT encBits) :=
+    (gameIndistinguishable_isPPT_iff_nilAdvice
+      (fun (u : ℕ → List Bool → ProbComp (List Bool)) n =>
+        ProbComp.eval do
+          let bit ← ProbComp.uniform Bool
+          let guess ← u n [bit]
+          return decide (guess = [true]))
+      (fun _ _ => PMF.pure false)).mpr h
+  have hneg := hUnif (fun _ word => pure word) (by realize_ppt)
+  refine not_negligible_const (c := 1 / 2) (by norm_num) (hneg.congr fun _ => ?_)
+  norm_num [Game.advantage_pure_false, Game.succProbability, PMF.uniformOfFintype_apply,
+    ENNReal.toNNReal_ofNat]
 
 /-- A nonuniform one-bit PRG feeds the auxiliary-input GMW theorem directly; the theorem stretches
 it to the GMW length `3 * n + 1` itself. -/

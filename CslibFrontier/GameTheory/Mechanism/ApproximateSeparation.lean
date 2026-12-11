@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Foundations.Algebra.BigOperators.Fin
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.Archimedean.Real.Basic
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -134,16 +134,8 @@ theorem exists_exact_component_payments (k : ℕ) {H : ℝ} (hH : 0 ≤ H) :
       split_ifs <;> first | omega | nlinarith
   · refine ⟨fun i => (i.val : ℝ) * H, ?_⟩
     intro t r
-    have ht : (t.val : ℝ) ≤ k := by exact_mod_cast Nat.le_of_lt_succ t.isLt
-    have htH := mul_le_mul_of_nonneg_right ht hH
-    have hrH : 0 ≤ (r.val : ℝ) * H := mul_nonneg (Nat.cast_nonneg r.val) hH
     simp only [secondValue]
-    split_ifs with hstep heq
-    · have hstepR : (r.val : ℝ) = (t.val : ℝ) + 1 := by exact_mod_cast hstep
-      nlinarith
-    · have heqR : (r.val : ℝ) = (t.val : ℝ) := by exact_mod_cast heq
-      nlinarith
-    · nlinarith
+    split_ifs <;> cast_nlinarith [Nat.le_of_lt_succ t.isLt, hH]
 
 /-- The least uniform payment radius for an arbitrary joint payment is exactly `H / 2`.
 The competitor may depend on both coordinates in any way. -/
@@ -181,10 +173,7 @@ private theorem firstPayment_bounds (k : ℕ) (hk : 1 ≤ k) {c : ℝ} (hc : 0 �
   · exact ⟨le_rfl, htop⟩
   · exact ⟨htop, le_rfl⟩
   · have hi : 1 ≤ i.val ∧ i.val ≤ k := by omega
-    have hiR : (1 : ℝ) ≤ i.val ∧ (i.val : ℝ) ≤ k := by exact_mod_cast hi
-    have hl := mul_nonneg (sub_nonneg.mpr hiR.2) hc
-    have hu := mul_le_mul_of_nonneg_right hiR.1 hc
-    constructor <;> nlinarith
+    constructor <;> cast_nlinarith [hi.1, hi.2, hc]
 
 private theorem firstPayment_step (k : ℕ) (c : ℝ) (i : Fin (k + 1)) :
     firstPayment k c i.succ - firstPayment k c i.castSucc =
@@ -240,19 +229,9 @@ private theorem secondPayment_incentive (k : ℕ) (hk : 1 ≤ k) {c : ℝ} (hc :
     (t r : Fin (k + 1)) :
     secondValue k ((k : ℝ) * c) t r ≤
       (r.val : ℝ) * c - (t.val : ℝ) * c + ((k : ℝ) - 1) * c := by
-  have hkR : (1 : ℝ) ≤ k := by exact_mod_cast hk
-  have ht : (t.val : ℝ) ≤ k := by exact_mod_cast Nat.le_of_lt_succ t.isLt
-  have htC := mul_le_mul_of_nonneg_right ht hc
-  have hrC : 0 ≤ (r.val : ℝ) * c := mul_nonneg (Nat.cast_nonneg r.val) hc
-  have hH : 0 ≤ (k : ℝ) * c := mul_nonneg (Nat.cast_nonneg k) hc
-  have hKH : 0 ≤ (k : ℝ) * ((k : ℝ) * c) := mul_nonneg (Nat.cast_nonneg k) hH
   simp only [secondValue]
-  split_ifs with hstep heq
-  · have hstepR : (r.val : ℝ) = (t.val : ℝ) + 1 := by exact_mod_cast hstep
-    nlinarith
-  · have heqR : (r.val : ℝ) = (t.val : ℝ) := by exact_mod_cast heq
-    nlinarith [mul_nonneg (sub_nonneg.mpr hkR) hc]
-  · nlinarith [mul_nonneg (sub_nonneg.mpr hkR) hc]
+  split_ifs <;>
+    cast_nlinarith [hk, hc, Nat.le_of_lt_succ t.isLt, mul_nonneg (Nat.cast_nonneg k) hc]
 
 -- Sum k copies of (0, 0) → (1, 1), then all (i, j) → (i + 1, j + 1)
 -- with 1 ≤ i ≤ k and 1 ≤ j < k. Additivity cancels the internal payment terms.
@@ -354,13 +333,9 @@ theorem exists_additive_payment_iff (k : ℕ) (hk : 1 ≤ k) {c δ : ℝ} (hc : 
       linarith
     · intro t
       have ha := firstPayment_bounds k hk hc t.1
-      have hj : (t.2.val : ℝ) ≤ k := by
-        exact_mod_cast Nat.le_of_lt_succ t.2.isLt
-      have hb0 : 0 ≤ (t.2.val : ℝ) * c := mul_nonneg (Nat.cast_nonneg _) hc
-      have hb1 := mul_le_mul_of_nonneg_right hj hc
       apply (abs_le.mpr ?_).trans hδ
       dsimp only [D]
-      constructor <;> nlinarith
+      constructor <;> cast_nlinarith [Nat.le_of_lt_succ t.2.isLt]
 
 /-- No constant below two bounds the additive-payment repair radius by the joint-payment
 radius uniformly, even for finite type spaces and exactly implementable component allocations.
@@ -385,8 +360,7 @@ theorem exists_separation_above {C : ℝ} (hC : C < 2) :
   have hk1 : 1 ≤ k := by omega
   have hgap : C * ((k : ℝ) / 2) < (2 * (k : ℝ) - 1) / 2 := by
     dsimp only [k]
-    push_cast
-    nlinarith
+    cast_nlinarith
   refine ⟨k, hk, (exists_joint_payment_iff k hk1 (Nat.cast_nonneg k)).2 le_rfl, ?_⟩
   intro a b δ hic hb
   have hδ : (2 * (k : ℝ) - 1) / 2 ≤ δ := by

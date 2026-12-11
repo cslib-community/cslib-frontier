@@ -145,39 +145,13 @@ private theorem computableInPolyTime_spanTest {α : Type} {input : α ↪ List B
     fun_prop).of_enc_eq fun _ => by
     simp only [encBool_apply, imp_iff_not_or, Bool.decide_or, decide_not, Bool.decide_and]
 
+attribute [local fun_prop] computableInPolyTime_spanTest ComputableInPolyTime.decide_nodup in
 /-- Checking a supplied array of binary vertex ranks runs in polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_checkBandwidth (bound : ℕ) :
     ComputableInPolyTime (fun p : AndOrGraph × List ℕ => p.1.checkBandwidth bound p.2)
       (encProd encAndOrGraph (encList encNat)) encBool := by
-  have hports : ComputableInPolyTime
-      (fun z : ((AndOrGraph × List ℕ) × (Vertex ℕ × ℕ)) × (Vertex ℕ × ℕ) =>
-        z.1.2.1.ports.all fun q => z.2.1.ports.all fun r =>
-          decide (q.port.edge = r.port.edge ∧ q.port.edge < z.1.1.1.edgeCount →
-            z.1.2.2 ≤ z.2.2 + bound ∧ z.2.2 ≤ z.1.2.2 + bound))
-      (encProd (encProd (encProd encAndOrGraph (encList encNat))
-        (encProd (encVertex encNat) encNat)) (encProd (encVertex encNat) encNat)) encBool :=
-    ComputableInPolyTime.allWithInput (by fun_prop)
-      (ComputableInPolyTime.allWithInput (by fun_prop)
-        (computableInPolyTime_spanTest bound (by fun_prop) (by fun_prop) (by fun_prop)
-          (by fun_prop) (by fun_prop)))
-  have hspan : ComputableInPolyTime (fun p : AndOrGraph × List ℕ =>
-      (p.1.vertices.zip p.2).all fun u => (p.1.vertices.zip p.2).all fun v =>
-        u.1.ports.all fun q => v.1.ports.all fun r =>
-          decide (q.port.edge = r.port.edge ∧ q.port.edge < p.1.edgeCount →
-            u.2 ≤ v.2 + bound ∧ v.2 ≤ u.2 + bound))
-      (encProd encAndOrGraph (encList encNat)) encBool :=
-    ComputableInPolyTime.allWithInput (by fun_prop)
-      (ComputableInPolyTime.allWithInput (by fun_prop) hports)
-  have hrank : ComputableInPolyTime (fun p : AndOrGraph × List ℕ =>
-      p.2.all fun r => decide (r < p.1.vertices.length))
-      (encProd encAndOrGraph (encList encNat)) encBool :=
-    ComputableInPolyTime.allWithInput (by fun_prop) (by polytime)
-  have hd : ComputableInPolyTime (fun p : AndOrGraph × List ℕ => decide p.2.Nodup)
-      (encProd encAndOrGraph (encList encNat)) encBool :=
-    ComputableInPolyTime.decide_nodup (by fun_prop)
-  unfold checkBandwidth
-  fun_prop
+  polytime [checkBandwidth]
 
 /-- Recognizing a bandwidth bound is in NP under the ordinary numbered graph encoding. -/
 theorem hasBandwidth_mem_NP (bound : ℕ) :

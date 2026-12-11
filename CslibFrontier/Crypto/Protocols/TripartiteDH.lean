@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Computational.Pairing.Assumptions
 public import CslibFrontier.Crypto.Computational.KeyExchange
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-import CslibFrontier.Crypto.Game.FourHop
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
@@ -79,12 +78,6 @@ matches Alice and Bob.
   `Cslib.Crypto.Protocols.TripartiteDH.map_bobView_jouxMitmExecution`,
   `Cslib.Crypto.Protocols.TripartiteDH.map_carolView_jouxMitmExecution`: an active adversary learns
   both session keys while every party's marginal view matches an honest execution.
-
-## Ideal-sampling steps
-
-* `Cslib.Crypto.Protocols.TripartiteDH.jouxKeyExchange_eavSecure_ideal`: `DecisionBDH` implies
-  `KeyExchange.EavSecure` for the ideal-exponent execution `jouxKeyExchange setup`, consumed by
-  `jouxKeyExchangeProb_eavSecure`.
 
 ## Scope
 
@@ -319,7 +312,8 @@ theorem isPPT_jouxEavToDBDH {adversary : Eavesdropper (JouxTranscript P) (JouxKe
 /-- Ideal-sampling step toward `jouxKeyExchangeProb_eavSecure`: under `DecisionBDH`, no PPT
 eavesdropper distinguishes the transcript and shared key of `jouxKeyExchange` from a uniform
 target-group element. -/
-theorem jouxKeyExchange_eavSecure_ideal {setup : ℕ → PMF P.G₀.Desc} (hDBDH : P.DecisionBDH setup) :
+private theorem jouxKeyExchange_eavSecure_ideal {setup : ℕ → PMF P.G₀.Desc}
+    (hDBDH : P.DecisionBDH setup) :
     (jouxKeyExchange P setup).EavSecure (encJouxTranscript P) (encJouxKey P)
       fun _ => jouxIdealKey P := by
   intro adversary hA
@@ -422,10 +416,8 @@ theorem advantage_eavGame_jouxKeyExchangeProb_le (setup : ℕ → PMF P.G₀.Des
       advantage_bind_jouxKeyExchangeProb_le P setup n
         (fun o => (jouxIdealKey P o.transcript).bind
           fun key => ProbComp.eval (adversary n ⟨o.transcript, key⟩))
-  have h4 := Game.advantage_four_hop_le hreal hideal
-  rw [realGame_jouxKeyExchange, idealGame_jouxKeyExchange] at h4
-  refine h4.trans_eq (NNReal.eq ?_)
-  push_cast; ring
+  rw [← realGame_jouxKeyExchange, ← idealGame_jouxKeyExchange]
+  game_trans using [hreal, le_rfl, hideal]
 
 /-- **Under Decision BDH, Joux tripartite Diffie–Hellman is passive-eavesdropper secure**: the
 fair-coin protocol `jouxKeyExchangeProb setup` satisfies `KeyExchange.EavSecure` against

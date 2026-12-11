@@ -344,46 +344,55 @@ private theorem list_map_sum_sub {α : Type*} (f g : α → ℤ) :
     simp only [List.map_cons, List.sum_cons]
     omega
 
+private theorem Flow.cancelCycle_le_cap [DecidableEq V] (f : M.Flow) {arcs : List (ResArc V)}
+    {δ : ℕ} (hδ : ∀ a ∈ arcs, δ ≤ f.resCap a) (u v : V) :
+    f.cancelCycleFun arcs δ u v ≤ M.cap u v := by
+  unfold Flow.cancelCycleFun
+  have hle := f.le_cap u v
+  split_ifs
+  · have hres : δ ≤ M.cap u v - f u v := hδ ⟨u, v, true⟩ ‹_›
+    omega
+  · have hres : δ ≤ M.cap u v - f u v := hδ ⟨u, v, true⟩ ‹_›
+    omega
+  · omega
+  · exact hle
+
+private theorem Flow.cancelCycle_balance_eq [DecidableEq V] (f : M.Flow) {arcs : List (ResArc V)}
+    (hc : f.IsResCycle arcs) {δ : ℕ} (hδ : ∀ a ∈ arcs, δ ≤ f.resCap a) (x : V) :
+    (∑ w : V, (f.cancelCycleFun arcs δ x w : ℤ)) -
+        (∑ u : V, (f.cancelCycleFun arcs δ u x : ℤ)) = M.balance x := by
+  have hnodup := Flow.isResCycle_nodup hc
+  cases arcs with
+  | nil => exact hc.elim
+  | cons a₀ rest =>
+    have hw : f.IsResWalk a₀.src a₀.src (a₀ :: rest) := hc.1
+    have hnet :
+        (∑ w : V, ((f.cancelCycleFun (a₀ :: rest) δ x w : ℤ) -
+            (f.cancelCycleFun (a₀ :: rest) δ w x : ℤ))) = M.balance x := by
+      have hpt : ∀ w : V,
+          (f.cancelCycleFun (a₀ :: rest) δ x w : ℤ) -
+              (f.cancelCycleFun (a₀ :: rest) δ w x : ℤ) =
+            ((f x w : ℤ) - (f w x : ℤ)) +
+              (δ : ℤ) * (((if ⟨x, w, true⟩ ∈ a₀ :: rest then (1 : ℤ) else 0) +
+                (if ⟨x, w, false⟩ ∈ a₀ :: rest then 1 else 0)) -
+                ((if ⟨w, x, true⟩ ∈ a₀ :: rest then (1 : ℤ) else 0) +
+                  (if ⟨w, x, false⟩ ∈ a₀ :: rest then 1 else 0))) := by
+        intro w
+        rw [Flow.cancelCycleFun_coe f hδ x w, Flow.cancelCycleFun_coe f hδ w x]
+        split_ifs <;> ring
+      rw [Finset.sum_congr rfl fun w _ => hpt w, Finset.sum_add_distrib, ← Finset.mul_sum]
+      simp only [Finset.sum_sub_distrib, sum_ite_mem_src hnodup x, sum_ite_mem_dst hnodup x]
+      rw [list_map_sum_sub, list_map_sub_isResWalk x hw, sub_self, mul_zero, add_zero]
+      exact f.balance_eq x
+    rwa [Finset.sum_sub_distrib] at hnet
+
 /-- Cancel `δ` units of flow around a residual cycle `arcs` (`δ ≤ f.resCap a` for all `a ∈ arcs`).
 -/
 @[expose] def Flow.cancelCycle [DecidableEq V] (f : M.Flow) (arcs : List (ResArc V))
     (hc : f.IsResCycle arcs) (δ : ℕ) (hδ : ∀ a ∈ arcs, δ ≤ f.resCap a) : M.Flow where
   toFun := f.cancelCycleFun arcs δ
-  le_cap u v := by
-    unfold Flow.cancelCycleFun
-    have hle := f.le_cap u v
-    split_ifs
-    · have hres : δ ≤ M.cap u v - f u v := hδ ⟨u, v, true⟩ ‹_›
-      omega
-    · have hres : δ ≤ M.cap u v - f u v := hδ ⟨u, v, true⟩ ‹_›
-      omega
-    · omega
-    · exact hle
-  balance_eq x := by
-    have hnodup := Flow.isResCycle_nodup hc
-    cases arcs with
-    | nil => exact hc.elim
-    | cons a₀ rest =>
-      have hw : f.IsResWalk a₀.src a₀.src (a₀ :: rest) := hc.1
-      have hnet :
-          (∑ w : V, ((f.cancelCycleFun (a₀ :: rest) δ x w : ℤ) -
-              (f.cancelCycleFun (a₀ :: rest) δ w x : ℤ))) = M.balance x := by
-        have hpt : ∀ w : V,
-            (f.cancelCycleFun (a₀ :: rest) δ x w : ℤ) -
-                (f.cancelCycleFun (a₀ :: rest) δ w x : ℤ) =
-              ((f x w : ℤ) - (f w x : ℤ)) +
-                (δ : ℤ) * (((if ⟨x, w, true⟩ ∈ a₀ :: rest then (1 : ℤ) else 0) +
-                  (if ⟨x, w, false⟩ ∈ a₀ :: rest then 1 else 0)) -
-                  ((if ⟨w, x, true⟩ ∈ a₀ :: rest then (1 : ℤ) else 0) +
-                    (if ⟨w, x, false⟩ ∈ a₀ :: rest then 1 else 0))) := by
-          intro w
-          rw [Flow.cancelCycleFun_coe f hδ x w, Flow.cancelCycleFun_coe f hδ w x]
-          split_ifs <;> ring
-        rw [Finset.sum_congr rfl fun w _ => hpt w, Finset.sum_add_distrib, ← Finset.mul_sum]
-        simp only [Finset.sum_sub_distrib, sum_ite_mem_src hnodup x, sum_ite_mem_dst hnodup x]
-        rw [list_map_sum_sub, list_map_sub_isResWalk x hw, sub_self, mul_zero, add_zero]
-        exact f.balance_eq x
-      rwa [Finset.sum_sub_distrib] at hnet
+  le_cap u v := by exact f.cancelCycle_le_cap hδ u v
+  balance_eq x := by exact f.cancelCycle_balance_eq hc hδ x
 
 @[simp] theorem Flow.cancelCycle_apply [DecidableEq V] (f : M.Flow) {arcs : List (ResArc V)}
     (hc : f.IsResCycle arcs) {δ : ℕ} (hδ : ∀ a ∈ arcs, δ ≤ f.resCap a) (u v : V) :

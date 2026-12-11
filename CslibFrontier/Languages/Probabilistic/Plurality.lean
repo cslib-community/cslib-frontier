@@ -12,8 +12,9 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.List.MinMax
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Probability.Concentration
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Plurality amplification for probabilistic computations
@@ -93,13 +94,15 @@ private theorem eval_map_beq_true {α : Type} [DecidableEq α] (program : ProbCo
   · intro b hba
     simp [beq_iff_eq, hba]
 
-private theorem countTrue_le_mean_sub (count : ℕ) (program : ProbComp Bool) {ε : ℝ} (hε : 0 ≤ ε) :
+private theorem countTrue_le_mean_sub (count : ℕ) (hcount : 0 < count) (program : ProbComp Bool)
+    {ε : ℝ} (hε : 0 ≤ ε) :
     ((ProbComp.eval (OracleComp.countTrue count program)).toOuterMeasure {successes |
       (successes : ℝ) ≤ count * (ProbComp.eval program true).toReal - ε}).toReal ≤
         Real.exp (-2 * ε ^ 2 / count) := by
+  have : Nonempty (Fin count) := Fin.pos_iff_nonempty.mp hcount
   rw [ProbComp.eval_countTrue, PMF.toOuterMeasure_map_apply]
   have h := Cslib.Probability.PMF.pi_sum_le_mean_sub (fun _ : Fin count => ProbComp.eval program)
-    (fun _ bit => (bit.toNat : ℝ)) (bound := 1) (by norm_num)
+    (fun _ bit => (bit.toNat : ℝ)) (bound := 1) zero_lt_one
     (by intro i bit _; cases bit <;> norm_num) hε
   simpa [Set.preimage_ofPred_eq, Nat.cast_sum, Fintype.sum_bool] using h
 
@@ -124,7 +127,7 @@ theorem toOuterMeasure_plurality_replicate_ne_toReal_le {α : Type} [DecidableEq
   rcases Nat.eq_zero_or_pos k with rfl | hk
   · simp only [Nat.cast_zero, mul_zero, zero_mul, Real.exp_zero]
     exact Cslib.Probability.PMF.toOuterMeasure_toReal_le_one _ _
-  have hcount := countTrue_le_mean_sub k ((· == a) <$> program) (ε := k * γ) (by positivity)
+  have hcount := countTrue_le_mean_sub k hk ((· == a) <$> program) (ε := k * γ) (by positivity)
   rw [eval_map_beq_true] at hcount
   have hexp : -2 * ((k : ℝ) * γ) ^ 2 / k = -2 * k * γ ^ 2 := by
     have hk0 : (k : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hk.ne'
@@ -133,16 +136,14 @@ theorem toOuterMeasure_plurality_replicate_ne_toReal_le {α : Type} [DecidableEq
   refine le_trans ?_ hcount
   simp only [OracleComp.countTrue, OracleComp.replicate_map, Functor.map_map, ProbComp.eval_map,
     PMF.toOuterMeasure_map_apply]
-  refine ENNReal.toReal_mono (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _) <|
-    PMF.toOuterMeasure_mono _ fun xs ⟨hxs, hsupp⟩ => ?_
+  refine Cslib.Probability.PMF.toOuterMeasure_toReal_mono_on_support _ fun xs hsupp hxs => ?_
   have hlen : xs.length = k := ((ProbComp.mem_support_replicate_iff k program xs).mp hsupp).1
   simp only [Set.mem_preimage, Set.mem_ofPred_eq, List.count_true_map_beq] at hxs ⊢
   have hle_len : 2 * xs.count a ≤ k := by
     rw [← hlen]
     by_contra hlt
     exact hxs (plurality_eq_of_length_lt_two_mul_count default (not_le.mp hlt))
-  have hle_real : (2 : ℝ) * xs.count a ≤ k := by exact_mod_cast hle_len
-  linarith [mul_le_mul_of_nonneg_left hp (Nat.cast_nonneg k)]
+  cast_nlinarith [hp]
 
 /-- **Plurality success probability for `k` independent trials.** If `program` outputs `a` with
 probability at least `1 / 2 + γ` (`0 ≤ γ`), then the plurality of `k` independent runs outputs `a`
@@ -152,9 +153,9 @@ theorem one_sub_exp_le_eval_plurality_replicate_toReal {α : Type} [DecidableEq 
     (hp : 1 / 2 + γ ≤ (ProbComp.eval program a).toReal) :
     1 - Real.exp (-2 * k * γ ^ 2) ≤
       (ProbComp.eval (plurality default <$> OracleComp.replicate k program) a).toReal := by
-  set p := ProbComp.eval (plurality default <$> OracleComp.replicate k program)
-  have hcompl := Cslib.Probability.PMF.toOuterMeasure_toReal_add_compl p ({a} : Set α)
-  rw [PMF.toOuterMeasure_apply_singleton, show ({a} : Set α)ᶜ = {y | y ≠ a} from rfl] at hcompl
+  have hcompl := Cslib.Probability.PMF.toOuterMeasure_toReal_compl
+    (ProbComp.eval (plurality default <$> OracleComp.replicate k program)) {a}
+  rw [PMF.toOuterMeasure_apply_singleton, Set.compl_singleton_eq] at hcompl
   linarith [toOuterMeasure_plurality_replicate_ne_toReal_le default a k program hγ hp]
 
 /-- Base-`2` exponential form of `one_sub_exp_le_eval_plurality_replicate_toReal`. -/

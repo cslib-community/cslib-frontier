@@ -8,21 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.Basic
-import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Run
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.OptionMatch
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -125,7 +118,8 @@ target digest bits `yWord` and decoded preimage `(parseSaltedSigWord (saltLen n)
 /-- Word-level conservation request type over `List Bool` fields. -/
 abbrev WordConservationRequest : Type :=
   AnonymousToken.Conservation.Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)
-private abbrev WordIssueReq :=
+/-- Word-level issue request type over `List Bool` fields. -/
+abbrev WordIssueReq :=
   AnonymousToken.Conservation.IssueRequest (List Bool) (List Bool) (List Bool) (List Bool)
 /-- Word-level spend request type over `List Bool` fields. -/
 abbrev WordSpendReq :=
@@ -146,24 +140,16 @@ abbrev WordSpendReq :=
 attribute [local fun_prop]
   AnonymousToken.Conservation.computableInPolyTime_findNoteForgery
 
-attribute [local aesop safe apply (rule_sets := [PolyTime])] ComputableInPolyTime.bool_and'
-
-@[local aesop unsafe 90% apply (rule_sets := [PolyTime])]
-private theorem computableInPolyTime_decide_eq_nat {γ : Type} {encIn : γ ↪ List Bool}
-    {f g : γ → ℕ}
-    (hf : ComputableInPolyTime f encIn encNat)
-    (hg : ComputableInPolyTime g encIn encNat) :
-    ComputableInPolyTime (fun x => decide (f x = g x)) encIn encBool :=
-  ComputableInPolyTime.decide_eq' hf hg
-
-private theorem computableInPolyTime_reqToSpendDefault :
+/-- `reqToSpendDefault` runs in polynomial time. -/
+theorem computableInPolyTime_reqToSpendDefault :
     ComputableInPolyTime reqToSpendDefault AnonymousToken.Conservation.encWordRequest
       AnonymousToken.Conservation.encSpendRequest :=
   AnonymousToken.Conservation.computableInPolyTime_requestElim
     (fun _ _ => defaultWordSpendReq) (fun _ s => s)
     ComputableInPolyTime.id' (by fun_prop) (by fun_prop) fun r => by cases r <;> rfl
 
-private theorem computableInPolyTime_com_prod
+/-- Uncurried tuple form of a polynomial-time note commitment function over `encComArgs`. -/
+theorem computableInPolyTime_com_prod
     {com : ℕ → List Bool → List Bool → List Bool → ℕ → List Bool → List Bool}
     (hcom : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × AnonymousToken.Conservation.ComInput =>
@@ -178,16 +164,18 @@ private theorem computableInPolyTime_com_prod
     ((p.1, p.2.1), ⟨p.2.2.1, p.2.2.2.1, p.2.2.2.2.1, p.2.2.2.2.2⟩)) ?_
   fun_prop
 
+/-- Compositional polynomial-time rule for `AnonymousToken.Conservation.wordTag`. -/
 @[local fun_prop]
-private theorem computableInPolyTime_wordTag_app {γ : Type} {encIn : γ ↪ List Bool}
+theorem computableInPolyTime_wordTag_app {γ : Type} {encIn : γ ↪ List Bool}
     {c : γ → List Bool} {t : γ → ℕ}
     (hc : ComputableInPolyTime c encIn encBits)
     (ht : ComputableInPolyTime t encIn encNat) :
     ComputableInPolyTime (fun x => AnonymousToken.Conservation.wordTag (c x) (t x)) encIn encBits :=
   AnonymousToken.Conservation.computableInPolyTime_wordTag.comp (hc.prod ht)
 
+/-- Compositional polynomial-time rule for `AnonymousToken.Conservation.hasSpentNullifier`. -/
 @[local fun_prop]
-private theorem computableInPolyTime_hasSpentNullifier_app {γ : Type} {encIn : γ ↪ List Bool}
+theorem computableInPolyTime_hasSpentNullifier_app {γ : Type} {encIn : γ ↪ List Bool}
     {reqs : γ → List WordConservationRequest} {ctx nf : γ → List Bool}
     (hreqs : ComputableInPolyTime reqs encIn AnonymousToken.Conservation.encRequestLog)
     (hctx : ComputableInPolyTime ctx encIn encBits)
@@ -329,8 +317,8 @@ private theorem isOraclePPTOn_romTargetForgerHandlerWord {sigBound : ℕ → ℕ
   have hcom' := computableInPolyTime_com_prod hcom
   dsimp only [romTargetForgerHandlerWord, encHandlerCall, AnonymousToken.encPublicInput,
     AnonymousToken.encWordPair, AnonymousToken.Conservation.SpendRequest.inputNote]
-  refine IsOraclePPTOn.cond (by fun_prop) (by ppt) ?_
-  refine isOraclePPTOn_requestCases (by fun_prop) (by ppt) (by ppt)
+  refine IsOraclePPTOn.cond (by realize_ppt) (by realize_ppt) ?_
+  refine isOraclePPTOn_requestCases (by realize_ppt) (by realize_ppt) (by realize_ppt)
 
 /-- `romTargetForgerWord` is uniform strict oracle PPT on `(n, (pk, ck))` whenever `sigBound`,
 `digestBound`, `com`, `verifyQuery`, `verifyCheck`, and `A` are efficient. -/
@@ -402,32 +390,8 @@ theorem isOraclePPTOn_romTargetForgerWord {sigBound : ℕ → ℕ → ℕ} {dige
     · supp_cases hres [romTargetForgerHandlerWord, OracleComp.support,
         ProbOracleComp.supportWith_query]
       exact Nat.le_add_right _ _
-  let postFn : (ℕ × List Bool × List Bool) → List Bool × List WordConservationRequest →
-      List Bool × List Bool :=
-    fun caller res =>
-      match AnonymousToken.Conservation.findNoteForgery res.2 with
-      | some tok =>
-        (AnonymousToken.Credit.target (com caller.1 caller.2.2) AnonymousToken.Conservation.wordTag
-          tok.payload.message tok.payload.opening, tok.signature)
-      | none => (AnonymousToken.Conservation.wordTag default 0, default)
-  have hpost : ComputableInPolyTime
-      (fun q : (ℕ × List Bool × List Bool) × List Bool × List WordConservationRequest =>
-        postFn q.1 q.2)
-      (encProd AnonymousToken.encPublicInput
-        (encProd encBits AnonymousToken.Conservation.encRequestLog))
-      AnonymousToken.encWordPair := by
-    have hcom' := computableInPolyTime_com_prod hcom
-    dsimp only [postFn, AnonymousToken.encPublicInput, AnonymousToken.encWordPair,
-      AnonymousToken.Credit.target]
-    option_match_to_elim
-    polytime
-  exact (hrun.map_with (f := postFn) hpost).congr fun ⟨n, pk, ck⟩ State oracle s => by
-    dsimp only [romTargetForgerWord, postFn]
-    rw [ProbOracleComp.runWith_map, ProbOracleComp.runWith_bind, ← PMF.bind_pure_comp]
-    refine congrArg (PMF.bind _) (funext fun x => ?_)
-    dsimp only [Function.comp_def, Prod.map, id]
-    cases AnonymousToken.Conservation.findNoteForgery x.1.2 <;>
-      simp only [ProbOracleComp.runWith_pure]
+  have hcom' := computableInPolyTime_com_prod hcom
+  realize_ppt [romTargetForgerWord, AnonymousToken.Credit.target]
 
 /-- `sampledRomTargetForgerWord` is uniform strict oracle PPT in `(n, pk)` whenever `sigBound`,
 `digestBound`, `com`, `verifyQuery`, `verifyCheck`, and `A` are efficient. -/
@@ -454,8 +418,7 @@ theorem isOraclePPT_sampledRomTargetForgerWord {sigBound : ℕ → ℕ → ℕ} 
     IsOraclePPT (encProd encBits encBits)
       (sampledRomTargetForgerWord sigBound digestBound com verifyQuery verifyCheck A) := by
   have := isOraclePPTOn_romTargetForgerWord hsigBound hdigestBound hcom hvq hvc hA
-  unfold sampledRomTargetForgerWord
-  ppt
+  realize_ppt [sampledRomTargetForgerWord]
 
 private theorem run_interpret_eq_oracleComp_runWith {ι : Type} {spec : OracleSpec ι}
     {σ α : Type} (oracle : (q : ι) → StateT σ PMF (spec q))
@@ -1059,6 +1022,39 @@ theorem eval_wordEufCmaGame_sampledRomTargetForgerWord_eq {SK Digest : Type}
     simp only [PMF.map_bind]
   simp only [hinner]
   exact PMF.bind_comm _ _ _
+
+/-- Exact `PMF` bridge equating the sampled `pairROMScheme` world game of `romTargetForger`
+over `ck ← BitString.sampleList n` with `wordEufCmaGame` of `sampledRomTargetForgerWord`. -/
+theorem eval_wordEufCmaGame_sampledRomTargetForgerWord_eq_worldGame {SK Digest : Type}
+    [Fintype Digest] [Nonempty Digest] (digestEncoding : Digest ↪ List Bool)
+    (scheme : ROMSignature.Scheme (List Bool) SK (List Bool) (List Bool) (List Bool) Digest)
+    (com : ℕ → List Bool → List Bool → List Bool → ℕ → List Bool → List Bool)
+    (verifyQuery : ℕ → List Bool → List Bool → List Bool → List Bool)
+    (verifyCheck : ℕ → List Bool → List Bool → List Bool → List Bool → Bool)
+    (sigBound : ℕ → ℕ → ℕ) (digestBound : ℕ → ℕ) (n : ℕ)
+    (hdigest : ∀ d : Digest, (digestEncoding d).length ≤ digestBound n)
+    (hsig : ∀ pk sk, (pk, sk) ∈ scheme.keyGen.support →
+      ∀ msg coins, coins ∈ (scheme.signCoins sk msg).support →
+        ∀ (dCache : List (List Bool × Digest)) sig dCache',
+          (sig, dCache') ∈ ((interpret (ROMSignature.oracle Digest)
+            (scheme.sign sk msg coins)).run dCache).support →
+          sig.length ≤ sigBound n msg.length)
+    (hverify : ∀ pk msg sig,
+      scheme.verify pk msg sig = (do
+        let d ← OracleComp.query (verifyQuery n pk msg sig)
+        pure (verifyCheck n pk msg sig (digestEncoding d))))
+    (A : WordROMExtractedAdversary) :
+    (BitString.sampleList n).eval.bind (fun ck =>
+      ROMSignature.worldGame (pairROMScheme scheme AnonymousToken.Conservation.wordTag)
+        (romTargetForger (com n ck) (pairROMScheme scheme AnonymousToken.Conservation.wordTag)
+          (A.toTyped digestEncoding n ck))
+        eufCmaAccept) =
+      ROMSignature.wordEufCmaGame digestEncoding scheme
+        (sampledRomTargetForgerWord sigBound digestBound com verifyQuery verifyCheck A n) := by
+  rw [eval_wordEufCmaGame_sampledRomTargetForgerWord_eq]
+  refine PMF.bind_congr_on_support _ _ _ fun ck _ => ?_
+  exact eval_wordEufCmaGame_romTargetForgerWord_eq digestEncoding scheme com verifyQuery
+    verifyCheck sigBound digestBound n hdigest hsig hverify A ck
 
 /-- Asymptotic EUF-CMA negligibility of `sampledRomTargetForgerWord` against any
 `ROMSignature.EUFCMA` scheme when `sigBound`, `digestBound`, `com`, `verifyQuery`, `verifyCheck`,

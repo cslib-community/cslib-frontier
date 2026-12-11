@@ -71,14 +71,14 @@ private abbrev Column := R → Bool
 private def Scope := {c : (r : Rel) × (Fin (arity r) → Column R) //
   ∀ t : R, sem c.1 (List.ofFn fun i => c.2 i t) = true}
 
+open Classical in
 /-- The finite canonical conjunction, with columns as variables. -/
-private noncomputable def body [Fintype Rel] : CSP Rel (Column R) := by
-  classical
+private noncomputable def body [Fintype Rel] : CSP Rel (Column R) :=
   let _ : Fintype R := Fintype.ofFinite R
   let _ : Fintype (Scope arity sem R) :=
     inferInstanceAs (Fintype {c : (r : Rel) × (Fin (arity r) → Column R) //
       ∀ t : R, sem c.1 (List.ofFn fun i => c.2 i t) = true})
-  exact (Finset.univ.toList : List (Scope arity sem R)).map fun c =>
+  (Finset.univ.toList : List (Scope arity sem R)).map fun c =>
     ⟨c.val.1, List.ofFn c.val.2⟩
 
 /-- All scopes of the canonical conjunction have exact declared arity. -/

@@ -9,8 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Computational.VerifiablyEncryptedSig
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.ENNRealToNNReal
 import Mathlib.Algebra.Field.ZMod
 
 /-!
@@ -185,11 +187,9 @@ theorem advantage_vesReRand_subgroup_eq_one [∀ n, NeZero (q n)]
     (n : ℕ) (hnot : ∀ r : ZMod (q n), (ves n).mu ≠ r • (P n).g₁) :
     Game.advantage (vesReRandGame P pkA₁ ves (vesSubgroupDistinguisher P) n)
       (vesCreateVESGame P skS pkA₁ h (vesSubgroupDistinguisher P) n) = 1 := by
-  have hreal : vesReRandGame P pkA₁ ves (vesSubgroupDistinguisher P) n = PMF.pure false :=
-    vesReRandGame_subgroupDistinguisher_eq P pkA₁ ves n hnot
-  have hideal : vesCreateVESGame P skS pkA₁ h (vesSubgroupDistinguisher P) n = PMF.pure true :=
-    vesCreateVESGame_subgroupDistinguisher_eq P skS pkA₁ h n
-  simp [Game.advantage, Game.succProbability, hreal, hideal]
+  rw [vesReRandGame_subgroupDistinguisher_eq P pkA₁ ves n hnot,
+    vesCreateVESGame_subgroupDistinguisher_eq P skS pkA₁ h n,
+    Game.advantage_pure_of_ne Bool.false_ne_true]
 
 /-- Keyless signer-key guessing game for `VES` over uniform `skS : ZMod (q n)`. -/
 noncomputable def vesKeyGuessGame [∀ n, NeZero (q n)]
@@ -237,10 +237,7 @@ theorem succProbability_vesKeyGuessGame_le
       verifyVES_unique_skS (P n) hh ves (of_decide_eq_true h₁)
         (of_decide_eq_true h₂)).trans_eq ?_
     rw [ZMod.card]
-  have hne : (q n : ℝ≥0∞)⁻¹ ≠ ∞ :=
-    ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr (Fact.out : (q n).Prime).ne_zero)
-  simpa [Game.succProbability, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast] using
-    ENNReal.toNNReal_mono hne hle
+  ennreal_to_nnreal [Game.succProbability] using hle
 
 /-- Unconditional `(q n)⁻¹` signer-key guessing `Game.SuccWithin` bound whenever `pair h g₂ ≠ 0`. -/
 theorem succWithin_vesKeyGuessGame {Resource : Type*}
@@ -271,10 +268,8 @@ theorem succProbability_vesKeyGuessGame_zero_eq
       (P n).verifyVES (skS • (P n).g₂) (pkA₂ n) (h n) ⟨0, 0⟩ ↔ 0 = skS :=
     ⟨fun hsk => (verifyVES_unique_skS (P n) hh ⟨0, 0⟩ hsk h0).symm,
      fun hs => hs ▸ h0⟩
-  have hprob : (vesKeyGuessGame P pkA₂ h vesZeroAdversary n) true = (q n : ℝ≥0∞)⁻¹ := by
-    simp only [vesKeyGuessGame_eq, vesZeroAdversary, PMF.pure_map, hiff]
-    rw [Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true, ZMod.card]
-  rw [Game.succProbability, hprob, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
+  ennreal_to_nnreal [Game.succProbability, vesKeyGuessGame_eq, vesZeroAdversary, PMF.pure_map,
+    hiff, Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true, ZMod.card]
 
 end VesConcrete
 

@@ -278,107 +278,44 @@ private theorem exists_common_true_of_card_le {n : ℕ} {x y : BitString n} {s :
     (hcard : s ≤ (Finset.univ.filter fun j : Fin n ⊕ (Fin n × Bool) =>
       disjDenom x y j ≤ s).card) :
     ∃ i : Fin n, x i = true ∧ y i = true := by
-  let Q := Finset.univ.filter fun j : Fin n ⊕ (Fin n × Bool) => disjDenom x y j ≤ s
-  change s ≤ Q.card at hcard
   let k := s / 3
-  let r := s % 3
-  have hsr : s = 3 * k + r := (Nat.div_add_mod s 3).symm
-  have hr_lt : r < 3 := Nat.mod_lt s (by decide)
+  let A : Finset (Fin n) := Finset.univ.filter fun i : Fin n => i.val < k
   let QA := Finset.univ.filter fun i : Fin n => disjDenom x y (Sum.inl i) ≤ s
   let QB := Finset.univ.filter fun p : Fin n × Bool => disjDenom x y (Sum.inr p) ≤ s
-  have hQ_card : Q.card = QA.card + QB.card := by
-    have h1 : Q = QA.map ⟨Sum.inl, Sum.inl_injective⟩ ∪ QB.map ⟨Sum.inr, Sum.inr_injective⟩ := by
-      ext j
-      cases j with
-      | inl i => simp [Q, QA, QB]
-      | inr p => simp [Q, QA, QB]
-    rw [h1, Finset.card_union_of_disjoint, Finset.card_map, Finset.card_map]
-    refine Finset.disjoint_left.mpr fun j hA hB => ?_
-    obtain ⟨_, _, rfl⟩ := Finset.mem_map.mp hA
-    obtain ⟨_, _, h⟩ := Finset.mem_map.mp hB
-    simp at h
-  have hA_sub : ∀ i ∈ QA, i.val < k := fun i hi => by
-    have hle : disjDenom x y (Sum.inl i) ≤ s := (Finset.mem_filter.mp hi).2
-    have h3 : 3 * (i.val + 1) ≤ disjDenom x y (Sum.inl i) := by
-      dsimp [disjDenom]; split_ifs <;> omega
-    omega
-  have hB_sub : ∀ p ∈ QB, p.1.val < k := fun p hp => by
-    have hle : disjDenom x y (Sum.inr p) ≤ s := (Finset.mem_filter.mp hp).2
-    have h3 : 3 * (p.1.val + 1) ≤ disjDenom x y (Sum.inr p) := by
-      dsimp [disjDenom]; split_ifs <;> omega
-    omega
-  have hQA_le_k : QA.card ≤ k := by
-    calc QA.card = (QA.image Fin.val).card :=
-          (Finset.card_image_of_injective QA Fin.val_injective).symm
-      _ ≤ (Finset.range k).card := Finset.card_le_card fun a ha => by
-          obtain ⟨i, hi, rfl⟩ := Finset.mem_image.mp ha
-          exact Finset.mem_range.mpr (hA_sub i hi)
-      _ = k := Finset.card_range k
-  have hQB_le_2k : QB.card ≤ 2 * k := by
-    let img := QB.image fun p : Fin n × Bool => (p.1.val, p.2)
-    have hinj : Function.Injective (fun p : Fin n × Bool => (p.1.val, p.2)) :=
-      fun a b h => Prod.ext (Fin.ext (Prod.mk.inj h).1) (Prod.mk.inj h).2
-    calc QB.card = img.card := (Finset.card_image_of_injective QB hinj).symm
-      _ ≤ (Finset.range k ×ˢ (Finset.univ : Finset Bool)).card := Finset.card_le_card fun a ha => by
-          obtain ⟨p, hp, rfl⟩ := Finset.mem_image.mp ha
-          exact Finset.mem_product.mpr ⟨Finset.mem_range.mpr (hB_sub p hp), Finset.mem_univ _⟩
-      _ = 2 * k := by
-          rw [Finset.card_product, Finset.card_range, Finset.card_univ, Fintype.card_bool]; omega
-  have hr0 : r = 0 := by omega
-  have hk_pos : 0 < k := by omega
-  have hQA_eq : QA.card = k := by omega
-  have hQB_eq : QB.card = 2 * k := by omega
-  have hk_le_n : k ≤ n := by
-    have := Finset.card_le_univ QA
-    rw [Fintype.card_fin] at this
-    omega
-  let i₀ : Fin n := ⟨k - 1, by omega⟩
-  have hi₀_QA : i₀ ∈ QA := by
-    by_contra hnot
-    have hlt : QA.card ≤ k - 1 := by
-      calc QA.card = (QA.image Fin.val).card :=
-            (Finset.card_image_of_injective QA Fin.val_injective).symm
-        _ ≤ (Finset.range (k - 1)).card := Finset.card_le_card fun a ha => by
-            obtain ⟨i, hi, rfl⟩ := Finset.mem_image.mp ha
-            have hlt_k := hA_sub i hi
-            have hne : i.val ≠ k - 1 := fun h => by
-              have hi_eq : i = i₀ := Fin.ext h
-              exact hnot (hi_eq ▸ hi)
-            exact Finset.mem_range.mpr (by omega)
-        _ = k - 1 := Finset.card_range (k - 1)
-    omega
-  have hi₀_QB : (i₀, false) ∈ QB := by
-    by_contra hnot
-    let img := QB.image fun p : Fin n × Bool => (p.1.val, p.2)
-    have hinj : Function.Injective (fun p : Fin n × Bool => (p.1.val, p.2)) :=
-      fun a b h => Prod.ext (Fin.ext (Prod.mk.inj h).1) (Prod.mk.inj h).2
-    have hsub : img ⊆ (Finset.range k ×ˢ (Finset.univ : Finset Bool)).erase (k - 1, false) := by
-      intro a ha
-      obtain ⟨p, hp, rfl⟩ := Finset.mem_image.mp ha
-      refine Finset.mem_erase.mpr ⟨fun heq => hnot ?_,
-        Finset.mem_product.mpr ⟨Finset.mem_range.mpr (hB_sub p hp), Finset.mem_univ _⟩⟩
-      have h1 : p.1 = i₀ := Fin.ext (by simpa [i₀] using (Prod.mk.inj heq).1)
-      have h2 : p.2 = false := (Prod.mk.inj heq).2
-      have hp_eq : p = (i₀, false) := Prod.ext h1 h2
-      exact hp_eq ▸ hp
-    have hmem_box : (k - 1, false) ∈ Finset.range k ×ˢ (Finset.univ : Finset Bool) :=
-      Finset.mem_product.mpr ⟨Finset.mem_range.mpr (by omega), Finset.mem_univ _⟩
-    finset_card [Finset.card_image_of_injective QB hinj,
-      (by simp [Finset.card_product] :
-        (Finset.range k ×ˢ (Finset.univ : Finset Bool)).card = k * 2)]
-  have hx_i₀ : x i₀ = true := by
-    have hle := (Finset.mem_filter.mp hi₀_QA).2
-    dsimp only [disjDenom] at hle
-    cases hx : x i₀
-    · rw [hx] at hle; simp only [Bool.false_eq_true, ↓reduceIte, i₀] at hle; omega
+  have hQ_card : (Finset.univ.filter fun j : Fin n ⊕ (Fin n × Bool) =>
+      disjDenom x y j ≤ s).card = QA.card + QB.card := by
+    simp only [QA, QB, Finset.card_filter, Fintype.sum_sum_type]
+  have hlt {b : Bool} {i : Fin n}
+      (h : (if b = true then 3 * (i.val + 1) else 3 * (i.val + 1) + 1) ≤ s) : i.val < k := by
+    split_ifs at h <;> omega
+  have hQA_sub : QA ⊆ A := fun i hi =>
+    Finset.mem_filter.mpr ⟨Finset.mem_univ _, hlt (Finset.mem_filter.mp hi).2⟩
+  have hQB_sub : QB ⊆ A ×ˢ (Finset.univ : Finset Bool) := fun p hp =>
+    Finset.mem_product.mpr
+      ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _, hlt (Finset.mem_filter.mp hp).2⟩,
+        Finset.mem_univ _⟩
+  have hA_le_k : A.card ≤ k :=
+    (Finset.card_le_card_of_injOn Fin.val (fun _ hi => Finset.mem_range.mpr
+      (Finset.mem_filter.mp hi).2) Fin.val_injective.injOn).trans_eq (Finset.card_range k)
+  have hAB : (A ×ˢ (Finset.univ : Finset Bool)).card = 2 * A.card := by
+    simp [Finset.card_product, mul_comm]
+  have hQA_eq : QA = A := Finset.eq_of_subset_of_card_le hQA_sub (by finset_card)
+  have hQB_eq : QB = A ×ˢ Finset.univ := Finset.eq_of_subset_of_card_le hQB_sub (by finset_card)
+  have hs_eq : s = 3 * k := by finset_card
+  let i₀ : Fin n := ⟨k - 1, by finset_card⟩
+  have hi₀A : i₀ ∈ A := Finset.mem_filter.mpr ⟨Finset.mem_univ _, by
+    change k - 1 < k
+    omega⟩
+  have htrue {b : Bool}
+      (h : (if b = true then 3 * (i₀.val + 1) else 3 * (i₀.val + 1) + 1) ≤ s) : b = true := by
+    cases b
+    · simp only [Bool.false_eq_true, ↓reduceIte, i₀] at h
+      omega
     · rfl
-  have hy_i₀ : y i₀ = true := by
-    have hle := (Finset.mem_filter.mp hi₀_QB).2
-    dsimp only [disjDenom] at hle
-    cases hy : y i₀
-    · rw [hy] at hle; simp only [Bool.false_eq_true, ↓reduceIte, i₀] at hle; omega
-    · rfl
-  exact ⟨i₀, hx_i₀, hy_i₀⟩
+  exact ⟨i₀,
+    htrue (Finset.mem_filter.mp (show i₀ ∈ QA from hQA_eq ▸ hi₀A)).2,
+    htrue (Finset.mem_filter.mp
+      (show (i₀, false) ∈ QB from hQB_eq ▸ Finset.mem_product.mpr ⟨hi₀A, Finset.mem_univ false⟩)).2⟩
 
 private theorem exists_common_true_of_shMechanism_nonempty {n m : ℕ} {x y : BitString n}
     (hne : ((disjointnessMulticast n m).shMechanism.serviced

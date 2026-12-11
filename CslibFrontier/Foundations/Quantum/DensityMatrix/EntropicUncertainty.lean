@@ -14,6 +14,7 @@ public import CslibFrontier.Foundations.Quantum.POVM.OutcomeVector
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonal
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonalOrder
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
 import CslibFrontier.Foundations.Quantum.DensityMatrix.RelativeEntropyDomination
 import CslibFrontier.Foundations.Quantum.Naimark
@@ -95,15 +96,6 @@ private theorem trace_mul_eq_ofReal_re_of_isHermitian {ι : Type*} [Fintype ι]
     {A B : Matrix ι ι ℂ} (hA : A.IsHermitian) (hB : B.IsHermitian) :
     (A * B).trace = ((A * B).trace.re : ℂ) :=
   Complex.ext rfl (by rw [Complex.ofReal_im, trace_mul_im_eq_zero_of_isHermitian hA hB])
-
-private theorem trace_eq_ofReal_re_of_isHermitian {ι : Type*} [Fintype ι]
-    {A : Matrix ι ι ℂ} (hA : A.IsHermitian) :
-    A.trace = (A.trace.re : ℂ) := by
-  have hstar : star A.trace = A.trace := by
-    rw [← Matrix.trace_conjTranspose, hA.eq]
-  have him : (star A.trace).im = A.trace.im := congrArg Complex.im hstar
-  rw [Complex.star_def, Complex.conj_im] at him
-  exact Complex.ext rfl (by rw [Complex.ofReal_im]; linarith)
 
 private theorem trace_mul_re_le_of_le {ι : Type*} [Fintype ι]
     {A B R : Matrix ι ι ℂ} (hAB : A ≤ B) (hR : R.PosSemidef) :
@@ -705,7 +697,7 @@ private theorem ccyzKraus_inr_sum {A B ι : Type*} [Fintype A] [Fintype B] [Fint
   · rcases hab with ⟨rfl, rfl⟩
     simp only [Matrix.single_apply_same]
     change (Q * X * Q).trace = _
-    exact trace_eq_ofReal_re_of_isHermitian hQXQ.isHermitian
+    exact hQXQ.isHermitian.ofReal_re_trace.symm
   · have hne : ¬(((), (none : Option B)) = a ∧ ((), (none : Option B)) = b) :=
       fun h => hab ⟨h.left.symm, h.right.symm⟩
     simp only [Matrix.single_apply, hne, ite_false, Finset.sum_const_zero]

@@ -15,10 +15,10 @@ import CslibFrontier.Foundations.Combinatorics.SmallSubsets
 import CslibFrontier.Foundations.Data.Finset.Markov
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.IntervalCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -110,8 +110,7 @@ theorem coverFree_boundary_counterexample :
   set r := max 2 (Nat.ceil (2 / c) + 1)
   have hr2 : 2 ≤ r := le_max_left _ _
   have hr_gt : 2 / c < (r : ℝ) := by
-    have hle : (Nat.ceil (2 / c) : ℝ) + 1 ≤ r := by exact_mod_cast le_max_right 2 _
-    linarith [Nat.le_ceil (2 / c)]
+    cast_linarith [show Nat.ceil (2 / c) + 1 ≤ r from le_max_right 2 _, Nat.le_ceil (2 / c)]
   let F : Finset (Finset (Fin (r + 1))) := univ.image fun i : Fin (r + 1) ↦ {i}
   have hFcard : F.card = r + 1 := by
     rw [card_image_of_injective _ singleton_injective, card_univ, Fintype.card_fin]
@@ -123,12 +122,11 @@ theorem coverFree_boundary_counterexample :
     obtain ⟨j, _, rfl⟩ := mem_image.mp hBF
     exact hBne (by rw [mem_singleton.mp hiB])
   refine ⟨r, r + 1, F, hr2, le_rfl, hFcard, hcf, ?_⟩
-  have hrR : (2 : ℝ) ≤ r := by exact_mod_cast hr2
-  have hlogr_pos : 0 < Real.logb 2 (r : ℝ) := Real.logb_pos one_lt_two (by linarith)
+  have hlogr_pos : 0 < Real.logb 2 (r : ℝ) := Real.logb_pos one_lt_two (by cast_linarith)
   have hlog_lt : Real.logb 2 (r : ℝ) < Real.logb 2 ((r + 1 : ℕ) : ℝ) :=
-    Real.logb_lt_logb one_lt_two (by linarith) (by push_cast; linarith)
+    Real.logb_lt_logb one_lt_two (by cast_linarith) (by cast_linarith)
   have hcr : (2 : ℝ) < c * (r : ℝ) := by linarith [(div_lt_iff₀ hc).mp hr_gt]
-  have h1 : ((r + 1 : ℕ) : ℝ) < c * (r : ℝ) ^ 2 := by push_cast; nlinarith
+  have h1 : ((r + 1 : ℕ) : ℝ) < c * (r : ℝ) ^ 2 := by cast_nlinarith
   rw [lt_div_iff₀ hlogr_pos]
   exact (mul_lt_mul_of_pos_right h1 hlogr_pos).trans
     (mul_lt_mul_of_pos_left hlog_lt (by positivity))
@@ -385,16 +383,14 @@ theorem coverFree_groundSet_lower {S : Type*} [Fintype S] [DecidableEq S] {r : �
   set T : ℝ := (r : ℝ) ^ 2 / 18
   have hT1 : 1 ≤ T := (le_div_iff₀ (by norm_num)).mpr (by exact_mod_cast (by omega : 18 ≤ r ^ 2))
   have hN4_le : (N : ℝ) / 4 ≤ Real.exp ((m : ℝ) / T) * T ^ d := by
-    calc (N : ℝ) / 4 ≤ (F''.card : ℝ) := by
-          linarith [show (N : ℝ) ≤ 4 * (F''.card : ℝ) by exact_mod_cast hF''_card]
+    calc (N : ℝ) / 4 ≤ (F''.card : ℝ) := by cast_linarith [hF''_card]
       _ ≤ ∑ i ∈ range (d + 1), (m.choose i : ℝ) := by exact_mod_cast hF''_le_binom
       _ ≤ Real.exp ((m : ℝ) / T) * T ^ d := Cslib.sum_choose_le_exp_mul_pow m d T hT1
   have hlog_T : 1 + Real.log T ≤ 2 * Real.log (r : ℝ) := by
     rw [Real.log_div (by positivity) (by norm_num), Real.log_pow]
     have h18 : 1 ≤ Real.log 18 :=
       (Real.le_log_iff_exp_le (by norm_num)).mpr (by linarith [Real.exp_one_lt_three])
-    push_cast
-    linarith
+    cast_linarith
   have hlog_N4 : (r : ℝ) ^ 2 * Real.log ((N : ℝ) / 4) ≤ 36 * (m : ℝ) * Real.log (r : ℝ) := by
     have h := mul_le_mul_of_nonneg_left (Real.log_le_log (by positivity) hN4_le) (sq_nonneg (r : ℝ))
     rw [Real.log_mul (Real.exp_pos _).ne' (by positivity), Real.log_exp, Real.log_pow, mul_add,
@@ -413,8 +409,7 @@ theorem coverFree_groundSet_lower {S : Type*} [Fintype S] [DecidableEq S] {r : �
       exact mul_le_mul_of_nonneg_left (by exact_mod_cast (by omega : 4 ^ 4 ≤ N)) (by positivity)
     have h := Real.log_le_log (by positivity) hpow
     rw [Real.log_pow, Real.log_pow] at h
-    push_cast at h
-    linarith
+    cast_linarith
   rw [mul_div_assoc, Real.logb, Real.logb,
     div_div_div_cancel_right₀ (Real.log_pos one_lt_two).ne', ← mul_div_assoc,
     div_le_iff₀ (Real.log_pos (by exact_mod_cast (by omega : 1 < r)))]

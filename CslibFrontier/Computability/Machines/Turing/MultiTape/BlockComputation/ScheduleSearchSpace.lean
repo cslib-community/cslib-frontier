@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleSearch
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.CallBounds
 import CslibFrontier.Foundations.Data.Nat.BinarySize
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Uniform physical storage for sequential schedule search
@@ -48,11 +49,7 @@ theorem caller_encoding_le (k N b q σ : ℕ) (result : Option Bool)
     (hσ : σ ≤ 3 ^ ((k + 1) * q)) :
     (encCaller ⟨⟨N, b, q⟩, σ, result⟩).length ≤ callerSpace k ⟨N, b, q⟩ := by
   have hc := counter_encoding_le k q σ hσ
-  have hr : (encSilentOption encBool result).length ≤ 2 := by
-    cases result <;> simp only [encSilentOption_none, encSilentOption_some, List.length_nil,
-      List.length_cons, encBool_apply] <;> omega
-  simp only [encCaller_apply, encCallerFields, length_encProd, callerSpace]
-  omega
+  cases result <;> enc_len [encCaller_apply, encCallerFields, callerSpace]
 
 /-- Resumption cannot pass the first excluded schedule number. -/
 theorem resume_counter_le {k : ℕ} (E : Evaluator)

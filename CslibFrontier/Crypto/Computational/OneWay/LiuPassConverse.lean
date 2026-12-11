@@ -12,18 +12,13 @@ public import CslibFrontier.Computability.Kolmogorov.AverageCase
 public import CslibFrontier.Crypto.Computational.OneWay.Amplification
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 import CslibFrontier.Foundations.Data.BitString.List.Injectivity
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Search
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Probabilistic.CoinTape
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.UniformNat
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Converse of Liu–Pass: Average-Case Hardness of $K^t$ Implies One-Way Functions
@@ -205,67 +200,22 @@ theorem liuPassCore_eq_targetImage_iff {t : ℕ → ℕ} {n i : ℕ} {x y : List
 
 /-! ### Polynomial-time computability of schedule and core -/
 
-private theorem computableInPolyTime_maxComplexity :
-    ComputableInPolyTime maxComplexity encUnary encUnary :=
-  ComputableInPolyTime.unary_add.comp
-    (ComputableInPolyTime.id'.prod (ComputableInPolyTime.const _))
-
-private theorem computableInPolyTime_lenWidth :
-    ComputableInPolyTime lenWidth encUnary encUnary :=
-  ComputableInPolyTime.unary_add.comp
-    (((ComputableInPolyTime.binary_log_two.comp ComputableInPolyTime.unary_to_binary).comp
-      computableInPolyTime_maxComplexity).prod
-      (ComputableInPolyTime.const 1))
-
 theorem computableInPolyTime_inputSchedule :
-    ComputableInPolyTime inputSchedule encUnary encUnary :=
-  ComputableInPolyTime.unary_add.comp
-    (computableInPolyTime_lenWidth.prod computableInPolyTime_maxComplexity)
-
-private theorem computableInPolyTime_decodeLen {α : Type} {input : α ↪ List Bool}
-    {n : α → ℕ} {x : α → List Bool}
-    (hn : ComputableInPolyTime n input encUnary)
-    (hx : ComputableInPolyTime x input encBits) :
-    ComputableInPolyTime (fun a => decodeLen (n a) (x a)) input encUnary := by
-  unfold decodeLen
-  exact ComputableInPolyTime.bitsBoundedBinaryValueWithInput
-    (computableInPolyTime_maxComplexity.comp hn)
-    (ComputableInPolyTime.bitsTakeWithInput hx (computableInPolyTime_lenWidth.comp hn))
-
-private theorem computableInPolyTime_decodeProg {α : Type} {input : α ↪ List Bool}
-    {n : α → ℕ} {x : α → List Bool}
-    (hn : ComputableInPolyTime n input encUnary)
-    (hx : ComputableInPolyTime x input encBits) :
-    ComputableInPolyTime (fun a => decodeProg (n a) (x a)) input encBits := by
-  unfold decodeProg
-  exact ComputableInPolyTime.bitsTakeWithInput
-    (ComputableInPolyTime.bitsDropWithInput hx (computableInPolyTime_lenWidth.comp hn))
-    (computableInPolyTime_decodeLen hn hx)
-
-private theorem computableInPolyTime_liuPassCoreWithInput {α : Type} {input : α ↪ List Bool}
-    {t : ℕ → ℕ} {n : α → ℕ} {x : α → List Bool}
-    (ht : ComputableInPolyTime t encUnary encUnary)
-    (hn : ComputableInPolyTime n input encUnary)
-    (hx : ComputableInPolyTime x input encBits) :
-    ComputableInPolyTime (fun a => liuPassCore t (n a) (x a)) input encBits := by
-  have hrun := DescriptionMethod.computableInPolyTime_universalTMRunFor.comp
-    ((computableInPolyTime_decodeProg hn hx).prod (ht.comp hn))
-  exact ((computableInPolyTime_decodeLen hn hx).prod hrun).of_enc_eq fun _ => rfl
-
-private theorem computableInPolyTime_targetImage {α : Type} {input : α ↪ List Bool}
-    {i : α → ℕ} {y : α → List Bool}
-    (hi : ComputableInPolyTime i input encUnary)
-    (hy : ComputableInPolyTime y input encBits) :
-    ComputableInPolyTime (fun a => targetImage (i a) (y a)) input encBits :=
-  (hi.prod ((ComputableInPolyTime.optionSome encBits).comp hy)).of_enc_eq fun _ => rfl
+    ComputableInPolyTime inputSchedule encUnary encUnary := by
+  realize_ppt [inputSchedule, lenWidth, maxComplexity]
 
 theorem computableInPolyTime_liuPassCore {t : ℕ → ℕ}
     (ht : ComputableInPolyTime t encUnary encUnary) :
     ComputableInPolyTime (fun p : ℕ × List Bool => liuPassCore t p.1 p.2)
-      (encProd encUnary encBits) encBits :=
-  computableInPolyTime_liuPassCoreWithInput ht
-    (ComputableInPolyTime.fst encUnary encBits)
-    (ComputableInPolyTime.snd encUnary encBits)
+      (encProd encUnary encBits) encBits := by
+  have _ : ComputableInPolyTime lenWidth encUnary encUnary := by
+    realize_ppt [lenWidth, maxComplexity]
+  have _ := DescriptionMethod.computableInPolyTime_universalTMRunFor
+  exact (by realize_ppt [decodeProg, decodeLen, maxComplexity] :
+    ComputableInPolyTime
+      (fun p : ℕ × List Bool =>
+        (decodeLen p.1 p.2, DescriptionMethod.universalTMRunFor (decodeProg p.1 p.2) (t p.1)))
+      (encProd encUnary encBits) (encProd encUnary (encSilentOption encBits))).encoding_comp
 
 /-! ### Preimage soundness and canonical planting -/
 
@@ -429,76 +379,25 @@ private theorem isPPTOn_heuristic {t : ℕ → ℕ}
     IsPPTOn encBits encNat
       (fun y : List Bool =>
         heuristicCand t evalA y <$> BitString.sampleList (coinBudget cA dA y.length)) := by
-  let E2 := encProd encBits encBits
-  let E3 := encProd E2 encUnary
-  have hlen_y : ComputableInPolyTime (fun y : List Bool => y.length) encBits encUnary :=
-    ComputableInPolyTime.encoding_length encBits
-  have hmax_y : ComputableInPolyTime
-      (fun y : List Bool => maxComplexity y.length) encBits encUnary :=
-    computableInPolyTime_maxComplexity.comp hlen_y
-  have hbudget : ComputableInPolyTime
-      (fun y : List Bool => coinBudget cA dA y.length) encBits encUnary :=
-    ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const cA)
-      ((ComputableInPolyTime.unary_pow dA).comp
-        (ComputableInPolyTime.unary_add'
-          (ComputableInPolyTime.unary_add'
-            (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const 3) hlen_y)
-            (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const 2) hmax_y))
-          (ComputableInPolyTime.const 5)))
-  have hsched := computableInPolyTime_inputSchedule
-  have hmax := computableInPolyTime_maxComplexity
-  have htry : ComputableInPolyTime
-      (fun q : (List Bool × List Bool) × ℕ =>
-        decide (tryComplexity t evalA q.1.1.length q.1.1 q.1.2
-          (maxComplexity q.1.1.length - q.2) = true))
-      E3 encBool := by
-    have hsimp_eq : (fun q : (List Bool × List Bool) × ℕ =>
-        decide (tryComplexity t evalA q.1.1.length q.1.1 q.1.2
-          (maxComplexity q.1.1.length - q.2) = true)) =
-      (fun q : (List Bool × List Bool) × ℕ =>
-        liuPassCore t q.1.1.length
-          ((evalA (q.1.1.length, targetImage (maxComplexity q.1.1.length - q.2) q.1.1) q.1.2).take
-            (inputSchedule q.1.1.length)) ==
-          targetImage (maxComplexity q.1.1.length - q.2) q.1.1) := by
-      funext q
-      have hdecide (b : Bool) : decide (b = true) = b := by cases b <;> rfl
-      exact hdecide _
-    rw [hsimp_eq]
-    have hy : ComputableInPolyTime (fun q : (List Bool × List Bool) × ℕ => q.1.1)
-        E3 encBits := (ComputableInPolyTime.fst _ _).fst'
-    have hcoins : ComputableInPolyTime (fun q : (List Bool × List Bool) × ℕ => q.1.2)
-        E3 encBits := (ComputableInPolyTime.fst _ _).snd'
-    have hk : ComputableInPolyTime (fun q : (List Bool × List Bool) × ℕ => q.2)
-        E3 encUnary := ComputableInPolyTime.snd _ _
-    have hn : ComputableInPolyTime (fun q : (List Bool × List Bool) × ℕ => q.1.1.length)
-        E3 encUnary := hlen_y.comp hy
-    have hi : ComputableInPolyTime
-        (fun q : (List Bool × List Bool) × ℕ => maxComplexity q.1.1.length - q.2)
-        E3 encUnary := ComputableInPolyTime.unary_sub.comp ((hmax.comp hn).prod hk)
-    have htarget := computableInPolyTime_targetImage hi hy
-    have hev : ComputableInPolyTime
-        (fun q : (List Bool × List Bool) × ℕ =>
-          evalA (q.1.1.length, targetImage (maxComplexity q.1.1.length - q.2) q.1.1) q.1.2)
-        E3 encBits := hevalA.comp ((hn.prod htarget).prod hcoins)
-    have htk := ComputableInPolyTime.bitsTakeWithInput hev (hsched.comp hn)
-    have hcr := computableInPolyTime_liuPassCoreWithInput ht hn htk
-    exact hcr.beq htarget
-  have hbest : ComputableInPolyTime
-      (fun p : List Bool × List Bool => bestSlack t evalA p.1.length p.1 p.2)
-      E2 encUnary :=
-    ComputableInPolyTime.findGreatest
-      (hmax_y.comp (ComputableInPolyTime.fst _ _))
-      htry
-  have hcand_unary : ComputableInPolyTime
-      (fun p : List Bool × List Bool => heuristicCand t evalA p.1 p.2)
-      E2 encUnary :=
-    ComputableInPolyTime.unary_sub.comp
-      ((hmax_y.comp (ComputableInPolyTime.fst _ _)).prod hbest)
-  have hcand : ComputableInPolyTime
-      (fun p : List Bool × List Bool => heuristicCand t evalA p.1 p.2)
-      E2 encNat :=
-    ComputableInPolyTime.unary_to_binary.comp hcand_unary
-  exact IsPPTOn.map_with (ComputableInPolyTime.sampleList hbudget) hcand
+  have _ := computableInPolyTime_liuPassCore ht
+  have _ := computableInPolyTime_inputSchedule
+  have htarget : ComputableInPolyTime (fun p : ℕ × List Bool => targetImage p.1 p.2)
+      (encProd encUnary encBits) encBits :=
+    (by realize_ppt : ComputableInPolyTime (fun p : ℕ × List Bool => (p.1, some p.2))
+      (encProd encUnary encBits) (encProd encUnary (encSilentOption encBits))).encoding_comp
+  have _ : ComputableInPolyTime
+      (fun p : List Bool × List Bool =>
+        Nat.findGreatest (fun k =>
+          liuPassCore t p.1.length
+            ((evalA (p.1.length, targetImage (maxComplexity p.1.length - k) p.1) p.2).take
+              (inputSchedule p.1.length)) ==
+            targetImage (maxComplexity p.1.length - k) p.1)
+          (maxComplexity p.1.length))
+      (encProd encBits encBits) encUnary :=
+    ComputableInPolyTime.findGreatest (by realize_ppt [maxComplexity]) (by
+      simp only [Bool.decide_eq_true]
+      realize_ppt [maxComplexity])
+  realize_ppt [heuristicCand, coinBudget, maxComplexity]
 
 /-! ### Uniform distribution and failure probability bounds -/
 

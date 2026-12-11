@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleSearchSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.CallBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Physical space for bounded increasing time guesses
@@ -55,11 +56,7 @@ theorem candidate_space_le (k : ℕ) (A : ℕ → ℕ → ℕ → ℕ) (P : Para
 theorem caller_encoding_le (N G guess : ℕ) (result : Option Bool) (hguess : guess ≤ G) :
     (encCaller ⟨N, guess, result⟩).length ≤ callerSpace N G := by
   have hg := length_encNat_mono hguess
-  have hr : (encSilentOption encBool result).length ≤ 2 := by
-    cases result <;> simp only [encSilentOption_none, encSilentOption_some, List.length_nil,
-      List.length_cons, encBool_apply] <;> omega
-  simp only [encCaller_apply, encCallerFields, length_encProd, callerSpace]
-  omega
+  cases result <;> enc_len [encCaller_apply, encCallerFields, callerSpace]
 
 /-- Every physical clock of a bounded candidate call charges its suspended caller and callee. -/
 theorem runFrom_one_encoding_le {k : ℕ} (E : ScheduleSearch.Evaluator) (A : ℕ → ℕ → ℕ → ℕ)

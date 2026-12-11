@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.RingTheory.MvPolynomial.Symmetric.Defs
 public import Mathlib.Algebra.MvPolynomial.Degrees
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.BigOperators.Fin
 
 /-!
@@ -81,11 +81,10 @@ theorem exists_multilinear_of_consecutive_weights (n k t : ℕ) (value : ℕ →
         eval (fun i => if i ∈ x then (1 : ℤ) else 0) p = value x.card := by
   classical
   obtain ⟨a, ha⟩ := exists_choose_interpolant k t value
-  refine ⟨∑ j : Fin t, C (a j) * esymm (Fin n) ℤ j,
-    totalDegree_finsetSum_le fun j _ => (totalDegree_C_mul_le ..).trans <|
-      totalDegree_finsetSum_le fun s hs =>
-        (totalDegree_finsetProd_le_card_mul fun _ _ => totalDegree_X_le _).trans <| by
-          rw [(mem_powersetCard.mp hs).2, mul_one]; omega,
+  refine ⟨∑ j : Fin t, C (a j) * esymm (Fin n) ℤ j, (by
+      simp only [esymm]
+      total_degree
+      exact (mem_powersetCard.mp ‹_›).2.trans_le (Nat.le_sub_one_of_lt (Fin.isLt _))),
     fun i => (degreeOf_sum_le ..).trans <| Finset.sup_le fun _ _ =>
       (degreeOf_C_mul_le ..).trans <| by
         unfold esymm

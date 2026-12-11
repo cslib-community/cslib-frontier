@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.OuterSearchParameters
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.LinearSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
+import CslibFrontier.Tactic.Space
 
 /-!
 # Increasing time guesses on the original input
@@ -92,51 +93,35 @@ variable {E} in
 /-- Native positive starting guess from the measured input length. -/
 theorem initial_inSpace : ComputableInSpace (initial E) encNat (encState E)
     (fun N => (encNat N).length) := by
-  have hid := budget_id (enc := encNat) (.refl _)
-  have hc := encCaller_mk_budget hid (budget_natSucc hid)
-    (budget_const (encB := encSilentOption encBool) none)
-  exact (budget_comp_linear (of_inO (ComputableInO.inl encCaller
-    (encProd encCaller (ScheduleSearch.encState E)))) hc).of_enc_eq fun _ => rfl
+  space [initial, encState]
 
+attribute [local fun_prop] ScheduleSearch.encArgs_mk_budget in
 /-- Native block arguments are computed from the actual binary guess. -/
 theorem parameters_inSpace (P : Parameters) : ComputableInSpace (parameters P) encCaller
     ScheduleSearch.encArgs (fun a => (encCaller a).length) := by
-  have hid := budget_id (enc := encCaller) (.refl _)
-  have hT := encCaller_guess_budget hid
-  exact ScheduleSearch.encArgs_mk_budget (encCaller_inputLength_budget hid)
-    (budget_comp_linear P.blockWidth_inSpace hT)
-    (budget_comp_linear P.horizon_inSpace hT)
+  have := P.blockWidth_inSpace
+  have := P.horizon_inSpace
+  space [parameters]
 
 /-- Native stopping guard depends only on the returned Boolean option. -/
 theorem pending_inSpace : ComputableInSpace pending encCaller encBool
-    (fun a => (encCaller a).length) :=
-  budget_finite (fun result : Option Bool => !result.isSome)
-    (encCaller_result_budget (budget_id (.refl _)))
+    (fun a => (encCaller a).length) := by
+  space [pending]
 
 /-- One schedule-search request stores its actual runtime arguments. -/
 theorem request_inSpace (P : Parameters) : ComputableInSpace (request E P) encCaller
-    (encSilentOption (ScheduleSearch.encState E)) (fun a => (encCaller a).length) :=
-  budget_ite pending_inSpace
-    (budget_optionSome
-      (budget_comp_linear (ScheduleSearch.initial_inSpace E) (parameters_inSpace P)))
-    (budget_const (encB := encSilentOption (ScheduleSearch.encState E)) none)
+    (encSilentOption (ScheduleSearch.encState E)) (fun a => (encCaller a).length) := by
+  have := pending_inSpace
+  have := budget_comp_linear (ScheduleSearch.initial_inSpace E) (parameters_inSpace P)
+  space [request]
 
 /-- Native return handling charges the saved caller and the actual returned search state. -/
 theorem resume_inSpace : ComputableInSpace
     (fun a : CallerState × ScheduleSearch.State E => resume E a.1 a.2)
     (encProd encCaller (ScheduleSearch.encState E)) encCaller
     (fun a => (encProd encCaller (ScheduleSearch.encState E) a).length) := by
-  have hc := fst encCaller (ScheduleSearch.encState E)
-  have hN := encCaller_inputLength_budget hc
-  have hT := encCaller_guess_budget hc
-  have hout := budget_comp_linear (ScheduleSearch.answer_inSpace E)
-    (snd encCaller (ScheduleSearch.encState E))
-  have hT' := budget_ite
-    (budget_finite (encC := encBool) (Option.isSome : Option Bool → Bool) hout)
-    hT (budget_natSucc hT)
-  refine (encCaller_mk_budget hN hT' hout).of_enc_eq ?_
-  rintro ⟨⟨N, T, result⟩, returned⟩
-  cases ho : ScheduleSearch.answer returned <;> simp [resume, ho]
+  have := ScheduleSearch.answer_inSpace E
+  space [resume]
 
 /-- Native linear-space certificates for all five components of `machine`, covering entry,
 schedule-search execution, return and final Boolean output. -/

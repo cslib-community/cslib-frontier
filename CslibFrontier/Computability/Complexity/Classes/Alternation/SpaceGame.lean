@@ -15,10 +15,11 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TidyNor
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelOnWords
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimePrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
+import CslibFrontier.Tactic.NatLog
+import CslibFrontier.Tactic.Space
 import Mathlib.Data.Set.Finite.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.Fin.Embedding
@@ -197,13 +198,9 @@ open ComputableInSpace
 /-- The time bound `c₁ * 2 ^ m + c₂` is at most `2 ^ (m + c₁ + c₂ + n)`. -/
 private theorem two_pow_bound (c₁ c₂ m n : ℕ) :
     c₁ * 2 ^ m + c₂ ≤ 2 ^ (m + c₁ + c₂ + n) := by
-  have h₁ : c₁ < 2 ^ c₁ := Nat.lt_two_pow_self
-  have h₂ : c₂ < 2 ^ c₂ := Nat.lt_two_pow_self
-  have hX : 1 ≤ 2 ^ m := Nat.one_le_two_pow
-  have hR : 1 ≤ 2 ^ n := Nat.one_le_two_pow
-  rw [pow_add, pow_add, pow_add]
-  have hPQ : 2 ^ c₁ + 2 ^ c₂ ≤ 2 ^ c₁ * 2 ^ c₂ + 1 := by nlinarith
-  nlinarith [Nat.mul_le_mul_left (2 ^ m * 2 ^ c₁ * 2 ^ c₂) hR]
+  have : c₁ * 2 ^ m + c₂ ≤ 2 ^ (c₁ + c₂) * 2 ^ m := by
+    nlinarith [Nat.one_le_two_pow (n := m), Nat.lt_two_pow_self (n := c₁ + c₂)]
+  nat_log
 
 /-- **`EXP ⊆ APSPACE`**: the circuit-value game on the tableau of an exponential-time decider is
 played in alternating polynomial space. -/
@@ -224,22 +221,15 @@ theorem EXP_subset_APSPACE : EXP enc ⊆ APSPACE enc := by
       ((of_inO ComputableInDegree.id'.inO_one).of_enc_eq
         (encB := encBits) (g := fun a => enc a) fun _ => rfl)).weaken hin)
   have hn : ComputableInSpace n enc encNat Bs := budget_length hx
-  have hE : ComputableInSpace E enc encNat Bs :=
-    budget_natAdd (budget_natAdd (budget_natAdd (budget_natPow hn d) (budget_const c₁))
-      (budget_const c₂)) hn
-  have hT : ComputableInSpace T enc encNat Bs := by
-    refine budget_natPow_variable (budget_const 2) hE (.of_le_linear 3 3 fun a => ?_)
-    have h2 : (encNat 2).length = 2 := rfl
-    have hEl : (encNat (E a)).length ≤ E a :=
-      length_encNat_le_of_lt_two_pow Nat.lt_two_pow_self
-    simp only [h2, Bs]
-    nlinarith
+  have hE : ComputableInSpace E enc encNat Bs := by space
+  have hT : ComputableInSpace T enc encNat Bs :=
+    budget_natPow_constBase 2 hE (.of_le fun a => by simp [Bs])
   have hN : ComputableInSpace N enc encNat Bs :=
     outWire_inSpace (k := k) (State := State) hT hn
-  have hM : ComputableInSpace M enc encNat Bs :=
-    budget_natAdd hn (budget_natAdd (budget_const 2)
-      (budget_natMul (budget_natAdd hT (budget_const 1))
-        (blockSize_inSpace (k := k) (State := State) hT)))
+  have hM : ComputableInSpace M enc encNat Bs := by
+    have := blockSize_inSpace (k := k) (State := State) hT
+    dsimp only [M, numGates]
+    fun_prop
   have hBs : PolyBounded (fun a => (enc a).length) Bs := by growth_poly
   have hJ := encClaim_mk_budget hx hT hN (budget_const (encB := encBool) true)
   have hJM := encClaim_mk_budget hx hT hM (budget_const (encB := encBool) true)
@@ -261,10 +251,8 @@ theorem EXP_subset_APSPACE : EXP enc ⊆ APSPACE enc := by
   · exact fun a => ⟨N a, ends_position (tm := tm) encClaim (enc a) (T a) (N a) (hNM a) true⟩
   · intro a
     have hnT : (enc a).length < 2 * T a := by
-      have : n a < 2 ^ n a := Nat.lt_two_pow_self
-      have : 2 ^ n a ≤ T a := Nat.pow_le_pow_right (by norm_num) (by simp only [E]; omega)
-      simp only [n] at *
-      omega
+      dsimp only [T, E, n]
+      nat_log
     have hle : c₁ * 2 ^ (enc a).length ^ d + c₂ ≤ T a := two_pow_bound _ _ _ _
     obtain ⟨-, hout⟩ := (htm a).runFrom_of_le hle
     refine Iff.trans ?_ (wins_position_outWire_iff (tm := tm) encClaim hnT).symm

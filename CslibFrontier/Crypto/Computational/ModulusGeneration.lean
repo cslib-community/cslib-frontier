@@ -12,21 +12,17 @@ public import CslibFrontier.Languages.Probabilistic.Retry
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Computability.Probabilistic.Retry
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Foundations.Data.BitString.Counter
 import CslibFrontier.Foundations.Analysis.ENNRealOneSubInvPow
 import CslibFrontier.Foundations.NumberTheory.PrimeDensity
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Probability.PMF.EventCalculus
+import CslibFrontier.Probability.PMF.Pointwise
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Random prime and modulus generation
@@ -184,11 +180,9 @@ theorem eval_primeAttempt (n : ℕ) :
 of the verdict `b` on `p`. -/
 private theorem eval_primeAttempt_apply (n p : ℕ) (b : Bool) :
     ProbComp.eval (primeAttempt n) (p, b) =
-      ProbComp.eval (primeCandidate n) p * ProbComp.eval (millerRabinTest p n) b := by
-  rw [eval_primeAttempt, PMF.bind_apply, tsum_eq_single p]
-  · rw [PMF.map_apply, tsum_eq_single b (fun c hc => by simp [Ne.symm hc])]
-    simp
-  · exact fun q hq => by simp [PMF.map_apply, Ne.symm hq]
+      ProbComp.eval (primeCandidate n) p * ProbComp.eval (millerRabinTest p n) b :=
+  eval_primeAttempt n ▸ Probability.PMF.bind_map_apply_eq_of_unique _ rfl fun _ _ _ _ h =>
+    Prod.mk.inj h
 
 /-- An attempt passes the test on a number that is not prime with probability at most `4⁻ⁿ`. -/
 private theorem toOuterMeasure_primeAttempt_not_prime_le (n : ℕ) :
@@ -260,11 +254,8 @@ that a uniform `n`-bit candidate is not prime: an attempt on a prime candidate a
 theorem eval_randomPrime_none_le (n : ℕ) :
     ProbComp.eval (randomPrime n) none ≤
       (ProbComp.eval (primeCandidate n)).toOuterMeasure {p | ¬ p.Prime} ^ (3 * n ^ 2) := by
-  have hpre : (fun found : Option (ℕ × Bool) => found.map Prod.fst) ⁻¹' {none} = {none} := by
-    ext found
-    cases found <;> simp
-  rw [← PMF.toOuterMeasure_apply_singleton, eval_randomPrime, PMF.toOuterMeasure_map_apply, hpre,
-    PMF.toOuterMeasure_apply_singleton]
+  rw [eval_randomPrime, Probability.PMF.map_apply_eq_of_unique _ (f := Option.map Prod.fst)
+    (a₀ := none) (b := none) rfl fun _ _ h => Option.map_eq_none_iff.mp h]
   exact OracleComp.evalWith_retry_none_le _ _ _ (toOuterMeasure_primeAttempt_fail_le n) _
 
 /-- The probability that a uniform `n`-bit candidate satisfies `P` is the number of `n`-bit
@@ -358,12 +349,12 @@ theorem eval_randomPrime_some {n p : ℕ} (hlow : 2 ^ (n - 1) ≤ p) (hhigh : p 
     subst h
     simp only [zero_tsub, pow_zero] at hlow hhigh
     omega
-  have hpre : (fun found : Option (ℕ × Bool) => found.map Prod.fst) ⁻¹' {some p} =
+  have hpre : {found : Option (ℕ × Bool) | found.map Prod.fst = some p} =
       ↑({some (p, true), some (p, false)} : Finset (Option (ℕ × Bool))) := by
     ext found
     rcases found with _ | ⟨q, _ | _⟩ <;> simp
   have hne : (some (p, true) : Option (ℕ × Bool)) ≠ some (p, false) := by simp
-  rw [← PMF.toOuterMeasure_apply_singleton, eval_randomPrime, PMF.toOuterMeasure_map_apply, hpre,
+  rw [eval_randomPrime, Probability.PMF.map_apply_eq_toOuterMeasure, hpre,
     PMF.toOuterMeasure_apply_finset, Finset.sum_pair hne, eval_retry_primeAttempt_some,
     eval_retry_primeAttempt_some, eval_primeAttempt_apply, eval_primeCandidate_apply hn hlow hhigh,
     eval_millerRabinTest_of_prime hp]
@@ -543,9 +534,9 @@ theorem toOuterMeasure_genModulus_diag_le {n : ℕ} (hn : 1 < n) :
       exact hle.trans (eval_randomPrime_prime_le hn hp_lo hp_hi hp_prime)
     · have h0 : ((ProbComp.eval (randomPrime n)).bind fun b =>
           PMF.pure ((some p).bind fun p' => b.map fun q => (p' * q, p', q))).toOuterMeasure diag =
-          0 := by
-        rw [PMF.toOuterMeasure_apply_eq_zero_iff, Set.disjoint_left]
-        rintro out hout ⟨r, rfl, hr_p, hr_lo, hr_hi⟩
+          0 := Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _
+            fun out hout ⟨r, hro, hr_p, hr_lo, hr_hi⟩ => by
+        subst hro
         rw [PMF.mem_support_bind_iff] at hout
         obtain ⟨_ | q, _, hq⟩ := hout
         · simp at hq
@@ -561,84 +552,30 @@ theorem toOuterMeasure_genModulus_diag_le {n : ℕ} (hn : 1 < n) :
 attribute [local irreducible] Probability.IsPPTOn
 
 /-- Candidates are a strict PPT program in `n`, given in unary. -/
+@[local fun_prop]
 theorem isPPTOn_primeCandidate : Probability.IsPPTOn encUnary encNat primeCandidate := by
-  have hvalue : ComputableInPolyTime (fun x : ℕ × List Bool => ofBits (x.2 ++ [true]))
-      (encProd encUnary encBits) encNat :=
-    ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  refine (Probability.IsPPTOn.of_seeded (count := fun n : ℕ => n - 1) (by fun_prop)
-    hvalue).congr fun n => ?_
-  simp only [primeCandidate, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure]
-  rfl
+  realize_ppt [primeCandidate]
 
 /-- An attempt is a strict PPT program in `n`, given in unary. -/
 theorem isPPTOn_primeAttempt :
     Probability.IsPPTOn encUnary (encProd encNat encBool) primeAttempt := by
-  have htest : Probability.IsPPTOn (encProd encUnary encNat) encBool
-      fun x : ℕ × ℕ => millerRabinTest x.2 x.1 :=
-    isPPTOn_millerRabinTest.preprocess (prepare := fun x : ℕ × ℕ => (x.2, x.1)) (by fun_prop)
-  have hstep : Probability.IsPPTOn (encProd encUnary encNat) (encProd encNat encBool)
-      fun x : ℕ × ℕ => (fun verdict => (x.2, verdict)) <$> millerRabinTest x.2 x.1 :=
-    htest.map_with (f := fun x verdict => (x.2, verdict)) (by fun_prop)
-  refine (isPPTOn_primeCandidate.bind_with
-    (second := fun n p => (fun verdict => (p, verdict)) <$> millerRabinTest p n) hstep).congr
-    fun n => ?_
-  simp only [primeAttempt, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure]
-  rfl
+  have _ := isPPTOn_millerRabinTest
+  realize_ppt [primeAttempt]
 
 /-- **The generator is a strict PPT program** in `n`, given in unary. -/
+@[local fun_prop]
 theorem isPPTOn_randomPrime : Probability.IsPPTOn encUnary (encSilentOption encNat)
     randomPrime := by
-  have hfst : ComputableInPolyTime (fun found : Option (ℕ × Bool) => found.map Prod.fst)
-      (encSilentOption (encProd encNat encBool)) (encSilentOption encNat) := by
-    refine (show ComputableInPolyTime (fun found : Option (ℕ × Bool) =>
-        found.elim none fun a => some a.1)
-      (encSilentOption (encProd encNat encBool)) (encSilentOption encNat) by fun_prop).of_enc_eq
-      fun found => ?_
-    cases found <;> rfl
   refine ((isPPTOn_primeAttempt.retry (good := fun a => a.2) (fuel := fun n => 3 * n ^ 2)
-    (by fun_prop) (by fun_prop)).map hfst).congr fun n => ?_
+    (by realize_ppt) (by realize_ppt)).map (f := fun found : Option (ℕ × Bool) =>
+      found.map Prod.fst) (by realize_ppt)).congr fun n => ?_
   simp only [randomPrime, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure]
   rfl
-
-/-- Combining two optional primes into an optional modulus takes polynomial time. -/
-private theorem computableInPolyTime_combine :
-    ComputableInPolyTime
-      (fun x : Option ℕ × Option ℕ => x.1.bind fun p => x.2.map fun q => (p * q, p, q))
-      (encProd (encSilentOption encNat) (encSilentOption encNat))
-      (encSilentOption (encProd encNat (encProd encNat encNat))) := by
-  have hinner : ComputableInPolyTime
-      (fun r : (Option ℕ × Option ℕ) × ℕ => r.1.2.elim none fun q => some (r.2 * q, r.2, q))
-      (encProd (encProd (encSilentOption encNat) (encSilentOption encNat)) encNat)
-      (encSilentOption (encProd encNat (encProd encNat encNat))) :=
-    ComputableInPolyTime.optionElimWithInput (encB := encNat) (by polytime) (by polytime)
-      (by polytime)
-  have hcombine : ComputableInPolyTime
-      (fun x : Option ℕ × Option ℕ =>
-        x.1.elim none fun p => x.2.elim none fun q => some (p * q, p, q))
-      (encProd (encSilentOption encNat) (encSilentOption encNat))
-      (encSilentOption (encProd encNat (encProd encNat encNat))) :=
-    ComputableInPolyTime.optionElimWithInput (encB := encNat) (by polytime) (by polytime) hinner
-  exact hcombine.of_enc_eq fun ⟨a, b⟩ => by cases a <;> cases b <;> rfl
 
 /-- **The modulus generator is a strict PPT program** in `n`, given in unary. -/
 theorem isPPTOn_genModulus :
     Probability.IsPPTOn encUnary (encSilentOption (encProd encNat (encProd encNat encNat)))
       genModulus := by
-  have := computableInPolyTime_combine
-  have hcombine : ComputableInPolyTime
-      (fun x : (ℕ × Option ℕ) × Option ℕ => x.1.2.bind fun p => x.2.map fun q => (p * q, p, q))
-      (encProd (encProd encUnary (encSilentOption encNat)) (encSilentOption encNat))
-      (encSilentOption (encProd encNat (encProd encNat encNat))) := by polytime
-  have hsecond : Probability.IsPPTOn (encProd encUnary (encSilentOption encNat))
-      (encSilentOption (encProd encNat (encProd encNat encNat))) fun x : ℕ × Option ℕ =>
-        (fun second => x.2.bind fun p => second.map fun q => (p * q, p, q)) <$> randomPrime x.1 :=
-    (isPPTOn_randomPrime.preprocess (prepare := fun x : ℕ × Option ℕ => x.1)
-      (by fun_prop)).map_with
-      (f := fun x second => x.2.bind fun p => second.map fun q => (p * q, p, q)) hcombine
-  refine (isPPTOn_randomPrime.bind_with (second := fun n first =>
-    (fun second => first.bind fun p => second.map fun q => (p * q, p, q)) <$> randomPrime n)
-    hsecond).congr fun n => ?_
-  simp only [genModulus, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure]
-  rfl
+  realize_ppt [genModulus]
 
 end Cslib.Crypto

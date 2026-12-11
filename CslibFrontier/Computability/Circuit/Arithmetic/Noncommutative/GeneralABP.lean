@@ -109,7 +109,7 @@ structure NoncommAffineForm (K X : Type*) where
   algebraMap K (FreeAlgebra K X) l.const + ∑ x, l.linear x • ι K x
 
 /-- The coefficient of a word beginning with `x` in an affine form times `q`. -/
-private theorem coeff_of_mul_value_mul [CommSemiring K] [Fintype X] (l : NoncommAffineForm K X)
+theorem coeff_of_mul_value_mul [CommSemiring K] [Fintype X] (l : NoncommAffineForm K X)
     (q : FreeAlgebra K X) (x : X) (w : FreeMonoid X) :
     coeff (FreeMonoid.of x * w) (l.value * q) =
       l.const * coeff (FreeMonoid.of x * w) q + l.linear x * coeff w q := by

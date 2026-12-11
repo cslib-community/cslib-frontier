@@ -30,6 +30,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.B
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Basic
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryComparison
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
@@ -46,6 +47,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Input
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.LookupRun
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Space
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.Nat.Size
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -280,8 +282,8 @@ private theorem repeatPow2_inO (k : ℕ) :
   induction k with
   | zero =>
     exact (ComputableInO.of_eq (encIn := encBits) (encMid := encBits) fun _ => rfl).mono 1
-      (fun _ => by simp only [encBits_apply]; omega)
-      (fun _ => by simp only [encBits_apply]; omega)
+      (fun _ => by enc_len)
+      (fun _ => by enc_len)
   | succ k ih =>
     exact (ih.bitsAppend' ih).mono 4 (fun _ => by omega) (fun _ => by omega)
 
@@ -420,8 +422,8 @@ private lemma parityBits_cons_cons (start b₁ b₂ : Bool) (w : List Bool) :
 private lemma parityBits_inO (start : Bool) :
     ComputableInO (parityBits start) encBits encBits (fun w => w.length) (fun w => w.length) :=
   ((ComputableInDegree.of_transducer (parityBitsT start) fun _ => rfl).inO_one).mono 1
-    (fun _ => by simp only [encBits_apply]; omega)
-    (fun _ => by simp only [encBits_apply]; omega)
+    (fun _ => by enc_len)
+    (fun _ => by enc_len)
 
 private lemma alternation_singleBits_block (q : Bool) (L : ℕ) (P : List Bool → Prop) :
     Alternation true (List.replicate (2 * L) 1) (fun z => P (parityBits q z)) ↔
@@ -593,8 +595,7 @@ theorem SigmaKTIME_id_subset_ATIME {k : ℕ} :
       (fun a => by simp only [id_eq]; omega)
       (fun a z hz => by
         obtain rfl := List.length_eq_zero_iff.mp hz
-        simp only [length_encProd, encBits_apply, List.length_nil, id_eq]
-        omega)
+        enc_len [id_eq])
   · rintro A hA
     obtain ⟨V, c, hV, hA⟩ := (mem_SigmaKTIME_iff hk).mp hA
     let L_blk (a : α) : ℕ := c * (enc a).length + c
@@ -632,8 +633,7 @@ theorem SigmaKTIME_id_subset_ATIME {k : ℕ} :
       simp only [id_eq]
       omega
     · have := hL_bound a
-      simp only [length_encProd, encBits_apply, hz, id_eq]
-      omega
+      enc_len [hz, id_eq]
 
 /-! ### Part 3: Strictly linear single-step simulator via `ComputableInO.natToUnary` -/
 
@@ -678,10 +678,7 @@ private lemma fastInputSymbol_inO :
     all_goals
       have h1 : (encNat (p.1.length + 1)).length ≤ p.1.length + 1 :=
         length_encNat_eq_size _ ▸ Nat.size_le.mpr Nat.lt_two_pow_self
-      have hp := length_encProd (enc₁ := encNat) (enc₂ := encNat) (p.2, p.1.length + 1)
-      have he := length_encProd (enc₁ := encBits) (enc₂ := encNat) p
-      dsimp only [encBits_apply] at hp he ⊢
-      omega
+      enc_len
   have hidx : ComputableInO (fun p : List Bool × ℕ =>
       if p.2 ≤ p.1.length + 1 then p.2 else p.1.length + 1) (encProd encBits encNat) encNat
       (fun p => (encProd encBits encNat p).length)
@@ -697,10 +694,7 @@ private lemma fastInputSymbol_inO :
     all_goals
       have h1 : (if p.2 ≤ p.1.length + 1 then p.2 else p.1.length + 1) ≤ p.1.length + 1 := by
         split_ifs <;> omega
-      have h2 : p.1.length ≤ (encProd encBits encNat p).length := by
-        simp only [length_encProd, encBits_apply]
-        omega
-      omega
+      enc_len
   have hidx_bits : ComputableInO (fun p : List Bool × ℕ =>
       encUnary (if p.2 ≤ p.1.length + 1 then p.2 else p.1.length + 1)) (encProd encBits encNat)
       encBits (fun p => (encProd encBits encNat p).length)
@@ -768,27 +762,42 @@ private def nepEval (rStep : List Bool × List Bool → List Bool) :
     if R.tail.isEmpty then true
     else nepEval rStep d clk x (R.headD []) (R.tail.headD []) L rest
 
+/-- Six-field input `(clk, input, lo, hi, blockLen, witness)` to `nepEval`. -/
+private structure NepEvalInput where
+  /-- Clock bit string. -/
+  clk : List Bool
+  /-- Machine input bit string. -/
+  input : List Bool
+  /-- Lower endpoint configuration encoding. -/
+  lo : List Bool
+  /-- Upper endpoint configuration encoding. -/
+  hi : List Bool
+  /-- Unary block length `L`. -/
+  blockLen : ℕ
+  /-- Remaining witness tape. -/
+  witness : List Bool
+
+private enc_structure encNepEvalInput : NepEvalInput where
+  clk : encBits,
+  input : encBits,
+  lo : encBits,
+  hi : encBits,
+  blockLen : encUnary,
+  witness : encBits
+
 private lemma nepEval_inO (rStep : List Bool × List Bool → List Bool)
     (hrStep : ComputableInO rStep (encProd encBits encBits) encBits
       (fun p => (encProd encBits encBits p).length)
       (fun p => (encProd encBits encBits p).length)) (d : ℕ) :
-    ComputableInO (fun q : List Bool × (List Bool × (List Bool × (List Bool × (ℕ × List Bool)))) =>
-        nepEval rStep d q.1 q.2.1 q.2.2.1 q.2.2.2.1 q.2.2.2.2.1 q.2.2.2.2.2)
-      (encProd encBits (encProd encBits (encProd encBits (encProd encBits
-        (encProd encUnary encBits))))) encBool
-      (fun q => (encProd encBits (encProd encBits (encProd encBits (encProd encBits
-        (encProd encUnary encBits)))) q).length)
-      (fun q => (encProd encBits (encProd encBits (encProd encBits (encProd encBits
-        (encProd encUnary encBits)))) q).length) := by
-  let eQ := encProd encBits (encProd encBits (encProd encBits (encProd encBits
-    (encProd encUnary encBits))))
-  have hclk := ComputableInO.fst encBits (encProd encBits (encProd encBits (encProd encBits
-    (encProd encUnary encBits))))
-  have hr1 := ComputableInO.snd encBits (encProd encBits (encProd encBits (encProd encBits
-    (encProd encUnary encBits))))
-  have hx := hr1.fst'
-  have hwlo := hr1.snd'.fst'
-  have hwhi := hr1.snd'.snd'.fst'
+    ComputableInO
+      (fun q : NepEvalInput => nepEval rStep d q.clk q.input q.lo q.hi q.blockLen q.witness)
+      encNepEvalInput encBool
+      (fun q => (encNepEvalInput q).length)
+      (fun q => (encNepEvalInput q).length) := by
+  have hclk := encNepEvalInput_clk_inO
+  have hx := encNepEvalInput_input_inO
+  have hwlo := encNepEvalInput_lo_inO
+  have hwhi := encNepEvalInput_hi_inO
   induction d with
   | zero =>
     have heq0 := linPair bitsEq_inO hwhi hwlo
@@ -796,25 +805,23 @@ private lemma nepEval_inO (rStep : List Bool × List Bool → List Bool)
     have heq1 := linPair bitsEq_inO (linPair hrStep hclk hin) hwhi
     exact (heq0.or' heq1).mono 2 (fun _ => by omega) (fun _ => by omega)
   | succ d ih =>
-    have hL := hr1.snd'.snd'.snd'.fst'
-    have hw := hr1.snd'.snd'.snd'.snd'
-    have h2L : ComputableInO (fun q : List Bool × (List Bool × (List Bool × (List Bool ×
-        (ℕ × List Bool)))) => 2 * q.2.2.2.2.1) eQ encUnary
-        (fun q => (eQ q).length) (fun q => (eQ q).length) :=
-      (hL.append hL (encOut := encUnary) (g := fun q => 2 * q.2.2.2.2.1) fun q => by
+    have hL := encNepEvalInput_blockLen_inO
+    have hw := encNepEvalInput_witness_inO
+    have h2L : ComputableInO (fun q : NepEvalInput => 2 * q.blockLen) encNepEvalInput encUnary
+        (fun q => (encNepEvalInput q).length) (fun q => (encNepEvalInput q).length) :=
+      (hL.append hL (encOut := encUnary) (g := fun q => 2 * q.blockLen) fun q => by
         simp only [encUnary_apply, ← List.replicate_add]
         exact congrArg (List.replicate · true) (by ring)).mono 4
-        (fun _ => by dsimp only [eQ]; omega) (fun _ => by dsimp only [eQ]; omega)
+        (fun _ => by omega) (fun _ => by omega)
     have hu := linPair ComputableInDegree.bitsTake.inO_one hw hL
     have hv := linPair ComputableInDegree.bitsTake.inO_one
       (linPair ComputableInDegree.bitsDrop.inO_one hw hL) hL
     have hrest := linPair ComputableInDegree.bitsDrop.inO_one hw h2L
     have hE := computableInDegree_frames.inO_one.comp_linear hu.undelimit'
     have hwhi_sing := linPair (ComputableInO.cons' (enc := encBits)) hwhi
-      (ComputableInO.const (encIn := eQ) (encMid := encList encBits) [])
-    have hE_app := (hE.listAppend' hwhi_sing).mono (T' := fun q => (eQ q).length)
-      (S' := fun q => (eQ q).length) 2 (fun _ => by dsimp only [eQ]; omega)
-      (fun _ => by dsimp only [eQ]; omega)
+      (ComputableInO.const (encIn := encNepEvalInput) (encMid := encList encBits) [])
+    have hE_app := (hE.listAppend' hwhi_sing).mono (T' := fun q => (encNepEvalInput q).length)
+      (S' := fun q => (encNepEvalInput q).length) 2 (fun _ => by omega) (fun _ => by omega)
     have hchain := linPair (ComputableInO.cons' (enc := encBits)) hwlo hE_app
     have hR := linPair (ComputableInDegree.dropUnary encBits).inO_one hchain
       (leadingTrues_inO.comp_linear hv)
@@ -822,20 +829,20 @@ private lemma nepEval_inO (rStep : List Bool × List Bool → List Bool)
     have hRt_empty := (ComputableInDegree.listIsEmpty encBits).inO_one.comp_linear hR_tail
     have hhead1 := (ComputableInO.headD' (enc := encBits) []).comp_linear hR
     have hhead2 := (ComputableInO.headD' (enc := encBits) []).comp_linear hR_tail
-    have hnext_arg : ComputableInO (fun q : List Bool × (List Bool × (List Bool × (List Bool ×
-        (ℕ × List Bool)))) =>
+    have hnext_arg : ComputableInO (fun q : NepEvalInput =>
         let R :=
-          (q.2.2.1 :: (frames (undelimit (q.2.2.2.2.2.take q.2.2.2.2.1)) ++ [q.2.2.2.1])).drop
-          (leadingTrues ((q.2.2.2.2.2.drop q.2.2.2.2.1).take q.2.2.2.2.1))
-        (q.1, (q.2.1, (R.headD [], (R.tail.headD [], (q.2.2.2.2.1,
-          q.2.2.2.2.2.drop (2 * q.2.2.2.2.1))))))) eQ eQ
-        (fun q => (eQ q).length) (fun q => (eQ q).length) :=
-      (hclk.prod (hx.prod (hhead1.prod (hhead2.prod (hL.prod hrest))))).mono 8
-        (fun _ => by dsimp only [eQ]; omega) (fun _ => by dsimp only [eQ]; omega)
+          (q.lo :: (frames (undelimit (q.witness.take q.blockLen)) ++ [q.hi])).drop
+          (leadingTrues ((q.witness.drop q.blockLen).take q.blockLen))
+        NepEvalInput.mk q.clk q.input (R.headD []) (R.tail.headD []) q.blockLen
+          (q.witness.drop (2 * q.blockLen))) encNepEvalInput encNepEvalInput
+        (fun q => (encNepEvalInput q).length) (fun q => (encNepEvalInput q).length) :=
+      (encNepEvalInput_mk_inO hclk hx hhead1 hhead2 hL hrest).mono 8
+        (fun _ => by omega) (fun _ => by omega)
     have hrec := ih.comp_linear hnext_arg
-    have hall := hRt_empty.ite (ComputableInO.const (encIn := eQ) (encMid := encBool) true) hrec
-    exact (hall.of_enc_eq fun _ => rfl).mono 4 (fun _ => by dsimp only [eQ]; split_ifs <;> omega)
-      (fun _ => by dsimp only [eQ]; split_ifs <;> omega)
+    have hall := hRt_empty.ite
+      (ComputableInO.const (encIn := encNepEvalInput) (encMid := encBool) true) hrec
+    exact (hall.of_enc_eq fun _ => rfl).mono 4 (fun _ => by split_ifs <;> omega)
+      (fun _ => by split_ifs <;> omega)
 
 private lemma alternation_true_const (b : Bool) (n L : ℕ) :
     Alternation b (List.replicate n L) (fun _ => True) := by
@@ -1070,8 +1077,7 @@ private lemma nepEval_complete {d_desc : Desc} {rStep : List Bool × List Bool �
         eCfgOut ((stepOut d_desc (x.map eBit))^[ts j] (init d_desc, [])) := hchain_get j hj
     let u : List Bool := delimit E_bits ++ List.replicate (L - (2 * E_bits.length + 1)) false
     have hu_len : u.length = L := by
-      simp only [u, List.length_append, length_delimit, List.length_replicate]
-      omega
+      enc_len [u]
     have hframes_u : frames (undelimit u) = ws := by
       dsimp only [u, E_bits]
       rw [undelimit_delimit_append, frames_encList]
@@ -1170,7 +1176,7 @@ private lemma nepTopVerifier_inO (rStep : List Bool × List Bool → List Bool)
     (linAppend (ComputableInO.const (encIn := eP) (encMid := encBits) [true]) (linAppend hx hw))
   have hacc_chk := linPair bitsEq_inO hw_fin.dropDelimited'
     (ComputableInO.const (encIn := eP) (encMid := encBits) accBits)
-  have harg := (hclk.prod (hx.prod (hhead1.prod (hhead2.prod (hL.prod hrest))))).mono
+  have harg := (encNepEvalInput_mk_inO hclk hx hhead1 hhead2 hL hrest).mono
     (T' := fun p => (eP p).length) (S' := fun p => (eP p).length) 8
     (fun _ => by dsimp only [eP]; omega) (fun _ => by dsimp only [eP]; omega)
   have hrec := (nepEval_inO rStep hrStep D).comp_linear harg
@@ -1242,8 +1248,7 @@ private lemma nepTopVerifier_complete (d : Desc) (rStep : List Bool × List Bool
   let u₀ : List Bool := delimit w_fin ++ (delimit E₀_bits ++
     List.replicate (L - (2 * w_fin.length + 1 + (2 * E₀_bits.length + 1))) false)
   have hu₀_len : u₀.length = L := by
-    simp only [u₀, List.length_append, length_delimit, List.length_replicate]
-    omega
+    enc_len [u₀]
   have hu₀_fin : undelimit u₀ = w_fin := undelimit_delimit_append _ _
   have hu₀_E : frames (undelimit (dropDelimited u₀)) = ws₀ := by
     dsimp only [u₀, E₀_bits]
@@ -1566,8 +1571,7 @@ private lemma nep_rStep_honest_eq {d : Desc} {k_s c_step D L : ℕ} {Q_s : Type}
     simp only [length_encNat_eq_size] at h1 ⊢
     exact (Nat.pow_le_pow_left (by omega) 2).trans (size_succ_sq_le_linear (x.length + 1))
   have hcfg_le : (eCfg c.1).length ≤ L := by
-    simp only [eCfgOut, length_encProd] at hl
-    omega
+    enc_len [eCfgOut] at hl ⊢
   have htab := table_le d
   have hwtime := wTime_le_of_tapes_add_table_le d c.1 (fastInputSymbol (x, c.1.inputPos))
     (fastInputSymbol_eq x c.1.inputPos ▸ length_eSym_inputSymbol_le x c.1.inputPos)
@@ -1575,12 +1579,9 @@ private lemma nep_rStep_honest_eq {d : Desc} {k_s c_step D L : ℕ} {Q_s : Type}
   have hpair_pos : (encProd encBits encNat (x, c.1.inputPos)).length ≤ 3 * x.length + 3 := by
     have h1 : (encNat c.1.inputPos).length ≤ x.length + 1 :=
       (length_encNat_eq_size _ ▸ Nat.size_le.mpr Nat.lt_two_pow_self).trans hp_w
-    simp only [length_encProd, encBits_apply]
-    omega
+    enc_len
   have hpair_xc : (encProd encBits eCfgOut (x, c)).length ≤ 2 * x.length + 1 + L := by
-    rw [length_encProd (enc₁ := encBits) (enc₂ := eCfgOut)]
-    simp only [encBits_apply]
-    omega
+    enc_len at hl ⊢
   have htot_lt : (encProd encBits eCfgOut (x, c)).length + lookStepTime d fastInputSymbol
       (fun p => (encProd encBits encNat p).length) (fun p => (encProd encBits encNat p).length)
       (x, c) + 1 ≤

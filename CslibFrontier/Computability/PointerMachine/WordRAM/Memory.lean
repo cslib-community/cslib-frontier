@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.PointerMachine.Basic
 public import CslibFrontier.Computability.WordRAM.Defs
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Pointer-machine heaps in word memory
@@ -121,21 +122,16 @@ theorem ptrField_lt_stride (f : Fin L.ptrFields) : f.val < stride L :=
 theorem dataField_lt_stride (f : Fin L.dataFields) : L.ptrFields + f.val < stride L :=
   lt_of_lt_of_le (Nat.add_lt_add_left f.isLt _) (le_max_right _ _)
 
+attribute [local wram_arith] cellAddr nodeAddr
+
 /-- A cell of an allocated node precedes the first free address. -/
 theorem cellAddr_lt {a n i : ℕ} (ha : a < n) (hi : i < stride L) :
-    cellAddr L a i < nodeAddr L n := by
-  have h := Nat.mul_le_mul_left (stride L) (Nat.add_one_le_iff.mpr ha)
-  simp only [Nat.mul_add, Nat.mul_one] at h
-  unfold cellAddr nodeAddr
-  omega
+    cellAddr L a i < nodeAddr L n := by stride_omega
 
 /-- Different nodes and offsets designate different cells. -/
 theorem cellAddr_injective {a b i j : ℕ} (hi : i < stride L) (hj : j < stride L)
-    (h : cellAddr L a i = cellAddr L b j) : a = b ∧ i = j := by
-  rcases lt_trichotomy a b with hab | rfl | hba
-  · exact absurd h (ne_of_lt ((cellAddr_lt hab hi).trans_le (Nat.le_add_right _ _)))
-  · exact ⟨rfl, Nat.add_left_cancel h⟩
-  · exact absurd h.symm (ne_of_lt ((cellAddr_lt hba hj).trans_le (Nat.le_add_right _ _)))
+    (h : cellAddr L a i = cellAddr L b j) : a = b ∧ i = j :=
+  ⟨by stride_omega, by stride_omega⟩
 
 private theorem cellAddr_eq_iff {a b i j : ℕ} (hi : i < stride L) (hj : j < stride L) :
     cellAddr L a i = cellAddr L b j ↔ a = b ∧ i = j :=
@@ -197,9 +193,7 @@ theorem of_frame (hr : ∀ r : Fin (regCount L), r.val < L.ptrRegs + L.dataRegs 
 
 /-- Writing a temporary register leaves the represented state unchanged. -/
 theorem scratch (r : Fin (regCount L)) (hr : L.ptrRegs + L.dataRegs + 2 ≤ r.val) (v : ℕ) :
-    Repr e x (y.set r v) := h.of_frame (fun s hs => by
-      have hsr : s ≠ r := by intro hsr; subst r; omega
-      simp [Cslib.WordRAM.Data.set, Function.update_of_ne hsr]) rfl
+    Repr e x (y.set r v) := h.of_frame (fun s hs => by update_simp) rfl
 
 /-- A pointer-register update is one corresponding word-register update. -/
 theorem setPtr (r : Fin L.ptrRegs) (p : Pointer) :
@@ -208,34 +202,22 @@ theorem setPtr (r : Fin L.ptrRegs) (p : Pointer) :
     simp only [State.setPtr, Cslib.WordRAM.Data.set, Function.update_apply, Fin.ext_iff,
       ptrReg_val, h.ptr]
     split_ifs <;> rfl
-  data s := by
-    have hsr : dataReg L s ≠ ptrReg L r := by simp [Fin.ext_iff]; omega
-    simpa [State.setPtr, Cslib.WordRAM.Data.set, Function.update_of_ne hsr] using h.data s
-  free := by
-    have hr : freeReg L ≠ ptrReg L r := by simp [Fin.ext_iff]; omega
-    simpa [State.setPtr, Cslib.WordRAM.Data.set, Function.update_of_ne hr] using h.free
-  zero := by
-    have hr : zeroReg L ≠ ptrReg L r := by simp [Fin.ext_iff]; omega
-    simpa [State.setPtr, Cslib.WordRAM.Data.set, Function.update_of_ne hr] using h.zero
+  data s := by update_simp [State.setPtr, dataReg, ptrReg] using h.data s
+  free := by update_simp [State.setPtr, freeReg, ptrReg] using h.free
+  zero := by update_simp [State.setPtr, zeroReg, ptrReg] using h.zero
   heapPtr := h.heapPtr
   heapData := h.heapData
 
 /-- A data-register update is one corresponding word-register update. -/
 theorem setData (s : Fin L.dataRegs) (v : M.Value) :
     Repr e (x.setData s v) (y.set (dataReg L s) (e v)) where
-  ptr r := by
-    have hrs : ptrReg L r ≠ dataReg L s := by simp [Fin.ext_iff]; omega
-    simpa [State.setData, Cslib.WordRAM.Data.set, Function.update_of_ne hrs] using h.ptr r
+  ptr r := by update_simp [State.setData, ptrReg, dataReg] using h.ptr r
   data t := by
     simp only [State.setData, Cslib.WordRAM.Data.set, Function.update_apply, Fin.ext_iff,
       dataReg_val, Nat.add_left_cancel_iff, h.data]
     split_ifs <;> rfl
-  free := by
-    have hs : freeReg L ≠ dataReg L s := by simp [Fin.ext_iff]; omega
-    simpa [State.setData, Cslib.WordRAM.Data.set, Function.update_of_ne hs] using h.free
-  zero := by
-    have hs : zeroReg L ≠ dataReg L s := by simp [Fin.ext_iff]; omega
-    simpa [State.setData, Cslib.WordRAM.Data.set, Function.update_of_ne hs] using h.zero
+  free := by update_simp [State.setData, freeReg, dataReg] using h.free
+  zero := by update_simp [State.setData, zeroReg, dataReg] using h.zero
   heapPtr := h.heapPtr
   heapData := h.heapData
 

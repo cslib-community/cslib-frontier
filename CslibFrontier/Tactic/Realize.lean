@@ -139,9 +139,8 @@ are tried in context order; the remaining rule selection follows the client synt
 searching for bounds. An unsupported form is reported with its subterm.
 
 `realize [certificate₁, …] using I₁, …` then proves the loop domains, in order, from
-invariants `Iᵢ j a s` indexed by the number of iterations done (`realize_using`): an `iterate`
-domain by `iterationSafe_of_invariant`, a `randIterate` reached-state domain by
-`forall_reached_of_inv`, leaving the invariant at the start and its preservation.
+invariants `Iᵢ j a s` indexed by the number of iterations done (`realize_using`). The rule
+`iterationSafe_of_invariant` leaves initialization and preservation obligations.
 
 `realize [certificate₁, …]` first adds the supplied proof terms as local facts in list order,
 then runs the same tactic. Existing local certificates retain priority. Scalar theorem parameters
@@ -1001,7 +1000,7 @@ def replyState (m s : Expr) : MetaM (Expr × Expr) := do
     ← mkAppM ``StateTransitionSpec.clientState #[spec, s, m])
 
 /-- The result type of a memory client. -/
-private def resultType (body : Expr) : MetaM Expr := do
+def resultType (body : Expr) : MetaM Expr := do
   let ty ← whnfR (← inferType body)
   unless ty.isAppOfArity ``PFunctor.FreeM 2 do
     throwError "realize: expected a memory client, got{indentExpr body}\nof type{indentExpr ty}"
@@ -1675,22 +1674,22 @@ def matchMethodCall (certArgs : Array Expr) (body : Expr) : MetaM (Option Expr) 
       tryWithArg (← vecOf mvars) true
   return none
 
-/-- Collect local hypotheses whose types match `ctx.comb.cert` in `ctx.basis`. -/
-private def localCerts (ctx : Ctx) : MetaM (Array (Expr × Array Expr)) := do
+/-- Collect local hypotheses whose types match a realization judgment in the given basis. -/
+def localCerts (cert : Name) (arity : Nat) (basis : Expr) : MetaM (Array (Expr × Array Expr)) := do
   let mut out := #[]
   for decl in ← getLCtx do
     if decl.isImplementationDetail then continue
     let ty ← whnfR (← instantiateMVars decl.type)
-    unless ty.isAppOfArity ctx.comb.cert 10 do continue
+    unless ty.isAppOfArity cert arity do continue
     let args := ty.getAppArgs
-    if ← withNewMCtxDepth (withReducible (isDefEq args[4]! ctx.basis)) then
+    if ← withNewMCtxDepth (withReducible (isDefEq args[4]! basis)) then
       out := out.push (decl.toExpr, args)
   return out
 
 /-- Check whether `cand` matches any local method certificate in the active judgment and basis,
 without modifying metavariable state. -/
 private def matchesLocalCert (ctx : Ctx) (cand : Expr) : MetaM Bool := do
-  (← localCerts ctx).anyM fun (_, args) =>
+  (← localCerts ctx.comb.cert 10 ctx.basis).anyM fun (_, args) =>
     withNewMCtxDepth do return (← matchMethodCall args cand).isSome
 
 /-- Build a certificate for a call wired to the given live-word positions. -/
@@ -1812,7 +1811,7 @@ private def tryRealizeCall (ctx : Ctx) (env : Env) (d : Expr) (atoms : Array Exp
     (body : Expr) (output? : Option Expr)
     (stage : Env → Expr → Array Expr → Expr → Expr → TermElabM Out) :
     TermElabM (Option Out) := do
-  for (certExpr, args) in ← localCerts ctx do
+  for (certExpr, args) in ← localCerts ctx.comb.cert 10 ctx.basis do
     if let some out ← tryBacktrack? (do
       let some arg ← matchMethodCall args body | return none
       discard <| checkOutput ctx.comb certExpr output?
@@ -1977,6 +1976,17 @@ private def pushMap? (M lhs f mR : Expr) : MetaM (Option Expr) := do
     let some (_, lhs', _) := (← inferType eq).eq? | throwError "realize: internal error"
     return some (← mkExpectedTypeHint eq (← mkEq lhs' (← mapOf fg x)))
   return none
+
+/-- Express a continuation over the entry environment paired with the first client's answer. -/
+def bindContinuation (env : Env) (d f α encoding : Expr) : MetaM (Env × Expr) := do
+  let l ← encodingWidth encoding
+  let env' ← extend env α encoding l
+  let fd ← mkLambdaFVars #[d] f
+  let q ← withLocalDeclD `x env'.ty fun x => do
+    let x1 ← mkAppM ``Prod.fst #[x]
+    let x2 ← mkAppM ``Prod.snd #[x]
+    mkLambdaFVars #[x] (fd.beta #[x1, x2]).headBeta
+  return (env', q)
 
 mutual
 
@@ -2608,13 +2618,7 @@ private partial def realizeBind (ctx : Ctx) (env : Env) (d m f : Expr) (output? 
     TermElabM Out := do
   let α ← resultType m
   let hP ← realizeProg ctx env (← mkLambdaFVars #[d] m) none
-  let l ← encodingWidth hP.output
-  let env' ← extend env α hP.output l
-  let fd ← mkLambdaFVars #[d] f
-  let q ← withLocalDeclD `x env'.ty fun x => do
-    let x1 ← mkAppM ``Prod.fst #[x]
-    let x2 ← mkAppM ``Prod.snd #[x]
-    mkLambdaFVars #[x] (fd.beta #[x1, x2]).headBeta
+  let (env', q) ← bindContinuation env d f α hP.output
   let hQ ← realizeProg ctx env' q output?
   -- the reply and next memory in the client's terms, so that the domain is stated in them
   let (reply, next) ← withLocalDeclD `s (mkConst ``Memory.State) fun s => do
@@ -2693,17 +2697,32 @@ def projNf (e : Expr) : MetaM Expr := do
     return .continue)
   etaContractStructures (← reduceProjections (← Core.betaReduce e))
 
+/-- Share goals with identical types in the same local context. -/
+def dedupDomainGoals (gs : List MVarId) : MetaM (Array MVarId) := do
+  let mut kept : Array MVarId := #[]
+  for g in gs do
+    let t ← instantiateMVars (← g.getType)
+    let lctx := (← g.getDecl).lctx
+    let dup? ← kept.findM? fun g' => do
+      return (← g'.getDecl).lctx.getFVarIds == lctx.getFVarIds &&
+        (← instantiateMVars (← g'.getType)) == t
+    match dup? with
+    | some g' => g.assign (mkMVar g')
+    | none => kept := kept.push g
+  return kept
+
+/-- Normalize an entry expression according to the named-projection option. -/
+def normalizeEntryExpr (e : Expr) : MetaM Expr := do
+  if ← realizeOption realize.namedProjections then projNf e else Core.betaReduce e
+
 /-- Present an entry obligation in the same source context as its domain and work budget. -/
-private def entryGoal (g : MVarId) (historyName? : Option Name) : MetaM MVarId := do
+def entryGoal (g : MVarId) (historyName? : Option Name) : MetaM MVarId := do
   let (xs, g) ← g.introN 7 [`w, `d, `s, `hwords, `hmem, historyName?.getD `hv, `h]
   let g ← if historyName?.isSome then pure g else g.clear xs[5]!
   g.withContext do
-    let named ← realizeOption realize.namedProjections
-    let norm (e : Expr) : MetaM Expr := do
-      if named then projNf e else Core.betaReduce e
-    let g ← g.replaceTargetDefEq (← norm (← g.getType))
+    let g ← g.replaceTargetDefEq (← normalizeEntryExpr (← g.getType))
     let hdecl := (← getLCtx).lastDecl.get!
-    g.replaceLocalDeclDefEq hdecl.fvarId (← norm hdecl.type)
+    g.replaceLocalDeclDefEq hdecl.fvarId (← normalizeEntryExpr hdecl.type)
 
 /-- Close a goal that mentions no local hypothesis or variable by `decide`, when it reduces. -/
 def closeNumeral (g : MVarId) : MetaM Bool := do
@@ -2814,17 +2833,7 @@ def elabRealize (comb : Combinators) (historyName? : Option Name := none) :
     if numerals then if ← liftMetaM (closeNumeral g) then return false
     if fromDomain then if ← liftMetaM (closeFromDomain g) then return false
     return true
-  -- A condition repeated in the same local context is proved once.
-  let mut kept : Array MVarId := #[]
-  for g in gs do
-    let t ← instantiateMVars (← g.getType)
-    let lctx := (← g.getDecl).lctx
-    let dup? ← kept.findM? fun g' => do
-      return (← g'.getDecl).lctx.getFVarIds == lctx.getFVarIds &&
-        (← instantiateMVars (← g'.getType)) == t
-    match dup? with
-    | some g' => g.assign (mkMVar g')
-    | none => kept := kept.push g
+  let kept ← dedupDomainGoals gs
   setGoals (kept.toList ++ workGoals)
 
 end Cslib.Tactic.Realize
@@ -2857,11 +2866,8 @@ macro_rules
     return script
 
 /-- `realize_using I₁, …` proves loop domains left by `realize` from invariants indexed by the
-number of iterations done: for each `Iᵢ` in turn, the first remaining goal that is the domain of
-a `randIterate` loop (`∀ j < n, ∀ b s', (b, s') ∈ (run (randIterate …) s).support → P b s'`) or
-of an `iterate` loop (`iterationSafe body safe w d n a s`) is reduced by
-`forall_reached_of_inv Iᵢ` (respectively `iterationSafe_of_invariant Iᵢ`) to the invariant at the
-start, its preservation by the body, and (for `randIterate`) the domain from the invariant. -/
+number of iterations done. Each `iterationSafe` goal is reduced to initialization and preservation
+by `iterationSafe_of_invariant`. -/
 scoped syntax "realize_using " term,+ : tactic
 
 open Lean Elab Tactic in
@@ -2883,11 +2889,6 @@ elab_rules : tactic
             if ex.isInterrupt then throw ex
             saved.restore
             return false
-        -- by name: `RandomValid` is imported by the randomized entry, not here
-        let reached := mkIdent `Cslib.WordRAM.Realization.forall_reached_of_inv
-        if ← attempt (evalTactic (← `(tactic| refine $reached $inv _ ?_ ?_ ?_))) then
-          done := true
-          break
         if (← instantiateMVars (← g.getType)).isAppOf ``Cslib.WordRAM.Realization.iterationSafe then
           if ← attempt (evalTactic (← `(tactic|
               refine Cslib.WordRAM.Realization.iterationSafe_of_invariant $inv ?_ ?_))) then

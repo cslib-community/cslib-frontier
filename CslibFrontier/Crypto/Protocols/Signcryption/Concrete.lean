@@ -14,6 +14,7 @@ import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Concrete completeness-failure and two-fork discrete-log bounds for Zheng signcryption
@@ -176,12 +177,8 @@ private theorem succProbability_completeFail_le (q : ℕ) [NeZero q]
     by_contra hnot
     rw [not_or] at hnot
     exact Bool.false_ne_true ((hok k xA hnot.1 hnot.2).symm.trans hxA)
-  have hcast : ((2 * (q : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) = (q : ℝ≥0∞)⁻¹ + (q : ℝ≥0∞)⁻¹ := by
-    rw [ENNReal.coe_mul, ENNReal.coe_ofNat, two_mul,
-      ENNReal.coe_inv (Nat.cast_ne_zero.mpr (NeZero.ne q)), ENNReal.coe_natCast]
-  have h2 := (hle.trans (uniform_pred_le_two_inv q bad)).trans_eq hcast.symm
-  unfold Experiment.succProbability Game.succProbability
-  exact (ENNReal.toNNReal_mono ENNReal.coe_ne_top h2).trans_eq (ENNReal.toNNReal_coe _)
+  ennreal_to_nnreal [Experiment.succProbability, Game.succProbability, two_mul] using
+    hle.trans (uniform_pred_le_two_inv q bad)
 
 /-- Unconditional `2 * q⁻¹` completeness-failure bound for `SDSS1` over uniform `(k, xA)`. -/
 theorem succProbability_sdss1CompleteFailExperiment_le {q : ℕ} [Fact q.Prime] {G M : Type}
