@@ -138,6 +138,14 @@ Yehuda Afek, Hagit Attiya, Danny Dolev, Eli Gafni, Michael Merritt and Nir Shavi
 *Journal of the ACM* 40(4), 873–890, 1993. https://doi.org/10.1145/153724.153741 ; author-hosted copy https://people.csail.mit.edu/shanir/publications/AADGMS.pdf . Inspected the 21-page author-hosted PDF (SHA-256 `bdeef5d024d12b97bc148efcb999234e04785b9e57de90e1df04ded6c1078459`; journal pagination taken from the bibliographic record) on 2026-11-22 UTC: Section 2.1 (pp. 4–5, Figure 1 on p. 4 and Definition 1 on p. 5 for the canonical single-writer atomic snapshot specification) and Section 3 with Section 3.1 (pp. 7–10, Figure 3 on p. 8 for the unbounded sequence-numbered single-writer `scan`/`update` algorithm with embedded scan and twice-moved view borrowing, Lemmas 3.1 and 3.2 on p. 9, and Lemmas 3.3 and 3.4 and Theorem 1 on p. 10).
 Cited by [SetAgreement/AtomicSnapshot.lean](../CslibFrontier/Computability/Distributed/SetAgreement/AtomicSnapshot.lean), which models each single-register read of `collect` as an individual atomic transition along `ScanOrder P`, fuses `scan_i`'s final local decision (`finishScan`) with `.doneScan` and `update_i`'s atomic register write (`readyToWrite`) with `.doneUpdate` (whereas Figure 1 separates internal `Scan_i`/`Update_i(d)` from external `ScanReturn_i`/`UpdateReturn_i`), and proves Herlihy–Wing linearizability (`unbounded_snapshotLinearizable_of_reachable`) and `O(n²)` wait-free step and shared-register operation bounds as an unbounded-register step toward [#7504](https://github.com/cslib-community/cslib-frontier/issues/7504); Section 4 (bounded single-writer registers, pp. 10–13) and Section 5 (bounded multi-writer registers, pp. 13–16) remain open in [#7504](https://github.com/cslib-community/cslib-frontier/issues/7504).
 
+<a id="afk2022"></a>
+## afk2022
+
+Thomas Attema, Serge Fehr, and Michael Klooß.
+"Fiat–Shamir Transformation of Multi-Round Interactive Proofs."
+*Theory of Cryptography — TCC 2022, Part I*, LNCS, 113–142, Springer, 2022 (bibliography key `AFK2022`). https://doi.org/10.1007/978-3-031-22318-1_5 . Bibliographic metadata only (`references.bib`); the raw PDF of TCC 2022 was not inspected locally and no internal theorem numbers or page locators are attributed here.
+Cited in [Defs.lean](../CslibFrontier/Crypto/Protocols/TreeSpecialSound/Defs.lean) and [Extractor.lean](../CslibFrontier/Crypto/Protocols/TreeSpecialSound/Extractor.lean) for multi-round `(k_1, ..., k_μ)` tree special soundness, the 1-round `k`-forking bound, the without-replacement recursive tree-finder `treeExtract`, and its deterministic presampling coupling `detExtract`.
+
 <a id="aggarwal26"></a>
 ## aggarwal26
 

@@ -741,6 +741,7 @@ public import CslibFrontier.Computability.Pebbling.Descending
 public import CslibFrontier.Foundations.Probability.Gaussian.NoiseSmooth
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GuessSize
 public import CslibFrontier.Probability.BitString.List
+public import CslibFrontier.Crypto.Protocols.TreeSpecialSound.Defs
 public import CslibFrontier.Foundations.LinearAlgebra.AffineSolutionSampling
 public import CslibFrontier.Crypto.Computational.Stretch.Quantitative
 public import CslibFrontier.Computability.Complexity.Classes.PP.Oracle.Space
@@ -2244,6 +2245,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Permanent.Matching
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.GenPebbleGame
 public import CslibFrontier.Logics.FirstOrder.Encoding.PolyTime
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.PL
+public import CslibFrontier.Crypto.Protocols.TreeSpecialSound.Extractor
 public import CslibFrontier.Foundations.Data.Nat.Fields
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSAT
 public import CslibFrontier.Algorithms.Lean.Query.Select.MinMax.Basic
