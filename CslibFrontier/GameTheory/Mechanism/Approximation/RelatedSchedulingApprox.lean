@@ -108,9 +108,9 @@ No machine-model running-time claim is made in this module (the polynomial-time 
   game-theoretic and ex-post `2`-approximation core).
 * `relatedMakespan_greedyRoundAlloc_le`, `not_isAntitoneWork_greedyRoundWork`: **Exercise 12.3**
   ([Lavi2007], p. 328).
-* `aasWork_isAntitoneWork`, `aasWork_hasIntegrableTail`, `relatedMakespan_aasAlloc_le`,
-  `aasMechanism_isDSIC`, `aasMechanism_isIR`: **Lemma 12.10** and **Theorem 12.11** ([Lavi2007],
-  pp. 308–309; deterministic DSIC, IR `5`-approximation core).
+* `aasWork_isAntitoneWork`, `aasWork_hasIntegrableTail`, `relatedMakespan_aasAlloc_le_makespanLBOf`,
+  `relatedMakespan_aasAlloc_le`, `aasMechanism_isDSIC`, `aasMechanism_isIR`: **Lemma 12.10** and
+  **Theorem 12.11** ([Lavi2007], pp. 308–309; deterministic DSIC, IR `5`-approximation core).
 
 ## References
 
@@ -237,6 +237,72 @@ private theorem descOrderEquiv_symm_val (f : α → ℝ) (x : α) :
       exact hle.lt_of_ne fun h => hne ((descOrderEquiv f).symm.injective h)
   rw [← Fin.card_Iio, ← Finset.card_image_of_injective _ (descOrderEquiv f).injective, himg]
 
+/-- Strict tie-breaking for `descOrderEquiv`: if two ranks `i < j` have equal score, the
+earlier rank holds the strictly smaller element in `LinearOrder α`. -/
+theorem descOrderEquiv_lt_of_eq (f : α → ℝ) {i j : Fin (Fintype.card α)} (hij : i < j)
+    (heq : f (descOrderEquiv f i) = f (descOrderEquiv f j)) :
+    descOrderEquiv f i < descOrderEquiv f j := by
+  rcases descRel_of_le f hij.le with hlt | ⟨_, hle⟩
+  · exact absurd heq hlt.ne'
+  · exact hle.lt_of_ne fun h => hij.ne ((descOrderEquiv f).injective h)
+
+/-- Characterization of `descOrderEquiv f`: it is the unique equivalence
+`e : Fin (Fintype.card α) ≃ α` sorting `f ∘ e` antitonely and breaking equal-score ties in
+increasing `LinearOrder α` order. -/
+theorem descOrderEquiv_eq_iff (f : α → ℝ) (e : Fin (Fintype.card α) ≃ α) :
+    descOrderEquiv f = e ↔
+      Antitone (f ∘ e) ∧
+        ∀ i j : Fin (Fintype.card α), i < j → f (e i) = f (e j) → e i < e j := by
+  constructor
+  · rintro rfl
+    exact ⟨antitone_comp_descOrderEquiv f, fun _ _ hij heq => descOrderEquiv_lt_of_eq f hij heq⟩
+  · rintro ⟨hanti, htie⟩
+    classical
+    have hrel_iff : ∀ a b : α, descRel f a b ↔ e.symm a ≤ e.symm b := fun a b => by
+      constructor
+      · intro hrel
+        by_contra hlt
+        have hba : e.symm b < e.symm a := not_le.mp hlt
+        have hfa_le : f a ≤ f b := by
+          simpa only [Function.comp_apply, Equiv.apply_symm_apply] using hanti hba.le
+        rcases hrel with hgt | ⟨heq, hle⟩
+        · exact not_lt.mpr hfa_le hgt
+        · have hlt_ab := htie (e.symm b) (e.symm a) hba
+            (by simpa only [Equiv.apply_symm_apply] using heq)
+          simp only [Equiv.apply_symm_apply] at hlt_ab
+          exact not_lt.mpr hle hlt_ab
+      · intro hle
+        rcases hle.eq_or_lt with heq | hlt
+        · rw [e.symm.injective heq]
+          exact Or.inr ⟨rfl, le_rfl⟩
+        · have hfb_le : f b ≤ f a := by
+            simpa only [Function.comp_apply, Equiv.apply_symm_apply] using hanti hlt.le
+          rcases hfb_le.lt_or_eq with hgt | heq
+          · exact Or.inl hgt
+          · refine Or.inr ⟨heq, ?_⟩
+            simpa only [Equiv.apply_symm_apply] using
+              (htie (e.symm a) (e.symm b) hlt
+                (by simpa only [Equiv.apply_symm_apply] using heq.symm)).le
+    refine Equiv.ext fun i => ?_
+    have hcount : ∀ x : α, ((descOrderEquiv f).symm x).val = (e.symm x).val := fun x => by
+      rw [descOrderEquiv_symm_val, ← Fin.card_Iio (e.symm x),
+        ← Finset.card_image_of_injective _ e.injective]
+      refine congrArg Finset.card ?_
+      ext y
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_image, Finset.mem_Iio]
+      constructor
+      · rintro ⟨hrel, hne⟩
+        refine ⟨e.symm y, ?_, e.apply_symm_apply y⟩
+        exact ((hrel_iff y x).mp hrel).lt_of_ne fun h => hne (e.symm.injective h)
+      · rintro ⟨k, hk, rfl⟩
+        refine ⟨(hrel_iff (e k) x).mpr (by simpa only [Equiv.symm_apply_apply] using hk.le),
+          fun h => hk.ne ?_⟩
+        rw [← h, Equiv.symm_apply_apply]
+    have h1 := hcount (descOrderEquiv f i)
+    rw [Equiv.symm_apply_apply] at h1
+    have h2 : i = e.symm (descOrderEquiv f i) := Fin.ext h1
+    simpa only [Equiv.apply_symm_apply] using (congrArg e h2).symm
+
 /-- If `f : Fin k → ℝ` is already antitone, then `descOrderEquiv f` is the canonical identity
 `finCongr (Fintype.card_fin k)` (breaking equal-value ties in increasing index order). -/
 theorem descOrderEquiv_of_antitone {k : ℕ} {f : Fin k → ℝ} (hf : Antitone f) :
@@ -257,14 +323,18 @@ theorem descOrderEquiv_of_antitone {k : ℕ} {f : Fin k → ℝ} (hf : Antitone 
   rw [Equiv.symm_apply_apply] at h1
   simpa [finCongr] using h1.symm
 
-private theorem descOrderEquiv_zero_max [Nonempty α] (f : α → ℝ) (x : α) :
+/-- The top-ranked element `descOrderEquiv f ⟨0, Fintype.card_pos⟩` achieves the maximum value of
+`f` over `α`. -/
+theorem descOrderEquiv_zero_max [Nonempty α] (f : α → ℝ) (x : α) :
     f x ≤ f (descOrderEquiv f ⟨0, Fintype.card_pos⟩) := by
   have h0 : (⟨0, Fintype.card_pos⟩ : Fin (Fintype.card α)) ≤ (descOrderEquiv f).symm x :=
     Fin.zero_le _
   have := antitone_comp_descOrderEquiv f h0
   simpa only [Function.comp_apply, Equiv.apply_symm_apply] using this
 
-private theorem descOrderEquiv_zero_tie [Nonempty α] (f : α → ℝ) {x : α}
+/-- Any element attaining the maximum score of `f` has `LinearOrder α` index at least
+`descOrderEquiv f ⟨0, Fintype.card_pos⟩`. -/
+theorem descOrderEquiv_zero_tie [Nonempty α] (f : α → ℝ) {x : α}
     (hx : f x = f (descOrderEquiv f ⟨0, Fintype.card_pos⟩)) :
     descOrderEquiv f ⟨0, Fintype.card_pos⟩ ≤ x := by
   have hrel := descRel_of_le f
@@ -274,6 +344,20 @@ private theorem descOrderEquiv_zero_tie [Nonempty α] (f : α → ℝ) {x : α}
   rcases hrel with hlt | ⟨_, hle⟩
   · linarith
   · exact hle
+
+/-- Characterization of the top-ranked element `descOrderEquiv f ⟨0, Fintype.card_pos⟩`:
+it maximizes `f` over `α`, breaking ties in favor of the smallest element under
+`LinearOrder α`. -/
+theorem descOrderEquiv_zero_eq_iff [Nonempty α] (f : α → ℝ) (i₀ : α) :
+    descOrderEquiv f ⟨0, Fintype.card_pos⟩ = i₀ ↔
+      (∀ x, f x ≤ f i₀) ∧ (∀ x, f x = f i₀ → i₀ ≤ x) := by
+  constructor
+  · rintro rfl
+    exact ⟨descOrderEquiv_zero_max f, fun _ hx => descOrderEquiv_zero_tie f hx⟩
+  · rintro ⟨hmax, htie⟩
+    set k := descOrderEquiv f ⟨0, Fintype.card_pos⟩
+    have hfk : f k = f i₀ := le_antisymm (hmax k) (descOrderEquiv_zero_max f i₀)
+    exact le_antisymm (descOrderEquiv_zero_tie f hfk.symm) (htie k hfk)
 
 private theorem descOrderEquiv_le_of_le_comp_equiv {f g : α → ℝ} (τ : α ≃ α)
     (hfg : ∀ x, f x ≤ g (τ x)) (k : Fin (Fintype.card α)) :
@@ -408,7 +492,7 @@ variable {m n : ℕ}
   ∑ k : Fin n with k ≤ j, p k
 
 /-- Strict prefix sum of sorted job weights `∑_{k < j} p k`. -/
-private def jobBefore (p : Fin n → ℝ) (j : Fin n) : ℝ :=
+@[expose] def jobBefore (p : Fin n → ℝ) (j : Fin n) : ℝ :=
   ∑ k : Fin n with k < j, p k
 
 /-- Prefix sum of sorted machine speeds `∑_{l ≤ i} s l`. -/
@@ -774,16 +858,17 @@ private theorem sum_intervalOverlap_fin {k : ℕ} (L R : ℝ) (f : Fin k → ℝ
 /-- Work of sorted job `j` fractionally assigned to sorted machine `i` ([Lavi2007], Definition
 12.4, p. 306): the overlap length of job `j`'s interval `[jobBefore p j, jobPrefix p j]` with
 machine `i`'s capacity interval `[T_LB * speedBefore s i, T_LB * speedPrefix s i]`. -/
-noncomputable def fracJobWork [NeZero m] (p : Fin n → ℝ) (s : Fin m → ℝ)
+@[expose] noncomputable def fracJobWork [NeZero m] (p : Fin n → ℝ) (s : Fin m → ℝ)
     (j : Fin n) (i : Fin m) : ℝ :=
   let T := makespanLB p s
-  intervalOverlap (jobBefore p j) (jobPrefix p j) (T * speedBefore s i) (T * speedPrefix s i)
+  max 0 (min (jobPrefix p j) (T * speedPrefix s i) - max (jobBefore p j) (T * speedBefore s i))
 
 theorem fracJobWork_nonneg [NeZero m] (p : Fin n → ℝ) (s : Fin m → ℝ) (j : Fin n) (i : Fin m) :
     0 ≤ fracJobWork p s j i :=
   intervalOverlap_nonneg _ _ _ _
 
-private theorem fracJobWork_le [NeZero m] {p : Fin n → ℝ} (hp : ∀ j, 0 ≤ p j) (s : Fin m → ℝ)
+/-- Fractional work of sorted job `j` on any single machine cannot exceed `p j`. -/
+theorem fracJobWork_le [NeZero m] {p : Fin n → ℝ} (hp : ∀ j, 0 ≤ p j) (s : Fin m → ℝ)
     (j : Fin n) (i : Fin m) : fracJobWork p s j i ≤ p j := by
   simp only [fracJobWork, intervalOverlap]
   have h1 := jobPrefix_eq_jobBefore_add p j
@@ -878,7 +963,7 @@ theorem sum_fracJobWork_eq [NeZero m] {p : Fin n → ℝ} (hp : ∀ j, 0 ≤ p j
       ∑ i : Fin m, intervalOverlap (jobBefore p j) (jobPrefix p j)
         (∑ l : Fin m with l < i, T * s l) (∑ l : Fin m with l ≤ i, T * s l) :=
     Finset.sum_congr rfl fun i _ => by
-      simp only [fracJobWork, speedBefore, speedPrefix, Finset.mul_sum, T]
+      simp only [fracJobWork, intervalOverlap, speedBefore, speedPrefix, Finset.mul_sum, T]
   rw [hrew, sum_intervalOverlap_fin _ _ (fun l => T * s l) (fun l => mul_nonneg hT (hs l).le)]
   simp only [intervalOverlap, ← Finset.mul_sum]
   have hA0 : 0 ≤ jobBefore p j := jobBefore_nonneg hp j
@@ -1271,14 +1356,16 @@ variable {m n : ℕ}
 
 /-- The earliest sorted machine receiving positive fractional work from job `j` (or machine `0` if
 `p j = 0` or no such machine exists). -/
-private noncomputable def firstFracMachine [NeZero m] (p : Fin n → ℝ) (s : Fin m → ℝ)
+@[expose] noncomputable def firstFracMachine [NeZero m] (p : Fin n → ℝ) (s : Fin m → ℝ)
     (j : Fin n) : Fin m :=
   open Classical in
   if h : (Finset.univ.filter fun i : Fin m => 0 < fracJobWork p s j i).Nonempty then
     (Finset.univ.filter fun i : Fin m => 0 < fracJobWork p s j i).min' h
   else ⟨0, NeZero.pos m⟩
 
-private theorem firstFracMachine_spec [NeZero m] {p : Fin n → ℝ} (hp : ∀ j, 0 ≤ p j)
+/-- When `0 < p j`, `firstFracMachine p s j` receives positive fractional work and precedes every
+other sorted machine receiving positive fractional work from job `j`. -/
+theorem firstFracMachine_spec [NeZero m] {p : Fin n → ℝ} (hp : ∀ j, 0 ≤ p j)
     {s : Fin m → ℝ} (hs : ∀ i, 0 < s i) {j : Fin n} (hpj : 0 < p j) :
     0 < fracJobWork p s j (firstFracMachine p s j) ∧
       ∀ i : Fin m, 0 < fracJobWork p s j i → firstFracMachine p s j ≤ i := by
@@ -1297,15 +1384,32 @@ private theorem firstFracMachine_spec [NeZero m] {p : Fin n → ℝ} (hp : ∀ j
   exact ⟨(Finset.mem_filter.mp (Finset.min'_mem _ hne)).2,
     fun i hi => Finset.min'_le _ i (Finset.mem_filter.mpr ⟨Finset.mem_univ i, hi⟩)⟩
 
+/-- If sorted machine `i₀` is the earliest machine receiving positive fractional work from job `j`,
+then `firstFracMachine p s j = i₀`. -/
+theorem firstFracMachine_eq_of_pos [NeZero m] {p : Fin n → ℝ} {s : Fin m → ℝ} {j : Fin n}
+    {i₀ : Fin m} (hpos : 0 < fracJobWork p s j i₀)
+    (hprev : ∀ k : Fin m, k < i₀ → fracJobWork p s j k = 0) :
+    firstFracMachine p s j = i₀ := by
+  classical
+  have hne : (Finset.univ.filter fun i : Fin m => 0 < fracJobWork p s j i).Nonempty :=
+    ⟨i₀, Finset.mem_filter.mpr ⟨Finset.mem_univ i₀, hpos⟩⟩
+  simp only [firstFracMachine, hne, ↓reduceDIte]
+  refine le_antisymm
+    (Finset.min'_le _ i₀ (Finset.mem_filter.mpr ⟨Finset.mem_univ i₀, hpos⟩)) ?_
+  by_contra hlt
+  have hk := (Finset.mem_filter.mp (Finset.min'_mem _ hne)).2
+  rw [hprev _ (not_le.mp hlt)] at hk
+  exact lt_irrefl 0 hk
+
 /-- Fraction of job `j` placed on its first machine `firstFracMachine p s j` (`1` if `p j = 0`). -/
-private noncomputable def firstFracRatio [NeZero m] (p : Fin n → ℝ) (s : Fin m → ℝ)
+@[expose] noncomputable def firstFracRatio [NeZero m] (p : Fin n → ℝ) (s : Fin m → ℝ)
     (j : Fin n) : ℝ :=
   if p j = 0 then 1 else fracJobWork p s j (firstFracMachine p s j) / p j
 
 /-- Coupled threshold rounding on sorted jobs and machines ([Lavi2007], Definition 12.7, p. 307):
 for threshold `α ∈ [0, 1]`, job `j` goes to `i₀ = firstFracMachine p s j` if `α ≤ firstFracRatio`,
 and otherwise to `i₀ + 1` (which exists whenever `firstFracRatio < 1`). -/
-noncomputable def coupledRoundSorted [NeZero m] (p : Fin n → ℝ) (s : Fin m → ℝ)
+@[expose] noncomputable def coupledRoundSorted [NeZero m] (p : Fin n → ℝ) (s : Fin m → ℝ)
     (α : ℝ) (j : Fin n) : Fin m :=
   let i₀ := firstFracMachine p s j
   if α ≤ firstFracRatio p s j then i₀
@@ -1325,21 +1429,40 @@ private theorem fracJobWork_eq_zero_of_ne_pair [NeZero m] {p : Fin n → ℝ} (h
   have hle_val : (firstFracMachine p s j).val ≤ i.val := hle
   omega
 
-private theorem firstFracRatio_of_pos [NeZero m] {p : Fin n → ℝ} (s : Fin m → ℝ) {j : Fin n}
+/-- Simplified formula for `firstFracRatio p s j` when `0 < p j`. -/
+theorem firstFracRatio_of_pos [NeZero m] {p : Fin n → ℝ} (s : Fin m → ℝ) {j : Fin n}
     (hpj : 0 < p j) :
     firstFracRatio p s j = fracJobWork p s j (firstFracMachine p s j) / p j := by
   simp only [firstFracRatio, hpj.ne', ↓reduceIte]
 
-private theorem firstFracRatio_mem_Ioc [NeZero m] {p : Fin n → ℝ} (hp : ∀ j, 0 ≤ p j)
+/-- For positive-weight jobs, `firstFracRatio p s j` lies in `(0, 1]`. -/
+theorem firstFracRatio_mem_Ioc [NeZero m] {p : Fin n → ℝ} (hp : ∀ j, 0 ≤ p j)
     {s : Fin m → ℝ} (hs : ∀ i, 0 < s i) {j : Fin n} (hpj : 0 < p j) :
     0 < firstFracRatio p s j ∧ firstFracRatio p s j ≤ 1 := by
   rw [firstFracRatio_of_pos s hpj]
   exact ⟨div_pos (firstFracMachine_spec hp hs hpj).1 hpj,
     (div_le_one hpj).mpr (fracJobWork_le hp s j _)⟩
 
+/-- When the threshold `α` does not exceed `firstFracRatio p s j`, `coupledRoundSorted` assigns
+job `j` to `firstFracMachine p s j`. -/
+theorem coupledRoundSorted_eq_firstFracMachine_of_le [NeZero m] {p : Fin n → ℝ} {s : Fin m → ℝ}
+    {α : ℝ} {j : Fin n} (hα : α ≤ firstFracRatio p s j) :
+    coupledRoundSorted p s α j = firstFracMachine p s j := by
+  simp only [coupledRoundSorted, hα, ↓reduceIte]
+
+/-- At threshold `α = 0` (`greedyRoundAlloc`), every job `j` with `0 ≤ p` is assigned to
+`firstFracMachine p s j`. -/
+theorem coupledRoundSorted_zero_eq_firstFracMachine [NeZero m] {p : Fin n → ℝ} (hp : ∀ j, 0 ≤ p j)
+    {s : Fin m → ℝ} (hs : ∀ i, 0 < s i) (j : Fin n) :
+    coupledRoundSorted p s 0 j = firstFracMachine p s j := by
+  refine coupledRoundSorted_eq_firstFracMachine_of_le ?_
+  rcases (hp j).eq_or_lt with h0 | hpj
+  · simp [firstFracRatio, ← h0]
+  · exact (firstFracRatio_mem_Ioc hp hs hpj).1.le
+
 /-- A job split between its first machine `i₀` and the next machine `i₁ = i₀ + 1` (which carries
 the rest of the job) goes to `i₀` exactly when the threshold is at most the first fraction. -/
-private theorem coupledRoundSorted_eq_ite_of_split [NeZero m] {p : Fin n → ℝ}
+theorem coupledRoundSorted_eq_ite_of_split [NeZero m] {p : Fin n → ℝ}
     (hp : ∀ j, 0 ≤ p j) {s : Fin m → ℝ} (hs : ∀ i, 0 < s i) (hs_anti : Antitone s)
     {j : Fin n} (hpj : 0 < p j) (hsplit : fracJobWork p s j (firstFracMachine p s j) < p j) :
     ∃ i₁ : Fin m, i₁.val = (firstFracMachine p s j).val + 1 ∧
@@ -1472,7 +1595,8 @@ machines `M` and jobs `J` ([Lavi2007], Definition 12.7, p. 307). -/
 
 /-- **Theorem 12.8 (ex-post `2`-approximation)** ([Lavi2007], §12.2.1, pp. 307–308): for every
 threshold `α ∈ [0, 1]`, `coupledRoundAlloc w c α` achieves makespan at most
-`2 * makespanLBOf w c ≤ 2 * optRelatedMakespan w c`. -/
+`2 * makespanLBOf w c` (hence at most `2 * optRelatedMakespan w c` by
+`makespanLBOf_le_optRelatedMakespan`). -/
 theorem relatedMakespan_coupledRoundAlloc_le {M J : Type*} [Fintype M] [LinearOrder M]
     [Nonempty M] [Fintype J] [LinearOrder J] {w : J → ℝ} (hw : ∀ j, 0 ≤ w j)
     {c : M → ℝ} (hc : c ∈ posCosts) {α : ℝ} (hα0 : 0 ≤ α) (hα1 : α ≤ 1) :
@@ -1674,7 +1798,8 @@ p. 328): assigns each job in full to the first machine that receives a positive 
   coupledRoundAlloc w c 0 j
 
 /-- **Exercise 12.3 (part 1: `2`-approximation)** ([Lavi2007], p. 328): natural deterministic
-greedy rounding achieves makespan at most `2 * makespanLBOf w c ≤ 2 * optRelatedMakespan w c`. -/
+greedy rounding achieves makespan at most `2 * optRelatedMakespan w c` (via
+`relatedMakespan_coupledRoundAlloc_le` and `makespanLBOf_le_optRelatedMakespan`). -/
 theorem relatedMakespan_greedyRoundAlloc_le {M J : Type*} [Fintype M] [LinearOrder M]
     [Nonempty M] [Fintype J] [LinearOrder J] {w : J → ℝ} (hw : ∀ j, 0 ≤ w j)
     {c : M → ℝ} (hc : c ∈ posCosts) :
@@ -1740,7 +1865,7 @@ theorem not_isAntitoneWork_greedyRoundWork :
     have hfw : ∀ k, fracJobWork w s j k =
         intervalOverlap (jobBefore w j) (jobPrefix w j) (T * sb k) (T * sp k) := fun k => by
       rw [fracJobWork, hT]
-      simp only [s, hsb, hsp]
+      simp only [intervalOverlap, s, hsb, hsp]
     refine le_antisymm
       (hf_min (a j) ((hfw (a j)).symm ▸ hpos j))
       (by_contra fun hlt => hf_pos.ne' ((hfw _).symm ▸ hprev j _ (not_le.mp hlt)))
@@ -1837,27 +1962,58 @@ private theorem exists_aas_exp {sMax si : ℝ} (_hMax : 0 < sMax) (hsi : 0 < si)
     mul_le_mul_of_nonneg_left hpow_ge hsi.le
   linarith
 
-private noncomputable def aasExponent (sMax si : ℝ) : ℕ :=
+/-- Minimal integer exponent `k ≥ 1` such that `sMax / (5 / 2) ^ k ≤ si` (defaulting to `1` when
+`sMax ≤ 0` or `si ≤ 0`). -/
+noncomputable def aasExponent (sMax si : ℝ) : ℕ :=
   open Classical in
   if h : 0 < sMax ∧ 0 < si then Nat.find (exists_aas_exp h.1 h.2) else 1
 
-private theorem aasExponent_spec {sMax si : ℝ} (hMax : 0 < sMax) (hsi : 0 < si) :
+/-- For positive speeds `sMax, si > 0`, `aasExponent sMax si` is at least `1` and satisfies
+`sMax / (5 / 2) ^ (aasExponent sMax si) ≤ si`. -/
+theorem aasExponent_spec {sMax si : ℝ} (hMax : 0 < sMax) (hsi : 0 < si) :
     1 ≤ aasExponent sMax si ∧ sMax / (5 / 2 : ℝ) ^ (aasExponent sMax si) ≤ si := by
   classical
   simp only [aasExponent, hMax, hsi, and_self, ↓reduceDIte]
   exact Nat.find_spec (exists_aas_exp hMax hsi)
 
-private theorem aasExponent_min {sMax si : ℝ} (hMax : 0 < sMax) (hsi : 0 < si) {k : ℕ}
+/-- Minimality of `aasExponent sMax si`: any `k ≥ 1` with `sMax / (5 / 2) ^ k ≤ si` satisfies
+`aasExponent sMax si ≤ k`. -/
+theorem aasExponent_min {sMax si : ℝ} (hMax : 0 < sMax) (hsi : 0 < si) {k : ℕ}
     (hk1 : 1 ≤ k) (hk : sMax / (5 / 2 : ℝ) ^ k ≤ si) : aasExponent sMax si ≤ k := by
   classical
   simp only [aasExponent, hMax, hsi, and_self, ↓reduceDIte]
   exact Nat.find_min' (exists_aas_exp hMax hsi) ⟨hk1, hk⟩
 
-private theorem aasExponent_eq_one_of_ge {sMax si : ℝ} (hMax : 0 < sMax) (hsi : 0 < si)
+/-- When `(2 / 5) * sMax ≤ si`, the minimal virtual-speed exponent is `1`. -/
+theorem aasExponent_eq_one_of_ge {sMax si : ℝ} (hMax : 0 < sMax) (hsi : 0 < si)
     (hge : (2 / 5 : ℝ) * sMax ≤ si) : aasExponent sMax si = 1 :=
   le_antisymm
     (aasExponent_min hMax hsi le_rfl (by rw [pow_one]; linarith))
     (aasExponent_spec hMax hsi).1
+
+/-- Exact characterization of `aasExponent sMax si = k` for positive speeds `sMax, si > 0`. -/
+theorem aasExponent_eq_iff {sMax si : ℝ} (hMax : 0 < sMax) (hsi : 0 < si) {k : ℕ} :
+    aasExponent sMax si = k ↔
+      1 ≤ k ∧ sMax / (5 / 2 : ℝ) ^ k ≤ si ∧
+        (1 < k → si < sMax / (5 / 2 : ℝ) ^ (k - 1)) := by
+  constructor
+  · rintro rfl
+    refine ⟨(aasExponent_spec hMax hsi).1, (aasExponent_spec hMax hsi).2, fun hgt => ?_⟩
+    by_contra hle
+    push Not at hle
+    have hk_le := aasExponent_min hMax hsi (by omega) hle
+    omega
+  · rintro ⟨hk1, hle, hprev⟩
+    refine le_antisymm (aasExponent_min hMax hsi hk1 hle) ?_
+    by_contra hlt
+    have hlt' : aasExponent sMax si < k := not_le.mp hlt
+    have hk_gt1 : 1 < k := lt_of_le_of_lt (aasExponent_spec hMax hsi).1 hlt'
+    have hspec := (aasExponent_spec hMax hsi).2
+    have hpow : (5 / 2 : ℝ) ^ (aasExponent sMax si) ≤ (5 / 2 : ℝ) ^ (k - 1) :=
+      pow_le_pow_right₀ (by norm_num) (by omega)
+    have hdiv : sMax / (5 / 2 : ℝ) ^ (k - 1) ≤ sMax / (5 / 2 : ℝ) ^ (aasExponent sMax si) :=
+      div_le_div_of_nonneg_left hMax.le (by positivity) hpow
+    linarith [hprev hk_gt1]
 
 private theorem two_fifths_mul_le_virtual {sMax si : ℝ} (hMax : 0 < sMax) (hsi : 0 < si)
     (hle : si ≤ sMax) : (2 / 5 : ℝ) * si ≤ sMax / (5 / 2 : ℝ) ^ (aasExponent sMax si) := by
@@ -1883,23 +2039,26 @@ private theorem two_fifths_mul_le_virtual {sMax si : ℝ} (hMax : 0 < sMax) (hsi
 /-- Virtual speed vector `d` of Definition 12.9 (p. 308) with designated fastest machine `i₀`:
 `d i₀ = (8 / 5) * s i₀`, and for `i ≠ i₀`, `d i = s i₀ / (5 / 2)^k` where `k ≥ 1` is minimal with
 `d i ≤ s i`. -/
-private noncomputable def aasVirtualSpeedFrom {M : Type*} [DecidableEq M] (i₀ : M) (s : M → ℝ)
+@[expose] noncomputable def aasVirtualSpeedFrom {M : Type*} [DecidableEq M] (i₀ : M) (s : M → ℝ)
     (i : M) : ℝ :=
   if i = i₀ then (8 / 5 : ℝ) * s i₀ else s i₀ / (5 / 2 : ℝ) ^ (aasExponent (s i₀) (s i))
 
-private theorem aasVirtualSpeedFrom_pos {M : Type*} [DecidableEq M] {i₀ : M} {s : M → ℝ}
+/-- Every virtual speed in `aasVirtualSpeedFrom i₀ s` is strictly positive when `s` is positive. -/
+theorem aasVirtualSpeedFrom_pos {M : Type*} [DecidableEq M] {i₀ : M} {s : M → ℝ}
     (hs : ∀ m, 0 < s m) (i : M) : 0 < aasVirtualSpeedFrom i₀ s i := by
   simp only [aasVirtualSpeedFrom]
   split_ifs
   · exact mul_pos (by norm_num) (hs i₀)
   · exact div_pos (hs i₀) (by positivity)
 
-private theorem aasVirtualSpeedFrom_le_of_ne {M : Type*} [DecidableEq M] {i₀ : M} {s : M → ℝ}
+/-- Every non-designated machine `i ≠ i₀` has virtual speed at most its true speed `s i`. -/
+theorem aasVirtualSpeedFrom_le_of_ne {M : Type*} [DecidableEq M] {i₀ : M} {s : M → ℝ}
     (hs : ∀ m, 0 < s m) {i : M} (hne : i ≠ i₀) : aasVirtualSpeedFrom i₀ s i ≤ s i := by
   simp only [aasVirtualSpeedFrom, hne, ↓reduceIte]
   exact (aasExponent_spec (hs i₀) (hs i)).2
 
-private theorem two_fifths_mul_le_aasVirtualSpeedFrom {M : Type*} [DecidableEq M] {i₀ : M}
+/-- Every virtual speed is at least `(2 / 5) * s i` when `i₀` maximizes `s`. -/
+theorem two_fifths_mul_le_aasVirtualSpeedFrom {M : Type*} [DecidableEq M] {i₀ : M}
     {s : M → ℝ} (hs : ∀ m, 0 < s m) (hmax : ∀ m, s m ≤ s i₀) (i : M) :
     (2 / 5 : ℝ) * s i ≤ aasVirtualSpeedFrom i₀ s i := by
   simp only [aasVirtualSpeedFrom]
@@ -1907,7 +2066,9 @@ private theorem two_fifths_mul_le_aasVirtualSpeedFrom {M : Type*} [DecidableEq M
   · subst h; linarith [hs i]
   · exact two_fifths_mul_le_virtual (hs i₀) (hs i) (hmax i)
 
-private theorem aasVirtualSpeedFrom_le_quarter_self {M : Type*} [DecidableEq M] {i₀ : M}
+/-- Every non-designated machine `i ≠ i₀` has virtual speed at most `1 / 4` of `i₀`'s virtual
+speed. -/
+theorem aasVirtualSpeedFrom_le_quarter_self {M : Type*} [DecidableEq M] {i₀ : M}
     {s : M → ℝ} (hs : ∀ m, 0 < s m) {i : M} (hne : i ≠ i₀) :
     aasVirtualSpeedFrom i₀ s i ≤ (1 / 4 : ℝ) * aasVirtualSpeedFrom i₀ s i₀ := by
   simp only [aasVirtualSpeedFrom, hne, ↓reduceIte]
@@ -1925,7 +2086,8 @@ private theorem aasVirtualSpeedFrom_lt_self {M : Type*} [DecidableEq M] {i₀ : 
   have hpos : 0 < aasVirtualSpeedFrom i₀ s i₀ := aasVirtualSpeedFrom_pos hs i₀
   linarith
 
-private theorem descOrderEquiv_aasVirtualSpeedFrom_zero {M : Type*} [Fintype M] [LinearOrder M]
+/-- Under `aasVirtualSpeedFrom i₀ s`, machine `i₀` always ranks first (`0`) in `descOrderEquiv`. -/
+theorem descOrderEquiv_aasVirtualSpeedFrom_zero {M : Type*} [Fintype M] [LinearOrder M]
     [Nonempty M] {i₀ : M} {s : M → ℝ} (hs : ∀ m, 0 < s m) :
     descOrderEquiv (aasVirtualSpeedFrom i₀ s) ⟨0, Fintype.card_pos⟩ = i₀ := by
   by_contra hne
@@ -2016,13 +2178,16 @@ section GreedyPrefix
 
 variable {m n : ℕ}
 
-private def prefixSumNat (p : Fin n → ℝ) (e : ℕ) : ℝ :=
+/-- Sum of the first `e` sorted job weights `∑ j : Fin n with j.val < e, p j`. -/
+@[expose] def prefixSumNat (p : Fin n → ℝ) (e : ℕ) : ℝ :=
   ∑ j : Fin n with j.val < e, p j
 
-private theorem prefixSumNat_zero (p : Fin n → ℝ) : prefixSumNat p 0 = 0 := by
+/-- The empty prefix sum is `0`. -/
+theorem prefixSumNat_zero (p : Fin n → ℝ) : prefixSumNat p 0 = 0 := by
   simp [prefixSumNat]
 
-private theorem prefixSumNat_ge_n (p : Fin n → ℝ) {e : ℕ} (he : n ≤ e) :
+/-- Any prefix cutoff `e ≥ n` sums all sorted job weights. -/
+theorem prefixSumNat_ge_n (p : Fin n → ℝ) {e : ℕ} (he : n ≤ e) :
     prefixSumNat p e = ∑ j : Fin n, p j := by
   refine Finset.sum_congr ?_ fun _ _ => rfl
   ext j
@@ -2036,12 +2201,14 @@ private theorem prefixSumNat_mono {p : Fin n → ℝ} (hp : ∀ j, 0 ≤ p j) {e
       ⟨Finset.mem_univ j, lt_of_lt_of_le (Finset.mem_filter.mp hj).2 h⟩)
     (fun j _ _ => hp j)
 
-private theorem prefixSumNat_succ (p : Fin n → ℝ) {e : ℕ} (he : e < n) :
+/-- Stepping `prefixSumNat p` from `e` to `e + 1` adds `p ⟨e, he⟩`. -/
+theorem prefixSumNat_succ (p : Fin n → ℝ) {e : ℕ} (he : e < n) :
     prefixSumNat p (e + 1) = prefixSumNat p e + p ⟨e, he⟩ := by
   have hnot : (⟨e, he⟩ : Fin n) ∉ Finset.univ.filter fun j : Fin n => j.val < e := by simp
   rw [prefixSumNat, prefixSumNat, Finset.filter_fin_lt_succ he, Finset.sum_insert hnot, add_comm]
 
-private theorem prefixSumNat_eq_jobPrefix (p : Fin n → ℝ) (j : Fin n) :
+/-- `prefixSumNat p (j.val + 1)` coincides with `jobPrefix p j`. -/
+theorem prefixSumNat_eq_jobPrefix (p : Fin n → ℝ) (j : Fin n) :
     prefixSumNat p (j.val + 1) = jobPrefix p j := by
   refine Finset.sum_congr ?_ fun _ _ => rfl
   ext k
@@ -2071,17 +2238,19 @@ private theorem exists_aasNextEnd (p : Fin n → ℝ) (start : ℕ) (target : �
 
 /-- Smallest cutoff `e ∈ [start, n]` achieving work at least `target` from `start` (or `n` if the
 remaining jobs total less than `target`). -/
-private noncomputable def aasNextEnd (p : Fin n → ℝ) (start : ℕ) (target : ℝ) : ℕ :=
+noncomputable def aasNextEnd (p : Fin n → ℝ) (start : ℕ) (target : ℝ) : ℕ :=
   open Classical in Nat.find (exists_aasNextEnd p start target)
 
-private theorem aasNextEnd_le_n (p : Fin n → ℝ) (start : ℕ) (target : ℝ) :
+/-- `aasNextEnd` never exceeds `n`. -/
+theorem aasNextEnd_le_n (p : Fin n → ℝ) (start : ℕ) (target : ℝ) :
     aasNextEnd p start target ≤ n := by
   classical
   rcases Nat.find_spec (exists_aasNextEnd p start target) with h | ⟨_, h, _⟩
   · exact h.le
   · exact h
 
-private theorem start_le_aasNextEnd (p : Fin n → ℝ) {start : ℕ} (hstart : start ≤ n)
+/-- For `start ≤ n`, `aasNextEnd p start target` is at least `start`. -/
+theorem start_le_aasNextEnd (p : Fin n → ℝ) {start : ℕ} (hstart : start ≤ n)
     (target : ℝ) : start ≤ aasNextEnd p start target := by
   classical
   dsimp only [aasNextEnd]
@@ -2089,7 +2258,9 @@ private theorem start_le_aasNextEnd (p : Fin n → ℝ) {start : ℕ} (hstart : 
   · rw [h]; exact hstart
   · exact h
 
-private theorem target_le_of_aasNextEnd_lt (p : Fin n → ℝ) {start : ℕ} {target : ℝ}
+/-- Whenever `aasNextEnd p start target < n`, the work from `start` to that cutoff is at least
+`target`. -/
+theorem target_le_of_aasNextEnd_lt (p : Fin n → ℝ) {start : ℕ} {target : ℝ}
     (hlt : aasNextEnd p start target < n) :
     target ≤ prefixSumNat p (aasNextEnd p start target) - prefixSumNat p start := by
   classical
@@ -2097,7 +2268,8 @@ private theorem target_le_of_aasNextEnd_lt (p : Fin n → ℝ) {start : ℕ} {ta
   · exact absurd h hlt.ne
   · exact h
 
-private theorem lt_target_of_lt_aasNextEnd (p : Fin n → ℝ) {start : ℕ} {target : ℝ}
+/-- Every cutoff `e ∈ [start, aasNextEnd p start target)` has work strictly below `target`. -/
+theorem lt_target_of_lt_aasNextEnd (p : Fin n → ℝ) {start : ℕ} {target : ℝ}
     {e : ℕ} (hse : start ≤ e) (he : e < aasNextEnd p start target) :
     prefixSumNat p e - prefixSumNat p start < target := by
   classical
@@ -2106,19 +2278,49 @@ private theorem lt_target_of_lt_aasNextEnd (p : Fin n → ℝ) {start : ℕ} {ta
   by_contra hge
   exact hnot (Or.inr ⟨hse, hlt_n.le, not_lt.mp hge⟩)
 
-private theorem aasNextEnd_le_of_target {p : Fin n → ℝ} {start e : ℕ} {target : ℝ}
+/-- Any `e ∈ [start, n]` achieving work at least `target` from `start` bounds `aasNextEnd`
+from above. -/
+theorem aasNextEnd_le_of_target {p : Fin n → ℝ} {start e : ℕ} {target : ℝ}
     (hse : start ≤ e) (hen : e ≤ n) (ht : target ≤ prefixSumNat p e - prefixSumNat p start) :
     aasNextEnd p start target ≤ e := by
   classical
   exact Nat.find_min' (exists_aasNextEnd p start target) (Or.inr ⟨hse, hen, ht⟩)
 
+/-- Exact characterization of `aasNextEnd p start target = e` for `start ≤ e ≤ n`. -/
+theorem aasNextEnd_eq_iff (p : Fin n → ℝ) {start e : ℕ} (hse : start ≤ e) (hen : e ≤ n)
+    (target : ℝ) :
+    aasNextEnd p start target = e ↔
+      (∀ e' : ℕ, start ≤ e' → e' < e → prefixSumNat p e' - prefixSumNat p start < target) ∧
+        (e = n ∨ target ≤ prefixSumNat p e - prefixSumNat p start) := by
+  constructor
+  · rintro rfl
+    refine ⟨fun e' hse' he' => lt_target_of_lt_aasNextEnd p hse' he', ?_⟩
+    rcases (aasNextEnd_le_n p start target).eq_or_lt with h | h
+    · exact Or.inl h
+    · exact Or.inr (target_le_of_aasNextEnd_lt p h)
+  · rintro ⟨hlt, hge⟩
+    have hle : aasNextEnd p start target ≤ e := by
+      rcases hge with rfl | ht
+      · exact aasNextEnd_le_n p start target
+      · exact aasNextEnd_le_of_target hse hen ht
+    refine le_antisymm hle ?_
+    by_contra hlt'
+    have hlt_nat : aasNextEnd p start target < e := not_le.mp hlt'
+    have hlt_n : aasNextEnd p start target < n := lt_of_lt_of_le hlt_nat hen
+    have hstart : start ≤ aasNextEnd p start target :=
+      start_le_aasNextEnd p (hse.trans hen) target
+    have h1 := target_le_of_aasNextEnd_lt p hlt_n
+    have h2 := hlt (aasNextEnd p start target) hstart hlt_nat
+    linarith
+
 /-- Cumulative job cutoff after the first `r` sorted machines under capacity targets `cap`
 ([Lavi2007], Definition 12.9 step (iii), p. 308). -/
-private noncomputable def aasEndIdx (p : Fin n → ℝ) (cap : Fin m → ℝ) : ℕ → ℕ
+@[expose] noncomputable def aasEndIdx (p : Fin n → ℝ) (cap : Fin m → ℝ) : ℕ → ℕ
   | 0 => 0
   | r + 1 => if h : r < m then aasNextEnd p (aasEndIdx p cap r) (cap ⟨r, h⟩) else n
 
-private theorem aasEndIdx_le_n (p : Fin n → ℝ) (cap : Fin m → ℝ) (r : ℕ) :
+/-- Every cumulative cutoff `aasEndIdx p cap r` is at most `n`. -/
+theorem aasEndIdx_le_n (p : Fin n → ℝ) (cap : Fin m → ℝ) (r : ℕ) :
     aasEndIdx p cap r ≤ n := by
   cases r with
   | zero => exact Nat.zero_le n
@@ -2128,7 +2330,8 @@ private theorem aasEndIdx_le_n (p : Fin n → ℝ) (cap : Fin m → ℝ) (r : �
     · exact aasNextEnd_le_n _ _ _
     · exact le_rfl
 
-private theorem aasEndIdx_mono (p : Fin n → ℝ) (cap : Fin m → ℝ) {r₁ r₂ : ℕ} (h : r₁ ≤ r₂) :
+/-- `aasEndIdx p cap` is monotone nondecreasing in the machine prefix count `r`. -/
+theorem aasEndIdx_mono (p : Fin n → ℝ) (cap : Fin m → ℝ) {r₁ r₂ : ℕ} (h : r₁ ≤ r₂) :
     aasEndIdx p cap r₁ ≤ aasEndIdx p cap r₂ := by
   induction r₂, h using Nat.le_induction with
   | base => exact le_rfl
@@ -2188,14 +2391,15 @@ private theorem sum_cap_le_prefixSumNat_aasEndIdx {p : Fin n → ℝ} (cap : Fin
 /-- Sorted greedy assignment of Definition 12.9 step (iii) (p. 308): assigns job `j` to the first
 sorted machine `r` with `j.val < aasEndIdx p cap (r.val + 1)` (or the last machine if `j` is a
 zero-weight trailing job with `aasEndIdx p cap m ≤ j.val`). -/
-private noncomputable def aasAssignSorted [NeZero m] (p : Fin n → ℝ) (cap : Fin m → ℝ)
+@[expose] noncomputable def aasAssignSorted [NeZero m] (p : Fin n → ℝ) (cap : Fin m → ℝ)
     (j : Fin n) : Fin m :=
   open Classical in
   if h : (Finset.univ.filter fun r : Fin m => j.val < aasEndIdx p cap (r.val + 1)).Nonempty then
     (Finset.univ.filter fun r : Fin m => j.val < aasEndIdx p cap (r.val + 1)).min' h
   else ⟨m - 1, Nat.sub_lt (NeZero.pos m) zero_lt_one⟩
 
-private theorem aasAssignSorted_eq_iff_lt [NeZero m] (p : Fin n → ℝ) (cap : Fin m → ℝ)
+/-- Characterization of `aasAssignSorted p cap j = r` for jobs within `aasEndIdx p cap m`. -/
+theorem aasAssignSorted_eq_iff_lt [NeZero m] (p : Fin n → ℝ) (cap : Fin m → ℝ)
     {j : Fin n} (hj : j.val < aasEndIdx p cap m) (r : Fin m) :
     aasAssignSorted p cap j = r ↔
       aasEndIdx p cap r.val ≤ j.val ∧ j.val < aasEndIdx p cap (r.val + 1) := by
@@ -2235,6 +2439,17 @@ private theorem aasAssignSorted_eq_iff_lt [NeZero m] (p : Fin n → ℝ) (cap : 
     have h2 : aasEndIdx p cap ((S.min' hS_ne).val + 1) ≤ aasEndIdx p cap r.val :=
       aasEndIdx_mono p cap hmin_lt
     omega
+
+/-- A trailing job `j` with `aasEndIdx p cap m ≤ j.val` is placed on the last sorted machine
+`m - 1`. -/
+theorem aasAssignSorted_eq_last_of_le [NeZero m] (p : Fin n → ℝ) (cap : Fin m → ℝ)
+    {j : Fin n} (hj : aasEndIdx p cap m ≤ j.val) :
+    aasAssignSorted p cap j = ⟨m - 1, Nat.sub_lt (NeZero.pos m) zero_lt_one⟩ := by
+  unfold aasAssignSorted
+  refine dif_neg fun ⟨r, hr⟩ => ?_
+  have hlt := (Finset.mem_filter.mp hr).2
+  have hle := aasEndIdx_mono p cap (show r.val + 1 ≤ m from r.isLt)
+  omega
 
 /-- Exact sorted work formula for `aasAssignSorted` whenever total capacity covers all jobs
 (`∑ j, p j ≤ ∑ r, cap r`): machine `r` gets exact work
@@ -2461,7 +2676,7 @@ private theorem makespanLB_aas_slow_le {M J : Type*} [Fintype M] [LinearOrder M]
 
 /-- Andelman–Azar–Sorani schedule parameterized by a designated fastest machine `i₀` and speed
 vector `s : M → ℝ`. -/
-private noncomputable def aasAllocFrom {M J : Type*} [Fintype M] [LinearOrder M] [Nonempty M]
+@[expose] noncomputable def aasAllocFrom {M J : Type*} [Fintype M] [LinearOrder M] [Nonempty M]
     [Fintype J] [LinearOrder J] (w : J → ℝ) (i₀ : M) (s : M → ℝ) (j : J) : M :=
   haveI : NeZero (Fintype.card M) := ⟨Fintype.card_ne_zero⟩
   let d := aasVirtualSpeedFrom i₀ s
@@ -2474,7 +2689,7 @@ private noncomputable def aasAllocFrom {M J : Type*} [Fintype M] [LinearOrder M]
 /-- The **Andelman–Azar–Sorani deterministic schedule** ([Lavi2007], Definition 12.9, p. 308):
 picks the fastest machine `i₀` (breaking ties by `LinearOrder M`), computes virtual speeds `d`,
 sorts machines by `(d, index)`, and runs greedy capacity-`T_LB(d) * d_r` assignment. -/
-noncomputable def aasAlloc {M J : Type*} [Fintype M] [LinearOrder M] [Nonempty M]
+@[expose] noncomputable def aasAlloc {M J : Type*} [Fintype M] [LinearOrder M] [Nonempty M]
     [Fintype J] [LinearOrder J] (w : J → ℝ) (c : M → ℝ) (j : J) : M :=
   let s : M → ℝ := fun k => (c k)⁻¹
   let i₀ : M := descOrderEquiv s ⟨0, Fintype.card_pos⟩
@@ -2507,7 +2722,9 @@ private theorem work_aasAllocFrom_eq_sum {M J : Type*} [Fintype M] [LinearOrder 
     exact ⟨fun h => by rw [h, ed.apply_symm_apply], fun h => by rw [← h, ed.symm_apply_apply]⟩
   · intro j _; rfl
 
-private theorem work_aasAllocFrom_eq {M J : Type*} [Fintype M] [LinearOrder M] [Nonempty M]
+/-- Exact prefix-difference formula for the work assigned to machine `i` under
+`aasAllocFrom w i₀ s`. -/
+theorem work_aasAllocFrom_eq {M J : Type*} [Fintype M] [LinearOrder M] [Nonempty M]
     [Fintype J] [LinearOrder J] {w : J → ℝ} (hw : ∀ j, 0 ≤ w j) {i₀ : M} {s : M → ℝ}
     (hs : ∀ m, 0 < s m) (i : M) :
     haveI : NeZero (Fintype.card M) := ⟨Fintype.card_ne_zero⟩
@@ -2529,7 +2746,9 @@ private theorem work_aasAllocFrom_eq {M J : Type*} [Fintype M] [LinearOrder M] [
     simpa only [cap, Finset.mul_sum] using this
   exact aasWorkSorted_eq (fun j => hw (eJ j)) hcov (ed.symm i)
 
-private theorem work_aasAllocFrom_bounds {M J : Type*} [Fintype M] [LinearOrder M] [Nonempty M]
+/-- Per-machine virtual-capacity load bounds for `aasAllocFrom w i₀ s`: at most `(5 / 4) * T * d i₀`
+on the designated fastest machine `i₀`, and at most `2 * T * d i` on any other machine `i ≠ i₀`. -/
+theorem work_aasAllocFrom_bounds {M J : Type*} [Fintype M] [LinearOrder M] [Nonempty M]
     [Fintype J] [LinearOrder J] {w : J → ℝ} (hw : ∀ j, 0 ≤ w j) {i₀ : M} {s : M → ℝ}
     (hs : ∀ m, 0 < s m) (i : M) :
     haveI : NeZero (Fintype.card M) := ⟨Fintype.card_ne_zero⟩
@@ -2573,14 +2792,13 @@ private theorem work_aasAllocFrom_bounds {M J : Type*} [Fintype M] [LinearOrder 
     change ∑ j with aasAssignSorted p cap j = ed.symm i, p j ≤ 2 * cap (ed.symm i) at hpos'
     rwa [show cap (ed.symm i) = T * d i from hcap_i] at hpos'
 
-/-- **Theorem 12.11 (`5`-approximation)** ([Lavi2007], §12.2.1, pp. 308–309):
-`aasAlloc w c` achieves makespan at most `5 * makespanLBOf w c ≤ 5 * optRelatedMakespan w c`. -/
-theorem relatedMakespan_aasAlloc_le {M J : Type*} [Fintype M] [LinearOrder M] [Nonempty M]
-    [Fintype J] [LinearOrder J] {w : J → ℝ} (hw : ∀ j, 0 ≤ w j) {c : M → ℝ} (hc : c ∈ posCosts) :
-    relatedMakespan w c (aasAlloc w c) ≤ 5 * optRelatedMakespan w c := by
+/-- **Theorem 12.11 (`5`-approximation, makespan-lower-bound form)** ([Lavi2007], §12.2.1,
+pp. 308–309): `aasAlloc w c` achieves makespan at most `5 * makespanLBOf w c`. -/
+theorem relatedMakespan_aasAlloc_le_makespanLBOf {M J : Type*} [Fintype M] [LinearOrder M]
+    [Nonempty M] [Fintype J] [LinearOrder J] {w : J → ℝ} (hw : ∀ j, 0 ≤ w j) {c : M → ℝ}
+    (hc : c ∈ posCosts) :
+    relatedMakespan w c (aasAlloc w c) ≤ 5 * makespanLBOf w c := by
   have : NeZero (Fintype.card M) := ⟨Fintype.card_ne_zero⟩
-  refine le_trans ?_ (mul_le_mul_of_nonneg_left (makespanLBOf_le_optRelatedMakespan hw hc)
-    (by norm_num))
   rw [relatedMakespan_le_iff]
   intro i
   set s : M → ℝ := fun k => (c k)⁻¹
@@ -2628,6 +2846,15 @@ theorem relatedMakespan_aasAlloc_le {M J : Type*} [Fintype M] [LinearOrder M] [N
       _ = 2 * Td * (c i * s i) := by ring
       _ = 2 * Td := by rw [hci, mul_one]
       _ ≤ 5 * Ts := by linarith
+
+/-- **Theorem 12.11 (`5`-approximation)** ([Lavi2007], §12.2.1, pp. 308–309):
+`aasAlloc w c` achieves makespan at most `5 * optRelatedMakespan w c` (proved via
+`relatedMakespan_aasAlloc_le_makespanLBOf` and `makespanLBOf_le_optRelatedMakespan`). -/
+theorem relatedMakespan_aasAlloc_le {M J : Type*} [Fintype M] [LinearOrder M] [Nonempty M]
+    [Fintype J] [LinearOrder J] {w : J → ℝ} (hw : ∀ j, 0 ≤ w j) {c : M → ℝ} (hc : c ∈ posCosts) :
+    relatedMakespan w c (aasAlloc w c) ≤ 5 * optRelatedMakespan w c :=
+  (relatedMakespan_aasAlloc_le_makespanLBOf hw hc).trans
+    (mul_le_mul_of_nonneg_left (makespanLBOf_le_optRelatedMakespan hw hc) (by norm_num))
 
 /-- If machine `i` does not exhaust the job list under `aasAllocFrom w i₀ s`, its assigned work is
 at least its capacity `makespanLB * aasVirtualSpeedFrom i₀ s i`. -/
