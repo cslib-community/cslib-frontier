@@ -159,6 +159,8 @@ class MirrorFixture(unittest.TestCase):
                 self.send_response(200)
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
+                if "/truncated/" in self.path and not fixture.release.is_set():
+                    data = data[:10]  # Drop the connection before the promised Content-Length.
                 try:
                     self.wfile.write(data)
                 except BrokenPipeError:
@@ -196,13 +198,20 @@ class MirrorFixture(unittest.TestCase):
                      "mirror integration requires POSIX, curl and git")
 class MirrorTests(MirrorFixture):
     def test_cold_hosted_pr_retries_one_transient_origin_after_fallback(self):
-        urls = self.base + "/server-error " + self.base + "/forbidden"
+        self.check_cold_retry("server-error")
+
+    def test_cold_hosted_pr_retries_truncated_mapping_after_fallback(self):
+        self.check_cold_retry("truncated")
+
+    def check_cold_retry(self, origin):
+        urls = f"{self.base}/{origin} {self.base}/forbidden"
         env = dict(self.env, COMPLEXITYLIB_CACHE_URLS=urls, COMPLEXITYLIB_CACHE_BASE_FIRST="true",
-                   GITHUB_EVENT_NAME="pull_request", RUNNER_ENVIRONMENT="github-hosted")
+                   GITHUB_EVENT_NAME="pull_request", RUNNER_ENVIRONMENT="github-hosted",
+                   COMPLEXITYLIB_CACHE_ORIGIN_TIMEOUT="15")
 
         def recover(delay):
             self.assertTrue(10 <= delay <= 30)
-            self.assertEqual([r.split("/")[1] for r in self.requests], ["server-error", "forbidden"])
+            self.assertEqual([r.split("/")[1] for r in self.requests], [origin, "forbidden"])
             self.release.set()
 
         with patch.object(restore, "time", wraps=time) as clock:
@@ -210,7 +219,7 @@ class MirrorTests(MirrorFixture):
             self.assertTrue(restore.restore(self.root, env, missing=True))
             clock.sleep.assert_called_once()
         self.assertEqual(len(self.events()), 1)
-        self.assertEqual(self.events()[0]["endpoint"], self.base + "/server-error/a0")
+        self.assertEqual(self.events()[0]["endpoint"], f"{self.base}/{origin}/a0")
 
     def test_retry_preserves_budget_and_skips_warm_or_non_pr_builds(self):
         env = dict(self.env, COMPLEXITYLIB_CACHE_BASE_FIRST="true",

@@ -382,9 +382,13 @@ def one_origin(root, origin, work, missing, branch=None):
                   f"curl exit {result.returncode}") if result is not None else "no revisions to check"
         print(f"No usable cached mapping among {checked} revisions at {origin} "
               f"({detail})", flush=True)
-        if result is not None and (result.stdout.strip() in ("000", "429") or
-                                   result.stdout.strip().startswith("5")):
-            return TRANSIENT_LOOKUP
+        if result is not None:
+            http = result.stdout.strip()
+            # After response headers curl can report 200 even on a partial transfer,
+            # timeout or stream error. Exclude local write errors and size limits.
+            if (http in ("000", "429") or http.startswith("5")
+                    or (http.startswith("2") and result.returncode in (16, 18, 28, 55, 56, 92))):
+                return TRANSIENT_LOOKUP
         return 1
     back, revision = found
     # Native Lake can warn about a non-mapping HTTP response and still exit successfully.
