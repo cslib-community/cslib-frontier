@@ -21,7 +21,6 @@ import Mathlib.Algebra.Order.Ring.Int
 import CslibFrontier.GameTheory.FairDivision.EFX.PositiveCounterexample
 import CslibFrontier.GameTheory.FairDivision.EFXApproximation
 import Mathlib.Algebra.BigOperators.Fin
-import Lean.Elab.Tactic.Omega
 
 /-!
 # Fair division tests (cake-cutting and indivisible goods)

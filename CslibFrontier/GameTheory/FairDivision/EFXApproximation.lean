@@ -10,12 +10,11 @@ module
 public import CslibFrontier.GameTheory.FairDivision.Indivisible.Basic
 public import Mathlib.Data.Fin.VecNotation
 import CslibFrontier.Tactic.CheckNatIntervals
-public import Mathlib.Algebra.Order.Archimedean.Real.Basic
-import Mathlib.Algebra.Order.Archimedean.Basic
+public import Mathlib.Basic.Real.Basic
+import Mathlib.Algebra.Order.Archimedean.Real.Basic
 import Mathlib.Tactic.FinCases
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.FieldSimp
 
