@@ -97,9 +97,23 @@ private theorem RowAgreement.digest {s : Level} {v : SecretExpansionViews s} {L 
   apply h.read <;> rw [commitmentInput_length s w hm] <;> cases s <;> decide
 
 /-- Apply the exact recorded prefix writes in chronological order to a second raw oracle. -/
-def TerminalSigningWrite.replay {s : Level} (H : Xofs) (writes : List (TerminalSigningWrite s)) :
-    Xofs :=
+@[expose] def TerminalSigningWrite.replay {s : Level} (H : Xofs)
+    (writes : List (TerminalSigningWrite s)) : Xofs :=
   writes.foldl (fun G w => G.writeCommitment w.address w.digest.toList) H
+
+@[simp] theorem TerminalSigningWrite.replay_nil {s : Level} (H : Xofs) :
+    TerminalSigningWrite.replay (s := s) H [] = H := rfl
+
+@[simp] theorem TerminalSigningWrite.replay_cons {s : Level} (H : Xofs)
+    (w : TerminalSigningWrite s) (ws : List (TerminalSigningWrite s)) :
+    TerminalSigningWrite.replay (s := s) H (w :: ws) =
+      TerminalSigningWrite.replay (H.writeCommitment w.address w.digest.toList) ws := rfl
+
+@[simp] theorem TerminalSigningWrite.replay_append {s : Level} (H : Xofs)
+    (ws1 ws2 : List (TerminalSigningWrite s)) :
+    TerminalSigningWrite.replay (s := s) H (ws1 ++ ws2) =
+      TerminalSigningWrite.replay (TerminalSigningWrite.replay H ws1) ws2 := by
+  simp [TerminalSigningWrite.replay, List.foldl_append]
 
 private theorem RowAgreement.replay {s : Level} {v : SecretExpansionViews s} {L R : Xofs}
     (h : RowAgreement v L R) (ws : List (TerminalSigningWrite s)) :
