@@ -89,7 +89,7 @@ register_result "boneh-shoup-multi-key-mac-verification-queries" where
     Cslib.Crypto.multiKeyVqForgeExperiment_eq_mul_single,
     Cslib.Crypto.multiKeyVqForgeExperiment_eq_mul_singleDyadic
   ]
-  scope := "In the word-oracle game, a strict PPT setup chooses a positive key count Q and a \
+  scope := "In the function-oracle game, a strict PPT setup chooses a positive key count Q and a \
     continuation before the challenger samples Q independent keys from the MAC's key generator. \
     The continuation is strict oracle-PPT. Lean routes signing and verification by key index, \
     answers previously signed pairs without win credit, and replies locally to invalid indices \

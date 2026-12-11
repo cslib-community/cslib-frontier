@@ -500,7 +500,7 @@ example :
     (schnorr ι (2 : ZMod 11)).eavesdropAttack (schnorrKeyGen 2) 2 A =
       (schnorr ι (2 : ZMod 11)).directAttack (schnorrKeyGen 2) (A.withSimulatedViews
         (linearSimulate (fun _ => LinearMap.toSpanSingleton (ZMod 11) (ZMod 11) 2) id ι)) :=
-  schnorr_eavesdropAttack_eq_directAttack_ideal _
+  eavesdropAttack_eq_directAttack schnorr_specialHVZK (fun _ => mem_support_schnorrKeyGen) _
 
 end CslibFrontierTests.Crypto.SigmaIdentification
 

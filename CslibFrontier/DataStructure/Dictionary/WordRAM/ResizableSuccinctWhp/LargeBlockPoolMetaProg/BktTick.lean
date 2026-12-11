@@ -452,7 +452,7 @@ private theorem maybeStartPromote_rep_of_abs {w b : ℕ} {L : BlockPoolLayout} {
       maybeStartPromoteUpd L ((L.packedLayout hval).abs s₀.mem) bp b) :
     BlockPoolRep L (BlockPoolState.maybeStartPromoteState bp b) t.mem ∧
       L.BktMetaOtherFrame s₀.mem t.mem := by
-  have hcv_m := (hcv.maybeStartPromote_frame hc0 h5).2.2.2.2.2.2.2.2
+  have hcv_m := (hcv.maybeStartPromote_frame hc0 h5).actCur
   have a₀ := hrep.to_absRep hval hwf₀ hcv
   have hupd := maybeStartPromote_upd_abs hval a₀ habs
   have hsame : ∀ {c : BlockPoolCell}, (∀ i, c ≠ .hdr i) → (∀ i, c ≠ .bktMeta i) →
@@ -1239,14 +1239,14 @@ private theorem maybeStartBktJobProg_framedTriple {w b : ℕ} {L : BlockPoolLayo
     have hrq := hrep.bkt_q b hb ▸ ft_rdBktMeta hval hfr
       (BlockPoolLayout.bktMeta_idx_lt hval hb (j := 0) (by omega))
     by_cases hp : 5 * L.K ≤ bp.r b ∧ bp.q b < L.maxSlabs ∧ 5 ≤ bp.unresLen
-    · have hcv' := (hcv.maybeStartBktJob_spec (hrep.M_eq ▸ hb)).1
+    · have hcv' := (hcv.maybeStartBktJob_spec (hrep.M_eq ▸ hb)).coreValid
       unfold BlockPoolState.maybeStartBktJob at hcv' ⊢
       rw [ite_eq_right hc, ite_eq_left (by rwa [hK, hms])] at hcv' ⊢
       obtain ⟨_, _, -, -, hmp, -, hpost⟩ :=
         (maybeStartPromoteProg_framedTriple hval hwf hfr hrep hcv hcv' hb hc0 hp.2.2).exists_eq
       framed_triple [hc, hrep.hdr_unresLen, hp]
     · by_cases hd : 0 < bp.q b ∧ 2 * bp.r b ≤ 7 * L.K
-      · have hcv' := (hcv.maybeStartBktJob_spec (hrep.M_eq ▸ hb)).1
+      · have hcv' := (hcv.maybeStartBktJob_spec (hrep.M_eq ▸ hb)).coreValid
         unfold BlockPoolState.maybeStartBktJob at hcv' ⊢
         rw [ite_eq_right hc, ite_eq_right (by rwa [hK, hms]), ite_eq_left (by rwa [hK])] at hcv' ⊢
         obtain ⟨_, _, -, -, hmd, -, hpost⟩ :=
@@ -1357,7 +1357,7 @@ theorem bktTickOneMetaProg_framedTriple {w b t : ℕ} {L : BlockPoolLayout} {bp 
   refine Memory.FramedTriple.call (maybeStartBktJobProg_framedTriple hval hwf hfr hrep hsi.core hb)
     le_rfl fun _ t₁ ⟨_, ft₁, hw₁, hrep₁, hbmo₁⟩ _ => ?_
   have hfr₁ : L.inFrontier t₁.frontier := ft₁ ▸ hfr
-  refine (actStepOneProg_framedTriple hval hw₁ hfr₁ hrep₁ hbm.1 hb hprom_q).weaken le_rfl
+  refine (actStepOneProg_framedTriple hval hw₁ hfr₁ hrep₁ hbm.coreValid hb hprom_q).weaken le_rfl
     fun r t₂ ⟨hr, ft₂, hw₂, hrep₂, hbmo₂⟩ _ => ?_
   exact ⟨hr, ft₂.trans ft₁, hw₂, hrep₂, hbmo₁.trans hbmo₂⟩
 
@@ -1379,6 +1379,6 @@ theorem realizesBounded_bktTickOneMeta :
     have hprom_q := bktTickOne_prom_q_lt hval hrep.M_eq hrep.K_eq hrep.maxSlabs_eq hsi hb
     first
     | exact ⟨bp, hval, hfr, hrep, hsi.core, hb⟩
-    | exact ⟨bp.maybeStartBktJob b, hval, hms.2.1 ▸ hfr, hms.2.2.2.1, hbm.1, hb, hprom_q⟩
+    | exact ⟨bp.maybeStartBktJob b, hval, hms.2.1 ▸ hfr, hms.2.2.2.1, hbm.coreValid, hb, hprom_q⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp

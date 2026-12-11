@@ -15,8 +15,8 @@ public import CslibFrontier.Crypto.Protocols.Cipher.FeistelNetworks
 # Concrete security and sharpness for Feistel networks and Luby–Rackoff ciphers
 
 Concrete finite-resource bounds (`Game.IndistinguishableWithin`) and sharpness attacks for Feistel
-networks ([BonehShoup2023], Section 4.5; [LubyRackoff1988]; [KatzLindell2020], Section 8.6),
-building on `CslibFrontier/Crypto/Protocols/Cipher/FeistelNetworks.lean`,
+networks ([BonehShoup2023], Section 4.5; [LubyRackoff1988]; [KatzLindell2020], Section 8.6,
+locator not verified), building on `CslibFrontier/Crypto/Protocols/Cipher/FeistelNetworks.lean`,
 `CslibFrontier/Crypto/Protocols/Cipher/LubyRackoff.lean`, and
 `CslibFrontier/Crypto/Computational/LubyRackoff.lean`.
 
@@ -51,7 +51,7 @@ itself yield an asymptotic adversary schedule.
 * [M. Luby, C. Rackoff, *How to construct pseudorandom permutations from pseudorandom
   functions*][LubyRackoff1988].
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*, 3rd ed.][KatzLindell2020],
-  Section 8.6 and Exercises 7.10, 8.16–8.18.
+  Section 8.6 and Exercises 7.10, 8.16–8.18 (locator not verified).
 -/
 
 public section

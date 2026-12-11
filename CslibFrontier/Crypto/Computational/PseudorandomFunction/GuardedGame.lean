@@ -25,7 +25,7 @@ accepted domain corresponds to rekeying this cache.
 
 ## Main definitions
 
-* `Cslib.Crypto.precomposeWordOracleQuery`: forward accepted requests after encoding them.
+* `Cslib.Crypto.precomposeFunctionOracleQuery`: forward accepted requests after encoding them.
 
 ## Main results
 
@@ -102,18 +102,20 @@ private theorem cachedDistOracle_support_invariant (valid : List Bool → Bool)
 
 /-- Forward an accepted word after encoding it and apply the given reply reader. Answer a
 rejected word locally with `[]`. -/
-@[expose] def precomposeWordOracleQuery (valid : List Bool → Bool) (encode : List Bool → List Bool)
-    (read : List Bool → List Bool) (request : Unit × List Bool) : WordOracleComp Unit (List Bool) :=
+@[expose] def precomposeFunctionOracleQuery (valid : List Bool → Bool)
+    (encode : List Bool → List Bool)
+    (read : List Bool → List Bool) (request : Unit × List Bool) : FunctionOracleComp Unit
+    (List Bool) :=
   if valid request.2 then read <$> ProbOracleComp.query ((), encode request.2)
   else pure []
 
 /-- Every request forwarded by guarded precomposition satisfies the property of its encoding. -/
-theorem queriesSatisfy_precomposeWordOracleQuery
+theorem queriesSatisfy_precomposeFunctionOracleQuery
     {valid : List Bool → Bool} {encode read : List Bool → List Bool}
     {request : Unit × List Bool} {P : List Bool → Prop}
     (h : valid request.2 = true → P (encode request.2)) :
-    (precomposeWordOracleQuery valid encode read request).QueriesSatisfy (fun q => P q.2) := by
-  unfold precomposeWordOracleQuery
+    (precomposeFunctionOracleQuery valid encode read request).QueriesSatisfy (fun q => P q.2) := by
+  unfold precomposeFunctionOracleQuery
   split
   next hv =>
     exact (OracleComp.queriesSatisfy_map_iff _ _).mpr (ProbOracleComp.QueriesSatisfy.query (h hv))
@@ -130,7 +132,7 @@ private theorem runWith_injective_cachedDistOracle {α : Type}
         Prod.fst =
       (ProbOracleComp.runWith (fun req : Unit × List Bool =>
         cachedDistOracle targetValid dist req.2)
-        (ProbOracleComp.simulate (precomposeWordOracleQuery valid encode read) program) []).map
+        (ProbOracleComp.simulate (precomposeFunctionOracleQuery valid encode read) program) []).map
         Prod.fst := by
   rw [ProbOracleComp.runWith_simulate]
   change _ = (ProbOracleComp.runWith _ program (rekey encode [])).map Prod.fst
@@ -143,7 +145,7 @@ private theorem runWith_injective_cachedDistOracle {α : Type}
     have hstep := cachedDistOracle_rekey encode valid targetValid dist hi ht request.2 cache
       (fun entry he => (hc entry he).1)
     by_cases hq : valid request.2 = true
-    · simp only [precomposeWordOracleQuery, hq, ite_true, ProbOracleComp.runWith_map,
+    · simp only [precomposeFunctionOracleQuery, hq, ite_true, ProbOracleComp.runWith_map,
         ProbOracleComp.runWith_query] at hstep ⊢
       rw [← hstep, PMF.map_comp]
       refine PMF.map_congr_on_support _ _ _ fun result hr => ?_
@@ -151,7 +153,7 @@ private theorem runWith_injective_cachedDistOracle {α : Type}
         (cachedDistOracle_support_invariant valid dist read hsample request.2 cache hc
           result hr).1 hq
       simp only [Function.comp_apply, Prod.map_apply, id_eq, hread]
-    · simpa only [precomposeWordOracleQuery, ite_eq_right hq, ProbOracleComp.runWith_pure]
+    · simpa only [precomposeFunctionOracleQuery, ite_eq_right hq, ProbOracleComp.runWith_pure]
         using hstep
   · simp
 
@@ -178,16 +180,16 @@ theorem eval_prfIdealGameOn_injective_precomposition
     (adversary : OracleDistinguisher) :
     ProbComp.eval (prfIdealGameOn valid outLen adversary n) =
       ProbComp.eval (prfIdealGameOn targetValid outLen (fun m aux => ProbOracleComp.simulate
-        (precomposeWordOracleQuery (valid m) (encode m) (read m)) (adversary m aux)) n) := by
+        (precomposeFunctionOracleQuery (valid m) (encode m) (read m)) (adversary m aux)) n) := by
   simp only [eval_prfIdealGameOn_runWith]
   exact runWith_injective_cachedDistOracle (encode n) (valid n) (targetValid n)
     (BitString.uniformList (outLen n)) (read n)
     (fun reply h => hread reply (BitString.length_of_mem_support_uniformList h))
     hi ht (adversary n [])
 
-private theorem precomposeWordOracleQuery_id (valid : List Bool → Bool)
+private theorem precomposeFunctionOracleQuery_id (valid : List Bool → Bool)
     (read : List Bool → List Bool) :
-    precomposeWordOracleQuery valid id read = guardWordOracleQuery valid read := by
+    precomposeFunctionOracleQuery valid id read = guardFunctionOracleQuery valid read := by
   funext request
   obtain ⟨⟨⟩, word⟩ := request
   rfl
@@ -206,7 +208,7 @@ theorem eval_prfRealGameOn_precomposition_of_guard
     ProbComp.eval (prfRealGameOn valid (fun key word => family key (encode key.length word))
       adversary n) =
       ProbComp.eval (prfRealGameOn targetValid family (fun m aux => ProbOracleComp.simulate
-        (precomposeWordOracleQuery (guard m) (encode m) (read m)) (adversary m aux)) n) := by
+        (precomposeFunctionOracleQuery (guard m) (encode m) (read m)) (adversary m aux)) n) := by
   simp only [prfRealGameOn, ProbComp.eval_bind, BitString.eval_sampleList,
     ProbOracleComp.run_simulate]
   refine PMF.bind_congr_on_support _ _ _ fun key hkey => ?_
@@ -214,13 +216,13 @@ theorem eval_prfRealGameOn_precomposition_of_guard
   refine congrArg (fun oracle => ProbComp.eval ((adversary n []).run oracle)) (funext fun req => ?_)
   by_cases hg : guard n req.2 = true
   · by_cases hv : valid n req.2 = true
-    · simp [precomposeWordOracleQuery, prfOracleOn, hg, hreflect req.2 hg, hv, hk,
+    · simp [precomposeFunctionOracleQuery, prfOracleOn, hg, hreflect req.2 hg, hv, hk,
         ProbOracleComp.run_map, ProbOracleComp.run_query, hread key req.2 hk hv]
-    · simp [precomposeWordOracleQuery, prfOracleOn, hg, hreflect req.2 hg, hv,
+    · simp [precomposeFunctionOracleQuery, prfOracleOn, hg, hreflect req.2 hg, hv,
         ProbOracleComp.run_map, ProbOracleComp.run_query,
         hreadEmpty _ hg (Bool.eq_false_iff.mpr hv)]
   · have hv : valid n req.2 ≠ true := fun h => hg (haccept _ h)
-    simp [precomposeWordOracleQuery, prfOracleOn, hg, hv]
+    simp [precomposeFunctionOracleQuery, prfOracleOn, hg, hv]
 
 /-- Encoding valid requests gives the precomposed real game when the target admits their encodings
 and the reader preserves their replies. -/
@@ -234,7 +236,7 @@ theorem eval_prfRealGameOn_precomposition
     ProbComp.eval (prfRealGameOn valid (fun key word => family key (encode key.length word))
       adversary n) =
       ProbComp.eval (prfRealGameOn targetValid family (fun m aux => ProbOracleComp.simulate
-        (precomposeWordOracleQuery (valid m) (encode m) (read m)) (adversary m aux)) n) :=
+        (precomposeFunctionOracleQuery (valid m) (encode m) (read m)) (adversary m aux)) n) :=
   eval_prfRealGameOn_precomposition_of_guard (guard := valid)
     (fun _ h => h) (fun word h => (ht word h).trans h.symm)
     hread (fun _ ht hf => Bool.noConfusion (ht.symm.trans hf)) adversary
@@ -250,7 +252,7 @@ theorem eval_prfIdealGameOn_injective_precomposition_of_guard
     (adversary : OracleDistinguisher) :
     ProbComp.eval (prfIdealGameOn valid outLen adversary n) =
       ProbComp.eval (prfIdealGameOn targetValid outLen (fun m aux => ProbOracleComp.simulate
-        (precomposeWordOracleQuery (guard m) (encode m) id) (adversary m aux)) n) := by
+        (precomposeFunctionOracleQuery (guard m) (encode m) id) (adversary m aux)) n) := by
   rw [eval_prfIdealGameOn_injective_precomposition (encode := encode)
     (read := fun _ => id) hi (fun word h => (hreflect word (haccept word h)).trans h)
     (fun _ _ => rfl) adversary]
@@ -258,11 +260,11 @@ theorem eval_prfIdealGameOn_injective_precomposition_of_guard
   congr 2
   funext req cache
   by_cases hv : valid n req.2 = true
-  · simp only [precomposeWordOracleQuery, hv, haccept _ hv, ite_true]
+  · simp only [precomposeFunctionOracleQuery, hv, haccept _ hv, ite_true]
   · by_cases hg : guard n req.2 = true
-    · simp [precomposeWordOracleQuery, hg, hv, cachedDistOracle, hreflect _ hg,
+    · simp [precomposeFunctionOracleQuery, hg, hv, cachedDistOracle, hreflect _ hg,
         ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure]
-    · simp [precomposeWordOracleQuery, hg, hv]
+    · simp [precomposeFunctionOracleQuery, hg, hv]
 
 /-- Guarding a distinguisher's queries to a smaller domain gives the real game on that domain
 when the replies to accepted queries fit the guard's cap at the evaluated security level. -/
@@ -273,9 +275,9 @@ theorem eval_prfRealGameOn_simulate_guard
     (hlen : ∀ key word, key.length = n → guard n word = true → (family key word).length ≤ cap n)
     (adversary : OracleDistinguisher) :
     ProbComp.eval (prfRealGameOn valid family (fun m aux => ProbOracleComp.simulate
-      (guardWordOracleQuery (guard m) (List.take (cap m))) (adversary m aux)) n) =
+      (guardFunctionOracleQuery (guard m) (List.take (cap m))) (adversary m aux)) n) =
     ProbComp.eval (prfRealGameOn guard family adversary n) := by
-  simpa only [precomposeWordOracleQuery_id, id_eq] using
+  simpa only [precomposeFunctionOracleQuery_id, id_eq] using
     (eval_prfRealGameOn_precomposition (valid := guard) (targetValid := valid)
       (encode := fun _ => id) (family := family) (read := fun n => List.take (cap n)) (n := n)
       hsub (fun key word hk hw => List.take_of_length_le (hlen key word hk hw)) adversary).symm
@@ -287,9 +289,9 @@ theorem eval_prfIdealGameOn_simulate_guard
     (hsub : ∀ word, guard n word = true → valid n word = true)
     (adversary : OracleDistinguisher) :
     ProbComp.eval (prfIdealGameOn valid outLen (fun m aux => ProbOracleComp.simulate
-      (guardWordOracleQuery (guard m) (List.take (outLen m))) (adversary m aux)) n) =
+      (guardFunctionOracleQuery (guard m) (List.take (outLen m))) (adversary m aux)) n) =
     ProbComp.eval (prfIdealGameOn guard outLen adversary n) := by
-  simpa only [precomposeWordOracleQuery_id] using
+  simpa only [precomposeFunctionOracleQuery_id] using
     (eval_prfIdealGameOn_injective_precomposition (valid := guard) (targetValid := valid)
       (encode := fun _ => id) (outLen := outLen) (read := fun n => List.take (outLen n)) (n := n)
       (fun _ _ _ _ h => h) hsub (fun _ h => List.take_of_length_le h.le) adversary).symm
@@ -313,19 +315,19 @@ theorem prf_indistinguishable_iff_nonemptyDomainQueries
   refine ⟨fun h => h.of_admissible fun _ hA => hA.1, ?_⟩
   intro h adversary hA
   let guarded : OracleDistinguisher := fun n aux => ProbOracleComp.simulate
-    (guardWordOracleQuery (valid n) id) (adversary n aux)
+    (guardFunctionOracleQuery (valid n) id) (adversary n aux)
   have hguarded := hA.simulate_guard hvalid
   have hqueries (n : ℕ) :
       (guarded n []).QueriesSatisfy (fun q => valid n q.2 = true ∧ q.2 ≠ []) :=
     (hguarded.2 n []).mono fun q hq => ⟨hq, fun he => by simp [he, hEmpty n] at hq⟩
   refine negligible_of_le (h guarded ⟨hguarded.1, hqueries⟩) fun n => ?_
   have hreal : real guarded n = real adversary n := by
-    simpa only [real, guarded, precomposeWordOracleQuery_id, id_eq] using
+    simpa only [real, guarded, precomposeFunctionOracleQuery_id, id_eq] using
       (eval_prfRealGameOn_precomposition (valid := valid) (targetValid := valid)
         (encode := fun _ => id) (read := fun _ => id) (family := family) (n := n)
         (fun _ h => h) (fun _ _ _ _ => rfl) adversary).symm
   have hideal : ideal guarded n = ideal adversary n := by
-    simpa only [ideal, guarded, precomposeWordOracleQuery_id] using
+    simpa only [ideal, guarded, precomposeFunctionOracleQuery_id] using
       (eval_prfIdealGameOn_injective_precomposition (valid := valid) (targetValid := valid)
         (encode := fun _ => id) (read := fun _ => id) (outLen := outLen) (n := n)
         (fun _ _ _ _ h => h) (fun _ h => h) (fun _ _ => rfl) adversary).symm

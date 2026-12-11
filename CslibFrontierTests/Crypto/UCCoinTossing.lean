@@ -9,11 +9,15 @@ module
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.UC.Composition
 import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing
 import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing.Certificates
 import CslibFrontier.Crypto.Protocols.UC.Functionality.CoinTossing
+import CslibFrontier.Crypto.Protocols.UC.Functionality.CoinTossingConcrete
 import CslibFrontier.Crypto.Protocols.UC.Functionality.Commitment
+import CslibFrontier.Crypto.Protocols.UC.Norm
+import Mathlib.Tactic.NormNum
 
 /-!
 # UC coin tossing and PPT tests
@@ -521,7 +525,7 @@ private theorem isPPT_constQuery {Op α : Type} [DecidableEq Op] [Finite Op]
 
 private theorem isPPT_ignoreThen {Op α β : Type} [DecidableEq Op] [Finite Op]
     {encIn : α ↪ List Bool} {encOut : β ↪ List Bool} (op : Op) (req : List Bool) {lim : α → ℕ}
-    (hlim : ComputableInPolyTime lim encIn encUnary) {k : α → WordOracleComp Op β}
+    (hlim : ComputableInPolyTime lim encIn encUnary) {k : α → FunctionOracleComp Op β}
     (hk : IsOraclePPTOn (Operation := Op) encIn encOut k) :
     IsOraclePPTOn (Operation := Op) encIn encOut (fun a => do
       let _ ← List.take (lim a) <$>
@@ -547,7 +551,7 @@ private theorem scheduleAdv_isPPT : scheduleAdv.IsPPT coinTossRealNetPort bitCtl
   have hlim' : ComputableInPolyTime (fun p : CallT × Bool => p.1.1.replyBound)
       (encProd encCall encBool) encUnary :=
     hlim.comp (ComputableInPolyTime.fst encCall encBool)
-  let cont : CallT → Bool → WordOracleComp Unit (List Bool × List Bool) := fun x b => do
+  let cont : CallT → Bool → FunctionOracleComp Unit (List Bool × List Bool) := fun x b => do
     let _ ← List.take x.1.replyBound <$> ProbOracleComp.query
       ((), coinTossRealNetPort.query (.inr (.inl (.deliverBit b))))
     let _ ← List.take x.1.replyBound <$> ProbOracleComp.query
@@ -631,7 +635,7 @@ private theorem honestDummyEnv_isPPT (target : Bool) :
   have hlim' : ComputableInPolyTime (fun p : EnvParam × Bool => p.1.replyBound)
       (encProd encEnvParam encBool) encUnary :=
     hlim.comp (ComputableInPolyTime.fst encEnvParam encBool)
-  let cont : EnvParam → Bool → WordOracleComp (Unit ⊕ Unit) Bool := fun e b => do
+  let cont : EnvParam → Bool → FunctionOracleComp (Unit ⊕ Unit) Bool := fun e b => do
     let _ ← List.take e.replyBound <$> ProbOracleComp.query
       (chAdv, coinTossRealNetPort.query (.inr (.inl (.deliverBit b))))
     let _ ← List.take e.replyBound <$> ProbOracleComp.query
@@ -803,3 +807,349 @@ theorem coinToss_nonvacuous_fairCoin :
 end CslibFrontierTests.Crypto.UCCoinTossingPPT
 
 end
+
+/-!
+## Module-mode client tests for concrete `fcoin` bounds and separations
+-/
+
+section ConcreteCoinTossing
+
+namespace CslibFrontierTests.Crypto.UCCoinTossingConcrete
+
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC
+open scoped ENNReal NNReal
+
+private def fcoinWith (coinDraw : ProbComp Bool) :
+    IdealFunctionality 2 CoinTossInput CoinTossOutput CoinTossBackdoor (Option CoinTossStatus) where
+  State := CoinTossState
+  init := fcoin.init
+  onInput i x s :=
+    if i = 0 then match x with
+      | .toss =>
+        if s.started0 then pure (none, s)
+        else if s.started1 && s.coin.isNone then do
+          let c ← coinDraw; return (none, { s with started0 := true, coin := some c })
+        else pure (none, { s with started0 := true })
+      | .query => (fcoin.onInput 0 .query).run s
+    else match x with
+      | .toss =>
+        if s.started1 then pure (none, s)
+        else if s.started0 && s.coin.isNone then do
+          let c ← coinDraw; return (none, { s with started1 := true, coin := some c })
+        else pure (none, { s with started1 := true })
+      | .query => (fcoin.onInput 1 .query).run s
+  onBackdoor := fcoin.onBackdoor
+
+private noncomputable def coinGuessGameWith (coinDraw : ProbComp Bool) {AdvQ AdvR : Type}
+    (A : FcoinAdversary AdvQ AdvR) (C : Finset (Fin 2)) (z : List Bool)
+    (Z : Environment 2 CoinTossInput CoinTossOutput AdvQ AdvR) (κ : ℕ) : Game :=
+  (Machine.closeEval do
+    let s ← ProbOracleComp.sample (execMachine (fcoinWith coinDraw).toProtocol A κ C).init
+    (execMachine (fcoinWith coinDraw).toProtocol A κ C).runFrom (Z κ z) s).map
+    fun ⟨g, _, sF⟩ => match sF.coin with
+      | some c => decide (g = c && !sF.deliv0)
+      | none => false
+
+private def probeAdv :
+    FcoinAdversary (RoutedNetQ 2 CoinTossInput CoinTossBackdoor)
+      (RoutedNetR CoinTossOutput (Option CoinTossStatus)) := fun _ _ =>
+  { State := Unit
+    init := pure ()
+    handle := fun q => StateT.lift do
+      let _ ← queryNet (.inr .query)
+      queryNet q }
+
+private def sampleEnv :
+    Environment 2 CoinTossInput CoinTossOutput (RoutedNetQ 2 CoinTossInput CoinTossBackdoor)
+      (RoutedNetR CoinTossOutput (Option CoinTossStatus)) := fun _ _ => do
+  let _ ← queryParty 0 .toss
+  let _ ← queryAdv (.inl (1, .toss))
+  let _ ← queryAdv (.inr .deliver0)
+  let r ← queryParty 0 .query
+  pure (match r with | some (.coin b) => b | _ => false)
+
+private def postDelivEnv :
+    Environment 2 CoinTossInput CoinTossOutput (RoutedNetQ 2 CoinTossInput CoinTossBackdoor)
+      (RoutedNetR CoinTossOutput (Option CoinTossStatus)) := fun _ _ => do
+  let _ ← queryParty 0 .toss
+  let _ ← queryAdv (.inl (1, .toss))
+  let _ ← queryAdv (.inr .deliver0)
+  let _ ← queryParty 0 .query
+  pure true
+
+private def corrupt0GuessAttack :
+    Environment 2 CoinTossInput CoinTossOutput (RoutedNetQ 2 CoinTossInput CoinTossBackdoor)
+      (RoutedNetR CoinTossOutput (Option CoinTossStatus)) := fun _ _ => do
+  let _ ← queryAdv (.inl (0, .toss))
+  let _ ← queryParty 1 .toss
+  let r ← queryAdv (.inr .query)
+  pure (match r with | .inr (some st) => st.coin.getD false | _ => false)
+
+private def ucState (coinDraw : ProbComp Bool) {AdvQ AdvR : Type} (A : FcoinAdversary AdvQ AdvR)
+    (κ : ℕ) (C : Finset (Fin 2)) (a : (A κ C).State) (s : CoinTossState) :
+    (execMachine (fcoinWith coinDraw).toProtocol A κ C).State :=
+  (a, s)
+
+private theorem eval_fcoinWith_init {AdvQ AdvR : Type} (coinDraw : ProbComp Bool)
+    (A : FcoinAdversary AdvQ AdvR) (κ : ℕ) (C : Finset (Fin 2))
+    (a : (A κ C).State) (hA : (A κ C).init = pure a) :
+    (execMachine (fcoinWith coinDraw).toProtocol A κ C).init.eval =
+      PMF.pure (ucState coinDraw A κ C a
+        { corrupt0 := decide ((0 : Fin 2) ∈ C), corrupt1 := decide ((1 : Fin 2) ∈ C) }) := by
+  dsimp only [execMachine, Machine.comp, corruptRouter, fcoinWith, fcoin,
+    IdealFunctionality.toProtocol, liftAdversary, Machine.liftRight, ucState]
+  rw [hA]
+  uc_norm
+
+private theorem fcoinWith_toss0_run {AdvQ AdvR : Type} (coinDraw : ProbComp Bool)
+    (A : FcoinAdversary AdvQ AdvR) (κ : ℕ) (a : (A κ ({1} : Finset (Fin 2))).State) :
+    ((execMachine (fcoinWith coinDraw).toProtocol A κ ({1} : Finset (Fin 2))).handle
+        (.inl (0, .toss))).run
+        (ucState coinDraw A κ {1} a { corrupt0 := false, corrupt1 := true }) =
+      pure (none, ucState coinDraw A κ {1} a
+        { corrupt0 := false, corrupt1 := true, started0 := true }) := by
+  rw [execMachine_handle_inl_of_notMem _ _ _ _ (by decide)]
+  dsimp only [IdealFunctionality.toProtocol, fcoinWith, fcoin, StateT.run, StateT.pure, ucState]
+  uc_norm
+
+private theorem fcoinWith_probe_toss1_run (coinDraw : ProbComp Bool) (κ : ℕ) :
+    Machine.closeEval
+        (((execMachine (fcoinWith coinDraw).toProtocol probeAdv κ ({1} : Finset (Fin 2))).handle
+            (.inr (.inl (1, .toss)))).run
+          (ucState coinDraw probeAdv κ {1} ()
+            { corrupt0 := false, corrupt1 := true, started0 := true })) =
+      coinDraw.eval.map fun c =>
+        (.inl none, ucState coinDraw probeAdv κ {1} ()
+          { corrupt0 := false, corrupt1 := true, started0 := true, started1 := true,
+            coin := some c }) := by
+  rw [execMachine_handle_inr]
+  dsimp only [probeAdv, liftAdversary, Machine.liftRight, ucState]
+  uc_norm
+  dsimp only [corruptRouter, routeNet, IdealFunctionality.toProtocol, fcoinWith, fcoin]
+  simp only [show (1 : Fin 2) ∈ ({1} : Finset (Fin 2)) by decide, show (1 : Fin 2) ≠ 0 by decide,
+    ↓reduceIte, StateT.run_map]
+  dsimp only [StateT.run]
+  uc_norm [Option.isNone_none, Bool.false_eq_true, Bool.true_and, ↓reduceIte, PMF.bind_pure_comp]
+
+private theorem fcoinWith_query0_run {AdvQ AdvR : Type} (coinDraw : ProbComp Bool)
+    (A : FcoinAdversary AdvQ AdvR) (κ : ℕ) (a : (A κ ({1} : Finset (Fin 2))).State)
+    (c : Bool) :
+    ((execMachine (fcoinWith coinDraw).toProtocol A κ ({1} : Finset (Fin 2))).handle
+        (.inl (0, .query))).run
+        (ucState coinDraw A κ {1} a
+          { corrupt0 := false, corrupt1 := true, started0 := true, started1 := true,
+            coin := some c, deliv0 := true }) =
+      pure (some (.coin c), ucState coinDraw A κ {1} a
+        { corrupt0 := false, corrupt1 := true, started0 := true, started1 := true,
+          coin := some c, deliv0 := true }) := by
+  rw [execMachine_handle_inl_of_notMem _ _ _ _ (by decide)]
+  dsimp only [IdealFunctionality.toProtocol, fcoinWith, fcoin, StateT.run, StateT.pure, ucState]
+  simp
+
+private theorem execMachine_probeAdv_deliver0 (coinDraw : ProbComp Bool) (κ : ℕ) (c : Bool) :
+    ((execMachine (fcoinWith coinDraw).toProtocol probeAdv κ ({1} : Finset (Fin 2))).handle
+        (.inr (.inr .deliver0))).run
+        (ucState coinDraw probeAdv κ {1} ()
+          { corrupt0 := false, corrupt1 := true, started0 := true, started1 := true,
+            coin := some c }) =
+      pure (.inr none, ucState coinDraw probeAdv κ {1} ()
+        { corrupt0 := false, corrupt1 := true, started0 := true, started1 := true,
+          coin := some c, deliv0 := true }) := by
+  rw [execMachine_handle_inr]
+  dsimp only [probeAdv, liftAdversary, Machine.liftRight, ucState]
+  uc_norm
+
+private theorem eval_fcoinWith_probeAdv_runFrom (coinDraw : ProbComp Bool) (κ : ℕ)
+    (ret : Option CoinTossOutput → Bool) :
+    Machine.closeEval
+        ((execMachine (fcoinWith coinDraw).toProtocol probeAdv κ ({1} : Finset (Fin 2))).runFrom
+          (do
+            let _ ← queryParty 0 .toss
+            let _ ← queryAdv (.inl (1, .toss))
+            let _ ← queryAdv (.inr .deliver0)
+            let r ← queryParty 0 .query
+            pure (ret r))
+          (ucState coinDraw probeAdv κ {1} () { corrupt0 := false, corrupt1 := true })) =
+      coinDraw.eval.map fun c =>
+        (ret (some (.coin c)),
+          ucState coinDraw probeAdv κ {1} ()
+            { corrupt0 := false, corrupt1 := true, started0 := true, started1 := true,
+              coin := some c, deliv0 := true }) := by
+  dsimp only [queryParty, queryAdv]
+  rw [Machine.runFrom_query_bind_of_pure _ (fcoinWith_toss0_run coinDraw probeAdv κ ()),
+    Machine.closeEval_runFrom_query_bind, fcoinWith_probe_toss1_run coinDraw κ, PMF.bind_map]
+  refine congrArg (PMF.bind coinDraw.eval) (funext fun c => ?_)
+  rw [Function.comp_apply,
+    Machine.runFrom_query_bind_of_pure _ (execMachine_probeAdv_deliver0 coinDraw κ c),
+    Machine.runFrom_query_bind_of_pure _ (fcoinWith_query0_run coinDraw probeAdv κ () c),
+    Machine.runFrom_pure, Machine.closeEval_pure]
+  rfl
+
+private theorem succProbability_corrupt0GuessAttack_eq_one (κ : ℕ) (z : List Bool) :
+    Game.succProbability
+        (coinGuessGame (dummyAdversary 2 _ _) {0} z corrupt0GuessAttack κ) = 1 := by
+  rw [Game.succProbability_eq_one_iff]
+  change coinGuessGameWith unifBool (dummyAdversary 2 _ _) {0} z corrupt0GuessAttack κ =
+    PMF.pure true
+  let A := dummyAdversary 2 (RoutedNetQ 2 CoinTossInput CoinTossBackdoor)
+    (RoutedNetR CoinTossOutput (Option CoinTossStatus))
+  let a : (A κ ({0} : Finset (Fin 2))).State := (.unit : PUnit)
+  have hinit :
+      (execMachine (fcoinWith unifBool).toProtocol A κ ({0} : Finset (Fin 2))).init.eval =
+        PMF.pure (ucState unifBool A κ {0} a { corrupt0 := true, corrupt1 := false }) := by
+    have h0 := eval_fcoinWith_init unifBool A κ {0} a rfl
+    simpa only [show decide ((0 : Fin 2) ∈ ({0} : Finset (Fin 2))) = true by decide,
+      show decide ((1 : Fin 2) ∈ ({0} : Finset (Fin 2))) = false by decide] using h0
+  have hs1 :
+      ((execMachine (fcoinWith unifBool).toProtocol A κ ({0} : Finset (Fin 2))).handle
+          (.inr (.inl (0, .toss)))).run
+          (ucState unifBool A κ {0} a { corrupt0 := true, corrupt1 := false }) =
+        pure (.inl none, ucState unifBool A κ {0} a
+          { corrupt0 := true, corrupt1 := false, started0 := true }) := by
+    rw [execMachine_handle_inr]
+    dsimp only [A, dummyAdversary, liftAdversary, Machine.id, ucState]
+    uc_norm
+  have hs2 :
+      Machine.closeEval
+          (((execMachine (fcoinWith unifBool).toProtocol A κ ({0} : Finset (Fin 2))).handle
+              (.inl (1, .toss))).run
+            (ucState unifBool A κ {0} a
+              { corrupt0 := true, corrupt1 := false, started0 := true })) =
+        unifBool.eval.map fun c =>
+          (none, ucState unifBool A κ {0} a
+            { corrupt0 := true, corrupt1 := false, started0 := true, started1 := true,
+              coin := some c }) := by
+    rw [execMachine_handle_inl_of_notMem _ _ _ _ (by decide), Machine.closeEval_map]
+    dsimp only [IdealFunctionality.toProtocol, fcoinWith, fcoin, StateT.run, StateT.pure, ucState]
+    simp only [show (1 : Fin 2) ≠ 0 by decide, ↓reduceIte,
+      Option.isNone_none, Bool.false_eq_true, Bool.true_and]
+    uc_norm [PMF.bind_pure_comp]
+  dsimp only [coinGuessGameWith, corrupt0GuessAttack, queryParty, queryAdv]
+  rw [Machine.closeEval_bind, Machine.closeEval_sample, hinit, PMF.pure_bind,
+    Machine.runFrom_query_bind_of_pure _ hs1, Machine.closeEval_runFrom_query_bind, hs2,
+    PMF.bind_map, PMF.map_bind, ← PMF.bind_const unifBool.eval (PMF.pure true)]
+  refine congrArg (PMF.bind unifBool.eval) (funext fun c => ?_)
+  have hq0 :
+      ((execMachine (fcoinWith unifBool).toProtocol A κ ({0} : Finset (Fin 2))).handle
+          (.inr (.inr .query))).run
+          (ucState unifBool A κ {0} a
+            { corrupt0 := true, corrupt1 := false, started0 := true, started1 := true,
+              coin := some c }) =
+        pure (.inr (some ⟨true, true, some c⟩), ucState unifBool A κ {0} a
+          { corrupt0 := true, corrupt1 := false, started0 := true, started1 := true,
+            coin := some c }) := by
+    rw [execMachine_handle_inr]
+    dsimp only [A, dummyAdversary, liftAdversary, Machine.id, ucState]
+    uc_norm
+  rw [Function.comp_apply, Machine.runFrom_query_bind_of_pure _ hq0, Machine.runFrom_pure,
+    Machine.closeEval_pure, PMF.pure_map]
+  simp [ucState]
+
+/-- `{1}`-corrupt non-dummy execution and post-delivery boundary: `probeAdv` with `sampleEnv`
+recovers the fair coin (`succProbability = 1 / 2`), whereas `postDelivEnv` wins `coinGuessGame`
+with probability `0` (`deliv0 = true`). -/
+example (κ : ℕ) (z : List Bool) :
+    (exec fcoin.toProtocol probeAdv {1} sampleEnv κ z).eval = unifBool.eval ∧
+      Game.succProbability (exec fcoin.toProtocol probeAdv {1} sampleEnv κ z).eval = 1 / 2 ∧
+      coinGuessGame probeAdv {1} z postDelivEnv κ = PMF.pure false := by
+  have hfcoin : fcoinWith unifBool = fcoin := rfl
+  have heval : (exec fcoin.toProtocol probeAdv {1} sampleEnv κ z).eval = unifBool.eval := by
+    rw [← hfcoin, exec, Machine.eval_run_eq_bind_closeEval,
+      eval_fcoinWith_init unifBool probeAdv κ {1} () rfl]
+    simp only [show decide ((0 : Fin 2) ∈ ({1} : Finset (Fin 2))) = false by decide,
+      show decide ((1 : Fin 2) ∈ ({1} : Finset (Fin 2))) = true by decide, PMF.pure_bind]
+    dsimp only [sampleEnv]
+    rw [eval_fcoinWith_probeAdv_runFrom unifBool κ _, PMF.map_comp]
+    exact PMF.map_id _
+  have hPost : coinGuessGame probeAdv {1} z postDelivEnv κ = PMF.pure false := by
+    change coinGuessGameWith unifBool probeAdv {1} z postDelivEnv κ = PMF.pure false
+    dsimp only [coinGuessGameWith, postDelivEnv, queryParty, queryAdv]
+    have hinit := eval_fcoinWith_init unifBool probeAdv κ {1} () rfl
+    simp only [show decide ((0 : Fin 2) ∈ ({1} : Finset (Fin 2))) = false by decide,
+      show decide ((1 : Fin 2) ∈ ({1} : Finset (Fin 2))) = true by decide] at hinit
+    rw [Machine.closeEval_bind, Machine.closeEval_sample, hinit, PMF.pure_bind,
+      eval_fcoinWith_probeAdv_runFrom unifBool κ (fun _ => true), PMF.map_comp]
+    dsimp only [Function.comp_def, ucState]
+    simp only [Bool.not_true, Bool.and_false]
+    exact PMF.map_const _ false
+  refine ⟨heval, ?_, hPost⟩
+  rw [Game.succProbability_eq_iff_apply_true_eq, heval, eval_unifBool_apply]
+  norm_num
+
+/-- Tightness at `1 / 2` and necessity of `(0 : Fin 2) ∉ C`: for every `b`, `coinGuessAttack b`
+achieves exact `1 / 2` on honest `fcoin`, `{1}`-corrupt `probeAdv` also attains `≤ 1 / 2` (and in
+fact `= 1 / 2` on a pre-delivery guess), while corrupting committer `0` lets `corrupt0GuessAttack`
+succeed with probability `1 > 1 / 2`. -/
+example (κ : ℕ) (z : List Bool) (b : Bool) :
+    let preDelivProbeEnv :
+        Environment 2 CoinTossInput CoinTossOutput (RoutedNetQ 2 CoinTossInput CoinTossBackdoor)
+          (RoutedNetR CoinTossOutput (Option CoinTossStatus)) := fun _ _ => do
+      let _ ← queryParty 0 .toss
+      let _ ← queryAdv (.inl (1, .toss))
+      pure b
+    Game.succProbability
+          (coinGuessGame (dummyAdversary 2 _ _) ∅ z (coinGuessAttack b) κ) = 1 / 2 ∧
+      Game.succProbability (coinGuessGame probeAdv {1} z preDelivProbeEnv κ) ≤ 1 / 2 ∧
+      (1 / 2 : ℝ≥0) <
+        Game.succProbability (coinGuessGame (dummyAdversary 2 _ _) {0} z corrupt0GuessAttack κ) ∧
+      Game.succProbability
+          (coinGuessGame (dummyAdversary 2 _ _) {0} z corrupt0GuessAttack κ) = 1 := by
+  intro preDelivProbeEnv
+  refine ⟨succProbability_coinGuessAttack_eq_half b κ z,
+    succProbability_coinGuessGame_le_half probeAdv (by decide) z preDelivProbeEnv κ,
+    ?_, succProbability_corrupt0GuessAttack_eq_one κ z⟩
+  rw [succProbability_corrupt0GuessAttack_eq_one]
+  norm_num
+
+/-- Biased-coin counterexample (`fcoinWith (pure b)`): replacing fair `unifBool` with a constant
+coin lets `coinGuessAttack b` win with probability `1 > 1 / 2` before delivery. -/
+example (b : Bool) (κ : ℕ) (z : List Bool) :
+    Game.succProbability
+        (coinGuessGameWith (pure b) (dummyAdversary 2 _ _) ∅ z (coinGuessAttack b) κ) = 1 ∧
+      (1 / 2 : ℝ≥0) <
+        Game.succProbability
+          (coinGuessGameWith (pure b) (dummyAdversary 2 _ _) ∅ z (coinGuessAttack b) κ) := by
+  let M := execMachine (fcoinWith (pure b)).toProtocol (dummyAdversary 2 _ _) κ ∅
+  let s0 : CoinTossState := { corrupt0 := false, corrupt1 := false }
+  let s1 : CoinTossState := { s0 with started0 := true }
+  let s0M : M.State := ((), s0)
+  let s1M : M.State := ((), s1)
+  have hinit : M.init = pure s0M := by
+    dsimp only [M, execMachine, Machine.comp, corruptRouter, fcoinWith, fcoin,
+      IdealFunctionality.toProtocol, dummyAdversary, liftAdversary, s0M]
+    simp only [Finset.notMem_empty, decide_false, pure_bind]; rfl
+  have hs1 : (M.handle (.inl (0, .toss))).run s0M = pure (none, s1M) := by
+    have hstep := execMachine_handle_inl_of_notMem (fcoinWith (pure b)).toProtocol
+      (dummyAdversary 2 _ _) κ ∅ (i := (0 : Fin 2)) (Finset.notMem_empty _) .toss s0M
+    rw [hstep]
+    uc_norm [IdealFunctionality.toProtocol, fcoinWith, fcoin, StateT.run, s0M, s1M, s0, s1]
+  have hs2 :
+      (M.handle (.inl (1, .toss))).run s1M =
+        pure (none, ((), { s1 with started1 := true, coin := some b })) := by
+    have hstep := execMachine_handle_inl_of_notMem (fcoinWith (pure b)).toProtocol
+      (dummyAdversary 2 _ _) κ ∅ (i := (1 : Fin 2)) (Finset.notMem_empty _) .toss s1M
+    rw [hstep]
+    dsimp only [IdealFunctionality.toProtocol, fcoinWith, fcoin, StateT.run, s1M, s0, s1]
+    simp only [show (1 : Fin 2) ≠ 0 by decide, Option.isNone_none, ↓reduceIte,
+      Bool.false_eq_true, Bool.true_and, pure_bind]
+    rfl
+  have hprob :
+      Game.succProbability
+          (coinGuessGameWith (pure b) (dummyAdversary 2 _ _) ∅ z (coinGuessAttack b) κ) = 1 := by
+    rw [Game.succProbability_eq_one_iff]
+    change (Machine.closeEval do
+      let s ← ProbOracleComp.sample M.init
+      M.runFrom (coinGuessAttack b κ z) s).map
+      (fun ⟨g, _, sF⟩ => match sF.coin with
+        | some c => decide (g = c && !sF.deliv0)
+        | none => false) = PMF.pure true
+    dsimp only [coinGuessAttack]
+    rw [Machine.closeEval_bind, hinit, Machine.closeEval_sample, ProbComp.eval_pure, PMF.pure_bind,
+      Machine.runFrom_query_bind_of_pure M hs1, Machine.runFrom_query_bind_of_pure M hs2,
+      Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+    simp [s1, s0]
+  exact ⟨hprob, by rw [hprob]; norm_num⟩
+
+end CslibFrontierTests.Crypto.UCCoinTossingConcrete
+
+end ConcreteCoinTossing
