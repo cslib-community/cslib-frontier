@@ -19,7 +19,8 @@ import CslibFrontier.Crypto.Protocols.UC.Norm
 This module gives call-bounded concrete UC security, modular composition, honest completeness,
 and sharp domain and corruption boundary separations for `authChannelProtocol` and
 `authChannelSim`, building directly on `eval_exec_authChannel_eq` and `authChannelSim_polyBounded`
-from `CslibFrontier/Crypto/Protocols/UC/Constructions/UCAuthChannel/{Security,Handlers}.lean`.
+from `CslibFrontier/Crypto/Protocols/UC/Constructions/UCAuthChannel/Security.lean` and
+`CslibFrontier/Crypto/Protocols/UC/Constructions/UCAuthChannel/Handlers.lean`.
 
 All bounds hold in the statistical, unbounded-local-computation, `2`-party, static-corruption,
 pull-only UC port model (#11047) with ideal `fsig` and `fauth`.
@@ -578,25 +579,23 @@ private theorem authRealMachine_runFrom_honestDeliverEnv_of_corrupt0 (D : AuthCh
       pure (false, sEnd) := by
   let p₀ : AuthChanState := { reg := { secParam := κ } }
   let e₀ : SigState := { signerCorrupt := true }
-  let e₃ : SigState := (sigRoutedNet C (.inr (.deliverVerify ok))
-    (sigRoutedNet C (.inr (.deliverSign σ))
-      (sigRoutedNet C (.inr (.deliverKeyGen pk)) e₀).2).2).2
+  let e₃ := (sigRoutedNet C (.inr (.deliverVerify ok)) (sigRoutedNet C (.inr (.deliverSign σ))
+    (sigRoutedNet C (.inr (.deliverKeyGen pk)) e₀).2).2).2
   have hs0 : (({ reg := { secParam := κ } } : AuthChanState),
       ({ signerCorrupt := decide ((0 : Fin 2) ∈ C) } : SigState)) = (p₀, e₀) := by
     simp [p₀, e₀, h0]
   have hfold := authChanStep_idle_deliver8 D κ C e₀ m pk σ ok
   dsimp only [List.foldl_cons, List.foldl_nil] at hfold
-  let pEnd := if (1 : Fin 2) ∈ C then p₀ else p₀.clean D κ
-  refine ⟨(pEnd, e₃), (congrArg _ hs0).trans ?_⟩
+  refine ⟨(if (1 : Fin 2) ∈ C then p₀ else p₀.clean D κ, e₃), (congrArg _ hs0).trans ?_⟩
   dsimp only [authHonestDeliverEnv]
   rw [authRealMachine_runFrom_corrupt_bind D κ C h0]
   repeat rw [authRealMachine_runFrom_net_bind]
   rw [hfold]
   by_cases h1c : (1 : Fin 2) ∈ C
-  · simpa [pEnd, h1c] using
+  · simpa [h1c] using
       authRealMachine_runFrom_corrupt_pure D κ C h1c .recv (fun r => r == some m) (p₀, e₃)
   · rw [authRealMachine_runFrom_receiver_pure D κ C h1c .recv (fun r => r == some m)]
-    simp [pEnd, h1c, p₀, AuthChanState.output, AuthChanState.clean]; rfl
+    simp [h1c, p₀, AuthChanState.output, AuthChanState.clean]; rfl
 
 private theorem authChanStep_invalidKey_none (D : AuthChanDomains) (κ : ℕ)
     (C : Finset (Fin 2)) (h0 : (0 : Fin 2) ∉ C) (m pk σ : List Bool) (ok : Bool)
@@ -613,13 +612,9 @@ private theorem authChanStep_invalidKey_none (D : AuthChanDomains) (κ : ℕ)
   · obtain ⟨hsetup, _⟩ := authChanStep_honestSetup D κ C h0 m pk hm
     obtain ⟨hsign, hclean6⟩ := authChanStep_honestSign D κ C h0 m pk σ hm
     simp only [hk, Bool.false_eq_true, ↓reduceIte] at hsetup hsign hclean6
-    let p₆ : AuthChanState :=
-      { reg := { secParam := κ }, pending := some m, keyed := true,
-        wire := if D.sig κ σ then some (m, σ) else none }
     let e₄ : SigState :=
       { signerCorrupt := false, vk := some pk, sigOut := some σ, signedPairs := [(σ, m)] }
-    change p₆.clean D κ = p₆ at hclean6
-    have hnoop := authChanStep_deliverNoop D κ C p₆ e₄ m σ ok hclean6 rfl (.inl rfl)
+    have hnoop := authChanStep_deliverNoop D κ C _ e₄ m σ ok hclean6 rfl (.inl rfl)
     dsimp only [List.foldl_cons, List.foldl_nil] at hsetup hsign hnoop ⊢
     rw [hsetup, hsign, hnoop]
   · have hs₁ : authChanSend D κ (.send m)
@@ -663,7 +658,8 @@ private theorem fauth_exec_runFrom_slot_ne {α : Type} (dom' : ℕ → List Bool
     refine ⟨f1.trans hinv.1, fun hsome => ?_⟩
     rcases f4 m hsome with hprev | ⟨_, _, hdom⟩
     · exact hinv.2 hprev
-    · rw [hinv.1, hdm'] at hdom; exact Bool.false_ne_true hdom
+    · rw [hinv.1, hdm'] at hdom
+      exact Bool.false_ne_true hdom
   · let r' : Option (List Bool) × AuthState := r
     let s' : AuthState := s
     change r' ∈ (Machine.closeEval
@@ -842,19 +838,16 @@ theorem succProbability_fauth_honestDeliver_eq_zero (dom' : ℕ → List Bool �
           rfl
         · rw [Machine.runFrom_bind, Machine.runFrom_query,
             execMachine_handle_inl_of_notMem _ _ κ C h1]
-          change (Machine.closeEval ((do
-            let x ← (fun p : Option (List Bool) × AuthState => (p.1, st₉.1, p.2)) <$>
-              (pure (AuthState.input dom' 1 .recv st₉.2) : ProbOracleComp OracleSpec.empty _)
-            M.runFrom (pure (x.1 == some m)) x.2))).map Prod.fst = PMF.pure false
-          rw [map_pure, pure_bind]
+          let st' : M.State := (st₉.1, (AuthState.input dom' 1 .recv st₉.2).2)
           refine (congrArg (fun p => (Machine.closeEval p).map Prod.fst)
-            (Machine.runFrom_pure M _ _)).trans ?_
+            (Machine.runFrom_pure M
+              ((AuthState.input dom' 1 .recv st₉.2).1 == some m) st')).trans ?_
           rw [Machine.closeEval_pure, PMF.pure_map]
           have hread : st₉.2.slot.read ≠ some m := fun hr =>
             hne (congrArg AuthSlot.msg (AuthSlot.eq_of_read hr))
-          have hbeq : (st₉.2.slot.read == some m) = false := beq_false_of_ne hread
-          simpa [AuthState.input] using congrArg PMF.pure hbeq
-      rw [hclose, PMF.pure_apply]; split_ifs <;> simp_all
+          simp [AuthState.input, beq_false_of_ne hread]
+      rw [hclose, PMF.pure_apply]
+      split_ifs <;> simp_all
 
 /-- Sharp domain-mismatch separation: if `D.msg κ m = true`, `D.key κ pk = true`, and
 `dom' κ m = false` (even with honest parties), then `authHonestDeliverEnv` achieves advantage `1`
