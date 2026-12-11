@@ -11,9 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.FourRussians.Compile
 import CslibFrontier.Computability.WordRAM.BoundedAllocation
 import CslibFrontier.Computability.WordRAM.BoundedExecRename
-import CslibFrontier.Computability.WordRAM.FourRussians.Expand
 import CslibFrontier.Computability.WordRAM.FourRussians.TableBuildReloc
-import CslibFrontier.Computability.WordRAM.RegisterFrame
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.Width
 import CslibFrontier.Tactic.UpdateSimp
@@ -43,7 +41,7 @@ public section
 
 namespace Cslib.WordRAM.FourRussians
 
-/-! ## §5. Single-Table Construction (`buildPrefixTableCode`) -/
+/-! ## Single-Table Construction (`buildPrefixTableCode`) -/
 
 private abbrev rOut (r_p : ℕ) : Fin (r_p + 16) := Fin.natAdd r_p 2
 private abbrev rScrBase (r_p : ℕ) : Fin (r_p + 16) := Fin.natAdd r_p 3
@@ -121,10 +119,9 @@ private def buildPrefixSetupCode (r_p cMax : ℕ) : Code .standard (r_p + 16) :=
     (.seq (.op (.store (rTabBase r_p) (rAddr r_p)))
       (.op (.const (rIdx r_p) 1)))
 
-/-- Construct one complete prefix table of size `2 ^ (kMax + 1)` at `rTabBase` (`r_p + 5`)
-using `rKMax` (`r_p + 6`) and zeroed scratch `[rScrBase, rScrBase + 2 ^ (cMax * (kMax + 1)))`
-at `rScrBase` (`r_p + 3`), writing `0` at unused offset `0` and leaving `rAddr` (`r_p + 4`)
-zeroed. -/
+/-- Construct one complete prefix table of size `2 ^ (kMax + 1)` at base register `r_p + 5`
+using `kMax` in `r_p + 6` and zeroed scratch of size `2 ^ (cMax * (kMax + 1))` at base
+register `r_p + 3`, writing `0` at unused offset `0` and leaving `r_p + 4` zeroed. -/
 def buildPrefixTableCode {r_p : ℕ} (p : Program .standard r_p) (cMax : ℕ) :
     Code .standard (r_p + 16) :=
   .seq (buildPrefixSetupCode r_p cMax)
@@ -311,17 +308,16 @@ private theorem writeInitCode_execBounded {r_p w L scrBase cMax kMax k xVal : �
     (hz_pres (Fin.natAdd r_p j) (Or.inr (by simp only [Fin.val_natAdd]; omega))).trans
       (hs5_regs ▸ rfl)⟩
   · rw [hzm, hmem5]
-    rcases (by omega : a = 0 ∨ a = 1 ∨ a = 2 ∨ 3 ≤ a) with rfl | rfl | rfl | ha3
+    rcases a with _ | _ | _ | a'
     · simp
     · simp
     · simp
     · update_simp
-      have ha_lt : a < 2 ^ (cMax * (kMax + 1)) :=
+      have ha_lt : a' + 3 < 2 ^ (cMax * (kMax + 1)) :=
         ha.trans_le (Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_left _ (by omega)))
-      rw [hzero (scrBase + a) (Nat.le_add_right _ _) (by omega)]
-      rcases a with _ | _ | _ | a' <;> simp_all [Data.init]
-  · have h3_le : 3 ≤ 2 ^ (cMax * (kMax + 1)) :=
-      (by decide : 3 ≤ 2 ^ 2).trans (Nat.pow_le_pow_right two_pos (by nlinarith))
+      rw [hzero (scrBase + (a' + 3)) (Nat.le_add_right _ _) (by omega)]
+      simp [Data.init]
+  · have h3_le : 3 ≤ 2 ^ (cMax * (kMax + 1)) := by omega
     update_simp [hzm, hmem5]
 
 private theorem initPair_bounded {r cMax k xVal : ℕ} (hc2 : 2 ≤ cMax) (hx : xVal < 2 ^ k) :
@@ -342,35 +338,23 @@ private theorem buildPrefixEntry_eval_zIn {r_p scrBase k x : ℕ} {z : Data (r_p
       { embedData ![scrBase, 0] (embedData ![0, 0, 0] (Data.init (r := r_p) [k, x]))
         with mem := z.mem }.regs := by
   ext j
-  refine Fin.addCases (fun a => ?_) (fun b => ?_) j
-  · have hca : Fin.castAdd 5 a = Fin.castAdd 2 (Fin.castAdd 3 a) := rfl
-    rw [Function.comp_apply, hca, embedData_regs_castAdd, embedData_regs_castAdd]
-    exact hz_low (Fin.castAdd 3 a)
-  · rcases (by omega : b.val < 3 ∨ b.val = 3 ∨ b.val = 4) with hb | h3 | h4
-    · have hcb : Fin.natAdd r_p b = Fin.castAdd 2 (Fin.natAdd r_p ⟨b.val, hb⟩) := Fin.ext rfl
-      rw [Function.comp_apply, hcb, embedData_regs_castAdd, embedData_regs_natAdd,
-        show (Fin.castAdd 11 (Fin.castAdd 2 (Fin.natAdd r_p ⟨b.val, hb⟩)) : Fin (r_p + 16)) =
-          Fin.castAdd 13 (Fin.natAdd r_p ⟨b.val, hb⟩) from rfl, hz_low]
-      rcases (by omega : b.val = 0 ∨ b.val = 1 ∨ b.val = 2) with h0 | h1 | h2
-      · simp [h0]
-      · simp [h1]
-      · simp [h2]
-    · have ha3 : Fin.natAdd r_p b = Fin.natAdd (r_p + 3) (0 : Fin 2) :=
-        Fin.ext (by dsimp [Fin.natAdd]; omega)
-      have h11 : Fin.castAdd 11 (Fin.natAdd r_p b) = rScrBase r_p :=
-        Fin.ext (by dsimp [Fin.castAdd, Fin.natAdd]; omega)
-      rw [Function.comp_apply, h11, hz_3, ha3, embedData_regs_natAdd]
-      rfl
-    · have ha4 : Fin.natAdd r_p b = Fin.natAdd (r_p + 3) (1 : Fin 2) :=
-        Fin.ext (by dsimp [Fin.natAdd]; omega)
-      have h11 : Fin.castAdd 11 (Fin.natAdd r_p b) = rAddr r_p :=
-        Fin.ext (by dsimp [Fin.castAdd, Fin.natAdd]; omega)
-      rw [Function.comp_apply, h11, hz_4, ha4, embedData_regs_natAdd]
-      rfl
+  refine Fin.addCases (m := r_p + 3) (n := 2) (fun a => ?_) (fun b => ?_) j
+  · rw [Function.comp_apply, show Fin.castAdd 11 (Fin.castAdd 2 a) = Fin.castAdd 13 a from rfl,
+      hz_low a, embedData_regs_castAdd]
+    refine Fin.addCases (fun i => by simp [embedData_regs_castAdd, Data.init]) (fun u => by
+      rw [embedData_regs_natAdd]
+      fin_cases u <;> rfl) a
+  · rw [Function.comp_apply, embedData_regs_natAdd,
+      show Fin.castAdd 11 (Fin.natAdd (r_p + 3) b) =
+          Fin.natAdd r_p (⟨3 + b.val, by have := b.isLt; omega⟩ : Fin 16) from
+        Fin.ext (by simp [Nat.add_assoc])]
+    fin_cases b
+    · simpa [rScrBase] using hz_3
+    · simpa [rAddr] using hz_4
 
 private theorem buildPrefixEntry_eval {r_p w L scrBase cMax kMax idx : ℕ}
     {p : Program .standard r_p} {f : BitOp} (hp : ¬p.ReadsWidth) (hc2 : 2 ≤ cMax)
-    (hw0_le : cMax * (kMax + 1) < w) (hlen : p.length ≤ 2 ^ w) (hfit_num : Fits w (2 ^ (kMax + 1)))
+    (hlen : p.length ≤ 2 ^ w) (hfit_num : Fits w (2 ^ (kMax + 1)))
     (htop_scr : scrBase + 2 ^ (cMax * (kMax + 1)) ≤ 2 ^ w)
     (hle_scr : scrBase + 2 ^ (cMax * (kMax + 1)) ≤ L)
     (heval : ∀ k (x : Fin (2 ^ k)), k ≤ kMax →
@@ -392,7 +376,7 @@ private theorem buildPrefixEntry_eval {r_p w L scrBase cMax kMax idx : ℕ}
       (∀ a, a < scrBase ∨ scrBase + 2 ^ (cMax * (kMax + 1)) ≤ a → w1.mem a = s1.mem a) ∧
       (∀ j : Fin 16, (5 ≤ j.val ∧ j.val ≤ 9) ∨ j.val = 13 ∨ j.val = 15 →
         w1.regs (Fin.natAdd r_p j) = s1.regs (Fin.natAdd r_p j)) := by
-  have hw1 : 1 ≤ w := by nlinarith
+  have hw1 : 1 ≤ w := Nat.pos_of_ne_zero fun h => by subst h; simp [Fits] at hfit_num
   obtain ⟨y1, hy1, hk_le, hx_lt, _, hy1_k, hy1_x, hy1_mem, hy1_pres⟩ :=
     decodeKXCode_execBounded (L := L) hfit_num hidx1 hidx_lt hs9 hs13 hs15
   let k := Nat.log 2 idx
@@ -484,10 +468,10 @@ private theorem storeZeroIncCode_execBounded {r_p w L tabBase scrBase kMax cMax 
       (hs3_scr ▸ hs3_len ▸ htop_scr) (hs3_scr ▸ hs3_len ▸ hle_scr)
   have hy0_keep : ∀ k : Fin 16, k ∉ ({3, 8, 11, 12, 13} : Finset (Fin 16)) →
       y0.regs (Fin.natAdd r_p k) = w1.regs (Fin.natAdd r_p k) := fun k hk =>
-    (hy0_pres _
-      (hinj_add.ne fun h => hk (by simp [h])) (hinj_add.ne fun h => hk (by simp [h]))
-      (hinj_add.ne fun h => hk (by simp [h])) (hinj_add.ne fun h => hk (by simp [h]))
-      (hinj_add.ne fun h => hk (by simp [h]))).trans (congrFun (Data.write_regs _ _ _) _)
+    let hne (m : Fin 16) (hm : m ∈ ({3, 8, 11, 12, 13} : Finset (Fin 16)) := by decide) :
+        Fin.natAdd r_p k ≠ Fin.natAdd r_p m := hinj_add.ne fun h => hk (h ▸ hm)
+    (hy0_pres _ (hne 3) (hne 8) (hne 11) (hne 12) (hne 13)).trans
+      (congrFun (Data.write_regs _ _ _) _)
   have hy0_idx : y0.regs (rIdx r_p) = idx := (hy0_keep 9 (by decide)).trans hw_idx
   have hfit_idx1 : Fits w (idx + 1) := (Nat.succ_le_of_lt hidx_lt).trans_lt hfit_num
   have hs4 : ExecWithin w (.op (.bin .add (rIdx r_p) (rIdx r_p) (rOne r_p))) y0
@@ -504,18 +488,14 @@ private theorem storeZeroIncCode_execBounded {r_p w L tabBase scrBase kMax cMax 
     by wram_simp [(hy0_keep 4 (by decide)).trans hw_addr],
     by wram_simp, fun j hj => ?_⟩
   rw [Data.set_regs, Function.update_of_ne (hinj_add.ne (fun h => by simp [h] at hj))]
-  rcases Finset.mem_insert.mp hj with rfl | hj
+  simp only [Finset.mem_insert, Finset.mem_singleton] at hj
+  rcases hj with rfl | rfl | rfl | rfl | rfl | rfl
   · exact hy0_keep 5 (by decide)
-  · rcases Finset.mem_insert.mp hj with rfl | hj
-    · exact hy0_keep 6 (by decide)
-    · rcases Finset.mem_insert.mp hj with rfl | hj
-      · exact hy0_keep 7 (by decide)
-      · rcases Finset.mem_insert.mp hj with rfl | hj
-        · exact hy0_len.trans (hs3_len.trans hw_scrLen.symm)
-        · rcases Finset.mem_insert.mp hj with rfl | hj
-          · exact hy0_one.trans hw_one.symm
-          · rw [Finset.mem_singleton.mp hj]
-            exact hy0_keep 15 (by decide)
+  · exact hy0_keep 6 (by decide)
+  · exact hy0_keep 7 (by decide)
+  · exact hy0_len.trans (hs3_len.trans hw_scrLen.symm)
+  · exact hy0_one.trans hw_one.symm
+  · exact hy0_keep 15 (by decide)
 
 private theorem log_prefixIndex {k x : ℕ} (hx : x < 2 ^ k) :
     Nat.log 2 (prefixIndex k x) = k :=
@@ -543,7 +523,7 @@ private theorem buildPrefixEntry_pos {r_p w L tabBase scrBase kMax cMax idx : �
   have hfit_num : Fits w (2 ^ (kMax + 1)) :=
     Nat.pow_lt_pow_right one_lt_two (by nlinarith : kMax + 1 < w)
   obtain ⟨w1, hw1_ex, hw1_out, hw1_scr, hw1_addr, hw1_mem, hw1_high⟩ :=
-    buildPrefixEntry_eval (s1 := x) hp hc2 hw0_le hlen hfit_num htop_scr hle_scr heval hidx1
+    buildPrefixEntry_eval (s1 := x) hp hc2 hlen hfit_num htop_scr hle_scr heval hidx1
       hidx_lt hx.scrBaseEq hx.addrZero hx.idxEq hx.oneEq hx.twoEq hx.scrZero
   obtain ⟨y, hy, hy_tab, hy_zero, hy_mem, hy_scr, hy_addr, hy_idx, hy_high⟩ :=
     storeZeroIncCode_execBounded hw1 hw0_le hfit_num htop_tab hle_tab htop_scr hle_scr hdis hidx_lt
