@@ -42,6 +42,8 @@ compatibility relation in a follow-up layer.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.TreeSpecialSound.treeExtract_done`, `.treeExtract_zero`: `@[simp]`
+  base-case and zero-branching equations for opaque `treeExtract`.
 * `Cslib.Crypto.Protocols.TreeSpecialSound.treeExtract_sound`: every returned `TranscriptTree`
   satisfies `AllAccept`.
 * `Cslib.Crypto.Protocols.TreeSpecialSound.treeExtract_cost_le`: every outcome in `support`
@@ -145,22 +147,12 @@ private def mkNodeFromList {hd : RoundSpec} {tl : List RoundSpec} {Resp : Type}
 private theorem list_ofFn_head_tail {C : Type} [Fintype C] [Nonempty C]
     (π : Fin (Fintype.card C) ≃ C) :
     List.ofFn π = π ⟨0, Fintype.card_pos⟩ :: (List.ofFn π).tail := by
-  cases hl : List.ofFn π with
-  | nil =>
-    have hLen0 : (List.ofFn π).length = 0 := by
-      rw [hl]
-      rfl
-    rw [List.length_ofFn] at hLen0
-    exact absurd hLen0 Fintype.card_pos.ne'
-  | cons x xs =>
-    have hx : x = π ⟨0, Fintype.card_pos⟩ := by
-      have h0 : (List.ofFn π)[0]'(by
-          rw [List.length_ofFn]
-          exact Fintype.card_pos) = x := by
-        simp only [hl, List.getElem_cons_zero]
-      rw [List.getElem_ofFn] at h0
-      exact h0.symm
-    simp only [List.tail_cons, hx]
+  have hne : List.ofFn π ≠ [] := by
+    simp only [ne_eq, List.ofFn_eq_nil_iff]
+    exact Fintype.card_pos.ne'
+  have hhead : (List.ofFn π).head hne = π ⟨0, Fintype.card_pos⟩ := by
+    rw [List.head_eq_getElem, List.getElem_ofFn]
+  exact ((List.cons_head_tail hne).symm).trans (by rw [hhead])
 
 /-- Recursive without-replacement tree-finder over `InteractiveProver`: probes `π 0` first and
 only scans `(List.ofFn π).tail` when `π 0` yields a valid subtree. Returns `some tree` together
@@ -204,6 +196,25 @@ noncomputable def treeExtract {Resp : Type} :
               (by simp only [List.map_cons, List.map_nil, List.nodup_singleton])
               hTailNodup hDisj).bind fun accRes =>
                 PMF.pure (accRes.1.map fun acc => mkNodeFromList p.1 acc, accRes.2)
+
+/-- Base-case equation for opaque `treeExtract` on a 0-round `.done` prover. -/
+@[simp] theorem treeExtract_done {Resp : Type} (resp : PMF Resp)
+    (check : AllMsgs [] → AllChals [] → Resp → Bool) :
+    treeExtract (rs := []) (ks := []) rfl (.done resp) check =
+      resp.map fun r =>
+        if check PUnit.unit PUnit.unit r then (some (.leaf r), 1) else (none, 1) := by
+  rfl
+
+/-- Zero-branching equation for opaque `treeExtract` on `0 :: rest`. -/
+@[simp] theorem treeExtract_zero {Resp : Type} {hd : RoundSpec} {tl : List RoundSpec}
+    {rest : List ℕ} (hLen : (0 :: rest).length = (hd :: tl).length)
+    {State : Type} (first : PMF (hd.Msg × State))
+    (next : State → hd.Chal → InteractiveProver Resp tl)
+    (check : AllMsgs (hd :: tl) → AllChals (hd :: tl) → Resp → Bool) :
+    treeExtract hLen (.step State first next) check =
+      first.map fun p =>
+        (some (.node p.1 Fin.elim0 (fun i => i.elim0) (fun i => i.elim0)), 0) := by
+  rfl
 
 private theorem mem_support_scanChallenges {C : Type} {α : Type*} [DecidableEq C] {total : ℕ}
     {sub : C → PMF (Option α × ℕ)} {P : C → α → Prop}
