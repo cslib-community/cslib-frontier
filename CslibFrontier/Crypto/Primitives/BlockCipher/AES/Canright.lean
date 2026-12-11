@@ -17,7 +17,8 @@ Canright computes the inverse in `GF(2⁸)` in a tower of fields `GF(2⁸) ⊃ G
 normal bases, which makes a small circuit. OpenTitan's AES S-boxes, masked (`aes_sbox_dom.sv`) and
 unmasked (`aes_sbox_canright.sv`), use this arithmetic, written in
 `hw/ip/aes/rtl/aes_sbox_canright_pkg.sv` and `aes_sbox_canright.sv`. This file transcribes it
-from the RTL vendored in `tools/hw/opentitan-aes/upstream/` (OpenTitan commit `5b9b6845`), on
+from the RTL of OpenTitan (lowRISC/opentitan, commit
+`5b9b68456fbfad3f23f837c9fe025561b0c6e9a4`, Apache-2.0), on
 natural numbers below `4`, `16` and `256` with the RTL's bit numbering:
 
 * `GF(2²)` in the normal basis `[Ω², Ω]`: `Cslib.Crypto.AES.Canright.mul2` (`aes_mul_gf2p2`),

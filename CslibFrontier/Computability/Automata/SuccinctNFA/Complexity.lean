@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Complexity.Classes.Space
 import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Compilation
 import CslibFrontier.Computability.Complexity.Problems.SPACETM
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space.Reachability
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
 import CslibFrontier.Foundations.Data.BitString.ShortWords
 import CslibFrontier.Tactic.PolyTime
 
@@ -272,46 +271,23 @@ theorem mem_PSPACE : SuccinctNFANonempty ∈ PSPACE encSuccinctNFA := by
 
 /-! ### `PSPACE`-hardness and completeness -/
 
-private def cfgDecoder : Decoder Universal.eCfg :=
-  (Decoder.pair Universal.symDecoder (.pair .nat (.list Universal.tapeDecoder))).map
-    (fun ⟨state, inputPos, workTapes⟩ => ⟨state, inputPos, workTapes⟩)
-    (fun c => (c.state, c.inputPos, c.workTapes))
-    (fun _ => rfl) (fun _ => rfl)
-
-private def spaceLoopStateDecoder : Decoder Universal.eSpaceLoopState :=
-  (Decoder.pair Universal.descDecoder
-    (.pair (.list .unary)
-      (.pair .unary
-        (.pair cfgDecoder
-          (.pair (.list .unary)
-            (.pair (.list (.pair .unary .unary)) .bool)))))).map
-    (fun ⟨desc, input, space, cfg, output, bounds, withinSpace⟩ =>
-      ⟨desc, input, space, cfg, output, bounds, withinSpace⟩)
-    (fun s => (s.desc, s.input, s.space, s.cfg, s.output, s.bounds, s.withinSpace))
-    (fun _ => rfl) (fun _ => rfl)
-
-private def spacetmBaseIn (a : SPACETMInstance) : Universal.Desc × List ℕ × ℕ × ℕ :=
-  (a.machine, a.input.map Universal.eBit, 0, a.space)
-
-private def spacetmBudget (a : SPACETMInstance) : ℕ :=
-  1200 * ((Universal.eInS (spacetmBaseIn a)).length + 1) ^ 2
-
 private def spacetmStateWidth (a : SPACETMInstance) : ℕ :=
-  2 * spacetmBudget a + 1
+  2 * a.loopStateBudget + 1
 
 private def spacetmPad (a : SPACETMInstance) (st : Universal.SpaceLoopState) : List Bool :=
-  BitString.padWord (spacetmBudget a) (Universal.eSpaceLoopState st)
+  BitString.padWord a.loopStateBudget (Universal.eSpaceLoopState st)
 
 private theorem decode_spacetmPad (a : SPACETMInstance) (st : Universal.SpaceLoopState) :
-    spaceLoopStateDecoder.decode (Cslib.Encoding.undelimit (spacetmPad a st)) = st := by
+    SPACETMInstance.spaceLoopStateDecoder.decode (Cslib.Encoding.undelimit (spacetmPad a st)) =
+      st := by
   simp only [spacetmPad, BitString.padWord, undelimit_delimit_append,
-    spaceLoopStateDecoder.decode_enc]
+    SPACETMInstance.spaceLoopStateDecoder.decode_enc]
 
 private def spacetmInitPred (p : SPACETMInstance × List Bool) : Bool :=
-  p.2 == spacetmPad p.1 (Universal.spaceLoopInit (spacetmBaseIn p.1))
+  p.2 == spacetmPad p.1 (Universal.spaceLoopInit p.1.spaceLoopBaseIn)
 
 private def spacetmAcceptPred (p : SPACETMInstance × List Bool) : Bool :=
-  let st := spaceLoopStateDecoder.decode (Cslib.Encoding.undelimit p.2)
+  let st := SPACETMInstance.spaceLoopStateDecoder.decode (Cslib.Encoding.undelimit p.2)
   (p.2 == spacetmPad p.1 st) &&
     decide (st.output = [Universal.eBit true]) && st.withinSpace && !st.cfg.state.isSome
 
@@ -319,7 +295,7 @@ private def spacetmTransPred (p : SPACETMInstance × List Bool) : Bool :=
   let W := spacetmStateWidth p.1
   let q := p.2.take W
   let q' := p.2.drop W
-  let st := spaceLoopStateDecoder.decode (Cslib.Encoding.undelimit q)
+  let st := SPACETMInstance.spaceLoopStateDecoder.decode (Cslib.Encoding.undelimit q)
   (q == spacetmPad p.1 st) && (q' == spacetmPad p.1 (Universal.spaceLoopStep st))
 
 private theorem spacetmPreds_polyTime :
@@ -327,20 +303,9 @@ private theorem spacetmPreds_polyTime :
     ComputableInPolyTime spacetmInitPred (encProd encSPACETMInstance encBits) encBool ∧
     ComputableInPolyTime spacetmAcceptPred (encProd encSPACETMInstance encBits) encBool ∧
     ComputableInPolyTime spacetmTransPred (encProd encSPACETMInstance encBits) encBool := by
-  have hbaseIn : ComputableInPolyTime spacetmBaseIn encSPACETMInstance Universal.eInS := by
-    have := Universal.computableInPolyTime_map_eBit
-    polytime [spacetmBaseIn, Universal.eInS]
-  have hlen : ComputableInPolyTime (fun a => (Universal.eInS (spacetmBaseIn a)).length)
-      encSPACETMInstance encUnary := (encoding_length Universal.eInS).comp hbaseIn
-  have hbud : ComputableInPolyTime spacetmBudget encSPACETMInstance encUnary := by
-    have h1 : ComputableInPolyTime
-        (fun a => 1200 * (((Universal.eInS (spacetmBaseIn a)).length + 1) *
-          ((Universal.eInS (spacetmBaseIn a)).length + 1))) encSPACETMInstance encUnary := by
-      polytime
-    exact h1.of_enc_eq fun a => by simp [spacetmBudget, sq]
   have hsw : ComputableInPolyTime spacetmStateWidth encSPACETMInstance encUnary := by
     polytime [spacetmStateWidth]
-  obtain ⟨_, _, hdec_deg⟩ := spaceLoopStateDecoder.computable
+  obtain ⟨_, _, hdec_deg⟩ := SPACETMInstance.spaceLoopStateDecoder.computable
   have hdec := hdec_deg.computableInPolyTime
   have hinitSt := Universal.computableInPolyTime_spaceLoopInit
   have hstepSt := Universal.computableInPolyTime_spaceLoopStep
@@ -352,7 +317,7 @@ private theorem spacetmPreds_polyTime :
   refine ⟨hsw, by polytime [spacetmInitPred], ?_, by polytime [spacetmTransPred]⟩
   have hst_comp : ComputableInPolyTime
       (fun p : SPACETMInstance × List Bool =>
-        spaceLoopStateDecoder.decode (Cslib.Encoding.undelimit p.2))
+        SPACETMInstance.spaceLoopStateDecoder.decode (Cslib.Encoding.undelimit p.2))
       (encProd encSPACETMInstance encBits) Universal.eSpaceLoopState := by
     polytime
   have := Universal.eSpaceLoopState_output_polyTime hst_comp
@@ -368,23 +333,22 @@ private theorem spacetm_mtr_iff {a : SPACETMInstance}
         spacetmTransPred (a, List.ofFn q ++ List.ofFn q') = true)
     (u : List (BitString 0)) (k : ℕ) (qa qb : BitString (spacetmStateWidth a))
     (hk : List.ofFn qa =
-      spacetmPad a (Universal.spaceLoopStep^[k] (Universal.spaceLoopInit (spacetmBaseIn a)))) :
+      spacetmPad a (Universal.spaceLoopStep^[k] (Universal.spaceLoopInit a.spaceLoopBaseIn))) :
     (SuccinctNFA.mk (spacetmStateWidth a) 0 Ci Ca Ct).toNA.MTr qa u qb ↔
       List.ofFn qb =
         spacetmPad a
-          (Universal.spaceLoopStep^[k + u.length] (Universal.spaceLoopInit (spacetmBaseIn a))) := by
+          (Universal.spaceLoopStep^[k + u.length] (Universal.spaceLoopInit a.spaceLoopBaseIn)) := by
   induction u generalizing k qa with
   | nil =>
     simp only [LTS.MTr.nil_iff, List.length_nil, Nat.add_zero]
     exact ⟨fun h => h ▸ hk, fun h => List.ofFn_injective (hk.trans h.symm)⟩
   | cons sym rest ih =>
     have hlen_k : (spacetmPad a (Universal.spaceLoopStep^[k]
-        (Universal.spaceLoopInit (spacetmBaseIn a)))).length = spacetmStateWidth a :=
-      BitString.length_padWord (Universal.length_eSpaceLoopState_iterate_le (spacetmBaseIn a) k)
+        (Universal.spaceLoopInit a.spaceLoopBaseIn))).length = spacetmStateWidth a :=
+      BitString.length_padWord (a.length_eSpaceLoopState_iterate_le_loopStateBudget k)
     have hlen_next : (spacetmPad a (Universal.spaceLoopStep^[k + 1]
-        (Universal.spaceLoopInit (spacetmBaseIn a)))).length = spacetmStateWidth a :=
-      BitString.length_padWord
-        (Universal.length_eSpaceLoopState_iterate_le (spacetmBaseIn a) (k + 1))
+        (Universal.spaceLoopInit a.spaceLoopBaseIn))).length = spacetmStateWidth a :=
+      BitString.length_padWord (a.length_eSpaceLoopState_iterate_le_loopStateBudget (k + 1))
     rw [LTS.MTr.cons_iff]
     simp only [hCt, spacetmTransPred, hk, List.take_left' hlen_k, List.drop_left' hlen_k,
       decode_spacetmPad, beq_self_eq_true, Bool.true_and, beq_iff_eq,
@@ -395,10 +359,10 @@ private theorem spacetm_mtr_iff {a : SPACETMInstance}
         using (ih (k + 1) qmid hqmid).mp hrest
     · intro hqb
       let qmid := BitString.ofList (spacetmStateWidth a)
-        (spacetmPad a (Universal.spaceLoopStep^[k + 1] (Universal.spaceLoopInit (spacetmBaseIn a))))
+        (spacetmPad a (Universal.spaceLoopStep^[k + 1] (Universal.spaceLoopInit a.spaceLoopBaseIn)))
       have hqmid : List.ofFn qmid =
           spacetmPad a
-            (Universal.spaceLoopStep^[k + 1] (Universal.spaceLoopInit (spacetmBaseIn a))) :=
+            (Universal.spaceLoopStep^[k + 1] (Universal.spaceLoopInit a.spaceLoopBaseIn)) :=
         BitString.ofFn_ofList hlen_next
       refine ⟨qmid, hqmid, (ih (k + 1) qmid hqmid).mpr ?_⟩
       simpa only [List.length_cons, show k + (rest.length + 1) = (k + 1) + rest.length by omega]
@@ -426,23 +390,23 @@ theorem pspaceHard : PSPACEHard encSuccinctNFA SuccinctNFANonempty := by
     simp only [toNA, HasTrans, red, hCt_eval a _ 0, Fin.val_zero, List.getD_cons_zero,
       ofFn_packTransInput, hnil, List.append_nil]
   have hlen (k : ℕ) : (spacetmPad a (Universal.spaceLoopStep^[k]
-      (Universal.spaceLoopInit (spacetmBaseIn a)))).length = spacetmStateWidth a :=
-    BitString.length_padWord (Universal.length_eSpaceLoopState_iterate_le (spacetmBaseIn a) k)
+      (Universal.spaceLoopInit a.spaceLoopBaseIn))).length = spacetmStateWidth a :=
+    BitString.length_padWord (a.length_eSpaceLoopState_iterate_le_loopStateBudget k)
   have hnone (o : Option ℕ) : (!o.isSome) = o.isNone := by cases o <;> rfl
   have hinit_eq (t : ℕ) :
       Universal.spaceLoopInit (a.machine, a.input.map Universal.eBit, t, a.space) =
-        Universal.spaceLoopInit (spacetmBaseIn a) := rfl
+        Universal.spaceLoopInit a.spaceLoopBaseIn := rfl
   constructor
   · rintro ⟨t, ht⟩
     rw [SPACETMInstance.accepts_iff_spaceBoundedUniversal, Universal.spaceBoundedUniversal,
       hinit_eq t] at ht
     simp only [Prod.mk.injEq, Bool.and_eq_true] at ht
     obtain ⟨q₀, hq₀⟩ : ∃ q₀ : BitString (spacetmStateWidth a),
-        List.ofFn q₀ = spacetmPad a (Universal.spaceLoopInit (spacetmBaseIn a)) :=
+        List.ofFn q₀ = spacetmPad a (Universal.spaceLoopInit a.spaceLoopBaseIn) :=
       ⟨BitString.ofList _ _, BitString.ofFn_ofList (hlen 0)⟩
     obtain ⟨qf, hqf⟩ : ∃ qf : BitString (spacetmStateWidth a),
         List.ofFn qf = spacetmPad a
-          (Universal.spaceLoopStep^[t] (Universal.spaceLoopInit (spacetmBaseIn a))) :=
+          (Universal.spaceLoopStep^[t] (Universal.spaceLoopInit a.spaceLoopBaseIn)) :=
       ⟨BitString.ofList _ _, BitString.ofFn_ofList (hlen t)⟩
     refine ⟨List.replicate t Fin.elim0, q₀, ?_, qf, ?_, ?_⟩
     · simp only [toNA, Set.mem_ofPred_eq, IsInitial, red, hCi_eval a q₀ 0, Fin.val_zero,

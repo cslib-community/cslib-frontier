@@ -100,11 +100,11 @@ theorem satisfiable_iff_exists_moves {F : Frame} (hF : BoundedEndpoints F) :
 
 /-- Every stored bit at a frozen segment is literally zero. -/
 @[expose] def FrozenMoves (F : Frame) (moves : Moves F) : Prop :=
-  ∀ e v, (F.segments.getD e.val ((0, 0), false)).2 = true → moves e v = false
+  ∀ e v, (F.segments.getD e.val ⟨(0, 0), false⟩).frozen = true → moves e v = false
 
 /-- Explicitly set every frozen-edge entry of the finite rectangle to zero. -/
 @[expose] def freezeMoves (F : Frame) (moves : Moves F) : Moves F := fun e v =>
-  if (F.segments.getD e.val ((0, 0), false)).2 then false else moves e v
+  if (F.segments.getD e.val ⟨(0, 0), false⟩).frozen then false else moves e v
 
 /-- With literal zero moves on frozen segments, the sparse rows are exactly the four
 stored endpoint bits for each unordered independent pair of subdivision edges. -/
@@ -139,7 +139,7 @@ theorem moveEquations_iff_subdivision_edges {I : FixedRotationInput} {moves : Mo
   have hvalue (i : Fin F.segments.length) (v : ℕ) :
       finiteMoveValue F moves (F.segments[i], i.val) v = readMove F moves i.val v := by
     by_cases h : F.segments[i].frozen = true
-    · have hstored : (F.segments.getD i.val ((0, 0), false)).2 = true := by
+    · have hstored : (F.segments.getD i.val ⟨(0, 0), false⟩).frozen = true := by
         rw [List.getD_eq_getElem _ _ i.isLt]
         exact h
       have hz : readMove F moves i.val v = false := by
@@ -197,7 +197,7 @@ theorem satisfiable_iff_exists_frozen_moves {F : Frame} (hF : BoundedEndpoints F
         (hv : v < F.vertexCount) :
         finiteMoveValue F (freezeMoves F moves) x v = finiteMoveValue F moves x v := by
       obtain ⟨hi, hval⟩ := List.getElem?_eq_some_iff.mp (List.mem_zipIdx_iff_getElem?.mp hx)
-      have hread : F.segments.getD x.2 ((0, 0), false) = x.1 := by
+      have hread : F.segments.getD x.2 ⟨(0, 0), false⟩ = x.1 := by
         rw [List.getD_eq_getElem _ _ hi, hval]
       simp only [finiteMoveValue, readMove, hi, hv, dite_true, freezeMoves, hread]
       split <;> rfl
