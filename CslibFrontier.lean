@@ -4322,6 +4322,7 @@ public import CslibFrontier.Computability.Complexity.Problems.QuadraticGaussSum.
 public import CslibFrontier.Crypto.Computational.MLDSA.KeyOnly
 public import CslibFrontier.Foundations.Data.BitString.AgreeExpect
 public import CslibFrontier.Foundations.GroupTheory.SL2Basic
+public import CslibFrontier.Computability.Circuit.Boolean.NCCollapse
 public import CslibFrontier.Computability.Complexity.Classes.Time.QuantitativeReduction
 public import CslibFrontier.Computability.Circuit.Boolean.Lupanov.FormulaAsymptotics
 public import CslibFrontier.Computability.Circuit.Probabilistic
@@ -5422,6 +5423,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 public import CslibFrontier.Logics.Propositional.Resolution.TreeLike
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Decode
 public import CslibFrontier.Crypto.Computational.LWE.PrimeModulus
+public import CslibFrontier.Computability.Circuit.Boolean.TC0Wires
 public import CslibFrontier.Computability.Communication.GapHammingCompletions
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Defill
 public import CslibFrontier.Computability.Circuit.Boolean.KarchmerWigdersonLeafSize
@@ -11894,6 +11896,7 @@ public import CslibFrontier.Privacy.DifferentialPrivacy.FingerprintingCodes
 public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.SpliceTwo
 public import CslibFrontier.Computability.Complexity.Classes.ModP.PrimePower
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.BallPath
+public import CslibFrontier.Computability.Circuit.Boolean.FixedDepthCollapse
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Activation
 public import CslibFrontier.MachineLearning.Rademacher.ConvexHull
 public import CslibFrontier.Computability.Communication.Nondeterministic.PartitionCover
