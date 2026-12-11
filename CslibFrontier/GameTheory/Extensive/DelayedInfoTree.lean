@@ -376,7 +376,8 @@ private theorem delayedInfoSubtreeTerminalEquiv_symm_payoff (L : ℕ)
   | 0, d, hdr, hist, rem => by
       subst hdr
       dsimp only [delayedInfoSubtreeTerminalEquiv]
-      rw [Equiv.symm_trans_apply, cast_terminal_payoff]
+      rw [Equiv.symm_trans_apply,
+        cast_terminal_payoff (delayedInfoSubtree_of_add_zero (d + 0) payoff rfl hist)]
       dsimp only [terminalLeafEquiv, Equiv.coe_fn_symm_mk]
       rw [Terminal.payoff_leaf, show rem = Fin.elim0 from funext fun k => Fin.elim0 k,
         Fin.append_elim0]
@@ -384,7 +385,7 @@ private theorem delayedInfoSubtreeTerminalEquiv_symm_payoff (L : ℕ)
   | r + 1, d, hdr, hist, rem => by
       dsimp only [delayedInfoSubtreeTerminalEquiv, Equiv.sigmaEquivProdOfEquiv]
       simp only [Equiv.symm_trans_apply]
-      rw [cast_terminal_payoff]
+      rw [cast_terminal_payoff (delayedInfoSubtree_of_lt L payoff (by omega : d < L) hist)]
       dsimp only [terminalDecisionEquiv, Equiv.sigmaEquivProd, Equiv.sigmaCongrRight,
         Fin.consEquiv, Equiv.coe_fn_symm_mk]
       rw [Terminal.payoff_decision,
@@ -409,7 +410,8 @@ private theorem mem_delayedInfoSubtreeTerminalEquiv_symm_seq_iff (L : ℕ)
           a = (Fin.append hist rem ∘ Fin.cast hdr.symm) ⟨h.depth, h.depth_lt⟩
   | 0, d, hdr, hist, rem, i, h, a => by
       dsimp only [delayedInfoSubtreeTerminalEquiv]
-      rw [Equiv.symm_trans_apply, cast_terminal_seq]
+      rw [Equiv.symm_trans_apply,
+        cast_terminal_seq (delayedInfoSubtree_of_add_zero L payoff hdr hist)]
       dsimp only [terminalLeafEquiv, Equiv.coe_fn_symm_mk]
       rw [Terminal.seq_leaf]
       simp only [List.not_mem_nil, false_iff, not_and]
@@ -419,7 +421,7 @@ private theorem mem_delayedInfoSubtreeTerminalEquiv_symm_seq_iff (L : ℕ)
   | r + 1, d, hdr, hist, rem, i, h, a => by
       dsimp only [delayedInfoSubtreeTerminalEquiv, Equiv.sigmaEquivProdOfEquiv]
       simp only [Equiv.symm_trans_apply]
-      rw [cast_terminal_seq]
+      rw [cast_terminal_seq (delayedInfoSubtree_of_lt L payoff (by omega : d < L) hist)]
       dsimp only [terminalDecisionEquiv, Equiv.sigmaEquivProd, Equiv.sigmaCongrRight,
         Fin.consEquiv, Equiv.coe_fn_symm_mk]
       have hlt : d < L := by omega
@@ -433,7 +435,10 @@ private theorem mem_delayedInfoSubtreeTerminalEquiv_symm_seq_iff (L : ℕ)
       by_cases hturn : decide (d % 2 = 1) = i
       · subst hturn
         rw [Terminal.seq_decision_self, List.mem_cons]
-        change (⟨h, a⟩ = ⟨h_cur, rem 0⟩ ∨ ⟨h, a⟩ ∈ sub.seq _) ↔ _
+        change ((⟨h, a⟩ : Choice (DelayedInfoSet L) (DelayedAct L) (decide (d % 2 = 1))) =
+              ⟨h_cur, rem 0⟩ ∨
+            (⟨h, a⟩ : Choice (DelayedInfoSet L) (DelayedAct L) (decide (d % 2 = 1))) ∈
+              sub.seq (decide (d % 2 = 1))) ↔ _
         rw [hih]
         simp only [Sigma.mk.injEq, heq_eq_eq]
         have hleft (k : ℕ) (hk : k < d) :
