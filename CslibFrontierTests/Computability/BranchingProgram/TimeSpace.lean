@@ -104,6 +104,19 @@ theorem and_not_runsInTime_zero (P : BranchingProgram (Fin 2) Bool)
     simp
   simpa using le_of_eq (hr1 hab).symm
 
+/-- Concrete check of `Matrix.zmodChar` for composite `p = 4` (`[NeZero 4]`): unit value at `0`,
+unit norm, nontriviality at `1`, multiplicativity, and character orthogonality at `c = 2`. -/
+theorem zmodChar_four_check :
+    Matrix.zmodChar 4 0 = 1 ∧
+      ‖Matrix.zmodChar 4 1‖ = 1 ∧
+      Matrix.zmodChar 4 1 ≠ 1 ∧
+      Matrix.zmodChar 4 (1 + 1) = Matrix.zmodChar 4 1 * Matrix.zmodChar 4 1 ∧
+      ∑ a : ZMod 4, Matrix.zmodChar 4 (a * 2) = 0 := by
+  refine ⟨Matrix.zmodChar_zero 4, Matrix.norm_zmodChar 4 1,
+    Matrix.zmodChar_ne_one (by decide), Matrix.zmodChar_add 1 1, ?_⟩
+  rw [Matrix.sum_zmodChar]
+  exact ite_eq_right fun h => absurd h (by decide)
+
 end CslibFrontierTests.Computability.BranchingProgram.TimeSpace
 
 namespace CslibFrontierTests.Computability.BranchingProgram.TimeSpaceBNS
