@@ -15,6 +15,7 @@ public import Mathlib.Data.Nat.NthRoot.Defs
 import CslibFrontier.Tactic.NatDegree
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
+import Mathlib.Data.Nat.Choose.Vandermonde
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -34,30 +35,33 @@ for every `ε > 0`, `Tensor.mm N (Nat.nthRoot 9 N + 1) N` has rank at most `N ^ 
 sufficiently large `N` (`eventually_rank_mm_rect_le_rpow`), proving `ω(1, 1/9, 1) ≤ 2` directly
 without the laser method, Stirling's formula, or recursive tensor-power amplification.
 
-These statements and explicit constants are original formalizations following Schönhage's partial
-matrix multiplication paradigm ([Schönhage][Schonhage1981];
-[Bürgisser, Clausen and Shokrollahi][BurgisserClausenShokrollahi1997], Chapters 14–15) and Bini's
+These explicit rank bounds and constants are original formalizations built on the 10-term
+`⟨3, 1, 3⟩ ⊕ ⟨1, 4, 1⟩` border-rank identity of Schönhage ([Bläser][Blaser2013], Section 7,
+Lemma 7.1(3), pp. 29–30; [Alman and Vassilevska Williams][AlmanWilliams2026], Section 2.2,
+Lemma 6 and Footnote 6, pp. 16–17; originally due to [Schönhage][Schonhage1981]) and Bini's
 interpolation conversion ([Bini][Bini1980]), serving as the algebraic tensor-rank foundation toward
 fast rectangular matrix multiplication in circuit-SAT pipelines ([Williams][Williams2014]):
 
 1. **Exact 10-term `R[ε]` border-rank identity (`rectMMBaseTensor`, `isDegen_rectMMBaseTensor`):**
-   Over any `[CommRing R]`, Schönhage's `10`-term polynomial restriction
+   Over any `[CommRing R]`, the `10`-term polynomial restriction
    `∑_{i, j < 3} (x_i + ε u_{i,j})(y_j + ε v_{i,j})(ε² z_{i,j} + w) - (∑_i x_i)(∑_j y_j) w`,
    with `u_{i,2} = 0`, `u_{2,s} = -(u_{0,s} + u_{1,s})`, `v_{2,j} = 0`, and
-   `v_{r,2} = -(v_{r,0} + v_{r,1})`, has degree at most `4` in `ε`, vanishing `ε⁰` and `ε¹`
-   coefficients, and `ε²` coefficient equal to the direct sum `⟨3, 1, 3⟩ ⊕ ⟨1, 4, 1⟩`.
+   `v_{r,2} = -(v_{r,0} + v_{r,1})`, has vanishing `ε⁰` and `ε¹` coefficients and `ε²` coefficient
+   equal to the direct sum `⟨3, 1, 3⟩ ⊕ ⟨1, 4, 1⟩`, proving
+   `IsDegen 2 (rectMMBaseTensor R) (unit 10)`. Internally, this polynomial witness has degree at
+   most `4` in `ε`, which is used directly in Bini's conversion below.
 2. **`(10 k)`-th tensor power and unique binomial peak
    (`isRestriction_dsum_mm_tpow_rectMMBaseTensor`):**
    Selecting the `k`-element subsets of `Fin (10 * k)` restricts `tpow (10 * k) rectMMBaseTensor`
    to `C_k = (10 * k).choose k` disjoint copies of `mm (3 ^ (9 * k)) (4 ^ k) (3 ^ (9 * k))`.
    Elementary term-ratio comparison shows `T(j) = (10 * k).choose j * 9 ^ (10 * k - j)` peaks
-   uniquely at `j = k`, yielding `10 ^ (10 * k) ≤ (10 * k + 1) * C_k * 9 ^ (9 * k)` and the
-   consecutive ratio `C_{k+1} * 9 ^ 9 ≤ C_k * 10 ^ 10`.
-3. **Direct-sum block packing (`isRestriction_mm_mul_dsum`, `rectMMBlockSize`, `rectLevelFor`):**
-   Duplicating `s` row blocks and `s` column blocks embeds `mm (s * p) q (s * r)` into `s * s`
-   disjoint copies of `mm p q r`. Setting `s_k = Nat.sqrt C_k` and
-   `rectMMBlockSize k = s_k * 3 ^ (9 * k)` satisfies
-   `10 ^ (10 * k) ≤ (40 * k + 4) * (rectMMBlockSize k) ^ 2`,
+   uniquely at `j = k`, yielding `10 ^ (10 * k) ≤ (10 * k + 1) * C_k * 9 ^ (9 * k)` and, via
+   Vandermonde's identity, `C_{k+1} * 9 ^ (9 * (k + 1)) ≤ C_k * 9 ^ (9 * k) * 10 ^ 10`.
+3. **Direct-sum block packing (`rectMMBlockSize`, `rectLevelFor`):**
+   Block matrix multiplication (`Cslib.Tensor.isRestriction_mm_mul_dsum`) embeds
+   `mm (s * p) q (s * r)` into `s * s` disjoint copies of `mm p q r`. Setting `s_k = Nat.sqrt C_k`
+   and `rectMMBlockSize k = s_k * 3 ^ (9 * k)` satisfies
+   `10 ^ (10 * k) ≤ (40 * k + 4) * (rectMMBlockSize k) ^ 2` (`ten_pow_le_rectMMBlockSize_sq`),
    `rectMMBlockSize k < 4 ^ (9 * k)` for `k ≥ 1` (since `10 ^ 5 < 4 ^ 9 = 262144`), and
    `rectMMBlockSize (k + 1) ≤ 2 * 10 ^ 5 * rectMMBlockSize k`. Choosing the least level
    `rectLevelFor N` with `N ≤ rectMMBlockSize k` provides uniform padding for both algebraic rank
@@ -79,10 +83,10 @@ fast rectangular matrix multiplication in circuit-SAT pipelines ([Williams][Will
 
 ## Main results
 
-* `Cslib.Tensor.isRestriction_mm_mul_dsum`: block-packing `s * s` copies of `mm p q r` into
-  `mm (s * p) q (s * r)`.
 * `Cslib.Tensor.isDegen_rectMMBaseTensor`: characteristic-free order-`2` degeneration of `unit 10`
-  to `rectMMBaseTensor` (with explicit degree-`≤ 4` witness).
+  to `rectMMBaseTensor` ([Bläser][Blaser2013], Section 7, Lemma 7.1(3), pp. 29–30;
+  [Alman and Vassilevska Williams][AlmanWilliams2026], Section 2.2, Lemma 6 and Footnote 6,
+  pp. 16–17; originally due to [Schönhage][Schonhage1981]).
 * `Cslib.Tensor.isRestriction_dsum_mm_tpow_rectMMBaseTensor`: restriction of the `(10 * k)`-th
   tensor power to `(10 * k).choose k` copies of `mm (3 ^ (9 * k)) (4 ^ k) (3 ^ (9 * k))`.
 * `Cslib.Tensor.rank_mm_rectMMBlockSize_of_inj`, `Cslib.Tensor.rank_mm_rectMMBlockSize_of_card_gt`:
@@ -95,10 +99,13 @@ fast rectangular matrix multiplication in circuit-SAT pipelines ([Williams][Will
 
 ## References
 
+* [J. Alman and V. Vassilevska Williams, *Truly Subquadratic 3SUM and Truly Subcubic APSP via
+  Triangles in Sparse Lopsided Graphs*][AlmanWilliams2026], Section 2.2, Lemma 6 and Footnote 6,
+  pp. 16–17 (`arXiv:2610.06783v1`)
 * [D. Bini, *Relations between exact and approximate bilinear algorithms*][Bini1980]
-* [P. Bürgisser, M. Clausen, M. A. Shokrollahi, *Algebraic Complexity
-  Theory*][BurgisserClausenShokrollahi1997], Chapters 14–15
-* [A. Schönhage, *Partial and total matrix multiplication*][Schonhage1981]
+* [M. Bläser, *Fast Matrix Multiplication*][Blaser2013], Section 7, Lemma 7.1(3), pp. 29–30
+* [A. Schönhage, *Partial and total matrix multiplication*][Schonhage1981] (original historical
+  source; paywalled journal text not inspected firsthand, so no internal locator is claimed here)
 * [R. Williams, *New Algorithms and Lower Bounds for Circuits With Linear Threshold
   Gates*][Williams2014]
 -/
@@ -108,73 +115,6 @@ public section
 namespace Cslib.Tensor
 
 open Matrix Finset Polynomial
-
-/-! ### Direct-sum block packing -/
-
-section Structural
-
-variable {R : Type*} [CommSemiring R]
-
-/-- Block-packing `s * s` independent copies of `mm p q r` into `mm (s * p) q (s * r)` by
-duplicating each `p × q` row block across `s` column blocks and each `q × r` column block across
-`s` row blocks. -/
-theorem isRestriction_mm_mul_dsum (s p q r : ℕ) :
-    IsRestriction (mm (s * p) q (s * r) : Tensor R _ _ _)
-      (dsum fun _ : Fin s × Fin s => (mm p q r : Tensor R _ _ _)) := by
-  let α : Matrix ((Fin s × Fin s) × (Fin p × Fin q)) (Fin (s * p) × Fin q) R :=
-    Matrix.of fun ⟨⟨u, _⟩, ⟨i, j⟩⟩ ⟨ip, j'⟩ => if finProdFinEquiv (u, i) = ip ∧ j = j' then 1 else 0
-  let β : Matrix ((Fin s × Fin s) × (Fin q × Fin r)) (Fin q × Fin (s * r)) R :=
-    Matrix.of fun ⟨⟨_, v⟩, ⟨j, l⟩⟩ ⟨j', lr⟩ => if j = j' ∧ finProdFinEquiv (v, l) = lr then 1 else 0
-  let γ : Matrix (Fin (s * p) × Fin (s * r)) ((Fin s × Fin s) × (Fin p × Fin r)) R :=
-    Matrix.of fun ⟨ip, lr⟩ ⟨⟨u, v⟩, ⟨i, l⟩⟩ =>
-      if finProdFinEquiv (u, i) = ip ∧ finProdFinEquiv (v, l) = lr then 1 else 0
-  refine ⟨α, β, γ, ?_⟩
-  ext ⟨ip, j₁⟩ ⟨j₂, lr⟩ ⟨ip', lr'⟩
-  rcases hip : finProdFinEquiv.symm ip' with ⟨u₀, i₀⟩
-  rcases hlr : finProdFinEquiv.symm lr' with ⟨v₀, l₀⟩
-  have hip' : finProdFinEquiv (u₀, i₀) = ip' := hip ▸ finProdFinEquiv.apply_symm_apply ip'
-  have hlr' : finProdFinEquiv (v₀, l₀) = lr' := hlr ▸ finProdFinEquiv.apply_symm_apply lr'
-  have hγ_zero : ∀ z : (Fin s × Fin s) × (Fin p × Fin r),
-      z ≠ ((u₀, v₀), (i₀, l₀)) → γ (ip', lr') z = 0 := by
-    rintro ⟨⟨u, v⟩, ⟨i, l⟩⟩ hz
-    dsimp only [γ, Matrix.of_apply]
-    split_ifs with h
-    · exfalso
-      apply hz
-      have h1 := finProdFinEquiv.injective (h.1.trans hip'.symm)
-      have h2 := finProdFinEquiv.injective (h.2.trans hlr'.symm)
-      cases h1; cases h2; rfl
-    · rfl
-  simp only [restrict, mm_apply]
-  trans ∑ x' : (Fin s × Fin s) × (Fin p × Fin q), ∑ y' : (Fin s × Fin s) × (Fin q × Fin r),
-      α x' (ip, j₁) * β y' (j₂, lr) * γ (ip', lr') ((u₀, v₀), (i₀, l₀)) *
-        dsum (fun _ : Fin s × Fin s => (mm p q r : Tensor R _ _ _)) x' y' ((u₀, v₀), (i₀, l₀))
-  · refine Finset.sum_congr rfl fun x' _ => Finset.sum_congr rfl fun y' _ => ?_
-    exact Fintype.sum_eq_single ((u₀, v₀), (i₀, l₀)) fun z hz => by simp [hγ_zero z hz]
-  rw [Fintype.sum_eq_single ((u₀, v₀), (i₀, j₁)) (fun ⟨uv, ij⟩ hne =>
-    Finset.sum_eq_zero fun y' _ => by
-      by_cases huv : uv = (u₀, v₀)
-      · subst huv
-        by_cases hi : ij.1 = i₀
-        · have hj : ij.2 ≠ j₁ := fun hj => hne (Prod.ext rfl (Prod.ext hi hj))
-          simp [α, hj]
-        · simp [dsum_apply, hi]
-      · have hne' : ¬ (uv = y'.1 ∧ y'.1 = (u₀, v₀)) := fun ⟨h1, h2⟩ => huv (h1.trans h2)
-        simp [dsum_apply, hne'])]
-  rw [Fintype.sum_eq_single ((u₀, v₀), (j₂, l₀)) (fun ⟨uv, jl⟩ hne => by
-    by_cases huv : uv = (u₀, v₀)
-    · subst huv
-      by_cases hj : jl.1 = j₂
-      · have hl : jl.2 ≠ l₀ := fun hl => hne (Prod.ext rfl (Prod.ext hj hl))
-        simp [dsum_apply, hl]
-      · simp [β, hj]
-    · simp [dsum_apply, huv])]
-  simp only [α, β, γ, Matrix.of_apply, dsum_apply, mm_apply, hip', hlr', and_self, and_true,
-    true_and, ↓reduceIte, mul_one]
-  by_cases h1 : ip' = ip <;> by_cases h2 : j₁ = j₂ <;> by_cases h3 : lr' = lr <;>
-    simp [h1, h2, h3, Ne.symm]
-
-end Structural
 
 /-! ### Exact 10-term `R[ε]` border-rank identity for `⟨3, 1, 3⟩ ⊕ ⟨1, 4, 1⟩` -/
 
@@ -361,8 +301,11 @@ private theorem restrict_base_eq {R : Type*} [CommRing R] :
               exact Finset.sum_congr rfl fun p _ => by rw [map_mul]; ring
         _ = Polynomial.X ^ 2 * C (if a = b then (1 : R) else 0) := by rw [sum_uCoeff_mul_vCoeff]
 
-/-- **Exact 10-term border-rank identity:** over every commutative ring `R`, `rectMMBaseTensor R`
-(`⟨3, 1, 3⟩ ⊕ ⟨1, 4, 1⟩`) is an order-`2` degeneration of `unit 10` (with witness degree `≤ 4`). -/
+/-- **Exact 10-term border-rank identity** ([Bläser][Blaser2013], Section 7, Lemma 7.1(3),
+pp. 29–30; [Alman and Vassilevska Williams][AlmanWilliams2026], Section 2.2, Lemma 6 and
+Footnote 6, pp. 16–17; originally due to [Schönhage][Schonhage1981], paywalled original not
+inspected firsthand): over every commutative ring `R`, `rectMMBaseTensor R`
+(`⟨3, 1, 3⟩ ⊕ ⟨1, 4, 1⟩`) is an order-`2` degeneration of `unit 10`. -/
 theorem isDegen_rectMMBaseTensor (R : Type*) [CommRing R] :
     IsDegen 2 (rectMMBaseTensor R) (unit 10) :=
   ⟨baseLeft R, baseRight R, baseOut R, baseError R, restrict_base_eq⟩
@@ -439,21 +382,15 @@ private theorem isRestriction_dsum_subsetK_tpow (k : ℕ) :
     simp_rw [hterm, Fintype.prod_ite_zero, Finset.prod_const_one]
     refine if_congr ⟨fun hall => ?_, fun ⟨ha, hb, hc⟩ t => by subst ha hb hc; split_ifs <;> simp⟩
       rfl rfl
-    refine ⟨(digits3 k).injective (funext fun i => ?_),
-      (digits4 k).injective (funext fun i => ?_),
-      (digits3 k).injective (funext fun i => ?_)⟩
-    · have ht := hall ((eOut k S₁).symm i).val
-      have hnot : ((eOut k S₁).symm i).val ∉ S₁.val := ((eOut k S₁).symm i).property
-      simp only [hnot, ↓reduceDIte, Subtype.coe_eta, Equiv.apply_symm_apply] at ht
-      exact ht.1
-    · have ht := hall ((eIn k S₁).symm i).val
-      have hmem : ((eIn k S₁).symm i).val ∈ S₁.val := ((eIn k S₁).symm i).property
-      simp only [hmem, ↓reduceDIte, Subtype.coe_eta, Equiv.apply_symm_apply] at ht
-      exact ht
-    · have ht := hall ((eOut k S₁).symm i).val
-      have hnot : ((eOut k S₁).symm i).val ∉ S₁.val := ((eOut k S₁).symm i).property
-      simp only [hnot, ↓reduceDIte, Subtype.coe_eta, Equiv.apply_symm_apply] at ht
-      exact ht.2
+    have hOut (i : Fin (9 * k)) := hall ((eOut k S₁).symm i).val
+    have hIn (i : Fin k) := hall ((eIn k S₁).symm i).val
+    simp only [((eOut k S₁).symm _).property, ↓reduceDIte, Subtype.coe_eta,
+      Equiv.apply_symm_apply] at hOut
+    simp only [((eIn k S₁).symm _).property, ↓reduceDIte, Subtype.coe_eta,
+      Equiv.apply_symm_apply] at hIn
+    exact ⟨(digits3 k).injective (funext fun i => (hOut i).1),
+      (digits4 k).injective (funext fun i => hIn i),
+      (digits3 k).injective (funext fun i => (hOut i).2)⟩
   · simp only [hS, ↓reduceIte]
     have hdiff : ∃ t : Fin (10 * k), ¬ ((t ∈ S₁.val ↔ t ∈ S₂.val) ∧ (t ∈ S₂.val ↔ t ∈ S₃.val)) := by
       by_contra hall
@@ -497,38 +434,35 @@ section Arithmetic
 private theorem one_le_sqrt_choose (k : ℕ) : 1 ≤ Nat.sqrt ((10 * k).choose k) :=
   Nat.sqrt_pos.mpr (Nat.choose_pos (by omega))
 
-theorem one_le_rectMMBlockSize (k : ℕ) : 1 ≤ rectMMBlockSize k :=
-  Nat.mul_pos (one_le_sqrt_choose k) (by positivity)
-
 private theorem rectMMBlockSize_sq (k : ℕ) :
     (rectMMBlockSize k) ^ 2 = (Nat.sqrt ((10 * k).choose k)) ^ 2 * 9 ^ (9 * k) := by
   rw [rectMMBlockSize, mul_pow, ← pow_mul, show 9 * k * 2 = 2 * (9 * k) by ring, pow_mul]
   norm_num
 
-private theorem binomial_term_le_succ (k j : ℕ) (hj : j < k) :
-    (10 * k).choose j * 9 ^ (10 * k - j) ≤
-      (10 * k).choose (j + 1) * 9 ^ (10 * k - (j + 1)) := by
+private theorem binomial_term_step (k j : ℕ) (hj : j < 10 * k) :
+    9 * (j + 1) * ((10 * k).choose (j + 1) * 9 ^ (10 * k - (j + 1))) =
+      (10 * k - j) * ((10 * k).choose j * 9 ^ (10 * k - j)) := by
   have hsub : 10 * k - j = (10 * k - (j + 1)) + 1 := by omega
   have hch : (10 * k).choose (j + 1) * (j + 1) = (10 * k).choose j * (10 * k - j) := by
     simpa [mul_comm] using Nat.choose_succ_right_eq (10 * k) j
-  refine Nat.le_of_mul_le_mul_right ?_ (Nat.succ_pos j)
-  calc (10 * k).choose j * 9 ^ (10 * k - j) * (j + 1)
-      = (10 * k).choose j * (9 * (j + 1)) * 9 ^ (10 * k - (j + 1)) := by
-          rw [hsub, pow_succ]; ring
-    _ ≤ (10 * k).choose j * (10 * k - j) * 9 ^ (10 * k - (j + 1)) := by gcongr; omega
-    _ = (10 * k).choose (j + 1) * 9 ^ (10 * k - (j + 1)) * (j + 1) := by rw [← hch]; ring
+  calc 9 * (j + 1) * ((10 * k).choose (j + 1) * 9 ^ (10 * k - (j + 1)))
+      = 9 * ((10 * k).choose (j + 1) * (j + 1)) * 9 ^ (10 * k - (j + 1)) := by ring
+    _ = (10 * k - j) * ((10 * k).choose j * (9 ^ (10 * k - (j + 1)) * 9)) := by rw [hch]; ring
+    _ = (10 * k - j) * ((10 * k).choose j * 9 ^ (10 * k - j)) := by rw [hsub, pow_succ]
+
+private theorem binomial_term_le_succ (k j : ℕ) (hj : j < k) :
+    (10 * k).choose j * 9 ^ (10 * k - j) ≤
+      (10 * k).choose (j + 1) * 9 ^ (10 * k - (j + 1)) := by
+  refine Nat.le_of_mul_le_mul_left ?_ (show 0 < 9 * (j + 1) by omega)
+  rw [binomial_term_step k j (by omega)]
+  exact Nat.mul_le_mul_right _ (by omega)
 
 private theorem binomial_term_succ_le (k j : ℕ) (hk : k ≤ j) (hj : j < 10 * k) :
     (10 * k).choose (j + 1) * 9 ^ (10 * k - (j + 1)) ≤
       (10 * k).choose j * 9 ^ (10 * k - j) := by
-  have hsub : 10 * k - j = (10 * k - (j + 1)) + 1 := by omega
-  have hch : (10 * k).choose (j + 1) * (j + 1) = (10 * k).choose j * (10 * k - j) := by
-    simpa [mul_comm] using Nat.choose_succ_right_eq (10 * k) j
-  refine Nat.le_of_mul_le_mul_right ?_ (Nat.succ_pos j)
-  calc (10 * k).choose (j + 1) * 9 ^ (10 * k - (j + 1)) * (j + 1)
-      = (10 * k).choose j * (10 * k - j) * 9 ^ (10 * k - (j + 1)) := by rw [← hch]; ring
-    _ ≤ (10 * k).choose j * (9 * (j + 1)) * 9 ^ (10 * k - (j + 1)) := by gcongr; omega
-    _ = (10 * k).choose j * 9 ^ (10 * k - j) * (j + 1) := by rw [hsub, pow_succ]; ring
+  refine Nat.le_of_mul_le_mul_left ?_ (show 0 < 10 * k - j by omega)
+  rw [← binomial_term_step k j hj]
+  exact Nat.mul_le_mul_right _ (by omega)
 
 private theorem binomial_term_le_peak (k j : ℕ) (hj : j ≤ 10 * k) :
     (10 * k).choose j * 9 ^ (10 * k - j) ≤ (10 * k).choose k * 9 ^ (9 * k) := by
@@ -558,13 +492,14 @@ private theorem binomial_term_le_peak (k j : ℕ) (hj : j ≤ 10 * k) :
           simpa only [Nat.add_assoc] using binomial_term_succ_le k (k + d) (by omega) (by omega)
         exact hstep.trans (ih (by omega) (by omega))
 
+private theorem ten_pow_eq_sum_choose (n : ℕ) :
+    10 ^ n = ∑ j ∈ Finset.range (n + 1), n.choose j * 9 ^ (n - j) := by
+  simpa only [one_pow, one_mul, Nat.cast_id, mul_comm (9 ^ _)] using
+    (show (1 + 9 : ℕ) ^ n = _ from add_pow (1 : ℕ) 9 n)
+
 private theorem ten_pow_le_choose_peak (k : ℕ) :
     10 ^ (10 * k) ≤ (10 * k + 1) * ((10 * k).choose k * 9 ^ (9 * k)) := by
-  have hsum : 10 ^ (10 * k) =
-      ∑ j ∈ Finset.range (10 * k + 1), (10 * k).choose j * 9 ^ (10 * k - j) := by
-    simpa only [one_pow, one_mul, Nat.cast_id, mul_comm (9 ^ _)] using
-      (show (1 + 9 : ℕ) ^ (10 * k) = _ from add_pow (1 : ℕ) 9 (10 * k))
-  rw [hsum]
+  rw [ten_pow_eq_sum_choose (10 * k)]
   calc ∑ j ∈ Finset.range (10 * k + 1), (10 * k).choose j * 9 ^ (10 * k - j)
       ≤ ∑ _j ∈ Finset.range (10 * k + 1), (10 * k).choose k * 9 ^ (9 * k) :=
         Finset.sum_le_sum fun j hj => binomial_term_le_peak k j (Nat.lt_succ_iff.mp
@@ -573,11 +508,7 @@ private theorem ten_pow_le_choose_peak (k : ℕ) :
 
 private theorem choose_peak_le_ten_pow (k : ℕ) :
     (10 * k).choose k * 9 ^ (9 * k) ≤ 10 ^ (10 * k) := by
-  have hsum : 10 ^ (10 * k) =
-      ∑ j ∈ Finset.range (10 * k + 1), (10 * k).choose j * 9 ^ (10 * k - j) := by
-    simpa only [one_pow, one_mul, Nat.cast_id, mul_comm (9 ^ _)] using
-      (show (1 + 9 : ℕ) ^ (10 * k) = _ from add_pow (1 : ℕ) 9 (10 * k))
-  rw [hsum]
+  rw [ten_pow_eq_sum_choose (10 * k)]
   have hmem : k ∈ Finset.range (10 * k + 1) := Finset.mem_range.mpr (by omega)
   simpa [show 10 * k - k = 9 * k by omega] using
     Finset.single_le_sum (f := fun j => (10 * k).choose j * 9 ^ (10 * k - j))
@@ -612,8 +543,7 @@ theorem rectMMBlockSize_le_ten_pow (k : ℕ) : rectMMBlockSize k ≤ 10 ^ (5 * k
     _ ≤ 10 ^ (10 * k) := choose_peak_le_ten_pow k
     _ = (10 ^ (5 * k)) ^ 2 := by rw [← pow_mul, show 5 * k * 2 = 10 * k by ring]
 
-/-- For `k ≥ 1`, `rectMMBlockSize k < 4 ^ (9 * k)` since `10 ^ 5 = 100000 < 262144 = 4 ^ 9`. -/
-theorem rectMMBlockSize_lt_four_pow {k : ℕ} (hk : 1 ≤ k) :
+private theorem rectMMBlockSize_lt_four_pow {k : ℕ} (hk : 1 ≤ k) :
     rectMMBlockSize k < 4 ^ (9 * k) := by
   calc rectMMBlockSize k
       ≤ 10 ^ (5 * k) := rectMMBlockSize_le_ten_pow k
@@ -621,63 +551,41 @@ theorem rectMMBlockSize_lt_four_pow {k : ℕ} (hk : 1 ≤ k) :
     _ < (4 ^ 9) ^ k := Nat.pow_lt_pow_left (by decide) (by omega)
     _ = 4 ^ (9 * k) := by rw [← pow_mul]
 
-/-- Exact factorial ratio step `C_{k+1} * 9 ^ 9 ≤ C_k * 10 ^ 10` for all `k : ℕ`. -/
 private theorem choose_succ_mul_nine_pow_le (k : ℕ) :
-    (10 * (k + 1)).choose (k + 1) * 9 ^ 9 ≤ (10 * k).choose k * 10 ^ 10 := by
-  have h10 : (10 * (k + 1)).choose (k + 1) * (k + 1) = (10 * k + 9).choose k * (10 * k + 10) := by
-    have h := Nat.add_one_mul_choose_eq (10 * k + 9) k
-    rw [show 10 * (k + 1) = 10 * k + 9 + 1 by omega]
-    linarith
-  have hiter : ∀ d : ℕ,
-      (10 * k + d).choose k * (∏ j ∈ Finset.Icc 1 d, (9 * k + j)) =
-        (10 * k).choose k * (∏ j ∈ Finset.Icc 1 d, (10 * k + j)) := by
-    intro d
-    induction d with
-    | zero => simp
-    | succ d ih =>
-        rw [Finset.prod_Icc_succ_top (by omega : 1 ≤ d + 1),
-          Finset.prod_Icc_succ_top (by omega : 1 ≤ d + 1)]
-        have hs := (Nat.choose_mul_succ_eq (10 * k + d) k).symm
-        rw [show 10 * k + d + 1 - k = 9 * k + (d + 1) by omega] at hs
-        calc (10 * k + (d + 1)).choose k *
-              ((∏ j ∈ Finset.Icc 1 d, (9 * k + j)) * (9 * k + (d + 1)))
-            = ((10 * k + d + 1).choose k * (9 * k + (d + 1))) *
-                ∏ j ∈ Finset.Icc 1 d, (9 * k + j) := by
-                rw [show 10 * k + (d + 1) = 10 * k + d + 1 by omega]; ring
-          _ = (10 * k + d).choose k * (10 * k + d + 1) *
-                ∏ j ∈ Finset.Icc 1 d, (9 * k + j) := by rw [hs]
-          _ = ((10 * k + d).choose k * ∏ j ∈ Finset.Icc 1 d, (9 * k + j)) *
-                (10 * k + (d + 1)) := by ring
-          _ = (10 * k).choose k *
-                ((∏ j ∈ Finset.Icc 1 d, (10 * k + j)) * (10 * k + (d + 1))) := by rw [ih]; ring
-  have hfactor :
-      9 ^ 9 * (∏ j ∈ Finset.Icc 1 9, (10 * k + j)) ≤
-        10 ^ 9 * (∏ j ∈ Finset.Icc 1 9, (9 * k + j)) := by
-    have hcard : (Finset.Icc 1 9).card = 9 := by decide
-    rw [show (9 : ℕ) ^ 9 = ∏ _j ∈ Finset.Icc 1 9, 9 by simp [hcard],
-      show (10 : ℕ) ^ 9 = ∏ _j ∈ Finset.Icc 1 9, 10 by simp [hcard],
-      ← Finset.prod_mul_distrib, ← Finset.prod_mul_distrib]
-    exact Finset.prod_le_prod fun j hj => by have := (Finset.mem_Icc.mp hj).1; omega
-  have hpos : 0 < (k + 1) * ∏ j ∈ Finset.Icc 1 9, (9 * k + j) :=
-    Nat.mul_pos (Nat.succ_pos k)
-      (Finset.prod_pos fun j hj => by have := (Finset.mem_Icc.mp hj).1; omega)
-  refine Nat.le_of_mul_le_mul_right ?_ hpos
-  calc (10 * (k + 1)).choose (k + 1) * 9 ^ 9 * ((k + 1) * ∏ j ∈ Finset.Icc 1 9, (9 * k + j))
-      = 9 ^ 9 * ((10 * (k + 1)).choose (k + 1) * (k + 1)) *
-          ∏ j ∈ Finset.Icc 1 9, (9 * k + j) := by ring
-    _ = 9 ^ 9 * (10 * k + 10) *
-          ((10 * k + 9).choose k * ∏ j ∈ Finset.Icc 1 9, (9 * k + j)) := by rw [h10]; ring
-    _ = 9 ^ 9 * (10 * k + 10) *
-          ((10 * k).choose k * ∏ j ∈ Finset.Icc 1 9, (10 * k + j)) := by rw [hiter 9]
-    _ = (10 * k).choose k * (10 * (k + 1)) *
-          (9 ^ 9 * ∏ j ∈ Finset.Icc 1 9, (10 * k + j)) := by ring
-    _ ≤ (10 * k).choose k * (10 * (k + 1)) *
-          (10 ^ 9 * ∏ j ∈ Finset.Icc 1 9, (9 * k + j)) := by gcongr
-    _ = (10 * k).choose k * 10 ^ 10 * ((k + 1) * ∏ j ∈ Finset.Icc 1 9, (9 * k + j)) := by ring
+    (10 * (k + 1)).choose (k + 1) * 9 ^ (9 * (k + 1)) ≤
+      (10 * k).choose k * 9 ^ (9 * k) * 10 ^ 10 := by
+  rw [show 10 * (k + 1) = 10 + 10 * k by omega, Nat.add_choose_eq,
+    Finset.Nat.sum_antidiagonal_eq_sum_range_succ (fun i j => Nat.choose 10 i * (10 * k).choose j),
+    Finset.sum_mul]
+  have hterm (j : ℕ) (hj : j ∈ Finset.range (k + 2)) :
+      Nat.choose 10 j * (10 * k).choose (k + 1 - j) * 9 ^ (9 * (k + 1)) ≤
+        (10 * k).choose k * 9 ^ (9 * k) * (Nat.choose 10 j * 9 ^ (10 - j)) := by
+    by_cases h : j ≤ 10 ∧ k + 1 - j ≤ 10 * k
+    · have hjlt : j < k + 2 := Finset.mem_range.mp hj
+      have hexp : 9 * (k + 1) = (10 * k - (k + 1 - j)) + (10 - j) := by omega
+      rw [hexp, pow_add]
+      calc Nat.choose 10 j * (10 * k).choose (k + 1 - j) *
+            (9 ^ (10 * k - (k + 1 - j)) * 9 ^ (10 - j))
+          = ((10 * k).choose (k + 1 - j) * 9 ^ (10 * k - (k + 1 - j))) *
+              (Nat.choose 10 j * 9 ^ (10 - j)) := by ring
+        _ ≤ ((10 * k).choose k * 9 ^ (9 * k)) * (Nat.choose 10 j * 9 ^ (10 - j)) :=
+            Nat.mul_le_mul_right _ (binomial_term_le_peak k _ h.2)
+    · rcases not_and_or.mp h with h10 | hk10
+      · simp [Nat.choose_eq_zero_of_lt (show 10 < j by omega)]
+      · simp [Nat.choose_eq_zero_of_lt (show 10 * k < k + 1 - j by omega)]
+  refine (Finset.sum_le_sum hterm).trans ?_
+  rw [← Finset.mul_sum, ten_pow_eq_sum_choose 10]
+  refine Nat.mul_le_mul_left _ ?_
+  calc ∑ j ∈ Finset.range (k + 2), Nat.choose 10 j * 9 ^ (10 - j)
+      = ∑ j ∈ Finset.range (k + 2) ∩ Finset.range 11, Nat.choose 10 j * 9 ^ (10 - j) := by
+          symm
+          refine Finset.sum_subset Finset.inter_subset_left fun j hj hnot => ?_
+          simp only [Finset.mem_inter, Finset.mem_range] at hj hnot
+          simp [Nat.choose_eq_zero_of_lt (show 10 < j by omega)]
+    _ ≤ ∑ j ∈ Finset.range 11, Nat.choose 10 j * 9 ^ (10 - j) :=
+          Finset.sum_le_sum_of_subset Finset.inter_subset_right
 
-/-- Consecutive block-size ratio `rectMMBlockSize (k + 1) ≤ 2 * 10 ^ 5 * rectMMBlockSize k`
-for all `k : ℕ`, avoiding any `√k` padding loss. -/
-theorem rectMMBlockSize_succ_le (k : ℕ) :
+private theorem rectMMBlockSize_succ_le (k : ℕ) :
     rectMMBlockSize (k + 1) ≤ 2 * 10 ^ 5 * rectMMBlockSize k := by
   refine le_of_pow_le_pow_left₀ two_ne_zero (Nat.zero_le _) ?_
   have hs1 : (Nat.sqrt ((10 * (k + 1)).choose (k + 1))) ^ 2 ≤ (10 * (k + 1)).choose (k + 1) := by
@@ -685,17 +593,15 @@ theorem rectMMBlockSize_succ_le (k : ℕ) :
   have hc := choose_succ_mul_nine_pow_le k
   have h4 := choose_le_four_mul_sqrt_sq k
   calc (rectMMBlockSize (k + 1)) ^ 2
-      = (Nat.sqrt ((10 * (k + 1)).choose (k + 1))) ^ 2 * (9 ^ (9 * k) * 9 ^ 9) := by
-          rw [rectMMBlockSize_sq, show 9 * (k + 1) = 9 * k + 9 by ring, pow_add]
-    _ ≤ (10 * (k + 1)).choose (k + 1) * (9 ^ (9 * k) * 9 ^ 9) := Nat.mul_le_mul_right _ hs1
-    _ = ((10 * (k + 1)).choose (k + 1) * 9 ^ 9) * 9 ^ (9 * k) := by ring
-    _ ≤ ((10 * k).choose k * 10 ^ 10) * 9 ^ (9 * k) := Nat.mul_le_mul_right _ hc
-    _ ≤ ((4 * (Nat.sqrt ((10 * k).choose k)) ^ 2) * 10 ^ 10) * 9 ^ (9 * k) := by gcongr
+      = (Nat.sqrt ((10 * (k + 1)).choose (k + 1))) ^ 2 * 9 ^ (9 * (k + 1)) :=
+          rectMMBlockSize_sq (k + 1)
+    _ ≤ (10 * (k + 1)).choose (k + 1) * 9 ^ (9 * (k + 1)) := Nat.mul_le_mul_right _ hs1
+    _ ≤ (10 * k).choose k * 9 ^ (9 * k) * 10 ^ 10 := hc
+    _ ≤ (4 * (Nat.sqrt ((10 * k).choose k)) ^ 2) * 9 ^ (9 * k) * 10 ^ 10 := by gcongr
     _ = (2 * 10 ^ 5) ^ 2 * ((Nat.sqrt ((10 * k).choose k)) ^ 2 * 9 ^ (9 * k)) := by ring
     _ = (2 * 10 ^ 5 * rectMMBlockSize k) ^ 2 := by rw [← rectMMBlockSize_sq]; ring
 
-/-- Exponential growth lower bound `2 ^ (13 * k) ≤ rectMMBlockSize k` for all `k : ℕ`. -/
-theorem two_pow_thirteen_mul_le_rectMMBlockSize (k : ℕ) :
+private theorem two_pow_thirteen_mul_le_rectMMBlockSize (k : ℕ) :
     2 ^ (13 * k) ≤ rectMMBlockSize k := by
   cases k with
   | zero => simp
@@ -748,8 +654,7 @@ theorem rectLevelFor_eq_zero_of_le_one {n : ℕ} (hn : n ≤ 1) : rectLevelFor n
   Nat.eq_zero_of_le_zero
     (Nat.find_min' (rectLevelFor_exists n) (by rw [rectMMBlockSize_zero]; omega))
 
-/-- For `2 ≤ n`, the least covering level is at least `1`. -/
-theorem one_le_rectLevelFor {n : ℕ} (hn : 2 ≤ n) : 1 ≤ rectLevelFor n := by
+private theorem one_le_rectLevelFor {n : ℕ} (hn : 2 ≤ n) : 1 ≤ rectLevelFor n := by
   by_contra! h0
   have hle := le_rectMMBlockSize_rectLevelFor n
   rw [show rectLevelFor n = 0 by omega, rectMMBlockSize_zero] at hle
@@ -811,19 +716,18 @@ theorem rank_mm_rectMMBlockSize_of_inj (k : ℕ) (pts : Fin (40 * k + 1) → K)
       restrict_base_eq natDegree_restrict_base_le (10 * k) (pts ∘ e) (hpts.comp e.injective)
   have hpow' : Rank ((40 * k + 1) * 10 ^ (10 * k)) (tpow (10 * k) (rectMMBaseTensor K)) :=
     hpow.mono (by rw [show 4 * (10 * k) = 40 * k by ring])
-  have hcard :
-      Fintype.card (Fin (Nat.sqrt ((10 * k).choose k)) × Fin (Nat.sqrt ((10 * k).choose k))) ≤
-        Fintype.card (Fin ((10 * k).choose k)) := by
-    rw [Fintype.card_prod, Fintype.card_fin, Fintype.card_fin]
+  let s := Nat.sqrt ((10 * k).choose k)
+  have hcard : Fintype.card (Fin (s * 1 * s)) ≤ Fintype.card (Fin ((10 * k).choose k)) := by
+    rw [Fintype.card_fin, Fintype.card_fin, mul_one]
     exact Nat.sqrt_le _
   have hpack :
       IsRestriction
         (mm (R := K) (rectMMBlockSize k) (4 ^ k) (rectMMBlockSize k))
         (tpow (10 * k) (rectMMBaseTensor K)) :=
-    (isRestriction_mm_mul_dsum (Nat.sqrt ((10 * k).choose k)) (3 ^ (9 * k)) (4 ^ k)
-      (3 ^ (9 * k))).trans <|
-      (isRestriction_dsum_const_of_card_le hcard _).trans
-        (isRestriction_dsum_mm_tpow_rectMMBaseTensor k)
+    (isRestriction_mm_of_eq rfl (one_mul _).symm rfl).trans <|
+      (isRestriction_mm_mul_dsum s 1 s (3 ^ (9 * k)) (4 ^ k) (3 ^ (9 * k))).trans <|
+        (isRestriction_dsum_const_of_card_le hcard _).trans
+          (isRestriction_dsum_mm_tpow_rectMMBaseTensor k)
   exact hpow'.of_isRestriction hpack
 
 /-- Block-size bilinear rank bound over any finite field `K` with `40 * k < Fintype.card K`. -/
