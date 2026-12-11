@@ -21,7 +21,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sigma
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.QueryBounds
+import CslibFrontier.Computability.Probabilistic.Oracle.QueryBounds
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.Probabilistic.UniformNat.ModIndex
 import CslibFrontier.Foundations.Data.BitString.List
@@ -32,7 +32,6 @@ import CslibFrontier.Languages.Probabilistic.RandomOracle.QueryHit
 import CslibFrontier.Languages.Probabilistic.UniformNat.LowerBound
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.DensityBounds
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
@@ -633,25 +632,19 @@ theorem SecretGuessHard.negligible_roAdvantage {X S T : ℕ → Type}
   obtain ⟨εT, hεT, hcloseT⟩ := hcloseT
   obtain ⟨ci, di, hinfo⟩ := hinfo
   obtain ⟨cT, dT, hlenT⟩ := hsampleT.length_le
-  obtain ⟨cD, dD, hbounds⟩ := hD.query_bounds
-  let maxT : ℕ → ℕ := fun n => cT * (n + 1) ^ dT
-  let M : ℕ → ℕ := fun n => 2 * n + 2 * (ci * (n + 1) ^ di) + maxT n + 2
-  let Q : ℕ → ℕ := fun n => cD * (M n + 1) ^ dD
-  have hQ : ComputableInPolyTime Q encUnary encUnary := by
-    dsimp only [Q, M, maxT]; fun_prop
+  let maxLen : ℕ → ℕ := fun n => 2 * n + 2 * (ci * (n + 1) ^ di) + cT * (n + 1) ^ dT + 2
+  obtain ⟨Q, hQ, _, hboundQ⟩ := hD.exists_computable_queryBound (fun y => y.secParam)
+    (maxLen := maxLen) (by dsimp only [maxLen]; fun_prop)
   have hDt : ∀ n, ∀ s ∈ (sample n).support, ∀ t ∈ (ProbComp.eval (sampleT n)).support,
-      (D n (info n s) (encT n t)).IsQueryBounded (Q n) := by
-    intro n s hs t ht
-    refine (hbounds ⟨n, info n s, encT n t⟩).1.mono ?_
-    have his := hinfo n s hs
-    have hlt : (encT n t).length ≤ maxT n := by
-      simpa only [encBits_apply, encUnary_apply, List.length_replicate, maxT] using
+      (D n (info n s) (encT n t)).IsQueryBounded (Q n) := fun n s hs t ht => by
+    refine (hboundQ ⟨n, info n s, encT n t⟩ ?_).1
+    have hx := hinfo n s hs
+    have hz : (encT n t).length ≤ cT * (n + 1) ^ dT := by
+      simpa only [encBits_apply, encUnary_apply, List.length_replicate] using
         hlenT n (encT n t) ((ProbComp.eval_map (encT n) (sampleT n)).symm ▸
           (PMF.mem_support_map_iff _ _ _).mpr ⟨t, ht, rfl⟩)
-    have hlen : (encWordROInput encX ⟨n, info n s, encT n t⟩).length ≤ M n := by
-      simp only [encWordROInput_apply, M]
-      enc_len
-    exact Nat.mul_le_mul_left cD (Nat.pow_le_pow_left (Nat.add_le_add_right hlen 1) dD)
+    simp only [encWordROInput_apply, maxLen]
+    enc_len
   have hguess_red := hguess _
     (isPPT_lazyROToGuess (width := fun n => n) .id' hQ hdefault hdecS hisSome hsampleT hD)
   negligible using fun n =>
