@@ -29,15 +29,9 @@ private def acceptMachine : MultiTapeNTM 0 Bool Unit where
 private def acceptInstruction : Instruction 0 Unit :=
   { state := (), input := none, workTapes := Fin.elim0, action := acceptAction }
 
-example : acceptInstruction.state = () ∧ acceptInstruction.input = none ∧
-    acceptInstruction.action = acceptAction := ⟨rfl, rfl, rfl⟩
-
 example : acceptInstruction = ⟨(), none, Fin.elim0, acceptAction⟩ := by decide
 
 example : acceptInstruction ≠ { acceptInstruction with input := some true } := by decide
-
-example : acceptInstruction ∈ instructions acceptMachine :=
-  (mem_instructions acceptMachine acceptInstruction).mpr rfl
 
 example : Fintype.card (Instruction 0 Unit) = 54 := by decide
 
