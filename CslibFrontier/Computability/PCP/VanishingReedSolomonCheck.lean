@@ -149,6 +149,7 @@ variable {F ι κ Seed : Type} [Field F] [DecidableEq F] {proofSpec : OracleSpec
 /-- With the seed fixed, run the quotient verifier on the right oracle (quotient and auxiliary
 proof), and on acceptance read the word on the left and the quotient on the right at the
 selected coordinate. -/
+@[expose]
 noncomputable def vanishingReedSolomonOracleCheck (α : ι → F) (H : Finset F)
     (coordinate : Seed → ι)
     (checkQuotient : Seed → OracleComp ((fun _ : ι => F) ⊕ₒ proofSpec) Bool) (seed : Seed) :
@@ -195,6 +196,7 @@ theorem isQueryBounded_vanishingReedSolomonOracleCheck (α : ι → F) (H : Fins
 
 /-- Sample one tape, giving its `r`-bit prefix to the quotient verifier and its `l`-bit prefix
 to the coordinate decoder. Both prefixes come from the same `max r l` fair bits. -/
+@[expose]
 noncomputable def vanishingReedSolomonRandomCheck (α : ι → F) (H : Finset F) (r l : ℕ)
     (coordinate : List Bool → ι)
     (checkQuotient : List Bool → OracleComp ((fun _ : ι => F) ⊕ₒ proofSpec) Bool) :

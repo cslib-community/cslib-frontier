@@ -23,11 +23,16 @@ with exactly the same arbitrary weighted cost.
 ## Main definitions
 
 * `Cslib.Circuits.Formula.linearForm`: a linear form in selected input variables.
+* `Cslib.Circuits.Formula.arithPoly`: the formal polynomial in `MvPolynomial (Fin n) R` computed
+  by an arithmetic formula over `arithSignature R`.
 
 ## Main results
 
 * `Cslib.Circuits.Formula.eval_linearForm`: evaluation is the corresponding finite sum.
 * `Cslib.Circuits.Formula.cost_linearForm`: exact cost including coefficient constants.
+* `Cslib.Circuits.Formula.arithPoly_input`, `Cslib.Circuits.Formula.arithPoly_const`,
+  `Cslib.Circuits.Formula.arithPoly_add`, `Cslib.Circuits.Formula.arithPoly_mul`: constructor
+  equations for `Formula.arithPoly`.
 
 ## References
 
@@ -76,5 +81,32 @@ theorem cost_linearForm (zero : C) (weight : ArithOp C → ℕ) {k : ℕ}
   | succ k ih =>
     rw [linearForm, cost_gate₂, cost_gate₂, ih, Fin.sum_univ_castSucc]
     simp [cost, Nat.add_assoc]
+
+/-- Formal polynomial in `MvPolynomial (Fin n) R` computed by an arithmetic formula. -/
+noncomputable def arithPoly [CommSemiring R] (F : Formula (arithSignature R) n) :
+    MvPolynomial (Fin n) R :=
+  F.eval (arithInterpretationWith R MvPolynomial.C) MvPolynomial.X
+
+@[simp] theorem arithPoly_input [CommSemiring R] (i : Fin n) :
+    (Formula.input i : Formula (arithSignature R) n).arithPoly = MvPolynomial.X i :=
+  rfl
+
+@[simp] theorem arithPoly_const [CommSemiring R] (a : R)
+    (args : Fin 0 → Formula (arithSignature R) n) :
+    (Formula.gate (ArithOp.const a) args : Formula (arithSignature R) n).arithPoly =
+      MvPolynomial.C a :=
+  rfl
+
+@[simp] theorem arithPoly_add [CommSemiring R]
+    (args : Fin 2 → Formula (arithSignature R) n) :
+    (Formula.gate (ArithOp.add : ArithOp R) args).arithPoly =
+      (args 0).arithPoly + (args 1).arithPoly :=
+  rfl
+
+@[simp] theorem arithPoly_mul [CommSemiring R]
+    (args : Fin 2 → Formula (arithSignature R) n) :
+    (Formula.gate (ArithOp.mul : ArithOp R) args).arithPoly =
+      (args 0).arithPoly * (args 1).arithPoly :=
+  rfl
 
 end Cslib.Circuits.Formula

@@ -9,13 +9,16 @@ module
 
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.ReInsPIRe.Core
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.ReInsPIRe.Security
+public import CslibFrontier.Crypto.Protocols.PIR.Computational.ReInsPIRe.TwoDim
 
 /-!
-# ReInsPIRe (`t = 1`) Partitioned-DB Single-Server cPIR
+# ReInsPIRe (`t = 1`) and Two-Dimensional Partitioned-DB Single-Server cPIR
 
 Hub module re-exporting:
 * `CslibFrontier.Crypto.Protocols.PIR.Computational.ReInsPIRe.Core` (asymmetric `(q_a, q_b)`
   modulus switching, shared-KSK multi-table `t = 1` correctness, and fixed-width wire codecs).
 * `CslibFrontier.Crypto.Protocols.PIR.Computational.ReInsPIRe.Security` (`PartitionedCPIR`
   instantiation and 1-round Palette / 2-round adaptive Palette² computational privacy).
+* `CslibFrontier.Crypto.Protocols.PIR.Computational.ReInsPIRe.TwoDim` (two-dimensional ReInsPIRe
+  with RGSW CMux-tree and monomial folding).
 -/

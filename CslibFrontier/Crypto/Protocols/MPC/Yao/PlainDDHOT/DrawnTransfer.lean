@@ -317,9 +317,10 @@ theorem advantage_idealGame_realGame_kdfDDHProbFamily_evaluator_le_mul
     (hlabel : Gs.HasTokenLength n (c n).fn (msgLen n))
     (hL : (c n).evaluatorLen ≤ 2 ^ L n) :
     Game.advantage
-        ((kdfDDHProbFamily Gs F H c).idealGame (fun n => ProbComp.eval (setup n)) {1}
-          (kdfDDHProbSim F H c T₁ Sm S₂ {1}) Z n)
-        ((kdfDDHProbFamily Gs F H c).realGame (fun n => ProbComp.eval (setup n)) {1} Z n) ≤
+        ((kdfDDHProbFamily Gs F H c).idealGame (fun n _ => functionality Gs (c n))
+          (fun n => ProbComp.eval (setup n)) {1} (kdfDDHProbSim F H c T₁ Sm S₂ {1}) Z n)
+        ((kdfDDHProbFamily Gs F H c).realGame (fun _ _ => noOracleWorld)
+          (fun n => ProbComp.eval (setup n)) {1} Z n) ≤
       prvSimAdvantage Gs Φ n (S n) (kdfDDHProbEnvToPrvSim F setup H c Sm S₂ Z n) +
         2 ^ L n *
           (Game.advantage

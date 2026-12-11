@@ -137,7 +137,7 @@ example :
   congr 1
 
 -- Concrete uniqueness and SUF-CMA = EUF-CMA game equality for `primeDecodablePairing`.
-example (n : ℕ) (forger : List Bool → WordOracleComp Bool (List Bool × List Bool)) :
+example (n : ℕ) (forger : List Bool → FunctionOracleComp Bool (List Bool × List Bool)) :
     wordSufCmaGame
         ⟨primeDecodablePairing.G₀.encode d7, primeDecodablePairing.G₀.encode_injective d7⟩
         (primeDecodablePairing.blsNativeROMScheme n d7) forger =
@@ -195,7 +195,7 @@ example :
 /-- Adaptive native forger: requests one signature on `[]`, queries the random oracle on that reply,
 and returns a candidate forgery pair. -/
 private def nativeForger (_ : ℕ) (_ : List Bool) :
-    WordOracleComp Bool (List Bool × List Bool) := do
+    FunctionOracleComp Bool (List Bool × List Bool) := do
   let sig ← List.take 1 <$> ProbOracleComp.query (false, [])
   let digest ← List.take 3 <$> ProbOracleComp.query (true, sig)
   return (digest, sig)

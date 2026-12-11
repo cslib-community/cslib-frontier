@@ -45,8 +45,10 @@ counter. In the paper the dense branch is the parity-query proof of the arbitrar
 (pp. 54–56), which applies Theorem D.1 with truncation order `ℓ = n + 1`. That parity-query
 implementation is not formalized in this module, so the dense branch here is the Section 6.4
 counter `CountingNativeEndpoint.exists_modelCounter`, and the bound on every formula stays at
-the interpolation scale `ρ(n)`. The arbitrary-density bound of Appendix D.3, as a separate step
-and not the combined Theorem 1.1, is `ArbitraryDensityCounter.exists_arbitraryDensityCounter`.
+the interpolation scale `ρ(n)`. The combined declared-variable statement of Theorem 1.1
+(both arbitrary- and bounded-density bounds) is
+`Theorem11BoundedDensity.exists_theorem11Counter_boundedDensity`; the arbitrary-density arm of
+that statement is `ArbitraryDensityCounter.exists_arbitraryDensityCounter`.
 
 As in the two counters it combines, `n` is the number of variables occurring in `φ`
 (`CNF.numVars`); the paper counts declared variables, with `n ≥ 20`.
