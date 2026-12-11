@@ -190,12 +190,10 @@ private theorem sq_sq_sub_sq_le {u v u' v' : ℝ} (hu : u ^ 2 + u' ^ 2 = 1)
 
 /-- If the squares of a family add up to at most `B²`, its mean is at most `B / √n`, by
 Cauchy–Schwarz. -/
-private theorem abs_sum_div_card_le {ι : Type} [Fintype ι] {x : ι → ℝ} {B : ℝ}
+private theorem abs_sum_div_card_le {ι : Type} [Fintype ι] [Nonempty ι] {x : ι → ℝ} {B : ℝ}
     (h : ∑ i, x i ^ 2 ≤ B ^ 2) (hB : 0 ≤ B) :
     |(∑ i, x i) / Fintype.card ι| ≤ B / √(Fintype.card ι) := by
-  rcases Nat.eq_zero_or_pos (Fintype.card ι) with h0 | h0
-  · simp [h0]
-  have hn : (0 : ℝ) < Fintype.card ι := by exact_mod_cast h0
+  have hn : (0 : ℝ) < Fintype.card ι := by exact_mod_cast Fintype.card_pos (α := ι)
   have hcs : (∑ i, x i) ^ 2 ≤ Fintype.card ι * B ^ 2 := by
     have := Finset.sum_mul_sq_le_sq_mul_sq Finset.univ x fun _ => 1
     simp only [mul_one, one_pow, Finset.sum_const, Finset.card_univ, nsmul_eq_mul] at this
