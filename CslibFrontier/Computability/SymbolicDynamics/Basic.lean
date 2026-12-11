@@ -668,6 +668,102 @@ theorem IsSlidingBlockCode.continuous [TopologicalSpace A] [DiscreteTopology A]
   have hval : (φ y).val i = (φ x).val i := hrule y x i i hy
   simpa [Set.mem_preimage, hval] using hx
 
+/-- Compact-domain direction of Curtis–Hedlund–Lyndon: any continuous shift-commuting map out of a
+compact subshift is a sliding block code. -/
+private theorem isSlidingBlockCode_of_continuous_shiftComm_of_isCompact
+    [TopologicalSpace A] [DiscreteTopology A]
+    [TopologicalSpace B] [DiscreteTopology B]
+    {X : Subshift A} {Y : Subshift B} {φ : X → Y}
+    (hcomp : IsCompact (X : Set (ℤ → A))) (hcont : Continuous φ)
+    (hcomm : ∀ x : X, (φ (X.shiftBySub 1 x)).val = shift (φ x).val) :
+    IsSlidingBlockCode X Y φ := by
+  have hcommBy : ∀ k : ℤ, ∀ x : X, (φ (X.shiftBySub k x)).val = shiftBy k (φ x).val := by
+    intro k
+    induction k using Int.induction_on with
+    | zero => intro x; simp [Subshift.shiftBySub]
+    | succ n ih =>
+      intro x
+      have h1 : X.shiftBySub ((n : ℤ) + 1) x = X.shiftBySub 1 (X.shiftBySub (n : ℤ) x) :=
+        Subtype.ext (by
+          simp only [Subshift.shiftBySub, shiftBy_shiftBy]
+          rw [add_comm])
+      rw [h1, hcomm, ih, ← shiftBy_one, shiftBy_shiftBy, add_comm]
+    | pred n ih =>
+      intro x
+      have h1 : X.shiftBySub 1 (X.shiftBySub (-(n : ℤ) - 1) x) =
+          X.shiftBySub (-(n : ℤ)) x :=
+        Subtype.ext (by
+          simp only [Subshift.shiftBySub, shiftBy_shiftBy]
+          congr 1; ring)
+      have h2 : shift (φ (X.shiftBySub (-(n : ℤ) - 1) x)).val =
+          shift (shiftBy (-(n : ℤ) - 1) (φ x).val) := by
+        rw [← hcomm, h1, ih, ← shiftBy_one, shiftBy_shiftBy]
+        congr 1; ring
+      funext i
+      simpa [shift] using congrFun h2 (i - 1)
+  have hcont0 : Continuous (fun x : X => (φ x).val 0) :=
+    (continuous_apply 0).comp (continuous_subtypeVal.comp hcont)
+  have hloc : ∀ x : X, ∃ r : ℕ, ∀ y : X,
+      block y.val (-(r : ℤ)) (2 * r + 1) = block x.val (-(r : ℤ)) (2 * r + 1) →
+        (φ y).val 0 = (φ x).val 0 := by
+    intro x
+    have hopenPre : IsOpen ((fun y : X => (φ y).val 0) ⁻¹' {(φ x).val 0}) :=
+      (isOpen_discrete _).preimage hcont0
+    rw [isOpen_induced_iff] at hopenPre
+    rcases hopenPre with ⟨W, hWopen, hWeq⟩
+    have hxW : x.val ∈ W := by
+      have hxmem : x ∈ (fun y : X => (φ y).val 0) ⁻¹' {(φ x).val 0} := rfl
+      rw [← hWeq] at hxmem
+      exact hxmem
+    rcases Subshift.exists_radius_subset_of_isOpen hWopen hxW with ⟨r, hr⟩
+    refine ⟨r, fun y hblk => ?_⟩
+    have hyPre : y ∈ (fun z : X => (φ z).val 0) ⁻¹' {(φ x).val 0} := by
+      rw [← hWeq]
+      exact hr y.val hblk
+    exact hyPre
+  choose rad hrad using hloc
+  let openCov : X → Set X := fun x =>
+    {y : X | block y.val (-(rad x : ℤ)) (2 * rad x + 1) =
+      block x.val (-(rad x : ℤ)) (2 * rad x + 1)}
+  have hopen : ∀ x : X, IsOpen (openCov x) := fun x =>
+    (Subshift.isOpen_block_eq _ _ _).preimage continuous_subtypeVal
+  have : CompactSpace X := isCompact_iff_compactSpace.mp hcomp
+  rcases isCompact_univ.elim_finite_subcover openCov hopen
+    (fun x _ => Set.mem_iUnion.mpr ⟨x, rfl⟩) with ⟨t, ht⟩
+  let R : ℕ := t.sup rad
+  refine ⟨R, R, fun x y i j hblk => ?_⟩
+  have hlen : R + R + 1 = 2 * R + 1 := by omega
+  rw [hlen] at hblk
+  let x' : X := X.shiftBySub i x
+  let y' : X := X.shiftBySub j y
+  have hblk' : block x'.val (-(R : ℤ)) (2 * R + 1) = block y'.val (-(R : ℤ)) (2 * R + 1) := by
+    dsimp only [x', y', Subshift.shiftBySub]
+    rw [block_shiftBy, block_shiftBy]
+    have hi : -(R : ℤ) + i = i - R := by omega
+    have hj : -(R : ℤ) + j = j - R := by omega
+    rwa [hi, hj]
+  have hx' : x' ∈ ⋃ z ∈ t, openCov z := ht (Set.mem_univ x')
+  rcases Set.mem_iUnion₂.mp hx' with ⟨z, hzt, hx'z⟩
+  have hrz : rad z ≤ R := Finset.le_sup (f := rad) hzt
+  have hy'z : block y'.val (-(rad z : ℤ)) (2 * rad z + 1) =
+      block z.val (-(rad z : ℤ)) (2 * rad z + 1) := by
+    rw [block_eq_iff]
+    intro k hk
+    have h1 := (block_eq_iff x'.val y'.val (-(R : ℤ)) (-(R : ℤ)) (2 * R + 1)).mp hblk'
+      (k + (R - rad z)) (by omega)
+    have h2 := (block_eq_iff x'.val z.val (-(rad z : ℤ)) (-(rad z : ℤ))
+      (2 * rad z + 1)).mp hx'z k hk
+    have hind : -(R : ℤ) + ((k + (R - rad z) : ℕ) : ℤ) = -(rad z : ℤ) + k := by omega
+    rw [hind] at h1
+    exact h1.symm.trans h2
+  have h0 : (φ x').val 0 = (φ y').val 0 :=
+    (hrad z x' hx'z).trans (hrad z y' hy'z).symm
+  have hxi : (φ x).val i = (φ x').val 0 := by
+    dsimp only [x']; rw [hcommBy i x]; simp
+  have hyj : (φ y).val j = (φ y').val 0 := by
+    dsimp only [y']; rw [hcommBy j y]; simp
+  rw [hxi, hyj, h0]
+
 /-- **Curtis–Hedlund–Lyndon Theorem** for finite alphabets: a map `φ : X → Y` between subshifts
 is a sliding block code if and only if it is continuous (for the discrete product topologies) and
 commutes with the shift. -/
@@ -676,114 +772,10 @@ theorem isSlidingBlockCode_iff_continuous_shiftComm [Finite A]
     [TopologicalSpace B] [DiscreteTopology B]
     (X : Subshift A) (Y : Subshift B) (φ : X → Y) :
     IsSlidingBlockCode X Y φ ↔
-      Continuous φ ∧ ∀ x : X, (φ (X.shiftBySub 1 x)).val = shift (φ x).val := by
-  constructor
-  · intro h
-    exact ⟨h.continuous, fun x => h.shiftBy x 1⟩
-  · rintro ⟨hcont, hcomm⟩
-    have hcommBy : ∀ k : ℤ, ∀ x : X, (φ (X.shiftBySub k x)).val = shiftBy k (φ x).val := by
-      intro k
-      induction k using Int.induction_on with
-      | zero =>
-        intro x
-        have h0 : X.shiftBySub 0 x = x := Subtype.ext (shiftBy_zero x.val)
-        rw [h0, shiftBy_zero]
-      | succ n ih =>
-        intro x
-        have h1 : X.shiftBySub ((n : ℤ) + 1) x = X.shiftBySub 1 (X.shiftBySub (n : ℤ) x) := by
-          apply Subtype.ext
-          funext i
-          simp only [Subshift.shiftBySub, shiftBy_apply]
-          ring_nf
-        have h2 : shiftBy ((n : ℤ) + 1) (φ x).val = shift (shiftBy (n : ℤ) (φ x).val) := by
-          funext i
-          simp only [shiftBy_apply, shift_apply]
-          ring_nf
-        rw [h1, hcomm, ih, ← h2]
-      | pred n ih =>
-        intro x
-        have h1 : X.shiftBySub 1 (X.shiftBySub (-(n : ℤ) - 1) x) =
-            X.shiftBySub (-(n : ℤ)) x := by
-          apply Subtype.ext
-          funext i
-          simp only [Subshift.shiftBySub, shiftBy_apply]
-          ring_nf
-        have h2 : shift (shiftBy (-(n : ℤ) - 1) (φ x).val) = shiftBy (-(n : ℤ)) (φ x).val := by
-          funext i
-          simp only [shift_apply, shiftBy_apply]
-          ring_nf
-        have h3 : shift (φ (X.shiftBySub (-(n : ℤ) - 1) x)).val =
-            shift (shiftBy (-(n : ℤ) - 1) (φ x).val) := by
-          rw [← hcomm, h1, ih, h2]
-        funext i
-        have := congrFun h3 (i - 1)
-        simpa [shift] using this
-    have hcont0 : Continuous (fun x : X => (φ x).val 0) :=
-      (continuous_apply 0).comp (continuous_subtypeVal.comp hcont)
-    have hloc : ∀ x : X, ∃ r : ℕ, ∀ y : X,
-        block y.val (-(r : ℤ)) (2 * r + 1) = block x.val (-(r : ℤ)) (2 * r + 1) →
-          (φ y).val 0 = (φ x).val 0 := by
-      intro x
-      have hopenPre : IsOpen ((fun y : X => (φ y).val 0) ⁻¹' {(φ x).val 0}) :=
-        (isOpen_discrete _).preimage hcont0
-      rw [isOpen_induced_iff] at hopenPre
-      rcases hopenPre with ⟨W, hWopen, hWeq⟩
-      have hxW : x.val ∈ W := by
-        have hxmem : x ∈ (fun y : X => (φ y).val 0) ⁻¹' {(φ x).val 0} := rfl
-        rw [← hWeq] at hxmem
-        exact hxmem
-      rcases Subshift.exists_radius_subset_of_isOpen hWopen hxW with ⟨r, hr⟩
-      refine ⟨r, fun y hblk => ?_⟩
-      have hyPre : y ∈ (fun z : X => (φ z).val 0) ⁻¹' {(φ x).val 0} := by
-        rw [← hWeq]
-        exact hr y.val hblk
-      exact hyPre
-    choose rad hrad using hloc
-    let openCov : X → Set X := fun x =>
-      {y : X | block y.val (-(rad x : ℤ)) (2 * rad x + 1) =
-        block x.val (-(rad x : ℤ)) (2 * rad x + 1)}
-    have hopen : ∀ x : X, IsOpen (openCov x) := fun x =>
-      (Subshift.isOpen_block_eq _ _ _).preimage continuous_subtypeVal
-    have : CompactSpace X := isCompact_iff_compactSpace.mp X.isCompact
-    rcases isCompact_univ.elim_finite_subcover openCov hopen
-      (fun x _ => Set.mem_iUnion.mpr ⟨x, rfl⟩) with ⟨t, ht⟩
-    let R : ℕ := t.sup rad
-    refine ⟨R, R, fun x y i j hblk => ?_⟩
-    have hlen : R + R + 1 = 2 * R + 1 := by omega
-    rw [hlen] at hblk
-    let x' : X := X.shiftBySub i x
-    let y' : X := X.shiftBySub j y
-    have hblk' : block x'.val (-(R : ℤ)) (2 * R + 1) = block y'.val (-(R : ℤ)) (2 * R + 1) := by
-      dsimp only [x', y', Subshift.shiftBySub]
-      rw [block_shiftBy, block_shiftBy]
-      have hi : -(R : ℤ) + i = i - R := by omega
-      have hj : -(R : ℤ) + j = j - R := by omega
-      rwa [hi, hj]
-    have hx' : x' ∈ ⋃ z ∈ t, openCov z := ht (Set.mem_univ x')
-    rcases Set.mem_iUnion₂.mp hx' with ⟨z, hzt, hx'z⟩
-    have hrz : rad z ≤ R := Finset.le_sup (f := rad) hzt
-    have hy'z : block y'.val (-(rad z : ℤ)) (2 * rad z + 1) =
-        block z.val (-(rad z : ℤ)) (2 * rad z + 1) := by
-      rw [block_eq_iff]
-      intro k hk
-      have h1 := (block_eq_iff x'.val y'.val (-(R : ℤ)) (-(R : ℤ)) (2 * R + 1)).mp hblk'
-        (k + (R - rad z)) (by omega)
-      have h2 := (block_eq_iff x'.val z.val (-(rad z : ℤ)) (-(rad z : ℤ))
-        (2 * rad z + 1)).mp hx'z k hk
-      have hind : -(R : ℤ) + ((k + (R - rad z) : ℕ) : ℤ) = -(rad z : ℤ) + k := by omega
-      rw [hind] at h1
-      exact h1.symm.trans h2
-    have h0 : (φ x').val 0 = (φ y').val 0 :=
-      (hrad z x' hx'z).trans (hrad z y' hy'z).symm
-    have hxi : (φ x).val i = (φ x').val 0 := by
-      dsimp only [x']
-      rw [hcommBy i x]
-      simp
-    have hyj : (φ y).val j = (φ y').val 0 := by
-      dsimp only [y']
-      rw [hcommBy j y]
-      simp
-    rw [hxi, hyj, h0]
+      Continuous φ ∧ ∀ x : X, (φ (X.shiftBySub 1 x)).val = shift (φ x).val :=
+  ⟨fun h => ⟨h.continuous, fun x => h.shiftBy x 1⟩,
+   fun ⟨hcont, hcomm⟩ => isSlidingBlockCode_of_continuous_shiftComm_of_isCompact
+     X.isCompact hcont hcomm⟩
 
 /-- A sliding-block-code morphism between two subshifts. -/
 structure ShiftHom (X : Subshift A) (Y : Subshift B) where
@@ -945,17 +937,27 @@ theorem toFun_surjective {X : Subshift A} {Y : Subshift B} (e : ShiftEquiv X Y) 
     Function.Surjective e.toFun :=
   Function.RightInverse.surjective e.right_inv
 
-theorem leastPeriodCount_eq [Finite A] [Finite B] {X : Subshift A} {Y : Subshift B}
+theorem leastPeriodCount_eq {X : Subshift A} {Y : Subshift B}
     (e : ShiftEquiv X Y) (p : ℕ) : X.leastPeriodCount p = Y.leastPeriodCount p :=
-  le_antisymm
-    (e.toFun.leastPeriodCount_le_of_injective e.toFun_injective p)
-    (e.invFun.leastPeriodCount_le_of_injective e.symm.toFun_injective p)
+  Nat.card_congr
+    { toFun := fun x =>
+        ⟨(e.toFun ⟨x.val, x.property.left⟩).val, (e.toFun ⟨x.val, x.property.left⟩).property,
+          (e.toFun.hasLeastPeriod_iff_of_injective e.toFun_injective ⟨x.val, x.property.left⟩ p).mpr
+            x.property.right⟩
+      invFun := fun y =>
+        ⟨(e.invFun ⟨y.val, y.property.left⟩).val, (e.invFun ⟨y.val, y.property.left⟩).property,
+          (e.invFun.hasLeastPeriod_iff_of_injective e.symm.toFun_injective
+            ⟨y.val, y.property.left⟩ p).mpr y.property.right⟩
+      left_inv := fun x =>
+        Subtype.ext (congrArg (fun z : X => z.val) (e.left_inv ⟨x.val, x.property.left⟩))
+      right_inv := fun y =>
+        Subtype.ext (congrArg (fun z : Y => z.val) (e.right_inv ⟨y.val, y.property.left⟩)) }
 
 end ShiftEquiv
 
 /-- An injective sliding block code on a subshift over a finite alphabet induces a conjugacy onto
 its image subshift. -/
-theorem ShiftHom.exists_equiv_image_of_injective [Finite A] [Finite B]
+theorem ShiftHom.exists_equiv_image_of_injective [Finite A]
     {X : Subshift A} {Y : Subshift B} (f : ShiftHom X Y) (hinj : Function.Injective f) :
     Nonempty (ShiftEquiv X f.image) := by
   let _ : TopologicalSpace A := ⊥
@@ -971,6 +973,8 @@ theorem ShiftHom.exists_equiv_image_of_injective [Finite A] [Finite B]
     rintro ⟨y, x, rfl⟩
     exact ⟨x, rfl⟩
   have : CompactSpace X := isCompact_iff_compactSpace.mp X.isCompact
+  have hcomp_im : IsCompact (f.image : Set (ℤ → B)) :=
+    isCompact_range (continuous_subtypeVal.comp f.isSlidingBlockCode.continuous)
   let he : X ≃ f.image := Equiv.ofBijective fwd hbij
   have hcont_inv : Continuous he.symm := by
     rw [continuous_iff_isClosed]
@@ -987,8 +991,7 @@ theorem ShiftHom.exists_equiv_image_of_injective [Finite A] [Finite B]
     rw [hpre]
     exact (hs.isCompact.image fwd.isSlidingBlockCode.continuous).isClosed
   have hinv_sbc : IsSlidingBlockCode f.image X he.symm := by
-    rw [isSlidingBlockCode_iff_continuous_shiftComm]
-    refine ⟨hcont_inv, fun y => ?_⟩
+    refine isSlidingBlockCode_of_continuous_shiftComm_of_isCompact hcomp_im hcont_inv fun y => ?_
     have hy : fwd (he.symm y) = y := he.apply_symm_apply y
     have hshift : fwd (X.shiftBySub 1 (he.symm y)) = f.image.shiftBySub 1 y := by
       apply Subtype.ext

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.SymbolicDynamics.Entropy
 
+import CslibFrontier.Foundations.Data.Nat.Choose
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -528,32 +529,6 @@ section StrictEntropyNecessity
 
 variable {A B V : Type*}
 
-/-- Elementary binomial lower bound: `Q ^ m ≤ (Q * m).choose m` for all `Q ≥ 1`. -/
-private theorem pow_le_choose_mul (Q m : ℕ) (hQ : 1 ≤ Q) :
-    Q ^ m ≤ (Q * m).choose m := by
-  have hfact : 0 < m.factorial := Nat.factorial_pos m
-  suffices h : m.factorial * Q ^ m ≤ m.factorial * (Q * m).choose m from
-    Nat.le_of_mul_le_mul_left h hfact
-  have h1 : m.factorial * (Q * m).choose m = (Q * m).descFactorial m :=
-    (Nat.descFactorial_eq_factorial_mul_choose (Q * m) m).symm
-  rw [h1, Nat.descFactorial_eq_prod_range]
-  have hfact_prod : ∀ n : ℕ, n.factorial = ∏ i ∈ Finset.range n, (n - i) := by
-    intro n
-    induction n with
-    | zero => simp
-    | succ k ih =>
-      rw [Finset.prod_range_succ']
-      simp only [Nat.sub_zero, Nat.succ_sub_succ_eq_sub, Nat.factorial_succ]
-      rw [ih, mul_comm]
-  have h2 : m.factorial * Q ^ m = ∏ i ∈ Finset.range m, (Q * (m - i)) := by
-    rw [Finset.prod_mul_distrib, Finset.prod_const, Finset.card_range, mul_comm, hfact_prod]
-  rw [h2]
-  refine Finset.prod_le_prod fun i hi => ?_
-  have him : i < m := Finset.mem_range.mp hi
-  have hQi : i ≤ Q * i := Nat.le_mul_of_pos_left i hQ
-  rw [Nat.mul_sub_left_distrib]
-  omega
-
 /-- Recursive gadget-insertion map for a sorted list of strictly increasing cut positions in a
 word `z` over `V`, inserting a fixed mixing gadget around `w` at each cut. -/
 private def insertGadgets (bridge : V → V → List V) (w : List V)
@@ -1013,7 +988,8 @@ private theorem topEntropy_lt_of_ssubset_markovShift [Finite V] {T : V → V →
       have hYcard : Yfin.card = (markovShift T).blockCount ((Q + G) * m + 1) :=
         (markovShift T).card_toFinset_blocks ((Q + G) * m + 1)
       calc Z.blockCount r * Q ^ m
-          ≤ Z.blockCount r * (Q * m).choose m := Nat.mul_le_mul_left _ (pow_le_choose_mul Q m hQ1)
+          ≤ Z.blockCount r * (Q * m).choose m :=
+            Nat.mul_le_mul_left _ (by simpa using Nat.pow_mul_choose_le_choose_mul hQ1 m m)
         _ = Dom.card := hDom_card.symm
         _ ≤ (markovShift T).blockCount ((Q + G) * m + 1) * (N + w.length) ^ m := hYcard ▸ hDom_le
     rcases Subshift.tendsto_log_blockCount_div hZne with ⟨hZ, hhZ, htZ⟩

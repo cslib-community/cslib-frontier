@@ -352,13 +352,27 @@ private theorem exists_periodic_orbit_injection [Finite A] [Finite V]
     have hmem := (g q' hq'1 ⟨x, hx.left, hlp⟩).property
     simpa only [SY, hQ, ↓reduceIte] using hmem
 
+private theorem occursIn_periodicSeq_of_block_eq_uR {X : Subshift A} {T : V → V → Prop}
+    (D : MarkerCodeData X T) {y : ℤ → V} {su : ℤ} {M : ℕ}
+    (hM : M ≤ D.R * D.u.length)
+    (huR : block y su (D.R * D.u.length) = (List.replicate D.R D.u).flatten) :
+    OccursIn (block y su M) (periodicSeq D.u D.hu.choose) := by
+  have h1 := congrArg (List.take M) huR
+  rw [block_take, Nat.min_eq_left hM] at h1
+  rw [h1]
+  have hrep : OccursIn (List.replicate D.R D.u).flatten (periodicSeq D.u D.hu.choose) :=
+    ⟨0, by
+      simp only [List.length_flatten, List.map_replicate, List.sum_replicate, smul_eq_mul]
+      exact block_periodicSeq_flatten_replicate D.u D.hu.choose D.R⟩
+  exact occursIn_of_infix (List.take_prefix _ _).isInfix hrep
+
 /-- No periodic image `y = φ₀ p` (for `p ∈ perSet X n`) can contain both `u^R` and `a`. -/
 private theorem not_uR_and_a_in_periodic {X : Subshift A} {T : V → V → Prop}
     (D : MarkerCodeData X T) {y : ℤ → V} {q : ℕ}
     (hlp : HasLeastPeriod y q)
     (hsafe : D.Q₀ ≤ q → y ∈ SafePeriodic T D.u D.hu.choose (D.D + 1 + D.a.length) q)
     {su sa : ℤ}
-    (huR : block y su (D.R * D.u.length) = repeatWord D.u D.R)
+    (huR : block y su (D.R * D.u.length) = (List.replicate D.R D.u).flatten)
     (ha : block y sa D.a.length = D.a) : False := by
   by_cases hQ : q < D.Q₀
   · have hlen : q + D.u.length ≤ D.R * D.u.length :=
@@ -370,7 +384,7 @@ private theorem not_uR_and_a_in_periodic {X : Subshift A} {T : V → V → Prop}
       rw [block_take, Nat.min_eq_left hlen] at h1
       rw [h1, block_shiftBy, add_neg_cancel]
       have h2 := congrArg (List.take (q + D.u.length))
-        (block_periodicSeq_repeatWord D.u D.hu.choose D.R)
+        (block_periodicSeq_flatten_replicate D.u D.hu.choose D.R)
       rw [block_take, Nat.min_eq_left hlen] at h2
       exact h2.symm
     have hper_sh : IsPeriodic (shiftBy (-su) (periodicSeq D.u D.hu.choose)) D.u.length :=
@@ -379,16 +393,8 @@ private theorem not_uR_and_a_in_periodic {X : Subshift A} {T : V → V → Prop}
     have hocc : OccursIn D.a (shiftBy (-su) (periodicSeq D.u D.hu.choose)) :=
       ⟨sa, heq ▸ ha⟩
     exact D.ha_not_u ((occursIn_shiftBy_iff _ _ _).mp hocc)
-  · have hS := hsafe (by omega)
-    have hlen : D.D + 1 + D.a.length ≤ D.R * D.u.length :=
-      le_trans (le_max_right _ _) D.hR_large
-    refine hS.right.right su ?_
-    have h1 := congrArg (List.take (D.D + 1 + D.a.length)) huR
-    rw [block_take, Nat.min_eq_left hlen] at h1
-    rw [h1]
-    have hrep : OccursIn (repeatWord D.u D.R) (periodicSeq D.u D.hu.choose) :=
-      ⟨0, by rw [length_repeatWord]; exact block_periodicSeq_repeatWord D.u D.hu.choose D.R⟩
-    exact occursIn_of_infix (List.take_prefix _ _).isInfix hrep
+  · exact (hsafe (by omega)).right.right su
+      (occursIn_periodicSeq_of_block_eq_uR D (le_trans (le_max_right _ _) D.hR_large) huR)
 
 end PeriodicOrbitInjection
 
@@ -469,7 +475,6 @@ private structure KriegerCoder {X : Subshift A} {T : V → V → Prop} (D : Mark
   R_F : ℕ
   F : (ℤ → A) → Prop
   hF_win : HasWindowRadius R_F F
-  hF_subC : ∀ x ∈ X, F x → ¬ inPerNbhd X n x
   hF_sep : ∀ x ∈ X, ∀ i j : ℤ, i < j → F (shiftBy i x) → F (shiftBy j x) → (n : ℤ) ≤ j - i
   hF_cov : ∀ x ∈ X, ¬ inPerNbhd X n x → ∃ k : ℤ, -(n : ℤ) < k ∧ k < n ∧ F (shiftBy k x)
 
@@ -547,10 +552,10 @@ private theorem exists_kriegerCoder [Finite A] [Finite V]
     have hdlt : d < n := lt_of_le_of_lt (Nat.le_of_dvd hq0 hdvd) hqn
     exact hxC ⟨x, ⟨hx, d, hdlp.left.left, hdlt, hdlp⟩, rfl⟩
   rcases exists_markerSet hn1 hInPer_win.not hC_aper with
-    ⟨R_F, F, hF_win, hF_subC, hF_sep, hF_cov⟩
+    ⟨R_F, F, hF_win, _, hF_sep, hF_cov⟩
   exact ⟨⟨n, hn_base, encode, fun L hL => (henc_spec L hL).left,
     fun L hL => (henc_spec L hL).right, φ₀, hφ₀_mem, hφ₀_sh, hφ₀_inj, hφ₀_lp, hφ₀_safe,
-    R_F, F, hF_win, hF_subC, hF_sep, hF_cov⟩⟩
+    R_F, F, hF_win, hF_sep, hF_cov⟩⟩
 
 namespace KriegerCoder
 
@@ -594,6 +599,44 @@ private def shortWord (C : KriegerCoder D) (L : ℕ) (w : List A) : List V :=
       D.bridge (c[c.length - 1]'(by omega)) (D.m[0]'D.hm_closed.choose)
   else []
 
+/-- Left-boundary output (`D.m` or left mixing bridge) for non-short gaps. -/
+private noncomputable def leftBoundaryOut (C : KriegerCoder D) (y : ℤ → A) :
+    Option ℤ → Option V
+  | some a =>
+    if h1 : -a < D.m.length then
+      some (D.m[(-a).toNat]'(by have := D.hm_closed.choose; omega))
+    else if h2 : -a < D.m.length + D.N then
+      let p₀ := C.perAt y (a + C.n)
+      some ((D.bridge (D.m[D.m.length - 1]'(by have := D.hm_closed.choose; omega))
+        (C.φ₀ p₀ (a + D.m.length + D.N)))[(-a - D.m.length).toNat]'(by rw [D.hblen]; omega))
+    else none
+  | none => none
+
+/-- Right-boundary output (right mixing bridge) for non-short gaps. -/
+private noncomputable def rightBoundaryOut (C : KriegerCoder D) (y : ℤ → A) :
+    Option ℤ → Option V
+  | some b =>
+    if h3 : 1 ≤ b ∧ b ≤ D.N then
+      let p₀ := C.perAt y (b - C.n)
+      some ((D.bridge (C.φ₀ p₀ (b - D.N - 1))
+        (D.m[0]'D.hm_closed.choose))[(D.N - b).toNat]'(by rw [D.hblen]; omega))
+    else none
+  | none => none
+
+/-- Periodic-anchor offset inside a non-short gap. -/
+private def interiorOffset (C : KriegerCoder D) (pm nm : Option ℤ) : ℤ :=
+  (pm.bind fun a => if -a < C.n then some (a + C.n) else none).getD
+    ((nm.bind fun b => if b ≤ C.n then some (b - C.n) else none).getD 0)
+
+/-- Unified non-short-gap boundary and interior dispatch for `C.localOut`. -/
+private noncomputable def longOut (C : KriegerCoder D) (y : ℤ → A) (pm nm : Option ℤ) : V :=
+  match C.leftBoundaryOut y pm with
+  | some v => v
+  | none =>
+    match C.rightBoundaryOut y nm with
+    | some v => v
+    | none => C.φ₀ (C.perAt y (C.interiorOffset pm nm)) 0
+
 /-- Local block rule evaluated at position `0` of `y`. -/
 private noncomputable def localOut (C : KriegerCoder D) (y : ℤ → A) : V :=
   match C.prevMarker y, C.nextMarker y with
@@ -602,46 +645,60 @@ private noncomputable def localOut (C : KriegerCoder D) (y : ℤ → A) : V :=
       let L := (b - a).toNat
       let sw := C.shortWord L (block y a L)
       if h : (-a).toNat < sw.length then sw[(-a).toNat]'h else D.v₀
-    else if h1 : -a < D.m.length then
-      D.m[(-a).toNat]'(by have := D.hm_closed.choose; omega)
-    else if h2 : -a < D.m.length + D.N then
-      let p₀ := C.perAt y (a + C.n)
+    else C.longOut y (some a) (some b)
+  | pm, nm => C.longOut y pm nm
+
+private theorem localOut_eq_longOut (C : KriegerCoder D) {y : ℤ → A}
+    (hnotShort : ∀ a b, C.prevMarker y = some a → C.nextMarker y = some b → ¬ b - a < 3 * C.n) :
+    C.localOut y = C.longOut y (C.prevMarker y) (C.nextMarker y) := by
+  dsimp only [localOut]
+  cases hp : C.prevMarker y <;> cases hn : C.nextMarker y
+  · rfl
+  · rfl
+  · rfl
+  · simp [hnotShort _ _ hp hn]
+
+private theorem longOut_of_prev_lt_m (C : KriegerCoder D) (y : ℤ → A) {a : ℤ}
+    (ha : -a < D.m.length) (nm : Option ℤ) :
+    C.longOut y (some a) nm = D.m[(-a).toNat]'(by have := D.hm_closed.choose; omega) := by
+  simp [longOut, leftBoundaryOut, ha]
+
+private theorem longOut_of_prev_lt_bridge (C : KriegerCoder D) (y : ℤ → A) {a : ℤ}
+    (h1 : ¬ -a < D.m.length) (h2 : -a < D.m.length + D.N) (nm : Option ℤ) :
+    C.longOut y (some a) nm =
       (D.bridge (D.m[D.m.length - 1]'(by have := D.hm_closed.choose; omega))
-        (C.φ₀ p₀ (a + D.m.length + D.N)))[(-a - D.m.length).toNat]'(by
-          rw [D.hblen]; omega)
-    else if h3 : 1 ≤ b ∧ b ≤ D.N then
-      let p₀ := C.perAt y (b - C.n)
-      (D.bridge (C.φ₀ p₀ (b - D.N - 1)) (D.m[0]'D.hm_closed.choose))[(D.N - b).toNat]'(by
-        rw [D.hblen]; omega)
-    else if -a < C.n then
-      C.φ₀ (C.perAt y (a + C.n)) 0
-    else if b ≤ C.n then
-      C.φ₀ (C.perAt y (b - C.n)) 0
-    else
-      C.φ₀ (C.perAt y 0) 0
-  | some a, none =>
-    if h1 : -a < D.m.length then
-      D.m[(-a).toNat]'(by have := D.hm_closed.choose; omega)
-    else if h2 : -a < D.m.length + D.N then
-      let p₀ := C.perAt y (a + C.n)
-      (D.bridge (D.m[D.m.length - 1]'(by have := D.hm_closed.choose; omega))
-        (C.φ₀ p₀ (a + D.m.length + D.N)))[(-a - D.m.length).toNat]'(by
-          rw [D.hblen]; omega)
-    else if -a < C.n then
-      C.φ₀ (C.perAt y (a + C.n)) 0
-    else
-      C.φ₀ (C.perAt y 0) 0
-  | none, some b =>
-    if h3 : 1 ≤ b ∧ b ≤ D.N then
-      let p₀ := C.perAt y (b - C.n)
-      (D.bridge (C.φ₀ p₀ (b - D.N - 1)) (D.m[0]'D.hm_closed.choose))[(D.N - b).toNat]'(by
-        rw [D.hblen]; omega)
-    else if b ≤ C.n then
-      C.φ₀ (C.perAt y (b - C.n)) 0
-    else
-      C.φ₀ (C.perAt y 0) 0
-  | none, none =>
-    C.φ₀ (C.perAt y 0) 0
+        (C.φ₀ (C.perAt y (a + C.n)) (a + D.m.length + D.N)))[(-a - D.m.length).toNat]'(by
+          rw [D.hblen]; omega) := by
+  simp [longOut, leftBoundaryOut, h1, h2]
+
+private theorem longOut_of_next_le_N (C : KriegerCoder D) (y : ℤ → A) {pm : Option ℤ}
+    (hpm : ∀ a, pm = some a → ¬ -a < D.m.length + D.N) {b : ℤ} (hb : 1 ≤ b ∧ b ≤ D.N) :
+    C.longOut y pm (some b) =
+      (D.bridge (C.φ₀ (C.perAt y (b - C.n)) (b - D.N - 1))
+        (D.m[0]'D.hm_closed.choose))[(D.N - b).toNat]'(by rw [D.hblen]; omega) := by
+  cases pm with
+  | none => simp [longOut, leftBoundaryOut, rightBoundaryOut, hb]
+  | some a =>
+    have ha := hpm a rfl
+    have ha1 : ¬ -a < D.m.length := by omega
+    simp [longOut, leftBoundaryOut, rightBoundaryOut, ha1, ha, hb]
+
+private theorem longOut_interior (C : KriegerCoder D) (y : ℤ → A) {pm nm : Option ℤ}
+    (hpm : ∀ a, pm = some a → ¬ -a < D.m.length + D.N)
+    (hnm : ∀ b, nm = some b → ¬ (1 ≤ b ∧ b ≤ D.N)) :
+    C.longOut y pm nm = C.φ₀ (C.perAt y (C.interiorOffset pm nm)) 0 := by
+  have hL : C.leftBoundaryOut y pm = none := by
+    cases pm with
+    | none => rfl
+    | some a =>
+      have ha := hpm a rfl
+      have ha1 : ¬ -a < D.m.length := by omega
+      simp [leftBoundaryOut, ha1, ha]
+  have hR : C.rightBoundaryOut y nm = none := by
+    cases nm with
+    | none => rfl
+    | some b => simp [rightBoundaryOut, hnm b rfl]
+  simp [longOut, hL, hR]
 
 /-- The shift-commuting sequence map induced by `C.localOut`. -/
 private noncomputable def codeFun (C : KriegerCoder D) (x : ℤ → A) : ℤ → V :=
@@ -875,16 +932,10 @@ private theorem localOut_window (C : KriegerCoder D) {y₁ y₂ : ℤ → A}
     C.localOut y₁ = C.localOut y₂ := by
   classical
   have hn_base := C.hn_base
-  have hsub : ∀ R ≤ C.windowRadius,
-      block y₁ (-(R : ℤ)) (2 * R + 1) = block y₂ (-(R : ℤ)) (2 * R + 1) := by
-    intro R hR
-    rw [block_eq_iff]
-    intro k hk
+  have hcoord : ∀ t : ℤ, t.natAbs ≤ C.windowRadius → y₁ t = y₂ t := fun t ht => by
     have h1 := (block_eq_iff y₁ y₂ (-(C.windowRadius : ℤ)) (-(C.windowRadius : ℤ))
-      (2 * C.windowRadius + 1)).mp hblk (k + (C.windowRadius - R)) (by omega)
-    have hc : -(C.windowRadius : ℤ) + ((k + (C.windowRadius - R) : ℕ) : ℤ) = -(R : ℤ) + k := by
-      omega
-    rwa [hc] at h1
+      (2 * C.windowRadius + 1)).mp hblk (t + C.windowRadius).toNat (by omega)
+    rwa [show -(C.windowRadius : ℤ) + ((t + C.windowRadius).toNat : ℤ) = t by omega] at h1
   have hfind_congr : ∀ {P Q : ℕ → Prop} [DecidablePred P] [DecidablePred Q]
       [Decidable (∃ d, P d)] [Decidable (∃ d, Q d)] (f : ℕ → ℤ),
       (∀ d, P d ↔ Q d) →
@@ -901,7 +952,11 @@ private theorem localOut_window (C : KriegerCoder D) {y₁ y₂ : ℤ → A}
         (Nat.find_min' h2 ((hiff _).mp (Nat.find_spec h1)))
     · have h2 : ¬ ∃ d, Q d := mt hex.mpr h1
       simp only [h1, h2, ↓reduceDIte]
-  have hblkF := hsub (C.R_F + 3 * C.n) (le_max_left _ _)
+  have hWRF : C.R_F + 3 * C.n ≤ C.windowRadius := le_max_left _ _
+  have hWRK : perRadius C.n + C.n ≤ C.windowRadius := le_max_right _ _
+  have hblkF : block y₁ (-((C.R_F + 3 * C.n : ℕ) : ℤ)) (2 * (C.R_F + 3 * C.n) + 1) =
+      block y₂ (-((C.R_F + 3 * C.n : ℕ) : ℤ)) (2 * (C.R_F + 3 * C.n) + 1) :=
+    (block_eq_iff _ _ _ _ _).mpr fun k hk => hcoord _ (by omega)
   have hF_iff : ∀ k : ℤ, k.natAbs ≤ 3 * C.n →
       (C.F (shiftBy k y₁) ↔ C.F (shiftBy k y₂)) := fun k hk =>
     (C.hF_win.shiftBy k).mono (by omega) y₁ y₂ hblkF
@@ -916,21 +971,9 @@ private theorem localOut_window (C : KriegerCoder D) {y₁ y₂ : ℤ → A}
         hF_iff (d : ℤ) (by omega)
   have hpa : ∀ d : ℤ, d.natAbs ≤ C.n → C.perAt y₁ d = C.perAt y₂ d := by
     intro d hd
-    have hblkK := hsub (perRadius C.n + C.n) (le_max_right _ _)
     have hblk_d : block (shiftBy d y₁) (-(perRadius C.n : ℤ)) (2 * perRadius C.n + 1) =
-        block (shiftBy d y₂) (-(perRadius C.n : ℤ)) (2 * perRadius C.n + 1) := by
-      rw [block_eq_iff]
-      intro k hk
-      simp only [shiftBy_apply]
-      let idx : ℕ := (k + (d + (C.n : ℤ))).toNat
-      have h1 := (block_eq_iff y₁ y₂ (-((perRadius C.n + C.n : ℕ) : ℤ))
-        (-((perRadius C.n + C.n : ℕ) : ℤ)) (2 * (perRadius C.n + C.n) + 1)).mp
-        hblkK idx (by dsimp only [idx]; omega)
-      have hc : -((perRadius C.n + C.n : ℕ) : ℤ) + (idx : ℤ) =
-          -(perRadius C.n : ℤ) + k + d := by
-        dsimp only [idx]
-        omega
-      rwa [hc] at h1
+        block (shiftBy d y₂) (-(perRadius C.n : ℤ)) (2 * perRadius C.n + 1) :=
+      (block_eq_iff _ _ _ _ _).mpr fun k hk => hcoord (-(perRadius C.n : ℤ) + k + d) (by omega)
     have hiff : ∀ p : ℤ → A, agreeK C.n p (shiftBy d y₁) ↔ agreeK C.n p (shiftBy d y₂) :=
       fun p => by simp only [agreeK, hblk_d]
     by_cases h1 : ∃ p ∈ perSet X C.n, agreeK C.n p (shiftBy d y₁)
@@ -938,80 +981,81 @@ private theorem localOut_window (C : KriegerCoder D) {y₁ y₂ : ℤ → A}
       have hUK1 : agreeK C.n (shiftBy d (shiftBy (-d) h1.choose)) (shiftBy d y₁) := by
         rw [shiftBy_shiftBy, add_neg_cancel, shiftBy_zero]
         exact h1.choose_spec.right
-      have heq1 := C.perAt_eq hdp hUK1
-      have heq2 := C.perAt_eq hdp ((hiff _).mp hUK1)
-      exact heq1.trans heq2.symm
+      exact (C.perAt_eq hdp hUK1).trans (C.perAt_eq hdp ((hiff _).mp hUK1)).symm
     · have h2 : ¬ ∃ p ∈ perSet X C.n, agreeK C.n p (shiftBy d y₂) := fun ⟨p, hp, hUK⟩ =>
         h1 ⟨p, hp, (hiff p).mpr hUK⟩
-      simp only [perAt, h1, h2, ↓reduceDIte]
-      have hy0 := (block_eq_iff y₁ y₂ (-((perRadius C.n + C.n : ℕ) : ℤ))
-        (-((perRadius C.n + C.n : ℕ) : ℤ)) (2 * (perRadius C.n + C.n) + 1)).mp
-        hblkK (perRadius C.n + C.n) (by omega)
-      have h0 : -((perRadius C.n + C.n : ℕ) : ℤ) + ((perRadius C.n + C.n : ℕ) : ℤ) = 0 := by ring
-      rw [h0] at hy0
-      rw [hy0]
+      simp only [perAt, h1, h2, ↓reduceDIte, hcoord 0 (by simp)]
   have hprev_bd : ∀ a : ℤ, C.prevMarker y₁ = some a → -(3 * C.n : ℤ) ≤ a ∧ a ≤ 0 := by
     intro a ha
     simp only [prevMarker] at ha
     split_ifs at ha with h
-    have hspec := Nat.find_spec h
-    have heq := Option.some.inj ha
+    have := Nat.find_spec h
+    have := Option.some.inj ha
     omega
   have hnext_bd : ∀ b : ℤ, C.nextMarker y₁ = some b → 1 ≤ b ∧ b ≤ 3 * C.n := by
     intro b hb
     simp only [nextMarker] at hb
     split_ifs at hb with h
-    have hspec := Nat.find_spec h
-    have heq := Option.some.inj hb
+    have := Nat.find_spec h
+    have := Option.some.inj hb
     omega
+  have hlong : C.longOut y₁ (C.prevMarker y₁) (C.nextMarker y₁) =
+      C.longOut y₂ (C.prevMarker y₁) (C.nextMarker y₁) := by
+    have hL : C.leftBoundaryOut y₁ (C.prevMarker y₁) = C.leftBoundaryOut y₂ (C.prevMarker y₁) := by
+      cases hp : C.prevMarker y₁ with
+      | none => rfl
+      | some a =>
+        have haa := hprev_bd a hp
+        dsimp only [leftBoundaryOut]
+        split_ifs <;> first | rfl | simp only [hpa (a + C.n) (by omega)]
+    have hR : C.rightBoundaryOut y₁ (C.nextMarker y₁) =
+        C.rightBoundaryOut y₂ (C.nextMarker y₁) := by
+      cases hn : C.nextMarker y₁ with
+      | none => rfl
+      | some b =>
+        have hbb := hnext_bd b hn
+        dsimp only [rightBoundaryOut]
+        split_ifs <;> first | rfl | simp only [hpa (b - C.n) (by omega)]
+    have hI : (C.interiorOffset (C.prevMarker y₁) (C.nextMarker y₁)).natAbs ≤ C.n := by
+      have hnmI : (((C.nextMarker y₁).bind fun b =>
+          if b ≤ C.n then some (b - C.n) else none).getD 0).natAbs ≤ C.n := by
+        cases hn : C.nextMarker y₁ with
+        | none => simp
+        | some b =>
+          have hbb := hnext_bd b hn
+          simp only [Option.bind_some]
+          split_ifs <;> simp
+          omega
+      dsimp only [interiorOffset]
+      cases hp : C.prevMarker y₁ with
+      | none => exact hnmI
+      | some a =>
+        have haa := hprev_bd a hp
+        simp only [Option.bind_some]
+        split_ifs
+        · simp
+          omega
+        · exact hnmI
+    dsimp only [longOut]
+    rw [hL, hR, hpa _ hI]
   dsimp only [localOut]
   rw [← hpm, ← hnm]
   cases hpa1 : C.prevMarker y₁ with
   | none =>
-    cases hna1 : C.nextMarker y₁ with
-    | none =>
-      dsimp only
-      rw [hpa 0 (by simp)]
-    | some b =>
-      dsimp only
-      have hbb := hnext_bd b hna1
-      split_ifs with h1 h2
-      · simp only [hpa (b - C.n) (by omega)]
-      · rw [hpa (b - C.n) (by omega)]
-      · rw [hpa 0 (by simp)]
+    cases hna1 : C.nextMarker y₁ <;> simpa [hpa1, hna1] using hlong
   | some a =>
-    have haa := hprev_bd a hpa1
     cases hna1 : C.nextMarker y₁ with
-    | none =>
-      dsimp only
-      split_ifs with h1 h2 h3
-      · rfl
-      · simp only [hpa (a + C.n) (by omega)]
-      · rw [hpa (a + C.n) (by omega)]
-      · rw [hpa 0 (by simp)]
+    | none => simpa [hpa1, hna1] using hlong
     | some b =>
-      dsimp only
+      have haa := hprev_bd a hpa1
       have hbb := hnext_bd b hna1
-      have hWR : C.R_F + 3 * C.n ≤ C.windowRadius := le_max_left _ _
       by_cases h0 : b - a < 3 * C.n
       · simp only [h0, ↓reduceIte]
-        have hblk_ab : block y₁ a (b - a).toNat = block y₂ a (b - a).toNat := by
-          rw [block_eq_iff]
-          intro k hk
-          let idx : ℕ := (a + k + C.windowRadius).toNat
-          have h1 := (block_eq_iff y₁ y₂ (-(C.windowRadius : ℤ)) (-(C.windowRadius : ℤ))
-            (2 * C.windowRadius + 1)).mp hblk idx (by dsimp only [idx]; omega)
-          have hc : -(C.windowRadius : ℤ) + (idx : ℤ) = a + k := by dsimp only [idx]; omega
-          rwa [hc] at h1
+        have hblk_ab : block y₁ a (b - a).toNat = block y₂ a (b - a).toNat :=
+          (block_eq_iff _ _ _ _ _).mpr fun k hk => hcoord (a + k) (by omega)
         simp only [hblk_ab]
       · simp only [h0, ↓reduceIte]
-        split_ifs with h1 h2 h3 h4 h5
-        · rfl
-        · simp only [hpa (a + C.n) (by omega)]
-        · simp only [hpa (b - C.n) (by omega)]
-        · rw [hpa (a + C.n) (by omega)]
-        · rw [hpa (b - C.n) (by omega)]
-        · rw [hpa 0 (by simp)]
+        simpa [hpa1, hna1] using hlong
 
 /-- Evaluation of `C.codeFun x` on a short gap `[i, j)` (`i < j`, `j - i < 3 * C.n`). -/
 private theorem codeFun_shortGap (C : KriegerCoder D) {x : ℤ → A} (hx : x ∈ X) {i j : ℤ}
@@ -1080,8 +1124,10 @@ private theorem codeFun_markerless (C : KriegerCoder D) {x : ℤ → A} (hx : x 
   refine ⟨hp, fun s => ?_⟩
   have hpm := C.prevMarker_eq_none (x := x) (s := s) fun t _ _ => hno t
   have hnm := C.nextMarker_eq_none (x := x) (s := s) fun t _ _ => hno t
-  dsimp only [codeFun, localOut]
-  rw [hpm, hnm]
+  dsimp only [codeFun]
+  rw [C.localOut_eq_longOut (by simp [hpm]), hpm, hnm]
+  simp only [longOut, leftBoundaryOut, rightBoundaryOut, interiorOffset, Option.bind_none,
+    Option.getD_none]
   have hps := C.perAt_eq (y := shiftBy s x) (d := 0) (p := shiftBy s x)
     (mem_perSet_shiftBy hp s) rfl
   rw [hps, C.hφ₀_sh x hp s]
@@ -1142,97 +1188,76 @@ private theorem codeFun_longGap (C : KriegerCoder D) {x : ℤ → A} (hx : x ∈
     split_ifs with h
     · exact C.nextMarker_eq_some hs2 h hFj fun t ht1 ht2 => hno t (by omega) ht2
     · exact C.nextMarker_eq_none fun t ht1 ht2 => hno t (by omega) (by omega)
+  have hlong : ∀ s : ℤ, i ≤ s → s < j →
+      C.codeFun x s = C.longOut (shiftBy s x)
+        (C.prevMarker (shiftBy s x)) (C.nextMarker (shiftBy s x)) := fun s hs1 hs2 => by
+    refine C.localOut_eq_longOut fun a b ha hb => ?_
+    rw [hpm_at s hs1 hs2] at ha
+    rw [hnm_at s hs1 hs2] at hb
+    split_ifs at ha
+    split_ifs at hb
+    have := Option.some.inj ha
+    have := Option.some.inj hb
+    omega
+  have hpm_no : ∀ (s a : ℤ), i + D.m.length + D.N ≤ s →
+      (if s - 3 * C.n ≤ i then some (i - s) else none) = some a →
+      ¬ -a < D.m.length + D.N := by
+    intro s a hs ha
+    split_ifs at ha
+    have := Option.some.inj ha
+    omega
   refine ⟨p, hp, hxp, ?_, ?_, ?_, ?_⟩
   · intro s hs1 hs2
-    dsimp only [codeFun, localOut]
-    rw [hpm_at s hs1 (by omega), hnm_at s hs1 (by omega)]
-    have hpm1 : s - 3 * C.n ≤ i := by omega
-    by_cases hnm1 : j ≤ s + 3 * C.n <;> simp only [hpm1, hnm1, ↓reduceIte]
-    · split_ifs <;> first | omega | (congr 1; omega)
-    · split_ifs <;> first | omega | (congr 1; omega)
+    rw [hlong s hs1 (by omega), hpm_at s hs1 (by omega)]
+    simp only [show s - 3 * C.n ≤ i by omega, ↓reduceIte]
+    rw [C.longOut_of_prev_lt_m _ (by omega)]
+    congr 1
+    omega
   · intro s hs1 hs2
-    dsimp only [codeFun, localOut]
-    rw [hpm_at s (by omega) (by omega), hnm_at s (by omega) (by omega)]
-    have hpm1 : s - 3 * C.n ≤ i := by omega
+    rw [hlong s (by omega) (by omega), hpm_at s (by omega) (by omega)]
+    simp only [show s - 3 * C.n ≤ i by omega, ↓reduceIte]
+    rw [C.longOut_of_prev_lt_bridge _ (by omega) (by omega)]
     have hpa : C.perAt (shiftBy s x) (i - s + C.n) = shiftBy s p := by
-      have : i - s + C.n = (i + C.n) - s := by ring
-      rw [this]
-      exact hperAt_at s (i + C.n) le_rfl (by omega)
-    by_cases hnm1 : j ≤ s + 3 * C.n <;> simp only [hpm1, hnm1, ↓reduceIte]
-    · split_ifs <;> try omega
-      have harg : i - s + D.m.length + D.N + s = i + D.m.length + D.N := by ring
-      simp only [hpa, C.hφ₀_sh p hp s, shiftBy_apply, harg]
-      congr 1
-      omega
-    · split_ifs <;> try omega
-      have harg : i - s + D.m.length + D.N + s = i + D.m.length + D.N := by ring
-      simp only [hpa, C.hφ₀_sh p hp s, shiftBy_apply, harg]
-      congr 1
-      omega
+      simpa [show (i + C.n) - s = i - s + C.n by ring] using hperAt_at s (i + C.n) le_rfl (by omega)
+    have harg : i - s + D.m.length + D.N + s = i + D.m.length + D.N := by ring
+    simp only [hpa, C.hφ₀_sh p hp s, shiftBy_apply, harg]
+    congr 1
+    omega
   · intro s hs1 hs2
-    dsimp only [codeFun, localOut]
-    rw [hpm_at s (by omega) (by omega), hnm_at s (by omega) (by omega)]
-    have huse_in : C.φ₀ (C.perAt (shiftBy s x) (i - s + C.n)) 0 = C.φ₀ p s := by
-      have hpa : C.perAt (shiftBy s x) (i - s + C.n) = shiftBy s p := by
-        have : i - s + C.n = (i + C.n) - s := by ring
-        rw [this]
-        exact hperAt_at s (i + C.n) le_rfl (by omega)
-      rw [hpa, C.hφ₀_sh p hp s]
-      simp
-    have huse_jn : C.φ₀ (C.perAt (shiftBy s x) (j - s - C.n)) 0 = C.φ₀ p s := by
-      have hpa : C.perAt (shiftBy s x) (j - s - C.n) = shiftBy s p := by
-        have : j - s - C.n = (j - C.n) - s := by ring
-        rw [this]
-        exact hperAt_at s (j - C.n) (by omega) le_rfl
-      rw [hpa, C.hφ₀_sh p hp s]
-      simp
-    have huse_0 : i + C.n ≤ s → s ≤ j - C.n → C.φ₀ (C.perAt (shiftBy s x) 0) 0 = C.φ₀ p s :=
-      fun h1 h2 => by
-        have hpa : C.perAt (shiftBy s x) 0 = shiftBy s p := by
-          have : (0 : ℤ) = s - s := by ring
-          rw [this]
-          exact hperAt_at s s h1 h2
-        rw [hpa, C.hφ₀_sh p hp s]
-        simp
-    have hc0 : ¬ ((j - s) - (i - s) < 3 * C.n) := by omega
-    have hc1 : ¬ (-(i - s) < D.m.length) := by omega
-    have hc2 : ¬ (-(i - s) < D.m.length + D.N) := by omega
-    have hc3 : ¬ (1 ≤ j - s ∧ j - s ≤ D.N) := by omega
-    by_cases hpm1 : s - 3 * C.n ≤ i <;> by_cases hnm1 : j ≤ s + 3 * C.n
-    · simp only [hpm1, hnm1, hc0, hc1, hc2, hc3, ↓reduceIte, ↓reduceDIte]
-      split_ifs
-      · exact huse_in
-      · exact huse_jn
-      · exact huse_0 (by omega) (by omega)
-    · simp only [hpm1, hnm1, hc1, hc2, ↓reduceIte, ↓reduceDIte]
-      split_ifs
-      · exact huse_in
-      · exact huse_0 (by omega) (by omega)
-    · simp only [hpm1, hnm1, hc3, ↓reduceIte, ↓reduceDIte]
-      split_ifs
-      · exact huse_jn
-      · exact huse_0 (by omega) (by omega)
-    · simp only [hpm1, hnm1, ↓reduceIte]
-      exact huse_0 (by omega) (by omega)
+    have hnm_no : ∀ b, (if j ≤ s + 3 * C.n then some (j - s) else none) = some b →
+        ¬ (1 ≤ b ∧ b ≤ D.N) := by
+      intro b hb
+      split_ifs at hb
+      have := Option.some.inj hb
+      omega
+    rw [hlong s (by omega) (by omega), hpm_at s (by omega) (by omega),
+      hnm_at s (by omega) (by omega),
+      C.longOut_interior (hpm := fun a => hpm_no s a hs1) (hnm := hnm_no)]
+    set d := C.interiorOffset
+      (if s - 3 * C.n ≤ i then some (i - s) else none)
+      (if j ≤ s + 3 * C.n then some (j - s) else none)
+    have hd : i + C.n ≤ s + d ∧ s + d ≤ j - C.n := by
+      dsimp only [d, interiorOffset]
+      by_cases h1 : s - 3 * C.n ≤ i <;> by_cases h2 : j ≤ s + 3 * C.n <;>
+        simp only [h1, h2, ↓reduceIte, Option.bind_some, Option.bind_none, Option.getD_none]
+      · split_ifs <;> simp <;> omega
+      · split_ifs <;> simp <;> omega
+      · split_ifs <;> simp <;> omega
+      · omega
+    have hpa : C.perAt (shiftBy s x) d = shiftBy s p := by
+      simpa [show (s + d) - s = d by ring] using hperAt_at s (s + d) hd.left hd.right
+    rw [hpa, C.hφ₀_sh p hp s]
+    simp
   · intro s hs1 hs2
-    dsimp only [codeFun, localOut]
-    rw [hpm_at s (by omega) hs2, hnm_at s (by omega) hs2]
-    have hnm1 : j ≤ s + 3 * C.n := by omega
+    rw [hlong s (by omega) hs2, hpm_at s (by omega) hs2, hnm_at s (by omega) hs2]
+    simp only [show j ≤ s + 3 * C.n by omega, ↓reduceIte]
+    rw [C.longOut_of_next_le_N (hpm := fun a => hpm_no s a (by omega)) (hb := by omega)]
     have hpa : C.perAt (shiftBy s x) (j - s - C.n) = shiftBy s p := by
-      have : j - s - C.n = (j - C.n) - s := by ring
-      rw [this]
-      exact hperAt_at s (j - C.n) (by omega) le_rfl
-    by_cases hpm1 : s - 3 * C.n ≤ i <;> simp only [hpm1, hnm1, ↓reduceIte]
-    · split_ifs <;> try omega
-      have harg : j - s - D.N - 1 + s = j - D.N - 1 := by ring
-      simp only [hpa, C.hφ₀_sh p hp s, shiftBy_apply, harg]
-      congr 1
-      omega
-    · split_ifs <;> try omega
-      have harg : j - s - D.N - 1 + s = j - D.N - 1 := by ring
-      simp only [hpa, C.hφ₀_sh p hp s, shiftBy_apply, harg]
-      congr 1
-      omega
+      simpa [show (j - C.n) - s = j - s - C.n by ring] using hperAt_at s (j - C.n) (by omega) le_rfl
+    have harg : j - s - D.N - 1 + s = j - D.N - 1 := by ring
+    simp only [hpa, C.hφ₀_sh p hp s, shiftBy_apply, harg]
+    congr 1
+    omega
 
 /-- Evaluation of `C.codeFun x` on a left half-infinite gap `(-∞, j)` (`j` leftmost marker). -/
 private theorem codeFun_leftGap (C : KriegerCoder D) {x : ℤ → A} (hx : x ∈ X) {j : ℤ}
@@ -1284,40 +1309,36 @@ private theorem codeFun_leftGap (C : KriegerCoder D) {x : ℤ → A} (hx : x ∈
     · exact C.nextMarker_eq_none fun t _ ht2 => hno t (by omega)
   refine ⟨p, hp, hxp, ?_, ?_⟩
   · intro s hs
-    dsimp only [codeFun, localOut]
-    rw [C.prevMarker_eq_none (fun t _ ht2 => hno t (by omega)), hnm_at s (by omega)]
-    have huse_jn : C.φ₀ (C.perAt (shiftBy s x) (j - s - C.n)) 0 = C.φ₀ p s := by
-      have hpa : C.perAt (shiftBy s x) (j - s - C.n) = shiftBy s p := by
-        have : j - s - C.n = (j - C.n) - s := by ring
-        rw [this]
-        exact hperAt_at s (j - C.n) le_rfl
-      rw [hpa, C.hφ₀_sh p hp s]
-      simp
-    have huse_0 : s ≤ j - C.n → C.φ₀ (C.perAt (shiftBy s x) 0) 0 = C.φ₀ p s := fun h1 => by
-      have hpa : C.perAt (shiftBy s x) 0 = shiftBy s p := by
-        have : (0 : ℤ) = s - s := by ring
-        rw [this]
-        exact hperAt_at s s h1
-      rw [hpa, C.hφ₀_sh p hp s]
-      simp
-    have hc3 : ¬ (1 ≤ j - s ∧ j - s ≤ D.N) := by omega
-    by_cases hnm1 : j ≤ s + 3 * C.n
-    · simp only [hnm1, hc3, ↓reduceIte, ↓reduceDIte]
-      split_ifs
-      · exact huse_jn
-      · exact huse_0 (by omega)
-    · simp only [hnm1, ↓reduceIte]
-      exact huse_0 (by omega)
+    have hpm := C.prevMarker_eq_none (x := x) (s := s) fun t _ ht2 => hno t (by omega)
+    have hnm_no : ∀ b, (if j ≤ s + 3 * C.n then some (j - s) else none) = some b →
+        ¬ (1 ≤ b ∧ b ≤ D.N) := by
+      intro b hb
+      split_ifs at hb
+      have := Option.some.inj hb
+      omega
+    dsimp only [codeFun]
+    rw [C.localOut_eq_longOut (by simp [hpm]), hpm, hnm_at s (by omega),
+      C.longOut_interior (hpm := by simp) (hnm := hnm_no)]
+    set d := C.interiorOffset none (if j ≤ s + 3 * C.n then some (j - s) else none)
+    have hd : s + d ≤ j - C.n := by
+      dsimp only [d, interiorOffset]
+      by_cases h2 : j ≤ s + 3 * C.n
+      · simp only [h2, ↓reduceIte, Option.bind_some, Option.bind_none, Option.getD_none]
+        split_ifs <;> simp <;> omega
+      · simp only [h2, ↓reduceIte, Option.bind_none, Option.getD_none]
+        omega
+    have hpa : C.perAt (shiftBy s x) d = shiftBy s p := by
+      simpa [show (s + d) - s = d by ring] using hperAt_at s (s + d) hd
+    rw [hpa, C.hφ₀_sh p hp s]
+    simp
   · intro s hs1 hs2
-    dsimp only [codeFun, localOut]
-    rw [C.prevMarker_eq_none (fun t _ ht2 => hno t (by omega)), hnm_at s hs2]
-    have hnm1 : j ≤ s + 3 * C.n := by omega
-    have hcond : (1 ≤ j - s ∧ j - s ≤ D.N) := by omega
-    simp only [hnm1, hcond, and_self, ↓reduceIte, ↓reduceDIte]
+    have hpm := C.prevMarker_eq_none (x := x) (s := s) fun t _ ht2 => hno t (by omega)
+    dsimp only [codeFun]
+    rw [C.localOut_eq_longOut (by simp [hpm]), hpm, hnm_at s hs2]
+    simp only [show j ≤ s + 3 * C.n by omega, ↓reduceIte]
+    rw [C.longOut_of_next_le_N (hpm := by simp) (hb := by omega)]
     have hpa : C.perAt (shiftBy s x) (j - s - C.n) = shiftBy s p := by
-      have : j - s - C.n = (j - C.n) - s := by ring
-      rw [this]
-      exact hperAt_at s (j - C.n) le_rfl
+      simpa [show (j - C.n) - s = j - s - C.n by ring] using hperAt_at s (j - C.n) le_rfl
     have harg : j - s - D.N - 1 + s = j - D.N - 1 := by ring
     simp only [hpa, C.hφ₀_sh p hp s, shiftBy_apply, harg]
     congr 1
@@ -1377,54 +1398,48 @@ private theorem codeFun_rightGap (C : KriegerCoder D) {x : ℤ → A} (hx : x �
     · exact C.prevMarker_eq_none fun t ht1 _ => hno t (by omega)
   refine ⟨p, hp, hxp, ?_, ?_, ?_⟩
   · intro s hs1 hs2
-    dsimp only [codeFun, localOut]
-    rw [hpm_at s hs1, C.nextMarker_eq_none (fun t ht1 _ => hno t (by omega))]
-    have hpm1 : s - 3 * C.n ≤ i := by omega
-    have hcond : -(i - s) < D.m.length := by omega
-    simp only [hpm1, hcond, ↓reduceIte, ↓reduceDIte]
+    have hnm := C.nextMarker_eq_none (x := x) (s := s) fun t ht1 _ => hno t (by omega)
+    dsimp only [codeFun]
+    rw [C.localOut_eq_longOut (by simp [hnm]), hpm_at s hs1, hnm]
+    simp only [show s - 3 * C.n ≤ i by omega, ↓reduceIte]
+    rw [C.longOut_of_prev_lt_m _ (by omega)]
     congr 1
     omega
   · intro s hs1 hs2
-    dsimp only [codeFun, localOut]
-    rw [hpm_at s (by omega), C.nextMarker_eq_none (fun t ht1 _ => hno t (by omega))]
-    have hpm1 : s - 3 * C.n ≤ i := by omega
-    have hcond1 : ¬ (-(i - s) < D.m.length) := by omega
-    have hcond2 : -(i - s) < D.m.length + D.N := by omega
-    simp only [hpm1, hcond1, hcond2, ↓reduceIte, ↓reduceDIte]
+    have hnm := C.nextMarker_eq_none (x := x) (s := s) fun t ht1 _ => hno t (by omega)
+    dsimp only [codeFun]
+    rw [C.localOut_eq_longOut (by simp [hnm]), hpm_at s (by omega), hnm]
+    simp only [show s - 3 * C.n ≤ i by omega, ↓reduceIte]
+    rw [C.longOut_of_prev_lt_bridge _ (by omega) (by omega)]
     have hpa : C.perAt (shiftBy s x) (i - s + C.n) = shiftBy s p := by
-      have : i - s + C.n = (i + C.n) - s := by ring
-      rw [this]
-      exact hperAt_at s (i + C.n) le_rfl
+      simpa [show (i + C.n) - s = i - s + C.n by ring] using hperAt_at s (i + C.n) le_rfl
     have harg : i - s + D.m.length + D.N + s = i + D.m.length + D.N := by ring
     simp only [hpa, C.hφ₀_sh p hp s, shiftBy_apply, harg]
     congr 1
     omega
   · intro s hs
-    dsimp only [codeFun, localOut]
-    rw [hpm_at s (by omega), C.nextMarker_eq_none (fun t ht1 _ => hno t (by omega))]
-    have huse_in : C.φ₀ (C.perAt (shiftBy s x) (i - s + C.n)) 0 = C.φ₀ p s := by
-      have hpa : C.perAt (shiftBy s x) (i - s + C.n) = shiftBy s p := by
-        have : i - s + C.n = (i + C.n) - s := by ring
-        rw [this]
-        exact hperAt_at s (i + C.n) le_rfl
-      rw [hpa, C.hφ₀_sh p hp s]
-      simp
-    have huse_0 : i + C.n ≤ s → C.φ₀ (C.perAt (shiftBy s x) 0) 0 = C.φ₀ p s := fun h1 => by
-      have hpa : C.perAt (shiftBy s x) 0 = shiftBy s p := by
-        have : (0 : ℤ) = s - s := by ring
-        rw [this]
-        exact hperAt_at s s h1
-      rw [hpa, C.hφ₀_sh p hp s]
-      simp
-    have hc1 : ¬ (-(i - s) < D.m.length) := by omega
-    have hc2 : ¬ (-(i - s) < D.m.length + D.N) := by omega
-    by_cases hpm1 : s - 3 * C.n ≤ i
-    · simp only [hpm1, hc1, hc2, ↓reduceIte, ↓reduceDIte]
-      split_ifs
-      · exact huse_in
-      · exact huse_0 (by omega)
-    · simp only [hpm1, ↓reduceIte]
-      exact huse_0 (by omega)
+    have hnm := C.nextMarker_eq_none (x := x) (s := s) fun t ht1 _ => hno t (by omega)
+    have hpm_no : ∀ a, (if s - 3 * C.n ≤ i then some (i - s) else none) = some a →
+        ¬ -a < D.m.length + D.N := by
+      intro a ha
+      split_ifs at ha
+      have := Option.some.inj ha
+      omega
+    dsimp only [codeFun]
+    rw [C.localOut_eq_longOut (by simp [hnm]), hpm_at s (by omega), hnm,
+      C.longOut_interior (hpm := hpm_no) (hnm := by simp)]
+    set d := C.interiorOffset (if s - 3 * C.n ≤ i then some (i - s) else none) none
+    have hd : i + C.n ≤ s + d := by
+      dsimp only [d, interiorOffset]
+      by_cases h1 : s - 3 * C.n ≤ i
+      · simp only [h1, ↓reduceIte, Option.bind_some, Option.bind_none, Option.getD_none]
+        split_ifs <;> simp <;> omega
+      · simp only [h1, ↓reduceIte, Option.bind_none, Option.getD_none]
+        omega
+    have hpa : C.perAt (shiftBy s x) d = shiftBy s p := by
+      simpa [show (s + d) - s = d by ring] using hperAt_at s (s + d) hd
+    rw [hpa, C.hφ₀_sh p hp s]
+    simp
 
 /-- Every coordinate `s : ℤ` of `x` falls into one of the five marker-gap regimes:
 markerless, short gap, long gap, left half-infinite gap, or right half-infinite gap. -/
@@ -1669,7 +1684,8 @@ private theorem marker_recovery (C : KriegerCoder D) {x : ℤ → A} (hx : x ∈
       (∀ k < D.a.length, C.codeFun x (sa + k) = C.φ₀ p (sa + k)) → False := by
     intro p hp hu_eq sa ha_blk ha_eq
     rcases hp.right with ⟨q, _, _, hlp⟩
-    have huR_p : block (C.φ₀ p) (s + D.offU) (D.R * D.u.length) = repeatWord D.u D.R :=
+    have huR_p : block (C.φ₀ p) (s + D.offU) (D.R * D.u.length) =
+        (List.replicate D.R D.u).flatten :=
       ((block_eq_iff _ _ _ _ _).mpr fun k hk => (hu_eq k hk).symm).trans h_uR
     have ha_p : block (C.φ₀ p) sa D.a.length = D.a :=
       ((block_eq_iff _ _ _ _ _).mpr fun k hk => (ha_eq k hk).symm).trans ha_blk
@@ -1720,16 +1736,7 @@ private theorem marker_recovery (C : KriegerCoder D) {x : ℤ → A} (hx : x ∈
         congr 1
         dsimp only [offC]
         omega
-    have hocc_u : OccursIn (block (C.codeFun x) (s + D.offU) M) (periodicSeq D.u D.hu.choose) := by
-      have ht := congrArg (List.take M) h_uR
-      rw [block_take, Nat.min_eq_left hMle] at ht
-      rw [ht]
-      have hrep : OccursIn (repeatWord D.u D.R) (periodicSeq D.u D.hu.choose) :=
-        ⟨0, by
-          rw [length_repeatWord]
-          exact block_periodicSeq_repeatWord D.u D.hu.choose D.R⟩
-      exact occursIn_of_infix (List.take_prefix _ _).isInfix hrep
-    exact hc_noU offC hoffC_le (hslice.symm ▸ hocc_u)
+    exact hc_noU offC hoffC_le (hslice.symm ▸ occursIn_periodicSeq_of_block_eq_uR D hMle h_uR)
   · have his : i < s := lt_of_le_of_ne hi fun heq => hnotF (heq ▸ hFi)
     have h1 : i + D.m.length ≤ s :=
       isUnbordered_no_overlap D.hm_unbordered (C.marker_block hx i hFi) hblk his

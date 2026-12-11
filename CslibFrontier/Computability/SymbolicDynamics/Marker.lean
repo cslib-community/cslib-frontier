@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.SymbolicDynamics.Basic
 
 import CslibFrontier.Foundations.Combinatorics.Words.FineWilfThueMorseMorseHedlundAndShirshov.FineWilf
+import CslibFrontier.Foundations.Data.List.Lex
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -22,8 +23,8 @@ Three general symbolic-dynamics ingredients used in Krieger's embedding theorem
    subshift `X` containing no periodic points of period `< n`, there exists a finite-window clopen
    marker set `F ⊆ C` whose hits are pairwise separated by at least `n` and which meets every
    point of `C` within distance `< n`.
-2. **Lyndon Unbordered Rotations** (`exists_unbordered_rotation`): every primitive word over a
-   finite alphabet has a cyclic rotation that is completely unbordered (hence non-self-overlapping).
+2. **Lyndon Unbordered Rotations** (`exists_unbordered_rotation`): every primitive word has a
+   cyclic rotation that is completely unbordered (hence non-self-overlapping).
 3. **Fine–Wilf Periodic Uniqueness** (`isPeriodic_eq_of_block_eq_add`): lifting
    `Cslib.Combinatorics.Words.fine_wilf_isWordPeriod` to bi-infinite sequences, two periodic
    sequences of periods `p` and `q` that agree on any block of length `p + q` are equal.
@@ -340,17 +341,6 @@ theorem isUnbordered_no_overlap {m : List V} (hm : IsUnbordered m) {y : ℤ → 
     dsimp only [s]
     omega
 
-/-- Strict lexicographic comparison on equal-length lists is preserved under right-appending. -/
-private theorem lex_append_right_of_length_eq [LinearOrder V] {y z x : List V}
-    (hlen : y.length = z.length) (hyz : List.Lex (· < ·) y z) :
-    List.Lex (· < ·) (y ++ x) (z ++ x) := by
-  induction hyz with
-  | nil => simp at hlen
-  | rel h => exact List.Lex.rel h
-  | cons _ ih =>
-    simp only [List.cons_append]
-    exact List.Lex.cons (ih (by simpa using hlen))
-
 /-- Strict lexicographic comparison cancels a common prefix. -/
 private theorem lex_of_append_left [LinearOrder V] {x y z : List V}
     (h : List.Lex (· < ·) (x ++ y) (x ++ z)) : List.Lex (· < ·) y z := by
@@ -364,12 +354,12 @@ private theorem lex_of_append_left [LinearOrder V] {x y z : List V}
 
 /-- Every primitive word over a linearly ordered alphabet has an unbordered cyclic rotation
 (its lexicographically minimal Lyndon rotation). -/
-theorem exists_unbordered_rotation [LinearOrder V] {w : List V} (hprim : IsPrimitive w) :
+private theorem exists_unbordered_rotation_of_linearOrder [LinearOrder V] {w : List V}
+    (hprim : IsPrimitive w) :
     ∃ k : ℕ, k < w.length ∧ IsUnbordered (w.rotate k) := by
   let rots : Finset (List V) := (Finset.range w.length).image fun k => w.rotate k
   have hne : rots.Nonempty := ⟨w.rotate 0, Finset.mem_image.mpr
     ⟨0, Finset.mem_range.mpr hprim.left, rfl⟩⟩
-  let _ : LinearOrder (List V) := List.instLinearOrder
   let m : List V := rots.min' hne
   have hm_mem : m ∈ rots := Finset.min'_mem rots hne
   rcases Finset.mem_image.mp hm_mem with ⟨k₀, hk₀, hmk₀⟩
@@ -414,15 +404,50 @@ theorem exists_unbordered_rotation [LinearOrder V] {w : List V} (hprim : IsPrimi
   have h1 : List.Lex (· < ·) (x ++ y) (x ++ z) := by
     rw [hxy, ← hrot_ls]
     exact hm_strict (m.length - s) (by omega) (by omega)
-  have hyz : List.Lex (· < ·) y z := lex_of_append_left h1
+  have hyz : y < z := lex_of_append_left h1
   have hlen_yz : y.length = z.length := by
     simp [y, z]
-  have h2 : y ++ x < z ++ x := lex_append_right_of_length_eq hlen_yz hyz
+  have h2 : y ++ x < z ++ x := List.append_lt_append_of_lt_of_length_eq hyz hlen_yz x x
   have h3 : z ++ x < y ++ x := by
     change List.Lex (· < ·) (z ++ x) (y ++ x)
     rw [hzx, ← hrot_s]
     exact hm_strict s hs0 hslt
   exact lt_asymm h2 h3
+
+/-- Every primitive word has an unbordered cyclic rotation (its lexicographically minimal Lyndon
+rotation after indexing its distinct letters in `ℕ`). -/
+theorem exists_unbordered_rotation {w : List V} (hprim : IsPrimitive w) :
+    ∃ k : ℕ, k < w.length ∧ IsUnbordered (w.rotate k) := by
+  classical
+  let f : V → ℕ := fun x => w.idxOf x
+  let w' : List ℕ := w.map f
+  have hmap_rot : ∀ k : ℕ, w'.rotate k = (w.rotate k).map f := fun k => by
+    have hk : k % w.length ≤ w.length := (Nat.mod_lt k hprim.left).le
+    rw [← List.rotate_mod w' k, ← List.rotate_mod w k, List.length_map,
+      List.rotate_eq_drop_append_take (by simpa [w'] using hk),
+      List.rotate_eq_drop_append_take hk, List.map_append, List.map_drop, List.map_take]
+  have hf_inj : ∀ x ∈ w, ∀ y ∈ w, f x = f y → x = y := by
+    intro x hx y hy hxy
+    have h1 := List.getElem_idxOf (List.idxOf_lt_length_of_mem hx)
+    have h2 := List.getElem_idxOf (List.idxOf_lt_length_of_mem hy)
+    rw [← h1, ← h2]
+    congr 1
+  have hprim' : IsPrimitive w' := by
+    refine ⟨by simpa [w'] using hprim.left, fun k hk0 hkl hrot => ?_⟩
+    rw [hmap_rot] at hrot
+    have heq : w.rotate k = w := by
+      apply List.ext_getElem (List.length_rotate w k)
+      intro i hi₁ hi₂
+      have hget := congrArg (fun l => l[i]?) hrot
+      simp only [w', List.getElem?_map, List.getElem?_eq_getElem hi₁, List.getElem?_eq_getElem hi₂,
+        Option.map_some, Option.some.injEq] at hget
+      exact hf_inj _ ((List.mem_rotate.mp (List.getElem_mem hi₁))) _ (List.getElem_mem hi₂) hget
+    exact hprim.right k hk0 (by simpa [w'] using hkl) heq
+  rcases exists_unbordered_rotation_of_linearOrder hprim' with ⟨k, hk, hunb⟩
+  refine ⟨k, by simpa [w'] using hk, fun s hs0 hslt hborder => ?_⟩
+  refine hunb s hs0 (by rw [hmap_rot, List.length_map]; exact hslt) ?_
+  rw [hmap_rot, List.length_map, ← List.map_take, ← List.map_drop]
+  exact congrArg (List.map f) hborder
 
 end UnborderedAndLyndon
 

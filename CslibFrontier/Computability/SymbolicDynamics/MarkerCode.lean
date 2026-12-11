@@ -10,6 +10,9 @@ module
 public import CslibFrontier.Computability.SymbolicDynamics.Marker
 public import CslibFrontier.Computability.SymbolicDynamics.MarkovShift
 
+import CslibFrontier.Foundations.Data.List.Counting
+import CslibFrontier.Foundations.Data.List.FixedWidth
+import CslibFrontier.Foundations.Data.List.Flatten
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -38,7 +41,6 @@ shift `markovShift T` whenever a nonempty subshift `X` satisfies
 
 ## Main definitions
 
-* `Cslib.SymbolicDynamics.repeatWord`: finite repetition `u^r` of a word `u`.
 * `Cslib.SymbolicDynamics.SafePeriodic`: shift-invariant set of period-`q` points in
   `markovShift T` avoiding length-`M` factors of `u^∞`.
 * `Cslib.SymbolicDynamics.MarkerCodeData`: bundled marker word, bridge function, codeword family,
@@ -63,66 +65,19 @@ section RepeatAndWalks
 
 variable {V : Type*}
 
-/-- Repeat a finite word `u` `r` times (`u^r`). -/
-@[expose] def repeatWord (u : List V) : ℕ → List V
-  | 0 => []
-  | r + 1 => u ++ repeatWord u r
+theorem block_periodicSeq_flatten_replicate (u : List V) (hu : 0 < u.length) (r : ℕ) :
+    block (periodicSeq u hu) 0 (r * u.length) = (List.replicate r u).flatten := by
+  apply List.ext_getElem?
+  intro k
+  rw [List.getElem?_flatten_replicate]
+  by_cases hk : k < r * u.length
+  · rw [List.getElem?_eq_getElem (by rw [length_block]; exact hk), getElem_block]
+    simp only [hk, ↓reduceIte, List.getElem?_eq_getElem (Nat.mod_lt k hu), zero_add, periodicSeq]
+    congr 2
+  · rw [List.getElem?_eq_none (by rw [length_block]; omega)]
+    simp only [hk, ↓reduceIte]
 
-@[simp] theorem length_repeatWord (u : List V) (r : ℕ) :
-    (repeatWord u r).length = r * u.length := by
-  induction r with
-  | zero => simp [repeatWord]
-  | succ r ih => simp [repeatWord, ih, Nat.succ_mul, add_comm]
-
-theorem repeatWord_add (u : List V) (r₁ r₂ : ℕ) :
-    repeatWord u (r₁ + r₂) = repeatWord u r₁ ++ repeatWord u r₂ := by
-  induction r₁ with
-  | zero => simp [repeatWord]
-  | succ r₁ ih =>
-    simp only [Nat.succ_add, repeatWord, ih, List.append_assoc]
-
-theorem getElem_repeatWord (u : List V) (r k : ℕ) (hk : k < (repeatWord u r).length) :
-    (repeatWord u r)[k] = u[k % u.length]'(by
-      have hpos : 0 < u.length := by
-        rw [length_repeatWord] at hk
-        by_contra h0
-        have : u.length = 0 := by omega
-        simp [this] at hk
-      exact Nat.mod_lt k hpos) := by
-  induction r generalizing k with
-  | zero => simp [repeatWord] at hk
-  | succ r ih =>
-    simp only [repeatWord] at hk ⊢
-    by_cases hku : k < u.length
-    · rw [List.getElem_append_left hku]
-      congr 1
-      exact (Nat.mod_eq_of_lt hku).symm
-    · rw [List.getElem_append_right (by omega)]
-      rw [ih (k - u.length) (by rw [List.length_append] at hk; omega)]
-      congr 1
-      have hpos : 0 < u.length := by
-        rw [List.length_append, length_repeatWord] at hk
-        by_contra h0
-        have : u.length = 0 := by omega
-        simp [this] at hk
-      have hmod : (k - u.length) % u.length = k % u.length := by
-        have h1 : k = (k - u.length) + u.length := by omega
-        conv_rhs => rw [h1, Nat.add_mod_right]
-      exact hmod
-
-theorem block_periodicSeq_repeatWord (u : List V) (hu : 0 < u.length) (r : ℕ) :
-    block (periodicSeq u hu) 0 (r * u.length) = repeatWord u r := by
-  apply List.ext_getElem
-  · simp
-  · intro k hk₁ _
-    have hk : k < (repeatWord u r).length := by simpa using hk₁
-    rw [getElem_block, getElem_repeatWord u r k hk]
-    simp only [zero_add, periodicSeq]
-    have hmod : ((k : ℤ) % (u.length : ℤ)).toNat = k % u.length := by
-      rw [← Int.natCast_emod, Int.toNat_natCast]
-    congr 1
-
-theorem isClosedWalk_append {T : V → V → Prop} {u v : List V}
+private theorem isClosedWalk_append {T : V → V → Prop} {u v : List V}
     (hu : IsClosedWalk T u) (hv : IsClosedWalk T v)
     (hv0 : v[0]'hv.choose = u[0]'hu.choose) :
     IsClosedWalk T (u ++ v) := by
@@ -135,23 +90,28 @@ theorem isClosedWalk_append {T : V → V → Prop} {u v : List V}
     have hidx : u.length + v.length - 1 - u.length = v.length - 1 := by omega
     simpa [hidx, hv0] using hvc
 
-theorem isClosedWalk_repeatWord {T : V → V → Prop} {u : List V}
+private theorem isClosedWalk_flatten_replicate {T : V → V → Prop} {u : List V}
     (hu : IsClosedWalk T u) {r : ℕ} (hr : 1 ≤ r) :
-    IsClosedWalk T (repeatWord u r) ∧
-      (repeatWord u r)[0]'(by rw [length_repeatWord]; exact Nat.mul_pos (by omega) hu.choose) =
+    IsClosedWalk T (List.replicate r u).flatten ∧
+      (List.replicate r u).flatten[0]'(by
+        simp only [List.length_flatten, List.map_replicate, List.sum_replicate, smul_eq_mul]
+        exact Nat.mul_pos (by omega) hu.choose) =
         u[0]'hu.choose := by
   induction r with
   | zero => omega
   | succ r ih =>
     by_cases hr0 : r = 0
     · subst hr0
-      exact ⟨by simpa [repeatWord] using hu, by simp [repeatWord]⟩
+      exact ⟨by simpa using hu, by simp⟩
     · rcases ih (by omega) with ⟨ihw, ih0⟩
-      refine ⟨isClosedWalk_append hu ihw ih0, ?_⟩
-      simp only [repeatWord]
-      rw [List.getElem_append_left hu.choose]
+      refine ⟨?_, ?_⟩
+      · rw [List.replicate_succ, List.flatten_cons]
+        exact isClosedWalk_append hu ihw ih0
+      · simp only [List.replicate_succ, List.flatten_cons]
+        rw [List.getElem_append_left hu.choose]
 
-theorem isClosedWalk_rotate {T : V → V → Prop} {w : List V} (hw : IsClosedWalk T w) (k : ℕ) :
+private theorem isClosedWalk_rotate {T : V → V → Prop} {w : List V} (hw : IsClosedWalk T w)
+    (k : ℕ) :
     IsClosedWalk T (w.rotate k) := by
   rcases hw with ⟨hpos, hwalk, hclose⟩
   have hlen : (w.rotate k).length = w.length := List.length_rotate w k
@@ -483,68 +443,28 @@ private theorem card_closedWalks_prefix [Finite V] {T : V → V → Prop}
     rcases Finset.mem_image.mp hw with ⟨b, hb, rfl⟩
     exact hmaps b hb
 
-/-- Fixed-length concatenation of a list of words of uniform length `d`. -/
-private theorem length_flatten_uniform {d : ℕ} (ws : List (List V))
-    (hlen : ∀ w ∈ ws, w.length = d) :
-    ws.flatten.length = ws.length * d := by
-  induction ws with
-  | nil => simp
-  | cons w ws ih =>
-    simp only [List.flatten_cons, List.length_append, List.length_cons,
-      hlen w List.mem_cons_self, ih (fun u hu => hlen u (List.mem_cons_of_mem w hu))]
-    ring
-
-private theorem flatten_uniform_inj {d : ℕ} (hd : 0 < d) {ws₁ ws₂ : List (List V)}
-    (h1 : ∀ w ∈ ws₁, w.length = d) (h2 : ∀ w ∈ ws₂, w.length = d)
-    (heq : ws₁.flatten = ws₂.flatten) : ws₁ = ws₂ := by
-  induction ws₁ generalizing ws₂ with
-  | nil =>
-    cases ws₂ with
-    | nil => rfl
-    | cons w ws₂ =>
-      have := congrArg List.length heq
-      simp only [List.flatten_nil, List.length_nil, List.flatten_cons, List.length_append,
-        h2 w List.mem_cons_self] at this
-      omega
-  | cons w₁ ws₁ ih =>
-    cases ws₂ with
-    | nil =>
-      have := congrArg List.length heq
-      simp only [List.flatten_nil, List.length_nil, List.flatten_cons, List.length_append,
-        h1 w₁ List.mem_cons_self] at this
-      omega
-    | cons w₂ ws₂ =>
-      simp only [List.flatten_cons] at heq
-      have hlen1 : w₁.length = d := h1 w₁ List.mem_cons_self
-      have hlen2 : w₂.length = d := h2 w₂ List.mem_cons_self
-      have hhead : w₁ = w₂ := by
-        have ht := congrArg (List.take d) heq
-        rw [List.take_left' hlen1, List.take_left' hlen2] at ht
-        exact ht
-      have htail : ws₁.flatten = ws₂.flatten := by
-        have hd' := congrArg (List.drop d) heq
-        rw [List.drop_left' hlen1, List.drop_left' hlen2] at hd'
-        exact hd'
-      rw [hhead, ih (fun u hu => h1 u (List.mem_cons_of_mem w₁ hu))
-        (fun u hu => h2 u (List.mem_cons_of_mem w₂ hu)) htail]
-
 private theorem ofFn_flatten_length {d q : ℕ} {S : Finset (List V)}
     (hlen : ∀ w ∈ S, w.length = d) (f : Fin q → S) :
     (List.ofFn fun i => (f i).val).flatten.length = q * d := by
-  rw [length_flatten_uniform _ (fun w hw => by
-    rcases List.mem_ofFn.mp hw with ⟨i, rfl⟩
-    exact hlen _ (f i).property), List.length_ofFn]
+  have hflat : (List.ofFn fun i => (f i).val).flatten = (List.ofFn f).flatMap Subtype.val := by
+    rw [List.flatMap_def, List.map_ofFn]
+    rfl
+  rw [hflat, List.length_flatMap_of_forall_length_eq (fun w _ => hlen w.val w.property),
+    List.length_ofFn]
 
 private theorem ofFn_flatten_inj {d q : ℕ} (hd : 0 < d) {S : Finset (List V)}
     (hlen : ∀ w ∈ S, w.length = d) {f₁ f₂ : Fin q → S}
     (heq : (List.ofFn fun i => (f₁ i).val).flatten =
       (List.ofFn fun i => (f₂ i).val).flatten) : f₁ = f₂ := by
-  have hlist := flatten_uniform_inj hd
-    (fun w hw => by rcases List.mem_ofFn.mp hw with ⟨i, rfl⟩; exact hlen _ (f₁ i).property)
-    (fun w hw => by rcases List.mem_ofFn.mp hw with ⟨i, rfl⟩; exact hlen _ (f₂ i).property)
-    heq
+  have hflat (f : Fin q → S) :
+      (List.ofFn fun i => (f i).val).flatten = (List.ofFn f).flatMap Subtype.val := by
+    rw [List.flatMap_def, List.map_ofFn]
+    rfl
+  rw [hflat f₁, hflat f₂] at heq
+  have hlist : List.ofFn f₁ = List.ofFn f₂ :=
+    List.flatMap_injective_of_forall_length_eq hd
+      (fun w : S => hlen w.val w.property) Subtype.val_injective heq
   funext i
-  apply Subtype.ext
   have := congrArg (fun l => l[i.val]?) hlist
   simpa [i.isLt] using this
 
@@ -626,41 +546,42 @@ private theorem prefix_occurs_in_periodic_piece_concat {D : ℕ} {a : List V} (h
     dsimp only [r]; omega
   let reps : ℕ := D + 1 + a.length + 2
   have hblk_eq : block (periodicSeq ws.flatten hcpos) s (D + 1 + a.length) =
-      ((repeatWord ws.flatten reps).drop r).take (D + 1 + a.length) := by
-    apply List.ext_getElem
-    · simp only [length_block, List.length_take, List.length_drop, length_repeatWord]
-      have : r + (D + 1 + a.length) ≤ reps * ws.flatten.length := by
-        dsimp only [reps]; nlinarith
-      omega
-    · intro k hk₁ _
-      have hk : k < D + 1 + a.length := by simpa using hk₁
-      rw [getElem_block, List.getElem_take, List.getElem_drop, getElem_repeatWord]
-      simp only [periodicSeq]
-      congr 1
+      (((List.replicate reps ws.flatten).flatten).drop r).take (D + 1 + a.length) := by
+    have hlen_rep : (List.replicate reps ws.flatten).flatten.length = reps * ws.flatten.length := by
+      simp
+    have hbound : r + (D + 1 + a.length) ≤ reps * ws.flatten.length := by
+      dsimp only [reps]; nlinarith
+    apply List.ext_getElem?
+    intro k
+    by_cases hk : k < D + 1 + a.length
+    · rw [List.getElem?_eq_getElem (by rw [length_block]; exact hk), getElem_block,
+        List.getElem?_take_of_lt hk, List.getElem?_drop, List.getElem?_flatten_replicate]
+      have hlt : r + k < reps * ws.flatten.length := by omega
+      simp only [hlt, ↓reduceIte, List.getElem?_eq_getElem (Nat.mod_lt _ hcpos), periodicSeq]
+      congr 2
       have hdiv := Int.mul_ediv_add_emod s (ws.flatten.length : ℤ)
       have hr0 : 0 ≤ s % (ws.flatten.length : ℤ) := Int.emod_nonneg s (ne_of_gt hpos_z)
       have hrZ : (r : ℤ) = s % (ws.flatten.length : ℤ) := Int.toNat_of_nonneg hr0
       have h1 : s + k = (ws.flatten.length : ℤ) * (s / (ws.flatten.length : ℤ)) +
           ((r + k : ℕ) : ℤ) := by push_cast; linarith
       rw [h1, Int.mul_add_emod_self_left, ← Int.natCast_emod, Int.toNat_natCast]
+    · rw [List.getElem?_eq_none (by rw [length_block]; omega),
+        List.getElem?_eq_none (by simp [hlen_rep]; omega)]
   rw [hblk_eq]
-  have hrep_flat : ∀ k : ℕ, repeatWord ws.flatten k = (repeatWord ws k).flatten := by
+  have hrep_flat : ∀ k : ℕ, (List.replicate k ws.flatten).flatten =
+      ((List.replicate k ws).flatten).flatten := by
     intro k
     induction k with
-    | zero => simp [repeatWord]
-    | succ k ih => simp [repeatWord, ih]
+    | zero => simp
+    | succ k ih => simp [List.replicate_succ, ih]
   rw [hrep_flat reps]
-  have hmem_rep : ∀ (k : ℕ) (w : List V), w ∈ repeatWord ws k → w ∈ ws := by
-    intro k
-    induction k with
-    | zero => intro w hw; simp [repeatWord] at hw
-    | succ k ih =>
-      intro w hw
-      simp only [repeatWord, List.mem_append] at hw
-      exact hw.elim id (ih w)
-  refine prefix_occurs_in_piece_concat hapos hDa (fun w hw => hlen w (hmem_rep reps w hw))
-    (fun w hw => hpref w (hmem_rep reps w hw)) ?_
-  rw [← hrep_flat reps, length_repeatWord]
+  have hmem_rep : ∀ w ∈ (List.replicate reps ws).flatten, w ∈ ws := by
+    intro w hw
+    rcases List.mem_flatten.mp hw with ⟨l, hl, hwl⟩
+    exact (List.eq_of_mem_replicate hl) ▸ hwl
+  refine prefix_occurs_in_piece_concat hapos hDa (fun w hw => hlen w (hmem_rep w hw))
+    (fun w hw => hpref w (hmem_rep w hw)) ?_
+  rw [← hrep_flat reps, List.length_flatten, List.map_replicate, List.sum_replicate, smul_eq_mul]
   dsimp only [reps]; nlinarith
 
 /-- Step 5: the closed walk `w₀ = a u^R a u^R a u^{2R}` is primitive whenever `R * p` is large
@@ -668,14 +589,17 @@ and `a` does not occur in `u^∞`. -/
 private theorem isPrimitive_triple_marker {u a : List V} (hu : 0 < u.length)
     (ha_not_u : ¬ OccursIn a (periodicSeq u hu))
     {R : ℕ} (hR : 2 * a.length + u.length + 1 ≤ R * u.length) :
-    IsPrimitive (a ++ repeatWord u R ++ a ++ repeatWord u R ++ a ++ repeatWord u (2 * R)) := by
+    IsPrimitive (a ++ (List.replicate R u).flatten ++ a ++ (List.replicate R u).flatten ++ a ++
+      (List.replicate (2 * R) u).flatten) := by
   let p := u.length
   let L := a.length
   let Rp := R * p
   have hRp : 2 * L + p + 1 ≤ Rp := hR
-  let w₀ := a ++ repeatWord u R ++ a ++ repeatWord u R ++ a ++ repeatWord u (2 * R)
+  let w₀ := a ++ (List.replicate R u).flatten ++ a ++ (List.replicate R u).flatten ++ a ++
+    (List.replicate (2 * R) u).flatten
   have hw₀len : w₀.length = 3 * L + 4 * Rp := by
-    simp only [w₀, List.length_append, length_repeatWord, p, L, Rp]
+    simp only [w₀, List.length_append, List.length_flatten, List.map_replicate, List.sum_replicate,
+      smul_eq_mul, p, L, Rp]
     ring
   have hw₀pos : 0 < w₀.length := by
     rw [hw₀len]
@@ -704,7 +628,7 @@ private theorem isPrimitive_triple_marker {u a : List V} (hu : 0 < u.length)
   have h2Rp : 2 * R * p = 2 * Rp := by
     dsimp only [Rp]
     ring
-  have hpos₃_u : block y₀ (pos₃ : ℤ) (2 * Rp) = repeatWord u (2 * R) := by
+  have hpos₃_u : block y₀ (pos₃ : ℤ) (2 * Rp) = (List.replicate (2 * R) u).flatten := by
     have h1 : block y₀ 0 w₀.length = w₀ := block_periodicSeq_zero w₀ hw₀pos
     have h2 := congrArg (List.drop pos₃) h1
     rw [block_drop, zero_add] at h2
@@ -713,8 +637,10 @@ private theorem isPrimitive_triple_marker {u a : List V} (hu : 0 < u.length)
       dsimp only [pos₃]
       omega
     rw [hlen_sub] at h2
-    have hpre_len : (a ++ repeatWord u R ++ a ++ repeatWord u R ++ a).length = pos₃ := by
-      simp only [List.length_append, length_repeatWord, pos₃, L, p, Rp]
+    have hpre_len : (a ++ (List.replicate R u).flatten ++ a ++
+        (List.replicate R u).flatten ++ a).length = pos₃ := by
+      simp only [List.length_append, List.length_flatten, List.map_replicate, List.sum_replicate,
+        smul_eq_mul, pos₃, L, p, Rp]
       ring
     rw [List.drop_left' hpre_len] at h2
     exact h2
@@ -732,10 +658,10 @@ private theorem isPrimitive_triple_marker {u a : List V} (hu : 0 < u.length)
   have ha_at_P2 : block y₀ ((w₀.length + L + Rp : ℕ) : ℤ) L = a := by
     have h1 := congrArg (fun l => (l.drop (L + Rp)).take L) (block_periodicSeq_zero w₀ hw₀pos)
     rw [block_drop, block_take, zero_add, Nat.min_eq_left (by rw [hw₀len]; omega)] at h1
-    have hpref : (a ++ repeatWord u R).length = L + Rp := by simp [L, p, Rp]
+    have hpref : (a ++ (List.replicate R u).flatten).length = L + Rp := by simp [L, p, Rp]
     have hdrop : (w₀.drop (L + Rp)).take L = a := by
       simp only [w₀, List.append_assoc]
-      rw [← List.append_assoc a (repeatWord u R), List.drop_left' hpref, List.take_left]
+      rw [← List.append_assoc a (List.replicate R u).flatten, List.drop_left' hpref, List.take_left]
     rw [hdrop] at h1
     rw [← h1, block_eq_iff]
     intro j _
@@ -752,7 +678,7 @@ private theorem isPrimitive_triple_marker {u a : List V} (hu : 0 < u.length)
       have htake := congrArg (List.take (g + p)) hpos₃_u
       rw [block_take, Nat.min_eq_left (by omega : g + p ≤ 2 * Rp)] at htake
       rw [htake, block_shiftBy, add_neg_cancel]
-      have hrep := congrArg (List.take (g + p)) (block_periodicSeq_repeatWord u hu (2 * R))
+      have hrep := congrArg (List.take (g + p)) (block_periodicSeq_flatten_replicate u hu (2 * R))
       rw [h2Rp, block_take, Nat.min_eq_left (by omega : g + p ≤ 2 * Rp)] at hrep
       exact hrep.symm
     have hper_sh : IsPeriodic (shiftBy (-(pos₃ : ℤ)) (periodicSeq u hu)) p :=
@@ -764,7 +690,7 @@ private theorem isPrimitive_triple_marker {u a : List V} (hu : 0 < u.length)
         exact ha_at_0⟩
     exact ha_not_u ((occursIn_shiftBy_iff _ _ _).mp ha_occ)
   · -- Cases 2 & 3: `L ≤ g ≤ w₀.length / 2`. Shifted `[pos₃ + g, pos₃ + g + 2 * Rp)` is `u^(2R)`.
-    have hsh_u : block y₀ ((pos₃ + g : ℕ) : ℤ) (2 * Rp) = repeatWord u (2 * R) := by
+    have hsh_u : block y₀ ((pos₃ + g : ℕ) : ℤ) (2 * Rp) = (List.replicate (2 * R) u).flatten := by
       rw [← hpos₃_u, block_eq_iff]
       intro j _
       have hcast : ((pos₃ + g : ℕ) : ℤ) + j = ((pos₃ : ℤ) + j) + (g : ℤ) := by
@@ -774,8 +700,8 @@ private theorem isPrimitive_triple_marker {u a : List V} (hu : 0 < u.length)
     have hsh_in_u : OccursIn (block y₀ ((pos₃ + g : ℕ) : ℤ) (2 * Rp)) (periodicSeq u hu) := by
       rw [hsh_u]
       exact ⟨0, by
-        rw [length_repeatWord]
-        exact block_periodicSeq_repeatWord u hu (2 * R)⟩
+        simp only [List.length_flatten, List.map_replicate, List.sum_replicate, smul_eq_mul]
+        exact block_periodicSeq_flatten_replicate u hu (2 * R)⟩
     have hcontra_at : ∀ t : ℕ, pos₃ + g ≤ t → t + L ≤ pos₃ + g + 2 * Rp →
         block y₀ (t : ℤ) L = a → False := by
       intro t ht1 ht2 hblk
@@ -798,27 +724,30 @@ private theorem isPrimitive_triple_marker {u a : List V} (hu : 0 < u.length)
 
 /-- Any cyclic rotation of `a u^R a u^R a u^{2R}` contains `a`, `u^R`, and `a` in order. -/
 private theorem rotation_contains_a_uR_a {u a : List V} {R k₀ : ℕ}
-    (hk₀ : k₀ < (a ++ repeatWord u R ++ a ++ repeatWord u R ++ a ++ repeatWord u (2 * R)).length) :
-    let w₀ := a ++ repeatWord u R ++ a ++ repeatWord u R ++ a ++ repeatWord u (2 * R)
+    (hk₀ : k₀ < (a ++ (List.replicate R u).flatten ++ a ++ (List.replicate R u).flatten ++ a ++
+      (List.replicate (2 * R) u).flatten).length) :
+    let w₀ := a ++ (List.replicate R u).flatten ++ a ++ (List.replicate R u).flatten ++ a ++
+      (List.replicate (2 * R) u).flatten
     let m := w₀.rotate k₀
     ∃ offL offU offR : ℕ,
       offL + a.length ≤ offU ∧
       offU + R * u.length ≤ offR ∧
       offR + a.length ≤ m.length ∧
       (m.drop offL).take a.length = a ∧
-      (m.drop offU).take (R * u.length) = repeatWord u R ∧
+      (m.drop offU).take (R * u.length) = (List.replicate R u).flatten ∧
       (m.drop offR).take a.length = a := by
   intro w₀ m
   let p := u.length
   let L := a.length
   let Rp := R * p
-  let A₁ := a ++ repeatWord u R
-  let A₂ := a ++ repeatWord u R
-  let A₃ := a ++ repeatWord u (2 * R)
+  let A₁ := a ++ (List.replicate R u).flatten
+  let A₂ := a ++ (List.replicate R u).flatten
+  let A₃ := a ++ (List.replicate (2 * R) u).flatten
   have hw₀eq : w₀ = A₁ ++ A₂ ++ A₃ := by simp [w₀, A₁, A₂, A₃, List.append_assoc]
   have hA₁len : A₁.length = L + Rp := by simp [A₁, L, p, Rp]
   have hA₃len : A₃.length = L + 2 * Rp := by
-    simp only [A₃, List.length_append, length_repeatWord, L, p, Rp]
+    simp only [A₃, List.length_append, List.length_flatten, List.map_replicate, List.sum_replicate,
+      smul_eq_mul, L, p, Rp]
     ring
   have hw₀len : w₀.length = 3 * L + 4 * Rp := by
     rw [hw₀eq, List.length_append, List.length_append, hA₁len, hA₃len]
@@ -871,7 +800,7 @@ private theorem rotation_contains_a_uR_a {u a : List V} {R k₀ : ℕ}
       rw [hw₂]
       simp only [List.append_assoc, A₂]
       rw [List.drop_left' hA₁len, List.take_left]
-    · refine hsub (2 * L + Rp) Rp (repeatWord u R) (by omega) (by omega) ?_
+    · refine hsub (2 * L + Rp) Rp (List.replicate R u).flatten (by omega) (by omega) ?_
       rw [hw₂]
       simp only [List.append_assoc, A₂]
       have hpre : (A₁ ++ a).length = 2 * L + Rp := by
@@ -884,9 +813,10 @@ private theorem rotation_contains_a_uR_a {u a : List V} {R k₀ : ℕ}
       refine ⟨2 * L + 2 * Rp - k₀, 3 * L + 2 * Rp - k₀, 3 * L + 4 * Rp - k₀,
         by omega, by omega, by omega, ?_, ?_, ?_⟩
       · exact hsub (2 * L + 2 * Rp) L a (by omega) (by omega) hA₃_pref
-      · refine hsub (3 * L + 2 * Rp) Rp (repeatWord u R) (by omega) (by omega) ?_
+      · refine hsub (3 * L + 2 * Rp) Rp (List.replicate R u).flatten (by omega) (by omega) ?_
         rw [hw₂]
-        simp only [List.append_assoc, A₃, show 2 * R = R + R by ring, repeatWord_add]
+        simp only [List.append_assoc, A₃, show 2 * R = R + R by ring, List.replicate_add,
+          List.flatten_append]
         have hpre : ((A₁ ++ A₂) ++ a).length = 3 * L + 2 * Rp := by
           rw [List.length_append, List.length_append, hA₁len, hL_eq]
           ring
@@ -898,16 +828,18 @@ private theorem rotation_contains_a_uR_a {u a : List V} {R k₀ : ℕ}
       refine ⟨w₀.length - k₀, w₀.length + L - k₀, w₀.length + L + Rp - k₀,
         by omega, by omega, by omega, ?_, ?_, ?_⟩
       · exact hsub w₀.length L a (by omega) (by omega) hw₀_pref
-      · refine hsub (w₀.length + L) Rp (repeatWord u R) (by omega) (by omega) ?_
-        have hsplit : w₀ ++ w₀ = (w₀ ++ a) ++ (repeatWord u R ++ A₂ ++ A₃) := by
+      · refine hsub (w₀.length + L) Rp (List.replicate R u).flatten (by omega) (by omega) ?_
+        have hsplit : w₀ ++ w₀ = (w₀ ++ a) ++ ((List.replicate R u).flatten ++ A₂ ++ A₃) := by
           calc w₀ ++ w₀ = w₀ ++ (A₁ ++ A₂ ++ A₃) := by rw [hw₀eq]
-            _ = (w₀ ++ a) ++ (repeatWord u R ++ A₂ ++ A₃) := by simp [A₁, List.append_assoc]
+            _ = (w₀ ++ a) ++ ((List.replicate R u).flatten ++ A₂ ++ A₃) := by
+                simp [A₁, List.append_assoc]
         rw [hsplit, List.drop_left' (by simp [L]), List.append_assoc,
           List.take_left' (by simp [p, Rp])]
       · refine hsub (w₀.length + L + Rp) L a (by omega) (by omega) ?_
-        have hsplit : w₀ ++ w₀ = (w₀ ++ A₁) ++ (a ++ repeatWord u R ++ A₃) := by
+        have hsplit : w₀ ++ w₀ = (w₀ ++ A₁) ++ (a ++ (List.replicate R u).flatten ++ A₃) := by
           calc w₀ ++ w₀ = w₀ ++ (A₁ ++ A₂ ++ A₃) := by rw [hw₀eq]
-            _ = (w₀ ++ A₁) ++ (a ++ repeatWord u R ++ A₃) := by simp [A₂, List.append_assoc]
+            _ = (w₀ ++ A₁) ++ (a ++ (List.replicate R u).flatten ++ A₃) := by
+                simp [A₂, List.append_assoc]
         have hpre : (w₀ ++ A₁).length = w₀.length + L + Rp := by
           rw [List.length_append, hA₁len]
           omega
@@ -984,7 +916,7 @@ structure MarkerCodeData {A V : Type*} (X : Subshift A) (T : V → V → Prop) w
   /-- Left `a` slice of `m`. -/
   hm_aL : (m.drop offL).take a.length = a
   /-- Middle `u^R` slice of `m`. -/
-  hm_uR : (m.drop offU).take (R * u.length) = repeatWord u R
+  hm_uR : (m.drop offU).take (R * u.length) = (List.replicate R u).flatten
   /-- Right `a` slice of `m`. -/
   hm_aR : (m.drop offR).take a.length = a
 
@@ -1000,7 +932,6 @@ private theorem exists_safeCodewords [Finite V] {T : V → V → Prop}
     (ha0 : a[0]'ha.choose = v₀) (ha_not_u : ¬ OccursIn a (periodicSeq u hu))
     {η₂ : ℝ} (hη₂_lt : (η₂ : WithBot ℝ) < (markovShift T).topEntropy) :
     ∃ (D : ℕ) (codewords : ℕ → Finset (List V)),
-      a.length ≤ D ∧ 2 ≤ D ∧
       (∀ {L : ℕ}, D * D ≤ L → ∀ c ∈ codewords L,
         c.length = L ∧
         ∃ hc : IsClosedWalk T c,
@@ -1026,57 +957,34 @@ private theorem exists_safeCodewords [Finite V] {T : V → V → Prop}
   let offset : ℕ := a.length + 2 * N
   have hevY := Subshift.eventually_exp_le_blockCount (X := markovShift T) (r := η₃)
     (by rw [hhY, WithBot.coe_lt_coe]; exact hη₃Y)
-  have hevD : ∀ᶠ D : ℕ in Filter.atTop,
-      Real.exp (η₂ * (D : ℝ)) ≤ Real.exp (η₃ * ((D - offset : ℕ) : ℝ)) ∧
-      Real.exp (η₂ * ((D + 1 : ℕ) : ℝ)) ≤ Real.exp (η₃ * (((D + 1) - offset : ℕ) : ℝ)) := by
-    have hlim : Filter.Tendsto (fun D : ℕ => (η₃ - η₂) * D) Filter.atTop Filter.atTop :=
+  let W (d : ℕ) : Finset (List V) :=
+    ((markovShift T).blocks_finite d).toFinset.filter fun w =>
+      IsClosedWalk T w ∧ w.take a.length = a
+  have hev_card : ∀ᶠ d : ℕ in Filter.atTop, Real.exp (η₂ * d) ≤ ((W d).card : ℝ) := by
+    have hlim : Filter.Tendsto (fun d : ℕ => (η₃ - η₂) * d) Filter.atTop Filter.atTop :=
       Filter.Tendsto.const_mul_atTop (by linarith) tendsto_natCast_atTop_atTop
-    filter_upwards [hlim.eventually_ge_atTop (η₃ * offset),
-      Filter.eventually_ge_atTop (offset + 2)] with D hD hDoff
-    have hcast1 : ((D - offset : ℕ) : ℝ) = (D : ℝ) - offset := Nat.cast_sub (by omega)
-    have hcast2 : (((D + 1) - offset : ℕ) : ℝ) = ((D : ℝ) + 1) - offset := by
-      have h1 : D + 1 - offset = (D - offset) + 1 := by omega
-      rw [h1, Nat.cast_add, Nat.cast_one, hcast1]
-      ring
-    exact ⟨Real.exp_le_exp.mpr (by rw [hcast1]; linarith),
-      Real.exp_le_exp.mpr (by rw [hcast2, Nat.cast_add, Nat.cast_one]; linarith)⟩
-  have hevY_shift : ∀ᶠ D : ℕ in Filter.atTop,
-      Real.exp (η₃ * ((D - offset : ℕ) : ℝ)) ≤ ((markovShift T).blockCount (D - offset) : ℝ) ∧
-      Real.exp (η₃ * (((D + 1) - offset : ℕ) : ℝ)) ≤
-        ((markovShift T).blockCount (D + 1 - offset) : ℝ) := by
-    have ht1 : Filter.Tendsto (fun D : ℕ => D - offset) Filter.atTop Filter.atTop :=
-      Filter.tendsto_atTop_atTop.mpr fun b => ⟨b + offset, fun D hD => by omega⟩
-    have ht2 : Filter.Tendsto (fun D : ℕ => D + 1 - offset) Filter.atTop Filter.atTop :=
-      Filter.tendsto_atTop_atTop.mpr fun b => ⟨b + offset, fun D hD => by omega⟩
-    exact (ht1.eventually hevY).and (ht2.eventually hevY)
-  rcases ((hevD.and hevY_shift).and (Filter.eventually_ge_atTop (offset + 2))).exists with
-    ⟨D, ⟨⟨hDexp1, hDexp2⟩, ⟨hDY1, hDY2⟩⟩, hDge⟩
-  have hDa : a.length ≤ D := by
-    dsimp only [offset] at hDge
-    omega
+    have ht : Filter.Tendsto (fun d : ℕ => d - offset) Filter.atTop Filter.atTop :=
+      Filter.tendsto_atTop_atTop.mpr fun b => ⟨b + offset, fun d hd => by omega⟩
+    filter_upwards [hlim.eventually_ge_atTop (η₃ * offset), ht.eventually hevY,
+      Filter.eventually_ge_atTop (offset + 2)] with d hd hYd hdoff
+    have hcast : ((d - offset : ℕ) : ℝ) = (d : ℝ) - offset := Nat.cast_sub (by omega)
+    have hexp : Real.exp (η₂ * d) ≤ Real.exp (η₃ * ((d - offset : ℕ) : ℝ)) :=
+      Real.exp_le_exp.mpr (by rw [hcast]; linarith)
+    have hc := card_closedWalks_prefix hEss bridge hblen hbwalk ha ha0 (L := d)
+      (by dsimp only [offset] at hdoff; omega)
+    have hsub : d - a.length - 2 * N = d - offset := by dsimp only [offset]; omega
+    rw [hsub] at hc
+    exact (hexp.trans hYd).trans (by exact_mod_cast hc)
+  rcases Filter.eventually_atTop.mp (hev_card.and (Filter.eventually_ge_atTop (offset + 2))) with
+    ⟨D, hD⟩
+  have hDge : offset + 2 ≤ D := (hD D le_rfl).right
+  have hDa : a.length ≤ D := by dsimp only [offset] at hDge; omega
   have hD2 : 2 ≤ D := by omega
-  let WD : Finset (List V) :=
-    ((markovShift T).blocks_finite D).toFinset.filter fun w =>
-      IsClosedWalk T w ∧ w.take a.length = a
-  let WD1 : Finset (List V) :=
-    ((markovShift T).blocks_finite (D + 1)).toFinset.filter fun w =>
-      IsClosedWalk T w ∧ w.take a.length = a
-  have hWD_card : Real.exp (η₂ * D) ≤ (WD.card : ℝ) := by
-    have hc := card_closedWalks_prefix hEss bridge hblen hbwalk ha ha0 (L := D)
-      (by dsimp only [offset] at hDge; omega)
-    have hsub : D - a.length - 2 * N = D - offset := by
-      dsimp only [offset]
-      omega
-    rw [hsub] at hc
-    exact (hDexp1.trans hDY1).trans (by exact_mod_cast hc)
-  have hWD1_card : Real.exp (η₂ * ((D + 1 : ℕ) : ℝ)) ≤ (WD1.card : ℝ) := by
-    have hc := card_closedWalks_prefix hEss bridge hblen hbwalk ha ha0 (L := D + 1)
-      (by dsimp only [offset] at hDge; omega)
-    have hsub : D + 1 - a.length - 2 * N = D + 1 - offset := by
-      dsimp only [offset]
-      omega
-    rw [hsub] at hc
-    exact (hDexp2.trans hDY2).trans (by exact_mod_cast hc)
+  let WD : Finset (List V) := W D
+  let WD1 : Finset (List V) := W (D + 1)
+  have hWD_card : Real.exp (η₂ * D) ≤ (WD.card : ℝ) := (hD D le_rfl).left
+  have hWD1_card : Real.exp (η₂ * ((D + 1 : ℕ) : ℝ)) ≤ (WD1.card : ℝ) :=
+    (hD (D + 1) (Nat.le_succ D)).left
   let concatPieces (q₁ q₂ : ℕ) (p : (Fin q₁ → WD) × (Fin q₂ → WD1)) : List V :=
     (List.ofFn fun i => (p.fst i).val).flatten ++ (List.ofFn fun j => (p.snd j).val).flatten
   let codewords (L : ℕ) : Finset (List V) :=
@@ -1111,7 +1019,7 @@ private theorem exists_safeCodewords [Finite V] {T : V → V → Prop}
         = D * ((L / D - L % D) + L % D) + L % D := by ring
       _ = D * (L / D) + L % D := by rw [h1]
       _ = L := hqdiv
-  refine ⟨D, codewords, hDa, hD2, ?_, ?_⟩
+  refine ⟨D, codewords, ?_, ?_⟩
   · intro L hL c hc
     simp only [codewords, hL, ↓reduceIte, Finset.mem_image, Finset.mem_univ, true_and] at hc
     rcases hc with ⟨⟨f₁, f₂⟩, rfl⟩
@@ -1343,7 +1251,6 @@ theorem exists_markerCodeData [Finite A] [Finite V] {X : Subshift A} {T : V → 
     (hEnt : X.topEntropy < (markovShift T).topEntropy) :
     Nonempty (MarkerCodeData X T) := by
   classical
-  have _ : Fintype V := Fintype.ofFinite V
   have hYne : ((markovShift T) : Set (ℤ → V)).Nonempty := by
     by_contra h
     have hbot := (Subshift.topEntropy_eq_bot_iff (markovShift T)).mpr
@@ -1374,7 +1281,7 @@ theorem exists_markerCodeData [Finite A] [Finite V] {X : Subshift A} {T : V → 
   -- Step 2: obtain `D` and safe codewords of cardinality `≥ exp(η₂ * L)`.
   rcases exists_safeCodewords hEss bridge hblen hbwalk hu.choose ha ha0 ha_not_u
       (by rw [hhY, WithBot.coe_lt_coe]; exact hη₂Y) with
-    ⟨D, codewords, _, hD2, hcode_all, hcode_card⟩
+    ⟨D, codewords, hcode_all, hcode_card⟩
   -- Step 3: find `Q₀ ≥ D * D` so `X.leastPeriodCount q ≤ Nat.card (SafePeriodic ...)` for `q ≥ Q₀`.
   let lamX : ℝ := (hX + η₂) / 2
   have hXlamX : hX < lamX := by dsimp only [lamX]; linarith
@@ -1464,15 +1371,18 @@ theorem exists_markerCodeData [Finite A] [Finite V] {X : Subshift A} {T : V → 
     have hu1 : 1 ≤ u.length := hu.choose
     dsimp only [R]
     nlinarith
-  let w₀ : List V := a ++ repeatWord u R ++ a ++ repeatWord u R ++ a ++ repeatWord u (2 * R)
-  have huR_cl := isClosedWalk_repeatWord hu hR_pos
-  have hu2R_cl := isClosedWalk_repeatWord hu (by omega : 1 ≤ 2 * R)
+  let w₀ : List V := a ++ (List.replicate R u).flatten ++ a ++ (List.replicate R u).flatten ++ a ++
+    (List.replicate (2 * R) u).flatten
+  have huR_cl := isClosedWalk_flatten_replicate hu hR_pos
+  have hu2R_cl := isClosedWalk_flatten_replicate hu (by omega : 1 ≤ 2 * R)
   have hw₀_cl : IsClosedWalk T w₀ := by
-    have hflat : w₀ = [a, repeatWord u R, a, repeatWord u R, a, repeatWord u (2 * R)].flatten := by
+    have hflat : w₀ = [a, (List.replicate R u).flatten, a, (List.replicate R u).flatten, a,
+        (List.replicate (2 * R) u).flatten].flatten := by
       simp [w₀, List.append_assoc]
     rw [hflat]
     have ⟨hcl, _⟩ := isClosedWalk_flatten_at (T := T) (v₀ := v₀)
-      [a, repeatWord u R, a, repeatWord u R, a, repeatWord u (2 * R)] (List.cons_ne_nil _ _)
+      [a, (List.replicate R u).flatten, a, (List.replicate R u).flatten, a,
+        (List.replicate (2 * R) u).flatten] (List.cons_ne_nil _ _)
       fun w hw => by
         simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
         rcases hw with rfl | rfl | rfl | rfl | rfl | rfl
@@ -1485,7 +1395,6 @@ theorem exists_markerCodeData [Finite A] [Finite V] {X : Subshift A} {T : V → 
     exact hcl
   have hw₀_prim : IsPrimitive w₀ :=
     isPrimitive_triple_marker hu.choose ha_not_u (by dsimp only [M_R] at hRp_ge; omega)
-  let _ : LinearOrder V := LinearOrder.lift' (Fintype.equivFin V) (Fintype.equivFin V).injective
   rcases exists_unbordered_rotation hw₀_prim with ⟨k₀, hk₀, hm_unb⟩
   let m := w₀.rotate k₀
   have hm_cl : IsClosedWalk T m := isClosedWalk_rotate hw₀_cl k₀

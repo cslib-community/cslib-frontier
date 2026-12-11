@@ -358,16 +358,22 @@ theorem blockCount_image_le [Finite A] {X : Subshift A} {Y : Subshift B}
     exact h1.symm.trans h2
   exact Nat.card_le_card_of_injective g hinj
 
-theorem topEntropy_image_le [Finite A] [Finite B] {X : Subshift A} {Y : Subshift B}
+theorem topEntropy_image_le [Finite A] {X : Subshift A} {Y : Subshift B}
     (f : ShiftHom X Y) : f.image.topEntropy ≤ X.topEntropy := by
   by_cases hX : (X : Set (ℤ → A)).Nonempty
   · rcases hX with ⟨x₀, hx₀⟩
     have hIm : (f.image : Set (ℤ → B)).Nonempty :=
       ⟨(f ⟨x₀, hx₀⟩).val, f.mem_image.mpr ⟨⟨x₀, hx₀⟩, rfl⟩⟩
     rcases tendsto_log_blockCount_div (X := X) ⟨x₀, hx₀⟩ with ⟨rX, hrX, htX⟩
-    rcases tendsto_log_blockCount_div hIm with ⟨rI, hrI, htI⟩
     rcases blockCount_image_le f with ⟨C, hC⟩
-    rw [hrI, hrX, WithBot.coe_le_coe]
+    rw [topEntropy_of_nonempty hIm, hrX, WithBot.coe_le_coe]
+    have hbdd : BddBelow ((fun n : ℕ => Real.log (f.image.blockCount n) / n) '' Set.Ici 1) := by
+      refine ⟨0, ?_⟩
+      rintro _ ⟨n, _, rfl⟩
+      refine div_nonneg ?_ (Nat.cast_nonneg n)
+      rcases Nat.eq_zero_or_pos (f.image.blockCount n) with h0 | hpos
+      · simp [h0]
+      · exact Real.log_nonneg (by exact_mod_cast hpos)
     have hshift : Filter.Tendsto (fun n : ℕ => Real.log (X.blockCount (n + C)) / (n + C))
         Filter.atTop (nhds rX) := by
       have := htX.comp (Filter.tendsto_add_atTop_nat C)
@@ -384,20 +390,21 @@ theorem topEntropy_image_le [Finite A] [Finite B] {X : Subshift A} {Y : Subshift
         (fun n : ℕ => (Real.log (X.blockCount (n + C)) / (n + C)) * (((n + C : ℕ) : ℝ) / n))
         Filter.atTop (nhds (rX * 1)) := hshift.mul hratio
     rw [mul_one] at hprod
-    refine le_of_tendsto_of_tendsto htI hprod ?_
+    refine ge_of_tendsto hprod ?_
     filter_upwards [Filter.eventually_ge_atTop 1] with n hn
     have hn0 : (0 : ℝ) < n := Nat.cast_pos.mpr (by omega)
     have hnc0 : ((n + C : ℕ) : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
-    have hposI : (0 : ℝ) < f.image.blockCount n :=
-      Nat.cast_pos.mpr (f.image.blockCount_pos_of_nonempty hIm n)
-    have hlog : Real.log (f.image.blockCount n) ≤ Real.log (X.blockCount (n + C)) :=
-      Real.log_le_log hposI (by exact_mod_cast hC n)
+    have hlog : Real.log (f.image.blockCount n) ≤ Real.log (X.blockCount (n + C)) := by
+      rcases Nat.eq_zero_or_pos (f.image.blockCount n) with h0 | hpos
+      · simp only [h0, Nat.cast_zero, Real.log_zero]
+        exact Real.log_nonneg (by exact_mod_cast X.blockCount_pos_of_nonempty ⟨x₀, hx₀⟩ (n + C))
+      · exact Real.log_le_log (Nat.cast_pos.mpr hpos) (by exact_mod_cast hC n)
     have hsimp : Real.log (X.blockCount (n + C)) / (n + C) * (((n + C : ℕ) : ℝ) / n) =
         Real.log (X.blockCount (n + C)) / n := by
       rw [Nat.cast_add] at hnc0 ⊢
       field_simp [hnc0, hn0.ne']
     rw [hsimp]
-    exact div_le_div_of_nonneg_right hlog hn0.le
+    exact (csInf_le hbdd ⟨n, hn, rfl⟩).trans (div_le_div_of_nonneg_right hlog hn0.le)
   · have hbot : f.image.topEntropy = ⊥ := by
       rw [topEntropy_eq_bot_iff]
       ext y
