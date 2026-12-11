@@ -7,19 +7,22 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import Cslib.Crypto.Protocols.SecretSharing.Shamir
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Partial
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Computational.DiscreteLog.Interpolation
+public import CslibFrontier.Foundations.Control.Monad.Memoize
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Partial
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Computational.DiffieHellman.MultiDDH
-import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Linear
+import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
@@ -113,14 +116,18 @@ and `hcorrupt`):
   `i ∈ parties`.
 * `Cslib.Crypto.Protocols.ThresholdPRF.shareAt`: Shamir sharing polynomial evaluation at a party
   node over `ZMod (F.order d)`.
-* `Cslib.Crypto.Protocols.ThresholdPRF.thresholdPRFWordRealGame`,
+* `Cslib.Crypto.Protocols.ThresholdPRF.thresholdPRFRealOracle`,
+  `Cslib.Crypto.Protocols.ThresholdPRF.thresholdPRFPairSimOracle`,
+  `Cslib.Crypto.Protocols.ThresholdPRF.thresholdPRFWordRealGame`,
   `Cslib.Crypto.Protocols.ThresholdPRF.thresholdPRFWordIdealGame`: word-level static-corruption
-  ROM real and ideal threshold DDH-PRF games.
+  ROM oracles and real/ideal threshold DDH-PRF games.
 * `Cslib.Crypto.Protocols.ThresholdPRF.thresholdPRFToDDHWord`: explicit uniform strict-PPT DDH
   distinguisher built from a word-level threshold-PRF adversary.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.ThresholdPRF.decodePartialQuery_eq_some_iff`: exact characterization of
+  accepted `.partialEval` query payloads.
 * `Cslib.Crypto.Protocols.ThresholdPRF.thresholdPRF_combine_honest`: Lagrange combination of
   honest partial evaluations over any authorized coalition recovers `k • h`.
 * `Cslib.Crypto.Protocols.ThresholdPRF.isPPT_thresholdPRFToDDHWord`: uniform strict-PPT
@@ -197,30 +204,31 @@ abbrev ThresholdPRFWordAdversary (F : PrimeOrderGroupFamily) : Type :=
   ThresholdPRFWordInput F → FunctionOracleComp ThresholdPRFOp Bool
 
 /-- Uniform strict oracle-PPT membership for `ThresholdPRFWordAdversary`. -/
-def ThresholdPRFWordAdversary.IsOraclePPT {F : PrimeOrderGroupFamily}
+@[expose] def ThresholdPRFWordAdversary.IsOraclePPT {F : PrimeOrderGroupFamily}
     (A : ThresholdPRFWordAdversary F) : Prop :=
   IsOraclePPTOn (encThresholdPRFWordInput F) encBool A
-
-private def partialQueryDecoder : PartialDecoder (encProd encNat encBits) :=
-  PartialDecoder.ofDecoder (Decoder.pair Decoder.nat Decoder.bits)
 
 /-- Decode a `.partialEval` query payload `payload` against admitted party list `parties`: returns
 `some (i, x)` iff `payload = encProd encNat encBits (i, x)` and `i ∈ parties`, and `none`
 otherwise. -/
-def decodePartialQuery (parties : List ℕ) (payload : List Bool) :
+@[expose] def decodePartialQuery (parties : List ℕ) (payload : List Bool) :
     Option (ℕ × List Bool) :=
-  (partialQueryDecoder.decode payload).filter fun ix => parties.contains ix.1
+  ((PartialDecoder.ofDecoder (Decoder.pair Decoder.nat Decoder.bits)).decode payload).filter
+    fun ix => parties.contains ix.1
 
 @[simp] theorem decodePartialQuery_encProd (parties : List ℕ) (i : ℕ) (x : List Bool) :
     decodePartialQuery parties (encProd encNat encBits (i, x)) =
       if parties.contains i then some (i, x) else none := by
   simp only [decodePartialQuery, PartialDecoder.decode_enc, Option.filter_some]
 
-private theorem decodePartialQuery_eq_some_iff (parties : List ℕ) (payload : List Bool)
+/-- `decodePartialQuery parties payload = some (i, x)` iff `payload` is the canonical encoding
+`encProd encNat encBits (i, x)` with `i ∈ parties`. -/
+theorem decodePartialQuery_eq_some_iff (parties : List ℕ) (payload : List Bool)
     (i : ℕ) (x : List Bool) :
     decodePartialQuery parties payload = some (i, x) ↔
       encProd encNat encBits (i, x) = payload ∧ i ∈ parties := by
-  simp only [decodePartialQuery, Option.filter_eq_some_iff, partialQueryDecoder.decode_eq_some_iff,
+  simp only [decodePartialQuery, Option.filter_eq_some_iff,
+    (PartialDecoder.ofDecoder (Decoder.pair Decoder.nat Decoder.bits)).decode_eq_some_iff,
     List.contains_iff_mem]
 
 /-! ### Shamir sharing polynomial, correctness, and marginal share uniformity -/
@@ -231,7 +239,7 @@ variable (F : PrimeOrderGroupFamily)
 
 /-- Evaluate the Shamir degree-`≤ t` sharing polynomial for secret `k` and tail coefficients
 `r : Fin t → ZMod (F.order d)` at natural-number party node `node`. -/
-noncomputable def shareAt (d : F.Desc) {t : ℕ} (k : ZMod (F.order d))
+@[expose] noncomputable def shareAt (d : F.Desc) {t : ℕ} (k : ZMod (F.order d))
     (r : Fin t → ZMod (F.order d)) (node : ℕ) : ZMod (F.order d) :=
   letI : Fact (F.order d).Prime := ⟨F.prime_order d⟩
   (Shamir.Polynomial.sharingPolynomial k (Shamir.Polynomial.tailPolynomial t r)).eval
@@ -353,7 +361,10 @@ section Games
 
 variable (F : PrimeOrderGroupFamily)
 
-private noncomputable def realFunctionOracle (d : F.Desc) (parties : List ℕ) {t : ℕ}
+/-- Lazy random oracle for the real threshold DDH-PRF game: hashes `x` to a uniform group element
+`H(x)` and answers `.partialEval` on valid `encProd encNat encBits (i, x)` (`i ∈ parties`) with
+`shareAt F d k r i • H(x)`. -/
+@[expose] noncomputable def thresholdPRFRealOracle (d : F.Desc) (parties : List ℕ) {t : ℕ}
     (k : ZMod (F.order d)) (r : Fin t → ZMod (F.order d)) :
     ThresholdPRFOp × List Bool → StateT (List (List Bool × F.Carrier d)) PMF (List Bool)
   | (.hash, x), cache => do
@@ -368,7 +379,11 @@ private noncomputable def realFunctionOracle (d : F.Desc) (parties : List ℕ) {
         (fun _ => (PMF.uniformOfFintype (ZMod (F.order d))).map (· • F.generator d)) x cache
       return (F.encode d (shareAt F d k r i • h), cache')
 
-private noncomputable def pairSimFunctionOracle (d : F.Desc) (parties corrupt : List ℕ)
+/-- Pair-caching simulator oracle parameterized by `pairLaw : PMF (F.Carrier d × F.Carrier d)`:
+lazily draws `(h, y) ← pairLaw` per input `x`, answering `.hash x` with `h` and `.partialEval`
+at `(i, x)` (`i ∈ parties`) by exponent Lagrange interpolation through `(0, y)` and the corrupt
+shares `(corrupt.zip σ)` scaled by `h`. -/
+@[expose] noncomputable def thresholdPRFPairSimOracle (d : F.Desc) (parties corrupt : List ℕ)
     (σ : List ℕ) (pairLaw : PMF (F.Carrier d × F.Carrier d)) :
     ThresholdPRFOp × List Bool →
       StateT (List (List Bool × (F.Carrier d × F.Carrier d))) PMF (List Bool)
@@ -384,51 +399,50 @@ private noncomputable def pairSimFunctionOracle (d : F.Desc) (parties corrupt : 
         ((0, hy.2) :: (corrupt.zip σ).map fun lc => (lc.1, (lc.2 : ZMod (F.order d)) • hy.1))
       return (F.encode d reply, cache')
 
-private noncomputable def realWordGameAt (parties : F.Desc → List ℕ) (threshold : F.Desc → ℕ)
-    (corrupt : F.Desc → List ℕ) (A : ThresholdPRFWordAdversary F) (n : ℕ) (d : F.Desc) : Game :=
-  (PMF.uniformOfFintype (ZMod (F.order d))).bind fun k =>
-    (PMF.uniformOfFintype (Fin (threshold d) → ZMod (F.order d))).bind fun r =>
-      let inp : ThresholdPRFWordInput F :=
-        { secParam := n
-          groupParameters := d
-          corruptShares := (corrupt d).map fun l => (shareAt F d k r l).val
-          verificationKeys :=
-            (parties d).map fun i => F.encode d (shareAt F d k r i • F.generator d) }
-      (ProbOracleComp.runWith (realFunctionOracle F d (parties d) k r) (A inp) []).map Prod.fst
-
-private noncomputable def idealWordGameAt (parties : F.Desc → List ℕ) (threshold : F.Desc → ℕ)
-    (corrupt : F.Desc → List ℕ) (A : ThresholdPRFWordAdversary F) (n : ℕ) (d : F.Desc) : Game :=
-  (PMF.uniformOfFintype (ZMod (F.order d))).bind fun k =>
-    (PMF.uniformOfFintype (Fin (threshold d) → ZMod (F.order d))).bind fun r =>
-      let σ := (corrupt d).map fun l => (shareAt F d k r l).val
-      let inp : ThresholdPRFWordInput F :=
-        { secParam := n
-          groupParameters := d
-          corruptShares := σ
-          verificationKeys :=
-            (parties d).map fun i => F.encode d (shareAt F d k r i • F.generator d) }
-      (ProbOracleComp.runWith
-        (pairSimFunctionOracle F d (parties d) (corrupt d) σ (F.ddhFixedURandomLaw d))
-        (A inp) []).map Prod.fst
-
 /-- Real word-level static-corruption ROM threshold DDH-PRF game over `PrimeOrderGroupFamily`:
 draws `d ← setup n`, uniform secret `k`, and Shamir randomness `r : Fin (threshold d) → ZMod q`,
 hands `A` the corrupt shares and public verification keys, and answers `.hash` and `.partialEval`
 queries against one shared lazy random oracle `H`. -/
-noncomputable def thresholdPRFWordRealGame (setup : ℕ → PMF F.Desc)
+@[expose] noncomputable def thresholdPRFWordRealGame (setup : ℕ → PMF F.Desc)
     (parties : F.Desc → List ℕ) (threshold : F.Desc → ℕ) (corrupt : F.Desc → List ℕ)
     (A : ThresholdPRFWordAdversary F) (n : ℕ) : Game :=
-  (setup n).bind (realWordGameAt F parties threshold corrupt A n)
+  (setup n).bind fun d =>
+    (PMF.uniformOfFintype (ZMod (F.order d))).bind fun k =>
+      (PMF.uniformOfFintype (Fin (threshold d) → ZMod (F.order d))).bind fun r =>
+        let inp : ThresholdPRFWordInput F :=
+          { secParam := n
+            groupParameters := d
+            corruptShares := (corrupt d).map fun l => (shareAt F d k r l).val
+            verificationKeys :=
+              (parties d).map fun i => F.encode d (shareAt F d k r i • F.generator d) }
+        (ProbOracleComp.runWith (thresholdPRFRealOracle F d (parties d) k r) (A inp) []).map
+          Prod.fst
 
 /-- Ideal word-level static-corruption ROM threshold DDH-PRF game over `PrimeOrderGroupFamily`:
 draws the same Shamir `(k, r)`, corrupt shares, and verification keys as `thresholdPRFWordRealGame`,
 and lazily draws independent uniform pairs `(H(x), Φ(x))`, answering `.partialEval (i, x)` by
 exponent Lagrange interpolation through `(0, Φ(x))` and the corrupt partial shares
 `shareAt F d k r l • H(x)`. -/
-noncomputable def thresholdPRFWordIdealGame (setup : ℕ → PMF F.Desc)
+@[expose] noncomputable def thresholdPRFWordIdealGame (setup : ℕ → PMF F.Desc)
     (parties : F.Desc → List ℕ) (threshold : F.Desc → ℕ) (corrupt : F.Desc → List ℕ)
     (A : ThresholdPRFWordAdversary F) (n : ℕ) : Game :=
-  (setup n).bind (idealWordGameAt F parties threshold corrupt A n)
+  (setup n).bind fun d =>
+    (PMF.uniformOfFintype (ZMod (F.order d))).bind fun k =>
+      (PMF.uniformOfFintype (Fin (threshold d) → ZMod (F.order d))).bind fun r =>
+        let σ := (corrupt d).map fun l => (shareAt F d k r l).val
+        let inp : ThresholdPRFWordInput F :=
+          { secParam := n
+            groupParameters := d
+            corruptShares := σ
+            verificationKeys :=
+              (parties d).map fun i => F.encode d (shareAt F d k r i • F.generator d) }
+        let randPair : PMF (F.Carrier d × F.Carrier d) := do
+          let β ← PMF.uniformOfFintype (ZMod (F.order d))
+          let γ ← PMF.uniformOfFintype (ZMod (F.order d))
+          return (β • F.generator d, γ • F.generator d)
+        (ProbOracleComp.runWith
+          (thresholdPRFPairSimOracle F d (parties d) (corrupt d) σ randPair) (A inp) []).map
+          Prod.fst
 
 end Games
 
@@ -706,13 +720,15 @@ private theorem isPPTOn_rerandPartialBranch {parties corrupt : F.Desc → List �
         ctx.payload) (encHandlerCtx F) (encSilentOption (encProd encNat encBits)) := by
     have _ := hparties.comp (by polytime : ComputableInPolyTime
       (fun p : HandlerCtx F × (ℕ × List Bool) => p.1.caller.ddh.groupParameters) encP F.encDesc)
-    have hraw := partialQueryDecoder.computable.comp (by polytime : ComputableInPolyTime
-      (fun ctx : HandlerCtx F => ctx.payload) (encHandlerCtx F) encBits)
+    have hraw := (PartialDecoder.ofDecoder (Decoder.pair Decoder.nat Decoder.bits)).computable.comp
+      (by polytime : ComputableInPolyTime
+        (fun ctx : HandlerCtx F => ctx.payload) (encHandlerCtx F) encBits)
     exact (hraw.optionElimWithInput (body := fun ctx ix =>
         if (parties ctx.caller.ddh.groupParameters).contains ix.1 then some ix else none)
       (.const none) (by realize_ppt)).of_enc_eq fun ctx => by
       simp only [decodePartialQuery]
-      cases h : partialQueryDecoder.decode ctx.payload <;> simp [h, Option.filter, Option.elim]
+      cases h : (PartialDecoder.ofDecoder (Decoder.pair Decoder.nat Decoder.bits)).decode
+          ctx.payload <;> simp [h, Option.filter, Option.elim]
   have hrerand := computableInPolyTime_ctxRerand F
     (ComputableInPolyTime.fst (encHandlerCtx F) (encProd encNat encBits))
   have hreply := computableInPolyTime_evalPartialReply F (enc := encS) hcorrupt
@@ -857,31 +873,14 @@ section SecurityProof
 
 variable (F : PrimeOrderGroupFamily)
 
-private theorem lookup_map_snd {K V W : Type} [BEq K] (f : V → W) (x : K) :
-    ∀ l : List (K × V), (l.map fun e => (e.1, f e.2)).lookup x = (l.lookup x).map f
-  | [] => rfl
-  | (k, v) :: rest => by
-    simp only [List.map_cons, List.lookup_cons]
-    cases x == k <;> simp [lookup_map_snd f x rest]
-
-private theorem memoize_map_value {K V W : Type} [BEq K] (f : V → W) (μ : PMF V)
-    (x : K) (cache : List (K × V)) :
-    (memoize (fun _ => μ) x cache).map (fun z => (f z.1, z.2.map fun e => (e.1, f e.2))) =
-      memoize (fun _ => μ.map f) x (cache.map fun e => (e.1, f e.2)) := by
-  simp only [Cslib.memoize, lookup_map_snd]
-  cases cache.lookup x with
-  | some v => simp [PMF.pure_map]
-  | none =>
-    simp only [Option.map_none, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map_bind,
-      PMF.pure_map, PMF.bind_map, Function.comp_def, List.map_cons]
-
 private noncomputable def exactRerandGameAt (parties corrupt : F.Desc → List ℕ)
     (A : ThresholdPRFWordAdversary F) (n : ℕ) (d : F.Desc) (u v w : F.Carrier d) : Game :=
   (PMF.uniformOfFintype (Fin (corrupt d).length → ZMod (F.order d))).bind fun σ =>
     let σList := List.ofFn fun j => (σ j).val
     let caller : SimCaller F := ⟨⟨⟨n, d, u, v⟩, w⟩, σList⟩
     (ProbOracleComp.runWith
-      (pairSimFunctionOracle F d (parties d) (corrupt d) σList (F.ddhFixedURerandomizeLaw d u v w))
+      (thresholdPRFPairSimOracle F d (parties d) (corrupt d) σList
+        (F.ddhFixedURerandomizeLaw d u v w))
       (A (prepareAdvInput F parties corrupt caller)) []).map Prod.fst
 
 private theorem evalCorrupt_input_eq (parties corrupt : F.Desc → List ℕ) (n : ℕ) (d : F.Desc)
@@ -913,28 +912,26 @@ private theorem realFunctionOracle_map_eq_pairSimFunctionOracle (d : F.Desc)
     (hnodup : (corrupt.map (Nat.cast : ℕ → ZMod (F.order d))).Nodup)
     (α : ZMod (F.order d)) (r : Fin corrupt.length → ZMod (F.order d))
     (req : ThresholdPRFOp × List Bool) (cache : List (List Bool × F.Carrier d)) :
-    (realFunctionOracle F d parties α r req cache).map
+    (thresholdPRFRealOracle F d parties α r req cache).map
         (fun z => (z.1, z.2.map fun e => (e.1, (e.2, α • e.2)))) =
-      pairSimFunctionOracle F d parties corrupt
+      thresholdPRFPairSimOracle F d parties corrupt
         (List.ofFn fun j => (evalCorrupt F d corrupt α r j).val) (F.ddhFixedURealLaw d α)
         req (cache.map fun e => (e.1, (e.2, α • e.2))) := by
   have hlaw : ((PMF.uniformOfFintype (ZMod (F.order d))).map (· • F.generator d)).map
       (fun h : F.Carrier d => (h, α • h)) = F.ddhFixedURealLaw d α := by
-    rw [← F.ddhFixedURerandomizeLaw_real d α 0]
-    simp only [PrimeOrderGroupFamily.ddhFixedURerandomizeLaw,
-      PrimeOrderGroupFamily.ddhFixedURerandomize, mul_zero, zero_smul, smul_zero, add_zero,
-      PMF.map, PMF.bind_const, pmf_norm]
-    refine congrArg (PMF.bind _) (funext fun δ => ?_)
-    rw [smul_smul, smul_smul, mul_comm]
-  have hm (x : List Bool) := hlaw ▸ memoize_map_value (fun h : F.Carrier d => (h, α • h))
-    ((PMF.uniformOfFintype (ZMod (F.order d))).map (· • F.generator d)) x cache
+    simp only [PrimeOrderGroupFamily.ddhFixedURealLaw, PMF.map, pmf_norm, smul_smul]
+  have hm (x : List Bool) :=
+    Cslib.memoize_map (m := PMF) (Function.Embedding.refl (List Bool))
+      (fun h : F.Carrier d => (h, α • h))
+      (fun _ => (PMF.uniformOfFintype (ZMod (F.order d))).map (· • F.generator d))
+      (fun _ => F.ddhFixedURealLaw d α) (fun _ => hlaw.symm) x cache
   rcases req with ⟨op, payload⟩
   cases op with
   | hash =>
-    simpa only [realFunctionOracle, pairSimFunctionOracle, PMF.map, pmf_norm] using
-      congrArg (PMF.map fun (hy, c) => (F.encode d hy.1, c)) (hm payload)
+    simpa only [thresholdPRFRealOracle, thresholdPRFPairSimOracle, Function.Embedding.refl_apply,
+      PMF.map, pmf_norm] using congrArg (PMF.map fun (hy, c) => (F.encode d hy.1, c)) (hm payload)
   | partialEval =>
-    simp only [realFunctionOracle, pairSimFunctionOracle]
+    simp only [thresholdPRFRealOracle, thresholdPRFPairSimOracle]
     cases decodePartialQuery parties payload with
     | none => simp
     | some ix =>
@@ -943,7 +940,7 @@ private theorem realFunctionOracle_map_eq_pairSimFunctionOracle (d : F.Desc)
         (F.encode d (F.lagrangeCombine d i
           ((0, hy.2) :: corrupt.map fun l => (l, shareAt F d α r l • hy.1))), c)) (hm x)
       simpa only [zip_ofFn_evalCorrupt, lagrangeCombine_shareAt_eq F d hnz hnodup α r i,
-        PMF.map, pmf_norm] using hpost
+        Function.Embedding.refl_apply, PMF.map, pmf_norm] using hpost
 
 private theorem exactRerandGameAt_real_eq_of_len (parties corrupt : F.Desc → List ℕ)
     (A : ThresholdPRFWordAdversary F) (n : ℕ) (d : F.Desc) {t : ℕ}
@@ -960,7 +957,7 @@ private theorem exactRerandGameAt_real_eq_of_len (parties corrupt : F.Desc → L
               verificationKeys :=
                 (parties d).map fun i => F.encode d (shareAt F d k r i • F.generator d) }
           (ProbOracleComp.runWith
-            (realFunctionOracle F d (parties d) k r) (A inp) []).map Prod.fst := by
+            (thresholdPRFRealOracle F d (parties d) k r) (A inp) []).map Prod.fst := by
   subst hlen
   simp only [PrimeOrderGroupFamily.ddhRealTupleLaw, exactRerandGameAt, prepareAdvInput, pmf_norm]
   refine congrArg (PMF.bind _) (funext fun α => ?_)
@@ -974,8 +971,8 @@ private theorem exactRerandGameAt_real_eq_of_len (parties corrupt : F.Desc → L
   dsimp only [Function.comp_apply]
   rw [hinp]
   simpa only [PMF.map_comp, Function.comp_def, List.map_nil] using (congrArg (PMF.map Prod.fst)
-    (ProbOracleComp.runWith_map_state (realFunctionOracle F d (parties d) α r)
-      (pairSimFunctionOracle F d (parties d) (corrupt d)
+    (ProbOracleComp.runWith_map_state (thresholdPRFRealOracle F d (parties d) α r)
+      (thresholdPRFPairSimOracle F d (parties d) (corrupt d)
         (List.ofFn fun j => (evalCorrupt F d (corrupt d) α r j).val) (F.ddhFixedURealLaw d α))
       (List.map fun e : List Bool × F.Carrier d => (e.1, (e.2, α • e.2)))
       (realFunctionOracle_map_eq_pairSimFunctionOracle F d (parties d) (corrupt d) hnz hnodup α r)
@@ -998,7 +995,7 @@ private theorem exactRerandGameAt_random_eq_of_ne (parties corrupt : F.Desc → 
             verificationKeys :=
               (parties d).map fun i => F.encode d (shareAt F d α r i • F.generator d) }
         (ProbOracleComp.runWith
-          (pairSimFunctionOracle F d (parties d) (corrupt d) σ (F.ddhFixedURandomLaw d))
+          (thresholdPRFPairSimOracle F d (parties d) (corrupt d) σ (F.ddhFixedURandomLaw d))
           (A inp) []).map Prod.fst := by
   subst hlen
   unfold exactRerandGameAt
@@ -1021,8 +1018,19 @@ private theorem advantage_exactRerandGameAt_random_ideal_le (parties : F.Desc �
     Game.advantage
       ((F.ddhRandomTupleLaw d).bind fun (u, v, w) =>
         exactRerandGameAt F parties corrupt A n d u v w)
-      (idealWordGameAt F parties threshold corrupt A n d) ≤ (F.order d : ℝ≥0)⁻¹ := by
-  simp only [PrimeOrderGroupFamily.ddhRandomTupleLaw, idealWordGameAt, pmf_norm]
+      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun k =>
+        (PMF.uniformOfFintype (Fin (threshold d) → ZMod (F.order d))).bind fun r =>
+          let σ := (corrupt d).map fun l => (shareAt F d k r l).val
+          let inp : ThresholdPRFWordInput F :=
+            { secParam := n
+              groupParameters := d
+              corruptShares := σ
+              verificationKeys :=
+                (parties d).map fun i => F.encode d (shareAt F d k r i • F.generator d) }
+          (ProbOracleComp.runWith
+            (thresholdPRFPairSimOracle F d (parties d) (corrupt d) σ (F.ddhFixedURandomLaw d))
+            (A inp) []).map Prod.fst) ≤ (F.order d : ℝ≥0)⁻¹ := by
+  simp only [PrimeOrderGroupFamily.ddhRandomTupleLaw, pmf_norm]
   peel_binds α
   rw [← PMF.bind_const (PMF.uniformOfFintype (ZMod (F.order d)))
     ((PMF.uniformOfFintype (Fin (threshold d) → ZMod (F.order d))).bind _)]
@@ -1039,17 +1047,13 @@ private theorem closeTo_sampleRerandPair_ddhFixedURerandomizeLaw (n : ℕ) (d : 
       ((ProbComp.eval (sampleRerandPair F n d)).map fun st =>
         F.ddhFixedURerandomize d u v w st.s st.t)
       (F.ddhFixedURerandomizeLaw d u v w)
-      ((2 : ℝ≥0∞) / 2 ^ (n + (F.encDesc d).length)) := by
+      ((2 / 2 ^ (n + (F.encDesc d).length) : ℝ≥0) : ℝ≥0∞) := by
   set m := n + (F.encDesc d).length
   have h1 : CloseTo ((ProbComp.eval (F.sampleExp m d)).map (Nat.cast : ℕ → ZMod (F.order d)))
       (PMF.uniformOfFintype (ZMod (F.order d))) (1 / 2 ^ m : ℝ≥0) :=
     (F.closeTo_uniform_sampleExp m d).symm
   have htr := h1.bind (fun σ _ => h1.map (F.ddhFixedURerandomize d u v w σ))
-  have heps : ((1 / 2 ^ m : ℝ≥0) : ℝ≥0∞) + (1 / 2 ^ m : ℝ≥0) = (2 : ℝ≥0∞) / 2 ^ m := by
-    rw [← ENNReal.coe_add, ← add_div, one_add_one_eq_two]
-    push_cast [ENNReal.coe_div (pow_ne_zero _ two_ne_zero)]
-    rfl
-  rw [heps] at htr
+  rw [← ENNReal.coe_add, ← add_div, one_add_one_eq_two] at htr
   simpa only [sampleRerandPair, PrimeOrderGroupFamily.ddhFixedURerandomizeLaw, PMF.map,
     pmf_norm] using htr
 
@@ -1065,19 +1069,20 @@ private theorem closeTo_rerandWordHandler_step (parties corrupt : F.Desc → Lis
     CloseTo
       ((ProbComp.eval (rerandWordHandler F parties corrupt caller req cache)).map fun z =>
         (z.1, mapCache z.2))
-      (pairSimFunctionOracle F d (parties d) (corrupt d) caller.corruptShares
+      (thresholdPRFPairSimOracle F d (parties d) (corrupt d) caller.corruptShares
         (F.ddhFixedURerandomizeLaw d u v w) req (mapCache cache))
-      ((2 : ℝ≥0∞) / 2 ^ (caller.ddh.secParam + (F.encDesc d).length)) := by
+      ((2 / 2 ^ (caller.ddh.secParam + (F.encDesc d).length) : ℝ≥0) : ℝ≥0∞) := by
   intro d u v w mapCache
   have hcloseMemo (x : List Bool) :
       CloseTo
         ((ProbComp.eval (memoize (fun _ => sampleRerandPair F caller.ddh.secParam d) x cache)).map
           fun z => (F.ddhFixedURerandomize d u v w z.1.s z.1.t, mapCache z.2))
         (memoize (fun _ => F.ddhFixedURerandomizeLaw d u v w) x (mapCache cache))
-        ((2 : ℝ≥0∞) / 2 ^ (caller.ddh.secParam + (F.encDesc d).length)) := by
+        ((2 / 2 ^ (caller.ddh.secParam + (F.encDesc d).length) : ℝ≥0) : ℝ≥0∞) := by
     rw [ProbComp.eval_memoize, Cslib.memoize, Cslib.memoize]
     dsimp only [mapCache]
-    rw [lookup_map_snd (f := fun st : RerandPair => F.ddhFixedURerandomize d u v w st.s st.t)]
+    rw [List.lookup_map_snd cache
+      (fun st : RerandPair => F.ddhFixedURerandomize d u v w st.s st.t) x]
     cases cache.lookup x with
     | some st => simpa only [Option.map_some, pmf_norm] using (CloseTo.refl _).mono zero_le
     | none =>
@@ -1087,10 +1092,10 @@ private theorem closeTo_rerandWordHandler_step (parties corrupt : F.Desc → Lis
   rcases req with ⟨op, payload⟩
   cases op with
   | hash =>
-    simpa only [rerandWordHandler, pairSimFunctionOracle, PMF.map, pmf_norm] using
+    simpa only [rerandWordHandler, thresholdPRFPairSimOracle, PMF.map, pmf_norm] using
       (hcloseMemo payload).map fun (hy, c) => (F.encode d hy.1, c)
   | partialEval =>
-    simp only [rerandWordHandler, pairSimFunctionOracle]
+    simp only [rerandWordHandler, thresholdPRFPairSimOracle]
     cases decodePartialQuery (parties d) payload with
     | none => simpa only [pmf_norm] using (CloseTo.refl _).mono zero_le
     | some ix =>
@@ -1098,30 +1103,6 @@ private theorem closeTo_rerandWordHandler_step (parties corrupt : F.Desc → Lis
       simpa only [evalPartialReply, PMF.map, pmf_norm] using (hcloseMemo x).map fun (hy, c) =>
         (F.encode d (F.lagrangeCombine d i ((0, hy.2) :: ((corrupt d).zip caller.corruptShares).map
           fun lc : ℕ × ℕ => (lc.1, (lc.2 : ZMod (F.order d)) • hy.1))), c)
-
-private theorem closeTo_replicate_sampleExp (n t : ℕ) (d : F.Desc) :
-    CloseTo
-      (ProbComp.eval (OracleComp.replicate t (F.sampleExp (n + t) d)))
-      ((PMF.uniformOfFintype (Fin t → ZMod (F.order d))).map fun σ =>
-        List.ofFn fun j => (σ j).val)
-      ((1 : ℝ≥0∞) / 2 ^ n) := by
-  have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
-  have h := (ProbComp.closeTo_replicate_sampleModIndex t
-    (n + t + (encNat (F.order d)).length) (F.order d)).symm
-  rw [ProbComp.sampleModIndex_eq_sampleModNat _ (F.prime_order d).pos] at h
-  refine h.mono ?_
-  have hq : (F.order d : ℝ≥0∞) ≤ 2 ^ (encNat (F.order d)).length := by
-    simpa only [encNat_apply, Nat.size_eq_bits_len] using
-      (by exact_mod_cast (Nat.lt_size_self (F.order d)).le :
-        (F.order d : ℝ≥0∞) ≤ 2 ^ (F.order d).size)
-  have ht : (t : ℝ≥0∞) ≤ 2 ^ t := by exact_mod_cast Nat.lt_two_pow_self.le
-  rw [pow_add, pow_add, mul_assoc]
-  refine (ENNReal.div_le_div_right (mul_le_mul' ht hq) _).trans_eq ?_
-  conv_lhs => arg 1; rw [← one_mul ((2 : ℝ≥0∞) ^ t * 2 ^ (encNat (F.order d)).length)]
-  exact ENNReal.mul_div_mul_right (1 : ℝ≥0∞) ((2 : ℝ≥0∞) ^ n)
-    (mul_ne_zero (pow_ne_zero t two_ne_zero)
-      (pow_ne_zero (encNat (F.order d)).length two_ne_zero))
-    (by finiteness)
 
 private theorem advantage_thresholdPRFToDDHWord_exactRerandGameAt_le
     (parties corrupt : F.Desc → List ℕ) (A : ThresholdPRFWordAdversary F)
@@ -1136,7 +1117,7 @@ private theorem advantage_thresholdPRFToDDHWord_exactRerandGameAt_le
   let exactCont (σ : List ℕ) : Game :=
     let caller : SimCaller F := ⟨⟨⟨n, d, u, v⟩, w⟩, σ⟩
     (ProbOracleComp.runWith
-      (pairSimFunctionOracle F d (parties d) (corrupt d) σ (F.ddhFixedURerandomizeLaw d u v w))
+      (thresholdPRFPairSimOracle F d (parties d) (corrupt d) σ (F.ddhFixedURerandomizeLaw d u v w))
       (A (prepareAdvInput F parties corrupt caller)) []).map Prod.fst
   let mid : Game :=
     (ProbComp.eval (OracleComp.replicate (corrupt d).length
@@ -1151,32 +1132,25 @@ private theorem advantage_thresholdPRFToDDHWord_exactRerandGameAt_le
       ← ProbComp.sampleModIndex_eq_sampleModNat _ (F.prime_order d).pos] at σ_mem
     obtain ⟨v', rfl⟩ := ProbComp.exists_vector_of_mem_support_replicate_sampleModIndex σ_mem
     let caller : SimCaller F := ⟨⟨⟨n, d, u, v⟩, w⟩, List.ofFn fun j => (v' j).val⟩
-    have hrun := (ProbOracleComp.closeTo_runWith_map_of_isQueryBounded
+    have hrun := ProbOracleComp.closeTo_runWith_map_of_isQueryBounded
       (fun req cache => ProbComp.eval (rerandWordHandler F parties corrupt caller req cache))
-      (pairSimFunctionOracle F d (parties d) (corrupt d) (List.ofFn fun j => (v' j).val)
+      (thresholdPRFPairSimOracle F d (parties d) (corrupt d) (List.ofFn fun j => (v' j).val)
         (F.ddhFixedURerandomizeLaw d u v w))
       (List.map fun e : List Bool × RerandPair =>
         (e.1, F.ddhFixedURerandomize d u v w e.2.s e.2.t))
-      ((2 : ℝ≥0∞) / 2 ^ (n + (F.encDesc d).length))
+      ((2 / 2 ^ (n + (F.encDesc d).length) : ℝ≥0) : ℝ≥0∞)
       (closeTo_rerandWordHandler_step F parties corrupt caller)
       (hQ _ List.length_ofFn fun c hc => by
         obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hc
-        exact ZMod.val_lt (v' j)) []).map Prod.fst
-    simp only [PMF.map_comp, Function.comp_def, List.map_nil] at hrun
-    rw [← ENNReal.coe_le_coe]
-    refine (Game.closeTo_iff_coe_advantage_le.mp hrun).trans_eq ?_
-    rw [ENNReal.coe_div (pow_ne_zero _ two_ne_zero), ENNReal.div_eq_inv_mul, ENNReal.div_eq_inv_mul]
-    push_cast
-    ring
+        exact ZMod.val_lt (v' j)) []
+    rw [← ENNReal.coe_natCast, ← ENNReal.coe_mul] at hrun
+    simpa only [exactCont, PMF.map_comp, PMF.map, Function.comp_def, List.map_nil,
+      mul_comm (Q : ℝ≥0), div_mul_eq_mul_div, pmf_norm] using
+      Game.advantage_map_le_of_closeTo hrun Prod.fst
   have h2 : Game.advantage mid (exactRerandGameAt F parties corrupt A n d u v w) ≤ 1 / 2 ^ n := by
-    have hcl := Game.closeTo_iff_coe_advantage_le.mp
-      ((closeTo_replicate_sampleExp F n (corrupt d).length d).bind_left exactCont)
-    rw [PMF.bind_map] at hcl
-    rw [← ENNReal.coe_le_coe]
-    refine hcl.trans_eq ?_
-    rw [ENNReal.coe_div (pow_ne_zero _ two_ne_zero)]
-    push_cast
-    rfl
+    simpa only [mid, exactRerandGameAt, exactCont, PMF.bind_map, Function.comp_def] using
+      Game.advantage_bind_le_of_closeTo (F.closeTo_replicate_sampleExp n (corrupt d).length d)
+        exactCont
   game_trans mid using [h1, h2]
 
 /-- Concrete per-parameter advantage reduction bound for `thresholdPRFWordRealGame` vs.
@@ -1242,22 +1216,10 @@ theorem advantage_thresholdPRFWordRealGame_idealGame_le (setup : ℕ → PMF F.D
     simpa only [one_mul] using F.advantage_bind_le_mul_expected_inv_order (setup n) 1 _ _
       fun d hd => by
         obtain ⟨hlen, hnz, hnodup⟩ := hvalid d hd
-        simpa only [one_div] using
+        simpa only [one_div, PrimeOrderGroupFamily.ddhFixedURandomLaw] using
           advantage_exactRerandGameAt_random_ideal_le F parties threshold corrupt A n d
             hlen hnz hnodup
   game_trans using [hreal_eq, hhop1, le_rfl, hhop3, hhop4]
-
-private theorem exists_pow_le_mul_two_pow (deg : ℕ) : ∃ K : ℕ, ∀ L : ℕ, L ^ deg ≤ K * 2 ^ L := by
-  have ht : Filter.Tendsto (fun L : ℕ => (L : ℝ) ^ deg / (2 : ℝ) ^ L) Filter.atTop (nhds 0) := by
-    simpa using tendsto_pow_const_div_const_pow_of_one_lt deg (by norm_num : (1 : ℝ) < 2)
-  obtain ⟨L₀, hL₀⟩ := Filter.eventually_atTop.mp (ht.eventually (gt_mem_nhds one_pos))
-  refine ⟨max 1 (L₀ ^ deg), fun L => ?_⟩
-  by_cases hL : L₀ ≤ L
-  · have hnat : L ^ deg ≤ 2 ^ L := by
-      exact_mod_cast (div_le_one (by positivity)).mp (hL₀ L hL).le
-    exact hnat.trans (Nat.le_mul_of_pos_left _ (lt_of_lt_of_le one_pos (le_max_left _ _)))
-  · exact ((Nat.pow_le_pow_left (Nat.le_of_not_ge hL) deg).trans (le_max_right 1 _)).trans
-      (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos L))
 
 private theorem exists_query_poly_bound {parties corrupt : F.Desc → List ℕ}
     (hparties : ComputableInPolyTime parties F.encDesc (encList encNat))
@@ -1328,95 +1290,38 @@ theorem DDH.indistinguishable_thresholdPRFWord {setup : ℕ → PMF F.Desc} (hDD
       ThresholdPRFWordAdversary.IsOraclePPT := by
   intro A hA
   obtain ⟨C, deg, hQ⟩ := exists_query_poly_bound F hparties hcorrupt hA
-  obtain ⟨K, hK⟩ := exists_pow_le_mul_two_pow deg
+  obtain ⟨K, hK⟩ :=
+    (show PolynomiallyBounded (fun L : ℕ => (L + 1) ^ deg) by fun_prop).exists_le_mul_two_pow
   have hD := hDDH _ (isPPT_thresholdPRFToDDHWord F hparties hcorrupt hA)
   have hinv := hDDH.negligible_expected_inv_order
-  let ε (n : ℕ) : ℝ≥0 := ((4 * C * K * (n + 1) ^ deg : ℕ) : ℝ≥0) / 2 ^ n
+  let ε (n : ℕ) : ℝ≥0 := ((2 * C * K * (n + 1) ^ deg : ℕ) : ℝ≥0) / 2 ^ n
   have hε_bound (n : ℕ) (d : F.Desc) :
       (2 * ((C * (n + (F.encDesc d).length + 1) ^ deg : ℕ) : ℝ≥0)) /
         2 ^ (n + (F.encDesc d).length) ≤ ε n := by
     set L := (F.encDesc d).length
     have hnum : 2 * (C * (n + L + 1) ^ deg) * 2 ^ n ≤
-        4 * C * K * (n + 1) ^ deg * (2 ^ n * 2 ^ L) := by
+        2 * C * K * (n + 1) ^ deg * (2 ^ n * 2 ^ L) := by
       have hprod : (n + L + 1) ^ deg ≤ (n + 1) ^ deg * (L + 1) ^ deg := by
         rw [← Nat.mul_pow]
         exact Nat.pow_le_pow_left (by nlinarith) deg
-      have hL : (L + 1) ^ deg ≤ 2 * K * 2 ^ L := by
-        simpa [pow_succ', mul_left_comm, mul_assoc, mul_comm] using hK (L + 1)
+      have hL := hK L
       calc 2 * (C * (n + L + 1) ^ deg) * 2 ^ n
-          ≤ 2 * (C * ((n + 1) ^ deg * (2 * K * 2 ^ L))) * 2 ^ n := by
-            have hstep : (n + L + 1) ^ deg ≤ (n + 1) ^ deg * (2 * K * 2 ^ L) :=
+          ≤ 2 * (C * ((n + 1) ^ deg * (K * 2 ^ L))) * 2 ^ n := by
+            have hstep : (n + L + 1) ^ deg ≤ (n + 1) ^ deg * (K * 2 ^ L) :=
               hprod.trans (by gcongr)
             gcongr
-        _ = 4 * C * K * (n + 1) ^ deg * (2 ^ n * 2 ^ L) := by ring
+        _ = 2 * C * K * (n + 1) ^ deg * (2 ^ n * 2 ^ L) := by ring
     rw [pow_add, div_le_iff₀ (by positivity), div_mul_eq_mul_div, le_div_iff₀ (by positivity)]
     exact_mod_cast hnum
   have hε_neg : Negligible ε := by
     simpa only [ε, div_eq_mul_inv, one_div, one_mul] using
       negligible_one_div_two_pow.polynomiallyBounded_mul
-        (show PolynomiallyBounded (fun n => 4 * C * K * (n + 1) ^ deg) by fun_prop)
+        (show PolynomiallyBounded (fun n => 2 * C * K * (n + 1) ^ deg) by fun_prop)
   negligible using fun n =>
     advantage_thresholdPRFWordRealGame_idealGame_le F setup parties threshold corrupt A n
       (fun d => C * (n + (F.encDesc d).length + 1) ^ deg) (ε n) (hvalid n)
       (fun d _ => hQ n d) (fun d _ => hε_bound n d)
 
 end SecurityProof
-
-/-! ### Checked boundary and non-vacuity witnesses -/
-
-/-- Boundary check on `decodePartialQuery`: accepts canonical `encProd encNat encBits (i, x)` for
-`i ∈ parties`, rejects `i ∉ parties`, and rejects malformed payloads (`[]` and non-canonical
-trailing-zero encodings). -/
-private example :
-    decodePartialQuery [1, 2, 3] (encProd encNat encBits (2, [true, false])) =
-      some (2, [true, false]) ∧
-    decodePartialQuery [1, 2, 3] (encProd encNat encBits (4, [true, false])) = none ∧
-    decodePartialQuery [1, 2, 3] [] = none ∧
-    decodePartialQuery [1, 2, 3] (delimit [false, false] ++ [true]) = none := by
-  decide
-
-/-- Non-vacuity witness for the admitted class `ThresholdPRFWordAdversary.IsOraclePPT`: a concrete
-input-reading adversary that forwards its setup word to `.hash`, issues a `.partialEval` query
-with party node `1`, truncating replies to `F.elemLenBound inp.groupParameters`, and compares the
-two replies. -/
-private example (F : PrimeOrderGroupFamily) :
-    let A : ThresholdPRFWordAdversary F := fun inp => do
-      let cap := F.elemLenBound inp.groupParameters
-      let tag := encNat (inp.corruptShares.headD 0)
-      let h ← List.take cap <$> ProbOracleComp.query (.hash, tag)
-      let p ← List.take cap <$> ProbOracleComp.query (.partialEval, encProd encNat encBits (1, tag))
-      return decide (h == p && !inp.verificationKeys.isEmpty)
-    A.IsOraclePPT := by
-  intro A
-  unfold ThresholdPRFWordAdversary.IsOraclePPT A
-  have htag : ComputableInPolyTime
-      (fun inp : ThresholdPRFWordInput F => encNat (inp.corruptShares.headD 0))
-      (encThresholdPRFWordInput F) encBits :=
-    ComputableInPolyTime.encoding_comp (by realize_ppt)
-  have hcap : ComputableInPolyTime
-      (fun inp : ThresholdPRFWordInput F => F.elemLenBound inp.groupParameters)
-      (encThresholdPRFWordInput F) encUnary :=
-    PrimeOrderGroupFamily.computableInPolyTime_elemLenBound (F := F) (by fun_prop)
-  have hreq2 : ComputableInPolyTime
-      (fun inp : ThresholdPRFWordInput F =>
-        encProd encNat encBits (1, encNat (inp.corruptShares.headD 0)))
-      (encThresholdPRFWordInput F) encBits :=
-    ComputableInPolyTime.encoding_comp ((ComputableInPolyTime.const 1).prod htag)
-  have hq1 := IsOraclePPTOn.query_take ThresholdPRFOp.hash htag hcap
-  have hq2 := IsOraclePPTOn.query_take ThresholdPRFOp.partialEval
-    (hreq2.comp (ComputableInPolyTime.fst (encThresholdPRFWordInput F) encBits))
-    (hcap.comp (ComputableInPolyTime.fst (encThresholdPRFWordInput F) encBits))
-  let second (inp : ThresholdPRFWordInput F) (h : List Bool) :
-      FunctionOracleComp ThresholdPRFOp Bool :=
-    (fun r => decide (h == r && !inp.verificationKeys.isEmpty)) <$>
-      (List.take (F.elemLenBound inp.groupParameters) <$>
-        ProbOracleComp.query (ThresholdPRFOp.partialEval,
-          encProd encNat encBits (1, encNat (inp.corruptShares.headD 0))))
-  have hstep2 : IsOraclePPTOn (encProd (encThresholdPRFWordInput F) encBits) encBool
-      (fun pair => second pair.1 pair.2) :=
-    (hq2.map_with (f := fun p r => decide (p.2 == r && !p.1.verificationKeys.isEmpty))
-      (by realize_ppt)).congr fun ⟨_, _⟩ _ _ _ => rfl
-  exact (hq1.bind_with (second := second) hstep2).congr fun inp _ _ _ => by
-    simp [second, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map]
 
 end Cslib.Crypto.Protocols.ThresholdPRF

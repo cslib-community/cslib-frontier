@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann, Abdulrahman Diaa
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
 import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Linear
 import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.ThresholdFormula
@@ -19,6 +20,7 @@ import CslibFrontier.Init
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontierTests.Crypto.Pairing
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Data.ZMod.Basic
@@ -352,9 +354,12 @@ Non-vacuity witnesses for `Cslib.Crypto.Protocols.ThresholdPRF`:
 
 1. **Chaum–Pedersen verified combination:** robust reconstruction against an arbitrary deviating
    share via `combine_eq_eval_of_verified_forks` over `(2, 3)` `ZMod 7` Shamir parameters.
-2. **Asymptotic word-level threshold DDH-PRF non-vacuity:** combination correctness
-   `thresholdPRF_combine_honest` and asymptotic `DDH.indistinguishable_thresholdPRFWord`
-   instantiation for a `(2, 3)` schedule (`parties = [1, 2, 3]`, `threshold = 1`, `corrupt = [1]`).
+2. **Asymptotic word-level threshold DDH-PRF external `module` usability & non-vacuity:**
+   concrete Schnorr-group `(23, 11, 2)` combination correctness `thresholdPRF_combine_honest`,
+   `decodePartialQuery` boundary checks (canonical, out-of-party, empty, and malformed inputs),
+   concrete input-reading `ThresholdPRFWordAdversary.IsOraclePPT` witness, game unfolding checks
+   (`thresholdPRFWordRealGame` / `thresholdPRFWordIdealGame`), and
+   `DDH.indistinguishable_thresholdPRFWord` instantiation for `(2, 3)`.
 -/
 
 section
@@ -432,6 +437,81 @@ example :
       k • h := by
   intro d k r h
   exact thresholdPRF_combine_honest schnorrGroups d k r h (by decide) (by decide)
+
+/-- External `module` boundary check on `decodePartialQuery` and `decodePartialQuery_eq_some_iff`:
+accepts canonical `encProd encNat encBits (i, x)` for `i ∈ parties`, rejects `i ∉ parties`, and
+rejects malformed payloads (`[]` and non-canonical trailing-zero encodings). -/
+example :
+    decodePartialQuery [1, 2, 3]
+        (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encNat Turing.MultiTapeTM.encBits
+          (2, [true, false])) = some (2, [true, false]) ∧
+    decodePartialQuery [1, 2, 3]
+        (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encNat Turing.MultiTapeTM.encBits
+          (4, [true, false])) = none ∧
+    decodePartialQuery [1, 2, 3] [] = none ∧
+    decodePartialQuery [1, 2, 3] (Turing.MultiTapeTM.delimit [false, false] ++ [true]) = none := by
+  decide
+
+/-- External `module` usability witness for `ThresholdPRFWordAdversary.IsOraclePPT`: a concrete
+input-reading adversary that queries `.hash` and `.partialEval` (truncating replies to
+`F.elemLenBound inp.groupParameters`) and compares the two replies. -/
+example (F : PrimeOrderGroupFamily) :
+    let A : ThresholdPRFWordAdversary F := fun inp => do
+      let cap := F.elemLenBound inp.groupParameters
+      let tag := Turing.MultiTapeTM.encNat (inp.corruptShares.headD 0)
+      let h ← List.take cap <$> Cslib.ProbOracleComp.query (.hash, tag)
+      let p ← List.take cap <$> Cslib.ProbOracleComp.query (.partialEval,
+        Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encNat Turing.MultiTapeTM.encBits (1, tag))
+      return decide (h == p && !inp.verificationKeys.isEmpty)
+    A.IsOraclePPT := by
+  intro A
+  unfold ThresholdPRFWordAdversary.IsOraclePPT A
+  have htag : Turing.MultiTapeTM.ComputableInPolyTime
+      (fun inp : ThresholdPRFWordInput F => Turing.MultiTapeTM.encNat (inp.corruptShares.headD 0))
+      (encThresholdPRFWordInput F) Turing.MultiTapeTM.encBits :=
+    Turing.MultiTapeTM.ComputableInPolyTime.encoding_comp (by realize_ppt)
+  have hcap : Turing.MultiTapeTM.ComputableInPolyTime
+      (fun inp : ThresholdPRFWordInput F => F.elemLenBound inp.groupParameters)
+      (encThresholdPRFWordInput F) Turing.MultiTapeTM.encUnary :=
+    PrimeOrderGroupFamily.computableInPolyTime_elemLenBound (F := F) (by fun_prop)
+  have hreq2 : Turing.MultiTapeTM.ComputableInPolyTime
+      (fun inp : ThresholdPRFWordInput F =>
+        Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encNat Turing.MultiTapeTM.encBits
+          (1, Turing.MultiTapeTM.encNat (inp.corruptShares.headD 0)))
+      (encThresholdPRFWordInput F) Turing.MultiTapeTM.encBits :=
+    Turing.MultiTapeTM.ComputableInPolyTime.encoding_comp
+      ((Turing.MultiTapeTM.ComputableInPolyTime.const 1).prod htag)
+  have hq1 := IsOraclePPTOn.query_take ThresholdPRFOp.hash htag hcap
+  have hq2 := IsOraclePPTOn.query_take ThresholdPRFOp.partialEval
+    (hreq2.comp (Turing.MultiTapeTM.ComputableInPolyTime.fst
+      (encThresholdPRFWordInput F) Turing.MultiTapeTM.encBits))
+    (hcap.comp (Turing.MultiTapeTM.ComputableInPolyTime.fst
+      (encThresholdPRFWordInput F) Turing.MultiTapeTM.encBits))
+  let second (inp : ThresholdPRFWordInput F) (h : List Bool) :
+      FunctionOracleComp ThresholdPRFOp Bool :=
+    (fun r => decide (h == r && !inp.verificationKeys.isEmpty)) <$>
+      (List.take (F.elemLenBound inp.groupParameters) <$>
+        Cslib.ProbOracleComp.query (ThresholdPRFOp.partialEval,
+          Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encNat Turing.MultiTapeTM.encBits
+            (1, Turing.MultiTapeTM.encNat (inp.corruptShares.headD 0))))
+  have hstep2 : IsOraclePPTOn
+      (Turing.MultiTapeTM.encProd (encThresholdPRFWordInput F) Turing.MultiTapeTM.encBits)
+      Turing.MultiTapeTM.encBool (fun pair => second pair.1 pair.2) :=
+    (hq2.map_with (f := fun p r => decide (p.2 == r && !p.1.verificationKeys.isEmpty))
+      (by realize_ppt)).congr fun ⟨_, _⟩ _ _ _ => rfl
+  exact (hq1.bind_with (second := second) hstep2).congr fun inp _ _ _ => by
+    simp [second, Cslib.ProbOracleComp.runWith_bind, Cslib.ProbOracleComp.runWith_map]
+
+/-- External `module` unfolding check on `thresholdPRFWordRealGame` and
+`thresholdPRFWordIdealGame`: both games evaluate to `PMF.pure true` on the constant-`true`
+adversary. -/
+example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
+    (parties corrupt : F.Desc → List ℕ) (threshold : F.Desc → ℕ) (n : ℕ) :
+    thresholdPRFWordRealGame F setup parties threshold corrupt (fun _ => pure true) n =
+        PMF.pure true ∧
+      thresholdPRFWordIdealGame F setup parties threshold corrupt (fun _ => pure true) n =
+        PMF.pure true := by
+  simp [thresholdPRFWordRealGame, thresholdPRFWordIdealGame, Cslib.ProbOracleComp.runWith_pure]
 
 end CslibFrontierTests.Crypto.Protocols.ThresholdPRF
 
