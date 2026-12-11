@@ -176,7 +176,7 @@ theorem natCard_le_indepNum_strongProd_compl [Finite V] :
 theorem indepNum_strongPow_zero : (G.strongPow 0).indepNum = 1 :=
   le_antisymm (by simpa using (G.strongPow 0).indepNum_le_natCard) one_le_indepNum
 
-theorem indepNum_strongPow_one [Finite V] : (G.strongPow 1).indepNum = G.indepNum :=
+theorem indepNum_strongPow_one : (G.strongPow 1).indepNum = G.indepNum :=
   G.strongPowOneIso.indepNum_eq
 
 /-- The independence numbers of the strong powers are supermultiplicative. -/

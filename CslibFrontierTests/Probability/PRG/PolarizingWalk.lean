@@ -8,7 +8,6 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Probability.PRG.PolarizingWalk
-import Mathlib.Algebra.BigOperators.Expect
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.FinCases
 
@@ -54,8 +53,9 @@ example :
     Fools ((PMF.uniformOfFintype (Fin 100 → BitString 1)).map
       (polarizingWalk (1 / (2 * (1 : ℝ))) (fun _ x => x))) (1 / 2)
       (fun x : BitString 1 => signVal (x 0)) := by
-  apply fools_polarizingWalk_of_isSmallBias (n := 1) (m := 100) (σ := BitString 1) (B := 1)
-    (t := 1) (ε := 1 / 2) (γ := 0) (fun x => by simp) le_rfl (by norm_num)
+  apply fools_polarizingWalk_of_isSmallBias (n := 1) (m := 100) le_rfl (by decide)
+    (σ := BitString 1) (B := 1) (t := 1) (ε := 1 / 2) (γ := 0) (fun x => by simp) le_rfl
+    (by norm_num)
   · norm_num
     have hlog4 : Real.log (4 : ℝ) = 2 * Real.log 2 := by
       rw [show (4 : ℝ) = (2 : ℝ) ^ (2 : ℕ) by norm_num, Real.log_pow]
