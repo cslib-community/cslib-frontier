@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Matthew Doty, Nick L. Leppelmeier. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Matthew Doty, Nick L. Leppelmeier
 -/
 
 module
@@ -17,7 +17,7 @@ import Mathlib.Tactic.Ring
 # Relative smoothness and O(1/T) mirror descent convergence
 
 Proves the **no-Lipschitz Bregman mirror descent** convergence rate for convex objectives that are
-`L`-smooth relative to a Bregman generator `(ψ, gradψ)` ([BirnbaumDevanurXiao2011], Section 3;
+`L`-smooth relative to a Bregman generator `(ψ, gradψ)` ([BirnbaumDevanurXiao2011];
 [BauschkeBolteTeboulle2017]):
 
   `f y ≤ f x + ⟪gradf x, y - x⟫ + L * bregmanDiv ψ gradψ y x`.
@@ -27,7 +27,8 @@ When the mirror descent step `IsOMDStep K gradψ η (gradf x) x x'` uses step si
 * **Per-step objective monotonicity** (`bregman_relative_smooth_mono_step`):
   `f (x (t + 1)) ≤ f (x t)`.
 * **Three-point optimality progress** (`bregman_relative_smooth_step_le`):
-  `η * (f (x (t + 1)) - f u) ≤ bregmanDiv ψ gradψ u (x t) - bregmanDiv ψ gradψ u (x (t + 1))`.
+  `η * (f (x (t + 1)) - f u) ≤`
+  `bregmanDiv ψ gradψ u (x t) - bregmanDiv ψ gradψ u (x (t + 1))`.
 * **`O(1/T)` last-iterate convergence** (`bregman_relative_smooth_convergence_le`,
   `bregman_relative_smooth_convergence_le_of_isRelativelySmoothOn`):
   `f (x T) - f u ≤ bregmanDiv ψ gradψ u (x 0) / (T * η)`.
@@ -86,7 +87,8 @@ theorem bregman_relative_smooth_step_le {K : Set E} {ψ : E → ℝ} {gradψ : E
   rw [inner_add_left, real_inner_smul_left, inner_sub_left] at hopt
   have h3 := bregmanDiv_three_point ψ gradψ u x' x
   rw [inner_sub_left] at h3
-  have hlin : η * ⟪gradf x, x' - x⟫ - η * ⟪gradf x, u - x⟫ = -(η * ⟪gradf x, u - x'⟫) := by
+  have hlin :
+      η * ⟪gradf x, x' - x⟫ - η * ⟪gradf x, u - x⟫ = -(η * ⟪gradf x, u - x'⟫) := by
     rw [← mul_sub, ← mul_neg, ← inner_sub_right, ← inner_neg_right]
     congr 2
     abel
@@ -150,7 +152,7 @@ private theorem sum_range_sub_adj (a : ℕ → ℝ) (T : ℕ) :
     ring
 
 /-- **`O(1/T)` last-iterate convergence of Bregman mirror descent under relative smoothness**
-([BirnbaumDevanurXiao2011], Theorem 3; [BauschkeBolteTeboulle2017]):
+([BirnbaumDevanurXiao2011]; [BauschkeBolteTeboulle2017]):
 for any `0 < T`, step size `0 < η` with `η * L ≤ 1`, and comparator `u ∈ K`,
 `f (x T) - f u ≤ bregmanDiv ψ gradψ u (x 0) / (T * η)`. -/
 theorem bregman_relative_smooth_convergence_le {K : Set E} {ψ : E → ℝ} {gradψ : E → E}

@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Matthew Doty, Nick L. Leppelmeier. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Matthew Doty, Nick L. Leppelmeier
 -/
 
 module
@@ -235,8 +235,7 @@ theorem prMarket2x2_convergence_bound {T : ℕ} (hT : 0 < T) :
     rw [FisherMarket.totalBudget_eq_sum, toFisherMarket_budget, Fin.sum_univ_two]
     norm_num [prMarket2x2, unitSupply_budget]
   have hbound := shmyrevObjective_proportionalResponse_uniformBids_le
-    prMarket2x2_nondegenerate.budget_pos prMarket2x2_nondegenerate.buyer_nonsatiated
-    prBidStar_mem_bidPolytope hT
+    prMarket2x2_nondegenerate.buyer_nonsatiated prBidStar_mem_bidPolytope hT
   simpa only [htot, Fintype.card_fin, Nat.cast_ofNat] using hbound
 
 theorem prMarket2x2_convergence_T2 :
@@ -358,5 +357,47 @@ theorem zeroUtilMarket2x2_convergence_bound {T : ℕ} (hT : 0 < T) :
   simpa only [hKL] using hbase
 
 end ZeroUtilityBoundary
+
+section PublicApiEquations
+
+theorem prBidStar_isEquilibrium_direct :
+    prMarket2x2.IsEquilibrium (fun i g => prBidStar i g / shmyrevPrice prBidStar g)
+      (shmyrevPrice prBidStar) :=
+  prBidStar_isShmyrevKKT.isEquilibrium fun _ => by simp [prMarket2x2]
+
+theorem proportionalResponseStep_zeroFallback (g : Fin 2) :
+    proportionalResponseStep prMarket2x2 ![![0, 0], ![1, 0]] 0 g = 0 := by
+  have hZ : ∑ h : Fin 2, prMarket2x2.utility 0 h * (![![0, 0], ![1, 0]] 0 h) /
+      shmyrevPrice ![![0, 0], ![1, 0]] h = 0 := by
+    rw [Fin.sum_univ_two]
+    norm_num
+  rw [proportionalResponseStep_apply_of_sum_eq_zero g hZ]
+  fin_cases g <;> norm_num
+
+theorem public_api_equations_test :
+    toBidSpace prBidStar (0, 0) = 2 ∧
+    ofBidSpace (toBidSpace prBidStar) 0 0 = 2 ∧
+    bidNegEntropy (toBidSpace prBidStar) = 2 * Real.log 2 ∧
+    bidNegEntropyGrad (toBidSpace prBidStar) (0, 0) = Real.log 2 + 1 ∧
+    shmyrevGradEuc prMarket2x2 (toBidSpace prBidStar) (0, 0) =
+      1 + Real.log 2 - Real.log 2 ∧
+    bidKL prBidStar prBidStar = 0 := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [toBidSpace_apply]
+    norm_num [prBidStar]
+  · rw [ofBidSpace_apply, toBidSpace_apply]
+    norm_num [prBidStar]
+  · rw [bidNegEntropy_eq, Fintype.sum_prod_type]
+    simp only [Fin.sum_univ_two, toBidSpace_apply, prBidStar]
+    norm_num [Real.log_one]
+  · rw [bidNegEntropyGrad_apply, toBidSpace_apply]
+    norm_num [prBidStar]
+  · rw [shmyrevGradEuc_apply, ofBidSpace_toBidSpace, shmyrevPrice_prBidStar]
+    norm_num [prPriceStar, prMarket2x2, unitSupply_utility]
+  · rw [bidKL_eq]
+    simp only [Fin.sum_univ_two, prBidStar]
+    norm_num [Real.log_one]
+
+end PublicApiEquations
 
 end CslibFrontierTests.GameTheory.Market.ProportionalResponse
