@@ -29,8 +29,9 @@ both links are #11354 milestone 1 and are not proved here.
 * `Immittance.bodeFanoImpossibleRL` is the series `R–L` load: `2 (f₂ - f₁) L ℓ > R`
   (`Immittance.not_forall_norm_le_of_bodeFanoImpossibleRL`).
 
-Clients (#11354, milestone 4): `Immittance.not_forall_norm_le_fiftyOhm_tenPicofarad` refutes every
-lossless match of `50 Ω ∥ 10 pF` with a `20 dB` return loss over `0–500 MHz`; for contrast, the
+Clients (#11354, milestone 4): `Immittance.not_forall_norm_le_fiftyOhm_tenPicofarad` shows that no
+positive-real rest of the circuit gives `50 Ω ∥ 10 pF` a reflection `|ρ| ≤ 1/10` (a `20 dB` return
+loss) over `0–500 MHz`; for contrast, the
 L-section `Immittance.lSectionAdmittance` (a `25 nH` series inductor in front of the matched
 source, positive real by `Immittance.lSectionAdmittance_positiveReal`) meets `|ρ(iω)| ≤ 1/10` for
 `0 ≤ ω ≤ 8.7 · 10⁸ rad/s` (`Immittance.norm_reflection_lSection_le`), certified by the band check
@@ -191,9 +192,10 @@ private example : bodeFanoImpossible 50 (1 / 10 ^ 11) 0 (4 * 10 ^ 8) 10 (23 / 10
 
 /-! ### Clients (#11354, milestone 4) -/
 
-/-- **No lossless match of `50 Ω ∥ 10 pF` with a `20 dB` return loss over `0–500 MHz`.** For
-every positive-real admittance `Y'` of the rest of the circuit (a lossless matching network in
-front of a resistive source), `|ρ(i 2πf)| > 1/10` somewhere in the band. -/
+/-- **`50 Ω ∥ 10 pF` cannot keep `|ρ| ≤ 1/10` (`20 dB` return loss) over `0–500 MHz`.** For
+every positive-real admittance `Y'` of the rest of the circuit (meant: a lossless matching network
+in front of a resistive source, a link not proved here), `|ρ(i 2πf)| > 1/10` somewhere in the
+band. -/
 theorem not_forall_norm_le_fiftyOhm_tenPicofarad {Y : Immittance} (hY : Y.PositiveReal) :
     ¬ ∀ f ∈ Icc (0 : ℝ) (5 * 10 ^ 8), ‖((50 : ℝ) - ((((2 * π * f : ℝ) : ℂ) * I) * (1 / 10 ^ 11 : ℝ)
       + Y.eval (((2 * π * f : ℝ) : ℂ) * I))⁻¹) / ((50 : ℝ) + ((((2 * π * f : ℝ) : ℂ) * I)
@@ -219,9 +221,12 @@ private theorem lSection_eval (s : ℂ) :
 theorem lSectionAdmittance_positiveReal : lSectionAdmittance.PositiveReal := fun s hs => by
   have hre : 0 < (50 + 25 / 10 ^ 9 * s).re := by
     rw [show (50 + 25 / 10 ^ 9 * s : ℂ) = ((50 : ℝ) : ℂ) + ((25 / 10 ^ 9 : ℝ) : ℂ) * s by
-      push_cast; ring, Complex.add_re, Complex.re_ofReal_mul, Complex.ofReal_re]
+      push_cast
+      ring, Complex.add_re, Complex.re_ofReal_mul, Complex.ofReal_re]
     positivity
-  refine ⟨by rw [aeval_lSection_den]; exact fun h => by simp [h] at hre, ?_⟩
+  refine ⟨fun h => by
+    rw [aeval_lSection_den] at h
+    simp [h] at hre, ?_⟩
   rw [lSection_eval, one_div, Complex.inv_re]
   exact div_nonneg hre.le (Complex.normSq_nonneg _)
 
@@ -244,17 +249,25 @@ private theorem reflection_lSection {R C s : ℂ} (hR : R ≠ 0) (hd : R + R ^ 2
   set d := R + R ^ 2 * C * s
   set e := s * C * d + 1
   have hy : (s * C + 1 / d)⁻¹ = d / e := by
-    rw [show s * C + 1 / d = e / d by simp only [e]; field_simp, inv_div]
+    rw [show s * C + 1 / d = e / d by
+      simp only [e]
+      field_simp, inv_div]
   rw [hy, show R - d / e = (R * e - d) / e by field_simp,
     show R + d / e = (R * e + d) / e by field_simp, div_div_div_cancel_right₀ he,
-    show R * e - d = R * (s * R * C) ^ 2 by simp only [e, d]; ring,
-    show R * e + d = R * (2 + 2 * (s * R * C) + (s * R * C) ^ 2) by simp only [e, d]; ring,
+    show R * e - d = R * (s * R * C) ^ 2 by
+      simp only [e, d]
+      ring,
+    show R * e + d = R * (2 + 2 * (s * R * C) + (s * R * C) ^ 2) by
+      simp only [e, d]
+      ring,
     mul_div_mul_left _ _ hR]
 
 private theorem lSection_den_ne_zero {R C ω : ℝ} (hR : 0 < R) :
     (R : ℂ) + (R : ℂ) ^ 2 * (C : ℂ) * ((ω : ℂ) * I) ≠ 0 := fun h => by
   rw [show (R : ℂ) + (R : ℂ) ^ 2 * (C : ℂ) * ((ω : ℂ) * I) = (R : ℂ) + ((R ^ 2 * C * ω : ℝ) : ℂ) * I
-    by push_cast; ring] at h
+    by
+      push_cast
+      ring] at h
   have := congrArg Complex.re h
   simp only [Complex.add_re, Complex.ofReal_re, Complex.re_ofReal_mul, Complex.I_re, mul_zero,
     add_zero, Complex.zero_re] at this
@@ -264,7 +277,10 @@ private theorem lSection_e_ne_zero {R C ω : ℝ} (hR : 0 < R) (hC : 0 < C) :
     (ω : ℂ) * I * (C : ℂ) * ((R : ℂ) + (R : ℂ) ^ 2 * (C : ℂ) * ((ω : ℂ) * I)) + 1 ≠ 0 := fun h => by
   rw [show (ω : ℂ) * I * (C : ℂ) * ((R : ℂ) + (R : ℂ) ^ 2 * (C : ℂ) * ((ω : ℂ) * I)) + 1
     = ((1 - R ^ 2 * C ^ 2 * ω ^ 2 : ℝ) : ℂ) + ((R * C * ω : ℝ) : ℂ) * I by
-      push_cast; ring_nf; rw [Complex.I_sq]; ring] at h
+      push_cast
+      ring_nf
+      rw [Complex.I_sq]
+      ring] at h
   have h1 := congrArg Complex.re h
   have h2 := congrArg Complex.im h
   simp only [Complex.add_re, Complex.add_im, Complex.ofReal_re, Complex.ofReal_im,
