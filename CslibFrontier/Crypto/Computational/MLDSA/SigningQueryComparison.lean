@@ -141,7 +141,9 @@ theorem addressTest_law (C : QuantumSigningForger) (accept : Option (Address C) 
   decide (G.queryTable C.addressBits C.responseBytes addr ≠
     H.queryTable C.addressBits C.responseBytes addr)
 
-noncomputable def detector (C : QuantumSigningForger) (G H : Xofs)
+/-- Coherent readout test detecting whether a query hits a changed table entry
+    between `G` and `H`. -/
+@[expose] noncomputable def detector (C : QuantumSigningForger) (G H : Xofs)
     (found : Bool) : ReadoutTest C :=
   addressTest C (fun a => a.any (changed C G H)) found
 
