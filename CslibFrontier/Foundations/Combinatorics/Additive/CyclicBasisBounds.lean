@@ -114,7 +114,7 @@ public theorem exists_basis (k : ℕ) (hk : 0 < k) :
       (d - C) ^ k ≤ 16 * k * (Nat.log 2 k + 2) * k.factorial * n ∧
       ∃ A : Finset (ZMod n), A.card ≤ d ∧ ∀ z, z ∈ k • A := by
   obtain ⟨r, m, t, hm, hchoose, ht, hratio⟩ := exists_parameters k hk
-  haveI : NeZero m := ⟨hm.ne'⟩
+  have : NeZero m := ⟨hm.ne'⟩
   obtain ⟨a, ha⟩ := exists_labels (G := ZMod m) (r := r) (k := k - 1) (t := t)
     (by rwa [ZMod.card]) (by rwa [ZMod.card])
   rw [Nat.sub_add_cancel hk] at ha

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.Algebra.Group.Pointwise.Finset.Basic
+import Mathlib.Algebra.Group.Pointwise.Set.BigOperators
 import Mathlib.Data.Nat.Factorial.Basic
 import Mathlib.Data.Int.Interval
 import Mathlib.Data.Fintype.Powerset
@@ -207,7 +208,7 @@ private theorem simultaneous_box (r k : ℕ) :
   let B := univ.sup fun s : Finset (Fin r) => s.sup fun i => ∑ j ∈ s, (b s j i).natAbs
   refine ⟨B, ?_⟩
   intro q hq hcop
-  haveI : NeZero q := ⟨by omega⟩
+  have : NeZero q := ⟨by omega⟩
   let c := fun i => ((q + a i : ℕ) : ZMod (q ^ k))⁻¹
   have hc (i) : (q + (a i : ZMod (q ^ k))) * c i = 1 := by
     rw [← Nat.cast_add]
@@ -220,27 +221,17 @@ private theorem simultaneous_box (r k : ℕ) :
   have h1 := hw s hs q c hc
   have hB (i) (hi : i ∈ s) : ∑ j ∈ s, |b s j i| ≤ (B : ℤ) := by
     simp only [← Int.natCast_natAbs, ← Nat.cast_sum, Nat.cast_le]
-    exact le_sup_of_le (mem_univ s) (le_sup hi)
+    exact le_sup_of_le (mem_univ s)
+      (le_sup (f := fun i => ∑ j ∈ s, (b s j i).natAbs) hi)
   have hrel (j) (hj : j ∈ s) : (q : ZMod (q ^ k)) * c j =
       ∑ i ∈ s, (b s j i : ZMod (q ^ k)) * c i := by
     simp only [b, Int.cast_sub, apply_ite (Int.cast (R := ZMod (q ^ k))), Int.cast_zero,
-      Int.cast_natCast, sub_mul, ite_mul, zero_mul, sum_sub_distrib, h1, sum_ite_eq, if_pos hj]
+      Int.cast_natCast, sub_mul, ite_mul, zero_mul, sum_sub_distrib, h1, sum_ite_eq, ite_eq_left hj]
     exact eq_sub_of_add_eq (by rw [← add_mul, hc])
   obtain ⟨y, hy, he⟩ := reduce_coefficients s c (b s) hq hB hrel (fun i => z.val * w s i)
   refine ⟨y, hy, he.trans ?_⟩
   simp only [Int.cast_mul, Int.cast_natCast, ZMod.natCast_zmod_val, mul_assoc, ← mul_sum, h1,
     mul_one]
-
-/-- Add one member of `A` per index. Distinct indices can have identical values. -/
-private theorem sum_mem_card_smul {ι G : Type*} [AddCommMonoid G] [DecidableEq G]
-    (s : Finset ι) (f : ι → G) (A : Finset G) (hf : ∀ i ∈ s, f i ∈ A) :
-    ∑ i ∈ s, f i ∈ s.card • A := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp
-  | @insert i s hi ih =>
-    rw [sum_insert hi, card_insert_of_notMem hi, succ_nsmul, add_comm]
-    exact add_mem_add (ih fun j hj => hf j (mem_insert_of_mem hj)) (hf i (mem_insert_self ..))
 
 /-- Lift the labels through the Chinese remainder equivalence. The second coordinate of
 the selected summands can be adjusted without changing their labels. -/
@@ -268,10 +259,9 @@ private theorem lift_box {m r k q B : ℕ} (hcop : Nat.Coprime m q)
     apply Prod.ext
     · simpa only [Prod.fst_sum, f, RingEquiv.apply_symm_apply] using h₁
     · simpa only [Prod.snd_sum, f, RingEquiv.apply_symm_apply] using h₂
-  have hmem := sum_mem_card_smul s (fun i => f (i, y i)) (box.image f)
+  have hmem := Set.finsetSum_mem_finsetSum s (fun _ => ↑(box.image f)) (fun i => f (i, y i))
     (fun i hi => mem_image_of_mem f (mem_product.mpr ⟨mem_univ i, mem_Ico.mpr (hy i hi)⟩))
-  rw [hs, he] at hmem
-  exact hmem
+  simpa only [sum_const, ← coe_nsmul, mem_coe, hs, he] using hmem
 
 /-- Choose the cyclic modulus parameter in a fixed arithmetic progression. The gap in
 the degree budget is independent of `d`. -/
