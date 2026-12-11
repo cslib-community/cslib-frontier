@@ -8,11 +8,13 @@ module
 
 public import CslibFrontier.Foundations.Data.MvPolynomial.LastVariable
 public import CslibFrontier.Foundations.Data.MvPolynomial.TruncateTotalDegree
+public import Mathlib.Algebra.CharP.Defs
+public import Mathlib.Algebra.MvPolynomial.PDeriv
 public import Mathlib.Algebra.Polynomial.HasseDeriv
-public import Mathlib.RingTheory.Localization.FractionRing
+public import Mathlib.RingTheory.MvPowerSeries.Rename
 public import Mathlib.RingTheory.MvPowerSeries.Trunc
-public import CslibFrontier.Foundations.RingTheory.PowerSeries.ImplicitRootSeries
 
+import CslibFrontier.Foundations.RingTheory.PowerSeries.ImplicitRootSeries
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -33,11 +35,8 @@ arbitrary multivariate formal power series `φ ∈ F⟦x_1, …, x_n⟧` via hom
 
 * `Cslib.RingTheory.PowerSeries.polyHasseDerivLast_one`: the first Hasse derivative coincides with
   `MvPolynomial.pderiv (Fin.last n)`.
-* `Cslib.RingTheory.PowerSeries.totalDegree_polyHasseDerivLast_le`,
-  `Cslib.RingTheory.PowerSeries.totalDegree_coeff_lastVariableEquiv_le`: total-degree bounds for
-  Hasse derivatives and last-variable coefficients.
-* `Cslib.RingTheory.PowerSeries.map_truncTotal`: commuting `MvPolynomial.map` with
-  `MvPowerSeries.truncTotal`.
+* `Cslib.RingTheory.PowerSeries.totalDegree_polyHasseDerivLast_le`: total-degree bound
+  `(polyHasseDerivLast q P).totalDegree ≤ P.totalDegree - q`.
 * `Cslib.RingTheory.PowerSeries.truncTotal_implicit_root_eq_sum`: degree-$\le d$ truncation formula
   for multivariate simple implicit power-series roots over an arbitrary field.
 * `Cslib.RingTheory.PowerSeries.truncTotal_implicit_root_charP_eq_sum`: positive-characteristic
@@ -542,30 +541,6 @@ theorem lastVariableEquiv_polyHasseDerivLast {R : Type*} [CommSemiring R] {n : �
       Polynomial.hasseDeriv j (lastVariableEquiv R n P) :=
   (lastVariableEquiv R n).apply_symm_apply _
 
-/-- The first Hasse derivative in the last variable coincides with `MvPolynomial.pderiv`. -/
-theorem polyHasseDerivLast_one {R : Type*} [CommSemiring R] {n : ℕ}
-    (P : MvPolynomial (Fin (n + 1)) R) :
-    polyHasseDerivLast 1 P = MvPolynomial.pderiv (Fin.last n) P := by
-  apply (lastVariableEquiv R n).injective
-  rw [polyHasseDerivLast, AlgEquiv.apply_symm_apply, Polynomial.hasseDeriv_one]
-  induction P using MvPolynomial.induction_on with
-  | C a => simp
-  | add p q hp hq => simp [map_add, hp, hq]
-  | mul_X p i ih =>
-    refine Fin.lastCases ?_ (fun k => ?_) i
-    · rw [Derivation.leibniz, MvPolynomial.pderiv_X_self, smul_eq_mul, smul_eq_mul, mul_one,
-        map_add (lastVariableEquiv R n), map_mul (lastVariableEquiv R n),
-        map_mul (lastVariableEquiv R n), lastVariableEquiv_X_last, ← ih,
-        Polynomial.derivative_mul, Polynomial.derivative_X, mul_one, mul_comm Polynomial.X,
-        add_comm]
-    · have hk0 : MvPolynomial.pderiv (Fin.last n) (MvPolynomial.X k.castSucc :
-          MvPolynomial (Fin (n + 1)) R) = 0 := by
-        rw [MvPolynomial.pderiv_X, Pi.single_eq_of_ne (Fin.castSucc_ne_last k)]
-      rw [Derivation.leibniz, hk0, smul_eq_mul, smul_eq_mul, mul_zero, zero_add,
-        map_mul (lastVariableEquiv R n), map_mul (lastVariableEquiv R n),
-        lastVariableEquiv_X_castSucc, ← ih,
-        Polynomial.derivative_mul, Polynomial.derivative_C, mul_zero, add_zero, mul_comm]
-
 private theorem coeff_lastVariableEquiv_eq_mvCoeffLast {R : Type*} [CommSemiring R] {n : ℕ}
     (P : MvPolynomial (Fin (n + 1)) R) (b : ℕ) :
     (((lastVariableEquiv R n P).coeff b : MvPolynomial (Fin n) R) : MvPowerSeries (Fin n) R) =
@@ -625,117 +600,49 @@ private theorem coeff_lastVariableEquiv_eq_mvCoeffLast {R : Type*} [CommSemiring
         · simp [hne, Fin.castSucc_inj.not.mpr hne]
       · rw [ite_eq_right h1, ite_eq_right (mt hcond.mp h1)]
 
+private theorem coeff_polyHasseDerivLast {K : Type*} [CommSemiring K] {n : ℕ}
+    (q : ℕ) (P : MvPolynomial (Fin (n + 1)) K) (e : Fin (n + 1) →₀ ℕ) :
+    (polyHasseDerivLast q P).coeff e =
+      ((e (Fin.last n) + q).choose q : K) * P.coeff (e + Finsupp.single (Fin.last n) q) := by
+  let d : Fin n →₀ ℕ := Finsupp.equivFunOnFinite.symm fun k => e k.castSucc
+  have he : e = snocIdx d (e (Fin.last n)) := by
+    ext i
+    refine Fin.lastCases (by simp [snocIdx]) (fun k => by simp [d, snocIdx]) i
+  have heq : e + Finsupp.single (Fin.last n) q = snocIdx d (e (Fin.last n) + q) := by
+    ext i
+    refine Fin.lastCases (by simp [snocIdx])
+      (fun k => by simp [d, snocIdx, Fin.castSucc_ne_last]) i
+  have h1 := congrArg (MvPowerSeries.coeff d)
+    (coeff_lastVariableEquiv_eq_mvCoeffLast (polyHasseDerivLast q P) (e (Fin.last n)))
+  have h2 := congrArg (MvPowerSeries.coeff d)
+    (coeff_lastVariableEquiv_eq_mvCoeffLast P (e (Fin.last n) + q))
+  rw [lastVariableEquiv_polyHasseDerivLast, Polynomial.hasseDeriv_coeff, MvPolynomial.coeff_coe,
+    coeff_mvCoeffLast, MvPolynomial.coeff_coe, ← he, ← MvPolynomial.C_eq_natCast,
+    MvPolynomial.coeff_C_mul] at h1
+  rw [MvPolynomial.coeff_coe, coeff_mvCoeffLast, MvPolynomial.coeff_coe, ← heq] at h2
+  rw [← h1, h2]
+
+/-- The first Hasse derivative in the last variable coincides with `MvPolynomial.pderiv`. -/
+theorem polyHasseDerivLast_one {R : Type*} [CommSemiring R] {n : ℕ}
+    (P : MvPolynomial (Fin (n + 1)) R) :
+    polyHasseDerivLast 1 P = MvPolynomial.pderiv (Fin.last n) P := by
+  ext e
+  rw [coeff_polyHasseDerivLast, coeff_pderiv, Nat.choose_one_right, Nat.cast_add, Nat.cast_one,
+    mul_comm]
+
 /-- Total-degree bound for `polyHasseDerivLast`. -/
 theorem totalDegree_polyHasseDerivLast_le {K : Type*} [CommSemiring K] {n : ℕ}
     (q : ℕ) (P : MvPolynomial (Fin (n + 1)) K) :
-    (polyHasseDerivLast q P).totalDegree ≤ P.totalDegree := by
+    (polyHasseDerivLast q P).totalDegree ≤ P.totalDegree - q := by
   classical
-  have hmon (e : Fin (n + 1) →₀ ℕ) (a : K) :
-      (polyHasseDerivLast q (monomial e a)).totalDegree ≤ e.degree := by
-    let d₀ : Fin n →₀ ℕ := Finsupp.equivFunOnFinite.symm (fun k => e k.castSucc)
-    let b : ℕ := e (Fin.last n)
-    have he_decomp : monomial e a =
-        MvPolynomial.rename Fin.castSucc (monomial d₀ a) *
-          MvPolynomial.X (Fin.last n) ^ b := by
-      rw [rename_monomial, MvPolynomial.X_pow_eq_monomial, monomial_mul_monomial, mul_one]
-      refine congrArg (fun u => monomial u a) (Finsupp.ext fun i => ?_)
-      refine Fin.lastCases ?_ (fun k => ?_) i
-      · simp only [Finsupp.add_apply, Finsupp.single_eq_same, b]
-        rw [Finsupp.mapDomain_of_notMem_range, zero_add]
-        rintro ⟨k, hk⟩
-        exact Fin.castSucc_ne_last k hk
-      · rw [Finsupp.add_apply, Finsupp.mapDomain_apply_of_injective (Fin.castSucc_injective n),
-          Finsupp.single_eq_of_ne (Fin.castSucc_ne_last k), add_zero]
-        simp [d₀]
-    have hdeg_sum : d₀.degree + b = e.degree := by
-      have h1 := congrArg Finsupp.degree (show e =
-        Finsupp.mapDomain (Fin.castSucc : Fin n → Fin (n + 1)) d₀ +
-          Finsupp.single (Fin.last n) b by
-        ext i
-        refine Fin.lastCases ?_ (fun k => ?_) i
-        · simp only [Finsupp.add_apply, Finsupp.single_eq_same, b]
-          rw [Finsupp.mapDomain_of_notMem_range, zero_add]
-          rintro ⟨k, hk⟩
-          exact Fin.castSucc_ne_last k hk
-        · rw [Finsupp.add_apply, Finsupp.mapDomain_apply_of_injective (Fin.castSucc_injective n),
-            Finsupp.single_eq_of_ne (Fin.castSucc_ne_last k), add_zero]
-          simp [d₀])
-      rw [map_add, Finsupp.degree_mapDomain, Finsupp.degree_single] at h1
-      exact h1.symm
-    have hren_eq (p : MvPolynomial (Fin n) K) :
-        lastVariableEquiv K n (MvPolynomial.rename Fin.castSucc p) = Polynomial.C p := by
-      have hhom : (lastVariableEquiv K n).toRingHom.comp
-          (MvPolynomial.rename Fin.castSucc : MvPolynomial (Fin n) K →ₐ[K] _).toRingHom =
-          Polynomial.C :=
-        MvPolynomial.ringHom_ext (fun c => by simp)
-          (fun k => by simp [lastVariableEquiv_X_castSucc])
-      exact RingHom.congr_fun hhom p
-    have hd_calc : polyHasseDerivLast q (monomial e a) =
-        MvPolynomial.rename Fin.castSucc (monomial d₀ ((b.choose q : K) * a)) *
-          MvPolynomial.X (Fin.last n) ^ (b - q) := by
-      apply (lastVariableEquiv K n).injective
-      rw [polyHasseDerivLast, AlgEquiv.apply_symm_apply, he_decomp, map_mul, map_pow,
-        hren_eq, lastVariableEquiv_X_last, Polynomial.C_mul_X_pow_eq_monomial,
-        Polynomial.hasseDeriv_monomial, ← Polynomial.C_mul_X_pow_eq_monomial,
-        ← MvPolynomial.C_eq_natCast, C_mul_monomial]
-      conv_rhs => rw [map_mul, map_pow, hren_eq, lastVariableEquiv_X_last]
-    rw [hd_calc]
-    refine (totalDegree_mul _ _).trans ?_
-    rw [rename_monomial]
-    have htd1 : (monomial (Finsupp.mapDomain Fin.castSucc d₀) ((b.choose q : K) * a)).totalDegree ≤
-        d₀.degree :=
-      (totalDegree_monomial_le _ _).trans_eq (Finsupp.degree_mapDomain Fin.castSucc d₀)
-    have htd2 : (MvPolynomial.X (Fin.last n) ^ (b - q) : MvPolynomial (Fin (n + 1)) K).totalDegree ≤
-        b - q := by
-      rw [MvPolynomial.X_pow_eq_monomial]
-      exact (totalDegree_monomial_le _ _).trans_eq (Finsupp.degree_single _ _)
-    omega
-  have hsum : P = ∑ e ∈ P.support, monomial e (P.coeff e) := P.support_sum_monomial_coeff.symm
-  have hlin : polyHasseDerivLast q P =
-      ∑ e ∈ P.support, polyHasseDerivLast q (monomial e (P.coeff e)) := by
-    conv_lhs => rw [hsum]
-    simp only [polyHasseDerivLast, map_sum]
-  rw [hlin]
-  refine totalDegree_finsetSum_le fun e he => (hmon e (P.coeff e)).trans ?_
-  exact le_totalDegree he
-
-/-- Total-degree bound for coefficients along `lastVariableEquiv`. -/
-theorem totalDegree_coeff_lastVariableEquiv_le {K : Type*} [CommSemiring K] {n : ℕ}
-    (Q : MvPolynomial (Fin (n + 1)) K) (j : ℕ) :
-    ((lastVariableEquiv K n Q).coeff j).totalDegree ≤ Q.totalDegree := by
-  rw [MvPolynomial.totalDegree, Finset.sup_le_iff]
-  intro d hd
-  have hmem_Q : snocIdx d j ∈ Q.support := by
-    rw [mem_support_iff]
-    have h1 := mem_support_iff.mp hd
-    have h2 : Q.coeff (snocIdx d j) = ((lastVariableEquiv K n Q).coeff j).coeff d := by
-      have hc := congrArg (MvPowerSeries.coeff d) (coeff_lastVariableEquiv_eq_mvCoeffLast Q j)
-      simpa [MvPolynomial.coeff_coe, coeff_mvCoeffLast] using hc.symm
-    rwa [h2]
-  have hle := le_totalDegree hmem_Q
-  change (snocIdx d j).degree ≤ Q.totalDegree at hle
-  have hdeg_le : d.degree ≤ (snocIdx d j).degree := by
-    rw [Finsupp.degree_apply, Finsupp.degree_apply]
-    have hsub : (∑ k : Fin n, d k) ≤ ∑ i : Fin (n + 1), snocIdx d j i := by
-      rw [Fin.sum_univ_castSucc]
-      simp only [snocIdx_castSucc, snocIdx_last]
-      omega
-    have hs1 : ∑ x ∈ d.support, d x = ∑ k : Fin n, d k :=
-      sum_subset (subset_univ _) fun k _ hk => Finsupp.notMem_support_iff.mp hk
-    have hs2 : ∑ x ∈ (snocIdx d j).support, snocIdx d j x = ∑ i : Fin (n + 1), snocIdx d j i :=
-      sum_subset (subset_univ _) fun i _ hi => Finsupp.notMem_support_iff.mp hi
-    omega
-  exact hdeg_le.trans hle
-
-/-- `MvPolynomial.map` commutes with `MvPowerSeries.truncTotal`. -/
-theorem map_truncTotal {R S σ : Type*} [Finite σ] [CommSemiring R] [CommSemiring S]
-    (f : R →+* S) (N : ℕ) (φ : MvPowerSeries σ R) :
-    MvPolynomial.map f (MvPowerSeries.truncTotal N φ) =
-      MvPowerSeries.truncTotal N (φ.map f) := by
-  ext d
-  rw [MvPolynomial.coeff_map, MvPowerSeries.coeff_truncTotal_eq_ite,
-    MvPowerSeries.coeff_truncTotal_eq_ite, MvPowerSeries.coeff_map]
-  split_ifs <;> simp
+  rw [totalDegree]
+  refine Finset.sup_le fun e he => ?_
+  have hc : P.coeff (e + Finsupp.single (Fin.last n) q) ≠ 0 := fun h0 =>
+    mem_support_iff.mp he (by rw [coeff_polyHasseDerivLast, h0, mul_zero])
+  have hd := le_totalDegree (mem_support_iff.mpr hc)
+  rw [Finsupp.sum_add_index (fun _ _ => rfl) (fun _ _ _ _ => rfl),
+    Finsupp.sum_single_index rfl] at hd
+  omega
 
 private theorem scaleBivar_polyHasseDerivLast {F : Type*} [Field F] {n : ℕ} (j : ℕ)
     (P : MvPolynomial (Fin (n + 1)) F) :
@@ -807,21 +714,7 @@ private theorem subst_scaleBivar_coe {F : Type*} [Field F] {n : ℕ}
           (MvPowerSeries.C (algebraMap F (FractionRing (MvPolynomial (Fin n) F)) c)) =
           PowerSeries.C (algebraMap F (FractionRing (MvPolynomial (Fin n) F)) c) :=
         (MvPowerSeries.substAlgHom hsub).commutes _
-      rw [h1]
-      ext k
-      rw [PowerSeries.coeff_C, coeff_scaleHomog, Algebra.algebraMap_self, RingHom.id_apply]
-      rcases eq_or_ne k 0 with rfl | hk
-      · have h0 : homogeneousComponentPolynomial 0
-            (MvPowerSeries.C c : MvPowerSeries (Fin n) F) = MvPolynomial.C c := by
-          apply MvPolynomial.coe_inj.mp
-          simp [homogeneousComponent_zero]
-        rw [ite_eq_left rfl, h0, ← MvPolynomial.algebraMap_eq,
-          ← IsScalarTower.algebraMap_apply F (MvPolynomial (Fin n) F)]
-      · have hk0 : homogeneousComponentPolynomial k
-            (MvPowerSeries.C c : MvPowerSeries (Fin n) F) = 0 := by
-          apply MvPolynomial.coe_inj.mp
-          simpa using homogeneousComponent_C_of_ne_zero hk c
-        rw [ite_eq_right hk, hk0, map_zero]
+      rw [h1, Algebra.algebraMap_self, RingHom.id_apply, scaleHomog_C]
     · refine Fin.lastCases ?_ (fun k => ?_) i
       · simp only [Φ₁, Φ₂, RingHom.coe_comp, Function.comp_apply,
           MvPolynomial.coeToMvPowerSeries.ringHom_apply, MvPolynomial.coe_X,
@@ -996,13 +889,6 @@ theorem truncTotal_implicit_root_charP_eq_sum {F : Type*} [Field F] {p : ℕ} [C
 end MultivariateImplicitRoots
 
 section SanityChecks
-
-private example {F : Type*} [CommSemiring F] :
-    polyHasseDerivLast 1
-      ((MvPolynomial.X 0 * MvPolynomial.X 1 + MvPolynomial.X 1 ^ 2 : MvPolynomial (Fin 2) F)) =
-      MvPolynomial.pderiv (Fin.last 1)
-        (MvPolynomial.X 0 * MvPolynomial.X 1 + MvPolynomial.X 1 ^ 2) :=
-  polyHasseDerivLast_one _
 
 private example {F : Type*} [Field F] :
     MvPowerSeries.truncTotal 3 (MvPowerSeries.X 0 : MvPowerSeries (Fin 1) F) =

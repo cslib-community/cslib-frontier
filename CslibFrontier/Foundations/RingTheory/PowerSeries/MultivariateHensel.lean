@@ -6,17 +6,23 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate (Mathlib, directional preprocessing and multivariate Hensel lifting)
 
-public import CslibFrontier.Foundations.Data.MvPolynomial.LowDegreeRoot
+public import CslibFrontier.Foundations.RingTheory.PowerSeries.MultivariateImplicitRoot
 public import Mathlib.FieldTheory.IsAlgClosed.Basic
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
-public import Mathlib.RingTheory.Polynomial.Resultant.Basic
-public import CslibFrontier.Foundations.RingTheory.PowerSeries.MultivariateImplicitRoot
 
+import CslibFrontier.Foundations.Data.MvPolynomial.LowDegreeRoot
+import CslibFrontier.Foundations.Data.MvPolynomial.PDerivDegree
 import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
+import Mathlib.RingTheory.Henselian
 import Mathlib.RingTheory.MvPolynomial.Expand
+import Mathlib.RingTheory.MvPowerSeries.Equiv
+import Mathlib.RingTheory.MvPowerSeries.Inverse
+import Mathlib.RingTheory.Polynomial.GaussLemma
+import Mathlib.RingTheory.Polynomial.RationalRoot
+import Mathlib.RingTheory.Polynomial.Resultant.Basic
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring
 
@@ -31,10 +37,9 @@ inside `namespace Cslib.RingTheory.PowerSeries`.
 
 ## Main definitions
 
-* `Cslib.RingTheory.PowerSeries.lineShiftAlgEquiv`, `Cslib.RingTheory.PowerSeries.preprocPoly`,
-  `Cslib.RingTheory.PowerSeries.unpreprocPoly`, `Cslib.RingTheory.PowerSeries.specZeroPoly`:
-  directional shear, preprocessing $f(x + a y + b)$, left inverse $P(x - b, 0)$, and
-  specialization $P(0, y)$.
+* `Cslib.RingTheory.PowerSeries.preprocPoly`, `Cslib.RingTheory.PowerSeries.unpreprocPoly`,
+  `Cslib.RingTheory.PowerSeries.specZeroPoly`: directional preprocessing $f(x + a y + b)$, left
+  inverse $P(x - b, 0)$, and specialization $P(0, y)$.
 * `Cslib.RingTheory.PowerSeries.mvPolyToPowerSeriesPoly`,
   `Cslib.RingTheory.PowerSeries.mvHenselRoot`: embedding into $(L\llbracket x \rrbracket)[Y]$ and
   lifted formal power-series root $\varphi_\alpha(x)$.
@@ -73,7 +78,7 @@ open Finset MvPolynomial
 section Preprocessing
 
 /-- Invertible directional shear `x_i ↦ x_i + a_i * y`, `y ↦ y`. -/
-noncomputable def lineShiftAlgEquiv {R : Type*} [CommRing R] {n : ℕ} (a : Fin n → R) :
+private noncomputable def lineShiftAlgEquiv {R : Type*} [CommRing R] {n : ℕ} (a : Fin n → R) :
     MvPolynomial (Fin (n + 1)) R ≃ₐ[R] MvPolynomial (Fin (n + 1)) R :=
   AlgEquiv.ofAlgHom
     (aeval (Fin.lastCases (X (Fin.last n)) fun i => X i.castSucc + C (a i) * X (Fin.last n)))
@@ -91,24 +96,33 @@ noncomputable def lineShiftAlgEquiv {R : Type*} [CommRing R] {n : ℕ} (a : Fin 
     MvPolynomial (Fin (n + 1)) R →ₐ[R] MvPolynomial (Fin n) R :=
   aeval (Fin.lastCases 0 fun i => X i - C (b i))
 
-/-- Univariate specialization `P(0, y) ∈ R[y]` of `P : MvPolynomial (Fin (n + 1)) R`. -/
-@[expose] noncomputable def specZeroPoly {R : Type*} [CommSemiring R] {n : ℕ}
-    (P : MvPolynomial (Fin (n + 1)) R) : Polynomial R :=
-  (lastVariableEquiv R n P).map MvPolynomial.constantCoeff
-
-theorem preprocPoly_C {R : Type*} [CommRing R] {n : ℕ} (a b : Fin n → R) (c : R) :
-    preprocPoly a b (C c) = C c := by simp [preprocPoly]
+/-- Univariate specialization `P(0, y) ∈ R[y]` of `P : MvPolynomial (Fin (n + 1)) R` as an
+`R`-algebra homomorphism. -/
+@[expose] noncomputable def specZeroPoly {R : Type*} [CommSemiring R] {n : ℕ} :
+    MvPolynomial (Fin (n + 1)) R →ₐ[R] Polynomial R :=
+  aeval (Fin.lastCases Polynomial.X fun _ => 0)
 
 @[simp] theorem preprocPoly_X {R : Type*} [CommRing R] {n : ℕ} (a b : Fin n → R) (i : Fin n) :
     preprocPoly a b (X i) = X i.castSucc + C (a i) * X (Fin.last n) + C (b i) := by
   simp [preprocPoly]
 
+theorem specZeroPoly_eq_map_constantCoeff {R : Type*} [CommSemiring R] {n : ℕ}
+    (P : MvPolynomial (Fin (n + 1)) R) :
+    specZeroPoly P = (lastVariableEquiv R n P).map MvPolynomial.constantCoeff := by
+  have h : (specZeroPoly : MvPolynomial (Fin (n + 1)) R →ₐ[R] Polynomial R).toRingHom =
+      (Polynomial.mapRingHom (MvPolynomial.constantCoeff : MvPolynomial (Fin n) R →+* R)).comp
+        (lastVariableEquiv R n).toRingHom :=
+    ringHom_ext (fun c => by simp [specZeroPoly, lastVariableEquiv_C]) fun k =>
+      Fin.lastCases (by simp [specZeroPoly, lastVariableEquiv_X_last])
+        (fun i => by simp [specZeroPoly, lastVariableEquiv_X_castSucc]) k
+  exact RingHom.congr_fun h P
+
 @[simp] theorem coeff_specZeroPoly {R : Type*} [CommSemiring R] {n : ℕ}
     (P : MvPolynomial (Fin (n + 1)) R) (k : ℕ) :
     (specZeroPoly P).coeff k = MvPolynomial.constantCoeff ((lastVariableEquiv R n P).coeff k) := by
-  simp [specZeroPoly]
+  rw [specZeroPoly_eq_map_constantCoeff, Polynomial.coeff_map]
 
-theorem preprocPoly_eq_lineShift_shift {R : Type*} [CommRing R] {n : ℕ} (a b : Fin n → R)
+private theorem preprocPoly_eq_lineShift_shift {R : Type*} [CommRing R] {n : ℕ} (a b : Fin n → R)
     (f : MvPolynomial (Fin n) R) : preprocPoly a b f =
       lineShiftAlgEquiv a (MvPolynomial.rename Fin.castSucc (MvPolynomial.shift b f)) := by
   have h : preprocPoly a b = (lineShiftAlgEquiv a).toAlgHom.comp
@@ -131,54 +145,25 @@ theorem totalDegree_preprocPoly_le {R : Type*} [CommRing R] {n : ℕ} (a b : Fin
     (preprocPoly a b f).totalDegree ≤ f.totalDegree :=
   totalDegree_aeval_le (fun _ => by total_degree) f
 
-theorem specZeroPoly_add {R : Type*} [CommSemiring R] {n : ℕ}
-    (P Q : MvPolynomial (Fin (n + 1)) R) :
-    specZeroPoly (P + Q) = specZeroPoly P + specZeroPoly Q := by simp [specZeroPoly]
-
-theorem specZeroPoly_mul {R : Type*} [CommSemiring R] {n : ℕ}
-    (P Q : MvPolynomial (Fin (n + 1)) R) :
-    specZeroPoly (P * Q) = specZeroPoly P * specZeroPoly Q := by simp [specZeroPoly]
-
-theorem specZeroPoly_pow {R : Type*} [CommSemiring R] {n : ℕ}
-    (P : MvPolynomial (Fin (n + 1)) R) (k : ℕ) :
-    specZeroPoly (P ^ k) = specZeroPoly P ^ k := by simp [specZeroPoly]
-
-theorem specZeroPoly_C {R : Type*} [CommSemiring R] {n : ℕ} (c : R) :
-    specZeroPoly (MvPolynomial.C c : MvPolynomial (Fin (n + 1)) R) = Polynomial.C c := by
-  simp [specZeroPoly, lastVariableEquiv_C]
-
-theorem specZeroPoly_eq_aeval {R : Type*} [CommSemiring R] {n : ℕ}
-    (P : MvPolynomial (Fin (n + 1)) R) :
-    specZeroPoly P = aeval (Fin.lastCases Polynomial.X fun _ => 0) P := by
-  have h : (Polynomial.mapRingHom (MvPolynomial.constantCoeff : MvPolynomial (Fin n) R →+* R)).comp
-      (lastVariableEquiv R n).toRingHom =
-      (aeval (Fin.lastCases (Polynomial.X : Polynomial R) fun _ => 0)).toRingHom :=
-    ringHom_ext (fun c => by simp [lastVariableEquiv_C]) fun k =>
-      Fin.lastCases (by simp [lastVariableEquiv_X_last])
-        (fun i => by simp [lastVariableEquiv_X_castSucc]) k
-  exact RingHom.congr_fun h P
-
 theorem specZeroPoly_map {R S : Type*} [CommSemiring R] [CommSemiring S] {n : ℕ}
     (f : R →+* S) (P : MvPolynomial (Fin (n + 1)) R) :
     specZeroPoly (MvPolynomial.map f P) = (specZeroPoly P).map f := by
-  rw [specZeroPoly_eq_aeval, specZeroPoly_eq_aeval]
-  have h : (aeval (Fin.lastCases (Polynomial.X : Polynomial S) fun (_ : Fin n) => 0)).toRingHom.comp
+  have h : (specZeroPoly : MvPolynomial (Fin (n + 1)) S →ₐ[S] Polynomial S).toRingHom.comp
       (MvPolynomial.map f) =
       (Polynomial.mapRingHom f).comp
-        (aeval (Fin.lastCases (Polynomial.X : Polynomial R) fun (_ : Fin n) => 0)).toRingHom :=
-    ringHom_ext (fun c => by simp) fun k =>
-      Fin.lastCases (by simp) (fun i => by simp) k
+        (specZeroPoly : MvPolynomial (Fin (n + 1)) R →ₐ[R] Polynomial R).toRingHom :=
+    ringHom_ext (fun c => by simp [specZeroPoly]) fun k =>
+      Fin.lastCases (by simp [specZeroPoly]) (fun i => by simp [specZeroPoly]) k
   exact RingHom.congr_fun h P
 
 theorem specZeroPoly_preprocPoly {R : Type*} [CommRing R] {n : ℕ} (a b : Fin n → R)
     (f : MvPolynomial (Fin n) R) :
     specZeroPoly (preprocPoly a b f) =
       aeval (fun i => Polynomial.C (a i) * Polynomial.X + Polynomial.C (b i)) f := by
-  rw [specZeroPoly_eq_aeval, preprocPoly]
   have h := comp_aeval (R := R)
     (f := fun i : Fin n => X i.castSucc + C (a i) * X (Fin.last n) + C (b i))
-    (aeval (Fin.lastCases (Polynomial.X : Polynomial R) fun _ => 0))
-  simpa using DFunLike.congr_fun h f
+    (specZeroPoly : MvPolynomial (Fin (n + 1)) R →ₐ[R] Polynomial R)
+  simpa [specZeroPoly, preprocPoly] using DFunLike.congr_fun h f
 
 /-- Directional chain rule for `preprocPoly`: differentiating `f(x + a y + b)` with respect to `y`
 equals preprocessing the directional derivative `∑ i, a i * ∂_i f`. -/
@@ -228,18 +213,6 @@ theorem specZeroPoly_preprocPoly_eq_map_eval {R : Type*} [CommRing R] {n : ℕ} 
       simp [preprocPoly, lastVariableEquiv_X_castSucc, lastVariableEquiv_X_last, add_comm]
   exact (RingHom.congr_fun hhom g).symm
 
-private theorem coeff_mul_of_natDegree_le {A : Type*} [Semiring A] {P Q : Polynomial A} {u v : ℕ}
-    (hP : P.natDegree ≤ u) (hQ : Q.natDegree ≤ v) :
-    (P * Q).coeff (u + v) = P.coeff u * Q.coeff v := by
-  refine (Polynomial.coeff_mul P Q (u + v)).trans
-    (Finset.sum_eq_single (u, v) (fun ab hab hne => ?_) (fun hnot => ?_))
-  · have hab_eq := HasAntidiagonal.mem_antidiagonal.mp hab
-    have hne' : ab.1 ≠ u ∨ ab.2 ≠ v := by rwa [ne_eq, Prod.ext_iff, not_and_or] at hne
-    by_cases h1 : u < ab.1
-    · rw [Polynomial.coeff_eq_zero_of_natDegree_lt (hP.trans_lt h1), zero_mul]
-    · rw [Polynomial.coeff_eq_zero_of_natDegree_lt (hQ.trans_lt (by omega : v < ab.2)), mul_zero]
-  · exact False.elim (hnot (HasAntidiagonal.mem_antidiagonal.mpr rfl))
-
 theorem coeff_last_preprocPoly_of_totalDegree_le {R : Type*} [CommRing R] {n m : ℕ}
     (a b : Fin n → R) {f : MvPolynomial (Fin n) R} (hf : f.totalDegree ≤ m) :
     (lastVariableEquiv R n (preprocPoly a b f)).coeff m =
@@ -257,8 +230,8 @@ theorem coeff_last_preprocPoly_of_totalDegree_le {R : Type*} [CommRing R] {n m :
     | zero => simp
     | succ k ih =>
       refine ⟨Polynomial.natDegree_mul_le.trans (Nat.add_le_add ih.1 (hfac_deg i)), ?_⟩
-      rw [pow_succ, coeff_mul_of_natDegree_le ih.1 (hfac_deg i), ih.2, hfac_c1 i,
-        pow_succ, map_mul]
+      rw [pow_succ, Polynomial.coeff_mul_add_eq_of_natDegree_le ih.1 (hfac_deg i), ih.2,
+        hfac_c1 i, pow_succ, map_mul]
   have hprod (s : Fin n →₀ ℕ) (t : Finset (Fin n)) :
       (∏ i ∈ t, factor i ^ s i).natDegree ≤ ∑ i ∈ t, s i ∧
         (∏ i ∈ t, factor i ^ s i).coeff (∑ i ∈ t, s i) = C (∏ i ∈ t, a i ^ s i) := by
@@ -267,7 +240,8 @@ theorem coeff_last_preprocPoly_of_totalDegree_le {R : Type*} [CommRing R] {n m :
     | insert i t hit ih =>
       rw [prod_insert hit, sum_insert hit, prod_insert hit]
       exact ⟨Polynomial.natDegree_mul_le.trans (Nat.add_le_add (hpow i (s i)).1 ih.1),
-        by rw [coeff_mul_of_natDegree_le (hpow i (s i)).1 ih.1, (hpow i (s i)).2, ih.2, map_mul]⟩
+        by rw [Polynomial.coeff_mul_add_eq_of_natDegree_le (hpow i (s i)).1 ih.1,
+          (hpow i (s i)).2, ih.2, map_mul]⟩
   have hmon (s : Fin n →₀ ℕ) (hs : s ∈ f.support) :
       (lastVariableEquiv R n (preprocPoly a b (monomial s (f.coeff s)))).coeff m =
         if s.degree = m then C (f.coeff s * ∏ i ∈ s.support, a i ^ s i) else 0 := by
@@ -410,8 +384,6 @@ theorem exists_prod_irreducible_of_ne_zero {F : Type*} [Field F] {n : ℕ}
             · rw [Fin.append_right]
               exact ⟨(hspec₂ j₂).1, (hspec₂ j₂).2.1, dvd_mul_of_dvd_right (hspec₂ j₂).2.2 a⟩
 
-/-- If `1 ≤ h.totalDegree` and positive integers up to `h.totalDegree` do not vanish in `F`, then
-some partial derivative `pderiv i h` is nonzero. -/
 private theorem coeff_pderiv_sub_single_one {R : Type*} [CommRing R] {n : ℕ}
     (h : MvPolynomial (Fin n) R) (s : Fin n →₀ ℕ) (i : Fin n) (hsi : 1 ≤ s i) :
     (pderiv i h).coeff (s - Finsupp.single i 1) = h.coeff s * (s i : R) := by
@@ -424,6 +396,8 @@ private theorem coeff_pderiv_sub_single_one {R : Type*} [CommRing R] {n : ℕ}
   rw [show s - Finsupp.single i 1 = m₀ from rfl, coeff_pderiv, hsplit, ← h_nat, Nat.cast_add,
     Nat.cast_one]
 
+/-- If `1 ≤ h.totalDegree` and positive integers up to `h.totalDegree` do not vanish in `F`, then
+some partial derivative `pderiv i h` is nonzero. -/
 theorem exists_pderiv_ne_zero_of_natCast_ne_zero {F : Type*} [Field F] {n : ℕ}
     {h : MvPolynomial (Fin n) F} (hh1 : 1 ≤ h.totalDegree)
     (hchar : ∀ k, 1 ≤ k → k ≤ h.totalDegree → (k : F) ≠ 0) :
@@ -491,20 +465,6 @@ theorem exists_pderiv_ne_zero_of_irreducible_isAlgClosed {L : Type*} [Field L] [
     exact exists_pderiv_ne_zero_of_natCast_ne_zero hh1 fun k _ _ =>
       Nat.cast_ne_zero.mpr (by omega)
 
-theorem totalDegree_pderiv_lt_of_ne_zero {σ R : Type*} [CommSemiring R] {p : MvPolynomial σ R}
-    {i : σ} (hp : pderiv i p ≠ 0) :
-    (pderiv i p).totalDegree < p.totalDegree := by
-  classical
-  obtain ⟨u, hu, hu_sup⟩ := exists_mem_eq_sup (pderiv i p).support (support_nonempty.mpr hp)
-    fun v => v.sum fun _ e => e
-  have hu_deg : u.degree = (pderiv i p).totalDegree := hu_sup.symm
-  have hcu : (pderiv i p).coeff u ≠ 0 := mem_support_iff.mp hu
-  rw [coeff_pderiv] at hcu
-  have hle := le_totalDegree (mem_support_iff.mpr (left_ne_zero_of_mul hcu))
-  change (u + Finsupp.single i 1).degree ≤ p.totalDegree at hle
-  rw [map_add, Finsupp.degree_single, hu_deg] at hle
-  omega
-
 end IrreducibleDecomposition
 
 /-! ### Existence of valid directional preprocessing -/
@@ -553,14 +513,6 @@ private theorem irreducible_C_polynomial {D : Type*} [CommRing D] [IsDomain D] {
   rw [← Polynomial.C_mul] at hab
   exact (hh.isUnit_or_isUnit (Polynomial.C_inj.mp hab)).imp
     Polynomial.isUnit_C.mpr Polynomial.isUnit_C.mpr
-
-private theorem natDegree_map_eq_of_eval_leadingCoeff_ne_zero {A B : Type*} [Semiring A]
-    [Semiring B] (φ : A →+* B) {p : Polynomial A} (h : φ p.leadingCoeff ≠ 0) :
-    (p.map φ).natDegree = p.natDegree :=
-  le_antisymm Polynomial.natDegree_map_le
-    (Polynomial.le_natDegree_of_ne_zero (by
-      rw [Polynomial.coeff_map]
-      exact h))
 
 private theorem monic_natDegree_C_inv_preprocPoly {F : Type*} [Field F] {n : ℕ}
     (a b : Fin n → F) {h : MvPolynomial (Fin n) F} {c_m : F}
@@ -632,16 +584,16 @@ private theorem isCoprime_map_of_eval_resultant_ne_zero {R F : Type*} [CommRing 
     IsCoprime (p.map φ) (g.map φ) := by
   by_contra hnot
   have hres0 := Polynomial.resultant_eq_zero_iff.mpr ⟨Or.inl (hp.map φ).ne_zero, hnot⟩
-  rw [hp.natDegree_map, natDegree_map_eq_of_eval_leadingCoeff_ne_zero φ hLg,
+  rw [hp.natDegree_map, Polynomial.natDegree_map_of_leadingCoeff_ne_zero φ hLg,
     Polynomial.resultant_map_map] at hres0
   exact hRg hres0
 
 /-- Quantitative existence of a non-degenerate direction `a : Fin n → F` in a finite subset `S`:
-given an irreducible polynomial `h` of degree `m ≤ d` with some `pderiv i₀ h ≠ 0`, any `S` with
-`d + 1 < #S` contains `a` with `c_m := eval a (homogeneousComponent m h) ≠ 0` and
+given a polynomial `h` of degree `m ≤ d` with some `pderiv i₀ h ≠ 0`, any `S` with `d + 1 < #S`
+contains `a` with `c_m := eval a (homogeneousComponent m h) ≠ 0` and
 `(lastVariableEquiv F n (C c_m⁻¹ * preprocPoly a 0 h)).derivative ≠ 0`. -/
 theorem exists_preproc_direction_finset {F : Type*} [Field F] {n d : ℕ}
-    {h : MvPolynomial (Fin n) F} (hh : Irreducible h) (hd : h.totalDegree ≤ d)
+    {h : MvPolynomial (Fin n) F} (hd : h.totalDegree ≤ d)
     (hpderiv : ∃ i₀ : Fin n, pderiv i₀ h ≠ 0) (S : Finset F) (hS : d + 1 < #S) :
     ∃ a : Fin n → F, (∀ i, a i ∈ S) ∧
       let c_m := eval a (homogeneousComponent h.totalDegree h)
@@ -649,12 +601,13 @@ theorem exists_preproc_direction_finset {F : Type*} [Field F] {n d : ℕ}
   classical
   set m := h.totalDegree
   obtain ⟨i₀, hi₀⟩ := hpderiv
+  have hh0 : h ≠ 0 := fun h0 => hi₀ (by simp [h0])
   have hdeg_pd : (pderiv i₀ h).totalDegree < #S :=
-    (totalDegree_pderiv_lt_of_ne_zero hi₀).trans (hd.trans_lt (by omega))
+    (MvPolynomial.totalDegree_pderiv_lt hi₀).trans (hd.trans_lt (by omega))
   obtain ⟨x₀, -, hx₀⟩ := exists_eval_ne_zero_of_totalDegree_lt_card hi₀ hdeg_pd
   let P₁ : MvPolynomial (Fin n) F := homogeneousComponent m h
   have hP₁0 : P₁ ≠ 0 := by
-    obtain ⟨u, hu, hu_sup⟩ := exists_mem_eq_sup h.support (support_nonempty.mpr hh.ne_zero)
+    obtain ⟨u, hu, hu_sup⟩ := exists_mem_eq_sup h.support (support_nonempty.mpr hh0)
       fun v => v.sum fun _ e => e
     intro h0
     have hc : P₁.coeff u = 0 := by simp [h0]
@@ -694,16 +647,16 @@ theorem exists_preproc_direction_finset {F : Type*} [Field F] {n d : ℕ}
 
 /-- Quantitative existence of valid preprocessing parameters `(a, b)` in a finite subset `S`.
 Given an irreducible polynomial `h` of degree `m ≤ d` with some `pderiv i₀ h ≠ 0` and a polynomial
-`q ≠ 0` of degree `≤ D_q` with `¬ h ∣ q`, any subset `S : Finset F` of cardinality strictly greater
-than `2 * d * (d + D_q) + d + D_q + 2` contains vectors `a, b : Fin n → F` such that
+`q` of degree `≤ D_q` with `¬ h ∣ q`, any subset `S : Finset F` of cardinality strictly greater
+than `2 * d * (d + D_q) + d + D_q` contains vectors `a, b : Fin n → F` such that
 `P_h := C c_m⁻¹ * preprocPoly a b h` is monic of degree `m` in `y`, irreducible, and its
 specialization `specZeroPoly P_h` is monic of degree `m`, separable, and coprime to
 `specZeroPoly (preprocPoly a b q)`. -/
 theorem exists_valid_preproc_finset {F : Type*} [Field F] {n d D_q : ℕ}
     {h q : MvPolynomial (Fin n) F} (hh : Irreducible h) (hd : h.totalDegree ≤ d)
-    (hq0 : q ≠ 0) (hqd : q.totalDegree ≤ D_q) (hndvd : ¬ h ∣ q)
+    (hqd : q.totalDegree ≤ D_q) (hndvd : ¬ h ∣ q)
     (hpderiv : ∃ i₀ : Fin n, pderiv i₀ h ≠ 0)
-    (S : Finset F) (hS : 2 * d * (d + D_q) + d + D_q + 2 < #S) :
+    (S : Finset F) (hS : 2 * d * (d + D_q) + d + D_q < #S) :
     ∃ (a b : Fin n → F) (c_m : F),
       (∀ i, a i ∈ S) ∧ (∀ i, b i ∈ S) ∧
       c_m = eval a (homogeneousComponent h.totalDegree h) ∧ c_m ≠ 0 ∧
@@ -715,8 +668,11 @@ theorem exists_valid_preproc_finset {F : Type*} [Field F] {n d D_q : ℕ}
       IsCoprime (specZeroPoly P_h) (specZeroPoly P_q) := by
   classical
   set m := h.totalDegree
+  have hm_ne : m ≠ 0 := (isUnit_iff_totalDegree_eq_zero_of_ne_zero hh.ne_zero).not.mp hh.not_isUnit
+  have hq0 : q ≠ 0 := fun h0 => hndvd (h0 ▸ dvd_zero h)
+  have hd_pos : 1 ≤ d := by omega
   obtain ⟨a, haS, hc_m, hp_h_der_ne⟩ :=
-    exists_preproc_direction_finset hh hd hpderiv S (by omega)
+    exists_preproc_direction_finset hd hpderiv S (by nlinarith)
   set c_m := eval a (homogeneousComponent m h)
   let R_x := MvPolynomial (Fin n) F
   let K_x := FractionRing R_x
@@ -726,8 +682,7 @@ theorem exists_valid_preproc_finset {F : Type*} [Field F] {n d D_q : ℕ}
   let p_q : Polynomial R_x := lastVariableEquiv F n Q₀
   change p_h.derivative ≠ 0 at hp_h_der_ne
   have hQ₀_deg : Q₀.totalDegree ≤ D_q := (totalDegree_preprocPoly_le a 0 q).trans hqd
-  have hp_h_mon : p_h.Monic := (monic_natDegree_C_inv_preprocPoly a 0 rfl hc_m).1
-  have hp_h_deg : p_h.natDegree = m := (monic_natDegree_C_inv_preprocPoly a 0 rfl hc_m).2
+  obtain ⟨hp_h_mon, hp_h_deg⟩ := monic_natDegree_C_inv_preprocPoly a 0 rfl hc_m
   have hp_hK_irr : Irreducible (p_h.map (algebraMap R_x K_x)) :=
     (Polynomial.Monic.irreducible_iff_irreducible_map_fraction_map hp_h_mon).mp
       ((MulEquiv.irreducible_iff (lastVariableEquiv F n).toMulEquiv).mpr
@@ -738,15 +693,11 @@ theorem exists_valid_preproc_finset {F : Type*} [Field F] {n d D_q : ℕ}
   have hcop_derK : IsCoprime (p_h.map (algebraMap R_x K_x))
       (p_h.derivative.map (algebraMap R_x K_x)) := by
     refine (Irreducible.coprime_iff_not_dvd hp_hK_irr).mpr fun hdvd => ?_
-    have hderK_ne : p_h.derivative.map (algebraMap R_x K_x) ≠ 0 := fun h0 =>
-      hp_h_der_ne (Polynomial.map_injective _ (IsFractionRing.injective R_x K_x)
-        (by simpa using h0))
-    have hle := Polynomial.natDegree_le_of_dvd hdvd hderK_ne
-    rw [hp_h_mon.natDegree_map,
-      Polynomial.natDegree_map_eq_of_injective (IsFractionRing.injective R_x K_x)] at hle
-    have hlt := Polynomial.natDegree_derivative_lt (hp_h_deg.symm ▸
-      (show m ≠ 0 from (isUnit_iff_totalDegree_eq_zero_of_ne_zero hh.ne_zero).not.mp hh.not_isUnit))
-    omega
+    have hinj := IsFractionRing.injective R_x K_x
+    have hle := Polynomial.natDegree_le_of_dvd hdvd fun h0 =>
+      hp_h_der_ne (Polynomial.map_injective _ hinj (by simpa using h0))
+    rw [hp_h_mon.natDegree_map, Polynomial.natDegree_map_eq_of_injective hinj] at hle
+    exact (Polynomial.natDegree_derivative_lt (hp_h_deg.symm ▸ hm_ne)).not_ge hle
   have hcop_qK : IsCoprime (p_h.map (algebraMap R_x K_x)) (p_q.map (algebraMap R_x K_x)) := by
     refine (Irreducible.coprime_iff_not_dvd hp_hK_irr).mpr fun hdvdK => ?_
     rw [← Polynomial.modByMonic_eq_zero_iff_dvd (hp_h_mon.map _),
@@ -754,9 +705,11 @@ theorem exists_valid_preproc_finset {F : Type*} [Field F] {n d D_q : ℕ}
     obtain ⟨u, hu⟩ := (Polynomial.modByMonic_eq_zero_iff_dvd hp_h_mon).mp
       (Polynomial.map_injective _ (IsFractionRing.injective R_x K_x) (by simpa using hdvdK))
     have h2 := congrArg (fun w => unpreprocPoly 0 ((lastVariableEquiv F n).symm w)) hu
-    simp only [p_q, p_h, Q₀, H₀, AlgEquiv.symm_apply_apply, map_mul, unpreprocPoly_preprocPoly,
-      show unpreprocPoly 0 (C c_m⁻¹ : MvPolynomial (Fin (n + 1)) F) = C c_m⁻¹ by
-        simp [unpreprocPoly]] at h2
+    dsimp only [p_q, p_h, Q₀, H₀] at h2
+    simp only [AlgEquiv.symm_apply_apply, map_mul, unpreprocPoly_preprocPoly] at h2
+    have huc : unpreprocPoly 0 (C c_m⁻¹ : MvPolynomial (Fin (n + 1)) F) = C c_m⁻¹ := by
+      simp [unpreprocPoly]
+    rw [huc] at h2
     exact hndvd ⟨C c_m⁻¹ * unpreprocPoly 0 ((lastVariableEquiv F n).symm u),
       by linear_combination h2⟩
   have hp_h_coeff_deg (i : ℕ) : (p_h.coeff i).totalDegree ≤ d :=
@@ -787,20 +740,19 @@ theorem exists_valid_preproc_finset {F : Type*} [Field F] {n d D_q : ℕ}
       (Polynomial.leadingCoeff_ne_zero.mpr hp_q_ne)
   have hBad_deg : (Polynomial.resultant p_h p_h.derivative * Polynomial.resultant p_h p_q *
       p_h.derivative.leadingCoeff * p_q.leadingCoeff).totalDegree < #S := by
+    have : p_h.derivative.leadingCoeff.totalDegree ≤ d := hp_der_coeff_deg _
+    have : p_q.leadingCoeff.totalDegree ≤ D_q := hp_q_coeff_deg _
     have : (Polynomial.resultant p_h p_h.derivative * Polynomial.resultant p_h p_q *
         p_h.derivative.leadingCoeff * p_q.leadingCoeff).totalDegree ≤
-        2 * d * d + 2 * d * D_q + d + D_q := by
-      have : p_h.derivative.leadingCoeff.totalDegree ≤ d := hp_der_coeff_deg _
-      have : p_q.leadingCoeff.totalDegree ≤ D_q := hp_q_coeff_deg _
-      total_degree
+        2 * d * d + 2 * d * D_q + d + D_q := by total_degree
     nlinarith
   obtain ⟨b, hbS, hb_ne⟩ := exists_eval_ne_zero_of_totalDegree_lt_card hBad_ne hBad_deg
   simp only [map_mul, ne_eq, mul_eq_zero, not_or] at hb_ne
   obtain ⟨⟨⟨hbR₁, hbR₂⟩, hbL₁⟩, hbL₂⟩ := hb_ne
   refine ⟨a, b, c_m, haS, hbS, rfl, hc_m, ?_⟩
   have hspec_Ph : specZeroPoly (C c_m⁻¹ * preprocPoly a b h) = p_h.map (eval b) := by
-    simp [specZeroPoly_mul, specZeroPoly_C, specZeroPoly_preprocPoly_eq_map_eval, p_h, H₀,
-      lastVariableEquiv_C, Polynomial.map_mul]
+    rw [map_mul, specZeroPoly_preprocPoly_eq_map_eval]
+    simp [specZeroPoly, p_h, H₀, lastVariableEquiv_C, Polynomial.map_mul]
   obtain ⟨hPh_mon, hPh_deg⟩ := monic_natDegree_C_inv_preprocPoly a b rfl hc_m
   exact ⟨hPh_mon, hPh_deg, irreducible_C_inv_preprocPoly a b hh hc_m,
     hspec_Ph ▸ hp_h_mon.map (eval b),
@@ -815,7 +767,7 @@ theorem exists_valid_preproc_finset {F : Type*} [Field F] {n d D_q : ℕ}
 
 /-- Infinite-field corollary of `exists_valid_preproc_finset` (independent of `q.totalDegree`). -/
 theorem exists_valid_preproc_infinite {F : Type*} [Field F] [Infinite F] {n : ℕ}
-    {h q : MvPolynomial (Fin n) F} (hh : Irreducible h) (hq0 : q ≠ 0) (hndvd : ¬ h ∣ q)
+    {h q : MvPolynomial (Fin n) F} (hh : Irreducible h) (hndvd : ¬ h ∣ q)
     (hpderiv : ∃ i₀ : Fin n, pderiv i₀ h ≠ 0) :
     ∃ (a b : Fin n → F) (c_m : F),
       c_m = eval a (homogeneousComponent h.totalDegree h) ∧ c_m ≠ 0 ∧
@@ -825,10 +777,10 @@ theorem exists_valid_preproc_infinite {F : Type*} [Field F] [Infinite F] {n : �
       Irreducible P_h ∧ (specZeroPoly P_h).Monic ∧ (specZeroPoly P_h).natDegree = h.totalDegree ∧
       (specZeroPoly P_h).Separable ∧ specZeroPoly P_q ≠ 0 ∧
       IsCoprime (specZeroPoly P_h) (specZeroPoly P_q) := by
-  let B := 2 * h.totalDegree * (h.totalDegree + q.totalDegree) + h.totalDegree + q.totalDegree + 3
+  let B := 2 * h.totalDegree * (h.totalDegree + q.totalDegree) + h.totalDegree + q.totalDegree + 1
   let S := (range B).map (Infinite.natEmbedding F)
   obtain ⟨a, b, c_m, -, -, hrest⟩ :=
-    exists_valid_preproc_finset hh le_rfl hq0 le_rfl hndvd hpderiv S (by simp [S, B])
+    exists_valid_preproc_finset hh le_rfl le_rfl hndvd hpderiv S (by simp [S, B])
   exact ⟨a, b, c_m, hrest⟩
 
 end ValidPreprocessing
@@ -837,61 +789,58 @@ end ValidPreprocessing
 
 section MultivariateHensel
 
-/-- Embed `P : MvPolynomial (Fin (n + 1)) K` into `(MvPowerSeries (Fin n) L)[Y]`. -/
+/-- Embed `P : MvPolynomial (Fin (n + 1)) K` into `(MvPowerSeries (Fin n) L)[Y]` as a ring
+homomorphism. -/
 noncomputable def mvPolyToPowerSeriesPoly {K L : Type*} [CommRing K] [CommRing L] [Algebra K L]
-    {n : ℕ} (P : MvPolynomial (Fin (n + 1)) K) : Polynomial (MvPowerSeries (Fin n) L) :=
-  ((lastVariableEquiv K n P).map (MvPolynomial.map (algebraMap K L))).map
-    MvPolynomial.coeToMvPowerSeries.ringHom
+    {n : ℕ} :
+    MvPolynomial (Fin (n + 1)) K →+* Polynomial (MvPowerSeries (Fin n) L) :=
+  ((Polynomial.mapRingHom MvPolynomial.coeToMvPowerSeries.ringHom).comp
+    (Polynomial.mapRingHom (MvPolynomial.map (algebraMap K L)))).comp
+    (lastVariableEquiv K n).toRingHom
+
+theorem mvPolyToPowerSeriesPoly_apply {K L : Type*} [CommRing K] [CommRing L] [Algebra K L]
+    {n : ℕ} (P : MvPolynomial (Fin (n + 1)) K) :
+    mvPolyToPowerSeriesPoly (L := L) P =
+      ((lastVariableEquiv K n P).map (MvPolynomial.map (algebraMap K L))).map
+        MvPolynomial.coeToMvPowerSeries.ringHom := by
+  rfl
+
+@[simp] theorem coeff_mvPolyToPowerSeriesPoly {K L : Type*} [CommRing K] [CommRing L]
+    [Algebra K L] {n : ℕ} (P : MvPolynomial (Fin (n + 1)) K) (k : ℕ) :
+    (mvPolyToPowerSeriesPoly (L := L) P).coeff k =
+      (MvPolynomial.map (algebraMap K L) ((lastVariableEquiv K n P).coeff k) :
+        MvPowerSeries (Fin n) L) := by
+  simp [mvPolyToPowerSeriesPoly_apply]
+
+@[simp] theorem map_constantCoeff_mvPolyToPowerSeriesPoly {K L : Type*} [CommRing K] [CommRing L]
+    [Algebra K L] {n : ℕ} (P : MvPolynomial (Fin (n + 1)) K) :
+    (mvPolyToPowerSeriesPoly (L := L) P).map MvPowerSeries.constantCoeff =
+      (specZeroPoly P).map (algebraMap K L) := by
+  ext k
+  simp only [Polynomial.coeff_map, coeff_mvPolyToPowerSeriesPoly, coeff_specZeroPoly,
+    ← MvPowerSeries.coeff_zero_eq_constantCoeff_apply, MvPolynomial.coeff_coe, coeff_map,
+    constantCoeff_eq]
 
 theorem eval_mvPolyToPowerSeriesPoly_eq_aeval {K L : Type*} [CommRing K] [CommRing L]
     [Algebra K L] {n : ℕ} (P : MvPolynomial (Fin (n + 1)) K) (φ : MvPowerSeries (Fin n) L) :
     (mvPolyToPowerSeriesPoly (L := L) P).eval φ =
       aeval (Fin.lastCases φ MvPowerSeries.X) (MvPolynomial.map (algebraMap K L) P) := by
   let Φ₁ : MvPolynomial (Fin (n + 1)) K →+* MvPowerSeries (Fin n) L :=
-    (Polynomial.evalRingHom φ).comp
-      (((Polynomial.mapRingHom MvPolynomial.coeToMvPowerSeries.ringHom).comp
-        (Polynomial.mapRingHom (MvPolynomial.map (algebraMap K L)))).comp
-          (lastVariableEquiv K n).toRingHom)
+    (Polynomial.evalRingHom φ).comp (mvPolyToPowerSeriesPoly (L := L))
   let Φ₂ : MvPolynomial (Fin (n + 1)) K →+* MvPowerSeries (Fin n) L :=
     (aeval (Fin.lastCases φ MvPowerSeries.X) :
       MvPolynomial (Fin (n + 1)) L →ₐ[L] _).toRingHom.comp
       (MvPolynomial.map (algebraMap K L))
   change Φ₁ P = Φ₂ P
   have hhom : Φ₁ = Φ₂ :=
-    ringHom_ext (fun c => by simp [Φ₁, Φ₂, lastVariableEquiv_C, MvPowerSeries.algebraMap_apply])
-      fun k => Fin.lastCases (by simp [Φ₁, Φ₂, lastVariableEquiv_X_last])
-        (fun i => by simp [Φ₁, Φ₂, lastVariableEquiv_X_castSucc]) k
+    ringHom_ext
+      (fun c => by simp [Φ₁, Φ₂, mvPolyToPowerSeriesPoly_apply, lastVariableEquiv_C,
+        MvPowerSeries.algebraMap_apply])
+      fun k => Fin.lastCases (by simp [Φ₁, Φ₂, mvPolyToPowerSeriesPoly_apply,
+        lastVariableEquiv_X_last])
+        (fun i => by simp [Φ₁, Φ₂, mvPolyToPowerSeriesPoly_apply,
+          lastVariableEquiv_X_castSucc]) k
   exact RingHom.congr_fun hhom P
-
-private theorem mvPowerSeries_sub_mem_pow_eval {L : Type*} [CommRing L] {n : ℕ}
-    (G : Polynomial (MvPolynomial (Fin n) L)) {φ : MvPowerSeries (Fin n) L}
-    {q : MvPolynomial (Fin n) L} {k : ℕ}
-    (hagree : ∀ s : Fin n →₀ ℕ, s.degree ≤ k → MvPowerSeries.coeff s φ = q.coeff s)
-    {s : Fin n →₀ ℕ} (hs : s.degree ≤ k) :
-    MvPowerSeries.coeff s ((G.map MvPolynomial.coeToMvPowerSeries.ringHom).eval φ) =
-      (G.eval q).coeff s := by
-  have hpow (m : ℕ) : ∀ u : Fin n →₀ ℕ, u.degree ≤ k →
-      MvPowerSeries.coeff u (φ ^ m) = ((q : MvPowerSeries (Fin n) L) ^ m).coeff u := by
-    induction m with
-    | zero =>
-      intro u _
-      simp
-    | succ m ih =>
-      intro u hu
-      rw [pow_succ, pow_succ, MvPowerSeries.coeff_mul, MvPowerSeries.coeff_mul]
-      refine sum_congr rfl fun ab hab => ?_
-      have hdeg : ab.1.degree + ab.2.degree = u.degree := by
-        rw [← map_add, HasAntidiagonal.mem_antidiagonal.mp hab]
-      rw [ih ab.1 (by omega), hagree ab.2 (by omega), MvPolynomial.coeff_coe]
-  rw [Polynomial.eval_map, Polynomial.eval₂_eq_sum_range, Polynomial.eval_eq_sum_range,
-    map_sum, coeff_sum]
-  refine sum_congr rfl fun m _ => ?_
-  rw [MvPolynomial.coeToMvPowerSeries.ringHom_apply, MvPowerSeries.coeff_mul,
-    ← MvPolynomial.coeff_coe, MvPolynomial.coe_mul, MvPolynomial.coe_pow, MvPowerSeries.coeff_mul]
-  refine sum_congr rfl fun ab hab => ?_
-  have hdeg : ab.1.degree + ab.2.degree = s.degree := by
-    rw [← map_add, HasAntidiagonal.mem_antidiagonal.mp hab]
-  rw [hpow m ab.2 (by omega)]
 
 private theorem eval_ne_zero_of_isCoprime_eval_zero {L : Type*} [Field L]
     {A B : Polynomial L} (hcop : IsCoprime A B) {α : L} (hroot : A.eval α = 0) :
@@ -905,16 +854,6 @@ private theorem eval_ne_zero_of_isCoprime_eval_zero {L : Type*} [Field L]
       rw [hq₂, hq₁] at huv
       linear_combination huv))
 
-private theorem map_constantCoeff_mvPolyToPowerSeriesPoly {F L : Type*} [CommRing F] [CommRing L]
-    [Algebra F L] {n : ℕ} (W : MvPolynomial (Fin (n + 1)) F) :
-    (mvPolyToPowerSeriesPoly (L := L) W).map MvPowerSeries.constantCoeff =
-      (specZeroPoly W).map (algebraMap F L) := by
-  ext k
-  simp only [mvPolyToPowerSeriesPoly, specZeroPoly, Polynomial.coeff_map,
-    MvPolynomial.coeToMvPowerSeries.ringHom_apply,
-    ← MvPowerSeries.coeff_zero_eq_constantCoeff_apply, MvPolynomial.coeff_coe, coeff_map,
-    constantCoeff_eq]
-
 private noncomputable def henselStep {L : Type*} [Field L] {n : ℕ} (c : L)
     (G : Polynomial (MvPolynomial (Fin n) L)) (q : MvPolynomial (Fin n) L) :
     MvPolynomial (Fin n) L :=
@@ -926,62 +865,29 @@ private noncomputable def henselApprox {L : Type*} [Field L] {n : ℕ} (c : L)
   | k + 1 => henselStep c G (henselApprox c G k)
 
 private theorem henselStep_contr {L : Type*} [Field L] {n : ℕ} {c : L}
-    {G : Polynomial (MvPolynomial (Fin n) L)}
-    (h1_sub : 1 - C c⁻¹ * G.coeff 1 ∈ MvPolynomial.idealOfVars (Fin n) L)
+    {G : Polynomial (MvPolynomial (Fin n) L)} (hc : c ≠ 0)
+    (hG1 : constantCoeff (G.coeff 1) = c)
     {q₁ q₂ : MvPolynomial (Fin n) L} (hq₁ : q₁ ∈ MvPolynomial.idealOfVars (Fin n) L)
     (hq₂ : q₂ ∈ MvPolynomial.idealOfVars (Fin n) L) {k : ℕ}
     (hdiff : q₁ - q₂ ∈ MvPolynomial.idealOfVars (Fin n) L ^ k) :
     henselStep c G q₁ - henselStep c G q₂ ∈ MvPolynomial.idealOfVars (Fin n) L ^ (k + 1) := by
   set I := MvPolynomial.idealOfVars (Fin n) L
-  have hpow_diff : ∀ j ≥ 2, q₁ ^ j - q₂ ^ j ∈ I ^ (k + 1) := by
-    intro j hj2
-    induction j with
-    | zero => omega
-    | succ j ih =>
-      rcases eq_or_lt_of_le (by omega : 1 ≤ j) with rfl | hj1
-      · rw [show q₁ ^ 2 - q₂ ^ 2 = (q₁ - q₂) * (q₁ + q₂) by ring, pow_succ]
-        exact Submodule.mul_mem_mul hdiff (Submodule.add_mem I hq₁ hq₂)
-      · rw [show q₁ ^ (j + 1) - q₂ ^ (j + 1) = q₁ * (q₁ ^ j - q₂ ^ j) + (q₁ - q₂) * q₂ ^ j by ring]
-        refine Submodule.add_mem _ (Ideal.mul_mem_left _ q₁ (ih (by omega))) ?_
-        rw [pow_succ]
-        exact Submodule.mul_mem_mul hdiff (Ideal.pow_mem_of_mem I hq₂ j (by omega))
-  have hsplit (q : MvPolynomial (Fin n) L) :
-      ∑ j ∈ range (G.natDegree + 1), G.coeff j * q ^ j =
-        G.coeff 0 + G.coeff 1 * q +
-          ∑ j ∈ range (G.natDegree + 1) with 2 ≤ j, G.coeff j * q ^ j := by
-    rcases eq_or_ne G.natDegree 0 with hd0 | hd0
-    · rw [hd0]
-      have hfil : ({j ∈ range 1 | 2 ≤ j} : Finset ℕ) = ∅ := by
-        ext x
-        simp only [mem_filter, mem_range, notMem_empty, iff_false, not_and]
-        omega
-      rw [hfil, sum_empty, add_zero, sum_range_one, pow_zero, mul_one,
-        Polynomial.coeff_eq_zero_of_natDegree_lt (by omega : G.natDegree < 1), zero_mul, add_zero]
-    · have hunion : range (G.natDegree + 1) =
-          insert 0 (insert 1 ({j ∈ range (G.natDegree + 1) | 2 ≤ j})) := by
-        ext j
-        simp only [mem_range, mem_insert, mem_filter]
-        omega
-      conv_lhs => rw [hunion]
-      rw [sum_insert (by
-        simp only [mem_insert, mem_filter]
-        omega),
-        sum_insert (by
-          simp only [mem_filter]
-          omega)]
-      ring
+  obtain ⟨w, hw⟩ := Polynomial.exists_mul_sq_add_linear_part_eq_eval_add G q₂ (q₁ - q₂)
+  rw [add_sub_cancel] at hw
+  have h1_sub : 1 - C c⁻¹ * G.derivative.eval q₂ ∈ I := by
+    rw [mem_idealOfVars_iff_constantCoeff, map_sub, map_one, map_mul, constantCoeff_C,
+      ← Polynomial.eval₂_id, Polynomial.hom_eval₂, RingHom.comp_id,
+      mem_idealOfVars_iff_constantCoeff.mp hq₂, ← Polynomial.eval_map,
+      ← Polynomial.coeff_zero_eq_eval_zero, Polynomial.coeff_map, Polynomial.coeff_derivative]
+    simp [hG1, inv_mul_cancel₀ hc]
   have hdecomp : henselStep c G q₁ - henselStep c G q₂ =
-      (1 - C c⁻¹ * G.coeff 1) * (q₁ - q₂) -
-        C c⁻¹ * ∑ j ∈ range (G.natDegree + 1) with 2 ≤ j, G.coeff j * (q₁ ^ j - q₂ ^ j) := by
-    simp only [henselStep, Polynomial.eval_eq_sum_range, hsplit q₁, hsplit q₂]
-    simp_rw [mul_sub, sum_sub_distrib]
-    ring
-  rw [hdecomp]
-  refine Submodule.sub_mem _ (by
-      rw [pow_succ']
-      exact Submodule.mul_mem_mul h1_sub hdiff)
-    (Ideal.mul_mem_left _ _ (Submodule.sum_mem _ fun j hj =>
-      Ideal.mul_mem_left _ _ (hpow_diff j (mem_filter.mp hj).2)))
+      (1 - C c⁻¹ * G.derivative.eval q₂) * (q₁ - q₂) -
+        C c⁻¹ * w * ((q₁ - q₂) * (q₁ - q₂)) := by
+    dsimp only [henselStep]
+    linear_combination C c⁻¹ * hw
+  rw [hdecomp, pow_succ']
+  exact Submodule.sub_mem _ (Submodule.mul_mem_mul h1_sub hdiff)
+    (Ideal.mul_mem_left _ _ (Submodule.mul_mem_mul (Submodule.sub_mem I hq₁ hq₂) hdiff))
 
 private theorem henselApprox_mem_idealOfVars {L : Type*} [Field L] {n : ℕ} {c : L}
     {G : Polynomial (MvPolynomial (Fin n) L)} (hG0 : G.coeff 0 ∈ MvPolynomial.idealOfVars (Fin n) L)
@@ -990,12 +896,12 @@ private theorem henselApprox_mem_idealOfVars {L : Type*} [Field L] {n : ℕ} {c 
   induction k with
   | zero => exact Submodule.zero_mem I
   | succ k ih =>
-    refine Submodule.sub_mem I ih (Ideal.mul_mem_left I _ ?_)
-    rw [Polynomial.eval_eq_sum_range]
-    refine Submodule.sum_mem I fun j _ => ?_
-    rcases eq_or_ne j 0 with rfl | hj0
-    · simpa using hG0
-    · exact Ideal.mul_mem_left I _ (Ideal.pow_mem_of_mem I ih j (Nat.pos_of_ne_zero hj0))
+    rw [henselApprox, henselStep, mem_idealOfVars_iff_constantCoeff,
+      map_sub, map_mul, constantCoeff_C, mem_idealOfVars_iff_constantCoeff.mp ih,
+      ← Polynomial.eval₂_id, Polynomial.hom_eval₂, RingHom.comp_id,
+      mem_idealOfVars_iff_constantCoeff.mp ih, ← Polynomial.eval_map,
+      ← Polynomial.coeff_zero_eq_eval_zero, Polynomial.coeff_map,
+      mem_idealOfVars_iff_constantCoeff.mp hG0, mul_zero, sub_zero]
 
 /-- Existence and uniqueness of multivariate Hensel power-series root lifting.
 If `P : MvPolynomial (Fin (n + 1)) K` satisfies `((specZeroPoly P).map (algebraMap K L)).eval α = 0`
@@ -1013,45 +919,34 @@ theorem existsUnique_mvPowerSeries_root {K L : Type*} [Field K] [Field L] [Algeb
   let P_L := (lastVariableEquiv K n P).map (MvPolynomial.map (algebraMap K L))
   let G := Polynomial.taylor (C α) P_L
   have hspec_eq : (specZeroPoly P).map (algebraMap K L) = P_L.map MvPolynomial.constantCoeff := by
-    ext k
-    simp [specZeroPoly, P_L]
+    ext k; simp [P_L]
   have hcc_eval (R : Polynomial (MvPolynomial (Fin n) L)) :
       constantCoeff (R.eval (C α)) = (R.map MvPolynomial.constantCoeff).eval α := by
-    rw [Polynomial.eval_map, ← Polynomial.eval₂_hom MvPolynomial.constantCoeff (C α)]
-    simp
-  have hG0 : G.coeff 0 ∈ I := by
-    rw [mem_idealOfVars_iff_constantCoeff]
-    simp only [G, Polynomial.taylor_coeff_zero, hcc_eval, ← hspec_eq, hroot0]
+    rw [Polynomial.eval_map, ← Polynomial.eval₂_hom MvPolynomial.constantCoeff (C α)]; simp
+  have hG0 : G.coeff 0 ∈ I := mem_idealOfVars_iff_constantCoeff.mpr (by
+    simp only [G, Polynomial.taylor_coeff_zero, hcc_eval, ← hspec_eq, hroot0])
   set c : L := ((specZeroPoly P).map (algebraMap K L)).derivative.eval α
-  have h1_sub : 1 - C c⁻¹ * G.coeff 1 ∈ I := by
-    rw [mem_idealOfVars_iff_constantCoeff, map_sub, map_one, map_mul, constantCoeff_C,
-      show constantCoeff (G.coeff 1) = c by
-        simp only [G, c, Polynomial.taylor_coeff_one, hcc_eval, ← Polynomial.derivative_map,
-          ← hspec_eq],
-      inv_mul_cancel₀ hderiv0, sub_self]
-  have happrox_diff : ∀ k, henselApprox c G (k + 1) - henselApprox c G k ∈ I ^ (k + 1) :=
-    fun k => by
+  have hG1 : constantCoeff (G.coeff 1) = c := by
+    simp only [G, c, Polynomial.taylor_coeff_one, hcc_eval, ← Polynomial.derivative_map, ← hspec_eq]
+  have happrox_diff (k : ℕ) : henselApprox c G (k + 1) - henselApprox c G k ∈ I ^ (k + 1) := by
     induction k with
     | zero => simpa [henselApprox] using henselApprox_mem_idealOfVars (c := c) hG0 1
     | succ k ih =>
-      exact henselStep_contr h1_sub (henselApprox_mem_idealOfVars hG0 (k + 1))
+      exact henselStep_contr hderiv0 hG1 (henselApprox_mem_idealOfVars hG0 (k + 1))
         (henselApprox_mem_idealOfVars hG0 k) ih
-  have happrox_eval : ∀ k, G.eval (henselApprox c G k) ∈ I ^ (k + 1) := fun k => by
+  have happrox_eval (k : ℕ) : G.eval (henselApprox c G k) ∈ I ^ (k + 1) := by
     have heq : G.eval (henselApprox c G k) =
         C c * -(henselApprox c G (k + 1) - henselApprox c G k) := by
       simp [henselApprox, henselStep, ← mul_assoc, ← map_mul, mul_inv_cancel₀ hderiv0]
     exact heq ▸ Ideal.mul_mem_left _ _ (Submodule.neg_mem _ (happrox_diff k))
-  have happrox_stable : ∀ {k m : ℕ}, k ≤ m →
+  have happrox_stable {k m : ℕ} (hkm : k ≤ m) :
       henselApprox c G m - henselApprox c G k ∈ I ^ (k + 1) := by
-    intro k m hkm
     induction m, hkm using Nat.le_induction with
     | base => simp
     | succ m _ ih =>
-      rw [show henselApprox c G (m + 1) - henselApprox c G k =
-        (henselApprox c G (m + 1) - henselApprox c G m) +
-          (henselApprox c G m - henselApprox c G k) by ring]
-      exact Submodule.add_mem _
+      have hsub := Submodule.add_mem _
         (Ideal.pow_le_pow_right (by omega : k + 1 ≤ m + 1) (happrox_diff m)) ih
+      rwa [sub_add_sub_cancel] at hsub
   let ψ : MvPowerSeries (Fin n) L := fun s => (henselApprox c G s.degree).coeff s
   have hψ_agree (k : ℕ) (s : Fin n →₀ ℕ) (hs : s.degree ≤ k) :
       MvPowerSeries.coeff s ψ = (henselApprox c G k).coeff s := by
@@ -1063,50 +958,39 @@ theorem existsUnique_mvPowerSeries_root {K L : Type*} [Field K] [Field L] [Algeb
     simp [henselApprox]
   have hψ_eval : (G.map MvPolynomial.coeToMvPowerSeries.ringHom).eval ψ = 0 := by
     ext s
-    rw [MvPowerSeries.coeff_zero, mvPowerSeries_sub_mem_pow_eval G (hψ_agree s.degree) le_rfl]
-    exact (mem_pow_idealOfVars_iff' _ _).mp (happrox_eval s.degree) s (Nat.lt_succ_self s.degree)
-  have hshift_iff (φ : MvPowerSeries (Fin n) L) :
-      (mvPolyToPowerSeriesPoly (L := L) P).eval φ = 0 ↔
-        (G.map MvPolynomial.coeToMvPowerSeries.ringHom).eval (φ - MvPowerSeries.C α) = 0 := by
-    rw [show G.map MvPolynomial.coeToMvPowerSeries.ringHom =
-          Polynomial.taylor (MvPowerSeries.C α) (mvPolyToPowerSeriesPoly (L := L) P) by
-        simp [G, mvPolyToPowerSeriesPoly, P_L, Polynomial.map_taylor],
-      Polynomial.taylor_eval, sub_add_cancel]
-  refine ⟨ψ + MvPowerSeries.C α, ⟨by simp [hψ0], by rwa [hshift_iff, add_sub_cancel_right]⟩,
-    fun φ ⟨hφ0, hφ_ev⟩ => ?_⟩
-  set ψ' := φ - MvPowerSeries.C α
-  have hψ'_ev : (G.map MvPolynomial.coeToMvPowerSeries.ringHom).eval ψ' = 0 :=
-    (hshift_iff φ).mp hφ_ev
-  have htrunc_I (k : ℕ) : MvPowerSeries.truncTotal (k + 1) ψ' ∈ I := by
-    rw [mem_idealOfVars_iff_constantCoeff, constantCoeff_eq, MvPowerSeries.coeff_truncTotal_eq_ite,
-      ite_eq_left (by simp : (0 : Fin n →₀ ℕ).degree < k + 1),
-      MvPowerSeries.coeff_zero_eq_constantCoeff_apply]
-    simp [ψ', hφ0]
-  have htrunc_eq : ∀ k, MvPowerSeries.truncTotal (k + 1) ψ' - henselApprox c G k ∈ I ^ (k + 1) :=
-    fun k => by
-    induction k with
-    | zero => simpa [henselApprox] using htrunc_I 0
-    | succ k ih =>
-      set q' := MvPowerSeries.truncTotal (k + 2) ψ'
-      have hq'_q₀ : q' - MvPowerSeries.truncTotal (k + 1) ψ' ∈ I ^ (k + 1) :=
-        (mem_pow_idealOfVars_iff' _ _).mpr fun s hs => by
-          simp [q', MvPowerSeries.coeff_truncTotal_eq_ite, hs, Nat.lt_trans hs (Nat.lt_succ_self _)]
-      have hstep_diff : henselStep c G q' - henselApprox c G (k + 1) ∈ I ^ (k + 2) :=
-        henselStep_contr h1_sub (htrunc_I (k + 1)) (henselApprox_mem_idealOfVars hG0 k)
-          (by simpa [sub_add_sub_cancel] using Submodule.add_mem _ hq'_q₀ ih)
-      have hq'_step : q' - henselStep c G q' ∈ I ^ (k + 2) := by
-        rw [show q' - henselStep c G q' = C c⁻¹ * G.eval q' by simp [henselStep]]
-        refine Ideal.mul_mem_left _ _ ((mem_pow_idealOfVars_iff' _ _).mpr fun s hs => ?_)
-        rw [← mvPowerSeries_sub_mem_pow_eval G (fun u hu => by
-              rw [MvPowerSeries.coeff_truncTotal_eq_ite, ite_eq_left (Nat.lt_succ_of_le hu)])
-            (Nat.le_of_lt_succ hs), hψ'_ev, MvPowerSeries.coeff_zero]
-      simpa [sub_add_sub_cancel] using Submodule.add_mem _ hq'_step hstep_diff
-  have hψ'_eq : ψ' = ψ := by
-    ext s
-    have h0 := (mem_pow_idealOfVars_iff' _ _).mp (htrunc_eq s.degree) s (Nat.lt_succ_self s.degree)
-    change MvPowerSeries.coeff s ψ' = (henselApprox c G s.degree).coeff s
-    exact sub_eq_zero.mp (by simpa [MvPowerSeries.coeff_truncTotal_eq_ite] using h0)
-  linear_combination hψ'_eq
+    let k := s.degree
+    let π := MvPowerSeries.truncTotalAlgHom (Fin n) L (k + 1)
+    let mk := Ideal.Quotient.mk (I ^ (k + 1))
+    have hπ_ψ : π ψ = mk (henselApprox c G k) := by
+      rw [MvPowerSeries.truncTotalAlgHom_apply, Ideal.Quotient.eq, mem_pow_idealOfVars_iff']
+      exact fun u hu => by
+        simp [MvPowerSeries.coeff_truncTotal ψ hu, hψ_agree k u (Nat.lt_succ_iff.mp hu)]
+    have hπ0 : π.toRingHom ((G.map MvPolynomial.coeToMvPowerSeries.ringHom).eval ψ) = 0 := by
+      rw [Polynomial.eval_map, Polynomial.hom_eval₂ G _ π.toRingHom ψ,
+        show π.toRingHom.comp MvPolynomial.coeToMvPowerSeries.ringHom = mk from
+          RingHom.ext fun p => π.commutes p]
+      change G.eval₂ mk (π ψ) = 0
+      rw [hπ_ψ, Polynomial.eval₂_hom mk, Ideal.Quotient.eq_zero_iff_mem]
+      exact happrox_eval k
+    rw [AlgHom.toRingHom_eq_coe, RingHom.coe_coe, MvPowerSeries.truncTotalAlgHom_apply,
+      Ideal.Quotient.eq_zero_iff_mem] at hπ0
+    simpa [MvPowerSeries.coeff_truncTotal _ (Nat.lt_succ_self k)] using
+      (mem_pow_idealOfVars_iff' _ _).mp hπ0 s (Nat.lt_succ_self k)
+  have hsol_ev : (mvPolyToPowerSeriesPoly (L := L) P).eval (ψ + MvPowerSeries.C α) = 0 := by
+    rw [← Polynomial.taylor_eval (MvPowerSeries.C α),
+      show Polynomial.taylor (MvPowerSeries.C α) (mvPolyToPowerSeriesPoly (L := L) P) =
+        G.map MvPolynomial.coeToMvPowerSeries.ringHom by
+        simp [G, mvPolyToPowerSeriesPoly_apply, P_L, Polynomial.map_taylor]]
+    exact hψ_eval
+  refine ⟨ψ + MvPowerSeries.C α, ⟨by simp [hψ0], hsol_ev⟩, fun φ ⟨hφ0, hφ_ev⟩ => ?_⟩
+  refine IsLocalRing.eq_of_eval_eq_zero_of_not_isUnit_sub hφ_ev hsol_ev ?_ ?_
+  · rw [MvPowerSeries.isUnit_iff_constantCoeff, map_sub, hφ0, map_add, hψ0,
+      MvPowerSeries.constantCoeff_C, zero_add, sub_self]
+    exact not_isUnit_zero
+  · rw [MvPowerSeries.isUnit_iff_constantCoeff, ← Polynomial.eval₂_id, Polynomial.hom_eval₂,
+      RingHom.comp_id, ← Polynomial.eval_map, ← Polynomial.derivative_map,
+      map_constantCoeff_mvPolyToPowerSeriesPoly, hφ0]
+    exact hderiv0.isUnit
 
 /-- Canonical multivariate Hensel power-series root `φ_α(x) ∈ MvPowerSeries (Fin n) L` attached to
 `P : MvPolynomial (Fin (n + 1)) K` and `α ∈ L`. -/
@@ -1155,7 +1039,10 @@ theorem prod_X_sub_C_mvHenselRoot {K L : Type*} [Field K] [Field L] [IsAlgClosed
   intro Z
   set f₀ := specZeroPoly P
   set f₀L := f₀.map (algebraMap K L)
-  have hf₀_mon : f₀.Monic := hmon.map MvPolynomial.constantCoeff
+  have hf₀_mon : f₀.Monic := by
+    rw [show f₀ = (lastVariableEquiv K n P).map MvPolynomial.constantCoeff from
+      specZeroPoly_eq_map_constantCoeff P]
+    exact hmon.map MvPolynomial.constantCoeff
   have hf₀L_mon : f₀L.Monic := hf₀_mon.map (algebraMap K L)
   have hf₀L_sep : f₀L.Separable := hsep.map
   have hF_mon : (mvPolyToPowerSeriesPoly (L := L) P).Monic :=
@@ -1164,8 +1051,10 @@ theorem prod_X_sub_C_mvHenselRoot {K L : Type*} [Field K] [Field L] [IsAlgClosed
       (lastVariableEquiv K n P).natDegree :=
     ((hmon.map (MvPolynomial.map (algebraMap K L))).natDegree_map
       MvPolynomial.coeToMvPowerSeries.ringHom).trans (hmon.natDegree_map _)
-  have hf₀L_deg : f₀L.natDegree = (lastVariableEquiv K n P).natDegree :=
-    (hf₀_mon.natDegree_map (algebraMap K L)).trans (hmon.natDegree_map MvPolynomial.constantCoeff)
+  have hf₀L_deg : f₀L.natDegree = (lastVariableEquiv K n P).natDegree := by
+    rw [hf₀_mon.natDegree_map (algebraMap K L), show f₀ = (lastVariableEquiv K n P).map
+      MvPolynomial.constantCoeff from specZeroPoly_eq_map_constantCoeff P,
+      hmon.natDegree_map MvPolynomial.constantCoeff]
   have hZ_card : Z.card = (lastVariableEquiv K n P).natDegree := by
     rw [Multiset.toFinset_card_of_nodup (Polynomial.nodup_roots hf₀L_sep),
       (IsAlgClosed.splits f₀L).natDegree_eq_card_roots.symm, hf₀L_deg]
@@ -1185,15 +1074,11 @@ theorem prod_X_sub_C_mvHenselRoot {K L : Type*} [Field K] [Field L] [IsAlgClosed
       obtain ⟨Q, hQ⟩ := ih hS_sub
       have hα_root := (mvHenselRoot_spec P (hZ_spec α hαZ).1 (hZ_spec α hαZ).2).2
       rw [hQ, Polynomial.eval_mul, Polynomial.eval_prod] at hα_root
-      have hunit : IsUnit (∏ β ∈ S, (mvHenselRoot P α - mvHenselRoot P β)) := by
-        refine Finset.prod_induction _ IsUnit (fun _ _ ha hb => ha.mul hb) isUnit_one fun β hβ => ?_
-        have hβZ : β ∈ Z := hS_sub hβ
-        have hne : α ≠ β := fun heq => hαS (heq ▸ hβ)
-        have hc_ne : MvPowerSeries.constantCoeff (mvHenselRoot P α - mvHenselRoot P β) ≠ 0 := by
+      have hunit : IsUnit (∏ β ∈ S, (mvHenselRoot P α - mvHenselRoot P β)) :=
+        IsUnit.prod_iff.mpr fun β hβ => MvPowerSeries.isUnit_iff_constantCoeff.mpr <| by
           rw [map_sub, (mvHenselRoot_spec P (hZ_spec α hαZ).1 (hZ_spec α hαZ).2).1,
-            (mvHenselRoot_spec P (hZ_spec β hβZ).1 (hZ_spec β hβZ).2).1]
-          exact sub_ne_zero.mpr hne
-        exact MvPowerSeries.isUnit_iff_constantCoeff.mpr hc_ne.isUnit
+            (mvHenselRoot_spec P (hZ_spec β (hS_sub hβ)).1 (hZ_spec β (hS_sub hβ)).2).1]
+          exact (sub_ne_zero.mpr (show α ≠ β from fun heq => hαS (heq ▸ hβ))).isUnit
       have hprod_eq : (∏ j ∈ S,
           (Polynomial.X - Polynomial.C (mvHenselRoot P j)).eval (mvHenselRoot P α)) =
           ∏ β ∈ S, (mvHenselRoot P α - mvHenselRoot P β) :=
@@ -1210,21 +1095,10 @@ theorem prod_X_sub_C_mvHenselRoot {K L : Type*} [Field K] [Field L] [IsAlgClosed
       Polynomial (MvPowerSeries (Fin n) L))).natDegree = Z.card := by
     rw [Polynomial.natDegree_prod_of_monic _ _ fun _ _ => Polynomial.monic_X_sub_C _]
     simp
-  have hU_ne : U ≠ 0 := fun h0 => by
-    rw [h0, mul_zero] at hU
-    exact hF_mon.ne_zero hU
-  have hU_mon : U.Monic := by
-    rw [Polynomial.Monic.def]
-    calc U.leadingCoeff = 1 * U.leadingCoeff := (one_mul _).symm
-      _ = (∏ α ∈ Z, (Polynomial.X - Polynomial.C (mvHenselRoot P α) :
-            Polynomial (MvPowerSeries (Fin n) L))).leadingCoeff * U.leadingCoeff := by
-          rw [hprod_mon.leadingCoeff]
-      _ = (mvPolyToPowerSeriesPoly (L := L) P).leadingCoeff := by
-          rw [← Polynomial.leadingCoeff_mul, ← hU]
-      _ = 1 := hF_mon.leadingCoeff
+  have hU_mon : U.Monic := hprod_mon.of_mul_monic_left (hU ▸ hF_mon)
   have hU_deg : U.natDegree = 0 := by
     have hd := hF_deg
-    rw [hU, Polynomial.natDegree_mul hprod_mon.ne_zero hU_ne, hprod_deg, hZ_card] at hd
+    rw [hU, Polynomial.natDegree_mul hprod_mon.ne_zero hU_mon.ne_zero, hprod_deg, hZ_card] at hd
     omega
   rw [hU, Polynomial.eq_one_of_monic_natDegree_zero hU_mon hU_deg, mul_one]
 
@@ -1308,14 +1182,14 @@ theorem mvPoly_taylor_factor_pow {F L : Type*} [Field F] [Field L] [Algebra F L]
           MvPolynomial (Fin (n + 1)) L →ₐ[L] _).toRingHom.comp (MvPolynomial.map (algebraMap F L)))
     let Ψ₂ : MvPolynomial (Fin (n + 1)) F →+* MvPowerSeries (Fin (n + 1)) L :=
       emb.comp ((Polynomial.taylorAlgHom (MvPowerSeries.C α)).toRingHom.comp
-        (((Polynomial.mapRingHom MvPolynomial.coeToMvPowerSeries.ringHom).comp
-          (Polynomial.mapRingHom (MvPolynomial.map (algebraMap F L)))).comp
-          (lastVariableEquiv F n).toRingHom))
+        (mvPolyToPowerSeriesPoly (L := L)))
     change Ψ₁ W = Ψ₂ W
     have hhom : Ψ₁ = Ψ₂ := ringHom_ext
-      (fun c => by simp [Ψ₁, Ψ₂, emb, lastVariableEquiv_C])
-      fun k => Fin.lastCases (by simp [Ψ₁, Ψ₂, emb, lastVariableEquiv_X_last])
-        (fun i => by simp [Ψ₁, Ψ₂, emb, lastVariableEquiv_X_castSucc]) k
+      (fun c => by simp [Ψ₁, Ψ₂, emb, mvPolyToPowerSeriesPoly_apply, lastVariableEquiv_C])
+      fun k => Fin.lastCases (by simp [Ψ₁, Ψ₂, emb, mvPolyToPowerSeriesPoly_apply,
+        lastVariableEquiv_X_last])
+        (fun i => by simp [Ψ₁, Ψ₂, emb, mvPolyToPowerSeriesPoly_apply,
+          lastVariableEquiv_X_castSucc]) k
     exact RingHom.congr_fun hhom W
   let Q : MvPowerSeries (Fin (n + 1)) L := emb (R_h ^ M * S_q)
   have hQ_cc : MvPowerSeries.constantCoeff Q = (h₀L.derivative.eval α) ^ M * q₀L.eval α := by
@@ -1323,24 +1197,10 @@ theorem mvPoly_taylor_factor_pow {F L : Type*} [Field F] [Field L] [Algebra F L]
   refine ⟨Q, hψ0, hQ_cc, hQ_cc ▸ mul_ne_zero (pow_ne_zero M hderiv0) hq0_ne, ?_⟩
   have hPf : (P_f_shift : MvPowerSeries (Fin (n + 1)) L) = emb (S_poly ^ M * S_q) := by
     dsimp only [P_f_shift]
-    rw [hemb_shift P_f, hfac, show mvPolyToPowerSeriesPoly (L := L) (P_h ^ M * P_q) =
-      mvPolyToPowerSeriesPoly (L := L) P_h ^ M * mvPolyToPowerSeriesPoly (L := L) P_q by
-        simp [mvPolyToPowerSeriesPoly, Polynomial.map_mul, Polynomial.map_pow],
-      ← Polynomial.taylorAlgHom_apply, map_mul, map_pow]
-    rfl
+    rw [hemb_shift P_f, hfac, map_mul, map_pow, Polynomial.taylor_mul, Polynomial.taylor_pow]
   rw [hPf, hR_h, mul_pow, mul_assoc, map_mul, map_pow,
     show emb (Polynomial.X - Polynomial.C ψ) =
       MvPowerSeries.X (Fin.last n) - MvPowerSeries.rename Fin.castSucc ψ by simp [emb]]
-
-private theorem taylor_X_sub_C_pow_mul {R : Type*} [CommRing R] (a : R) (e : ℕ)
-    (W : Polynomial R) :
-    Polynomial.taylor a ((Polynomial.X - Polynomial.C a) ^ e * W) =
-      Polynomial.X ^ e * Polynomial.taylor a W := by
-  rw [← Polynomial.taylorAlgHom_apply, map_mul, map_pow]
-  have hlin : Polynomial.taylorAlgHom a (Polynomial.X - Polynomial.C a) = Polynomial.X := by
-    rw [Polynomial.taylorAlgHom_apply, map_sub, Polynomial.taylor_X, Polynomial.taylor_C,
-      add_sub_cancel_right]
-  rw [hlin, Polynomial.taylorAlgHom_apply]
 
 /-- Exact multiplicity reduction via `(e - 1)`-th Hasse differentiation in `y`: if
 `P_f = P_h ^ e * P_q` (`1 ≤ e`), then `H := polyHasseDerivLast (e - 1) P_f` still vanishes along
@@ -1349,8 +1209,7 @@ private theorem taylor_X_sub_C_pow_mul {R : Type*} [CommRing R] (a : R) (e : ℕ
 ((specZeroPoly P_q).map (algebraMap F L)).eval α`. -/
 theorem pderiv_hasseDeriv_at_mvHenselRoot {F L : Type*} [Field F] [Field L] [Algebra F L]
     {n e : ℕ} (he1 : 1 ≤ e) {P_f P_h P_q : MvPolynomial (Fin (n + 1)) F}
-    (hfac : P_f = P_h ^ e * P_q)
-    (hsep : (specZeroPoly P_h).Separable) (hcop : IsCoprime (specZeroPoly P_h) (specZeroPoly P_q))
+    (hfac : P_f = P_h ^ e * P_q) (hsep : (specZeroPoly P_h).Separable)
     {α : L} (hroot0 : ((specZeroPoly P_h).map (algebraMap F L)).eval α = 0) :
     let H := polyHasseDerivLast (e - 1) P_f
     let ψ := mvHenselRoot P_h α - MvPowerSeries.C α
@@ -1363,14 +1222,16 @@ theorem pderiv_hasseDeriv_at_mvHenselRoot {F L : Type*} [Field F] [Field L] [Alg
         (e : L) * (((specZeroPoly P_h).map (algebraMap F L)).derivative.eval α) ^ e *
           ((specZeroPoly P_q).map (algebraMap F L)).eval α := by
   intro H ψ H_α
-  obtain ⟨Q, hψ0, _, _, _⟩ := mvPoly_taylor_factor_pow hfac hsep hcop hroot0
+  have hφ_spec := mvHenselRoot_spec P_h hroot0 (eval_ne_zero_of_isCoprime_eval_zero hsep.map hroot0)
+  have hψ0 : MvPowerSeries.constantCoeff ψ = 0 := by simp [ψ, hφ_spec.1]
   have hspec_H : specZeroPoly H = Polynomial.hasseDeriv (e - 1) (specZeroPoly P_f) := by
-    simp only [specZeroPoly, H, lastVariableEquiv_polyHasseDerivLast, Polynomial.hasseDeriv_map]
+    simp only [specZeroPoly_eq_map_constantCoeff, H, lastVariableEquiv_polyHasseDerivLast,
+      Polynomial.hasseDeriv_map]
   have hder_val : ((specZeroPoly H).map (algebraMap F L)).derivative.eval α =
       (e : L) * (((specZeroPoly P_h).map (algebraMap F L)).derivative.eval α) ^ e *
         ((specZeroPoly P_q).map (algebraMap F L)).eval α := by
-    rw [hspec_H, ← Polynomial.hasseDeriv_map, hfac, specZeroPoly_mul, specZeroPoly_pow,
-      Polynomial.map_mul, Polynomial.map_pow]
+    rw [hspec_H, ← Polynomial.hasseDeriv_map, hfac, map_mul, map_pow, Polynomial.map_mul,
+      Polynomial.map_pow]
     set h₀L := (specZeroPoly P_h).map (algebraMap F L)
     set q₀L := (specZeroPoly P_q).map (algebraMap F L)
     obtain ⟨u_h, hu_h⟩ := Polynomial.dvd_iff_isRoot.mpr hroot0
@@ -1383,65 +1244,43 @@ theorem pderiv_hasseDeriv_at_mvHenselRoot {F L : Type*} [Field F] [Field L] [Alg
     rw [hcomp, nsmul_eq_mul, Polynomial.eval_mul, Polynomial.eval_natCast,
       (Polynomial.taylor_coeff (r := α) (f := h₀L ^ e * q₀L) e).symm]
     conv_lhs => rw [hu_h, mul_pow, mul_assoc]
-    rw [taylor_X_sub_C_pow_mul, Polynomial.coeff_X_pow_mul', ite_eq_left le_rfl, Nat.sub_self,
+    rw [Polynomial.taylor_mul, Polynomial.taylor_pow, Polynomial.taylor_X_sub_C,
+      Polynomial.coeff_X_pow_mul', ite_eq_left le_rfl, Nat.sub_self,
       Polynomial.coeff_zero_eq_eval_zero, Polynomial.taylor_eval, zero_add, Polynomial.eval_mul,
       Polynomial.eval_pow, hu_h_val, mul_assoc]
   have hcc_pderiv : constantCoeff (MvPolynomial.pderiv (Fin.last n) H_α) =
       ((specZeroPoly H).map (algebraMap F L)).derivative.eval α := by
-    have hp_aeval : ∀ G_L : MvPolynomial (Fin (n + 1)) L,
-        MvPolynomial.pderiv (Fin.last n)
-          (aeval (Fin.lastCases (X (Fin.last n) + C α) fun i => X i.castSucc) G_L) =
-        aeval (Fin.lastCases (X (Fin.last n) + C α) fun i => X i.castSucc)
-          (MvPolynomial.pderiv (Fin.last n) G_L) := by
-      intro G_L
-      induction G_L using MvPolynomial.induction_on with
-      | C c => rw [aeval_C, algebraMap_eq, pderiv_C, map_zero]
-      | add p q hp hq => rw [map_add, map_add, hp, hq, map_add, map_add]
-      | mul_X p k ih =>
-        rw [map_mul, Derivation.leibniz, Derivation.leibniz, map_add, smul_eq_mul, smul_eq_mul,
-          smul_eq_mul, smul_eq_mul, map_mul, map_mul, ih, aeval_X]
-        refine Fin.lastCases ?_ (fun i => ?_) k
-        · rw [Fin.lastCases_last, map_add, pderiv_X_self, pderiv_C, add_zero, map_one]
-        · rw [Fin.lastCases_castSucc, pderiv_X, Pi.single_eq_of_ne (Fin.castSucc_ne_last i),
-            map_zero, mul_zero]
+    have hshift_eq : (aeval (Fin.lastCases (X (Fin.last n) + C α) fun i => X i.castSucc) :
+        MvPolynomial (Fin (n + 1)) L →ₐ[L] MvPolynomial (Fin (n + 1)) L) =
+        MvPolynomial.shift (Fin.lastCases α 0) :=
+      algHom_ext fun k => Fin.lastCases (by simp [MvPolynomial.shift])
+        (fun i => by simp [MvPolynomial.shift]) k
     have hhom : MvPolynomial.constantCoeff.comp
-        (aeval (Fin.lastCases (X (Fin.last n) + C α) fun i => X i.castSucc) :
+        (MvPolynomial.shift (Fin.lastCases α 0) :
           MvPolynomial (Fin (n + 1)) L →ₐ[L] _).toRingHom =
         (Polynomial.evalRingHom α).comp
-          ((Polynomial.mapRingHom MvPolynomial.constantCoeff).comp
-            (lastVariableEquiv L n).toRingHom) :=
-      ringHom_ext (fun c => by simp [lastVariableEquiv_C]) fun k =>
-        Fin.lastCases (by simp [lastVariableEquiv_X_last])
-          (fun i => by simp [lastVariableEquiv_X_castSucc]) k
-    rw [show H_α = aeval (Fin.lastCases (X (Fin.last n) + C α) fun i => X i.castSucc)
-        (MvPolynomial.map (algebraMap F L) H) from rfl, hp_aeval]
+          (specZeroPoly : MvPolynomial (Fin (n + 1)) L →ₐ[L] Polynomial L).toRingHom :=
+      ringHom_ext (fun c => by simp [MvPolynomial.shift, specZeroPoly]) fun k =>
+        Fin.lastCases (by simp [MvPolynomial.shift, specZeroPoly])
+          (fun i => by simp [MvPolynomial.shift, specZeroPoly]) k
+    rw [show H_α = MvPolynomial.shift (Fin.lastCases α 0) (MvPolynomial.map (algebraMap F L) H) from
+      AlgHom.congr_fun hshift_eq _, MvPolynomial.pderiv_shift]
     have h2 := RingHom.congr_fun hhom
       (MvPolynomial.pderiv (Fin.last n) (MvPolynomial.map (algebraMap F L) H))
-    change constantCoeff (aeval (Fin.lastCases (X (Fin.last n) + C α) fun i => X i.castSucc) _) =
-      (specZeroPoly _).eval α at h2
-    rw [h2, ← polyHasseDerivLast_one, specZeroPoly, lastVariableEquiv_polyHasseDerivLast,
-      Polynomial.hasseDeriv_one, ← Polynomial.derivative_map]
-    change (specZeroPoly (MvPolynomial.map (algebraMap F L) H)).derivative.eval α = _
-    rw [specZeroPoly_map]
+    change constantCoeff (MvPolynomial.shift (Fin.lastCases α 0) _) = (specZeroPoly _).eval α at h2
+    rw [h2, ← polyHasseDerivLast_one, specZeroPoly_eq_map_constantCoeff,
+      lastVariableEquiv_polyHasseDerivLast, Polynomial.hasseDeriv_one, ← Polynomial.derivative_map,
+      ← specZeroPoly_eq_map_constantCoeff, specZeroPoly_map]
   have hH_root : aeval (Fin.lastCases ψ MvPowerSeries.X) H_α = 0 := by
     have hH_ps : (mvPolyToPowerSeriesPoly (L := L) H).eval (mvHenselRoot P_h α) = 0 := by
       have hH_eq : mvPolyToPowerSeriesPoly (L := L) H =
           Polynomial.hasseDeriv (e - 1) (mvPolyToPowerSeriesPoly (L := L) P_f) := by
-        simp [mvPolyToPowerSeriesPoly, H, Polynomial.hasseDeriv_map]
-      have hφ_spec := mvHenselRoot_spec P_h hroot0
-        (eval_ne_zero_of_isCoprime_eval_zero hsep.map hroot0)
+        simp [mvPolyToPowerSeriesPoly_apply, H, Polynomial.hasseDeriv_map]
       obtain ⟨U_h, hU_h⟩ := Polynomial.dvd_iff_isRoot.mpr hφ_spec.2
-      have hPf_poly : mvPolyToPowerSeriesPoly (L := L) P_f =
-          (Polynomial.X - Polynomial.C (mvHenselRoot P_h α)) ^ e *
-            (U_h ^ e * mvPolyToPowerSeriesPoly (L := L) P_q) := by
-        simp only [mvPolyToPowerSeriesPoly, hfac, map_mul, map_pow, Polynomial.map_mul,
-          Polynomial.map_pow]
-        rw [show ((lastVariableEquiv F n P_h).map (MvPolynomial.map (algebraMap F L))).map
-          MvPolynomial.coeToMvPowerSeries.ringHom = mvPolyToPowerSeriesPoly (L := L) P_h from rfl,
-          hU_h, mul_pow, mul_assoc]
-      rw [hH_eq, hPf_poly,
+      rw [hH_eq, hfac, map_mul, map_pow, hU_h, mul_pow, mul_assoc,
         (Polynomial.taylor_coeff (r := mvHenselRoot P_h α) (f := _) (e - 1)).symm,
-        taylor_X_sub_C_pow_mul, Polynomial.coeff_X_pow_mul']
+        Polynomial.taylor_mul, Polynomial.taylor_pow, Polynomial.taylor_X_sub_C,
+        Polynomial.coeff_X_pow_mul']
       exact ite_eq_right (by omega : ¬ e ≤ e - 1)
     have haev_eq : aeval (Fin.lastCases ψ MvPowerSeries.X) H_α =
         (mvPolyToPowerSeriesPoly (L := L) H).eval (mvHenselRoot P_h α) := by
@@ -1469,10 +1308,9 @@ private example {F : Type*} [Field F] :
         Polynomial.X := by
     have hx1 : (1 : Fin 2) = Fin.last 1 := rfl
     have hx0 : (0 : Fin 2) = (0 : Fin 1).castSucc := rfl
-    dsimp only [specZeroPoly]
-    rw [map_sub, hx1, MvPolynomial.lastVariableEquiv_X_last, hx0,
-      MvPolynomial.lastVariableEquiv_X_castSucc, Polynomial.map_sub, Polynomial.map_X,
-      Polynomial.map_C, MvPolynomial.constantCoeff_X, map_zero, sub_zero]
+    rw [specZeroPoly_eq_map_constantCoeff, map_sub, hx1, MvPolynomial.lastVariableEquiv_X_last,
+      hx0, MvPolynomial.lastVariableEquiv_X_castSucc]
+    simp
   exact existsUnique_mvPowerSeries_root (K := F) (L := F)
     (MvPolynomial.X 1 - MvPolynomial.X 0 : MvPolynomial (Fin 2) F) (α := 0)
     (by simp [hspec]) (by simp [hspec])
@@ -1491,7 +1329,7 @@ private example {F : Type*} [Field F] [Infinite F] :
   have hpd : ∃ i₀ : Fin 1, MvPolynomial.pderiv i₀ (MvPolynomial.X 0 : MvPolynomial (Fin 1) F) ≠ 0 :=
     ⟨0, by simp⟩
   obtain ⟨a, b, c_m, -, hc, -, -, -, -, -, hsep, -, -⟩ :=
-    exists_valid_preproc_infinite hh one_ne_zero hndvd hpd
+    exists_valid_preproc_infinite hh hndvd hpd
   exact ⟨a, b, c_m, hc, hsep⟩
 
 private example {F L : Type*} [Field F] [Field L] [IsAlgClosed L] [Algebra F L] :
@@ -1509,10 +1347,12 @@ private example {F L : Type*} [Field F] [Field L] [IsAlgClosed L] [Algebra F L] 
     exact Polynomial.monic_X_sub_C _
   have hsep : (specZeroPoly
       (MvPolynomial.X 1 - MvPolynomial.X 0 : MvPolynomial (Fin 2) F)).Separable := by
-    dsimp only [specZeroPoly]
-    rw [map_sub, hx1, MvPolynomial.lastVariableEquiv_X_last, hx0,
-      MvPolynomial.lastVariableEquiv_X_castSucc, Polynomial.map_sub, Polynomial.map_X,
-      Polynomial.map_C, MvPolynomial.constantCoeff_X, map_zero, sub_zero]
+    have hspec : specZeroPoly (MvPolynomial.X 1 - MvPolynomial.X 0 : MvPolynomial (Fin 2) F) =
+        Polynomial.X := by
+      rw [specZeroPoly_eq_map_constantCoeff, map_sub, hx1, MvPolynomial.lastVariableEquiv_X_last,
+        hx0, MvPolynomial.lastVariableEquiv_X_castSucc]
+      simp
+    rw [hspec]
     exact Polynomial.separable_X
   exact prod_X_sub_C_mvHenselRoot hmon hsep
 

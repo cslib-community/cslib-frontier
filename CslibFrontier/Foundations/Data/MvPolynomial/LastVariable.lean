@@ -230,4 +230,16 @@ theorem degreeOf_specializeLast_le (x : R) (p : MvPolynomial (Fin (m + 1)) R) (i
   rw [← map_pow (C : R →+* MvPolynomial (Fin m) R) x j, degreeOf_C, add_zero]
   exact h j
 
+/-- Extracting the `k`-th coefficient along `lastVariableEquiv` does not increase total degree. -/
+theorem totalDegree_coeff_lastVariableEquiv_le (p : MvPolynomial (Fin (m + 1)) R) (k : ℕ) :
+    ((lastVariableEquiv R m p).coeff k).totalDegree ≤ p.totalDegree := by
+  rw [totalDegree, Finset.sup_le_iff]
+  intro d hd
+  have hmem : Finsupp.optionElim k d ∈ (rename finSuccEquivLast p).support :=
+    (mem_support_coeff_optionEquivLeft R).mp hd
+  have hle := (le_totalDegree hmem).trans (totalDegree_rename_le finSuccEquivLast p)
+  rw [Finsupp.sum_option_index _ (fun _ a => a) (fun _ => rfl) (fun _ _ _ => rfl)] at hle
+  simp only [Finsupp.optionElim_apply_none, Finsupp.some_optionElim] at hle
+  exact (Nat.le_add_left _ _).trans hle
+
 end MvPolynomial
