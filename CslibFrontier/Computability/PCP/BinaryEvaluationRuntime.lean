@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.BinaryEvaluationDomain
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryFieldTable
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
+public import CslibFrontier.Languages.Probabilistic.QueryCount
 public import CslibFrontier.Languages.Probabilistic.BitString
 public import Mathlib.LinearAlgebra.Lagrange
 public import CslibFrontier.Computability.Probabilistic.Oracle
@@ -263,6 +264,33 @@ def BinaryEvaluationInput.checkVanishing {Op : Type} (p : BinaryEvaluationInput)
     p.productCheck wordChannel quotientChannel
   else
     return false
+
+/-- The vanishing check adds at most two word queries to the supplied quotient check's
+budget. It draws no additional private coins. -/
+theorem BinaryEvaluationInput.isCostBounded_checkVanishing {Op : Type}
+    (coinCost : ℕ → ℕ) (queryCost : ℕ) (p : BinaryEvaluationInput)
+    (wordChannel quotientChannel : Op) {quotient : WordOracleComp Op Bool} {budget : ℕ}
+    (hquotient : OracleComp.IsCostBounded (Sum.elim coinCost (fun _ => queryCost))
+      quotient budget) :
+    OracleComp.IsCostBounded (Sum.elim coinCost (fun _ => queryCost))
+      (p.checkVanishing wordChannel quotientChannel quotient) (budget + 2 * queryCost) := by
+  refine hquotient.bind fun answer => ?_
+  cases answer
+  · exact .pure _ _
+  · change OracleComp.IsCostBounded _ (p.productCheck wordChannel quotientChannel) _
+    simp only [productCheck, OracleComp.isCostBounded_map_iff]
+    unfold readSymbols
+    have hread (channel : Op) :
+        OracleComp.IsCostBounded (Sum.elim coinCost (fun _ => queryCost))
+          (List.take p.modulusTail.length <$>
+            ProbOracleComp.query (spec := fun _ : Op × List Bool => List Bool) (channel, p.address))
+          queryCost := by
+      simp only [OracleComp.isCostBounded_map_iff, ProbOracleComp.query]
+      exact OracleComp.IsCostBounded.query (Sum.inr (channel, p.address))
+    rw [two_mul]
+    exact (hread wordChannel).bind fun word =>
+      ((hread quotientChannel).bind fun quotientWord =>
+        OracleComp.IsCostBounded.pure (word, quotientWord) 0).mono (by omega)
 
 /-- Strict oracle time composes the quotient verifier with the product test on acceptance. -/
 theorem BinaryEvaluationInput.isOraclePPTOn_checkVanishing {Op α : Type}

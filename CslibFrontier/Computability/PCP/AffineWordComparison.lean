@@ -67,6 +67,17 @@ def check {Op : Type} (labelChannel comparisonChannel : Op) (p : AffineWordCompa
   p.agrees labels <$> (List.take p.table.length <$>
     ProbOracleComp.query (comparisonChannel, p.point))
 
+/-- The comparison reads each affine label and the comparison word once. -/
+theorem isCostBounded_check {Op : Type} (coinCost : ℕ → ℕ) (queryCost : ℕ)
+    (labelChannel comparisonChannel : Op) (p : AffineWordComparison) :
+    OracleComp.IsCostBounded (Sum.elim coinCost (fun _ => queryCost))
+      (p.check labelChannel comparisonChannel) ((p.slots.length + 1) * queryCost) := by
+  rw [check, Nat.add_mul, Nat.one_mul]
+  refine (isCostBounded_readAffineLabels coinCost queryCost labelChannel p.slots
+    p.modulusTail p.point).bind fun labels => ?_
+  simp only [OracleComp.isCostBounded_map_iff, ProbOracleComp.query]
+  exact OracleComp.IsCostBounded.query (Sum.inr (comparisonChannel, p.point))
+
 /-- For fixed raw replies and a correct multiplication table, the check compares the decoded
 comparison symbol with the constraint evaluated on the decoded labeling replies and point.
 The labeling replies use the same capped prefixes as `readAffineLabels`. -/
