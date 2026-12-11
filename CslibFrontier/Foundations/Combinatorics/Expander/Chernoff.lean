@@ -127,7 +127,7 @@ private theorem mean_rms_mul_walk_le [Nonempty D] {P : V → ℝ} {ε : ℝ} (hP
         rw [hwx]; ring
       simp only [heq]
       refine Fintype.expect_add_sq_le zero_le_one zero_le_one (by positivity) (by positivity)
-        zero_le_one ?_ ?_
+        ?_ ?_
       · calc 𝔼 v, (a * (P v - 1)) ^ 2 = a ^ 2 * 𝔼 v, (P v - 1) ^ 2 := by
               simp only [mul_pow, mul_expect]
           _ ≤ |a| ^ 2 * ε ^ 2 := by

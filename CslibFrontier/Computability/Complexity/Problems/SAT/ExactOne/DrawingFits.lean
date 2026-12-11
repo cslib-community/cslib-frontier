@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.Drawing
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.GeometryProfilesCollar
 import Mathlib.Data.List.GetD
-import Mathlib.Tactic.Linarith
 
 /-!
 # Constant-factor coordinate bounds for the actual positive drawing compiler
@@ -31,7 +30,7 @@ not require geometric validity of the input drawing.
 The explicit coordinate and finite-output bounds are original.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity.SAT.ExactOne
 
@@ -97,7 +96,7 @@ private theorem local_route_bounds (p : ClauseProfile) (s : PortAssignment)
     (he : e ∈ (collaredPrefixGeometry (profilePrefixGeometry p) s).incidenceRoutes) :
     ∀ q ∈ e.route, Rect 540000 540000 q := by
   obtain ⟨f, hf, rfl⟩ := List.mem_map.mp he
-  dsimp only [LocalIncidence.route]
+  dsimp only
   split_ifs
   · intro q hq
     rw [collarPrefixRoute, List.mem_append] at hq

@@ -72,7 +72,7 @@ theorem coe_unitsChineseRemainder_snd {p q : ℕ} (h : p.Coprime q) (u : (ZMod (
 
 /-- Casting the canonical natural-number representative `u.val.val` to `ZMod p` gives the first
 component of `unitsChineseRemainder h u`. -/
-theorem natCast_val_eq_unitsChineseRemainder_fst {p q : ℕ} [Fact p.Prime] [Fact q.Prime]
+theorem natCast_val_eq_unitsChineseRemainder_fst {p q : ℕ} [NeZero p] [NeZero q]
     (h : p.Coprime q) (u : (ZMod (p * q))ˣ) :
     ((u.val.val : ℕ) : ZMod p) = ((unitsChineseRemainder h u).1 : ZMod p) := by
   change ((u.val.val : ℕ) : ZMod p) = (chineseRemainder h u.val).1
@@ -82,7 +82,7 @@ theorem natCast_val_eq_unitsChineseRemainder_fst {p q : ℕ} [Fact p.Prime] [Fac
 
 /-- Casting the canonical natural-number representative `u.val.val` to `ZMod q` gives the second
 component of `unitsChineseRemainder h u`. -/
-theorem natCast_val_eq_unitsChineseRemainder_snd {p q : ℕ} [Fact p.Prime] [Fact q.Prime]
+theorem natCast_val_eq_unitsChineseRemainder_snd {p q : ℕ} [NeZero p] [NeZero q]
     (h : p.Coprime q) (u : (ZMod (p * q))ˣ) :
     ((u.val.val : ℕ) : ZMod q) = ((unitsChineseRemainder h u).2 : ZMod q) := by
   change ((u.val.val : ℕ) : ZMod q) = (chineseRemainder h u.val).2
