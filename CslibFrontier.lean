@@ -1644,6 +1644,7 @@ public import CslibFrontier.Probability.PMF.Uniform
 public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.UniformVertexSeparator
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Sequential
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.TM0Rules
+public import CslibFrontier.Computability.BranchingProgram.IMZGenerator
 public import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.Placement
 public import CslibFrontier.Algorithms.Lean.MaxFlow.GreeneKleitman
 public import CslibFrontier.Foundations.Data.Nat.LogTwoRpow
@@ -8745,6 +8746,7 @@ public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
 public import CslibFrontier.Crypto.Protocols.MPC.Composition
 public import CslibFrontier.Foundations.Combinatorics.Expander.MarcusSpielmanSrivastava
 public import CslibFrontier.Foundations.Quantum.Algebra.MeasurementMixture
+public import CslibFrontier.Probability.Fooling.ModCompositePolyPRG.Generator
 public import CslibFrontier.Probability.DDGTree.KnuthYao
 public import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.StableSet
 public import CslibFrontier.Foundations.BooleanAnalysis.Hypercontractivity.Derivative
@@ -11355,6 +11357,7 @@ public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem
 public import CslibFrontier.Probability.LampChart.Graph
 public import CslibFrontier.Probability.Product.Event
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.RoutingNetwork
+public import CslibFrontier.Probability.SmallBias.ViolaFiniteField
 public import CslibFrontier.Computability.Circuit.Boolean.Oracle.FixedQueries
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.TranscriptTree
 public import CslibFrontier.Logics.Propositional.ExtendedFrege.Pigeonhole
