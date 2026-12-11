@@ -970,7 +970,9 @@ theorem advantage_composeHetFamily_le_sum {m n : ℕ} {In Out NetQ NetR : Type}
   advantage_pkgComposeHetFamily_le_sum
     (hetReplyPkg m SubOut NR₁) (hetReplyPkg m SubOut NR₂) ρ π φ S C Z κ z
 
-private theorem isBounded_pkgMultiHybridWrap {m n : ℕ} {In Out NetQ NetR : Type}
+/-- Call-budget preservation under `pkgMultiHybridWrap`: a `t`-bounded outer hybrid machine
+yields a `(t + 1)`-bounded wrapped machine. -/
+theorem isBounded_pkgMultiHybridWrap {m n : ℕ} {In Out NetQ NetR : Type}
     {SubIn SubOut NQ NR : Fin m → Type} {OuterR : Type}
     (inj : (j : Fin m) → NR j → OuterR)
     {M : Machine (hetMultiPartySpec m n SubIn SubOut) (protocolSpec n In Out NetQ NetR)}
@@ -1232,7 +1234,8 @@ theorem hetSessionHopEnv_polyBounded {m n : ℕ} {In Out NetQ NetR : Type}
 
 /-! ### Heterogeneous multi-session UC composition theorems -/
 
-private theorem eval_le_sum_eval {m : ℕ} (p : Fin m → Polynomial ℕ) (j : Fin m) (κ : ℕ) :
+/-- Evaluating one polynomial in a finite family is at most evaluating their sum at `κ`. -/
+theorem eval_le_sum_eval {m : ℕ} (p : Fin m → Polynomial ℕ) (j : Fin m) (κ : ℕ) :
     (p j).eval κ ≤ (∑ i : Fin m, p i).eval κ :=
   (Finset.single_le_sum (f := fun i => (p i).eval κ) (fun _ _ => Nat.zero_le _)
     (Finset.mem_univ j)).trans_eq (map_sum (Polynomial.evalRingHom κ) p Finset.univ).symm
