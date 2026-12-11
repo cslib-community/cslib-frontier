@@ -10,6 +10,7 @@ module
 public import CslibFrontier.DataStructure.StateTransition.ObliviousSequence
 public import CslibFrontier.DataStructure.WordRAM.AddressSpace.Randomized.StateTransition
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Oblivious-Sequence Three-Address-Space Word RAM Implementations
@@ -61,8 +62,9 @@ independent of `StateTransitionSpec`.
   simulation transport (including `Basis.exact` to `Basis.standard`).
 * `Cslib.DataStructure.WordRAM.AddressSpace.Randomized.ObliviousSequenceImpl.seq_expected`,
   `Cslib.DataStructure.WordRAM.AddressSpace.Randomized.ObliviousSequenceImpl.seq_toExecProgramDist`:
-  end-to-end expected-time, resting-frontier, and `S.Contract` soundness theorems for structured
-  code and compiled flat programs.
+  end-to-end resting-frontier, `S.Contract`, and post-initialization expected-time soundness
+  theorems for structured code and compiled flat programs (kept separate from `C.initTime` so
+  bounds remain non-vacuous when `C.initTime = ⊤`).
 
 ## References
 
@@ -165,7 +167,9 @@ theorem ExecStepsBy.mono_step
   induction h with
   | nil pref ν => exact .nil pref ν
   | cons hs _ ih =>
-    exact .cons (fun t ht => let ⟨a, b, c, d, e⟩ := hs t ht; ⟨a, b, c, himp d, e⟩) ih
+    exact .cons (fun t ht =>
+      let ⟨a, b, c, d, e⟩ := hs t ht
+      ⟨a, b, c, himp d, e⟩) ih
 
 /-- `ExecStepsBy` preserves `.state` boundedness and cell bit-width `stateWidth`. -/
 theorem ExecStepsBy.bounded
@@ -177,10 +181,11 @@ theorem ExecStepsBy.bounded
   | nil _ _ => exact hbdd
   | cons hstep _ ih =>
     refine ih (Cslib.Probability.PMF.forall_mem_support_bind.mpr fun t ht => ?_)
+    obtain ⟨_, _, _, _, hq_all⟩ := hstep t ht
     rw [PMF.support_map, Set.forall_mem_image]
-    exact fun q hq =>
-      let ⟨hb, hw, _⟩ := (hstep t ht).2.2.2.2 q hq
-      ⟨hb, hw⟩
+    intro q hq
+    obtain ⟨hb, hw, _⟩ := hq_all q hq
+    exact ⟨hb, hw⟩
 
 /-- `ExecStepsBy` establishes the resting `.state` frontier bound `spaceBound (prefOps ++ remOps)`
 on `ν_final.support`. -/
@@ -194,8 +199,11 @@ theorem ExecStepsBy.frontier_le
   | cons hstep _ ih =>
     simpa only [List.append_assoc, List.singleton_append] using
       ih (Cslib.Probability.PMF.forall_mem_support_bind.mpr fun t ht => by
+        obtain ⟨_, _, _, _, hq_all⟩ := hstep t ht
         rw [PMF.support_map, Set.forall_mem_image]
-        exact fun q hq => ((hstep t ht).2.2.2.2 q hq).2.2.1)
+        intro q hq
+        obtain ⟨_, _, hfr', _⟩ := hq_all q hq
+        exact hfr')
 
 /-- Every supported entry state `t ∈ ν.support` extends to some final supported state whose
 transcript has `t.transcript` as a prefix. -/
@@ -207,10 +215,13 @@ theorem ExecStepsBy.transcript_prefix
     ∃ u ∈ ν_final.support, t.transcript <+: u.transcript := by
   induction h generalizing t with
   | nil _ _ => exact ⟨t, ht, List.prefix_refl _⟩
-  | @cons _ o _ _ _ μ_step _ _ _ _ ih =>
+  | @cons _ o _ ν _ μ_step _ _ _ _ ih =>
     obtain ⟨q, hq⟩ := (μ_step t).support_nonempty
-    obtain ⟨u, hu, hpref⟩ := ih (t := t.appendStep o q) <|
-      (PMF.mem_support_bind_iff _ _ _).mpr ⟨t, ht, (PMF.mem_support_map_iff _ _ _).mpr ⟨q, hq, rfl⟩⟩
+    have hnext : t.appendStep o q ∈
+        (ν.bind fun s => (μ_step s).map (s.appendStep o)).support := by
+      simp only [supp_norm]
+      exact ⟨t, ht, q, hq, rfl⟩
+    obtain ⟨u, hu, hpref⟩ := ih hnext
     exact ⟨u, hu, (List.prefix_append t.transcript [⟨o, q.result⟩]).trans hpref⟩
 
 end ExecStepsByLemmas
@@ -302,11 +313,16 @@ theorem not_execProgramSteps_halt {resizeMode : ResizeMode} {B : Basis} {r : ℕ
     obtain ⟨_, _, hfr, hdec⟩ := hq_all q hq
     by_cases hqd : q.data = callStore (t.data .state) (encodeOp o) outWidth (outLen o)
     · rw [hqd] at hfr hdec
-      obtain ⟨u, hu, hpref⟩ := hrest.transcript_prefix (t := t.appendStep o q) <|
-        (PMF.mem_support_bind_iff _ _ _).mpr
-          ⟨t, ht, (PMF.mem_support_map_iff _ _ _).mpr ⟨q, hq, rfl⟩⟩
+      have hnext : t.appendStep o q ∈
+          (ν.bind fun s => (μ_step s).map (s.appendStep o)).support := by
+        simp only [supp_norm]
+        exact ⟨t, ht, q, hq, rfl⟩
+      obtain ⟨u, hu, hpref⟩ := hrest.transcript_prefix hnext
       exact hbad q.result hdec hfr u hu hpref
-    · exact not_execProgramDist_halt ((PMF.mem_support_map_iff _ _ _).mpr ⟨q, hq, rfl⟩) hqd hprog
+    · have hdata : q.data ∈ ((μ_step t).map StepOutcome.data).support := by
+        simp only [supp_norm]
+        exact ⟨q, hq, rfl⟩
+      exact not_execProgramDist_halt hdata hqd hprog
 
 /-! ## `ObliviousSequenceImpl` certificate -/
 
@@ -416,12 +432,12 @@ variable {resizeMode : ResizeMode} {B B' : Basis} {r w stateWidth : ℕ}
   initInput_bounded := C.initInput_bounded
   bounded := C.bounded
   frontier_le := C.frontier_le
-  init_exec hfit := by
-    obtain ⟨ν₀, he, hinv⟩ := C.init_exec hfit
-    exact ⟨ν₀, he.mapSimulates φ, hinv⟩
-  steps_exec ops ν₀ hv hfit hinv := by
-    obtain ⟨ν_final, T_ops, hex, hcontract, hcost⟩ := C.steps_exec ops ν₀ hv hfit hinv
-    exact ⟨ν_final, T_ops, hex.mono_step (CodeExecStore.mapSimulates φ), hcontract, hcost⟩
+  init_exec hfit :=
+    let ⟨ν₀, he, hinv⟩ := C.init_exec hfit
+    ⟨ν₀, he.mapSimulates φ, hinv⟩
+  steps_exec ops ν₀ hv hfit hinv :=
+    let ⟨ν_final, T_ops, hex, hcontract, hcost⟩ := C.steps_exec ops ν₀ hv hfit hinv
+    ⟨ν_final, T_ops, hex.mono_step (CodeExecStore.mapSimulates φ), hcontract, hcost⟩
 
 /-- Transport an exact-basis `ObliviousSequenceImpl` certificate to `Basis.standard`. -/
 abbrev toStandard {P : DSCode resizeMode .exact r}
@@ -429,8 +445,9 @@ abbrev toStandard {P : DSCode resizeMode .exact r}
     ObliviousSequenceImpl.{u, v, z} P.toStandard S w stateWidth :=
   C.mapSimulates .exactStandard
 
-/-- End-to-end expected-time, resting-frontier, and `S.Contract` soundness theorem over structured
-three-address-space execution. -/
+/-- End-to-end resting-frontier, `S.Contract`, and post-initialization expected-time soundness
+theorem over structured three-address-space execution (bounded separately from `C.initTime` so the
+operation bound stays non-vacuous when `C.initTime = ⊤`). -/
 theorem seq_expected (C : ObliviousSequenceImpl.{u, v, z} P S w stateWidth)
     (ops : List S.Op) (hfit₀ : Fits w C.initPeak)
     (hv : S.ValidOpSeq ops) (hfit_ops : ObliviousPeakFits w C.peakSpaceBound [] ops) :
@@ -445,23 +462,24 @@ theorem seq_expected (C : ObliviousSequenceImpl.{u, v, z} P S w stateWidth)
         (t.data .state).width = stateWidth ∧
         (t.data .state).frontier ≤ C.spaceBound ops) ∧
       S.Contract ops (ν_final.map SeqOutcome.transcript) ∧
-      C.initTime + T_ops ≤
-        C.initTime + (C.initPotential : ℝ≥0∞) + (C.totalCharge ops : ℝ≥0∞) := by
+      T_ops ≤ (C.initPotential : ℝ≥0∞) + (C.totalCharge ops : ℝ≥0∞) := by
   obtain ⟨ν₀, he_init, hinv⟩ := C.init_exec hfit₀
   obtain ⟨ν_final, T_ops, hex, hcontract, hcost⟩ := C.steps_exec ops ν₀ hv hfit_ops hinv
   have hmem {t : SeqOutcome C.Latent S.Result (AddressSpaceStore ThreeAddressSpacePort)}
       (ht : t ∈ (ν₀.map SeqOutcome.ofLatentState).support) :
       (⟨t.latent, t.data .state⟩ : LatentState C.Latent WordRAM.AddressSpace) ∈
         (ν₀.map latentStatePort).support := by
-    obtain ⟨u, hu, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp ht
-    exact (PMF.mem_support_map_iff _ _ _).mpr ⟨u, hu, rfl⟩
+    supp_cases ht with ⟨u, hu, rfl⟩
+    simp only [supp_norm]
+    exact ⟨u, hu, rfl⟩
   exact ⟨ν₀, ν_final, T_ops, he_init, hex, fun t ht =>
     let ⟨hb, hw⟩ := hex.bounded (fun _ hu => C.bounded hinv _ (hmem hu)) t ht
     ⟨hb, hw, hex.frontier_le (fun _ hu => C.frontier_le hinv _ (hmem hu)) t ht⟩,
-    hcontract, by simpa only [add_assoc, totalCharge] using add_le_add le_rfl hcost⟩
+    hcontract, hcost⟩
 
-/-- End-to-end compiled flat-program expected-time and `S.Contract` soundness theorem over
-`ExecProgramDist`. -/
+/-- End-to-end compiled flat-program resting-frontier, `S.Contract`, and post-initialization
+expected-time soundness theorem over `ExecProgramDist` (bounded separately from
+`C.initTime + 1`). -/
 theorem seq_toExecProgramDist (C : ObliviousSequenceImpl.{u, v, z} P S w stateWidth)
     (ops : List S.Op) (hfit₀ : Fits w C.initPeak)
     (hv : S.ValidOpSeq ops) (hfit_ops : ObliviousPeakFits w C.peakSpaceBound [] ops) :
@@ -477,15 +495,12 @@ theorem seq_toExecProgramDist (C : ObliviousSequenceImpl.{u, v, z} P S w stateWi
         (t.data .state).width = stateWidth ∧
         (t.data .state).frontier ≤ C.spaceBound ops) ∧
       S.Contract ops (ν_final.map SeqOutcome.transcript) ∧
-      (C.initTime + 1) + T_prog ≤
-        (C.initTime + 1) + (C.initPotential : ℝ≥0∞) +
-          (C.totalCharge ops : ℝ≥0∞) + (ops.length : ℝ≥0∞) := by
+      T_prog ≤
+        (C.initPotential : ℝ≥0∞) + (C.totalCharge ops : ℝ≥0∞) + (ops.length : ℝ≥0∞) := by
   obtain ⟨ν₀, ν_final, T_ops, he_init, hex, hfin, hcontract, hcost⟩ :=
     C.seq_expected ops hfit₀ hv hfit_ops
-  refine ⟨ν₀, ν_final, T_ops + (ops.length : ℝ≥0∞), he_init.toExecProgramDist,
-    hex.toExecProgramSteps, hfin, hcontract, ?_⟩
-  simpa only [add_zero] using
-    add_halt_overhead_le (finPot := 0) (by simpa only [add_zero] using hcost)
+  exact ⟨ν₀, ν_final, T_ops + (ops.length : ℝ≥0∞), he_init.toExecProgramDist,
+    hex.toExecProgramSteps, hfin, hcontract, add_le_add hcost le_rfl⟩
 
 end ObliviousSequenceImpl
 
@@ -495,6 +510,118 @@ namespace StateTransitionImpl
 
 variable {resizeMode : ResizeMode} {B : Basis} {r w stateWidth : ℕ}
   {P : DSCode resizeMode B r} {D : StateTransitionSpec.{u, v, z}} {s₀ : D.State}
+
+private theorem peakFitsOpSeq_of_obliviousPeakFits (C : StateTransitionImpl P D w stateWidth s₀)
+    (seqPeakSpaceBound : List D.Op → D.Op → ℕ)
+    (hpeak : ∀ (tr : D.Transcript) (s : D.State) (o : D.Op),
+      D.ValidTranscript s₀ tr s → D.valid s o → C.peakSpaceBound s o ≤ seqPeakSpaceBound tr.ops o)
+    {remOps : List D.Op} :
+    ∀ (tr : D.Transcript) (s : D.State),
+      D.ValidTranscript s₀ tr s → D.ValidOpSeq s remOps →
+      ObliviousPeakFits w seqPeakSpaceBound tr.ops remOps →
+      PeakFitsOpSeq w C.peakSpaceBound s remOps := by
+  induction remOps with
+  | nil => exact fun _ _ _ _ _ => trivial
+  | cons o os ih =>
+    intro tr s htr hvo hf
+    exact ⟨Nat.lt_of_le_of_lt (hpeak tr s o htr hvo.1) hf.1, fun s' a hstep =>
+      ih (tr ++ [⟨o, a, s'⟩]) s'
+        (htr.append (.cons ⟨o, a, s'⟩ hvo.1 hstep (.nil s')))
+        (hvo.2 s' a hstep)
+        (by
+          rw [StateTransitionSpec.Transcript.ops_append]
+          exact hf.2)⟩
+
+private theorem toObliviousSequenceImpl_init_exec (C : StateTransitionImpl P D w stateWidth s₀)
+    (hfit : Fits w C.initPeak) :
+    ∃ ν₀ : PMF (LatentState (TraceLatent D C.Seed) (AddressSpaceStore ThreeAddressSpacePort)),
+      CodeExecStore w P.initCode
+        (callStore (zeroAddressSpace stateWidth C.initFrontier) C.initInput C.outWidth C.initOutLen)
+        (threeAddressSpacePeak C.initPeak C.initInput.frontier C.initOutLen)
+        C.initTime (ν₀.map LatentState.data) ∧
+      TraceInitInv s₀ (.stateConditional C.seedLaw C.seedSlack) C.rep C.potential C.initPotential
+        (ν₀.map latentStatePort) := by
+  obtain ⟨ν₀, he, hseed, hsupp⟩ := C.init_exec hfit
+  refine ⟨ν₀.map fun p => ⟨⟨p.1, s₀, []⟩, p.2⟩, ?_, ?_⟩
+  · rw [PMF.map_comp]
+    exact he
+  · have hinv' := SeedCoupled.traceInitInv_map_init (s₀ := s₀)
+      (sc := .stateConditional C.seedLaw C.seedSlack)
+      (ν₀ := ν₀.map fun p => (p.1, p.2 .state))
+      (fun θ => by
+        rw [PMF.map_comp]
+        exact hseed θ)
+      (fun _ hp => by
+        supp_cases hp with ⟨p, hp', rfl⟩
+        exact hsupp p hp')
+    rw [PMF.map_comp] at hinv' ⊢
+    exact hinv'
+
+private theorem toObliviousSequenceImpl_steps_exec (C : StateTransitionImpl P D w stateWidth s₀)
+    (seqSpaceBound : List D.Op → ℕ) (seqPeakSpaceBound : List D.Op → D.Op → ℕ)
+    (opCharge : D.Op → ℕ)
+    (hspace : ∀ (tr : D.Transcript) (s : D.State),
+      D.ValidTranscript s₀ tr s → C.spaceBound s ≤ seqSpaceBound tr.ops)
+    (hpeak : ∀ (tr : D.Transcript) (s : D.State) (o : D.Op),
+      D.ValidTranscript s₀ tr s → D.valid s o → C.peakSpaceBound s o ≤ seqPeakSpaceBound tr.ops o)
+    (hcharge : ∀ s o, D.valid s o → C.charge s o ≤ opCharge o)
+    (ops : List D.Op)
+    (ν₀ : PMF (LatentState (TraceLatent D C.Seed) (AddressSpaceStore ThreeAddressSpacePort)))
+    (hv : (D.toObliviousSequenceSpec s₀).ValidOpSeq ops)
+    (hfit_ops : ObliviousPeakFits w seqPeakSpaceBound [] ops)
+    (hinv : TraceInitInv s₀ (.stateConditional C.seedLaw C.seedSlack)
+      C.rep C.potential C.initPotential (ν₀.map latentStatePort)) :
+    ∃ (ν_final : PMF (SeqOutcome (TraceLatent D C.Seed) D.Result
+        (AddressSpaceStore ThreeAddressSpacePort))) (T_ops : ℝ≥0∞),
+      Randomized.ExecSteps P (D.toObliviousSequenceSpec s₀) (TraceLatent D C.Seed) w stateWidth
+        C.outWidth seqSpaceBound seqPeakSpaceBound C.encodeOp C.outLen C.decodeOp [] ops
+        (ν₀.map SeqOutcome.ofLatentState) ν_final T_ops ∧
+      (D.toObliviousSequenceSpec s₀).Contract ops (ν_final.map SeqOutcome.transcript) ∧
+      T_ops ≤ (C.initPotential : ℝ≥0∞) + ((ops.map opCharge).sum : ℝ≥0∞) := by
+  have hfit₀ :=
+    C.peakFitsOpSeq_of_obliviousPeakFits seqPeakSpaceBound hpeak [] s₀ (.nil s₀) hv hfit_ops
+  have hinv_store : TraceInitInv s₀ (.stateConditional C.seedLaw C.seedSlack)
+      (fun θ s store => C.rep θ s (store .state))
+      (fun θ store => C.potential θ (store .state)) C.initPotential ν₀ :=
+    ⟨fun θ => by
+        have h1 := hinv.1 θ
+        rw [PMF.map_comp] at h1
+        exact h1,
+      fun t ht => hinv.2 (latentStatePort t) ((PMF.mem_support_map_iff _ _ _).mpr ⟨t, ht, rfl⟩)⟩
+  exact SeedCoupled.toOblivious_steps_exec (singleState := C.singleState)
+    opCharge hcharge (fun ⟨_, hrep'⟩ => hrep')
+    (Randomized.ExecSteps P (D.toObliviousSequenceSpec s₀) (TraceLatent D C.Seed) w stateWidth
+      C.outWidth seqSpaceBound seqPeakSpaceBound C.encodeOp C.outLen C.decodeOp)
+    (fun pref o store μ T =>
+      (store .state).Bounded ∧ (store .state).width = stateWidth ∧ (C.encodeOp o).Bounded ∧
+      CodeExecStore w P.opCode (C.opStore o (store .state))
+        (threeAddressSpacePeak (seqPeakSpaceBound pref o) (C.encodeOp o).frontier (C.outLen o))
+        T μ)
+    (fun pref o _ store' a =>
+      (store' .state).Bounded ∧ (store' .state).width = stateWidth ∧
+      (store' .state).frontier ≤ seqSpaceBound (pref ++ [o]) ∧
+      C.decodeOp o (store' .output) = some a)
+    (fun pref ν => .nil (S := D.toObliviousSequenceSpec s₀) pref ν)
+    (fun hstep hrest => .cons (fun t ht =>
+      let ⟨⟨hb, hw, hi, he⟩, hq⟩ := hstep t ht
+      ⟨hb, hw, hi, he, hq⟩) hrest)
+    (fun htr hvo hr he =>
+      let ⟨hb, hw⟩ := C.bounded hr
+      ⟨hb, hw, C.encodeOp_bounded _ hvo,
+        he.mono_peak (threeAddressSpacePeak_mono (hpeak _ _ _ htr hvo))⟩)
+    (fun {tr o _ _ s' _ _} htr' ⟨hdec, hr'⟩ =>
+      let ⟨hb, hw⟩ := C.bounded hr'
+      have hs : C.spaceBound s' ≤ seqSpaceBound (tr.ops ++ [o]) := by
+        have hsp := hspace _ s' htr'
+        rw [StateTransitionSpec.Transcript.ops_append] at hsp
+        exact hsp
+      ⟨hb, hw, (C.frontier_le hr').trans hs, hdec⟩)
+    ops ν₀ hv hinv_store
+    fun ν_rel hs₀ hseed hrep hsingle =>
+      C.steps_expected_amortized ops ν_rel
+        (fun t ht => (hs₀ t ht).symm ▸ hv)
+        (fun t ht => (hs₀ t ht).symm ▸ hfit₀)
+        hseed hrep hsingle
 
 /-- Canonical embedding of a relational `Randomized.StateTransitionImpl` into
 `ObliviousSequenceImpl` realizing `D.toObliviousSequenceSpec s₀`, delegating directly to
@@ -507,9 +634,7 @@ variable {resizeMode : ResizeMode} {B : Basis} {r w stateWidth : ℕ}
       D.ValidTranscript s₀ tr s → C.spaceBound s ≤ seqSpaceBound tr.ops)
     (hpeak : ∀ (tr : D.Transcript) (s : D.State) (o : D.Op),
       D.ValidTranscript s₀ tr s → D.valid s o → C.peakSpaceBound s o ≤ seqPeakSpaceBound tr.ops o)
-    (hcharge : ∀ s o, D.valid s o → C.charge s o ≤ opCharge o := by
-      intros
-      exact le_rfl) :
+    (hcharge : ∀ s o, D.valid s o → C.charge s o ≤ opCharge o) :
     ObliviousSequenceImpl.{v, z, max u v z} P (D.toObliviousSequenceSpec s₀) w stateWidth where
   Latent := TraceLatent D C.Seed
   spaceBound := seqSpaceBound
@@ -534,82 +659,10 @@ variable {resizeMode : ResizeMode} {B : Basis} {r w stateWidth : ℕ}
   frontier_le hinv _ ht :=
     let ⟨_, _, hrep, _⟩ := hinv.2 _ ht
     (C.frontier_le hrep).trans (hspace [] s₀ (.nil s₀))
-  init_exec hfit := by
-    obtain ⟨ν₀, he, hseed, hsupp⟩ := C.init_exec hfit
-    refine ⟨ν₀.map fun p => ⟨⟨p.1, s₀, []⟩, p.2⟩, ?_, ?_⟩
-    · rw [PMF.map_comp]
-      exact he
-    · have hinv' := SeedCoupled.traceInitInv_map_init (s₀ := s₀)
-        (sc := .stateConditional C.seedLaw C.seedSlack)
-        (ν₀ := ν₀.map fun p => (p.1, p.2 .state))
-        (fun θ => by
-          rw [PMF.map_comp]
-          exact hseed θ)
-        (fun _ hp => by
-          obtain ⟨p, hp', rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hp
-          exact hsupp p hp')
-      rw [PMF.map_comp] at hinv' ⊢
-      exact hinv'
+  init_exec hfit := by exact C.toObliviousSequenceImpl_init_exec hfit
   steps_exec ops ν₀ hv hfit_ops hinv := by
-    have hfit_seq : ∀ {remOps : List D.Op} (tr : D.Transcript) (s : D.State),
-        D.ValidTranscript s₀ tr s → D.ValidOpSeq s remOps →
-        ObliviousPeakFits w seqPeakSpaceBound tr.ops remOps →
-        PeakFitsOpSeq w C.peakSpaceBound s remOps := by
-      intro remOps
-      induction remOps with
-      | nil => exact fun _ _ _ _ _ => trivial
-      | cons o os ih =>
-        intro tr s htr hvo hf
-        exact ⟨Nat.lt_of_le_of_lt (hpeak tr s o htr hvo.1) hf.1, fun s' a hstep =>
-          ih (tr ++ [⟨o, a, s'⟩]) s'
-            (htr.append (.cons ⟨o, a, s'⟩ hvo.1 hstep (.nil s')))
-            (hvo.2 s' a hstep)
-            (by
-              rw [StateTransitionSpec.Transcript.ops_append]
-              exact hf.2)⟩
-    have hfit₀ := hfit_seq [] s₀ (.nil s₀) hv hfit_ops
-    have hinv_store : TraceInitInv s₀ (.stateConditional C.seedLaw C.seedSlack)
-        (fun θ s store => C.rep θ s (store .state))
-        (fun θ store => C.potential θ (store .state)) C.initPotential ν₀ :=
-      ⟨fun θ => by
-          have h1 := hinv.1 θ
-          rw [PMF.map_comp] at h1
-          exact h1,
-        fun t ht => hinv.2 (latentStatePort t) ((PMF.mem_support_map_iff _ _ _).mpr ⟨t, ht, rfl⟩)⟩
-    exact SeedCoupled.toOblivious_steps_exec (singleState := C.singleState)
-      opCharge hcharge (fun ⟨_, hrep'⟩ => hrep')
-      (Randomized.ExecSteps P (D.toObliviousSequenceSpec s₀) (TraceLatent D C.Seed) w stateWidth
-        C.outWidth seqSpaceBound seqPeakSpaceBound C.encodeOp C.outLen C.decodeOp)
-      (fun pref o store μ T =>
-        (store .state).Bounded ∧ (store .state).width = stateWidth ∧ (C.encodeOp o).Bounded ∧
-        CodeExecStore w P.opCode (C.opStore o (store .state))
-          (threeAddressSpacePeak (seqPeakSpaceBound pref o) (C.encodeOp o).frontier (C.outLen o))
-          T μ)
-      (fun pref o _ store' a =>
-        (store' .state).Bounded ∧ (store' .state).width = stateWidth ∧
-        (store' .state).frontier ≤ seqSpaceBound (pref ++ [o]) ∧
-        C.decodeOp o (store' .output) = some a)
-      (fun pref ν => .nil (S := D.toObliviousSequenceSpec s₀) pref ν)
-      (fun hstep hrest => .cons (fun t ht =>
-        let ⟨⟨hb, hw, hi, he⟩, hq⟩ := hstep t ht
-        ⟨hb, hw, hi, he, hq⟩) hrest)
-      (fun htr hvo hr he =>
-        let ⟨hb, hw⟩ := C.bounded hr
-        ⟨hb, hw, C.encodeOp_bounded _ hvo,
-          he.mono_peak (threeAddressSpacePeak_mono (hpeak _ _ _ htr hvo))⟩)
-      (fun {tr o _ _ s' _ _} htr' ⟨hdec, hr'⟩ =>
-        let ⟨hb, hw⟩ := C.bounded hr'
-        have hs : C.spaceBound s' ≤ seqSpaceBound (tr.ops ++ [o]) := by
-          have hsp := hspace _ s' htr'
-          rw [StateTransitionSpec.Transcript.ops_append] at hsp
-          exact hsp
-        ⟨hb, hw, (C.frontier_le hr').trans hs, hdec⟩)
-      ops ν₀ hv hinv_store
-      fun ν_rel hs₀ hseed hrep hsingle =>
-        C.steps_expected_amortized ops ν_rel
-          (fun t ht => (hs₀ t ht).symm ▸ hv)
-          (fun t ht => (hs₀ t ht).symm ▸ hfit₀)
-          hseed hrep hsingle
+    exact C.toObliviousSequenceImpl_steps_exec seqSpaceBound seqPeakSpaceBound opCharge
+      hspace hpeak hcharge ops ν₀ hv hfit_ops hinv
 
 end StateTransitionImpl
 

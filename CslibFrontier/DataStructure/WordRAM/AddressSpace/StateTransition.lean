@@ -360,9 +360,9 @@ abbrev ofFn {f : (s : D.State) → (o : D.Op) → D.State × D.Result o} [D.HasS
   bounded := bounded
   frontier_le := frontier_le
   init_exec := init_exec
-  step_exec {s _} o hr hv hfit := by
-    obtain ⟨y, n, he, hdec, hrep, hpot⟩ := step_exec o hr hv hfit
-    exact ⟨y, (D.stepFn s o).1, (D.stepFn s o).2, n, he, D.step_stepFn s o, hdec, hrep, hpot⟩
+  step_exec {s _} o hr hv hfit :=
+    let ⟨y, n, he, hdec, hrep, hpot⟩ := step_exec o hr hv hfit
+    ⟨y, (D.stepFn s o).1, (D.stepFn s o).2, n, he, D.step_stepFn s o, hdec, hrep, hpot⟩
 
 /-- Transport a deterministic `StateTransitionImpl` along a basis simulation `φ`. -/
 @[expose] def mapSimulates (φ : B.Simulates B')
@@ -387,12 +387,12 @@ abbrev ofFn {f : (s : D.State) → (o : D.Op) → D.State × D.Result o} [D.HasS
   encodeOp_bounded := C.encodeOp_bounded
   bounded := C.bounded
   frontier_le := C.frontier_le
-  init_exec hfit := by
-    obtain ⟨y, he, hrep, hpot⟩ := C.init_exec hfit
-    exact ⟨y, he.mapSimulates φ, hrep, hpot⟩
-  step_exec o hr hv hfit := by
-    obtain ⟨y, s', a, n, he, hstep, hdec, hrep, hpot⟩ := C.step_exec o hr hv hfit
-    exact ⟨y, s', a, n, he.mapSimulates φ, hstep, hdec, hrep, hpot⟩
+  init_exec hfit :=
+    let ⟨y, he, hrep, hpot⟩ := C.init_exec hfit
+    ⟨y, he.mapSimulates φ, hrep, hpot⟩
+  step_exec o hr hv hfit :=
+    let ⟨y, s', a, n, he, hstep, hdec, hrep, hpot⟩ := C.step_exec o hr hv hfit
+    ⟨y, s', a, n, he.mapSimulates φ, hstep, hdec, hrep, hpot⟩
 
 /-- Transport an exact-basis `StateTransitionImpl` certificate to `Basis.standard`. -/
 abbrev toStandard {P : DSCode resizeMode .exact r}
@@ -445,28 +445,39 @@ this judgment. -/
     ∀ m (y' : Data ThreeAddressSpacePort r),
       CodeExec w P.opCode (.init (C.opStore o st)) (· = y') m → n ≤ m
 
+private theorem toImpl_total (C : StateTransitionImpl P D w stateWidth s₀)
+    {s : D.State} {st : WordRAM.AddressSpace} (o : D.Op)
+    (hr : C.rep s st) (hv : C.withPeakFits.valid s o) :
+    ∃ a st' n, C.StepExec st o a st' n := by
+  classical
+  obtain ⟨y, _, a, m, he, _, hdec, _, _⟩ := C.step_exec o hr hv.1 hv.2
+  have hex : ∃ k, ∃ y' : Data ThreeAddressSpacePort r,
+      CodeExec w P.opCode (.init (C.opStore o st)) (· = y') k :=
+    ⟨m, y, he.mono (fun _ _ h => h.1) le_rfl⟩
+  obtain ⟨y_min, he_min⟩ := Nat.find_spec hex
+  have hstore := codeExec_addressSpaces_eq he_min (he.mono (fun _ _ h => h.1) le_rfl)
+  exact ⟨a, y.addressSpaces .state, Nat.find hex,
+    ⟨y_min, he_min, congrFun hstore .state, congrFun hstore .output ▸ hdec⟩,
+    fun k y' hk => Nat.find_min' hex ⟨y', hk⟩⟩
+
+private theorem toImpl_correct (C : StateTransitionImpl P D w stateWidth s₀)
+    {s : D.State} {st : WordRAM.AddressSpace} {o : D.Op} {a : D.Result o}
+    {st' : WordRAM.AddressSpace} {n : ℕ}
+    (hr : C.rep s st) (hv : C.withPeakFits.valid s o) (he : C.StepExec st o a st' n) :
+    ∃ s', D.step s o s' a ∧ C.rep s' st' := by
+  obtain ⟨⟨y₁, he₁, rfl, hdec₁⟩, _⟩ := he
+  obtain ⟨y₂, s', a₂, _, he₂, hstep, hdec₂, hrep', _⟩ := C.step_exec o hr hv.1 hv.2
+  have hstore := codeExec_addressSpaces_eq he₁ (he₂.mono (fun _ _ h => h.1) le_rfl)
+  obtain rfl : a = a₂ := Option.some.inj (hdec₁.symm.trans (congrFun hstore .output ▸ hdec₂))
+  exact ⟨s', hstep, congrFun hstore .state ▸ hrep'⟩
+
 /-- View `C` as a semantic `Cslib.DataStructure.StateTransitionImpl` over `C.withPeakFits` with
 respect to the unannotated minimal-budget execution `C.StepExec`. -/
 @[expose] def toImpl (C : StateTransitionImpl P D w stateWidth s₀) :
     DataStructure.StateTransitionImpl C.withPeakFits C.StepExec where
   rep := C.rep
-  total {s st} o hr hv := by
-    classical
-    obtain ⟨y, _, a, m, he, _, hdec, _, _⟩ := C.step_exec o hr hv.1 hv.2
-    have hex : ∃ k, ∃ y' : Data ThreeAddressSpacePort r,
-        CodeExec w P.opCode (.init (C.opStore o st)) (· = y') k :=
-      ⟨m, y, he.mono (fun _ _ h => h.1) le_rfl⟩
-    obtain ⟨y_min, he_min⟩ := Nat.find_spec hex
-    have hstore := codeExec_addressSpaces_eq he_min (he.mono (fun _ _ h => h.1) le_rfl)
-    exact ⟨a, y.addressSpaces .state, Nat.find hex,
-      ⟨y_min, he_min, congrFun hstore .state, congrFun hstore .output ▸ hdec⟩,
-      fun k y' hk => Nat.find_min' hex ⟨y', hk⟩⟩
-  correct {s st o a st' n} hr hv he := by
-    obtain ⟨⟨y₁, he₁, rfl, hdec₁⟩, _⟩ := he
-    obtain ⟨y₂, s', a₂, _, he₂, hstep, hdec₂, hrep', _⟩ := C.step_exec o hr hv.1 hv.2
-    have hstore := codeExec_addressSpaces_eq he₁ (he₂.mono (fun _ _ h => h.1) le_rfl)
-    obtain rfl : a = a₂ := Option.some.inj (hdec₁.symm.trans (congrFun hstore .output ▸ hdec₂))
-    exact ⟨s', hstep, congrFun hstore .state ▸ hrep'⟩
+  total o hr hv := by exact C.toImpl_total o hr hv
+  correct hr hv he := by exact C.toImpl_correct hr hv he
 
 /-- Attach `C`'s potential inequality as a `Cslib.DataStructure.Amortized` certificate over the
 unannotated minimal-budget execution `C.StepExec`, supporting arbitrary demonically admissible
