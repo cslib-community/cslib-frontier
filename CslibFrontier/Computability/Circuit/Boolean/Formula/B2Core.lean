@@ -9,19 +9,16 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.B2Equivalence
-public import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import Mathlib.Analysis.Convex.SpecificFunctions.Pow
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Ring
 
 /-!
 # Normalized `B₂` Formula Trees (`B2Core`), 1-Hole Contexts, and Centroid Splits
 
 Shared leaf-nonempty binary-tree normal form (`B2Core`), constant/degenerate-gate folding
 (`mkB2Node`, `toB2Core`), 1-hole evaluation contexts (`B2Frame`, `plugFrames`), centroid
-decomposition (`findCentroid`), De Morgan multiplexer/postcomposition gadgets (`dmMux`, `dmPost`),
-and convexity secant bound (`rpow_le_convex_endpoints`) used by Pratt's `L ^ (log₃ 10)`
-compiler (`CslibFrontier/Computability/Circuit/Boolean/Formula/PrattB2ToDeMorganCompiler.lean`).
+decomposition (`findCentroid`), and De Morgan multiplexer/postcomposition gadgets (`dmMux`,
+`dmPost`) used by Pratt's `L ^ (log₃ 10)` compiler
+(`CslibFrontier/Computability/Circuit/Boolean/Formula/PrattB2ToDeMorganCompiler.lean`).
 
 ## Main definitions
 
@@ -40,9 +37,8 @@ compiler (`CslibFrontier/Computability/Circuit/Boolean/Formula/PrattB2ToDeMorgan
 * `Cslib.Circuits.Boolean.eval_toB2Core`, `Cslib.Circuits.Boolean.resLeafSize_toB2Core_le`,
   `Cslib.Circuits.Boolean.isCleanRes_toB2Core`: normalization correctness, leaf-size contraction,
   and cleanliness preservation.
-* `Cslib.Circuits.Boolean.findCentroid_spec`, `Cslib.Circuits.Boolean.findCentroid_isClean`:
-  balanced centroid size bounds, semantic preservation, and cleanliness preservation.
-* `Cslib.Circuits.Boolean.rpow_le_convex_endpoints`: secant upper bound for `x ↦ x ^ α` (`α ≥ 1`).
+* `Cslib.Circuits.Boolean.findCentroid_spec`: balanced centroid size bounds and semantic
+  preservation.
 -/
 
 public section
@@ -80,14 +76,14 @@ theorem B2Core.one_le_leafSize : ∀ t : B2Core n, 1 ≤ t.leafSize
   | .node op l r => .node (fun v => !op v) l r
 
 /-- `B2Core.negate` flips the evaluated Boolean value. -/
-theorem B2Core.eval_negate (t : B2Core n) (x : BitString n) :
+private theorem B2Core.eval_negate (t : B2Core n) (x : BitString n) :
     t.negate.eval x = !t.eval x := by
   cases t with
   | leaf i neg => simp only [negate, eval]; cases x i <;> cases neg <;> rfl
   | node op l r => rfl
 
 /-- `B2Core.negate` preserves leaf size. -/
-theorem B2Core.leafSize_negate (t : B2Core n) : t.negate.leafSize = t.leafSize := by
+private theorem B2Core.leafSize_negate (t : B2Core n) : t.negate.leafSize = t.leafSize := by
   cases t <;> rfl
 
 /-- Evaluation of a folded `B₂` result (`Bool ⊕ B2Core n`). -/
@@ -118,14 +114,14 @@ theorem B2Core.leafSize_negate (t : B2Core n) : t.negate.leafSize = t.leafSize :
   if f0 = f1 then .inl f0 else if f1 then .inr t else .inr t.negate
 
 /-- `postcompCore` evaluates to `if t.eval x then f1 else f0`. -/
-theorem resEval_postcompCore (t : B2Core n) (f0 f1 : Bool) (x : BitString n) :
+private theorem resEval_postcompCore (t : B2Core n) (f0 f1 : Bool) (x : BitString n) :
     resEval (postcompCore t f0 f1) x = if t.eval x then f1 else f0 := by
   unfold postcompCore
   cases f0 <;> cases f1 <;> cases ht : t.eval x <;>
     simp [resEval, B2Core.eval_negate, ht]
 
 /-- `postcompCore` never increases leaf size. -/
-theorem resLeafSize_postcompCore_le (t : B2Core n) (f0 f1 : Bool) :
+private theorem resLeafSize_postcompCore_le (t : B2Core n) (f0 f1 : Bool) :
     resLeafSize (postcompCore t f0 f1) ≤ t.leafSize := by
   unfold postcompCore
   split_ifs <;> simp [resLeafSize, B2Core.leafSize_negate]
@@ -139,14 +135,14 @@ theorem resLeafSize_postcompCore_le (t : B2Core n) (f0 f1 : Bool) :
   (op ![false, false] == op ![true, false]) && (op ![false, true] == op ![true, true])
 
 /-- Negating a binary operation preserves `depOnly0`. -/
-theorem depOnly0_not (op : (Fin 2 → Bool) → Bool) :
+private theorem depOnly0_not (op : (Fin 2 → Bool) → Bool) :
     depOnly0 (fun v => !op v) = depOnly0 op := by
   simp only [depOnly0]
   cases op ![false, false] <;> cases op ![false, true] <;>
     cases op ![true, false] <;> cases op ![true, true] <;> rfl
 
 /-- Negating a binary operation preserves `depOnly1`. -/
-theorem depOnly1_not (op : (Fin 2 → Bool) → Bool) :
+private theorem depOnly1_not (op : (Fin 2 → Bool) → Bool) :
     depOnly1 (fun v => !op v) = depOnly1 op := by
   simp only [depOnly1]
   cases op ![false, false] <;> cases op ![false, true] <;>
@@ -296,7 +292,7 @@ inputs (`depOnly0 = false`, `depOnly1 = false`) and no gate joins two leaves on 
   | .inr t => IsCleanCore t
 
 /-- `B2Core.negate` preserves cleanliness. -/
-theorem isCleanCore_negate {t : B2Core n} (hc : IsCleanCore t) :
+private theorem isCleanCore_negate {t : B2Core n} (hc : IsCleanCore t) :
     IsCleanCore t.negate := by
   cases t with
   | leaf _ _ => trivial
@@ -305,7 +301,7 @@ theorem isCleanCore_negate {t : B2Core n} (hc : IsCleanCore t) :
     exact ⟨(depOnly0_not op).trans h0, (depOnly1_not op).trans h1, hneq, hcl, hcr⟩
 
 /-- `postcompCore` preserves cleanliness. -/
-theorem isCleanRes_postcompCore {t : B2Core n} (hc : IsCleanCore t) (f0 f1 : Bool) :
+private theorem isCleanRes_postcompCore {t : B2Core n} (hc : IsCleanCore t) (f0 f1 : Bool) :
     IsCleanRes (postcompCore t f0 f1) := by
   unfold postcompCore
   split_ifs
@@ -369,10 +365,6 @@ structure B2Frame (n : ℕ) where
   /-- Side subtree attached to the other input of `op`. -/
   sibling : B2Core n
 
-/-- Cleanliness invariant for a single context frame: genuinely binary gate and clean sibling. -/
-@[expose] def B2Frame.IsClean (fr : B2Frame n) : Prop :=
-  depOnly0 fr.op = false ∧ depOnly1 fr.op = false ∧ IsCleanCore fr.sibling
-
 /-- Total leaf size of the side subtrees in a frame stack. -/
 @[expose] def framesLeafSize : List (B2Frame n) → ℕ
   | [] => 0
@@ -387,7 +379,7 @@ structure B2Frame (n : ℕ) where
     plugFrames rest next
 
 /-- Plugging into `frames` produces leaf size at most `framesLeafSize frames + resLeafSize x`. -/
-theorem resLeafSize_plugFrames_le (frames : List (B2Frame n)) (x : Bool ⊕ B2Core n) :
+private theorem resLeafSize_plugFrames_le (frames : List (B2Frame n)) (x : Bool ⊕ B2Core n) :
     resLeafSize (plugFrames frames x) ≤ framesLeafSize frames + resLeafSize x := by
   induction frames generalizing x with
   | nil => simp [plugFrames, framesLeafSize]
@@ -410,19 +402,6 @@ theorem resLeafSize_plugFrames_le (frames : List (B2Frame n)) (x : Bool ⊕ B2Co
 theorem resLeafSize_plugFrames_inl_le (frames : List (B2Frame n)) (k : Bool) :
     resLeafSize (plugFrames frames (.inl k)) ≤ framesLeafSize frames := by
   simpa [resLeafSize] using resLeafSize_plugFrames_le frames (.inl k)
-
-/-- `plugFrames` preserves cleanliness when all frames and the plugged expression are clean. -/
-theorem isCleanRes_plugFrames (frames : List (B2Frame n)) (hfr : ∀ fr ∈ frames, fr.IsClean)
-    {x : Bool ⊕ B2Core n} (hx : IsCleanRes x) : IsCleanRes (plugFrames frames x) := by
-  induction frames generalizing x with
-  | nil => exact hx
-  | cons fr rest ih =>
-    have hhead : fr.IsClean := hfr fr (List.mem_cons_self ..)
-    have htail : ∀ f ∈ rest, f.IsClean := fun f hf => hfr f (List.mem_cons_of_mem _ hf)
-    apply ih htail
-    split_ifs
-    · exact isCleanRes_mkB2Node fr.op hhead.2.2 hx
-    · exact isCleanRes_mkB2Node fr.op hx hhead.2.2
 
 /-- Congruence for `plugFrames` evaluation at a fixed input vector `v`. -/
 theorem resEval_plugFrames_congr (frames : List (B2Frame n))
@@ -496,32 +475,6 @@ theorem findCentroid_spec {L : ℕ} (hL : 2 ≤ L) (acc : List (B2Frame n)) (cur
       · simp only [B2Core.leafSize]; omega
       · simp only [B2Core.leafSize] at hcur; exact hcur
 
-/-- Cleanliness preservation for `findCentroid`. -/
-theorem findCentroid_isClean {L : ℕ} (hL : 2 ≤ L) (acc : List (B2Frame n)) (cur : B2Core n)
-    (hcur : L < 2 * cur.leafSize) (hacc : ∀ fr ∈ acc, fr.IsClean) (hc : IsCleanCore cur) :
-    let sp := findCentroid L acc cur
-    (∀ fr ∈ sp.frames, fr.IsClean) ∧
-    depOnly0 sp.op = false ∧ depOnly1 sp.op = false ∧
-    IsCleanCore sp.left ∧ IsCleanCore sp.right := by
-  induction cur generalizing acc with
-  | leaf _ _ =>
-    simp only [B2Core.leafSize] at hcur; omega
-  | node op l r ihl ihr =>
-    obtain ⟨h0, h1, _, hcl, hcr⟩ := hc
-    dsimp only [findCentroid]
-    split_ifs with hl hr
-    · refine ihl (⟨false, op, r⟩ :: acc) hl ?_ hcl
-      intro fr hfr
-      rcases List.mem_cons.mp hfr with rfl | hmem
-      · exact ⟨h0, h1, hcr⟩
-      · exact hacc fr hmem
-    · refine ihr (⟨true, op, l⟩ :: acc) hr ?_ hcr
-      intro fr hfr
-      rcases List.mem_cons.mp hfr with rfl | hmem
-      · exact ⟨h0, h1, hcl⟩
-      · exact hacc fr hmem
-    · exact ⟨hacc, h0, h1, hcl, hcr⟩
-
 /-- De Morgan 2-to-1 multiplexer `(sel ∧ t) ∨ (¬sel ∧ f)`. -/
 @[expose] def dmMux (sel t f : Formula signature n) : Formula signature n :=
   (sel.and t).or (sel.not.and f)
@@ -554,24 +507,5 @@ theorem leafSize_dmPost_le (G : Formula signature n) (g0 g1 : Bool) :
     (dmPost G g0 g1).leafSize ≤ G.leafSize := by
   unfold dmPost
   split_ifs <;> simp
-
-/-- Convexity secant inequality for `x ↦ x ^ α` (`α ≥ 1`) on `[a, b] ⊆ [0, ∞)`. -/
-theorem rpow_le_convex_endpoints {α a b x : ℝ} (hα : 1 ≤ α) (ha : 0 ≤ a)
-    (hab : a < b) (hax : a ≤ x) (hxb : x ≤ b) :
-    x ^ α ≤ ((b - x) / (b - a)) * a ^ α + ((x - a) / (b - a)) * b ^ α := by
-  have hden : 0 < b - a := sub_pos.mpr hab
-  have hconv := convexOn_rpow hα
-  have h1 : 0 ≤ (b - x) / (b - a) := div_nonneg (sub_nonneg.mpr hxb) hden.le
-  have h2 : 0 ≤ (x - a) / (b - a) := div_nonneg (sub_nonneg.mpr hax) hden.le
-  have hsum : (b - x) / (b - a) + (x - a) / (b - a) = 1 := by
-    rw [← add_div, div_eq_one_iff_eq hden.ne']; ring
-  have hcomb : ((b - x) / (b - a)) • a + ((x - a) / (b - a)) • b = x := by
-    simp only [smul_eq_mul]
-    field_simp [hden.ne']
-    ring
-  have hb0 : 0 ≤ b := ha.trans hab.le
-  have hle := hconv.2 ha hb0 h1 h2 hsum
-  rw [hcomb] at hle
-  simpa only [smul_eq_mul] using hle
 
 end Cslib.Circuits.Boolean

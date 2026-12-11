@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.SpanProgram.Basic
+public import CslibFrontier.Foundations.Data.BitString.Graph
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Finset.Basic
@@ -23,7 +24,6 @@ public import Mathlib.Data.Nat.Choose.Basic
 public import Mathlib.Data.Nat.Find
 public import Mathlib.Data.Nat.Prime.Basic
 public import Mathlib.Data.Nat.Prime.Infinite
-public import Mathlib.Data.Sym.Sym2
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.LinearAlgebra.Matrix.Rank
 public import Mathlib.Logic.Relation
@@ -34,7 +34,6 @@ import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.Data.Finset.Powerset
 import Mathlib.Data.Fintype.Powerset
 import Mathlib.Data.Matrix.Basic
-import Mathlib.Data.Sym.Card
 import Mathlib.Tactic.Ring
 
 /-!
@@ -45,8 +44,10 @@ or complex embeddings (Karchmer and Wigderson, 1993; Beimel, Gál, and Paterson,
 Complexity* 6:29–45, 1997; Fehr, 1998; Babai, Gál, and Wigderson, *Combinatorica* 19:301–319, 1999;
 Gál, *Comput. Complexity* 10:277–296, 2001): Gál's critical-spread disjointness rank theorem,
 unit-exact self-avoiding lower bounds over every field (including `ZMod 2`), row-dimension-exact
-MSP dualization, superpolynomial `N ^ (Ω(log N / log log N))` Reed–Solomon bounds, and `O(m ^ 3)`
-graphic-matroid connectedness span programs.
+MSP dualization, exact `(p ^ (k + 1)).choose k` and field-uniform superpolynomial `∀ d, N ^ d <
+P.size` Reed–Solomon bounds (the cited papers derive `N ^ (Ω(log N / log log N))` by choosing
+`p = Θ(k ^ 3)`), and `O(m ^ 3)` graphic-matroid connectedness span programs alongside `2 ^ (m - 2)`
+minimal connected spanning trees.
 
 ## Main definitions
 
@@ -67,9 +68,8 @@ graphic-matroid connectedness span programs.
   `Cslib.Circuits.MonotoneSpanProgram.rsNeighborhoodFn`,
   `Cslib.Circuits.MonotoneSpanProgram.rsMinPrime`: explicit Reed–Solomon bipartite shattering graph
   over `ZMod p`, its induced monotone function, and the least prime above `k ^ 3`.
-* `Cslib.Circuits.MonotoneSpanProgram.CompleteGraphEdge`,
-  `Cslib.Circuits.MonotoneSpanProgram.IsConnectedEdgeSet`: off-diagonal `Sym2 (Fin m)` edges of
-  `K_m` and global undirected vertex reachability from vertex `0`.
+* `Cslib.Circuits.MonotoneSpanProgram.IsConnectedEdgeSet`: global undirected vertex reachability
+  from vertex `0` on `Cslib.BitString.Graph.Edge m`.
 
 ## Main results
 
@@ -86,13 +86,27 @@ graphic-matroid connectedness span programs.
   shattering-to-MSP `(Fintype.card L).choose k ≤ P.size` lower bound for primal and dual functions.
 * `Cslib.Circuits.MonotoneSpanProgram.rsShatteringGraph_and_msp_lowerBound`,
   `Cslib.Circuits.MonotoneSpanProgram.forall_pow_lt_size_rsNeighborhoodFn`: Reed–Solomon `(k, k)`
-  shattering for prime `p > k ^ 3` and field-uniform superpolynomial `N ^ d < P.size` bounds.
+  shattering for prime `p > k ^ 3` and field-uniform superpolynomial `∀ d, N ^ d < P.size` bounds.
 * `Cslib.Circuits.MonotoneSpanProgram.exists_linearMatroid_monotoneSpanProgram`: exact
   `r * |Party|` monotone span program recognizing full-column-span subsets of an `r × |Party|`
   matrix.
-* `Cslib.Circuits.MonotoneSpanProgram.exists_graphConnected_msp_and_exp_minterms`: all-field
+* `Cslib.Circuits.MonotoneSpanProgram.exists_graphConnected_monotoneSpanProgram`,
+  `Cslib.Circuits.MonotoneSpanProgram.exists_exp_minimal_connectedEdgeSets`: all-field
   `(m - 1) * m.choose 2` MSP for global connectedness of `K_m` alongside `2 ^ (m - 2)` minimal
   connected spanning trees.
+
+## References
+
+* [M. Karchmer and A. Wigderson, *On Span Programs*][KarchmerWigderson1993] (internal theorem
+  locators unverified offline).
+* A. Beimel, A. Gál, and M. Paterson, *Lower bounds for monotone span programs*, Computational
+  Complexity 6(1):29–45, 1997 (internal theorem locators unverified offline).
+* S. Fehr, *Span programs over rings and how to share a secret from a module*, Master's thesis,
+  ETH Zurich, 1998 (internal section locators unverified offline).
+* L. Babai, A. Gál, and A. Wigderson, *Superpolynomial lower bounds for monotone span programs*,
+  Combinatorica 19(3):301–319, 1999 (internal theorem locators unverified offline).
+* [A. Gál, *A Characterization of Span Program Size and Improved Lower Bounds for Monotone Span
+  Programs*][Gal2001] (internal theorem locators unverified offline).
 -/
 
 assert_not_exists Real
@@ -133,7 +147,8 @@ private theorem exists_extended_vecMul {F Party : Type*} [Field F] [Fintype Part
   refine (Finset.sum_subset (Finset.subset_univ s) fun i _ hi => ?_).symm
   simp only [w, hi, ↓reduceDIte, Matrix.zero_vecMul]
 
-/-- **Gál's (2001, Theorem 3.1) critical-spread disjointness rank bound** over every field `F`. -/
+/-- **Gál's critical-spread disjointness rank bound** over every field `F` ([Gal2001]; internal
+theorem locator unverified offline). -/
 theorem rank_disjointnessMatrix_le_size {F Party U V : Type*} [Field F]
     [Fintype Party] [DecidableEq Party] [Fintype U] [Finite V]
     (P : MonotoneSpanProgram F Party) (x : U → Finset Party)
@@ -187,31 +202,6 @@ theorem rank_disjointnessMatrix_le_size {F Party U V : Type*} [Field F]
     _ ≤ Fintype.card Idx := leftMat.rank_le_card_width
     _ = P.size := by simp only [Idx, Fintype.card_sigma, Fintype.card_fin, size]
 
-private theorem sum_neg_one_pow_card_powerset {α F : Type*} [DecidableEq α] [Ring F]
-    (s : Finset α) :
-    ∑ t ∈ s.powerset, (-1 : F) ^ t.card = if s = ∅ then 1 else 0 := by
-  induction s using Finset.induction_on with
-  | empty => simp
-  | insert a s ha ih =>
-    have hne : insert a s ≠ ∅ := (Finset.insert_nonempty a s).ne_empty
-    simp only [hne, ↓reduceIte]
-    rw [Finset.powerset_insert,
-      Finset.sum_union (Finset.disjoint_iff_ne.mpr fun x hx y hy hxy => by
-        rcases Finset.mem_image.mp hy with ⟨z, _, rfl⟩
-        exact ha (Finset.mem_powerset.mp hx (hxy ▸ Finset.mem_insert_self a z)))]
-    rw [Finset.sum_image fun x hx y hy hxy => by
-      have hx' : a ∉ x := fun h => ha (Finset.mem_powerset.mp hx h)
-      have hy' : a ∉ y := fun h => ha (Finset.mem_powerset.mp hy h)
-      simpa only [Finset.erase_insert hx', Finset.erase_insert hy'] using
-        congrArg (fun t => t.erase a) hxy]
-    have hneg : ∑ x ∈ s.powerset, (-1 : F) ^ (insert a x).card =
-        -(∑ x ∈ s.powerset, (-1 : F) ^ x.card) := by
-      rw [← Finset.sum_neg_distrib]
-      refine Finset.sum_congr rfl fun x hx => ?_
-      have hx' : a ∉ x := fun h => ha (Finset.mem_powerset.mp hx h)
-      rw [Finset.card_insert_of_notMem hx', pow_succ, mul_neg_one]
-    rw [hneg, add_neg_cancel]
-
 /-- **Self-avoiding coalition family** with core assignment `core` (Beimel–Gál–Paterson, 1997). -/
 structure IsSelfAvoidingFamily {Party U : Type*} [Fintype U] [DecidableEq Party]
     (x core : U → Finset Party) : Prop where
@@ -261,7 +251,15 @@ theorem card_le_size_of_isSelfAvoidingFamily {F Party U : Type*} [Field F]
       refine Finset.sum_congr ?_ fun _ _ => rfl
       ext T
       simp only [Finset.mem_filter, Finset.mem_powerset, Finset.subset_sdiff, disjoint_comm]
-    rw [hsub_sum, sum_neg_one_pow_card_powerset]
+    have hpow_sum : (∑ T ∈ (core a \ x u).powerset, (-1 : F) ^ T.card) =
+        if core a \ x u = ∅ then 1 else 0 := by
+      have hprod : (∑ T ∈ (core a \ x u).powerset, (-1 : F) ^ T.card) =
+          ∏ _ ∈ core a \ x u, ((-1 : F) + 1) := by
+        rw [Finset.prod_add]
+        exact Finset.sum_congr rfl fun T _ => by simp
+      rw [hprod, neg_add_cancel, Finset.prod_const, zero_pow_eq]
+      simp [Finset.card_eq_zero]
+    rw [hsub_sum, hpow_sum]
     simp only [Finset.sdiff_eq_empty_iff_subset]
     by_cases hua : u = a
     · subst hua
@@ -549,31 +547,17 @@ abbrev RSParty (p k : ℕ) : Type :=
 private noncomputable def rsPoly {p k : ℕ} (g : Fin (k + 1) → ZMod p) : Polynomial (ZMod p) :=
   ∑ d : Fin (k + 1), Polynomial.C (g d) * Polynomial.X ^ d.val
 
-private theorem eval_sum_poly {ι R : Type*} [Semiring R] (s : Finset ι)
-    (f : ι → Polynomial R) (x : R) :
-    (∑ i ∈ s, f i).eval x = ∑ i ∈ s, (f i).eval x := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp
-  | insert a s ha ih => rw [Finset.sum_insert ha, Polynomial.eval_add, ih, Finset.sum_insert ha]
-
-private theorem coeff_sum_poly {ι R : Type*} [Semiring R] (s : Finset ι)
-    (f : ι → Polynomial R) (n : ℕ) :
-    (∑ i ∈ s, f i).coeff n = ∑ i ∈ s, (f i).coeff n := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp
-  | insert a s ha ih => rw [Finset.sum_insert ha, Polynomial.coeff_add, ih, Finset.sum_insert ha]
-
 private theorem eval_rsPoly {p k : ℕ} (g : Fin (k + 1) → ZMod p) (x : ZMod p) :
     (rsPoly g).eval x = ∑ d : Fin (k + 1), g d * x ^ d.val := by
-  rw [rsPoly, eval_sum_poly]
+  change (Polynomial.evalRingHom x) (rsPoly g) = _
+  rw [rsPoly, map_sum]
   refine Finset.sum_congr rfl fun d _ => ?_
-  simp only [Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_pow, Polynomial.eval_X]
+  simp only [Polynomial.coe_evalRingHom, Polynomial.eval_mul, Polynomial.eval_C,
+    Polynomial.eval_pow, Polynomial.eval_X]
 
 private theorem coeff_rsPoly {p k : ℕ} (g : Fin (k + 1) → ZMod p) (d : Fin (k + 1)) :
     (rsPoly g).coeff d.val = g d := by
-  rw [rsPoly, coeff_sum_poly]
+  rw [rsPoly, Polynomial.finsetSum_coeff]
   rw [Finset.sum_eq_single d (fun d' _ hd' => by
       have hne : d.val ≠ d'.val := Fin.val_ne_of_ne hd'.symm
       simp only [Polynomial.coeff_C_mul, Polynomial.coeff_X_pow, hne, ↓reduceIte, mul_zero])
@@ -718,9 +702,12 @@ private theorem pow_le_pow_mul_choose {M k : ℕ} (hkM : k ≤ M) :
       _ = (k ^ k * M.choose k) * k.factorial := by ring
   exact Nat.le_of_mul_le_mul_right hfull' (Nat.factorial_pos k)
 
-/-- **Field-uniform superpolynomial `N ^ (Ω(log N / log log N))` all-field MSP lower bound**
-(Babai–Gál–Wigderson, 1999; Gál, 2001): for all `d`, `k ≥ d + 2`, prime `p > k ^ 3`, and every
-field `F` of arbitrary characteristic, `(Fintype.card (RSParty p k)) ^ d < P.size`. -/
+/-- **Field-uniform superpolynomial all-field MSP lower bound** (Babai–Gál–Wigderson, 1999;
+[Gal2001]; internal theorem locators unverified offline): for every degree `d`, every `k ≥ d + 2`,
+every prime `p > k ^ 3`, and every field `F` of arbitrary characteristic,
+`(Fintype.card (RSParty p k)) ^ d < P.size` (with `rsMinPrime (d + 2)` witnessing that qualifying
+primes exist). Choosing `p = Θ(k ^ 3)` gives the `N ^ (Ω(log N / log log N))` bound of the cited
+papers; this theorem states the purely discrete superpolynomial form without `Real` logarithms. -/
 theorem forall_pow_lt_size_rsNeighborhoodFn (d : ℕ) :
     (rsMinPrime (d + 2)).Prime ∧ (d + 2) ^ 3 < rsMinPrime (d + 2) ∧
       ∀ {k p : ℕ} [Fact p.Prime], d + 2 ≤ k → k ^ 3 < p →
@@ -938,13 +925,9 @@ theorem exists_linearMatroid_monotoneSpanProgram {F Party : Type*} [Field F]
             exact sum_offDiag_entry k₀ j₀ hjk (fun k => c k i) (A j₀ i.val)
           rw [hsum, hc_eval k₀ j₀, Pi.single_eq_of_ne hjk]
 
-/-- Edge type of the complete simple graph on `Fin m` (`m.choose 2` edges). -/
-abbrev CompleteGraphEdge (m : ℕ) : Type :=
-  {e : Sym2 (Fin m) // ¬ e.IsDiag}
-
 /-- Global undirected graph connectedness on `Fin m` using edge set `s`. -/
 @[expose] def IsConnectedEdgeSet {m : ℕ} (hm : 2 ≤ m)
-    (s : Finset (CompleteGraphEdge m)) : Prop :=
+    (s : Finset (BitString.Graph.Edge m)) : Prop :=
   ∀ u : Fin m, Relation.ReflTransGen
     (fun a b : Fin m => ∃ e ∈ s, e.val = s(a, b))
     ⟨0, Nat.lt_of_lt_of_le Nat.zero_lt_two hm⟩ u
@@ -980,282 +963,274 @@ private theorem reducedVertexVec_zero (F : Type*) [Ring F] {m : ℕ} (hm : 2 ≤
   have hne : (0 : ℕ) ≠ j.val + 1 := Nat.zero_ne_add_one j.val
   simp only [reducedVertexVec, hne, ↓reduceIte, Pi.zero_apply]
 
-private def mkCompleteEdge {m : ℕ} (a b : Fin m) (hab : a ≠ b) : CompleteGraphEdge m :=
-  ⟨s(a, b), by rwa [Sym2.mk_isDiag_iff]⟩
+private theorem reducedVertexVec_succ (F : Type*) [Ring F] {m : ℕ} (j : Fin (m - 1)) :
+    reducedVertexVec F (⟨j.val + 1, by omega⟩ : Fin m) = Pi.single j 1 := by
+  ext j'
+  by_cases hjj : j' = j
+  · subst hjj
+    simp only [reducedVertexVec, ↓reduceIte, Pi.single_eq_same]
+  · have hne : j.val + 1 ≠ j'.val + 1 := fun h => hjj (Fin.ext (by omega)).symm
+    simp only [reducedVertexVec, hne, ↓reduceIte, Pi.single_eq_of_ne hjj]
 
-/-- **All-field `(m - 1) * C(m, 2)` MSP for global graph connectedness vs `2^(m - 2)` minterms.** -/
-theorem exists_graphConnected_msp_and_exp_minterms {m : ℕ} (hm : 2 ≤ m) :
-    (∀ (F : Type*) [Field F], ∃ P : MonotoneSpanProgram F (CompleteGraphEdge m),
+/-- **All-field `(m - 1) * C(m, 2)` MSP for global graph connectedness on `K_m`** (`m ≥ 2`). -/
+theorem exists_graphConnected_monotoneSpanProgram (F : Type*) [Field F] {m : ℕ} (hm : 2 ≤ m) :
+    ∃ P : MonotoneSpanProgram F (BitString.Graph.Edge m),
       P.size = (m - 1) * m.choose 2 ∧
-        ∀ s : Finset (CompleteGraphEdge m), P.Accepts s ↔ IsConnectedEdgeSet hm s) ∧
-      ∃ M : Finset (Finset (CompleteGraphEdge m)),
-        2 ^ (m - 2) ≤ M.card ∧
-        ∀ s ∈ M, IsConnectedEdgeSet hm s ∧
-          ∀ t : Finset (CompleteGraphEdge m), t ⊂ s → ¬ IsConnectedEdgeSet hm t := by
+        ∀ s : Finset (BitString.Graph.Edge m), P.Accepts s ↔ IsConnectedEdgeSet hm s := by
+  classical
+  let v0 : Fin m := ⟨0, Nat.lt_of_lt_of_le Nat.zero_lt_two hm⟩
+  have hr : 1 ≤ m - 1 := by omega
+  let incMat : Matrix (Fin (m - 1)) (BitString.Graph.Edge m) F :=
+    Matrix.of fun j e =>
+      reducedVertexVec F (orientSym2 e.val).2 j - reducedVertexVec F (orientSym2 e.val).1 j
+  obtain ⟨P, _, hsize, hspan_iff⟩ := exists_linearMatroid_monotoneSpanProgram hr incMat
+  rw [show Fintype.card (BitString.Graph.Edge m) = m.choose 2 from
+    BitString.Graph.edgeCount_eq_choose m] at hsize
+  refine ⟨P, hsize, fun s => ?_⟩
+  rw [hspan_iff s]
+  let colSpan := Submodule.span F
+    (Set.range fun e : s => fun j : Fin (m - 1) => incMat j e.val)
+  let adj (a b : Fin m) : Prop := ∃ e ∈ s, e.val = s(a, b)
+  constructor
+  · intro htop u
+    by_contra hnot
+    change ¬ Relation.ReflTransGen adj v0 u at hnot
+    have hu_ne : u ≠ v0 := fun hEq => hnot (hEq ▸ Relation.ReflTransGen.refl)
+    have hu_pos : 1 ≤ u.val := Nat.one_le_iff_ne_zero.mpr fun hz => hu_ne (Fin.ext hz)
+    let j₀ : Fin (m - 1) := ⟨u.val - 1, by omega⟩
+    let cutVec : Fin (m - 1) → F := fun j =>
+      if Relation.ReflTransGen adj v0 ⟨j.val + 1, by omega⟩ then 0 else 1
+    have hdot_vertex : ∀ w : Fin m,
+        dotProduct (reducedVertexVec F w) cutVec =
+          if Relation.ReflTransGen adj v0 w then 0 else 1 := by
+      intro w
+      by_cases hw0 : w.val = 0
+      · have hwEq : w = v0 := Fin.ext hw0
+        subst hwEq
+        rw [reducedVertexVec_zero F hm, zero_dotProduct]
+        simp only [Relation.ReflTransGen.refl, ↓reduceIte]
+      · let jw : Fin (m - 1) := ⟨w.val - 1, by omega⟩
+        have hw_mk : (⟨jw.val + 1, by omega⟩ : Fin m) = w :=
+          Fin.ext (by dsimp only [jw]; omega)
+        rw [← hw_mk, reducedVertexVec_succ, single_one_dotProduct]
+    let cutMap : (Fin (m - 1) → F) →ₗ[F] F :=
+      { toFun := fun x => dotProduct x cutVec
+        map_add' := fun x y => add_dotProduct x y cutVec
+        map_smul' := fun c x => by simp only [smul_dotProduct, RingHom.id_apply, smul_eq_mul] }
+    have hker : colSpan ≤ LinearMap.ker cutMap := by
+      rw [Submodule.span_le]
+      rintro _ ⟨e, rfl⟩
+      rw [SetLike.mem_coe, LinearMap.mem_ker]
+      change dotProduct (reducedVertexVec F (orientSym2 e.val.val).2 -
+          reducedVertexVec F (orientSym2 e.val.val).1) cutVec = 0
+      rw [sub_dotProduct, hdot_vertex, hdot_vertex, sub_eq_zero]
+      have he_eq := sym2_eq_orientSym2 e.val.val
+      have hiff : Relation.ReflTransGen adj v0 (orientSym2 e.val.val).2 ↔
+          Relation.ReflTransGen adj v0 (orientSym2 e.val.val).1 :=
+        ⟨fun h2 => h2.tail ⟨e.val, e.property, he_eq.symm.trans Sym2.eq_swap⟩,
+         fun h1 => h1.tail ⟨e.val, e.property, he_eq.symm⟩⟩
+      by_cases hr1 : Relation.ReflTransGen adj v0 (orientSym2 e.val.val).1
+      · simp only [hr1, hiff.mpr hr1, ↓reduceIte]
+      · have hr2 : ¬ Relation.ReflTransGen adj v0 (orientSym2 e.val.val).2 :=
+          fun h2 => hr1 (hiff.mp h2)
+        simp only [hr1, hr2, ↓reduceIte]
+    have hzero_eval : cutMap (Pi.single j₀ 1) = 0 :=
+      hker (show Pi.single j₀ (1 : F) ∈ colSpan by
+        rw [show colSpan = ⊤ from htop]; exact Submodule.mem_top)
+    change dotProduct (Pi.single j₀ (1 : F)) cutVec = 0 at hzero_eval
+    rw [single_one_dotProduct] at hzero_eval
+    have hu_mk : (⟨j₀.val + 1, by omega⟩ : Fin m) = u := Fin.ext (by dsimp only [j₀]; omega)
+    dsimp only [cutVec] at hzero_eval
+    rw [hu_mk] at hzero_eval
+    simp only [hnot, ↓reduceIte] at hzero_eval
+    exact one_ne_zero hzero_eval
+  · intro hconn
+    have hreach_mem : ∀ u : Fin m, Relation.ReflTransGen adj v0 u →
+        reducedVertexVec F u ∈ colSpan := by
+      intro u hpath
+      induction hpath with
+      | refl =>
+        rw [reducedVertexVec_zero F hm]
+        exact Submodule.zero_mem _
+      | tail _ hadj ih =>
+        rename_i a b _
+        rcases hadj with ⟨e, hes, he_eq⟩
+        have hgen : (fun j : Fin (m - 1) => incMat j e) ∈ colSpan :=
+          Submodule.subset_span ⟨⟨e, hes⟩, rfl⟩
+        change (reducedVertexVec F (orientSym2 e.val).2 -
+            reducedVertexVec F (orientSym2 e.val).1) ∈ colSpan at hgen
+        rw [he_eq] at hgen
+        rcases orientSym2_mk_eq a b with hor | hor
+        · rw [hor] at hgen
+          simpa only [sub_add_cancel] using Submodule.add_mem colSpan hgen ih
+        · rw [hor] at hgen
+          simpa only [sub_sub_cancel] using Submodule.sub_mem colSpan ih hgen
+    rw [eq_top_iff]
+    intro y _
+    rw [pi_eq_sum_univ' y]
+    refine Submodule.sum_mem _ fun j _ => Submodule.smul_mem _ (y j) ?_
+    rw [← reducedVertexVec_succ F j]
+    exact hreach_mem ⟨j.val + 1, by omega⟩ (hconn _)
+
+private def doubleStarLeaf {m : ℕ} (i : Fin (m - 2)) : Fin m := ⟨i.val + 2, by omega⟩
+
+private def doubleStarHub {m : ℕ} (hm : 2 ≤ m) (b : Bool) : Fin m :=
+  if b then ⟨1, Nat.lt_of_lt_of_le Nat.one_lt_two hm⟩
+  else ⟨0, Nat.lt_of_lt_of_le Nat.zero_lt_two hm⟩
+
+private theorem doubleStarHub_ne_leaf {m : ℕ} (hm : 2 ≤ m) (b : Bool) (i : Fin (m - 2)) :
+    doubleStarHub hm b ≠ doubleStarLeaf i := by
+  intro hEq
+  have hval := congrArg Fin.val hEq
+  cases b
+  · change 0 = i.val + 2 at hval; omega
+  · change 1 = i.val + 2 at hval; omega
+
+private def doubleStarRootEdge {m : ℕ} (hm : 2 ≤ m) : BitString.Graph.Edge m :=
+  BitString.Graph.edge (u := ⟨0, Nat.lt_of_lt_of_le Nat.zero_lt_two hm⟩)
+    (v := ⟨1, Nat.lt_of_lt_of_le Nat.one_lt_two hm⟩)
+    (fun h => by simpa using congrArg Fin.val h)
+
+private def doubleStarLeafEdge {m : ℕ} (hm : 2 ≤ m) (b : Fin (m - 2) → Bool) (i : Fin (m - 2)) :
+    BitString.Graph.Edge m :=
+  BitString.Graph.edge (doubleStarHub_ne_leaf hm (b i) i)
+
+private def doubleStarTree {m : ℕ} (hm : 2 ≤ m) (b : Fin (m - 2) → Bool) :
+    Finset (BitString.Graph.Edge m) :=
+  insert (doubleStarRootEdge hm) (univ.image (doubleStarLeafEdge hm b))
+
+private theorem doubleStarTree_injective {m : ℕ} (hm : 2 ≤ m) :
+    Function.Injective (doubleStarTree hm) := by
+  intro b₁ b₂ hEq
+  let v0 : Fin m := ⟨0, Nat.lt_of_lt_of_le Nat.zero_lt_two hm⟩
+  let v1 : Fin m := ⟨1, Nat.lt_of_lt_of_le Nat.one_lt_two hm⟩
+  have hv01 : v0 ≠ v1 := fun h => by simpa [v0, v1] using congrArg Fin.val h
+  ext i
+  let probe : BitString.Graph.Edge m := BitString.Graph.edge (doubleStarHub_ne_leaf hm true i)
+  have hprobe_iff : ∀ b : Fin (m - 2) → Bool, probe ∈ doubleStarTree hm b ↔ b i = true := by
+    intro b
+    simp only [doubleStarTree, Finset.mem_insert, Finset.mem_image, Finset.mem_univ, true_and]
+    constructor
+    · rintro (h01 | ⟨j, hj⟩)
+      · have hs := congrArg Subtype.val h01
+        dsimp only [probe, doubleStarRootEdge, BitString.Graph.edge, doubleStarHub] at hs
+        rw [Sym2.eq_iff] at hs
+        rcases hs with ⟨h1, _⟩ | ⟨_, h2⟩
+        · exact absurd h1 hv01.symm
+        · exact absurd h2.symm (doubleStarHub_ne_leaf hm false i)
+      · have hs := congrArg Subtype.val hj
+        dsimp only [doubleStarLeafEdge, probe, BitString.Graph.edge] at hs
+        rw [Sym2.eq_iff] at hs
+        rcases hs with ⟨hhub, hleaf⟩ | ⟨_, hleaf_v1⟩
+        · have hji : j = i := Fin.ext (by
+            have hv := congrArg Fin.val hleaf; dsimp only [doubleStarLeaf] at hv; omega)
+          subst hji
+          cases hb : b j
+          · rw [hb] at hhub; exact absurd hhub hv01
+          · rfl
+        · exact absurd hleaf_v1.symm (doubleStarHub_ne_leaf hm true j)
+    · intro hbi
+      refine Or.inr ⟨i, Subtype.ext ?_⟩
+      dsimp only [doubleStarLeafEdge, probe, BitString.Graph.edge]
+      rw [hbi]
+  exact Bool.eq_iff_iff.mpr ((hprobe_iff b₁).symm.trans (by rw [hEq]; exact hprobe_iff b₂))
+
+private theorem isConnectedEdgeSet_doubleStarTree {m : ℕ} (hm : 2 ≤ m)
+    (b : Fin (m - 2) → Bool) : IsConnectedEdgeSet hm (doubleStarTree hm b) := by
+  let v0 : Fin m := ⟨0, Nat.lt_of_lt_of_le Nat.zero_lt_two hm⟩
+  let v1 : Fin m := ⟨1, Nat.lt_of_lt_of_le Nat.one_lt_two hm⟩
+  have h01_reach : Relation.ReflTransGen
+      (fun x y : Fin m => ∃ e ∈ doubleStarTree hm b, e.val = s(x, y)) v0 v1 :=
+    Relation.ReflTransGen.single ⟨doubleStarRootEdge hm, Finset.mem_insert_self _ _, rfl⟩
+  intro u
+  by_cases hu0 : u.val = 0
+  · exact (Fin.ext hu0 : u = v0) ▸ Relation.ReflTransGen.refl
+  · by_cases hu1 : u.val = 1
+    · exact (Fin.ext hu1 : u = v1) ▸ h01_reach
+    · let i : Fin (m - 2) := ⟨u.val - 2, by omega⟩
+      have hui : doubleStarLeaf i = u := Fin.ext (by dsimp only [doubleStarLeaf, i]; omega)
+      have hmem_leaf : doubleStarLeafEdge hm b i ∈ doubleStarTree hm b :=
+        Finset.mem_insert_of_mem (Finset.mem_image_of_mem _ (Finset.mem_univ i))
+      cases hbi : b i
+      · refine Relation.ReflTransGen.single ⟨doubleStarLeafEdge hm b i, hmem_leaf, ?_⟩
+        dsimp only [doubleStarLeafEdge, BitString.Graph.edge, doubleStarHub, v0]
+        rw [hbi, hui]; rfl
+      · refine h01_reach.tail ⟨doubleStarLeafEdge hm b i, hmem_leaf, ?_⟩
+        dsimp only [doubleStarLeafEdge, BitString.Graph.edge, doubleStarHub]
+        rw [hbi, hui]; rfl
+
+/-- **`2 ^ (m - 2)` minimal connected spanning trees of `K_m`** (`m ≥ 2`), separating exponential
+minterm count from the polynomial `(m - 1) * C(m, 2)` MSP size of global connectedness
+(`exists_graphConnected_monotoneSpanProgram`). -/
+theorem exists_exp_minimal_connectedEdgeSets {m : ℕ} (hm : 2 ≤ m) :
+    ∃ M : Finset (Finset (BitString.Graph.Edge m)),
+      2 ^ (m - 2) ≤ M.card ∧
+      ∀ s ∈ M, IsConnectedEdgeSet hm s ∧
+        ∀ t : Finset (BitString.Graph.Edge m), t ⊂ s → ¬ IsConnectedEdgeSet hm t := by
   classical
   let v0 : Fin m := ⟨0, Nat.lt_of_lt_of_le Nat.zero_lt_two hm⟩
   let v1 : Fin m := ⟨1, Nat.lt_of_lt_of_le Nat.one_lt_two hm⟩
-  constructor
-  · intro F _
-    have hr : 1 ≤ m - 1 := by omega
-    let incMat : Matrix (Fin (m - 1)) (CompleteGraphEdge m) F :=
-      Matrix.of fun j e =>
-        reducedVertexVec F (orientSym2 e.val).2 j - reducedVertexVec F (orientSym2 e.val).1 j
-    obtain ⟨P, _, hsize, hspan_iff⟩ := exists_linearMatroid_monotoneSpanProgram hr incMat
-    have hcard_edge : Fintype.card (CompleteGraphEdge m) = m.choose 2 := by
-      dsimp only [CompleteGraphEdge]
-      rw [Sym2.card_subtype_not_diag, Fintype.card_fin]
-    rw [hcard_edge] at hsize
-    refine ⟨P, hsize, fun s => ?_⟩
-    rw [hspan_iff s]
-    let colSpan := Submodule.span F
-      (Set.range fun e : s => fun j : Fin (m - 1) => incMat j e.val)
-    let adj (a b : Fin m) : Prop := ∃ e ∈ s, e.val = s(a, b)
-    constructor
-    · intro htop u
-      by_contra hnot
-      change ¬ Relation.ReflTransGen adj v0 u at hnot
-      have hu_ne : u ≠ v0 := fun hEq => hnot (hEq ▸ Relation.ReflTransGen.refl)
-      have hu_pos : 1 ≤ u.val := Nat.one_le_iff_ne_zero.mpr fun hz => hu_ne (Fin.ext hz)
-      let j₀ : Fin (m - 1) := ⟨u.val - 1, by omega⟩
-      let cutVec : Fin (m - 1) → F := fun j =>
-        if Relation.ReflTransGen adj v0 ⟨j.val + 1, by omega⟩ then 0 else 1
-      have hdot_vertex : ∀ w : Fin m,
-          dotProduct (reducedVertexVec F w) cutVec =
-            if Relation.ReflTransGen adj v0 w then 0 else 1 := by
-        intro w
-        by_cases hw0 : w.val = 0
-        · have hwEq : w = v0 := Fin.ext hw0
-          subst hwEq
-          have hrefl : Relation.ReflTransGen adj v0 v0 := Relation.ReflTransGen.refl
-          rw [reducedVertexVec_zero F hm, zero_dotProduct]
-          simp only [hrefl, ↓reduceIte]
-        · let jw : Fin (m - 1) := ⟨w.val - 1, by omega⟩
-          have hw_single : reducedVertexVec F w = Pi.single jw 1 := by
-            ext j
-            by_cases hj : j = jw
-            · subst hj
-              have hval : w.val = jw.val + 1 := by dsimp only [jw]; omega
-              simp only [reducedVertexVec, hval, ↓reduceIte, Pi.single_eq_same]
-            · have hval : w.val ≠ j.val + 1 := fun h => hj (Fin.ext (by dsimp only [jw]; omega))
-              simp only [reducedVertexVec, hval, ↓reduceIte, Pi.single_eq_of_ne hj]
-          have hw_mk : (⟨jw.val + 1, by omega⟩ : Fin m) = w :=
-            Fin.ext (by dsimp only [jw]; omega)
-          rw [hw_single, single_one_dotProduct]
-          simp only [cutVec, hw_mk]
-      let cutMap : (Fin (m - 1) → F) →ₗ[F] F :=
-        { toFun := fun x => dotProduct x cutVec
-          map_add' := fun x y => add_dotProduct x y cutVec
-          map_smul' := fun c x => by simp only [smul_dotProduct, RingHom.id_apply, smul_eq_mul] }
-      have hker : colSpan ≤ LinearMap.ker cutMap := by
-        rw [Submodule.span_le]
-        rintro _ ⟨e, rfl⟩
-        rw [SetLike.mem_coe, LinearMap.mem_ker]
-        change dotProduct (reducedVertexVec F (orientSym2 e.val.val).2 -
-            reducedVertexVec F (orientSym2 e.val.val).1) cutVec = 0
-        rw [sub_dotProduct, hdot_vertex, hdot_vertex, sub_eq_zero]
-        have he_eq := sym2_eq_orientSym2 e.val.val
-        have hiff : Relation.ReflTransGen adj v0 (orientSym2 e.val.val).2 ↔
-            Relation.ReflTransGen adj v0 (orientSym2 e.val.val).1 := by
-          constructor
-          · intro h2
-            exact h2.tail ⟨e.val, e.property, he_eq.symm.trans Sym2.eq_swap⟩
-          · intro h1
-            exact h1.tail ⟨e.val, e.property, he_eq.symm⟩
-        by_cases hr1 : Relation.ReflTransGen adj v0 (orientSym2 e.val.val).1
-        · have hr2 := hiff.mpr hr1
-          simp only [hr1, hr2, ↓reduceIte]
-        · have hr2 : ¬ Relation.ReflTransGen adj v0 (orientSym2 e.val.val).2 :=
-            fun h2 => hr1 (hiff.mp h2)
-          simp only [hr1, hr2, ↓reduceIte]
-      have hmem_top : Pi.single j₀ (1 : F) ∈ colSpan := by
-        dsimp only [colSpan]
-        rw [htop]
-        exact Submodule.mem_top
-      have hzero_eval : cutMap (Pi.single j₀ 1) = 0 := hker hmem_top
-      change dotProduct (Pi.single j₀ (1 : F)) cutVec = 0 at hzero_eval
-      rw [single_one_dotProduct] at hzero_eval
-      have hu_mk : (⟨j₀.val + 1, by omega⟩ : Fin m) = u := Fin.ext (by dsimp only [j₀]; omega)
-      dsimp only [cutVec] at hzero_eval
-      rw [hu_mk] at hzero_eval
-      simp only [hnot, ↓reduceIte] at hzero_eval
-      exact one_ne_zero hzero_eval
-    · intro hconn
-      have hreach_mem : ∀ u : Fin m, Relation.ReflTransGen adj v0 u →
-          reducedVertexVec F u ∈ colSpan := by
-        intro u hpath
-        induction hpath with
-        | refl =>
-          rw [reducedVertexVec_zero F hm]
-          exact Submodule.zero_mem _
-        | tail _ hadj ih =>
-          rename_i a b _
-          rcases hadj with ⟨e, hes, he_eq⟩
-          have hgen : (fun j : Fin (m - 1) => incMat j e) ∈ colSpan :=
-            Submodule.subset_span ⟨⟨e, hes⟩, rfl⟩
-          change (reducedVertexVec F (orientSym2 e.val).2 -
-              reducedVertexVec F (orientSym2 e.val).1) ∈ colSpan at hgen
-          rw [he_eq] at hgen
-          rcases orientSym2_mk_eq a b with hor | hor
-          · rw [hor] at hgen
-            simpa only [sub_add_cancel] using Submodule.add_mem colSpan hgen ih
-          · rw [hor] at hgen
-            simpa only [sub_sub_cancel] using Submodule.sub_mem colSpan ih hgen
-      rw [eq_top_iff]
-      intro y _
-      rw [pi_eq_sum_univ' y]
-      refine Submodule.sum_mem _ fun j _ => Submodule.smul_mem _ (y j) ?_
-      let uj : Fin m := ⟨j.val + 1, by omega⟩
-      have huj_eq : reducedVertexVec F uj = Pi.single j 1 := by
-        ext j'
-        by_cases hjj : j' = j
-        · subst hjj
-          simp only [reducedVertexVec, uj, ↓reduceIte, Pi.single_eq_same]
-        · have hne : j.val + 1 ≠ j'.val + 1 := fun h => hjj (Fin.ext (by omega)).symm
-          simp only [reducedVertexVec, uj, hne, ↓reduceIte, Pi.single_eq_of_ne hjj]
-      rw [← huj_eq]
-      exact hreach_mem uj (hconn uj)
-  · have hv01 : v0 ≠ v1 := fun h => by simpa [v0, v1] using congrArg Fin.val h
-    let e01 : CompleteGraphEdge m := mkCompleteEdge v0 v1 hv01
-    let leafVert (i : Fin (m - 2)) : Fin m := ⟨i.val + 2, by omega⟩
-    let hubVert (b : Bool) : Fin m := if b then v1 else v0
-    have hhub_ne_leaf : ∀ (b : Bool) (i : Fin (m - 2)), hubVert b ≠ leafVert i := by
-      intro b i hEq
-      have hval := congrArg Fin.val hEq
-      cases b
-      · change 0 = i.val + 2 at hval; omega
-      · change 1 = i.val + 2 at hval; omega
-    let leafEdge (b : Fin (m - 2) → Bool) (i : Fin (m - 2)) : CompleteGraphEdge m :=
-      mkCompleteEdge (hubVert (b i)) (leafVert i) (hhub_ne_leaf (b i) i)
-    let treeOf (b : Fin (m - 2) → Bool) : Finset (CompleteGraphEdge m) :=
-      insert e01 (univ.image (leafEdge b))
-    have hinj : Function.Injective treeOf := by
-      intro b₁ b₂ hEq
-      ext i
-      let probe : CompleteGraphEdge m := mkCompleteEdge v1 (leafVert i) (hhub_ne_leaf true i)
-      have hprobe_iff : ∀ b : Fin (m - 2) → Bool, probe ∈ treeOf b ↔ b i = true := by
-        intro b
-        simp only [treeOf, Finset.mem_insert, Finset.mem_image, Finset.mem_univ, true_and]
-        constructor
-        · rintro (h01 | ⟨j, hj⟩)
-          · have hs := congrArg Subtype.val h01
-            dsimp only [probe, e01, mkCompleteEdge] at hs
-            rw [Sym2.eq_iff] at hs
-            rcases hs with ⟨h1, _⟩ | ⟨_, h2⟩
-            · exact absurd h1 hv01.symm
-            · exact absurd h2.symm (hhub_ne_leaf false i)
-          · have hs := congrArg Subtype.val hj
-            dsimp only [leafEdge, probe, mkCompleteEdge] at hs
-            rw [Sym2.eq_iff] at hs
-            rcases hs with ⟨hhub, hleaf⟩ | ⟨_, hleaf_v1⟩
-            · have hji : j = i := Fin.ext (by
-                have hv := congrArg Fin.val hleaf; dsimp only [leafVert] at hv; omega)
-              subst hji
-              cases hb : b j
-              · dsimp only [hubVert] at hhub
-                rw [hb] at hhub
-                exact absurd hhub hv01
-              · rfl
-            · exact absurd hleaf_v1.symm (hhub_ne_leaf true j)
-        · intro hbi
-          refine Or.inr ⟨i, Subtype.ext ?_⟩
-          dsimp only [leafEdge, probe, mkCompleteEdge, hubVert]
-          rw [hbi]
-          rfl
-      exact Bool.eq_iff_iff.mpr ((hprobe_iff b₁).symm.trans (by rw [hEq]; exact hprobe_iff b₂))
-    let M : Finset (Finset (CompleteGraphEdge m)) := univ.image treeOf
-    refine ⟨M, ?_, fun s hs => ?_⟩
-    · rw [Finset.card_image_of_injective univ hinj, Finset.card_univ, Fintype.card_fun,
-        Fintype.card_bool, Fintype.card_fin]
-    · rcases Finset.mem_image.mp hs with ⟨b, _, rfl⟩
-      have hconn_tree : IsConnectedEdgeSet hm (treeOf b) := by
-        intro u
-        have h01_reach : Relation.ReflTransGen
-            (fun x y : Fin m => ∃ e ∈ treeOf b, e.val = s(x, y)) v0 v1 :=
-          Relation.ReflTransGen.single ⟨e01, Finset.mem_insert_self _ _, rfl⟩
-        by_cases hu0 : u.val = 0
-        · exact (Fin.ext hu0 : u = v0) ▸ Relation.ReflTransGen.refl
-        · by_cases hu1 : u.val = 1
-          · exact (Fin.ext hu1 : u = v1) ▸ h01_reach
-          · let i : Fin (m - 2) := ⟨u.val - 2, by omega⟩
-            have hui : leafVert i = u := Fin.ext (by dsimp only [leafVert, i]; omega)
-            have hmem_leaf : leafEdge b i ∈ treeOf b :=
-              Finset.mem_insert_of_mem (Finset.mem_image_of_mem _ (Finset.mem_univ i))
-            cases hbi : b i
-            · refine Relation.ReflTransGen.single ⟨leafEdge b i, hmem_leaf, ?_⟩
-              dsimp only [leafEdge, mkCompleteEdge, hubVert, v0]
-              rw [hbi, hui]
-              rfl
-            · refine h01_reach.tail ⟨leafEdge b i, hmem_leaf, ?_⟩
-              dsimp only [leafEdge, mkCompleteEdge, hubVert]
-              rw [hbi, hui]
-              rfl
-      refine ⟨hconn_tree, fun t hts hconn_t => ?_⟩
-      rcases Finset.exists_of_ssubset hts with ⟨e_miss, he_in, he_not_t⟩
-      rcases Finset.mem_insert.mp he_in with rfl | he_img
-      · let comp0 : Fin m → Prop := fun w =>
-          w = v0 ∨ ∃ i : Fin (m - 2), b i = false ∧ w = leafVert i
-        have hclosed : ∀ x y : Fin m, (∃ e ∈ t, e.val = s(x, y)) → comp0 x → comp0 y := by
-          rintro x y ⟨e, het, hexy⟩ hx
-          have he_tree := hts.1 het
-          have he_ne01 : e ≠ e01 := fun hEq => he_not_t (hEq ▸ het)
-          rcases Finset.mem_insert.mp he_tree with rfl | he_leaf
-          · exact absurd rfl he_ne01
-          · rcases Finset.mem_image.mp he_leaf with ⟨j, _, rfl⟩
-            have hs : s(hubVert (b j), leafVert j) = s(x, y) := hexy
-            rw [Sym2.eq_iff] at hs
-            cases hbj : b j
-            · dsimp only [hubVert] at hs
-              rw [hbj] at hs
-              rcases hs with ⟨_, hy⟩ | ⟨hy, _⟩
-              · exact Or.inr ⟨j, hbj, hy.symm⟩
-              · exact Or.inl hy.symm
-            · dsimp only [hubVert] at hs
-              rw [hbj] at hs
-              exfalso
-              have hx_bad : x = v1 ∨ x = leafVert j := by
-                rcases hs with ⟨hx1, _⟩ | ⟨_, hxj⟩
-                · exact Or.inl hx1.symm
-                · exact Or.inr hxj.symm
-              rcases hx with rfl | ⟨i, hbi, hxi⟩
-              · rcases hx_bad with h01 | h0j
-                · exact hv01 h01
-                · exact hhub_ne_leaf false j h0j
-              · rcases hx_bad with hi1 | hij
-                · exact hhub_ne_leaf true i (hi1.symm.trans hxi)
-                · have hji : i = j := Fin.ext (by
-                    have hv := congrArg Fin.val (hxi.symm.trans hij)
-                    dsimp only [leafVert] at hv; omega)
-                  exact Bool.false_ne_true (hbi.symm.trans (hji ▸ hbj))
-        have hpath_closed : ∀ w : Fin m,
-            Relation.ReflTransGen (fun x y : Fin m => ∃ e ∈ t, e.val = s(x, y)) v0 w → comp0 w := by
-          intro w hp
-          induction hp with
-          | refl => exact Or.inl rfl
-          | tail _ hadj ih => exact hclosed _ _ hadj ih
-        have hv1_in : comp0 v1 := hpath_closed v1 (hconn_t v1)
-        rcases hv1_in with h10 | ⟨i, _, h1i⟩
-        · exact hv01 h10.symm
-        · exact hhub_ne_leaf true i h1i
-      · rcases Finset.mem_image.mp he_img with ⟨i, _, rfl⟩
-        rcases (hconn_t (leafVert i)).cases_tail with hleaf0 | ⟨c, _, ⟨e, het, hec⟩⟩
-        · exact hhub_ne_leaf false i hleaf0.symm
-        · have he_tree := hts.1 het
-          rcases Finset.mem_insert.mp he_tree with rfl | he_leaf
-          · dsimp only [e01, mkCompleteEdge] at hec
-            rw [Sym2.eq_iff] at hec
-            rcases hec with ⟨_, h1⟩ | ⟨h0, _⟩
-            · exact hhub_ne_leaf true i h1
-            · exact hhub_ne_leaf false i h0
-          · rcases Finset.mem_image.mp he_leaf with ⟨j, _, rfl⟩
-            have hs : s(hubVert (b j), leafVert j) = s(c, leafVert i) := hec
-            rw [Sym2.eq_iff] at hs
-            have hji : j = i := by
-              rcases hs with ⟨_, hleaf⟩ | ⟨hhub_i, _⟩
-              · exact Fin.ext (by
-                  have hv := congrArg Fin.val hleaf; dsimp only [leafVert] at hv; omega)
-              · exact absurd hhub_i (hhub_ne_leaf (b j) i)
-            subst hji
-            exact he_not_t het
+  have hv01 : v0 ≠ v1 := fun h => by simpa [v0, v1] using congrArg Fin.val h
+  refine ⟨univ.image (doubleStarTree hm), ?_, fun s hs => ?_⟩
+  · rw [Finset.card_image_of_injective univ (doubleStarTree_injective hm), Finset.card_univ,
+      Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
+  · rcases Finset.mem_image.mp hs with ⟨b, _, rfl⟩
+    refine ⟨isConnectedEdgeSet_doubleStarTree hm b, fun t hts hconn_t => ?_⟩
+    rcases Finset.exists_of_ssubset hts with ⟨e_miss, he_in, he_not_t⟩
+    rcases Finset.mem_insert.mp he_in with rfl | he_img
+    · let comp0 : Fin m → Prop := fun w =>
+        w = v0 ∨ ∃ i : Fin (m - 2), b i = false ∧ w = doubleStarLeaf i
+      have hclosed : ∀ x y : Fin m, (∃ e ∈ t, e.val = s(x, y)) → comp0 x → comp0 y := by
+        rintro x y ⟨e, het, hexy⟩ hx
+        have he_ne01 : e ≠ doubleStarRootEdge hm := fun hEq => he_not_t (hEq ▸ het)
+        rcases Finset.mem_insert.mp (hts.1 het) with rfl | he_leaf
+        · exact absurd rfl he_ne01
+        · rcases Finset.mem_image.mp he_leaf with ⟨j, _, rfl⟩
+          have hs : s(doubleStarHub hm (b j), doubleStarLeaf j) = s(x, y) := hexy
+          rw [Sym2.eq_iff] at hs
+          cases hbj : b j
+          · rw [hbj] at hs
+            rcases hs with ⟨_, hy⟩ | ⟨hy, _⟩
+            · exact Or.inr ⟨j, hbj, hy.symm⟩
+            · exact Or.inl hy.symm
+          · rw [hbj] at hs
+            exfalso
+            have hx_bad : x = v1 ∨ x = doubleStarLeaf j :=
+              hs.elim (fun h => Or.inl h.1.symm) (fun h => Or.inr h.2.symm)
+            rcases hx with rfl | ⟨i, hbi, hxi⟩
+            · exact hx_bad.elim hv01 (doubleStarHub_ne_leaf hm false j)
+            · rcases hx_bad with hi1 | hij
+              · exact doubleStarHub_ne_leaf hm true i (hi1.symm.trans hxi)
+              · have hji : i = j := Fin.ext (by
+                  have hv := congrArg Fin.val (hxi.symm.trans hij)
+                  dsimp only [doubleStarLeaf] at hv; omega)
+                exact Bool.false_ne_true (hbi.symm.trans (hji ▸ hbj))
+      have hpath_closed : ∀ w : Fin m,
+          Relation.ReflTransGen (fun x y : Fin m => ∃ e ∈ t, e.val = s(x, y)) v0 w → comp0 w := by
+        intro w hp
+        induction hp with
+        | refl => exact Or.inl rfl
+        | tail _ hadj ih => exact hclosed _ _ hadj ih
+      rcases hpath_closed v1 (hconn_t v1) with h10 | ⟨i, _, h1i⟩
+      · exact hv01 h10.symm
+      · exact doubleStarHub_ne_leaf hm true i h1i
+    · rcases Finset.mem_image.mp he_img with ⟨i, _, rfl⟩
+      rcases (hconn_t (doubleStarLeaf i)).cases_tail with hleaf0 | ⟨c, _, ⟨e, het, hec⟩⟩
+      · exact doubleStarHub_ne_leaf hm false i hleaf0.symm
+      · rcases Finset.mem_insert.mp (hts.1 het) with rfl | he_leaf
+        · dsimp only [doubleStarRootEdge, BitString.Graph.edge] at hec
+          rw [Sym2.eq_iff] at hec
+          exact hec.elim (fun h => doubleStarHub_ne_leaf hm true i h.2)
+            (fun h => doubleStarHub_ne_leaf hm false i h.1)
+        · rcases Finset.mem_image.mp he_leaf with ⟨j, _, rfl⟩
+          have hs : s(doubleStarHub hm (b j), doubleStarLeaf j) = s(c, doubleStarLeaf i) := hec
+          rw [Sym2.eq_iff] at hs
+          have hji : j = i := by
+            rcases hs with ⟨_, hleaf⟩ | ⟨hhub_i, _⟩
+            · exact Fin.ext (by
+                have hv := congrArg Fin.val hleaf; dsimp only [doubleStarLeaf] at hv; omega)
+            · exact absurd hhub_i (doubleStarHub_ne_leaf hm (b j) i)
+          subst hji
+          exact he_not_t het
 
 end Cslib.Circuits.MonotoneSpanProgram

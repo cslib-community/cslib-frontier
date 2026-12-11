@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.B2Equivalence
+public import CslibFrontier.Foundations.BooleanAnalysis.Monotone
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Basic
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Li.SumsetExtractor
 public import CslibFrontier.Foundations.Data.BitString.AffineSubspace
@@ -43,11 +44,11 @@ coordinate- vs. affine-restriction behavior of `B₂` formulas:
    (`formulaSize_le_b2FormulaSize_rpow_logb_three_ten`), and exact tightness on `parity 3`
    (`formulaSize_parity_three_eq_b2FormulaSize_rpow`).
 2. **Binary (`B₂`) case of the Chockler–Zwick coordinate-restriction dichotomy** (Chockler and
-   Zwick, 2001): exact 14-vs-2 characterization of unate binary operations (`IsUnateBinaryOp`,
-   `isUnateBinaryOp_iff_not_xor_xnor`, `card_isUnateBinaryOp`), a computable zero-leaf-blowup
-   compiler `unateB2ToDeMorgan` for unate `B₂` formulas (`eval_unateB2ToDeMorgan`,
-   `leafSize_unateB2ToDeMorgan_le`, `formulaSize_le_leafSize_of_allUnateB2`), and the exact
-   `R_p` expected-size bound pinning `Γ_{B₂} = 1` on `parity n` (`b2FormulaSize_parity_comp_fill`,
+   Zwick, 2001): exact 14-vs-2 characterization of unate binary operations via `BitString.IsUnate`
+   (`isUnate_fin2_iff_not_xor_xnor`, `card_isUnate_fin2`), a computable zero-leaf-blowup compiler
+   `unateB2ToDeMorgan` for unate `B₂` formulas (`eval_unateB2ToDeMorgan`,
+   `leafSize_unateB2ToDeMorgan_le`, `formulaSize_le_leafSize_of_allUnateB2`), and the exact `R_p`
+   expected-size bound pinning `Γ_{B₂} = 1` on `parity n` (`b2FormulaSize_parity_comp_fill`,
    `rpExpect_b2FormulaSize_le`, `rpExpect_b2FormulaSize_parity_eq`).
 3. **Greedy `L < 2n` affine-twig base case** (the base regime of Seto and Tamaki, 2013, not their
    full `c · n` `#SAT`/shrinkage theorem): every `B₂` formula `F` on `n` bits is constant on a
@@ -55,7 +56,8 @@ coordinate- vs. affine-restriction behavior of `B₂` formulas:
    (`exists_monochromatic_injective_affine_of_b2Formula`,
    `exists_monochromatic_affineSubspace_of_b2Formula`), yielding the `2 * (n - d) + 1` `B₂`
    formula lower bound for `(n, d)`-affine dispersers
-   (`two_mul_sub_add_one_le_b2FormulaSize_of_isAffineDisperser`) and exact tightness on
+   (`two_mul_sub_add_one_le_b2FormulaSize_of_isAffineDisperser`) and tightness of the greedy
+   affine-twig codimension `(L + 1) / 2` bound at `L = 2 * m` on
    `AffineDisperser.Li.splitDotProduct (2 * m)` (`b2FormulaSize_splitDotProduct_even_le`,
    `isAffineDisperser_splitDotProduct_even`).
 
@@ -63,9 +65,8 @@ coordinate- vs. affine-restriction behavior of `B₂` formulas:
 
 * `Cslib.Circuits.Boolean.prattB2ToDeMorgan`: computable Pratt centroid-and-gadget compiler from
   `B₂` formulas to De Morgan formulas.
-* `Cslib.Circuits.Boolean.IsUnateBinaryOp`, `Cslib.Circuits.Boolean.AllUnateB2`,
-  `Cslib.Circuits.Boolean.unateB2ToDeMorgan`: unate binary operations and zero-leaf-blowup De
-  Morgan compilation for unate `B₂` formulas.
+* `Cslib.Circuits.Boolean.AllUnateB2`, `Cslib.Circuits.Boolean.unateB2ToDeMorgan`: unate `B₂`
+  formula predicate (via `Cslib.BitString.IsUnate`) and zero-leaf-blowup De Morgan compilation.
 * `Cslib.Circuits.Boolean.b2Restrict`: partial-assignment restriction of a `B₂` formula.
 
 ## Main results
@@ -78,8 +79,8 @@ coordinate- vs. affine-restriction behavior of `B₂` formulas:
 * `Cslib.Circuits.Boolean.formulaSize_le_b2FormulaSize_rpow_logb_three_ten`,
   `Cslib.Circuits.Boolean.formulaSize_parity_three_eq_b2FormulaSize_rpow`: sharp Pratt basis
   simulation and equality witness at `parity 3`.
-* `Cslib.Circuits.Boolean.isUnateBinaryOp_iff_not_xor_xnor`,
-  `Cslib.Circuits.Boolean.card_isUnateBinaryOp`,
+* `Cslib.Circuits.Boolean.isUnate_fin2_iff_not_xor_xnor`,
+  `Cslib.Circuits.Boolean.card_isUnate_fin2`,
   `Cslib.Circuits.Boolean.eval_unateB2ToDeMorgan`,
   `Cslib.Circuits.Boolean.leafSize_unateB2ToDeMorgan_le`,
   `Cslib.Circuits.Boolean.formulaSize_le_leafSize_of_allUnateB2`: binary (`B₂`) Chockler–Zwick
@@ -123,6 +124,24 @@ variable {n : ℕ}
 /-! ### Section 1: Computable Pratt `B₂ → De Morgan` compiler and `L ^ (log₃ 10)` bound -/
 
 /-! #### Pratt `log₃ 10` convexity arithmetic -/
+
+private theorem rpow_le_convex_endpoints {α a b x : ℝ} (hα : 1 ≤ α) (ha : 0 ≤ a)
+    (hab : a < b) (hax : a ≤ x) (hxb : x ≤ b) :
+    x ^ α ≤ ((b - x) / (b - a)) * a ^ α + ((x - a) / (b - a)) * b ^ α := by
+  have hden : 0 < b - a := sub_pos.mpr hab
+  have hconv := convexOn_rpow hα
+  have h1 : 0 ≤ (b - x) / (b - a) := div_nonneg (sub_nonneg.mpr hxb) hden.le
+  have h2 : 0 ≤ (x - a) / (b - a) := div_nonneg (sub_nonneg.mpr hax) hden.le
+  have hsum : (b - x) / (b - a) + (x - a) / (b - a) = 1 := by
+    rw [← add_div, div_eq_one_iff_eq hden.ne']; ring
+  have hcomb : ((b - x) / (b - a)) • a + ((x - a) / (b - a)) • b = x := by
+    simp only [smul_eq_mul]
+    field_simp [hden.ne']
+    ring
+  have hb0 : 0 ≤ b := ha.trans hab.le
+  have hle := hconv.2 ha hb0 h1 h2 hsum
+  rw [hcomb] at hle
+  simpa only [smul_eq_mul] using hle
 
 private theorem logb_three_ten_gt_two : (2 : ℝ) < Real.logb 3 10 := by
   rw [Real.lt_logb_iff_rpow_lt (by norm_num) (by norm_num)]
@@ -687,16 +706,25 @@ theorem formulaSize_parity_three_eq_b2FormulaSize_rpow :
 
 /-! ### Section 2: Binary (`B₂`) Chockler–Zwick unate dichotomy and exact `Γ_{B₂} = 1` shrinkage -/
 
-/-- A binary Boolean operation is *unate* when it is monotone or antimonotone in each of its two
-arguments independently. -/
-@[expose] def IsUnateBinaryOp (f : (Fin 2 → Bool) → Bool) : Prop :=
-  ((f ![false, false] ≤ f ![true, false] ∧ f ![false, true] ≤ f ![true, true]) ∨
-   (f ![true, false] ≤ f ![false, false] ∧ f ![true, true] ≤ f ![false, true])) ∧
-  ((f ![false, false] ≤ f ![false, true] ∧ f ![true, false] ≤ f ![true, true]) ∨
-   (f ![false, true] ≤ f ![false, false] ∧ f ![true, true] ≤ f ![true, false]))
-
-instance instDecidablePredIsUnateBinaryOp : DecidablePred IsUnateBinaryOp := fun _ =>
-  inferInstanceAs (Decidable (_ ∧ _))
+private theorem isUnate_fin2_iff (f : (Fin 2 → Bool) → Bool) :
+    IsUnate f ↔
+      ((f ![false, false] ≤ f ![true, false] ∧ f ![false, true] ≤ f ![true, true]) ∨
+       (f ![true, false] ≤ f ![false, false] ∧ f ![true, true] ≤ f ![false, true])) ∧
+      ((f ![false, false] ≤ f ![false, true] ∧ f ![true, false] ≤ f ![true, true]) ∨
+       (f ![false, true] ≤ f ![false, false] ∧ f ![true, true] ≤ f ![true, false])) := by
+  have hupd0 : ∀ (v : Fin 2 → Bool) (b : Bool), Function.update v 0 b = ![b, v 1] := fun v b => by
+    funext i; fin_cases i <;> rfl
+  have hupd1 : ∀ (v : Fin 2 → Bool) (b : Bool), Function.update v 1 b = ![v 0, b] := fun v b => by
+    funext i; fin_cases i <;> rfl
+  have hcoord : ∀ (j : Fin 2) (P : Bool → Prop),
+      (∀ x : Fin 2 → Bool, P (x j)) ↔ P false ∧ P true := fun j P =>
+    ⟨fun h => ⟨h fun _ => false, h fun _ => true⟩, fun ⟨hf, ht⟩ x => by cases x j <;> assumption⟩
+  simp only [IsUnate, IsUnateIn, Fin.forall_fin_two, hupd0, hupd1]
+  exact and_congr
+    (or_congr (hcoord 1 fun b => f ![false, b] ≤ f ![true, b])
+      (hcoord 1 fun b => f ![true, b] ≤ f ![false, b]))
+    (or_congr (hcoord 0 fun b => f ![b, false] ≤ f ![b, true])
+      (hcoord 0 fun b => f ![b, true] ≤ f ![b, false]))
 
 private def binOpEquivTuple : ((Fin 2 → Bool) → Bool) ≃ Bool × Bool × Bool × Bool where
   toFun f := (f ![false, false], f ![false, true], f ![true, false], f ![true, true])
@@ -712,38 +740,37 @@ private def binOpEquivTuple : ((Fin 2 → Bool) → Bool) ≃ Bool × Bool × Bo
     rw [hv]; cases v 0 <;> cases v 1 <;> rfl
   right_inv t := by rcases t with ⟨a, b, c, d⟩; rfl
 
-/-- Exact 14-vs-2 classification of `B₂`: a binary operation is unate iff it is neither `XOR` nor
-`XNOR`. -/
-theorem isUnateBinaryOp_iff_not_xor_xnor (f : (Fin 2 → Bool) → Bool) :
-    IsUnateBinaryOp f ↔ (f ≠ fun v => v 0 ^^ v 1) ∧ (f ≠ fun v => !(v 0 ^^ v 1)) := by
-  rw [← binOpEquivTuple.injective.ne_iff, ← binOpEquivTuple.injective.ne_iff]
-  change IsUnateBinaryOp f ↔
+/-- Exact 14-vs-2 classification of `B₂`: a binary operation is unate (`BitString.IsUnate`) iff it
+is neither `XOR` nor `XNOR`. -/
+theorem isUnate_fin2_iff_not_xor_xnor (f : (Fin 2 → Bool) → Bool) :
+    IsUnate f ↔ (f ≠ fun v => v 0 ^^ v 1) ∧ (f ≠ fun v => !(v 0 ^^ v 1)) := by
+  rw [← binOpEquivTuple.injective.ne_iff, ← binOpEquivTuple.injective.ne_iff, isUnate_fin2_iff]
+  change _ ↔
     (f ![false, false], f ![false, true], f ![true, false], f ![true, true]) ≠
       (false, true, true, false) ∧
     (f ![false, false], f ![false, true], f ![true, false], f ![true, true]) ≠
       (true, false, false, true)
-  unfold IsUnateBinaryOp
   cases f ![false, false] <;> cases f ![false, true] <;>
     cases f ![true, false] <;> cases f ![true, true] <;> decide
 
-/-- Exactly `14` of the `16` binary Boolean operations in `B₂` are unate. -/
-theorem card_isUnateBinaryOp :
-    (Finset.univ.filter fun f : (Fin 2 → Bool) → Bool => IsUnateBinaryOp f).card = 14 := by
+/-- Exactly `14` of the `16` binary Boolean operations in `B₂` are unate (`BitString.IsUnate`). -/
+theorem card_isUnate_fin2 [DecidablePred (IsUnate (ι := Fin 2))] :
+    (Finset.univ.filter fun f : (Fin 2 → Bool) → Bool => IsUnate f).card = 14 := by
   have hbij :
-      (Finset.univ.filter fun f : (Fin 2 → Bool) → Bool => IsUnateBinaryOp f).card =
+      (Finset.univ.filter fun f : (Fin 2 → Bool) → Bool => IsUnate f).card =
       (Finset.univ.filter fun t : Bool × Bool × Bool × Bool =>
         t ≠ (false, true, true, false) ∧ t ≠ (true, false, false, true)).card := by
     refine Finset.card_bij (fun f _ => binOpEquivTuple f) ?_ ?_ ?_
     · intro f hf
       simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hf ⊢
-      have hiff := (isUnateBinaryOp_iff_not_xor_xnor f).mp hf
+      have hiff := (isUnate_fin2_iff_not_xor_xnor f).mp hf
       rw [← binOpEquivTuple.injective.ne_iff, ← binOpEquivTuple.injective.ne_iff] at hiff
       exact hiff
     · intro _ _ _ _ h; exact binOpEquivTuple.injective h
     · intro t ht
       refine ⟨binOpEquivTuple.symm t, ?_, binOpEquivTuple.apply_symm_apply t⟩
       simp only [Finset.mem_filter, Finset.mem_univ, true_and] at ht ⊢
-      rw [isUnateBinaryOp_iff_not_xor_xnor, ← binOpEquivTuple.injective.ne_iff,
+      rw [isUnate_fin2_iff_not_xor_xnor, ← binOpEquivTuple.injective.ne_iff,
         ← binOpEquivTuple.injective.ne_iff, binOpEquivTuple.apply_symm_apply]
       exact ht
   rw [hbij]
@@ -754,7 +781,7 @@ theorem card_isUnateBinaryOp :
   | .input _ => True
   | .gate (.con _) _ => True
   | .gate (.fn op) args =>
-    IsUnateBinaryOp op ∧ AllUnateB2 (args ⟨0, Nat.zero_lt_two⟩) ∧
+    IsUnate op ∧ AllUnateB2 (args ⟨0, Nat.zero_lt_two⟩) ∧
       AllUnateB2 (args ⟨1, Nat.one_lt_two⟩)
 
 private def unateGateToDeMorgan (op : (Fin 2 → Bool) → Bool)
@@ -776,15 +803,16 @@ private def unateGateToDeMorgan (op : (Fin 2 → Bool) → Bool)
   | true, true, true, false => A.not.or B.not
   | _, _, _, _ => Formula.const false
 
-private theorem eval_unateGateToDeMorgan {op : (Fin 2 → Bool) → Bool} (hop : IsUnateBinaryOp op)
+private theorem eval_unateGateToDeMorgan {op : (Fin 2 → Bool) → Bool} (hop : IsUnate op)
     (A B : Formula signature n) (x : BitString n) :
     (unateGateToDeMorgan op A B).eval interpretation x =
       op ![A.eval interpretation x, B.eval interpretation x] := by
+  rw [isUnate_fin2_iff] at hop
   unfold unateGateToDeMorgan
   cases h00 : op ![false, false] <;> cases h01 : op ![false, true] <;>
     cases h10 : op ![true, false] <;> cases h11 : op ![true, true] <;>
     cases hA : A.eval interpretation x <;> cases hB : B.eval interpretation x <;>
-    (simp only [IsUnateBinaryOp, h00, h01, h10, h11] at hop;
+    (simp only [h00, h01, h10, h11] at hop;
      simp only [eval_and, eval_or, eval_not, eval_const, hA, hB, h00, h01, h10, h11]) <;>
     first | rfl | exact absurd hop (by decide)
 
@@ -1138,11 +1166,12 @@ private theorem exists_twig_of_clean {t : B2Core n} (hc : IsCleanCore t) (hL : 2
       omega
 
 private theorem exists_fixing_val_of_unate {op : (Fin 2 → Bool) → Bool}
-    (hu : IsUnateBinaryOp op) (h1 : depOnly1 op = false) :
+    (hu : IsUnate op) (h1 : depOnly1 op = false) :
     ∃ v0 : Bool, op ![v0, false] = op ![v0, true] := by
+  rw [isUnate_fin2_iff] at hu
   cases hff : op ![false, false] <;> cases hft : op ![false, true] <;>
     cases htf : op ![true, false] <;> cases htt : op ![true, true] <;>
-    (simp only [IsUnateBinaryOp, depOnly1, hff, hft, htf, htt] at hu h1;
+    (simp only [depOnly1, hff, hft, htf, htt] at hu h1;
      first
        | exact ⟨false, hff.trans hft.symm⟩
        | exact ⟨true, htf.trans htt.symm⟩
@@ -1150,11 +1179,12 @@ private theorem exists_fixing_val_of_unate {op : (Fin 2 → Bool) → Bool}
        | exact absurd h1 (by decide))
 
 private theorem xor_diag_eq_of_not_unate {op : (Fin 2 → Bool) → Bool}
-    (hnu : ¬ IsUnateBinaryOp op) (a b : Bool) :
+    (hnu : ¬ IsUnate op) (a b : Bool) :
     op ![false ^^ a, false ^^ b] = op ![true ^^ a, true ^^ b] := by
+  rw [isUnate_fin2_iff] at hnu
   cases hff : op ![false, false] <;> cases hft : op ![false, true] <;>
     cases htf : op ![true, false] <;> cases htt : op ![true, true] <;>
-    cases a <;> cases b <;> simp_all [IsUnateBinaryOp]
+    cases a <;> cases b <;> simp_all
 
 private def insertConst {m : ℕ} (i : Fin (m + 1)) (c : Bool) (u : BitString m) :
     BitString (m + 1) :=
@@ -1283,7 +1313,7 @@ private theorem exists_monochromatic_injective_affine_res :
               have := l.one_le_leafSize; have := r.one_le_leafSize
               simp only [B2Core.leafSize]; omega
             obtain ⟨op', i, j, a, b, h0, h1, hij, hdrop⟩ := exists_twig_of_clean hclean ht2
-            by_cases hu : IsUnateBinaryOp op'
+            by_cases hu : IsUnate op'
             · obtain ⟨v0, hv0⟩ := exists_fixing_val_of_unate hu h1
               let c0 : Bool := v0 ^^ a
               have hleaf1 : ∀ k e, resLeafSize (substConstCore i c0 (.leaf k e)) ≤ 1 :=
