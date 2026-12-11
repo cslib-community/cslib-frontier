@@ -11,9 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Kolmogorov.Conditional
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.Reconstruction
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Bit-packed Nisan–Wigderson reconstruction codec and universal test evaluation
@@ -26,8 +25,8 @@ reconstruction inside `universalTM` and `condUniversalTM` without black-box advi
    `k : Fin L`, `packReconstruction D L R k` serializes `(R, k)` into a raw bit list of **exact**
    length `Nat.clog 2 m + reconstructionBits D R.pos + Nat.clog 2 L`.
 2. **Polynomial-time packed guess evaluator (`evalPackedGuess`):**
-   Given `m`, `L`, the overlap coordinate lists `ov : List (List ℕ)` for `R.pos`, an input
-   `x : List Bool`, a packed witness `w : List Bool`, and a test `evalTest : List Bool → Bool`,
+   Given `m`, the overlap coordinate lists `ov : List (List ℕ)` for `R.pos`, a test
+   `evalTest : List Bool → Bool`, a packed witness `w : List Bool`, and an input `x : List Bool`,
    `evalPackedGuess` unpacks `R.pos`, the overlap truth tables, the candidate bit `R.bit`, and the
    tail `R.tail` in polynomial time and agrees with `R.guess test` on every input `x`.
 3. **Self-referential program test evaluator (`evalProgramTest`):**
@@ -151,18 +150,21 @@ def packReconstruction {ℓ n a m : ℕ} (D : Design ℓ n a m) (L : ℕ)
     packTail R ++
     BitString.binaryWord (Nat.clog 2 L) k.val
 
+private theorem length_binaryWord_pos {ℓ n a m : ℕ} {D : Design ℓ n a m}
+    (R : Reconstruction D) :
+    (BitString.binaryWord (Nat.clog 2 m) R.pos.val).length = Nat.clog 2 m :=
+  BitString.length_binaryWord (R.pos.isLt.trans_le (Nat.le_pow_clog Nat.one_lt_two m))
+
 /-- **Exact bit length of `packReconstruction`**: equals
 `Nat.clog 2 m + reconstructionBits D R.pos + Nat.clog 2 L`. -/
 theorem length_packReconstruction {ℓ n a m L : ℕ} (D : Design ℓ n a m)
     (R : Reconstruction D) (k : Fin L) :
     (packReconstruction D L R k).length =
       Nat.clog 2 m + reconstructionBits D R.pos + Nat.clog 2 L := by
-  have hpos : (R.pos : ℕ) < 2 ^ Nat.clog 2 m :=
-    R.pos.isLt.trans_le (Nat.le_pow_clog Nat.one_lt_two m)
   have hk : (k : ℕ) < 2 ^ Nat.clog 2 L :=
     k.isLt.trans_le (Nat.le_pow_clog Nat.one_lt_two L)
   have hm : (R.pos : ℕ) < m := R.pos.isLt
-  simp only [packReconstruction, List.length_append, BitString.length_binaryWord hpos,
+  simp only [packReconstruction, List.length_append, length_binaryWord_pos R,
     BitString.length_binaryWord hk, length_packTables, List.length_singleton, length_packTail,
     reconstructionBits]
   omega
@@ -202,17 +204,12 @@ def unpackPos (m : ℕ) (w : List Bool) : ℕ :=
 theorem unpackPos_packReconstruction {ℓ n a m L : ℕ} (D : Design ℓ n a m)
     (R : Reconstruction D) (k : Fin L) :
     unpackPos m (packReconstruction D L R k) = R.pos.val := by
-  have hpos : (R.pos : ℕ) < 2 ^ Nat.clog 2 m :=
-    R.pos.isLt.trans_le (Nat.le_pow_clog Nat.one_lt_two m)
-  have hlen : (BitString.binaryWord (Nat.clog 2 m) R.pos.val).length = Nat.clog 2 m :=
-    BitString.length_binaryWord hpos
   have htake : (packReconstruction D L R k).take (Nat.clog 2 m) =
       BitString.binaryWord (Nat.clog 2 m) R.pos.val := by
     simp only [packReconstruction, List.append_assoc]
-    exact List.take_left' hlen
+    exact List.take_left' (length_binaryWord_pos R)
   rw [unpackPos, htake, BitString.boundedBinaryValue_eq, BitString.binaryValue_binaryWord]
-  have hm : (R.pos : ℕ) ≤ m - 1 := Nat.le_pred_of_lt R.pos.isLt
-  have hm' : (R.pos : ℕ) ≤ m := R.pos.isLt.le
+  have hm : (R.pos : ℕ) < m := R.pos.isLt
   omega
 
 /-- Single fold step over `ov : List (List ℕ)`: given input `x`, remaining bit tape `rest`, and
@@ -250,6 +247,47 @@ def unpackCandidateIndex (m L : ℕ) (ov : List (List ℕ)) (w : List Bool) : �
 
 /-! ### Exact semantic correctness of `evalPackedGuess` and `unpackCandidateIndex` -/
 
+private theorem unpackTableStep_packTable {ℓ n a m : ℕ} {D : Design ℓ n a m}
+    (R : Reconstruction D) (x : Fin n → Bool) (j : Fin R.pos) (rest pref : List Bool) :
+    unpackTableStep (List.ofFn x) (packTable R j ++ rest, pref) (overlapCoords D R.pos j) =
+      (rest, pref ++ [R.table j fun p => x p.val]) := by
+  set S := D.overlap R.pos (Fin.castLE R.pos.isLt.le j)
+  set bits := (overlapCoords D R.pos j).map fun c => (List.ofFn x).getD c false
+  have hlen : (packTable R j).length = 2 ^ #S := length_packTable R j
+  have hpow : cappedPow2 ((packTable R j ++ rest).length + 1) (overlapCoords D R.pos j) =
+      2 ^ #S := by
+    have hle : 2 ^ #S ≤ (packTable R j ++ rest).length + 1 := by
+      rw [List.length_append, hlen]
+      omega
+    rw [cappedPow2_eq _ (Nat.le_add_left 1 _), length_overlapCoords, Nat.min_eq_right hle]
+  have hbits_len : bits.length = #S := by simp [bits, overlapCoords, S]
+  have hbits_lt : BitString.binaryValue bits < 2 ^ #S :=
+    hbits_len ▸ BitString.binaryValue_lt_two_pow bits
+  have hidx : BitString.boundedBinaryValue (2 ^ #S) bits = BitString.binaryValue bits := by
+    rw [BitString.boundedBinaryValue_eq, Nat.min_eq_right hbits_lt.le]
+  have hword : BitString.binaryWord #S (BitString.binaryValue bits) = bits :=
+    BitString.binaryValue_injective_of_length_eq
+      (by rw [BitString.length_binaryWord hbits_lt, hbits_len])
+      (BitString.binaryValue_binaryWord _ _)
+  have hbit : (packTable R j ++ rest).getD (BitString.binaryValue bits) false =
+      R.table j (fun p => x p.val) := by
+    have hidx_lt : BitString.binaryValue bits < (packTable R j).length := hlen.symm ▸ hbits_lt
+    rw [List.getD_eq_getElem?_getD, List.getElem?_append_left hidx_lt,
+      List.getElem?_eq_getElem hidx_lt, Option.getD_some]
+    simp only [packTable, List.getElem_ofFn]
+    congr 1
+    funext p
+    have hbit_idx : ((S.orderIsoOfFin rfl).symm p).val < bits.length :=
+      hbits_len.symm ▸ ((S.orderIsoOfFin rfl).symm p).isLt
+    rw [hword, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hbit_idx, Option.getD_some]
+    simp only [bits, overlapCoords, List.getElem_map, List.getElem_ofFn]
+    rw [← Finset.coe_orderIsoOfFin_apply S rfl, OrderIso.apply_symm_apply,
+      List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simp), Option.getD_some,
+      List.getElem_ofFn]
+  dsimp only [unpackTableStep]
+  rw [hpow, show (packTable R j ++ rest).drop (2 ^ #S) = rest from hlen ▸ List.drop_left,
+    hidx, hbit]
+
 private theorem foldl_unpackTableStep_packTables {ℓ n a m : ℕ} {D : Design ℓ n a m}
     (R : Reconstruction D) (x : Fin n → Bool) (suffix : List Bool) (k : ℕ)
     (hk : k ≤ R.pos.val) :
@@ -260,98 +298,33 @@ private theorem foldl_unpackTableStep_packTables {ℓ n a m : ℕ} {D : Design �
         List.ofFn fun j : Fin k =>
           R.table ⟨j.val, j.isLt.trans_le hk⟩ fun p => x p.val) := by
   induction k with
-  | zero =>
-    simp
+  | zero => simp
   | succ k ih =>
-    have hk_le : k ≤ R.pos.val := Nat.le_of_succ_le hk
     have hk_lt : k < (List.finRange R.pos).length := by simpa using hk
     rw [List.take_succ_eq_append_getElem hk_lt, List.map_append, List.map_singleton,
-      List.foldl_append, List.foldl_cons, List.foldl_nil, ih hk_le]
+      List.foldl_append, List.foldl_cons, List.foldl_nil, ih (Nat.le_of_succ_le hk)]
     set j : Fin R.pos := ⟨k, hk⟩
     have hdrop : (List.finRange R.pos).drop k = j :: (List.finRange R.pos).drop (k + 1) := by
-      have := List.cons_getElem_drop_succ (h := hk_lt)
-      simpa [j] using this.symm
-    rw [hdrop, List.flatMap_cons, List.append_assoc]
-    set rest :=
-      packTable R j ++ (((List.finRange R.pos).drop (k + 1)).flatMap (packTable R) ++ suffix)
-    have hlen_table : (packTable R j).length = 2 ^ (overlapCoords D R.pos j).length := by
-      simp [length_packTable, length_overlapCoords]
-    have hsz : 2 ^ (overlapCoords D R.pos j).length ≤ rest.length := by
-      rw [← hlen_table]
-      simp [rest]
-    have hcap : 1 ≤ rest.length + 1 := Nat.le_add_left 1 _
-    have hpow : cappedPow2 (rest.length + 1) (overlapCoords D R.pos j) =
-        2 ^ (overlapCoords D R.pos j).length := by
-      rw [cappedPow2_eq _ hcap, Nat.min_eq_right (hsz.trans (Nat.le_succ _))]
-    have hrest_drop : rest.drop (2 ^ (overlapCoords D R.pos j).length) =
-        ((List.finRange R.pos).drop (k + 1)).flatMap (packTable R) ++ suffix := by
-      dsimp only [rest]
-      rw [← hlen_table, List.drop_left]
-    set S := D.overlap R.pos (Fin.castLE R.pos.isLt.le j)
-    set bits := (overlapCoords D R.pos j).map fun c => (List.ofFn x).getD c false
-    have hbits_len : bits.length = #S := by
-      simp [bits, overlapCoords, S]
-    have hbits_lt : BitString.binaryValue bits < 2 ^ #S := by
-      rw [← hbits_len]
-      exact BitString.binaryValue_lt_two_pow bits
-    have hidx : BitString.boundedBinaryValue (2 ^ (overlapCoords D R.pos j).length) bits =
-        BitString.binaryValue bits := by
-      rw [BitString.boundedBinaryValue_eq, length_overlapCoords]
-      exact Nat.min_eq_right hbits_lt.le
-    have hword_eq : BitString.binaryWord #S (BitString.binaryValue bits) = bits := by
-      apply BitString.binaryValue_injective_of_length_eq
-      · rw [BitString.length_binaryWord hbits_lt, hbits_len]
-      · exact BitString.binaryValue_binaryWord #S (BitString.binaryValue bits)
-    have hbit_val : rest.getD (BitString.binaryValue bits) false =
-        R.table j (fun p => x p.val) := by
-      dsimp only [rest]
-      have hidx_lt : BitString.binaryValue bits < (packTable R j).length := by
-        simpa [length_packTable] using hbits_lt
-      rw [List.getD_eq_getElem?_getD, List.getElem?_append_left hidx_lt,
-        List.getElem?_eq_getElem hidx_lt, Option.getD_some]
-      simp only [packTable, List.getElem_ofFn]
-      congr 1
-      funext p
-      have hp_lt : ((S.orderIsoOfFin rfl).symm p).val < #S :=
-        ((S.orderIsoOfFin rfl).symm p).isLt
-      have hbit_idx : ((S.orderIsoOfFin rfl).symm p).val < bits.length := hbits_len.symm ▸ hp_lt
-      rw [hword_eq, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hbit_idx, Option.getD_some]
-      simp only [bits, overlapCoords, List.getElem_map, List.getElem_ofFn]
-      have hx_lt : ((S.orderEmbOfFin rfl) ((S.orderIsoOfFin rfl).symm p)).val < n :=
-        ((S.orderEmbOfFin rfl) ((S.orderIsoOfFin rfl).symm p)).isLt
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simp),
-        Option.getD_some, List.getElem_ofFn]
-      have hord : (S.orderEmbOfFin rfl) ((S.orderIsoOfFin rfl).symm p) = p.val := by
-        rw [← Finset.coe_orderIsoOfFin_apply S rfl, OrderIso.apply_symm_apply]
-      rw [hord]
-    have hj_eq : (List.finRange R.pos)[k] = j := by simp [j]
-    refine Prod.ext ?_ ?_
-    · rw [hj_eq]
-      dsimp only [unpackTableStep]
-      rw [hpow, hrest_drop]
-    · rw [hj_eq]
-      dsimp only [unpackTableStep]
-      rw [hpow, length_overlapCoords, ← length_overlapCoords D R.pos j, hidx, hbit_val]
-      refine List.ext_getElem (by simp) fun i hi₁ hi₂ => ?_
-      simp only [List.length_append, List.length_ofFn, List.length_singleton] at hi₁ hi₂
-      by_cases hik : i < k
-      · rw [List.getElem_append_left (by simpa using hik)]
-        simp only [List.getElem_ofFn]
-      · obtain rfl : i = k := by omega
-        rw [List.getElem_append_right (by simp)]
-        simp only [List.length_ofFn, Nat.sub_self, List.getElem_singleton, List.getElem_ofFn]
-        rfl
+      simpa [j] using (List.cons_getElem_drop_succ (h := hk_lt)).symm
+    rw [hdrop, List.flatMap_cons, List.append_assoc,
+      show (List.finRange R.pos)[k] = j by simp [j], unpackTableStep_packTable]
+    congr 1
+    refine List.ext_getElem (by simp) fun i hi₁ hi₂ => ?_
+    simp only [List.length_append, List.length_ofFn, List.length_singleton] at hi₁ hi₂
+    by_cases hik : i < k
+    · rw [List.getElem_append_left (by simpa using hik)]
+      simp only [List.getElem_ofFn]
+    · obtain rfl : i = k := by omega
+      rw [List.getElem_append_right (by simp)]
+      simp only [List.length_ofFn, Nat.sub_self, List.getElem_singleton, List.getElem_ofFn]
+      rfl
 
 private theorem drop_clog_packReconstruction {ℓ n a m L : ℕ} (D : Design ℓ n a m)
     (R : Reconstruction D) (k : Fin L) :
     (packReconstruction D L R k).drop (Nat.clog 2 m) =
       packTables R ++ ([R.bit] ++ packTail R ++ BitString.binaryWord (Nat.clog 2 L) k.val) := by
-  have hpos_lt : (R.pos : ℕ) < 2 ^ Nat.clog 2 m :=
-    R.pos.isLt.trans_le (Nat.le_pow_clog Nat.one_lt_two m)
-  have hlen_pos : (BitString.binaryWord (Nat.clog 2 m) R.pos.val).length = Nat.clog 2 m :=
-    BitString.length_binaryWord hpos_lt
   simp only [packReconstruction, List.append_assoc]
-  exact List.drop_left' hlen_pos
+  exact List.drop_left' (length_binaryWord_pos R)
 
 /-- **Exact correctness of `evalPackedGuess`**: on `packReconstruction D L R k` and input `x`,
 `evalPackedGuess` computes `R.guess test x` whenever `evalTest` agrees with `test` on `m`-bit
@@ -482,22 +455,9 @@ theorem evalProgramTest_eq {m : ℕ} {prog : List Bool} {T : ℕ} {test : (Fin m
   simp only [evalProgramTest, evalProgramTestList, hmem]
   cases test y <;> simp
 
-/-- In particular, if a finite-state multi-tape Turing machine `tm` computes
-`List.ofFn y ↦ [test y]` within `T` steps, then its machine header `eDesc (desc eS eBit tm)`
-satisfies the premise of `evalProgramTest_eq`. -/
-theorem evalProgramTest_eq_of_multiTapeTM {k m : ℕ} {State : Type} [Fintype State]
-    (eS : State ↪ ℕ) (tm : MultiTapeTM k Bool State) {T : ℕ}
-    {test : (Fin m → Bool) → Bool}
-    (htm : ∀ y : Fin m → Bool,
-      tm.RunsInTime (List.ofFn y) T ∧ tm.Computes (List.ofFn y) [test y]) :
-    evalProgramTest (eDesc (desc eS eBit tm)) T = test := by
-  refine evalProgramTest_eq fun y => ?_
-  rw [universalTMRunFor_delimit_eDesc_append]
-  have hmem := (DescriptionMethod.mem_ofMultiTapeTM_runFor_iff).mpr (htm y)
-  exact hmem
-
 /-! ### Polynomial-time certificates for all codec primitives -/
 
+@[fun_prop]
 private theorem computableInPolyTime_singletonBit {γ : Type} {encIn : γ ↪ List Bool}
     {b : γ → Bool} (hb : ComputableInPolyTime b encIn encBool) :
     ComputableInPolyTime (fun a => [b a]) encIn encBits :=
@@ -505,36 +465,26 @@ private theorem computableInPolyTime_singletonBit {γ : Type} {encIn : γ ↪ Li
     fun a => by cases b a <;> rfl
 
 /-- `cappedPow2` is computable in polynomial time when `cap` is given in unary. -/
+@[fun_prop]
 private theorem computableInPolyTime_cappedPow2 {γ : Type} {encIn : γ ↪ List Bool}
     {cap : γ → ℕ} {coords : γ → List ℕ}
     (hcap : ComputableInPolyTime cap encIn encUnary)
     (hcoords : ComputableInPolyTime coords encIn (encList encUnary)) :
     ComputableInPolyTime (fun a => cappedPow2 (cap a) (coords a)) encIn encUnary := by
-  have hstep : ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × ℕ => min p.1.1 (2 * p.1.2))
-      (encProd (encProd encUnary encUnary) encUnary) encUnary := by
-    have h1 := (fst encUnary encUnary).comp (fst (encProd encUnary encUnary) encUnary)
-    have h2 := (snd encUnary encUnary).comp (fst (encProd encUnary encUnary) encUnary)
-    have h2x := unary_mul.comp ((const (encIn := encProd (encProd encUnary encUnary) encUnary)
-      (encOut := encUnary) 2).prod h2)
-    exact unary_min.comp (h1.prod h2x)
   obtain ⟨cc, dc, hc⟩ := hcap.polyBounded_length.exists_le
   refine foldlWith (encA := encUnary) (encB := encUnary) (encL := encList encUnary)
-    (encP := encUnary) hcap hcoords (const 1) (step := fun c acc _ => min c (2 * acc)) hstep
-    (B := fun a => max (cap a) 1 + 1) ?_ fun a i _ => ?_
+    (encP := encUnary) hcap hcoords (const 1) (step := fun c acc _ => min c (2 * acc))
+    (by polytime) (B := fun a => max (cap a) 1 + 1) ?_ fun a i _ => ?_
   · refine PolyBounded.of_forall_le (cc + 2) dc fun a => ?_
     have ha := hc a
     simp only [encUnary_apply, List.length_replicate] at ha
     have h1 : 1 ≤ ((encIn a).length + 1) ^ dc := Nat.one_le_pow _ _ (Nat.succ_pos _)
-    calc max (cap a) 1 + 1 ≤ cap a + 2 := by omega
-      _ ≤ cc * ((encIn a).length + 1) ^ dc + 2 * 1 := Nat.add_le_add ha (by omega)
-      _ ≤ cc * ((encIn a).length + 1) ^ dc + 2 * ((encIn a).length + 1) ^ dc :=
-        Nat.add_le_add_left (Nat.mul_le_mul_left 2 h1) _
-      _ = (cc + 2) * ((encIn a).length + 1) ^ dc := by ring
+    have hmax : max (cap a) 1 + 1 ≤ cap a + 2 := by omega
+    nlinarith
   · simp only [encUnary_apply, List.length_replicate]
     induction (coords a).take i using List.reverseRecOn with
     | nil => simp
-    | append_singleton l b ih =>
+    | append_singleton l b _ =>
       rw [List.foldl_append, List.foldl_cons, List.foldl_nil]
       have := Nat.min_le_left (cap a) (2 * l.foldl (fun acc _ => min (cap a) (2 * acc)) 1)
       omega
@@ -546,13 +496,7 @@ theorem computableInPolyTime_unpackPos {γ : Type} {encIn : γ ↪ List Bool}
     (hm : ComputableInPolyTime m encIn encUnary)
     (hw : ComputableInPolyTime w encIn encBits) :
     ComputableInPolyTime (fun a => unpackPos (m a) (w a)) encIn encUnary := by
-  unfold unpackPos
-  have hclog : ComputableInPolyTime (fun a => Nat.clog 2 (m a)) encIn encUnary :=
-    (unary_clog_const 2).comp hm
-  have htake : ComputableInPolyTime (fun a => (w a).take (Nat.clog 2 (m a))) encIn encBits :=
-    bitsTakeWithInput hw hclog
-  have hval := bitsBoundedBinaryValueWithInput hm htake
-  exact unary_min.comp ((hm.unary_sub' (const 1)).prod hval)
+  polytime [unpackPos]
 
 /-- `unpackTableStep` is computable in polynomial time. -/
 private theorem computableInPolyTime_unpackTableStep :
@@ -561,27 +505,7 @@ private theorem computableInPolyTime_unpackTableStep :
         unpackTableStep p.1.1 p.1.2 p.2)
       (encProd (encProd encBits (encProd encBits encBits)) (encList encUnary))
       (encProd encBits encBits) := by
-  have hp1 := fst (encProd encBits (encProd encBits encBits)) (encList encUnary)
-  have hcoords := snd (encProd encBits (encProd encBits encBits)) (encList encUnary)
-  have hx := (fst encBits (encProd encBits encBits)).comp hp1
-  have hst := (snd encBits (encProd encBits encBits)).comp hp1
-  have hrest := (fst encBits encBits).comp hst
-  have hpref := (snd encBits encBits).comp hst
-  have hcap := (length_bits.comp hrest).unary_add' (const 1)
-  have hsz := computableInPolyTime_cappedPow2 hcap hcoords
-  have hbits : ComputableInPolyTime
-      (fun p : (List Bool × (List Bool × List Bool)) × List ℕ =>
-        p.2.map fun c => p.1.1.getD c false)
-      (encProd (encProd encBits (encProd encBits encBits)) (encList encUnary))
-      encBits :=
-    listToBits.comp (mapWith
-      (bitsGetDWithInput (fst encBits encUnary) (snd encBits encUnary) false)
-      hx hcoords)
-  have hidx := bitsBoundedBinaryValueWithInput hsz hbits
-  have hb := bitsGetDWithInput hrest hidx false
-  have hdrop := bitsDropWithInput hrest hsz
-  have hpref' := bitsAppend hpref (computableInPolyTime_singletonBit hb)
-  exact hdrop.prod hpref'
+  polytime [unpackTableStep]
 
 /-- `evalProgramTestList` is computable in polynomial time in `(prog, T, y)`. -/
 @[fun_prop]
@@ -591,13 +515,15 @@ theorem computableInPolyTime_evalProgramTestList {γ : Type} {encIn : γ ↪ Lis
     (hT : ComputableInPolyTime T encIn encUnary)
     (hy : ComputableInPolyTime y encIn encBits) :
     ComputableInPolyTime (fun a => evalProgramTestList (prog a) (T a) (y a)) encIn encBool := by
-  unfold evalProgramTestList
-  have hin := bitsAppend (delimit.comp hprog) hy
-  have hrun := computableInPolyTime_universalTMRunFor.comp (hin.prod hT)
-  exact (hrun.decide_eq' ((optionSome encBits).comp (const [true]))).of_enc_eq fun a =>
+  have h : ComputableInPolyTime
+      (fun a => decide (universalTMRunFor (delimit (prog a) ++ y a) (T a) = some [true]))
+      encIn encBool := by
+    polytime
+  exact h.of_enc_eq fun a =>
     congrArg encBool (Bool.eq_iff_iff.mpr (beq_iff_eq.trans decide_eq_true_iff.symm))
 
 /-- Folding `unpackTableStep x` over `ov` is computable in polynomial time. -/
+@[fun_prop]
 private theorem computableInPolyTime_foldl_unpackTableStep {γ : Type} {encIn : γ ↪ List Bool}
     {x : γ → List Bool} {ov : γ → List (List ℕ)} {init : γ → List Bool}
     (hx : ComputableInPolyTime x encIn encBits)
@@ -608,11 +534,6 @@ private theorem computableInPolyTime_foldl_unpackTableStep {γ : Type} {encIn : 
       encIn (encProd encBits encBits) := by
   obtain ⟨cI, dI, hI⟩ := hinit.polyBounded_length.exists_le
   obtain ⟨cO, dO, hO⟩ := hov.polyBounded_length.exists_le
-  have hstep_len (x0 : List Bool) (st : List Bool × List Bool) (coords : List ℕ) :
-      (unpackTableStep x0 st coords).1.length ≤ st.1.length ∧
-      (unpackTableStep x0 st coords).2.length = st.2.length + 1 := by
-    simp only [unpackTableStep, List.length_drop, List.length_append, List.length_singleton]
-    exact ⟨Nat.sub_le _ _, trivial⟩
   have hfold_len (x0 : List Bool) (l : List (List ℕ)) (r0 p0 : List Bool) :
       (l.foldl (unpackTableStep x0) (r0, p0)).1.length ≤ r0.length ∧
       (l.foldl (unpackTableStep x0) (r0, p0)).2.length = p0.length + l.length := by
@@ -620,14 +541,12 @@ private theorem computableInPolyTime_foldl_unpackTableStep {γ : Type} {encIn : 
     | nil => simp
     | cons c l ih =>
       simp only [List.foldl_cons, List.length_cons]
-      have h1 := hstep_len x0 (r0, p0) c
-      dsimp only at h1
+      have h1 : (unpackTableStep x0 (r0, p0) c).1.length ≤ r0.length ∧
+          (unpackTableStep x0 (r0, p0) c).2.length = p0.length + 1 := by
+        simp [unpackTableStep]
       have h2 := ih (unpackTableStep x0 (r0, p0) c).1 (unpackTableStep x0 (r0, p0) c).2
       rw [Prod.eta] at h2
       omega
-  have hov_len_le (l : List (List ℕ)) :
-      l.length ≤ (encOverlapCoords l).length :=
-    SizedListEncoding.length_le (encA := encList encUnary) (encL := encOverlapCoords) l
   refine foldlWith (encA := encList encUnary) (encB := encProd encBits encBits)
     (encL := encOverlapCoords) (encP := encBits)
     hx hov (hinit.prod (const [])) computableInPolyTime_unpackTableStep
@@ -642,13 +561,12 @@ private theorem computableInPolyTime_foldl_unpackTableStep {γ : Type} {encIn : 
       Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_right _ _)
     nlinarith
   · rcases hfold_len (x a) ((ov a).take i) (init a) [] with ⟨hf1, hf2⟩
-    have htake : ((ov a).take i).length ≤ (encOverlapCoords (ov a)).length := by
-      rw [List.length_take]
-      exact (Nat.min_le_right _ _).trans (hov_len_le (ov a))
+    have htake : ((ov a).take i).length ≤ (encOverlapCoords (ov a)).length :=
+      (List.length_take ▸ Nat.min_le_right _ _).trans
+        (SizedListEncoding.length_le (encA := encList encUnary) (encL := encOverlapCoords) (ov a))
     have h1 := hI a
     have h2 := hO a
-    simp only [length_encProd, encBits_apply, List.length_nil, zero_add] at hf2 h1 ⊢
-    omega
+    enc_len at h1 hf2 ⊢
 
 /-- `evalPackedGuess` is computable in polynomial time whenever `m`, `ov`, `w`, `x`, and
 `evalTest` are computable in polynomial time. -/
@@ -663,19 +581,10 @@ theorem computableInPolyTime_evalPackedGuess {γ : Type} {encIn : γ ↪ List Bo
       (encProd encIn encBits) encBool) :
     ComputableInPolyTime
       (fun a => evalPackedGuess (m a) (ov a) (evalTest a) (w a) (x a)) encIn encBool := by
-  unfold evalPackedGuess
-  have hpos := computableInPolyTime_unpackPos hm hw
-  have hclog := (unary_clog_const 2).comp hm
-  have hafter := bitsDropWithInput hw hclog
-  have hfold := computableInPolyTime_foldl_unpackTableStep hx hov hafter
-  have hrest := hfold.fst'
-  have hpref := hfold.snd'
-  have hbit := (headD (encA := encBool) (encL := encBits) false).comp hrest
-  have htailLen := (hm.unary_sub' (const 1)).unary_sub' hpos
-  have htail := bitsTakeWithInput (bitsTail.comp hrest) htailLen
-  have hinput := bitsAppend (bitsAppend hpref (computableInPolyTime_singletonBit hbit)) htail
-  have hres := heval.comp (id'.prod hinput)
-  exact ite' hres hbit (bool_not.comp hbit)
+  have heval' : ∀ {y : γ → List Bool}, ComputableInPolyTime y encIn encBits →
+      ComputableInPolyTime (fun a => evalTest a (y a)) encIn encBool := fun hy =>
+    heval.comp (id'.prod hy)
+  polytime [evalPackedGuess]
 
 /-- `unpackCandidateIndex` is computable in polynomial time. -/
 @[fun_prop]
@@ -687,81 +596,6 @@ theorem computableInPolyTime_unpackCandidateIndex {γ : Type} {encIn : γ ↪ Li
     (hw : ComputableInPolyTime w encIn encBits) :
     ComputableInPolyTime
       (fun a => unpackCandidateIndex (m a) (L a) (ov a) (w a)) encIn encUnary := by
-  unfold unpackCandidateIndex
-  have hpos := computableInPolyTime_unpackPos hm hw
-  have hclogm := (unary_clog_const 2).comp hm
-  have hclogL := (unary_clog_const 2).comp hL
-  have hafter := bitsDropWithInput hw hclogm
-  have hfold := computableInPolyTime_foldl_unpackTableStep (const []) hov hafter
-  have hrest := hfold.fst'
-  have htailLen := (hm.unary_sub' (const 1)).unary_sub' hpos
-  have hkBits := bitsTakeWithInput (bitsDropWithInput (bitsTail.comp hrest) htailLen) hclogL
-  have hval := bitsBoundedBinaryValueWithInput hL hkBits
-  exact unary_min.comp ((hL.unary_sub' (const 1)).prod hval)
-
-/-- Decoding `n.bits.reverse` with a power-of-two cap `2 ^ k` recovers `n` whenever
-`n.bits.length ≤ k`. -/
-theorem boundedBinaryValue_two_pow_bits_reverse {n k : ℕ} (hk : n.bits.length ≤ k) :
-    BitString.boundedBinaryValue (2 ^ k) n.bits.reverse = n := by
-  have hlt : n < 2 ^ k := by
-    refine (Nat.lt_size_self n).trans_le ?_
-    rw [← Nat.size_eq_bits_len]
-    exact Nat.pow_le_pow_right two_pos hk
-  rw [BitString.boundedBinaryValue_eq, BitString.binaryValue_reverse_bits,
-    Nat.min_eq_right hlt.le]
-
-/-- Shared padding-to-`timeBoundedAt` helper: turns a polynomial-time certificate on padded pairs
-`(a, 2 ^ ν a)` into a `timeBoundedAt` bound with universal-TM simulation overhead. -/
-theorem exists_timeBoundedAt_le_of_computableInO_pad {α : Type} {encIn : α ↪ List Bool}
-    {f : α × ℕ → List Bool} {ν : α → ℕ}
-    (hf : ComputableInPolyTime f (encProd encIn encUnary) encBits)
-    (hν : ComputableInPolyTime ν encIn encUnary) :
-    ∃ (C D c : ℕ), 1 ≤ C ∧ 1 ≤ D ∧
-      ∀ a : α,
-        timeBoundedAt (C * (2 ^ ν a) ^ D * ((encIn a).length + 1) ^ D) (f (a, 2 ^ ν a)) ≤
-          ((encIn a).length + c : ℕ) := by
-  obtain ⟨C, D, hO⟩ := hf.exists_computableInO_pad hν
-  obtain ⟨c₀, ⟨k, State, hfin, tm, htm⟩, _⟩ := hO
-  obtain ⟨c_sim, hsim⟩ := exists_etimeBoundedComplexity_universalTM_le_ofMultiTapeTM tm
-  refine ⟨max (c₀ * C + c₀) 1, max D 1, c_sim, le_max_right _ _, le_max_right _ _, fun a => ?_⟩
-  have hcomp := htm a
-  have htm_le :
-      (ofMultiTapeTM tm).etimeBoundedComplexity
-          (c₀ * (C * 2 ^ (D * ν a) * ((encIn a).length + 1) ^ D + 1)) (f (a, 2 ^ ν a)) ≤
-        ((encIn a).length : ℕ∞) :=
-    etimeBoundedComplexity_ofMultiTapeTM_le hcomp.2.1 hcomp.1
-  have h1 : 1 ≤ (2 ^ ν a) ^ max D 1 * ((encIn a).length + 1) ^ max D 1 :=
-    Nat.mul_pos (Nat.pow_pos Nat.one_le_two_pow) (Nat.pow_pos (Nat.succ_pos _))
-  have hT_le :
-      c₀ * (C * 2 ^ (D * ν a) * ((encIn a).length + 1) ^ D + 1) ≤
-        max (c₀ * C + c₀) 1 * (2 ^ ν a) ^ max D 1 * ((encIn a).length + 1) ^ max D 1 := by
-    rw [Nat.mul_comm D (ν a), pow_mul]
-    have hprod :
-        C * (2 ^ ν a) ^ D * ((encIn a).length + 1) ^ D ≤
-          C * ((2 ^ ν a) ^ max D 1 * ((encIn a).length + 1) ^ max D 1) := by
-      rw [mul_assoc]
-      exact Nat.mul_le_mul_left C (Nat.mul_le_mul
-        (Nat.pow_le_pow_right Nat.one_le_two_pow (le_max_left _ _))
-        (Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_left _ _)))
-    have hc1 : c₀ * (C * 1 + 1) ≤ max (c₀ * C + c₀) 1 := by
-      have : c₀ * (C * 1 + 1) = c₀ * C + c₀ := by ring
-      omega
-    calc c₀ * (C * (2 ^ ν a) ^ D * ((encIn a).length + 1) ^ D + 1)
-        ≤ c₀ * (C * ((2 ^ ν a) ^ max D 1 * ((encIn a).length + 1) ^ max D 1) +
-            1 * ((2 ^ ν a) ^ max D 1 * ((encIn a).length + 1) ^ max D 1)) := by
-          gcongr
-          simpa using h1
-      _ = (c₀ * C + c₀) * ((2 ^ ν a) ^ max D 1 * ((encIn a).length + 1) ^ max D 1) := by ring
-      _ ≤ max (c₀ * C + c₀) 1 * (2 ^ ν a) ^ max D 1 * ((encIn a).length + 1) ^ max D 1 := by
-          rw [mul_assoc]
-          gcongr
-          exact le_max_left _ _
-  calc timeBoundedAt (max (c₀ * C + c₀) 1 * (2 ^ ν a) ^ max D 1 * ((encIn a).length + 1) ^ max D 1)
-          (f (a, 2 ^ ν a))
-      ≤ timeBoundedAt (c₀ * (C * 2 ^ (D * ν a) * ((encIn a).length + 1) ^ D + 1))
-          (f (a, 2 ^ ν a)) := timeBoundedAt_anti hT_le
-    _ ≤ (ofMultiTapeTM tm).etimeBoundedComplexity _ (f (a, 2 ^ ν a)) + c_sim := hsim _ _
-    _ ≤ ((encIn a).length : ℕ∞) + c_sim := add_le_add_left htm_le _
-    _ = ((encIn a).length + c_sim : ℕ) := by rw [Nat.cast_add]
+  polytime [unpackCandidateIndex]
 
 end Cslib.Kolmogorov.KtNonBlackBox

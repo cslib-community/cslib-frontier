@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Kolmogorov.Incompressibility
 public import CslibFrontier.Computability.Kolmogorov.SingleTape
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Nat.Log
 
@@ -108,6 +109,8 @@ time-bounded Kolmogorov complexity `Cslib.Kolmogorov.levinKt` (`Kt`).
 * `Cslib.Kolmogorov.DescriptionMethod.iInf_etimeBoundedComplexity_add_le_natCast_iff`: the
   witness characterization of $\inf_s \bigl(C_M^s(x) + w(s)\bigr) \le k$ for any description
   method and weight, shared by `levinKt` and its conditional analogue.
+* `Cslib.Kolmogorov.exists_timeBoundedAt_le_of_computableInO_pad`: padded polynomial-time
+  computation yields an explicit `timeBoundedAt` upper bound.
 
 ## References
 
@@ -770,5 +773,45 @@ theorem clog_two_length_le_levinKt (x : List Bool) : (Nat.clog 2 x.length : ℕ�
   rw [← natCast_levinKtNat, ENat.natCast_le_natCast]
   exact (Nat.clog_mono_right 2 (DescriptionMethod.length_le_of_mem_universalTMRunFor hp)).trans
     ((Nat.le_add_left _ _).trans h)
+
+/-- Padded polynomial-time computation `f (a, 2 ^ ν a)` yields an explicit `timeBoundedAt` upper
+bound with universal-TM simulation overhead. -/
+theorem exists_timeBoundedAt_le_of_computableInO_pad {α : Type} {encIn : α ↪ List Bool}
+    {f : α × ℕ → List Bool} {ν : α → ℕ}
+    (hf : ComputableInPolyTime f (encProd encIn encUnary) encBits)
+    (hν : ComputableInPolyTime ν encIn encUnary) :
+    ∃ (C D c : ℕ), 1 ≤ C ∧ 1 ≤ D ∧
+      ∀ a : α,
+        timeBoundedAt (C * (2 ^ ν a) ^ D * ((encIn a).length + 1) ^ D) (f (a, 2 ^ ν a)) ≤
+          ((encIn a).length + c : ℕ) := by
+  obtain ⟨C, D, c₀, ⟨k, State, _, tm, htm⟩, _⟩ := hf.exists_computableInO_pad hν
+  obtain ⟨c_sim, hsim⟩ := exists_etimeBoundedComplexity_universalTM_le_ofMultiTapeTM tm
+  refine ⟨max (c₀ * C + c₀) 1, max D 1, c_sim, le_max_right _ _, le_max_right _ _, fun a => ?_⟩
+  have hcomp := htm a
+  have htm_le :
+      (ofMultiTapeTM tm).etimeBoundedComplexity
+          (c₀ * (C * 2 ^ (D * ν a) * ((encIn a).length + 1) ^ D + 1)) (f (a, 2 ^ ν a)) ≤
+        ((encIn a).length : ℕ∞) :=
+    etimeBoundedComplexity_ofMultiTapeTM_le hcomp.2.1 hcomp.1
+  have hT_le :
+      c₀ * (C * 2 ^ (D * ν a) * ((encIn a).length + 1) ^ D + 1) ≤
+        max (c₀ * C + c₀) 1 * (2 ^ ν a) ^ max D 1 * ((encIn a).length + 1) ^ max D 1 := by
+    set P := (2 ^ ν a) ^ max D 1 * ((encIn a).length + 1) ^ max D 1
+    have hP1 : 1 ≤ P :=
+      Nat.mul_pos (Nat.pow_pos Nat.one_le_two_pow) (Nat.pow_pos (Nat.succ_pos _))
+    have hprod : 2 ^ (D * ν a) * ((encIn a).length + 1) ^ D ≤ P := by
+      rw [Nat.mul_comm D (ν a), pow_mul]
+      exact Nat.mul_le_mul (Nat.pow_le_pow_right Nat.one_le_two_pow (le_max_left _ _))
+        (Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_left _ _))
+    calc c₀ * (C * 2 ^ (D * ν a) * ((encIn a).length + 1) ^ D + 1)
+        ≤ c₀ * (C * P + P) := by rw [mul_assoc C]; gcongr
+      _ = (c₀ * C + c₀) * P := by ring
+      _ ≤ max (c₀ * C + c₀) 1 * (2 ^ ν a) ^ max D 1 * ((encIn a).length + 1) ^ max D 1 := by
+          rw [mul_assoc]; gcongr; exact le_max_left _ _
+  calc timeBoundedAt _ (f (a, 2 ^ ν a))
+      ≤ timeBoundedAt _ (f (a, 2 ^ ν a)) := timeBoundedAt_anti hT_le
+    _ ≤ (ofMultiTapeTM tm).etimeBoundedComplexity _ (f (a, 2 ^ ν a)) + c_sim := hsim _ _
+    _ ≤ ((encIn a).length : ℕ∞) + c_sim := add_le_add_left htm_le _
+    _ = ((encIn a).length + c_sim : ℕ) := by rw [Nat.cast_add]
 
 end Cslib.Kolmogorov

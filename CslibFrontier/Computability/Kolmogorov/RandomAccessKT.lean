@@ -67,25 +67,30 @@ machine type.
   `Cslib.Kolmogorov.MKTP.ktComplexityWithSideOracle_le_natCast_iff`: witness characterizations of
   finite `KT` bounds.
 * `Cslib.Kolmogorov.MKTP.encard_setOf_length_eq_ktComplexity_le_le`,
-  `Cslib.Kolmogorov.MKTP.exists_length_eq_le_ktComplexity`: counting and incompressibility bounds
-  (`≤ 2 ^ (s + 1) - 1` strings of length `n` have `KT_U ≤ s`; every length `n` has a string with
-  `KT_U(x) ≥ n`).
+  `Cslib.Kolmogorov.MKTP.exists_length_eq_le_ktComplexity`,
+  `Cslib.Kolmogorov.MKTP.encard_setOf_length_eq_ktComplexityWithSideOracle_le_le`,
+  `Cslib.Kolmogorov.MKTP.exists_length_eq_le_ktComplexityWithSideOracle`: counting and
+  incompressibility bounds for both `KT_U` and side-oracle `KT_U^O`.
 * `Cslib.Kolmogorov.MKTP.ktComplexity_directCopyMachine_le`: finite upper bound
   `KT_{directCopyMachine}(x) ≤ |x| + |x|.size + 2` for every binary string `x`.
 * `Cslib.Kolmogorov.MKTP.ktComplexity_le_of_isRawLinearUniversal`,
   `Cslib.Kolmogorov.MKTP.exists_isRawLinearUniversal`: universality upper bound and non-vacuity
   witness for `IsRawLinearUniversal`.
+* `Cslib.Kolmogorov.MKTP.mem_language_mono`,
+  `Cslib.Kolmogorov.MKTP.encard_setOf_length_eq_mem_language_le`,
+  `Cslib.Kolmogorov.MKTP.exists_not_mem_language`,
+  `Cslib.Kolmogorov.MKTP.language_directCopyMachine_eq_empty`: monotonicity, counting,
+  incompressibility, and emptiness-for-`directCopyMachine` theorems for `MKTP.language`.
 
 ## Scope notes
 
 * **Raw unshifted oracle convention (incomparable with standard ABKMR shifted universality):**
   `IsRawLinearUniversal` requires `U` on `descOracle (eM ++ w)` to simulate `M` on the **same raw
   unshifted** oracle `descOracle (eM ++ w)`, rather than the standard ABKMR shifted convention
-  where `U` on `eM ++ w` simulates `M` on `descOracle w`. Because subtracting `|eM|` online from
-  a streamed little-endian query on a single work tape cannot be performed in finite state, a
-  standard shifted 1-work-tape universal machine does not automatically satisfy
-  `IsRawLinearUniversal`; the two universality predicates are therefore **incomparable** as
-  hardness premises.
+  where `U` on `descOracle (eM ++ w)` simulates `M` on `descOracle w` (adding `|eM|` to `M`'s
+  queries). Because a raw-universal `U` exposes `eM` at indices `< |eM|` while a shifted universal
+  `U` redirects `M`'s query `p` to `p + |eM|`, neither predicate implies the other as a hardness
+  premise.
 * **Omitted `Finite State` constraint on `U`:** Unlike `Turing.MultiTapeTM.ComputableInO` and
   `NP` membership predicates, `IsRawLinearUniversal` imposes no `Finite State` hypothesis on `U`
   itself. When used as a hardness premise this leaves `State` unrestricted, while upper bounds
@@ -105,7 +110,7 @@ machine type.
 set_option autoImplicit false
 set_option relaxedAutoImplicit false
 
-@[expose] public section
+public section
 
 namespace Cslib.Kolmogorov.MKTP
 
@@ -115,7 +120,7 @@ open Turing Turing.MultiTapeTM
 
 /-- One deterministic step of `U : Turing.MultiTapeMachine k Bool State Oracle Id` with pure
 oracle handler `handler`. Halted configurations (`state = none`) stay put. -/
-def stepOracle {k : ℕ} {State Oracle : Type} [DecidableEq Oracle]
+@[expose] def stepOracle {k : ℕ} {State Oracle : Type} [DecidableEq Oracle]
     (U : MultiTapeMachine k Bool State Oracle Id)
     (handler : Oracle → List Bool → List Bool)
     {input : List Bool}
@@ -129,15 +134,14 @@ def stepOracle {k : ℕ} {State Oracle : Type} [DecidableEq Oracle]
     | .query o next => cfg.receive o next (handler o (cfg.channels o).queryBuffer)
 
 /-- Execute `t` deterministic steps of `U` starting from `U.initialConfig input`. -/
-def runOracle {k : ℕ} {State Oracle : Type} [DecidableEq Oracle]
+@[expose] def runOracle {k : ℕ} {State Oracle : Type} [DecidableEq Oracle]
     (U : MultiTapeMachine k Bool State Oracle Id)
     (handler : Oracle → List Bool → List Bool)
     (input : List Bool) (t : ℕ) :
     MultiTapeMachine.Config k Bool State Oracle input :=
   (stepOracle U handler)^[t] (U.initialConfig input)
 
-/-- A halted configuration is preserved by any number of additional `stepOracle` steps. -/
-theorem stepOracle_iterate_of_halted {k : ℕ} {State Oracle : Type} [DecidableEq Oracle]
+private theorem stepOracle_iterate_of_halted {k : ℕ} {State Oracle : Type} [DecidableEq Oracle]
     (U : MultiTapeMachine k Bool State Oracle Id)
     (handler : Oracle → List Bool → List Bool)
     {input : List Bool} {cfg : MultiTapeMachine.Config k Bool State Oracle input}
@@ -164,19 +168,59 @@ theorem runOracle_mono_halted {k : ℕ} {State Oracle : Type} [DecidableEq Oracl
   rw [heq]
   exact ⟨hState, hOut⟩
 
+/-- Relabeling the states of a `MultiTapeMachine` along an equivalence `e : Q₁ ≃ Q₂` commutes with
+`runOracle`. -/
+theorem runOracle_mapState {k : ℕ} {Q₁ Q₂ Oracle : Type} [DecidableEq Oracle]
+    (e : Q₁ ≃ Q₂) (M : MultiTapeMachine k Bool Q₁ Oracle Id)
+    (h : Oracle → List Bool → List Bool) (input : List Bool) (n : ℕ) :
+    runOracle
+        ({ initial := e M.initial
+           tr := fun q inSym workSyms ansSym =>
+             (M.tr (e.symm q) inSym workSyms ansSym).mapState e } :
+          MultiTapeMachine k Bool Q₂ Oracle Id)
+        h input n =
+      (runOracle M h input n).mapState e := by
+  induction n with
+  | zero =>
+    exact MultiTapeMachine.Config.ext
+      (by simp [runOracle, MultiTapeMachine.initialConfig, MultiTapeMachine.Config.mapState,
+        Cfg.init, Cfg.mapState]) rfl
+  | succ n ih =>
+    rw [runOracle, runOracle, Function.iterate_succ_apply', Function.iterate_succ_apply',
+      ← runOracle, ← runOracle, ih]
+    set cfg := runOracle M h input n
+    cases hs : cfg.tapes.state with
+    | none => simp [stepOracle, MultiTapeMachine.Config.mapState, Cfg.mapState, hs]
+    | some q =>
+      have hst : (cfg.mapState e).tapes.state = some (e q) := by
+        simp [MultiTapeMachine.Config.mapState, Cfg.mapState, hs]
+      have htr' : M.tr q (cfg.mapState e).tapes.inputSymbol (cfg.mapState e).tapes.workTapeSymbols
+          (cfg.mapState e).answerSymbols =
+          M.tr q cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols cfg.answerSymbols := rfl
+      rw [stepOracle, stepOracle, hst, hs]
+      simp only [Equiv.symm_apply_apply, htr']
+      cases M.tr q cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols cfg.answerSymbols with
+      | step act qSym aMove =>
+        simpa [MultiTapeMachine.Action.mapState] using
+          MultiTapeMachine.Config.mapState_step e cfg act qSym aMove
+      | query o next =>
+        exact MultiTapeMachine.Config.mapState_receive e cfg o next
+          (h o (cfg.channels o).queryBuffer)
+
 /-- Random-access oracle for a description string `d : List Bool`: replies `[d[p]]` for
 `p = ofBits q < d.length`, and `[]` (`⊥`) when `p ≥ d.length`. -/
-def descOracle (d : List Bool) (q : List Bool) : List Bool :=
+@[expose] def descOracle (d : List Bool) (q : List Bool) : List Bool :=
   (d[ofBits q]?).toList
 
 /-- Combined oracle for a two-channel side-oracle machine: channel `false` serves `d`, and
 channel `true` serves an arbitrary external oracle `side`. -/
-def sideHandler (d : List Bool) (side : List Bool → List Bool) : Bool → List Bool → List Bool
+@[expose] def sideHandler (d : List Bool) (side : List Bool → List Bool) :
+    Bool → List Bool → List Bool
   | false => descOracle d
   | true => side
 
 /-- Predicate that `U` halts within `t` steps on input `encNat i` outputting `out`. -/
-def HaltsWithWithin {k : ℕ} {State Oracle : Type} [DecidableEq Oracle]
+@[expose] def HaltsWithWithin {k : ℕ} {State Oracle : Type} [DecidableEq Oracle]
     (U : MultiTapeMachine k Bool State Oracle Id)
     (handler : Oracle → List Bool → List Bool)
     (i : ℕ) (out : List Bool) (t : ℕ) : Prop :=
@@ -194,15 +238,20 @@ theorem HaltsWithWithin.mono {k : ℕ} {State Oracle : Type} [DecidableEq Oracle
 
 /-! ### ABKMR (2006) `KT` complexity, counting bounds, and direct-copy upper bound -/
 
+private noncomputable def ktComplexityOf {k : ℕ} {State Oracle : Type} [DecidableEq Oracle]
+    (U : MultiTapeMachine k Bool State Oracle Id)
+    (mkHandler : List Bool → Oracle → List Bool → List Bool) (x : List Bool) : ℕ∞ :=
+  sInf { c : ℕ∞ | ∃ (d : List Bool) (t : ℕ),
+    c = ((d.length + t : ℕ) : ℕ∞) ∧
+    ∀ i ≤ x.length, HaltsWithWithin U (mkHandler d) i (x[i]?).toList t }
+
 /-- Additive random-access time-bounded Kolmogorov complexity `KT_U(x) ∈ ℕ∞` on canonical
 `Turing.MultiTapeMachine` (`[AllenderBuhrmanKouckyVanMelkebeekRonneburger2006]`):
 $$\mathrm{KT}_U(x) := \min\{|d| + t \mid \forall i \le |x|,\ U^d(\mathrm{encNat}\ i)
 \text{ halts in } \le t \text{ steps with output } (x[i]?).\mathrm{toList}\}.$$ -/
 noncomputable def ktComplexity {k : ℕ} {State : Type}
     (U : MultiTapeMachine k Bool State Unit Id) (x : List Bool) : ℕ∞ :=
-  sInf { c : ℕ∞ | ∃ (d : List Bool) (t : ℕ),
-    c = ((d.length + t : ℕ) : ℕ∞) ∧
-    ∀ i ≤ x.length, HaltsWithWithin U (fun _ => descOracle d) i (x[i]?).toList t }
+  ktComplexityOf U (fun d _ => descOracle d) x
 
 /-- Side-oracle additive random-access `KT` complexity for an arbitrary two-channel
 `Turing.MultiTapeMachine k Bool State Bool Id` and arbitrary external oracle
@@ -210,9 +259,7 @@ noncomputable def ktComplexity {k : ℕ} {State : Type}
 noncomputable def ktComplexityWithSideOracle {k : ℕ} {State : Type}
     (U : MultiTapeMachine k Bool State Bool Id)
     (side : List Bool → List Bool) (x : List Bool) : ℕ∞ :=
-  sInf { c : ℕ∞ | ∃ (d : List Bool) (t : ℕ),
-    c = ((d.length + t : ℕ) : ℕ∞) ∧
-    ∀ i ≤ x.length, HaltsWithWithin U (sideHandler d side) i (x[i]?).toList t }
+  ktComplexityOf U (fun d => sideHandler d side) x
 
 private theorem kt_sInf_le_natCast_iff {P : List Bool → ℕ → Prop} {s : ℕ} :
     sInf { c : ℕ∞ | ∃ (d : List Bool) (t : ℕ), c = ((d.length + t : ℕ) : ℕ∞) ∧ P d t } ≤
@@ -226,12 +273,9 @@ private theorem kt_sInf_le_natCast_iff {P : List Bool → ℕ → Prop} {s : ℕ
         sInf { c : ℕ∞ | ∃ (d : List Bool) (t : ℕ), c = ((d.length + t : ℕ) : ℕ∞) ∧ P d t } := by
       refine le_sInf ?_
       rintro _ ⟨d, t, rfl, h⟩
-      have hlt : s < d.length + t := by
-        by_contra hle'
-        exact hnone d t (Nat.not_lt.mp hle') h
+      have hlt : s < d.length + t := Nat.lt_of_not_ge fun hle' => hnone d t hle' h
       exact_mod_cast hlt
-    have hcontra : ((s + 1 : ℕ) : ℕ∞) ≤ (s : ℕ∞) := hge.trans hle
-    have hnat : s + 1 ≤ s := by exact_mod_cast hcontra
+    have hnat : s + 1 ≤ s := by exact_mod_cast hge.trans hle
     omega
   · rintro ⟨d, t, hns, h⟩
     have hmem : ((d.length + t : ℕ) : ℕ∞) ∈
@@ -260,55 +304,57 @@ theorem ktComplexityWithSideOracle_le_natCast_iff {k : ℕ} {State : Type}
         ∀ i ≤ x.length, HaltsWithWithin U (sideHandler d side) i (x[i]?).toList t :=
   kt_sInf_le_natCast_iff
 
-private def ktDecode {k : ℕ} {State : Type}
-    (U : MultiTapeMachine k Bool State Unit Id) (n s : ℕ) (d : List Bool) : List Bool :=
+private def ktDecodeOf {k : ℕ} {State Oracle : Type} [DecidableEq Oracle]
+    (U : MultiTapeMachine k Bool State Oracle Id)
+    (mkHandler : List Bool → Oracle → List Bool → List Bool)
+    (n s : ℕ) (d : List Bool) : List Bool :=
   List.ofFn fun i : Fin n =>
-    (runOracle U (fun _ => descOracle d) (encNat i.val) s).tapes.output.headD false
+    (runOracle U (mkHandler d) (encNat i.val) s).tapes.output.headD false
 
-private theorem subset_image_shortWords_ktDecode {k : ℕ} {State : Type}
-    (U : MultiTapeMachine k Bool State Unit Id) (n s : ℕ) :
-    {x : List Bool | x.length = n ∧ ktComplexity U x ≤ (s : ℕ∞)} ⊆
-      ((Cslib.BitString.shortWords s).image (ktDecode U n s) : Set (List Bool)) := by
+private theorem subset_image_shortWords_ktDecodeOf {k : ℕ} {State Oracle : Type}
+    [DecidableEq Oracle]
+    (U : MultiTapeMachine k Bool State Oracle Id)
+    (mkHandler : List Bool → Oracle → List Bool → List Bool) (n s : ℕ) :
+    {x : List Bool | x.length = n ∧ ktComplexityOf U mkHandler x ≤ (s : ℕ∞)} ⊆
+      ((Cslib.BitString.shortWords s).image (ktDecodeOf U mkHandler n s) : Set (List Bool)) := by
   rintro x ⟨rfl, hkt⟩
-  obtain ⟨d, t, hdt, hrun⟩ := (ktComplexity_le_natCast_iff U x s).mp hkt
+  obtain ⟨d, t, hdt, hrun⟩ := kt_sInf_le_natCast_iff.mp hkt
   rw [Finset.coe_image, Set.mem_image]
   refine ⟨d, Finset.mem_coe.mpr (Cslib.BitString.mem_shortWords.mpr (by omega)), ?_⟩
-  refine List.ext_getElem (by simp [ktDecode]) fun i hi _ => ?_
-  have hlt : i < x.length := by simpa [ktDecode] using hi
+  refine List.ext_getElem (by simp [ktDecodeOf]) fun i hi _ => ?_
+  have hlt : i < x.length := by simpa [ktDecodeOf] using hi
   have hout := ((hrun i hlt.le).mono (by omega : t ≤ s)).2
-  simp only [ktDecode, List.getElem_ofFn, hout, List.getElem?_eq_getElem hlt,
+  simp only [ktDecodeOf, List.getElem_ofFn, hout, List.getElem?_eq_getElem hlt,
     Option.toList_some, List.headD_cons]
 
-/-- **Counting bound for `ktComplexity`:** at most `2 ^ (s + 1) - 1` binary strings of length `n`
-satisfy `KT_U(x) ≤ s`, since every witness `(d, t)` with `|d| + t ≤ s` determines `x` from `d`
-alone via monotonicity at step `s`. -/
-theorem encard_setOf_length_eq_ktComplexity_le_le {k : ℕ} {State : Type}
-    (U : MultiTapeMachine k Bool State Unit Id) (n s : ℕ) :
-    {x : List Bool | x.length = n ∧ ktComplexity U x ≤ (s : ℕ∞)}.encard ≤
+private theorem encard_setOf_length_eq_ktComplexityOf_le_le {k : ℕ} {State Oracle : Type}
+    [DecidableEq Oracle]
+    (U : MultiTapeMachine k Bool State Oracle Id)
+    (mkHandler : List Bool → Oracle → List Bool → List Bool) (n s : ℕ) :
+    {x : List Bool | x.length = n ∧ ktComplexityOf U mkHandler x ≤ (s : ℕ∞)}.encard ≤
       ((2 ^ (s + 1) - 1 : ℕ) : ℕ∞) := by
-  calc {x : List Bool | x.length = n ∧ ktComplexity U x ≤ (s : ℕ∞)}.encard
-      ≤ (((Cslib.BitString.shortWords s).image (ktDecode U n s) : Set (List Bool))).encard :=
-        Set.encard_le_encard (subset_image_shortWords_ktDecode U n s)
-    _ = (((Cslib.BitString.shortWords s).image (ktDecode U n s)).card : ℕ∞) :=
-        Set.encard_coe_eq_coe_finsetCard _
+  calc _ ≤ (((Cslib.BitString.shortWords s).image (ktDecodeOf U mkHandler n s) :
+            Set (List Bool))).encard :=
+          Set.encard_le_encard (subset_image_shortWords_ktDecodeOf U mkHandler n s)
+    _ = (((Cslib.BitString.shortWords s).image (ktDecodeOf U mkHandler n s)).card : ℕ∞) :=
+          Set.encard_coe_eq_coe_finsetCard _
     _ ≤ ((Cslib.BitString.shortWords s).card : ℕ∞) :=
-        Nat.cast_le.mpr Finset.card_image_le
-    _ = ((2 ^ (s + 1) - 1 : ℕ) : ℕ∞) := by
-        rw [Cslib.BitString.card_shortWords]
+          Nat.cast_le.mpr Finset.card_image_le
+    _ = ((2 ^ (s + 1) - 1 : ℕ) : ℕ∞) := by rw [Cslib.BitString.card_shortWords]
 
-/-- **Incompressibility for `ktComplexity`:** for every deterministic oracle machine `U` and every
-length `n`, there exists a binary string `x` of length `n` with `KT_U(x) ≥ n`. -/
-theorem exists_length_eq_le_ktComplexity {k : ℕ} {State : Type}
-    (U : MultiTapeMachine k Bool State Unit Id) (n : ℕ) :
-    ∃ x : List Bool, x.length = n ∧ (n : ℕ∞) ≤ ktComplexity U x := by
+private theorem exists_length_eq_le_ktComplexityOf {k : ℕ} {State Oracle : Type}
+    [DecidableEq Oracle]
+    (U : MultiTapeMachine k Bool State Oracle Id)
+    (mkHandler : List Bool → Oracle → List Bool → List Bool) (n : ℕ) :
+    ∃ x : List Bool, x.length = n ∧ (n : ℕ∞) ≤ ktComplexityOf U mkHandler x := by
   cases n with
   | zero => exact ⟨[], rfl, bot_le⟩
   | succ m =>
     have hcard :
-        ((Cslib.BitString.shortWords m).image (ktDecode U (m + 1) m)).card <
+        ((Cslib.BitString.shortWords m).image (ktDecodeOf U mkHandler (m + 1) m)).card <
           (Cslib.BitString.wordsOfLength (m + 1)).card := by
       rw [Cslib.BitString.card_wordsOfLength]
-      have h1 : ((Cslib.BitString.shortWords m).image (ktDecode U (m + 1) m)).card ≤
+      have h1 : ((Cslib.BitString.shortWords m).image (ktDecodeOf U mkHandler (m + 1) m)).card ≤
           2 ^ (m + 1) - 1 :=
         Finset.card_image_le.trans_eq (Cslib.BitString.card_shortWords m)
       have h2 : 0 < 2 ^ (m + 1) := Nat.two_pow_pos (m + 1)
@@ -317,12 +363,45 @@ theorem exists_length_eq_le_ktComplexity {k : ℕ} {State : Type}
     have hx_len : x.length = m + 1 := Cslib.BitString.mem_wordsOfLength.mp hx_mem
     refine ⟨x, hx_len, ?_⟩
     by_contra hlt
-    have hle : ktComplexity U x ≤ (m : ℕ∞) := by
-      rcases eq_or_ne (ktComplexity U x) ⊤ with htop | hne
+    have hle : ktComplexityOf U mkHandler x ≤ (m : ℕ∞) := by
+      rcases eq_or_ne (ktComplexityOf U mkHandler x) ⊤ with htop | hne
       · simp [htop] at hlt
-      · lift ktComplexity U x to ℕ using hne with c
+      · lift ktComplexityOf U mkHandler x to ℕ using hne with c
         exact_mod_cast Nat.le_of_lt_succ (by exact_mod_cast lt_of_not_ge hlt)
-    exact hx_not (Finset.mem_coe.mp (subset_image_shortWords_ktDecode U (m + 1) m ⟨hx_len, hle⟩))
+    exact hx_not (Finset.mem_coe.mp
+      (subset_image_shortWords_ktDecodeOf U mkHandler (m + 1) m ⟨hx_len, hle⟩))
+
+/-- **Counting bound for `ktComplexity`:** at most `2 ^ (s + 1) - 1` binary strings of length `n`
+satisfy `KT_U(x) ≤ s`, since every witness `(d, t)` with `|d| + t ≤ s` determines `x` from `d`
+alone via monotonicity at step `s`. -/
+theorem encard_setOf_length_eq_ktComplexity_le_le {k : ℕ} {State : Type}
+    (U : MultiTapeMachine k Bool State Unit Id) (n s : ℕ) :
+    {x : List Bool | x.length = n ∧ ktComplexity U x ≤ (s : ℕ∞)}.encard ≤
+      ((2 ^ (s + 1) - 1 : ℕ) : ℕ∞) :=
+  encard_setOf_length_eq_ktComplexityOf_le_le U (fun d _ => descOracle d) n s
+
+/-- **Incompressibility for `ktComplexity`:** for every deterministic oracle machine `U` and every
+length `n`, there exists a binary string `x` of length `n` with `KT_U(x) ≥ n`. -/
+theorem exists_length_eq_le_ktComplexity {k : ℕ} {State : Type}
+    (U : MultiTapeMachine k Bool State Unit Id) (n : ℕ) :
+    ∃ x : List Bool, x.length = n ∧ (n : ℕ∞) ≤ ktComplexity U x :=
+  exists_length_eq_le_ktComplexityOf U (fun d _ => descOracle d) n
+
+/-- **Counting bound for `ktComplexityWithSideOracle`:** at most `2 ^ (s + 1) - 1` binary strings
+of length `n` satisfy `KT_U^side(x) ≤ s`. -/
+theorem encard_setOf_length_eq_ktComplexityWithSideOracle_le_le {k : ℕ} {State : Type}
+    (U : MultiTapeMachine k Bool State Bool Id) (side : List Bool → List Bool) (n s : ℕ) :
+    {x : List Bool | x.length = n ∧ ktComplexityWithSideOracle U side x ≤ (s : ℕ∞)}.encard ≤
+      ((2 ^ (s + 1) - 1 : ℕ) : ℕ∞) :=
+  encard_setOf_length_eq_ktComplexityOf_le_le U (fun d => sideHandler d side) n s
+
+/-- **Incompressibility for `ktComplexityWithSideOracle`:** for every two-channel oracle machine
+`U`, side oracle `side`, and length `n`, there exists a binary string `x` of length `n` with
+`KT_U^side(x) ≥ n`. -/
+theorem exists_length_eq_le_ktComplexityWithSideOracle {k : ℕ} {State : Type}
+    (U : MultiTapeMachine k Bool State Bool Id) (side : List Bool → List Bool) (n : ℕ) :
+    ∃ x : List Bool, x.length = n ∧ (n : ℕ∞) ≤ ktComplexityWithSideOracle U side x :=
+  exists_length_eq_le_ktComplexityOf U (fun d => sideHandler d side) n
 
 /-- Direct random-access copy machine: streams input bits (`encNat i`) onto the oracle query
 buffer until reaching the right blank, queries `descOracle`, emits the single returned bit (if
@@ -348,7 +427,7 @@ private theorem directCopyMachine_scan (d input : List Bool) (k : ℕ) (hk : k �
         channels := fun _ => ⟨input.take k, [], 0⟩ } := by
   induction k with
   | zero =>
-    refine MultiTapeMachine.Config.ext (Cfg.ext_zero_tapes rfl rfl rfl) (funext fun _ => rfl)
+    exact MultiTapeMachine.Config.ext (Cfg.ext_zero_tapes rfl rfl rfl) (funext fun _ => rfl)
   | succ k ih =>
     rw [Function.iterate_succ_apply', ih (by omega)]
     have hk_lt : k < input.length := by omega
@@ -363,6 +442,43 @@ private theorem directCopyMachine_scan (d input : List Bool) (k : ℕ) (hk : k �
     · refine MultiTapeMachine.Channel.ext ?_ rfl (by simp)
       simp only [Option.toList_some, List.take_succ_eq_append_getElem hk_lt]
 
+private theorem directCopyMachine_run (d : List Bool) (i : ℕ) :
+    runOracle directCopyMachine (fun _ => descOracle d) (encNat i) ((encNat i).length + 1) =
+      { tapes := Cfg.mk (some true) ⟨1 + (encNat i).length, by omega⟩ Fin.elim0 Fin.elim0 []
+        channels := fun _ => ⟨[], (d[i]?).toList, 0⟩ } ∧
+    HaltsWithWithin directCopyMachine (fun _ => descOracle d) i (d[i]?).toList
+      ((encNat i).length + 2) := by
+  have hscan := directCopyMachine_scan d (encNat i) (encNat i).length le_rfl
+  have hstep1 :
+      runOracle directCopyMachine (fun _ => descOracle d) (encNat i) ((encNat i).length + 1) =
+        { tapes := Cfg.mk (some true) ⟨1 + (encNat i).length, by omega⟩ Fin.elim0 Fin.elim0 []
+          channels := fun _ => ⟨[], (d[i]?).toList, 0⟩ } := by
+    rw [runOracle, Function.iterate_succ_apply', hscan]
+    have hblank : (Cfg.mk (k := 0) (State := Bool) (input := encNat i)
+        (some false) ⟨1 + (encNat i).length, by omega⟩ Fin.elim0 Fin.elim0 []).inputSymbol = none :=
+      inputSymbol_eq_none_of_boundary (Or.inr (by simp; omega))
+    simp only [stepOracle, directCopyMachine, hblank, MultiTapeMachine.Config.receive,
+      List.take_length, descOracle, ofBits_encNat]
+    exact MultiTapeMachine.Config.ext (Cfg.ext_zero_tapes rfl rfl rfl)
+      (funext fun u => by cases u; rfl)
+  refine ⟨hstep1, ?_⟩
+  have hstep2 :
+      runOracle directCopyMachine (fun _ => descOracle d) (encNat i) ((encNat i).length + 2) =
+        { tapes := Cfg.mk none ⟨1 + (encNat i).length, by omega⟩
+            Fin.elim0 Fin.elim0 (d[i]?).toList
+          channels := fun _ => ⟨[], (d[i]?).toList, 0⟩ } := by
+    rw [runOracle, Function.iterate_succ_apply', ← runOracle, hstep1]
+    have hans : (MultiTapeMachine.Config.mk (k := 0) (State := Bool) (Oracle := Unit)
+        (input := encNat i)
+        (Cfg.mk (some true) ⟨1 + (encNat i).length, by omega⟩ Fin.elim0 Fin.elim0 [])
+        (fun _ => ⟨[], (d[i]?).toList, 0⟩)).answerSymbols () = d[i]? := by
+      simp only [MultiTapeMachine.Config.answerSymbols, MultiTapeMachine.Channel.answerSymbol]
+      cases d[i]? <;> simp
+    simp only [stepOracle, directCopyMachine, hans, MultiTapeMachine.Config.step]
+    refine MultiTapeMachine.Config.ext (Cfg.ext_zero_tapes rfl (by simp [Action.apply])
+      (by simp [Action.apply])) (funext fun _ => by simp)
+  exact ⟨by rw [hstep2], by rw [hstep2]⟩
+
 /-- **Direct-copy upper bound:** `directCopyMachine` recovers every string `x` from description `x`
 in at most `x.length.size + 2` steps per query, so
 `KT_{directCopyMachine}(x) ≤ |x| + |x|.size + 2`. -/
@@ -372,38 +488,7 @@ theorem ktComplexity_directCopyMachine_le (x : List Bool) :
   intro i hi
   have hlen : (encNat i).length ≤ x.length.size := by
     simpa [encNat_apply, Nat.size_eq_bits_len] using Nat.size_le_size hi
-  refine (HaltsWithWithin.mono (t := (encNat i).length + 2) (by omega) ?_)
-  have hscan := directCopyMachine_scan x (encNat i) (encNat i).length le_rfl
-  have hstep1 :
-      runOracle directCopyMachine (fun _ => descOracle x) (encNat i) ((encNat i).length + 1) =
-        { tapes := Cfg.mk (some true) ⟨1 + (encNat i).length, by omega⟩ Fin.elim0 Fin.elim0 []
-          channels := fun _ => ⟨[], (x[i]?).toList, 0⟩ } := by
-    rw [runOracle, Function.iterate_succ_apply', hscan]
-    have hblank : (Cfg.mk (k := 0) (State := Bool) (input := encNat i)
-        (some false) ⟨1 + (encNat i).length, by omega⟩ Fin.elim0 Fin.elim0 []).inputSymbol = none :=
-      inputSymbol_eq_none_of_boundary (Or.inr (by simp; omega))
-    simp only [stepOracle, directCopyMachine, hblank, MultiTapeMachine.Config.receive,
-      List.take_length, descOracle, ofBits_encNat]
-    exact MultiTapeMachine.Config.ext (Cfg.ext_zero_tapes rfl rfl rfl)
-      (funext fun u => by cases u; rfl)
-  have hstep2 :
-      runOracle directCopyMachine (fun _ => descOracle x) (encNat i) ((encNat i).length + 2) =
-        { tapes := Cfg.mk none ⟨1 + (encNat i).length, by omega⟩
-            Fin.elim0 Fin.elim0 (x[i]?).toList
-          channels := fun _ => ⟨[], (x[i]?).toList, 0⟩ } := by
-    rw [runOracle, Function.iterate_succ_apply', ← runOracle, hstep1]
-    have hans : (MultiTapeMachine.Config.mk (k := 0) (State := Bool) (Oracle := Unit)
-        (input := encNat i)
-        (Cfg.mk (some true) ⟨1 + (encNat i).length, by omega⟩ Fin.elim0 Fin.elim0 [])
-        (fun _ => ⟨[], (x[i]?).toList, 0⟩)).answerSymbols () = x[i]? := by
-      simp only [MultiTapeMachine.Config.answerSymbols, MultiTapeMachine.Channel.answerSymbol]
-      cases hx : x[i]? <;> simp
-    simp only [stepOracle, directCopyMachine, hans, MultiTapeMachine.Config.step]
-    refine MultiTapeMachine.Config.ext ?_ (funext fun _ => by simp)
-    refine Cfg.ext_zero_tapes rfl ?_ ?_
-    · simp [Action.apply]
-    · simp [Action.apply]
-  exact ⟨by rw [hstep2], by rw [hstep2]⟩
+  exact (directCopyMachine_run x i).2.mono (by omega)
 
 /-! ### Raw-oracle linear-time universality and non-vacuity witness -/
 
@@ -412,15 +497,15 @@ theorem ktComplexity_directCopyMachine_le (x : List Bool) :
 
 **Model boundary notes:**
 * **Raw vs. shifted oracle:** `M` is run with the **raw unshifted** oracle `descOracle (eM ++ w)`
-  rather than the standard ABKMR shifted oracle `descOracle w`. Because subtracting `|eM|` online
-  from a streamed little-endian query on 1 work tape cannot be done in finite state, this predicate
-  is **incomparable** as a hardness premise with standard shifted ABKMR universality.
+  rather than the standard ABKMR shifted oracle `descOracle w`. Because a raw-universal `U` exposes
+  `eM` at indices `< |eM|` while a shifted universal `U` redirects `M`'s query `p` to `p + |eM|`,
+  this predicate is **incomparable** as a hardness premise with standard shifted ABKMR universality.
 * **No `Finite State` constraint on `U`:** finiteness of `U`'s state space is intentionally not
   bundled here and must be provided separately where required (e.g. for `MKTP ∈ NP` or concrete
   finite-state universal-machine witnesses).
 * **1-work-tape strictly linear overhead:** quantifies over `1`-work-tape machines `M` with
   linear time overhead `CM * T + CM` (excluding coarse `O(T log T)` simulators). -/
-def IsRawLinearUniversal {k : ℕ} {State : Type}
+@[expose] def IsRawLinearUniversal {k : ℕ} {State : Type}
     (U : MultiTapeMachine k Bool State Unit Id) : Prop :=
   ∀ (QM : Type) [Fintype QM] [DecidableEq QM]
     (M : MultiTapeMachine 1 Bool QM Unit Id),
@@ -470,8 +555,7 @@ private instance instFiniteFinMultiTapeMachine (m : ℕ) :
     fun M₁ M₂ h => by
       cases M₁; cases M₂
       simp only [Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h
-      rfl
+      obtain ⟨rfl, rfl⟩ := h; rfl
 
 private inductive RawUnivState : Type where
   | send (pos : ℕ) (rem : List Bool)
@@ -524,9 +608,31 @@ private theorem rawUniv_send_loop
           { tapes := tapes.withState (some (.send pos bs))
             channels := fun _ => ⟨pref ++ [b], ans, ap⟩ } := by
       simp only [stepOracle, Cfg.withState_state, rawUnivMachine, MultiTapeMachine.Config.step]
-      refine MultiTapeMachine.Config.ext ?_ (funext fun _ => by simp)
-      simp [Turing.Action.apply_idle, Cfg.withState]
+      exact MultiTapeMachine.Config.ext (by simp [Turing.Action.apply_idle, Cfg.withState])
+        (funext fun _ => by simp)
     rw [hstep, ih (pref ++ [b]), List.append_assoc, List.singleton_append]
+
+private theorem rawUniv_queryAt
+    (dec : ℕ → Option (Σ m : ℕ, MultiTapeMachine 1 Bool (Fin m) Unit Id))
+    {d input : List Bool} {k : ℕ} {b : Bool} (hget : d[k]? = some b) (ans : List Bool) (ap : ℤ) :
+    (stepOracle (rawUnivMachine dec) (fun _ => descOracle d))^[k.bits.length + 1]
+        { tapes := Cfg.init (RawUnivState.send k k.bits) input
+          channels := fun _ => ⟨[], ans, ap⟩ } =
+      { tapes := (Cfg.init (RawUnivState.send k k.bits) input).withState (some (.inspect k))
+        channels := fun _ => ⟨[], [b], 0⟩ } := by
+  rw [Function.iterate_succ_apply']
+  have hsend :
+      (stepOracle (rawUnivMachine dec) (fun _ => descOracle d))^[k.bits.length]
+          { tapes := Cfg.init (RawUnivState.send k k.bits) input
+            channels := fun _ => ⟨[], ans, ap⟩ } =
+        { tapes := (Cfg.init (RawUnivState.send k k.bits) input).withState (some (.send k []))
+          channels := fun _ => ⟨k.bits, ans, ap⟩ } := by
+    simpa [Cfg.withState, Cfg.init] using rawUniv_send_loop dec (fun _ => descOracle d)
+      (Cfg.init (RawUnivState.send k k.bits) input) k [] k.bits ans ap
+  rw [hsend]
+  simp only [stepOracle, Cfg.withState_state, rawUnivMachine, MultiTapeMachine.Config.receive,
+    descOracle, ofBits_bits, hget, Option.toList_some]
+  exact MultiTapeMachine.Config.ext (by simp [Cfg.withState]) (funext fun u => by cases u; rfl)
 
 private def rawUnivPrefixSteps : ℕ → ℕ
   | 0 => 0
@@ -539,45 +645,28 @@ private theorem rawUniv_readPrefix
       runOracle (rawUnivMachine dec)
           (fun _ => descOracle (List.replicate code true ++ false :: w)) input
           (rawUnivPrefixSteps k) =
-        { tapes := (Cfg.init (RawUnivState.send k k.bits) input)
+        { tapes := Cfg.init (RawUnivState.send k k.bits) input
           channels := fun _ => ⟨[], ans, ap⟩ } := by
   induction k with
-  | zero =>
-    exact ⟨[], 0, rfl⟩
+  | zero => exact ⟨[], 0, rfl⟩
   | succ k ih =>
     obtain ⟨ans, ap, hk_eq⟩ := ih (by omega)
-    let d := List.replicate code true ++ false :: w
-    have h1 :
-        (stepOracle (rawUnivMachine dec) (fun _ => descOracle d))^[k.bits.length]
-            { tapes := Cfg.init (RawUnivState.send k k.bits) input
-              channels := fun _ => ⟨[], ans, ap⟩ } =
-          { tapes := (Cfg.init (RawUnivState.send k k.bits) input).withState (some (.send k []))
-            channels := fun _ => ⟨k.bits, ans, ap⟩ } := by
-      simpa [Cfg.withState, Cfg.init] using rawUniv_send_loop dec (fun _ => descOracle d)
-        (Cfg.init (RawUnivState.send k k.bits) input) k [] k.bits ans ap
-    have hget : d[k]? = some true := by
-      have hk_lt : k < (List.replicate code true).length := by simp; omega
-      rw [List.getElem?_append_left hk_lt, List.getElem?_eq_getElem hk_lt, List.getElem_replicate]
     refine ⟨[true], 0, ?_⟩
     rw [runOracle, rawUnivPrefixSteps, Nat.add_comm (rawUnivPrefixSteps k),
-      Function.iterate_add_apply, ← runOracle, hk_eq, Nat.add_comm k.bits.length 2,
-      Function.iterate_add_apply, h1, Function.iterate_succ_apply, Function.iterate_one]
-    have hq :
-        stepOracle (rawUnivMachine dec) (fun _ => descOracle d)
-            { tapes := (Cfg.init (RawUnivState.send k k.bits) input).withState (some (.send k []))
-              channels := fun _ => ⟨k.bits, ans, ap⟩ } =
-          { tapes := (Cfg.init (RawUnivState.send k k.bits) input).withState (some (.inspect k))
-            channels := fun _ => ⟨[], [true], 0⟩ } := by
-      simp only [stepOracle, Cfg.withState_state, rawUnivMachine, MultiTapeMachine.Config.receive,
-        descOracle, ofBits_bits, hget, Option.toList_some]
-      exact MultiTapeMachine.Config.ext (by simp [Cfg.withState]) (funext fun u => by cases u; rfl)
-    rw [hq]
+      Function.iterate_add_apply, ← runOracle, hk_eq, Function.iterate_succ_apply',
+      rawUniv_queryAt dec (b := true) (by simp [List.getElem?_append, Nat.lt_of_succ_le hk]) ans ap]
     simp only [stepOracle, Cfg.withState_state, rawUnivMachine,
       MultiTapeMachine.Config.answerSymbols, MultiTapeMachine.Channel.answerSymbol,
       le_refl, ↓reduceIte, Int.toNat_zero, List.getElem?_cons_zero,
       MultiTapeMachine.Config.step]
-    refine MultiTapeMachine.Config.ext ?_ (funext fun _ => by simp)
-    simp [Turing.Action.apply_idle, Cfg.withState, Cfg.init]
+    exact MultiTapeMachine.Config.ext
+      (by simp [Turing.Action.apply_idle, Cfg.withState, Cfg.init]) (funext fun _ => by simp)
+
+private def rawUnivWrap {input : List Bool} {m : ℕ} (M : MultiTapeMachine 1 Bool (Fin m) Unit Id)
+    (c : MultiTapeMachine.Config 1 Bool (Fin m) Unit input) (q : Bool) (a : List Bool) (p : ℤ) :
+    MultiTapeMachine.Config 1 Bool RawUnivState Unit input :=
+  { tapes := c.tapes.mapState (Option.map (RawUnivState.sim m M · q))
+    channels := fun _ => ⟨(c.channels ()).queryBuffer, a, p⟩ }
 
 private theorem rawUniv_sim_lockstep
     (dec : ℕ → Option (Σ m : ℕ, MultiTapeMachine 1 Bool (Fin m) Unit Id))
@@ -589,98 +678,57 @@ private theorem rawUniv_sim_lockstep
     (hinit_ans : queried = false → (cfgM.channels ()).answer = [])
     (T : ℕ) :
     ∃ (queried' : Bool) (ans' : List Bool) (ap' : ℤ),
-      (stepOracle (rawUnivMachine dec) h)^[T]
-          { tapes := cfgM.tapes.mapState (Option.map (RawUnivState.sim m M · queried))
-            channels := fun _ => ⟨(cfgM.channels ()).queryBuffer, ans, ap⟩ } =
-        { tapes := ((stepOracle M h)^[T] cfgM).tapes.mapState
-            (Option.map (RawUnivState.sim m M · queried'))
-          channels := fun _ =>
-            ⟨(((stepOracle M h)^[T] cfgM).channels ()).queryBuffer, ans', ap'⟩ } := by
+      (stepOracle (rawUnivMachine dec) h)^[T] (rawUnivWrap M cfgM queried ans ap) =
+        rawUnivWrap M ((stepOracle M h)^[T] cfgM) queried' ans' ap' := by
   induction T generalizing cfgM queried ans ap with
   | zero => exact ⟨queried, ans, ap, rfl⟩
   | succ T ih =>
     rw [Function.iterate_succ_apply, Function.iterate_succ_apply]
     cases hs : cfgM.tapes.state with
     | none =>
-      have hU : stepOracle (rawUnivMachine dec) h
-          { tapes := cfgM.tapes.mapState (Option.map (RawUnivState.sim m M · queried))
-            channels := fun _ => ⟨(cfgM.channels ()).queryBuffer, ans, ap⟩ } =
-          { tapes := cfgM.tapes.mapState (Option.map (RawUnivState.sim m M · queried))
-            channels := fun _ => ⟨(cfgM.channels ()).queryBuffer, ans, ap⟩ } := by
-        simp [stepOracle, Cfg.mapState, hs]
-      have hM : stepOracle M h cfgM = cfgM := by simp [stepOracle, hs]
-      rw [hU, hM]
-      exact ih cfgM queried ans ap hch hinit_ans
+      simpa only [stepOracle, rawUnivWrap, Cfg.mapState, hs, Option.map_none] using
+        ih cfgM queried ans ap hch hinit_ans
     | some q =>
       have hans_eq :
-          (if queried then
-              ({ tapes := cfgM.tapes.mapState (Option.map (RawUnivState.sim m M · queried))
-                 channels := fun _ => ⟨(cfgM.channels ()).queryBuffer, ans, ap⟩ } :
-                MultiTapeMachine.Config 1 Bool RawUnivState Unit input).answerSymbols
-            else fun _ => none) = cfgM.answerSymbols := by
-        funext u; cases u
-        cases queried with
-        | false =>
-          have ha := hinit_ans rfl
-          simp [MultiTapeMachine.Config.answerSymbols, MultiTapeMachine.Channel.answerSymbol, ha]
-        | true =>
-          obtain ⟨ha, hap⟩ := hch rfl
-          simp [MultiTapeMachine.Config.answerSymbols, MultiTapeMachine.Channel.answerSymbol,
-            ha, hap]
-      have hinput :
-          (cfgM.tapes.mapState (Option.map (RawUnivState.sim m M · queried))).inputSymbol =
-            cfgM.tapes.inputSymbol := rfl
-      have hwork :
-          (cfgM.tapes.mapState (Option.map (RawUnivState.sim m M · queried))).workTapeSymbols =
-            cfgM.tapes.workTapeSymbols := rfl
-      cases htr : M.tr q cfgM.tapes.inputSymbol cfgM.tapes.workTapeSymbols cfgM.answerSymbols with
+          (if queried then (rawUnivWrap M cfgM queried ans ap).answerSymbols else fun _ => none) =
+            cfgM.answerSymbols := funext fun ⟨⟩ => by
+        cases queried
+        · simp [MultiTapeMachine.Config.answerSymbols, MultiTapeMachine.Channel.answerSymbol,
+            hinit_ans rfl]
+        · simp only [↓reduceIte, rawUnivWrap, MultiTapeMachine.Config.answerSymbols,
+            MultiTapeMachine.Channel.answerSymbol, (hch rfl).1, (hch rfl).2]
+          rfl
+      rw [stepOracle, show (rawUnivWrap M cfgM queried ans ap).tapes.state =
+          some (RawUnivState.sim m M q queried) from by simp [rawUnivWrap, Cfg.mapState, hs],
+        stepOracle, hs]
+      simp only [rawUnivMachine, show M.tr q (rawUnivWrap M cfgM queried ans ap).tapes.inputSymbol
+          (rawUnivWrap M cfgM queried ans ap).tapes.workTapeSymbols
+          (if queried then (rawUnivWrap M cfgM queried ans ap).answerSymbols else fun _ => none) =
+          M.tr q cfgM.tapes.inputSymbol cfgM.tapes.workTapeSymbols cfgM.answerSymbols from
+        congrArg _ hans_eq]
+      cases M.tr q cfgM.tapes.inputSymbol cfgM.tapes.workTapeSymbols cfgM.answerSymbols with
       | step act qSym aMove =>
-        have hM_step : stepOracle M h cfgM = cfgM.step act qSym aMove := by
-          simp [stepOracle, hs, htr]
-        have hU_step :
-            stepOracle (rawUnivMachine dec) h
-                { tapes := cfgM.tapes.mapState (Option.map (RawUnivState.sim m M · queried))
-                  channels := fun _ => ⟨(cfgM.channels ()).queryBuffer, ans, ap⟩ } =
-              { tapes := (cfgM.step act qSym aMove).tapes.mapState
-                  (Option.map (RawUnivState.sim m M · queried))
-                channels := fun _ =>
-                  ⟨((cfgM.step act qSym aMove).channels ()).queryBuffer, ans, ap + aMove ()⟩ } := by
-          have hst : (cfgM.tapes.mapState (Option.map (RawUnivState.sim m M · queried))).state =
-              some (RawUnivState.sim m M q queried) := by simp [Cfg.mapState, hs]
-          rw [stepOracle, hst]
-          simp only [rawUnivMachine, hinput, hwork, hans_eq, htr, MultiTapeMachine.Config.step]
-          refine MultiTapeMachine.Config.ext ?_ (funext fun u => by cases u; rfl)
-          simp [Action.apply, Cfg.mapState]
-        rw [hU_step, hM_step]
-        refine ih (cfgM.step act qSym aMove) queried ans (ap + aMove ()) ?_ ?_
-        · intro hq
-          obtain ⟨ha, hap⟩ := hch hq
-          exact ⟨ha, by simp [MultiTapeMachine.Config.step, hap]⟩
-        · intro hq
-          exact hinit_ans hq
+        dsimp only
+        rw [show (rawUnivWrap M cfgM queried ans ap).step
+            { act with state := act.state.map (RawUnivState.sim m M · queried) } qSym aMove =
+            rawUnivWrap M (cfgM.step act qSym aMove) queried ans (ap + aMove ()) from
+          MultiTapeMachine.Config.ext
+            (by simp [rawUnivWrap, MultiTapeMachine.Config.step, Action.apply, Cfg.mapState])
+            (funext fun ⟨⟩ => rfl)]
+        exact ih _ queried ans (ap + aMove ())
+          (fun hq => ⟨(hch hq).1, by simp [MultiTapeMachine.Config.step, (hch hq).2]⟩) hinit_ans
       | query o next =>
         cases o
-        have hM_step : stepOracle M h cfgM =
-            cfgM.receive () next (h () (cfgM.channels ()).queryBuffer) := by
-          simp [stepOracle, hs, htr]
-        have hU_step :
-            stepOracle (rawUnivMachine dec) h
-                { tapes := cfgM.tapes.mapState (Option.map (RawUnivState.sim m M · queried))
-                  channels := fun _ => ⟨(cfgM.channels ()).queryBuffer, ans, ap⟩ } =
-              { tapes := (cfgM.receive () next (h () (cfgM.channels ()).queryBuffer)).tapes.mapState
-                  (Option.map (RawUnivState.sim m M · true))
-                channels := fun _ => ⟨[], h () (cfgM.channels ()).queryBuffer, 0⟩ } := by
-          have hst : (cfgM.tapes.mapState (Option.map (RawUnivState.sim m M · queried))).state =
-              some (RawUnivState.sim m M q queried) := by simp [Cfg.mapState, hs]
-          rw [stepOracle, hst]
-          simp only [rawUnivMachine, hinput, hwork, hans_eq, htr, MultiTapeMachine.Config.receive]
-          refine MultiTapeMachine.Config.ext ?_ (funext fun u => by cases u; rfl)
-          simp [Cfg.mapState]
-        rw [hU_step, hM_step]
-        refine ih (cfgM.receive () next (h () (cfgM.channels ()).queryBuffer)) true
-          (h () (cfgM.channels ()).queryBuffer) 0 ?_ (fun h => by simp at h)
-        intro _
-        simp [MultiTapeMachine.Config.receive]
+        dsimp only
+        rw [show (rawUnivWrap M cfgM queried ans ap).receive () (RawUnivState.sim m M next true)
+            (h () ((rawUnivWrap M cfgM queried ans ap).channels ()).queryBuffer) =
+            rawUnivWrap M (cfgM.receive () next (h () (cfgM.channels ()).queryBuffer))
+              true (h () (cfgM.channels ()).queryBuffer) 0 from
+          MultiTapeMachine.Config.ext
+            (by simp [rawUnivWrap, MultiTapeMachine.Config.receive, Cfg.mapState])
+            (funext fun ⟨⟩ => rfl)]
+        exact ih _ true (h () (cfgM.channels ()).queryBuffer) 0
+          (fun _ => by simp [MultiTapeMachine.Config.receive]) (fun h => by simp at h)
 
 /-- **Non-vacuity of `IsRawLinearUniversal`:** there exists a `1`-work-tape single-oracle
 `Turing.MultiTapeMachine` (with infinite state space, as permitted by `IsRawLinearUniversal`)
@@ -689,131 +737,43 @@ same raw unshifted oracle `descOracle (eM ++ w)`. -/
 theorem exists_isRawLinearUniversal :
     ∃ (State : Type) (U : MultiTapeMachine 1 Bool State Unit Id), IsRawLinearUniversal U := by
   classical
-  have : Countable (Σ m : ℕ, MultiTapeMachine 1 Bool (Fin m) Unit Id) := inferInstance
   obtain ⟨enc, henc⟩ := Countable.exists_injective_nat
     (Σ m : ℕ, MultiTapeMachine 1 Bool (Fin m) Unit Id)
-  let dec : ℕ → Option (Σ m : ℕ, MultiTapeMachine 1 Bool (Fin m) Unit Id) :=
-    fun n => if h : ∃ x, enc x = n then some (Classical.choose h) else none
-  have hdec : ∀ x, dec (enc x) = some x := fun x => by
-    have hex : ∃ y, enc y = enc x := ⟨x, rfl⟩
-    simp only [dec, hex, ↓reduceDIte, Option.some.injEq]
-    exact henc (Classical.choose_spec hex)
+  let dec := Function.extend enc some (fun _ => none)
   refine ⟨RawUnivState, rawUnivMachine dec, fun QM _ _ M => ?_⟩
-  let e : QM ≃ Fin (Fintype.card QM) := Fintype.equivFin QM
+  let e := Fintype.equivFin QM
   let M' : MultiTapeMachine 1 Bool (Fin (Fintype.card QM)) Unit Id :=
-    { initial := e M.initial
-      tr := fun q inSym workSyms ansSym =>
-        (M.tr (e.symm q) inSym workSyms ansSym).mapState e }
+    ⟨e M.initial, fun q i w a => (M.tr (e.symm q) i w a).mapState e⟩
   let code := enc ⟨Fintype.card QM, M'⟩
   let eM := List.replicate code true ++ [false]
   let P := rawUnivPrefixSteps code + (code.bits.length + 2)
   refine ⟨eM, P + 1, by omega, fun w i T out hM => ?_⟩
-  have hmap_iter : ∀ n,
-      (stepOracle M' (fun _ => descOracle (eM ++ w)))^[n] (M'.initialConfig (encNat i)) =
-        ((stepOracle M (fun _ => descOracle (eM ++ w)))^[n] (M.initialConfig (encNat i))).mapState
-          e := by
-    intro n
-    induction n with
-    | zero =>
-      refine MultiTapeMachine.Config.ext ?_ rfl
-      simp [MultiTapeMachine.initialConfig, MultiTapeMachine.Config.mapState, Cfg.init,
-        Cfg.mapState, M']
-    | succ n ih =>
-      rw [Function.iterate_succ_apply', Function.iterate_succ_apply', ih]
-      set cfg := (stepOracle M (fun _ => descOracle (eM ++ w)))^[n] (M.initialConfig (encNat i))
-      cases hs : cfg.tapes.state with
-      | none => simp [stepOracle, MultiTapeMachine.Config.mapState, Cfg.mapState, hs]
-      | some q =>
-        have hst : (cfg.mapState e).tapes.state = some (e q) := by
-          simp [MultiTapeMachine.Config.mapState, Cfg.mapState, hs]
-        have hin : (cfg.mapState e).tapes.inputSymbol = cfg.tapes.inputSymbol := rfl
-        have hwk : (cfg.mapState e).tapes.workTapeSymbols = cfg.tapes.workTapeSymbols := rfl
-        have han : (cfg.mapState e).answerSymbols = cfg.answerSymbols := rfl
-        rw [stepOracle, stepOracle, hst, hs]
-        simp only [M', Equiv.symm_apply_apply, hin, hwk, han]
-        cases htr : M.tr q cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols cfg.answerSymbols with
-        | step act qSym aMove =>
-          simpa [MultiTapeMachine.Action.mapState] using
-            MultiTapeMachine.Config.mapState_step e cfg act qSym aMove
-        | query o next =>
-          exact MultiTapeMachine.Config.mapState_receive e cfg o next
-            (descOracle (eM ++ w) (cfg.channels o).queryBuffer)
-  have hM' : HaltsWithWithin M' (fun _ => descOracle (eM ++ w)) i out T := by
-    have heq : runOracle M' (fun _ => descOracle (eM ++ w)) (encNat i) T =
-        (runOracle M (fun _ => descOracle (eM ++ w)) (encNat i) T).mapState e := hmap_iter T
-    refine ⟨?_, ?_⟩
-    · rw [heq, MultiTapeMachine.Config.mapState_tapes_state, hM.1]; rfl
-    · rw [heq, MultiTapeMachine.Config.mapState_tapes_output, hM.2]
-  have heM_eq : eM ++ w = List.replicate code true ++ false :: w := by
-    simp [eM]
   obtain ⟨ans₀, ap₀, hpref⟩ := rawUniv_readPrefix dec w (encNat i) code le_rfl
-  rw [← heM_eq] at hpref
-  have hget_false : (eM ++ w)[code]? = some false := by
-    rw [heM_eq, List.getElem?_append_right (by simp)]
-    simp
-  have hP :
-      runOracle (rawUnivMachine dec) (fun _ => descOracle (eM ++ w)) (encNat i) P =
-        { tapes := (M'.initialConfig (encNat i)).tapes.mapState
-            (Option.map (RawUnivState.sim (Fintype.card QM) M' · false))
-          channels := fun _ => ⟨[], [false], 0⟩ } := by
-    have hsend :
-        (stepOracle (rawUnivMachine dec) (fun _ => descOracle (eM ++ w)))^[code.bits.length]
-            { tapes := Cfg.init (RawUnivState.send code code.bits) (encNat i)
-              channels := fun _ => ⟨[], ans₀, ap₀⟩ } =
-          { tapes := (Cfg.init (RawUnivState.send code code.bits) (encNat i)).withState
-              (some (.send code []))
-            channels := fun _ => ⟨code.bits, ans₀, ap₀⟩ } := by
-      simpa [Cfg.withState, Cfg.init] using
-        rawUniv_send_loop dec (fun _ => descOracle (eM ++ w))
-          (Cfg.init (RawUnivState.send code code.bits) (encNat i)) code [] code.bits ans₀ ap₀
-    rw [runOracle, show P = rawUnivPrefixSteps code + (code.bits.length + 2) from rfl,
+  rw [show List.replicate code true ++ false :: w = eM ++ w by simp [eM]] at hpref
+  have hP : runOracle (rawUnivMachine dec) (fun _ => descOracle (eM ++ w)) (encNat i) P =
+      rawUnivWrap M' (M'.initialConfig (encNat i)) false [false] 0 := by
+    rw [runOracle, show P = rawUnivPrefixSteps code + (code.bits.length + 1 + 1) from rfl,
       Nat.add_comm (rawUnivPrefixSteps code), Function.iterate_add_apply, ← runOracle, hpref,
-      Nat.add_comm code.bits.length 2, Function.iterate_add_apply, hsend,
-      Function.iterate_succ_apply, Function.iterate_one]
-    have hq :
-        stepOracle (rawUnivMachine dec) (fun _ => descOracle (eM ++ w))
-            { tapes := (Cfg.init (RawUnivState.send code code.bits) (encNat i)).withState
-                (some (.send code []))
-              channels := fun _ => ⟨code.bits, ans₀, ap₀⟩ } =
-          { tapes := (Cfg.init (RawUnivState.send code code.bits) (encNat i)).withState
-              (some (.inspect code))
-            channels := fun _ => ⟨[], [false], 0⟩ } := by
-      simp only [stepOracle, Cfg.withState_state, rawUnivMachine, MultiTapeMachine.Config.receive,
-        descOracle, ofBits_bits, hget_false, Option.toList_some]
-      exact MultiTapeMachine.Config.ext (by simp [Cfg.withState]) (funext fun u => by cases u; rfl)
-    rw [hq]
-    simp only [stepOracle, Cfg.withState_state, rawUnivMachine,
+      Function.iterate_succ_apply', rawUniv_queryAt dec (b := false) (by simp [eM]) ans₀ ap₀]
+    simp only [stepOracle, Cfg.withState_state, rawUnivMachine, MultiTapeMachine.Config.step,
       MultiTapeMachine.Config.answerSymbols, MultiTapeMachine.Channel.answerSymbol,
       le_refl, ↓reduceIte, Int.toNat_zero, List.getElem?_cons_zero,
-      show dec code = some ⟨Fintype.card QM, M'⟩ from hdec _,
-      MultiTapeMachine.Config.step]
-    refine MultiTapeMachine.Config.ext ?_ (funext fun _ => by simp)
-    simp [Turing.Action.apply_idle, Cfg.withState, Cfg.init, Cfg.mapState,
-      MultiTapeMachine.initialConfig]
-  obtain ⟨queried', ans', ap', hlock⟩ :=
-    rawUniv_sim_lockstep dec (fun _ => descOracle (eM ++ w)) M' (M'.initialConfig (encNat i))
-      false [false] 0 (fun h => by simp at h) (fun _ => rfl) T
-  have hPT :
-      HaltsWithWithin (rawUnivMachine dec) (fun _ => descOracle (eM ++ w)) i out (P + T) := by
-    have hrun :
-        runOracle (rawUnivMachine dec) (fun _ => descOracle (eM ++ w)) (encNat i) (P + T) =
-          { tapes := (runOracle M' (fun _ => descOracle (eM ++ w)) (encNat i) T).tapes.mapState
-              (Option.map (RawUnivState.sim (Fintype.card QM) M' · queried'))
-            channels := fun _ =>
-              ⟨((runOracle M' (fun _ => descOracle (eM ++ w)) (encNat i) T).channels
-                  ()).queryBuffer,
-                ans', ap'⟩ } := by
-      rw [runOracle, Nat.add_comm P T, Function.iterate_add_apply, ← runOracle, hP]
-      simpa [runOracle, MultiTapeMachine.initialConfig] using hlock
-    refine ⟨?_, ?_⟩
-    · rw [hrun]; simp only [Cfg.mapState, hM'.1, Option.map_none]
-    · rw [hrun]; exact hM'.2
-  have hle : P + T ≤ (P + 1) * T + (P + 1) := by
-    have : T ≤ (P + 1) * T := Nat.le_mul_of_pos_left T (Nat.succ_pos P)
-    omega
-  exact hPT.mono hle
+      show dec code = some ⟨Fintype.card QM, M'⟩ from henc.extend_apply some _ _]
+    exact MultiTapeMachine.Config.ext
+      (by simp [rawUnivWrap, Turing.Action.apply_idle, Cfg.withState, Cfg.init, Cfg.mapState,
+        MultiTapeMachine.initialConfig])
+      (funext fun _ => by simp [rawUnivWrap, MultiTapeMachine.initialConfig])
+  obtain ⟨_, _, _, hlock⟩ := rawUniv_sim_lockstep dec (fun _ => descOracle (eM ++ w)) M'
+    (M'.initialConfig (encNat i)) false [false] 0 (fun h => by simp at h) (fun _ => rfl) T
+  refine HaltsWithWithin.mono (t := P + T) (by nlinarith) ?_
+  dsimp only [HaltsWithWithin]
+  rw [runOracle, Nat.add_comm P T, Function.iterate_add_apply, ← runOracle, hP, hlock, ← runOracle,
+    runOracle_mapState e M (fun _ => descOracle (eM ++ w)) (encNat i) T]
+  exact ⟨by simp only [rawUnivWrap, Cfg.mapState, MultiTapeMachine.Config.mapState_tapes_state,
+      hM.1, Option.map_none],
+    by simp only [rawUnivWrap, Cfg.mapState, MultiTapeMachine.Config.mapState_tapes_output, hM.2]⟩
 
-/-! ### `MKTP` instances, encoding, language, and boundary checks -/
+/-! ### `MKTP` instances, encoding, language, and theorems -/
 
 /-- An instance `(word, threshold)` of the Minimum `KT`-Complexity Problem (`MKTP`). -/
 structure Instance where
@@ -831,7 +791,7 @@ enc_structure enc : Instance where
 
 /-- Decision language for `MKTP_U`: `(x, s) ∈ language U` iff
 `1 ≤ |x| ∧ 1 ≤ s ≤ |x| ∧ ktComplexity U x ≤ s`. -/
-def language {k : ℕ} {State : Type}
+@[expose] def language {k : ℕ} {State : Type}
     (U : MultiTapeMachine k Bool State Unit Id) : Set Instance :=
   { inst | 1 ≤ inst.word.length ∧ 1 ≤ inst.threshold ∧ inst.threshold ≤ inst.word.length ∧
       ktComplexity U inst.word ≤ (inst.threshold : ℕ∞) }
@@ -843,6 +803,65 @@ theorem mem_language_iff {k : ℕ} {State : Type}
       1 ≤ inst.word.length ∧ 1 ≤ inst.threshold ∧ inst.threshold ≤ inst.word.length ∧
       ktComplexity U inst.word ≤ (inst.threshold : ℕ∞) :=
   Iff.rfl
+
+/-- `MKTP.language U` is monotone in the threshold up to `|x|`. -/
+theorem mem_language_mono {k : ℕ} {State : Type}
+    (U : MultiTapeMachine k Bool State Unit Id) {x : List Bool} {s s' : ℕ}
+    (hmem : (⟨x, s⟩ : Instance) ∈ language U) (hs : s ≤ s') (hle : s' ≤ x.length) :
+    (⟨x, s'⟩ : Instance) ∈ language U := by
+  rw [mem_language_iff] at hmem ⊢
+  exact ⟨hmem.1, hmem.2.1.trans hs, hle, hmem.2.2.2.trans (Nat.cast_le.mpr hs)⟩
+
+/-- **Counting bound for `MKTP.language`:** at most `2 ^ (s + 1) - 1` binary strings of length `n`
+satisfy `⟨x, s⟩ ∈ language U`. -/
+theorem encard_setOf_length_eq_mem_language_le {k : ℕ} {State : Type}
+    (U : MultiTapeMachine k Bool State Unit Id) (n s : ℕ) :
+    {x : List Bool | x.length = n ∧ (⟨x, s⟩ : Instance) ∈ language U}.encard ≤
+      ((2 ^ (s + 1) - 1 : ℕ) : ℕ∞) := by
+  refine (Set.encard_le_encard ?_).trans (encard_setOf_length_eq_ktComplexity_le_le U n s)
+  exact fun _ ⟨hlen, hmem⟩ => ⟨hlen, hmem.2.2.2⟩
+
+/-- **Incompressibility for `MKTP.language`:** for every deterministic oracle machine `U`,
+length `n`, and threshold `s < n`, there exists a string `x` of length `n` with
+`⟨x, s⟩ ∉ language U`. -/
+theorem exists_not_mem_language {k : ℕ} {State : Type}
+    (U : MultiTapeMachine k Bool State Unit Id) {n s : ℕ} (hs : s < n) :
+    ∃ x : List Bool, x.length = n ∧ (⟨x, s⟩ : Instance) ∉ language U := by
+  obtain ⟨x, hx_len, hx_kt⟩ := exists_length_eq_le_ktComplexity U n
+  refine ⟨x, hx_len, fun hmem => ?_⟩
+  have hle : (n : ℕ∞) ≤ (s : ℕ∞) := hx_kt.trans hmem.2.2.2
+  have : n ≤ s := by exact_mod_cast hle
+  omega
+
+/-- **`MKTP.language directCopyMachine = ∅`:** every `directCopyMachine` run needs at least `2`
+steps and a description of length `≥ |x|` to reproduce `x` (`|x| ≥ 1`), so `KT(x) ≥ |x| + 2 > |x|`
+and no instance satisfies `threshold ≤ |x|`. -/
+theorem language_directCopyMachine_eq_empty : language directCopyMachine = ∅ := by
+  ext ⟨x, s⟩
+  simp only [Set.mem_empty_iff_false, iff_false, mem_language_iff]
+  rintro ⟨hx, _, hs_le, hkt⟩
+  obtain ⟨d, t, hdt, hrun⟩ := (ktComplexity_le_natCast_iff directCopyMachine x s).mp hkt
+  have hlast := hrun (x.length - 1) (Nat.sub_le _ _)
+  have ht_ge : (encNat (x.length - 1)).length + 2 ≤ t := by
+    by_contra hlt
+    push Not at hlt
+    rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hlt) with hscan_lt | rfl
+    · have hst := congrArg (·.tapes.state)
+        (directCopyMachine_scan d (encNat (x.length - 1)) t (by omega))
+      exact Option.some_ne_none _ (hst.symm.trans hlast.1)
+    · have hst := congrArg (·.tapes.state) (directCopyMachine_run d (x.length - 1)).1
+      exact Option.some_ne_none _ (hst.symm.trans hlast.1)
+  have hsame := runOracle_mono_halted directCopyMachine (fun _ => descOracle d) ht_ge
+    (directCopyMachine_run d (x.length - 1)).2.1 (directCopyMachine_run d (x.length - 1)).2.2
+  have hout : (d[x.length - 1]?).toList = (x[x.length - 1]?).toList :=
+    hsame.2.symm.trans hlast.2
+  have hx_some : x[x.length - 1]? = some (x[x.length - 1]'(by omega)) :=
+    List.getElem?_eq_getElem (by omega)
+  have hd_len : x.length ≤ d.length := by
+    by_contra hd_lt
+    rw [List.getElem?_eq_none (by omega), hx_some] at hout
+    cases hout
+  omega
 
 /-! ### Non-vacuity and boundary witnesses for `MKTP.language` -/
 

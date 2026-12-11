@@ -9,9 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Kolmogorov.KtNonBlackBox.Reconstruction
-public import CslibFrontier.Computability.Kolmogorov.KtNonBlackBox.TrinomialRothRuckenstein
-public import CslibFrontier.Foundations.Combinatorics.Design.ReedSolomon
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
+import CslibFrontier.Computability.Kolmogorov.KtNonBlackBox.TrinomialRothRuckenstein
+import CslibFrontier.Foundations.Combinatorics.Design.ReedSolomon
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Prime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
@@ -47,6 +46,7 @@ genuinely compressing `PolyTimeNWScheme`:
   `Cslib.Kolmogorov.KtNonBlackBox.sudanHadamardNWScheme_ℓ_le`,
   `Cslib.Kolmogorov.KtNonBlackBox.sudanHadamardNWScheme_L_le`,
   `Cslib.Kolmogorov.KtNonBlackBox.sudanHadamardNWScheme_msgLen_ge`,
+  `Cslib.Kolmogorov.KtNonBlackBox.sudanHadamardNWScheme_msgLen_le`,
   `Cslib.Kolmogorov.KtNonBlackBox.listDecodes_sudanHadamardNWScheme`:
   explicit parameter bounds and list-decoding guarantee for `sudanHadamardNWScheme`.
 -/
@@ -171,19 +171,18 @@ theorem orderEmbOfFin_concreteDesign_block {n q : ℕ} (hq : q.Prime) (hnq : n �
     Finset.orderEmbOfFin_unique' ((concreteDesign n q hq hnq).card_block i) hmem
   exact (congrArg (fun f => f x) horder).symm
 
+private theorem finProdFinEquiv_symm_cast_sq {q : ℕ} (i : Fin (q ^ 2)) :
+    (finProdFinEquiv.symm (Fin.cast (sq q) i)).1.val = i.val / q ∧
+    (finProdFinEquiv.symm (Fin.cast (sq q) i)).2.val = i.val % q :=
+  ⟨rfl, rfl⟩
+
 /-- Exact list characterization of `Design.restrict` on `BitString.ofList (n * q) zBits`. -/
 theorem concreteDesign_restrict_getD {n q : ℕ} (hq : q.Prime) (hnq : n ≤ q)
     (zBits : List Bool) (i : Fin (q ^ 2)) (j : Fin n) :
     (concreteDesign n q hq hnq).restrict i (BitString.ofList (n * q) zBits) j =
       zBits.getD (j.val * q + (i.val / q + (i.val % q) * j.val) % q) false := by
   simp only [Design.restrict, Function.comp_apply, orderEmbOfFin_concreteDesign_block]
-  have hdivi : (finProdFinEquiv.symm (Fin.cast (sq q) i)).1.val = i.val / q := by
-    simp only [finProdFinEquiv, Fin.divNat]
-    rfl
-  have hmodi : (finProdFinEquiv.symm (Fin.cast (sq q) i)).2.val = i.val % q := by
-    simp only [finProdFinEquiv, Fin.modNat]
-    rfl
-  rw [hdivi, hmodi]
+  rw [(finProdFinEquiv_symm_cast_sq i).1, (finProdFinEquiv_symm_cast_sq i).2]
   simp only [BitString.ofList, rsPoint, finProdFinEquiv, Equiv.coe_fn_mk, Fin.val_mk,
     List.getD_eq_getElem?_getD, Nat.add_comm, Nat.mul_comm]
 
@@ -261,61 +260,29 @@ theorem computableInPolyTime_allOverlapCoords_concreteDesign {n q : ℕ → ℕ}
             ⟨rp.2, h⟩
         else [])
       (encProd encUnary encUnary) encOverlapCoords := by
-  have hr := fst encUnary encUnary
-  have hp := snd encUnary encUnary
-  have hm : ComputableInPolyTime (fun rp : ℕ × ℕ => q rp.1 ^ 2)
-      (encProd encUnary encUnary) encUnary :=
-    (unary_mul.comp ((hq.comp hr).prod (hq.comp hr))).of_enc_eq fun rp => by
-      simp only [encUnary_apply, Function.comp_apply, sq]
-  have hq_rp := hq.comp hr
-  have hn_rp := hn.comp hr
-  have hcond := unary_lt.comp (hp.prod hm)
-  have hmap : ComputableInPolyTime
+  have hfull : ComputableInPolyTime
       (fun rp : ℕ × ℕ =>
-        (List.range rp.2).map fun j =>
-          (List.range (n rp.1)).filter fun x =>
-            decide (((rp.2 / q rp.1) + (rp.2 % q rp.1) * x) % q rp.1 =
-              ((j / q rp.1) + (j % q rp.1) * x) % q rp.1))
-      (encProd encUnary encUnary) (encList (encList encUnary)) := by
-    refine mapWithInput (unary_range' hp) ?_
-    have hq' := hq_rp.comp (fst (encProd encUnary encUnary) encUnary)
-    have hn' := hn_rp.comp (fst (encProd encUnary encUnary) encUnary)
-    have hp' := hp.comp (fst (encProd encUnary encUnary) encUnary)
-    have hj' := snd (encProd encUnary encUnary) encUnary
-    refine filterWithInput (unary_range' hn') ?_
-    have hq'' := hq'.comp (fst _ encUnary)
-    have hp'' := hp'.comp (fst _ encUnary)
-    have hj'' := hj'.comp (fst _ encUnary)
-    have hx'' := snd (encProd (encProd encUnary encUnary) encUnary) encUnary
-    have lhs := unary_mod.comp ((unary_add.comp ((unary_div.comp (hp''.prod hq'')).prod
-      (unary_mul.comp ((unary_mod.comp (hp''.prod hq'')).prod hx'')))).prod hq'')
-    have rhs := unary_mod.comp ((unary_add.comp ((unary_div.comp (hj''.prod hq'')).prod
-      (unary_mul.comp ((unary_mod.comp (hj''.prod hq'')).prod hx'')))).prod hq'')
-    exact unary_decide_eq lhs rhs
-  refine (ite' hcond hmap (const (encOut := encList (encList encUnary)) [])).of_enc_eq fun rp => ?_
-  rcases rp with ⟨r, p⟩
-  dsimp only [Function.comp_apply]
+        if decide (rp.2 < q rp.1 ^ 2) then
+          (List.range rp.2).map fun j =>
+            (List.range (n rp.1)).filter fun x =>
+              decide (((rp.2 / q rp.1) + (rp.2 % q rp.1) * x) % q rp.1 =
+                ((j / q rp.1) + (j % q rp.1) * x) % q rp.1)
+        else [])
+      (encProd encUnary encUnary) encOverlapCoords := by
+    polytime
+  refine hfull.of_enc_eq fun ⟨r, p⟩ => ?_
   by_cases hlt : p < q r ^ 2
-  · have hcond_eq : decide (p < q r ^ 2) = true := decide_eq_true hlt
-    simp only [hcond_eq, ↓reduceIte]
-    rw [dite_eq_left hlt]
-    refine congrArg (encList (encList encUnary)) ?_
-    refine List.ext_getElem (by simp [allOverlapCoords]) fun j hj₁ hj₂ => ?_
-    have hj_lt : j < p := by simpa [allOverlapCoords] using hj₁
+  · simp only [hlt, decide_true, ↓reduceIte, ↓reduceDIte]
+    refine congrArg encOverlapCoords
+      (List.ext_getElem (by simp [allOverlapCoords]) fun j hj _ => ?_)
+    have hj_lt : j < p := by simpa [allOverlapCoords] using hj
     simp only [allOverlapCoords, List.getElem_map, List.getElem_finRange, List.getElem_range]
     change overlapCoords (concreteDesign (n r) (q r) (hq_prime r) (hnq r))
         ⟨p, hlt⟩ ⟨j, hj_lt⟩ = _
     rw [overlapCoords_concreteDesign_eq (hq_prime r) (hnq r) ⟨p, hlt⟩ ⟨j, hj_lt⟩]
     refine List.filter_congr fun x _ => ?_
-    have hfin_div (k : Fin (q r ^ 2)) :
-        (finProdFinEquiv.symm (Fin.cast (sq (q r)) k)).1.val = k.val / q r := by
-      simp only [finProdFinEquiv, Fin.divNat]
-      rfl
-    have hfin_mod (k : Fin (q r ^ 2)) :
-        (finProdFinEquiv.symm (Fin.cast (sq (q r)) k)).2.val = k.val % q r := by
-      simp only [finProdFinEquiv, Fin.modNat]
-      rfl
-    simp only [hfin_div, hfin_mod, Fin.val_castLE]
+    simp only [(finProdFinEquiv_symm_cast_sq _).1, (finProdFinEquiv_symm_cast_sq _).2,
+      Fin.val_castLE]
   · simp [hlt]
 
 /-! ### Concrete compressing Sudan + Roth–Ruckenstein `PolyTimeNWScheme` -/
@@ -510,34 +477,34 @@ private theorem schemeN_le_schemeQ (r : ℕ) : schemeN r ≤ schemeQ r := by
   have hle : schemeN r ≤ 144 + 60 * Nat.clog 2 (r + 2000) := schemeN_le_linear_clog r
   omega
 
+@[fun_prop]
 private theorem computableInPolyTime_schemeQ :
     ComputableInPolyTime schemeQ encUnary encUnary :=
   unary_bertrandPrime (by polytime)
 
+@[fun_prop]
 private theorem computableInPolyTime_schemeM :
     ComputableInPolyTime schemeM encUnary encUnary := by
-  have hQ := computableInPolyTime_schemeQ
   polytime [schemeM]
 
+@[fun_prop]
 private theorem computableInPolyTime_schemeDecM :
     ComputableInPolyTime schemeDecM encUnary encUnary := by
-  have hM := computableInPolyTime_schemeM
   polytime [schemeDecM]
 
+@[fun_prop]
 private theorem computableInPolyTime_schemeKrs :
     ComputableInPolyTime schemeKrs encUnary encUnary := by
-  have hM := computableInPolyTime_schemeM
   polytime [schemeKrs]
 
+@[fun_prop]
 private theorem computableInPolyTime_schemeL :
     ComputableInPolyTime schemeL encUnary encUnary := by
-  have hD := computableInPolyTime_schemeDecM
   polytime [schemeL]
 
+@[fun_prop]
 private theorem computableInPolyTime_schemeTargetQ :
     ComputableInPolyTime schemeTargetQ encUnary encUnary := by
-  have hK := computableInPolyTime_schemeKrs
-  have hD := computableInPolyTime_schemeDecM
   polytime [schemeTargetQ]
 
 private theorem computableInPolyTime_findTrinomialPair :
@@ -565,64 +532,46 @@ private theorem computableInPolyTime_findTrinomialPair :
       enc_len)).1
   exact hfold.of_enc_eq fun _ => rfl
 
+@[fun_prop]
 private theorem computableInPolyTime_schemeRtr :
     ComputableInPolyTime schemeRtr encUnary encUnary := by
-  have hQ := computableInPolyTime_schemeTargetQ
   have hF := computableInPolyTime_findTrinomialPair
   polytime [schemeRtr]
 
+@[fun_prop]
 private theorem computableInPolyTime_schemeW :
     ComputableInPolyTime schemeW encUnary encUnary := by
-  have hR := computableInPolyTime_schemeRtr
   have h : ComputableInPolyTime (fun r => 2 * schemeRtr r) encUnary encUnary := by polytime
   exact h.of_enc_eq fun r => by simp only [encUnary_apply, schemeW, schemeRtr_eq]
 
+@[fun_prop]
 private theorem computableInPolyTime_schemeN :
     ComputableInPolyTime schemeN encUnary encUnary := by
-  have hW := computableInPolyTime_schemeW
   have h : ComputableInPolyTime (fun r => 2 * schemeW r) encUnary encUnary := by polytime
   exact h.of_enc_eq fun _ => rfl
 
+@[fun_prop]
 private theorem computableInPolyTime_schemeMsgLen :
     ComputableInPolyTime schemeMsgLen encUnary encUnary := by
-  have hK := computableInPolyTime_schemeKrs
-  have hW := computableInPolyTime_schemeW
   have h : ComputableInPolyTime (fun r => schemeKrs r * schemeW r) encUnary encUnary := by polytime
   exact h.of_enc_eq fun _ => rfl
 
+@[fun_prop]
 private theorem computableInPolyTime_schemeEll :
     ComputableInPolyTime schemeEll encUnary encUnary := by
-  have hN := computableInPolyTime_schemeN
-  have hQ := computableInPolyTime_schemeQ
   polytime [schemeEll]
 
 private theorem computableInPolyTime_two_pow_schemeW :
     ComputableInPolyTime (fun r => 2 ^ schemeW r) encUnary encUnary := by
-  have hQ := computableInPolyTime_schemeTargetQ
   refine binary_to_unary_bounded (binary_two_pow.comp computableInPolyTime_schemeW)
     (by polytime : ComputableInPolyTime (fun r => schemeTargetQ r ^ 3) encUnary encUnary)
     (fun r => (two_pow_schemeW_lt_targetQ_cube r).le)
 
 private theorem computableInPolyTime_two_pow_schemeN :
     ComputableInPolyTime (fun r => 2 ^ schemeN r) encUnary encUnary := by
-  have hQ := computableInPolyTime_schemeTargetQ
   refine binary_to_unary_bounded (binary_two_pow.comp computableInPolyTime_schemeN)
     (by polytime : ComputableInPolyTime (fun r => schemeTargetQ r ^ 6) encUnary encUnary)
     (fun r => (two_pow_schemeN_lt_targetQ_pow_six r).le)
-
-private theorem list_ofFn_ofList_eq_take_append (m : ℕ) (l : List Bool) :
-    List.ofFn (BitString.ofList m l) = (l ++ List.replicate m false).take m := by
-  refine List.ext_getElem (by simp) fun i hi _ => ?_
-  have him : i < m := by simpa using hi
-  simp only [List.getElem_ofFn, BitString.ofList, List.getElem_take, List.getD_eq_getElem?_getD]
-  by_cases hlt : i < l.length
-  · rw [List.getElem_append_left hlt, List.getElem?_eq_getElem hlt, Option.getD_some]
-  · rw [List.getElem_append_right (Nat.le_of_not_lt hlt), List.getElem_replicate,
-      List.getElem?_eq_none (Nat.le_of_not_lt hlt), Option.getD_none]
-
-private theorem list_ofFn_getD_eq_take_append (m : ℕ) (l : List Bool) :
-    List.ofFn (fun i : Fin m => l.getD i.val false) = (l ++ List.replicate m false).take m :=
-  list_ofFn_ofList_eq_take_append m l
 
 private def zRowWord (r : ℕ) (zBits : List Bool) (i : ℕ) : List Bool :=
   let q := schemeQ r
@@ -655,40 +604,13 @@ private theorem computableInPolyTime_zRowWord :
     ComputableInPolyTime (fun p : (ℕ × List Bool) × ℕ => zRowWord p.1.1 p.1.2 p.2)
       (encProd (encProd encUnary encBits) encUnary) encBits := by
   let encP := encProd (encProd encUnary encBits) encUnary
-  have hr : ComputableInPolyTime (fun p : (ℕ × List Bool) × ℕ => p.1.1) encP encUnary :=
-    (fst encUnary encBits).comp (fst (encProd encUnary encBits) encUnary)
-  have hz : ComputableInPolyTime (fun p : (ℕ × List Bool) × ℕ => p.1.2) encP encBits :=
-    (snd encUnary encBits).comp (fst (encProd encUnary encBits) encUnary)
-  have hi : ComputableInPolyTime (fun p : (ℕ × List Bool) × ℕ => p.2) encP encUnary :=
-    snd (encProd encUnary encBits) encUnary
-  have hQ := computableInPolyTime_schemeQ.comp hr
-  have hN := computableInPolyTime_schemeN.comp hr
-  have hmap :
-      ComputableInPolyTime (fun p : (ℕ × List Bool) × ℕ => zRowWord p.1.1 p.1.2 p.2)
-        encP (encList encBool) := by
-    have hbody : ComputableInPolyTime
-        (fun x : ((ℕ × List Bool) × ℕ) × ℕ =>
-          x.1.1.2.getD
-            (x.2 * schemeQ x.1.1.1 +
-              (x.1.2 / schemeQ x.1.1.1 + x.1.2 % schemeQ x.1.1.1 * x.2) % schemeQ x.1.1.1)
-            false)
-        (encProd encP encUnary) encBool := by
-      have hz' := hz.comp (fst encP encUnary)
-      have hq' := hQ.comp (fst encP encUnary)
-      have hi' := hi.comp (fst encP encUnary)
-      have hj' := snd encP encUnary
-      have hidx :=
-        unary_add.comp ((unary_mul.comp (hj'.prod hq')).prod
-          (unary_mod.comp ((unary_add.comp ((unary_div.comp (hi'.prod hq')).prod
-            (unary_mul.comp ((unary_mod.comp (hi'.prod hq')).prod hj')))).prod hq')))
-      exact (bitsGetDWithInput hz' hidx false).of_enc_eq fun x => by
-        dsimp only [Function.comp_apply]
-    exact (mapWithInput (f := fun p j => p.1.2.getD
-      (j * schemeQ p.1.1 + (p.2 / schemeQ p.1.1 + p.2 % schemeQ p.1.1 * j) % schemeQ p.1.1) false)
-      (unary_range' (hN.of_enc_eq fun _ => by dsimp only [Function.comp_apply]))
-      hbody).of_enc_eq fun _ => by
-        dsimp only [Function.comp_apply, zRowWord]
-  exact (listToBits.comp hmap).of_enc_eq fun _ => by dsimp only [Function.comp_apply]
+  have hbody : ComputableInPolyTime
+      (fun x : ((ℕ × List Bool) × ℕ) × ℕ =>
+        x.1.1.2.getD (x.2 * schemeQ x.1.1.1 +
+          (x.1.2 / schemeQ x.1.1.1 + x.1.2 % schemeQ x.1.1.1 * x.2) % schemeQ x.1.1.1) false)
+      (encProd encP encUnary) encBool :=
+    bitsGetDWithInput (by polytime) (by polytime) false
+  exact (mapToBitsWithInput (by polytime) hbody).of_enc_eq fun _ => rfl
 
 private theorem sudanHadamard_polyTime_decode :
     ComputableInPolyTime
@@ -703,33 +625,49 @@ private theorem sudanHadamard_polyTime_decode :
         else [])
       (encProd encUnary (encProd encBits encUnary)) encBits := by
   let encIn := encProd encUnary (encProd encBits encUnary)
-  have hr := fst encUnary (encProd encBits encUnary)
-  have ht := (fst encBits encUnary).comp (snd encUnary (encProd encBits encUnary))
-  have hk := (snd encBits encUnary).comp (snd encUnary (encProd encBits encUnary))
-  have hR := computableInPolyTime_schemeRtr.comp hr
-  have h2W := computableInPolyTime_two_pow_schemeW.comp hr
-  have h2N := computableInPolyTime_two_pow_schemeN.comp hr
-  have hK := computableInPolyTime_schemeKrs.comp hr
-  have hD := computableInPolyTime_schemeDecM.comp hr
-  have hL := computableInPolyTime_schemeL.comp hr
-  have hMsg := computableInPolyTime_schemeMsgLen.comp hr
-  have htbl := bitsTakeWithInput (bitsAppend ht ((bitsReplicate false).comp h2N)) h2N
-  have hdec := computableInPolyTime_rsHadamardDecodeWord hR h2W hK hD htbl hk
-    (fun rtk => ⟨schemeT rtk.1, schemeRtr_eq rtk.1, rfl⟩)
-  have hfull := ite' (unary_lt.comp (hk.prod hL))
-    (bitsTakeWithInput (bitsAppend hdec ((bitsReplicate false).comp hMsg)) hMsg)
-    (const ([] : List Bool))
+  have h2W : ComputableInPolyTime (fun rtk : ℕ × List Bool × ℕ => 2 ^ schemeW rtk.1)
+      encIn encUnary := computableInPolyTime_two_pow_schemeW.comp (by polytime)
+  have h2N : ComputableInPolyTime (fun rtk : ℕ × List Bool × ℕ => 2 ^ schemeN rtk.1)
+      encIn encUnary := computableInPolyTime_two_pow_schemeN.comp (by polytime)
+  have htbl : ComputableInPolyTime
+      (fun rtk : ℕ × List Bool × ℕ =>
+        (rtk.2.1 ++ List.replicate (2 ^ schemeN rtk.1) false).take (2 ^ schemeN rtk.1))
+      encIn encBits :=
+    bitsTakeWithInput (bitsAppend (by polytime) ((bitsReplicate false).comp' h2N)) h2N
+  let fDec : ℕ × List Bool × ℕ → List Bool := fun rtk =>
+    rsHadamardDecodeWord (schemeRtr rtk.1) (2 ^ schemeW rtk.1) (schemeKrs rtk.1)
+      (schemeDecM rtk.1)
+      ((rtk.2.1 ++ List.replicate (2 ^ schemeN rtk.1) false).take (2 ^ schemeN rtk.1))
+      rtk.2.2
+  have hdec : ComputableInPolyTime fDec encIn encBits :=
+    computableInPolyTime_rsHadamardDecodeWord (by polytime) h2W (by polytime) (by polytime) htbl
+      (by polytime) (fun rtk => ⟨schemeT rtk.1, schemeRtr_eq rtk.1, rfl⟩)
+  have hmsg : ComputableInPolyTime (fun rtk : ℕ × List Bool × ℕ => schemeMsgLen rtk.1)
+      encIn encUnary := by polytime
+  have hcond : ComputableInPolyTime
+      (fun rtk : ℕ × List Bool × ℕ => decide (rtk.2.2 < schemeL rtk.1)) encIn encBool :=
+    (unary_lt.comp' (((snd encBits encUnary).comp' (snd encUnary (encProd encBits encUnary))).prod
+      (computableInPolyTime_schemeL.comp' (fst encUnary (encProd encBits encUnary))))).of_enc_eq
+      fun _ => by dsimp only
+  have hfull : ComputableInPolyTime
+      (fun rtk : ℕ × List Bool × ℕ =>
+        if decide (rtk.2.2 < schemeL rtk.1) then
+          (fDec rtk ++ List.replicate (schemeMsgLen rtk.1) false).take (schemeMsgLen rtk.1)
+        else [])
+      encIn encBits :=
+    ite' hcond (bitsTakeWithInput (bitsAppend hdec ((bitsReplicate false).comp' hmsg)) hmsg)
+      (const [])
   refine hfull.of_enc_eq fun ⟨r, table, k⟩ => ?_
-  dsimp only [Function.comp_apply, encBits_apply]
+  dsimp only [encBits_apply, fDec]
   by_cases hk' : k < schemeL r
   · simp only [hk', decide_true, ↓reduceIte, ↓reduceDIte, rsHadamardListCode, rsHadamardDecode,
       schemeRtr_eq]
     dsimp only [schemeN, schemeW, schemeMsgLen]
-    rw [list_ofFn_ofList_eq_take_append]
+    rw [BitString.ofFn_ofList_eq_take]
     refine congrArg (fun tbl => List.take (schemeKrs r * (2 * 3 ^ schemeT r))
       (rsHadamardDecodeWord (3 ^ schemeT r) (2 ^ (2 * 3 ^ schemeT r)) (schemeKrs r) (schemeDecM r)
         tbl k ++ List.replicate (schemeKrs r * (2 * 3 ^ schemeT r)) false)) ?_
-    rw [← list_ofFn_getD_eq_take_append]
+    rw [← BitString.ofFn_ofList_eq_take]
     exact congrArg List.ofFn (funext fun i =>
       congrArg (fun x => table.getD x.val false) (Equiv.apply_symm_apply _ i))
   · simp [hk']
@@ -745,28 +683,30 @@ private theorem sudanHadamard_polyTime_generator :
           ((rsHadamardListCode (schemeT r) (schemeKrs r) (schemeDecM r)).encode x) z))
       (encProd encUnary (encProd encBits encBits)) encBits := by
   let encIn := encProd encUnary (encProd encBits encBits)
-  have hr := fst encUnary (encProd encBits encBits)
-  have hx := (fst encBits encBits).comp (snd encUnary (encProd encBits encBits))
-  have hz := (snd encBits encBits).comp (snd encUnary (encProd encBits encBits))
-  have hM : ComputableInPolyTime (fun rxz : ℕ × List Bool × List Bool => schemeM rxz.1)
-      encIn encUnary :=
-    (computableInPolyTime_schemeM.comp hr).of_enc_eq fun _ => by
-      dsimp only [Function.comp_apply]
+  let encP := encProd encIn encUnary
+  have hproj : ComputableInPolyTime
+      (fun p : (ℕ × List Bool × List Bool) × ℕ => ((p.1.1, p.1.2.2), p.2))
+      encP (encProd (encProd encUnary encBits) encUnary) :=
+    (((fst encUnary (encProd encBits encBits)).comp' (fst encIn encUnary)).prod
+      (((snd encBits encBits).comp' (snd encUnary (encProd encBits encBits))).comp'
+        (fst encIn encUnary))).prod (snd encIn encUnary)
+  have hZ : ComputableInPolyTime
+      (fun p : (ℕ × List Bool × List Bool) × ℕ => zRowWord p.1.1 p.1.2.2 p.2)
+      encP encBits :=
+    (computableInPolyTime_zRowWord.comp' hproj).of_enc_eq fun _ => by dsimp only
   have hbit : ComputableInPolyTime
       (fun p : (ℕ × List Bool × List Bool) × ℕ =>
         rsHadamardEncodeWord (schemeRtr p.1.1) (schemeKrs p.1.1) p.1.2.1
           (zRowWord p.1.1 p.1.2.2 p.2))
-      (encProd encIn encUnary) encBool := by
-    have hp1 := fst encIn encUnary
-    have hi := snd encIn encUnary
-    have hr' := hr.comp hp1
-    exact (computableInPolyTime_rsHadamardEncodeWord
-      (computableInPolyTime_schemeRtr.comp hr')
-      (computableInPolyTime_schemeKrs.comp hr')
-      (hx.comp hp1)
-      (computableInPolyTime_zRowWord.comp ((hr'.prod (hz.comp hp1)).prod hi))).of_enc_eq
-      fun _ => by dsimp only [Function.comp_apply]
-  have hlist := mapWith hbit id' (unary_range' hM)
+      encP encBool :=
+    computableInPolyTime_rsHadamardEncodeWord (by polytime) (by polytime) (by polytime) hZ
+  have hlist : ComputableInPolyTime
+      (fun rxz : ℕ × List Bool × List Bool =>
+        (List.range (schemeM rxz.1)).map fun i =>
+          rsHadamardEncodeWord (schemeRtr rxz.1) (schemeKrs rxz.1) rxz.2.1
+            (zRowWord rxz.1 rxz.2.2 i))
+      encIn (encList encBool) :=
+    mapWithInput (by polytime) hbit
   refine (listToBits.comp hlist).of_enc_eq fun ⟨r, xBits, zBits⟩ => ?_
   dsimp only [Function.comp_apply, encBits_apply]
   refine List.ext_getElem (by simp [schemeM]) fun i hi _ => ?_
@@ -844,6 +784,17 @@ theorem sudanHadamardNWScheme_msgLen_ge (r : ℕ) :
   change 3 * schemeM r * Nat.clog 2 (12288 * schemeM r ^ 5) ≤ 3 * schemeM r * schemeW r
   rw [← schemeTargetQ_eq]
   exact Nat.mul_le_mul_left _ (clog_schemeTargetQ_le_schemeW r)
+
+/-- Message length upper bound `msgLen r ≤ 9 * m r * Nat.clog 2 (12288 * m r ^ 5)`. -/
+theorem sudanHadamardNWScheme_msgLen_le (r : ℕ) :
+    sudanHadamardNWScheme.msgLen r ≤
+      9 * sudanHadamardNWScheme.m r * Nat.clog 2 (12288 * sudanHadamardNWScheme.m r ^ 5) := by
+  change 3 * schemeM r * schemeW r ≤ 9 * schemeM r * Nat.clog 2 (12288 * schemeM r ^ 5)
+  rw [← schemeTargetQ_eq]
+  calc 3 * schemeM r * schemeW r
+      ≤ 3 * schemeM r * (3 * Nat.clog 2 (schemeTargetQ r)) :=
+        Nat.mul_le_mul_left _ (schemeW_lt_three_mul_clog r).le
+    _ = 9 * schemeM r * Nat.clog 2 (schemeTargetQ r) := by ring
 
 /-- List-decoding guarantee for `sudanHadamardNWScheme` at radius `1 / 2 - 1 / (4 * m r)`. -/
 theorem listDecodes_sudanHadamardNWScheme (r : ℕ) :

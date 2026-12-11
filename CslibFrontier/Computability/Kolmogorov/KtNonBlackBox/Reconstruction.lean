@@ -13,10 +13,11 @@ public import CslibFrontier.Computability.Kolmogorov.SymmetryOfInformation
 public import CslibFrontier.Foundations.Data.BitString.Enumeration
 public import CslibFrontier.Foundations.Data.BitString.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Foundations.Data.BitString.List.Binary.Bits
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Foundations.Data.Nat.Doubling
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Non-black-box Nisan–Wigderson reconstruction under `condUniversalTM` and `universalTM`
@@ -39,10 +40,10 @@ black-box advice:
    * Under `condUniversalTM (encProd encBits encNat (Π, T))`, the program overhead over
      `m r * 2 ^ a r + Nat.clog 2 (m r) + Nat.clog 2 (L r)` is only
      `2 * r.size + 1 + c₀`, where `c₀` is an **absolute constant** independent of `r, x, Π, T`.
-   * Under `universalTM`, encoding `(Π, T)` with binary `T` (`encNat T`, bit-length `T.size`) gives
-     program length at most
-     `2 * (m r * 2 ^ a r + clog 2 (m r) + clog 2 (L r)) + 4 * r.size + 2 * Π.length + T.size + c₀`
-     (`2 * |Π| + O(log T + log r)` overhead, avoiding any linear `+ T` term).
+   * Under `universalTM`, encoding `(cond, rw)` with binary `T` (`encNat T`, bit-length `T.size`)
+     delimits the small condition instead of the reconstruction witness, giving program length at
+     most `m r * 2 ^ a r + clog 2 (m r) + clog 2 (L r) + 2 * r.size + 4 * Π.length + 2 * T.size +`
+     `c₀` (no doubling of `m r * 2 ^ a r`, and `O(|Π| + log T + log r)` overhead with no `+ T`).
 3. **Non-black-box distinguisher compression and `SymmetryOfInformation` bridge:**
    * `nonBlackBox_condTimeBoundedAt_le_of_distinguisher` (`MINcKT` / `condTimeBoundedAt`),
    * `nonBlackBox_timeBoundedAt_le_of_distinguisher` (`MINKT` / `timeBoundedAt`),
@@ -50,8 +51,8 @@ black-box advice:
    * `nonBlackBox_condTimeBoundedAt_le_of_random` (dense test avoiding low-complexity outputs),
    * `exists_ecomplexity_condUniversal_le_condTimeBoundedAt`,
      `exists_complexity_distinguisher_ge_of_nw` (bridge to `SymmetryOfInformation`: any
-     distinguisher `(Π, T)` for `x` must have plain complexity at least
-     `C(x) - (m * 2 ^ a + O(log ...))`).
+     distinguisher `(Π, T)` for `x` must have mutual algorithmic information
+     `C(Π, T) - C(Π, T | x)` at least `C(x) - (m * 2 ^ a + O(log ...))`).
 -/
 
 public section
@@ -185,95 +186,33 @@ private def reconstructFn (rwCond : List Bool × List Bool) : List Bool :=
 /-- Evaluating `reconstructFn` on `(rw, cond)` is computable in polynomial time. -/
 private theorem computableInPolyTime_reconstructFn :
     ComputableInPolyTime S.reconstructFn (encProd encBits encBits) encBits := by
-  have hrw := fst encBits encBits
-  have hcond := snd encBits encBits
-  have hcap : ComputableInPolyTime (fun p : List Bool × List Bool => S.scaleBound.eval p.1.length)
-      (encProd encBits encBits) encUnary :=
-    (unary_eval S.scaleBound).comp (length_bits.comp hrw)
-  have hr : ComputableInPolyTime
-      (fun p : List Bool × List Bool =>
-        BitString.boundedBinaryValue (S.scaleBound.eval p.1.length) (undelimit p.1).reverse)
-      (encProd encBits encBits) encUnary :=
-    bitsBoundedBinaryValueWithInput hcap (bitsReverse.comp (undelimit.comp hrw))
-  have hw : ComputableInPolyTime (fun p : List Bool × List Bool => dropDelimited p.1)
-      (encProd encBits encBits) encBits :=
-    dropDelimited.comp hrw
-  have hprog : ComputableInPolyTime (fun p : List Bool × List Bool => undelimit p.2)
-      (encProd encBits encBits) encBits :=
-    undelimit.comp hcond
-  have hT : ComputableInPolyTime (fun p : List Bool × List Bool => (dropDelimited p.2).length)
-      (encProd encBits encBits) encUnary :=
-    length_bits.comp (dropDelimited.comp hcond)
-  have hm : ComputableInPolyTime
-      (fun p : List Bool × List Bool =>
-        S.m (BitString.boundedBinaryValue (S.scaleBound.eval p.1.length) (undelimit p.1).reverse))
-      (encProd encBits encBits) encUnary :=
-    S.polyTime_m.comp hr
-  have hL : ComputableInPolyTime
-      (fun p : List Bool × List Bool =>
-        S.L (BitString.boundedBinaryValue (S.scaleBound.eval p.1.length) (undelimit p.1).reverse))
-      (encProd encBits encBits) encUnary :=
-    S.polyTime_L.comp hr
-  have hn : ComputableInPolyTime
-      (fun p : List Bool × List Bool =>
-        S.n (BitString.boundedBinaryValue (S.scaleBound.eval p.1.length) (undelimit p.1).reverse))
-      (encProd encBits encBits) encUnary :=
-    S.polyTime_n.comp hr
-  have hpow2n : ComputableInPolyTime
-      (fun p : List Bool × List Bool =>
-        2 ^ S.n (BitString.boundedBinaryValue (S.scaleBound.eval p.1.length)
-          (undelimit p.1).reverse))
-      (encProd encBits encBits) encUnary :=
-    S.polyTime_two_pow_n.comp hr
-  have hpos := computableInPolyTime_unpackPos hm hw
-  have hov : ComputableInPolyTime
-      (fun p : List Bool × List Bool =>
-        let r := BitString.boundedBinaryValue (S.scaleBound.eval p.1.length) (undelimit p.1).reverse
-        let pos := unpackPos (S.m r) (dropDelimited p.1)
-        if h : pos < S.m r then allOverlapCoords (S.D r) ⟨pos, h⟩ else [])
-      (encProd encBits encBits) encOverlapCoords :=
-    S.polyTime_overlaps.comp (hr.prod hpos)
-  have henum : ComputableInPolyTime
-      (fun p : List Bool × List Bool =>
-        BitString.enumList
-          (S.n (BitString.boundedBinaryValue (S.scaleBound.eval p.1.length)
-            (undelimit p.1).reverse)))
+  let rOf : List Bool × List Bool → ℕ := fun p =>
+    BitString.boundedBinaryValue (S.scaleBound.eval p.1.length) (undelimit p.1).reverse
+  let ovOf : List Bool × List Bool → List (List ℕ) := fun p =>
+    if h : unpackPos (S.m (rOf p)) (dropDelimited p.1) < S.m (rOf p)
+    then allOverlapCoords (S.D (rOf p)) ⟨_, h⟩ else []
+  have hr : ComputableInPolyTime rOf (encProd encBits encBits) encUnary := by polytime [rOf]
+  have hm := S.polyTime_m.comp hr
+  have hL := S.polyTime_L.comp hr
+  have hn := S.polyTime_n.comp hr
+  have hov : ComputableInPolyTime ovOf (encProd encBits encBits) encOverlapCoords :=
+    S.polyTime_overlaps.comp (hr.prod (by polytime))
+  have henum : ComputableInPolyTime (fun p => BitString.enumList (S.n (rOf p)))
       (encProd encBits encBits) (encList encBits) :=
-    bitsEnumList_of_polyBounded hn (hpow2n.polyBounded_length.mono fun p => by
-      simp only [encUnary_apply, List.length_replicate]
-      omega)
+    bitsEnumList_of_polyBounded hn ((S.polyTime_two_pow_n.comp hr).polyBounded_length.mono
+      fun p => by simp)
   have hstep : ComputableInPolyTime
       (fun q : (List Bool × List Bool) × List Bool =>
-        let p := q.1
-        let r := BitString.boundedBinaryValue (S.scaleBound.eval p.1.length) (undelimit p.1).reverse
-        let w := dropDelimited p.1
-        let prog := undelimit p.2
-        let T := (dropDelimited p.2).length
-        let pos := unpackPos (S.m r) w
-        let ov := if h : pos < S.m r then allOverlapCoords (S.D r) ⟨pos, h⟩ else []
-        evalPackedGuess (S.m r) ov (evalProgramTestList prog T) w q.2)
-      (encProd (encProd encBits encBits) encBits) encBool := by
-    have hq1 := fst (encProd encBits encBits) encBits
-    have hq2 := snd (encProd encBits encBits) encBits
-    refine computableInPolyTime_evalPackedGuess (hm.comp hq1) (hov.comp hq1) (hw.comp hq1) hq2 ?_
-    have hp1 := fst (encProd (encProd encBits encBits) encBits) encBits
-    have hp2 := snd (encProd (encProd encBits encBits) encBits) encBits
-    exact computableInPolyTime_evalProgramTestList (hprog.comp (hq1.comp hp1))
-      (hT.comp (hq1.comp hp1)) hp2
-  have hguessTable : ComputableInPolyTime
-      (fun p : List Bool × List Bool =>
-        let r := BitString.boundedBinaryValue (S.scaleBound.eval p.1.length) (undelimit p.1).reverse
-        let w := dropDelimited p.1
-        let prog := undelimit p.2
-        let T := (dropDelimited p.2).length
-        let pos := unpackPos (S.m r) w
-        let ov := if h : pos < S.m r then allOverlapCoords (S.D r) ⟨pos, h⟩ else []
-        (BitString.enumList (S.n r)).map fun x =>
-          evalPackedGuess (S.m r) ov (evalProgramTestList prog T) w x)
-      (encProd encBits encBits) encBits :=
-    mapToBitsWithInput henum hstep
-  have hk := computableInPolyTime_unpackCandidateIndex hm hL hov hw
-  exact S.polyTime_decode.comp (hr.prod (hguessTable.prod hk))
+        evalPackedGuess (S.m (rOf q.1)) (ovOf q.1)
+          (evalProgramTestList (undelimit q.1.2) (dropDelimited q.1.2).length)
+          (dropDelimited q.1.1) q.2)
+      (encProd (encProd encBits encBits) encBits) encBool :=
+    computableInPolyTime_evalPackedGuess (by polytime)
+      (hov.comp (fst (encProd encBits encBits) encBits)) (by polytime) (by polytime) (by polytime)
+  have hk : ComputableInPolyTime
+      (fun p => unpackCandidateIndex (S.m (rOf p)) (S.L (rOf p)) (ovOf p) (dropDelimited p.1))
+      (encProd encBits encBits) encUnary := by polytime
+  exact S.polyTime_decode.comp (hr.prod ((mapToBitsWithInput henum hstep).prod hk))
 
 /-- Exact semantic agreement of `S.reconstructFn` on a valid packed reconstruction witness and
 distinguisher condition `(prog, T)`. -/
@@ -339,133 +278,121 @@ private theorem length_delimit_bits_append_packReconstruction_le (r : ℕ)
 
 /-- Padded binary-`T` wrapper around `S.reconstructFn`: parses `prog = undelimit cond` and decodes
 `T` from `dropDelimited cond` in binary (capped by the unary padding `N = q.2`), then invokes
-`S.reconstructFn`. -/
-private def reconstructFnBinPadded (q : (List Bool × List Bool) × ℕ) : List Bool :=
-  let rw := q.1.1
-  let cond := q.1.2
-  let N := q.2
+`S.reconstructFn`. When `swapped = false`, `q.1 = (rw, cond)` (matching `condUniversalTM`);
+when `swapped = true`, `q.1 = (cond, rw)` (avoiding delimiting the larger witness `rw` under
+`universalTM`). -/
+private def reconstructFnBinPadded (swapped : Bool) (q : (List Bool × List Bool) × ℕ) :
+    List Bool :=
+  let rw := if swapped then q.1.2 else q.1.1
+  let cond := if swapped then q.1.1 else q.1.2
   let prog := undelimit cond
-  let T := BitString.boundedBinaryValue N (dropDelimited cond).reverse
+  let T := BitString.boundedBinaryValue q.2 (dropDelimited cond).reverse
   S.reconstructFn (rw, encProd encBits encUnary (prog, T))
 
-private theorem computableInPolyTime_reconstructFnBinPadded :
-    ComputableInPolyTime S.reconstructFnBinPadded
+private theorem computableInPolyTime_reconstructFnBinPadded (swapped : Bool) :
+    ComputableInPolyTime (S.reconstructFnBinPadded swapped)
       (encProd (encProd encBits encBits) encUnary) encBits := by
-  have h1 := fst (encProd encBits encBits) encUnary
-  have hN := snd (encProd encBits encBits) encUnary
-  have hrw := (fst encBits encBits).comp h1
-  have hcond := (snd encBits encBits).comp h1
-  have hprog := undelimit.comp hcond
-  have hT := bitsBoundedBinaryValueWithInput hN (bitsReverse.comp (dropDelimited.comp hcond))
-  have hcondUnary :
-      ComputableInPolyTime
-        (fun q : (List Bool × List Bool) × ℕ =>
-          encProd encBits encUnary
-            (undelimit q.1.2, BitString.boundedBinaryValue q.2 (dropDelimited q.1.2).reverse))
-        (encProd (encProd encBits encBits) encUnary) encBits :=
-    (bitsAppend (delimit.comp hprog) ((bitsReplicate true).comp hT)).of_enc_eq fun q => by
-      simp only [Function.comp_apply, encBits_apply, encProd_apply, encUnary_apply]
-  exact S.computableInPolyTime_reconstructFn.comp (hrw.prod hcondUnary)
+  have hrw : ComputableInPolyTime (fun q : (List Bool × List Bool) × ℕ =>
+      if swapped then q.1.2 else q.1.1) (encProd (encProd encBits encBits) encUnary) encBits := by
+    cases swapped <;> polytime
+  have hcond : ComputableInPolyTime (fun q : (List Bool × List Bool) × ℕ =>
+      if swapped then q.1.1 else q.1.2) (encProd (encProd encBits encBits) encUnary) encBits := by
+    cases swapped <;> polytime
+  have hcondUnary : ComputableInPolyTime
+      (fun q : (List Bool × List Bool) × ℕ =>
+        let cond := if swapped then q.1.1 else q.1.2
+        delimit (undelimit cond) ++
+          List.replicate (BitString.boundedBinaryValue q.2 (dropDelimited cond).reverse) true)
+      (encProd (encProd encBits encBits) encUnary) encBits := by polytime
+  exact S.computableInPolyTime_reconstructFn.comp
+    (hrw.prod (hcondUnary.of_enc_eq fun _ => by simp [encProd_apply, encUnary_apply]))
 
-private theorem reconstructFnBinPadded_eq (r : ℕ) (R : Reconstruction (S.D r)) (k : Fin (S.L r))
-    (prog : List Bool) (T : ℕ) :
+private theorem reconstructFnBinPadded_eq (swapped : Bool) (r : ℕ) (R : Reconstruction (S.D r))
+    (k : Fin (S.L r)) (prog : List Bool) (T : ℕ) :
     let rw := delimit r.bits ++ packReconstruction (S.D r) (S.L r) R k
     let cond := encProd encBits encNat (prog, T)
-    S.reconstructFnBinPadded ((rw, cond), 2 ^ (dropDelimited cond).length) =
+    let p := if swapped then (cond, rw) else (rw, cond)
+    S.reconstructFnBinPadded swapped (p, 2 ^ (dropDelimited cond).length) =
       List.ofFn ((S.C r).decode (R.guess (evalProgramTest prog T)) k) := by
-  dsimp only [reconstructFnBinPadded]
-  have hprog : undelimit (encProd encBits encNat (prog, T)) = prog := by simp
-  have hdrop : dropDelimited (encProd encBits encNat (prog, T)) = T.bits := by simp
-  rw [hprog, hdrop, boundedBinaryValue_two_pow_bits_reverse le_rfl]
-  exact S.reconstructFn_eq r R k prog T
+  cases swapped <;> dsimp only [reconstructFnBinPadded] <;>
+    simp only [Bool.false_eq_true, ↓reduceIte, encProd_apply, undelimit_delimit_append,
+      dropDelimited_delimit_append, encBits_apply, encNat_apply,
+      BitString.boundedBinaryValue_two_pow_bits_reverse le_rfl] <;>
+    exact S.reconstructFn_eq r R k prog T
 
-/-- Single fixed `MultiTapeTM` executing `S.reconstructFnBinPadded` on binary-`T` pairs
-`(rw, encProd encBits encNat (prog, T))` in time polynomial in `(|rw|, |prog|, T)`. -/
-private theorem exists_binReconstructTM :
-    ∃ (p_rec : Polynomial ℕ) (kTM : ℕ) (State : Type) (_ : Finite State)
-      (tm : MultiTapeTM kTM Bool State),
+/-- Single fixed `universalTM` machine description executing `S.reconstructFnBinPadded swapped` on
+binary-`T` pairs in time polynomial in
+`S.m r * 2 ^ S.a r + Nat.clog 2 (S.m r) + Nat.clog 2 (S.L r) + 2 * r.size + 2 * prog.length + T +`
+`2`. -/
+private theorem exists_binReconstructTM (swapped : Bool) :
+    ∃ (p_rec : Polynomial ℕ) (progHdr : List Bool),
       (∀ s, s + 1 ≤ p_rec.eval s) ∧
-      Monotone p_rec.eval ∧
       ∀ {r : ℕ} (R : Reconstruction (S.D r)) (k : Fin (S.L r)) (prog : List Bool) (T t : ℕ),
         let rw := delimit r.bits ++ packReconstruction (S.D r) (S.L r) R k
         let cond := encProd encBits encNat (prog, T)
-        p_rec.eval (2 * (2 * r.size + 1 + S.m r * 2 ^ S.a r + Nat.clog 2 (S.m r) +
-          Nat.clog 2 (S.L r)) + 1 + (2 * prog.length + 1 + T)) ≤ t →
+        let inp := encProd encBits encBits (if swapped then (cond, rw) else (rw, cond))
+        p_rec.eval (S.m r * 2 ^ S.a r + Nat.clog 2 (S.m r) + Nat.clog 2 (S.L r) +
+          2 * r.size + 2 * prog.length + T + 2) ≤ t →
         List.ofFn ((S.C r).decode (R.guess (evalProgramTest prog T)) k) ∈
-          ((ofMultiTapeTM tm).run (encProd encBits encBits (rw, cond))).runFor t := by
-  have hν : ComputableInPolyTime (fun p : List Bool × List Bool => (dropDelimited p.2).length)
-      (encProd encBits encBits) encUnary :=
-    length_bits.comp (dropDelimited.comp (snd encBits encBits))
+          universalTMRunFor (delimit progHdr ++ inp) t := by
+  have hν : ComputableInPolyTime
+      (fun p : List Bool × List Bool => (dropDelimited (if swapped then p.1 else p.2)).length)
+      (encProd encBits encBits) encUnary := by
+    cases swapped <;> polytime
   obtain ⟨C, D, c₀, ⟨kTM, State, hfin, tm, htm⟩, _⟩ :=
-    S.computableInPolyTime_reconstructFnBinPadded.exists_computableInO_pad hν
+    (S.computableInPolyTime_reconstructFnBinPadded swapped).exists_computableInO_pad hν
+  have := Fintype.ofFinite State
+  let eS : State ↪ ℕ := (Fintype.equivFin State).toEmbedding.trans Fin.valEmbedding
+  let progHdr := eDesc (desc eS eBit tm)
   let p_rec : Polynomial ℕ :=
-    Polynomial.C (c₀ * (C * 2 ^ D + 1) + 1) * (Polynomial.X + 1) ^ (2 * D) + Polynomial.X + 1
-  refine ⟨p_rec, kTM, State, hfin, tm, ?_, p_rec.monotone_eval, ?_⟩
-  · intro s
-    simp only [p_rec, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C,
-      Polynomial.eval_pow, Polynomial.eval_X, Polynomial.eval_one]
-    omega
-  · intro r R k prog T t
-    dsimp only
-    intro ht
-    set rw := delimit r.bits ++ packReconstruction (S.D r) (S.L r) R k
-    set cond := encProd encBits encNat (prog, T)
-    set s := 2 * (2 * r.size + 1 + S.m r * 2 ^ S.a r + Nat.clog 2 (S.m r) +
-      Nat.clog 2 (S.L r)) + 1 + (2 * prog.length + 1 + T)
-    have hlen_rw : rw.length ≤
-        2 * r.size + 1 + S.m r * 2 ^ S.a r + Nat.clog 2 (S.m r) + Nat.clog 2 (S.L r) :=
-      S.length_delimit_bits_append_packReconstruction_le r R k
-    have hlen_cond : cond.length = 2 * prog.length + 1 + T.size := by
-      simp [cond, encNat_apply, Nat.size_eq_bits_len]
-    have hTsize : T.size ≤ T := Nat.size_le_self T
-    have hlen_pair : (encProd encBits encBits (rw, cond)).length ≤ s := by
-      simp only [length_encProd, encBits_apply, hlen_cond, s]
-      omega
-    have hdrop_len : (dropDelimited cond).length = T.size := by
-      simp [cond, encNat_apply, Nat.size_eq_bits_len]
-    have h2T : 2 ^ T.size ≤ 2 * (s + 1) := by
-      have := Nat.two_pow_size_le T
-      dsimp only [s]
-      omega
-    have hstep_le :
-        c₀ * (C * 2 ^ (D * (dropDelimited cond).length) *
-            ((encProd encBits encBits (rw, cond)).length + 1) ^ D + 1) ≤
-          p_rec.eval s := by
-      have hmul :
-          C * 2 ^ (D * (dropDelimited cond).length) *
-              ((encProd encBits encBits (rw, cond)).length + 1) ^ D ≤
-            C * 2 ^ D * (s + 1) ^ (2 * D) := by
-        rw [hdrop_len, mul_comm D T.size, pow_mul]
-        calc C * (2 ^ T.size) ^ D * ((encProd encBits encBits (rw, cond)).length + 1) ^ D
-            ≤ C * (2 * (s + 1)) ^ D * (s + 1) ^ D := by gcongr
-          _ = C * 2 ^ D * (s + 1) ^ (2 * D) := by rw [Nat.mul_pow, two_mul, pow_add]; ring
-      have h1_pow : 1 ≤ (s + 1) ^ (2 * D) := Nat.one_le_pow _ _ (Nat.succ_pos _)
-      have hbody :
-          c₀ * (C * 2 ^ (D * (dropDelimited cond).length) *
-              ((encProd encBits encBits (rw, cond)).length + 1) ^ D + 1) ≤
-            c₀ * (C * 2 ^ D + 1) * (s + 1) ^ (2 * D) := by
-        calc _ ≤ c₀ * (C * 2 ^ D * (s + 1) ^ (2 * D) + (s + 1) ^ (2 * D)) := by gcongr
-          _ = c₀ * (C * 2 ^ D + 1) * (s + 1) ^ (2 * D) := by ring
-      have hp_eval :
-          p_rec.eval s = (c₀ * (C * 2 ^ D + 1) + 1) * (s + 1) ^ (2 * D) + s + 1 := by
-        simp [p_rec]
-      rw [hp_eval, add_mul, one_mul]
-      omega
-    have hcomp := htm (rw, cond)
-    have hmem_tm : S.reconstructFnBinPadded ((rw, cond), 2 ^ (dropDelimited cond).length) ∈
-        ((ofMultiTapeTM tm).run (encProd encBits encBits (rw, cond))).runFor t :=
-      mem_ofMultiTapeTM_runFor_iff.mpr ⟨hcomp.2.1.mono (hstep_le.trans ht), hcomp.1⟩
-    rwa [S.reconstructFnBinPadded_eq r R k prog T] at hmem_tm
+    Polynomial.C (c₀ * (C * 4 ^ D + 1) + 1) * (Polynomial.X + 1) ^ (2 * D) + Polynomial.X + 1
+  refine ⟨p_rec, progHdr, fun s => by simp [p_rec], fun {r} R k prog T t ht => ?_⟩
+  set rw := delimit r.bits ++ packReconstruction (S.D r) (S.L r) R k
+  set cond := encProd encBits encNat (prog, T)
+  set p := if swapped then (cond, rw) else (rw, cond)
+  set s := S.m r * 2 ^ S.a r + Nat.clog 2 (S.m r) + Nat.clog 2 (S.L r) +
+    2 * r.size + 2 * prog.length + T + 2
+  have hlen_rw : rw.length ≤ _ := S.length_delimit_bits_append_packReconstruction_le r R k
+  have hlen_cond : cond.length = 2 * prog.length + 1 + T.size := by
+    simp [cond, encNat_apply, Nat.size_eq_bits_len]
+  have hlen_pair : (encProd encBits encBits p).length + 1 ≤ 2 * (s + 1) := by
+    have := Nat.size_le_self T
+    cases swapped <;> dsimp only [p, s] <;> simp only [Bool.false_eq_true, ↓reduceIte] <;>
+      enc_len [hlen_cond]
+  have hdrop_len : (dropDelimited (if swapped then p.1 else p.2)).length = T.size := by
+    cases swapped <;> simp [p, cond, encNat_apply, Nat.size_eq_bits_len]
+  have h2T : 2 ^ T.size ≤ 2 * (s + 1) := (Nat.two_pow_size_le T).trans (by omega)
+  have hstep_le :
+      c₀ * (C * 2 ^ (D * (dropDelimited (if swapped then p.1 else p.2)).length) *
+          ((encProd encBits encBits p).length + 1) ^ D + 1) ≤ p_rec.eval s := by
+    have hmul : C * 2 ^ (D * (dropDelimited (if swapped then p.1 else p.2)).length) *
+        ((encProd encBits encBits p).length + 1) ^ D ≤ C * 4 ^ D * (s + 1) ^ (2 * D) := by
+      rw [hdrop_len, mul_comm D T.size, pow_mul]
+      calc C * (2 ^ T.size) ^ D * ((encProd encBits encBits p).length + 1) ^ D
+          ≤ C * (2 * (s + 1)) ^ D * (2 * (s + 1)) ^ D := by gcongr
+        _ = C * (2 * 2) ^ D * (s + 1) ^ (2 * D) := by
+            rw [Nat.mul_pow, Nat.mul_pow, two_mul, pow_add]
+            ring
+    have h1_pow : 1 ≤ (s + 1) ^ (2 * D) := Nat.one_le_pow _ _ (Nat.succ_pos _)
+    have hp_eval : p_rec.eval s = (c₀ * (C * 4 ^ D + 1) + 1) * (s + 1) ^ (2 * D) + s + 1 := by
+      simp [p_rec]
+    nlinarith
+  have hdrop_eq : (dropDelimited (if swapped then p.1 else p.2)).length =
+      (dropDelimited cond).length := by cases swapped <;> rfl
+  rw [universalTMRunFor_delimit_eDesc_append, ← S.reconstructFnBinPadded_eq swapped r R k prog T,
+    ← hdrop_eq]
+  exact mem_ofMultiTapeTM_runFor_iff.mpr ⟨(htm p).2.1.mono (hstep_le.trans ht), (htm p).1⟩
 
-private theorem reconstructFn_mem_of_distinguisher (S : PolyTimeNWScheme)
-    {p_rec : Polynomial ℕ} {kTM : ℕ} {State : Type} {tm : MultiTapeTM kTM Bool State}
+private theorem reconstructFn_mem_of_distinguisher (S : PolyTimeNWScheme) (swapped : Bool)
+    {p_rec : Polynomial ℕ} {progHdr : List Bool}
     (hmem : ∀ {r : ℕ} (R : Reconstruction (S.D r)) (k : Fin (S.L r)) (prog : List Bool) (T t : ℕ),
       let rw := delimit r.bits ++ packReconstruction (S.D r) (S.L r) R k
       let cond := encProd encBits encNat (prog, T)
-      p_rec.eval (2 * (2 * r.size + 1 + S.m r * 2 ^ S.a r + Nat.clog 2 (S.m r) +
-        Nat.clog 2 (S.L r)) + 1 + (2 * prog.length + 1 + T)) ≤ t →
+      let inp := encProd encBits encBits (if swapped then (cond, rw) else (rw, cond))
+      p_rec.eval (S.m r * 2 ^ S.a r + Nat.clog 2 (S.m r) + Nat.clog 2 (S.L r) +
+        2 * r.size + 2 * prog.length + T + 2) ≤ t →
       List.ofFn ((S.C r).decode (R.guess (evalProgramTest prog T)) k) ∈
-        ((ofMultiTapeTM tm).run (encProd encBits encBits (rw, cond))).runFor t)
+        universalTMRunFor (delimit progHdr ++ inp) t)
     {r : ℕ} {prog : List Bool} {T t : ℕ} {ε : ℝ}
     {test : (Fin (S.m r) → Bool) → Bool} {x : BitString (S.msgLen r)}
     (hprog : ∀ y : Fin (S.m r) → Bool, [test y] ∈ universalTMRunFor (delimit prog ++ List.ofFn y) T)
@@ -473,14 +400,15 @@ private theorem reconstructFn_mem_of_distinguisher (S : PolyTimeNWScheme)
     (hε : ε ≤ ((generator (S.D r) ((S.C r).encode x)).realExperiment
         (fun y => PMF.pure (test y)) true).toReal -
       (Generator.idealExperiment (fun y => PMF.pure (test y)) true).toReal)
-    (ht : p_rec.eval (2 * (2 * r.size + 1 + S.m r * 2 ^ S.a r + Nat.clog 2 (S.m r) +
-      Nat.clog 2 (S.L r)) + 1 + (2 * prog.length + 1 + T)) ≤ t) :
+    (ht : p_rec.eval (S.m r * 2 ^ S.a r + Nat.clog 2 (S.m r) + Nat.clog 2 (S.L r) +
+      2 * r.size + 2 * prog.length + T + 2) ≤ t) :
     ∃ (R : Reconstruction (S.D r)) (k : Fin (S.L r)),
       let rw := delimit r.bits ++ packReconstruction (S.D r) (S.L r) R k
       let cond := encProd encBits encNat (prog, T)
+      let inp := encProd encBits encBits (if swapped then (cond, rw) else (rw, cond))
       rw.length ≤ 2 * r.size + 1 + S.m r * 2 ^ S.a r + Nat.clog 2 (S.m r) + Nat.clog 2 (S.L r) ∧
       cond.length = 2 * prog.length + 1 + T.size ∧
-      List.ofFn x ∈ ((ofMultiTapeTM tm).run (encProd encBits encBits (rw, cond))).runFor t := by
+      List.ofFn x ∈ universalTMRunFor (delimit progHdr ++ inp) t := by
   have heval_eq : evalProgramTest prog T = test := evalProgramTest_eq hprog
   obtain ⟨tr, htr⟩ := exists_half_add_div_le_trialAgreement
     (S.D r) ((S.C r).encode x) test (S.hm_pos r) hε
@@ -490,13 +418,11 @@ private theorem reconstructFn_mem_of_distinguisher (S : PolyTimeNWScheme)
     rw [Reconstruction.guess_ofTrial]
     simpa only [trialAgreement, eq_comm] using htr
   let cond := encProd encBits encNat (prog, T)
-  let rw := delimit r.bits ++ packReconstruction (S.D r) (S.L r) R k
-  have hlen_rw := S.length_delimit_bits_append_packReconstruction_le r R k
   have hlen_cond : cond.length = 2 * prog.length + 1 + T.size := by
     simp [cond, encNat_apply, Nat.size_eq_bits_len]
   have hmem_tm := hmem R k prog T t ht
   rw [heval_eq, hk] at hmem_tm
-  exact ⟨R, k, hlen_rw, hlen_cond, hmem_tm⟩
+  exact ⟨R, k, S.length_delimit_bits_append_packReconstruction_le r R k, hlen_cond, hmem_tm⟩
 
 /-- Direct `condTimeBoundedAt` upper bound on `List.ofFn x` (without `DescriptionMethod.map`
 loss) from any distinguisher program `prog` running in `T` steps, conditioned on the binary
@@ -504,7 +430,6 @@ encoding `encProd encBits encNat (prog, T)`. -/
 theorem nonBlackBox_condTimeBoundedAt_le_of_distinguisher :
     ∃ (p_rec : Polynomial ℕ) (c_rec : ℕ),
       (∀ s, s + 1 ≤ p_rec.eval s) ∧
-      Monotone p_rec.eval ∧
       ∀ {r : ℕ} {prog : List Bool} {T t : ℕ} {ε : ℝ}
         {test : (Fin (S.m r) → Bool) → Bool} {x : BitString (S.msgLen r)},
         (∀ y : Fin (S.m r) → Bool, [test y] ∈ universalTMRunFor (delimit prog ++ List.ofFn y) T) →
@@ -512,43 +437,30 @@ theorem nonBlackBox_condTimeBoundedAt_le_of_distinguisher :
         ε ≤ ((generator (S.D r) ((S.C r).encode x)).realExperiment
             (fun y => PMF.pure (test y)) true).toReal -
           (Generator.idealExperiment (fun y => PMF.pure (test y)) true).toReal →
-        p_rec.eval (2 * (2 * r.size + 1 + S.m r * 2 ^ S.a r + Nat.clog 2 (S.m r) +
-          Nat.clog 2 (S.L r)) + 1 + (2 * prog.length + 1 + T)) ≤ t →
+        p_rec.eval (S.m r * 2 ^ S.a r + Nat.clog 2 (S.m r) + Nat.clog 2 (S.L r) +
+          2 * r.size + 2 * prog.length + T + 2) ≤ t →
         condTimeBoundedAt t (List.ofFn x) (encProd encBits encNat (prog, T)) ≤
           (S.m r * 2 ^ S.a r + Nat.clog 2 (S.m r) + Nat.clog 2 (S.L r) +
             2 * r.size + 1 + c_rec : ℕ) := by
-  obtain ⟨p_rec, kTM, State, hfin, tm, hp_ge, hp_mono, hmem⟩ := S.exists_binReconstructTM
-  have := Fintype.ofFinite State
-  let eS : State ↪ ℕ := (Fintype.equivFin State).toEmbedding.trans Fin.valEmbedding
-  let hdr := MultiTapeTM.delimit (eDesc (desc eS eBit tm))
-  refine ⟨p_rec, hdr.length, hp_ge, hp_mono, ?_⟩
-  intro r prog T t ε test x hprog hC hε ht
+  obtain ⟨p_rec, progHdr, hp_ge, hmem⟩ := S.exists_binReconstructTM false
+  refine ⟨p_rec, (delimit progHdr).length, hp_ge, fun {r prog T t ε test x} hprog hC hε ht => ?_⟩
   obtain ⟨R, k, hlen_rw, _, hmem_tm⟩ :=
-    S.reconstructFn_mem_of_distinguisher hmem hprog hC hε ht
-  let cond := encProd encBits encNat (prog, T)
-  let rw := delimit r.bits ++ packReconstruction (S.D r) (S.L r) R k
-  have hrun : ((condUniversalTM cond).run (hdr ++ rw)).runFor t =
-      ((ofMultiTapeTM tm).run (encProd encBits encBits (rw, cond))).runFor t := by
-    have hprog : condUniversalTMProgram (hdr ++ rw) cond =
-        hdr ++ encProd encBits encBits (rw, cond) := by
-      simp [condUniversalTMProgram, hdr]
-    rw [condUniversalTM_runFor, condUniversalTMRunFor, hprog,
-      universalTMRunFor_delimit_eDesc_append]
-    rfl
-  rw [← hrun] at hmem_tm
-  refine condTimeBoundedAt_le_natCast_iff.mpr ⟨hdr ++ rw, ?_, hmem_tm⟩
-  rw [List.length_append]
-  dsimp only [rw] at *
-  omega
+    S.reconstructFn_mem_of_distinguisher false hmem hprog hC hε ht
+  set cond := encProd encBits encNat (prog, T)
+  set rw := delimit r.bits ++ packReconstruction (S.D r) (S.L r) R k
+  refine condTimeBoundedAt_le_natCast_iff.mpr ⟨delimit progHdr ++ rw, ?_, ?_⟩
+  · rw [List.length_append]
+    omega
+  · simpa [condUniversalTM_runFor, condUniversalTMRunFor, condUniversalTMProgram] using hmem_tm
 
 /-- **Unconditioned non-black-box `universalTM` compression from a distinguisher program `prog`:**
-Combines `S.reconstructFnBinPadded` directly with `universalTM`, encoding `(prog, T)` with binary
-`T` (`encProd encBits encNat (prog, T)`) so the description length carries only `T.size = O(log T)`
-instead of a linear `+ T` term, while running in polynomial time `t`. -/
+Combines `S.reconstructFnBinPadded true` directly with `universalTM`, encoding `(cond, rw)` so the
+delimited prefix is the small condition `encProd encBits encNat (prog, T)` rather than `rw`. This
+avoids doubling `S.m r * 2 ^ S.a r` and charges only `4 * prog.length + 2 * T.size` instead of a
+linear `+ T` term, while running in polynomial time `t`. -/
 theorem nonBlackBox_timeBoundedAt_le_of_distinguisher :
     ∃ (p_rec : Polynomial ℕ) (c_rec : ℕ),
       (∀ s, s + 1 ≤ p_rec.eval s) ∧
-      Monotone p_rec.eval ∧
       ∀ {r : ℕ} {prog : List Bool} {T t : ℕ} {ε : ℝ}
         {test : (Fin (S.m r) → Bool) → Bool} {x : BitString (S.msgLen r)},
         (∀ y : Fin (S.m r) → Bool, [test y] ∈ universalTMRunFor (delimit prog ++ List.ofFn y) T) →
@@ -556,38 +468,29 @@ theorem nonBlackBox_timeBoundedAt_le_of_distinguisher :
         ε ≤ ((generator (S.D r) ((S.C r).encode x)).realExperiment
             (fun y => PMF.pure (test y)) true).toReal -
           (Generator.idealExperiment (fun y => PMF.pure (test y)) true).toReal →
-        p_rec.eval (2 * (2 * r.size + 1 + S.m r * 2 ^ S.a r + Nat.clog 2 (S.m r) +
-          Nat.clog 2 (S.L r)) + 1 + (2 * prog.length + 1 + T)) ≤ t →
+        p_rec.eval (S.m r * 2 ^ S.a r + Nat.clog 2 (S.m r) + Nat.clog 2 (S.L r) +
+          2 * r.size + 2 * prog.length + T + 2) ≤ t →
         timeBoundedAt t (List.ofFn x) ≤
-          (2 * (S.m r * 2 ^ S.a r + Nat.clog 2 (S.m r) + Nat.clog 2 (S.L r)) +
-            4 * r.size + 2 * prog.length + T.size + c_rec : ℕ) := by
-  obtain ⟨p_rec, kTM, State, hfin, tm, hp_ge, hp_mono, hmem⟩ := S.exists_binReconstructTM
-  have := Fintype.ofFinite State
-  let eS : State ↪ ℕ := (Fintype.equivFin State).toEmbedding.trans Fin.valEmbedding
-  let hdr := MultiTapeTM.delimit (eDesc (desc eS eBit tm))
-  refine ⟨p_rec, hdr.length + 4, hp_ge, hp_mono, ?_⟩
-  intro r prog T t ε test x hprog hC hε ht
+          (S.m r * 2 ^ S.a r + Nat.clog 2 (S.m r) + Nat.clog 2 (S.L r) +
+            2 * r.size + 4 * prog.length + 2 * T.size + c_rec : ℕ) := by
+  obtain ⟨p_rec, progHdr, hp_ge, hmem⟩ := S.exists_binReconstructTM true
+  refine ⟨p_rec, (delimit progHdr).length + 4, hp_ge,
+    fun {r prog T t ε test x} hprog hC hε ht => ?_⟩
   obtain ⟨R, k, hlen_rw, hlen_cond, hmem_tm⟩ :=
-    S.reconstructFn_mem_of_distinguisher hmem hprog hC hε ht
-  let cond := encProd encBits encNat (prog, T)
-  let rw := delimit r.bits ++ packReconstruction (S.D r) (S.L r) R k
-  have hrun : (universalTM.run (hdr ++ encProd encBits encBits (rw, cond))).runFor t =
-      ((ofMultiTapeTM tm).run (encProd encBits encBits (rw, cond))).runFor t := by
-    rw [universalTM_runFor, universalTMRunFor_delimit_eDesc_append]
-    rfl
-  rw [← hrun] at hmem_tm
-  refine timeBoundedAt_le_natCast_iff.mpr ⟨hdr ++ encProd encBits encBits (rw, cond), ?_, hmem_tm⟩
-  simp only [List.length_append, length_encProd, encBits_apply]
-  dsimp only [rw, cond] at *
-  omega
+    S.reconstructFn_mem_of_distinguisher true hmem hprog hC hε ht
+  set cond := encProd encBits encNat (prog, T)
+  set rw := delimit r.bits ++ packReconstruction (S.D r) (S.L r) R k
+  refine timeBoundedAt_le_natCast_iff.mpr
+    ⟨delimit progHdr ++ encProd encBits encBits (cond, rw), ?_,
+      by simpa [universalTM_runFor] using hmem_tm⟩
+  enc_len [hlen_cond]
 
 /-- **Unconditioned non-black-box `levinKt` compression from a distinguisher program `prog`:**
 Combines `nonBlackBox_timeBoundedAt_le_of_distinguisher` with `levinKt_le_timeBoundedAt_add`,
-yielding `O(log T)` (`T.size + Nat.clog 2 t`) dependence on the distinguisher runtime `T`. -/
+yielding `O(log T)` (`2 * T.size + Nat.clog 2 t`) dependence on the distinguisher runtime `T`. -/
 theorem nonBlackBox_levinKt_le_of_distinguisher :
     ∃ (p_rec : Polynomial ℕ) (c_rec : ℕ),
       (∀ s, s + 1 ≤ p_rec.eval s) ∧
-      Monotone p_rec.eval ∧
       ∀ {r : ℕ} {prog : List Bool} {T : ℕ} {ε : ℝ}
         {test : (Fin (S.m r) → Bool) → Bool} {x : BitString (S.msgLen r)},
         (∀ y : Fin (S.m r) → Bool, [test y] ∈ universalTMRunFor (delimit prog ++ List.ofFn y) T) →
@@ -595,31 +498,30 @@ theorem nonBlackBox_levinKt_le_of_distinguisher :
         ε ≤ ((generator (S.D r) ((S.C r).encode x)).realExperiment
             (fun y => PMF.pure (test y)) true).toReal -
           (Generator.idealExperiment (fun y => PMF.pure (test y)) true).toReal →
-        let t := p_rec.eval (2 * (2 * r.size + 1 + S.m r * 2 ^ S.a r + Nat.clog 2 (S.m r) +
-          Nat.clog 2 (S.L r)) + 1 + (2 * prog.length + 1 + T))
+        let t := p_rec.eval (S.m r * 2 ^ S.a r + Nat.clog 2 (S.m r) + Nat.clog 2 (S.L r) +
+          2 * r.size + 2 * prog.length + T + 2)
         levinKt (List.ofFn x) ≤
-          (2 * (S.m r * 2 ^ S.a r + Nat.clog 2 (S.m r) + Nat.clog 2 (S.L r)) +
-            4 * r.size + 2 * prog.length + T.size + Nat.clog 2 t + c_rec : ℕ) := by
-  obtain ⟨p_rec, c_rec, hp_ge, hp_mono, hbound⟩ := S.nonBlackBox_timeBoundedAt_le_of_distinguisher
-  refine ⟨p_rec, c_rec, hp_ge, hp_mono, fun {r prog T ε test x} hprog hC hε => ?_⟩
+          (S.m r * 2 ^ S.a r + Nat.clog 2 (S.m r) + Nat.clog 2 (S.L r) +
+            2 * r.size + 4 * prog.length + 2 * T.size + Nat.clog 2 t + c_rec : ℕ) := by
+  obtain ⟨p_rec, c_rec, hp_ge, hbound⟩ := S.nonBlackBox_timeBoundedAt_le_of_distinguisher
+  refine ⟨p_rec, c_rec, hp_ge, fun {r prog T ε test x} hprog hC hε => ?_⟩
   dsimp only
   have h1 := hbound hprog hC hε le_rfl
-  refine (levinKt_le_timeBoundedAt_add (p_rec.eval (2 * (2 * r.size + 1 + S.m r * 2 ^ S.a r +
-    Nat.clog 2 (S.m r) + Nat.clog 2 (S.L r)) + 1 + (2 * prog.length + 1 + T)))
-    (List.ofFn x)).trans ?_
+  refine (levinKt_le_timeBoundedAt_add (p_rec.eval (S.m r * 2 ^ S.a r + Nat.clog 2 (S.m r) +
+    Nat.clog 2 (S.L r) + 2 * r.size + 2 * prog.length + T + 2)) (List.ofFn x)).trans ?_
   refine (add_le_add_left h1 _).trans_eq ?_
   push_cast
   ring
 
 /-- **Non-black-box conditional compression from a dense random-string test:**
-If a program `prog` running
-in `T` steps accepts at least a `δ` fraction of `m r`-bit strings—all having `K^{t'}_N ≥ s`—while
-every output of `generator (S.D r) ((S.C r).encode x)` has `K^{t'}_N < s`, then `condTimeBoundedAt`
-of `List.ofFn x` given binary `(prog, T)` is bounded by `m * 2^a + O(log m + log L + log r)`. -/
+If `test` holds on at least a `δ` fraction of `m r`-bit strings—all having `K^{t'}_N ≥ s`—while
+every output of `generator (S.D r) ((S.C r).encode x)` has `K^{t'}_N < s`, and a program `prog`
+running in `T` steps computes `!test` (outputting `false` on the dense set `{y | test y = true}`
+and `true` on every generator output), then `condTimeBoundedAt` of `List.ofFn x` given binary
+`(prog, T)` is bounded by `m * 2^a + O(log m + log L + log r)`. -/
 theorem nonBlackBox_condTimeBoundedAt_le_of_random :
     ∃ (p_rec : Polynomial ℕ) (c_rec : ℕ),
       (∀ s, s + 1 ≤ p_rec.eval s) ∧
-      Monotone p_rec.eval ∧
       ∀ {r : ℕ} {prog : List Bool} {T t : ℕ} {δ : ℝ}
         {test : (Fin (S.m r) → Bool) → Bool}
         {N : DescriptionMethod (Fin (S.m r) → Bool)} {t' s : ℕ}
@@ -630,14 +532,13 @@ theorem nonBlackBox_condTimeBoundedAt_le_of_random :
         δ ≤ Finset.dens {y : Fin (S.m r) → Bool | test y = true} →
         (∀ y, test y = true → (s : ℕ∞) ≤ N.etimeBoundedComplexity t' y) →
         (∀ z, N.etimeBoundedComplexity t' (generator (S.D r) ((S.C r).encode x) z) < s) →
-        p_rec.eval (2 * (2 * r.size + 1 + S.m r * 2 ^ S.a r + Nat.clog 2 (S.m r) +
-          Nat.clog 2 (S.L r)) + 1 + (2 * prog.length + 1 + T)) ≤ t →
+        p_rec.eval (S.m r * 2 ^ S.a r + Nat.clog 2 (S.m r) + Nat.clog 2 (S.L r) +
+          2 * r.size + 2 * prog.length + T + 2) ≤ t →
         condTimeBoundedAt t (List.ofFn x) (encProd encBits encNat (prog, T)) ≤
           (S.m r * 2 ^ S.a r + Nat.clog 2 (S.m r) + Nat.clog 2 (S.L r) +
             2 * r.size + 1 + c_rec : ℕ) := by
-  obtain ⟨p_rec, c_rec, hp_ge, hp_mono, hbound⟩ :=
-    S.nonBlackBox_condTimeBoundedAt_le_of_distinguisher
-  refine ⟨p_rec, c_rec, hp_ge, hp_mono,
+  obtain ⟨p_rec, c_rec, hp_ge, hbound⟩ := S.nonBlackBox_condTimeBoundedAt_le_of_distinguisher
+  refine ⟨p_rec, c_rec, hp_ge,
     fun {r prog T t δ test N t' s x} hprog hC hδ hrand hlow ht => ?_⟩
   refine hbound (test := fun y => !test y) hprog hC ?_ ht
   refine hδ.trans_eq
@@ -701,9 +602,9 @@ theorem exists_ecomplexity_condUniversal_le_condTimeBoundedAt :
 Combining `nonBlackBox_condTimeBoundedAt_le_of_distinguisher`,
 `exists_ecomplexity_condUniversal_le_condTimeBoundedAt`, and `SymmetryOfInformation`
 (`exists_abs_algorithmicInformation_sub_algorithmicInformation_le`), any distinguisher `(prog, T)`
-that achieves advantage `ε` against `generator (S.D r) ((S.C r).encode x)` must itself have plain
-Kolmogorov complexity `C(encode (encProd encBits encNat (prog, T)))` at least
-`C(encode x) - (S.m r * 2 ^ S.a r + O(log m + log L + log r + log C(x, (prog, T))))`. -/
+that achieves advantage `ε` against `generator (S.D r) ((S.C r).encode x)` has mutual algorithmic
+information `C(cond) - C(cond | x)` (where `cond = encProd encBits encNat (prog, T)`) at least
+`C(encode x) - (S.m r * 2 ^ S.a r + O(log m + log L + log r + log C(cond, x)))`. -/
 theorem exists_complexity_distinguisher_ge_of_nw (S : PolyTimeNWScheme) :
     ∃ c_info : ℕ, ∀ {r : ℕ} {prog : List Bool} {T : ℕ} {ε : ℝ}
       {test : (Fin (S.m r) → Bool) → Bool} {x : BitString (S.msgLen r)},
@@ -717,15 +618,16 @@ theorem exists_complexity_distinguisher_ge_of_nw (S : PolyTimeNWScheme) :
       (universal.complexity (encode (List.ofFn x)) : ℤ) - B -
           12 * (universal.complexity (Nat.pair (encode cond) (encode (List.ofFn x)))).size -
           c_info ≤
-        universal.complexity (encode cond) := by
-  obtain ⟨p_rec, c_rec, _, _, hnw⟩ := S.nonBlackBox_condTimeBoundedAt_le_of_distinguisher
+        (universal.complexity (encode cond) : ℤ) -
+          (condUniversal (encode (List.ofFn x))).complexity (encode cond) := by
+  obtain ⟨p_rec, c_rec, _, hnw⟩ := S.nonBlackBox_condTimeBoundedAt_le_of_distinguisher
   obtain ⟨c_br, hbr⟩ := exists_ecomplexity_condUniversal_le_condTimeBoundedAt
   obtain ⟨c_sym, hsym⟩ := exists_abs_algorithmicInformation_sub_algorithmicInformation_le
   refine ⟨c_rec + c_br + c_sym, fun {r prog T ε test x} hprog hC hε => ?_⟩
   dsimp only
   set cond := encProd encBits encNat (prog, T)
-  set t := p_rec.eval (2 * (2 * r.size + 1 + S.m r * 2 ^ S.a r + Nat.clog 2 (S.m r) +
-    Nat.clog 2 (S.L r)) + 1 + (2 * prog.length + 1 + T))
+  set t := p_rec.eval (S.m r * 2 ^ S.a r + Nat.clog 2 (S.m r) + Nat.clog 2 (S.L r) +
+    2 * r.size + 2 * prog.length + T + 2)
   have hcond_tm := hnw hprog hC hε (le_rfl : t ≤ t)
   have hcond_u := (hbr t (List.ofFn x) cond).trans (add_le_add hcond_tm le_rfl)
   rw [← natCast_complexity_condUniversal, ← Nat.cast_add, ENat.natCast_le_natCast] at hcond_u
