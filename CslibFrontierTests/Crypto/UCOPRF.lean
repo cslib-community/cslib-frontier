@@ -8,12 +8,10 @@ module
 -- upstream: local-only (test)
 
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
-import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.IdealModel
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.Model
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.RealUnified
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.Unified
-import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 import CslibFrontier.Crypto.Protocols.UC.Functionality.OPRFConcrete
 import Mathlib.Tactic.NormNum.Prime
 

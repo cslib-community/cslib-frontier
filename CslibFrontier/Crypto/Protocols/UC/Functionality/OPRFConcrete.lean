@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.OPRF
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.RandomOracle
 import CslibFrontier.Probability.PMF.Bind
@@ -710,12 +709,11 @@ private theorem execMachine_foprf_step_fun {Param AdvQ AdvR : Type}
     by_cases hi : i ∈ C
     · simp only [hi, ↓reduceIte, execHandler, PMF.map, PMF.pure_bind, Function.comp]
     · simp only [hi, ↓reduceIte, execHandler, IdealFunctionality.toProtocol, foprf, StateT.run]
-      have hi' : i = 1 → x ≠ .poll ∧ sF'.clientCorrupt = false := fun h => by
-        subst h; exact ⟨fun hp => by subst hp; exact hq rfl, hcc⟩
-      simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp]
+      have hi' : i = 1 → x ≠ .poll ∧ sF'.clientCorrupt = false := by
+        rintro rfl; exact ⟨fun hp => by subst hp; exact hq rfl, hcc⟩
       have hstep := congrArg (PMF.map fun p => (p.1, (sA', p.2)))
         (foprfOnInput_map_toFunState outBits i x sF' hi')
-      simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp] at hstep
+      simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp] at hstep ⊢
       exact hstep
   · refine (congrArg (PMF.map _)
       (closeEval_execMachine_ideal_inr (foprf gen outBits) A κ C qA sA' sF')).trans ?_
@@ -772,13 +770,12 @@ private theorem eval_exec_foprf_eq_fun {Param AdvQ AdvR : Type}
       (fun st => PMF.pure (st.1, toFunState st.2))
       (fun q => match q with | .inl (i, .poll) => i ≠ 1 | _ => True)
       (fun st => st.2.clientCorrupt = false)
-      (fun q st _ hcc r st' hm =>
-        execMachine_foprf_inv gen outBits A κ C (fun s => s.clientCorrupt = false)
-          (fun _ h => h) (fun _ h _ => h) (fun _ _ _ h => h) (fun _ _ h => h)
-          (ProbOracleComp.query q) hcc (by simpa only [Machine.runFrom_query] using hm))
-      (fun q st hq hcc => by
-        simpa only [pmf_norm, PMF.map] using
-          execMachine_foprf_step_fun gen outBits A κ C h1 q st hq hcc)
+      (fun q st _ hcc r st' hm => execMachine_foprf_inv gen outBits A κ C
+        (fun s => s.clientCorrupt = false) (fun _ h => h) (fun _ h _ => h) (fun _ _ _ h => h)
+        (fun _ _ h => h) (ProbOracleComp.query q) hcc
+        (by simpa only [Machine.runFrom_query] using hm))
+      (fun q st hq hcc => by simpa only [pmf_norm, PMF.map] using
+        execMachine_foprf_step_fun gen outBits A κ C h1 q st hq hcc)
       (Z κ z) (sF₀ p sA) hZ (decide_eq_false h1)
 
 private noncomputable def relateBlindToFun {Param : Type} (outBits : ℕ → ℕ)
