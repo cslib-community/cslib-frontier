@@ -6311,7 +6311,8 @@ They hold for every `n`, with no `o(1)` terms, for polynomials of degree `s ≤ 
 Saglam's explicit `γ` is `H(ρ)/2 - ψ(3, ρ)`, by Proposition 2.6 at `p = 3` with `t = 1 - 2δ` (so `t² = ρ/(2 - 3ρ)`).
 His integral form is their `τ(x, y) = H(x) + I(y, x) - I(0, x)` for `y ≤ 1/2 - √(x(1 - x))` (§2.1.1–2.1.2).
 As printed, Theorem 1.5 fails at degree `0`: for `f ≡ 1` and `i = 0` the `≥` event has probability `1 > 2^{-n}`.
-[BooleanAnalysis/KirshnerSamorodnitsky](../CslibFrontier/Foundations/BooleanAnalysis/KirshnerSamorodnitsky.lean) proves the upper moment ratio bound of Theorem 1.3 / Corollary 1.4 (`expect_abs_rpow_le_of_lowDegree`), its `p = 3` specialization (`expect_abs_pow_three_le_of_lowDegree`), and the upper tail bound of Theorem 1.5 (`dens_ge_le_exp_binEntropy_sub_log_two` for `0 < w`, `f ≠ 0`, and `dens_gt_le_exp_binEntropy_sub_log_two` for the strict event) unconditionally via two-point concavity and `L^{p/2}`-Minkowski tensorization, and [Code/PuncturedBallFourier](../CslibFrontier/Foundations/Data/Code/PuncturedBallFourier.lean) applies them to prove Saglam's Lemma 3.1 unconditionally. Registered in [SaglamGVBound](../CslibFrontierResults/Entries/SaglamGVBound.lean).
+[BooleanAnalysis/KirshnerSamorodnitsky](../CslibFrontier/Foundations/BooleanAnalysis/KirshnerSamorodnitsky.lean) proves the upper moment ratio bound of Theorem 1.3 / Corollary 1.4 (`expect_abs_rpow_le_of_lowDegree`), its `p = 3` specialization (`expect_abs_pow_three_le_of_lowDegree`), and the upper tail bound of Theorem 1.5 (`dens_ge_le_exp_binEntropy_sub_log_two` for `0 < w`, `f ≠ 0`, and `dens_gt_le_exp_binEntropy_sub_log_two` for the strict event) unconditionally via two-point concavity and `L^{p/2}`-Minkowski tensorization, and [Code/PuncturedBallFourier](../CslibFrontier/Foundations/Data/Code/PuncturedBallFourier.lean) applies them to prove Saglam's Lemma 3.1 unconditionally.
+Registered in [SaglamGVBound](../CslibFrontierResults/Entries/SaglamGVBound.lean).
 
 <a id="kislitsyn64"></a>
 ## kislitsyn64
@@ -9801,7 +9802,8 @@ STOC 2027 submission 1516 (7 pp.). https://github.com/sigact-stoc/stoc2027/relea
 Inspected directly: abstract (p. 1), Sections 1–2 (pp. 1–3, odd circuits, extra parity-check row, circuit rank, expected-circuit bound), Section 3.1 (p. 3), Lemma 3.1 (p. 4), Section 3.3 and Remark 3.2 (pp. 4–5, three-range estimates on `sinh z - z` and `exp z - 1 - z - z²/2`, sharp constant `(1 - ζ) / 4`, linear independence of `K`), and Appendix A (pp. 6–7).
 [Code/OddCircuit](../CslibFrontier/Foundations/Data/Code/OddCircuit.lean) and [Code/OddCircuitFourier](../CslibFrontier/Foundations/Data/Code/OddCircuitFourier.lean) formalize Section 2, Section 3.3's Fourier reduction, and Remark 3.2's all-circuit Fourier reduction.
 [Code/PuncturedBallFourier](../CslibFrontier/Foundations/Data/Code/PuncturedBallFourier.lean) proves Lemma 3.1 unconditionally from [BooleanAnalysis/KirshnerSamorodnitsky](../CslibFrontier/Foundations/BooleanAnalysis/KirshnerSamorodnitsky.lean) ([kirshnersamorodnitsky21](#kirshnersamorodnitsky21)).
-[Code/OddCircuitAsymptotic](../CslibFrontier/Foundations/Data/Code/OddCircuitAsymptotic.lean) proves the unconditional sharp-constant theorem (`exists_parityCheckCode_sharp`, for every `0 < ζ < 1`), the abstract existence theorem (`exists_parityCheckCode`), and Remark 3.2 (`exists_linearIndep_kernel_sharp`). Registered in [SaglamGVBound](../CslibFrontierResults/Entries/SaglamGVBound.lean).
+[Code/OddCircuitAsymptotic](../CslibFrontier/Foundations/Data/Code/OddCircuitAsymptotic.lean) proves the unconditional sharp-constant theorem (`exists_parityCheckCode_sharp`, for every `0 < ζ < 1`), the abstract existence theorem (`exists_parityCheckCode`), and Remark 3.2 (`exists_linearIndep_kernel_sharp`).
+Registered in [SaglamGVBound](../CslibFrontierResults/Entries/SaglamGVBound.lean).
 These are submissions, not confirmed acceptances.
 
 <a id="sahai99"></a>
