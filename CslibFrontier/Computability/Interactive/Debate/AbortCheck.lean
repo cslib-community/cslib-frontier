@@ -376,6 +376,38 @@ theorem evalWith_abortCheck (O : Unit × List Bool → PMF (List Bool)) (v : Abo
     evalWith_iterate_abortStep, PMF.map_comp, zero_add]
   rfl
 
+-- Boundary witnesses for empty and overlong replies. `abortCheck` runs against a function oracle,
+-- which may answer with any word, while the step law's oracle answers with one bit. These
+-- examples evaluate the program against constant replies, through its public law
+-- `evalWith_abortCheck`, for claim `0`, grid `N = 1`, two samples and `d = 1`, so that `X = 0`,
+-- `Z = 2` and the increment is `4`:
+-- * the empty reply counts as `false`: the sum stays `0`, and the check accepts;
+-- * of the reply `[false, true]` only the first bit is read: the sum stays `0`, and the check
+--   accepts;
+-- * of the reply `[true, false]` only the first bit is read: the sum becomes `8`, and the check
+--   rejects.
+
+/-- An empty reply counts as `false`. -/
+private example :
+    OracleComp.evalWith (sumHandler ProbComp.unifOracle fun _ => PMF.pure [])
+      (abortCheck ⟨[], 0, 1, 2, 1⟩) = PMF.pure true := by
+  rw [evalWith_abortCheck]
+  simp [countTrue, ProbOracleComp.evalWith_sumHandler_query]
+
+/-- Only the first bit of a longer reply is read: `[false, true]` counts as `false`. -/
+private example :
+    OracleComp.evalWith (sumHandler ProbComp.unifOracle fun _ => PMF.pure [false, true])
+      (abortCheck ⟨[], 0, 1, 2, 1⟩) = PMF.pure true := by
+  rw [evalWith_abortCheck]
+  simp [countTrue, ProbOracleComp.evalWith_sumHandler_query]
+
+/-- Only the first bit of a longer reply is read: `[true, false]` counts as `true`. -/
+private example :
+    OracleComp.evalWith (sumHandler ProbComp.unifOracle fun _ => PMF.pure [true, false])
+      (abortCheck ⟨[], 0, 1, 2, 1⟩) = PMF.pure false := by
+  rw [evalWith_abortCheck]
+  simp [countTrue, ProbOracleComp.evalWith_sumHandler_query]
+
 /-- **The abort check computes `verdict`.** Read through `stepCodec` as a program over the step
 law's queries, the abort check has, under the step law, the law of `verdict P bits claim`, when the
 tolerance is `1 / (4 d)` for a positive `d` and the grid and the sample count are positive. The
