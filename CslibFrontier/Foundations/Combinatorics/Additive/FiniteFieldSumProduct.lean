@@ -27,14 +27,20 @@ public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Foundations.Data.Finset.SumSubadd
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Field.ZMod
+import Mathlib.Algebra.GroupWithZero.Action.Pointwise.Finset
 import Mathlib.Algebra.GroupWithZero.Units.Fintype
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
+import Mathlib.Algebra.Ring.Action.Pointwise.Finset
+import Mathlib.Combinatorics.Additive.Energy
 import Mathlib.Combinatorics.Additive.PluenneckeRuzsa
+import Mathlib.Combinatorics.Pigeonhole
 import Mathlib.Data.Finset.Image
 import Mathlib.Data.Finset.Powerset
+import Mathlib.Data.Nat.Log
 import Mathlib.Data.Nat.Sqrt
 import Mathlib.FieldTheory.Finite.Basic
+import Mathlib.NumberTheory.LegendreSymbol.QuadraticChar.Basic
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.LinearCombination
@@ -66,13 +72,12 @@ of three pillars of finite-field additive combinatorics (reusing Mathlib's zero-
    (`garaev_exists_extremal_sum_product`).
 3. **Part C — Log-free Katz–Shen (2008) `ZMod p` and Bourgain–Katz–Tao (2004) sum–product:**
    Eliminates the logarithmic loss via a `4 / 5` reverse-dyadic geometric pigeonhole, proving
-   `katz_shen_sum_product_ne_zero`, `katz_shen_sum_product`, `katz_shen_diff_product`,
-   `katz_shen_pow_fourteen_le`, and the seamless all-scale `15 / 14` bound
-   `sum_product_pow_fifteen_le` (`#A ^ 8 ≤ p ^ 7`); establishes the exact all-field subfield-coset
-   rigidity characterization `max_card_add_card_mul_eq_iff` (and prime-field specialization
-   `max_card_add_card_mul_eq_iff_zmod`); and proves the log-free `25 / 24` subfield-avoiding
-   dichotomy over any field `F` with finite exceptional subfield `K` (specializing to every finite
-   field; `bourgain_katz_tao_finiteField_sum_product`).
+   `katz_shen_sum_product`, `katz_shen_diff_product`, `katz_shen_pow_fourteen_le`, and the seamless
+   all-scale `15 / 14` bound `sum_product_pow_fifteen_le` (`#A ^ 8 ≤ p ^ 7`); establishes the exact
+   all-field subfield-coset rigidity characterization `max_card_add_card_mul_eq_iff` (and
+   prime-field specialization `max_card_add_card_mul_eq_iff_zmod`); and proves the log-free
+   `25 / 24` subfield-avoiding dichotomy over any field `F` with finite exceptional subfield `K`
+   (specializing to every finite field; `bourgain_katz_tao_finiteField_sum_product`).
 
 ## Main results
 
@@ -87,8 +92,7 @@ of three pillars of finite-field additive combinatorics (reusing Mathlib's zero-
   `Cslib.Combinatorics.Additive.garaev_sum_product_exact`,
   `Cslib.Combinatorics.Additive.garaev_sum_product_all`,
   `Cslib.Combinatorics.Additive.garaev_exists_extremal_sum_product`.
-* `Cslib.Combinatorics.Additive.katz_shen_sum_product_ne_zero`,
-  `Cslib.Combinatorics.Additive.katz_shen_sum_product`,
+* `Cslib.Combinatorics.Additive.katz_shen_sum_product`,
   `Cslib.Combinatorics.Additive.katz_shen_diff_product`,
   `Cslib.Combinatorics.Additive.katz_shen_pow_fourteen_le`,
   `Cslib.Combinatorics.Additive.sum_product_pow_fifteen_le`,
@@ -332,14 +336,12 @@ theorem petridis_katz_shen_subset_mul {G : Type u} [CommMonoid G] [IsCancelMul G
         ⟨Finset.sdiff_subset_sdiff Subset.rfl Finset.subset_union_left, fun hsub => by
           obtain ⟨z, hz⟩ := hZne
           exact (Finset.mem_sdiff.1 (hsub (hZXS hz))).right (Finset.mem_union_right S hz)⟩
-      have hunion_card (A₁ A₂ : Finset G) : #(A₁ ∪ A₂) = #A₁ + #(A₂ \ A₁) := by
-        rw [← Finset.card_union_of_disjoint Finset.disjoint_sdiff,
-          Finset.union_sdiff_self_eq_union]
       have hinv' :
           r * #X * #((S ∪ Z) * B₁ * B₂) ≤ s * #(X * B₁) * #((S ∪ Z) * B₂) := by
-        rw [Finset.union_mul, Finset.union_mul, Finset.union_mul, hunion_card, hunion_card,
-          Nat.mul_add, Nat.mul_add]
-        exact Nat.add_le_add hinv hstep
+        rw [Finset.union_mul, Finset.union_mul, Finset.union_mul,
+          Finset.union_comm (S * B₁ * B₂), ← Finset.card_sdiff_add_card,
+          Finset.union_comm (S * B₂), ← Finset.card_sdiff_add_card, Nat.mul_add, Nat.mul_add]
+        exact Nat.add_le_add hstep hinv
       exact ih #(X \ (S ∪ Z)) hcard_lt (S ∪ Z) hSZ_sub rfl hinv'
 
 /-! ### Part B. Pure-`ℤ` Sárközy (2005) & Garaev (2008) All-Field Large-Set Pincer -/
@@ -697,63 +699,26 @@ theorem sarkozy_exists_add_eq_mul (F : Type u) [Field F] [Fintype F]
             _ = #A * #B * (#C - 1) * #D + #A * #B * #D := by ring
         omega
 
-private lemma two_ne_zero_of_ringChar_ne_two (F : Type u) [Field F] (hchar : ringChar F ≠ 2) :
-    (2 : F) ≠ 0 := by
-  intro h20
-  rcases Nat.prime_two.eq_one_or_self_of_dvd _ (ringChar.dvd h20) with h1 | h2
-  · have h10 : (1 : F) = 0 := by
-      rw [← Nat.cast_one, ← h1]
-      exact ringChar.Nat.cast_ringChar
-    exact one_ne_zero h10
-  · exact hchar h2
-
 private lemma card_nonzero_squares (F : Type u) [Field F] [Fintype F] [DecidableEq F]
     (hchar : ringChar F ≠ 2) :
     let H : Finset F := Finset.univ.filter fun x : F => x ≠ 0 ∧ IsSquare x
     2 * #H = Fintype.card F - 1 := by
   classical
   intro H
-  have h2_ne : (2 : F) ≠ 0 := two_ne_zero_of_ringChar_ne_two F hchar
-  have hneg1_ne : (-1 : Fˣ) ≠ 1 := fun h => by
-    have hF : (-1 : F) = 1 := congrArg Units.val h
-    apply h2_ne
-    linear_combination -hF
-  let sqU : Fˣ → F := fun u => (u : F) ^ 2
-  have hH_eq : H = Finset.univ.image sqU := by
-    ext x
-    simp only [H, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_image, sqU]
-    constructor
-    · rintro ⟨hx0, ⟨y, rfl⟩⟩
-      have hy0 : y ≠ 0 := fun h => hx0 (by simp [h])
-      exact ⟨Units.mk0 y hy0, by simp [sq]⟩
-    · rintro ⟨u, rfl⟩
-      exact ⟨pow_ne_zero 2 u.ne_zero, ⟨u.val, sq u.val⟩⟩
-  have hfib : ∀ y ∈ H, #(Finset.univ.filter fun u : Fˣ => sqU u = y) = 2 := by
-    intro y hy
-    rw [hH_eq] at hy
-    obtain ⟨u, -, rfl⟩ := Finset.mem_image.1 hy
-    have hset : (Finset.univ.filter fun v : Fˣ => sqU v = sqU u) = {u, -u} := by
-      ext v
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
-        Finset.mem_singleton]
-      constructor
-      · intro hsq
-        dsimp only [sqU] at hsq
-        have hdiff : ((v : F) - u) * ((v : F) + u) = 0 := by linear_combination hsq
-        rcases mul_eq_zero.1 hdiff with h1 | h2
-        · left; exact Units.ext (sub_eq_zero.1 h1)
-        · right; exact Units.ext (by rw [Units.val_neg]; linear_combination h2)
-      · rintro (rfl | rfl) <;> simp [sqU]
-    have hne : u ≠ -u := fun h => hneg1_ne (by
-      have h1 : (1 : Fˣ) * u = (-1 : Fˣ) * u := by simpa using h
-      exact (mul_right_cancel h1).symm)
-    rw [hset, Finset.card_pair hne]
-  have htot := Finset.card_eq_sum_card_fiberwise
-    (s := (Finset.univ : Finset Fˣ)) (t := H) (f := sqU)
-    fun u _ => hH_eq ▸ Finset.mem_image_of_mem sqU (Finset.mem_univ u)
-  rw [Finset.card_univ, Fintype.card_units, Finset.sum_congr rfl hfib, Finset.sum_const,
-    smul_eq_mul, mul_comm] at htot
-  exact htot.symm
+  have hsum := quadraticChar_sum_zero (F := F) hchar
+  rw [← Finset.add_sum_erase _ _ (Finset.mem_univ (0 : F)), MulChar.map_zero, zero_add] at hsum
+  have hpt (a : F) (ha : a ∈ Finset.univ.erase (0 : F)) :
+      quadraticChar F a = (if a ∈ H then (2 : ℤ) else 0) - 1 := by
+    have ha0 : a ≠ 0 := Finset.ne_of_mem_erase ha
+    by_cases hsq : IsSquare a
+    · simp [H, ha0, hsq, (quadraticChar_one_iff_isSquare ha0).2 hsq]
+    · simp [H, ha0, hsq, quadraticChar_neg_one_iff_not_isSquare.2 hsq]
+  have hinter : Finset.univ.erase (0 : F) ∩ H = H := Finset.inter_eq_right.2 fun x hx =>
+    Finset.mem_erase.2 ⟨(Finset.mem_filter.1 hx).right.left, Finset.mem_univ x⟩
+  rw [Finset.sum_congr rfl hpt, Finset.sum_sub_distrib, Finset.sum_ite_mem, hinter,
+    Finset.sum_const, Finset.sum_const, Finset.card_erase_of_mem (Finset.mem_univ _),
+    Finset.card_univ, nsmul_eq_mul, nsmul_eq_mul, mul_one] at hsum
+  omega
 
 /-- **Sharpness of Sárközy's `q ^ 3` threshold** over every odd-characteristic finite field `F`. -/
 theorem sarkozy_exists_no_add_eq_mul (F : Type u) [Field F] [Fintype F]
@@ -891,18 +856,9 @@ theorem exists_card_eq_half_not_zero_mem_add_mul (F : Type u) [Field F] [Fintype
     (hmod : Fintype.card F % 4 = 3) :
     ∃ H : Finset F, 2 * #H = Fintype.card F - 1 ∧ (0 : F) ∉ H + H * H := by
   classical
-  have hchar : ringChar F ≠ 2 := by
-    intro h2
-    have : CharP F 2 := h2 ▸ ringChar.charP F
-    obtain ⟨n, hcard⟩ := FiniteField.card F 2
-    have hpow : ∀ k : ℕ, 0 < k → 2 ^ k % 4 ≠ 3 := fun k hk => by
-      rcases k with _ | _ | k
-      · omega
-      · decide
-      · rw [pow_succ, pow_succ]
-        omega
-    rw [hcard.right] at hmod
-    exact hpow n n.pos hmod
+  have hchar : ringChar F ≠ 2 := fun h2 => by
+    have := FiniteField.even_card_of_char_two h2
+    omega
   let H : Finset F := Finset.univ.filter fun x : F => x ≠ 0 ∧ IsSquare x
   refine ⟨H, card_nonzero_squares F hchar, fun h0 => ?_⟩
   obtain ⟨h₁, hh₁, w, hw, hsum⟩ := Finset.mem_add.1 h0
@@ -916,30 +872,7 @@ theorem exists_card_eq_half_not_zero_mem_add_mul (F : Type u) [Field F] [Fintype
       rw [h1, neg_mul, mul_inv_cancel₀ h1'.left]
     rw [hEq]
     exact (h2'.right.mul h3'.right).mul h1'.right.inv
-  obtain ⟨i, hi⟩ := hneg1_sq
-  have hi0 : i ≠ 0 := fun h => neg_ne_zero.2 one_ne_zero (by rwa [h, mul_zero] at hi)
-  let u : Fˣ := Units.mk0 i hi0
-  have hu2 : u ^ 2 = -1 := Units.ext (by simp [u, sq, ← hi])
-  have hu4 : u ^ 4 = 1 := by
-    rw [show (4 : ℕ) = 2 * 2 from rfl, pow_mul, hu2]
-    simp
-  have hu2_ne : u ^ 2 ≠ 1 := fun h => by
-    rw [hu2] at h
-    have hF : (-1 : F) = 1 := congrArg Units.val h
-    exact two_ne_zero_of_ringChar_ne_two F hchar (by linear_combination -hF)
-  have hord : orderOf u = 4 := by
-    have hdvd : orderOf u ∣ 4 := orderOf_dvd_of_pow_eq_one hu4
-    have hpos : 0 < orderOf u := orderOf_pos u
-    have hle : orderOf u ≤ 4 := Nat.le_of_dvd (by decide) hdvd
-    have hne1 : orderOf u ≠ 1 := fun h1 =>
-      hu2_ne (by rw [orderOf_eq_one_iff.1 h1, one_pow])
-    have hne2 : orderOf u ≠ 2 := fun h2 => hu2_ne (h2 ▸ pow_orderOf_eq_one u)
-    have hne3 : orderOf u ≠ 3 := fun h3 => absurd (h3 ▸ hdvd) (by decide)
-    omega
-  have hdvd_card : 4 ∣ Fintype.card F - 1 := by
-    rw [← hord, ← Fintype.card_units]
-    exact orderOf_dvd_card
-  omega
+  exact FiniteField.isSquare_neg_one_iff.1 hneg1_sq hmod
 
 /-- **Garaev's exact zero-slack large-set sum–product inequality** over every finite field `F`. -/
 theorem garaev_sum_product_exact (F : Type u) [Field F] [Fintype F] [DecidableEq F]
@@ -1132,45 +1065,28 @@ theorem garaev_exists_extremal_sum_product {p : ℕ} [Fact p.Prime] {N : ℕ}
     ∃ A : Finset (ZMod p), #A = N ∧ (N < p → (0 : ZMod p) ∉ A) ∧
       max (#(A + A)) (#(A * A)) ^ 2 < 4 * p * N := by
   have hp : p.Prime := Fact.out
-  rcases hNp.eq_or_lt with hEq | hNlt
-  · subst hEq
-    refine ⟨Finset.univ, by simp [ZMod.card], fun h => absurd h (lt_irrefl _), ?_⟩
-    have h1 : #(Finset.univ + Finset.univ : Finset (ZMod N)) ≤ N := by
-      simp [ZMod.card]
-    have h2 : #(Finset.univ * Finset.univ : Finset (ZMod N)) ≤ N := by
-      simp [ZMod.card]
-    have hmax : max (#(Finset.univ + Finset.univ : Finset (ZMod N)))
-        (#(Finset.univ * Finset.univ : Finset (ZMod N))) ≤ N := max_le h1 h2
-    calc max (#(Finset.univ + Finset.univ : Finset (ZMod N)))
-            (#(Finset.univ * Finset.univ : Finset (ZMod N))) ^ 2
-        ≤ N ^ 2 := Nat.pow_le_pow_left hmax 2
-      _ < 4 * N * N := by nlinarith [hp.two_le]
+  rcases hNp.eq_or_lt with rfl | hNlt
+  · refine ⟨Finset.univ, by simp [ZMod.card], fun h => absurd h (lt_irrefl _), ?_⟩
+    exact (Nat.pow_le_pow_left
+      (max_le (by simp [ZMod.card]) (by simp [ZMod.card]) : _ ≤ N) 2).trans_lt
+      (by nlinarith [hp.two_le])
   · let s : ℕ := Nat.sqrt ((p - 1) * (N - 1))
     let L : ℕ := s + 1
-    have hL_le : L ≤ p - 1 := by
-      have hsq : (p - 1) * (N - 1) < (p - 1) ^ 2 := by
-        rw [sq]
-        exact Nat.mul_lt_mul_of_pos_left (by omega) (by have := hp.two_le; omega)
-      have hs_lt : s < p - 1 := Nat.sqrt_lt'.2 hsq
-      omega
-    have hL_sq : (p - 1) * (N - 1) < L ^ 2 := by
-      simpa [L, sq] using Nat.lt_succ_sqrt ((p - 1) * (N - 1))
+    have hL_le : L ≤ p - 1 := Nat.succ_le_of_lt <| Nat.sqrt_lt'.2 <|
+      sq (p - 1) ▸ Nat.mul_lt_mul_of_pos_left (by omega) (by have := hp.two_le; omega)
+    have hL_sq : (p - 1) * (N - 1) < L ^ 2 := by simpa [L, sq] using Nat.lt_succ_sqrt _
     let I : Finset (ZMod p) := (Finset.range L).image fun k => ((k + 1 : ℕ) : ZMod p)
     have hI_card : #I = L := by
-      rw [Finset.card_image_of_injOn]
-      · exact Finset.card_range L
-      · intro a ha b hb heq
-        have haL : a < L := Finset.mem_range.1 ha
-        have hbL : b < L := Finset.mem_range.1 hb
-        have hmod := (ZMod.natCast_eq_natCast_iff' _ _ p).1 heq
-        rw [Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)] at hmod
-        omega
-    have hI0 : (0 : ZMod p) ∉ I := by
-      intro h0
+      rw [Finset.card_image_of_injOn, Finset.card_range]
+      intro a ha b hb heq
+      rw [Finset.mem_coe, Finset.mem_range] at ha hb
+      have hmod := (ZMod.natCast_eq_natCast_iff' _ _ p).1 heq
+      rw [Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)] at hmod
+      omega
+    have hI0 : (0 : ZMod p) ∉ I := fun h0 => by
       obtain ⟨k, hk, hk0⟩ := Finset.mem_image.1 h0
-      have hkL : k < L := Finset.mem_range.1 hk
-      have hdvd : p ∣ k + 1 := (ZMod.natCast_eq_zero_iff (k + 1) p).1 hk0
-      have := Nat.le_of_dvd (Nat.succ_pos k) hdvd
+      have := Nat.le_of_dvd (Nat.succ_pos k) ((ZMod.natCast_eq_zero_iff (k + 1) p).1 hk0)
+      have := Finset.mem_range.1 hk
       omega
     obtain ⟨g, hg⟩ := IsCyclic.exists_generator (α := (ZMod p)ˣ)
     have hord_g : orderOf g = p - 1 := by
@@ -1178,148 +1094,74 @@ theorem garaev_exists_extremal_sum_product {p : ℕ} [Fact p.Prime] {N : ℕ}
         ZMod.card]
     let J : Finset (ZMod p) := (Finset.range L).image fun k => ((g ^ k : (ZMod p)ˣ) : ZMod p)
     have hJ_card : #J = L := by
-      rw [Finset.card_image_of_injOn]
-      · exact Finset.card_range L
-      · intro a ha b hb heq
-        have haL : a < L := Finset.mem_range.1 ha
-        have hbL : b < L := Finset.mem_range.1 hb
-        have hunit : g ^ a = g ^ b := Units.ext heq
-        have hmod : a % orderOf g = b % orderOf g := pow_inj_mod.1 hunit
-        rw [hord_g, Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)] at hmod
-        exact hmod
-    have hJ0 : (0 : ZMod p) ∉ J := by
-      intro h0
+      rw [Finset.card_image_of_injOn, Finset.card_range]
+      intro a ha b hb heq
+      rw [Finset.mem_coe, Finset.mem_range] at ha hb
+      have hmod : a % orderOf g = b % orderOf g := pow_inj_mod.1 (Units.ext heq)
+      rwa [hord_g, Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)] at hmod
+    have hJ0 : (0 : ZMod p) ∉ J := fun h0 => by
       obtain ⟨k, _, hk0⟩ := Finset.mem_image.1 h0
       exact (g ^ k).ne_zero hk0
-    have hdouble :
-        ∑ t : (ZMod p)ˣ, #(I ∩ ((t : ZMod p) • J)) = L ^ 2 := by
-      have hrow (t : (ZMod p)ˣ) :
-          #(I ∩ ((t : ZMod p) • J)) =
-            ∑ x ∈ I, ∑ y ∈ J, if (t : ZMod p) * y = x then 1 else 0 := by
-        rw [← Finset.filter_mem_eq_inter, Finset.card_filter]
-        refine Finset.sum_congr rfl fun x _ => ?_
-        have hiff (y : ZMod p) : ((t : ZMod p) * y = x) ↔ (y = (t⁻¹ : (ZMod p)ˣ) * x) :=
-          ⟨fun h => by rw [← h, ← mul_assoc, Units.inv_mul, one_mul],
-           fun h => by rw [h, ← mul_assoc, Units.mul_inv, one_mul]⟩
-        have hmem : (x ∈ (t : ZMod p) • J) ↔ (((t⁻¹ : (ZMod p)ˣ) : ZMod p) * x ∈ J) := by
-          rw [Finset.mem_smul_finset]
-          exact ⟨fun ⟨y, hy, hxy⟩ => (hiff y).1 hxy ▸ hy,
-            fun h => ⟨_, h, (hiff _).2 rfl⟩⟩
-        simp_rw [hiff, Finset.sum_ite_eq' J (((t⁻¹ : (ZMod p)ˣ) : ZMod p) * x) (fun _ => 1), hmem]
-      calc ∑ t : (ZMod p)ˣ, #(I ∩ ((t : ZMod p) • J))
-          = ∑ t : (ZMod p)ˣ, ∑ x ∈ I, ∑ y ∈ J, if (t : ZMod p) * y = x then 1 else 0 :=
-            Finset.sum_congr rfl fun t _ => hrow t
-        _ = ∑ x ∈ I, ∑ y ∈ J, ∑ t : (ZMod p)ˣ, if (t : ZMod p) * y = x then 1 else 0 := by
-            rw [Finset.sum_comm]
-            exact Finset.sum_congr rfl fun _ _ => Finset.sum_comm
-        _ = ∑ x ∈ I, ∑ _y ∈ J, 1 :=
-            Finset.sum_congr rfl fun x hx => Finset.sum_congr rfl fun y hy => by
-              have hx0 : x ≠ 0 := fun h => hI0 (h ▸ hx)
-              have hy0 : y ≠ 0 := fun h => hJ0 (h ▸ hy)
-              let t₀ : (ZMod p)ˣ := Units.mk0 x hx0 * (Units.mk0 y hy0)⁻¹
-              have hiff (t : (ZMod p)ˣ) : ((t : ZMod p) * y = x) ↔ t = t₀ :=
-                ⟨fun h => Units.ext <| by
-                    simp only [t₀, Units.val_mul, Units.val_mk0, Units.val_inv_eq_inv_val]
-                    rw [← h, mul_assoc, mul_inv_cancel₀ hy0, mul_one],
-                 fun h => by simp [h, t₀, mul_assoc, inv_mul_cancel₀ hy0]⟩
-              simp_rw [hiff, Finset.sum_ite_eq' Finset.univ t₀ (fun _ => 1),
-                ite_eq_left (Finset.mem_univ t₀)]
-        _ = L ^ 2 := by simp [hI_card, hJ_card, sq]
-    have hex_t : ∃ t : (ZMod p)ˣ, N ≤ #(I ∩ ((t : ZMod p) • J)) := by
-      by_contra hall
-      push Not at hall
-      have hle : ∑ t : (ZMod p)ˣ, #(I ∩ ((t : ZMod p) • J)) ≤ (p - 1) * (N - 1) := by
-        calc ∑ t : (ZMod p)ˣ, #(I ∩ ((t : ZMod p) • J))
-            ≤ ∑ _t : (ZMod p)ˣ, (N - 1) := Finset.sum_le_sum fun t _ => by have := hall t; omega
-          _ = (p - 1) * (N - 1) := by
-              rw [Finset.sum_const, Finset.card_univ, Fintype.card_units, ZMod.card, smul_eq_mul]
-      omega
-    obtain ⟨t, htN⟩ := hex_t
-    obtain ⟨A, hAsub, hAcard⟩ := Finset.exists_subset_card_eq htN
+    obtain ⟨t, ht, hfib⟩ := Finset.exists_lt_card_fiber_of_mul_lt_card_of_maps_to
+      (s := I ×ˢ J) (t := (Finset.univ : Finset (ZMod p)).erase 0)
+      (f := fun q : ZMod p × ZMod p => q.fst * q.snd⁻¹) (n := N - 1)
+      (fun q hq => by
+        rcases Finset.mem_product.1 hq with ⟨hqI, hqJ⟩
+        exact Finset.mem_erase.2 ⟨mul_ne_zero (fun h => hI0 (h ▸ hqI))
+          (inv_ne_zero fun h => hJ0 (h ▸ hqJ)), Finset.mem_univ _⟩)
+      (by
+        rw [Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ, ZMod.card,
+          Finset.card_product, hI_card, hJ_card, ← sq]
+        exact hL_sq)
+    have hfib_le : #{q ∈ I ×ˢ J | q.fst * q.snd⁻¹ = t} ≤ #(I ∩ t • J) := by
+      refine Finset.card_le_card_of_injOn Prod.fst (fun q hq => ?_) fun q₁ hq₁ q₂ hq₂ hfst => ?_
+      · rcases Finset.mem_filter.1 hq with ⟨hmem, heq⟩
+        rcases Finset.mem_product.1 hmem with ⟨hqI, hqJ⟩
+        refine Finset.mem_inter.2 ⟨hqI, Finset.mem_smul_finset.2 ⟨q.snd, hqJ, ?_⟩⟩
+        rw [smul_eq_mul, ← heq, mul_assoc, inv_mul_cancel₀ (fun h => hJ0 (h ▸ hqJ)), mul_one]
+      · rcases Finset.mem_filter.1 hq₁ with ⟨hmem₁, heq₁⟩
+        rcases Finset.mem_filter.1 hq₂ with ⟨_, heq₂⟩
+        have hx0 : q₁.fst ≠ 0 := fun h => hI0 (h ▸ (Finset.mem_product.1 hmem₁).left)
+        exact Prod.ext hfst (inv_injective (mul_left_cancel₀ hx0 (heq₁.trans (hfst ▸ heq₂).symm)))
+    obtain ⟨A, hAsub, hAcard⟩ := Finset.exists_subset_card_eq (show N ≤ #(I ∩ t • J) by omega)
     have hAI : A ⊆ I := hAsub.trans Finset.inter_subset_left
-    have hAJ : A ⊆ (t : ZMod p) • J := hAsub.trans Finset.inter_subset_right
+    have hAJ : A ⊆ t • J := hAsub.trans Finset.inter_subset_right
     have hAA_add : #(A + A) ≤ 2 * L - 1 := by
-      have hsub : A + A ⊆ (Finset.range (2 * L - 1)).image fun m => ((m + 2 : ℕ) : ZMod p) := by
-        intro z hz
-        obtain ⟨x, hx, y, hy, rfl⟩ := Finset.mem_add.1 hz
-        obtain ⟨a, ha, rfl⟩ := Finset.mem_image.1 (hAI hx)
-        obtain ⟨b, hb, rfl⟩ := Finset.mem_image.1 (hAI hy)
-        have haL : a < L := Finset.mem_range.1 ha
-        have hbL : b < L := Finset.mem_range.1 hb
-        refine Finset.mem_image.2 ⟨a + b, Finset.mem_range.2 (by omega), ?_⟩
-        push_cast; ring
-      exact (Finset.card_le_card hsub).trans (Finset.card_image_le.trans_eq (Finset.card_range _))
+      refine (Finset.card_le_card (t := (Finset.range (2 * L - 1)).image
+        fun m => ((m + 2 : ℕ) : ZMod p)) fun z hz => ?_).trans
+        (Finset.card_image_le.trans_eq (Finset.card_range _))
+      obtain ⟨_, hx, _, hy, rfl⟩ := Finset.mem_add.1 hz
+      obtain ⟨a, ha, rfl⟩ := Finset.mem_image.1 (hAI hx)
+      obtain ⟨b, hb, rfl⟩ := Finset.mem_image.1 (hAI hy)
+      rw [Finset.mem_range] at ha hb
+      refine Finset.mem_image.2 ⟨a + b, Finset.mem_range.2 (by omega), ?_⟩
+      push_cast
+      ring
     have hAA_mul : #(A * A) ≤ 2 * L - 1 := by
-      have hsub :
-          A * A ⊆ (Finset.range (2 * L - 1)).image
-            fun m => (((t : ZMod p) * (t : ZMod p)) * ((g ^ m : (ZMod p)ˣ) : ZMod p)) := by
-        intro z hz
-        obtain ⟨x, hx, y, hy, rfl⟩ := Finset.mem_mul.1 hz
-        obtain ⟨u, hu, rfl⟩ := Finset.mem_smul_finset.1 (hAJ hx)
-        obtain ⟨v, hv, rfl⟩ := Finset.mem_smul_finset.1 (hAJ hy)
-        obtain ⟨a, ha, rfl⟩ := Finset.mem_image.1 hu
-        obtain ⟨b, hb, rfl⟩ := Finset.mem_image.1 hv
-        have haL : a < L := Finset.mem_range.1 ha
-        have hbL : b < L := Finset.mem_range.1 hb
-        refine Finset.mem_image.2 ⟨a + b, Finset.mem_range.2 (by omega), ?_⟩
-        simp only [smul_eq_mul, pow_add, Units.val_mul]
-        ring
-      exact (Finset.card_le_card hsub).trans (Finset.card_image_le.trans_eq (Finset.card_range _))
-    refine ⟨A, hAcard, fun _ h0 => hI0 (hAI h0), ?_⟩
-    have hmax_le : max (#(A + A)) (#(A * A)) ≤ 2 * s + 1 := by
-      have h2L : 2 * L - 1 = 2 * s + 1 := by dsimp only [L]; omega
-      exact max_le (h2L ▸ hAA_add) (h2L ▸ hAA_mul)
-    have hs_sq : s ^ 2 ≤ (p - 1) * (N - 1) := by
-      simpa [sq] using Nat.sqrt_le ((p - 1) * (N - 1))
-    have h2s : 2 * s ≤ (p - 1) + (N - 1) := by
-      have hsq4 : (2 * s) ^ 2 ≤ ((p - 1) + (N - 1)) ^ 2 := by
-        calc (2 * s) ^ 2 = 4 * s ^ 2 := by ring
-          _ ≤ 4 * ((p - 1) * (N - 1)) := Nat.mul_le_mul_left 4 hs_sq
-          _ ≤ ((p - 1) + (N - 1)) ^ 2 := by
-              zify; nlinarith [sq_nonneg (((p - 1 : ℕ) : ℤ) - ((N - 1 : ℕ) : ℤ))]
-      nlinarith
-    have hfinal : (2 * s + 1) ^ 2 < 4 * p * N := by
-      have hp2 : 2 ≤ p := hp.two_le
-      zify [show 1 ≤ p by omega, hN1] at hs_sq h2s ⊢
-      nlinarith
-    exact (Nat.pow_le_pow_left hmax_le 2).trans_lt hfinal
+      have ht0 : t ≠ 0 := Finset.ne_of_mem_erase ht
+      have hAJ2 : #(A * A) ≤ #(J * J) := by
+        calc #(A * A) ≤ #((t • J) * (t • J)) := Finset.card_le_card (Finset.mul_subset_mul hAJ hAJ)
+          _ = #(J * J) := by
+            rw [smul_mul_smul_comm, Finset.card_smul_finset₀ (mul_ne_zero ht0 ht0)]
+      refine hAJ2.trans <| (Finset.card_le_card (t := (Finset.range (2 * L - 1)).image
+        fun m => ((g ^ m : (ZMod p)ˣ) : ZMod p)) fun z hz => ?_).trans
+        (Finset.card_image_le.trans_eq (Finset.card_range _))
+      obtain ⟨_, hx, _, hy, rfl⟩ := Finset.mem_mul.1 hz
+      obtain ⟨a, ha, rfl⟩ := Finset.mem_image.1 hx
+      obtain ⟨b, hb, rfl⟩ := Finset.mem_image.1 hy
+      rw [Finset.mem_range] at ha hb
+      exact Finset.mem_image.2
+        ⟨a + b, Finset.mem_range.2 (by omega), by rw [pow_add, Units.val_mul]⟩
+    refine ⟨A, hAcard, fun _ h0 => hI0 (hAI h0),
+      (Nat.pow_le_pow_left (max_le (by omega) (by omega) : _ ≤ 2 * s + 1) 2).trans_lt ?_⟩
+    have hs_sq : s ^ 2 ≤ (p - 1) * (N - 1) := by simpa [sq] using Nat.sqrt_le ((p - 1) * (N - 1))
+    have hp2 : 2 ≤ p := hp.two_le
+    zify [show 1 ≤ p by omega, hN1] at hs_sq ⊢
+    have h2s : 2 * (s : ℤ) ≤ (p - 1 : ℤ) + (N - 1 : ℤ) := by
+      nlinarith [sq_nonneg ((p - 1 : ℤ) - (N - 1))]
+    nlinarith
 
 /-! ### Part C. Log-Free Katz–Shen (2008) `ZMod p` & Bourgain–Katz–Tao (2004) Sum–Product -/
-
-private lemma card_smul_eq_of_ne_zero {F : Type u} [Field F] [DecidableEq F]
-    {a : F} (ha : a ≠ 0) (S : Finset F) : #(a • S) = #S := by
-  rw [Finset.smul_finset_def]
-  exact Finset.card_image_of_injective S (mul_right_injective₀ ha)
-
-private lemma smul_add_smul {F : Type u} [Field F] [DecidableEq F] (a : F) (S T : Finset F) :
-    a • (S + T) = a • S + a • T := by
-  ext z
-  simp only [Finset.mem_smul_finset, Finset.mem_add, smul_eq_mul]
-  constructor
-  · rintro ⟨w, ⟨s, hs, t, ht, rfl⟩, rfl⟩
-    exact ⟨a * s, ⟨s, hs, rfl⟩, a * t, ⟨t, ht, rfl⟩, by ring⟩
-  · rintro ⟨u, ⟨s, hs, rfl⟩, v, ⟨t, ht, rfl⟩, rfl⟩
-    exact ⟨s + t, ⟨s, hs, t, ht, rfl⟩, by ring⟩
-
-private lemma smul_sub_smul {F : Type u} [Field F] [DecidableEq F] (a : F) (S T : Finset F) :
-    a • (S - T) = a • S - a • T := by
-  ext z
-  simp only [Finset.mem_smul_finset, Finset.mem_sub, smul_eq_mul]
-  constructor
-  · rintro ⟨w, ⟨s, hs, t, ht, rfl⟩, rfl⟩
-    exact ⟨a * s, ⟨s, hs, rfl⟩, a * t, ⟨t, ht, rfl⟩, by ring⟩
-  · rintro ⟨u, ⟨s, hs, rfl⟩, v, ⟨t, ht, rfl⟩, rfl⟩
-    exact ⟨s - t, ⟨s, hs, t, ht, rfl⟩, by ring⟩
-
-private lemma smul_mul_smul {F : Type u} [Field F] [DecidableEq F] (a : F) (S T : Finset F) :
-    (a • S) * (a • T) = (a * a) • (S * T) := by
-  ext z
-  simp only [Finset.mem_mul, Finset.mem_smul_finset, smul_eq_mul]
-  constructor
-  · rintro ⟨u, ⟨s, hs, rfl⟩, v, ⟨t, ht, rfl⟩, rfl⟩
-    exact ⟨s * t, ⟨s, hs, t, ht, rfl⟩, by ring⟩
-  · rintro ⟨w, ⟨s, hs, t, ht, rfl⟩, rfl⟩
-    exact ⟨a * s, ⟨s, hs, rfl⟩, a * t, ⟨t, ht, rfl⟩, by ring⟩
 
 private lemma geom_sum_four_five_eq (J : ℕ) :
     (∑ j ∈ Finset.range J, 4 ^ j * 5 ^ (J - 1 - j)) + 4 ^ J = 5 ^ J := by
@@ -1351,53 +1193,30 @@ private lemma exists_smul_inter_sum_ge {F : Type u} [Field F] [DecidableEq F]
     ∃ a₀ ∈ A, a₀ ≠ 0 ∧
       let A₁ := a₀⁻¹ • A
       #A₁ ^ 3 ≤ M * ∑ a ∈ A₁, #(a • A₁ ∩ A₁) := by
-  have hdouble :
-      ∑ a₀ ∈ A, ∑ a ∈ A, #(a • A ∩ a₀ • A) =
-        ∑ x ∈ A * A, #{p ∈ A ×ˢ A | p.fst * p.snd = x} ^ 2 := by
-    have hcard_inter (a₀ a : F) (ha : a ∈ A) :
-        #(a • A ∩ a₀ • A) =
-          ∑ x ∈ A * A, (if x ∈ a • A then 1 else 0) * (if x ∈ a₀ • A then 1 else 0) := by
-      have hsub : a • A ∩ a₀ • A ⊆ A * A := fun x hx => by
-        obtain ⟨b, hb, rfl⟩ := Finset.mem_smul_finset.1 (Finset.mem_inter.1 hx).left
-        exact Finset.mul_mem_mul ha hb
-      rw [← Finset.inter_eq_right.2 hsub, Finset.card_eq_sum_ones, ← Finset.filter_mem_eq_inter,
-        Finset.sum_filter]
-      refine Finset.sum_congr rfl fun x _ => ?_
-      by_cases h1 : x ∈ a • A <;> by_cases h2 : x ∈ a₀ • A <;> simp [Finset.mem_inter, h1, h2]
-    calc ∑ a₀ ∈ A, ∑ a ∈ A, #(a • A ∩ a₀ • A)
-        = ∑ a₀ ∈ A, ∑ a ∈ A, ∑ x ∈ A * A,
-            (if x ∈ a • A then 1 else 0) * (if x ∈ a₀ • A then 1 else 0) :=
-          Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun a ha => hcard_inter _ a ha
-      _ = ∑ x ∈ A * A, ∑ a₀ ∈ A, ∑ a ∈ A,
-            (if x ∈ a • A then 1 else 0) * (if x ∈ a₀ • A then 1 else 0) := by
-          simp_rw [Finset.sum_comm (s := A) (t := A * A)]
-      _ = ∑ x ∈ A * A, (∑ a ∈ A, if x ∈ a • A then 1 else 0) ^ 2 :=
-          Finset.sum_congr rfl fun x _ => by simp_rw [← Finset.sum_mul, ← Finset.mul_sum, sq]
-      _ = ∑ x ∈ A * A, #{p ∈ A ×ˢ A | p.fst * p.snd = x} ^ 2 := by
-          refine Finset.sum_congr rfl fun x _ => congrArg (· ^ 2) ?_
-          rw [← Finset.card_filter]
-          refine Finset.card_bij (fun a _ => (a, a⁻¹ * x)) (fun a ha => ?_)
-            (fun _ _ _ _ h => congrArg Prod.fst h) (fun p hp => ?_)
-          · rcases Finset.mem_filter.1 ha with ⟨haA, hxa⟩
-            obtain ⟨b, hbA, hbx⟩ := Finset.mem_smul_finset.1 hxa
-            have hbeq : a⁻¹ * x = b := hbx ▸ inv_mul_cancel_left₀ (fun h => h0 (h ▸ haA)) b
-            exact Finset.mem_filter.2 ⟨Finset.mem_product.2 ⟨haA, hbeq ▸ hbA⟩,
-              by rw [hbeq, ← smul_eq_mul, hbx]⟩
-          · rcases Finset.mem_filter.1 hp with ⟨hpAB, hmul⟩
-            rcases Finset.mem_product.1 hpAB with ⟨haA, hbA⟩
-            exact ⟨p.fst, Finset.mem_filter.2 ⟨haA, Finset.mem_smul_finset.2 ⟨p.snd, hbA, hmul⟩⟩,
-              Prod.ext rfl (hmul ▸ inv_mul_cancel_left₀ (fun h => h0 (h ▸ haA)) p.snd)⟩
-  have hsum_r : ∑ x ∈ A * A, #{p ∈ A ×ˢ A | p.fst * p.snd = x} = #A ^ 2 := by
-    have hfib := Finset.card_eq_sum_card_fiberwise (s := A ×ˢ A) (t := A * A)
-      (f := fun p : F × F => p.fst * p.snd) fun p hp =>
-        Finset.mul_mem_mul (Finset.mem_product.1 hp).left (Finset.mem_product.1 hp).right
-    rw [Finset.card_product, ← sq] at hfib
-    exact hfib.symm
+  have hE : Finset.mulEnergy A A = ∑ a₀ ∈ A, ∑ a ∈ A, #(a • A ∩ a₀ • A) := by
+    rw [Finset.mulEnergy, Finset.card_filter, Finset.sum_product, Finset.sum_product]
+    refine Finset.sum_congr rfl fun a₀ ha₀ => Finset.sum_congr rfl fun a ha => ?_
+    have ha₀0 : a₀ ≠ 0 := fun h => h0 (h ▸ ha₀)
+    have ha0 : a ≠ 0 := fun h => h0 (h ▸ ha)
+    rw [← Finset.card_filter]
+    refine Finset.card_bij (fun p _ => a₀ * p.fst) (fun p hp => ?_) (fun p₁ hp₁ p₂ hp₂ h => ?_) ?_
+    · rcases Finset.mem_filter.1 hp with ⟨hmem, heq⟩
+      rcases Finset.mem_product.1 hmem with ⟨hb₀, hb⟩
+      exact Finset.mem_inter.2 ⟨Finset.mem_smul_finset.2 ⟨p.snd, hb, heq.symm⟩,
+        Finset.mem_smul_finset.2 ⟨p.fst, hb₀, rfl⟩⟩
+    · rcases Finset.mem_filter.1 hp₁ with ⟨_, heq₁⟩
+      rcases Finset.mem_filter.1 hp₂ with ⟨_, heq₂⟩
+      exact Prod.ext (mul_left_cancel₀ ha₀0 h)
+        (mul_left_cancel₀ ha0 (heq₁.symm.trans (h.trans heq₂)))
+    · intro x hx
+      obtain ⟨b, hb, hbx⟩ := Finset.mem_smul_finset.1 (Finset.mem_inter.1 hx).left
+      obtain ⟨b₀, hb₀, hb₀x⟩ := Finset.mem_smul_finset.1 (Finset.mem_inter.1 hx).right
+      exact ⟨(b₀, b), Finset.mem_filter.2 ⟨Finset.mem_product.2 ⟨hb₀, hb⟩,
+        hb₀x.trans hbx.symm⟩, hb₀x⟩
   have hcs : #A ^ 4 ≤ M * ∑ a₀ ∈ A, ∑ a ∈ A, #(a • A ∩ a₀ • A) := by
-    have h1 := Finset.sum_mul_sq_le_sq_mul_sq (A * A) (fun _ => (1 : ℕ))
-      (fun x => #{p ∈ A ×ˢ A | p.fst * p.snd = x})
-    simp only [one_mul, one_pow, Finset.sum_const, smul_eq_mul, mul_one, hsum_r, ← hdouble] at h1
-    exact (show #A ^ 4 = (#A ^ 2) ^ 2 by ring) ▸ h1.trans (Nat.mul_le_mul_right _ hPM)
+    have h1 := Finset.le_card_mul_mul_mulEnergy A A
+    rw [hE] at h1
+    exact (show #A ^ 4 = #A ^ 2 * #A ^ 2 by ring) ▸ h1.trans (Nat.mul_le_mul_right _ hPM)
   obtain ⟨a₀, ha₀, hmax⟩ := Finset.exists_max_image A (fun a₀ => ∑ a ∈ A, #(a • A ∩ a₀ • A)) hA
   have ha₀_ne : a₀ ≠ 0 := fun h => h0 (h ▸ ha₀)
   have hsum_a₀ : #A ^ 3 ≤ M * ∑ a ∈ A, #(a • A ∩ a₀ • A) := by
@@ -1409,26 +1228,19 @@ private lemma exists_smul_inter_sum_ge {F : Type u} [Field F] [DecidableEq F]
     exact Nat.le_of_mul_le_mul_right hmul hA.card_pos
   refine ⟨a₀, ha₀, ha₀_ne, ?_⟩
   intro A₁
-  have hA₁_card : #A₁ = #A := card_smul_eq_of_ne_zero (inv_ne_zero ha₀_ne) A
+  have hinv_ne : a₀⁻¹ ≠ 0 := inv_ne_zero ha₀_ne
+  have hA₁_card : #A₁ = #A := Finset.card_smul_finset₀ hinv_ne A
   have heq : ∑ a ∈ A₁, #(a • A₁ ∩ A₁) = ∑ a ∈ A, #(a • A ∩ a₀ • A) := by
     dsimp only [A₁]
     rw [Finset.smul_finset_def, Finset.sum_image
-      (fun _ _ _ _ h => mul_left_cancel₀ (inv_ne_zero ha₀_ne) (by simpa using h))]
+      (fun _ _ _ _ h => mul_left_cancel₀ hinv_ne (by simpa using h))]
     refine Finset.sum_congr rfl fun a _ => ?_
     rw [← Finset.smul_finset_def]
     have hset : (a₀⁻¹ * a) • (a₀⁻¹ • A) ∩ (a₀⁻¹ • A) = (a₀⁻¹ * a₀⁻¹) • (a • A ∩ a₀ • A) := by
-      ext z
-      simp only [Finset.mem_inter, Finset.mem_smul_finset, smul_eq_mul]
-      have hinv : a₀ * a₀⁻¹ = 1 := mul_inv_cancel₀ ha₀_ne
-      constructor
-      · rintro ⟨⟨_, ⟨b, hb, rfl⟩, rfl⟩, ⟨b₀, hb₀, hEq⟩⟩
-        refine ⟨a * b, ⟨⟨b, hb, rfl⟩, ⟨b₀, hb₀, ?_⟩⟩, by ring⟩
-        linear_combination a₀ * a₀ * hEq - a₀ * b₀ * hinv + a * b * (hinv * (a₀ * a₀⁻¹ + 1))
-      · rintro ⟨_, ⟨⟨b, hb, rfl⟩, ⟨b₀, hb₀, hEq⟩⟩, rfl⟩
-        refine ⟨⟨a₀⁻¹ * b, ⟨b, hb, rfl⟩, by ring⟩, ⟨b₀, hb₀, ?_⟩⟩
-        linear_combination a₀⁻¹ * a₀⁻¹ * hEq - a₀⁻¹ * b₀ * hinv
+      rw [Finset.smul_finset_inter₀ (mul_ne_zero hinv_ne hinv_ne), smul_smul, smul_smul, smul_smul,
+        mul_assoc a₀⁻¹ a₀⁻¹ a₀, inv_mul_cancel₀ ha₀_ne, mul_one, mul_right_comm]
     simp only [smul_eq_mul]
-    rw [hset, card_smul_eq_of_ne_zero (mul_ne_zero (inv_ne_zero ha₀_ne) (inv_ne_zero ha₀_ne))]
+    rw [hset, Finset.card_smul_finset₀ (mul_ne_zero hinv_ne hinv_ne)]
   exact hA₁_card.symm ▸ heq.symm ▸ hsum_a₀
 
 /-- Generic `4 / 5` reverse-dyadic pigeonhole selection on a bounded `ℕ`-valued weight `N`. -/
@@ -1463,29 +1275,17 @@ private lemma exists_dyadic_bucket_of_sum_ge {α : Type*}
   have hcover_bkt :
       S.filter (fun a => #S ^ 2 ≤ 2 * M * N a) ⊆ (Finset.range J).biUnion Bkt := fun a ha => by
     rcases Finset.mem_filter.1 ha with ⟨haS, hge1⟩
-    have hNa_sq : N a ≤ #S ^ 2 :=
-      (hN_le a haS).trans (sq #S ▸ Nat.le_mul_of_pos_left #S hS_pos)
-    have hlt_J : 2 * M * N a < 2 ^ J * #S ^ 2 :=
-      (Nat.mul_le_mul_left _ hNa_sq).trans_lt <|
-        Nat.mul_lt_mul_of_pos_right
-          ((Nat.lt_two_pow_self (n := 2 * M)).trans (Nat.pow_lt_pow_right (by decide) (by omega)))
-          (pow_pos hS_pos 2)
-    have hex : ∃ j, 2 * M * N a < 2 ^ (j + 1) * #S ^ 2 :=
-      ⟨J, hlt_J.trans_le
-        (Nat.mul_le_mul_right _ (Nat.pow_le_pow_right (by decide) (Nat.le_succ J)))⟩
-    classical
-    let j := Nat.find hex
-    have hj_lt : 2 * M * N a < 2 ^ (j + 1) * #S ^ 2 := Nat.find_spec hex
-    have hj_ge : 2 ^ j * #S ^ 2 ≤ 2 * M * N a := by
-      rcases hj_eq : j with _ | j'
-      · simpa using hge1
-      · have hnot := Nat.find_min hex (show j' < j by omega)
-        omega
-    have hjJ : j < J := by_contra fun hge => by
-      have := Nat.mul_le_mul_right (#S ^ 2)
-        (Nat.pow_le_pow_right (by decide : 0 < 2) (Nat.le_of_not_lt hge))
-      omega
-    exact Finset.mem_biUnion.2 ⟨j, Finset.mem_range.2 hjJ, Finset.mem_filter.2 ⟨haS, hj_ge, hj_lt⟩⟩
+    have hS2 : 0 < #S ^ 2 := pow_pos hS_pos 2
+    let q := 2 * M * N a / #S ^ 2
+    have hq0 : q ≠ 0 := (Nat.div_pos hge1 hS2).ne'
+    have hq_le : q ≤ 2 * M := Nat.div_le_of_le_mul <|
+      (Nat.mul_le_mul_left (2 * M) ((hN_le a haS).trans (Nat.le_self_pow two_ne_zero #S))).trans_eq
+        (mul_comm _ _)
+    refine Finset.mem_biUnion.2 ⟨Nat.log 2 q,
+      Finset.mem_range.2 ((Nat.log_le_self 2 q).trans_lt (by omega)),
+      Finset.mem_filter.2 ⟨haS,
+        (Nat.mul_le_mul_right _ (Nat.pow_log_le_self 2 hq0)).trans (Nat.div_mul_le_self _ _),
+        (Nat.div_lt_iff_lt_mul hS2).1 (Nat.lt_pow_succ_log_self (by decide) q)⟩⟩
   have hsum_bkt : #S ≤ ∑ j ∈ Finset.range J, #(Bkt j) * 2 ^ (j + 1) :=
     Nat.le_of_mul_le_mul_right
       (calc #S * #S ^ 2 = #S ^ 3 := by ring
@@ -1512,9 +1312,7 @@ private lemma exists_dyadic_bucket_of_sum_ge {α : Type*}
       have h5 : 5 ^ J = 5 * 5 ^ j * 5 ^ (J - 1 - j) := by
         rw [mul_assoc, ← pow_add, ← pow_succ', show j + (J - 1 - j) + 1 = J by omega]
       calc #(Bkt j) * 2 ^ (j + 1) * 5 ^ J
-          = (10 * 5 ^ j * #(Bkt j) * 2 ^ j) * 5 ^ (J - 1 - j) := by
-            rw [h5, pow_succ]
-            ring
+          = (10 * 5 ^ j * #(Bkt j) * 2 ^ j) * 5 ^ (J - 1 - j) := by rw [h5, pow_succ]; ring
         _ < (#S * 4 ^ j) * 5 ^ (J - 1 - j) :=
             Nat.mul_lt_mul_of_pos_right (hall j hj) (pow_pos (by decide : 0 < 5) _)
         _ = #S * (4 ^ j * 5 ^ (J - 1 - j)) := by ring
@@ -1530,24 +1328,17 @@ private lemma exists_dyadic_bucket_of_sum_ge {α : Type*}
     have : 0 < #S * 4 ^ j := by positivity
     omega
   have hcube : #S ^ 3 ≤ 1000 * #B ^ 3 * 2 ^ (4 * j) := by
-    have h4 : (4 : ℕ) ^ j = 2 ^ (2 * j) := by
-      rw [pow_mul]
-      rfl
-    have h125 : (5 ^ j) ^ 3 ≤ 2 ^ (7 * j) := by
-      rw [← pow_mul, mul_comm, pow_mul, pow_mul]
-      exact Nat.pow_le_pow_left (by decide : 5 ^ 3 ≤ 2 ^ 7) j
-    refine Nat.le_of_mul_le_mul_right ?_ (pow_pos (by decide : 0 < 2) (7 * j))
-    calc #S ^ 3 * 2 ^ (7 * j)
-        = (#S * 4 ^ j) ^ 3 * 2 ^ j := by
-          rw [mul_pow, h4, ← pow_mul, mul_assoc, ← pow_add, show 2 * j * 3 + j = 7 * j by omega]
-      _ ≤ (10 * 5 ^ j * #B * 2 ^ j) ^ 3 * 2 ^ j :=
-          Nat.mul_le_mul_right _ (Nat.pow_le_pow_left hj_bound 3)
-      _ = 1000 * (5 ^ j) ^ 3 * #B ^ 3 * 2 ^ (4 * j) := by
-          rw [show 2 ^ (4 * j) = (2 ^ j) ^ 3 * 2 ^ j by
-            rw [← pow_mul, ← pow_add, show j * 3 + j = 4 * j by omega]]
+    have hj1 : #S * 2 ^ j ≤ 10 * 5 ^ j * #B := Nat.le_of_mul_le_mul_right
+      (by simpa [mul_assoc, ← mul_pow] using hj_bound) (pow_pos (by decide : 0 < 2) j)
+    refine Nat.le_of_mul_le_mul_right ?_ (pow_pos (pow_pos (by decide : 0 < 2) j) 3)
+    calc #S ^ 3 * (2 ^ j) ^ 3 = (#S * 2 ^ j) ^ 3 := (mul_pow _ _ 3).symm
+      _ ≤ (10 * 5 ^ j * #B) ^ 3 := Nat.pow_le_pow_left hj1 3
+      _ = 1000 * #B ^ 3 * (5 ^ 3) ^ j := by rw [← pow_mul, mul_comm 3 j, pow_mul]; ring
+      _ ≤ 1000 * #B ^ 3 * (2 ^ 7) ^ j :=
+          Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by decide : 5 ^ 3 ≤ 2 ^ 7) j)
+      _ = (1000 * #B ^ 3 * 2 ^ (4 * j)) * (2 ^ j) ^ 3 := by
+          rw [← pow_mul, ← pow_mul, show 7 * j = 4 * j + j * 3 by omega, pow_add]
           ring
-      _ ≤ 1000 * 2 ^ (7 * j) * #B ^ 3 * 2 ^ (4 * j) := by gcongr
-      _ = (1000 * #B ^ 3 * 2 ^ (4 * j)) * 2 ^ (7 * j) := by ring
   obtain ⟨xmin, hxminB, hminN⟩ := Finset.exists_min_image B N hB_ne
   let N₀ : ℕ := N xmin
   have h2j_N₀ : 2 ^ j * #S ^ 2 ≤ 2 * M * N₀ := (Finset.mem_filter.1 hxminB).right.left
@@ -1575,7 +1366,7 @@ private lemma exists_dyadic_bucket {F : Type u} [Field F] [DecidableEq F]
   obtain ⟨a₀, ha₀, ha₀_ne, hsum_A₁⟩ := exists_smul_inter_sum_ge hA h0 hPM
   let A₁ : Finset F := a₀⁻¹ • A
   have hA₁_ne : A₁.Nonempty := Finset.card_pos.1
-    (by rw [card_smul_eq_of_ne_zero (inv_ne_zero ha₀_ne)]; exact hA.card_pos)
+    (by rw [Finset.card_smul_finset₀ (inv_ne_zero ha₀_ne)]; exact hA.card_pos)
   obtain ⟨B, j, N₀, hBA, hBne, hN₀, h2j, hcube, h11⟩ :=
     exists_dyadic_bucket_of_sum_ge hA₁_ne (fun a => #(a • A₁ ∩ A₁))
       (fun _ _ => Finset.card_le_card Finset.inter_subset_right) hsum_A₁
@@ -1587,63 +1378,52 @@ private lemma mul_card_sub_smul_le_sq {F : Type u} [Field F] [DecidableEq F]
     {x : F} (hx0 : x ≠ 0) :
     #(x • A₁ ∩ A₁) * #(A₁ - x • A₁) ≤ M ^ 2 := by
   classical
-  have hex : ∀ w : F, w ∈ A₁ - x • A₁ → ∃ u ∈ A₁, ∃ v ∈ A₁, u - x * v = w := fun w hw => by
-    obtain ⟨u, hu, y, hy, hEq⟩ := Finset.mem_sub.1 hw
-    obtain ⟨v, hv, rfl⟩ := Finset.mem_smul_finset.1 hy
-    exact ⟨u, hu, v, hv, hEq⟩
-  let uOf : F → F := fun w => if hw : w ∈ A₁ - x • A₁ then (hex w hw).choose else 0
-  let vOf : F → F := fun w =>
-    if hw : w ∈ A₁ - x • A₁ then (hex w hw).choose_spec.right.choose else 0
-  have huOf : ∀ {w}, w ∈ A₁ - x • A₁ → uOf w ∈ A₁ := fun hw => by
-    simp only [uOf, hw, ↓reduceDIte]
-    exact (hex _ hw).choose_spec.left
-  have hvOf : ∀ {w}, w ∈ A₁ - x • A₁ → vOf w ∈ A₁ := fun hw => by
-    simp only [vOf, hw, ↓reduceDIte]
-    exact (hex _ hw).choose_spec.right.choose_spec.left
-  have hsub : ∀ {w}, w ∈ A₁ - x • A₁ → uOf w - x * vOf w = w := fun hw => by
-    simp only [uOf, vOf, hw, ↓reduceDIte]
-    exact (hex _ hw).choose_spec.right.choose_spec.right
+  have hex : ∀ w : F, w ∈ A₁ - x • A₁ →
+      ∃ p : F × F, p.fst ∈ A₁ ∧ p.snd ∈ A₁ ∧ p.fst - x * p.snd = w := fun w hw => by
+      obtain ⟨u, hu, y, hy, hEq⟩ := Finset.mem_sub.1 hw
+      obtain ⟨v, hv, rfl⟩ := Finset.mem_smul_finset.1 hy
+      exact ⟨(u, v), hu, hv, hEq⟩
+  let pOf : F → F × F := fun w => if hw : w ∈ A₁ - x • A₁ then (hex w hw).choose else (0, 0)
+  have hpOf : ∀ {w}, w ∈ A₁ - x • A₁ →
+      (pOf w).fst ∈ A₁ ∧ (pOf w).snd ∈ A₁ ∧ (pOf w).fst - x * (pOf w).snd = w := fun hw => by
+    simp only [pOf, hw, ↓reduceDIte]
+    exact (hex _ hw).choose_spec
   have hcore (isSub : Bool) (hS : #(if isSub then A₁ - A₁ else A₁ + A₁) ≤ M) :
       #(x • A₁ ∩ A₁) * #(A₁ - x • A₁) ≤ M ^ 2 := by
     let S : Finset F := if isSub then A₁ - A₁ else A₁ + A₁
     let op : F → F → F := fun a b => if isSub then a - b else a + b
     have hcard : #((x • A₁ ∩ A₁) ×ˢ (A₁ - x • A₁)) ≤ #(S ×ˢ (x • S)) := by
       refine Finset.card_le_card_of_injOn
-        (fun p : F × F => (op p.fst (uOf p.snd), op p.fst (x * vOf p.snd))) ?_ ?_
+        (fun p : F × F => (op p.fst (pOf p.snd).fst, op p.fst (x * (pOf p.snd).snd))) ?_ ?_
       · intro p hp
         rcases Finset.mem_product.1 hp with ⟨hs, hw⟩
         have hsA₁ : p.fst ∈ A₁ := (Finset.mem_inter.1 hs).right
         obtain ⟨t, htA₁, hxt⟩ := Finset.mem_smul_finset.1 (Finset.mem_inter.1 hs).left
+        have hpu := hpOf hw
         cases isSub
-        · refine Finset.mem_product.2 ⟨Finset.add_mem_add hsA₁ (huOf hw), ?_⟩
-          rw [show S = A₁ + A₁ from rfl, smul_add_smul]
+        · refine Finset.mem_product.2 ⟨Finset.add_mem_add hsA₁ hpu.left, ?_⟩
+          rw [show S = A₁ + A₁ from rfl, smul_add]
           exact Finset.add_mem_add (hxt ▸ Finset.mem_smul_finset.2 ⟨t, htA₁, rfl⟩)
-            (Finset.mem_smul_finset.2 ⟨vOf p.snd, hvOf hw, rfl⟩)
-        · refine Finset.mem_product.2 ⟨Finset.sub_mem_sub hsA₁ (huOf hw), ?_⟩
-          rw [show S = A₁ - A₁ from rfl, smul_sub_smul]
+            (Finset.mem_smul_finset.2 ⟨(pOf p.snd).snd, hpu.right.left, rfl⟩)
+        · refine Finset.mem_product.2 ⟨Finset.sub_mem_sub hsA₁ hpu.left, ?_⟩
+          rw [show S = A₁ - A₁ from rfl, sub_eq_add_neg, smul_add, Finset.smul_finset_neg,
+            ← sub_eq_add_neg]
           exact Finset.sub_mem_sub (hxt ▸ Finset.mem_smul_finset.2 ⟨t, htA₁, rfl⟩)
-            (Finset.mem_smul_finset.2 ⟨vOf p.snd, hvOf hw, rfl⟩)
+            (Finset.mem_smul_finset.2 ⟨(pOf p.snd).snd, hpu.right.left, rfl⟩)
       · intro p₁ hp₁ p₂ hp₂ heq
         rcases Finset.mem_product.1 hp₁ with ⟨_, hw₁⟩
         rcases Finset.mem_product.1 hp₂ with ⟨_, hw₂⟩
-        have h1 : op p₁.fst (uOf p₁.snd) = op p₂.fst (uOf p₂.snd) := congrArg Prod.fst heq
-        have h2 : op p₁.fst (x * vOf p₁.snd) = op p₂.fst (x * vOf p₂.snd) := congrArg Prod.snd heq
+        have h1 : op p₁.fst (pOf p₁.snd).fst = op p₂.fst (pOf p₂.snd).fst := congrArg Prod.fst heq
+        have h2 : op p₁.fst (x * (pOf p₁.snd).snd) = op p₂.fst (x * (pOf p₂.snd).snd) :=
+          congrArg Prod.snd heq
+        have hsub₁ := (hpOf hw₁).right.right
+        have hsub₂ := (hpOf hw₂).right.right
         cases isSub <;> simp only [op, Bool.false_eq_true, ↓reduceIte] at h1 h2
-        · have hw_eq : p₁.snd = p₂.snd := by
-            rw [← hsub hw₁, ← hsub hw₂]
-            linear_combination h1 - h2
-          have hs_eq : p₁.fst = p₂.fst := by
-            rw [hw_eq] at h1
-            linear_combination h1
-          exact Prod.ext hs_eq hw_eq
-        · have hw_eq : p₁.snd = p₂.snd := by
-            rw [← hsub hw₁, ← hsub hw₂]
-            linear_combination h2 - h1
-          have hs_eq : p₁.fst = p₂.fst := by
-            rw [hw_eq] at h1
-            linear_combination h1
-          exact Prod.ext hs_eq hw_eq
-    rw [Finset.card_product, Finset.card_product, card_smul_eq_of_ne_zero hx0] at hcard
+        · have hw_eq : p₁.snd = p₂.snd := by rw [← hsub₁, ← hsub₂]; linear_combination h1 - h2
+          exact Prod.ext (by rw [hw_eq] at h1; linear_combination h1) hw_eq
+        · have hw_eq : p₁.snd = p₂.snd := by rw [← hsub₁, ← hsub₂]; linear_combination h2 - h1
+          exact Prod.ext (by rw [hw_eq] at h1; linear_combination h1) hw_eq
+    rw [Finset.card_product, Finset.card_product, Finset.card_smul_finset₀ hx0] at hcard
     exact hcard.trans ((Nat.mul_le_mul hS hS).trans_eq (sq M).symm)
   rcases hM with hadd | hdiff
   · exact hcore false hadd
@@ -1681,7 +1461,7 @@ private lemma katz_shen_slope_bound {F : Type u} [Field F] [DecidableEq F]
   have hsub_Z2 := hsub_Z Z₂ (d • A₁) (b • A₁) Finset.inter_subset_right
   have hslope_le : #(B + ((a - b) / (c - d)) • B) ≤ #((c • A₁ + a • A₁) - (d • A₁ + b • A₁)) := by
     have hcd0 : c - d ≠ 0 := sub_ne_zero.2 hcd
-    rw [← card_smul_eq_of_ne_zero hcd0 (B + ((a - b) / (c - d)) • B)]
+    rw [← Finset.card_smul_finset₀ hcd0 (B + ((a - b) / (c - d)) • B)]
     refine Finset.card_le_card fun z hz => ?_
     obtain ⟨w, hw, rfl⟩ := Finset.mem_smul_finset.1 hz
     obtain ⟨x, hxB, y', hy', rfl⟩ := Finset.mem_add.1 hw
@@ -1700,15 +1480,14 @@ private lemma katz_shen_slope_bound {F : Type u} [Field F] [DecidableEq F]
         (Finset.mem_smul_finset.2 ⟨y, hBA hyB, rfl⟩))
       (Finset.add_mem_add (Finset.mem_smul_finset.2 ⟨x, hBA hxB, rfl⟩)
         (Finset.mem_smul_finset.2 ⟨y, hBA hyB, rfl⟩))
-  have hadd_neg (x : F) : A₁ + -(x • A₁) = A₁ - x • A₁ := (sub_eq_add_neg A₁ (x • A₁)).symm
-  have hZ₁bd' : #A₁ * #(Z₁ + -(c • A₁) + -(a • A₁)) ≤ 3 * #(A₁ - c • A₁) * #(A₁ - a • A₁) := by
-    rw [one_mul, hadd_neg] at hZ₁bd
-    exact hZ₁bd.trans (Nat.mul_le_mul_left _
-      (hadd_neg a ▸ Finset.card_le_card (Finset.add_subset_add_right hZ₁A)))
-  have hZ₂bd' : #A₁ * #(Z₂ + -(d • A₁) + -(b • A₁)) ≤ 3 * #(A₁ - d • A₁) * #(A₁ - b • A₁) := by
-    rw [one_mul, hadd_neg] at hZ₂bd
-    exact hZ₂bd.trans (Nat.mul_le_mul_left _
-      (hadd_neg b ▸ Finset.card_le_card (Finset.add_subset_add_right hZ₂A)))
+  have hZbd {W : Finset F} {x y : F} (hWA : W ⊆ A₁)
+      (hW : 1 * #A₁ * #(W + -(x • A₁) + -(y • A₁)) ≤ 3 * #(A₁ + -(x • A₁)) * #(W + -(y • A₁))) :
+      #A₁ * #(W + -(x • A₁) + -(y • A₁)) ≤ 3 * #(A₁ - x • A₁) * #(A₁ - y • A₁) := by
+    rw [one_mul, ← sub_eq_add_neg A₁ (x • A₁)] at hW
+    exact hW.trans (Nat.mul_le_mul_left _
+      ((sub_eq_add_neg A₁ (y • A₁)).symm ▸ Finset.card_le_card (Finset.add_subset_add_right hWA)))
+  have hZ₁bd' := hZbd hZ₁A hZ₁bd
+  have hZ₂bd' := hZbd hZ₂A hZ₂bd
   calc #A₁ ^ 3 * N₀ ^ 4 * #(B + ((a - b) / (c - d)) • B)
       = #A₁ * #A₁ ^ 2 * N₀ ^ 4 * #(B + ((a - b) / (c - d)) • B) := by ring
     _ ≤ (3 * #Z) * #A₁ ^ 2 * N₀ ^ 4 * #((c • A₁ + a • A₁) - (d • A₁ + b • A₁)) := by gcongr
@@ -1985,30 +1764,14 @@ private lemma card_cube_le_of_mul_notMem_ratioSet {F : Type u} [Field F] [Decida
     exact Prod.ext
       (mul_left_cancel₀ (inv_ne_zero hξ₁0) (neg_injective (add_left_cancel (hy ▸ heq)))) hy
   have hterm1 : #(B + -(ξ₁⁻¹ • B)) = #(B + (-ξ₁) • B) := by
-    rw [← card_smul_eq_of_ne_zero (neg_ne_zero.2 hξ₁0) (B + -(ξ₁⁻¹ • B))]
-    refine congrArg Finset.card (Finset.ext fun z => ?_)
-    simp only [Finset.mem_smul_finset, Finset.mem_add, Finset.mem_neg, smul_eq_mul]
-    have hinv : ξ₁ * ξ₁⁻¹ = 1 := mul_inv_cancel₀ hξ₁0
-    constructor
-    · rintro ⟨_, ⟨x, hx, _, ⟨_, ⟨y, hy, rfl⟩, rfl⟩, rfl⟩, rfl⟩
-      exact ⟨y, hy, (-ξ₁) * x, ⟨x, hx, rfl⟩, by linear_combination -y * hinv⟩
-    · rintro ⟨y, hy, _, ⟨x, hx, rfl⟩, rfl⟩
-      exact ⟨x + -(ξ₁⁻¹ * y), ⟨x, hx, -(ξ₁⁻¹ * y), ⟨ξ₁⁻¹ * y, ⟨y, hy, rfl⟩, rfl⟩, rfl⟩,
-        by linear_combination y * hinv⟩
+    rw [← Finset.card_smul_finset₀ (neg_ne_zero.2 hξ₁0), smul_add, Finset.smul_finset_neg,
+      smul_smul, neg_mul, mul_inv_cancel₀ hξ₁0,
+      show -((-1 : F) • B) = B by rw [Finset.neg_smul_finset, one_smul, neg_neg], add_comm]
   have hterm2 : #(B - ξ₂ • B) = #(B + (-ξ₂) • B) := by
-    refine congrArg Finset.card (Finset.ext fun z => ?_)
-    simp only [Finset.mem_sub, Finset.mem_add, Finset.mem_smul_finset, smul_eq_mul]
-    constructor <;> rintro ⟨x, hx, _, ⟨y, hy, rfl⟩, rfl⟩
-    · exact ⟨x, hx, (-ξ₂) * y, ⟨y, hy, rfl⟩, by ring⟩
-    · exact ⟨x, hx, ξ₂ * y, ⟨y, hy, rfl⟩, by ring⟩
+    rw [sub_eq_add_neg, ← Finset.neg_smul_finset]
   rw [hterm1, hterm2] at htri
   exact ((show #B ^ 3 = #B * #B ^ 2 by ring) ▸ Nat.mul_le_mul_left #B hinj).trans
     (htri.trans_eq (mul_comm _ _))
-
-private lemma zero_notMem_smul_of_ne_zero {F : Type u} [Field F] [DecidableEq F]
-    {A : Finset F} {c : F} (h0 : (0 : F) ∉ A) (hc : c ≠ 0) : (0 : F) ∉ c • A := fun h => by
-  obtain ⟨x, hxA, hx0⟩ := Finset.mem_smul_finset.1 h
-  exact h0 (((mul_eq_zero.1 hx0).resolve_left hc) ▸ hxA)
 
 private lemma pos_of_dyadic_h11 {a M b N₀ : ℕ} (ha : 0 < a)
     (h11 : a ^ 11 ≤ 16000 * M ^ 4 * b ^ 3 * N₀ ^ 4) : 0 < N₀ :=
@@ -2025,10 +1788,7 @@ private lemma katz_shen_ratioSet_energy_branch {F : Type u} [Field F] [Decidable
     (h11 : #A₁ ^ 11 ≤ 16000 * M ^ 4 * #B ^ 3 * N₀ ^ 4) :
     #A₁ ^ 14 ≤ 864000 * M ^ 13 ∨ #(ratioSet B) * #A₁ ^ 11 ≤ 864000 * M ^ 12 := by
   have hA_pos : 0 < #A₁ := (show 0 < #B by omega).trans_le (Finset.card_le_card hBA)
-  have hN₀_pos : 0 < N₀ := by_contra fun h => by
-    rw [Nat.eq_zero_of_not_pos h, zero_pow (by decide), mul_zero] at h11
-    have : 0 < #A₁ ^ 11 := by positivity
-    omega
+  have hN₀_pos : 0 < N₀ := pos_of_dyadic_h11 hA_pos h11
   obtain ⟨ξ₀, hξ₀R, hξ₀bd⟩ := exists_mem_ratioSet_card_add_smul_ge hB2
   set R := ratioSet B
   by_cases hcmp : #B ^ 2 ≤ #R
@@ -2079,12 +1839,14 @@ private lemma katz_shen_zmod_ne_zero_core {p : ℕ} [Fact p.Prime] (A : Finset (
   obtain ⟨a₀, B, _, N₀, _, ha₀_ne, hBA, hBne, hN₀, _, _, h11⟩ :=
     exists_dyadic_bucket hAne h0 (le_max_right _ _ : #(A * A) ≤ M)
   let A₁ : Finset (ZMod p) := a₀⁻¹ • A
-  have hA₁_card : #A₁ = #A := card_smul_eq_of_ne_zero (inv_ne_zero ha₀_ne) A
-  have hA₁_0 : (0 : ZMod p) ∉ A₁ := zero_notMem_smul_of_ne_zero h0 (inv_ne_zero ha₀_ne)
+  have hinv_ne : a₀⁻¹ ≠ 0 := inv_ne_zero ha₀_ne
+  have hA₁_card : #A₁ = #A := Finset.card_smul_finset₀ hinv_ne A
+  have hA₁_0 : (0 : ZMod p) ∉ A₁ := (Finset.zero_mem_smul_finset_iff hinv_ne).not.2 h0
   have hA₁_add : #(A₁ + A₁) = #(A + A) := by
-    rw [← smul_add_smul, card_smul_eq_of_ne_zero (inv_ne_zero ha₀_ne)]
+    rw [← smul_add, Finset.card_smul_finset₀ hinv_ne]
   have hA₁_sub : #(A₁ - A₁) = #(A - A) := by
-    rw [← smul_sub_smul, card_smul_eq_of_ne_zero (inv_ne_zero ha₀_ne)]
+    rw [sub_eq_add_neg, ← Finset.smul_finset_neg, ← smul_add, ← sub_eq_add_neg,
+      Finset.card_smul_finset₀ hinv_ne]
   have hM_cond : #(A₁ + A₁) ≤ M ∨ #(A₁ - A₁) ≤ M := by
     cases isSub
     · exact Or.inl (hA₁_add.le.trans (le_max_left _ _))
@@ -2125,10 +1887,7 @@ private lemma katz_shen_zmod_ne_zero_core {p : ℕ} [Fact p.Prime] (A : Finset (
       cases isSub
       · have hB3 := card_cube_le_of_add_notMem_ratioSet (ξ₁ := (1 : ZMod p)) (ξ₂ := ξ₀)
           (by rwa [add_comm])
-        have h1B : (1 : ZMod p) • B = B := by
-          ext z
-          simp [Finset.mem_smul_finset]
-        rw [h1B] at hB3
+        rw [one_smul] at hB3
         have hBB : #(B + B) ≤ M :=
           (Finset.card_le_card (Finset.add_subset_add hBA hBA)).trans
             (hA₁_add.le.trans (le_max_left _ _))
@@ -2139,22 +1898,11 @@ private lemma katz_shen_zmod_ne_zero_core {p : ℕ} [Fact p.Prime] (A : Finset (
           simpa [add_comm] using this
         have hB3 := card_cube_le_of_add_notMem_ratioSet hneg_out
         have hBB : #(B + (-1 : ZMod p) • B) ≤ M := by
-          have hsub_eq : B + (-1 : ZMod p) • B = B - B := by
-            ext z
-            simp only [sub_eq_add_neg, Finset.mem_add, Finset.mem_neg, Finset.mem_smul_finset,
-              smul_eq_mul, neg_one_mul]
-          rw [hsub_eq]
+          rw [Finset.neg_smul_finset, one_smul, ← sub_eq_add_neg]
           exact (Finset.card_le_card (Finset.sub_subset_sub hBA hBA)).trans
             (hA₁_sub.le.trans (le_max_left _ _))
         exact card_pow_fourteen_of_slope hBA hA₁_0 hM_cond hN₀ hN₀_pos h11
           (neg_mem_ratioSet hξ₀_in) (hB3.trans (by gcongr))
-
-/-- **Log-free Katz–Shen sum–product disjunction in `ZMod p`** for zero-free sets. -/
-theorem katz_shen_sum_product_ne_zero {p : ℕ} [Fact p.Prime] (A : Finset (ZMod p))
-    (h0 : (0 : ZMod p) ∉ A) :
-    #A ^ 14 ≤ 3456000 * max (#(A + A)) (#(A * A)) ^ 13 ∨
-      p * #A ^ 11 ≤ 864000 * max (#(A + A)) (#(A * A)) ^ 12 := by
-  simpa using katz_shen_zmod_ne_zero_core A h0 false
 
 private lemma katz_shen_zmod_all_core {p : ℕ} [Fact p.Prime] (A : Finset (ZMod p)) (isSub : Bool) :
     let M := max (if isSub then #(A - A) else #(A + A)) (#(A * A))
@@ -2317,14 +2065,14 @@ private lemma zero_mem_of_max_card_add_mul_eq {F : Type u} [Field F] [DecidableE
   obtain ⟨u, huA⟩ := Finset.card_pos.1 (by omega : 0 < #A)
   have hu0 : u ≠ 0 := fun h => h0not (h ▸ huA)
   let G : Finset F := u⁻¹ • A
-  have hG_card : #G = #A := card_smul_eq_of_ne_zero (inv_ne_zero hu0) A
+  have hinv_ne : u⁻¹ ≠ 0 := inv_ne_zero hu0
+  have hG_card : #G = #A := Finset.card_smul_finset₀ hinv_ne A
   have h1G : (1 : F) ∈ G := Finset.mem_smul_finset.2 ⟨u, huA, inv_mul_cancel₀ hu0⟩
-  have h0G : (0 : F) ∉ G := zero_notMem_smul_of_ne_zero h0not (inv_ne_zero hu0)
+  have h0G : (0 : F) ∉ G := (Finset.zero_mem_smul_finset_iff hinv_ne).not.2 h0not
   have hG_add : #(G + G) = #G := by
-    rw [← smul_add_smul, card_smul_eq_of_ne_zero (inv_ne_zero hu0), hAdd_eq, hG_card]
+    rw [← smul_add, Finset.card_smul_finset₀ hinv_ne, hAdd_eq, hG_card]
   have hG_mul : #(G * G) ≤ #G := by
-    rw [smul_mul_smul,
-      card_smul_eq_of_ne_zero (mul_ne_zero (inv_ne_zero hu0) (inv_ne_zero hu0)), hG_card]
+    rw [smul_mul_smul_comm, Finset.card_smul_finset₀ (mul_ne_zero hinv_ne hinv_ne), hG_card]
     exact hMul_le
   have hGG_eq : G * G = G := (Finset.eq_of_subset_of_card_le
     (fun x hx => by simpa using Finset.mul_mem_mul h1G hx) hG_mul).symm
@@ -2358,17 +2106,12 @@ private lemma zero_mem_of_max_card_add_mul_eq {F : Type u} [Field F] [DecidableE
       (show 1 + (k + h + k * h) = (1 + k) * (1 + h) by ring) ▸ hprod
     have hres := hH_add _ _ hsumH (hH_neg _ (hH_add k h hk hh))
     exact (show k + h + k * h + -(k + h) = k * h by ring) ▸ hres
-  have hH_ne0 : ∃ k ∈ H, k ≠ 0 := by
-    obtain ⟨a, ha, b, hb, hab⟩ := Finset.one_lt_card.1 (by omega : 1 < #H)
-    by_cases ha0 : a = 0
-    · exact ⟨b, hb, fun hb0 => hab (ha0.trans hb0.symm)⟩
-    · exact ⟨a, ha, ha0⟩
-  obtain ⟨k, hkH, hk0⟩ := hH_ne0
+  obtain ⟨k, hkH, hk0⟩ := Finset.exists_mem_ne (by omega : 1 < #H) 0
   have hkH_eq : k • H = H := Finset.eq_of_subset_of_card_le
     (fun z hz => by
       obtain ⟨h, hh, rfl⟩ := Finset.mem_smul_finset.1 hz
       exact hH_mul_mem k h hkH hh)
-    (by rw [card_smul_eq_of_ne_zero hk0])
+    (by rw [Finset.card_smul_finset₀ hk0])
   obtain ⟨h₁, hh₁, heq⟩ := Finset.mem_smul_finset.1 (hkH_eq.symm ▸ hkH)
   have h1H : (1 : F) ∈ H := (mul_left_cancel₀ hk0 (by simpa using heq) : h₁ = 1) ▸ hh₁
   exact h0G (by simpa using (hH_mem (-1)).1 (hH_neg 1 h1H))
@@ -2389,22 +2132,17 @@ theorem max_card_add_card_mul_eq_iff (F : Type u) [Field F] [DecidableEq F]
       have hMul_le : #(A * A) ≤ #A := (le_max_right _ _).trans_eq hmax
       have hAdd_eq : #(A + A) = #A := le_antisymm hAdd_le (A.card_le_card_add_left hAne)
       have h0A : (0 : F) ∈ A := zero_mem_of_max_card_add_mul_eq hA2 hAdd_eq hMul_le
-      have hex_u : ∃ u ∈ A, u ≠ 0 := by
-        obtain ⟨a, ha, b, hb, hab⟩ := Finset.one_lt_card.1 (by omega : 1 < #A)
-        by_cases ha0 : a = 0
-        · exact ⟨b, hb, fun hb0 => hab (ha0.trans hb0.symm)⟩
-        · exact ⟨a, ha, ha0⟩
-      obtain ⟨u, huA, hu0⟩ := hex_u
+      obtain ⟨u, huA, hu0⟩ := Finset.exists_mem_ne (by omega : 1 < #A) 0
       let S : Finset F := u⁻¹ • A
-      have hS_card : #S = #A := card_smul_eq_of_ne_zero (inv_ne_zero hu0) A
+      have hinv_ne : u⁻¹ ≠ 0 := inv_ne_zero hu0
+      have hS_card : #S = #A := Finset.card_smul_finset₀ hinv_ne A
       have h0S : (0 : F) ∈ S := Finset.mem_smul_finset.2 ⟨0, h0A, mul_zero _⟩
       have h1S : (1 : F) ∈ S := Finset.mem_smul_finset.2 ⟨u, huA, inv_mul_cancel₀ hu0⟩
       have hS_add_le : #(S + S) ≤ #S := by
-        rw [← smul_add_smul, card_smul_eq_of_ne_zero (inv_ne_zero hu0), hS_card]
+        rw [← smul_add, Finset.card_smul_finset₀ hinv_ne, hS_card]
         exact hAdd_le
       have hS_mul_le : #(S * S) ≤ #S := by
-        rw [smul_mul_smul,
-          card_smul_eq_of_ne_zero (mul_ne_zero (inv_ne_zero hu0) (inv_ne_zero hu0)), hS_card]
+        rw [smul_mul_smul_comm, Finset.card_smul_finset₀ (mul_ne_zero hinv_ne hinv_ne), hS_card]
         exact hMul_le
       have hSS_add : S + S = S := (Finset.eq_of_subset_of_card_le
         (fun x hx => by simpa using Finset.add_mem_add h0S hx) hS_add_le).symm
@@ -2426,7 +2164,7 @@ theorem max_card_add_card_mul_eq_iff (F : Type u) [Field F] [DecidableEq F]
             (fun z hz => by
               obtain ⟨y, hy, rfl⟩ := Finset.mem_smul_finset.1 hz
               exact hSS_mul ▸ Finset.mul_mem_mul hx hy)
-            (by rw [card_smul_eq_of_ne_zero hx0])
+            (by rw [Finset.card_smul_finset₀ hx0])
           obtain ⟨y, hy, hxy⟩ := Finset.mem_smul_finset.1 (heq.symm ▸ h1S)
           exact (mul_left_cancel₀ hx0 (by simpa [mul_inv_cancel₀ hx0] using hxy) : y = x⁻¹) ▸ hy
       let K : Subfield F :=
@@ -2475,7 +2213,7 @@ theorem max_card_add_card_mul_eq_iff (F : Type u) [Field F] [DecidableEq F]
         · rintro ⟨a, ha, rfl⟩
           obtain ⟨y, hy, rfl⟩ := (hAK a).1 ha
           exact ⟨u, (hAK u).2 ⟨1, K.one_mem, mul_one u⟩, u * y, (hAK _).2 ⟨y, hy, rfl⟩, rfl⟩
-      rw [hadd, hmul, card_smul_eq_of_ne_zero hu0, max_self]
+      rw [hadd, hmul, Finset.card_smul_finset₀ hu0, max_self]
 
 /-- **Prime-field sum–product rigidity**: in `ZMod p`, `max (#(A + A)) (#(A * A)) = #A` iff
 `#A ≤ 1 ∨ A = Finset.univ`. -/
@@ -2505,10 +2243,11 @@ private lemma bourgain_katz_tao_finiteField_sum_product_ne_zero (F : Type u) [Fi
   obtain ⟨a₀, B, j, N₀, _, ha₀_ne, hBA, hBne, hN₀, h2j_N₀, hcube, h11⟩ :=
     exists_dyadic_bucket hA₀ne h0 (le_max_right _ _ : #(A₀ * A₀) ≤ M₀)
   let A₁ : Finset F := a₀⁻¹ • A₀
-  have hA₁_card : #A₁ = #A₀ := card_smul_eq_of_ne_zero (inv_ne_zero ha₀_ne) A₀
-  have hA₁_0 : (0 : F) ∉ A₁ := zero_notMem_smul_of_ne_zero h0 (inv_ne_zero ha₀_ne)
+  have hinv_ne : a₀⁻¹ ≠ 0 := inv_ne_zero ha₀_ne
+  have hA₁_card : #A₁ = #A₀ := Finset.card_smul_finset₀ hinv_ne A₀
+  have hA₁_0 : (0 : F) ∉ A₁ := (Finset.zero_mem_smul_finset_iff hinv_ne).not.2 h0
   have hA₁_add : #(A₁ + A₁) = #(A₀ + A₀) := by
-    rw [← smul_add_smul, card_smul_eq_of_ne_zero (inv_ne_zero ha₀_ne)]
+    rw [← smul_add, Finset.card_smul_finset₀ hinv_ne]
   have hM_cond : #(A₁ + A₁) ≤ M₀ ∨ #(A₁ - A₁) ≤ M₀ := Or.inl (hA₁_add.le.trans (le_max_left _ _))
   have hA₁M₀ : #A₁ ≤ M₀ := hA₁_card ▸ hA₀M₀
   have hN₀_pos : 0 < N₀ := pos_of_dyadic_h11 (hA₁_card ▸ hA₀ne.card_pos) h11
@@ -2571,7 +2310,7 @@ private lemma bourgain_katz_tao_finiteField_sum_product_ne_zero (F : Type u) [Fi
             obtain ⟨a, haA, rfl⟩ := Finset.mem_smul_finset.1 (hBA hxB)
             simpa [← mul_assoc, mul_inv_cancel₀ ha₀_ne] using haA
           have h7 : #A₀ ^ 7 ≤ 16000 * M₀ ^ 4 * #B₀ ^ 3 := by
-            rw [← hA₁_card, card_smul_eq_of_ne_zero ha₀_ne B]
+            rw [← hA₁_card, Finset.card_smul_finset₀ ha₀_ne B]
             exact card_pow_seven_of_dyadic hBne (hA₁_card ▸ hA₀ne.card_pos) hN₀ h11
           refine ⟨K, B₀, a₀ * (c₀ - d₀), a₀ * d₀, Q.finite_toSet,
             mul_ne_zero ha₀_ne (sub_ne_zero.2 hcd₀), hB₀_sub, ?_, ?_, h7⟩
