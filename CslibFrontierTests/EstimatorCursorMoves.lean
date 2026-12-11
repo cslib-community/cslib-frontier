@@ -80,7 +80,7 @@ example (memory : VertexMemory) :
     let task : RowTaskData 3 := ⟨⟨0, 1, 1, 1, 1, [], []⟩, 0, .bin, false⟩
     let row : ForwardTerminal.Row 3 := ⟨task, default, ⟨2, 1, 0⟩⟩
     let inv : Invocation 3 1 := ⟨⟨3, 5, some row⟩, .row .enter, none, .test, []⟩
-    let input : Parameters 3 1 := ⟨inv, operandRoute 9 false 7, some ⟨1, 0, 9⟩⟩
+    let input : Parameters 3 1 := ⟨inv, operandRoute 9 false 7, some ⟨1, 0, 9⟩, none⟩
     let malformed : Parameters 3 1 := {input with current := .inl (.inr (some ⟨0, false, 10⟩))}
     let value : (Parameters 3 1 × ℕ × VertexMemory) × Unit → Dig × ℕ × VertexMemory :=
       fun ((_, cursor, saved), _) => (toDig (-1), cursor + 1, saved)
@@ -100,7 +100,7 @@ example {α : Type} {enc : α ↪ List Bool} (F : PairedTimeLayerFamily enc) (a 
     let row : ForwardTerminal.Row 0 := ⟨task, default, ⟨2, 1, 0⟩⟩
     let inv : Invocation 0 1 := ⟨⟨3, 5, some row⟩, .row .enter, none, .test, []⟩
     let input (number : ℕ) : Parameters 0 1 :=
-      ⟨inv, operandRoute 0 true 1, some ⟨0, number, 0⟩⟩
+      ⟨inv, operandRoute 0 true 1, some ⟨0, number, 0⟩, none⟩
     let value : (Parameters 0 1 × ℕ × VertexMemory) × α → Dig × ℕ × VertexMemory :=
       fun ((_, cursor, saved), _) => (toDig (-1), cursor + 1, saved)
     let read := readOperands 2 0 0 0 7 (fun _ => 1) (exactOrRecursive F 2 4 value)
@@ -307,22 +307,44 @@ end DescriptorTour
 
 open ForwardTerminal ForwardTerminal.ContributionStack
   Cslib.StreamArithmetic Turing.MultiTapeTM in
--- A retained selection requests entry-update digits. A default selection uses a smaller shift,
--- and its second signal skips the reader even if the reader would change the state.
+-- Both clamp readers replay signed offsets in the waiting request's scope. An offset
+-- past zero and an unowned offset skip the reader even when its callback would mutate state.
 example :
     let task : RowTaskData 3 := ⟨⟨0, 1, 1, 1, 1, [], []⟩, 0, .bin, false⟩
     let row : ForwardTerminal.Row 3 := ⟨task, default, ⟨2, 1, 7⟩⟩
     let inv : Invocation 3 1 := ⟨⟨3, 5, some row⟩, .row .enter, none, .test, []⟩
     let arg (ordinal : Option ℕ) (signal : Fin 2) : Parameters 3 1 :=
-      ⟨inv, .inr (.inr (.inr (.inl ordinal), ⟨signal, 0⟩)), none⟩
+      ⟨inv, .inr (.inr (.inr (.inl ordinal), ⟨signal, 4⟩)), none, none⟩
     let oracle (_ : Route 1) (state : ℕ) : ForwardTerminal.Reply 1 × ℕ :=
       (.inr (toDig 1), state + 1)
-    clampAsk (arg (some 7) 0) (some 2) = .inr (.inr (.inl .resolveUpdate, ⟨0, 2⟩)) ∧
-      clampAsk (arg none 0) (some 2) =
-        .inr (.inr (.inl (.expression (RowExprProgram.root .quarterDefault)), ⟨0, 2⟩)) ∧
+    let invalid := invalidClampPlace 4 inv
+    let badExplicit := clampAsk (arg (some 7) 0) (some 1)
+    let badDefault := clampAsk (arg none 0) (some 7)
+    let readExplicit : Parameters 3 1 :=
+      ⟨inv, badExplicit, none,
+        replayClampPlace badExplicit (clampedReadRoute (some 7) ⟨0, 1⟩ true) invalid⟩
+    let readDefault : Parameters 3 1 :=
+      ⟨inv, badDefault, none, replayClampPlace badDefault (.inl (.inr none)) invalid⟩
+    let quarter := RowExprProgram.quarterDefault
+    clampAsk (arg (some 7) 0) (some 1) =
+      .inr (.inr (.inl (.clampOperand false false), ⟨0, 3⟩)) ∧
+      clampAsk (arg none 0) (some 7) =
+        .inr (.inr (.inl (.clampOperand true true), ⟨0, 3⟩)) ∧
+      replayClampPlace (clampAsk (arg (some 7) 0) (some 1)) (arg (some 7) 0).current 77 =
+        some 1 ∧
+      replayClampPlace (clampAsk (arg none 0) (some 7)) (arg none 0).current 77 = some 7 ∧
+      ((resolveUpdateController 3 0 1 1 4).script readExplicit).run oracle 5 = (.inr zeroDig, 5) ∧
+      readDefault.expressionEnabled 0 1 4 quarter quarter.root.2 = false ∧
       (arg (some 7) 0).clampShift = (arg none 0).clampShift + 4 ∧
       ((clampController 3 1 4).script (arg none 1)).run oracle 5 = (.inr zeroDig, 5) := by
-  exact ⟨rfl, rfl, rfl, rfl⟩
+  intro task row inv arg oracle invalid badExplicit badDefault readExplicit readDefault quarter
+  refine ⟨rfl, rfl, rfl, rfl, rfl, ?_, rfl, rfl⟩
+  cases h : readDefault.expressionEnabled 0 1 4 quarter quarter.root.2 with
+  | false => rfl
+  | true =>
+    have room := of_decide_eq_true (Bool.and_eq_true_iff.mp h).2
+    have place : readDefault.signalRead.place = 7 * readDefault.row.query.slack + 12 := rfl
+    omega
 
 open ForwardTerminal ForwardTerminal.ContributionStack Turing.MultiTapeTM in
 -- A resolved update replaces the retained ordinal. Its input and quarter-default requests
@@ -350,9 +372,10 @@ example :
     let task : RowTaskData 3 := ⟨⟨0, 1, 1, 1, 1, [], []⟩, 0, .bin, false⟩
     let row : ForwardTerminal.Row 3 := ⟨task, default, ⟨8, 2, 1⟩⟩
     let inv : Invocation 3 1 := ⟨⟨3, 5, some row⟩, .row .enter, none, .test, []⟩
-    let rank : Parameters 3 1 := ⟨inv, .inr (.inr (.inl (.groupRank true), ⟨0, 10⟩)), none⟩
+    let rank : Parameters 3 1 :=
+      ⟨inv, .inr (.inr (.inl (.groupRank true), ⟨0, 10⟩)), none, none⟩
     let request := groupRankAsk true rank (some ⟨7, false, 3⟩)
-    let operand : Parameters 3 1 := ⟨inv, request, none⟩
+    let operand : Parameters 3 1 := ⟨inv, request, none, none⟩
     request.replay = some (.kept (.inl (some 7))) ∧ operand.signalRead.place = 7 ∧
       operand.rankOperand = some true ∧ groupRankAsk true rank none = .inl (.inr none) := by
   exact ⟨rfl, rfl, rfl, rfl⟩
@@ -365,7 +388,7 @@ example :
     let row : ForwardTerminal.Row 3 := ⟨task, default, ⟨8, 2, 7⟩⟩
     let inv : Invocation 3 1 := ⟨⟨3, 5, some row⟩, .row .enter, none, .test, []⟩
     let arg : Parameters 3 1 :=
-      ⟨inv, .inr (.inr (.inr (.inr ⟨.rankOperand false, 7⟩), ⟨1, 4⟩)), none⟩
+      ⟨inv, .inr (.inr (.inr (.inr ⟨.rankOperand false, 7⟩), ⟨1, 4⟩)), none, none⟩
     let oracle (_ : Route 1) (state : ℕ) : ForwardTerminal.Reply 1 × ℕ :=
       (.inr (toDig 1), state + 1)
     ((rankSelectedProc 3 1 false).script (arg, false)).run oracle 5 = (.inr zeroDig, 5) ∧
@@ -415,7 +438,7 @@ example :
     let arg (group place : ℕ) : Parameters 3 1 :=
       let row : ForwardTerminal.Row 3 := ⟨task, default, ⟨8, group, 7⟩⟩
       let inv : Invocation 3 1 := ⟨⟨3, 5, some row⟩, .row .enter, none, .test, []⟩
-      ⟨inv, .inr (.inr (.inl (.thresholdInput false), ⟨1, place⟩)), none⟩
+      ⟨inv, .inr (.inr (.inl (.thresholdInput false), ⟨1, place⟩)), none, none⟩
     let oracle (q : Route 1) (state : ℕ) : ForwardTerminal.Reply 1 × ℕ :=
       match q with
       | .inr (.inr (.inr (.inl none), req)) =>
@@ -436,7 +459,7 @@ example (memory : Cslib.Catalytic.VertexMemory) :
     let inv : Invocation 3 1 := ⟨⟨3, 5, some row⟩, .row .enter, none, .test, []⟩
     let place := 3 + 10 * row.query.slack + retentionInputExp 2 row.query.slack
     let arg : Parameters 3 1 :=
-      ⟨inv, .inr (.inr (.inl (.thresholdInput true), ⟨0, place⟩)), none⟩
+      ⟨inv, .inr (.inr (.inl (.thresholdInput true), ⟨0, place⟩)), none, none⟩
     floorOrSupplied 2 3 (fun _ => (zeroDig, 0, memory))
         ((arg, 17, memory), ()) = (toDig 1, 17, memory) := by
   rfl

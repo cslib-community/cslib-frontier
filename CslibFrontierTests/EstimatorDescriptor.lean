@@ -382,7 +382,7 @@ example :
     let D : Desc 3 := { descriptor 3 0 0 with kind := .direct, left := 1 }
     let input (D : Desc 3) (isValue : Bool) : Parameters 3 3 :=
       ⟨⟨root, .row .enter, none, .test, []⟩, operandRoute 42 isValue 40,
-        some ⟨0, D.toNat 2 2, 42⟩⟩
+        some ⟨0, D.toNat 2 2, 42⟩, none⟩
     let read (D : Desc 3) (isValue : Bool) := (input D isValue).singlePortOperand p 3 0 2 32
     let picked : SinglePortOperand := ⟨D.toNat 2 2, 1, 40⟩
     let expr : NumExpr RowOutputInput := .leaf .first
@@ -467,7 +467,7 @@ example :
     let expr : NumExpr RowOutputInput := .leaf .first
     let q := RowOutputStack.ValueOperand.operandCall expr 3 9 7
     let base (D : Desc 3) := operandTestBase expr ⟨⟨root, .row .enter, none, .test, []⟩,
-      operandRoute 9 true 7, some ⟨0, D.toNat 2 2, 9⟩⟩
+      operandRoute 9 true 7, some ⟨0, D.toNat 2 2, 9⟩, none⟩
     let row := RowOutputStack.ValueOperand.rowLayout expr 3
     let arithmetic : ComputableInSpace id (encParameters 3 3) (encParameters 3 3)
         (fun i => (encParameters 3 3 i).length) := budget_id (.refl _)
