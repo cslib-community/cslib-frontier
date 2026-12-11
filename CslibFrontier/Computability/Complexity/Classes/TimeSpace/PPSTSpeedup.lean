@@ -3033,18 +3033,18 @@ private lemma inputHead_shift_bounds {k b : ℕ} {State : Type} [NeZero b]
     (b : ℤ) * cfg.blockIndex b none + (controlData (cfg.blockControl b)).2.1 none ≤ x.length ∧
     extractXWin (x, b, cfg.blockIndex b none) =
       (x.drop ((b : ℤ) * (cfg.blockIndex b none - 1)).toNat).take (3 * b) := by
-  have hcoord : (b : ℤ) * cfg.blockIndex b none + ((cfg.blockControl b).2.1 none).val =
+  have hcoord : (b : ℤ) * cfg.blockIndex b none + ((cfg.blockControl b).offsets none).val =
       cfg.headPos none := by
     simp only [Cfg.blockIndex, Cfg.blockControl, ZMod.val_intCast]
     exact Int.mul_ediv_add_emod _ _
   have hlo : (-1 : ℤ) ≤ (b : ℤ) * cfg.blockIndex b none +
       (controlData (cfg.blockControl b)).2.1 none := by
-    change (-1 : ℤ) ≤ (b : ℤ) * cfg.blockIndex b none + ((cfg.blockControl b).2.1 none).val
+    change (-1 : ℤ) ≤ (b : ℤ) * cfg.blockIndex b none + ((cfg.blockControl b).offsets none).val
     rw [hcoord, Cfg.headPos_none]
     omega
   have hhi : (b : ℤ) * cfg.blockIndex b none +
       (controlData (cfg.blockControl b)).2.1 none ≤ x.length := by
-    change (b : ℤ) * cfg.blockIndex b none + ((cfg.blockControl b).2.1 none).val ≤ x.length
+    change (b : ℤ) * cfg.blockIndex b none + ((cfg.blockControl b).offsets none).val ≤ x.length
     rw [hcoord, Cfg.headPos_none]
     have := cfg.inputPos.isLt
     omega

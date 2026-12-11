@@ -398,24 +398,23 @@ theorem toView_payload (e : Q ≃ Fin s) (b : ℕ) [NeZero b]
     simp only [trackOffset, Fin.val_succ, Fin.val_castAdd, Fin.val_natAdd]
     omega
   apply Prod.ext
-  · apply Prod.ext
+  · apply BlockControl.ext
     · change state e (readNat (List.ofFn bits) 1 (s + 1).size) = _
       rw [hstate]
       rfl
-    · apply Prod.ext
-      · funext head
-        change (readNat (List.ofFn bits)
-          (1 + (s + 1).size + ((finSuccEquiv k).symm head).val * b.size) b.size % b :
-          ZMod b) = _
-        rw [ZMod.natCast_mod, hheads]
-        rfl
-      · change (if (List.ofFn bits).getD (trackOffset k s b + 1) false then _ else
-          if (List.ofFn bits).getD (trackOffset k s b) false then _ else _) = _
-        have hzero := htrack (0 : Fin 2)
-        have hone := htrack (1 : Fin 2)
-        simp only [Fin.val_zero, Fin.val_one, Nat.add_zero] at hzero hone
-        rw [hzero, hone]
-        rfl
+    · funext head
+      change (readNat (List.ofFn bits)
+        (1 + (s + 1).size + ((finSuccEquiv k).symm head).val * b.size) b.size % b :
+        ZMod b) = _
+      rw [ZMod.natCast_mod, hheads]
+      rfl
+    · change (if (List.ofFn bits).getD (trackOffset k s b + 1) false then _ else
+        if (List.ofFn bits).getD (trackOffset k s b) false then _ else _) = _
+      have hzero := htrack (0 : Fin 2)
+      have hone := htrack (1 : Fin 2)
+      simp only [Fin.val_zero, Fin.val_one, Nat.add_zero] at hzero hone
+      rw [hzero, hone]
+      rfl
   · funext tape port residue
     let offset := trackOffset k s b + 2 + tape.val * (6 * b)
     let index := port.val * b + residue.val
