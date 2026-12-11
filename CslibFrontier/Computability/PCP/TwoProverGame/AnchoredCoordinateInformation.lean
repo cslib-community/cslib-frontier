@@ -63,9 +63,10 @@ private theorem project_combine {Q : Type*} (f : PairQ → Q) (t : Info) (u : Fr
     simp [appendQuestions, Revealed.combine, Equiv.piEquivPiSubtypeProd_symm_apply, hi]
 
 /-- Alice's full-question law, conditional on the shared questions and noisy messages. -/
-noncomputable def aliceQuestionsGivenInfo (t : Info) : PMF (Fin n → Option X) :=
+@[expose] noncomputable def aliceQuestionsGivenInfo (t : Info) : PMF (Fin n → Option X) :=
   (pi fun j : Free => aliceGivenMessage G.questions α (t.halves j)).map
-    (appendQuestions C (Prod.fst ∘ t.questions))
+    (fun x => (Equiv.piEquivPiSubtypeProd (· ∈ C) fun _ => Option X).symm
+      (Prod.fst ∘ t.questions, x))
 
 /-- The independent Bob question law at a free coordinate of the retained information. -/
 @[expose] noncomputable def bobQuestionGivenInfo (t : Info) (j : Free) : PMF (Option Y) :=
@@ -75,6 +76,13 @@ noncomputable def aliceQuestionsGivenInfo (t : Info) : PMF (Fin n → Option X) 
 def completeBobQuestions (e : Fin m ≃ Free) (t : Info) (y : Fin m → Option Y) :
     Fin n → Option Y :=
   appendQuestions C (Prod.snd ∘ t.questions) (y ∘ e.symm)
+
+omit [Fintype X] [Fintype Y] in
+/-- On a checked coordinate, `completeBobQuestions` reads the revealed checked Bob question. -/
+theorem completeBobQuestions_apply_mem (e : Fin m ≃ Free) (t : Info)
+    (y : Fin m → Option Y) {i : Fin n} (hi : i ∈ C) :
+    completeBobQuestions C e t y i = (t.questions ⟨i, hi⟩).2 := by
+  simp [completeBobQuestions, appendQuestions, Equiv.piEquivPiSubtypeProd_symm_apply, hi]
 
 omit [Fintype X] [Fintype Y] in
 /-- On an unchecked coordinate, `completeBobQuestions` reads the renumbered free tuple. -/
@@ -149,7 +157,7 @@ theorem map_transcriptLaw_eq_checkedAnswersWithLabel (S : RepeatedStrategy) (e :
     pi_map_comp_injective (bobQuestionGivenInfo G α C t) e.injective
   rw [← hmap, PMF.bind_map]
   congr 1 with y
-  simp only [read, completeBobQuestions, Function.comp_def, Equiv.apply_symm_apply]
+  simp only [read, completeBobQuestions, appendQuestions, Function.comp_def, Equiv.apply_symm_apply]
 
 /-- The projection of the original transcript to its checked answers and Bob's
 renumbered free questions. -/
