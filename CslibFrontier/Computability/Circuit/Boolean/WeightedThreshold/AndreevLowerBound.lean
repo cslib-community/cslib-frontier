@@ -187,7 +187,8 @@ theorem card_subcube_agree_andreev_le (b m : ℕ) (σ : Fin b → Fin m) (h : Bi
       (2 : ℝ) ^ (2 ^ b + b * m) * Real.exp (-(2 * t ^ 2 / (2 : ℝ) ^ b)) := by
   refine (le_of_eq ?_).trans (by
     simpa only [card_andreevTableCoords, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat] using
-      Cslib.BitString.card_filter_le_card_filter_sub_half_le (andreevTableCoords b m) true ht)
+      Cslib.BitString.card_filter_le_card_filter_sub_half_le (andreevTableCoords b m)
+        (card_pos.mp (by rw [card_andreevTableCoords]; positivity)) true ht)
   simp_rw [card_subcube_agree_andreev_eq_card_tableCoords_true, ← Fintype.card_subtype]
   exact congrArg Nat.cast (Fintype.card_congr
     ((andreevSubcubePerm b m σ h).subtypeEquiv fun _ => Iff.rfl))

@@ -83,11 +83,12 @@ public section
 namespace Cslib.PacketPacking
 
 open Finset Cslib.BalancedSchedules Cslib.GenericRAM Turing.MultiTapeTM
+open scoped Cslib.BalancedSchedules
 
 /-! ### The label pass -/
 
 /-- Partial row and column words, `none` where no label is fixed yet. -/
-abbrev PartialWords : Type := List (Option (List ℕ)) × List (Option (List ℕ))
+abbrev PartialWords : Type := PartialSchedules
 
 /-- The parameters of the pass: `(a, r)` and the incidences `(column, row)`. -/
 abbrev LabelParams : Type := (ℕ × ℕ) × List (ℕ × ℕ)
@@ -117,13 +118,13 @@ length. -/
 pairs. -/
 @[expose] def labelPass (nR nC a r : ℕ) (edges : List (ℕ × ℕ)) : PartialWords :=
   (labelSlots nR nC).foldl (labelStep ((a, r), edges.map Prod.swap))
-    (List.replicate nR none, List.replicate nC none)
+    ⟨List.replicate nR none, List.replicate nC none⟩
 
 /-- **The row and column words**: the pass, with the zero word where none was fixed. -/
 @[expose] def labelWords (nR nC a r : ℕ) (edges : List (ℕ × ℕ)) :
     List (List ℕ) × List (List ℕ) :=
-  ((labelPass nR nC a r edges).1.map (·.getD (List.replicate a 0)),
-    (labelPass nR nC a r edges).2.map (·.getD (List.replicate a 0)))
+  ((labelPass nR nC a r edges).varSched.map (·.getD (List.replicate a 0)),
+    (labelPass nR nC a r edges).facSched.map (·.getD (List.replicate a 0)))
 
 /-! ### Correctness -/
 
@@ -195,7 +196,7 @@ variable {m nR nC a r : ℕ} [NeZero r] (rowOf : Fin m → Fin nR) (colOf : Fin 
 @[expose] def toWords
     (assigned : (Fin nR → Option (Fin a → Fin r)) × (Fin nC → Option (Fin a → Fin r))) :
     PartialWords :=
-  (partialScheduleListOfFin assigned.1, partialScheduleListOfFin assigned.2)
+  ⟨partialScheduleListOfFin assigned.1, partialScheduleListOfFin assigned.2⟩
 
 /-- A row or column of `Fin` vertices as a slot of the pass. -/
 @[expose] def slotPair : Fin nR ⊕ Fin nC → Bool × ℕ
@@ -289,7 +290,8 @@ theorem labelPass_eq (hK : r ^ a ≤ m) :
         slotPair := by
     simp only [labelSlots, toList_fin, List.map_append, List.map_map, Function.comp_def, slotPair,
       ← List.map_coe_finRange_eq_range (n := nR), ← List.map_coe_finRange_eq_range (n := nC)]
-  have hinit : (List.replicate nR (none : Option (List ℕ)), List.replicate nC none) =
+  have hinit : (⟨List.replicate nR (none : Option (List ℕ)), List.replicate nC none⟩ :
+      PartialWords) =
       toWords ((fun _ => none, fun _ => none) :
         (Fin nR → Option (Fin a → Fin r)) × (Fin nC → Option (Fin a → Fin r))) := by
     simp only [toWords, partialScheduleListOfFin, Option.map_none, List.ofFn_const]
@@ -394,8 +396,8 @@ private theorem computableInPolyTime_cappedLength :
 
 /-- The selector input of `bestLabel`. -/
 private def bestLabelIn (q : StepArgs) : StreamSlotIn :=
-  (((0, cappedLength q.wordLen q.alphabet q.incidences.length), (q.alphabet, 1), q.incidences),
-    ((q.isCol, q.slotIdx), q.words))
+  ⟨⟨⟨0, cappedLength q.wordLen q.alphabet q.incidences.length⟩, ⟨q.alphabet, 1⟩, q.incidences⟩,
+    (q.isCol, q.slotIdx), q.words⟩
 
 /-- The encoding of the arguments of `bestLabel` and `labelStep`. -/
 abbrev encStepIn : (LabelParams × PartialWords) × (Bool × ℕ) ↪ List Bool :=
@@ -404,7 +406,7 @@ abbrev encStepIn : (LabelParams × PartialWords) × (Bool × ℕ) ↪ List Bool 
 private theorem computableInPolyTime_bestLabelIn :
     ComputableInPolyTime bestLabelIn encStepArgs encStreamSlotIn := by
   have _ := computableInPolyTime_cappedLength
-  polytime [bestLabelIn, encStreamSlotIn, encScoreParams]
+  polytime [bestLabelIn]
 
 private theorem computableInPolyTime_bestLabel_struct :
     ComputableInPolyTime
@@ -462,9 +464,9 @@ theorem computableInPolyTime_labelStep :
 /-- The invariant of the pass: two lists of the right lengths, holding words of the capped length
 with digits below `max r 1`. -/
 private def WordsInvariant (nR nC len r : ℕ) (words : PartialWords) : Prop :=
-  words.1.length = nR ∧ words.2.length = nC ∧
-    (∀ o ∈ words.1, ∀ w, o = some w → w.length = len ∧ ∀ y ∈ w, y < max r 1) ∧
-    (∀ o ∈ words.2, ∀ w, o = some w → w.length = len ∧ ∀ y ∈ w, y < max r 1)
+  words.varSched.length = nR ∧ words.facSched.length = nC ∧
+    (∀ o ∈ words.varSched, ∀ w, o = some w → w.length = len ∧ ∀ y ∈ w, y < max r 1) ∧
+    (∀ o ∈ words.facSched, ∀ w, o = some w → w.length = len ∧ ∀ y ∈ w, y < max r 1)
 
 private theorem wordsInvariant_labelStep {nR nC a r : ℕ} {incidences : List (ℕ × ℕ)}
     {words : PartialWords}
@@ -514,9 +516,9 @@ private theorem computableInPolyTime_labelPass_struct :
       encPackingIn (encList (encProd encBool encUnary)) := by
     polytime [labelSlots]
   have hinit : ComputableInPolyTime
-      (fun x : PackingIn => ((List.replicate x.numRows none, List.replicate x.numCols none) :
+      (fun x : PackingIn => (⟨List.replicate x.numRows none, List.replicate x.numCols none⟩ :
         PartialWords)) encPackingIn encPartialSchedules := by
-    polytime [encPartialSchedules]
+    polytime
   refine (ComputableInPolyTime.foldlWith_spec hpar hlist hinit computableInPolyTime_labelStep
     (fun x _ words => WordsInvariant x.numRows x.numCols (cappedLength x.wordLen x.alphabet
       (x.edges.map Prod.swap).length) x.alphabet words)
@@ -550,8 +552,7 @@ private theorem computableInPolyTime_labelWords_struct :
     ComputableInPolyTime
       (fun x : PackingIn => labelWords x.numRows x.numCols x.wordLen x.alphabet x.edges)
       encPackingIn (encProd (encList (encList encNat)) (encList (encList encNat))) := by
-  have hpass := computableInPolyTime_labelPass_struct
-  unfold encPartialSchedules at hpass
+  have _ := computableInPolyTime_labelPass_struct
   polytime [labelWords]
 
 /-- **The row and column words are polynomial-time.** -/

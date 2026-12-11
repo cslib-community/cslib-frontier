@@ -115,7 +115,7 @@ theorem DTIME_subset_DSPACE_sqrt_of_eventually_le {α : Type*} (enc : α ↪ Lis
 /-! ### Arithmetic and shift helpers -/
 
 /-- Eventual domination in `g ^ 2` implies eventual domination of `Nat.sqrt f` in `g`. -/
-private theorem eventually_mul_sqrt_add_le_of_mul_add_le_sq {f g : ℕ → ℕ}
+theorem eventually_mul_sqrt_add_le_of_mul_add_le_sq {f g : ℕ → ℕ}
     (h : ∀ c, ∀ᶠ n in atTop, c * f n + c ≤ g n ^ 2) :
     ∀ c, ∀ᶠ n in atTop, c * Nat.sqrt (f n) + c ≤ g n := by
   intro c
@@ -128,7 +128,7 @@ private theorem eventually_mul_sqrt_add_le_of_mul_add_le_sq {f g : ℕ → ℕ}
 
 /-- If `Nat.log2 n ≤ s n` holds eventually, adding `Nat.log2 N` preserves `SpaceConstructible`,
 preserves `DSPACE`, and ensures the logarithmic lower bound holds pointwise. -/
-private theorem exists_shift_of_eventually_log2_le {s : ℕ → ℕ} (hs : SpaceConstructible s)
+theorem exists_shift_of_eventually_log2_le {s : ℕ → ℕ} (hs : SpaceConstructible s)
     (hlog : ∀ᶠ n in atTop, Nat.log2 n ≤ s n) :
     ∃ c₀ : ℕ, SpaceConstructible (fun n => s n + c₀) ∧
       (∀ n, Nat.log2 n ≤ s n + c₀) ∧
@@ -219,7 +219,7 @@ theorem DTIME_ssubset_DSPACE_of_isLittleO {t s : ℕ → ℕ} (hs : SpaceConstru
 
 /-- Shared domination proof for `t n = ⌊(s n : ℝ) ^ α⌋₊` when `n ≤ s n` eventually and
 `α < 2`. -/
-private theorem eventually_rpow_lt_two_mul_log2_le_sq {s : ℕ → ℕ} (hn : ∀ᶠ n in atTop, n ≤ s n)
+theorem eventually_rpow_lt_two_mul_log2_le_sq {s : ℕ → ℕ} (hn : ∀ᶠ n in atTop, n ≤ s n)
     {α : ℝ} (hα : α < 2) :
     ∀ c, ∀ᶠ n in atTop,
       c * (max n ⌊(s n : ℝ) ^ α⌋₊ * (Nat.log2 (max n ⌊(s n : ℝ) ^ α⌋₊) + 1)) + c ≤
@@ -245,7 +245,7 @@ private theorem eventually_rpow_lt_two_mul_log2_le_sq {s : ℕ → ℕ} (hn : �
     exact_mod_cast (hm_le_rpow.trans (Real.rpow_le_rpow_of_exponent_le hsR1 hβ2.le)).trans_eq
       (Real.rpow_two _)
   have hlogR : ((Nat.log2 m : ℝ) + 1) ≤ 2 * ((Nat.log 2 (s n) : ℝ) + 1) := by
-    have := Nat.log2_le_two_mul_log2_add_one (by omega) hm_le_sq
+    have := Nat.log2_le_two_mul_log2_add_one hm_le_sq
     simp only [Nat.log2_eq_log_two] at this ⊢
     cast_linarith
   have hnat_bd : 2 * c * (m * (Nat.log2 m + 1)) ≤ s n ^ 2 := by
@@ -281,7 +281,7 @@ theorem DTIME_rpow_sub_ssubset_DSPACE {s : ℕ → ℕ} (hs : SpaceConstructible
 
 /-- Shared domination proof for `t n = s n ^ 2 / (Nat.log2 (s n) + 1) ^ 2` when `n ≤ s n`
 eventually. -/
-private theorem eventually_sq_div_log2_sq_mul_log2_le_sq {s : ℕ → ℕ}
+theorem eventually_sq_div_log2_sq_mul_log2_le_sq {s : ℕ → ℕ}
     (hn : ∀ᶠ n in atTop, n ≤ s n) :
     ∀ c, ∀ᶠ n in atTop,
       c * (max n (s n ^ 2 / (Nat.log2 (s n) + 1) ^ 2) *
@@ -300,7 +300,7 @@ private theorem eventually_sq_div_log2_sq_mul_log2_le_sq {s : ℕ → ℕ}
   have hns_le_t : s n ≤ t := (Nat.le_div_iff_mul_le (pow_pos hLpos 2)).mpr
     ((Nat.mul_le_mul_left _ hL2).trans_eq (sq (s n)).symm)
   have hlogt : Nat.log2 t + 1 ≤ 2 * L := by
-    have := Nat.log2_le_two_mul_log2_add_one (by omega) (ht ▸ Nat.div_le_self (s n ^ 2) (L ^ 2))
+    have := Nat.log2_le_two_mul_log2_add_one (ht ▸ Nat.div_le_self (s n ^ 2) (L ^ 2))
     dsimp only [L]; omega
   have ht_log : t * (Nat.log2 t + 1) ≤ 2 * (s n ^ 2 / L) := by
     have ht_mul_L : t * L ≤ s n ^ 2 / L := by

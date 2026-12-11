@@ -1789,23 +1789,4 @@ theorem BQPWithOracle_subset_BQPWithUnitaryOracle (A : Set (List Bool)) (enc : �
     fun a => ?_⟩
   simpa only [UniformUnitaryOracleVerifierFamily.acceptProb_ofOracleCircuitFamily] using hF a
 
-/-- **Diagonalization limit stability**: if a sequence of arity-indexed oracle families `oracle`
-with strictly increasing freeze bounds `bound` preserves every arity `r ≤ bound m` across step
-`m → m + 1`, then the diagonal limit `fun r => oracle (r + 1) r` agrees with `oracle k` on every
-arity `r ≤ bound k`. -/
-theorem diagOracle_eq_of_stable {α : ℕ → Type*} (oracle : ℕ → (r : ℕ) → α r) (bound : ℕ → ℕ)
-    (hmono : ∀ m, bound m < bound (m + 1))
-    (hstep : ∀ m r, r ≤ bound m → oracle (m + 1) r = oracle m r)
-    (k r : ℕ) (hr : r ≤ bound k) :
-    oracle (r + 1) r = oracle k r := by
-  have hsm : StrictMono bound := strictMono_nat_of_lt_succ hmono
-  have hstable : ∀ {i j : ℕ}, i ≤ j → r ≤ bound i → oracle j r = oracle i r := by
-    intro i j hij hri
-    induction j, hij using Nat.le_induction with
-    | base => rfl
-    | succ m him ih => exact (hstep m r (hri.trans (hsm.monotone him))).trans ih
-  by_cases hk : k ≤ r + 1
-  · exact hstable hk hr
-  · exact (hstable (by omega) ((Nat.le_succ r).trans (hsm.id_le (r + 1)))).symm
-
 end Cslib.Complexity

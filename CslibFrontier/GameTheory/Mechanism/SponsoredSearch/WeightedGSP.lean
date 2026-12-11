@@ -339,10 +339,10 @@ variable [Fintype ι] [LinearOrder ι]
 /-- Expected click-through rate allocated to bidder `j` in the score-weighted ranking auction
 ([LahaiePennockSaberiVohra2007], §28.2, p. 702 & Exercise 28.3, p. 715): bidders are ordered by
 decreasing score `s l = w l * b l` (ties broken in favor of smaller indices via
-`MultiUnit.rank`), and slot `i` awards expected CTR `μ i * β j`. -/
+`PriorityOrder.rank`), and slot `i` awards expected CTR `μ i * β j`. -/
 noncomputable def weightedRankingAlloc (μ : Fin k → ℝ) (β w : ι → ℝ) (b : ι → ℝ) (j : ι) : ℝ :=
-  if h : MultiUnit.rank (fun l => w l * b l) j < k then
-    μ ⟨MultiUnit.rank (fun l => w l * b l) j, h⟩ * β j
+  if h : PriorityOrder.rank (fun l => w l * b l) j < k then
+    μ ⟨PriorityOrder.rank (fun l => w l * b l) j, h⟩ * β j
   else 0
 
 /-- Telescoping decomposition of `weightedRankingAlloc` into a linear combination of scaled
@@ -351,11 +351,11 @@ theorem weightedRankingAlloc_eq_sum_multiUnit (μ : Fin k → ℝ) (β w : ι �
     weightedRankingAlloc μ β w b j =
       ∑ r : Fin k, (slotStep μ r * β j) *
         MultiUnit.allocation (r.val + 1) (fun l => w l * b l) j := by
-  have h := slotStep_sum_ind μ (β j) (MultiUnit.rank (fun l => w l * b l) j) True
+  have h := slotStep_sum_ind μ (β j) (PriorityOrder.rank (fun l => w l * b l) j) True
   unfold weightedRankingAlloc
   simpa only [and_true] using h.trans (Finset.sum_congr rfl fun r _ => by
     congr 1
-    by_cases hlt : MultiUnit.rank (fun l => w l * b l) j < r.val + 1
+    by_cases hlt : PriorityOrder.rank (fun l => w l * b l) j < r.val + 1
     · rw [ite_eq_left ⟨hlt, trivial⟩, (MultiUnit.allocation_eq_one_iff.mpr hlt).symm]
     · rw [ite_eq_right (fun h' => hlt h'.1), (MultiUnit.allocation_eq_zero_iff.mpr hlt).symm])
 
@@ -462,22 +462,22 @@ ranked in slot `i < k` pays `∑ r ≥ i, (μ r - μ (r + 1)) * β j * (s_{(r + 
 `s_{(r + 1)} = MultiUnit.bidAtRank (r + 1) (fun l => w l * b l)` is the `(r + 2)`-nd highest score
 (or `0` when `Fintype.card ι ≤ r + 1`), and an unassigned bidder pays `0`. -/
 noncomputable def weightedRankingPayment (μ : Fin k → ℝ) (β w : ι → ℝ) (b : ι → ℝ) (j : ι) : ℝ :=
-  if h : MultiUnit.rank (fun l => w l * b l) j < k then
-    ∑ r ∈ Finset.Ici (⟨MultiUnit.rank (fun l => w l * b l) j, h⟩ : Fin k),
+  if h : PriorityOrder.rank (fun l => w l * b l) j < k then
+    ∑ r ∈ Finset.Ici (⟨PriorityOrder.rank (fun l => w l * b l) j, h⟩ : Fin k),
       slotStep μ r * β j * (MultiUnit.bidAtRank (r.val + 1) (fun l => w l * b l) / w j)
   else 0
 
 /-- Specification of `weightedRankingPayment` for a bidder ranked in slot `i < k`. -/
 theorem weightedRankingPayment_of_rank_lt (μ : Fin k → ℝ) (β w b : ι → ℝ) {j : ι}
-    (h : MultiUnit.rank (fun l => w l * b l) j < k) :
+    (h : PriorityOrder.rank (fun l => w l * b l) j < k) :
     weightedRankingPayment μ β w b j =
-      ∑ r ∈ Finset.Ici (⟨MultiUnit.rank (fun l => w l * b l) j, h⟩ : Fin k),
+      ∑ r ∈ Finset.Ici (⟨PriorityOrder.rank (fun l => w l * b l) j, h⟩ : Fin k),
         slotStep μ r * β j * (MultiUnit.bidAtRank (r.val + 1) (fun l => w l * b l) / w j) := by
   simp only [weightedRankingPayment, h, ↓reduceDIte]
 
 /-- Specification of `weightedRankingPayment` for an unassigned bidder (`k ≤ rank`). -/
 theorem weightedRankingPayment_of_rank_ge (μ : Fin k → ℝ) (β w b : ι → ℝ) {j : ι}
-    (h : k ≤ MultiUnit.rank (fun l => w l * b l) j) :
+    (h : k ≤ PriorityOrder.rank (fun l => w l * b l) j) :
     weightedRankingPayment μ β w b j = 0 := by
   simp only [weightedRankingPayment, Nat.not_lt.mpr h, ↓reduceDIte]
 
@@ -502,7 +502,7 @@ theorem weightedRankingPayment_eq_myersonPayment (μ : Fin k → ℝ) (β : ι �
     (fun r _ => isMonotone_scaledMultiUnitAlloc (r.val + 1) hw)]
   simp_rw [myersonPayment_scaledMultiUnitAlloc hw hb j]
   unfold weightedRankingPayment
-  set m := MultiUnit.rank (fun l => w l * b l) j
+  set m := PriorityOrder.rank (fun l => w l * b l) j
   split_ifs with hm
   · let i : Fin k := ⟨m, hm⟩
     rw [← Finset.sum_subset (Finset.subset_univ (Finset.Ici i))]
@@ -561,29 +561,30 @@ theorem isDSIC_weightedRanking_payment_unique {μ : Fin k → ℝ} {β w : ι �
 
 /-- **Google rank-by-revenue (`w = β`) matches VCG** (Exercises 28.2 & 28.3): when `w = β`
 (`∀ j, 0 < β j`) and `σ : Fin k ↪ ι` is the rank-ordered assignment
-(`MultiUnit.rank (β * b) (σ i) = i`), the DSIC weighted-ranking payment for bidder `σ i` equals
+(`PriorityOrder.rank (β * b) (σ i) = i`), the DSIC weighted-ranking payment for bidder `σ i` equals
 `minEnvyFreePrice μ (fun l => β l * b l) σ i` (the Clarke-pivot VCG payment of
 `vcg_sepSlot_payment_eq`). -/
 theorem weightedRankingPayment_eq_minEnvyFreePrice_of_rank {μ : Fin k → ℝ} {β b : ι → ℝ}
     (hβ : ∀ j, 0 < β j) (hb : 0 ≤ b) {σ : Fin k ↪ ι}
-    (hσ : ∀ r : Fin k, MultiUnit.rank (fun l => β l * b l) (σ r) = r.val) (i : Fin k) :
+    (hσ : ∀ r : Fin k, PriorityOrder.rank (fun l => β l * b l) (σ r) = r.val) (i : Fin k) :
     weightedRankingPayment μ β β b (σ i) = minEnvyFreePrice μ (fun l => β l * b l) σ i := by
   set s : ι → ℝ := fun l => β l * b l
   have hs : 0 ≤ s := fun l => mul_nonneg (hβ l).le (hb l)
-  have hmem_range_iff : ∀ l : ι, l ∈ Set.range σ ↔ MultiUnit.rank s l < k := fun l => by
+  have hmem_range_iff : ∀ l : ι, l ∈ Set.range σ ↔ PriorityOrder.rank s l < k := fun l => by
     constructor
     · rintro ⟨r, rfl⟩; rw [hσ r]; exact r.isLt
     · intro hlt
-      exact ⟨⟨MultiUnit.rank s l, hlt⟩, MultiUnit.rank_injective s (hσ ⟨MultiUnit.rank s l, hlt⟩)⟩
+      exact ⟨⟨PriorityOrder.rank s l, hlt⟩,
+        PriorityOrder.rank_injective s (hσ ⟨PriorityOrder.rank s l, hlt⟩)⟩
   have hbid_k : MultiUnit.bidAtRank k s = maxUnassignedValue s σ := by
     rcases le_or_gt (Fintype.card ι) k with hnk | hkn
     · rw [MultiUnit.bidAtRank_of_card_le s hnk]
       have hnot : ¬(Finset.univ \ Finset.univ.map σ).Nonempty := by
         rintro ⟨l, hl⟩
         have hlnot : l ∉ Set.range σ := by simpa [Set.mem_range] using (Finset.mem_sdiff.mp hl).2
-        exact hlnot ((hmem_range_iff l).mpr ((MultiUnit.rank_lt_card s l).trans_le hnk))
+        exact hlnot ((hmem_range_iff l).mpr ((PriorityOrder.rank_lt_card s l).trans_le hnk))
       unfold maxUnassignedValue; simp only [hnot, ↓reduceDIte]
-    · obtain ⟨jk, hjk⟩ := MultiUnit.exists_rank_eq (b := s) hkn
+    · obtain ⟨jk, hjk⟩ := PriorityOrder.exists_rank_eq (s := s) hkn
       rw [MultiUnit.bidAtRank_eq_of_rank_nonneg hs hjk]
       have hjk_not : jk ∉ Set.range σ := fun h => by
         have := (hmem_range_iff jk).mp h; omega
@@ -592,15 +593,15 @@ theorem weightedRankingPayment_eq_minEnvyFreePrice_of_rank {μ : Fin k → ℝ} 
         exfalso; apply h
         exact ⟨jk, Finset.mem_sdiff.mpr
           ⟨Finset.mem_univ jk, by simpa [Set.mem_range] using hjk_not⟩⟩)
-      have hge : k ≤ MultiUnit.rank s l := not_lt.mp fun hlt => hl ((hmem_range_iff l).mpr hlt)
+      have hge : k ≤ PriorityOrder.rank s l := not_lt.mp fun hlt => hl ((hmem_range_iff l).mpr hlt)
       rcases eq_or_lt_of_le hge with heq | hgt
-      · rw [MultiUnit.rank_injective s (hjk.trans heq)]
-      · exact MultiUnit.le_of_beats (MultiUnit.beats_iff_rank_lt.mpr (hjk ▸ hgt))
+      · rw [PriorityOrder.rank_injective s (hjk.trans heq)]
+      · exact PriorityOrder.le_of_beats (PriorityOrder.beats_iff_rank_lt.mpr (hjk ▸ hgt))
   unfold weightedRankingPayment
   rw [minEnvyFreePrice_eq_sum]
-  have hi : MultiUnit.rank s (σ i) < k := (hσ i).symm ▸ i.isLt
+  have hi : PriorityOrder.rank s (σ i) < k := (hσ i).symm ▸ i.isLt
   rw [dite_eq_left hi]
-  have hfin : (⟨MultiUnit.rank s (σ i), hi⟩ : Fin k) = i := Fin.ext (hσ i)
+  have hfin : (⟨PriorityOrder.rank s (σ i), hi⟩ : Fin k) = i := Fin.ext (hσ i)
   rw [hfin]
   refine Finset.sum_congr rfl fun r _ => ?_
   have hcancel : slotStep μ r * β (σ i) * (MultiUnit.bidAtRank (r.val + 1) s / β (σ i)) =
@@ -895,7 +896,7 @@ variable [Fintype ι] [LinearOrder ι]
 
 /-- Active virtual score for bidder `l`: `β l * φ l (b l)` when `b l > 0` and `φ l (b l) ≥ 0`,
 and `-1` otherwise (so every active bidder strictly beats every inactive bidder under
-`MultiUnit.Beats`). -/
+`PriorityOrder.Beats`). -/
 private noncomputable def activeScore (β : ι → ℝ) (φ : ι → ℝ → ℝ) (b : ι → ℝ) (l : ι) : ℝ :=
   if 0 < b l ∧ 0 ≤ φ l (b l) then β l * φ l (b l) else -1
 
@@ -907,38 +908,38 @@ unassigned. Requiring `0 < b j` avoids the `f(0) = 0 ⇒ φ(0) = 0` division-by-
 matching `SingleParameter.Vickrey.reserveAllocation`. -/
 noncomputable def myersonSlotAlloc (μ : Fin k → ℝ) (β : ι → ℝ) (φ : ι → ℝ → ℝ)
     (b : ι → ℝ) (j : ι) : ℝ :=
-  if h : MultiUnit.rank (activeScore β φ b) j < k ∧ 0 < b j ∧ 0 ≤ φ j (b j) then
-    μ ⟨MultiUnit.rank (activeScore β φ b) j, h.1⟩ * β j
+  if h : PriorityOrder.rank (activeScore β φ b) j < k ∧ 0 < b j ∧ 0 ≤ φ j (b j) then
+    μ ⟨PriorityOrder.rank (activeScore β φ b) j, h.1⟩ * β j
   else 0
 
 /-- `myersonSlotAlloc` always returns a feasible slot CTR vector in `slotFeasible μ β`. -/
 theorem myersonSlotAlloc_mem_slotFeasible (μ : Fin k → ℝ) (β : ι → ℝ) (φ : ι → ℝ → ℝ)
     (b : ι → ℝ) : myersonSlotAlloc μ β φ b ∈ slotFeasible μ β := by
   refine ⟨fun j =>
-    if h : MultiUnit.rank (activeScore β φ b) j < k ∧ 0 < b j ∧ 0 ≤ φ j (b j) then
-      some ⟨MultiUnit.rank (activeScore β φ b) j, h.1⟩
+    if h : PriorityOrder.rank (activeScore β φ b) j < k ∧ 0 < b j ∧ 0 ≤ φ j (b j) then
+      some ⟨PriorityOrder.rank (activeScore β φ b) j, h.1⟩
     else none, ?_, fun j => ?_⟩
   · intro j₁ j₂ i h1 h2
     dsimp only at h1 h2
     split_ifs at h1 with hj1
     split_ifs at h2 with hj2
-    have hval : MultiUnit.rank (activeScore β φ b) j₁ =
-        MultiUnit.rank (activeScore β φ b) j₂ :=
+    have hval : PriorityOrder.rank (activeScore β φ b) j₁ =
+        PriorityOrder.rank (activeScore β φ b) j₂ :=
       congrArg Fin.val ((Option.some.inj h1).trans (Option.some.inj h2).symm)
-    exact MultiUnit.rank_injective _ hval
+    exact PriorityOrder.rank_injective _ hval
   · unfold myersonSlotAlloc
     dsimp only
     split_ifs <;> rfl
 
 private noncomputable def myersonStepInd (r : Fin k) (β : ι → ℝ) (φ : ι → ℝ → ℝ)
     (b : ι → ℝ) (j : ι) : ℝ :=
-  if MultiUnit.rank (activeScore β φ b) j < r.val + 1 ∧ 0 < b j ∧ 0 ≤ φ j (b j) then 1 else 0
+  if PriorityOrder.rank (activeScore β φ b) j < r.val + 1 ∧ 0 < b j ∧ 0 ≤ φ j (b j) then 1 else 0
 
 private theorem myersonSlotAlloc_eq_sum_stepInd (μ : Fin k → ℝ) (β : ι → ℝ) (φ : ι → ℝ → ℝ)
     (b : ι → ℝ) (j : ι) :
     myersonSlotAlloc μ β φ b j =
       ∑ r : Fin k, (slotStep μ r * β j) * myersonStepInd r β φ b j :=
-  slotStep_sum_ind μ (β j) (MultiUnit.rank (activeScore β φ b) j) (0 < b j ∧ 0 ≤ φ j (b j))
+  slotStep_sum_ind μ (β j) (PriorityOrder.rank (activeScore β φ b) j) (0 < b j ∧ 0 ≤ φ j (b j))
 
 private theorem isMonotone_myersonStepInd (r : Fin k) {β : ι → ℝ} (hβ : ∀ j, 0 ≤ β j)
     {φ : ι → ℝ → ℝ} (hφ : ∀ j, MonotoneOn (φ j) (Ioi 0)) :
@@ -947,21 +948,21 @@ private theorem isMonotone_myersonStepInd (r : Fin k) {β : ι → ℝ} (hβ : �
   change myersonStepInd r β φ (Function.update b j z) j ≤
     myersonStepInd r β φ (Function.update b j z') j
   unfold myersonStepInd
-  by_cases h1 : MultiUnit.rank (activeScore β φ (Function.update b j z)) j < r.val + 1 ∧
+  by_cases h1 : PriorityOrder.rank (activeScore β φ (Function.update b j z)) j < r.val + 1 ∧
       0 < Function.update b j z j ∧ 0 ≤ φ j (Function.update b j z j)
   · rw [ite_eq_left h1]
     obtain ⟨h1rank, h1pos, h1φ⟩ := h1
     rw [Function.update_self] at h1pos h1φ
     have hz'pos : 0 < z' := h1pos.trans_le hzz'
     have hφz' : 0 ≤ φ j z' := h1φ.trans (hφ j h1pos hz'pos hzz')
-    have hrank_le : MultiUnit.rank (activeScore β φ (Function.update b j z')) j ≤
-        MultiUnit.rank (activeScore β φ (Function.update b j z)) j := by
+    have hrank_le : PriorityOrder.rank (activeScore β φ (Function.update b j z')) j ≤
+        PriorityOrder.rank (activeScore β φ (Function.update b j z)) j := by
       classical
-      simp only [MultiUnit.rank_def]
+      simp only [PriorityOrder.rank, PriorityOrder.rankIn]
       refine Finset.card_le_card fun l hl => ?_
-      have hbeat : MultiUnit.Beats (activeScore β φ (Function.update b j z')) l j :=
+      have hbeat : PriorityOrder.Beats (activeScore β φ (Function.update b j z')) l j :=
         (Finset.mem_filter.mp hl).2
-      have hlj : l ≠ j := fun h => MultiUnit.beats_irrefl _ j (h ▸ hbeat)
+      have hlj : l ≠ j := fun h => PriorityOrder.beats_irrefl _ j (h ▸ hbeat)
       have hsc_l : activeScore β φ (Function.update b j z') l =
           activeScore β φ (Function.update b j z) l := by
         simp only [activeScore, Function.update_of_ne hlj]
@@ -1058,14 +1059,14 @@ theorem isVirtualWelfareMaximizing_myersonSlotAlloc {μ : Fin k → ℝ} {β : �
       by_contra h
       simp [posScore, h] at hj
     have hscore : 0 < β j * φ j (b j) := by simpa [posScore, hact] using hj
-    have hrank : MultiUnit.rank posScore j = MultiUnit.rank (activeScore β φ b) j := by
-      simp only [MultiUnit.rank_def]
+    have hrank : PriorityOrder.rank posScore j = PriorityOrder.rank (activeScore β φ b) j := by
+      simp only [PriorityOrder.rank, PriorityOrder.rankIn]
       apply congrArg Finset.card
       refine Finset.filter_congr fun a _ => ?_
       by_cases ha : 0 < b a ∧ 0 ≤ φ a (b a)
-      · simp [MultiUnit.Beats, posScore, activeScore, hact, ha]
+      · simp [PriorityOrder.Beats, posScore, activeScore, hact, ha]
       · have hneg : (-1 : ℝ) < β j * φ j (b j) := (neg_lt_zero.mpr zero_lt_one).trans hscore
-        simp [MultiUnit.Beats, posScore, activeScore, hact, ha, hscore.not_gt, hscore.ne',
+        simp [PriorityOrder.Beats, posScore, activeScore, hact, ha, hscore.not_gt, hscore.ne',
           hneg.not_gt, hneg.ne']
     congr 1
     simp only [myersonStepInd, ← hrank, hact, and_true]
@@ -1113,15 +1114,15 @@ private theorem measurable_activeScore {β : ι → ℝ} {φ : ι → ℝ → �
 
 private theorem measurable_rank_activeScore {β : ι → ℝ} {φ : ι → ℝ → ℝ}
     (hφ : ∀ j, Measurable (φ j)) (j : ι) :
-    Measurable fun b : ι → ℝ => MultiUnit.rank (activeScore β φ b) j := by
+    Measurable fun b : ι → ℝ => PriorityOrder.rank (activeScore β φ b) j := by
   classical
-  have heq : (fun b : ι → ℝ => MultiUnit.rank (activeScore β φ b) j) =
-      fun b => ∑ l : ι, if MultiUnit.Beats (activeScore β φ b) l j then (1 : ℕ) else 0 := by
-    funext b; simp [MultiUnit.rank_def]
+  have heq : (fun b : ι → ℝ => PriorityOrder.rank (activeScore β φ b) j) =
+      fun b => ∑ l : ι, if PriorityOrder.Beats (activeScore β φ b) l j then (1 : ℕ) else 0 := by
+    funext b; simp [PriorityOrder.rank, PriorityOrder.rankIn]
   rw [heq]
   refine Finset.measurable_sum Finset.univ fun l _ => ?_
-  have hm : MeasurableSet {b : ι → ℝ | MultiUnit.Beats (activeScore β φ b) l j} := by
-    simp only [MultiUnit.Beats]
+  have hm : MeasurableSet {b : ι → ℝ | PriorityOrder.Beats (activeScore β φ b) l j} := by
+    simp only [PriorityOrder.Beats]
     exact (measurableSet_lt (measurable_activeScore hφ j) (measurable_activeScore hφ l)).union
       ((measurableSet_eq_fun (measurable_activeScore hφ j) (measurable_activeScore hφ l)).inter
         (MeasurableSet.const (l < j)))
@@ -1195,7 +1196,7 @@ theorem integral_sum_payment_le_myersonSlot {μ : Fin k → ℝ} {β : ι → �
 §28.3.1, p. 703): for bidder-independent CTRs (`β = fun _ => 1`) and a common virtual valuation
 `φ` strictly increasing on `(0, ∞)` with reserve threshold `r` (`IsReserveThreshold φ r`), the
 Myerson payment of `myersonSlotAlloc` charges every assigned active bidder `j` (ranked in slot
-`i = MultiUnit.rank b j < k` with `0 < b j ∧ 0 ≤ φ (b j)`) the exact generalized Vickrey slot
+`i = PriorityOrder.rank b j < k` with `0 < b j ∧ 0 ≤ φ (b j)`) the exact generalized Vickrey slot
 payment with reserve price `r`:
 `∑ s ≥ i, (μ s - μ (s + 1)) * max r (MultiUnit.bidAtRank (s + 1) b)`,
 and charges every other bidder `0`. -/
@@ -1203,15 +1204,16 @@ theorem myersonPayment_myersonSlotAlloc_iid {μ : Fin k → ℝ} {φ : ℝ → �
     (hφ : StrictMonoOn φ (Ioi 0)) (hr : IsReserveThreshold φ r)
     {b : ι → ℝ} (hb : 0 ≤ b) (j : ι) :
     myersonPayment (myersonSlotAlloc μ (fun _ => 1) (fun _ => φ)) b j =
-      if h : MultiUnit.rank b j < k ∧ 0 < b j ∧ 0 ≤ φ (b j) then
-        ∑ s ∈ Finset.Ici (⟨MultiUnit.rank b j, h.1⟩ : Fin k),
+      if h : PriorityOrder.rank b j < k ∧ 0 < b j ∧ 0 ≤ φ (b j) then
+        ∑ s ∈ Finset.Ici (⟨PriorityOrder.rank b j, h.1⟩ : Fin k),
           slotStep μ s * max r (MultiUnit.bidAtRank (s.val + 1) b)
       else 0 := by
   have hrank_active : ∀ {b' : ι → ℝ}, 0 ≤ b' → ∀ {x : ι}, 0 < b' x → 0 ≤ φ (b' x) →
-      MultiUnit.rank (activeScore (fun _ => 1) (fun _ => φ) b') x = MultiUnit.rank b' x := by
+      PriorityOrder.rank (activeScore (fun _ => 1) (fun _ => φ) b') x =
+        PriorityOrder.rank b' x := by
     intro b' hb' x hxp hφx
     classical
-    simp only [MultiUnit.rank_def]
+    simp only [PriorityOrder.rank, PriorityOrder.rankIn]
     congr 1; ext l
     simp only [Finset.mem_filter, Finset.mem_univ, true_and]
     have hxsc : activeScore (fun _ => 1) (fun _ => φ) b' x = φ (b' x) := by
@@ -1221,7 +1223,7 @@ theorem myersonPayment_myersonSlotAlloc_iid {μ : Fin k → ℝ} {φ : ℝ → �
         simp [activeScore, hl]
       have heq_iff : φ (b' x) = φ (b' l) ↔ b' x = b' l :=
         ⟨fun h => hφ.injOn hxp hl.1 h, congrArg φ⟩
-      simp only [MultiUnit.Beats, hxsc, hlsc, hφ.lt_iff_lt hxp hl.1, heq_iff]
+      simp only [PriorityOrder.Beats, hxsc, hlsc, hφ.lt_iff_lt hxp hl.1, heq_iff]
     · have hlsc : activeScore (fun _ => 1) (fun _ => φ) b' l = -1 := by
         simp [activeScore, hl]
       have hbl_lt : b' l < b' x := by
@@ -1231,10 +1233,10 @@ theorem myersonPayment_myersonSlotAlloc_iid {μ : Fin k → ℝ} {φ : ℝ → �
           exact (hφ.lt_iff_lt hpos hxp).mp (hφl.trans_le hφx)
       constructor
       · intro hbeat
-        have := MultiUnit.le_of_beats hbeat
+        have := PriorityOrder.le_of_beats hbeat
         rw [hxsc, hlsc] at this; linarith
       · intro hbeat
-        exact absurd (MultiUnit.le_of_beats hbeat) (not_le_of_gt hbl_lt)
+        exact absurd (PriorityOrder.le_of_beats hbeat) (not_le_of_gt hbl_lt)
   have hstep_pay : ∀ s : Fin k,
       myersonPayment (myersonStepInd s (fun _ => 1) (fun _ => φ)) b j =
         max r (MultiUnit.bidAtRank (s.val + 1) b) *
@@ -1245,7 +1247,7 @@ theorem myersonPayment_myersonSlotAlloc_iid {μ : Fin k → ℝ} {φ : ℝ → �
     have hmono : IsMonotone (myersonStepInd (ι := ι) s (fun _ => 1) (fun _ => φ)) :=
       isMonotone_myersonStepInd s (fun _ => zero_le_one) (fun _ => hφ.monotoneOn)
     rw [← criticalBid_mul_eq_myersonPayment hmono hbin hb j]
-    by_cases hwin : MultiUnit.rank (activeScore (fun _ : ι => (1 : ℝ)) (fun _ => φ) b) j <
+    by_cases hwin : PriorityOrder.rank (activeScore (fun _ : ι => (1 : ℝ)) (fun _ => φ) b) j <
         s.val + 1 ∧ 0 < b j ∧ 0 ≤ φ (b j)
     · obtain ⟨hwin_r, hwin_pos, hwin_φ⟩ := hwin
       obtain ⟨hr0, hr_hi, hr_lo⟩ := hr
@@ -1267,7 +1269,7 @@ theorem myersonPayment_myersonSlotAlloc_iid {μ : Fin k → ℝ} {φ : ℝ → �
             exact MultiUnit.allocation_eq_one_iff.mpr hwin_b
           have halloc1 := eq_one_of_criticalBid_lt (MultiUnit.isMonotone_allocation (s.val + 1))
             (MultiUnit.isBinary_allocation (s.val + 1)) hb (hb j) hwin_self hzpos.le hzb
-          have hrank_lt : MultiUnit.rank (Function.update b j z) j < s.val + 1 :=
+          have hrank_lt : PriorityOrder.rank (Function.update b j z) j < s.val + 1 :=
             MultiUnit.allocation_eq_one_iff.mp halloc1
           have hact_upd : 0 < Function.update b j z j ∧ 0 ≤ φ (Function.update b j z j) := by
             simpa only [Function.update_self] using And.intro hzpos hφz
@@ -1275,7 +1277,7 @@ theorem myersonPayment_myersonSlotAlloc_iid {μ : Fin k → ℝ} {φ : ℝ → �
           unfold myersonStepInd
           rw [ite_eq_left ⟨hrank_eq ▸ hrank_lt, hact_upd⟩]
         · unfold myersonStepInd at h1
-          have hcond : MultiUnit.rank (activeScore (fun _ => 1) (fun _ => φ)
+          have hcond : PriorityOrder.rank (activeScore (fun _ => 1) (fun _ => φ)
               (Function.update b j z)) j < s.val + 1 ∧
               0 < Function.update b j z j ∧ 0 ≤ φ (Function.update b j z j) := by
             by_contra hnot; rw [ite_eq_right hnot] at h1; norm_num at h1
@@ -1297,31 +1299,31 @@ theorem myersonPayment_myersonSlotAlloc_iid {μ : Fin k → ℝ} {φ : ℝ → �
   simp_rw [mul_one, hstep_pay]
   by_cases hact : 0 < b j ∧ 0 ≤ φ (b j)
   · have hreq := hrank_active hb hact.1 hact.2
-    by_cases hlt : MultiUnit.rank b j < k
-    · have hcond : MultiUnit.rank b j < k ∧ 0 < b j ∧ 0 ≤ φ (b j) := ⟨hlt, hact⟩
+    by_cases hlt : PriorityOrder.rank b j < k
+    · have hcond : PriorityOrder.rank b j < k ∧ 0 < b j ∧ 0 ≤ φ (b j) := ⟨hlt, hact⟩
       rw [dite_eq_left hcond]
-      let i : Fin k := ⟨MultiUnit.rank b j, hlt⟩
+      let i : Fin k := ⟨PriorityOrder.rank b j, hlt⟩
       rw [← Finset.sum_subset (Finset.subset_univ (Finset.Ici i))]
       · refine Finset.sum_congr rfl fun s hs => ?_
         have hle : i ≤ s := Finset.mem_Ici.mp hs
-        have hle' : MultiUnit.rank b j ≤ s.val := hle
-        rw [myersonStepInd, hreq, ite_eq_left ⟨show MultiUnit.rank b j < s.val + 1 by omega, hact⟩,
-          mul_one]
+        have hle' : PriorityOrder.rank b j ≤ s.val := hle
+        rw [myersonStepInd, hreq,
+          ite_eq_left ⟨show PriorityOrder.rank b j < s.val + 1 by omega, hact⟩, mul_one]
       · intro s _ hs
         have hgt : s < i := not_le.mp (Finset.mem_Ici.not.mp hs)
-        have hgt' : s.val < MultiUnit.rank b j := hgt
+        have hgt' : s.val < PriorityOrder.rank b j := hgt
         rw [myersonStepInd, hreq,
-          ite_eq_right (fun h : MultiUnit.rank b j < s.val + 1 ∧ _ => by omega),
+          ite_eq_right (fun h : PriorityOrder.rank b j < s.val + 1 ∧ _ => by omega),
           mul_zero, mul_zero]
     · rw [dite_eq_right (fun h => hlt h.1)]
       refine Finset.sum_eq_zero fun s _ => ?_
       rw [myersonStepInd, hreq,
-        ite_eq_right (fun h : MultiUnit.rank b j < s.val + 1 ∧ _ => by omega),
+        ite_eq_right (fun h : PriorityOrder.rank b j < s.val + 1 ∧ _ => by omega),
         mul_zero, mul_zero]
   · rw [dite_eq_right (fun h => hact h.2)]
     refine Finset.sum_eq_zero fun s _ => ?_
     rw [myersonStepInd,
-      ite_eq_right (fun h : MultiUnit.rank (activeScore (fun _ => 1) (fun _ => φ) b) j <
+      ite_eq_right (fun h : PriorityOrder.rank (activeScore (fun _ => 1) (fun _ => φ) b) j <
         s.val + 1 ∧ _ => hact h.2),
       mul_zero, mul_zero]
 
