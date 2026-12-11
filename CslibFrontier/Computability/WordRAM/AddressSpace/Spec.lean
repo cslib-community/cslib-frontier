@@ -45,7 +45,8 @@ of `Cslib.DataStructure.StateTransitionSpec`.
 * `Cslib.WordRAM.AddressSpace.Program.SolvesAt.weaken`,
   `Cslib.WordRAM.AddressSpace.CPUModel.Solves.weaken`,
   `Cslib.WordRAM.AddressSpace.UniformSolves.weaken`: transport of solutions along
-  `AddressSpaceSig.Le` keeping the precondition, postcondition, and time bound unchanged.
+  pointwise `≤` on `AddressSpaceSig` keeping the precondition, postcondition, and time bound
+  unchanged.
 * `Cslib.WordRAM.AddressSpace.UniformSolves.toCPUModel`: instantiation of a uniform solution at any
   width admitting every bounded input meeting the precondition.
 -/
@@ -114,7 +115,7 @@ theorem UniformSolves.mapOp [DecidableEq ι] {allowed : ℕ → AddressSpaceStor
 `post`. -/
 theorem Program.SolvesAt.weaken [DecidableEq ι] {w : ℕ} {p : Program σ₁ B r}
     {spec : ProblemSpec σ₁} {time : AddressSpaceStore ι → ℕ}
-    (h : p.SolvesAt w spec time) (hσ : σ₁.Le σ₂) :
+    (h : p.SolvesAt w spec time) (hσ : σ₁ ≤ σ₂) :
     (p.weaken hσ).SolvesAt w ⟨spec.pre, spec.post⟩ time :=
   fun s hb hpre => (h s hb hpre).weaken hσ
 
@@ -122,7 +123,7 @@ theorem Program.SolvesAt.weaken [DecidableEq ι] {w : ℕ} {p : Program σ₁ B 
 `post`. -/
 theorem CPUModel.Solves.weaken [DecidableEq ι] {M : CPUModel}
     {spec : ProblemSpec σ₁} {time : AddressSpaceStore ι → ℕ}
-    (h : M.Solves spec time) (hσ : σ₁.Le σ₂) :
+    (h : M.Solves spec time) (hσ : σ₁ ≤ σ₂) :
     M.Solves (⟨spec.pre, spec.post⟩ : ProblemSpec σ₂) time :=
   match h with
   | ⟨p, hp⟩ => ⟨p.weaken hσ, hp.weaken hσ⟩
@@ -131,7 +132,7 @@ theorem CPUModel.Solves.weaken [DecidableEq ι] {M : CPUModel}
 `post`. -/
 theorem UniformSolves.weaken [DecidableEq ι] {allowed : ℕ → AddressSpaceStore ι → Prop}
     {spec : ProblemSpec σ₁} {time : ℕ → AddressSpaceStore ι → ℕ}
-    (h : UniformSolves B r allowed spec time) (hσ : σ₁.Le σ₂) :
+    (h : UniformSolves B r allowed spec time) (hσ : σ₁ ≤ σ₂) :
     UniformSolves B r allowed (⟨spec.pre, spec.post⟩ : ProblemSpec σ₂) time :=
   match h with
   | ⟨hadm, p, hp⟩ => ⟨hadm, p.weaken hσ, fun w s ha hb hpre => (hp w s ha hb hpre).weaken hσ⟩

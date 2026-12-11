@@ -40,7 +40,7 @@ register_result "encrypted-prefix-free-prf" where
   topic := "cryptography"
   sources := [
     { paper := BonehShoup2023, theorem := "Theorem 6.5",
-      locator := "v0.6, §6.5, (6.17), printed pp. 230–231, and §7.3.1, p. 264" }
+      locator := "v0.6, §6.5, (6.17) and Theorem 6.5, printed pp. 231–232, and §7.3.1, p. 265" }
   ]
   theorems := [
     Cslib.Crypto.PrefixFreePseudorandomFunctionOn.encrypted_indistinguishable

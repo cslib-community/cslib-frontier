@@ -119,7 +119,6 @@ Define logspace and DLOGTIME uniformity with explicit gate-address, direct-conne
 ### Search, parameterized and fine-grained complexity
 
 - **TFNP:** CLS, further local search, fixed-point and equilibrium problems.
-- **Unique end of potential line**: `UEOPL` and its inclusions into `EOPL` (Fearnley et al. 2020; Göös et al. 2022).
 - **`PPAD`-completeness of Sperner and Brouwer** ([#3087](https://github.com/cslib-community/cslib-frontier/issues/3087)): `PPAD` membership of circuit `d`-dimensional Sperner and `Brouwer^f` through an oriented door graph, `PPAD`-hardness of two-dimensional discrete Brouwer (Chen–Deng), and `PPAD`-completeness of three-dimensional Sperner and Brouwer (Papadimitriou 1994; Daskalakis–Goldberg–Papadimitriou).
 - **Brouwer's fixed-point theorem**: arbitrary compact convex subsets of `Fin n → ℝ` by retraction onto the cube or a simplex.
 - **Parameterized:** strongly uniform variants (computable `f`) and further explicit polynomial kernels; connect these to [structural graph algorithms](algorithms.md#structural-graph-algorithms) and their decomposition costs.
