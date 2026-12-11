@@ -190,14 +190,19 @@ example :
 -- Positive `fwtBind` / `fwtBindGame_eq_pure_false` / `fwtBind_succWithin` (`0` fault prob)
 -- contrasted with mutable `fwtBind 2 true` (`= 1`) on the exact same `2`-query attack.
 example :
-    (fwtBind 2 false).onBackdoor (.write [false] [true]) {} =
-      pure (FwtBindState.step false (.write [false] [true]) {}) ∧
+    ProbComp.eval ((fwtBind 2 false).onBackdoor (.write [false] [true]) {}) =
+      PMF.pure (.wrote true,
+        { table := [([false], [true])], snapshot := [([false], [true])], bad := false }) ∧
     fwtBindGame 2 false ({0} : Finset (Fin 2)) (dummyAdversary 2 _ _) []
       (fwtOverwriteBindAttack 2 [false] [true] [false]) 0 = PMF.pure false ∧
     Game.succProbability (fwtBindGame 2 false ({0} : Finset (Fin 2)) (dummyAdversary 2 _ _) []
       (fwtOverwriteBindAttack 2 [false] [true] [false]) 0) = 0 ∧
     Game.succProbability (fwtBindGame 2 true ({0} : Finset (Fin 2)) (dummyAdversary 2 _ _) []
       (fwtOverwriteBindAttack 2 [false] [true] [false]) 0) = 1 := by
+  have hback : ProbComp.eval ((fwtBind 2 false).onBackdoor (.write [false] [true]) {}) =
+      PMF.pure (.wrote true,
+        { table := [([false], [true])], snapshot := [([false], [true])], bad := false }) := by
+    uc_norm [fwtBind, FwtBindState.step, insertTableIfAbsent]
   have hsucc : Game.SuccWithin
       (fwtBindGame 2 false ({0} : Finset (Fin 2)) (dummyAdversary 2 _ _) [])
       Game.WithinQueries (fun _ _ => 0) :=
@@ -206,7 +211,7 @@ example :
       (dummyAdversary 2 _ _) [] (fwtOverwriteBindAttack 2 [false] [true] [false]) 0) ≤ 0 :=
     hsucc 0 2 (fwtOverwriteBindAttack 2 [false] [true] [false])
       (fwtOverwriteBindAttack_isQueryBounded 2 [false] [true] [false] 0 [])
-  refine ⟨rfl, fwtBindGame_eq_pure_false 2 ({0} : Finset (Fin 2)) (dummyAdversary 2 _ _) []
+  refine ⟨hback, fwtBindGame_eq_pure_false 2 ({0} : Finset (Fin 2)) (dummyAdversary 2 _ _) []
     (fwtOverwriteBindAttack 2 [false] [true] [false]) 0, nonpos_iff_eq_zero.mp hle,
     succProbability_fwtOverwriteBindAttack_eq_one 2 ({0} : Finset (Fin 2)) (by decide) [] 0⟩
 

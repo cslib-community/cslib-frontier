@@ -354,8 +354,8 @@ contradicted its first recorded value during the execution. -/
   let M := execMachine (fwtBind n overwrite).toProtocol A κ C
   ProbComp.eval do
     let st₀ ← M.init
-    let (_, _, sP) ← Machine.closeProgram (M.runFrom (Z κ z) st₀)
-    pure sP.bad
+    let res ← Machine.closeProgram (M.runFrom (Z κ z) st₀)
+    pure res.2.2.bad
 
 private def FwtBindInv (s : FwtBindState) : Prop :=
   s.table = s.snapshot ∧ s.bad = false
