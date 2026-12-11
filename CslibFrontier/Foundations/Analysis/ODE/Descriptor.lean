@@ -279,13 +279,13 @@ theorem P₁_mul_E : D.P₁ * S.E = D.Q₁' := by
     Matrix.one_mul]
 
 omit [Fintype m] in
-/-- `Q₁' Q₁ = 1`: the differential coordinates are orthonormal. -/
+/-- `Q₁' Q₁ = 1`: `Q₁'` is a left inverse of `Q₁`. -/
 theorem Q₁'_Q₁ : D.Q₁' * D.Q₁ = 1 := by
   rw [← P₁_mul_E]
   exact D.E₁₁
 
 omit [Fintype m] in
-/-- `Q₁' Q₂ = 0`: differential and algebraic coordinates are orthogonal. -/
+/-- `Q₁' Q₂ = 0`: `Q₁'` annihilates the algebraic unknowns `Q₂`. -/
 theorem Q₁'_Q₂ : D.Q₁' * D.Q₂ = 0 := by
   rw [← P₁_mul_E]
   exact D.E₁₂
