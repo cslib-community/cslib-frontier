@@ -22,8 +22,8 @@ Concrete witnesses:
 - Non-commuting Pauli `Z`/`X` measurements giving a synchronous tracial strategy with cross-basis
   probability `1/4`
 - `rejectAll` game forcing `0 = 1` in any C*-representation of its game algebra
-- Rectangular randomized strategy approximated simultaneously on distinct `diagonal ≠ independent`
-  couplings
+- Near-synchronous rectangular strategy (`δ = 10⁻⁶`, `bound < 1`) approximated simultaneously on
+  distinct `diagonal ≠ independent` couplings
 - Spectral cuts of unequal two-coordinate spectra and Pauli `X` on the pure diagonal state
 -/
 
@@ -104,17 +104,21 @@ section SynchronousCorrelation
 open Cslib.PCP Cslib.Quantum
 open Cslib.Probability.PMF (uniformOfFintype)
 
+private noncomputable def flipProb : Set.Icc (0 : ℝ) 1 := ⟨1 / 10 ^ 6, by norm_num⟩
+
 private noncomputable def rectangular : QuantumStrategy Bool Bool Bool Bool Bool Unit where
   state := EuclideanSpace.single (false, ()) 1
   norm_state := by simp
-  alice _ := POVM.mixture (uniformOfFintype Bool) fun b => POVM.const b
+  alice x := POVM.mixture (Cslib.Probability.PMF.coin flipProb) fun flip =>
+    POVM.const (xor x flip)
   bob y := POVM.const y
 
 private noncomputable def marginal : PMF Bool := uniformOfFintype Bool
 private noncomputable def independent : PMF (Bool × Bool) := uniformOfFintype (Bool × Bool)
 private noncomputable def diagonal : PMF (Bool × Bool) := marginal.map fun x => (x, x)
 
--- Single synchronous mixture approximates `rectangular` on distinct `diagonal ≠ independent`.
+-- Single synchronous mixture approximates near-synchronous `rectangular` (`0 < δ`, `bound < 1`)
+-- on distinct `diagonal ≠ independent`.
 example :
     let δ := rectangular.synchronyDefect marginal
     ∃ (p : PMF {s : Finset (Unit × Bool) // s.Nonempty})
@@ -123,10 +127,29 @@ example :
       let error (μ : PMF (Bool × Bool)) := ∑ q, (μ q).toReal * ∑ a, ∑ b,
         |rectangular.prob q.1 q.2 a b - ∑ s, (p s).toReal * (T s).prob q.1 q.2 a b|
       let bound := 2 * √(2 * δ) + 4 * √(18 * δ + 20 * √δ)
-      diagonal ≠ independent ∧
+      0 < δ ∧ bound < 1 ∧ diagonal ≠ independent ∧
         (∀ s x a b, a ≠ b → (T s).prob x x a b = 0) ∧
         error diagonal ≤ bound ∧ error independent ≤ bound := by
   intro δ
+  have hδ : δ = 1 / 10 ^ 6 := by
+    have hprob (x : Bool) : ∑ a, rectangular.prob x x a a = 1 - 1 / 10 ^ 6 := by
+      rw [Fintype.sum_bool]
+      cases x <;> simp [QuantumStrategy.prob_eq, rectangular, POVM.mixture_effect, POVM.const,
+        Cslib.Probability.PMF.coin_apply_toReal, flipProb] <;> norm_num
+    simp only [δ, QuantumStrategy.synchronyDefect_eq_sum, hprob, marginal,
+      Cslib.Probability.PMF.uniformOfFintype_apply, Fintype.sum_bool, Fintype.card_bool]
+    norm_num
+  have hδpos : 0 < δ := by rw [hδ]; norm_num
+  have hbound : 2 * √(2 * δ) + 4 * √(18 * δ + 20 * √δ) < 1 := by
+    rw [hδ]
+    have hsqrt_δ : √(1 / 10 ^ 6 : ℝ) = 1 / 1000 := by
+      rw [show (1 / 10 ^ 6 : ℝ) = (1 / 1000) ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
+    have h1 : √(2 * (1 / 10 ^ 6 : ℝ)) < 2 / 1000 :=
+      (Real.sqrt_lt' (by norm_num)).mpr (by norm_num)
+    have h2 : √(18 * (1 / 10 ^ 6 : ℝ) + 20 * √(1 / 10 ^ 6)) < 15 / 100 := by
+      rw [hsqrt_δ]
+      exact (Real.sqrt_lt' (by norm_num)).mpr (by norm_num)
+    linarith
   have hne : diagonal ≠ independent := by
     intro h
     have hs := Cslib.Probability.PMF.mem_support_uniformOfFintype (false, true)
@@ -140,7 +163,7 @@ example :
   have hdiag_snd : diagonal.map Prod.snd = marginal := by
     rw [diagonal, PMF.map_comp]; exact PMF.map_id marginal
   obtain ⟨p, T, _, _, hT, _, h⟩ := rectangular.exists_synchronous_correlation_mixture marginal
-  exact ⟨p, T, hne, hT, h diagonal hdiag_fst hdiag_snd,
+  exact ⟨p, T, hδpos, hbound, hne, hT, h diagonal hdiag_fst hdiag_snd,
     h independent Cslib.Probability.PMF.uniformOfFintype_prod_map_fst
       Cslib.Probability.PMF.uniformOfFintype_prod_map_snd⟩
 
