@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.SMNBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.BitLength
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Specializing an encoded controller with another description
@@ -194,9 +195,7 @@ compiler to a later run of the generated description. -/
 theorem computableInPolyTime_specialize :
     ComputableInPolyTime (fun p : Desc × Desc => specialize p.1 p.2)
       (encProd eDesc eDesc) eDesc := by
-  unfold specialize
-  exact computableInPolyTime_hardwire.comp
-    ((ComputableInPolyTime.fst eDesc eDesc).prod
-      (ComputableInPolyTime.delimit.comp (ComputableInPolyTime.snd eDesc eDesc).encoding_comp))
+  have _ := computableInPolyTime_hardwire
+  polytime [specialize]
 
 end Turing.MultiTapeTM.Universal

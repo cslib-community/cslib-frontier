@@ -12,6 +12,7 @@ public import CslibFrontier.Probability.MarkovChain.PathLaw
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Probability.MarkovChain.CodedEntropy
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Block entropy of the lamp arrays
@@ -477,9 +478,7 @@ private theorem disc_flip_le (hz h : Reports r P) (a : Fin P) (k : Fin (r a)) :
             · rw [Function.update_of_ne hkk] at hk'
               exact Finset.mem_insert_of_mem (by simpa using hk')
       _ ≤ _ := Finset.card_insert_le _ _
-  have : ((univ.filter fun k' => hz a k' ≠ Function.update (h a) k (!h a k) k').card : ℝ) ≤
-      (univ.filter fun k' => hz a k' ≠ h a k').card + 1 := by exact_mod_cast hc
-  linarith
+  cast_linarith [hc]
 
 /-- Refreshing the changed batches does not add discrepancies. -/
 private theorem disc_refresh_le [DecidableEq ι] (θ θ' : Fin P → ι) (h h' hz : Reports r P) :
@@ -714,8 +713,7 @@ private theorem step_lamp (hcf : 1 ≤ cf) {z u v : State n r ι P M}
   rw [hvh] at hb ⊢
   have hw2 := hwinc.2
   rw [hvh] at hw2
-  push_cast
-  linarith
+  cast_linarith
 
 end Step
 

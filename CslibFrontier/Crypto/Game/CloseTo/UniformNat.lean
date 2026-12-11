@@ -7,9 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 public import CslibFrontier.Crypto.Game.Statistical
 public import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 public import CslibFrontier.Languages.Probabilistic.UniformNat
+import Mathlib.Data.Nat.Size
 
 /-!
 # All-event approximation for bounded modular sampling
@@ -32,6 +34,9 @@ program; no exact uniform sampler for arbitrary moduli is asserted.
   `q ≤ 2 ^ m`).
 * `Cslib.Crypto.Game.advantage_bind_sampleModNat_fin_fin_le`: the same for two successive draws,
   with bound `(M + N) / 2 ^ width`.
+* `Cslib.Crypto.Game.advantage_sampleModNat_zmod_le`: replacing a uniform draw on `ZMod K` by
+  `ProbComp.sampleModNat (n + (encNat K).length) K` changes the advantage of any continuation by at
+  most `1 / 2 ^ n`.
 -/
 
 public section
@@ -143,5 +148,16 @@ theorem Game.advantage_bind_sampleModNat_natCast_le_of_le (n m q : ℕ) [NeZero 
       ((PMF.uniformOfFintype (ZMod q)).bind k) ≤ 1 / 2 ^ n := by
   simpa only [ZMod.natCast_zmod_val] using
     Game.advantage_bind_sampleModNat_zmod_le_of_le n m q hq (fun r => k (r : ZMod q))
+
+/-- Replacing an exact uniform draw on `ZMod K` by `ProbComp.sampleModNat (n + (encNat K).length) K`
+changes `Game.advantage` of any Boolean continuation by at most `1 / 2 ^ n`. -/
+theorem Game.advantage_sampleModNat_zmod_le (K n : ℕ) [NeZero K] (k : ℕ → Game) :
+    Game.advantage
+      ((ProbComp.eval (sampleModNat (n + (Turing.MultiTapeTM.encNat K).length) K)).bind k)
+      ((PMF.uniformOfFintype (ZMod K)).bind fun x => k x.val) ≤
+      1 / 2 ^ n :=
+  Game.advantage_bind_sampleModNat_zmod_le_of_le n (Turing.MultiTapeTM.encNat K).length K
+    (by rw [Turing.MultiTapeTM.encNat_apply, Nat.size_eq_bits_len]; exact (Nat.lt_size_self K).le)
+    k
 
 end Cslib.Crypto

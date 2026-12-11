@@ -13,6 +13,7 @@ public import Mathlib.Data.Finset.Basic
 
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Max
 import Mathlib.Order.ConditionallyCompleteLattice.Basic
@@ -303,15 +304,12 @@ private theorem exists_mix_pure_of_mem_support {p : PMF α} {x : α}
   refine ⟨a, q, hq_supp, pmf_ext_toReal fun y => ?_⟩
   rw [mix_apply_toReal]
   have hr_toReal : r.toReal = 1 - (p x).toReal := by
-    rw [ENNReal.toReal_sub_of_le (p.coe_le_one x) ENNReal.one_ne_top, ENNReal.toReal_one]
-  have hr_pos : 0 < 1 - (p x).toReal := by
-    rw [← hr_toReal]
-    exact ENNReal.toReal_pos hr0 hrtop
+    dsimp only [r]
+    ennreal_to_real
+  have hr_pos : 0 < 1 - (p x).toReal := hr_toReal ▸ ENNReal.toReal_pos hr0 hrtop
   by_cases hy : y = x
   · subst hy
-    have hqx : q y = 0 := by
-      change f y = 0
-      simp [f]
+    have hqx : q y = 0 := ite_eq_left rfl
     simp only [a, PMF.pure_apply_self, ENNReal.toReal_one, mul_one, hqx, ENNReal.toReal_zero,
       mul_zero, add_zero]
   · have hqy : (q y).toReal = (p y).toReal / (1 - (p x).toReal) := by

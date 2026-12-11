@@ -13,7 +13,6 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.Arccos
 import CslibFrontier.Foundations.Probability.Gaussian.Correlated
 import CslibFrontier.Foundations.Probability.Gaussian.Polar
 import CslibFrontier.Foundations.Probability.Gaussian.Real
-import Mathlib.Analysis.SpecialFunctions.PolarCoord
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.IntegrationByParts
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.Periodic
@@ -178,21 +177,15 @@ theorem measureReal_stdGaussian_mem_uIoc_le_exp_mul_angle
   have hrad_nonneg (r : ℝ) (_ : 0 ≤ r) : 0 ≤ rad r := by
     dsimp [rad, planarGaussianRadialWeight]
     positivity
-  have hrad_meas : Measurable rad := by
-    unfold rad planarGaussianRadialWeight
-    fun_prop
   have hπ_le : -π ≤ π := neg_le_self pi_pos.le
   have hrad_int : IntegrableOn rad (Ioi 0) :=
     integrable_planarGaussianRadialWeight.integrableOn
   rw [measureReal_prod_gaussianReal_polar hAm]
-  simp_rw [← integral_Ioc_eq_integral_Ioo, ← intervalIntegral.integral_of_le hπ_le]
   have hrot (r φ : ℝ) : cos θ * (r * cos φ) + sin θ * (r * sin φ) = r * cos (φ - θ) := by
     rw [cos_sub, mul_add]
     congr 1 <;> ac_rfl
-  let angInt : ℝ → ℝ := fun r =>
-    ∫ φ in (-π)..π, A.indicator (fun _ => (1 : ℝ)) (r * cos φ, r * sin φ)
   have hang_ae : ∀ᵐ r ∂(volume.restrict (Ioi (0 : ℝ))),
-      rad r * angInt r ≤ rad r * (Ioi |t|).indicator (fun _ => 2 * θ) r := by
+      rad r * polarAngularLength A r ≤ rad r * (Ioi |t|).indicator (fun _ => 2 * θ) r := by
     filter_upwards [ae_restrict_mem measurableSet_Ioi, ae_restrict_of_ae (volume.ae_ne |t|)]
       with r hr hne
     have hr0 : 0 < r := hr
@@ -201,7 +194,7 @@ theorem measureReal_stdGaussian_mem_uIoc_le_exp_mul_angle
     · have hzero (φ : ℝ) : (r * cos φ, r * sin φ) ∉ A :=
         fun (hA : t ∈ Ι _ (cos θ * (r * cos φ) + sin θ * (r * sin φ))) =>
           not_mem_uIoc_of_lt_abs hr0 hlt (hrot r φ ▸ hA)
-      simp [angInt, not_lt.mpr hlt.le, indicator_of_notMem (hzero _)]
+      simp [polarAngularLength, not_lt.mpr hlt.le, indicator_of_notMem (hzero _)]
     · rw [indicator_of_mem hgt]
       set c := arccos (t / r)
       have htr := abs_lt.mp (show |t / r| < 1 by rwa [abs_div, abs_of_pos hr0, div_lt_one hr0])
@@ -212,34 +205,15 @@ theorem measureReal_stdGaussian_mem_uIoc_le_exp_mul_angle
           rw [hcos_c, div_le_iff₀ hr0, mul_comm]
         simp only [indicator_apply, A, mem_ofPred_eq, hrot, mem_uIoc, ← not_le, hiff1]
         by_cases h1 : cos c ≤ cos φ <;> by_cases h2 : cos c ≤ cos (φ - θ) <;> simp [h1, h2]
-      simp_rw [angInt, hpt]
+      simp_rw [polarAngularLength, hpt, ← integral_Ioc_eq_integral_Ioo,
+        ← intervalIntegral.integral_of_le hπ_le]
       exact angular_crossing_integral_le (arccos_nonneg _) (arccos_le_pi _) hθ0 hθπ
-  have hang_meas : Measurable angInt := by
-    have hj : Measurable (Function.uncurry fun r φ =>
-        A.indicator (fun _ => (1 : ℝ)) (r * cos φ, r * sin φ)) :=
-      (measurable_const.indicator hAm).comp continuous_polarCoord_symm.measurable
-    simp_rw [angInt, intervalIntegral.integral_of_le hπ_le]
-    exact (hj.stronglyMeasurable.integral_prod_right (ν := volume.restrict (Ioc (-π) π))).measurable
-  have hang_bdd : ∀ r, 0 ≤ angInt r ∧ angInt r ≤ 2 * π := fun r => by
-    refine ⟨intervalIntegral.integral_nonneg hπ_le
-      fun _ _ => indicator_nonneg (fun _ _ => zero_le_one) _, ?_⟩
-    calc angInt r ≤ ‖angInt r‖ := Real.le_norm_self _
-      _ ≤ 1 * |π - -π| := intervalIntegral.norm_integral_le_of_norm_le_const
-          fun _ _ => (norm_indicator_le_norm_self _ _).trans_eq norm_one
-      _ = 2 * π := by rw [abs_of_nonneg (sub_nonneg.mpr hπ_le), one_mul, sub_neg_eq_add, two_mul]
-  have hLHS_int : IntegrableOn (fun r => rad r * angInt r) (Ioi 0) := by
-    refine (hrad_int.mul_const (2 * π)).mono'
-      (hrad_meas.mul hang_meas).aestronglyMeasurable ?_
-    filter_upwards [ae_restrict_mem measurableSet_Ioi] with r hr
-    rw [norm_mul, Real.norm_eq_abs, Real.norm_eq_abs, abs_of_nonneg (hrad_nonneg r (le_of_lt hr)),
-      abs_of_nonneg (hang_bdd r).1]
-    exact mul_le_mul_of_nonneg_left (hang_bdd r).2 (hrad_nonneg r (le_of_lt hr))
   have hrewrite : (fun r => rad r * (Ioi |t|).indicator (fun _ => 2 * θ) r) =
       (Ioi |t|).indicator (fun r => rad r * (2 * θ)) :=
     funext fun _ => (indicator_mul_right _ _ _).symm
-  calc ∫ r in Ioi (0 : ℝ), rad r * angInt r
+  calc ∫ r in Ioi (0 : ℝ), rad r * polarAngularLength A r
       ≤ ∫ r in Ioi (0 : ℝ), rad r * (Ioi |t|).indicator (fun _ => 2 * θ) r :=
-        integral_mono_ae hLHS_int
+        integral_mono_ae (integrableOn_planarGaussianRadialWeight_mul_polarAngularLength hAm)
           (hrewrite ▸ (hrad_int.mul_const _).indicator measurableSet_Ioi) hang_ae
     _ = ∫ r in Ioi |t|, rad r * (2 * θ) := by
         rw [hrewrite, setIntegral_indicator measurableSet_Ioi,

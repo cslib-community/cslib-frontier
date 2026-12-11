@@ -14,7 +14,6 @@ import Mathlib.Combinatorics.SimpleGraph.DegreeSum
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # `NashProp`: local constraint propagation for arbitrary graphical games
@@ -101,7 +100,7 @@ namespace GraphicalGame
 
 /-- Explicit strategy function for grid point `k / m` on `Bool`. -/
 @[expose] noncomputable def binaryTauGridPoint (m k : ℕ) : Bool → ℝ :=
-  fun b => if b then 1 - (k : ℝ) / (m : ℝ) else (k : ℝ) / (m : ℝ)
+  boolMixed ((k : ℝ) / (m : ℝ))
 
 /-- Finite `Finset` of binary mixed strategies on the `τ = 1 / m` grid (`{0, 1/m, …, 1}`)
 ([Kearns2007], §§7.3.1, 7.3.3, pp. 167–169). -/
@@ -117,29 +116,19 @@ theorem mem_binaryTauGridFinset_iff {m : ℕ} (hm : 1 ≤ m) {x : Bool → ℝ} 
   simp only [Finset.mem_image, Finset.mem_range, Nat.lt_succ_iff, binaryTauGrid, Set.mem_ofPred_eq]
   constructor
   · rintro ⟨k, hk, rfl⟩
-    have hdiv : (k : ℝ) / (m : ℝ) ≤ 1 := (div_le_one hm_pos).mpr (Nat.cast_le.mpr hk)
-    refine ⟨isMixedStrategy_iff.mpr ⟨fun b => ?_, by simp [binaryTauGridPoint]⟩, k, hk, rfl⟩
-    cases b
-    · simp only [binaryTauGridPoint, Bool.false_eq_true, ↓reduceIte]; positivity
-    · simp only [binaryTauGridPoint, ↓reduceIte]; linarith
+    refine ⟨isMixedStrategy_boolMixed_iff.mpr
+      ⟨by positivity, (div_le_one hm_pos).mpr (Nat.cast_le.mpr hk)⟩, k, hk, rfl⟩
   · rintro ⟨hx, k, hk, hxf⟩
-    refine ⟨k, hk, ?_⟩
-    funext b
-    have hsum : x true + x false = 1 := by simpa only [Fintype.sum_bool] using hx.sum_eq_one
-    cases b
-    · simpa [binaryTauGridPoint] using hxf.symm
-    · simp only [binaryTauGridPoint, ↓reduceIte]; linarith
+    exact ⟨k, hk, by rw [binaryTauGridPoint, ← hxf, ← eq_boolMixed_of_isMixedStrategy hx]⟩
 
 theorem card_binaryTauGridFinset {m : ℕ} (hm : 1 ≤ m) :
     (binaryTauGridFinset m).card = m + 1 := by
   classical
   have hm_ne : (m : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
   unfold binaryTauGridFinset
-  rw [Finset.card_image_of_injective _ fun k₁ k₂ h => ?_, Finset.card_range]
-  have hf := congrFun h false
-  simp only [binaryTauGridPoint, Bool.false_eq_true, ↓reduceIte] at hf
-  have hcast : (k₁ : ℝ) = (k₂ : ℝ) := (div_left_inj₀ hm_ne).mp hf
-  exact Nat.cast_injective hcast
+  rw [Finset.card_image_of_injective _ (show Function.Injective (binaryTauGridPoint m) from
+    fun _ _ h => Nat.cast_injective ((div_left_inj₀ hm_ne).mp (boolMixed_injective h))),
+    Finset.card_range]
 
 /-! ### `NashProp` directed-edge tables and local constraint propagation -/
 
@@ -528,20 +517,18 @@ private theorem exists_subtreeEquilibrium_of_nashProp {M : GraphicalGame ι S} (
       (∀ z ∈ hT.treeSide v w, q z ∈ allowed z) ∧
       (∀ z ∈ hT.treeSide v w, M.IsApproxBestResponse ε z (q z) fun j => q j.val) := by
   have hne : v ≠ w := hadj.ne
-  have hpar : hT.parent w v = w :=
-    ((hT.adj_iff_parent w).mp hadj).resolve_right (fun h => h.1 rfl) |>.2
-  have hhelper : ∀ (p : ι) (hp : p = w) (hadj' : M.graph.Adj v p) (xp : {x // x ∈ allowed p}),
+  have hhelper : ∀ (p : ι) (hadj' : M.graph.Adj v p) (xp : {x // x ∈ allowed p}),
       hT.parent w v = p →
       nashPropFixpoint M allowed ε v ⟨p, hadj'⟩ xp xv = true →
       ∃ q : ∀ i, S i → ℝ,
         q p = xp.val ∧ q v = xv.val ∧
         (∀ z ∈ hT.treeSide v p, q z ∈ allowed z) ∧
         (∀ z ∈ hT.treeSide v p, M.IsApproxBestResponse ε z (q z) fun j => q j.val) := by
-    intro p _ hadj' xp hpeq hmem
+    intro p hadj' xp hpeq hmem
     subst hpeq
     have htab := nashPropFixpoint_imp_treePassTable hT w hne xp xv hmem
     exact ((treePassTable_iff_exists_subtreeEquilibrium hne).mp htab).2
-  exact hhelper w rfl hadj xw hpar hvw
+  exact hhelper w hadj xw (hT.parent_eq_of_adj hadj) hvw
 
 /-- **Bidirectional exactness of `NashProp` on trees**: when `M.graph` is a tree, a pair `(xw, xv)`
 on an edge `hadj : M.graph.Adj v w` survives in `nashPropFixpoint` in *both* directions
@@ -561,38 +548,10 @@ theorem nashPropFixpoint_and_symm_iff_exists_isApproxNash {M : GraphicalGame ι 
       exists_subtreeEquilibrium_of_nashProp hT hadj xw xv hvw
     obtain ⟨qw, hqw_v, hqw_w, hqw_allow, hqw_br⟩ :=
       exists_subtreeEquilibrium_of_nashProp hT hadj.symm xv xw hwv
-    classical
-    let q : ∀ i, S i → ℝ := fun i =>
-      if i ∈ hT.treeSide v w then qv i else qw i
-    have hv_side : v ∈ hT.treeSide v w := hT.self_mem_treeSide_of_adj hadj
-    have hw_not_side : w ∉ hT.treeSide v w := hT.not_mem_treeSide_other hadj
-    have hcompl : hT.treeSide w v = (hT.treeSide v w)ᶜ := hT.treeSide_compl_of_adj hadj
-    refine ⟨q, fun i => ?_, M.isApproxNash_iff_local.mpr fun z => ?_, ?_, ?_⟩
-    · by_cases hi : i ∈ hT.treeSide v w
-      · simp only [q, hi, ↓reduceIte]; exact hqv_allow i hi
-      · simp only [q, hi, ↓reduceIte]
-        exact hqw_allow i (by rw [hcompl]; exact hi)
-    · by_cases hz : z ∈ hT.treeSide v w
-      · have hnbr : (fun j : M.graph.neighborSet z => q j.val) =
-            (fun j : M.graph.neighborSet z => qv j.val) := by
-          funext ⟨j, hj⟩
-          by_cases hj_side : j ∈ hT.treeSide v w
-          · simp only [q, hj_side, ↓reduceIte]
-          · obtain ⟨_, rfl⟩ := hT.eq_of_mem_treeSide_of_adj_notMem hadj hz hj_side hj
-            simp only [q, hj_side, ↓reduceIte, hqw_w, hqv_w]
-        simpa only [q, hz, ↓reduceIte, hnbr] using hqv_br z hz
-      · have hz' : z ∈ hT.treeSide w v := by rw [hcompl]; exact hz
-        have hnbr : (fun j : M.graph.neighborSet z => q j.val) =
-            (fun j : M.graph.neighborSet z => qw j.val) := by
-          funext ⟨j, hj⟩
-          by_cases hj_side : j ∈ hT.treeSide v w
-          · have hj_not : j ∉ hT.treeSide w v := by rw [hcompl]; exact not_not.mpr hj_side
-            obtain ⟨_, rfl⟩ := hT.eq_of_mem_treeSide_of_adj_notMem hadj.symm hz' hj_not hj
-            simp only [q, hj_side, ↓reduceIte, hqv_v, hqw_v]
-          · simp only [q, hj_side, ↓reduceIte]
-        simpa only [q, hz, ↓reduceIte, hnbr] using hqw_br z hz'
-    · simp only [q, hw_not_side, ↓reduceIte, hqw_w]
-    · simp only [q, hv_side, ↓reduceIte, hqv_v]
+    obtain ⟨q, hqw, hqv, hq_allow, hq_nash⟩ :=
+      exists_isApproxNash_of_subtreeEquilibria (allowed := fun i => (allowed i : Set _))
+        hadj hqv_w hqv_v hqv_allow hqv_br hqw_v hqw_w hqw_allow hqw_br
+    exact ⟨q, hq_allow, hq_nash, hqw, hqv⟩
   · rintro ⟨q, hq_allow, hq_nash, hqw, hqv⟩
     have h1 := hq_nash.mem_nashPropFixpoint hq_allow v ⟨w, hadj⟩
     have h2 := hq_nash.mem_nashPropFixpoint hq_allow w ⟨v, hadj.symm⟩

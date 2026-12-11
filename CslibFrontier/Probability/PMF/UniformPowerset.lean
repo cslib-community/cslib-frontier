@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.PMF.Uniform
 public import Mathlib.Data.Finset.Powerset
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.UniformSubset
 
 /-!
@@ -60,23 +61,17 @@ private theorem uniformErase_apply_of_card {U V : Finset α} {t : ℕ} (ht : 1 �
     uniformErase U V =
       if ∃ e ∈ U, U.erase e = V then (t : ℝ≥0∞)⁻¹ else 0 := by
   have hU : U.Nonempty := Finset.card_pos.mp (by omega)
-  rw [uniformErase, dite_eq_left hU, PMF.map_apply]
-  by_cases hex : ∃ e ∈ U, U.erase e = V
-  · simp only [hex, ↓reduceIte]
-    rcases hex with ⟨e₀, he₀U, he₀V⟩
-    rw [tsum_eq_single e₀]
-    · simp only [he₀V, ↓reduceIte, uniformOfFinset_apply, he₀U, hcard]
-    · intro e he
-      split_ifs with hV
-      · by_cases heU : e ∈ U
-        · have he_not_V : e ∉ V := hV ▸ Finset.notMem_erase e U
-          have h := (Finset.insert_erase heU).trans (Finset.insert_erase he₀U).symm
-          rw [← hV, he₀V] at h
-          exact absurd ((Finset.insert_inj he_not_V).1 h) he
-        · simp only [uniformOfFinset_apply, heU, ↓reduceIte]
-      · rfl
-  · simp only [hex, ↓reduceIte, tsum_eq_zero_iff, uniformOfFinset_apply, ite_eq_right_iff]
-    exact fun e hV heU => (hex ⟨e, heU, hV.symm⟩).elim
+  rw [uniformErase, dite_eq_left hU]
+  split_ifs with hex
+  · rcases hex with ⟨e₀, he₀U, he₀V⟩
+    rw [map_apply_eq_of_unique _ he₀V fun e he heV => ?_, uniformOfFinset_apply,
+      ite_eq_left he₀U, hcard]
+    have heU : e ∈ U := (mem_support_uniformOfFinset_iff hU e).mp he
+    have h := (Finset.insert_erase heU).trans (Finset.insert_erase he₀U).symm
+    rw [heV, he₀V] at h
+    exact (Finset.insert_inj (heV ▸ Finset.notMem_erase e U)).1 h
+  · exact map_apply_eq_zero_of_forall_ne _ fun e he heV =>
+      hex ⟨e, (mem_support_uniformOfFinset_iff hU e).mp he, heV⟩
 
 /-- Characterization of the `t`-subsets `U` of `S` from which erasing one element yields a given
 `(t - 1)`-subset `V ⊆ S`: they are precisely `insert e V` for `e ∈ S \ V`. -/

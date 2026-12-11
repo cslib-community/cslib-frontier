@@ -1,0 +1,836 @@
+/-
+Copyright (c) 2026 Abdulrahman Diaa. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Abdulrahman Diaa
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Init
+public import CslibFrontier.Crypto.Computational.RLWE.InspiRING
+public import CslibFrontier.Crypto.Computational.SIS.ModulusSwitch
+public import CslibFrontier.Crypto.Protocols.PIR.Computational.Partitioned
+public import Mathlib.Data.Nat.Log
+
+import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Foundations.Data.BitString.Counter
+import CslibFrontier.Foundations.Data.BitString.List.Binary
+
+/-!
+# ReInsPIRe (`t = 1`) Multi-Table Core: Asymmetric Switching, Protocol & Wire Codecs
+
+Original 1D (`t = 1`) multi-table ReInsPIRe single-server cPIR core over
+`Negacyclic (ZMod q) (2 ^ m)` using InspiRING 2-KSK ring packing (`Cslib.Crypto.RLWE.InspiRING`)
+and asymmetric `(q_a, q_b)` modulus switching (`ZMod.modulusSwitch`, `AsymRLWECt`,
+`asymModSwitch`, `asymModRescale`):
+
+1. **Asymmetric `(q_a, q_b)` modulus switching & `ZMod.modulusSwitch` decoding** (`ReInsPIReParams`,
+   `modulusSwitch_scaled_add_eq`, `AsymRLWECt`, `polyModSwitch`, `asymModSwitch`,
+   `asymModRescale`, `asymModSwitchNoiseBound`, `asymModSwitch_phase_error_le`): proves
+   `B_ms = err(q, q_b) + d * err(q, q_a) * B_s` for `q → (q_a, q_b) → q` rescaling and verifies
+   `asymModSwitch q' q'` agrees with rank-1 `moduleLWEModulusSwitch q'`.
+2. **Shared-KSK multi-table `t = 1` protocol & exact correctness** (`reinspireQuery`,
+   `reinspireBlockMasks`, `reinspireBlockBodies`, `reinspireAnswer`, `reinspireDecode`,
+   `reinspire_correct`): shares 1 InspiRING 2-KSK bundle across `P` tables `N : Fin P → ℕ` of
+   record width `W`, packs `P * W` slots across `⌈(P * W) / d⌉` response ciphertexts, and
+   recovers every target row `D c (idx c)` via `ZMod.modulusSwitch prm.p` whenever
+   `2 * p * (N_max * (p - 1) * B_e + B_pack + B_ms) + 2 * (p - 1) * (q % p) < q`.
+3. **Fixed-width wire serialization & exact bit accounting** (`ReInsPIReUploadWire`,
+   `encodeReInsPIReUpload`, `decodeReInsPIReUpload`, `decodeReInsPIReUpload_encode`,
+   `encodeReInsPIReDownload`, `decodeReInsPIReDownload`, `decodeReInsPIReDownload_encode`,
+   `reinspire_communication_bits_eq`): uses `BitString.lowBits` / `BitString.lsbValue` for exact
+   round-trip serialization and bit counts `2 * ℓ * 2 * d * clog 2 q + totalRows * clog 2 q_req`
+   (upload) and `⌈P * W / d⌉ * d * (clog 2 q_a + clog 2 q_b)` (download).
+
+## Scope and modeling boundaries
+
+* **Upload wire modulus `q_req`**: `ReInsPIReUploadWire` serializes online bodies over
+  `ZMod prm.qReq` with round-trip decoding (`decodeReInsPIReUpload_encode`) and `0 < prm.qReq` in
+  `Valid`; `q → q_req` query modulus switching and query-privacy / `PartitionedCPIR` composition
+  are not formalized in this core module.
+* **No primary-source internal locators**: Background references below were not inspected for
+  internal PDF theorem/section locators, and no `CslibFrontierResults/` entries are claimed.
+
+## References
+
+* [R. Akhavan Mahdavi, S. Patel, J. Y. Seo, and K. Yeo, *InsPIRe: Communication-Efficient PIR with
+  Server-Side Preprocessing*][AkhavanMahdaviPatelSeoYeo2026], IEEE S&P 2026.
+* [H. Chen, W. Dai, M. Kim, and Y. Song, *Efficient Homomorphic Conversion Between (Ring) LWE
+  Ciphertexts*][ChenDaiKimSong2021], ACNS 2021.
+* [V. Lyubashevsky, C. Peikert, and O. Regev, *On Ideal Lattices and Learning with Errors over
+  Rings*][LyubashevskyPeikertRegev2010], EUROCRYPT 2010.
+* [E. Kushilevitz and R. Ostrovsky, *Replication is not needed: single database,
+  computationally-private information retrieval*][KushilevitzOstrovsky1997], FOCS 1997.
+-/
+
+public section
+
+namespace Cslib.Crypto.Protocols.PIR.Computational
+
+open Cslib Cslib.Crypto Cslib.Crypto.RLWE
+open scoped BigOperators
+
+/-! ## Section 1: Parameters, `ZMod.modulusSwitch` Decoding & Asymmetric Modulus Switching -/
+
+/-- Parameter bundle for `t = 1` multi-table ReInsPIRe over `Negacyclic (ZMod q) (2 ^ m)`. -/
+structure ReInsPIReParams where
+  /-- Ring degree exponent `m` (`d = 2 ^ m`, `1 ≤ m`). -/
+  m : ℕ
+  /-- Odd ciphertext modulus `q`. -/
+  q : ℕ
+  /-- Plaintext modulus `p` (`0 < p`). -/
+  p : ℕ
+  /-- Base-`2^b_dec` gadget bit-width for InspiRING key-switching. -/
+  bDec : ℕ
+  /-- Gadget length `ℓ` (`q ≤ 2 ^ (ℓ * b_dec)`). -/
+  ℓ : ℕ
+  /-- Response modulus-switch modulus `q_a` for `A` (`0 < q_a`). -/
+  qA : ℕ
+  /-- Response modulus-switch modulus `q_b` for `B` (`0 < q_b`). -/
+  qB : ℕ
+  /-- Query wire modulus `q_req` for online upload accounting. -/
+  qReq : ℕ
+  /-- Number of color partitions `P`. -/
+  P : ℕ
+  /-- Per-partition table height `N c` (`c : Fin P`). -/
+  N : Fin P → ℕ
+  /-- Number of `ZMod p` symbols per record. -/
+  W : ℕ
+
+namespace ReInsPIReParams
+
+/-- Negacyclic ring degree `d = 2 ^ m`. -/
+abbrev d (prm : ReInsPIReParams) : ℕ := 2 ^ prm.m
+
+/-- Plaintext scaling factor `Δ = ⌊q / p⌋`. -/
+@[expose] def delta (prm : ReInsPIReParams) : ℕ := prm.q / prm.p
+
+/-- Number of packed RLWE response ciphertexts `⌈(P * W) / d⌉ = (P * W + d - 1) / d`. -/
+@[expose] def numBlocks (prm : ReInsPIReParams) : ℕ := (prm.P * prm.W + prm.d - 1) / prm.d
+
+/-- Total rows `∑ c, N c` across all `P` color partitions (sum of table heights). -/
+@[expose] def totalRows (prm : ReInsPIReParams) : ℕ := ∑ c : Fin prm.P, prm.N c
+
+/-- Maximum partition height `max_c N c`. -/
+@[expose] def maxHeight (prm : ReInsPIReParams) : ℕ := Finset.univ.sup prm.N
+
+/-- Well-formedness side conditions for `ReInsPIReParams` correctness and non-degenerate wire
+sizing. -/
+structure Valid (prm : ReInsPIReParams) : Prop where
+  /-- Ring degree exponent `m ≥ 1` (`d = 2^m ≥ 2`). -/
+  mPos : 1 ≤ prm.m
+  /-- Odd ciphertext modulus `q`. -/
+  qOdd : Odd prm.q
+  /-- Positive plaintext modulus `p`. -/
+  pPos : 0 < prm.p
+  /-- Gadget covers `[0, q - 1]`. -/
+  qDecomp : prm.q ≤ 2 ^ (prm.ℓ * prm.bDec)
+  /-- Positive response mask modulus `q_a`. -/
+  qAPos : 0 < prm.qA
+  /-- Positive response body modulus `q_b`. -/
+  qBPos : 0 < prm.qB
+  /-- Positive query wire body modulus `q_req`. -/
+  qReqPos : 0 < prm.qReq
+
+theorem Valid.neZero_q {prm : ReInsPIReParams} (h : prm.Valid) : NeZero prm.q :=
+  ⟨by rcases h.qOdd with ⟨k, hk⟩; omega⟩
+
+theorem Valid.neZero_p {prm : ReInsPIReParams} (h : prm.Valid) : NeZero prm.p :=
+  ⟨h.pPos.ne'⟩
+
+theorem Valid.neZero_qReq {prm : ReInsPIReParams} (h : prm.Valid) : NeZero prm.qReq :=
+  ⟨h.qReqPos.ne'⟩
+
+theorem height_le_maxHeight (prm : ReInsPIReParams) (c : Fin prm.P) : prm.N c ≤ prm.maxHeight :=
+  Finset.le_sup (f := prm.N) (Finset.mem_univ c)
+
+end ReInsPIReParams
+
+/-- Exact `ZMod.modulusSwitch` recovery of `m : ZMod p` from `m.val * ⌊q / p⌋ + e (mod q)`
+under `2 * p * e.natAbs + 2 * (p - 1) * (q % p) < q`. -/
+theorem modulusSwitch_scaled_add_eq {q p : ℕ} [NeZero p] (m : ZMod p) (e : ℤ)
+    (he : 2 * p * e.natAbs + 2 * (p - 1) * (q % p) < q) :
+    ZMod.modulusSwitch p (((m.val : ℤ) * (q / p : ℕ) + e : ℤ) : ZMod q) = m := by
+  have hq : q ≠ 0 := by omega
+  have hq_pos : (0 : ℚ) < q := by exact_mod_cast Nat.pos_of_ne_zero hq
+  let x : ℚ := (p : ℚ) / q * ((m.val : ℤ) * (q / p : ℕ) + e)
+  have hdiv : (p : ℚ) * (q / p : ℕ) - q = -((q % p : ℕ) : ℚ) := by
+    have h := (Nat.div_add_mod q p)
+    have hq_rat : (p : ℚ) * (q / p : ℕ) + ((q % p : ℕ) : ℚ) = q := by exact_mod_cast h
+    linarith
+  have hdiff : x - (m.val : ℚ) = (p : ℚ) / q * e - (m.val : ℚ) * ((q % p : ℕ) : ℚ) / q := by
+    dsimp only [x]
+    calc
+      (p : ℚ) / q * ((m.val : ℚ) * (q / p : ℕ) + e) - (m.val : ℚ)
+          = (m.val : ℚ) * ((p : ℚ) * (q / p : ℕ) - q) / q + (p : ℚ) / q * e := by
+            field_simp [hq_pos.ne']; ring
+      _ = (p : ℚ) / q * e - (m.val : ℚ) * ((q % p : ℕ) : ℚ) / q := by rw [hdiv]; ring
+  have hbound : |x - (m.val : ℚ)| < 1 / 2 := by
+    have h1 : |x - (m.val : ℚ)| ≤ (p : ℚ) / q * |(e : ℚ)| +
+        (m.val : ℚ) * ((q % p : ℕ) : ℚ) / q := by
+      rw [hdiff]
+      refine (abs_sub _ _).trans_eq ?_
+      rw [abs_mul, abs_of_nonneg (by positivity : (0 : ℚ) ≤ (p : ℚ) / q),
+        abs_of_nonneg (by positivity : (0 : ℚ) ≤ (m.val : ℚ) * ((q % p : ℕ) : ℚ) / q)]
+    have hval : (m.val : ℚ) ≤ ((p - 1 : ℕ) : ℚ) := by
+      exact_mod_cast Nat.le_sub_one_of_lt (ZMod.val_lt m)
+    have heq : |(e : ℚ)| = (e.natAbs : ℚ) := by
+      rw [← Int.cast_abs, ← Int.natCast_natAbs, Int.cast_natCast]
+    have h2 : (p : ℚ) / q * |(e : ℚ)| + (m.val : ℚ) * ((q % p : ℕ) : ℚ) / q ≤
+        ((p : ℚ) * (e.natAbs : ℚ) + ((p - 1 : ℕ) : ℚ) * ((q % p : ℕ) : ℚ)) / q := by
+      rw [heq, div_mul_eq_mul_div, ← add_div]
+      exact div_le_div_of_nonneg_right
+        (add_le_add le_rfl (mul_le_mul_of_nonneg_right hval (by positivity))) hq_pos.le
+    have hbudget : 2 * (p : ℚ) * (e.natAbs : ℚ) + 2 * ((p - 1 : ℕ) : ℚ) * ((q % p : ℕ) : ℚ) < q :=
+      by exact_mod_cast he
+    have h3 : ((p : ℚ) * (e.natAbs : ℚ) + ((p - 1 : ℕ) : ℚ) * ((q % p : ℕ) : ℚ)) / q < 1 / 2 := by
+      rw [div_lt_div_iff₀ hq_pos (by norm_num : (0 : ℚ) < 2)]; linarith
+    exact lt_of_le_of_lt (h1.trans h2) h3
+  have hround : round x = (m.val : ℤ) := by
+    rw [round_eq, Int.floor_eq_iff]
+    rcases abs_lt.mp hbound with ⟨hlo, hhi⟩
+    push_cast; exact ⟨by linarith, by linarith⟩
+  rw [ZMod.modulusSwitch_intCast hq]
+  have hx_eq : (p : ℚ) / q * (((m.val : ℤ) * (q / p : ℕ) + e : ℤ) : ℚ) = x := by
+    dsimp only [x]; push_cast; rfl
+  rw [hx_eq, hround, Int.cast_natCast, ZMod.natCast_zmod_val]
+
+/-- Asymmetrically modulus-switched RLWE ciphertext `(mask, body) ∈ R_{q_a} × R_{q_b}`. -/
+@[ext]
+structure AsymRLWECt (d qA qB : ℕ) where
+  /-- Mask polynomial modulus-switched to `qA`. -/
+  mask : Negacyclic (ZMod qA) d
+  /-- Body polynomial modulus-switched to `qB`. -/
+  body : Negacyclic (ZMod qB) d
+
+/-- Coefficientwise nearest-integer modulus switch on `Negacyclic`. -/
+def polyModSwitch {d q : ℕ} (q' : ℕ) (p : Negacyclic (ZMod q) d) : Negacyclic (ZMod q') d :=
+  Negacyclic.ofCoeffs fun i => ZMod.modulusSwitch q' (p.coeffs i)
+
+/-- Coefficientwise unfolding equation for `polyModSwitch`. -/
+theorem polyModSwitch_coeffs {d q : ℕ} (q' : ℕ) (p : Negacyclic (ZMod q) d) (i : Fin d) :
+    (polyModSwitch q' p).coeffs i = ZMod.modulusSwitch q' (p.coeffs i) := by rfl
+
+/-- **Asymmetric RLWE modulus switch (`asymModSwitch q_a q_b`)**. -/
+def asymModSwitch {d q : ℕ} (qA qB : ℕ) (ct : Ciphertext d q) : AsymRLWECt d qA qB where
+  mask := polyModSwitch qA ct.mask
+  body := polyModSwitch qB ct.body
+
+/-- Unfolding equation for `(asymModSwitch qA qB ct).mask`. -/
+theorem asymModSwitch_mask {d q : ℕ} (qA qB : ℕ) (ct : Ciphertext d q) :
+    (asymModSwitch qA qB ct).mask = polyModSwitch qA ct.mask := by rfl
+
+/-- Unfolding equation for `(asymModSwitch qA qB ct).body`. -/
+theorem asymModSwitch_body {d q : ℕ} (qA qB : ℕ) (ct : Ciphertext d q) :
+    (asymModSwitch qA qB ct).body = polyModSwitch qB ct.body := by rfl
+
+/-- Rescale an `AsymRLWECt d qA qB` back to `Ciphertext d q` via `ZMod.modulusSwitch q`. -/
+def asymModRescale {d qA qB : ℕ} (q : ℕ) (ct : AsymRLWECt d qA qB) : Ciphertext d q where
+  mask := polyModSwitch q ct.mask
+  body := polyModSwitch q ct.body
+
+/-- Unfolding equation for `(asymModRescale q ct).mask`. -/
+theorem asymModRescale_mask {d qA qB : ℕ} (q : ℕ) (ct : AsymRLWECt d qA qB) :
+    (asymModRescale q ct).mask = polyModSwitch q ct.mask := by rfl
+
+/-- Unfolding equation for `(asymModRescale q ct).body`. -/
+theorem asymModRescale_body {d qA qB : ℕ} (q : ℕ) (ct : AsymRLWECt d qA qB) :
+    (asymModRescale q ct).body = polyModSwitch q ct.body := by rfl
+
+/-- Symmetric specialization: `asymModSwitch q' q'` agrees with rank-1 `moduleLWEModulusSwitch`. -/
+theorem asymModSwitch_eq_moduleLWEModulusSwitch {d q : ℕ} (q' : ℕ) (ct : Ciphertext d q) :
+    let mct : ModuleLWECiphertext 1 d q := (fun _ => ct.mask.coeffs, ct.body.coeffs)
+    (asymModSwitch q' q' ct).mask.coeffs = (moduleLWEModulusSwitch q' mct).1 0 ∧
+      (asymModSwitch q' q' ct).body.coeffs = (moduleLWEModulusSwitch q' mct).2 :=
+  ⟨rfl, rfl⟩
+
+/-- Per-coefficient integer rounding error bound of `ZMod q → ZMod q' → ZMod q`. -/
+@[expose] def asymModSwitchCoordErr (q q' : ℕ) : ℕ :=
+  if q' = q then 0 else (q + q') / (2 * q')
+
+/-- Explicit `ℓ_∞` phase error bound `B_ms = err(q, q_b) + d * err(q, q_a) * B_s`. -/
+@[expose] def asymModSwitchNoiseBound (q qA qB d B_s : ℕ) : ℕ :=
+  asymModSwitchCoordErr q qB + d * asymModSwitchCoordErr q qA * B_s
+
+@[simp] theorem asymModSwitchNoiseBound_self (q d B_s : ℕ) :
+    asymModSwitchNoiseBound q q q d B_s = 0 := by
+  simp [asymModSwitchNoiseBound, asymModSwitchCoordErr]
+
+private theorem round_trip_modulusSwitch_err {q q' : ℕ} (hq : 0 < q) (hq' : 0 < q') (x : ZMod q) :
+    let u : ℤ := x.valMinAbs
+    let uHat : ℤ := round ((q : ℚ) / q' * (round ((q' : ℚ) / q * u) : ℤ))
+    ZMod.modulusSwitch q (ZMod.modulusSwitch q' x) = (uHat : ZMod q) ∧
+      |(uHat : ℚ) - (u : ℚ)| ≤ (q + q' : ℚ) / (2 * q') ∧
+      |uHat - u| ≤ (asymModSwitchCoordErr q q' : ℤ) := by
+  dsimp only
+  have hq0 : (q : ℚ) ≠ 0 := by exact_mod_cast hq.ne'
+  set u : ℤ := x.valMinAbs
+  set u' : ℤ := round ((q' : ℚ) / q * u)
+  set uHat : ℤ := round ((q : ℚ) / q' * u')
+  have hrat : |(uHat : ℚ) - (u : ℚ)| ≤ (q + q' : ℚ) / (2 * q') := by
+    have h1 : |(uHat : ℚ) - (q : ℚ) / q' * u'| ≤ 1 / 2 :=
+      abs_sub_comm ((q : ℚ) / q' * u') (uHat : ℚ) ▸ abs_sub_round ((q : ℚ) / q' * u')
+    have h2 : |(u' : ℚ) - (q' : ℚ) / q * u| ≤ 1 / 2 :=
+      abs_sub_comm ((q' : ℚ) / q * u) (u' : ℚ) ▸ abs_sub_round ((q' : ℚ) / q * u)
+    have hrnn : (0 : ℚ) ≤ (q : ℚ) / q' := by positivity
+    calc |(uHat : ℚ) - (u : ℚ)|
+        = |((uHat : ℚ) - (q : ℚ) / q' * u') + (q : ℚ) / q' * ((u' : ℚ) - (q' : ℚ) / q * u)| := by
+          congr 1
+          field_simp
+          ring
+      _ ≤ |(uHat : ℚ) - (q : ℚ) / q' * u'| + (q : ℚ) / q' * |(u' : ℚ) - (q' : ℚ) / q * u| :=
+          (abs_add_le _ _).trans_eq (by rw [abs_mul, abs_of_nonneg hrnn])
+      _ ≤ 1 / 2 + (q : ℚ) / q' * (1 / 2) := add_le_add h1 (mul_le_mul_of_nonneg_left h2 hrnn)
+      _ = (q + q' : ℚ) / (2 * q') := by
+          field_simp
+          ring
+  refine ⟨ZMod.modulusSwitch_intCast hq'.ne' u', hrat, ?_⟩
+  unfold asymModSwitchCoordErr
+  split_ifs with heq
+  · have hu' : u' = u := by
+      dsimp [u']
+      rw [heq, div_self hq0, one_mul, round_intCast]
+    have huH : uHat = u := by
+      dsimp [uHat]
+      rw [heq, div_self hq0, one_mul, hu', round_intCast]
+    simp [huH]
+  · have hnat : ((uHat - u).natAbs : ℚ) ≤ ((q + q' : ℕ) : ℚ) / ((2 * q' : ℕ) : ℚ) := by
+      rw [← Int.cast_natCast, Int.natCast_natAbs, Int.cast_abs, Int.cast_sub]
+      simpa only [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat] using hrat
+    have hmul : (uHat - u).natAbs * (2 * q') ≤ q + q' := by
+      exact_mod_cast (le_div_iff₀ (show (0 : ℚ) < ((2 * q' : ℕ) : ℚ) by positivity)).mp hnat
+    simpa only [Int.natCast_natAbs] using
+      Int.ofNat_le.mpr ((Nat.le_div_iff_mul_le (by omega)).mpr hmul)
+
+/-- Exact integer phase-error polynomial `e_ms` from asymmetric `(qA, qB)` switch + rescale. -/
+@[expose] def asymModSwitchPhaseError {d q : ℕ} (qA qB : ℕ)
+    (s_int : Negacyclic ℤ d) (ct : Ciphertext d q) : Negacyclic ℤ d :=
+  let δ (q' : ℕ) (p : Negacyclic (ZMod q) d) : Negacyclic ℤ d := Negacyclic.ofCoeffs fun i =>
+    round ((q : ℚ) / q' * (round ((q' : ℚ) / q * (p.coeffs i).valMinAbs) : ℤ)) -
+      (p.coeffs i).valMinAbs
+  δ qB ct.body - δ qA ct.mask * s_int
+
+/-- **Asymmetric `(qA, qB)` modulus-switch phase identity & `ℓ_∞` rounding error bound**:
+gives `asymModSwitchNoiseBound = err(q, qB) + d * err(q, qA) * B_s`. -/
+theorem asymModSwitch_phase_error_le {d q qA qB B_s : ℕ}
+    (hq : 0 < q) (hqa : 0 < qA) (hqb : 0 < qB)
+    (s_int : Negacyclic ℤ d) (hs : ∀ i : Fin d, |s_int.coeffs i| ≤ B_s) (ct : Ciphertext d q) :
+    let e_ms := asymModSwitchPhaseError qA qB s_int ct
+    (asymModRescale q (asymModSwitch qA qB ct)).phase (castPoly (q := q) s_int) =
+      ct.phase (castPoly (q := q) s_int) + castPoly e_ms ∧
+    (∀ i : Fin d, |e_ms.coeffs i| ≤ asymModSwitchNoiseBound q qA qB d B_s) := by
+  dsimp only
+  let δ (q' : ℕ) (p : Negacyclic (ZMod q) d) : Negacyclic ℤ d := Negacyclic.ofCoeffs fun i =>
+    round ((q : ℚ) / q' * (round ((q' : ℚ) / q * (p.coeffs i).valMinAbs) : ℤ)) -
+      (p.coeffs i).valMinAbs
+  have hpoly (q' : ℕ) (hq' : 0 < q') (p : Negacyclic (ZMod q) d) :
+      polyModSwitch q (polyModSwitch q' p) = p + castPoly (δ q' p) := by
+    ext i
+    simp only [polyModSwitch, Negacyclic.coeffs_ofCoeffs, Negacyclic.coeffs_add,
+      Pi.add_apply, coeffs_mapPoly, Int.coe_castRingHom, δ]
+    rw [Int.cast_sub, ZMod.coe_valMinAbs, add_sub_cancel]
+    exact (round_trip_modulusSwitch_err hq hq' (p.coeffs i)).1
+  have hδ_int (q' : ℕ) (hq' : 0 < q') (p : Negacyclic (ZMod q) d) (i) :
+      |(δ q' p).coeffs i| ≤ (asymModSwitchCoordErr q q' : ℤ) := by
+    obtain ⟨_, _, hint⟩ := round_trip_modulusSwitch_err hq hq' (p.coeffs i)
+    exact hint
+  refine ⟨?_, fun i => ?_⟩
+  · simp only [Ciphertext.phase, asymModRescale, asymModSwitch]
+    rw [hpoly qA hqa ct.mask, hpoly qB hqb ct.body]
+    change ct.body + castPoly (δ qB ct.body) -
+        (ct.mask + castPoly (δ qA ct.mask)) * castPoly s_int =
+      ct.body - ct.mask * castPoly s_int + castPoly (δ qB ct.body - δ qA ct.mask * s_int)
+    rw [map_sub, map_mul]
+    ring
+  · change |(δ qB ct.body - δ qA ct.mask * s_int).coeffs i| ≤ _
+    rw [Negacyclic.coeffs_sub, Pi.sub_apply, Negacyclic.coeffs_mul]
+    simpa only [asymModSwitchNoiseBound, Nat.cast_add, Nat.cast_mul] using (abs_sub _ _).trans
+      (add_le_add (hδ_int qB hqb ct.body i) (abs_negacyclicMul_le (hδ_int qA hqa ct.mask) hs i))
+
+/-! ## Section 2: Multi-Table ReInsPIRe (`t = 1`) Protocol & Exact Correctness -/
+
+/-- `P`-partition database: color `c : Fin P` holds an `N c × W` table over `ZMod p`. -/
+abbrev ReInsPIReDB (prm : ReInsPIReParams) : Type :=
+  PartitionedDB prm.P (fun c => Fin (prm.N c)) (Fin prm.W → ZMod prm.p)
+
+/-- Online ReInsPIRe (`t = 1`) query: 1 shared InspiRING 2-KSK bundle plus per-partition bodies. -/
+@[ext]
+structure ReInsPIReQuery (prm : ReInsPIReParams) where
+  /-- Shared 2-KSK InspiRING key bundle `(ksk5, kskNeg)` for packing all `P` tables. -/
+  kb : InspiRING.KeyBundle prm.d prm.q prm.ℓ
+  /-- Per-partition encrypted selector bodies `b_c : Fin (N c) → ZMod q`. -/
+  bodies : (c : Fin prm.P) → Fin (prm.N c) → ZMod prm.q
+
+/-- One-hot ReInsPIRe (`t = 1`) query for batch index `idx : (c : Fin P) → Fin (N c)`. -/
+def reinspireQuery (prm : ReInsPIReParams)
+    (s : Negacyclic (ZMod prm.q) prm.d) (kb : InspiRING.KeyBundle prm.d prm.q prm.ℓ)
+    (a : (c : Fin prm.P) → Fin (prm.N c) → Fin prm.d → ZMod prm.q)
+    (e : (c : Fin prm.P) → Fin (prm.N c) → ℤ)
+    (idx : (c : Fin prm.P) → Fin (prm.N c)) : ReInsPIReQuery prm where
+  kb := kb
+  bodies c r :=
+    a c r ⬝ᵥ s.coeffs + (e c r : ZMod prm.q) + if r = idx c then (prm.delta : ZMod prm.q) else 0
+
+/-- Unfolding equation for `reinspireQuery`. -/
+theorem reinspireQuery_eq (prm : ReInsPIReParams)
+    (s : Negacyclic (ZMod prm.q) prm.d) (kb : InspiRING.KeyBundle prm.d prm.q prm.ℓ)
+    (a : (c : Fin prm.P) → Fin (prm.N c) → Fin prm.d → ZMod prm.q)
+    (e : (c : Fin prm.P) → Fin (prm.N c) → ℤ)
+    (idx : (c : Fin prm.P) → Fin (prm.N c)) :
+    reinspireQuery prm s kb a e idx =
+      { kb := kb
+        bodies := fun c r =>
+          a c r ⬝ᵥ s.coeffs + (e c r : ZMod prm.q) +
+            if r = idx c then (prm.delta : ZMod prm.q) else 0 } := by rfl
+
+private def reinspireHintMask (prm : ReInsPIReParams) (D : ReInsPIReDB prm)
+    (a : (c : Fin prm.P) → Fin (prm.N c) → Fin prm.d → ZMod prm.q)
+    (c : Fin prm.P) (w : Fin prm.W) : Fin prm.d → ZMod prm.q :=
+  fun j => ∑ r : Fin (prm.N c), ((D c r w).val : ZMod prm.q) * a c r j
+
+private def reinspireRowInner (prm : ReInsPIReParams) (D : ReInsPIReDB prm)
+    (bodies : (c : Fin prm.P) → Fin (prm.N c) → ZMod prm.q)
+    (c : Fin prm.P) (w : Fin prm.W) : ZMod prm.q :=
+  ∑ r : Fin (prm.N c), ((D c r w).val : ZMod prm.q) * bodies c r
+
+private def reinspireSlotVal {β : Type*} (prm : ReInsPIReParams)
+    (f : (c : Fin prm.P) → Fin prm.W → β) (zero : β)
+    (blk : Fin prm.numBlocks) (j : Fin prm.d) : β :=
+  if h : blk.val * prm.d + j.val < prm.P * prm.W then
+    have hW : 0 < prm.W := by
+      by_contra h0
+      simp [Nat.eq_zero_of_not_pos h0] at h
+    f ⟨(blk.val * prm.d + j.val) / prm.W, Nat.div_lt_of_lt_mul (by rw [mul_comm prm.W]; exact h)⟩
+      ⟨(blk.val * prm.d + j.val) % prm.W, Nat.mod_lt _ hW⟩
+  else zero
+
+/-- Cross-table packed offline hint masks for block `blk : Fin numBlocks` and slot `j : Fin d`. -/
+def reinspireBlockMasks (prm : ReInsPIReParams) (D : ReInsPIReDB prm)
+    (a : (c : Fin prm.P) → Fin (prm.N c) → Fin prm.d → ZMod prm.q)
+    (blk : Fin prm.numBlocks) (j : Fin prm.d) : Fin prm.d → ZMod prm.q :=
+  reinspireSlotVal prm (reinspireHintMask prm D a) 0 blk j
+
+/-- Cross-table packed online inner-product bodies for block `blk` and slot `j`. -/
+def reinspireBlockBodies (prm : ReInsPIReParams) (D : ReInsPIReDB prm)
+    (bodies : (c : Fin prm.P) → Fin (prm.N c) → ZMod prm.q)
+    (blk : Fin prm.numBlocks) (j : Fin prm.d) : ZMod prm.q :=
+  reinspireSlotVal prm (reinspireRowInner prm D bodies) 0 blk j
+
+/-- Unfolding equation for `reinspireBlockMasks`. -/
+theorem reinspireBlockMasks_apply (prm : ReInsPIReParams) (D : ReInsPIReDB prm)
+    (a : (c : Fin prm.P) → Fin (prm.N c) → Fin prm.d → ZMod prm.q)
+    (blk : Fin prm.numBlocks) (j : Fin prm.d) :
+    reinspireBlockMasks prm D a blk j =
+      if h : blk.val * prm.d + j.val < prm.P * prm.W then
+        have hW : 0 < prm.W := by by_contra h0; simp [Nat.eq_zero_of_not_pos h0] at h
+        let c : Fin prm.P := ⟨(blk.val * prm.d + j.val) / prm.W,
+          Nat.div_lt_of_lt_mul (by rw [mul_comm prm.W]; exact h)⟩
+        let w : Fin prm.W := ⟨(blk.val * prm.d + j.val) % prm.W, Nat.mod_lt _ hW⟩
+        fun l => ∑ r : Fin (prm.N c), ((D c r w).val : ZMod prm.q) * a c r l
+      else 0 := by rfl
+
+/-- Unfolding equation for `reinspireBlockBodies`. -/
+theorem reinspireBlockBodies_apply (prm : ReInsPIReParams) (D : ReInsPIReDB prm)
+    (bodies : (c : Fin prm.P) → Fin (prm.N c) → ZMod prm.q)
+    (blk : Fin prm.numBlocks) (j : Fin prm.d) :
+    reinspireBlockBodies prm D bodies blk j =
+      if h : blk.val * prm.d + j.val < prm.P * prm.W then
+        have hW : 0 < prm.W := by by_contra h0; simp [Nat.eq_zero_of_not_pos h0] at h
+        let c : Fin prm.P := ⟨(blk.val * prm.d + j.val) / prm.W,
+          Nat.div_lt_of_lt_mul (by rw [mul_comm prm.W]; exact h)⟩
+        let w : Fin prm.W := ⟨(blk.val * prm.d + j.val) % prm.W, Nat.mod_lt _ hW⟩
+        ∑ r : Fin (prm.N c), ((D c r w).val : ZMod prm.q) * bodies c r
+      else 0 := by rfl
+
+/-- **ReInsPIRe (`t = 1`) server answer**: row inner products + InspiRING packing +
+`asymModSwitch qA qB`. -/
+def reinspireAnswer (prm : ReInsPIReParams) (D : ReInsPIReDB prm)
+    (a : (c : Fin prm.P) → Fin (prm.N c) → Fin prm.d → ZMod prm.q)
+    (qry : ReInsPIReQuery prm) : Fin prm.numBlocks → AsymRLWECt prm.d prm.qA prm.qB :=
+  fun blk => asymModSwitch prm.qA prm.qB
+    (InspiRING.pack (InspiRING.preprocessPack prm.bDec (reinspireBlockMasks prm D a blk) qry.kb)
+      (reinspireBlockBodies prm D qry.bodies blk))
+
+/-- Unfolding equation for `reinspireAnswer`. -/
+theorem reinspireAnswer_apply (prm : ReInsPIReParams) (D : ReInsPIReDB prm)
+    (a : (c : Fin prm.P) → Fin (prm.N c) → Fin prm.d → ZMod prm.q)
+    (qry : ReInsPIReQuery prm) (blk : Fin prm.numBlocks) :
+    reinspireAnswer prm D a qry blk = asymModSwitch prm.qA prm.qB
+      (InspiRING.pack (InspiRING.preprocessPack prm.bDec (reinspireBlockMasks prm D a blk) qry.kb)
+        (reinspireBlockBodies prm D qry.bodies blk)) := by rfl
+
+/-- Linear slot `c * W + w` always maps to a valid block `< numBlocks`. -/
+theorem linearSlot_div_d_lt_numBlocks (prm : ReInsPIReParams) (c : Fin prm.P) (w : Fin prm.W) :
+    (c.val * prm.W + w.val) / prm.d < prm.numBlocks := by
+  have hd : 0 < prm.d := Nat.two_pow_pos prm.m
+  have hlin : c.val * prm.W + w.val < prm.P * prm.W := by
+    have := Nat.mul_le_mul_right prm.W c.isLt; rw [Nat.succ_mul] at this; omega
+  rw [ReInsPIReParams.numBlocks, Nat.div_lt_iff_lt_mul hd]
+  have hmod := Nat.div_add_mod (prm.P * prm.W + prm.d - 1) prm.d
+  have hrm := Nat.mod_lt (prm.P * prm.W + prm.d - 1) hd; rw [mul_comm] at hmod; omega
+
+/-- **ReInsPIRe (`t = 1`) client decode**: rescales back to `ZMod q`, evaluates `Ciphertext.phase`,
+unpacks `(c, w)`, and rounds to `ZMod p` via `ZMod.modulusSwitch prm.p`. -/
+def reinspireDecode (prm : ReInsPIReParams) (s : Negacyclic (ZMod prm.q) prm.d)
+    (ans : Fin prm.numBlocks → AsymRLWECt prm.d prm.qA prm.qB) :
+    (c : Fin prm.P) → Fin prm.W → ZMod prm.p := fun c w =>
+  let lin := c.val * prm.W + w.val
+  let blk : Fin prm.numBlocks := ⟨lin / prm.d, linearSlot_div_d_lt_numBlocks prm c w⟩
+  let j : Fin prm.d := ⟨lin % prm.d, Nat.mod_lt lin (Nat.two_pow_pos prm.m)⟩
+  ZMod.modulusSwitch prm.p (((asymModRescale prm.q (ans blk)).phase s).coeffs j)
+
+/-- Unfolding equation for `reinspireDecode`. -/
+theorem reinspireDecode_apply (prm : ReInsPIReParams) (s : Negacyclic (ZMod prm.q) prm.d)
+    (ans : Fin prm.numBlocks → AsymRLWECt prm.d prm.qA prm.qB)
+    (c : Fin prm.P) (w : Fin prm.W) :
+    reinspireDecode prm s ans c w =
+      let lin := c.val * prm.W + w.val
+      let blk : Fin prm.numBlocks := ⟨lin / prm.d, linearSlot_div_d_lt_numBlocks prm c w⟩
+      let j : Fin prm.d := ⟨lin % prm.d, Nat.mod_lt lin (Nat.two_pow_pos prm.m)⟩
+      ZMod.modulusSwitch prm.p (((asymModRescale prm.q (ans blk)).phase s).coeffs j) := by rfl
+
+private theorem rowInner_sub_hintMask_dot (prm : ReInsPIReParams) (D : ReInsPIReDB prm)
+    (s : Negacyclic (ZMod prm.q) prm.d) (kb : InspiRING.KeyBundle prm.d prm.q prm.ℓ)
+    (a : (c : Fin prm.P) → Fin (prm.N c) → Fin prm.d → ZMod prm.q)
+    (e : (c : Fin prm.P) → Fin (prm.N c) → ℤ) (idx : (c : Fin prm.P) → Fin (prm.N c))
+    (c : Fin prm.P) (w : Fin prm.W) :
+    reinspireRowInner prm D (reinspireQuery prm s kb a e idx).bodies c w -
+        reinspireHintMask prm D a c w ⬝ᵥ s.coeffs =
+      (((D c (idx c) w).val : ℤ) * (prm.delta : ℕ) +
+        ∑ r : Fin (prm.N c), ((D c r w).val : ℤ) * e c r : ℤ) := by
+  simp only [reinspireRowInner, reinspireQuery]
+  have hmask : reinspireHintMask prm D a c w ⬝ᵥ s.coeffs =
+      ∑ r : Fin (prm.N c), ((D c r w).val : ZMod prm.q) * (a c r ⬝ᵥ s.coeffs) := by
+    simp only [reinspireHintMask, dotProduct, Finset.sum_mul, Finset.mul_sum, mul_assoc]
+    exact Finset.sum_comm
+  rw [hmask, ← Finset.sum_sub_distrib, Finset.sum_congr rfl fun r _ => (by split_ifs <;> ring :
+    ((D c r w).val : ZMod prm.q) * (a c r ⬝ᵥ s.coeffs + (e c r : ZMod prm.q) +
+      if r = idx c then (prm.delta : ZMod prm.q) else 0) -
+      ((D c r w).val : ZMod prm.q) * (a c r ⬝ᵥ s.coeffs) =
+    ((D c r w).val : ZMod prm.q) * (e c r : ZMod prm.q) +
+      if r = idx c then ((D c r w).val : ZMod prm.q) * (prm.delta : ZMod prm.q) else 0),
+    Finset.sum_add_distrib, Finset.sum_ite_eq' Finset.univ (idx c)]
+  simp only [Finset.mem_univ, ↓reduceIte, Int.cast_add, Int.cast_mul, Int.cast_natCast,
+    Int.cast_sum, add_comm]
+
+private theorem abs_rowError_le (prm : ReInsPIReParams) [NeZero prm.p] (D : ReInsPIReDB prm)
+    (e : (c : Fin prm.P) → Fin (prm.N c) → ℤ) {B_e : ℕ} (he : ∀ c r, |e c r| ≤ B_e)
+    (c : Fin prm.P) (w : Fin prm.W) :
+    |∑ r : Fin (prm.N c), ((D c r w).val : ℤ) * e c r| ≤
+      (prm.maxHeight * (prm.p - 1) * B_e : ℕ) := by
+  have h1 : |∑ r : Fin (prm.N c), ((D c r w).val : ℤ) * e c r| ≤
+      (prm.N c * (prm.p - 1) * B_e : ℕ) :=
+    calc |∑ r : Fin (prm.N c), ((D c r w).val : ℤ) * e c r|
+        ≤ ∑ r : Fin (prm.N c), |((D c r w).val : ℤ) * e c r| := Finset.abs_sum_le_sum_abs _ _
+      _ ≤ ∑ _r : Fin (prm.N c), (((prm.p - 1 : ℕ) : ℤ) * (B_e : ℤ)) :=
+          Finset.sum_le_sum fun r _ => by
+            rw [abs_mul, abs_of_nonneg (Int.natCast_nonneg _)]
+            exact mul_le_mul (Int.ofNat_le.mpr (Nat.le_sub_one_of_lt (ZMod.val_lt _))) (he c r)
+              (abs_nonneg _) (Int.natCast_nonneg _)
+      _ = (prm.N c * (prm.p - 1) * B_e : ℕ) := by
+          simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
+          push_cast; ring
+  exact h1.trans (Int.ofNat_le.mpr
+    (Nat.mul_le_mul_right B_e (Nat.mul_le_mul_right (prm.p - 1) (prm.height_le_maxHeight c))))
+
+private theorem reinspireSlotVal_lin {β : Type*} (prm : ReInsPIReParams)
+    (f : (c : Fin prm.P) → Fin prm.W → β) (zero : β) (c : Fin prm.P) (w : Fin prm.W) :
+    let lin := c.val * prm.W + w.val
+    let blk : Fin prm.numBlocks := ⟨lin / prm.d, linearSlot_div_d_lt_numBlocks prm c w⟩
+    let j : Fin prm.d := ⟨lin % prm.d, Nat.mod_lt lin (Nat.two_pow_pos prm.m)⟩
+    reinspireSlotVal prm f zero blk j = f c w := by
+  dsimp only [reinspireSlotVal]
+  have hslot : (c.val * prm.W + w.val) / prm.d * prm.d +
+      (c.val * prm.W + w.val) % prm.d = c.val * prm.W + w.val := by
+    rw [mul_comm]
+    exact Nat.div_add_mod _ _
+  have hlin_lt : c.val * prm.W + w.val < prm.P * prm.W := by
+    have := Nat.mul_le_mul_right prm.W c.isLt
+    rw [Nat.succ_mul] at this
+    omega
+  have hc_div : (c.val * prm.W + w.val) / prm.W = c.val := by
+    rw [show c.val * prm.W + w.val = w.val + prm.W * c.val by ring,
+      Nat.add_mul_div_left _ _ w.pos, Nat.div_eq_of_lt w.isLt, zero_add]
+  have hw_mod : (c.val * prm.W + w.val) % prm.W = w.val := by
+    rw [show c.val * prm.W + w.val = w.val + prm.W * c.val by ring,
+      Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt w.isLt]
+  simp only [hslot, hlin_lt, ↓reduceDIte]
+  exact congr (congrArg f (Fin.ext hc_div)) (Fin.ext hw_mod)
+
+/-- **Exact multi-table ReInsPIRe (`t = 1`) correctness**: under valid parameters and
+`2 * p * (N_max * (p - 1) * B_e + B_pack + B_ms) + 2 * (p - 1) * (q % p) < q`,
+`reinspireDecode` returns the exact row `D c (idx c)` for every color partition `c : Fin P`. -/
+theorem reinspire_correct (prm : ReInsPIReParams) (hval : prm.Valid) (B_s B_ksk B_e : ℕ)
+    (s_int : Negacyclic ℤ prm.d) (hs : ∀ i : Fin prm.d, |s_int.coeffs i| ≤ B_s)
+    (kb : InspiRING.KeyBundle prm.d prm.q prm.ℓ) (e5 eNeg : Fin prm.ℓ → Negacyclic ℤ prm.d)
+    (hkb : InspiRING.IsKeyBundle prm.bDec (castPoly (q := prm.q) s_int) kb e5 eNeg)
+    (he5 : ∀ j i, |(e5 j).coeffs i| ≤ B_ksk) (heNeg : ∀ j i, |(eNeg j).coeffs i| ≤ B_ksk)
+    (D : ReInsPIReDB prm) (a : (c : Fin prm.P) → Fin (prm.N c) → Fin prm.d → ZMod prm.q)
+    (e : (c : Fin prm.P) → Fin (prm.N c) → ℤ) (he : ∀ c r, |e c r| ≤ B_e)
+    (idx : (c : Fin prm.P) → Fin (prm.N c))
+    (hnoise :
+      let B_pack := InspiRING.packNoiseBound prm.m prm.bDec prm.ℓ B_ksk
+      let B_ms := asymModSwitchNoiseBound prm.q prm.qA prm.qB prm.d B_s
+      2 * prm.p * (prm.maxHeight * (prm.p - 1) * B_e + B_pack + B_ms) +
+        2 * (prm.p - 1) * (prm.q % prm.p) < prm.q) :
+    let s := castPoly (q := prm.q) s_int
+    reinspireDecode prm s (reinspireAnswer prm D a (reinspireQuery prm s kb a e idx)) =
+      fun c => D c (idx c) := by
+  let : NeZero prm.q := hval.neZero_q
+  let : NeZero prm.p := hval.neZero_p
+  let s := castPoly (q := prm.q) s_int
+  let qry := reinspireQuery prm s kb a e idx
+  funext c w
+  dsimp only [reinspireDecode, reinspireAnswer]
+  set lin := c.val * prm.W + w.val
+  set blk : Fin prm.numBlocks := ⟨lin / prm.d, linearSlot_div_d_lt_numBlocks prm c w⟩
+  set j : Fin prm.d := ⟨lin % prm.d, Nat.mod_lt lin (Nat.two_pow_pos prm.m)⟩
+  let packed := InspiRING.pack (InspiRING.preprocessPack prm.bDec
+    (reinspireBlockMasks prm D a blk) kb) (reinspireBlockBodies prm D qry.bodies blk)
+  have hpack_ph := InspiRING.pack_phase hval.mPos hval.qOdd prm.bDec hval.qDecomp s kb e5 eNeg
+    hkb (reinspireBlockMasks prm D a blk) (reinspireBlockBodies prm D qry.bodies blk)
+  have hpack_bd := InspiRING.abs_packNoise_le hval.mPos prm.bDec
+    (reinspireBlockMasks prm D a blk) kb e5 eNeg he5 heNeg
+  obtain ⟨hms_ph, hms_bd⟩ := asymModSwitch_phase_error_le (qA := prm.qA) (qB := prm.qB)
+    (NeZero.pos prm.q) hval.qAPos hval.qBPos s_int hs packed
+  set e_pack := InspiRING.packNoise prm.bDec (reinspireBlockMasks prm D a blk) kb e5 eNeg
+  set e_ms := asymModSwitchPhaseError prm.qA prm.qB s_int packed
+  set e_row : ℤ := ∑ r : Fin (prm.N c), ((D c r w).val : ℤ) * e c r
+  change ZMod.modulusSwitch prm.p
+    (((asymModRescale prm.q (asymModSwitch prm.qA prm.qB packed)).phase s).coeffs j) = _
+  rw [hms_ph, hpack_ph]
+  simp only [Negacyclic.coeffs_add, Pi.add_apply, coeffs_mapPoly, Int.coe_castRingHom,
+    reinspireBlockMasks, reinspireBlockBodies]
+  dsimp only [blk, j, lin]
+  rw [reinspireSlotVal_lin, reinspireSlotVal_lin, rowInner_sub_hintMask_dot prm D s kb a e idx c w,
+    show (((D c (idx c) w).val : ℤ) * (prm.delta : ℕ) + e_row : ℤ) +
+      (e_pack.coeffs j : ZMod prm.q) + (e_ms.coeffs j : ZMod prm.q) =
+      (((D c (idx c) w).val : ℤ) * (prm.delta : ℕ) +
+        (e_row + e_pack.coeffs j + e_ms.coeffs j) : ℤ) by push_cast; ring]
+  have hnatAbs : (e_row + e_pack.coeffs j + e_ms.coeffs j).natAbs ≤
+      prm.maxHeight * (prm.p - 1) * B_e +
+        InspiRING.packNoiseBound prm.m prm.bDec prm.ℓ B_ksk +
+        asymModSwitchNoiseBound prm.q prm.qA prm.qB prm.d B_s := by
+    apply Int.ofNat_le.mp
+    rw [Int.natCast_natAbs]
+    simpa only [Nat.cast_add] using ((abs_add_le _ _).trans
+      (add_le_add (abs_add_le _ _) le_rfl)).trans
+      (add_le_add (add_le_add (abs_rowError_le prm D e he c w) (hpack_bd j)) (hms_bd j))
+  dsimp only at hnoise
+  exact modulusSwitch_scaled_add_eq (D c (idx c) w) _
+    (by have := Nat.mul_le_mul_left (2 * prm.p) hnatAbs; omega)
+
+/-! ## Section 3: Fixed-Width Wire Serialization & Exact Communication Accounting -/
+
+private def encodeFixedZModVec {n M : ℕ} (v : Fin n → ZMod M) : List Bool :=
+  (List.finRange n).flatMap fun i => BitString.lowBits (Nat.clog 2 M) (v i).val
+
+private def decodeFixedZModVec (n M : ℕ) (bits : List Bool) : Fin n → ZMod M :=
+  let w := Nat.clog 2 M
+  fun i => (BitString.lsbValue ((bits.drop (i.val * w)).take w) : ZMod M)
+
+@[simp] private theorem length_encodeFixedZModVec {n M : ℕ} (v : Fin n → ZMod M) :
+    (encodeFixedZModVec v).length = n * Nat.clog 2 M := by
+  simp [encodeFixedZModVec, List.length_flatMap]
+
+private theorem drop_flatMap_at {n : ℕ} (f : Fin n → List Bool) (i : Fin n) :
+    ((List.finRange n).flatMap f).drop
+        (((List.finRange n).take i.val).map fun x => (f x).length).sum =
+      f i ++ ((List.finRange n).drop (i.val + 1)).flatMap f := by
+  have h1 := (List.take_append_drop i.val (List.finRange n)).symm
+  rw [List.drop_eq_getElem_cons (by simp [i.isLt])] at h1
+  have hflat : (List.finRange n).flatMap f =
+      ((List.finRange n).take i.val).flatMap f ++
+        (f i ++ ((List.finRange n).drop (i.val + 1)).flatMap f) := by
+    conv_lhs => rw [h1]
+    simp only [List.flatMap_append, List.flatMap_cons, List.getElem_finRange, Fin.cast_mk, Fin.eta]
+  rw [hflat, ← List.length_flatMap, List.drop_left]
+
+private theorem drop_flatMap_fixed {n w : ℕ} (f : Fin n → List Bool)
+    (hf : ∀ i, (f i).length = w) (i : Fin n) :
+    ((List.finRange n).flatMap f).drop (i.val * w) =
+      f i ++ ((List.finRange n).drop (i.val + 1)).flatMap f := by
+  have hlen : (((List.finRange n).take i.val).map fun x => (f x).length).sum = i.val * w := by
+    rw [List.map_congr_left (fun x _ => hf x), List.map_const', List.sum_replicate,
+      List.length_take, List.length_finRange, Nat.min_eq_left i.isLt.le, smul_eq_mul]
+  rw [← hlen]; exact drop_flatMap_at f i
+
+private theorem drop_flatMap_fixed_append {n w : ℕ} (f : Fin n → List Bool)
+    (hf : ∀ i, (f i).length = w) (i : Fin n) (rest : List Bool) :
+    ((List.finRange n).flatMap f ++ rest).drop (i.val * w) =
+      f i ++ ((List.finRange n).drop (i.val + 1)).flatMap f ++ rest := by
+  have hle : i.val * w ≤ ((List.finRange n).flatMap f).length := by
+    rw [List.length_flatMap, List.map_congr_left (fun x _ => hf x), List.map_const',
+      List.sum_replicate, List.length_finRange, smul_eq_mul]
+    exact Nat.mul_le_mul_right _ i.isLt.le
+  rw [List.drop_append_of_le_length hle, drop_flatMap_fixed f hf i, List.append_assoc]
+
+private theorem decodeFixedZModVec_encodeFixedZModVec {n M : ℕ} [NeZero M] (v : Fin n → ZMod M)
+    (rest : List Bool) : decodeFixedZModVec n M (encodeFixedZModVec v ++ rest) = v := by
+  funext i; dsimp only [decodeFixedZModVec]
+  have hle : i.val * Nat.clog 2 M ≤ (encodeFixedZModVec v).length := by
+    rw [length_encodeFixedZModVec]; exact Nat.mul_le_mul_right _ i.isLt.le
+  rw [List.drop_append_of_le_length hle, encodeFixedZModVec,
+    drop_flatMap_fixed _ (fun _ => BitString.length_lowBits _ _) i, List.append_assoc,
+    List.take_append_of_le_length (BitString.length_lowBits _ _).ge,
+    List.take_of_length_le (BitString.length_lowBits _ _).le,
+    BitString.lsbValue_lowBits (lt_of_lt_of_le (ZMod.val_lt (v i)) (Nat.le_pow_clog (by decide) M)),
+    ZMod.natCast_zmod_val]
+
+/-- Online CRS-model upload payload: 1 shared 2-KSK bundle + `(∑ c, N c)` bodies over
+`ZMod q_req`. -/
+@[ext]
+structure ReInsPIReUploadWire (prm : ReInsPIReParams) where
+  /-- Shared 2-KSK key bundle over `ZMod q`. -/
+  kb : InspiRING.KeyBundle prm.d prm.q prm.ℓ
+  /-- Per-partition online query bodies over `ZMod q_req`. -/
+  bodies : (c : Fin prm.P) → Fin (prm.N c) → ZMod prm.qReq
+
+private def encodeFixedKeyBundle {d q ℓ : ℕ} (kb : InspiRING.KeyBundle d q ℓ) : List Bool :=
+  (List.finRange 2).flatMap fun k => (List.finRange ℓ).flatMap fun j =>
+    (List.finRange 2).flatMap fun c => encodeFixedZModVec (InspiRING.keyBundleArray kb k j c)
+
+private def decodeFixedKeyBundle (d q ℓ : ℕ) (bits : List Bool) :
+    InspiRING.KeyBundle d q ℓ :=
+  let vecBits := d * Nat.clog 2 q
+  let ctBits := 2 * vecBits
+  let kskBits := ℓ * ctBits
+  let getPoly (k : Fin 2) (j : Fin ℓ) (c : Fin 2) : Negacyclic (ZMod q) d :=
+    Negacyclic.ofCoeffs (decodeFixedZModVec d q
+      (bits.drop (k.val * kskBits + j.val * ctBits + c.val * vecBits)))
+  { ksk5 := ⟨fun j => ⟨getPoly 0 j 0, getPoly 0 j 1⟩⟩
+    kskNeg := ⟨fun j => ⟨getPoly 1 j 0, getPoly 1 j 1⟩⟩ }
+
+private theorem length_encodeFixedKeyBundle {d q ℓ : ℕ} (kb : InspiRING.KeyBundle d q ℓ) :
+    (encodeFixedKeyBundle kb).length = 2 * ℓ * 2 * d * Nat.clog 2 q := by
+  simp [encodeFixedKeyBundle, List.length_flatMap]
+  ring
+
+private theorem decodeFixedKeyBundle_encode {d q ℓ : ℕ} [NeZero q]
+    (kb : InspiRING.KeyBundle d q ℓ) (rest : List Bool) :
+    decodeFixedKeyBundle d q ℓ (encodeFixedKeyBundle kb ++ rest) = kb := by
+  have hget (k : Fin 2) (j : Fin ℓ) (c : Fin 2) :
+      Negacyclic.ofCoeffs (decodeFixedZModVec d q
+        ((encodeFixedKeyBundle kb ++ rest).drop
+          (k.val * (ℓ * (2 * (d * Nat.clog 2 q))) + j.val * (2 * (d * Nat.clog 2 q)) +
+            c.val * (d * Nat.clog 2 q)))) =
+        Negacyclic.ofCoeffs (InspiRING.keyBundleArray kb k j c) := by
+    rw [List.drop_append_of_le_length (by
+      rw [length_encodeFixedKeyBundle]
+      have hk := k.isLt; have hj := j.isLt; have hc := c.isLt
+      calc k.val * (ℓ * (2 * (d * Nat.clog 2 q))) + j.val * (2 * (d * Nat.clog 2 q)) +
+              c.val * (d * Nat.clog 2 q)
+          ≤ k.val * (ℓ * (2 * (d * Nat.clog 2 q))) + j.val * (2 * (d * Nat.clog 2 q)) +
+              1 * (d * Nat.clog 2 q) := by gcongr; omega
+        _ ≤ k.val * (ℓ * (2 * (d * Nat.clog 2 q))) + (ℓ - 1) * (2 * (d * Nat.clog 2 q)) +
+              1 * (d * Nat.clog 2 q) := by gcongr; omega
+        _ ≤ 1 * (ℓ * (2 * (d * Nat.clog 2 q))) + (ℓ - 1) * (2 * (d * Nat.clog 2 q)) +
+              1 * (d * Nat.clog 2 q) := by gcongr; omega
+        _ ≤ 2 * ℓ * 2 * d * Nat.clog 2 q := by
+              cases ℓ with
+              | zero => exact absurd hj (Nat.not_lt_zero _)
+              | succ m =>
+                simp only [Nat.succ_sub_one]
+                have : 1 * ((m + 1) * (2 * (d * Nat.clog 2 q))) +
+                    m * (2 * (d * Nat.clog 2 q)) + 1 * (d * Nat.clog 2 q) ≤
+                    2 * (m + 1) * 2 * d * Nat.clog 2 q := by
+                  nlinarith [Nat.zero_le (d * Nat.clog 2 q)]
+                exact this)]
+    rw [encodeFixedKeyBundle, ← List.drop_drop, ← List.drop_drop,
+      drop_flatMap_fixed _ (fun _ => by
+        simp only [List.length_flatMap, length_encodeFixedZModVec, List.map_const',
+          List.sum_replicate, List.length_finRange, smul_eq_mul]) k,
+      drop_flatMap_fixed_append _ (fun _ => by
+        simp only [List.length_flatMap, length_encodeFixedZModVec, List.map_const',
+          List.sum_replicate, List.length_finRange, smul_eq_mul]) j,
+      List.append_assoc,
+      drop_flatMap_fixed_append _ (fun _ => length_encodeFixedZModVec _) c,
+      List.append_assoc, List.append_assoc, decodeFixedZModVec_encodeFixedZModVec]
+  dsimp only [decodeFixedKeyBundle]
+  refine InspiRING.KeyBundle.ext ?_ ?_ <;>
+    · refine congrArg KeySwitchKey.mk (funext fun j => ?_)
+      apply Ciphertext.ext <;> simp only [hget] <;> rfl
+
+/-- Fixed-width serialization of a `ReInsPIReUploadWire`. -/
+def encodeReInsPIReUpload (prm : ReInsPIReParams) (u : ReInsPIReUploadWire prm) : List Bool :=
+  encodeFixedKeyBundle u.kb ++
+    (List.finRange prm.P).flatMap fun c => encodeFixedZModVec (u.bodies c)
+
+/-- Fixed-width deserialization of a `ReInsPIReUploadWire`. -/
+def decodeReInsPIReUpload (prm : ReInsPIReParams) (bits : List Bool) : ReInsPIReUploadWire prm where
+  kb := decodeFixedKeyBundle prm.d prm.q prm.ℓ bits
+  bodies c :=
+    let kbBits := 2 * prm.ℓ * 2 * prm.d * Nat.clog 2 prm.q
+    let off := (((List.finRange prm.P).take c.val).map fun c' =>
+      prm.N c' * Nat.clog 2 prm.qReq).sum
+    decodeFixedZModVec (prm.N c) prm.qReq (bits.drop (kbBits + off))
+
+/-- Exact round-trip decoding for `encodeReInsPIReUpload`. -/
+theorem decodeReInsPIReUpload_encode (prm : ReInsPIReParams) [NeZero prm.q] [NeZero prm.qReq]
+    (u : ReInsPIReUploadWire prm) :
+    decodeReInsPIReUpload prm (encodeReInsPIReUpload prm u) = u := by
+  refine ReInsPIReUploadWire.ext (decodeFixedKeyBundle_encode u.kb _) (funext fun c => ?_)
+  dsimp only [decodeReInsPIReUpload, encodeReInsPIReUpload]
+  rw [← length_encodeFixedKeyBundle u.kb, ← List.drop_drop, List.drop_left,
+    show (((List.finRange prm.P).take c.val).map fun c' => prm.N c' * Nat.clog 2 prm.qReq) =
+      ((List.finRange prm.P).take c.val).map fun c' => (encodeFixedZModVec (u.bodies c')).length
+      from List.map_congr_left fun _ _ => (length_encodeFixedZModVec _).symm,
+    drop_flatMap_at _ c, decodeFixedZModVec_encodeFixedZModVec]
+
+private def encodeAsymRLWECt {d qA qB : ℕ} (ct : AsymRLWECt d qA qB) : List Bool :=
+  encodeFixedZModVec ct.mask.coeffs ++ encodeFixedZModVec ct.body.coeffs
+
+private def decodeAsymRLWECt (d qA qB : ℕ) (bits : List Bool) : AsymRLWECt d qA qB where
+  mask := Negacyclic.ofCoeffs (decodeFixedZModVec d qA bits)
+  body := Negacyclic.ofCoeffs (decodeFixedZModVec d qB (bits.drop (d * Nat.clog 2 qA)))
+
+private theorem length_encodeAsymRLWECt {d qA qB : ℕ} (ct : AsymRLWECt d qA qB) :
+    (encodeAsymRLWECt ct).length = d * (Nat.clog 2 qA + Nat.clog 2 qB) := by
+  simp only [encodeAsymRLWECt, List.length_append, length_encodeFixedZModVec]
+  ring
+
+/-- Fixed-width serialization of a ReInsPIRe server response (`numBlocks` asymmetric RLWE cts). -/
+def encodeReInsPIReDownload (prm : ReInsPIReParams)
+    (ans : Fin prm.numBlocks → AsymRLWECt prm.d prm.qA prm.qB) : List Bool :=
+  (List.finRange prm.numBlocks).flatMap fun blk => encodeAsymRLWECt (ans blk)
+
+/-- Fixed-width deserialization of a ReInsPIRe server response. -/
+def decodeReInsPIReDownload (prm : ReInsPIReParams) (bits : List Bool) :
+    Fin prm.numBlocks → AsymRLWECt prm.d prm.qA prm.qB :=
+  let blkBits := prm.d * (Nat.clog 2 prm.qA + Nat.clog 2 prm.qB)
+  fun blk => decodeAsymRLWECt prm.d prm.qA prm.qB (bits.drop (blk.val * blkBits))
+
+/-- Exact round-trip decoding for `encodeReInsPIReDownload`. -/
+theorem decodeReInsPIReDownload_encode (prm : ReInsPIReParams) [NeZero prm.qA] [NeZero prm.qB]
+    (ans : Fin prm.numBlocks → AsymRLWECt prm.d prm.qA prm.qB) :
+    decodeReInsPIReDownload prm (encodeReInsPIReDownload prm ans) = ans := by
+  funext blk
+  simp only [decodeReInsPIReDownload, encodeReInsPIReDownload]
+  rw [drop_flatMap_fixed (fun b => encodeAsymRLWECt (ans b)) (fun _ => length_encodeAsymRLWECt _)
+    blk]
+  refine AsymRLWECt.ext (by simp only [decodeAsymRLWECt, encodeAsymRLWECt, List.append_assoc,
+    decodeFixedZModVec_encodeFixedZModVec, Negacyclic.ofCoeffs_coeffs]) ?_
+  simp only [decodeAsymRLWECt, encodeAsymRLWECt, List.append_assoc]
+  rw [← length_encodeFixedZModVec (ans blk).mask.coeffs, List.drop_left,
+    decodeFixedZModVec_encodeFixedZModVec, Negacyclic.ofCoeffs_coeffs]
+
+/-- **Exact ReInsPIRe wire-bit accounting**:
+upload `2 * ℓ * 2 * d * clog 2 q + totalRows * clog 2 q_req` and
+download `⌈P * W / d⌉ * d * (clog 2 q_a + clog 2 q_b)`. -/
+theorem reinspire_communication_bits_eq (prm : ReInsPIReParams) (u : ReInsPIReUploadWire prm)
+    (ans : Fin prm.numBlocks → AsymRLWECt prm.d prm.qA prm.qB) :
+    (encodeReInsPIReUpload prm u).length =
+      2 * prm.ℓ * 2 * prm.d * Nat.clog 2 prm.q + prm.totalRows * Nat.clog 2 prm.qReq ∧
+    (encodeReInsPIReDownload prm ans).length =
+      ((prm.P * prm.W + prm.d - 1) / prm.d) * prm.d *
+        (Nat.clog 2 prm.qA + Nat.clog 2 prm.qB) := by
+  refine ⟨?_, by simp only [encodeReInsPIReDownload, List.length_flatMap, length_encodeAsymRLWECt,
+    List.map_const', List.sum_replicate, List.length_finRange, smul_eq_mul,
+    ReInsPIReParams.numBlocks]; ring⟩
+  simp only [encodeReInsPIReUpload, length_encodeFixedKeyBundle, List.length_append,
+    List.length_flatMap, length_encodeFixedZModVec, ReInsPIReParams.totalRows]
+  rw [Finset.sum_mul, ← List.ofFn_eq_map, List.sum_ofFn]
+
+
+end Cslib.Crypto.Protocols.PIR.Computational

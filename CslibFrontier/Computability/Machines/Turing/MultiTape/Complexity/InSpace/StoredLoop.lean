@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Con
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Composition.Recompute
 import CslibFrontier.Computability.Machines.Turing.MultiTape.HaltsAt
+import CslibFrontier.Tactic.Space
 
 /-!
 # Loops whose body is any function of stored registers and the input
@@ -107,17 +108,10 @@ def next (d : Desc) (p : State × Option Bool) : State :=
     p.1.acc ++ (VirtualWord.Native.machine d).emit (p.1.cfg, symbol p.1 p.2),
     (VirtualWord.Native.machine d).next (p.1.cfg, symbol p.1 p.2), false⟩
 
-/-- The length of a bit word, in binary, within linear space. -/
-private theorem bitsLength_inSpace : ComputableInSpace (fun l : List Bool => l.length) encBits
-    encNat fun l => (encBits l).length :=
-  of_inO ComputableInO.lengthNat
-
 /-- The position read in the input, within space linear in the state. -/
 theorem query_inSpace :
     ComputableInSpace query encState encNat fun s => (encState s).length := by
-  have hid := budget_id (enc := encState) (.refl _)
-  exact budget_natSub (budget_natPred (eCfg_inputPos_budget (encState_cfg_budget hid)))
-    (budget_comp_linear bitsLength_inSpace (encState_pre_budget hid))
+  space [query, vpos]
 
 /-- The stopping test, within space linear in the state. -/
 theorem stop_inSpace :
@@ -130,40 +124,18 @@ theorem next_inSpace (d : Desc) :
     ComputableInSpace (next d) (QueryMachine.encStateRead encState) encState
       fun p => (QueryMachine.encStateRead encState p).length := by
   obtain ⟨-, hn, he, hh, -⟩ := VirtualWord.Native.components_inSpace d
-  have hp := fst encState (encSilentOption encBool)
-  have hb := snd encState (encSilentOption encBool)
-  have hreg := encState_reg_budget hp
-  have hpre := encState_pre_budget hp
-  have hacc := encState_acc_budget hp
-  have hcfg := encState_cfg_budget hp
-  have hvpos := budget_natPred (eCfg_inputPos_budget hcfg)
-  have hlt := budget_natLt hvpos (budget_comp_linear bitsLength_inSpace hpre)
-  have hsym : ComputableInSpace (fun p : State × Option Bool => symbol p.1 p.2)
-      (QueryMachine.encStateRead encState) (encSilentOption encBool)
-      fun p => (QueryMachine.encStateRead encState p).length :=
-    (budget_ite hlt (budget_optionSome (budget_comp_linear (bitsGetD false)
-      (budget_prod hpre hvpos))) hb).of_enc_eq fun p => by
-        unfold symbol vpos
-        by_cases h : p.1.cfg.inputPos - 1 < p.1.pre.length <;> simp [h]
-  have hin := budget_prod hcfg hsym
-  have happ : ComputableInSpace (fun p : State × Option Bool =>
-      p.1.acc ++ (VirtualWord.Native.machine d).emit (p.1.cfg, symbol p.1 p.2))
+  have hacc : ComputableInSpace (fun p : State × Option Bool => p.1.acc)
       (QueryMachine.encStateRead encState) encBits
-      fun p => (QueryMachine.encStateRead encState p).length :=
-    (hacc.append (budget_comp_linear he hin) fun _ => rfl).weaken (.add (.refl _) (.refl _))
-  have hrun := encState_mk_budget hreg hpre happ (budget_comp_linear hn hin)
-    (budget_const false)
-  have hstop := encState_mk_budget hreg hpre hacc hcfg (budget_const true)
-  have htail := budget_comp_linear
-    (of_inO (.of_linear (ListEncoding.tail encBool)) :
-      ComputableInSpace List.tail encBits encBits fun w => (encBits w).length) hacc
-  have hrestart := encState_mk_budget htail
-    (budget_comp_linear (ComputableInSpace.delimit encBits) htail) (budget_const [])
-    (budget_const (init d)) (budget_const false)
-  have hempty := budget_comp_linear
+      fun p => (QueryMachine.encStateRead encState p).length := by space
+  have := budget_comp_linear (of_inO (.of_linear (ListEncoding.tail encBool)) :
+    ComputableInSpace List.tail encBits encBits fun w => (encBits w).length) hacc
+  have := (ComputableInSpace.delimit encBits).of_enc_eq (g := delimit) fun _ => rfl
+  have := budget_comp_linear
     (of_inO (ComputableInDegree.isEmpty (enc₁ := encBool) (enc := encBits)).inO_one) hacc
-  exact (budget_ite (budget_comp_linear hh hcfg) (budget_ite hempty hstop hrestart) hrun).of_enc_eq
-    fun _ => rfl
+  have : ComputableInSpace (fun p : State × Option Bool => symbol p.1 p.2)
+      (QueryMachine.encStateRead encState) (encSilentOption encBool)
+      fun p => (QueryMachine.encStateRead encState p).length := by space [symbol, vpos]
+  space [next]
 
 /-! ### The rounds of the loop -/
 

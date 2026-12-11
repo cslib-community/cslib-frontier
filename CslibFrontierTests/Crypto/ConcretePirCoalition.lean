@@ -148,7 +148,7 @@ private theorem cgks_echoQuery_fin4_refutes :
           (fun _ _ => 0) := by
   have hcorr : echoQueryFin4.IsCorrect :=
     echoQueryFin4.isCorrect_iff_eval_run.mpr fun x i => by
-      rw [Scheme.eval_run]
+      rw [IndexedScheme.eval_run]
       simp [echoQueryFin4, ProbComp.eval_pure, PMF.map, PMF.pure_bind]
   have hcomm : communication Unit (Fin 4) Bool < Fintype.card (Fin 4) := by
     rw [communication_eq]

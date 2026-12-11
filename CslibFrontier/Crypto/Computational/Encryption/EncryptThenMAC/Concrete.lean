@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.EncryptThenMAC
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
+import CslibFrontier.Tactic.GameHop
 
 /-!
 # Concrete Query Bounds and Reduction Steps for Encrypt-then-MAC
@@ -83,21 +85,13 @@ Theorem 5.2). -/
 theorem isQueryBounded_cpaToPrfDistinguisher {adversary : OracleDistinguisher}
     {bit : Bool} {n Q : ℕ} (hq : (adversary n []).IsQueryBounded Q) (aux : List Bool) :
     (cpaToPrfDistinguisher adversary bit n aux).IsQueryBounded Q := by
-  unfold cpaToPrfDistinguisher ProbOracleComp.IsQueryBounded
-  rw [OracleComp.isCostBounded_map_iff]
-  refine OracleComp.IsCostBounded.run_interpret (fun q _ => ?_) hq ()
-  rcases q with m | req
-  · simp [OracleComp.sumHandler, OracleComp.isCostBounded_map_iff,
-      ProbOracleComp.IsQueryBounded.sample]
-  · dsimp only [OracleComp.sumHandler, Sum.elim_inr, cpaToPrfHandler, StateT.run]
-    by_cases hvalid : (undelimit req.2).length = n ∧ (dropDelimited req.2).length = n
-    · simp only [hvalid, beq_self_eq_true, Bool.and_self, ↓reduceIte]
-      simpa only [zero_add] using
-        (ProbOracleComp.IsQueryBounded.sample (BitString.sampleList n)).bind fun r =>
-          (OracleComp.isCostBounded_map_iff _ _ _).mpr
-            ((OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _))
-    · simp only [beq_iff_eq, Bool.and_eq_true, hvalid, ↓reduceIte]
-      exact OracleComp.IsCostBounded.pure ([], ()) 1
+  refine ProbOracleComp.IsCostBounded.run_interpret_map_fst (fun req _ => ?_) hq ()
+  dsimp only [cpaToPrfHandler, StateT.run]
+  split
+  · exact ProbOracleComp.isCostBounded_sample_bind fun _ =>
+      (OracleComp.isCostBounded_map_iff _ _ _).mpr
+        ((OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _))
+  · exact .pure _ 1
 
 /-- Internal `4 * Qd n` two-world AE ⇒ CCA inequality derived from
 `SymmetricCipher.guessingAdvantage_guessBit_ccaGame_le_two_mul` and
@@ -490,23 +484,7 @@ theorem indccaQueries_encryptThenMAC (E : SymmetricCipher) (M : MACScheme)
       advantage_cpaGame_encryptThenMAC_eq E M hctLen _ n]
     exact hcpa n q _ (isQueryBounded_etmToCPAAdversary M _ n []
       (SymmetricCipher.isQueryBounded_ccaToCPAAdversary ctBound adv n [] hq))
-  have htri : (Game.advantage (ProbComp.eval (E'.ccaGame adv false n))
-        (ProbComp.eval (E'.ccaGame adv true n)) : ℝ) ≤
-      (Game.advantage (ProbComp.eval (E'.ccaGame adv false n))
-        (ProbComp.eval (E'.ccaRejectGame adv false n)) : ℝ) +
-      ((Game.advantage (ProbComp.eval (E'.ccaRejectGame adv false n))
-        (ProbComp.eval (E'.ccaRejectGame adv true n)) : ℝ) +
-      (Game.advantage (ProbComp.eval (E'.ccaRejectGame adv true n))
-        (ProbComp.eval (E'.ccaGame adv true n)) : ℝ)) := by
-    exact_mod_cast (Game.advantage_triangle _ (ProbComp.eval (E'.ccaRejectGame adv false n))
-      _).trans (add_le_add le_rfl (Game.advantage_triangle _
-        (ProbComp.eval (E'.ccaRejectGame adv true n)) _))
-  have htrue : (Game.advantage (ProbComp.eval (E'.ccaRejectGame adv true n))
-      (ProbComp.eval (E'.ccaGame adv true n)) : ℝ) ≤ (q : ℝ) * (ε_mac n q : ℝ) := by
-    rw [Game.advantage_comm]
-    exact hbit true
   rw [← NNReal.coe_le_coe]
-  simp only [NNReal.coe_add, NNReal.coe_mul, NNReal.coe_natCast, NNReal.coe_ofNat]
-  linarith [hbit false, htrue, NNReal.coe_le_coe.mpr hrej]
+  game_trans using [hbit false, hrej, hbit true]
 
 end Cslib.Crypto

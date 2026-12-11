@@ -12,8 +12,9 @@ public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.UniformBound
-import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -42,8 +43,10 @@ malleability attacks:
 * `nsCpaAdvantage_le_sigmaResAdvantage` is a fixed-modulus pointwise distributional step (like
   `paillierCPAAdvantage_le_dcrAdvantage` in
   `CslibFrontier/Crypto/Computational/Paillier/Finite.lean`), not an asymptotic IND-CPA security
-  theorem (`#4088`, `#5285`, `#5293`): it makes no `σ`-residuosity hardness assumption and proves no
-  uniform machine-time bounds or `IsPPT` certificates for `nsCpaToSigmaRes`.
+  theorem: it makes no `σ`-residuosity hardness assumption and proves no uniform machine-time
+  bounds or `IsPPT` certificates for `nsCpaToSigmaRes`. The certified word-level scheme, uniform
+  strict-PPT reduction `hrDistinguisher`, and asymptotic IND-CPA security step under
+  `HigherResiduosityHard` are in `CslibFrontier/Crypto/Computational/NaccacheStern/Security.lean`.
 * Moduli and public keys `(p κ, q κ, s κ, g κ)` are deterministic parameter sequences indexed by
   `κ : ℕ`, matching `NaccacheStern.lean`; under any valid key, hardcoded cofactor distinguishers
   achieve advantage at least `1 - (msgModulus (s κ))⁻¹ ≥ 1 / 2`.
@@ -145,8 +148,10 @@ when either chosen message is `≥ msgModulus (s κ)`. -/
     let y ← ProbComp.uniform (ZMod (p κ * q κ))ˣ
     dist κ y
 
-/-- Reduction mapping a Naccache–Stern IND-CPA adversary `adv` and challenge bit `b` to a
-`σ`-residuosity distinguisher modulo `p κ * q κ`. -/
+/-- Fixed-modulus typed reduction mapping a Naccache–Stern IND-CPA adversary `adv` and challenge
+bit `b` to a `σ`-residuosity distinguisher modulo `p κ * q κ` (certified at the word level via
+`Cslib.Crypto.NaccacheStern.hrDistinguisher` in
+`CslibFrontier/Crypto/Computational/NaccacheStern/Security.lean`). -/
 @[expose] def nsCpaToSigmaRes (p q : ℕ → ℕ) {len : ℕ → ℕ}
     (s : (κ : ℕ) → Fin (len κ) → ℕ) (g : (κ : ℕ) → (ZMod (p κ * q κ))ˣ) {State : Type}
     (b : Bool) (adv : NsCpaAdversary p q State) (κ : ℕ) (y : (ZMod (p κ * q κ))ˣ) :
@@ -198,10 +203,12 @@ theorem eval_nsSigmaResRandomGame_nsCpaToSigmaRes (p q : ℕ → ℕ) {len : ℕ
   rw [uniform_eq false, uniform_eq true]
 
 /-- Fixed-modulus concrete CPA-to-`σ`-residuosity advantage bound (a pointwise distributional step,
-not the cited IND-CPA security theorem; see `#4088`, `#5285`, `#5293`): at deterministic
-`(p, q, s, g)` and `κ`, the Naccache–Stern IND-CPA advantage of `adv` is at most the sum of the
-`σ`-residuosity advantages of `nsCpaToSigmaRes p q s g false adv` and
-`nsCpaToSigmaRes p q s g true adv`. -/
+not the cited IND-CPA security theorem; see
+`Cslib.Crypto.NaccacheStern.HigherResiduosityHard.indcpaOn` in
+`CslibFrontier/Crypto/Computational/NaccacheStern/Security.lean` for the asymptotic word-level
+step under `HigherResiduosityHard`): at deterministic `(p, q, s, g)` and `κ`, the Naccache–Stern
+IND-CPA advantage of `adv` is at most the sum of the `σ`-residuosity advantages of
+`nsCpaToSigmaRes p q s g false adv` and `nsCpaToSigmaRes p q s g true adv`. -/
 theorem nsCpaAdvantage_le_sigmaResAdvantage (p q : ℕ → ℕ) {len : ℕ → ℕ}
     (s : (κ : ℕ) → Fin (len κ) → ℕ) (g : (κ : ℕ) → (ZMod (p κ * q κ))ˣ)
     [∀ κ, NeZero (p κ * q κ)] {State : Type} (adv : NsCpaAdversary p q State) (κ : ℕ) :
@@ -210,11 +217,9 @@ theorem nsCpaAdvantage_le_sigmaResAdvantage (p q : ℕ → ℕ) {len : ℕ → �
         (nsSigmaResRandomGame p q (nsCpaToSigmaRes p q s g false adv) κ) +
       Game.advantage (nsSigmaResRealGame p q s (nsCpaToSigmaRes p q s g true adv) κ)
         (nsSigmaResRandomGame p q (nsCpaToSigmaRes p q s g true adv) κ) := by
-  rw [← eval_nsSigmaResRealGame_nsCpaToSigmaRes p q s g false adv κ,
-    ← eval_nsSigmaResRealGame_nsCpaToSigmaRes p q s g true adv κ]
-  refine (Game.advantage_triangle _
-    (nsSigmaResRandomGame p q (nsCpaToSigmaRes p q s g false adv) κ) _).trans_eq ?_
-  rw [eval_nsSigmaResRandomGame_nsCpaToSigmaRes, Game.advantage_comm (nsSigmaResRandomGame p q _ κ)]
+  rw [← eval_nsSigmaResRealGame_nsCpaToSigmaRes, ← eval_nsSigmaResRealGame_nsCpaToSigmaRes,
+    ← eval_nsSigmaResRandomGame_nsCpaToSigmaRes]
+  game_trans [nsSigmaResRandomGame p q (nsCpaToSigmaRes p q s g false adv) κ] using [le_rfl, le_rfl]
 
 /-! ### Unconditional `σ`-residuosity cofactor trapdoor attack -/
 
@@ -281,17 +286,12 @@ theorem one_sub_inv_le_advantage_nsSigmaRes_cofactor (p q : ℕ → ℕ) {len : 
         1 * Fintype.card (ZMod (p κ * q κ))ˣ := by
     rw [← Fintype.card_subtype, one_mul]
     exact card_pow_cofactor_eq_one_mul_le hkey
-  have houter :
-      nsSigmaResRandomGame p q (cofactorDistinguisher p q s) κ true ≤
-        (((msgModulus (s κ) : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
-    rw [nsSigmaResRandomGame]
-    simp only [cofactorDistinguisher, ProbComp.eval_bind, ProbComp.eval_uniform,
-      ProbComp.eval_pure]
-    rw [Cslib.Probability.PMF.bind_pure_decide_apply_true]
-    refine (Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_le_div hmsg_pos hle).trans_eq ?_
-    rw [Nat.cast_one, one_div, ← ENNReal.coe_natCast (msgModulus (s κ)),
-      ← ENNReal.coe_inv (Nat.cast_ne_zero.mpr hmsg_pos.ne')]
-  exact (ENNReal.toNNReal_mono ENNReal.coe_ne_top houter).trans_eq (ENNReal.toNNReal_coe _)
+  rw [nsSigmaResRandomGame]
+  simp only [cofactorDistinguisher, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
+  refine Game.succProbability_map_le_iff_toOuterMeasure_le.mpr ?_
+  rw [ENNReal.coe_inv (Nat.cast_ne_zero.mpr hmsg_pos.ne'), ENNReal.coe_natCast, ← one_div]
+  simpa only [decide_eq_true_eq, Nat.cast_one] using
+    Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_le_div hmsg_pos hle
 
 /-! ### Unconditional `1`-query IND-CCA2 homomorphic malleability attack -/
 
@@ -420,7 +420,6 @@ theorem advantage_nsCca_malleability_eq_one (p q : ℕ → ℕ) {len : ℕ → �
       (nsCcaGame p q s g true (nsMalleabilityAdversary p q s g) κ) = 1 := by
   rw [nsCcaGame_malleability_bit p q s g hkey i false,
     nsCcaGame_malleability_bit p q s g hkey i true,
-    Game.advantage_pure_false_left, Game.succProbability]
-  simp only [PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]
+    Game.advantage_pure_of_ne Bool.false_ne_true]
 
 end Cslib.Crypto.NaccacheStern

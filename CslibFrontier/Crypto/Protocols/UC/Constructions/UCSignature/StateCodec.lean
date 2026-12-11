@@ -8,10 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.Ports
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Shared binary state codec, polytime transitions, and length bounds for `fsig`
@@ -95,10 +93,8 @@ theorem length_encSigState (s : SigState) :
         2 * (encSilentOption encBits s.vk).length +
         2 * (encList (encProd encBits encBits) s.signedPairs).length +
         (encList (encProd encBool encSigVerifyTriple) s.verifyTable).length + 18 := by
-  have hb : ∀ b : Bool, (encBool b).length = 1 := fun b => by cases b <;> rfl
-  simp only [encSigState_apply, encSigStateFields, encSigSlots_apply, encSigSlotsFields,
-    encSigVerifyTriple, length_encProd, hb]
-  omega
+  enc_len [encSigState_apply, encSigStateFields, encSigSlots_apply, encSigSlotsFields,
+    encSigVerifyTriple]
 
 /-! ### Ledger lookups and rules in polynomial time -/
 
@@ -134,12 +130,12 @@ private theorem computable_lookupVerify
     (test := fun x : (List Bool × List Bool × List Bool) ×
       (Bool × List Bool × List Bool × List Bool) =>
         x.2.2.1 == x.1.1 && x.2.2.2.1 == x.1.2.1 && x.2.2.2.2 == x.1.2.2)
-    (encP := encSigVerifyTriple) (by fun_prop) (hpk.prod (hmsg.prod hsig)) ht
-  have hmap : ComputableInPolyTime
-      (fun a => ((tbl a).find? fun e =>
-        e.2.1 == pk a && e.2.2.1 == msg a && e.2.2.2 == sig a).map Prod.fst)
-      encIn (encSilentOption encBool) := by fun_prop
-  exact hmap.of_enc_eq fun a => by rw [lookupVerify_eq]
+    (encP := encSigVerifyTriple) (par := fun a => (pk a, msg a, sig a))
+    (by realize_ppt) (by realize_ppt) ht
+  exact (by realize_ppt : ComputableInPolyTime
+    (fun a => ((tbl a).find? fun e =>
+      e.2.1 == pk a && e.2.2.1 == msg a && e.2.2.2 == sig a).map Prod.fst)
+    encIn (encSilentOption encBool)).of_enc_eq fun a => by rw [lookupVerify_eq]
 
 @[local fun_prop]
 private theorem computable_hasSignedMsg {pairs : α → List (List Bool × List Bool)}
@@ -191,7 +187,7 @@ theorem computable_sigState_acceptsSig {s : α → SigState} {msg sig : α → L
     (hs : ComputableInPolyTime s encIn encSigState) (hmsg : ComputableInPolyTime msg encIn encBits)
     (hsig : ComputableInPolyTime sig encIn encBits) :
     ComputableInPolyTime (fun a => (s a).acceptsSig (msg a) (sig a)) encIn encBool :=
-  (by unfold acceptsSigB; fun_prop :
+  (by realize_ppt [acceptsSigB] :
     ComputableInPolyTime (fun a => acceptsSigB (s a) (msg a) (sig a)) encIn encBool).of_enc_eq
     fun a => by rw [acceptsSig_eq]
 
@@ -222,14 +218,6 @@ private theorem verdict_eq (s : SigState) (pk msg sig : List Bool) (ok : Bool) :
     by_cases h4 : hasSignedMsg s.signedPairs msg = true <;>
     simp [h1, h2, h3, h4]
 
-private theorem computable_verdictB_aux :
-    ComputableInPolyTime
-      (fun p : SigState × ((List Bool × List Bool × List Bool) × Bool) =>
-        verdictB p.1 p.2.1.1 p.2.1.2.1 p.2.1.2.2 p.2.2)
-      (encProd encSigState (encProd encSigVerifyTriple encBool))
-      (encProd encBool (encList (encProd encBool encSigVerifyTriple))) := by
-  polytime [verdictB, keyIs]
-
 /-- `SigState.verdict` is computable in polynomial time on `encSigState`. -/
 @[fun_prop]
 theorem computable_sigState_verdict {s : α → SigState} {pk msg sig : α → List Bool}
@@ -238,8 +226,8 @@ theorem computable_sigState_verdict {s : α → SigState} {pk msg sig : α → L
     (hsig : ComputableInPolyTime sig encIn encBits) (hok : ComputableInPolyTime ok encIn encBool) :
     ComputableInPolyTime (fun a => (s a).verdict (pk a) (msg a) (sig a) (ok a)) encIn
       (encProd encBool (encList (encProd encBool encSigVerifyTriple))) :=
-  (computable_verdictB_aux.comp (hs.prod ((hpk.prod (hmsg.prod hsig)).prod hok))).of_enc_eq
-    fun a => by simp only [Function.comp_apply, verdict_eq]
+  ComputableInPolyTime.of_enc_eq (f := fun a => verdictB (s a) (pk a) (msg a) (sig a) (ok a))
+    (by realize_ppt [verdictB, keyIs]) fun a => by rw [verdict_eq]
 
 /-! ### Transitions of `fsig` in polynomial time -/
 
@@ -247,39 +235,25 @@ private theorem computable_fsigOnInput_fixed (i : Fin 2) :
     ComputableInPolyTime (fun p : SigInput × SigState => fsigOnInput i p.1 p.2)
       (encProd sigIOPort.query encSigState)
       (encProd (encSilentOption sigIOPort.reply) encSigState) := by
-  have hx : ComputableInPolyTime (fun p : SigInput × SigState => p.1)
-      (encProd sigIOPort.query encSigState) sigIOPort.query := by fun_prop
-  have hs : ComputableInPolyTime (fun p : SigInput × SigState => p.2)
-      (encProd sigIOPort.query encSigState) encSigState := by fun_prop
-  have hslots := encSigState_toSigSlots_polyTime hs
-  have hstep : ComputableInPolyTime
-      (fun p : SigInput × SigState => p.2.toSigSlots.onInput p.2.vk i p.1)
-      (encProd sigIOPort.query encSigState)
-      (encProd (encSilentOption sigIOPort.reply) encSigSlots) := by
-    obtain rfl | rfl : i = 0 ∨ i = 1 := by fin_cases i <;> simp
-    · exact computable_sigSlots_onSigner.comp ((hslots.prod (encSigState_vk_polyTime hs)).prod hx)
-    · exact computable_sigSlots_onVerifier.comp (hslots.prod hx)
-  exact hstep.fst'.prod
-    (encSigState_mk_polyTime hstep.snd'
-      (encSigState_signerCorrupt_polyTime hs)
-      (encSigState_vk_polyTime hs)
-      (encSigState_signedPairs_polyTime hs)
-      (encSigState_verifyTable_polyTime hs))
+  obtain rfl | rfl : i = 0 ∨ i = 1 := by fin_cases i <;> simp
+  · have _ := computable_sigSlots_onSigner
+    simp only [fsigOnInput, SigSlots.onInput, Fin.isValue, ↓reduceIte]
+    realize_ppt
+  · have _ := computable_sigSlots_onVerifier
+    simp only [fsigOnInput, SigSlots.onInput, Fin.isValue, one_ne_zero, ↓reduceIte]
+    realize_ppt
 
 /-- The party-port transition `fsigOnInput` is computable in polynomial time on `encSigState`. -/
 theorem computable_fsigOnInput :
     ComputableInPolyTime (fun p : (Fin 2 × SigInput) × SigState => fsigOnInput p.1.1 p.1.2 p.2)
-      (encProd sigPartyPort.query encSigState) (encProd sigPartyPort.reply encSigState) := by
-  have harg : ComputableInPolyTime
-      (fun p : (Fin 2 × SigInput) × SigState => (p.1.2, p.2))
-      (encProd sigPartyPort.query encSigState) (encProd sigIOPort.query encSigState) := by
-    change ComputableInPolyTime _ (encProd (encProd (encFinEnum (Fin 2)) sigIOPort.query) _) _
-    fun_prop
-  exact ComputableInPolyTime.finite_cases (tagEncoding := encFinEnum (Fin 2))
+      (encProd sigPartyPort.query encSigState) (encProd sigPartyPort.reply encSigState) :=
+  ComputableInPolyTime.finite_cases (tagEncoding := encFinEnum (Fin 2))
     (tag := fun p : (Fin 2 × SigInput) × SigState => p.1.1)
     (branch := fun i p => fsigOnInput i p.1.2 p.2)
-    (by change ComputableInPolyTime _ (encProd (encProd (encFinEnum (Fin 2)) _) _) _; fun_prop)
-    fun i => (computable_fsigOnInput_fixed i).comp harg
+    (by realize_ppt [sigPartyPort, WordPort.party])
+    fun i => (computable_fsigOnInput_fixed i).comp
+      (g := fun p : (Fin 2 × SigInput) × SigState => (p.1.2, p.2))
+      (by realize_ppt [sigPartyPort, WordPort.party])
 
 private def stepDeliverSign (s : SigState) (sig : List Bool) : SigState :=
   if s.pendingSign.isSome && s.acceptsSig (s.pendingSign.getD []) sig then
@@ -301,8 +275,7 @@ defaulting to `([], [], [])` when no verification request is pending. -/
 theorem computable_sigPendingTriple {s : α → SigState}
     (hs : ComputableInPolyTime s encIn encSigState) :
     ComputableInPolyTime (fun a => sigPendingTriple (s a)) encIn encSigVerifyTriple := by
-  unfold sigPendingTriple
-  fun_prop
+  realize_ppt [sigPendingTriple]
 
 private def stepDeliverVerify (s : SigState) (ok : Bool) : SigState :=
   if s.pendingVerify.isSome then
@@ -322,44 +295,6 @@ private theorem fsigOnBackdoor_deliverVerify_step (ok : Bool) (s : SigState) :
     obtain ⟨pk, msg, sig⟩ := t
     simp [fsigOnBackdoor, stepDeliverVerify, sigPendingTriple, h]
 
-private theorem computable_stepDeliverSign :
-    ComputableInPolyTime (fun p : SigState × List Bool => stepDeliverSign p.1 p.2)
-      (encProd encSigState encBits) encSigState := by
-  have hs : ComputableInPolyTime (fun p : SigState × List Bool => p.1)
-      (encProd encSigState encBits) encSigState := by fun_prop
-  have hsig : ComputableInPolyTime (fun p : SigState × List Bool => p.2)
-      (encProd encSigState encBits) encBits := by fun_prop
-  have hslots := encSigState_toSigSlots_polyTime hs
-  have hmsg : ComputableInPolyTime (fun p : SigState × List Bool => p.1.pendingSign.getD [])
-      (encProd encSigState encBits) encBits :=
-    (encSigSlots_pendingSign_polyTime hslots).optionGetDWithInput (ComputableInPolyTime.const [])
-  have hcond : ComputableInPolyTime
-      (fun p : SigState × List Bool =>
-        p.1.pendingSign.isSome && p.1.acceptsSig (p.1.pendingSign.getD []) p.2)
-      (encProd encSigState encBits) encBool := by fun_prop
-  have hnextSlots : ComputableInPolyTime
-      (fun p : SigState × List Bool =>
-        SigSlots.mk p.1.keyGenPending none (some p.2) p.1.pendingVerify p.1.verifyOut)
-      (encProd encSigState encBits) encSigSlots :=
-    encSigSlots_mk_polyTime
-      (encSigSlots_keyGenPending_polyTime hslots)
-      (ComputableInPolyTime.const none)
-      ((ComputableInPolyTime.optionSome encBits).comp hsig)
-      (encSigSlots_pendingVerify_polyTime hslots)
-      (encSigSlots_verifyOut_polyTime hslots)
-  have hnext : ComputableInPolyTime
-      (fun p : SigState × List Bool =>
-        { p.1 with pendingSign := none, sigOut := some p.2,
-                   signedPairs := (p.2, p.1.pendingSign.getD []) :: p.1.signedPairs })
-      (encProd encSigState encBits) encSigState :=
-    encSigState_mk_polyTime hnextSlots
-      (encSigState_signerCorrupt_polyTime hs)
-      (encSigState_vk_polyTime hs)
-      ((ComputableInPolyTime.cons (encProd encBits encBits)).comp
-        ((hsig.prod hmsg).prod (encSigState_signedPairs_polyTime hs)))
-      (encSigState_verifyTable_polyTime hs)
-  exact ComputableInPolyTime.ite hcond hnext hs
-
 /-- The backdoor transition `fsigOnBackdoor` is computable in polynomial time on `encSigState`. -/
 theorem computable_fsigOnBackdoor :
     ComputableInPolyTime (fun p : SigBackQ × SigState => fsigOnBackdoor p.1 p.2)
@@ -370,19 +305,19 @@ theorem computable_fsigOnBackdoor :
       (g0 := fun p : SigState × Unit => fsigOnBackdoor .pollKeyGen p.1)
       (g1 := fun p : SigState × List Bool => fsigOnBackdoor (.deliverKeyGen p.2) p.1)
       (g2 := fun p : SigState × Unit => fsigOnBackdoor .pollSign p.1)
-      (g3 := fun p : SigState × List Bool => fsigOnBackdoor (.deliverSign p.2) p.1)
+      (g3 := fun p : SigState × List Bool => (.ack, stepDeliverSign p.1 p.2))
       (g4 := fun p : SigState × Unit => fsigOnBackdoor .pollVerify p.1)
-      (g5 := fun p : SigState × Bool => fsigOnBackdoor (.deliverVerify p.2) p.1)
-      ?_ ?_ ?_ ?_ ?_ ?_).of_enc_eq fun ⟨_, x⟩ => by cases x <;> rfl
-    · simp only [fsigOnBackdoor]; polytime
-    · simp only [fsigOnBackdoor, SigState.acceptsKey, ← Option.not_isSome]; polytime
-    · simp only [fsigOnBackdoor]; polytime
-    · simp only [fsigOnBackdoor_deliverSign_step]
-      exact (ComputableInPolyTime.const SigBackR.ack).prod computable_stepDeliverSign
-    · simp only [fsigOnBackdoor]; polytime
-    · simp only [fsigOnBackdoor_deliverVerify_step]; polytime [stepDeliverVerify]
-  exact hswap.comp ((ComputableInPolyTime.snd encSigBackQ encSigState).prod
-    (ComputableInPolyTime.fst encSigBackQ encSigState))
+      (g5 := fun p : SigState × Bool => (.ack, stepDeliverVerify p.1 p.2))
+      (by realize_ppt [fsigOnBackdoor]) ?_
+      (by realize_ppt [fsigOnBackdoor]) (by realize_ppt [stepDeliverSign])
+      (by realize_ppt [fsigOnBackdoor]) (by realize_ppt [stepDeliverVerify])).of_enc_eq
+      fun ⟨_, x⟩ => by
+        cases x <;> simp [encSigBackQ_elim, encSigBackQ_toSum,
+          fsigOnBackdoor_deliverSign_step, fsigOnBackdoor_deliverVerify_step]
+    simp only [fsigOnBackdoor, SigState.acceptsKey, ← Option.not_isSome]
+    realize_ppt
+  exact hswap.comp (g := fun p : SigBackQ × SigState => (p.2, p.1))
+    (by realize_ppt [sigBackPort, WordPort.ofDecoder])
 
 end Computability
 
@@ -404,37 +339,27 @@ theorem sigInputWordSize_le_query (x : SigInput) :
   · exact Nat.zero_le _
   · have h : (sigIOPort.query (SigInput.verify pk msg sig)).length =
         (encSigVerifyTriple (pk, msg, sig)).length + 5 := rfl
-    have hbits : ∀ w : List Bool, encBits w = w := fun _ => rfl
-    rw [h, encSigVerifyTriple, length_encProd, length_encProd]
-    simp only [sigInputWordSize, hbits]
-    omega
+    enc_len [h, encSigVerifyTriple, sigInputWordSize]
   · exact Nat.zero_le _
 
 /-- A party input lengthens `encSigState` by at most `8 * sigInputWordSize x + 12`. -/
 theorem length_encSigState_fsigOnInput_le (i : Fin 2) (x : SigInput) (e : SigState) :
     (encSigState (fsigOnInput i x e).2).length ≤
       (encSigState e).length + 8 * sigInputWordSize x + 12 := by
-  have hbits : ∀ w : List Bool, encBits w = w := fun _ => rfl
   rw [length_encSigState, length_encSigState]
   obtain rfl | rfl : i = 0 ∨ i = 1 := by fin_cases i <;> simp
   · rcases x with _ | _ | msg | _ | ⟨pk, msg, sig⟩ | _ <;>
       simp only [fsigOnInput_zero, SigSlots.onSigner, sigInputWordSize] <;>
       (try split_ifs) <;>
-      (try simp only [encSilentOption_some, encSilentOption_none, List.length_cons, List.length_nil,
-        hbits]) <;>
-      omega
+      first | enc_len | omega
   · rcases x with _ | _ | msg | _ | ⟨pk, msg, sig⟩ | _ <;>
       simp only [fsigOnInput_one, SigSlots.onVerifier, sigInputWordSize] <;>
       (try split_ifs) <;>
-      simp only [encSilentOption_some, encSilentOption_none, List.length_cons, List.length_nil,
-        encSigVerifyTriple, length_encProd, hbits] <;>
-      omega
+      enc_len [encSigVerifyTriple]
 
 /-- The encoded reply of `fsigOnInput` is no longer than `encSigState e`. -/
 theorem length_reply_fsigOnInput_le (i : Fin 2) (x : SigInput) (e : SigState) :
     (sigPartyPort.reply (fsigOnInput i x e).1).length ≤ (encSigState e).length := by
-  have hbits : ∀ w : List Bool, encBits w = w := fun _ => rfl
-  have hb : ∀ b : Bool, (encBool b).length = 1 := fun b => by cases b <;> rfl
   have hkey : ∀ pk : List Bool, (sigIOPort.reply (.key pk)).length = pk.length + 1 := fun _ => rfl
   have hsig : ∀ s : List Bool, (sigIOPort.reply (.signature s)).length = s.length + 2 :=
     fun _ => rfl
@@ -446,40 +371,30 @@ theorem length_reply_fsigOnInput_le (i : Fin 2) (x : SigInput) (e : SigState) :
   · rcases x with _ | _ | msg | _ | ⟨pk, msg, sig⟩ | _ <;>
       simp only [fsigOnInput_zero, SigSlots.onSigner] <;>
       cases e.vk <;> cases e.sigOut <;>
-      simp only [Option.map_some, Option.map_none, encSilentOption_some, encSilentOption_none,
-        List.length_cons, List.length_nil, hkey, hsig, hbits] <;>
-      omega
+      enc_len [Option.map_some, Option.map_none, hkey, hsig]
   · rcases x with _ | _ | msg | _ | ⟨pk, msg, sig⟩ | _ <;>
       simp only [fsigOnInput_one, SigSlots.onVerifier] <;>
       cases e.verifyOut <;>
-      simp only [Option.map_some, Option.map_none, encSilentOption_some, encSilentOption_none,
-        List.length_cons, List.length_nil, hver, hb] <;>
-      omega
+      enc_len [Option.map_some, Option.map_none, hver]
 
 private theorem length_verdict_table_le (e : SigState) (pk msg sig : List Bool) (ok : Bool) :
     (encList (encProd encBool encSigVerifyTriple) (e.verdict pk msg sig ok).2).length ≤
       (encList (encProd encBool encSigVerifyTriple) e.verifyTable).length +
         4 * pk.length + 4 * msg.length + 2 * sig.length + 11 := by
-  have hbits : ∀ w : List Bool, encBits w = w := fun _ => rfl
-  have hb : ∀ b : Bool, (encBool b).length = 1 := fun b => by cases b <;> rfl
   cases hl : lookupVerify e.verifyTable pk msg sig <;>
     simp only [SigState.verdict, hl] <;> split_ifs <;>
-    simp only [encList_cons, List.length_append, length_delimit, encSigVerifyTriple,
-      length_encProd, hbits, hb] <;>
-    omega
+    enc_len [encSigVerifyTriple]
 
 /-- A backdoor query lengthens `encSigState` by at most `12 * (sigBackPort.query b).length + 12`. -/
 theorem length_encSigState_fsigOnBackdoor_le (b : SigBackQ) (e : SigState) :
     (encSigState (fsigOnBackdoor b e).2).length ≤
       (encSigState e).length + 12 * (sigBackPort.query b).length + 12 := by
-  have hbits : ∀ w : List Bool, encBits w = w := fun _ => rfl
-  have hb : ∀ b : Bool, (encBool b).length = 1 := fun b => by cases b <;> rfl
   rcases b with _ | pk | _ | sig | _ | ok
   · exact (Nat.le_add_right _ _).trans (Nat.le_add_right _ _)
   · have hq : pk.length ≤ (sigBackPort.query (.deliverKeyGen pk)).length := Nat.le_add_right _ 2
     rw [length_encSigState, length_encSigState]
     simp only [fsigOnBackdoor]
-    split_ifs <;> (try simp only [encSilentOption_some, List.length_cons, hbits]) <;> omega
+    split_ifs <;> first | enc_len | omega
   · exact (Nat.le_add_right _ _).trans (Nat.le_add_right _ _)
   · have hq : sig.length ≤ (sigBackPort.query (.deliverSign sig)).length := Nat.le_add_right _ 4
     cases hp : e.pendingSign with
@@ -489,10 +404,7 @@ theorem length_encSigState_fsigOnBackdoor_le (b : SigBackQ) (e : SigState) :
     | some msg =>
       rw [length_encSigState, length_encSigState]
       simp only [fsigOnBackdoor, hp]
-      split_ifs <;>
-        simp only [hp, encSilentOption_some, encSilentOption_none, encList_cons, List.length_append,
-          length_delimit, length_encProd, List.length_cons, List.length_nil, hbits] <;>
-        omega
+      split_ifs <;> enc_len [hp]
   · exact (Nat.le_add_right _ _).trans (Nat.le_add_right _ _)
   · cases hp : e.pendingVerify with
     | none =>
@@ -501,16 +413,12 @@ theorem length_encSigState_fsigOnBackdoor_le (b : SigBackQ) (e : SigState) :
     | some t =>
       obtain ⟨pk, msg, sig⟩ := t
       have hv := length_verdict_table_le e pk msg sig ok
-      have hbv := hb (e.verdict pk msg sig ok).1
       rw [length_encSigState, length_encSigState]
-      simp only [fsigOnBackdoor, hp, encSilentOption_some, encSilentOption_none, List.length_cons,
-        List.length_nil, length_encProd, hbits]
-      omega
+      enc_len [fsigOnBackdoor, hp]
 
 /-- The encoded reply of `fsigOnBackdoor` is no longer than `encSigState e`. -/
 theorem length_reply_fsigOnBackdoor_le (b : SigBackQ) (e : SigState) :
     (sigBackPort.reply (fsigOnBackdoor b e).1).length ≤ (encSigState e).length := by
-  have hb : ∀ b : Bool, (encBool b).length = 1 := fun b => by cases b <;> rfl
   have hk : ∀ b : Bool, (sigBackPort.reply (.keyGenPending b)).length = (encBool b).length + 1 :=
     fun _ => rfl
   have hs : ∀ o : Option (List Bool),
@@ -523,7 +431,6 @@ theorem length_reply_fsigOnBackdoor_le (b : SigBackQ) (e : SigState) :
   have ha : (sigBackPort.reply .ack).length = 3 := rfl
   rw [length_encSigState]
   rcases b with _ | pk | _ | sig | _ | ok <;>
-    simp only [fsigOnBackdoor, hk, hs, hv, ha, hb] <;>
-    omega
+    enc_len [fsigOnBackdoor, hk, hs, hv, ha]
 
 end Cslib.Crypto.Protocols.UC

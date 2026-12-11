@@ -12,10 +12,11 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryPolynomial
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+public import CslibFrontier.Languages.Probabilistic.QueryCount
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Computability.PolyTime.BinaryField
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Word queries for affine labeling
@@ -95,6 +96,19 @@ def readAffineLabels {Op : Type} (channel : Op) (slots : List AffineLabelSlot)
   (slots.map fun slot => slot.address modulusTail point).mapM fun address =>
     List.take modulusTail.length <$> ProbOracleComp.query (channel, address)
 
+/-- Reading the affine labels makes one word query per slot. -/
+theorem isCostBounded_readAffineLabels {Op : Type} (coinCost : ℕ → ℕ) (queryCost : ℕ)
+    (channel : Op) (slots : List AffineLabelSlot) (modulusTail point : List Bool) :
+    OracleComp.IsCostBounded (Sum.elim coinCost (fun _ => queryCost))
+      (readAffineLabels channel slots modulusTail point) (slots.length * queryCost) := by
+  unfold readAffineLabels
+  have hlen : (slots.map fun slot => slot.address modulusTail point).length = slots.length :=
+    List.length_map _
+  rw [← hlen]
+  refine OracleComp.IsCostBounded.mapM fun address _ => ?_
+  simp only [OracleComp.isCostBounded_map_iff, ProbOracleComp.query]
+  exact OracleComp.IsCostBounded.query (Sum.inr (channel, address))
+
 /-- The reader charges for constructing the addresses, issuing every query, and reading each
 reply prefix. It runs in polynomial time on the supplied modulus, point and explicit slot list. -/
 theorem isOraclePPTOn_readAffineLabels {Op α : Type} [DecidableEq Op] [Finite Op]
@@ -105,12 +119,8 @@ theorem isOraclePPTOn_readAffineLabels {Op α : Type} [DecidableEq Op] [Finite O
     (hpoint : ComputableInPolyTime point input encBits) :
     IsOraclePPTOn input (encList encBits)
       (fun a => readAffineLabels channel (slots a) (modulusTail a) (point a)) := by
-  unfold readAffineLabels
-  have hin := fst input AffineLabelSlot.enc
-  have haddress := AffineLabelSlot.polyTime_address (snd input AffineLabelSlot.enc)
-    (hmodulus.comp hin) (hpoint.comp hin)
-  exact IsOraclePPTOn.mapM_query_take channel (mapWith haddress id' hslots)
-    (length_bits.comp hmodulus)
+  have _ := @AffineLabelSlot.polyTime_address
+  exact IsOraclePPTOn.mapM_query_take channel (by polytime) (by polytime)
 
 /-- Against fixed replies the reader returns the bounded reply words in slot order. -/
 theorem run_readAffineLabels {Op : Type} (channel : Op) (slots : List AffineLabelSlot)

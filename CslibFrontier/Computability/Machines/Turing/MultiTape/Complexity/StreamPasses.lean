@@ -175,11 +175,10 @@ theorem streamFold_const {α σ β : Type}
   refine ⟨d, (hsf.comp hwrap).mono (2 * (encS s₀).length + 3) (fun L => ?_) (fun L => ?_)⟩
   · change (encList encA L).length + ((encStreamInput encS encA (s₀, L)).length +
         (L.length + 1) * (lMax L + 1) ^ d) ≤ _
-    rw [encStreamInput, length_encProd, Nat.mul_add, Nat.mul_one]
     have hm := Nat.mul_le_mul_right
       ((encList encA L).length + (L.length + 1) * (lMax L + 1) ^ d)
       (by omega : 2 ≤ 2 * (encS s₀).length + 3)
-    dsimp only; omega
+    enc_len [encStreamInput, Nat.mul_add, Nat.mul_one] at hm ⊢
   · dsimp only [id_eq]
     exact (by omega : _ ≤ _ + 1).trans (Nat.le_mul_of_pos_left _ (by omega))
 
@@ -254,8 +253,7 @@ theorem streamFilterWith {π α : Type} {encP : π ↪ List Bool} {encA : α ↪
       have := le_listMax (f := fun a => (encA a).length) (List.getElem_mem hj); omega)
     (BigOLe.of_le fun q => length_encList_sublist encA (List.filter_sublist))
   refine ⟨max d 1, hsf.mono 3 (fun q => ?_) (fun q => ?_)⟩
-  · rw [length_encProd]
-    have hpow := Nat.mul_le_mul_left (q.2.length + 1) (Nat.pow_le_pow_right
+  · have hpow := Nat.mul_le_mul_left (q.2.length + 1) (Nat.pow_le_pow_right
       (by omega : 1 ≤ (encP q.1).length + listMax (fun a => (encA a).length) q.2 + 1)
       (le_max_left d 1))
     have hpar : (encP q.1).length ≤ (q.2.length + 1) *
@@ -263,7 +261,7 @@ theorem streamFilterWith {π α : Type} {encP : π ↪ List Bool} {encA : α ↪
       ((by omega : (encP q.1).length ≤ _ + 1).trans
         (Nat.le_self_pow (by omega : max d 1 ≠ 0) _)).trans
         (Nat.le_mul_of_pos_left _ (by omega : 0 < q.2.length + 1))
-    omega
+    enc_len
   · have hpow := Nat.pow_le_pow_right
       (by omega : 1 ≤ (encP q.1).length + listMax (fun a => (encA a).length) q.2 + 1)
       (le_max_left d 1)
@@ -324,7 +322,7 @@ theorem streamEvens {α : Type} (encA : α ↪ List Bool) :
     hnext hemit hg
     (lMax := fun L => listMax (fun a => (encA a).length) L)
     (B := fun L => (encList encA L).length) 1
-    (fun _ _ _ => by simp only [encBool_apply, List.length_singleton]; omega)
+    (fun _ _ _ => by enc_len)
     (fun L j hj => by
       have := le_listMax (f := fun a => (encA a).length) (List.getElem_mem hj); omega)
     (BigOLe.of_le fun L => length_encList_sublist encA (hsub L))
@@ -414,12 +412,10 @@ theorem streamPairAdjacentWith {π α β : Type}
     (lMax := M) (B := fun q => (q.2.length + 1) * (M q + 1) ^ d_out) 3
     (fun q j _ => by
       obtain ⟨h1, h2⟩ := streamState_pairAdj_mem q.1 q.2 j
-      dsimp only [encS, M]
-      rw [length_encProd, h1]
       rcases h2 with h2 | ⟨a, ha, h2⟩
-      · rw [h2]; simp [encSilentOption_none]; omega
-      · rw [h2, encSilentOption_some, List.length_cons]
-        have := le_listMax (f := fun a => (encA a).length) ha; omega)
+      · enc_len [encS, M, h1, h2]
+      · have := le_listMax (f := fun a => (encA a).length) ha
+        enc_len [encS, M, h1, h2])
     (fun q j hj => by
       have := le_listMax (f := fun a => (encA a).length) (List.getElem_mem hj)
       dsimp only [M]; omega)

@@ -12,6 +12,7 @@ import CslibFrontier.Logics.Propositional.CNF.PolyTimeWithInput
 import CslibFrontier.Computability.Circuit.Encoding.PolyTime
 import CslibFrontier.Computability.Complexity.CookLevin.PolyTime
 import CslibFrontier.Computability.Complexity.CookLevin.Encoding
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -175,28 +176,8 @@ theorem computableInPolyTime_certClauses
     ComputableInPolyTime
       (fun q : (List Bool × ℕ) × ℕ => certClauses cT dT cI a J q.1.1 q.1.2 q.2)
       (encProd (encProd encBits encUnary) encUnary) encCNF := by
-  let encQ := encProd (encProd encBits encUnary) encUnary
-  have hvar : ComputableInPolyTime (fun q : (List Bool × ℕ) × ℕ =>
-      q.1.2 * width cT dT cI a J q.1.1 + Nat.pair 1 q.2) encQ encNat :=
-    unary_to_binary.comp (by realize_ppt)
-  have hlive : ComputableInPolyTime (fun q : (List Bool × ℕ) × ℕ =>
-      J q.1.1 * width cT dT cI a J q.1.1 + (q.2 - (2 * q.1.1.length + 1 + J q.1.1)))
-      encQ encNat :=
-    unary_to_binary.comp (by realize_ppt)
-  have hbit : ComputableInPolyTime (fun q : (List Bool × ℕ) × ℕ =>
-      (delimit q.1.1 ++ unaryWord (J q.1.1) q.1.2).getD q.2 false) encQ encBool := by
-    have := ComputableInPolyTime.delimit
-    realize_ppt
-  have hc : ComputableInPolyTime (fun q : (List Bool × ℕ) × ℕ =>
-      decide (q.2 < 2 * q.1.1.length + 1 + J q.1.1)) encQ encBool := by
-    realize_ppt
-  have hthen : ComputableInPolyTime _ encQ encCNF :=
-    cons' (cons' (hvar.prod hbit) (const [])) (const [])
-  have helse : ComputableInPolyTime _ encQ encCNF :=
-    cons' (cons' (hvar.prod (const true)) (cons' (hlive.prod (const false)) (const [])))
-      (cons' (cons' (hvar.prod (const false)) (cons' (hlive.prod (const true)) (const [])))
-        (const []))
-  exact (ite_decide hc hthen helse).of_enc_eq fun _ => rfl
+  have _ := ComputableInPolyTime.delimit
+  polytime [certClauses]
 
 end PolyTime
 

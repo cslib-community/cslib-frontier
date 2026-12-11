@@ -11,6 +11,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.EvalPure
 public import CslibFrontier.Languages.Probabilistic.QueriesWith
 public import CslibFrontier.Languages.Probabilistic.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Sum
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Languages.Probabilistic.Traverse.FindM
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
@@ -459,29 +460,25 @@ private theorem hashCost_chain (g : ℕ → Y → P) (s n : ℕ) (pw : P) :
 
 private theorem isCostBounded_lookupCost_rainbowAttackStep (g : ℕ → Y → P) (τ : ℕ) (y : Y)
     (k : ℕ) :
-    OracleComp.IsCostBounded TableAttackSpec.lookupCost (rainbowAttackStep g τ y k) 1 := by
-  refine (?_ : OracleComp.IsCostBounded TableAttackSpec.lookupCost (rainbowAttackStep g τ y k)
-    (0 + (1 + (0 + (0 + 0))))).mono (by omega)
-  refine (lookupCost_liftLeft _).bind fun z =>
-    (((OracleComp.IsCostBounded.query (cost := fun _ : P => 1) z).liftRight
-      fun q => (TableAttackSpec.lookupCost_inr q).le).bind fun
-      | none => .pure none _
-      | some _ => (lookupCost_liftLeft _).bind fun _ => (lookupCost_liftLeft _).bind fun _ => ?_)
-  split_ifs <;> exact .pure _ 0
+    OracleComp.IsCostBounded TableAttackSpec.lookupCost (rainbowAttackStep g τ y k) 1 :=
+  (lookupCost_liftLeft _).bind_zero_left fun z =>
+    ((OracleComp.IsCostBounded.query (cost := fun _ : P => 1) z).liftRight
+      fun q => (TableAttackSpec.lookupCost_inr q).le).bind_zero_right fun
+      | none => .pure none 0
+      | some _ => (lookupCost_liftLeft _).bind_zero_left fun _ =>
+          (lookupCost_liftLeft _).bind_zero_left fun _ => by split_ifs <;> exact .pure _ 0
 
 private theorem isCostBounded_hashCost_rainbowAttackStep (g : ℕ → Y → P) {τ : ℕ} (y : Y) {k : ℕ}
     (hk : k < τ) :
     OracleComp.IsCostBounded TableAttackSpec.hashCost (rainbowAttackStep g τ y k) τ := by
-  refine (?_ : OracleComp.IsCostBounded TableAttackSpec.hashCost (rainbowAttackStep g τ y k)
-    (k + (0 + ((τ - 1 - k) + (1 + 0))))).mono (by omega)
   unfold rainbowAttackStep
-  refine (hashCost_chain g (τ - k) k _).bind fun z =>
-    ((OracleComp.IsCostBounded.liftRight_of_cost_inr_eq_zero
-      TableAttackSpec.hashCost_inr _).bind fun
+  refine ((hashCost_chain g (τ - k) k _).bind fun z =>
+    (OracleComp.IsCostBounded.liftRight_of_cost_inr_eq_zero
+      TableAttackSpec.hashCost_inr _).bind_zero_left fun
       | none => .pure none _
       | some pw₀ => (hashCost_chain g 0 (τ - 1 - k) pw₀).bind fun pw =>
-          (hashCost_query pw).bind fun _ => ?_)
-  split_ifs <;> exact .pure _ 0
+          (hashCost_query pw).bind_zero_right fun _ => by split_ifs <;> exact .pure _ 0).mono
+    (by omega)
 
 /-- **Pathwise lookup budget of rainbow `A₁`.** `rainbowAttack` makes at most `τ` table lookups on
 every path ([BonehShoup2023], Section 18.7, p. 746). -/
@@ -656,15 +653,15 @@ private theorem isCostBounded_lookupCost_hellmanLoop (g₀ : Y → P) (y : Y) (r
   induction rem generalizing z with
   | zero => exact .pure none 0
   | succ m ih =>
-    refine (?_ : OracleComp.IsCostBounded TableAttackSpec.lookupCost (hellmanLoop g₀ y (m + 1) z)
-      (1 + (0 + (0 + (0 + m))))).mono (by omega)
     conv_lhs => unfold hellmanLoop
-    refine ((OracleComp.IsCostBounded.query (cost := fun _ : P => 1) z).liftRight
+    refine (((OracleComp.IsCostBounded.query (cost := fun _ : P => 1) z).liftRight
       fun q => (TableAttackSpec.lookupCost_inr q).le).bind fun
-      | none => ((lookupCost_liftLeft _).bind fun yz => ih (g₀ yz)).mono (by omega)
-      | some _ => (lookupCost_liftLeft _).bind fun _ => (lookupCost_liftLeft _).bind fun _ => ?_
-    split_ifs
-    exacts [.pure _ _, (lookupCost_liftLeft _).bind fun yz => ih (g₀ yz)]
+      | none => (lookupCost_liftLeft _).bind_zero_left fun yz => ih (g₀ yz)
+      | some _ => (lookupCost_liftLeft _).bind_zero_left fun _ =>
+          (lookupCost_liftLeft _).bind_zero_left fun _ => by
+            split_ifs
+            exacts [.pure _ _, (lookupCost_liftLeft _).bind_zero_left fun yz => ih (g₀ yz)]).mono
+      (by omega)
 
 /-- **Pathwise lookup budget of Hellman's `A₁`.** `hellmanAttack` makes at most `τ` table lookups
 on every path ([BonehShoup2023], Section 18.7, p. 744). -/
@@ -679,16 +676,15 @@ private theorem isCostBounded_hashCost_hellmanLoop (g₀ : Y → P) (y : Y) (rem
   | zero => exact .pure none 0
   | succ m ih =>
     have hdiv : (m + 1) * (m + 1 + 3) = m * (m + 3) + 2 * (m + 2) := by ring
-    refine (?_ : OracleComp.IsCostBounded TableAttackSpec.hashCost (hellmanLoop g₀ y (m + 1) z)
-      (0 + (m + (1 + (1 + m * (m + 3) / 2))))).mono (by omega)
     conv_lhs => unfold hellmanLoop
-    refine (OracleComp.IsCostBounded.liftRight_of_cost_inr_eq_zero
-      TableAttackSpec.hashCost_inr _).bind fun
+    refine ((OracleComp.IsCostBounded.liftRight_of_cost_inr_eq_zero
+      TableAttackSpec.hashCost_inr _).bind_zero_left
+      (n := m + (1 + (1 + m * (m + 3) / 2))) fun
       | none => ((hashCost_query z).bind fun yz => ih (g₀ yz)).mono (by omega)
       | some pw₀ => (hashCost_chain (fun _ => g₀) 0 m pw₀).bind fun pw =>
-          (hashCost_query pw).bind fun _ => ?_
-    split_ifs
-    exacts [.pure _ _, (hashCost_query z).bind fun yz => ih (g₀ yz)]
+          (hashCost_query pw).bind fun _ => by
+            split_ifs
+            exacts [.pure _ _, (hashCost_query z).bind fun yz => ih (g₀ yz)]).mono (by omega)
 
 /-- **Pathwise hash budget of Hellman's `A₁`.** Across arbitrary answers (even if every lookup hits
 and fails verification, spending `m + 2` hash queries at remaining depth `m + 1`), `hellmanAttack`

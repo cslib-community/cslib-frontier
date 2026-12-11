@@ -28,7 +28,7 @@ open Cslib.TreeEval.Ary.Packed
 
 /-- Metadata plus a constant number of bank-width allocations pays every initializer state. -/
 @[expose] noncomputable def space (k : ℕ) (metadata : Metadata) : ℕ :=
-  let (_, (_, _, alphabet, p)) := metadata
+  let (_, _, alphabet, p) := metadata.parameters
   16 * ((encMetadata metadata).length + 1) +
     16 * bankCells k metadata * ((encNat p).length + (encNat alphabet).length + 1)
 
@@ -46,7 +46,7 @@ theorem prefixState_encoding_le (k : ℕ) (metadata : Metadata) (j : ℕ)
   have hpower := Nat.size_pow_le alphabet (min j ((k * 3 + 1) * r))
   have hmul := Nat.mul_le_mul_right alphabet.size
     ((Nat.min_le_left j ((k * 3 + 1) * r)).trans hj)
-  simp only [prefixState, encState, length_encProd, space, bankCells,
+  simp only [prefixState, encState_apply, encStateFields, length_encProd, space, bankCells,
     length_encNat_eq_size]
   simp only [length_encNat_eq_size] at hcursor hbank
   nlinarith
@@ -54,7 +54,7 @@ theorem prefixState_encoding_le (k : ℕ) (metadata : Metadata) (j : ℕ)
 /-- Every physical clock obeys one explicit state bound: the machine halts at the last allocation
 clock and stays put afterwards. -/
 theorem length_runFrom_le (k : ℕ) (metadata : Metadata) (w : List Bool) (j : ℕ) :
-    (encState ((machine k).runFrom w (metadata, 0, [], 1) j)).length ≤ space k metadata := by
+    (encState ((machine k).runFrom w ⟨metadata, 0, [], 1⟩ j)).length ≤ space k metadata := by
   by_cases hj : j ≤ bankCells k metadata
   · rw [runFrom_prefix k metadata w j hj]
     exact prefixState_encoding_le k metadata j hj
@@ -65,21 +65,22 @@ theorem length_runFrom_le (k : ℕ) (metadata : Metadata) (w : List Bool) (j : �
   rw [QueryMachine.runFrom_add]
   dsimp only [bankCells]
   rw [hfix (halted_complete k args m r alphabet p w),
-    runFrom_prefix k (args, m, r, alphabet, p) w ((k * 3 + 1 + 1) * r) le_rfl]
+    runFrom_prefix k ⟨args, m, r, alphabet, p⟩ w ((k * 3 + 1 + 1) * r) le_rfl]
   exact prefixState_encoding_le _ _ _ le_rfl
 
 /-- In particular, the runtime-selected initialization has a bound at every clock. -/
-theorem length_runFrom_prepare_le (k s : ℕ) (args : Args) (w : List Bool) (j : ℕ) :
+theorem length_runFrom_prepare_le (k s : ℕ) (args : ScheduleSearch.StartArgs) (w : List Bool)
+    (j : ℕ) :
     (encState ((machine k).runFrom w (prepare k s args) j)).length ≤
-      space k ((prepare k s args).1) :=
-  length_runFrom_le k ((prepare k s args).1) w j
+      space k (prepare k s args).metadata :=
+  length_runFrom_le k (prepare k s args).metadata w j
 
 /-- Selected initialization uses linear value-width storage, apart from its retained metadata. -/
 theorem space_prepare_le (k s N b σ q : ℕ) :
     let d := k * 3 + 1
     let B := Encoding.width k s b
-    space k ((prepare k s (N, b, σ, q)).1) ≤
-      16 * ((encMetadata ((prepare k s (N, b, σ, q)).1)).length + 1) +
+    space k (prepare k s ⟨N, b, σ, q⟩).metadata ≤
+      16 * ((encMetadata (prepare k s ⟨N, b, σ, q⟩).metadata).length + 1) +
         192 * (d + 1) * (2 * B + d.size) := by
   intro d B
   have htotal := Nat.mul_le_mul_left (16 * (d + 1))

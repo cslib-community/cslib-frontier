@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Algebra.Order.SemiringSpectrum.State
 public import Mathlib.Topology.Instances.NNReal.Lemmas
 import CslibFrontier.Foundations.Algebra.Order.SemiringSpectrum.Catalyst
 import CslibFrontier.Foundations.Algebra.Order.SemiringSpectrum.Character
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.Archimedean.Basic
 import Mathlib.RingTheory.Congruence.Defs
 import Mathlib.Topology.Order.Compact
@@ -303,12 +304,9 @@ private theorem exists_separating_pair {S : Type*} [CommSemiring S] (f : S →+*
   let x := (U.card : S) + 1 + ∑ a ∈ U, 2 * (p a : S) * (n : S) * a
   let y := ∑ a ∈ U, (((n : S) * a) ^ 2 + (p a : S) ^ 2)
   have price (g : S →+* ℝ≥0) : (g y : ℝ) - g x = E g - (U.card + 1) := by
-    simp only [x, y, E, map_add, map_sum, map_one, map_mul, map_natCast, map_pow, map_ofNat,
+    sum_ring [x, y, E, map_add, map_sum, map_one, map_mul, map_natCast, map_pow, map_ofNat,
       NNReal.coe_add, NNReal.coe_sum, NNReal.coe_one, NNReal.coe_mul, NNReal.coe_natCast,
       NNReal.coe_pow, NNReal.coe_ofNat]
-    rw [sub_add_eq_sub_sub_swap, ← Finset.sum_sub_distrib]
-    congr 1
-    exact Finset.sum_congr rfl fun a _ => by ring
   refine ⟨x, y, NNReal.coe_lt_coe.mp (by linarith [price f]), fun g hg => ?_⟩
   have large : (n : ℝ) ^ 2 * ε ≤ 2 * E g + 2 * E f := by
     refine (mul_le_mul_of_nonneg_left hg (sq_nonneg _)).trans ?_

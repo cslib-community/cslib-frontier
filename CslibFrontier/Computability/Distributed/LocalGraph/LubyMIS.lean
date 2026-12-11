@@ -20,8 +20,9 @@ import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.Product.Event
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.SuppCases
-import Mathlib.Tactic.Linarith
 
 /-!
 # Luby's Randomized Maximal Independent Set Protocols in the `LOCAL` Model
@@ -411,9 +412,7 @@ theorem markProb_le_one (s : LubyMIS.State V) (v : V) : markProb G s v ≤ 1 := 
   dsimp only
   split_ifs with hv hd
   · exact le_rfl
-  · have hd1 : (1 : ℚ) ≤ (LubyMIS.liveGraph G s.live).degree v := by
-      exact_mod_cast Nat.pos_of_ne_zero hd
-    exact div_le_one_of_le₀ (by linarith) (by positivity)
+  · exact div_le_one_of_le₀ (by cast_linarith [Nat.pos_of_ne_zero hd]) (by positivity)
   · exact zero_le_one
 
 /-- Sample independent degree-weighted Bernoulli marks across all vertices via
@@ -750,37 +749,13 @@ theorem eval_localCoinLubyMIS (uid : V → ℕ) (k : ℕ) :
 `m : V → Bool`. -/
 theorem invariant_coinStep {s : LubyMIS.State V} (hs : LubyMIS.Invariant G s) {uid : V → ℕ}
     (huid : Function.Injective uid) (m : V → Bool) :
-    LubyMIS.Invariant G (coinStep G s uid m) := by
-  refine ⟨?_, ?_, ?_⟩
-  · intro u hu v hv huv hadj
-    rw [mem_coe, coinStep_chosen, mem_union] at hu hv
-    rcases hu with hu | hu <;> rcases hv with hv | hv
-    · exact hs.isIndepSet hu hv huv hadj
-    · exact (hs.disjoint v ((mem_coinJoiners G).1 hv).1 u hu).1 hadj
-    · exact (hs.disjoint u ((mem_coinJoiners G).1 hu).1 v hv).1 hadj.symm
-    · obtain ⟨hul, hum, hup⟩ := (mem_coinJoiners G).1 hu
-      obtain ⟨hvl, hvm, hvp⟩ := (mem_coinJoiners G).1 hv
-      rcases higherPriority_total G huid huv with hp | hp
-      · exact Bool.false_ne_true ((hup v hvl hadj hp).symm.trans hvm)
-      · exact Bool.false_ne_true ((hvp u hul hadj.symm hp).symm.trans hum)
-  · intro v hv u hu
-    rw [mem_coinStep_live] at hv
-    rw [coinStep_chosen, mem_union] at hu
-    rcases hu with hu | hu
-    · exact hs.disjoint v hv.1 u hu
-    · exact ⟨hv.2.2 u hu, fun huv => hv.2.1 (huv ▸ hu)⟩
-  · intro v hv
-    rw [mem_coinStep_live] at hv
-    simp only [not_and, not_forall, not_not] at hv
-    rw [coinStep_chosen, mem_union]
-    by_cases hL : v ∈ s.live
-    · by_cases hJ : v ∈ coinJoiners G s uid m
-      · exact Or.inl (Or.inr hJ)
-      · obtain ⟨u, hu, hadj⟩ := hv hL hJ
-        exact Or.inr ⟨u, mem_union_right _ hu, hadj⟩
-    · rcases hs.dominated v hL with hv' | ⟨u, hu, hadj⟩
-      · exact Or.inl (Or.inl hv')
-      · exact Or.inr ⟨u, mem_union_left _ hu, hadj⟩
+    LubyMIS.Invariant G (coinStep G s uid m) :=
+  hs.of_joiners G (fun _ hv => ((mem_coinJoiners G).1 hv).1) fun u hu v hv huv hadj => by
+    obtain ⟨hul, hum, hup⟩ := (mem_coinJoiners G).1 hu
+    obtain ⟨hvl, hvm, hvp⟩ := (mem_coinJoiners G).1 hv
+    rcases higherPriority_total G huid huv with hp | hp
+    · exact Bool.false_ne_true ((hup v hvl hadj hp).symm.trans hvm)
+    · exact Bool.false_ne_true ((hvp u hul hadj.symm hp).symm.trans hum)
 
 /-- Every reachable state of `coinRun` satisfies `LubyMIS.Invariant G`. -/
 theorem invariant_of_mem_support_coinRun {uid : V → ℕ} (huid : Function.Injective uid)
@@ -877,11 +852,9 @@ theorem inv_two_mul_card_le_prob_live_lt {s : LubyMIS.State V} (hs : s.live.None
     exact PMF.toOuterMeasure_toReal_mono _ fun m hm => hshrink m hm
   refine le_trans ?_ hmono
   rw [eval_sampleMarks, PMF.toOuterMeasure_pi_eq, toReal_eval_markCoin_true]
-  have hcard_one : (1 : ℝ) ≤ Fintype.card V := by
-    exact_mod_cast Fintype.card_pos_iff.2 ⟨v⟩
   by_cases hd0 : (LubyMIS.liveGraph G s.live).degree v = 0
   · simp only [markProb, hv_live, hd0, ↓reduceIte, Rat.cast_one]
-    exact div_le_one_of_le₀ (by linarith) (by positivity)
+    exact div_le_one_of_le₀ (by cast_linarith [Fintype.card_pos_iff.2 ⟨v⟩]) (by positivity)
   · rw [← toReal_eval_markCoin_true, toReal_eval_markCoin_true_of_degree_ne_zero G hv_live hd0]
     exact one_div_two_mul_le_of_le (Nat.pos_of_ne_zero hd0)
       ((LubyMIS.liveGraph G s.live).degree_lt_card_verts v).le
@@ -959,18 +932,15 @@ private theorem bonferroni_toReal {α : Type} [Finite α] (μ : _root_.PMF α) (
   classical
   let _ := Fintype.ofFinite α
   simp only [PMF.toOuterMeasure_toReal_eq_sum_ite]
-  have hswap1 : (∑ u ∈ S, ∑ a : α, (μ a).toReal * if a ∈ E u then (1 : ℝ) else 0) =
-      ∑ a : α, (μ a).toReal * ∑ u ∈ S, if a ∈ E u then (1 : ℝ) else 0 := by
-    rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun _ _ => (Finset.mul_sum _ _ _).symm
-  have hswap2 : (∑ q ∈ S.offDiag, ∑ a : α,
-        (μ a).toReal * if a ∈ E q.1 ∩ E q.2 then (1 : ℝ) else 0) =
-      ∑ a : α, (μ a).toReal * ∑ q ∈ S.offDiag, if a ∈ E q.1 ∩ E q.2 then (1 : ℝ) else 0 := by
-    rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun _ _ => (Finset.mul_sum _ _ _).symm
-  rw [hswap1, hswap2, ← Finset.sum_sub_distrib]
+  have hrew :
+      (∑ u ∈ S, ∑ a : α, (μ a).toReal * if a ∈ E u then (1 : ℝ) else 0) -
+        (∑ q ∈ S.offDiag, ∑ a : α, (μ a).toReal * if a ∈ E q.1 ∩ E q.2 then (1 : ℝ) else 0) =
+      ∑ a : α, (μ a).toReal *
+        ((∑ u ∈ S, if a ∈ E u then (1 : ℝ) else 0) -
+          ∑ q ∈ S.offDiag, if a ∈ E q.1 ∩ E q.2 then (1 : ℝ) else 0) := by
+    sum_ring
+  rw [hrew]
   refine Finset.sum_le_sum fun a _ => ?_
-  rw [← mul_sub]
   refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
   set T := S.filter (a ∈ E ·)
   have h1 : (∑ u ∈ S, if a ∈ E u then (1 : ℝ) else 0) = T.card := by simp [T]
@@ -991,8 +961,7 @@ private theorem bonferroni_toReal {α : Type} [Finite α] (μ : _root_.PMF α) (
     simp [hTe, hno]
   · obtain ⟨huS, huE⟩ := Finset.mem_filter.1 hu₀
     rw [ite_eq_left (Set.mem_iUnion₂.2 ⟨u₀, huS, huE⟩)]
-    have hk1 : (1 : ℝ) ≤ T.card := by exact_mod_cast Finset.card_pos.2 ⟨u₀, hu₀⟩
-    nlinarith [sq_nonneg ((T.card : ℝ) - 1)]
+    cast_nlinarith [Finset.card_pos.2 ⟨u₀, hu₀⟩, sq_nonneg ((T.card : ℝ) - 1)]
 
 omit [Fintype V] [DecidableEq V] in
 private theorem exists_subset_sum_mem_Icc {N : Finset V} {wt : V → ℝ}
@@ -1054,9 +1023,8 @@ theorem one_div_36_le_prob_removed_of_isGoodVertex {s : LubyMIS.State V} {uid : 
             {m | v ∉ (coinStep G s uid m).live}).toReal :=
       PMF.toOuterMeasure_toReal_mono _ fun m hm hvl =>
         ((mem_coinStep_live G).1 hvl).2.2 w hm hadj_vw.symm
-    have h18 : (1 / 8 : ℝ) ≤ (1 : ℝ) / (4 * H.degree w) := by
-      have hdw_r : (H.degree w : ℝ) ≤ 2 := by exact_mod_cast hdw2
-      exact one_div_le_one_div_of_le (by positivity) (by linarith)
+    have h18 : (1 / 8 : ℝ) ≤ (1 : ℝ) / (4 * H.degree w) :=
+      one_div_le_one_div_of_le (by positivity) (by cast_linarith [hdw2])
     dsimp only [H] at h18
     linarith
   · push Not at hlow_deg
@@ -1066,9 +1034,8 @@ theorem one_div_36_le_prob_removed_of_isGoodVertex {s : LubyMIS.State V} {uid : 
     have hwt6 : ∀ w ∈ H.neighborFinset v, wt w ≤ 1 / 6 := by
       intro w hw
       have hd3 : 3 ≤ H.degree w := hlow_deg w hw
-      have hd3_r : (3 : ℝ) ≤ H.degree w := by exact_mod_cast hd3
       dsimp only [wt]
-      exact one_div_le_one_div_of_le (by norm_num) (by linarith)
+      exact one_div_le_one_div_of_le (by norm_num) (by cast_linarith [hd3])
     obtain ⟨S, hSN, hS_low, hS_high⟩ := exists_subset_sum_mem_Icc hwt0 hwt6 hgood
     let E : V → Set (V → Bool) := fun u => {m | u ∈ coinJoiners G s uid m}
     have hbonf := bonferroni_toReal (ProbComp.eval (sampleMarks G s)) S E
@@ -1228,12 +1195,10 @@ private theorem two_mul_inNbrs_le_outNbrs_of_not_good {s : LubyMIS.State V} {uid
             Finset.sum_le_sum hterm
         _ ≤ ∑ w ∈ H.neighborFinset v, (1 : ℝ) / (2 * H.degree w) :=
             Finset.sum_le_sum_of_subset_of_nonneg hsub fun _ _ _ => by positivity
-    have hgt_r : (H.degree v : ℝ) < 3 * (inNbrs G s uid s.live v).card := by exact_mod_cast hgt
-    have hdv_pos_r : (0 : ℝ) < H.degree v := by exact_mod_cast hd_pos
     have h16 : (1 / 6 : ℝ) ≤
         ((inNbrs G s uid s.live v).card : ℝ) * ((1 : ℝ) / (2 * H.degree v)) := by
-      rw [mul_one_div, le_div_iff₀ (by positivity)]
-      linarith
+      rw [mul_one_div, le_div_iff₀ (by cast_linarith [hd_pos])]
+      cast_linarith [hgt]
     dsimp only [H] at hsum_ge h16
     linarith
 
@@ -1311,19 +1276,16 @@ theorem seventyTwo_mul_expect_liveEdges_coinPhase_le {uid : V → ℕ}
                   ((inNbrs G s uid s.live v).card : ℝ) else 0 :=
             Finset.sum_le_sum fun m _ =>
               mul_le_mul_of_nonneg_left (hpt m) ENNReal.toReal_nonneg
-        _ = ∑ v : V, ∑ m : V → Bool, (ProbComp.eval (sampleMarks G s) m).toReal *
-              (if v ∈ (coinStep G s uid m).live then
-                ((inNbrs G s uid s.live v).card : ℝ) else 0) := by
-            simp_rw [Finset.mul_sum]
-            exact Finset.sum_comm
         _ = ∑ v : V, ((inNbrs G s uid s.live v).card : ℝ) *
               ((ProbComp.eval (sampleMarks G s)).toOuterMeasure
                 {m | v ∈ (coinStep G s uid m).live}).toReal := by
-            refine Finset.sum_congr rfl fun v _ => ?_
-            rw [PMF.toOuterMeasure_toReal_eq_sum_ite, Finset.mul_sum]
-            refine Finset.sum_congr rfl fun m _ => ?_
-            by_cases hm_in : v ∈ (coinStep G s uid m).live <;>
-              simp [hm_in, mul_comm]
+            have hite (v : V) (m : V → Bool) :
+                (if v ∈ (coinStep G s uid m).live then
+                  ((inNbrs G s uid s.live v).card : ℝ) else 0) =
+                  ((inNbrs G s uid s.live v).card : ℝ) *
+                    if v ∈ (coinStep G s uid m).live then (1 : ℝ) else 0 := by
+              split_ifs <;> ring
+            sum_ring [hite, PMF.toOuterMeasure_toReal_eq_sum_ite, Set.mem_ofPred_eq]
     refine hstep1.trans ?_
     -- Split `V` into `goodSet` (survival `≤ 35 / 36`) and `badSet` (survival `≤ 1`).
     set goodSet := univ.filter (isGoodVertex G s)
@@ -1369,11 +1331,7 @@ theorem seventyTwo_mul_expect_liveEdges_coinPhase_le {uid : V → ℕ}
         (fun v => (inNbrs G s uid s.live v).card)
       simpa only [goodSet, badSet, sum_card_inNbrs_eq_liveEdges G s huid s] using
         congrArg (Nat.cast (R := ℝ)) h
-    have hhalf_good :
-        (LubyMIS.liveEdges G s : ℝ) ≤
-          2 * ∑ v ∈ goodSet, ((inNbrs G s uid s.live v).card : ℝ) := by
-      exact_mod_cast liveEdges_le_two_mul_sum_good_inNbrs G (s := s) huid
-    linarith
+    cast_linarith [liveEdges_le_two_mul_sum_good_inNbrs G (s := s) huid]
   -- Transfer the finite expectation inequality from `ℝ` to `ℝ≥0∞`.
   rw [eval_coinPhase, PMF.tsum_map_mul, tsum_fintype]
   ennreal_to_real

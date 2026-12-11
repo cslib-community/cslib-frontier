@@ -4,7 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Anthropic, PBC, Erik Demaine
 -/
 
-import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Flat
+import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Encoding
 -- Compiled `Code.eval` runs below use the fast interpreter.
 import CslibFrontier.Computability.WordRAM.Structured.FastEval
 
@@ -55,6 +55,7 @@ example : observe false 8 0 2 (fun _ => -3) = some (([-3], true), 31) := by
   some (List.replicate 10 0, true)
 
 open Cslib.Algorithms.MatrixMultiplication.Schonhage
+open Cslib.Algorithms.MatrixMultiplication.Schonhage.DigitCodes
 
 private def signedLeft (u : LeftStr 2) : ℤ :=
   if u 0 = .x 0 then -2 else if u 1 = .p 1 0 then 3 else 1

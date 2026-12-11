@@ -48,18 +48,13 @@ namespace Cslib.OracleComp
 
 variable {ι : Type} {spec : OracleSpec ι} {α : Type}
 
-private theorem isMonadHom_evalPure (h : (q : ι) → spec q) :
-    IsMonadHom (OracleComp spec) Id
-      (fun {γ} => interpret (m := Id) (fun q => pure (h q)) (α := γ)) :=
-  PFunctor.FreeM.isMonadHom_liftM (P := ⟨ι, spec⟩) (m := Id) fun q => pure (h q)
-
 /-- Against a deterministic oracle, `findSomeM?` is `findSome?` on the steps' values: the search
 returns the first `some` value produced. -/
 @[simp]
 theorem evalPure_findSomeM? (h : (q : ι) → spec q) {β : Type}
     (f : α → OracleComp spec (Option β)) (xs : List α) :
     evalPure h (xs.findSomeM? f) = xs.findSome? fun x => evalPure h (f x) := by
-  unfold evalPure
+  change Id.run (evalPure h _) = _
   rw [(isMonadHom_evalPure h).map_listFindSomeM?, List.idRun_findSomeM?]
   rfl
 
@@ -68,7 +63,7 @@ the first element whose test evaluates to `true`. -/
 @[simp]
 theorem evalPure_findM? (h : (q : ι) → spec q) (test : α → OracleComp spec Bool) (xs : List α) :
     evalPure h (xs.findM? test) = xs.find? fun x => evalPure h (test x) := by
-  unfold evalPure
+  change Id.run (evalPure h _) = _
   rw [(isMonadHom_evalPure h).map_listFindM?, List.idRun_findM?]
   rfl
 
