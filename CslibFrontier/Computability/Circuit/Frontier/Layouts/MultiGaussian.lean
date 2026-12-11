@@ -153,7 +153,8 @@ theorem exists_width_le_of_unitRows [Fintype V] [Fintype E] (G : Multigraph V E)
     lrat_tauto
   have hEdgeCross (t : ℝ) (e : E) : P.real (cEvent t e) ≤ arccos (ρ e) / π := by
     refine (measureReal_mem_uIoc_le ((hunit (G.src e)).trans (hunit (G.tgt e)).symm) t).trans ?_
-    rw [InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one (hunit _) (hunit _)]
+    rw [Cslib.ForMathlib.InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one
+      (hunit _) (hunit _)]
     exact div_le_div_of_nonneg_right (arccos_le_arccos (hcorr e)) pi_pos.le
   have htop : -T + M * δ = T := by rw [hδ]; field_simp; ring
   exact G.exists_width_le_of_vertexScore hdeg (score ω) hδpos M (a := -T) (B := B)

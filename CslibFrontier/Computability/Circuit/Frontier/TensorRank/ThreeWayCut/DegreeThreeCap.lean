@@ -102,7 +102,8 @@ private theorem measureReal_rayCross_le {Q : Multigraph W F} (hloop : Q.Loopless
       _ = (Measure.pi fun _ : W => gaussianReal 0 1).real U :=
           hmp_n.measureReal_preimage hUm.nullMeasurableSet
       _ ≤ arccos ⟪edgeVector Q q R e₁, edgeVector Q q R e₂⟫ / π := by
-          rw [← InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one (hunit e₁) (hunit e₂)]
+          rw [← Cslib.ForMathlib.InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one
+            (hunit e₁) (hunit e₂)]
           exact measureReal_mem_uIoc_le ((hunit e₁).trans (hunit e₂).symm) 0
   rw [le_div_iff₀ (by positivity)]
   linarith [(le_div_iff₀ pi_pos).mp h2A]

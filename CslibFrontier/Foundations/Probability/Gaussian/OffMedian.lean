@@ -157,7 +157,7 @@ theorem measureReal_stdGaussian_mem_uIoc_le_exp_mul_angle
   set θ := arccos ρ
   have hθ0 : 0 ≤ θ := arccos_nonneg ρ
   have hθπ : θ ≤ π := arccos_le_pi ρ
-  rw [InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hu hv]
+  rw [Cslib.ForMathlib.InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hu hv]
   have hcosθ : cos θ = ρ := cos_arccos hρ_bounds.1 hρ_bounds.2
   have hsinθ : sin θ = √(1 - ρ ^ 2) := sin_arccos ρ
   let S : Set (ℝ × ℝ) := {p | t ∈ Ι p.1 p.2}

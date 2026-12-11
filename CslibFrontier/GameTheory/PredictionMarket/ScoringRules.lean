@@ -354,7 +354,8 @@ theorem isProperOn_savageScoringRule_of_convexOn {P : Set (Ω → ℝ)} (hP : P 
     (hd : ∀ p ∈ P, HasFDerivWithinAt G (dotCLM (g p)) P p) :
     (savageScoringRule G g).IsProperOn P :=
   (savageScoringRule_isProperOn_iff hP).2 fun p hp _ hq => by
-    simpa only [dotCLM_apply] using hG.add_le_of_hasFDerivWithinAt hp hq (hd p hp)
+    simpa only [dotCLM_apply] using
+      Cslib.ForMathlib.ConvexOn.add_le_of_hasFDerivWithinAt hG hp hq (hd p hp)
 
 /-- Differentiable sufficient condition for strict propriety: if `G` is strictly convex on
 `P ⊆ probSimplex Ω` and has Fréchet derivative `dotCLM (g p)` within `P` at every `p ∈ P`, then

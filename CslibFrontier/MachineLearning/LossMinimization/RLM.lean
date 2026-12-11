@@ -187,7 +187,8 @@ theorem IsRLM.mul_norm_sub_sq_le {ℓ : E → Z → ℝ} {R : E → ℝ} {K : Se
   -- growth.
   have hstrong (T : Fin m → Z) : StrongConvexOn K σ fun w => empiricalRisk ℓ T w + R w := by
     simpa only [Pi.add_def, add_comm] using
-      hR.add_convexOn (convexOn_empiricalRisk hR.1 fun j => hconv (T j))
+      Cslib.ForMathlib.StrongConvexOn.add_convexOn hR
+        (convexOn_empiricalRisk hR.1 fun j => hconv (T j))
   have h₁ := (hstrong S).add_le_of_isMinOn hu (hA.isMinOn S) hv
   have h₂ := (hstrong (Function.update S i z')).add_le_of_isMinOn hv (hA.isMinOn _) hu
   rw [norm_sub_rev, empiricalRisk_update, empiricalRisk_update, sub_div, sub_div] at h₂

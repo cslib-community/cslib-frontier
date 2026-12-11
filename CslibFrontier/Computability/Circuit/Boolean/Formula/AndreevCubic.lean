@@ -237,7 +237,8 @@ private theorem andreev_restriction_log_bounds {b m : ℕ} (hb64 : 64 ≤ b) {N 
     nlinarith [Real.log_two_lt_one, Real.log_nonneg hL1]
   have h1p_le_2b : 1 / p ≤ (2 : ℝ) ^ b := by
     have hlog_ge1 : 1 ≤ Real.log (2 * (b : ℝ)) :=
-      (Real.one_lt_log_of_three_le (by exact_mod_cast (by omega : 3 ≤ 2 * b))).le
+      (Cslib.ForMathlib.Real.one_lt_log_of_three_le
+        (by exact_mod_cast (by omega : 3 ≤ 2 * b))).le
     calc
       1 / p = (m : ℝ) / Real.log (2 * (b : ℝ)) := by simp [hp, one_div]
       _ ≤ (m : ℝ) := div_le_self (Nat.cast_nonneg _) hlog_ge1

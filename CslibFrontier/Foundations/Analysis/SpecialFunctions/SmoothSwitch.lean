@@ -30,8 +30,8 @@ these properties serves. Every positive power of `Real.smoothTransition` is agai
 differentiable, since `exp (-1/x) ^ p = exp (-1/(x/p))`, and it is constant outside `[0, 1]`. Hence
 every positive power is Lipschitz (`Real.smoothTransition.exists_lipschitzWith_rpow`).
 The complement is the reflection
-`1 - smoothTransition x = smoothTransition (1 - x)` (`Real.smoothTransition.one_sub`), so its powers
-are Lipschitz too.
+`1 - smoothTransition x = smoothTransition (1 - x)`
+(`Cslib.ForMathlib.Real.smoothTransition.one_sub`), so its powers are Lipschitz too.
 
 ## Main definitions
 
@@ -39,7 +39,8 @@ are Lipschitz too.
 
 ## Main results
 
-* `Real.smoothTransition.one_sub`: the complement of the transition is its reflection.
+* `Cslib.ForMathlib.Real.smoothTransition.one_sub`: the complement of the transition is its
+  reflection.
 * `Real.smoothTransition.exists_lipschitzWith_rpow`,
   `Real.smoothTransition.exists_lipschitzWith_one_sub_rpow`: positive powers of the transition
   and of its complement are Lipschitz.
@@ -58,7 +59,9 @@ public section
 
 open Set
 
-namespace Real.smoothTransition
+namespace Cslib.ForMathlib.Real.smoothTransition
+
+open _root_.Real _root_.Real.smoothTransition
 
 /-- The complement of the smooth transition is its reflection at `1/2`. -/
 theorem one_sub (x : ℝ) : 1 - smoothTransition x = smoothTransition (1 - x) := by
@@ -66,6 +69,10 @@ theorem one_sub (x : ℝ) : 1 - smoothTransition x = smoothTransition (1 - x) :=
   simp only [smoothTransition, sub_sub_cancel]
   rw [add_comm (expNegInvGlue (1 - x)), eq_div_iff hD.ne', sub_mul, div_mul_cancel₀ _ hD.ne']
   ring
+
+end Cslib.ForMathlib.Real.smoothTransition
+
+namespace Real.smoothTransition
 
 /-- A positive power of `expNegInvGlue` is a rescaling of it. -/
 private theorem expNegInvGlue_rpow {p : ℝ} (hp : 0 < p) (x : ℝ) :
@@ -117,7 +124,7 @@ theorem exists_lipschitzWith_one_sub_rpow {p : ℝ} (hp : 0 < p) :
     ∃ K, LipschitzWith K fun x => (1 - smoothTransition x) ^ p := by
   obtain ⟨K, hK⟩ := exists_lipschitzWith_rpow hp
   refine ⟨K, LipschitzWith.of_dist_le_mul fun x y => ?_⟩
-  simp only [one_sub]
+  simp only [Cslib.ForMathlib.Real.smoothTransition.one_sub]
   simpa only [dist_sub_left] using hK.dist_le_mul (1 - x) (1 - y)
 
 end smoothTransition

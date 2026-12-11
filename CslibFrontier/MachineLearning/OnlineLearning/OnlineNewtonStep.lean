@@ -179,7 +179,8 @@ theorem IsExpConcaveOn.quadratic_lower_bound {E : Type*} [NormedAddCommGroup E]
     simpa only [Function.comp_def] using
       (Real.hasDerivAt_exp (-(2 * β) * f x)).comp_hasFDerivWithinAt x
         (hg.hasFDerivWithinAt.const_mul (-(2 * β)))
-  have htan := hneg_conv.add_le_of_hasFDerivWithinAt hx hy hfd_exp.neg
+  have htan :=
+    Cslib.ForMathlib.ConvexOn.add_le_of_hasFDerivWithinAt hneg_conv hx hy hfd_exp.neg
   simp only [neg_apply, smul_apply, InnerProductSpace.toDual_apply_apply, smul_eq_mul] at htan
   have hdiv : Real.exp (-(2 * β) * (f y - f x)) ≤ 1 - 2 * β * ⟪g, y - x⟫ := by
     have heq : Real.exp (-(2 * β) * (f y - f x)) =

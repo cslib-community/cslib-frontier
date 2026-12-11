@@ -139,7 +139,7 @@ private theorem inner_nonneg_of_two_caps {F : Type*} [NormedAddCommGroup F] [Inn
     linarith [(abs_le.mp hb).2]
   have hang_le {a b : F} (ha : ‖a‖ = 1) (hb : ‖b‖ = 1) (hab : 9 / 10 ≤ ⟪a, b⟫) :
       InnerProductGeometry.angle a b ≤ 1 / 2 := by
-    rw [InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one ha hb]
+    rw [Cslib.ForMathlib.InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one ha hb]
     exact (arccos_le_arccos (hcos_half.trans hab)).trans_eq
       (arccos_cos (by norm_num) (by linarith [pi_gt_three]))
   have h1 := hang_le hy₁ hu hy₁u
@@ -265,12 +265,12 @@ private theorem two_cap_six_angle_bound {F : Type*} [NormedAddCommGroup F] [Inne
       arccos ⟪z₁, z₂⟫ ≤ arccos (624 / 745) - (⟪z₁, z₂⟫ - 624 / 745) / (407 / 745) :=
     arccos_le_tangent (hmem_opp hz₁ hz₂ hc₁ hc₂) (by norm_num) (by norm_num) (by norm_num)
       (by norm_num)
-  rw [InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hya hyb,
-    InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hyc hyd,
-    InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hya hyc,
-    InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hya hyd,
-    InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hyb hyc,
-    InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hyb hyd]
+  rw [Cslib.ForMathlib.InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hya hyb,
+    Cslib.ForMathlib.InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hyc hyd,
+    Cslib.ForMathlib.InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hya hyc,
+    Cslib.ForMathlib.InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hya hyd,
+    Cslib.ForMathlib.InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hyb hyc,
+    Cslib.ForMathlib.InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hyb hyd]
   have h_ab := ht_same hya hyb hu hc_a hc_b
   have h_cd := ht_same hyc hyd hv hc_c hc_d
   have h_ac := ht_opp hya hyc hc_a hc_c

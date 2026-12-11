@@ -215,7 +215,8 @@ theorem tvDist_gaussian_shift_quotient_le (s : ℝ) (hs : 0 < s) (c : E) {F : Se
   rw [hshift, ← hU]
   have _ : IsProbabilityMeasure (Measure.map q ν₀) :=
     ⟨by rw [Measure.map_apply hq MeasurableSet.univ, Set.preimage_univ, measure_univ]⟩
-  exact (tvDist_map_le (Measure.map q ν₀) U (measurable_const_add (q c))).trans
+  exact (Cslib.ForMathlib.MeasureTheory.tvDist_map_le (Measure.map q ν₀) U
+    (measurable_const_add (q c))).trans
     (tvDist_gaussian_quotient_le L s hs hF)
 
 /-- Every positive full-L1 error is achieved by all sufficiently large positive Gaussian widths. -/

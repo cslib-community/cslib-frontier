@@ -276,7 +276,7 @@ theorem IsEisenbergKKT.mem_demandSet [Fintype G] [DecidableEq G] {M : FisherMark
   have hei : 0 < M.budget i := hbudget i
   rw [FisherMarket.mem_demandSet, Market.mem_demandSet]
   refine ⟨⟨hkkt.pos_alloc.1.1 i, hexp.le⟩, fun y hy => ?_⟩
-  have htan := (hconc i).neg.add_le_of_hasFDerivWithinAt
+  have htan := Cslib.ForMathlib.ConvexOn.add_le_of_hasFDerivWithinAt (hconc i).neg
     (hkkt.pos_alloc.1.1 i) hy.1 (hkkt.hasFDeriv i).neg
   simp only [Pi.neg_apply, neg_apply] at htan
   have hdiff_le : M.utility i y - M.utility i (x i) ≤ L i (y - x i) := by linarith

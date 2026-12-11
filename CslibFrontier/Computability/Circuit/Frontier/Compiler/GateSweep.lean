@@ -373,10 +373,13 @@ private theorem eventually_signalWidth_err_le {U : Type u} [Finite U] [Nontrivia
     ((eventually_ge_atTop 1).and (eventually_const_le_mul ((r + 1 : ℝ) * (L₀ + 1)) hη)).exists
   have hlogV := isLittleO_log_affine (α := L₀) (β := 2) hL₀ (by norm_num)
   refine ⟨M, hM1, ?_⟩
-  filter_upwards [(hlogK.const_mul_left (3 + a)).eventually_le_mul hη,
-    (hlogV.const_mul_left (4 + 1 / Real.log 2)).eventually_le_mul hη,
-    (isLittleO_sqrt_natCast.const_mul_left
-      ((r + 1 : ℝ) * √(((M * R : ℕ) : ℝ) * (L₀ + 1)))).eventually_le_mul hη,
+  filter_upwards [
+    Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_le_mul (hlogK.const_mul_left (3 + a)) hη,
+    Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_le_mul
+      (hlogV.const_mul_left (4 + 1 / Real.log 2)) hη,
+    Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_le_mul
+      (isLittleO_sqrt_natCast.const_mul_left
+        ((r + 1 : ℝ) * √(((M * R : ℕ) : ℝ) * (L₀ + 1)))) hη,
     eventually_ge_atTop 1, eventually_const_le_mul C_const hη] with n hnK hnlogV hn_sqrt hn1 hnC
   refine ⟨hn1, hnK, hnC, fun c hs_L₀ => ?_⟩
   have hn0 : (0 : ℝ) ≤ n := Nat.cast_nonneg n
@@ -445,7 +448,9 @@ private theorem eventually_not_decides_of_signalWidth_supply {U : Type u}
   have hb0 : 0 < b := one_pos.trans hb
   have hdef := isLittleO_sub_logb_ncard hSK.isLittleO_deficit
   filter_upwards [hsupply, hSK.eventually_rectangleFree, eventually_card_mul_sq_le_ncard hSK,
-    hdef.eventually_le_mul (show 0 < δ / (2 * b) by positivity), eventually_ge_atTop 1] with
+    Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_le_mul hdef
+      (show 0 < δ / (2 * b) by positivity),
+    eventually_ge_atTop 1] with
     n hsup hfree hbig hndef hn1 σ I Acc c hfan hdec hPc
   obtain ⟨_, hunread⟩ :=
     logb_ncard_le_signalWidth I Acc c hr hfan hdec hfree hbig (Finite.equivFin (Compiler.Node c))
@@ -643,7 +648,8 @@ private theorem eventually_agreement_le_of_signalWidth_supply {U : Type u}
   let K' : ℕ → ℕ := fun n => max (K n) 2
   have hlogK' := isLittleO_logb_max_two hK q
   have hsmall : ∀ᶠ n : ℕ in atTop, 1 + 2 * Real.logb q (K' n) ≤ (1 - 1 / 2) * n :=
-    ((isLittleO_const_id_atTop 1).natCast_atTop.add (hlogK'.const_mul_left 2)).eventually_le_mul
+    Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_le_mul
+      ((isLittleO_const_id_atTop 1).natCast_atTop.add (hlogK'.const_mul_left 2))
       (by norm_num : (0 : ℝ) < 1 - 1 / 2)
   filter_upwards [hbias, hsmall, hsupply] with n hbiasn hsmalln hsup σ I Acc c hfan hPc
   have hK2 : 2 ≤ K' n := le_max_right _ _
@@ -881,7 +887,9 @@ theorem eventually_four_div_lt_innerSize_of_nondeterministicDecides {r : ℕ} (h
     (by positivity) hη (hSK.isLittleO_log.logb (Nat.card U))
   have hdef := isLittleO_sub_logb_ncard hSK.isLittleO_deficit
   filter_upwards [hSK.eventually_rectangleFree, eventually_card_mul_sq_le_ncard hSK,
-    hdef.eventually_le_mul (show 0 < δ / (2 * 4) by positivity), herr] with
+    Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_le_mul hdef
+      (show 0 < δ / (2 * 4) by positivity),
+    herr] with
     n hfree hbig hndef ⟨hn1, hK_err, hconst_err, hcerr⟩ k σ I Acc c hfan hndec
   by_contra! hsize
   classical

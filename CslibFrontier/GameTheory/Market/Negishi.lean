@@ -665,7 +665,7 @@ theorem IsNegishiKKT.isCompetitiveEquilibrium_of_expenditure_eq_income [Fintype 
     fun g => E.excessDemand_eq x g ▸ sub_nonpos.2 (hkkt.feas.2 g), hkkt.supply_slackness⟩
   rw [E.mem_demandSet, Market.mem_demandSet]
   refine ⟨⟨hkkt.feas.1 i, (hbal i).le⟩, fun b hb => ?_⟩
-  have htan := (hconc i).neg.add_le_of_hasFDerivWithinAt
+  have htan := Cslib.ForMathlib.ConvexOn.add_le_of_hasFDerivWithinAt (hconc i).neg
     (hkkt.feas.1 i) hb.1 (hkkt.hasFDeriv i).neg
   simp only [Pi.neg_apply, neg_apply] at htan
   have hL_sum : L i (b - x i) = ∑ g : G, L i (Pi.single g 1) * (b g - x i g) := by

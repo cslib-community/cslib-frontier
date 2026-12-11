@@ -80,12 +80,12 @@ private theorem e0_u45_inner : ⟪e0, u45⟫ = √2 / 2 := by
     Matrix.cons_val_one, RCLike.inner_apply, conj_trivial, mul_zero, add_zero, mul_one]
 
 private theorem angle_e0_e1 : InnerProductGeometry.angle e0 e1 = π / 2 := by
-  rw [InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one e0_norm e1_norm, e0_e1_inner,
-    Real.arccos_zero]
+  rw [Cslib.ForMathlib.InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one e0_norm e1_norm,
+    e0_e1_inner, Real.arccos_zero]
 
 private theorem angle_e0_u45 : InnerProductGeometry.angle e0 u45 = π / 4 := by
-  rw [InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one e0_norm u45_norm, e0_u45_inner,
-    ← Real.cos_pi_div_four, Real.arccos_cos (by positivity) (by linarith [pi_pos])]
+  rw [Cslib.ForMathlib.InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one e0_norm u45_norm,
+    e0_u45_inner, ← Real.cos_pi_div_four, Real.arccos_cos (by positivity) (by linarith [pi_pos])]
 
 end BasisHelpers
 

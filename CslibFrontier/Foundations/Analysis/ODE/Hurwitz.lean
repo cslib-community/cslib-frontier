@@ -300,7 +300,7 @@ theorem IsHurwitz.isExponentiallyStable {A : Matrix n n ℝ} (hA : A.IsHurwitz) 
   have hc : Continuous (toEuclideanCLM (n := n) (𝕜 := ℝ)) :=
     (toEuclideanCLM (n := n) (𝕜 := ℝ)).toAlgEquiv.toLinearEquiv.toLinearMap
       |>.continuous_of_finiteDimensional
-  simpa [Function.comp_def, ← map_smul, ← toEuclideanCLM_exp] using
+  simpa [Function.comp_def, ← map_smul, ← Cslib.ForMathlib.Matrix.toEuclideanCLM_exp] using
     (hc.tendsto 0).comp hA.tendsto_exp_smul
 
 /-- **A decay rate bounds the spectrum.** If every trajectory of `ẋ = A x` on `[0, ∞)` satisfies

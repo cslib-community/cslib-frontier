@@ -31,8 +31,8 @@ These are the forms of convexity and strong convexity assumed by online convex o
 
 ## Main results
 
-* `ConvexOn.add_le_of_hasFDerivWithinAt`: the tangent-hyperplane inequality on a real normed
-  space, for a derivative within `K` (so boundary points of `K` are allowed);
+* `Cslib.ForMathlib.ConvexOn.add_le_of_hasFDerivWithinAt`: the tangent-hyperplane inequality on a
+  real normed space, for a derivative within `K` (so boundary points of `K` are allowed);
   `ConvexOn.add_le_of_hasFDerivAt` is the special case of a full derivative, and
   `StrictConvexOn.add_lt_of_hasFDerivWithinAt` / `StrictConvexOn.add_lt_of_hasFDerivAt` are the
   strict inequalities for strictly convex functions.
@@ -68,9 +68,11 @@ section Normed
 
 variable {F : Type*} [NormedAddCommGroup F] [NormedSpace ℝ F] {K : Set F} {f : F → ℝ}
 
+namespace Cslib.ForMathlib.ConvexOn
+
 /-- A convex function lies above its tangent hyperplane at any point where it is differentiable
 within its domain: `f x + f' (y - x) ≤ f y` for `x y ∈ K`. -/
-theorem ConvexOn.add_le_of_hasFDerivWithinAt (hf : ConvexOn ℝ K f) {x y : F} {f' : F →L[ℝ] ℝ}
+theorem add_le_of_hasFDerivWithinAt (hf : ConvexOn ℝ K f) {x y : F} {f' : F →L[ℝ] ℝ}
     (hx : x ∈ K) (hy : y ∈ K) (hd : HasFDerivWithinAt f f' K x) :
     f x + f' (y - x) ≤ f y := by
   set φ : ℝ → F := fun s => x + s • (y - x) with hφ
@@ -95,19 +97,22 @@ theorem ConvexOn.add_le_of_hasFDerivWithinAt (hf : ConvexOn ℝ K f) {x y : F} {
     add_sub_cancel, sub_zero, div_one] at h
   linarith
 
+end Cslib.ForMathlib.ConvexOn
+
 /-- A convex function lies above its tangent hyperplane at any point of differentiability:
 `f x + f' (y - x) ≤ f y` for `x y ∈ K`. -/
 theorem ConvexOn.add_le_of_hasFDerivAt (hf : ConvexOn ℝ K f) {x y : F} {f' : F →L[ℝ] ℝ}
     (hx : x ∈ K) (hy : y ∈ K) (hd : HasFDerivAt f f' x) :
     f x + f' (y - x) ≤ f y :=
-  hf.add_le_of_hasFDerivWithinAt hx hy hd.hasFDerivWithinAt
+  Cslib.ForMathlib.ConvexOn.add_le_of_hasFDerivWithinAt hf hx hy hd.hasFDerivWithinAt
 
 /-- A concave function on `ℝ` lies below its tangent line at any point where it is differentiable
 within its domain: `f y ≤ f x + d * (y - x)` for `x y ∈ K`. -/
 theorem ConcaveOn.le_add_mul_of_hasDerivWithinAt {K : Set ℝ} {f : ℝ → ℝ} {x y d : ℝ}
     (hf : ConcaveOn ℝ K f) (hx : x ∈ K) (hy : y ∈ K) (hd : HasDerivWithinAt f d K x) :
     f y ≤ f x + d * (y - x) := by
-  have h := hf.neg.add_le_of_hasFDerivWithinAt hx hy hd.neg.hasFDerivWithinAt
+  have h :=
+    Cslib.ForMathlib.ConvexOn.add_le_of_hasFDerivWithinAt hf.neg hx hy hd.neg.hasFDerivWithinAt
   simp only [Pi.neg_apply, ContinuousLinearMap.toSpanSingleton_apply, smul_eq_mul] at h
   linarith
 
@@ -140,7 +145,7 @@ theorem StrictConvexOn.add_lt_of_hasFDerivWithinAt (hf : StrictConvexOn ℝ K f)
     simpa only [smul_eq_mul] using
       hf.2 hx hy hxy.symm (by norm_num : (0 : ℝ) < 1 / 2) (by norm_num : (0 : ℝ) < 1 / 2)
         (by norm_num)
-  have hsub := hf.convexOn.add_le_of_hasFDerivWithinAt hx hm hd
+  have hsub := Cslib.ForMathlib.ConvexOn.add_le_of_hasFDerivWithinAt hf.convexOn hx hm hd
   have hdiff : m - x = (1 / 2 : ℝ) • (y - x) := by
     simp only [m]
     module
@@ -197,7 +202,7 @@ theorem ConvexOn.add_inner_le_of_hasGradientWithinAt (hf : ConvexOn ℝ K f) {x 
     (hx : x ∈ K) (hy : y ∈ K) (hg : HasGradientWithinAt f g K x) :
     f x + ⟪g, y - x⟫ ≤ f y := by
   simpa only [InnerProductSpace.toDual_apply_apply] using
-    hf.add_le_of_hasFDerivWithinAt hx hy hg.hasFDerivWithinAt
+    Cslib.ForMathlib.ConvexOn.add_le_of_hasFDerivWithinAt hf hx hy hg.hasFDerivWithinAt
 
 /-- The gradient of a convex function is a subgradient relative to its domain:
 `f x + ⟪g, y - x⟫ ≤ f y` for `x y ∈ K`. -/
@@ -238,7 +243,8 @@ theorem StrongConvexOn.add_inner_add_le_of_hasGradientWithinAt {m : ℝ}
     f x + ⟪g, y - x⟫ + m / 2 * ‖y - x‖ ^ 2 ≤ f y := by
   have hd := hg.hasFDerivWithinAt.sub
     ((hasStrictFDerivAt_norm_sq x).hasFDerivAt.hasFDerivWithinAt.const_mul (m / 2))
-  have h := (strongConvexOn_iff_convex.mp hf).add_le_of_hasFDerivWithinAt hx hy hd
+  have h := Cslib.ForMathlib.ConvexOn.add_le_of_hasFDerivWithinAt
+    (strongConvexOn_iff_convex.mp hf) hx hy hd
   simp only [sub_apply, smul_apply, InnerProductSpace.toDual_apply_apply, innerSL_apply_apply,
     smul_eq_mul, nsmul_eq_mul, Nat.cast_ofNat] at h
   rw [norm_sub_sq_real]

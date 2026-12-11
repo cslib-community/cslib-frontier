@@ -32,9 +32,9 @@ linearly independent lattice vectors of norm at most `r` bound `λ_k(L)` by `r`
 
 Minkowski's first theorem bounds `λ₁` by the covolume. In any finite-dimensional normed space,
 if the closed ball of radius `r` has measure at least `2ⁿ` times the covolume, then `L` has a
-nonzero vector of norm at most `r` (`ZLattice.exists_ne_zero_mem_norm_le`); this specializes
-Mathlib's `MeasureTheory.exists_ne_zero_mem_lattice_of_measure_mul_two_pow_le_measure`. For a
-full-rank lattice in `ℝⁿ` with the supremum norm this gives `λ₁(L) ≤ det(L)^{1/n}`
+nonzero vector of norm at most `r` (`Cslib.ForMathlib.ZLattice.exists_ne_zero_mem_norm_le`); this
+specializes Mathlib's `MeasureTheory.exists_ne_zero_mem_lattice_of_measure_mul_two_pow_le_measure`.
+For a full-rank lattice in `ℝⁿ` with the supremum norm this gives `λ₁(L) ≤ det(L)^{1/n}`
 (`ZLattice.minimum_le_covolume_rpow`), and in `EuclideanSpace ℝ (Fin n)` it gives the bound
 `λ₁(L) ≤ √n · det(L)^{1/n}` ([MicciancioGoldwasser2002], Chapter 1)
 (`ZLattice.minimum_le_sqrt_mul_covolume_rpow`).
@@ -51,7 +51,8 @@ full-rank lattice in `ℝⁿ` with the supremum norm this gives `λ₁(L) ≤ de
 * `ZLattice.successiveMinimum_mono`: `λ_j(L) ≤ λ_k(L)` for `j ≤ k ≤ n`.
 * `ZLattice.exists_linearIndependent_norm_le_successiveMinimum`: a full-rank discrete lattice has
   `k` linearly independent vectors of norm at most `λ_k(L)`.
-* `ZLattice.exists_ne_zero_mem_norm_le`: Minkowski's first theorem for closed balls.
+* `Cslib.ForMathlib.ZLattice.exists_ne_zero_mem_norm_le`: Minkowski's first theorem for closed
+  balls.
 * `ZLattice.minimum_le_sqrt_mul_covolume_rpow`: `λ₁(L) ≤ √n · det(L)^{1/n}` in the Euclidean
   norm.
 
@@ -248,7 +249,11 @@ theorem minimum_le_successiveMinimum (L : Submodule ℤ E) [DiscreteTopology L] 
 
 end SuccessiveMinimum
 
-section Minkowski
+end ZLattice
+
+open ZLattice
+
+namespace Cslib.ForMathlib.ZLattice
 
 variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] [FiniteDimensional ℝ E]
   [MeasurableSpace E] [BorelSpace E]
@@ -271,12 +276,18 @@ theorem exists_ne_zero_mem_norm_le [Nontrivial E] (L : Submodule ℤ E) [Discret
     (isCompact_closedBall 0 r) (hμF ▸ h)
   exact ⟨v, hv, by simpa using hv0, by simpa using hvr⟩
 
+end Cslib.ForMathlib.ZLattice
+
+namespace ZLattice
+
+section Minkowski
+
 /-- Minkowski's bound in the supremum norm: a full-rank lattice in `ℝⁿ`, `n ≥ 1`, has a nonzero
 vector of supremum norm at most `det(L)^{1/n}`. -/
 theorem exists_ne_zero_mem_norm_le_covolume_rpow {ι : Type*} [Fintype ι] [Nonempty ι]
     (L : Submodule ℤ (ι → ℝ)) [DiscreteTopology L] [IsZLattice ℝ L] :
     ∃ v ∈ L, v ≠ 0 ∧ ‖v‖ ≤ covolume L ^ ((Fintype.card ι : ℝ)⁻¹) := by
-  refine exists_ne_zero_mem_norm_le L volume (le_of_eq ?_)
+  refine Cslib.ForMathlib.ZLattice.exists_ne_zero_mem_norm_le L volume (le_of_eq ?_)
   have hc := (covolume_pos L volume).le
   have hn : Fintype.card ι ≠ 0 := Fintype.card_ne_zero
   rw [Real.volume_pi_closedBall _ (Real.rpow_nonneg hc _), mul_pow,

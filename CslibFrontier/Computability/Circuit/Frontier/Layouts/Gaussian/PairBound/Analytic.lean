@@ -532,7 +532,8 @@ private theorem starStraddleCost_le_sheppard {u : Fin 3 → E} (hu : ∀ i, ‖u
     integral_indicator_one (hDm 0 2), integral_indicator_one (hDm 1 2)] at hint
   have hsh (i j : Fin 3) : μ.real (D i j) ≤ arccos ⟪u i, u j⟫ / π :=
     (measureReal_stdGaussian_mem_uIoc_le_angle ((hu i).trans (hu j).symm) t).trans_eq (by
-      rw [InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one (hu i) (hu j)])
+      rw [Cslib.ForMathlib.InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one
+        (hu i) (hu j)])
   have hdiv : arccos ⟪u 0, u 1⟫ / π + arccos ⟪u 0, u 2⟫ / π + arccos ⟪u 1, u 2⟫ / π =
       2 * ((arccos ⟪u 0, u 1⟫ + arccos ⟪u 0, u 2⟫ + arccos ⟪u 1, u 2⟫) / (2 * π)) := by ring
   change 2 * starStraddleCost u t ≤ _ at hint
