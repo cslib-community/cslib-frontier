@@ -134,4 +134,53 @@ private theorem not_qsdhHard_const (P : PairingGroupFamily) (d : P.G₀.Desc) :
   simp only [succProbability_qsdhGame_guessGen] at hneg
   exact not_negligible_const (inv_ne_zero (Nat.cast_ne_zero.mpr (P.G₀.prime_order d).ne_zero)) hneg
 
+/-! ### External-module exposure witnesses (`#14373`, `#14392`) -/
+
+private example (β : ℕ) (msgs : List ℕ) : polyProd 0 β msgs = [] :=
+  polyProd_zero β msgs
+
+private example (q β : ℕ) (msgs : List ℕ) : ∀ a ∈ polyProd q β msgs, a < q :=
+  fun _ ha => mem_polyProd_lt ha
+
+private example :
+    polyProd 2 1 [0, 1] =
+      PrimeOrderGroupFamily.polyMulLinear 2 1 (PrimeOrderGroupFamily.polyMulLinear 2 0 [1]) := rfl
+
+private example (m : ℕ) (cs : List ℕ) : polyDivLinear 0 m cs = ([], 0) :=
+  polyDivLinear_zero m cs
+
+private example : polyDivLinear 2 1 [0, 1, 1] = ([0, 1, 0], 0) := rfl
+
+private example (q m : ℕ) (cs : List ℕ) : ∀ a ∈ (polyDivLinear q m cs).1, a < q :=
+  fun _ ha => mem_polyDivLinear_quot_lt ha
+
+private example (P : PairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
+    {pk : PublicKey P} {sk : SecretKey P}
+    (hkeys : (pk, sk) ∈ (ProbComp.eval (weakKeyGen P n d)).support) :
+    pk.desc = d ∧ 1 ≤ sk.αNat ∧ sk.αNat < P.G₀.order d := by
+  obtain ⟨hpkd, -, hα1, hαlt, -, -⟩ := mem_support_weakKeyGen P n d hkeys
+  exact ⟨hpkd, hα1, hαlt⟩
+
+private example (P : DecodablePairingGroupFamily) (pk : PublicKey P.toPairingGroupFamily)
+    (m : ℕ) (σWord : List Bool) (hbad : P.isElem₀ (pk.desc, pk.g₀Word) = false) :
+    weakVerifyWord P pk m σWord = false := by
+  simp [weakVerifyWord, hbad]
+
+private example (P : PairingGroupFamily) (sk : SecretKey P) (m : ℕ) :
+    weakSignWord P sk m =
+      let q := P.G₀.order sk.desc
+      let denom := (sk.xNat + m) % q
+      if denom = 0 then P.G₀.encode sk.desc 0
+      else
+        let inv := BinaryGcd.modInv denom q
+        P.G₀.smul (sk.desc, (inv * sk.αNat) % q,
+          P.G₀.encode sk.desc (P.G₀.generator sk.desc)) := rfl
+
+private example (P : PairingGroupFamily) (deg : ℕ → ℕ) (A : WeakForger P) (n : ℕ)
+    (inp : QSDHInput P) (msgs : List ℕ) (st : A.State)
+    (hcommit : A.commit n inp.desc = pure (msgs, st)) (hlt : deg n < msgs.length) :
+    ProbComp.eval (qsdhAdversary P deg A n inp) = PMF.pure (0, []) := by
+  simp only [qsdhAdversary, hcommit, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, hlt,
+    ↓reduceIte]
+
 end CslibFrontierTests.Crypto.BonehBoyenSigSecurity
