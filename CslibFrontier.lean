@@ -262,6 +262,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.GhostKerne
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.IteratedArithmetic
 public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.CleanDiff
 public import CslibFrontier.Logics.Propositional.CSP.PrimitivePositive.ExpansionSymbols
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.GramLeverage
 public import CslibFrontier.Logics.Propositional.Resolution.SymRes
 public import CslibFrontier.Computability.Complexity.Classes.Toda.Isolation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Palindrome
@@ -2711,6 +2712,7 @@ public import CslibFrontier.Foundations.Data.Code.OddCircuitAsymptotic
 public import CslibFrontier.Foundations.Analysis.LaplaceTransform.Uniqueness
 public import CslibFrontier.Computability.Kolmogorov.MultiTape
 public import CslibFrontier.Computability.Streaming.MomentLowerBound
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosDefCalculus
 public import CslibFrontier.Crypto.Primitives.Garbling.OutputSimulatable
 public import CslibFrontier.Crypto.Computational.DiffieHellman.Static
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.DoubleStar
