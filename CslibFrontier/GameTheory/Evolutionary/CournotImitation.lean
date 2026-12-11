@@ -15,6 +15,7 @@ public import Mathlib.Order.Monotone.Basic
 import CslibFrontier.Foundations.Data.Finset.Update
 import CslibFrontier.Probability.IID.Fintype
 import CslibFrontier.Probability.PMF.Coin
+import CslibFrontier.Probability.PMF.ToReal
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -47,19 +48,22 @@ Cournot oligopoly, rather than the symmetric Cournot–Nash equilibrium.
 
 3. **Unperturbed imitate-the-best dynamics with inertia (`unperturbedChain`):**
    In each period, each firm independently keeps its current output with inertia probability
-   `inertia ∈ (0, 1)` and otherwise imitates a uniformly chosen profit-maximizing firm (`bestFirms`).
+   `inertia ∈ (0, 1)` and otherwise imitates a uniformly chosen profit-maximizing firm
+   (`bestFirms`).
    * The absorbing states are precisely the monomorphic profiles (`unperturbedChain_eq_pure_iff`).
-   * Every state reaches a monomorphic profile in one step (`exists_unperturbed_step_to_monomorphic`),
-     so the minimal nonempty closed sets are precisely the monomorphic singletons
-     (`isMinimalClosed_unperturbedChain_iff`).
+   * Every state reaches a monomorphic profile in one step
+     (`exists_unperturbed_step_to_monomorphic`), so the minimal nonempty closed sets are precisely
+     the monomorphic singletons (`isMinimalClosed_unperturbedChain_iff`).
 
-4. **Perturbed imitation and stochastic stability (`perturbedChain`, `vegaRedondo_stochasticallyStable`):**
+4. **Perturbed imitation and stochastic stability
+   (`perturbedChain`, `vegaRedondo_isStochasticallyStable_iff`):**
    With independent per-firm mutation probability `ε ∈ (0, 1)` (uniform experimentation over `Γ`),
    `perturbedChain` is a regular perturbation of `unperturbedChain` with resistance equal to the
    number of mutating firms `mutCount` (`isRegularPerturbation_perturbedChain`).
    Because `coradius ≤ 1` and `2 ≤ radius` around the monomorphic Walrasian profile
    `(q^W, …, q^W)` (`coradius_monomorphic_le_one`, `two_le_radius_monomorphic`), Ellison's
-   Radius–Coradius Theorem (`Cslib.Probability.MarkovChain.isStochasticallyStable_iff_eq_of_coradius_lt_radius`)
+   Radius–Coradius Theorem
+   (`Cslib.Probability.MarkovChain.isStochasticallyStable_iff_eq_of_coradius_lt_radius`)
    yields **Vega-Redondo's Theorem**: `(q^W, …, q^W)` is the unique stochastically stable state,
    carrying limiting stationary mass `1` as `ε → 0⁺`.
 
@@ -105,7 +109,7 @@ public section
 
 namespace Cslib.GameTheory
 
-open Finset Filter Cslib.Probability Cslib.Probability.MarkovChain
+open Finset Filter Cslib.Probability.MarkovChain Cslib.Probability.PMF
 open scoped ENNReal Topology unitInterval
 
 /-- A symmetric `n`-firm Cournot oligopoly (`n ≥ 2`) on a finite nonnegative output grid `grid`,
@@ -296,14 +300,14 @@ theorem profit_lt_walrasian_of_two_output (G : CournotOligopoly) {qW : ℝ}
   classical
   let SW : Finset (Fin G.numFirms) := Finset.univ.filter fun i => (s i : ℝ) = qW
   let k : ℕ := SW.card
-  have hk_le : k ≤ G.numFirms := by
-    simpa [k] using (Finset.card_filter_le (Finset.univ : Finset (Fin G.numFirms)) _)
+  have hk_le : k ≤ G.numFirms :=
+    (Finset.card_filter_le (Finset.univ : Finset (Fin G.numFirms)) _).trans_eq (by simp)
   have hj_not_mem : j₀ ∉ SW := by simp [SW, hj₀, hqne]
   have hSW_lt : k < G.numFirms := by
     have hss : SW ⊂ Finset.univ := Finset.ssubset_univ_iff.2 fun h => by
       have : j₀ ∈ SW := h ▸ Finset.mem_univ j₀
       exact hj_not_mem this
-    simpa [k] using Finset.card_lt_card hss
+    exact (Finset.card_lt_card hss).trans_eq (by simp)
   have hnk_pos : (0 : ℝ) < (G.numFirms - k : ℕ) := by
     exact_mod_cast Nat.sub_pos_of_lt hSW_lt
   have htotal : G.totalOutput s = (k : ℝ) * qW + ((G.numFirms - k : ℕ) : ℝ) * q := by
@@ -357,7 +361,8 @@ theorem profit_lt_walrasian_of_two_output (G : CournotOligopoly) {qW : ℝ}
     ring
   linarith
 
-/-- Existence form of `profit_lt_walrasian_of_two_output` for `k ∈ {1, …, n - 1}` Walrasian firms. -/
+/-- Existence form of `profit_lt_walrasian_of_two_output` for `k ∈ {1, …, n - 1}` Walrasian
+firms. -/
 theorem exists_profit_lt_walrasian_of_card (G : CournotOligopoly) {qW : ℝ}
     (hW : G.IsWalrasianOutput qW) {s : G.State} {q : ℝ} (hq : q ∈ G.grid) (hqne : q ≠ qW)
     (htwo : ∀ i : Fin G.numFirms, (s i : ℝ) = qW ∨ (s i : ℝ) = q)
@@ -435,16 +440,16 @@ theorem imitateStep_apply_ne_zero_iff (G : CournotOligopoly) (inertia : ℝ) (h0
       rw [← PMF.bind_pure_comp, PMF.mem_support_bind_iff] at hbq
       obtain ⟨j, hj, hjq⟩ := hbq
       rw [mem_support_uniformOfFinset_iff] at hj
-      exact ⟨j, hj, (PMF.mem_support_pure_iff _ _).1 hjq |>.symm⟩
+      exact ⟨j, hj, ((PMF.mem_support_pure_iff _ _).1 hjq).symm⟩
     · left
       exact (PMF.mem_support_pure_iff _ _).1 hbq
   · rintro (rfl | ⟨j, hj, rfl⟩)
     · refine ⟨true, ?_, (PMF.mem_support_pure_iff _ _).2 rfl⟩
-      rw [PMF.mem_support_iff, coin_apply]
-      simpa using ENNReal.ofReal_pos.2 h0
+      simp only [PMF.mem_support_iff, coin_apply, ↓reduceIte]
+      exact (ENNReal.ofReal_pos.2 h0).ne'
     · refine ⟨false, ?_, ?_⟩
-      · rw [PMF.mem_support_iff, coin_apply]
-        simpa using ENNReal.ofReal_pos.2 (sub_pos.2 h1)
+      · simp only [PMF.mem_support_iff, coin_apply, Bool.false_eq_true, ↓reduceIte]
+        exact (ENNReal.ofReal_pos.2 (sub_pos.2 h1)).ne'
       · rw [← PMF.bind_pure_comp, PMF.mem_support_bind_iff]
         exact ⟨j, (mem_support_uniformOfFinset_iff _ _).2 hj,
           (PMF.mem_support_pure_iff _ _).2 rfl⟩
@@ -455,7 +460,8 @@ theorem unperturbedChain_apply_ne_zero_iff (G : CournotOligopoly) (inertia : ℝ
       ∀ i : Fin G.numFirms, s' i = s i ∨ ∃ j ∈ G.bestFirms s, s j = s' i := by
   change piFintype (G.imitateStep inertia h0 h1 s) s' ≠ 0 ↔ _
   rw [piFintype_apply, Finset.prod_ne_zero_iff]
-  refine ⟨fun h i => (G.imitateStep_apply_ne_zero_iff inertia h0 h1 s i (s' i)).1 (h i (Finset.mem_univ i)),
+  refine ⟨fun h i => (G.imitateStep_apply_ne_zero_iff inertia h0 h1 s i (s' i)).1
+      (h i (Finset.mem_univ i)),
     fun h i _ => (G.imitateStep_apply_ne_zero_iff inertia h0 h1 s i (s' i)).2 (h i)⟩
 
 theorem unperturbedChain_monomorphic_eq_pure (G : CournotOligopoly) (inertia : ℝ) (h0 : 0 < inertia)
@@ -471,9 +477,10 @@ theorem unperturbedChain_monomorphic_eq_pure (G : CournotOligopoly) (inertia : �
       change ((uniformOfFinset _ _).bind fun _ => PMF.pure q) x = PMF.pure q x
       rw [PMF.bind_const]
     rw [hmap]
-    simp only [monomorphic, PMF.bind_const]
+    simp only [monomorphic, ite_self, PMF.bind_const]
   ext s'
-  change piFintype (G.imitateStep inertia h0 h1 (G.monomorphic q)) s' = PMF.pure (G.monomorphic q) s'
+  change piFintype (G.imitateStep inertia h0 h1 (G.monomorphic q)) s' =
+    PMF.pure (G.monomorphic q) s'
   rw [piFintype_apply]
   by_cases hs : s' = G.monomorphic q
   · subst hs
@@ -622,7 +629,8 @@ theorem exists_unique_isStationary_perturbedChain (G : CournotOligopoly) (inerti
     (h0 : 0 < inertia) (h1 : inertia < 1) {ε : ℝ} (hε : ε ∈ Set.Ioo 0 1) :
     ∃! π : PMF G.State, (G.perturbedChain inertia h0 h1 ε).IsStationary π :=
   exists_unique_isStationary_of_pow_pos (G.perturbedChain inertia h0 h1 ε) (K := 1) fun x y => by
-    simpa only [pow_one] using G.perturbedChain_pos inertia h0 h1 hε x y
+    rw [pow_one]
+    exact G.perturbedChain_pos inertia h0 h1 hε x y
 
 theorem isRegularPerturbation_perturbedChain (G : CournotOligopoly) (inertia : ℝ)
     (h0 : 0 < inertia) (h1 : inertia < 1) :
@@ -664,7 +672,8 @@ theorem isRegularPerturbation_perturbedChain (G : CournotOligopoly) (inertia : �
     have hu_pos : ∀ i ∈ Mᶜ, 0 < (G.imitateStep inertia h0 h1 s i (s' i)).toReal := by
       intro i hi
       have hi' : s' i = s i ∨ ∃ j ∈ G.bestFirms s, s j = s' i := by
-        simpa [M] using hi
+        by_contra hnot
+        exact (Finset.mem_compl.1 hi) (Finset.mem_filter.2 ⟨Finset.mem_univ i, hnot⟩)
       have hne0 := (G.imitateStep_apply_ne_zero_iff inertia h0 h1 s i (s' i)).2 hi'
       exact ENNReal.toReal_pos hne0 (PMF.apply_ne_top _ _)
     have hL_pos : 0 < L :=
@@ -732,8 +741,9 @@ private theorem mutCount_eq_zero_to_walrasian_of_mem_basin (G : CournotOligopoly
     · exact ⟨j, hj, Subtype.ext hjW⟩
     · have hj_not : j ∉ SW := by simp [SW, hjne]
       have hcard_lt : SW.card < G.numFirms := by
-        have hss : SW ⊂ Finset.univ := Finset.ssubset_univ_iff.2 fun h => hj_not (h ▸ Finset.mem_univ j)
-        simpa [SW] using Finset.card_lt_card hss
+        have hss : SW ⊂ Finset.univ :=
+          Finset.ssubset_univ_iff.2 fun h => hj_not (h ▸ Finset.mem_univ j)
+        exact (Finset.card_lt_card hss).trans_eq (by simp)
       have hSW_eq : SW.card = G.numFirms - 1 := by omega
       have hcompl_card : SWᶜ.card = 1 := by
         have := Finset.card_add_card_compl SW
@@ -778,7 +788,8 @@ private theorem one_le_mutCount_of_basin_exit (G : CournotOligopoly) {qW : ℝ}
     · rw [hyeq, hiW]
     · by_cases hu_mono : u = G.monomorphic ⟨qW, hW.1⟩
       · rw [← hjeq, hu_mono]; rfl
-      · have hnot_all : (Finset.univ.filter fun k : Fin G.numFirms => (u k : ℝ) = qW).card < G.numFirms := by
+      · have hnot_all :
+            (Finset.univ.filter fun k : Fin G.numFirms => (u k : ℝ) = qW).card < G.numFirms := by
           by_contra hge
           have hle := Finset.card_filter_le (Finset.univ : Finset (Fin G.numFirms))
             (fun k => (u k : ℝ) = qW)
@@ -812,8 +823,8 @@ private theorem one_le_mutCount_of_basin_exit (G : CournotOligopoly) {qW : ℝ}
             rw [hz, Finset.mem_singleton] at hkc hjc
             rw [hkc, ← hjc]
             exact Or.inr rfl
-        have hlt := G.profit_lt_walrasian_of_two_output hW (u j).property (fun h => hjne (hjeq ▸ h))
-          htwo hi₀_eq rfl
+        have hlt := G.profit_lt_walrasian_of_two_output hW (u j).property
+          (fun h => hjne (hjeq ▸ h)) htwo hi₀_eq rfl
         have hj_max : G.profit u j = G.maxProfit u := (G.mem_bestFirms_iff u j).1 hj
         have hi₀_le : G.profit u i₀ ≤ G.maxProfit u := G.profit_le_maxProfit u i₀
         linarith
@@ -907,12 +918,14 @@ private theorem one_le_pathResistance_of_basin_exit (G : CournotOligopoly) {qW :
 
 theorem two_le_radius_monomorphic (G : CournotOligopoly) {qW : ℝ} (hW : G.IsWalrasianOutput qW) :
     2 ≤ radius G.mutCost
-      {s : G.State | G.numFirms - 1 ≤ (Finset.univ.filter fun i : Fin G.numFirms => (s i : ℝ) = qW).card}
+      {s : G.State |
+        G.numFirms - 1 ≤ (Finset.univ.filter fun i : Fin G.numFirms => (s i : ℝ) = qW).card}
       (G.monomorphic ⟨qW, hW.1⟩) := by
   classical
   let w := G.monomorphic ⟨qW, hW.1⟩
   let B : Set G.State :=
-    {s : G.State | G.numFirms - 1 ≤ (Finset.univ.filter fun i : Fin G.numFirms => (s i : ℝ) = qW).card}
+    {s : G.State |
+      G.numFirms - 1 ≤ (Finset.univ.filter fun i : Fin G.numFirms => (s i : ℝ) = qW).card}
   have hwB : w ∈ B := by
     have heq : (Finset.univ.filter fun i : Fin G.numFirms => (w i : ℝ) = qW) = Finset.univ := by
       ext i; simp [w, monomorphic]
@@ -936,7 +949,8 @@ theorem two_le_radius_monomorphic (G : CournotOligopoly) {qW : ℝ} (hW : G.IsWa
           have hmem : i₁ ∈ Finset.univ.filter fun i : Fin G.numFirms =>
               ¬ (y i = w i ∨ ∃ j ∈ G.bestFirms w, w j = y i) := by
             simp only [Finset.mem_filter, Finset.mem_univ, true_and, not_or, not_exists, not_and]
-            exact ⟨by simpa [w, monomorphic] using hi₁, fun j _ => by simpa [w, monomorphic] using hi₁.symm⟩
+            exact ⟨by simpa [w, monomorphic] using hi₁,
+              fun j _ => by simpa [w, monomorphic] using hi₁.symm⟩
           exact Finset.card_pos.2 ⟨i₁, hmem⟩
         have htail : 1 ≤ pathResistance G.mutCost y ys :=
           one_le_pathResistance_of_basin_exit G hW ys y hyB hlast
@@ -944,12 +958,14 @@ theorem two_le_radius_monomorphic (G : CournotOligopoly) {qW : ℝ} (hW : G.IsWa
           _ ≤ G.mutCost w y + pathResistance G.mutCost y ys := add_le_add hstep1 htail
           _ = pathResistance G.mutCost w (y :: ys) := rfl
       · have hlt_card :
-            (Finset.univ.filter fun i : Fin G.numFirms => (y i : ℝ) = qW).card < G.numFirms - 1 :=
+            (Finset.univ.filter fun i : Fin G.numFirms => (y i : ℝ) = qW).card <
+              G.numFirms - 1 :=
           Nat.lt_of_not_le hyB
         have hadd_card := Finset.card_filter_add_card_filter_not
           (Finset.univ : Finset (Fin G.numFirms)) (fun i => (y i : ℝ) = qW)
         simp only [Finset.card_univ, Fintype.card_fin] at hadd_card
-        have htwo_not : 2 ≤ (Finset.univ.filter fun i : Fin G.numFirms => ¬ (y i : ℝ) = qW).card := by
+        have htwo_not :
+            2 ≤ (Finset.univ.filter fun i : Fin G.numFirms => ¬ (y i : ℝ) = qW).card := by
           omega
         have hsub : (Finset.univ.filter fun i : Fin G.numFirms => ¬ (y i : ℝ) = qW) ⊆
             Finset.univ.filter fun i : Fin G.numFirms =>
@@ -993,7 +1009,8 @@ private theorem vegaRedondo_radius_coradius_hypotheses (G : CournotOligopoly) {q
     refine ⟨[w], rfl, ?_, fun z hz => ?_⟩
     · simp only [pathResistance_cons, pathResistance_nil, add_zero, mutCost, ENat.natCast_eq_zero]
       exact mutCount_eq_zero_to_walrasian_of_mem_basin G hW hy
-    · simpa using hz ▸ hwB
+    · rw [List.mem_singleton.1 hz]
+      exact hwB
   have hlt : coradius G.mutCost w < radius G.mutCost B w :=
     (G.coradius_monomorphic_le_one hW).trans_lt
       (lt_of_lt_of_le (by norm_num : (1 : ℕ∞) < 2) (G.two_le_radius_monomorphic hW))

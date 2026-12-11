@@ -13,6 +13,7 @@ public import Mathlib.Data.ENat.Lattice
 public import Mathlib.Topology.Instances.Real.Lemmas
 public import Mathlib.Topology.Order.LeftRightNhds
 import CslibFrontier.Probability.PMF.Simplex
+import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.StatisticalDistance.OptimalCoupling
 import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Tactic.FieldSimp
@@ -23,9 +24,9 @@ import Mathlib.Tactic.Ring
 /-!
 # Stochastic stability of regularly perturbed finite Markov chains
 
-This module develops the general theory of **stochastic stability** for regularly perturbed finite
-Markov chains ([Young1993], [Ellison2000]), completely independent of any game-theoretic or oligopoly
-model.
+This module develops the general theory of **stochastic stability** for regularly perturbed
+finite Markov chains ([Young1993], [Ellison2000]), completely independent of any game-theoretic or
+oligopoly model.
 
 Given an unperturbed chain `P0 : MarkovChain S` on a finite state space `S`, a family
 `P : ℝ → MarkovChain S` is a **regular perturbation** with step resistance `cost : S → S → ℕ∞`
@@ -57,8 +58,8 @@ the main theorem (`stochasticallyStable_of_coradius_lt_radius` and
   Ellison's coradius and basin exit radius ([Ellison2000], Definitions 2–3).
 * `Cslib.Probability.MarkovChain.IsRegularPerturbation`: regular perturbation of a Markov chain
   with resistance `cost : S → S → ℕ∞` ([Young1993], Section 3; [Ellison2000], Section 2).
-* `Cslib.Probability.MarkovChain.IsStochasticallyStable`: positive limiting stationary probability as
-  `ε → 0⁺` ([Young1993]; [Ellison2000]).
+* `Cslib.Probability.MarkovChain.IsStochasticallyStable`: positive limiting stationary
+  probability as `ε → 0⁺` ([Young1993]; [Ellison2000]).
 
 ## Main results
 
@@ -135,7 +136,7 @@ theorem minResistance_le_of_path {cost : S → S → ℕ∞} {x y : S} {xs : Lis
 
 @[simp] theorem minResistance_self (cost : S → S → ℕ∞) (x : S) : minResistance cost x x = 0 :=
   le_antisymm ((minResistance_le_of_path (pathLast_nil x)).trans_eq (pathResistance_nil cost x))
-    zero_le'
+    (zero_le _)
 
 theorem minResistance_le_cost (cost : S → S → ℕ∞) (x y : S) :
     minResistance cost x y ≤ cost x y := by
@@ -145,7 +146,7 @@ theorem minResistance_le_cost (cost : S → S → ℕ∞) (x y : S) :
 theorem minResistance_triangle (cost : S → S → ℕ∞) (x y z : S) :
     minResistance cost x z ≤ minResistance cost x y + minResistance cost y z := by
   simp only [minResistance, ENat.iInf₂_add, ENat.add_iInf₂]
-  refine le_iInf₂ fun xs hxs => le_iInf₂ fun ys hys => ?_
+  refine le_iInf₂ fun ys hys => le_iInf₂ fun xs hxs => ?_
   refine (iInf₂_le (xs ++ ys) (by rw [pathLast_append, hxs, hys])).trans_eq ?_
   rw [pathResistance_append, hxs]
 
@@ -234,16 +235,17 @@ open Cslib.Probability.PMF
 /-- **Existence and uniqueness of a stationary distribution**: if some power `P ^ K` of a Markov
 chain on a nonempty finite state space has strictly positive entries everywhere, then `P` has a
 unique stationary distribution. -/
-theorem exists_unique_isStationary_of_pow_pos {S : Type*} [Fintype S] [Nonempty S]
+theorem exists_unique_isStationary_of_pow_pos {S : Type*} [Finite S] [Nonempty S]
     (P : MarkovChain S) {K : ℕ} (hpos : ∀ x y : S, 0 < (P ^ K) x y) :
     ∃! π : PMF S, P.IsStationary π := by
   classical
+  haveI := Fintype.ofFinite S
   let Q : MarkovChain S := P ^ K
   let δ : ℝ := Finset.univ.inf' Finset.univ_nonempty (fun p : S × S => (Q p.1 p.2).toReal)
-  have hδ_pos : 0 < δ := Finset.lt_inf'_iff.2 fun p _ =>
+  have hδ_pos : 0 < δ := (Finset.lt_inf'_iff Finset.univ_nonempty).2 fun p _ =>
     ENNReal.toReal_pos (hpos p.1 p.2).ne' (PMF.apply_ne_top (Q p.1) p.2)
-  have hδ_le (x y : S) : δ ≤ (Q x y).toReal := Finset.inf'_le (f := fun p : S × S => (Q p.1 p.2).toReal)
-    (Finset.mem_univ (x, y))
+  have hδ_le (x y : S) : δ ≤ (Q x y).toReal :=
+    Finset.inf'_le (f := fun p : S × S => (Q p.1 p.2).toReal) (Finset.mem_univ (x, y))
   have hdist_row (x₁ x₂ : S) : dist (Q x₁) (Q x₂) ≤ 1 - δ := by
     have hcard : (1 : ℝ) ≤ (Fintype.card S : ℝ) := by
       exact_mod_cast Nat.succ_le_of_lt Fintype.card_pos
@@ -258,12 +260,12 @@ theorem exists_unique_isStationary_of_pow_pos {S : Type*} [Fintype S] [Nonempty 
               ((Q x₁ y).toReal - δ) - ((Q x₂ y).toReal - δ) by ring]
             exact (abs_sub _ _).trans_eq (by rw [abs_of_nonneg h1, abs_of_nonneg h2])
         _ = (∑ y : S, (Q x₁ y).toReal) + (∑ y : S, (Q x₂ y).toReal) -
-              ∑ _y : S, (2 * δ) := by
-            simp only [Finset.sum_add_distrib, Finset.sum_sub_distrib]
+              2 * (Fintype.card S : ℝ) * δ := by
+            simp only [Finset.sum_add_distrib, Finset.sum_sub_distrib,
+              Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
             ring
         _ = 2 - 2 * (Fintype.card S : ℝ) * δ := by
-            rw [sum_toReal, sum_toReal, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-            ring
+            rw [sum_toReal, sum_toReal]
     rw [dist_eq]
     have hle1 : 2 - 2 * (Fintype.card S : ℝ) * δ ≤ 2 * (1 - δ) := by
       nlinarith [hδ_pos.le]
@@ -287,7 +289,7 @@ theorem exists_unique_isStationary_of_pow_pos {S : Type*} [Fintype S] [Nonempty 
   let μ : ℕ → PMF S := fun n => step^[n] (PMF.pure x₀)
   have hstep_dist (n : ℕ) : dist (μ n) (μ (n + 1)) ≤ c ^ n := by
     induction n with
-    | zero => simpa [μ] using dist_le_one (PMF.pure x₀) ((PMF.pure x₀).bind Q)
+    | zero => exact dist_le_one _ _
     | succ n ih =>
       calc dist (μ (n + 1)) (μ (n + 2))
           = dist ((μ n).bind Q) ((μ (n + 1)).bind Q) := by
@@ -301,7 +303,9 @@ theorem exists_unique_isStationary_of_pow_pos {S : Type*} [Fintype S] [Nonempty 
     rw [Real.dist_eq]
     have hterm : |(μ n y).toReal - (μ (n + 1) y).toReal| ≤
         ∑ z : S, |(μ n z).toReal - (μ (n + 1) z).toReal| :=
-      Finset.single_le_sum (fun z _ => abs_nonneg _) (Finset.mem_univ y)
+      Finset.single_le_sum
+        (f := fun z : S => |(μ n z).toReal - (μ (n + 1) z).toReal|)
+        (fun z _ => abs_nonneg _) (Finset.mem_univ y)
     have hdist2 : ∑ z : S, |(μ n z).toReal - (μ (n + 1) z).toReal| =
         2 * dist (μ n) (μ (n + 1)) := by
       rw [dist_eq]; ring
@@ -315,11 +319,12 @@ theorem exists_unique_isStationary_of_pow_pos {S : Type*} [Fintype S] [Nonempty 
     have hsum_one : (fun n => ∑ y : S, (μ n y).toReal) = fun _ => (1 : ℝ) :=
       funext fun n => sum_toReal (μ n)
     rw [hsum_one] at hsum_tend
-    exact (tendsto_nhds_unique hsum_tend tendsto_const_nhds).symm
+    exact tendsto_nhds_unique hsum_tend tendsto_const_nhds
   let π : PMF S := ofRealWeights ⟨hw0, hw1⟩
   have hπQ : Q.IsStationary π := by
     ext y
-    refine (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ y) (PMF.apply_ne_top _ y)).mp ?_
+    refine (ENNReal.toReal_eq_toReal_iff'
+      (PMF.apply_ne_top _ y) (PMF.apply_ne_top _ y)).mp ?_
     have hlimL : Tendsto (fun n => (μ (n + 1) y).toReal) atTop (𝓝 (π y).toReal) := by
       rw [ofRealWeights_toReal]
       exact (hw y).comp (tendsto_add_atTop_nat 1)
@@ -327,7 +332,9 @@ theorem exists_unique_isStationary_of_pow_pos {S : Type*} [Fintype S] [Nonempty 
         (𝓝 (∑ x : S, w x * (Q x y).toReal)) :=
       tendsto_finsetSum Finset.univ fun x _ => (hw x).mul_const (Q x y).toReal
     have heq_n (n : ℕ) : (μ (n + 1) y).toReal = ∑ x : S, (μ n x).toReal * (Q x y).toReal := by
-      change ((μ n).bind Q y).toReal = _
+      have hsucc : μ (n + 1) = (μ n).bind Q :=
+        Function.iterate_succ_apply' step n (PMF.pure x₀)
+      rw [hsucc]
       exact bind_apply_toReal (μ n) Q y
     simp_rw [← heq_n] at hlimR
     have hwy : (π y).toReal = ∑ x : S, w x * (Q x y).toReal :=
@@ -357,7 +364,7 @@ section RadiusCoradius
 
 section Helpers
 
-variable {S : Type*} [Fintype S] [DecidableEq S]
+variable {S : Type*}
 
 private noncomputable def pathProb (P : MarkovChain S) : S → List S → ℝ≥0∞
   | _, [] => 1
@@ -369,6 +376,8 @@ private theorem pathProb_le_one (P : MarkovChain S) (x : S) (xs : List S) :
   | nil => simp [pathProb]
   | cons y ys ih =>
     exact (mul_le_mul' (PMF.coe_le_one (P x) y) (ih y)).trans_eq (one_mul 1)
+
+variable [Fintype S] [DecidableEq S]
 
 private theorem pathProb_add_survival_le_one (P : MarkovChain S) (w x : S) (xs : List S)
     (hlast : pathLast x xs = w) : pathProb P x xs + survival P w xs.length x ≤ 1 := by
@@ -382,7 +391,7 @@ private theorem pathProb_add_survival_le_one (P : MarkovChain S) (w x : S) (xs :
     · simp only [List.length_cons, survival_self, add_zero]
       exact pathProb_le_one P x (y :: ys)
     · have hle : pathProb P y ys ≤ 1 - survival P w ys.length y :=
-        le_tsub_of_add_le_right (ih y hlast)
+        ENNReal.le_sub_of_add_le_right (survival_ne_top w ys.length y) (ih y hlast)
       calc pathProb P x (y :: ys) + survival P w (y :: ys).length x
           = survival P w (ys.length + 1) x + P x y * pathProb P y ys := by
             rw [add_comm]; rfl
@@ -411,43 +420,72 @@ private noncomputable def exitPartialSum (P : MarkovChain S) (B : Set S) [Decida
     (w : S) (t : ℕ) (x : S) : ℝ≥0∞ :=
   ∑ j ∈ range (t + 1), firstExit P B w j x
 
+private theorem inBSurvival_zero (P : MarkovChain S) (B : Set S) [DecidablePred (· ∈ B)]
+    (w x : S) : inBSurvival P B w 0 x = if x ∈ B ∧ x ≠ w then 1 else 0 := rfl
+
+private theorem inBSurvival_succ (P : MarkovChain S) (B : Set S) [DecidablePred (· ∈ B)]
+    (w : S) (t : ℕ) (x : S) :
+    inBSurvival P B w (t + 1) x =
+      if x ∈ B ∧ x ≠ w then ∑ y, P x y * inBSurvival P B w t y else 0 := rfl
+
+private theorem zeroBSurvival_zero (P : MarkovChain S) (B : Set S) [DecidablePred (· ∈ B)]
+    (cost : S → S → ℕ∞) [DecidableRel fun x y => cost x y = 0] (w x : S) :
+    zeroBSurvival P B cost w 0 x = if x ∈ B ∧ x ≠ w then 1 else 0 := rfl
+
+private theorem zeroBSurvival_succ (P : MarkovChain S) (B : Set S) [DecidablePred (· ∈ B)]
+    (cost : S → S → ℕ∞) [DecidableRel fun x y => cost x y = 0] (w : S) (t : ℕ) (x : S) :
+    zeroBSurvival P B cost w (t + 1) x =
+      if x ∈ B ∧ x ≠ w then
+        ∑ y, (if cost x y = 0 then P x y else 0) * zeroBSurvival P B cost w t y
+      else 0 := rfl
+
+private theorem firstExit_zero (P : MarkovChain S) (B : Set S) [DecidablePred (· ∈ B)]
+    (w x : S) : firstExit P B w 0 x = if x ∉ B then 1 else 0 := rfl
+
+private theorem firstExit_succ (P : MarkovChain S) (B : Set S) [DecidablePred (· ∈ B)]
+    (w : S) (t : ℕ) (x : S) :
+    firstExit P B w (t + 1) x =
+      if x ∈ B ∧ x ≠ w then ∑ y, P x y * firstExit P B w t y else 0 := rfl
+
 private noncomputable def maxSurvival (P : MarkovChain S) (w : S) (t : ℕ) : ℝ≥0∞ :=
   Finset.univ.sup fun z : S => survival P w t z
 
 private theorem zeroBSurvival_le_inBSurvival (P : MarkovChain S) (B : Set S)
     [DecidablePred (· ∈ B)] (cost : S → S → ℕ∞) [DecidableRel fun x y => cost x y = 0]
     (w : S) : ∀ t x, zeroBSurvival P B cost w t x ≤ inBSurvival P B w t x
-  | 0, x => le_rfl
+  | 0, _ => le_rfl
   | t + 1, x => by
-    unfold zeroBSurvival inBSurvival
+    rw [zeroBSurvival_succ, inBSurvival_succ]
     split_ifs with hx
     · refine sum_le_sum fun y _ => ?_
       refine mul_le_mul' ?_ (zeroBSurvival_le_inBSurvival P B cost w t y)
-      split_ifs <;> simp
+      split_ifs <;> simp only [le_rfl, zero_le]
     · exact le_rfl
 
 private theorem inBSurvival_le_one (P : MarkovChain S) (B : Set S) [DecidablePred (· ∈ B)]
     (w : S) : ∀ t x, inBSurvival P B w t x ≤ 1
-  | 0, x => by unfold inBSurvival; split_ifs <;> simp
+  | 0, x => by rw [inBSurvival_zero]; split_ifs <;> simp only [le_rfl, zero_le]
   | t + 1, x => by
-    unfold inBSurvival
+    rw [inBSurvival_succ]
     split_ifs with hx
     · calc ∑ y, P x y * inBSurvival P B w t y ≤ ∑ y, P x y * 1 :=
             sum_le_sum fun y _ => mul_le_mul_right (inBSurvival_le_one P B w t y) _
-        _ = 1 := by simp [sum_apply P x]
-    · simp
+        _ = 1 := by simp only [mul_one, sum_apply]
+    · exact zero_le _
 
 private theorem inBSurvival_succ_le (P : MarkovChain S) (B : Set S) [DecidablePred (· ∈ B)]
     (w : S) : ∀ t x, inBSurvival P B w (t + 1) x ≤ inBSurvival P B w t x
   | 0, x => by
-    unfold inBSurvival
+    rw [inBSurvival_succ, inBSurvival_zero]
     split_ifs with hx
     · calc ∑ y, P x y * (if y ∈ B ∧ y ≠ w then (1 : ℝ≥0∞) else 0)
-          ≤ ∑ y, P x y * 1 := sum_le_sum fun y _ => by split_ifs <;> simp
-        _ = 1 := by simp [sum_apply P x]
+          ≤ ∑ y, P x y * 1 := by
+            refine sum_le_sum fun y _ => mul_le_mul_right ?_ _
+            split_ifs <;> simp only [le_rfl, zero_le]
+        _ = 1 := by simp only [mul_one, sum_apply]
     · exact le_rfl
   | t + 1, x => by
-    unfold inBSurvival
+    rw [inBSurvival_succ, inBSurvival_succ]
     split_ifs with hx
     · exact sum_le_sum fun y _ => mul_le_mul_right (inBSurvival_succ_le P B w t y) _
     · exact le_rfl
@@ -460,13 +498,13 @@ private theorem inBSurvival_add_le (P : MarkovChain S) (B : Set S) [DecidablePre
     (w : S) {m : ℕ} {c : ℝ≥0∞} (hc : ∀ y ∈ B, inBSurvival P B w m y ≤ c) :
     ∀ t x, inBSurvival P B w (t + m) x ≤ c * inBSurvival P B w t x
   | 0, x => by
-    unfold inBSurvival
+    rw [inBSurvival_zero, Nat.zero_add]
     split_ifs with hx
-    · simpa [mul_one] using hc x hx.1
-    · simp
+    · rw [mul_one]
+      exact hc x hx.1
+    · rw [mul_zero]
   | t + 1, x => by
-    rw [Nat.add_right_comm t 1 m]
-    unfold inBSurvival
+    rw [Nat.add_right_comm t 1 m, inBSurvival_succ, inBSurvival_succ]
     split_ifs with hx
     · rw [mul_sum]
       refine sum_le_sum fun y _ => ?_
@@ -474,7 +512,7 @@ private theorem inBSurvival_add_le (P : MarkovChain S) (B : Set S) [DecidablePre
           ≤ P x y * (c * inBSurvival P B w t y) :=
             mul_le_mul_right (inBSurvival_add_le P B w hc t y) _
         _ = c * (P x y * inBSurvival P B w t y) := mul_left_comm _ _ _
-    · simp
+    · rw [mul_zero]
 
 private theorem pathProb_add_inBSurvival_le_one (P : MarkovChain S) (B : Set S)
     [DecidablePred (· ∈ B)] (w x : S) (xs : List S) (hxB : x ∈ B) (hxsB : ∀ z ∈ xs, z ∈ B)
@@ -483,19 +521,22 @@ private theorem pathProb_add_inBSurvival_le_one (P : MarkovChain S) (B : Set S)
   | nil =>
     have hx : x = w := hlast
     subst hx
-    simp [pathProb, inBSurvival]
+    simp [pathProb, inBSurvival_zero]
   | cons y ys ih =>
     rcases eq_or_ne x w with rfl | hxw
-    · simp only [List.length_cons, inBSurvival, ne_eq, not_true_eq_false, and_false, ↓reduceIte,
-        add_zero]
+    · simp only [List.length_cons, inBSurvival_succ, ne_eq, not_true_eq_false, and_false,
+        ↓reduceIte, add_zero]
       exact pathProb_le_one P x (y :: ys)
     · have hyB : y ∈ B := hxsB y List.mem_cons_self
       have hysB : ∀ z ∈ ys, z ∈ B := fun z hz => hxsB z (List.mem_cons_of_mem y hz)
+      have hne_top : inBSurvival P B w ys.length y ≠ ⊤ :=
+        ne_top_of_le_ne_top ENNReal.one_ne_top (inBSurvival_le_one P B w ys.length y)
       have hle : pathProb P y ys ≤ 1 - inBSurvival P B w ys.length y :=
-        le_tsub_of_add_le_right (ih y hyB hysB hlast)
+        ENNReal.le_sub_of_add_le_right hne_top (ih y hyB hysB hlast)
       have hsucc : inBSurvival P B w (ys.length + 1) x +
           P x y * (1 - inBSurvival P B w ys.length y) ≤ 1 := by
-        simp only [inBSurvival, hxB, hxw, ne_eq, not_false_eq_true, and_self, ↓reduceIte]
+        rw [inBSurvival_succ]
+        simp only [hxB, hxw, ne_eq, not_false_eq_true, and_self, ↓reduceIte]
         rw [← add_sum_erase _ _ (mem_univ y)]
         calc P x y * inBSurvival P B w ys.length y +
               ∑ z ∈ univ.erase y, P x z * inBSurvival P B w ys.length z +
@@ -503,7 +544,8 @@ private theorem pathProb_add_inBSurvival_le_one (P : MarkovChain S) (B : Set S)
             ≤ P x y * inBSurvival P B w ys.length y + ∑ z ∈ univ.erase y, P x z +
               P x y * (1 - inBSurvival P B w ys.length y) := by
               gcongr with z
-              exact mul_le_of_le_one_right' (inBSurvival_le_one P B w ys.length z)
+              exact (mul_le_mul_right (inBSurvival_le_one P B w ys.length z) _).trans_eq
+                (mul_one _)
           _ = P x y * (inBSurvival P B w ys.length y + (1 - inBSurvival P B w ys.length y)) +
               ∑ z ∈ univ.erase y, P x z := by ring
           _ = 1 := by
@@ -512,12 +554,13 @@ private theorem pathProb_add_inBSurvival_le_one (P : MarkovChain S) (B : Set S)
       calc pathProb P x (y :: ys) + inBSurvival P B w (y :: ys).length x
           = inBSurvival P B w (ys.length + 1) x + P x y * pathProb P y ys := by
             rw [add_comm]; rfl
-        _ ≤ inBSurvival P B w (ys.length + 1) x + P x y * (1 - inBSurvival P B w ys.length y) := by
+        _ ≤ inBSurvival P B w (ys.length + 1) x +
+              P x y * (1 - inBSurvival P B w ys.length y) := by
             gcongr
         _ ≤ 1 := hsucc
 
 private theorem tsum_geometric_le_of_add_le {f : ℕ → ℝ≥0∞} {M : ℕ} (hM : 1 ≤ M) {c : ℝ≥0∞}
-    (hc1 : c < 1) (hf : ∀ k r : ℕ, f (k * M + r) ≤ c ^ k) :
+    (hf : ∀ k r : ℕ, f (k * M + r) ≤ c ^ k) :
     ∑' t, f t ≤ (M : ℝ≥0∞) * (1 - c)⁻¹ := by
   have : NeZero M := ⟨by omega⟩
   rw [← (Nat.divModEquiv M).symm.tsum_eq, tsum_prod']
@@ -532,31 +575,32 @@ private theorem tsum_geometric_le_of_add_le {f : ℕ → ℝ≥0∞} {M : ℕ} (
 
 private theorem exitPartialSum_zero (P : MarkovChain S) (B : Set S) [DecidablePred (· ∈ B)]
     (w x : S) : exitPartialSum P B w 0 x = if x ∉ B then 1 else 0 := by
-  simp [exitPartialSum, firstExit]
+  simp [exitPartialSum, firstExit_zero]
 
 private theorem exitPartialSum_le_one (P : MarkovChain S) (B : Set S) [DecidablePred (· ∈ B)]
     (w : S) : ∀ t x, exitPartialSum P B w t x ≤ 1
-  | 0, x => by rw [exitPartialSum_zero]; split_ifs <;> simp
+  | 0, x => by rw [exitPartialSum_zero]; split_ifs <;> simp only [le_rfl, zero_le]
   | t + 1, x => by
     unfold exitPartialSum
     rw [sum_range_succ']
     by_cases hx : x ∈ B ∧ x ≠ w
-    · have h0 : firstExit P B w 0 x = 0 := by simp [firstExit, hx.1]
-      rw [h0, zero_add]
+    · have h0 : firstExit P B w 0 x = 0 := by simp [firstExit_zero, hx.1]
+      rw [h0, add_zero]
       calc ∑ j ∈ range (t + 1), firstExit P B w (j + 1) x
           = ∑ j ∈ range (t + 1), ∑ y, P x y * firstExit P B w j y := by
             refine sum_congr rfl fun j _ => ?_
-            simp [firstExit, hx]
+            simp [firstExit_succ, hx]
         _ = ∑ y, P x y * exitPartialSum P B w t y := by
             rw [sum_comm]
             refine sum_congr rfl fun y _ => ?_
             rw [← mul_sum]; rfl
-        _ ≤ ∑ y, P x y * 1 := sum_le_sum fun y _ => mul_le_mul_right (exitPartialSum_le_one P B w t y) _
-        _ = 1 := by simp [sum_apply P x]
+        _ ≤ ∑ y, P x y * 1 :=
+            sum_le_sum fun y _ => mul_le_mul_right (exitPartialSum_le_one P B w t y) _
+        _ = 1 := by simp only [mul_one, sum_apply]
     · have hrest : ∀ j ∈ range (t + 1), firstExit P B w (j + 1) x = 0 := fun j _ => by
-        simp [firstExit, hx]
-      rw [sum_eq_zero hrest, add_zero]
-      unfold firstExit; split_ifs <;> simp
+        simp [firstExit_succ, hx]
+      rw [sum_eq_zero hrest, zero_add, firstExit_zero]
+      split_ifs <;> simp only [le_rfl, zero_le]
 
 private theorem exitPartialSum_mono (P : MarkovChain S) (B : Set S) [DecidablePred (· ∈ B)]
     (w x : S) : Monotone fun t => exitPartialSum P B w t x :=
@@ -569,10 +613,10 @@ private theorem exitPartialSum_succ_of_mem (P : MarkovChain S) (B : Set S) [Deci
     {w x : S} (hx : x ∈ B ∧ x ≠ w) (t : ℕ) :
     exitPartialSum P B w (t + 1) x = ∑ y, P x y * exitPartialSum P B w t y := by
   unfold exitPartialSum
-  rw [sum_range_succ', show firstExit P B w 0 x = 0 from by simp [firstExit, hx.1], zero_add]
+  rw [sum_range_succ', show firstExit P B w 0 x = 0 from by simp [firstExit_zero, hx.1], add_zero]
   calc ∑ j ∈ range (t + 1), firstExit P B w (j + 1) x
       = ∑ j ∈ range (t + 1), ∑ y, P x y * firstExit P B w j y :=
-        sum_congr rfl fun j _ => by simp [firstExit, hx]
+        sum_congr rfl fun j _ => by simp [firstExit_succ, hx]
     _ = ∑ y, P x y * exitPartialSum P B w t y := by
         rw [sum_comm]
         exact sum_congr rfl fun y _ => by rw [← mul_sum]; rfl
@@ -582,8 +626,8 @@ private theorem exitPartialSum_self (P : MarkovChain S) (B : Set S) [DecidablePr
   unfold exitPartialSum
   refine sum_eq_zero fun j _ => ?_
   cases j with
-  | zero => simp [firstExit, hw]
-  | succ j => simp [firstExit]
+  | zero => simp [firstExit_zero, hw]
+  | succ j => simp [firstExit_succ]
 
 private theorem survival_le_inBSurvival_add_sum_firstExit (P : MarkovChain S) (B : Set S)
     [DecidablePred (· ∈ B)] (w : S) :
@@ -593,8 +637,8 @@ private theorem survival_le_inBSurvival_add_sum_firstExit (P : MarkovChain S) (B
     rcases eq_or_ne x w with rfl | hxw
     · simp
     · by_cases hxB : x ∈ B
-      · simp [inBSurvival, hxB, hxw, survival_zero_of_ne hxw]
-      · simp only [Nat.sub_zero, range_one, sum_singleton, firstExit, hxB, not_false_eq_true,
+      · simp [inBSurvival_zero, hxB, hxw, survival_zero_of_ne hxw]
+      · simp only [Nat.sub_zero, range_one, sum_singleton, firstExit_zero, hxB, not_false_eq_true,
           ↓reduceIte, one_mul, survival_zero_of_ne hxw]
         have hmax : (1 : ℝ≥0∞) ≤ maxSurvival P w 0 := by
           simpa [maxSurvival, survival_zero_of_ne hxw] using
@@ -605,11 +649,12 @@ private theorem survival_le_inBSurvival_add_sum_firstExit (P : MarkovChain S) (B
     · simp
     · by_cases hxB : x ∈ B
       · rw [survival_succ_of_ne hxw, sum_range_succ',
-          show firstExit P B w 0 x = 0 from by simp [firstExit, hxB], zero_mul, add_zero]
+          show firstExit P B w 0 x = 0 from by simp [firstExit_zero, hxB], zero_mul, add_zero,
+          inBSurvival_succ]
         have hx : x ∈ B ∧ x ≠ w := ⟨hxB, hxw⟩
-        simp only [inBSurvival, hx, and_self, ↓reduceIte]
+        simp only [hx, and_self, ↓reduceIte]
         have hstep (j : ℕ) : firstExit P B w (j + 1) x = ∑ y, P x y * firstExit P B w j y := by
-          simp [firstExit, hx]
+          simp [firstExit_succ, hx]
         simp_rw [hstep, Nat.add_sub_add_right, sum_mul]
         rw [sum_comm, ← sum_add_distrib]
         refine sum_le_sum fun y _ => ?_
@@ -618,9 +663,9 @@ private theorem survival_le_inBSurvival_add_sum_firstExit (P : MarkovChain S) (B
       · have hmax : survival P w (t + 1) x ≤ maxSurvival P w (t + 1) :=
           le_sup (f := fun z : S => survival P w (t + 1) z) (mem_univ x)
         rw [sum_range_succ']
-        have h0 : firstExit P B w 0 x = 1 := by simp [firstExit, hxB]
+        have h0 : firstExit P B w 0 x = 1 := by simp [firstExit_zero, hxB]
         rw [h0, Nat.sub_zero, one_mul]
-        exact hmax.trans (le_add_left le_self_add)
+        exact hmax.trans (le_add_left le_rfl)
 
 private theorem tsum_mul_tsum_eq_tsum_sum_range (f g : ℕ → ℝ≥0∞) :
     (∑' n, f n) * ∑' n, g n = ∑' n, ∑ k ∈ range (n + 1), f k * g (n - k) := by
@@ -635,28 +680,33 @@ private theorem hittingTime_le_inBTime_add_exit_mul (P : MarkovChain S) (B : Set
     hittingTime P w x ≤
       (∑' t, inBSurvival P B w t x) +
         (∑' j, firstExit P B w j x) * ∑' m, maxSurvival P w m := by
-  rw [hittingTime, tsum_mul_tsum_eq_tsum_sum_range, ← tsum_add]
+  rw [hittingTime_eq_tsum_survival, tsum_mul_tsum_eq_tsum_sum_range, ← tsum_add]
   exact tsum_le_tsum fun t => survival_le_inBSurvival_add_sum_firstExit P B w t x
 
 private theorem tsum_firstExit_eq_iSup (P : MarkovChain S) (B : Set S) [DecidablePred (· ∈ B)]
     (w x : S) : ∑' j, firstExit P B w j x = ⨆ t, exitPartialSum P B w t x := by
-  rw [ENNReal.tsum_eq_iSup_sum]
+  rw [tsum_eq_iSup_sum]
   refine le_antisymm ?_ ?_
   · refine iSup_le fun s => ?_
     rcases s.eq_empty_or_nonempty with rfl | hs
     · simp
     · let N := s.max' hs
-      exact (sum_le_sum_of_subset (fun a ha => mem_range.2 (Nat.lt_succ_of_le (le_max' s a ha)))).trans
-        (le_iSup (fun t => exitPartialSum P B w t x) N)
-  · refine iSup_le fun t => le_iSup (fun s : Finset ℕ => ∑ j ∈ s, firstExit P B w j x) (range (t + 1))
+      refine (sum_le_sum_of_subset fun a ha =>
+        mem_range.2 (Nat.lt_succ_of_le (le_max' s a ha))).trans ?_
+      exact le_iSup (fun t => exitPartialSum P B w t x) N
+  · refine iSup_le fun t =>
+      le_iSup (fun s : Finset ℕ => ∑ j ∈ s, firstExit P B w j x) (range (t + 1))
 
-private theorem exists_regular_bounds {P : ℝ → MarkovChain S} {P0 : MarkovChain S}
-    {cost : S → S → ℕ∞} (hreg : IsRegularPerturbation P P0 cost) :
+omit [Fintype S] [DecidableEq S] in
+private theorem exists_regular_bounds [Finite S] [Nonempty S] {P : ℝ → MarkovChain S}
+    {P0 : MarkovChain S} {cost : S → S → ℕ∞} (hreg : IsRegularPerturbation P P0 cost) :
     ∃ a₀ b₀ δ₀ : ℝ, 0 < a₀ ∧ a₀ ≤ 1 ∧ 1 ≤ b₀ ∧ 0 < δ₀ ∧ δ₀ ≤ 1 ∧
       ∀ ε ∈ Set.Ioo 0 δ₀, ∀ x y : S,
         (cost x y = ⊤ → P ε x y = 0) ∧
-        (∀ k : ℕ, cost x y = k → a₀ * ε ^ k ≤ (P ε x y).toReal ∧ (P ε x y).toReal ≤ b₀ * ε ^ k) := by
+        (∀ k : ℕ, cost x y = k →
+          a₀ * ε ^ k ≤ (P ε x y).toReal ∧ (P ε x y).toReal ≤ b₀ * ε ^ k) := by
   classical
+  haveI := Fintype.ofFinite S
   have hpair : ∀ p : S × S, ∃ a b : ℝ, 0 < a ∧ 1 ≤ b ∧
       ∀ᶠ ε in 𝓝[>] 0,
         (cost p.1 p.2 = ⊤ → P ε p.1 p.2 = 0) ∧
@@ -679,10 +729,10 @@ private theorem exists_regular_bounds {P : ℝ → MarkovChain S} {P0 : MarkovCh
       filter_upwards [self_mem_nhdsWithin, hgt, hlt] with ε (hε : 0 < ε) hlo hhi
       refine ⟨fun htop => absurd htop hne, fun k hk => ?_⟩
       have hk_eq : k = k₀ := ENat.natCast_inj.mp (hk.symm.trans hk₀)
-      subst hk_eq
-      have hpow : 0 < ε ^ k := pow_pos hε k
+      rw [hk_eq]
+      have hpow : 0 < ε ^ k₀ := pow_pos hε k₀
       refine ⟨(le_div_iff₀ hpow).mp hlo.le, ?_⟩
-      have hle2 : (P ε x y).toReal ≤ (2 * L) * ε ^ k := (div_le_iff₀ hpow).mp hhi.le
+      have hle2 : (P ε x y).toReal ≤ (2 * L) * ε ^ k₀ := (div_le_iff₀ hpow).mp hhi.le
       exact hle2.trans (mul_le_mul_of_nonneg_right (le_max_right 1 (2 * L)) hpow.le)
   choose a b ha hb hev using hpair
   have hfin : ∀ᶠ ε in 𝓝[>] 0, ∀ p : S × S,
@@ -693,7 +743,8 @@ private theorem exists_regular_bounds {P : ℝ → MarkovChain S} {P0 : MarkovCh
   obtain ⟨δ₀, hδ₀, hδ₀_sub⟩ := (mem_nhdsGT_iff_exists_mem_Ioc_Ioo_subset zero_lt_one).mp hfin
   let a₀ := min 1 (Finset.univ.inf' Finset.univ_nonempty a)
   let b₀ := max 1 (Finset.univ.sup' Finset.univ_nonempty b)
-  refine ⟨a₀, b₀, δ₀, lt_min zero_lt_one (Finset.lt_inf'_iff.2 fun p _ => ha p),
+  refine ⟨a₀, b₀, δ₀,
+    lt_min zero_lt_one ((Finset.lt_inf'_iff Finset.univ_nonempty).2 fun p _ => ha p),
     min_le_left _ _, le_max_left _ _, hδ₀.1, hδ₀.2, fun ε hε x y => ?_⟩
   have hxy := hδ₀_sub hε (x, y)
   refine ⟨hxy.1, fun k hk => ?_⟩
@@ -704,6 +755,7 @@ private theorem exists_regular_bounds {P : ℝ → MarkovChain S} {P0 : MarkovCh
   exact ⟨(mul_le_mul_of_nonneg_right ha_le hpow).trans hk_bounds.1,
     hk_bounds.2.trans (mul_le_mul_of_nonneg_right hb_le hpow)⟩
 
+omit [Fintype S] [DecidableEq S] in
 private theorem pathProb_ge_of_bounds {P : MarkovChain S} {cost : S → S → ℕ∞}
     {a₀ ε : ℝ} (ha₀ : 0 < a₀) (hε0 : 0 ≤ ε) (hε1 : ε ≤ 1)
     (hlow : ∀ x y (k : ℕ), cost x y = k → a₀ * ε ^ k ≤ (P x y).toReal)
@@ -778,10 +830,11 @@ private theorem exitPartialSum_add_le_zeroBSurvival (P : MarkovChain S) (B : Set
   induction m with
   | zero =>
     intro y hyB hyR
-    simp only [Nat.add_zero, Nat.cast_zero, zero_mul, ENNReal.ofReal_zero, add_zero]
+    simp only [Nat.cast_zero, zero_mul, ENNReal.ofReal_zero, add_zero]
     rcases eq_or_ne y w with rfl | hyw
     · simp [exitPartialSum_self P B hwB t]
-    · simp only [zeroBSurvival, hyB, hyw, ne_eq, not_false_eq_true, and_self, ↓reduceIte, one_mul]
+    · rw [zeroBSurvival_zero]
+      simp only [hyB, hyw, ne_eq, not_false_eq_true, and_self, ↓reduceIte, one_mul]
       simpa [hyB, hyR] using
         le_sup (f := fun z : S =>
           if z ∈ B ∧ (k : ℕ∞) ≤ radius cost B z then exitPartialSum P B w t z else 0)
@@ -858,9 +911,12 @@ private theorem exitPartialSum_add_le_zeroBSurvival (P : MarkovChain S) (B : Set
                     linarith
                   have hpow_eq : (b₀ * ε ^ d) * (M (k - d) * ε ^ (k - d)) =
                       (b₀ * M (k - d)) * ε ^ k := by
-                    have hkd_add : d + (k - d) = k := by omega
-                    rw [← hkd_add, pow_add]
-                    ring
+                    have hε_pow : ε ^ d * ε ^ (k - d) = ε ^ k := by
+                      have hkd_add : d + (k - d) = k := by omega
+                      rw [← pow_add, hkd_add]
+                    calc (b₀ * ε ^ d) * (M (k - d) * ε ^ (k - d))
+                        = (b₀ * M (k - d)) * (ε ^ d * ε ^ (k - d)) := by ring
+                      _ = (b₀ * M (k - d)) * ε ^ k := by rw [hε_pow]
                   have hprod_le : P y z * exitPartialSum P B w (t + m) z ≤
                       ENNReal.ofReal (stepC_single * ε ^ k) := by
                     calc P y z * exitPartialSum P B w (t + m) z
@@ -902,27 +958,32 @@ private theorem exitPartialSum_add_le_zeroBSurvival (P : MarkovChain S) (B : Set
       calc ∑ z : S, P y z * exitPartialSum P B w (t + m) z
           ≤ ∑ z : S, ((if cost y z = 0 then P y z else 0) * zeroBSurvival P B cost w m z * U +
               P y z * ENNReal.ofReal ((m : ℝ) * stepC * ε ^ k) +
-              ENNReal.ofReal (stepC_single * ε ^ k)) := sum_le_sum fun z _ => hterm z
-        _ = (∑ z : S, (if cost y z = 0 then P y z else 0) * zeroBSurvival P B cost w m z) * U +
+              ENNReal.ofReal (stepC_single * ε ^ k)) :=
+            sum_le_sum fun z _ => hterm z
+        _ = (∑ z : S, (if cost y z = 0 then P y z else 0) *
+                zeroBSurvival P B cost w m z) * U +
               (∑ z : S, P y z) * ENNReal.ofReal ((m : ℝ) * stepC * ε ^ k) +
               (Fintype.card S : ℝ≥0∞) * ENNReal.ofReal (stepC_single * ε ^ k) := by
             simp only [sum_add_distrib, ← sum_mul, sum_const, card_univ, nsmul_eq_mul]
         _ = zeroBSurvival P B cost w (m + 1) y * U +
               ENNReal.ofReal ((m : ℝ) * stepC * ε ^ k) +
               ENNReal.ofReal ((Fintype.card S : ℝ) * (stepC_single * ε ^ k)) := by
-            simp only [zeroBSurvival, hyB, hyw, ne_eq, not_false_eq_true, and_self, ↓reduceIte,
+            rw [zeroBSurvival_succ]
+            simp only [hyB, hyw, ne_eq, not_false_eq_true, and_self, ↓reduceIte,
               sum_apply P y, one_mul]
             rw [← ENNReal.ofReal_natCast (Fintype.card S),
               ← ENNReal.ofReal_mul (Nat.cast_nonneg _)]
         _ = zeroBSurvival P B cost w (m + 1) y * U +
               ENNReal.ofReal (((m + 1 : ℕ) : ℝ) * stepC * ε ^ k) := by
-            rw [add_assoc, ← ENNReal.ofReal_add (by positivity) (by positivity)]
+            rw [add_assoc, ← ENNReal.ofReal_add
+              (mul_nonneg (mul_nonneg (Nat.cast_nonneg _) hstepC) (pow_nonneg hε0 k))
+              (mul_nonneg (Nat.cast_nonneg _) (mul_nonneg hsingle_nonneg (pow_nonneg hε0 k)))]
             congr 2
             simp only [Nat.cast_add, Nat.cast_one, stepC, stepC_single]
             ring
 
 private theorem exists_exitPartialSum_bound {P : ℝ → MarkovChain S} {cost : S → S → ℕ∞}
-    (B : Set S) [DecidablePred (· ∈ B)] [DecidableRel fun x y => cost x y = 0]
+    (B : Set S) [DecidablePred (· ∈ B)]
     (w : S) (hwB : w ∈ B) {b₀ δ₀ : ℝ} (hb₀ : 0 ≤ b₀) (hδ₀ : δ₀ ≤ 1)
     (hstep : ∀ ε ∈ Set.Ioo 0 δ₀, ∀ x y : S, (cost x y = ⊤ → P ε x y = 0) ∧
       (∀ k : ℕ, cost x y = k → P ε x y ≤ ENNReal.ofReal (b₀ * ε ^ k)))
@@ -931,8 +992,9 @@ private theorem exists_exitPartialSum_bound {P : ℝ → MarkovChain S} {cost : 
     ∀ k : ℕ, ∃ M : ℝ, 0 < M ∧ ∀ ε ∈ Set.Ioo 0 δ₀, ∀ y ∈ B, (k : ℕ∞) ≤ radius cost B y →
       ∀ t, exitPartialSum (P ε) B w t y ≤ ENNReal.ofReal (M * ε ^ k) := by
   intro k
+  classical
   induction k using Nat.strong_induction_on with
-  | h k ih =>
+  | ind k ih =>
     rcases Nat.eq_zero_or_pos k with rfl | hk1
     · refine ⟨1, one_pos, fun ε _ y _ _ t => ?_⟩
       simpa using exitPartialSum_le_one (P ε) B w t y
@@ -992,7 +1054,11 @@ private theorem exists_exitPartialSum_bound {P : ℝ → MarkovChain S} {cost : 
                   ENNReal.ofReal ((K₁ : ℝ) * stepC * ε ^ k) := by gcongr
             _ = ENNReal.ofReal (((1 - c₀) * Mk + (K₁ : ℝ) * stepC) * ε ^ k) := by
                 rw [← ENNReal.ofReal_mul (sub_nonneg.2 hc₀_le),
-                  ← ENNReal.ofReal_add (by positivity) (by positivity)]
+                  ← ENNReal.ofReal_add
+                    (mul_nonneg (mul_nonneg (sub_nonneg.2 hc₀_le) hMk_pos.le)
+                      (pow_nonneg hε.1.le k))
+                    (mul_nonneg (mul_nonneg (Nat.cast_nonneg K₁) hstepC_nonneg)
+                      (pow_nonneg hε.1.le k))]
                 congr 1; ring
             _ ≤ ENNReal.ofReal (Mk * ε ^ k) :=
                 ENNReal.ofReal_le_ofReal (mul_le_mul_of_nonneg_right harith (pow_nonneg hε.1.le k))
@@ -1035,11 +1101,16 @@ private theorem exists_maxSurvival_tsum_bound {P : ℝ → MarkovChain S} {cost 
     have hprob := pathProb_ge_of_bounds ha₀_pos hε.1.le hε1 (hlow ε hε) (xs_reach x) (hxs_res x)
     have ha_pow : c₁ ≤ a₀ ^ (xs_reach x).length := pow_le_pow_of_le_one ha₀_pos.le ha₀_le hlen
     have hprob1 : ENNReal.ofReal (c₁ * ε ^ r) ≤ pathProb (P ε) x (xs_reach x) :=
-      (ENNReal.ofReal_le_ofReal (mul_le_mul_of_nonneg_right ha_pow (pow_nonneg hε.1.le r))).trans hprob
+      (ENNReal.ofReal_le_ofReal
+        (mul_le_mul_of_nonneg_right ha_pow (pow_nonneg hε.1.le r))).trans hprob
     have hadd := pathProb_add_survival_le_one (P ε) w x (xs_reach x) (hxs_last x)
-    have hsurv_anti := (survival_antitone (P ε) w x hlen).trans (le_tsub_of_add_le_left hadd)
+    have hne_prob : pathProb (P ε) x (xs_reach x) ≠ ⊤ :=
+      ne_top_of_le_ne_top ENNReal.one_ne_top (pathProb_le_one (P ε) x (xs_reach x))
+    have hsurv_anti : survival (P ε) w K₁ x ≤ 1 - pathProb (P ε) x (xs_reach x) :=
+      (survival_antitone w x hlen).trans (ENNReal.le_sub_of_add_le_left hne_prob hadd)
     have hc₁ε : c₁ * ε ^ r ≤ 1 :=
-      mul_le_one₀ hc₁_le (pow_nonneg hε.1.le r) (pow_le_one₀ hε.1.le hε1)
+      (mul_le_mul hc₁_le (pow_le_one₀ hε.1.le hε1)
+        (pow_nonneg hε.1.le r) zero_le_one).trans_eq (one_mul 1)
     calc survival (P ε) w K₁ x ≤ 1 - pathProb (P ε) x (xs_reach x) := hsurv_anti
       _ ≤ 1 - ENNReal.ofReal (c₁ * ε ^ r) := tsub_le_tsub_left hprob1 1
       _ = ENNReal.ofReal (1 - c₁ * ε ^ r) :=
@@ -1047,7 +1118,8 @@ private theorem exists_maxSurvival_tsum_bound {P : ℝ → MarkovChain S} {cost 
   have htsum : ∑' m, maxSurvival (P ε) w m ≤ ENNReal.ofReal ((K₁ : ℝ) / c₁ / ε ^ r) := by
     have hc₁ε_pos : 0 < c₁ * ε ^ r := mul_pos hc₁_pos (pow_pos hε.1 r)
     have hc₁ε_le : c₁ * ε ^ r ≤ 1 :=
-      mul_le_one₀ hc₁_le (pow_nonneg hε.1.le r) (pow_le_one₀ hε.1.le hε1)
+      (mul_le_mul hc₁_le (pow_le_one₀ hε.1.le hε1)
+        (pow_nonneg hε.1.le r) zero_le_one).trans_eq (one_mul 1)
     let c := ENNReal.ofReal (1 - c₁ * ε ^ r)
     have hc_lt : c < 1 := by
       rw [← ENNReal.ofReal_one]
@@ -1055,24 +1127,25 @@ private theorem exists_maxSurvival_tsum_bound {P : ℝ → MarkovChain S} {cost 
     have hgeom (k r' : ℕ) : maxSurvival (P ε) w (k * K₁ + r') ≤ c ^ k := by
       refine Finset.sup_le fun z _ => ?_
       induction k generalizing z with
-      | zero => simpa using survival_le_one (P ε) w r' z
+      | zero => simpa only [Nat.zero_mul, Nat.zero_add, pow_zero] using survival_le_one w r' z
       | succ k ih =>
         calc survival (P ε) w ((k + 1) * K₁ + r') z
             = survival (P ε) w ((k * K₁ + r') + K₁) z :=
               congrArg (survival (P ε) w · z) (by ring)
           _ ≤ c * survival (P ε) w (k * K₁ + r') z :=
               survival_add_le (S := Set.univ) (by simp) (fun y _ => hsurv_bound y) _ z trivial
-          _ ≤ c * c ^ k := mul_le_mul_right (ih z) _
+          _ ≤ c * c ^ k := mul_le_mul_right (ih z (mem_univ z)) _
           _ = c ^ (k + 1) := (pow_succ' c k).symm
     have hinv : (1 - c)⁻¹ = ENNReal.ofReal ((c₁ * ε ^ r)⁻¹) := by
-      rw [show c = ENNReal.ofReal (1 - c₁ * ε ^ r) from rfl,
-        one_sub_ofReal hc₁ε_pos.le hc₁ε_le, sub_sub_cancel, ENNReal.ofReal_inv_of_pos hc₁ε_pos]
-    refine (tsum_geometric_le_of_add_le hK₁_pos hc_lt hgeom).trans_eq ?_
+      dsimp only [c]
+      rw [one_sub_ofReal (sub_nonneg.2 hc₁ε_le) (sub_le_self 1 hc₁ε_pos.le),
+        sub_sub_cancel, ENNReal.ofReal_inv_of_pos hc₁ε_pos]
+    refine (tsum_geometric_le_of_add_le hK₁_pos hgeom).trans_eq ?_
     rw [hinv, ← ENNReal.ofReal_natCast K₁, ← ENNReal.ofReal_mul (Nat.cast_nonneg K₁)]
     congr 1; field_simp [hc₁_pos.ne', (pow_pos hε.1 r).ne']
   refine ⟨htsum, fun x => ?_⟩
   have hle : hittingTime (P ε) w x ≤ ∑' m, maxSurvival (P ε) w m := by
-    rw [hittingTime]
+    rw [hittingTime_eq_tsum_survival]
     exact tsum_le_tsum fun m => le_sup (f := fun z : S => survival (P ε) w m z) (mem_univ x)
   exact ne_top_of_le_ne_top (ne_top_of_le_ne_top ENNReal.ofReal_ne_top htsum) hle
 
@@ -1103,14 +1176,19 @@ private theorem exists_inBSurvival_tsum_bound {P : ℝ → MarkovChain S} {cost 
     have hε1 : ε ≤ 1 := hε.2.le.trans hδ₀_le
     obtain ⟨hlast, hres0, hmemB⟩ := hys_basin y hyB
     have hlen : (ys_basin y).length ≤ K₀ := by
-      simpa [hyB] using le_sup (f := fun z : S => if z ∈ B then (ys_basin z).length else 0) (mem_univ y)
+      dsimp only [K₀]
+      simpa only [hyB, ↓reduceIte] using
+        le_sup (f := fun z : S => if z ∈ B then (ys_basin z).length else 0) (mem_univ y)
     have hprob := pathProb_ge_of_bounds ha₀_pos hε.1.le hε1 (hlow ε hε)
       (ys_basin y) (by simp [hres0])
     have ha_pow : c₀ ≤ a₀ ^ (ys_basin y).length := pow_le_pow_of_le_one ha₀_pos.le ha₀_le hlen
     have hprob1 : ENNReal.ofReal c₀ ≤ pathProb (P ε) y (ys_basin y) := by
       simpa using (ENNReal.ofReal_le_ofReal ha_pow).trans hprob
     have hadd := pathProb_add_inBSurvival_le_one (P ε) B w y (ys_basin y) hyB hmemB hlast
-    have hsurv_anti := (inBSurvival_antitone (P ε) B w y hlen).trans (le_tsub_of_add_le_left hadd)
+    have hne_prob : pathProb (P ε) y (ys_basin y) ≠ ⊤ :=
+      ne_top_of_le_ne_top ENNReal.one_ne_top (pathProb_le_one (P ε) y (ys_basin y))
+    have hsurv_anti : inBSurvival (P ε) B w K₀ y ≤ 1 - pathProb (P ε) y (ys_basin y) :=
+      (inBSurvival_antitone (P ε) B w y hlen).trans (ENNReal.le_sub_of_add_le_left hne_prob hadd)
     calc inBSurvival (P ε) B w K₀ y ≤ 1 - pathProb (P ε) y (ys_basin y) := hsurv_anti
       _ ≤ 1 - ENNReal.ofReal c₀ := tsub_le_tsub_left hprob1 1
       _ = ENNReal.ofReal (1 - c₀) := one_sub_ofReal hc₀_pos.le hc₀_le
@@ -1123,7 +1201,8 @@ private theorem exists_inBSurvival_tsum_bound {P : ℝ → MarkovChain S} {cost 
     exact (ENNReal.ofReal_lt_ofReal_iff zero_lt_one).2 (by linarith)
   have hgeom (k r' : ℕ) : inBSurvival (P ε) B w (k * K₀' + r') x ≤ c ^ k := by
     induction k generalizing x with
-    | zero => simpa using inBSurvival_le_one (P ε) B w r' x
+    | zero =>
+      simpa only [Nat.zero_mul, Nat.zero_add, pow_zero] using inBSurvival_le_one (P ε) B w r' x
     | succ k ih =>
       calc inBSurvival (P ε) B w ((k + 1) * K₀' + r') x
           = inBSurvival (P ε) B w ((k * K₀' + r') + K₀') x :=
@@ -1135,11 +1214,12 @@ private theorem exists_inBSurvival_tsum_bound {P : ℝ → MarkovChain S} {cost 
         _ ≤ c * c ^ k := mul_le_mul_right (ih x) _
         _ = c ^ (k + 1) := (pow_succ' c k).symm
   have hinv : (1 - c)⁻¹ = ENNReal.ofReal c₀⁻¹ := by
-    rw [show c = ENNReal.ofReal (1 - c₀) from rfl,
-      one_sub_ofReal (sub_nonneg.2 hc₀_le) (by linarith), sub_sub_cancel,
-      ENNReal.ofReal_inv_of_pos hc₀_pos]
-  refine (tsum_geometric_le_of_add_le hK₀' hc_lt hgeom).trans_eq ?_
-  rw [hinv, ← ENNReal.ofReal_natCast K₀', ← ENNReal.ofReal_mul (Nat.cast_nonneg K₀'), div_eq_mul_inv]
+    dsimp only [c]
+    rw [one_sub_ofReal (sub_nonneg.2 hc₀_le) (sub_le_self 1 hc₀_pos.le),
+      sub_sub_cancel, ENNReal.ofReal_inv_of_pos hc₀_pos]
+  refine (tsum_geometric_le_of_add_le hK₀' hgeom).trans_eq ?_
+  rw [hinv, ← ENNReal.ofReal_natCast K₀', ← ENNReal.ofReal_mul (Nat.cast_nonneg K₀'),
+    div_eq_mul_inv]
 
 private theorem exit_mul_le_of_le_cost {P : MarkovChain S} {B : Set S} [DecidablePred (· ∈ B)]
     {w y : S} {b₀ C_exit ε : ℝ} (hb₀ : 0 ≤ b₀) (hC_exit : b₀ ≤ C_exit)
@@ -1162,11 +1242,11 @@ private theorem exit_mul_le_of_le_cost {P : MarkovChain S} {B : Set S} [Decidabl
 end Helpers
 
 /-- **Ellison's Radius–Coradius Theorem (limiting mass `1`)** ([Ellison2000], Theorem 1):
-if `P ε` is a regular perturbation of `P0` with resistance `cost`, `w` is `P0`-absorbing, every state
-in a set `B ∋ w` reaches `w` along a zero-resistance path inside `B`, and
+if `P ε` is a regular perturbation of `P0` with resistance `cost`, `w` is `P0`-absorbing, every
+state in a set `B ∋ w` reaches `w` along a zero-resistance path inside `B`, and
 `coradius cost w < radius cost B w`, then for any family `π ε` eventually stationary for `P ε`,
 `(π ε w).toReal → 1` as `ε → 0⁺`. -/
-theorem tendsto_stationary_one_of_coradius_lt_radius {S : Type*} [Fintype S] [DecidableEq S]
+theorem tendsto_stationary_one_of_coradius_lt_radius {S : Type*} [Finite S]
     {P : ℝ → MarkovChain S} {P0 : MarkovChain S} {cost : S → S → ℕ∞}
     (hreg : IsRegularPerturbation P P0 cost) {π : ℝ → PMF S}
     (hstat : ∀ᶠ ε in 𝓝[>] 0, (P ε).IsStationary (π ε)) {w : S} {B : Set S} (hwB : w ∈ B)
@@ -1176,6 +1256,8 @@ theorem tendsto_stationary_one_of_coradius_lt_radius {S : Type*} [Fintype S] [De
     (hlt : coradius cost w < radius cost B w) :
     Tendsto (fun ε => (π ε w).toReal) (𝓝[>] 0) (𝓝 1) := by
   classical
+  haveI := Fintype.ofFinite S
+  haveI : Nonempty S := ⟨w⟩
   obtain ⟨a₀, b₀, δ₀, ha₀_pos, ha₀_le, hb₀_ge, hδ₀_pos, hδ₀_le, hbounds⟩ :=
     exists_regular_bounds hreg
   have hb₀_nonneg : 0 ≤ b₀ := le_trans zero_le_one hb₀_ge
@@ -1203,14 +1285,13 @@ theorem tendsto_stationary_one_of_coradius_lt_radius {S : Type*} [Fintype S] [De
   let C_inB : ℝ := ((K₀ + 1 : ℕ) : ℝ) / c₀
   let C_exit : ℝ := b₀ * (1 + ∑ d ∈ range (R + 1), M_fn d)
   let C_ret : ℝ := (Fintype.card S : ℝ) * (b₀ * C_inB + C_exit * C_hit)
-  have hC_inB_nonneg : 0 ≤ C_inB := by positivity
-  have hC_exit_nonneg : 0 ≤ C_exit := by
-    have hsum : 0 ≤ ∑ d ∈ range (R + 1), M_fn d := sum_nonneg fun d _ => (hM_fn d).1.le
-    positivity
-  have hb₀_le_exit : b₀ ≤ C_exit := by
-    have hsum : 0 ≤ ∑ d ∈ range (R + 1), M_fn d := sum_nonneg fun d _ => (hM_fn d).1.le
-    nlinarith
-  have hC_ret_nonneg : 0 ≤ C_ret := by positivity
+  have hC_inB_nonneg : 0 ≤ C_inB := div_nonneg (Nat.cast_nonneg _) hc₀_pos.le
+  have hsum_M_nonneg : 0 ≤ ∑ d ∈ range (R + 1), M_fn d := sum_nonneg fun d _ => (hM_fn d).1.le
+  have hC_exit_nonneg : 0 ≤ C_exit := mul_nonneg hb₀_nonneg (add_nonneg zero_le_one hsum_M_nonneg)
+  have hb₀_le_exit : b₀ ≤ C_exit := by nlinarith
+  have hC_ret_nonneg : 0 ≤ C_ret := mul_nonneg (Nat.cast_nonneg _)
+    (add_nonneg (mul_nonneg hb₀_nonneg hC_inB_nonneg)
+      (mul_nonneg hC_exit_nonneg hC_hit_pos.le))
   have hIoo : ∀ᶠ ε in 𝓝[>] 0, ε ∈ Set.Ioo 0 δ₀ :=
     (mem_nhdsGT_iff_exists_mem_Ioc_Ioo_subset zero_lt_one).mpr
       ⟨δ₀, ⟨hδ₀_pos, hδ₀_le⟩, Set.Subset.rfl⟩
@@ -1229,7 +1310,7 @@ theorem tendsto_stationary_one_of_coradius_lt_radius {S : Type*} [Fintype S] [De
           · let d := (cost w y).toNat
             have hd : cost w y = d := (ENat.natCast_toNat hne).symm
             have hd1 : 1 ≤ d := by
-              have : d ≠ 0 := fun h0 => hcost_ne0 (by simpa [h0] using hd)
+              have : d ≠ 0 := fun h0 => hcost_ne0 (by rw [hd, h0, Nat.cast_zero])
               omega
             calc (P ε) w y ≤ ENNReal.ofReal (b₀ * ε ^ d) := (hstep_le ε hε w y).2 d hd
               _ ≤ ENNReal.ofReal (b₀ * ε ^ 1) :=
@@ -1267,7 +1348,9 @@ theorem tendsto_stationary_one_of_coradius_lt_radius {S : Type*} [Fintype S] [De
                   rw [tsum_firstExit_eq_iSup]
                   exact iSup_le fun t => (hM_fn (R - d)).2 ε hε y hyB hyR t
                 have hM_le : M_fn (R - d) ≤ 1 + ∑ d' ∈ range (R + 1), M_fn d' := by
-                  have h1 := single_le_sum (fun d' _ => (hM_fn d').1.le) (mem_range.2 (by omega))
+                  have hmem : R - d ∈ range (R + 1) := mem_range.2 (Nat.sub_lt_succ R d)
+                  have h1 := single_le_sum (f := fun d' => M_fn d')
+                    (fun d' _ => (hM_fn d').1.le) hmem
                   linarith
                 calc (P ε) w y * ∑' j, firstExit (P ε) B w j y
                     ≤ ENNReal.ofReal (b₀ * ε ^ d) *
@@ -1276,8 +1359,12 @@ theorem tendsto_stationary_one_of_coradius_lt_radius {S : Type*} [Fintype S] [De
                   _ = ENNReal.ofReal ((b₀ * M_fn (R - d)) * ε ^ R) := by
                       rw [← ENNReal.ofReal_mul (mul_nonneg hb₀_nonneg (pow_nonneg hε.1.le d))]
                       congr 1
-                      have hsumR : d + (R - d) = R := by omega
-                      rw [← hsumR, pow_add]; ring
+                      have hpowR : ε ^ d * ε ^ (R - d) = ε ^ R := by
+                        have hsumR : d + (R - d) = R := by omega
+                        rw [← pow_add, hsumR]
+                      calc (b₀ * ε ^ d) * (M_fn (R - d) * ε ^ (R - d))
+                          = (b₀ * M_fn (R - d)) * (ε ^ d * ε ^ (R - d)) := by ring
+                        _ = (b₀ * M_fn (R - d)) * ε ^ R := by rw [hpowR]
                   _ ≤ ENNReal.ofReal (C_exit * ε ^ R) :=
                       ENNReal.ofReal_le_ofReal (mul_le_mul_of_nonneg_right
                         (mul_le_mul_of_nonneg_left hM_le hb₀_nonneg) (pow_nonneg hε.1.le R))
@@ -1306,7 +1393,9 @@ theorem tendsto_stationary_one_of_coradius_lt_radius {S : Type*} [Fintype S] [De
           _ ≤ ENNReal.ofReal ((b₀ * C_inB) * ε) + ENNReal.ofReal ((C_exit * C_hit) * ε) :=
               add_le_add hP_inB hP_hit
           _ = ENNReal.ofReal ((b₀ * C_inB + C_exit * C_hit) * ε) := by
-              rw [← ENNReal.ofReal_add (by positivity) (by positivity)]
+              rw [← ENNReal.ofReal_add
+                (mul_nonneg (mul_nonneg hb₀_nonneg hC_inB_nonneg) hε.1.le)
+                (mul_nonneg (mul_nonneg hC_exit_nonneg hC_hit_pos.le) hε.1.le)]
               congr 1; ring
     have hret : returnTime (P ε) w ≤ 1 + ENNReal.ofReal (C_ret * ε) := by
       rw [returnTime_eq]
@@ -1328,9 +1417,10 @@ theorem tendsto_stationary_one_of_coradius_lt_radius {S : Type*} [Fintype S] [De
     have hret_toReal_le : (returnTime (P ε) w).toReal ≤ 1 + C_ret * ε := by
       have h1 : returnTime (P ε) w ≤ ENNReal.ofReal (1 + C_ret * ε) := by
         simpa [ENNReal.ofReal_add zero_le_one (mul_nonneg hC_ret_nonneg hε.1.le)] using hret
-      exact ENNReal.toReal_le_of_le_ofReal (by positivity) h1
+      exact ENNReal.toReal_le_of_le_ofReal
+        (add_nonneg zero_le_one (mul_nonneg hC_ret_nonneg hε.1.le)) h1
     have hpos_ret : 0 < (returnTime (P ε) w).toReal := by linarith
-    refine ⟨?_, PMF.toReal_apply_le_one (π ε) w⟩
+    refine ⟨?_, Cslib.Probability.PMF.toReal_apply_le_one (π ε) w⟩
     have hpi_eq : (π ε w).toReal = ((returnTime (P ε) w).toReal)⁻¹ :=
       eq_inv_of_mul_eq_one_left hmul_toReal
     rw [hpi_eq]
@@ -1346,7 +1436,7 @@ theorem tendsto_stationary_one_of_coradius_lt_radius {S : Type*} [Fintype S] [De
 
 /-- Under the hypotheses of `tendsto_stationary_one_of_coradius_lt_radius`, every state `x ≠ w`
 has vanishing stationary mass as `ε → 0⁺`. -/
-theorem tendsto_stationary_zero_of_ne {S : Type*} [Fintype S] [DecidableEq S]
+theorem tendsto_stationary_zero_of_ne {S : Type*} [Finite S]
     {P : ℝ → MarkovChain S} {P0 : MarkovChain S} {cost : S → S → ℕ∞}
     (hreg : IsRegularPerturbation P P0 cost) {π : ℝ → PMF S}
     (hstat : ∀ᶠ ε in 𝓝[>] 0, (P ε).IsStationary (π ε)) {w : S} {B : Set S} (hwB : w ∈ B)
@@ -1355,22 +1445,28 @@ theorem tendsto_stationary_zero_of_ne {S : Type*} [Fintype S] [DecidableEq S]
       ∀ z ∈ xs, z ∈ B)
     (hlt : coradius cost w < radius cost B w) {x : S} (hxw : x ≠ w) :
     Tendsto (fun ε => (π ε x).toReal) (𝓝[>] 0) (𝓝 0) := by
+  classical
+  haveI := Fintype.ofFinite S
   have hone := tendsto_stationary_one_of_coradius_lt_radius hreg hstat hwB habs hbasin hlt
   have hupper : Tendsto (fun ε => 1 - (π ε w).toReal) (𝓝[>] 0) (𝓝 0) := by
-    simpa using tendsto_const_nhds.sub hone
+    have hsub : Tendsto (fun ε => 1 - (π ε w).toReal) (𝓝[>] 0) (𝓝 (1 - 1)) :=
+      tendsto_const_nhds.sub hone
+    rw [sub_self] at hsub
+    exact hsub
   have hle (ε : ℝ) : (π ε x).toReal ≤ 1 - (π ε w).toReal := by
     have hsum : (π ε x).toReal + (π ε w).toReal ≤ ∑ z : S, (π ε z).toReal := by
       rw [← add_sum_erase _ _ (mem_univ x)]
       have hmem : w ∈ univ.erase x := mem_erase.2 ⟨hxw.symm, mem_univ w⟩
-      have h2 := single_le_sum (fun _ _ => ENNReal.toReal_nonneg) hmem
+      have h2 := single_le_sum (f := fun z : S => (π ε z).toReal)
+        (fun _ _ => ENNReal.toReal_nonneg) hmem
       linarith
-    have h1 := PMF.sum_toReal (π ε)
+    have h1 := Cslib.Probability.PMF.sum_toReal (π ε)
     linarith
   exact tendsto_of_tendsto_of_tendsto_of_le_of_le tendsto_const_nhds hupper
     (fun _ => ENNReal.toReal_nonneg) hle
 
 /-- Under the hypotheses of **Ellison's Radius–Coradius Theorem**, `w` is stochastically stable. -/
-theorem stochasticallyStable_of_coradius_lt_radius {S : Type*} [Fintype S] [DecidableEq S]
+theorem stochasticallyStable_of_coradius_lt_radius {S : Type*} [Finite S]
     {P : ℝ → MarkovChain S} {P0 : MarkovChain S} {cost : S → S → ℕ∞}
     (hreg : IsRegularPerturbation P P0 cost) {π : ℝ → PMF S}
     (hstat : ∀ᶠ ε in 𝓝[>] 0, (P ε).IsStationary (π ε)) {w : S} {B : Set S} (hwB : w ∈ B)
@@ -1383,7 +1479,7 @@ theorem stochasticallyStable_of_coradius_lt_radius {S : Type*} [Fintype S] [Deci
 
 /-- **Unique stochastic stability** ([Ellison2000], Theorem 1): under the Radius–Coradius
 hypotheses for `w`, `w` is the unique stochastically stable state. -/
-theorem isStochasticallyStable_iff_eq_of_coradius_lt_radius {S : Type*} [Fintype S] [DecidableEq S]
+theorem isStochasticallyStable_iff_eq_of_coradius_lt_radius {S : Type*} [Finite S]
     {P : ℝ → MarkovChain S} {P0 : MarkovChain S} {cost : S → S → ℕ∞}
     (hreg : IsRegularPerturbation P P0 cost) {π : ℝ → PMF S}
     (hstat : ∀ᶠ ε in 𝓝[>] 0, (P ε).IsStationary (π ε)) {w : S} {B : Set S} (hwB : w ∈ B)

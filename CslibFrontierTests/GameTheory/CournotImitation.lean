@@ -63,8 +63,9 @@ example :
       isWalrasianOutput_linearCournot le_rfl duopolyGrid_nonempty duopolyGrid_nonneg one_pos
         (by simpa [show ((7 : ℝ) - 1) / (1 * ((2 : ℕ) : ℝ)) = 3 by norm_num] using
           three_mem_duopolyGrid)
-  · simpa only [linDuopoly, show ((7 : ℝ) - 1) / (1 * (((2 : ℕ) : ℝ) + 1)) = 2 by norm_num] using
-      isSymmetricCournotNash_linearCournot le_rfl duopolyGrid_nonempty duopolyGrid_nonneg one_pos
+  · simpa only [linDuopoly, show ((7 : ℝ) - 1) / (1 * (((2 : ℕ) : ℝ) + 1)) = 2 by norm_num]
+      using isSymmetricCournotNash_linearCournot le_rfl duopolyGrid_nonempty duopolyGrid_nonneg
+        one_pos
         (by simpa [show ((7 : ℝ) - 1) / (1 * (((2 : ℕ) : ℝ) + 1)) = 2 by norm_num] using
           two_mem_duopolyGrid)
 
@@ -102,7 +103,8 @@ example :
       (linDuopoly.unperturbedChain (1 / 2) (by norm_num) (by norm_num) s23 ≠ PMF.pure s23) ∧
       (∃ π : ℝ → PMF linDuopoly.State,
         (∀ ε ∈ Set.Ioo 0 1,
-          (linDuopoly.perturbedChain (1 / 2) (by norm_num) (by norm_num) ε).IsStationary (π ε)) ∧
+          (linDuopoly.perturbedChain (1 / 2) (by norm_num) (by norm_num) ε).IsStationary
+            (π ε)) ∧
         Tendsto (fun ε => (π ε w).toReal) (𝓝[>] 0) (𝓝 1) ∧
         IsStochasticallyStable π w ∧
         ¬ IsStochasticallyStable π c) := by
@@ -141,7 +143,8 @@ private theorem triopolyGrid_nonneg : ∀ q ∈ triopolyGrid, 0 ≤ q := by
   rcases hq with rfl | rfl | rfl | rfl | rfl | rfl <;> norm_num
 
 private noncomputable def linTriopoly : CournotOligopoly :=
-  linearCournot 3 (by decide) triopolyGrid triopolyGrid_nonempty triopolyGrid_nonneg 13 1 1 one_pos
+  linearCournot 3 (by decide) triopolyGrid triopolyGrid_nonempty triopolyGrid_nonneg 13 1 1
+    one_pos
 
 private theorem four_mem_triopolyGrid : (4 : ℝ) ∈ triopolyGrid := by simp [triopolyGrid]
 
@@ -159,8 +162,10 @@ example :
       linTriopoly.profit s433 1 < linTriopoly.profit s433 0 ∧
       ∃ π : ℝ → PMF linTriopoly.State,
         (∀ ε ∈ Set.Ioo 0 1,
-          (linTriopoly.perturbedChain (1 / 2) (by norm_num) (by norm_num) ε).IsStationary (π ε)) ∧
-        ∀ s : linTriopoly.State, IsStochasticallyStable π s ↔ s = linTriopoly.monomorphic q4 := by
+          (linTriopoly.perturbedChain (1 / 2) (by norm_num) (by norm_num) ε).IsStationary
+            (π ε)) ∧
+        ∀ s : linTriopoly.State,
+          IsStochasticallyStable π s ↔ s = linTriopoly.monomorphic q4 := by
   intro q4 q3 s433
   have hW : linTriopoly.IsWalrasianOutput 4 := by
     simpa only [linTriopoly, show ((13 : ℝ) - 1) / (1 * ((3 : ℕ) : ℝ)) = 4 by norm_num] using
@@ -168,9 +173,10 @@ example :
         (by simpa [show ((13 : ℝ) - 1) / (1 * ((3 : ℕ) : ℝ)) = 4 by norm_num] using
           four_mem_triopolyGrid)
   have hCN : linTriopoly.IsSymmetricCournotNash 3 := by
-    simpa only [linTriopoly, show ((13 : ℝ) - 1) / (1 * (((3 : ℕ) : ℝ) + 1)) = 3 by norm_num] using
-      isSymmetricCournotNash_linearCournot (by decide) triopolyGrid_nonempty triopolyGrid_nonneg
-        one_pos (by simpa [show ((13 : ℝ) - 1) / (1 * (((3 : ℕ) : ℝ) + 1)) = 3 by norm_num] using
+    simpa only [linTriopoly, show ((13 : ℝ) - 1) / (1 * (((3 : ℕ) : ℝ) + 1)) = 3 by norm_num]
+      using isSymmetricCournotNash_linearCournot (by decide) triopolyGrid_nonempty
+        triopolyGrid_nonneg one_pos
+        (by simpa [show ((13 : ℝ) - 1) / (1 * (((3 : ℕ) : ℝ) + 1)) = 3 by norm_num] using
           three_mem_triopolyGrid)
   refine ⟨hW, hCN, by norm_num, ?_, ?_⟩
   · refine linTriopoly.profit_lt_walrasian_of_two_output hW three_mem_triopolyGrid (by norm_num)
