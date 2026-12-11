@@ -607,10 +607,8 @@ theorem ofThreeLeafScheme_isStrategyProof {T : Tripod W} (hT : W.graph.IsTree)
   (ofThreeLeafScheme_isGroupStrategyProof hT P).isStrategyProof
 
 theorem ofThreeLeafScheme_surjective {T : Tripod W} (hT : W.graph.IsTree)
-    (P : ThreeLeafScheme T) : Function.Surjective (ofThreeLeafScheme hT P) := fun y => by
-  obtain ⟨x, hx⟩ := P.eval_surjective hT y
-  exact ⟨fun i => Preference.symmetric (x i), by simpa only [ofThreeLeafScheme,
-    Preference.symmetric_peak] using hx⟩
+    (P : ThreeLeafScheme T) : Function.Surjective (ofThreeLeafScheme hT P) :=
+  ofTreeEMVS_surjective hT (P.toTreeEMVS hT)
 
 theorem ofThreeLeafScheme_isAnonymous {T : Tripod W} (hT : W.graph.IsTree)
     (P : ThreeLeafScheme T) : (ofThreeLeafScheme hT P).IsAnonymous := fun σ prof =>

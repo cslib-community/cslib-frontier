@@ -615,12 +615,11 @@ example :
     familyIScheme.eval star3_isTree ≠ familyIIScheme.eval star3_isTree := by
   refine ⟨rfl, ?_, ?_, fun h => ?_⟩
   · refine (familyIScheme.toTreeEMVS_win_outward_iff star3_isTree (left_mem_interval _ _)
-      (star3Tripod.leaf_ne_center 0).symm (mem_branch_self (star3Tripod.leaf_ne_center 0)) {0}).mpr
+      (mem_branch_self (star3Tripod.leaf_ne_center 0)) {0}).mpr
       (Or.inl ⟨?_, by decide⟩)
     simp [familyIScheme]
   · intro hw
     have h := (familyIScheme.toTreeEMVS_win_outward_iff star3_isTree (left_mem_interval _ _)
-      (star3Tripod.leaf_ne_center 1).symm
       (mem_branch_self (star3Tripod.leaf_ne_center 1)) {0}).mp hw
     simp [familyIScheme] at h
   · have hlow := congrFun (congrArg ThreeLeafScheme.low
