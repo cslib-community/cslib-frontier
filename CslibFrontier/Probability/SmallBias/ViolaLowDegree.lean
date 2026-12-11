@@ -15,9 +15,9 @@ public import CslibFrontier.Probability.SmallBias.Powering
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Addition
 import CslibFrontier.Foundations.FieldTheory.Finite.Subfield
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.SumRing
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Algebra.BigOperators.Expect
 import Mathlib.Data.Fin.Tuple.Basic
 import Mathlib.Tactic.Linarith
@@ -112,8 +112,7 @@ private theorem uniformOfFintype_fin_succ {Seed : Type*} [Fintype Seed] [Nonempt
     PMF.uniformOfFintype (Fin (d + 1) → Seed) =
       (PMF.uniformOfFintype Seed).bind fun s₀ =>
         (PMF.uniformOfFintype (Fin d → Seed)).map (Fin.cons s₀) := by
-  rw [Probability.PMF.uniformOfFintype_bind_map]
-  exact (PMF.uniformOfFintype_map_equiv (Fin.consEquiv fun _ : Fin (d + 1) => Seed)).symm
+  relabel_uniform (Fin.consEquiv fun _ : Fin (d + 1) => Seed)
 
 /-- Pushing the uniform seed product `Fin d → Seed` through a sum of generators `∑ j, g j (s j)`
 yields the XOR-convolution `xorDist` of the individual pushforward distributions. -/
@@ -275,9 +274,7 @@ private theorem sq_expect_conv_le_autocorr [Fintype ι] [DecidableEq ι]
   have hα : ∑ x : ι → Bool, ((Z.bind fun z => Y.map (z + ·)) x).toReal * f x =
       ∑ y : ι → Bool, (Y y).toReal * ∑ z : ι → Bool, (Z z).toReal * f (z + y) := by
     rw [Probability.PMF.sum_bind_mul]
-    simp_rw [Probability.PMF.sum_map_mul, mul_sum]
-    rw [sum_comm]
-    exact sum_congr rfl fun y _ => sum_congr rfl fun z _ => by ring
+    sum_ring [Probability.PMF.sum_map_mul]
   have hcs := Finset.sum_mul_sq_le_sq_mul_sq univ
     (fun y : ι → Bool => Real.sqrt (Y y).toReal)
     (fun y : ι → Bool => Real.sqrt (Y y).toReal * ∑ z : ι → Bool, (Z z).toReal * f (z + y))
@@ -292,21 +289,7 @@ private theorem sq_expect_conv_le_autocorr [Fintype ι] [DecidableEq ι]
       (Real.sqrt (Y y).toReal * ∑ z : ι → Bool, (Z z).toReal * f (z + y)) ^ 2 =
       ∑ z₁ : ι → Bool, (Z z₁).toReal * ∑ z₂ : ι → Bool, (Z z₂).toReal *
         ∑ y : ι → Bool, (Y y).toReal * (f (z₁ + y) * f (z₂ + y)) := by
-    have hl (y : ι → Bool) :
-        (Real.sqrt (Y y).toReal * ∑ z : ι → Bool, (Z z).toReal * f (z + y)) ^ 2 =
-        ∑ z₁ : ι → Bool, (Z z₁).toReal * ∑ z₂ : ι → Bool, (Z z₂).toReal *
-          ((Y y).toReal * (f (z₁ + y) * f (z₂ + y))) := by
-      rw [mul_pow, Real.sq_sqrt ENNReal.toReal_nonneg, sq, sum_mul_sum, Finset.mul_sum]
-      refine sum_congr rfl fun z₁ _ => ?_
-      simp_rw [Finset.mul_sum]
-      exact sum_congr rfl fun z₂ _ => by ring
-    simp_rw [hl]
-    rw [sum_comm]
-    refine sum_congr rfl fun z₁ _ => ?_
-    simp_rw [← mul_sum]
-    congr 1
-    rw [sum_comm]
-    exact sum_congr rfl fun z₂ _ => by simp_rw [← mul_sum]
+    sum_ring [mul_pow, Real.sq_sqrt ENNReal.toReal_nonneg]
   rwa [hcs2, hcs1, one_mul, hcs3] at hcs
 
 /-- Equation (2) of [Viola2009, §2, Lemma 3]: for fixed `z₁, z₂`, `y ↦ p(z₁ + y) + p(z₂ + y)` has
@@ -356,23 +339,8 @@ private theorem expect_autocorr_eq_fourier_bias_sq [Fintype ι] [DecidableEq ι]
       funext fun u => by rw [add_comm z₁ u, add_comm z₂ u]
     rw [congrArg (Finset.univ.expect ·) hadd, expect_mul_eq_sum_fourierCoeff_mul]
     exact sum_congr rfl fun S _ => by rw [fourierCoeff_comp_add, fourierCoeff_comp_add]; ring
-  have hinner (z₁ : ι → Bool) :
-      ∑ z₂ : ι → Bool, (Z z₂).toReal *
-        ∑ S : Finset ι, fourierCoeff f S ^ 2 * (chi ℝ S z₁ * chi ℝ S z₂) =
-      ∑ S : Finset ι, fourierCoeff f S ^ 2 * chi ℝ S z₁ * bias Z S := by
-    simp_rw [Finset.mul_sum]
-    rw [sum_comm]
-    refine sum_congr rfl fun S _ => ?_
-    rw [bias, Finset.mul_sum]
-    exact sum_congr rfl fun z₂ _ => by ring
-  simp_rw [hplanch, hinner, Finset.mul_sum]
-  rw [sum_comm]
-  refine sum_congr rfl fun S _ => ?_
-  calc ∑ z₁ : ι → Bool, (Z z₁).toReal * (fourierCoeff f S ^ 2 * chi ℝ S z₁ * bias Z S)
-      = (fourierCoeff f S ^ 2 * bias Z S) * ∑ z₁ : ι → Bool, (Z z₁).toReal * chi ℝ S z₁ := by
-        rw [Finset.mul_sum]
-        exact sum_congr rfl fun z₁ _ => by ring
-    _ = fourierCoeff f S ^ 2 * bias Z S ^ 2 := by rw [← bias]; ring
+  simp_rw [hplanch]
+  sum_ring [bias]
 
 /-- Parseval tail bound in Equation (3) of [Viola2009, §2, Lemma 3]: for any `{±1}`-valued `f` and
 `ε`-biased `Z`, `∑_S f̂(S)² · bias(Z, S)² ≤ (𝔼 f)² + ε²`. -/
@@ -574,9 +542,8 @@ theorem viola_xor_fools_lowDegree [Fintype ι] [DecidableEq ι] {d : ℕ}
   rw [Fools] at hsign ⊢
   have hsum : ∑ x : ι → Bool, (xorDist X x).toReal * signVal (bitEquiv (p x)) =
       1 - 2 * ∑ x : ι → Bool, (xorDist X x).toReal * bitVal ℝ (bitEquiv (p x)) := by
-    simp_rw [signVal_eq_one_sub_two_mul_bitVal, mul_sub, mul_one, sum_sub_distrib,
-      Probability.PMF.sum_toReal, Finset.mul_sum]
-    exact congrArg (1 - ·) (sum_congr rfl fun x _ => by ring)
+    rw [← Probability.PMF.sum_toReal (xorDist X)]
+    sum_ring [signVal_eq_one_sub_two_mul_bitVal]
   have hexp : (𝔼 u : ι → Bool, signVal (bitEquiv (p u))) =
       1 - 2 * 𝔼 u : ι → Bool, bitVal ℝ (bitEquiv (p u)) := by
     simp_rw [signVal_eq_one_sub_two_mul_bitVal, expect_sub_distrib, expect_const univ_nonempty,
@@ -654,17 +621,13 @@ private theorem map_violaGen_eq_xorDist {F : Type*} [Field F] [Fintype F] {m : �
     (PMF.uniformOfFintype (BitString (2 * d * m))).map (violaGen bits n d) =
       xorDist fun _ : Fin d => (PMF.uniformOfFintype (F × F)).map (powering bits n) := by
   have : Nonempty F := ⟨0⟩
-  let e : BitString (2 * d * m) ≃ (Fin d → F × F) :=
-    (violaSeedEquiv d m).trans
-      (Equiv.piCongrRight fun _ => Equiv.prodCongr bits.toEquiv.symm bits.toEquiv.symm)
-  have hcomp : violaGen bits n d = (fun s : Fin d → F × F => ∑ j, powering bits n (s j)) ∘ e := by
-    funext s
-    simp only [Function.comp_apply, e, Equiv.trans_apply, Equiv.piCongrRight_apply, violaGen]
-    refine sum_congr rfl fun j _ => ?_
-    rw [Pi.map_apply, violaSeedEquiv_apply]
-    rfl
-  rw [hcomp, ← PMF.map_comp, PMF.uniformOfFintype_map_equiv e,
-    map_sum_uniformOfFintype_eq_xorDist]
+  rw [← map_sum_uniformOfFintype_eq_xorDist]
+  relabel_uniform ((violaSeedEquiv d m).trans
+    (Equiv.piCongrRight fun _ => Equiv.prodCongr bits.toEquiv.symm bits.toEquiv.symm)) with s
+  simp only [Equiv.trans_apply, Equiv.piCongrRight_apply, violaGen]
+  refine sum_congr rfl fun j _ => ?_
+  rw [Pi.map_apply, violaSeedEquiv_apply]
+  rfl
 
 private theorem isSmallBias_powering_of_addEquiv {F : Type*} [Field F] [Fintype F] {m : ℕ}
     (bits : F ≃+ BitString m) (n : ℕ) :

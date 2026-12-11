@@ -15,6 +15,8 @@ import CslibFrontier.Computability.Circuit.Frontier.Compiler.OpenBitNetwork
 import CslibFrontier.Computability.Circuit.InnerSize
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Data.Fin.Embedding
 
@@ -134,14 +136,11 @@ public theorem exists_dyadic_network_of_computes {σ : Signature} {m : ℕ} (hm 
   let w := Nat.clog 2 m - 1
   let D := 2 ^ w * (2 * w)
   have ht : Nat.clog 2 m = w + 1 := by
-    have := Nat.clog_pos (b := 2) (by decide) hm
-    dsimp [w]
+    have : 1 ≤ Nat.clog 2 m := by nat_log
     lia
   have hlow : 2 ^ w < m := Nat.pow_pred_clog_lt_self 2 hm
-  have hhigh := Nat.le_pow_clog (b := 2) (by decide) m
-  rw [ht, pow_succ] at hhigh
-  have hfill : m - 2 ^ w ≤ 2 ^ (2 * w) := by
-    exact (by lia : m - 2 ^ w ≤ 2 ^ w).trans (Nat.pow_le_pow_right (by decide) (by lia))
+  have hhigh : m ≤ 2 ^ (w + 1) := by nat_log
+  have hfill : m - 2 ^ w ≤ 2 ^ (2 * w) := by nat_log
   obtain ⟨V, E, vT, eT, dE, N, hN, hvol, heval⟩ :=
     Compiler.exists_trivalent_openBitNetwork C I R hf
   obtain ⟨M, _, hM, _, hentry⟩ := exists_pin_distinctness hlow.le
@@ -165,16 +164,13 @@ private theorem input_length_window {m w : ℕ} (hw : 0 < w) (ht : Nat.clog 2 m 
       _ ≤ 2 ^ (w + 1) * (2 * (w + 1)) := Nat.mul_le_mul_right _ hm'
       _ ≤ 4 * (2 ^ w * (2 * w)) := by rw [pow_succ]; nlinarith [Nat.two_pow_pos w]
   · have hnpos : 0 < N := by dsimp [N]; rw [ht]; positivity
-    have hn : N ≤ 2 ^ ((w + 1) + (w + 1)) := by
-      rw [pow_add]
-      exact Nat.mul_le_mul hm' (by rw [ht, pow_succ]; have := Nat.lt_two_pow_self (n := w); lia)
+    have hn : N ≤ 2 ^ ((w + 1) + (w + 1)) := by dsimp only [N]; rw [ht]; nat_log
     calc
       _ ≤ Real.logb 2 ((2 : ℝ) ^ ((w + 1) + (w + 1))) :=
         Real.logb_le_logb_of_le (by norm_num) (by exact_mod_cast hnpos) (by exact_mod_cast hn)
       _ ≤ 4 * (w : ℝ) := by
         rw [Real.logb_pow, Real.logb_self_eq_one (by norm_num)]
-        push_cast
-        linarith [show (1 : ℝ) ≤ w by exact_mod_cast hw]
+        cast_linarith
 
 /-- Assuming a log-power volume lower bound for one dyadic list, the same exponent gives a gate
 lower bound at every sufficiently large record count. The gate basis contains every binary
@@ -218,7 +214,6 @@ public theorem eventual_complexity_of_single_copy_volume (R : Type*) [CommSemiri
     rw [hs] at hv
     exact_mod_cast hv
   have hlen' : (N : ℝ) ≤ 4 * D := by exact_mod_cast hlen
-  have hD1 : (1 : ℝ) ≤ D := by exact_mod_cast hDpos
   have hgain : 20 * (D : ℝ) < a * D * (w : ℝ) ^ ε := by
     have h : 20 < a * (w : ℝ) ^ ε := by simpa [mul_comm] using (div_lt_iff₀ ha).1 hscale
     calc _ < (a * (w : ℝ) ^ ε) * D := mul_lt_mul_of_pos_right h (by exact_mod_cast hDpos)
@@ -229,7 +224,7 @@ public theorem eventual_complexity_of_single_copy_volume (R : Type*) [CommSemiri
       rw [← Real.mul_rpow (by norm_num : (0 : ℝ) ≤ 4) (Nat.cast_nonneg w)]
       gcongr
     _ = a * D * (w : ℝ) ^ ε / 16 := by field_simp; ring
-    _ < s := by linarith
+    _ < s := by cast_linarith
 
 /-- An eventual log-power gate lower bound at the specified record widths dominates every
 fixed real multiple of the input length. -/

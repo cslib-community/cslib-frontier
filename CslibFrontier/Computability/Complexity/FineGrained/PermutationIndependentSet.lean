@@ -46,14 +46,14 @@ Two equivalent presentations appear in the literature:
 
 1. **Ilango's directed pair formulation** [Ilango2020FOCS, Section III.B, p. 427; ECCC TR20-183,
    Section 3, Theorem 10, p. 20]: an instance `G : BipartitePermutationGraph` consists of a
-   parameter $n = G.1$ and a list $G.2$ of directed edges $((u_1, u_2), (v_1, v_2))$ on
+   parameter $n = G.n$ and a list `G.edges` of directed edges $((u_1, u_2), (v_1, v_2))$ on
    $[n] \times [n]$. It is a yes-instance (`G ∈ BipartitePermutationIndependentSet`) when there
-   exist two permutations $\pi_1, \pi_2 \in S_n$ (`Equiv.Perm (Fin G.1)`) such that for no edge
-   $((u_1, u_2), (v_1, v_2)) \in G.2$ do we simultaneously have $\pi_1(u_1) = u_2$ and
+   exist two permutations $\pi_1, \pi_2 \in S_n$ (`Equiv.Perm (Fin G.n)`) such that for no edge
+   $((u_1, u_2), (v_1, v_2)) \in G.\text{edges}$ do we simultaneously have $\pi_1(u_1) = u_2$ and
    $\pi_2(v_1) = v_2$ (`BipartitePermutationGraph.Satisfies`).
 2. **Lokshtanov–Marx–Saurabh's undirected bipartite permutation formulation**
    [LokshtanovMarxSaurabh2018, Section 2.2, Theorem 2.11]: a single permutation
-   $\pi \in S_{2n}$ (`Equiv.Perm (Fin (2 * G.1))`) preserves the two blocks $[0, n)$ and
+   $\pi \in S_{2n}$ (`Equiv.Perm (Fin (2 * G.n))`) preserves the two blocks $[0, n)$ and
    $[n, 2n)$ (`BipartitePermutationGraph.IsBlockPreserving`) and avoids every undirected conflict
    between $(u_1, u_2)$ in the first half and $(n + v_1, n + v_2)$ in the second half
    (`BipartitePermutationGraph.SatisfiesUndirected`).
@@ -139,29 +139,38 @@ public section
 
 /-- An instance of `$2n \times 2n$ Bipartite Permutation Independent Set`
 [Ilango2020FOCS, Section III.B, p. 427; ECCC TR20-183, Section 3, Theorem 10, p. 20]: a parameter
-$n$ together with a list of directed edges $((u_1, u_2), (v_1, v_2))$ between vertex pairs in
-$[n] \times [n]$. -/
-abbrev BipartitePermutationGraph : Type := ℕ × List ((ℕ × ℕ) × (ℕ × ℕ))
+`n` together with a list of directed conflict `edges` $((u_1, u_2), (v_1, v_2))$ between vertex
+pairs in $[n] \times [n]$. -/
+structure BipartitePermutationGraph where
+  /-- The block size parameter $n$ of the $2n \times 2n$ bipartite permutation graph. -/
+  n : ℕ
+  /-- Directed conflict edges $((u_1, u_2), (v_1, v_2))$ between pairs in $[n] \times [n]$. -/
+  edges : List ((ℕ × ℕ) × (ℕ × ℕ))
+  deriving @[expose] DecidableEq, Inhabited
 
-/-- Unary encoding of a `BipartitePermutationGraph`, matching Ilango's presentation in which the
-graph has $O(n^2)$ vertices and coordinates are bounded by $n$
-[Ilango2020FOCS, Section III.B, p. 427; ECCC TR20-183, Section 3, p. 20]. -/
-@[expose] def encBipartitePermutationGraph : BipartitePermutationGraph ↪ List Bool :=
-  encProd encUnary (encList (encProd (encProd encUnary encUnary) (encProd encUnary encUnary)))
+/-- Unary encoding of a `BipartitePermutationGraph`, encoding `(n, edges)` in field order as
+`encProd encUnary (encList (encProd (encProd encUnary encUnary) (encProd encUnary encUnary)))`,
+matching Ilango's presentation in which the graph has $O(n^2)$ vertices and coordinates are bounded
+by $n$ [Ilango2020FOCS, Section III.B, p. 427; ECCC TR20-183, Section 3, p. 20]. -/
+enc_structure encBipartitePermutationGraph : BipartitePermutationGraph where
+  n : encUnary,
+  edges : (encList (encProd (encProd encUnary encUnary) (encProd encUnary encUnary)))
 
-/-- Binary encoding of a `BipartitePermutationGraph`. -/
-@[expose] def encBipartitePermutationGraphBinary : BipartitePermutationGraph ↪ List Bool :=
-  encProd encNat (encList (encProd (encProd encNat encNat) (encProd encNat encNat)))
+/-- Binary encoding of a `BipartitePermutationGraph`, encoding `(n, edges)` in field order as
+`encProd encNat (encList (encProd (encProd encNat encNat) (encProd encNat encNat)))`. -/
+enc_structure encBipartitePermutationGraphBinary : BipartitePermutationGraph where
+  n : encNat,
+  edges : (encList (encProd (encProd encNat encNat) (encProd encNat encNat)))
 
 namespace BipartitePermutationGraph
 
 /-- **Ilango's directed satisfaction predicate** [Ilango2020FOCS, Section III.B, p. 427; ECCC
 TR20-183, Section 3, Theorem 10, p. 20]: two permutations $\pi_1, \pi_2 \in S_n$ satisfy $G$ when
-for no edge $((u_1, u_2), (v_1, v_2)) \in G.2$ with coordinates below $n = G.1$ do we have both
-$\pi_1(u_1) = u_2$ and $\pi_2(v_1) = v_2$. -/
-@[expose] def Satisfies (G : BipartitePermutationGraph) (π₁ π₂ : Equiv.Perm (Fin G.1)) : Prop :=
-  ∀ u₁ u₂ v₁ v₂, ((u₁, u₂), (v₁, v₂)) ∈ G.2 →
-    ∀ (hu₁ : u₁ < G.1) (hu₂ : u₂ < G.1) (hv₁ : v₁ < G.1) (hv₂ : v₂ < G.1),
+for no edge $((u_1, u_2), (v_1, v_2)) \in G.\text{edges}$ with coordinates below $n = G.n$ do we
+have both $\pi_1(u_1) = u_2$ and $\pi_2(v_1) = v_2$. -/
+@[expose] def Satisfies (G : BipartitePermutationGraph) (π₁ π₂ : Equiv.Perm (Fin G.n)) : Prop :=
+  ∀ u₁ u₂ v₁ v₂, ((u₁, u₂), (v₁, v₂)) ∈ G.edges →
+    ∀ (hu₁ : u₁ < G.n) (hu₂ : u₂ < G.n) (hv₁ : v₁ < G.n) (hv₂ : v₂ < G.n),
       π₁ ⟨u₁, hu₁⟩ = ⟨u₂, hu₂⟩ → π₂ ⟨v₁, hv₁⟩ ≠ ⟨v₂, hv₂⟩
 
 /-- A permutation of $\mathrm{Fin}\,(2n)$ is **block-preserving** when it maps the first half
@@ -173,14 +182,14 @@ $[0, n)$ to $[0, n)$ (and hence the second half $[n, 2n)$ to $[n, 2n)$)
 /-- **Lokshtanov–Marx–Saurabh's undirected bipartite satisfaction predicate**
 [LokshtanovMarxSaurabh2018, Section 2.2, Theorem 2.11]: a single permutation
 $\pi \in S_{2n}$ preserves the two blocks $[0, n)$ and $[n, 2n)$ and for no conflict edge
-$((u_1, u_2), (v_1, v_2)) \in G.2$ between the two blocks do we have both $\pi(u_1) = u_2$ and
-$\pi(n + v_1) = n + v_2$. -/
+$((u_1, u_2), (v_1, v_2)) \in G.\text{edges}$ between the two blocks do we have both
+$\pi(u_1) = u_2$ and $\pi(n + v_1) = n + v_2$. -/
 @[expose] def SatisfiesUndirected (G : BipartitePermutationGraph)
-    (π : Equiv.Perm (Fin (2 * G.1))) : Prop :=
+    (π : Equiv.Perm (Fin (2 * G.n))) : Prop :=
   IsBlockPreserving π ∧
-    ∀ u₁ u₂ v₁ v₂, ((u₁, u₂), (v₁, v₂)) ∈ G.2 →
-      ∀ (hu₁ : u₁ < G.1) (_hu₂ : u₂ < G.1) (hv₁ : v₁ < G.1) (_hv₂ : v₂ < G.1),
-        (π ⟨u₁, by omega⟩).val = u₂ → (π ⟨G.1 + v₁, by omega⟩).val ≠ G.1 + v₂
+    ∀ u₁ u₂ v₁ v₂, ((u₁, u₂), (v₁, v₂)) ∈ G.edges →
+      ∀ (hu₁ : u₁ < G.n) (_hu₂ : u₂ < G.n) (hv₁ : v₁ < G.n) (_hv₂ : v₂ < G.n),
+        (π ⟨u₁, by omega⟩).val = u₂ → (π ⟨G.n + v₁, by omega⟩).val ≠ G.n + v₂
 
 theorem IsBlockPreserving.symm {n : ℕ} {π : Equiv.Perm (Fin (2 * n))}
     (hπ : IsBlockPreserving π) : IsBlockPreserving π.symm := by
@@ -266,8 +275,8 @@ def sndPerm {n : ℕ} (π : Equiv.Perm (Fin (2 * n))) (hπ : IsBlockPreserving �
 satisfied by a pair of permutations $\pi_1, \pi_2 \in S_n$ if and only if it is satisfied by a
 block-preserving permutation $\pi \in S_{2n}$. -/
 theorem exists_satisfies_iff_exists_satisfiesUndirected (G : BipartitePermutationGraph) :
-    (∃ π₁ π₂ : Equiv.Perm (Fin G.1), G.Satisfies π₁ π₂) ↔
-      ∃ π : Equiv.Perm (Fin (2 * G.1)), G.SatisfiesUndirected π := by
+    (∃ π₁ π₂ : Equiv.Perm (Fin G.n), G.Satisfies π₁ π₂) ↔
+      ∃ π : Equiv.Perm (Fin (2 * G.n)), G.SatisfiesUndirected π := by
   constructor
   · rintro ⟨π₁, π₂, hG⟩
     refine ⟨combinePerm π₁ π₂, isBlockPreserving_combinePerm π₁ π₂,
@@ -279,10 +288,10 @@ theorem exists_satisfies_iff_exists_satisfiesUndirected (G : BipartitePermutatio
     refine ⟨fstPerm π hblock, sndPerm π hblock,
       fun u₁ u₂ v₁ v₂ he hu₁ hu₂ hv₁ hv₂ h1 h2 => ?_⟩
     have h1' : (π ⟨u₁, by omega⟩).val = u₂ := congrArg Fin.val h1
-    have h2' : (π ⟨G.1 + v₁, by omega⟩).val - G.1 = v₂ := congrArg Fin.val h2
-    have hnot : ¬(⟨G.1 + v₁, by omega⟩ : Fin (2 * G.1)).val < G.1 := by simp
-    have hge : G.1 ≤ (π ⟨G.1 + v₁, by omega⟩).val :=
-      Nat.le_of_not_lt (mt (hblock ⟨G.1 + v₁, by omega⟩).mpr hnot)
+    have h2' : (π ⟨G.n + v₁, by omega⟩).val - G.n = v₂ := congrArg Fin.val h2
+    have hnot : ¬(⟨G.n + v₁, by omega⟩ : Fin (2 * G.n)).val < G.n := by simp
+    have hge : G.n ≤ (π ⟨G.n + v₁, by omega⟩).val :=
+      Nat.le_of_not_lt (mt (hblock ⟨G.n + v₁, by omega⟩).mpr hnot)
     exact hG u₁ u₂ v₁ v₂ he hu₁ hu₂ hv₁ hv₂ h1' (by omega)
 
 end BipartitePermutationGraph
@@ -293,7 +302,7 @@ end BipartitePermutationGraph
 the set of instances $G = (n, E)$ admitting permutations $\pi_1, \pi_2 \in S_n$ that avoid all
 conflict edges in $E$. -/
 @[expose] def BipartitePermutationIndependentSet : Set BipartitePermutationGraph :=
-  {G | ∃ π₁ π₂ : Equiv.Perm (Fin G.1), G.Satisfies π₁ π₂}
+  {G | ∃ π₁ π₂ : Equiv.Perm (Fin G.n), G.Satisfies π₁ π₂}
 
 /-- Equivalence between the two-permutation bipartite formulation of the Bipartite Permutation
 Independent Set problem and the single-permutation undirected formulation of
@@ -301,7 +310,7 @@ Independent Set problem and the single-permutation undirected formulation of
 theorem BipartitePermutationIndependentSet.mem_iff_exists_satisfiesUndirected
     (G : BipartitePermutationGraph) :
     G ∈ BipartitePermutationIndependentSet ↔
-      ∃ π : Equiv.Perm (Fin (2 * G.1)), G.SatisfiesUndirected π :=
+      ∃ π : Equiv.Perm (Fin (2 * G.n)), G.SatisfiesUndirected π :=
   G.exists_satisfies_iff_exists_satisfiesUndirected
 
 /-! ### Three-coloring indexed by vertex positions -/
@@ -563,16 +572,16 @@ private def conflictEdges (H : Graph) (r : ℕ) : List ((ℕ × ℕ) × (ℕ × 
 threshold-table number $r$. -/
 def bpisOfColoring (x : Graph × ℕ) : BipartitePermutationGraph :=
   let N := x.1.vertices.length
-  (numBlocks N, consistencyEdges (numBlocks N) ++ invalidBucketEdges N x.2 ++ conflictEdges x.1 x.2)
+  ⟨numBlocks N, consistencyEdges (numBlocks N) ++ invalidBucketEdges N x.2 ++ conflictEdges x.1 x.2⟩
 
-/-- **Parameter bound**: the output parameter $n = (\mathrm{bpisOfColoring}\,(H, r)).1$ satisfies
+/-- **Parameter bound**: the output parameter $n = (\mathrm{bpisOfColoring}\,(H, r)).n$ satisfies
 $n \log_2 n \le 10 |V| + 5$. -/
 theorem fst_bpisOfColoring_mul_log_le (H : Graph) (r : ℕ) :
-    (bpisOfColoring (H, r)).1 * Nat.log 2 (bpisOfColoring (H, r)).1 ≤ 10 * H.vertices.length + 5 :=
+    (bpisOfColoring (H, r)).n * Nat.log 2 (bpisOfColoring (H, r)).n ≤ 10 * H.vertices.length + 5 :=
   numBlocks_mul_log_le H.vertices.length
 
 @[simp] theorem bpisOfColoring_empty_zero :
-    bpisOfColoring (⟨[], []⟩, 0) = (1, [((0, 0), (0, 0))]) := by
+    bpisOfColoring (⟨[], []⟩, 0) = ⟨1, [((0, 0), (0, 0))]⟩ := by
   decide
 
 /-! ### Correctness of the reduction -/
@@ -767,7 +776,7 @@ theorem mem_ThreeColoring_iff_exists_bpisOfColoring (H : Graph) :
       by_contra hne
       have hne_val : (π₁ i).val ≠ (π₂ i).val := mt Fin.ext hne
       have he : ((i.val, (π₁ i).val), (i.val, (π₂ i).val)) ∈
-          (bpisOfColoring (H, r)).2 := by
+          (bpisOfColoring (H, r)).edges := by
         simp only [bpisOfColoring, List.mem_append]
         left; left
         simp only [consistencyEdges, List.mem_flatMap, List.mem_range, List.mem_map,
@@ -780,7 +789,7 @@ theorem mem_ThreeColoring_iff_exists_bpisOfColoring (H : Graph) :
       by_contra hinv
       rw [Bool.not_eq_true] at hinv
       have he : ((i.val, (π₁ i).val), (i.val, (π₁ i).val)) ∈
-          (bpisOfColoring (H, r)).2 := by
+          (bpisOfColoring (H, r)).edges := by
         simp only [bpisOfColoring, List.mem_append]
         left; right
         simp only [invalidBucketEdges, List.mem_flatMap, List.mem_range, List.mem_map,
@@ -799,7 +808,7 @@ theorem mem_ThreeColoring_iff_exists_bpisOfColoring (H : Graph) :
     set i₁ : Fin n := ⟨p.val / b, div_blockSize_lt_numBlocks p.isLt⟩
     set i₂ : Fin n := ⟨q.val / b, div_blockSize_lt_numBlocks q.isLt⟩
     have he : ((i₁.val, (π₁ i₁).val), (i₂.val, (π₁ i₂).val)) ∈
-        (bpisOfColoring (H, r)).2 := by
+        (bpisOfColoring (H, r)).edges := by
       simp only [bpisOfColoring, List.mem_append]
       right
       simp only [conflictEdges, vertexConflictEdges, pairConflictEdges, innerConflictEdges,
@@ -1021,7 +1030,8 @@ theorem computableInPolyTime_bpisOfColoring :
   have hn := computableInPolyTime_numBlocks.comp hN
   have hc1 := computableInPolyTime_consistencyEdges.comp hn
   have hc2 := computableInPolyTime_invalidBucketEdges.comp (hN.prod (snd encGraph encNat))
-  exact hn.prod (listAppend' (listAppend' hc1 hc2) computableInPolyTime_conflictEdges)
+  exact encBipartitePermutationGraph_mk_polyTime hn
+    (listAppend' (listAppend' hc1 hc2) computableInPolyTime_conflictEdges)
 
 /-- Converting a `BipartitePermutationGraph` from unary to binary coordinate encoding is
 polynomial-time in the plain machine model. -/
@@ -1029,13 +1039,13 @@ polynomial-time in the plain machine model. -/
 theorem computableInPolyTime_toBinary :
     ComputableInPolyTime id encBipartitePermutationGraph
       encBipartitePermutationGraphBinary := by
-  have heq : (id : BipartitePermutationGraph → BipartitePermutationGraph) =
-      fun G => (G.1, G.2.map fun e => ((e.1.1, e.1.2), (e.2.1, e.2.2))) := by
-    funext ⟨n, E⟩
-    simp
-  rw [heq]
-  unfold encBipartitePermutationGraph encBipartitePermutationGraphBinary
-  fun_prop
+  have h : ComputableInPolyTime
+      (fun p : ℕ × List ((ℕ × ℕ) × (ℕ × ℕ)) =>
+        (p.1, p.2.map fun e => ((e.1.1, e.1.2), (e.2.1, e.2.2))))
+      encBipartitePermutationGraphFields encBipartitePermutationGraphBinaryFields := by fun_prop
+  exact (h.comp (of_eq (f := fun G : BipartitePermutationGraph => (G.n, G.edges))
+      (encIn := encBipartitePermutationGraph) fun _ => rfl)).of_enc_eq fun ⟨_, _⟩ => by
+    simp [encBipartitePermutationGraphBinary_apply]
 
 /-- Constructing `bpisOfColoring (H, r)` under binary coordinate encoding is polynomial-time in the
 plain machine model. -/
@@ -1061,7 +1071,7 @@ $2^{\delta n \log_2 n} \cdot \mathrm{poly}(|G|)$ yields a decider for `ThreeColo
 $2^{(1 / M + 10 \delta) |V|} \cdot \mathrm{poly}(|H|)$. -/
 theorem decidableInExpTime_ThreeColoring_of_bpis {M : ℕ} (hM : 0 < M) {δ : ℝ} (hδ : 0 ≤ δ)
     (h : DecidableInExpTime BipartitePermutationIndependentSet encBipartitePermutationGraph
-      (fun G => G.1 * Nat.log 2 G.1) δ) :
+      (fun G => G.n * Nat.log 2 G.n) δ) :
     DecidableInExpTime ThreeColoring encGraph (fun H => H.vertices.length) (1 / M + 10 * δ) := by
   simpa using h.of_exhaustiveSearch computableInPolyTime_bpisOfColoring
     computableInPolyTime_searchBits_length mem_ThreeColoring_iff_exists_bpisOfColoring (c := 10)
@@ -1071,7 +1081,7 @@ theorem decidableInExpTime_ThreeColoring_of_bpis {M : ℕ} (hM : 0 < M) {δ : �
 private theorem not_decidableInPowerExpTime_of_SH (h : SH) {p : ℝ}
     (hp : 0 < p) (hp1 : p < 1) {enc : BipartitePermutationGraph ↪ List Bool}
     (hf : ComputableInPolyTime bpisOfColoring (encProd encGraph encNat) enc) :
-    ¬DecidableInPowerExpTime BipartitePermutationIndependentSet enc (fun G => G.1) p := by
+    ¬DecidableInPowerExpTime BipartitePermutationIndependentSet enc (fun G => G.n) p := by
   intro hFast
   apply h.not_decidableInPowerExpTime_ThreeColoring_vertices
     (hp.trans_le (le_max_right (3 / 4 : ℝ) p)) (max_lt_iff.mpr ⟨by norm_num, hp1⟩)
@@ -1081,7 +1091,7 @@ private theorem not_decidableInPowerExpTime_of_SH (h : SH) {p : ℝ}
       rw [Real.rpow_one]
       norm_num only [Nat.cast_one, one_add_one_eq_two]
       have hN := numBlocks_le H.vertices.length
-      exact_mod_cast (show (bpisOfColoring (H, r)).1 + 1 ≤ 2 * (H.vertices.length + 1) by
+      exact_mod_cast (show (bpisOfColoring (H, r)).n + 1 ≤ 2 * (H.vertices.length + 1) by
         change numBlocks H.vertices.length + 1 ≤ _
         omega)) hp.le
 
@@ -1093,7 +1103,7 @@ power saving in the exponent measured in the size of one permutation block. The 
 theorem SH.not_decidableInPowerExpTime_BipartitePermutationIndependentSet (h : SH) {p : ℝ}
     (hp : 0 < p) (hp1 : p < 1) :
     ¬DecidableInPowerExpTime BipartitePermutationIndependentSet encBipartitePermutationGraph
-      (fun G => G.1) p :=
+      (fun G => G.n) p :=
   BipartitePermutationIndependentSet.not_decidableInPowerExpTime_of_SH h hp hp1
     BipartitePermutationIndependentSet.computableInPolyTime_bpisOfColoring
 
@@ -1101,7 +1111,7 @@ theorem SH.not_decidableInPowerExpTime_BipartitePermutationIndependentSet (h : S
 theorem SH.not_decidableInPowerExpTime_BipartitePermutationIndependentSet_binary (h : SH) {p : ℝ}
     (hp : 0 < p) (hp1 : p < 1) :
     ¬DecidableInPowerExpTime BipartitePermutationIndependentSet encBipartitePermutationGraphBinary
-      (fun G => G.1) p :=
+      (fun G => G.n) p :=
   BipartitePermutationIndependentSet.not_decidableInPowerExpTime_of_SH h hp hp1
     BipartitePermutationIndependentSet.computableInPolyTime_bpisOfColoring_binary
 
@@ -1115,7 +1125,7 @@ transfers an upper bound and proves no lower bound; the source uses the reductio
 bound under the exponential time hypothesis. -/
 theorem DecidableInSubexpTime.threeColoring_of_bipartitePermutationIndependentSet
     (h : DecidableInSubexpTime BipartitePermutationIndependentSet encBipartitePermutationGraph
-      fun G => G.1 * Nat.log 2 G.1) :
+      fun G => G.n * Nat.log 2 G.n) :
     DecidableInSubexpTime ThreeColoring encGraph fun H => H.vertices.length :=
   h.of_exhaustiveSearch computableInPolyTime_bpisOfColoring computableInPolyTime_searchBits_length
     mem_ThreeColoring_iff_exists_bpisOfColoring (c := 10)

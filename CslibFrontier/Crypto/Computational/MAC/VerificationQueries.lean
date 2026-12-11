@@ -11,16 +11,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Fi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Crypto.Computational.MAC
 public import CslibFrontier.Crypto.Game.Forgery.VerificationQueries
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.Probabilistic.UniformNat.ModIndex
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.Finite
 import CslibFrontier.Crypto.Negligible.Dyadic
@@ -29,8 +19,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PPT
-import CslibFrontier.Tactic.PolyTime.Init
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # MAC security with verification queries
@@ -285,21 +274,6 @@ theorem isPPTOn_run_sufCmaVqOracle (M : MACScheme) {adversary : VqForger}
           (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
             (M.sufCmaVqOracle caller.1 caller.2)) (adversary caller.1 [])).run ⟨[], false⟩) := by
   obtain ⟨c, d, hlen⟩ := M.sign_ppt.length_le
-  have hhandler : IsPPTOn
-      (encProd (encProd encUnary encBits)
-        (encProd (encProd encBool encBits) encVqState))
-      (encProd encBits encVqState)
-      (fun pair : (ℕ × List Bool) × ((Bool × List Bool) × VqOracleState (List Bool) (List Bool)) =>
-        M.sufCmaVqOracle pair.1.1 pair.1.2 pair.2.1 pair.2.2) := by
-    unfold sufCmaVqOracle
-    exact IsPPTOn.ite (by fun_prop)
-      (ComputableInPolyTime.isPPTOn (by
-        simp only [List.contains_eq_mem]
-        fun_prop))
-      (IsPPTOn.ite (by fun_prop)
-        ((M.isPPTOn_sign_comp (by fun_prop) (by fun_prop)).bind_with
-          (ComputableInPolyTime.isPPTOn (by fun_prop)))
-        (ComputableInPolyTime.isPPTOn (by fun_prop)))
   apply hadversary.run_interpret_preprocess
     (operationEncoding := encBool)
     (stateEncoding := encVqState)
@@ -307,9 +281,12 @@ theorem isPPTOn_run_sufCmaVqOracle (M : MACScheme) {adversary : VqForger}
     (initial := fun _ => (⟨[], false⟩ : VqOracleState (List Bool) (List Bool)))
     (resources := fun caller query =>
       4 * (c * (2 * caller.2.length + query.length + 2) ^ d) + 8 * query.length + 12)
-    (by fun_prop) hhandler
-    (by fun_prop)
-    (fun _ _ => True) (fun _ => trivial) (by fun_prop)
+    (by realize_ppt)
+    (by
+      simp only [sufCmaVqOracle, List.contains_eq_mem]
+      realize_ppt)
+    (by realize_ppt)
+    (fun _ _ => True) (fun _ => trivial) (by realize_ppt)
   intro caller request st _ result hresult
   dsimp only [sufCmaVqOracle] at hresult
   split_ifs at hresult
@@ -480,7 +457,7 @@ theorem isOraclePPT_sufToVqForger {tagBound : ℕ → ℕ}
     (htagBound : ComputableInPolyTime tagBound encUnary encUnary)
     {adversary : Forger} (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     IsOraclePPT (encFinEnum Unit) (sufToVqForger tagBound adversary) := by
-  have hrun : IsOraclePPTOn (encProd encUnary encBits)
+  have _ : IsOraclePPTOn (encProd encUnary encBits)
       (encProd (encProd encBits encBits) (encFinEnum Unit))
       (fun caller : ℕ × List Bool =>
         (OracleComp.interpret
@@ -494,17 +471,16 @@ theorem isOraclePPT_sufToVqForger {tagBound : ℕ → ℕ}
       (prepare := id)
       (initial := fun _ => ())
       (resources := fun caller _ => tagBound caller.1)
-      (by polytime)
-      (by ppt [sufToVqStep])
-      (ComputableInPolyTime.const ())
-      (fun _ _ => True) (fun _ => trivial) (by polytime)
+      (by realize_ppt)
+      (by realize_ppt [sufToVqStep])
+      (by realize_ppt)
+      (fun _ _ => True) (fun _ => trivial) (by realize_ppt)
     intro caller request _ _ result hresult
     unfold sufToVqStep at hresult
     obtain ⟨tag, htag, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
     obtain ⟨rawTag, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp htag
     exact ⟨trivial, List.length_take_le _ _, by simp⟩
-  unfold sufToVqForger
-  exact (hrun.bind (by ppt)).isOraclePPT
+  realize_ppt [sufToVqForger]
 
 namespace MACScheme
 
@@ -659,33 +635,8 @@ theorem isOraclePPT_vqToSufForger (M : MACScheme) {tagBound width Qv : ℕ → �
     (hQv : ComputableInPolyTime Qv encUnary encUnary)
     {adversary : VqForger} (hadversary : IsOraclePPT (encFinEnum Unit) adversary) :
     IsOraclePPT (encProd encBits encBits) (M.vqToSufForger tagBound width Qv adversary) := by
-  have hmsgLen := M.msgLen_polyTime
-  have hsample := (isPPTOn_sampleModIndex (input := encProd encUnary encBits)
-    (width := fun p : ℕ × List Bool => width p.1)
-    (bound := fun p : ℕ × List Bool => Qv p.1)
-    (by polytime) (by polytime)).isOraclePPTOn (Operation := Unit)
   let ECaller := encProd (encProd encUnary encBits) encUnary
-  have hhandler : IsOraclePPTOn
-      (encProd ECaller
-        (encProd (encProd encBool encBits) encVqPlantedState))
-      (encProd encBits encVqPlantedState)
-      (fun pair : ((ℕ × List Bool) × ℕ) ×
-          ((Bool × List Bool) ×
-            ProbOracleComp.PlantedOracleState (List Bool × List Bool)
-              (List (List Bool × List Bool))) =>
-        M.vqToSufHandler pair.1.1.1 (tagBound pair.1.1.1) pair.2.1 pair.2.2) := by
-    have hcontains : ComputableInPolyTime
-        (fun pair : ((ℕ × List Bool) × ℕ) ×
-            ((Bool × List Bool) ×
-              ProbOracleComp.PlantedOracleState (List Bool × List Bool)
-                (List (List Bool × List Bool))) =>
-          pair.2.2.oracleState.contains (undelimit pair.2.1.2, dropDelimited pair.2.1.2))
-        (encProd ECaller (encProd (encProd encBool encBits) encVqPlantedState))
-        encBool := by
-      simp only [List.contains_eq_mem]
-      fun_prop
-    ppt [vqToSufHandler]
-  have hrun : IsOraclePPTOn ECaller
+  have _ : IsOraclePPTOn ECaller
       (encProd (encFinEnum Unit) encVqPlantedState)
       (fun caller : (ℕ × List Bool) × ℕ =>
         (OracleComp.interpret
@@ -702,12 +653,12 @@ theorem isOraclePPT_vqToSufForger (M : MACScheme) {tagBound width Qv : ℕ → �
         ProbOracleComp.PlantedOracleState.init caller.2 ([], []) [])
       (resources := fun caller query =>
         4 * tagBound caller.1.1 + 8 * query.length + 16)
-      (by polytime) hhandler
+      (by realize_ppt)
       (by
-        dsimp only [ECaller, ProbOracleComp.PlantedOracleState.init,
-          ProbOracleComp.PlantedState.init]
-        fun_prop)
-      (fun _ _ => True) (fun _ => trivial) (by polytime)
+        simp only [vqToSufHandler, List.contains_eq_mem]
+        realize_ppt)
+      (by realize_ppt [ProbOracleComp.PlantedOracleState.init, ProbOracleComp.PlantedState.init])
+      (fun _ _ => True) (fun _ => trivial) (by realize_ppt)
     intro caller request st _ result hresult
     unfold vqToSufHandler at hresult
     have hframe := length_undelimit_add_dropDelimited_le request.2
@@ -724,9 +675,7 @@ theorem isOraclePPT_vqToSufForger (M : MACScheme) {tagBound width Qv : ℕ → �
       refine ⟨trivial, by simp, ?_⟩
       enc_len [encVqPlantedState_apply, encVqPlantedStateFields,
         encMsgTagPlanted_apply, encMsgTagPlantedFields]
-  unfold vqToSufForger
-  exact (hsample.bind_with (hrun.bind
-    ((ComputableInPolyTime.isPPTOn (by fun_prop)).isOraclePPTOn (Operation := Unit)))).isOraclePPT
+  realize_ppt [vqToSufForger]
 
 /-- `M.vqToSufForger` makes at most `Q_s` signing queries whenever `adversary n []` makes at most
 `Q_s` signing queries. -/
@@ -1006,23 +955,7 @@ def vqMacToPrfDistinguisher (adversary : VqForger) : OracleDistinguisher :=
 theorem isOraclePPT_vqMacToPrfDistinguisher {adversary : VqForger}
     (hadversary : IsOraclePPT (encFinEnum Unit) adversary) :
     IsOraclePPT encBool (vqMacToPrfDistinguisher adversary) := by
-  let ECaller := encProd encUnary encBits
-  have hhandler : IsOraclePPTOn
-      (encProd ECaller (encProd (encProd encBool encBits) encVqState))
-      (encProd encBits encVqState)
-      (fun pair : (ℕ × List Bool) ×
-          ((Bool × List Bool) × VqOracleState (List Bool) (List Bool)) =>
-        vqMacToPrfStep pair.1.1 pair.2.1 pair.2.2) := by
-    have hcontains : ComputableInPolyTime
-        (fun pair : (ℕ × List Bool) ×
-            ((Bool × List Bool) × VqOracleState (List Bool) (List Bool)) =>
-          pair.2.2.log.contains (undelimit pair.2.1.2, dropDelimited pair.2.1.2))
-        (encProd ECaller (encProd (encProd encBool encBits) encVqState))
-        encBool := by
-      simp only [List.contains_eq_mem]
-      fun_prop
-    ppt [vqMacToPrfStep]
-  have hrun : IsOraclePPTOn ECaller
+  have _ : IsOraclePPTOn (encProd encUnary encBits)
       (encProd (encFinEnum Unit) encVqState)
       (fun caller : ℕ × List Bool =>
         (OracleComp.interpret
@@ -1036,9 +969,12 @@ theorem isOraclePPT_vqMacToPrfDistinguisher {adversary : VqForger}
       (prepare := fun caller : ℕ × List Bool => (caller.1, ([] : List Bool)))
       (initial := fun _ => ⟨[], false⟩)
       (resources := fun caller query => 8 * caller.1 + 8 * query.length + 12)
-      (by polytime) hhandler
-      (by fun_prop)
-      (fun _ _ => True) (fun _ => trivial) (by polytime)
+      (by realize_ppt)
+      (by
+        simp only [vqMacToPrfStep, List.contains_eq_mem]
+        realize_ppt)
+      (by realize_ppt)
+      (fun _ _ => True) (fun _ => trivial) (by realize_ppt)
     intro caller request st _ result hresult
     dsimp only [vqMacToPrfStep] at hresult
     split_ifs at hresult
@@ -1054,9 +990,7 @@ theorem isOraclePPT_vqMacToPrfDistinguisher {adversary : VqForger}
       have htake := List.length_take_le caller.1 rawTag
       refine ⟨trivial, htake.trans (by lia), ?_⟩
       enc_len [encVqState_apply, encVqStateFields]
-  unfold vqMacToPrfDistinguisher
-  exact (hrun.bind
-    ((ComputableInPolyTime.isPPTOn (by fun_prop)).isOraclePPTOn (Operation := Unit))).isOraclePPT
+  realize_ppt [vqMacToPrfDistinguisher]
 
 /-- `vqMacToPrfDistinguisher` queries the external PRF oracle only on `n`-bit signing messages and
 `(n, n)`-bit verification pairs, so its PRF query count is bounded by any budget `Q` on those

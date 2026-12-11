@@ -140,10 +140,8 @@ instance (w base len : ℕ) : Decidable (SliceInBounds w base len) :=
 
 /-- Every address accessed inside an in-bounds slice fits in a `w`-bit word. -/
 theorem sliceInBounds_fits_add {w base len i : ℕ} (h : SliceInBounds w base len)
-    (hi : i < len) : Fits w (base + i) := by
-  dsimp [SliceInBounds] at h
-  unfold Fits
-  omega
+    (hi : i < len) : Fits w (base + i) :=
+  Nat.lt_of_lt_of_le (Nat.add_lt_add_left hi base) h
 
 /-- An empty slice at a fitting base address is always in bounds. -/
 theorem sliceInBounds_zero {w base : ℕ} (hb : Fits w base) : SliceInBounds w base 0 :=

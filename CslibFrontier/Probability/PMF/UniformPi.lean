@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Probability.PMF
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Uniform distributions on finite function spaces
@@ -70,12 +70,10 @@ theorem eval_uniformOfFintype_pi_eq_pair {ι α : Type*} [Fintype ι] [Decidable
     rfl
   have hpair : ((PMF.uniformOfFintype (Bool → α)).bind fun g =>
       PMF.pure (decide (g true = g false))) =
-      (PMF.uniformOfFintype (α × α)).bind fun p => PMF.pure (decide (p.1 = p.2)) := by
-    rw [← uniformOfFintype_map_equiv ((Equiv.boolArrowEquivProd α).trans (Equiv.prodComm α α)),
-      PMF.bind_map]
-    rfl
-  rw [hmap, hpair, ← uniformOfFintype_prod, PMF.bind_bind]
-  refine bind_apply_of_forall _ fun x => ?_
-  simpa only [PMF.bind_map, Function.comp_def] using uniformOfFintype_bind_decide_eq_apply_true x
+      (PMF.uniformOfFintype α).bind fun x =>
+        (PMF.uniformOfFintype α).bind fun y => PMF.pure (decide (x = y)) := by
+    relabel_uniform ((Equiv.boolArrowEquivProd α).trans (Equiv.prodComm α α))
+  rw [hmap, hpair]
+  exact bind_apply_of_forall _ uniformOfFintype_bind_decide_eq_apply_true
 
 end Cslib.Probability.PMF

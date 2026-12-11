@@ -49,7 +49,7 @@ open scoped NNReal
 
 /-- Deterministic one-time-pad cipher that prepends a constant tag bit `true`, expanding `n`-bit
 messages to `(n + 1)`-bit ciphertexts. -/
-noncomputable def expandingOtpCipher : SymmetricCipher where
+@[expose] noncomputable def expandingOtpCipher : SymmetricCipher where
   keyGen := BitString.sampleList
   encrypt _ k msg := pure (true :: List.zipWith xor msg k)
   decrypt _ k ct := some (List.zipWith xor ct.tail k)

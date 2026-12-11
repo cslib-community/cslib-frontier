@@ -19,6 +19,7 @@ import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.GCongr
@@ -366,11 +367,7 @@ private theorem abs_trilinearCorr_le_cnfMass_mul {a b : ℕ} (hb : 1 ≤ b)
       (fun i => ρ.fill w ⟨i.val, by omega⟩)
       (fun j => ρ.fill w ⟨a + j.val, by omega⟩) z)) / (2 : ℝ) ^ (2 * a)
   have heq (h : BitString (2 * a) → ℝ) : trilinearCorr ρ z h = ∑ w, g w * h w := by
-    unfold trilinearCorr
-    rw [Finset.sum_div]
-    refine sum_congr rfl fun w _ => ?_
-    dsimp only [g]
-    ring
+    sum_ring [trilinearCorr, g]
   rw [heq f]
   exact abs_sum_mul_le_cnfMass_mul hb g f fun J hJ => by
     rw [← heq (cnfInd J)]
@@ -583,12 +580,7 @@ private theorem joint_expect_card_inter_eq {M N : ℕ} (hM : 1 ≤ M) (hN : 1 �
       ∑ i ∈ A, rpWeight p ρ₂ * if i ∈ (mergePA ρ₁ ρ₂).free then (1 : ℝ) else 0) =
       ∑ i ∈ A, ∑ ρ₁ ∈ W, ∑ ρ₂ : PartialAssignment (Fin M),
         if i ∈ (mergePA ρ₁ ρ₂).free then rpWeight p ρ₂ else 0 := by
-    trans ∑ ρ₁ ∈ W, ∑ i ∈ A, ∑ ρ₂ : PartialAssignment (Fin M),
-        if i ∈ (mergePA ρ₁ ρ₂).free then rpWeight p ρ₂ else 0
-    · refine sum_congr rfl fun ρ₁ _ => ?_
-      rw [Finset.sum_comm]
-      exact sum_congr rfl fun i _ => sum_congr rfl fun ρ₂ _ => by split_ifs <;> ring
-    · exact Finset.sum_comm
+    sum_ring [mul_ite, mul_one, mul_zero]
   rw [hswap, Finset.sum_div]
   calc ∑ i ∈ A, (∑ ρ₁ ∈ W, ∑ ρ₂ : PartialAssignment (Fin M),
           if i ∈ (mergePA ρ₁ ρ₂).free then rpWeight p ρ₂ else 0) / (#W : ℝ)
@@ -632,16 +624,7 @@ private theorem joint_expect_card_inter_sq_le {M N : ℕ} (hM : 1 ≤ M) (hN : 1
         if ({i, j} : Finset (Fin M)) ⊆ (mergePA ρ₁ ρ₂).free then (1 : ℝ) else 0) =
       ∑ i ∈ A, ∑ j ∈ A.erase i, ∑ ρ₁ ∈ W, ∑ ρ₂ : PartialAssignment (Fin M),
         if ({i, j} : Finset (Fin M)) ⊆ (mergePA ρ₁ ρ₂).free then rpWeight p ρ₂ else 0 := by
-    simp_rw [Finset.mul_sum]
-    trans ∑ ρ₁ ∈ W, ∑ i ∈ A, ∑ j ∈ A.erase i, ∑ ρ₂ : PartialAssignment (Fin M),
-        if ({i, j} : Finset (Fin M)) ⊆ (mergePA ρ₁ ρ₂).free then rpWeight p ρ₂ else 0
-    · refine sum_congr rfl fun ρ₁ _ => ?_
-      rw [Finset.sum_comm]
-      refine sum_congr rfl fun i _ => ?_
-      rw [Finset.sum_comm]
-      exact sum_congr rfl fun j _ => sum_congr rfl fun ρ₂ _ => by split_ifs <;> ring
-    · rw [Finset.sum_comm]
-      exact sum_congr rfl fun i _ => Finset.sum_comm
+    sum_ring [mul_ite, mul_one, mul_zero]
   rw [hoff_swap, Finset.sum_div]
   calc ∑ i ∈ A, (∑ j ∈ A.erase i, ∑ ρ₁ ∈ W, ∑ ρ₂ : PartialAssignment (Fin M),
           if ({i, j} : Finset (Fin M)) ⊆ (mergePA ρ₁ ρ₂).free then rpWeight p ρ₂ else 0) /
@@ -831,11 +814,7 @@ private theorem joint_prob_diffMult_ge_le {a N D₀ : ℕ} (ha : 1 ≤ a) (hN : 
             (∑ ρ₁ ∈ W, ∑ ρ₂ : PartialAssignment (Fin (2 * a)),
               if T.biUnion pairSet ⊆ (mergePA ρ₁ ρ₂).free then rpWeight p ρ₂ else 0) /
               (#W : ℝ) := by
-          simp_rw [Finset.sum_div, Finset.sum_comm (s := univ) (t := ({0, 1} : Finset ℕ))]
-          rw [Finset.sum_comm]
-          exact sum_congr rfl fun b _ => by
-            simp_rw [Finset.sum_comm (s := univ) (t := (P b).powersetCard D₀)]
-            exact Finset.sum_comm
+          sum_ring
       _ ≤ _ := by
           refine sum_le_sum fun b _ => sum_le_sum fun T hT => ?_
           obtain ⟨hTsub, hTcard⟩ := mem_powersetCard.1 hT
@@ -1468,8 +1447,7 @@ private theorem sum_prodMeasure_le_of_forall_z {a : ℕ} {p c : ℝ}
               rpWeight p ρ₂ / ((2 : ℝ) ^ (2 * a) * (#W : ℝ)) else 0) =
             (∑ ρ₁ ∈ W, ∑ ρ₂, if P z ρ₁ ρ₂ then rpWeight p ρ₂ else 0) /
               ((2 : ℝ) ^ (2 * a) * (#W : ℝ)) := by
-          simp_rw [Finset.sum_div]
-          exact sum_congr rfl fun _ _ => sum_congr rfl fun _ _ => by split_ifs <;> simp
+          sum_ring [ite_div, zero_div]
         rw [heq, div_le_div_iff₀ (by positivity) hZpos]
         nlinarith only [hc z, hZpos]
     _ = c := by

@@ -13,11 +13,8 @@ public import CslibFrontier.Computability.Complexity.Problems.Clique
 public import CslibFrontier.Computability.Circuit.Encoding.Evaluation
 import CslibFrontier.Computability.Circuit.Encoding.Layer
 import CslibFrontier.Computability.Complexity.Parameterized.Clique
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
@@ -300,34 +297,24 @@ theorem computableInPolyTime_edgeIndices :
 /-- Writing the code of the circuit of a graph is polynomial-time. -/
 theorem computableInPolyTime_circuitCode :
     ComputableInPolyTime circuitCode encGraph (Circuit.encCode Unbounded.encOp) := by
-  have hE := computableInPolyTime_edgeIndices
-  have hV := Graph.computableInPolyTime_distinctVertices
-  have hb := ComputableInPolyTime.unary_to_binary
-  have hm : ComputableInPolyTime (fun G : Graph => (edgeIndices G).length) encGraph encUnary := by
-    fun_prop
-  have hnot : ComputableInPolyTime
-      (fun G : Graph => (List.range G.distinctVertices.length).map
-        fun i => ((Unbounded.Op.not, [i]) : Unbounded.Op × List ℕ))
-      encGraph (encList (Circuit.encGate Unbounded.encOp)) := by
-    fun_prop
-  have hor : ComputableInPolyTime
-      (fun G : Graph => (edgeIndices G).map fun e =>
-        ((Unbounded.Op.or 2, [G.distinctVertices.length + e.1, G.distinctVertices.length + e.2]) :
-          Unbounded.Op × List ℕ))
-      encGraph (encList (Circuit.encGate Unbounded.encOp)) :=
-    hE.mapWithInput ((ComputableInPolyTime.const (Unbounded.Op.or 2)).prod
-      (.cons' (hb.comp (by fun_prop)) (.cons' (hb.comp (by fun_prop)) (.const []))))
-  have hand : ComputableInPolyTime
-      (fun G : Graph => [((Unbounded.Op.and (edgeIndices G).length,
-        (List.range (edgeIndices G).length).map
-          (G.distinctVertices.length + G.distinctVertices.length + ·)) :
-          Unbounded.Op × List ℕ)])
-      encGraph (encList (Circuit.encGate Unbounded.encOp)) :=
-    .cons' ((Unbounded.computableInPolyTime_and.comp hm).prod
-      ((ComputableInPolyTime.range.comp hm).mapWithInput (hb.comp (by fun_prop)))) (.const [])
-  unfold circuitCode circuitGates
-  exact ((hnot.listAppend' hor).listAppend' hand).prod
-    (.cons' (hb.comp (by fun_prop)) (.const []))
+  have _ := computableInPolyTime_edgeIndices
+  have _ : ComputableInPolyTime (fun G : Graph => Unbounded.Op.and (edgeIndices G).length)
+      encGraph Unbounded.encOp := Unbounded.computableInPolyTime_and.comp (by polytime)
+  have _ : ComputableInPolyTime (fun G : Graph =>
+      G.distinctVertices.length + G.distinctVertices.length + (edgeIndices G).length)
+      encGraph encNat := ComputableInPolyTime.unary_to_binary.comp (by polytime)
+  have _ : ComputableInPolyTime (fun p : Graph × (ℕ × ℕ) =>
+      [p.1.distinctVertices.length + p.2.1, p.1.distinctVertices.length + p.2.2])
+      (encProd encGraph (encProd encUnary encUnary)) (encList encNat) :=
+    (by polytime : ComputableInPolyTime _ _ (encList encUnary)).reencodeList
+      ComputableInPolyTime.unary_to_binary
+  have _ : ComputableInPolyTime (fun G : Graph =>
+      (List.range (edgeIndices G).length).map
+        (G.distinctVertices.length + G.distinctVertices.length + ·))
+      encGraph (encList encNat) :=
+    (by polytime : ComputableInPolyTime _ _ (encList encUnary)).reencodeList
+      ComputableInPolyTime.unary_to_binary
+  polytime [circuitCode, circuitGates]
 
 /-- **The instance of `WCS 1 3` of a graph and a target**: the circuit of the graph, of weft at most
 `1` and depth at most `3`, with the target as weight. -/

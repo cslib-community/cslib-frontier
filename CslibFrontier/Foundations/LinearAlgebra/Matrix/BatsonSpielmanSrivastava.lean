@@ -15,6 +15,8 @@ public import Mathlib.Combinatorics.SimpleGraph.LapMatrix
 public import Mathlib.LinearAlgebra.Matrix.PosDef
 public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.Star.Real
 import Mathlib.Analysis.Matrix.PosDef
 import Mathlib.Analysis.Matrix.Spectrum
@@ -224,9 +226,7 @@ private theorem shermanMorrison_inv {M : Matrix ι ι ℝ} (hM : M.PosDef)
     rw [Matrix.vecMulVec_mul, ← Matrix.mulVec_transpose, hT]
   have h3 : vecMulVec v v * vecMulVec u u = (v ⬝ᵥ u) • vecMulVec v u := by
     ext i j
-    simp only [Matrix.mul_apply, vecMulVec_apply, Matrix.smul_apply, smul_eq_mul, dotProduct,
-      Finset.sum_mul]
-    exact Finset.sum_congr rfl fun _ _ => by ring
+    sum_ring [Matrix.mul_apply, vecMulVec_apply, Matrix.smul_apply, smul_eq_mul, dotProduct]
   refine Matrix.inv_eq_right_inv ?_
   calc (M + t • vecMulVec v v) * (M⁻¹ - (t / denom) • vecMulVec u u)
       = M * M⁻¹ - (t / denom) • (M * vecMulVec u u) +
@@ -267,95 +267,15 @@ section SpectralPotential
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
-private theorem conj_diagonal_mul_conj_diagonal (U : unitaryGroup ι ℝ) (f g : ι → ℝ) :
-    ((U : Matrix ι ι ℝ) * diagonal f * star (U : Matrix ι ι ℝ)) *
-        ((U : Matrix ι ι ℝ) * diagonal g * star (U : Matrix ι ι ℝ)) =
-      (U : Matrix ι ι ℝ) * diagonal (fun k => f k * g k) * star (U : Matrix ι ι ℝ) := by
-  have hU : star (U : Matrix ι ι ℝ) * (U : Matrix ι ι ℝ) = 1 := by simp
-  calc ((U : Matrix ι ι ℝ) * diagonal f * star (U : Matrix ι ι ℝ)) *
-        ((U : Matrix ι ι ℝ) * diagonal g * star (U : Matrix ι ι ℝ))
-      = (U : Matrix ι ι ℝ) * diagonal f * (star (U : Matrix ι ι ℝ) * (U : Matrix ι ι ℝ)) *
-          diagonal g * star (U : Matrix ι ι ℝ) := by simp only [Matrix.mul_assoc]
-    _ = (U : Matrix ι ι ℝ) * (diagonal f * diagonal g) * star (U : Matrix ι ι ℝ) := by
-        rw [hU, mul_one]
-        simp only [Matrix.mul_assoc]
-    _ = (U : Matrix ι ι ℝ) * diagonal (fun k => f k * g k) * star (U : Matrix ι ι ℝ) := by
-        rw [diagonal_mul_diagonal]
-
-private theorem trace_conj_diagonal (U : unitaryGroup ι ℝ) (f : ι → ℝ) :
-    ((U : Matrix ι ι ℝ) * diagonal f * star (U : Matrix ι ι ℝ)).trace = ∑ k : ι, f k := by
-  have hU : star (U : Matrix ι ι ℝ) * (U : Matrix ι ι ℝ) = 1 := by simp
-  rw [Matrix.trace_mul_comm, ← Matrix.mul_assoc, hU, one_mul, Matrix.trace_diagonal]
-
-private theorem inv_conj_diagonal (U : unitaryGroup ι ℝ) {f : ι → ℝ} (hf : ∀ k, f k ≠ 0) :
-    ((U : Matrix ι ι ℝ) * diagonal f * star (U : Matrix ι ι ℝ))⁻¹ =
-      (U : Matrix ι ι ℝ) * diagonal (fun k => (f k)⁻¹) * star (U : Matrix ι ι ℝ) := by
-  apply Matrix.inv_eq_right_inv
-  rw [conj_diagonal_mul_conj_diagonal]
-  have h1 : (fun k => f k * (f k)⁻¹) = fun _ => (1 : ℝ) := funext fun k => mul_inv_cancel₀ (hf k)
-  rw [h1, diagonal_one, mul_one]
-  simp
-
-private theorem posDef_conj_diagonal_iff (U : unitaryGroup ι ℝ) (f : ι → ℝ) :
-    ((U : Matrix ι ι ℝ) * diagonal f * star (U : Matrix ι ι ℝ)).PosDef ↔ ∀ k, 0 < f k := by
-  rw [IsUnit.posDef_star_right_conjugate_iff (Unitary.isUnit_coe (U := U)), posDef_diagonal_iff]
-
-private theorem trace_inv_and_sq_of_conj_diagonal {M : Matrix ι ι ℝ} (U : unitaryGroup ι ℝ)
-    {f : ι → ℝ} (hM : M = (U : Matrix ι ι ℝ) * diagonal f * star (U : Matrix ι ι ℝ))
-    (hf : ∀ k, f k ≠ 0) :
-    M⁻¹.trace = ∑ k : ι, (f k)⁻¹ ∧ (M⁻¹ * M⁻¹).trace = ∑ k : ι, (f k)⁻¹ ^ 2 := by
-  have hinv : M⁻¹ = (U : Matrix ι ι ℝ) * diagonal (fun k => (f k)⁻¹) * star (U : Matrix ι ι ℝ) := by
-    rw [hM, inv_conj_diagonal U hf]
-  refine ⟨by rw [hinv, trace_conj_diagonal], ?_⟩
-  rw [hinv, conj_diagonal_mul_conj_diagonal, trace_conj_diagonal]
-  simp only [sq]
-
-private theorem affine_eq_conj_diagonal {A : Matrix ι ι ℝ} (hA : A.IsHermitian) (a b : ℝ) :
-    a • (1 : Matrix ι ι ℝ) + b • A =
-      (hA.eigenvectorUnitary : Matrix ι ι ℝ) *
-        diagonal (fun k => a + b * hA.eigenvalues k) *
-        star (hA.eigenvectorUnitary : Matrix ι ι ℝ) := by
-  have hU : (hA.eigenvectorUnitary : Matrix ι ι ℝ) *
-      star (hA.eigenvectorUnitary : Matrix ι ι ℝ) = 1 := by simp
-  have hspec : A = (hA.eigenvectorUnitary : Matrix ι ι ℝ) * diagonal hA.eigenvalues *
-      star (hA.eigenvectorUnitary : Matrix ι ι ℝ) := by
-    simpa [Unitary.conjStarAlgAut_apply, RCLike.ofReal_real_eq_id] using hA.spectral_theorem
-  have h1 : a • (1 : Matrix ι ι ℝ) =
-      (hA.eigenvectorUnitary : Matrix ι ι ℝ) * diagonal (fun _ => a) *
-        star (hA.eigenvectorUnitary : Matrix ι ι ℝ) := by
-    rw [← Matrix.smul_one_eq_diagonal, Matrix.mul_smul, mul_one, Matrix.smul_mul, hU]
-  have h2 : b • A =
-      (hA.eigenvectorUnitary : Matrix ι ι ℝ) * diagonal (fun k => b * hA.eigenvalues k) *
-        star (hA.eigenvectorUnitary : Matrix ι ι ℝ) := by
-    conv_lhs => rw [hspec]
-    rw [← Matrix.smul_mul, ← Matrix.mul_smul, ← diagonal_smul]
-    rfl
-  calc a • (1 : Matrix ι ι ℝ) + b • A
-      = (hA.eigenvectorUnitary : Matrix ι ι ℝ) * diagonal (fun _ => a) *
-          star (hA.eigenvectorUnitary : Matrix ι ι ℝ) +
-        (hA.eigenvectorUnitary : Matrix ι ι ℝ) * diagonal (fun k => b * hA.eigenvalues k) *
-          star (hA.eigenvectorUnitary : Matrix ι ι ℝ) := by rw [h1, h2]
-    _ = (hA.eigenvectorUnitary : Matrix ι ι ℝ) * diagonal (fun k => a + b * hA.eigenvalues k) *
-          star (hA.eigenvectorUnitary : Matrix ι ι ℝ) := by
-        rw [← Matrix.add_mul, ← Matrix.mul_add, ← diagonal_add]
-
-private theorem smul_one_sub_eq_conj_diagonal {A : Matrix ι ι ℝ} (hA : A.IsHermitian) (u : ℝ) :
-    u • (1 : Matrix ι ι ℝ) - A =
-      (hA.eigenvectorUnitary : Matrix ι ι ℝ) * diagonal (fun k => u - hA.eigenvalues k) *
-        star (hA.eigenvectorUnitary : Matrix ι ι ℝ) := by
-  have h := affine_eq_conj_diagonal hA u (-1)
-  have heq : u • (1 : Matrix ι ι ℝ) + (-1 : ℝ) • A = u • (1 : Matrix ι ι ℝ) - A := by
-    rw [neg_one_smul, sub_eq_add_neg]
-  simpa only [heq, neg_one_mul, ← sub_eq_add_neg] using h
-
-private theorem sub_smul_one_eq_conj_diagonal {A : Matrix ι ι ℝ} (hA : A.IsHermitian) (l : ℝ) :
-    A - l • (1 : Matrix ι ι ℝ) =
-      (hA.eigenvectorUnitary : Matrix ι ι ℝ) * diagonal (fun k => hA.eigenvalues k - l) *
-        star (hA.eigenvectorUnitary : Matrix ι ι ℝ) := by
-  have h := affine_eq_conj_diagonal hA (-l) 1
-  have heq : (-l) • (1 : Matrix ι ι ℝ) + (1 : ℝ) • A = A - l • (1 : Matrix ι ι ℝ) := by
-    rw [one_smul, neg_smul, add_comm, sub_eq_add_neg]
-  simpa only [heq, one_mul, neg_add_eq_sub] using h
+private theorem trace_inv_and_sq_of_cfc {A : Matrix ι ι ℝ} (hA : A.IsHermitian) {f : ℝ → ℝ}
+    (hf : ∀ k, f (hA.eigenvalues k) ≠ 0) :
+    (cfc f A)⁻¹.trace = ∑ k : ι, (f (hA.eigenvalues k))⁻¹ ∧
+      ((cfc f A)⁻¹ * (cfc f A)⁻¹).trace = ∑ k : ι, (f (hA.eigenvalues k))⁻¹ ^ 2 := by
+  have hinv := hA.inv_cfc hf
+  refine ⟨(congrArg Matrix.trace hinv).trans (hA.re_trace_cfc _), ?_⟩
+  rw [hinv, ← sq, ← cfc_pow (fun x : ℝ => (f x)⁻¹) 2 A
+    (by rw [continuousOn_iff_continuous_domRestrict]; fun_prop)]
+  exact hA.re_trace_cfc (fun x : ℝ => (f x)⁻¹ ^ 2)
 
 omit [DecidableEq ι] in
 private theorem sum_inv_sub_pos [Nonempty ι] {a b : ι → ℝ} (ha : ∀ k, 0 < a k)
@@ -449,8 +369,7 @@ private theorem bss_lower_barrier_bound [Nonempty ι] {lam : ι → ℝ} {l δ :
   have hadd_le : δ * ΔL + (δ * ΔL) ^ 2 ≤ δ ^ 2 * ∑ k : ι, (lam k - (l + δ))⁻¹ ^ 2 := by
     rw [hδΔL]
     refine (sum_sq_div_one_add_le hw_pos hsum_w1).trans_eq ?_
-    rw [Finset.mul_sum]
-    exact Finset.sum_congr rfl fun k _ => by simp only [w]; ring
+    sum_ring [w]
   rw [le_div_iff₀ hΔL_pos]
   have hscaled : δ ^ 2 * ((1 / δ + ΔL) * ΔL) ≤ δ ^ 2 * ∑ k : ι, (lam k - (l + δ))⁻¹ ^ 2 := by
     have heq : δ ^ 2 * ((1 / δ + ΔL) * ΔL) = δ * ΔL + (δ * ΔL) ^ 2 := by field_simp [hδ.ne']
@@ -573,18 +492,31 @@ private theorem bss_shifted_barriers [Nonempty ι] {A : Matrix ι ι ℝ} (hA : 
       0 < ΔU ∧ 0 < ΔL ∧
       δ_U * (MU * MU).trace ≤ ΔU ∧
       1 / δ_L + ΔL ≤ (ML * ML).trace / ΔL := by
-  set U := hA.eigenvectorUnitary
   set lam : ι → ℝ := hA.eigenvalues
+  have h_sub (x : ℝ) : A - x • (1 : Matrix ι ι ℝ) = cfc (fun t : ℝ => t - x) A := by
+    have h := (hA.cfc_affine (-x) 1).symm
+    have hfun : (fun t : ℝ => -x + 1 * t) = fun t : ℝ => t - x := funext fun t => by ring
+    rw [hfun] at h
+    simpa [sub_eq_add_neg, add_comm] using h
+  have h_rsub (x : ℝ) : x • (1 : Matrix ι ι ℝ) - A = cfc (fun t : ℝ => x - t) A := by
+    have h := (hA.cfc_affine x (-1)).symm
+    have hfun : (fun t : ℝ => x + -1 * t) = fun t : ℝ => x - t := funext fun t => by ring
+    rw [hfun] at h
+    simpa [sub_eq_add_neg] using h
   have hlam_gt_l : ∀ k, l < lam k := fun k => by
-    have := (posDef_conj_diagonal_iff U _).1 (sub_smul_one_eq_conj_diagonal hA l ▸ hlo) k
+    have := hA.posDef_cfc_iff.1 (h_sub l ▸ hlo) k
     linarith
   have hlam_lt_u : ∀ k, lam k < u := fun k => by
-    have := (posDef_conj_diagonal_iff U _).1 (smul_one_sub_eq_conj_diagonal hA u ▸ hhi) k
+    have := hA.posDef_cfc_iff.1 (h_rsub u ▸ hhi) k
     linarith
-  have hΦU_eq := (trace_inv_and_sq_of_conj_diagonal U (smul_one_sub_eq_conj_diagonal hA u)
-    fun k => sub_ne_zero.2 (hlam_lt_u k).ne').1
-  have hΦL_eq := (trace_inv_and_sq_of_conj_diagonal U (sub_smul_one_eq_conj_diagonal hA l)
-    fun k => sub_ne_zero.2 (hlam_gt_l k).ne').1
+  have hΦU_eq : ((u • (1 : Matrix ι ι ℝ) - A)⁻¹).trace = ∑ k : ι, (u - lam k)⁻¹ := by
+    rw [h_rsub u]
+    exact (trace_inv_and_sq_of_cfc hA (f := fun t => u - t) fun k =>
+      sub_ne_zero.2 (hlam_lt_u k).ne').1
+  have hΦL_eq : ((A - l • (1 : Matrix ι ι ℝ))⁻¹).trace = ∑ k : ι, (lam k - l)⁻¹ := by
+    rw [h_sub l]
+    exact (trace_inv_and_sq_of_cfc hA (f := fun t => t - l) fun k =>
+      sub_ne_zero.2 (hlam_gt_l k).ne').1
   have hlam_gt_l' (k : ι) : l + δ_L < lam k := by
     have hterm : (lam k - l)⁻¹ ≤ ∑ j : ι, (lam j - l)⁻¹ :=
       Finset.single_le_sum (fun j _ => inv_nonneg.2 (sub_pos.2 (hlam_gt_l j)).le) (mem_univ k)
@@ -592,14 +524,14 @@ private theorem bss_shifted_barriers [Nonempty ι] {A : Matrix ι ι ℝ} (hA : 
     rw [one_div, inv_lt_inv₀ (sub_pos.2 (hlam_gt_l k)) hδL] at hlt
     linarith
   have hlam_lt_u' : ∀ k, lam k < u + δ_U := fun k => by linarith [hlam_lt_u k]
-  obtain ⟨hMU_tr, hMU2_tr⟩ := trace_inv_and_sq_of_conj_diagonal U
-    (smul_one_sub_eq_conj_diagonal hA (u + δ_U)) fun k => sub_ne_zero.2 (hlam_lt_u' k).ne'
-  obtain ⟨hML_tr, hML2_tr⟩ := trace_inv_and_sq_of_conj_diagonal U
-    (sub_smul_one_eq_conj_diagonal hA (l + δ_L)) fun k => sub_ne_zero.2 (hlam_gt_l' k).ne'
-  refine ⟨smul_one_sub_eq_conj_diagonal hA (u + δ_U) ▸
-      (posDef_conj_diagonal_iff U _).2 fun k => sub_pos.2 (hlam_lt_u' k),
-    sub_smul_one_eq_conj_diagonal hA (l + δ_L) ▸
-      (posDef_conj_diagonal_iff U _).2 fun k => sub_pos.2 (hlam_gt_l' k),
+  obtain ⟨hMU_tr, hMU2_tr⟩ := trace_inv_and_sq_of_cfc hA (f := fun t => u + δ_U - t)
+    fun k => sub_ne_zero.2 (hlam_lt_u' k).ne'
+  rw [← h_rsub (u + δ_U)] at hMU_tr hMU2_tr
+  obtain ⟨hML_tr, hML2_tr⟩ := trace_inv_and_sq_of_cfc hA (f := fun t => t - (l + δ_L))
+    fun k => sub_ne_zero.2 (hlam_gt_l' k).ne'
+  rw [← h_sub (l + δ_L)] at hML_tr hML2_tr
+  refine ⟨h_rsub (u + δ_U) ▸ hA.posDef_cfc_iff.2 fun k => sub_pos.2 (hlam_lt_u' k),
+    h_sub (l + δ_L) ▸ hA.posDef_cfc_iff.2 fun k => sub_pos.2 (hlam_gt_l' k),
     ?_, ?_, ?_, ?_⟩
   · rw [hΦU_eq, hMU_tr]
     exact sum_inv_sub_pos (fun k => sub_pos.2 (hlam_lt_u k)) (fun k => by linarith)
@@ -983,13 +915,9 @@ private theorem eigenbasis_sum_vecMulVec [DecidableEq V] {m : ℕ} (b : Fin m �
         vecMulVec (c i) (c i) =
           star (U : Matrix V V ℝ) * vecMulVec (b i) (b i) * (U : Matrix V V ℝ) := by
       ext k₁ k₂
-      simp only [c, vecMulVec_apply, Matrix.mul_apply, mulVec, dotProduct, Finset.sum_mul,
-        Finset.mul_sum]
-      refine Finset.sum_congr rfl fun j₂ _ => Finset.sum_congr rfl fun j₁ _ => ?_
-      change (star (U : Matrix V V ℝ)) k₁ j₁ * b i j₁ *
-          ((star (U : Matrix V V ℝ)) k₂ j₂ * b i j₂) =
-        (star (U : Matrix V V ℝ)) k₁ j₁ * (b i j₁ * b i j₂) * (star (U : Matrix V V ℝ)) k₂ j₂
-      ring
+      rw [vecMulVec_apply, mul_comm]
+      sum_ring [c, vecMulVec_apply, Matrix.mul_apply, mulVec, dotProduct, Matrix.star_apply,
+        star_trivial]
     simp_rw [hterm, ← Matrix.sum_mul, ← Matrix.mul_sum]
     exact hdiag
   refine ⟨hdiag, hsum_c, fun i k hk => ?_⟩
@@ -1013,8 +941,7 @@ private theorem isotropic_of_eigenbasis_vecs [DecidableEq V] {m : ℕ}
         ((Real.sqrt (lam k₂.val))⁻¹ * c i k₂.val)) =
         (Real.sqrt (lam k₁.val))⁻¹ * (Real.sqrt (lam k₂.val))⁻¹ *
           ∑ i : Fin m, c i k₁.val * c i k₂.val := by
-    rw [Finset.mul_sum]
-    exact Finset.sum_congr rfl fun _ _ => by ring
+    sum_ring
   rw [hpull]
   have hentry := congrFun (congrFun hsum_c k₁.val) k₂.val
   simp only [Matrix.sum_apply, vecMulVec_apply, diagonal_apply] at hentry

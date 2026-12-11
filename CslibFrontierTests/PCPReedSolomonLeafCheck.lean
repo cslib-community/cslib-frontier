@@ -52,10 +52,10 @@ example :
     check.run (fun _ => pure answer) = pure true ∧
       check.run (fun q => pure (corrupt q)) = pure false := by
   dsimp only
-  simp (disch := decide) only [reedSolomonEncodedOracleCheck, ProbOracleComp.run_bind,
-    ProbOracleComp.run_sample, sampleReedSolomonEncodedPath_of_small, pure_bind,
-    reedSolomonLeafOracleCheck, ProbOracleComp.run_map, ReedSolomonLeafRequestPlan.run_read,
-    map_pure]
+  simp (disch := decide) only [reedSolomonEncodedOracleCheck, checkEncodedPath,
+    ProbOracleComp.run_bind, ProbOracleComp.run_sample, sampleReedSolomonEncodedPath_of_small,
+    pure_bind, reedSolomonLeafOracleCheck, ProbOracleComp.run_map,
+    ReedSolomonLeafRequestPlan.run_read, map_pure]
   constructor <;> apply congrArg (pure : Bool → ProbComp Bool) <;> decide +kernel
 
 end CslibFrontierTests.PCPReedSolomonLeafCheck

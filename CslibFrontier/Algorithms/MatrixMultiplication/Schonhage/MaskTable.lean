@@ -11,6 +11,8 @@ public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Layout
 public import Mathlib.Data.Fintype.Powerset
 public import Mathlib.Algebra.BigOperators.Fin
 
+import CslibFrontier.Foundations.Data.Finset.OrderGlue
+
 /-!
 # Deterministic mask tables for matrix bands
 
@@ -135,21 +137,6 @@ theorem prefixCount_full (L m : ℕ) : prefixCount L m (2 ^ L) = K L m := by
     (fun _ _ _ _ h => congrArg Fin.val h)
     fun a ha => ⟨a.val, mem_filter.mpr ⟨mem_range.mpr a.isLt, (mem_filter.mp ha).2⟩, rfl⟩
 
-private theorem card_below_orderEmb {α : Type*} [LinearOrder α] (s : Finset α)
-    {n : ℕ} (h : s.card = n) (i : Fin n) :
-    (s.filter fun a => a < s.orderEmbOfFin h i).card = i.val := by
-  rw [← card_range i.val]
-  symm
-  exact card_bij (fun j hj => s.orderEmbOfFin h ⟨j, (mem_range.mp hj).trans i.isLt⟩)
-    (fun _ hj => mem_filter.mpr ⟨s.orderEmbOfFin_mem h _,
-      (s.orderEmbOfFin h).strictMono (mem_range.mp hj)⟩)
-    (fun _ _ _ _ hjk => congrArg Fin.val ((s.orderEmbOfFin h).injective hjk)) fun a ha => by
-      let j := (s.orderIsoOfFin h).symm ⟨a, (mem_filter.mp ha).1⟩
-      have hj : s.orderEmbOfFin h j = a :=
-        congrArg Subtype.val ((s.orderIsoOfFin h).apply_symm_apply ⟨a, (mem_filter.mp ha).1⟩)
-      exact ⟨j.val, mem_range.mpr ((s.orderEmbOfFin h).lt_iff_lt.mp (hj ▸ (mem_filter.mp ha).2)),
-        hj⟩
-
 /-- The scalar scan count equals the rank among the bounded valid masks. -/
 theorem prefixCount_eq_bounded (L m t : ℕ) (ht : t ≤ 2 ^ L) :
     prefixCount L m t = ((validMasks L m).filter fun a => a.val < t).card :=
@@ -172,7 +159,7 @@ def selectedMask {L m : ℕ} (gh : Fin (K0 L m) × Fin (K0 L m)) : Fin (2 ^ L) :
 theorem prefixCount_selectedMask {L m : ℕ} (gh : Fin (K0 L m) × Fin (K0 L m)) :
     prefixCount L m (selectedMask gh).val = (pairRank gh).val := by
   rw [prefixCount_eq_bounded _ _ _ (selectedMask gh).isLt.le]
-  exact card_below_orderEmb (validMasks L m) (card_validMasks L m) (pairRank gh)
+  exact card_filter_lt_orderEmbOfFin (validMasks L m) (card_validMasks L m) (pairRank gh)
 
 /-- The dense inverse-table word: zero for an unselected mask, otherwise rank plus one. -/
 def lookup (L m a : ℕ) : ℕ :=
@@ -210,8 +197,8 @@ theorem exists_selectedMask_of_lookup {L m a : ℕ} (h : lookup L m a ≠ 0) :
     congrArg Subtype.val
       (((validMasks L m).orderIsoOfFin (card_validMasks L m)).apply_symm_apply _)
   have hjrank : j.val = prefixCount L m a := by
-    rw [prefixCount_eq_bounded L m a ha.le, ← card_below_orderEmb _ (card_validMasks L m) j, hj]
-    rfl
+    rw [prefixCount_eq_bounded L m a ha.le]
+    simpa only [hj, Fin.lt_def] using (card_filter_lt_orderEmbOfFin _ (card_validMasks L m) j).symm
   let gh := (@finProdFinEquiv (K0 L m) (K0 L m)).symm ⟨prefixCount L m a, hr⟩
   have hpr : pairRank gh = j := Fin.ext <|
     (congrArg Fin.val ((@finProdFinEquiv (K0 L m) (K0 L m)).apply_symm_apply _)).trans hjrank.symm

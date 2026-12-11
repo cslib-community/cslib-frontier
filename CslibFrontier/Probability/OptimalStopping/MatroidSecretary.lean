@@ -8,21 +8,21 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.Lean.Matroid.Greedy
-public import CslibFrontier.Algorithms.Lean.Matroid.Intersection.Konig
+public import CslibFrontier.Algorithms.Lean.Matroid.Intersection
 public import CslibFrontier.Probability.OptimalStopping.Secretary
 public import CslibFrontier.Probability.PMF.Uniform
 public import Mathlib.Combinatorics.Matroid.Rank.ENat
 import CslibFrontier.Foundations.Data.Fin.CardFilter
-import CslibFrontier.Foundations.GroupTheory.Perm.Fixing
+import CslibFrontier.Foundations.GroupTheory.Perm.Counting
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Combinatorics.Matroid.Rank.Finite
 import Mathlib.Data.Finset.Sort
 import Mathlib.Data.Nat.Log
 import Mathlib.Order.Prod.Lex.Basic
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -141,26 +141,6 @@ theorem sampleSet_nonempty {σ : Fin (Fintype.card α) ≃ α} {s : ℕ}
     (hs : 1 ≤ s) (hn : 1 ≤ Fintype.card α) : (sampleSet σ s).Nonempty :=
   ⟨σ ⟨0, hn⟩, (mem_sampleSet_iff σ s (σ ⟨0, hn⟩)).mpr (by simp; omega)⟩
 
-private theorem card_filter_perm_eq_two {n : ℕ} {i j : Fin n} (hij : i ≠ j)
-    {p q : Fin n} (hpq : p ≠ q) :
-    (Finset.univ.filter fun τ : Equiv.Perm (Fin n) => τ i = p ∧ τ j = q).card =
-      Nat.factorial (n - 2) := by
-  let U : Finset (Fin n) := {i, j}
-  let f : Fin n → Fin n := fun x => if x = i then p else q
-  have hf : Set.InjOn f U := by
-    intro a ha b hb hab
-    simp only [Finset.coe_insert, Finset.coe_singleton, Set.mem_insert_iff,
-      Set.mem_singleton_iff, U] at ha hb
-    rcases ha with rfl | rfl <;> rcases hb with rfl | rfl <;>
-      simp_all [f, hij.symm, hpq.symm]
-  have hset : (Finset.univ.filter fun τ : Equiv.Perm (Fin n) => τ i = p ∧ τ j = q) =
-      Finset.univ.filter fun τ : Equiv.Perm (Fin n) => ∀ u ∈ U, τ u = f u := by
-    ext τ; simp [U, f, hij.symm]
-  have hres := Equiv.Perm.card_filter_forall_eq_of_injOn U f hf
-  rw [Fintype.card_fin, Finset.card_pair hij] at hres
-  rw [hset]
-  convert hres
-
 /-- For any two distinct elements `a ≠ b` and sample size `s ≤ |α|`, exactly
 `s * (|α| - s) * (|α| - 2)!` arrival orders place `a` in the sample and `b` after the sample. -/
 theorem card_filter_mem_sample_not_mem_sample {a b : α} (hab : a ≠ b) {s : ℕ}
@@ -199,8 +179,8 @@ theorem card_filter_mem_sample_not_mem_sample {a b : α} (hab : a ≠ b) {s : �
       ext τ
       simp only [Finset.mem_filter, Finset.mem_univ, true_and, Prod.mk.injEq]
       exact ⟨fun h => h.2, fun ⟨h1, h2⟩ => ⟨⟨h1 ▸ hpq.1, h2 ▸ hpq.2⟩, h1, h2⟩⟩
-    rw [hfilt]
-    exact card_filter_perm_eq_two (e.injective.ne hab) (by rintro rfl; omega)
+    rw [hfilt, Equiv.Perm.card_filter_apply_eq_and_apply_eq (e.injective.ne hab),
+      ite_eq_right (by rintro rfl; omega), Fintype.card_fin]
   have hP : P.card = s := by rw [Fin.card_filter_val_lt, min_eq_right hs]
   rw [Finset.sum_congr rfl hfib, Finset.sum_const, Finset.card_product, smul_eq_mul, hP,
     show Q.card = n - s from Fin.card_filter_le_val s]
@@ -238,12 +218,9 @@ theorem one_fourth_le_prob_split {a b : α} (hab : a ≠ b) (hn : 2 ≤ Fintype.
     exact Nat.mul_le_mul_right _ hnum
   have hden : (0 : ℝ) < (Fintype.card (Fin n ≃ α) : ℝ) := by
     rw [hcard]; exact_mod_cast Nat.factorial_pos n
-  have hle_real : (Fintype.card (Fin n ≃ α) : ℝ) ≤
-      4 * ((Finset.univ.filter fun σ : Fin n ≃ α =>
-        a ∈ sampleSet σ s ∧ b ∉ sampleSet σ s).card : ℝ) := by exact_mod_cast hle_nat
   simp only [Set.mem_ofPred_eq]
   rw [le_div_iff₀ hden]
-  linarith
+  cast_linarith only [hle_nat]
 
 /-- Under a uniformly random arrival order of `n ≥ 2` elements with `s = (n + 1) / 2`, the expected
 number of elements of `B` arriving after the sample, counted only when `a ∉ B` is sampled, is at
@@ -322,11 +299,10 @@ private theorem successProb_optimalCutoff_antitone_step {n : ℕ} (hn : 1 ≤ n)
         exact_mod_cast show c - 1 + 1 = c by omega
       rw [show c - 1 + 1 = c by omega, hcm, Nat.cast_sub hcpos, Nat.cast_one] at hsucc
       rw [le_div_iff₀ hnr] at hle
-      have hcn : (c : ℝ) ≤ n := by exact_mod_cast hc_le
       rw [hstep, hsucc]
       field_simp
       have hprod : 0 ≤ ((n : ℝ) + 1 - c) * ((c : ℝ) - cutoffValue n c * n) :=
-        mul_nonneg (by linarith) (sub_nonneg.mpr hle)
+        mul_nonneg (by cast_linarith only [hc_le]) (sub_nonneg.mpr hle)
       linarith
 
 /-- **Non-asymptotic `1/e` bound for the optimal secretary cutoff**: for every `n ≥ 1`, the
@@ -1057,10 +1033,9 @@ theorem sum_le_mul_expectedThresholdPrice (M : Matroid α)
           · exact Nat.cast_le.mpr (hcount σ haS)
           · positivity)) (by positivity)).trans
         (inv_mul_sum_le_tpExp M (fun _ _ => by positivity) j₀)
-    have hBi : ((i.val + 1 : ℕ) : ℝ) ≤ 2 * B.card := by exact_mod_cast hB
     have hmul := mul_le_mul_of_nonneg_left htp (show (0 : ℝ) ≤ 8 * ((d + 1 : ℕ) : ℝ) by positivity)
     rw [← mul_assoc, mul_assoc 8, mul_inv_cancel₀ (by positivity)] at hmul
-    linarith
+    cast_linarith only [hB, hmul]
   have hgap_nonneg (i : Fin xsTop.length) : 0 ≤ layerGap v i := by
     unfold layerGap; split_ifs with hi
     · exact sub_nonneg.mpr (hv_anti (Nat.le_succ i.val))

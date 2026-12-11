@@ -57,7 +57,7 @@ theorem isQueryBounded_reedSolomonRandomOracleCheck (bases : ReedSolomonBases F)
 theorem isCostBounded_reedSolomonRandomOracleCheck_coins (cost : ℕ → ℕ)
     (bases : ReedSolomonBases F) (L : Submodule (ZMod 2) F) :
     IsCostBounded (Sum.elim cost (fun _ => 0)) (reedSolomonRandomOracleCheck bases L)
-      ((finrank (ZMod 2) L + 4 * Nat.clog 2 (finrank (ZMod 2) L - 5)) * cost 1) := by
+      (reedSolomonTapeBudget (finrank (ZMod 2) L) * cost 1) := by
   unfold reedSolomonRandomOracleCheck
   rw [ProbOracleComp.sample_eq_liftLeft]
   change IsCostBounded _ _ (_ + 0)
@@ -86,7 +86,7 @@ on every execution. -/
 theorem isQueryBounded_reedSolomonRandomOracleCheck_total (bases : ReedSolomonBases F)
     (L : Submodule (ZMod 2) F) :
     OracleComp.IsQueryBounded (reedSolomonRandomOracleCheck bases L)
-      (finrank (ZMod 2) L + 4 * Nat.clog 2 (finrank (ZMod 2) L - 5) + 64) := by
+      (reedSolomonTapeBudget (finrank (ZMod 2) L) + 64) := by
   unfold reedSolomonRandomOracleCheck
   rw [ProbOracleComp.sample_eq_liftLeft]
   refine ((AdditiveReedSolomonPath.isQueryBounded_sampler bases L).liftLeft
@@ -100,7 +100,7 @@ and queries to the input word are unrestricted by this certificate. -/
 theorem exists_proofAddresses_reedSolomonRandomOracleCheck (bases : ReedSolomonBases F)
     (L : Submodule (ZMod 2) F) :
     ∃ cells : Finset (AdditiveReedSolomonProofAddress bases L),
-      cells.card ≤ 64 * 2 ^ (finrank (ZMod 2) L + 4 * Nat.clog 2 (finrank (ZMod 2) L - 5)) ∧
+      cells.card ≤ 64 * 2 ^ (reedSolomonTapeBudget (finrank (ZMod 2) L)) ∧
       QueriesSatisfy (Sum.elim (fun _ => True) (Sum.elim (fun _ => True) (· ∈ cells)))
         (reedSolomonRandomOracleCheck bases L) := by
   classical

@@ -25,6 +25,7 @@ import CslibFrontier.Computability.Complexity.Classes.P.Slices
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
@@ -33,6 +34,7 @@ import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.CompleteRows
 
 /-!
 # Multiplexor Relation, Half-Duplex KW Games, and XOR-KRW Reductions to `P ⊄ NC¹`
@@ -219,16 +221,12 @@ private theorem ofSlices_mem_P_of_iteratedHead {Par S : Type}
   refine ofSlices_mem_P ?_
   have hiter := ComputableInPolyTime.iterateWith (step := step) hpar hk hinit hstep
     (bound := bound) hbound hlen
-  have hhead := ComputableInPolyTime.optionGetDWithInput
-    (ComputableInPolyTime.bitsGetElem? (hout.comp hiter) (.const 0)) (.const false)
-  have hcond := ComputableInPolyTime.unary_le' (.const threshold) ComputableInPolyTime.length_bits
   have hfn : (fun w : List Bool => slice w.length (ofList w.length w)) = fun w =>
-      cond (decide (threshold ≤ w.length))
-        (((outBits ((step (par w))^[k w] (init w)))[0]?).getD false)
-        false := funext fun w => by
-    rw [heq w]; by_cases h : threshold ≤ w.length <;> simp [h]
+      if threshold ≤ w.length then
+        ((outBits ((step (par w))^[k w] (init w)))[0]?).getD false
+      else false := funext heq
   rw [hfn]
-  exact ComputableInPolyTime.cond' hcond hhead (.const false)
+  polytime
 
 /-- Shared `∉ NC 1` diagonalization refuter from super-logarithmic depth amplification: if for
 every threshold `M` there exist `n, K : ℕ` and `S : ℝ` with `M < S`, `M < K`,
@@ -732,9 +730,32 @@ private theorem muxIterSlice_ofList (w : List Bool) :
     rw [hx, iterate_muxIterListStep_ofFn hmpos k]; rfl
   · simp only [muxIterSlice, hn, ↓reduceDIte, ↓reduceIte]
 
+/-- Parameters for the bounded arity recurrence in `muxIterLang_mem_P`: block size `m`, table
+length `2 ^ m`, and input-length cap. -/
+private structure MuxArityPar where
+  blockSize : ℕ
+  tableSize : ℕ
+  cap : ℕ
+
+private enc_structure encMuxArityPar : MuxArityPar where
+  blockSize : encUnary,
+  tableSize : encUnary,
+  cap : encUnary
+
+/-- Input to one `muxIterListStep`: block size `m`, table length `2 ^ m`, and current bit list. -/
+private structure MuxStepIn where
+  blockSize : ℕ
+  tableSize : ℕ
+  bits : List Bool
+
+private enc_structure encMuxStepIn : MuxStepIn where
+  blockSize : encUnary,
+  tableSize : encUnary,
+  bits : encBits
+
 private theorem iterate_arStep_eq_muxIterArity (w : List Bool) (hn : 16 ≤ w.length) :
-    ((fun (p : (ℕ × ℕ) × ℕ) (acc : ℕ) => min p.2 (p.1.2 + acc * p.1.1))
-      ((muxIterBlockSize w.length, 2 ^ muxIterBlockSize w.length), w.length + 1))^[
+    ((fun (p : MuxArityPar) (acc : ℕ) => min p.cap (p.tableSize + acc * p.blockSize))
+      ⟨muxIterBlockSize w.length, 2 ^ muxIterBlockSize w.length, w.length + 1⟩)^[
         muxIterDepthParam w.length] 1 =
       muxIterArity (muxIterBlockSize w.length) (muxIterDepthParam w.length) := by
   have hb := muxIterArity_le_input hn
@@ -756,8 +777,8 @@ private theorem iterate_arStep_eq_muxIterArity (w : List Bool) (hn : 16 ≤ w.le
     rw [← hd] at hle_k
     omega
   have hind : ∀ j ≤ muxIterDepthParam w.length,
-      ((fun (p : (ℕ × ℕ) × ℕ) (acc : ℕ) => min p.2 (p.1.2 + acc * p.1.1))
-        ((muxIterBlockSize w.length, 2 ^ muxIterBlockSize w.length), w.length + 1))^[j] 1 =
+      ((fun (p : MuxArityPar) (acc : ℕ) => min p.cap (p.tableSize + acc * p.blockSize))
+        ⟨muxIterBlockSize w.length, 2 ^ muxIterBlockSize w.length, w.length + 1⟩)^[j] 1 =
         muxIterArity (muxIterBlockSize w.length) j := by
     intro j hj
     induction j with
@@ -776,6 +797,28 @@ private theorem polyTime_two_pow_log_div (d : ℕ) :
     ComputableInPolyTime (fun w : List Bool => 2 ^ (Nat.log 2 w.length / d)) encBits encUnary :=
   polyTime_two_pow_of_le_log (polyTime_log_div d) fun _ => Nat.div_le_self _ _
 
+private theorem computableInPolyTime_muxIterListStep :
+    ComputableInPolyTime (fun p : MuxStepIn => muxIterListStep p.blockSize p.tableSize p.bits)
+      encMuxStepIn encBits := by
+  have hrows : ComputableInPolyTime
+      (fun p : MuxStepIn =>
+        BitString.listRows ((p.bits.drop p.tableSize).length / p.blockSize) p.blockSize
+          (p.bits.drop p.tableSize))
+      encMuxStepIn (encList encBits) :=
+    ComputableInPolyTime.bitsCompleteRowsWithInput (by polytime) (by polytime)
+  have hlookup : ComputableInPolyTime
+      (fun q : MuxStepIn × List Bool =>
+        ((q.1.bits.take q.1.tableSize)[boundedBinaryValue (q.1.bits.take q.1.tableSize).length
+          q.2]?).getD false)
+      (encProd encMuxStepIn encBits) encBool := by
+    have hidx : ComputableInPolyTime
+        (fun q : MuxStepIn × List Bool =>
+          boundedBinaryValue (q.1.bits.take q.1.tableSize).length q.2)
+        (encProd encMuxStepIn encBits) encUnary :=
+      ComputableInPolyTime.bitsBoundedBinaryValueWithInput (by polytime) (by polytime)
+    polytime
+  exact ComputableInPolyTime.mapToBitsWithInput hrows hlookup
+
 /-- **Machine-checked polynomial-time uniformity (`muxIterLang ∈ P encBits`)**: `muxIterLang` is
 decided in polynomial time on canonical multi-tape Turing machines. -/
 theorem muxIterLang_mem_P : (muxIterLang : Set (List Bool)) ∈ P encBits := by
@@ -789,17 +832,17 @@ theorem muxIterLang_mem_P : (muxIterLang : Set (List Bool)) ∈ P encBits := by
     polyTime_two_pow_log_div 2
   have hcap : ComputableInPolyTime (fun w : List Bool => w.length + 1) encBits encUnary := by
     polytime
-  let arStep (p : (ℕ × ℕ) × ℕ) (acc : ℕ) : ℕ := min p.2 (p.1.2 + acc * p.1.1)
+  let arStep (p : MuxArityPar) (acc : ℕ) : ℕ := min p.cap (p.tableSize + acc * p.blockSize)
   have hpar : ComputableInPolyTime
       (fun w : List Bool => (muxIterBlockSize w.length, 2 ^ muxIterBlockSize w.length))
       encBits (encProd encUnary encUnary) := by
     polytime
-  have harStep : ComputableInPolyTime (fun q : ((ℕ × ℕ) × ℕ) × ℕ => arStep q.1 q.2)
-      (encProd (encProd (encProd encUnary encUnary) encUnary) encUnary) encUnary := by
+  have harStep : ComputableInPolyTime (fun q : MuxArityPar × ℕ => arStep q.1 q.2)
+      (encProd encMuxArityPar encUnary) encUnary := by
     polytime [arStep]
   have harCap : ComputableInPolyTime
       (fun w : List Bool =>
-        (arStep ((muxIterBlockSize w.length, 2 ^ muxIterBlockSize w.length), w.length + 1))^[
+        (arStep ⟨muxIterBlockSize w.length, 2 ^ muxIterBlockSize w.length, w.length + 1⟩)^[
           muxIterDepthParam w.length] 1)
       encBits encUnary :=
     ComputableInPolyTime.iterateWith (step := arStep) (by polytime)
@@ -810,33 +853,19 @@ theorem muxIterLang_mem_P : (muxIterLang : Set (List Bool)) ∈ P encBits := by
         cases i with
         | zero => simp only [Function.iterate_zero, id_eq]; omega
         | succ _ => rw [Function.iterate_succ_apply']; exact Nat.min_le_left _ _
-  let encStepIn : (ℕ × ℕ) × List Bool ↪ List Bool :=
-    encProd (encProd encUnary encUnary) encBits
   have hstep : ComputableInPolyTime
       (fun p : (ℕ × ℕ) × List Bool => muxIterListStep p.1.1 p.1.2 p.2)
-      encStepIn encBits := by
-    have hrows : ComputableInPolyTime
-        (fun p : (ℕ × ℕ) × List Bool =>
-          BitString.listRows ((p.2.drop p.1.2).length / p.1.1) p.1.1 (p.2.drop p.1.2))
-        encStepIn (encList encBits) :=
-      ComputableInPolyTime.bitsRowsWithInput (by polytime) (by polytime) (by polytime)
-    have hlookup : ComputableInPolyTime
-        (fun q : ((ℕ × ℕ) × List Bool) × List Bool =>
-          ((q.1.2.take q.1.1.2)[boundedBinaryValue (q.1.2.take q.1.1.2).length q.2]?).getD false)
-        (encProd encStepIn encBits) encBool := by
-      have hidx : ComputableInPolyTime
-          (fun q : ((ℕ × ℕ) × List Bool) × List Bool =>
-            boundedBinaryValue (q.1.2.take q.1.1.2).length q.2)
-          (encProd encStepIn encBits) encUnary :=
-        ComputableInPolyTime.bitsBoundedBinaryValueWithInput (by polytime) (by polytime)
-      exact ComputableInPolyTime.optionGetDWithInput
-        (ComputableInPolyTime.bitsGetElem? (by polytime) hidx) (by polytime)
-    exact ComputableInPolyTime.mapToBitsWithInput hrows hlookup
+      (encProd (encProd encUnary encUnary) encBits) encBits := by
+    have hmk : ComputableInPolyTime
+        (fun p : (ℕ × ℕ) × List Bool => MuxStepIn.mk p.1.1 p.1.2 p.2)
+        (encProd (encProd encUnary encUnary) encBits) encMuxStepIn := by
+      polytime
+    exact computableInPolyTime_muxIterListStep.comp hmk
   exact ofSlices_mem_P_of_iteratedHead muxIterSlice 16 (encProd encUnary encUnary) encBits
     (fun w => (muxIterBlockSize w.length, 2 ^ muxIterBlockSize w.length))
     (fun w => muxIterDepthParam w.length)
-    (fun w => w.take ((arStep ((muxIterBlockSize w.length, 2 ^ muxIterBlockSize w.length),
-      w.length + 1))^[muxIterDepthParam w.length] 1))
+    (fun w => w.take ((arStep ⟨muxIterBlockSize w.length, 2 ^ muxIterBlockSize w.length,
+      w.length + 1⟩)^[muxIterDepthParam w.length] 1))
     (fun p => muxIterListStep p.1 p.2) id hpar hk
     (by polytime) hstep (by polytime)
     (fun w => w.length)
@@ -1260,134 +1289,94 @@ private noncomputable def protocolOfHDOn {X Y Z : Type*} [Nonempty Z] :
       Protocol.alice (fun x => hdIsSend (actA x))
         (Protocol.bob (fun y => hdIsSend (actB y))
           (protocolOfHDOn (nextA .sil) (nextB .sil)
-            (A' ∩ {x | hdIsSend (actA x) = false}) (B' ∩ {y | hdIsSend (actB y) = false}))
+            (A' ∩ {x | actA x = .recv}) (B' ∩ {y | actB y = .recv}))
           (Protocol.bob (fun y => hdSentBit (actB y))
             (protocolOfHDOn (nextA (.got false)) (nextB .sent)
-              (A' ∩ {x | hdIsSend (actA x) = false})
-              (B' ∩ {y | hdIsSend (actB y) = true ∧ hdSentBit (actB y) = false}))
+              (A' ∩ {x | actA x = .recv}) (B' ∩ {y | actB y = .send false}))
             (protocolOfHDOn (nextA (.got true)) (nextB .sent)
-              (A' ∩ {x | hdIsSend (actA x) = false})
-              (B' ∩ {y | hdIsSend (actB y) = true ∧ hdSentBit (actB y) = true}))))
+              (A' ∩ {x | actA x = .recv}) (B' ∩ {y | actB y = .send true}))))
         (Protocol.bob (fun y => hdIsSend (actB y))
           (Protocol.alice (fun x => hdSentBit (actA x))
             (protocolOfHDOn (nextA .sent) (nextB (.got false))
-              (A' ∩ {x | hdIsSend (actA x) = true ∧ hdSentBit (actA x) = false})
-              (B' ∩ {y | hdIsSend (actB y) = false}))
+              (A' ∩ {x | actA x = .send false}) (B' ∩ {y | actB y = .recv}))
             (protocolOfHDOn (nextA .sent) (nextB (.got true))
-              (A' ∩ {x | hdIsSend (actA x) = true ∧ hdSentBit (actA x) = true})
-              (B' ∩ {y | hdIsSend (actB y) = false})))
+              (A' ∩ {x | actA x = .send true}) (B' ∩ {y | actB y = .recv})))
           (protocolOfHDOn (nextA .sent) (nextB .sent)
-            (A' ∩ {x | hdIsSend (actA x) = true}) (B' ∩ {y | hdIsSend (actB y) = true})))
+            (A' ∩ {x | ∃ a, actA x = .send a}) (B' ∩ {y | ∃ b, actB y = .send b})))
 
 private theorem depth_protocolOfHDOn_le {X Y Z : Type*} [Nonempty Z] :
     ∀ {r : ℕ} (sA : HDStrategy X Z r) (sB : HDStrategy Y Z r) (A' : Set X) (B' : Set Y),
       (protocolOfHDOn sA sB A' B').depth ≤ 3 * r
-  | 0, .leaf _, .leaf _, A', _ => by
+  | 0, .leaf _, .leaf _, _, _ => by
       dsimp only [protocolOfHDOn]
       split_ifs <;> simp
-  | r + 1, .node actA nextA, .node actB nextB, A', B' => by
+  | r + 1, .node _ nextA, .node _ nextB, _, _ => by
       simp only [protocolOfHDOn, Protocol.depth_alice, Protocol.depth_bob]
-      have h1 := depth_protocolOfHDOn_le (nextA .sil) (nextB .sil)
-        (A' ∩ {x | hdIsSend (actA x) = false}) (B' ∩ {y | hdIsSend (actB y) = false})
-      have h2 := depth_protocolOfHDOn_le (nextA (.got false)) (nextB .sent)
-        (A' ∩ {x | hdIsSend (actA x) = false})
-        (B' ∩ {y | hdIsSend (actB y) = true ∧ hdSentBit (actB y) = false})
-      have h3 := depth_protocolOfHDOn_le (nextA (.got true)) (nextB .sent)
-        (A' ∩ {x | hdIsSend (actA x) = false})
-        (B' ∩ {y | hdIsSend (actB y) = true ∧ hdSentBit (actB y) = true})
-      have h4 := depth_protocolOfHDOn_le (nextA .sent) (nextB (.got false))
-        (A' ∩ {x | hdIsSend (actA x) = true ∧ hdSentBit (actA x) = false})
-        (B' ∩ {y | hdIsSend (actB y) = false})
-      have h5 := depth_protocolOfHDOn_le (nextA .sent) (nextB (.got true))
-        (A' ∩ {x | hdIsSend (actA x) = true ∧ hdSentBit (actA x) = true})
-        (B' ∩ {y | hdIsSend (actB y) = false})
-      have h6 := depth_protocolOfHDOn_le (nextA .sent) (nextB .sent)
-        (A' ∩ {x | hdIsSend (actA x) = true}) (B' ∩ {y | hdIsSend (actB y) = true})
-      omega
-
-private theorem eq_recv_of_hdIsSend_false {a : HDAction} (h : hdIsSend a = false) :
-    a = .recv := by
-  cases a <;> simp_all [hdIsSend]
-
-private theorem eq_send_of_hdIsSend_true {a : HDAction} {b : Bool}
-    (h1 : hdIsSend a = true) (h2 : hdSentBit a = b) : a = .send b := by
-  cases a <;> simp_all [hdIsSend, hdSentBit]
-
-private theorem exists_send_of_hdIsSend_true {a : HDAction} (h : hdIsSend a = true) :
-    ∃ b, a = .send b := by
-  cases a with
-  | recv => simp [hdIsSend] at h
-  | send b => exact ⟨b, rfl⟩
+      have h := fun tA tB A₁ B₁ => depth_protocolOfHDOn_le (nextA tA) (nextB tB) A₁ B₁
+      have hbound : ∀ {a b c d e f : ℕ}, a ≤ 3 * r → b ≤ 3 * r → c ≤ 3 * r → d ≤ 3 * r →
+          e ≤ 3 * r → f ≤ 3 * r →
+          max (max a (max b c + 1) + 1) (max (max d e + 1) f + 1) + 1 ≤ 3 * (r + 1) := by
+        omega
+      exact hbound (h _ _ _ _) (h _ _ _ _) (h _ _ _ _) (h _ _ _ _) (h _ _ _ _) (h _ _ _ _)
 
 private theorem run_protocolOfHDOn {X Y Z : Type*} [Nonempty Z] :
     ∀ {r : ℕ} (sA : HDStrategy X Z r) (sB : HDStrategy Y Z r) (A' : Set X) (B' : Set Y),
       (∀ x ∈ A', ∀ y ∈ B', (hdRun sA sB x y).1 = (hdRun sA sB x y).2) →
       ∀ x ∈ A', ∀ y ∈ B', (protocolOfHDOn sA sB A' B').run x y = (hdRun sA sB x y).1
-  | 0, .leaf outA, .leaf outB, A', B', hagree, x, hx, y, hy => by
+  | 0, .leaf outA, .leaf _, A', _, hagree, x, hx, y, hy => by
       dsimp only [protocolOfHDOn, hdRun]
       have hne : A'.Nonempty := ⟨x, hx⟩
       rw [dite_eq_left hne, Protocol.run_output]
       exact (hagree hne.choose hne.choose_spec y hy).trans (hagree x hx y hy).symm
   | r + 1, .node actA nextA, .node actB nextB, A', B', hagree, x, hx, y, hy => by
+      have step {tA tB} {A₁ : Set X} {B₁ : Set Y}
+          (hA₁ : A₁ ⊆ A') (hB₁ : B₁ ⊆ B')
+          (hst : ∀ x' ∈ A₁, ∀ y' ∈ B₁, hdStep (actA x') (actB y') = (tA, tB))
+          (hx₁ : x ∈ A₁) (hy₁ : y ∈ B₁) :
+          (protocolOfHDOn (nextA tA) (nextB tB) A₁ B₁).run x y =
+            (hdRun (nextA tA) (nextB tB) x y).1 :=
+        run_protocolOfHDOn (nextA tA) (nextB tB) A₁ B₁
+          (fun x' hx' y' hy' => by
+            simpa only [hdRun, hst x' hx' y' hy'] using hagree x' (hA₁ hx') y' (hB₁ hy'))
+          x hx₁ y hy₁
+      have stepEq {tA tB aA aB}
+          (hst : hdStep aA aB = (tA, tB)) (hx₁ : actA x = aA) (hy₁ : actB y = aB) :
+          (protocolOfHDOn (nextA tA) (nextB tB)
+            (A' ∩ {x | actA x = aA}) (B' ∩ {y | actB y = aB})).run x y =
+            (hdRun (nextA tA) (nextB tB) x y).1 :=
+        step Set.inter_subset_left Set.inter_subset_left
+          (fun _ hx' _ hy' => by
+            rw [Set.mem_ofPred_eq.mp hx'.2, Set.mem_ofPred_eq.mp hy'.2, hst])
+          ⟨hx, hx₁⟩ ⟨hy, hy₁⟩
       cases hax : actA x with
       | recv =>
         cases hby : actB y with
         | recv =>
-          simp only [protocolOfHDOn, hdRun, Protocol.run_alice, Protocol.run_bob, hdIsSend, hax,
-            hby, Bool.cond_false, hdStep]
-          refine run_protocolOfHDOn (nextA .sil) (nextB .sil) _ _ ?_ x ?_ y ?_
-          · intro x' hx' y' hy'
-            have h1 := eq_recv_of_hdIsSend_false hx'.2
-            have h2 := eq_recv_of_hdIsSend_false hy'.2
-            simpa only [hdRun, h1, h2, hdStep] using hagree x' hx'.1 y' hy'.1
-          · exact ⟨hx, by simp [hax]⟩
-          · exact ⟨hy, by simp [hby]⟩
+          simp only [protocolOfHDOn, hdRun, Protocol.run_alice, Protocol.run_bob, hdIsSend,
+            hax, hby, Bool.cond_false, hdStep]
+          exact stepEq rfl hax hby
         | send b =>
-          cases b <;>
-            (simp only [protocolOfHDOn, hdRun, Protocol.run_alice, Protocol.run_bob, hdIsSend,
-              hdSentBit, hax, hby, Bool.cond_false, Bool.cond_true, hdStep];
-             refine run_protocolOfHDOn (nextA (.got _)) (nextB .sent) _ _ ?_ x ?_ y ?_)
-          · intro x' hx' y' hy'
-            have h1 := eq_recv_of_hdIsSend_false hx'.2
-            have h2 := eq_send_of_hdIsSend_true hy'.2.1 hy'.2.2
-            simpa only [hdRun, h1, h2, hdStep] using hagree x' hx'.1 y' hy'.1
-          · exact ⟨hx, by simp [hax]⟩
-          · exact ⟨hy, by simp [hby]⟩
-          · intro x' hx' y' hy'
-            have h1 := eq_recv_of_hdIsSend_false hx'.2
-            have h2 := eq_send_of_hdIsSend_true hy'.2.1 hy'.2.2
-            simpa only [hdRun, h1, h2, hdStep] using hagree x' hx'.1 y' hy'.1
-          · exact ⟨hx, by simp [hax]⟩
-          · exact ⟨hy, by simp [hby]⟩
+          cases b <;> (
+            simp only [protocolOfHDOn, hdRun, Protocol.run_alice, Protocol.run_bob, hdIsSend,
+              hdSentBit, hax, hby, Bool.cond_false, Bool.cond_true, hdStep]
+            exact stepEq rfl hax hby)
       | send a =>
         cases hby : actB y with
         | recv =>
-          cases a <;>
-            (simp only [protocolOfHDOn, hdRun, Protocol.run_alice, Protocol.run_bob, hdIsSend,
-              hdSentBit, hax, hby, Bool.cond_false, Bool.cond_true, hdStep];
-             refine run_protocolOfHDOn (nextA .sent) (nextB (.got _)) _ _ ?_ x ?_ y ?_)
-          · intro x' hx' y' hy'
-            have h1 := eq_send_of_hdIsSend_true hx'.2.1 hx'.2.2
-            have h2 := eq_recv_of_hdIsSend_false hy'.2
-            simpa only [hdRun, h1, h2, hdStep] using hagree x' hx'.1 y' hy'.1
-          · exact ⟨hx, by simp [hax]⟩
-          · exact ⟨hy, by simp [hby]⟩
-          · intro x' hx' y' hy'
-            have h1 := eq_send_of_hdIsSend_true hx'.2.1 hx'.2.2
-            have h2 := eq_recv_of_hdIsSend_false hy'.2
-            simpa only [hdRun, h1, h2, hdStep] using hagree x' hx'.1 y' hy'.1
-          · exact ⟨hx, by simp [hax]⟩
-          · exact ⟨hy, by simp [hby]⟩
+          cases a <;> (
+            simp only [protocolOfHDOn, hdRun, Protocol.run_alice, Protocol.run_bob, hdIsSend,
+              hdSentBit, hax, hby, Bool.cond_false, Bool.cond_true, hdStep]
+            exact stepEq rfl hax hby)
         | send b =>
-          simp only [protocolOfHDOn, hdRun, Protocol.run_alice, Protocol.run_bob, hdIsSend, hax,
-            hby, Bool.cond_true, hdStep]
-          refine run_protocolOfHDOn (nextA .sent) (nextB .sent) _ _ ?_ x ?_ y ?_
-          · intro x' hx' y' hy'
-            obtain ⟨a', h1⟩ := exists_send_of_hdIsSend_true hx'.2
-            obtain ⟨b', h2⟩ := exists_send_of_hdIsSend_true hy'.2
-            simpa only [hdRun, h1, h2, hdStep] using hagree x' hx'.1 y' hy'.1
-          · exact ⟨hx, by simp [hax]⟩
-          · exact ⟨hy, by simp [hby]⟩
+          simp only [protocolOfHDOn, hdRun, Protocol.run_alice, Protocol.run_bob, hdIsSend,
+            hax, hby, Bool.cond_true, hdStep]
+          exact step Set.inter_subset_left Set.inter_subset_left
+            (fun _ hx' _ hy' => by
+              obtain ⟨_, h1⟩ := hx'.2
+              obtain ⟨_, h2⟩ := hy'.2
+              rw [h1, h2]
+              rfl)
+            ⟨hx, a, hax⟩ ⟨hy, b, hby⟩
 
 /-- **Exact 3-bit-per-round classical simulation of silent half-duplex protocols**
 [HooverImpagliazzoMihajlinSmal2018]: `Protocol.ecomplexity R A B ≤ 3 * hdSilentComplexity R A B`. -/
@@ -2339,6 +2328,50 @@ private theorem iterXorKrwSlice_ofList (w : List Bool) :
     rw [hT, hx, iterate_xorKrwListStep_ofFn hmpos k]
   · simp only [iterXorKrwSlice, hn, ↓reduceDIte, ↓reduceIte]
 
+/-- Input to one `xorKrwListStep`: block size `m`, table length `2 ^ m`, remaining truth tables,
+and current data bits. -/
+private structure XorKrwStepIn where
+  blockSize : ℕ
+  tableSize : ℕ
+  tables : List Bool
+  data : List Bool
+
+private enc_structure encXorKrwStepIn : XorKrwStepIn where
+  blockSize : encUnary,
+  tableSize : encUnary,
+  tables : encBits,
+  data : encBits
+
+private theorem computableInPolyTime_xorKrwListStep :
+    ComputableInPolyTime
+      (fun p : XorKrwStepIn => xorKrwListStep p.blockSize p.tableSize (p.tables, p.data))
+      encXorKrwStepIn (encProd encBits encBits) := by
+  have hrowsP : ComputableInPolyTime
+      (fun p : XorKrwStepIn =>
+        BitString.listRows ((p.data.drop (p.data.length / 2)).length / p.blockSize) p.blockSize
+          (p.data.drop (p.data.length / 2)))
+      encXorKrwStepIn (encList encBits) :=
+    ComputableInPolyTime.bitsCompleteRowsWithInput (by polytime) (by polytime)
+  have hlookup : ComputableInPolyTime
+      (fun q : XorKrwStepIn × List Bool =>
+        ((q.1.tables.take (q.1.tableSize * q.1.blockSize)).drop
+          (boundedBinaryValue q.1.tableSize q.2 * q.1.blockSize)).take q.1.blockSize)
+      (encProd encXorKrwStepIn encBits) encBits := by
+    have hidxQ : ComputableInPolyTime
+        (fun q : XorKrwStepIn × List Bool => boundedBinaryValue q.1.tableSize q.2)
+        (encProd encXorKrwStepIn encBits) encUnary :=
+      ComputableInPolyTime.bitsBoundedBinaryValueWithInput (by polytime) (by polytime)
+    polytime
+  have hflat : ComputableInPolyTime
+      (fun p : XorKrwStepIn =>
+        (BitString.listRows ((p.data.drop (p.data.length / 2)).length / p.blockSize) p.blockSize
+          (p.data.drop (p.data.length / 2))).flatMap fun row =>
+            ((p.tables.take (p.tableSize * p.blockSize)).drop
+              (boundedBinaryValue p.tableSize row * p.blockSize)).take p.blockSize)
+      encXorKrwStepIn encBits :=
+    ComputableInPolyTime.flatMapToBitsWithInput hrowsP hlookup
+  polytime [xorKrwListStep]
+
 /-- **Machine-checked polynomial-time uniformity (`iterXorKrwLang ∈ P encBits`)**:
 `iterXorKrwLang` is decided in polynomial time on canonical multi-tape Turing machines. -/
 theorem iterXorKrwLang_mem_P : (iterXorKrwLang : Set (List Bool)) ∈ P encBits := by
@@ -2366,36 +2399,14 @@ theorem iterXorKrwLang_mem_P : (iterXorKrwLang : Set (List Bool)) ∈ P encBits 
       (fun w : List Bool => (xorKrwBlockSize w.length, 2 ^ xorKrwBlockSize w.length))
       encBits (encProd encUnary encUnary) := by
     polytime
-  let encStepIn : (ℕ × ℕ) × (List Bool × List Bool) ↪ List Bool :=
-    encProd (encProd encUnary encUnary) encState
   have hstep : ComputableInPolyTime
       (fun p : (ℕ × ℕ) × (List Bool × List Bool) => xorKrwListStep p.1.1 p.1.2 p.2)
-      encStepIn encState := by
-    have hrowsP : ComputableInPolyTime
-        (fun p : (ℕ × ℕ) × (List Bool × List Bool) =>
-          BitString.listRows ((p.2.2.drop (p.2.2.length / 2)).length / p.1.1) p.1.1
-            (p.2.2.drop (p.2.2.length / 2)))
-        encStepIn (encList encBits) :=
-      ComputableInPolyTime.bitsRowsWithInput (by polytime) (by polytime) (by polytime)
-    have hlookup : ComputableInPolyTime
-        (fun q : ((ℕ × ℕ) × (List Bool × List Bool)) × List Bool =>
-          ((q.1.2.1.take (q.1.1.2 * q.1.1.1)).drop
-            (boundedBinaryValue q.1.1.2 q.2 * q.1.1.1)).take q.1.1.1)
-        (encProd encStepIn encBits) encBits := by
-      have hidxQ : ComputableInPolyTime
-          (fun q : ((ℕ × ℕ) × (List Bool × List Bool)) × List Bool =>
-            boundedBinaryValue q.1.1.2 q.2)
-          (encProd encStepIn encBits) encUnary :=
-        ComputableInPolyTime.bitsBoundedBinaryValueWithInput (by polytime) (by polytime)
+      (encProd (encProd encUnary encUnary) encState) encState := by
+    have hmk : ComputableInPolyTime
+        (fun p : (ℕ × ℕ) × (List Bool × List Bool) => XorKrwStepIn.mk p.1.1 p.1.2 p.2.1 p.2.2)
+        (encProd (encProd encUnary encUnary) encState) encXorKrwStepIn := by
       polytime
-    have hflat : ComputableInPolyTime
-        (fun p : (ℕ × ℕ) × (List Bool × List Bool) =>
-          (BitString.listRows ((p.2.2.drop (p.2.2.length / 2)).length / p.1.1) p.1.1
-            (p.2.2.drop (p.2.2.length / 2))).flatMap fun row =>
-              ((p.2.1.take (p.1.2 * p.1.1)).drop (boundedBinaryValue p.1.2 row * p.1.1)).take p.1.1)
-        encStepIn encBits :=
-      ComputableInPolyTime.flatMapToBitsWithInput hrowsP hlookup
-    polytime [xorKrwListStep]
+    exact computableInPolyTime_xorKrwListStep.comp hmk
   have hbound : ComputableInPolyTime (fun w : List Bool => 4 * w.length + 4) encBits encUnary := by
     polytime
   exact ofSlices_mem_P_of_iteratedHead iterXorKrwSlice 4096 (encProd encUnary encUnary) encState

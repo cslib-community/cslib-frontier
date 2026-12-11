@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Composition.Recompute
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
+import CslibFrontier.Tactic.Space
 
 /-!
 # Seed-search initialization from the original configuration-graph input
@@ -48,19 +49,12 @@ enc_structure encSeedSearchParameters : SeedSearchParameters where
 @[expose] def seedSearchParameters (p : LayeredParameters) : SeedSearchParameters :=
   ⟨p, seedSearchSize p.width (p.width - 1)⟩
 
-private theorem widthHorizon_inSpace :
-    ComputableInSpace (fun p : LayeredParameters => (p.width, p.width - 1))
-      encLayeredParameters (encProd encNat encNat) (fun p => (encLayeredParameters p).length) := by
-  have hw := encLayeredParameters_width_budget (budget_id (.refl _))
-  exact budget_prod hw (budget_natPred hw)
-
 /-- The arithmetic stage needs only space linear in the compact graph parameters. -/
 theorem seedSearchParameters_inSpace :
     ComputableInSpace seedSearchParameters encLayeredParameters encSeedSearchParameters
       (fun p => (encLayeredParameters p).length) := by
-  have hid := budget_id (BigOLe.refl fun p => (encLayeredParameters p).length)
-  have hs := budget_comp_linear seedSearchSize_inSpace widthHorizon_inSpace
-  exact encSeedSearchParameters_mk_budget hid hs
+  have := seedSearchSize_inSpace
+  space [seedSearchParameters]
 
 variable {k : ℕ} {State : Type} [Fintype State]
 
@@ -98,7 +92,8 @@ theorem length_configurationSeedSearchParameters_le_log (ntm : MultiTapeNTM k Bo
 private theorem layeredFieldContext_inSpace :
     ComputableInSpace (fun p : LayeredParameters => fieldContext p.width (p.width - 1))
       encLayeredParameters encFieldContext (fun p => (encLayeredParameters p).length) :=
-  budget_comp_linear fieldContext_inSpace widthHorizon_inSpace
+  budget_comp_linear (encIn := encLayeredParameters) fieldContext_inSpace
+    (f := fun p : LayeredParameters => (p.width, p.width - 1)) (by space)
 
 /-- The actual Justesen field context can be initialized in native logarithmic workspace
 from the original read-only word. -/
