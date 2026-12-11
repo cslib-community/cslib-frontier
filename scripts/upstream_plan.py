@@ -648,7 +648,8 @@ def load_baselines(root: pathlib.Path) -> dict[str, list[str]]:
     ):
         data = read_json(filename)
         if isinstance(data, dict):
-            for rel, count in sorted(data.items()):
+            for rel, val in sorted(data.items()):
+                count = len(val) if isinstance(val, list) else val
                 if isinstance(rel, str) and (not isinstance(count, int) or count > 0):
                     suffix = f"({count})" if isinstance(count, int) else ""
                     by_path[rel].append(f"baseline:{tag}{suffix}")
