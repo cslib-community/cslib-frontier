@@ -162,13 +162,47 @@ example :
     not_pc_refutableInDegree_algFPHP le_rfl,
     exists_commonZero_algFPHP_iff.2 (Nat.zero_le 1)⟩
 
-/-! ### Roundtrip check on `boolSolutionEquivEmbedding` and `commonZeroEquivEmbedding` -/
+/-! ### Concrete evaluation and roundtrip check for `algFPHP` embedding bijections -/
 
 example :
     let e : Fin 2 ↪ Fin 2 := (Equiv.swap (0 : Fin 2) 1).toEmbedding
-    boolSolutionEquivEmbedding 2 2 ℚ ((boolSolutionEquivEmbedding 2 2 ℚ).symm e) = e ∧
-    commonZeroEquivEmbedding 2 2 ℚ ((commonZeroEquivEmbedding 2 2 ℚ).symm e) = e := by
-  intro e
-  exact ⟨Equiv.apply_symm_apply _ e, Equiv.apply_symm_apply _ e⟩
+    let sBool := (boolSolutionEquivEmbedding 2 2 ℚ).symm e
+    let sRat := (commonZeroEquivEmbedding 2 2 ℚ).symm e
+    let tabBool : Fin 2 × Fin 2 → Bool := fun (i, j) => decide (i ≠ j)
+    let tabRat : Fin 2 × Fin 2 → ℚ := fun (i, j) => if i ≠ j then 1 else 0
+    sBool.val (0, 0) = false ∧ sBool.val (0, 1) = true ∧
+      sBool.val (1, 0) = true ∧ sBool.val (1, 1) = false ∧
+    sRat.val (0, 0) = 0 ∧ sRat.val (0, 1) = 1 ∧
+      sRat.val (1, 0) = 1 ∧ sRat.val (1, 1) = 0 ∧
+    (∃ hB : IsBoolSolution (algFPHP 2 2 ℚ) tabBool,
+      boolSolutionEquivEmbedding 2 2 ℚ ⟨tabBool, hB⟩ 0 = 1 ∧
+      boolSolutionEquivEmbedding 2 2 ℚ ⟨tabBool, hB⟩ 1 = 0 ∧
+      boolSolutionEquivEmbedding 2 2 ℚ ⟨tabBool, hB⟩ = e) ∧
+    (∃ hR : ∀ p ∈ algFPHP 2 2 ℚ, eval tabRat p = 0,
+      commonZeroEquivEmbedding 2 2 ℚ ⟨tabRat, hR⟩ 0 = 1 ∧
+      commonZeroEquivEmbedding 2 2 ℚ ⟨tabRat, hR⟩ 1 = 0 ∧
+      commonZeroEquivEmbedding 2 2 ℚ ⟨tabRat, hR⟩ = e) := by
+  intro e sBool sRat tabBool tabRat
+  have hBool_eq : sBool.val = tabBool := by
+    funext ⟨i, j⟩
+    fin_cases i <;> fin_cases j <;> rfl
+  have hRat_eq : sRat.val = tabRat := by
+    funext ⟨i, j⟩
+    fin_cases i <;> fin_cases j <;> rfl
+  have hB : IsBoolSolution (algFPHP 2 2 ℚ) tabBool := hBool_eq ▸ sBool.property
+  have hR : ∀ p ∈ algFPHP 2 2 ℚ, eval tabRat p = 0 := hRat_eq ▸ sRat.property
+  have hfwdB : boolSolutionEquivEmbedding 2 2 ℚ ⟨tabBool, hB⟩ = e := by
+    have hs : (⟨tabBool, hB⟩ : {x // IsBoolSolution (algFPHP 2 2 ℚ) x}) = sBool :=
+      Subtype.ext hBool_eq.symm
+    rw [hs]
+    exact Equiv.apply_symm_apply _ e
+  have hfwdR : commonZeroEquivEmbedding 2 2 ℚ ⟨tabRat, hR⟩ = e := by
+    have hs : (⟨tabRat, hR⟩ : {a // ∀ p ∈ algFPHP 2 2 ℚ, eval a p = 0}) = sRat :=
+      Subtype.ext hRat_eq.symm
+    rw [hs]
+    exact Equiv.apply_symm_apply _ e
+  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, ?_⟩
+  · exact ⟨hB, by simp [hfwdB, e], by simp [hfwdB, e], hfwdB⟩
+  · exact ⟨hR, by simp [hfwdR, e], by simp [hfwdR, e], hfwdR⟩
 
 end CslibFrontierTests.ProofComplexity.AlgebraicFunctionalPigeonhole
