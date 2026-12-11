@@ -8766,7 +8766,9 @@ The interpolation is the low-degree extension of [LowDegreeExtension.lean](../Cs
 The tensor itself, its binary encoding and the rest of Theorem 11.2 are not formalized there.
 [BinomialProduct.lean](../CslibFrontier/Foundations/Data/Polynomial/CoeffList/BinomialProduct.lean) computes the truncated coefficient table for a product of differences of monomials.
 Its entries agree with the formal coefficients through the cutoff, and their absolute values are at most two to the number of factors.
-The packed-entry computation and its machine-time bound remain part of [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
+[The machine-time certificate](../CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/PolyTime/Polynomial/BinomialProduct.lean) proves multitape polynomial time for computing the whole table and extracting the coefficient at the requested degree.
+The degree and exponent pairs use unary encodings, and the coefficients use signed binary.
+Generating the factors from the witness data and computing the exterior sign remain part of [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
 [Truncated multiplication of the packed-entry factors](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/packing.tex#L277-L281).
 [Packed binary witness](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/packing.tex#L100-L292).
 [SupplierSector.lean](../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/SupplierSector.lean) constructs fixed-degree sectors from wedges on finitely many copies of each supplier space.
