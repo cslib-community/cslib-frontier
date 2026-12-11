@@ -298,12 +298,18 @@ theorem testBit_laneWord (L : ℕ) (g : ℕ → Bool) (ℓ : ℕ) :
         Nat.testBit_eq_false_of_lt (show (g L).toNat < 2 ^ (ℓ - L) from
           lt_of_le_of_lt (Bool.toNat_le _) (Nat.one_lt_two_pow (by omega)))]
 
+/-- Entry `i < n` of the packed words `laneWord L (g k)`, `k < n`, in lane `ℓ < L`. -/
+theorem testBit_packWords_ofFn {L ℓ n : ℕ} (hℓ : ℓ < L) (g : Fin n → ℕ → Bool) {i : ℕ}
+    (hi : i < n) :
+    (packWords L (List.ofFn fun k => laneWord L (g k))).testBit (L * i + ℓ) = g ⟨i, hi⟩ ℓ := by
+  rw [testBit_packWords hℓ, List.length_ofFn]
+  simp [hi, testBit_laneWord, hℓ]
+
 /-- Lane `ℓ` of the packed words `laneWord L (fun ℓ => f ℓ i)`, `i < n`, is `f ℓ`. -/
 theorem laneBits_packWords {L ℓ n : ℕ} (hℓ : ℓ < L) (f : ℕ → BitString n) :
     laneBits L (packWords L (List.ofFn fun i => laneWord L fun ℓ => f ℓ i)) ℓ = f ℓ := by
   funext i
-  rw [laneBits, testBit_packWords hℓ, List.length_ofFn]
-  simp [i.isLt, testBit_laneWord, hℓ]
+  exact testBit_packWords_ofFn hℓ (fun i ℓ => f ℓ i) i.isLt
 
 /-- A bit of packed lanes: entry `i` of `packLanes L V sigs` is the lanes of signal `sigs[i]`. -/
 theorem testBit_packLanes {L ℓ : ℕ} (hℓ : ℓ < L) (V : ℕ) (sigs : List ℕ) (i : ℕ) :

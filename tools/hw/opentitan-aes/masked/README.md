@@ -63,6 +63,11 @@ certificate is valid (`Cslib.Digital.Netlist.supportCheck`), both by `decide +ke
 soundness of the certificate is `CslibFrontier/Languages/Digital/GlitchCone.lean`. For the S-box
 the whole module checks in about 5 s and 0.7 GB.
 
+The module also lists the ports with the signals of their bits (`aesSBoxDomPorts`), which the
+functional check of the S-box (`CslibFrontierTests/AesMasked/SBoxFunction.lean`) reads: the netlist,
+run from its reset state in lanes (`CslibFrontier/Languages/Digital/Lanes.lean`), computes the AES
+S-box of FIPS 197.
+
 | target | top | inputs | flip-flops | gates | Lean module |
 |---|---|---|---|---|---|
 | `sbox` | `aes_sbox_dom` | 49 | 139 | 1529 | `CslibFrontierTests.AesMasked.SBox` |

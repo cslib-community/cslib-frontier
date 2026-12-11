@@ -1629,6 +1629,23 @@ def aesSBoxDomGates3 : List (Op × List ℕ) := [
   (.or, [231, 1662]),
   (.and, [1715, 1714])]
 
+/-- The ports of `aes_sbox_dom` (the clock excluded), each with the signals of its bits, the least
+significant first. -/
+def aesSBoxDomPorts : List (String × List ℕ) := [
+  ("rst_ni", [0]),
+  ("en_i", [1]),
+  ("out_req_o", [211]),
+  ("out_ack_i", [2]),
+  ("op_i", [3, 4]),
+  ("data_i", [5, 6, 7, 8, 9, 10, 11, 12]),
+  ("mask_i", [13, 14, 15, 16, 17, 18, 19, 20]),
+  ("prd_i", [21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41,
+    42, 43, 44, 45, 46, 47, 48]),
+  ("data_o", [1580, 1585, 1600, 1613, 1618, 1623, 1628, 1631]),
+  ("mask_o", [1653, 1658, 1677, 1692, 1695, 1704, 1713, 1716]),
+  ("prd_o", [605, 559, 666, 655, 468, 485, 434, 429, 443, 446, 424, 419, 958, 942, 874, 870, 980,
+    967, 885, 882])]
+
 /-- The netlist of `aes_sbox_dom`. -/
 def aesSBoxDom : Netlist where
   inputs := 49

@@ -87,6 +87,12 @@ class Converter:
                     self.resolve(b)
         for b in sorted(self.driver):
             self.resolve(b)
+        # the signal of every port bit, least significant first (the clock excluded)
+        self.port_signals = []
+        for name, port in self.module["ports"].items():
+            bits = [b for b in port["bits"] if b not in clocks]
+            if bits:
+                self.port_signals.append((name, [self.signal(self.resolve(b)) for b in bits]))
 
     def base(self):
         return self.inputs + len(self.dffs)
@@ -222,6 +228,29 @@ def support_limbs(conv, base):
             return limbs
 
 
+def wrap_list(start, items, end, width=96):
+    """Lines of `items` separated by commas, opened by `start` and closed by `end`."""
+    lines, cur = [], start
+    for i, x in enumerate(items):
+        piece = x + (", " if i + 1 < len(items) else end)
+        if len(cur) + len(piece) > width:
+            lines.append(cur.rstrip())
+            cur = "  "
+        cur += piece
+    lines.append(cur)
+    return [lines]
+
+
+def join_items(groups):
+    """The lines of the list entries `groups`, separated by commas, the list closed."""
+    out = []
+    for i, g in enumerate(groups):
+        g = list(g)
+        g[-1] += "," if i + 1 < len(groups) else "]"
+        out += g
+    return out
+
+
 def lean_name_ok(s):
     return re.fullmatch(r"[A-Za-z][A-Za-z0-9]*", s) is not None
 
@@ -260,6 +289,13 @@ def main():
         L.append("/-- Gates %d to %d. -/" % (j * CHUNK, j * CHUNK + len(ch) - 1))
         L.append("def %sGates%d : List (Op × List ℕ) := [" % (name, j))
         L += ["  " + e + "," for e in ch[:-1]] + ["  " + ch[-1] + "]", ""]
+    L += ["/-- The ports of `%s` (the clock excluded), each with the signals of its bits, the least"
+          % top, "significant first. -/",
+          "def %sPorts : List (String × List ℕ) := [" % name]
+    pl = []
+    for pname, sigs in conv.port_signals:
+        pl += wrap_list("(\"%s\", [" % pname, [str(s) for s in sigs], "])")
+    L += ["  " + x for x in join_items(pl)] + [""]
     L += ["/-- The netlist of `%s`. -/" % top,
           "def %s : Netlist where" % name,
           "  inputs := %d" % conv.inputs,
