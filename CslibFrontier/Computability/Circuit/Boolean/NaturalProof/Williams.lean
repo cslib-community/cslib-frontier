@@ -29,7 +29,6 @@ import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
 /-!
@@ -503,6 +502,60 @@ private theorem computableInPolyTime_all_clauseSatPad
     polytime [clauseSatPad]
   exact allWithInput hlist hstep
 
+/-- **Meyer's small-witness failure for succinct 3-CNF `NEXP` verifiers**
+([Williams2016, Section 3]): under `EXP ⊆ P/poly`, any language `A ∉ P/poly` with a uniform
+polynomial-time succinct 3-CNF decoder `(q, r, D)` has arbitrarily large instances `x ∈ A`
+whose padded satisfying witnesses `f : BooleanFunction (max (r x) x.length)` require circuit
+complexity exceeding `max (r x) x.length ^ d`. -/
+private theorem exists_hard_witness_of_EXP_subset_PPolyOn
+    (hEXP : Complexity.EXP encBits ⊆ PPolyOn encBits)
+    {A : Set (List Bool)} (hA_not : A ∉ PPolyOn encBits)
+    {q r : List Bool → ℕ} (D : ∀ x, Circuit signature (q x) (3 * (r x + 1)))
+    (hq_pt : ComputableInPolyTime q encBits encUnary)
+    (hr_pt : ComputableInPolyTime r encBits encUnary)
+    (hD_pt : ComputableInPolyTime (fun x => (D x).code) encBits encCode)
+    (hA_sat : ∀ x, x ∈ A ↔ (SuccinctVerifier.toCNF (D x)).Satisfiable)
+    (d M : ℕ) :
+    ∃ x ∈ A, M ≤ max (r x) x.length ∧ ∀ f : BooleanFunction (max (r x) x.length),
+      (SuccinctVerifier.toCNF (D x)).eval (restrictPad (r x) f) = true →
+        max (r x) x.length ^ d < complexity interpretation (single f) := by
+  by_contra! hall
+  have hr'_pt : ComputableInPolyTime (fun x => max (r x) x.length) encBits encUnary :=
+    unary_max' hr_pt length_bits
+  obtain ⟨c_r, d_r, hcr⟩ := hr'_pt.polyBounded.exists_le
+  let B_M : ℕ := 2 ^ M * (2 * M + 3) + 1
+  let s_poly : Polynomial ℕ :=
+    (Polynomial.C c_r * (Polynomial.X + 1) ^ d_r) ^ d + Polynomial.C (B_M + 2)
+  have hA_eq : A = AlgorithmsToLowerBounds.smallWitnessLanguage D
+      (fun x => s_poly.eval x.length) := Set.ext fun x =>
+    ⟨fun hxA => by
+      have ⟨f₀, hf₀, hcomp⟩ : ∃ f₀ : BooleanFunction (r x),
+          (SuccinctVerifier.toCNF (D x)).eval f₀ = true ∧
+          complexity interpretation (single f₀) ≤ s_poly.eval x.length := by
+        by_cases hM : M ≤ max (r x) x.length
+        · obtain ⟨f, hf_sat, hf_le⟩ := hall x hxA hM
+          have hsub := complexity_restrictPad_le (r x) f
+          have hpow := Nat.pow_le_pow_left (by simpa only [encBits_apply] using hcr x) d
+          refine ⟨restrictPad (r x) f, hf_sat, ?_⟩
+          simp only [s_poly, Polynomial.eval_add, Polynomial.eval_pow, Polynomial.eval_mul,
+            Polynomial.eval_C, Polynomial.eval_X, Polynomial.eval_one]
+          omega
+        · obtain ⟨f₀, hf₀⟩ := (hA_sat x).1 hxA
+          have hrx_lt : r x < M := lt_of_le_of_lt (le_max_left _ _) (Nat.lt_of_not_ge hM)
+          have hcomp := (complexity_le_two_pow_mul_add_one f₀).trans
+            (show _ ≤ B_M by dsimp only [B_M]; gcongr)
+          refine ⟨f₀, hf₀, ?_⟩
+          simp only [s_poly, Polynomial.eval_add, Polynomial.eval_C]
+          omega
+      obtain ⟨W, hWc, hWs⟩ := complexity_le_iff.1 hcomp
+      exact ⟨W, hWs, (funext (Circuit.computes_single_iff.1 hWc)).symm ▸ hf₀⟩,
+    fun ⟨_, _, hW⟩ => (hA_sat x).2 ⟨_, hW⟩⟩
+  have hA_sig2 : A ∈ SigmaP 2 encBits := hA_eq ▸
+    smallWitnessLanguage_mem_SigmaP_two hq_pt hr_pt (by polytime) hD_pt
+  rw [← EXP_eq_SigmaP_two_of_EXP_subset_PPoly fun L hL =>
+    mem_PPolyOn_encBits_iff.1 (hEXP hL)] at hA_sig2
+  exact hA_not (hEXP hA_sig2)
+
 /-- **`NEXP ⊄ P/poly` yields a `P/O(log N)`-constructive property useful against `P/poly`**
 (forward direction of [Williams2016, Theorem 1.1] for `P/poly`, establishing the stronger
 `NaturalProof.IsUseful` `a.e.`-exclusion convention of Footnote 10).
@@ -531,58 +584,22 @@ theorem exists_useful_PWithAdvice_log_of_not_NEXP_subset_PPolyOn
     let r : List Bool → ℕ := fun x => @Tableau.labelBits k State hF (T_tab x)
     let r' : List Bool → ℕ := fun x => max (r x) x.length
     have hr'_pt : ComputableInPolyTime r' encBits encUnary := unary_max' hr_pt length_bits
-    have hqr' (x : List Bool) : q x ≤ r' x + 2 :=
-      (show q x ≤ r x + 2 by simp only [q, r, Tableau.clauseBits, Tableau.labelBits]; omega).trans
-        (Nat.add_le_add_right (le_max_left _ _) 2)
+    have hqr' (x : List Bool) : q x ≤ r' x + 2 := by
+      have hle : r x ≤ r' x := le_max_left _ _
+      simp only [q, r, Tableau.clauseBits, Tableau.labelBits] at hle ⊢
+      omega
     have hA_sat (x : List Bool) : x ∈ A ↔ (SuccinctVerifier.toCNF (D x)).Satisfiable :=
       ((hmem x).2.2).trans
         ((@MIP.satisfiable_toCNF_iff_succinctCNF k State hF hDec tm (delimit x) (n_tab x)
           (T_tab x) (hmem x).2.1 (hmem x).1 (D x) (hD_spec x)).symm)
-    have hhard_exists (d M : ℕ) : ∃ x ∈ A, M ≤ r' x ∧ ∀ f : BooleanFunction (r' x),
-        (SuccinctVerifier.toCNF (D x)).eval (restrictPad (r x) f) = true →
-          r' x ^ d < complexity interpretation (single f) := by
-      by_contra! hall
-      obtain ⟨c_r, d_r, hcr⟩ := hr'_pt.polyBounded.exists_le
-      let B_M : ℕ := 2 ^ M * (2 * M + 3) + 1
-      let s_poly : Polynomial ℕ :=
-        (Polynomial.C c_r * (Polynomial.X + 1) ^ d_r) ^ d + Polynomial.C (B_M + 2)
-      have hA_eq : A = AlgorithmsToLowerBounds.smallWitnessLanguage D
-          (fun x => s_poly.eval x.length) := Set.ext fun x =>
-        ⟨fun hxA => by
-          have ⟨f₀, hf₀, hcomp⟩ : ∃ f₀ : BooleanFunction (r x),
-              (SuccinctVerifier.toCNF (D x)).eval f₀ = true ∧
-              complexity interpretation (single f₀) ≤ s_poly.eval x.length := by
-            by_cases hM : M ≤ r' x
-            · obtain ⟨f, hf_sat, hf_le⟩ := hall x hxA hM
-              have hsub := complexity_restrictPad_le (r x) f
-              have hpow := Nat.pow_le_pow_left (by simpa only [encBits_apply] using hcr x) d
-              refine ⟨restrictPad (r x) f, hf_sat, ?_⟩
-              simp only [s_poly, Polynomial.eval_add, Polynomial.eval_pow, Polynomial.eval_mul,
-                Polynomial.eval_C, Polynomial.eval_X, Polynomial.eval_one]
-              omega
-            · obtain ⟨f₀, hf₀⟩ := (hA_sat x).1 hxA
-              have hrx_lt : r x < M := lt_of_le_of_lt (le_max_left _ _) (Nat.lt_of_not_ge hM)
-              have hcomp := (complexity_le_two_pow_mul_add_one f₀).trans
-                (show _ ≤ B_M by dsimp only [B_M]; gcongr)
-              refine ⟨f₀, hf₀, ?_⟩
-              simp only [s_poly, Polynomial.eval_add, Polynomial.eval_C]
-              omega
-          obtain ⟨W, hWc, hWs⟩ := complexity_le_iff.1 hcomp
-          exact ⟨W, hWs, (funext (Circuit.computes_single_iff.1 hWc)).symm ▸ hf₀⟩,
-        fun ⟨_, _, hW⟩ => (hA_sat x).2 ⟨_, hW⟩⟩
-      have hA_sig2 : A ∈ SigmaP 2 encBits := hA_eq ▸
-        smallWitnessLanguage_mem_SigmaP_two hq_pt hr_pt (by polytime) hD_pt
-      rw [← EXP_eq_SigmaP_two_of_EXP_subset_PPoly fun L hL =>
-        mem_PPolyOn_encBits_iff.1 (hEXP hL)] at hA_sig2
-      exact hA_not (hEXP hA_sig2)
+    have hhard_exists :=
+      exists_hard_witness_of_EXP_subset_PPolyOn hEXP hA_not D hq_pt hr_pt hD_pt hA_sat
     let xSeq : ℕ → List Bool := Nat.rec (Classical.choose (hhard_exists 0 0))
       fun d prev => Classical.choose (hhard_exists (d + 1) (r' prev + 1))
     have hxSeq_spec (d : ℕ) : xSeq d ∈ A ∧ ∀ f : BooleanFunction (r' (xSeq d)),
         (SuccinctVerifier.toCNF (D (xSeq d))).eval (restrictPad (r (xSeq d)) f) = true →
           r' (xSeq d) ^ d < complexity interpretation (single f) := by
-      cases d with
-      | zero => exact let h := Classical.choose_spec (hhard_exists 0 0); ⟨h.1, h.2.2⟩
-      | succ d => exact let h := Classical.choose_spec (hhard_exists _ _); ⟨h.1, h.2.2⟩
+      cases d <;> exact (Classical.choose_spec (hhard_exists _ _)).elim fun h1 h2 => ⟨h1, h2.2⟩
     have hxSeq_mono : StrictMono (fun d => r' (xSeq d)) := strictMono_nat_of_lt_succ fun d =>
       Nat.lt_of_succ_le (Classical.choose_spec (hhard_exists (d + 1) (r' (xSeq d) + 1))).2.1
     let C : ∀ m, Set (BooleanFunction m) := fun m =>
@@ -591,18 +608,17 @@ theorem exists_useful_PWithAdvice_log_of_not_NEXP_subset_PPolyOn
     have hC_at (d : ℕ) (f : BooleanFunction (r' (xSeq d))) :
         f ∈ C (r' (xSeq d)) ↔
           (SuccinctVerifier.toCNF (D (xSeq d))).eval (restrictPad (r (xSeq d)) f) = true :=
-      ⟨fun ⟨d', hd', hf⟩ => by obtain rfl := hxSeq_mono.injective hd'; exact hf,
-        fun hf => ⟨d, rfl, hf⟩⟩
+      ⟨fun ⟨_, hd', hf⟩ => by
+        obtain rfl := hxSeq_mono.injective hd'
+        exact hf, fun hf => ⟨d, rfl, hf⟩⟩
     let advLen : ℕ → ℕ := fun N => 3 * (Nat.log 2 N + 1)
     let adv : ℕ → List Bool := Function.extend (fun d => 2 ^ r' (xSeq d))
       (fun d => true :: (delimit (xSeq d) ++
         List.replicate (advLen (2 ^ r' (xSeq d)) - (true :: delimit (xSeq d)).length) false))
       (fun N => List.replicate (advLen N) false)
-    have hpow_inj : Function.Injective (fun d => 2 ^ r' (xSeq d)) :=
-      (Nat.pow_right_injective le_rfl).comp hxSeq_mono.injective
     have hadv_at (d : ℕ) : adv (2 ^ r' (xSeq d)) = true :: (delimit (xSeq d) ++
         List.replicate (advLen (2 ^ r' (xSeq d)) - (true :: delimit (xSeq d)).length) false) :=
-      hpow_inj.extend_apply _ _ d
+      ((Nat.pow_right_injective le_rfl).comp hxSeq_mono.injective).extend_apply _ _ d
     let decider : List Bool × List Bool → Bool := fun p =>
       let x := undelimit p.1.tail
       p.1.getD 0 false && decide (p.2.length = 2 ^ r' x) &&
@@ -631,28 +647,23 @@ theorem exists_useful_PWithAdvice_log_of_not_NEXP_subset_PPolyOn
         omega
       · dsimp only [adv]
         rw [Function.extend_apply' _ _ _ hex, List.length_replicate]
-    · change T ∈ truthTableLanguage C ↔ decider (adv T.length, T) = true
-      by_cases hex : ∃ d, 2 ^ r' (xSeq d) = T.length
+    · by_cases hex : ∃ d, 2 ^ r' (xSeq d) = T.length
       · obtain ⟨d, hd⟩ := hex
         have hunf : undelimit (adv (2 ^ r' (xSeq d))).tail = xSeq d := by
           rw [hadv_at d, List.tail_cons, undelimit_delimit_append]
-        have hhd : (adv (2 ^ r' (xSeq d))).getD 0 false = true := by rw [hadv_at d]; rfl
-        have hdeq : decide (2 ^ r' (xSeq d) = 2 ^ r' (xSeq d)) = true := decide_eq_true rfl
-        dsimp only [decider]
-        rw [← hd, hhd, hunf, hdeq, Bool.true_and, Bool.true_and, Nat.log_pow one_lt_two,
-          min_eq_left (hqr' (xSeq d)), all_clauseSatPad_iff (le_max_left _ _) (D (xSeq d)) T,
+        dsimp only [Set.mem_ofPred_eq, decider]
+        rw [← hd, hunf, hadv_at d, List.getD_cons_zero, decide_eq_true rfl, Bool.true_and,
+          Bool.true_and, Nat.log_pow one_lt_two, min_eq_left (hqr' (xSeq d)),
+          all_clauseSatPad_iff (le_max_left _ _) (D (xSeq d)) T,
           tableFunction_eq_truthTable_symm hd.symm, ← hC_at d]
         exact ⟨fun ⟨m, hm, hf⟩ => Nat.pow_right_injective le_rfl (hm.symm.trans hd.symm) ▸ hf,
           fun hf => ⟨r' (xSeq d), hd.symm, hf⟩⟩
       · have hhead : (adv T.length).getD 0 false = false := by
           dsimp only [adv]
-          rw [Function.extend_apply' _ _ _ hex]
-          cases h : advLen T.length with
-          | zero =>
-            dsimp only [advLen] at h
-            omega
-          | succ _ => rfl
-        simp only [decider, hhead, Bool.false_and, Bool.false_eq_true, iff_false]
+          rw [Function.extend_apply' _ _ _ hex, List.getD_eq_getElem?_getD,
+            List.getElem?_replicate]
+          split_ifs <;> rfl
+        simp only [Set.mem_ofPred_eq, decider, hhead, Bool.false_and, Bool.false_eq_true, iff_false]
         rintro ⟨m, hm, d, rfl, -⟩
         exact hex ⟨d, hm.symm⟩
   · obtain ⟨C, hne, huseful, hcons, -⟩ :=
@@ -710,33 +721,24 @@ private theorem testBit_inputLabel_two_pow_add {m k : ℕ} (hk : k < 2 ^ m) (j :
     (1 + 4 * (2 ^ m + k)).testBit j =
       if j = 0 then true else if j = 1 then false else if j < m + 2 then k.testBit (j - 2)
       else if j = m + 2 then true else false := by
-  rw [Nat.testBit_eq_decide_div_mod_eq]
   rcases j with _ | _ | j'
-  · simp only [pow_zero, Nat.div_one, ↓reduceIte, decide_eq_true_eq]; omega
-  · simp only [↓reduceIte]; exact decide_eq_false (by omega)
-  · have hdiv : (1 + 4 * (2 ^ m + k)) / 2 ^ (j' + 2) = (2 ^ m + k) / 2 ^ j' := by
-      rw [pow_add, show (2 : ℕ) ^ 2 = 4 by norm_num, mul_comm (2 ^ j') 4, ← Nat.div_div_eq_div_mul,
-        show (1 + 4 * (2 ^ m + k)) / 4 = 2 ^ m + k by omega]
+  · simp [Nat.testBit_zero]
+    omega
+  · simp [Nat.testBit_succ, Nat.testBit_zero]
+    omega
+  · have hstep : (1 + 4 * (2 ^ m + k)).testBit (j' + 2) = (2 ^ m + k).testBit j' := by
+      rw [Nat.testBit_succ, Nat.testBit_succ,
+        show (1 + 4 * (2 ^ m + k)) / 2 / 2 = 2 ^ m + k by omega]
+    rw [hstep]
     simp only [Nat.succ_ne_zero, ↓reduceIte, Nat.add_eq_right, Nat.reduceEqDiff,
-      Nat.add_lt_add_iff_right, hdiv]
-    by_cases hlt : j' < m
-    · simp only [hlt, ↓reduceIte, Nat.testBit_eq_decide_div_mod_eq,
-        show j' + 1 + 1 - 2 = j' by omega]
-      rw [show 2 ^ m = 2 ^ j' * (2 * 2 ^ (m - j' - 1)) by
-          rw [← pow_succ', ← pow_add]; congr 1; omega,
-        Nat.mul_add_div (Nat.two_pow_pos j'), Nat.mul_add_mod]
-    · simp only [hlt, ↓reduceIte]
-      by_cases heq : j' = m
-      · subst heq
-        have hq : (2 ^ j' + k) / 2 ^ j' = 1 :=
-          Nat.div_eq_of_lt_le (by omega) (by linarith)
-        simp only [↓reduceIte, hq]
-        decide
-      · have hsmall : 2 ^ m + k < 2 ^ j' :=
-          (Nat.add_lt_add_left hk _).trans_le
-            ((show 2 ^ m + 2 ^ m = 2 ^ (m + 1) by rw [pow_succ]; omega) ▸
-              Nat.pow_le_pow_right two_pos (by omega))
-        simp only [heq, ↓reduceIte, Nat.div_eq_of_lt hsmall]; decide
+      Nat.add_lt_add_iff_right]
+    split_ifs with hlt heq
+    · rw [Nat.testBit_two_pow_add_gt hlt]
+      rfl
+    · subst heq
+      rw [Nat.testBit_two_pow_add_eq, Nat.testBit_lt_two_pow hk, Bool.not_false]
+    · exact Nat.testBit_lt_two_pow <| (Nat.add_lt_add_left hk _).trans_le <|
+        (show 2 ^ m + 2 ^ m = 2 ^ (m + 1) by omega) ▸ Nat.pow_le_pow_right two_pos (by omega)
 
 private theorem exists_poly_witness_succinct_of_NEXP_subset_PPolyOn
     (hNEXP : Complexity.NEXP encBits ⊆ PPolyOn encBits)
@@ -835,11 +837,10 @@ theorem not_NEXP_subset_PPolyOn_of_useful_PWithAdvice_log
   intro hNEXP
   obtain ⟨adv, hadv_len, A_C, ⟨V_C, hVC, hVCA⟩, hmem_C⟩ := hcons
   let checkWord : List Bool → Bool := fun y => V_C (undelimit y, y.drop (y.length / 2))
-  have hcheck_pt : ComputableInPolyTime checkWord encBits encBool := by polytime [checkWord]
-  obtain ⟨d_tm, _, hcheck_deg⟩ := hcheck_pt.exists_degree
+  obtain ⟨d_tm, _, hcheck_deg⟩ :=
+    (by polytime [checkWord] : ComputableInPolyTime checkWord encBits encBool).exists_degree
   obtain ⟨C_tm, ⟨k_tm, State, hfin, tm, htm⟩, -⟩ := hcheck_deg.inO
-  let hF : Fintype State := Fintype.ofFinite State
-  let hDec : DecidableEq State := Classical.decEq State
+  have : Fintype State := Fintype.ofFinite State
   let mOf : List Bool → ℕ := fun u => (undelimit u).length
   let prefOf : List Bool → List Bool := fun u => delimit (dropDelimited u)
   let nTab : List Bool → ℕ := fun u => max (2 ^ (mOf u + 1)) (prefOf u).length
@@ -848,22 +849,19 @@ theorem not_NEXP_subset_PPolyOn_of_useful_PWithAdvice_log
   have hpref_pt : ComputableInPolyTime prefOf encBits encBits := by polytime [prefOf]
   have hn_pt : ComputableInPolyTime nTab encBits encNat :=
     binary_max' (by polytime) (by polytime)
-  have hT_pt : ComputableInPolyTime TTab encBits encNat :=
-    binary_max' (by polytime) (by polytime)
   have hn_lt_T (u : List Bool) : nTab u < 2 * TTab u :=
     Nat.lt_of_lt_of_le (Nat.lt_succ_self _)
       ((le_max_right _ _).trans (Nat.le_mul_of_pos_left _ two_pos))
   obtain ⟨D, hq_pt, hr_pt, hD_pt, hD_spec⟩ :=
-    @exists_succinctTableauDecoder k_tm State hF hDec tm prefOf nTab TTab
-      hpref_pt hn_pt hT_pt (fun _ => le_max_right _ _) hn_lt_T
+    exists_succinctTableauDecoder tm hpref_pt hn_pt
+      (binary_max' (by polytime) (by polytime)) (fun _ => le_max_right _ _) hn_lt_T
   obtain ⟨s, hs⟩ := exists_poly_witness_succinct_of_NEXP_subset_PPolyOn hNEXP D hq_pt hr_pt hD_pt
     fun u => by
       simp only [Tableau.clauseBits, Tableau.labelBits]
       omega
   let s_m : ℕ → ℕ := fun m => s.eval (2 * m + 1 + c * (m + 1)) + 2
-  have hpb_adv : PolynomiallyBounded (fun m => 2 * (c * (m + 1)) + 1) := by fun_prop
   obtain ⟨m, ⟨f₀, hf₀⟩, hsmall, hhard⟩ := (hne.and_eventually
-    (hpb_adv.eventually_lt_two_pow.and
+    ((by fun_prop : PolynomiallyBounded fun m => 2 * (c * (m + 1)) + 1).eventually_lt_two_pow.and
       (isUseful_PPoly_iff.1 huseful s_m (by dsimp only [s_m]; fun_prop)))).exists
   let u : List Bool := delimit (List.replicate m true) ++ adv (2 ^ m)
   have hα_u : dropDelimited u = adv (2 ^ m) := dropDelimited_delimit_append _ _
@@ -872,85 +870,67 @@ theorem not_NEXP_subset_PPolyOn_of_useful_PWithAdvice_log
   have hu_len : u.length = 2 * m + 1 + c * (m + 1) := by
     simp only [u, List.length_append, length_delimit, List.length_replicate, hα_len]
   have hpref_u_le : (prefOf u).length ≤ 2 ^ m := by
-    have : (prefOf u).length = 2 * (adv (2 ^ m)).length + 1 := by
-      simp only [prefOf, hα_u, length_delimit]
+    simp only [prefOf, hα_u]
+    enc_len
+  have hn_u : nTab u = 2 * 2 ^ m := by
+    have hm_u : mOf u = m := by simp only [mOf, u, undelimit_delimit_append, List.length_replicate]
+    simp only [nTab, hm_u, pow_succ', max_eq_left_iff]
     omega
-  have hn_u : nTab u = 2 ^ (m + 1) := by
-    simp only [nTab, mOf, u, undelimit_delimit_append, List.length_replicate, max_eq_left_iff]
-    exact hpref_u_le.trans (Nat.pow_le_pow_right two_pos (Nat.le_succ m))
   have hrun_of_len {w : List Bool} (hw : w.length = nTab u) :
       (tm.runFrom (tm.initCfg w) (TTab u)).output = [checkWord w] :=
     ((htm w).runFrom_of_le (J := TTab u) (by
       simpa only [encBits_apply, hw] using le_max_left (C_tm * ((nTab u + 1) ^ d_tm + 1)) _)).2
   have hu_sat : (SuccinctVerifier.toCNF (D u)).Satisfiable := by
-    rw [@MIP.satisfiable_toCNF_iff_succinctCNF k_tm State hF hDec tm _ _ _ (hn_lt_T u)
-        (le_max_right _ _) (D u) (hD_spec u),
-      @Tableau.satisfiable_succinctCNF_iff k_tm State hF hDec tm _ _ (hn_lt_T u) _
-        (le_max_right _ _)]
+    rw [MIP.satisfiable_toCNF_iff_succinctCNF tm (hn_lt_T u) (le_max_right _ _) (D u) (hD_spec u),
+      Tableau.satisfiable_succinctCNF_iff tm (hn_lt_T u) (le_max_right _ _)]
     let T₀ : List Bool := List.ofFn (MCSP.truthTable m f₀)
     let left₀ : List Bool := prefOf u ++ List.replicate (2 ^ m - (prefOf u).length) false
     have hleft_len : left₀.length = 2 ^ m := by
       simp only [left₀, List.length_append, List.length_replicate]
       omega
     have hy₀_len : (left₀ ++ T₀).length = nTab u := by
-      simp only [List.length_append, hleft_len, T₀, List.length_ofFn, hn_u, pow_succ]
+      simp only [List.length_append, hleft_len, T₀, List.length_ofFn, hn_u]
       omega
-    have hcheck_y₀ : checkWord (left₀ ++ T₀) = true := by
-      have hunf : undelimit (left₀ ++ T₀) = adv (2 ^ m) := by
-        simp only [left₀, List.append_assoc, prefOf, hα_u, undelimit_delimit_append]
-      have hdrop : (left₀ ++ T₀).drop ((left₀ ++ T₀).length / 2) = T₀ := by
-        rw [show (left₀ ++ T₀).length / 2 = left₀.length by
-          rw [hy₀_len, hn_u, hleft_len, pow_succ]
-          omega, List.drop_left]
-      simp only [checkWord, hunf, hdrop]
-      rw [← hVCA, show 2 ^ m = T₀.length from List.length_ofFn.symm, ← hmem_C]
-      exact ofFn_mem_truthTableLanguage.2 (by simpa only [Equiv.symm_apply_apply] using hf₀)
     refine ⟨left₀ ++ T₀, hy₀_len, by simp only [left₀, List.append_assoc, List.prefix_append], ?_⟩
-    rw [hrun_of_len hy₀_len, hcheck_y₀]
-    rfl
+    rw [hrun_of_len hy₀_len, OutView.ofList]
+    refine congrArg OutView.one ?_
+    dsimp only [checkWord]
+    rw [show (left₀ ++ T₀).length / 2 = left₀.length by omega, List.drop_left]
+    simp only [left₀, List.append_assoc, prefOf, hα_u, undelimit_delimit_append]
+    rw [← hVCA, show 2 ^ m = T₀.length from List.length_ofFn.symm, ← hmem_C]
+    exact ofFn_mem_truthTableLanguage.2 (by simpa only [Equiv.symm_apply_apply] using hf₀)
   obtain ⟨σ, hσ_sat, hσ_comp⟩ := hs u hu_sat
   obtain ⟨hy_len, hpref_y, hout_y⟩ :=
-    @extract_input_of_eval_toCNF k_tm State hF hDec tm _ _ _ (hn_lt_T u) (le_max_right _ _)
-      (D u) (hD_spec u) σ hσ_sat
+    extract_input_of_eval_toCNF tm (hn_lt_T u) (le_max_right _ _) (D u) (hD_spec u) hσ_sat
   set y : List Bool :=
     List.ofFn fun i : Fin (nTab u) => σ fun j => (1 + 4 * i.val).testBit j.val
-  rw [hrun_of_len hy_len] at hout_y
-  have hcheck_y : checkWord y = true := OutView.one.inj hout_y
+  have hcheck_y : checkWord y = true :=
+    OutView.one.inj (show OutView.ofList [checkWord y] = .one true from hrun_of_len hy_len ▸ hout_y)
   let T : List Bool := y.drop (2 ^ m)
   have hT_len : T.length = 2 ^ m := by
-    simp only [T, List.length_drop, hy_len, hn_u, pow_succ]
+    simp only [T, List.length_drop]
     omega
   have hT_mem : T ∈ truthTableLanguage C := (hmem_C T).2 <| (hVCA _).2 <| by
     obtain ⟨rest, hrest⟩ := hpref_y
-    have hunf_y : undelimit y = adv (2 ^ m) := by
-      rw [← hrest]
-      simpa only [prefOf, hα_u] using undelimit_delimit_append (adv (2 ^ m)) rest
-    rw [hT_len, ← hunf_y]
-    simpa only [checkWord, show y.length / 2 = 2 ^ m by
-      rw [hy_len, hn_u, pow_succ]
-      omega, T] using hcheck_y
-  let f_T : BooleanFunction m :=
-    (MCSP.truthTable m).symm (fun i => T[i.val]'(i.isLt.trans_eq hT_len.symm))
-  have hf_T_mem : f_T ∈ C m := by
-    obtain ⟨m', hm', hf'⟩ := hT_mem
-    obtain rfl := Nat.pow_right_injective le_rfl (hm'.symm.trans hT_len)
-    exact hf'
-  let ρ : Fin (@Tableau.labelBits k_tm State hF (TTab u)) → Fin m ⊕ Bool := fun j =>
+    have hunf : undelimit y = adv (2 ^ m) := by
+      simpa only [← hrest, prefOf, hα_u] using undelimit_delimit_append (adv (2 ^ m)) rest
+    rw [hT_len, ← hunf]
+    simpa only [checkWord, show y.length / 2 = 2 ^ m by omega, T] using hcheck_y
+  obtain ⟨m', hm', hf'⟩ := hT_mem
+  obtain rfl := Nat.pow_right_injective le_rfl (hT_len.symm.trans hm')
+  let ρ : Fin (Tableau.labelBits k_tm State (TTab u)) → Fin m ⊕ Bool := fun j =>
     if hj0 : j.val = 0 then .inr true else if hj1 : j.val = 1 then .inr false
     else if hj : j.val < m + 2 then .inl ⟨j.val - 2, by omega⟩
     else if j.val = m + 2 then .inr true else .inr false
-  have hf_T_eq : f_T = fun z => σ (substitute ρ z) := funext fun z => by
-    simp only [f_T, truthTable_symm_apply, T, List.getElem_drop, y, List.getElem_ofFn]
+  have hf_eq : (MCSP.truthTable m).symm (fun i => T[i.val]'(i.isLt.trans_eq hm'.symm)) =
+      fun z => σ (substitute ρ z) := funext fun z => by
+    simp only [truthTable_symm_apply, T, List.getElem_drop, y, List.getElem_ofFn]
     refine congrArg σ <| funext fun j => ?_
     rw [testBit_inputLabel_two_pow_add (BitString.equivFin m z).isLt j.val]
     dsimp only [substitute, ρ]
     split_ifs <;> first | rfl | exact BitString.testBit_equivFin z ⟨j.val - 2, by omega⟩
-  exact (hhard f_T hf_T_mem).not_ge <| by
-    rw [hf_T_eq]
-    exact (complexity_substitute_le ρ σ).trans (by
-      dsimp only [s_m]
-      rw [← hu_len]
-      omega)
+  exact (hhard _ hf').not_ge <| hf_eq ▸ (complexity_substitute_le ρ σ).trans <| by
+    simpa only [s_m, ← hu_len] using Nat.add_le_add_right hσ_comp 2
 
 end Converse
 

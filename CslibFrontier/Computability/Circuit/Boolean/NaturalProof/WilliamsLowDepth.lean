@@ -39,9 +39,9 @@ the low-depth nonuniform circuit spine:
 $$\mathcal{C} \in \bigl\{\mathsf{TC}^0,\;\; \mathsf{NC}^k\ (k \ge 0),\;\;
   \mathsf{NC}/\mathsf{poly} = \bigcup_k \mathsf{NC}^k,\;\; \mathsf{ACC}^0\bigr\}.$$
 
-(Equivalent presentations such as `TC0Wires`, `ConstDepth WeightedThreshold.interpretation`, and
-`BranchingPrograms.PolyLength Bool (Equiv.Perm (Fin 5))` follow immediately by rewriting along
-existing class equalities.)
+(Equivalent presentations such as `ConstDepth Threshold.interpretation`
+(`TC0_eq_constDepth_threshold`), `TC 0` (`TC_zero`), and `PolyLength Bool (Equiv.Perm (Fin 5))`
+(`NC_one_eq_polyLength_perm_five`) follow immediately by rewriting along existing class equalities.)
 
 ## Proof architecture
 
@@ -58,8 +58,8 @@ existing class equalities.)
    polynomial-time many-one reductions. Instead of applying `BoundedHalting` directly, we split on
    whether `P ⊆ Λ`: if `P ⊄ Λ`, some `L ∈ P \ Λ ⊆ E \ Λ` feeds directly into the `P/1` engine; if
    `P ⊆ Λ`, `circuitEvalLanguage ∈ P ⊆ Λ` triggers universal hardwiring collapse `P/poly ⊆ Λ`,
-   reducing to the `P/poly` theorem (`exists_useful_PWithAdvice_one_of_not_EXP_subset_of_collapse`,
-   `not_NEXP_subset_iff_exists_useful_PWithAdvice_log_of_collapse`).
+   reducing to the `P/poly` theorem
+   (`not_NEXP_subset_iff_exists_useful_PWithAdvice_log_of_collapse`).
 3. **Unconditional `ACC⁰` witness and parity-thinning non-largeness remark:**
    For `ACC⁰`, Williams's unconditional `NEXP ⊄ ACC⁰` separation (`SymAnd.not_forall_NEXP_mem_ACC0`)
    yields an unconditional constructive useful property
@@ -100,7 +100,6 @@ existing class equalities.)
 ## Main results
 
 * `Cslib.Circuits.Boolean.exists_useful_PWithAdvice_one_of_mem_E_notMem`,
-  `Cslib.Circuits.Boolean.exists_useful_PWithAdvice_one_of_not_EXP_subset_of_collapse`,
   `Cslib.Circuits.Boolean.not_NEXP_subset_iff_exists_useful_PWithAdvice_log_of_collapse`:
   abstract exhaustion-based Williams constructivity theorems.
 * `Cslib.Circuits.Boolean.not_NEXP_subset_TC0_iff_exists_useful_PWithAdvice_log`,
@@ -189,30 +188,6 @@ theorem exists_useful_PWithAdvice_one_of_mem_E_notMem
     by_contra! hlt
     exact (hnSeq_mono hlt).not_ge ((le_max_left _ _).trans hn)
   exact hnSeq_hard d (E.mono hd_ge (heq ▸ hMcov (nSeq d) ((le_max_right _ _).trans hn)))
-
-/-- `EXP ⊄ Λ` yields a `P/1`-constructive, non-large useful property for any `PPoly`-collapsing
-exhaustible class `Λ` (splitting on `P ⊄ Λ` vs. `P ⊆ Λ`, avoiding any unproved closure of `Λ`
-under polynomial-time reductions). -/
-theorem exists_useful_PWithAdvice_one_of_not_EXP_subset_of_collapse
-    {Λ : Set (Language Bool)} (E : CircuitClassExhaustion Λ)
-    (hsub : Λ ⊆ PPoly)
-    (hcol : (∀ L : Language Bool, (L : Set (List Bool)) ∈ Complexity.P encBits → L ∈ Λ) →
-      PPoly ⊆ Λ)
-    (hEXP : ∃ L : Language Bool, (L : Set (List Bool)) ∈ Complexity.EXP encBits ∧ L ∉ Λ) :
-    ∃ C : ∀ n, Set (BooleanFunction n),
-      (∃ᶠ n in Filter.atTop, (C n).Nonempty) ∧
-      IsUseful Λ C ∧
-      (truthTableLanguage C : Set (List Bool)) ∈ Complexity.PWithAdvice (fun _ => 1) ∧
-      ¬ IsLarge C := by
-  by_cases hP : ∀ L : Language Bool, (L : Set (List Bool)) ∈ Complexity.P encBits → L ∈ Λ
-  · obtain ⟨C, hne, huseful, hcons, hnotLarge⟩ :=
-      exists_useful_PWithAdvice_one_of_not_EXP_subset_PPolyOn fun hEXP_sub => by
-        obtain ⟨L, hL_EXP, hL_not⟩ := hEXP
-        exact hL_not (hcol hP (mem_PPolyOn_encBits_iff.1 (hEXP_sub hL_EXP)))
-    exact ⟨C, hne, huseful.anti hsub (fun _ => le_rfl), hcons, hnotLarge⟩
-  · push Not at hP
-    obtain ⟨L, hL_P, hL_not⟩ := hP
-    exact exists_useful_PWithAdvice_one_of_mem_E_notMem E (P_subset_E hL_P) hL_not
 
 /-- **General Williams (2016) constructive-useful equivalence** for any `PPoly`-collapsing
 exhaustible class `Λ`: `NEXP ⊄ Λ` iff there exists an i.o.-nonempty `P/O(log N)`-constructive

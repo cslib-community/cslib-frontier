@@ -61,7 +61,6 @@ register_result "williams-low-depth-constructivity" where
   ]
   corollaries := [
     Cslib.Circuits.Boolean.exists_useful_ACC0_PWithAdvice_log_unconditional,
-    Cslib.Circuits.Boolean.not_NEXP_subset_TC0_iff_exists_useful_nonLarge,
     Cslib.Circuits.Boolean.exists_useful_PPoly_PWithAdvice_linear_unconditional
   ]
   review := .recorded
@@ -69,8 +68,8 @@ register_result "williams-low-depth-constructivity" where
     ⋃ k, NC k, and ACC⁰ via a generic PPoly-collapsing CircuitClassExhaustion bridge, using \
     NaturalProof.IsUseful (a.e.-exclusion) and native MultiTapeTM P/O(log N) constructivity. \
     Corollaries give an unconditional ACC⁰-useful P/O(log N)-constructive witness via \
-    NEXP ⊄ ACC⁰, a parity-thinning non-largeness remark for TC⁰, and an unconditional N-bit advice \
-    sharpness witness showing O(log N) cannot be relaxed to N."
+    NEXP ⊄ ACC⁰ and an unconditional N-bit advice sharpness witness showing O(log N) cannot be \
+    relaxed to N."
 
 register_result "depth-preserving-bfnw-capp" where
   title := "Depth-preserving zero-advice BFNW hardness-to-CAPP transfers for P/poly, TC⁰, and NCᵏ"
@@ -86,10 +85,11 @@ register_result "depth-preserving-bfnw-capp" where
     Cslib.Complexity.hasIOSubexpDetCAPP_NC_of_not_EXP_subset_NC
   ]
   review := .recorded
-  scope := "Proves that EXP ⊄ 𝒞 implies zero-advice infinitely-often subexponential deterministic \
-    ±1/12-CAPP in time O(2 ^ Nat.nthRoot r m) on native MultiTapeTM for every r ≥ 1, instantiated \
-    at De Morgan P/poly, De Morgan NCᵏ (k ≥ 1), and polynomial-fan-in TC⁰ (constant depth, \
-    polynomial gate count, and polynomial per-gate fan-in over Unbounded.extSignature with \
-    majority). Uses a four-stage basis-parametric reconstruction (Nisan–Wigderson hybrid, Yao XOR \
-    with abstract hard-core boosting, Hadamard self-correction, and char-2 Lagrange interpolation \
-    with Adleman majority)."
+  scope := "Formalizes the Babai–Fortnow–Nisan–Wigderson (1993) P/poly hardness-to-CAPP transfer \
+    and extends it in a depth-preserving manner to De Morgan NCᵏ (k ≥ 1) and polynomial-fan-in \
+    TC⁰ (constant depth, polynomial gate count, and polynomial per-gate fan-in over \
+    Unbounded.extSignature with majority): EXP ⊄ 𝒞 implies zero-advice infinitely-often \
+    subexponential deterministic ±1/12-CAPP in time O(2 ^ Nat.nthRoot r m) on native MultiTapeTM \
+    for every r ≥ 1, via a four-stage basis-parametric reconstruction (Nisan–Wigderson hybrid, \
+    Yao XOR with abstract Impagliazzo hard-core boosting, Hadamard self-correction, and char-2 \
+    Lagrange interpolation with Adleman majority)."

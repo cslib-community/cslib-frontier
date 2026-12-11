@@ -18,7 +18,6 @@ public import CslibFrontier.Computability.Circuit.SatCount
 public import CslibFrontier.Computability.Complexity.Classes.EXP
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Rat
-public import CslibFrontier.Foundations.Data.BitString.List
 public import Mathlib.Data.Nat.NthRoot.Defs
 public import Mathlib.Order.Filter.AtTopBot.Defs
 import CslibFrontier.Computability.Circuit.Boolean.ACC0.CodeLength
@@ -729,6 +728,9 @@ private theorem bfnwB_le_bfnwW (K : ℕ) : bfnwB K ≤ bfnwW K := by
 private theorem bfnwW_ge_two (K : ℕ) : 2 ≤ bfnwW K :=
   (bfnwB_ge_two K).trans (bfnwB_le_bfnwW K)
 
+private theorem bfnwW_ne_zero (K : ℕ) : bfnwW K ≠ 0 :=
+  Nat.ne_of_gt (Nat.lt_of_lt_of_le Nat.zero_lt_two (bfnwW_ge_two K))
+
 private theorem bfnwD_add_two_le_two_pow_w (K : ℕ) : bfnwD K + 2 ≤ 2 ^ bfnwW K :=
   Nat.le_pow_clog Nat.one_lt_two _
 
@@ -1067,31 +1069,21 @@ private theorem exists_bfnw_stage2_xor_hardcore {σ : Signature} {I : Interpreta
     rw [div_le_iff₀ (by positivity)]
     cast_linarith [hm]
   have hT_cond : 1 ≤ 3 * ε ^ 2 * δ ^ 2 * T_hc := by
-    have hTge : ((24 * m) ^ 2 * Nδ ^ 2 : ℝ) ≤ T_hc := by
-      exact_mod_cast Nat.le_trans
-        (Nat.mul_le_mul_right (Nδ ^ 2) (Nat.le_mul_of_pos_left ((24 * m) ^ 2) (by decide)))
-        (Nat.le_succ _)
-    have hid : 3 * ε ^ 2 * δ ^ 2 * ((24 * m) ^ 2 * Nδ ^ 2 : ℝ) = 3 := by
-      dsimp only [ε, δ]
-      field_simp
-    have hmul := mul_le_mul_of_nonneg_left hTge (by positivity : (0 : ℝ) ≤ 3 * ε ^ 2 * δ ^ 2)
-    linarith
+    have hm0 : (m : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (by omega)
+    have hN0 : (Nδ : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (by omega)
+    dsimp only [ε, δ, T_hc]
+    push_cast
+    field_simp
+    nlinarith
   have hC₃_strict : (1 / 2 + ε + (1 / 2 - ε) * (1 - δ) ^ bfnwT K m) * 2 ^ (bfnwT K m * bfnwN0 K) <
       (#{x : BitString (bfnwT K m * bfnwN0 K) |
         C₃.eval I x 0 = xorPower g₀ (bfnwT K m) x} : ℝ) := by
-    have hlt : 1 / 2 + ε + (1 / 2 - ε) * (1 - δ) ^ bfnwT K m <
-        (#{x : BitString (bfnwNg K m) | C₃.eval I x 0 = bfnwHardFn K m f x} : ℝ) /
-          2 ^ bfnwNg K m :=
-      (bfnw_xor_gap_lt hNδ1 hm).trans_le (by rwa [← show (1 / 12 : ℝ) / m = 1 / (12 * m) by ring])
+    have hlt := (bfnw_xor_gap_lt hNδ1 hm).trans_le
+      ((show (1 / 2 : ℝ) + 1 / (12 * m) = 1 / 2 + (1 / 12) / m by ring) ▸ hC₃_ag)
     have hlt' := (lt_div_iff₀ (by positivity : (0 : ℝ) < 2 ^ bfnwNg K m)).1 hlt
-    have hng_eq : bfnwNg K m = bfnwT K m * bfnwN0 K := rfl
-    have hg_pt (x : BitString (bfnwNg K m)) : bfnwHardFn K m f x = xorPower g₀ (bfnwT K m) x := rfl
-    have hcard : #{x : BitString (bfnwNg K m) | C₃.eval I x 0 = bfnwHardFn K m f x} =
-        #{x : BitString (bfnwT K m * bfnwN0 K) | C₃.eval I x 0 = xorPower g₀ (bfnwT K m) x} :=
-      card_filter_bitString_eq hng_eq _ _ fun x => by rw [hg_pt x]
-    have hpow : (2 : ℝ) ^ bfnwNg K m = 2 ^ (bfnwT K m * bfnwN0 K) := rfl
-    rw [hpow, hcard] at hlt'
-    exact hlt'
+    exact hlt'.trans_eq <| by
+      exact_mod_cast card_filter_bitString_eq (rfl : bfnwNg K m = bfnwT K m * bfnwN0 K)
+        _ _ fun _ => Iff.rfl
   obtain ⟨j_hc, idx, fill, flip, hj_lt, hC₂_err⟩ :=
     exists_strictMajority_singleBlock_err_lt g₀ (fun x => C₃.eval I x 0)
       (by positivity) (by positivity) hε_half hT_cond hC₃_strict
@@ -1122,37 +1114,29 @@ private theorem exists_bfnw_stage2_xor_hardcore {σ : Signature} {I : Interpreta
     cases hf : flip l <;>
       simp only [copyC₃, hf, Bool.false_eq_true, ↓reduceIte, Bool.xor_false, Bool.xor_true,
         B.eval_notCircuit, Circuit.eval_comp, B.eval_subCircuit, hsub]
-  have hcopy (l : Fin j_hc) : (copyC₃ l).depth ≤ C₃.depth + 2 ∧ (copyC₃ l).size ≤ C₃.size + 3 := by
-    have hsub_d := B.depth_subCircuit_le (singleBlockSub l)
-    have hsub_s := B.size_subCircuit_le (singleBlockSub l)
-    have hbase_d : (C₃.comp (B.subCircuit (singleBlockSub l))).depth ≤ C₃.depth + 1 := by
-      circuit_bound
-    have hbase_s : (C₃.comp (B.subCircuit (singleBlockSub l))).size ≤ C₃.size + 2 := by
-      circuit_bound
-    have hnot_d := B.depth_notCircuit_le (C₃.comp (B.subCircuit (singleBlockSub l)))
-    have hnot_s := B.size_notCircuit_le (C₃.comp (B.subCircuit (singleBlockSub l)))
+  have hcopy_dep (l : Fin j_hc) : (copyC₃ l).depth ≤ C₃.depth + 2 := by
+    have := B.depth_subCircuit_le (singleBlockSub l)
+    have := B.depth_notCircuit_le (C₃.comp (B.subCircuit (singleBlockSub l)))
+    have : (C₃.comp (B.subCircuit (singleBlockSub l))).depth ≤ C₃.depth + 1 := by circuit_bound
     cases hfl : flip l <;>
-      simp only [copyC₃, hfl, Bool.false_eq_true, ↓reduceIte] <;> exact ⟨by omega, by omega⟩
-  have hcopy_dep (l : Fin j_hc) := (hcopy l).1
-  have hcopy_sz (l : Fin j_hc) := (hcopy l).2
+      simp only [copyC₃, hfl, Bool.false_eq_true, ↓reduceIte] <;>
+      omega
+  have hcopy_sz (l : Fin j_hc) : (copyC₃ l).size ≤ C₃.size + 3 := by
+    have := B.size_subCircuit_le (singleBlockSub l)
+    have := B.size_notCircuit_le (C₃.comp (B.subCircuit (singleBlockSub l)))
+    have : (C₃.comp (B.subCircuit (singleBlockSub l))).size ≤ C₃.size + 2 := by circuit_bound
+    cases hfl : flip l <;>
+      simp only [copyC₃, hfl, Bool.false_eq_true, ↓reduceIte] <;>
+      omega
   have hmaj_dep := (B.depth_strictMaj_le j_hc).trans (B.depStrictMaj_mono hj_lt.le)
   have hmaj_sz := (B.size_strictMaj_le j_hc).trans (B.szStrictMaj_mono hj_lt.le)
   refine ⟨C₂, by circuit_bound [C₂], ?_, ?_⟩
   · have hsz_j : C₂.size ≤ j_hc * (C₃.size + 3) + B.szStrictMaj T_hc := by circuit_bound [C₂]
     have hmul := Nat.mul_le_mul_right (C₃.size + 3) hj_lt.le
     omega
-  · have heq : #{y : BitString (bfnwU K * bfnwW K + bfnwW K) |
-          C₂.eval I y 0 ≠
-            BinaryField.equivBits hw (Q ((BitString.pointEquiv enc).symm
-              fun i => y (Fin.castAdd (bfnwW K) i))) ⬝ᵥ
-              fun j => y (Fin.natAdd (bfnwU K * bfnwW K) j)} =
-        #{y : BitString (bfnwN0 K) |
-          strictMajority j_hc (fun l =>
-            C₃.eval I (BitString.blocksEquiv.symm (Function.update (fill l) (idx l) y)) 0 ^^
-              flip l) ≠ g₀ y} :=
-      congrArg Finset.card (filter_congr fun y _ => iff_of_eq (congrArg (· ≠ g₀ y) (hC₂_eval y)))
-    rw [heq]
-    exact le_of_lt hC₂_err
+  · refine (le_of_eq ?_).trans hC₂_err.le
+    exact_mod_cast congrArg Finset.card (filter_congr fun y _ =>
+      iff_of_eq (congrArg (· ≠ g₀ y) (hC₂_eval y)))
 
 /-- Explicit polynomial size envelope for depth-preserving `B`-basis BFNW reconstruction. -/
 private def bfnwReconSize {σ : Signature} {I : Interpretation σ Bool}
@@ -1282,6 +1266,93 @@ private theorem exists_bfnw_stage3_hadamard {σ : Signature} {I : Interpretation
   exact ⟨C₁_circ, C₁_fn, hC₁_eval, by circuit_bound [C₁_circ], by circuit_bound [C₁_circ],
     hC₁_err_nat⟩
 
+/-- Embed a `K`-bit input `z` as a grid point in `(BinaryField (bfnwW K)) ^ (bfnwU K)`. -/
+private noncomputable def bfnwGridPt (K : ℕ) (z : BitString K) :
+    Fin (bfnwU K) → BinaryField (bfnwW K) :=
+  fun i => BinaryField.embed (bfnwW_ne_zero K) (bfnwB_le_bfnwW K)
+    (BitString.block (fun p : Fin (bfnwU K * bfnwB K) =>
+      if hp : p.val < K then z ⟨p.val, hp⟩ else false) i)
+
+/-- Single output wire of the characteristic-2 affine-shift gadget computing coordinate `pos` of
+`BitString.pointBits (BinaryField.equivBits (bfnwW_ne_zero K)).toEquiv (bfnwGridPt K z + c)`. -/
+private noncomputable def bfnwAffineShiftWire {σ : Signature} {I : Interpretation σ Bool}
+    (B : BFNWBasis σ I) {K : ℕ} (c : Fin (bfnwU K) → BinaryField (bfnwW K))
+    (pos : Fin (bfnwU K * bfnwW K)) : Circuit σ K 1 :=
+  let ib := finProdFinEquiv.symm pos
+  let cbit : Bool := BinaryField.equivBits (bfnwW_ne_zero K) (c ib.1) ib.2
+  if ib.2.val < bfnwB K then
+    let idx_ub : ℕ := ib.1.val * bfnwB K + ib.2.val
+    if hk : idx_ub < K then
+      if cbit then B.notCircuit (Circuit.wiring σ fun _ => ⟨idx_ub, hk⟩)
+      else Circuit.wiring σ fun _ => ⟨idx_ub, hk⟩
+    else B.constCircuit cbit
+  else B.constCircuit cbit
+
+/-- Characteristic-2 affine-shift circuit gadget computing
+`z ↦ BitString.pointBits (BinaryField.equivBits (bfnwW_ne_zero K)).toEquiv (bfnwGridPt K z + c)`
+in depth `≤ 1` and size `≤ bfnwU K * bfnwW K`. -/
+private noncomputable def bfnwAffineShiftCirc {σ : Signature} {I : Interpretation σ Bool}
+    (B : BFNWBasis σ I) {K : ℕ} (c : Fin (bfnwU K) → BinaryField (bfnwW K)) :
+    Circuit σ K (bfnwU K * bfnwW K) :=
+  Circuit.pi (bfnwAffineShiftWire B c)
+
+private theorem eval_bfnwAffineShiftCirc {σ : Signature} {I : Interpretation σ Bool}
+    (B : BFNWBasis σ I) {K : ℕ} (c : Fin (bfnwU K) → BinaryField (bfnwW K)) (z : BitString K) :
+    (bfnwAffineShiftCirc B c).eval I z =
+      BitString.pointBits (BinaryField.equivBits (bfnwW_ne_zero K)).toEquiv
+        (bfnwGridPt K z + c) := by
+  funext pos
+  rw [bfnwAffineShiftCirc, Circuit.eval_pi]
+  set ib := finProdFinEquiv.symm pos with hib
+  have hpt : BitString.pointBits (BinaryField.equivBits (bfnwW_ne_zero K)).toEquiv
+      (bfnwGridPt K z + c) pos =
+      (BinaryField.equivBits (bfnwW_ne_zero K) (bfnwGridPt K z ib.1) ib.2 ^^
+        BinaryField.equivBits (bfnwW_ne_zero K) (c ib.1) ib.2) := by
+    simp only [BitString.pointBits, BitString.blocksEquiv_symm_apply, Function.comp_apply]
+    change (BinaryField.equivBits (bfnwW_ne_zero K) ((bfnwGridPt K z + c) ib.1)) ib.2 = _
+    rw [Pi.add_apply, map_add]
+    rfl
+  have hgrid_bit : BinaryField.equivBits (bfnwW_ne_zero K) (bfnwGridPt K z ib.1) ib.2 =
+      if ib.2.val < bfnwB K then
+        if hk : ib.1.val * bfnwB K + ib.2.val < K then z ⟨ib.1.val * bfnwB K + ib.2.val, hk⟩
+        else false
+      else false := by
+    rw [bfnwGridPt, BinaryField.embed_apply, AddEquiv.apply_symm_apply]
+    by_cases hb : ib.2.val < bfnwB K
+    · simp only [hb, ↓reduceDIte, ↓reduceIte, BitString.block_apply, finProdFinEquiv_apply_val,
+        show ib.2.val + bfnwB K * ib.1.val = ib.1.val * bfnwB K + ib.2.val by ring]
+    · simp only [hb, ↓reduceDIte, ↓reduceIte]
+  rw [hpt, hgrid_bit]
+  dsimp only [bfnwAffineShiftWire]
+  simp only [← hib]
+  split_ifs with _ _ hc
+  · simp only [hc, B.eval_notCircuit, Circuit.eval_wiring, Function.comp_apply, Bool.xor_true]
+  · simp only [Bool.eq_false_iff.2 hc, Circuit.eval_wiring, Function.comp_apply, Bool.xor_false]
+  · simp only [B.eval_constCircuit, Bool.false_xor]
+  · simp only [B.eval_constCircuit, Bool.false_xor]
+
+private theorem depth_bfnwAffineShiftCirc_le {σ : Signature} {I : Interpretation σ Bool}
+    (B : BFNWBasis σ I) {K : ℕ} (c : Fin (bfnwU K) → BinaryField (bfnwW K)) :
+    (bfnwAffineShiftCirc B c).depth ≤ 1 := Circuit.depth_pi_le _ fun pos => by
+  dsimp only [bfnwAffineShiftWire]
+  split_ifs
+  · exact (B.depth_notCircuit_le _).trans (by rw [Circuit.depth_wiring])
+  · simp only [Circuit.depth_wiring, zero_le_one]
+  · exact B.depth_constCircuit_le _
+  · exact B.depth_constCircuit_le _
+
+private theorem size_bfnwAffineShiftCirc_le {σ : Signature} {I : Interpretation σ Bool}
+    (B : BFNWBasis σ I) {K : ℕ} (c : Fin (bfnwU K) → BinaryField (bfnwW K)) :
+    (bfnwAffineShiftCirc B c).size ≤ bfnwU K * bfnwW K := by
+  have hw_sz (pos : Fin (bfnwU K * bfnwW K)) : (bfnwAffineShiftWire B c pos).size ≤ 1 := by
+    dsimp only [bfnwAffineShiftWire]
+    split_ifs
+    · exact (B.size_notCircuit_le _).trans (by rw [Circuit.size_wiring])
+    · simp only [Circuit.size_wiring, zero_le_one]
+    · exact B.size_constCircuit_le _
+    · exact B.size_constCircuit_le _
+  circuit_bound [bfnwAffineShiftCirc]
+
 /-- Basis-parametric stage 4 of depth-preserving BFNW reconstruction: char-2 Lagrange line
 interpolation and Adleman strict majority turning `C₁` into an exact circuit `Cf` for `f`. -/
 private theorem exists_bfnw_stage4_lagrange_majority {σ : Signature} {I : Interpretation σ Bool}
@@ -1305,116 +1376,46 @@ private theorem exists_bfnw_stage4_lagrange_majority {σ : Signature} {I : Inter
         ((bfnwD K + 1) * bfnwW K * (C₁_circ.size + bfnwU K * bfnwW K) +
           B.szParity ((bfnwD K + 1) * bfnwW K)) + B.szStrictMaj (4 * K + 3) := by
   classical
-  set hw : bfnwW K ≠ 0 := by have := bfnwW_ge_two K; omega
-  set enc := (BinaryField.equivBits hw).toEquiv
+  set hw : bfnwW K ≠ 0 := bfnwW_ne_zero K
   set Q := truthTableExtension (BinaryField.embed hw (bfnwB_le_bfnwW K)) (padSlice K f)
   have hcard_F : bfnwD K + 2 ≤ Fintype.card (BinaryField (bfnwW K)) := by
     rw [BinaryField.card hw]
     exact bfnwD_add_two_le_two_pow_w K
   let ν : Fin (bfnwD K + 1) ↪ BinaryField (bfnwW K) := nonzeroNodes hcard_F
   have hν : ∀ j, ν j ≠ 0 := nonzeroNodes_ne_zero hcard_F
-  let gridPt : BitString K → (Fin (bfnwU K) → BinaryField (bfnwW K)) := fun z i =>
-    BinaryField.embed hw (bfnwB_le_bfnwW K) (BitString.block (fun p : Fin (bfnwU K * bfnwB K) =>
-      if hp : p.val < K then z ⟨p.val, hp⟩ else false) i)
   have hgrid_val (z : BitString K) :
-      BinaryField.equivBits hw (Q (gridPt z)) ⟨0, Nat.pos_of_ne_zero hw⟩ = f z := by
+      BinaryField.equivBits hw (Q (bfnwGridPt K z)) ⟨0, Nat.pos_of_ne_zero hw⟩ = f z := by
     have htb := truthTableExtension_block (BinaryField.embed hw (bfnwB_le_bfnwW K)) (padSlice K f)
       (fun p : Fin (bfnwU K * bfnwB K) => if hp : p.val < K then z ⟨p.val, hp⟩ else false)
     have hpad : padSlice K f (fun p : Fin (bfnwU K * bfnwB K) =>
-        if hp : p.val < K then z ⟨p.val, hp⟩ else false) = f z := by
-      dsimp only [padSlice]
-      congr 1
-      funext i
-      simp only [Fin.val_castLE, i.isLt, ↓reduceDIte, Fin.eta]
+        if hp : p.val < K then z ⟨p.val, hp⟩ else false) = f z :=
+      congrArg f (funext fun i => by simp only [Fin.val_castLE, i.isLt, ↓reduceDIte, Fin.eta])
     rw [hpad] at htb
-    change BinaryField.equivBits hw (truthTableExtension _ _ _) _ = _
+    dsimp only [Q]
+    unfold bfnwGridPt
     rw [htb, equivBits_zero_bit_ite_one hw]
   have hbad_dir (z : BitString K) (_ : z ∈ (univ : Finset (BitString K))) :
       6 * #{v : Fin (bfnwU K) → BinaryField (bfnwW K) |
-        BinaryField.equivBits hw (lagrangeDecode ν C₁_fn (gridPt z) v)
+        BinaryField.equivBits hw (lagrangeDecode ν C₁_fn (bfnwGridPt K z) v)
           ⟨0, Nat.pos_of_ne_zero hw⟩ ≠ f z} ≤
       Fintype.card (Fin (bfnwU K) → BinaryField (bfnwW K)) := by
-    have hsub : #{v | BinaryField.equivBits hw (lagrangeDecode ν C₁_fn (gridPt z) v)
+    have hsub : #{v | BinaryField.equivBits hw (lagrangeDecode ν C₁_fn (bfnwGridPt K z) v)
         ⟨0, Nat.pos_of_ne_zero hw⟩ ≠ f z} ≤
-        #{v | lagrangeDecode ν C₁_fn (gridPt z) v ≠ Q (gridPt z)} := by
+        #{v | lagrangeDecode ν C₁_fn (bfnwGridPt K z) v ≠ Q (bfnwGridPt K z)} := by
       refine card_le_card fun v hv => ?_
       simp only [mem_filter, mem_univ, true_and] at hv ⊢
-      intro heq
-      rw [heq, hgrid_val z] at hv
-      exact hv rfl
-    have hQ_rm : Q ∈ reedMuller (BinaryField (bfnwW K)) (bfnwU K) (bfnwD K) :=
-      truthTableExtension_mem_reedMuller _ _
-    have hlag := card_lagrangeDecode_ne_le ν hν hQ_rm C₁_fn (gridPt z)
+      exact fun heq => hv (by rw [heq, hgrid_val z])
+    have hlag := card_lagrangeDecode_ne_le ν hν
+      (truthTableExtension_mem_reedMuller (BinaryField.embed hw (bfnwB_le_bfnwW K)) (padSlice K f))
+      C₁_fn (bfnwGridPt K z)
     calc 6 * _ ≤ 6 * ((bfnwD K + 1) * #{x | C₁_fn x ≠ Q x}) :=
           Nat.mul_le_mul_left 6 (hsub.trans hlag)
       _ = 6 * (bfnwD K + 1) * #{x | C₁_fn x ≠ Q x} := by ring
       _ ≤ _ := hC₁_err_nat
   obtain ⟨V_dir, hV_dir⟩ := exists_forall_strictMajority_eq (univ : Finset (BitString K))
-    (fun z v => BinaryField.equivBits hw (lagrangeDecode ν C₁_fn (gridPt z) v)
+    (fun z v => BinaryField.equivBits hw (lagrangeDecode ν C₁_fn (bfnwGridPt K z) v)
       ⟨0, Nat.pos_of_ne_zero hw⟩)
     f (by rw [card_univ, BitString.card]) hbad_dir
-  let shiftWire (v : Fin (bfnwU K) → BinaryField (bfnwW K)) (j : Fin (bfnwD K + 1))
-      (pos : Fin (bfnwU K * bfnwW K)) : Circuit σ K 1 :=
-    let ib := finProdFinEquiv.symm pos
-    let cbit : Bool := enc (ν j * v ib.1) ib.2
-    if hb : ib.2.val < bfnwB K then
-      let idx_ub : ℕ := ib.1.val * bfnwB K + ib.2.val
-      if hk : idx_ub < K then
-        if cbit then B.notCircuit (Circuit.wiring σ fun _ => ⟨idx_ub, hk⟩)
-        else Circuit.wiring σ fun _ => ⟨idx_ub, hk⟩
-      else B.constCircuit cbit
-    else B.constCircuit cbit
-  let shiftCirc (v : Fin (bfnwU K) → BinaryField (bfnwW K)) (j : Fin (bfnwD K + 1)) :
-      Circuit σ K (bfnwU K * bfnwW K) := Circuit.pi (shiftWire v j)
-  have hshift_eval (v : Fin (bfnwU K) → BinaryField (bfnwW K)) (j : Fin (bfnwD K + 1))
-      (z : BitString K) :
-      (shiftCirc v j).eval I z = BitString.pointBits enc (gridPt z + ν j • v) := by
-    funext pos
-    rw [Circuit.eval_pi]
-    set ib := finProdFinEquiv.symm pos with hib
-    have hpt : BitString.pointBits enc (gridPt z + ν j • v) pos =
-        (enc (gridPt z ib.1) ib.2 ^^ enc (ν j * v ib.1) ib.2) := by
-      simp only [BitString.pointBits, BitString.blocksEquiv_symm_apply, Function.comp_apply]
-      change (BinaryField.equivBits hw ((gridPt z + ν j • v) ib.1)) ib.2 = _
-      rw [Pi.add_apply, Pi.smul_apply, smul_eq_mul, map_add]
-      rfl
-    have hgrid_bit : enc (gridPt z ib.1) ib.2 =
-        if hb : ib.2.val < bfnwB K then
-          if hk : ib.1.val * bfnwB K + ib.2.val < K then z ⟨ib.1.val * bfnwB K + ib.2.val, hk⟩
-          else false
-        else false := by
-      change BinaryField.equivBits hw (BinaryField.embed hw (bfnwB_le_bfnwW K) _) ib.2 = _
-      rw [BinaryField.embed_apply, AddEquiv.apply_symm_apply]
-      by_cases hb : ib.2.val < bfnwB K
-      · simp only [hb, ↓reduceDIte, BitString.block_apply, finProdFinEquiv_apply_val,
-          show ib.2.val + bfnwB K * ib.1.val = ib.1.val * bfnwB K + ib.2.val by ring]
-      · simp only [hb, ↓reduceDIte]
-    rw [hpt, hgrid_bit]
-    dsimp only [shiftWire]
-    simp only [← hib]
-    split_ifs with hb hk hc
-    · simp only [hc, B.eval_notCircuit, Circuit.eval_wiring, Function.comp_apply, Bool.xor_true]
-    · simp only [Bool.eq_false_iff.2 hc, Circuit.eval_wiring, Function.comp_apply, Bool.xor_false]
-    · simp only [B.eval_constCircuit, Bool.false_xor]
-    · simp only [B.eval_constCircuit, Bool.false_xor]
-  have hshift_dep (v : Fin (bfnwU K) → BinaryField (bfnwW K)) (j : Fin (bfnwD K + 1)) :
-      (shiftCirc v j).depth ≤ 1 := Circuit.depth_pi_le _ fun pos => by
-    dsimp only [shiftWire]
-    split_ifs
-    · exact (B.depth_notCircuit_le _).trans (by rw [Circuit.depth_wiring])
-    · simp only [Circuit.depth_wiring, zero_le_one]
-    · exact B.depth_constCircuit_le _
-    · exact B.depth_constCircuit_le _
-  have hshift_sz (v : Fin (bfnwU K) → BinaryField (bfnwW K)) (j : Fin (bfnwD K + 1)) :
-      (shiftCirc v j).size ≤ bfnwU K * bfnwW K := by
-    have hw_sz (pos : Fin (bfnwU K * bfnwW K)) : (shiftWire v j pos).size ≤ 1 := by
-      dsimp only [shiftWire]
-      split_ifs
-      · exact (B.size_notCircuit_le _).trans (by rw [Circuit.size_wiring])
-      · simp only [Circuit.size_wiring, zero_le_one]
-      · exact B.size_constCircuit_le _
-      · exact B.size_constCircuit_le _
-    circuit_bound [shiftCirc]
   let activeSet : Finset (Fin (bfnwD K + 1) × Fin (bfnwW K)) :=
     univ.filter fun jl => lagrangeMask hw (lagrangeWeight ν jl.1) jl.2 = true
   let activePairs : List (Fin (bfnwD K + 1) × Fin (bfnwW K)) := activeSet.toList
@@ -1425,29 +1426,33 @@ private theorem exists_bfnw_stage4_lagrange_majority {σ : Signature} {I : Inter
     let evalAll : Circuit σ K ((bfnwD K + 1) * bfnwW K) :=
       Circuit.pi fun pos : Fin ((bfnwD K + 1) * bfnwW K) =>
         let jl := finProdFinEquiv.symm pos
-        (Circuit.wiring σ fun _ : Fin 1 => jl.2).comp (C₁_circ.comp (shiftCirc (V_dir i) jl.1))
+        (Circuit.wiring σ fun _ : Fin 1 => jl.2).comp
+          (C₁_circ.comp (bfnwAffineShiftCirc B (ν jl.1 • V_dir i)))
     (B.parityCirc activePairs.length).comp
       ((Circuit.wiring σ fun idx : Fin activePairs.length =>
         finProdFinEquiv activePairs[idx.val]).comp evalAll)
   let Cf : Circuit σ K 1 := (B.strictMaj (4 * K + 3)).comp (Circuit.pi dirTrial)
   have hdir_eval (i : Fin (4 * K + 3)) (z : BitString K) :
       (dirTrial i).eval I z 0 =
-        BinaryField.equivBits hw (lagrangeDecode ν C₁_fn (gridPt z) (V_dir i))
+        BinaryField.equivBits hw (lagrangeDecode ν C₁_fn (bfnwGridPt K z) (V_dir i))
           ⟨0, Nat.pos_of_ne_zero hw⟩ := by
-    rw [equivBits_lagrangeDecode_zero_eq_parity hw ν C₁_fn (gridPt z) (V_dir i)]
+    rw [equivBits_lagrangeDecode_zero_eq_parity hw ν C₁_fn (bfnwGridPt K z) (V_dir i)]
     dsimp only [dirTrial]
     rw [Circuit.eval_comp, B.eval_parityCirc, parity, parityOn_eq_sum, parityOn_eq_sum]
     symm
-    have hto : activePairs.toFinset = activeSet := by
-      ext jl
-      simp [activePairs]
     change ∑ jl ∈ activeSet, _ = _
+    have hto : activePairs.toFinset = activeSet :=
+      Finset.ext fun _ => List.mem_toFinset.trans Finset.mem_toList
     rw [← hto, List.sum_toFinset _ (Finset.nodup_toList activeSet),
       ← Fin.sum_univ_fun_getElem activePairs]
     refine sum_congr rfl fun idx _ => ?_
     simp only [Circuit.eval_comp, Circuit.eval_wiring, Circuit.eval_pi, Function.comp_apply,
-      Equiv.symm_apply_apply, hshift_eval]
+      Equiv.symm_apply_apply, eval_bfnwAffineShiftCirc]
     exact (hC₁_eval _ _).symm
+  have hshift_dep (i : Fin (4 * K + 3)) (j : Fin (bfnwD K + 1)) :=
+    depth_bfnwAffineShiftCirc_le B (ν j • V_dir i)
+  have hshift_sz (i : Fin (4 * K + 3)) (j : Fin (bfnwD K + 1)) :=
+    size_bfnwAffineShiftCirc_le B (ν j • V_dir i)
   have hpar_d := (B.depth_parityCirc_le activePairs.length).trans (B.depParity_mono hact_len)
   have hpar_s := (B.size_parityCirc_le activePairs.length).trans (B.szParity_mono hact_len)
   have hmaj_d := B.depth_strictMaj_le (4 * K + 3)
@@ -1456,12 +1461,12 @@ private theorem exists_bfnw_stage4_lagrange_majority {σ : Signature} {I : Inter
   funext o
   rw [Subsingleton.elim o 0, single_apply]
   dsimp only [Cf]
-  rw [Circuit.eval_comp, B.eval_strictMaj]
-  have hfun : (Circuit.pi dirTrial).eval I z =
-      fun i => BinaryField.equivBits hw (lagrangeDecode ν C₁_fn (gridPt z) (V_dir i))
-        ⟨0, Nat.pos_of_ne_zero hw⟩ :=
-    funext fun i => by rw [Circuit.eval_pi]; exact hdir_eval i z
-  rw [hfun]
+  rw [Circuit.eval_comp, B.eval_strictMaj,
+    show (Circuit.pi dirTrial).eval I z =
+        fun i => BinaryField.equivBits hw (lagrangeDecode ν C₁_fn (bfnwGridPt K z) (V_dir i))
+          ⟨0, Nat.pos_of_ne_zero hw⟩ from funext fun i => by
+      rw [Circuit.eval_pi]
+      exact hdir_eval i z]
   exact hV_dir z (mem_univ z)
 
 /-- **Basis-parametric depth-preserving BFNW reconstruction**: if a `B`-basis circuit `C` on
@@ -2409,26 +2414,7 @@ private theorem computableInPolyTime_bfnwAccCount {σ : Signature} {encOp : σ.O
       (fun q : (BFNWAccInput σ × List Bool) × List Bool =>
         BFNWCoreInput.mk q.1.1.tab q.1.1.w q.1.1.b q.1.1.u q.1.1.t q.1.1.nodes q.1.1.pts
           ((restrictMask q.2 q.1.2).take (q.1.1.t * (q.1.1.u * q.1.1.w + q.1.1.w))))
-      encQ encBFNWCoreInput :=
-    encBFNWCoreInput_mk_polyTime
-      (show ComputableInPolyTime (fun q : (BFNWAccInput σ × List Bool) × List Bool => q.1.1.tab)
-        encQ encTable by polytime)
-      (show ComputableInPolyTime (fun q : (BFNWAccInput σ × List Bool) × List Bool => q.1.1.w)
-        encQ encUnary by polytime)
-      (show ComputableInPolyTime (fun q : (BFNWAccInput σ × List Bool) × List Bool => q.1.1.b)
-        encQ encUnary by polytime)
-      (show ComputableInPolyTime (fun q : (BFNWAccInput σ × List Bool) × List Bool => q.1.1.u)
-        encQ encUnary by polytime)
-      (show ComputableInPolyTime (fun q : (BFNWAccInput σ × List Bool) × List Bool => q.1.1.t)
-        encQ encUnary by polytime)
-      (show ComputableInPolyTime (fun q : (BFNWAccInput σ × List Bool) × List Bool => q.1.1.nodes)
-        encQ (encList encBits) by polytime)
-      (show ComputableInPolyTime (fun q : (BFNWAccInput σ × List Bool) × List Bool => q.1.1.pts)
-        encQ (encList encBits) by polytime)
-      (show ComputableInPolyTime
-        (fun q : (BFNWAccInput σ × List Bool) × List Bool =>
-          (restrictMask q.2 q.1.2).take (q.1.1.t * (q.1.1.u * q.1.1.w + q.1.1.w)))
-        encQ encBits by polytime)
+      encQ encBFNWCoreInput := by polytime
   have hcore : ComputableInPolyTime
       (fun q : (BFNWAccInput σ × List Bool) × List Bool =>
         evalBFNWCore q.1.1.tab q.1.1.w q.1.1.b q.1.1.u q.1.1.t q.1.1.nodes q.1.1.pts
