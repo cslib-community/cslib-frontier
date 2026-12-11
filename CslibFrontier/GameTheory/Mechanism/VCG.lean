@@ -19,16 +19,21 @@ import Mathlib.Tactic.Linarith
 /-!
 # The Vickrey–Clarke–Groves mechanism
 
-A general (multi-parameter) mechanism design environment has agents `ι`, a set `Ω` of outcomes,
-and a private valuation `vᵢ : Ω → ℝ` for each agent ([Roughgarden2013CS364A], Lecture 7, §1;
-[Nisan2007], §9.3.2–9.3.4). A direct-revelation mechanism collects reported valuations
-`b : ι → Ω → ℝ`, chooses an outcome and charges payments; agent `i` with valuation `v` has
-quasilinear utility `v(ω) − pᵢ(b)`.
+A general (possibly indirect) mechanism (`IndirectMechanism ι X Ω`, [Nisan2007], Definition 9.24)
+collects an action profile `x : ∀ i, X i`, chooses an outcome `outcome x : Ω`, and charges
+payments `payment x : ι → ℝ`. Simulating strategies `s : ∀ i, T i → X i` yields the type-indexed
+direct mechanism `M.revelation s : IndirectMechanism ι T Ω` ([Nisan2007], Proposition 9.25). The
+valuation-profile direct mechanism `Mechanism ι Ω` is the specialization
+`IndirectMechanism ι (fun _ => Ω → ℝ) Ω`, collecting reported valuations `b : ι → Ω → ℝ`
+([Roughgarden2013CS364A], Lecture 7, §1; [Nisan2007], §9.3.2–9.3.4), where agent `i` with valuation
+`v` has quasilinear utility `v(ω) − pᵢ(b)`.
 
-*Groves mechanisms* [Groves1973] choose an outcome maximizing reported welfare `∑ᵢ bᵢ(ω)` and
-charge `pᵢ(b) = hᵢ(b₋ᵢ) − ∑ⱼ≠ᵢ bⱼ(ω*)`; every such mechanism is DSIC, both on any restricted
-valuation domain `V : ι → Set (Ω → ℝ)` (`groves_isDSICOn`, [Nisan2007], Theorem 9.17) and on all
-real valuations (`groves_isDSIC`). The *Clarke pivot* [Clarke1971]
+*Groves mechanisms* [Groves1973] choose an outcome maximizing reported welfare and charge
+`pᵢ(t) = hᵢ(t₋ᵢ) − ∑ⱼ≠ᵢ vⱼ(tⱼ, ω*)`. Both the general type-indexed form
+(`IndirectMechanism.groves`, `IndirectMechanism.groves_isDSICOn`) and its valuation-profile
+specialization on restricted valuation domains `V : ι → Set (Ω → ℝ)` (`Mechanism.groves`,
+`Mechanism.groves_isDSICOn`, [Nisan2007], Theorem 9.17) and on all real valuations
+(`Mechanism.groves_isDSIC`) are DSIC. The *Clarke pivot* [Clarke1971]
 `hᵢ(b₋ᵢ) = max_ω ∑ⱼ≠ᵢ bⱼ(ω)` gives the VCG mechanism, which charges each agent its externality
 ([Roughgarden2013CS364A], Lecture 7, (2); [Nisan2007], Definition 9.19). Its payments are
 nonnegative (`vcg_payment_nonneg`, `vcg_noPositiveTransfersOn`) and a truthful agent with
@@ -47,14 +52,18 @@ This `Mechanism ι Ω` is separate from `SingleParameter.Mechanism ι`. A single
 environment is the special case in which agent `i`'s valuation of an outcome `ω` is `vᵢ · xᵢ(ω)`
 for an allocation map `x` and a private scalar `vᵢ ≥ 0`, and its incentive predicates quantify
 only over such valuations and nonnegative bids. `IsDSICOn` and `IsIROn` restrict DSIC and IR to
-valuation domains; `CslibFrontier.GameTheory.Mechanism.LinearValuation` and
-`CslibFrontier.GameTheory.Mechanism.Domains` identify single-parameter DSIC and IR with `IsDSICOn`
-and `IsIROn` on linear valuations, and `CslibFrontier.GameTheory.Mechanism.VickreyVCG` shows
-that VCG on single-item outcomes is the Vickrey auction.
+valuation domains; `CslibFrontier.GameTheory.Mechanism.LinearValuation` identifies
+single-parameter DSIC with `IsDSICOn` on linear valuations, and
+`CslibFrontier.GameTheory.Mechanism.VickreyVCG` shows that VCG on single-item outcomes is the
+Vickrey auction.
 
 ## Main definitions
 
-* `Mechanism`: an outcome rule and a payment rule on reported valuation profiles.
+* `IndirectMechanism`, `IndirectMechanism.revelation`, `IndirectMechanism.IsDSICOn`,
+  `IndirectMechanism.groves`: general indirect/type-indexed mechanisms, direct simulation,
+  restricted-domain DSIC, and type-indexed Groves mechanisms.
+* `Mechanism`: valuation-profile direct mechanisms, `abbrev` for
+  `IndirectMechanism ι (fun _ => Ω → ℝ) Ω`.
 * `Mechanism.utility`, `Mechanism.IsDSIC`, `Mechanism.IsDSICOn`, `Mechanism.IsIR`,
   `Mechanism.IsIROn`, `Mechanism.NoPositiveTransfersOn`.
 * `Mechanism.welfare`, `Mechanism.IsWelfareMaximizing`, `Mechanism.IsWelfareMaximizingOn`.
@@ -62,8 +71,10 @@ that VCG on single-item outcomes is the Vickrey auction.
 
 ## Main results
 
+* `IndirectMechanism.groves_isDSICOn`: type-indexed Groves mechanisms with a welfare-maximizing
+  outcome rule are DSIC on restricted type domains ([Nisan2007], Theorem 9.17).
 * `Mechanism.groves_isDSICOn`, `Mechanism.groves_isDSIC`: Groves mechanisms with a
-  welfare-maximizing outcome rule are DSIC on restricted and unrestricted domains
+  welfare-maximizing outcome rule are DSIC on restricted and unrestricted valuation domains
   ([Nisan2007], Theorem 9.17).
 * `Mechanism.vcg_isDSICOn`, `Mechanism.vcg_isDSIC`, `Mechanism.vcg_payment_nonneg`,
   `Mechanism.vcg_noPositiveTransfersOn`, `Mechanism.vcg_isIROn`, `Mechanism.vcg_isIR`:
@@ -90,13 +101,76 @@ public section
 
 namespace Cslib.GameTheory
 
+/-- A general (possibly indirect / nondirect) mechanism with players `ι`, action spaces `X i`, and
+outcome set `Ω` ([Nisan2007], Definition 9.24): given an action profile `x : ∀ i, X i`, it chooses
+`outcome x` and charges player `i` the payment `payment x i`. -/
+structure IndirectMechanism (ι : Type*) (X : ι → Type*) (Ω : Type*) where
+  /-- Outcome rule mapping action profiles to outcomes in `Ω`. -/
+  outcome : (∀ i, X i) → Ω
+  /-- Payment rule: `payment x i` is the payment charged to player `i`. -/
+  payment : (∀ i, X i) → ι → ℝ
+
+namespace IndirectMechanism
+
+variable {ι Ω : Type*} {T X : ι → Type*}
+
+/-- Simulate strategies `s : ∀ i, T i → X i` inside `M` to obtain a direct-revelation mechanism
+(`X' = T`, [Nisan2007], proof of Proposition 9.25). -/
+@[expose] def revelation (M : IndirectMechanism ι X Ω) (s : ∀ i, T i → X i) :
+    IndirectMechanism ι T Ω where
+  outcome t := M.outcome fun j => s j (t j)
+  payment t := M.payment fun j => s j (t j)
+
+@[simp] theorem revelation_outcome (M : IndirectMechanism ι X Ω) (s : ∀ i, T i → X i)
+    (t : ∀ i, T i) : (M.revelation s).outcome t = M.outcome fun j => s j (t j) :=
+  rfl
+
+@[simp] theorem revelation_payment (M : IndirectMechanism ι X Ω) (s : ∀ i, T i → X i)
+    (t : ∀ i, T i) : (M.revelation s).payment t = M.payment fun j => s j (t j) :=
+  rfl
+
+/-- Dominant-strategy incentive compatibility of a type-indexed direct mechanism `D` on type domains
+`S` under valuations `val`: for every agent `i`, true type `ti ∈ S i`, and report profile `t` with
+every `t j ∈ S j`, reporting `ti` does not lower `i`'s quasilinear utility. -/
+@[expose] def IsDSICOn [DecidableEq ι] (D : IndirectMechanism ι T Ω)
+    (val : ∀ i, T i → Ω → ℝ) (S : ∀ i, Set (T i)) : Prop :=
+  ∀ (i : ι) (t : ∀ j, T j) (ti : T i), (∀ j, t j ∈ S j) → ti ∈ S i →
+    val i ti (D.outcome t) - D.payment t i ≤
+      val i ti (D.outcome (Function.update t i ti)) - D.payment (Function.update t i ti) i
+
+/-- The type-indexed Groves mechanism [Groves1973] for valuations `val`, outcome rule `f`, and pivot
+`h`: agent `i` pays `h i t − ∑ j ≠ i, val j (t j) (f t)`. -/
+@[expose] def groves [Fintype ι] [DecidableEq ι] (val : ∀ i, T i → Ω → ℝ)
+    (f : (∀ i, T i) → Ω) (h : ι → (∀ i, T i) → ℝ) : IndirectMechanism ι T Ω where
+  outcome := f
+  payment t i := h i t - ∑ j ∈ Finset.univ.erase i, val j (t j) (f t)
+
+/-- **Type-indexed Groves mechanisms are DSIC on restricted type domains** ([Nisan2007],
+Theorem 9.17; [Groves1973]): if `f` maximizes social welfare for `val` on `S` and each pivot `h i`
+is independent of `i`'s report on `S`, then `groves val f h` is incentive compatible on `S`. -/
+theorem groves_isDSICOn [Fintype ι] [DecidableEq ι] {val : ∀ i, T i → Ω → ℝ}
+    {f : (∀ i, T i) → Ω} {S : ∀ i, Set (T i)}
+    (hf : ∀ t, (∀ j, t j ∈ S j) → ∀ ω, (∑ i, val i (t i) ω) ≤ ∑ i, val i (t i) (f t))
+    {h : ι → (∀ i, T i) → ℝ}
+    (hh : ∀ i t ti, (∀ j, t j ∈ S j) → ti ∈ S i → h i (Function.update t i ti) = h i t) :
+    (groves val f h).IsDSICOn val S := by
+  intro i t ti ht hti
+  have hsum (ω : Ω) := Finset.sum_apply_update_of_notMem (Finset.notMem_erase i Finset.univ)
+    (fun j (r : T j) => val j r ω) t ti
+  simp only [groves, hh i t ti ht hti, hsum]
+  have key := hf (Function.update t i ti)
+    ((Function.forall_update_iff t fun j u => u ∈ S j).2 ⟨hti, fun j _ => ht j⟩) (f t)
+  rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i),
+    ← Finset.add_sum_erase _ _ (Finset.mem_univ i)] at key
+  simp only [Function.update_self, hsum] at key
+  linarith
+
+end IndirectMechanism
+
 /-- A direct-revelation mechanism with agents `ι` and outcomes `Ω`: on the reported valuations
-`b : ι → Ω → ℝ` it chooses `outcome b` and charges agent `i` the amount `payment b i`. -/
-structure Mechanism (ι Ω : Type*) where
-  /-- The outcome rule. -/
-  outcome : (ι → Ω → ℝ) → Ω
-  /-- The payment rule. -/
-  payment : (ι → Ω → ℝ) → ι → ℝ
+`b : ι → Ω → ℝ` it chooses `outcome b` and charges agent `i` the amount `payment b i`.
+This is the valuation-profile specialization `IndirectMechanism ι (fun _ => Ω → ℝ) Ω`. -/
+abbrev Mechanism (ι Ω : Type*) := IndirectMechanism ι (fun _ => Ω → ℝ) Ω
 
 namespace Mechanism
 
@@ -217,15 +291,8 @@ then `groves f h` is incentive compatible on `V`. -/
 theorem groves_isDSICOn {f : (ι → Ω → ℝ) → Ω} {V : ι → Set (Ω → ℝ)}
     (hf : IsWelfareMaximizingOn f V) {h : ι → (ι → Ω → ℝ) → ℝ}
     (hh : ∀ i b v, (∀ j, b j ∈ V j) → v ∈ V i → h i (Function.update b i v) = h i b) :
-    (groves f h).IsDSICOn V := by
-  intro i b v hb hv
-  have hsum (ω : Ω) := Finset.sum_apply_update_of_notMem (Finset.notMem_erase i Finset.univ)
-    (fun _ (r : Ω → ℝ) => r ω) b v
-  simp only [utility, groves, hh i b v hb hv, hsum]
-  have key := hf (Function.update b i v)
-    ((Function.forall_update_iff b fun j u => u ∈ V j).2 ⟨hv, fun j _ => hb j⟩) (f b)
-  simp only [welfare_eq_add _ i, Function.update_self, hsum] at key
-  linarith
+    (groves f h).IsDSICOn V :=
+  IndirectMechanism.groves_isDSICOn (val := fun _ v => v) hf hh
 
 /-- **Groves mechanisms are DSIC** [Groves1973]: if the outcome rule maximizes reported welfare
 and the pivot `hᵢ` does not depend on `i`'s report, then `i`'s utility under truthful reporting is

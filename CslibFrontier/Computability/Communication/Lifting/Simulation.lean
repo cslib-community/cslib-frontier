@@ -13,11 +13,10 @@ public import CslibFrontier.Foundations.Data.Finset.BigHalf
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -265,7 +264,6 @@ theorem Good.alice {send : (Fin n → Fin m) → Bool} {p₀ p₁ : Protocol _ _
     (⟨st.J ∪ q.I, ρ', q.P, st.Y.filter fun y => ∀ i ∈ q.I, y i = η i, st.t + 1⟩ :
       SimState n m).Good τ c R (cond b p₁ p₀) := by
   have hPX : q.P ⊆ st.X := (hL.subset q hqL).trans (filter_subset _ _)
-  have hXpos : (0 : ℝ) < #st.X := by exact_mod_cast card_pos.mpr h.X_nonempty
   have hPcard := hL.card_le q hqL
   refine ⟨?_, ?_, ?_, ?_, ?_,
     h.alice_Y_large hτ b hL hqL hq ρ' η hηcard,
@@ -273,7 +271,7 @@ theorem Good.alice {send : (Fin n → Fin m) → Bool} {p₀ p₁ : Protocol _ _
   · -- the piece is nonempty
     refine card_pos.mp (Nat.pos_of_ne_zero fun hP => ?_)
     simp only [hP, Nat.cast_zero, mul_zero, zero_mul] at hPcard
-    linarith only [hXpos, hb, hPcard]
+    cast_linarith only [card_pos.mpr h.X_nonempty, hb, hPcard]
   · intro x hx x' hx' i hi
     rcases mem_union.mp hi with hi | hi
     · exact h.X_fixed x (hPX hx) x' (hPX hx') i hi
@@ -378,9 +376,8 @@ theorem SimState.Good.exists_goodPiece {st : SimState n m} {send : (Fin n → Fi
       GoodPiece τ st.Y q := by
   have hτ : 0 < τ := by linarith only [hτ4]
   have hb := card_le_two_mul_card_filter_bigHalf st.X send
-  have hXpos : (0 : ℝ) < #st.X := by exact_mod_cast card_pos.mpr h.X_nonempty
   have hne : (st.X.filter fun x => send x = bigHalf st.X send).Nonempty :=
-    card_pos.1 (Nat.cast_pos.1 (by linarith only [hXpos, hb] :
+    card_pos.1 (Nat.cast_pos.1 (by cast_linarith only [card_pos.mpr h.X_nonempty, hb] :
       (0 : ℝ) < #(st.X.filter fun x => send x = bigHalf st.X send)))
   have hJ : (#st.Jᶜ : ℝ) ≤ n := by exact_mod_cast (card_le_univ _).trans_eq (Fintype.card_fin n)
   have ht : (st.t : ℝ) ≤ c := by exact_mod_cast (Nat.le_add_right _ _).trans h.budget
@@ -564,8 +561,7 @@ theorem depth_mul_logb_le {R : (Fin n → Bool) → O → Prop} (hm : 16 ≤ m)
     ∃ t : DecisionTree (Fin n) O, (∀ z, R z (t.eval z)) ∧
       t.depth * Real.logb 2 m ≤ 4 * p.depth := by
   have hsq : Real.sqrt m ^ 2 = m := Real.sq_sqrt (Nat.cast_nonneg m)
-  have h4 : (4 : ℝ) ≤ Real.sqrt m :=
-    Real.le_sqrt_of_sq_le (by linarith [(Nat.ofNat_le_cast (α := ℝ)).mpr hm])
+  have h4 : (4 : ℝ) ≤ Real.sqrt m := Real.le_sqrt_of_sq_le (by cast_linarith)
   obtain ⟨t, ht, hdepth⟩ := exists_decisionTree_of_solves h4 hsq.le hmn hp
   have hdiv : (m : ℝ) / Real.sqrt m = Real.sqrt m :=
     (div_eq_iff (by positivity)).mpr (sq (Real.sqrt m) ▸ hsq.symm)

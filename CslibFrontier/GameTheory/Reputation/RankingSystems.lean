@@ -678,9 +678,9 @@ theorem GlobalRepFn.not_isFixedIncomingRankSybilproof_of_isSymmetric {F : Global
 /-- Bidirected `m`-clique membership reputation (`1` iff vertex `x` lies in a bidirected `m`-clique
 of strictly positive trust edges, `0` otherwise). Serves as the Exercise 27.8 witness separating
 bounded `K`-sybilproofness from Theorem 27.7 under fixed incoming edges. -/
-noncomputable def inBidirectedClique (m : ℕ) : GlobalRepFn := by
-  classical
-  exact fun G x =>
+noncomputable def inBidirectedClique (m : ℕ) : GlobalRepFn :=
+  open scoped Classical in
+  fun G x =>
     if ∃ C : Finset _, x ∈ C ∧ m ≤ C.card ∧
       ∀ a ∈ C, ∀ b ∈ C, a ≠ b → 0 < G.weight a b then 1 else 0
 

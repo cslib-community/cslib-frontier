@@ -7,6 +7,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.MCSP.TwoCornerStructure
+import CslibFrontier.Tactic.FinsetCard
 /-!
 # Cut gates and dual segments for two-corner circuits
 
@@ -442,23 +443,13 @@ theorem card_dualCutNodes_le (p : Program signature n g) (root : Wire n g)
     · exact Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨Finset.mem_univ _,hE⟩)
   have hTargets : targets.card ≤ (badGatesTargets p root).card :=
     card_gateIndices_le _
-  have hBound : (dualCutNodes p root).card ≤
-      (dualOtherBad p root).card + repeatedReaders.card + targets.card + entered.card := by
-    calc
-      _ ≤ (dualOtherBad p root ∪ repeatedReaders ∪ targets ∪ entered).card :=
-        Finset.card_le_card hSub
-      _ ≤ _ := by
-        have h1' := Finset.card_union_le (dualOtherBad p root ∪ repeatedReaders ∪ targets) entered
-        have h2' := Finset.card_union_le (dualOtherBad p root ∪ repeatedReaders) targets
-        have h3' := Finset.card_union_le (dualOtherBad p root) repeatedReaders
-        omega
   have hDual := card_dualOtherBad_le_tight p root h0 h1
   have hRepeat : repeatedReaders.card ≤ 2 * shared p root := card_hasRepeat_le p root
   have hBadTargets : (badGatesTargets p root).card ≤ 2 * (badGates p root).card :=
     card_gateTargets_le p (badGates p root)
   have hEntered : 2 * entered.card ≤ 4 * (badGates p root).card + 5 * shared p root :=
     card_enteredByOtherBad_le_tight p root h0 h1
-  omega
+  finset_card [dualCutNodes p root, dualOtherBad p root, repeatedReaders, targets, entered]
 open scoped Classical in
 /-- A gate outside the stop set lies outside the anomaly set. -/
 theorem stopGate_not_otherBad {p : Program signature n g} {root : Wire n g} {k : Fin g}
@@ -1185,13 +1176,11 @@ theorem card_segment_hits {f : BooleanFunction n} {B : ℕ}
     · have hB := belowDualChain_mono (Finset.singleton_subset_iff.mpr (Finset.mem_filter.mp ht1).1)
         (dualSteps_below_of_lt h0 h1 _ _ t2 t1 hgt hds2 hds1)
       exact False.elim (altNeed_avoids_chain h0 h1 (Finset.mem_filter.mp ht2).2 hB)
-  have hTargLe : targ.card ≤ dropped.card + cutSet.card :=
-    (Finset.card_union_le ..).trans (add_le_add Finset.card_image_le Finset.card_image_le)
   have hDropLe : dropped.card ≤ B :=
     card_altNeed_compl_le_of_sparse c hc hSparse hf0 hf1 S b (fun _ ht => by
       obtain ⟨hg, hop, _, _⟩ := mem_topsAt.mp (Finset.mem_sdiff.mp ht).1
       exact ⟨hg, hop⟩)
-  dsimp only [sHit, cutSet, dropped, p, root] at hCardLe hTargLe hDropLe ⊢
-  omega
+  change sHit.card ≤ B + cutSet.card
+  finset_card [dropped.image Wire.input, cutSet.image Wire.gate]
 
 end Cslib.MCSP.MonotoneForest

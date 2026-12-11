@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Hybrid
 import CslibFrontier.Crypto.Computational.Homomorphic.BitEncryption.Size
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Supported encrypted-link sizes
@@ -86,9 +87,7 @@ theorem length_and_mem_of_mem_support_spliceEncryptedKeyLink {E : Scheme}
       (E.spliceEncryptedKeyLink n before predecessor next after cut challenge)).support) :
     links.length = before.length + after.length + 1 ∧
       ∀ link ∈ links, link.length ≤ width ∧ ∀ ct ∈ link, ct.length ≤ ctBound := by
-  simp only [spliceEncryptedKeyLink, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hlinks
-  obtain ⟨front, hfront, middle, hmiddle, back, hback, rfl⟩ := hlinks
+  supp_cases hlinks [spliceEncryptedKeyLink] with ⟨front, hfront, middle, hmiddle, back, hback, rfl⟩
   have hf := length_and_mem_of_mem_support_encryptKeyLinks
     (fun k hk => hkeys k (by
       simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hk ⊢

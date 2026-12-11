@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Computational
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Certificates
+import CslibFrontier.Tactic.Negligible
 
 /-!
 # Admissible-Adversary Strict-PPT `Computational.EmulatesOn` for UC Sigma Zero-Knowledge
@@ -161,10 +162,8 @@ theorem sigmaZKWitness {AdvQ AdvR : Type} (cfg : SigmaZKParams W X T E Z)
       A (compSim (sigmaZKSim cfg simComp) A) :=
   ⟨⟨isPPT_compSim_sigmaZKSim cfg simComp decX decW decT decE decZ hppt hA.2, trivial⟩,
     fun _ _ henv => ⟨henv.1, trivial⟩,
-    fun C env _ draw _ =>
-      negligible_of_le (hδ.add hα) fun κ =>
-        (advantage_sigmaZK_sampled_le cfg hsec A C env draw κ).trans
-          (max_le (le_add_right le_rfl) (le_add_left le_rfl))⟩
+    fun C env _ draw _ => by
+      negligible using advantage_sigmaZK_sampled_le cfg hsec A C env draw⟩
 
 /-- Direct uniform strict-PPT `Computational.Witness` pairing `dummyAdversary` with
 `sigmaZKSim cfg simComp` (no outer forwarding wrapper, independent of `C`, quantifying over every
@@ -191,11 +190,10 @@ theorem sigmaZKDummyWitness (cfg : SigmaZKParams W X T E Z)
       (dummyAdversary 2 _ _) (sigmaZKSim cfg simComp) :=
   ⟨⟨sigmaZKSim_isPPT cfg simComp decX decW decT decE decZ hppt, trivial⟩,
     fun _ _ henv => ⟨henv.1, trivial⟩,
-    fun C env _ draw _ =>
-      negligible_of_le (hδ.add hα) fun κ =>
-        (Game.advantage_bind_le_nnreal (draw κ).eval _ _ fun z =>
-          advantage_sigmaZK_le cfg hsec C env κ z).trans
-          (max_le (le_add_right le_rfl) (le_add_left le_rfl))⟩
+    fun C env _ draw _ => by
+      negligible using fun κ =>
+        Game.advantage_bind_le_nnreal (draw κ).eval _ _ fun z =>
+          advantage_sigmaZK_le cfg hsec C env κ z⟩
 
 /-- Uniform strict-PPT `Computational.EmulatesOn` of `(fzkMembership cfg.rel).toProtocol` by
 `sigmaZKProtocol cfg` restricted to `SigmaZKAdversaryAdmissible` real adversaries (quantifier order

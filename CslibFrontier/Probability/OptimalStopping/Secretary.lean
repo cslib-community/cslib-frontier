@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Probability.OptimalStopping.Basic
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Tactic.RealLog
+import CslibFrontier.Tactic.UniformRelabel
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Algebra.BigOperators.Intervals
@@ -173,11 +175,10 @@ private theorem relRanks_insertPerm {n : ℕ} (v : Fin (n + 1)) (τ : Equiv.Perm
 private theorem uniform_map_rev_sub (n : ℕ) :
     (Cslib.Probability.PMF.uniformOfFintype (Fin (n + 1))).map (fun v => n - v.val) =
       rankLaw n := by
-  have h : (fun v : Fin (n + 1) => n - v.val) = Fin.val ∘ Fin.revPerm := by
-    funext v
-    simp only [Function.comp_apply, Fin.revPerm_apply, Fin.val_rev]
-    omega
-  rw [h, ← PMF.map_comp, Cslib.Probability.PMF.uniformOfFintype_map_equiv, rankLaw]
+  rw [rankLaw]
+  relabel_uniform Fin.revPerm with v
+  simp only [Fin.revPerm_apply, Fin.val_rev]
+  omega
 
 /-- The relative ranks of a uniformly random arrival order are independent, the rank of arrival
 `i` uniform on `{0, …, i}`. -/
@@ -193,24 +194,16 @@ theorem uniform_map_relRanks (n : ℕ) :
     simp only [List.range_zero, List.map_nil, jointLaw_nil]
     exact PMF.map_const _ _
   | succ n ih =>
-    have hbij := insertPerm_bijective n
-    let e := Equiv.ofBijective _ hbij
-    have hcomp : ∀ (v : Fin (n + 1)) (τ : Equiv.Perm (Fin n)),
-        relRanks (e (v, τ)) = relRanks τ ++ [n - v.val] := fun v τ => relRanks_insertPerm v τ
-    rw [← Cslib.Probability.PMF.uniformOfFintype_map_equiv e, PMF.map_comp,
-      ← Cslib.Probability.PMF.uniformOfFintype_prod, PMF.map_bind]
-    simp only [PMF.map_comp, Function.comp_def, hcomp]
     have hlast : jointLaw (List.map rankLaw [n]) =
         (Cslib.Probability.PMF.uniformOfFintype (Fin (n + 1))).map (fun a => [n - a.val]) := by
       rw [List.map_cons, List.map_nil, jointLaw_cons, jointLaw_nil, ← uniform_map_rev_sub,
         PMF.bind_map]
       simp only [PMF.pure_map, Function.comp_def]
       rfl
-    rw [List.range_succ, List.map_append, jointLaw_append, ← ih, PMF.bind_map, hlast]
-    simp only [Function.comp_def, PMF.map_comp]
-    simp only [← PMF.bind_pure_comp, Function.comp_def]
-    exact PMF.bind_comm _ _ (fun (a : Fin (n + 1)) (τ : Equiv.Perm (Fin n)) =>
-      PMF.pure (relRanks τ ++ [n - a.val]))
+    rw [List.range_succ, List.map_append, jointLaw_append, ← ih, hlast]
+    relabel_uniform ((Equiv.prodComm (Equiv.Perm (Fin n)) (Fin (n + 1))).trans
+      (Equiv.ofBijective _ (insertPerm_bijective n))) with p
+    exact (relRanks_insertPerm p.2 p.1).symm
 
 /-! ### Rank-based rules -/
 
@@ -613,15 +606,12 @@ private theorem log_sub_log_le_sum_Ico_one_div {a b : ℕ} (ha : 0 < a) (hab : a
 /-- `u log (1/u) ≤ 1/e` for `u = x / y`. -/
 private theorem mul_log_div_le_exp_neg_one {x y : ℝ} (hx : 0 < x) (hy : 0 < y) :
     x / y * (Real.log y - Real.log x) ≤ Real.exp (-1) := by
-  have he : 0 < Real.exp 1 := Real.exp_pos 1
-  have hz : 0 < y / (Real.exp 1 * x) := by positivity
-  have hlog := Real.log_le_sub_one_of_pos hz
-  rw [Real.log_div hy.ne' (by positivity), Real.log_mul he.ne' hx.ne', Real.log_exp] at hlog
-  rw [Real.exp_neg]
+  have hlog : Real.log (y / x) ≤ y / (Real.exp 1 * x) := by
+    real_log [Real.log_le_sub_one_of_pos (show 0 < y / (Real.exp 1 * x) by positivity)]
+  rw [← Real.log_div hy.ne' hx.ne']
   have hxy : 0 < x / y := by positivity
-  calc x / y * (Real.log y - Real.log x) ≤ x / y * (y / (Real.exp 1 * x)) := by
-        gcongr; linarith
-    _ = (Real.exp 1)⁻¹ := by field_simp
+  calc x / y * Real.log (y / x) ≤ x / y * (y / (Real.exp 1 * x)) := by gcongr
+    _ = Real.exp (-1) := by real_log
 
 theorem cutoffValue_le_exp_neg_one_add (n s : ℕ) : cutoffValue n s ≤ Real.exp (-1) + 1 / n := by
   have he := Real.exp_pos (-1)
@@ -685,11 +675,7 @@ theorem exp_neg_one_sub_le_cutoffValue_floor {n : ℕ} (hn : 1 ≤ n) :
       exact_mod_cast hsle.trans_lt this
     unfold cutoffValue
     simp only [hs.ne', ↓reduceIte]
-    have hlog : 1 ≤ Real.log n - Real.log s := by
-      rw [← Real.log_div hnr.ne' hsr.ne', Real.le_log_iff_exp_le (by positivity),
-        le_div_iff₀ hsr]
-      rw [le_div_iff₀ he0] at hsle
-      linarith
+    have hlog : 1 ≤ Real.log n - Real.log s := by real_log [hsle]
     have hsum := log_sub_log_le_sum_Ico_one_div hs hsn.le
     calc Real.exp (-1) - 1 / n = (n / Real.exp 1 - 1) / n := by
           rw [hexp]; field_simp

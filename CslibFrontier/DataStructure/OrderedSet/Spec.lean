@@ -64,7 +64,7 @@ abbrev step (s : Finset α) : (o : Op α) → Finset α × o.Result
   | .insert x => (Insert.insert x s, ())
   | .delete x => (s.erase x, ())
   | .minimum => (s, least s)
-  | .successor x => (s, least (s.filter (x < ·)))
+  | .successor x => (s, successor s x)
 
 /-- Mathematical ordered-set semantics. All operations are admissible, including empty queries. -/
 abbrev spec (α : Type) [LinearOrder α] : StateTransitionSpec :=

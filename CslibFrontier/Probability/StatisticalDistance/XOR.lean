@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Data.BitString.Parity
 public import CslibFrontier.Probability.Product
 public import Cslib.Probability.StatisticalDistance
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Positivity
@@ -93,11 +94,9 @@ theorem toReal_xorMix (p₀ p₁ : PMF α) {k : ℕ} (hk : k ≠ 0) (c : Bool) (
     positivity
   rw [xorMix, dite_eq_left hne, bind_apply_toReal, Finset.sum_div]
   refine Finset.sum_congr rfl fun b _ => ?_
-  rw [PMF.uniformOfFinset_apply, pi_apply_select]
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-  split_ifs
-  · rw [ENNReal.toReal_inv, ENNReal.toReal_natCast, card_selectors hk, inv_mul_eq_div]
-  · rw [ENNReal.toReal_zero, zero_mul, zero_div]
+  rw [PMF.uniformOfFinset_apply_toReal, pi_apply_select]
+  simp only [Finset.mem_filter, Finset.mem_univ, true_and, card_selectors hk, inv_mul_eq_div,
+    ite_mul, zero_mul, ite_div, zero_div]
 
 /-- The sign `(-1) ^ (number of true bits)` as a product over the coordinates. -/
 private theorem prod_sign {k : ℕ} (b : BitString k) :

@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Probability.Collision
 public import CslibFrontier.Probability.IID.Occurrence
-import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.RealExpect
 
 /-!
 # Split distributions
@@ -75,15 +76,9 @@ theorem split_eq_bind (p : PMF α) (c : α → ℕ) : split p c = p.bind (splitK
 theorem split_apply (p : PMF α) (c : α → ℕ) (z : Σ i, Fin (c i + 1)) :
     split p c z = p z.1 / (c z.1 + 1 : ℕ) := by
   obtain ⟨i, j⟩ := z
-  rw [split, PMF.bind_apply, tsum_eq_single i]
-  · rw [splitKernel, PMF.map_apply, tsum_eq_single j]
-    · simp [PMF.uniformOfFintype_apply, div_eq_mul_inv]
-    · exact fun j' hj' => by simp [Ne.symm hj']
-  · intro i' hi'
-    rw [splitKernel, PMF.map_apply, tsum_eq_zero_iff.mpr, mul_zero]
-    intro j'
-    simp only [ite_eq_right_iff]
-    exact fun h => absurd (congrArg Sigma.fst h).symm hi'
+  rw [split, show splitKernel c = fun i => (PMF.uniformOfFintype (Fin (c i + 1))).map (Sigma.mk i)
+      from rfl, bind_sigma_apply]
+  simp [PMF.uniformOfFintype_apply, div_eq_mul_inv]
 
 /-- The real mass of the cell `⟨i, j⟩` is `p(i) / (c i + 1)`. -/
 theorem split_apply_toReal (p : PMF α) (c : α → ℕ) (z : Σ i, Fin (c i + 1)) :
@@ -146,10 +141,8 @@ theorem sum_iid_mul_collisionProbability_split_le (μ : PMF α) (m : ℕ) :
         sum_congr rfl fun i _ => by
           rw [mul_sum, mul_sum]
           exact sum_congr rfl fun _ _ => by ring
-    _ ≤ ∑ i, (μ i).toReal * (1 / (m + 1)) := by
-        refine sum_le_sum fun i _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
+    _ ≤ 1 / (m + 1) := sum_toReal_mul_le_of_support μ fun i _ => by
         rw [le_div_iff₀ (by positivity), mul_comm]
         exact mul_sum_iid_mul_inv_occurrenceCount_le μ m i
-    _ = 1 / (m + 1) := by rw [← sum_mul, sum_toReal, one_mul]
 
 end Cslib.Probability.PMF

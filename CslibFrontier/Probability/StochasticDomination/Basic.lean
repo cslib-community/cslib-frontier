@@ -11,6 +11,7 @@ public import CslibFrontier.Probability.PMF
 public import Mathlib.MeasureTheory.Integral.Bochner.Basic
 public import Mathlib.MeasureTheory.Measure.Prod
 public import Mathlib.Probability.CDF
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.ToMeasure
 import CslibFrontier.Tactic.ENNRealToReal
@@ -590,10 +591,7 @@ theorem Ioi_le (h : StochasticallyDominates p q) (a : α) :
 private theorem compl_le_of_le {α : Type*} {p q : PMF α} {U : Set α}
     (hU : q.toOuterMeasure U ≤ p.toOuterMeasure U) :
     p.toOuterMeasure Uᶜ ≤ q.toOuterMeasure Uᶜ := by
-  have hcompl (r : PMF α) : r.toOuterMeasure Uᶜ = 1 - r.toOuterMeasure U := by
-    rw [← toOuterMeasure_add_compl_ennreal r U,
-      ENNReal.add_sub_cancel_left (toOuterMeasure_ne_top r U)]
-  rw [hcompl p, hcompl q]
+  rw [toOuterMeasure_compl, toOuterMeasure_compl]
   exact tsub_le_tsub_left hU 1
 
 /-- Lower-ray inequality `p.toOuterMeasure (Set.Iic a) ≤ q.toOuterMeasure (Set.Iic a)` on a

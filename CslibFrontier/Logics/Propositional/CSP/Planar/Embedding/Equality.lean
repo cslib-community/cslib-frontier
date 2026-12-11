@@ -48,20 +48,18 @@ private theorem foldFirstTwo_kernel (n a : ℕ) (x y : Fin (n + 2) ⊕ Fin a) :
 probe arguments internally supply cofacial corners; the first duplicate marker is removed
 before deriving the actual-body certificate with canonical distinct surviving free ports. -/
 noncomputable def GadgetWitness.equalDrop {n : ℕ} {R : Set (Fin (n + 2) → Bool)}
-    {g : PPGadget arity sem R} (w : GadgetWitness g) : GadgetWitness g.equalDrop := by
-  let f : Fin (n + 2) ⊕ Fin g.numAux → Fin (n + 1) ⊕ Fin g.numAux :=
-    Sum.map (Fin.cases 0 id) id
-  have hv : (Sum.inl (0 : Fin (n + 2)) : Fin (n + 2) ⊕ Fin g.numAux) ≠ Sum.inl 1 := by
-    simp
-  have hk : ∀ a ∈ g.body.vars ++ List.ofFn Sum.inl,
-      ∀ b ∈ g.body.vars ++ List.ofFn Sum.inl,
-        f a = f b ↔ Function.update id (Sum.inl (1 : Fin (n + 2))) (Sum.inl 0) a =
-          Function.update id (Sum.inl (1 : Fin (n + 2))) (Sum.inl 0) b := by
-    intro a _ b _
-    exact foldFirstTwo_kernel n g.numAux a b
-  let h := w.identifyFirstTwoOfFn f hv hk
+    {g : PPGadget arity sem R} (w : GadgetWitness g) : GadgetWitness g.equalDrop :=
+  let f : Fin (n + 2) ⊕ Fin g.numAux → Fin (n + 1) ⊕ Fin g.numAux := Sum.map (Fin.cases 0 id) id
+  let h := w.identifyFirstTwoOfFn f
+    (show (Sum.inl (0 : Fin (n + 2)) : Fin (n + 2) ⊕ Fin g.numAux) ≠ Sum.inl 1 by simp)
+    (fun a _ b _ => foldFirstTwo_kernel n g.numAux a b)
     (List.nodup_ofFn.mpr Sum.inl_injective)
-  exact h
+  ⟨h.certificate, by
+    have hp : (List.ofFn fun i : Fin (n + 1) => f (Sum.inl i.succ)) = List.ofFn Sum.inl := by
+      simp [f]
+    change verify (g.body.relabel f) (List.ofFn Sum.inl) h.certificate = true
+    rw [← hp]
+    exact h.accepted⟩
 
 /-- The supplied adjacent-equality witness uses exactly the explicit outgoing swap and
 bounded prefix restriction on the original raw table. No rotation search or embedding provider

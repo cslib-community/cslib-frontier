@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.BooleanAnalysis.CoveringProduct
 public import Mathlib.Data.List.Sublists
-import Mathlib.Algebra.BigOperators.Intervals
+import CslibFrontier.Foundations.Data.List.Finset
 
 /-!
 # Trimmed Yates passes and selected entries of the subset convolution
@@ -133,10 +133,8 @@ theorem length_layers (L : List ι) (lo hi : ℕ) :
     (layers L lo hi).length = ∑ j ∈ Icc lo hi, L.length.choose j := by
   rw [layers, List.length_flatMap]
   simp only [List.length_map, List.length_sublistsLen]
-  rw [← List.sum_toFinset _ List.nodup_range']
-  congr 1
-  ext j
-  simp only [List.mem_toFinset, List.mem_range'_1, mem_Icc]
+  refine List.Nodup.sum_map_eq_sum_of_mem_iff List.nodup_range' fun j => ?_
+  simp only [List.mem_range'_1, mem_Icc]
   omega
 
 end Layers

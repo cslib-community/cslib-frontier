@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration
 public import Mathlib.Analysis.Real.Sqrt
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.Order.Floor.Ring
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
@@ -162,14 +163,11 @@ theorem fixed_power_half_exponent {n : ℕ} (c : Circuit signature n n) (T : ℕ
   have hLN : L ≤ 2 ^ n := Nat.pow_le_pow_right (by decide) (Nat.div_le_self _ _)
   obtain ⟨out, hout, hs⟩ := fixed_power n c T L hL hLN
   have hdiv : 2 ^ n / L = 2 ^ (n - n / 2) := Nat.pow_div (Nat.div_le_self _ _) (by decide)
-  have hlow : L ≤ 2 ^ ((n + 1) / 2) := Nat.pow_le_pow_right (by decide) (by omega)
-  have hupp : 2 ^ (n - n / 2) ≤ 2 ^ ((n + 1) / 2) := Nat.pow_le_pow_right (by decide) (by omega)
-  have hone : 1 ≤ 2 ^ ((n + 1) / 2) := Nat.one_le_two_pow
   have hp : powerBudget n c.size (2 ^ n) L ≤ 3 * (c.size + (n + 1) ^ 3) * 2 ^ ((n + 1) / 2) := by
     unfold powerBudget; rw [hdiv]
-    refine (Nat.add_le_add (Nat.mul_le_mul_right c.size (by omega : L ≤ 3 * 2 ^ ((n + 1) / 2)))
+    refine (Nat.add_le_add (Nat.mul_le_mul_right c.size (by nat_log : L ≤ 3 * 2 ^ ((n + 1) / 2)))
       (Nat.mul_le_mul_left ((n + 1) ^ 3)
-        (by omega : L + 2 ^ (n - n / 2) + 1 ≤ 3 * 2 ^ ((n + 1) / 2)))).trans_eq (by ring)
+        (by nat_log : L + 2 ^ (n - n / 2) + 1 ≤ 3 * 2 ^ ((n + 1) / 2)))).trans_eq (by ring)
   refine ⟨out, hout, hs.trans ((Nat.mul_le_mul_left 40000 hp).trans_eq (by ring))⟩
 
 /-- Transition circuits of size `K * (n + 1) ^ d` give fixed powers of size
@@ -180,10 +178,8 @@ theorem fixed_power_polynomial {n : ℕ} (c : Circuit signature n n) (K d T : �
       out.Computes interpretation (c.eval interpretation)^[T] ∧
       out.size ≤ 120000 * (K + 1) * (n + 1) ^ max d 3 * 2 ^ ((n + 1) / 2) := by
   obtain ⟨out, hout, ho⟩ := fixed_power_half_exponent c T
-  have hd : (n + 1) ^ d ≤ (n + 1) ^ max d 3 :=
-    Nat.pow_le_pow_right (by omega) (le_max_left _ _)
-  have h3 : (n + 1) ^ 3 ≤ (n + 1) ^ max d 3 :=
-    Nat.pow_le_pow_right (by omega) (le_max_right _ _)
+  have hd : (n + 1) ^ d ≤ (n + 1) ^ max d 3 := by nat_log
+  have h3 : (n + 1) ^ 3 ≤ (n + 1) ^ max d 3 := by nat_log
   have hc : c.size + (n + 1) ^ 3 ≤ (K + 1) * (n + 1) ^ max d 3 := by
     rw [add_mul, one_mul]; exact Nat.add_le_add (hs.trans (Nat.mul_le_mul_left K hd)) h3
   refine ⟨out, hout, ho.trans ?_⟩

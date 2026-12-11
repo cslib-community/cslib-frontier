@@ -61,7 +61,7 @@ at the number of vertices (`FastContraction.rowCap`) and the exponents at the no
 since the number of rows and the exponents are stored in binary but the child lists one word per
 row and stores the exponents in unary. -/
 @[expose] def nativeMk (x : Call T) (c : State) : ℕ × DescribedNetwork (VertexDesc T) :=
-  let (j, i, β, g) := c
+  let ⟨j, i, β, g⟩ := c
   (childRows (rowCap x) (level x ((nodes x).getD j 0)) x.net (packing x) g,
     nativeChild x.fl (slots x) (level x ((nodes x).getD j 0)) (nodePrec x j)
       (node (slots x) ((nodes x).getD j 0)) ((points x).getD i []) (rowCap x) x.net
@@ -82,7 +82,7 @@ theorem map_min_of_mem_budgetTuples {ws : List ℕ} (hw : ∀ w ∈ ws, 0 < w) {
 
 /-- **The children of an active call** are the states of a node, a point, a tuple of weight below
 the node's precision and a group. -/
-theorem mem_children {j i g : ℕ} {β : List ℕ} : (j, i, β, g) ∈ children x ↔
+theorem mem_children {j i g : ℕ} {β : List ℕ} : ⟨j, i, β, g⟩ ∈ children x ↔
     j < (nodes x).length ∧ i < numPoints x ∧
       β ∈ BudgetTuples.budgetTuples (weights x j) (nodePrec x j) ∧ g < 64 := by
   simp [children, cursorList, nodeBlock, pointBlock, groupBlock]
@@ -90,8 +90,8 @@ theorem mem_children {j i g : ℕ} {β : List ℕ} : (j, i, β, g) ∈ children 
 /-- **The caps of `nativeMk` are inactive** at a well-formed active call and a state of its cursor:
 the builder is the native child of the rows and the exponents of the state. -/
 theorem nativeMk_eq (hx : WF x) (ha : active x = true) {j i g : ℕ} {β : List ℕ}
-    (hc : (j, i, β, g) ∈ children x) :
-    nativeMk x (j, i, β, g) =
+    (hc : ⟨j, i, β, g⟩ ∈ children x) :
+    nativeMk x ⟨j, i, β, g⟩ =
       (childRows x.rows (level x ((nodes x).getD j 0)) x.net
         (nativeParentPacking x.rows (slots x) x.net) g,
       nativeChild x.fl (slots x) (level x ((nodes x).getD j 0)) (nodePrec x j)
@@ -169,7 +169,7 @@ theorem stepCorrect_nativeMk (ev : T → List Bool → List ℕ) :
     refine congrArg List.prod (List.map_congr_left fun g hg => ?_)
     have hβ' : β ∈ BudgetTuples.budgetTuples (weights x j) (nodePrec x j) := by
       rw [hw, hprec]; exact hβ
-    have hmem : (j, i, β, g) ∈ children x :=
+    have hmem : ⟨j, i, β, g⟩ ∈ children x :=
       mem_children.mpr ⟨hj, by omega, hβ', List.mem_range.mp hg⟩
     have h := hvals _ hmem
     rw [nativeMk_eq ⟨hirr, hD⟩ ha hmem] at h
@@ -182,7 +182,7 @@ theorem mem_nodes {k : ℕ} : k ∈ nodes x ↔
   simp [nodes]
 
 /-- A child of the cursor lies at a node, a point and a group in range. -/
-theorem lt_of_mem_children {j i g : ℕ} {β : List ℕ} (hc : (j, i, β, g) ∈ children x) :
+theorem lt_of_mem_children {j i g : ℕ} {β : List ℕ} (hc : ⟨j, i, β, g⟩ ∈ children x) :
     j < (nodes x).length ∧ i < numPoints x ∧ g < 64 :=
   let ⟨hj, hi, _, hg⟩ := mem_children.mp hc
   ⟨hj, hi, hg⟩

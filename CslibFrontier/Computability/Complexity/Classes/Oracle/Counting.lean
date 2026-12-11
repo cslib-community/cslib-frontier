@@ -12,11 +12,8 @@ public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import CslibFrontier.Computability.Complexity.Classes.SharpP
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Nat.Bitwise
 
 /-!
@@ -106,17 +103,10 @@ theorem bitGraph_mem_P {encβ : β ↪ List Bool} {g : β → ℕ} (D : Decoder 
     (hg : ComputableInPolyTime g encβ encNat) : bitGraph encβ g ∈ P encBits := by
   classical
   let D' := D.pair Decoder.nat
-  have hdec : ComputableInPolyTime D'.decode encBits (encProd encβ encNat) :=
-    D'.computableInPolyTime
-  have hval : ComputableInPolyTime (fun w => g (D'.decode w).1) encBits encNat :=
-    hg.comp hdec.fst'
-  have hidx : ComputableInPolyTime (fun w => min (g (D'.decode w).1).size (D'.decode w).2)
-      encBits encUnary :=
-    ComputableInPolyTime.binary_min_unary' (ComputableInPolyTime.binary_size.comp hval) hdec.snd'
-  have hbit := ComputableInPolyTime.binary_testBit hval hidx
+  have hdec := D'.computableInPolyTime
   refine ⟨fun w => decide (encProd encβ encNat (D'.decode w) = w) &&
     (g (D'.decode w).1).testBit (min (g (D'.decode w).1).size (D'.decode w).2),
-    (hdec.encoding_comp.decide_eq' .id').bool_and' hbit, fun w => ?_⟩
+    (hdec.encoding_comp.decide_eq' .id').bool_and' (by polytime), fun w => ?_⟩
   have hmin (n i : ℕ) : n.testBit (min n.size i) = n.testBit i := by
     rcases le_total i n.size with h | h
     · rw [min_eq_right h]
@@ -166,9 +156,7 @@ theorem mem_PWithSharpPOracle_of_testBit {f : α → ℕ} (hf : f ∈ SharpP enc
   have hq : ComputableInPolyTime (fun a => encProd enc encNat (a, p.eval (enc a).length))
       enc encBits :=
     ComputableInPolyTime.encoding_comp (f := fun a => (a, p.eval (enc a).length))
-      (ComputableInPolyTime.id'.prod
-        (ComputableInPolyTime.unary_to_binary.comp (f := fun n : ℕ => n)
-          (g := fun a => p.eval (enc a).length) (by fun_prop)))
+      (ComputableInPolyTime.id'.prod (ComputableInPolyTime.unary_to_binary.comp (by polytime)))
   exact ⟨α, enc, f, hf, .of_query hq fun A hA a =>
     (h a).trans ((hA a (p.eval (enc a).length)).symm.trans decide_eq_true_iff.symm)⟩
 

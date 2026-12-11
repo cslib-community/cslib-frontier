@@ -20,22 +20,24 @@ import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.SigmaProtocol.FiatShamir
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.ZMod.NatCast
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Repeat
 import CslibFrontier.Probability.IID
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
-# Security of Abe–Okamoto partially blind signatures over prime-order groups
+# Partial blindness and static-info EUF-CMA for Abe–Okamoto Schnorr-OR signatures
 
 This module establishes interactive signer witness indistinguishability, interactive two-session
-partial blindness, computational ROM static-info EUF-CMA security under `DiscreteLog`, and two
-sharp boundary refutations for the Abe–Okamoto CRYPTO 2000 partially blind Schnorr-OR signature
-scheme over a `PrimeOrderGroupFamily`.
+partial blindness, an unblinded static-info ROM EUF-CMA step under `DiscreteLog` for the fixed-tag
+scheme `pbsStaticInfoNativeROMScheme` (not interactive blind-signature one-more unforgeability;
+`#5293`), and two sharp boundary refutations for the Abe–Okamoto CRYPTO 2000 partially blind
+Schnorr-OR signature construction over a `PrimeOrderGroupFamily`.
 
 1. **Interactive signer witness indistinguishability (`pbsWitnessIndistIdealGame_eq`,
    `advantage_pbsWitnessIndistWordGame_le`)**: against any randomized adaptive distinguisher that
@@ -48,14 +50,15 @@ scheme over a `PrimeOrderGroupFamily`.
    malicious word signer `PbsWordBlindSigner` (without requiring `ViewValid` from the signer or
    any efficiency bound on the signer or distinguisher), swapping `(m₀, m₁)` induces advantage `0`
    in the ideal blinding model and at most `16 / 2 ^ n` with `pbsSampleBlindingCoins`.
-3. **Static-info ROM EUF-CMA under `DiscreteLog` (`pbsForkingAdversary`,
-   `DiscreteLog.eufCma_pbsStaticInfoNativeROMScheme`)**: flipping an independent coin to embed the
-   discrete-logarithm challenge `u` into either `pk` or `z`, every native oracle-PPT forger
-   against `pbsStaticInfoNativeROMScheme` yields a strict-PPT solver `pbsForkingAdversary` losing
-   a factor of `2` in `oneWayGame` extraction probability.
-   **Scope:** this theorem covers unblinded static-info ROM EUF-CMA; concurrent poly-many
-   interactive OMUF is strictly stronger and is broken under plain `DiscreteLog`
-   by ROS attacks.
+3. **Unblinded static-info ROM EUF-CMA step under `DiscreteLog` (`pbsForkingAdversary`,
+   `DiscreteLog.eufCma_pbsStaticInfoNativeROMScheme`)**: an intermediate unforgeability step for
+   the unblinded fixed-tag signature scheme `pbsStaticInfoNativeROMScheme`—not interactive
+   blind-signature one-more unforgeability (OMUF, left open under `#5293`; concurrent poly-many
+   interactive OMUF is strictly stronger and broken under plain `DiscreteLog` by ROS attacks).
+   Flipping an independent coin to embed the discrete-logarithm challenge `u` into either `pk`
+   or `z`, every native oracle-PPT forger against `pbsStaticInfoNativeROMScheme` yields a
+   strict-PPT solver `pbsForkingAdversary` losing a factor of `2` in `oneWayGame` extraction
+   probability.
 4. **Boundary refutations (`not_partialBlindness_diffTag`,
    `not_eufCma_pbsStaticInfo_const_group`)**: distinct session tags `(z₀ ≠ z₁)` allow distinguishing
    advantage `1`, and fixing a constant group description `d₀` refutes `ROMSignature.EUFCMA`.
@@ -80,7 +83,8 @@ scheme over a `PrimeOrderGroupFamily`.
   `≤ 16 / 2 ^ n` word advantage, and negligible interactive two-session partial blindness.
 * `isPPTOn_pbsForkingAdversary`, `succProbability_eufCmaGame_pbsWordROMScheme_sampled_le`,
   `DiscreteLog.eufCma_pbsStaticInfoNativeROMScheme`: uniform strict-PPT forking reduction and
-  static-info ROM EUF-CMA security of `pbsStaticInfoNativeROMScheme` under `DiscreteLog`.
+  unblinded static-info ROM EUF-CMA step for `pbsStaticInfoNativeROMScheme` under `DiscreteLog`
+  (not interactive OMUF; `#5293`).
 * `not_partialBlindness_diffTag`, `not_eufCma_pbsStaticInfo_const_group`: boundary refutations for
   distinct session tags and fixed constant group descriptions.
 
@@ -177,21 +181,16 @@ private theorem signerMode0Ideal_factor (d : F.Desc) {pk z : F.Carrier d}
       invFun := fun ⟨⟨u, b⟩, dv⟩ => (u, b - dv * α, dv)
       left_inv := fun ⟨u, s, dv⟩ => by simp
       right_inv := fun ⟨⟨u, b⟩, dv⟩ => by simp }
-  unfold pbsWitnessIndistIdealGame
-  simp only [Bool.false_eq_true, ite_false, PMF.monad_bind_eq_bind]
-  rw [← PMF.uniformOfFintype_map_equiv e.symm, PMF.bind_map, ← PMF.uniformOfFintype_prod,
-    PMF.bind_bind]
-  refine congrArg _ (funext fun ab => ?_)
-  rw [PMF.bind_map]
-  have hcm : ∀ dv, (signerMode0IdealPair F d sk z (e.symm (ab, dv))).1 =
-      ⟨ab.1 • F.generator d, ab.2 • F.generator d⟩ := fun dv => by
-    simp only [signerMode0IdealPair, signerCommit, e, Equiv.coe_fn_symm_mk]
-    ext
-    · simp
-    · simp only [← hα]; module
-  simp only [Function.comp_def, hcm]
-  rw [PMF.bind_comm]
-  simp only [signerMode0IdealPair, signerRespond, e, Equiv.coe_fn_symm_mk]
+  simp only [pbsWitnessIndistIdealGame, Bool.false_eq_true, ite_false]
+  conv_rhs =>
+    enter [2, ab]
+    rw [PMF.bind_comm]
+  relabel_uniform e.symm with p
+  simp only [signerMode0IdealPair, signerCommit, signerRespond, e, Equiv.coe_fn_symm_mk]
+  congr 2
+  ext
+  · simp
+  · simp only [← hα]; module
 
 private theorem signerMode1Ideal_factor (d : F.Desc) {pk z : F.Carrier d}
     {sk α : ZMod (F.order d)} (hsk : sk • F.generator d = pk)
@@ -208,24 +207,21 @@ private theorem signerMode1Ideal_factor (d : F.Desc) {pk z : F.Carrier d}
       invFun := fun ⟨⟨a, b⟩, c₁⟩ => (a - c₁ * sk, c₁, b)
       left_inv := fun ⟨u₁, c₁, dv₁⟩ => by simp
       right_inv := fun ⟨⟨a, b⟩, c₁⟩ => by simp }
-  unfold pbsWitnessIndistIdealGame
-  simp only [ite_true, PMF.monad_bind_eq_bind]
-  rw [← PMF.uniformOfFintype_map_equiv e.symm, PMF.bind_map, ← PMF.uniformOfFintype_prod,
-    PMF.bind_bind]
-  refine congrArg _ (funext fun ab => ?_)
-  rw [PMF.bind_map]
-  have hcm : ∀ c₁, (signerMode1IdealPair F d pk α (e.symm (ab, c₁))).1 =
-      ⟨ab.1 • F.generator d, ab.2 • F.generator d⟩ := fun c₁ => by
+  simp only [pbsWitnessIndistIdealGame, ite_true]
+  trans (PMF.uniformOfFintype (ZMod (F.order d) × ZMod (F.order d))).bind fun ab =>
+      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun c₁ =>
+        (D₁ ⟨ab.1 • F.generator d, ab.2 • F.generator d⟩).bind fun q =>
+          D₂ q.2 ⟨ab.1 - c₁ * sk, c₁, ab.2 - (q.1 - c₁) * α, q.1 - c₁⟩
+  · relabel_uniform e.symm with p
     simp only [signerMode1IdealPair, e, Equiv.coe_fn_symm_mk]
+    congr 2
     ext
     · simp only [← hsk]; module
     · simp
-  simp only [Function.comp_def, hcm]
-  rw [PMF.bind_comm]
-  simp only [signerMode1IdealPair, e, Equiv.coe_fn_symm_mk]
-  refine congrArg _ (funext fun q => ?_)
-  conv_lhs => rw [← PMF.uniformOfFintype_map_equiv (Equiv.subLeft q.1), PMF.bind_map]
-  simp only [Function.comp_def, Equiv.subLeft_apply, sub_sub_cancel]
+  · refine congrArg _ (funext fun ab => ?_)
+    pmf_swap with q
+    relabel_uniform (fun c₁ => q.1 - c₁) with c₁
+    simp only [sub_sub_cancel]
 
 /-- **Ideal adaptive interactive signer witness indistinguishability**: Mode `0` (`sk • g = pk`)
 and Mode `1` (`α • g = z`) give the exact same `Game` for every adaptive `(D₁, D₂)`. -/
@@ -1002,7 +998,7 @@ theorem negligible_pbsTwoSessionWordGame (d : ℕ → F.Desc)
 
 end PartialBlindness
 
-/-! ### Part 2: Static-info ROM EUF-CMA under DiscreteLog -/
+/-! ### Part 2: Unblinded static-info ROM EUF-CMA step under DiscreteLog -/
 
 section ForgingAdversary
 
@@ -1161,16 +1157,9 @@ private theorem eval_replicate_pbsSampledTranscript (n : ℕ) (d : F.Desc) {m : 
 private theorem eval_sampleList_one_eq_bool :
     (ProbComp.eval (BitString.sampleList 1)).map (fun w => w == [true]) =
       PMF.uniformOfFintype Bool := by
-  let e : BitString 1 ≃ Bool :=
-    { toFun := fun f => f 0
-      invFun := fun b _ => b
-      left_inv := fun f => funext fun i => by fin_cases i; rfl
-      right_inv := fun _ => rfl }
-  rw [BitString.eval_sampleList 1, BitString.uniformList, PMF.map_comp,
-    ← PMF.uniformOfFintype_map_equiv e]
-  refine congrArg (fun f => PMF.map f _) (funext fun b => ?_)
-  have h : b 0 = true ∨ b 0 = false := Bool.eq_false_or_eq_true _
-  rcases h with hb | hb <;> simp [List.ofFn_succ, e, hb]
+  rw [BitString.eval_sampleList 1, BitString.uniformList]
+  relabel_uniform (Equiv.funUnique (Fin 1) Bool) with b
+  cases hb : b 0 <;> simp [List.ofFn_succ, hb]
 
 private noncomputable def pbsBranchExtract (d : F.Desc) {m : ℕ} (_ : 2 ^ m ≤ F.order d)
     (coin : Bool) (_ : F.Carrier d × F.Carrier d) (_ : F.Carrier d × CommitPair (F.Carrier d))
@@ -1476,22 +1465,22 @@ private theorem pbsIdealAdversaryGame_eq {k : ℕ} {Control : Type}
               fun g => decide (g = .inl x) := by
     intro coin; cases coin
     · simp only [Bool.false_eq_true, ↓reduceIte]
-      refine congrArg _ (funext fun x => congrArg _ (funext fun α => ?_))
+      pmf_swap with x α
       have hmap := map_eval_pbsForkPairFromKey machine c e keyC keyD width n d hm
         (x • F.generator d, α • F.generator d) false
       simp only [Bool.false_eq_true, ↓reduceIte] at hmap
       rw [← hmap, PMF.map_comp]
       simp [Function.comp_def]
     · simp only [↓reduceIte]
-      rw [PMF.bind_comm]
-      refine congrArg _ (funext fun x => congrArg _ (funext fun α => ?_))
+      pmf_hoist (occ := 2) (PMF.uniformOfFintype (ZMod (F.order d)))
+      pmf_swap with x α
       have hmap := map_eval_pbsForkPairFromKey machine c e keyC keyD width n d hm
         (x • F.generator d, α • F.generator d) true
       simp only [↓reduceIte] at hmap
       rw [← hmap, PMF.map_comp]
       simp [Function.comp_def]
-  simp only [pbsIdealAdversaryGame, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-  rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod (F.order d))) (PMF.uniformOfFintype Bool)]
+  simp only [pbsIdealAdversaryGame, pmf_norm]
+  pmf_hoist (PMF.uniformOfFintype Bool)
   rw [PMF.bind_apply]
   simp only [PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat, tsum_bool,
     Bool.false_eq_true, ↓reduceIte]
@@ -1652,13 +1641,17 @@ theorem succProbability_eufCmaGame_pbsWordROMScheme_sampled_le (n : ℕ) (d : F.
     NNReal.coe_pow, NNReal.coe_natCast, NNReal.coe_ofNat, ← div_eq_mul_inv,
     Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat] using h
 
-/-- **Abe–Okamoto static-info signatures are EUF-CMA secure in the random-oracle model under
-the discrete-logarithm assumption** (Abe–Okamoto CRYPTO 2000; [BonehShoup2023], Section 19.6;
-[BellareNeven2006], Lemma 1).
+/-- Unblinded static-info `ROMSignature.EUFCMA` step for the fixed-tag signature scheme
+`pbsStaticInfoNativeROMScheme` under `F.DiscreteLog`, not interactive blind-signature one-more
+unforgeability (OMUF; left open under `#5293`).
 
-**Scope:** this proves `ROMSignature.EUFCMA` for static-info unblinded signing on a shared public
-tag `z` (`pbsStaticInfoNativeROMScheme`), not concurrent poly-many interactive OMUF (which is
-strictly stronger and insecure under plain `DiscreteLog` due to ROS attacks). -/
+Proved as an intermediate step after Abe–Okamoto (CRYPTO 2000), [BonehShoup2023], Section 19.6,
+and [BellareNeven2006], Lemma 1: flipping a coin to embed the discrete-logarithm challenge into
+either `pk` or the shared public tag `z` reduces any native oracle-PPT EUF-CMA forger on
+`pbsStaticInfoNativeROMScheme` to the strict-PPT solver `pbsForkingAdversary`. Unlike interactive
+OMUF in Abe–Okamoto (CRYPTO 2000) (whose concurrent poly-many variant is strictly stronger and
+broken under plain `DiscreteLog` by ROS attacks), signing queries here are unblinded on a single
+static tag `z`. -/
 theorem DiscreteLog.eufCma_pbsStaticInfoNativeROMScheme {description : ℕ → F.Desc}
     (hDL : F.DiscreteLog fun n => PMF.pure (description n))
     (hdescription : PolynomiallyBounded fun n => (F.encDesc (description n)).length)

@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.NumberTheory.Primality.Witness
 public import Mathlib.Data.Nat.Factorization.Basic
 public import Mathlib.Data.Nat.Totient
 import CslibFrontier.Foundations.Algebra.Group.IteratedPowEqOne
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import Mathlib.FieldTheory.Finite.Basic
 
 /-!
@@ -138,23 +139,19 @@ theorem exists_pow_eq_neg_one_forall_isStrongLiar {n : ℕ} (hodd : Odd n) (h1 :
   obtain ⟨hs0, hneg1⟩ := neg_one_pow_ordCompl hodd h1
   set s := (n - 1).factorization 2 with hs
   set t := ordCompl[2] (n - 1) with ht
-  let S := (Finset.range s).filter fun i => ∃ b : (ZMod n)ˣ, b ^ (2 ^ i * t) = -1
-  have h0S : 0 ∈ S :=
-    Finset.mem_filter.2 ⟨Finset.mem_range.2 hs0, -1, Units.ext (by
-      simpa [pow_zero, one_mul] using hneg1)⟩
-  set j := S.max' ⟨0, h0S⟩
-  have hjS : j ∈ S := S.max'_mem _
-  obtain ⟨hjs, b, hb⟩ : j < s ∧ ∃ b : (ZMod n)ˣ, b ^ (2 ^ j * t) = -1 := by
-    simpa [S] using hjS
+  obtain ⟨j, -, hj_le, ⟨b, hb⟩, hj_max⟩ := Nat.exists_greatest_between
+    (P := fun i => ∃ b : (ZMod n)ˣ, b ^ (2 ^ i * t) = -1) (Nat.zero_le (s - 1))
+    ⟨-1, Units.ext (by simpa [pow_zero, one_mul] using hneg1)⟩
   refine ⟨2 ^ j * t, ?_, ⟨b, hb⟩, fun a ha => ?_⟩
   · rw [← mul_assoc, ← pow_succ', ← hst]
-    exact Nat.mul_dvd_mul_right (Nat.pow_dvd_pow 2 hjs) t
+    exact Nat.mul_dvd_mul_right (Nat.pow_dvd_pow 2 (by omega)) t
   · rcases ha with ha | ⟨i, his, hi⟩
     · left
       have : a ^ t = 1 := Units.ext (by simpa using ha)
       rw [mul_comm, pow_mul, this, one_pow]
     · have hi' : a ^ (2 ^ i * t) = -1 := Units.ext (by simpa using hi)
-      have hij : i ≤ j := S.le_max' i (Finset.mem_filter.2 ⟨Finset.mem_range.2 his, a, hi'⟩)
+      have hij : i ≤ j :=
+        Nat.not_lt.mp fun hlt => hj_max i hlt (Nat.le_sub_one_of_lt his) ⟨a, hi'⟩
       rcases hij.lt_or_eq with hlt | rfl
       · left
         obtain ⟨d, hd⟩ : ∃ d, j = i + 1 + d := ⟨j - (i + 1), by omega⟩

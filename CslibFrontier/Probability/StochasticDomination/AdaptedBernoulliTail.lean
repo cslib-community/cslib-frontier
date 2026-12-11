@@ -16,10 +16,7 @@ import CslibFrontier.Probability.PMF.Markov
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.StochasticDomination.SequentialUpper
 import CslibFrontier.Probability.StochasticDomination.BernoulliAzuma
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Multiplicative Lower-Tail Inequality for Adapted Bernoulli Counts
@@ -79,12 +76,7 @@ theorem bernoulli_seqCount_lower_tail {α : Type*} [Finite α]
         ∏ _t ∈ Finset.range N, (1 + p * (Real.exp (-lam) - 1)) ≤
           Real.exp (μ * (Real.exp (-lam) - 1)) := by
       rw [Finset.prod_const, Finset.card_range]
-      calc (1 + p * (Real.exp (-lam) - 1)) ^ N
-          ≤ (Real.exp (p * (Real.exp (-lam) - 1))) ^ N :=
-            pow_le_pow_left₀ hbase_nn
-              (by linarith [Real.add_one_le_exp (p * (Real.exp (-lam) - 1))]) N
-        _ = Real.exp (μ * (Real.exp (-lam) - 1)) := by
-            rw [← Real.exp_natCast_mul]; dsimp only [μ]; ring_nf
+      exact (Real.one_add_pow_le_exp hbase_nn N).trans_eq (by dsimp only [μ]; ring_nf)
     have hts := _root_.Cslib.Probability.seqProcess_exp_seqCount_le step E (fun _ => p) N (-lam)
       (fun _ _ => hbase_nn)
       (fun t ht h hh => mul_le_mul_of_nonpos_right (hcond t ht h hh) hexp_lt)
@@ -106,20 +98,13 @@ theorem bernoulli_seqCount_lower_tail {α : Type*} [Finite α]
       (Nat.cast_nonneg _)))
     (Real.exp_pos (-lam * (μ - Δ)))
   rw [← hset, tsum_fintype] at hmarkov
-  have hbound : ((seqProcess step N).toOuterMeasure {h | (seqCount E N h : ℝ) ≤ μ - Δ}).toReal ≤
-      Real.exp (μ * (Real.exp (-lam) - 1) - (-lam * (μ - Δ))) := by
-    rw [Real.exp_sub]
-    exact hmarkov.trans (div_le_div_of_nonneg_right hmgf (Real.exp_pos _).le)
-  refine hbound.trans (Real.exp_le_exp.mpr ?_)
-  have hexp_quad : Real.exp (-lam) ≤ 1 - lam + lam ^ 2 / 2 :=
-    Real.exp_neg_le_one_sub_add_sq_div_two hlam0.le
-  have hstep : μ * (Real.exp (-lam) - 1) - (-lam * (μ - Δ)) ≤
-      μ * (-lam + lam ^ 2 / 2) + lam * (μ - Δ) := by
+  refine hmarkov.trans ((div_le_div_of_nonneg_right hmgf (Real.exp_pos _).le).trans ?_)
+  have hq : μ * (Real.exp (-lam) - 1) ≤ -Δ + Δ ^ 2 / (2 * μ) := by
+    have _ := hΔμ
+    have := Real.exp_neg_le_one_sub_add_sq_div_two hlam0.le
+    dsimp only [lam] at this ⊢
+    field_simp at this ⊢
     nlinarith
-  refine hstep.trans_eq ?_
-  have hΔeq : Δ = μ * lam := (mul_div_cancel₀ Δ hμ.ne').symm
-  rw [hΔeq]
-  field_simp [hμ.ne']
-  ring
+  real_log [Real.exp_le_exp.mpr hq, lam]
 
 end Cslib.Probability

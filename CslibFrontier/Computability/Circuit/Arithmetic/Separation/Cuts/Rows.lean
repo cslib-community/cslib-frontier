@@ -10,10 +10,10 @@ module
 public import CslibFrontier.Foundations.Data.List.StairRefinement
 public import Mathlib.Data.Fintype.Basic
 public import Mathlib.Data.Fintype.Sigma
-public import Mathlib.Tactic.DeriveFintype
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.Fintype.Prod
 import Mathlib.Order.Fin.Basic
+import Mathlib.Tactic.DeriveFintype
 
 /-!
 # Row data of a staircase

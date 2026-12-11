@@ -16,7 +16,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OnW
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.MultiPass
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.CopyWord
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -57,13 +58,10 @@ private theorem taggedSlot_eq (w : ℕ) (v : Option ℕ) :
   simp only [taggedSlot, tagCells, List.ofFn_eq_map, List.flatMap_map]
   rw [← List.map_coe_finRange_eq_range, List.flatMap_map]
 
+@[local fun_prop]
 private theorem taggedSlot_polyTime : ComputableInPolyTime taggedSlot eSlotRequest encBits := by
-  have hw := range.comp (fst encUnary eSym)
-  have hv : ComputableInPolyTime (fun v => eSym v) eSym encBits := of_eq fun _ => rfl
-  have hword := (hv.comp (snd encUnary eSym)).comp (fst eSlotRequest encUnary)
-  have hindex := snd eSlotRequest encUnary
-  have hpeek : ComputableInPolyTime peekWord (encSilentOption encBool) encBits := of_finite _
-  exact flatMapToBitsWithInput hw (hpeek.comp (bitsGetElem? hword hindex))
+  unfold taggedSlot
+  exact flatMapToBitsWithInput (by polytime) (by polytime)
 
 private abbrev eEntryArgs : Option ℕ × TapeAct ↪ List Bool := encProd eSym eTA
 private abbrev eEntryRequest : ℕ × Option ℕ × TapeAct ↪ List Bool := encProd encUnary eEntryArgs
@@ -78,22 +76,13 @@ private theorem taggedEntry_eq (w : ℕ) (v : Option ℕ) (a : TapeAct) :
   cases a
   simp [taggedEntry, taggedSlot_eq, entryCells, tagCells, List.append_assoc]
 
+@[local fun_prop]
 private theorem taggedEntry_polyTime :
     ComputableInPolyTime (fun r : ℕ × (Option ℕ × TapeAct) => taggedEntry r.1 r.2)
       eEntryRequest encBits := by
-  let width := fst encUnary eEntryArgs
-  let fields := snd encUnary eEntryArgs
-  have hreport := (fst eSym eTA).comp fields
-  have haction := (snd eSym eTA).comp fields
-  have hwrite := (fst (encSilentOption eSym) encSign).comp haction
-  have hdir := (snd (encSilentOption eSym) encSign).comp haction
-  have hflag : ComputableInPolyTime (fun b => peekWord (some b)) encBool encBits := of_finite _
-  have hmove : ComputableInPolyTime (fun d => peekWord ((encSign d).head?)) encSign encBits :=
+  have _ : ComputableInPolyTime (fun d => peekWord ((encSign d).head?)) encSign encBits :=
     of_finite _
-  have hread := taggedSlot_polyTime.comp (width.prod hreport)
-  have hvalue := taggedSlot_polyTime.comp (width.prod (optionGetDWithInput hwrite (const none)))
-  exact bitsAppend (bitsAppend (bitsAppend (hflag.comp (optionIsSome hwrite)) (hmove.comp hdir))
-    hread) hvalue
+  polytime [taggedEntry]
 
 /-- Encode the matched read and action fields of a row in tape order. A controller checks
 that both lists have the expected arity before storing the result. -/
@@ -103,13 +92,10 @@ public def taggedRowWord (r : RowRequest) : List Bool :=
 /-- The encoder is polynomial in the local request size, independent of the number of earlier
 rows or the length of the simulated input. -/
 public theorem taggedRowWord_polyTime : ComputableInPolyTime taggedRowWord eRowRequest encBits := by
-  have hactions := optionElimWithInput (body := fun (_ : RowRequest) a => a.workTapes)
-    eRowRequest_response_deg.computableInPolyTime (const [])
-    (eAct_workTapes_deg.computableInPolyTime.comp (snd eRowRequest eAct))
-  have hentries := (zip eSym eTA).comp (eRowRequest_reads_deg.computableInPolyTime.prod hactions)
-  have hwidth := eRowRequest_width_deg.computableInPolyTime.comp (fst eRowRequest eEntryArgs)
-  exact flatMapToBitsWithInput hentries
-    (taggedEntry_polyTime.comp (hwidth.prod (snd eRowRequest eEntryArgs)))
+  have hentries : ComputableInPolyTime
+      (fun r : RowRequest => r.reads.zip (r.response.elim [] Act.workTapes))
+      eRowRequest (encList eEntryArgs) := by polytime
+  exact flatMapToBitsWithInput hentries (by polytime)
 
 /-- The nonblank flag for a lookup response whose work actions match the number of reads. -/
 @[expose] public def rowActionFlag (r : RowRequest) : List Bool :=
@@ -119,12 +105,7 @@ public theorem taggedRowWord_polyTime : ComputableInPolyTime taggedRowWord eRowR
 /-- The flag is computed from the current row request. It distinguishes a valid action on
 zero tapes from a missing response. -/
 public theorem rowActionFlag_polyTime : ComputableInPolyTime rowActionFlag eRowRequest encBits := by
-  have hreads := (length_list eSym).comp
-    (eRowRequest_reads_deg.computableInPolyTime.comp (fst eRowRequest eAct))
-  have hactions := (length_list eTA).comp
-    (eAct_workTapes_deg.computableInPolyTime.comp (snd eRowRequest eAct))
-  exact optionElimWithInput eRowRequest_response_deg.computableInPolyTime (const [])
-    (linear_flagWord.computableInPolyTime.comp (beq hactions hreads))
+  polytime [rowActionFlag]
 
 /-- For a row of the expected arity, the word routine produces exactly the writer's
 canonical encoding. -/
@@ -231,13 +212,11 @@ public theorem prepareRowRequest_run (r : RowRequest) (x : List Bool) (p : ℕ) 
   · change (4 * width.length + 2 * ([] : List Bool).length + p₀.length + 15) +
       ((4 * reads.length + 2 * p₀.length + (delimit reads).length + 15) +
         (4 * action.length + 2 * p₁.length + action.length + 15)) ≤ _
-    simp only [p₀, p₁, List.length_nil, List.length_append, length_delimit]
-    omega
+    enc_len [p₀, p₁]
   · change (2 * width.length + 3 * ([] : List Bool).length + 2 * p₀.length + 24) +
       ((2 * reads.length + 3 * p₀.length + 2 * (delimit reads).length + 24) +
         (2 * action.length + 3 * p₁.length + 2 * action.length + 24)) ≤ _
-    simp only [p₀, p₁, List.length_nil, List.length_append, length_delimit]
-    omega
+    enc_len [p₀, p₁]
 
 /-- Interpret a lookup response as a transcript row only when it supplies an action for
 exactly the tapes in the read vector. -/
