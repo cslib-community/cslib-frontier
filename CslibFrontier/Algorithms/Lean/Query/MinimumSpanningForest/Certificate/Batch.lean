@@ -13,6 +13,7 @@ public import CslibFrontier.Algorithms.Lean.Query.Sort.LEQuery.KeyOracle
 public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Algorithms.Lean.Query.FreeM.LiftM
 import CslibFrontier.Foundations.Combinatorics.SetFamily.HittingSet
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.IntervalCases
 
 /-!
@@ -1067,23 +1068,11 @@ theorem countQueries_batch_le (hw : Function.Injective w)
     (candidate st.ends r (portalsOf test r st B (LEQuery.keyOracle w))
       (selOf test r st B (LEQuery.keyOracle w))) st.spoke st.vertices.toList
   rw [length_toList] at hspk
-  have hdeg : (∑ v ∈ A, #(incident st.ends B v) : ℝ) ≤ 2 * #B := by
-    exact_mod_cast sum_card_incident_active_le st.ends B st.vertices
   have htb := sum_testBound_le st.ends B st.vertices (r ^ 2)
   simp only [eval_batch]
   rw [hdec]
-  have hsel' : ((selectAll test st.ends (r ^ 2) B A.toList ∅).countQueries
-      (LEQuery.keyOracle w) : ℝ) ≤ 204 * ∑ v ∈ A, (#(incident st.ends B v) : ℝ) +
-        cs * ((r ^ 2 * ∑ v ∈ A, (Nat.clog 2 #(incident st.ends B v) + 1) : ℕ) : ℝ) +
-        ((∑ e ∈ rejOf test r st B (LEQuery.keyOracle w), cf e : ℕ) : ℝ) := by
-    exact_mod_cast hsel
-  have hcs0 : (0 : ℝ) ≤ cs := Nat.cast_nonneg _
-  have := mul_le_mul_of_nonneg_left htb hcs0
-  push_cast at this hsel' ⊢
-  have hspk' : ((updateSpokes (candidate st.ends r (portalsOf test r st B (LEQuery.keyOracle w))
-      (selOf test r st B (LEQuery.keyOracle w))) st.spoke st.vertices.toList).countQueries
-        (LEQuery.keyOracle w) : ℝ) ≤ #st.vertices := by exact_mod_cast hspk
-  linarith
+  cast_linarith only [mul_le_mul_of_nonneg_left htb (Nat.cast_nonneg cs),
+    sum_card_incident_active_le st.ends B st.vertices, hsel, hspk]
 
 end Batch
 

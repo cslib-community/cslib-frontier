@@ -50,8 +50,8 @@ theorem positiveClauseBlock_route_count (φ : CNF ℕ) (d : Graph.OrthogonalDraw
   have hbound := profileFormula_length_le (clauseProfile c)
   have he : (profileFormula (clauseProfile c)).getD j [] = cl :=
     (List.getD_eq_getElem _ _ hindex).trans hcl.symm
-  simpa only [PositivePlacedClause.routes, PositivePlacedClause.clause, List.length_map,
-    Clause.length_relabel, he] using clauseGeometry_incidence_count φ d i c ⟨j, by omega⟩
+  simpa only [List.length_map, Clause.length_relabel, he] using
+    clauseGeometry_incidence_count φ d i c ⟨j, by omega⟩
 
 /-- Every actual emitted clause has exactly one actual incidence route per literal. -/
 theorem positivePlacedClauses_route_count (φ : CNF ℕ) (d : Graph.OrthogonalDrawing)

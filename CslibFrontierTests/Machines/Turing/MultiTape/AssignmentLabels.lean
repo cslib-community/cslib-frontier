@@ -56,6 +56,6 @@ example : words.previous = good := by decide
 example : words.providers 0 2 = good := by decide
 example : Encoding.NativeChecked.parse code (1, words.previous) = some raw := by decide
 example : (Providers.Labels.combine code
-    (1, (fun _ _ => none), words.previous, words.providers)).isSome = true := by decide
+    ⟨1, (fun _ _ => none), words.previous, words.providers⟩).isSome = true := by decide
 
 end CslibFrontierTests.AssignmentLabels

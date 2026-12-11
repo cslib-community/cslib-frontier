@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Cslib.Probability.PMF
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Sigma protocols
@@ -196,10 +197,7 @@ theorem Complete.accepts_of_mem_support_conversation [Fintype C] [Nonempty C]
     (h : P.Complete R) {x : X} {y : Y} (hxy : R x y) {t : T} {c : C} {z : Z}
     (htcz : (t, c, z) ∈ (P.conversation x y).support) :
     P.Accepts y t c z := by
-  rw [conversation_eq_bind_transcript] at htcz
-  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.mem_support_bind_iff,
-    PMF.mem_support_pure_iff, Prod.mk.injEq] at htcz
-  obtain ⟨c, -, tz, htz, rfl, rfl, rfl⟩ := htcz
+  supp_cases htcz [conversation_eq_bind_transcript] with ⟨c, tz, htz, rfl, rfl, rfl⟩
   exact h x y hxy c tz htz
 
 /-- With a uniform challenge, the simulator reproduces the honest conversation law

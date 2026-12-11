@@ -11,11 +11,10 @@ public import CslibFrontier.Logics.Propositional.Algebraic.SubsetSum
 public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Basic
 public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Positivstellensatz
 import CslibFrontier.Foundations.BooleanAnalysis.Mobius
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
-import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
+import CslibFrontier.Tactic.SumRing
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.MvPolynomial.Basic
-import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Combinatorics.Nullstellensatz
@@ -400,9 +399,7 @@ private noncomputable def knapsackBilin [Fintype ι] [DecidableEq ι] (r : F) :
     (fun _ _ _ => by simp only [Pi.add_apply, add_mul, Finset.sum_add_distrib])
     (fun _ _ _ => by simp only [Pi.smul_apply, smul_eq_mul, mul_assoc, Finset.mul_sum])
     (fun _ _ _ => by simp only [Pi.add_apply, mul_add, add_mul, Finset.sum_add_distrib])
-    (fun _ _ _ => by
-      simp only [Pi.smul_apply, smul_eq_mul, Finset.mul_sum]
-      exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring)
+    (fun _ _ _ => by sum_ring [Pi.smul_apply])
 
 private lemma knapsackBilin_apply [Fintype ι] [DecidableEq ι] (r : F) (f g : Finset ι → F) :
     knapsackBilin r f g =
@@ -434,13 +431,7 @@ private lemma knapsackLinearMap_mul_eq_bilin [Fintype ι] [DecidableEq ι] (r : 
         refine Finset.sum_congr rfl fun T _ => Finset.sum_congr rfl fun m₂ hm₂ => ?_
         rw [(mem_filter.1 hm₁).2, (mem_filter.1 hm₂).2]
     _ = knapsackBilin r (mlCoeff p) (mlCoeff q) := by
-        simp only [knapsackBilin_apply, mlCoeff]
-        refine Finset.sum_congr rfl fun S _ => ?_
-        rw [Finset.sum_comm]
-        refine Finset.sum_congr rfl fun T _ => ?_
-        rw [Finset.sum_mul, Finset.sum_mul]
-        refine Finset.sum_congr rfl fun m₁ _ => ?_
-        rw [Finset.mul_sum, Finset.sum_mul]
+        sum_ring [knapsackBilin_apply, mlCoeff]
 
 /-- Johnson raising operator on coefficient functions `Finset ι → F`:
 `(upOp g) S = ∑ i ∈ S, g (S.erase i)`. -/
@@ -503,10 +494,7 @@ private lemma knapsackBilin_sub_mulSumX_left [Fintype ι] [DecidableEq ι]
       ∑ S : Finset ι, (r • g - mulSumX g) S * h T * φ S =
         h T * (∑ S : Finset ι, (r - (S.card : F)) * g S * φ S -
           ∑ S : Finset ι, upOp g S * φ S) := by
-    rw [← Finset.sum_sub_distrib, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun S _ => ?_
-    simp only [Pi.sub_apply, Pi.smul_apply, smul_eq_mul, mulSumX, LinearMap.coe_mk, AddHom.coe_mk]
-    ring
+    sum_ring [Pi.sub_apply, Pi.smul_apply, mulSumX, LinearMap.coe_mk, AddHom.coe_mk]
   rw [hfactor, sum_upOp_mul g φ, ← Finset.sum_sub_distrib]
   suffices hzero : ∑ U : Finset ι, ((r - (U.card : F)) * g U * φ U - g U * downOp φ U) = 0 by
     rw [hzero, mul_zero]
@@ -913,10 +901,7 @@ private lemma knapsackBilin_harmonic_eq [Fintype ι] [DecidableEq ι]
         · simp [hh.1 T hT]
       · simp [hg.1 S hS]
     rw [h1]
-    simp_rw [Finset.sum_filter, Finset.sum_mul, Finset.mul_sum]
-    symm
-    rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun S _ => Finset.sum_comm
+    sum_ring [Finset.sum_filter]
   have hvanish {t : ℕ} {φ : Finset ι → F} (hφ : IsHarmonic t φ) {U : Finset ι} (hne : U.card ≠ t) :
       ∑ S ∈ Finset.univ with U ⊆ S, φ S = 0 := by
     rcases lt_or_gt_of_ne hne with hlt | hgt
@@ -1083,8 +1068,8 @@ private lemma flipAlgHom_injective : Function.Injective (flipAlgHom (ι := ι) (
   Function.LeftInverse.injective flipAlgHom_involutive
 
 private lemma totalDegree_flipAlgHom_le (p : MvPolynomial ι F) :
-    (flipAlgHom p).totalDegree ≤ p.totalDegree :=
-  totalDegree_aeval_le (fun i => (totalDegree_one_sub_X (R := F) i).le) p
+    (flipAlgHom p).totalDegree ≤ p.totalDegree := by
+  total_degree [flipAlgHom]
 
 private lemma flipAlgHom_boolAxiom (i : ι) :
     flipAlgHom (boolAxiom i : MvPolynomial ι F) = boolAxiom i := by
@@ -1213,13 +1198,11 @@ theorem refutableInDegree_two_subsetSumPoly_one_of_lt_zero [Fintype ι]
     Finset.univ.toList.map fun i => (c, X i)
   refine RefutableInDegree.of_list L (fun p hp => ?_) sqs (fun p hp => ?_) (fun p hp => ?_) ?_
   · rcases List.mem_cons.1 hp with rfl | hp
-    · refine ⟨by simp, (totalDegree_mul _ _).trans ?_⟩
-      rw [totalDegree_C, zero_add]
-      exact (totalDegree_subsetSumPoly_le _ _).trans (by omega)
+    · exact ⟨by simp,
+        (totalDegree_C_mul_le _ _).trans ((totalDegree_subsetSumPoly_le _ _).trans (by omega))⟩
     · obtain ⟨i, _, rfl⟩ := List.mem_map.1 hp
-      refine ⟨List.mem_append_right _ (boolAxiom_mem_boolAxioms i), (totalDegree_mul _ _).trans ?_⟩
-      rw [totalDegree_C, zero_add]
-      exact totalDegree_boolAxiom_le i
+      exact ⟨List.mem_append_right _ (boolAxiom_mem_boolAxioms i),
+        (totalDegree_C_mul_le _ _).trans (totalDegree_boolAxiom_le i)⟩
   · obtain ⟨i, _, rfl⟩ := List.mem_map.1 hp
     exact hc.le
   · obtain ⟨i, _, rfl⟩ := List.mem_map.1 hp
@@ -1289,11 +1272,9 @@ private lemma totalDegree_descPochhammer_sum_X_le [Fintype ι] :
     ∀ m : ℕ, ((descPochhammer (MvPolynomial ι F) m).eval (∑ i : ι, X i)).totalDegree ≤ m
   | 0 => by simp
   | m + 1 => by
-    rw [descPochhammer_succ_eval]
-    refine (totalDegree_mul _ _).trans (Nat.add_le_add (totalDegree_descPochhammer_sum_X_le m)
-      ((totalDegree_sub _ _).trans (max_le
-        (totalDegree_finsetSum_le fun i _ => (totalDegree_X (R := F) i).le)
-        (by rw [← C_eq_natCast, totalDegree_C]; omega))))
+    have := totalDegree_descPochhammer_sum_X_le m
+    rw [descPochhammer_succ_eval, ← C_eq_natCast]
+    total_degree
 
 /-- `(r)_m - (∑ Xᵢ)_m` is a multiple of `subsetSumPoly (fun _ => 1) r` of total degree at most
 `m`. -/
@@ -1307,22 +1288,14 @@ private lemma exists_mul_subsetSumPoly_eq_descPochhammer_sub [Fintype ι] (r : F
   | m + 1 => by
     obtain ⟨q, hq, hqdeg⟩ := exists_mul_subsetSumPoly_eq_descPochhammer_sub r m
     let S : MvPolynomial ι F := ∑ i : ι, X i
-    have hS : S.totalDegree ≤ 1 :=
-      totalDegree_finsetSum_le fun i _ => (totalDegree_X (R := F) i).le
-    have hSm : (S - (m : MvPolynomial ι F)).totalDegree ≤ 1 :=
-      (totalDegree_sub _ _).trans (max_le hS (by rw [← C_eq_natCast, totalDegree_C]; omega))
     refine ⟨q * (S - (m : MvPolynomial ι F)) + C ((descPochhammer F m).eval r), ?_, ?_⟩
     · have hsub : subsetSumPoly (fun _ : ι => (1 : F)) r = C r - S := by
         simp [subsetSumPoly, S]
       rw [add_mul, mul_right_comm, hq, hsub]
       simp only [descPochhammer_succ_eval, map_mul, map_sub, map_natCast, S]
       ring
-    · rw [add_mul, mul_right_comm]
-      refine (totalDegree_add _ _).trans (max_le ?_ ?_)
-      · exact (totalDegree_mul _ _).trans (by omega)
-      · exact (totalDegree_mul _ _).trans (by
-          rw [totalDegree_C, zero_add]
-          exact (totalDegree_subsetSumPoly_le _ _).trans (by omega))
+    · rw [add_mul, mul_right_comm, ← C_eq_natCast]
+      total_degree [totalDegree_subsetSumPoly_le]
 
 /-- By the Combinatorial Nullstellensatz on `{0, 1} ^ ι`, for any `1 ≤ p`,
 `(∑ Xᵢ)_m - m! * ∑_{|T|=m} (∏_{i ∈ T} Xᵢ) ^ p` is a Boolean-axiom combination of degree at most
@@ -1371,15 +1344,11 @@ private lemma exists_boolAxiom_linComb_descPochhammer_sub [Fintype ι] {p : ℕ}
   simp only [hprod] at hb hbeq
   rw [Finsupp.linearCombination_apply, Finsupp.sum_fintype _ _ (by simp)] at hbeq
   have hmp : m ≤ p * m := Nat.le_mul_of_pos_left m (by omega)
-  have hgdeg : g.totalDegree ≤ p * m :=
-    (totalDegree_sub _ _).trans (max_le ((totalDegree_descPochhammer_sum_X_le m).trans hmp)
-      ((totalDegree_mul _ _).trans (by
-        rw [totalDegree_C, zero_add]
-        refine totalDegree_finsetSum_le fun T hT => (totalDegree_pow _ _).trans ?_
-        have hTdeg : (∏ i ∈ T, (X i : MvPolynomial ι F)).totalDegree ≤ T.card :=
-          (totalDegree_finsetProd _ _).trans (by simp)
-        rw [(mem_powersetCard.1 hT).2] at hTdeg
-        exact Nat.mul_le_mul_left p hTdeg)))
+  have hgdeg : g.totalDegree ≤ p * m := by
+    have : ((descPochhammer (MvPolynomial ι F) m).eval (∑ i : ι, X i)).totalDegree ≤ p * m :=
+      (totalDegree_descPochhammer_sum_X_le m).trans hmp
+    total_degree
+    rw [(mem_powersetCard.1 ‹_›).2]
   exact ⟨b, fun i => mul_comm (boolAxiom i) (b i) ▸ (hb i).trans hgdeg,
     by simpa [g, smul_eq_mul] using hbeq⟩
 
@@ -1428,12 +1397,10 @@ private lemma exists_normalized_descPochhammer_certificate [Fintype ι]
     exists_boolAxiom_linComb_descPochhammer_sub (ι := ι) (F := F) hp m
   refine ⟨c, C c * q, fun i => C c * b i, hc, ?_, ?_, ?_⟩
   · rw [mul_assoc]
-    exact (totalDegree_mul _ _).trans (by
-      rw [totalDegree_C, zero_add]
-      exact hqdeg.trans (Nat.le_mul_of_pos_left m (by omega)))
+    exact (totalDegree_C_mul_le _ _).trans (hqdeg.trans (Nat.le_mul_of_pos_left m (by omega)))
   · intro i
     rw [mul_assoc]
-    exact (totalDegree_mul _ _).trans (by rw [totalDegree_C, zero_add]; exact hbdeg i)
+    exact (totalDegree_C_mul_le _ _).trans (hbdeg i)
   · simp only [mul_assoc, ← Finset.mul_sum, map_mul, hq, ← Finset.prod_pow, ← hb]
     linear_combination C_inv_neg_mul_C (ι := ι) hneg.ne
 
@@ -1460,8 +1427,7 @@ private theorem refutableInDegree_two_mul_add_four_of_lt_succ [Fintype ι]
     (fun p hp => by
       obtain ⟨T, hT, rfl⟩ := List.mem_map.mp hp
       have hTdeg : (∏ i ∈ T, (X i : MvPolynomial ι F)).totalDegree ≤ j + 2 := by
-        rw [← (mem_powersetCard.mp (Finset.mem_toList.mp hT)).right]
-        exact (totalDegree_finsetProd _ _).trans (by simp)
+        total_degree [(mem_powersetCard.mp (Finset.mem_toList.mp hT)).2]
       dsimp only; omega)
     ?_
   rw [Fintype.sum_option]
@@ -1583,9 +1549,7 @@ private lemma knapsackLinearMap_prod_X_mul_prod_one_sub_X [Fintype ι]
     (f := fun j => (-1 : F) ^ j * knapsackMoment (Fintype.card ι) r (A.card + j))]
   convert knapsackMoment_forward_diff r B.card A.card
     (Finset.card_union_of_disjoint hAB ▸ Finset.card_le_univ (A ∪ B)) using 1
-  refine Finset.sum_congr rfl fun j _ => ?_
-  rw [nsmul_eq_mul]
-  ring
+  sum_ring
 
 private lemma boxIneqs_split [Finite ι] {S : Finset (MvPolynomial ι F)}
     (hS : ↑S ⊆ Psatz.boxIneqs ι F) :
@@ -1688,10 +1652,8 @@ private lemma knapsackLinearMap_sq_mul_boxProd_nonneg [Fintype ι]
   have hn := two_mul_lt_card_of_bounds hr₁ hr₂
   by_cases hbudget : 2 * (s.totalDegree + S.card) ≤ Fintype.card ι
   · rw [← map_mul_box_prod_pow_two r S hS, ← mul_pow]
-    have hprod : (∏ f ∈ S, f).totalDegree ≤ S.card := by
-      rw [← hSdeg]
-      exact totalDegree_finsetProd _ _
-    have hm := totalDegree_mul s (∏ f ∈ S, f)
+    have : (s * ∏ f ∈ S, f).totalDegree ≤ s.totalDegree + S.card := by
+      total_degree [fun f (hf : f ∈ S) => (totalDegree_eq_one_of_mem_boxIneqs (hS hf)).le]
     exact knapsackLinearMap_sq_nonneg hr₁ hr₂ _ (by lia)
   · have hs : s.totalDegree = 0 := by lia
     rw [MvPolynomial.totalDegree_eq_zero_iff_eq_C.mp hs, ← map_pow, C_mul', map_smul,
@@ -1779,15 +1741,14 @@ private theorem Psatz.refutableInDegree_one_subsetSumPoly_one_of_lt_zero [Fintyp
     Psatz.RefutableInDegree (Psatz.boxIneqs ι F)
       (insert (subsetSumPoly (fun _ : ι => (1 : F)) r) (Psatz.booleanAxioms ι F)) 1 := by
   let c : F := (-r)⁻¹
-  have hc : 0 < c := inv_pos.mpr (neg_pos.mpr hr)
+  have := totalDegree_subsetSumPoly_le (fun _ : ι => (1 : F)) r
   refine Psatz.RefutableInDegree.of_sum (ι := Unit) (κ := ι)
     (fun _ => C c) (fun _ => subsetSumPoly (fun _ : ι => (1 : F)) r)
     (fun i => ⟨{X i}, c, 1⟩)
     (fun _ => Set.mem_insert _ _)
-    (fun _ => (totalDegree_mul _ _).trans (by
-      rw [totalDegree_C, zero_add]; exact totalDegree_subsetSumPoly_le _ _))
+    (fun _ => by total_degree)
     (fun i => by simp [Psatz.X_mem_boxIneqs])
-    (fun _ => hc.le)
+    (fun _ => inv_nonneg.mpr (neg_nonneg.mpr hr.le))
     (fun i => by simp [Psatz.Summand.degree_def, totalDegree_X])
     ?_
   simp only [Finset.univ_unique, Finset.sum_singleton, Psatz.Summand.toPoly_def, one_pow, mul_one,

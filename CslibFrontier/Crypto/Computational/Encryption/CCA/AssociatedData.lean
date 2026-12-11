@@ -8,14 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Encryption.CCA
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.QueryBounds
+import CslibFrontier.Computability.Probabilistic.Oracle.Guard
 import CslibFrontier.Crypto.Computational.Encryption.CCA.Malleability
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Chosen-ciphertext security with associated data (1CCA-AD)
@@ -278,11 +278,7 @@ trivial associated data `() : Unit`. -/
 theorem CCA2AdversaryOf.IsPPT.toADUnit {Msg : Type} {encMsg : Msg ↪ List Bool}
     {adversary : CCA2AdversaryOf Msg} (hA : adversary.IsPPT encMsg) :
     adversary.toADUnit.IsPPT encMsg (encFinEnum Unit) where
-  choose := (hA.choose.on.map (encADChoiceOut_mk_polyTime
-    (ComputableInPolyTime.fst (encProd encMsg encMsg) encBits).fst'
-    (ComputableInPolyTime.fst (encProd encMsg encMsg) encBits).snd'
-    (.const ())
-    (ComputableInPolyTime.snd (encProd encMsg encMsg) encBits))).isOraclePPT
+  choose := (hA.choose.on.map (by realize_ppt)).isOraclePPT
   guess := hA.guess
 
 /-- `CCA2AdversaryOf.toADUnit` preserves per-stage decryption-query bounds. -/
@@ -431,15 +427,8 @@ theorem ADCCA2AdversaryOf.IsPPT.restrict {Msg AD : Type} {encMsg : Msg ↪ List 
       (encChallengePairInput encMsg) encBool)
     {adversary : ADCCA2AdversaryOf Msg AD} (hA : adversary.IsPPT encMsg encAD) :
     (adversary.restrict valid).IsPPT encMsg encAD where
-  choose := by
-    have := hA.choose.on
-    apply IsOraclePPTOn.isOraclePPT
-    dsimp only [ADCCA2AdversaryOf.restrict]
-    fun_prop
-  guess := by
-    have := hA.guess
-    dsimp only [ADCCA2AdversaryOf.restrict]
-    fun_prop
+  choose := by realize_ppt [ADCCA2AdversaryOf.restrict]
+  guess := by realize_ppt [ADCCA2AdversaryOf.restrict]
 
 /-- Running the unrestricted `cca2ADGame` on `adversary.restrict valid` has the exact same law as
 running `cca2ADGameOn valid` on `adversary`. -/
@@ -505,49 +494,10 @@ private theorem isOraclePPTOn_frameADProgram {γ α AD : Type} {input : γ ↪ L
     {output : α ↪ List Bool} (encAD : AD ↪ List Bool) (ad₀ : AD)
     {program : γ → WordOracleComp Unit α} (hprog : IsOraclePPTOn input output program) :
     IsOraclePPTOn input output (fun a => frameADProgram encAD ad₀ (program a)) := by
-  obtain ⟨_, k, Control, hfiniteC, machine, c, d, hrealize⟩ := hprog
-  let _ := hfiniteC
-  let fuel (a : γ) : ℕ := c * ((input a).length + 1) ^ d
-  have hfuel : ComputableInPolyTime fuel input encUnary :=
-    (by fun_prop : ComputableInPolyTime (fun n => c * (n + 1) ^ d) encUnary encUnary).comp
-      (ComputableInPolyTime.length_bits.comp
-        ((ComputableInPolyTime.id' (encIn := input)).of_enc_eq fun _ => rfl))
-  let handler (a : γ) (req : Unit × List Bool) : WordOracleComp Unit (List Bool) :=
-    List.take (fuel a) <$>
-      ProbOracleComp.query ((), encProd encBits encBits (req.2, encAD ad₀))
-  have hhandler : IsOraclePPTOn (encProd input (encProd (encFinEnum Unit) encBits)) encBits
-      (fun p => handler p.1 p.2) := by
-    have hreq : ComputableInPolyTime (fun p : γ × (Unit × List Bool) =>
-        encProd encBits encBits (p.2.2, encAD ad₀))
-        (encProd input (encProd (encFinEnum Unit) encBits)) encBits := by
-      have hp := (ComputableInPolyTime.snd input (encProd (encFinEnum Unit) encBits)).snd'
-      exact (hp.prod (.const (encAD ad₀))).of_enc_eq fun _ => rfl
-    exact IsOraclePPTOn.query_take () hreq
-      (hfuel.comp (ComputableInPolyTime.fst input (encProd (encFinEnum Unit) encBits)))
-  have hsim := (IsOraclePPTOn.of_machine (input := input) machine c d).interpret_preprocess_open'
-    (operationEncoding := encFinEnum Unit) (handler := handler) (prepare := id)
-    (resources := fun a _ => fuel a) ComputableInPolyTime.id' hhandler
-    (hfuel.comp (ComputableInPolyTime.fst input encBits)) fun _ _ _ hr => by
-      obtain ⟨r, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
-      exact List.length_take_le _ _
-  refine IsOraclePPTOn.iff_encoded.mpr (hsim.congr fun a State oracle s => ?_)
-  let normOracle : Unit × List Bool → StateT State PMF (List Bool) :=
-    fun req => oracle ((), encProd encBits encBits (req.2, encAD ad₀))
-  have hstep : (fun req => ProbOracleComp.runWith oracle (handler a req)) =
-      (fun req => ProbOracleComp.runWith normOracle
-        (List.take (fuel a) <$> ProbOracleComp.query req)) := by
-    funext req t
-    simp only [handler, normOracle, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
-  rw [← OracleComp.substitute_eq_interpret]
-  change ProbOracleComp.runWith oracle
-      (ProbOracleComp.simulate (handler a) (machine.runOracle (fuel a) (input a))) s = _
-  rw [ProbOracleComp.runWith_simulate, hstep, ← ProbOracleComp.runWith_simulate,
-    ← Turing.MultiTapePTM.runOracle_eq_simulate_take machine (fuel a) (input a),
-    ← hrealize a State normOracle s, frameADProgram,
-    ← ProbOracleComp.simulate_map, ProbOracleComp.runWith_simulate]
-  congr 1
-  funext req s'
-  rw [ProbOracleComp.runWith_query]
+  simpa [frameADProgram] using hprog.simulate_guardedQueries
+    (operationEncoding := encUnit) (valid := fun _ => true)
+    (encode := fun p => ((), encProd encBits encBits (p.2.2, encAD ad₀)))
+    (ComputableInPolyTime.const true) (by realize_ppt)
 
 /-- `CCA2AdversaryOf.toADFramed` preserves uniform strict oracle PPT admissibility with no
 reply-length hypothesis. -/
@@ -555,15 +505,7 @@ theorem CCA2AdversaryOf.IsPPT.toADFramed {Msg AD : Type} {encMsg : Msg ↪ List 
     {encAD : AD ↪ List Bool} {ad₀ : AD} {adversary : CCA2AdversaryOf Msg}
     (hA : adversary.IsPPT encMsg) :
     (adversary.toADFramed encAD ad₀).IsPPT encMsg encAD where
-  choose := by
-    have hmap : IsOraclePPTOn (encProd encUnary encBits) (encADChoiceOut encMsg encAD)
-        (fun p : ℕ × List Bool =>
-          (fun c : ChoiceOut Msg =>
-            (⟨ChoiceOut.msg₀ c, ChoiceOut.msg₁ c, ad₀, ChoiceOut.state c⟩ : ADChoiceOut Msg AD)) <$>
-            adversary.choose p.1 p.2) := by
-      have := hA.choose.on
-      fun_prop
-    exact (isOraclePPTOn_frameADProgram encAD ad₀ hmap).isOraclePPT
+  choose := (isOraclePPTOn_frameADProgram encAD ad₀ (by realize_ppt)).isOraclePPT
   guess := isOraclePPTOn_frameADProgram encAD ad₀ hA.guess
 
 private theorem runWith_frameADProgram {α State AD : Type}
@@ -677,19 +619,11 @@ theorem isPPT_adIgnoreAdversary {Msg AD : Type} {encMsg : Msg ↪ List Bool}
     (htarget : ComputableInPolyTime (fun ⟨n, pk⟩ => target n pk)
       (encProd encUnary encBits) encBits) :
     (adIgnoreAdversary encAD msg₀ msg₁ ad₀ ad₁ target).IsPPT encMsg encAD where
-  choose := (encADChoiceOut_mk_polyTime hmsg₀ hmsg₁ had₀
-    (ComputableInPolyTime.snd encUnary encBits)).isOraclePPTOn.isOraclePPT
-  guess := by
-    have hst : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => (p.1, p.2.1))
-        encGuessInput (encProd encUnary encBits) := by fun_prop
-    have had : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool =>
-        encAD (ad₁ p.1 p.2.1)) encGuessInput encBits :=
-      (had₁.comp hst).of_enc_eq fun _ => rfl
-    have hct : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => p.2.2)
-        encGuessInput encBits := by fun_prop
-    exact (isPPT_maulAdversary hmsg₀ hmsg₁
+  choose := by realize_ppt [adIgnoreAdversary]
+  guess :=
+    (isPPT_maulAdversary hmsg₀ hmsg₁
       (maul := fun n pk ct => encProd encBits encBits (ct, encAD (ad₁ n pk)))
-      ((hct.prod had).of_enc_eq fun _ => rfl) htarget).guess
+      (by realize_ppt) htarget).guess
 
 /-- **Changing the associated data of the challenge wins the 1CCA-AD game when decryption does not
 check it.** Suppose the challenge pair of `adIgnoreAdversary` is admissible under every honest
@@ -799,13 +733,8 @@ theorem not_indcca2ADOn_ignoreAD {Msg AD : Type}
     ¬ INDCCA2ADOn valid encMsg encAD encMsg keyGen
       (fun m pk msg _ => encrypt m pk msg) (fun m sk ct _ => decrypt m sk ct) := by
   intro hsec
-  have hp : ComputableInPolyTime
-      (fun ⟨n, pk⟩ => encSilentOption encMsg (some (msg₁ n pk)))
-      (encProd encUnary encBits) encBits := by
-    have h1 := hmsg₁
-    fun_prop
   have hneg := hsec _ (isPPT_adIgnoreAdversary encAD hmsg₀ hmsg₁ had₀ had₁
-    (target := fun m pk => encSilentOption encMsg (some (msg₁ m pk))) hp)
+    (target := fun m pk => encSilentOption encMsg (some (msg₁ m pk))) (by realize_ppt))
   simp only [advantage_cca2ADGameOn_ignoreAD_eq_one (hcorrect _) (hvalid _) (hm_ne _)
     (had_ne _)] at hneg
   exact not_negligible_const one_ne_zero hneg

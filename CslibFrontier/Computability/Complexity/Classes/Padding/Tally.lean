@@ -16,7 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Unpair
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Tally padding: easy tally `NP` collapses exponential time
@@ -103,16 +103,13 @@ theorem tallyOf_mem_TALLY (B : Set (List Bool)) : tallyOf B ∈ TALLY :=
 
 theorem computableInPolyTime_tallyDecode :
     ComputableInPolyTime tallyDecode encUnary encBits := by
-  change ComputableInPolyTime (fun n => tallyDecode n) encUnary encBits
-  have hp := ComputableInPolyTime.unary_unpair
-  have hbits := ComputableInPolyTime.natBits.comp
-    (ComputableInPolyTime.unary_to_binary.comp hp.fst')
-  have hdrop := ComputableInPolyTime.bitsReverse.comp
-    (ComputableInPolyTime.bitsTail.comp (ComputableInPolyTime.bitsReverse.comp hbits))
-  have h := ComputableInPolyTime.bitsAppend (ComputableInPolyTime.delimit.comp hdrop)
-    ((ComputableInPolyTime.bitsReplicate true).comp hp.snd')
-  simpa only [tallyDecode, Function.comp_def, List.tail_reverse,
-    List.reverse_reverse] using h
+  have heq (n : ℕ) : tallyDecode n =
+      delimit (Nat.bits n.unpair.1).reverse.tail.reverse ++ List.replicate n.unpair.2 true := by
+    simp only [tallyDecode, List.tail_reverse, List.reverse_reverse]
+  simp only [show tallyDecode = fun n =>
+    delimit (Nat.bits n.unpair.1).reverse.tail.reverse ++ List.replicate n.unpair.2 true from
+      funext heq]
+  polytime
 
 /-- The capped code, read most significant digit first with a saturating accumulator. -/
 private theorem min_tallyCode_eq (L : ℕ) (u : List Bool) :

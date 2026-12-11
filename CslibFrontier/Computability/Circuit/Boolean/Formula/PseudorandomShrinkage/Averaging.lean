@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.PseudorandomShrinkage
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
@@ -307,12 +308,6 @@ theorem expect_formulaSize_comp_hashFill_le {ι Y : Type*} [Fintype ι] [Fintype
       div_le_div_of_nonneg_right (by norm_num) hP3_pos.le
     have hring : 2 * (3 / (P : ℝ) ^ 3) + 8 / (P : ℝ) ^ 3 = 14 / (P : ℝ) ^ 3 := by ring
     linarith [h8, h14_19, hring]
-  have hfinR :
-      ((𝔼 i, (formulaSize (f ∘ PartialAssignment.fill (fun j => decode (h i j))) : ℚ≥0) : ℚ≥0) :
-          ℝ) ≤
-        (((19 / P ^ 3) * formulaSize f + 4 : ℚ≥0) : ℝ) := by
-    push_cast
-    linarith [hR, mul_le_mul_of_nonneg_right h14 hL0]
-  exact_mod_cast hfinR
+  cast_linarith only [hR, mul_le_mul_of_nonneg_right h14 hL0]
 
 end Cslib.Circuits.Boolean

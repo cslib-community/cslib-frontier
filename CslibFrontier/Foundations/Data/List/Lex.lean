@@ -31,6 +31,8 @@ Mathlib's lexicographic `LinearOrder` on lists replaces core's `≤` on lists, s
 * `List.IsPrefix.of_le_of_le`: if `p <+: b` and `p ≤ c ≤ b`, then `p <+: c`.
 * `List.IsPrefix.of_prefix_of_le_of_le`: if `p <+: a`, `p <+: b`, and `a ≤ c ≤ b`, then `p <+: c`.
 * `List.take_le_take_of_le`: if `a ≤ b`, then `a.take n ≤ b.take n`.
+* `List.replicate_false_le`, `List.le_replicate_true`: the all-`false` and all-`true` words are the
+  least and greatest Boolean words of their length.
 -/
 
 public section
@@ -111,5 +113,17 @@ theorem take_le_take_of_le {a b : List α} (h : a ≤ b) (n : ℕ) : a.take n �
         rcases cons_le_cons_iff'.mp h with hxy | ⟨rfl, hab⟩
         · exact le_of_lt (show x :: a.take n < y :: b.take n from List.Lex.rel hxy)
         · exact cons_le_cons x (ih hab)
+
+/-- The all-`false` word is lexicographically least among Boolean words of its length. -/
+theorem replicate_false_le : ∀ {w : List Bool}, replicate w.length false ≤ w
+  | [] => le_rfl
+  | false :: _ => cons_le_cons_iff'.2 (.inr ⟨rfl, replicate_false_le⟩)
+  | true :: _ => cons_le_cons_iff'.2 (.inl rfl)
+
+/-- The all-`true` word is lexicographically greatest among Boolean words of its length. -/
+theorem le_replicate_true : ∀ {w : List Bool}, w ≤ replicate w.length true
+  | [] => le_rfl
+  | false :: _ => cons_le_cons_iff'.2 (.inl rfl)
+  | true :: _ => cons_le_cons_iff'.2 (.inr ⟨rfl, le_replicate_true⟩)
 
 end List

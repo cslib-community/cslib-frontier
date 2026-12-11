@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Game.Experiment
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
-import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
@@ -186,11 +186,10 @@ theorem succProbability_forgeExperiment_mono {fresh fresh' : M → Sig → List 
     (A : PK → ProbOracleComp (fun _ : M => Sig) (M × Sig)) :
     Experiment.succProbability (forgeExperiment keyGen signer verify fresh A) ≤
       Experiment.succProbability (forgeExperiment keyGen signer verify fresh' A) := by
-  apply Game.succProbability_mono
-  simp only [forgeExperiment, ProbComp.eval_bind, ProbComp.eval_pure]
-  refine PMF.bind_apply_mono_on_support _ _ fun ⟨pk, sk⟩ _ =>
-    PMF.bind_apply_mono_on_support _ _ fun ⟨⟨m, σ⟩, log⟩ _ => ?_
-  cases hfresh : fresh m σ log <;> simp [hfresh, @h m σ log]
+  simp only [Experiment.succProbability, forgeExperiment, ProbComp.eval_bind, ProbComp.eval_pure]
+  refine Game.succProbability_bind_mono_on_support _ fun ⟨pk, sk⟩ _ =>
+    Game.succProbability_bind_mono_on_support _ fun ⟨⟨m, σ⟩, log⟩ _ => ?_
+  cases hfresh : fresh m σ log <;> simp [Game.succProbability, hfresh, @h m σ log]
 
 /-- **Strong unforgeability implies existential unforgeability**: a forger succeeds at least as
 often in the strong experiment as in the existential one. -/

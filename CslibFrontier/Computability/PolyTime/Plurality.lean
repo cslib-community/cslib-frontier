@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Languages.Probabilistic.Plurality
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial-time plurality
@@ -33,31 +32,11 @@ theorem plurality {α : Type} [DecidableEq α] (enc : α ↪ List Bool) (fallbac
   let step (xs : List α) : Option α → α → Option α :=
     List.argAux (fun next best => xs.count best < xs.count next)
   let encStep := encProd (encProd (encList enc) (encSilentOption enc)) enc
-  let encCompare := encProd encStep enc
-  have htake : ComputableInPolyTime (fun p : (List α × Option α) × α => some p.2)
-      encStep (encSilentOption enc) :=
-    (optionSome enc).comp (snd _ _)
   have hstep : ComputableInPolyTime (fun p : (List α × Option α) × α => step p.1.1 p.1.2 p.2)
       encStep (encSilentOption enc) := by
-    let hinput := fst encStep enc
-    have hxs : ComputableInPolyTime (fun p : ((List α × Option α) × α) × α => p.1.1.1)
-        encCompare (encList enc) :=
-      ((fst (encList enc) (encSilentOption enc)).comp (fst _ _)).comp hinput
-    have hbest : ComputableInPolyTime (fun p : ((List α × Option α) × α) × α => p.2)
-        encCompare enc := snd _ _
-    have hcandidate : ComputableInPolyTime (fun p : ((List α × Option α) × α) × α => p.1.2)
-        encCompare enc := (snd _ _).comp hinput
-    have htest := unary_lt' (countWithInput hxs hbest) (countWithInput hxs hcandidate)
-    have hcompare := htest.ite' (htake.comp hinput) ((optionSome enc).comp hbest)
-    have hopt : ComputableInPolyTime (fun p : (List α × Option α) × α => p.1.2)
-        encStep (encSilentOption enc) :=
-      (snd _ _).comp (fst _ _)
-    have hchoose : ComputableInPolyTime (fun p : ((List α × Option α) × α) × α =>
-        if p.1.1.1.count p.2 < p.1.1.1.count p.1.2 then some p.1.2 else some p.2)
-        encCompare (encSilentOption enc) := by
-      simpa only [Function.comp_def, decide_eq_true_eq] using hcompare
-    have hrun := optionElimWithInput (body := fun p best =>
-      if p.1.1.count best < p.1.1.count p.2 then some p.2 else some best) hopt htake hchoose
+    have hrun : ComputableInPolyTime (fun p : (List α × Option α) × α => p.1.2.elim (some p.2)
+        (fun best => if p.1.1.count best < p.1.1.count p.2 then some p.2 else some best))
+        encStep (encSilentOption enc) := by polytime
     refine hrun.of_enc_eq fun p => ?_
     cases p.1.2 <;> simp [step, List.argAux]
   have hgrowth (xs : List α) (current : Option α) (next : α) (hn : next ∈ xs) :
@@ -72,7 +51,7 @@ theorem plurality {α : Type} [DecidableEq α] (enc : α ↪ List Bool) (fallbac
       split <;> simp only [encSilentOption_some, List.length_cons] <;> omega
   have hfold := foldlWith_of_bounded_growth (encA := enc) (encL := encList enc)
     (par := id) (list := id) (init := fun _ => none) (step := step)
-    id' id' (const none) hstep (PolyBounded.self.add (.const 1)) hgrowth
-  exact (optionGetD enc).comp (hfold.prod (const fallback))
+    (by polytime) (by polytime) (by polytime) hstep (PolyBounded.self.add (.const 1)) hgrowth
+  polytime [Cslib.ProbComp.plurality]
 
 end Turing.MultiTapeTM.ComputableInPolyTime

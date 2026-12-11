@@ -78,12 +78,9 @@ two steps with the affinity test (`exists_sum_fourierCoeff_signVal_pow_four_le` 
 `exists_hammingDist_xor_parityOn_le_of_le_abs_fourierCoeff` in
 `CslibFrontier.Foundations.BooleanAnalysis.Affinity`) and the BLR acceptance condition in signs,
 `ite_xor_eq_eq_signVal` in `Linearity`. The checked clients in
-[CslibFrontierTests/BooleanAnalysisDerandomizedBLR.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisDerandomizedBLR.lean)
-recover the BLR bounds from the uniform distribution and run the test with the powering
-small-bias space on a thousand bits from 40 seed bits (`exists_isSmallBias_uniformOfFintype_map`),
-where parities pass and acceptance `9/10` gives distance below `101/1000`. They also show that the
-point mass at `0`, which is `1`-biased, accepts a conjunction with no Fourier coefficient above
-`1/2`, so Theorem 6.44 proves that this point mass is not `ε`-biased for any `ε < 3/4`. The test is
+[CslibFrontierTests/BooleanAnalysis.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysis.lean)
+show that the point mass at `0` accepts a conjunction with no Fourier coefficient above `1/2`,
+so Theorem 6.44 proves that this point mass is not `ε`-biased for any `ε < 3/4`. The test is
 an expectation over the cube: it is not packaged as a `PCP.LocalTest`, its count of
 `n + O(log(n/ε))` random bits is not stated, and the improvements of
 [O'Donnell, Exercises 6.32 and 6.33][ODonnell2014] are not formalized.
