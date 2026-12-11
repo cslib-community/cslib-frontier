@@ -3535,17 +3535,28 @@ example :
       [(entry, none), (ordinary, none)]), 5), ())
     let back := sys.body (((((action .restore, none), none),
       [(entry, none), (ordinary, none)]), 1), ())
+    let weighted := sys.body (((((action .read, none), none),
+      [(entry, none), (ordinary, none)]), 1), ())
+    let rejected := sys.body (((((action .read, none), none), [(ordinary, none)]), 1), ())
     let malformed := sys.body (((((action .enter, none), none), [(ordinary, none)]), 5), ())
     let readOwner := RowOutputStack.ValueOperand.copyReadOwner base layout copyActionParams
+      3 0 2 32 id (budget_id (.refl _))
+    let numericOwner := RowOutputStack.ValueOperand.copyNumericOwner base layout copyActionParams
       3 0 2 32 id (budget_id (.refl _))
     picked.1.elim (fun next => some next.2.1) (fun _ => none) = some entry ∧
       opened.1.elim (fun next => some next.2.1) (fun _ => none) = some (action .enter) ∧
       owner [(entry, none), (ordinary, none)] = some (.inl (.inr (.inr
         (operandRoute 9 true 7))), []) ∧ owner [(ordinary, none)] = none ∧
       forward.2 = 1 ∧ back.2 = 5 ∧ malformed.2 = 5 ∧
+      weighted.1.elim (fun next => some next.2.1) (fun _ => none) =
+        some (RowOutputStack.ValueOperand.copyNumericRoot false) ∧ weighted.2 = 1 ∧
+      rejected.1.elim (fun next => some next.2.1) (fun _ => none) = none ∧
       (readOwner [(entry, none), (ordinary, none)] ()).map (fun q => (q.symbol.val, q.place)) =
-        some (1, 7) := by
-  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        some (1, 7) ∧
+      (numericOwner [(action .read, none), (entry, none), (ordinary, none)] ()).map
+        (fun q => (q.symbol.val, q.place)) = some (1, 7) ∧
+      numericOwner [(entry, none), (ordinary, none)] () = none := by
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 open NumExpr ForwardTerminal.ContributionStack in
 -- A weighted copy replays a forward displacement into the copied row leaf.

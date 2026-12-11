@@ -1993,20 +1993,46 @@ private theorem atPlace_space {γ : Type} {e : γ ↪ List Bool} {V : γ → ℕ
   encSinglePortOperand_mk_budget (encScopedPort_descriptor_budget hq)
     (encScopedPort_ordinal_budget hq) hp
 
-private abbrev encLocalCall := encSum encBool (encFinite CopyParentRead.Request)
+private abbrev encCopyCall := encSum (encFinite CopyParentRead.Request) encBool
+private abbrev encLocalCall := encSum encBool encCopyCall
 
 /-- An ordinary request, a local entry or copy action, or a numeric root under a
 selected descriptor scope. -/
-abbrev Call (Q : Type) := Q ⊕ ((Bool ⊕ CopyParentRead.Request) ⊕ ScopedPort)
+abbrev Call (Q : Type) := Q ⊕ ((Bool ⊕ (CopyParentRead.Request ⊕ Bool)) ⊕ ScopedPort)
 
 /-- Frame the ordinary request, local tag or single-port address by branch.
-The local tag carries a fallback or entry bit, or a finite copy action. -/
+The local tag carries a fallback or entry bit, a finite copy action, or a
+bit selecting the numeric copy expression. -/
 abbrev encCall {Q : Type} (eq : Q ↪ List Bool) : Call Q ↪ List Bool :=
-  encSum eq (encSum (encSum encBool (encFinite CopyParentRead.Request)) encScopedPort)
+  encSum eq (encSum (encSum encBool (encSum (encFinite CopyParentRead.Request) encBool))
+    encScopedPort)
 
 /-- Send the copy action to the host on the existing evaluator stack. -/
 def copyAction {Q : Type} (action : CopyParentRead.Request) : Call Q :=
-  .inr (.inl (.inr action))
+  .inr (.inl (.inr (.inl action)))
+
+/-- Start the primary or weighted copy expression on its own numeric root. -/
+def copyNumericRoot {Q : Type} (primary : Bool) : Call Q :=
+  .inr (.inl (.inr (.inr primary)))
+
+private def isCopyRead {Q : Type} : Call Q → Bool
+  | .inr (.inl (.inr (.inl .read))) => true
+  | _ => false
+
+private theorem isCopyRead_space {Q : Type} (eq : Q ↪ List Bool) :
+    ComputableInSpace isCopyRead (encCall eq) encBool fun x => (encCall eq x).length := by
+  let read : CopyParentRead.Request → Bool
+    | .read => true
+    | _ => false
+  refine (sumElim (encE := encBool) (budget_const false)
+    (sumElim (sumElim (budget_const false)
+      (sumElim (of_finite read) (budget_const false))) (budget_const false))).of_enc_eq ?_
+  rintro (q | ((b | (action | primary)) | port))
+  · rfl
+  · rfl
+  · cases action <;> rfl
+  · rfl
+  · rfl
 
 /-- The reserved copy entry sent by the value dispatcher. -/
 def isCopyEntry {Q : Type} : Call Q → Bool
@@ -2022,7 +2048,7 @@ theorem isCopyEntry_space {Q : Type} (eq : Q ↪ List Bool) :
   rintro (q | ((b | action) | port))
   · rfl
   · cases b <;> rfl
-  · cases action <;> rfl
+  · rfl
   · rfl
 
 variable {α Par S Q B : Type} {ea : α ↪ List Bool} {ep : Par ↪ List Bool}
@@ -2055,14 +2081,14 @@ structure Layout (eq : Q ↪ List Bool) (eb : B ↪ List Bool) (K : ℕ) where
   scope_space : ComputableInSpace scope (ForwardTerminal.encRequest K) eq
     fun r => (ForwardTerminal.encRequest K r).length
 
-/-- A value dispatch chooses fallback, rejection, the copy entry or a single-port entry. -/
-abbrev Decision := Option (Option (Unit ⊕ SinglePortOperand))
+/-- Choose fallback, rejection, a copy parent entry, a numeric copy root or an ordinary port. -/
+abbrev Decision := Option (Option ((Unit ⊕ Bool) ⊕ SinglePortOperand))
 
-private abbrev encTarget := encSum encUnit encSinglePortOperand
+private abbrev encTarget := encSum (encSum encUnit encBool) encSinglePortOperand
 
 /-- Frame the fallback and rejection tags, then a copy tag or the single-port operand. -/
 abbrev encDecision : Decision ↪ List Bool :=
-  encOption (encOption (encSum encUnit encSinglePortOperand))
+  encOption (encOption (encSum (encSum encUnit encBool) encSinglePortOperand))
 
 /-- Frame the host parameters and dispatch decision. The outer option distinguishes
 fallback. The inner option distinguishes rejection from a copy or single-port entry. -/
@@ -2073,7 +2099,8 @@ private def dispatch (p : EstimatorParams) (rounds l N rate : ℕ) (copyEnabled 
     (arithmetic : Par → Parameters m K) (args : Par) : Decision :=
   let i := arithmetic args
   if i.isSinglePortValue then some ((i.singlePortOperand p rounds l N rate).map Sum.inr)
-  else if copyEnabled && (i.copyValueRead p rounds l N rate).isSome then some (some (.inl ()))
+  else if copyEnabled && (i.copyValueRead p rounds l N rate).isSome then
+    some (some (.inl (.inl ())))
   else none
 
 private theorem dispatch_space (p : EstimatorParams) (rounds l N rate : ℕ) (copyEnabled : Bool)
@@ -2087,18 +2114,20 @@ private theorem dispatch_space (p : EstimatorParams) (rounds l N rate : ℕ) (co
   have mapSingle : ComputableInSpace (fun x : Option SinglePortOperand => x.map Sum.inr)
       (encOption encSinglePortOperand) (encOption encTarget)
       fun x => (encOption encSinglePortOperand x).length := by
-    refine (optionElim (encE := encOption encTarget) none
-      (budget_optionSome (budget_sumInr (encB := encUnit) (budget_id (.refl _))))).of_enc_eq ?_
+    have port := budget_sumInr (encB := encSum encUnit encBool)
+      (budget_id (enc := encSinglePortOperand) (.refl _))
+    refine (optionElim (encE := encOption encTarget) none (budget_optionSome port)).of_enc_eq ?_
     rintro (_ | _) <;> rfl
   exact budget_ite (budget_comp_linear (Parameters.isSinglePortValue_inSpace m K) h)
     (budget_optionSome (budget_comp_linear mapSingle single))
     (budget_ite (budget_boolAnd (budget_const (encB := encBool) copyEnabled)
-      (budget_optionIsSome copy)) (budget_const (some (some (.inl ())) : Decision))
+      (budget_optionIsSome copy)) (budget_const (some (some (.inl (.inl ()))) : Decision))
       (budget_const none))
 
 private def valueCall (args : Par × Decision) : Call Q :=
-  .inr ((args.2.getD none).elim (.inl (.inl false)) (Sum.elim (fun _ => .inl (.inl true))
-    (Sum.inr ∘ ScopedPort.ofOperand)))
+  (args.2.getD none).elim (.inr (.inl (.inl false)))
+    (Sum.elim (Sum.elim (fun _ => .inr (.inl (.inl true))) copyNumericRoot)
+      (fun q => .inr (.inr (ScopedPort.ofOperand q))))
 
 private def valueProc (zero : B) :
     Proc (encParameters ep) (encCall eq) eb eb :=
@@ -2106,15 +2135,16 @@ private def valueProc (zero : B) :
   let plan := snd ep encDecision
   let target := encSum encLocalCall encScopedPort
   let pick := optionElim (encA := encTarget) (encE := target) (.inl (.inl false))
-    (sumElim (budget_const (.inl (.inl true)))
+    (sumElim (sumElim (budget_const (.inl (.inl true)))
+      (budget_sumInl (budget_sumInr (budget_sumInr (budget_id (.refl _))))))
       (budget_sumInr (encB := encLocalCall) (scopedPort_space (budget_id (.refl _)))))
   let ask := budget_sumInr (encB := eq) (budget_comp_linear
-    (budget_comp_linear pick (budget_optionGetD (none : Option (Unit ⊕ SinglePortOperand))
+    (budget_comp_linear pick (budget_optionGetD (none : Option ((Unit ⊕ Bool) ⊕ SinglePortOperand))
       (budget_id (enc := encDecision) (.refl _)))) plan)
   let ready := budget_comp_linear (optionElim (encA := v) true
     (budget_optionIsSome (budget_id (.refl _)))) plan
   let route := ask.of_enc_eq (g := valueCall) fun ⟨_, choice⟩ => by
-    rcases choice with _ | _ | (_ | _) <;> rfl
+    rcases choice with _ | _ | ((_ | _) | _) <;> rfl
   (Proc.ask valueCall Prod.snd route (snd (encParameters ep) eb)).guard
     zero ready
 
@@ -2125,7 +2155,7 @@ variable (P : ProcSystem ea ep eq eb es) (layout : Layout eq eb K)
 private def kind : Call Q → Option (P.κ ⊕ Unit)
   | .inl q =>
     if layout.intercept q && (P.kind q).isNone then some (.inr ()) else (P.kind q).map .inl
-  | .inr (.inl _) => none
+  | q@(.inr (.inl _)) => if isCopyRead q then some (.inr ()) else none
   | .inr (.inr q) => (P.kind (layout.entry (q.atPlace 0))).map .inl
 
 private theorem kind_space :
@@ -2140,12 +2170,15 @@ private theorem kind_space :
   have leaf := budget_boolNot (budget_optionIsSome P.kind_space)
   have opens := budget_boolAnd layout.intercept_space leaf
   refine (sumElim (budget_ite opens (budget_const (some (.inr ()))) base)
-    (sumElim (budget_const (encIn := encLocalCall) none)
+    (sumElim (budget_ite
+        (budget_comp_linear (isCopyRead_space eq) (budget_sumInr (encB := eq)
+          (budget_sumInl (encC := encScopedPort) (budget_id (enc := encLocalCall) (.refl _)))))
+        (budget_const (some (.inr ()) : Option (P.κ ⊕ Unit))) (budget_const none))
       (budget_comp_linear base (budget_comp_linear layout.entry_space
         (atPlace_space (budget_id (.refl _)) (budget_const 0)))))).of_enc_eq ?_
   rintro (r | u | q)
   · by_cases h : layout.intercept r <;> cases hk : P.kind r <;> simp [kind, h, hk, out]
-  · rfl
+  · rcases u with _ | (_ | _) <;> rfl
   · cases hk : P.kind (layout.entry (q.atPlace 0)) <;> simp [kind, hk, out]
 
 private def ordinaryController (k : P.κ) :
@@ -2499,11 +2532,51 @@ private theorem projectChild_space :
   rintro ⟨waiting, child⟩
   cases h : resolvedChild child waiting.1 <;> simp [projectChild, h]
 
+private def fallbackTrace (waiting : List (Frame P layout)) : Option (Q × List P.Frame) :=
+  (fallbackRequest layout (waiting.headD (.inr (.inl (.inl false)), none)).1).map
+    (·, waitingFrames P layout waiting.tail)
+
+private theorem fallbackTrace_space :
+    let enc := encList (encPair (encCall eq) (encSaved P layout))
+    ComputableInSpace (fallbackTrace P layout) enc
+      (encOption (ProcSystem.encRequestStack eq (encOption P.encZ)))
+      fun x => (enc x).length := by
+  let ef := encPair (encCall eq) (encSaved P layout)
+  let el := encList ef
+  let out := encList P.encFrame
+  have waiting := budget_id (enc := el) (.refl _)
+  have first := budget_comp_linear (fallbackRequest_space layout)
+    (budget_headD (.inr (.inl (.inl false)), none) waiting).fst'
+  have tail := budget_comp_linear (replayWaiting_space P layout).snd' (budget_tail waiting)
+  refine (budget_comp_linear
+    (optionElimSnd (encE := encOption (encPair eq out)) (budget_const none)
+      (budget_optionSome (budget_prod (snd out eq) (fst out eq))))
+    (budget_prod tail first)).of_enc_eq ?_
+  intro waiting
+  unfold fallbackTrace
+  cases fallbackRequest layout (waiting.headD (.inr (.inl (.inl false)), none)).1 <;> rfl
+
+private def ownedCopy (waiting : List (Frame P layout)) : Option (Q × List P.Frame) :=
+  if isCopyEntry (waiting.headD (.inr (.inl (.inl false)), none)).1 then
+    fallbackTrace P layout waiting.tail
+  else none
+
+private theorem ownedCopy_space :
+    let enc := encList (encPair (encCall eq) (encSaved P layout))
+    ComputableInSpace (ownedCopy P layout)
+      enc (encOption (ProcSystem.encRequestStack eq (encOption P.encZ)))
+      fun x => (enc x).length := by
+  let enc := encList (encPair (encCall eq) (encSaved P layout))
+  have waiting := budget_id (enc := enc) (.refl _)
+  have head := budget_headD (.inr (.inl (.inl false)), none) waiting
+  have owns := budget_comp_linear (isCopyEntry_space eq) head.fst'
+  exact budget_ite owns (budget_comp_linear (fallbackTrace_space P layout) (budget_tail waiting))
+    (budget_const none)
+
 private def project : Call Q × List (Frame P layout) → Option (Q × List P.Frame)
   | (.inl q, waiting) => some (q, waitingFrames P layout waiting)
-  | (.inr (.inl (.inl false)), waiting) =>
-    (fallbackRequest layout (waiting.headD (.inr (.inl (.inl false)), none)).1).map
-      (·, waitingFrames P layout waiting.tail)
+  | (.inr (.inl (.inl false)), waiting) => fallbackTrace P layout waiting
+  | (.inr (.inl (.inr (.inl .read))), waiting) => ownedCopy P layout waiting
   | (.inr (.inl _), _) => none
   | (.inr (.inr q), waiting) => projectChild P layout q (replayWaiting P layout waiting)
 
@@ -2511,37 +2584,28 @@ private theorem project_space :
     ComputableInSpace (project P layout) (encTrace P layout)
       (encOption (ProcSystem.encRequestStack eq (encOption P.encZ)))
       fun x => (encTrace P layout x).length := by
-  let ef := encPair (encCall eq) (encSaved P layout)
-  let el := encList ef
-  let out := encList P.encFrame
-  let pair := encPair eq out
+  let el := encList (encPair (encCall eq) (encSaved P layout))
+  let ea := encFinite CopyParentRead.Request
   have replay := replayWaiting_space P layout
-  have kept := replay.snd'
   have ordinary := budget_optionSome
-    (budget_prod (snd el eq) (budget_comp_linear kept (fst el eq)))
-  have fallback := budget_comp_linear (fallbackRequest_space layout)
-    ((budget_headD (.inr (.inl (.inl false)), none) (fst el encBool)).fst')
-  have tail := budget_comp_linear kept (budget_tail (fst el encBool))
-  have backup := budget_comp_linear
-    (optionElimSnd (encE := encOption pair) (budget_const none)
-      (budget_optionSome (budget_prod (snd out eq) (fst out eq))))
-    (budget_prod tail fallback)
+    (budget_prod (snd el eq) (budget_comp_linear replay.snd' (fst el eq)))
+  have backup := budget_comp_linear (fallbackTrace_space P layout) (fst el encBool)
   have selected := budget_comp_linear (projectChild_space P layout)
     (budget_prod (budget_comp_linear replay (fst el encScopedPort)) (snd el encScopedPort))
+  let read : CopyParentRead.Request → Bool
+    | .read => true
+    | _ => false
+  have copies := budget_ite (budget_comp_linear (of_finite read) (snd el ea))
+    (budget_comp_linear (ownedCopy_space P layout) (fst el ea)) (budget_const none)
   have localEntry := sumElimSnd
     (budget_ite (snd el encBool) (budget_const none) backup)
-    (budget_const none (encIn := encPair el (encFinite CopyParentRead.Request)))
+    (sumElimSnd copies (budget_const none (encIn := encPair el encBool)))
   refine (budget_comp_linear (sumElimSnd ordinary (sumElimSnd localEntry selected))
     (budget_prod (snd (encCall eq) el) (fst (encCall eq) el))).of_enc_eq ?_
-  rintro ⟨(r | ((u | action) | q)), waiting⟩
+  rintro ⟨(r | ((u | (action | primary)) | q)), waiting⟩
   · rfl
-  · cases u
-    rotate_left
-    · rfl
-    let candidate := fallbackRequest layout (waiting.headD (.inr (.inl (.inl false)), none)).1
-    change (encOption pair (candidate.map (·, waitingFrames P layout waiting.tail))) =
-      encOption pair (candidate.elim none fun r => some (r, waitingFrames P layout waiting.tail))
-    cases candidate <;> rfl
+  · cases u <;> rfl
+  · cases action <;> rfl
   · rfl
   · rfl
 
@@ -2561,25 +2625,6 @@ variable (p : EstimatorParams) (rounds l N rate : ℕ)
   (hArithmetic : ComputableInSpace arithmetic ep (ContributionStack.encParameters m K)
     fun args => (ep args).length)
 
-private def ownedCopy (waiting : List (Frame P layout)) : Option (Q × List P.Frame) :=
-  if isCopyEntry (waiting.headD (.inr (.inl (.inl false)), none)).1 then
-    project P layout (.inr (.inl (.inl false)), waiting.tail)
-  else none
-
-private theorem ownedCopy_space :
-    let enc := encList (encPair (encCall eq) (encSaved P layout))
-    ComputableInSpace (ownedCopy P layout)
-      enc (encOption (ProcSystem.encRequestStack eq (encOption P.encZ)))
-      fun x => (enc x).length := by
-  let enc := encList (encPair (encCall eq) (encSaved P layout))
-  have waiting := budget_id (enc := enc) (.refl _)
-  have head := budget_headD (.inr (.inl (.inl false)), none) waiting
-  have owns := budget_comp_linear (isCopyEntry_space eq) head.fst'
-  have replay := budget_comp_linear (project_space P layout)
-    (budget_prod (budget_const (encB := encCall eq) (.inr (.inl (.inl false))))
-      (budget_tail waiting))
-  exact budget_ite owns replay (budget_const none)
-
 /-- Read the live cursor and write a checked copy move on a shared evaluator.
 The reply operation can preserve any auxiliary registers carried by the state. -/
 structure CopyMotion (es : S ↪ List Bool) (eb : B ↪ List Bool) where
@@ -2594,8 +2639,8 @@ structure CopyMotion (es : S ↪ List Bool) (eb : B ↪ List Bool) where
     fun x => (encPair es encCopyMove x).length
 
 private def copyDirection : Call Q → Option Bool
-  | .inr (.inl (.inr .enter)) => some false
-  | .inr (.inl (.inr .restore)) => some true
+  | .inr (.inl (.inr (.inl .enter))) => some false
+  | .inr (.inl (.inr (.inl .restore))) => some true
   | _ => none
 
 private theorem copyDirection_space :
@@ -2606,11 +2651,13 @@ private theorem copyDirection_space :
     | .restore => some true
     | .read => none
   refine (sumElim (encE := encOption encBool) (budget_const none) (sumElim
-    (sumElim (budget_const none) (of_finite direction)) (budget_const none))).of_enc_eq ?_
-  rintro (q | ((b | action) | port))
+    (sumElim (budget_const none) (sumElim (of_finite direction) (budget_const none)))
+    (budget_const none))).of_enc_eq ?_
+  rintro (_ | ((_ | (action | _)) | _))
   · rfl
   · rfl
   · cases action <;> rfl
+  · rfl
   · rfl
 
 private def motionLeaf (motion : CopyMotion es eb)
@@ -2648,6 +2695,29 @@ private theorem motionLeaf_space (motion : CopyMotion es eb) :
   cases h : copyDirection trace.1 <;> cases o : ownedCopy P layout trace.2 <;>
     simp [motionLeaf, h, o]
 
+private def copyRootDecision (p : EstimatorParams) (rounds l N rate : ℕ)
+    (arithmetic : Par → Parameters m K) (args : Par) : Decision :=
+  some (((arithmetic args).copyValueRead p rounds l N rate).map fun q =>
+    .inl (.inr (decide (q.symbol = 0))))
+
+private theorem copyRootDecision_space (p : EstimatorParams) (rounds l N rate : ℕ)
+    {arithmetic : Par → Parameters m K}
+    (h : ComputableInSpace arithmetic ep (ContributionStack.encParameters m K)
+      fun args => (ep args).length) :
+    ComputableInSpace (copyRootDecision p rounds l N rate arithmetic) ep
+      encDecision fun args => (ep args).length := by
+  let addr := encCopyValueRead m
+  let symbol := encCopyValueRead_symbol_budget m (budget_id (enc := addr) (.refl _))
+  have primary := budget_finite (encC := encBool) (fun i : Fin (m + 1) => decide (i = 0)) symbol
+  have root := budget_optionSome
+    (budget_sumInl (encC := encSinglePortOperand) (budget_sumInr (encB := encUnit) primary))
+  have selected := budget_comp_linear (Parameters.copyValueRead_inSpace p m K rounds l N rate) h
+  refine (budget_optionSome (budget_comp_linear
+    (optionElim (encE := encOption encTarget) none root) selected)).of_enc_eq ?_
+  intro args
+  cases hread : (arithmetic args).copyValueRead p rounds l N rate <;>
+    simp [copyRootDecision, hread]
+
 /-- Intercept a live value operand on a request-replaying evaluator. Single-port
 children start under the replayed descriptor scope. An enabled copy sends a
 tagged parent entry, whose movement leaves use the supplied cursor layout.
@@ -2667,13 +2737,18 @@ noncomputable def dispatchSystem (P : ProcSystem ea ep eq eb es) (layout : Layou
     let projected := project P layout trace
     let args := P.par (projected.getD (layout.idle, []), a)
     let decision := if projected.isSome then
-        if operandDispatch P trace.1 then dispatch p rounds l N rate copyEnabled arithmetic args
+        if isCopyRead trace.1 then copyRootDecision p rounds l N rate arithmetic args
+        else if operandDispatch P trace.1 then
+          dispatch p rounds l N rate copyEnabled arithmetic args
         else none
       else some none
     (args, decision)
   leaf := fun x@((trace, s), a) =>
     match trace.1, motion with
-    | .inr (.inl (.inr _)), some action => motionLeaf P layout p rounds l N rate arithmetic action x
+    | .inr (.inl (.inr (.inl .enter))), some action
+    | .inr (.inl (.inr (.inl .restore))), some action =>
+      motionLeaf P layout p rounds l N rate arithmetic action x
+    | .inr (.inl (.inr (.inl _))), _ => (layout.zero, s)
     | _, _ =>
       (project P layout trace).elim (layout.zero, s) fun projected => P.leaf ((projected, s), a)
   kind_space := kind_space P layout
@@ -2688,8 +2763,10 @@ noncomputable def dispatchSystem (P : ProcSystem ea ep eq eb es) (layout : Layou
     have args := budget_let (S := fun a => (ea a).length.log2) projected P.par_space cover input
     let run := budget_comp_linear (operandDispatch_space P) (budget_registers cover).fst'
     let decide := budget_comp_linear (dispatch_space p rounds l N rate copyEnabled hArithmetic) args
+    let read := budget_comp_linear (isCopyRead_space eq) (budget_registers cover).fst'
+    let root := budget_comp_linear (copyRootDecision_space p rounds l N rate hArithmetic) args
     let choice := budget_ite (budget_optionIsSome trace)
-      (budget_ite run decide (budget_const none))
+      (budget_ite read root (budget_ite run decide (budget_const none)))
       (budget_const (some none))
     refine (budget_prod args choice).of_enc_eq ?_
     rintro ⟨trace, a⟩
@@ -2705,27 +2782,30 @@ noncomputable def dispatchSystem (P : ProcSystem ea ep eq eb es) (layout : Layou
     have args := budget_prod (budget_optionGetD ((layout.idle, []) : Q × List P.Frame) trace)
       regs.snd'
     have leaf := budget_let (S := fun a => (ea a).length.log2) args P.leaf_space cover input
-    let ordinary := budget_ite (budget_optionIsSome trace) leaf
-      (budget_prod (budget_const layout.zero) regs.snd')
+    let zero := budget_prod (budget_const (encB := eb) layout.zero) regs.snd'
+    let ordinary := budget_ite (budget_optionIsSome trace) leaf zero
+    let tag := regs.fst'.fst'
+    have isAction : ComputableInSpace (fun q : Call Q => match q with
+        | .inr (.inl (.inr (.inl _))) => true
+        | _ => false) (encCall eq) encBool fun x => (encCall eq x).length := by
+      refine (sumElim (encE := encBool) (budget_const false)
+        (sumElim (sumElim (budget_const false) (sumElim (budget_const true)
+          (budget_const false))) (budget_const false))).of_enc_eq ?_
+      rintro (_ | ((_ | (_ | _)) | _)) <;> rfl
+    have active := budget_comp_linear isAction tag
+    have read := budget_comp_linear (isCopyRead_space eq) tag
     cases motion with
     | none =>
-      refine ordinary.of_enc_eq ?_
-      rintro ⟨⟨trace, s⟩, a⟩
-      rcases trace with ⟨(q | ((entry | action) | port)), waiting⟩ <;>
-        cases h : project P layout _ <;> simp [h]
-    | some motion =>
-      have localAction : ComputableInSpace (fun q : Call Q => match q with
-          | .inr (.inl (.inr _)) => true
-          | _ => false) (encCall eq) encBool fun x => (encCall eq x).length := by
-        refine (sumElim (encE := encBool) (budget_const false)
-          (sumElim (sumElim (budget_const false) (budget_const true))
-            (budget_const false))).of_enc_eq ?_
-        rintro (q | ((entry | action) | port)) <;> rfl
-      have active := budget_comp_linear localAction regs.fst'.fst'
-      have move := motionLeaf_space P layout p rounds l N rate arithmetic hArithmetic motion
-      refine (budget_ite active move ordinary).of_enc_eq ?_
-      rintro ⟨⟨⟨(q | ((entry | action) | port)), waiting⟩, s⟩, a⟩
+      refine (budget_ite active zero ordinary).of_enc_eq ?_
+      rintro ⟨⟨⟨(q | ((entry | (action | primary)) | port)), waiting⟩, s⟩, a⟩
       all_goals cases h : project P layout _ <;> simp [h]
+    | some motion =>
+      have move := motionLeaf_space P layout p rounds l N rate arithmetic hArithmetic motion
+      refine (budget_ite active (budget_ite read zero move) ordinary).of_enc_eq ?_
+      rintro ⟨⟨⟨(q | ((entry | (action | primary)) | port)), waiting⟩, s⟩, a⟩
+      all_goals first
+      | cases action <;> rfl
+      | cases h : project P layout _ <;> simp [h]
 
 local notation "sys" => dispatchSystem P layout p rounds l N rate arithmetic hArithmetic
 
@@ -2776,6 +2856,36 @@ theorem copyReadOwner_space :
   refine (budget_ite (budget_optionIsSome owner) read (budget_const none)).of_enc_eq ?_
   rintro ⟨waiting, a⟩
   cases h : ownedCopy P layout waiting <;> simp [copyReadOwner, h]
+
+/-- Recover a numeric root's original copy operand under the waiting read
+selector. A root without that selector has no owner. -/
+noncomputable def copyNumericOwner (waiting : List (sys).Frame) (a : α) :
+    Option (CopyValueRead m) :=
+  if isCopyRead (waiting.headD (.inr (.inl (.inl false)), none)).1 then
+    copyReadOwner P layout p rounds l N rate arithmetic hArithmetic waiting.tail a
+  else none
+
+/-- Root ownership is replayable in linear workspace. The selector and its
+caller stay on the shared stack during reconstruction. -/
+theorem copyNumericOwner_space :
+    let _ := (sys).finite
+    let enc := encList (sys).encFrame
+    ComputableInSpace (fun x : List (sys).Frame × α =>
+      copyNumericOwner P layout p rounds l N rate arithmetic hArithmetic x.1 x.2)
+      (encPair enc ea) (encOption (encCopyValueRead m))
+      fun x => (enc x.1).length + (ea x.2).length.log2 := by
+  let _ := (sys).finite
+  let enc := encList (sys).encFrame
+  let V (x : List (sys).Frame × α) := (enc x.1).length + (ea x.2).length.log2
+  have cover : CoversContext enc ea V := .refl _
+  have input : (fun x : List (sys).Frame × α => (ea x.2).length.log2) ≼ V :=
+    .of_le fun _ => Nat.le_add_left _ _
+  have waiting := budget_registers cover
+  have head := budget_headD (.inr (.inl (.inl false)), none) waiting
+  have valid := budget_comp_linear (isCopyRead_space eq) head.fst'
+  have replay := budget_let (S := fun a => (ea a).length.log2) (budget_tail waiting)
+    (copyReadOwner_space P layout p rounds l N rate arithmetic hArithmetic) cover input
+  exact budget_ite valid replay (budget_const none)
 
 /-- For one copy weight expression, frame the selected lower row before the
 numeric context, including its unary cap and binary digit places. -/
@@ -2892,15 +3002,16 @@ theorem system_operand_kind (ordinary : Q) (value : layout.intercept ordinary = 
   simp only [kind, value, nativeLeaf, Option.isNone_none, Bool.and_self, ↓reduceIte]
 
 /-- The dispatcher either returns zero or forwards the reply of its one outgoing call. -/
-theorem system_operand_runsTo (a : α) (waiting : List (sys).Frame) (ordinary : Q)
+theorem system_operand_runsTo (a : α) (waiting : List (sys).Frame) (route : Call Q)
     (oracle : Call Q → S → B × S) (s : S) :
-    let args := (sys).par ((.inl ordinary, waiting), a)
+    let args := (sys).par ((route, waiting), a)
     let k := (sys).proc operandTag
     k.RunsTo args oracle (k.start args, none) s
       (match args.2 with
        | none => oracle (.inr (.inl (.inl false))) s
        | some none => (layout.zero, s)
-       | some (some (.inl ())) => oracle (.inr (.inl (.inl true))) s
+       | some (some (.inl (.inl ()))) => oracle (.inr (.inl (.inl true))) s
+       | some (some (.inl (.inr primary))) => oracle (copyNumericRoot primary) s
        | some (some (.inr child)) => oracle (.inr (.inr (ScopedPort.ofOperand child))) s) := by
   intro args k
   let proc := valueProc (ep := ep) (eq := eq) (eb := eb) layout.zero
@@ -2910,7 +3021,8 @@ theorem system_operand_runsTo (a : α) (waiting : List (sys).Frame) (ordinary : 
       (match args.2 with
        | none => oracle (.inr (.inl (.inl false))) s
        | some none => (layout.zero, s)
-       | some (some (.inl ())) => oracle (.inr (.inl (.inl true))) s
+       | some (some (.inl (.inl ()))) => oracle (.inr (.inl (.inl true))) s
+       | some (some (.inl (.inr primary))) => oracle (copyNumericRoot primary) s
        | some (some (.inr child)) => oracle (.inr (.inr (ScopedPort.ofOperand child))) s) by
     rwa [value] at run
   dsimp only [proc, valueProc]
@@ -2918,7 +3030,34 @@ theorem system_operand_runsTo (a : α) (waiting : List (sys).Frame) (ordinary : 
   cases decision : args.2 with
   | none => simp [decision, Proc.run_ask, valueCall]
   | some selected =>
-    rcases selected with _ | (u | child) <;> simp [decision, Proc.run_ask, valueCall]
+    rcases selected with _ | ((u | primary) | child) <;> simp [decision, Proc.run_ask, valueCall]
+
+/-- The copy read action is a one-call procedure on the operand dispatcher. -/
+theorem system_copyRead_kind :
+    (sys).kind (copyAction .read) = some operandTag := by
+  simp [dispatchSystem, kind, isCopyRead, copyAction, operandKind]
+
+/-- A resolved read asks for the numeric root selected by the source symbol
+and forwards that root's reply on the same live state. -/
+theorem system_copyRead_runsTo (a : α) (waiting : List (sys).Frame)
+    (q : CopyValueRead m)
+    (owner : copyReadOwner P layout p rounds l N rate arithmetic hArithmetic waiting a = some q)
+    (oracle : Call Q → S → B × S) (s : S) :
+    let args := (sys).par ((copyAction .read, waiting), a)
+    let k := (sys).proc operandTag
+    k.RunsTo args oracle (k.start args, none) s
+      (oracle (copyNumericRoot (decide (q.symbol = 0))) s) := by
+  have decision : ((sys).par ((copyAction .read, waiting), a)).2 =
+      some (some (.inl (.inr (decide (q.symbol = 0))))) := by
+    change (ownedCopy P layout waiting).bind _ = some q at owner
+    cases h : ownedCopy P layout waiting with
+    | none => simp [h] at owner
+    | some context =>
+      simp only [h, Option.bind_some] at owner
+      simp [dispatchSystem, copyAction, project, h, isCopyRead, copyRootDecision, owner]
+  have run := system_operand_runsTo P layout p rounds l N rate arithmetic hArithmetic
+    a waiting (copyAction .read) oracle s
+  simpa only [decision] using run
 
 /-- At suspension only a local tag or a compact child address is saved
 as the outgoing request. The dispatcher's local frame is empty. -/
@@ -2929,7 +3068,9 @@ theorem system_operand_saves (a : α) (waiting : List (sys).Frame) (ordinary : Q
     k.Saves args z req →
       (k.enc z).length = 0 ∧
         (args.2 = none ∧ req = .inr (.inl (.inl false)) ∨
-          (args.2 = some (some (.inl ())) ∧ req = .inr (.inl (.inl true))) ∨
+          (args.2 = some (some (.inl (.inl ()))) ∧ req = .inr (.inl (.inl true))) ∨
+          (∃ primary, args.2 = some (some (.inl (.inr primary))) ∧
+            req = copyNumericRoot primary) ∨
           ∃ child, args.2 = some (some (.inr child)) ∧
             req = .inr (.inr (ScopedPort.ofOperand child))) := by
   intro args k saved
@@ -2938,10 +3079,11 @@ theorem system_operand_saves (a : α) (waiting : List (sys).Frame) (ordinary : Q
   cases decision : args.2 with
   | none => exact Or.inl ⟨rfl, by simpa [decision, valueCall] using shape⟩
   | some opt =>
-    rcases opt with _ | (u | child)
+    rcases opt with _ | ((u | primary) | child)
     · simp [decision] at shape
     · exact Or.inr (Or.inl ⟨rfl, by simpa [decision, valueCall] using shape⟩)
-    · exact Or.inr (Or.inr ⟨_, rfl, by simpa [decision, valueCall] using shape⟩)
+    · exact Or.inr (Or.inr (Or.inl ⟨_, rfl, by simpa [decision, valueCall] using shape⟩))
+    · exact Or.inr (Or.inr (Or.inr ⟨_, rfl, by simpa [decision, valueCall] using shape⟩))
 
 /-- A fallback removes the dispatch frame before invoking the older leaf.
 The original operand request and waiting contribution enter the leaf together. -/
@@ -3054,7 +3196,7 @@ theorem system_child_calls (a : α) (waiting : List (sys).Frame) (child : Scoped
   have ready : ordinaryReady args = true := by
     change valueClock (replayWaiting P layout waiting).1 = some place at replay
     simp [args, route, dispatchSystem, ordinaryReady, project, projectChild, resolvedChild, replay,
-      operandDispatch]
+      operandDispatch, isCopyRead]
   rw [← parameters] at run
   have prepared := RawProc.RunsTo.comap (x' := args)
     (fst ep encDecision) run
@@ -3079,7 +3221,8 @@ theorem system_operand_calls (a : α) (waiting : List (sys).Frame) (ordinary : Q
     let result := match args.2 with
       | none => oracle (.inr (.inl (.inl false))) s
       | some none => (layout.zero, s)
-      | some (some (.inl ())) => oracle (.inr (.inl (.inl true))) s
+      | some (some (.inl (.inl ()))) => oracle (.inr (.inl (.inl true))) s
+       | some (some (.inl (.inr primary))) => oracle (copyNumericRoot primary) s
        | some (some (.inr child)) => oracle (.inr (.inr (ScopedPort.ofOperand child))) s
     ((sys).encFrame (route, none)).length ≤ W →
     (∀ state, Inv state → (es state).length ≤ W) →
@@ -3094,7 +3237,7 @@ theorem system_operand_calls (a : α) (waiting : List (sys).Frame) (ordinary : Q
       budget result AnswerOk := by
   intro route args k result entry stateSize child live good
   have ran := system_operand_runsTo P layout p rounds l N rate arithmetic hArithmetic
-    a waiting ordinary oracle s
+    a waiting (.inl ordinary) oracle s
   refine (sys).calls_raw (Inv := Inv)
     (system_operand_kind P layout p rounds l N rate arithmetic hArithmetic ordinary value
       nativeLeaf) rfl ran entry
@@ -3140,7 +3283,7 @@ theorem system_selectedOperand_calls (a : α) (ordinary contribution : Q)
   let args := (sys).par ((route, owner :: waiting), a)
   have decision : args.2 = some (some (.inr port)) := by
     simp only [args, route, dispatchSystem, project, Option.isSome_some, Option.getD_some,
-      operandDispatch, nativeLeaf, Option.isSome_none, Bool.not_false, ↓reduceIte]
+      isCopyRead, operandDispatch, nativeLeaf, Option.isSome_none, Bool.not_false, ↓reduceIte]
     change dispatch p rounds l N rate false arithmetic
       (P.par ((ordinary, older (owner :: waiting)), a)) = _
     simp only [dispatch, hmode, ↓reduceIte, selected, Option.map_some]
@@ -3154,9 +3297,10 @@ theorem system_selectedOperand_calls (a : α) (ordinary contribution : Q)
   intro z req state saved hstate
   obtain ⟨empty, out⟩ := system_operand_saves P layout p rounds l N rate arithmetic hArithmetic
     a (owner :: waiting) ordinary saved
-  change (args.2 = none ∧ _ ∨ _ ∨ ∃ q, args.2 = some (some (.inr q)) ∧ _) at out
+  change (args.2 = none ∧ _ ∨ _ ∨ _ ∨ ∃ q, args.2 = some (some (.inr q)) ∧ _) at out
   rw [decision] at out
-  obtain ⟨q, hq, rfl⟩ := (out.resolve_left (by simp)).resolve_left (by simp)
+  have selectedScope := (out.resolve_left (by simp)).resolve_left (by simp)
+  obtain ⟨q, hq, rfl⟩ := selectedScope.resolve_left (by simp)
   have eqPort : q = port := Sum.inr.inj (Option.some.inj (Option.some.inj hq.symm))
   subst q
   let frame : (sys).Frame := (route, some ⟨operandTag, z⟩)
