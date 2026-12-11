@@ -13,8 +13,11 @@ public import CslibFrontier.Foundations.Analysis.SpecialFunctions.RationalExpLog
 # Bode–Fano impossibility certificates
 
 Kernel-checkable negative certificates for broadband matching (#11354, milestone 3). From
-rational data they prove that **no** lossless matching network meets a matching
-specification. More precisely, no positive-real rest of the circuit does.
+rational data they prove that **no** positive-real rest of the circuit (an admittance `Y'` with
+rational coefficients, or `Z'` for the series load) gives the load a reflection coefficient `ρ`
+that meets a specification on a band. A lossless matching network in front of a resistive source
+is meant to be such a rest of the circuit, and then `|ρ|` is the reflection seen at the source;
+both links are #11354 milestone 1 and are not proved here.
 
 * `Immittance.bodeFanoImpossible R C f₁ f₂ x ℓ D r` checks `0 < R`, `0 < C`, `0 ≤ f₁ ≤ f₂`,
   `0 < x`, `ℓ ≤ log x` (by `Real.logLowerOk`) and `2 (f₂ - f₁) R C ℓ > 1`. Soundness
@@ -30,7 +33,7 @@ In hertz the factor `π` cancels: `(2πf₂ - 2πf₁) log x ≤ π / (RC)` is `
 so no rational bound on `π` is needed. When a check fails it proves nothing.
 -/
 
-@[expose] public section
+public section
 
 open Real Set Cslib.LinearAlgebra
 open Complex (I)
@@ -42,7 +45,7 @@ namespace Immittance
 /-- The Bode–Fano certificate for a parallel `R–C` load and the specification `|ρ| ≤ 1 / x` on
 the band `[f₁, f₂]` (in hertz). `ℓ` is a rational lower bound on `log x`, checked by
 `Real.logLowerOk D r`. -/
-def bodeFanoImpossible (R C f₁ f₂ x ℓ : ℚ) (D r : ℕ) : Bool :=
+@[expose] def bodeFanoImpossible (R C f₁ f₂ x ℓ : ℚ) (D r : ℕ) : Bool :=
   decide (0 < R) && decide (0 < C) && decide (0 ≤ f₁) && decide (f₁ ≤ f₂) && decide (0 < x) &&
     Real.logLowerOk D r x ℓ && decide (1 < 2 * (f₂ - f₁) * R * C * ℓ)
 
@@ -73,12 +76,15 @@ theorem not_forall_norm_le_of_bodeFanoImpossible {R C f₁ f₂ x ℓ : ℚ} {D 
   have hR' : (0 : ℝ) < R := by exact_mod_cast hR
   have hC' : (0 : ℝ) < C := by exact_mod_cast hC
   have h₁₂' : (f₁ : ℝ) ≤ f₂ := by exact_mod_cast h₁₂
-  exact band_contra (by have := sub_nonneg.mpr h₁₂'; positivity) (Real.le_log_of_logLowerOk hlog)
+  have hk0 : (0 : ℝ) ≤ 2 * (f₂ - f₁) * R * C := by
+    have := sub_nonneg.mpr h₁₂'
+    positivity
+  exact band_contra hk0 (Real.le_log_of_logLowerOk hlog)
     hk' hb
 
 /-- The certificate for a return-loss specification in decibels: at least `L` dB on `[f₁, f₂]`,
 that is `|ρ|² ≤ 10^(-L/10)`. The check `dbLe (x * x) L` gives `x ≤ 10^(L/20)`. -/
-def bodeFanoImpossibleDB (R C f₁ f₂ L x ℓ : ℚ) (D r : ℕ) : Bool :=
+@[expose] def bodeFanoImpossibleDB (R C f₁ f₂ L x ℓ : ℚ) (D r : ℕ) : Bool :=
   decide (0 < R) && decide (0 < C) && decide (0 ≤ f₁) && decide (f₁ ≤ f₂) && decide (0 < x) &&
     dbLe (x * x) L && Real.logLowerOk D r x ℓ && decide (1 < 2 * (f₂ - f₁) * R * C * ℓ)
 
@@ -110,13 +116,15 @@ theorem not_forall_returnLossDB_of_bodeFanoImpossibleDB {R C f₁ f₂ L x ℓ :
   have h₁₂' : (f₁ : ℝ) ≤ f₂ := by exact_mod_cast h₁₂
   have hR' : (0 : ℝ) < R := by exact_mod_cast hR
   have hC' : (0 : ℝ) < C := by exact_mod_cast hC
-  have hk0 : (0 : ℝ) ≤ 2 * (f₂ - f₁) * R * C := by have := sub_nonneg.mpr h₁₂'; positivity
+  have hk0 : (0 : ℝ) ≤ 2 * (f₂ - f₁) * R * C := by
+    have := sub_nonneg.mpr h₁₂'
+    positivity
   exact band_contra hk0 ((Real.le_log_of_logLowerOk hlog).trans hxT) (by exact_mod_cast hk)
     hb
 
 /-- The certificate for the dual series `R–L` load and the specification `|ρ| ≤ 1 / x` on
 `[f₁, f₂]`: `2 (f₂ - f₁) L ℓ > R`. -/
-def bodeFanoImpossibleRL (R L f₁ f₂ x ℓ : ℚ) (D r : ℕ) : Bool :=
+@[expose] def bodeFanoImpossibleRL (R L f₁ f₂ x ℓ : ℚ) (D r : ℕ) : Bool :=
   decide (0 < R) && decide (0 < L) && decide (0 ≤ f₁) && decide (f₁ ≤ f₂) && decide (0 < x) &&
     Real.logLowerOk D r x ℓ && decide (R < 2 * (f₂ - f₁) * L * ℓ)
 
@@ -142,7 +150,10 @@ theorem not_forall_norm_le_of_bodeFanoImpossibleRL {R L f₁ f₂ x ℓ : ℚ} {
     exact_mod_cast hk
   have h₁₂' : (f₁ : ℝ) ≤ f₂ := by exact_mod_cast h₁₂
   have hL' : (0 : ℝ) < L := by exact_mod_cast hL
-  refine band_contra (by have := sub_nonneg.mpr h₁₂'; positivity) (Real.le_log_of_logLowerOk hlog)
+  have hk0 : (0 : ℝ) ≤ 2 * (f₂ - f₁) * L / R := by
+    have := sub_nonneg.mpr h₁₂'
+    positivity
+  refine band_contra hk0 (Real.le_log_of_logLowerOk hlog)
     hk' ?_
   rw [div_mul_eq_mul_div, div_le_one hR']
   exact hb
