@@ -14,42 +14,46 @@ import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring
 
 /-!
-# Verified `GF(2^128)` Extension Field (`X^128 + X^7 + X^2 + X + 1`, `0x87`)
+# Explicit Modulus and Fast Reduction for `BinaryField 128` (`X^128 + X^7 + X^2 + X + 1`)
 
-Defines the characteristic-2 finite field `GF128 := AdjoinRoot gf128Poly` for the NIST/AES-GCM
-and QuickSilver/FAEST modulus `gf128Poly = X^128 + X^7 + X^2 + X + 1`, proves its irreducibility
-over `ZMod 2` via Mathlib's Rabin irreducibility test
-(`Polynomial.irreducible_iff_dvd_X_pow_card_pow_sub_X_and_isCoprime'`) with kernel-checked
-Frobenius squaring and Bézout certificates, and equips `GF128` with two-pass bitwise reduction
-`reduceGf128Code`, power-basis bit encoding `GF128.equivBits : GF128 ≃+ BitString 128`, and
-coordinate arithmetic `GF128.equivFin : GF128 ≃ Fin (2 ^ 128)`.
+Identifies the canonical degree-128 binary field `Cslib.BinaryField 128` with the AES-GCM / GHASH
+and QuickSilver/FAEST quotient `𝔽₂[X] / (X^128 + X^7 + X^2 + X + 1)` (`0x87`):
+
+1. Proves `irreducible_gf128Poly` via Mathlib's Rabin irreducibility test
+   (`Polynomial.irreducible_iff_dvd_X_pow_card_pow_sub_X_and_isCoprime'`) using kernel-checked
+   divide-and-conquer Frobenius squaring and a Bézout certificate.
+2. Certifies that every degree-128 binary polynomial with smaller code (`< 2^128 + 0x87`) is
+   reducible (even codes are divisible by `X`; each of the 67 odd codes has a factor of degree
+   `≤ 10` verified via 7 modular squarings), proving `leastIrreducible 128 = gf128Poly`.
+3. Equips `Cslib.BinaryField 128` with loop-free two-pass bitwise reduction `reduceGf128Code`
+   on codes below `2^256` and exact `BinaryField.equivFin` coordinate laws for addition (`^^^`)
+   and multiplication (`reduceGf128Code ∘ clmul`).
 
 ## Main definitions
 
 * `Cslib.GF2Pow128.gf128ModCode`, `Cslib.GF2Pow128.gf128Poly`: defining binary polynomial code
   `2^128 + 0x87` and monic degree-128 polynomial `X^128 + X^7 + X^2 + X + 1` over `ZMod 2`.
-* `Cslib.GF2Pow128.reduceGf128Step`, `Cslib.GF2Pow128.reduceGf128Code`: two-pass bitwise
-  reduction modulo `X^128 + X^7 + X^2 + X + 1` on codes below `2^256`.
-* `Cslib.GF2Pow128.GF128`: quotient field `AdjoinRoot gf128Poly`.
-* `Cslib.GF2Pow128.GF128.basis`, `Cslib.GF2Pow128.GF128.equivBits`,
-  `Cslib.GF2Pow128.GF128.equivFin`: power basis, additive equivalence with `BitString 128`, and
-  numbering by `Fin (2 ^ 128)`.
+* `Cslib.GF2Pow128.reduceGf128Code`: two-pass bitwise reduction modulo `X^128 + X^7 + X^2 + X + 1`
+  sending any code `< 2^256` to its canonical representative `< 2^128`.
 
 ## Main results
 
 * `Cslib.GF2Pow128.irreducible_gf128Poly`: Rabin irreducibility proof for `gf128Poly` over
   `ZMod 2`.
+* `Cslib.GF2Pow128.leastIrreducible_128`, `Cslib.GF2Pow128.leastIrreducible_128_eq`:
+  `Cslib.leastIrreducible 128 = gf128Poly = X^128 + X^7 + X^2 + X + 1`.
 * `Cslib.GF2Pow128.reduceGf128Code_lt`, `Cslib.GF2Pow128.mk_polyOfCode_reduceGf128Code`: range
-  and correctness of bitwise reduction modulo `gf128Poly`.
-* `Cslib.GF2Pow128.instCharPGF128`, `Cslib.GF2Pow128.gf128_card`: characteristic `2` and field
-  cardinality `2^128`.
-* `Cslib.GF2Pow128.GF128.val_equivFin_add`, `Cslib.GF2Pow128.GF128.val_equivFin_mul`: XOR
-  addition and carryless-multiply + bitwise-reduction multiplication on `Fin (2 ^ 128)` codes.
+  and correctness of two-pass bitwise reduction modulo `gf128Poly`.
+* `Cslib.GF2Pow128.val_equivFin_add_128`, `Cslib.GF2Pow128.val_equivFin_mul_128`: XOR addition
+  and carryless-multiply + bitwise-reduction multiplication on `BinaryField 128` coordinates.
 
 ## References
 
-* [R. Lidl and H. Niederreiter, *Finite Fields*][LidlNiederreiter1997], Chapter 3 (Rabin's
-  irreducibility test).
+* [M. O. Rabin, *Probabilistic Algorithms in Finite Fields*, Lemma 1 (irreducibility
+  test)][Rabin1980b]
+* [R. Lidl and H. Niederreiter, *Finite Fields*, 2nd ed., Section 3.2 (irreducible polynomials
+  over finite fields)][LidlNiederreiter1997]
+* `CslibFrontier.Foundations.FieldTheory.Finite.BinaryField`
 * `CslibFrontier.Foundations.FieldTheory.Finite.Trinomial`
 -/
 
@@ -98,9 +102,7 @@ theorem natDegree_gf128Poly : gf128Poly.natDegree = 128 := by
 
 /-! ### Two-pass bitwise reduction modulo `gf128Poly` -/
 
-/-- One reduction pass folding bits at positions `≥ 128` into the low 128 bits using
-`X^128 ≡ X^7 + X^2 + X + 1`. -/
-@[expose] def reduceGf128Step (c : ℕ) : ℕ :=
+private def reduceGf128Step (c : ℕ) : ℕ :=
   let h := c >>> 128
   let lo := c &&& 0xffffffffffffffffffffffffffffffff
   lo ^^^ h ^^^ (h <<< 1) ^^^ (h <<< 2) ^^^ (h <<< 7)
@@ -108,7 +110,14 @@ theorem natDegree_gf128Poly : gf128Poly.natDegree = 128 := by
 /-- Two-pass bitwise reduction modulo `X^128 + X^7 + X^2 + X + 1`, sending any code `< 2^256` to
 its canonical representative `< 2^128`. -/
 @[expose] def reduceGf128Code (c : ℕ) : ℕ :=
-  reduceGf128Step (reduceGf128Step c)
+  let step (x : ℕ) : ℕ :=
+    let h := x >>> 128
+    let lo := x &&& 0xffffffffffffffffffffffffffffffff
+    lo ^^^ h ^^^ (h <<< 1) ^^^ (h <<< 2) ^^^ (h <<< 7)
+  step (step c)
+
+private theorem reduceGf128Code_eq (c : ℕ) :
+    reduceGf128Code c = reduceGf128Step (reduceGf128Step c) := rfl
 
 private theorem gf128LowMask_eq : (0xffffffffffffffffffffffffffffffff : ℕ) = 2 ^ 128 - 1 := by
   decide
@@ -137,8 +146,9 @@ private theorem mk_polyOfCode_reduceGf128Step (c : ℕ) :
 /-- `reduceGf128Code` preserves polynomial classes modulo `gf128Poly`. -/
 theorem mk_polyOfCode_reduceGf128Code (c : ℕ) :
     AdjoinRoot.mk gf128Poly (polyOfCode (reduceGf128Code c)) =
-      AdjoinRoot.mk gf128Poly (polyOfCode c) :=
-  (mk_polyOfCode_reduceGf128Step (reduceGf128Step c)).trans (mk_polyOfCode_reduceGf128Step c)
+      AdjoinRoot.mk gf128Poly (polyOfCode c) := by
+  rw [reduceGf128Code_eq]
+  exact (mk_polyOfCode_reduceGf128Step (reduceGf128Step c)).trans (mk_polyOfCode_reduceGf128Step c)
 
 private theorem reduceGf128Step_lt_of_lt (c k : ℕ) (hk : 128 ≤ k) (hc : c < 2 ^ k) :
     reduceGf128Step c < 2 ^ (max 128 (k - 128 + 8)) := by
@@ -176,7 +186,8 @@ theorem reduceGf128Code_lt (c : ℕ) (hc : c < 2 ^ 256) : reduceGf128Code c < 2 
   have h1 : reduceGf128Step c < 2 ^ 136 := by
     simpa only [show max 128 (256 - 128 + 8) = 136 by decide] using
       reduceGf128Step_lt_of_lt c 256 (by decide) hc
-  simpa only [reduceGf128Code, show max 128 (136 - 128 + 8) = 128 by decide] using
+  rw [reduceGf128Code_eq]
+  simpa only [show max 128 (136 - 128 + 8) = 128 by decide] using
     reduceGf128Step_lt_of_lt (reduceGf128Step c) 136 (by decide) h1
 
 /-! ### Kernel-checked Rabin irreducibility certificate -/
@@ -392,118 +403,268 @@ theorem irreducible_gf128Poly : Irreducible gf128Poly := by
     rw [show 128 / 2 = 64 by decide, hsub]
     linear_combination rabin_bezout_poly
 
-/-! ### Field structure, power basis, and bit/code equivalences -/
+/-! ### Minimality among degree-128 binary codes: `leastIrreducible 128 = gf128Poly` -/
 
-/-- Fact instance enabling the field structure on `AdjoinRoot gf128Poly`. -/
-instance instFactIrreducibleGf128Poly : Fact (Irreducible gf128Poly) :=
-  ⟨irreducible_gf128Poly⟩
+private def redSmallAux (d deg : ℕ) : ℕ → ℕ → ℕ
+  | 0, x => x
+  | fuel + 1, x =>
+    let s := fuel + deg
+    let y := if (x >>> s) &&& 1 == 1 then x ^^^ (d <<< fuel) else x
+    match y with
+    | 0 => 0
+    | n + 1 => redSmallAux d deg fuel (n + 1)
 
-/-- Explicit finite field `GF(2^128) = 𝔽₂[X] / (X^128 + X^7 + X^2 + X + 1)`. -/
-abbrev GF128 : Type :=
-  AdjoinRoot gf128Poly
+private theorem mk_polyOfCode_redSmallAux (d deg : ℕ) :
+    ∀ fuel x, AdjoinRoot.mk (polyOfCode d) (polyOfCode (redSmallAux d deg fuel x)) =
+      AdjoinRoot.mk (polyOfCode d) (polyOfCode x)
+  | 0, _ => rfl
+  | fuel + 1, x => by
+    dsimp only [redSmallAux]
+    set y := if (x >>> (fuel + deg)) &&& 1 == 1 then x ^^^ (d <<< fuel) else x
+    have hy : AdjoinRoot.mk (polyOfCode d) (polyOfCode y) =
+        AdjoinRoot.mk (polyOfCode d) (polyOfCode x) := by
+      dsimp only [y]
+      split_ifs
+      · rw [polyOfCode_xor, polyOfCode_shiftLeft, map_add, map_mul, AdjoinRoot.mk_self, mul_zero,
+          add_zero]
+      · rfl
+    cases hy0 : y with
+    | zero => simpa only [hy0] using hy
+    | succ n => rw [mk_polyOfCode_redSmallAux d deg fuel, ← hy0, hy]
 
-/-- `GF128` is a field. -/
-noncomputable instance instFieldGF128 : Field GF128 :=
-  AdjoinRoot.instField
+private theorem redSmallAux_lt (d deg : ℕ) (hd_lo : 2 ^ deg ≤ d) (hd_hi : d < 2 ^ (deg + 1)) :
+    ∀ fuel x, x < 2 ^ (fuel + deg) → redSmallAux d deg fuel x < 2 ^ deg
+  | 0, x, hx => by simpa only [redSmallAux, zero_add] using hx
+  | fuel + 1, x, hx => by
+    dsimp only [redSmallAux]
+    set s := fuel + deg
+    set y := if (x >>> s) &&& 1 == 1 then x ^^^ (d <<< fuel) else x
+    have hy_lt : y < 2 ^ s := by
+      have hs1 : fuel + 1 + deg = s + 1 := by omega
+      have hxs1 : x < 2 ^ (s + 1) := hs1 ▸ hx
+      set q := x >>> s
+      have hdiv_lt : q < 2 := by
+        dsimp only [q]
+        rw [Nat.shiftRight_eq_div_pow]
+        rw [pow_succ] at hxs1
+        exact Nat.div_lt_of_lt_mul (by omega)
+      have hpos : 0 < 2 ^ s := Nat.two_pow_pos s
+      change (if q &&& 1 == 1 then x ^^^ (d <<< fuel) else x) < 2 ^ s
+      split_ifs with hbit
+      · have hx1 : q = 1 := by
+          rw [beq_iff_eq, Nat.and_one_is_mod, Nat.mod_eq_of_lt hdiv_lt] at hbit
+          exact hbit
+        have hd1 : (d <<< fuel) >>> s = 1 := by
+          rw [Nat.shiftLeft_eq, Nat.shiftRight_eq_div_pow,
+            show 2 ^ s = 2 ^ deg * 2 ^ fuel by rw [← pow_add, Nat.add_comm],
+            Nat.mul_div_mul_right _ _ (Nat.two_pow_pos fuel)]
+          exact Nat.div_eq_of_lt_le (by omega) (by rw [pow_succ, mul_comm] at hd_hi; omega)
+        have hshr0 : (x ^^^ (d <<< fuel)) >>> s = 0 := by
+          rw [Nat.shiftRight_xor_distrib, show x >>> s = q from rfl, hx1, hd1, Nat.xor_self]
+        rw [Nat.shiftRight_eq_div_pow, Nat.div_eq_zero_iff] at hshr0
+        omega
+      · have hx0 : q = 0 := by
+          rw [beq_iff_eq, Nat.and_one_is_mod, Nat.mod_eq_of_lt hdiv_lt] at hbit
+          rcases Nat.le_one_iff_eq_zero_or_eq_one.mp (Nat.lt_succ_iff.mp hdiv_lt) with hq | hq
+          · exact hq
+          · exact absurd hq hbit
+        have hx0' : x >>> s = 0 := hx0
+        rw [Nat.shiftRight_eq_div_pow, Nat.div_eq_zero_iff] at hx0'
+        omega
+    cases hy0 : y with
+    | zero => exact Nat.two_pow_pos deg
+    | succ n => exact redSmallAux_lt d deg hd_lo hd_hi fuel (n + 1) (hy0 ▸ hy_lt)
 
-/-- `GF128` has characteristic `2`. -/
-instance instCharPGF128 : CharP GF128 2 :=
-  charP_of_injective_algebraMap (algebraMap (ZMod 2) GF128).injective 2
+private def sqSmallN (d deg : ℕ) : ℕ → ℕ → ℕ
+  | 0, x => x
+  | k + 1, x =>
+    match redSmallAux d deg (32 - deg) (sqPow2 4 x) with
+    | 0 => 0
+    | n + 1 => sqSmallN d deg k (n + 1)
 
-/-- Finite cardinality instance on `GF128`, via its power-basis coordinates. -/
-noncomputable instance instFintypeGF128 : Fintype GF128 :=
-  Fintype.ofEquiv _ (AdjoinRoot.powerBasisAux' monic_gf128Poly).equivFun.toEquiv.symm
+private theorem mk_polyOfCode_sqSmallN (d deg : ℕ) (h10 : deg ≤ 10)
+    (hd_lo : 2 ^ deg ≤ d) (hd_hi : d < 2 ^ (deg + 1)) :
+    ∀ k x, x < 2 ^ 16 →
+      AdjoinRoot.mk (polyOfCode d) (polyOfCode (sqSmallN d deg k x)) =
+        (AdjoinRoot.mk (polyOfCode d) (polyOfCode x)) ^ (2 ^ k)
+  | 0, x, _ => by simp only [sqSmallN, pow_zero, pow_one]
+  | k + 1, x, hx => by
+    have hred_lt : redSmallAux d deg (32 - deg) (sqPow2 4 x) < 2 ^ 16 := by
+      have hlt : redSmallAux d deg (32 - deg) (sqPow2 4 x) < 2 ^ deg :=
+        redSmallAux_lt d deg hd_lo hd_hi (32 - deg) (sqPow2 4 x) (by
+          rw [Nat.sub_add_cancel (by omega)]
+          simpa only [show 2 * 2 ^ 4 = 32 by decide] using sqPow2_lt 4 x)
+      exact lt_of_lt_of_le hlt (Nat.pow_le_pow_right (by decide) (by omega))
+    have hsq : AdjoinRoot.mk (polyOfCode d)
+        (polyOfCode (redSmallAux d deg (32 - deg) (sqPow2 4 x))) =
+        (AdjoinRoot.mk (polyOfCode d) (polyOfCode x)) ^ 2 := by
+      rw [mk_polyOfCode_redSmallAux, polyOfCode_sqPow2 4 x hx, map_pow]
+    dsimp only [sqSmallN]
+    cases h0 : redSmallAux d deg (32 - deg) (sqPow2 4 x) with
+    | zero =>
+      rw [h0, polyOfCode_zero, map_zero] at hsq
+      rw [polyOfCode_zero, map_zero, pow_succ, mul_comm (2 ^ k), pow_mul, ← hsq,
+        zero_pow (by positivity)]
+    | succ n =>
+      rw [mk_polyOfCode_sqSmallN d deg h10 hd_lo hd_hi k (n + 1) (h0 ▸ hred_lt), ← h0, hsq,
+        ← pow_mul, mul_comm 2, ← pow_succ]
 
-/-- Classical decidable equality on `GF128`. -/
-noncomputable instance instDecidableEqGF128 : DecidableEq GF128 :=
-  Classical.decEq _
+private def powX128Mod (d deg : ℕ) : ℕ :=
+  sqSmallN d deg 7 (redSmallAux d deg 16 2)
 
-namespace GF128
+private def oddLowFactors : List (ℕ × ℕ) :=
+  [ (3, 1), (7, 2), (19, 4), (3, 1), (13, 3), (3, 1), (3, 1), (11, 3)
+  , (7, 2), (3, 1), (3, 1), (25, 4), (3, 1), (757, 9), (911, 9), (3, 1)
+  , (1311, 10), (3, 1), (3, 1), (7, 2), (3, 1), (59, 5), (61, 5), (3, 1)
+  , (3, 1), (1053, 10), (7, 2), (3, 1), (41, 5), (3, 1), (3, 1), (47, 5)
+  , (11, 3), (3, 1), (3, 1), (67, 6), (3, 1), (7, 2), (73, 6), (3, 1)
+  , (3, 1), (87, 6), (13, 3), (3, 1), (7, 2), (3, 1), (3, 1), (91, 6)
+  , (3, 1), (103, 6), (97, 6), (3, 1), (109, 6), (3, 1), (3, 1), (7, 2)
+  , (117, 6), (3, 1), (3, 1), (115, 6), (3, 1), (11, 3), (7, 2), (3, 1)
+  , (7, 2), (3, 1), (3, 1) ]
 
-/-- Power basis `1, α, …, α^127` at the root `α = AdjoinRoot.root gf128Poly`. -/
-noncomputable def basis : Module.Basis (Fin 128) (ZMod 2) GF128 :=
-  (AdjoinRoot.powerBasisAux' monic_gf128Poly).reindex (finCongr natDegree_gf128Poly)
+private def checkOddFactors : ℕ → List (ℕ × ℕ) → Bool
+  | _, [] => true
+  | low, (d, deg) :: rest =>
+    (1 ≤ deg && deg ≤ 10 && (1 <<< deg) ≤ d && d < (1 <<< (deg + 1)) &&
+      powX128Mod d deg == redSmallAux d deg 16 low) &&
+      checkOddFactors (low + 2) rest
 
-/-- Basis vector `i` is the power `α^i` of the root. -/
-theorem basis_apply (i : Fin 128) :
-    basis i = AdjoinRoot.root gf128Poly ^ (i : ℕ) := by
-  rw [basis, Module.Basis.reindex_apply]
-  exact (AdjoinRoot.powerBasis' monic_gf128Poly).basis_eq_pow
-    ((finCongr natDegree_gf128Poly).symm i)
+private theorem oddLowFactors_ok :
+    oddLowFactors.length = 67 ∧ checkOddFactors 1 oddLowFactors = true := by
+  decide
 
-/-- Additive equivalence `GF128 ≃+ BitString 128` given by power-basis coordinates. -/
-noncomputable def equivBits : GF128 ≃+ BitString 128 :=
-  BinaryField.basisEquivBits basis
+private theorem not_irreducible_of_small_factor {low d deg : ℕ} (hlow : low < 2 ^ 128)
+    (h1 : 1 ≤ deg) (h10 : deg ≤ 10) (hd_lo : 2 ^ deg ≤ d) (hd_hi : d < 2 ^ (deg + 1))
+    (hmod : powX128Mod d deg = redSmallAux d deg 16 low) :
+    ¬ Irreducible (polyOfCode (2 ^ 128 + low)) := by
+  have hd0 : d ≠ 0 := by have := Nat.two_pow_pos deg; omega
+  have hm0 : 2 ^ 128 + low ≠ 0 := by positivity
+  have hm_eq : polyOfCode (2 ^ 128 + low) = Polynomial.X ^ 128 + polyOfCode low := by
+    have hsp := polyOfCode_eq_and_add_shiftRight (2 ^ 128 + low) 128
+    have hand : (2 ^ 128 + low) &&& (2 ^ 128 - 1) = low := by
+      rw [Nat.and_two_pow_sub_one_eq_mod, Nat.add_mod_left, Nat.mod_eq_of_lt hlow]
+    have hshr : (2 ^ 128 + low) >>> 128 = 1 := by
+      rw [Nat.shiftRight_eq_div_pow, Nat.add_div_left _ (Nat.two_pow_pos 128),
+        Nat.div_eq_of_lt hlow, zero_add]
+    rw [hand, hshr, polyOfCode_one, mul_one] at hsp
+    exact hsp.trans (add_comm _ _)
+  have h2lt : redSmallAux d deg 16 2 < 2 ^ 16 := by
+    have hlt := redSmallAux_lt d deg hd_lo hd_hi 16 2
+      (lt_of_lt_of_le (by decide : 2 < 2 ^ 16) (Nat.pow_le_pow_right (by decide) (by omega)))
+    exact lt_of_lt_of_le hlt (Nat.pow_le_pow_right (by decide) (by omega))
+  have hpow : AdjoinRoot.mk (polyOfCode d) (Polynomial.X ^ 128) =
+      AdjoinRoot.mk (polyOfCode d) (polyOfCode low) := by
+    have h := mk_polyOfCode_sqSmallN d deg h10 hd_lo hd_hi 7 (redSmallAux d deg 16 2) h2lt
+    rw [← powX128Mod, hmod, mk_polyOfCode_redSmallAux, mk_polyOfCode_redSmallAux,
+      polyOfCode_two, ← map_pow] at h
+    exact h.symm
+  have hdvd : polyOfCode d ∣ polyOfCode (2 ^ 128 + low) := by
+    rw [← AdjoinRoot.mk_eq_zero, hm_eq, map_add, hpow, ← two_mul,
+      show (2 : AdjoinRoot (polyOfCode d)) = 0 by
+        change AdjoinRoot.of (polyOfCode d) (2 : ZMod 2) = 0
+        rw [show (2 : ZMod 2) = 0 by decide, map_zero],
+      zero_mul]
+  have hd_deg : (polyOfCode d).natDegree = deg := by
+    rw [natDegree_polyOfCode hd0]
+    exact (Nat.log_eq_iff (Or.inr ⟨by decide, hd0⟩)).mpr ⟨hd_lo, hd_hi⟩
+  have hm_deg : (polyOfCode (2 ^ 128 + low)).natDegree = 128 := by
+    rw [natDegree_polyOfCode hm0]
+    exact (Nat.log_eq_iff (Or.inr ⟨by decide, hm0⟩)).mpr ⟨by omega, by omega⟩
+  intro hirr
+  obtain ⟨q, hq⟩ := hdvd
+  rcases hirr.isUnit_or_isUnit hq with hdu | hqu
+  · have := Polynomial.natDegree_eq_zero_of_isUnit hdu; omega
+  · have hq0 : q ≠ 0 := hqu.ne_zero
+    have hd_ne : polyOfCode d ≠ 0 := (polyOfCode_ne_zero_and_natDegree hd0).1
+    have hmul_deg := congrArg Polynomial.natDegree hq
+    rw [hm_deg, Polynomial.natDegree_mul hd_ne hq0, hd_deg,
+      Polynomial.natDegree_eq_zero_of_isUnit hqu, add_zero] at hmul_deg
+    omega
 
-/-- Bit `j` of an element is its `j`-th power-basis coordinate. -/
-theorem equivBits_apply (x : GF128) (j : Fin 128) :
-    equivBits x j = bitEquiv (basis.repr x j) := by
+private theorem checkOddFactors_sound :
+    ∀ {low : ℕ} {fs : List (ℕ × ℕ)}, checkOddFactors low fs = true →
+      ∀ k < fs.length, low + 2 * k < 2 ^ 128 → ¬ Irreducible (polyOfCode (2 ^ 128 + (low + 2 * k)))
+  | _, [], _, k, hk, _ => by simp only [List.length_nil] at hk; omega
+  | low, (d, deg) :: rest, h, 0, _, hlt => by
+    simp only [checkOddFactors, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq,
+      Nat.shiftLeft_eq, one_mul] at h
+    rcases h with ⟨⟨⟨⟨⟨h1, h10⟩, hd_lo⟩, hd_hi⟩, hmod⟩, _⟩
+    simpa only [mul_zero, add_zero] using
+      not_irreducible_of_small_factor (by omega) h1 h10 hd_lo hd_hi hmod
+  | low, _ :: rest, h, k + 1, hk, hlt => by
+    simp only [checkOddFactors, Bool.and_eq_true] at h
+    have ih := checkOddFactors_sound h.2 k (by simp only [List.length_cons] at hk; omega) (by omega)
+    simpa only [show low + 2 + 2 * k = low + 2 * (k + 1) by omega] using ih
+
+/-- `Cslib.leastIrreducible 128` is `gf128Poly` (`X^128 + X^7 + X^2 + X + 1`): every degree-128
+binary polynomial with a smaller code is reducible. -/
+theorem leastIrreducible_128 : leastIrreducible 128 = gf128Poly := by
+  obtain ⟨m, hm_lo, _, hm_eq, hm_min⟩ := exists_code_leastIrreducible (p := 128) (by decide)
+  have hle : m ≤ gf128ModCode := by
+    by_contra hgt
+    exact hm_min gf128ModCode (by omega) ⟨irreducible_gf128Poly, natDegree_gf128Poly⟩
+  suffices h : m = gf128ModCode by rw [hm_eq, h, gf128Poly]
+  by_contra hne
+  have hm_irr : Irreducible (polyOfCode m) := hm_eq ▸ irreducible_leastIrreducible 128
+  have hm_deg : (polyOfCode m).natDegree = 128 := hm_eq ▸ natDegree_leastIrreducible (by decide)
+  have hlow_lt : m - 2 ^ 128 < 0x87 := by rw [gf128ModCode] at hle hne; omega
+  have hm_split : m = 2 ^ 128 + (m - 2 ^ 128) := by omega
+  obtain ⟨k, hk | hk⟩ := Nat.even_or_odd' (m - 2 ^ 128)
+  · have hmeven : m = 2 * (2 ^ 127 + k) := by omega
+    have hfac : polyOfCode m = Polynomial.X * polyOfCode (2 ^ 127 + k) := by
+      rw [hmeven, polyOfCode_two_mul]
+    rcases hm_irr.isUnit_or_isUnit hfac with hXu | hqu
+    · have := Polynomial.natDegree_eq_zero_of_isUnit hXu
+      rw [Polynomial.natDegree_X] at this; omega
+    · have hmul_deg := congrArg Polynomial.natDegree hfac
+      rw [hm_deg, Polynomial.natDegree_mul Polynomial.X_ne_zero hqu.ne_zero,
+        Polynomial.natDegree_X, Polynomial.natDegree_eq_zero_of_isUnit hqu] at hmul_deg
+      omega
+  · have hk67 : k < oddLowFactors.length := by rw [oddLowFactors_ok.1]; omega
+    have hnot := checkOddFactors_sound oddLowFactors_ok.2 k hk67 (by omega)
+    rw [show 1 + 2 * k = m - 2 ^ 128 by omega, ← hm_split] at hnot
+    exact hnot hm_irr
+
+/-- Explicit monomial formula for `Cslib.leastIrreducible 128`. -/
+theorem leastIrreducible_128_eq :
+    leastIrreducible 128 =
+      Polynomial.X ^ 128 + Polynomial.X ^ 7 + Polynomial.X ^ 2 + Polynomial.X + 1 :=
+  leastIrreducible_128.trans gf128Poly_eq
+
+/-! ### Fast coordinate arithmetic on `Cslib.BinaryField 128` -/
+
+/-- Addition in `BinaryField 128` corresponds to bitwise XOR on `BinaryField.equivFin`
+coordinates. -/
+theorem val_equivFin_add_128 (x y : BinaryField 128) :
+    (BinaryField.equivFin (by decide) (x + y)).val =
+      (BinaryField.equivFin (by decide) x).val ^^^ (BinaryField.equivFin (by decide) y).val := by
+  change (BitString.equivFin 128 (BinaryField.equivBits (by decide) (x + y))).val = _
+  rw [map_add, BitString.val_equivFin_add]
   rfl
 
-/-- The element with given bits is the combination of basis vectors selected by the bits. -/
-theorem equivBits_symm_apply (v : BitString 128) :
-    equivBits.symm v = ∑ j, bitEquiv.symm (v j) • basis j :=
-  BinaryField.basisEquivBits_symm_apply basis v
-
-/-- The encoding of a polynomial of degree `< 128` is its vector of coefficients. -/
-theorem equivBits_mk {p : (ZMod 2)[X]} (hp : p.degree < (128 : ℕ)) (j : Fin 128) :
-    equivBits (AdjoinRoot.mk gf128Poly p) j = bitEquiv (p.coeff j) := by
-  have hdeg : p.degree < gf128Poly.degree := by
-    rwa [degree_eq_natDegree gf128Poly_ne_zero, natDegree_gf128Poly]
-  rw [equivBits_apply, basis, Module.Basis.repr_reindex_apply,
-    AdjoinRoot.powerBasisAux'_repr_apply_to_fun, AdjoinRoot.modByMonicHom_mk,
-    (modByMonic_eq_self_iff monic_gf128Poly).2 hdeg]
-  rfl
-
-/-- Numbering of `GF128` by `Fin (2 ^ 128)` via its power-basis bit representation. -/
-@[expose] noncomputable def equivFin : GF128 ≃ Fin (2 ^ 128) :=
-  equivBits.toEquiv.trans (BitString.equivFin 128)
-
-/-- For `c < 2^128`, the `equivFin` coordinate of `AdjoinRoot.mk gf128Poly (polyOfCode c)` is
-`c`. -/
-theorem val_equivFin_mk_polyOfCode {c : ℕ} (hc : c < 2 ^ 128) :
-    (equivFin (AdjoinRoot.mk gf128Poly (polyOfCode c))).val = c := by
-  suffices equivBits (AdjoinRoot.mk gf128Poly (polyOfCode c)) =
-      (BitString.equivFin 128).symm ⟨c, hc⟩ by
-    simp only [equivFin, Equiv.trans_apply, AddEquiv.toEquiv_eq_coe, EquivLike.coe_coe, this,
-      Equiv.apply_symm_apply]
-  ext j
-  rw [equivBits_mk (degree_polyOfCode_lt hc) j, coeff_polyOfCode, RingEquiv.apply_symm_apply,
-    BitString.equivFin_symm_apply]
-
-/-- The inverse of `equivFin` sends `m : Fin (2 ^ 128)` to
-`AdjoinRoot.mk gf128Poly (polyOfCode m.val)`. -/
-theorem equivFin_symm_eq_mk_polyOfCode (m : Fin (2 ^ 128)) :
-    equivFin.symm m = AdjoinRoot.mk gf128Poly (polyOfCode m.val) :=
-  equivFin.symm_apply_eq.mpr (Fin.ext (val_equivFin_mk_polyOfCode m.isLt).symm)
-
-/-- Every `x : GF128` is the class of `polyOfCode (equivFin x).val`. -/
-theorem mk_polyOfCode_val_equivFin (x : GF128) :
-    AdjoinRoot.mk gf128Poly (polyOfCode (equivFin x).val) = x := by
-  rw [← equivFin_symm_eq_mk_polyOfCode, Equiv.symm_apply_apply]
-
-/-- Addition in `GF128` corresponds to bitwise XOR on `equivFin` coordinates. -/
-theorem val_equivFin_add (x y : GF128) :
-    (equivFin (x + y)).val = (equivFin x).val ^^^ (equivFin y).val := by
-  have hxy : (equivFin x).val ^^^ (equivFin y).val < 2 ^ 128 :=
-    Nat.xor_lt_two_pow (equivFin x).isLt (equivFin y).isLt
-  conv_lhs => rw [← mk_polyOfCode_val_equivFin x, ← mk_polyOfCode_val_equivFin y]
-  rw [← map_add, ← polyOfCode_xor, val_equivFin_mk_polyOfCode hxy]
-
-/-- Multiplication in `GF128` corresponds to carryless multiplication `clmul` followed by
-two-pass reduction `reduceGf128Code` on `equivFin` coordinates. -/
-theorem val_equivFin_mul (x y : GF128) :
-    (equivFin (x * y)).val = reduceGf128Code (clmul (equivFin x).val (equivFin y).val) := by
-  have hred := reduceGf128Code_lt _ (clmul_lt_two_pow_two_mul (equivFin x).isLt (equivFin y).isLt)
-  conv_lhs => rw [← mk_polyOfCode_val_equivFin x, ← mk_polyOfCode_val_equivFin y]
-  rw [← map_mul, ← polyOfCode_clmul, ← mk_polyOfCode_reduceGf128Code,
-    val_equivFin_mk_polyOfCode hred]
-
-end GF128
-
-/-- Cardinality of `GF128` is `2^128`. -/
-theorem gf128_card : Fintype.card GF128 = 2 ^ 128 := by
-  rw [Fintype.card_congr GF128.equivBits.toEquiv, BitString.card]
+/-- Multiplication in `BinaryField 128` corresponds to carryless multiplication `clmul` followed
+by two-pass bitwise reduction `reduceGf128Code` on `BinaryField.equivFin` coordinates. -/
+theorem val_equivFin_mul_128 (x y : BinaryField 128) :
+    (BinaryField.equivFin (by decide) (x * y)).val =
+      reduceGf128Code
+        (clmul (BinaryField.equivFin (by decide) x).val
+          (BinaryField.equivFin (by decide) y).val) := by
+  have hred : reduceGf128Code
+      (clmul (BinaryField.equivFin (by decide) x).val
+        (BinaryField.equivFin (by decide) y).val) < 2 ^ 128 :=
+    reduceGf128Code_lt _
+      (clmul_lt_two_pow_two_mul (BinaryField.equivFin (by decide) x).isLt
+        (BinaryField.equivFin (by decide) y).isLt)
+  have hmk : ∀ c,
+      AdjoinRoot.mk (leastIrreducible 128) (polyOfCode (reduceGf128Code c)) =
+        AdjoinRoot.mk (leastIrreducible 128) (polyOfCode c) := by
+    rw [leastIrreducible_128]
+    exact mk_polyOfCode_reduceGf128Code
+  conv_lhs =>
+    rw [← BinaryField.mk_polyOfCode_val_equivFin (by decide) x,
+      ← BinaryField.mk_polyOfCode_val_equivFin (by decide) y]
+  rw [← map_mul, ← polyOfCode_clmul, ← hmk, BinaryField.val_equivFin_mk_polyOfCode (by decide) hred]
 
 -- Concrete reduction witnesses verifying `X^128 ≡ X^7 + X^2 + X + 1` and a degree-254 wraparound
 -- (two-pass reduction is required since pass 1 leaves bits in `[128, 134]`).
