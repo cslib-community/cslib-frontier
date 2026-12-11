@@ -12,6 +12,9 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Scor
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.VectorPrefixSchedule
 import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ScoreStack
 import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ScoredTallyStack
+import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.VectorCallSpace
+import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.VectorPrefixSum
+import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.VectorWalkSpace
 import all CslibFrontier.Computability.StreamArithmetic.ScoreTerminalTour
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BitWord
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
@@ -18924,6 +18927,35 @@ private theorem root_space (rounds depth : ℕ) :
     (encRankTallyParams_owner_budget (budget_id (.refl _)))
 
 end RankTallyParams
+
+/-- The native tally's guarded replay admits the detector's exact planned score row.
+Its environment is the canonical encoding of the walk's moved field environment. -/
+theorem RankTallyParams.detector_root (walk scale precisionRoof exponentRoof rounds depth : ℕ)
+    {waitingCtx : VectorPrefixContext} {vector : VecCallData} {modulus i : ℕ}
+    {params : RankTallyParams m} (hprime : modulus.Prime)
+    (hkind : vector.task.kind = .detector i) (hdepth : 10 + 6 * i ≤ depth)
+    (hvec : ∃ σ : Environment modulus 3, vector.environment = ofEnv σ)
+    (hparams : RankTallyParams.detector walk scale precisionRoof exponentRoof
+      waitingCtx vector modulus = some params) :
+    replayRoot rounds depth params.owner = params.owner := by
+  unfold RankTallyParams.detector at hparams
+  obtain ⟨addr, found, paramsEq⟩ := Option.map_eq_some_iff.mp hparams
+  rw [← paramsEq]
+  obtain ⟨_, plan, _, rank⟩ :=
+    (VectorPrefixContext.detectorRankAddress_eq_some_iff walk scale).mp found
+  obtain ⟨j, detectorKind, _, _, rfl⟩ := DetectorRankCall.ofLine_eq_some_iff.mp rank
+  have hj : i = j := by
+    exact VecKind.detector.inj (hkind.symm.trans detectorKind)
+  subst j
+  refine replayRoot_of_call rounds depth
+    (call := (plan.target vector modulus).request.context.scoreCall i 0) rfl hprime ?_ ?_
+  · let _ : Fact modulus.Prime := ⟨hprime⟩
+    obtain ⟨σ, env⟩ := hvec
+    change ∃ moved : Environment modulus 3,
+      vector.task.frame.move modulus 0 plan.digit.walk.word vector.environment = ofEnv moved
+    rw [env, RowFrameData.move_ofEnv]
+    exact ⟨_, rfl⟩
+  · exact hdepth
 
 /-- Instantiate the native source tally with the replayed row and the capped rank
 precision. The cap for the count is the requested order statistic. -/

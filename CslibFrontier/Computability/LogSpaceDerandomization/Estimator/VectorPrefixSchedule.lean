@@ -364,14 +364,22 @@ theorem detectorRankAddress_space (walk scale : ℕ) :
   rintro ⟨p, vector, modulus⟩
   cases h : p.call <;> cases hp : p.operandPlan walk <;> simp [detectorRankAddress, h, hp]
 
+/-- A successful detector request has a waiting digit tag, a replayed operand plan,
+and a rank address in that operand's moved vector context. -/
+theorem detectorRankAddress_eq_some_iff (walk scale : ℕ)
+    {p : VectorPrefixContext} {vector : VecCallData} {modulus : ℕ} {q : DetectorRankCall m} :
+    detectorRankAddress walk scale p vector modulus = some q ↔
+      p.call = .digit ∧ ∃ plan, p.operandPlan walk = some plan ∧
+        DetectorRankCall.ofLine scale (plan.target vector modulus) = some q := by
+  cases h : p.call <;> simp [detectorRankAddress, h, Option.bind_eq_some_iff]
+
 /-- Every detector rank request spends the vector group's slack. Its row
 retains the lower walk clock recovered from the saved operand. -/
 theorem detectorRankAddress_clock_add_slack_le (walk scale : ℕ)
     {p : VectorPrefixContext} {vector : VecCallData} {modulus : ℕ} {q : DetectorRankCall m}
     (h : detectorRankAddress walk scale p vector modulus = some q) :
     q.score.clock + p.slack ≤ p.clock := by
-  cases tag : p.call <;> simp only [detectorRankAddress, tag] at h <;> try cases h
-  obtain ⟨plan, hp, hq⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨_, plan, hp, hq⟩ := (detectorRankAddress_eq_some_iff walk scale).mp h
   rw [DetectorRankCall.clock_ofLine hq, VecGroupDigitPlan.target_clock]
   exact vectorOperandPlan_clock_add_slack_le p.clock walk p.slack p.place p.pending hp
 

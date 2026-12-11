@@ -124,18 +124,22 @@ theorem budget_ofLine {X : Type} {e : X ↪ List Bool} {V : X → ℕ}
   intro x
   cases h : (call x).request.context.task.kind <;> simp [ofLine, h]
 
+/-- A rank call selects the detector's score task in the line's environment and clock,
+starting at port zero. Its requested place subtracts the common-unit delay. -/
+theorem ofLine_eq_some_iff {scale : ℕ} {line : VecGroupDigitCall} {q : DetectorRankCall m} :
+    ofLine scale line = some q ↔
+      ∃ i, line.request.context.task.kind = .detector i ∧ line.line = 0 ∧
+        scale ≤ line.request.place ∧
+        q = ⟨line.request.context.scoreCall i 0, line.request.place - scale⟩ := by
+  cases h : line.request.context.task.kind <;>
+    simp [ofLine, h, and_assoc, eq_comm (a := q)]
+
 /-- The rank call preserves the earlier vector's clock. In particular a
 detector entered from a vector group spends at least that group's slack. -/
 theorem clock_ofLine {scale : ℕ} {line : VecGroupDigitCall} {q : DetectorRankCall m}
     (h : ofLine scale line = some q) : q.score.clock = line.request.context.clock := by
-  cases kind : line.request.context.task.kind with
-  | reward => simp [ofLine, kind] at h
-  | detector i =>
-    by_cases valid : line.line = 0 ∧ scale ≤ line.request.place
-    · simp only [ofLine, kind, ite_eq_left valid, Option.some.injEq] at h
-      rw [← h]
-      rfl
-    · simp [ofLine, kind, valid] at h
+  obtain ⟨_, _, _, _, rfl⟩ := ofLine_eq_some_iff.mp h
+  rfl
 
 /-- Reading the guarded rank address at line zero implements exactly the
 common-unit delay on a detector rank stream. -/

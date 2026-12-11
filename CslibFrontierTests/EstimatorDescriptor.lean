@@ -1657,6 +1657,22 @@ example :
       (rank 3 33).isNone = true := by
   decide +kernel
 
+open ForwardTerminal SourceTour.GuardedMotion Stack.ActiveTrail Cslib.Probability in
+-- A rank at the earlier score task passes guarded replay in a canonical field environment.
+example :
+    let frame : Frame 11 4 1 := Classical.choice (Frame.nonempty (by decide))
+    let σ : Environment 11 3 := fun _ => (0, frame)
+    let vector : VecCallData := ⟨⟨1, 0, [], 1, .detector 2⟩, 8, ofEnv σ⟩
+    let ctx : VectorPrefixContext := ⟨8, 3, 35, true, ⟨.digit, none⟩, some ⟨0, true, 0⟩⟩
+    let rank := RankTallyParams.detector (m := 3) 1 2 3 27 ctx vector 11
+    ∃ q, rank = some q ∧ SourceTour.replayRoot 3 44 q.owner = q.owner := by
+  intro frame σ vector ctx rank
+  have present : rank.isSome = true := by decide +kernel
+  obtain ⟨q, hq⟩ := Option.isSome_iff_exists.mp present
+  refine ⟨q, hq, RankTallyParams.detector_root 1 2 3 27 3 44 ?_ rfl ?_ ⟨σ, rfl⟩ hq⟩
+  · norm_num
+  · decide
+
 open Cslib.SignedDigitStream Cslib.StreamArithmetic in
 -- A rejected row makes no read, and a wide output reads only the row at the requested place.
 example :

@@ -12494,6 +12494,25 @@ theorem replayRoot_of_valid (rounds depth : ℕ) {root : Context m}
     replayRoot rounds depth root = root :=
   ite_eq_left ((replayReady_iff rounds depth root).mpr ⟨env, group, kind⟩)
 
+/-- The guarded terminal root admits a replayed call with a canonical environment and
+bounded task kind. Installing the last producing group supplies the group invariant. -/
+theorem replayRoot_of_call (rounds depth : ℕ) {c : Context m} {call : RowCallData m}
+    (hrow : c.row = some (Row.ofCall call)) (hprime : c.modulus.Prime)
+    (henv : ∃ σ : Environment c.modulus 3, call.environment = ofEnv σ)
+    (hkind : call.task.kind.depth rounds ≤ depth) : replayRoot rounds depth c = c := by
+  apply replayRoot_of_valid rounds depth
+  · refine ⟨hprime, fun r hr => ?_⟩
+    rw [hrow, Option.mem_some_iff] at hr
+    subst r
+    exact henv
+  · rw [c.validGroup_iff_of_row hrow]
+    simp only [Row.ofCall, groups]
+    omega
+  · intro r hr
+    rw [hrow, Option.mem_some_iff] at hr
+    subst r
+    exact hkind
+
 /-- Normalization preserves an active row with positive clock. Its fallback
 context has no active row. -/
 theorem replayRoot_eq_of_pos (rounds depth : ℕ) {root : Context m}

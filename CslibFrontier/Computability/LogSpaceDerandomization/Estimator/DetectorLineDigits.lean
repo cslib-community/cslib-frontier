@@ -144,11 +144,11 @@ theorem detectorBucketRankDigit_value (B : HierarchyBase HP) (p : EstimatorParam
 
 open Classical in
 /-- The tour of the detector's score column gives the detector line when its eligible starts
-are exactly the score ports arriving at the target. Each score is normalized in the same way
-at its source and during assembly. The rank uses the trial's source mask and environment. -/
+are exactly the score ports arriving at the target. The score must use the same unit-interval digit
+stream at its source and during assembly. The rank uses the trial's source mask and environment. -/
 theorem detectorTourRankDigit_value (B : HierarchyBase HP) (p : EstimatorParams)
     (e₀ : ZMod P → ℝ) {N : ℕ} (Q : PortSystem B (estimates p B e₀) N)
-    (M i c : ℕ) (v : VecTask P) (σ : Environment P 3) (y : ZMod P)
+    (M i : ℕ) (v : VecTask P) (σ : Environment P 3) (y : ZMod P)
     (hkind : v.kind = .detector i) (hcover : Q.CoversRowsAt M)
     {S κ ι φ β : Type} (motion : Tour S κ ι φ β)
     {LegalMotion : κ → Prop} {LegalCursor : S → Prop} (hs : motion.Sound LegalMotion LegalCursor)
@@ -160,44 +160,41 @@ theorem detectorTourRankDigit_value (B : HierarchyBase HP) (p : EstimatorParams)
     (q : Bool × Fin (HP.m + 1)) :
     let E := estimates p B e₀ M
     let score x := E.row (v.score i) σ x y
-    let shifted x := shiftClipDigit c (read x)
     let sources : Finset (ZMod P) := {x | v.scoreFrame.X (copyBase P HP) σ x}
     let port x i' := Q.pos (v.score i) M σ x i' = some y
     let count t bucket := min HP.J ((ScoreTerminalTour.tour motion t readPort).marks true
       (h + (2 * (t + 5) + 2)) ((bucket, cursor y), .motion target)).length
-    (∀ x, (2 : ℝ) ^ c * streamVal (fun t => (read x t).val) = score x) →
+    (∀ x, streamVal (fun t => (read x t).val) = score x) →
     (∀ s a, LegalMotion a ∧ LegalCursor s ∧ motion.mark a = true ∧
       motion.Reach (s, a) (cursor y, target) ∧ eligible s a ↔
         ∃ x ∈ sources, ∃ i', s = cursor x ∧ address x i' = some a ∧ port x i') →
     (∀ s a, ¬eligible s a → streamVal (fun j => (readPort a s j).val) = 0) →
     (∀ x i', x ∈ sources → port x i' →
-      ∃ a, address x i' = some a ∧ readPort a (cursor x) = shifted x) →
+      ∃ a, address x i' = some a ∧ readPort a (cursor x) = read x) →
     (streamVal fun t => (scoreBucketRankDigit count HP.J t).val) =
       v.line E.row E.vec (v.weights E.vec) q σ y := by
-  intro E score shifted sources port count hread hreach hzero hreadPort
+  intro E score sources port count hread hreach hzero hreadPort
   have hscore (x : ZMod P) : score x ∈ Set.Icc 0 1 := by
     change (estimates p B e₀ M).row (v.score i) σ x y ∈ Set.Icc 0 1
     rw [estimates_row_eq]
     exact rowEst_score_mem p B _ M i v σ x y
-  have hshift (x : ZMod P) : (streamVal fun t => (shifted x t).val) = score x :=
-    streamVal_detectorScore (hscore x) (hread x)
   have hc t bucket (hpos : 0 < bucket) :
-      count t bucket = min HP.J #{x ∈ sources | scoreWord (shifted x) t = bucket} := by
+      count t bucket = min HP.J #{x ∈ sources | scoreWord (read x) t = bucket} := by
     apply congrArg (min HP.J)
     apply ScoreTerminalTour.marks_sourceBucket_length motion t readPort hs htarget hy hb
-      sources port cursor address shifted eligible hreach ?_ hreadPort ?_ true
+      sources port cursor address read eligible hreach ?_ hreadPort ?_ true
     · intro s a hw
       by_contra hn
       exact hpos.ne' (hw.symm.trans (scoreWord_eq_zero (hzero s a hn) t))
     · intro x _ hw
       have hn : score x ≠ 0 := by
         intro hz
-        exact hpos.ne' (hw.symm.trans (scoreWord_eq_zero ((hshift x).trans hz) t))
+        exact hpos.ne' (hw.symm.trans (scoreWord_eq_zero ((hread x).trans hz) t))
       obtain ⟨index, hp⟩ := hcover (v.score i) σ x y hn
       exact ⟨index, hp, fun index' hp' => Q.pos_inj (v.score i) M σ x index' index y hp' hp⟩
-  have hval := streamVal_scoreBucketRankDigit sources shifted HP.J_pos count
-    (fun t bucket hp _ => hc t bucket hp) (fun x _ => (hshift x).trans_le (hscore x).2)
-  simp_rw [hshift] at hval
+  have hval := streamVal_scoreBucketRankDigit sources read HP.J_pos count
+    (fun t bucket hp _ => hc t bucket hp) (fun x _ => (hread x).trans_le (hscore x).2)
+  simp_rw [hread] at hval
   rw [VecTask.line, hkind]
   exact hval
 
