@@ -29,17 +29,16 @@ namespace Cslib.TreeEval.Ary.Packed.AssignmentLabels
 open Cslib.BitString Turing.MultiTapePTM.BlockComputation.Encoding
 
 /-- An in-capacity label has its full requested width. -/
-theorem length_label (limit counter stride width child : ℕ)
-    (hcapacity : child * stride + width ≤ limit.size) :
-    (label (limit, counter, stride, width, child)).length = width := by
+theorem length_label (a : Args)
+    (hcapacity : a.child * a.stride + a.width ≤ a.limit.size) :
+    (label a).length = a.width := by
   simp only [label, NativeEncode.word, List.length_take, List.length_drop, List.length_ofFn]
   omega
 
 /-- Reading an in-range label coordinate reads the corresponding assignment counter bit. -/
-theorem getD_label (limit counter stride width child j : ℕ)
-    (hcapacity : child * stride + width ≤ limit.size) (hj : j < width) :
-    (label (limit, counter, stride, width, child)).getD j false =
-      counter.testBit (child * stride + j) := by
+theorem getD_label (a : Args) (j : ℕ)
+    (hcapacity : a.child * a.stride + a.width ≤ a.limit.size) (hj : j < a.width) :
+    (label a).getD j false = a.counter.testBit (a.child * a.stride + j) := by
   rw [label, List.getD_take_drop _ _ hj]
   exact List.getD_ofFn_of_lt _ (by omega) _
 
@@ -74,19 +73,19 @@ theorem unpackBits_gridDigit {d r m b : ℕ} (hb : b ≤ r * m) (hm : 0 < m)
 /-- The native slice is exactly the existing unpacked child word on every grid assignment. -/
 theorem getD_label_eq_unpackBits {d r m b : ℕ} (hb : b ≤ r * m) (hm : 0 < m)
     (counter : ℕ) (child : Fin d) (j : Fin b) :
-    (label ((2 ^ m) ^ (d * r), counter, r * m, b, child)).getD j false =
+    (label ⟨(2 ^ m) ^ (d * r), counter, r * m, b, child⟩).getD j false =
       unpackBits hb (blocksEquiv (fun q : Fin (d * r) =>
         (⟨gridDigit (2 ^ m) counter q, Nat.mod_lt _ (by positivity)⟩ : Fin (2 ^ m))) child) j := by
-  rw [getD_label _ _ _ _ _ _ (capacity hb child) j.isLt, unpackBits_gridDigit hb hm]
+  rw [getD_label _ _ (capacity hb child) j.isLt, unpackBits_gridDigit hb hm]
 
 /-- Whole native label words agree with the packed gate decoder, including zero padding. -/
 theorem label_eq_ofFn_unpackBits {d r m b : ℕ} (hb : b ≤ r * m) (hm : 0 < m)
     (counter : ℕ) (child : Fin d) :
-    label ((2 ^ m) ^ (d * r), counter, r * m, b, child) =
+    label ⟨(2 ^ m) ^ (d * r), counter, r * m, b, child⟩ =
       List.ofFn (unpackBits hb (blocksEquiv (fun q : Fin (d * r) =>
         (⟨gridDigit (2 ^ m) counter q, Nat.mod_lt _ (by positivity)⟩ : Fin (2 ^ m))) child)) := by
   refine List.ext_getElem
-    (by simp only [length_label _ _ _ _ _ (capacity hb child), List.length_ofFn]) fun j hj hj' => ?_
+    (by rw [length_label _ (capacity hb child), List.length_ofFn]) fun j hj hj' => ?_
   rw [List.getElem_ofFn, ← List.getD_eq_getElem _ (d := false) hj]
   exact getD_label_eq_unpackBits hb hm counter child ⟨j, by simpa only [List.length_ofFn] using hj'⟩
 

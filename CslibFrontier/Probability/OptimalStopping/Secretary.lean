@@ -12,8 +12,6 @@ import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.RealLog
 import CslibFrontier.Tactic.UniformRelabel
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
-import Mathlib.Analysis.SpecificLimits.Basic
-import Mathlib.Algebra.BigOperators.Intervals
 
 /-!
 # The secretary problem
@@ -30,12 +28,12 @@ The relative ranks of a uniform permutation are independent, the `i`-th uniform 
 (`uniform_map_relRanks`), so the problem is an instance of optimal stopping of independent
 observations. The *cutoff rule* `cutoffRule r` rejects the first `r - 1` candidates and then hires
 the first candidate better than all before it. It wins with probability
-`(r - 1)/n · ∑_{i=r}^{n} 1/(i - 1)` for `r ≥ 2` and `1/n` for `r = 1` (`successProb_cutoffRule`,
-`successProb_cutoffRule_one`). Backward induction shows that the cutoff `optimalCutoff n`, the
-least `r ≥ 1` with `∑_{i=r}^{n-1} 1/i ≤ 1`, is optimal among *all* rank-based rules
-(`successProb_le_successProb_optimalCutoff`). Quantitatively, no rule wins with probability more
-than `1/e + 1/n`, the cutoff `⌊n/e⌋ + 1` wins with probability at least `1/e - 1/n`, and the
-optimal success probability tends to `1/e`.
+`(r - 1)/n · ∑_{i=r}^{n} 1/(i - 1)` for `2 ≤ r ≤ n` and `1/n` for `r = 1`, `n ≥ 1`
+(`successProb_cutoffRule`, `successProb_cutoffRule_one`). Backward induction shows that the cutoff
+`optimalCutoff n`, the least `r ≥ 1` with `∑_{i=r}^{n-1} 1/i ≤ 1`, is optimal among *all*
+rank-based rules (`successProb_le_successProb_optimalCutoff`). Quantitatively, for `n ≥ 1` no rule
+wins with probability more than `1/e + 1/n`, the cutoff `⌊n/e⌋ + 1` wins with probability at least
+`1/e - 1/n`, and the optimal success probability tends to `1/e`.
 
 ## Main definitions
 
@@ -358,30 +356,35 @@ private theorem tsum_rankLaws_noRecord (k m : ℕ) (hk : k ≠ 0) :
       exact this
 
 /-- The success probability of the cutoff rule `cutoffRule (s + 1)` with `n` candidates:
-`s/n · ∑_{i=s}^{n-1} 1/i` for `s ≥ 1`, and `1/n` for `s = 0`. -/
+`0` when `n ≤ s`, `1/n` for `s = 0 < n`, and `s/n · ∑_{i=s}^{n-1} 1/i` for `1 ≤ s < n`. -/
 noncomputable def cutoffValue (n s : ℕ) : ℝ :=
-  if s = 0 then 1 / n else s / n * ∑ i ∈ Finset.Ico s n, (1 : ℝ) / i
+  if n ≤ s then 0 else if s = 0 then 1 / n else s / n * ∑ i ∈ Finset.Ico s n, (1 : ℝ) / i
 
 theorem cutoffValue_nonneg (n s : ℕ) : 0 ≤ cutoffValue n s := by
   unfold cutoffValue
   split_ifs
+  · exact le_rfl
   · positivity
   · exact mul_nonneg (by positivity) (Finset.sum_nonneg fun i _ => by positivity)
 
 theorem cutoffValue_of_le {n s : ℕ} (h : n ≤ s) : cutoffValue n s = 0 := by
-  unfold cutoffValue
-  split_ifs with hs
-  · subst hs; simp [Nat.le_zero.mp h]
-  · simp [Finset.Ico_eq_empty_of_le h]
+  simp [cutoffValue, h]
 
 /-- The backward recursion for cutoff values. -/
 theorem cutoffValue_succ {n k : ℕ} (hk : k < n) :
     cutoffValue n k = ((k + 1) / n + k * cutoffValue n (k + 1)) / (k + 1) := by
   unfold cutoffValue
+  have hnk : ¬ n ≤ k := by omega
   rcases Nat.eq_zero_or_pos k with rfl | hk0
-  · simp
-  · simp only [hk0.ne', Nat.succ_ne_zero, ↓reduceIte]
-    rw [Finset.sum_eq_sum_Ico_succ_bot hk]
+  · simp [hnk]
+  · simp only [hnk, hk0.ne', Nat.succ_ne_zero, ↓reduceIte]
+    have hnext : (if n ≤ k + 1 then (0 : ℝ) else
+        ((k + 1 : ℕ) : ℝ) / n * ∑ i ∈ Finset.Ico (k + 1) n, (1 : ℝ) / i) =
+        ((k + 1 : ℕ) : ℝ) / n * ∑ i ∈ Finset.Ico (k + 1) n, (1 : ℝ) / i := by
+      split_ifs with h
+      · simp [Finset.Ico_eq_empty_of_le h]
+      · rfl
+    rw [hnext, Finset.sum_eq_sum_Ico_succ_bot hk]
     have : (k : ℝ) ≠ 0 := by exact_mod_cast hk0.ne'
     push_cast
     field_simp
@@ -437,15 +440,15 @@ theorem successProb_cutoffRule_succ (s n : ℕ) :
   rw [successProb_eq, tsum_payoff_cutoffRule n s n 0 (by simp) [] rfl, max_eq_right (by omega),
     ENNReal.toReal_ofReal (cutoffValue_nonneg _ _)]
 
-/-- **The cutoff rule's success probability.** Rejecting the first `r - 1 ≥ 1` of `n` candidates
-and then hiring the first best-so-far wins with probability `(r - 1)/n · ∑_{i=r}^{n} 1/(i - 1)`.
--/
-theorem successProb_cutoffRule {r n : ℕ} (hr : 2 ≤ r) :
+/-- **The cutoff rule's success probability.** For `2 ≤ r ≤ n`, rejecting the first `r - 1 ≥ 1`
+of `n` candidates and then hiring the first best-so-far wins with probability
+`(r - 1)/n · ∑_{i=r}^{n} 1/(i - 1)`. -/
+theorem successProb_cutoffRule {r n : ℕ} (hr : 2 ≤ r) (hrn : r ≤ n) :
     successProb (cutoffRule r) n =
       ((r : ℝ) - 1) / n * ∑ i ∈ Finset.Icc r n, (1 : ℝ) / ((i : ℝ) - 1) := by
   obtain ⟨s, rfl⟩ : ∃ s, r = s + 1 := ⟨r - 1, by omega⟩
   rw [successProb_cutoffRule_succ, cutoffValue]
-  simp only [show s ≠ 0 by omega, ↓reduceIte]
+  simp only [show ¬ n ≤ s by omega, show s ≠ 0 by omega, ↓reduceIte]
   push_cast
   rw [add_sub_cancel_right, ← Finset.Ico_add_one_right_eq_Icc, ← Finset.sum_Ico_add']
   congr 1
@@ -453,10 +456,11 @@ theorem successProb_cutoffRule {r n : ℕ} (hr : 2 ≤ r) :
   push_cast
   ring_nf
 
-/-- Hiring the first candidate wins with probability `1/n`. -/
-theorem successProb_cutoffRule_one (n : ℕ) : successProb (cutoffRule 1) n = 1 / n := by
+/-- Hiring the first of `n ≥ 1` candidates wins with probability `1/n`. -/
+theorem successProb_cutoffRule_one {n : ℕ} (hn : 1 ≤ n) :
+    successProb (cutoffRule 1) n = 1 / n := by
   rw [successProb_cutoffRule_succ 0 n]
-  simp [cutoffValue]
+  simp [cutoffValue, show ¬ n ≤ 0 by omega]
 
 /-! ### Optimality -/
 
@@ -531,7 +535,7 @@ private theorem valueFrom_rankLaws (n : ℕ) :
           by_cases hkn : n ≤ k + 1
           · rw [cutoffValue_of_le hkn]; positivity
           · unfold cutoffValue
-            simp only [Nat.succ_ne_zero k, ↓reduceIte]
+            simp only [hkn, Nat.succ_ne_zero k, ↓reduceIte]
             have hsum : ∑ i ∈ Finset.Ico (k + 1) n, (1 : ℝ) / i ≤ 1 :=
               (Finset.sum_le_sum_of_subset_of_nonneg
                 (Finset.Ico_subset_Ico (by omega) le_rfl)
@@ -553,7 +557,7 @@ private theorem valueFrom_rankLaws (n : ℕ) :
             exact absurd this (by norm_num)
           have h1 := lt_sum_of_lt_optimalCutoff (n := n) (r := s) (by omega) (by omega)
           unfold cutoffValue
-          simp only [show s ≠ 0 by omega, ↓reduceIte]
+          simp only [show ¬ n ≤ s by omega, show s ≠ 0 by omega, ↓reduceIte]
           have hn : (0 : ℝ) < n := by exact_mod_cast (show 0 < n by omega)
           calc ((k : ℝ) + 1) / n ≤ (s : ℝ) / n := by
                 gcongr; exact_mod_cast (show k + 1 ≤ s by omega)
@@ -613,24 +617,28 @@ private theorem mul_log_div_le_exp_neg_one {x y : ℝ} (hx : 0 < x) (hy : 0 < y)
   calc x / y * Real.log (y / x) ≤ x / y * (y / (Real.exp 1 * x)) := by gcongr
     _ = Real.exp (-1) := by real_log
 
-theorem cutoffValue_le_exp_neg_one_add (n s : ℕ) : cutoffValue n s ≤ Real.exp (-1) + 1 / n := by
+/-- For `n ≥ 1`, every cutoff value is at most `1/e + 1/n`. -/
+theorem cutoffValue_le_exp_neg_one_add {n : ℕ} (hn : 1 ≤ n) (s : ℕ) :
+    cutoffValue n s ≤ Real.exp (-1) + 1 / n := by
   have he := Real.exp_pos (-1)
   rcases Nat.eq_zero_or_pos s with rfl | hs
-  · simp only [cutoffValue, ite_true]; linarith
+  · simp only [cutoffValue, show ¬ n ≤ 0 by omega, ite_false, ite_true]
+    linarith
   by_cases hsn : n ≤ s
-  · rw [cutoffValue_of_le hsn]; positivity
+  · rw [cutoffValue_of_le hsn]
+    positivity
   push Not at hsn
   obtain ⟨b, rfl⟩ : ∃ b, n = b + 1 := ⟨n - 1, by omega⟩
   unfold cutoffValue
-  simp only [hs.ne', ↓reduceIte]
+  simp only [show ¬ b + 1 ≤ s by omega, hs.ne', ↓reduceIte]
   rw [Finset.sum_eq_sum_Ico_succ_bot hsn]
   have hlog := sum_Ico_one_div_le_log hs (show s ≤ b by omega)
-  have hn : (0 : ℝ) < ((b + 1 : ℕ) : ℝ) := by positivity
   have hsr : (0 : ℝ) < s := by exact_mod_cast hs
   have hbr : (0 : ℝ) < b := by exact_mod_cast (show 0 < b by omega)
   have hkey := mul_log_div_le_exp_neg_one hsr hbr
   have hsb : (s : ℝ) / ((b + 1 : ℕ) : ℝ) ≤ s / b := by
-    gcongr; linarith
+    gcongr
+    linarith
   have hlogpos : 0 ≤ Real.log b - Real.log s :=
     sub_nonneg.mpr (Real.log_le_log hsr (by exact_mod_cast (show s ≤ b by omega)))
   rw [mul_add, show (s : ℝ) / ((b + 1 : ℕ) : ℝ) * (1 / s) = 1 / ((b + 1 : ℕ) : ℝ) by
@@ -642,14 +650,15 @@ theorem cutoffValue_le_exp_neg_one_add (n s : ℕ) : cutoffValue n s ≤ Real.ex
     _ ≤ 1 / ((b + 1 : ℕ) : ℝ) + s / b * (Real.log b - Real.log s) := by gcongr
     _ ≤ _ := by linarith
 
-/-- No rank-based rule hires the best of `n` candidates with probability more than `1/e + 1/n`. -/
-theorem successProb_le_exp_neg_one_add (rule : Rule) (n : ℕ) :
+/-- No rank-based rule hires the best of `n ≥ 1` candidates with probability more than
+`1/e + 1/n`. -/
+theorem successProb_le_exp_neg_one_add (rule : Rule) {n : ℕ} (hn : 1 ≤ n) :
     successProb rule n ≤ Real.exp (-1) + 1 / n := by
   refine (successProb_le_successProb_optimalCutoff rule n).trans ?_
   obtain ⟨s, hs⟩ : ∃ s, optimalCutoff n = s + 1 :=
     ⟨optimalCutoff n - 1, by have := one_le_optimalCutoff n; omega⟩
   rw [hs, successProb_cutoffRule_succ]
-  exact cutoffValue_le_exp_neg_one_add _ _
+  exact cutoffValue_le_exp_neg_one_add hn _
 
 /-- The value of the cutoff `⌊n/e⌋ + 1` is at least `1/e - 1/n`. -/
 theorem exp_neg_one_sub_le_cutoffValue_floor {n : ℕ} (hn : 1 ≤ n) :
@@ -663,7 +672,7 @@ theorem exp_neg_one_sub_le_cutoffValue_floor {n : ℕ} (hn : 1 ≤ n) :
   have hexp : Real.exp (-1) = 1 / Real.exp 1 := by rw [Real.exp_neg, one_div]
   rcases Nat.eq_zero_or_pos s with hs0 | hs
   · rw [hs0]
-    simp only [cutoffValue, ite_true]
+    simp only [cutoffValue, show ¬ n ≤ 0 by omega, ite_false, ite_true]
     rw [hs0, Nat.cast_zero, zero_add, div_lt_one he0] at hslt
     rw [hexp]
     have : 1 / Real.exp 1 ≤ 1 / (n : ℝ) := one_div_le_one_div_of_le hnr hslt.le
@@ -674,7 +683,7 @@ theorem exp_neg_one_sub_le_cutoffValue_floor {n : ℕ} (hn : 1 ≤ n) :
       have : (n : ℝ) / Real.exp 1 < n := div_lt_self hnr he
       exact_mod_cast hsle.trans_lt this
     unfold cutoffValue
-    simp only [hs.ne', ↓reduceIte]
+    simp only [show ¬ n ≤ s by omega, hs.ne', ↓reduceIte]
     have hlog : 1 ≤ Real.log n - Real.log s := by real_log [hsle]
     have hsum := log_sub_log_le_sum_Ico_one_div hs hsn.le
     calc Real.exp (-1) - 1 / n = (n / Real.exp 1 - 1) / n := by
@@ -703,6 +712,7 @@ theorem tendsto_successProb_optimalCutoff :
   · filter_upwards [Filter.eventually_ge_atTop 1] with n hn
     exact (exp_neg_one_sub_le_successProb_floor hn).trans
       (successProb_le_successProb_optimalCutoff _ n)
-  · exact Filter.Eventually.of_forall fun n => successProb_le_exp_neg_one_add _ n
+  · filter_upwards [Filter.eventually_ge_atTop 1] with n hn
+    exact successProb_le_exp_neg_one_add _ hn
 
 end Cslib.Probability.OptimalStopping.Secretary
