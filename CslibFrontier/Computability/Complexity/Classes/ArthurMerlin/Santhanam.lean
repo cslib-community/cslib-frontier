@@ -49,10 +49,12 @@ Fix `k : ℕ`. We split on whether `PSPACE encBits ⊆ PPolyOn encBits`:
 
 ## Main results
 
-* `Cslib.Complexity.exists_mem_PromiseMA_notMem_PromiseSIZE`: **Santhanam's theorem**
-  ([Santhanam][Santhanam2009], Theorem 1): `PromiseMA ⊄ PromiseSIZE(O(n^k))` for every `k`.
-* `Cslib.Complexity.exists_mem_MAWithAdvice_one_notMem_SIZE`: **Santhanam's `MA / 1` corollary**
-  ([Santhanam][Santhanam2009], Corollary 1): `MA / 1 ⊄ SIZE(O(n^k))` for every `k`.
+* `Cslib.Complexity.exists_mem_MAWithAdvice_one_notMem_SIZE`: **Santhanam's `MA / 1` circuit lower
+  bound** ([Santhanam][Santhanam2007]; [Santhanam][Santhanam2009]): `MA / 1 ⊄ SIZE(O(n^k))` for
+  every `k`.
+* `Cslib.Complexity.exists_mem_PromiseMA_notMem_PromiseSIZE`: **Santhanam's `PromiseMA` circuit
+  lower bound** ([Santhanam][Santhanam2007]; [Santhanam][Santhanam2009]):
+  `PromiseMA ⊄ PromiseSIZE(O(n^k))` for every `k`.
 
 ## References
 
@@ -60,8 +62,7 @@ Fix `k : ℕ`. We split on whether `PSPACE encBits ⊆ PPolyOn encBits`:
 * [C. Lund, L. Fortnow, H. Karloff, N. Nisan, *Algebraic methods for interactive proof
   systems*][LundFortnowKarloffNisan1992]
 * [R. Santhanam, *Circuit Lower Bounds for Merlin-Arthur Classes*][Santhanam2007]
-* [R. Santhanam, *Circuit Lower Bounds for Merlin-Arthur Classes*][Santhanam2009], Theorem 1 and
-  Corollary 1
+* [R. Santhanam, *Circuit Lower Bounds for Merlin-Arthur Classes*][Santhanam2009]
 * [A. Shamir, *IP = PSPACE*][Shamir1992]
 -/
 
@@ -74,13 +75,28 @@ open _root_.Turing.MultiTapeTM
 
 /-! ### 1. Length-oblivious `PromiseMA` to `MA / 1` -/
 
+/-- The length-oblivious promise problem restricting `A` to words whose length satisfies `Good`. -/
+private def lengthOblivious (Good : ℕ → Prop) (A : Set (List Bool)) :
+    PromiseProblem (List Bool) where
+  yes := {w | Good w.length ∧ w ∈ A}
+  no := {w | Good w.length ∧ w ∉ A}
+  disjoint := Set.disjoint_left.2 fun _ h₁ h₂ => h₂.2 h₁.2
+
+/-- Constant-verdict `BoundedErrorAt`: if `f (a, r) = b` for all `r`, then `BoundedErrorAt`
+holds. -/
+private theorem boundedErrorAt_of_forall_eq {α : Type} {enc : α ↪ List Bool} {p : Polynomial ℕ}
+    {f : α × List Bool → Bool} {a : α} {b : Bool}
+    (h : ∀ r : Fin (p.eval (enc a).length) → Bool, f (a, List.ofFn r) = b) :
+    BoundedErrorAt enc p f a b := by
+  dsimp only [BoundedErrorAt]
+  rw [filter_true_of_mem fun r _ => h r, card_univ, Fintype.card_fun, Fintype.card_bool,
+    Fintype.card_fin]
+  omega
+
 /-- A length-oblivious `PromiseMA` problem—whose promise either includes all words of length `n` or
 excludes all words of length `n`—yields a language in `MAWithAdvice (fun _ => 1)`. -/
 private theorem mem_MAWithAdvice_one_of_lengthOblivious {Good : ℕ → Prop} {A : Set (List Bool)}
-    (hQ : ({ yes := {w | Good w.length ∧ w ∈ A},
-             no := {w | Good w.length ∧ w ∉ A},
-             disjoint := Set.disjoint_left.2 fun _ h₁ h₂ => h₂.2 h₁.2 } :
-      PromiseProblem (List Bool)) ∈ PromiseMA encBits) :
+    (hQ : lengthOblivious Good A ∈ PromiseMA encBits) :
     {w : List Bool | Good w.length ∧ w ∈ A} ∈ MAWithAdvice (fun _ => 1) := by
   classical
   obtain ⟨q, p, V, hV, hMA⟩ := hQ
@@ -104,10 +120,7 @@ private theorem mem_MAWithAdvice_one_of_lengthOblivious {Good : ℕ → Prop} {A
     by_cases hgood : Good w.length
     · have hno := (hMA w).2 ⟨hgood, fun hwA => hwNot ⟨hgood, hwA⟩⟩ y
       exact hno.congr fun _ => by simp [V', hgood]
-    · dsimp only [BoundedErrorAt]
-      rw [filter_true_of_mem fun _ _ => by simp [V', hgood], card_univ, Fintype.card_fun,
-        Fintype.card_bool, Fintype.card_fin]
-      omega
+    · exact boundedErrorAt_of_forall_eq fun _ => by simp [V', hgood]
 
 /-! ### 2. Dyadic length-pairing (`oddPart` and `mOfLen`) -/
 
@@ -203,49 +216,23 @@ private theorem exists_goodLen_ge {S : ℕ → ℕ} (hS : ¬ PolynomiallyBounded
   have hm_ex : ∃ m ≥ N, (2 * m + 2) ^ (k + 1) < S m := by
     by_contra hall
     push Not at hall
-    let B : ℕ := (Finset.range N).sup S
-    have hpoly : PolynomiallyBounded fun m => (2 * m + 2) ^ (k + 1) + B := by fun_prop
-    refine hS (hpoly.mono_of_le fun m => ?_)
-    by_cases hm : N ≤ m
-    · exact (hall m hm).trans (Nat.le_add_right _ _)
-    · exact (Finset.le_sup (f := S) (Finset.mem_range.2 (Nat.lt_of_not_ge hm))).trans
-        (Nat.le_add_left _ _)
+    refine hS ((show PolynomiallyBounded fun m =>
+        (2 * m + 2) ^ (k + 1) + (Finset.range N).sup S by fun_prop).mono_of_le fun m => ?_)
+    exact (le_or_gt N m).elim (fun hm => (hall m hm).trans (Nat.le_add_right _ _)) fun hm =>
+      (Finset.le_sup (f := S) (Finset.mem_range.2 hm)).trans (Nat.le_add_left _ _)
   obtain ⟨m, hmN, hmS⟩ := hm_ex
   let f : ℕ → ℕ := fun e => (2 ^ e * (2 * m + 1) + 1) ^ (k + 1)
-  have hex : ∃ e, S m ≤ f e := by
-    refine ⟨S m, ?_⟩
-    have h1 : S m ≤ 2 ^ S m := Nat.lt_two_pow_self.le
-    have h2 : 2 ^ S m ≤ 2 ^ S m * (2 * m + 1) + 1 :=
-      (Nat.le_mul_of_pos_right _ (by omega)).trans (Nat.le_add_right _ _)
-    exact (h1.trans h2).trans (Nat.le_self_pow (Nat.succ_ne_zero k) _)
+  have hex : ∃ e, S m ≤ f e := ⟨S m, (Nat.lt_two_pow_self.le.trans
+    (by nlinarith [Nat.one_le_two_pow (n := S m)])).trans (Nat.le_self_pow k.succ_ne_zero _)⟩
   classical
-  let e₁ := Nat.find hex
-  have he₁_spec : S m ≤ f e₁ := Nat.find_spec hex
-  have he₁_ne : e₁ ≠ 0 := by
-    intro h0
-    have hle : S m ≤ (2 * m + 2) ^ (k + 1) := by
-      simpa only [f, h0, pow_zero, one_mul, show 2 * m + 1 + 1 = 2 * m + 2 by omega] using he₁_spec
+  obtain ⟨e, he⟩ := Nat.exists_eq_succ_of_ne_zero (show Nat.find hex ≠ 0 from fun h0 =>
+    hmS.not_ge (by simpa [f, h0, show 2 * m + 1 + 1 = 2 * m + 2 by omega] using Nat.find_spec hex))
+  refine ⟨2 ^ e * (2 * m + 1), by nlinarith [Nat.one_le_two_pow (n := e)], ?_, ?_⟩
+  · simpa [mOfLen_two_pow_mul_odd, f] using Nat.lt_of_not_ge (Nat.find_min hex (by omega))
+  · rw [mOfLen_two_pow_mul_odd, ← Nat.mul_pow]
+    refine (he ▸ Nat.find_spec hex).trans (Nat.pow_le_pow_left ?_ _)
+    rw [pow_succ', mul_assoc]
     omega
-  obtain ⟨e, he⟩ := Nat.exists_eq_succ_of_ne_zero he₁_ne
-  have he_lt : f e < S m := Nat.lt_of_not_ge (Nat.find_min hex (by omega))
-  let n := 2 ^ e * (2 * m + 1)
-  refine ⟨n, ?_, ?_, ?_⟩
-  · have hpos : 1 ≤ 2 ^ e := Nat.one_le_two_pow
-    have : 2 * m + 1 ≤ n := by
-      simpa only [one_mul] using Nat.mul_le_mul_right (2 * m + 1) hpos
-    omega
-  · rwa [mOfLen_two_pow_mul_odd]
-  · rw [mOfLen_two_pow_mul_odd]
-    refine he₁_spec.trans ?_
-    rw [he]
-    dsimp only [f]
-    have hbase : 2 ^ (e + 1) * (2 * m + 1) + 1 ≤ 2 * (n + 1) := by
-      dsimp only [n]
-      rw [pow_succ', mul_assoc]
-      omega
-    calc (2 ^ (e + 1) * (2 * m + 1) + 1) ^ (k + 1)
-        ≤ (2 * (n + 1)) ^ (k + 1) := Nat.pow_le_pow_left hbase (k + 1)
-      _ = 2 ^ (k + 1) * (n + 1) ^ (k + 1) := Nat.mul_pow 2 (n + 1) (k + 1)
 
 end DyadicPairing
 
@@ -253,133 +240,106 @@ end DyadicPairing
 
 section SanthanamTheorems
 
-/-- Prefix restriction fixing inputs `≥ m` to `false`, for extracting a circuit for
-`QBFProtocol.anchoredLanguage.slice m` from a circuit for the padded language at length `n ≥ m`. -/
-private def prefixRestriction (m n : ℕ) (j : Fin n) : Fin m ⊕ Bool :=
-  if h : j.val < m then .inl ⟨j.val, h⟩ else .inr false
-
-private theorem take_ofFn_substitute_prefixRestriction {m n : ℕ} (h : m ≤ n) (y : Fin m → Bool) :
-    (List.ofFn (substitute (prefixRestriction m n) y)).take m = List.ofFn y := by
-  refine List.ext_getElem (by simp [h]) fun i h₁ h₂ => ?_
-  simp only [List.length_ofFn] at h₂
-  simp [prefixRestriction, substitute, h₂]
+/-- Any length-oblivious restriction of the dyadic-padded anchored QBF language to lengths whose
+sub-instance slice admits circuits of size `≤ sizePoly.eval n` lies in `PromiseMA encBits`. -/
+private theorem lengthOblivious_anchoredLanguage_mem_PromiseMA
+    {sizePoly : Polynomial ℕ} {Good : ℕ → Prop}
+    (hGood : ∀ n, Good n →
+      complexity interpretation (single (QBFProtocol.anchoredLanguage.slice (mOfLen n))) ≤
+        sizePoly.eval n) :
+    lengthOblivious Good {w | w.take (mOfLen w.length) ∈ QBFProtocol.anchoredLanguage} ∈
+      PromiseMA encBits := by
+  obtain ⟨q, chk, hchk_pt, hchk_comp, hchk_sound⟩ := QBFProtocol.exists_checker_anchoredLanguage
+  let boundPoly : Polynomial ℕ := C 124 * (sizePoly + 1) * (X + sizePoly + 2)
+  let certPoly : Polynomial ℕ := 2 * boundPoly + 1
+  let V : List Bool × List Bool → Bool := fun z =>
+    chk (z.1.take (mOfLen z.1.length),
+      undelimit (z.2.take (certPoly.eval z.1.length)),
+      (z.2.drop (certPoly.eval z.1.length)).take (q.eval (mOfLen z.1.length)))
+  have hV_pt : ComputableInPolyTime V (encProd encBits encBits) encBool := by
+    have _ : ComputableInPolyTime (fun z : List Bool × List Bool => mOfLen z.1.length)
+        (encProd encBits encBits) encUnary := computableInPolyTime_mOfLen.comp (by polytime)
+    exact hchk_pt.comp (by polytime)
+  refine ⟨certPoly, q, V, hV_pt, fun w => ?_⟩
+  set n := w.length
+  set m := mOfLen n
+  have hmn : m ≤ n := mOfLen_le n
+  have htake_len : (w.take m).length = m := List.length_take_of_le hmn
+  have hq_le : q.eval m ≤ q.eval (encBits w).length := Polynomial.eval_mono q hmn
+  constructor
+  · rintro ⟨hgood, hwMem⟩
+    obtain ⟨C, hC_comp, hC_size⟩ := exists_computes_size_eq_complexity
+      (I := interpretation) (f := single (QBFProtocol.anchoredLanguage.slice (w.take m).length))
+    let certBytes := BitString.padWord (boundPoly.eval n) (evalPrefix C)
+    have hcert_len : certBytes.length = certPoly.eval w.length := by
+      simpa [certPoly] using BitString.length_padWord (by
+        simpa [boundPoly] using length_evalPrefix_le_of_le (htake_len.le.trans hmn) C
+          (hC_size.le.trans (htake_len.symm ▸ hGood n hgood)))
+    refine ⟨BitString.ofList _ certBytes, boundedErrorAt_of_forall_eq fun r => ?_⟩
+    dsimp only [V]
+    rw [BitString.ofFn_ofList (by exact hcert_len), List.take_left' hcert_len,
+      List.drop_left' hcert_len,
+      show undelimit certBytes = evalPrefix C from undelimit_delimit_append _ _,
+      ← BitString.ofFn_ofList (n := q.eval (w.take m).length)
+        (word := (List.ofFn r).take (q.eval m))
+        (by rw [List.length_take, List.length_ofFn, htake_len, Nat.min_eq_left hq_le])]
+    exact hchk_comp (w.take m) C hC_comp hwMem _
+  · rintro ⟨_, hwNot⟩ y
+    have hlen_y : (List.ofFn y).length = certPoly.eval w.length := List.length_ofFn
+    simp only [boundedErrorAt_false_iff, acceptCount, V]
+    simp_rw [List.take_left' hlen_y, List.drop_left' hlen_y]
+    rw [BitString.card_filter_take hq_le
+      (fun u => chk (w.take m, undelimit (List.ofFn y), u) = true)]
+    have hmul := Nat.mul_le_mul_left (2 ^ (q.eval (encBits w).length - q.eval m))
+      (htake_len ▸ hchk_sound (w.take m) hwNot (undelimit (List.ofFn y)))
+    rw [← pow_add, Nat.sub_add_cancel hq_le] at hmul
+    linarith
 
 /-- Unified length-oblivious core of Santhanam's theorem: for every `k`, there exist a length
 predicate `Good` and a language `A` whose length-oblivious promise problem lies in `PromiseMA`
 and escapes `PromiseSIZE (fun n => c * (n + 1) ^ k)` for every `c`. -/
 private theorem exists_lengthOblivious_PromiseMA_notMem_PromiseSIZE (k : ℕ) :
     ∃ (Good : ℕ → Prop) (A : Set (List Bool)),
-      ({ yes := {w | Good w.length ∧ w ∈ A},
-         no := {w | Good w.length ∧ w ∉ A},
-         disjoint := Set.disjoint_left.2 fun _ h₁ h₂ => h₂.2 h₁.2 } :
-        PromiseProblem (List Bool)) ∈ PromiseMA encBits ∧
-      ∀ c : ℕ,
-        ({ yes := {w | Good w.length ∧ w ∈ A},
-           no := {w | Good w.length ∧ w ∉ A},
-           disjoint := Set.disjoint_left.2 fun _ h₁ h₂ => h₂.2 h₁.2 } :
-          PromiseProblem (List Bool)) ∉ PromiseSIZE fun n => c * (n + 1) ^ k := by
+      lengthOblivious Good A ∈ PromiseMA encBits ∧
+      ∀ c : ℕ, lengthOblivious Good A ∉ PromiseSIZE fun n => c * (n + 1) ^ k := by
   by_cases hPS : PSPACE encBits ⊆ PPolyOn encBits
-  · let Kset : Set (List Bool) := (Kannan.language k : Set (List Bool))
-    have hQ_eq : (⟨{w | True ∧ w ∈ Kset}, {w | True ∧ w ∉ Kset},
-        Set.disjoint_left.2 fun _ h₁ h₂ => h₂.2 h₁.2⟩ : PromiseProblem (List Bool)) =
-        PromiseProblem.ofSet Kset := by
-      ext w <;> simp [PromiseProblem.ofSet]
-    exact ⟨fun _ => True, Kset, by
-      rw [hQ_eq, ofSet_mem_PromiseMA_iff]
-      exact EasyWitness.PSPACE_subset_MA_of_PSPACE_subset_PPoly
-        (fun L hL => mem_PPolyOn_encBits_iff.1 (hPS hL))
-        (SigmaP_subset_PSPACE 3 (Kannan.language_mem_SigmaP_three k)),
+  · have hQ_eq : lengthOblivious (fun _ => True) (Kannan.language k : Set (List Bool)) =
+        PromiseProblem.ofSet (Kannan.language k : Set (List Bool)) := by
+      ext w <;> exact iff_of_eq (true_and _)
+    exact ⟨fun _ => True, _, hQ_eq ▸ ofSet_mem_PromiseMA.2
+      (EasyWitness.PSPACE_subset_MA_of_PSPACE_subset_PPoly
+        (fun L hL => mem_PPolyOn_encBits_iff.1 (hPS hL)) (Kannan.language_mem_PSPACE k)),
       fun c hc => Kannan.language_notMem_SIZE k c (ofSet_mem_PromiseSIZE.mp (hQ_eq ▸ hc))⟩
   · let L : Language Bool := QBFProtocol.anchoredLanguage
     have hHard : L ∉ PPoly := fun hL => hPS fun A hA =>
       (QBFProtocol.anchoredLanguage_pspaceHard encBits A hA).mem_PPolyOn
         (mem_PPolyOn_encBits_iff.2 hL)
-    obtain ⟨q, chk, hchk_pt, hchk_comp, hchk_sound⟩ := QBFProtocol.exists_checker_anchoredLanguage
     let sizePoly : Polynomial ℕ := C (2 ^ (k + 1)) * (X + 1) ^ (k + 1)
-    let boundPoly : Polynomial ℕ := C 124 * (sizePoly + 1) * (X + sizePoly + 2)
-    let certPoly : Polynomial ℕ := 2 * boundPoly + 1
     let Good : ℕ → Prop := fun n =>
       (n + 1) ^ (k + 1) < complexity interpretation (single (L.slice (mOfLen n))) ∧
         complexity interpretation (single (L.slice (mOfLen n))) ≤ sizePoly.eval n
-    let V : List Bool × List Bool → Bool := fun z =>
-      chk (z.1.take (mOfLen z.1.length),
-        undelimit (z.2.take (certPoly.eval z.1.length)),
-        (z.2.drop (certPoly.eval z.1.length)).take (q.eval (mOfLen z.1.length)))
-    have hV_pt : ComputableInPolyTime V (encProd encBits encBits) encBool := by
-      have _ : ComputableInPolyTime (fun z : List Bool × List Bool => mOfLen z.1.length)
-          (encProd encBits encBits) encUnary :=
-        computableInPolyTime_mOfLen.comp (by polytime)
-      exact hchk_pt.comp (by polytime)
-    refine ⟨Good, {w | w.take (mOfLen w.length) ∈ L}, ?_, ?_⟩
-    · refine ⟨certPoly, q, V, hV_pt, fun w => ?_⟩
-      set n := w.length
-      set m := mOfLen n
-      have hmn : m ≤ n := mOfLen_le n
-      have htake_len : (w.take m).length = m := by rw [List.length_take, Nat.min_eq_left hmn]
-      have hq_le : q.eval m ≤ q.eval n := Polynomial.eval_mono q hmn
-      constructor
-      · rintro ⟨hgood, hwMem⟩
-        obtain ⟨C, hC_comp, hC_size⟩ := exists_computes_size_eq_complexity
-          (I := interpretation) (f := single (L.slice (w.take m).length))
-        let certBytes := BitString.padWord (boundPoly.eval n) (evalPrefix C)
-        have hcert_len : certBytes.length = certPoly.eval (encBits w).length := by
-          have hpre : (evalPrefix C).length ≤ boundPoly.eval n := by
-            simpa [boundPoly] using length_evalPrefix_le_of_le (htake_len.le.trans hmn) C
-              (hC_size.le.trans (Eq.mpr (by rw [htake_len]) hgood.2))
-          simpa [certPoly] using BitString.length_padWord hpre
-        let y : Fin (certPoly.eval (encBits w).length) → Bool := BitString.ofList _ certBytes
-        refine ⟨y, ?_⟩
-        dsimp only [BoundedErrorAt]
-        rw [filter_true_of_mem fun r _ => ?_, card_univ, Fintype.card_fun, Fintype.card_bool,
-          Fintype.card_fin]
-        · omega
-        · have hlen_y : (List.ofFn y).length = certPoly.eval w.length := List.length_ofFn
-          let ρ := BitString.ofList (q.eval (w.take m).length) ((List.ofFn r).take (q.eval m))
-          have hρ : List.ofFn ρ = (List.ofFn r).take (q.eval m) := BitString.ofFn_ofList (by
-            rw [List.length_take, List.length_ofFn, encBits_apply, htake_len,
-              Nat.min_eq_left hq_le])
-          dsimp only [V]
-          rw [List.take_left' hlen_y, List.drop_left' hlen_y,
-            show List.ofFn y = certBytes from BitString.ofFn_ofList hcert_len,
-            show undelimit certBytes = evalPrefix C from undelimit_delimit_append _ _, ← hρ]
-          exact hchk_comp (w.take m) C hC_comp hwMem ρ
-      · rintro ⟨_, hwNot⟩ y
-        rw [boundedErrorAt_false_iff, acceptCount]
-        have hlen_y : (List.ofFn y).length = certPoly.eval w.length := List.length_ofFn
-        dsimp only [V]
-        simp_rw [List.take_left' hlen_y, List.drop_left' hlen_y]
-        change 3 * #{r : Fin (q.eval n) → Bool |
-          chk (w.take m, _, (List.ofFn r).take (q.eval m)) = true} ≤ 2 ^ q.eval n
-        rw [BitString.card_filter_take hq_le
-          (fun u => chk (w.take m, undelimit (List.ofFn y), u) = true)]
-        have hmul := Nat.mul_le_mul_left (2 ^ (q.eval n - q.eval m))
-          (htake_len ▸ hchk_sound (w.take m) hwNot (undelimit (List.ofFn y)))
-        rw [← pow_add, Nat.sub_add_cancel hq_le] at hmul
-        linarith
-    · rintro c ⟨L', hL'_size, hyes, hno⟩
-      let L'L : Language Bool := L'
-      obtain ⟨n, hn_ge, hgt, hle⟩ := exists_goodLen_ge (mem_PPoly.not.1 hHard) k (c + 2)
-      set m := mOfLen n
-      have hgood : Good n := ⟨hgt, by simpa [sizePoly] using hle⟩
-      have hslice_eq : L.slice m = fun y => L'L.slice n (substitute (prefixRestriction m n) y) := by
-        funext y
-        let w := List.ofFn (substitute (prefixRestriction m n) y)
-        have hw_len : w.length = n := List.length_ofFn
-        have hw_take : w.take (mOfLen w.length) = List.ofFn y := by
-          rw [hw_len, take_ofFn_substitute_prefixRestriction (mOfLen_le n) y]
-        rw [Bool.eq_iff_iff, Language.slice_eq_true_iff, Language.slice_eq_true_iff]
-        by_cases hy : List.ofFn y ∈ L
-        · exact iff_of_true hy (hyes ⟨hw_len.symm ▸ hgood, by rwa [Set.mem_ofPred_eq, hw_take]⟩)
-        · exact iff_of_false hy (Set.disjoint_right.1 hno
-            ⟨hw_len.symm ▸ hgood, by rwa [Set.mem_ofPred_eq, hw_take]⟩)
-      have hsub := hslice_eq ▸ (complexity_substitute_le (prefixRestriction m n) _).trans
-        (Nat.add_le_add_right (hL'_size n) 2)
-      nlinarith [Nat.one_le_pow k (n + 1) (by omega),
-        (Nat.mul_le_mul_right ((n + 1) ^ k) (by omega : c + 3 ≤ n + 1)).trans_eq
-          (pow_succ' (n + 1) k).symm]
+    refine ⟨Good, {w | w.take (mOfLen w.length) ∈ L},
+      lengthOblivious_anchoredLanguage_mem_PromiseMA fun _ h => h.2, ?_⟩
+    rintro c ⟨(L' : Language Bool), hL'_size, hyes, hno⟩
+    obtain ⟨n, hn_ge, hgt, hle⟩ := exists_goodLen_ge (mem_PPoly.not.1 hHard) k (c + 2)
+    have hgood : Good n := ⟨hgt, by simpa [sizePoly] using hle⟩
+    have hslice_eq : L.slice (mOfLen n) =
+        fun y => L'.slice n (substitute (padInputs (mOfLen n) n) y) := by
+      funext y
+      rw [Bool.eq_iff_iff, Language.slice_eq_true_iff, Language.slice_eq_true_iff]
+      exact ⟨fun hy => hyes ⟨by simpa using hgood,
+          by simpa [take_ofFn_substitute_padInputs (mOfLen_le n)] using hy⟩,
+        fun hL' => by_contra fun hy => Set.disjoint_right.1 hno
+          ⟨by simpa using hgood, by simpa [take_ofFn_substitute_padInputs (mOfLen_le n)] using hy⟩
+          hL'⟩
+    have hsub := hslice_eq ▸ (complexity_substitute_le (padInputs (mOfLen n) n) _).trans
+      (Nat.add_le_add_right (hL'_size n) 2)
+    nlinarith [Nat.one_le_pow k (n + 1) (by omega),
+      (Nat.mul_le_mul_right ((n + 1) ^ k) (by omega : c + 3 ≤ n + 1)).trans_eq
+        (pow_succ' (n + 1) k).symm]
 
-/-- **Santhanam's theorem for `PromiseMA`** ([Santhanam][Santhanam2007];
-[Santhanam][Santhanam2009], Theorem 1): for every fixed `k : ℕ`, there is a promise problem in
+/-- **Santhanam's `PromiseMA` circuit lower bound** ([Santhanam][Santhanam2007];
+[Santhanam][Santhanam2009]): for every fixed `k : ℕ`, there is a promise problem in
 `PromiseMA encBits` not solved by any non-uniform De Morgan circuit family of size
 `O(n ^ k)`. -/
 theorem exists_mem_PromiseMA_notMem_PromiseSIZE (k : ℕ) :
@@ -387,8 +347,8 @@ theorem exists_mem_PromiseMA_notMem_PromiseSIZE (k : ℕ) :
   let ⟨_, _, hMA, hNot⟩ := exists_lengthOblivious_PromiseMA_notMem_PromiseSIZE k
   ⟨_, hMA, hNot⟩
 
-/-- **Santhanam's theorem for `MA / 1`** ([Santhanam][Santhanam2007];
-[Santhanam][Santhanam2009], Corollary 1): for every fixed `k : ℕ`, there is a language in
+/-- **Santhanam's `MA / 1` circuit lower bound** ([Santhanam][Santhanam2007];
+[Santhanam][Santhanam2009]): for every fixed `k : ℕ`, there is a language in
 `MAWithAdvice (fun _ => 1)` (Merlin–Arthur with one bit of semantic advice) that has no
 non-uniform De Morgan circuits of size `O(n ^ k)`. -/
 theorem exists_mem_MAWithAdvice_one_notMem_SIZE (k : ℕ) :
@@ -396,8 +356,7 @@ theorem exists_mem_MAWithAdvice_one_notMem_SIZE (k : ℕ) :
       ∀ c : ℕ, L ∉ SIZE fun n => c * (n + 1) ^ k := by
   obtain ⟨Good, A, hMA, hNot⟩ := exists_lengthOblivious_PromiseMA_notMem_PromiseSIZE k
   refine ⟨{w | Good w.length ∧ w ∈ A}, mem_MAWithAdvice_one_of_lengthOblivious hMA, fun c hc => ?_⟩
-  exact hNot c ⟨{w | Good w.length ∧ w ∈ A}, hc, subset_rfl,
-    Set.disjoint_left.2 fun _ h₁ h₂ => h₂.2 h₁.2⟩
+  exact hNot c ⟨_, hc, subset_rfl, (lengthOblivious Good A).disjoint⟩
 
 end SanthanamTheorems
 
