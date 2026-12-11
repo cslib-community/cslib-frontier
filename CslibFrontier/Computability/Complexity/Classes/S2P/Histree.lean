@@ -52,7 +52,7 @@ description `D*` against any adversarial challenger `D'`, in polynomial time.
   `Cslib.Complexity.canonicalHistreeDesc_failed_not_in_range`,
   `Cslib.Complexity.canonicalHistreeDesc_inRange_eval`: canonical description invariants.
 * `Cslib.Complexity.selectDesc_honest`: deterministic symmetric selection always picks `D*`.
-* `Cslib.Complexity.computableInPolyTime_wellFormed`,
+* `Cslib.Complexity.computableInPolyTime_histreeDesc_wellFormed`,
   `Cslib.Complexity.computableInPolyTime_descBitLen`,
   `Cslib.Complexity.computableInPolyTime_decodeDesc`,
   `Cslib.Complexity.computableInPolyTime_descStopLt`,
@@ -2085,7 +2085,7 @@ theorem selectDesc_honest {C : List Bool → List Bool} {N d : ℕ}
 
 /-- `HistreeDesc.wellFormed N d D` is computable in polynomial time (with `N, d` in unary). -/
 @[fun_prop]
-theorem computableInPolyTime_wellFormed {γ : Type} {encIn : γ ↪ List Bool}
+theorem computableInPolyTime_histreeDesc_wellFormed {γ : Type} {encIn : γ ↪ List Bool}
     {N d : γ → ℕ} {D : γ → HistreeDesc}
     (hN : ComputableInPolyTime N encIn encUnary)
     (hd : ComputableInPolyTime d encIn encUnary)
