@@ -14,6 +14,7 @@ import CslibFrontier.Crypto.Computational.SIS.Native
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.ZMod.DotProduct
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
@@ -21,6 +22,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Native realization of existing Module-LWE key generation and decryption
@@ -51,11 +53,81 @@ namespace Cslib.Crypto
 
 open Turing.MultiTapeTM Mathlib.Tactic.Matrix
 
-private abbrev KeyGenInput := ((ℕ × ℕ) × ℕ) × List Bool × List Bool × List Bool
+/-- Unary module dimensions `(rank, deg)` for Module-LWE key generation and decryption. -/
+private structure LweDims where
+  /-- Module rank `k` (unary). -/
+  rank : ℕ
+  /-- Polynomial degree `n` (unary). -/
+  deg : ℕ
 
-private def keyGenInputEncoding : KeyGenInput ↪ List Bool :=
-  encPair (encPair (encPair encUnary encUnary) encNat)
-    (encPair encBits (encPair encBits encBits))
+/-- Encoding of `LweDims` matching `encProd encUnary encUnary`. -/
+private enc_structure encLweDims : LweDims where
+  rank : encUnary, deg : encUnary
+
+/-- Module dimensions and binary modulus `((rank, deg), modulus)`. -/
+private structure LweModParams where
+  /-- Unary module dimensions `(k, n)`. -/
+  dims : LweDims
+  /-- Binary modulus `q`. -/
+  modulus : ℕ
+
+/-- Encoding of `LweModParams` matching `encProd (encProd encUnary encUnary) encNat`. -/
+private enc_structure encLweModParams : LweModParams where
+  dims : encLweDims, modulus : encNat
+
+/-- Encoded raw word payloads `(matrixWord, secretWord, errorWord)` for key generation. -/
+private structure KeyGenPayloads where
+  /-- Encoded public matrix `A`. -/
+  matrixWord : List Bool
+  /-- Encoded integer secret vector `s`. -/
+  secretWord : List Bool
+  /-- Encoded integer error vector `e`. -/
+  errorWord : List Bool
+
+/-- Encoding of `KeyGenPayloads` matching `encProd encBits (encProd encBits encBits)`. -/
+private enc_structure encKeyGenPayloads : KeyGenPayloads where
+  matrixWord : encBits, secretWord : encBits, errorWord : encBits
+
+/-- Internal input `(params, payloads)` for Module-LWE key generation. -/
+private structure KeyGenInput where
+  /-- Module dimensions and binary modulus. -/
+  params : LweModParams
+  /-- Raw encoded matrix, secret, and error words. -/
+  payloads : KeyGenPayloads
+
+/-- Encoding of `KeyGenInput` matching `encProd encLweModParams encKeyGenPayloads`. -/
+private enc_structure keyGenInputEncoding : KeyGenInput where
+  params : encLweModParams, payloads : encKeyGenPayloads
+
+/-- Unary length and binary modulus `(len, modulus)` shared by inner coefficient helpers. -/
+private structure LenMod where
+  /-- Unary dimension or degree. -/
+  len : ℕ
+  /-- Binary modulus `q`. -/
+  modulus : ℕ
+
+/-- Encoding of `LenMod` matching `encProd encUnary encNat`. -/
+private enc_structure encLenMod : LenMod where
+  len : encUnary, modulus : encNat
+
+/-- Internal input for `keyGenCoefficients`. -/
+private structure KeyGenCoeffIn where
+  /-- Total dimension `d = k * n` and binary modulus `q`. -/
+  shape : LenMod
+  /-- Decoded matrix rows. -/
+  rows : List (List ℕ)
+  /-- Decoded integer secret vector. -/
+  secret : List ℤ
+  /-- Decoded integer error vector. -/
+  err : List ℤ
+
+/-- Encoding of `KeyGenCoeffIn` matching `encProd (encProd encUnary encNat)` paired with
+`encProd (encList (encList encNat)) (encProd (encList encIntBin) (encList encIntBin))`. -/
+private enc_structure encKeyGenCoeffIn : KeyGenCoeffIn where
+  shape : encLenMod,
+  rows : (encList (encList encNat)),
+  secret : (encList encIntBin),
+  err : (encList encIntBin)
 
 private def keyGenCoefficients (d q : ℕ) (rows : List (List ℕ)) (s e : List ℤ) : List ℕ :=
   (List.range d).map fun i =>
@@ -64,49 +136,39 @@ private def keyGenCoefficients (d q : ℕ) (rows : List (List ℕ)) (s e : List 
 
 private theorem keyGenCoefficients_polyTime :
     ComputableInPolyTime
-      (fun a : (ℕ × ℕ) × List (List ℕ) × List ℤ × List ℤ =>
-        keyGenCoefficients a.1.1 a.1.2 a.2.1 a.2.2.1 a.2.2.2)
-      (encPair (encPair encUnary encNat)
-        (encPair (encList (encList encNat)) (encPair (encList encIntBin) (encList encIntBin))))
-      (encList encNat) := by
-  unfold keyGenCoefficients
-  have hcast := ComputableInPolyTime.intBin_natCast
-  apply ComputableInPolyTime.mapWithInput (encA := encUnary)
-  · fun_prop
-  · apply ComputableInPolyTime.intBin_emodNat'
-    · fun_prop
-    · fun_prop
+      (fun a : KeyGenCoeffIn =>
+        keyGenCoefficients a.shape.len a.shape.modulus a.rows a.secret a.err)
+      encKeyGenCoeffIn (encList encNat) := by
+  have _ := ComputableInPolyTime.intBin_natCast
+  realize_ppt [keyGenCoefficients]
 
 private def keyGenWords (a : KeyGenInput) : List Bool :=
-  encPair encBits (encList encNat) (a.2.1,
-    keyGenCoefficients (a.1.1.1 * a.1.1.2) a.1.2
-      ((Decoder.list (Decoder.list Decoder.nat)).decode a.2.1)
-      ((Decoder.list Decoder.intBin).decode a.2.2.1)
-      ((Decoder.list Decoder.intBin).decode a.2.2.2))
+  encProd encBits (encList encNat) (a.payloads.matrixWord,
+    keyGenCoefficients (a.params.dims.rank * a.params.dims.deg) a.params.modulus
+      ((Decoder.list (Decoder.list Decoder.nat)).decode a.payloads.matrixWord)
+      ((Decoder.list Decoder.intBin).decode a.payloads.secretWord)
+      ((Decoder.list Decoder.intBin).decode a.payloads.errorWord))
 
 private theorem keyGenWords_polyTime :
     ComputableInPolyTime keyGenWords keyGenInputEncoding encBits := by
-  have hrows := (Decoder.list (Decoder.list Decoder.nat)).computableInPolyTime
-  have hdecode := (Decoder.list Decoder.intBin).computableInPolyTime
-  have hcoeff := keyGenCoefficients_polyTime
-  have hinput : ComputableInPolyTime
-      (fun a : KeyGenInput => (((a.1.1.1 * a.1.1.2), a.1.2),
-        ((Decoder.list (Decoder.list Decoder.nat)).decode a.2.1,
-          (Decoder.list Decoder.intBin).decode a.2.2.1,
-          (Decoder.list Decoder.intBin).decode a.2.2.2)))
-      keyGenInputEncoding
-      (encPair (encPair encUnary encNat)
-        (encPair (encList (encList encNat))
-          (encPair (encList encIntBin) (encList encIntBin)))) := by
-    unfold keyGenInputEncoding
-    apply ComputableInPolyTime.prod
-    · fun_prop
-    · exact (hrows.comp (by fun_prop)).prod
-        ((hdecode.comp (by fun_prop)).prod (hdecode.comp (by fun_prop)))
-  have h := (show ComputableInPolyTime (fun a : KeyGenInput => a.2.1)
-      keyGenInputEncoding encBits by unfold keyGenInputEncoding; fun_prop).prod
-    (hcoeff.comp hinput)
-  exact h.of_enc_eq fun _ => rfl
+  have _ := (Decoder.list (Decoder.list Decoder.nat)).computableInPolyTime
+  have _ := (Decoder.list Decoder.intBin).computableInPolyTime
+  have _ : ComputableInPolyTime
+      (fun a : KeyGenInput =>
+        keyGenCoefficients (a.params.dims.rank * a.params.dims.deg) a.params.modulus
+          ((Decoder.list (Decoder.list Decoder.nat)).decode a.payloads.matrixWord)
+          ((Decoder.list Decoder.intBin).decode a.payloads.secretWord)
+          ((Decoder.list Decoder.intBin).decode a.payloads.errorWord))
+      keyGenInputEncoding (encList encNat) :=
+    keyGenCoefficients_polyTime.comp
+      (by realize_ppt : ComputableInPolyTime
+        (fun a : KeyGenInput =>
+          KeyGenCoeffIn.mk ⟨a.params.dims.rank * a.params.dims.deg, a.params.modulus⟩
+            ((Decoder.list (Decoder.list Decoder.nat)).decode a.payloads.matrixWord)
+            ((Decoder.list Decoder.intBin).decode a.payloads.secretWord)
+            ((Decoder.list Decoder.intBin).decode a.payloads.errorWord))
+        keyGenInputEncoding encKeyGenCoeffIn)
+  realize_ppt [keyGenWords]
 
 private theorem keyGenCoefficients_ofFn {d q : ℕ} (hq : 0 < q)
     (A : _root_.Matrix (Fin d) (Fin d) (ZMod q)) (s e : Fin d → ℤ) :
@@ -127,8 +189,8 @@ private theorem keyGenCoefficients_ofFn {d q : ℕ} (hq : 0 < q)
 private theorem keyGenWords_encode {k n q : ℕ} (hq : 0 < q)
     (A : _root_.Matrix (Fin k) (Fin k) (Fin n → ZMod q))
     (s e : Fin k → Fin n → ℤ) :
-    keyGenWords (((k, n), q), (ModuleSIS.encodeMatrix A,
-      (ModuleSIS.encodeVec s, ModuleSIS.encodeVec e))) =
+    keyGenWords ⟨⟨⟨k, n⟩, q⟩, ⟨ModuleSIS.encodeMatrix A,
+      ModuleSIS.encodeVec s, ModuleSIS.encodeVec e⟩⟩ =
       ModuleLWE.encodeSample
         (moduleLWEKeyGen A (fun j i => (s j i : ZMod q)) (fun j i => (e j i : ZMod q))) := by
   simp only [keyGenWords, ModuleSIS.encodeMatrix, ModuleSIS.encodeVec,
@@ -145,8 +207,8 @@ or canonicality test is included; semantic equality holds for canonical inputs a
 theorem exists_computableInPolyTime_moduleLWEKeyGen :
     ∃ run : (((ℕ × ℕ) × ℕ) × List Bool × List Bool × List Bool) → List Bool,
       ComputableInPolyTime run
-        (encPair (encPair (encPair encUnary encUnary) encNat)
-          (encPair encBits (encPair encBits encBits))) encBits ∧
+        (encProd (encProd (encProd encUnary encUnary) encNat)
+          (encProd encBits (encProd encBits encBits))) encBits ∧
       ∀ (k n q : ℕ) (_hq : 0 < q)
         (A : _root_.Matrix (Fin k) (Fin k) (Fin n → ZMod q))
         (s e : Fin k → Fin n → ℤ),
@@ -155,70 +217,59 @@ theorem exists_computableInPolyTime_moduleLWEKeyGen :
           ModuleLWE.encodeSample
             (moduleLWEKeyGen A (fun j i => (s j i : ZMod q))
               (fun j i => (e j i : ZMod q))) :=
-  ⟨keyGenWords, keyGenWords_polyTime, fun _ _ _ hq A s e => keyGenWords_encode hq A s e⟩
+  ⟨fun (((k, n), q), m, s, e) => keyGenWords ⟨⟨⟨k, n⟩, q⟩, ⟨m, s, e⟩⟩,
+    keyGenWords_polyTime.comp (ComputableInPolyTime.of_eq fun _ => rfl),
+    fun _ _ _ hq A s e => keyGenWords_encode hq A s e⟩
 
-private abbrev DecryptInput := ((ℕ × ℕ) × ℕ) × List Bool × List Bool
+/-- Encoded raw word payloads `(secretWord, ctWord)` for decryption. -/
+private structure DecryptPayloads where
+  /-- Encoded integer secret vector `s`. -/
+  secretWord : List Bool
+  /-- Encoded extended ciphertext matrix. -/
+  ctWord : List Bool
 
-private def decryptInputEncoding : DecryptInput ↪ List Bool :=
-  encPair (encPair (encPair encUnary encUnary) encNat)
-    (encPair encBits encBits)
+/-- Encoding of `DecryptPayloads` matching `encProd encBits encBits`. -/
+private enc_structure encDecryptPayloads : DecryptPayloads where
+  secretWord : encBits, ctWord : encBits
+
+/-- Internal input `(params, payloads)` for Module-LWE decryption. -/
+private structure DecryptInput where
+  /-- Module dimensions and binary modulus. -/
+  params : LweModParams
+  /-- Raw encoded secret and ciphertext words. -/
+  payloads : DecryptPayloads
+
+/-- Encoding of `DecryptInput` matching `encProd encLweModParams encDecryptPayloads`. -/
+private enc_structure decryptInputEncoding : DecryptInput where
+  params : encLweModParams, payloads : encDecryptPayloads
+
+/-- Internal decoded input `(params, ctRows, secretInts)` for `decryptProducts` and `decryptBits`.
+-/
+private structure DecryptBitsIn where
+  /-- Module dimensions and binary modulus. -/
+  params : LweModParams
+  /-- Decoded ciphertext matrix rows. -/
+  ctRows : List (List ℕ)
+  /-- Decoded integer secret vector. -/
+  secretInts : List ℤ
+
+/-- Encoding of `DecryptBitsIn` matching `encProd encLweModParams` paired with
+`encProd (encList (encList encNat)) (encList encIntBin)`. -/
+private enc_structure encDecryptBitsIn : DecryptBitsIn where
+  params : encLweModParams,
+  ctRows : (encList (encList encNat)),
+  secretInts : (encList encIntBin)
 
 private def decryptSecretCoeffs (n q : ℕ) (s_ints : List ℤ) (j : ℕ) : List ℕ :=
   (List.range n).map fun l => ((s_ints.getD (j * n + l) 0) % (q : ℤ)).toNat
 
 private theorem decryptSecretCoeffs_polyTime :
     ComputableInPolyTime
-      (fun p : ((ℕ × ℕ) × List ℤ) × ℕ =>
-        decryptSecretCoeffs p.1.1.1 p.1.1.2 p.1.2 p.2)
-      (encPair (encPair (encPair encUnary encNat) (encList encIntBin)) encUnary)
+      (fun p : (LenMod × List ℤ) × ℕ =>
+        decryptSecretCoeffs p.1.1.len p.1.1.modulus p.1.2 p.2)
+      (encProd (encProd encLenMod (encList encIntBin)) encUnary)
       (encList encNat) := by
-  unfold decryptSecretCoeffs
-  apply ComputableInPolyTime.mapWithInput (encA := encUnary)
-  · exact ComputableInPolyTime.range.comp (by fun_prop)
-  · have hs : ComputableInPolyTime
-        (fun p : (((ℕ × ℕ) × List ℤ) × ℕ) × ℕ => p.1.1.2)
-        (encPair (encPair (encPair (encPair encUnary encNat) (encList encIntBin)) encUnary)
-          encUnary)
-        (encList encIntBin) := by fun_prop
-    have hj : ComputableInPolyTime
-        (fun p : (((ℕ × ℕ) × List ℤ) × ℕ) × ℕ => p.1.2)
-        (encPair (encPair (encPair (encPair encUnary encNat) (encList encIntBin)) encUnary)
-          encUnary)
-        encUnary := by fun_prop
-    have hn : ComputableInPolyTime
-        (fun p : (((ℕ × ℕ) × List ℤ) × ℕ) × ℕ => p.1.1.1.1)
-        (encPair (encPair (encPair (encPair encUnary encNat) (encList encIntBin)) encUnary)
-          encUnary)
-        encUnary := by fun_prop
-    have hl : ComputableInPolyTime
-        (fun p : (((ℕ × ℕ) × List ℤ) × ℕ) × ℕ => p.2)
-        (encPair (encPair (encPair (encPair encUnary encNat) (encList encIntBin)) encUnary)
-          encUnary)
-        encUnary := by fun_prop
-    have hmul : ComputableInPolyTime
-        (fun p : (((ℕ × ℕ) × List ℤ) × ℕ) × ℕ => p.1.2 * p.1.1.1.1)
-        (encPair (encPair (encPair (encPair encUnary encNat) (encList encIntBin)) encUnary)
-          encUnary)
-        encUnary :=
-      ComputableInPolyTime.unary_mul.comp (hj.prod hn)
-    have hidx : ComputableInPolyTime
-        (fun p : (((ℕ × ℕ) × List ℤ) × ℕ) × ℕ => p.1.2 * p.1.1.1.1 + p.2)
-        (encPair (encPair (encPair (encPair encUnary encNat) (encList encIntBin)) encUnary)
-          encUnary)
-        encUnary :=
-      ComputableInPolyTime.unary_add.comp (hmul.prod hl)
-    have hget : ComputableInPolyTime
-        (fun p : (((ℕ × ℕ) × List ℤ) × ℕ) × ℕ => p.1.1.2.getD (p.1.2 * p.1.1.1.1 + p.2) 0)
-        (encPair (encPair (encPair (encPair encUnary encNat) (encList encIntBin)) encUnary)
-          encUnary)
-        encIntBin :=
-      (ComputableInPolyTime.listGetD (encA := encIntBin) 0).comp (hs.prod hidx)
-    have hq : ComputableInPolyTime
-        (fun p : (((ℕ × ℕ) × List ℤ) × ℕ) × ℕ => p.1.1.1.2)
-        (encPair (encPair (encPair (encPair encUnary encNat) (encList encIntBin)) encUnary)
-          encUnary)
-        encNat := by fun_prop
-    exact ComputableInPolyTime.intBin_emodNat' hget hq
+  realize_ppt [decryptSecretCoeffs]
 
 private def decryptProducts (k n q : ℕ) (ct_rows : List (List ℕ)) (s_ints : List ℤ) :
     List (List ℕ) :=
@@ -227,99 +278,30 @@ private def decryptProducts (k n q : ℕ) (ct_rows : List (List ℕ)) (s_ints : 
 
 private theorem decryptProducts_polyTime :
     ComputableInPolyTime
-      (fun a : ((ℕ × ℕ) × ℕ) × List (List ℕ) × List ℤ =>
-        decryptProducts a.1.1.1 a.1.1.2 a.1.2 a.2.1 a.2.2)
-      (encPair (encPair (encPair encUnary encUnary) encNat)
-        (encPair (encList (encList encNat)) (encList encIntBin)))
-      (encList (encList encNat)) := by
-  unfold decryptProducts
-  apply ComputableInPolyTime.mapWithInput (encA := encUnary)
-  · exact ComputableInPolyTime.range.comp (by fun_prop)
-  · have hmul := computableInPolyTime_negacyclicMulResidues
-    have hsec := decryptSecretCoeffs_polyTime
-    have hn : ComputableInPolyTime
-        (fun p : (((ℕ × ℕ) × ℕ) × List (List ℕ) × List ℤ) × ℕ => p.1.1.1.2)
-        (encPair (encPair (encPair (encPair encUnary encUnary) encNat)
-          (encPair (encList (encList encNat)) (encList encIntBin))) encUnary)
-        encUnary := by fun_prop
-    have hq : ComputableInPolyTime
-        (fun p : (((ℕ × ℕ) × ℕ) × List (List ℕ) × List ℤ) × ℕ => p.1.1.2)
-        (encPair (encPair (encPair (encPair encUnary encUnary) encNat)
-          (encPair (encList (encList encNat)) (encList encIntBin))) encUnary)
-        encNat := by fun_prop
-    have hj : ComputableInPolyTime
-        (fun p : (((ℕ × ℕ) × ℕ) × List (List ℕ) × List ℤ) × ℕ => p.2)
-        (encPair (encPair (encPair (encPair encUnary encUnary) encNat)
-          (encPair (encList (encList encNat)) (encList encIntBin))) encUnary)
-        encUnary := by fun_prop
-    have hj1 : ComputableInPolyTime
-        (fun p : (((ℕ × ℕ) × ℕ) × List (List ℕ) × List ℤ) × ℕ => p.2 + 1)
-        (encPair (encPair (encPair (encPair encUnary encUnary) encNat)
-          (encPair (encList (encList encNat)) (encList encIntBin))) encUnary)
-        encUnary :=
-      ComputableInPolyTime.unary_add.comp (hj.prod (ComputableInPolyTime.const 1))
-    have hrows : ComputableInPolyTime
-        (fun p : (((ℕ × ℕ) × ℕ) × List (List ℕ) × List ℤ) × ℕ => p.1.2.1)
-        (encPair (encPair (encPair (encPair encUnary encUnary) encNat)
-          (encPair (encList (encList encNat)) (encList encIntBin))) encUnary)
-        (encList (encList encNat)) := by fun_prop
-    have hu : ComputableInPolyTime
-        (fun p : (((ℕ × ℕ) × ℕ) × List (List ℕ) × List ℤ) × ℕ =>
-          p.1.2.1.getD (p.2 + 1) [])
-        (encPair (encPair (encPair (encPair encUnary encUnary) encNat)
-          (encPair (encList (encList encNat)) (encList encIntBin))) encUnary)
-        (encList encNat) :=
-      (ComputableInPolyTime.listGetD (encA := encList encNat) []).comp (hrows.prod hj1)
-    have hs_ints : ComputableInPolyTime
-        (fun p : (((ℕ × ℕ) × ℕ) × List (List ℕ) × List ℤ) × ℕ => p.1.2.2)
-        (encPair (encPair (encPair (encPair encUnary encUnary) encNat)
-          (encPair (encList (encList encNat)) (encList encIntBin))) encUnary)
-        (encList encIntBin) := by fun_prop
-    have hsec_in : ComputableInPolyTime
-        (fun p : (((ℕ × ℕ) × ℕ) × List (List ℕ) × List ℤ) × ℕ =>
-          (((p.1.1.1.2, p.1.1.2), p.1.2.2), p.2))
-        (encPair (encPair (encPair (encPair encUnary encUnary) encNat)
-          (encPair (encList (encList encNat)) (encList encIntBin))) encUnary)
-        (encPair (encPair (encPair encUnary encNat) (encList encIntBin)) encUnary) :=
-      ((hn.prod hq).prod hs_ints).prod hj
-    have hs : ComputableInPolyTime
-        (fun p : (((ℕ × ℕ) × ℕ) × List (List ℕ) × List ℤ) × ℕ =>
-          decryptSecretCoeffs p.1.1.1.2 p.1.1.2 p.1.2.2 p.2)
-        (encPair (encPair (encPair (encPair encUnary encUnary) encNat)
-          (encPair (encList (encList encNat)) (encList encIntBin))) encUnary)
-        (encList encNat) :=
-      hsec.comp hsec_in
-    have hmul_in : ComputableInPolyTime
-        (fun p : (((ℕ × ℕ) × ℕ) × List (List ℕ) × List ℤ) × ℕ =>
-          ((p.1.1.1.2, p.1.1.2),
-            (p.1.2.1.getD (p.2 + 1) [], decryptSecretCoeffs p.1.1.1.2 p.1.1.2 p.1.2.2 p.2)))
-        (encPair (encPair (encPair (encPair encUnary encUnary) encNat)
-          (encPair (encList (encList encNat)) (encList encIntBin))) encUnary)
-        (encPair (encPair encUnary encNat) (encPair (encList encNat) (encList encNat))) :=
-      (hn.prod hq).prod (hu.prod hs)
-    have hres := hmul.comp hmul_in
-    simpa only [Function.comp_def] using hres
+      (fun a : DecryptBitsIn =>
+        decryptProducts a.params.dims.rank a.params.dims.deg a.params.modulus
+          a.ctRows a.secretInts)
+      encDecryptBitsIn (encList (encList encNat)) := by
+  have _ := computableInPolyTime_negacyclicMulResidues
+  have _ : ComputableInPolyTime
+      (fun a : DecryptBitsIn × ℕ =>
+        decryptSecretCoeffs a.1.params.dims.deg a.1.params.modulus a.1.secretInts a.2)
+      (encProd encDecryptBitsIn encUnary) (encList encNat) :=
+    decryptSecretCoeffs_polyTime.comp
+      (by realize_ppt : ComputableInPolyTime
+        (fun a : DecryptBitsIn × ℕ =>
+          ((⟨a.1.params.dims.deg, a.1.params.modulus⟩, a.1.secretInts), a.2))
+        (encProd encDecryptBitsIn encUnary)
+        (encProd (encProd encLenMod (encList encIntBin)) encUnary))
+  realize_ppt [decryptProducts]
 
 private def columnSum (prods : List (List ℕ)) (i : ℕ) : ℕ :=
   (prods.map fun row => row.getD i 0).sum
 
 private theorem columnSum_polyTime :
     ComputableInPolyTime (fun p : List (List ℕ) × ℕ => columnSum p.1 p.2)
-      (encPair (encList (encList encNat)) encUnary) encNat := by
-  unfold columnSum
-  have hsum : ComputableInPolyTime List.sum (encList encNat) encNat :=
-    Turing.MultiTapeTM.ComputableInPolyTime.binary_sum
-  apply hsum.comp
-  have hlist : ComputableInPolyTime (fun p : List (List ℕ) × ℕ => p.1)
-      (encPair (encList (encList encNat)) encUnary) (encList (encList encNat)) := by fun_prop
-  apply ComputableInPolyTime.mapWithInput hlist
-  have hrow : ComputableInPolyTime (fun p : (List (List ℕ) × ℕ) × List ℕ => p.2)
-      (encPair (encPair (encList (encList encNat)) encUnary) (encList encNat))
-      (encList encNat) := by fun_prop
-  have hi : ComputableInPolyTime (fun p : (List (List ℕ) × ℕ) × List ℕ => p.1.2)
-      (encPair (encPair (encList (encList encNat)) encUnary) (encList encNat))
-      encUnary := by fun_prop
-  exact (ComputableInPolyTime.listGetD (encA := encNat) 0).comp (hrow.prod hi)
+      (encProd (encList (encList encNat)) encUnary) encNat := by
+  realize_ppt [columnSum]
 
 private def decryptedBit (q v_i sum_i : ℕ) : Bool :=
   let diff := (((v_i : ℤ) - (sum_i : ℤ)) % (q : ℤ)).toNat
@@ -327,135 +309,53 @@ private def decryptedBit (q v_i sum_i : ℕ) : Bool :=
 
 private theorem decryptedBit_polyTime :
     ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => decryptedBit p.1.1 p.1.2 p.2)
-      (encPair (encPair encNat encNat) encNat) encBool := by
-  unfold decryptedBit
-  have hdiff : ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × ℕ => (((p.1.2 : ℤ) - (p.2 : ℤ)) % (p.1.1 : ℤ)).toNat)
-      (encPair (encPair encNat encNat) encNat) encNat := by
-    have hcast := ComputableInPolyTime.intBin_natCast
-    have hv : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => (p.1.2 : ℤ))
-        (encPair (encPair encNat encNat) encNat) encIntBin :=
-      hcast.comp (by fun_prop)
-    have hsum : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => (p.2 : ℤ))
-        (encPair (encPair encNat encNat) encNat) encIntBin :=
-      hcast.comp (by fun_prop)
-    have hsub : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => (p.1.2 : ℤ) - (p.2 : ℤ))
-        (encPair (encPair encNat encNat) encNat) encIntBin :=
-      ComputableInPolyTime.intBin_sub.comp (hv.prod hsum)
-    have hq : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => p.1.1)
-        (encPair (encPair encNat encNat) encNat) encNat := by fun_prop
-    exact ComputableInPolyTime.intBin_emodNat' hsub hq
-  have hq : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => p.1.1)
-      (encPair (encPair encNat encNat) encNat) encNat := by fun_prop
-  have hdiv : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 / p.2)
-      (encPair encNat encNat) encNat :=
-    Turing.MultiTapeTM.ComputableInPolyTime.binary_div
-  have hq4 : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => p.1.1 / 4)
-      (encPair (encPair encNat encNat) encNat) encNat :=
-    hdiv.comp (hq.prod (ComputableInPolyTime.const 4))
-  have hq2 : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => p.1.1 / 2)
-      (encPair (encPair encNat encNat) encNat) encNat :=
-    hdiv.comp (hq.prod (ComputableInPolyTime.const 2))
-  have hle : ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × ℕ =>
-        decide ((((p.1.2 : ℤ) - (p.2 : ℤ)) % (p.1.1 : ℤ)).toNat ≤ p.1.1 / 2))
-      (encPair (encPair encNat encNat) encNat) encBool :=
-    ComputableInPolyTime.binary_le.comp (hdiff.prod hq2)
-  have hsub_nat : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 - p.2)
-      (encPair encNat encNat) encNat :=
-    Turing.MultiTapeTM.ComputableInPolyTime.binary_sub
-  have hqsub : ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × ℕ => p.1.1 - (((p.1.2 : ℤ) - (p.2 : ℤ)) % (p.1.1 : ℤ)).toNat)
-      (encPair (encPair encNat encNat) encNat) encNat :=
-    hsub_nat.comp (hq.prod hdiff)
-  have hbound : ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × ℕ =>
-        let diff := (((p.1.2 : ℤ) - (p.2 : ℤ)) % (p.1.1 : ℤ)).toNat
-        if diff ≤ p.1.1 / 2 then diff else p.1.1 - diff)
-      (encPair (encPair encNat encNat) encNat) encNat :=
-    ComputableInPolyTime.ite_decide hle hdiff hqsub
-  exact ComputableInPolyTime.binary_lt.comp (hq4.prod hbound)
+      (encProd (encProd encNat encNat) encNat) encBool := by
+  have _ := ComputableInPolyTime.intBin_natCast
+  realize_ppt [decryptedBit]
 
-private abbrev DecryptEnv := ((ℕ × ℕ) × List ℕ) × List (List ℕ)
+/-- Header `(shape, vRow)` of the precomputed decryption environment. -/
+private structure DecryptEnvHdr where
+  /-- Polynomial degree `n` and binary modulus `q`. -/
+  shape : LenMod
+  /-- Row `0` of the extended ciphertext (`v`). -/
+  vRow : List ℕ
 
-private def decryptEnvEncoding : DecryptEnv ↪ List Bool :=
-  encPair (encPair (encPair encUnary encNat) (encList encNat)) (encList (encList encNat))
+/-- Encoding of `DecryptEnvHdr` matching `encProd encLenMod (encList encNat)`. -/
+private enc_structure encDecryptEnvHdr : DecryptEnvHdr where
+  shape : encLenMod, vRow : (encList encNat)
 
-private def makeDecryptEnv (a : ((ℕ × ℕ) × ℕ) × List (List ℕ) × List ℤ) : DecryptEnv :=
-  (((a.1.1.2, a.1.2), a.2.1.getD 0 []), decryptProducts a.1.1.1 a.1.1.2 a.1.2 a.2.1 a.2.2)
+/-- Precomputed decryption environment `(hdr, prods)`. -/
+private structure DecryptEnv where
+  /-- Degree, modulus, and `v` row. -/
+  hdr : DecryptEnvHdr
+  /-- Negacyclic product rows `u_j * s_j mod q`. -/
+  prods : List (List ℕ)
+
+/-- Encoding of `DecryptEnv` matching `encProd encDecryptEnvHdr (encList (encList encNat))`. -/
+private enc_structure decryptEnvEncoding : DecryptEnv where
+  hdr : encDecryptEnvHdr, prods : (encList (encList encNat))
+
+private def makeDecryptEnv (a : DecryptBitsIn) : DecryptEnv :=
+  ⟨⟨⟨a.params.dims.deg, a.params.modulus⟩, a.ctRows.getD 0 []⟩,
+    decryptProducts a.params.dims.rank a.params.dims.deg a.params.modulus a.ctRows a.secretInts⟩
 
 private theorem makeDecryptEnv_polyTime :
-    ComputableInPolyTime makeDecryptEnv
-      (encPair (encPair (encPair encUnary encUnary) encNat)
-        (encPair (encList (encList encNat)) (encList encIntBin)))
-      decryptEnvEncoding := by
-  unfold makeDecryptEnv decryptEnvEncoding
-  have hn : ComputableInPolyTime
-      (fun a : ((ℕ × ℕ) × ℕ) × List (List ℕ) × List ℤ => a.1.1.2)
-      (encPair (encPair (encPair encUnary encUnary) encNat)
-        (encPair (encList (encList encNat)) (encList encIntBin)))
-      encUnary := by fun_prop
-  have hq : ComputableInPolyTime
-      (fun a : ((ℕ × ℕ) × ℕ) × List (List ℕ) × List ℤ => a.1.2)
-      (encPair (encPair (encPair encUnary encUnary) encNat)
-        (encPair (encList (encList encNat)) (encList encIntBin)))
-      encNat := by fun_prop
-  have hrows : ComputableInPolyTime
-      (fun a : ((ℕ × ℕ) × ℕ) × List (List ℕ) × List ℤ => a.2.1)
-      (encPair (encPair (encPair encUnary encUnary) encNat)
-        (encPair (encList (encList encNat)) (encList encIntBin)))
-      (encList (encList encNat)) := by fun_prop
-  have hv : ComputableInPolyTime
-      (fun a : ((ℕ × ℕ) × ℕ) × List (List ℕ) × List ℤ => a.2.1.getD 0 [])
-      (encPair (encPair (encPair encUnary encUnary) encNat)
-        (encPair (encList (encList encNat)) (encList encIntBin)))
-      (encList encNat) :=
-    (ComputableInPolyTime.listGetD (encA := encList encNat) []).comp
-      (hrows.prod (ComputableInPolyTime.const 0))
-  have hprods := decryptProducts_polyTime
-  exact ((hn.prod hq).prod hv).prod hprods
+    ComputableInPolyTime makeDecryptEnv encDecryptBitsIn decryptEnvEncoding := by
+  have _ := decryptProducts_polyTime
+  realize_ppt [makeDecryptEnv]
 
 private def decryptBitsFromEnv (e : DecryptEnv) : List Bool :=
-  (List.range e.1.1.1).map fun i =>
-    decryptedBit e.1.1.2 (e.1.2.getD i 0) (columnSum e.2 i)
+  (List.range e.hdr.shape.len).map fun i =>
+    decryptedBit e.hdr.shape.modulus (e.hdr.vRow.getD i 0) (columnSum e.prods i)
 
 private theorem decryptBitsFromEnv_polyTime :
     ComputableInPolyTime decryptBitsFromEnv decryptEnvEncoding encBits := by
-  unfold decryptBitsFromEnv
-  apply ComputableInPolyTime.mapToBitsWithInput (enc := encUnary)
-  · have hn : ComputableInPolyTime (fun e : DecryptEnv => e.1.1.1)
-        decryptEnvEncoding encUnary := by
-      unfold decryptEnvEncoding; fun_prop
-    exact ComputableInPolyTime.range.comp hn
-  · have hbit := decryptedBit_polyTime
-    have hcol := columnSum_polyTime
-    have hq : ComputableInPolyTime (fun p : DecryptEnv × ℕ => p.1.1.1.2)
-        (encPair decryptEnvEncoding encUnary) encNat := by
-      unfold decryptEnvEncoding; fun_prop
-    have hv : ComputableInPolyTime (fun p : DecryptEnv × ℕ => p.1.1.2)
-        (encPair decryptEnvEncoding encUnary) (encList encNat) := by
-      unfold decryptEnvEncoding; fun_prop
-    have hi : ComputableInPolyTime (fun p : DecryptEnv × ℕ => p.2)
-        (encPair decryptEnvEncoding encUnary) encUnary := by fun_prop
-    have hvi : ComputableInPolyTime (fun p : DecryptEnv × ℕ => p.1.1.2.getD p.2 0)
-        (encPair decryptEnvEncoding encUnary) encNat :=
-      (ComputableInPolyTime.listGetD (encA := encNat) 0).comp (hv.prod hi)
-    have hprods : ComputableInPolyTime (fun p : DecryptEnv × ℕ => p.1.2)
-        (encPair decryptEnvEncoding encUnary) (encList (encList encNat)) := by
-      unfold decryptEnvEncoding; fun_prop
-    have hsum : ComputableInPolyTime (fun p : DecryptEnv × ℕ => columnSum p.1.2 p.2)
-        (encPair decryptEnvEncoding encUnary) encNat :=
-      hcol.comp (hprods.prod hi)
-    have hbit_in : ComputableInPolyTime (fun p : DecryptEnv × ℕ =>
-        ((p.1.1.1.2, p.1.1.2.getD p.2 0), columnSum p.1.2 p.2))
-        (encPair decryptEnvEncoding encUnary)
-        (encPair (encPair encNat encNat) encNat) :=
-      (hq.prod hvi).prod hsum
-    have hres := hbit.comp hbit_in
-    simpa only [Function.comp_def] using hres
+  have _ := decryptedBit_polyTime
+  have _ := columnSum_polyTime
+  realize_ppt [decryptBitsFromEnv]
 
 private def decryptBits (k n q : ℕ) (ct_rows : List (List ℕ)) (s_ints : List ℤ) : List Bool :=
-  decryptBitsFromEnv (makeDecryptEnv (((k, n), q), ct_rows, s_ints))
+  decryptBitsFromEnv (makeDecryptEnv ⟨⟨⟨k, n⟩, q⟩, ct_rows, s_ints⟩)
 
 private theorem decryptBits_def (k n q : ℕ) (ct_rows : List (List ℕ)) (s_ints : List ℤ) :
     decryptBits k n q ct_rows s_ints =
@@ -466,37 +366,29 @@ private theorem decryptBits_def (k n q : ℕ) (ct_rows : List (List ℕ)) (s_int
 
 private theorem decryptBits_polyTime :
     ComputableInPolyTime
-      (fun a : ((ℕ × ℕ) × ℕ) × List (List ℕ) × List ℤ =>
-        decryptBits a.1.1.1 a.1.1.2 a.1.2 a.2.1 a.2.2)
-      (encPair (encPair (encPair encUnary encUnary) encNat)
-        (encPair (encList (encList encNat)) (encList encIntBin)))
-      encBits := by
+      (fun a : DecryptBitsIn =>
+        decryptBits a.params.dims.rank a.params.dims.deg a.params.modulus
+          a.ctRows a.secretInts)
+      encDecryptBitsIn encBits := by
   have h := decryptBitsFromEnv_polyTime.comp makeDecryptEnv_polyTime
   simpa only [Function.comp_def, decryptBits] using h
 
 private def decryptWords (a : DecryptInput) : List Bool :=
-  decryptBits a.1.1.1 a.1.1.2 a.1.2
-    ((Decoder.list (Decoder.list Decoder.nat)).decode a.2.2)
-    ((Decoder.list Decoder.intBin).decode a.2.1)
+  decryptBits a.params.dims.rank a.params.dims.deg a.params.modulus
+    ((Decoder.list (Decoder.list Decoder.nat)).decode a.payloads.ctWord)
+    ((Decoder.list Decoder.intBin).decode a.payloads.secretWord)
 
 private theorem decryptWords_polyTime :
     ComputableInPolyTime decryptWords decryptInputEncoding encBits := by
-  unfold decryptWords
-  have hct := (Decoder.list (Decoder.list Decoder.nat)).computableInPolyTime
-  have hs := (Decoder.list Decoder.intBin).computableInPolyTime
-  have hinput : ComputableInPolyTime
+  have _ := (Decoder.list (Decoder.list Decoder.nat)).computableInPolyTime
+  have _ := (Decoder.list Decoder.intBin).computableInPolyTime
+  exact decryptBits_polyTime.comp
+    (by realize_ppt : ComputableInPolyTime
       (fun a : DecryptInput =>
-        (a.1, ((Decoder.list (Decoder.list Decoder.nat)).decode a.2.2,
-          (Decoder.list Decoder.intBin).decode a.2.1)))
-      decryptInputEncoding
-      (encPair (encPair (encPair encUnary encUnary) encNat)
-        (encPair (encList (encList encNat)) (encList encIntBin))) := by
-    unfold decryptInputEncoding
-    apply ComputableInPolyTime.prod
-    · fun_prop
-    · exact (hct.comp (by fun_prop)).prod (hs.comp (by fun_prop))
-  have h := decryptBits_polyTime.comp hinput
-  exact h
+        DecryptBitsIn.mk a.params
+          ((Decoder.list (Decoder.list Decoder.nat)).decode a.payloads.ctWord)
+          ((Decoder.list Decoder.intBin).decode a.payloads.secretWord))
+      decryptInputEncoding encDecryptBitsIn)
 
 private theorem valMinAbs_natAbs {q : ℕ} (hq : 0 < q) (x : ZMod q) :
     x.valMinAbs.natAbs = if x.val ≤ q / 2 then x.val else q - x.val := by
@@ -524,18 +416,7 @@ private theorem decryptSecretCoeffs_ofFn {k n q : ℕ} (hq : 0 < q)
   congr 1 with l : 1
   have hidx : (finProdFinEquiv (j, l)).val = j.val * n + l.val := by
     simp [finProdFinEquiv, mul_comm, add_comm]
-  have hlen : j.val * n + l.val < k * n := by
-    rw [← hidx]
-    exact (finProdFinEquiv (j, l)).isLt
-  have hget : (List.ofFn (flattenPolyVec s)).getD (j.val * n + l.val) 0 = s j l := by
-    rw [List.getD_eq_getElem?_getD, List.getElem?_ofFn]
-    simp only [hlen, dite_true]
-    have hfin : (⟨j.val * n + l.val, hlen⟩ : Fin (k * n)) = finProdFinEquiv (j, l) := by
-      ext
-      exact hidx.symm
-    rw [hfin, flattenPolyVec_apply]
-    rfl
-  rw [hget, zmod_val_intCast hq]
+  rw [← hidx, List.getD_ofFn, flattenPolyVec_apply, zmod_val_intCast hq]
 
 private theorem decryptProducts_ofFn {k n q : ℕ} (hq : 0 < q)
     (s : Fin k → Fin n → ℤ) (ct : ModuleLWECiphertext k n q) :
@@ -550,12 +431,7 @@ private theorem decryptProducts_ofFn {k n q : ℕ} (hq : 0 < q)
   have hu : (List.ofFn fun i : Fin (k + 1) => List.ofFn fun j : Fin n =>
       (extendCiphertext ct i j).val).getD (j.val + 1) [] =
       List.ofFn fun l : Fin n => (ct.1 j l).val := by
-    have hlt : j.val + 1 < k + 1 := Nat.add_lt_add_right j.isLt 1
-    rw [List.getD_eq_getElem?_getD, List.getElem?_ofFn]
-    simp only [hlt, dite_true]
-    have hsucc : (⟨j.val + 1, hlt⟩ : Fin (k + 1)) = j.succ := by
-      ext; rfl
-    rw [hsucc]
+    rw [← Fin.val_succ, List.getD_ofFn]
     rfl
   rw [hu, decryptSecretCoeffs_ofFn hq s j]
   exact negacyclicMulResidues_ofFn hq (ct.1 j) (fun l => (s j l : ZMod q))
@@ -568,13 +444,9 @@ private theorem columnSum_decryptProducts_ofFn {k n q : ℕ} (hq : 0 < q)
       (innerPoly ct.1 (fun j l => (s j l : ZMod q))) i := by
   let : NeZero q := ⟨hq.ne'⟩
   rw [decryptProducts_ofFn hq s ct]
-  unfold columnSum
-  simp only [List.map_ofFn, Function.comp_def, List.getD_ofFn]
-  rw [List.sum_ofFn]
-  push_cast
-  simp only [ZMod.natCast_zmod_val]
-  unfold innerPoly
-  rw [Finset.sum_apply]
+  unfold columnSum innerPoly
+  simp only [List.map_ofFn, Function.comp_def, List.getD_ofFn, List.sum_ofFn, Nat.cast_sum,
+    ZMod.natCast_zmod_val, Finset.sum_apply]
 
 private theorem decryptBits_ofFn {k n q : ℕ} (hq : 0 < q)
     (s : Fin k → Fin n → ℤ) (ct : ModuleLWECiphertext k n q) :
@@ -583,14 +455,13 @@ private theorem decryptBits_ofFn {k n q : ℕ} (hq : 0 < q)
       (List.ofFn (flattenPolyVec s)) =
       List.ofFn (moduleLWEDecrypt (fun j i => (s j i : ZMod q)) ct) := by
   let : NeZero q := ⟨hq.ne'⟩
-  rw [decryptBits_def]
-  rw [List.map_range_eq_ofFn]
+  rw [decryptBits_def, List.map_range_eq_ofFn]
   congr 1 with i : 1
   have hv : (List.ofFn fun i : Fin (k + 1) => List.ofFn fun j : Fin n =>
       (extendCiphertext ct i j).val).getD 0 [] =
       List.ofFn fun l : Fin n => (ct.2 l).val := by
-    rw [List.getD_eq_getElem?_getD, List.getElem?_ofFn]
-    simp only [Nat.zero_lt_succ, dite_true]
+    change (List.ofFn _).getD (0 : Fin (k + 1)).val [] = _
+    rw [List.getD_ofFn]
     rfl
   simp only [hv, List.getD_ofFn]
   unfold decryptedBit
@@ -605,14 +476,13 @@ private theorem decryptBits_ofFn {k n q : ℕ} (hq : 0 < q)
   have hdiff_nat : ((((ct.2 i).val : ℤ) - (sum_i : ℤ)) % (q : ℤ)).toNat = (w i).val := by
     rw [← zmod_val_intCast hq, Int.cast_sub, hdiff_cast]
   dsimp only
-  rw [hdiff_nat]
-  rw [← valMinAbs_natAbs hq (w i)]
+  rw [hdiff_nat, ← valMinAbs_natAbs hq (w i)]
   rfl
 
 private theorem decryptWords_encode {k n q : ℕ} (hq : 0 < q)
     (s : Fin k → Fin n → ℤ) (ct : ModuleLWECiphertext k n q) :
-    decryptWords (((k, n), q), (ModuleSIS.encodeVec s,
-      SIS.encodeMatrix (extendCiphertext ct))) =
+    decryptWords ⟨⟨⟨k, n⟩, q⟩, ⟨ModuleSIS.encodeVec s,
+      SIS.encodeMatrix (extendCiphertext ct)⟩⟩ =
       List.ofFn (moduleLWEDecrypt (fun j i => (s j i : ZMod q)) ct) := by
   simp only [decryptWords, ModuleSIS.encodeVec, SIS.encodeMatrix,
     SIS.encodeVec, Decoder.decode_enc]
@@ -624,27 +494,29 @@ agreeing with `moduleLWEDecrypt` on canonical inputs. -/
 theorem exists_computableInPolyTime_moduleLWEDecrypt :
     ∃ run : (((ℕ × ℕ) × ℕ) × List Bool × List Bool) → List Bool,
       ComputableInPolyTime run
-        (encPair (encPair (encPair encUnary encUnary) encNat)
-          (encPair encBits encBits)) encBits ∧
+        (encProd (encProd (encProd encUnary encUnary) encNat)
+          (encProd encBits encBits)) encBits ∧
       ∀ (k n q : ℕ) (_hq : 0 < q)
         (s : Fin k → Fin n → ℤ)
         (ct : ModuleLWECiphertext k n q),
         run (((k, n), q), (ModuleSIS.encodeVec s,
           SIS.encodeMatrix (extendCiphertext ct))) =
           List.ofFn (moduleLWEDecrypt (fun j i => (s j i : ZMod q)) ct) :=
-  ⟨decryptWords, decryptWords_polyTime, fun _ _ _ hq s ct => decryptWords_encode hq s ct⟩
+  ⟨fun (((k, n), q), s, ct) => decryptWords ⟨⟨⟨k, n⟩, q⟩, ⟨s, ct⟩⟩,
+    decryptWords_polyTime.comp (ComputableInPolyTime.of_eq fun _ => rfl),
+    fun _ _ _ hq s ct => decryptWords_encode hq s ct⟩
 
 /-! ### Total execution on off-canonical, zero-modulus and malformed inputs -/
 
 /-- At modulus zero, the total runtime function remains defined, producing `false` for every
 output bit without asserting quotient-ring semantics. -/
-example : decryptWords (((1, 2), 0), ([], [])) = [false, false] := by
+example : decryptWords ⟨⟨⟨1, 2⟩, 0⟩, ⟨[], []⟩⟩ = [false, false] := by
   simp only [decryptWords, Decoder.list, frames_nil, List.map_nil]
   decide
 
 /-- Empty ciphertext and secret words are total: missing rows and coefficients pad with default
 values, yielding a total boolean list of length `n`. -/
-example : decryptWords (((2, 3), 29), ([], [])) = [false, false, false] := by
+example : decryptWords ⟨⟨⟨2, 3⟩, 29⟩, ⟨[], []⟩⟩ = [false, false, false] := by
   simp only [decryptWords, Decoder.list, frames_nil, List.map_nil]
   decide
 
@@ -652,9 +524,9 @@ example : decryptWords (((2, 3), 29), ([], [])) = [false, false, false] := by
 list with 4 entries when only `k * n = 2` are needed, and a ciphertext matrix with 3 rows when
 only `k + 1 = 2` are needed. -/
 example :
-    decryptWords (((1, 2), 29),
-      (encList encIntBin [1, -1, 5, 10],
-        encList (encList encNat) [[7, 8], [3, 4], [99, 100]])) =
+    decryptWords ⟨⟨⟨1, 2⟩, 29⟩,
+      ⟨encList encIntBin [1, -1, 5, 10],
+        encList (encList encNat) [[7, 8], [3, 4], [99, 100]]⟩⟩ =
       [false, false] := by
   simp only [decryptWords, Decoder.decode_enc]
   decide
@@ -662,13 +534,13 @@ example :
 /-- Incomplete framing and malformed words do not crash: raw bitstreams with irregular frame
 delimiters decode via total fallbacks and produce valid output lists of length `n`. -/
 example : (frames [true]).map decodeIntBin = [0] := by
-  simp [frames, unframe, dropFrame, decodeIntBin, Decoder.nat, ofBits]
+  simp [frames, undelimit, dropDelimited, decodeIntBin, Decoder.nat, ofBits]
 
 example :
-    decryptWords (((1, 2), 29), ([true], [true])) = [false, false] := by
+    decryptWords ⟨⟨⟨1, 2⟩, 29⟩, ⟨[true], [true]⟩⟩ = [false, false] := by
   have hf : frames [true] = [[]] := by
     rw [frames_of_ne_nil (by decide)]
-    simp [unframe, dropFrame]
+    simp [undelimit, dropDelimited]
   have hs : (Decoder.list Decoder.intBin).decode [true] = [0] := by
     simp [Decoder.list, Decoder.intBin, hf, decodeIntBin, Decoder.nat, ofBits]
   have hct : (Decoder.list (Decoder.list Decoder.nat)).decode [true] = [[]] := by

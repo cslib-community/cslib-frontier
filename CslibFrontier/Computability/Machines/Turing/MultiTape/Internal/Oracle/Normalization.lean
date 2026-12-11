@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Fini
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.QueryBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Clean realizations of arbitrary oracle PPT certificates
@@ -57,7 +58,7 @@ variable {k : ℕ} {Control Operation : Type} [DecidableEq Operation]
 `limit` symbols, is a clean phase. A query copies only the charged reply prefix. -/
 theorem IsTidyOraclePPTOn.finiteStep [Fintype Operation] [Finite Control]
     (machine : _root_.Turing.MultiTapePTM k Bool Control Operation) :
-    IsTidyOraclePPTOn (encPair encUnary encFiniteConfig) encFiniteConfig
+    IsTidyOraclePPTOn (encProd encUnary encFiniteConfig) encFiniteConfig
       (fun pair : ℕ × FiniteConfig k Bool Control Operation =>
         machine.finiteStep
           (fun choices => choices <$> ProbOracleComp.sample (ProbComp.uniform Bool))
@@ -86,9 +87,7 @@ theorem IsTidyOraclePPTOn.finiteStep [Fintype Operation] [Finite Control]
       simp only [branch, MultiTapeMachine.finiteStep, hstate, bind_map_left]
       congr 1 with bit : 1
       cases machine.tr control cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols cfg.answerSymbols
-          bit with
-      | step action symbol move => rfl
-      | query channel next => rfl
+        bit <;> rfl
   refine (IsTidyOraclePPTOn.finite_cases (tagEncoding := encFinite (Option Control))
     (tag := fun pair : ℕ × FiniteConfig k Bool Control Operation => pair.2.tapes.state)
     (branch := branch) (by fun_prop) fun control => ?_).congr
@@ -96,14 +95,14 @@ theorem IsTidyOraclePPTOn.finiteStep [Fintype Operation] [Finite Control]
   cases control with
   | none => exact IsTidyOraclePPTOn.of_computableInPolyTime (by fun_prop)
   | some control =>
-    apply (IsTidyOraclePPTOn.uniform_bool (encPair encUnary encFiniteConfig)).bind_with
+    apply (IsTidyOraclePPTOn.uniform_bool (encProd encUnary encFiniteConfig)).bind_with
     apply IsTidyOraclePPTOn.finite_cases
       (tag := fun pair : (ℕ × FiniteConfig k Bool Control Operation) × Bool =>
         (pair.1.2.tapes.inputSymbol, pair.1.2.tapes.workTapeSymbols,
           pair.1.2.answerSymbols, pair.2))
-      (tagEncoding := encPair (encFinEnum (Option Bool))
-        (encPair (encFinEnum (Fin k → Option Bool))
-          (encPair (encFinite (Operation → Option Bool)) encBool)))
+      (tagEncoding := encProd (encFinEnum (Option Bool))
+        (encProd (encFinEnum (Fin k → Option Bool))
+          (encProd (encFinite (Operation → Option Bool)) encBool)))
       (branch := fun symbols (pair : (ℕ × FiniteConfig k Bool Control Operation) × Bool) =>
         match machine.tr control symbols.1 symbols.2.1 symbols.2.2.1 symbols.2.2.2 with
         | .step action symbol move => pure (pair.1.2.step action symbol move)
@@ -119,7 +118,7 @@ theorem IsTidyOraclePPTOn.finiteStep [Fintype Operation] [Finite Control]
         exact IsTidyOraclePPTOn.of_computableInPolyTime (by fun_prop)
       | query channel next =>
         have hreply := ((IsTidyOraclePPTOn.query_take channel).preprocess
-          (input := encPair (encPair encUnary encFiniteConfig) encBool)
+          (input := encProd (encProd encUnary encFiniteConfig) encBool)
           (prepare := fun pair : (ℕ × FiniteConfig k Bool Control Operation) × Bool =>
             ((pair.1.2.channels channel).1, pair.1.1)) (by fun_prop)).map_with
           (f := fun pair answer => pair.1.2.receive channel next answer) (by fun_prop)
@@ -146,7 +145,7 @@ theorem IsTidyOraclePPTOn.runOracle_of_clock [Finite Operation] [Finite Control]
       WordOracleComp Operation (FiniteConfig k Bool Control Operation) :=
     machine.finiteStep (fun choices => choices <$> ProbOracleComp.sample (ProbComp.uniform Bool))
       (fun op query => List.take (clock word) <$> ProbOracleComp.query (op, query)) cfg
-  have hstep : IsTidyOraclePPTOn (encPair encBits encFiniteConfig) encFiniteConfig
+  have hstep : IsTidyOraclePPTOn (encProd encBits encFiniteConfig) encFiniteConfig
       (fun pair => step pair.1 pair.2) :=
     (IsTidyOraclePPTOn.finiteStep machine).preprocess
       (prepare := fun pair : List Bool × FiniteConfig k Bool Control Operation =>
@@ -156,22 +155,17 @@ theorem IsTidyOraclePPTOn.runOracle_of_clock [Finite Operation] [Finite Control]
     (fun word => FiniteConfig.spaceBound_init _ _ _)
     (by
       intro word i cfg _ hcfg next hnext
-      cases hstate : cfg.tapes.state with
-      | none =>
+      cases hstate : cfg.tapes.state <;>
         simp only [step, MultiTapeMachine.finiteStep, hstate] at hnext
-        exact (OracleComp.eq_of_mem_supportWith_pure hnext) ▸
-          hcfg.mono le_rfl (Nat.le_succ i) le_rfl
-      | some control =>
-        simp only [step, MultiTapeMachine.finiteStep, hstate] at hnext
-        obtain ⟨action, _, hnext⟩ := OracleComp.mem_supportWith_bind_iff.mp hnext
-        cases action with
-        | step action symbol move =>
-          exact (OracleComp.eq_of_mem_supportWith_pure hnext) ▸ hcfg.step action symbol move
-        | query channel control =>
-          obtain ⟨answer, hanswer, hnext⟩ := OracleComp.mem_supportWith_bind_iff.mp hnext
-          obtain ⟨reply, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hanswer
-          exact (OracleComp.eq_of_mem_supportWith_pure hnext) ▸
-            hcfg.receive channel control _ (List.length_take_le _ _))
+      · supp_cases hnext
+        exact hcfg.mono le_rfl (Nat.le_succ i) le_rfl
+      supp_cases hnext with ⟨action, _, hnext⟩
+      cases action with
+      | step action symbol move =>
+        exact (OracleComp.eq_of_mem_supportWith_pure hnext) ▸ hcfg.step action symbol move
+      | query channel control =>
+        supp_cases hnext with ⟨_, ⟨reply, -, rfl⟩, rfl⟩
+        exact hcfg.receive channel control _ (List.length_take_le _ _))
     (size := fun word => cf * (word.length + clock word + clock word + 1))
     ((PolyBounded.const cf).mul
       (((PolyBounded.self.add hclockPoly).add hclockPoly).add (.const 1)))

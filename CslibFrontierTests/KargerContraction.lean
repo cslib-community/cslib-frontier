@@ -7,61 +7,91 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
-public import CslibFrontier.Algorithms.Lean.Karger.Contraction
+import CslibFrontier.Algorithms.Lean.Karger.Contraction
+import CslibFrontier.Algorithms.Lean.Karger.FastCut
+import CslibFrontier.Algorithms.Lean.Karger.Memory
 
 /-!
-# Karger's contraction algorithm on a triangle
+# Karger's contraction, FastCut, and memory-refined contraction: concrete checks
 
-The unit-weight triangle is a connected multigraph with minimum cut weight `2`. The tests evaluate
-operations of the contraction structure on it, and instantiate the success bound `1 / 3`, the
-one-sided error, admissibility and the call counts, so that none of their hypotheses is vacuous.
+Exercises the contraction step and prefix-sum edge sampling on the unit triangle, the zero-weight
+graph boundary and recursive cutoff equation of `fastCutLaw`, and concrete memory-layout
+invariant, scanning, contraction, and refinement checks.
 -/
 
-@[expose] public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.KargerContraction
 
 open scoped ENNReal
 open Cslib Cslib.WeightedCut Cslib.DataStructure Cslib.Algorithms.Lean.Karger
+  Cslib.Algorithms.Lean.Karger.Memory
 
-/-- The triangle with unit weights. -/
-def triangle : Fin 3 → Fin 3 → ℕ := fun i j => if i = j then 0 else 1
+private def triangle : Fin 3 → Fin 3 → ℕ := fun i j => if i = j then 0 else 1
 
-theorem isMultigraph_triangle : IsMultigraph triangle := ⟨by decide, by decide⟩
+private theorem isMultigraph_triangle : IsMultigraph triangle := ⟨by decide, by decide⟩
 
-/-- Every non-trivial cut of the triangle cuts two edges. -/
-theorem minCut_triangle : 0 < minCut triangle :=
-  (minCut_pos_iff (by simp) _).mpr (by unfold IsNonTrivialCut; decide)
-
-/-- The size and the total doubled weight of the triangle. -/
+-- Abstract step operations and prefix-sum edge sampling on the triangle.
 example : (step ⟨3, triangle⟩ .size).2 = 3 ∧ (step ⟨3, triangle⟩ .total).2 = 6 := by decide
 
-/-- The offsets `0` and `1` of the prefix sums sample the edges `(0, 1)` and `(0, 2)`. -/
 example : sampledPair triangle 0 = (0, 1) ∧ sampledPair triangle 1 = (0, 2) :=
   ⟨sampledPair_eq (u := 0) (v := 1) (by decide), sampledPair_eq (u := 0) (v := 2) (by decide)⟩
 
-/-- Karger's algorithm finds the minimum cut of the triangle with probability at least `1 / 3`. -/
-example : (2 : ℝ≥0∞) / ((3 * (3 - 1) : ℕ) : ℝ≥0∞) ≤
-    (spec.toRandomized.withCoins.run karger ⟨3, triangle⟩).toOuterMeasure
-      {x | x.1 = minCut triangle} :=
-  two_div_le_toOuterMeasure_karger (by norm_num) isMultigraph_triangle minCut_triangle
+/-! ### FastCut boundaries -/
 
-/-- Every answer is at least the minimum cut weight. -/
-example {x : ℕ × Graph}
-    (hx : x ∈ (spec.toRandomized.withCoins.run karger ⟨3, triangle⟩).support) :
-    minCut triangle ≤ x.1 :=
-  minCut_le_of_mem_support_karger (by norm_num) isMultigraph_triangle hx
+-- Zero-weight two-vertex graph still has exact answer law `PMF.pure 0` without `0 < minCut`.
+private def zeroTwo : Fin 2 → Fin 2 → ℕ := fun _ _ => 0
 
-/-- Every call is admissible. -/
-example : spec.toRandomized.withCoins.toSpec.DemonicValid ⟨3, triangle⟩ karger :=
-  demonicValid_karger (by norm_num) isMultigraph_triangle
+example : fastCutLaw 2 ⟨2, zeroTwo⟩ = PMF.pure 0 := by
+  rw [fastCutLaw_leaf (by decide), answerLaw_eq]
+  change ((PMF.pure ((), (⟨2, zeroTwo⟩ : Graph))).map Prod.snd).map
+    (fun G => totalDoubledWeight G.weight / 2) = _
+  rw [PMF.pure_map, PMF.pure_map]; rfl
 
-/-- One contraction makes at most five calls, one of them a coin. -/
-example : OracleComp.IsQueryBounded (contractTimes 1) 5 :=
-  isCostBounded_contractTimes (a := 1) (b := 1) (fun _ => le_rfl) (fun _ => le_rfl) 1
+-- At the first recursive size `n = 7`, `fastCutThreshold 7 = 6` splits into two independent
+-- branches.
+example (G : Graph) :
+    fastCutLaw 7 G =
+      let branch := (contractLaw (G, 6)).bind fun child => fastCutLaw 6 child
+      branch.bind fun a => branch.map (min a) := by
+  simpa only [show Cslib.Algorithms.Karger.fastCutThreshold 7 = 6 by decide] using
+    fastCutLaw_node (by decide : 7 ≤ 7) G
 
-example : OracleComp.IsCostBounded (fun q => Sum.elim (fun _ => 1) (fun _ => 0) q)
-    (contractTimes 1) 1 :=
-  isCostBounded_contractTimes (a := 1) (b := 0) (fun _ => le_rfl) (fun _ => le_rfl) 1
+/-! ### Memory-refined contraction on the triangle -/
+
+private def L : Layout := ⟨0, 3⟩
+
+private def triangleMem : DataStructure.Memory.State :=
+  ⟨fun a => [3, 6, 2, 2, 2, 0, 1, 1, 1, 0, 1, 1, 1, 0].getD a 0, 14⟩
+
+private theorem triangleMem_holds : abs L triangleMem = ⟨3, triangle⟩ ∧ Inv L 8 triangleMem :=
+  abs_eq_and_inv isMultigraph_triangle (by decide) (by decide) (by decide) rfl (by decide)
+    (by decide) (by decide) (by decide)
+
+-- Memory scanning matches `sampledPair`, contraction updates state/matrix and obeys cost `≤ 28`.
+example :
+    (DataStructure.Memory.spec 8).clientResult triangleMem (pairAt L 3) = (1, 2) ∧
+    sampledPair triangle 3 = (1, 2) ∧
+    (let s := (DataStructure.Memory.spec 8).clientState triangleMem (contract L 0 1)
+     s.mem 0 = 2 ∧ s.mem 1 = 4 ∧ L.mat s.mem 0 1 = 2 ∧ L.mat s.mem 1 0 = 2 ∧
+       L.mat s.mem 0 0 = 0 ∧ s.mem 2 = 2 ∧ s.mem 3 = 2) ∧
+    (DataStructure.Memory.spec 8).totalCost DataStructure.Memory.charge triangleMem
+      ((DataStructure.Memory.spec 8).clientHistory triangleMem (contract L 0 1)) ≤ 28 :=
+  ⟨by decide, sampledPair_eq (u := 1) (v := 2) (by decide), by decide, by decide⟩
+
+private noncomputable def memClient : spec.Client ℕ := do
+  let _ ← spec.call (.contract 0 1)
+  spec.call .total
+
+private theorem validHistory_memClient :
+    spec.ValidHistory ⟨3, triangle⟩ (spec.clientHistory ⟨3, triangle⟩ memClient) := by
+  change valid ⟨3, triangle⟩ (.contract 0 1) ∧ valid (contractGraph ⟨3, triangle⟩ 0 1) .total ∧ True
+  exact ⟨⟨by decide, by decide, by decide⟩, trivial, trivial⟩
+
+example : (DataStructure.Memory.spec 8).clientResult triangleMem
+    (link (refinement L 8).methods memClient) = spec.clientResult ⟨3, triangle⟩ memClient := by
+  obtain ⟨-, h, -, -⟩ := (refinement L 8).simulates_client memClient triangleMem_holds.2
+    (by rw [refinement_abs, triangleMem_holds.1]; exact validHistory_memClient)
+  rwa [refinement_abs, triangleMem_holds.1] at h
 
 end CslibFrontierTests.KargerContraction

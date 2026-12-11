@@ -10,9 +10,11 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.DPi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Probabilistic.PPT
-public import CslibFrontier.Crypto.Game
+public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
+import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Tactic.GameHop
 
 /-!
 # Asymptotic computational semi-honest security of protocol families
@@ -51,7 +53,7 @@ bounded-time machine can only approximate.
 static semi-honest adversaries: there are PPT simulators `S₁, S₂` such that `S_i(1ⁿ, x_i, f_i(x))`
 paired with the functionality's output `f(x)` is computationally indistinguishable from party
 `i`'s view paired with both parties' outputs. [Goldreich2004], Definition 7.5.1 (general case,
-Eq. 7.40) is the `m`-party form, with a coalition `I` in place of one party.
+Eq. 7.40, locator not verified) is the `m`-party form, with a coalition `I` in place of one party.
 `SemiHonestSecure P setup I E` is the corresponding requirement for the coalition `I`; for two
 parties, Definition 4.1 corresponds to `∀ i, SemiHonestSecure P setup {i} E`, with these
 differences:
@@ -68,8 +70,8 @@ differences:
   environment and the simulator. The sources have no setup; a deterministic setup law corresponds
   to them. The setup law need not be efficiently samplable.
 * **One coalition at a time.** `SemiHonestSecure P setup I E` is for one static coalition `I`,
-  with its own simulator family. Definition 7.5.1 has one simulator that receives `I`; for a fixed
-  number of parties the two forms are equivalent.
+  with its own simulator family. Definition 7.5.1 (locator not verified) has one simulator that
+  receives `I`; for a fixed number of parties the two forms are equivalent.
 * **Typed inputs and the stand-alone model.** Inputs, outputs and views are typed values written
   as words by `E`, not strings of equal length; review checks that a protocol's encoding is the
   natural one. The run is stand-alone: one execution, without other protocols running beside it.
@@ -79,7 +81,7 @@ differences:
   [Goldreich2004]. [Lindell2017] (p. 3) bounds a party's running time in the security parameter
   alone. The inputs here are chosen by a PPT environment that reads `1ⁿ` and the public
   parameters `d`, so their length is polynomial in the length of that whole encoded input,
-  `encPair encUnary E.desc`. It is polynomial in `n` only when the words `E.desc d` are, which
+  `encProd encUnary E.desc`. It is polynomial in `n` only when the words `E.desc d` are, which
   neither `ProtocolFamily` nor `SemiHonestSecure` requires: a setup law may supply a `2 ^ n`-bit
   public word that the environment copies into an input.
 * The notion constrains only the simulator and the environment. The efficiency and correctness of
@@ -103,6 +105,8 @@ differences:
   `Cslib.Crypto.Protocols.MPC.SimulatorFamily.IsPPT`: PPT environments and simulator families.
 * `Cslib.Crypto.Protocols.MPC.ProtocolFamily.SemiHonestSecure`: asymptotic computational
   semi-honest security against a static coalition.
+* `Cslib.Crypto.Protocols.MPC.ProtocolFamily.SemiHonestWithin`: resource-indexed concrete
+  semi-honest security against a static coalition.
 
 ## Main results
 
@@ -114,6 +118,9 @@ differences:
   values, as two-party certificates use it.
 * `Cslib.Crypto.Protocols.MPC.PartyEncoding.encCoalition_apply_polyTime`: reading one member's
   value from the word of a coalition's values, as simulator certificates use it.
+* `Cslib.Crypto.Protocols.MPC.ProtocolFamily.SemiHonestWithin.mono`, `.of_within`,
+  `.of_perfect`, `.of_close_sim`, `.semiHonestSecure_of_schedule`: algebra and
+  concrete-to-asymptotic transfer for `SemiHonestWithin`.
 
 `CslibFrontier/Crypto/Protocols/MPC/DDHOT/Simulators.lean` proves the notion across all static
 coalitions for DDH oblivious transfer with raw fair-coin bit-string party views from the DDH
@@ -129,7 +136,7 @@ delivers the bit as the functionality's output, through `SemiHonestSecure.of_per
   TR17-112][Lindell2017], Section 2 (p. 3) and Section 4.2 (Definition 4.1, p. 7; auxiliary
   information, p. 9).
 * [O. Goldreich, *Foundations of Cryptography, Volume 2: Basic Applications*][Goldreich2004],
-  Section 7.5.1.2 (Definition 7.5.1).
+  Section 7.5.1.2 (Definition 7.5.1, locator not verified).
 -/
 
 public section
@@ -346,7 +353,7 @@ the table of the representations of the chosen inputs and the state, and its gue
 one that reads `encGuessInput E` and writes the output bit. -/
 structure Environment.IsPPT (E : P.Encoding) (Z : Environment P I) : Prop where
   /-- The choosing stage is uniform strict PPT. -/
-  choose : IsPPTOn (encPair encUnary E.desc) (encPair (encDPi E.input.enc) encBits)
+  choose : IsPPTOn (encProd encUnary E.desc) (encProd (encDPi E.input.enc) encBits)
     fun (n, d) =>
       (fun c => ((fun i => E.input.rep n d i (c.inputs i)), c.state)) <$> Z.choose n d
   /-- The guessing stage is uniform strict PPT. -/
@@ -364,11 +371,11 @@ namespace ProtocolFamily
 
 /-- **Asymptotic semi-honest security** of the protocol family `P` with public parameters drawn
 from `setup`, against the static coalition `I`, for the encoding `E` ([Lindell2017],
-Definition 4.1, for each corrupted party; [Goldreich2004], Definition 7.5.1, for a coalition):
-some simulator family `S`, PPT for `E`, makes the real game and the ideal game with `S`
-indistinguishable for every PPT environment. The environments are uniform and choose the inputs,
-and the public parameters come from a setup law; the module documentation lists these and the
-other differences from the sources. -/
+Definition 4.1, for each corrupted party; [Goldreich2004], Definition 7.5.1, locator not verified,
+for a coalition): some simulator family `S`, PPT for `E`, makes the real game and the ideal game
+with `S` indistinguishable for every PPT environment. The environments are uniform and choose the
+inputs, and the public parameters come from a setup law; the module documentation lists these and
+the other differences from the sources. -/
 @[expose] def SemiHonestSecure (P : ProtocolFamily m) (setup : ℕ → PMF P.Desc)
     (I : Finset (Fin m)) (E : P.Encoding) : Prop :=
   ∃ S : SimulatorFamily P I, S.IsPPT E ∧
@@ -393,11 +400,9 @@ theorem advantage_idealGame_le {setup : ℕ → PMF P.Desc} {S S' : SimulatorFam
         ((ProbComp.eval (S' n d xI yI)).bind k) ≤ ε)
     (Z : Environment P I) :
     Game.advantage (P.idealGame setup I S Z n) (P.idealGame setup I S' Z n) ≤ ε := by
-  simp only [idealGame, eval_idealJoint, PMF.monad_bind_eq_bind, PMF.bind_bind, PMF.bind_map,
-    Function.comp_def]
-  exact Game.advantage_bind_le_nnreal _ _ _ fun d =>
-    Game.advantage_bind_le_nnreal _ _ _ fun _ =>
-      Game.advantage_bind_le_nnreal _ _ _ fun _ => h d _ _ _
+  simp only [idealGame, eval_idealJoint, pmf_norm]
+  peel_binds d x y
+  exact h d _ _ _
 
 /-- **Perfect privacy with PPT simulators gives security.** If at every `n` and `d` the ideal joint
 distribution with `S n d` equals the real one, and `S` is PPT for `E`, then `P` is semi-honest
@@ -410,6 +415,86 @@ theorem SemiHonestSecure.of_perfect {setup : ℕ → PMF P.Desc} {E : P.Encoding
   ⟨S, hS, fun Z _ => by
     simp only [realGame_eq_idealGame h, Game.advantage_self]
     exact negligible_zero⟩
+
+/-- Concrete `Game.IndistinguishableWithin` semi-honest security of protocol family `P` under setup
+`setup` against coalition `I`, with a uniform strict PPT simulator family for `E` and concrete
+advantage bound `ε n r` against every environment satisfying `Within n r`.
+
+Because `Z` is chosen independently at each `(n, r)`, computational instantiations of `Within` must
+bound encoded description size (control-state count, work-tape count, and retained artifact bits,
+#5285); a bare halting-step bound on `ComputesInTime` collapses against a hardwired lookup trie.
+Statistical and query-only bounds are unaffected. -/
+@[expose] def SemiHonestWithin {Resource : Type*} (P : ProtocolFamily m)
+    (setup : ℕ → PMF P.Desc) (I : Finset (Fin m)) (E : P.Encoding)
+    (Within : ℕ → Resource → Environment P I → Prop) (ε : ℕ → Resource → ℝ≥0) : Prop :=
+  ∃ S : SimulatorFamily P I, S.IsPPT E ∧
+    Game.IndistinguishableWithin (P.realGame setup I) (P.idealGame setup I S) Within ε
+
+/-- Enlarging the concrete error bound preserves `SemiHonestWithin`. -/
+theorem SemiHonestWithin.mono {Resource : Type*} {P : ProtocolFamily m}
+    {setup : ℕ → PMF P.Desc} {I : Finset (Fin m)} {E : P.Encoding}
+    {Within : ℕ → Resource → Environment P I → Prop} {ε₁ ε₂ : ℕ → Resource → ℝ≥0}
+    (h : P.SemiHonestWithin setup I E Within ε₁) (hle : ∀ n r, ε₁ n r ≤ ε₂ n r) :
+    P.SemiHonestWithin setup I E Within ε₂ :=
+  let ⟨S, hS, hind⟩ := h
+  ⟨S, hS, hind.mono hle⟩
+
+/-- Contravariantly refine the resource predicate and error map of `SemiHonestWithin`. -/
+theorem SemiHonestWithin.of_within {SourceResource TargetResource : Type*}
+    {P : ProtocolFamily m} {setup : ℕ → PMF P.Desc} {I : Finset (Fin m)} {E : P.Encoding}
+    {SourceWithin : ℕ → SourceResource → Environment P I → Prop}
+    {TargetWithin : ℕ → TargetResource → Environment P I → Prop}
+    {ε : ℕ → SourceResource → ℝ≥0}
+    (h : P.SemiHonestWithin setup I E SourceWithin ε)
+    (mapRes : ℕ → TargetResource → SourceResource)
+    (hsub : ∀ n r Z, TargetWithin n r Z → SourceWithin n (mapRes n r) Z) :
+    P.SemiHonestWithin setup I E TargetWithin (fun n r => ε n (mapRes n r)) :=
+  let ⟨S, hS, hind⟩ := h
+  ⟨S, hS, hind.of_within mapRes hsub⟩
+
+/-- Perfect privacy with a PPT simulator family yields `0`-error concrete `SemiHonestWithin`
+for any resource predicate `Within`. -/
+theorem SemiHonestWithin.of_perfect {Resource : Type*} {P : ProtocolFamily m}
+    {setup : ℕ → PMF P.Desc} {I : Finset (Fin m)} {E : P.Encoding}
+    {S : SimulatorFamily P I} (hS : S.IsPPT E)
+    (Within : ℕ → Resource → Environment P I → Prop)
+    (h : ∀ n d x, ProbComp.eval (idealJoint (P.functionality n d) I (S n d) x) =
+      (P.protocol n d).realJoint (P.world n d) I x) :
+    P.SemiHonestWithin setup I E Within (fun _ _ => 0) :=
+  ⟨S, hS, fun n _ Z _ => by
+    simp only [realGame_eq_idealGame h, Game.advantage_self, le_rfl]⟩
+
+/-- Replacing the simulator family by a statistically close PPT family adds at most `δ n`. -/
+theorem SemiHonestWithin.of_close_sim {Resource : Type*} {P : ProtocolFamily m}
+    {setup : ℕ → PMF P.Desc} {I : Finset (Fin m)} {E : P.Encoding}
+    {S S' : SimulatorFamily P I}
+    {Within : ℕ → Resource → Environment P I → Prop} {ε : ℕ → Resource → ℝ≥0}
+    {δ : ℕ → ℝ≥0}
+    (h : Game.IndistinguishableWithin (P.realGame setup I) (P.idealGame setup I S) Within ε)
+    (hS' : S'.IsPPT E)
+    (hclose : ∀ n d xI yI
+      (k : ((i : I) → PartyView (P.In n d) (P.Coins n d) (P.sc n d) i) → Game),
+      Game.advantage ((ProbComp.eval (S n d xI yI)).bind k)
+        ((ProbComp.eval (S' n d xI yI)).bind k) ≤ δ n) :
+    P.SemiHonestWithin setup I E Within (fun n r => ε n r + δ n) := by
+  refine ⟨S', hS', fun n r Z hZ => ?_⟩
+  game_trans using [h n r Z hZ, advantage_idealGame_le (hclose n) Z]
+
+/-- General concrete-to-asymptotic bridge for `SemiHonestWithin`: when every PPT environment is
+eventually covered by some resource schedule in `PolyResource` and `ε` is negligible along every
+such schedule, `SemiHonestWithin` implies `ProtocolFamily.SemiHonestSecure`. Computational
+instantiations of `Within` must enforce description-size bounds (#5285). -/
+theorem SemiHonestWithin.semiHonestSecure_of_schedule {Resource : Type*}
+    {P : ProtocolFamily m} {setup : ℕ → PMF P.Desc} {I : Finset (Fin m)} {E : P.Encoding}
+    {Within : ℕ → Resource → Environment P I → Prop} {ε : ℕ → Resource → ℝ≥0}
+    (PolyResource : (ℕ → Resource) → Prop)
+    (h : P.SemiHonestWithin setup I E Within ε)
+    (hsched : ∀ Z, Z.IsPPT E →
+      ∃ r : ℕ → Resource, PolyResource r ∧ ∀ᶠ n in Filter.atTop, Within n (r n) Z)
+    (hneg : ∀ r : ℕ → Resource, PolyResource r → Negligible fun n => ε n (r n)) :
+    P.SemiHonestSecure setup I E := by
+  obtain ⟨S, hS, hind⟩ := h
+  exact ⟨S, hS, hind.indistinguishable PolyResource hsched hneg⟩
 
 end ProtocolFamily
 

@@ -10,15 +10,11 @@ module
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.Table
 public import CslibFrontier.Computability.PolyTime.CSP.Gadget.Size
 import CslibFrontier.Computability.PolyTime.CSP.Gadget
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.PolyTime.CSP.Vars
 import CslibFrontier.Computability.PolyTime.CSP.DistinctVars
 import Mathlib.Data.List.GetD
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Positional rotation tables for fixed-gadget replacement
@@ -47,82 +43,45 @@ variable {Src Rel : Type}
 binary entries as data and uses only the table length as its iteration clock. -/
 theorem computableInPolyTime_cycleWord :
     ComputableInPolyTime (fun p : Graph.RotationCertificate × ℕ => cycleWord p.1 p.2)
-      (encPair Graph.encRotationCertificate encNat) (encList encNat) := by
-  have hs := Graph.RotationCertificate.computableInPolyTime_successor
-  have hw := Graph.RotationCertificate.computableInPolyTime_walk
-  have hf : ComputableInPolyTime (fun p : Graph.RotationCertificate × ℕ =>
+      (encProd Graph.encRotationCertificate encNat) (encList encNat) := by
+  have _ : ComputableInPolyTime (fun p : Graph.RotationCertificate × ℕ =>
       (List.range p.1.successor.length).map fun k =>
         Graph.RotationCertificate.walk p.1.successor (k + 1) p.2)
-      (encPair Graph.encRotationCertificate encNat) (encList encNat) := by
-    apply ComputableInPolyTime.mapWithInput (encA := encUnary) (by fun_prop)
-    exact hw.comp (g := fun p : (Graph.RotationCertificate × ℕ) × ℕ =>
-      ((p.1.1.successor, p.2 + 1), p.1.2)) (by
-        unfold Graph.RotationCertificate.encRotationWalk
-        fun_prop)
-  unfold cycleWord
-  fun_prop
+      (encProd Graph.encRotationCertificate encNat) (encList encNat) :=
+    ComputableInPolyTime.mapWithInput (encA := encUnary) (by polytime) (by polytime)
+  polytime [cycleWord]
 
 /-- Fixed template prefix counts use unary list positions and native framed input sizes. -/
 theorem computableInPolyTime_occurrencePrefix [Finite Src]
     (encSrc : Src ↪ List Bool) (templates : Src → CSP Rel (Bool × ℕ)) :
     ComputableInPolyTime (fun p : CSP Src ℕ × ℕ => occurrencePrefix templates p.1 p.2)
-      (encPair (encCSP encSrc encNat) encUnary) encUnary := by
+      (encProd (encCSP encSrc encNat) encUnary) encUnary := by
   have ht : ComputableInPolyTime (fun r => (templates r).vars) encSrc
-      (encList (encPair encBool encUnary)) := .of_finite _
+      (encList (encProd encBool encUnary)) := .of_finite _
   unfold occurrencePrefix
-  have hflat : ComputableInPolyTime (fun p : CSP Src ℕ × ℕ =>
-      (p.1.take p.2).flatMap fun c => (templates c.rel).vars)
-      (encPair (encCSP encSrc encNat) encUnary) (encList (encPair encBool encUnary)) := by
-    apply ComputableInPolyTime.flatMapWithInput (encA := encConstraint encSrc encNat)
-    · unfold encCSP
-      fun_prop
-    · exact ht.comp (g := fun p : (CSP Src ℕ × ℕ) × Constraint Src ℕ => p.2.rel)
-        (by fun_prop)
-  fun_prop
+  exact (ComputableInPolyTime.length_list _).comp <|
+    ComputableInPolyTime.flatMapWithInput (encA := encConstraint encSrc encNat)
+      (by polytime [encCSP]) (ht.comp' (g := fun p : (CSP Src ℕ × ℕ) × Constraint Src ℕ => p.2.rel)
+        (by polytime [encCSP]))
 
 /-- Shift unary occurrence positions by a unary prefix; this is independent of labels. -/
 theorem computableInPolyTime_shiftBlock :
     ComputableInPolyTime (fun p : ℕ × List ℕ => shiftBlock p.1 p.2)
-      (encPair encUnary (encList encUnary)) (encList encUnary) := by
-  unfold shiftBlock
-  fun_prop
+      (encProd encUnary (encList encUnary)) (encList encUnary) := by
+  polytime [shiftBlock]
 
 /-- The next-slot computation scans actual unary occurrence words. -/
 theorem computableInPolyTime_nextInCycles :
     ComputableInPolyTime (fun p : List (List ℕ) × ℕ => List.nextInCycles p.1 p.2)
-      (encPair (encList (encList encUnary)) encUnary) encUnary := by
-  have hf : ComputableInPolyTime (fun p : List (List ℕ) × ℕ =>
-      p.1.find? (fun word => decide (p.2 ∈ word)))
-      (encPair (encList (encList encUnary)) encUnary) (encOption (encList encUnary)) := by
-    apply ComputableInPolyTime.findWithInput (encA := encList encUnary) (by fun_prop)
-    fun_prop
-  have hw : ComputableInPolyTime (fun p : List (List ℕ) × ℕ =>
-      (p.1.find? (fun word => decide (p.2 ∈ word))).getD [])
-      (encPair (encList (encList encUnary)) encUnary) (encList encUnary) :=
-    ComputableInPolyTime.optionGetDWithInput hf (by fun_prop)
-  unfold List.nextInCycles
-  apply ComputableInPolyTime.optionGetDWithInput
-  · apply ComputableInPolyTime.getElem? hw
-    fun_prop
-  · fun_prop
+      (encProd (encList (encList encUnary)) encUnary) encUnary := by
+  have _ := ComputableInPolyTime.findWithInput (encA := encList encUnary)
+    (test := fun (q : List (List ℕ) × ℕ) (c : List ℕ) => decide (q.2 ∈ c))
+    (ComputableInPolyTime.fst _ _) (by polytime)
+  polytime [List.nextInCycles]
 
 /-- A source body, framed, followed by its unary constraint and argument positions. -/
 abbrev encBlockRecordInput (encSrc : Src ↪ List Bool) :=
-  encPair (encCSP encSrc encNat) (encPair encUnary encUnary)
-
-private theorem shiftedLocalBlock_polyTime [Finite Src] (encSrc : Src ↪ List Bool)
-    (freeBlocks : Src → List (List ℕ)) :
-    ComputableInPolyTime (fun p : Src × (ℕ × ℕ) =>
-      shiftBlock p.2.1 ((freeBlocks p.1).getD p.2.2 []))
-      (encPair encSrc (encPair encUnary encUnary)) (encList encUnary) := by
-  have hb : ComputableInPolyTime freeBlocks encSrc (encList (encList encUnary)) :=
-    .of_finite _
-  refine computableInPolyTime_shiftBlock.comp
-    (g := fun p : Src × (ℕ × ℕ) => (p.2.1, (freeBlocks p.1).getD p.2.2 [])) ?_
-  apply ComputableInPolyTime.prod
-  · fun_prop
-  · exact ComputableInPolyTime.listGetDWithInput
-      (hb.comp (g := fun p : Src × (ℕ × ℕ) => p.1) (by fun_prop)) (by fun_prop) []
+  encProd (encCSP encSrc encNat) (encProd encUnary encUnary)
 
 /-- Native expansion of a recorded positional incidence. The constraint scan is funded by
 its original list, independently of the two indices. -/
@@ -132,30 +91,10 @@ theorem computableInPolyTime_blockAtRecord [Finite Src]
     ComputableInPolyTime (fun p : CSP Src ℕ × (ℕ × ℕ) =>
       blockAtRecord templates freeBlocks p.1 p.2)
       (encBlockRecordInput encSrc) (encList encUnary) := by
-  have hp := computableInPolyTime_occurrencePrefix encSrc templates
-  have hb := shiftedLocalBlock_polyTime encSrc freeBlocks
-  have hz : ComputableInPolyTime (fun p : CSP Src ℕ × (ℕ × ℕ) => p.1.zipIdx)
-      (encBlockRecordInput encSrc)
-      (encList (encPair (encConstraint encSrc encNat) encUnary)) :=
-    (ComputableInPolyTime.zipIdx _).comp
-      (by unfold encBlockRecordInput encCSP; fun_prop)
-  unfold blockAtRecord
-  apply ComputableInPolyTime.flatMapWithInput hz
-  apply ComputableInPolyTime.ite_decide
-  · unfold encBlockRecordInput
-    fun_prop
-  · refine hb.comp (g := fun p : (CSP Src ℕ × (ℕ × ℕ)) × (Constraint Src ℕ × ℕ) =>
-      (p.2.1.rel, (occurrencePrefix templates p.1.1 p.2.2, p.1.2.2))) ?_
-    have hp' : ComputableInPolyTime
-        (fun p : (CSP Src ℕ × (ℕ × ℕ)) × (Constraint Src ℕ × ℕ) =>
-          occurrencePrefix templates p.1.1 p.2.2)
-        (encPair (encBlockRecordInput encSrc)
-          (encPair (encConstraint encSrc encNat) encUnary)) encUnary :=
-      hp.comp (g := fun p : (CSP Src ℕ × (ℕ × ℕ)) × (Constraint Src ℕ × ℕ) =>
-        (p.1.1, p.2.2)) (by unfold encBlockRecordInput; fun_prop)
-    unfold encBlockRecordInput encConstraint
-    fun_prop
-  · exact ComputableInPolyTime.const []
+  have _ : ComputableInPolyTime freeBlocks encSrc (encList (encList encUnary)) := .of_finite _
+  have _ := computableInPolyTime_shiftBlock
+  have _ := computableInPolyTime_occurrencePrefix encSrc templates
+  polytime [blockAtRecord, encBlockRecordInput, encCSP]
 
 /-- Read a local block through a binary source-dart lookup, with unary returned positions.
 The runtime theorem covers huge malformed certificate indices without a validity premise. -/
@@ -164,61 +103,14 @@ theorem computableInPolyTime_incidenceBlock [Finite Src]
     (freeBlocks : Src → List (List ℕ)) :
     ComputableInPolyTime (fun p : CSP Src ℕ × ℕ =>
       incidenceBlock templates freeBlocks p.1 p.2)
-      (encPair (encCSP encSrc encNat) encNat) (encList encUnary) := by
-  have ho := computableInPolyTime_occurrences encSrc encNat
-  have hr : ComputableInPolyTime (fun p : CSP Src ℕ × ℕ =>
-      p.1.occurrences.getD (p.2 / 2) (0, 0, 0))
-      (encPair (encCSP encSrc encNat) encNat) (encOccurrenceRecord encNat) :=
-    ComputableInPolyTime.listGetD_binary (0, 0, 0)
-      (ho.comp (by fun_prop)) (by fun_prop)
-  exact (computableInPolyTime_blockAtRecord encSrc templates freeBlocks).comp
-    (g := fun p : CSP Src ℕ × ℕ =>
-      (p.1, ((p.1.occurrences.getD (p.2 / 2) (0, 0, 0)).1,
-        (p.1.occurrences.getD (p.2 / 2) (0, 0, 0)).2.1))) (by
-      unfold encBlockRecordInput encOccurrenceRecord at *
-      fun_prop)
+      (encProd (encCSP encSrc encNat) encNat) (encList encUnary) := by
+  have hocc := computableInPolyTime_occurrences encSrc encNat
+  have _ := computableInPolyTime_blockAtRecord encSrc templates freeBlocks
+  polytime [incidenceBlock]
 
 /-- A CSP/certificate pair, framed, followed by a binary original variable name. -/
 abbrev encVariableBlockInput (encSrc : Src ↪ List Bool) :=
-  encPair (encCSPRotationCertificate encSrc encNat) encNat
-
-private theorem firstVariableDart_polyTime (encSrc : Src ↪ List Bool) :
-    ComputableInPolyTime (fun p : CSP Src ℕ × ℕ =>
-      2 * (p.1.occurrences.map fun o => o.2.2).idxOf p.2)
-      (encPair (encCSP encSrc encNat) encNat) encNat := by
-  have ho := computableInPolyTime_occurrences encSrc encNat
-  have hv : ComputableInPolyTime (fun p : CSP Src ℕ × ℕ =>
-      p.1.occurrences.map fun o => o.2.2)
-      (encPair (encCSP encSrc encNat) encNat) (encList encNat) := by
-    apply ComputableInPolyTime.mapWithInput
-      (ho.comp (ComputableInPolyTime.fst _ _))
-    unfold encOccurrenceRecord
-    fun_prop
-  exact ComputableInPolyTime.unary_to_binary.comp
-    (ComputableInPolyTime.unary_mul.comp
-      ((ComputableInPolyTime.const 2).prod
-        (ComputableInPolyTime.idxOfWithInput hv
-          (ComputableInPolyTime.snd _ _))))
-
-private theorem sourceCycle_polyTime (encSrc : Src ↪ List Bool) :
-    ComputableInPolyTime (fun p : (CSP Src ℕ × Graph.RotationCertificate) × ℕ =>
-      cycleWord p.1.2 (2 * (p.1.1.occurrences.map fun o => o.2.2).idxOf p.2))
-      (encVariableBlockInput encSrc) (encList encNat) := by
-  have hstart : ComputableInPolyTime
-      (fun p : (CSP Src ℕ × Graph.RotationCertificate) × ℕ =>
-        2 * (p.1.1.occurrences.map fun o => o.2.2).idxOf p.2)
-      (encVariableBlockInput encSrc) encNat :=
-    (firstVariableDart_polyTime encSrc).comp
-      (g := fun p : (CSP Src ℕ × Graph.RotationCertificate) × ℕ => (p.1.1, p.2))
-      (by unfold encVariableBlockInput encCSPRotationCertificate; fun_prop)
-  have hcert : ComputableInPolyTime
-      (fun p : (CSP Src ℕ × Graph.RotationCertificate) × ℕ => p.1.2)
-      (encVariableBlockInput encSrc) Graph.encRotationCertificate := by
-    unfold encVariableBlockInput encCSPRotationCertificate
-    fun_prop
-  exact computableInPolyTime_cycleWord.comp
-    (g := fun p : (CSP Src ℕ × Graph.RotationCertificate) × ℕ =>
-      (p.1.2, 2 * (p.1.1.occurrences.map fun o => o.2.2).idxOf p.2)) (hcert.prod hstart)
+  encProd (encCSPRotationCertificate encSrc encNat) encNat
 
 /-- Source rotations splice local blocks natively; all original names stay binary. -/
 theorem computableInPolyTime_variableBlock [Finite Src]
@@ -227,39 +119,20 @@ theorem computableInPolyTime_variableBlock [Finite Src]
     ComputableInPolyTime (fun p : (CSP Src ℕ × Graph.RotationCertificate) × ℕ =>
       variableBlock templates freeBlocks p.1.1 p.1.2 p.2)
       (encVariableBlockInput encSrc) (encList encUnary) := by
-  have hb := computableInPolyTime_incidenceBlock encSrc templates freeBlocks
-  unfold variableBlock
-  apply ComputableInPolyTime.flatMapWithInput (sourceCycle_polyTime encSrc)
-  exact hb.comp (g := fun p : ((CSP Src ℕ × Graph.RotationCertificate) × ℕ) × ℕ =>
-    (p.1.1.1, p.2)) (by unfold encVariableBlockInput encCSPRotationCertificate; fun_prop)
-
-private theorem shiftBlocks_polyTime :
-    ComputableInPolyTime (fun p : ℕ × List (List ℕ) => p.2.map (shiftBlock p.1))
-      (encPair encUnary (encList (encList encUnary))) (encList (encList encUnary)) := by
-  apply ComputableInPolyTime.mapWithInput (by fun_prop)
-  exact computableInPolyTime_shiftBlock.comp
-    (g := fun p : (ℕ × List (List ℕ)) × List ℕ => (p.1.1, p.2)) (by fun_prop)
+  have hocc := computableInPolyTime_occurrences encSrc encNat
+  have _ := computableInPolyTime_cycleWord
+  have _ := computableInPolyTime_incidenceBlock encSrc templates freeBlocks
+  polytime [variableBlock, encVariableBlockInput, encCSPRotationCertificate]
 
 private theorem auxiliaryCycles_polyTime [Finite Src] (encSrc : Src ↪ List Bool)
     (templates : Src → CSP Rel (Bool × ℕ)) (auxiliaryBlocks : Src → List (List ℕ)) :
     ComputableInPolyTime (fun F : CSP Src ℕ => F.zipIdx.flatMap fun entry =>
       (auxiliaryBlocks entry.1.rel).map (shiftBlock (occurrencePrefix templates F entry.2)))
       (encCSP encSrc encNat) (encList (encList encUnary)) := by
-  have ha : ComputableInPolyTime auxiliaryBlocks encSrc (encList (encList encUnary)) :=
-    .of_finite _
-  have hp := computableInPolyTime_occurrencePrefix encSrc templates
-  have hz : ComputableInPolyTime (fun F : CSP Src ℕ => F.zipIdx)
-      (encCSP encSrc encNat) (encList (encPair (encConstraint encSrc encNat) encUnary)) :=
-    ComputableInPolyTime.zipIdx _
-  apply ComputableInPolyTime.flatMapWithInput hz
-  refine shiftBlocks_polyTime.comp
-    (g := fun p : CSP Src ℕ × (Constraint Src ℕ × ℕ) =>
-      (occurrencePrefix templates p.1 p.2.2, auxiliaryBlocks p.2.1.rel)) ?_
-  apply ComputableInPolyTime.prod
-  · exact hp.comp (g := fun p : CSP Src ℕ × (Constraint Src ℕ × ℕ) => (p.1, p.2.2))
-      (by fun_prop)
-  · exact ha.comp (g := fun p : CSP Src ℕ × (Constraint Src ℕ × ℕ) => p.2.1.rel)
-      (by fun_prop)
+  have _ : ComputableInPolyTime auxiliaryBlocks encSrc (encList (encList encUnary)) := .of_finite _
+  have _ := computableInPolyTime_shiftBlock
+  have _ := computableInPolyTime_occurrencePrefix encSrc templates
+  polytime [encCSP]
 
 /-- The full list of target variable cycles is native polynomial-time on every raw input.
 The fixed local words may be precomputed nonuniformly; no planarity search is executed. -/
@@ -269,74 +142,46 @@ theorem computableInPolyTime_replacementCycles [Finite Src]
     ComputableInPolyTime (fun p : CSP Src ℕ × Graph.RotationCertificate =>
       replacementCycles templates freeBlocks auxiliaryBlocks p.1 p.2)
       (encCSPRotationCertificate encSrc encNat) (encList (encList encUnary)) := by
-  have hv := computableInPolyTime_distinctVars encSrc encNat
-  have hb := computableInPolyTime_variableBlock encSrc templates freeBlocks
-  have ha := auxiliaryCycles_polyTime encSrc templates auxiliaryBlocks
-  unfold replacementCycles
-  apply ComputableInPolyTime.listAppend'
-  · apply ComputableInPolyTime.mapWithInput (hv.comp (ComputableInPolyTime.fst _ _))
-    exact hb
-  · exact ha.comp (ComputableInPolyTime.fst _ _)
+  have _ := computableInPolyTime_distinctVars encSrc encNat
+  have _ := computableInPolyTime_variableBlock encSrc templates freeBlocks
+  have _ := auxiliaryCycles_polyTime encSrc templates auxiliaryBlocks
+  polytime [replacementCycles, encCSPRotationCertificate]
 
 /-- Target occurrence words and their candidate variable cycles, with both parts framed.
 Source variable labels remain binary; candidate local occurrence positions are unary. -/
 abbrev encTargetCycles (encRel : Rel ↪ List Bool) :=
-  encPair (encCSP encRel encNat) (encList (encList encUnary))
+  encProd (encCSP encRel encNat) (encList (encList encUnary))
 
 private theorem successorPairs_polyTime (encRel : Rel ↪ List Bool) :
     ComputableInPolyTime (fun p : CSP Rel ℕ × List (List ℕ) => successorPairs p.1 p.2)
-      (encTargetCycles encRel) (encList (encPair encUnary encUnary)) := by
-  have ho := computableInPolyTime_occurrences encRel encNat
-  have hn := argumentNextIndex_polyTime encRel encNat
-  have hx := computableInPolyTime_nextInCycles
-  have hz : ComputableInPolyTime
-      (fun p : CSP Rel ℕ × List (List ℕ) => p.1.occurrences.zipIdx)
-      (encTargetCycles encRel)
-      (encList (encPair (encOccurrenceRecord encNat) encUnary)) :=
-    (ComputableInPolyTime.zipIdx _).comp
-      (ho.comp (by unfold encTargetCycles; fun_prop))
-  unfold successorPairs
-  apply ComputableInPolyTime.mapWithInput hz
-  apply ComputableInPolyTime.prod
-  · have hnext : ComputableInPolyTime
-        (fun p : (CSP Rel ℕ × List (List ℕ)) × ((ℕ × ℕ × ℕ) × ℕ) =>
-          List.nextInCycles p.1.2 p.2.2)
-        (encPair (encTargetCycles encRel)
-          (encPair (encOccurrenceRecord encNat) encUnary)) encUnary :=
-      hx.comp (g := fun p : (CSP Rel ℕ × List (List ℕ)) × ((ℕ × ℕ × ℕ) × ℕ) =>
-        (p.1.2, p.2.2)) (by unfold encTargetCycles; fun_prop)
-    fun_prop
-  · have hnext : ComputableInPolyTime
-        (fun p : (CSP Rel ℕ × List (List ℕ)) × ((ℕ × ℕ × ℕ) × ℕ) =>
-          argumentNextIndex p.1.1 p.2.1.1 p.2.1.2.1)
-        (encPair (encTargetCycles encRel)
-          (encPair (encOccurrenceRecord encNat) encUnary)) encUnary :=
-      hn.comp (g := fun p : (CSP Rel ℕ × List (List ℕ)) × ((ℕ × ℕ × ℕ) × ℕ) =>
-        ((p.1.1, p.2.1.1), p.2.1.2.1)) (by
-          unfold encTargetCycles encOccurrenceRecord
-          fun_prop)
-    fun_prop
+      (encTargetCycles encRel) (encList (encProd encUnary encUnary)) := by
+  have hocc := computableInPolyTime_occurrences encRel encNat
+  unfold successorPairs encTargetCycles
+  refine ComputableInPolyTime.mapWithInput ((ComputableInPolyTime.zipIdx _).comp (by polytime)) ?_
+  let encE := encProd (encProd (encCSP encRel encNat) (encList (encList encUnary)))
+    (encProd (encOccurrenceRecord encNat) encUnary)
+  have _ : ComputableInPolyTime
+      (fun p : (CSP Rel ℕ × List (List ℕ)) × (CSP.OccurrenceRecord ℕ × ℕ) =>
+        List.nextInCycles p.1.2 p.2.2) encE encUnary := by
+    refine computableInPolyTime_nextInCycles.comp'
+      (g := fun p : (CSP Rel ℕ × List (List ℕ)) × (CSP.OccurrenceRecord ℕ × ℕ) => (p.1.2, p.2.2)) ?_
+    polytime [encE]
+  have _ : ComputableInPolyTime
+      (fun p : (CSP Rel ℕ × List (List ℕ)) × (CSP.OccurrenceRecord ℕ × ℕ) =>
+        argumentNextIndex p.1.1 p.2.1.constraint p.2.1.pos) encE encUnary := by
+    refine (argumentNextIndex_polyTime encRel encNat).comp'
+      (g := fun p : (CSP Rel ℕ × List (List ℕ)) × (CSP.OccurrenceRecord ℕ × ℕ) =>
+        ((p.1.1, p.2.1.constraint), p.2.1.pos)) ?_
+    polytime [encE]
+  polytime
 
 /-- Emitting the complete framed successor certificate is native polynomial-time, including
 malformed words and empty targets. The counter encodings are converted explicitly to binary. -/
 theorem computableInPolyTime_certificate (encRel : Rel ↪ List Bool) :
     ComputableInPolyTime (fun p : CSP Rel ℕ × List (List ℕ) => certificate p.1 p.2)
       (encTargetCycles encRel) Graph.encRotationCertificate := by
-  have hp := successorPairs_polyTime encRel
-  have hflat : ComputableInPolyTime (fun p : CSP Rel ℕ × List (List ℕ) =>
-      (successorPairs p.1 p.2).flatMap fun q => [q.1, q.2])
-      (encTargetCycles encRel) (encList encUnary) := by
-    apply ComputableInPolyTime.flatMapWithInput hp
-    fun_prop
-  have hbinary : ComputableInPolyTime (fun p : CSP Rel ℕ × List (List ℕ) =>
-      (successorPairs p.1 p.2).flatMap fun q => [q.1, q.2])
-      (encTargetCycles encRel) (encList encNat) := by
-    have h := ComputableInPolyTime.mapWithInput (f := fun _ n => n) (encB := encNat) hflat
-      (ComputableInPolyTime.unary_to_binary.comp
-        (ComputableInPolyTime.snd (encTargetCycles encRel) encUnary))
-    simpa only [Function.comp_def, List.map_id'] using h
-  have hmk := Graph.encRotationCertificate_mk_deg.computableInPolyTime
-  exact hmk.comp hbinary
+  have _ := successorPairs_polyTime encRel
+  polytime [certificate]
 
 /-- Full native computation of the explicit candidate target certificate from the original
 CSP and original binary source certificate. There is no valid-input premise on this bound. -/
@@ -347,16 +192,9 @@ theorem computableInPolyTime_replacementCertificate [Finite Src]
     ComputableInPolyTime (fun p : CSP Src ℕ × Graph.RotationCertificate =>
       replacementCertificate B templates freeBlocks auxiliaryBlocks p.1 p.2)
       (encCSPRotationCertificate encSrc encNat) Graph.encRotationCertificate := by
-  have hbody := computableInPolyTime_replaceGadgets encSrc encRel B templates
-  have hcycles := computableInPolyTime_replacementCycles encSrc templates freeBlocks auxiliaryBlocks
-  have hbody' : ComputableInPolyTime
-      (fun p : CSP Src ℕ × Graph.RotationCertificate => replaceGadgets B templates p.1)
-      (encCSPRotationCertificate encSrc encNat) (encCSP encRel encNat) :=
-    hbody.comp (ComputableInPolyTime.fst (encCSP encSrc encNat) Graph.encRotationCertificate)
-  exact (computableInPolyTime_certificate encRel).comp
-    (g := fun p : CSP Src ℕ × Graph.RotationCertificate =>
-      (replaceGadgets B templates p.1,
-        replacementCycles templates freeBlocks auxiliaryBlocks p.1 p.2))
-    (hbody'.prod hcycles)
+  have _ := computableInPolyTime_replaceGadgets encSrc encRel B templates
+  have _ := computableInPolyTime_replacementCycles encSrc templates freeBlocks auxiliaryBlocks
+  have _ := computableInPolyTime_certificate encRel
+  polytime [replacementCertificate, encCSPRotationCertificate]
 
 end Cslib.Complexity.CSP.GadgetRotation

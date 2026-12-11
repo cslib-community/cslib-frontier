@@ -28,7 +28,7 @@ variable {α β : Type} {enc : α ↪ List Bool} {encB : β ↪ List Bool}
 /-- Find the first matching position, in unary; if there is none, return the list length. -/
 @[fun_prop] theorem findIdxWithInput
     (hx : ComputableInPolyTime xs enc (encList encB))
-    (hp : ComputableInPolyTime (fun p : α × β => pred p.1 p.2) (encPair enc encB) encBool) :
+    (hp : ComputableInPolyTime (fun p : α × β => pred p.1 p.2) (encProd enc encB) encBool) :
     ComputableInPolyTime (fun a => (xs a).findIdx (pred a)) enc encUnary := by
   have h := (idxOf encBool).comp ((mapWithInput hx hp).prod (const true))
   simpa [List.idxOf, List.findIdx_map, Function.comp_def] using h
@@ -36,7 +36,7 @@ variable {α β : Type} {enc : α ↪ List Bool} {encB : β ↪ List Bool}
 /-- Take the maximal prefix passing an input-dependent polynomial-time predicate. -/
 @[fun_prop] theorem takeWhileWithInput
     (hx : ComputableInPolyTime xs enc (encList encB))
-    (hp : ComputableInPolyTime (fun p : α × β => pred p.1 p.2) (encPair enc encB) encBool) :
+    (hp : ComputableInPolyTime (fun p : α × β => pred p.1 p.2) (encProd enc encB) encBool) :
     ComputableInPolyTime (fun a => (xs a).takeWhile (pred a)) enc (encList encB) := by
   have hn := findIdxWithInput (pred := fun a b => !(pred a b)) hx (by fun_prop)
   simpa only [List.takeWhile_eq_take_findIdx_not] using
@@ -45,7 +45,7 @@ variable {α β : Type} {enc : α ↪ List Bool} {encB : β ↪ List Bool}
 /-- Drop the maximal prefix passing an input-dependent polynomial-time predicate. -/
 @[fun_prop] theorem dropWhileWithInput
     (hx : ComputableInPolyTime xs enc (encList encB))
-    (hp : ComputableInPolyTime (fun p : α × β => pred p.1 p.2) (encPair enc encB) encBool) :
+    (hp : ComputableInPolyTime (fun p : α × β => pred p.1 p.2) (encProd enc encB) encBool) :
     ComputableInPolyTime (fun a => (xs a).dropWhile (pred a)) enc (encList encB) := by
   have hn := findIdxWithInput (pred := fun a b => !(pred a b)) hx (by fun_prop)
   simpa only [List.dropWhile_eq_drop_findIdx_not] using

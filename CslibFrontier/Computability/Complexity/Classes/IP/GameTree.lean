@@ -72,15 +72,24 @@ variable {X : Type} (D N cap : ℕ) (first : X) (next : X → X) (last : X → B
 
 /-- A frame: the current message and reply, the capped sum over the earlier messages, and the
 maximum over the earlier replies to the current message. -/
-abbrev Frame (X : Type) := X × X × ℕ × ℕ
+structure Frame (X : Type) where
+  /-- The current message of a frame of the evaluator. -/
+  message : X
+  /-- The current reply of a frame of the evaluator. -/
+  reply : X
+  /-- The capped sum over the earlier messages, in a frame of the evaluator. -/
+  total : ℕ
+  /-- The maximum over the earlier replies to the current message, in a frame of the evaluator. -/
+  best : ℕ
+  deriving DecidableEq, Inhabited
 
 /-- The messages and replies leading to the node of a stack, the most recent first. -/
-def history (st : List (Frame X)) : List (X × X) := st.map fun f => (f.1, f.2.1)
+def history (st : List (Frame X)) : List (X × X) := st.map fun f => (f.message, f.reply)
 
 @[simp] theorem history_nil : history ([] : List (Frame X)) = [] := rfl
 
 @[simp] theorem history_cons (f : Frame X) (st : List (Frame X)) :
-    history (f :: st) = (f.1, f.2.1) :: history st := rfl
+    history (f :: st) = (f.message, f.reply) :: history st := rfl
 
 @[simp] theorem length_history (st : List (Frame X)) : (history st).length = st.length :=
   List.length_map _
@@ -100,13 +109,13 @@ returns the sum. A value returned into the empty stack is a fixed point. -/
 def step : List (Frame X) × Option ℕ → List (Frame X) × Option ℕ
   | (st, none) =>
     if st.length = D then (st, some (min cap (leaf (history st))))
-    else ((first, first, min cap (leaf (history st)), 0) :: st, none)
+    else (⟨first, first, min cap (leaf (history st)), 0⟩ :: st, none)
   | ([], some v) => ([], some v)
-  | ((u, w, s, a) :: st, some v) =>
+  | (⟨u, w, s, a⟩ :: st, some v) =>
     if last w then
       if last u then (st, some (min cap (s + max a v)))
-      else ((next u, first, min cap (s + max a v), 0) :: st, none)
-    else ((u, next w, s, max a v) :: st, none)
+      else (⟨next u, first, min cap (s + max a v), 0⟩ :: st, none)
+    else (⟨u, next w, s, max a v⟩ :: st, none)
 
 /-- The number of steps to evaluate a node with `n` rounds to go. -/
 def time : ℕ → ℕ
@@ -128,10 +137,6 @@ variable (N cap first next leaf) in
 private def partialMax (n : ℕ) (h : List (X × X)) (i j : ℕ) : ℕ :=
   (range j).sup fun b => value N cap first next leaf n ((next^[i] first, next^[b] first) :: h)
 
-/-- A value returned into the empty stack is a fixed point. -/
-private theorem step_nil_some (v : ℕ) : step D cap first next last leaf ([], some v) =
-    ([], some v) := rfl
-
 section Correctness
 
 variable (hN : 0 < N) (hlast : ∀ i < N, last (next^[i] first) = decide (i + 1 = N))
@@ -152,9 +157,9 @@ theorem iterate_step_node (n : ℕ) (st : List (Frame X)) (hst : st.length + n =
     set M := partialMax N cap first next leaf n (history st)
     -- one reply: the child returns its value, which updates the maximum and moves on
     have hreply (i j : ℕ) (hi : i < N) (hj : j < N) :
-        F^[T] ((next^[i] first, next^[j] first, S i, M i j) :: st, none) =
-          if j + 1 < N then ((next^[i] first, next^[j + 1] first, S i, M i (j + 1)) :: st, none)
-          else if i + 1 < N then ((next^[i + 1] first, next^[0] first, S (i + 1), M (i + 1) 0) ::
+        F^[T] (⟨next^[i] first, next^[j] first, S i, M i j⟩ :: st, none) =
+          if j + 1 < N then (⟨next^[i] first, next^[j + 1] first, S i, M i (j + 1)⟩ :: st, none)
+          else if i + 1 < N then (⟨next^[i + 1] first, next^[0] first, S (i + 1), M (i + 1) 0⟩ ::
             st, none)
           else (st, some (S N)) := by
       rw [Function.iterate_succ_apply', ih _ (by simp only [List.length_cons]; lia)]
@@ -178,17 +183,16 @@ theorem iterate_step_node (n : ℕ) (st : List (Frame X)) (hst : st.length + n =
         · rw [ite_eq_left (by lia : i + 1 = N), ite_eq_right hi', show i + 1 = N by lia]
     -- the replies to one message
     have hmessage (i : ℕ) (hi : i < N) (j : ℕ) (hj : j < N) :
-        F^[j * T] ((next^[i] first, next^[0] first, S i, M i 0) :: st, none) =
-          ((next^[i] first, next^[j] first, S i, M i j) :: st, none) := by
+        F^[j * T] (⟨next^[i] first, next^[0] first, S i, M i 0⟩ :: st, none) =
+          (⟨next^[i] first, next^[j] first, S i, M i j⟩ :: st, none) := by
       induction j with
       | zero => rw [Nat.zero_mul]; rfl
       | succ j ihj =>
         rw [Nat.succ_mul, Nat.add_comm, Function.iterate_add_apply, ihj (by lia),
-          hreply i j hi (by lia),
-          ite_eq_left hj]
+          hreply i j hi (by lia), ite_eq_left hj]
     have hmessages (i : ℕ) (hi : i < N) :
-        F^[N * T] ((next^[i] first, next^[0] first, S i, M i 0) :: st, none) =
-          if i + 1 < N then ((next^[i + 1] first, next^[0] first, S (i + 1), M (i + 1) 0) ::
+        F^[N * T] (⟨next^[i] first, next^[0] first, S i, M i 0⟩ :: st, none) =
+          if i + 1 < N then (⟨next^[i + 1] first, next^[0] first, S (i + 1), M (i + 1) 0⟩ ::
             st, none)
           else (st, some (S N)) := by
       obtain ⟨N', rfl⟩ : ∃ N', N = N' + 1 := ⟨N - 1, by lia⟩
@@ -196,15 +200,14 @@ theorem iterate_step_node (n : ℕ) (st : List (Frame X)) (hst : st.length + n =
         hreply i N' hi (by lia), ite_eq_right (by lia)]
     -- all the messages
     have hall (i : ℕ) (hi : i < N) :
-        F^[i * (N * T)] ((next^[0] first, next^[0] first, S 0, M 0 0) :: st, none) =
-          ((next^[i] first, next^[0] first, S i, M i 0) :: st, none) := by
+        F^[i * (N * T)] (⟨next^[0] first, next^[0] first, S 0, M 0 0⟩ :: st, none) =
+          (⟨next^[i] first, next^[0] first, S i, M i 0⟩ :: st, none) := by
       induction i with
       | zero => rw [Nat.zero_mul]; rfl
       | succ i ihi =>
         rw [Nat.succ_mul, Nat.add_comm, Function.iterate_add_apply, ihi (by lia),
-          hmessages i (by lia),
-          ite_eq_left hi]
-    have hstart : F (st, none) = ((next^[0] first, next^[0] first, S 0, M 0 0) :: st, none) := by
+          hmessages i (by lia), ite_eq_left hi]
+    have hstart : F (st, none) = (⟨next^[0] first, next^[0] first, S 0, M 0 0⟩ :: st, none) := by
       simp only [F, step, show st.length ≠ D by lia, ite_false]
       simp [S, partialSum, M, partialMax]
     have htime : time N (n + 1) = N * T + (N - 1) * (N * T) + 1 := by
@@ -223,8 +226,8 @@ theorem iterate_step_eval {K : ℕ} (hK : time N D ≤ K) :
       ([], some (value N cap first next leaf D [])) := by
   obtain ⟨K, rfl⟩ := Nat.exists_eq_add_of_le hK
   rw [Nat.add_comm, Function.iterate_add_apply, iterate_step_node hN hlast D [] (by simp),
-    history_nil, Function.iterate_fixed (step_nil_some (D := D) (cap := cap) (first := first)
-      (next := next) (last := last) (leaf := leaf) _)]
+    history_nil]
+  exact Function.iterate_fixed rfl K
 
 end Correctness
 
@@ -252,7 +255,7 @@ structure Good (P : X → Prop) (state : List (Frame X) × Option ℕ) : Prop wh
   /-- At most `D` frames. -/
   length : state.1.length ≤ D
   /-- The frames store messages and replies satisfying `P`, and numbers at most `cap`. -/
-  frames : ∀ f ∈ state.1, P f.1 ∧ P f.2.1 ∧ f.2.2.1 ≤ cap ∧ f.2.2.2 ≤ cap
+  frames : ∀ f ∈ state.1, P f.message ∧ P f.reply ∧ f.total ≤ cap ∧ f.best ≤ cap
   /-- The returned value is at most `cap`. -/
   value : ∀ v ∈ state.2, v ≤ cap
 
@@ -264,43 +267,25 @@ private theorem Good.step {P : X → Prop} (hfirst : P first) (hnext : ∀ x, P 
   · simp only [GameTree.step]
     split_ifs with hD
     · exact ⟨h.length, h.frames, by simp⟩
-    · refine ⟨by simp only [List.length_cons]; have := h.length; lia, ?_, by simp⟩
-      intro f hf
-      rcases List.mem_cons.mp hf with rfl | hf
-      · exact ⟨hfirst, hfirst, min_le_left _ _, Nat.zero_le _⟩
-      · exact h.frames f hf
+    · exact ⟨by simp only [List.length_cons]; have := h.length; lia, List.forall_mem_cons.2
+        ⟨⟨hfirst, hfirst, min_le_left _ _, Nat.zero_le _⟩, h.frames⟩, by simp⟩
   · obtain _ | ⟨⟨u, w, s, a⟩, st⟩ := st
     · exact h
     have hv : v ≤ cap := h.value v rfl
-    have hf0 := h.frames _ (List.mem_cons_self ..)
-    have hrest : ∀ f ∈ st, P f.1 ∧ P f.2.1 ∧ f.2.2.1 ≤ cap ∧ f.2.2.2 ≤ cap :=
-      fun f hf => h.frames f (List.mem_cons_of_mem _ hf)
-    have hlen : st.length ≤ D := by
-      have := h.length
-      simp only [List.length_cons] at this
-      lia
+    obtain ⟨hf0, hrest⟩ := List.forall_mem_cons.1 h.frames
     simp only [GameTree.step]
     split_ifs
-    · exact ⟨hlen, hrest, by simp⟩
-    · refine ⟨by simpa using h.length, ?_, by simp⟩
-      intro f hf
-      rcases List.mem_cons.mp hf with rfl | hf
-      · exact ⟨hnext _ hf0.1, hfirst, min_le_left _ _, Nat.zero_le _⟩
-      · exact hrest f hf
-    · refine ⟨by simpa using h.length, ?_, by simp⟩
-      intro f hf
-      rcases List.mem_cons.mp hf with rfl | hf
-      · exact ⟨hf0.1, hnext _ hf0.2.1, hf0.2.2.1, max_le hf0.2.2.2 hv⟩
-      · exact hrest f hf
+    · exact ⟨Nat.le_of_succ_le h.length, hrest, by simp⟩
+    · exact ⟨h.length, List.forall_mem_cons.2
+        ⟨⟨hnext _ hf0.1, hfirst, min_le_left _ _, Nat.zero_le _⟩, hrest⟩, by simp⟩
+    · exact ⟨h.length, List.forall_mem_cons.2
+        ⟨⟨hf0.1, hnext _ hf0.2.1, hf0.2.2.1, max_le hf0.2.2.2 hv⟩, hrest⟩, by simp⟩
 
 /-- **The states stay small**: every state of the evaluation from the empty stack satisfies the
 invariant. -/
 theorem good_iterate_step {P : X → Prop} (hfirst : P first) (hnext : ∀ x, P x → P (next x))
     (k : ℕ) : Good D cap P ((step D cap first next last leaf)^[k] ([], none)) := by
-  induction k with
-  | zero => exact ⟨by simp, by simp, by simp⟩
-  | succ k ih =>
-    rw [Function.iterate_succ_apply']
-    exact ih.step hfirst hnext
+  exact Set.MapsTo.iterate (s := {s | Good D cap P s})
+    (fun _ hs => Good.step hfirst hnext hs) k ⟨by simp, by simp, by simp⟩
 
 end Cslib.Complexity.GameTree

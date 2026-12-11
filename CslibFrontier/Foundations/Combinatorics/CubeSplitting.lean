@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Basic.Real.Basic
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Linarith
@@ -98,11 +99,8 @@ theorem card_exists_val_eq_zero [DecidableEq ι] :
   have hpi : (univ.filter fun p : ι → Fin m => ¬∃ i, (p i : ℕ) = 0) =
       Fintype.piFinset fun _ => univ.filter fun t : Fin m => (t : ℕ) ≠ 0 := by
     ext p; simp [Fintype.mem_piFinset]
-  have hsum := card_filter_add_card_filter_not
-    (s := (univ : Finset (ι → Fin m))) (fun p => ∃ i, (p i : ℕ) = 0)
-  rw [hpi, Fintype.card_piFinset, prod_const, card_univ, hne, card_univ, Fintype.card_fun,
-    Fintype.card_fin] at hsum
-  omega
+  rw [card_filter_eq_sub, hpi, Fintype.card_piFinset, prod_const, card_univ, hne, card_univ,
+    Fintype.card_fun, Fintype.card_fin]
 
 /-- **Split cubes of a monotone separable form**: if every `F i` is monotone, the threshold `θ`
 splits at most `m ^ |ι| - (m - 1) ^ |ι|` of the `m ^ |ι|` unit cubes. -/
@@ -111,11 +109,9 @@ theorem card_cubeSplits_le_of_monotone [DecidableEq ι] (F : ι → ℕ → ℝ)
     #{q : ι → Fin m | CubeSplits F θ q} ≤ m ^ Fintype.card ι - (m - 1) ^ Fintype.card ι := by
   classical
   rcases isEmpty_or_nonempty ι with hι | hι
-  · have : (univ.filter fun q : ι → Fin m => CubeSplits F θ q) = ∅ := by
-      refine filter_false_of_mem fun q _ ⟨z, z', hz, hz'⟩ => ?_
-      simp only [univ_eq_empty, sum_empty] at hz hz'
-      linarith
-    rw [this, card_empty]; exact Nat.zero_le _
+  · rw [filter_false_of_mem fun q _ ⟨z, z', hz, hz'⟩ => by
+      simp only [univ_eq_empty, sum_empty] at hz hz'; linarith]
+    simp
   -- Map every cube to the first cube of its diagonal line.
   let a : (ι → Fin m) → ℕ := fun q => univ.inf' univ_nonempty fun i => (q i : ℕ)
   have ha (q : ι → Fin m) (i : ι) : a q ≤ q i := inf'_le _ (mem_univ i)
@@ -126,17 +122,17 @@ theorem card_cubeSplits_le_of_monotone [DecidableEq ι] (F : ι → ℕ → ℝ)
     obtain ⟨i, -, hi⟩ := exists_mem_eq_inf' (univ_nonempty (α := ι)) fun i => (q i : ℕ)
     exact mem_filter.mpr ⟨mem_univ _, i, by simp only [start, a]; omega⟩
   have hinj : Set.InjOn start ↑(univ.filter fun q : ι → Fin m => CubeSplits F θ q) := by
+    have step {q q' : ι → Fin m} (hs : CubeSplits F θ q) (hs' : CubeSplits F θ q')
+        (hst : start q = start q') (hle : a q ≤ a q') : q = q' := by
+      have hcoord (i : ι) : (q i : ℕ) - a q = q' i - a q' := congrArg Fin.val (congrFun hst i)
+      have hd := hs.eq_zero_of_monotone hF hs' (d := a q' - a q) fun i => by
+        have : _ ∧ _ ∧ _ := ⟨hcoord i, ha q i, ha q' i⟩
+        omega
+      exact funext fun i => Fin.ext (by have : _ ∧ _ ∧ _ := ⟨hcoord i, ha q i, ha q' i⟩; omega)
     intro q hq q' hq' hst
-    have hs := (mem_filter.mp (mem_coe.mp hq)).2
-    have hs' := (mem_filter.mp (mem_coe.mp hq')).2
-    have hcoord (i : ι) : (q i : ℕ) - a q = q' i - a q' := congrArg Fin.val (congrFun hst i)
     rcases le_total (a q) (a q') with hle | hle
-    · have hd := hs.eq_zero_of_monotone hF hs' (d := a q' - a q) fun i => by
-        have := hcoord i; have := ha q i; have := ha q' i; omega
-      funext i; apply Fin.ext; have := hcoord i; have := ha q i; have := ha q' i; omega
-    · have hd := hs'.eq_zero_of_monotone hF hs (d := a q - a q') fun i => by
-        have := hcoord i; have := ha q i; have := ha q' i; omega
-      funext i; apply Fin.ext; have := hcoord i; have := ha q i; have := ha q' i; omega
+    · exact step (mem_filter.mp hq).2 (mem_filter.mp hq').2 hst hle
+    · exact (step (mem_filter.mp hq').2 (mem_filter.mp hq).2 hst.symm hle).symm
   exact (card_le_card_of_injOn start hmaps hinj).trans_eq card_exists_val_eq_zero
 
 /-- **Split cubes of a unate separable form** (Lemma 15 of Reitwiessner's preprint): if every

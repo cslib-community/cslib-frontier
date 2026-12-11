@@ -72,23 +72,22 @@ theorem computableInPolyTime_syntaxCheck :
 def verifier (x : CNF ℕ × List Bool) : Bool := syntaxCheck x.1 && SAT.verifier x
 
 /-- The syntax guard preserves the usual first-occurrence certificate convention. -/
-theorem isVerifier : IsVerifier encCNF Polynomial.X verifier EUThreeSAT := by
-  have h : EUThreeSAT = {φ | syntaxCheck φ = true ∧ φ ∈ SAT} := by
-    ext φ
-    simp [EUThreeSAT, syntaxCheck_iff, SAT]
-  rw [h]
-  exact SAT.isVerifier.guard
+theorem isVerifier : ∀ a, a ∈ EUThreeSAT ↔
+    ∃ w : List Bool, w.length = Polynomial.X.eval (encCNF a).length ∧ verifier (a, w) = true := by
+  have h : EUThreeSAT = {φ | syntaxCheck φ = true ∧ φ ∈ SAT} :=
+    Set.ext fun φ => by simp [EUThreeSAT, syntaxCheck_iff, SAT]
+  exact h ▸ mem_iff_exists_certificate_guard _ SAT.isVerifier
 
 /-- EU3SAT belongs to NP under the ordinary binary formula encoding. -/
 theorem mem_NP : EUThreeSAT ∈ NP encCNF :=
-  ⟨Polynomial.X, verifier, by fun_prop [verifier], isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨Polynomial.X, verifier, by fun_prop [verifier], isVerifier⟩
 
 /-- Read a literal position, supplying a fixed value outside the clause. -/
 theorem computableInPolyTime_literalAt (i : ℕ) :
     ComputableInPolyTime (fun c : Clause ℕ => c.getD i (0, false))
-      (encList (encPair encNat encBool)) (encPair encNat encBool) := by
-  exact ComputableInPolyTime.listGetDWithInput
-    (ComputableInPolyTime.id' (encIn := encList (encPair encNat encBool)))
+      (encList (encProd encNat encBool)) (encProd encNat encBool) :=
+  ComputableInPolyTime.listGetDWithInput
+    (ComputableInPolyTime.id' (encIn := encList (encProd encNat encBool)))
     (ComputableInPolyTime.const i) (0, false)
 
 /-- Emit the five-clause truth table for the first three literal positions. -/
@@ -99,12 +98,9 @@ def clause (c : Clause ℕ) : CNF ℕ :=
 /-- The constant-size clause replacement is computed in native polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_clause :
-    ComputableInPolyTime clause (encList (encPair encNat encBool)) encCNF := by
-  have h0 := (computableInPolyTime_literalAt 0)
-  have h1 := (computableInPolyTime_literalAt 1)
-  have h2 := (computableInPolyTime_literalAt 2)
+    ComputableInPolyTime clause (encList (encProd encNat encBool)) encCNF := by
   unfold clause Clause.oneThreeEncoding encCNF
-  fun_prop
+  fun_prop [computableInPolyTime_literalAt]
 
 /-- On a triple, the replacement expresses exactly-one semantics. -/
 theorem eval_clause (σ : ℕ → Bool) (c : Clause ℕ) (hc : c.length = 3) :

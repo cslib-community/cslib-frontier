@@ -9,9 +9,8 @@ module
 
 public import CslibFrontier.Computability.PCP.Power.WithInput
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.RotationMap.Walk
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial-time evaluation of powered constraints
@@ -46,17 +45,17 @@ variable [Fintype D]
 noncomputable def powerInputEncoding (input : P ↪ List Bool) (vertex : W ↪ List Bool)
     (label : D ↪ List Bool) (alphabet : α ↪ List Bool) (T q : ℕ)
     (signal : Fin q ↪ List Bool) : PowerInput P W D α T q ↪ List Bool :=
-  encPair input (encPair (encPair vertex (encPair (encPi label) (encPi signal)))
-    (encPair (encPi alphabet) (encPi alphabet)))
+  encProd input (encProd (encProd vertex (encProd (encPi label) (encPi signal)))
+    (encProd (encPi alphabet) (encPi alphabet)))
 
 /-- Every original relation call, intermediate walk vertex, reverse-label table and opinion
 lookup is charged. The finite dispatch depends only on the fixed walk parameters. -/
 @[fun_prop]
 theorem isPolyTime_powerRelationWithInput
     (hrotate : ComputableInPolyTime rotate
-      (encPair input (encPair vertex label)) (encPair vertex label))
+      (encProd input (encProd vertex label)) (encProd vertex label))
     (hrel : ComputableInPolyTime rel
-      (encPair input (encPair (encPair vertex label) (encPair alphabet alphabet))) encBool)
+      (encProd input (encProd (encProd vertex label) (encProd alphabet alphabet))) encBool)
     (T q : ℕ) [NeZero q] (signal : Fin q ↪ List Bool) :
     ComputableInPolyTime (powerRelationWithInput rotate rel T q)
       (powerInputEncoding input vertex label alphabet T q signal) encBool := by
@@ -66,9 +65,9 @@ theorem isPolyTime_powerRelationWithInput
         powerRelationWithInput rotate rel T q (p.1, (p.2.1.1, s), p.2.2)) enc encBool := by
     have hreturned : ComputableInPolyTime
         (fun p : PowerInput P W D α T q => killedPowRotWithInput rotate T q (p.1, p.2.1.1, s))
-        enc (encPair vertex (encPair (encPi label) (encPi signal))) :=
-      (ComputableInPolyTime.rotationMap_killedPowRotWithInput hrotate T q signal).comp
-        ((fst _ _).prod (((snd _ _).fst'.fst').prod (const s)))
+        enc (encProd vertex (encProd (encPi label) (encPi signal))) := by
+      have := rotationMap_killedPowRotWithInput hrotate T q signal
+      polytime [enc, powerInputEncoding]
     let check (p : PowerInput P W D α T q) (i : Fin T) : Bool :=
       if i.val < killTime s.2 then
         rel (p.1, (walkAtWithInput rotate (p.1, p.2.1.1, s.1) i.val, s.1 i),
@@ -78,10 +77,7 @@ theorem isPolyTime_powerRelationWithInput
       else true
     have hcheck (i : Fin T) : ComputableInPolyTime (fun p => check p i) enc encBool := by
       by_cases hi : i.val < killTime s.2
-      · have hwalk : ComputableInPolyTime
-            (fun p : PowerInput P W D α T q => walkAtWithInput rotate (p.1, p.2.1.1, s.1) i.val)
-            enc vertex := (ComputableInPolyTime.rotationMap_walkAtWithInput hrotate T i.val).comp
-          ((fst _ _).prod (((snd _ _).fst'.fst').prod (const s.1)))
+      · have := rotationMap_walkAtWithInput hrotate T i.val
         have hleft : ComputableInPolyTime
             (fun p : PowerInput P W D α T q => p.2.2.1 (.take i.val i.isLt.le s.1))
             enc alphabet := (pi_apply alphabet _).comp ((snd _ _).snd'.fst')
@@ -90,9 +86,13 @@ theorem isPolyTime_powerRelationWithInput
               ((Nat.sub_le _ _).trans (killTime_le _)) k)
             (encPi label) (encFinite (WalkLabels D T)) := .of_finite _
         have hright := ((snd _ _).snd'.snd').pi_apply' (hprefix.comp hreturned.snd'.fst')
-        simpa only [check, ite_eq_left hi, Function.comp_def, enc, powerInputEncoding] using
-          hrel.comp ((fst _ _).prod ((hwalk.prod (const (s.1 i))).prod (hleft.prod hright)))
+        simp only [check, ite_eq_left hi]
+        polytime [enc, powerInputEncoding]
       · simpa only [check, ite_eq_right hi] using (const (encIn := enc) true)
+    rw [show (fun p : PowerInput P W D α T q =>
+        powerRelationWithInput rotate rel T q (p.1, (p.2.1.1, s), p.2.2)) =
+        fun p => (List.finRange T).all (check p) from
+      funext fun ⟨_, _, _, _⟩ => rfl]
     exact allWithInput (encA := encFinEnum (Fin T)) (const (List.finRange T))
       ((snd _ _).finite_cases fun i => (hcheck i).comp (fst _ _))
   exact ((snd _ _).fst'.snd').finite_cases hbranch

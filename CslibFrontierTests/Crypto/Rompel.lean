@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Crypto.Computational.Rompel
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
@@ -13,17 +14,21 @@ import CslibFrontierTests.Crypto.KeyedHashFixture
 /-!
 # Tests for Rompel target collision-resistant hashing and digital signatures
 
-Checks concrete schedule identities, unconditional pigeonhole step-collision extraction for
-`rompelCandidateEval` (`exists_rompelCascadeInput_collision`), plain `IsPPT` certification and
-concrete loss bounds for `rompelCompressionInverter` and `rompelCompression`, unrestricted digest
-widths for `rompelHash`, behavioral separation between `WordSignatureScheme.EUFCMA` and
-`SignatureScheme.EUFCMA` (`leakNonNScheme`), concrete multi-length verification for
-`TCRSignature.wordScheme` and adaptive multi-query replay for `TCRSignature.replayCfg` /
-`TCRSignature.queryOf`, and the full signature sufficiency and equivalence endpoints in
-`CslibFrontier.Crypto.Computational.Rompel` (`OneWay.exists_indexedEUFCMA_two`,
-`OneWay.exists_counterEUFCMA_two`, `OneWay.exists_eufCMA`, `OneWay.exists_wordEUFCMA`,
-`exists_oneWay_iff_exists_signature`, `exists_oneTimeSignature_iff_exists_signature`,
-`exists_oneWay_iff_exists_wordSignature`, `exists_oneTimeSignature_iff_exists_wordSignature`).
+Checks concrete schedule identities (`rompelKeyLen_le`, `shoupComposeKeyLen_le`, `1`-bit and
+`2`-bit shrinkage parameters), standalone Shoup composition identities
+(`shoupStepInput_shoupPackMasks`, `uniformList_map_shoupPackMasks`,
+`targetCollisionResistantOn_shoupCompose`), unconditional
+pigeonhole step-collision extraction for `rompelCandidateEval`
+(`exists_rompelCascadeInput_collision`), plain `IsPPT` certification and concrete loss bounds for
+`rompelCompressionInverter` and `rompelCompression`, unrestricted digest widths for `rompelHash`,
+behavioral separation between `WordSignatureScheme.EUFCMA` and `SignatureScheme.EUFCMA`
+(`leakNonNScheme`), concrete multi-length verification for `TCRSignature.wordScheme` and adaptive
+multi-query replay for `TCRSignature.replayCfg` / `TCRSignature.queryOf`, and the full signature
+sufficiency and equivalence endpoints in `CslibFrontier.Crypto.Computational.Rompel`
+(`OneWay.exists_indexedEUFCMA_two`, `OneWay.exists_counterEUFCMA_two`, `OneWay.exists_eufCMA`,
+`OneWay.exists_wordEUFCMA`, `exists_oneWay_iff_exists_signature`,
+`exists_oneTimeSignature_iff_exists_signature`, `exists_oneWay_iff_exists_wordSignature`,
+`exists_oneTimeSignature_iff_exists_wordSignature`).
 -/
 
 namespace CslibFrontierTests.Crypto.Rompel
@@ -33,24 +38,43 @@ open _root_.Turing _root_.Turing.MultiTapeMachine _root_.Turing.MultiTapePTM
   _root_.Turing.MultiTapeTM
 open scoped NNReal
 
-/-! ### 1. Schedule, block-width, and key-width checks -/
+/-! ### 1. Schedule, block-width, Shoup `O(|y| log t)` key-width, and standalone checks -/
 
 example (G : ShrinkingCollisionGrid) (n : ℕ) :
     1 ≤ rompelCascadeSteps G n ∧
-      G.outLen n + rompelCascadeSteps G n = 2 * rompelBlockLen G n ∧
-      n ≤ rompelBlockLen G n :=
-  ⟨rompelCascadeSteps_pos G n, outLen_add_rompelCascadeSteps G n, le_rompelBlockLen G n⟩
+      2 * rompelBlockLen G n ≤ G.outLen n + rompelCascadeSteps G n * G.shrinkLen n ∧
+      n ≤ rompelBlockLen G n ∧
+      rompelKeyLen G n ≤ (Nat.log 2 (rompelCascadeSteps G n) + 2) * G.inLen n ∧
+      (rompelCompression G).keyLen n ≤ (Nat.log 2 (rompelCascadeSteps G n) + 2) * G.inLen n :=
+  ⟨rompelCascadeSteps_pos G n, two_mul_rompelBlockLen_le G n, le_rompelBlockLen G n,
+    rompelKeyLen_le G n, G.rompelCompression_keyLen_le n⟩
 
-/-- Concrete parameter check when `G.gridCount n = 2` and `G.outLen n = 3` (`G.inLen n = 4`):
-each candidate folds `3 * 3 = 9` shifted `4 → 3` steps, compressing `12` bits to `3` bits, and
-concatenating both candidates yields a `12 → 6` `KeyedCompressionFamily` with `36`-bit key. -/
+/-- Concrete parameter check when `G.gridCount n = 2`, `G.outLen n = 3`, and `G.shrinkLen n = 1`
+(`G.inLen n = 4`): `9` Shoup steps need `Nat.log 2 9 + 1 = 4` `3`-bit masks, so `rompelKeyLen G n =
+4 + 12 = 16 ≤ 20`. -/
 theorem rompel_schedule_two_three (G : ShrinkingCollisionGrid) {n : ℕ}
-    (hk : G.gridCount n = 2) (hout : G.outLen n = 3) :
-    rompelCascadeSteps G n = 9 ∧ rompelBlockLen G n = 6 ∧ rompelKeyLen G n = 36 := by
+    (hk : G.gridCount n = 2) (hout : G.outLen n = 3) (hs : G.shrinkLen n = 1) :
+    rompelCascadeSteps G n = 9 ∧ rompelBlockLen G n = 6 ∧ rompelKeyLen G n = 16 ∧
+      rompelKeyLen G n ≤ (Nat.log 2 (rompelCascadeSteps G n) + 2) * G.inLen n := by
   have hin : G.inLen n = 4 := by
-    have h1 := G.outLen_add_one n
+    have h1 := G.outLen_add_shrink n
     omega
-  simp only [rompelCascadeSteps, rompelBlockLen, rompelKeyLen, hk, hout, hin]
+  simp only [rompelCascadeSteps, rompelBlockLen, rompelKeyLen, shoupComposeKeyLen, shoupMasksLen,
+    shoupMaskCount, hk, hout, hs, hin]
+  decide
+
+/-- Concrete multi-bit shrinkage check when `G.gridCount n = 2`, `G.outLen n = 3`, and
+`G.shrinkLen n = 2` (`G.inLen n = 5`): `5` Shoup steps need `Nat.log 2 5 + 1 = 3` `3`-bit masks,
+giving `rompelKeyLen G n = 5 + 9 = 14 ≤ 20`. -/
+theorem rompel_schedule_two_three_two (G : ShrinkingCollisionGrid) {n : ℕ}
+    (hk : G.gridCount n = 2) (hout : G.outLen n = 3) (hs : G.shrinkLen n = 2) :
+    rompelCascadeSteps G n = 5 ∧ rompelBlockLen G n = 6 ∧ rompelKeyLen G n = 14 ∧
+      rompelKeyLen G n ≤ (Nat.log 2 (rompelCascadeSteps G n) + 2) * G.inLen n := by
+  have hin : G.inLen n = 5 := by
+    have h1 := G.outLen_add_shrink n
+    omega
+  simp only [rompelCascadeSteps, rompelBlockLen, rompelKeyLen, shoupComposeKeyLen, shoupMasksLen,
+    shoupMaskCount, hk, hout, hs, hin]
   decide
 
 example (G : ShrinkingCollisionGrid) (n : ℕ) (K msg : List Bool)
@@ -58,30 +82,123 @@ example (G : ShrinkingCollisionGrid) (n : ℕ) (K msg : List Bool)
     ((rompelHash G).eval n K msg).length = rompelBlockLen G n :=
   (rompelHash G).length_eq n K msg hK
 
+example :
+    shoupComposeKeyLen (fun _ => 5) (fun _ => 3) (fun _ => 5) 0 = 14 ∧
+      shoupComposeKeyLen (fun _ => 5) (fun _ => 3) (fun _ => 5) 0 ≤ (Nat.log 2 5 + 2) * 5 :=
+  ⟨rfl, shoupComposeKeyLen_le (by decide : 3 ≤ 5)⟩
+
+/-- Concrete and general check of `shoupStepInput_shoupPackMasks` at `(b = 2, s = 1, t = 5,
+iStar = 4)` on non-trivial `x` and `T`: packing restores the template mask row
+`BitString.listRow 2 (padicValNat 2 4) T ++ shoupChunk 2 1 4 x` directly at step `4`. -/
+example :
+    let step : List Bool → List Bool := fun w => w.take 2
+    let x := [true, false, true, true, false, false, true]
+    let T := [true, false, false, true, true, true]
+    let masks := shoupPackMasks 2 1 5 4 step x T
+    shoupStepInput 2 1 masks x 4 (shoupState 2 1 step masks x 3) =
+      BitString.listRow 2 (padicValNat 2 4) T ++ shoupChunk 2 1 4 x := by
+  refine shoupStepInput_shoupPackMasks (fun w => w.take 2) (fun w hw => by simp [hw])
+    (by decide) (by decide) _ _
+
+/-- Finite-domain bijection check of `shoupPackMasks` at `(b = 2, s = 1, t = 2,
+iStar = 2)` (`shoupMasksLen 2 2 = 4`): `shoupPackMasks` induces a bijection on `BitString 4`, and
+`uniformList_map_shoupPackMasks` preserves the exact uniform mass `(1 / 16)` at any mask word. -/
+example :
+    let step : List Bool → List Bool :=
+      fun w => [w.headD false != w.getD 2 false, w.getD 1 false]
+    let x := [true, false, true, true]
+    Function.Bijective
+        (fun b : BitString 4 => BitString.ofList 4 (shoupPackMasks 2 1 2 2 step x (List.ofFn b))) ∧
+      ((BitString.uniformList (shoupMasksLen 2 2)).map (shoupPackMasks 2 1 2 2 step x))
+          [true, false, true, false] =
+        (BitString.uniformList 4) [true, false, true, false] := by
+  intro step x
+  have hunif :
+      (BitString.uniformList (shoupMasksLen 2 2)).map (shoupPackMasks 2 1 2 2 step x) =
+        BitString.uniformList 4 :=
+    uniformList_map_shoupPackMasks 2 1 2 2 _ (fun _ _ => rfl) (by decide) (by decide) _
+  have hmap :
+      (PMF.uniformOfFintype (BitString 4)).map
+          (fun b => BitString.ofList 4 (shoupPackMasks 2 1 2 2 step x (List.ofFn b))) =
+        PMF.uniformOfFintype (BitString 4) := by
+    have h4 : shoupMasksLen 2 2 = 4 := rfl
+    conv_rhs => rw [← BitString.uniformList_ofList 4, ← hunif, h4]
+    simp only [BitString.uniformList, PMF.map_comp, Function.comp_def]
+  have hsurj :
+      Function.Surjective
+        (fun b : BitString 4 =>
+          BitString.ofList 4 (shoupPackMasks 2 1 2 2 step x (List.ofFn b))) := by
+    intro y
+    have hy : y ∈ ((PMF.uniformOfFintype (BitString 4)).map
+        (fun b => BitString.ofList 4 (shoupPackMasks 2 1 2 2 step x (List.ofFn b)))).support := by
+      rw [hmap]
+      exact PMF.mem_support_uniformOfFintype y
+    obtain ⟨b, _, hb⟩ := (PMF.mem_support_map_iff _ _ _).mp hy
+    exact ⟨b, hb⟩
+  exact ⟨Finite.surjective_iff_bijective.mp hsurj, congrFun (congrArg DFunLike.coe hunif) _⟩
+
+/-- Concrete instantiation of `targetCollisionResistantOn_shoupCompose`: stretching the halving
+family `rompelCompression G` (`2 * B` bits → `B` bits, where `1 ≤ B` for every `n`) across
+`n + 3` Shoup cascade steps yields target collision resistance on `(n + 4) * B`-bit inputs under
+compact `rompelKeyLen G n + (Nat.log 2 (n + 3) + 1) * B`-bit keys. -/
+example (G : ShrinkingCollisionGrid) :
+    TargetCollisionResistantOn
+      (shoupComposeKeyLen (rompelKeyLen G) (rompelBlockLen G) (fun n => n + 3))
+      (shoupComposeEval (rompelKeyLen G) (rompelBlockLen G) (rompelBlockLen G)
+        (fun n => n + 3) (rompelCompressionEval G))
+      (fun n x => x.length == (n + 4) * rompelBlockLen G n) := by
+  have hb_pos : ∀ n, 1 ≤ rompelBlockLen G n := fun n => by
+    have hk := G.gridCount_pos n
+    have ho := G.le_outLen n
+    exact Nat.mul_pos (by omega) (by omega)
+  have hvalid :
+      (fun (m : ℕ) (w : List Bool) => w.length == rompelBlockLen G m + rompelBlockLen G m) =
+        (rompelCompression G).validInput := by
+    funext m w
+    simp [KeyedCompressionFamily.validInput, rompelCompression, Nat.two_mul]
+  have hTCR : TargetCollisionResistantOn (rompelKeyLen G) (rompelCompressionEval G)
+      (fun m w => w.length == rompelBlockLen G m + rompelBlockLen G m) :=
+    hvalid ▸ G.targetCollisionResistant_rompelCompression
+  exact targetCollisionResistantOn_shoupCompose
+    (computableInPolyTime_rompelKeyLen G)
+    (computableInPolyTime_rompelBlockLen G)
+    (computableInPolyTime_rompelBlockLen G)
+    (ComputableInPolyTime.id'.unary_add' (.const 3))
+    (computableInPolyTime_rompelCompressionEval G)
+    hb_pos
+    (fun n => by
+      simpa only [one_mul] using Nat.mul_le_mul_right (rompelBlockLen G n) (by omega : 1 ≤ n + 4))
+    (fun n => by ring_nf; exact le_rfl)
+    (fun n _ _ _ _ => length_rompelCompressionEval G n _ _)
+    hTCR
+
 /-! ### 2. Unconditional pigeonhole non-vacuity of `exists_rompelCascadeInput_collision` -/
 
 /-- For every `ShrinkingCollisionGrid` `G`, security parameter `n`, candidate `q`, and key `K`,
 strict compression `G.outLen n < 2 * rompelBlockLen G n` guarantees distinct
 `2 * rompelBlockLen G n`-bit inputs `x₀ ≠ x₁` colliding under `rompelCandidateEval G n q K`, from
 which `exists_rompelCascadeInput_collision` extracts an in-range step collision
-`i < rompelCascadeSteps G n` under `rompelShiftedStep`. -/
+`1 ≤ i ≤ rompelCascadeSteps G n` under `rompelShiftedStep`. -/
 theorem exists_rompelCandidateEval_step_collision (G : ShrinkingCollisionGrid)
     (n q : ℕ) (K : List Bool) :
     ∃ (x₀ x₁ : List Bool) (i : ℕ),
       x₀.length = 2 * rompelBlockLen G n ∧
       x₁.length = 2 * rompelBlockLen G n ∧
       x₀ ≠ x₁ ∧
-      i < rompelCascadeSteps G n ∧
+      1 ≤ i ∧ i ≤ rompelCascadeSteps G n ∧
       rompelCascadeInput G n q i K x₀ ≠ rompelCascadeInput G n q i K x₁ ∧
-      rompelShiftedStep G n q (BitString.listRow (G.inLen n) i K)
+      rompelShiftedStep G n q (BitString.listRow (G.inLen n) 0 K)
           (rompelCascadeInput G n q i K x₀) =
-        rompelShiftedStep G n q (BitString.listRow (G.inLen n) i K)
+        rompelShiftedStep G n q (BitString.listRow (G.inLen n) 0 K)
           (rompelCascadeInput G n q i K x₁) := by
   let M := 2 * rompelBlockLen G n
   let L := G.outLen n
   have hlt : L < M := by
-    have hpos := rompelCascadeSteps_pos G n
-    have hsum := outLen_add_rompelCascadeSteps G n
+    have hk := G.gridCount_pos n
+    have hout := G.le_outLen n
+    dsimp only [L, M, rompelBlockLen]
+    have hle : G.outLen n ≤ G.gridCount n * G.outLen n := by
+      simpa only [one_mul] using Nat.mul_le_mul_right (G.outLen n) hk
     omega
   let evalFin : BitString M → BitString L :=
     fun b => BitString.ofList L (rompelCandidateEval G n q K (List.ofFn b))
@@ -94,12 +211,11 @@ theorem exists_rompelCandidateEval_step_collision (G : ShrinkingCollisionGrid)
   have hx₀ : x₀.length = M := List.length_ofFn
   have hx₁ : x₁.length = M := List.length_ofFn
   have hne : x₀ ≠ x₁ := fun h => hb_ne (List.ofFn_injective h)
-  have hcol : rompelCandidateEval G n q K x₀ = rompelCandidateEval G n q K x₁ := by
-    rw [← BitString.ofFn_ofList (length_rompelCandidateEval G n q K x₀),
-      ← BitString.ofFn_ofList (length_rompelCandidateEval G n q K x₁)]
-    exact congrArg List.ofFn hmap
-  obtain ⟨i, hi, hw_ne, hw_col⟩ := exists_rompelCascadeInput_collision G hx₀ hx₁ hne hcol
-  exact ⟨x₀, x₁, i, hx₀, hx₁, hne, hi, hw_ne, hw_col⟩
+  have hcol := BitString.ofList_injOn _ (length_rompelCandidateEval G n q K x₀)
+    (length_rompelCandidateEval G n q K x₁) hmap
+  obtain ⟨i, hi_pos, hi_le, hw_ne, hw_col⟩ :=
+    exists_rompelCascadeInput_collision G hx₀ hx₁ hne hcol
+  exact ⟨x₀, x₁, i, hx₀, hx₁, hne, hi_pos, hi_le, hw_ne, hw_col⟩
 
 /-! ### 3. Concrete strict-PPT adversary and `rompelCompressionInverter` checks -/
 
@@ -116,7 +232,7 @@ theorem isPPT_zeroFlipFinder (G : ShrinkingCollisionGrid) : (zeroFlipFinder G).I
     exact (((ComputableInPolyTime.bitsReplicate false).comp hlen).prod
       (ComputableInPolyTime.const [])).isPPTOn
   find := by
-    have hp := ComputableInPolyTime.fst encUnary (encPair encBits encBits)
+    have hp := ComputableInPolyTime.fst encUnary (encProd encBits encBits)
     have hlen := ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const 2)
       ((computableInPolyTime_rompelBlockLen G).comp hp)
     exact (ComputableInPolyTime.bitsAppend (ComputableInPolyTime.const [true])
@@ -184,29 +300,29 @@ theorem not_exists_eufCMA_of_forall_not_oneWay (hno : ∀ f, ¬ OneWay f)
 /-- Wrap any `SignatureScheme` `S` into a `WordSignatureScheme` that tags `n` into `pk`, delegates
 `n`-bit verification to `S.verify`, and accepts every signature on messages of length `≠ n`. -/
 noncomputable def leakNonNScheme (S : SignatureScheme) : WordSignatureScheme where
-  keyGen n := (fun keys => (encPair encUnary encBits (n, keys.1), keys.2)) <$> S.keyGen n
+  keyGen n := (fun keys => (encProd encUnary encBits (n, keys.1), keys.2)) <$> S.keyGen n
   sign := S.sign
   verify pk msg sig :=
     let parsed := TCRSignature.keyDecoder.decode pk
     if msg.length == parsed.1 then S.verify parsed.2 msg sig else true
   keyGen_ppt := by
     let KIn := ℕ × (List Bool × List Bool)
-    let encKIn : KIn ↪ List Bool := encPair encUnary (encPair encBits encBits)
+    let encKIn : KIn ↪ List Bool := encProd encUnary (encProd encBits encBits)
     have hpost : ComputableInPolyTime
-        (fun q : KIn => (encPair encUnary encBits (q.1, q.2.1), q.2.2))
-        encKIn (encPair encBits encBits) := by
-      have henc : ComputableInPolyTime (encPair encUnary encBits)
-          (encPair encUnary encBits) encBits := .of_eq fun _ => rfl
-      have hqN := ComputableInPolyTime.fst encUnary (encPair encBits encBits)
-      have hqKeys := ComputableInPolyTime.snd encUnary (encPair encBits encBits)
+        (fun q : KIn => (encProd encUnary encBits (q.1, q.2.1), q.2.2))
+        encKIn (encProd encBits encBits) := by
+      have henc : ComputableInPolyTime (encProd encUnary encBits)
+          (encProd encUnary encBits) encBits := .of_eq fun _ => rfl
+      have hqN := ComputableInPolyTime.fst encUnary (encProd encBits encBits)
+      have hqKeys := ComputableInPolyTime.snd encUnary (encProd encBits encBits)
       have hfst := (hqN.prod hqKeys.fst').trans henc
       exact (hfst.prod hqKeys.snd').of_enc_eq fun _ => rfl
     exact S.keyGen_ppt.map_with (f := fun n (keys : List Bool × List Bool) =>
-      (encPair encUnary encBits (n, keys.1), keys.2)) hpost
+      (encProd encUnary encBits (n, keys.1), keys.2)) hpost
   sign_ppt := S.sign_ppt
   verify_polyTime := by
     let VIn := List Bool × List Bool × List Bool
-    let encVIn : VIn ↪ List Bool := encPair encBits (encPair encBits encBits)
+    let encVIn : VIn ↪ List Bool := encProd encBits (encProd encBits encBits)
     have hpk : ComputableInPolyTime (fun q : VIn => q.1) encVIn encBits :=
       ComputableInPolyTime.fst _ _
     have hmsg : ComputableInPolyTime (fun q : VIn => q.2.1) encVIn encBits :=
@@ -215,7 +331,7 @@ noncomputable def leakNonNScheme (S : SignatureScheme) : WordSignatureScheme whe
       (ComputableInPolyTime.snd _ _).snd'
     have hparsed := hpk.trans TCRSignature.keyDecoder.computableInPolyTime
     have hmsgLen := ComputableInPolyTime.length_bits.comp hmsg
-    have hcond := ComputableInPolyTime.unary_beq' hmsgLen hparsed.fst'
+    have hcond := ComputableInPolyTime.unary_beq hmsgLen hparsed.fst'
     have hyes := S.verify_polyTime.comp (hparsed.snd'.prod (hmsg.prod hsig))
     have hno : ComputableInPolyTime (fun _ : VIn => true) encVIn encBool := .const true
     exact (hcond.ite hyes hno).of_enc_eq fun _ => rfl
@@ -235,7 +351,7 @@ signature `[]`. -/
 def longMsgForger : Forger :=
   fun n _ => pure (List.replicate (n + 1) false, [])
 
-theorem isOraclePPT_longMsgForger : IsOraclePPT (encPair encBits encBits) longMsgForger := by
+theorem isOraclePPT_longMsgForger : IsOraclePPT (encProd encBits encBits) longMsgForger := by
   apply IsOraclePPTOn.isOraclePPT
   have hn1 := (ComputableInPolyTime.fst encUnary encBits).unary_add' (.const 1)
   have hmsg := hn1.trans (ComputableInPolyTime.bitsReplicate false)
@@ -284,14 +400,14 @@ theorem eufCMA_toSignatureScheme_leakNonNScheme {S : SignatureScheme} (hS : S.EU
     (leakNonNScheme S).toSignatureScheme.EUFCMA := by
   apply SignatureScheme.EUFCMA.of_negligible
   intro adversary hadversary
-  let wrapped : Forger := fun n pk => adversary n (encPair encUnary encBits (n, pk))
-  have hwrapped : IsOraclePPT (encPair encBits encBits) wrapped := by
+  let wrapped : Forger := fun n pk => adversary n (encProd encUnary encBits (n, pk))
+  have hwrapped : IsOraclePPT (encProd encBits encBits) wrapped := by
     apply IsOraclePPTOn.isOraclePPT
-    have henc : ComputableInPolyTime (encPair encUnary encBits)
-        (encPair encUnary encBits) encBits := .of_eq fun _ => rfl
+    have henc : ComputableInPolyTime (encProd encUnary encBits)
+        (encProd encUnary encBits) encBits := .of_eq fun _ => rfl
     have hprep : ComputableInPolyTime
-        (fun p : ℕ × List Bool => (p.1, encPair encUnary encBits (p.1, p.2)))
-        (encPair encUnary encBits) (encPair encUnary encBits) :=
+        (fun p : ℕ × List Bool => (p.1, encProd encUnary encBits (p.1, p.2)))
+        (encProd encUnary encBits) (encProd encUnary encBits) :=
       (ComputableInPolyTime.fst _ _).prod henc
     exact hadversary.on.preprocess hprep
   have heq : ∀ n,
@@ -328,14 +444,14 @@ noncomputable def testFixedSig : SignatureScheme where
       (ComputableInPolyTime.bitsReplicate false)).of_enc_eq fun _ => rfl).isPPTOn
   sign_ppt := (ComputableInPolyTime.snd encBits encBits).isPPTOn
   verify_polyTime := by
-    let encRest := encPair encBits encBits
+    let encRest := encProd encBits encBits
     have hpkLen :=
       (ComputableInPolyTime.fst encBits encRest).trans ComputableInPolyTime.length_bits
     have hrest := ComputableInPolyTime.snd encBits encRest
     have hmsgLen := hrest.fst'.trans ComputableInPolyTime.length_bits
     have hsigLen := hrest.snd'.trans ComputableInPolyTime.length_bits
-    exact ((ComputableInPolyTime.unary_beq' hpkLen hmsgLen).bool_and'
-      (ComputableInPolyTime.unary_beq' hsigLen hmsgLen)).of_enc_eq fun _ => rfl
+    exact ((ComputableInPolyTime.unary_beq hpkLen hmsgLen).bool_and'
+      (ComputableInPolyTime.unary_beq hsigLen hmsgLen)).of_enc_eq fun _ => rfl
   verify_sign n keys hkeys msg hmsg sig hsig := by
     simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hkeys hsig
     subst hkeys
@@ -343,12 +459,12 @@ noncomputable def testFixedSig : SignatureScheme where
     simp [hmsg]
 
 def sampleWordPk : List Bool :=
-  encPair encUnary encBits
+  encProd encUnary encBits
     (2, List.replicate (TCRSignature.otsParam zeroKeyedHashFamily 2) false)
 
 def sampleWordSig : List Bool :=
   let m := TCRSignature.otsMsg zeroKeyedHashFamily 2 [true, false] [false, false, false]
-  encPair encBits encBits ([true, false], m)
+  encProd encBits encBits ([true, false], m)
 
 -- `TCRSignature.wordScheme` verifies 0-bit, 1-bit, and 5-bit messages at `n = 2`, and rejects
 -- malformed hash-key lengths:
@@ -360,7 +476,7 @@ example :
     (TCRSignature.wordScheme testFixedSig zeroKeyedHashFamily).verify sampleWordPk
       [true, false, true, true, false] sampleWordSig = true ∧
     (TCRSignature.wordScheme testFixedSig zeroKeyedHashFamily).verify sampleWordPk [true]
-      (encPair encBits encBits
+      (encProd encBits encBits
         ([true],
           TCRSignature.otsMsg zeroKeyedHashFamily 2 [true, false] [false, false, false])) =
       false := by
@@ -392,9 +508,9 @@ def adaptiveTwoQueryMachine : MultiTapePTM 0 Bool AdaptiveQueryState Unit where
 
 -- Step-by-step adaptive multi-query check:
 -- 1. After step 0, `queryOf` extracts the first query `some [true]`.
--- 2. When step 1 replies with `(k₁ = [], ots₁ = [])` (`encPair` starts with `false`), step 3's
+-- 2. When step 1 replies with `(k₁ = [], ots₁ = [])` (`encProd` starts with `false`), step 3's
 --    `queryOf` extracts `some [false]`.
--- 3. When step 1 replies with `(k₁ = [true], ots₁ = [])` (`encPair` starts with `true`), step 3's
+-- 3. When step 1 replies with `(k₁ = [true], ots₁ = [])` (`encProd` starts with `true`), step 3's
 --    `queryOf` extracts `some [true]`.
 example :
     TCRSignature.queryOf adaptiveTwoQueryMachine

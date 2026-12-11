@@ -18,7 +18,10 @@ The last-variable equivalence represents a multivariate polynomial as a
 univariate polynomial with multivariate coefficients in the prefix variables.
 Evaluating the univariate variable specializes the last coordinate. Degree in
 the last variable becomes univariate degree, and prefix-degree bounds become
-bounds on every coefficient.
+bounds on every coefficient. The underlying option equivalence also gives a
+total-degree bound when the outer variable is joined to the coefficient variables.
+Evaluation in another coefficient semiring agrees with evaluating the coefficients
+and then the outer variable.
 
 ## Main definitions
 
@@ -39,6 +42,45 @@ namespace MvPolynomial
 open Finset
 
 variable {R : Type*} {m : ℕ} [CommSemiring R]
+
+/-- Bound the total degree after bringing the univariate variable into the index type.
+The degree of each coefficient contributes together with its own outer exponent. -/
+theorem totalDegree_optionEquivLeft_symm_le {κ : Type*}
+    (p : Polynomial (MvPolynomial κ R)) {D : ℕ}
+    (h : ∀ k ∈ p.support, (p.coeff k).totalDegree + k ≤ D) :
+    ((optionEquivLeft R κ).symm p).totalDegree ≤ D := by
+  rw [totalDegree, Finset.sup_le_iff]
+  intro m hm
+  have hcoeff := optionEquivLeft_coeff_some_coeff_none R κ m ((optionEquivLeft R κ).symm p)
+  rw [AlgEquiv.apply_symm_apply] at hcoeff
+  have hm' : m.some ∈ (p.coeff (m none)).support := by
+    apply mem_support_iff.mpr
+    rw [hcoeff]
+    exact mem_support_iff.mp hm
+  have hk : m none ∈ p.support := Polynomial.mem_support_iff.mpr fun hz => by
+    rw [hz, support_zero] at hm'
+    exact Finset.notMem_empty _ hm'
+  rw [Finsupp.sum_option_index _ (fun _ a => a) (fun _ => rfl) (fun _ _ _ => rfl), add_comm]
+  exact (Nat.add_le_add_right (le_totalDegree hm') _).trans (h _ hk)
+
+/-- Evaluate the outer variable at the value assigned to `none`, while evaluating
+the coefficients at the values assigned to the remaining variables. -/
+theorem eval₂_optionEquivLeft_symm {κ T : Type*} [CommSemiring T]
+    (φ : R →+* T) (y : T) (x : κ → T) (p : Polynomial (MvPolynomial κ R)) :
+    eval₂ φ (fun i : Option κ => i.elim y x) ((optionEquivLeft R κ).symm p) =
+      p.eval₂ (eval₂Hom φ x) y := by
+  have h : (Polynomial.eval₂RingHom (eval₂Hom φ x) y).comp (optionEquivLeft R κ).toRingHom =
+      eval₂Hom φ (fun i : Option κ => i.elim y x) := by
+    apply ringHom_ext
+    · intro r
+      simp
+    · intro i
+      cases i <;> simp
+  have heval := RingHom.congr_fun h ((optionEquivLeft R κ).symm p)
+  change ((optionEquivLeft R κ) ((optionEquivLeft R κ).symm p)).eval₂ (eval₂Hom φ x) y =
+    eval₂ φ (fun i : Option κ => i.elim y x) ((optionEquivLeft R κ).symm p) at heval
+  rw [AlgEquiv.apply_symm_apply] at heval
+  exact heval.symm
 
 /-- Isolate the last variable of a multivariate polynomial. -/
 noncomputable def lastVariableEquiv (R : Type*) [CommSemiring R] (m : ℕ) :
@@ -119,6 +161,45 @@ theorem natDegree_lastVariableEquiv (p : MvPolynomial (Fin (m + 1)) R) :
 theorem natDegree_evalPrefix_le (u : Fin m → R) (p : MvPolynomial (Fin (m + 1)) R) :
     (evalPrefix u p).natDegree ≤ p.degreeOf (Fin.last m) :=
   Polynomial.natDegree_map_le.trans_eq (natDegree_lastVariableEquiv p)
+
+/-- Evaluate all variables except the selected one, retaining it as a univariate variable. -/
+noncomputable def evalCoordinate (u : Fin (m + 1) → R) (i : Fin (m + 1))
+    (p : MvPolynomial (Fin (m + 1)) R) : Polynomial R :=
+  let e := Equiv.swap i (Fin.last m)
+  evalPrefix (Fin.init (u ∘ e)) (rename e p)
+
+/-- Evaluating the coordinate restriction is the same as updating that coordinate. -/
+theorem eval_evalCoordinate (u : Fin (m + 1) → R) (i : Fin (m + 1))
+    (p : MvPolynomial (Fin (m + 1)) R) (t : R) :
+    (evalCoordinate u i p).eval t = eval (Function.update u i t) p := by
+  let e := Equiv.swap i (Fin.last m)
+  have he : e i = Fin.last m := Equiv.swap_apply_left _ _
+  have hsnoc : Fin.snoc (Fin.init (u ∘ e)) t = Function.update (u ∘ e) (Fin.last m) t := by
+    funext j
+    refine Fin.lastCases ?_ (fun j => ?_) j
+    · simp
+    · simp [Fin.castSucc_ne_last, Fin.init]
+  change (evalPrefix (Fin.init (u ∘ e)) (rename e p)).eval t = _
+  rw [eval_evalPrefix, eval_specializeLast, hsnoc, eval_rename]
+  apply congrArg (fun w => eval w p)
+  funext j
+  by_cases h : j = i
+  · subst j
+    simp only [Function.comp_apply, he, Function.update_self]
+  · have hj : e j ≠ Fin.last m := fun h' => h (e.injective (h'.trans he.symm))
+    rw [Function.comp_apply, Function.update_of_ne hj, Function.update_of_ne h]
+    change u (e (e j)) = u j
+    simp [e]
+
+/-- Evaluating the other variables cannot increase the degree of the retained variable. -/
+theorem natDegree_evalCoordinate_le (u : Fin (m + 1) → R) (i : Fin (m + 1))
+    (p : MvPolynomial (Fin (m + 1)) R) :
+    (evalCoordinate u i p).natDegree ≤ p.degreeOf i := by
+  let e := Equiv.swap i (Fin.last m)
+  have he : e i = Fin.last m := Equiv.swap_apply_left _ _
+  change (evalPrefix (Fin.init (u ∘ e)) (rename e p)).natDegree ≤ _
+  refine (natDegree_evalPrefix_le _ _).trans_eq ?_
+  rw [← he, degreeOf_rename_of_injective e.injective]
 
 /-- A prefix variable has degree at most `d` exactly when it has that bound in each
 coefficient of the polynomial in the last variable. -/

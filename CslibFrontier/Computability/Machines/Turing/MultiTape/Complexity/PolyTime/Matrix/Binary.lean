@@ -10,9 +10,8 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import CslibFrontier.Foundations.Data.Matrix.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial-time access to binary matrix words
@@ -25,6 +24,8 @@ unary value is required.
 
 * `Turing.MultiTapeTM.ComputableInPolyTime.matrixBinaryEntry`: uniform entry access with
   computed dimensions, indices and input word.
+* `Turing.MultiTapeTM.ComputableInPolyTime.matrixBinaryRowDot`: row-by-row modular-ready raw
+  dot product across two binary-encoded matrices.
 -/
 
 public section
@@ -45,5 +46,27 @@ theorem matrixBinaryEntry {α : Type} {input : α ↪ List Bool}
       (fun a => Cslib.Matrix.binaryEntry (cols a) (width a) (word a) (row a) (col a))
       input encNat :=
   bitsToNat.comp (bitsRowWithInput hwidth (by fun_prop) hword)
+
+/-- Compute the raw natural dot product across `count a` columns between row `rowA a` starting
+at `colOffsetA a` in one binary-encoded matrix and row `rowB a` in another. -/
+@[fun_prop]
+theorem matrixBinaryRowDot {α : Type} {input : α ↪ List Bool}
+    {colsA colsB width rowA colOffsetA rowB count : α → ℕ}
+    {wordA wordB : α → List Bool}
+    (hcolsA : ComputableInPolyTime colsA input encUnary)
+    (hcolsB : ComputableInPolyTime colsB input encUnary)
+    (hwidth : ComputableInPolyTime width input encUnary)
+    (hwordA : ComputableInPolyTime wordA input encBits)
+    (hwordB : ComputableInPolyTime wordB input encBits)
+    (hrowA : ComputableInPolyTime rowA input encUnary)
+    (hcolOffsetA : ComputableInPolyTime colOffsetA input encUnary)
+    (hrowB : ComputableInPolyTime rowB input encUnary)
+    (hcount : ComputableInPolyTime count input encUnary) :
+    ComputableInPolyTime
+      (fun a => ((List.range (count a)).map fun j =>
+        Cslib.Matrix.binaryEntry (colsA a) (width a) (wordA a) (rowA a) (j + colOffsetA a) *
+          Cslib.Matrix.binaryEntry (colsB a) (width a) (wordB a) (rowB a) j).sum)
+      input encNat := by
+  polytime
 
 end Turing.MultiTapeTM.ComputableInPolyTime

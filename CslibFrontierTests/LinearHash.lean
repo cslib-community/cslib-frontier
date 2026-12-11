@@ -5,15 +5,13 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Computability.Probabilistic.AffineHash
+import CslibFrontier.Probability.BitString.AffineHash.Overlap
 import CslibFrontier.Probability.BitString.LinearHash.Collisions
 import CslibFrontier.Tactic.PPT
 
 /-! Matrix and affine hashing through ordinary functional programs and public-output tests. -/
 
 namespace CslibFrontierTests.LinearHash
-
--- Keep certificate search at the function-level API, without expanding machine witnesses.
-attribute [local irreducible] Turing.MultiTapeTM.ComputableInPolyTime
 
 open Cslib Cslib.BitString Cslib.BitString.LinearHash Cslib.Probability
 open Cslib.Probability.PMF Turing.MultiTapeTM
@@ -39,25 +37,25 @@ example : ProbComp.eval (extract 1 [true]) =
 -- The hash count and both words can be computed from an alternatively encoded caller.
 example : ComputableInPolyTime
     (fun p : List Bool × ℕ => wordHash (p.2 + 1) (p.1 ++ [true]) p.1)
-    (encPair (encList encBool) encUnary) encBits := by fun_prop
+    (encProd (encList encBool) encUnary) encBits := by fun_prop
 
 -- A nested second projection uses the same conversion rule, independent of hashing.
 example : ComputableInPolyTime
     (fun p : ℕ × (Bool × List Bool) => p.2.2)
-    (encPair encUnary (encPair encBool (encList encBool))) encBits := by fun_prop
+    (encProd encUnary (encProd encBool (encList encBool))) encBits := by fun_prop
 
 -- Encoding conversion also works in the other direction when its certificate is available.
 example : ComputableInPolyTime (fun p : ℕ × List Bool => p.2)
-    (encPair encUnary encBits) (encList encBool) := by fun_prop
+    (encProd encUnary encBits) (encList encBool) := by fun_prop
 
-example : IsPPTOn (encPair encBits encUnary) encBits
+example : IsPPTOn (encProd encBits encUnary) encBits
     (fun p : List Bool × ℕ => extract (p.2 + 1) (p.1 ++ [false])) := by ppt
 
-example : IsPPTOn (encPair (encList encBool) encUnary) encBits
+example : IsPPTOn (encProd (encList encBool) encUnary) encBits
     (fun p : List Bool × ℕ => extract (p.2 + 1) (p.1 ++ [false])) := by ppt
 
 -- The same sampler written with explicit binds certifies without a syntax-specific rule.
-example : IsPPTOn (encPair (encList encBool) encUnary) encBits
+example : IsPPTOn (encProd (encList encBool) encUnary) encBits
     (fun p : List Bool × ℕ =>
       sampleList ((p.2 + 1) * (p.1 ++ [false]).length) >>= fun seed =>
         pure (seed ++ wordHash (p.2 + 1) seed (p.1 ++ [false]))) := by ppt
@@ -101,6 +99,10 @@ example : ¬ ∃ rows : Fin 0 → BitString 1,
 
 /-! ### Word-level affine seeds, affine hashes, and zero tests -/
 
+-- Two disjoint singleton fibers can both hit zero under one affine hash. At width one,
+-- among the four affine seeds only the constant-zero map hits both fibers.
+example : (commonHashHits 1 {![false]} {![true]}).card = 1 := by decide
+
 -- Identity matrix with shift `(1, 1)` sends `(1, 1)` to `(0, 0)` and `(1, 0)` to `(0, 1)`.
 example :
     wordAffineHash 2 [true, false, false, true, true, true] [true, true] = [false, false] ∧
@@ -133,13 +135,13 @@ example :
 -- and `ppt` certifies uniform seed sampling followed by `hashZero`.
 example : ComputableInPolyTime
     (fun p : List Bool × ℕ => wordAffineHash (p.2 + 1) (p.1 ++ [true]) p.1)
-    (encPair (encList encBool) encUnary) encBits := by fun_prop
+    (encProd (encList encBool) encUnary) encBits := by fun_prop
 
 example : ComputableInPolyTime
     (fun p : List Bool × (ℕ × ℕ) => hashZero (p.2.1 + 1) p.2.2 (p.1 ++ [true]) p.1)
-    (encPair (encList encBool) (encPair encUnary encUnary)) encBool := by fun_prop
+    (encProd (encList encBool) (encProd encUnary encUnary)) encBool := by fun_prop
 
-example : IsPPTOn (encPair encBits (encPair encUnary encUnary)) encBool
+example : IsPPTOn (encProd encBits (encProd encUnary encUnary)) encBool
     (fun p : List Bool × (ℕ × ℕ) => do
       let seed ← sampleList (p.2.1 * p.2.2 + p.2.1)
       return hashZero p.2.1 p.2.2 seed p.1) := by ppt

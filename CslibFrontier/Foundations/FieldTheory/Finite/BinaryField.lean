@@ -10,13 +10,16 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Foundations.Data.BitString.ZModTwo
+public import CslibFrontier.Foundations.FieldTheory.Finite.Coordinates
 public import Cslib.Foundations.Data.BitString
+public import Mathlib.GroupTheory.OrderOfElement
 public import Mathlib.RingTheory.AdjoinRoot
 import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Foundations.RingTheory.AdjoinRoot
 import Mathlib.Algebra.CharP.Algebra
 import Mathlib.FieldTheory.Finite.GaloisField
 import Mathlib.FieldTheory.Minpoly.Field
-import Mathlib.FieldTheory.PrimitiveElement
+import Mathlib.FieldTheory.Minpoly.Finite
 
 /-!
 # Explicit binary fields of every degree
@@ -57,6 +60,8 @@ need `w ≠ 0`.
 ## Main results
 
 * `Cslib.monic_of_ne_zero`: every nonzero binary polynomial is monic.
+* `Cslib.exists_primitive_binary_modulus`: every positive degree has a monic irreducible
+  binary polynomial whose root generates the units of its quotient field.
 * `Cslib.irreducible_leastIrreducible`, `Cslib.monic_leastIrreducible`,
   `Cslib.natDegree_leastIrreducible`: `leastIrreducible w` is monic and irreducible, of degree `w`
   when `w ≠ 0`.
@@ -83,7 +88,6 @@ open BitString Module Polynomial
 `m`, least significant first. -/
 noncomputable def polyOfCode (m : ℕ) : (ZMod 2)[X] :=
   if m = 0 then 0 else C (m : ZMod 2) + X * polyOfCode (m / 2)
-decreasing_by omega
 
 /-- The code `0` gives the zero polynomial. -/
 @[simp]
@@ -95,12 +99,10 @@ theorem polyOfCode_two_mul_add (m : ℕ) (b : ZMod 2) :
     polyOfCode (2 * m + b.val) = C b + X * polyOfCode m := by
   have hb : b.val < 2 := ZMod.val_lt b
   rcases Nat.eq_zero_or_pos (2 * m + b.val) with h | h
-  · have hm : m = 0 := by omega
-    have hb0 : b = 0 := (ZMod.val_eq_zero b).1 (by omega)
-    subst hm hb0
+  · obtain ⟨rfl, rfl⟩ : m = 0 ∧ b = 0 := ⟨by omega, (ZMod.val_eq_zero b).1 (by omega)⟩
     simp [polyOfCode_zero]
-  · rw [polyOfCode, ite_eq_right h.ne', show (2 * m + b.val) / 2 = m by omega]
-    rw [Nat.cast_add, Nat.cast_mul, ZMod.natCast_self, zero_mul, zero_add, ZMod.natCast_zmod_val]
+  · rw [polyOfCode, ite_eq_right h.ne', show (2 * m + b.val) / 2 = m by omega, Nat.cast_add,
+      Nat.cast_mul, ZMod.natCast_self, zero_mul, zero_add, ZMod.natCast_zmod_val]
 
 /-- Appending a zero bit below a code multiplies its polynomial by `X`. -/
 theorem polyOfCode_two_mul (m : ℕ) : polyOfCode (2 * m) = X * polyOfCode m := by
@@ -152,31 +154,24 @@ theorem coeff_polyOfCode (m i : ℕ) :
       ih (m / 2), Nat.testBit_succ]
 
 /-- `polyOfCode` is injective: distinct natural numbers have distinct binary polynomials. -/
-theorem polyOfCode_injective : Function.Injective polyOfCode := by
-  intro a b hab
-  apply Nat.eq_of_testBit_eq
-  intro i
-  have hi := congrArg (fun p : (ZMod 2)[X] => bitEquiv (p.coeff i)) hab
-  simpa [coeff_polyOfCode] using hi
+theorem polyOfCode_injective : Function.Injective polyOfCode := fun _ _ hab =>
+  Nat.eq_of_testBit_eq fun i => by
+    simpa [coeff_polyOfCode] using congrArg (fun p => bitEquiv (p.coeff i)) hab
 
 /-- The code `m ≠ 0` gives a nonzero polynomial of degree `⌊log₂ m⌋`. -/
 theorem polyOfCode_ne_zero_and_natDegree {m : ℕ} (hm : m ≠ 0) :
     polyOfCode m ≠ 0 ∧ (polyOfCode m).natDegree = Nat.log 2 m := by
-  induction m using Nat.strong_induction_on with
-  | _ m ih =>
+  induction m using polyOfCode.induct with
+  | case1 => exact (hm rfl).elim
+  | case2 m _ ih =>
     rcases lt_or_ge m 2 with h | h
     · obtain rfl : m = 1 := by omega
-      rw [polyOfCode_one, Nat.log_one_right]
-      exact ⟨one_ne_zero, natDegree_one⟩
-    · obtain ⟨hne, hdeg⟩ := ih (m / 2) (by omega) (by omega)
-      have heq : polyOfCode m = X * polyOfCode (m / 2) + C (m : ZMod 2) := by
-        rw [polyOfCode, ite_eq_right hm, add_comm]
+      simp [polyOfCode_one]
+    · obtain ⟨hne, hdeg⟩ := ih (by omega)
       have hd : (polyOfCode m).natDegree = Nat.log 2 m := by
-        rw [heq, natDegree_add_C, natDegree_X_mul hne, hdeg,
+        rw [polyOfCode, ite_eq_right hm, add_comm, natDegree_add_C, natDegree_X_mul hne, hdeg,
           ← Nat.log_of_one_lt_of_le one_lt_two h]
-      refine ⟨fun h0 => ?_, hd⟩
-      rw [h0, natDegree_zero, Nat.log_of_one_lt_of_le one_lt_two h] at hd
-      omega
+      exact ⟨fun h0 => (Nat.log_pos one_lt_two h).ne (by simpa [h0] using hd), hd⟩
 
 /-- The code `m ≠ 0` gives a polynomial of degree `⌊log₂ m⌋`. -/
 theorem natDegree_polyOfCode {m : ℕ} (hm : m ≠ 0) : (polyOfCode m).natDegree = Nat.log 2 m :=
@@ -186,36 +181,65 @@ theorem natDegree_polyOfCode {m : ℕ} (hm : m ≠ 0) : (polyOfCode m).natDegree
 theorem degree_polyOfCode_lt {m k : ℕ} (hm : m < 2 ^ k) :
     (polyOfCode m).degree < k := by
   rcases eq_or_ne m 0 with rfl | hm0
-  · simp only [polyOfCode_zero, degree_zero]
-    exact WithBot.bot_lt_coe k
-  · have hne : polyOfCode m ≠ 0 := (polyOfCode_ne_zero_and_natDegree hm0).1
-    rw [degree_eq_natDegree hne, natDegree_polyOfCode hm0, Nat.cast_lt]
-    exact Nat.log_lt_of_lt_pow hm0 hm
+  · simp
+  · rw [degree_eq_natDegree (polyOfCode_ne_zero_and_natDegree hm0).1, natDegree_polyOfCode hm0]
+    exact_mod_cast Nat.log_lt_of_lt_pow hm0 hm
 
 /-- Every binary polynomial has a code. -/
 theorem polyOfCode_surjective : Function.Surjective polyOfCode := by
   intro g
-  induction hd : g.natDegree using Nat.strong_induction_on generalizing g with
-  | _ d ih =>
-    rcases Nat.eq_zero_or_pos d with rfl | hd0
-    · refine ⟨(g.coeff 0).val, ?_⟩
-      have := polyOfCode_two_mul_add 0 (g.coeff 0)
-      rw [mul_zero, zero_add, polyOfCode_zero, mul_zero, add_zero] at this
-      rw [this, ← eq_C_of_natDegree_eq_zero hd]
-    · obtain ⟨m, hm⟩ := ih (d - 1) (by omega) g.divX
-        (by rw [natDegree_divX_eq_natDegree_tsub_one, hd])
-      refine ⟨2 * m + (g.coeff 0).val, ?_⟩
-      rw [polyOfCode_two_mul_add, hm, add_comm, X_mul_divX_add]
+  induction g using (_root_.measure Polynomial.natDegree).wf.induction
+  rename_i g ih
+  rcases Nat.eq_zero_or_pos g.natDegree with hd | hd0
+  · refine ⟨(g.coeff 0).val, ?_⟩
+    rw [eq_C_of_natDegree_eq_zero hd]
+    simpa using polyOfCode_two_mul_add 0 (g.coeff 0)
+  · obtain ⟨m, hm⟩ := ih g.divX (show g.divX.natDegree < g.natDegree by
+      rw [natDegree_divX_eq_natDegree_tsub_one]; omega)
+    exact ⟨2 * m + (g.coeff 0).val,
+      by rw [polyOfCode_two_mul_add, hm, add_comm, X_mul_divX_add]⟩
 
-/-- There is an irreducible binary polynomial of every positive degree `p`: the minimal polynomial
-of a primitive element of `𝔽_{2 ^ p}`. -/
+/-- Every positive degree `s` has a monic irreducible binary modulus whose root generates
+the `2 ^ s - 1` nonzero elements of its quotient field. -/
+theorem exists_primitive_binary_modulus {s : ℕ} (hs : s ≠ 0) :
+    ∃ p : (ZMod 2)[X], p.Monic ∧ Irreducible p ∧ p.natDegree = s ∧
+      ∃ g : (AdjoinRoot p)ˣ, (g : AdjoinRoot p) = AdjoinRoot.root p ∧ orderOf g + 1 = 2 ^ s := by
+  obtain ⟨u, hu⟩ := IsCyclic.exists_ofOrder_eq_natCard (α := (GaloisField 2 s)ˣ)
+  let x : GaloisField 2 s := u
+  let p := minpoly (ZMod 2) x
+  have hx : IsIntegral (ZMod 2) x := .of_finite _ x
+  have hm : p.Monic := minpoly.monic hx
+  have hi : Irreducible p := minpoly.irreducible hx
+  let : Fact (Irreducible p) := ⟨hi⟩
+  have hz : p.eval₂ (algebraMap (ZMod 2) (GaloisField 2 s)) x = 0 :=
+    (aeval_def x p).symm.trans (minpoly.aeval _ _)
+  let f : AdjoinRoot p →+* GaloisField 2 s := AdjoinRoot.lift _ x hz
+  have hroot : f (AdjoinRoot.root p) = x := AdjoinRoot.lift_root hz
+  have hne : AdjoinRoot.root p ≠ 0 := by
+    intro h
+    exact u.ne_zero (hroot.symm.trans (by rw [h, map_zero]))
+  let g := Units.mk0 (AdjoinRoot.root p) hne
+  have hclock : orderOf g + 1 = 2 ^ s := by
+    rw [← orderOf_units, Units.val_mk0,
+      ← orderOf_injective f.toMonoidHom f.injective (AdjoinRoot.root p)]
+    change orderOf (f (AdjoinRoot.root p)) + 1 = _
+    rw [hroot, show x = ↑u from rfl, orderOf_units, hu,
+      ← Nat.card_eq_card_units_add_one, GaloisField.card 2 s hs]
+  have : Finite (AdjoinRoot p) := Finite.of_injective f f.injective
+  have hcard : Nat.card (AdjoinRoot p) = 2 ^ p.natDegree := by
+    simpa only [Nat.card_zmod] using AdjoinRoot.natCard_of_monic hm
+  have hpower : 2 ^ s ≤ 2 ^ p.natDegree := by
+    rw [← hclock, ← hcard, Nat.card_eq_card_units_add_one]
+    exact Nat.add_le_add_right (Nat.le_of_dvd Nat.card_pos (orderOf_dvd_natCard g)) 1
+  have hdegree : p.natDegree ≤ s := (minpoly.natDegree_le x).trans_eq (GaloisField.finrank 2 hs)
+  exact ⟨p, hm, hi, hdegree.antisymm ((Nat.pow_le_pow_iff_right (by decide)).mp hpower),
+    g, rfl, hclock⟩
+
+/-- There is an irreducible binary polynomial of every positive degree. -/
 theorem exists_irreducible_natDegree_eq {p : ℕ} (hp : p ≠ 0) :
     ∃ g : (ZMod 2)[X], Irreducible g ∧ g.natDegree = p := by
-  obtain ⟨α, hα⟩ := Field.exists_primitive_element_of_finite_top (ZMod 2) (GaloisField 2 p)
-  have hint : IsIntegral (ZMod 2) α := .of_finite _ α
-  refine ⟨minpoly (ZMod 2) α, minpoly.irreducible hint, ?_⟩
-  rw [← IntermediateField.adjoin.finrank hint, hα, IntermediateField.finrank_top',
-    GaloisField.finrank 2 hp]
+  obtain ⟨g, _, hg, hd, _⟩ := exists_primitive_binary_modulus hp
+  exact ⟨g, hg, hd⟩
 
 open Classical in
 /-- The irreducible binary polynomial of degree `p` with the least code (`X` when `p = 0`, where no
@@ -242,27 +266,22 @@ theorem leastIrreducible_zero : leastIrreducible 0 = X := by
   classical
   rw [leastIrreducible, dite_eq_right]
   rintro ⟨m, hm, hdeg⟩
-  rw [natDegree_eq_zero] at hdeg
-  obtain ⟨c, hc⟩ := hdeg
-  rw [← hc] at hm
+  obtain ⟨c, hc⟩ := natDegree_eq_zero.1 hdeg
   rcases eq_or_ne c 0 with rfl | hc0
-  · exact hm.ne_zero (by simp)
-  · exact hm.not_isUnit (isUnit_C.2 (Ne.isUnit hc0))
+  · exact hm.ne_zero (by simp [← hc])
+  · exact hm.not_isUnit (hc ▸ isUnit_C.2 hc0.isUnit)
 
 /-- `leastIrreducible w` is irreducible for every degree `w`, including `w = 0`. -/
 theorem irreducible_leastIrreducible (w : ℕ) : Irreducible (leastIrreducible w) := by
   classical
   rcases eq_or_ne w 0 with rfl | hw
-  · rw [leastIrreducible_zero]
-    exact irreducible_X
-  · rw [leastIrreducible_eq hw]
-    exact (Nat.find_spec (exists_code_irreducible hw)).1
+  · exact leastIrreducible_zero ▸ irreducible_X
+  · exact leastIrreducible_eq hw ▸ (Nat.find_spec (exists_code_irreducible hw)).1
 
 /-- For `p ≠ 0`, `leastIrreducible p` has degree `p`. -/
 theorem natDegree_leastIrreducible {p : ℕ} (hp : p ≠ 0) : (leastIrreducible p).natDegree = p := by
   classical
-  rw [leastIrreducible_eq hp]
-  exact (Nat.find_spec (exists_code_irreducible hp)).2
+  exact leastIrreducible_eq hp ▸ (Nat.find_spec (exists_code_irreducible hp)).2
 
 /-- **The exhaustive search**: `leastIrreducible p` is `polyOfCode m` for a code
 `2 ^ p ≤ m < 2 ^ (p + 1)` such that no smaller code is irreducible of degree `p`. -/
@@ -272,14 +291,10 @@ theorem exists_code_leastIrreducible {p : ℕ} (hp : p ≠ 0) :
   classical
   have hspec := Nat.find_spec (exists_code_irreducible hp)
   set m := Nat.find (exists_code_irreducible hp)
-  have hm0 : m ≠ 0 := by
-    intro h
-    rw [h, polyOfCode_zero] at hspec
-    exact hspec.1.ne_zero rfl
+  have hm0 : m ≠ 0 := fun h => hspec.1.ne_zero (by simp [h])
   have hlog := (natDegree_polyOfCode hm0).symm.trans hspec.2
-  refine ⟨m, ?_, ?_, leastIrreducible_eq hp, fun m' hm' => Nat.find_min _ hm'⟩
-  · exact hlog ▸ Nat.pow_log_le_self 2 hm0
-  · exact hlog ▸ Nat.lt_pow_succ_log_self one_lt_two m
+  exact ⟨m, hlog ▸ Nat.pow_log_le_self 2 hm0, hlog ▸ Nat.lt_pow_succ_log_self one_lt_two m,
+    leastIrreducible_eq hp, fun _ => Nat.find_min _⟩
 
 /-- Every nonzero binary polynomial is monic. -/
 theorem monic_of_ne_zero {q : (ZMod 2)[X]} (hq : q ≠ 0) : q.Monic :=
@@ -332,7 +347,7 @@ theorem basis_apply {w : ℕ} (hw : w ≠ 0) (i : Fin w) :
 /-- **The encoding by bits**: the `w` coordinates in the power basis, for `w ≠ 0`, as an additive
 equivalence `BinaryField w ≃+ BitString w`. -/
 noncomputable def equivBits {w : ℕ} (hw : w ≠ 0) : BinaryField w ≃+ BitString w :=
-  (basis hw).equivFun.toAddEquiv.trans (AddEquiv.piCongrRight fun _ => bitEquiv.toAddEquiv)
+  basisEquivBits (basis hw)
 
 /-- Bit `j` of an element is its coordinate `j` in the power basis. -/
 theorem equivBits_apply {w : ℕ} (hw : w ≠ 0) (x : BinaryField w) (j : Fin w) :
@@ -341,8 +356,8 @@ theorem equivBits_apply {w : ℕ} (hw : w ≠ 0) (x : BinaryField w) (j : Fin w)
 
 /-- The element with given bits is the combination of the basis vectors selected by the bits. -/
 theorem equivBits_symm_apply {w : ℕ} (hw : w ≠ 0) (v : BitString w) :
-    (equivBits hw).symm v = ∑ j, bitEquiv.symm (v j) • basis hw j := by
-  simp [equivBits, Module.Basis.equivFun_symm_apply]
+    (equivBits hw).symm v = ∑ j, bitEquiv.symm (v j) • basis hw j :=
+  basisEquivBits_symm_apply (basis hw) v
 
 /-- **The explicit binary field of degree `w ≠ 0` has `2 ^ w` elements.** -/
 theorem card {w : ℕ} (hw : w ≠ 0) : Fintype.card (BinaryField w) = 2 ^ w := by
@@ -353,9 +368,8 @@ coefficients. -/
 theorem equivBits_mk {w : ℕ} (hw : w ≠ 0) {p : (ZMod 2)[X]} (hp : p.degree < w) (j : Fin w) :
     equivBits hw (AdjoinRoot.mk (leastIrreducible w) p) j = bitEquiv (p.coeff j) := by
   have hdeg : p.degree < (leastIrreducible w).degree := by
-    rw [degree_eq_natDegree (irreducible_leastIrreducible w).ne_zero,
+    rwa [degree_eq_natDegree (irreducible_leastIrreducible w).ne_zero,
       natDegree_leastIrreducible hw]
-    exact hp
   rw [equivBits_apply, basis, Module.Basis.repr_reindex_apply,
     AdjoinRoot.powerBasisAux'_repr_apply_to_fun, AdjoinRoot.modByMonicHom_mk,
     (modByMonic_eq_self_iff (monic_leastIrreducible w)).2 hdeg]
@@ -399,8 +413,8 @@ noncomputable def embed {w b : ℕ} (hw : w ≠ 0) (hbw : b ≤ w) : BitString b
     have := congrArg (equivBits hw) h
     simp only [AddEquiv.apply_symm_apply] at this
     funext i
-    have := congrFun this ⟨i, i.2.trans_le hbw⟩
-    simpa [i.2] using this
+    have := congrFun this ⟨i, i.isLt.trans_le hbw⟩
+    simpa [i.isLt] using this
 
 /-- The embedded bit string is the element whose bits are those of the string, padded with
 zeros. -/

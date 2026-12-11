@@ -56,7 +56,7 @@ def shrinkingStep (routine : List Bool → List Bool) (state : List Bool) (_ : B
 private theorem shrinkingStep_polyTime {routine : List Bool → List Bool}
     (hroutine : ComputableInPolyTime routine encBits encBits) :
     ComputableInPolyTime (fun p : List Bool × Bool => shrinkingStep routine p.1 p.2)
-      (encPair encBits encBool) encBits := by
+      (encProd encBits encBool) encBits := by
   fun_prop [shrinkingStep]
 
 private theorem shrinkingStep_length (routine : List Bool → List Bool)
@@ -70,7 +70,7 @@ theorem shrinkingFold_polyTime {routine : List Bool → List Bool}
     (hroutine : ComputableInPolyTime routine encBits encBits) :
     ComputableInPolyTime
       (fun p : List Bool × List Bool => p.2.foldl (shrinkingStep routine) p.1)
-      (encPair encBits encBits) encBits := by
+      (encProd encBits encBits) encBits := by
   have hstep := shrinkingStep_polyTime hroutine
   have hgrowth := shrinkingStep_length routine
   polytime
@@ -80,7 +80,7 @@ theorem shrinkingFramedFold_polyTime {routine : List Bool → List Bool}
     (hroutine : ComputableInPolyTime routine encBits encBits) :
     ComputableInPolyTime
       (fun p : List Bool × List Bool => p.2.foldl (shrinkingStep routine) p.1)
-      (encPair encBits (encList encBool)) encBits := by
+      (encProd encBits (encList encBool)) encBits := by
   have hstep := shrinkingStep_polyTime hroutine
   have hgrowth := shrinkingStep_length routine
   polytime
@@ -88,16 +88,16 @@ theorem shrinkingFramedFold_polyTime {routine : List Bool → List Bool}
 example {routine : List Bool → List Bool}
     (hroutine : ComputableInPolyTime routine encBits encBits) (growth : ℕ) :
     ComputableInPolyTime (fun p : List Bool × List Bool => p.1 ++ p.2)
-      (encPair encBits encBits) encBits ∧
+      (encProd encBits encBits) encBits ∧
     ComputableInPolyTime (fun p : List Bool × List Bool => p.1 ++ p.2)
-      (encPair (encList encBool) (encList encBool)) (encList encBool) ∧
+      (encProd (encList encBool) (encList encBool)) (encList encBool) ∧
     ComputableInPolyTime (fun p : Bool × List Bool => p.1 :: p.2)
-      (encPair encBool (encList encBool)) (encList encBool) ∧
+      (encProd encBool (encList encBool)) (encList encBool) ∧
     ComputableInPolyTime (fun p : Bool × List Bool => p.1 :: p.2)
-      (encPair encBool encBits) encBits ∧
+      (encProd encBool encBits) encBits ∧
     ComputableInPolyTime
       (fun p : ℕ × List Bool => (fun state => shrinkingStep routine state true)^[p.1] p.2)
-      (encPair encUnary encBits) encBits := by
+      (encProd encUnary encBits) encBits := by
   have hstep : ComputableInPolyTime (fun state => shrinkingStep routine state true)
       encBits encBits := by fun_prop [shrinkingStep]
   have hgrowth : ∀ state, (shrinkingStep routine state true).length ≤ state.length + growth := by
@@ -402,7 +402,7 @@ variable {γ α β : Type} (input : γ ↪ List Bool) (element : α ↪ List Boo
     (hlist : ComputableInPolyTime list input listEncoding)
     (hinitial : ComputableInPolyTime initial input stateEncoding)
     (hstep : ComputableInPolyTime (fun p : (γ × β) × α => step p.1.1 p.1.2 p.2)
-      (encPair (encPair input stateEncoding) element) stateEncoding)
+      (encProd (encProd input stateEncoding) element) stateEncoding)
     (growth : γ → ℕ) (hpoly : PolyBounded (fun x => (input x).length) growth)
     (hgrowth : ∀ x state value, value ∈ list x →
       (stateEncoding (step x state value)).length ≤ (stateEncoding state).length + growth x)

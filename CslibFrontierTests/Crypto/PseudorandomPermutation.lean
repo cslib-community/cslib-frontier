@@ -205,12 +205,12 @@ private noncomputable def oneBitCipher : BlockCipher where
   decrypt _ key block := List.zipWith Bool.xor (key ++ [false]) block
   encrypt_polyTime := by
     have hp := ComputableInPolyTime.id'
-      (encIn := encPair encUnary (encPair encBits encBits))
+      (encIn := encProd encUnary (encProd encBits encBits))
     exact ComputableInPolyTime.bitsZipWithInput Bool.xor
       (hp.snd'.fst'.bitsAppend (ComputableInPolyTime.const [false])) hp.snd'.snd'
   decrypt_polyTime := by
     have hp := ComputableInPolyTime.id'
-      (encIn := encPair encUnary (encPair encBits encBits))
+      (encIn := encProd encUnary (encProd encBits encBits))
     exact ComputableInPolyTime.bitsZipWithInput Bool.xor
       (hp.snd'.fst'.bitsAppend (ComputableInPolyTime.const [false])) hp.snd'.snd'
   length_encrypt _ key block _ hblock := by
@@ -334,16 +334,16 @@ private noncomputable def distinctOneBitQuery : OracleDistinguisher := fun _ _ =
 
 private theorem distinctOneBitQuery_isOraclePPT : IsOraclePPT encBool distinctOneBitQuery := by
   have hq₀ : ComputableInPolyTime (fun _ : ℕ × List Bool => [false])
-      (encPair encUnary encBits) encBits := by polytime
+      (encProd encUnary encBits) encBits := by polytime
   have hq₁ : ComputableInPolyTime (fun _ : (ℕ × List Bool) × List Bool => [true])
-      (encPair (encPair encUnary encBits) encBits) encBits := by polytime
+      (encProd (encProd encUnary encBits) encBits) encBits := by polytime
   have hlim₀ : ComputableInPolyTime (fun _ : ℕ × List Bool => (1 : ℕ))
-      (encPair encUnary encBits) encUnary := by polytime
+      (encProd encUnary encBits) encUnary := by polytime
   have hlim₁ : ComputableInPolyTime (fun _ : (ℕ × List Bool) × List Bool => (1 : ℕ))
-      (encPair (encPair encUnary encBits) encBits) encUnary := by polytime
+      (encProd (encProd encUnary encBits) encBits) encUnary := by polytime
   have hout : ComputableInPolyTime
       (fun p : ((ℕ × List Bool) × List Bool) × List Bool => decide (p.1.2 = p.2))
-      (encPair (encPair (encPair encUnary encBits) encBits) encBits) encBool := by
+      (encProd (encProd (encProd encUnary encBits) encBits) encBits) encBool := by
     polytime
   unfold distinctOneBitQuery
   exact ((IsOraclePPTOn.query_take () hq₀ hlim₀).bind_with
@@ -513,6 +513,29 @@ example :
   rw [forgetfulAnswer_forward_of_none rfl]
   simp only [hinverse, PMF.bind_map, Function.comp_def, PMF.pure_bind, PMF.map_bind, PMF.pure_map,
     BEq.rfl, PMF.bind_const]
+
+-- Beyond `Bool`: on `Fin 3` (`|Fin 3| = 3`), `strongAdaptiveInverseHitTest 0 (· + 1)` is `2`-query
+-- bounded and achieves exact advantage `1 / 3 = (2).choose 2 / |Fin 3|`.
+example :
+    (PRP.strongAdaptiveInverseHitTest (0 : Fin 3) (· + 1)).IsQueryBounded 2 ∧
+      Game.advantage
+          (ProbComp.eval
+            (PRP.strongIdealExperiment (PRP.strongAdaptiveInverseHitTest (0 : Fin 3) (· + 1))))
+          ((ProbOracleComp.runWith forgetfulAnswer
+            (PRP.strongAdaptiveInverseHitTest (0 : Fin 3) (· + 1)) []).map Prod.fst) =
+        (1 / 3 : NNReal) := by
+  refine ⟨PRP.isQueryBounded_strongAdaptiveInverseHitTest _ _, ?_⟩
+  rw [PRP.advantage_strongAdaptiveInverseHitTest (0 : Fin 3) (step := (· + 1)) (by decide)]
+  simp
+
+-- When `|D| = 1` (`Unit`), forward and bidirectional switching distributions coincide for any
+-- adversary without any query bound, giving exact `0` advantage.
+example (A : PRF.Adversary Unit Unit) (B : PRP.StrongAdversary Unit) :
+    ProbComp.eval (PRP.idealExperiment A) = ProbComp.eval (PRF.idealExperiment A) ∧
+      Game.advantage (ProbComp.eval (PRP.strongIdealExperiment B))
+        ((ProbOracleComp.runWith forgetfulAnswer B []).map Prod.fst) = 0 := by
+  refine ⟨PRP.eval_idealExperiment_eq_prfIdealExperiment_of_subsingleton A, ?_⟩
+  rw [PRP.eval_strongIdealExperiment_eq_forgetful_of_subsingleton B, Game.advantage_self]
 
 -- A request of the wrong length is answered `[]` without a typed query.
 example (oracle : (q : PermQuery (BitString 2)) → PMF (BitString 2)) :

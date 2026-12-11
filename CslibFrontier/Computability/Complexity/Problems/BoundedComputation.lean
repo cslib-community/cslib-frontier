@@ -47,34 +47,34 @@ open Turing Turing.MultiTapeTM Turing.MultiTapeTM.Universal Cslib.BitString
 namespace Cslib.Complexity.BoundedComputation
 
 /-- The description field of a bit word read as an instance: the first framed word, decoded. -/
-noncomputable def descOf (w : List Bool) : Desc := decodeDesc (unframe w)
+noncomputable def descOf (w : List Bool) : Desc := decodeDesc (undelimit w)
 
 /-- The input field of a bit word read as an instance: the second framed word. -/
-def inputOf (w : List Bool) : List Bool := unframe (dropFrame w)
+def inputOf (w : List Bool) : List Bool := undelimit (dropDelimited w)
 
 /-- The step bound field of a bit word read as an instance, in binary: the rest after the two
 framed words. -/
-def clockOf (w : List Bool) : List Bool := dropFrame (dropFrame w)
+def clockOf (w : List Bool) : List Bool := dropDelimited (dropDelimited w)
 
 /-- Frame a description and input, followed by a most-significant-bit-first binary clock. -/
-def mk (d : Desc) (x c : List Bool) : List Bool := frame (eDesc d) ++ (frame x ++ c)
+def mk (d : Desc) (x c : List Bool) : List Bool := delimit (eDesc d) ++ (delimit x ++ c)
 
 @[simp]
 theorem descOf_mk (d : Desc) (x c : List Bool) : descOf (mk d x c) = d :=
-  decodeDesc_unframe_frame_append d _
+  decodeDesc_undelimit_delimit_append d _
 
 @[simp]
 theorem inputOf_mk (d : Desc) (x c : List Bool) : inputOf (mk d x c) = x := by
-  rw [inputOf, mk, dropFrame_frame_append, unframe_frame_append]
+  rw [inputOf, mk, dropDelimited_delimit_append, undelimit_delimit_append]
 
 @[simp]
 theorem clockOf_mk (d : Desc) (x c : List Bool) : clockOf (mk d x c) = c := by
-  rw [clockOf, mk, dropFrame_frame_append, dropFrame_frame_append]
+  rw [clockOf, mk, dropDelimited_delimit_append, dropDelimited_delimit_append]
 
 /-- The step bound written in an instance is below `2 ^ n` for an instance of length `n`. -/
 theorem binaryValue_clockOf_lt (w : List Bool) : binaryValue (clockOf w) < 2 ^ w.length :=
   (binaryValue_lt_two_pow _).trans_le (Nat.pow_le_pow_right (by norm_num)
-    ((length_dropFrame_le _).trans (length_dropFrame_le _)))
+    ((length_dropDelimited_le _).trans (length_dropDelimited_le _)))
 
 /-- Run the decoded machine for the decoded binary clock, returning output and halted flag. -/
 noncomputable def run (w : List Bool) : List ℕ × Bool :=
@@ -97,8 +97,8 @@ theorem run_reencode (w : List Bool) :
     (hc : ComputableInPolyTime c enc encBits) :
     ComputableInPolyTime (fun a => mk (d a) (x a) (c a)) enc encBits := by
   exact ComputableInPolyTime.bitsAppend
-    (ComputableInPolyTime.frame.comp hd.encoding_comp)
-    (ComputableInPolyTime.bitsAppend (ComputableInPolyTime.frame.comp hx) hc)
+    (ComputableInPolyTime.delimit.comp hd.encoding_comp)
+    (ComputableInPolyTime.bitsAppend (ComputableInPolyTime.delimit.comp hx) hc)
 
 /-- Cap the numerical binary clock at the supplied unary bound before universal simulation. -/
 noncomputable def cappedRun (p : List Bool × ℕ) : List ℕ × Bool :=
@@ -106,7 +106,7 @@ noncomputable def cappedRun (p : List Bool × ℕ) : List ℕ × Bool :=
 
 /-- The capped simulation is polynomial-time in the word and the cap written in unary. -/
 @[fun_prop] theorem computableInPolyTime_cappedRun :
-    ComputableInPolyTime cappedRun (encPair encBits encUnary) eOut := by
+    ComputableInPolyTime cappedRun (encProd encBits encUnary) eOut := by
   unfold cappedRun descOf inputOf clockOf
   fun_prop
 
@@ -119,7 +119,7 @@ theorem cappedRun_eq_run (w : List Bool) (N : ℕ) (h : binaryValue (clockOf w) 
 theorem setOf_run_mem_E {p : List ℕ × Bool → Bool}
     (hp : ComputableInPolyTime p eOut encBool) : {w | p (run w) = true} ∈ E encBits := by
   have hc : ComputableInPolyTime (fun q => p (cappedRun q))
-      (encPair encBits encUnary) encBool := by fun_prop
+      (encProd encBits encUnary) encBool := by fun_prop
   convert setOf_mem_E_of_computableInPolyTime_pad hc using 1
   ext w
   change p (run w) = true ↔ p (cappedRun (w, 2 ^ w.length)) = true

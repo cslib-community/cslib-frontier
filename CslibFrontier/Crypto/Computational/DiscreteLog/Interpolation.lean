@@ -13,9 +13,8 @@ import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
 import CslibFrontier.Crypto.Computational.DiffieHellman
 import CslibFrontier.Crypto.Computational.DiscreteLog.Extract
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Lagrange interpolation, and interpolation in the exponent, in polynomial time
@@ -172,44 +171,26 @@ theorem computableInPolyTime_lagrangeWeightNat {α : Type} {input : α ↪ List 
     (hj : ComputableInPolyTime j input encNat) (hx : ComputableInPolyTime x input encNat) :
     ComputableInPolyTime
       (fun a => lagrangeWeightNat (F.order (d a)) (nodes a) (j a) (x a)) input encNat := by
-  have hq : ComputableInPolyTime (fun a => F.order (d a)) input encNat :=
-    F.computableInPolyTime_order.comp hd
+  have hq : ComputableInPolyTime (fun a => F.order (d a)) input encNat := by realize_ppt
   unfold lagrangeWeightNat
   -- A fold over the nodes with the parameter `(d, j, x)`; each step returns the accumulator or a
   -- residue below the order, so the accumulator grows by at most the length of the order.
   refine ComputableInPolyTime.foldlWith_of_bounded_growth
     (encA := encNat) (encL := encList encNat) (encB := encNat)
-    (encP := encPair F.encDesc (encPair encNat encNat))
+    (encP := encProd F.encDesc (encProd encNat encNat))
     (par := fun a => (d a, j a, x a)) (list := nodes) (init := fun _ => 1)
     (step := fun p acc j' =>
       if j' % F.order p.1 = p.2.1 % F.order p.1 then acc
       else acc * extractNat (F.order p.1) p.2.1 p.2.2 j' j' % F.order p.1)
-    (hd.prod (hj.prod hx)) hnodes (.const 1) ?_
-    (growth := fun a => (encNat (F.order (d a))).length)
-    hq.polyBounded_length ?_
-  · let E := encPair (encPair (encPair F.encDesc (encPair encNat encNat)) encNat) encNat
-    have hd' : ComputableInPolyTime (fun p : ((F.Desc × ℕ × ℕ) × ℕ) × ℕ => p.1.1.1) E
-        F.encDesc := by fun_prop
-    have hj' : ComputableInPolyTime (fun p : ((F.Desc × ℕ × ℕ) × ℕ) × ℕ => p.1.1.2.1) E
-        encNat := by fun_prop
-    have hx' : ComputableInPolyTime (fun p : ((F.Desc × ℕ × ℕ) × ℕ) × ℕ => p.1.1.2.2) E
-        encNat := by fun_prop
-    have hacc : ComputableInPolyTime (fun p : ((F.Desc × ℕ × ℕ) × ℕ) × ℕ => p.1.2) E
-        encNat := by fun_prop
-    have hv : ComputableInPolyTime (fun p : ((F.Desc × ℕ × ℕ) × ℕ) × ℕ => p.2) E
-        encNat := by fun_prop
-    have hq' := F.computableInPolyTime_order.comp hd'
-    have hex := computableInPolyTime_extractNat hd' hj' hx' hv hv
-    exact (ComputableInPolyTime.ite_decide
-      (ComputableInPolyTime.decide_eq' (hv.binary_mod' hq') (hj'.binary_mod' hq'))
-      hacc ((hacc.binary_mul' hex).binary_mod' hq'))
-  · intro a state value _
-    split_ifs
-    · exact Nat.le_add_right _ _
-    · have hlt := Nat.mod_lt (state * extractNat (F.order (d a)) (j a) (x a) value value)
-        (F.prime_order (d a)).pos
-      simp only [encNat_apply, Nat.size_eq_bits_len] at *
-      exact (Nat.size_le_size hlt.le).trans (Nat.le_add_left _ _)
+    (by realize_ppt) hnodes (.const 1) (by realize_ppt)
+    (growth := fun a => (encNat (F.order (d a))).length) hq.polyBounded_length ?_
+  intro a state value _
+  split_ifs
+  · exact Nat.le_add_right _ _
+  · have hlt := Nat.mod_lt (state * extractNat (F.order (d a)) (j a) (x a) value value)
+      (F.prime_order (d a)).pos
+    simp only [encNat_apply, Nat.size_eq_bits_len] at *
+    exact (Nat.size_le_size hlt.le).trans (Nat.le_add_left _ _)
 
 /-! ### Interpolation in the exponent -/
 
@@ -261,52 +242,23 @@ theorem computableInPolyTime_encode_lagrangeCombine {α : Type} {input : α ↪ 
     (hd : ComputableInPolyTime d input F.encDesc) (hx : ComputableInPolyTime x input encNat)
     (hshares : ComputableInPolyTime
       (fun a => (shares a).map fun s => (s.1, F.encode (d a) s.2)) input
-      (encList (encPair encNat encBits))) :
+      (encList (encProd encNat encBits))) :
     ComputableInPolyTime
       (fun a => F.encode (d a) (F.lagrangeCombine (d a) (x a) (shares a))) input encBits := by
   obtain ⟨c, k, hlen⟩ := F.exists_length_encode_le
   let words : α → List (ℕ × List Bool) := fun a =>
     (shares a).map fun s => (s.1, F.encode (d a) s.2)
-  have hnodes : ComputableInPolyTime (fun a => (words a).map Prod.fst) input (encList encNat) := by
-    fun_prop
-  -- The components of the input of a fold step: parameter `(d, x, nodes)`, accumulator, entry.
-  let E := encPair (encPair (encPair F.encDesc (encPair encNat (encList encNat))) encBits)
-    (encPair encNat encBits)
-  have hd' : ComputableInPolyTime
-      (fun p : ((F.Desc × ℕ × List ℕ) × List Bool) × ℕ × List Bool => p.1.1.1) E F.encDesc := by
-    fun_prop
-  have hx' : ComputableInPolyTime
-      (fun p : ((F.Desc × ℕ × List ℕ) × List Bool) × ℕ × List Bool => p.1.1.2.1) E encNat := by
-    fun_prop
-  have hns : ComputableInPolyTime
-      (fun p : ((F.Desc × ℕ × List ℕ) × List Bool) × ℕ × List Bool => p.1.1.2.2) E
-      (encList encNat) := by
-    fun_prop
-  have hacc : ComputableInPolyTime
-      (fun p : ((F.Desc × ℕ × List ℕ) × List Bool) × ℕ × List Bool => p.1.2) E encBits := by
-    fun_prop
-  have hj : ComputableInPolyTime
-      (fun p : ((F.Desc × ℕ × List ℕ) × List Bool) × ℕ × List Bool => p.2.1) E encNat := by
-    fun_prop
-  have hw : ComputableInPolyTime
-      (fun p : ((F.Desc × ℕ × List ℕ) × List Bool) × ℕ × List Bool => p.2.2) E encBits := by
-    fun_prop
-  have hstep := F.computableInPolyTime_add.comp (hd'.prod (hacc.prod
-    (F.computableInPolyTime_smul.comp (hd'.prod
-      ((computableInPolyTime_lagrangeWeightNat hd' hns hj hx').prod hw)))))
-  -- Invariant: the accumulator encodes a group element, so its length is bounded polynomially.
   have hfold := (ComputableInPolyTime.foldlWith_spec
-    (encP := encPair F.encDesc (encPair encNat (encList encNat)))
-    (encA := encPair encNat encBits) (encL := encList (encPair encNat encBits)) (encB := encBits)
+    (encP := encProd F.encDesc (encProd encNat (encList encNat)))
+    (encA := encProd encNat encBits) (encL := encList (encProd encNat encBits)) (encB := encBits)
     (par := fun a => (d a, x a, (words a).map Prod.fst)) (list := words)
     (init := fun a => F.encode (d a) 0)
     (step := fun p acc s =>
       F.add (p.1, acc, F.smul (p.1, lagrangeWeightNat (F.order p.1) p.2.2 s.1 p.2.1, s.2)))
-    (hd.prod (hx.prod hnodes)) hshares (computableInPolyTime_encode_zero hd) hstep
+    (by realize_ppt) hshares (by realize_ppt) (by realize_ppt)
     (fun a _ state => state ∈ Set.range (F.encode (d a)))
     (fun a => ⟨0, rfl⟩) ?_
-    (size := fun a => c * ((F.encDesc (d a)).length + 1) ^ k)
-    ((PolyBounded.const c).mul ((hd.polyBounded_length.add (.const 1)).pow k)) ?_).1
+    (size := fun a => c * ((F.encDesc (d a)).length + 1) ^ k) (by growth_poly) ?_).1
   · refine hfold.of_enc_eq fun a => ?_
     have hfst : (words a).map Prod.fst = (shares a).map Prod.fst := by
       simp [words, List.map_map, Function.comp_def]
@@ -319,9 +271,8 @@ theorem computableInPolyTime_encode_lagrangeCombine {α : Type} {input : α ↪ 
     have hmem : value ∈ words a :=
       hprefix.subset (List.mem_append_right _ (List.mem_singleton_self _))
     obtain ⟨s, -, rfl⟩ := List.mem_map.mp hmem
-    refine ⟨g + ((lagrangeWeightNat (F.order (d a)) ((words a).map Prod.fst) s.1 (x a) : ℕ) :
-      ZMod (F.order (d a))) • s.2, ?_⟩
-    simp only [F.smul_encode, F.add_encode]
+    exact ⟨g + ((lagrangeWeightNat (F.order (d a)) ((words a).map Prod.fst) s.1 (x a) : ℕ) :
+      ZMod (F.order (d a))) • s.2, by simp only [F.smul_encode, F.add_encode]⟩
   · rintro a _ _ _ ⟨g, rfl⟩
     simpa using hlen (d a) g
 

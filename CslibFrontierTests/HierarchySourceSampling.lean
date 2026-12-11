@@ -93,7 +93,7 @@ theorem positive_actual_mean :
         (request HP).usage.retains (channels 1) σ (SingleRegression.identifier ())} : ℝ)) *
       correctionRequest 1 SingleRegression.identifier (request HP) (polynomialAuxCutoff4 HP.θ)
         HP.incomingCutoff HP.ρ HP.toHierarchyParams.atomCutoff HP.γ HP.K
-        ⌈4 * (1 + 32 * HP.R)⌉₊
+        HP.incomingCap
         (fun _ => stageRaw HP 1 SingleRegression.identifier (request HP) (admissible HP)
           (fun _ _ => rate 1) 0)
         (sourcePreparation HP 1 SingleRegression.identifier (request HP) (admissible HP)

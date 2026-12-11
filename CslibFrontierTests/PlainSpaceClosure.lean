@@ -20,7 +20,7 @@ assert_not_exists Turing.MultiTapeTM.ComputableInSpace.of_tidy
 
 -- A nonempty, ordered output remains legal at zero budget on unbounded inputs.
 example : ComputableInSpace (fun _ : List Bool => ([true, false], [false, true]))
-    encBits (encPair encBits encBits) (fun _ => 0) := by
+    encBits (encProd encBits encBits) (fun _ => 0) := by
   simpa using (ComputableInSpace.constZero (encIn := encBits) (encB := encBits)
     [true, false]).prod (ComputableInSpace.constZero (encIn := encBits) (encB := encBits)
     [false, true])
@@ -42,8 +42,8 @@ example : ¬ComputableInSpace (id : List Bool → List Bool) encBits encBits (fu
 -- Use the actual binary reader after two ordinary projections and a conditional.
 example : ComputableInSpace
     (fun q : ℕ × ℕ => if q.1.testBit q.2 then [true, false] else [false, true])
-    (encPair encNat encNat) encBits
-    (fun q => 32 * ((encPair encNat encNat q).length + 1)) := by
+    (encProd encNat encNat) encBits
+    (fun q => 32 * ((encProd encNat encNat q).length + 1)) := by
   simpa using ComputableInSpace.natTestBit.ite
     (ComputableInSpace.constZero [true, false])
     (ComputableInSpace.constZero [false, true])

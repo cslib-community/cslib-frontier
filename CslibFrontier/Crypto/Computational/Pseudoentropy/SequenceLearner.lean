@@ -142,10 +142,10 @@ variable {α : Type} {input : α ↪ List Bool} {evaluate : List Bool → List B
 /-- Masks compose the efficient evaluator with the stored state and a labeled sample. -/
 theorem isPPTOn_mask {sample : α → List Bool × Bool}
     (hevaluate : ComputableInPolyTime (fun pair => evaluate pair.1 pair.2)
-      (encPair encBits encBits) encBool)
+      (encProd encBits encBits) encBool)
     (hparams : ComputableInPolyTime params input Parameters.encoding)
     (hstate : ComputableInPolyTime state input State.encoding)
-    (hsample : ComputableInPolyTime sample input (encPair encBits encBool)) :
+    (hsample : ComputableInPolyTime sample input (encProd encBits encBool)) :
     IsPPTOn input encBool (fun a => mask evaluate (params a) (state a) (sample a)) := by
   unfold mask
   fun_prop
@@ -156,8 +156,8 @@ attribute [program_certificate] isPPTOn_mask
 theorem isPPTOn_candidates {source : α → ProbComp (List Bool × Bool)} {base : α → List Bool}
     {count width : α → ℕ} (c d : ℕ)
     (hevaluate : ComputableInPolyTime (fun pair => evaluate pair.1 pair.2)
-      (encPair encBits encBits) encBool)
-    (hsource : IsPPTOn input (encPair encBits encBool) source)
+      (encProd encBits encBits) encBool)
+    (hsource : IsPPTOn input (encProd encBits encBool) source)
     (hbase : ComputableInPolyTime base input encBits)
     (hcount : ComputableInPolyTime count input encUnary)
     (hwidth : ComputableInPolyTime width input encUnary)
@@ -174,8 +174,8 @@ attribute [program_certificate] isPPTOn_candidates
 theorem isPPTOn_learn {source : α → ProbComp (List Bool × Bool)} {base : α → List Bool}
     {count width inverseGap : α → ℕ} (c d : ℕ)
     (hevaluate : ComputableInPolyTime (fun pair => evaluate pair.1 pair.2)
-      (encPair encBits encBits) encBool)
-    (hsource : IsPPTOn input (encPair encBits encBool) source)
+      (encProd encBits encBits) encBool)
+    (hsource : IsPPTOn input (encProd encBits encBool) source)
     (hbase : ComputableInPolyTime base input encBits)
     (hcount : ComputableInPolyTime count input encUnary)
     (hwidth : ComputableInPolyTime width input encUnary)
@@ -196,8 +196,8 @@ theorem isPPTOn_predict {source : α → ProbComp (List Bool × Bool)}
     {base observation : α → List Bool}
     {count width inverseGap : α → ℕ} (c d : ℕ)
     (hevaluate : ComputableInPolyTime (fun pair => evaluate pair.1 pair.2)
-      (encPair encBits encBits) encBool)
-    (hsource : IsPPTOn input (encPair encBits encBool) source)
+      (encProd encBits encBits) encBool)
+    (hsource : IsPPTOn input (encProd encBits encBool) source)
     (hbase : ComputableInPolyTime base input encBits)
     (hobservation : ComputableInPolyTime observation input encBits)
     (hcount : ComputableInPolyTime count input encUnary)
@@ -253,11 +253,11 @@ theorem learn_length_le (evaluate : List Bool → List Bool → Bool)
 boosting state. The challenge observation is supplied only after the description is sampled. -/
 theorem exists_evaluator {Param : Type} {input : Param ↪ List Bool}
     {test : Param → List (List Bool × Bool) → ProbComp Bool}
-    (htest : IsPPTOn (encPair input (encList (encPair encBits encBool)))
+    (htest : IsPPTOn (encProd input (encList (encProd encBits encBool)))
       encBool (fun pair => test pair.1 pair.2)) :
     ∃ (c d : ℕ) (evaluate : List Bool → List Bool → Bool),
       ComputableInPolyTime (fun pair => evaluate pair.1 pair.2)
-      (encPair encBits encBits) encBool ∧
+      (encProd encBits encBits) encBool ∧
       ∀ a {α : Type} (source : ProbComp α) (observe : α → List Bool) (truth : α → Bool)
           count width params state observation, observation.length ≤ width →
         ProbComp.eval ((fun code => evaluate code observation) <$>

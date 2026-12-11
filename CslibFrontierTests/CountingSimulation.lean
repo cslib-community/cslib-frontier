@@ -66,9 +66,9 @@ theorem mod_two_pow_min_size (n P : ℕ) : n % 2 ^ min (Nat.size n) P = n % 2 ^ 
   · rw [min_eq_right h]
 
 theorem computableInPolyTime_mod_two_pow :
-    ComputableInPolyTime (fun p : ℕ × ℕ => p.2 % 2 ^ p.1) (encPair encNat encNat) encNat := by
+    ComputableInPolyTime (fun p : ℕ × ℕ => p.2 % 2 ^ p.1) (encProd encNat encNat) encNat := by
   have h : ComputableInPolyTime (fun p : ℕ × ℕ => p.2 % 2 ^ min (Nat.size p.2) p.1)
-      (encPair encNat encNat) encNat := by
+      (encProd encNat encNat) encNat := by
     exact ComputableInPolyTime.binary_mod' (.snd _ _)
       (ComputableInPolyTime.binary_two_pow.comp
         (ComputableInPolyTime.binary_min_unary'
@@ -84,8 +84,8 @@ noncomputable def toyContraction :
     obtain ⟨p, hp, -, hb⟩ := exists_mono_poly_cert computableInPolyTime_mod_two_pow
     obtain ⟨a, d, hpa⟩ := Cslib.polynomiallyBounded_iff_le.mp hp
     refine ⟨a + d, fun s P G _ _ _ _ => ?_⟩
-    have hpow : a * ((encPair encNat encNat (P, G)).length + 1) ^ d ≤
-        (a + d) * ((encPair encNat encNat (P, G)).length + 1) ^ (a + d) :=
+    have hpow : a * ((encProd encNat encNat (P, G)).length + 1) ^ d ≤
+        (a + d) * ((encProd encNat encNat (P, G)).length + 1) ^ (a + d) :=
       Nat.mul_le_mul (by omega) (Nat.pow_le_pow_right (by omega) (by omega))
     have hE : 1 ≤ 2 ^ ((a + d) * s / Nat.sqrt (Nat.log 2 s)) := Nat.one_le_two_pow
     have hT := (hb (P, G)).1.trans (hpa _)
@@ -96,7 +96,7 @@ noncomputable def toyContraction :
 
 theorem computableInPolyTime_toyNet :
     ComputableInPolyTime (fun p : List Bool × ℕ × ℕ => 2 ^ paddedTime p.2.1 * (1 - p.2.2))
-      (encPair encBits (encPair encUnary encNat)) encNat := by
+      (encProd encBits (encProd encUnary encNat)) encNat := by
   simp only [paddedTime, numBlocks, blockLength, Nat.ceilDiv_eq_add_pred_div]
   fun_prop
 
@@ -138,7 +138,7 @@ theorem max_le_two_pow_two_pow (n : ℕ) : max n 2 ≤ 2 ^ 2 ^ n :=
 comparison or other postprocessing. -/
 example : ∃ C d : ℕ, ComputableInO
     (fun x : List Bool => (paddedTime (1 * 2 ^ 2 ^ x.length),
-      2 ^ paddedTime (1 * 2 ^ 2 ^ x.length))) encBits (encPair encUnary encNat)
+      2 ^ paddedTime (1 * 2 ^ 2 ^ x.length))) encBits (encProd encUnary encNat)
     (fun x => 2 ^ (C * 2 ^ 2 ^ x.length / Nat.sqrt (Nat.log 2 (2 ^ 2 ^ x.length))))
     (fun x => (2 ^ 2 ^ x.length) ^ d) :=
   exists_computableInO_countPair toyFamily toyContraction (fun _ _ => le_rfl)

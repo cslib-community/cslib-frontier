@@ -61,7 +61,7 @@ theorem correct_fixedWidth_indCPA {E : Scheme} {secretWidth ciphertextWidth budg
     (hE : E.Correct) (hwidth : E.FixedWidth secretWidth ciphertextWidth)
     (hboot : Scheme.Bootstrappable D)
     (hsecure : Encryption.INDCPA E.keyGen E.encrypt)
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) E.keyGen)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) E.keyGen)
     (hencrypt : IsPPTOn (encKeyedInput encBool) encBits (fun (n, pk, bit) => E.encrypt n pk bit))
     (hD : ComputableInPolyTime
       (fun n => (⟨_, D.circuit n⟩ : Σ m, Circuit Boolean.signature m 1))
@@ -87,10 +87,10 @@ theorem exists_scheme_of_polynomiallyBounded {E : Scheme}
     (hE : E.Correct) (hwidth : E.FixedWidth secretWidth ciphertextWidth)
     (hboot : Scheme.Bootstrappable D)
     (hsecure : Encryption.INDCPA E.keyGen E.encrypt)
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) E.keyGen)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) E.keyGen)
     (hencrypt : IsPPTOn (encKeyedInput encBool) encBits (fun (n, pk, bit) => E.encrypt n pk bit))
     (hevaluate : IsPPTOn
-      (encPair encUnary (encPair encBits (encPair (Boolean.encCircuit 1) (encList encBits))))
+      (encProd encUnary (encProd encBits (encProd (Boolean.encCircuit 1) (encList encBits))))
       encBits (fun (n, pk, C, cts) => E.evaluate n pk C cts))
     (hD : ComputableInPolyTime
       (fun n => (⟨_, D.circuit n⟩ : Σ m, Circuit Boolean.signature m 1))
@@ -104,14 +104,14 @@ theorem exists_scheme_of_polynomiallyBounded {E : Scheme}
         (fun n => ciphertextWidth n + 1) ∧
       PolynomiallyBounded (fun n => 3 * secretWidth n + 1) ∧
       PolynomiallyBounded (fun n => ciphertextWidth n + 1) ∧
-      IsPPTOn encUnary (encPair encBits encBits) (scheme D budget).keyGen ∧
+      IsPPTOn encUnary (encProd encBits encBits) (scheme D budget).keyGen ∧
       IsPPTOn (encKeyedInput encBool) encBits
         (fun (n, pk, bit) => (scheme D budget).encrypt n pk bit) ∧
       ComputableInPolyTime
         (fun ((n, sk, c) : ℕ × List Bool × List Bool) => (scheme D budget).decrypt n sk c)
-        (encPair encUnary (encPair encBits encBits)) encBool ∧
+        (encProd encUnary (encProd encBits encBits)) encBool ∧
       IsPPTOn
-        (encPair encUnary (encPair encBits (encPair (Boolean.encCircuit 1) (encList encBits))))
+        (encProd encUnary (encProd encBits (encProd (Boolean.encCircuit 1) (encList encBits))))
         encBits (fun (n, pk, C, cts) => (scheme D budget).evaluate n pk C cts) ∧
       Encryption.INDCPA (scheme D budget).keyGen (scheme D budget).encrypt := by
   obtain ⟨coefficient, degree, hmajorant⟩ := polynomiallyBounded_iff_le.mp hdepth
@@ -135,29 +135,29 @@ for key generation, encryption and evaluation, and one deterministic polynomial 
 `d = budget n` at each parameter `n`. -/
 theorem schemeFamily_spec {E : Scheme} {secretWidth ciphertextWidth : ℕ → ℕ}
     (D : DecryptionCircuits E secretWidth ciphertextWidth)
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) E.keyGen)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) E.keyGen)
     (hencrypt : IsPPTOn (encKeyedInput encBool) encBits (fun (n, pk, bit) => E.encrypt n pk bit))
     (hevaluate : IsPPTOn
-      (encPair encUnary (encPair encBits (encPair (Boolean.encCircuit 1) (encList encBits))))
+      (encProd encUnary (encProd encBits (encProd (Boolean.encCircuit 1) (encList encBits))))
       encBits (fun (n, pk, C, cts) => E.evaluate n pk C cts))
     (hD : ComputableInPolyTime
       (fun n => (⟨_, D.circuit n⟩ : Σ m, Circuit Boolean.signature m 1))
       encUnary (Boolean.encCircuit 1)) :
     PolynomiallyBounded (fun n => 3 * secretWidth n + 1) ∧
       PolynomiallyBounded (fun n => ciphertextWidth n + 1) ∧
-      IsPPTOn (encPair encUnary encUnary) (encPair encBits encBits)
+      IsPPTOn (encProd encUnary encUnary) (encProd encBits encBits)
         (fun p : ℕ × ℕ => (scheme D (fun _ => p.2)).keyGen p.1) ∧
       IsPPTOn
-        (encPair encUnary (encPair encUnary (encPair encBits encBool)))
+        (encProd encUnary (encProd encUnary (encProd encBits encBool)))
         encBits
         (fun (n, d, pk, bit) => (scheme D (fun _ => d)).encrypt n pk bit) ∧
       ComputableInPolyTime
         (fun ((n, d, sk, c) : ℕ × ℕ × List Bool × List Bool) =>
           (scheme D (fun _ => d)).decrypt n sk c)
-        (encPair encUnary (encPair encUnary (encPair encBits encBits))) encBool ∧
+        (encProd encUnary (encProd encUnary (encProd encBits encBits))) encBool ∧
       IsPPTOn
-        (encPair encUnary (encPair encUnary
-          (encPair encBits (encPair (Boolean.encCircuit 1) (encList encBits)))))
+        (encProd encUnary (encProd encUnary
+          (encProd encBits (encProd (Boolean.encCircuit 1) (encList encBits)))))
         encBits
         (fun (n, d, pk, C, cts) => (scheme D (fun _ => d)).evaluate n pk C cts) := by
   refine ⟨(polynomiallyBounded_widths D hD).1, (polynomiallyBounded_widths D hD).2,

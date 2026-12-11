@@ -18,14 +18,10 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.De
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 public import Mathlib.Data.FinEnum
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Control.Monad.StateT
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # The certified IND-CPA reductions of the word-level Fujisaki–Okamoto families
@@ -46,12 +42,12 @@ is `IsOraclePPT encBool A`.
 **The simulator.** `WordPKE.simFilterWordHandler d` answers the adversary without the secret key.
 A request in the domain is answered by the typed keyless simulator `Scheme.simFilterHandler` of
 the bundle `WordPKE.scheme P keyLen n`, on the same state `SimState`; a decapsulation answer is
-encoded with `encOption encBits`. The domain is: messages of length `msgLen n` for `G`; for `H`,
-the canonical encodings `encHQuery (false, m, c)` of a message `m` of length `msgLen n` and a
+encoded with `encSilentOption encBits`. The domain is: messages of length `msgLen n` for `G`; for
+`H`, the canonical encodings `encHQuery (false, m, c)` of a message `m` of length `msgLen n` and a
 ciphertext `c` of length at most `ctLen n` (`WordPKE.isHQuery`); and ciphertexts of length at most
-`ctLen n` for decapsulation. Any other request gets the empty reply and leaves the state
-unchanged. The filter `d n pk gCache c` decides which decapsulation queries are answered. Every
-query is answered for `FO-notbot` (`WordPKE.romCpaReductionWord`). For `FO^⊥`
+`ctLen n` for decapsulation. Any other request gets the empty reply and leaves the state unchanged.
+The filter `d n pk gCache c` decides which decapsulation queries are answered. Every query is
+answered for `FO-notbot` (`WordPKE.romCpaReductionWord`). For `FO^⊥`
 (`WordPKE.romBotCpaReductionWord`) the filter is `Scheme.simBotCheck`, which answers a query only
 when a cached `G` query re-encrypts to it under `encDet n pk`.
 
@@ -146,12 +142,12 @@ parameter, the public key and the challenge ciphertext, then the request and the
 state. -/
 abbrev encSimCall : (ℕ × List Bool × List Bool) × (CCAOp × List Bool) ×
     SimState (List Bool) (List Bool) (List Bool) (List Bool) ↪ List Bool :=
-  encHandlerCall (encPair encUnary (encPair encBits encBits)) (encFinEnum CCAOp) encSimState
+  encHandlerCall (encProd encUnary (encProd encBits encBits)) (encFinEnum CCAOp) encSimState
 
 /-- The input `(1ⁿ, pk, gCache, c)` of a decapsulation filter of the native simulator: the
 parameter in unary, then the public key, the cached `G` queries and the ciphertext. -/
 abbrev encFilterInput : ℕ × List Bool × List (List Bool × List Bool) × List Bool ↪ List Bool :=
-  encPair encUnary (encPair encBits (encPair (encMemoCache encBits encBits) encBits))
+  encProd encUnary (encProd encBits (encProd (encMemoCache encBits encBits) encBits))
 
 /-- The total decoder of `H` requests. -/
 def hQueryDecoder : Decoder encHQuery := Decoder.bool.pair (Decoder.bits.pair Decoder.bits)
@@ -177,8 +173,8 @@ private theorem prefix_eq_false_of_isHQuery {P : WordPKE} {n : ℕ} {w : List Bo
 /-- The native keyless simulator with decapsulation filter `d` at parameter `n`, for public key
 `pk` and challenge ciphertext `cStar`. A request in the domain is answered by the typed simulator
 `Scheme.simFilterHandler` of the bundle `scheme P keyLen n`, on the same state; a decapsulation
-answer is encoded with `encOption encBits`. A request outside the domain gets the empty reply and
-leaves the state unchanged: a `G` request that is not a message of length `msgLen n`, an `H`
+answer is encoded with `encSilentOption encBits`. A request outside the domain gets the empty reply
+and leaves the state unchanged: a `G` request that is not a message of length `msgLen n`, an `H`
 request that fails `isHQuery`, and a decapsulation request longer than `ctLen n`. -/
 noncomputable def simFilterWordHandler
     (d : ℕ → List Bool → List (List Bool × List Bool) → List Bool → Bool)
@@ -194,7 +190,7 @@ noncomputable def simFilterWordHandler
     else pure ([], st)
   | (.decaps, c) =>
     if c.length ≤ P.ctLen n then
-      (fun (k, st') => (encOption encBits k, st')) <$>
+      (fun (k, st') => (encSilentOption encBits k, st')) <$>
         (P.scheme keyLen n).simFilterHandler (d n pk) pk cStar (.decaps c) st
     else pure ([], st)
 
@@ -223,7 +219,7 @@ noncomputable def romFilterCpaReductionWord
   choose n pk := do
     let m₀ ← BitString.sampleList (P.msgLen n)
     let m₁ ← BitString.sampleList (P.msgLen n)
-    return ((m₀, m₁), encPair encBits encBits (pk, m₁))
+    return ((m₀, m₁), encProd encBits encBits (pk, m₁))
   guess n state cStar := do
     let kStar ← BitString.sampleList (keyLen n)
     let (pk, m₁) := (Decoder.bits.pair Decoder.bits).decode state
@@ -245,27 +241,20 @@ noncomputable def romBotCpaReductionWord (A : ℕ → List Bool → WordOracleCo
 
 /-- The domain test of `H` requests is polynomial-time on `(1ⁿ, w)`. -/
 theorem IsEfficient.computableInPolyTime_isHQuery {P : WordPKE} (hP : P.IsEfficient) :
-    ComputableInPolyTime (fun (n, w) => P.isHQuery n w) (encPair encUnary encBits) encBool := by
-  have hdec : ComputableInPolyTime (fun x : ℕ × List Bool => hQueryDecoder.decode x.2)
-      (encPair encUnary encBits) encHQuery :=
-    hQueryDecoder.computableInPolyTime.comp (ComputableInPolyTime.snd _ _)
+    ComputableInPolyTime (fun (n, w) => P.isHQuery n w) (encProd encUnary encBits) encBool := by
+  change ComputableInPolyTime (fun x : ℕ × List Bool =>
+    encHQuery (false, (hQueryDecoder.decode x.2).2) == x.2 &&
+      (hQueryDecoder.decode x.2).2.1.length == P.msgLen x.1 &&
+      decide ((hQueryDecoder.decode x.2).2.2.length ≤ P.ctLen x.1))
+    (encProd encUnary encBits) encBool
+  have ⟨hmsgLen, _, hctLen, _, _, _⟩ := hP
+  have := hQueryDecoder.computableInPolyTime
   have hcanon : ComputableInPolyTime
       (fun x : ℕ × List Bool => encHQuery (false, (hQueryDecoder.decode x.2).2) == x.2)
-      (encPair encUnary encBits) encBool :=
-    ComputableInPolyTime.beq ((ComputableInPolyTime.const false).prod hdec.snd').encoding_comp
-      (ComputableInPolyTime.snd _ _)
-  have hmsg : ComputableInPolyTime
-      (fun x : ℕ × List Bool => (hQueryDecoder.decode x.2).2.1.length == P.msgLen x.1)
-      (encPair encUnary encBits) encBool :=
-    ComputableInPolyTime.beq (ComputableInPolyTime.length_bits.comp hdec.snd'.fst')
-      (hP.msgLen.comp (ComputableInPolyTime.fst _ _))
-  have hct : ComputableInPolyTime
-      (fun x : ℕ × List Bool => decide ((hQueryDecoder.decode x.2).2.2.length ≤ P.ctLen x.1))
-      (encPair encUnary encBits) encBool :=
-    ComputableInPolyTime.unary_le' (ComputableInPolyTime.length_bits.comp hdec.snd'.snd')
-      (hP.ctLen.comp (ComputableInPolyTime.fst _ _))
-  exact (ComputableInPolyTime.bool_and' (ComputableInPolyTime.bool_and' hcanon
-    hmsg) hct)
+      (encProd encUnary encBits) encBool :=
+    ComputableInPolyTime.beq
+      ((ComputableInPolyTime.prod (.const false) (by realize_ppt)).encoding_comp) (by realize_ppt)
+  realize_ppt
 
 /-! ### Certificates -/
 
@@ -281,99 +270,138 @@ private theorem isPPTOn_zoomMemoize {Key : Type} [DecidableEq Key]
     (hget : ComputableInPolyTime get encSimState (encMemoCache keyEncoding encBits))
     (hset : ComputableInPolyTime (fun p : SimState (List Bool) (List Bool) (List Bool) (List Bool) ×
         List (Key × List Bool) => set p.1 p.2)
-      (encPair encSimState (encMemoCache keyEncoding encBits)) encSimState)
+      (encProd encSimState (encMemoCache keyEncoding encBits)) encSimState)
     {α : Type} {input : α ↪ List Bool} {len : α → ℕ} {key : α → Key}
     {st : α → SimState (List Bool) (List Bool) (List Bool) (List Bool)}
     (hlen : ComputableInPolyTime len input encUnary)
     (hkey : ComputableInPolyTime key input keyEncoding)
     (hst : ComputableInPolyTime st input encSimState) :
-    IsPPTOn input (encPair encBits encSimState) (fun a =>
+    IsPPTOn input (encProd encBits encSimState) (fun a =>
       RandomOracle.zoomStateT get set (memoize (fun _ => BitString.sampleList (len a)) (key a))
         (st a)) := by
-  have hmemo := IsPPTOn.memoize (compute := fun a _ => BitString.sampleList (len a))
+  have := IsPPTOn.memoize (compute := fun a _ => BitString.sampleList (len a))
     (query := key) (cache := fun a => get (st a)) hlen.sampleList hkey (hget.comp hst)
-  have hpost : ComputableInPolyTime
-      (fun p : α × (List Bool × List (Key × List Bool)) => (p.2.1, set (st p.1) p.2.2))
-      (encPair input (encPair encBits (encMemoCache keyEncoding encBits)))
-      (encPair encBits encSimState) :=
-    (ComputableInPolyTime.snd _ _).fst'.prod
-      (hset.comp ((hst.comp (ComputableInPolyTime.fst _ _)).prod
-        (ComputableInPolyTime.snd _ _).snd'))
-  refine (hmemo.map_with (f := fun a p => (p.1, set (st a) p.2)) hpost).congr fun a => ?_
-  simp [RandomOracle.zoomStateT, bind_pure_comp]
+  realize_ppt [RandomOracle.zoomStateT]
 
 /-- The simulator state `SimState` over words. -/
 local notation "WState" => SimState (List Bool) (List Bool) (List Bool) (List Bool)
 
+@[local fun_prop]
 private theorem isPPTOn_simHashG {α : Type} {input : α ↪ List Bool} {len : α → ℕ}
     {m : α → List Bool} {st : α → WState}
     (hlen : ComputableInPolyTime len input encUnary) (hm : ComputableInPolyTime m input encBits)
     (hst : ComputableInPolyTime st input encSimState) :
-    IsPPTOn input (encPair encBits encSimState)
+    IsPPTOn input (encProd encBits encSimState)
       (fun a => simHashG (CT := List Bool) (K := List Bool) (BitString.sampleList (len a)) (m a)
         (st a)) := by
   unfold simHashG
   exact isPPTOn_zoomMemoize (fun st => st.gCache) (fun st c => { st with gCache := c })
     (by fun_prop) (by fun_prop) hlen hm hst
 
+@[local fun_prop]
 private theorem isPPTOn_simHashHq {α : Type} {input : α ↪ List Bool} {len : α → ℕ}
     {c : α → List Bool} {st : α → WState}
     (hlen : ComputableInPolyTime len input encUnary) (hc : ComputableInPolyTime c input encBits)
     (hst : ComputableInPolyTime st input encSimState) :
-    IsPPTOn input (encPair encBits encSimState)
+    IsPPTOn input (encProd encBits encSimState)
       (fun a => simHashHq (M := List Bool) (R := List Bool) (BitString.sampleList (len a)) (c a)
         (st a)) := by
   unfold simHashHq
   exact isPPTOn_zoomMemoize SimState.hqCache (fun st c' => { st with hqCache := c' })
     (by fun_prop) (by fun_prop) hlen hc hst
 
+@[local fun_prop]
 private theorem isPPTOn_simHashHRaw {α : Type} {input : α ↪ List Bool} {len : α → ℕ}
     {x : α → Bool × List Bool × List Bool} {st : α → WState}
     (hlen : ComputableInPolyTime len input encUnary) (hx : ComputableInPolyTime x input encHQuery)
     (hst : ComputableInPolyTime st input encSimState) :
-    IsPPTOn input (encPair encBits encSimState)
+    IsPPTOn input (encProd encBits encSimState)
       (fun a => simHashHRaw (R := List Bool) (BitString.sampleList (len a)) (x a) (st a)) := by
   unfold simHashHRaw
   exact isPPTOn_zoomMemoize (fun st => st.hCache) (fun st c => { st with hCache := c })
     (by fun_prop) (by fun_prop) hlen hx hst
 
-/-- The simulator call on `x = ((n, pk, cStar), (op, w), st)` with every branch made explicit, for
-the runtime certificate. -/
+/-- Caller parameters for one keyless FO simulator call: security parameter, public key, and
+challenge ciphertext. -/
+private structure SimCaller where
+  /-- Security parameter `n` (encoded in unary). -/
+  secParam : ℕ
+  /-- Challenge public key word. -/
+  pk : List Bool
+  /-- Challenge ciphertext word. -/
+  cStar : List Bool
+
+/-- Framing encoding of `SimCaller`: unary `secParam`, `pk`, and `cStar` in field order, matching
+`encProd encUnary (encProd encBits encBits)`. -/
+private enc_structure encSimCaller : SimCaller where
+  secParam : encUnary, pk : encBits, cStar : encBits
+
+/-- Oracle request delivered to one keyless FO simulator call: operation tag and payload word. -/
+private structure SimRequest where
+  /-- Oracle operation (`G`, `H`, or `decaps`). -/
+  op : CCAOp
+  /-- Request payload word. -/
+  payload : List Bool
+
+/-- Framing encoding of `SimRequest`: `encFinEnum CCAOp op` followed by `payload`, matching
+`encProd (encFinEnum CCAOp) encBits`. -/
+private enc_structure encSimRequest : SimRequest where
+  op : (encFinEnum CCAOp), payload : encBits
+
+/-- Full input to one keyless FO simulator call: caller, request, and simulator cache state. -/
+private structure SimCall where
+  /-- Caller parameters `(n, pk, cStar)`. -/
+  caller : SimCaller
+  /-- Oracle request `(op, w)`. -/
+  request : SimRequest
+  /-- Current simulator cache state. -/
+  state : WState
+
+/-- Framing encoding of `SimCall`: `encSimCaller caller`, `encSimRequest request`, and
+`encSimState state` in field order, matching `encSimCall`. -/
+private enc_structure encSimCallStruct : SimCall where
+  caller : encSimCaller, request : encSimRequest, state : encSimState
+
+/-- The simulator call on `x : SimCall` with every branch made explicit, for the runtime
+certificate. -/
 private noncomputable def simCallExplicit (P : WordPKE) (keyLen : ℕ → ℕ)
     (d : ℕ → List Bool → List (List Bool × List Bool) → List Bool → Bool)
-    (x : (ℕ × List Bool × List Bool) × (CCAOp × List Bool) × WState) :
-    ProbComp (List Bool × WState) :=
-  if x.2.1.1 = .G then
-    if x.2.1.2.length = P.msgLen x.1.1 then
-      simHashG (CT := List Bool) (K := List Bool) (BitString.sampleList (P.coinLen x.1.1))
-        x.2.1.2 x.2.2
-    else pure ([], x.2.2)
-  else if x.2.1.1 = .H then
-    if P.isHQuery x.1.1 x.2.1.2 then do
+    (x : SimCall) : ProbComp (List Bool × WState) :=
+  if x.request.op = .G then
+    if x.request.payload.length = P.msgLen x.caller.secParam then
+      simHashG (CT := List Bool) (K := List Bool)
+        (BitString.sampleList (P.coinLen x.caller.secParam)) x.request.payload x.state
+    else pure ([], x.state)
+  else if x.request.op = .H then
+    if P.isHQuery x.caller.secParam x.request.payload then do
       let (r, st₁) ← simHashG (CT := List Bool) (K := List Bool)
-        (BitString.sampleList (P.coinLen x.1.1)) (hQueryDecoder.decode x.2.1.2).2.1 x.2.2
-      if P.encDet x.1.1 x.1.2.1 (hQueryDecoder.decode x.2.1.2).2.1 r =
-          (hQueryDecoder.decode x.2.1.2).2.2 then
-        simHashHq (M := List Bool) (R := List Bool) (BitString.sampleList (keyLen x.1.1))
-          (hQueryDecoder.decode x.2.1.2).2.2 st₁
+        (BitString.sampleList (P.coinLen x.caller.secParam))
+        (hQueryDecoder.decode x.request.payload).2.1 x.state
+      if P.encDet x.caller.secParam x.caller.pk (hQueryDecoder.decode x.request.payload).2.1 r =
+          (hQueryDecoder.decode x.request.payload).2.2 then
+        simHashHq (M := List Bool) (R := List Bool)
+          (BitString.sampleList (keyLen x.caller.secParam))
+          (hQueryDecoder.decode x.request.payload).2.2 st₁
       else
-        simHashHRaw (R := List Bool) (BitString.sampleList (keyLen x.1.1))
-          (false, (hQueryDecoder.decode x.2.1.2).2.1, (hQueryDecoder.decode x.2.1.2).2.2) st₁
-    else pure ([], x.2.2)
+        simHashHRaw (R := List Bool) (BitString.sampleList (keyLen x.caller.secParam))
+          (false, (hQueryDecoder.decode x.request.payload).2.1,
+            (hQueryDecoder.decode x.request.payload).2.2) st₁
+    else pure ([], x.state)
   else
-    if x.2.1.2.length ≤ P.ctLen x.1.1 then
-      if x.2.1.2 = x.1.2.2 then pure (encOption encBits none, x.2.2)
-      else if d x.1.1 x.1.2.1 x.2.2.gCache x.2.1.2 then
-        (fun p => (encOption encBits (some p.1), p.2)) <$>
-          simHashHq (M := List Bool) (R := List Bool) (BitString.sampleList (keyLen x.1.1))
-            x.2.1.2 x.2.2
-      else pure (encOption encBits none, x.2.2)
-    else pure ([], x.2.2)
+    if x.request.payload.length ≤ P.ctLen x.caller.secParam then
+      if x.request.payload = x.caller.cStar then pure (encSilentOption encBits none, x.state)
+      else if d x.caller.secParam x.caller.pk x.state.gCache x.request.payload then
+        (fun p => (encSilentOption encBits (some p.1), p.2)) <$>
+          simHashHq (M := List Bool) (R := List Bool)
+            (BitString.sampleList (keyLen x.caller.secParam)) x.request.payload x.state
+      else pure (encSilentOption encBits none, x.state)
+    else pure ([], x.state)
 
 private theorem simFilterWordHandler_eq_explicit (P : WordPKE) (keyLen : ℕ → ℕ)
     (d : ℕ → List Bool → List (List Bool × List Bool) → List Bool → Bool)
-    (x : (ℕ × List Bool × List Bool) × (CCAOp × List Bool) × WState) :
-    P.simFilterWordHandler keyLen d x.1.1 x.1.2.1 x.1.2.2 x.2.1 x.2.2 =
+    (x : SimCall) :
+    P.simFilterWordHandler keyLen d x.caller.secParam x.caller.pk x.caller.cStar
+        (x.request.op, x.request.payload) x.state =
       simCallExplicit P keyLen d x := by
   obtain ⟨⟨n, pk, cStar⟩, ⟨op, w⟩, st⟩ := x
   cases op
@@ -413,104 +441,25 @@ theorem IsEfficient.isPPTOn_simFilterWordHandler {P : WordPKE} (hP : P.IsEfficie
     {keyLen : ℕ → ℕ} (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
     {d : ℕ → List Bool → List (List Bool × List Bool) → List Bool → Bool}
     (hd : ComputableInPolyTime (fun (n, pk, cache, c) => d n pk cache c) encFilterInput encBool) :
-    IsPPTOn encSimCall (encPair encBits encSimState)
+    IsPPTOn encSimCall (encProd encBits encSimState)
       (fun ((n, pk, cStar), request, st) =>
         P.simFilterWordHandler keyLen d n pk cStar request st) := by
-  change IsPPTOn encSimCall (encPair encBits encSimState)
+  change IsPPTOn encSimCall (encProd encBits encSimState)
     (fun x => P.simFilterWordHandler keyLen d x.1.1 x.1.2.1 x.1.2.2 x.2.1 x.2.2)
-  have hn : ComputableInPolyTime
-      (fun x : (ℕ × List Bool × List Bool) × (CCAOp × List Bool) × WState => x.1.1)
-      encSimCall encUnary := by fun_prop
-  have hpk : ComputableInPolyTime
-      (fun x : (ℕ × List Bool × List Bool) × (CCAOp × List Bool) × WState => x.1.2.1)
-      encSimCall encBits := by fun_prop
-  have hcs : ComputableInPolyTime
-      (fun x : (ℕ × List Bool × List Bool) × (CCAOp × List Bool) × WState => x.1.2.2)
-      encSimCall encBits := by fun_prop
-  have hop : ComputableInPolyTime
-      (fun x : (ℕ × List Bool × List Bool) × (CCAOp × List Bool) × WState => x.2.1.1)
-      encSimCall (encFinEnum CCAOp) := by fun_prop
-  have hw : ComputableInPolyTime
-      (fun x : (ℕ × List Bool × List Bool) × (CCAOp × List Bool) × WState => x.2.1.2)
-      encSimCall encBits := by fun_prop
-  have hst : ComputableInPolyTime
-      (fun x : (ℕ × List Bool × List Bool) × (CCAOp × List Bool) × WState => x.2.2)
-      encSimCall encSimState := by fun_prop
-  have hdec : ComputableInPolyTime
-      (fun x : (ℕ × List Bool × List Bool) × (CCAOp × List Bool) × WState =>
-        hQueryDecoder.decode x.2.1.2) encSimCall encHQuery :=
-    hQueryDecoder.computableInPolyTime.comp hw
-  have hreject : IsPPTOn encSimCall (encPair encBits encSimState)
-      (fun x : (ℕ × List Bool × List Bool) × (CCAOp × List Bool) × WState =>
-        pure (([] : List Bool), x.2.2)) :=
-    ((ComputableInPolyTime.const ([] : List Bool)).prod hst).isPPTOn
-  -- `G` requests
-  have hG := IsPPTOn.ite
-    (condition := fun x : (ℕ × List Bool × List Bool) × (CCAOp × List Bool) × WState =>
-      x.2.1.2.length = P.msgLen x.1.1)
-    (ComputableInPolyTime.decide_eq' (ComputableInPolyTime.length_bits.comp hw)
-      (hP.msgLen.comp hn))
-    (isPPTOn_simHashG (hP.coinLen.comp hn) hw hst) hreject
-  -- `H` requests
-  let Q := encPair encSimCall (encPair encBits encSimState)
-  have hfst : ComputableInPolyTime
-      (fun q : ((ℕ × List Bool × List Bool) × (CCAOp × List Bool) × WState) ×
-        (List Bool × WState) => q.1) Q encSimCall := ComputableInPolyTime.fst _ _
-  have hcheck : ComputableInPolyTime
-      (fun q : ((ℕ × List Bool × List Bool) × (CCAOp × List Bool) × WState) ×
-        (List Bool × WState) =>
-        decide (P.encDet q.1.1.1 q.1.1.2.1 (hQueryDecoder.decode q.1.2.1.2).2.1 q.2.1 =
-          (hQueryDecoder.decode q.1.2.1.2).2.2)) Q encBool :=
-    ComputableInPolyTime.decide_eq' (hP.encDet.comp ((hn.comp hfst).prod ((hpk.comp hfst).prod
-      ((hdec.snd'.fst'.comp hfst).prod (ComputableInPolyTime.snd _ _).fst'))))
-      (hdec.snd'.snd'.comp hfst)
-  have hafter := IsPPTOn.ite hcheck
-    (isPPTOn_simHashHq (hkeyLen.comp (hn.comp hfst)) (hdec.snd'.snd'.comp hfst)
-      (ComputableInPolyTime.snd _ _).snd')
-    (isPPTOn_simHashHRaw (hkeyLen.comp (hn.comp hfst))
-      ((ComputableInPolyTime.const false).prod (hdec.snd'.comp hfst))
-      (ComputableInPolyTime.snd _ _).snd')
-  have hhash := IsPPTOn.bind_with
-    (first := fun x : (ℕ × List Bool × List Bool) × (CCAOp × List Bool) × WState =>
-      simHashG (CT := List Bool) (K := List Bool) (BitString.sampleList (P.coinLen x.1.1))
-        (hQueryDecoder.decode x.2.1.2).2.1 x.2.2)
-    (second := fun x p =>
-      if P.encDet x.1.1 x.1.2.1 (hQueryDecoder.decode x.2.1.2).2.1 p.1 =
-          (hQueryDecoder.decode x.2.1.2).2.2 then
-        simHashHq (M := List Bool) (R := List Bool) (BitString.sampleList (keyLen x.1.1))
-          (hQueryDecoder.decode x.2.1.2).2.2 p.2
-      else
-        simHashHRaw (R := List Bool) (BitString.sampleList (keyLen x.1.1))
-          (false, (hQueryDecoder.decode x.2.1.2).2.1, (hQueryDecoder.decode x.2.1.2).2.2) p.2)
-    (isPPTOn_simHashG (hP.coinLen.comp hn) hdec.snd'.fst' hst) hafter
-  have hH := IsPPTOn.cond (hP.computableInPolyTime_isHQuery.comp (hn.prod hw))
-    hhash hreject
-  -- decapsulation requests
-  have hnone : IsPPTOn encSimCall (encPair encBits encSimState)
-      (fun x : (ℕ × List Bool × List Bool) × (CCAOp × List Bool) × WState =>
-        pure (encOption encBits none, x.2.2)) :=
-    ((ComputableInPolyTime.const (encOption encBits none)).prod hst).isPPTOn
-  have hsome : ComputableInPolyTime (fun p : List Bool × WState => some p.1)
-      (encPair encBits encSimState) (encOption encBits) := by fun_prop
-  have hkey := (isPPTOn_simHashHq (hkeyLen.comp hn) hw hst).map
-    (f := fun p => (encOption encBits (some p.1), p.2))
-    (hsome.encoding_comp.prod (ComputableInPolyTime.snd _ _))
-  have hD := IsPPTOn.ite
-    (condition := fun x : (ℕ × List Bool × List Bool) × (CCAOp × List Bool) × WState =>
-      x.2.1.2.length ≤ P.ctLen x.1.1)
-    (ComputableInPolyTime.unary_le' (ComputableInPolyTime.length_bits.comp hw)
-      (hP.ctLen.comp hn))
-    (IsPPTOn.ite (ComputableInPolyTime.decide_eq' hw hcs) hnone
-      (IsPPTOn.cond (hd.comp (hn.prod (hpk.prod ((by fun_prop : ComputableInPolyTime
-        (fun x : (ℕ × List Bool × List Bool) × (CCAOp × List Bool) × WState => x.2.2.gCache)
-        encSimCall (encMemoCache encBits encBits)).prod hw)))) hkey hnone)) hreject
-  have hall := IsPPTOn.ite (ComputableInPolyTime.decide_eq' hop
-      (ComputableInPolyTime.const CCAOp.G)) hG
-    (IsPPTOn.ite (ComputableInPolyTime.decide_eq' hop (ComputableInPolyTime.const CCAOp.H))
-      hH hD)
-  refine hall.congr fun x => ?_
-  rw [simFilterWordHandler_eq_explicit]
-  rfl
+  have ⟨hmsgLen, hcoinLen, hctLen, _, hencDet, _⟩ := hP
+  have hisH := hP.computableInPolyTime_isHQuery
+  have := hQueryDecoder.computableInPolyTime
+  have hall : IsPPTOn encSimCallStruct (encProd encBits encSimState)
+      (simCallExplicit P keyLen d) := by
+    realize_ppt [simCallExplicit]
+  have hcall : IsPPTOn encSimCallStruct (encProd encBits encSimState)
+      (fun x : SimCall =>
+        P.simFilterWordHandler keyLen d x.caller.secParam x.caller.pk x.caller.cStar
+          (x.request.op, x.request.payload) x.state) :=
+    hall.congr fun x => by rw [simFilterWordHandler_eq_explicit]
+  exact hcall.preprocess (ComputableInPolyTime.of_eq (encIn := encSimCall)
+    (f := fun p : (ℕ × List Bool × List Bool) × (CCAOp × List Bool) × WState =>
+      (⟨⟨p.1.1, p.1.2.1, p.1.2.2⟩, ⟨p.2.1.1, p.2.1.2⟩, p.2.2⟩ : SimCall)) fun _ => rfl)
 
 /-! ### Resource bounds of one simulator call -/
 
@@ -546,12 +495,12 @@ private theorem length_encSimState (st : WState) :
     (encSimState st).length = 2 * (encMemoCache encBits encBits st.gCache).length +
       2 * (encMemoCache encHQuery encBits st.hCache).length +
         (encMemoCache encBits encBits st.hqCache).length + 2 := by
-  simp only [encSimState_apply, encSimStateFields, length_encPair]
+  simp only [encSimState_apply, encSimStateFields, length_encProd]
   ring
 
 private theorem length_encHQuery (b : Bool) (m c : List Bool) :
     (encHQuery (b, m, c)).length = 2 * m.length + c.length + 4 := by
-  simp only [length_encPair, encBool_apply, List.length_singleton, encBits_apply]
+  simp only [length_encProd, encBool_apply, List.length_singleton, encBits_apply]
   ring
 
 /-- A request in the `H` domain bounds the lengths of its message and ciphertext. -/
@@ -570,13 +519,14 @@ private theorem length_le_of_isHQuery {P : WordPKE} {n : ℕ} {w : List Bool}
 when coins and keys have length at most `V`. -/
 private theorem simCallExplicit_support (P : WordPKE) (keyLen : ℕ → ℕ)
     (d : ℕ → List Bool → List (List Bool × List Bool) → List Bool → Bool) {V : ℕ}
-    (x : (ℕ × List Bool × List Bool) × (CCAOp × List Bool) × WState)
-    (hcoin : P.coinLen x.1.1 ≤ V) (hkey : keyLen x.1.1 ≤ V) (hinv : CachesBounded V x.2.2)
+    (x : SimCall)
+    (hcoin : P.coinLen x.caller.secParam ≤ V) (hkey : keyLen x.caller.secParam ≤ V)
+    (hinv : CachesBounded V x.state)
     (result : List Bool × WState)
     (hresult : result ∈ (ProbComp.eval (simCallExplicit P keyLen d x)).support) :
     CachesBounded V result.2 ∧ result.1.length ≤ V + 1 ∧
       (encSimState result.2).length ≤
-        (encSimState x.2.2).length + 16 * x.2.1.2.length + 8 * V + 12 := by
+        (encSimState x.state).length + 16 * x.request.payload.length + 8 * V + 12 := by
   obtain ⟨⟨n, pk, cStar⟩, ⟨op, w⟩, st⟩ := x
   obtain ⟨hg, hh, hq⟩ := hinv
   -- the three cached draws
@@ -654,7 +604,7 @@ private theorem simCallExplicit_support (P : WordPKE) (keyLen : ℕ → ℕ)
       obtain ⟨r, hr, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hresult
       obtain ⟨h₁, h₂, h₃⟩ := stepHq w st hinv r hr
       refine ⟨h₁, ?_, by lia⟩
-      simp only [encOption_some, List.length_cons, encBits_apply]
+      simp only [encSilentOption_some, List.length_cons, encBits_apply]
       lia
     · exact hpure _ (by simp) hresult
     · exact hpure [] (by simp) hresult
@@ -669,9 +619,32 @@ private theorem lookup_isSome_eq_any (m : List Bool) (cache : List (List Bool ×
     · subst h; simp [List.lookup]
     · simp [List.lookup, beq_eq_false_iff_ne.mpr h, ih, Ne.symm h]
 
-/-- The guessing stage of the reduction after its key draw, on `((n, state, cStar), kStar)`. -/
-private abbrev encGuessKey : (ℕ × List Bool × List Bool) × List Bool ↪ List Bool :=
-  encPair Encryption.encGuessInput encBits
+/-- Input to the guessing stage of the reduction: security parameter, saved state, and challenge
+ciphertext. -/
+private structure GuessInput where
+  /-- Security parameter `n` (encoded in unary). -/
+  secParam : ℕ
+  /-- Saved state word encoding `(pk, m₁)`. -/
+  state : List Bool
+  /-- Challenge ciphertext word. -/
+  cStar : List Bool
+
+/-- Framing encoding of `GuessInput`: unary `secParam`, `state`, and `cStar` in field order,
+matching `Encryption.encGuessInput`. -/
+private enc_structure encGuessInputStruct : GuessInput where
+  secParam : encUnary, state : encBits, cStar : encBits
+
+/-- Guessing-stage caller state after drawing `kStar`: guess input paired with the challenge key. -/
+private structure GuessKey where
+  /-- Guessing-stage input `(n, state, cStar)`. -/
+  guess : GuessInput
+  /-- Sampled challenge key word `kStar`. -/
+  kStar : List Bool
+
+/-- Framing encoding of `GuessKey`: `encGuessInputStruct guess` followed by `kStar`, matching
+`encProd Encryption.encGuessInput encBits`. -/
+private enc_structure encGuessKey : GuessKey where
+  guess : encGuessInputStruct, kStar : encBits
 
 /-- **The reduction is uniform strict PPT.** For an efficient PKE family, a polynomial-time key
 length and an efficient decapsulation filter, the word-level IND-CPA reduction of every
@@ -684,108 +657,80 @@ theorem IsEfficient.isPPT_romFilterCpaReductionWord {P : WordPKE} (hP : P.IsEffi
     {A : ℕ → List Bool → WordOracleComp CCAOp Bool} (hA : IsOraclePPT encBool A) :
     (P.romFilterCpaReductionWord keyLen d A).IsPPT encBits where
   choose := by
-    change IsPPTOn (encPair encUnary encBits) (Encryption.encChoiceOut encBits) (fun x =>
-      (P.romFilterCpaReductionWord keyLen d A).choose x.1 x.2)
-    have hm₀ := (hP.msgLen.comp (ComputableInPolyTime.fst encUnary encBits)).sampleList
-    have hm₁ := (hP.msgLen.comp ((ComputableInPolyTime.fst encUnary encBits).comp
-      (ComputableInPolyTime.fst (encPair encUnary encBits) encBits))).sampleList
-    have hout : ComputableInPolyTime
-        (fun q : ((ℕ × List Bool) × List Bool) × List Bool =>
-          ((q.1.2, q.2), encPair encBits encBits (q.1.1.2, q.2)))
-        (encPair (encPair (encPair encUnary encBits) encBits) encBits)
-        (Encryption.encChoiceOut encBits) := by
-      refine ((ComputableInPolyTime.fst _ _).snd'.prod (ComputableInPolyTime.snd _ _)).prod ?_
-      exact ((ComputableInPolyTime.fst _ _).fst'.snd'.prod
-        (ComputableInPolyTime.snd _ _)).encoding_comp
-    have hall := IsPPTOn.bind_with
-      (first := fun x : ℕ × List Bool => BitString.sampleList (P.msgLen x.1))
-      (second := fun x m₀ => BitString.sampleList (P.msgLen x.1) >>= fun m₁ =>
-        pure ((m₀, m₁), encPair encBits encBits (x.2, m₁))) hm₀
-      (IsPPTOn.bind_with (first := fun p : (ℕ × List Bool) × List Bool =>
-          BitString.sampleList (P.msgLen p.1.1))
-        (second := fun p m₁ => pure ((p.2, m₁), encPair encBits encBits (p.1.2, m₁))) hm₁
-        hout.isPPTOn)
-    exact hall.congr fun x => rfl
+    have ⟨hmsgLen, _, _, _, _, _⟩ := hP
+    realize_ppt [romFilterCpaReductionWord]
   guess := by
     change IsPPTOn Encryption.encGuessInput encBool (fun x =>
       (P.romFilterCpaReductionWord keyLen d A).guess x.1 x.2.1 x.2.2)
     let D := Decoder.bits.pair Decoder.bits
-    have hn : ComputableInPolyTime (fun c : (ℕ × List Bool × List Bool) × List Bool => c.1.1)
-        encGuessKey encUnary := by fun_prop
-    have hstate : ComputableInPolyTime
-        (fun c : (ℕ × List Bool × List Bool) × List Bool => D.decode c.1.2.1)
-        encGuessKey (encPair encBits encBits) :=
-      D.computableInPolyTime.comp (by fun_prop)
-    have hcs : ComputableInPolyTime
-        (fun c : (ℕ × List Bool × List Bool) × List Bool => c.1.2.2) encGuessKey encBits := by
-      fun_prop
-    have hk : ComputableInPolyTime
-        (fun c : (ℕ × List Bool × List Bool) × List Bool => c.2) encGuessKey encBits := by
-      fun_prop
-    -- the simulator as a closed handler of the adversary
+    have hD := D.computableInPolyTime
+    have hcoinLen := hP.coinLen
     have hhandler : IsPPTOn (encHandlerCall encGuessKey (encFinEnum CCAOp) encSimState)
-        (encPair encBits encSimState)
-        (fun z : ((ℕ × List Bool × List Bool) × List Bool) × (CCAOp × List Bool) × WState =>
-          P.simFilterWordHandler keyLen d z.1.1.1 (D.decode z.1.1.2.1).1 z.1.1.2.2 z.2.1 z.2.2) :=
-      (hP.isPPTOn_simFilterWordHandler hkeyLen hd).preprocess
-        (((hn.comp (ComputableInPolyTime.fst _ _)).prod
-          ((hstate.fst'.comp (ComputableInPolyTime.fst _ _)).prod
-            (hcs.comp (ComputableInPolyTime.fst _ _)))).prod
-          (ComputableInPolyTime.snd _ _))
+        (encProd encBits encSimState)
+        (fun z : GuessKey × (CCAOp × List Bool) × WState =>
+          P.simFilterWordHandler keyLen d z.1.guess.secParam (D.decode z.1.guess.state).1
+            z.1.guess.cStar z.2.1 z.2.2) := by
+      have := hP.isPPTOn_simFilterWordHandler hkeyLen hd
+      realize_ppt [encHandlerCall]
     have hrun := hA.run_interpret_preprocess (operationEncoding := encFinEnum CCAOp)
       (stateEncoding := encSimState)
-      (handler := fun (c : (ℕ × List Bool × List Bool) × List Bool) request st =>
-        P.simFilterWordHandler keyLen d c.1.1 (D.decode c.1.2.1).1 c.1.2.2 request st)
-      (prepare := fun c : (ℕ × List Bool × List Bool) × List Bool =>
-        (c.1.1, Encryption.encKEMChallenge ((D.decode c.1.2.1).1, c.2, c.1.2.2)))
+      (handler := fun (c : GuessKey) request st =>
+        P.simFilterWordHandler keyLen d c.guess.secParam (D.decode c.guess.state).1
+          c.guess.cStar request st)
+      (prepare := fun c : GuessKey =>
+        (c.guess.secParam,
+          Encryption.encKEMChallenge ((D.decode c.guess.state).1, c.kStar, c.guess.cStar)))
       (initial := fun _ => {})
-      (resources := fun (c : (ℕ × List Bool × List Bool) × List Bool) w =>
-        16 * w.length + 8 * (P.coinLen c.1.1 + keyLen c.1.1) + 13)
-      (hn.prod (hstate.fst'.prod (hk.prod hcs)).encoding_comp)
-      hhandler (ComputableInPolyTime.const _)
-      (fun (c : (ℕ × List Bool × List Bool) × List Bool) st =>
-        CachesBounded (P.coinLen c.1.1 + keyLen c.1.1) st)
-      (fun _ => ⟨by simp, by simp, by simp⟩)
-      (by
-        have h₁ := hP.coinLen.comp (hn.comp (ComputableInPolyTime.fst encGuessKey encBits))
-        have h₂ := hkeyLen.comp (hn.comp (ComputableInPolyTime.fst encGuessKey encBits))
-        have h₃ := ComputableInPolyTime.length_bits.comp
-          (ComputableInPolyTime.snd encGuessKey encBits)
-        fun_prop)
+      (resources := fun (c : GuessKey) w =>
+        16 * w.length + 8 * (P.coinLen c.guess.secParam + keyLen c.guess.secParam) + 13)
+      (by realize_ppt) hhandler (.const _)
+      (fun (c : GuessKey) st =>
+        CachesBounded (P.coinLen c.guess.secParam + keyLen c.guess.secParam) st)
+      (fun _ => ⟨by simp, by simp, by simp⟩) (by realize_ppt)
       (fun c request st hst result hresult => by
         have hx := simFilterWordHandler_eq_explicit P keyLen d
-          ((c.1.1, (D.decode c.1.2.1).1, c.1.2.2), request, st)
-        change P.simFilterWordHandler keyLen d c.1.1 (D.decode c.1.2.1).1 c.1.2.2 request st =
-          _ at hx
+          ⟨⟨c.guess.secParam, (D.decode c.guess.state).1, c.guess.cStar⟩,
+            ⟨request.1, request.2⟩, st⟩
+        change P.simFilterWordHandler keyLen d c.guess.secParam (D.decode c.guess.state).1
+            c.guess.cStar request st = _ at hx
         rw [hx] at hresult
         obtain ⟨h₁, h₂, h₃⟩ := simCallExplicit_support P keyLen d _ (Nat.le_add_right _ _)
           (Nat.le_add_left _ _) hst result hresult
         exact ⟨h₁, by lia, by lia⟩)
     have hlookup : ComputableInPolyTime
-        (fun q : ((ℕ × List Bool × List Bool) × List Bool) × (Bool × WState) =>
-          (q.2.2.gCache.lookup (D.decode q.1.1.2.1).2).isSome)
-        (encPair encGuessKey (encPair encBool encSimState)) encBool := by
+        (fun q : GuessKey × (Bool × WState) =>
+          (q.2.2.gCache.lookup (D.decode q.1.guess.state).2).isSome)
+        (encProd encGuessKey (encProd encBool encSimState)) encBool := by
       simp only [lookup_isSome_eq_any]
-      exact ComputableInPolyTime.anyWithInput (by fun_prop)
-        (ComputableInPolyTime.beq (by fun_prop)
-          (hstate.snd'.comp ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst _ _))))
-    have hhit := hrun.map_with (f := fun c q => (q.2.gCache.lookup (D.decode c.1.2.1).2).isSome)
-      hlookup
-    have hall := IsPPTOn.bind_with
-      (first := fun x : ℕ × List Bool × List Bool => BitString.sampleList (keyLen x.1))
-      (second := fun x kStar =>
-        (fun q : Bool × WState => (q.2.gCache.lookup (D.decode x.2.1).2).isSome) <$>
-          (OracleComp.interpret
-            (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifFin n)) fun request st =>
-              P.simFilterWordHandler keyLen d x.1 (D.decode x.2.1).1 x.2.2 request st)
-            (A x.1 (Encryption.encKEMChallenge ((D.decode x.2.1).1, kStar, x.2.2)))).run {})
-      (hkeyLen.comp (ComputableInPolyTime.fst _ _)).sampleList hhit
-    refine hall.congr fun x => ?_
-    simp only [romFilterCpaReductionWord, simFilterWordHit, bind_pure_comp]
-    rfl
+      realize_ppt
+    have hguess : IsPPTOn encGuessInputStruct encBool (fun x : GuessInput =>
+        (P.romFilterCpaReductionWord keyLen d A).guess x.secParam x.state x.cStar) := by
+      have hkey : ComputableInPolyTime (fun p : GuessInput × List Bool => (⟨p.1, p.2⟩ : GuessKey))
+          (encProd encGuessInputStruct encBits) encGuessKey :=
+        .of_eq fun _ => rfl
+      have _ := hrun.preprocess hkey
+      have _ := hlookup.comp
+        ((hkey.comp (.fst _ _)).prod (.snd (encProd encGuessInputStruct encBits) _))
+      realize_ppt [romFilterCpaReductionWord, simFilterWordHit]
+    exact hguess.preprocess (ComputableInPolyTime.of_eq (encIn := Encryption.encGuessInput)
+      (f := fun x : ℕ × List Bool × List Bool => (⟨x.1, x.2.1, x.2.2⟩ : GuessInput))
+      fun _ => rfl)
 
-/-- The input `(n, pk, gCache, c)` of a decapsulation filter. -/
-local notation "FilterInput" => ℕ × List Bool × List (List Bool × List Bool) × List Bool
+/-- Structured view of a decapsulation-filter input `(1ⁿ, pk, gCache, c)`. -/
+private structure FilterArgs where
+  /-- Security parameter `n` (encoded in unary). -/
+  secParam : ℕ
+  /-- Public key word. -/
+  pk : List Bool
+  /-- Cached `G` queries `(m, r)`. -/
+  gCache : List (List Bool × List Bool)
+  /-- Ciphertext word `c`. -/
+  ciphertext : List Bool
+
+/-- Framing encoding of `FilterArgs`: unary `secParam`, `pk`, `gCache`, and `ciphertext` in field
+order, matching `encFilterInput`. -/
+private enc_structure encFilterArgs : FilterArgs where
+  secParam : encUnary, pk : encBits, gCache : (encMemoCache encBits encBits), ciphertext : encBits
 
 /-- A cached `G` query `(m, r)`. -/
 local notation "Entry" => List Bool × List Bool
@@ -797,34 +742,17 @@ private theorem IsEfficient.computableInPolyTime_simBotCheck {P : WordPKE}
     ComputableInPolyTime
       (fun (n, pk, cache, c) => Scheme.simBotCheck (P.toExplicitCoin n) pk cache c)
       encFilterInput encBool := by
-  let E := encPair (encPair encFilterInput (encPair encBits encBits)) (encPair encBits encBits)
-  have hfind : ComputableInPolyTime (fun p : FilterInput × Entry => p.1.2.2.1.find? fun e =>
-      decide (p.2.1 = e.1)) (encPair encFilterInput (encPair encBits encBits))
-      (encOption (encPair encBits encBits)) :=
-    ComputableInPolyTime.findWithInput (by fun_prop) (ComputableInPolyTime.decide_eq'
-      (by fun_prop : ComputableInPolyTime (fun q : (FilterInput × Entry) × Entry => q.1.2.1) E
-        encBits)
-      (by fun_prop : ComputableInPolyTime (fun q : (FilterInput × Entry) × Entry => q.2.1) E
-        encBits))
-  have hcheck : ComputableInPolyTime (fun q : (FilterInput × Entry) × Entry =>
-      decide (P.encDet q.1.1.1 q.1.1.2.1 q.1.2.1 q.2.2 = q.1.1.2.2.2)) E encBool :=
-    ComputableInPolyTime.decide_eq' (hP.encDet.comp (by fun_prop : ComputableInPolyTime
-      (fun q : (FilterInput × Entry) × Entry => (q.1.1.1, q.1.1.2.1, q.1.2.1, q.2.2)) E
-      encEncDetInput)) (by fun_prop)
-  have htest := ComputableInPolyTime.optionElimWithInput (body := fun (p : FilterInput × Entry)
-      (e : Entry) => decide (P.encDet p.1.1 p.1.2.1 p.2.1 e.2 = p.1.2.2.2)) hfind
-    (ComputableInPolyTime.const false) hcheck
-  have heq : (fun x : FilterInput => Scheme.simBotCheck (P.toExplicitCoin x.1) x.2.1 x.2.2.1
-      x.2.2.2) = fun x => x.2.2.1.any fun p => (x.2.2.1.find? fun e => decide (p.1 = e.1)).elim
-        false fun e => decide (P.encDet x.1 x.2.1 p.1 e.2 = x.2.2.2) := by
-    funext ⟨n, pk, cache, c⟩
-    simp only [Scheme.simBotCheck, List.lookup_eq_map_find?]
-    congr 1 with p : 1
-    cases List.find? (fun e => decide (p.1 = e.1)) cache <;> rfl
-  change ComputableInPolyTime (fun x : FilterInput => Scheme.simBotCheck (P.toExplicitCoin x.1)
-    x.2.1 x.2.2.1 x.2.2.2) encFilterInput encBool
-  rw [heq]
-  exact ComputableInPolyTime.anyWithInput (by fun_prop) htest
+  have hencDet := hP.encDet
+  have hcheck : ComputableInPolyTime (fun x : FilterArgs =>
+      x.gCache.any fun p => (x.gCache.find? fun e => decide (p.1 = e.1)).elim false fun e =>
+        decide (P.encDet x.secParam x.pk p.1 e.2 = x.ciphertext)) encFilterArgs encBool := by
+    realize_ppt
+  refine (hcheck.comp (ComputableInPolyTime.of_eq (encIn := encFilterInput)
+    (f := fun (n, pk, cache, c) => (⟨n, pk, cache, c⟩ : FilterArgs))
+    fun ⟨_, _, _, _⟩ => rfl)).of_enc_eq fun ⟨n, pk, cache, c⟩ => congrArg encBool ?_
+  simp only [Function.comp_apply, Scheme.simBotCheck, List.lookup_eq_map_find?]
+  congr 1 with p : 1
+  cases List.find? (fun e => decide (p.1 = e.1)) cache <;> rfl
 
 /-- **The `FO^⊥` reduction is uniform strict PPT.** For an efficient PKE family and a
 polynomial-time key length, the word-level IND-CPA reduction `romBotCpaReductionWord A` of every

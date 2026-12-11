@@ -68,13 +68,20 @@ noncomputable def aliceQuestionsGivenInfo (t : Info) : PMF (Fin n → Option X) 
     (appendQuestions C (Prod.fst ∘ t.questions))
 
 /-- The independent Bob question law at a free coordinate of the retained information. -/
-noncomputable def bobQuestionGivenInfo (t : Info) (j : Free) : PMF (Option Y) :=
+@[expose] noncomputable def bobQuestionGivenInfo (t : Info) (j : Free) : PMF (Option Y) :=
   bobGivenMessage G.questions α (t.halves j)
 
 /-- Insert the checked Bob questions into the renumbered free tuple. -/
 def completeBobQuestions (e : Fin m ≃ Free) (t : Info) (y : Fin m → Option Y) :
     Fin n → Option Y :=
   appendQuestions C (Prod.snd ∘ t.questions) (y ∘ e.symm)
+
+omit [Fintype X] [Fintype Y] in
+/-- On an unchecked coordinate, `completeBobQuestions` reads the renumbered free tuple. -/
+theorem completeBobQuestions_apply_notMem (e : Fin m ≃ Free) (t : Info)
+    (y : Fin m → Option Y) {i : Fin n} (hi : i ∉ C) :
+    completeBobQuestions C e t y i = y (e.symm ⟨i, hi⟩) := by
+  simp [completeBobQuestions, appendQuestions, Equiv.piEquivPiSubtypeProd_symm_apply, hi]
 
 omit [Fintype A] [Fintype B] in
 private theorem splitFree_givenInfo (t : Info) (ht : t ∈ (infoLaw G α C).support) :
@@ -156,7 +163,7 @@ renumbered free questions. -/
 actual checked wins. The left side is the sum over the free coordinates, weighted by the
 winning transcript law. All divergences use natural logarithms. -/
 theorem exists_anchored_coordinateInformation_le_after_wins
-    [DecidableEq Y] [Nonempty A] [Nonempty B]
+    [DecidableEq Y]
     (S : RepeatedStrategy) (e : Fin m ≃ Free)
     (hs : ∃ z ∈ winsOnChecked G α C, z ∈ (transcriptLaw G α C S).support) :
     let P := ((transcriptLaw G α C S).filter (winsOnChecked G α C) hs).map

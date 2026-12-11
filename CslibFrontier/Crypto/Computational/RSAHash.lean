@@ -12,10 +12,10 @@ public import CslibFrontier.Crypto.Computational.CollisionResistant
 public import CslibFrontier.Crypto.Computational.RSACommonRoot
 public import CslibFrontier.Crypto.Computational.RSAUnitInversion
 public import Mathlib.Data.Nat.Dist
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Crypto.Game.Linear
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Collision resistance from RSA
@@ -67,7 +67,7 @@ The statements differ from the book's in four ways.
 
 * The bound is `≤`, where the proof shows `CRadv[A, H_rsa] = uRSAadv[B', ℓ, e]`. `rsaHashToRSA`
   does not test the pair it receives, so it also wins on some pairs that the collision game
-  rejects: `encPair encNat encNat (1, 0) ++ [false]` is not a valid word, but it decodes to
+  rejects: `encProd encNat encNat (1, 0) ++ [false]` is not a valid word, but it decodes to
   `(1, 0)`. The bound (10.3) needs only `≤`.
 * The domain `ℤₙ* × I_e` is a set of words. `validRSAHashInput` requires the word to be the
   encoding of the pair it decodes to, so that distinct valid words are distinct pairs.
@@ -116,7 +116,7 @@ enc_structure encRSAHashKey : RSAHashKey where
   publicKey : encRSAPublicKey, base : encNat
 
 /-- Messages of the RSA hash are read as pairs of binary numbers. -/
-@[expose] def rsaHashDecoder : Decoder (encPair encNat encNat) := Decoder.nat.pair Decoder.nat
+@[expose] def rsaHashDecoder : Decoder (encProd encNat encNat) := Decoder.nat.pair Decoder.nat
 
 /-- The key law of the RSA hash ([BonehShoup2023], §10.6.2, p. 415): draw `desc ← gen n` and a
 uniform unit `y` modulo `N`, and return the public key with base `y`. -/
@@ -134,7 +134,7 @@ noncomputable def rsaHashSetup (gen : RSAGen) (n : ℕ) : PMF RSAHashKey := do
 /-- The domain `ℤₙ* × I_e` of the RSA hash ([BonehShoup2023], §10.6.2, p. 415) on words: `m` is
 the encoding of the pair `(a, b)` it decodes to, `a < N` is coprime to `N`, and `b < e`. -/
 @[expose] def validRSAHashInput (_n : ℕ) (k : RSAHashKey) (m : List Bool) : Bool :=
-  (encPair encNat encNat (rsaHashDecoder.decode m) == m) &&
+  (encProd encNat encNat (rsaHashDecoder.decode m) == m) &&
     decide ((rsaHashDecoder.decode m).1 < k.publicKey.N) &&
     decide (Nat.Coprime (rsaHashDecoder.decode m).1 k.publicKey.N) &&
     decide ((rsaHashDecoder.decode m).2 < k.publicKey.e)
@@ -162,11 +162,9 @@ private theorem rsaEval_commonRoot_of_modEq {N e y a b a' b' : ℕ} (hy : y < N)
   have hN : 0 < N := Nat.zero_lt_of_lt hy
   set f := b' - b with hf_def
   set w := a * BinaryGcd.modInv a' N % N with hw_def
-  have hcancel : a ^ e ≡ a' ^ e * y ^ f [MOD N] := by
-    refine Nat.ModEq.cancel_right_of_coprime (c := y ^ b) ?_ ?_
-    · exact Nat.Coprime.symm (Nat.Coprime.pow_left b hyN)
-    · rw [mul_assoc, ← pow_add, hf_def, Nat.sub_add_cancel hbb']
-      exact h
+  have hcancel : a ^ e ≡ a' ^ e * y ^ f [MOD N] :=
+    Nat.ModEq.cancel_right_of_coprime (hyN.pow_left b).symm
+      (by simpa only [mul_assoc, ← pow_add, hf_def, Nat.sub_add_cancel hbb'] using h)
   have hinv : a' * BinaryGcd.modInv a' N ≡ 1 [MOD N] := BinaryGcd.mul_modInv_modEq_one hN ha'
   have hwe : w ^ e ≡ y ^ f [MOD N] :=
     calc w ^ e ≡ (a * BinaryGcd.modInv a' N) ^ e [MOD N] := (Nat.mod_modEq _ _).pow e
@@ -178,9 +176,8 @@ private theorem rsaEval_commonRoot_of_modEq {N e y a b a' b' : ℕ} (hy : y < N)
   have hw : Nat.Coprime w N :=
     (ZMod.coprime_mod_iff_coprime _ _).mpr
       (ha.mul_left (Nat.coprime_of_mul_modEq_one a' (by rwa [mul_comm])))
-  have hroot := commonRoot_pow_modEq_right hN hef hw hwe
   rw [rsaEval]
-  exact Eq.trans hroot (Nat.mod_eq_of_lt hy)
+  exact Eq.trans (commonRoot_pow_modEq_right hN hef hw hwe) (Nat.mod_eq_of_lt hy)
 
 /-- **The root from a collision** ([BonehShoup2023], proof of Theorem 10.7, p. 417). For `e`
 coprime to `b.dist b'` (`b' - b` if `b ≤ b'`, else `b - b'`), units `y`, `a` and `a'` modulo `N`
@@ -207,7 +204,11 @@ def rsaHashToRSA (A : CollisionFinderFor RSAHashKey) : RSAInverter := fun n pk y
       (rsaHashDecoder.decode pair.1).2 (rsaHashDecoder.decode pair.2).1
       (rsaHashDecoder.decode pair.2).2, rsaHashRoot_lt y.pos _ _ _ _ _ _⟩) <$> A n ⟨pk, y⟩
 
+attribute [local fun_prop]
+  computableInPolyTime_commonRoot computableInPolyTime_powMod
+
 /-- `rsaHashRoot` is computable in polynomial time whenever its seven inputs are. -/
+@[local fun_prop]
 theorem computableInPolyTime_rsaHashRoot {α : Type} {enc : α ↪ List Bool}
     {N e y a b a' b' : α → ℕ}
     (hN : ComputableInPolyTime N enc encNat) (he : ComputableInPolyTime e enc encNat)
@@ -216,90 +217,33 @@ theorem computableInPolyTime_rsaHashRoot {α : Type} {enc : α ↪ List Bool}
     (hb' : ComputableInPolyTime b' enc encNat) :
     ComputableInPolyTime (fun x => rsaHashRoot (N x) (e x) (y x) (a x) (b x) (a' x) (b' x))
       enc encNat := by
-  have hw {u v : α → ℕ} (hu : ComputableInPolyTime u enc encNat)
-      (hv : ComputableInPolyTime v enc encNat) :
-      ComputableInPolyTime (fun x => u x * BinaryGcd.modInv (v x) (N x) % N x) enc encNat :=
-    ComputableInPolyTime.binary_mod'
-      (ComputableInPolyTime.binary_mul' hu (ComputableInPolyTime.binary_modInv' hv hN)) hN
-  unfold rsaHashRoot
-  exact ComputableInPolyTime.ite_decide (ComputableInPolyTime.binary_lt' hb hb')
-    (computableInPolyTime_commonRoot hN he (ComputableInPolyTime.binary_sub' hb' hb)
-      (hw ha ha') hy)
-    (computableInPolyTime_commonRoot hN he (ComputableInPolyTime.binary_sub' hb hb')
-      (hw ha' ha) hy)
+  realize_ppt [rsaHashRoot]
 
 /-- `rsaHashToRSA A` is a PPT `RSAInverter` whenever the collision finder `A` is PPT on
 `(1ⁿ, k)`. -/
 theorem isPPT_rsaHashToRSA {A : CollisionFinderFor RSAHashKey}
-    (hA : IsPPTOn (encPair encUnary encRSAHashKey) (encPair encBits encBits)
+    (hA : IsPPTOn (encProd encUnary encRSAHashKey) (encProd encBits encBits)
       (fun p => A p.1 p.2)) : (rsaHashToRSA A).IsPPT := by
-  have hrun : IsPPTOn encRSAInput (encPair encBits encBits)
-      (fun x : RSAInput => A x.secParam ⟨x.publicKey, x.challenge⟩) :=
-    hA.preprocess
-      (prepare := fun x : RSAInput => (x.secParam, (⟨x.publicKey, x.challenge⟩ : RSAHashKey)))
-      (by fun_prop)
-  have hd₁ : ComputableInPolyTime
-      (fun p : RSAInput × (List Bool × List Bool) => rsaHashDecoder.decode p.2.1)
-      (encPair encRSAInput (encPair encBits encBits)) (encPair encNat encNat) :=
-    rsaHashDecoder.computableInPolyTime.comp (by fun_prop)
-  have hd₂ : ComputableInPolyTime
-      (fun p : RSAInput × (List Bool × List Bool) => rsaHashDecoder.decode p.2.2)
-      (encPair encRSAInput (encPair encBits encBits)) (encPair encNat encNat) :=
-    rsaHashDecoder.computableInPolyTime.comp (by fun_prop)
-  have hroot : ComputableInPolyTime
-      (fun p : RSAInput × (List Bool × List Bool) =>
-        rsaHashRoot p.1.publicKey.N p.1.publicKey.e p.1.challenge
-          (rsaHashDecoder.decode p.2.1).1 (rsaHashDecoder.decode p.2.1).2
-          (rsaHashDecoder.decode p.2.2).1 (rsaHashDecoder.decode p.2.2).2)
-      (encPair encRSAInput (encPair encBits encBits)) encNat :=
-    computableInPolyTime_rsaHashRoot (by fun_prop) (by fun_prop) (by fun_prop)
-      hd₁.fst' hd₁.snd' hd₂.fst' hd₂.snd'
-  refine (hrun.map_with
-    (f := fun x pair => rsaHashRoot x.publicKey.N x.publicKey.e x.challenge
-      (rsaHashDecoder.decode pair.1).1 (rsaHashDecoder.decode pair.1).2
-      (rsaHashDecoder.decode pair.2).1 (rsaHashDecoder.decode pair.2).2) hroot).congr fun x => ?_
+  refine (by realize_ppt : IsPPTOn encRSAInput encNat fun x =>
+      (fun pair => rsaHashRoot x.publicKey.N x.publicKey.e x.challenge
+        (rsaHashDecoder.decode pair.1).1 (rsaHashDecoder.decode pair.1).2
+        (rsaHashDecoder.decode pair.2).1 (rsaHashDecoder.decode pair.2).2) <$>
+        A x.secParam ⟨x.publicKey, x.challenge⟩).congr fun x => ?_
   simp only [rsaHashToRSA, Functor.map_map]
 
 /-- The RSA hash is computable in polynomial time from the key and the word. -/
 theorem computableInPolyTime_rsaHash :
     ComputableInPolyTime (fun p : RSAHashKey × List Bool => rsaHash p.1 p.2)
-      (encPair encRSAHashKey encBits) encNat := by
-  have hd : ComputableInPolyTime (fun p : RSAHashKey × List Bool => rsaHashDecoder.decode p.2)
-      (encPair encRSAHashKey encBits) (encPair encNat encNat) :=
-    rsaHashDecoder.computableInPolyTime.comp (ComputableInPolyTime.snd _ _)
-  have hN : ComputableInPolyTime (fun p : RSAHashKey × List Bool => p.1.publicKey.N)
-      (encPair encRSAHashKey encBits) encNat := by fun_prop
-  unfold rsaHash
-  exact ComputableInPolyTime.binary_mod'
-    (ComputableInPolyTime.binary_mul'
-      (computableInPolyTime_powMod hN hd.fst' (by fun_prop))
-      (computableInPolyTime_powMod hN (by fun_prop) hd.snd')) hN
+      (encProd encRSAHashKey encBits) encNat := by
+  realize_ppt [rsaHash]
 
 /-- The domain test of the RSA hash is computable in polynomial time. -/
 theorem computableInPolyTime_validRSAHashInput :
     ComputableInPolyTime
       (fun p : (ℕ × RSAHashKey) × List Bool => validRSAHashInput p.1.1 p.1.2 p.2)
-      (encPair (encPair encUnary encRSAHashKey) encBits) encBool := by
-  have hd : ComputableInPolyTime
-      (fun p : (ℕ × RSAHashKey) × List Bool => rsaHashDecoder.decode p.2)
-      (encPair (encPair encUnary encRSAHashKey) encBits) (encPair encNat encNat) :=
-    rsaHashDecoder.computableInPolyTime.comp (ComputableInPolyTime.snd _ _)
-  have hN : ComputableInPolyTime (fun p : (ℕ × RSAHashKey) × List Bool => p.1.2.publicKey.N)
-      (encPair (encPair encUnary encRSAHashKey) encBits) encNat := by fun_prop
-  have he : ComputableInPolyTime (fun p : (ℕ × RSAHashKey) × List Bool => p.1.2.publicKey.e)
-      (encPair (encPair encUnary encRSAHashKey) encBits) encNat := by fun_prop
-  have hcanon : ComputableInPolyTime
-      (fun p : (ℕ × RSAHashKey) × List Bool =>
-        encPair encNat encNat (rsaHashDecoder.decode p.2) == p.2)
-      (encPair (encPair encUnary encRSAHashKey) encBits) encBool :=
-    ComputableInPolyTime.beq hd.encoding_comp (ComputableInPolyTime.snd _ _)
-  have hlt := ComputableInPolyTime.binary_lt' hd.fst' hN
-  have hcop := ComputableInPolyTime.decide_eq'
-    (ComputableInPolyTime.binary_gcd' hd.fst' hN) (ComputableInPolyTime.const 1)
-  have hlt₂ := ComputableInPolyTime.binary_lt' hd.snd' he
-  unfold validRSAHashInput
-  exact (ComputableInPolyTime.bool_and' (ComputableInPolyTime.bool_and'
-    (ComputableInPolyTime.bool_and' hcanon hlt) hcop) hlt₂)
+      (encProd (encProd encUnary encRSAHashKey) encBits) encBool := by
+  have _ := rsaHashDecoder.computableInPolyTime.encoding_comp
+  realize_ppt [validRSAHashInput, Nat.Coprime]
 
 /-- A collision of the RSA hash at a key with prime `e` and a unit base `y < N` decodes to pairs
 from which `rsaHashRoot` computes an `e`-th root of `y`. -/
@@ -311,8 +255,7 @@ private theorem rsaEval_rsaHashRoot_of_isCollisionFor (desc : RSADesc) (he : des
     rsaEval desc.modulus desc.e (rsaHashRoot desc.modulus desc.e y (rsaHashDecoder.decode m₁).1
       (rsaHashDecoder.decode m₁).2 (rsaHashDecoder.decode m₂).1 (rsaHashDecoder.decode m₂).2) =
       y := by
-  rw [isCollisionFor_eq_true_iff] at hcoll
-  obtain ⟨hv₁, hv₂, hne, hH⟩ := hcoll
+  obtain ⟨hv₁, hv₂, hne, hH⟩ := isCollisionFor_eq_true_iff.mp hcoll
   simp only [validRSAHashInput, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hv₁ hv₂
   obtain ⟨⟨⟨hc₁, ha₁⟩, hu₁⟩, hb₁⟩ := hv₁
   obtain ⟨⟨⟨hc₂, ha₂⟩, hu₂⟩, hb₂⟩ := hv₂
@@ -323,14 +266,11 @@ private theorem rsaEval_rsaHashRoot_of_isCollisionFor (desc : RSADesc) (he : des
   set b' := (rsaHashDecoder.decode m₂).2
   have hmod : a ^ desc.e * y ^ b ≡ a' ^ desc.e * y ^ b' [MOD desc.modulus] := by
     rwa [Nat.ModEq, Nat.mul_mod, Nat.mul_mod (a' ^ desc.e)]
-  have hbb' : b ≠ b' := by
-    intro hbb
-    rw [← hbb] at hmod
-    have hae : a ^ desc.e ≡ a' ^ desc.e [MOD desc.modulus] :=
-      Nat.ModEq.cancel_right_of_coprime (Nat.Coprime.symm (Nat.Coprime.pow_left b hyN)) hmod
-    have haa : a = a' := congrArg Fin.val
-      ((rsaEval_bijective_fin desc).injective (a₁ := ⟨a, ha₁⟩) (a₂ := ⟨a', ha₂⟩) (Fin.ext hae))
-    exact hne (hc₁.symm.trans ((congrArg (encPair encNat encNat) (Prod.ext haa hbb)).trans hc₂))
+  have hbb' : b ≠ b' := fun hbb => by
+    have haa : a = a' := congrArg Fin.val ((rsaEval_bijective_fin desc).injective
+      (a₁ := ⟨a, ha₁⟩) (a₂ := ⟨a', ha₂⟩)
+      (Fin.ext (Nat.ModEq.cancel_right_of_coprime (hyN.pow_left b).symm (hbb ▸ hmod))))
+    exact hne (hc₁.symm.trans ((congrArg (encProd encNat encNat) (Prod.ext haa hbb)).trans hc₂))
   have hef : Nat.Coprime desc.e (b.dist b') :=
     (Nat.Prime.coprime_iff_not_dvd he).mpr
       (Nat.not_dvd_of_pos_of_lt (Nat.dist_pos_of_ne hbb') (by unfold Nat.dist; omega))
@@ -348,20 +288,16 @@ theorem succProbability_collisionGameFor_rsaHash_le_rsaUnitInversionGame (gen : 
         (collisionGameFor (Param := RSAHashKey) (Digest := fun _ => ℕ)
           (rsaHashSetup gen) rsaHash validRSAHashInput A n) ≤
       Game.succProbability (rsaUnitInversionGame gen (rsaHashToRSA A) n) := by
-  refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_
   rw [rsaUnitInversionGame_eq]
-  dsimp only [collisionGameFor, Game.withSetup, collisionExperiment, rsaHashSetup,
-    rsaHashToRSA, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_map,
-    PMF.bind_bind, PMF.pure_bind, PMF.bind_map, Function.comp_def]
-  refine PMF.bind_apply_mono_on_support (gen n) true fun desc hdesc => ?_
+  dsimp only [collisionGameFor, Game.withSetup, collisionExperiment, rsaHashSetup, rsaHashToRSA]
+  simp only [pmf_norm]
+  refine Game.succProbability_bind_mono_on_support (gen n) fun desc hdesc => ?_
   have hinj := (rsaEval_bijective_fin desc).injective
   have hchal (x : (ZMod desc.modulus)ˣ) :
       desc.publicKey.eval (desc.unitResidue x) = desc.unitResidue (x ^ desc.e) := by
     ext
-    rw [RSAPublicKey.val_eval]
-    simp only [RSADesc.unitResidue, rsaEval, Units.val_pow_eq_pow_val]
-    rw [← ZMod.val_natCast, Nat.cast_pow, ZMod.natCast_zmod_val]
+    simp only [RSAPublicKey.val_eval, RSADesc.unitResidue, rsaEval, Units.val_pow_eq_pow_val,
+      ← ZMod.val_natCast, Nat.cast_pow, ZMod.natCast_zmod_val]
   have hwin (x : (ZMod desc.modulus)ˣ) (r : Fin desc.modulus) :
       r = desc.unitResidue x ↔
         rsaEval desc.modulus desc.e r = (desc.unitResidue (x ^ desc.e) : ℕ) := by
@@ -372,18 +308,17 @@ theorem succProbability_collisionGameFor_rsaHash_le_rsaUnitInversionGame (gen : 
         (y : ZMod desc.modulus).val (rsaHashDecoder.decode pair.1).1
         (rsaHashDecoder.decode pair.1).2 (rsaHashDecoder.decode pair.2).1
         (rsaHashDecoder.decode pair.2).2) = (y : ZMod desc.modulus).val))
-  refine le_of_le_of_eq (b := ((PMF.uniformOfFintype (ZMod desc.modulus)ˣ).bind G) true) ?_
-    (congrArg (· true)
-      (PMF.uniformOfFintype_bind_bijective (rsaEval_bijective_units desc) (k := G)
-        fun x => ?_).symm)
-  · refine PMF.bind_apply_mono_on_support _ true fun y _ => ?_
-    refine PMF.bind_apply_mono_on_support _ true fun pair _ => ?_
+  refine le_of_le_of_eq
+    (b := Game.succProbability ((PMF.uniformOfFintype (ZMod desc.modulus)ˣ).bind G)) ?_
+    (congrArg Game.succProbability (PMF.uniformOfFintype_bind_bijective
+      (rsaEval_bijective_units desc) (k := G) fun x => ?_).symm)
+  · refine Game.succProbability_bind_mono_on_support _ fun y _ =>
+      Game.succProbability_bind_mono_on_support _ fun pair _ => ?_
     by_cases hcoll : isCollisionFor (Param := RSAHashKey) (Digest := fun _ => ℕ) rsaHash
         validRSAHashInput n ⟨desc.publicKey, (y : ZMod desc.modulus).val⟩ pair.1 pair.2 = true
-    · have hroot := rsaEval_rsaHashRoot_of_isCollisionFor desc (hprime desc hdesc)
-        (ZMod.val_lt _) (ZMod.val_coe_unit_coprime y) hcoll
-      exact (PMF.coe_le_one _ _).trans_eq (by simp [hroot])
-    · simp [Bool.eq_false_iff.mpr hcoll]
+    · simp only [hcoll, rsaEval_rsaHashRoot_of_isCollisionFor desc (hprime desc hdesc)
+        (ZMod.val_lt _) (ZMod.val_coe_unit_coprime y) hcoll, decide_true, le_rfl]
+    · simp [Game.succProbability, Bool.eq_false_iff.mpr hcoll]
   · simp only [G, hwin, hchal]
     rfl
 

@@ -35,15 +35,14 @@ namespace Cslib.Logic.FO.Ordered
 /-- One checked least-fixed-point sentence defines the query uniformly over all ordered inputs. -/
 @[expose] def LFPDefinable {L : Language} (K : Query L) : Prop :=
   ∃ φ : LFP.Formula (language L) [] Empty,
-    ∀ M : Structure L, M ∈ K ↔ φ.Realize (M := M) Operator.RelEnv.empty Empty.elim
+    ∀ M : Structure L, M ∈ K ↔ φ.Realize (M := M) ScopedEnv.empty Empty.elim
 
 /-- Ordinary ordered first-order definability embeds into least-fixed-point definability. -/
 theorem Definable.lfpDefinable {L : Language} {K : Query L} (hK : Definable K) :
     LFPDefinable K := by
   obtain ⟨φ, hφ⟩ := hK
   refine ⟨⟨.ofFO φ, rfl⟩, fun M => ?_⟩
-  have he : (default : Empty → M) = Empty.elim := Subsingleton.elim _ _
-  simpa only [LFP.Formula.Realize, Operator.Formula.Realize,
-    FirstOrder.Language.Sentence.Realize, he] using hφ M
+  simpa only [LFP.Formula.Realize, Operator.Formula.realize_ofFO, Sentence.Realize,
+    Unique.eq_default (Empty.elim : Empty → M)] using hφ M
 
 end Cslib.Logic.FO.Ordered

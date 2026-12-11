@@ -40,15 +40,15 @@ namespace Turing.MultiTapeTM.ComputableInPolyTime
 /-- Compute both quotient and remainder with a runtime unary divisor. Division by zero returns
 `(0, dividend)`, matching Lean's conventions. All intermediate counters have linear size. -/
 theorem unary_divMod : ComputableInPolyTime (fun p : ℕ × ℕ => (p.1 / p.2, p.1 % p.2))
-    (encPair encUnary encUnary) (encPair encUnary encUnary) := by
+    (encProd encUnary encUnary) (encProd encUnary encUnary) := by
   let step (divisor : ℕ) (state : ℕ × ℕ) :=
     if state.2 + 1 == divisor then (state.1 + 1, 0) else (state.1, state.2 + 1)
   have hstep : ComputableInPolyTime (fun p : ℕ × (ℕ × ℕ) => step p.1 p.2)
-      (encPair encUnary (encPair encUnary encUnary)) (encPair encUnary encUnary) := by
+      (encProd encUnary (encProd encUnary encUnary)) (encProd encUnary encUnary) := by
     unfold step
     fun_prop
   obtain ⟨hefficient, hspec⟩ := iterateWith_spec (par := Prod.snd) (count := Prod.fst)
-    (init := fun _ => (0, 0)) (encIn := encPair encUnary encUnary)
+    (init := fun _ => (0, 0)) (encIn := encProd encUnary encUnary)
     (snd encUnary encUnary) (fst encUnary encUnary) (const (0, 0)) hstep
     (fun p i state => i = p.2 * state.1 + state.2 ∧ state.1 ≤ i ∧
       (p.2 = 0 → state.1 = 0) ∧ (0 < p.2 → state.2 < p.2))
@@ -62,7 +62,7 @@ theorem unary_divMod : ComputableInPolyTime (fun p : ℕ × ℕ => (p.1 / p.2, p
           have := h.2.2.2 hpos
           lia⟩)
     (size := fun p => 3 * p.1 + 1) (polyBounded (by fun_prop)) (fun _ i state hi h => by
-      simp only [length_encPair, encUnary_apply, List.length_replicate]
+      simp only [length_encProd, encUnary_apply, List.length_replicate]
       nlinarith [h.1, h.2.1])
   have hresult (p : ℕ × ℕ) : (step p.2)^[p.1] (0, 0) = (p.1 / p.2, p.1 % p.2) := by
     have h := hspec p
@@ -79,12 +79,12 @@ theorem unary_divMod : ComputableInPolyTime (fun p : ℕ × ℕ => (p.1 / p.2, p
 /-- Division of two unary counters. -/
 @[fun_prop]
 theorem unary_div : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 / p.2)
-    (encPair encUnary encUnary) encUnary := unary_divMod.fst'
+    (encProd encUnary encUnary) encUnary := unary_divMod.fst'
 
 /-- Remainder of two unary counters. -/
 @[fun_prop]
 theorem unary_mod : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 % p.2)
-    (encPair encUnary encUnary) encUnary := unary_divMod.snd'
+    (encProd encUnary encUnary) encUnary := unary_divMod.snd'
 
 /-- Division by a fixed natural is a special case of runtime unary division. -/
 @[fun_prop]

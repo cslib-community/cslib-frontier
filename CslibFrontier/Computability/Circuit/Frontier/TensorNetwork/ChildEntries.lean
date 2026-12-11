@@ -56,10 +56,8 @@ public section
 
 namespace Cslib.Circuits.Frontier
 
-/-- The subring `ℤ_(2)` of rationals with odd denominator. -/
-local notation "ℤ₍₂₎" => Valuation.integer (Rat.padicValuation 2)
-
 open Finset GaloisRingArith NativePacket
+open scoped TensorNetwork
 
 /-! ### Port lists -/
 
@@ -82,11 +80,9 @@ theorem contraction_eq_of_ports {k l : ℕ} (N : TensorNetwork R Bool V E) (ev :
   rw [← (ee.arrowCongr (Equiv.refl Bool)).symm.sum_comp]
   refine sum_congr rfl fun x _ => ?_
   rw [← ev.symm.prod_comp]
-  refine prod_congr rfl fun v _ => ?_
-  simp only [Function.comp_apply]
-  rw [← h]
-  congr 1
-  simp only [wordBits, List.map_map]
+  refine prod_congr rfl fun v _ =>
+    (congrArg (eval (desc (ev.symm v))) ?_).trans (h (ev.symm v) _)
+  rw [wordBits, List.map_map]
   refine List.map_congr_left fun e _ => ?_
   simp only [Function.comp_apply, Equiv.arrowCongr_symm, Equiv.arrowCongr_apply,
     Equiv.symm_symm, Equiv.refl_symm, Equiv.coe_refl, id_eq]
@@ -112,15 +108,7 @@ theorem sidePorts_map {α : Type*} (cs : List α) (tag : α → Bool) (sl : α �
     simp only [sidePorts, List.map_cons, List.length_cons, List.length_map,
       List.range_succ_eq_map, List.filter_cons, List.filter_map, List.getD_cons_zero,
       Function.comp_def, List.getD_cons_succ]
-    by_cases hc : tag c == side
-    · rw [ite_eq_left hc, ite_eq_left hc]
-      simp only [List.map_cons, List.map_map]
-      rw [← ih]
-      rfl
-    · rw [ite_eq_right hc, ite_eq_right hc]
-      simp only [List.map_map]
-      rw [← ih]
-      rfl
+    split_ifs <;> simp only [List.map_cons, List.map_map] <;> rw [← ih] <;> rfl
 
 end NativePacket
 
@@ -139,29 +127,20 @@ group `g`, reading at each of its edges the child edge of that edge: a row its r
 column its column ports. -/
 theorem child_tensor_inl_eq_tensor (β : M → ℕ) (g : G) (v : {v // S.group v = g})
     (y : {e // S.group (N.src e) = g} ⊕ {e // S.group (N.tgt e) = g} → Bool) :
-    (S.child β g).tensor (.inl v) y = N.tensor v.1 fun e =>
-      if S.side v.1 then (if h : S.group (N.src e) = g then y (.inl ⟨e, h⟩) else false)
+    (S.child β g).tensor (.inl v) y = N.tensor v.val fun e =>
+      if S.side v.val then (if h : S.group (N.src e) = g then y (.inl ⟨e, h⟩) else false)
       else (if h : S.group (N.tgt e) = g then y (.inr ⟨e, h⟩) else false) := by
-  simp only [child]
-  by_cases hv : S.side v.1
-  · rw [ite_eq_left hv]
+  cases hv : S.side v.val
+  · simp only [child, hv, Bool.false_eq_true, ↓reduceIte]
     refine N.tensor_congr _ _ _ fun e he => ?_
-    simp only [ite_eq_left hv]
-    by_cases hs : N.src e = v.1
-    · rw [dite_eq_left hs, dite_eq_left (hs ▸ v.2)]
-    · have ht : N.tgt e = v.1 := he.resolve_left hs
-      have := S.side_tgt e
-      rw [ht, hv] at this
-      exact absurd this (by decide)
-  · rw [ite_eq_right hv]
+    by_cases ht : N.tgt e = v.val
+    · rw [dite_eq_left ht, dite_eq_left (ht ▸ v.property)]
+    · exact absurd (he.resolve_right ht ▸ S.side_src e) (hv ▸ Bool.noConfusion)
+  · simp only [child, hv, ↓reduceIte]
     refine N.tensor_congr _ _ _ fun e he => ?_
-    simp only [ite_eq_right hv]
-    by_cases ht : N.tgt e = v.1
-    · rw [dite_eq_left ht, dite_eq_left (ht ▸ v.2)]
-    · have hs : N.src e = v.1 := he.resolve_right ht
-      have := S.side_src e
-      rw [hs] at this
-      exact absurd this hv
+    by_cases hs : N.src e = v.val
+    · rw [dite_eq_left hs, dite_eq_left (hs ▸ v.property)]
+    · exact absurd (he.resolve_left hs ▸ S.side_tgt e) (hv ▸ Bool.noConfusion)
 
 end ModeSplitting
 
@@ -169,43 +148,41 @@ end ModeSplitting
 
 section Ports
 
-variable {R V E G : Type*} [DecidableEq G] {N : TensorNetwork R Bool V E} {group : V → G}
-  {slot : E → ℕ}
-
-/-- The row ports of a list of child edges, with their slots and bits. -/
-private theorem filter_isLeft_map {g : G}
-    (cs : List ({e // group (N.src e) = g} ⊕ {e // group (N.tgt e) = g}))
-    (y : {e // group (N.src e) = g} ⊕ {e // group (N.tgt e) = g} → Bool) :
-    (cs.filter fun c => c.isLeft == true).map
-        (fun c => (slot (Sum.elim Subtype.val Subtype.val c), y c)) =
-      ((cs.filterMap Sum.getLeft?).map Subtype.val).map fun e =>
-        (slot e, if h : group (N.src e) = g then y (.inl ⟨e, h⟩) else false) := by
+/-- Ports of one side (`get?`/`inj`) of a list of tagged child edges, with their slots and bits. -/
+private theorem filter_side_map {γ E : Type*} {P : E → Prop} [DecidablePred P]
+    (slot : E → ℕ) (edge : γ → E) (flag : γ → Bool)
+    (get? : γ → Option {e // P e}) (inj : {e // P e} → γ)
+    (hget : ∀ c a, get? c = some a ↔ c = inj a) (hedge : ∀ a, edge (inj a) = a.val)
+    (hflag : ∀ c, flag c = (get? c).isSome) (cs : List γ) (y : γ → Bool) :
+    (cs.filter flag).map (fun c => (slot (edge c), y c)) =
+      ((cs.filterMap get?).map Subtype.val).map fun e =>
+        (slot e, if h : P e then y (inj ⟨e, h⟩) else false) := by
   induction cs with
   | nil => rfl
   | cons c cs ih =>
-    rcases c with c | c
-    · rw [List.filter_cons_of_pos rfl, List.filterMap_cons_some (f := Sum.getLeft?) rfl,
-        List.map_cons, List.map_cons, List.map_cons, ih, dite_eq_left c.2]
-      rfl
-    · rw [List.filter_cons_of_neg (by simp), List.filterMap_cons_none (f := Sum.getLeft?) rfl, ih]
+    cases hg : get? c with
+    | none =>
+      rw [List.filter_cons_of_neg (by simp [hflag, hg]), List.filterMap_cons_none hg, ih]
+    | some a =>
+      obtain rfl := (hget c a).mp hg
+      rw [List.filter_cons_of_pos (by simp [hflag, hg]), List.filterMap_cons_some hg,
+        List.map_cons, List.map_cons, List.map_cons, ih, hedge, dite_eq_left a.property]
 
-/-- The column ports of a list of child edges, with their slots and bits. -/
-private theorem filter_isLeft_false_map {g : G}
-    (cs : List ({e // group (N.src e) = g} ⊕ {e // group (N.tgt e) = g}))
-    (y : {e // group (N.src e) = g} ⊕ {e // group (N.tgt e) = g} → Bool) :
-    (cs.filter fun c => c.isLeft == false).map
-        (fun c => (slot (Sum.elim Subtype.val Subtype.val c), y c)) =
-      ((cs.filterMap Sum.getRight?).map Subtype.val).map fun e =>
-        (slot e, if h : group (N.tgt e) = g then y (.inr ⟨e, h⟩) else false) := by
-  induction cs with
-  | nil => rfl
-  | cons c cs ih =>
-    rcases c with c | c
-    · rw [List.filter_cons_of_neg (by simp), List.filterMap_cons_none (f := Sum.getRight?) rfl,
-        ih]
-    · rw [List.filter_cons_of_pos rfl, List.filterMap_cons_some (f := Sum.getRight?) rfl,
-        List.map_cons, List.map_cons, List.map_cons, ih, dite_eq_left c.2]
-      rfl
+/-- Distinctness and membership of the edges extracted from one side (`get?`/`inj`) of a packet's
+child-edge list. -/
+private theorem nodup_and_mem_filterMap_val {γ E P_ty : Type*} {P : E → Prop}
+    (edge : γ → E) (packet : E → P_ty) (q : P_ty)
+    (get? : γ → Option {e // P e}) (inj : {e // P e} → γ)
+    (hget : ∀ c a, get? c = some a ↔ c = inj a) (hedge : ∀ a, edge (inj a) = a.val)
+    {cs : List γ} (hcs : cs.Nodup) (hcs' : ∀ c, c ∈ cs ↔ packet (edge c) = q) :
+    ((cs.filterMap get?).map Subtype.val).Nodup ∧
+      ∀ e, e ∈ (cs.filterMap get?).map Subtype.val ↔ packet e = q ∧ P e := by
+  refine ⟨(hcs.filterMap fun _ _ _ h₁ h₂ =>
+    ((hget _ _).mp h₁).trans ((hget _ _).mp h₂).symm).map Subtype.val_injective, fun e => ?_⟩
+  simp only [List.mem_map, List.mem_filterMap, hget]
+  refine ⟨?_, fun ⟨hq, hP⟩ => ⟨⟨e, hP⟩, ⟨inj ⟨e, hP⟩, (hcs' _).2 (by rwa [hedge]), rfl⟩, rfl⟩⟩
+  rintro ⟨a, ⟨_, hc, rfl⟩, rfl⟩
+  exact ⟨by simpa [hedge] using (hcs' _).1 hc, a.property⟩
 
 end Ports
 
@@ -248,56 +225,36 @@ theorem map_val_entry_child_inr [DecidableEq V] {T : Type} {ev : T → List Bool
       {e // (cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti').group
         (N.tgt e) = g} → Bool) :
     ψ (val c.p c.fl (VertexDesc.entry ev
-        (.inr (c, cs.map fun e => (e.isLeft, slot (Sum.elim Subtype.val Subtype.val e)), βd))
+        (.inr ⟨c, cs.map fun e => (e.isLeft, slot (Sum.elim Subtype.val Subtype.val e)), βd⟩)
         (cs.map y))) =
       ((cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti').child β g).tensor
         (.inr q) y := by
   subst ha hi ht' hnb
-  have hports : ∀ x ∈ cs.map (fun e => (e.isLeft, slot (Sum.elim Subtype.val Subtype.val e))),
-      x.2 < 2 ^ c.a := by
-    intro x hx
-    obtain ⟨e, -, rfl⟩ := List.mem_map.mp hx
-    exact hslot _
-  have key := VertexDesc.map_val_entry_inr ev (c, cs.map fun e => (e.isLeft,
-    slot (Sum.elim Subtype.val Subtype.val e)), βd) (cs.map y) ψ hp κ hL hia htiles ht hti hti'
-    hports
-  have hgoal : ψ (val c.p c.fl (VertexDesc.entry ev (.inr (c, cs.map fun e => (e.isLeft,
-    slot (Sum.elim Subtype.val Subtype.val e)), βd)) (cs.map y))) = _ := key
+  have key := VertexDesc.map_val_entry_inr ev
+    ⟨c, cs.map fun e => (e.isLeft, slot (Sum.elim Subtype.val Subtype.val e)), βd⟩ (cs.map y)
+    ψ hp κ hL hia htiles ht hti hti' fun _ hx => by
+      obtain ⟨e, -, rfl⟩ := List.mem_map.mp hx
+      exact hslot _
+  have hgoal : ψ (val c.p c.fl (VertexDesc.entry ev (.inr ⟨c, cs.map fun e => (e.isLeft,
+    slot (Sum.elim Subtype.val Subtype.val e)), βd⟩) (cs.map y))) = _ := key
   rw [hgoal]
   dsimp only
-  have hrows : ((cs.filterMap Sum.getLeft?).map Subtype.val).Nodup :=
-    ((hcs.filterMap fun _ _ _ h₁ h₂ => by
-      rw [Option.mem_def, Sum.getLeft?_eq_some_iff] at h₁ h₂; rw [h₁, h₂])).map
-      Subtype.val_injective
-  have hcols : ((cs.filterMap Sum.getRight?).map Subtype.val).Nodup :=
-    ((hcs.filterMap fun _ _ _ h₁ h₂ => by
-      rw [Option.mem_def, Sum.getRight?_eq_some_iff] at h₁ h₂; rw [h₁, h₂])).map
-      Subtype.val_injective
-  have hrows' : ∀ e, e ∈ (cs.filterMap Sum.getLeft?).map Subtype.val ↔
-      packet e = q ∧ group (N.src e) = g := by
-    intro e
-    simp only [List.mem_map, List.mem_filterMap, Sum.getLeft?_eq_some_iff]
-    constructor
-    · rintro ⟨e', ⟨c, hc, rfl⟩, rfl⟩
-      exact ⟨(hcs' _).1 hc, by simpa using e'.2⟩
-    · rintro ⟨hq, hg⟩
-      have hg' : (cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti').group
-          (N.src e) = g := by simpa using hg
-      exact ⟨⟨e, hg'⟩, ⟨_, (hcs' (.inl ⟨e, hg'⟩)).2 hq, rfl⟩, rfl⟩
-  have hcols' : ∀ e, e ∈ (cs.filterMap Sum.getRight?).map Subtype.val ↔
-      packet e = q ∧ group (N.tgt e) = g := by
-    intro e
-    simp only [List.mem_map, List.mem_filterMap, Sum.getRight?_eq_some_iff]
-    constructor
-    · rintro ⟨e', ⟨c, hc, rfl⟩, rfl⟩
-      exact ⟨(hcs' _).1 hc, by simpa using e'.2⟩
-    · rintro ⟨hq, hg⟩
-      have hg' : (cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti').group
-          (N.tgt e) = g := by simpa using hg
-      exact ⟨⟨e, hg'⟩, ⟨_, (hcs' (.inr ⟨e, hg'⟩)).2 hq, rfl⟩, rfl⟩
+  obtain ⟨hrows, hrows'⟩ := nodup_and_mem_filterMap_val
+    (Sum.elim Subtype.val Subtype.val) packet q Sum.getLeft? Sum.inl
+    (fun _ _ => Sum.getLeft?_eq_some_iff) (fun _ => rfl) hcs hcs'
+  obtain ⟨hcols, hcols'⟩ := nodup_and_mem_filterMap_val
+    (Sum.elim Subtype.val Subtype.val) packet q Sum.getRight? Sum.inr
+    (fun _ _ => Sum.getRight?_eq_some_iff) (fun _ => rfl) hcs hcs'
+  have hfiltL := filter_side_map slot (Sum.elim Subtype.val Subtype.val)
+    (fun c => c.isLeft == true) Sum.getLeft? Sum.inl (fun _ _ => Sum.getLeft?_eq_some_iff)
+    (fun _ => rfl) (fun c => by cases c <;> rfl) cs y
+  have hfiltR := filter_side_map slot (Sum.elim Subtype.val Subtype.val)
+    (fun c => c.isLeft == false) Sum.getRight? Sum.inr (fun _ _ => Sum.getRight?_eq_some_iff)
+    (fun _ => rfl) (fun c => by cases c <;> rfl) cs y
+  simp only [cauchyModeSplitting_group] at hrows' hcols'
   rw [child_tensor_inr_cauchyModeSplitting side hsrc htgt horient hslot hia κ _ hp ht hti hti' β
-    g q y hrows hrows' hcols hcols', sidePorts_map, sidePorts_map, filter_isLeft_map,
-    filter_isLeft_false_map, hζ, he₁, he₂, hdiffer]
+    g q y hrows hrows' hcols hcols', sidePorts_map, sidePorts_map, hfiltL, hfiltR,
+    hζ, he₁, he₂, hdiffer]
   congr 1 with Z : 1
   exact hβ Z
 

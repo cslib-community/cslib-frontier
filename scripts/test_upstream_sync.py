@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 import contextlib
+import datetime as dt
 import io
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -77,6 +79,265 @@ class UpstreamSyncTests(unittest.TestCase):
     def test_different_hash_does_not_imply_ancestry(self) -> None:
         report = self.report('[[require]]\nname = "cslib"\nrev = "aaaaaaaa"\n', "b" * 40)
         self.assertIn("cslib pin aaaaaaaa, upstream main bbbbbbbb: DIFFERS", report)
+
+    def test_offline_impact_and_json_report_downstream_unblocks(self) -> None:
+        (self.repo / "lakefile.toml").write_text(
+            '[[require]]\nname = "cslib"\nrev = "1234567890abcdef"\n', encoding="utf-8"
+        )
+        (self.repo / "CslibFrontier/Init.lean").write_text(
+            "module\n-- upstream: local-only (root)\n", encoding="utf-8"
+        )
+        (self.repo / "CslibFrontier/Sub.lean").write_text(
+            "module\n-- upstream: submitted #101 @abcdef01\npublic import CslibFrontier.Init\n",
+            encoding="utf-8",
+        )
+        (self.repo / "CslibFrontier/ClientA.lean").write_text(
+            "module\n-- upstream: candidate\npublic import CslibFrontier.Sub\n",
+            encoding="utf-8",
+        )
+        (self.repo / "CslibFrontier/ClientB.lean").write_text(
+            "module\n-- upstream: candidate\nimport CslibFrontier.ClientA\n",
+            encoding="utf-8",
+        )
+        (self.repo / "CslibFrontier/BlockHost.lean").write_text(
+            "module\n-- upstream: candidate\npublic import CslibFrontier.Init\n"
+            "-- upstream: submitted #102 @fedcba98\n",
+            encoding="utf-8",
+        )
+        (self.repo / "CslibFrontier/BlockUser.lean").write_text(
+            "module\n-- upstream: candidate\nimport CslibFrontier.BlockHost\n",
+            encoding="utf-8",
+        )
+        (self.repo / "CslibFrontier/Vend.lean").write_text(
+            "module\n-- upstream: vendored alice:feat/x @11111111 (unsubmitted)\n",
+            encoding="utf-8",
+        )
+        (self.repo / "CslibFrontier/VendClient.lean").write_text(
+            "module\n-- upstream: candidate\nimport CslibFrontier.Vend\n",
+            encoding="utf-8",
+        )
+
+        text_out = io.StringIO()
+        with patch.object(upstream_sync, "run") as run, contextlib.redirect_stdout(text_out):
+            upstream_sync.main(["--offline", "--impact"])
+        run.assert_not_called()
+        lines = text_out.getvalue()
+        self.assertIn("#101: 1 file(s) (unblocks 1, 2 transitive downstream)", lines)
+        self.assertIn(
+            "#102: 1 file(s) (unblocks 0, 0 transitive downstream, 1 block copy(ies), "
+            "2 downstream w/ blocks)",
+            lines,
+        )
+        self.assertIn("alice:feat/x: 1 file(s) (unblocks 1, 1 transitive downstream)", lines)
+
+        json_out = io.StringIO()
+        with patch.object(upstream_sync, "run") as run, contextlib.redirect_stdout(json_out):
+            upstream_sync.main(["--offline", "--json"])
+        run.assert_not_called()
+        payload = json.loads(json_out.getvalue())
+        self.assertEqual(payload["mode"], "offline")
+        self.assertEqual(payload["pin"]["recorded"], "1234567890abcdef")
+        by_pr = {r["pr"]: r for r in payload["submitted_prs"]}
+        self.assertEqual(by_pr[101]["impact"]["direct_unblocks"], 1)
+        self.assertEqual(by_pr[101]["impact"]["transitive_downstream"], 2)
+        self.assertEqual(by_pr[102]["impact"]["block_module_count"], 1)
+        self.assertEqual(by_pr[102]["impact"]["transitive_downstream_with_blocks"], 2)
+        self.assertEqual(payload["vendored_branches"][0]["impact"]["direct_unblocks"], 1)
+
+    def test_online_json_and_text_flag_closed_merged_moved_stale_and_gone(self) -> None:
+        (self.repo / "lakefile.toml").write_text(
+            '[[require]]\nname = "cslib"\nrev = "aaaaaaaa"\n', encoding="utf-8"
+        )
+        (self.repo / "CslibFrontier/PrMerged.lean").write_text(
+            "module\n-- upstream: submitted #10 @11111111\n", encoding="utf-8"
+        )
+        (self.repo / "CslibFrontier/PrClosed.lean").write_text(
+            "module\n-- upstream: submitted #20 @22222222\n", encoding="utf-8"
+        )
+        (self.repo / "CslibFrontier/ClosedDep.lean").write_text(
+            "module\n-- upstream: candidate\nimport CslibFrontier.PrClosed\n", encoding="utf-8"
+        )
+        (self.repo / "CslibFrontier/PrStale.lean").write_text(
+            "module\n-- upstream: submitted #30 @33333333\n", encoding="utf-8"
+        )
+        (self.repo / "CslibFrontier/PrFresh.lean").write_text(
+            "module\n-- upstream: submitted #40 @44444444\n", encoding="utf-8"
+        )
+        (self.repo / "CslibFrontier/VendGone.lean").write_text(
+            "module\n-- upstream: vendored bob:old-branch @55555555\n", encoding="utf-8"
+        )
+
+        fixed_now = dt.datetime(2026, 6, 1, 0, 0, tzinfo=dt.timezone.utc)
+        pr_responses = {
+            "10": {
+                "state": "MERGED",
+                "headRefOid": "11111111" * 5,
+                "mergeCommit": {"oid": "99999999" * 5},
+                "title": "Merged feature",
+                "updatedAt": "2026-05-30T00:00:00Z",
+            },
+            "20": {
+                "state": "CLOSED",
+                "headRefOid": "22222222" * 5,
+                "mergeCommit": None,
+                "title": "Withdrawn attempt",
+                "updatedAt": "2026-05-15T00:00:00Z",
+            },
+            "30": {
+                "state": "OPEN",
+                "headRefOid": "33333333" * 5,
+                "mergeCommit": None,
+                "title": "Long-waiting PR",
+                "updatedAt": "2026-04-01T00:00:00Z",  # 61 days old
+            },
+            "40": {
+                "state": "OPEN",
+                "headRefOid": "44444444" * 5,
+                "mergeCommit": None,
+                "title": "Active PR",
+                "updatedAt": "2026-05-29T00:00:00Z",  # 3 days old
+            },
+        }
+
+        def fake_run(*cmd: str) -> str:
+            if cmd[:2] == ("git", "ls-remote"):
+                self.assertEqual(cmd[2], "--")
+                if "leanprover/cslib" in cmd[3]:
+                    return ("a" * 40) + "\trefs/heads/main\n"
+                return ""  # bob:old-branch gone
+            if cmd[:3] == ("gh", "pr", "view"):
+                self.assertEqual(cmd[-2], "--")
+                return json.dumps(pr_responses[cmd[-1]])
+            raise AssertionError(f"unexpected command: {cmd}")
+
+        json_out = io.StringIO()
+        with patch.object(upstream_sync, "run", side_effect=fake_run), \
+                patch.object(upstream_sync, "utc_now", return_value=fixed_now), \
+                contextlib.redirect_stdout(json_out):
+            upstream_sync.main(["--json", "--stale-days", "30"])
+        report = json.loads(json_out.getvalue())
+        self.assertEqual(report["pin"]["state"], "CURRENT")
+        prs = {r["pr"]: r for r in report["submitted_prs"]}
+        self.assertEqual(prs[10]["action"], "adopt_and_shim")
+        self.assertEqual(prs[20]["action"], "closed_unmerged")
+        self.assertEqual(prs[20]["impact"]["direct_unblocks"], 1)
+        self.assertTrue(prs[30]["stale"])
+        self.assertEqual(prs[30]["days_since_update"], 61)
+        self.assertEqual(prs[30]["action"], "stale_open_pr")
+        self.assertFalse(prs[40]["stale"])
+        self.assertEqual(prs[40]["action"], "none")
+        self.assertEqual(report["vendored_branches"][0]["action"], "branch_gone")
+        att_targets = {a["target"]: a["kind"] for a in report["attention"]}
+        self.assertEqual(
+            att_targets,
+            {
+                "#10": "adopt_and_shim",
+                "#20": "closed_unmerged",
+                "#30": "stale_open_pr",
+                "bob:old-branch": "branch_gone",
+            },
+        )
+
+        text_out = io.StringIO()
+        with patch.object(upstream_sync, "run", side_effect=fake_run), \
+                patch.object(upstream_sync, "utc_now", return_value=fixed_now), \
+                contextlib.redirect_stdout(text_out):
+            upstream_sync.main(["--impact", "--stale-days", "30"])
+        txt = text_out.getvalue()
+        self.assertIn("#10 MERGED as 99999999", txt)
+        self.assertIn("#20 CLOSED", txt)
+        self.assertIn("#20 note: CLOSED UNMERGED 'Withdrawn attempt' (unblocks 1", txt)
+        self.assertIn("#30 note: STALE (61d inactive) 'Long-waiting PR'", txt)
+        self.assertIn("bob:old-branch BRANCH GONE", txt)
+
+    def test_same_rejects_empty_and_non_hex_and_matches_case_insensitively(self) -> None:
+        head = "abcdef1234567890" + "0" * 24
+        self.assertFalse(upstream_sync.same("", head))
+        self.assertFalse(upstream_sync.same(None, head))
+        self.assertFalse(upstream_sync.same("abcdef1", ""))
+        self.assertFalse(upstream_sync.same("abcdef1", None))
+        self.assertFalse(upstream_sync.same("not-hex", "not-hex1234"))
+        self.assertFalse(upstream_sync.same("abcdef1\n", head))
+        self.assertFalse(upstream_sync.same("abcdef12345678901234", "abcdef1"))
+        self.assertTrue(upstream_sync.same("ABCDEF1", head))
+        self.assertTrue(upstream_sync.same("abcdef1", head.upper()))
+
+    def test_run_passes_timeout_to_subprocess(self) -> None:
+        fake = type("Completed", (), {"stdout": "ok\n"})()
+        with patch.object(upstream_sync.subprocess, "run", return_value=fake) as mock_run:
+            self.assertEqual(upstream_sync.run("git", "status"), "ok\n")
+        mock_run.assert_called_once_with(
+            ("git", "status"),
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=upstream_sync.DEFAULT_TIMEOUT,
+        )
+
+    def test_empty_and_whitespace_ls_remote_stdout_do_not_raise_index_error(self) -> None:
+        (self.repo / "lakefile.toml").write_text(
+            '[[require]]\nname = "cslib"\nrev = "aaaaaaaa"\n', encoding="utf-8"
+        )
+        (self.repo / "CslibFrontier/Vend.lean").write_text(
+            "module\n-- upstream: vendored alice:feat/x @11111111\n", encoding="utf-8"
+        )
+
+        for empty_out in ("", "   \n\t\n"):
+            with self.subTest(empty_out=empty_out):
+                json_out = io.StringIO()
+                with patch.object(upstream_sync, "run", return_value=empty_out), \
+                        contextlib.redirect_stdout(json_out):
+                    upstream_sync.main(["--json"])
+                payload = json.loads(json_out.getvalue())
+                self.assertIsNone(payload["pin"]["upstream_main"])
+                self.assertEqual(payload["pin"]["state"], "UNTRACKED")
+                self.assertEqual(payload["vendored_branches"][0]["action"], "branch_gone")
+
+                text_out = io.StringIO()
+                with patch.object(upstream_sync, "run", return_value=empty_out), \
+                        contextlib.redirect_stdout(text_out):
+                    upstream_sync.main([])
+                self.assertIn("cslib pin aaaaaaaa, upstream main ?: UNTRACKED", text_out.getvalue())
+                self.assertIn("alice:feat/x BRANCH GONE", text_out.getvalue())
+
+    def test_adversarial_vendored_markers_are_ignored_and_wrapped_markers_preserved(self) -> None:
+        (self.repo / "CslibFrontier/Mixed.lean").write_text(
+            "module\n"
+            "-- upstream: vendored ..:evil @11111111\n"
+            "-- upstream: vendored --upload-pack @22222222\n"
+            "-- upstream: vendored alice:../escape @33333333\n"
+            "-- upstream: vendored alice:branch.lock @44444444\n"
+            "-- upstream: vendored alice:good/branch @55555555 (wrapped\n"
+            "-- explanation)\n",
+            encoding="utf-8",
+        )
+        out = io.StringIO()
+        with patch.object(upstream_sync, "run") as mock_run, contextlib.redirect_stdout(out):
+            upstream_sync.main(["--offline"])
+        mock_run.assert_not_called()
+        self.assertEqual(out.getvalue(), "alice:good/branch: 1 file(s)\n")
+        found = upstream_sync.markers()
+        self.assertIn(
+            (Path("CslibFrontier/Mixed.lean"), "vendored alice:good/branch @55555555 (wrapped explanation)"),
+            found,
+        )
+
+    def test_empty_gh_pr_view_stdout_raises_value_error(self) -> None:
+        (self.repo / "lakefile.toml").write_text(
+            '[[require]]\nname = "cslib"\nrev = "aaaaaaaa"\n', encoding="utf-8"
+        )
+        (self.repo / "CslibFrontier/Sub.lean").write_text(
+            "module\n-- upstream: submitted #77 @11111111\n", encoding="utf-8"
+        )
+
+        def fake_run(*cmd: str) -> str:
+            if cmd[:2] == ("git", "ls-remote"):
+                return ("a" * 40) + "\trefs/heads/main\n"
+            return "   \n"
+
+        with patch.object(upstream_sync, "run", side_effect=fake_run), \
+                self.assertRaisesRegex(ValueError, "empty response"):
+            upstream_sync.main(["--json"])
 
 
 if __name__ == "__main__":

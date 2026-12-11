@@ -5,7 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Bootstrapping
-import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameOverhead
+import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.Machine
 import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.FlatSecurity
 import CslibFrontier.Tactic.PPT
 
@@ -130,11 +130,11 @@ example (bit : Bool) (n : ℕ) :
   rw [eval_game_keyGen fixture (fun _ => 1) adversary bit n]
   simp [eval_publicKeyGame]
 
-private theorem keyGen_ppt : IsPPTOn encUnary (encPair encBits encBits) fixture.keyGen := by
+private theorem keyGen_ppt : IsPPTOn encUnary (encProd encBits encBits) fixture.keyGen := by
   dsimp only [fixture]
   ppt
 
-private theorem encrypt_ppt : IsPPTOn (encPair encUnary (encPair encBits encBool)) encBits
+private theorem encrypt_ppt : IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
     (fun p => fixture.encrypt p.1 p.2.1 p.2.2) := by
   dsimp only [fixture]
   ppt
@@ -192,7 +192,7 @@ example (n : ℕ) :
   advantage_game_le_mul_leveledAdversary fixture (fun _ => 1) (fun _ => 2) adversary n 2
     (secret_width n) le_rfl
 
-example (bit : Bool) : IsPPTOn (encPair encUnary encPublicKey) encBool
+example (bit : Bool) : IsPPTOn (encProd encUnary encPublicKey) encBool
     (fun p => publicKeyGame fixture adversary bit p.1 p.2) :=
   isPPTOn_publicKeyGame encrypt_ppt adversary_ppt bit
 
@@ -211,7 +211,7 @@ private theorem forgetful_secure : Encryption.INDCPA forgetful.keyGen forgetful.
   simpa only [heq, Game.advantage_self] using negligible_zero
 
 private theorem forgetful_encrypt_ppt :
-    IsPPTOn (encPair encUnary (encPair encBits encBool)) encBits
+    IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
       (fun p => forgetful.encrypt p.1 p.2.1 p.2.2) := by
   dsimp only [forgetful]
   ppt
@@ -300,14 +300,14 @@ example :
       let advGuessBudget (n : ℕ) :=
         c_gu * (2 * n + 2 * advChooseBudget n + ctBound n + 4) ^ d_gu
       ComputableInPolyTime (fun (n, coins) => evalKey n coins)
-        (encPair encUnary encBits) (encPair encBits encBits) ∧
+        (encProd encUnary encBits) (encProd encBits encBits) ∧
       ComputableInPolyTime (fun (x, coins) => evalEncrypt x coins)
-        (encPair (encPair encUnary (encPair encBits encBool)) encBits) encBits ∧
+        (encProd (encProd encUnary (encProd encBits encBool)) encBits) encBits ∧
       ComputableInPolyTime (fun (x, coins) => evalChoose x coins)
-        (encPair (encPair encUnary encBits) encBits)
-        (encPair (encPair encBool encBool) encBits) ∧
+        (encProd (encProd encUnary encBits) encBits)
+        (encProd (encProd encBool encBool) encBits) ∧
       ComputableInPolyTime (fun (x, coins) => evalGuess x coins)
-        (encPair (encPair encUnary (encPair encBits encBits)) encBits) encBool ∧
+        (encProd (encProd encUnary (encProd encBits encBits)) encBits) encBool ∧
       (∀ n, ProbComp.eval (fixture.keyGen n) =
         (BitString.uniformList (pkBound n)).map (evalKey n)) ∧
       (∀ n keys, keys ∈ (ProbComp.eval (fixture.keyGen n)).support →
@@ -354,10 +354,10 @@ private noncomputable def inputSizedAdversary : Encryption.Adversary where
 private theorem inputSizedAdversary_ppt : inputSizedAdversary.IsPPT := by
   constructor
   · apply IsPPTOn.isPPT
-    have hp := ComputableInPolyTime.id' (encIn := encPair encUnary encBits)
+    have hp := ComputableInPolyTime.id' (encIn := encProd encUnary encBits)
     have hsample := (ComputableInPolyTime.length_bits.comp hp.snd').sampleList
     have hq := ComputableInPolyTime.id'
-      (encIn := encPair (encPair encUnary encBits) encBits)
+      (encIn := encProd (encProd encUnary encBits) encBits)
     have hhead := (ComputableInPolyTime.headD
       (encA := encBool) (encL := encBits) false).comp hq.snd'
     simpa only [inputSizedAdversary, bind_pure_comp, Function.comp_def] using
@@ -366,7 +366,7 @@ private theorem inputSizedAdversary_ppt : inputSizedAdversary.IsPPT := by
           (hq.fst'.snd'.bitsAppend hq.snd'))
   · have hp := ComputableInPolyTime.id' (encIn := Encryption.encGuessInput)
     have hsample := (ComputableInPolyTime.length_bits.comp hp.snd'.fst').sampleList
-    have hq := ComputableInPolyTime.id' (encIn := encPair Encryption.encGuessInput encBits)
+    have hq := ComputableInPolyTime.id' (encIn := encProd Encryption.encGuessInput encBits)
     have hcoin := (ComputableInPolyTime.headD
       (encA := encBool) (encL := encBits) false).comp hq.snd'
     have hct := (ComputableInPolyTime.headD
@@ -374,7 +374,7 @@ private theorem inputSizedAdversary_ppt : inputSizedAdversary.IsPPT := by
     have hpost : ComputableInPolyTime
         (fun p : (ℕ × List Bool × List Bool) × List Bool =>
           p.2.headD false ^^ p.1.2.2.headD false)
-        (encPair Encryption.encGuessInput encBits) encBool :=
+        (encProd Encryption.encGuessInput encBits) encBool :=
       ComputableInPolyTime.bool_xor.comp (hcoin.prod hct)
     simpa only [inputSizedAdversary, bind_pure_comp, Function.comp_def] using
       hsample.map_with (f := fun (p : ℕ × List Bool × List Bool) (seed : List Bool) =>
@@ -395,7 +395,7 @@ example (depthBudget : ℕ → ℕ)
     ∃ (encCoins chooseCoins guessCoins : ℕ → ℕ)
       (evaluate : (ℕ × List Bool × List Bool) → List Bool → Bool),
       ComputableInPolyTime (fun (input, tape) => evaluate input tape)
-        (encPair (encPair encUnary (encPair encBits encBits)) encBits) encBool ∧
+        (encProd (encProd encUnary (encProd encBits encBits)) encBits) encBool ∧
       PolynomiallyBounded (fun n => leveledGuessCoinBudget (2 * depthBudget n) 2
         (encCoins n) (chooseCoins n) (guessCoins n)) ∧
       ∀ n target, target ∈ (ProbComp.eval (fixture.keyGen n)).support →
@@ -474,7 +474,7 @@ example (indexCoins depthBudget : ℕ → ℕ)
     ∃ (keyCoins encCoins chooseCoins guessCoins : ℕ → ℕ)
       (evaluate : Bool → ℕ → List Bool → Bool),
       (∀ bit, ComputableInPolyTime (fun (n, tape) => evaluate bit n tape)
-        (encPair encUnary encBits) encBool) ∧
+        (encProd encUnary encBits) encBool) ∧
       PolynomiallyBounded (fun n => modLeveledGameCoinBudget (indexCoins n) (2 * depthBudget n)
         2 (keyCoins n) (encCoins n) (chooseCoins n) (guessCoins n)) ∧
       ∀ bit n, ProbComp.eval (Encryption.game fixture.keyGen fixture.encrypt
@@ -586,5 +586,23 @@ example (bit : Bool) (n : ℕ) :
   have hle : (1 / 4 : ℝ≥0) ≤ 1 := by
     exact_mod_cast (show (1 / 4 : ℝ) ≤ 1 by norm_num)
   cases bit <;> norm_num [Game.succProbability, ProbComp.intervalSuccess, hp, NNReal.coe_sub hle]
+
+-- A single native fair-coin machine per world runs the entire game for this adversary,
+-- whose saved word and guess tape grow with its input, at every depth including zero.
+example (world : Bool) :
+    ∃ (k : ℕ) (Q : Type) (_ : Finite Q) (machine : Turing.MultiTapePTM k Bool Q),
+      ∀ n, ∃ t s : ℕ,
+        ProbComp.eval (machine.runClosed t (encUnary n)) =
+          (ProbComp.eval (Encryption.game fixture.keyGen fixture.encrypt
+            (modLeveledAdversary fixture (fun n => n + 1) (fun n => 2 * n)
+              (fun _ => 2) inputSizedAdversary) world n)).map encBool ∧
+        machine.toNTM.RunsInSpace (encUnary n) s := by
+  obtain ⟨_, _, _, _, kp, P, _, preparer, _, _, _, _, _, hworld⟩ :=
+    exists_modLeveledGameMachine keyGen_ppt encrypt_ppt inputSizedAdversary_ppt
+      (width := fun _ => 2) (coins := fun n => n + 1) (budget := id) (capacity := fun _ => 2)
+      secret_width (fun _ => le_rfl) (by fun_prop) (by fun_prop) (by fun_prop)
+  obtain ⟨kr, R, _, replay, _, _, _, _, hspec⟩ := hworld world
+  exact ⟨_, _, inferInstance, Turing.MultiTapePTM.sampleAndReplay preparer replay,
+    fun n => ⟨_, _, (hspec n).2.2.1, (hspec n).2.2.2⟩⟩
 
 end CslibFrontierTests.Crypto.LeveledSecurity

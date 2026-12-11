@@ -29,9 +29,10 @@ depends on the gate alone, not on its position.
 The translation works on gate lists (`dualCode`): it keeps well-formedness
 (`isCodeFrom_dualCode`), and evaluating the translated list on the dual-rail inputs gives the
 dual-rail values (`evalCode_dualCode`). The translated circuit computes the same function on the
-dual-rail inputs (`eval_dualRail`) and has twice the size (`size_dualRail`). Each original AND or
-OR gate contributes exactly one AND gate, while negations and constants contribute none, so the
-translated AND cost is exactly the original binary-gate cost (`cost_dualRail`).
+dual-rail inputs (`eval_dualRail`), has twice the size (`size_dualRail`), and has the exact same
+depth (`depth_dualRail`). Each original AND or OR gate contributes exactly one AND gate, while
+negations and constants contribute none, so the translated AND cost is exactly the original
+binary-gate cost (`cost_dualRail`).
 
 ## Main definitions
 
@@ -49,6 +50,8 @@ translated AND cost is exactly the original binary-gate cost (`cost_dualRail`).
 * `Cslib.Circuits.Monotone.size_dualRail`: the translated circuit has twice the size.
 * `Cslib.Circuits.Monotone.cost_dualRail`: the translated AND cost is the original binary-gate
   cost.
+* `Cslib.Circuits.Monotone.depth_dualRail`: the translated circuit has the exact same depth as the
+  original.
 
 ## References
 
@@ -73,10 +76,7 @@ def railBits (x : List Bool) : List Bool := true :: x.flatMap fun b => [b, !b]
 @[simp] theorem length_railBits (x : List Bool) : (railBits x).length = 2 * x.length + 1 := by
   induction x with
   | nil => rfl
-  | cons b x ih =>
-    simp only [railBits, List.length_cons, List.flatMap_cons] at ih ⊢
-    simp only [List.length_append, List.length_cons, List.length_nil]
-    omega
+  | cons b x ih => simp [railBits] at ih ⊢; omega
 
 theorem railBits_append (x : List Bool) (v : Bool) :
     railBits (x ++ [v]) = railBits x ++ [v, !v] := by
@@ -89,31 +89,28 @@ theorem railBits_append (x : List Bool) (v : Bool) :
 @[simp] theorem getElem_railBits_zero (x : List Bool) (h : 0 < (railBits x).length) :
     (railBits x)[0] = true := rfl
 
-private theorem getD_flatMap_pair (x : List Bool) {w : ℕ} (hw : w < x.length) :
-    (x.flatMap fun b => [b, !b]).getD (2 * w) false = x.getD w false ∧
-      (x.flatMap fun b => [b, !b]).getD (2 * w + 1) false = !x.getD w false := by
+private theorem getD_flatMap_pair {α : Type*} (f g : α → α) (d : α) (x : List α)
+    {w : ℕ} (hw : w < x.length) :
+    (x.flatMap fun a => [f a, g a]).getD (2 * w) d = f (x.getD w d) ∧
+      (x.flatMap fun a => [f a, g a]).getD (2 * w + 1) d = g (x.getD w d) := by
   induction x generalizing w with
   | nil => simp at hw
-  | cons b x ih =>
+  | cons a x ih =>
     rcases w with _ | w
     · simp
-    · have := ih (w := w) (by simpa using hw)
-      rw [List.flatMap_cons, show 2 * (w + 1) = 2 * w + 1 + 1 by omega,
-        show 2 * w + 1 + 1 + 1 = 2 * w + 1 + 1 + 1 from rfl]
-      simpa [List.getD_cons_succ] using this
+    · have hmul : 2 * (w + 1) = 2 * w + 1 + 1 := by omega
+      rw [List.flatMap_cons, hmul]
+      simpa [List.getD_cons_succ] using ih (by simpa using hw)
 
 /-- The positive rail of a value. -/
 theorem getD_railBits_true (x : List Bool) {w : ℕ} (hw : w < x.length) :
-    (railBits x).getD (railWire true w) false = x.getD w false := by
-  simp only [railBits, railWire, ↓reduceIte, List.getD_cons_succ]
-  exact (getD_flatMap_pair x hw).1
+    (railBits x).getD (railWire true w) false = x.getD w false :=
+  (getD_flatMap_pair id (!·) false x hw).1
 
 /-- The negative rail of a value. -/
 theorem getD_railBits_false (x : List Bool) {w : ℕ} (hw : w < x.length) :
-    (railBits x).getD (railWire false w) false = !x.getD w false := by
-  simp only [railBits, railWire, Bool.false_eq_true, ↓reduceIte,
-    show 2 * w + 2 = 2 * w + 1 + 1 from rfl, List.getD_cons_succ]
-  exact (getD_flatMap_pair x hw).2
+    (railBits x).getD (railWire false w) false = !x.getD w false :=
+  (getD_flatMap_pair id (!·) false x hw).2
 
 /-! ### Gates -/
 
@@ -160,9 +157,8 @@ private theorem sum_andCost_dualCode (gates : List (Boolean.Op × List ℕ)) :
       simpa [dualCode, dualGates, andCost, Boolean.binaryCost] using ih
 
 private theorem getD_lt_of_isCode {l : List ℕ} {B j : ℕ} (hj : j < l.length) (h : ∀ i ∈ l, i < B) :
-    l.getD j 0 < B := by
-  rw [List.getD_eq_getElem _ _ hj]
-  exact h _ (List.getElem_mem hj)
+    l.getD j 0 < B :=
+  List.getD_eq_getElem _ _ hj ▸ h _ (List.getElem_mem hj)
 
 private theorem isCodeFrom_pair {N K : ℕ} {o₁ o₂ : Op} {l₁ l₂ : List ℕ}
     (h₁ : l₁.length = signature.Arity o₁) (h₂ : l₂.length = signature.Arity o₂)
@@ -185,35 +181,13 @@ theorem isCodeFrom_dualCode {n : ℕ} :
     have hw (j : ℕ) (hj : j < g.2.length) : g.2.getD j 0 < n + k := getD_lt_of_isCode hj hlt
     rcases g with ⟨_ | _ | _ | _, args⟩ <;> simp only at hlen hw
     · exact isCodeFrom_pair rfl rfl (by simp) (by simp)
-    · have h₀ := hw 0 (by omega)
-      exact isCodeFrom_pair rfl rfl (by
-          simp only [railWire, Bool.false_eq_true, ↓reduceIte, List.mem_cons,
-            List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
-          omega)
-        (by
-          simp only [railWire, ↓reduceIte, List.mem_cons,
-            List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
-          omega)
-    · have h₀ := hw 0 (by omega)
-      have h₁ := hw 1 (by omega)
-      exact isCodeFrom_pair rfl rfl (by
-          simp only [railWire, ↓reduceIte, List.mem_cons,
-            List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
-          omega)
-        (by
-          simp only [railWire, Bool.false_eq_true, ↓reduceIte, List.mem_cons,
-            List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
-          omega)
-    · have h₀ := hw 0 (by omega)
-      have h₁ := hw 1 (by omega)
-      exact isCodeFrom_pair rfl rfl (by
-          simp only [railWire, ↓reduceIte, List.mem_cons,
-            List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
-          omega)
-        (by
-          simp only [railWire, Bool.false_eq_true, ↓reduceIte, List.mem_cons,
-            List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
-          omega)
+    all_goals
+      have h₀ := hw 0 (by omega)
+      try have h₁ := hw 1 (by omega)
+      refine isCodeFrom_pair rfl rfl ?_ ?_ <;>
+        simp only [railWire, Bool.false_eq_true, ↓reduceIte, List.mem_cons, List.not_mem_nil,
+          or_false, forall_eq_or_imp, forall_eq] <;>
+        omega
 
 /-- Evaluating two gates, the second reading only wires computed before the first. -/
 private theorem evalCode_pair {σ : Signature} {U : Type*} (I : Interpretation σ U)
@@ -253,18 +227,19 @@ private theorem evalCode_dualGates_binary (vs : List Bool) {a b : ℕ} (ha : a <
   rw [railBits_append, railBits_append]
   constructor <;>
     (simp only [dualGates, List.getD_cons_zero, List.getD_cons_succ]
-     rw [evalCode_pair _ _ _ _ _ (by
-       simp only [railWire, Bool.false_eq_true, ↓reduceIte, List.mem_cons,
-         List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
-       omega)]
+     rw [evalCode_pair _ _ _ _ _ (by simp [railWire]; omega)]
      simp [interpretation, Boolean.interpretation, hTa, hFa, hTb, hFb])
 
-/-- **The translated gate list computes the dual-rail values**: on the dual-rail inputs, the
-gates translating gate `j` carry the value of gate `j` and its negation. -/
-theorem evalCode_dualCode (x : List Bool) {gates : List (Boolean.Op × List ℕ)}
+private theorem evalCode_dualCode_of_step {U : Type*}
+    (I : Interpretation signature U) (IB : Interpretation Boolean.signature U) (d : U)
+    (lift : List U → List U)
+    (hstep : ∀ (vs : List U) (g : Boolean.Op × List ℕ),
+      g.2.length = Boolean.signature.Arity g.1 → (∀ i ∈ g.2, i < vs.length) →
+      evalCode I d (lift vs) (dualGates g) =
+        lift (vs ++ [IB g.1 fun a => g.2[a.val]?.elim d (vs.getD · d)]))
+    (x : List U) {gates : List (Boolean.Op × List ℕ)}
     (h : Program.IsCodeFrom Boolean.signature x.length 0 gates) :
-    evalCode interpretation false (railBits x) (dualCode gates) =
-      railBits (evalCode Boolean.interpretation false x gates) := by
+    evalCode I d (lift x) (dualCode gates) = lift (evalCode IB d x gates) := by
   induction gates using List.reverseRecOn with
   | nil => rfl
   | append_singleton gates g ih =>
@@ -272,11 +247,20 @@ theorem evalCode_dualCode (x : List Bool) {gates : List (Boolean.Op × List ℕ)
     obtain ⟨hgates, ⟨⟨hlen, hlt⟩, -⟩⟩ := h
     rw [dualCode_append, evalCode_append, ih hgates, evalCode_append_singleton,
       show dualCode [g] = dualGates g by simp [dualCode]]
-    set vs := evalCode Boolean.interpretation false x gates with hvs
-    have hlv : vs.length = x.length + gates.length := length_evalCode _ _ _ _
-    have hw (j : ℕ) (hj : j < g.2.length) : g.2.getD j 0 < vs.length := by
-      have := getD_lt_of_isCode hj hlt
+    exact hstep _ g hlen fun i hi => by
+      have := hlt i hi
+      rw [length_evalCode]
       omega
+
+/-- **The translated gate list computes the dual-rail values**: on the dual-rail inputs, the
+gates translating gate `j` carry the value of gate `j` and its negation. -/
+theorem evalCode_dualCode (x : List Bool) {gates : List (Boolean.Op × List ℕ)}
+    (h : Program.IsCodeFrom Boolean.signature x.length 0 gates) :
+    evalCode interpretation false (railBits x) (dualCode gates) =
+      railBits (evalCode Boolean.interpretation false x gates) :=
+  evalCode_dualCode_of_step interpretation Boolean.interpretation false railBits
+    (fun vs g hlen hlt => by
+    have hw (j : ℕ) (hj : j < g.2.length) : g.2.getD j 0 < vs.length := getD_lt_of_isCode hj hlt
     have hlr : (railBits vs).length = 2 * vs.length + 1 := length_railBits vs
     rcases g with ⟨_ | _ | _ | _, args⟩ <;> simp only at hlen hw
     · obtain rfl : args = [] := List.length_eq_zero_iff.1 hlen
@@ -288,20 +272,17 @@ theorem evalCode_dualCode (x : List Bool) {gates : List (Boolean.Op × List ℕ)
       have ha : a < vs.length := by simpa using hw 0 (by simp)
       have hTa := getD_railBits_true vs ha
       have hFa := getD_railBits_false vs ha
+      simp only [List.getD_eq_getElem?_getD] at hTa hFa
       rw [railBits_append]
       simp only [dualGates, List.getD_cons_zero]
-      rw [evalCode_pair _ _ _ _ _ (by
-          simp only [railWire, ↓reduceIte, List.mem_cons,
-            List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
-          omega)]
-      simp only [List.getD_eq_getElem?_getD] at hTa hFa
+      rw [evalCode_pair _ _ _ _ _ (by simp [railWire]; omega)]
       simp [interpretation, Boolean.interpretation, hTa, hFa]
     · obtain ⟨a, b, rfl⟩ := List.length_eq_two.1 hlen
       exact (evalCode_dualGates_binary vs (by simpa using hw 0 (by simp))
         (by simpa using hw 1 (by simp))).1
     · obtain ⟨a, b, rfl⟩ := List.length_eq_two.1 hlen
       exact (evalCode_dualGates_binary vs (by simpa using hw 0 (by simp))
-        (by simpa using hw 1 (by simp))).2
+        (by simpa using hw 1 (by simp))).2) x h
 
 /-! ### Circuits -/
 
@@ -315,10 +296,9 @@ def railBitString (x : BitString n) : BitString (2 * n + 1) :=
 
 /-- Listing the bits of `railBitString x` gives `railBits (List.ofFn x)`. -/
 theorem ofFn_railBitString (x : BitString n) :
-    List.ofFn (railBitString x) = railBits (List.ofFn x) := by
-  refine List.ext_getElem (by simp) fun i h₁ h₂ => ?_
-  rw [List.getElem_ofFn]
-  exact List.getD_eq_getElem _ _ h₂
+    List.ofFn (railBitString x) = railBits (List.ofFn x) :=
+  List.ext_getElem (by simp) fun _ _ h₂ =>
+    (List.getElem_ofFn _).trans (List.getD_eq_getElem _ _ h₂)
 
 /-- The dual-rail code of a De Morgan circuit `c` is a valid monotone circuit code. -/
 theorem isSome_ofCode_dualRail (c : Circuit Boolean.signature n m) :
@@ -359,24 +339,99 @@ theorem cost_dualRail (c : Circuit Boolean.signature n m) :
 
 private theorem toNat_outputs_dualRail (c : Circuit Boolean.signature n m) (j : Fin m) :
     ((dualRail c).outputs j).toNat = railWire true (c.outputs j).toNat := by
-  have h := congrArg Prod.snd (code_dualRail c)
-  simp only [Circuit.code] at h
-  have := congrArg (fun l => l[j.val]?) h
-  simpa using this
+  simpa [Circuit.code] using congrArg (fun code => code.2[j.val]?) (code_dualRail c)
 
 /-- **The dual-rail translation computes the same function** on the dual-rail inputs. -/
 theorem eval_dualRail (c : Circuit Boolean.signature n m) (x : BitString n) (j : Fin m) :
     (dualRail c).eval interpretation (railBitString x) j = c.eval Boolean.interpretation x j := by
   rw [Circuit.eval_eq_getD _ _ false, Circuit.eval_eq_getD _ _ false, code_dualRail,
-    toNat_outputs_dualRail, ofFn_railBitString]
-  have hc : Program.IsCodeFrom Boolean.signature (List.ofFn x).length 0 c.code.1 := by
-    simpa using c.isCodeFrom_code
-  rw [evalCode_dualCode _ hc]
-  apply getD_railBits_true
+    toNat_outputs_dualRail, ofFn_railBitString,
+    evalCode_dualCode _ (by simpa using c.isCodeFrom_code)]
   have := (c.outputs j).toNat_lt
   have hl := Circuit.length_code_fst c
-  simp only [length_evalCode, List.length_ofFn]
-  omega
+  exact getD_railBits_true _ (by simp only [length_evalCode, List.length_ofFn]; omega)
+
+private def railDepths (ds : List ℕ) : List ℕ :=
+  0 :: ds.flatMap fun d => [d, d]
+
+private theorem length_railDepths (ds : List ℕ) :
+    (railDepths ds).length = 2 * ds.length + 1 := by
+  simp [railDepths, List.length_flatMap, Nat.mul_comm]
+
+private theorem railDepths_append (ds : List ℕ) (v : ℕ) :
+    railDepths (ds ++ [v]) = railDepths ds ++ [v, v] := by
+  simp [railDepths]
+
+private theorem railDepths_replicate_zero (n : ℕ) :
+    railDepths (List.replicate n 0) = List.replicate (2 * n + 1) 0 := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    have hstep : 2 * (n + 1) + 1 = (2 * n + 1) + 2 := by omega
+    simpa [railDepths, List.replicate_succ, hstep] using congrArg (0 :: 0 :: ·) ih
+
+private theorem getD_railDepths (ds : List ℕ) (b : Bool) {w : ℕ} (hw : w < ds.length) :
+    (railDepths ds).getD (railWire b w) 0 = ds.getD w 0 := by
+  cases b
+  · exact (getD_flatMap_pair id id 0 ds hw).2
+  · exact (getD_flatMap_pair id id 0 ds hw).1
+
+private theorem evalCode_depth_dualCode (ds : List ℕ) {gates : List (Boolean.Op × List ℕ)}
+    (h : Program.IsCodeFrom Boolean.signature ds.length 0 gates) :
+    evalCode (depthInterpretation (σ := signature) fun _ => 1) 0
+      (railDepths ds) (dualCode gates) =
+    railDepths (evalCode (depthInterpretation (σ := Boolean.signature) fun _ => 1) 0 ds gates) :=
+  evalCode_dualCode_of_step _ _ 0 railDepths (fun vs g hlen hlt => by
+    have hlr : (railDepths vs).length = 2 * vs.length + 1 := length_railDepths vs
+    rcases g with ⟨op, args⟩
+    cases op with
+    | const _ =>
+      obtain rfl : args = [] := List.length_eq_zero_iff.1 hlen
+      rw [railDepths_append]
+      simp only [dualGates]
+      rw [evalCode_pair _ _ _ _ _ (by simp)]
+      simp [depthInterpretation]
+    | not =>
+      obtain ⟨a, rfl⟩ := List.length_eq_one_iff.1 hlen
+      have ha : a < vs.length := hlt a (List.mem_singleton_self a)
+      have hTa := getD_railDepths vs true ha
+      have hFa := getD_railDepths vs false ha
+      simp only [List.getD_eq_getElem?_getD] at hTa hFa
+      rw [railDepths_append]
+      simp only [dualGates, List.getD_cons_zero]
+      rw [evalCode_pair _ _ _ _ _ (by simp [railWire]; omega)]
+      simp [depthInterpretation, Fin.foldl_succ, hTa, hFa]
+    | and | or =>
+      obtain ⟨a, b, rfl⟩ := List.length_eq_two.1 hlen
+      have ha : a < vs.length := hlt a (by simp)
+      have hb : b < vs.length := hlt b (by simp)
+      have hTa := getD_railDepths vs true ha
+      have hFa := getD_railDepths vs false ha
+      have hTb := getD_railDepths vs true hb
+      have hFb := getD_railDepths vs false hb
+      simp only [List.getD_eq_getElem?_getD] at hTa hFa hTb hFb
+      rw [railDepths_append]
+      simp only [dualGates, List.getD_cons_zero, List.getD_cons_succ]
+      rw [evalCode_pair _ _ _ _ _ (by simp [railWire]; omega)]
+      simp [depthInterpretation, Fin.foldl_succ, hTa, hFa, hTb, hFb]) ds h
+
+/-- **The dual-rail translation preserves circuit depth**: every gate translates to two parallel
+monotone gates reading the positive and negative rails of its original arguments, so every output
+wire—and hence the circuit—has the exact same depth as in `c`. -/
+theorem depth_dualRail (c : Circuit Boolean.signature n m) :
+    (dualRail c).depth = c.depth := by
+  rw [← Circuit.depthWith_one, ← Circuit.depthWith_one,
+    Circuit.depthWith_eq_sup, Circuit.depthWith_eq_sup]
+  refine Finset.sup_congr rfl fun j _ => ?_
+  change (dualRail c).program.wireDepthsWith (fun _ => 1) ((dualRail c).outputs j) =
+    c.program.wireDepthsWith (fun _ => 1) (c.outputs j)
+  rw [← (dualRail c).getD_evalCode_depthInterpretation (fun _ => 1) j,
+    code_dualRail, ← railDepths_replicate_zero n,
+    evalCode_depth_dualCode _ (by simpa only [List.length_replicate] using c.isCodeFrom_code),
+    toNat_outputs_dualRail, getD_railDepths _ true (by
+      rw [length_evalCode, List.length_replicate]
+      exact c.toNat_outputs_lt j),
+    c.getD_evalCode_depthInterpretation (fun _ => 1) j]
 
 end Circuit
 

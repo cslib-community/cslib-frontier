@@ -8,6 +8,7 @@ module
 -- upstream: candidate (Mathlib, finite-dimensional polar decomposition)
 
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.UnitaryGroup
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonalOrder
 public import Mathlib.Analysis.Matrix.Order
 public import Mathlib.Analysis.SpecialFunctions.ContinuousFunctionalCalculus.Rpow.Basic
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
@@ -20,13 +21,16 @@ import Mathlib.Data.Matrix.Block
 Matrices with the same column Gram matrix differ by a unitary on the left. The Gram
 identity first gives an isometry on the range and the finite-dimensional extension theorem
 makes it unitary on the whole space. The result gives a polar decomposition even at
-singular inputs and a variational characterization of the trace norm.
+singular inputs and a variational characterization of the trace norm. The trace norm, defined as
+the trace of the positive modulus, is nonnegative and vanishes only at zero.
 
 ## Main results
 
 * `Matrix.exists_unitary_mul_eq_of_conjTranspose_mul_eq`: align two equal Gram factors.
 * `Matrix.exists_unitary_polar`: factor a square matrix into a unitary and its positive modulus.
 * `Matrix.traceNorm_eq_max_re_trace`: a unitary attains the trace norm by maximizing overlap.
+* `Matrix.traceNorm_nonneg`, `Matrix.traceNorm_eq_zero_iff`: the trace norm is nonnegative and
+  vanishes only at zero.
 -/
 
 public section
@@ -66,7 +70,7 @@ theorem exists_unitary_mul_eq_of_conjTranspose_mul_eq [Finite n] (A B : Matrix m
     rw [← hn x, hx, norm_zero]
   let L := ((LinearMap.ker f).liftQ g hk).comp f.quotKerEquivRange.symm.toLinearMap
   have hL (x) : L ⟨f x, LinearMap.mem_range_self f x⟩ = g x := by
-    simp only [L, LinearMap.comp_apply, LinearEquiv.coe_coe,
+    simp only [L, LinearMap.comp_apply, LinearEquiv.coe_toLinearMap,
       LinearMap.quotKerEquivRange_symm_apply_image]
     exact Submodule.liftQ_apply _ _ x
   let V : LinearMap.range f →ₗᵢ[ℂ] EuclideanSpace ℂ m :=
@@ -95,6 +99,35 @@ omit [DecidableEq m] in
 @[expose] noncomputable def traceNorm (A : Matrix m n ℂ) : ℝ :=
   (CFC.sqrt (Aᴴ * A)).trace.re
 
+omit [DecidableEq m] in
+/-- The trace norm of any rectangular matrix is nonnegative. -/
+theorem traceNorm_nonneg (A : Matrix m n ℂ) : 0 ≤ A.traceNorm := by
+  unfold traceNorm
+  exact (Complex.nonneg_iff.mp
+    (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg (Aᴴ * A))).trace_nonneg).1
+
+omit [DecidableEq m] in
+/-- The zero matrix has trace norm zero. -/
+@[simp] theorem traceNorm_zero : (0 : Matrix m n ℂ).traceNorm = 0 := by
+  unfold traceNorm
+  simp [CFC.sqrt_zero]
+
+omit [DecidableEq m] in
+/-- A rectangular matrix has trace norm zero if and only if it is zero. -/
+theorem traceNorm_eq_zero_iff (A : Matrix m n ℂ) : A.traceNorm = 0 ↔ A = 0 := by
+  refine ⟨fun h => ?_, fun h => by rw [h, traceNorm_zero]⟩
+  let B := CFC.sqrt (Aᴴ * A)
+  have hB : B.PosSemidef := Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg _)
+  have htr : B.trace = 0 := Complex.ext h (Complex.nonneg_iff.mp hB.trace_nonneg).2.symm
+  have hB0 : B = 0 := by
+    simpa only [Matrix.mul_one] using
+      (hB.trace_mul_eq_zero_iff PosSemidef.one).mp (by simpa only [Matrix.mul_one] using htr)
+  have hAA : Aᴴ * A = 0 := by
+    rw [← CFC.sqrt_mul_sqrt_self _ (posSemidef_conjTranspose_mul_self A).nonneg]
+    change B * B = 0
+    rw [hB0, Matrix.mul_zero]
+  exact Matrix.trace_conjTranspose_mul_self_eq_zero_iff.mp (by rw [hAA, trace_zero])
+
 /-- A square matrix is a unitary times its positive modulus. -/
 theorem exists_unitary_polar (A : Matrix n n ℂ) :
     ∃ U ∈ unitaryGroup n ℂ, U * CFC.sqrt (Aᴴ * A) = A := by
@@ -103,14 +136,20 @@ theorem exists_unitary_polar (A : Matrix n n ℂ) :
   rw [h.isHermitian.eq,
     CFC.sqrt_mul_sqrt_self _ (posSemidef_conjTranspose_mul_self A).nonneg]
 
+omit [DecidableEq n] in
+/-- Taking the adjoint of one factor in the real trace pairing with a Hermitian matrix
+preserves the pairing. -/
+theorem IsHermitian.re_trace_conjTranspose_mul {H : Matrix n n ℂ} (hH : H.IsHermitian)
+    (U : Matrix n n ℂ) : (Uᴴ * H).trace.re = (U * H).trace.re := by
+  have h : ((U * H)ᴴ).trace.re = (U * H).trace.re := by
+    rw [trace_conjTranspose, Complex.star_def, Complex.conj_re]
+  rwa [conjTranspose_mul, hH.eq, trace_mul_comm H] at h
+
 private theorem re_trace_mul_le_trace_of_unitary (U H : Matrix n n ℂ)
     (hU : U ∈ unitaryGroup n ℂ) (hH : H.PosSemidef) :
     (U * H).trace.re ≤ H.trace.re := by
   have hUU : Uᴴ * U = 1 := (mem_unitaryGroup_iff').mp hU
-  have hconj : (Uᴴ * H).trace.re = (U * H).trace.re := by
-    have h : ((U * H)ᴴ).trace.re = (U * H).trace.re := by
-      rw [trace_conjTranspose, Complex.star_def, Complex.conj_re]
-    rwa [conjTranspose_mul, hH.isHermitian.eq, trace_mul_comm H] at h
+  have hconj := hH.isHermitian.re_trace_conjTranspose_mul U
   have h := (Complex.nonneg_iff.mp
     ((posSemidef_conjTranspose_mul_self (1 - U)).trace_mul_nonneg hH)).1
   rw [conjTranspose_sub, conjTranspose_one, sub_mul, mul_sub, mul_sub, hUU,
@@ -168,20 +207,6 @@ private theorem traceNorm_adjoint_square (A : Matrix n n ℂ) :
   unfold traceNorm
   rw [conjTranspose_conjTranspose, hroot, trace_mul_comm (U * H) Uᴴ,
     ← Matrix.mul_assoc, hUU, Matrix.one_mul]
-
-omit [Fintype m] [Fintype n] [DecidableEq m] [DecidableEq n] in
-private theorem fromBlocks_posSemidef_diagonal [Finite m] [Finite n]
-    (A : Matrix m m ℂ) (B : Matrix n n ℂ)
-    (hA : A.PosSemidef) (hB : B.PosSemidef) :
-    (fromBlocks A 0 0 B).PosSemidef := by
-  classical
-  let := Fintype.ofFinite m
-  let := Fintype.ofFinite n
-  obtain ⟨R, rfl⟩ := CStarAlgebra.nonneg_iff_eq_star_mul_self.mp hA.nonneg
-  obtain ⟨S, rfl⟩ := CStarAlgebra.nonneg_iff_eq_star_mul_self.mp hB.nonneg
-  simpa only [fromBlocks_conjTranspose, conjTranspose_zero, fromBlocks_multiply,
-    Matrix.zero_mul, Matrix.mul_zero, zero_add, add_zero, star_eq_conjTranspose]
-    using posSemidef_conjTranspose_mul_self (fromBlocks R 0 0 S)
 
 open Classical in
 private theorem sqrt_fromBlocks_diagonal {p q : Type*} [Fintype p] [Fintype q]
