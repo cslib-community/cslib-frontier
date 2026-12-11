@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.LinearAlgebra.Matrix.Block
 public import Mathlib.LinearAlgebra.Matrix.PosDef
+import CslibFrontier.Tactic.SumRing
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 
 /-!
@@ -174,20 +175,8 @@ theorem exists_LDL_of_posSemidef : ∀ {n : ℕ} {M : Matrix (Fin n) (Fin n) K},
         set t := l ⬝ᵥ y
         simp only [star_trivial, dotProduct, mulVec, Fin.sum_univ_succ, Fin.cons_zero,
           Fin.cons_succ, S, of_apply]
-        have e1 : ∑ x, M 0 x.succ * y x = a * t := by
-          simp only [← hsymm 0, hb, t, dotProduct, Finset.mul_sum, mul_assoc]
-        have e2 (x : Fin n) : ∑ j, (M x.succ j.succ - a * l x * l j) * y j =
-            ∑ j, M x.succ j.succ * y j - a * l x * t := by
-          simp only [sub_mul, Finset.sum_sub_distrib, t, dotProduct, Finset.mul_sum, mul_assoc]
-        have e3 : ∑ x, y x * (a * l x * t) = a * t * t := by
-          simp only [t, dotProduct, Finset.sum_mul, Finset.mul_sum]
-          exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
-        have e4 : ∑ x, y x * (M x.succ 0 * -t) = -(a * t * t) := by
-          rw [← e3, ← Finset.sum_neg_distrib]
-          exact Finset.sum_congr rfl fun _ _ => by rw [hb]; ring
-        simp only [e1, e2, mul_add, mul_sub, Finset.sum_add_distrib, Finset.sum_sub_distrib]
-        rw [e3, e4]
-        ring
+        have h0 (x : Fin n) : M 0 x.succ = a * l x := (hsymm 0 x.succ).symm.trans (hb x)
+        sum_ring [h0, hb, t, dotProduct]
     obtain ⟨L', d', hL', h1', hd', hS'⟩ := exists_LDL_of_posSemidef hS
     have hSij (i j : Fin n) : M i.succ j.succ = ∑ k, L' i k * d' k * L' j k + a * l i * l j :=
       sub_eq_iff_eq_add.mp (by

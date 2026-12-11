@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.WitnessVerifier
 public import CslibFrontier.Computability.Complexity.CookLevin.IndexBound
 public import CslibFrontier.Computability.Complexity.CookLevin.Witness
+import CslibFrontier.Computability.Circuit.Simps
 
 /-!
 # Checked constant-depth decoders for polynomial-time functions
@@ -620,22 +621,16 @@ theorem depth_guessed_le (dG : ℕ) (x e : List Bool) :
 /-- The check circuit has depth at most `max dG 1 + 4`. -/
 theorem depth_checkCircuit_le (dG : ℕ) (x e : List Bool) :
     (checkCircuit tm cT dT cI a J dG x e).depth ≤ max dG 1 + 4 := by
-  have h1 := Circuit.depth_comp_le
-    (Unbounded.cnfCheck (J x * width cT dT cI a J x + a x) (checkFormula tm cT dT cI a J x))
-    (Unbounded.withInputs (Unbounded.evalTable (guessed cT dT cI a J dG x e)
-      (J x * width cT dT cI a J x)
-      fun p => BitString.ofList _ ((checkPrefixes cT dT cI a J x).getD p [])))
-  have h2 := Unbounded.depth_cnfCheck_le (J x * width cT dT cI a J x + a x)
+  have := Unbounded.depth_cnfCheck_le (J x * width cT dT cI a J x + a x)
     (checkFormula tm cT dT cI a J x)
-  have h3 := Unbounded.depth_withInputs_le (Unbounded.evalTable (guessed cT dT cI a J dG x e)
+  have := Unbounded.depth_withInputs_le (Unbounded.evalTable (guessed cT dT cI a J dG x e)
       (J x * width cT dT cI a J x)
       fun p => BitString.ofList _ ((checkPrefixes cT dT cI a J x).getD p []))
-  have h4 := Unbounded.depth_evalTable_le (guessed cT dT cI a J dG x e)
+  have := Unbounded.depth_evalTable_le (guessed cT dT cI a J dG x e)
       (J x * width cT dT cI a J x)
       fun p => BitString.ofList _ ((checkPrefixes cT dT cI a J x).getD p [])
-  have h5 := depth_guessed_le (cT := cT) (dT := dT) (cI := cI) (a := a) (J := J) dG x e
-  rw [checkCircuit]
-  omega
+  have := depth_guessed_le (cT := cT) (dT := dT) (cI := cI) (a := a) (J := J) dG x e
+  circuit_bound [checkCircuit]
 
 omit [DecidableEq State] in
 /-- The decoder has depth at most `max dG 1 + 1`. -/

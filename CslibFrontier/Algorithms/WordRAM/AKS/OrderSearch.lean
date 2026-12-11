@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.NatGcd
 import Mathlib.Tactic.Linarith
 
-import CslibFrontier.Computability.WordRAM.CountingLoop
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
 # The search for `r` in the AKS algorithm on the word RAM
@@ -111,36 +110,32 @@ private theorem powers_exec {w : ℕ} (x : Data 13) {N L₀ R : ℕ} (hn : x.reg
     ∃ y, ExecWithin w powers x y (8 * L₀ + 6) ∧ y.regs ok ≤ 1 ∧
       (y.regs ok = 1 ↔ ∀ j, 1 ≤ j → j ≤ L₀ → N ^ j % R ≠ 1) := by
   have hR0 : 0 < R := by omega
-  let J (j : ℕ) (y : Data 13) : Prop := y.regs L = L₀ ∧ y.regs r = R ∧ y.regs one = 1 ∧
-    y.regs nr = N % R ∧ y.regs p = N ^ j % R ∧ y.regs ok ≤ 1 ∧
-    (y.regs ok = 1 ↔ ∀ b, 1 ≤ b → b ≤ j → N ^ b % R ≠ 1)
-  have hstep (y : Data 13) (hy : J (y.regs k) y) (hlt : y.regs k < L₀) :
-      ∃ z, ExecWithin w powBody y z 6 ∧ J (y.regs k + 1) z ∧ z.regs k = y.regs k + 1 := by
-    obtain ⟨hyL, hyr, hy1, hynr, hyp, hyok, hyiff⟩ := hy
-    have hPR : N ^ y.regs k % R < R := Nat.mod_lt _ hR0
-    have hNR : N % R < R := Nat.mod_lt _ hR0
-    have hmul : N ^ y.regs k % R * (N % R) < R * R := Nat.mul_lt_mul'' hPR hNR
-    have hmod : N ^ y.regs k % R * (N % R) % R = N ^ (y.regs k + 1) % R := by
-      rw [← Nat.mul_mod, pow_succ]
-    have hmod_lt : N ^ (y.regs k + 1) % R < R := Nat.mod_lt _ hR0
-    have hR_le : R ≤ R * R := Nat.le_mul_self R
-    have hiff : (∀ j, 1 ≤ j → j ≤ y.regs k + 1 → N ^ j % R ≠ 1) ↔
-        (∀ j, 1 ≤ j → j ≤ y.regs k → N ^ j % R ≠ 1) ∧ N ^ (y.regs k + 1) % R ≠ 1 := by
-      constructor
-      · intro h; exact ⟨fun j hj hjK => h j hj (by omega), h (y.regs k + 1) (by omega) le_rfl⟩
-      · rintro ⟨h, hK1⟩ j hj hjK
-        rcases Nat.lt_or_ge j (y.regs k + 1) with hlt' | hge
-        · exact h j hj (by omega)
-        · rw [show j = y.regs k + 1 by omega]; exact hK1
-    wram_exec [powBody, hyp, hynr, hyr, hy1, hmod] <;>
-      { wram_simp [J, hyL, hyr, hy1, hynr, hyok, hyiff, hiff]; simp [hc] }
+  let J (j : ℕ) (y : Data 13) : Prop :=
+    y.regs p = N ^ j % R ∧ y.regs ok ≤ 1 ∧ (y.regs ok = 1 ↔ ∀ b, 1 ≤ b → b ≤ j → N ^ b % R ≠ 1)
   have hNR_le : N % R ≤ N := Nat.mod_le N R
   wram_exec [powers, hn, hr, h1]
-  wram_call (ExecWithin.loop_count J (fun _ hy => hy.1) hstep)
-    with y ⟨⟨_, _, _, _, _, hyok, hyiff⟩, _⟩
-  · wram_simp; exact ⟨by omega, hyok, hyiff⟩
-  · wram_simp [J, hL, hr, h1]
-    exact ⟨by rw [pow_zero, Nat.mod_eq_of_lt (by omega : 1 < R)], by simp⟩
+  wram_loop_count J limit L₀ cost 6 [hL]
+  · exact ⟨by rw [pow_zero, Nat.mod_eq_of_lt (by omega : 1 < R)], by simp⟩
+  · intro j hlt v m hj ⟨hyp, hyok, hyiff⟩
+    have hPR : N ^ j % R < R := Nat.mod_lt _ hR0
+    have hNR : N % R < R := Nat.mod_lt _ hR0
+    have hmul : N ^ j % R * (N % R) < R * R := Nat.mul_lt_mul'' hPR hNR
+    have hmod : N ^ j % R * (N % R) % R = N ^ (j + 1) % R := by
+      rw [← Nat.mul_mod, pow_succ]
+    have hmod_lt : N ^ (j + 1) % R < R := Nat.mod_lt _ hR0
+    have hR_le : R ≤ R * R := Nat.le_mul_self R
+    have hiff : (∀ b, 1 ≤ b → b ≤ j + 1 → N ^ b % R ≠ 1) ↔
+        (∀ b, 1 ≤ b → b ≤ j → N ^ b % R ≠ 1) ∧ N ^ (j + 1) % R ≠ 1 := by
+      constructor
+      · intro h; exact ⟨fun b hb hbK => h b hb (by omega), h (j + 1) (by omega) le_rfl⟩
+      · rintro ⟨h, hK1⟩ b hb hbK
+        rcases Nat.lt_or_ge b (j + 1) with hlt' | hge
+        · exact h b hb (by omega)
+        · rw [show b = j + 1 by omega]; exact hK1
+    wram_exec [powBody, hj, hyp, hr, h1, hmod] <;>
+      { wram_simp [hj, hyok, hyiff, hiff]; simp [hc] }
+  · rintro v m - ⟨-, hyok, hyiff⟩
+    exact ⟨by omega, hyok, hyiff⟩
 
 /-- **The search for `r`.** If some `r₀ ≥ 2` satisfies `Good n L r₀`, and the word size holds
 `n`, `r₀²` and `L + 1`, the search stops within `time L r₀` instructions at some `2 ≤ r ≤ r₀`
@@ -151,19 +146,19 @@ theorem exec {w : ℕ} (x : Data 13) {N L₀ r₀ : ℕ} (hn : x.regs n = N) (hL
     ∃ y, ExecWithin w program x y (time L₀ r₀) ∧ 2 ≤ y.regs r ∧ y.regs r ≤ r₀ ∧
       Good N L₀ (y.regs r) ∧ y.regs n = N ∧ y.regs L = L₀ := by
   have hfr₁ : Fits w (r₀ + 1) := hfR.of_le (by nlinarith)
-  let I (y : Data 13) : Prop := y.regs n = N ∧ y.regs L = L₀ ∧ y.regs one = 1 ∧ 2 ≤ y.regs r ∧
-    y.regs r ≤ r₀ ∧ y.regs found ≤ 1 ∧ (y.regs found = 1 → Good N L₀ (y.regs r))
-  have hstep (y : Data 13) (hy : I y) (hlt_f : (Cond.lt found one).Holds y) :
-      ∃ z, ExecWithin w body y z (8 * L₀ + 5 * r₀ + 16) ∧ I z ∧
-        2 * (r₀ - z.regs r) + (1 - z.regs found) < 2 * (r₀ - y.regs r) + (1 - y.regs found) := by
-    obtain ⟨hyn, hyL, hy1, hr2, hrr₀, hyf, -⟩ := hy
-    obtain ⟨R, hR⟩ : ∃ R, y.regs r = R := ⟨_, rfl⟩
+  let I (y : Data 13) : Prop := 2 ≤ y.regs r ∧ y.regs r ≤ r₀ ∧ y.regs found ≤ 1 ∧
+    (y.regs found = 1 → Good N L₀ (y.regs r))
+  wram_exec [program]
+  wram_loop_invariant I measure (fun y => 2 * (r₀ - y.regs r) + (1 - y.regs found))
+    cost (8 * L₀ + 5 * r₀ + 16)
+  · rintro v m ⟨hr2, hrr₀, hyf, -⟩ hlt_f
+    obtain ⟨R, hR⟩ : ∃ R, v r = R := ⟨_, rfl⟩
     rw [hR] at hr2 hrr₀
-    have hf0 : y.regs found = 0 := by simp only [Cond.holds_lt, hy1] at hlt_f; omega
-    apply WP.exists_execWithin
+    have hf0 : v found = 0 := by omega
     unfold body
-    wram_call (powers_exec (w := w) y hyn hyL hR hy1 hr2 hfN
-      (hfR.of_le (Nat.mul_le_mul hrr₀ hrr₀)) hfL) with y₁ ⟨hok1, hokiff⟩
+    wram_call (powers_exec (w := w) _ (by wram_simp [hn]) (by wram_simp [hL])
+      (by wram_simp [hR]) (by wram_simp) hr2 hfN (hfR.of_le (Nat.mul_le_mul hrr₀ hrr₀)) hfL)
+      with y₁ ⟨hok1, hokiff⟩
     have hy₁n : y₁.regs n = N := by regs_frame
     have hy₁r : y₁.regs r = R := by regs_frame
     wram_exec [hy₁n, hy₁r]
@@ -182,26 +177,21 @@ theorem exec {w : ℕ} (x : Data 13) {N L₀ r₀ : ℕ} (hn : x.regs n = N) (hL
     · by_cases ho1 : y₁.regs ok = 1
       · have hG : Good N L₀ R := hgood'.mpr ⟨hg1, ho1⟩
         wram_exec [hg, hg1, hy₃1, hy₃ok, ho1]
-        wram_simp [I, hy₃n, hy₃L, hy₃1, hy₃r, hy₃f, hR, hf0, hr2, hrr₀, eq_true hG]
+        wram_simp [hy₃r, hy₃f, hR, hf0, hr2, hrr₀, eq_true hG]
         simp
       · have hne : R ≠ r₀ := fun h => ho1 (hgood'.mp (h ▸ hgood)).2
         wram_exec [hg, hg1, hy₃1, hy₃ok, ho1, hy₃r]
-        wram_simp [I, hy₃n, hy₃L, hy₃1, hy₃r, hy₃f, hR, hf0]
+        wram_simp [hy₃r, hy₃f, hR, hf0]
         exact ⟨⟨by omega, by omega, nofun⟩, by omega⟩
     · have hne : R ≠ r₀ := fun h => hg1 (hgood'.mp (h ▸ hgood)).1
       wram_exec [hg, hg1, hy₃1, hy₃r]
-      wram_simp [I, hy₃n, hy₃L, hy₃1, hy₃r, hy₃f, hR, hf0]
+      wram_simp [hy₃r, hy₃f, hR, hf0]
       exact ⟨⟨by omega, by omega, nofun⟩, by omega⟩
-  wram_exec [program]
-  wram_call (ExecWithin.loop_invariant I
-    (fun y => 2 * (r₀ - y.regs r) + (1 - y.regs found)) hstep)
-    with y ⟨⟨hyn, hyL, hy1, hr2, hrr₀, _, hgoody⟩, hc⟩
-  · have hf1 : y.regs found = 1 := by simp only [Cond.holds_lt, hy1] at hc; omega
-    wram_simp
-    refine ⟨?_, hr2, hrr₀, hgoody hf1, hyn, hyL⟩
+  · rintro v m ⟨hr2, hrr₀, _, hgoody⟩ hc
+    have hf1 : v found = 1 := by omega
+    refine ⟨?_, hr2, hrr₀, hgoody hf1, by wram_simp [hn], by wram_simp [hL]⟩
     have hμ : 2 * (r₀ - 2) + 1 ≤ 2 * r₀ + 1 := by omega
     have := Nat.mul_le_mul hμ (show 8 * L₀ + 5 * r₀ + 16 + 2 ≤ 8 * L₀ + 5 * r₀ + 20 by omega)
     unfold time; omega
-  · wram_simp [I, hn, hL, hr₀]; nofun
 
 end Cslib.Algorithms.WordRAM.AKS.OrderSearch

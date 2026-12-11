@@ -9,8 +9,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.ShiftedCriticalObjectiveEvaluation
 import CslibFrontier.Computability.Complexity.RealAlgebraic.RootLabelPrecision
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Modular evaluation of the critical label determinant
@@ -41,6 +42,12 @@ def criticalLabelDeterminantPrimeCutoff (n d b : ℕ) : ℕ :=
   max (ell * (D * (d + 2) + n * d + 1) + 1)
     (max (ell * (traceDegreeBound n d b + 1) + 1) (D * D + 1))
 
+attribute [local fun_prop, local program_certificate] iterateDerivativeNormExponent_polyTime
+  derivativeRootLabelPrecision_polyTime criticalRootLabelCoeffNormExponent_polyTime
+  criticalSystemCoeffNormExponent_polyTime criticalParameterExponent_polyTime
+  multiplicationMatrixCharpolyCoeffNormExponent_polyTime
+
+@[local fun_prop]
 private theorem criticalShiftedLabelDegreeBound_polyTime {α : Type} {enc : α ↪ List Bool}
     {n ell b : α → ℕ} (hn : ComputableInPolyTime n enc encUnary)
     (hell : ComputableInPolyTime ell enc encNat) (hb : ComputableInPolyTime b enc encNat) :
@@ -49,14 +56,7 @@ private theorem criticalShiftedLabelDegreeBound_polyTime {α : Type} {enc : α �
         (Polynomial.derivativeRootLabelPrecision (ell w ^ n w)
           (criticalRootLabelCoeffNormExponent (n w) (ell w) (b w))) (ell w ^ n w))
       enc encNat := by
-  have hD := binary_pow' (hbase := hell) (hexponent := hn)
-  have hN := unary_to_binary.comp (unary_mul' hn (binary_size.comp hell))
-  have hprecision := derivativeRootLabelPrecision_polyTime hD
-    (criticalRootLabelCoeffNormExponent_polyTime hn hell hb)
-  have hm := binary_add' (binary_add' hN (.const 1)) (.const 1)
-  have hfactor := binary_mul' (binary_mul' (.const 2) hm)
-    (binary_add' (binary_mul' (.const 2) hprecision) (.const 1))
-  exact binary_mul' (.const 2) (binary_mul' hm (binary_mul' hfactor hD))
+  polytime [Polynomial.signLabelDegreeBound]
 
 /-- The shifted objective degree bound is computable in polynomial time from the source
 degree and norm bounds and the unary arity. -/
@@ -67,6 +67,8 @@ theorem criticalLabelObjectiveDegreeBound_polyTime {α : Type} {enc : α ↪ Lis
       enc encNat :=
   binary_mul' (criticalShiftedLabelDegreeBound_polyTime hn hell hb) (binary_add' hell (.const 1))
 
+attribute [local fun_prop] criticalLabelObjectiveDegreeBound_polyTime
+
 /-- The binary magnitude exponent for the critical label determinant is computable
 in polynomial time from unary arity and the binary source bounds. -/
 theorem criticalLabelDeterminantExponent_polyTime {α : Type} {enc : α ↪ List Bool}
@@ -74,36 +76,15 @@ theorem criticalLabelDeterminantExponent_polyTime {α : Type} {enc : α ↪ List
     (hell : ComputableInPolyTime ell enc encNat) (hb : ComputableInPolyTime b enc encNat) :
     ComputableInPolyTime (fun w => criticalLabelDeterminantExponent (n w) (ell w) (b w))
       enc encNat := by
-  have hD := binary_pow' (hbase := hell) (hexponent := hn)
-  have hN := unary_to_binary.comp (unary_mul' hn (binary_size.comp hell))
-  have hm := binary_add' hN (.const 1)
-  have hm' := binary_add' hm (.const 1)
-  have hB := criticalRootLabelCoeffNormExponent_polyTime hn hell hb
-  have hderivative := iterateDerivativeNormExponent_polyTime hD hB
-  have hprecision := derivativeRootLabelPrecision_polyTime hD hB
-  have hwidth := binary_add' (binary_mul' (.const 2) hprecision) (.const 1)
-  have hfactor := binary_mul' (binary_mul' (.const 2) hm') hwidth
-  have hlabel := binary_add' (unary_to_binary.comp (binary_size.comp hm))
-    (binary_mul' (.const 2) (binary_mul' hm' (binary_add'
-      (binary_mul' hfactor (binary_add' hwidth hderivative)) (.const 2))))
-  have hshift := binary_add' (binary_add' (binary_add' hlabel (.const 3)) hN) (.const 3)
-  have hsystem := binary_add'
-    (criticalSystemCoeffNormExponent_polyTime (unary_to_binary.comp hn) hell hb)
-    (criticalParameterExponent_polyTime hn hell hb)
-  have hobjective := binary_add' hshift
-    (binary_mul' hsystem (criticalShiftedLabelDegreeBound_polyTime hn hell hb))
-  exact multiplicationMatrixCharpolyCoeffNormExponent_polyTime hn hell
-    (criticalLabelObjectiveDegreeBound_polyTime hn hell hb) hobjective hsystem
+  polytime [criticalLabelDeterminantExponent, criticalLabelObjectiveCoeffNormExponent,
+    Polynomial.signLabelNormExponent]
 
+@[local fun_prop]
 private theorem traceDegreeBound_polyTime {α : Type} {enc : α ↪ List Bool} {n d b : α → ℕ}
     (hn : ComputableInPolyTime n enc encUnary) (hd : ComputableInPolyTime d enc encNat)
     (hb : ComputableInPolyTime b enc encNat) :
     ComputableInPolyTime (fun w => traceDegreeBound (n w) (d w) (b w)) enc encNat := by
-  have hell := binary_add' hd (.const 1)
-  simpa only [traceDegreeBound, Function.comp_apply] using binary_add'
-    (binary_mul' (binary_pow' (hbase := hell) (hexponent := hn))
-      (criticalLabelObjectiveDegreeBound_polyTime hn hell hb))
-    (binary_mul' (unary_to_binary.comp hn) hd)
+  polytime [traceDegreeBound]
 
 /-- The admissible-prime cutoff has a polynomial-time binary evaluator. -/
 theorem criticalLabelDeterminantPrimeCutoff_polyTime {α : Type} {enc : α ↪ List Bool}
@@ -111,16 +92,8 @@ theorem criticalLabelDeterminantPrimeCutoff_polyTime {α : Type} {enc : α ↪ L
     (hd : ComputableInPolyTime d enc encNat) (hb : ComputableInPolyTime b enc encNat) :
     ComputableInPolyTime (fun w => criticalLabelDeterminantPrimeCutoff (n w) (d w) (b w))
       enc encNat := by
-  have hell := binary_add' hd (.const 1)
-  have hD := binary_pow' (hbase := hell) (hexponent := hn)
-  have hinner := binary_add' (binary_mul' hD (binary_add' hd (.const 2)))
-    (binary_mul' (unary_to_binary.comp hn) hd)
-  have hfirst := binary_add' (binary_mul' hell (binary_add' hinner (.const 1))) (.const 1)
-  have hsecond := binary_add'
-    (binary_mul' hell (binary_add' (traceDegreeBound_polyTime hn hd hb) (.const 1))) (.const 1)
-  have hsquare := binary_add' (binary_mul' hD hD) (.const 1)
-  simpa only [criticalLabelDeterminantPrimeCutoff, Function.comp_apply] using
-    binary_max' hfirst (binary_max' hsecond hsquare)
+  unfold criticalLabelDeterminantPrimeCutoff
+  exact binary_max' (by polytime) (binary_max' (by polytime) (by polytime))
 
 /-- Evaluate the critical label determinant from the source polynomial callback and the
 candidate derivative-sign witness and shift. -/

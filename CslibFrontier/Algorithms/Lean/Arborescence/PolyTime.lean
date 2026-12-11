@@ -13,12 +13,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.In
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
@@ -515,21 +511,7 @@ private theorem computableInPolyTime_argMinRange {γ π : Type}
   let Q := encProd (encProd encPar (encSilentOption encUnary)) encUnary
   have hstep : ComputableInPolyTime
       (fun q : (π × Option ℕ) × ℕ => argMinStep (pred q.1.1) (key q.1.1) q.1.2 q.2)
-      Q (encSilentOption encUnary) := by
-    have hparq : ComputableInPolyTime (fun q : (π × Option ℕ) × ℕ => q.1.1) Q encPar := by polytime
-    have hacc : ComputableInPolyTime (fun q : (π × Option ℕ) × ℕ => q.1.2) Q
-        (encSilentOption encUnary) := by polytime
-    have hj : ComputableInPolyTime (fun q : (π × Option ℕ) × ℕ => q.2) Q encUnary := by polytime
-    have hbody : ComputableInPolyTime
-        (fun r : ((π × Option ℕ) × ℕ) × ℕ =>
-          if decide (key r.1.1.1 r.1.2 < key r.1.1.1 r.2) then some r.1.2 else some r.2)
-        (encProd Q encUnary) (encSilentOption encUnary) :=
-      ite (intBin_lt.comp
-          ((hkey.comp ((hparq.comp (fst _ _)).prod (hj.comp (fst _ _)))).prod
-           (hkey.comp ((hparq.comp (fst _ _)).prod (snd _ _)))))
-        ((optionSome encUnary).comp (hj.comp (fst _ _))) ((optionSome encUnary).comp (snd _ _))
-    exact ite (hpred.comp (hparq.prod hj))
-      (optionElimWithInput hacc ((optionSome encUnary).comp hj) hbody) hacc
+      Q (encSilentOption encUnary) := by polytime [argMinStep]
   exact foldlWith_inv (encA := encUnary) (encB := encSilentOption encUnary)
     (encL := encList encUnary) (encP := encPar)
     (par := par) (list := fun x => List.range (bound x)) (init := fun _ => none)
@@ -566,26 +548,14 @@ private theorem computableInPolyTime_selectParentsState :
     ComputableInPolyTime
       (fun s : ContractState => selectParentsList s.adj s.cost s.root)
       encContractState (encSilentOption (encList encUnary)) := by
-  have hopts : ComputableInPolyTime
-      (fun s : ContractState => (List.range s.adj.length).map fun v =>
-        if v == s.root then some s.root
-        else argMinRange s.adj.length (fun w => adjAt s.adj v w && (w != v))
-          (fun w => costAt s.cost v w))
-      encContractState (encList (encSilentOption encUnary)) :=
-    mapWithInput (range.comp (show ComputableInPolyTime
-      (fun s : ContractState => s.adj.length) encContractState encUnary by fun_prop)) <|
-      ite (by fun_prop) (by fun_prop)
-        (computableInPolyTime_argMinRange (encPar := encProd encContractState encUnary)
-          (par := fun q => q) (bound := fun q => q.1.adj.length)
-          (pred := fun par w => adjAt par.1.adj par.2 w && (w != par.2))
-          (key := fun par w => costAt par.1.cost par.2 w)
-          (id' (encIn := encProd encContractState encUnary))
-          (by fun_prop) (by fun_prop) (by fun_prop))
-  unfold selectParentsList
-  exact ite (allWithInput hopts (optionIsSome (encB := encUnary) (snd _ _)))
-    ((optionSome (encList encUnary)).comp
-      (mapWithInput hopts (optionGetDWithInput (snd _ _) (const 0))))
-    (const none)
+  have _ : ComputableInPolyTime
+      (fun q : ContractState × ℕ =>
+        argMinRange q.1.adj.length (fun w => adjAt q.1.adj q.2 w && (w != q.2))
+          (fun w => costAt q.1.cost q.2 w))
+      (encProd encContractState encUnary) (encSilentOption encUnary) :=
+    computableInPolyTime_argMinRange (encPar := encProd encContractState encUnary)
+      (par := fun q => q) (by polytime) (by polytime) (by polytime) (by polytime)
+  polytime [selectParentsList]
 
 private theorem followParent_iterate_le (f : List ℕ) (x : ℕ) :
     ∀ k, (followParent f)^[k] x ≤ max x (encList encUnary f).length
@@ -597,73 +567,45 @@ private theorem followParent_iterate_le (f : List ℕ) (x : ℕ) :
         SizedListEncoding.length_elem_le f y hy
       simpa only [encUnary_apply, List.length_replicate] using h) _).trans (le_max_right _ _)
 
-private theorem computableInPolyTime_followParent_iterate :
-    ComputableInPolyTime
-      (fun p : (List ℕ × ℕ) × ℕ => (followParent p.1.1)^[p.2] p.1.2)
-      (encProd (encProd (encList encUnary) encUnary) encUnary) encUnary := by
-  have hstep : ComputableInPolyTime (fun q : List ℕ × ℕ => followParent q.1 q.2)
-      (encProd (encList encUnary) encUnary) encUnary :=
-    listGetDWithInput (fst _ _) (snd _ _) 0
-  refine ComputableInPolyTime.iterateWith (by fun_prop) (by fun_prop) (by fun_prop) hstep
-    (bound := fun p => max p.1.2 (encList encUnary p.1.1).length) (by growth_poly)
+@[local fun_prop]
+private theorem computableInPolyTime_followParent_iterate {γ : Type} {enc : γ ↪ List Bool}
+    {f : γ → List ℕ} {x k : γ → ℕ}
+    (hf : ComputableInPolyTime f enc (encList encUnary))
+    (hx : ComputableInPolyTime x enc encUnary)
+    (hk : ComputableInPolyTime k enc encUnary) :
+    ComputableInPolyTime (fun p => (followParent (f p))^[k p] (x p)) enc encUnary := by
+  refine ComputableInPolyTime.iterateWith hf hk hx (listGetDWithInput (fst _ _) (snd _ _) 0)
+    (bound := fun p => max (x p) (encList encUnary (f p)).length) (by growth_poly)
     fun p i _ => by
-      simpa only [encUnary_apply, List.length_replicate] using followParent_iterate_le p.1.1 p.1.2 i
+      simpa only [encUnary_apply, List.length_replicate] using followParent_iterate_le (f p) (x p) i
 
-private theorem computableInPolyTime_hasCycleFromList :
-    ComputableInPolyTime
-      (fun p : (ℕ × List ℕ) × ℕ => hasCycleFromList p.1.1 p.1.2 p.2)
-      (encProd (encProd encUnary (encList encUnary)) encUnary) encBool := by
-  unfold hasCycleFromList
-  refine anyWithInput (range.comp (by fun_prop)) <|
-    unary_beq (computableInPolyTime_followParent_iterate.comp (show ComputableInPolyTime
-      (fun q : ((ℕ × List ℕ) × ℕ) × ℕ => ((q.1.1.2, q.1.2), q.2 + 1)) _ _ by fun_prop))
-      (by fun_prop)
+@[local fun_prop]
+private theorem computableInPolyTime_hasCycleFromList {γ : Type} {enc : γ ↪ List Bool}
+    {n x : γ → ℕ} {f : γ → List ℕ}
+    (hn : ComputableInPolyTime n enc encUnary)
+    (hf : ComputableInPolyTime f enc (encList encUnary))
+    (hx : ComputableInPolyTime x enc encUnary) :
+    ComputableInPolyTime (fun p => hasCycleFromList (n p) (f p) (x p)) enc encBool := by
+  polytime [hasCycleFromList, followParent]
 
 private theorem computableInPolyTime_findCycleList :
     ComputableInPolyTime
       (fun p : (ℕ × ℕ) × List ℕ => findCycleList p.1.1 p.1.2 p.2)
       (encProd (encProd encUnary encUnary) (encList encUnary)) (encSilentOption encUnary) := by
-  unfold findCycleList
-  exact findWithInput (range.comp (by fun_prop)) <|
-    bool_and' (by fun_prop) (computableInPolyTime_hasCycleFromList.comp (show ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × List ℕ) × ℕ => ((q.1.1.1, q.1.2), q.2)) _ _ by fun_prop))
-
-private theorem workVertexCount_polyTime :
-    ComputableInPolyTime (fun w : ContractWork => w.state.adj.length) encContractWork encUnary :=
-  (length_list (encList encBool)).comp
-    (encContractState_adj_polyTime <| encContractWork_state_polyTime id')
+  polytime [findCycleList]
 
 private theorem computableInPolyTime_cycleMaskWork :
     ComputableInPolyTime
       (fun w : ContractWork => cycleMaskList w.state.adj.length w.parent w.rep)
       encContractWork (encList encBool) := by
-  unfold cycleMaskList
-  exact mapWithInput (range.comp workVertexCount_polyTime) <|
-    anyWithInput (range.comp (workVertexCount_polyTime.comp (fst _ _))) <|
-      unary_beq (computableInPolyTime_followParent_iterate.comp (show ComputableInPolyTime
-        (fun r : (ContractWork × ℕ) × ℕ => ((r.1.1.parent, r.1.1.rep), r.2)) _ _ by fun_prop))
-        (by fun_prop)
+  polytime [cycleMaskList]
 
 private theorem computableInPolyTime_otherCycleCostWork :
     ComputableInPolyTime
       (fun w : ContractWork =>
         otherCycleCostList w.state.adj.length w.state.cost w.parent w.inCycle)
       encContractWork (encList encIntBin) := by
-  unfold otherCycleCostList
-  refine mapWithInput (range.comp workVertexCount_polyTime) ?_
-  have hcond : ComputableInPolyTime
-      (fun q : ContractWork × ℕ => q.1.inCycle.getD q.2 false)
-      (encProd encContractWork encUnary) encBool := by fun_prop
-  have hsum : ComputableInPolyTime
-      (fun q : ContractWork × ℕ =>
-        (((List.range q.1.state.adj.length).filter fun y =>
-          q.1.inCycle.getD y false && (y != q.2)).map fun y =>
-          costAt q.1.state.cost y (q.1.parent.getD y 0)).sum)
-      (encProd encContractWork encUnary) encIntBin :=
-    intBin_sum.comp <| mapWithInput
-      (filterWithInput (range.comp (workVertexCount_polyTime.comp (fst _ _))) (by fun_prop))
-      (by fun_prop)
-  exact ite hcond hsum (const 0)
+  polytime [otherCycleCostList]
 
 private theorem computableInPolyTime_bestEntryWork :
     ComputableInPolyTime
@@ -671,13 +613,9 @@ private theorem computableInPolyTime_bestEntryWork :
         bestEntryList w.state.adj.length w.state.adj w.state.cost w.inCycle)
       encContractWork (encList (encSilentOption encUnary)) := by
   unfold bestEntryList
-  refine mapWithInput (range.comp workVertexCount_polyTime) ?_
-  refine computableInPolyTime_argMinRange (encPar := encProd encContractWork encUnary)
-    (par := fun q => q) (bound := fun q => q.1.state.adj.length)
-    (pred := fun par y => par.1.inCycle.getD y false && adjAt par.1.state.adj par.2 y)
-    (key := fun par y => costAt par.1.state.cost par.2 y)
-    (id' (encIn := encProd encContractWork encUnary)) (workVertexCount_polyTime.comp (fst _ _))
-    (by fun_prop) (by fun_prop)
+  exact mapWithInput (by polytime)
+    (computableInPolyTime_argMinRange (encPar := encProd encContractWork encUnary)
+      (par := fun q => q) (by polytime) (by polytime) (by polytime) (by polytime))
 
 private theorem computableInPolyTime_bestExitWork :
     ComputableInPolyTime
@@ -685,13 +623,9 @@ private theorem computableInPolyTime_bestExitWork :
         bestExitList w.state.adj.length w.state.adj w.state.cost w.inCycle w.other)
       encContractWork (encList (encSilentOption encUnary)) := by
   unfold bestExitList
-  refine mapWithInput (range.comp workVertexCount_polyTime) ?_
-  refine computableInPolyTime_argMinRange (encPar := encProd encContractWork encUnary)
-    (par := fun q => q) (bound := fun q => q.1.state.adj.length)
-    (pred := fun par x => par.1.inCycle.getD x false && adjAt par.1.state.adj x par.2)
-    (key := fun par x => costAt par.1.state.cost x par.2 + par.1.other.getD x 0)
-    (id' (encIn := encProd encContractWork encUnary)) (workVertexCount_polyTime.comp (fst _ _))
-    (by fun_prop) (by fun_prop)
+  exact mapWithInput (by polytime)
+    (computableInPolyTime_argMinRange (encPar := encProd encContractWork encUnary)
+      (par := fun q => q) (by polytime) (by polytime) (by polytime) (by polytime))
 
 private theorem computableInPolyTime_contractAdjWork :
     ComputableInPolyTime
@@ -699,10 +633,7 @@ private theorem computableInPolyTime_contractAdjWork :
         contractAdjList w.state.adj.length w.inCycle w.state.adj w.bestEntry w.bestExit
           w.rep w.state.root)
       encContractWork (encList (encList encBool)) := by
-  unfold contractAdjList
-  refine mapWithInput (range.comp workVertexCount_polyTime) ?_
-  refine mapWithInput (range.comp (workVertexCount_polyTime.comp (fst _ _))) ?_
-  fun_prop
+  polytime [contractAdjList]
 
 private theorem computableInPolyTime_contractCostWork :
     ComputableInPolyTime
@@ -710,10 +641,7 @@ private theorem computableInPolyTime_contractCostWork :
         contractCostList w.state.adj.length w.inCycle w.state.cost w.other w.bestEntry
           w.bestExit w.rep)
       encContractWork (encList (encList encIntBin)) := by
-  unfold contractCostList
-  refine mapWithInput (range.comp workVertexCount_polyTime) ?_
-  refine mapWithInput (range.comp (workVertexCount_polyTime.comp (fst _ _))) ?_
-  fun_prop
+  polytime [contractCostList]
 
 private theorem computableInPolyTime_contractFromParent :
     ComputableInPolyTime
@@ -1166,139 +1094,92 @@ theorem computableInPolyTime_edmondsTableAuxList :
 
 /-! ### Polynomial-time certificates for solvers and deciders -/
 
+attribute [local fun_prop] computableInPolyTime_edmondsTableAuxList
+
+@[local fun_prop]
 private theorem computableInPolyTime_rootInBounds :
     ComputableInPolyTime
       (fun inst : ArborescenceInstance => decide ((inst.root : ℤ) < (inst.adj.length : ℤ)))
-      encArborescenceInstance encBool :=
-  intBin_lt' (intBin_natCast.comp (by fun_prop))
-    (intBin_natCast.comp (ComputableInPolyTime.unary_to_binary.comp (by fun_prop)))
+      encArborescenceInstance encBool := by polytime
 
+@[local fun_prop]
 private theorem computableInPolyTime_clampedRoot :
     ComputableInPolyTime clampedRoot encArborescenceInstance encUnary :=
   binary_to_unary_bounded
-    (by unfold clampedRoot; exact ite computableInPolyTime_rootInBounds (by fun_prop) (const 0))
-    (show ComputableInPolyTime (fun inst : ArborescenceInstance => inst.adj.length)
-      encArborescenceInstance encUnary by fun_prop) fun inst => by
+    (by polytime [clampedRoot])
+    (bound := fun inst => inst.adj.length) (by polytime) fun inst => by
       unfold clampedRoot; split_ifs with h
       · exact Nat.le_of_lt (Int.ofNat_lt.mp (of_decide_eq_true h))
       · exact Nat.zero_le _
 
+@[local fun_prop]
+private theorem computableInPolyTime_edmondsTableAuxList' {γ : Type} {enc : γ ↪ List Bool}
+    {fuel root : γ → ℕ} {adj : γ → List (List Bool)} {cost : γ → List (List ℤ)}
+    (hfuel : ComputableInPolyTime fuel enc encUnary)
+    (hroot : ComputableInPolyTime root enc encUnary)
+    (hadj : ComputableInPolyTime adj enc (encList (encList encBool)))
+    (hcost : ComputableInPolyTime cost enc (encList (encList encIntBin))) :
+    ComputableInPolyTime (fun x => edmondsTableAuxList (fuel x) (root x) (adj x) (cost x))
+      enc encParentOption :=
+  computableInPolyTime_edmondsTableAuxList.comp
+    (g := fun x => ⟨fuel x, root x, adj x, cost x⟩) (by polytime)
+
 theorem computableInPolyTime_edmondsList :
     ComputableInPolyTime edmondsList encArborescenceInstance encParentOption := by
-  have hcr := computableInPolyTime_clampedRoot
-  unfold edmondsList
-  exact ite computableInPolyTime_rootInBounds
-    (computableInPolyTime_edmondsTableAuxList.comp (show ComputableInPolyTime
-      (fun inst : ArborescenceInstance =>
-        TableAuxInput.mk inst.adj.length (clampedRoot inst) inst.adj inst.cost)
-      encArborescenceInstance encTableAuxInput by fun_prop)) (const none)
+  polytime [edmondsList]
 
+@[local fun_prop]
 private theorem computableInPolyTime_transposeBoolTable :
     ComputableInPolyTime transposeBoolTable
       (encList (encList encBool)) (encList (encList encBool)) := by
-  unfold transposeBoolTable
-  exact mapWithInput (range.comp (by fun_prop)) <|
-    mapWithInput (range.comp (by fun_prop)) (by fun_prop)
+  polytime [transposeBoolTable]
 
-private theorem computableInPolyTime_transposeIntTable :
-    ComputableInPolyTime
-      (fun p : ℕ × List (List ℤ) => transposeIntTable p.1 p.2)
-      (encProd encUnary (encList (encList encIntBin))) (encList (encList encIntBin)) := by
-  unfold transposeIntTable
-  exact mapWithInput (range.comp (by fun_prop)) <|
-    mapWithInput (range.comp (by fun_prop)) <|
-      computableInPolyTime_costAt' (by fun_prop) (by fun_prop) (by fun_prop)
+@[local fun_prop]
+private theorem computableInPolyTime_transposeIntTable {γ : Type} {enc : γ ↪ List Bool}
+    {n : γ → ℕ} {cost : γ → List (List ℤ)}
+    (hn : ComputableInPolyTime n enc encUnary)
+    (hcost : ComputableInPolyTime cost enc (encList (encList encIntBin))) :
+    ComputableInPolyTime (fun p => transposeIntTable (n p) (cost p))
+      enc (encList (encList encIntBin)) := by
+  polytime [transposeIntTable]
 
 theorem computableInPolyTime_edmondsOutList :
     ComputableInPolyTime edmondsOutList encArborescenceInstance encParentOption := by
-  have hcr := computableInPolyTime_clampedRoot
-  have htb : ComputableInPolyTime (fun inst : ArborescenceInstance => transposeBoolTable inst.adj)
-      encArborescenceInstance (encList (encList encBool)) :=
-    computableInPolyTime_transposeBoolTable.comp (by fun_prop)
-  have hlen : ComputableInPolyTime (fun inst : ArborescenceInstance => inst.adj.length)
-      encArborescenceInstance encUnary := by fun_prop
-  have hcost : ComputableInPolyTime (fun inst : ArborescenceInstance => inst.cost)
-      encArborescenceInstance (encList (encList encIntBin)) := by fun_prop
-  have hti : ComputableInPolyTime
-      (fun inst : ArborescenceInstance => transposeIntTable inst.adj.length inst.cost)
-      encArborescenceInstance (encList (encList encIntBin)) :=
-    computableInPolyTime_transposeIntTable.comp (hlen.prod hcost)
-  have hin : ComputableInPolyTime
-      (fun inst : ArborescenceInstance =>
-        TableAuxInput.mk inst.adj.length (clampedRoot inst)
-          (transposeBoolTable inst.adj) (transposeIntTable inst.adj.length inst.cost))
-      encArborescenceInstance encTableAuxInput := by fun_prop
-  unfold edmondsOutList
-  exact ite computableInPolyTime_rootInBounds
-    (computableInPolyTime_edmondsTableAuxList.comp hin) (const none)
+  polytime [edmondsOutList]
 
-private theorem computableInPolyTime_nonRootFilter :
-    ComputableInPolyTime
-      (fun q : ArborescenceDecInstance × List ℕ =>
-        (List.range q.1.inst.adj.length).filter fun v => v != clampedRoot q.1.inst)
-      (encProd encArborescenceDecInstance (encList encUnary)) (encList encUnary) :=
-  filterWithInput (range.comp (by fun_prop)) <|
-    bool_not.comp (unary_beq (by fun_prop)
-      (computableInPolyTime_clampedRoot.comp (by fun_prop)))
+attribute [local fun_prop] computableInPolyTime_edmondsList computableInPolyTime_edmondsOutList
 
 theorem computableInPolyTime_minArborescenceDecide :
-    ComputableInPolyTime minArborescenceDecide encArborescenceDecInstance encBool :=
-  optionElimWithInput (computableInPolyTime_edmondsList.comp (by fun_prop)) (const false) <|
-    intBin_le' (intBin_sum.comp (mapWithInput computableInPolyTime_nonRootFilter (by fun_prop)))
-      (by fun_prop)
+    ComputableInPolyTime minArborescenceDecide encArborescenceDecInstance encBool := by
+  polytime [minArborescenceDecide]
 
 theorem computableInPolyTime_minOutArborescenceDecide :
-    ComputableInPolyTime minOutArborescenceDecide encArborescenceDecInstance encBool :=
-  optionElimWithInput (computableInPolyTime_edmondsOutList.comp (by fun_prop)) (const false) <|
-    intBin_le' (intBin_sum.comp (mapWithInput computableInPolyTime_nonRootFilter (by fun_prop)))
-      (by fun_prop)
+    ComputableInPolyTime minOutArborescenceDecide encArborescenceDecInstance encBool := by
+  polytime [minOutArborescenceDecide]
 
+@[local fun_prop]
 private theorem computableInPolyTime_superRootAdjList :
     ComputableInPolyTime superRootAdjList
       (encList (encList encBool)) (encList (encList encBool)) := by
-  unfold superRootAdjList
-  exact mapWithInput (range.comp (by fun_prop)) <|
-    mapWithInput (range.comp (by fun_prop)) (by fun_prop)
+  polytime [superRootAdjList]
 
-private theorem computableInPolyTime_superRootWeightList :
-    ComputableInPolyTime
-      (fun p : ℕ × List (List ℤ) => superRootWeightList p.1 p.2)
-      (encProd encUnary (encList (encList encIntBin))) (encList (encList encIntBin)) := by
-  unfold superRootWeightList
-  exact mapWithInput (range.comp (by fun_prop)) <|
-    mapWithInput (range.comp (by fun_prop)) (by fun_prop)
+@[local fun_prop]
+private theorem computableInPolyTime_superRootWeightList {γ : Type} {enc : γ ↪ List Bool}
+    {n : γ → ℕ} {weight : γ → List (List ℤ)}
+    (hn : ComputableInPolyTime n enc encUnary)
+    (hweight : ComputableInPolyTime weight enc (encList (encList encIntBin))) :
+    ComputableInPolyTime (fun p => superRootWeightList (n p) (weight p))
+      enc (encList (encList encIntBin)) := by
+  polytime [superRootWeightList]
 
 theorem computableInPolyTime_optimumBranchingList :
     ComputableInPolyTime optimumBranchingList encBranchingInstance (encList encUnary) := by
-  have hsa : ComputableInPolyTime (fun B : BranchingInstance => superRootAdjList B.adj)
-      encBranchingInstance (encList (encList encBool)) :=
-    computableInPolyTime_superRootAdjList.comp (by fun_prop)
-  have hsw : ComputableInPolyTime
-      (fun B : BranchingInstance => superRootWeightList B.adj.length B.weight)
-      encBranchingInstance (encList (encList encIntBin)) :=
-    computableInPolyTime_superRootWeightList.comp ((by fun_prop :
-      ComputableInPolyTime (fun B : BranchingInstance => B.adj.length) _ encUnary).prod
-        (by fun_prop :
-          ComputableInPolyTime (fun B : BranchingInstance => B.weight) _ _))
-  unfold optimumBranchingList
-  exact optionElimWithInput
-    (computableInPolyTime_edmondsTableAuxList.comp (show ComputableInPolyTime
-      (fun B : BranchingInstance => TableAuxInput.mk (B.adj.length + 1) B.adj.length
-        (superRootAdjList B.adj) (superRootWeightList B.adj.length B.weight))
-      encBranchingInstance encTableAuxInput by fun_prop))
-    (const []) <| mapWithInput (range.comp (by fun_prop)) <|
-      ite (by fun_prop) (by fun_prop) (by fun_prop)
+  polytime [optimumBranchingList]
 
 theorem computableInPolyTime_maxBranchingDecide :
     ComputableInPolyTime maxBranchingDecide encBranchingDecInstance encBool := by
-  have hp : ComputableInPolyTime
-      (fun q : BranchingDecInstance × ℕ => (optimumBranchingList q.1.inst).getD q.2 0)
-      (encProd encBranchingDecInstance encUnary) encUnary :=
-    listGetDWithInput (computableInPolyTime_optimumBranchingList.comp (by fun_prop)) (snd _ _) 0
-  exact intBin_le' (by fun_prop) <| intBin_sum.comp <|
-    mapWithInput
-      (filterWithInput (range.comp (by fun_prop)) (bool_not.comp (unary_beq hp (snd _ _))))
-      (computableInPolyTime_costAt' (by fun_prop) hp (snd _ _))
+  have _ := computableInPolyTime_optimumBranchingList
+  polytime [maxBranchingDecide]
 
 /-! ### Correctness equivalence and `P` membership -/
 

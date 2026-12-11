@@ -15,6 +15,7 @@ public import Mathlib.Algebra.Polynomial.Sturm.Sequence
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.List.SignVariations
 public import Mathlib.FieldTheory.Separable
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import Mathlib.FieldTheory.Perfect
 import Mathlib.Topology.Algebra.Polynomial
 import Mathlib.Topology.Instances.Sign
@@ -608,18 +609,10 @@ theorem sturmReducedVariations_sub_eq_card_roots_Ioc {p : ℝ[X]} (hp : p ≠ 0)
       (p.roots.toFinset.filter (fun r => a < r ∧ r ≤ b)).card := by
   have hconst :=
     (isLocallyConstant_sturmReducedVariations_add_card hp).apply_eq_of_preconnectedSpace a b
-  have hsplit : p.roots.toFinset.filter (· ≤ b) =
-      p.roots.toFinset.filter (· ≤ a) ∪ p.roots.toFinset.filter (fun r => a < r ∧ r ≤ b) := by
-    rw [← Finset.filter_or]
-    exact Finset.filter_congr fun r _ => by
-      rcases le_or_gt r a with hra | har
-      · exact iff_of_true (hra.trans hab) (Or.inl hra)
-      · exact ⟨fun hrb => Or.inr ⟨har, hrb⟩,
-          fun h => h.elim (fun h' => (har.not_ge h').elim) And.right⟩
-  have hdisj : Disjoint (p.roots.toFinset.filter (· ≤ a))
-      (p.roots.toFinset.filter (fun r => a < r ∧ r ≤ b)) :=
-    Finset.disjoint_filter.2 fun _ _ hra h => hra.not_gt h.1
-  rw [hsplit, Finset.card_union_of_disjoint hdisj] at hconst
+  rw [Finset.card_filter_eq_add p.roots.toFinset (p := (· ≤ a)) (q := fun r => a < r ∧ r ≤ b)
+      (fun r _ => ⟨fun hrb => (le_or_gt r a).imp id (⟨·, hrb⟩),
+        fun h => h.elim (·.trans hab) And.right⟩)
+      (fun _ _ hra h => hra.not_gt h.1)] at hconst
   omega
 
 /-- `sturmReducedVariations p` is antitone on `ℝ` for every nonzero `p : ℝ[X]`. -/

@@ -40,16 +40,14 @@ abbrev encReg : Fin 3 ↪ List Bool := encFinEnum (Fin 3)
 variable {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
 
 /-- **Selecting a register**, given the registers and the index within a budget. -/
+@[local fun_prop]
 theorem get_inSpace {R : α → Regs} {t : α → Fin 3}
     (hR : ComputableInSpace R encIn encRegs Bs)
     (ht : ComputableInSpace t encIn encReg Bs) :
     ComputableInSpace (fun x => (R x).get (t x)) encIn (encList encNat) Bs := by
-  have h₀ := fst' hR
-  have h₁ := fst' (snd' hR)
-  have h₂ := snd' (snd' hR)
-  have hz := budget_finite (encC := encBool) (fun r : Fin 3 => decide (r = 0)) ht
-  have ho := budget_finite (encC := encBool) (fun r : Fin 3 => decide (r = 1)) ht
-  refine (budget_ite hz h₀ (budget_ite ho h₁ h₂)).of_enc_eq fun x => ?_
+  refine (by space : ComputableInSpace (fun x =>
+    if t x = 0 then (R x).1 else if t x = 1 then (R x).2.1 else (R x).2.2)
+    encIn (encList encNat) Bs).of_enc_eq fun x => ?_
   congr 1
   generalize t x = r
   fin_cases r <;> rfl
@@ -60,14 +58,10 @@ theorem set_inSpace {R : α → Regs} {t : α → Fin 3} {l : α → List ℕ}
     (ht : ComputableInSpace t encIn encReg Bs)
     (hl : ComputableInSpace l encIn (encList encNat) Bs) :
     ComputableInSpace (fun x => (R x).set (t x) (l x)) encIn encRegs Bs := by
-  have h₀ := fst' hR
-  have h₁ := fst' (snd' hR)
-  have h₂ := snd' (snd' hR)
-  have hz := budget_finite (encC := encBool) (fun r : Fin 3 => decide (r = 0)) ht
-  have ho := budget_finite (encC := encBool) (fun r : Fin 3 => decide (r = 1)) ht
-  refine (budget_ite hz (budget_prod hl (budget_prod h₁ h₂))
-    (budget_ite ho (budget_prod h₀ (budget_prod hl h₂))
-      (budget_prod h₀ (budget_prod h₁ hl)))).of_enc_eq fun x => ?_
+  refine (by space : ComputableInSpace (fun x =>
+    if t x = 0 then (l x, (R x).2.1, (R x).2.2)
+    else if t x = 1 then ((R x).1, l x, (R x).2.2) else ((R x).1, (R x).2.1, l x))
+    encIn encRegs Bs).of_enc_eq fun x => ?_
   congr 1
   generalize t x = r
   fin_cases r <;> rfl
@@ -103,11 +97,8 @@ theorem scale_inSpace {p a : α → ℕ} {R : α → Regs} {r : α → Fin 3}
   have hf : ComputableInSpace (fun q : (ℕ × ℕ) × ℕ => mulMod q.1.1 q.1.2 q.2)
       (encProd (encProd encNat encNat) encNat) encNat
       fun q => (encProd (encProd encNat encNat) encNat q).length + 1 := by
-    have hl₀ : (fun q => (encProd (encProd encNat encNat) encNat q).length) ≼
-        fun q => (encProd (encProd encNat encNat) encNat q).length + 1 := .of_le fun _ => by omega
-    have h₁ := (fst (encProd encNat encNat) encNat).weaken hl₀
-    have h₂ := (snd (encProd encNat encNat) encNat).weaken hl₀
-    exact budget_comp_linear mulMod_inSpace (budget_prod (fst' h₁) (budget_prod (snd' h₁) h₂))
+    have := mulMod_inSpace
+    space
   have hmap := mapWith hf hpa hl
   have hmap' : ComputableInSpace (fun x => ((R x).get (r x)).map (mulMod (p x) (a x)))
       encIn (encList encNat) Bs := by
@@ -217,12 +208,12 @@ theorem subtractSums_inSpace {p c : α → ℕ} {t : α → Fin 3} {acc : α →
     (hB : (fun x => ((R x).get (t x)).length * ((encNat (p x)).length + 1)) ≼ Bs) :
     ComputableInSpace (fun x => subtractSums (p x) (c x) (t x) (acc x) (R x)) encIn encRegs Bs
     := by
-  have harg := budget_prod (budget_prod hp hc) (budget_prod (get_inSpace hR ht) hacc)
   obtain ⟨K, hlist⟩ := subtractList_inSpace
-  have hsub := budget_comp hlist harg
-    (.const_mul K (((length_le harg).add (.const_mul 2 ((length_le harg).add hB))).add
-      (.const 1 _)))
-  exact (set_inSpace hR ht hsub).of_enc_eq fun x => by rw [subtractSums_eq]
+  have harg : ComputableInSpace (fun x => ((p x, c x), (R x).get (t x), acc x))
+      encIn encSubInput Bs := by space
+  exact (set_inSpace hR ht (budget_comp hlist harg (.const_mul K (((length_le harg).add
+    (.const_mul 2 ((length_le harg).add hB))).add (.const 1 _))))).of_enc_eq fun x =>
+    congrArg _ (subtractSums_eq ..)
 
 /-- **The bits of a register**, `l.map (· == 1)`, encoded as themselves. -/
 theorem mapEqOne_inSpace :
@@ -232,12 +223,12 @@ theorem mapEqOne_inSpace :
       (encProd encBits encNat) encBits fun q => 8 * ((encProd encBits encNat q).length + 1) := by
     have hl : (fun q => (encProd encBits encNat q).length) ≼
         fun q => 4 * ((encProd encBits encNat q).length + 1) := .of_le fun _ => by omega
-    have he := budget_comp_linear natEq (budget_prod ((snd encBits encNat).weaken hl)
-      (budget_const (encB := encNat) 1))
-    have h := ComputableInSpace.append ((fst encBits encNat).weaken hl) he
+    exact (ComputableInSpace.append ((fst encBits encNat).weaken hl)
+      (by space : ComputableInSpace (fun q : List Bool × ℕ => decide (q.2 = 1))
+        (encProd encBits encNat) encBool fun q => 4 * ((encProd encBits encNat q).length + 1))
       (g := fun q : List Bool × ℕ => q.1 ++ [q.2 == 1]) (encD := encBits) fun q => by
-        cases hq : q.2 == 1 <;> simp_all [encBits_apply, encBool_apply]
-    exact h.weaken (.of_le fun _ => by omega)
+        cases hq : q.2 == 1 <;> simp_all [encBits_apply, encBool_apply]).weaken
+      (.of_le fun _ => by omega)
   have hlen (l : List ℕ) (i : ℕ) (_ : i ≤ l.length) :
       (encBits ((l.take i).foldl (fun acc v => acc ++ [v == 1]) [])).length ≤
         (encList encNat l).length := by
@@ -245,7 +236,7 @@ theorem mapEqOne_inSpace :
     have := List.length_take_le' i l
     have := length_le_length_encList encNat l
     omega
-  have h := foldl (encL := encList encNat) (list := fun l : List ℕ => l)
+  refine ((foldl (encL := encList encNat) (list := fun l : List ℕ => l)
     (init := fun _ => ([] : List Bool)) (step := fun acc v => acc ++ [v == 1])
     (of_inO (ComputableInO.of_eq (f := id) fun _ => rfl))
     (budget_const (Bs := fun l => (encList encNat l).length) []) hstep
@@ -256,8 +247,7 @@ theorem mapEqOne_inSpace :
       have h₂ := length_le_encList_of_mem encNat (List.getElem_mem hi)
       rw [length_encProd]
       dsimp only; omega)
-    (fun l i hi => hlen l i hi)
-  refine h.mono_le (fun _ => by omega) |>.of_enc_eq fun l => ?_
+    (fun l i hi => hlen l i hi)).mono_le fun _ => by omega).of_enc_eq fun l => ?_
   rw [List.foldl_append_singleton_eq_append_map, List.nil_append]
 
 end Reader

@@ -14,6 +14,7 @@ public import Mathlib.Data.Finset.Max
 import CslibFrontier.Foundations.Semantics.LTS.PartialStep
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import CslibFrontier.Foundations.Data.Finset.Update
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Fintype.Card
 import Mathlib.Tactic.Linarith
@@ -521,14 +522,14 @@ private theorem filterLocalInv_nextAfterRoom {n : ℕ} {s : FilterState n} {p : 
 private theorem filter_update_eq {n : ℕ} (P : FilterPhase n → Bool) (f : Fin n → FilterPhase n)
     (p : Fin n) (ph' : FilterPhase n) (h : P ph' = P (f p)) :
     (Finset.univ.filter fun q => P (Function.update f p ph' q)) =
-      Finset.univ.filter fun q => P (f q) := by
-  ext q; by_cases hqp : q = p <;> simp [hqp, h]
+      Finset.univ.filter fun q => P (f q) :=
+  Finset.filter_apply_update_of_iff Finset.univ (fun _ ph => P ph = true) f ph' (by simp [h])
 
 private theorem filter_update_false {n : ℕ} (P : FilterPhase n → Bool) (f : Fin n → FilterPhase n)
     (p : Fin n) (ph' : FilterPhase n) (h : P ph' = false) :
     (Finset.univ.filter fun q => P (Function.update f p ph' q)) =
-      (Finset.univ.filter fun q => P (f q)).erase p := by
-  ext q; by_cases hqp : q = p <;> simp [hqp, h]
+      (Finset.univ.filter fun q => P (f q)).erase p :=
+  Finset.filter_apply_update_of_neg Finset.univ (fun _ ph => P ph = true) f ph' (by simp [h])
 
 private theorem filterInv_of_unchanged_rooms {n : ℕ} {s : FilterState n} {p : Fin n}
     {ph' : FilterPhase n} {lv' : Fin n → Fin n}
@@ -812,12 +813,10 @@ private theorem potential_update_gt {n : ℕ} {s s' : FilterState n} {p : Fin n}
     {ph' : FilterPhase n} (hupd : s'.phase = Function.update s.phase p ph')
     (hlt : (s.phase p).potential < ph'.potential) :
     s.potential < s'.potential := by
+  have h := Finset.sum_apply_update_add_of_mem (Finset.mem_univ p)
+    (fun _ (ph : FilterPhase n) => ph.potential) s.phase ph'
   unfold FilterState.potential
-  have hrest : (Finset.univ.erase p).sum (fun q => (Function.update s.phase p ph' q).potential) =
-      (Finset.univ.erase p).sum (fun q => (s.phase q).potential) :=
-    Finset.sum_congr rfl fun q hq => by rw [Function.update_of_ne (Finset.ne_of_mem_erase hq)]
-  rw [hupd, ← Finset.add_sum_erase _ _ (Finset.mem_univ p),
-    ← Finset.add_sum_erase _ _ (Finset.mem_univ p), hrest, Function.update_self]
+  rw [hupd]
   omega
 
 private theorem nextAfterRoom_potential_gt {n : ℕ} (r : Fin (n - 1)) (c : ℕ) (hc : c < n) :

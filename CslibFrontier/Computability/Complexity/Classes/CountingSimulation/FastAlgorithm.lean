@@ -13,19 +13,10 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastCon
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionStep
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionPolyTime
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.RowsFirstPolyTime
-import Mathlib.Analysis.SpecificLimits.Normed
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import Cslib.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeBinaryDivision
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeBinaryPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimePrimitives
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # The fast contraction algorithm, assembled
@@ -108,14 +99,9 @@ most `degreeBound m`, for `m` its number of edges. -/
 /-- A power of the logarithm is eventually below a power: `(C L) ^ 10 ≤ 2 ^ (9 L)` from some
 `L₀` on. -/
 private theorem exists_pow_ten_le (C : ℕ) : ∃ L₀, ∀ L, L₀ ≤ L → (C * L) ^ 10 ≤ 2 ^ (9 * L) := by
-  have hlim := tendsto_pow_const_div_const_pow_of_one_lt 10 (r := (2 : ℝ) ^ 9) (by norm_num)
-  obtain ⟨L₀, hL₀⟩ := eventually_atTop.mp
-    ((tendsto_order.1 hlim).2 (1 / ((C : ℝ) ^ 10 + 1)) (by positivity))
-  refine ⟨L₀, fun L hL => ?_⟩
-  have h := (div_lt_div_iff₀ (by positivity) (by positivity)).1 (hL₀ L hL)
-  have hL10 : (0 : ℝ) ≤ (L : ℝ) ^ 10 := by positivity
-  have hL : ((C * L) ^ 10 : ℝ) ≤ (2 ^ (9 * L) : ℝ) := by rw [mul_pow, pow_mul]; nlinarith
-  exact_mod_cast hL
+  obtain ⟨L₀, hL₀⟩ := eventually_atTop.mp <|
+    Nat.eventually_mul_pow_le_pow (C ^ 10) 10 (by decide : 1 < 2 ^ 9)
+  exact ⟨L₀, fun L hL => by simpa only [mul_pow, pow_mul] using hL₀ L hL⟩
 
 /-- **Admissible networks failing the guard are small.** For every `C` there is `s₀` such that a
 network admissible at size `s` with constant `C` that fails `fastGuard` has `s ≤ s₀`. -/
@@ -145,31 +131,17 @@ open Turing.MultiTapeTM
 /-- **The guard is polynomial-time**: the rows-first test (`DescribedNetwork.rowsFirst_polyTime`),
 the lengths of the tables and the degrees of the vertices. -/
 theorem fastGuard_polyTime : ComputableInPolyTime fastGuard encExplicitRowNetwork encBool := by
-  have hd := ComputableInPolyTime.snd encNat ExplicitTensorNetwork.encExplicitNetwork
-  have hm : ComputableInPolyTime (fun G : ℕ × ExplicitTensorNetwork ℕ => G.2.numEdges)
-      encExplicitRowNetwork encUnary := DescribedNetwork.numEdges_polyTime.comp hd
-  have hvs : ComputableInPolyTime (fun G : ℕ × ExplicitTensorNetwork ℕ => G.2.vertices)
-      encExplicitRowNetwork (encList (encProd (encList encNat) (encList encNat))) :=
-    DescribedNetwork.vertices_polyTime.comp hd
-  -- Full tables.
-  have htab : ComputableInPolyTime (fun G : ℕ × ExplicitTensorNetwork ℕ =>
-      G.2.vertices.all (fun v => decide (v.2.length = 2 ^ v.1.length)))
-      encExplicitRowNetwork encBool := by
-    refine ComputableInPolyTime.allWithInput hvs ?_
-    exact ComputableInPolyTime.decide_eq'
-      (ComputableInPolyTime.unary_to_binary.comp (by fun_prop))
-      (ComputableInPolyTime.binary_two_pow.comp (by fun_prop))
-  -- The degree bound.
-  have hdeg : ComputableInPolyTime (fun G : ℕ × ExplicitTensorNetwork ℕ =>
-      G.2.vertices.all (fun v => decide (v.1.length ≤ degreeBound G.2.numEdges)))
-      encExplicitRowNetwork encBool := by
-    refine ComputableInPolyTime.allWithInput hvs ?_
-    exact ComputableInPolyTime.binary_le' (ComputableInPolyTime.unary_to_binary.comp (by fun_prop))
-      (degreeBound_polyTime.comp (hm.comp (ComputableInPolyTime.fst _ _)))
-  refine (ComputableInPolyTime.bool_and.comp (DescribedNetwork.rowsFirst_polyTime.prod
-    (ComputableInPolyTime.bool_and.comp (htab.prod hdeg)))).of_enc_eq fun G => ?_
-  simp only [fastGuard, ExplicitTensorNetwork.maxDegree_le_iff, Function.comp_apply,
-    Bool.decide_and, List.all_eq, decide_eq_true_eq]
+  have heq : fastGuard = fun G : ℕ × ExplicitTensorNetwork ℕ =>
+      decide (DescribedNetwork.IsRowsFirstBipartite G.2 G.1) &&
+        (G.2.vertices.all (fun v => decide (v.2.length = 2 ^ v.1.length)) &&
+          G.2.vertices.all (fun v => decide (v.1.length ≤ degreeBound G.2.numEdges))) := by
+    funext G
+    simp only [fastGuard, ExplicitTensorNetwork.maxDegree_le_iff, Bool.decide_and, List.all_eq,
+      decide_eq_true_eq]
+  rw [heq]
+  have _ := DescribedNetwork.rowsFirst_polyTime (encT := encList encNat)
+  have _ := degreeBound_polyTime
+  polytime [encExplicitRowNetwork]
 
 end GuardPolyTime
 

@@ -4,22 +4,161 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.CoinTape
+import CslibFrontier.Computability.Probabilistic.Sampling
+import CslibFrontier.Tactic.PPT
+import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Time
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString.Cut
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreePrimitives
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
+import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GuessCoinTape
 import CslibFrontier.Crypto.Computational.Homomorphic.BitEncryption.Time
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.Support
 import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.FlatSecurity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Reduction.Game
+import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Reduction.PolyTime
 
 /-!
-# Concrete link guessing tapes
+# Leveled Coin-Tape, Tape Partition, and Acyclic Key-Chain Security Tests
 
-Randomized bit encryption, adaptive choice, and guessing use separate one-bit seeds. The
-fixture instantiates the actual supported-choice theorem without any security assumption.
-Explicit replays check both boundary cuts, padding, repeated keys, and the supplied challenge.
-Complete-game clients also inspect all selector branches, the message swap, modulo-three bias
-and the zero-range fallback, which still calls the adversary.
+Consolidated concrete coin-tape, tape-partition, splicing, and key-chain reduction tests.
 -/
+
+section
+
+namespace CslibFrontierTests.Crypto.LeveledCoinTape
+
+open Cslib Cslib.Crypto.Homomorphic Cslib.Probability Turing.MultiTapeTM
+
+private def evaluateKey (_ : ℕ) (tape : List Bool) : List Bool × List Bool :=
+  (tape, tape)
+
+private noncomputable def fixture : Scheme where
+  keyGen n := evaluateKey n <$> BitString.sampleList 1
+  encrypt _ _ bit := pure [bit]
+  decrypt _ _ ciphertext := ciphertext.headD false
+  evaluate _ _ _ _ := pure []
+  permitted _ _ := False
+
+private theorem key_law (n : ℕ) : ProbComp.eval (fixture.keyGen n) =
+    (BitString.uniformList 1).map (evaluateKey n) := by
+  simp [fixture, ProbComp.eval_map, BitString.eval_sampleList]
+
+-- Before, predecessor, and after keys read distinct seed blocks.
+example : Scheme.chooseLinkAtCoins evaluateKey 0 1 1 1 0 [true, false]
+    [false, true, false] =
+      ((true, false), Scheme.activeLinkState [([false], [false])] ([true], [true])
+        [true, false] [([false], [false])] 0) := by decide
+
+-- Changing the predecessor seed changes the selected challenge message.
+example : (Scheme.chooseLinkAtCoins evaluateKey 0 1 1 1 0 [] [false, false, false]).1 =
+    (false, false) := by decide
+
+-- A bit index outside the generated secret rejects rather than reading a default bit.
+example : Scheme.chooseLinkAtCoins evaluateKey 0 1 1 1 1 [] [false, true, false] =
+    Scheme.rejectLinkChoice := by decide
+
+-- Two-bit selection modulo three retains its bias: indices 0 and 3 share the first link.
+-- The saved context has respectively 2, 1, 0, 2 keys before its predecessor.
+example : ([[false, false], [false, true], [true, false], [true, true]].map fun selector =>
+    let choice := Scheme.chooseModLinkCoins evaluateKey 0 2 1 3 1 []
+      (selector ++ [false, false] ++ [true, false, true])
+    let (_, before, _, _, _, _) := Scheme.linkStateDecoder.decode choice.2
+    before.length) = [2, 1, 0, 2] := by
+  simp [Scheme.chooseModLinkCoins, Scheme.chooseLinkAtCoins, evaluateKey,
+    BitString.binaryValue, BitString.listRows, BitString.listRow]
+
+example (tape : List Bool) : Scheme.chooseModLinkCoins evaluateKey 0 2 1 0 1 [] tape =
+    Scheme.rejectLinkChoice := by simp [Scheme.chooseModLinkCoins]
+
+example (tape : List Bool) : Scheme.chooseModLinkCoins evaluateKey 0 2 1 3 0 [] tape =
+    Scheme.rejectLinkChoice := by simp [Scheme.chooseModLinkCoins]
+
+-- The key generator inhabits the native efficiency premise, and its replay has a native
+-- certificate jointly in the supplied parameter, public key, and tape.
+private theorem fixture_keyGen_ppt : IsPPTOn encUnary (encProd encBits encBits) fixture.keyGen := by
+  unfold fixture evaluateKey
+  ppt
+
+end CslibFrontierTests.Crypto.LeveledCoinTape
+
+end
+
+section
+
+namespace CslibFrontierTests.Crypto.LeveledTapePartition
+
+open Turing.MultiTapeTM Cslib.Crypto.Homomorphic
+
+private abbrev inputEncoding := encProd encBits (encProd encUnary encUnary)
+
+private def partition (p : List Bool × ℕ × ℕ) : List Bool × List Bool × List Bool :=
+  (p.1.take p.2.1, (p.1.drop p.2.1).take p.2.2, (p.1.drop p.2.1).drop p.2.2)
+
+private theorem partition_linear : ComputableInDegree partition inputEncoding
+    (encProd encBits (encProd encBits encBits)) 1 1 := by
+  have hw := ComputableInDegree.fst encBits (encProd encUnary encUnary)
+  have hc := (ComputableInDegree.fst encUnary encUnary).comp
+    (ComputableInDegree.snd encBits (encProd encUnary encUnary))
+  have he := (ComputableInDegree.snd encUnary encUnary).comp
+    (ComputableInDegree.snd encBits (encProd encUnary encUnary))
+  have hrest := ComputableInDegree.bitsDrop.comp (hw.prod hc)
+  exact (ComputableInDegree.bitsTake.comp (hw.prod hc)).prod
+    ((ComputableInDegree.bitsTake.comp (hrest.prod he)).prod
+      (ComputableInDegree.bitsDrop.comp (hrest.prod he)))
+
+-- No fixed cutoff or tape-length bound: every unary count and raw word is charged linearly.
+example : ComputableInO partition inputEncoding (encProd encBits (encProd encBits encBits))
+    (fun p => p.1.length + p.2.1 + p.2.2 + 1)
+    (fun p => p.1.length + p.2.1 + p.2.2 + 1) := by
+  apply (ComputableInO.of_linear partition_linear).mono 2 <;>
+    intro p <;>
+    simp only [inputEncoding, length_encProd, encBits_apply, encUnary_apply,
+      List.length_replicate] <;> omega
+
+-- This equality checks the real consumer, including the selected message and false tag.
+example (choose : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+    (encrypt : (ℕ × List Bool × Bool) → List Bool → List Bool)
+    (guess : (ℕ × List Bool × List Bool) → List Bool → Bool)
+    (bit : Bool) (n chooseCoins encCoins : ℕ)
+    (artifact : List (List Bool) × List (List (List Bool))) (tape : List Bool) :
+    Leveled.publicKeyGameCoins choose encrypt guess bit chooseCoins encCoins (n, artifact) tape =
+      let blocks := partition (tape, chooseCoins, encCoins)
+      let choice := choose (n, Leveled.encPublicKey artifact) blocks.1
+      let ct := encrypt (n, artifact.1.getD 0 [], if bit then choice.1.2 else choice.1.1)
+        blocks.2.1
+      guess (n, choice.2, false :: ct) blocks.2.2 := rfl
+
+example (tape : List Bool) (chooseCoins encCoins : ℕ) :
+    let blocks := partition (tape, chooseCoins, encCoins)
+    blocks.1 ++ blocks.2.1 ++ blocks.2.2 = tape := by
+  simp [partition, List.append_assoc]
+
+example : partition ([true, false, true], 1, 1) = ([true], [false], [true]) := rfl
+example : partition ([true, false], 0, 0) = ([], [], [true, false]) := rfl
+example : partition ([true, false], 100, 100) = ([true, false], [], []) := by decide
+example : partition ([], 100, 100) = ([], [], []) := by decide
+
+-- The first row encrypts two different messages under the same destination key.
+-- The second row leaves its last allocated seed unused.
+example : Cslib.Crypto.Homomorphic.Leveled.keyLinkEncryptionCalls 7 1 2 false
+    [([true], [true, false]), ([false], [false]), ([true, true], [])] [true, false, false, true] =
+      [((7, [false], true), [true]), ((7, [false], false), [false]),
+        ((7, [true, true], false), [false])] := by decide
+
+-- The splice inserts the challenge between these calls without encrypting it.
+example : Cslib.Crypto.Homomorphic.Leveled.spliceEncryptionCalls 7 1 3 []
+    ([false], [true, false, true]) ([true], []) [] 1 [true, false] =
+      [((7, [true], false), [true]), ((7, [true], true), [false])] := by decide
+
+end CslibFrontierTests.Crypto.LeveledTapePartition
+
+end
+
+section
 
 namespace CslibFrontierTests.Crypto.LeveledGuessCoinTape
 
@@ -441,3 +580,185 @@ example (world : Bool) :
   cases world <;> decide
 
 end CslibFrontierTests.Crypto.LeveledGuessCoinTape
+
+end
+
+section
+
+namespace CslibFrontierTests.Crypto.KeyChainSecurity
+
+open Cslib Cslib.Crypto Cslib.Crypto.Homomorphic Cslib.Probability Turing.MultiTapeTM
+
+/-- Two independent secret bits and a visible first bit; encryption retains a fresh nonce. -/
+private noncomputable def fixture : Scheme where
+  keyGen _ := do
+    let first ← ProbComp.uniform Bool
+    let second ← ProbComp.uniform Bool
+    pure ([first], [first, second])
+  encrypt _ pk bit := do
+    let nonce ← ProbComp.uniform Bool
+    pure [pk.headD false, bit, nonce]
+  decrypt _ _ ciphertext := ciphertext.getD 1 false
+  evaluate _ _ _ _ := pure []
+  permitted _ _ := False
+
+private theorem keys_supported (n : ℕ) (key : List Bool × List Bool) :
+    key ∈ (ProbComp.eval (fixture.keyGen n)).support ↔
+      ∃ first second : Bool, key = ([first], [first, second]) := by
+  simp only [fixture, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
+    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, PMF.uniformOfFintype,
+    PMF.mem_support_uniformOfFinset_iff, Finset.mem_univ, true_and]
+
+private theorem secret_width (n : ℕ) (key : List Bool × List Bool)
+    (hkey : key ∈ (ProbComp.eval (fixture.keyGen n)).support) : key.2.length = 2 := by
+  obtain ⟨first, second, rfl⟩ := (keys_supported n key).1 hkey
+  rfl
+
+private def keys : List (List Bool × List Bool) :=
+  [([false], [false, true]), ([true], [true, false]), ([false], [false, true])]
+
+private def links (a b c d : Bool) : List (List (List Bool)) :=
+  [[[true, false, a], [true, true, b]], [[false, true, c], [false, false, d]]]
+
+-- Every combination of four encryption nonces is supported in this repeated-key chain.
+private theorem chain_supported (a b c d : Bool) :
+    (keys, links a b c d) ∈ (ProbComp.eval (fixture.generateKeyChain 0 2)).support := by
+  rw [Scheme.mem_support_generateKeyChain_iff]
+  refine ⟨rfl, ?_, ?_⟩
+  · intro key hkey
+    simp only [keys, List.mem_cons, List.not_mem_nil, or_false] at hkey
+    rcases hkey with rfl | rfl | rfl
+    all_goals exact (keys_supported 0 _).2 ⟨_, _, rfl⟩
+  · simp [Scheme.ValidLinks, Scheme.FreshInputs, keys, links, fixture]
+
+-- Projecting the retained encryption nonce recovers the original uniform distribution.
+example (n : ℕ) (pk : List Bool) (bit : Bool) :
+    (ProbComp.eval (fixture.encrypt n pk bit)).map (fun ct => ct.getD 2 false) =
+      PMF.uniformOfFintype Bool := by
+  simp [fixture, PMF.map, Function.comp_def]
+
+/-- Observe the second secret bit of the first encrypted link. -/
+private def observe (_ : ℕ)
+    (artifact : List (List Bool) × List (List (List Bool))) : ProbComp Bool :=
+  pure (((artifact.2.getD 0 []).getD 1 []).getD 1 false)
+
+-- The active context has a nonempty outgoing zeroed suffix. The unknown secret differs from
+-- its zero replacement, while the original challenge bit is true and the replacement false.
+private theorem eval_active_bit (bit : Bool) :
+    ProbComp.eval (do
+      let challenge ← fixture.encrypt 0 [true] (if bit then false else true)
+      fixture.guessLink observe 0
+        (Scheme.activeLinkState [] ([false], [false, true]) [true]
+          [([false], [false, true])] 1) challenge) = PMF.pure (!bit) := by
+  have h := fixture.eval_guessLink_active observe 0 [] ([false], [false, true])
+    ([true], [true, false]) [([false], [false, true])] 1 bit (by decide) rfl
+  simp only [List.getD_cons_succ, List.getD_cons_zero] at h
+  rw [h]
+  cases bit <;>
+    simp [Scheme.encryptKeyLinkHybrid, Scheme.encryptBitsHybrid, Scheme.encryptBits,
+      Scheme.encryptKeyLinks, Scheme.encryptZeroKeyLinks, fixture, observe, List.mapM_cons,
+      PMF.map, Function.comp_def]
+
+-- The complete base game, including independently sampled keys, realizes each bit hybrid.
+example (n : ℕ) (bit : Bool) :
+    ProbComp.eval (Encryption.game fixture.keyGen fixture.encrypt
+      (fixture.linkAdversaryAt (fun _ => 0) (fun _ => 1) (fun _ => 1) observe) bit n) =
+      ProbComp.eval (fixture.publicKeyLinkHybrid n 0 1 (1 + if bit then 1 else 0) >>=
+        observe n) := by
+  simpa using fixture.eval_linkAdversaryAt (fun _ => 0) (fun _ => 1) (fun _ => 1)
+    observe n 2 bit (secret_width n)
+
+-- A selected bit outside the supported secret word rejects in both worlds.
+example (n : ℕ) (bit : Bool) :
+    ProbComp.eval (Encryption.game fixture.keyGen fixture.encrypt
+      (fixture.linkAdversaryAt (fun _ => 0) (fun _ => 1) (fun _ => 2) observe) bit n) =
+      PMF.pure false := by
+  simpa using fixture.eval_linkAdversaryAt (fun _ => 0) (fun _ => 1) (fun _ => 2)
+    observe n 2 bit (secret_width n)
+
+-- Both sampling ranges have padding: only two links and two bits out of four are active.
+example : dyadicSize 2 = 4 ∧ dyadicSize 3 = 4 := by decide
+
+example (n : ℕ) (bit : Bool) :
+    ProbComp.eval (Encryption.game fixture.keyGen fixture.encrypt
+      (fixture.linkAdversary (fun _ => 2) (fun _ => 3) observe) bit n) =
+      fixture.keyChainHybridGame n 2 2 3 (observe n) bit :=
+  fixture.eval_linkAdversary (fun _ => 2) (fun _ => 3) observe n 2 bit (secret_width n)
+
+example (n : ℕ) :
+    (Game.succProbability (ProbComp.eval
+      (fixture.publicKeyChainHybrid n 2 2 >>= observe n)) : ℝ) -
+      Game.succProbability (ProbComp.eval
+        (fixture.publicKeyChainHybrid n 2 0 >>= observe n)) =
+      16 * (Game.succProbability (ProbComp.eval (Encryption.game fixture.keyGen fixture.encrypt
+        (fixture.linkAdversary (fun _ => 2) (fun _ => 3) observe) false n)) -
+        Game.succProbability (ProbComp.eval (Encryption.game fixture.keyGen fixture.encrypt
+          (fixture.linkAdversary (fun _ => 2) (fun _ => 3) observe) true n))) := by
+  have h := fixture.publicKeyChainHybrid_gap_linkAdversary (fun _ => 2) (fun _ => 3)
+    observe n 2 (secret_width n) (by decide)
+  simpa only [show dyadicSize 2 = 4 from by decide, show dyadicSize 3 = 4 from by decide,
+    Nat.cast_ofNat, show (4 : ℝ) * 4 = 16 by norm_num] using h
+
+-- Zero links reject even though the base scheme still generates nonempty random secrets.
+example (n : ℕ) (bit : Bool) :
+    ProbComp.eval (Encryption.game fixture.keyGen fixture.encrypt
+      (fixture.linkAdversary (fun _ => 0) (fun _ => 3) observe) bit n) = PMF.pure false := by
+  rw [fixture.eval_linkAdversary (fun _ => 0) (fun _ => 3) observe n 2 bit (secret_width n)]
+  simp [Scheme.keyChainHybridGame]
+
+private noncomputable def emptySecrets : Scheme :=
+  { fixture with keyGen := fun _ => pure ([], []) }
+
+private theorem empty_secret_width (n : ℕ) (key : List Bool × List Bool)
+    (hkey : key ∈ (ProbComp.eval (emptySecrets.keyGen n)).support) : key.2.length = 0 := by
+  simpa [emptySecrets] using congrArg (fun p : List Bool × List Bool => p.2.length)
+    (PMF.mem_support_pure_iff _ _ |>.1 hkey)
+
+-- Empty secrets retain the two link positions, each with an empty ciphertext list.
+example (n : ℕ) : ProbComp.eval (emptySecrets.publicKeyChainHybrid n 2 2) =
+    PMF.pure ([[], [], []], [[], []]) := by
+  simp [Scheme.publicKeyChainHybrid, Scheme.generateKeys, OracleComp.replicate,
+    Scheme.encryptKeyLinksHybrid, Scheme.encryptKeyLinks, Scheme.encryptZeroKeyLinks,
+    Scheme.encryptBits, emptySecrets]
+
+example (n : ℕ) (bit : Bool) :
+    ProbComp.eval (Encryption.game emptySecrets.keyGen emptySecrets.encrypt
+      (emptySecrets.linkAdversary (fun _ => 2) (fun _ => 0) observe) bit n) = PMF.pure false := by
+  rw [emptySecrets.eval_linkAdversary (fun _ => 2) (fun _ => 0) observe n 0 bit
+    (empty_secret_width n)]
+  simp [Scheme.keyChainHybridGame]
+
+private theorem keyGen_ppt : IsPPTOn encUnary (encProd encBits encBits) fixture.keyGen := by
+  dsimp only [fixture]
+  ppt
+
+private theorem encrypt_ppt : IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
+    (fun p => fixture.encrypt p.1 p.2.1 p.2.2) := by
+  dsimp only [fixture]
+  ppt
+
+private theorem observe_ppt : IsPPTOn
+    (encProd encUnary (encProd (encList encBits) (encList (encList encBits)))) encBool
+    (fun p => observe p.1 p.2) := by
+  unfold observe
+  apply ComputableInPolyTime.isPPTOn
+  apply ComputableInPolyTime.bitsGetDWithInput
+  · apply (ComputableInPolyTime.listGetD
+      (encA := encBits) (encL := encList encBits) []).comp
+      (g := fun p : ℕ × (List (List Bool) × List (List (List Bool))) =>
+        (p.2.2.getD 0 [], 1))
+    apply ComputableInPolyTime.prod
+    · apply (ComputableInPolyTime.listGetD
+        (encA := encList encBits) (encL := encList (encList encBits)) []).comp
+        (g := fun p : ℕ × (List (List Bool) × List (List (List Bool))) => (p.2.2, 0))
+      fun_prop
+    · fun_prop
+  · fun_prop
+
+-- A nonconstant depth family is one uniform native adversary, not separately chosen advice.
+example : (fixture.linkAdversary (fun n => n + 2) (fun _ => 3) observe).IsPPT :=
+  fixture.isPPT_linkAdversary keyGen_ppt encrypt_ppt observe_ppt (by fun_prop) (by fun_prop)
+
+end CslibFrontierTests.Crypto.KeyChainSecurity
+
+end

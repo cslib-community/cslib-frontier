@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.WhileAbsorb
 public import CslibFrontier.DataStructure.Memory.TripleFrame
 public import Mathlib.Data.Rat.Defs
 import CslibFrontier.Computability.WordRAM.Realization.Backend
+import CslibFrontier.Tactic.StrideOmega
 import Mathlib.Data.Rat.Cast.Order
 
 /-!
@@ -409,10 +410,7 @@ theorem boundedWhile_potential_spec {δ σ : Type}
     boundedWhile_witness_spec_core (W := σ × Memory.State) (M := ℕ)
       (fun k => k) B (fun r => B * r)
       (fun _ _ => by omega)
-      (fun _ _ r r' _ _ _ hrank h₁ h₂ => by
-        have hmul : B * (r' + 1) ≤ B * r := Nat.mul_le_mul_left B hrank
-        rw [Nat.mul_succ] at hmul
-        omega)
+      (fun _ _ r r' _ _ _ hrank h₁ h₂ => by stride_omega)
       guard body safe w d (fun wt a s => wt = (a, s) ∧ I a s)
       (fun wt => rank wt.1 wt.2) (fun wt => pot wt.1 wt.2) S
       (fun wt a s ⟨hwt, hI⟩ hrank => by subst hwt; exact hzero a s hI hrank)

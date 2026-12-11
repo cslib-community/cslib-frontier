@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DolevStrong.Protocol
 import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
+import CslibFrontier.Crypto.Protocols.UC.Norm
 
 /-!
 # Exact 0-error UC realization of `fbc` by the `fsyncSig`-hybrid Dolev–Strong protocol
@@ -175,8 +176,7 @@ private theorem runFrom_fbc_backdoor_bind {n : ℕ} {M α : Type} (sender : Fin 
   refine runFrom_liftNet_bind_of_pure _ k ?_
   change (corruptRouter C ((fbc n sender M).toProtocol κ C)).runFrom
     (ProbOracleComp.query (.inr (.inr bq))) stF = _
-  erw [Machine.runFrom_query, corruptRouter_handle_inr_inr]
-  simp only [fbc, IdealFunctionality.toProtocol, StateT.run, ProbOracleComp.sample_pure]; rfl
+  uc_norm [corruptRouter_handle_inr_inr, fbc, IdealFunctionality.toProtocol, StateT.run]
 
 section Coupling
 
@@ -284,8 +284,7 @@ private theorem closeEval_ideal_party (sender : Fin n) (t κ : ℕ) (C : Finset 
         (.inl (i, x))).run s) =
       PMF.pure ((s.2.onInput sender i x).1, (s.1, (s.2.onInput sender i x).2)) := by
   erw [execMachine_handle_inl_of_notMem _ _ _ _ hi]
-  simp only [fbc, IdealFunctionality.toProtocol, StateT.run, ProbOracleComp.sample_pure,
-    map_pure, Machine.closeEval_pure]; rfl
+  uc_norm [fbc, IdealFunctionality.toProtocol, StateT.run]
 
 private theorem ideal_step_party_broadcast (sender : Fin n) (t κ : ℕ) (C : Finset (Fin n))
     {i : Fin n} (hi : i ∉ C) (m : M) (s : DSSimState n M × BroadcastState n M)
@@ -388,8 +387,7 @@ private theorem ideal_step_sender_round0_some (sender : Fin n) (t κ : ℕ) (C :
     simp only [hsC, hr0, hnr, ↓reduceIte, and_self]
     erw [runFrom_fbc_backdoor_bind sender κ C .poll]
     simp only [BroadcastState.onBackdoor, hsub]
-    erw [runFrom_fbc_backdoor_bind sender κ C .finalize, liftNet, Machine.liftRightProgram_pure,
-      Machine.runFrom_pure, map_pure, Machine.closeEval_pure]; rfl
+    uc_norm [runFrom_fbc_backdoor_bind sender κ C .finalize]
   · refine {
       ds := by rw [hreal']; exact hds'
       corrupt := hcor'.trans hs.corrupt
@@ -419,8 +417,7 @@ private theorem ideal_step_sender_round0 (sender : Fin n) (t κ : ℕ) (C : Fins
       simp only [hsC, hr0, hnr, ↓reduceIte, and_self]
       erw [runFrom_fbc_backdoor_bind sender κ C .poll]
       simp only [BroadcastState.onBackdoor, hsub]
-      erw [liftNet, Machine.liftRightProgram_pure, Machine.runFrom_pure, map_pure,
-        Machine.closeEval_pure]; rfl
+      uc_norm
   | some m => exact ideal_step_sender_round0_some sender t κ C hsC s hs hr0 hnr hsub
 
 private theorem final_corruptBroadcast_outcome {sender i : Fin n} {t : ℕ} {C : Finset (Fin n)}

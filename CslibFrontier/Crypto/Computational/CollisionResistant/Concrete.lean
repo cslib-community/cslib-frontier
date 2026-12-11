@@ -7,10 +7,12 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
 public import CslibFrontier.Crypto.Computational.CollisionResistant
 public import CslibFrontier.Crypto.Computational.CollisionResistant.GenericAttacks
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Negligible.Basic
 
 /-!
 # Concrete security bounds and separations for collision-resistant hashing
@@ -45,6 +47,8 @@ for keyed collision resistance (`CslibFrontier/Crypto/Computational/CollisionRes
 ## Main definitions
 
 * `Cslib.Crypto.constPairCollisionFinder`: explicit constant-pair keyed collision finder.
+* `Cslib.Crypto.WithinCollisionControl`: finite-control resource predicate
+  (`ControlTime.WithinControlProfile`) for parameterized collision finders.
 
 ## Main results
 
@@ -65,6 +69,8 @@ for keyed collision resistance (`CslibFrontier/Crypto/Computational/CollisionRes
   `Cslib.Crypto.not_succWithin_collisionGame_of_constPair`: explicit uniform PPT structural attack
   achieving exact success probability `1` whenever two valid distinct inputs collide across all
   keys of a given length.
+* `Cslib.Crypto.collisionResistantForOn_of_controlWithin`: asymptotic `CollisionResistantForOn`
+  recovery from negligible finite-control `WithinCollisionControl` bounds.
 
 ## References
 
@@ -303,16 +309,12 @@ theorem succProbability_collisionGame_constPairCollisionFinder_eq_one
     (hcol : ∀ k : List Bool, k.length = n → H k m₁ = H k m₂) :
     Game.succProbability
       (ProbComp.eval (collisionGame H valid (constPairCollisionFinder m₁ m₂) n)) = 1 := by
-  have h1 : (1 : ℝ≥0∞) ≤ ProbComp.eval
-      (collisionGame H valid (constPairCollisionFinder m₁ m₂) n) true := by
-    simp only [collisionGame, constPairCollisionFinder, ProbComp.eval_bind, ProbComp.eval_pure,
-      BitString.eval_sampleList]
-    refine PMF.le_bind_apply_on_support _ fun k hk => ?_
-    have hc : isCollision H valid n k m₁ m₂ = true := by
-      rw [isCollision_eq_true_iff]
-      exact ⟨hv₁, hv₂, hne, hcol k (BitString.length_of_mem_support_uniformList hk)⟩
-    simp [hc]
-  rw [Game.succProbability, le_antisymm (PMF.coe_le_one _ _) h1, ENNReal.toNNReal_one]
+  simp only [collisionGame, constPairCollisionFinder, ProbComp.eval_bind, ProbComp.eval_pure,
+    BitString.eval_sampleList]
+  refine Game.succProbability_bind_eq_of_support _ fun k hk =>
+    Game.succProbability_eq_one_iff.mpr ?_
+  simp only [PMF.pure_bind, isCollision_eq_true_iff.mpr
+    ⟨hv₁, hv₂, hne, hcol k (BitString.length_of_mem_support_uniformList hk)⟩]
 
 /-- Concrete structural impossibility: no `Game.SuccWithin` bound `ε n r < 1` can hold for any
 resource class admitting `constPairCollisionFinder m₁ m₂` when `(m₁, m₂)` is a valid collision
@@ -332,5 +334,28 @@ theorem not_succWithin_collisionGame_of_constPair {Resource : Type*}
   exact (not_le_of_gt hlt1) hle
 
 end StructuralAttacks
+
+/-! ### Finite-control concrete collision resistance and asymptotic recovery -/
+
+/-- A collision finder for parameter type `Param` runs within finite-control profile `B`
+(`B.tapes`, `B.states`, `B.profile`) on encoded inputs `encProd encUnary encParam (n, param)`. -/
+abbrev WithinCollisionControl {Param : Type} (encParam : Param ↪ List Bool) (n : ℕ)
+    (B : ControlTime.ControlProfile) (finder : CollisionFinderFor Param) : Prop :=
+  ControlTime.WithinControlProfile (encProd encUnary encParam) (encProd encBits encBits) n B
+    fun p => finder p.1 p.2
+
+/-- Recover `CollisionResistantForOn` from finite-control `WithinCollisionControl` bounds whose
+error surface is negligible for every polynomially bounded step profile (`#11120`). -/
+theorem collisionResistantForOn_of_controlWithin {Param : Type} {Digest : Param → Type}
+    [∀ d, DecidableEq (Digest d)] {encParam : Param ↪ List Bool} {setup : ℕ → PMF Param}
+    {H : (d : Param) → List Bool → Digest d} {valid : ℕ → Param → List Bool → Bool}
+    {ε : ℕ → ControlTime.ControlProfile → ℝ≥0}
+    (hCR : Game.SuccWithin (collisionGameFor setup H valid) (WithinCollisionControl encParam) ε)
+    (hneg : ∀ b : ControlTime.ControlProfile,
+      PolynomiallyBounded b.profile → Negligible fun n => ε n b) :
+    CollisionResistantForOn encParam setup H valid := by
+  refine CollisionResistantForOn.of_negligible fun finder hF => ?_
+  obtain ⟨b, hb, hw⟩ := ControlTime.exists_withinControlProfile_of_isPPTOn hF
+  exact negligible_of_le (hneg b hb) fun n => hCR n b finder (hw n)
 
 end Cslib.Crypto

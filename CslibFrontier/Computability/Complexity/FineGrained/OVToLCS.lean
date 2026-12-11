@@ -71,6 +71,9 @@ conditional `OVH` lower bounds.
   `editDist_indel_add_two_mul`.
 * `Cslib.Complexity.ovToLCS_fst_length_le`, `Cslib.Complexity.ovToLCS_snd_length_le`: explicit
   linear output-length bounds in `(|p.1| + |p.2|) * (OV.dim p + 1)`.
+* `Cslib.Complexity.ovToLCS_fst_of_nonempty`, `Cslib.Complexity.ovToLCS_snd_of_nonempty`,
+  `Cslib.Complexity.ovToLCS_target_of_nonempty`: explicit closed-form unfoldings of the
+  components of `ovToLCS p` on nonempty instances.
 
 ## References
 
@@ -1311,6 +1314,123 @@ theorem ovToLCS_target_of_nonempty {p : List (List Bool) × List (List Bool)}
   have h14 : 2 * (6 * OV.dim p + 4 + OV.dim p) + 1 = 14 * OV.dim p + 9 := by omega
   have h6 : 6 * OV.dim p + 4 - 1 = 6 * OV.dim p + 3 := by omega
   rw [h14, h6]
+
+private theorem vecBits_eq_append_replicate {d : ℕ} {u : List Bool} (hu : u.length ≤ d) :
+    vecBits d u = u ++ List.replicate (d - u.length) false := by
+  refine List.ext_getElem (by simp [vecBits]; omega) fun i hi _ => ?_
+  simp only [vecBits, List.getElem_ofFn, List.getD]
+  by_cases hiu : i < u.length
+  · rw [List.getElem?_eq_getElem hiu, Option.getD_some, List.getElem_append_left hiu]
+  · rw [List.getElem?_eq_none (by omega), Option.getD_none, List.getElem_append_right (by omega),
+      List.getElem_replicate]
+
+private theorem vgCore_eq_flatMap (cg : Bool → List (Fin 6)) (bs : List Bool) :
+    vgCore cg bs = bs.flatMap (fun b => List.replicate 4 2 ++ cg b) ++ List.replicate 4 2 := by
+  induction bs with
+  | nil => simp [vgCore]
+  | cons b bs ih => simp [vgCore, ih, List.append_assoc]
+
+private theorem xMid_cons_eq (M K : ℕ) (A : List (Fin 6)) (As : List (List (Fin 6))) :
+    xMid M K (A :: As) =
+      (List.replicate K 5 ++ A) ++
+        As.flatMap (fun A' => List.replicate M 4 ++ (List.replicate K 5 ++ A')) := by
+  induction As generalizing A with
+  | nil => simp [xMid]
+  | cons A' As ih =>
+    rw [xMid, ih A', List.flatMap_cons]
+    simp only [List.append_assoc]
+
+private theorem yBlocks_eq_flatMap (M K : ℕ) (Bs : List (List (Fin 6))) :
+    yBlocks M K Bs =
+      Bs.flatMap (fun B => List.replicate M 4 ++ List.replicate K 5 ++ B) ++
+        List.replicate M 4 := by
+  induction Bs with
+  | nil => simp [yBlocks]
+  | cons B Bs ih => simp [yBlocks, ih, List.append_assoc]
+
+private theorem flatMap_replicate_eq_flatten {α β : Type*} (k : ℕ) (a : α) (f : α → List β) :
+    (List.replicate k a).flatMap f = (List.replicate k (f a)).flatten := by
+  rw [List.flatMap_def, List.map_replicate]
+
+/-- Explicit closed-form unfolding of `(ovToLCS p).fst` on nonempty instances. -/
+theorem ovToLCS_fst_of_nonempty {p : List (List Bool) × List (List Bool)}
+    (hp₁ : p.1 ≠ []) (hp₂ : p.2 ≠ []) :
+    (ovToLCS p).fst =
+      List.replicate ((p.1.length + p.2.length - 1) * (14 * OV.dim p + 9)) (4 : Fin 6) ++
+        (match p.1 with
+         | [] => ([] : List (Fin 6))
+         | u :: us =>
+           (List.replicate (14 * OV.dim p + 9) (5 : Fin 6) ++
+             List.replicate (6 * OV.dim p + 3) 3 ++
+             u.flatMap (fun a => List.replicate 4 2 ++ if a then [1, 1, 1] else [0, 1, 0]) ++
+             (List.replicate (OV.dim p - u.length)
+               (List.replicate 4 2 ++ [0, 1, 0])).flatten ++
+             List.replicate 4 2) ++
+           us.flatMap (fun u =>
+             List.replicate (14 * OV.dim p + 9) (4 : Fin 6) ++
+             (List.replicate (14 * OV.dim p + 9) 5 ++
+               List.replicate (6 * OV.dim p + 3) 3 ++
+               u.flatMap (fun a => List.replicate 4 2 ++ if a then [1, 1, 1] else [0, 1, 0]) ++
+               (List.replicate (OV.dim p - u.length)
+                 (List.replicate 4 2 ++ [0, 1, 0])).flatten ++
+               List.replicate 4 2))) ++
+      List.replicate ((p.1.length + p.2.length - 1) * (14 * OV.dim p + 9)) 4 := by
+  have hemp : ¬(p.1.length = 0 ∨ p.2.length = 0) := by simp [hp₁, hp₂]
+  have h14 : lockLen (OV.dim p) = 14 * OV.dim p + 9 := by simp only [lockLen, vecTarget]; omega
+  have h6 : vecTarget (OV.dim p) - 1 = 6 * OV.dim p + 3 := by simp only [vecTarget]; omega
+  have hcgA (a : Bool) : cgA a = if a then [1, 1, 1] else [0, 1, 0] := by cases a <;> rfl
+  have hnvgA (w : List Bool) (hw : w.length ≤ OV.dim p) :
+      List.replicate (14 * OV.dim p + 9) (5 : Fin 6) ++ nvgA (OV.dim p) w =
+        List.replicate (14 * OV.dim p + 9) 5 ++
+          List.replicate (6 * OV.dim p + 3) 3 ++
+          w.flatMap (fun a => List.replicate 4 2 ++ if a then [1, 1, 1] else [0, 1, 0]) ++
+          (List.replicate (OV.dim p - w.length) (List.replicate 4 2 ++ [0, 1, 0])).flatten ++
+          List.replicate 4 2 := by
+    simp only [nvgA, h6, ovVecGadgetA, vecBits_eq_append_replicate hw, vgCore_eq_flatMap,
+      List.flatMap_append, flatMap_replicate_eq_flatten, hcgA, Bool.false_eq_true, ↓reduceIte,
+      List.append_assoc]
+  simp only [ovToLCS, hemp, ↓reduceIte, pairSelectLCS, List.length_map, h14]
+  congr 1; congr 1
+  cases h1 : p.1 with
+  | nil => exact absurd h1 hp₁
+  | cons u us =>
+    rw [List.map_cons, xMid_cons_eq, hnvgA u (Turing.MultiTapeTM.le_listMax
+      (List.mem_append_left p.2 (h1 ▸ List.mem_cons_self ..))), List.flatMap_map]
+    congr 1
+    refine List.flatMap_congr fun w hw => ?_
+    rw [hnvgA w (Turing.MultiTapeTM.le_listMax
+      (List.mem_append_left p.2 (h1 ▸ List.mem_cons_of_mem u hw)))]
+
+/-- Explicit closed-form unfolding of `(ovToLCS p).snd` on nonempty instances. -/
+theorem ovToLCS_snd_of_nonempty {p : List (List Bool) × List (List Bool)}
+    (hp₁ : p.1 ≠ []) (hp₂ : p.2 ≠ []) :
+    (ovToLCS p).snd =
+      (List.replicate (p.1.length - 1)
+        (List.replicate (14 * OV.dim p + 9) (4 : Fin 6) ++ List.replicate (14 * OV.dim p + 9) 5 ++
+          List.replicate (6 * OV.dim p + 3) 3)).flatten ++
+      p.2.flatMap (fun v =>
+        List.replicate (14 * OV.dim p + 9) (4 : Fin 6) ++
+          List.replicate (14 * OV.dim p + 9) 5 ++
+          v.flatMap (fun b => List.replicate 4 2 ++ if b then [0, 0, 0] else [1, 0, 1]) ++
+          (List.replicate (OV.dim p - v.length) (List.replicate 4 2 ++ [1, 0, 1])).flatten ++
+          List.replicate 4 2 ++ List.replicate (6 * OV.dim p + 3) 3) ++
+      (List.replicate (p.1.length - 1)
+        (List.replicate (14 * OV.dim p + 9) (4 : Fin 6) ++ List.replicate (14 * OV.dim p + 9) 5 ++
+          List.replicate (6 * OV.dim p + 3) 3)).flatten ++
+      List.replicate (14 * OV.dim p + 9) 4 := by
+  have hemp : ¬(p.1.length = 0 ∨ p.2.length = 0) := by simp [hp₁, hp₂]
+  have h14 : lockLen (OV.dim p) = 14 * OV.dim p + 9 := by simp only [lockLen, vecTarget]; omega
+  have h6 : vecTarget (OV.dim p) - 1 = 6 * OV.dim p + 3 := by simp only [vecTarget]; omega
+  have hcgB (b : Bool) : cgB b = if b then [0, 0, 0] else [1, 0, 1] := by cases b <;> rfl
+  simp only [ovToLCS, hemp, ↓reduceIte, pairSelectLCS, List.length_map, h14, yBlocks_eq_flatMap,
+    paddedBs, List.flatMap_append, flatMap_replicate_eq_flatten, dummyB, h6, List.flatMap_map]
+  congr 1; congr 1; congr 1
+  refine List.flatMap_congr fun v hv => ?_
+  have hvle : v.length ≤ OV.dim p :=
+    Turing.MultiTapeTM.le_listMax (List.mem_append_right p.1 hv)
+  simp only [nvgB, h6, ovVecGadgetB, vecBits_eq_append_replicate hvle, vgCore_eq_flatMap,
+    List.flatMap_append, flatMap_replicate_eq_flatten, hcgB, Bool.false_eq_true, ↓reduceIte,
+    List.append_assoc]
 
 private theorem pairSelectLCS_ov_iff {A B : List (List Bool)} {d : ℕ}
     (hA_ne : A ≠ []) (hB_ne : B ≠ []) :

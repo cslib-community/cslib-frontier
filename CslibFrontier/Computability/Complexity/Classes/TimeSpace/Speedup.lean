@@ -28,6 +28,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # The time–space speedup for a machine on a virtual input
@@ -255,11 +256,10 @@ theorem computableInO_decide_one_eq_output {π X : Type} (eP : π ↪ List Bool)
   have h1 : (encList encUnary [1]).length ≤ 4 := by decide
   have h2 (x : π × (X × List ℕ)) : (encList encUnary x.2.2).length ≤
       (encProd eP (encProd eX (encList encUnary)) x).length := by
-    simp only [length_encProd]; omega
+    enc_len
   refine h.mono 64 (fun x => ?_) (fun x => ?_)
   · nlinarith [h2 x]
-  · have hx := h2 x
-    enc_len at hx ⊢
+  · enc_len
 
 /-- The run with a symbol oracle is computable within bounds `R` and `B` that are at most any
 bound on the time of a step and on the length of a configuration along the run. -/
@@ -372,9 +372,7 @@ theorem mem_SigmaTwoTIME_of_virtualRun {π : Type} [Inhabited π] {eP : π ↪ L
     have hcfg : ∀ j, (encProd eCfg (encList encUnary)
         ((lookStep d look (P a))^[j] (init d, []))).length ≤ K * W := fun j => by
       have := (hcost j).2
-      rw [length_encProd] at this
-      dsimp only at this
-      omega
+      enc_len at this ⊢
     set b := Nat.sqrt (T a) + 1 with hb
     have hob : ofBits b.bits = b := Nat.foldr_bit_bits b
     have hiter : ∀ i, (fun s => lookRun d look (P a, (s, b.bits)))^[i] (init d, []) =
@@ -474,22 +472,12 @@ theorem sq_le_eight_mul_of_le_mul_size_succ {a D n : ℕ}
 /-- Binary length of `A * (n + 1) ^ d + A` is linear in `n.size + 1`. -/
 theorem size_mul_pow_add_le (A d n : ℕ) :
     (A * (n + 1) ^ d + A).size + 1 ≤ (2 * A + d + 2) * (n.size + 1) := by
-  have h1 : (n + 1).size ≤ n.size + 1 :=
-    Nat.size_le.mpr (by rw [pow_succ]; have := Nat.lt_size_self n; omega)
-  have h2 : ((n + 1) ^ d).size ≤ d * (n + 1).size + 1 := by
-    rcases Nat.eq_zero_or_pos d with rfl | hd
-    · simp
-    · exact (Nat.size_le.mpr (by
-        rw [pow_mul']; exact Nat.pow_lt_pow_left (Nat.lt_size_self _) hd.ne')).trans
-        (Nat.le_succ _)
+  have h1 : (n + 1).size ≤ n.size + 1 := by nat_log
+  have h2 : ((n + 1) ^ d).size ≤ d * (n + 1).size + 1 := by nat_log
   have h3 : (A * (n + 1) ^ d + A).size ≤ ((n + 1) ^ d).size + A + A := by
-    have ha : A * (n + 1) ^ d + 1 ≤ 2 ^ ((n + 1) ^ d).size * 2 ^ A := by
-      rw [mul_comm (2 ^ _)]
-      exact Nat.mul_lt_mul'' Nat.lt_two_pow_self (Nat.lt_size_self _)
-    have hb := Nat.mul_le_mul ha (show A + 1 ≤ 2 ^ A from Nat.lt_two_pow_self)
-    have hc : (A * (n + 1) ^ d + 1) * (A + 1) =
-        A * (n + 1) ^ d * A + A * (n + 1) ^ d + A + 1 := by ring
-    rw [Nat.size_le, pow_add, pow_add]; omega
+    rcases Nat.eq_zero_or_pos A with rfl | hA
+    · simp
+    · nat_log
   have hd1 := Nat.mul_le_mul_left d h1
   have hA1 := Nat.le_mul_of_pos_right (2 * A + 2) (by omega : 0 < n.size + 1)
   have hr : (2 * A + d + 2) * (n.size + 1) = d * (n.size + 1) + (2 * A + 2) * (n.size + 1) := by
@@ -624,23 +612,17 @@ private theorem mem_TISP_of_virtualRun {π : Type} [Inhabited π] {eP : π ↪ L
     have hstate (j : ℕ) : (encProd eCfg (encList encUnary)
         ((lookStep d look (P a))^[j] (init d, []))).length ≤ K * W := by
       have := (hcost j).2
-      rw [length_encProd] at this
-      dsimp only at this
-      omega
+      enc_len at this ⊢
     obtain ⟨hR, hB⟩ := hRB (P a, ((init d, []), w a)) (K * W) hcost
     have hI : (encProd eP (encProd (encProd eCfg (encList encUnary)) encBits)
         (P a, ((init d, []), w a))).length ≤ 2 * p + 2 + 2 * (K * W) + z := by
       have : (encProd eCfg (encList encUnary) (init d, [])).length ≤ K * W := hstate 0
-      rw [length_encProd, length_encProd, encBits_apply]
-      dsimp only
-      omega
+      enc_len at this ⊢
     have hO : (encProd eP (encProd eCfg (encList encUnary))
         (P a, lookRun d look (P a, ((init d, []), w a)))).length ≤ 2 * p + 1 + K * W := by
       have : (encProd eCfg (encList encUnary)
           (lookRun d look (P a, ((init d, []), w a)))).length ≤ K * W := hstate (ofBits (w a))
-      rw [length_encProd]
-      dsimp only
-      omega
+      enc_len at this ⊢
     have hW1 : 1 ≤ ((ι a).length.size + 1) ^ 2 := Nat.one_le_pow _ _ (Nat.succ_pos _)
   · set V := n + p + S a + L a + ((ι a).length.size + 1) ^ 2 + (z + 1) ^ 2 with hV
     have hz1 : z + 1 ≤ (z + 1) ^ 2 := Nat.le_self_pow two_ne_zero _
@@ -761,10 +743,8 @@ theorem mem_TISP_succ_pow_of_virtualRun : ∃ c : ℕ, ∀ {k : ℕ} {State : Ty
     set n := x.length with hn
     have h1 := ofBits_replicate_true (u * (n + 1).size + s₁)
     have h2 := (polynomialPaddingPower_bounds u n).1
-    have h3 : Kt + 1 ≤ 2 ^ s₁ := Nat.lt_size_self Kt
-    have h4 : (n + 1) ^ u * (Kt + 1) ≤ 2 ^ (u * (n + 1).size + s₁) := by
-      rw [pow_add]
-      exact Nat.mul_le_mul h2 h3
+    have : Kt + 1 ≤ 2 ^ s₁ := Nat.lt_size_self Kt
+    have h4 : (n + 1) ^ u * (Kt + 1) ≤ 2 ^ (u * (n + 1).size + s₁) := by nat_log
     have h5 : 1 ≤ (n + 1) ^ u := Nat.pow_pos (Nat.succ_pos _)
     have := hT x
     nlinarith

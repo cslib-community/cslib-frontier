@@ -9,8 +9,10 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.HopcroftKarp.Internal
 import CslibFrontier.Algorithms.WordRAM.HopcroftKarp.DFSStep
+import CslibFrontier.Computability.WordRAM.LoopPrefix
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Algebra.BigOperators.Fin
 
 /-!
@@ -67,9 +69,8 @@ private def DfsLevelPost (w bOff k f d : ℕ) (inst : SparseInstance)
         z.mem a = x.mem a)
   | none =>
     ∃ y,
-      (∀ z T_after, ExecWithin w dfsLoop y z T_after →
-        ExecWithin w dfsLoop x z
-          (38 * vs.length + 14 + (dfsPot inst mate vis - dfsPot inst mate res.1) + T_after)) ∧
+      LoopPrefix w (.eq active one) dfsStepBody x y
+        (38 * vs.length + 14 + (dfsPot inst mate vis - dfsPot inst mate res.1)) ∧
       (∀ i : Fin 34, i.val < 25 → y.regs i = x.regs i) ∧
       y.regs augLen = augPairs.length ∧
       (if d = 0 then y.regs active = 0 else y.regs active = 1 ∧ y.regs rd = d - 1) ∧
@@ -90,8 +91,7 @@ private theorem exec_dfsLevel_nil {w bOff k f d : ℕ} {inst : SparseInstance}
   obtain ⟨y, he_pop, hr_y, hal_y, hact_y, hmem_y⟩ :=
     exec_dfsStep_pop hd_le hk_le (by simpa using hsplit) hfr hfit
   dsimp only [DfsLevelPost, hkDfsLevel]
-  exact ⟨y, fun z T_after he_after =>
-    (ExecWithin.loop_iter hc_loop he_pop he_after).mono (by omega),
+  exact ⟨y, (LoopPrefix.single hc_loop he_pop).mono (by omega),
     hr_y, hal_y, hact_y, hmem_y ▸ hfr.hvisM, fun a _ => congrFun hmem_y a⟩
 
 private theorem exec_dfsLevel_skip {w bOff k f d : ℕ} {inst : SparseInstance}
@@ -132,9 +132,7 @@ private theorem exec_dfsLevel_skip {w bOff k f d : ℕ} {inst : SparseInstance}
   | none =>
     rw [hr2] at hrec
     obtain ⟨y, htrans, hr_y, hal_y, hact_y, hvis_y, hf_y⟩ := hrec
-    exact ⟨y, fun z T_after he_after =>
-      (ExecWithin.loop_iter hc_loop he_skip (htrans z T_after he_after)).mono
-        (by simp only [List.length_cons]; omega),
+    exact ⟨y, .cons hc_loop he_skip htrans (by simp only [List.length_cons]; omega),
       fun i hi => (hr_y i hi).trans (hr₁ i hi), hal_y, hact_y, hvis_y,
       fun a ha => (hf_y a ha).trans (hf_sub₁ a ha)⟩
 
@@ -296,15 +294,13 @@ private theorem exec_dfsLevel {w bOff k : ℕ} {inst : SparseInstance}
             | some q =>
               rw [hr2] at hrem
               obtain ⟨z, he_rem, hal_z, hvis_z, haug_z, hf_z⟩ := hrem
-              exact ⟨z, (ExecWithin.loop_iter hc_loop he_push (htrans_c z _ he_rem)).mono
+              exact ⟨z, (ExecWithin.loop_iter hc_loop he_push (htrans_c.thenExec he_rem)).mono
                 (by simp only [List.length_cons]; omega),
                 hal_z, hvis_z, haug_z, fun a ha => (hf_z a ha).trans (hc_far (by omega))⟩
             | none =>
               rw [hr2] at hrem
               obtain ⟨y_end, htrans_rem, hr_end, hal_end, hact_end, hvis_end, hf_end⟩ := hrem
-              exact ⟨y_end, fun z T_after he_after =>
-                (ExecWithin.loop_iter hc_loop he_push
-                  (htrans_c z _ (htrans_rem z T_after he_after))).mono
+              exact ⟨y_end, .cons hc_loop he_push (htrans_c.trans htrans_rem)
                   (by simp only [List.length_cons]; omega),
                 fun i hi => (hr_end i hi).trans ((hr_c i hi).trans (hr_p i hi)),
                 hal_end, hact_end, hvis_end, fun a ha => (hf_end a ha).trans (hc_d ha)⟩
@@ -381,7 +377,7 @@ private theorem exec_dfsRoot {w bOff k : ℕ} {inst : SparseInstance}
       rw [Cond.holds_eq, hact, (hr one (by decide)).trans hfr.hb.hone]
       simp
     simp only [Option.getD_none, List.append_nil, List.length_nil]
-    exact ⟨y, (htrans y 2 (ExecWithin.loop_exit hc)).mono (by omega), hpot, hal, hcov, hvis,
+    exact ⟨y, (htrans.finish hc).mono (by omega), hpot, hal, hcov, hvis,
       hfr.haugM.of_outside hcov.length_le fun a ha =>
         hf a (by simp only [DfsSubtreeOutside]; omega),
       fun a ha => hf a (by simp only [DfsSubtreeOutside]; omega)⟩
@@ -450,19 +446,17 @@ private theorem exec_dfsRootsLoop {w bOff k : ℕ} {inst : SparseInstance}
       · rcases hres : hkDfs inst.graph inst.adj mate dist k 0 u vis [] with ⟨vis₁, q⟩
         refine ⟨vis₁, augPairs ++ q.getD [], (q.map (· ++ pureAcc)).getD pureAcc,
           WP.exists_execWithin ?_⟩
-        wram_exec [dfsRootBody, dfsRootSetup, hb.hbDist, hqh, hdM u, hdu0, encodeDist, hb.hone,
+        wram_exec * [dfsRootBody, dfsRootSetup, hb.hbDist, hqh, hdM u, hdu0, encodeDist, hb.hone,
           hb.hbStackU, hb.hbOff, hb.hbStackPos, hcsr.hoff u.isLt.le]
         wram_call (exec_dfsRoot (bOff := bOff) hk_le augPairs u vis vis₁ q hres ..)
           framed with v m ⟨hpot, hal', hcov', hvis', haug', hf'⟩
-        · wram_exec [hqh, hb.hone]
+        · wram_exec * [hqh, hb.hone]
           wram_simp [hqh, hb.hone]
           refine ⟨by simp only [List.length_append, Nat.add_sub_cancel_left]; omega, hpot,
             by simp, hal', hcov', by cases q <;> simp [hfin_eq, Finset.union_comm],
-            hvis', haug', fun a ha => ?_, ?_⟩
-          · rw [hf' a ha]
-            wram_simp
-          · simp only [hkDfsRoots, hdu0, ↓reduceIte]
-            rw [hkDfs_acc, hres]
+            hvis', haug', fun a ha => (hf' a ha).trans (by wram_simp), ?_⟩
+          simp only [hkDfsRoots, hdu0, ↓reduceIte]
+          rw [hkDfs_acc, hres]
         · exact { hplen := rfl
                   hcovers := by simpa using hcovers
                   hb := hb.of_eq fun i hi => by wram_simp
@@ -481,7 +475,7 @@ private theorem exec_dfsRootsLoop {w bOff k : ℕ} {inst : SparseInstance}
       · have hne : encodeDist (vget dist u) ≠ 1 := fun h =>
           hdu0 (by revert h; cases vget dist u <;> simp [encodeDist])
         refine ⟨vis, augPairs, pureAcc, WP.exists_execWithin ?_⟩
-        wram_exec [dfsRootBody, hb.hbDist, hqh, hdM u, hne, hb.hone, hb.hzero]
+        wram_exec * [dfsRootBody, hb.hbDist, hqh, hdM u, hne, hb.hone, hb.hzero]
         wram_simp [hal]
         exact ⟨le_rfl, le_rfl, hcovers, hfin_eq, hvisM, haugM,
           fun _ _ => trivial, by simp [hkDfsRoots, hdu0]⟩
@@ -511,8 +505,7 @@ private theorem exec_applyAugCode {w bOff : ℕ} {inst : SparseInstance}
       MateMem inst bOff (hkApplyEdges mate augPairs) y.mem ∧
       (∀ a, ¬(bOff + inst.m + 1 + inst.numEdges ≤ a ∧
           a < bOff + inst.m + 1 + inst.numEdges + inst.r) → y.mem a = x.mem a) := by
-  refine WP.exists_execWithin ?_
-  wram_exec [applyAugCode]
+  wram_exec * [applyAugCode]
   wram_fold (fun rest y => y.regs idx + rest.length = augPairs.length ∧
       MateMem inst bOff (hkApplyEdges mate (augPairs.take (y.regs idx))) y.mem ∧
       ∀ a, ¬(bOff + inst.m + 1 + inst.numEdges ≤ a ∧
@@ -525,7 +518,7 @@ private theorem exec_applyAugCode {w bOff : ℕ} {inst : SparseInstance}
     have hlt : v idx < augPairs.length := by omega
     have hv_lt := (augPairs[v idx]'hlt).2.isLt
     refine ⟨by rw [hal]; omega, ?_⟩
-    wram_exec [applyAugBody, hb.hbAugU, hb.hbAugV, hb.hbColMate, hb.hone,
+    wram_exec * [applyAugBody, hb.hbAugU, hb.hbAugV, hb.hbColMate, hb.hone,
       (hf_y _ (by omega)).trans (haugM (v idx) hlt).1,
       (hf_y _ (by omega)).trans (haugM (v idx) hlt).2]
     wram_simp
@@ -534,8 +527,8 @@ private theorem exec_applyAugCode {w bOff : ℕ} {inst : SparseInstance}
     simp only [hkApplyEdges, List.foldl_append, List.foldl_cons, List.foldl_nil]
     rcases eq_or_ne v₀ (augPairs[v idx]'hlt).2 with rfl | hne
     · simp [encodeOptFin]
-    · rw [Function.update_of_ne (by have := Fin.val_ne_of_ne hne; omega),
-        vget_vset_ne _ _ hne.symm]
+    · update_simp
+      rw [vget_vset_ne _ _ hne.symm]
       exact hmate_y v₀
   case post =>
     rintro v m ⟨hk, hmate', hf'⟩
@@ -558,11 +551,11 @@ theorem exec_dfsPhaseCode {w bOff k : ℕ} {inst : SparseInstance}
       (∀ a, ¬(bOff + inst.m + 1 + inst.numEdges ≤ a ∧
           a < bOff + inst.m + 1 + inst.numEdges + 4 * inst.r + 6 * inst.m + 6) →
         y.mem a = x.mem a) := by
-  obtain ⟨y₁, he₁, hr₁, hzero₁, hkeep₁⟩ := exec_clearAt bVisReg rr (by decide) (by decide) x
-    hb.hzero hb.hone hb.hbVis hb.hrr (hfit.of_le (by omega))
+  obtain ⟨y₁, he₁, hr₁, hzero₁, hkeep₁⟩ := exec_clearAt (w := w) bVisReg rr (by decide)
+    (by decide) x hb.hzero hb.hone hb.hbVis hb.hrr (by fits)
   have he₂ : ExecWithin w (.seq (ram[ augLen ← #0 ]) (ram[ qHead ← #0 ]) : Code .standard 34)
       y₁ ((y₁.set augLen 0).set qHead 0) 2 := by
-    wram_exec
+    wram_exec *
   have hb₂ : BaseRegs inst bOff ((y₁.set augLen 0).set qHead 0) :=
     hb.of_eq fun i hi => by wram_simp [hr₁ i (by omega)]
   have hcov₀ : VisCovers (Vector.replicate inst.r false) ([] : List (Fin inst.m × Fin inst.r)) :=

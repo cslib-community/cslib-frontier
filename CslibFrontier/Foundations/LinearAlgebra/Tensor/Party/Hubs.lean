@@ -37,7 +37,7 @@ namespace Cslib.PartyTensor
 
 open Finset
 
-variable {K : Type} [CommSemiring K] {I : Type} [Fintype I] [DecidableEq I]
+variable {K : Type*} [CommSemiring K] {I : Type} [Fintype I] [DecidableEq I]
 
 /-- **Paper: Lemma A.3 (lem:hubs).** Let `I = I₁ ⊔ I₂`, and let a tensor `t` on `I` with index sizes
 `n_p` be a sum of `r` products of a tensor on `I₁` and one on `I₂`. For two further parties

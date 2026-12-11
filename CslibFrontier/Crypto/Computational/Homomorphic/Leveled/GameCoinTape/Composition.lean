@@ -28,12 +28,33 @@ open Turing.MultiTapeTM
 /-- Framed game metadata followed by the complete raw game tape. -/
 abbrev encModLeveledReplay := encProd encModLeveledGameParameters encBits
 
-/-- Framed game metadata and target public key followed by the choice tape. -/
-abbrev encModLeveledChoiceReplay := encProd encModLeveledGameParameters (encProd encBits encBits)
+/-- External choice arguments, including the raw common payload. -/
+structure ModLeveledGameParameters.ChoiceInput where
+  /-- Prepared modular leveled game parameters. -/
+  parameters : ModLeveledGameParameters
+  /-- Public key of the target from the outer base game. -/
+  targetKey : List Bool
+  /-- Raw choice tape selected from the complete game input. -/
+  tape : List Bool
 
-/-- Framed metadata, tagged state and challenge followed by the raw guessing tape. -/
-abbrev encModLeveledGuessReplay :=
-  encProd encModLeveledGameParameters (encProd encBits (encProd encBits encBits))
+/-- Right-nested encoding of framed game metadata, target public key, and raw choice tape. -/
+enc_structure encModLeveledChoiceReplay : ModLeveledGameParameters.ChoiceInput where
+  parameters : encModLeveledGameParameters, targetKey : encBits, tape : encBits
+
+/-- Raw input of the original tagged guessing stage. -/
+structure ModLeveledGuessInput where
+  /-- Prepared modular leveled game parameters. -/
+  parameters : ModLeveledGameParameters
+  /-- Tagged saved state returned by the choice stage. -/
+  state : List Bool
+  /-- Challenge ciphertext supplied to the guessing stage. -/
+  challenge : List Bool
+  /-- Raw guessing tape suffix. -/
+  tape : List Bool
+
+/-- Right-nested encoding of framed metadata, tagged state, challenge, and raw guessing tape. -/
+enc_structure encModLeveledGuessReplay : ModLeveledGuessInput where
+  parameters : encModLeveledGameParameters, state : encBits, challenge : encBits, tape : encBits
 
 /-- Replay the padded choice using the original zero-link payload and modular selector. -/
 @[expose] def ModLeveledGameParameters.choose
@@ -94,21 +115,24 @@ theorem ModLeveledGameParameters.computableInO_replay
     {evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool}
     {evalGu : (ℕ × List Bool × List Bool) → List Bool → Bool}
     {TK SK : ℕ × List Bool → ℕ} {TE SE : (ℕ × List Bool × Bool) × List Bool → ℕ}
-    {TC SC : ModLeveledGameParameters × List Bool × List Bool → ℕ}
-    {TG SG : ModLeveledGameParameters × List Bool × List Bool × List Bool → ℕ}
+    {TC SC : ModLeveledGameParameters.ChoiceInput → ℕ}
+    {TG SG : ModLeveledGuessInput → ℕ}
     (hk : ComputableInO (fun p => evalK p.1 p.2) (encProd encUnary encBits)
       (encProd encBits encBits) TK SK)
     (he : ComputableInO (fun p => evalE p.1 p.2) (encProd (encKeyedInput encBool) encBits)
       encBits TE SE)
-    (hc : ComputableInO (fun p => p.1.choose evalK evalE evalCh p.2.1 p.2.2)
+    (hc : ComputableInO (fun x : ModLeveledGameParameters.ChoiceInput =>
+        x.parameters.choose evalK evalE evalCh x.targetKey x.tape)
       encModLeveledChoiceReplay (Encryption.encChoiceOut encBool) TC SC)
-    (hg : ComputableInO (fun p => p.1.guess evalCh evalE evalGu p.2.1 p.2.2.1 p.2.2.2)
+    (hg : ComputableInO (fun x : ModLeveledGuessInput =>
+        x.parameters.guess evalCh evalE evalGu x.state x.challenge x.tape)
       encModLeveledGuessReplay encBool TG SG) (world : Bool) :
     let keyArg := fun p : ModLeveledGameParameters × List Bool =>
       (p.1.primitive.n, p.2.take p.1.primitive.keyCoins)
     let target := fun p => evalK (keyArg p).1 (keyArg p).2
     let rem := fun p : ModLeveledGameParameters × List Bool => p.2.drop p.1.primitive.keyCoins
-    let choiceArg := fun p => (p.1, (target p).1, (rem p).take p.1.choiceBudget)
+    let choiceArg : ModLeveledGameParameters × List Bool → ModLeveledGameParameters.ChoiceInput :=
+      fun p => ⟨p.1, (target p).1, (rem p).take p.1.choiceBudget⟩
     let chosen := fun p => p.1.choose evalK evalE evalCh (target p).1
       ((rem p).take p.1.choiceBudget)
     let rest := fun p => (rem p).drop p.1.choiceBudget
@@ -116,7 +140,8 @@ theorem ModLeveledGameParameters.computableInO_replay
       if world then Encryption.ChoiceOut.msg₁ (chosen p) else Encryption.ChoiceOut.msg₀ (chosen p)),
       (rest p).take p.1.primitive.encCoins)
     let challenge := fun p => evalE (encArg p).1 (encArg p).2
-    let guessArg := fun p => (p.1, (chosen p).2, challenge p, (rest p).drop p.1.primitive.encCoins)
+    let guessArg : ModLeveledGameParameters × List Bool → ModLeveledGuessInput :=
+      fun p => ⟨p.1, (chosen p).2, challenge p, (rest p).drop p.1.primitive.encCoins⟩
     ComputableInO (fun p => p.1.replay evalK evalE evalCh evalGu world p.2) encModLeveledReplay
       encBool (fun p => (encModLeveledReplay p).length +
         TK (keyArg p) + TC (choiceArg p) + TE (encArg p) + TG (guessArg p))
@@ -133,7 +158,8 @@ theorem ModLeveledGameParameters.computableInO_replay
   have hdrop := ComputableInO.of_linear ComputableInDegree.bitsDrop
   have hkey := hk.comp (hn.prod (htake.comp_linear (ht.prod hqk)))
   have hrem := hdrop.comp_linear (ht.prod hqk)
-  have hchoice := hc.comp (hm.prod (hkey.fst'.prod (htake.comp_linear (hrem.prod hqc))))
+  have hchoice := hc.comp (encModLeveledChoiceReplay_mk_inO hm hkey.fst'
+    (htake.comp_linear (hrem.prod hqc)))
   have hrest := hdrop.comp_linear (hrem.prod hqc)
   have hselect : ComputableInO (fun choice => if world then Encryption.ChoiceOut.msg₁ choice
       else Encryption.ChoiceOut.msg₀ choice) (Encryption.encChoiceOut encBool) encBool
@@ -147,8 +173,8 @@ theorem ModLeveledGameParameters.computableInO_replay
   have hmsg := hselect.comp_linear hchoice
   have hchallenge := he.comp ((hn.prod (hkey.fst'.prod hmsg)).prod
     (htake.comp_linear (hrest.prod hqe)))
-  have hguess := hg.comp (hm.prod (hchoice.snd'.prod
-    (hchallenge.prod (hdrop.comp_linear (hrest.prod hqe)))))
+  have hguess := hg.comp (encModLeveledGuessReplay_mk_inO hm hchoice.snd'
+    hchallenge (hdrop.comp_linear (hrest.prod hqe)))
   exact hguess.mono 32 (fun p => by dsimp only [Function.comp_apply, encModLeveledReplay]; omega)
     (fun p => by dsimp only [Function.comp_apply, encModLeveledReplay]; omega)
 

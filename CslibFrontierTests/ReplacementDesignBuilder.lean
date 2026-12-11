@@ -7,20 +7,23 @@ Authors: Anton Kovsharov
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
-public import CslibFrontier.Computability.PolyTime.LinearAlgebra.ReplacementDesignBuilder
+import CslibFrontier.Init
+import CslibFrontier.Computability.PolyTime.LinearAlgebra.ReplacementDesignBuilder
+import CslibFrontier.Computability.Complexity.FineGrained.ReplacementParams
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import Mathlib.Tactic.NormNum
 
 /-!
-# Concrete tests for polynomial-time replacement design builder (Lemma 4.7)
+# Concrete tests for replacement design builder and parameter schedule (Lemmas 4.7–4.8)
 
 Computational (`rfl` / `decide`), specification-bridge, and `fun_prop` synthesis tests for
-`withNeutralScopesList` and `buildReplacementDesignData` ([OpenAI2026ETH], §4.6, Lemma 4.7).
+`withNeutralScopesList` and `buildReplacementDesignData` ([OpenAI2026ETH], §4.6, Lemma 4.7),
+together with a small-`n` negative control and concrete feasible point for Lemma 4.8.
 -/
 
-@[expose] public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.ReplacementDesignBuilder
 
@@ -123,5 +126,81 @@ example : True := by
     have : ComputableInPolyTime (fun D : ℕ => buildReplacementDesignData 1 D 1 2 0 1 [] [] [])
       encNat encReplacementDesignData := by fun_prop (config := { maxSteps := 32 })
   trivial
+
+/-! ### 5. Replacement parameter schedule: negative control and concrete feasible point -/
+
+section Params
+
+open Cslib.Complexity.SubexponentialSAT Cslib.Complexity.SubexponentialSAT.ReplacementParams
+
+-- At `n = 20` (`λ = 5`, `ν = 3`), `numGroups 20 = 0 < 2`, so `Feasible 1 20 1 1 20` fails.
+example : numGroups 20 = 0 ∧ numNodes 20 = 0 ∧ ¬Feasible 1 20 1 1 20 := by
+  have hcl20 : Nat.clog 2 20 = 5 :=
+    le_antisymm ((Nat.clog_le_iff_le_pow one_lt_two).mpr (by norm_num))
+      (Nat.succ_le_of_lt ((Nat.lt_clog_iff_pow_lt one_lt_two).mpr (by norm_num)))
+  have hcl5 : Nat.clog 2 5 = 3 :=
+    le_antisymm ((Nat.clog_le_iff_le_pow one_lt_two).mpr (by norm_num))
+      (Nat.succ_le_of_lt ((Nat.lt_clog_iff_pow_lt one_lt_two).mpr (by norm_num)))
+  have hsq5 : (5 : ℕ).sqrt = 2 :=
+    le_antisymm (Nat.lt_succ_iff.mp (Nat.sqrt_lt.mpr (by norm_num))) (Nat.le_sqrt.mpr (by norm_num))
+  have hr : numGroups 20 = 0 := by unfold numGroups; rw [hcl20, hcl5, hsq5]; norm_num
+  have hQ : numNodes 20 = 0 := by unfold numNodes; rw [hcl20, hcl5]
+  exact ⟨hr, hQ, fun hf => by have := hf.two_le_numGroups; omega⟩
+
+-- At `n = 2 ^ (2 ^ 50)` and `β = b = w = 1`, `Feasible` holds and `rowCost 1 n < 1 / 3`.
+example : ∃ m n : ℕ, m = 2 ^ 50 ∧ n = 2 ^ m ∧ numGroups n = 13421 ∧
+    numNodes n = 175921860444 ∧ rowBound 1 n = 134217728 ∧
+    Feasible 1 n 1 1 n ∧ rowCost 1 n < 1 / 3 := by
+  obtain ⟨m, hm⟩ : ∃ m : ℕ, m = 2 ^ 50 := ⟨2 ^ 50, rfl⟩
+  obtain ⟨n, hn⟩ : ∃ n : ℕ, n = 2 ^ m := ⟨2 ^ m, rfl⟩
+  have hcl_n : Nat.clog 2 n = 2 ^ 50 := by rw [hn, Nat.clog_pow 2 m one_lt_two, hm]
+  have hcl_cl : Nat.clog 2 (Nat.clog 2 n) = 50 := by
+    rw [hcl_n]; exact Nat.clog_pow 2 50 one_lt_two
+  have hr_eq : numGroups n = 13421 := by
+    unfold numGroups; rw [hcl_cl, hcl_n]
+    have hsq : (2 ^ 50 : ℕ).sqrt = 2 ^ 25 :=
+      le_antisymm (Nat.lt_succ_iff.mp (Nat.sqrt_lt.mpr (by norm_num)))
+        (Nat.le_sqrt.mpr (by norm_num))
+    rw [hsq]; norm_num
+  have hQ_eq : numNodes n = 175921860444 := by unfold numNodes; rw [hcl_cl, hcl_n]; norm_num
+  have hR_eq : rowBound 1 n = 134217728 := by
+    unfold rowBound; rw [hcl_n]
+    have hsq : (2 ^ 50 - 1 : ℕ).sqrt = 2 ^ 25 - 1 :=
+      le_antisymm (Nat.lt_succ_iff.mp (Nat.sqrt_lt.mpr (by norm_num)))
+        (Nat.le_sqrt.mpr (by norm_num))
+    simp only [show (2 ^ 50 : ℕ) ≠ 0 by positivity, ↓reduceIte, hsq]; norm_num
+  have hr : 2 ≤ numGroups n := by rw [hr_eq]; norm_num
+  have hR : 32 ≤ rowBound 1 n := by rw [hR_eq]; norm_num
+  have hRQ : 6 * rowBound 1 n ≤ numNodes n := by rw [hR_eq, hQ_eq]; norm_num
+  have hsub := interval_subset_range (β := 1) hr (by omega) (by omega)
+  have hrc := rowCost_le hr hR hRQ
+  have hrc_lt : rowCost 1 n < 1 / 3 := hrc.trans_lt <| by
+    rw [hcl_cl, hcl_n, show ((2 ^ 50 : ℕ) : ℝ) = ((2 : ℝ) ^ 25) ^ 2 by norm_num,
+      Real.sqrt_sq (by positivity)]; norm_num
+  refine ⟨m, n, hm, hn, hr_eq, hQ_eq, hR_eq, {
+    twenty_le := by
+      rw [hn]; exact (by norm_num : 20 ≤ 2 ^ 5).trans
+        (Nat.pow_le_pow_right two_pos (by rw [hm]; norm_num))
+    two_le_numGroups := hr
+    thirtyTwo_le_rowBound := hR
+    six_mul_rowBound_le_numNodes := hRQ
+    tau_pos := by unfold tau; rw [hr_eq, hcl_n]; positivity
+    tau_le_half := by unfold tau; rw [hr_eq, hcl_n]; norm_num
+    auxDim_le := auxDim_le_two_pow n
+    aux_balance := (Nat.mul_le_mul_left 4 (Nat.pow_le_pow_left (auxDim_le_two_pow n) 2)).trans <| by
+      rw [show 4 = 2 ^ 2 from rfl, ← pow_mul, ← pow_add, hn]
+      exact Nat.pow_le_pow_right two_pos (by rw [Nat.clog_pow 2 m one_lt_two, hm]; norm_num)
+    var_balance := by
+      rw [hQ_eq, hr_eq, hn]; exact (by norm_num : 2 * 175921860444 * 13421 ^ 2 ≤ 2 ^ 66).trans
+        (Nat.pow_le_pow_right two_pos (by rw [hm]; norm_num))
+    card_interval_eq := card_interval (by omega)
+    interval_subset := hsub
+    mem_interval_of_close := fun k hk =>
+      ⟨mem_interval_of_abs_sub_le hr hR (by omega) hk,
+        Nat.lt_succ_iff.mp (mem_range.mp (hsub (mem_interval_of_abs_sub_le hr hR (by omega) hk)))⟩
+    binomTail_lt := binomTail_lt_tailBudget le_rfl hr hR hRQ le_rfl (by rw [hcl_n]; norm_num)
+    rowCost_bound := hrc }, hrc_lt⟩
+
+end Params
 
 end CslibFrontierTests.ReplacementDesignBuilder

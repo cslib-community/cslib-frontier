@@ -7,7 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Data.Matrix.Permanent.Gadget
+public import CslibFrontier.Foundations.Data.Matrix.Permanent
 
 /-!
 # The XOR gadget of Valiant's theorem

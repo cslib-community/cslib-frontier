@@ -10,6 +10,7 @@ module
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolState
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Foundations.Logic.Function.UpdateKernel
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Single-Tick `CoreValid` Preservation for `BlockPoolState`
@@ -577,8 +578,7 @@ private theorem CoreValid.promote_commit_coreValid {bp₁ : BlockPoolState} (hv�
       have hne : bp₁.slabOf b' v ≠ P_act := fun h => by
         rw [h, hP_tag] at a2
         omega
-      rw [Function.update_of_ne hne, Function.update_of_ne hne]
-      exact ⟨a1, a2, a3, a4⟩
+      update_simp using ⟨a1, a2, a3, a4⟩
   · dsimp only [bp', promoteCommitState, freeTb] at ht1 ⊢
     by_cases hPe : P = P_act
     · obtain rfl := hPe
@@ -593,8 +593,7 @@ private theorem CoreValid.promote_commit_coreValid {bp₁ : BlockPoolState} (hv�
       · rw [he, Function.update_self]
         rw [he] at a2
         omega
-      · rw [Function.update_of_ne he]
-        exact a2
+      · update_simp using a2
 
 private theorem CoreValid.promote_commit_toPhys {bp₁ : BlockPoolState} (hv₁ : bp₁.CoreValid)
     {b : ℕ} (hb : b < bp₁.M) (hcK : bp₁.actCode b = bp₁.K)
@@ -1567,8 +1566,7 @@ private theorem update_inv_swap_double (f key : ℕ → ℕ) (S D : ℕ) {i : �
   · subst hiS
     rw [Function.update_self, hkey_S]
     exact (Equiv.swap_apply_left S D).symm
-  · rw [Function.update_of_ne hiS]
-    exact update_inv_swap_single f key S D hkey_D hinv
+  · update_simp using update_inv_swap_single f key S D hkey_D hinv
       (fun h => hiS (hinv.symm.trans (by rw [h])))
 
 /-- `commitTopSwap` preserves non-swap state fields and permutes `blkTag`, `blkMeta1`, `blkMeta2`,

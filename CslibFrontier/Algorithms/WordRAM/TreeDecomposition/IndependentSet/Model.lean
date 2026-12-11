@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.Instance
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.InstDP
+import CslibFrontier.Tactic.StrideOmega
 import Mathlib.Data.List.OfFn
 
 /-!
@@ -167,16 +168,10 @@ theorem MWISInstance.result_ofRooted_eq_mwisFPT {V : Type*} {G : SimpleGraph V}
       Option.getD_some, Fin.eta, Equiv.symm_apply_apply]
   have hadj (x u : V) : inst.adj (f x) (f u) = decide (G.Adj x u) := by
     dsimp only [inst, MWISInstance.adj, MWISInstance.ofRooted, f]
-    have hm : 0 < m := Nat.zero_lt_of_lt (e x).isLt
-    have hlt : (e x).val * m + (e u).val < m * m :=
-      calc (e x).val * m + (e u).val < (e x).val * m + m := Nat.add_lt_add_left (e u).isLt _
-        _ = ((e x).val + 1) * m := by rw [Nat.succ_mul]
-        _ ≤ m * m := Nat.mul_le_mul_right m (e x).isLt
+    have hlt : (e x).val * m + (e u).val < m * m := by stride_omega [(e x).isLt, (e u).isLt]
     rw [List.getD_eq_getElem?_getD, List.getElem?_ofFn, dite_eq_left hlt, Option.getD_some]
-    have hdiv : ((e x).val * m + (e u).val) / m = (e x).val := by
-      rw [Nat.mul_comm, Nat.mul_add_div hm, Nat.div_eq_of_lt (e u).isLt, Nat.add_zero]
-    have hmod : ((e x).val * m + (e u).val) % m = (e u).val := by
-      rw [Nat.mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt (e u).isLt]
+    have hdiv : ((e x).val * m + (e u).val) / m = (e x).val := by stride_omega [(e u).isLt]
+    have hmod : ((e x).val * m + (e u).val) % m = (e u).val := by stride_omega [(e u).isLt]
     simp only [hdiv, hmod, Fin.eta, Equiv.symm_apply_apply]
     by_cases h : G.Adj x u <;> simp [h]
   have hpar_eq (i : Fin (n + 1)) : inst.parFin i = R.parent i := Fin.ext <| by

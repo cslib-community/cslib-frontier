@@ -13,11 +13,11 @@ public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.Density
 public import CslibFrontier.Foundations.Combinatorics.BernoulliSubset
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Data.Nat.Factorial.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -248,57 +248,24 @@ private theorem planted_term_le_of_potential {k : ℕ} {β Φ₀ : ℝ} {U : Fin
   have hU_pos : (0 : ℝ) < (U.card : ℝ) := lt_of_lt_of_le (by positivity) hU
   set v : ℕ := (verts B).card
   set p : ℝ := (n : ℝ) ^ (-cliqueAlpha k)
-  have hrat : (k : ℝ) / (U.card : ℝ) ≤ (2 * (k : ℝ)) * (n : ℝ) ^ (-(1 - β)) := by
-    rw [div_le_iff₀ hU_pos]
-    calc (k : ℝ)
-        = (2 * (k : ℝ)) * (n : ℝ) ^ (-(1 - β)) * ((1 / 2 : ℝ) * (n : ℝ) ^ (1 - β)) := by
-            have hinv : (n : ℝ) ^ (-(1 - β)) * (n : ℝ) ^ (1 - β) = 1 := by
-              rw [← Real.rpow_add hn_pos, neg_add_cancel, Real.rpow_zero]
-            linear_combination -(k : ℝ) * hinv
-      _ ≤ (2 * (k : ℝ)) * (n : ℝ) ^ (-(1 - β)) * (U.card : ℝ) := by gcongr
+  have hk_pos : (0 : ℝ) < k := by exact_mod_cast (by omega : 0 < k)
+  have hrat : (k : ℝ) / (U.card : ℝ) ≤ (2 * (k : ℝ)) * (n : ℝ) ^ (-(1 - β)) := by real_log [hU]
   have hpow1 : ((k : ℝ) / (U.card : ℝ)) ^ v ≤
       (2 * (k : ℝ)) ^ v * (n : ℝ) ^ (-(v : ℝ) + β * (v : ℝ)) := by
-    calc ((k : ℝ) / (U.card : ℝ)) ^ v
-        ≤ ((2 * (k : ℝ)) * (n : ℝ) ^ (-(1 - β))) ^ v :=
-          pow_le_pow_left₀ (by positivity) hrat v
-      _ = (2 * (k : ℝ)) ^ v * ((n : ℝ) ^ (-(1 - β))) ^ v := mul_pow _ _ _
-      _ = (2 * (k : ℝ)) ^ v * (n : ℝ) ^ (-(v : ℝ) + β * (v : ℝ)) := by
-          rw [← Real.rpow_natCast ((n : ℝ) ^ (-(1 - β))), ← Real.rpow_mul hn_pos.le]
-          congr 2; ring
+    real_log [hrat, Nat.cast_nonneg (α := ℝ) v]
   have h2k : (2 * (k : ℝ)) ^ v ≤ (2 * (k : ℝ)) ^ k := by
     refine pow_le_pow_right₀ ?_ hBk
     cast_linarith [hk]
-  have hpF : p ^ (F \ B).card = (n : ℝ) ^ (cliqueAlpha k * (B.card : ℝ)) * p ^ F.card := by
-    have hsplit : (F \ B).card + B.card = F.card := card_sdiff_add_card_eq_card hBF
-    rw [← hsplit, pow_add]
-    have hinv : (n : ℝ) ^ (cliqueAlpha k * (B.card : ℝ)) * p ^ B.card = 1 := by
-      simp only [p]
-      rw [← Real.rpow_natCast ((n : ℝ) ^ (-cliqueAlpha k)), ← Real.rpow_mul hn_pos.le,
-        ← Real.rpow_add hn_pos]
-      have : cliqueAlpha k * (B.card : ℝ) + -cliqueAlpha k * (B.card : ℝ) = 0 := by ring
-      rw [this, Real.rpow_zero]
-    linear_combination -p ^ (F \ B).card * hinv
   have hexp : -(v : ℝ) + β * (v : ℝ) + cliqueAlpha k * (B.card : ℝ) ≤ β * (k : ℝ) - Φ₀ := by
     have hvr : (v : ℝ) ≤ (k : ℝ) := by exact_mod_cast hBk
     rw [potential] at hΦ
     have : β * (v : ℝ) ≤ β * (k : ℝ) := mul_le_mul_of_nonneg_left hvr hβ
     linarith
-  calc ((k : ℝ) / (U.card : ℝ)) ^ v * p ^ (F \ B).card
-      ≤ ((2 * (k : ℝ)) ^ v * (n : ℝ) ^ (-(v : ℝ) + β * (v : ℝ))) *
-          ((n : ℝ) ^ (cliqueAlpha k * (B.card : ℝ)) * p ^ F.card) := by
-          rw [← hpF]
-          exact mul_le_mul_of_nonneg_right hpow1 (by positivity)
-    _ = (2 * (k : ℝ)) ^ v *
-          ((n : ℝ) ^ (-(v : ℝ) + β * (v : ℝ) + cliqueAlpha k * (B.card : ℝ))) * p ^ F.card := by
-          have hr : (n : ℝ) ^ (-(v : ℝ) + β * (v : ℝ)) * (n : ℝ) ^ (cliqueAlpha k * (B.card : ℝ)) =
-              (n : ℝ) ^ (-(v : ℝ) + β * (v : ℝ) + cliqueAlpha k * (B.card : ℝ)) :=
-            (Real.rpow_add hn_pos _ _).symm
-          linear_combination (2 * (k : ℝ)) ^ v * p ^ F.card * hr
-    _ ≤ (2 * (k : ℝ)) ^ k * (n : ℝ) ^ (β * (k : ℝ) - Φ₀) * p ^ F.card :=
-          mul_le_mul_of_nonneg_right
-            (mul_le_mul h2k (Real.rpow_le_rpow_of_exponent_le hn_one hexp)
-              (by positivity) (by positivity))
-            (by positivity)
+  have hpF : p ^ (F \ B).card = (n : ℝ) ^ (cliqueAlpha k * (B.card : ℝ)) * p ^ F.card := by
+    rw [← card_sdiff_add_card_eq_card hBF]
+    real_log [p]
+  rw [hpF]
+  real_log [hpow1, h2k]
 
 /-- Concise planted containment bound when every matching `B` satisfies `Φ₀ ≤ potential k B`. -/
 theorem prob_subset_plant_le_of_potential {V U : Finset (Fin n)} {k : ℕ} {β Φ₀ : ℝ}

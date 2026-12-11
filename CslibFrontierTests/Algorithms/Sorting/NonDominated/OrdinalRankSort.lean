@@ -9,15 +9,16 @@ module
 
 import CslibFrontier.Algorithms.Sorting.NonDominated.OrdinalRankSort
 import Mathlib.Data.Fin.VecNotation
+import Mathlib.Tactic.FinCases
 
 /-!
-# Client tests for `OrdinalRankSort`
+# Client tests for non-dominated sorting and `OrdinalRankSort`
 
-Concrete witnesses exercising `rankOrdinal`, `rankOrdinalDupSafe`, `rankIntersect`,
-`domSetIntersect`, `argmaxOrdRank`, `rankSet_after_rankIntStep`, `rankOrdTotalUpdates`, and
-`rankOrdTotalIters` across empty/singleton boundaries, distinct bi-objective fronts, duplicate
-populations (contrasting `rankOrdinalDupSafe` with `rankOrdinal`), and 3D reversed-objective
-single-front bounds.
+Concrete witnesses exercising Pareto dominance, `paretoRank`, valid permutation matrices,
+`rankOrdinal`, `rankOrdinalDupSafe`, `rankIntersect`, `domSetIntersect`, `argmaxOrdRank`,
+`rankSet_after_rankIntStep`, `rankOrdTotalUpdates`, and `rankOrdTotalIters` across empty/singleton
+and `M = 0` boundaries, distinct bi-objective fronts, duplicate populations, and 3D reversed
+objectives.
 -/
 
 public section
@@ -119,5 +120,47 @@ example :
     rankOrdTotalIters (by decide : 0 < 3) P ≤ 4 ^ 2 / 4 := by
   intro σ P
   exact rankOrdTotalIters_le_of_revPerm (by decide : 0 < 3) P (k₀ := 1) (k₁ := 2) rfl
+
+/-! ### Pareto dominance, `paretoRank`, and degenerate `N = 0` / `M = 0` boundaries -/
+
+example : paretoRank (![![0, 2], ![2, 0], ![1, 2], ![2, 2]] : Fin 4 → Fin 2 → ℕ) = ![0, 0, 1, 2] :=
+  let samplePop : Fin 4 → Fin 2 → ℕ := ![![0, 2], ![2, 0], ![1, 2], ![2, 2]]
+  (paretoRank_unique samplePop ![0, 0, 1, 2]
+    (fun i j ⟨hle, hne⟩ => by
+      have h0 := hle 0; have h1 := hle 1
+      fin_cases i <;> fin_cases j <;> simp_all [samplePop])
+    (fun i r hr => by
+      fin_cases i
+      · simp at hr
+      · simp at hr
+      · cases hr
+        exact ⟨0, ⟨fun k => by fin_cases k <;> decide, by decide⟩, rfl⟩
+      · cases hr
+        exact ⟨2, ⟨fun k => by fin_cases k <;> decide, by decide⟩, rfl⟩)).symm
+
+-- Duplicate-vector boundary: ordinal ranks separate identical points while `ParetoDom` requires
+-- strict inequality (`S i ≠ S j`).
+example :
+    let dupPop : Fin 3 → Fin 2 → ℕ := ![![0, 0], ![0, 0], ![1, 1]]
+    ∃ P : Fin 2 → Equiv.Perm (Fin 3), IsValidPermMatrix dupPop P ∧
+      ¬ ParetoDom (dupPop 0) (dupPop 1) ∧
+      ParetoDom (dupPop 0) (dupPop 2) ∧
+      (∀ k, ordRankMatrix P k 0 < ordRankMatrix P k 2) ∧
+      IsParetoOptimal dupPop (P 0 0) := by
+  intro dupPop
+  obtain ⟨P, hP⟩ := exists_validPermMatrix dupPop
+  have h02 : ParetoDom (dupPop 0) (dupPop 2) :=
+    ⟨fun k => by fin_cases k <;> decide, by decide⟩
+  refine ⟨P, hP, fun h => h.2 rfl, h02,
+    ((paretoDom_iff_forall_ordRank_lt_and_ne dupPop P hP 0 2).mp h02).1,
+    isParetoOptimal_perm_zero (by decide) dupPop P hP 0⟩
+
+-- Degenerate boundaries (`N = 0` and `M = 0`): showing `0 < M` is necessary.
+example :
+    (∃ P : Fin 2 → Equiv.Perm (Fin 0), IsValidPermMatrix (fun i : Fin 0 => Fin.elim0 i :
+      Fin 0 → Fin 2 → ℕ) P) ∧
+    (∀ (S : Fin 1 → Fin 0 → ℕ) (P : Fin 0 → Equiv.Perm (Fin 1)),
+      ¬ ParetoDom (S 0) (S 0) ∧ ∀ k : Fin 0, ordRankMatrix P k 0 < ordRankMatrix P k 0) :=
+  ⟨exists_validPermMatrix _, fun S _ => ⟨paretoDom_irrefl (S 0), fun k => Fin.elim0 k⟩⟩
 
 end CslibFrontierTests.Algorithms.Sorting.NonDominated.OrdinalRankSort

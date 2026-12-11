@@ -16,6 +16,7 @@ public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Nat.Choose.Basic
 public import Mathlib.Order.Defs.LinearOrder
 
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.Order.Field.Basic
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.Rat.Cast.Order
@@ -125,9 +126,8 @@ private theorem sum_inv_choose_le_one_aux {ι α K : Type*}
     have hU_pos : 0 < #U := (hA_pos i₀ hi₀).trans (Finset.card_le_card (hU i₀ hi₀).1)
     have hU_step (x) (hx : x ∈ U) : ∑ i ∈ s with x ∉ B i,
         ((#((A i).erase x) + #(B i)).choose #((A i).erase x) : K)⁻¹ ≤ 1 := by
-      refine sum_inv_choose_le_one_aux n (U := U.erase x)
-        (by have := Finset.card_erase_lt_of_mem hx; omega) (fun i hi => ?_) (fun i hi => ?_)
-        (fun i hi j hj hij => ?_)
+      refine sum_inv_choose_le_one_aux n (U := U.erase x) (by finset_card) (fun i hi => ?_)
+        (fun i hi => ?_) (fun i hi j hj hij => ?_)
       · rw [Finset.mem_filter] at hi
         exact ⟨Finset.erase_subset_erase x (hU i hi.1).1,
           Finset.subset_erase.mpr ⟨(hU i hi.1).2, hi.2⟩⟩
@@ -162,9 +162,7 @@ private theorem sum_inv_choose_le_one_aux {ι α K : Type*}
             (by rw [Finset.erase_eq_of_notMem (Finset.mem_sdiff.mp hxUA).2])
       rw [← Finset.sum_sdiff hAU, ← Finset.sum_sdiff hBA, hs3,
         Finset.sum_eq_zero fun _ hx => ite_eq_right (not_not.mpr hx), hs1, add_zero, add_comm]
-      exact inv_choose_add_step (hA_pos i hi)
-        (Finset.card_union_of_disjoint (hdiag i hi) ▸
-          Finset.card_le_card (Finset.union_subset hAU hBU))
+      exact inv_choose_add_step (hA_pos i hi) (by finset_card [hdiag i hi])
     have hsum : ∑ x ∈ U, ∑ i ∈ s with x ∉ B i,
         ((#((A i).erase x) + #(B i)).choose #((A i).erase x) : K)⁻¹ ≤ (#U : K) :=
       calc

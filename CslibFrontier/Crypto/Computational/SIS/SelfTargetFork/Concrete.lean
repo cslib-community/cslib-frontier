@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.SIS.SelfTargetFork
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Concrete Zero-Query Guessing Boundary for `SelfTargetMSIS`
@@ -101,12 +102,7 @@ theorem inv_card_le_succProbability_selfTargetGame_zeroQueryGuess {d k n q : ℕ
       PMF.pure_bind, hfresh, PMF.bind_bind, PMF.bind_apply, PMF.pure_apply, pt]
     refine le_trans ?_ (le_tsum _ c₀)
     simp [hacc, PMF.uniformOfFintype_apply]
-  have hne : (Fintype.card C : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  rw [Game.succProbability]
-  have htot' : (((Fintype.card C : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) ≤
-      (selfTargetGame expand radius matrices coins zeroQueryGuessAdversary κ) true := by
-    simpa only [ENNReal.coe_inv hne, ENNReal.coe_natCast] using htot
-  simpa only [ENNReal.toNNReal_coe] using ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) htot'
+  ennreal_to_nnreal [Game.succProbability] using htot
 
 /-- **Concrete `0`-query guessing refutation**: for any `(Within, ε)` admitting
 `zeroQueryGuessAdversary` at `(κ, r)` with `ε κ r < |C|⁻¹`, `Game.SuccWithin` fails whenever

@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.SplayTree.PointerMachine.Access
 public import CslibFrontier.DataStructure.SplayTree.WorkingSet
 public import CslibFrontier.DataStructure.SplayTree.BSTModel
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Amortized pointer-machine instruction bounds for splay access sequences
@@ -174,9 +175,7 @@ theorem splayAccessSeq_amortized_balance (lt : M.Test)
     splayAccessSeq_correct lt compare xs s tree rep distinct topReg
   have hne' : keys tree ≠ .nil := by cases tree <;> simp_all [keys, BinaryTree.map]
   have hbal := SplayTree.splaySeqCost_le_balance xs hord hne'
-  have hcast : (totalTime : ℝ) ≤ 57 * (SplayTree.splaySeqCost xs (keys tree) : ℝ) := by
-    exact_mod_cast hcost
-  exact ⟨t, result, totalTime, hseq, by linarith, hres⟩
+  exact ⟨t, result, totalTime, hseq, by cast_linarith, hres⟩
 
 /-- **Working Set Theorem on the Pointer Machine** ([SleatorTarjan1985b], Section 2, Theorem 4,
 pp. 659–660): for any `Ordered` linked tree and sequence `xs` of accesses to present keys,
@@ -200,9 +199,7 @@ theorem splayAccessSeq_amortized_working_set (lt : M.Test)
   obtain ⟨t, result, totalTime, hseq, -, hcost, hres⟩ :=
     splayAccessSeq_correct lt compare xs s tree rep distinct topReg
   have hws := SplayTree.splaySeqCost_le_working_set xs hord hxs
-  have hcast : (totalTime : ℝ) ≤ 57 * (SplayTree.splaySeqCost xs (keys tree) : ℝ) := by
-    exact_mod_cast hcost
-  exact ⟨t, result, totalTime, hseq, by linarith, hres⟩
+  exact ⟨t, result, totalTime, hseq, by cast_linarith, hres⟩
 
 /-- **Static Optimality Theorem on the Pointer Machine** ([SleatorTarjan1985b], Section 2,
 Theorem 2, p. 659): for any `Ordered` linked tree and sequence `xs` accessing every stored key at
@@ -226,9 +223,7 @@ theorem splayAccessSeq_amortized_static_optimality (lt : M.Test)
   obtain ⟨t, result, totalTime, hseq, -, hcost, hres⟩ :=
     splayAccessSeq_correct lt compare xs s tree rep distinct topReg
   have hso := SplayTree.splaySeqCost_le_static_optimality xs hord hxs hq
-  have hcast : (totalTime : ℝ) ≤ 57 * (SplayTree.splaySeqCost xs (keys tree) : ℝ) := by
-    exact_mod_cast hcost
-  exact ⟨t, result, totalTime, hseq, by linarith, hres⟩
+  exact ⟨t, result, totalTime, hseq, by cast_linarith, hres⟩
 
 /-- **Connection to `SplayTree.BSTModel`**: for any `Ordered` linked tree and present access
 sequence `xs`, the concrete pointer-machine execution produces the exact same final key tree as
